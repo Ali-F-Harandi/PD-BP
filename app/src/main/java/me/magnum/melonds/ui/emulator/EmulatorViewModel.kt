@@ -832,6 +832,8 @@ class EmulatorViewModel @Inject constructor(
                 sessionType = EmulatorSession.SessionType.RomSession(rom),
                 areRetroAchievementsEnabled = isRetroAchievementsEnabledForLaunch,
                 isRetroAchievementsHardcoreModeEnabled = launchDecision.sessionMode == RetroAchievementsSessionMode.HARDCORE,
+                isRetroAchievementsSoftcoreAsHardcoreEnabled = isRetroAchievementsEnabledForLaunch &&
+                    settingsRepository.isRetroAchievementsSoftcoreAsHardcoreEnabled(),
             )
             startObservingMainScreenBackground()
             startObservingSecondaryScreenBackground()
@@ -3097,7 +3099,10 @@ class EmulatorViewModel @Inject constructor(
             )
         }
 
-        val forHardcoreMode = emulatorSession.isRetroAchievementsHardcoreModeEnabled
+        // [WDS-BP] the pre-launch fetch uses the effective unlock view: real
+        // hardcore OR softcore acting as hardcore (the runtime uses that view too).
+        val forHardcoreMode = emulatorSession.isRetroAchievementsHardcoreModeEnabled ||
+            emulatorSession.isRetroAchievementsSoftcoreAsHardcoreEnabled
 
         markRetroAchievementsLoadStage(RetroAchievementsLoadStage.FETCHING_LATEST_DATA)
         try {
@@ -3297,6 +3302,7 @@ class EmulatorViewModel @Inject constructor(
                 "game_id=${currentRetroAchievementsGameId ?: "none"} " +
                 "game_hash=redacted " +
                 "hardcore=${launchDecision.sessionMode == RetroAchievementsSessionMode.HARDCORE} " +
+                "sas=${settingsRepository.isRetroAchievementsSoftcoreAsHardcoreEnabled()} " +
                 "unofficial=${settingsRepository.areRetroAchievementsUnofficialAchievementsEnabled()} " +
                 "encore=${settingsRepository.isRetroAchievementsEncoreModeEnabled()} " +
                 "host_source=${if (launchDecision.usesProxyBackend) "raofflineproxy" else "official"} " +
@@ -3312,6 +3318,7 @@ class EmulatorViewModel @Inject constructor(
             gameId = currentRetroAchievementsGameId,
             submissionSessionId = RaSubmissionSessionIdGenerator.next(),
             hardcoreEnabled = launchDecision.sessionMode == RetroAchievementsSessionMode.HARDCORE,
+            softcoreAsHardcore = settingsRepository.isRetroAchievementsSoftcoreAsHardcoreEnabled(),
             unofficialEnabled = settingsRepository.areRetroAchievementsUnofficialAchievementsEnabled(),
             encoreEnabled = settingsRepository.isRetroAchievementsEncoreModeEnabled(),
             apiHost = launchDecision.nativeClientHost,
@@ -4080,7 +4087,9 @@ class EmulatorViewModel @Inject constructor(
         rom: Rom,
     ) {
         if (
-            !runtimeConfig.hardcoreEnabled ||
+            // [WDS-BP] the session-safe pending-submission store covers the EFFECTIVE
+            // unlock mode: real hardcore OR softcore acting as hardcore.
+            !(runtimeConfig.hardcoreEnabled || runtimeConfig.softcoreAsHardcore) ||
             runtimeConfig.runtimeMode != RARuntimeBridgeMode.RC_CLIENT_ONLINE
         ) {
             return
@@ -4267,10 +4276,13 @@ class EmulatorViewModel @Inject constructor(
     private fun isInGameRetroAchievementsLogoutSupported(): Boolean {
         val runtimeConfig = activeRuntimeBridgeConfig ?: return false
         val store = pendingRaSubmissionStore ?: return false
+        // [WDS-BP] logout support covers the EFFECTIVE unlock mode too: a
+        // softcore-as-hardcore session has the same pending-submission store.
+        val effectiveHardcore = runtimeConfig.hardcoreEnabled || runtimeConfig.softcoreAsHardcore
         return activeRuntimePath == RetroAchievementsRuntimePath.RC_CLIENT &&
             runtimeConfig.runtimeMode == RARuntimeBridgeMode.RC_CLIENT_ONLINE &&
-            runtimeConfig.hardcoreEnabled &&
-            emulatorSession.isRetroAchievementsHardcoreModeEnabled &&
+            effectiveHardcore &&
+            (emulatorSession.isRetroAchievementsHardcoreModeEnabled || emulatorSession.isRetroAchievementsSoftcoreAsHardcoreEnabled) &&
             startedSessionOnlineLive &&
             !store.snapshot.value.closed &&
             pendingContextMatchesRuntimeSession(store.context)
@@ -5956,8 +5968,13 @@ class EmulatorViewModel @Inject constructor(
                                 if (!isRetroAchievementsOnlineSessionStarted) {
                                     val isHardcoreModeEnabled =
                                         effectiveLaunchDecision.sessionMode == RetroAchievementsSessionMode.HARDCORE
+                                    // [WDS-BP] the REST session start reports the effective mode
+                                    // (real hardcore OR softcore-as-hardcore), matching the
+                                    // rc_client startsession h flag.
+                                    val sessionReportsHardcore = isHardcoreModeEnabled ||
+                                        settingsRepository.isRetroAchievementsSoftcoreAsHardcoreEnabled()
                                     val startResult = withContext(Dispatchers.IO) {
-                                        retroAchievementsRepository.startSession(rom.retroAchievementsHash, isHardcoreModeEnabled)
+                                        retroAchievementsRepository.startSession(rom.retroAchievementsHash, sessionReportsHardcore)
                                     }
                                     if (startResult.isFailure) {
                                         if (startResult.exceptionOrNull() is UserTokenExpiredException) {
@@ -6007,6 +6024,7 @@ class EmulatorViewModel @Inject constructor(
                                     gameId = context.cache.gameId,
                                     submissionSessionId = 0,
                                     hardcoreEnabled = false,
+                                    softcoreAsHardcore = false, /* [WDS-BP] offline runtime: no SAS */
                                     unofficialEnabled = settingsRepository.areRetroAchievementsUnofficialAchievementsEnabled(),
                                     encoreEnabled = settingsRepository.isRetroAchievementsEncoreModeEnabled(),
                                     apiHost = effectiveLaunchDecision.nativeClientHost,
@@ -6490,11 +6508,13 @@ class EmulatorViewModel @Inject constructor(
         sessionType: EmulatorSession.SessionType,
         areRetroAchievementsEnabled: Boolean,
         isRetroAchievementsHardcoreModeEnabled: Boolean = settingsRepository.isRetroAchievementsHardcoreEnabled(),
+        isRetroAchievementsSoftcoreAsHardcoreEnabled: Boolean = false,
     ) {
         emulatorSession.startSession(
             areRetroAchievementsEnabled = areRetroAchievementsEnabled,
             isRetroAchievementsHardcoreModeEnabled = isRetroAchievementsHardcoreModeEnabled,
             sessionType = sessionType,
+            isRetroAchievementsSoftcoreAsHardcoreEnabled = isRetroAchievementsSoftcoreAsHardcoreEnabled,
         )
     }
 

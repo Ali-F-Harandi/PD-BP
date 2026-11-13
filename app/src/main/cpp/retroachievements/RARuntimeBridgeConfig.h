@@ -19,6 +19,7 @@ typedef struct RARuntimeBridgeConfig
 {
     RARuntimeBridgeMode runtimeMode;
     bool hardcoreEnabled;
+    bool softcoreAsHardcore; /* [WDS-BP] softcore unlocks report as hardcore */
     bool unofficialEnabled;
     bool encoreEnabled;
     bool usesProxyHost;

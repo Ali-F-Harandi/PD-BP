@@ -23,10 +23,13 @@ android {
     signingConfigs {
         create("release") {
             val props = gradleLocalProperties(rootDir, providers)
-            (props["MELONDS_KEYSTORE"] as String?)?.let { storeFile = file(it) }
-            storePassword = props["MELONDS_KEYSTORE_PASSWORD"] as String? ?: ""
-            keyAlias = props["MELONDS_KEY_ALIAS"] as String? ?: ""
-            keyPassword = props["MELONDS_KEY_PASSWORD"] as String? ?: ""
+            // [WDS-BP] stable-key fallback: a build without local.properties signs with the
+            // committed repo keystore, so EVERY WDS-BP release APK (local or CI) carries the
+            // SAME signature and installs as an in-place update over earlier versions.
+            storeFile = file((props["MELONDS_KEYSTORE"] as String?) ?: "keystore/wds-bp-release.jks")
+            storePassword = (props["MELONDS_KEYSTORE_PASSWORD"] as String?) ?: "watermelonds-bp"
+            keyAlias = (props["MELONDS_KEY_ALIAS"] as String?) ?: "wdsbp"
+            keyPassword = (props["MELONDS_KEY_PASSWORD"] as String?) ?: "watermelonds-bp"
         }
     }
 
@@ -42,7 +45,9 @@ android {
         manifestPlaceholders["appName"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
+            // [WDS-BP] full builds target every ABI; a constrained machine can build a
+            // subset with -PBP_ABIS=arm64-v8a (the subset APK still updates in place).
+            abiFilters.addAll(bpAbiFilter)
         }
         externalNativeBuild {
             cmake {
@@ -229,6 +234,13 @@ val librashaderSourceDir = layout.buildDirectory.dir("librashader/src")
 val librashaderOutputDir = layout.buildDirectory.dir("generated/librashader")
 val librashaderSourceRevisionFile = librashaderSourceDir.map { it.file(".melonds-librashader-revision") }
 val librashaderRevisionFile = librashaderOutputDir.map { it.file("REVISION") }
+val bpAbiFilter: List<String> = (providers.gradleProperty("BP_ABIS").orNull
+    ?.split(',')
+    ?.map(String::trim)
+    ?.filter(String::isNotEmpty)
+    ?.filter { it in setOf("armeabi-v7a", "arm64-v8a", "x86_64") }
+    ?: listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
+
 val librashaderAbiTargets = listOf(
     LibrashaderAbiTarget(
         abi = "arm64-v8a",
@@ -249,6 +261,8 @@ val librashaderAbiTargets = listOf(
         clangPrefix = "x86_64-linux-android",
     ),
 )
+
+val librashaderBuildTargets = librashaderAbiTargets.filter { it.abi in bpAbiFilter }
 
 fun librashaderToolSearchDirs(): List<File> {
     val pathDirs = System.getenv("PATH")
@@ -419,7 +433,7 @@ val writeLibrashaderRevision by tasks.registering {
     }
 }
 
-val copyLibrashaderAbiArtifacts = librashaderAbiTargets.map { abiTarget ->
+val copyLibrashaderAbiArtifacts = librashaderBuildTargets.map { abiTarget ->
     val capitalizedAbi = abiTarget.abi
         .split('-', '_')
         .joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }

@@ -482,6 +482,8 @@
     <string name="enable_encore_mode_summary">Allow re-earning already unlocked achievements when supported by the active set</string>
     <string name="hardcore_mode">Hardcore mode</string>
     <string name="hardcore_mode_summary">Allows hardcore achievements to be earned. Cheats, save states, slow-motion, and rewind are disabled</string>
+    <string name="ra_softcore_as_hardcore_title">Softcore acts as Hardcore</string>
+    <string name="ra_softcore_as_hardcore_summary">While playing in Softcore mode, unlocks, leaderboard entries and session reports are sent to the server exactly like Hardcore mode (h=1) - but save states, cheats, fast-forward and rewind stay available. Only-softcore-unlocked achievements are re-activated so they can be earned again for Hardcore credit.</string>
     <string name="ra_offline_backend_title">Offline achievements provider</string>
     <string name="ra_offline_backend_summary">Choose the built-in WatermelonDS provider or RAOfflineProxy</string>
     <string name="ra_offline_backend_built_in">Built into WatermelonDS</string>

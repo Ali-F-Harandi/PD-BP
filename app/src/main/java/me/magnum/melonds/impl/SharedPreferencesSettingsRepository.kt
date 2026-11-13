@@ -1687,6 +1687,10 @@ class SharedPreferencesSettingsRepository(
         return preferences.getBoolean("ra_hardcore_enabled", false)
     }
 
+    override fun isRetroAchievementsSoftcoreAsHardcoreEnabled(): Boolean {
+        return preferences.getBoolean("ra_softcore_as_hardcore", true)
+    }
+
     override fun isRetroAchievementsOfflineSoftcoreEnabled(): Boolean {
         return preferences.getBoolean("ra_offline_softcore_enabled", true)
     }

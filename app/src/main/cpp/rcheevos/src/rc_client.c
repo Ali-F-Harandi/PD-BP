@@ -92,6 +92,11 @@ static void rc_client_award_achievement_retry(rc_client_scheduled_callback_data_
 static int rc_client_is_award_achievement_pending(const rc_client_t* client, uint32_t achievement_id);
 static void rc_client_submit_leaderboard_entry_retry(rc_client_scheduled_callback_data_t* callback_data, rc_client_t* client, rc_clock_t now);
 
+/* [WDS-BP] forward declaration - the effective unlock/reporting mode
+ * (real hardcore OR softcore-as-hardcore) is read all over this file:
+ * awards, activation, leaderboards, session reports, the game summary. */
+static int rc_client_ra_unlock_hardcore(const rc_client_t* client);
+
 /* ===== natvis extensions ===== */
 
 typedef struct __rc_client_achievement_state_enum_t { uint8_t value; } __rc_client_achievement_state_enum_t;
@@ -927,7 +932,10 @@ static void rc_client_subset_get_user_game_summary(const rc_client_t* client,
   int num_progression_achievements = 0;
   int num_win_achievements = 0;
   int num_unlocked_progression_achievements = 0;
-  const uint8_t unlock_bit = (client->state.hardcore) ?
+  /* [WDS-BP] softcore acting as hardcore counts its unlocks in the
+   * hardcore bit - exactly like hardcore mode - so the summary (and the
+   * mastered/completed message it feeds) reports the effective mode. */
+  const uint8_t unlock_bit = (rc_client_ra_unlock_hardcore(client)) ?
     RC_CLIENT_ACHIEVEMENT_UNLOCKED_HARDCORE : RC_CLIENT_ACHIEVEMENT_UNLOCKED_SOFTCORE;
 
   rc_mutex_lock((rc_mutex_t*)&client->state.mutex); /* remove const cast for mutex access */
@@ -1494,10 +1502,22 @@ static void rc_client_toggle_hardcore_achievements(rc_client_game_info_t* game, 
   rc_client_update_legacy_runtime_achievements(game, active_count);
 }
 
+/* [WDS-BP] the mode unlocks are reported and bookkept in: real hardcore
+ * mode, or softcore mode with the softcore-as-hardcore flag set.
+ * This is also the mode leaderboards track/submit in and the mode the
+ * session reports. */
+static int rc_client_ra_unlock_hardcore(const rc_client_t* client)
+{
+  return (client->state.hardcore || client->state.softcore_as_hardcore) ? 1 : 0;
+}
+
 static void rc_client_activate_achievements(rc_client_game_info_t* game, rc_client_t* client)
 {
+  /* [WDS-BP] softcore-as-hardcore activates like hardcore: an
+   * achievement that is only softcore-unlocked stays active (it can be
+   * earned again for hardcore credit), exactly like in hardcore mode. */
   const uint8_t active_bit = (client->state.encore_mode) ?
-      RC_CLIENT_ACHIEVEMENT_UNLOCKED_NONE : (client->state.hardcore) ?
+      RC_CLIENT_ACHIEVEMENT_UNLOCKED_NONE : (rc_client_ra_unlock_hardcore(client)) ?
       RC_CLIENT_ACHIEVEMENT_UNLOCKED_HARDCORE : RC_CLIENT_ACHIEVEMENT_UNLOCKED_SOFTCORE;
 
   rc_client_toggle_hardcore_achievements(game, client, active_bit);
@@ -1584,8 +1604,10 @@ static void rc_client_activate_leaderboards(rc_client_game_info_t* game, rc_clie
 {
   rc_client_leaderboard_info_t* leaderboard;
   rc_client_leaderboard_info_t* stop;
+  /* [WDS-BP] leaderboards follow the effective mode: they activate
+   * for real hardcore AND for softcore acting as hardcore. */
   const uint8_t leaderboards_allowed =
-      client->state.hardcore || client->state.allow_leaderboards_in_softcore;
+      rc_client_ra_unlock_hardcore(client) || client->state.allow_leaderboards_in_softcore;
 
   uint32_t active_count = 0;
   rc_client_subset_info_t* subset = game->subsets;
@@ -1996,7 +2018,10 @@ static void rc_client_begin_start_session(rc_client_load_state_t* load_state)
   start_session_params.api_token = client->user.token;
   start_session_params.game_id = load_state->hash->game_id;
   start_session_params.game_hash = load_state->hash->hash;
-  start_session_params.hardcore = client->state.hardcore;
+  /* [WDS-BP] the session reports the effective mode: softcore with
+   * softcore-as-hardcore on starts the session as hardcore, so the
+   * server sees (and evaluates leaderboards against) a hardcore session. */
+  start_session_params.hardcore = rc_client_ra_unlock_hardcore(client);
 
   result = rc_api_init_start_session_request_hosted(&start_session_request, &start_session_params, &client->state.host);
   if (result != RC_OK) {
@@ -4527,12 +4552,12 @@ static void rc_client_award_achievement_callback(const rc_api_server_response_t*
               rc_client_subset_get_achievement_info(ach_data->client, subset, ach_data->id)) {
             if (subset->public_.id == ach_data->client->game->public_.id) {
               RC_CLIENT_LOG_INFO_FORMATTED(ach_data->client, "Game %u %s", ach_data->client->game->public_.id,
-                ach_data->client->state.hardcore ? "mastered" : "completed");
+                ach_data->hardcore ? "mastered" : "completed");
               subset->mastery = RC_CLIENT_MASTERY_STATE_PENDING;
             }
             else {
               RC_CLIENT_LOG_INFO_FORMATTED(ach_data->client, "Subset %u %s", ach_data->client->game->public_.id,
-                ach_data->client->state.hardcore ? "mastered" : "completed");
+                ach_data->hardcore ? "mastered" : "completed");
 
               subset->mastery = RC_CLIENT_MASTERY_STATE_PENDING;
             }
@@ -4583,10 +4608,14 @@ static void rc_client_award_achievement_server_call(rc_client_award_achievement_
 static void rc_client_award_achievement(rc_client_t* client, rc_client_achievement_info_t* achievement)
 {
   rc_client_award_achievement_callback_data_t* callback_data;
+  /* [WDS-BP] hardcore OR softcore-acting-as-hardcore: the unlock is
+   * reported to the server with h=1, marks both unlock bits, and counts
+   * towards the hardcore score - the same award hardcore mode makes. */
+  const int hardcore = rc_client_ra_unlock_hardcore(client);
 
   rc_mutex_lock(&client->state.mutex);
 
-  if (client->state.hardcore) {
+  if (hardcore) {
     achievement->public_.unlock_time = achievement->unlock_time_hardcore = time(NULL);
     if (achievement->unlock_time_softcore == 0)
       achievement->unlock_time_softcore = achievement->unlock_time_hardcore;
@@ -4602,7 +4631,7 @@ static void rc_client_award_achievement(rc_client_t* client, rc_client_achieveme
   }
 
   achievement->public_.state = RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED;
-  achievement->public_.unlocked |= (client->state.hardcore) ?
+  achievement->public_.unlocked |= (hardcore) ? /* [WDS-BP] effective unlock mode */
     RC_CLIENT_ACHIEVEMENT_UNLOCKED_BOTH : RC_CLIENT_ACHIEVEMENT_UNLOCKED_SOFTCORE;
 
   rc_mutex_unlock(&client->state.mutex);
@@ -4633,7 +4662,7 @@ static void rc_client_award_achievement(rc_client_t* client, rc_client_achieveme
   }
   callback_data->client = client;
   callback_data->id = achievement->public_.id;
-  callback_data->hardcore = client->state.hardcore;
+  callback_data->hardcore = hardcore; /* [WDS-BP] effective unlock mode */
   callback_data->game_hash = client->game->public_.hash;
   callback_data->unlock_time = client->callbacks.get_time_millisecs(client);
 
@@ -5249,7 +5278,7 @@ static void rc_client_submit_leaderboard_entry(rc_client_t* client, rc_client_le
 {
   rc_client_submit_leaderboard_entry_callback_data_t* callback_data;
 
-  if (!client->state.hardcore) {
+  if (!rc_client_ra_unlock_hardcore(client)) { /* [WDS-BP] effective mode gates leaderboard submission */
     RC_CLIENT_LOG_INFO_FORMATTED(client, "Leaderboard %u entry submission not allowed in softcore", leaderboard->public_.id);
     return;
   }
@@ -5528,7 +5557,9 @@ static void rc_client_ping(rc_client_scheduled_callback_data_t* callback_data, r
     api_params.game_id = client->game->public_.id;
     api_params.rich_presence = buffer;
     api_params.game_hash = client->game->public_.hash;
-    api_params.hardcore = client->state.hardcore;
+    /* [WDS-BP] ping reports the effective mode, matching the session
+     * start and the awards: softcore acting as hardcore pings h=1. */
+    api_params.hardcore = rc_client_ra_unlock_hardcore(client);
 
     if (!client->callbacks.rich_presence_override ||
         !client->callbacks.rich_presence_override(client, buffer, sizeof(buffer))) {
@@ -6241,7 +6272,9 @@ void rc_client_do_frame(rc_client_t* client)
     if (client->game->pending_events & RC_CLIENT_GAME_PENDING_EVENT_PROGRESS_TRACKER)
       rc_client_do_frame_update_progress_tracker(client, client->game);
 
-    if (client->state.hardcore || client->state.allow_leaderboards_in_softcore) {
+    /* [WDS-BP] leaderboards are processed in the effective mode -
+     * softcore acting as hardcore tracks them exactly like hardcore. */
+    if (rc_client_ra_unlock_hardcore(client) || client->state.allow_leaderboards_in_softcore) {
       for (subset = client->game->subsets; subset; subset = subset->next) {
         if (subset->active)
           rc_client_do_frame_process_leaderboards(client, subset);
@@ -6868,9 +6901,19 @@ static void rc_client_disable_hardcore(rc_client_t* client)
   RC_CLIENT_LOG_INFO(client, "Hardcore disabled");
 
   if (client->game) {
-    rc_client_toggle_hardcore_achievements(client->game, client, RC_CLIENT_ACHIEVEMENT_UNLOCKED_SOFTCORE);
+    /* [WDS-BP] softcore-as-hardcore keeps hardcore unlock semantics:
+     * only-softcore-unlocked achievements stay active (upgradable), like
+     * in hardcore mode. Leaderboards follow the same effective mode -
+     * they stay active here when softcore-as-hardcore is on, and keep
+     * tracking/submitting exactly like hardcore. */
+    rc_client_toggle_hardcore_achievements(client->game, client,
+        (rc_client_ra_unlock_hardcore(client)) ?
+        RC_CLIENT_ACHIEVEMENT_UNLOCKED_HARDCORE : RC_CLIENT_ACHIEVEMENT_UNLOCKED_SOFTCORE);
 
-    if (!client->state.allow_leaderboards_in_softcore)
+    /* [WDS-BP] only deactivate the leaderboards when the effective mode
+     * is plain softcore (no real hardcore, no softcore-as-hardcore) */
+    if (!rc_client_ra_unlock_hardcore(client)
+        && !client->state.allow_leaderboards_in_softcore)
       rc_client_deactivate_leaderboards(client->game, client);
   }
 }
@@ -6932,6 +6975,89 @@ int rc_client_get_hardcore_enabled(const rc_client_t* client)
 #endif
 
   return client->state.hardcore;
+}
+
+/* [WDS-BP] "Softcore Act as Hardcore" (app setting
+ * ra_softcore_as_hardcore, default enabled). When enabled, softcore
+ * mode acts EXACTLY like hardcore mode:
+ *
+ *   - achievement unlocks are reported to the server with the hardcore
+ *     flag (h=1) and marked as hardcore-unlocked locally - the exact
+ *     award rc_client makes in hardcore mode, including the hardcore
+ *     score bookkeeping and the unlocked bits
+ *   - achievements that are only softcore-unlocked are re-activated
+ *     (they can be earned again for hardcore credit)
+ *   - leaderboards activate, track and submit entries - a leaderboard
+ *     completed in softcore-with-flag is submitted with the same
+ *     submitlbentry request hardcore mode sends
+ *   - the session start and the periodic ping report hardcore (h=1),
+ *     so the server sees a hardcore session
+ *   - the game summary and the mastered/completed message report the
+ *     hardcore view
+ *
+ * What is NOT affected: rc_client_get_hardcore_enabled() keeps
+ * reporting the REAL mode (the app's Hardcore Mode toggle and its
+ * feature restrictions - save-state loads, cheats - still read the
+ * real state; that is exactly the point: play with softcore's
+ * features, earn hardcore credit).
+ *
+ * The app pushes the setting into the client at bootstrap, before the
+ * game is loaded. Toggling it with a loaded game re-evaluates the
+ * active achievement set AND the leaderboards immediately (no reset). */
+void rc_client_ra_set_softcore_as_hardcore(rc_client_t* client, int enable)
+{
+  int changed = 0;
+
+  if (!client)
+    return;
+
+#ifdef RC_CLIENT_SUPPORTS_EXTERNAL
+  if (client->state.external_client)
+    return; /* external clients are not used by this build */
+#endif
+
+  rc_mutex_lock(&client->state.mutex);
+
+  enable = enable ? 1 : 0;
+  if (client->state.softcore_as_hardcore != enable) {
+    client->state.softcore_as_hardcore = (uint8_t)enable;
+    changed = 1;
+
+    if (client->game) {
+      /* re-evaluate which achievements should be active, like a hardcore
+       * toggle does, but without the reset request. the leaderboards
+       * follow the same effective mode: they activate when the flag
+       * turns on and deactivate when it turns off (unless real hardcore
+       * mode is keeping them on). */
+      rc_client_toggle_hardcore_achievements(client->game, client,
+          (rc_client_ra_unlock_hardcore(client)) ?
+          RC_CLIENT_ACHIEVEMENT_UNLOCKED_HARDCORE : RC_CLIENT_ACHIEVEMENT_UNLOCKED_SOFTCORE);
+
+      if (rc_client_ra_unlock_hardcore(client))
+        rc_client_activate_leaderboards(client->game, client);
+      else if (!client->state.allow_leaderboards_in_softcore)
+        rc_client_deactivate_leaderboards(client->game, client);
+    }
+  }
+
+  rc_mutex_unlock(&client->state.mutex);
+
+  /* events must be raised outside of lock */
+  if (changed) {
+    if (client->game)
+      rc_client_raise_pending_events(client, client->game);
+
+    RC_CLIENT_LOG_INFO_FORMATTED(client, "Softcore act as hardcore %s",
+        enable ? "enabled" : "disabled");
+  }
+}
+
+int rc_client_ra_get_softcore_as_hardcore(const rc_client_t* client)
+{
+  if (!client)
+    return 0;
+
+  return client->state.softcore_as_hardcore ? 1 : 0;
 }
 
 void rc_client_set_unofficial_enabled(rc_client_t* client, int enabled)

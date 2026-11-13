@@ -157,6 +157,7 @@ interface SettingsRepository {
     fun isRetroAchievementsEnabled(): Boolean
     fun observeRetroAchievementsEnabled(): Flow<Boolean>
     fun isRetroAchievementsHardcoreEnabled(): Boolean
+    fun isRetroAchievementsSoftcoreAsHardcoreEnabled(): Boolean
     fun isRetroAchievementsOfflineSoftcoreEnabled(): Boolean
     fun getRetroAchievementsOfflineBackend(): RetroAchievementsOfflineBackend
     fun observeRetroAchievementsOfflineBackend(): Flow<RetroAchievementsOfflineBackend>

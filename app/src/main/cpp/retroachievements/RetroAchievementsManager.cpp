@@ -3284,16 +3284,22 @@ bool RetroAchievementsManager::ActivatePreferredRuntimeInternal(uint64_t expecte
         const auto& config = *runtimeBridgeConfig;
         rc_client_set_host(runtime->client, config.apiHost.c_str());
         rc_client_set_hardcore_enabled(runtime->client, config.hardcoreEnabled ? 1 : 0);
+        /* [WDS-BP] softcore acting as hardcore: the client keeps the REAL
+         * hardcore state (feature restrictions stay keyed on it), but every
+         * unlock/leaderboard/session report is made with hardcore semantics
+         * while the app setting is enabled. */
+        rc_client_ra_set_softcore_as_hardcore(runtime->client, config.softcoreAsHardcore ? 1 : 0);
         rc_client_set_unofficial_enabled(runtime->client, config.unofficialEnabled ? 1 : 0);
         rc_client_set_encore_mode_enabled(runtime->client, config.encoreEnabled ? 1 : 0);
         const bool isOfflineRuntime = config.runtimeMode == RARuntimeBridgeMode::RcClientOffline;
         rc_client_set_spectator_mode_enabled(runtime->client, isOfflineRuntime ? 1 : 0);
         melonDS::Platform::Log(
             melonDS::Platform::LogLevel::Info,
-            "[RAIdentity] source=rc_client_bootstrap_async user_agent=%s game_id=%lld game_hash=redacted hardcore=%d unofficial=%d encore=%d host_source=%s native_client_host_configured=%d endpoint_generation=%llu background_memory_reads=0\n",
+            "[RAIdentity] source=rc_client_bootstrap_async user_agent=%s game_id=%lld game_hash=redacted hardcore=%d sas=%d unofficial=%d encore=%d host_source=%s native_client_host_configured=%d endpoint_generation=%llu background_memory_reads=0\n",
             config.userAgent.empty() ? RC_CLIENT_DEFAULT_USER_AGENT : config.userAgent.c_str(),
             (long long) config.gameId,
             config.hardcoreEnabled ? 1 : 0,
+            config.softcoreAsHardcore ? 1 : 0,
             config.unofficialEnabled ? 1 : 0,
             config.encoreEnabled ? 1 : 0,
             config.usesProxyHost ? "raofflineproxy" : "official",
@@ -4027,7 +4033,12 @@ RetroAchievementsManager::PendingSubmissionState* RetroAchievementsManager::Prep
         runtimeMode != RuntimeMode::RcClientOnline ||
         !runtimeBridgeConfig.has_value() ||
         runtimeBridgeConfig->submissionSessionId == 0 ||
-        !runtimeBridgeConfig->hardcoreEnabled
+        /* [WDS-BP] the session-safe pending-submission machinery covers the
+         * EFFECTIVE unlock mode: real hardcore OR softcore acting as hardcore
+         * (in softcore+SAS rc_client itself sends awardachievement with h=1
+         * and submits leaderboard entries, so they must be tracked/recovered
+         * exactly like a real hardcore session's submissions). */
+        !(runtimeBridgeConfig->hardcoreEnabled || runtimeBridgeConfig->softcoreAsHardcore)
     )
     {
         return nullptr;

@@ -27,6 +27,14 @@
         android:defaultValue="false" />
 
     <SwitchPreference
+        android:key="ra_softcore_as_hardcore"
+        android:title="@string/ra_softcore_as_hardcore_title"
+        android:summary="@string/ra_softcore_as_hardcore_summary"
+        app:iconSpaceReserved="false"
+        app:dependency="ra_login"
+        android:defaultValue="true" />
+
+    <SwitchPreference
         android:key="ra_rich_presence"
         android:title="@string/enable_rich_presence"
         android:summary="@string/rich_presence_summary"

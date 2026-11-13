@@ -14,6 +14,7 @@ data class RARuntimeBridgeConfig(
     val gameId: Long?,
     val submissionSessionId: Long,
     val hardcoreEnabled: Boolean,
+    val softcoreAsHardcore: Boolean,
     val unofficialEnabled: Boolean,
     val encoreEnabled: Boolean,
     val apiHost: String,

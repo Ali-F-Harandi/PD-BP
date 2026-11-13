@@ -330,6 +330,7 @@ typedef struct rc_client_state_t {
   uint16_t required_unpaused_frames;
 
   uint8_t hardcore;
+  uint8_t softcore_as_hardcore; /* [WDS-BP] report softcore unlocks as hardcore */
   uint8_t encore_mode;
   uint8_t spectator_mode;
   uint8_t unofficial_enabled;

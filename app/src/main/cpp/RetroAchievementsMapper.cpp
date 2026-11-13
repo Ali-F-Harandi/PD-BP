@@ -280,6 +280,7 @@ std::optional<MelonDSAndroid::RetroAchievements::RARuntimeBridgeConfig> mapRunti
     jfieldID gameIdField = getFieldIdOrNull(env, runtimeConfigClass, "gameId", "Ljava/lang/Long;");
     jfieldID submissionSessionIdField = getFieldIdOrNull(env, runtimeConfigClass, "submissionSessionId", "J");
     jfieldID hardcoreEnabledField = getFieldIdOrNull(env, runtimeConfigClass, "hardcoreEnabled", "Z");
+    jfieldID softcoreAsHardcoreField = getFieldIdOrNull(env, runtimeConfigClass, "softcoreAsHardcore", "Z");
     jfieldID unofficialEnabledField = getFieldIdOrNull(env, runtimeConfigClass, "unofficialEnabled", "Z");
     jfieldID encoreEnabledField = getFieldIdOrNull(env, runtimeConfigClass, "encoreEnabled", "Z");
     jfieldID apiHostField = getFieldIdOrNull(env, runtimeConfigClass, "apiHost", "Ljava/lang/String;");
@@ -294,6 +295,7 @@ std::optional<MelonDSAndroid::RetroAchievements::RARuntimeBridgeConfig> mapRunti
         gameIdField == nullptr ||
         submissionSessionIdField == nullptr ||
         hardcoreEnabledField == nullptr ||
+        softcoreAsHardcoreField == nullptr ||
         unofficialEnabledField == nullptr ||
         encoreEnabledField == nullptr ||
         apiHostField == nullptr ||
@@ -311,10 +313,12 @@ std::optional<MelonDSAndroid::RetroAchievements::RARuntimeBridgeConfig> mapRunti
         return std::nullopt;
     }
     const auto hardcoreEnabled = getBooleanField(env, javaRuntimeConfig, hardcoreEnabledField);
+    const auto softcoreAsHardcore = getBooleanField(env, javaRuntimeConfig, softcoreAsHardcoreField);
     const auto unofficialEnabled = getBooleanField(env, javaRuntimeConfig, unofficialEnabledField);
     const auto encoreEnabled = getBooleanField(env, javaRuntimeConfig, encoreEnabledField);
     const auto usesProxyHost = getBooleanField(env, javaRuntimeConfig, usesProxyHostField);
     if (!hardcoreEnabled.has_value() ||
+        !softcoreAsHardcore.has_value() ||
         !unofficialEnabled.has_value() ||
         !encoreEnabled.has_value() ||
         !usesProxyHost.has_value())
@@ -340,6 +344,7 @@ std::optional<MelonDSAndroid::RetroAchievements::RARuntimeBridgeConfig> mapRunti
     MelonDSAndroid::RetroAchievements::RARuntimeBridgeConfig runtimeBridgeConfig = {
         .runtimeMode = runtimeMode.value(),
         .hardcoreEnabled = hardcoreEnabled.value(),
+        .softcoreAsHardcore = softcoreAsHardcore.value(),
         .unofficialEnabled = unofficialEnabled.value(),
         .encoreEnabled = encoreEnabled.value(),
         .usesProxyHost = usesProxyHost.value(),

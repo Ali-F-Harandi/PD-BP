@@ -73,6 +73,40 @@ RC_EXPORT void RC_CCONV rc_client_set_hardcore_enabled(rc_client_t* client, int 
 RC_EXPORT int RC_CCONV rc_client_get_hardcore_enabled(const rc_client_t* client);
 
 /**
+ * [WDS-BP] "Softcore Act as Hardcore" (app setting
+ * ra_softcore_as_hardcore, default enabled). When enabled, softcore
+ * mode acts EXACTLY like hardcore mode:
+ *
+ *   - achievement unlocks are reported to the server with the hardcore
+ *     flag (h=1) and marked as hardcore-unlocked locally - the exact
+ *     award rc_client makes in hardcore mode, including the hardcore
+ *     score bookkeeping and the unlocked bits
+ *   - achievements that are only softcore-unlocked are re-activated
+ *     (they can be earned again for hardcore credit)
+ *   - leaderboards activate, track and submit entries
+ *   - the session start and the periodic ping report hardcore (h=1)
+ *   - the game summary and the mastered/completed message report the
+ *     hardcore view
+ *
+ * What is NOT affected: rc_client_get_hardcore_enabled() keeps
+ * reporting the REAL mode (the app's Hardcore Mode toggle and its
+ * feature restrictions - save-state loads, cheats - still read the
+ * real state; that is exactly the point: play with softcore's
+ * features, earn hardcore credit).
+ *
+ * The app pushes the setting into the client at bootstrap, before the
+ * game is loaded. Toggling it with a loaded game re-evaluates the
+ * active achievement set AND the leaderboards immediately (no reset).
+ */
+RC_EXPORT void RC_CCONV rc_client_ra_set_softcore_as_hardcore(rc_client_t* client, int enable);
+
+/**
+ * [WDS-BP] Returns the last value passed to
+ * rc_client_ra_set_softcore_as_hardcore() (0 when never set).
+ */
+RC_EXPORT int RC_CCONV rc_client_ra_get_softcore_as_hardcore(const rc_client_t* client);
+
+/**
  * Sets whether encore mode is enabled (off by default).
  * Evaluated when loading a game. Has no effect while a game is loaded.
  */
