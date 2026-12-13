@@ -51,7 +51,25 @@ object RetroAchievements : CompanionAchievements by androidRa {
             if (FeatureFlags.raProxy(app)) androidRa.proxyLookup = { RaOfflineProxy.lookup(app) }
         }
         if (androidPrefs == null) androidPrefs = Prefs(context)
-        androidRa.init("PokeDaisy/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})")
+        // [PD-BP] every request to retroachievements.org identifies as RetroArch: exactly the
+        // User-Agent a RetroArch on this Android version sends, with the running game's core
+        // appended while a game runs (see [coreUserAgent]) - like RetroArch does.
+        androidRa.init("RetroArch/$RETROARCH_VERSION (Android ${Build.VERSION.RELEASE})")
+    }
+
+    /** The RetroArch version the User-Agent reports (matching current releases). */
+    private const val RETROARCH_VERSION = "1.22.2"
+
+    /**
+     * The libretro core a RetroArch on Android would run for the game - appended to the
+     * User-Agent of every achievement request while that game runs (rcheevos' hash lookups,
+     * session, awards, pings and leaderboard submissions), exactly like RetroArch appends the
+     * loaded core's file name and version: mGBA for Game Boy / Game Boy Color / GBA games,
+     * melonDS for Nintendo DS games.
+     */
+    private fun coreUserAgent(rom: File): String = when (com.pokedaisy.app.RomIdentity.raConsole(rom)) {
+        18 -> "melonds_libretro_android/1.1"      // NDS
+        else -> "mgba_libretro_android/0.10.5"    // GB (4), GBC (6), GBA (5)
     }
 
     fun login(username: String, password: String, onResult: (Boolean, String?) -> Unit) =
@@ -75,7 +93,7 @@ object RetroAchievements : CompanionAchievements by androidRa {
         }
         // Before the set's requests: through RAOfflineProxy for this game if the player chose it and it runs.
         appContext?.let { RaOfflineProxy.applyForSession(it); RaOfflineProxy.refresh(it) }
-        androidRa.onCoreStarted({ rom?.let(::romHash) }, resume)
+        androidRa.onCoreStarted({ rom?.let(::romHash) }, resume, rom?.let(::coreUserAgent))
     }
 
     @Volatile private var hashed: Triple<String, Long, String?>? = null

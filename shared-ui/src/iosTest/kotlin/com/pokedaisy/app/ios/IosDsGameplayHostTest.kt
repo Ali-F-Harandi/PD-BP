@@ -695,6 +695,7 @@ class IosDsGameplayHostTest {
                 override fun raLoginWithPassword(user: String, password: String) {}
                 override fun raLoginWithToken(user: String, token: String) {}
                 override fun raLogout() {}
+            override fun raSetSoftcoreAsHardcore(enabled: Boolean) {}
                 override fun raLoadGame(hash: String?): Boolean { loadedHash = hash; return hash != null }
                 override fun raUnloadGame() { unloaded++ }
                 override fun raDoFrame() { doFrames++ }

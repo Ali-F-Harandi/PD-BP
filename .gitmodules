@@ -4,6 +4,8 @@
 [submodule "third_party/rcheevos"]
 	path = third_party/rcheevos
 	url = https://github.com/RetroAchievements/rcheevos.git
+	# The build applies third_party/patches/rcheevos-pd-bp.patch here (Softcore Act as Hardcore).
+	ignore = dirty
 [submodule "third_party/melonds"]
 	path = third_party/melonds
 	url = https://github.com/melonDS-emu/melonDS.git

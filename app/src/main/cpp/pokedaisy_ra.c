@@ -292,6 +292,12 @@ RA_FN(raLogout)(JNIEnv* env, jobject thiz) {
     pk_ra_logout();
 }
 
+/** [PD-BP] Softcore sessions report unlocks, points and leaderboards as hardcore (ra_softcore_as_hardcore setting). */
+JNIEXPORT void JNICALL
+RA_FN(raSetSoftcoreAsHardcore)(JNIEnv* env, jobject thiz, jboolean enable) {
+    pk_ra_set_softcore_as_hardcore(enable == JNI_TRUE);
+}
+
 // Emu thread, after pkInit: asks the server which game [jHash] is - RetroAchievements' hash of the ROM *file*
 // (RomIdentity.raHash: the MD5 for GB / GBA, RA's DS method for a DS cart). Never the ROM the core runs: mGBA writes
 // the cart's GPIO registers into it (0xC4-0xC9, an RTC game's) when a state loads, and cheats patch it, so after a

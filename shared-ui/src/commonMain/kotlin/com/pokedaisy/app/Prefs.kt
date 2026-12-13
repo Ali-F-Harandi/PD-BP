@@ -132,6 +132,12 @@ class Prefs(
         get() = p.getBoolean("ra_progress_popups", true)
         set(v) = p.edit().putBoolean("ra_progress_popups", v).apply()
 
+    /** [PD-BP] SOFTCORE AS HARDCORE (Settings > RetroAchievements): softcore sessions report
+     * unlocks, points and leaderboards as hardcore, while save states and cheats stay available. */
+    var raSoftcoreAsHardcore: Boolean
+        get() = p.getBoolean("ra_softcore_as_hardcore", true)
+        set(v) = p.edit().putBoolean("ra_softcore_as_hardcore", v).apply()
+
     /** Fast-forward speed cap. 0 = unlimited. */
     var ffMaxSpeed: Float
         get() = p.getFloat("ff_max_speed", 2f)

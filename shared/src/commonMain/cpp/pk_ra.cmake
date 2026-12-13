@@ -8,6 +8,10 @@ if(NOT EXISTS "${RCHEEVOS_DIR}/include/rc_client.h")
     message(FATAL_ERROR "rcheevos submodule missing at ${RCHEEVOS_DIR} — run: git submodule update --init third_party/rcheevos")
 endif()
 
+# Softcore Act as Hardcore (third_party/patches/rcheevos-pd-bp.patch): applied to the submodule
+# tree, before the unload patch's build copy of rc_client.c below.
+include("${RCHEEVOS_DIR}/../patches/apply_rcheevos_patch.cmake")
+
 file(GLOB RCHEEVOS_SOURCES
     "${RCHEEVOS_DIR}/src/*.c"
     "${RCHEEVOS_DIR}/src/rapi/*.c"

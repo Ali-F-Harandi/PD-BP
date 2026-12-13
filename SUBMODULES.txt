@@ -10,4 +10,5 @@ third_party/melonds https://github.com/melonDS-emu/melonDS.git b86390e4428bf38ce
 third_party/melonds-bananads https://github.com/melonDS-emu/melonDS.git 906e9ebb27da8c6a715cd7abab4abfe8a8d29427
 third_party/mgba https://github.com/mgba-emu/mgba.git 26b7884bc25a5933960f3cdcd98bac1ae14d42e2
 third_party/rcheevos https://github.com/RetroAchievements/rcheevos.git 1433173220a7eaede6a9ed7a18e94117be1821e0
+  # The build applies third_party/patches/rcheevos-pd-bp.patch here (Softcore Act as Hardcore).
 third_party/zlib https://github.com/madler/zlib.git 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf

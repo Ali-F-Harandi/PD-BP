@@ -34,7 +34,7 @@ fun RaAccountScreen(
 
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         PageHint(
-            tr("Earn RetroAchievements (retroachievements.org) as you play. Unlocks pop up on the second screen, and its CHEEVOS tab (under MORE there) lists the game's set. Only ROMs RetroAchievements knows by their exact hash have achievements. Softcore only for now. Your password isn't stored: the app keeps the login token RetroAchievements sends back."),
+            tr("Earn RetroAchievements (retroachievements.org) as you play. Unlocks pop up on the second screen, and its CHEEVOS tab (under MORE there) lists the game's set. Only ROMs RetroAchievements knows by their exact hash have achievements. SOFTCORE AS HARDCORE (below) reports your unlocks as hardcore. Your password isn't stored: the app keeps the login token RetroAchievements sends back."),
             m, small,
         )
         OptionListWindow(m, Modifier.fillMaxWidth()) {
@@ -103,6 +103,23 @@ fun RaAccountScreen(
                     labelBadge = NewFeatures.badge(NewFeatures.RA_POPUPS),
                 ) {
                     prefs.raProgressPopups = !prefs.raProgressPopups
+                    revision++
+                }
+            }
+        }
+        // [PD-BP] unlocks, points and leaderboards reported as hardcore while save states and
+        // cheats stay available; live: a running set is re-evaluated the moment it flips.
+        Spacer(Modifier.height(m.u * 4))
+        OptionListWindow(m, Modifier.fillMaxWidth()) {
+            Column {
+                GroupTitleLine(tk("UNLOCKS"), m, first = true)
+                OptionLine(
+                    tk("SOFTCORE AS HARDCORE"), onOff(prefs.raSoftcoreAsHardcore), selected = false, m,
+                    height = m.rowHeight * 1.2f + m.lineHeight,
+                    subtitle = "Unlocks, points and leaderboards count as hardcore; save states and cheats stay available",
+                ) {
+                    prefs.raSoftcoreAsHardcore = !prefs.raSoftcoreAsHardcore
+                    session.setSoftcoreAsHardcore(prefs.raSoftcoreAsHardcore)
                     revision++
                 }
             }

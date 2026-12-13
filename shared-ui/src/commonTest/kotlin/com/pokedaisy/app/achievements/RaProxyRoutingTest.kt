@@ -79,6 +79,7 @@ class RaProxyRoutingTest {
         override fun raLoginWithPassword(user: String, password: String) {}
         override fun raLoginWithToken(user: String, token: String) {}
         override fun raLogout() {}
+            override fun raSetSoftcoreAsHardcore(enabled: Boolean) {}
         override fun raLoadGame(hash: String?) = false
         override fun raUnloadGame() {}
         override fun raDoFrame() {}

@@ -58,6 +58,9 @@ void pk_ra_pump(void);
 void pk_ra_login_password(const char* username, const char* password);
 void pk_ra_login_token(const char* username, const char* token);
 void pk_ra_logout(void);
+/** [PD-BP] Softcore sessions report unlocks, points and leaderboards as hardcore while staying
+ * softcore (save states, cheats, fast-forward). Pushes rc_client_ra_set_softcore_as_hardcore. */
+void pk_ra_set_softcore_as_hardcore(int enable);
 /** Pass the original cartridge's hash, before any emulated changes. */
 bool pk_ra_load_game(const char* hash);
 void pk_ra_unload_game(void);

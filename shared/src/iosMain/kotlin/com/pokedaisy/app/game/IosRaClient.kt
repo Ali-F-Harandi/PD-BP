@@ -56,6 +56,7 @@ object IosRaClient : RaClient {
     override fun raLoginWithPassword(user: String, password: String) = pk_ra_login_password(user, password)
     override fun raLoginWithToken(user: String, token: String) = pk_ra_login_token(user, token)
     override fun raLogout() = pk_ra_logout()
+    override fun raSetSoftcoreAsHardcore(enabled: Boolean) = pk_ra_set_softcore_as_hardcore(if (enabled) 1 else 0)
     override fun raLoadGame(hash: String?) = pk_ra_load_game(hash)
     override fun raUnloadGame() = pk_ra_unload_game()
     override fun raDoFrame() = pk_ra_frame()

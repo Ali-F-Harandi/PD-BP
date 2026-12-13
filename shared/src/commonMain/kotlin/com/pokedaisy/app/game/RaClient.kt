@@ -27,6 +27,8 @@ interface RaClient {
     fun raLoginWithPassword(user: String, password: String)
     fun raLoginWithToken(user: String, token: String)
     fun raLogout()
+    /** [PD-BP] Softcore sessions report unlocks, points and leaderboards as hardcore. */
+    fun raSetSoftcoreAsHardcore(enabled: Boolean)
     fun raLoadGame(hash: String?): Boolean
     fun raUnloadGame()
     fun raDoFrame()

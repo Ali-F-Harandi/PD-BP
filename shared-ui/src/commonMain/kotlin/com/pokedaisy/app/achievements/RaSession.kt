@@ -73,8 +73,18 @@ class RaSession(
     private val _signingIn = MutableStateFlow(false)
     val signingIn: StateFlow<Boolean> = _signingIn
 
-    var userAgent = ""
+    /**
+     * The User-Agent every request to retroachievements.org carries, RetroArch-style:
+     * [userAgentBase] ("RetroArch/<version> (<OS> <version>)") plus the running game's core
+     * clause ([coreUserAgentClause], e.g. "mgba_libretro_android/0.10.5") when a game runs -
+     * exactly the header a RetroArch running that core sends.
+     */
+    val userAgent: String get() = coreUserAgentClause?.let { "$userAgentBase $it" } ?: userAgentBase
+    var userAgentBase = ""
         private set
+    /** [PD-BP] RetroArch appends the loaded core's file name and version to the User-Agent;
+     * the host sets the one for the running game's system when its core starts, and it leaves with [onCoreStopping]. */
+    @Volatile private var coreUserAgentClause: String? = null
     private val requestSlots = Semaphore(2)
     private val lock = SynchronizedObject()
     @Volatile private var ready = false
@@ -187,10 +197,23 @@ class RaSession(
             false
         }
         if (!ok) return@synchronized
-        userAgent = "$userAgentPrefix ${native.raUserAgentClause()}"
+        userAgentBase = userAgentPrefix
         ready = true
+        // [PD-BP] the saved setting goes down before anything loads: softcore sessions that
+        // report unlocks, points and leaderboards as hardcore (Prefs.raSoftcoreAsHardcore).
+        native.raSetSoftcoreAsHardcore(prefs()?.raSoftcoreAsHardcore ?: true)
         tokenLogin()
     }
+
+    /** [PD-BP] Softcore sessions report unlocks, points and leaderboards as hardcore while save
+     * states, cheats and fast-forward stay available; live: a running set is re-evaluated. */
+    fun setSoftcoreAsHardcore(enabled: Boolean) {
+        if (!ready) return
+        native.raSetSoftcoreAsHardcore(enabled)
+    }
+
+    /** The effective unlock mode the player is playing in: hardcore or softcore-as-hardcore. */
+    internal val softcoreAsHardcore: Boolean get() = prefs()?.raSoftcoreAsHardcore ?: true
 
     private fun tokenLogin() {
         val name = prefs()?.raUsername ?: return
@@ -324,9 +347,12 @@ class RaSession(
 
     // --- emu thread ---
 
-    /** Resolve the original cartridge hash when needed, and restore any snapshot once its set loads. */
-    fun onCoreStarted(hash: () -> String?, resume: ByteArray? = null) {
+    /** Resolve the original cartridge hash when needed, and restore any snapshot once its set loads.
+     * [coreUserAgent]: the RetroArch core clause for the running game's system (e.g.
+     * "mgba_libretro_android/0.10.5"); null keeps the bare prefix, like RetroArch with no core loaded. */
+    fun onCoreStarted(hash: () -> String?, resume: ByteArray? = null, coreUserAgent: String? = null) {
         romHash = hash
+        coreUserAgentClause = coreUserAgent?.takeIf { it.isNotBlank() }
         resumeProgress = resume
         resumeProgressDue = false
         if (!ready) return
@@ -479,6 +505,8 @@ class RaSession(
         native.raUnloadGame()
         closeLeaderboard()
         loadInFlight = false
+        // [PD-BP] the game's core clause leaves the User-Agent with the game.
+        coreUserAgentClause = null
         _state.update { it.copy(game = null, achievements = emptyList(), challenges = emptyList(), trackers = emptyList(), leaderboards = emptyList()) }
         progressGate.reset()
     }
@@ -492,6 +520,7 @@ class RaSession(
         if (!ready) return
         coreAttached = false
         romHash = null
+        coreUserAgentClause = null
         resumeProgress = null
         resumeProgressDue = false
         cancelReload()
@@ -622,7 +651,11 @@ class RaSession(
                     emitPopup(
                         AchievementPopup(
                             AchievementPopup.Kind.GAME_LOADED, title ?: "RetroAchievements",
-                            tr("{0} OF {1} UNLOCKED · SOFTCORE", unlocked, achievements), badgeUrl,
+                            // [PD-BP] the summary counts the effective mode's unlock bit (softcore-as-hardcore
+                            // counts hardcore unlocks), so the label says the mode the player is playing in.
+                            if (softcoreAsHardcore) tr("{0} OF {1} UNLOCKED · HARDCORE", unlocked, achievements)
+                            else tr("{0} OF {1} UNLOCKED · SOFTCORE", unlocked, achievements),
+                            badgeUrl,
                         ),
                     )
                     // The game started with cheats on: say why nothing will unlock.

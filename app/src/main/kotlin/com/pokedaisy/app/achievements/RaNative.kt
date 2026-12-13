@@ -29,6 +29,8 @@ internal object RaNative : RaClient {
     external override fun raLoginWithPassword(user: String, password: String)
     external override fun raLoginWithToken(user: String, token: String)
     external override fun raLogout()
+    /** [PD-BP] Softcore sessions report unlocks, points and leaderboards as hardcore. */
+    external override fun raSetSoftcoreAsHardcore(enabled: Boolean)
 
     /** Loads the set of the game whose RetroAchievements hash is [hash] ([com.pokedaisy.app.RomIdentity.raHash]). */
     external override fun raLoadGame(hash: String?): Boolean

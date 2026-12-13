@@ -148,6 +148,12 @@ void pk_ra_login_token(const char* username, const char* token) {
 
 void pk_ra_logout(void) { if (client) rc_client_logout(client); }
 
+void pk_ra_set_softcore_as_hardcore(int enable) {
+    /* The app stays softcore (rc_client_set_hardcore_enabled(client, 0) in pk_ra_init); this makes
+     * its unlocks, points, session and leaderboards report and bookkeep as hardcore. */
+    if (client) rc_client_ra_set_softcore_as_hardcore(client, enable);
+}
+
 bool pk_ra_load_game(const char* hash) {
     if (!client || !hash) return false;
     rc_client_begin_load_game(client, hash, onGameLoaded, NULL);
