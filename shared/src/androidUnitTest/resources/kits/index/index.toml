@@ -1,0 +1,11 @@
+format = 1
+revoked = ['official.old-thing:1']
+
+[k1]
+id = 'official.test-odyssey'
+version = 1
+file = 'official.test-odyssey-1.pdkit'
+sha256 = 'a864930f80ba9f6f896e2ee992fcffde3542562f2758a37bf4459155e2047bd1'
+size = 1066
+minApp = '1.7.0'
+retiredIn = '9.0.0'

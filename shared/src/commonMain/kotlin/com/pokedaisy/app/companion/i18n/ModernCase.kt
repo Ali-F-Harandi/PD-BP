@@ -1,0 +1,185 @@
+package com.pokedaisy.app.companion.i18n
+
+/**
+ * VIEW MODERN's letter case (the user's call, 2026-11-29): only the top level is in capitals (page titles, section bands,
+ * group tabs, the tab bar, tags); every other label reads as a sentence: "FF SPEED" -> "FF speed", "CREATE A THEME" ->
+ * "Create a theme", "SHOWN" -> "Shown". The app's words are written in capitals everywhere (RETRO draws them so), so this
+ * turns a label already in capitals into its sentence form when it's drawn; text with any small letter is left as it is
+ * (names read from a game, the player's own words, descriptions).
+ *
+ * Short forms and names keep their own spelling ([KEEP], [NAMES]); German capitalises its nouns, which can't be told from
+ * the word alone, so there every word keeps its capital but a few small ones ([GERMAN_SMALL]); Japanese and Korean have no case.
+ */
+object ModernCase {
+    /** Short forms with a vowel (the rule below keeps ones without: FF, PC, HP, DS, GBC, TM...). */
+    private val KEEP = setOf(
+        "HUD", "GBA", "EXP", "IV", "EV", "RA", "CPU", "FPS", "OK", "ID", "ROM", "BIOS", "USB", "UI",
+        "QR", "USA", "EU", "JPEG", "PNG", "GIF", "TTF", "OTF", "AI", "OT", "VS", "NPC", "IP", "DNS", "API", "AM", "PM",
+        "PKMN", "BGM", "IPS", "UPS", "BPS", "TV", "LED", "OLED", "GPU", "SOC",
+    )
+
+    /** Names spelled their own way, by their capitals. */
+    private val NAMES = mapOf(
+        "POKéDAISY" to "PokéDaisy", "POKEDAISY" to "PokeDaisy", "POKéMON" to "Pokémon", "POKéDEX" to "Pokédex",
+        "POKé" to "Poké", "IVS" to "IVs", "EVS" to "EVs", "TMS" to "TMs", "HMS" to "HMs", "ROMS" to "ROMs", "NPCS" to "NPCs", "POKéNAV" to "PokéNav", "POKéGEAR" to "PokéGear", "POKéMART" to "PokéMart",
+        "RETROACHIEVEMENTS" to "RetroAchievements", "SCREENSCRAPER" to "ScreenScraper", "STEAMGRIDDB" to "SteamGridDB",
+        "DISCORD" to "Discord", "ANDROID" to "Android", "BOOTMII" to "BootMii", "KEYS.BIN" to "keys.bin", "WII" to "Wii",
+        "NINTENDO" to "Nintendo", "MGBA" to "mGBA", "MELONDS" to "melonDS", "DSPERATE" to "DSperate", "BANANADS" to "BananaDS",
+        "AZAHAR" to "Azahar", "DOLPHIN" to "Dolphin", "RETROARCH" to "RetroArch", "GAMESHARK" to "GameShark",
+        "CODEBREAKER" to "CodeBreaker", "XBRZ" to "xBRZ", "XBR" to "xBR", "SCALEFX" to "ScaleFX", "GITHUB" to "GitHub",
+        "GOOGLE" to "Google", "KO-FI" to "Ko-fi", "PATREON" to "Patreon", "FIRERED" to "FireRed", "LEAFGREEN" to "LeafGreen",
+        "HEARTGOLD" to "HeartGold", "SOULSILVER" to "SoulSilver", "THOR" to "Thor", "BLUETOOTH" to "Bluetooth",
+        "WI-FI" to "Wi-Fi", "NUZLOCKE" to "Nuzlocke", "RAOFFLINEPROXY" to "RAOfflineProxy", "DELTA" to "Delta",
+    )
+
+    /** German words that stay small inside a label (everything else keeps its capital: nouns can't be told apart). */
+    private val GERMAN_SMALL = setOf(
+        "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer", "und", "oder", "für", "mit",
+        "im", "in", "am", "an", "auf", "aus", "von", "vom", "zu", "zum", "zur", "bei", "beim", "nach", "über", "unter",
+        "nicht", "kein", "keine", "ist", "sind", "wird", "alle", "jedes", "jeden", "dieses", "diesen", "dieser", "als", "wie",
+    )
+
+    /** English words a name keeps small after its first word. */
+    private val ENGLISH_SMALL = setOf("and", "or", "of", "the", "in", "on", "at", "to", "for", "a", "an", "by", "with")
+
+    /** The app's own labels in [language] (the translation tables' texts): only these read as sentences. */
+    private val labels = HashMap<AppLanguage, Set<String>>()
+
+    private fun labelsOf(language: AppLanguage): Set<String> = labels.getOrPut(language) {
+        if (language == AppLanguage.EN) translations.keys.mapTo(HashSet()) { it.substringBefore('|') }
+        else translations.values.mapNotNullTo(HashSet()) { it.of(language) }
+    }
+
+    /** The labels with blanks ("{0} IS") in [language], as patterns: their filled-in words are a game's names. */
+    private val templates = HashMap<AppLanguage, List<Regex>>()
+
+    private fun templatesOf(language: AppLanguage): List<Regex> = templates.getOrPut(language) {
+        val texts = if (language == AppLanguage.EN) translations.keys.map { it.substringBefore('|') }
+            else translations.values.mapNotNull { it.of(language) }
+        // Android's regex wants both braces escaped (the JVM takes a bare closing one: a crash on every start, 2026-11-29).
+        val blank = runCatching { Regex("""\{\d\}""") }.getOrNull() ?: return@getOrPut emptyList()
+        texts.filter { '{' in it && it.any(Char::isLetter) }.mapNotNull { t ->
+            val parts = blank.split(t)
+            if (parts.all { it.isEmpty() }) null
+            else runCatching { Regex(parts.joinToString("(.+?)") { Regex.escape(it) }) }.getOrNull()
+        }
+    }
+
+    /** [text] as VIEW MODERN draws it in [language]: one of the app's labels as a sentence ("Create a theme"); anything
+     * else in capitals (a game's place or Pokémon names) with each word capitalised ("Pallet Town"). A label with blanks
+     * ("{0} IS") reads as a sentence, its filled-in words as names ("Pidgey is"). */
+    fun of(text: String, language: AppLanguage = L10n.language): String {
+        // Each text worked out once a language (it's asked on every draw of every label).
+        val cache = results.getOrPut(language) { HashMap() }
+        cache[text]?.let { return it }
+        if (cache.size > 4000) cache.clear()
+        return work(text, language).also { cache[text] = it }
+    }
+
+    private val results = HashMap<AppLanguage, HashMap<String, String>>()
+
+    private fun work(text: String, language: AppLanguage): String {
+        if (language != AppLanguage.JA && language != AppLanguage.KO && text !in labelsOf(language)) {
+            templatesOf(language).firstNotNullOfOrNull { it.matchEntire(text) }?.let { match -> return filled(text, match, language) }
+        }
+        return plain(text, language)
+    }
+
+    /** A label with blanks: the label's words a sentence, each filled-in part title case. */
+    private fun filled(text: String, match: MatchResult, language: AppLanguage): String {
+        val sentence = plain(text, language, forceLabel = true)
+        if (sentence.length != text.length) return sentence
+        val out = StringBuilder(sentence)
+        for (g in match.groups.drop(1)) {
+            val r = g?.range ?: continue
+            val name = plain(text.substring(r), language, forceTitle = true)
+            if (name.length == r.last - r.first + 1) {
+                // A name at the start keeps its capital either way; elsewhere its own words' capitals.
+                out.setRange(r.first, r.last + 1, name)
+            }
+        }
+        return out.toString()
+    }
+
+    private fun plain(text: String, language: AppLanguage, forceLabel: Boolean = false, forceTitle: Boolean = false): String {
+        if (language == AppLanguage.JA || language == AppLanguage.KO) return text
+        // Only a label in capitals: text mostly in small letters is someone's own words (a game's names, a description). A
+        // label may carry a few small-letter words ("e.g.", "2x"), which stay as written.
+        val small = text.count { it.isLowerCase() && it != 'é' }
+        val big = text.count { it.isUpperCase() }
+        if (big < 2 || small * 4 >= big) return text
+        val title = forceTitle || !forceLabel && text !in labelsOf(language)
+        val out = StringBuilder(text.length)
+        var sentenceStart = true
+        var i = 0
+        var previous: String? = null
+        while (i < text.length) {
+            val c = text[i]
+            if (!isWordChar(c)) {
+                out.append(c)
+                // A full stop after an abbreviation written small (e.g.) doesn't start a sentence.
+                if ((c == '.' && previous?.any { it.isLowerCase() } != true) || c == '!' || c == '?') sentenceStart = true
+                i++
+                continue
+            }
+            var j = i
+            while (j < text.length && isWordChar(text[j])) j++
+            // A word with a dot inside (KEYS.BIN, E.G.) is one word: a dot at its end is punctuation.
+            while (j < text.length - 1 && text[j] == '.' && isWordChar(text[j + 1])) {
+                j++
+                while (j < text.length && isWordChar(text[j])) j++
+            }
+            val word = text.substring(i, j)
+            out.append(word(word, sentenceStart, title, previous, language, atEnd = j >= text.length))
+            previous = word
+            sentenceStart = false
+            i = j
+        }
+        return out.toString()
+    }
+
+    private fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '\'' || c == '-' || c == '’'
+
+    private fun word(w: String, first: Boolean, title: Boolean, previous: String?, language: AppLanguage, atEnd: Boolean): String {
+        if (w.any { it.isLowerCase() && it != 'é' }) return w
+        NAMES[w]?.let { return it }
+        // POKéDEX'S, POKéMON-LIKE: the name part, then the rest small.
+        NAMES.entries.firstOrNull { (k, _) -> w.length > k.length && w.startsWith(k) && !w[k.length].isLetter() }
+            ?.let { (k, v) -> return v + w.substring(k.length).lowercase() }
+        if (keeps(w, previous, atEnd)) return w
+        val small = w.lowercase()
+        return when {
+            first -> capital(small)
+            // A name's small words stay small ("Heart and Soul", "Ruins of Alph"), as English titles write them.
+            title && language == AppLanguage.EN && small in ENGLISH_SMALL -> small
+            (title || language == AppLanguage.DE) && !(language == AppLanguage.DE && small in GERMAN_SMALL) -> capital(small)
+            language == AppLanguage.EN && small == "i" -> "I"
+            else -> small
+        }
+    }
+
+    /** A short form or a button kept in capitals. */
+    private fun keeps(w: String, previous: String?, atEnd: Boolean): Boolean {
+        if (w.any { it.isDigit() }) return true // 3DS, L2, 2X, SHA-1
+        if ('.' in w && w.split('.').all { it.length <= 1 }) return true // S.S
+
+        if (w in KEEP) return true
+        val letters = w.filter { it.isLetter() }
+        if (letters.length == 1) {
+            // A button (TURBO B, PRESS X, L / R), not the article A or the pronoun I.
+            val ch = letters[0]
+            return when (ch) {
+                'A' -> previous in BUTTON_WORDS || (atEnd && previous != null && previous !in ARTICLE_BEFORE)
+                'I' -> false
+                else -> true
+            }
+        }
+        // No vowel: FF, PC, HP, PP, DS, GBC, TM, HM, NDS, LCD, CRT, BR, PT.
+        return letters.length in 2..4 && letters.none { it in "AEIOUYÀÁÂÄÈÉÊËÌÍÎÏÒÓÔÖÙÚÛÜ" }
+    }
+
+    private val BUTTON_WORDS = setOf("TURBO", "BUTTON", "PRESS", "HOLD", "TAP", "AND", "+", "/")
+    private val ARTICLE_BEFORE = setOf("PICK", "ADD", "CREATE", "SEND", "CHOOSE", "MAKE", "USE", "FIND", "START", "RUN", "TAKE", "GIVE")
+
+    private fun capital(s: String) = s.replaceFirstChar { it.uppercaseChar() }
+}

@@ -1,0 +1,48 @@
+#!/bin/bash
+# The x86_64 Linux host, its three cores and their tests, then the Linux / libretro zips into $1
+# (.gitlab-ci.yml's linux-x86_64; was linux.yml's native job).
+set -euxo pipefail
+# armGBA builds itself with LTO (-flto=auto): under make -jN GCC's lto-wrapper wants make's jobserver and loses its
+# pipes ("write jobserver: Bad file descriptor"), so its builds run without -j (GCC splits the link work itself).
+out="$1"
+tmp="$(mktemp -d)"
+make -C 3ds test-host-display test-configs-gen test-tr test-lib-saves preview test-scroll
+
+cmake -S linux -B linux/build -DCMAKE_BUILD_TYPE=Release -DBUILD_LTO=OFF
+cmake --build linux/build -j4
+ctest --test-dir linux/build --output-on-failure
+
+cmake -S linux/libretro-ds -B "$tmp/pd-ds" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$tmp/pd-ds" -j4
+ctest --test-dir "$tmp/pd-ds" --output-on-failure
+cmake -S libretro -B "$tmp/pd-gb" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$tmp/pd-gb" --target pokedaisy_gbc_libretro -j4
+sh libretro/test/check_exports.sh "$tmp/pd-gb/pokedaisy_gbc_libretro.so"
+sh libretro/test/check_exports.sh "$tmp/pd-ds/pokedaisy_ds_libretro.so"
+python3 linux/libretro-unified/test_launcher.py
+cc -I third_party/dsperate-lr/include linux/libretro-unified/test_core.c -ldl -o "$tmp/pd-core-test"
+(cd "$tmp" && python3 "$OLDPWD/linux/make_diagnostic.py")
+mkdir -p "$tmp/pd-saves"
+for rom in diagnostic.gb diagnostic.gba; do
+    PD_LEGACY_FF=1 "$tmp/pd-core-test" "$tmp/pd-gb/pokedaisy_gbc_libretro.so" "$tmp/$rom" "$tmp/pd-saves"
+done
+PD_MODERN_THROTTLE=1 PD_LEGACY_FF=1 "$tmp/pd-core-test" "$tmp/pd-gb/pokedaisy_gbc_libretro.so" "$tmp/diagnostic.gba" "$tmp/pd-saves"
+cmake -S libretro/armgba -B "$tmp/pd-gba" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$tmp/pd-gba" --target pokedaisy_gba_libretro
+sh libretro/test/check_exports.sh "$tmp/pd-gba/pokedaisy_gba_libretro.so"
+PD_LEGACY_FF=1 "$tmp/pd-core-test" "$tmp/pd-gba/pokedaisy_gba_libretro.so" "$tmp/diagnostic.gba" "$tmp/pd-saves"
+
+# The executable over the cores it ships with.
+mkdir -p "$tmp/cores"
+cp "$tmp/pd-gb/pokedaisy_gbc_libretro.so" "$tmp/pd-gba/pokedaisy_gba_libretro.so" "$tmp/pd-ds/pokedaisy_ds_libretro.so" "$tmp/cores/"
+cmake -S linux -B linux/build -DPOCKET_TEST_CORES="$tmp/cores"
+ctest --test-dir linux/build -R linux-host-test --output-on-failure
+
+mkdir -p "$out"
+python3 linux/package.py linux/build/pokedaisy-linux "$out" \
+    --core "$tmp/cores/pokedaisy_gba_libretro.so" --core "$tmp/cores/pokedaisy_gbc_libretro.so" \
+    --core "$tmp/cores/pokedaisy_ds_libretro.so"
+python3 linux/libretro-unified/package.py --cores-only --strip strip --source-ref "$(git rev-parse HEAD)" \
+    "$tmp/cores/pokedaisy_gbc_libretro.so" "$tmp/cores/pokedaisy_gba_libretro.so" \
+    "$tmp/pd-ds/pokedaisy_ds_libretro.so" "$out/pokedaisy-libretro-x86_64.zip"
+ls -l "$out"

@@ -1,0 +1,42 @@
+# Crestfall 2.0.0, BPEE, CRC32 7F430939 (official v2.0.0 BPS target).
+# Live swaps distinguish gPlayerParty from the saved copy; potion use changed both HP and bag quantity.
+# Save pointers, map section, and player coordinates checked after walking in Allenwood Forest.
+# In a wild battle, Pound consumed one PP and the foe's HP followed gBattleMons.
+[config.crestfall]
+playerParty = 0x02000240
+playerPartyCount = 0x020207B0
+battleMons = 0x02000BA0
+battleMonLayout = 'GEN3_EVOLVED_BATTLE_MON'
+battlerPositions = 0x0200007C
+battlerPartyIndexes = 0x020000FC
+enemyParty = 0x02000498
+battlersCount = 0x0200003C
+battleTypeFlags = 0x020000CC
+gMain = 0x030024D0
+saveBlock1Ptr = 0x03002448
+saveBlock2Ptr = 0x03002444
+objectEvents = 0x02000DD0
+mapHeader = 0x020207B4
+mapTypeOff = 0x16
+bagPockets = 0x020207D0
+bagPocketCount = 5
+bagPocketOrder = 'EMERALD_BAG_POCKET_ORDER'
+encryptionKeyOff = 0xB4
+moneyOff = 0x490
+playerGenderOff = 0x10
+speciesMask = 0x7FF
+moveMask = 0x7FF
+ppMask = 0x7F
+heldItemMask = 0x3FF
+partyMonLayout = 'EXPANSION_LONG_NAME_PARTY_MON'
+eggSpecies = 1573
+monIconTable = 0x08A05818 # gSpeciesInfo[0].iconSprite
+monIconStride = 0x108
+monIconPaletteIndices = 0x08A0583A
+monPalIdxStride = 0x108
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x08486ADC
+itemIconTable = 0x089EBCE0 # gItemsInfo[0].icon
+itemIconStride = 0x30
+itemPalCompressed = false
+itemDescs = { base = 0x089EBCD0, stride = 0x30, descOff = -8, count = 884 }

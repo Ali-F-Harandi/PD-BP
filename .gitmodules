@@ -1,16 +1,50 @@
-[submodule "melonDS-android-lib"]
-	path = melonDS-android-lib
-	url = https://github.com/SapphireRhodonite/melonDS-android-lib.git
-	branch = GBARumble_PR
-[submodule "app/src/main/cpp/oboe"]
-	path = app/src/main/cpp/oboe
-	url = https://github.com/google/oboe.git
-[submodule "app/src/main/cpp/faad2"]
-	path = app/src/main/cpp/faad2
-	url = https://github.com/knik0/faad2.git
-[submodule "app/src/main/cpp/enet"]
-	path = app/src/main/cpp/enet
-	url = https://github.com/lsalzman/enet.git
-[submodule "app/src/main/cpp/zstd"]
-	path = app/src/main/cpp/zstd
-	url = https://github.com/facebook/zstd.git
+[submodule "third_party/mgba"]
+	path = third_party/mgba
+	url = https://github.com/mgba-emu/mgba.git
+[submodule "third_party/rcheevos"]
+	path = third_party/rcheevos
+	url = https://github.com/RetroAchievements/rcheevos.git
+[submodule "third_party/melonds"]
+	path = third_party/melonds
+	url = https://github.com/melonDS-emu/melonDS.git
+	# The build applies third_party/patches/melonds-pokedaisy.patch here; scripts/check_melonds_patch.py checks that
+	# nothing else changed.
+	ignore = dirty
+[submodule "third_party/dsperate"]
+	path = third_party/dsperate
+	url = https://github.com/beebono/DSperate.git
+[submodule "third_party/dsperate-lr"]
+	path = third_party/dsperate-lr
+	url = https://github.com/thwonp/dsperate-lr.git
+[submodule "third_party/armgba"]
+	path = third_party/armgba
+	url = https://github.com/ratherDashing/armGBA.git
+	# The 3DS build applies third_party/patches/armgba-pokedaisy.patch here.
+	ignore = dirty
+[submodule "third_party/zlib"]
+	path = third_party/zlib
+	url = https://github.com/madler/zlib.git
+[submodule "third_party/azahar"]
+	path = third_party/azahar
+	url = https://github.com/azahar-emu/azahar.git
+	# 3DS games (n3ds/). The build applies third_party/patches/azahar-pokedaisy.patch here and forces its key blob
+	# off; scripts/check_azahar_patch.py checks both.
+	ignore = dirty
+[submodule "third_party/gpsp"]
+	path = third_party/gpsp
+	url = https://github.com/bheppe/gpsp-3d
+	# The 3DS port's third GBA core (GBA CORE: GPSP), at its v0.1.7. The build applies
+	# third_party/patches/gpsp-pokedaisy.patch here.
+	ignore = dirty
+[submodule "third_party/bananads"]
+	path = third_party/bananads
+	url = https://github.com/JorreFog/SuperDrastic.git
+[submodule "third_party/melonds-bananads"]
+	path = third_party/melonds-bananads
+	url = https://github.com/melonDS-emu/melonDS.git
+[submodule "third_party/dolphin"]
+	path = third_party/dolphin
+	url = https://github.com/dolphin-emu/dolphin.git
+	# Wii games, Battle Revolution first (docs/plans/battle-revolution.md), at tag 2609b. Headless on the Mac:
+	# native-capture/wii_dump (its README fetches only the Externals a headless build needs).
+	ignore = dirty

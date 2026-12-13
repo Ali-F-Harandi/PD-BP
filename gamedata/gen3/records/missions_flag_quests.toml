@@ -1,0 +1,32 @@
+# The MISSIONS tab's flag-list tables (Missions.kt's LAYOUT_FLAG_QUESTS, docs/plans/missions-tab.md): written by
+# scripts/gen_flag_quest_missions.py from the players' ROMs - addresses only, the text is read from the ROM.
+
+# Pokemon Odyssey (v4.1.1).gba: 38 quests.
+[record.MISSIONS_ODYSSEY]
+schema = 'gen3_missions'
+table = 0x09FC3E30
+maxCount = 38
+layout = 2
+flagsAddr = 0x0202652C
+flagsFirst = 0x900
+flagsCount = 0x1000
+lowFlagsOff = 0xEE0
+
+# Pokemon Rhythm (v1.4.0).gba: 82 quests.
+[record.MISSIONS_RHYTHM]
+schema = 'gen3_missions'
+table = 0x0875E080
+maxCount = 37
+layout = 2
+flagsAddr = 0x0203B174
+flagsFirst = 0x900
+flagsCount = 0x1000
+lowFlagsOff = 0xEE0
+recordStride = 20
+nameOff = 8
+textOff = 12
+unlockOff = 0
+doneOff = 2
+moreTables = [0x087E8AC0, 0x0882E600]
+moreCounts = [35, 10]
+categoryNames = [0x09E454F6, 0x0875F340, 0x087F3780]

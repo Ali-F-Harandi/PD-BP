@@ -1,0 +1,312 @@
+diff --git a/platform/3ds/source/jitmem.c b/platform/3ds/source/jitmem.c
+index c474448..8d0cab6 100644
+--- a/platform/3ds/source/jitmem.c
++++ b/platform/3ds/source/jitmem.c
+@@ -88,13 +88,13 @@ static bool makeExecutable(uint8_t* code, size_t size) {
+ 	return true;
+ }
+ 
+-// The code memory: two thirds of the heap left after the game, up to 24 MiB (A32's branches reach 32);
++// The code memory: two thirds of the heap left after the game, up to 30 MiB (A32's branches reach 32);
+ // the rest is for what the recompiler keeps about each block, about 0.4 bytes for each byte of
+ // code (jitHostMemoryLow). Advance Wars' battles need about 9 MiB of code and Mario Kart's
+ // races more: when either runs out, the recompiler throws everything away and compiles it all again,
+ // a stutter each time (2026-11-09).
+ enum {
+-	HEAP_CODE_MAX = 24 << 20,
++	HEAP_CODE_MAX = 30 << 20,
+ 	HEAP_CODE_MIN = 4 << 20,
+ 	// Kept free while compiling: what the frontend and the core allocate as they go, saved states
+ 	// among it.
+diff --git a/src/cart/overrides.c b/src/cart/overrides.c
+index b8b8b5a..e46d717 100644
+--- a/src/cart/overrides.c
++++ b/src/cart/overrides.c
+@@ -129,14 +129,22 @@ static const uint32_t pokemonTable[] = {
+ 	0x61641576, 0xAEAC73E6, 0xF0815EE7,
+ };
+ 
+-// CRC-32, for checking the header's logo and for the cartridges the list knows by checksum.
++// CRC-32, for checking the header's logo and for the cartridges the list knows by checksum. A byte a step from a
++// table (PokeDaisy: bit by bit, a 32 MB hack's took a 3DS about 1.4 s of its start).
+ static uint32_t crc32(const uint8_t* data, size_t size) {
++	static uint32_t table[256];
++	if (!table[1]) {
++		for (uint32_t i = 0; i < 256; ++i) {
++			uint32_t c = i;
++			for (int b = 0; b < 8; ++b) {
++				c = (c >> 1) ^ (0xEDB88320u & -(c & 1));
++			}
++			table[i] = c;
++		}
++	}
+ 	uint32_t crc = ~0u;
+ 	for (size_t i = 0; i < size; ++i) {
+-		crc ^= data[i];
+-		for (int b = 0; b < 8; ++b) {
+-			crc = (crc >> 1) ^ (0xEDB88320u & -(crc & 1));
+-		}
++		crc = table[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+ 	}
+ 	return ~crc;
+ }
+@@ -223,7 +231,8 @@ int overridesApply(struct GBA* gba) {
+ 	}
+ 	bool isPokemon = !strncmp("pokemon red version", &rom[0x108], 20) || !strncmp("pokemon emerald version", &rom[0x108], 24) || !strncmp("AXVE", &rom[0xAC], 4);
+ 	if (isPokemon) {
+-		uint32_t crc = crc32(gba->rom, gba->romSize);
++		// Every cartridge the list knows is 16 MB: a bigger ROM is a hack without its checksum (PokeDaisy).
++		uint32_t crc = gba->romSize <= 0x1000000 ? crc32(gba->rom, gba->romSize) : 0;
+ 		bool known = false;
+ 		for (size_t i = 0; i < sizeof(pokemonTable) / sizeof(*pokemonTable); ++i) {
+ 			known = known || crc == pokemonTable[i];
+diff --git a/src/cart/savedata.c b/src/cart/savedata.c
+index f78a42c..f0eb1c1 100644
+--- a/src/cart/savedata.c
++++ b/src/cart/savedata.c
+@@ -399,27 +399,53 @@ static const uint8_t flashTimerStop[] = {
+ 	0x10, 0x88, 0x88, 0x43, 0x10, 0x80, 0x06, 0x48, 0x00, 0x88, 0x18, 0x80, 0x70, 0x47,
+ };
+ 
+-static long findOnce(const uint8_t* rom, size_t size, const uint8_t* code, size_t length) {
+-	long at = -1;
+-	for (size_t i = 0; i + length <= size; i += 2) {
+-		if (rom[i] != code[0] || memcmp(&rom[i], code, length)) {
+-			continue;
++// Both routines in one pass, each found only when it's in the ROM once; their first four bytes compared as a word
++// (PokeDaisy: two passes a byte at a time cost a 32 MB game's start ~0.4 s on a 3DS).
++static void findBothOnce(const uint8_t* rom, size_t size, long* start, long* stop) {
++	uint32_t a, b;
++	memcpy(&a, flashTimerStart, 4);
++	memcpy(&b, flashTimerStop, 4);
++	*start = *stop = -1;
++	bool startTwice = false, stopTwice = false;
++	for (size_t i = 0; i + 4 <= size; i += 2) {
++		uint32_t w;
++		memcpy(&w, &rom[i], 4);
++		if (w == a && i + sizeof(flashTimerStart) <= size && !memcmp(&rom[i], flashTimerStart, sizeof(flashTimerStart))) {
++			startTwice = startTwice || *start >= 0;
++			*start = (long) i;
+ 		}
+-		if (at >= 0) {
+-			return -1;
++		if (w == b && i + sizeof(flashTimerStop) <= size && !memcmp(&rom[i], flashTimerStop, sizeof(flashTimerStop))) {
++			stopTwice = stopTwice || *stop >= 0;
++			*stop = (long) i;
+ 		}
+-		at = (long) i;
+ 	}
+-	return at;
++	if (startTwice) *start = -1;
++	if (stopTwice) *stop = -1;
+ }
+ 
+ // Call once the game is loaded into memory that can be written, before it runs.
+ bool savedataSkipFlashTimer(struct GBA* gba) {
++	long start = -2, stop = -2;
++	return savedataSkipFlashTimerAt(gba, &start, &stop);
++}
++
++// The same with the routines' places known from an earlier run of this ROM (PokeDaisy keeps them per ROM): checked
++// against the ROM's bytes, no pass. *start -2 = not known: found, and both written back (-1 = not in it once).
++bool savedataSkipFlashTimerAt(struct GBA* gba, long* startAt, long* stopAt) {
+ 	if (!gba->rom || gba->romSize < sizeof(flashTimerStart)) {
+ 		return false;
+ 	}
+-	long const start = findOnce(gba->rom, gba->romSize, flashTimerStart, sizeof(flashTimerStart));
+-	long const stop = findOnce(gba->rom, gba->romSize, flashTimerStop, sizeof(flashTimerStop));
++	long start = *startAt, stop = *stopAt;
++	if (start == -2) {
++		findBothOnce(gba->rom, gba->romSize, &start, &stop);
++		*startAt = start;
++		*stopAt = stop;
++	} else if (start >= 0 && stop >= 0 &&
++	           ((size_t) start + sizeof(flashTimerStart) > gba->romSize || (size_t) stop + sizeof(flashTimerStop) > gba->romSize ||
++	            memcmp(&gba->rom[start], flashTimerStart, sizeof(flashTimerStart)) ||
++	            memcmp(&gba->rom[stop], flashTimerStop, sizeof(flashTimerStop)))) {
++		return false;
++	}
+ 	if (start < 0 || stop < 0) {
+ 		return false;
+ 	}
+diff --git a/src/cpu/jit-internal.h b/src/cpu/jit-internal.h
+index 79f0c97..0ec259d 100644
+--- a/src/cpu/jit-internal.h
++++ b/src/cpu/jit-internal.h
+@@ -35,8 +35,9 @@ enum {
+ 	// fills is in memory. The 3DS has 64 MiB for everything on an Old 3DS, the cartridge buffer
+ 	// taking 32 of it.
+ #if defined(__3DS__)
+-	// The most; the 3DS takes what the heap can spare (platform/3ds/source/jitmem.c).
+-	CODE_SIZE = 24 << 20,
++	// The most; the 3DS takes what the heap can spare (platform/3ds/source/jitmem.c). 30 MiB stays
++	// inside A32's 32 (PokeDaisy: a 32 MB hack's working set, Monomyth's ~23 MiB, didn't fit in 24).
++	CODE_SIZE = 30 << 20,
+ 	CODE_SIZE_MIN = CODE_SIZE,
+ #else
+ 	CODE_SIZE = 32 << 20,
+diff --git a/src/cpu/jit.c b/src/cpu/jit.c
+index c8792f0..4ff88c8 100644
+--- a/src/cpu/jit.c
++++ b/src/cpu/jit.c
+@@ -3001,6 +3001,17 @@ static int warmOrder(const void* a, const void* b) {
+ 	return x[1] < y[1] ? -1 : x[1] > y[1];
+ }
+ 
++// Key, waits, then the place on the list: equal blocks sorted together, the first one first.
++static int warmOrderPlace(const void* a, const void* b) {
++	int const by = warmOrder(a, b);
++	if (by) {
++		return by;
++	}
++	const uint32_t* x = a;
++	const uint32_t* y = b;
++	return x[2] < y[2] ? -1 : x[2] > y[2];
++}
++
+ size_t jitWarmTake(struct GBA* gba, uint32_t* pairs, size_t max) {
+ 	struct Jit* jit = gba->jit;
+ 	if (!jit) {
+@@ -3019,16 +3030,42 @@ size_t jitWarmTake(struct GBA* gba, uint32_t* pairs, size_t max) {
+ 			++count;
+ 		}
+ 	}
+-	// A block compiled again after a flush is on it twice.
+-	qsort(pairs, count, 2 * sizeof(*pairs), warmOrder);
++	// A block compiled again after a flush is on it twice: the first is kept, so the list stays in
++	// the order the game first ran its code and the next run compiles ahead in that order (PokeDaisy:
++	// in address order, a list longer than the code memory has room for warmed whatever came first).
++	uint32_t* order = count ? malloc(count * 3 * sizeof(*order)) : NULL;
++	if (!order) {
++		qsort(pairs, count, 2 * sizeof(*pairs), warmOrder);
++		size_t kept = 0;
++		for (size_t i = 0; i < count; ++i) {
++			if (!kept || pairs[2 * i] != pairs[2 * kept - 2] || pairs[2 * i + 1] != pairs[2 * kept - 1]) {
++				pairs[2 * kept] = pairs[2 * i];
++				pairs[2 * kept + 1] = pairs[2 * i + 1];
++				++kept;
++			}
++		}
++		return kept;
++	}
++	for (size_t i = 0; i < count; ++i) {
++		order[3 * i] = pairs[2 * i];
++		order[3 * i + 1] = pairs[2 * i + 1];
++		order[3 * i + 2] = (uint32_t) i;
++	}
++	qsort(order, count, 3 * sizeof(*order), warmOrderPlace);
+ 	size_t kept = 0;
+ 	for (size_t i = 0; i < count; ++i) {
+-		if (!kept || pairs[2 * i] != pairs[2 * kept - 2] || pairs[2 * i + 1] != pairs[2 * kept - 1]) {
++		if (i && order[3 * i] == order[3 * i - 3] && order[3 * i + 1] == order[3 * i - 2]) {
++			pairs[2 * order[3 * i + 2]] = 0; // a later copy
++		}
++	}
++	for (size_t i = 0; i < count; ++i) {
++		if (pairs[2 * i]) {
+ 			pairs[2 * kept] = pairs[2 * i];
+ 			pairs[2 * kept + 1] = pairs[2 * i + 1];
+ 			++kept;
+ 		}
+ 	}
++	free(order);
+ 	return kept;
+ }
+ 
+@@ -3053,9 +3090,10 @@ bool jitWarmStep(struct GBA* gba) {
+ 	if (!jit || !jit->warmCount || jit->flushRequested || jit->waitsChanged || gba->traceFile) {
+ 		return false;
+ 	}
+-	// Only into code memory nothing else has asked for: once it is half full the list is dropped,
+-	// rather than bring on the flush that throws everything away.
+-	if ((size_t) (jit->codeNext - jit->codeStart) > jit->codeSize / 2) {
++	// Only into code memory nothing else has asked for: once it is three quarters full the list is
++	// dropped, rather than bring on the flush that throws everything away (PokeDaisy: half left most
++	// of a big hack's list out, its battles compiled the first time each run).
++	if ((size_t) (jit->codeNext - jit->codeStart) > jit->codeSize / 4 * 3) {
+ 		jit->warmCount = 0;
+ 		return false;
+ 	}
+diff --git a/src/cpu/lean.c b/src/cpu/lean.c
+index bd0c392..7728395 100644
+--- a/src/cpu/lean.c
++++ b/src/cpu/lean.c
+@@ -671,8 +671,13 @@ static void armSwi(struct GBA* gba, uint32_t opcode, uint32_t address) {
+ 	stepException(gba, MODE_SUPERVISOR, 0x08, address + 4);
+ }
+ 
++// PokeDaisy: a Thumb BKPT (undefined on a GBA) goes to the host first, which may take it (step.c: gbaBkptHook).
++extern bool (*gbaBkptHook)(struct GBA* gba, uint32_t address, unsigned immediate);
++
+ static void thumbUndefined(struct GBA* gba, uint32_t opcode, uint32_t address) {
+-	(void) opcode;
++	if (gbaBkptHook && (opcode & 0xFF00) == 0xBE00 && gbaBkptHook(gba, address, opcode & 0xFF)) {
++		return;
++	}
+ 	stepException(gba, MODE_UNDEFINED, 0x04, address + 2);
+ }
+ 
+diff --git a/src/cpu/step.c b/src/cpu/step.c
+index d6581c1..22fe727 100644
+--- a/src/cpu/step.c
++++ b/src/cpu/step.c
+@@ -22,6 +22,10 @@ static uint32_t ror32(uint32_t value, unsigned rotate) {
+ 	return rotate ? (value >> rotate) | (value << (32 - rotate)) : value;
+ }
+ 
++// PokeDaisy: the host's handler for a Thumb BKPT (0xBExx). It returns true when it took the instruction, having set the CPU
++// going on (its registers, r15 and stepReload); false leaves the undefined instruction's exception as before.
++bool (*gbaBkptHook)(struct GBA* gba, uint32_t address, unsigned immediate);
++
+ // After a PC write, the new PC's fetch is nonsequential and the next one sequential.
+ void stepReload(struct GBA* gba) {
+ 	struct CPU* cpu = &gba->cpu;
+@@ -616,6 +620,10 @@ void stepExecute(struct GBA* gba, const struct Inst* in) {
+ 		exception(gba, MODE_SUPERVISOR, 0x08, in->address + width);
+ 		break;
+ 	default:
++		// PokeDaisy: a Thumb BKPT (undefined on a GBA) goes to the host first, which may take it.
++		if (gbaBkptHook && in->thumb && (in->opcode & 0xFF00) == 0xBE00 && gbaBkptHook(gba, in->address, in->opcode & 0xFF)) {
++			break;
++		}
+ 		exception(gba, MODE_UNDEFINED, 0x04, in->address + width);
+ 		break;
+ 	}
+diff --git a/src/gba.h b/src/gba.h
+index 2961013..b6bd8b8 100644
+--- a/src/gba.h
++++ b/src/gba.h
+@@ -1197,6 +1197,7 @@ void savedataForceType(struct GBA*, enum SavedataType);
+ void savedataInitSram(struct GBA*);
+ void savedataInitFlash(struct GBA*);
+ bool savedataSkipFlashTimer(struct GBA*);
++bool savedataSkipFlashTimerAt(struct GBA*, long* start, long* stop);
+ void savedataInitEeprom(struct GBA*);
+ uint8_t savedataReadFlash(struct GBA*, uint16_t address);
+ void savedataWriteFlash(struct GBA*, uint16_t address, uint8_t value);
+diff --git a/src/video/video.c b/src/video/video.c
+index 2fe9bf8..8ea59b5 100644
+--- a/src/video/video.c
++++ b/src/video/video.c
+@@ -19,6 +19,10 @@ enum {
+ static void startHblank(struct GBA*, void*, uint32_t);
+ static void lineEvent(struct GBA*, void*, uint32_t);
+ 
++// PokeDaisy: the host's say over an H-blank interrupt about to be raised. True: the host has done what the game's handler
++// would have (a handler with nothing to call only sets its flags) and the interrupt isn't raised.
++bool (*gbaHblankIrqHook)(struct GBA* gba);
++
+ static const int IRQ_OF_EVENT[3] = { IRQ_VBLANK, IRQ_HBLANK, IRQ_VCOUNTER };
+ 
+ // The V-blank, H-blank and line-match interrupts are requested one cycle after what causes them.
+@@ -446,7 +450,9 @@ static void startHblank(struct GBA* gba, void* context, uint32_t late) {
+ 		dmaRequestHblank(gba, late);
+ 	}
+ 	if ((dispstat & 0x0010) && (gba->irq.ie & (1 << IRQ_HBLANK))) {
+-		scheduleIrq(gba, 1, late);
++		if (!(gbaHblankIrqHook && gbaHblankIrqHook(gba))) {
++			scheduleIrq(gba, 1, late);
++		}
+ 	} else if (gba->irq.quietLater) {
+ 		// IE has left the IRQ out since the last H-blank. This request only sets IF, as a quiet one
+ 		// would, and the ones after it are quiet.

@@ -1,0 +1,696 @@
+diff --git a/src/DSi.cpp b/src/DSi.cpp
+index 5f511a16..0b90fddc 100644
+--- a/src/DSi.cpp
++++ b/src/DSi.cpp
+@@ -418,8 +418,16 @@ void DSi::SetupDirectBoot()
+     bool dsmode = false;
+     NDSHeader& header = NDSCartSlot.GetCart()->GetHeader();
+     const u8* cartrom = NDSCartSlot.GetCart()->GetROM();
++    u32 cartlen = NDSCartSlot.GetCart()->GetROMLength();
+     u32 cartid = NDSCartSlot.GetCart()->ID();
+     DSi_TSC* tsc = (DSi_TSC*)SPI.GetTSC();
++    auto readRomU32 = [cartrom, cartlen](u32 off) -> u32 {
++        if (!cartrom || off >= cartlen) return 0;
++        u32 tmp = 0;
++        u32 avail = cartlen - off;
++        memcpy(&tmp, cartrom + off, avail < 4 ? avail : 4);
++        return tmp;
++    };
+ 
+     // TODO properly setup SCFG_EXT
+ 
+@@ -463,8 +471,9 @@ void DSi::SetupDirectBoot()
+         MBK[0][8] = 0;
+         MBK[1][8] = 0;
+ 
+-        u32 mbk[12];
+-        memcpy(mbk, &cartrom[0x180], 12*4);
++        u32 mbk[12] {};
++        for (u32 i = 0; i < 12; i++)
++            mbk[i] = readRomU32(0x180 + i * 4);
+ 
+         MapNWRAM_A(0, mbk[0] & 0xFF);
+         MapNWRAM_A(1, (mbk[0] >> 8) & 0xFF);
+@@ -513,7 +522,7 @@ void DSi::SetupDirectBoot()
+     {
+         for (u32 i = 0; i < 0x170; i+=4)
+         {
+-            u32 tmp = *(u32*)&cartrom[i];
++            u32 tmp = readRomU32(i);
+             ARM9Write32(0x027FFE00+i, tmp);
+         }
+ 
+@@ -540,14 +549,14 @@ void DSi::SetupDirectBoot()
+ 
+         for (u32 i = 0; i < 0x160; i+=4)
+         {
+-            u32 tmp = *(u32*)&cartrom[i];
++            u32 tmp = readRomU32(i);
+             ARM9Write32(0x02FFFA80+i, tmp);
+             ARM9Write32(0x02FFFE00+i, tmp);
+         }
+ 
+         for (u32 i = 0; i < 0x1000; i+=4)
+         {
+-            u32 tmp = *(u32*)&cartrom[i];
++            u32 tmp = readRomU32(i);
+             ARM9Write32(0x02FFC000+i, tmp);
+             ARM9Write32(0x02FFE000+i, tmp);
+         }
+@@ -621,13 +630,13 @@ void DSi::SetupDirectBoot()
+ 
+     for (u32 i = arm9start; i < header.ARM9Size; i+=4)
+     {
+-        u32 tmp = *(u32*)&cartrom[header.ARM9ROMOffset+i];
++        u32 tmp = (i <= (0xFFFFFFFFu - header.ARM9ROMOffset)) ? readRomU32(header.ARM9ROMOffset + i) : 0;
+         ARM9Write32(header.ARM9RAMAddress+i, tmp);
+     }
+ 
+     for (u32 i = 0; i < header.ARM7Size; i+=4)
+     {
+-        u32 tmp = *(u32*)&cartrom[header.ARM7ROMOffset+i];
++        u32 tmp = (i <= (0xFFFFFFFFu - header.ARM7ROMOffset)) ? readRomU32(header.ARM7ROMOffset + i) : 0;
+         ARM7Write32(header.ARM7RAMAddress+i, tmp);
+     }
+ 
+@@ -637,13 +646,13 @@ void DSi::SetupDirectBoot()
+ 
+         for (u32 i = 0; i < header.DSiARM9iSize; i+=4)
+         {
+-            u32 tmp = *(u32*)&cartrom[header.DSiARM9iROMOffset+i];
++            u32 tmp = (i <= (0xFFFFFFFFu - header.DSiARM9iROMOffset)) ? readRomU32(header.DSiARM9iROMOffset + i) : 0;
+             ARM9Write32(header.DSiARM9iRAMAddress+i, tmp);
+         }
+ 
+         for (u32 i = 0; i < header.DSiARM7iSize; i+=4)
+         {
+-            u32 tmp = *(u32*)&cartrom[header.DSiARM7iROMOffset+i];
++            u32 tmp = (i <= (0xFFFFFFFFu - header.DSiARM7iROMOffset)) ? readRomU32(header.DSiARM7iROMOffset + i) : 0;
+             ARM7Write32(header.DSiARM7iRAMAddress+i, tmp);
+         }
+ 
+diff --git a/src/NDS.cpp b/src/NDS.cpp
+index 9c4e9983..9ac333ae 100644
+--- a/src/NDS.cpp
++++ b/src/NDS.cpp
+@@ -300,6 +300,14 @@ void NDS::SetupDirectBoot()
+     const NDSHeader& header = NDSCartSlot.GetCart()->GetHeader();
+     u32 cartid = NDSCartSlot.GetCart()->ID();
+     const u8* cartrom = NDSCartSlot.GetCart()->GetROM();
++    u32 cartlen = NDSCartSlot.GetCart()->GetROMLength();
++    auto readRomU32 = [cartrom, cartlen](u32 off) -> u32 {
++        if (!cartrom || off >= cartlen) return 0;
++        u32 tmp = 0;
++        u32 avail = cartlen - off;
++        memcpy(&tmp, cartrom + off, avail < 4 ? avail : 4);
++        return tmp;
++    };
+     MapSharedWRAM(3);
+ 
+     // Copy the Nintendo logo from the NDS ROM header to the ARM9 BIOS if using FreeBIOS
+@@ -313,7 +321,7 @@ void NDS::SetupDirectBoot()
+ 
+     for (u32 i = 0; i < 0x170; i+=4)
+     {
+-        u32 tmp = *(u32*)&cartrom[i];
++        u32 tmp = readRomU32(i);
+         NDS::ARM9Write32(0x027FFE00+i, tmp);
+     }
+ 
+@@ -352,13 +360,13 @@ void NDS::SetupDirectBoot()
+ 
+     for (u32 i = arm9start; i < header.ARM9Size; i+=4)
+     {
+-        u32 tmp = *(u32*)&cartrom[header.ARM9ROMOffset+i];
++        u32 tmp = (i <= (0xFFFFFFFFu - header.ARM9ROMOffset)) ? readRomU32(header.ARM9ROMOffset + i) : 0;
+         NDS::ARM9Write32(header.ARM9RAMAddress+i, tmp);
+     }
+ 
+     for (u32 i = 0; i < header.ARM7Size; i+=4)
+     {
+-        u32 tmp = *(u32*)&cartrom[header.ARM7ROMOffset+i];
++        u32 tmp = (i <= (0xFFFFFFFFu - header.ARM7ROMOffset)) ? readRomU32(header.ARM7ROMOffset + i) : 0;
+         NDS::ARM7Write32(header.ARM7RAMAddress+i, tmp);
+     }
+ 
+diff --git a/src/NDSCart.cpp b/src/NDSCart.cpp
+index bfc07f93..dff6080f 100644
+--- a/src/NDSCart.cpp
++++ b/src/NDSCart.cpp
+@@ -190,11 +190,16 @@ void NDSCartSlot::Key2_Encrypt(const u8* data, u32 len) noexcept
+ 
+ 
+ CartCommon::CartCommon(const u8* rom, u32 len, u32 chipid, bool badDSiDump, ROMListEntry romparams, melonDS::NDSCart::CartType type, void* userdata) :
+-    CartCommon(CopyToUnique(rom, len), len, chipid, badDSiDump, romparams, type, userdata)
++    CartCommon(MakeROMBuffer(CopyToUnique(rom, len)), len, chipid, badDSiDump, romparams, type, userdata)
+ {
+ }
+ 
+ CartCommon::CartCommon(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, bool badDSiDump, ROMListEntry romparams, melonDS::NDSCart::CartType type, void* userdata) :
++    CartCommon(MakeROMBuffer(std::move(rom)), len, chipid, badDSiDump, romparams, type, userdata)
++{
++}
++
++CartCommon::CartCommon(ROMBuffer&& rom, u32 len, u32 chipid, bool badDSiDump, ROMListEntry romparams, melonDS::NDSCart::CartType type, void* userdata) :
+     ROM(std::move(rom)),
+     ROMLength(len),
+     ChipID(chipid),
+@@ -202,25 +207,42 @@ CartCommon::CartCommon(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, bool ba
+     CartType(type),
+     UserData(userdata)
+ {
+-    memcpy(&Header, ROM.get(), sizeof(Header));
++    u32 pow2 = 1;
++    while (pow2 < len && pow2 < (1u << 31))
++        pow2 <<= 1;
++    ROMMask = len ? (pow2 - 1) : 0;
++    memset(&Header, 0, sizeof(Header));
++    if (ROM && len > 0)
++        memcpy(&Header, ROM.get(), std::min<size_t>(len, sizeof(Header)));
+     IsDSi = Header.IsDSi() && !badDSiDump;
+     DSiBase = Header.DSiRegionStart << 19;
+ }
+ 
+ CartCommon::~CartCommon() = default;
+ 
++static inline bool SpanWithin(u32 offset, u32 size, u32 limit) noexcept
++{
++    return offset <= limit && size <= (limit - offset);
++}
++
+ u32 CartCommon::Checksum() const
+ {
+     const NDSHeader& header = GetHeader();
+-    u32 crc = CRC32(ROM.get(), 0x40);
++    // Keep each part inside the ROM, including DSi-enhanced dumps cut short.
++    const auto part = [this](u32 offset, u32 size, u32 crc) {
++        if (!ROM || offset >= ROMLength) return crc;
++        if (size > ROMLength - offset) size = ROMLength - offset;
++        return CRC32(&ROM[offset], (int) size, crc);
++    };
++    u32 crc = part(0, 0x40, 0);
+ 
+-    crc = CRC32(&ROM[header.ARM9ROMOffset], header.ARM9Size, crc);
+-    crc = CRC32(&ROM[header.ARM7ROMOffset], header.ARM7Size, crc);
++    crc = part(header.ARM9ROMOffset, header.ARM9Size, crc);
++    crc = part(header.ARM7ROMOffset, header.ARM7Size, crc);
+ 
+     if (IsDSi)
+     {
+-        crc = CRC32(&ROM[header.DSiARM9iROMOffset], header.DSiARM9iSize, crc);
+-        crc = CRC32(&ROM[header.DSiARM7iROMOffset], header.DSiARM7iSize, crc);
++        crc = part(header.DSiARM9iROMOffset, header.DSiARM9iSize, crc);
++        crc = part(header.DSiARM7iROMOffset, header.DSiARM7iSize, crc);
+     }
+ 
+     return crc;
+@@ -372,18 +394,67 @@ u8 CartCommon::SPIWrite(u8 val, u32 pos, bool last)
+ 
+ void CartCommon::ReadROM(u32 addr, u32 len, u8* data, u32 offset) const
+ {
+-    if (addr >= ROMLength) return;
+-    if ((addr+len) > ROMLength)
+-        len = ROMLength - addr;
++    if (!ROM || len == 0 || ROMLength == 0) return;
++    if (addr >= ROMLength)
++    {
++        if (addr <= ROMMask)
++        {
++            u32 pad = std::min<u32>(len, (ROMMask - addr) + 1);
++            memset(data + offset, 0, pad);
++        }
++        return;
++    }
+ 
+-    memcpy(data+offset, ROM.get()+addr, len);
++    u32 avail = ROMLength - addr;
++    if (len <= avail)
++    {
++        memcpy(data + offset, ROM.get() + addr, len);
++    }
++    else
++    {
++        memcpy(data + offset, ROM.get() + addr, avail);
++        u32 rem = len - avail;
++        u32 padAvail = (ROMMask >= ROMLength) ? ((ROMMask - ROMLength) + 1) : 0;
++        u32 pad = std::min<u32>(rem, padAvail);
++        if (pad > 0)
++            memset(data + offset + avail, 0, pad);
++    }
++}
++
++void CartCommon::ReadROMWrapped(u32 addr, u32 len, u8* data, u32 offset) const
++{
++    if (!ROM || len == 0 || ROMLength == 0)
++    {
++        memset(data + offset, 0, len);
++        return;
++    }
++
++    u32 done = 0;
++    while (done < len)
++    {
++        u32 cur = (addr + done) & ROMMask;
++        u32 rem = len - done;
++        if (cur < ROMLength)
++        {
++            u32 chunk = std::min<u32>(rem, ROMLength - cur);
++            memcpy(data + offset + done, ROM.get() + cur, chunk);
++            done += chunk;
++        }
++        else
++        {
++            u32 toEnd = (ROMMask - cur) + 1;
++            u32 chunk = std::min<u32>(rem, toEnd);
++            memset(data + offset + done, 0, chunk);
++            done += chunk;
++        }
++    }
+ }
+ 
+ const NDSBanner* CartCommon::Banner() const
+ {
+     const NDSHeader& header = GetHeader();
+     size_t bannersize = header.IsDSi() ? 0x23C0 : 0xA40;
+-    if (header.BannerOffset >= 0x200 && header.BannerOffset < (ROMLength - bannersize))
++    if (ROMLength > bannersize && header.BannerOffset >= 0x200 && header.BannerOffset < (ROMLength - bannersize))
+     {
+         return reinterpret_cast<const NDSBanner*>(ROM.get() + header.BannerOffset);
+     }
+@@ -392,11 +463,16 @@ const NDSBanner* CartCommon::Banner() const
+ }
+ 
+ CartRetail::CartRetail(const u8* rom, u32 len, u32 chipid, bool badDSiDump, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata, melonDS::NDSCart::CartType type) :
+-    CartRetail(CopyToUnique(rom, len), len, chipid, badDSiDump, romparams, std::move(sram), sramlen, userdata, type)
++    CartRetail(MakeROMBuffer(CopyToUnique(rom, len)), len, chipid, badDSiDump, romparams, std::move(sram), sramlen, userdata, type)
+ {
+ }
+ 
+ CartRetail::CartRetail(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, bool badDSiDump, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata, melonDS::NDSCart::CartType type) :
++    CartRetail(MakeROMBuffer(std::move(rom)), len, chipid, badDSiDump, romparams, std::move(sram), sramlen, userdata, type)
++{
++}
++
++CartRetail::CartRetail(ROMBuffer&& rom, u32 len, u32 chipid, bool badDSiDump, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata, melonDS::NDSCart::CartType type) :
+     CartCommon(std::move(rom), len, chipid, badDSiDump, romparams, type, userdata)
+ {
+     u32 savememtype = ROMParams.SaveMemType <= 10 ? ROMParams.SaveMemType : 0;
+@@ -559,7 +635,7 @@ u8 CartRetail::SPIWrite(u8 val, u32 pos, bool last)
+ 
+ void CartRetail::ReadROM_B7(u32 addr, u32 len, u8* data, u32 offset) const
+ {
+-    addr &= (ROMLength-1);
++    addr &= ROMMask;
+ 
+     if (addr < 0x8000)
+         addr = 0x8000 + (addr & 0x1FF);
+@@ -574,7 +650,7 @@ void CartRetail::ReadROM_B7(u32 addr, u32 len, u8* data, u32 offset) const
+             addr = 0x8000 + (addr & 0x1FF);
+     }
+ 
+-    memcpy(data+offset, ROM.get()+addr, len);
++    ReadROMWrapped(addr, len, data, offset);
+ }
+ 
+ u8 CartRetail::SRAMWrite_EEPROMTiny(u8 val, u32 pos, bool last)
+@@ -855,11 +931,16 @@ u8 CartRetail::SRAMWrite_FLASH(u8 val, u32 pos, bool last)
+ }
+ 
+ CartRetailNAND::CartRetailNAND(const u8* rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata) :
+-    CartRetailNAND(CopyToUnique(rom, len), len, chipid, romparams, std::move(sram), sramlen, userdata)
++    CartRetailNAND(MakeROMBuffer(CopyToUnique(rom, len)), len, chipid, romparams, std::move(sram), sramlen, userdata)
+ {
+ }
+ 
+ CartRetailNAND::CartRetailNAND(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata) :
++    CartRetailNAND(MakeROMBuffer(std::move(rom)), len, chipid, romparams, std::move(sram), sramlen, userdata)
++{
++}
++
++CartRetailNAND::CartRetailNAND(ROMBuffer&& rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata) :
+     CartRetail(std::move(rom), len, chipid, false, romparams, std::move(sram), sramlen, userdata, CartType::RetailNAND)
+ {
+     BuildSRAMID();
+@@ -1087,7 +1168,7 @@ void CartRetailNAND::BuildSRAMID()
+ 
+ 
+ CartRetailIR::CartRetailIR(const u8* rom, u32 len, u32 chipid, u32 irversion, bool badDSiDump, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata) :
+-    CartRetailIR(CopyToUnique(rom, len), len, chipid, irversion, badDSiDump, romparams, std::move(sram), sramlen, userdata)
++    CartRetailIR(MakeROMBuffer(CopyToUnique(rom, len)), len, chipid, irversion, badDSiDump, romparams, std::move(sram), sramlen, userdata)
+ {
+ }
+ 
+@@ -1101,6 +1182,21 @@ CartRetailIR::CartRetailIR(
+     std::unique_ptr<u8[]>&& sram,
+     u32 sramlen,
+     void* userdata
++) :
++    CartRetailIR(MakeROMBuffer(std::move(rom)), len, chipid, irversion, badDSiDump, romparams, std::move(sram), sramlen, userdata)
++{
++}
++
++CartRetailIR::CartRetailIR(
++    ROMBuffer&& rom,
++    u32 len,
++    u32 chipid,
++    u32 irversion,
++    bool badDSiDump,
++    ROMListEntry romparams,
++    std::unique_ptr<u8[]>&& sram,
++    u32 sramlen,
++    void* userdata
+ ) :
+     CartRetail(std::move(rom), len, chipid, badDSiDump, romparams, std::move(sram), sramlen, userdata, CartType::RetailIR),
+     IRVersion(irversion)
+@@ -1146,11 +1242,16 @@ u8 CartRetailIR::SPIWrite(u8 val, u32 pos, bool last)
+ }
+ 
+ CartRetailBT::CartRetailBT(const u8* rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata) :
+-    CartRetailBT(CopyToUnique(rom, len), len, chipid, romparams, std::move(sram), sramlen, userdata)
++    CartRetailBT(MakeROMBuffer(CopyToUnique(rom, len)), len, chipid, romparams, std::move(sram), sramlen, userdata)
+ {
+ }
+ 
+ CartRetailBT::CartRetailBT(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata) :
++    CartRetailBT(MakeROMBuffer(std::move(rom)), len, chipid, romparams, std::move(sram), sramlen, userdata)
++{
++}
++
++CartRetailBT::CartRetailBT(ROMBuffer&& rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata) :
+     CartRetail(std::move(rom), len, chipid, false, romparams, std::move(sram), sramlen, userdata, CartType::RetailBT)
+ {
+     Log(LogLevel::Info,"POKETYPE CART\n");
+@@ -1174,10 +1275,14 @@ u8 CartRetailBT::SPIWrite(u8 val, u32 pos, bool last)
+ 
+ 
+ CartSD::CartSD(const u8* rom, u32 len, u32 chipid, ROMListEntry romparams, void* userdata, std::optional<FATStorage>&& sdcard) :
+-    CartSD(CopyToUnique(rom, len), len, chipid, romparams, userdata, std::move(sdcard))
++    CartSD(MakeROMBuffer(CopyToUnique(rom, len)), len, chipid, romparams, userdata, std::move(sdcard))
+ {}
+ 
+ CartSD::CartSD(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, ROMListEntry romparams, void* userdata, std::optional<FATStorage>&& sdcard) :
++    CartSD(MakeROMBuffer(std::move(rom)), len, chipid, romparams, userdata, std::move(sdcard))
++{}
++
++CartSD::CartSD(ROMBuffer&& rom, u32 len, u32 chipid, ROMListEntry romparams, void* userdata, std::optional<FATStorage>&& sdcard) :
+     CartCommon(std::move(rom), len, chipid, false, romparams, CartType::Homebrew, userdata),
+     SD(std::move(sdcard))
+ {
+@@ -1324,9 +1429,7 @@ void CartSD::ReadROM_B7(u32 addr, u32 len, u8* data, u32 offset) const
+ {
+     // TODO: how strict should this be for homebrew?
+ 
+-    addr &= (ROMLength-1);
+-
+-    memcpy(data+offset, ROM.get()+addr, len);
++    ReadROMWrapped(addr, len, data, offset);
+ }
+ 
+ CartHomebrew::CartHomebrew(const u8* rom, u32 len, u32 chipid, ROMListEntry romparams, void* userdata, std::optional<FATStorage>&& sdcard) :
+@@ -1337,6 +1440,10 @@ CartHomebrew::CartHomebrew(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, ROM
+     CartSD(std::move(rom), len, chipid, romparams, userdata, std::move(sdcard))
+ {}
+ 
++CartHomebrew::CartHomebrew(ROMBuffer&& rom, u32 len, u32 chipid, ROMListEntry romparams, void* userdata, std::optional<FATStorage>&& sdcard) :
++    CartSD(std::move(rom), len, chipid, romparams, userdata, std::move(sdcard))
++{}
++
+ CartHomebrew::~CartHomebrew() = default;
+ 
+ void CartHomebrew::Reset()
+@@ -1563,11 +1670,17 @@ void NDSCartSlot::DecryptSecureArea(u8* out) noexcept
+ {
+     const NDSHeader& header = Cart->GetHeader();
+     const u8* cartrom = Cart->GetROM();
++    u32 romlen = Cart->GetROMLength();
+ 
+     u32 gamecode = header.GameCodeAsU32();
+     u32 arm9base = header.ARM9ROMOffset;
+ 
+-    memcpy(out, &cartrom[arm9base], 0x800);
++    memset(out, 0, 0x800);
++    if (cartrom && arm9base < romlen)
++    {
++        u32 avail = std::min<u32>(0x800, romlen - arm9base);
++        memcpy(out, &cartrom[arm9base], avail);
++    }
+ 
+     Key1_InitKeycode(false, gamecode, 2, 2);
+     Key1_Decrypt((u32*)&out[0]);
+@@ -1596,6 +1709,11 @@ std::unique_ptr<CartCommon> ParseROM(const u8* romdata, u32 romlen, void* userda
+ }
+ 
+ std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&& romdata, u32 romlen, void* userdata, std::optional<NDSCartArgs>&& args)
++{
++    return ParseROM(MakeROMBuffer(std::move(romdata)), romlen, userdata, std::move(args));
++}
++
++std::unique_ptr<CartCommon> ParseROM(ROMBuffer&& romdata, u32 romlen, void* userdata, std::optional<NDSCartArgs>&& args)
+ {
+     if (romdata == nullptr)
+     {
+@@ -1603,16 +1721,18 @@ std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&& romdata, u32 romlen
+         return nullptr;
+     }
+ 
+-    if (romlen == 0)
++    if (romlen < 0x200)
+     {
+-        Log(LogLevel::Error, "NDSCart: romlen is zero\n");
++        Log(LogLevel::Error, "NDSCart: romlen too small (%u)\n", romlen);
+         return nullptr;
+     }
+ 
+-    auto [cartrom, cartromsize] = PadToPowerOf2(std::move(romdata), romlen);
++    u32 cartromsize = 1;
++    while (cartromsize < romlen && cartromsize < (1u << 31))
++        cartromsize <<= 1;
+ 
+     NDSHeader header {};
+-    memcpy(&header, cartrom.get(), sizeof(header));
++    memcpy(&header, romdata.get(), std::min<size_t>(romlen, sizeof(header)));
+ 
+     bool dsi = header.IsDSi();
+     bool badDSiDump = false;
+@@ -1624,6 +1744,27 @@ std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&& romdata, u32 romlen
+         dsi = false;
+     }
+ 
++    if (!SpanWithin(header.ARM9ROMOffset, header.ARM9Size, romlen) ||
++        !SpanWithin(header.ARM7ROMOffset, header.ARM7Size, romlen))
++    {
++        Log(LogLevel::Error, "NDSCart: ARM9/ARM7 boot span exceeds ROM length (%u)\n", romlen);
++        return nullptr;
++    }
++    if (header.ARM9ROMOffset >= 0x4000 && header.ARM9ROMOffset < 0x8000 &&
++        !SpanWithin(header.ARM9ROMOffset, 0x800, romlen))
++    {
++        Log(LogLevel::Error, "NDSCart: secure area span exceeds ROM length (%u)\n", romlen);
++        return nullptr;
++    }
++    if (header.IsDSi() && romlen < sizeof(NDSHeader))
++    {
++        Log(LogLevel::Error, "NDSCart: DSi header exceeds ROM length (%u)\n", romlen);
++        return nullptr;
++    }
++    // PokeDaisy: no check of the DSi binaries' spans. melonDS runs in DS mode here, which never reads them, and
++    // trimmed dumps of DSi-enhanced carts (Black 2 / White 2) name them past the file's end; Checksum() and
++    // SetupDirectBoot() clamp their reads instead.
++
+     const char *gametitle = header.GameTitle;
+     u32 gamecode = header.GameCodeAsU32();
+ 
+@@ -1684,21 +1825,21 @@ std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&& romdata, u32 romlen
+     if (homebrew)
+     {
+         std::optional<FATStorage> sdcard = args && args->SDCard ? std::make_optional<FATStorage>(std::move(*args->SDCard)) : std::nullopt;
+-        cart = std::make_unique<CartHomebrew>(std::move(cartrom), cartromsize, cartid, romparams, userdata, std::move(sdcard));
++        cart = std::make_unique<CartHomebrew>(std::move(romdata), romlen, cartid, romparams, userdata, std::move(sdcard));
+     }
+     else if (gametitle[0] == 0 && !strncmp("SD/TF-NDS", gametitle + 1, 9) && gamecode == 0x414D5341)
+     {
+         std::optional<FATStorage> sdcard = args && args->SDCard ? std::make_optional<FATStorage>(std::move(*args->SDCard)) : std::nullopt;
+-        cart = std::make_unique<CartR4>(std::move(cartrom), cartromsize, cartid, romparams, CartR4TypeR4, CartR4LanguageEnglish, userdata, std::move(sdcard));
++        cart = std::make_unique<CartR4>(std::move(romdata), romlen, cartid, romparams, CartR4TypeR4, CartR4LanguageEnglish, userdata, std::move(sdcard));
+     }
+     else if (cartid & 0x08000000)
+-        cart = std::make_unique<CartRetailNAND>(std::move(cartrom), cartromsize, cartid, romparams, std::move(sram), sramlen, userdata);
++        cart = std::make_unique<CartRetailNAND>(std::move(romdata), romlen, cartid, romparams, std::move(sram), sramlen, userdata);
+     else if (irversion != 0)
+-        cart = std::make_unique<CartRetailIR>(std::move(cartrom), cartromsize, cartid, irversion, badDSiDump, romparams, std::move(sram), sramlen, userdata);
++        cart = std::make_unique<CartRetailIR>(std::move(romdata), romlen, cartid, irversion, badDSiDump, romparams, std::move(sram), sramlen, userdata);
+     else if ((gamecode & 0xFFFFFF) == 0x505A55) // UZPx
+-        cart = std::make_unique<CartRetailBT>(std::move(cartrom), cartromsize, cartid, romparams, std::move(sram), sramlen, userdata);
++        cart = std::make_unique<CartRetailBT>(std::move(romdata), romlen, cartid, romparams, std::move(sram), sramlen, userdata);
+     else
+-        cart = std::make_unique<CartRetail>(std::move(cartrom), cartromsize, cartid, badDSiDump, romparams, std::move(sram), sramlen, userdata);
++        cart = std::make_unique<CartRetail>(std::move(romdata), romlen, cartid, badDSiDump, romparams, std::move(sram), sramlen, userdata);
+ 
+     args = std::nullopt;
+     return cart;
+@@ -1722,7 +1863,8 @@ void NDSCartSlot::SetCart(std::unique_ptr<CartCommon>&& cart) noexcept
+     const NDSHeader& header = Cart->GetHeader();
+     const ROMListEntry romparams = Cart->GetROMParams();
+     const u8* cartrom = Cart->GetROM();
+-    if (header.ARM9ROMOffset >= 0x4000 && header.ARM9ROMOffset < 0x8000)
++    if (header.ARM9ROMOffset >= 0x4000 && header.ARM9ROMOffset < 0x8000 &&
++        SpanWithin(header.ARM9ROMOffset, 0x800, Cart->GetROMLength()))
+     {
+         // reencrypt secure area if needed
+         if (*(u32*)&cartrom[header.ARM9ROMOffset] == 0xE7FFDEFF && *(u32*)&cartrom[header.ARM9ROMOffset + 0x10] != 0xE7FFDEFF)
+diff --git a/src/NDSCart.h b/src/NDSCart.h
+index 7e53e62e..b451e638 100644
+--- a/src/NDSCart.h
++++ b/src/NDSCart.h
+@@ -72,12 +72,36 @@ struct NDSCartArgs
+     u32 SRAMLength = 0;
+ };
+ 
++// PokeDaisy: custom deleter so ROM buffers can be backed by MAP_PRIVATE mmap (clean, evictable pages)
++// or heap arrays (Free == nullptr -> delete[]).
++struct ROMDeleter
++{
++    void (*Free)(u8* ptr, size_t size, void* ctx) = nullptr;
++    size_t Size = 0;
++    void* Context = nullptr;
++
++    void operator()(u8* ptr) const noexcept
++    {
++        if (!ptr) return;
++        if (Free) Free(ptr, Size, Context);
++        else delete[] ptr;
++    }
++};
++
++using ROMBuffer = std::unique_ptr<u8[], ROMDeleter>;
++
++inline ROMBuffer MakeROMBuffer(std::unique_ptr<u8[]>&& rom) noexcept
++{
++    return ROMBuffer(rom.release(), ROMDeleter{});
++}
++
+ // CartCommon -- base code shared by all cart types
+ class CartCommon
+ {
+ public:
+     CartCommon(const u8* rom, u32 len, u32 chipid, bool badDSiDump, ROMListEntry romparams, CartType type, void* userdata);
+     CartCommon(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, bool badDSiDump, ROMListEntry romparams, CartType type, void* userdata);
++    CartCommon(ROMBuffer&& rom, u32 len, u32 chipid, bool badDSiDump, ROMListEntry romparams, CartType type, void* userdata);
+     virtual ~CartCommon();
+ 
+     [[nodiscard]] u32 Type() const { return CartType; };
+@@ -110,11 +134,13 @@ public:
+     [[nodiscard]] u32 GetROMLength() const { return ROMLength; }
+ protected:
+     void ReadROM(u32 addr, u32 len, u8* data, u32 offset) const;
++    void ReadROMWrapped(u32 addr, u32 len, u8* data, u32 offset) const;
+ 
+     void* UserData;
+ 
+-    std::unique_ptr<u8[]> ROM = nullptr;
++    ROMBuffer ROM {nullptr, ROMDeleter{}};
+     u32 ROMLength = 0;
++    u32 ROMMask = 0;
+     u32 ChipID = 0;
+     bool IsDSi = false;
+     bool DSiMode = false;
+@@ -154,6 +180,16 @@ public:
+         void* userdata,
+         melonDS::NDSCart::CartType type = CartType::Retail
+     );
++    CartRetail(
++        ROMBuffer&& rom,
++        u32 len, u32 chipid,
++        bool badDSiDump,
++        ROMListEntry romparams,
++        std::unique_ptr<u8[]>&& sram,
++        u32 sramlen,
++        void* userdata,
++        melonDS::NDSCart::CartType type = CartType::Retail
++    );
+     ~CartRetail() override;
+ 
+     void Reset() override;
+@@ -193,6 +229,7 @@ class CartRetailNAND : public CartRetail
+ public:
+     CartRetailNAND(const u8* rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata);
+     CartRetailNAND(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata);
++    CartRetailNAND(ROMBuffer&& rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata);
+     ~CartRetailNAND() override;
+ 
+     void Reset() override;
+@@ -222,6 +259,7 @@ class CartRetailIR : public CartRetail
+ public:
+     CartRetailIR(const u8* rom, u32 len, u32 chipid, u32 irversion, bool badDSiDump, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata);
+     CartRetailIR(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, u32 irversion, bool badDSiDump, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata);
++    CartRetailIR(ROMBuffer&& rom, u32 len, u32 chipid, u32 irversion, bool badDSiDump, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata);
+     ~CartRetailIR() override;
+ 
+     void Reset() override;
+@@ -241,6 +279,7 @@ class CartRetailBT : public CartRetail
+ public:
+     CartRetailBT(const u8* rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata);
+     CartRetailBT(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata);
++    CartRetailBT(ROMBuffer&& rom, u32 len, u32 chipid, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata);
+     ~CartRetailBT() override;
+ 
+     u8 SPIWrite(u8 val, u32 pos, bool last) override;
+@@ -252,6 +291,7 @@ class CartSD : public CartCommon
+ public:
+     CartSD(const u8* rom, u32 len, u32 chipid, ROMListEntry romparams, void* userdata, std::optional<FATStorage>&& sdcard = std::nullopt);
+     CartSD(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, ROMListEntry romparams, void* userdata, std::optional<FATStorage>&& sdcard = std::nullopt);
++    CartSD(ROMBuffer&& rom, u32 len, u32 chipid, ROMListEntry romparams, void* userdata, std::optional<FATStorage>&& sdcard = std::nullopt);
+     ~CartSD() override;
+ 
+     [[nodiscard]] const std::optional<FATStorage>& GetSDCard() const noexcept { return SD; }
+@@ -294,6 +334,7 @@ class CartHomebrew : public CartSD
+ public:
+     CartHomebrew(const u8* rom, u32 len, u32 chipid, ROMListEntry romparams, void* userdata, std::optional<FATStorage>&& sdcard = std::nullopt);
+     CartHomebrew(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, ROMListEntry romparams, void* userdata, std::optional<FATStorage>&& sdcard = std::nullopt);
++    CartHomebrew(ROMBuffer&& rom, u32 len, u32 chipid, ROMListEntry romparams, void* userdata, std::optional<FATStorage>&& sdcard = std::nullopt);
+     ~CartHomebrew() override;
+ 
+     void Reset() override;
+@@ -328,6 +369,8 @@ class CartR4 : public CartSD
+ public:
+     CartR4(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, ROMListEntry romparams, CartR4Type ctype, CartR4Language clanguage, void* userdata,
+         std::optional<FATStorage>&& sdcard = std::nullopt);
++    CartR4(ROMBuffer&& rom, u32 len, u32 chipid, ROMListEntry romparams, CartR4Type ctype, CartR4Language clanguage, void* userdata,
++        std::optional<FATStorage>&& sdcard = std::nullopt);
+     ~CartR4() override;
+ 
+     void Reset() override;
+@@ -467,6 +510,7 @@ private:
+ /// or \c nullptr if the ROM data couldn't be parsed.
+ std::unique_ptr<CartCommon> ParseROM(const u8* romdata, u32 romlen, void* userdata = nullptr, std::optional<NDSCartArgs>&& args = std::nullopt);
+ std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&& romdata, u32 romlen, void* userdata = nullptr, std::optional<NDSCartArgs>&& args = std::nullopt);
++std::unique_ptr<CartCommon> ParseROM(ROMBuffer&& romdata, u32 romlen, void* userdata = nullptr, std::optional<NDSCartArgs>&& args = std::nullopt);
+ }
+ 
+ #endif
+diff --git a/src/NDSCartR4.cpp b/src/NDSCartR4.cpp
+index 4ebe128f..d2f98d7a 100644
+--- a/src/NDSCartR4.cpp
++++ b/src/NDSCartR4.cpp
+@@ -69,6 +69,12 @@ static void DecryptR4Sector(u8* dest, u8* src, u16 key1)
+ 
+ CartR4::CartR4(std::unique_ptr<u8[]>&& rom, u32 len, u32 chipid, ROMListEntry romparams, CartR4Type ctype, CartR4Language clanguage, void* userdata,
+             std::optional<FATStorage>&& sdcard)
++    : CartR4(MakeROMBuffer(std::move(rom)), len, chipid, romparams, ctype, clanguage, userdata, std::move(sdcard))
++{
++}
++
++CartR4::CartR4(ROMBuffer&& rom, u32 len, u32 chipid, ROMListEntry romparams, CartR4Type ctype, CartR4Language clanguage, void* userdata,
++            std::optional<FATStorage>&& sdcard)
+     : CartSD(std::move(rom), len, chipid, romparams, userdata, std::move(sdcard))
+ {
+     InitStatus = 0;
+@@ -190,7 +196,7 @@ int CartR4::ROMCommandStart(NDS& nds, NDSCart::NDSCartSlot& cartslot, const u8*
+             if (!BufferInitialized)
+             {
+                 u32 addr = (cmd[1]<<24) | (cmd[2]<<16) | (cmd[3]<<8) | cmd[4];
+-                memcpy(data, &ROM[addr & (ROMLength-1)], len);
++                ReadROMWrapped(addr, len, data, 0);
+                 return 0;
+             }
+             /* Otherwise, fall through. */

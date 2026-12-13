@@ -1,217 +1,217 @@
-<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-        xmlns:tools="http://schemas.android.com/tools">
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-feature android:name="android.hardware.camera.any" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+
+    <!-- The n3ds and wii modules (3DS / Wii games, each built in only with its flag) need Android 10: the app runs on 8
+         and loads them only on 10+ (FeatureFlags.n3ds / FeatureFlags.wii). -->
+    <uses-sdk tools:overrideLibrary="com.pokedaisy.n3ds, com.pokedaisy.wii" />
+
+    <!-- Only requested/used when the user picks a custom game-saves folder in
+         Settings > Folders > Change folder (see SettingsActivity). Save files are
+         opened by raw path from native code, which scoped storage otherwise
+         blocks outside this app's own sandbox. Sideloaded app, not distributed
+         via Play, so the "All files access" review restriction doesn't apply. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
+    <!-- Android 8-10's counterpart of MANAGE_EXTERNAL_STORAGE (which only exists from 11):
+         the linked ROMs / saves folders are opened by raw path (StorageAccess). -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+
+    <!-- Outbound HTTPS, and co-op's own traffic (see below): library cover art (Settings > Cover Art) from SteamGridDB's
+         API with a user-supplied key (Prefs.steamGridDbApiKey / SteamGridDbClient) and
+         RetroAchievements' box art; the update check against the website's releases list
+         (AppUpdater: pokedaisy.com's list and downloads); RetroAchievements itself
+         once the player signs in (achievements/RetroAchievements.kt); a BEST EFFORT match the player
+         chose to SHARE (BestEffortShare: one Firestore write, the fields it showed). ASK FOR SUPPORT and
+         the footer links only open a browser. Co-op (below) is the only other use. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
+    <!-- SecondScreenHolder: the game's task back in front (and the buttons with it) after an AYANEO screen is held. -->
+    <uses-permission android:name="android.permission.REORDER_TASKS" />
+    <!-- TOUCH CONTROLS > VIBRATION's MEDIUM and STRONG: a press's buzz, stronger than the phone's own tick. -->
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Co-op: QUIC to the paired partner, the co-op relay, and mDNS on the local network, and the BY IP hello (a small exchange with the device at the address the player typed), only while CO-OP is in use. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
-    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <!-- In-app update: hands a downloaded release APK to Android's installer (AppUpdateFlow). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Lets AppUpdateFlow find Android's installer (package visibility, 11+) and open
+         the update APK with it directly, not through an "Open with" prompt. -->
     <queries>
         <intent>
-            <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
         </intent>
-        <intent>
-            <action android:name="android.intent.action.OPEN_DOCUMENT" />
-        </intent>
-        <package android:name="com.android.documentsui" />
-        <package android:name="com.google.android.documentsui" />
+        <!-- CLOUD SYNC's Google sign-in (Credential Manager through Google Play services): Play services checks that
+             the Play Store is there, and without seeing it says SERVICE_INVALID ("requires the Google Play Store"). -->
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.android.vending" />
+        <!-- RAOfflineProxy's automation API (achievements/RaOfflineProxy.kt): asked for its host at a game's start. -->
+        <provider android:authorities="com.raofflineproxy.config" />
     </queries>
 
     <application
-        android:name=".MelonDSApplication"
+        android:name=".PokeDaisyApp"
         android:allowBackup="false"
-        android:fullBackupContent="false"
+        android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="${appName}"
-        android:networkSecurityConfig="@xml/network_security_config"
-        android:supportsRtl="true"
-        android:appCategory="game"
-        android:enableOnBackInvokedCallback="true"
-        android:isGame="true"
-        android:theme="@style/AppTheme">
+        android:label="@string/app_name"
+        android:supportsRtl="false"
+        android:theme="@style/Theme.PokeDaisy"
+        android:networkSecurityConfig="@xml/network_security_config">
 
+        <!-- Tells RAOfflineProxy that PokeDaisy asks it for its host itself (RaOfflineProxy.kt), so it never patches
+             a config of ours: we have none for it to patch. -->
         <meta-data
-            android:name="android.game_mode_config"
-            android:resource="@xml/game_mode_config" />
+            android:name="com.raofflineproxy.PULLS_AUTOMATION_API"
+            android:value="true" />
+
+        <!-- Crash reports are opt-in (CrashReports.kt): nothing is collected or sent
+             until the player turns them on in Settings or says yes to the one-time ask. -->
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="false" />
 
         <activity
-            android:name=".ui.settings.RestartAppActivity"
-            android:process=":restart"
-            android:exported="false"
+            android:name=".LibraryActivity"
+            android:exported="true"
+            android:theme="@style/Theme.PokeDaisy">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="*/*" android:pathPattern=".*\\.gba" />
+                <!-- Game Boy / Color, with TelemetrySampler.GAME_BOY_SUPPORT. -->
+                <data android:mimeType="*/*" android:pathPattern=".*\\.gb" />
+                <data android:mimeType="*/*" android:pathPattern=".*\\.gbc" />
+                <!-- Nintendo DS, with TelemetrySampler.NDS_SUPPORT. -->
+                <data android:mimeType="*/*" android:pathPattern=".*\\.nds" />
+                <!-- A ROM hack's BPS patch: PATCH A ROM (RomPatchFlow). -->
+                <data android:mimeType="*/*" android:pathPattern=".*\\.bps" />
+                <data android:mimeType="*/*" android:pathPattern=".*\\.xdelta" />
+                <!-- A game kit (docs/plans/game-kits.md): GAME KITS asks before adding it (FeatureFlags.gameKits). -->
+                <data android:mimeType="*/*" android:pathPattern=".*\\.pdkit" />
+            </intent-filter>
+        </activity>
+
+        <!-- For frontends (Cocoon, iiSU, ES-DE, ...): started explicitly with the
+             ROM as the intent's data or a "rom"/"ROM" path extra, it opens the
+             game directly (see LaunchActivity). No intent filter on purpose -
+             explicit launches don't need one, and a VIEW filter would put a
+             second PokeDaisy in every "Open with" list next to the library's.
+             Its own empty affinity keeps it out of the library's task. -->
+        <activity
+            android:name=".LaunchActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="true"
             android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Material.NoActionBar" />
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.PokeDaisy.Launch" />
 
+        <!-- An app under the companion (its bars can't be hidden from a Presentation), and AYANEO's bottom screen: an app opened there, so its launcher's panel steps aside for the companion. -->
         <activity
-            android:name=".ui.romlist.RomListActivity"
-            android:theme="@style/SplashTheme"
-            android:launchMode="singleTop"
-            android:exported="true" />
-        <activity-alias
-            android:name="${applicationId}.DefaultIcon"
-            android:targetActivity=".ui.romlist.RomListActivity"
-            android:enabled="true"
+            android:name=".SecondScreenHolder"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- Co-op invite links (pokedaisy://coop/<ticket>): parsed, handed to Settings' pairing; reads nothing else (see CoopLinkActivity). -->
+        <activity
+            android:name=".CoopLinkActivity"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:label="${appName}">
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.PokeDaisy.Launch">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name="${applicationId}.AltIcon"
-            android:targetActivity=".ui.romlist.RomListActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_alt"
-            android:label="${appName}">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
-        </activity-alias>
-        <activity
-            android:name=".ui.romdetails.RomDetailsActivity"
-            android:parentActivityName=".ui.romlist.RomListActivity"
-            android:exported="false">
-        </activity>
-        <activity
-            android:name=".ui.emulator.EmulatorActivity"
-            android:theme="@style/EmulatorTheme"
-            android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|keyboard|uiMode"
-            android:launchMode="singleTask"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="${applicationId}.LAUNCH_ROM" />
-                <action android:name="${applicationId}.LAUNCH_FIRMWARE" />
+                <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pokedaisy" android:host="coop" />
             </intent-filter>
-        </activity>
-        <activity
-            android:name=".ui.dsiwaremanager.DSiWareManagerActivity"
-            android:label="@string/dsiware_manager"
-            android:parentActivityName=".ui.romlist.RomListActivity"
-            android:exported="false">
-        </activity>
-        <activity
-            android:name=".ui.settings.SettingsActivity"
-            android:label="@string/title_activity_settings"
-            android:parentActivityName=".ui.romlist.RomListActivity"
-            android:launchMode="singleTop">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value="me.magnum.melonds.ui.romlist.RomListActivity"/>
-        </activity>
-        <activity
-            android:name=".ui.inputsetup.InputSetupActivity"
-            android:label="@string/key_mapping"
-            android:parentActivityName=".ui.settings.SettingsActivity"
-            android:exported="false" >
-        </activity>
-        <activity
-            android:name=".ui.shortcutsetup.ShortcutSetupActivity"
-            android:label="@string/rom_shortcut"
-            android:exported="true" >
-            <intent-filter>
-                <action android:name="android.intent.action.CREATE_SHORTCUT" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-        <activity
-            android:name=".ui.shortcutsetup.DSFirmwareShortcutSetupActivity"
-            android:label="DS Firmware"
-            android:icon="@mipmap/ic_platform_ds"
-            android:exported="true" >
-            <intent-filter>
-                <action android:name="android.intent.action.CREATE_SHORTCUT" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-        <activity
-            android:name=".ui.shortcutsetup.DSiFirmwareShortcutSetupActivity"
-            android:label="DSi Firmware"
-            android:icon="@mipmap/ic_platform_dsi"
-            android:exported="true" >
-            <intent-filter>
-                <action android:name="android.intent.action.CREATE_SHORTCUT" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-        <activity
-            android:name=".ui.cheats.CheatsActivity"
-            android:label="@string/cheats"
-            android:exported="false" >
-        </activity>
-        <activity
-            android:name=".ui.layouts.LayoutListActivity"
-            android:label="@string/layouts"
-            android:parentActivityName=".ui.settings.SettingsActivity"
-            android:exported="false">
-        </activity>
-        <activity
-            android:name=".ui.layouts.LayoutSelectorActivity"
-            android:label="@string/layouts"
-            android:exported="false">
-        </activity>
-        <activity
-            android:name=".ui.layouteditor.LayoutEditorActivity"
-            android:theme="@style/EmulatorTheme"
-            android:label="@string/layout_editor"
-            android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|keyboard|uiMode" >
-        </activity>
-        <activity
-            android:name=".ui.backgrounds.BackgroundsActivity"
-            android:label="@string/backgrounds">
         </activity>
 
-        <receiver
-            android:name="me.magnum.melondualds.RetroAchievementsHostOverrideReceiver"
-            android:exported="true" />
-
+        <!-- Serves a downloaded update APK (cache/updates/) to the package installer. -->
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
+            android:authorities="${applicationId}.updates"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
+                android:resource="@xml/update_paths" />
         </provider>
 
-        <provider
-            android:name="androidx.startup.InitializationProvider"
-            android:authorities="${applicationId}.androidx-startup"
+        <activity
+            android:name=".SettingsActivity"
             android:exported="false"
-            tools:node="merge">
+            android:theme="@style/Theme.PokeDaisy" />
 
-            <meta-data
-                    android:name="me.magnum.melonds.initializer.AppForegroundStateTrackerInitializer"
-                    android:value="androidx.startup" />
+        <!-- CUSTOMIZE: the look's settings step by step, a preview companion beside them (or on the second screen).
+             Rotation and a controller connecting keep the wizard where it is. -->
+        <activity
+            android:name=".CustomizeActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@style/Theme.PokeDaisy" />
 
-            <meta-data
-                android:name="me.magnum.melonds.initializer.CoilInitializer"
-                android:value="androidx.startup" />
+        <!-- PC BOXES: a game's save read and edited from the library, with the game closed. -->
+        <activity
+            android:name=".SaveEditorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.PokeDaisy" />
 
-            <meta-data
-                android:name="androidx.work.WorkManagerInitializer"
-                android:value="androidx.startup"
-                tools:node="remove" />
-        </provider>
+        <!-- LINK PLAY: two to four GBA games on one link cable (a game's library menu). configChanges keeps the games
+             running through a rotation or a controller connecting, as PokeDaisyActivity's. -->
+        <activity
+            android:name=".LinkActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@style/Theme.PokeDaisy" />
 
-        <service
-            android:name="androidx.work.impl.foreground.SystemForegroundService"
-            android:foregroundServiceType="dataSync"
-            tools:node="merge" />
+        <!-- Wii games (FeatureFlags.wii, Battle Revolution first): one disc on Dolphin, its own screen for now. -->
+        <activity
+            android:name=".wii.WiiGameActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- PC fan games (FeatureFlags.pcGames, a prototype): one Pokemon Essentials game on the mkxp-z core. -->
+        <activity
+            android:name=".PcGameActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- No screenOrientation: PokeDaisyActivity locks landscape itself with a second
+             screen and follows the device's rotation without one (a phone upright puts the
+             companion under the game, PortraitPanel). configChanges keeps the game running
+             through a rotation and through a controller connecting ("keyboard": many
+             8BitDo / GameSir modes register as one, which restarted the activity). -->
+        <activity
+            android:name=".PokeDaisyActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:launchMode="singleTask"
+            android:parentActivityName=".LibraryActivity"
+            android:theme="@style/Theme.PokeDaisy" />
     </application>
 </manifest>

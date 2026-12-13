@@ -1,0 +1,19 @@
+# Pokemon Mystery Dungeon: Red Rescue Team (US) from its save: past the health / logo / intro screens to the title,
+# CONTINUE, YES (the prompt starts on NO), into the team base where the save was made. The pmd_red fixture.
+wait 600
+press START
+wait 200
+press START
+wait 200
+press START
+wait 400
+press START
+wait 200
+press A
+wait 200
+press A
+wait 300
+press UP
+wait 20
+press A
+wait 600

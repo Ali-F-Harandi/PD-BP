@@ -1,0 +1,13 @@
+PokeDaisy 1.7.0's submodules (not included: fetch them with git submodule update --init):
+third_party/armgba https://github.com/ratherDashing/armGBA.git 385879ae336c489e75d1102292a0dd2324407d1f
+third_party/azahar https://github.com/azahar-emu/azahar.git 219d743a1e698101fe1ab8bef43e6563126c3c27
+third_party/bananads https://github.com/JorreFog/SuperDrastic.git e54aaa8e2693352ad9f33a0d3d75ea4b887f1957
+third_party/dolphin https://github.com/dolphin-emu/dolphin.git 3a5b3743b18da3e8f04cbc44f20dc50fbd3a9ef3
+third_party/dsperate https://github.com/beebono/DSperate.git ecb27c96a80dd2c4bf31a0316f9eef9354d73e04
+third_party/dsperate-lr https://github.com/thwonp/dsperate-lr.git 801a2dc2bd9ddc6ec66eefd7b8f621d1d4b8adb6
+third_party/gpsp https://github.com/bheppe/gpsp-3d 717b5372f3bd9f613017d3aa71630fdbc5cea7a2
+third_party/melonds https://github.com/melonDS-emu/melonDS.git b86390e4428bf38ce4c1ce0e9ca446d6d25955e8
+third_party/melonds-bananads https://github.com/melonDS-emu/melonDS.git 906e9ebb27da8c6a715cd7abab4abfe8a8d29427
+third_party/mgba https://github.com/mgba-emu/mgba.git 26b7884bc25a5933960f3cdcd98bac1ae14d42e2
+third_party/rcheevos https://github.com/RetroAchievements/rcheevos.git 1433173220a7eaede6a9ed7a18e94117be1821e0
+third_party/zlib https://github.com/madler/zlib.git 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf

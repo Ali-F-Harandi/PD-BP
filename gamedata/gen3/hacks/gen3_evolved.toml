@@ -1,0 +1,155 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon Generation 3 Evolved v1.0.22 (32 MB, BPRE rev 0, sha1 558de090…): pokeemerald-expansion 1.16.3's FireRed build (its
+# RHHEXP block: 857 moves, 1576 species, 901 items), gcc, no source. Retail FireRed's save reads as erased in it, so it was
+# mapped headless from a new game played in it (`gen3_evolved`: the intro, then the game's own createmon / additem / setflag
+# through its ScriptContext_SetupScript 0x0820B155, saved in game in the player's bedroom, Pallet Town). Every RAM address is
+# also a literal-pool word of a function matched code for code into a plain FireRed build of the 1.16.3 tag (5,300 of its
+# 13,600 functions: the hack's globals sit a constant few bytes from the reference's, +0x20 in IWRAM's save pointers, +0x1948
+# around gParties), and checked live:
+# - gParties 0x02033664 (the player's party, the foe's 600 bytes on) with gPartiesCount 0x02033654 (one byte each): vanilla's
+#   100-byte encrypted mons with expansion's packing; the egg is species 1576 (gSpeciesInfo's last entry, the header's
+#   NUM_SPECIES).
+# - gSaveBlock1Ptr / 2Ptr 0x030052E0 / 0x030052DC. The hack grew the player's name to 12 letters, so SaveBlock2 moved on past
+#   it: playerGender +0x0D, the encryption key +0xB0 (the reference's +0xAC); money SB1+0x490 XOR it (3000 on a new game).
+#   SaveBlock1's flags / vars +0x1760 / +0x1880 (its GF ROM header's), FireRed's flag numbers (FLAG_SYS_POKEMON_GET 0x828:
+#   the START menu's POKéMON appeared with it). gMain 0x030067DC.
+# - gMapHeader 0x02001B88 (mapsec 0x59 Pallet Town, regionMapSectionId +0x14 a byte), gObjectEvents 0x02001628.
+# - gBagPockets 0x02006C54: seven pockets {slots*, capacity:10, id:6}, quantities XOR the key, in its bag screen's order:
+#   Items, Medicine, Berries, TMs & HMs, Poké Balls, Power Ups, Key Items ([GEN3_EVOLVED_BAG_POCKET_ORDER]: Repel x2, Potion
+#   x5, Oran Berry x4, TM01 x1, Poké Ball x3, as given).
+# - Battle (a scripted wild PIDGEY, `gen3_evolved_battle`): gBattleTypeFlags 0x020000C8, gBattlersCount 0x020000CC,
+#   gBattlerPartyIndexes 0x02000160, gBattlerPositions 0x020001E4, gBattleMons 0x020004FC ([GEN3_EVOLVED_BATTLE_MON]: 0x8C
+#   bytes, otId +0x84: offsetof on the reference), gBattleStruct 0x020000D0 with monToSwitchIntoId at +0x149 (the reference's).
+#   The menus' cursors 0x02000358 / 0x0200035C (RIGHT walked the action cursor 0 -> 1, DOWN to 3; DOWN in the moves 0 -> 2; a
+#   written 1 + A opened the bag, a written 2 + A the party, a written move cell + A used EMBER). gBattlerControllerFuncs
+#   0x03002514: action / move / bag / party read live (0x08064589 / 0x0806358D / 0x08061FDD / 0x08062021). gPartyMenu
+#   0x020335C0 (slotId +9, FireRed's list: DOWN 0 -> 1 -> 2).
+# - Icons: gSpeciesInfo 0x087CA940 (0x108-byte entries, iconSprite +0x68, iconPalIndex +0x8A), gMonIconPaletteTable
+#   0x08D7DDE8 (the GF header's); gItemsInfo 0x08778F1C (0x30-byte entries: icon +0x24, its palette +0x28 plain).
+# Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py gen3_evolved.
+[config.gen3_evolved]
+base = 'emerald'
+itemDescs = { base = 0x08778F30, stride = 0x30, descOff = -8 }
+playerParty = 0x02033664
+playerPartyCount = 0x02033654
+enemyParty = 0x020338BC
+gMain = 0x030067DC
+saveBlock1Ptr = 0x030052E0
+saveBlock2Ptr = 0x030052DC
+encryptionKeyOff = 0xB0
+playerGenderOff = 0x0D
+moneyOff = 0x490
+objectEvents = 0x02001628
+mapHeader = 0x02001B88
+bagPockets = 0x02006C54
+bagPocketCount = 7
+bagPocketOrder = 'GEN3_EVOLVED_BAG_POCKET_ORDER'
+speciesMask = 0x07FF
+moveMask = 0x07FF
+ppMask = 0x7F
+battleTypeFlags = 0x020000C8
+battlersCount = 0x020000CC
+battlerPartyIndexes = 0x02000160
+battlerPositions = 0x020001E4
+battleMons = 0x020004FC
+battleMonLayout = 'GEN3_EVOLVED_BATTLE_MON'
+battleStructPtr = 0x020000D0
+monToSwitchIntoOff = 0x149
+actionCursor = 0x02000358
+moveCursor = 0x0200035C
+battlerControllerFuncs = 0x03002514
+handleInputChooseAction = 0x08064589
+handleInputChooseMove = 0x0806358D
+completeWhenChoseItem = 0x08061FDD
+waitForMonSelection = 0x08062021
+partyMenu = 0x020335C0
+eggSpecies = 1576
+monIconTable = 0x087CA9A8  # gSpeciesInfo[0].iconSprite
+monIconStride = 0x108
+monIconPaletteIndices = 0x087CA9CA  # gSpeciesInfo[0].iconPalIndex
+monPalIdxStride = 0x108
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x08D7DDE8
+itemIconTable = 0x08778F40  # gItemsInfo[0].iconPic
+itemIconStride = 0x30
+itemPalCompressed = false
+
+# Generation 3 Evolved v1.0.17 (sha1 35dd71e1…): the same game's earlier build. Its RAM is v1.0.22's for everything the
+# companion reads (every literal-pool word of the 5,300 matched functions from gSaveBlock1Ptr to gPartyMenu; only globals
+# past 0x02034900 sit 0x68 lower), and v1.0.22's save loads in it with the same party (`gen3_evolved_v1_0_17`). Its ROM
+# tables sit lower (the GF header: gSpeciesInfo 0x087CA450, gItemsInfo 0x08778A34, the icon palettes 0x08D7D8F0) and equal
+# v1.0.22's (gen_expansion_tables.py gen3_evolved_v1_0_17 checks them). Its battle handlers sit 0xA0 lower, read live from
+# gBattlerControllerFuncs in its own scripted wild battle (`gen3_evolved_v1_0_17_battle`), where the cursors, gPartyMenu and
+# a written cell + A behaved as in v1.0.22.
+[config.gen3_evolved_v1_0_17]
+base = 'gen3_evolved'
+itemDescs = { base = 0x08778A48, stride = 0x30, descOff = -8 }
+monIconTable = 0x087CA4B8  # gSpeciesInfo[0].iconSprite
+monIconPaletteIndices = 0x087CA4DA  # gSpeciesInfo[0].iconPalIndex
+monIconPaletteTable = 0x08D7D8F0
+itemIconTable = 0x08778A58  # gItemsInfo[0].iconPic
+handleInputChooseAction = 0x080644E9
+handleInputChooseMove = 0x080634ED
+completeWhenChoseItem = 0x08061F3D
+waitForMonSelection = 0x08061F81
+
+# Generation 3 Evolved v1.0.26 (sha1 26d9feea…): v1.0.22's RAM word for word again (every literal-pool word of the 5,300
+# matched functions), and v1.0.22's save loads in it with the same party (`gen3_evolved_v1_0_26`). Its ROM tables sit
+# 0x418-0x668 higher (the GF header: gSpeciesInfo 0x087CAD58, gItemsInfo 0x0877935C, the icon palettes 0x08D7E450) and equal
+# v1.0.22's but one place name, which it fixed (gen_expansion_tables.py gen3_evolved_v1_0_26 checks them); its battle
+# handlers read live in its own scripted wild battle (`gen3_evolved_v1_0_26_battle`), where the cursors, gPartyMenu, a
+# written cell + A and the POKéMON switch behaved as in v1.0.22.
+[config.gen3_evolved_v1_0_26]
+base = 'gen3_evolved'
+itemDescs = { base = 0x08779370, stride = 0x30, descOff = -8 }
+monIconTable = 0x087CADC0  # gSpeciesInfo[0].iconSprite
+monIconPaletteIndices = 0x087CADE2  # gSpeciesInfo[0].iconPalIndex
+monIconPaletteTable = 0x08D7E450
+itemIconTable = 0x08779380  # gItemsInfo[0].iconPic
+handleInputChooseAction = 0x0806466D
+handleInputChooseMove = 0x080636AD
+completeWhenChoseItem = 0x0806217D
+waitForMonSelection = 0x080621C1
+
+# Generation 3 Evolved v1.0.0 (CRC32 33D4DB7B) uses a separate RAM layout.
+# Live field, movement and menu captures verified the party, gMain counters,
+# save block pointers, map section and seven bag pockets. Its ROM tables use
+# the same IDs for available species, items, moves and map sections.
+[config.gen3_evolved_v1_0_0]
+base = 'gen3_evolved'
+playerParty = 0x02000234
+playerPartyCount = 0x02020C40
+gMain = 0x03002560
+saveBlock1Ptr = 0x030024DC
+saveBlock2Ptr = 0x030024D4
+# 18 boxes of 80-byte encrypted records, verified with a native deposit.
+pokemonStoragePtr = 0x03003B40
+pcStorage = { kotlin = 'PcStorageLayout(boxes = 18, expansionSpecies = PcSpeciesInfo(0x08A335D0L, 0x108, 1577))' }
+objectEvents = 0x02000DC4
+mapHeader = 0x02020C44
+bagPockets = 0x02020C60
+monIconTable = 0x08A33638
+monIconPaletteIndices = 0x08A3365A
+monIconPaletteTable = 0x084981E8
+itemIconTable = 0x08A178CC
+itemDescs = { base = 0x08A178BC, stride = 0x30, descOff = -8, count = 901 }
+# Live wild battles verified the 0x8C battler layout, positions and party
+# indexes. A native switch changed the active party slot from 0 to 1.
+enemyParty = 0x0200048C
+battleMons = 0x02000B94
+battlerPositions = 0x02000054
+battlersCount = 0x02000014
+battleTypeFlags = 0x0200005C
+battlerPartyIndexes = 0x020000C8
+# Only map read-side fields for this revision.
+battleStructPtr = 0
+actionCursor = 0
+moveCursor = 0
+battlerControllerFuncs = 0
+handleInputChooseAction = 0
+handleInputChooseMove = 0
+completeWhenChoseItem = 0
+waitForMonSelection = 0
+partyMenu = 0
+shinyBelow = 0

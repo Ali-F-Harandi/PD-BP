@@ -1,0 +1,96 @@
+---
+// Every release, laid out like GitHub's releases list (the user's call, 2026-11-29): a column with the date and the tag,
+// the release's card beside it (its name, LATEST / PRE-RELEASE, the notes) and its files under DOWNLOADS, folded.
+import Base from '../layouts/Base.astro';
+import Pixel from '../components/Pixel.astro';
+import { formatDate, getReleasePages, markdown } from '../lib/releases.js';
+import { formatSize } from '../lib/downloads.js';
+import { trFor } from '../i18n/index.js';
+
+const releases = await getReleasePages();
+const latestTag = releases.find((r) => !r.prerelease)?.tag;
+const tr = trFor(Astro.url);
+---
+<Base
+  title={tr('Releases · PokeDaisy')}
+  description={tr('Every PokeDaisy release and what changed in it. The app checks for updates itself and installs them for you.')}
+>
+  <section class="block container rels">
+    <div class="section-head">
+      <span class="eyebrow">{tr('RELEASES')}</span>
+      <h1 class="heading">{tr('What\'s new in PokeDaisy')}</h1>
+      <p class="lead small">{tr('The app checks for a new version each time you open it and installs it for you. You can also check from Settings > VERSION.')}</p>
+      {tr.lang !== 'en' && <p class="small muted">{tr('The notes for each release are in English.')}</p>}
+    </div>
+
+    <ol class="rel-list">
+      {releases.map((r) => {
+        // Not the source (listed last), the QR code, or a beta's data files the site reads (compat.json, ROM_FEATURES.md).
+        const files = r.assets.filter((a) => !a.name.endsWith('-source.tar.gz') && a.name !== 'pokedaisy-cia-qr.png' && !/\.(json|md)$/.test(a.name));
+        const source = r.assets.find((a) => a.name.endsWith('-source.tar.gz'));
+        return (
+          <li class="rel-row" id={r.tag}>
+            <aside class="rel-meta">
+              <span class="small muted">{formatDate(r.date, tr.locale)}</span>
+              <a class="tag" href={tr.path(r.url)}><Pixel name="cursor" scale={0.334} /> {r.tag}</a>
+            </aside>
+            <article class="f-card rel">
+              <header class="rel-head">
+                <h2 class="rel-ver"><a href={tr.path(r.url)}>PokeDaisy {r.version}</a></h2>
+                {r.tag === latestTag && <span class="chip f-pillGreen">{tr('LATEST')}</span>}
+                {r.prerelease && <span class="chip f-pillYellow">{tr('PRE-RELEASE')}</span>}
+              </header>
+              <div class="notes" lang="en" set:html={markdown(r.body)} />
+              {(files.length > 0 || source) && (
+                <details class="assets" open={r.tag === releases[0].tag}>
+                  <summary class="pf small">{tr('DOWNLOADS')} <span class="count">{files.length + (source ? 1 : 0)}</span></summary>
+                  <ul>
+                    {files.map((a) => (
+                      <li><a href={a.url} download><Pixel name="download" scale={0.5} /> <span class="name">{a.name}</span></a><span class="size tiny muted">{formatSize(a.size)}</span></li>
+                    ))}
+                    {source && (
+                      <li><a href={source.url} download><Pixel name="download" scale={0.5} /> <span class="name">{tr('SOURCE CODE')} (tar.gz)</span></a><span class="size tiny muted">{formatSize(source.size)}</span></li>
+                    )}
+                  </ul>
+                </details>
+              )}
+            </article>
+          </li>
+        );
+      })}
+    </ol>
+  </section>
+</Base>
+
+<style>
+  .rels { max-width: 1040px; }
+  .rel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; }
+  .rel-row { display: grid; grid-template-columns: 150px 1fr; gap: 20px; align-items: start; scroll-margin-top: 80px; }
+  .rel-meta { display: grid; gap: 6px; padding-top: 6px; justify-items: start; }
+  .tag { font-family: var(--font-pixel); font-size: var(--t-xs); display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--ink-2); }
+  .tag:hover { color: var(--red); }
+  .rel { filter: var(--hard-shadow); display: grid; gap: 10px; padding: calc(var(--px) * 5) calc(var(--px) * 6); min-width: 0; }
+  .rel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .rel-ver { font-size: var(--t-m); text-shadow: var(--bold); letter-spacing: 0.0625em; }
+  .rel-ver a { color: inherit; text-decoration: none; }
+  .rel-ver a:hover { color: var(--red); }
+  .notes { font-size: var(--r-s); line-height: 1.5; color: var(--ink-2); display: grid; gap: 6px; }
+  .notes :global(h4) { font-family: var(--font-pixel); font-size: var(--t-s); color: var(--ink); margin-top: 6px; }
+  .notes :global(ul) { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+  .notes :global(strong) { color: var(--ink); font-weight: 700; }
+  .notes :global(code) { font-family: var(--font-pixel); font-size: 1.12em; background: var(--surface); padding: 0 4px; }
+  .assets { border-top: 1px solid var(--line); padding-top: 8px; }
+  .assets summary { cursor: pointer; display: flex; align-items: center; gap: 8px; list-style-position: inside; }
+  .count { font-family: var(--font-read); font-size: var(--r-xs); background: var(--surface); border-radius: 999px; padding: 0 8px; }
+  .assets ul { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--line); }
+  .assets li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; }
+  .assets li + li { border-top: 1px solid var(--line); }
+  .assets a { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--r-s); text-decoration: none; color: var(--blue); }
+  .assets a:hover .name { text-decoration: underline; }
+  .name { overflow-wrap: anywhere; }
+  .size { white-space: nowrap; }
+  @media (max-width: 760px) {
+    .rel-row { grid-template-columns: 1fr; gap: 6px; }
+    .rel-meta { grid-auto-flow: column; justify-content: start; gap: 12px; padding-top: 0; }
+  }
+</style>

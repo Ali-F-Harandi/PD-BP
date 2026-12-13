@@ -1,0 +1,80 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon Heart and Soul Legends M9.16 (32 MB, BPEE, sha1 18624b59…): Heart and Soul rebuilt on pokeemerald-expansion 1.15.2
+# (its RHHEXP block: 1573 species, 848 moves, 901 items), gcc, no source (GameKind.HNS_LEGENDS). Heart and Soul v2.0.6's save
+# from the Discord folder loads in it (`heart_and_soul_legends`: SHIINOTIC Lv5 21/21 on the game's own party screen, 3000
+# money, Cherrygrove City). Its RAM is laid out unlike the 1.15.2 reference's, so each address is a literal-pool word of the
+# ~1,100 functions matched code for code into a plain Emerald build of the tag (votes in brackets), then read live:
+# gPlayerParty 0x020002D8 [5/5] with gPlayerPartyCount 0x020210B8 [2/2] (one SHIINOTIC, as the game shows), gMain 0x03003650
+# [19/19], gSaveBlock1Ptr / 2Ptr 0x030035C8 / 0x030035C4 [30], the key SB2+0xAC and money SB1+0x494 (3000; SB1's position +4,
+# as HnS's), gObjectEvents 0x020009A8 [19/19], gMapHeader 0x0201FBD0 (mapsec 0x40, Cherrygrove), gBagPockets 0x02020F8C (HnS's
+# six pockets, their capacities byte for byte). Battle isn't read yet: no battle could be captured (its script command table
+# isn't where the other expansion builds keep it), so the battle addresses are left off.
+# Icons: gSpeciesInfo 0x088A3834 (0x10C-byte entries, HnS's: iconSprite +0x6C, iconPalIndex +0x8E), gMonIconPaletteTable
+# 0x0886F8F4 (the GF header's), gItemsInfo 0x08899918 (0x2C, icon +0x24). Names / types / moves / chart / map sections:
+# scripts/gen_expansion_tables.py hns_legends.
+[config.hns_legends]
+base = 'emerald'
+itemDescs = { base = 0x0889992C, stride = 0x2C, descOff = -8 }
+playerParty = 0x020002D8
+playerPartyCount = 0x020210B8
+enemyParty = 0
+gMain = 0x03003650
+saveBlock1Ptr = 0x030035C8
+saveBlock2Ptr = 0x030035C4
+saveBlock1PosOff = 4
+moneyOff = 0x494
+objectEvents = 0x020009A8
+mapHeader = 0x0201FBD0
+bagPockets = 0x02020F8C
+bagPocketCount = 6
+bagPocketOrder = 'HNS_BAG_POCKET_ORDER'
+speciesMask = 0x07FF
+moveMask = 0x07FF
+ppMask = 0x7F
+battleTypeFlags = 0
+battlersCount = 0
+battlerPartyIndexes = 0
+battlerPositions = 0
+battleMons = 0
+battleStructPtr = 0
+actionCursor = 0
+moveCursor = 0
+battlerControllerFuncs = 0
+handleInputChooseAction = 0
+handleInputChooseMove = 0
+completeWhenChoseItem = 0
+waitForMonSelection = 0
+handleInputChooseTarget = 0
+partyMenu = 0
+monIconTable = 0x088A38A0  # gSpeciesInfo[0].iconSprite
+monIconStride = 0x10C
+monIconPaletteIndices = 0x088A38C2  # gSpeciesInfo[0].iconPalIndex
+monPalIdxStride = 0x10C
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x0886F8F4
+itemIconTable = 0x0889993C  # gItemsInfo[0].iconPic
+itemIconStride = 0x2C
+itemPalCompressed = false
+pokedex = 'none'
+guideTables = 'none'
+
+# Legends M8.1b (CRC32 8F727140) has a separate runtime layout. Its species,
+# item, move and map names agree by ID with M9.16's where present.
+# The party, bag, player object, map header and gMain counters were checked
+# against live field and menu captures of this build.
+[config.hns_legends_m8_1b]
+base = 'hns_legends'
+playerParty = 0x020002D0
+playerPartyCount = 0x02020E08
+gMain = 0x03003CD0
+saveBlock1Ptr = 0x03003C48
+saveBlock2Ptr = 0x03003C44
+objectEvents = 0x020009A0
+mapHeader = 0x0201FBC4
+bagPockets = 0x02020CE0
+monIconTable = 0x0879E164
+monIconPaletteIndices = 0x0879E186
+monIconPaletteTable = 0x0876A0E8
+itemIconTable = 0x08794200
+itemDescs = { base = 0x087941F0, stride = 0x2C, descOff = -8, count = 901 }

@@ -1,1 +1,1 @@
-/app/librashader-patches/*.patch -text
+*.sh text eol=lf

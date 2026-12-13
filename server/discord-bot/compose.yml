@@ -1,0 +1,17 @@
+# On the co-op relay's VM, beside the relay: docker compose -f server/discord-bot/compose.yml up -d --build
+services:
+  discord-bot:
+    build:
+      context: ../..
+      dockerfile: server/discord-bot/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - bot_data:/data
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  bot_data:

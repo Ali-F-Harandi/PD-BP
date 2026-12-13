@@ -1,0 +1,62 @@
+# The MISSIONS tab's quest menu tables (Missions.kt's LAYOUT_QUEST_MENU, docs/plans/missions-tab.md): written by
+# scripts/gen_quest_menu_missions.py from the players' ROMs - addresses only, the text is read from the ROM.
+
+# Pokemon Lazarus (v2.0).gba: 68 quests.
+[record.MISSIONS_LAZARUS]
+schema = 'gen3_missions'
+table = 0x08CE0B8C
+maxCount = 68
+layout = 1
+rewardText = 0x08CE0838
+questBitsOff = 0xF31
+subBitsOff = 0xF5E
+
+# Super Mariomon (v1.5.2 Anniversary).gba: 30 quests.
+[record.MISSIONS_MARIOMON_V1_5_2]
+schema = 'gen3_missions'
+table = 0x08E98A4C
+maxCount = 30
+layout = 1
+rewardText = 0x08E98545
+questBitsOff = 0xF44
+subBitsOff = 0xF58
+
+# Super Mariomon (v1.5.1 Anniversary).gba: 30 quests.
+[record.MISSIONS_MARIOMON_V1_5_1]
+schema = 'gen3_missions'
+table = 0x08E985A4
+maxCount = 30
+layout = 1
+rewardText = 0x08E9809D
+questBitsOff = 0xF44
+subBitsOff = 0xF58
+
+# Super Mariomon (v1.3).gba: 30 quests.
+[record.MISSIONS_MARIOMON_V1_3]
+schema = 'gen3_missions'
+table = 0x08E74BC8
+maxCount = 30
+layout = 1
+rewardText = 0x08E745E9
+questBitsOff = 0xF44
+subBitsOff = 0xF58
+
+# Super Mariomon (v1.2.2).gba: 30 quests.
+[record.MISSIONS_MARIOMON_V1_2_2]
+schema = 'gen3_missions'
+table = 0x08E74BC0
+maxCount = 30
+layout = 1
+rewardText = 0x08E745E1
+questBitsOff = 0xF44
+subBitsOff = 0xF58
+
+# Super Mariomon (v1.2.1).gba: 30 quests.
+[record.MISSIONS_MARIOMON_V1_2_1]
+schema = 'gen3_missions'
+table = 0x08E74BE0
+maxCount = 30
+layout = 1
+rewardText = 0x08E74601
+questBitsOff = 0xF44
+subBitsOff = 0xF58

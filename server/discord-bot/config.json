@@ -1,0 +1,41 @@
+{
+  "guildId": "1563861809046495260",
+  "channels": {
+    "help": "1565722720627331133",
+    "reports": ["1565722288853098537", "1572987868509380609"],
+    "betaFeedback": "1572987868509380609",
+    "rules": "1563905551081930842",
+    "otherLanguages": "1569434236312621066",
+    "botLog": "",
+    "modLog": ""
+  },
+  "modes": {
+    "help": "shadow",
+    "reports": "shadow",
+    "moderation": "shadow"
+  },
+  "autoRemove": false,
+  "moderatorRoleIds": [],
+  "docsUrl": "https://pokedaisy.com/api/docs/v1/docs.json",
+  "siteUrl": "https://pokedaisy.com",
+  "models": {
+    "help": "claude-sonnet-5-5",
+    "fast": "claude-haiku-5-5"
+  },
+  "dailyBudgetUsd": 3,
+  "help": {
+    "maxAnswersPerThread": 3,
+    "maxImages": 2
+  },
+  "reports": {
+    "maxAsksPerThread": 2
+  },
+  "moderation": {
+    "batchSeconds": 20,
+    "batchSize": 25,
+    "minChars": 4,
+    "noticeSeconds": 30,
+    "removalsToPing": 3,
+    "removalWindowDays": 30
+  }
+}

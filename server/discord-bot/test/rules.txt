@@ -1,0 +1,32 @@
+**Welcome to PokeDaisy!**
+PokeDaisy is a free fan project made in spare time. These rules keep the server friendly. Discord's Terms of Service and Community Guidelines apply too.
+
+**1. Be kind**
+Disagreement and criticism are welcome. Harassment, hate, discrimination and personal attacks are not.
+
+**2. No ROMs, no piracy**
+Don't share, ask for or link ROMs, BIOS or firmware files, or sites that have them. Dump your own games. To ask about a game, give its name and the SHA-1 from its INFO in the library, never the file. Breaking this one can mean an instant ban.
+
+**3. Search first**
+Check the manual (<https://pokedaisy.com/docs/>) and search before asking.
+
+**4. Use the right channel**
+Help, bugs, ideas, games, your clips and everything else each have their channel.
+
+**5. English in shared channels**
+So everyone, moderators included, can follow. Other languages are welcome in their own channel.
+
+**6. No "when is it coming?"**
+Please don't keep asking when a game, feature or release will be out. Ideas are always welcome, there just aren't any dates.
+
+**7. No spam or ads**
+No unasked-for promotion, invite links, mass pings or DMs. Don't pretend to be staff.
+
+**8. Stay safe**
+Only get PokeDaisy from pokedaisy.com, and don't share modified APKs or unknown files. Never post passwords, logins or API keys, or anyone's personal info.
+
+**9. Keep it clean**
+No NSFW, gore, scams or shock content. Put story spoilers in spoiler tags.
+
+**10. Use common sense**
+These rules can't cover everything, and following the wording while breaking the point still counts. Moderators may remove posts, mute or ban when needed.

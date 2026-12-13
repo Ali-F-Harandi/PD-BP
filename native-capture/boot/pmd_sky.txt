@@ -1,0 +1,19 @@
+# Pokemon Mystery Dungeon: Explorers of Sky (US) from its save: past the logos and the intro to the title, CONTINUE (the
+# menu's first entry once there's a save), then the game puts the team in front of the guild at Chapter 2's start.
+# nds_dump ROM SAVE < this (a copy of the save: it writes back). The pmd_sky fixture.
+wait 600
+press START
+wait 200
+press START
+wait 200
+press A
+wait 300
+press A
+wait 400
+shot verify_0.png
+press A
+wait 300
+shot verify_1.png
+press A
+wait 600
+shot verify_2.png

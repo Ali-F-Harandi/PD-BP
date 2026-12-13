@@ -1,0 +1,105 @@
+# Gen 3 configs (retail). The format and the commands: gamedata/README.md.
+
+# Retail FireRed 1.0 (BPRE rev 0); CFRU/Unbound keeps these. rev 1 uses the
+# IDENTICAL gMain/gSaveBlock1Ptr/gSaveBlock2Ptr — see NATIVE_FIRERED_REV1.
+[config.firered_rev0]
+# gMonPaletteTable (found by its entries' tags in the rev 0 ROM: species, then species + 500 0xDC0 on): the shiny icons.
+monPalettes = 0x0823730C
+# gItems, the struct Item array (RomItemText.kt); every config below has its own.
+itemDescs = { preset = 'vanilla', base = 0x083DB028 }
+playerParty = 0x02024284
+playerPartyCount = 0x02024029
+battleMons = 0x02023BE4
+battlerPositions = 0x02023BD6
+battlersCount = 0x02023BCC
+battleTypeFlags = 0x02022B4C
+gMain = 0x030030F0
+saveBlock1Ptr = 0x03005008
+saveBlock2Ptr = 0x0300500C
+objectEvents = 0x02036E38
+mapHeader = 0x02036DFC
+bagPockets = 0x0203988C
+bagPocketCount = 5
+encryptionKeyOff = 0xF20
+moneyOff = 0x290
+# From a vanilla `make firered` (rev 0) build (2026-09-18) - NOT
+# cross-checked against a retail rev 0 ROM hash (none on file), unlike
+# rev 1 below. gBattlerControllerFuncs matches rev 1 exactly (same
+# pattern as gMain/saveBlock*Ptr above); HandleInputChooseAction/Move
+# shift slightly between revisions like the rest of ROM code does.
+battlerControllerFuncs = 0x03004fe0
+handleInputChooseAction = 0x0802e438
+handleInputChooseMove = 0x0802ea10
+completeWhenChoseItem = 0x0803073c
+waitForMonSelection = 0x08030684
+handleInputChooseTarget = 0x0802e674
+# gMonIconTable/gMonIconPaletteIndices/gMonIconPaletteTable/sItemIconTable,
+# from the same rev-0 build (arm-none-eabi-nm on the built ELF) - these
+# were missing entirely until now, meaning DecompIconSource never had an
+# address to work with for retail-rev0 native reads (Gaia inherits this
+# config below and was hit by the same gap) since the bundled sprite PNGs
+# this used to fall back to were dropped once every OTHER path could
+# decode live from the ROM (see AssetImages.kt's comment).
+monIconTable = 0x083D37A0
+monIconPaletteIndices = 0x083D3E80
+monIconPaletteTable = 0x083D4038
+itemIconTable = 0x083D4294  # sItemIconTable (static, but readable)
+
+# A prior version of this config guessed rev 1 shifted gMain/saveBlock1Ptr/
+# saveBlock2Ptr to 0x03003100/0x03005018/0x0300501C — WRONG, never live-
+# verified (see CLAUDE.md). Confirmed 2026-09-15 by building the pinned
+# pokefirered commit's `firered_rev1` target unpatched and checking it's
+# byte-identical to retail (sha1 dd5945db… matches) before reading its own
+# pokefirered_rev1.map: gMain/gSaveBlock1Ptr/gSaveBlock2Ptr — and every other
+# field NATIVE_FIRERED_REV0 declares — are IDENTICAL between rev 0 and rev 1.
+# (Only the icon-table ROM addresses below are genuinely rev-specific, since
+# they were already sourced from that same real rev1 build.) The wrong
+# pointers made gSaveBlock2Ptr dereference to a bogus heap address, so every
+# bag item quantity came out as raw (still-XOR-obfuscated) noise, and
+# gMain+0x439 (inBattle) read garbage too — see the item/battle bugs in
+# PokeDaisy's memory notes.
+[config.firered_rev1]
+base = 'firered_rev0'
+itemDescs = { preset = 'vanilla', base = 0x083DB098 }
+monIconTable = 0x083D3810
+monIconPaletteIndices = 0x083D3EF0
+monIconPaletteTable = 0x083D40A8
+itemIconTable = 0x083D4304  # sItemIconTable (static, but readable)
+# From the same verified-byte-identical-to-retail `firered_rev1` build
+# (sha1 dd5945db… - see CLAUDE.md) as the icon addresses above.
+# gBattlerControllerFuncs is identical to rev 0's; the two function
+# addresses differ slightly (revision-conditional code shifts things).
+handleInputChooseAction = 0x0802e44c
+handleInputChooseMove = 0x0802ea24
+# Between gBattleStruct and gEnemyParty, as in every build of battle_main.c.
+# Headless on retail: back-to-back presses all land, A right after.
+actionCursor = 0x02023FF8
+moveCursor = 0x02023FFC
+completeWhenChoseItem = 0x08030750
+waitForMonSelection = 0x08030698
+handleInputChooseTarget = 0x0802e688
+pokedex = 'POKEDEX_FIRERED_REV1'
+guideTables = 'GUIDE_TABLES_FIRERED_REV1'
+# Right before gPlayerParty (6 x 100 bytes), per the decomp's map. The
+# two below sit between gBattleMons and gEnemyParty, both confirmed
+# unchanged from the decomp's map, as are gBattlersCount / Positions.
+enemyParty = 0x0202402C
+battlerPartyIndexes = 0x02023BCE
+battleStructPtr = 0x02023FE8
+monToSwitchIntoOff = 0x5C  # include/battle.h struct BattleStruct (field_78 lands at 0x78)
+trainerCard = 'TRAINER_CARD_FIRERED'
+
+# Retail FireRed 1.0 itself (the Poller's, on a retail hash only): rev 0's config is the CFRU hacks' base, so the card
+# and the battle menus' cursors go here, never on it. The cursors are rev 1's: checked headless on the retail cart
+# (2026-11-14) - RIGHT / DOWN walk the byte 0 -> 1 -> 3, a written 2 + A opens the party menu, a written move cell + A
+# uses that move (THUNDER WAVE from cell 1).
+[config.firered_rev0_retail]
+base = 'firered_rev0'
+# FOE TEAM: gEnemyParty at FireRed rev 1's address, checked against `firered_randomized_rev0_battle` (its foe battler's species and level).
+enemyParty = 0x0202402C
+trainerCard = 'TRAINER_CARD_FIRERED'
+# DEX, GUIDE's HERE / NEXT BOSS, the HUD's WILD and REPEL STEPS (the save's vars come with the guide tables).
+pokedex = 'POKEDEX_FIRERED_REV0'
+guideTables = 'GUIDE_TABLES_FIRERED_REV0'
+actionCursor = 0x02023FF8
+moveCursor = 0x02023FFC

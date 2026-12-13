@@ -1,0 +1,19 @@
+# Mercury DE Beta 28 (BPRE, CRC32 9FFC4E3C). The CFRU cart keeps FireRed
+# rev 0's party, SaveBlocks, battlers and gBagPockets. Its items pocket holds
+# 450 slots. The party uses fixed-order plaintext and its EXP is at +0x24.
+[config.mercury_de_b28]
+base = 'firered_rev0'
+language = 'D'
+bagCapacity16 = true
+itemDescs = { base = 0x087C7E00, stride = 44, descOff = 0x14, idOff = 0x0E, count = 750 }
+partyMonLayout = { kotlin = 'VANILLA_PARTY_MON.copy(plainExp = true)' }
+monIconTable = 0x097BFC18
+monIconPaletteIndices = 0x097BF606
+itemIconTable = 0x093C8100
+monPalettes = 0
+battlerControllerFuncs = 0
+handleInputChooseAction = 0
+handleInputChooseMove = 0
+completeWhenChoseItem = 0
+waitForMonSelection = 0
+handleInputChooseTarget = 0

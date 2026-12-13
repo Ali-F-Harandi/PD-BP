@@ -1,0 +1,150 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Heart and Soul v2.0.6 - a newer pokeemerald-expansion build (RHH's fork).
+# A first attempt took addresses from building the source tag
+# (PokemonHnS-Development/pokehns-expansion Release-v2.0.6) and reading its
+# ELF, but that build doesn't byte-match the release: most of upper EWRAM
+# sits 4 bytes lower in the real ROM (party, party count, bag, map header),
+# so the party read showed nothing. Every address below was re-checked
+# against the RELEASE ROM with headless captures (scripts/
+# capture_fixture_headless.sh heart_and_soul) of the user's save: CYNDAQUIL
+# Lv5 16/19 HP, 2 Potions, in New Bark Town. Five field captures with
+# varied boot timing, plus one wild battle (Hoothoot on Route 29):
+# - playerParty: the "CYNDAQUIL" nickname sits at a fixed 0x0203476C in all
+# 5 (mon = -8); the only other copy drifts at gSaveBlock1Ptr+0x23C.
+# Checksum and encryption are vanilla, but BoxPokemon packs
+# species:11|teraType:5 like TMT2 (raw 22683 -> 155), hence the masks.
+# - playerPartyCount: not next to the party. Of the addresses sharing
+# literal pools with gPlayerParty (642 refs), the only one reading 1 in
+# every capture.
+# - gSaveBlock1Ptr/2Ptr: the IWRAM pair pointing at the drifting copy
+# (-0x23C) / at a SaveBlock2 named "LIDOR". SaveBlock1 has 4 extra bytes
+# at its start: party at +0x23C (vanilla +0x238), pos at +4 (reads
+# 15,12 = the player's currentCoords - 7), map 0.0 = New Bark (the live
+# map header is gMapGroups[0][0] in the ROM).
+# - encryptionKey: vanilla SaveBlock2+0xAC. Every empty bag slot's quantity
+# equals key & 0xFFFF in all 5 captures.
+# - gMain: the only IWRAM pair counting exact frame deltas (+0x20/+0x24);
+# the inBattle bit at +0x439 flips on in the battle capture.
+# - bagPockets: stable 6-pocket {ptr, cap} table (caps 236/92/39/160/66/
+# 60). The Potions are in pocket 1, EXP. SHARE and GB PLAYER in pocket 5,
+# matching HNS_BAG_POCKET_ORDER.
+# - objectEvents: gObjectEvents[0] = the player (localId 0xFF,
+# currentCoords 22,19); the old from-source address was right here.
+# - battle globals: the old from-source values were right too (low EWRAM
+# didn't move). In the battle capture gBattleMons[0] = CYNDAQUIL and [1]
+# = HOOTHOOT, gBattlersCount 2, gBattlerPositions {0, 1}. struct
+# BattlePokemon is 0x88 bytes here: species +0, moves +0x0C, types
+# +0x22/+0x23, pp +0x25, hp +0x2A, level +0x2C, maxHP +0x2E,
+# status1 +0x50 (checked on both mons: Tackle/Leer 33/30 PP, Fire/Fire;
+# Tackle/Growl/Foresight, Normal/Flying, 14/14 HP).
+# Icons (ROM; mon and item icons rendered offline and checked by eye):
+# gSpeciesInfo 0x10C-byte entries, name-relative +0x40 = iconSprite (raw
+# tiles), +0x62 = iconPalIndex (low 3 bits; 193/251 agree with vanilla, the
+# rest are HnS's redrawn icons). gMonIconPaletteTable = the unique six
+# {ptr, tag 56000..56005}. gItemsInfo 0x2C-byte entries, +0x10 tiles in the
+# expansion's "smol" format (see Smol.kt), +0x14 RAW palette.
+# Types use newer expansion ids (Fire = 11), so HnS has its own tables
+# (*Hns.kt, scripts/gen_expansion_tables.py). Touch battle input: not derived.
+[config.heart_and_soul]
+base = 'emerald'
+# gItemsInfo: 0x2C-byte entries, the description pointer 8 bytes before the name's.
+itemDescs = { base = 0x0878EFD4, stride = 0x2C, descOff = -8 }
+playerParty = 0x02034764
+playerPartyCount = 0x020342A4
+battleMons = 0x02000420
+battlerPositions = 0x02000238
+battlersCount = 0x020000B0
+battleTypeFlags = 0x020000AC
+gMain = 0x03005BD8
+saveBlock1Ptr = 0x030041D8
+saveBlock2Ptr = 0x030041D4
+saveBlock1PosOff = 4
+moneyOff = 0x494
+objectEvents = 0x020017F4
+mapHeader = 0x02001D0C
+bagPockets = 0x02006DD0
+bagPocketCount = 6
+bagPocketOrder = 'HNS_BAG_POCKET_ORDER'
+speciesMask = 0x07FF
+moveMask = 0x07FF
+ppMask = 0x7F
+battleMonLayout = { kotlin = 'BattleMonLayout( size = 0x88, moves = 0x0C, type1 = 0x22, type2 = 0x23, pp = 0x25, hp = 0x2A, level = 0x2C, maxHp = 0x2E, status1 = 0x50, ability = 0x20, abilityU16 = true, item = 0x30, )' }
+monIconTable = 0x087E65B0  # gSpeciesInfo[0].iconSprite
+monIconStride = 0x10C
+monIconPaletteIndices = 0x087E65D2  # gSpeciesInfo[0].iconPalIndex
+monPalIdxStride = 0x10C
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x08D39CC0
+itemIconTable = 0x0878EFE4  # gItemsInfo[0].iconPic
+itemIconStride = 0x2C
+itemPalCompressed = false
+# Found by diffing headless dumps of a Route 29 battle (the action menu, FIGHT's move menu, BAG, POKéMON): the
+# IWRAM word that holds a different ROM pointer in each. HandleInputChooseTarget (0x0805C9C5) is in
+# HandleInputChooseMove's literal pool (0x0805C410) and its own pool references gBattleTypeFlags (0x020000AC),
+# HandleInputChooseMove (0x0805C091) and gBattlerControllerFuncs (0x03002F54). Checked: a written action cell + A
+# lands on the handler written (1 the bag, 2 the party menu), a written move cell + A spends that move's PP.
+battlerControllerFuncs = 0x03002F54
+handleInputChooseAction = 0x0805D1C5
+handleInputChooseMove = 0x0805C091
+completeWhenChoseItem = 0x0805A95D
+waitForMonSelection = 0x0805A9A1
+handleInputChooseTarget = 0x0805C9C5
+# gActionSelectionCursor / gMoveSelectionCursor (EWRAM bytes walking 0 -> 1 -> 3 / 0 -> 1 in those dumps).
+actionCursor = 0x020003A4
+moveCursor = 0x020003A8
+# gEnemyParty: gPlayerParty - 2*0x258 (gPlayerPartyBackup sits between them; 274 ROM refs, paired with gPlayerParty
+# in 7 pokemon.c functions). gBattlerPartyIndexes: u16[4] at 0x02000144 (verified in battle_controller_player.c's
+# HandleInputChooseAction pool at 0x0805D1B8 alongside gActionSelectionCursor 0x020003A4 and gBattleTextBuff1).
+enemyParty = 0x020342B4
+battlerPartyIndexes = 0x02000144
+battleStructPtr = 0
+# Move-learning HUD card: gPartyMenu (0x020341FC, slotId at +9 = 0x02034205, data1 at +14), sMonSummaryScreen
+# (0x02034A50, 63 refs in pokemon_summary_screen.c), gMoveToLearn (0x020003C2, 11 refs including pokemon.c's 2 writes).
+# struct PokemonSummaryScreenData has mode at +0x40C0, curMonIndex at +0x40C3, newMove at +0x40CA, and
+# SUMMARY_MODE_SELECT_MOVE = 4 (SUMMARY_MODE_BOX_CURSOR = 3 sits before it; cmp r2, #4 verified in release ROM).
+# FreeSummaryScreen calls Free(sMonSummaryScreen) without nulling the pointer, so summaryMainCb = MainCB2 (0x081DD5E1,
+# referenced from CB2_InitSummaryScreen at 0x081E2C28) gates active state via gMain.callback2.
+partyMenu = 0x020341FC
+summaryScreen = 0x02034A50
+moveToLearn = 0x020003C2
+summaryModeOff = 0x40C0
+summaryCurMonOff = 0x40C3
+summaryNewMoveOff = 0x40CA
+summarySelectMode = 4
+summaryMainCb = 0x081DD5E1
+pokedex = 'POKEDEX_HEART_AND_SOUL'
+guideTables = 'GUIDE_TABLES_HEART_AND_SOUL'
+
+# Heart & Soul Deutsch (CRC32 DCC4406E), an expansion 1.15.2 build.
+# Runtime captures of the field, native menus and movement confirmed the
+# party, gMain counters, save coordinates, map header and six bag pockets.
+# The English v2.0.6 gMain address lands in changing audio memory here.
+# The separate battle layout below was checked in a native wild fight.
+[config.heart_and_soul_de]
+base = 'hns_legends'
+language = 'D'
+playerParty = 0x020002D4
+playerPartyCount = 0x02021444
+gMain = 0x03002F94
+saveBlock1Ptr = 0x03002F0C
+saveBlock2Ptr = 0x03002F08
+# 14 boxes of 80-byte encrypted records. The storage moves between boots.
+pokemonStoragePtr = 0x0300387C
+pcStorage = { kotlin = 'PcStorageLayout(expansionSpecies = PcSpeciesInfo(0x089C83D0L, 0x10C, 1573))' }
+objectEvents = 0x020009A4
+mapHeader = 0x02020220
+bagPockets = 0x02021324
+# Corasonn-G and Sheinux in the native fight, including Tackle's PP decrement.
+enemyParty = 0x0200052C
+battleMons = 0x02000784
+battleMonLayout = { kotlin = 'EXPANSION_BATTLE_MON.copy(size = 0x88)' }
+battlersCount = 0x0200004C
+battlerPositions = 0x02000050
+battleTypeFlags = 0x0200005C
+battlerPartyIndexes = 0x020000C0
+monIconTable = 0x089C843C
+monIconPaletteIndices = 0x089C845E
+monIconPaletteTable = 0x08994260
+itemIconTable = 0x089BE4D8
+itemDescs = { base = 0x089BE4C8, stride = 0x2C, descOff = -8, count = 901 }

@@ -1,0 +1,151 @@
+---
+// One release's own page (/releases/<tag>/), laid out like GitHub's (the user's call, 2026-11-29): the card with its name,
+// LATEST / PRE-RELEASE, date and tag, the notes, then its files as rows grouped by platform with their install guides (each
+// a /dl/ link, the download counter), the CIA's QR code and the source, and the releases either side. Releases from GitHub's time have their notes only (their files weren't kept): they point at the newest.
+import Base from '../layouts/Base.astro';
+import Pixel from '../components/Pixel.astro';
+import { formatDate, getReleasePages, markdown, releasePath, FILES_ORIGIN, SITE } from '../lib/releases.js';
+import { PLATFORMS, formatSize } from '../lib/downloads.js';
+import { ALTSTORE_SOURCE_URL } from '../lib/links.js';
+import { trFor, langOfPath, DEFAULT_LANG } from '../i18n/index.js';
+
+const { tag } = Astro.props as { tag: string };
+const tr = trFor(Astro.url);
+const lang = langOfPath(Astro.url.pathname);
+const releases = await getReleasePages();
+const i = releases.findIndex((r) => r.tag === tag);
+const r = releases[i];
+const newer = releases[i - 1];
+const older = releases[i + 1];
+const latest = releases.find((x) => !x.prerelease) ?? releases[0];
+
+const matches = (f: { match: string | ((n: string) => boolean) }, name: string) => (typeof f.match === 'string' ? f.match === name : f.match(name));
+// The release's files under the platform they're for, in the DOWNLOAD cards' order and words.
+const groups = PLATFORMS.filter((p) => !p.soon).map((p) => ({
+  ...p,
+  files: p.files.flatMap((f) => {
+    const a = r.assets.find((x) => matches(f, x.name));
+    return a ? [{ ...a, icon: f.icon, label: f.label }] : [];
+  }),
+})).filter((p) => p.files.length);
+const source = r.assets.find((a) => a.name.endsWith('-source.tar.gz'));
+const qr = r.assets.find((a) => a.name === 'pokedaisy-cia-qr.png');
+const altstore = r.assets.find((a) => a.name === 'source.json');
+const altstoreUrl = altstore ? (r.tag === latest.tag ? ALTSTORE_SOURCE_URL : `${SITE}${altstore.url}`) : null;
+const guide = (p: { guide: string; localGuide?: boolean }) => (p.localGuide && lang !== DEFAULT_LANG ? `/${lang}${p.guide}` : p.guide);
+---
+<Base title={`PokeDaisy ${r.version} · ${tr('RELEASES')}`} description={tr('Every PokeDaisy release and what changed in it. The app checks for updates itself and installs them for you.')}>
+  <section class="block container one">
+    <p class="crumb small"><a href={tr.path('/releases/')}><span class="flip"><Pixel name="cursor" scale={0.5} /></span> {tr('ALL RELEASES')}</a></p>
+    <article class="f-card rel">
+      <header class="rel-head">
+        <h1 class="rel-ver">PokeDaisy {r.version}</h1>
+        {r.tag === latest.tag && <span class="chip f-pillGreen">{tr('LATEST')}</span>}
+        {r.prerelease && <span class="chip f-pillYellow">{tr('PRE-RELEASE')}</span>}
+      </header>
+      <p class="meta small muted"><span>{formatDate(r.date, tr.locale)}</span><span class="tag"><Pixel name="cursor" scale={0.334} /> {r.tag}</span></p>
+      {tr.lang !== 'en' && <p class="small muted">{tr('The notes for each release are in English.')}</p>}
+      <div class="notes" lang="en" set:html={markdown(r.body)} />
+
+      {r.assets.length > 0 && (
+        <section class="assets" data-track-where="releases">
+          <h2 class="pf small">{tr('DOWNLOADS')} <span class="count">{groups.reduce((n, p) => n + p.files.length, 0) + (source ? 1 : 0)}</span></h2>
+          <div class="table">
+            {groups.map((p) => (
+              <div class="group">
+                <div class="g-head">
+                  <span class="g-name pf"><Pixel name={p.icon} scale={0.334} /> {p.name}</span>
+                  <a class="g-guide" href={guide(p)}><Pixel name="guide" scale={0.5} /> {tr('HOW TO INSTALL')}</a>
+                </div>
+                <ul>
+                  {p.files.map((f) => (
+                    <li>
+                      <a href={f.url} download><Pixel name="download" scale={0.5} /> <span class="name">{f.name}</span></a>
+                      <span class="what tiny muted">{tr(f.label)}</span>
+                      <span class="size tiny muted">{formatSize(f.size)}</span>
+                    </li>
+                  ))}
+                  {p.id === 'ios' && altstore && altstoreUrl && (
+                    <li>
+                      <a href={`altstore://source?url=${encodeURIComponent(altstoreUrl)}`} title={tr('Installs PokeDaisy through AltStore Classic, which keeps it up to date.')}>
+                        <Pixel name="download" scale={0.5} /> <span class="name">{tr('ADD TO ALTSTORE')}</span>
+                      </a>
+                      <span class="what tiny muted">{altstoreUrl}</span>
+                      <span class="size tiny muted">{formatSize(altstore.size)}</span>
+                    </li>
+                  )}
+                </ul>
+                {p.id === '3ds' && qr && (
+                  <figure class="qr">
+                    <img src={`${FILES_ORIGIN}/${r.tag}/${qr.name}?v=${(qr.sha256 ?? '').slice(0, 8)}`} width="120" height="120" alt="QR code of pokedaisy.cia" loading="lazy" />
+                    <figcaption class="tiny muted">{tr('Scan it in FBI (Remote Install > Scan QR Code) to install the .cia on the HOME Menu.')}</figcaption>
+                  </figure>
+                )}
+              </div>
+            ))}
+            {source && (
+              <div class="group">
+                <ul>
+                  <li>
+                    <a href={source.url} download><Pixel name="download" scale={0.5} /> <span class="name">{tr('SOURCE CODE')} (tar.gz)</span></a>
+                    <span class="what tiny muted">{source.name}</span>
+                    <span class="size tiny muted">{formatSize(source.size)}</span>
+                  </li>
+                </ul>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+    </article>
+
+    {r.assets.length === 0 && r.tag !== latest.tag && (
+      <p class="small after"><a class="btn f-primary h-primaryHot primary small" href={tr.path(releasePath(latest.tag))}><Pixel name="download" scale={0.667} /> {tr('LATEST')} · {latest.version}</a></p>
+    )}
+
+    <nav class="around small" aria-label={tr('RELEASES')}>
+      {newer ? <a href={tr.path(releasePath(newer.tag))}><span class="flip"><Pixel name="cursor" scale={0.5} /></span> {newer.version}</a> : <span />}
+      {older && <a href={tr.path(releasePath(older.tag))}>{older.version} <Pixel name="cursor" scale={0.5} /></a>}
+    </nav>
+  </section>
+</Base>
+
+<style>
+  .one { max-width: 1000px; }
+  .crumb { font-family: var(--font-pixel); margin-bottom: 12px; }
+  .crumb a, .around a { display: inline-flex; align-items: center; gap: 8px; }
+  .flip { display: inline-flex; transform: scaleX(-1); }
+  .rel { filter: var(--hard-shadow); display: grid; gap: 10px; padding: calc(var(--px) * 6); }
+  .rel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .rel-ver { font-size: var(--t-l); text-shadow: var(--bold); letter-spacing: 0.0625em; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .tag { font-family: var(--font-pixel); display: inline-flex; align-items: center; gap: 6px; }
+  .notes { font-size: var(--r-s); line-height: 1.5; color: var(--ink-2); display: grid; gap: 6px; }
+  .notes :global(h4) { font-family: var(--font-pixel); font-size: var(--t-s); color: var(--ink); margin-top: 6px; }
+  .notes :global(ul) { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+  .notes :global(strong) { color: var(--ink); font-weight: 700; }
+  .assets { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 8px; }
+  .assets h2 { display: flex; align-items: center; gap: 8px; }
+  .count { font-family: var(--font-read); font-size: var(--r-xs); background: var(--surface); border-radius: 999px; padding: 0 8px; }
+  .table { border: 1px solid var(--line); }
+  .group + .group { border-top: 1px solid var(--line); }
+  .g-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 6px 10px; background: var(--surface); }
+  .g-name { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-xs); }
+  .g-guide { font-family: var(--font-pixel); font-size: var(--t-xs); display: inline-flex; align-items: center; gap: 8px; }
+  .group ul { list-style: none; margin: 0; padding: 0; }
+  .group li { display: grid; grid-template-columns: minmax(0, auto) 1fr auto; align-items: center; gap: 4px 12px; padding: 6px 10px; }
+  .group li + li { border-top: 1px solid var(--line); }
+  .group li a { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--r-s); text-decoration: none; color: var(--blue); }
+  .group li a:hover .name { text-decoration: underline; }
+  .name { overflow-wrap: anywhere; }
+  .what { overflow-wrap: anywhere; }
+  .size { white-space: nowrap; }
+  .qr { display: flex; align-items: center; gap: 12px; margin: 0; padding: 6px 10px; border-top: 1px solid var(--line); }
+  .qr img { image-rendering: pixelated; background: #fff; }
+  .after { margin-top: 16px; }
+  .around { display: flex; justify-content: space-between; margin-top: 20px; font-family: var(--font-pixel); }
+  @media (max-width: 760px) {
+    .group li { grid-template-columns: 1fr auto; }
+    .group li .what { grid-column: 1 / -1; grid-row: 2; }
+  }
+</style>

@@ -1,0 +1,74 @@
+# Pokémon Hyper Emerald: Lost Artifacts v5.7, an official game kit (docs/plans/game-kits.md, kits/official/README.md).
+# Retail Emerald (BPEE rev 0) edited in place: Emerald's code and RAM (checked headless on a new game: the save
+# blocks, gMain, gMapHeader and the player's name where Emerald keeps them; retail Emerald's save doesn't load in it),
+# its tables moved past Emerald's end (scripts/kit_draft.py against retail Emerald: every pointer in the code agreed)
+# and its own names: 1,200 species to Gen 8, about 900 moves, its items, mixed case. Its two builds players asked for
+# share every table the companion reads (about 513 KB of other differences: text and QoL). The hyper_emerald fixture's
+# README has how the save was made.
+format = 1
+
+[kit]
+id = 'official.hyper-emerald'
+name = 'Hyper Emerald'
+author = 'PokeDaisy'
+version = 1
+
+[game]
+title = 'Hyper Emerald'
+engine = 'emerald'
+kind = 'EMERALD'
+code = 'BPEE'
+size = 33554432
+
+# Lost Artifacts v5.7 bugfix 2 (GitHub #364, #389, #774, #889).
+[build.bugfix-2]
+version = '5.7 Lost Artifacts bugfix 2'
+sha1 = 'f785bed9d9e82e8da13ea4a5ad747e3ea4ec7ba9'
+crc32 = '3c691b99'
+
+# Lost Artifacts v5.7 "EN+QoL" (GitHub #766, #1119, #1220).
+[build.en-qol]
+version = '5.7 Lost Artifacts EN+QoL'
+sha1 = '41f30385f69c76dc487dffc3c0d6a1ec2390c69e'
+crc32 = 'e86b3224'
+
+[config]
+base = 'emerald'
+monIconTable = 0x08F2A020
+monIconPaletteIndices = 0x08F2B2E0
+itemIconTable = 0x08FCBFF4
+itemDescs = { preset = 'vanilla', base = 0x08FC2C7C }
+
+[config.pokedex]
+base = 'POKEDEX_EMERALD'
+entries = 0x09250000
+frontPics = 0x08F20A20
+palettes = 0x08F25520
+speciesInfo = 0x08F186E0
+speciesToNational = 0x08F50370
+abilityNames = 0x09D03068
+footprints = 0x08F47220
+regionalOrder = 0x08F50CD0
+evolutions = 0x08F387C0
+tmhmLearnsets = 0x08FCD8F4
+
+[config.guideTables]
+base = 'GUIDE_TABLES_EMERALD'
+trainers = 0x090019F8
+learnsets = 0x09D89578
+wildHeaders = 0x08E17D50
+mapGroups = 0x08A54698
+
+# Its own names, read from the player's ROM: gSpeciesNames (131 of 132 pointers), gBaseStats (Bulbasaur 45 / 49 / 49,
+# Turtwig GRASS, Cufant STEEL), gMoveNames, gBattleMoves (an odd address: Pound's 40 / NORMAL / 100 / 35 there), gItems.
+[names]
+species = 0x08F2B790
+speciesCount = 1200
+baseStats = 0x08F186E0
+moves = 0x09D30258
+moveCount = 1001
+battleMoves = 0x09D86419
+items = 0x08FC2C7C
+itemCount = 900
+typeChart = 0x0831ACE8
+mixedCase = true

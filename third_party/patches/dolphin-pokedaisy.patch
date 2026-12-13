@@ -1,0 +1,96 @@
+diff --git a/Source/Android/jni/AndroidCommon/IDCache.cpp b/Source/Android/jni/AndroidCommon/IDCache.cpp
+index 58cec02308..01cc265759 100644
+--- a/Source/Android/jni/AndroidCommon/IDCache.cpp
++++ b/Source/Android/jni/AndroidCommon/IDCache.cpp
+@@ -725,0 +726,8 @@ jmethodID GetAudioUtilsGetFramesPerBuffer()
++#ifdef POKEDAISY
++// PokeDaisy links Dolphin into its own app, which has none of Dolphin's Java classes: no JNI_OnLoad looking them up.
++// The app's library hands the VM over instead (pk_wii_jni.cpp); nothing that needs the classes is called there.
++extern "C" void PokeDaisy_IDCacheSetJavaVM(JavaVM* vm)
++{
++  s_java_vm = vm;
++}
++#else
+@@ -1058,0 +1067 @@ JNIEXPORT void JNI_OnUnload(JavaVM* vm, void* reserved)
++#endif  // POKEDAISY
+diff --git a/Source/Core/Core/DSP/DSPCaptureLogger.h b/Source/Core/Core/DSP/DSPCaptureLogger.h
+index cfa66f26d3..bcfb78bac9 100644
+--- a/Source/Core/Core/DSP/DSPCaptureLogger.h
++++ b/Source/Core/Core/DSP/DSPCaptureLogger.h
+@@ -9,0 +10,2 @@
++// PokeDaisy: NDK 28's libc++ needs PCAP whole where PCAPDSPCaptureLogger's destructor is made.
++#include "Common/PcapFile.h"
+diff --git a/Source/Core/Core/IOS/IOSC.cpp b/Source/Core/Core/IOS/IOSC.cpp
+index 09eeeaa363..86da303593 100644
+--- a/Source/Core/Core/IOS/IOSC.cpp
++++ b/Source/Core/Core/IOS/IOSC.cpp
+@@ -174,0 +175,5 @@ constexpr u32 DEFAULT_KEY_ID = 0x6AAB8C59;
++#ifdef POKEDAISY
++// PK_WII_NO_BUILTIN_KEYS: no console keys in a PokeDaisy build (the common, Korean, development and SD keys and this
++// default console's key pair are left out); IOSC::LoadEntries reads the player's own keys.bin instead.
++constexpr std::array<u8, 30> DEFAULT_PRIVATE_KEY{};
++#else
+@@ -178,0 +184 @@ constexpr std::array<u8, 30> DEFAULT_PRIVATE_KEY = {{
++#endif
+@@ -180,0 +187,3 @@ constexpr std::array<u8, 30> DEFAULT_PRIVATE_KEY = {{
++#ifdef POKEDAISY
++constexpr Common::ec::Signature DEFAULT_SIGNATURE{};
++#else
+@@ -188,0 +198 @@ constexpr Common::ec::Signature DEFAULT_SIGNATURE = {{
++#endif
+@@ -580,0 +591,3 @@ void IOSC::LoadDefaultEntries()
++#ifdef POKEDAISY
++                                        std::vector<u8>(AES128_KEY_SIZE),
++#else
+@@ -582,0 +596 @@ void IOSC::LoadDefaultEntries()
++#endif
+@@ -594,0 +609,3 @@ void IOSC::LoadDefaultEntries()
++#ifdef POKEDAISY
++                                        std::vector<u8>(AES128_KEY_SIZE),
++#else
+@@ -596,0 +614 @@ void IOSC::LoadDefaultEntries()
++#endif
+@@ -610,0 +629,3 @@ void IOSC::LoadDefaultEntries()
++#ifdef POKEDAISY
++                                  std::vector<u8>(AES128_KEY_SIZE),
++#else
+@@ -612,0 +634 @@ void IOSC::LoadDefaultEntries()
++#endif
+@@ -621,0 +644,3 @@ void IOSC::LoadDefaultEntries()
++#ifdef POKEDAISY
++                                          std::vector<u8>(AES128_KEY_SIZE),
++#else
+@@ -623,0 +649 @@ void IOSC::LoadDefaultEntries()
++#endif
+@@ -652,0 +679,9 @@ void IOSC::LoadEntries()
++#ifdef POKEDAISY
++  // PokeDaisy has no built-in keys (LoadDefaultEntries): the player's own console gives them, from BootMii's keys.bin -
++  // the common key in its OTP, the Korean one in its SEEPROM. Only a retail console's keys match retail discs.
++  if (m_console_type == ConsoleType::Retail)
++  {
++    m_key_entries[HANDLE_COMMON_KEY].data = {dump.common_key.begin(), dump.common_key.end()};
++    m_key_entries[HANDLE_NEW_COMMON_KEY].data = {dump.korean_key.begin(), dump.korean_key.end()};
++  }
++#endif
+diff --git a/Source/Core/DiscIO/VolumeWad.h b/Source/Core/DiscIO/VolumeWad.h
+index 88a0847f80..4c55898ded 100644
+--- a/Source/Core/DiscIO/VolumeWad.h
++++ b/Source/Core/DiscIO/VolumeWad.h
+@@ -14,0 +15,2 @@
++// PokeDaisy: NDK 28's libc++ needs BlobReader whole where VolumeWAD's destructor is made.
++#include "DiscIO/Blob.h"
+diff --git a/Source/Core/InputCommon/CMakeLists.txt b/Source/Core/InputCommon/CMakeLists.txt
+index 5cc6b66ca6..7bc403ce3f 100644
+--- a/Source/Core/InputCommon/CMakeLists.txt
++++ b/Source/Core/InputCommon/CMakeLists.txt
+@@ -133,0 +134,10 @@ elseif(X11_FOUND)
++elseif(ANDROID AND POKEDAISY)
++  # PokeDaisy: its app reads the controllers itself and drives the emulated ones through the input overrider; the
++  # Android backend would look up Dolphin's own Java classes, which PokeDaisy's app doesn't have.
++  target_sources(inputcommon PRIVATE
++    ControllerInterface/Touch/InputOverrider.cpp
++    ControllerInterface/Touch/InputOverrider.h
++  )
++  target_link_libraries(inputcommon PRIVATE
++    androidcommon
++  )

@@ -1,0 +1,153 @@
+package com.pokedaisy.app.companion.data
+
+import okio.Path
+
+/**
+ * Per-cart DS gameplay features proved on retail US cartridges (not retail-header ROM hacks, and melonDS only).
+ */
+data class DsCartFeatures(
+    val bag: Boolean = false,
+    val bagGen5: Boolean = false,
+    val hmFree: Boolean = false,
+    val tradeEvo: Boolean = false,
+)
+
+/**
+ * Shared DS per-ROM gameplay helpers used by both Android and iOS:
+ * - Wild encounter rate tables for retail carts, language ports, and supported DS hacks (`pk_nds_set_wild_rates`)
+ * - Battle-engine / retail-header hack detection for `ExpShare.dsFind`, `DsBag`, `DsHmFree`, `DsTradeEvo`
+ * - Gen 4 code-patch eligibility for `DsInstantText` / `DsReusableTms`
+ * - DS Repel support & RAM-write execution
+ */
+object DsWildRates {
+    /** Gen 4 game code prefixes whose ARM9 text printer and TM-use sites match [DsInstantText] / [DsReusableTms]. */
+    val DS_TEXT_CODES = setOf("IPK", "IPG", "CPU")
+
+    /** Whether [code] belongs to a Gen 4 DS cart supporting Instant Text / Reusable TMs code writes. */
+    fun supportsCodeMods(code: String?): Boolean = !code.isNullOrEmpty() && code.take(3) in DS_TEXT_CODES
+
+    /** Whether the ROM at [path] with header [code] is Origin HeartGold. */
+    fun isOriginHeartGold(path: Path, code: String): Boolean =
+        code == OriginHeartGold.CODE && runCatching { OriginHeartGold.matches(path) }.getOrDefault(false)
+
+    /**
+     * Hacks that keep a retail Gen 4 / Gen 5 header and ship modified battle/field code where retail offsets
+     * ([ExpShare.dsFind], [DsBag], [DsHmFree], [DsTradeEvo]) are not verified.
+     */
+    fun isBattleHack(path: Path, code: String): Boolean = runCatching {
+        code == RenegadePlatinum.CODE && RenegadePlatinum.matches(path) ||
+            (code == Black2Redux.CODE_BLACK2 || code == Black2Redux.CODE_WHITE2) && Black2Redux.matches(path) ||
+            code == HeartfeltGold.CODE && HeartfeltGold.matches(path) ||
+            (code == SacredGold.CODE_SACRED_GOLD || code == SacredGold.CODE_STORM_SILVER) && SacredGold.matches(path)
+    }.getOrDefault(true)
+
+    /** Resolves which proved melonDS features ([DsBag], [DsHmFree], [DsTradeEvo]) apply to the cart at [path]. */
+    fun cartFeatures(path: Path?, code: String, revision: Int?): DsCartFeatures {
+        if (code.isEmpty()) return DsCartFeatures()
+        if (path != null && isBattleHack(path, code)) return DsCartFeatures()
+        val bag = DsBag.proved(code, revision)
+        return DsCartFeatures(
+            bag = bag,
+            bagGen5 = bag && DsBag.gen5(code),
+            hmFree = DsHmFree.proved(code, revision),
+            tradeEvo = DsTradeEvo.proved(code, revision),
+        )
+    }
+
+    /** Whether [game] is a DS game whose Repel step counter offset is known (Platinum, HG/SS, B/W/B2/W2). */
+    fun repelKnown(game: GameKind?): Boolean =
+        game != null && (gen4ConfigFor(game)?.repelStepsOff ?: gen5ConfigFor(game)?.repelStepsOff) != null
+
+    /** Applies a DS Repel directly in RAM when [fieldBits] reports a free overworld field. */
+    fun useRepel(
+        game: GameKind?,
+        calls: GameCalls,
+        itemId: Int,
+        steps: Int,
+        fieldBits: Int,
+        topUp: Boolean = false,
+    ): ItemUseOutcome {
+        if (game == null) return ItemUseOutcome(ItemUseResult.FAILED)
+        val free = fieldBits and GameField.SCREEN != 0 &&
+            fieldBits and (GameField.LOCKED or GameField.MENU or GameField.BATTLE) == 0
+        return gen5ConfigFor(game)?.let { useGen5Repel(it, calls, itemId, steps, free, topUp) }
+            ?: gen4ConfigFor(game)?.let { useGen4Repel(it, calls, itemId, steps, free, topUp) }
+            ?: ItemUseOutcome(ItemUseResult.FAILED)
+    }
+
+    /**
+     * Returns a lazy `[map, grass, surf]` wild-encounter rate loader for [code] (and [path] for supported ROM hacks),
+     * or null when the cart is unknown. Hack detection runs here; the returned lambda loads/reads the rate table lazily
+     * when the emulator core starts (preserving Android's lazy rate loading while sharing one resolver across hosts).
+     */
+    fun resolver(path: Path?, code: String, isOrigin: Boolean? = null): (() -> IntArray)? {
+        if (code.isEmpty()) return null
+        if (path != null) {
+            val origin = isOrigin ?: isOriginHeartGold(path, code)
+            if (origin) {
+                return { (OriginHeartGold.data ?: NdsArt.readOrigin(path))?.wildRates ?: IntArray(0) }
+            }
+            if (code == RenegadePlatinum.CODE && runCatching { RenegadePlatinum.matches(path) }.getOrDefault(false)) {
+                return { (RenegadePlatinum.data ?: NdsArt.readRenegade(path))?.wildRates ?: IntArray(0) }
+            }
+            if ((code == Black2Redux.CODE_BLACK2 || code == Black2Redux.CODE_WHITE2) &&
+                runCatching { Black2Redux.matches(path) }.getOrDefault(false)
+            ) {
+                return { (Black2Redux.data ?: NdsArt.readRedux(path))?.wildRateWords() ?: IntArray(0) }
+            }
+            if (code == HeartfeltGold.CODE && runCatching { HeartfeltGold.matches(path) }.getOrDefault(false)) {
+                return { (HeartfeltGold.data ?: NdsArt.readHeartfelt(path))?.wildRates ?: IntArray(0) }
+            }
+            if ((code == SacredGold.CODE_SACRED_GOLD || code == SacredGold.CODE_STORM_SILVER) &&
+                runCatching { SacredGold.matches(path) }.getOrDefault(false)
+            ) {
+                return { (SacredGold.data ?: NdsArt.readSacredGold(path))?.wildRates ?: IntArray(0) }
+            }
+            // Boundless Black 2: its own game code, Black 2's zones (the 615 retail ones unchanged) and the ones it added.
+            if (code == BoundlessBlack2.CODE && BoundlessBlack2.matches(path)) {
+                return { (BoundlessBlack2.data ?: NdsArt.readBoundless(path))?.tables?.wildRateWords() ?: IntArray(0) }
+            }
+        }
+        return retailResolverForCode(code)
+    }
+
+    /**
+     * A hack's own ITCM code under the PC / FLY jobs' hook, for `pk_nds_keep_itcm` ([BoundlessBlack2.ITCM_KEEP_ADDR] on):
+     * a lazy loader like [resolver]'s, null for every other cart (nothing of a game's is there).
+     */
+    fun itcmKeep(path: Path?, code: String): (() -> ByteArray)? =
+        if (path != null && code == BoundlessBlack2.CODE && BoundlessBlack2.matches(path)) {
+            { (BoundlessBlack2.data ?: NdsArt.readBoundless(path))?.itcm ?: ByteArray(0) }
+        } else null
+
+    /**
+     * Resolves `[map, grass, surf]` wild-encounter rate triples for [code] (and [path] for supported ROM hacks).
+     * Returns null when the cart is unknown, or an [IntArray] ready for `pk_nds_set_wild_rates`.
+     */
+    fun resolve(path: Path?, code: String, isOrigin: Boolean? = null): IntArray? =
+        resolver(path, code, isOrigin)?.invoke()
+
+    /** Lazy wild-encounter rate loader for retail carts and language ports by 4-character DS cart code. */
+    fun retailResolverForCode(code: String): (() -> IntArray)? = when (code) {
+        "CPUE", "CPUF" -> PLATINUM_WORLD::wildRates
+        "IPKE", "IPKD", "IPKF" -> HEARTGOLD_WORLD::wildRates
+        "IPGE", "IPGD", "IPGF" -> SOULSILVER_WORLD::wildRates
+        "IRBO", "IRBF" -> ({ BLACK_WORLD.wildRateWords() })
+        "IRAO", "IRAF" -> ({ WHITE_WORLD.wildRateWords() })
+        "IREO" -> ({ BLACK2_WORLD.wildRateWords() })
+        "IRDO" -> ({ WHITE2_WORLD.wildRateWords() })
+        else -> when (DsPorts.byCode(code)?.kind) {
+            GameKind.PLATINUM -> PLATINUM_WORLD::wildRates
+            GameKind.HEARTGOLD -> HEARTGOLD_WORLD::wildRates
+            GameKind.SOULSILVER -> SOULSILVER_WORLD::wildRates
+            GameKind.BLACK -> ({ BLACK_WORLD.wildRateWords() })
+            GameKind.WHITE -> ({ WHITE_WORLD.wildRateWords() })
+            GameKind.BLACK2 -> ({ BLACK2_WORLD.wildRateWords() })
+            GameKind.WHITE2 -> ({ WHITE2_WORLD.wildRateWords() })
+            else -> null
+        }
+    }
+
+    /** Retail and language-port wild encounter rate tables by 4-character DS cart code. */
+    fun retailRatesForCode(code: String): IntArray? = retailResolverForCode(code)?.invoke()
+}

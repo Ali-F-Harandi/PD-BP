@@ -1,0 +1,14 @@
+diff --git a/src/GPU3D_OpenGL.cpp b/src/GPU3D_OpenGL.cpp
+index 9f010af0..e77fb8c9 100644
+--- a/src/GPU3D_OpenGL.cpp
++++ b/src/GPU3D_OpenGL.cpp
+@@ -233,7 +233,8 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
+     glEnableVertexAttribArray(2); // texcoords
+     glVertexAttribIPointer(2, 2, GL_SHORT, 7*4, (void*)(3*4));
+     glEnableVertexAttribArray(3); // attrib
+-    glVertexAttribIPointer(3, 3, GL_UNSIGNED_INT, 7*4, (void*)(4*4));
++    // PokeDaisy: match `in ivec3 vPolygonAttr` in GPU3D_OpenGL_shaders.h (Metal rejects UInt3 -> int3).
++    glVertexAttribIPointer(3, 3, GL_INT, 7*4, (void*)(4*4));
+
+     glGenBuffers(1, &result->IndexBufferID);
+     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, result->IndexBufferID);

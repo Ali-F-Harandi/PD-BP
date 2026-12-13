@@ -1,0 +1,854 @@
+# Gen 3 records (retail FireRed / LeafGreen): the Pokédex, guide, trainer-card and dex-flag tables the
+# configs in gen3/retail/ name, and that the 3DS / Linux companion reads (gamedata/targets/3ds.toml).
+# The format and the commands: gamedata/README.md.
+
+# FireRed's own gBagPockets[] index order (item.c: gBagPockets[POCKET_X-1] =
+# ...). Every FireRed-engine config (rev0/rev1/Unbound/Gaia/Radical Red)
+# shares this - none of them are known to reorder the bag pockets array.
+[list.FIRERED_BAG_POCKET_ORDER]
+of = 'Int'
+items = ['POCKET_ITEMS', 'POCKET_KEY_ITEMS', 'POCKET_POKE_BALLS', 'POCKET_TM_HM', 'POCKET_BERRIES']
+
+# struct Pokedex in SaveBlock2 (+0x18: owned[52] at +0x10, seen[52] at +0x44) + SaveBlock1's two
+# anti-cheat copies of seen.
+[record.FIRERED_DEX_FLAGS]
+schema = 'gen3_dexflags'
+block = 'DexFlagBlock.SAVE_BLOCK_2'
+seen = 0x5C
+caught = 0x28
+bytes = 52
+seenCopies = [0x5F8, 0x3A18]
+
+[record.POKEDEX_FIRERED_REV1]
+schema = 'gen3_pokedex'
+entries = 0x0844E8B0
+frontPics = 0x0823511C
+palettes = 0x0823737C
+speciesInfo = 0x082547F4
+speciesToNational = 0x0825205E
+abilityNames = 0x0824FCB0
+footprints = 0x0843FB20
+evolutions = 0x082597C4
+tmhmLearnsets = 0x08252C38
+tmhmMoves = 0x0845A604
+
+# FireRed 1.0 (retail rev 0): rev 1's tables, found in the rev 0 cart. Everything up to the footprints sits 0x70
+# lower than in rev 1, the dex entries and the TM / HM move list 0x60 lower (BULBASAUR's entry: SEED, 0.7 m, 6.9 kg;
+# FOCUS PUNCH, DRAGON CLAW, WATER PULSE first).
+[record.POKEDEX_FIRERED_REV0]
+schema = 'gen3_pokedex'
+entries = 0x0844E850
+frontPics = 0x082350AC
+palettes = 0x0823730C
+speciesInfo = 0x08254784
+speciesToNational = 0x08251FEE
+abilityNames = 0x0824FC40
+footprints = 0x0843FAB0
+evolutions = 0x08259754
+tmhmLearnsets = 0x08252BC8
+tmhmMoves = 0x0845A5A4
+
+# LeafGreen: FireRed's layout, its own tables (and dex text).
+[record.POKEDEX_LEAFGREEN_REV0]
+schema = 'gen3_pokedex'
+entries = 0x0844E270
+frontPics = 0x08235088
+palettes = 0x082372E8
+speciesInfo = 0x08254760
+speciesToNational = 0x08251FCA
+abilityNames = 0x0824FC1C
+footprints = 0x0843F8EC
+evolutions = 0x08259734
+tmhmLearnsets = 0x08252BA4
+tmhmMoves = 0x08459FC4
+
+[record.POKEDEX_LEAFGREEN_REV1]
+schema = 'gen3_pokedex'
+entries = 0x0844E2E0
+frontPics = 0x082350F8
+palettes = 0x08237358
+speciesInfo = 0x082547D0
+speciesToNational = 0x0825203A
+abilityNames = 0x0824FC8C
+footprints = 0x0843F95C
+evolutions = 0x082597A4
+tmhmLearnsets = 0x08252C14
+tmhmMoves = 0x0845A034
+
+[record.GUIDE_TABLES_FIRERED_REV1]
+schema = 'gen3_guide'
+trainers = 0x0823EB38
+learnsets = 0x0825D824
+wildHeaders = 0x083C9D28
+mapGroups = 0x08352718
+
+# FireRed 1.0: rev 1's, each 0x70 lower (BROCK is trainer 414 there too).
+[record.GUIDE_TABLES_FIRERED_REV0]
+schema = 'gen3_guide'
+trainers = 0x0823EAC8
+learnsets = 0x0825D7B4
+wildHeaders = 0x083C9CB8
+mapGroups = 0x083526A8
+
+# LeafGreen, from pret/pokefirered's `leafgreen` / `leafgreen_rev1` maps (both
+# builds byte-identical to retail): same layouts, its own addresses and data
+# (version-exclusive wild encounters).
+[record.GUIDE_TABLES_LEAFGREEN_REV0]
+schema = 'gen3_guide'
+trainers = 0x0823EAA4
+learnsets = 0x0825D794
+wildHeaders = 0x083C9AF4
+guide = 'GuideId.LEAFGREEN'
+mapGroups = 0x08352688
+
+[record.GUIDE_TABLES_LEAFGREEN_REV1]
+schema = 'gen3_guide'
+trainers = 0x0823EB14
+learnsets = 0x0825D804
+wildHeaders = 0x083C9B64
+guide = 'GuideId.LEAFGREEN'
+mapGroups = 0x083526F8
+
+# FireRed / LeafGreen's card (trainer_card.c's SetPlayerCardData, include/global.h): game stats in
+# SaveBlock1, the National Dex magic at SaveBlock2 + 0x18 + 3, the Sticker Man's var.
+[record.TRAINER_CARD_FIRERED]
+schema = 'gen3_card'
+style = 'CardStyle.KANTO'
+gameStatsOff = 0x1200
+flagsOff = 0xEE0
+varsOff = 0x1000
+badgeFlag = 0x820
+pokedexFlag = 0x829
+nationalMagicOff = 0x1B  # 0x18 + 3
+nationalMagic = 0xB9
+nationalVar = 0x404E
+nationalVarValue = 0x6258
+nationalFlag = 0x840
+dexFlags = 'FIRERED_DEX_FLAGS'
+regionalDex = { kotlin = 'IntArray(151) { it + 1 }' }
+stickerVar = 0x4049
+
+# FLY (Fly.kt's FlyFns): retail FireRed rev 1, pret's pokefirered built clean as firered_rev1 (byte for byte
+# retail) and its ELF.
+[record.FLY_FIRERED_REV1]
+schema = 'gen3_fly'
+flagGet = 0x0806E6E4
+badgeFlag = 0x822
+setUpFieldMoveFly = 0x08124B04
+getMapsecType = 0x080C35F0
+fadeScreen = 0x0807A82C
+lockControls = 0x08069954
+unlockControls = 0x08069960
+setFlyWarpDestination = 0x080C5290
+partyMenuSlotId = 0x0203B0A9
+destinations = 0x083F2F50
+firstMapsec = 0x58
+count = 108
+codeCrcs = [0x07BEBC3A, 0xCD8961DF, 0x348C5B9F, 0xF9959006, 0x0111A86E, 0xBAB654BA, 0x70EA1DFC]
+
+# Retail LeafGreen rev 0 / rev 1: built clean as leafgreen / leafgreen_rev1.
+[record.FLY_LEAFGREEN_REV0]
+schema = 'gen3_fly'
+base = 'FLY_FIRERED_REV1'
+flagGet = 0x0806E6D0
+setUpFieldMoveFly = 0x08124A64
+getMapsecType = 0x080C35B0
+fadeScreen = 0x0807A7EC
+lockControls = 0x08069940
+unlockControls = 0x0806994C
+setFlyWarpDestination = 0x080C5250
+destinations = 0x083F2D1C
+codeCrcs = [0x07BEBC3A, 0x5B68C93A, 0xE4D65E08, 0xF9959006, 0x0111A86E, 0xBAB654BA, 0x059815BF]
+
+[record.FLY_LEAFGREEN_REV1]
+schema = 'gen3_fly'
+base = 'FLY_FIRERED_REV1'
+flagGet = 0x0806E6E4
+setUpFieldMoveFly = 0x08124ADC
+getMapsecType = 0x080C35C4
+fadeScreen = 0x0807A800
+lockControls = 0x08069954
+unlockControls = 0x08069960
+setFlyWarpDestination = 0x080C5264
+destinations = 0x083F2D8C
+codeCrcs = [0x07BEBC3A, 0xDBE480BD, 0x50C0C136, 0xF9959006, 0x0111A86E, 0xBAB654BA, 0x059815BF]
+
+# FREE FLIGHT and the scenic FLY (Flight.kt's FlightFns, pk_flight.c): retail FireRed rev 1, pret's pokefirered built
+# clean as firered_rev1 (byte for byte retail) and its ELF. Landing behaviours: MB_NORMAL, TALL_GRASS, CAVE,
+# RUNNING_DISALLOWED, MOUNTAIN_TOP, PUDDLE, SAND, HOT_SPRINGS, ROCK_STAIRS, SAND_CAVE. Flown headless on the user's save.
+[record.FLIGHT_FIRERED_REV1]
+schema = 'gen3_flight'
+objectEvents = 0x02036E38
+playerAvatar = 0x02037078
+sprites = 0x0202063C
+vmap = 0x03005040
+connectionFlags = 0x02036E24
+saveBlock1Ptr = 0x03005008
+saveBlock2Ptr = 0x0300500C
+main = 0x030030F0
+cb2Overworld = 0x080565C8
+lockByte = 0x03000F9C
+paletteFade = 0x02037AB8
+lockControls = 0x08069954
+unlockControls = 0x08069960
+createSprite = 0x08006FA0
+destroySprite = 0x08007294
+startSpriteAnim = 0x080083A0
+birdTemplate = 0x083A5E70
+behaviorAt = 0x08058F8C
+collisionAt = 0x08058DD8
+elevationAt = 0x08058D58
+objectAt = 0x0805DFC4
+playSe = 0x080722E0
+seFly = 151
+seFailure = 26
+walkFast = 0x1D
+walkFaster = 0x35
+spriteOffset = 0x02021BC8
+walkCurrent = 0x31
+walkSlide = 0x39
+mapHeader = 0x02036DFC
+drawMetatileAt = 0x0805A8FC
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+mapGroups = 0x08352718
+mapGroupSizes = [5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1]
+healLocations = 0x083EEC68
+healLocationSize = 8
+healLocationCount = 20
+noFly = [0x030B]
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0xCBD4DA8F, 0x11B905BA, 0x20389A3E]
+drawView = 0x0805A698       # DrawWholeMapView
+
+# USE / GIVE / TAKE, the Repels, FLY and PC anywhere (FieldItems.kt's FieldItemFns): retail FireRed rev 1 (BPRE).
+# Every address from the pret pokefirered build at the pinned commit, built as firered_rev1 (byte for byte the
+# retail ROM, SHA1 dd5945db...) and its ELF.
+[record.FIELD_ITEMS_FIRERED_REV1]
+schema = 'gen3_field_items'
+varGet = 0x0806E57C
+varSet = 0x0806E598
+checkBagHasItem = 0x08099F54
+removeBagItem = 0x0809A1EC
+fieldControlsLocked = 0x0806996C
+repelVar = 0x4020
+items = 0x083DB098
+codeCrcs = [0xE6DE47BA, 0x6E7CC2BE, 0xD30D656E, 0xC40BF208, 0x9C26CCA4]
+party = 'PARTY_ITEMS_FIRERED_REV1'
+fly = 'FLY_FIRERED_REV1'
+flight = 'FLIGHT_FIRERED_REV1'
+pc = 'PC_FIRERED_REV1'
+
+[record.PARTY_ITEMS_FIRERED_REV1]
+schema = 'gen3_party_items'
+getMonData = 0x0803FBFC
+setMonData = 0x08040390
+itemNoEffect = 0x08042428
+itemEffect = 0x080413D4
+addBagItem = 0x0809A098
+party = 0x02024284
+partyCount = 0x02024029
+# EWRAM's last symbol (__malloc_current_mallinfo) ends at 0x0203FBB0 and nothing writes
+# past it (the only EWRAM_END user is the title screen's Colosseum multiboot copy):
+# the last 16 bytes read 0 on the field and through a save.
+scratch = 0x0203FFF0
+itemCount = 375
+unholdablePockets = [2, 4] # POCKET_KEY_ITEMS, POCKET_TM_CASE
+codeCrcs = [0xA73A32CD, 0x71F5A020, 0x788AB547, 0xEADAC6C9, 0xC316CD20]
+useFuncs = [0x080A16F4, 0x080A1710, 0x080A172C, 0x080A19AC] # FieldUseFunc_Medicine, _Ether, _PpUp, _Repel
+
+# PC anywhere (Pc.kt's PcFns): its gSpecials and ScriptContext_SetupScript traced from the ROM's script command table.
+[record.PC_FIRERED_REV1]
+schema = 'gen3_pc'
+setupScript = 0x08069AF8
+special = 60
+specials = 0x0815FDD8
+pcFn = 0x0808C6BD
+codeCrcs = [0xAAC00946, 0x9662F022]
+
+# Retail LeafGreen rev 0 (BPGE): pret's pokefirered built clean as leafgreen (byte for byte retail, SHA1 574fa542...).
+[record.FIELD_ITEMS_LEAFGREEN_REV0]
+schema = 'gen3_field_items'
+varGet = 0x0806E568
+varSet = 0x0806E584
+checkBagHasItem = 0x08099F14
+removeBagItem = 0x0809A1AC
+fieldControlsLocked = 0x08069958
+repelVar = 0x4020
+items = 0x083DAE64
+codeCrcs = [0xE6DE47BA, 0x6E7CC2BE, 0xD30D656E, 0xC40BF208, 0x9C26CCA4]
+party = 'PARTY_ITEMS_LEAFGREEN_REV0'
+fly = 'FLY_LEAFGREEN_REV0'
+flight = 'FLIGHT_LEAFGREEN_REV0'
+pc = 'PC_LEAFGREEN_REV0'
+
+[record.PARTY_ITEMS_LEAFGREEN_REV0]
+schema = 'gen3_party_items'
+base = 'PARTY_ITEMS_FIRERED_REV1'
+getMonData = 0x0803FBE8
+setMonData = 0x0804037C
+itemNoEffect = 0x08042414
+itemEffect = 0x080413C0
+addBagItem = 0x0809A058
+codeCrcs = [0x7841F205, 0x9B11B0A6, 0x788AB547, 0xEADAC6C9, 0xC316CD20]
+useFuncs = [0x080A16B4, 0x080A16D0, 0x080A16EC, 0x080A196C]
+
+[record.PC_LEAFGREEN_REV0]
+schema = 'gen3_pc'
+setupScript = 0x08069AE4
+special = 60
+specials = 0x0815FD3C
+pcFn = 0x0808C67D
+codeCrcs = [0xAAC00946, 0x5333E53E]
+
+# Retail LeafGreen rev 1 (BPGE): built clean as leafgreen_rev1 (SHA1 7862c67b...). FireRed rev 1's party code and RAM.
+[record.FIELD_ITEMS_LEAFGREEN_REV1]
+schema = 'gen3_field_items'
+varGet = 0x0806E57C
+varSet = 0x0806E598
+checkBagHasItem = 0x08099F28
+removeBagItem = 0x0809A1C0
+fieldControlsLocked = 0x0806996C
+repelVar = 0x4020
+items = 0x083DAED4
+codeCrcs = [0xE6DE47BA, 0x6E7CC2BE, 0xD30D656E, 0xC40BF208, 0x9C26CCA4]
+party = 'PARTY_ITEMS_LEAFGREEN_REV1'
+fly = 'FLY_LEAFGREEN_REV1'
+flight = 'FLIGHT_LEAFGREEN_REV1'
+pc = 'PC_LEAFGREEN_REV1'
+
+[record.PARTY_ITEMS_LEAFGREEN_REV1]
+schema = 'gen3_party_items'
+base = 'PARTY_ITEMS_FIRERED_REV1'
+addBagItem = 0x0809A06C
+useFuncs = [0x080A16C8, 0x080A16E4, 0x080A1700, 0x080A1980]
+
+[record.PC_LEAFGREEN_REV1]
+schema = 'gen3_pc'
+setupScript = 0x08069AF8
+special = 60
+specials = 0x0815FDB4
+pcFn = 0x0808C691
+codeCrcs = [0xAAC00946, 0x5333E53E]
+
+# TRADE EVOLUTIONS (TradeEvolution.kt's TradeEvoFns): retail FireRed rev 1 / LeafGreen rev 0 / rev 1. The functions
+# found in each retail ROM by the pinned pokefirered build's code (calls and literal pools masked: that build sits off
+# retail), gCB2_AfterEvolution from the pool word after the same code in retail. Headless on the user's FireRed save:
+# KADABRA to ALAKAZAM from the field, the field back after.
+[record.TRADE_EVO_FIRERED_REV1]
+schema = 'gen3_trade_evo'
+getEvolutionTarget = 0x08042ED8
+beginEvolutionScene = 0x080CDDBC
+afterEvolution = 0x0300537C
+returnToField = 0x080567F0
+lockControls = 0x08069954
+codeCrcs = [0xA970F637, 0xB9EDBA19, 0x95CA9A3E, 0x0111A86E]
+
+[record.TRADE_EVO_LEAFGREEN_REV0]
+schema = 'gen3_trade_evo'
+getEvolutionTarget = 0x08042EC4
+beginEvolutionScene = 0x080CDD7C
+afterEvolution = 0x0300537C
+returnToField = 0x080567DC
+lockControls = 0x08069940
+codeCrcs = [0xA970F637, 0x8B13D433, 0xB892BBB7, 0x0111A86E]
+
+[record.TRADE_EVO_LEAFGREEN_REV1]
+schema = 'gen3_trade_evo'
+getEvolutionTarget = 0x08042ED8
+beginEvolutionScene = 0x080CDD90
+afterEvolution = 0x0300537C
+returnToField = 0x080567F0
+lockControls = 0x08069954
+codeCrcs = [0xA970F637, 0x8B13D433, 0x95CA9A3E, 0x0111A86E]
+
+
+# TMs / HMs from the ITEMS tab (TmTeach.kt's TmFns): USE opens the game's own TM screen. pret's build at the pinned
+# commit, firered_rev1 (byte for byte retail, SHA1 dd5945db...), and its ELF.
+[record.TM_FIRERED_REV1]
+schema = 'gen3_tm'
+specialVarItemId = 0x0203AD30
+itemUseCb = 0x03005E98
+itemUseCbTmhm = 0x08125BB8
+showPartyMenuForItemUse = 0x08124D04
+partyMenu = 0x0203B0A0
+partyMenuSlotOff = 9
+initPartyMenu = 0x0811EC48
+mainCallback2 = 0x030030F4
+setMainCallback2 = 0x08000558
+returnToField = 0x080567F0
+cleanupOverworld = 0x08056404
+fadeScreen = 0x0807A82C
+lockControls = 0x08069954
+unlockControls = 0x08069960
+codeCrcs = [0xEA99DF01, 0xAA3B20FF, 0x1655AE08, 0x7FD43C20, 0x95CA9A3E, 0xCE27BF5A, 0xF9959006, 0x0111A86E, 0xBAB654BA]
+
+# FLASH from the QUICK MENU (Flash.kt's FlashFns): the same build. FIELD_MOVE_FLASH is field move 0, so the Boulder Badge.
+[record.FLASH_FIRERED_REV1]
+schema = 'gen3_flash'
+flagGet = 0x0806E6E4
+badgeFlag = 0x820 # FLAG_BADGE01_GET
+litFlag = 0x806 # FLAG_SYS_FLASH_ACTIVE
+setUpFieldMoveFlash = 0x080C9B40
+menuFieldCallback = 0x03005024
+postMenuFieldCallback = 0x0203B0C4
+fieldCallbacks = [0x080C9B88] # FieldCallback_Flash
+partyMenuSlotId = 0x0203B0A9
+mapHeader = 0x02036DFC
+codeCrcs = [0x07BEBC3A, 0x95A07BD8, 0x99857EDD]
+
+# The TM screen (TmTeach.kt) and FLASH (Flash.kt): retail FireRed rev 0, pret's pokefirered at the pinned commit built as
+# firered (byte for byte retail rev 0, SHA1 41cb23d8...), and its ELF.
+[record.TM_FIRERED_REV0]
+schema = 'gen3_tm'
+specialVarItemId = 0x0203AD30
+itemUseCb = 0x03005E98
+itemUseCbTmhm = 0x08125B40
+showPartyMenuForItemUse = 0x08124C8C
+partyMenu = 0x0203B0A0
+partyMenuSlotOff = 9
+initPartyMenu = 0x0811EBD0
+mainCallback2 = 0x030030F4
+setMainCallback2 = 0x08000544
+returnToField = 0x080567DC
+cleanupOverworld = 0x080563F0
+fadeScreen = 0x0807A818
+lockControls = 0x08069940
+unlockControls = 0x0806994C
+codeCrcs = [0x9CA850AA, 0xAA3B20FF, 0x3099DC9B, 0x7FD43C20, 0xB892BBB7, 0xE67BC364, 0xF9959006, 0x0111A86E, 0xBAB654BA]
+
+[record.FLASH_FIRERED_REV0]
+schema = 'gen3_flash'
+flagGet = 0x0806E6D0
+badgeFlag = 0x820 # FLAG_BADGE01_GET
+litFlag = 0x806 # FLAG_SYS_FLASH_ACTIVE
+setUpFieldMoveFlash = 0x080C9B2C
+menuFieldCallback = 0x03005024
+postMenuFieldCallback = 0x0203B0C4
+fieldCallbacks = [0x080C9B74] # FieldCallback_Flash
+partyMenuSlotId = 0x0203B0A9
+mapHeader = 0x02036DFC
+codeCrcs = [0x07BEBC3A, 0x95A07BD8, 0xEFB4F176]
+# CursorCB_FieldMove's badge check (0x081245A4 + 0x78): the hacks edited into rev 0 keep it (Ash Gray, Ghost Grey, Let's Go,
+# Odyssey, Ultra Violet), patch it to "always" (Gaia, Orange Islands, Rocket Edition) or jump to CFRU's own (Unbound & co.).
+badgeCheck = 0x0812461C
+badgeCheckCrc = 0xD3F21DE4
+
+# The TM screen (TmTeach.kt) and FLASH (Flash.kt): retail LeafGreen rev 0, pret's pokefirered at the pinned commit built as
+# leafgreen (byte for byte retail, SHA1 574fa542...), and its ELF.
+[record.TM_LEAFGREEN_REV0]
+schema = 'gen3_tm'
+specialVarItemId = 0x0203AD30
+itemUseCb = 0x03005E98
+itemUseCbTmhm = 0x08125B18
+showPartyMenuForItemUse = 0x08124C64
+partyMenu = 0x0203B0A0
+partyMenuSlotOff = 9
+initPartyMenu = 0x0811EBA8
+mainCallback2 = 0x030030F4
+setMainCallback2 = 0x08000544
+returnToField = 0x080567DC
+cleanupOverworld = 0x080563F0
+fadeScreen = 0x0807A7EC
+lockControls = 0x08069940
+unlockControls = 0x0806994C
+codeCrcs = [0x679AE1F0, 0xAA3B20FF, 0x1DE165E1, 0x7FD43C20, 0xB892BBB7, 0xAD9CEAC8, 0xF9959006, 0x0111A86E, 0xBAB654BA]
+
+[record.FLASH_LEAFGREEN_REV0]
+schema = 'gen3_flash'
+flagGet = 0x0806E6D0
+badgeFlag = 0x820 # FLAG_BADGE01_GET
+litFlag = 0x806 # FLAG_SYS_FLASH_ACTIVE
+setUpFieldMoveFlash = 0x080C9B00
+menuFieldCallback = 0x03005024
+postMenuFieldCallback = 0x0203B0C4
+fieldCallbacks = [0x080C9B48] # FieldCallback_Flash
+partyMenuSlotId = 0x0203B0A9
+mapHeader = 0x02036DFC
+codeCrcs = [0x07BEBC3A, 0xDA630667, 0xEA609AF5]
+
+# The TM screen (TmTeach.kt) and FLASH (Flash.kt): retail LeafGreen rev 1, pret's pokefirered at the pinned commit built as
+# leafgreen_rev1 (byte for byte retail, SHA1 7862c67b...), and its ELF.
+[record.TM_LEAFGREEN_REV1]
+schema = 'gen3_tm'
+specialVarItemId = 0x0203AD30
+itemUseCb = 0x03005E98
+itemUseCbTmhm = 0x08125B90
+showPartyMenuForItemUse = 0x08124CDC
+partyMenu = 0x0203B0A0
+partyMenuSlotOff = 9
+initPartyMenu = 0x0811EC20
+mainCallback2 = 0x030030F4
+setMainCallback2 = 0x08000558
+returnToField = 0x080567F0
+cleanupOverworld = 0x08056404
+fadeScreen = 0x0807A800
+lockControls = 0x08069954
+unlockControls = 0x08069960
+codeCrcs = [0xAB261E3B, 0xAA3B20FF, 0xBF379CB9, 0x7FD43C20, 0x95CA9A3E, 0xD3AF9AFE, 0xF9959006, 0x0111A86E, 0xBAB654BA]
+
+[record.FLASH_LEAFGREEN_REV1]
+schema = 'gen3_flash'
+flagGet = 0x0806E6E4
+badgeFlag = 0x820 # FLAG_BADGE01_GET
+litFlag = 0x806 # FLAG_SYS_FLASH_ACTIVE
+setUpFieldMoveFlash = 0x080C9B14
+menuFieldCallback = 0x03005024
+postMenuFieldCallback = 0x0203B0C4
+fieldCallbacks = [0x080C9B5C] # FieldCallback_Flash
+partyMenuSlotId = 0x0203B0A9
+mapHeader = 0x02036DFC
+codeCrcs = [0x07BEBC3A, 0xDA630667, 0x80A86C54]
+
+# FREE FLIGHT for English FireRed rev 0 and LeafGreen rev 0 / 1: FLIGHT_FIRERED_REV1's fields from pret's symbols for each
+# build (its `symbols` branch: pokefirered.sym, pokeleafgreen.sym, pokeleafgreen_rev1.sym), the bird template's callback
+# checked to be SpriteCallbackDummy in each ROM; the same maps, so the same map groups, heal locations and stand-in.
+# FireRed rev 0's rides its port table (FIELD_ITEMS_PORTS' BPRE0, port_field_items.py's FLIGHT_RECORDS).
+[record.FLIGHT_FIRERED_REV0]
+schema = 'gen3_flight'
+objectEvents = 0x02036E38
+playerAvatar = 0x02037078
+sprites = 0x0202063C
+vmap = 0x03005040
+connectionFlags = 0x02036E24
+saveBlock1Ptr = 0x03005008
+saveBlock2Ptr = 0x0300500C
+main = 0x030030F0
+cb2Overworld = 0x080565B4
+lockByte = 0x03000F9C
+paletteFade = 0x02037AB8
+lockControls = 0x08069940
+unlockControls = 0x0806994C
+createSprite = 0x08006F8C
+destroySprite = 0x08007280
+startSpriteAnim = 0x0800838C
+birdTemplate = 0x083A5E00
+behaviorAt = 0x08058F78
+collisionAt = 0x08058DC4
+elevationAt = 0x08058D44
+objectAt = 0x0805DFB0
+playSe = 0x080722CC
+seFly = 151
+seFailure = 26
+walkFast = 0x1D
+walkFaster = 0x35
+spriteOffset = 0x02021BC8
+walkCurrent = 0x31
+walkSlide = 0x39
+mapHeader = 0x02036DFC
+drawMetatileAt = 0x0805A8E8
+mapGroups = 0x083526A8
+healLocations = 0x083EEBF8
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+mapGroupSizes = [5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1]
+healLocationSize = 8
+healLocationCount = 20
+noFly = [0x030B]
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+drawView = 0x0805A684       # DrawWholeMapView
+
+# Radical Red v4.1 (CFRU on FireRed rev 0): rev 0's RAM and functions, but CFRU hooks DestroySprite (a jump to its own
+# code: its CRC carries the target), and its map groups grew.
+[record.FLIGHT_RADICAL_RED]
+schema = 'gen3_flight'
+objectEvents = 0x02036E38
+playerAvatar = 0x02037078
+sprites = 0x0202063C
+vmap = 0x03005040
+connectionFlags = 0x02036E24
+saveBlock1Ptr = 0x03005008
+saveBlock2Ptr = 0x0300500C
+main = 0x030030F0
+cb2Overworld = 0x080565B4
+lockByte = 0x03000F9C
+paletteFade = 0x02037AB8
+lockControls = 0x08069940
+unlockControls = 0x0806994C
+createSprite = 0x08006F8C
+destroySprite = 0x08007280
+startSpriteAnim = 0x0800838C
+birdTemplate = 0x083A5E00
+behaviorAt = 0x08058F78
+collisionAt = 0x08058DC4
+elevationAt = 0x08058D44
+objectAt = 0x0805DFB0
+playSe = 0x080722CC
+seFly = 151
+seFailure = 26
+walkFast = 0x1D
+walkFaster = 0x35
+spriteOffset = 0x02021BC8
+walkCurrent = 0x31
+walkSlide = 0x39
+mapHeader = 0x02036DFC
+drawMetatileAt = 0x0805A8E8
+mapGroups = 0x083526A8
+healLocations = 0x083EEBF8
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+mapGroupSizes = [5, 130, 65, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 44]
+healLocationSize = 8
+healLocationCount = 20
+noFly = [0x030B]
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x49B528F4, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E, 0x7C60FCC4]
+drawView = 0x0805A684       # DrawWholeMapView
+
+# Unbound v2.1.1.1 (CFRU on FireRed rev 0, Borrius): rev 0's RAM and functions, DestroySprite and PlaySE hooked, its own
+# gMapGroups with the group pointers XORed (as DexDetails reads them) and heal locations; FLY lands on its fly spots
+# (FlyFns.spots), so none of FireRed's stand-in maps.
+birdPalette = 0x0908FF1C  # its palette loader, as its CreateFlyBirdSprite hook calls it
+birdPaletteTag = 0x1100
+
+[record.FLIGHT_UNBOUND]
+schema = 'gen3_flight'
+objectEvents = 0x02036E38
+playerAvatar = 0x02037078
+sprites = 0x0202063C
+vmap = 0x03005040
+connectionFlags = 0x02036E24
+saveBlock1Ptr = 0x03005008
+saveBlock2Ptr = 0x0300500C
+main = 0x030030F0
+cb2Overworld = 0x080565B4
+lockByte = 0x03000F9C
+paletteFade = 0x02037AB8
+lockControls = 0x08069940
+unlockControls = 0x0806994C
+createSprite = 0x08006F8C
+destroySprite = 0x08007280
+startSpriteAnim = 0x0800838C
+birdTemplate = 0x083A5E00
+behaviorAt = 0x08058F78
+collisionAt = 0x08058DC4
+elevationAt = 0x08058D44
+objectAt = 0x0805DFB0
+playSe = 0x080722CC
+seFly = 151
+seFailure = 26
+walkFast = 0x1D
+walkFaster = 0x35
+spriteOffset = 0x02021BC8
+walkCurrent = 0x31
+walkSlide = 0x39
+mapHeader = 0x02036DFC
+drawMetatileAt = 0x0805A8E8
+mapGroups = 0x08B70498
+mapGroupsXor = 0x00B749DE
+healLocations = 0x0881DC78
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+mapGroupSizes = [6, 123, 60, 109, 13, 7, 13, 12, 6, 8, 26, 12, 9, 2, 16, 4, 1, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 7, 20, 10, 7, 13, 5, 1, 1, 1, 2, 1, 8, 6, 7, 10, 4, 4, 16, 2, 2, 3, 12, 23, 9, 13]
+healLocationSize = 8
+healLocationCount = 17
+noFly = []
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x24AF731E, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0xB6C96B74, 0x11B905BA, 0x20389A3E, 0xB9C98AB7]
+drawView = 0x0805A684       # DrawWholeMapView
+birdPalette = 0x089DCBC0  # its palette loader, as its CreateFlyBirdSprite hook calls it (the bird's own tag)
+birdPaletteTag = 0x11A2
+
+# FREE FLIGHT for the hacks on FireRed rev 0's code (edited in place, or CFRU): rev 0's record, each with its own map groups
+# and heal locations (read off the ROM through rev 0's literal pools), its stand-in Saffron map only where 3.11 is still
+# FireRed's, and its own code CRCs (CFRU and a few in-place hacks hook DestroySprite). Each flown headless on its save.
+# A build sharing one: Ghost Grey 1.0.1 / 1.0.2 / 1.0.4, the four Let's Go builds, the Sword and Shield patches (the same
+# bytes where these read). Rocket Edition reset to its copyright screen on long flights until the player was made inanimate
+# while up (pk_flight.c's flHidePlayer: the fast movements' step animations ran past the player's anim table).
+[record.FLIGHT_ULTRA_VIOLET]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+mapGroups = 0x0872AF04
+mapGroupSizes = [5, 123, 61, 66, 7, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 2, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1, 21, 17]
+healLocations = 0x08740240
+healLocationCount = 21
+noFly = [0x030B]
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+[record.FLIGHT_ROCKET_EDITION]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x2845A4EB, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+[record.FLIGHT_ASH_GRAY]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+mapGroups = 0x0873E2F4
+mapGroupSizes = [43, 129, 60, 132, 4, 10, 10, 11, 6, 9, 22, 10, 8, 2, 11, 4, 2, 4, 2, 1, 1, 2, 2, 4, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 2, 2, 1]
+
+[record.FLIGHT_ORANGE_ISLANDS]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+mapGroups = 0x083526A8
+mapGroupSizes = [5, 123, 60, 66, 6, 9, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 44]
+healLocations = 0x083EEBF8
+healLocationCount = 20
+noFly = [0x030B]
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x2F2C5934, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+[record.FLIGHT_GHOST_GREY]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+mapGroups = 0x083526A8
+mapGroupSizes = [5, 127, 68, 72, 9, 12, 25, 16, 18, 28, 32, 12, 12, 15, 56, 11, 3, 5, 3, 1, 12, 10, 3, 3, 2, 11, 5, 14, 19, 1, 1, 7, 5, 17, 10, 13, 8, 5, 1, 1, 1, 17, 44]
+healLocations = 0x089C59C0
+healLocationCount = 25
+noFly = [0x030B]
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+[record.FLIGHT_LETS_GO]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+mapGroups = 0x083526A8
+mapGroupSizes = [5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 44]
+healLocations = 0x083EEBF8
+healLocationCount = 20
+noFly = [0x030B]
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x2845A4EB, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+[record.FLIGHT_ODYSSEY]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+mapGroups = 0x083526A8
+mapGroupSizes = [5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 44]
+healLocations = 0x083EEBF8
+healLocationCount = 20
+noFly = [0x030B]
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x2845A4EB, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+[record.FLIGHT_GAIA]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+mapGroups = 0x083528DC
+mapGroupSizes = [5, 81, 22, 46, 8, 8, 7, 13, 6, 9, 6, 9, 15, 15, 11, 19, 12, 7, 1, 4, 4, 1, 1, 4, 8, 1, 21]
+healLocations = 0x083EEBF8
+healLocationCount = 20
+noFly = []
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x89AD7851, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+[record.FLIGHT_AMETHYST]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+mapGroups = 0x083526A8
+mapGroupSizes = [5, 127, 62, 67, 4, 10, 18, 12, 8, 21, 21, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 4, 2, 5, 2, 1, 1, 1, 4, 10, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 44]
+healLocations = 0x083EEBF8
+healLocationCount = 20
+noFly = []
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC8514894, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+[record.FLIGHT_AMETHYST_V141]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+mapGroups = 0x083526A8
+mapGroupSizes = [5, 127, 62, 67, 4, 10, 18, 12, 8, 21, 21, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 4, 2, 5, 2, 1, 1, 1, 4, 10, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 44]
+healLocations = 0x083EEBF8
+healLocationCount = 20
+noFly = []
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x9F6107A5, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+# Amethyst v1.4.3: v1.4.1's, but CFRU hooks the function after MapGridGetMetatileBehaviorAt now (not one flight calls),
+# which falls inside behaviorAt's 32-byte CRC window. Flown headless on the v1.3.0 save (Anthra Town, up and down).
+[record.FLIGHT_AMETHYST_V143]
+schema = 'gen3_flight'
+base = 'FLIGHT_AMETHYST_V141'
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x9F6107A5, 0xC1C72DBE, 0x4EAAF898, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+[record.FLIGHT_SWORD_SHIELD]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+mapGroups = 0x087B1010
+mapGroupSizes = [21, 123, 60, 67, 13, 17, 36, 24, 27, 21, 30, 14, 19, 21, 12, 4, 2, 2, 2, 1, 1, 3, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 29, 25, 23, 45, 43, 16, 2, 16, 1]
+healLocations = 0x083EEBF8
+healLocationCount = 20
+noFly = [0x030B]
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x30EA0582, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+[record.FLIGHT_GS_CHRONICLES]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+mapGroups = 0x083526A8
+mapGroupSizes = [5, 123, 60, 67, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 44]
+healLocations = 0x08FF1008
+healLocationCount = 21
+noFly = []
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x77378C6B, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+
+
+[record.FLIGHT_LEAFGREEN_REV0]
+schema = 'gen3_flight'
+objectEvents = 0x02036E38
+playerAvatar = 0x02037078
+sprites = 0x0202063C
+vmap = 0x03005040
+connectionFlags = 0x02036E24
+saveBlock1Ptr = 0x03005008
+saveBlock2Ptr = 0x0300500C
+main = 0x030030F0
+cb2Overworld = 0x080565B4
+lockByte = 0x03000F9C
+paletteFade = 0x02037AB8
+lockControls = 0x08069940
+unlockControls = 0x0806994C
+createSprite = 0x08006F8C
+destroySprite = 0x08007280
+startSpriteAnim = 0x0800838C
+birdTemplate = 0x083A5DE0
+behaviorAt = 0x08058F78
+collisionAt = 0x08058DC4
+elevationAt = 0x08058D44
+objectAt = 0x0805DFB0
+playSe = 0x080722CC
+seFly = 151
+seFailure = 26
+walkFast = 0x1D
+walkFaster = 0x35
+spriteOffset = 0x02021BC8
+walkCurrent = 0x31
+walkSlide = 0x39
+mapHeader = 0x02036DFC
+drawMetatileAt = 0x0805A8E8
+mapGroups = 0x08352688
+healLocations = 0x083EEA34
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+mapGroupSizes = [5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1]
+healLocationSize = 8
+healLocationCount = 20
+noFly = [0x030B]
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0xE75CED8B, 0x11B905BA, 0x20389A3E]
+drawView = 0x0805A684       # DrawWholeMapView
+
+[record.FLIGHT_LEAFGREEN_REV1]
+schema = 'gen3_flight'
+objectEvents = 0x02036E38
+playerAvatar = 0x02037078
+sprites = 0x0202063C
+vmap = 0x03005040
+connectionFlags = 0x02036E24
+saveBlock1Ptr = 0x03005008
+saveBlock2Ptr = 0x0300500C
+main = 0x030030F0
+cb2Overworld = 0x080565C8
+lockByte = 0x03000F9C
+paletteFade = 0x02037AB8
+lockControls = 0x08069954
+unlockControls = 0x08069960
+createSprite = 0x08006FA0
+destroySprite = 0x08007294
+startSpriteAnim = 0x080083A0
+birdTemplate = 0x083A5E50
+behaviorAt = 0x08058F8C
+collisionAt = 0x08058DD8
+elevationAt = 0x08058D58
+objectAt = 0x0805DFC4
+playSe = 0x080722E0
+seFly = 151
+seFailure = 26
+walkFast = 0x1D
+walkFaster = 0x35
+spriteOffset = 0x02021BC8
+walkCurrent = 0x31
+walkSlide = 0x39
+mapHeader = 0x02036DFC
+drawMetatileAt = 0x0805A8FC
+mapGroups = 0x083526F8
+healLocations = 0x083EEAA4
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+mapGroupSizes = [5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1]
+healLocationSize = 8
+healLocationCount = 20
+noFly = [0x030B]
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x1E5B3B09, 0x11B905BA, 0x20389A3E]
+drawView = 0x0805A698       # DrawWholeMapView
