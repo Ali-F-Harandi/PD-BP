@@ -165,6 +165,11 @@ void pk_ra_frame(void) { if (client) rc_client_do_frame(client); }
 void pk_ra_idle(void) { if (client) rc_client_idle(client); }
 void pk_ra_reset(void) { if (client) rc_client_reset(client); }
 
+int pk_ra_award_achievement(uint32_t id) {
+    if (!client) return 0;
+    return rc_client_ra_award_achievement(client, id);
+}
+
 uint8_t* pk_ra_serialize(size_t* size) {
     if (!size) return NULL;
     *size = 0;

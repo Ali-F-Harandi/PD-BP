@@ -684,7 +684,7 @@ class IosDsGameplayHostTest {
             assertEquals(32, hash.length)
             assertEquals(RomIdentityReader.forPath(romPath).ndsRaHash(), hash)
 
-            // Verify RaSession loads NDS hash and pauses evaluation (raIdle) when AR cheats / EXP SHARE / SHINY ODDS are on.
+            // Verify RaSession loads the NDS hash and keeps evaluating (raDoFrame) with AR cheats / EXP SHARE / SHINY ODDS on ([PD-BP]: achievements never pause).
             var loadedHash: String? = null
             var unloaded = 0
             var doFrames = 0
@@ -700,6 +700,7 @@ class IosDsGameplayHostTest {
                 override fun raUnloadGame() { unloaded++ }
                 override fun raDoFrame() { doFrames++ }
                 override fun raIdle() { idles++ }
+                override fun raAwardAchievement(id: Int): Boolean = false
                 override fun raPump() {}
                 override fun raQueueResponse(id: Int, status: Int, body: ByteArray?) {}
                 override fun raSerializeProgress(): ByteArray? = null
@@ -723,34 +724,27 @@ class IosDsGameplayHostTest {
             assertEquals(1, doFrames)
             assertEquals(0, idles)
 
-            // AR DS cheats pause RA.
+            // [PD-BP] achievements never pause: AR DS cheats, DS EXP SHARE and DS SHINY ODDS
+            // all keep every frame running (upstream idled each of these).
             ra.setCheatsActive(true)
-            assertTrue(ra.state.value.cheatsPaused)
-            ra.onFrame(GameSession.FrameWork.ADVANCING)
-            assertEquals(1, doFrames)
-            assertEquals(1, idles)
-            ra.setCheatsActive(false)
-            assertFalse(ra.state.value.cheatsPaused)
-
-            // DS EXP SHARE pauses RA.
-            ra.setExpShareActive(true)
-            assertTrue(ra.state.value.expSharePaused)
-            ra.onFrame(GameSession.FrameWork.ADVANCING)
-            assertEquals(1, doFrames)
-            assertEquals(2, idles)
-            ra.setExpShareActive(false)
-
-            // DS SHINY ODDS pauses RA.
-            ra.setShinyOddsActive(true)
-            assertTrue(ra.state.value.shinyOddsPaused)
-            ra.onFrame(GameSession.FrameWork.ADVANCING)
-            assertEquals(1, doFrames)
-            assertEquals(3, idles)
-            ra.setShinyOddsActive(false)
-
-            // Resumes raDoFrame once all modifiers are off.
             ra.onFrame(GameSession.FrameWork.ADVANCING)
             assertEquals(2, doFrames)
+            assertEquals(0, idles)
+            ra.setCheatsActive(false)
+
+            // DS EXP SHARE keeps RA running too.
+            ra.setExpShareActive(true)
+            ra.onFrame(GameSession.FrameWork.ADVANCING)
+            assertEquals(3, doFrames)
+            assertEquals(0, idles)
+            ra.setExpShareActive(false)
+
+            // DS SHINY ODDS keeps RA running too.
+            ra.setShinyOddsActive(true)
+            ra.onFrame(GameSession.FrameWork.ADVANCING)
+            assertEquals(4, doFrames)
+            assertEquals(0, idles)
+            ra.setShinyOddsActive(false)
 
             ra.onCoreStopping()
             ra.onCoreStopped()

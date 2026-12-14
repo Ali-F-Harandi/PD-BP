@@ -67,6 +67,10 @@ void pk_ra_unload_game(void);
 void pk_ra_frame(void);
 void pk_ra_idle(void);
 void pk_ra_reset(void);
+/** [PD-BP] Manually award an achievement of the loaded game - the same award, events and server
+ * request as a triggered unlock, carrying the softcore-as-hardcore mode. 1 = awarded, 0 = no
+ * game, the achievement isn't in the loaded set, or it isn't active (already unlocked). */
+int pk_ra_award_achievement(uint32_t id);
 /** Caller frees the returned bytes. Null with no loaded set or failed serialization. */
 uint8_t* pk_ra_serialize(size_t* size);
 void pk_ra_deserialize(const uint8_t* data, size_t size);

@@ -226,7 +226,7 @@ class PokeDaisyActivity : Activity(), GameSettingsScope {
         if (::engine.isInitialized) engine.setWildPin(null)
     }
 
-    /** RetroAchievements pause while SHINY ODDS is raised on a game it works in ("catch a shiny" sets). */
+    /** Reports SHINY ODDS raised on a game it works in ([PD-BP] achievements keep running while it is). */
     private fun syncShinyAchievements() {
         val raised = ::engine.isInitialized && engine.shiny.active
         runCatching { com.pokedaisy.app.achievements.RetroAchievements.setShinyOddsActive(raised) }
@@ -1645,7 +1645,7 @@ class PokeDaisyActivity : Activity(), GameSettingsScope {
     /** A DS game's 4-letter code, for a cheat database imported in a game (GameCheats.dsCode); null for the rest. */
     @Volatile private var dsCheatCode: String? = null
 
-    /** OTHER VERSION on or off for the running game: the slots to the core (none = off) and achievements paused while on. */
+    /** OTHER VERSION on or off for the running game: the slots to the core (none = off); [PD-BP] achievements keep running while on. */
     private fun applyOtherVersion() {
         if (!::engine.isInitialized || !romIsNds) return
         val slots = dsOtherVersion

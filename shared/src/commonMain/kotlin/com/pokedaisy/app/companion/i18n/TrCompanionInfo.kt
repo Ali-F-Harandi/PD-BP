@@ -254,6 +254,8 @@ internal val trCompanionInfo: Map<String, Tr> = mapOf(
     // RetroAchievements popups
 
     "ACHIEVEMENT UNLOCKED" to Tr(ja = "じっせき かいじょ", fr = "SUCCÈS DÉBLOQUÉ", de = "ERFOLG FREIGESCHALTET", it = "OBIETTIVO SBLOCCATO", es = "LOGRO DESBLOQUEADO", br = "CONQUISTA DESBLOQUEADA", pt = "CONQUISTA DESBLOQUEADA", ko = "업적 달성", zh = "成就已解锁"),
+    "UNLOCK" to Tr(ja = "かいじょ", fr = "DÉBLOQUER", de = "FREISCHALTEN", it = "SBLOCCA", es = "DESBLOQUEAR", br = "DESBLOQUEAR", pt = "DESBLOQUEAR", ko = "해제", zh = "解锁"),
+    "UNLOCK ACHIEVEMENT" to Tr(ja = "じっせきを かいじょ", fr = "DÉBLOQUER LE SUCCÈS", de = "ERFOLG FREISCHALTEN", it = "SBLOCCARE L'OBIETTIVO", es = "DESBLOQUEAR LOGRO", br = "DESBLOQUEAR CONQUISTA", pt = "DESBLOQUEAR CONQUISTA", ko = "업적 해제", zh = "解锁成就"),
     "GAME COMPLETE" to Tr(ja = "ゲーム コンプリート", fr = "JEU TERMINÉ", de = "SPIEL KOMPLETT", it = "GIOCO COMPLETATO", es = "JUEGO COMPLETADO", br = "JOGO CONCLUÍDO", pt = "JOGO CONCLUÍDO", ko = "게임 완료", zh = "游戏全成就"),
     "PROGRESS" to Tr(ja = "しんちょく", fr = "PROGRÈS", de = "FORTSCHRITT", it = "PROGRESSI", es = "PROGRESO", br = "PROGRESSO", pt = "PROGRESSO", ko = "진행도", zh = "进度"),
     "{0} OF {1} UNLOCKED · SOFTCORE" to Tr(ja = "{1}こちゅう {0}こ かいじょ · SOFTCORE", fr = "{0} SUR {1} DÉBLOQUÉS · SOFTCORE", de = "{0} VON {1} FREIGESCHALTET · SOFTCORE", it = "{0} SU {1} SBLOCCATI · SOFTCORE", es = "{0} DE {1} DESBLOQUEADOS · SOFTCORE", br = "{0} DE {1} DESBLOQUEADAS · SOFTCORE", pt = "{0} DE {1} DESBLOQUEADAS · SOFTCORE", ko = "{1}개 중 {0}개 달성 · SOFTCORE", zh = "已解锁 {0}/{1} · 软核"),

@@ -331,6 +331,14 @@ RA_FN(raIdle)(JNIEnv* env, jobject thiz) {
     pk_ra_idle();
 }
 
+/** [PD-BP] Manual unlock from the achievements list: awards the achievement right away through
+ * the same path as a triggered one (points, popup event, the server's award request in the
+ * softcore-as-hardcore mode). Any thread. */
+JNIEXPORT jboolean JNICALL
+RA_FN(raAwardAchievement)(JNIEnv* env, jobject thiz, jint id) {
+    return pk_ra_award_achievement((uint32_t) id) ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL
 RA_FN(raReset)(JNIEnv* env, jobject thiz) {
     pk_ra_reset();

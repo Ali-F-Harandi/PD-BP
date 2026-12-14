@@ -24,6 +24,10 @@ interface CompanionAchievements {
 
     fun closeLeaderboard() {}
 
+    /** [PD-BP] Manually award achievement [id] of the running game from the list: the same
+     * popup, points and server request as a triggered unlock. */
+    fun unlockAchievement(id: Int) {}
+
     private companion object {
         val NO_PAGE: StateFlow<LeaderboardPage?> = kotlinx.coroutines.flow.MutableStateFlow(null)
     }
@@ -44,20 +48,6 @@ data class AchievementsState(
     val trackers: List<LeaderboardTracker> = emptyList(),
     /** The game's leaderboards (none for most sets). */
     val leaderboards: List<Leaderboard> = emptyList(),
-    /** A cheat is on: nothing is checked or unlocked until every cheat is off. */
-    val cheatsPaused: Boolean = false,
-    /** SHINY ODDS is raised: paused the same way until it's NORMAL again. */
-    val shinyOddsPaused: Boolean = false,
-    /** EXP SHARE is on: paused the same way until it's OFF again. */
-    val expSharePaused: Boolean = false,
-    /** FLIGHT AREA is ANYWHERE and the player has taken off with it: paused the same way until it's VISITED again. */
-    val flightPaused: Boolean = false,
-    /** A WILD PIN is on: paused the same way until it ends. */
-    val wildPinPaused: Boolean = false,
-    /** OTHER VERSION is on: paused the same way until it's off. */
-    val otherVersionPaused: Boolean = false,
-    /** LEVEL UP ALL raised the party or PC in this game: paused until another game opens. */
-    val levelUpPaused: Boolean = false,
 )
 
 data class Leaderboard(

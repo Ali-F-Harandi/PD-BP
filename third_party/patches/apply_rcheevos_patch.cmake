@@ -3,6 +3,8 @@
 #   mark both unlock bits, count the hardcore score, activate/track/submit leaderboards, start
 #   the session and ping as hardcore - while the app stays softcore (save states, cheats and
 #   fast-forward keep working). Adds rc_client_ra_set/get_softcore_as_hardcore() to the public API.
+#   It also adds rc_client_ra_award_achievement(): the app's achievements list awards an
+#   achievement manually - the same award, events and server request as a triggered unlock.
 # The patch is checked and applied at configure time so clean checkouts and already-patched
 # checkouts both configure cleanly.
 #   include(.../apply_rcheevos_patch.cmake) after setting RCHEEVOS_DIR

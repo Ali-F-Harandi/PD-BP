@@ -145,26 +145,11 @@ class RaSession(
     private var resumeProgress: ByteArray? = null
     @Volatile private var resumeProgressDue = false
 
-    /** A cheat is loaded into the game (EmulatorEngine.applyCheats): achievements pause -
-     * rc_client_idle instead of rc_client_do_frame, so nothing is checked or unlocked -
-     * until every cheat is off again, like other emulators do. Emu thread. */
-    @Volatile private var cheatsActive = false
-
-    /** SHINY ODDS is raised on a game it works in (ShinyOdds.kt): paused the same way, since sets reward catching a shiny. */
-    @Volatile private var shinyOddsActive = false
-    @Volatile private var expShareActive = false
-    /** FLIGHT AREA is ANYWHERE and the player took off with it (companion.data.FlightArea): flying past the story could
-     * reach a set's places early, so paused the same way until it's VISITED again. */
-    @Volatile private var flightActive = false
-    /** WILD PIN is on (WildPin.kt): the next wild Pokémon is the player's pick, so achievements idle the same way. */
-    @Volatile private var wildPinActive = false
-    /** OTHER VERSION is on in a HeartGold / SoulSilver game: the wild Pokémon aren't the cart's own. */
-    @Volatile private var otherVersionActive = false
-    /** LEVEL UP ALL raised the party or PC (LevelUpAll.kt): a set's level goals could be reached that way, so paused the
-     * same way until another game opens. */
-    @Volatile private var levelUpActive = false
-    /** A co-op battle is running on this device (CoopBattles): the link battle is not the player's own game,
-     * so achievements idle as they do with cheats (no popup: the battle is short). Any thread. */
+    /** [PD-BP] Achievements never pause. Upstream idled achievement checking (rc_client_idle
+     * instead of rc_client_do_frame, so nothing was checked or unlocked) while cheats, SHINY
+     * ODDS, EXP SHARE, FLIGHT AREA ANYWHERE, a WILD PIN, OTHER VERSION, LEVEL UP ALL or a
+     * co-op battle were on; PD-BP keeps checking and unlocking through all of them. The
+     * features' reports stay as no-op hooks below, so their callers need no changes. */
     @Volatile var coopBattle = false
 
     /** Plays the game's fanfare (set by the game's activity); from the emu thread, on an unlock. */
@@ -266,6 +251,14 @@ class RaSession(
     override fun closeLeaderboard() {
         synchronized(lock) { pageToken++ }
         _page.value = null
+    }
+
+    /** [PD-BP] Manual unlock from the achievements list: award [id] right away through the
+     * same path as a triggered unlock (the popup, the points, the server's award request in
+     * the effective mode - softcore-as-hardcore reports h=1). Any thread. */
+    override fun unlockAchievement(id: Int) {
+        if (!gameAttached) return
+        if (!native.raAwardAchievement(id)) report("manual unlock of $id refused: no game, not in the set, or already unlocked")
     }
 
     override fun onLeaderboardEntries(token: Int, aroundUser: Boolean, result: Int, error: String?, bytes: ByteArray?, total: Int) {
@@ -397,7 +390,9 @@ class RaSession(
             resumeProgress?.let { native.raDeserializeProgress(it) }
             resumeProgress = null
         }
-        if (achievementsIdle(cheatsActive || flightActive || expShareActive || levelUpActive || otherVersionActive, shinyOddsActive, coopBattle, wildPinActive)) native.raIdle() else native.raDoFrame()
+        // [PD-BP] achievements never pause: every frame runs, so nothing stops them being
+        // checked and unlocked (upstream idled on cheats and the app's own assist features).
+        native.raDoFrame()
         gameFrames++
         // Debug builds: what rc_client sees, every ~10 s of emulated time.
         if (debug && ++debugFrames >= 600) {
@@ -411,94 +406,27 @@ class RaSession(
         }
     }
 
-    /** Cheats went in or out of the game (emu thread): pauses / resumes, and says so
-     * when the game has a set. */
-    fun setCheatsActive(active: Boolean) {
-        if (active == cheatsActive) return
-        cheatsActive = active
-        _state.update { it.copy(cheatsPaused = active) }
-        if (!ready || !coreAttached) return
-        if ((_state.value.game?.total ?: 0) > 0) emitPopup(cheatsPopup(active))
-    }
+    /** [PD-BP] no-op: upstream paused achievements while cheats were in the game (see the
+     * block comment above); PD-BP keeps them running. Kept as a hook for EmulatorEngine. */
+    fun setCheatsActive(active: Boolean) {}
 
-    fun setShinyOddsActive(active: Boolean) {
-        if (active == shinyOddsActive) return
-        shinyOddsActive = active
-        _state.update { it.copy(shinyOddsPaused = active) }
-        if (!ready || !coreAttached) return
-        if ((_state.value.game?.total ?: 0) > 0) emitPopup(shinyOddsPopup(active))
-    }
+    /** [PD-BP] no-op: upstream paused achievements while SHINY ODDS was raised. */
+    fun setShinyOddsActive(active: Boolean) {}
 
-    fun setExpShareActive(active: Boolean) {
-        if (active == expShareActive) return
-        expShareActive = active
-        _state.update { it.copy(expSharePaused = active) }
-        if (!ready || !coreAttached) return
-        if ((_state.value.game?.total ?: 0) > 0) emitPopup(expSharePopup(active))
-    }
+    /** [PD-BP] no-op: upstream paused achievements while EXP SHARE was on. */
+    fun setExpShareActive(active: Boolean) {}
 
-    private fun expSharePopup(active: Boolean) =
-        if (active) AchievementPopup(AchievementPopup.Kind.NOTICE, tr("EXP SHARE") + ": " + tr("ON"), tr("Achievements are paused while EXP SHARE is on."))
-        else AchievementPopup(AchievementPopup.Kind.NOTICE, tr("EXP SHARE") + ": " + tr("OFF"), tr("Achievements are back on."))
+    /** [PD-BP] no-op: upstream paused achievements while FLIGHT AREA was ANYWHERE. */
+    fun setFlightAnywhere(active: Boolean) {}
 
-    fun setFlightAnywhere(active: Boolean) {
-        if (active == flightActive) return
-        flightActive = active
-        _state.update { it.copy(flightPaused = active) }
-        if (!ready || !coreAttached) return
-        if ((_state.value.game?.total ?: 0) > 0) emitPopup(flightPopup(active))
-    }
+    /** [PD-BP] no-op: upstream paused achievements for the rest of the game after LEVEL UP ALL. */
+    fun setLevelUpUsed(active: Boolean) {}
 
-    private fun flightPopup(active: Boolean) =
-        if (active) AchievementPopup(AchievementPopup.Kind.NOTICE, tr("FLIGHT AREA") + ": " + tr("ANYWHERE"), tr("Achievements are paused while FLIGHT AREA is ANYWHERE."))
-        else AchievementPopup(AchievementPopup.Kind.NOTICE, tr("FLIGHT AREA") + ": " + tr("VISITED"), tr("Achievements are back on."))
+    /** [PD-BP] no-op: upstream paused achievements while a WILD PIN was on. */
+    fun setWildPinActive(active: Boolean) {}
 
-    /** LEVEL UP ALL was used in this game (true), or another game opened (false): pauses / resumes, and says so when the
-     * game has a set. */
-    fun setLevelUpUsed(active: Boolean) {
-        if (active == levelUpActive) return
-        levelUpActive = active
-        _state.update { it.copy(levelUpPaused = active) }
-        if (!ready || !coreAttached || !active) return
-        if ((_state.value.game?.total ?: 0) > 0) emitPopup(levelUpPopup())
-    }
-
-    private fun levelUpPopup() =
-        AchievementPopup(AchievementPopup.Kind.NOTICE, tr("LEVEL UP ALL"), tr("Achievements are paused for the rest of this game."))
-
-    /** WILD PIN went on or off (emu thread, EmulatorEngine): pauses / resumes, and says so when the game has a set. */
-    fun setWildPinActive(active: Boolean) {
-        if (active == wildPinActive) return
-        wildPinActive = active
-        _state.update { it.copy(wildPinPaused = active) }
-        if (!ready || !coreAttached) return
-        if ((_state.value.game?.total ?: 0) > 0) emitPopup(wildPinPopup(active))
-    }
-
-    /** OTHER VERSION went on or off: pauses / resumes, and says so when the game has a set. */
-    fun setOtherVersionActive(active: Boolean) {
-        if (active == otherVersionActive) return
-        otherVersionActive = active
-        _state.update { it.copy(otherVersionPaused = active) }
-        if (!ready || !coreAttached) return
-        if ((_state.value.game?.total ?: 0) > 0) emitPopup(otherVersionPopup(active))
-    }
-
-    private fun otherVersionPopup(active: Boolean) =
-        if (active) AchievementPopup(AchievementPopup.Kind.NOTICE, tr("OTHER VERSION") + ": " + tr("ON"), tr("Achievements are paused while OTHER VERSION is on."))
-        else AchievementPopup(AchievementPopup.Kind.NOTICE, tr("OTHER VERSION") + ": " + tr("OFF"), tr("Achievements are back on."))
-
-    private fun wildPinPopup(active: Boolean) =
-        if (active) AchievementPopup(AchievementPopup.Kind.NOTICE, tr("WILD PIN ON"), tr("Achievements are paused while a WILD PIN is on."))
-        else AchievementPopup(AchievementPopup.Kind.NOTICE, tr("WILD PIN OFF"), tr("Achievements are back on."))
-
-    private fun shinyOddsPopup(active: Boolean) =
-        if (active) AchievementPopup(AchievementPopup.Kind.NOTICE, tr("SHINY ODDS RAISED"), tr("Achievements are paused while SHINY ODDS is raised."))
-        else AchievementPopup(AchievementPopup.Kind.NOTICE, tr("SHINY ODDS NORMAL"), tr("Achievements are back on."))
-
-    private fun cheatsPopup(active: Boolean) =
-        if (active) AchievementPopup(AchievementPopup.Kind.NOTICE, tr("CHEATS ON"), tr("Achievements are paused until every cheat is off."))
-        else AchievementPopup(AchievementPopup.Kind.NOTICE, tr("CHEATS OFF"), tr("Achievements are back on."))
+    /** [PD-BP] no-op: upstream paused achievements while OTHER VERSION was on. */
+    fun setOtherVersionActive(active: Boolean) {}
 
     fun onCoreStopping() {
         if (!ready || !coreAttached) return
@@ -513,10 +441,6 @@ class RaSession(
 
     /** After the core is gone: answers go back to being delivered from the HTTP thread. */
     fun onCoreStopped() {
-        // A WILD PIN ends with its game (only a GBA game services one, so the next GB / DS game would keep the pause).
-        wildPinActive = false
-        otherVersionActive = false
-        _state.update { it.copy(wildPinPaused = false, otherVersionPaused = false) }
         if (!ready) return
         coreAttached = false
         romHash = null
@@ -658,13 +582,6 @@ class RaSession(
                             badgeUrl,
                         ),
                     )
-                    // The game started with cheats on: say why nothing will unlock.
-                    if (cheatsActive) emitPopup(cheatsPopup(true))
-                    if (shinyOddsActive) emitPopup(shinyOddsPopup(true))
-                    if (flightActive) emitPopup(flightPopup(true))
-                    if (wildPinActive) emitPopup(wildPinPopup(true))
-                    if (otherVersionActive) emitPopup(otherVersionPopup(true))
-                    if (levelUpActive) emitPopup(levelUpPopup())
                 }
             }
             // An unknown hash: rc_client still keeps a placeholder game (id 0).
@@ -771,9 +688,6 @@ private suspend fun requestAchievements(agent: String, url: String, post: String
     return RaResponse(response.status.value, response.body<ByteArray>())
 }
 
-/** Whether achievements idle this frame (rc_client_idle: nothing checked or unlocked): any cheat in, SHINY ODDS raised, a
- * co-op battle, or a WILD PIN on. */
-internal fun achievementsIdle(cheats: Boolean, shinyOdds: Boolean, coopBattle: Boolean, wildPin: Boolean): Boolean =
     cheats || shinyOdds || coopBattle || wildPin
 
 /**

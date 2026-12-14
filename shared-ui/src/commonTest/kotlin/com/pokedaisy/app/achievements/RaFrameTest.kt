@@ -22,10 +22,11 @@ class RaFrameTest {
         }
         session.onFrame(FrameWork.REWINDING)
         session.onFrame(FrameWork.ADVANCING) { session.setCheatsActive(false) }
-        assertEquals(listOf("suppression", "pump", "idle", "pump", "evaluate"), native.events)
+        // [PD-BP] achievements never pause: even with cheats on, every frame evaluates.
+        assertEquals(listOf("suppression", "pump", "evaluate", "pump", "evaluate"), native.events)
     }
 
-    @Test fun allExistingGameplaySuppressionsStillPumpAndIdle() {
+    @Test fun allExistingGameplaySuppressionsStillPumpAndRun() {
         val native = RecordingClient()
         val session = session(native)
         val suppressions = listOf(
@@ -38,7 +39,8 @@ class RaFrameTest {
             set(false)
             session.onFrame(FrameWork.ADVANCING)
         }
-        assertEquals(List(suppressions.size) { listOf("pump", "idle", "pump", "evaluate") }.flatten(), native.events)
+        // [PD-BP] none of these pause anything any more: every advancing frame evaluates.
+        assertEquals(List(suppressions.size) { listOf("pump", "evaluate", "pump", "evaluate") }.flatten(), native.events)
     }
 
     @Test fun aNativeFrameFailureStillReachesTheHostErrorHandler() {
@@ -77,6 +79,7 @@ class RaFrameTest {
         override fun raUnloadGame() {}
         override fun raDoFrame() { events += "evaluate" }
         override fun raIdle() { events += "idle" }
+        override fun raAwardAchievement(id: Int): Boolean = false
         override fun raSerializeProgress(): ByteArray? = null
         override fun raDeserializeProgress(data: ByteArray?) {}
         override fun raAchievementList(): ByteArray? = null

@@ -302,7 +302,7 @@ class Prefs(
         p.edit().putString("builtin_cheats_$romKey", names.sorted().joinToString(",")).apply()
 
     /** QUALITY OF LIFE > OTHER VERSION (HeartGold / SoulSilver): the other version's wild Pokémon too (Gen4World.otherVersionSlots,
-     *  pk_nds_field.cpp). Off unless picked; achievements pause while it's on. */
+     *  pk_nds_field.cpp). Off unless picked ([PD-BP] achievements keep running while it's on). */
     var otherVersion: Boolean
         get() = p.getBoolean("other_version", false)
         set(v) = p.edit().putBoolean("other_version", v).apply()

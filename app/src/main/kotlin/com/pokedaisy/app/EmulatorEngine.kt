@@ -2191,7 +2191,7 @@ class EmulatorEngine(
         if (n > 0) Log.i("pokedaisy", "let the game finish its save: $n frames")
     }
 
-    /** Loads [cheatText] into the core (emu thread). Achievements pause while any is in. */
+    /** Loads [cheatText] into the core (emu thread). [PD-BP] achievements keep running while any is in. */
     private fun applyCheats() {
         cheatsDirty = false
         // A DS game: Action Replay DS codes, into melonDS's own engine (cheats.DsCheats).

@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 /**
  * Shared WILD PIN lifecycle controller used by both Android and iOS:
  * - Reads map encounter slots off the UI thread and installs the pin through [GamePlayerLook.selectPin]
- * - Clears the pin automatically when its wild battle begins (holding achievements paused until the battle ends)
+ * - Clears the pin automatically when its wild battle begins ([PD-BP] achievements keep running through it)
  * - Unpins automatically when the player leaves the pinned map
  */
 class GameWildPin(

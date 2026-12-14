@@ -145,7 +145,7 @@ fun LibraryCheatsPage(
     Column(modifier.fillMaxSize()) {
         OptionListWindow(m, Modifier.fillMaxWidth()) {
             GbaText(
-                tr("A cheat can break a save, so the save is backed up every time a game starts (RESTORE BACKUP in its library menu). Achievements pause while a cheat is on."),
+                tr("A cheat can break a save, so the save is backed up every time a game starts (RESTORE BACKUP in its library menu)."),
                 OptionColors.muted, OptionColors.mutedShadow, small, maxLines = Int.MAX_VALUE,
                 modifier = Modifier.padding(horizontal = m.u * 4),
             )

@@ -62,6 +62,9 @@ object IosRaClient : RaClient {
     override fun raDoFrame() = pk_ra_frame()
     override fun raIdle() = pk_ra_idle()
 
+    /** [PD-BP] Manual unlock from the achievements list; false = no game / not in the set / already unlocked. */
+    override fun raAwardAchievement(id: Int) = pk_ra_award_achievement(id.toUInt()) == 1
+
     override fun raSerializeProgress() = allocated { pk_ra_serialize(it) }
     override fun raAchievementList() = allocated { pk_ra_achievement_list(it) }
     override fun raLeaderboardList() = allocated { pk_ra_leaderboard_list(it) }

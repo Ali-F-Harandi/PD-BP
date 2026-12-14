@@ -37,6 +37,8 @@ internal object RaNative : RaClient {
     external override fun raUnloadGame()
     external override fun raDoFrame()
     external override fun raIdle()
+    /** [PD-BP] Manual unlock from the achievements list; false = no game / not in the set / already unlocked. */
+    external override fun raAwardAchievement(id: Int): Boolean
     external override fun raSerializeProgress(): ByteArray?
     external override fun raDeserializeProgress(data: ByteArray?)
     /** The loaded game's achievements, see [parseAchievementList]; null = no game / none. */

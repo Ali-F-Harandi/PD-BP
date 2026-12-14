@@ -84,6 +84,7 @@ class RaProxyRoutingTest {
         override fun raUnloadGame() {}
         override fun raDoFrame() {}
         override fun raIdle() {}
+        override fun raAwardAchievement(id: Int): Boolean = false
         override fun raSerializeProgress(): ByteArray? = null
         override fun raDeserializeProgress(data: ByteArray?) {}
         override fun raAchievementList(): ByteArray? = null

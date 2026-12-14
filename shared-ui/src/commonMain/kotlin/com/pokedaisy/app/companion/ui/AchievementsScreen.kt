@@ -185,6 +185,8 @@ fun AchievementsScreen(
     val game = state.game
     var filter by remember { mutableStateOf(initialFilter) }
     var picking by remember { mutableStateOf(initialPicking) }
+    // [PD-BP] the locked achievement a tap is about to unlock (its UNLOCK confirm below).
+    var unlockAsk by remember { mutableStateOf<Achievement?>(null) }
     var showBoards by remember { mutableStateOf(initialLeaderboards) }
     var openBoard by remember { mutableStateOf(initialBoard) }
     // The achievement a popup opened, marked as the cursor row until the tab is left.
@@ -263,9 +265,9 @@ fun AchievementsScreen(
             else -> AchievementList(
                 state.achievements, game, filter, { picking = true }, m, small, Modifier.weight(1f),
                 onLeaderboards = if (state.leaderboards.isNotEmpty()) ({ showBoards = true }) else null,
-                paused = when { state.cheatsPaused -> tk("PAUSED: CHEATS ON"); state.shinyOddsPaused -> tk("PAUSED: SHINY ODDS"); state.expSharePaused -> tk("PAUSED: EXP SHARE"); state.flightPaused -> tk("PAUSED: FLIGHT AREA"); state.wildPinPaused -> tk("PAUSED: WILD PIN"); state.otherVersionPaused -> tk("PAUSED: OTHER VERSION"); state.levelUpPaused -> tk("PAUSED: LEVEL UP ALL"); else -> null },
                 listState = listState,
                 marked = marked,
+                onUnlock = { a -> unlockAsk = a },
             )
         }
     }
@@ -274,6 +276,18 @@ fun AchievementsScreen(
             tk("FILTER"), AchievementFilter.entries, filter, { tk(it.label) }, m,
             onPick = { filter = it; picking = false },
             onDismiss = { picking = false },
+        )
+    }
+    // [PD-BP] manual unlock (a tap on a locked row): the same award as a triggered unlock.
+    unlockAsk?.let { a ->
+        OptionSelector(
+            tk("UNLOCK ACHIEVEMENT"), listOf(tk("UNLOCK")), tk("UNLOCK"), { it }, m,
+            onPick = {
+                achievements?.unlockAchievement(a.id)
+                unlockAsk = null
+            },
+            onDismiss = { unlockAsk = null },
+            note = a.title,
         )
     }
 }
@@ -289,11 +303,11 @@ private fun AchievementList(
     modifier: Modifier,
     /** Switches to the leaderboards; null = the game has none. */
     onLeaderboards: (() -> Unit)?,
-    /** Why nothing unlocks now (a cheat on, SHINY ODDS raised: RetroAchievements), or null. */
-    paused: String? = null,
     listState: LazyListState = rememberLazyListState(),
     /** The achievement a popup opened: scrolled to and drawn as the cursor row. */
     marked: AchievementFocus? = null,
+    /** [PD-BP] a tap on a locked row asks to unlock it manually. */
+    onUnlock: (Achievement) -> Unit = {},
 ) {
     val shown = list.filter { filter.shows(it) }
     val target = marked?.let { f -> shown.indexOfFirst { it.id == f.id } } ?: -1
@@ -309,7 +323,6 @@ private fun AchievementList(
             modifier = Modifier.fillMaxWidth(),
         ) {
             BackdropText(game.title.orEmpty(), m, Modifier.weight(1f).padding(start = m.u * 4))
-            paused?.let { OptionBadge(it, m) }
             OptionButton(
                 tk(filter.short), small, onClick = onFilter, pixelIcon = PixelIcons.filter,
                 emphasis = filter != AchievementFilter.ALL, contentDescription = tr("FILTER"),
@@ -336,6 +349,7 @@ private fun AchievementList(
                         AchievementRow(
                             a, m, small, divider = i < shown.lastIndex && shown[i + 1].section == a.section,
                             selected = a.id == marked?.id,
+                            onTap = if (!a.unlocked) ({ onUnlock(a) }) else null,
                         )
                     }
                 }
@@ -463,7 +477,11 @@ private fun EntryRow(e: LeaderboardEntry, m: GbaTextMetrics, divider: Boolean) {
 }
 
 @Composable
-private fun AchievementRow(a: Achievement, m: GbaTextMetrics, small: GbaTextMetrics, divider: Boolean, selected: Boolean = false) {
+private fun AchievementRow(
+    a: Achievement, m: GbaTextMetrics, small: GbaTextMetrics, divider: Boolean, selected: Boolean = false,
+    /** [PD-BP] a tap on a locked row (its manual UNLOCK); null on unlocked rows - they don't react. */
+    onTap: (() -> Unit)? = null,
+) {
     val u = m.u
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -472,6 +490,8 @@ private fun AchievementRow(a: Achievement, m: GbaTextMetrics, small: GbaTextMetr
             // A stop for the D-pad, so the list can be walked and scrolled (the companion's window); white while focused.
             .focusRow(selected)
             .then(if (divider) Modifier.drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 4 * u.toPx()) } else Modifier)
+            // [PD-BP] manual unlock: the locked row is tappable (the UNLOCK confirm), like a leaderboard row.
+            .then(if (onTap != null) Modifier.soundClickable(onClick = onTap) else Modifier)
             .padding(horizontal = u * 6, vertical = u * 4),
     ) {
         AchievementBadge(if (a.unlocked) a.badgeUrl else a.lockedBadgeUrl ?: a.badgeUrl, m.lineHeight * 1.8f, dim = !a.unlocked)

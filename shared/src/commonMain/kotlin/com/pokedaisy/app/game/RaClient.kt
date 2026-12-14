@@ -33,6 +33,10 @@ interface RaClient {
     fun raUnloadGame()
     fun raDoFrame()
     fun raIdle()
+    /** [PD-BP] Manually award an achievement of the loaded game (from the achievements list):
+     * the same award, events and server request as a triggered unlock. False = no game, not in
+     * the set, or already unlocked. */
+    fun raAwardAchievement(id: Int): Boolean
     fun raSerializeProgress(): ByteArray?
     fun raDeserializeProgress(data: ByteArray?)
     fun raAchievementList(): ByteArray?

@@ -1,8 +1,8 @@
 diff --git a/include/rc_client.h b/include/rc_client.h
-index dd1538c..2f98cb2 100644
+index dd1538c..abcfbef 100644
 --- a/include/rc_client.h
 +++ b/include/rc_client.h
-@@ -72,6 +72,23 @@ RC_EXPORT void RC_CCONV rc_client_set_hardcore_enabled(rc_client_t* client, int
+@@ -72,6 +72,32 @@ RC_EXPORT void RC_CCONV rc_client_set_hardcore_enabled(rc_client_t* client, int
   */
  RC_EXPORT int RC_CCONV rc_client_get_hardcore_enabled(const rc_client_t* client);
  
@@ -23,11 +23,20 @@ index dd1538c..2f98cb2 100644
 + */
 +RC_EXPORT int RC_CCONV rc_client_ra_get_softcore_as_hardcore(const rc_client_t* client);
 +
++/**
++ * [PD-BP] Manually awards an achievement of the loaded game: the same path as a
++ * triggered unlock (local unlock, unlock event, mastery and session bookkeeping,
++ * the server's award request carrying the softcore-as-hardcore mode). Returns 1
++ * when the achievement was awarded, 0 when no game is loaded, the achievement
++ * isn't in the loaded set or isn't active (already unlocked).
++ */
++RC_EXPORT int RC_CCONV rc_client_ra_award_achievement(rc_client_t* client, uint32_t achievement_id);
++
  /**
   * Sets whether encore mode is enabled (off by default).
   * Evaluated when loading a game. Has no effect while a game is loaded.
 diff --git a/src/rc_client.c b/src/rc_client.c
-index 7a73995..f0f0b4c 100644
+index 7a73995..cd00f73 100644
 --- a/src/rc_client.c
 +++ b/src/rc_client.c
 @@ -91,6 +91,7 @@ static void rc_client_reschedule_callback(rc_client_t* client, rc_client_schedul
@@ -185,7 +194,7 @@ index 7a73995..f0f0b4c 100644
        rc_client_deactivate_leaderboards(client->game, client);
    }
  }
-@@ -6997,6 +7021,61 @@ int rc_client_get_hardcore_enabled(const rc_client_t* client)
+@@ -6997,6 +7021,100 @@ int rc_client_get_hardcore_enabled(const rc_client_t* client)
    return client->state.hardcore;
  }
  
@@ -242,6 +251,45 @@ index 7a73995..f0f0b4c 100644
 +    return 0;
 +
 +  return client->state.softcore_as_hardcore ? 1 : 0;
++}
++
++int rc_client_ra_award_achievement(rc_client_t* client, uint32_t achievement_id)
++{
++  rc_client_achievement_info_t* achievement = NULL;
++  rc_client_subset_info_t* subset;
++  rc_client_subset_info_t* found = NULL;
++
++  if (!client || !client->game)
++    return 0;
++
++  /* find the achievement (and its subset) in the loaded game */
++  rc_mutex_lock(&client->state.mutex);
++  for (subset = client->game->subsets; subset && !achievement; subset = subset->next) {
++    rc_client_achievement_info_t* scan = subset->achievements;
++    rc_client_achievement_info_t* stop = scan + subset->public_.num_achievements;
++    for (; scan < stop; ++scan) {
++      if (scan->public_.id == achievement_id) {
++        achievement = scan;
++        found = subset;
++        break;
++      }
++    }
++  }
++
++  if (achievement && achievement->public_.state == RC_CLIENT_ACHIEVEMENT_STATE_ACTIVE)
++    achievement->pending_events |= RC_CLIENT_ACHIEVEMENT_PENDING_EVENT_TRIGGERED;
++  else
++    achievement = NULL; /* not in the set, or not unlockable now (already unlocked) */
++
++  rc_mutex_unlock(&client->state.mutex);
++
++  if (!achievement)
++    return 0;
++
++  /* the same award, events and bookkeeping as a triggered unlock: the server call
++   * carries the effective mode (rc_client_ra_unlock_hardcore) */
++  rc_client_raise_achievement_events(client, found);
++  return 1;
 +}
 +
  void rc_client_set_unofficial_enabled(rc_client_t* client, int enabled)

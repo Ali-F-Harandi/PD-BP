@@ -1130,7 +1130,7 @@ private fun homeRows(
                 val labels = odds.map(::shinyOddsLabel)
                 select(
                     Selector(tk("SHINY ODDS"), labels, shinyOddsLabel(s.shinyOdds),
-                        note = if (s.shinyOddsPausesAchievements) SHINY_ODDS_NOTE else SHINY_ODDS_CHECKER_NOTE) { l ->
+                        note = SHINY_ODDS_NOTE  // [PD-BP] achievements never pause, so the odds no longer say they do) { l ->
                         s.setShinyOdds(odds[labels.indexOf(l)])
                     },
                 )
@@ -1866,14 +1866,14 @@ fun wildEncountersLabel(percent: Int) = if (percent == 0) tk("OFF") else tk("ON"
 private fun shinyOddsLabel(odds: Int): String =
     if (odds >= com.pokedaisy.app.companion.data.ShinyOdds.NORMAL) tk("NORMAL") else tr("1 IN {0}", odds)
 
-/** SHINY ODDS' pick-list disclaimer: what a save checker may say, and the achievements' pause. */
-private const val SHINY_ODDS_NOTE = "Save checkers may flag these shinies. Achievements pause."
+/** SHINY ODDS' pick-list disclaimer: what a save checker may say. */
+private const val SHINY_ODDS_NOTE = "Save checkers may flag these shinies."
 private const val SHINY_ODDS_CHECKER_NOTE = "Save checkers may flag these shinies."
 
 /** EXP SHARE's pick-list: what the two ways do. */
-private const val EXP_SHARE_NOTE = "SPLIT shares a win's EXP across the party. FULL EXP gives each one all of it. Achievements pause."
-private const val EXP_SHARE_NOTE_GAME = "ON counts your whole party as having fought. This game then shares a win's EXP its own way. Achievements pause."
-private const val EXP_SHARE_NOTE_MODERN = "SPLIT shares a win's EXP across the party. FULL EXP gives each one all of it. MODERN: all of it to those that fought, half to the rest, in one line. Achievements pause."
+private const val EXP_SHARE_NOTE = "SPLIT shares a win's EXP across the party. FULL EXP gives each one all of it."
+private const val EXP_SHARE_NOTE_GAME = "ON counts your whole party as having fought. This game then shares a win's EXP its own way."
+private const val EXP_SHARE_NOTE_MODERN = "SPLIT shares a win's EXP across the party. FULL EXP gives each one all of it. MODERN: all of it to those that fought, half to the rest, in one line."
 
 /** A QoL row's grey line: why it's N/A when the running DS game has it on melonDS only ([CompanionSettings.dsMelonDsOnly]),
  * else [normal]. */

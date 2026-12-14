@@ -1813,7 +1813,7 @@ class SettingsActivity : ComponentActivity() {
         }
         Column(Modifier.fillMaxSize()) {
             Hint(
-                tr("A cheat can break a save, so the save is backed up every time a game starts (RESTORE BACKUP in its library menu). Achievements pause while a cheat is on."),
+                tr("A cheat can break a save, so the save is backed up every time a game starts (RESTORE BACKUP in its library menu)."),
                 m, small,
             )
             OptionListWindow(m, Modifier.fillMaxWidth().weight(1f)) {

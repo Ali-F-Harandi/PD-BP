@@ -362,9 +362,6 @@ open class CompanionScreenshotTest {
     /** RetroAchievements: the set (on the tab bar), signed out, a ROM with no set, and an unlock popup. */
     @Test fun achievements() = achievementsShot(SampleCompanion.achievementsState)
 
-    /** A cheat on: the set's tally stays, with the PAUSED badge by the title. */
-    @Test fun achievementsCheatsPaused() = achievementsShot(SampleCompanion.achievementsState.copy(cheatsPaused = true))
-
     @Test fun achievementsSignedOut() = achievementsShot(com.pokedaisy.app.companion.AchievementsState())
 
     @Test fun achievementsNoSet() = achievementsShot(
