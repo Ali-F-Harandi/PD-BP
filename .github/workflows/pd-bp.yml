@@ -37,18 +37,18 @@ jobs:
             third_party/mgba third_party/rcheevos third_party/melonds \
             third_party/melonds-bananads third_party/dsperate third_party/bananads
 
-      - name: JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Free disk space (the four core builds need every GB the runner has)
+      - name: Free disk space (before setup-java - hostedtoolcache is where it puts its JDK)
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache /usr/local/share/boost
           # The image's NDK isn't the one AGP pins; drop it before ours lands.
           sudo rm -rf /usr/local/lib/android/sdk/ndk/* 2>/dev/null || true
           df -h /
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Gradle (with dependency cache)
         uses: gradle/actions/setup-gradle@v4
