@@ -1,12 +1,6 @@
 package com.pokedaisy.app.companion.ui
 
 import com.pokedaisy.app.companion.data.RomArt
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -102,12 +96,8 @@ internal fun PlayerLookPicker(
     }.value
     // The step the white tile shows (0 standing, 1 / 2 the steps): stand, step, stand, other step.
     val walking = CompanionTweaks[CompanionTweaks.Tweak.PARTY_ICONS_MOVE]
-    val phase = if (walking) {
-        rememberInfiniteTransition(label = "look-walk").animateFloat(
-            0f, 4f, infiniteRepeatable(tween(STEP_MS * 4, easing = LinearEasing), RepeatMode.Restart), label = "look-step",
-        ).value
-    } else 0f
-    val frame = intArrayOf(1, 0, 2, 0)[phase.toInt().coerceIn(0, 3)]
+    val steps by rememberSteps(STEP_MS, walking)
+    val frame = intArrayOf(1, 0, 2, 0)[(steps % 4).toInt()]
     // One scale for every tile, from the largest hero (crops differ: Brendan's hat point is taller).
     val box = sprites.values.flatten().let { all -> IntSize(all.maxOfOrNull { it.width } ?: 16, all.maxOfOrNull { it.height } ?: 32) }
     // Five across: small tiles (the user's call), fewer only when there are fewer heroes.

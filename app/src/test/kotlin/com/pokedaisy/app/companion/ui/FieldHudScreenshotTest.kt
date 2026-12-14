@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.dp
+import com.pokedaisy.app.companion.data.TypeMatchup
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
@@ -35,6 +37,7 @@ import com.pokedaisy.app.companion.FieldHudLook
 import com.pokedaisy.app.companion.FieldHudPart
 import com.pokedaisy.app.companion.FieldHudSize
 import com.pokedaisy.app.companion.FieldHudStyle
+import com.pokedaisy.app.companion.TouchControlsStyle
 import com.pokedaisy.app.companion.data.DecompIconSource
 import com.pokedaisy.app.companion.data.GUIDE_TABLES_FIRERED_REV1
 import com.pokedaisy.app.companion.data.GameKind
@@ -132,6 +135,37 @@ class FieldHudScreenshotTest {
             ),
         )
         com.pokedaisy.app.companion.data.activeAreaMapCrc = 0L
+    }
+
+    // ---- WINGS: the game a size smaller, the room round it filled (WingsRoom) ----
+
+    @Test fun wingsField() = wingsShot(FieldHudStyle(FieldHudLayout.WINGS), snapshot)
+
+    @Test fun wingsFieldWindow() = wingsShot(FieldHudStyle(FieldHudLayout.WINGS, FieldHudLook.WINDOW), snapshot)
+
+    @Test fun wingsBattle() = wingsShot(FieldHudStyle(FieldHudLayout.WINGS), battleSnapshot)
+
+    @Test fun wingsBattleWhiteGlass() = wingsShot(FieldHudStyle(FieldHudLayout.WINGS, FieldHudLook.WHITE_GLASS), battleSnapshot)
+
+    /** WINGS with a DS game's touch controls over the wings (X and Y on the right): the right wing short between their
+     * rows, the minimap as wide as the wing and shorter (a Discord report, 1.7.1-beta.4: shrunk both ways in Boundless
+     * Black 2, it showed one town's icon). */
+    @Test fun wingsFieldDsButtons() = wingsShot(FieldHudStyle(FieldHudLayout.WINGS), snapshot, dsButtons = true)
+
+    private fun wingsShot(style: FieldHudStyle, snap: SnapshotView, dsButtons: Boolean = false) = paparazzi.snapshot {
+        val k = with(LocalDensity.current) { kotlin.math.round(20.dp.toPx() / 16f).toInt() }
+        val box = WingsRoom.gameRect(1920, 1080, 1.5f, WingsRoom.minWingPx(k))!!
+        val rect = Rect(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat())
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            val px = LocalDensity.current
+            FakeGame(Modifier.offset(with(px) { box.left.toDp() }, with(px) { box.top.toDp() })
+                .size(with(px) { box.width.toDp() }, with(px) { box.height.toDp() }))
+            val dp = LocalDensity.current.density
+            val avoid = if (!dsButtons) emptyList() else TouchGeometry.place(TouchControlsStyle(), 1920f, 1080f, dp, false, ds = true)
+                .items.map { Rect(it.left, it.top, it.right, it.bottom) }
+            FieldHud(snap, shown = true, style, wild = wild, frame = rect, avoid = avoid, clockText = { "23:36" })
+            if (dsButtons) TouchControls(TouchControlsStyle(), false, TouchInput(), Modifier.fillMaxSize(), ds = true)
+        }
     }
 
     @Test fun cornersWhiteGlass() = shot(FieldHudStyle(look = FieldHudLook.WHITE_GLASS))
@@ -473,6 +507,23 @@ class FieldHudScreenshotTest {
             location = LocationView("ROUTE 24", "kanto", 0, 0, 0, 0),
             mapType = 3, mapWidth = 40, mapHeight = 60, x = 14, y = 30, playerGender = 0,
         )
+
+        /** A wild battle: the lead out against a foe, its moves' verdicts read. */
+        val battleSnapshot: SnapshotView by lazy {
+            val vs = { label: String, pct: Int -> listOf(com.pokedaisy.app.companion.data.MoveVsFoe("CATERPIE", label, pct)) }
+            val me = party[0].copy(moves = listOf(
+                com.pokedaisy.app.companion.data.MoveView("SCRATCH", "Normal", 31, 40, vs("NEUTRAL 1x", 100), maxPp = 35),
+                com.pokedaisy.app.companion.data.MoveView("GROWL", "Normal", 40, 0, emptyList(), maxPp = 40),
+                com.pokedaisy.app.companion.data.MoveView("EMBER", "Fire", 21, 40, vs("SUPER 2x", 200), maxPp = 25),
+                com.pokedaisy.app.companion.data.MoveView("METAL CLAW", "Steel", 35, 50, vs("RESISTED ½x", 50), maxPp = 35),
+            ))
+            val foe = mon(10, "CATERPIE", 5, 17, 21, "").copy(
+                types = listOf("Bug"),
+                weaknesses = listOf(TypeMatchup("Fire", "2x", 200), TypeMatchup("Flying", "2x", 200), TypeMatchup("Rock", "2x", 200)),
+            )
+            DecompIconSource.get(10)
+            snapshot.copy(inBattle = true, isTrainerBattle = false, battlePlayer = listOf(me), battleOpponent = listOf(foe), playerBattlers = listOf(0))
+        }
 
         fun mon(species: Int, name: String, level: Int, hp: Int, maxHp: Int, status: String) =
             MonView(species, name, level, hp, maxHp, status, emptyList(), spriteAsset("pokemon", species))

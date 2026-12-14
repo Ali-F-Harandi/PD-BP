@@ -86,7 +86,8 @@ fun CustomizeIntro(
  * looks drawn side by side as little libraries, a button under each, and KEEP MY CURRENT LOOK under them. A pick puts the
  * view on at once ([com.pokedaisy.app.companion.ui.theme.AppViews.set], its font with it); any answer marks it asked
  * (Prefs.appViewAsked). SETTINGS > VIEW changes it later, on either screen. Android asks about CUSTOMIZE in its place
- * ([CustomizeIntro]); iOS, which has no wizard yet, still asks this ([LibraryIntroModals]).
+ * ([CustomizeIntro]), and so does iOS where its host passes onCustomize; without one it asks this
+ * ([LibraryIntroModals]).
  */
 @Composable
 fun AppViewIntro(

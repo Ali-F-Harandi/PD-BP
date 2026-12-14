@@ -58,6 +58,19 @@ The game list reads the ROM folder again as soon as you choose it. Save states g
 
 If the drive is not connected, the app cannot read the folder. Connect it and choose the folder again from **SETTINGS**. Changing a folder does not move or delete the games and saves already in the old one; copy them yourself if you want them on the new drive.
 
+## Use the companion on another device
+
+The Xbox build can show the companion in a browser on a phone, tablet or PC on the same network. The page is a second screen: it shows the companion while `WEB COMPANION` is on, whether or not the companion is open on the console, and taps work it without touching the game. Tap the tabs along the bottom to switch pages, and drag a list up or down to scroll it.
+
+1. Open the `START+SELECT` menu and turn on `WEB COMPANION`. The game list's `SETTINGS` has the same row, in the `APP` group.
+2. Note the address, such as `http://192.168.1.20:8422/`.
+3. Open it in a browser on the other device.
+4. That is all: the page is live as soon as the game starts, and it fills the browser window with the companion alone. You do not have to open the companion on the console. The console keeps the game, and a tap on the page works the companion without pressing a game button.
+
+`EXPAND`, `ASPECT` and the `HUD` change the game picture on the console; the page always shows the companion.
+
+The page has no password. Anyone on your network who knows the address can use the companion while it is on, so turn `WEB COMPANION` off when you are done. If the page is blank, start a game.
+
 Your companion settings are kept in a `pokedaisy` folder inside the save folder. When the new save folder has none yet, PokeDaisy copies the old one there, so your settings come along. A save folder that already has its own keeps it.
 
 ## Updating

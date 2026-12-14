@@ -8,9 +8,64 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import com.pokedaisy.app.companion.data.RomRandomizer as Rnd
 import java.io.File
 
 class GameTitlesTest {
+    @Test
+    fun `a randomized game shows the seed its file is named with`() {
+        assertEquals("874812", GameTitleCatalog.seedIn("Pokemon FireRed Randomized (seed 874812)"))
+        assertEquals("42", GameTitleCatalog.seedIn("FireRed randomized Seed_42"))
+        assertEquals(null, GameTitleCatalog.seedIn("Pokemon FireRed Randomized"))
+        assertEquals("Pokémon FireRed (Randomized, seed 874812)", GameTitleCatalog.shown("Pokémon FireRed (Randomized)", "874812"))
+        assertEquals("Pokémon FireRed (Randomized)", GameTitleCatalog.shown("Pokémon FireRed (Randomized)", null))
+        // Not randomized: the seed-looking part of a file name is never added.
+        assertEquals("Pokémon FireRed", GameTitleCatalog.shown("Pokémon FireRed", "874812"))
+    }
+
+    /** What RANDOMIZE makes from a GBA cart is named and supported as that game (every setting on: CHAOS and the rest). */
+    @Test
+    fun `a randomized GBA cart is named and supported as its game`() {
+        val dir = File(com.pokedaisy.app.companion.data.RETAIL_ROM_DIR)
+        val cases = listOf(
+            "Pokemon - FireRed Version (USA, Europe) (Rev 1).gba", "Pokemon - LeafGreen Version (USA, Europe) (Rev 1).gba",
+            "Pokemon - Ruby Version (USA, Europe) (Rev 2).gba", "Pokemon - Emerald Version (USA, Europe).gba",
+        ).filter { File(dir, it).isFile }
+        assumeTrue("no GBA carts here", cases.isNotEmpty())
+        val all = Rnd.Options(
+            Rnd.Starters.RANDOM, Rnd.Wild.RANDOM, true, similarStrength = false, noLegendaries = false, fieldItems = true,
+            trainerItems = true, baseStats = true, learnsets = true, levelScale = 25, gifts = true, evolutions = true, abilities = true,
+            bossTypes = Rnd.BossTypes.RANDOM, rivalStarter = true, easyEvolutions = true, wildItems = true, tmMoves = true, tmLearners = true,
+            toughTrainers = true,
+        )
+        for (name in cases) {
+            val made = Rnd.randomize(File(dir, name).readBytes(), all, 11L)!!
+            val f = File.createTempFile("randomized", ".gba").apply { writeBytes(made); deleteOnExit() }
+            assertTrue(name, GameTitles.randomizedTitle(f, RomIdentity.gameCode(f))?.endsWith("(Randomized)") == true)
+            assertTrue(name, CompanionSupport.isSupported(f))
+        }
+    }
+
+    /** A RANDOMIZE'd Game Boy cart is its console's kind (it was GBA, so the library drew the GBA picture on a Red). */
+    @Test
+    fun `a randomized Game Boy cart is a Game Boy game`() {
+        val dir = File(com.pokedaisy.app.companion.data.RETAIL_ROM_DIR).parentFile
+        val cases = listOf(
+            "gbc/Pokemon - Red Version (USA, Europe) (SGB Enhanced).gb" to RomCategory.GB,
+            "gbc/Pokemon - Crystal Version (USA, Europe) (Rev 1).gbc" to RomCategory.GBC,
+        ).filter { File(dir, it.first).isFile }
+        assumeTrue("no Game Boy carts here", cases.isNotEmpty())
+        for ((name, kind) in cases) {
+            val rom = File(dir, name).readBytes()
+            val made = com.pokedaisy.app.companion.data.GbRandomizer.randomize(rom, com.pokedaisy.app.companion.data.RomRandomizer.Options(), 3L)!!
+            val f = File.createTempFile("randomized", "." + name.substringAfterLast('.')).apply { writeBytes(made); deleteOnExit() }
+            assertEquals(name, kind, GameTitles.categoryOf(f, com.pokedaisy.app.companion.data.GbRandomizer.sha1(made), hashed = true, randomized = true))
+            // Named and supported as the game it came from, not left to NOT SUPPORTED.
+            assertTrue(name, GameTitles.randomizedTitle(f, null)?.endsWith("(Randomized)") == true)
+            assertTrue(name, CompanionSupport.isSupported(f))
+        }
+    }
+
     @Test
     fun `every hack the companion supports has a name`() {
         val missing = TelemetrySampler.SUPPORTED_HACK_SHA1S - GameTitles.BY_SHA1.keys

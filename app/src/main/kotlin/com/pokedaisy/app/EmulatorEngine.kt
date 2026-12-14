@@ -17,6 +17,8 @@ import com.pokedaisy.app.companion.FfMode
 import com.pokedaisy.app.companion.FfMusicMode
 import com.pokedaisy.app.companion.PlaybackPolicy
 import com.pokedaisy.app.companion.PlaybackPolicy.Scene
+import com.pokedaisy.app.companion.coop.speed.SpeedStepChoice
+import com.pokedaisy.app.companion.smartSlows
 import com.pokedaisy.app.companion.data.FfMenuWatch
 import com.pokedaisy.app.companion.data.FfMusicKey
 import com.pokedaisy.app.companion.data.InProcessReader
@@ -75,12 +77,26 @@ class EmulatorEngine(
     @Volatile private var ffToggled = false
     /** A new D-pad direction while FF HOLD is held, off the free field: the next frames run at GAME SPEED (up to
      *  [STEP_FRAMES], or until the direction is let go), so a tap moves a menu's cursor once instead of skipping
-     *  several; held on, FF picks up again. Walking keeps FF ([onField]). Emu thread. */
+     *  several; held on, FF picks up again. Walking keeps FF ([onField]). Only once this run has read the field
+     *  ([fieldSeen]): a game the field read doesn't know (an unsupported ROM, a Game Boy game the field read doesn't cover) is never "on the
+     *  field", and every turn dropped FF HOLD to 1x there (a 1.7.0 report). Emu thread. */
     private var stepFrames = 0
+    private var fieldSeen = false
     private var lastDpad = 0
     @Volatile private var slowmoHeld = false
     val rewindHold = com.pokedaisy.app.game.RewindHold()
-    @Volatile private var speedIdx = 0          // index into SPEED_STEPS
+    /** The speed step (index into SPEED_STEPS) running now and the player's own, which is the one saved per ROM. */
+    private val speedStep = SpeedStepChoice()
+    private val speedIdx: Int get() = speedStep.running
+
+    /** The speed both linked games run at (the game run's [com.pokedaisy.app.companion.coop.speed.CoopSpeedHook], stepped every
+     *  loop turn); null = the player's own rules. */
+    val sharedSpeed: Float? get() = playback.coopSpeed.shared
+    /** [endSharedSpeed] is telling [onFastForwardToggledChanged]: its "off" is the link's, not the player's, so not saved. */
+    @Volatile private var endingSharedSpeed = false
+
+    /** [onFastForwardToggledChanged]'s value is the player's own choice, to save (not while a shared speed rules FF). */
+    val fastForwardChoiceIsPlayers: Boolean get() = sharedSpeed == null && !endingSharedSpeed
 
     /** Cap for hold/toggle fast-forward. 0 = unlimited. (Phase 4: make configurable.) */
     var ffMaxSpeed
@@ -264,6 +280,8 @@ class EmulatorEngine(
      */
     @Volatile
     var onSaveSettled: ((closed: Boolean) -> Unit)? = null
+    /** RetroAchievements as the game closed (before its set is let go): CLOUD SYNC sends them with the save. */
+    @Volatile var achievementsAtStop: com.pokedaisy.app.companion.AchievementsState? = null
     /** How often [onSaveSettled] fires while the game runs (0 = never); the last time it did. */
     @Volatile var saveSettledEveryMs = 0L
     private var saveSettledAt = 0L
@@ -453,11 +471,14 @@ class EmulatorEngine(
         setGameSpeed(PlaybackPolicy.cycleSpeed(gameSpeed))
     }
 
-    /** Current speed-cycle position, for persisting a per-ROM default. */
+    /** Current speed-cycle position (1x after a co-op shared speed ended, whatever the player picked). */
     val speedIndex: Int get() = speedIdx
 
+    /** The player's own speed step, for persisting a per-ROM default: never the 1x a co-op shared speed's end set. */
+    val savedSpeedIndex: Int get() = speedStep.saved
+
     /** Restore a persisted speed index without flashing the HUD. */
-    fun restoreSpeedIndex(i: Int) { speedIdx = i.coerceIn(0, SPEED_STEPS.size - 1); playback.baseSpeed = gameSpeed }
+    fun restoreSpeedIndex(i: Int) { speedStep.pick(i.coerceIn(0, SPEED_STEPS.size - 1)); playback.baseSpeed = gameSpeed }
 
     /** The game speeds the companion's GAME SPEED offers ([speedIndex] picks one), slowest first. */
     val gameSpeeds: List<Float> get() = SPEED_STEPS.sorted()
@@ -468,7 +489,7 @@ class EmulatorEngine(
     /** GAME SPEED: run at [speed] (one of [gameSpeeds]) until another is picked; the HUD says so. */
     fun setGameSpeed(speed: Float) {
         val i = SPEED_STEPS.indexOfFirst { it == speed }.takeIf { it >= 0 } ?: return
-        speedIdx = i
+        speedStep.pick(i)
         announceSpeed()
     }
 
@@ -542,6 +563,7 @@ class EmulatorEngine(
 
     /** The last frame's EXPAND scene ([WideCamera.SCENE_FIELD] ...), -1 without EXPAND. Emu thread. */
     private var wideScene = -1
+    private var gbSceneLogged = Int.MIN_VALUE
 
     /** Emu thread: what's on screen for SCENE SPEEDS, and the field reads' last bits ([MgbaCore.pkFieldState]). */
     private var scene = Scene.FIELD
@@ -669,8 +691,35 @@ class EmulatorEngine(
         }
     }
 
-    /** Shared requested speed; rewind, scenic flight and DS holds remain in effectiveSpeed. */
+    /** The speed asked for: the co-op shared speed while there is one ([sharedSpeed]), else the player's own (GameRuntime.requestedSpeed). */
     private fun requestedSpeed(): Float = playback.requestedSpeed(scene)
+
+    /** Our own SMART would hold this frame at 1x (a menu, the region map, a battle waiting for the player). */
+    private fun localSmartSlows(): Boolean = smartSlows(battleInput.gameState, menuOpen, mapOpen, battleWaiting)
+
+    /**
+     * Co-op shared speed, once a loop turn (also while a hold runs no frame): tells [coopSpeed] whether our SMART slows us,
+     * then takes its speed. A shared speed that ends (link dropped, co-op closed) leaves the player at 1x ([endSharedSpeed]).
+     */
+    private fun stepSharedSpeed() {
+        if (playback.coopSpeed.step(ffMode == FfMode.SMART, requestedSpeed(), localSmartSlows())) endSharedSpeed()
+    }
+
+    /**
+     * The shared speed is over: back to the player's own rules at 1x - FF off (not saved: the player's saved FF stays what
+     * it was before the link), no held FF / slow-mo left over, the speed step at 1x (the saved GAME SPEED stays the player's:
+     * [savedSpeedIndex]). [onFastForwardToggledChanged] still fires so the touch FF button unlights; [fastForwardChoiceIsPlayers]
+     * is false meanwhile, so the activity doesn't save it.
+     */
+    fun endSharedSpeed() {
+        ffHeld = false
+        slowmoHeld = false
+        speedStep.endShared()
+        ffToggled = false
+        playback.baseSpeed = gameSpeed; playback.fastForward = false; playback.slowMotion = false
+        endingSharedSpeed = true
+        try { onFastForwardToggledChanged?.invoke(false) } finally { endingSharedSpeed = false }
+    }
 
     /** What the emulator actually runs at: [requestedSpeed], unless SMART is holding it at 1x for now. */
     private fun effectiveSpeed(): Float {
@@ -682,13 +731,15 @@ class EmulatorEngine(
         val s = requestedSpeed()
         // The scenic FLY: the trip runs faster (it's a show, nothing to steer), FF's own speed when that's faster still.
         if (scenicAirborne) return maxOf(s, SCENIC_SPEED)
-        // A DS game going to its next screen behind the held pictures (dsHold): the same, nothing to see or hear - unless
-        // FF is on, whose music plays through it (muting it cut the FF music and skipped it ahead): FF's speed then, never
-        // SMART's 1x (nothing to steer behind a held picture).
-        if (dsHeld) return if (s > 1f) s else if (dsHeldFast) Float.POSITIVE_INFINITY else s
+        // A DS game going to its next screen behind the held pictures (dsHold): the speed asked for, never SMART's 1x
+        // (nothing to steer behind a held picture). Not flat out at 1x: the game's song ran ahead meanwhile, so the music
+        // jumped on every menu change, with STEADY's copy standing in or not (Discord, 1.7.0: Black on a Retroid Pocket
+        // Nova, HeartGold on an S25+, every DS core on an RP5). At 1x the hold has the game's own speed and sound.
+        if (dsHeld) return s
         // SMART: menus and the region map's cursor can't be steered sped up -
         // 1x while one is up, and FF (still on) picks up again when it closes.
         // A battle runs fast but where it waits for the player (its menus, bag and party).
+        // CO-OP: under a shared speed the partner's SMART slowing their game slows ours too (FF MODE NORMAL included).
         val smart = playback.smartSpeed(s, battleInput.gameState, menuOpen, mapOpen, battleWaiting)
         // A fresh D-pad press under FF HOLD in a menu (stepFrames): one step at the game's own speed.
         return if (stepFrames > 0 && smart > gameSpeed) gameSpeed else smart
@@ -908,6 +959,12 @@ class EmulatorEngine(
         } else slots.loadRetry()
     }
 
+    /** UNDO TURN: the battle back at an earlier turn's menu ([com.pokedaisy.app.companion.GameBattleUndo]). */
+    fun requestUndoTurn() = postToEmu {
+        if (refuseLoad(coopStatesBlocked, isResume = false)) onStateResult?.invoke(Hotkeys.Action.LOAD_STATE, -1, false)
+        else playback.undoTurn()
+    }
+
     fun cycleSlot(delta: Int) {
         val n = (currentSlot + delta).mod(SaveStates.SLOT_MAX - SaveStates.SLOT_MIN + 1)
         currentSlot = n
@@ -994,6 +1051,10 @@ class EmulatorEngine(
     /** GL thread: the game's screen just refreshed (EmulatorView.onVsync). Returns how long the draw may
      * wait for the frame this refresh starts (~60% of a refresh), or 0 when none is due. */
     fun onVsync(): Long {
+        when (vsyncOwner.tick(Thread.currentThread())) {
+            VsyncOwner.IGNORED -> return 0L   // an old game view's GL thread, still drawing: its ticks aren't the screen's
+            VsyncOwner.TOOK_OVER -> Log.i("pokedaisy", "pacing: a new GL thread ticks; the old one's ticks are left out")
+        }
         val now = System.nanoTime()
         val d = now - lastVsyncNanos
         lastVsyncNanos = now
@@ -1049,6 +1110,7 @@ class EmulatorEngine(
         // The last run's queue was cleared when it stopped: a companion sample waiting in it starts over.
         playback.coreStarted()
         onField.value = false
+        fieldSeen = false
         playback.fieldChanged(0)
         SaveBackups.snapshot(save)
         playSave = save
@@ -1066,12 +1128,19 @@ class EmulatorEngine(
         }
         ndsScaleSet = -1
         MgbaCore.pkNdsSetCore(ndsCore)
+        MgbaCore.pkNdsSetLanguage(MgbaCore.dsFirmwareLanguage(com.pokedaisy.app.companion.i18n.L10n.language))
         if (!MgbaCore.pkInit(rom.absolutePath, save.absolutePath)) {
             loadError = "mGBA could not load ${rom.name}"
             gameSession.close()
             running = false
             if (resume != null) onResumeResult?.invoke(false)
             return
+        }
+        // A save the core could only open read-only plays, but nothing the game saves reaches the file (Discord, 1.7.1-beta:
+        // a save folder picked and filled by hand never changed). Say so at the start instead of letting the progress go.
+        if (MgbaCore.pkSaveReadOnly()) {
+            startNotice = tr("Can't write the save to {0}", save.parentFile?.name ?: save.path)
+            Diagnostics.note(Log.WARN, Diagnostics.TAG, "save opened read-only: ${save.name} (folder ${if (save.parentFile?.canWrite() == true) "writable" else "not writable"})")
         }
         vw = MgbaCore.pkVideoWidth()
         vh = MgbaCore.pkVideoHeight()
@@ -1167,6 +1236,7 @@ class EmulatorEngine(
         } finally {
             // A loop that died mid-game mustn't look alive, or leave a suspend for the next start.
             running = false
+            GpuClocks.want(false)
             gameSession.close()
             onField.value = false
             playback.fieldChanged(0)
@@ -1179,6 +1249,7 @@ class EmulatorEngine(
             // RESTART GAME (or another ROM) kept the old song playing over the new one.
             runCatching { onFfMusicChanged?.invoke(null) }
             if (nds) runCatching { MgbaCore.pkNdsMusicStop() }
+            achievementsAtStop = RetroAchievements.state.value
             runCatching { RetroAchievements.onCoreStopping() }
             // The GL thread lets go of the frame buffer before pkDeinit frees it.
             endDsHold()
@@ -1238,8 +1309,6 @@ class EmulatorEngine(
         // audio goes out instead of the game's. Off for the run if a copy ever fails to start (SPED-UP stands in).
         var dsMusicOn = false
         var dsMusicOk = true
-        // A flat-out DS menu change (dsHeldFast, FF off): its own frames unheard, the copy's music instead (musicStep).
-        var holdMusic = false
         var dsMusicBgm = -1
         var dsMusicWait = -1   // game frames since a copy became due (-1: none due)
         var dsMusicState = -1  // pkNdsBgmState when the copy was taken (-1: taken unsettled, after the longest wait)
@@ -1324,11 +1393,13 @@ class EmulatorEngine(
             if (rewindHold.active && !canRewind) rewindHold.revoke()
             if (loopAction(coopStartupPending || CoopGuards.held || pausedByMenu, !running, pendingSave >= 0) != LoopAction.RUN) {
                 wasHeld = true
+                GpuClocks.want(false)   // no frames, so no GPU waits: the GPU may sleep again
                 // Co-op holds the game: no frame, the last picture stays; saves, suspend, sleep and stop still served.
                 gameAudioPaused = true
                 if (!paused) { paused = true; runCatching { track?.pause(); track?.flush() }; framesWritten = 0L }
                 coopBattles?.beforeFrame(input.mask)   // CO-OP BATTLES: its timers and link waits tick while no frame runs
                 coopLock?.onFrame()
+                stepSharedSpeed()
                 servicePending(GameSession.FrameWork.HELD)
                 if (sleeping) synchronized(sleepLock) {
                     while (sleeping && running && pendingSuspend == null) sleepLock.wait(SLEEP_POLL_MS)
@@ -1377,7 +1448,7 @@ class EmulatorEngine(
                     camera.flightZoom = scenicAirborne
                     camera.flying = flightState != MgbaCore.FLIGHT_IDLE
                     wideScene = MgbaCore.pkWideScene()
-                    val win = camera.frame(wideScene)
+                    val win = camera.frame(wideScene, inBattle = MgbaCore.pkWideInBattle(), inMenu = MgbaCore.pkWideInMenu())
                     if (win != null) MgbaCore.pkWideSetView(win.x, win.y, win.w, win.h)
                     else MgbaCore.pkWideSetView(0, 0, 0, 0)
                 } catch (t: Throwable) {
@@ -1390,10 +1461,14 @@ class EmulatorEngine(
             rewinding = rewindHold.active && rewindWanted > 0
             // BOSS RETRY keeps the state it took as the battle began: a rewind within the battle doesn't retake it
             // there, and one back past the battle's start is out of battle at the next sample, which clears it.
-            if (rewinding) playback.cancelFieldActions()
+            if (rewinding) {
+                playback.cancelFieldActions()
+                // UNDO TURN: a rewind leaves the ring's turns in a timeline that's gone.
+                playback.battleUndo.rewound()
+            }
             MgbaCore.pkSetRewinding(rewinding)
             // TURBO A / B: pressed 2 frames, released 2, in game frames - so FF mashes faster too.
-            val reset = if (softResetFrames > 0) { softResetFrames--; SOFT_RESET_KEYS } else 0
+            val reset = if (softResetFrames > 0) { softResetFrames--; if (nds) DS_SOFT_RESET_KEYS else SOFT_RESET_KEYS } else 0
             var keys = input.mask or reset or input.tapMask() or (if ((frame++ / 2) % 2 == 0L) input.turboMask else 0)
             // AUTO-RUN: B flipped while walking on the player's own field (holding it walks) - never in a script, a
             // battle, a menu screen (B leaves it) or on a bike (the Acro Bike's wheelie is B). Nor with A held: the
@@ -1428,7 +1503,7 @@ class EmulatorEngine(
             val dpad = keys and DPAD_BITS
             stepFrames = when {
                 dpad == 0 -> 0
-                dpad and lastDpad.inv() != 0 && ffHeld && !onField.value -> STEP_FRAMES
+                dpad and lastDpad.inv() != 0 && ffHeld && fieldSeen && !onField.value -> STEP_FRAMES
                 else -> (stepFrames - 1).coerceAtLeast(0)
             }
             lastDpad = dpad
@@ -1476,6 +1551,9 @@ class EmulatorEngine(
             // Before the frame is shown: the frame a menu transition starts fading on is never seen.
             if (nds) stepDsHold()
             onFrame?.invoke()
+            // DS RESOLUTION's GPU path waiting on the GPU every frame: full GPU clocks meanwhile (GpuClocks). After the
+            // publish, so a change of the driver's power control never holds up the frame.
+            if (nds) GpuClocks.want(MgbaCore.pkNdsGpuWaits())
             frameCoop?.afterFrame()
             framesRun++
             ticksSinceFrame = 0
@@ -1548,6 +1626,8 @@ class EmulatorEngine(
             if (battleInput.holdFrame || nowMs - lastBattleInputSample >= 66L) {
                 lastBattleInputSample = nowMs
                 runCatching { battle.poll() }
+                // UNDO TURN: a turn's state as its action menu opens (between frames, never in a co-op battle).
+                if (!rewinding) runCatching { playback.battleUndo.service { !CoopGuards.battleActive() && slots.captureTurn(it) } }
             }
         }
 
@@ -1566,6 +1646,11 @@ class EmulatorEngine(
                 if (dsMenuApp.value) dsMenuApp.value = false
             }
             if (wideApplied == WideScreen.OFF || (wideCamera == null && !probeOnly)) wideScene = -1
+            // A bug report's Game Boy field read: the scene each time it changes (NOT NOW and no HUD on the field, beta reports).
+            if (!gba && !nds && wideScene != gbSceneLogged) {
+                gbSceneLogged = wideScene
+                Diagnostics.note(Log.INFO, Diagnostics.TAG, "gb scene $wideScene (EXPAND row ${if (wideApplied == WideScreen.OFF) "none" else if (probeOnly) "probe" else "drawn"})")
+            }
             // A text box or the START menu (the field read's TEXT: controls locked, a window up) isn't the field: EXPAND's
             // scene says so by itself, and without EXPAND (ORIGINAL / STRETCH: the HUD sits on the game's own picture,
             // over those windows - GitHub #1208) the field read does. FREE FLIGHT locks the controls too: not while flying.
@@ -1575,6 +1660,7 @@ class EmulatorEngine(
                 if (gba || nds) fieldScreen && !mapOpen && !textUp else wideScene == WideCamera.SCENE_FIELD,
                 wideScene, battleInput.gameState, battleInput.holdFrame, flying = flying)
             if (onField.value != gameSession.onField) onField.value = gameSession.onField
+            if (gameSession.onField) fieldSeen = true
         }
 
         /** The field read and everything driven from it (scene, look, ride, follower, tint). */
@@ -1597,6 +1683,8 @@ class EmulatorEngine(
                 MgbaCore.pkNdsCpuBoost(ndsCpuBoost)
                 // EXP SHARE (Gen 4 / 5): the native side marks the battle's party and patches FULL EXP's division.
                 MgbaCore.pkNdsExpShare(gameOptions.dsExpShareMode, gameOptions.expSharePartyMask)
+                // LEVEL CAP: the battle's EXP checks, patched natively while its code is loaded.
+                MgbaCore.pkNdsLevelCap(gameOptions.dsLevelCap)
                 // NO HMS NEEDED's hooks: pk_nds_call_hm_free_frame puts them in or takes them out after each frame.
                 MgbaCore.pkNdsHmFree(dsHmFree)
             }
@@ -1638,6 +1726,7 @@ class EmulatorEngine(
             if (gba) playback.stepFollower()
             if (!gba && !nds) stepGbFollower()
             if (gba) coopLock?.onFrame()
+            stepSharedSpeed()
             if (gba) coopPresence?.onFrame(fieldScreen && !mapOpen && !FfMenuWatch.battling &&
                 battleInput.gameState == com.pokedaisy.app.companion.data.BATTLE_INPUT_NONE)
             if (!nds) stepBattleMenuHide()
@@ -1662,11 +1751,9 @@ class EmulatorEngine(
             if (ffClipNotice.changed(clip)) onFfMusicChanged?.invoke(desired)
             val awaitingClip = steady.awaitingClip
             // A DS game: no clips, the copy (above). Like a clip it follows the FF the player asked for, so it
-            // plays straight through SMART's 1x menus. It also plays through a menu change the hold runs flat out
-            // (dsHeldFast: POKéMON or BAG from Black's X menu, both screens changing), which was silent (GitHub #1143);
-            // the game's own sound comes back after it, the song that much further on.
-            holdMusic = dsHeldFast && !ffWanted
-            val dsBgm = if (nds && dsMusicOk && (mode == FfMusicMode.STEADY && ffWanted || holdMusic)) MgbaCore.pkNdsBgm() else -1
+            // plays straight through SMART's 1x menus. A menu change at 1x runs at the game's own speed with its own
+            // sound ([effectiveSpeed]): the copy never stands in for one.
+            val dsBgm = if (nds && dsMusicOk && mode == FfMusicMode.STEADY && ffWanted) MgbaCore.pkNdsBgm() else -1
             if (dsBgm >= 0) {
                 // A copy is due when FF comes on and for each new song: taken once the sound driver has the song
                 // (a few frames on) and it's settled (pkNdsBgmState: no volume fade runs, and its player isn't
@@ -1717,8 +1804,7 @@ class EmulatorEngine(
             // only as SPED-UP (which STEADY falls back to only for a song or ROM it can't
             // render). Slow-mo stays muted.
             val spedUp = speed > 1f && clip == null && !PlaybackPolicy.muteFastAudio(speed, mode) && !awaitingClip && !dsMusicOn
-            // A flat-out hold with no copy to play (DSperate, a copy that failed): silent, as before.
-            wantPaused = rewinding || battleInput.holdFrame || holdMusic && !dsMusicOk ||
+            wantPaused = rewinding || battleInput.holdFrame ||
                 !((speed == 1f && clip == null) || spedUp || dsMusicOn)
         }
 
@@ -1830,7 +1916,7 @@ class EmulatorEngine(
                     queued += w / 2
                     dsMusicFrames += w / 2
                 }
-            } else if (n > 0 && !paused && track != null && !holdMusic) {
+            } else if (n > 0 && !paused && track != null) {
                 // (A flat-out hold's own frames are never heard: the copy's music goes out once it's up.)
                 if (vsyncMode) {
                     // The play head wraps as an unsigned int; the difference doesn't care.
@@ -1924,7 +2010,7 @@ class EmulatorEngine(
             val d = if (now != null && now.size >= 5) LongArray(5) { now[it] - pathLast[it] } else null
             if (now != null && now.size >= 5) pathLast = now.copyOf(5)
             val gpuView = now != null && now.size >= 6 && now[5] != 0L
-            Log.i("pokedaisy", "frames ran=%d drawn=%s plain=%s wide=%s gpu=%s left=%s shown=%s speed=%s ffPerTick=%d hold=%b dsHeld=%b gpuView=%b".format(
+            Diagnostics.note(Log.INFO, "pokedaisy", "frames ran=%d drawn=%s plain=%s wide=%s gpu=%s left=%s shown=%s speed=%s ffPerTick=%d hold=%b dsHeld=%b gpuView=%b".format(
                 ran, if (nds) fpsDrawAsked.toString() else "-",
                 d?.get(1) ?: "-", d?.get(2) ?: "-", d?.get(3) ?: "-", d?.get(4) ?: "-", d?.get(0) ?: "-",
                 speedTag(speed), ffPerTick, battleInput.holdFrame, dsHeld, gpuView,
@@ -1940,7 +2026,7 @@ class EmulatorEngine(
                 com.pokedaisy.app.diag.PictureWatch.flatColor(vw, vh) { buf.get(it) } else null
             val problem = pictureWatch.sample(System.currentTimeMillis(), framesRun, shown, flat) ?: return
             val dump = pictureDump(problem, flat)
-            Log.w("pokedaisy/diag", dump)
+            Diagnostics.note(Log.WARN, Diagnostics.TAG, dump)
             runCatching { onPictureProblem?.invoke(problem, dump) }
         }
 
@@ -2237,7 +2323,9 @@ class EmulatorEngine(
                     retryAlreadyReset = true,
                 )
             },
-            selected = { currentSlot = it }, completed = { action, index, ok -> onStateResult?.invoke(action, index, ok) })
+            selected = { currentSlot = it }, completed = { action, index, ok -> onStateResult?.invoke(action, index, ok) },
+            // UNDO TURN loads only a turn whose save is the file's: the state never writes an older save back.
+            matchesSave = { MgbaCore.pkStateMatchesSave(File(it.toString()).absolutePath) != 0 })
     } }
 
     fun stateSlotList() = slots.list()
@@ -2370,6 +2458,8 @@ class EmulatorEngine(
 
         private const val SOFT_RESET_FRAMES = 10
         private const val SOFT_RESET_KEYS = CoreKey.A or CoreKey.B or CoreKey.SELECT or CoreKey.START
+        /** Gen 4 / 5's soft reset: L + R + SELECT + START (A + B did nothing there: Discord, 2026-12-05). */
+        private const val DS_SOFT_RESET_KEYS = CoreKey.L or CoreKey.R or CoreKey.SELECT or CoreKey.START
 
         /** The GBA's (and Game Boy's) frame rate: 16777216 Hz / 280896 cycles per frame. */
         const val GBA_FPS = FramePacer.FPS
@@ -2385,6 +2475,8 @@ class EmulatorEngine(
         /** GL thread: whether its ticks follow the refresh at all (GitHub #350: the RG DS swaps without waiting for it).
          * One per process, like [vsyncUnreliable]. */
         private val vsyncCheck = VsyncCheck()
+        /** The GL thread whose ticks pace (the newest game view's): two ticking at once read as a screen twice as fast. */
+        private val vsyncOwner = VsyncOwner()
         /** [timerFallback]'s values. */
         const val TIMER_NONE = 0
         const val TIMER_AUDIO = 1

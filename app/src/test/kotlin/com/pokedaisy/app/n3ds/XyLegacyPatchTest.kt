@@ -22,7 +22,7 @@ import org.junit.Test
 class XyLegacyPatchTest {
     private val home = File(System.getProperty("user.home"))
     private val carts = File(home, "Downloads/Game ROMs & Emulation/3ds")
-    private val patches = File(home, "Downloads/roms 2026-11-28")
+    private val patches = File(home, "Downloads/Game ROMs & Emulation/patches/Pokemon X and Y Legacy (v1.0)")
 
     private fun build(patchName: String, cartName: String, titleId: Long, game: String) {
         val zip = File(patches, patchName)

@@ -19,7 +19,7 @@ import okio.Path
  * and the hacks that kept that code (Emerald Legacy's agbcc rebuild, Kaizo, Orange Islands, FireRed Rocket Edition,
  * Ultra Violet, Celia), all get it, and a hack that changed some of them (Ash Gray, Ghost Grey) gets none: it would
  * still use TMs up on the other paths. Radical Red's, Unbound's and SoulGold's TMs never run out by themselves ([BUILT_IN]), nor
- * do Gen 5's (Black).
+ * do Gen 5's (Black). The hacks on pokeemerald-expansion keep the rule as data, a byte a TM ([findNewer]).
  *
  * Patched through [com.pokedaisy.app.MgbaCore.pkRomPatch]: only where the ROM holds the whole site, the file's bytes
  * kept for the Poller's hash and RetroAchievements' (pk_cheats.c).
@@ -31,8 +31,8 @@ object ReusableTms {
         /** What's written where: the GBA's `bhi` made a `b` ([ALWAYS_SKIP]), or a Game Boy cart's own edit ([GbGamePatches]). */
         val branch get() = patchAt ?: (at + BRANCH)
         val value: ByteArray get() = patchValue ?: ALWAYS_SKIP
-        /** Where its call goes: the build's RemoveBagItem. */
-        val calls: Long get() = blTarget(at + 12, expect, 12)
+        /** Where its call goes: the build's RemoveBagItem (0 for a site that isn't that code: [findNewer]'s, a Game Boy cart's). */
+        val calls: Long get() = if (expect.size >= SITE_LEN) blTarget(at + 12, expect, 12) else 0
     }
 
     /** Where the `bhi` sits in a [Site]: after `movs`, `lsls`, `cmp`. */
@@ -87,8 +87,136 @@ object ReusableTms {
             siteAt(rom, o)?.let { sites += it }
             o += 2
         }
-        return sites.takeIf { it.size == want && it.map { s -> s.calls }.distinct().size == 1 } ?: emptyList()
+        return sites.takeIf { it.size == want && it.map { s -> s.calls }.distinct().size == 1 } ?: findNewer(rom)
     }
+
+    /** What [readNewer] finds: the bytes to change, or that the game's TMs already stay ([builtIn]). */
+    class Newer(val sites: List<Site>, val builtIn: Boolean)
+
+    private val NOT_NEWER = Newer(emptyList(), false)
+
+    /** [readNewer]'s sites. */
+    internal fun findNewer(rom: LittleEndianReader): List<Site> = readNewer(rom).sites
+
+    /**
+     * pokeemerald-expansion (1.6 and later, by its RHHEXP block) keeps the rule as data: its party menu removes a taught
+     * TM `if (!GetItemImportance(item))`, and its HMs stay because their record in gItemsInfo says importance 1. So each
+     * TM's record gets the byte the HMs have at that place - the engine's own I_REUSABLE_TMS, one byte a TM, nothing in
+     * its code touched. A TM then also can't be tossed, sold or given to hold, as an HM can't.
+     *
+     * Read from the ROM, nothing per game and no language's words: gItemsInfo from the Game Freak header (0x1C8), its
+     * record size from the first four items' names (all Balls; a name pointer at +0x14, or the name in the record), the
+     * TMs and HMs as the items named two capitals and a number ("TM01", "MT01", "HM01": the TMs are the large group, the
+     * HMs the small one using the TMs' routine), and the byte as the place in a record where every HM holds one value
+     * with importance 1 in its low bits, the Balls hold importance 0 and each TM holds the HMs' value or that value
+     * without the bit. Where some TM lacks the bit at exactly one such place, those TMs are the sites; where none does
+     * anywhere, the hack was built with reusable TMs ([Newer.builtIn]); anything less clear finds nothing.
+     */
+    internal fun readNewer(rom: LittleEndianReader): Newer {
+        val limit = rom.limit()
+        if (limit < 0x400) return NOT_NEWER
+        // The RHHEXP block: "RHHEXP", the version's three bytes, then counts (the items' at +20).
+        val block = (0..0x400 - 24).firstOrNull { o -> RHHEXP.indices.all { rom.get(o + it) == RHHEXP[it] } } ?: return NOT_NEWER
+        val major = rom.get(block + 6).toInt() and 0xFF
+        val minor = rom.get(block + 7).toInt() and 0xFF
+        if (major < 1 || (major == 1 && minor < 6)) return NOT_NEWER
+        val count = rom.getShort(block + 20).toInt() and 0xFFFF
+        val items = (rom.getInt(0x1C8).toLong() and 0xFFFFFFFFL) - ROM_BASE
+        if (count !in 300..2047 || items < 0x400 || items >= limit) return NOT_NEWER
+        val base = items.toInt()
+        fun u8(at: Int) = rom.get(at).toInt() and 0xFF
+        fun word(at: Int) = rom.getInt(at).toLong() and 0xFFFFFFFFL
+        fun romPointer(w: Long) = w in ROM_BASE until ROM_BASE + 0x02000000L
+
+        /** An item's name bytes (up to 24) with [stride] and the name's place: behind a pointer at [off], or in the record. */
+        fun name(k: Int, stride: Int, off: Int, pointer: Boolean): ByteArray? {
+            var at = base + k * stride + off
+            if (at < 0 || at + 4 > limit) return null
+            if (pointer) {
+                val p = word(at) - ROM_BASE
+                if (p < 0 || p >= limit) return null
+                at = p.toInt()
+            }
+            return ByteArray(minOf(24, limit - at)) { rom.get(at + it) }
+        }
+        fun capital(b: Byte) = (b.toInt() and 0xFF) in 0xBB..0xD4
+        fun digit(b: Byte) = (b.toInt() and 0xFF) in 0xA1..0xAA
+        /** A Ball's name in any language: a word or two of letters ending in "Ball" ("Master Ball", "Hyperball"). */
+        fun isBall(n: ByteArray?): Boolean {
+            if (n == null || !capital(n[0])) return false
+            val end = n.indexOf(0xFF.toByte())
+            if (end !in 5..14) return false
+            if ((0 until end).any { val c = n[it].toInt() and 0xFF; c !in 0x00..0x2F && c !in 0xBB..0xEE }) return false
+            val tail = n.copyOfRange(end - 4, end)
+            return BALLS.any { it.contentEquals(tail) }
+        }
+        // The record: the first four items are Balls in every build.
+        var layout: Triple<Int, Int, Boolean>? = null
+        search@ for (pointer in listOf(true, false)) for (stride in 0x28..0x5C step 4) {
+            if (base + count.toLong() * stride > limit) continue
+            for (off in if (pointer) listOf(0x14) else (0..0x20 step 4).toList()) {
+                if ((1..4).all { isBall(name(it, stride, off, pointer)) }) { layout = Triple(stride, off, pointer); break@search }
+            }
+        }
+        val (stride, off, pointer) = layout ?: return NOT_NEWER
+        fun at(k: Int, o: Int) = base + k * stride + o
+        // The machines: two capitals and a number, by their two letters.
+        val groups = LinkedHashMap<Int, ArrayList<Int>>()
+        for (k in 1 until count) {
+            val n = name(k, stride, off, pointer) ?: continue
+            if (n.size < 5 || !capital(n[0]) || !capital(n[1])) continue
+            val d = if (n[2] == SPACE) 3 else 2
+            if (digit(n[d]) && digit(n[d + 1])) groups.getOrPut((n[0].toInt() and 0xFF) shl 8 or (n[1].toInt() and 0xFF)) { ArrayList() } += k
+        }
+        val tmKey = groups.maxByOrNull { it.value.size }?.key ?: return NOT_NEWER
+        val tms = groups.getValue(tmKey)
+        // One routine uses every TM (the record's fieldUseFunc, +8), and most HMs (some hacks use FLY's from the bag).
+        val use = word(at(tms[0], 8))
+        if (tms.size < 8 || use and 1L == 0L || !romPointer(use) || tms.any { word(at(it, 8)) != use }) return NOT_NEWER
+        val hms = groups.filter { (key, g) -> key != tmKey && g.size <= 16 && g.count { word(at(it, 8)) == use } * 2 >= g.size }
+            .values.singleOrNull() ?: return NOT_NEWER
+        // The byte: importance 1 on every HM, 0 on the Balls, and on each TM the HMs' value with or without that bit.
+        val places = (0 until stride).filter { o ->
+            val h = u8(at(hms[0], o))
+            h and 3 == 1 && !romPointer(word(at(hms[0], o and 3.inv()))) && hms.all { u8(at(it, o)) == h } &&
+                tms.all { u8(at(it, o)) or 1 == h } &&
+                u8(at(1, o)).let { b -> b and 3 == 0 && (2..4).all { u8(at(it, o)) == b } }
+        }
+        if (places.isEmpty()) return NOT_NEWER
+        val differing = places.filter { o -> tms.any { u8(at(it, o)) != u8(at(hms[0], o)) } }
+        if (differing.isEmpty()) return Newer(emptyList(), builtIn = true)
+        val place = differing.singleOrNull() ?: return NOT_NEWER
+        val hm = rom.get(at(hms[0], place))
+        val sites = tms.filter { rom.get(at(it, place)) != hm }.map { k ->
+            val a = ROM_BASE + at(k, place)
+            Site(a, byteArrayOf(rom.get(at(k, place))), patchAt = a, patchValue = byteArrayOf(hm))
+        }
+        return if (sites.size <= MAX_TMS) Newer(sites, builtIn = false) else NOT_NEWER
+    }
+
+    private val builtInCache = HashMap<String, Boolean>()
+
+    /** [rom] is a newer-engine hack built with reusable TMs ([Newer.builtIn]): its row reads ON, greyed. Reads the
+     * file's header and item table: off the UI thread; cached per file. */
+    fun alreadyReusable(rom: Path): Boolean {
+        val key = fileKey(rom)
+        synchronized(lock) { builtInCache[key]?.let { return it } }
+        val found = runCatching { withRomFile(rom) { readNewer(FileLittleEndian(it)).builtIn } }.getOrDefault(false)
+        synchronized(lock) { builtInCache[key] = found }
+        return found
+    }
+
+    private const val ROM_BASE = 0x08000000L
+    /** More TMs than the option patches have room for beside the others (pk_cheats.c's PK_MAX_OPTIONS) is no game we know. */
+    private const val MAX_TMS = 200
+    private val RHHEXP = "RHHEXP".encodeToByteArray()
+    // The games' text: capitals from 0xBB, small letters from 0xD5, digits from 0xA1, a space 0x00.
+    private val BALLS = listOf(
+        byteArrayOf(0xBC.toByte(), 0xD5.toByte(), 0xE0.toByte(), 0xE0.toByte()),   // Ball
+        byteArrayOf(0xBC.toByte(), 0xBB.toByte(), 0xC6.toByte(), 0xC6.toByte()),   // BALL
+        byteArrayOf(0xD6.toByte(), 0xD5.toByte(), 0xE0.toByte(), 0xE0.toByte()),   // ball
+    )
+    private const val SPACE = 0x00.toByte()
 
     /** The sites at a game kit's places ([com.pokedaisy.app.companion.kits.KitFeatures]): all of them sites calling one
      * function, else none. */

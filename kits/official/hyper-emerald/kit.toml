@@ -4,14 +4,15 @@
 # its tables moved past Emerald's end (scripts/kit_draft.py against retail Emerald: every pointer in the code agreed)
 # and its own names: 1,200 species to Gen 8, about 900 moves, its items, mixed case. Its two builds players asked for
 # share every table the companion reads (about 513 KB of other differences: text and QoL). The hyper_emerald fixture's
-# README has how the save was made.
+# README has how the save was made. EN+QoL v2.0 (Nn-Exe's patch over bugfix 2) moved most tables and added species: its own
+# build below.
 format = 1
 
 [kit]
 id = 'official.hyper-emerald'
 name = 'Hyper Emerald'
 author = 'PokeDaisy'
-version = 1
+version = 2
 
 [game]
 title = 'Hyper Emerald'
@@ -31,6 +32,48 @@ crc32 = '3c691b99'
 version = '5.7 Lost Artifacts EN+QoL'
 sha1 = '41f30385f69c76dc487dffc3c0d6a1ec2390c69e'
 crc32 = 'e86b3224'
+
+# Lost Artifacts v5.7 EN+QoL v2.0 (Nn-Exe's, 2026-10-24: its .hpatch over bugfix 2). Emerald's RAM as the other builds (every
+# one of its 7,842 RAM pool words is bugfix 2's), but most ROM tables moved to 0x09A...: each found where every pointer of
+# bugfix 2's code sites to the old table now points (gSpeciesNames 131 / 131, gMoveNames 57 / 57, gBaseStats 74 / 74 ...),
+# the rest by scripts/kit_draft.py against retail Emerald. 1,326 species (Paldea's to the Tauros forms), 985 named moves.
+[build.en-qol-2]
+version = '5.7 Lost Artifacts EN+QoL 2.0'
+sha1 = 'fb949e029125f05960bbf14cd244165f56830d6a'
+crc32 = '745964b0'
+
+[build.en-qol-2.config]
+monIconTable = 0x09AD4A00
+monIconPaletteIndices = 0x09AD6000
+
+[build.en-qol-2.config.pokedex]
+entries = 0x09C1EB64
+frontPics = 0x09AC9A00
+palettes = 0x09ACF200
+speciesInfo = 0x09AC0000
+speciesToNational = 0x09AED080
+abilityNames = 0x09A10190
+footprints = 0x09AEB500
+regionalOrder = 0x09AEDB80
+evolutions = 0x09ADA200
+tmhmLearnsets = 0x09AF2300
+
+[build.en-qol-2.config.guideTables]
+learnsets = 0x09AF0D00
+wildHeaders = 0x09E56200
+
+# A build's [names] replaces the kit's whole: gBattleMoves, gItems and the chart stayed where they were.
+[build.en-qol-2.names]
+species = 0x09AD6580
+speciesCount = 1327
+baseStats = 0x09AC0000
+moves = 0x09AB2EC4
+moveCount = 986
+battleMoves = 0x09D86419
+items = 0x08FC2C7C
+itemCount = 900
+typeChart = 0x0831ACE8
+mixedCase = true
 
 [config]
 base = 'emerald'

@@ -10,7 +10,7 @@ sections further down are kept for if the account comes back; nothing runs them 
 | --- | --- | --- |
 | **Fast checks** | every push to `main` (and everywhere CI runs) | translations, game data and every generator's check, the core's C API, the manual and the website (tests + build): a few minutes. `main` gets only these (the owner's call, 2026-11-26): it's merged into just before a release, and the tag runs everything |
 | **CI** | every push to `ci/<name>` (push a branch there to test it before merging), every `v*` tag, a run started from GitLab's Pipelines page | the fast checks, all JVM unit tests, the debug APK, ui-preview's `stress` / docs search / keyed state, the iPad builds (advisory), and every platform below |
-| **Platforms** | also a push to `dev` that changed their files | the Linux x86_64 and AArch64 zips (TrimUI toolchain, QEMU tests), the libretro cores, Windows, 3DS (`.3dsx`, CIA), the co-op relay's tests, the DS-on-Linux experiment (advisory) |
+| **Platforms** | also a push to `dev` that changed their files | the Linux x86_64 and AArch64 zips (TrimUI toolchain, QEMU tests), the libretro cores, Windows, 3DS (`.3dsx`, CIA), the Switch's `pokedaisy.nro` and its Linux twin's test (`linux-static-core`), the co-op relay's tests, the DS-on-Linux experiment (advisory) |
 | **Release** | a `v<versionName>` tag on `main` | checks the tag (on main, = versionName, its notes and the site's latest links in), the ROM-backed tests, the signed APK (arm64 + 32-bit ARM, the key's certificate checked, symbols to Crashlytics), every platform's files, the iOS IPA + AltStore `source.json`, and the source archive, gathered into the **draft**: `stage-files`' artifacts. **PUBLISH** (a manual job, yours) puts it out |
 
 There's no nightly pipeline (the owner's call, 2026-11-26), and merge requests get none of their own: a collaborator's
@@ -28,14 +28,16 @@ make bump V=1.2.0          # versionName 1.2.0, versionCode + 1
 # + its notes at the top of website/src/data/releases.json ("prerelease": true for a beta), and for a release
 #   website/firebase.json's /downloads/latest/ and /releases/latest redirects moved to v1.2.0
 git commit -am "Version 1.2.0" && git push
-make release               # tags v1.2.0 on main and pushes the tag
+make release               # tags v1.2.0 on main and pushes the tag (SWITCH=0: a release without the Switch build)
 ```
 
 Then follow the tag's pipeline on GitLab (**Build > Pipelines**). Everything runs on your Mac, so it takes the Mac for
 a while (about an hour: CI, the ROM tests, every platform). When it's green, the release is a **draft**: the
 `stage-files` job's artifacts (**Browse**) hold `website/release-files/v1.2.0/` with every file
 (`PokeDaisy-1.2.0.apk`, since 1.7.0 the 3DS games' core it downloads, `libpk_n3ds-arm64-<hash>.so.gz`, which must sit beside
-it under this exact tag and name or no 3DS game starts, the six Linux zips, the Windows zip, the 3DS app, CIA and QR code, the source archive, the iOS IPA and AltStore `source.json`) and the `release-files.json` that lists them. Nothing is public yet. Look at them,
+it under this exact tag and name or no 3DS game starts, the six Linux zips, the Windows zip, the 3DS app, CIA and QR code, the Switch's `pokedaisy.nro` (left out by `make release SWITCH=0`: the tag goes up
+with `-o ci.variable="SHIP_SWITCH=false"`, so the `switch` job doesn't run and `stage_files.sh` skips it; the site's
+SWITCH card keeps the newest release that has one), the source archive, the iOS IPA and AltStore `source.json`) and the `release-files.json` that lists them. Nothing is public yet. Look at them,
 then press **PUBLISH** (the `publish` job's play button). It:
 
 1. uploads the files to the R2 bucket `pokedaisy-downloads` (dl.pokedaisy.com, through the Mac's `wrangler` login),
@@ -50,7 +52,7 @@ deploy would show this one without them.
 
 - A version with a suffix (`1.2.0-beta.1`, `1.2.0-rc.1`) is a **pre-release**: the updater offers it only with
   Settings > BETA UPDATES on, its page says BETA, and `/downloads/latest/source.json` stays on the newest stable
-  release (the beta still builds its own `PokeDaisy.ipa` and `/dl/<tag>/source.json`). See "Betas and release candidates".
+  release (the beta's IPA goes only to the beta AltStore source, `/downloads/beta/source.json`, which every publish replaces). See "Betas and release candidates".
 - If a job fails, nothing is published. Fix it on `main`, delete the tag (`git push --delete origin v1.2.0 && git tag -d
   v1.2.0`), and run `make release` again (a pipeline reads `.gitlab-ci.yml` from the tagged commit). A platform job can
   also just be retried from the pipeline page when the failure wasn't the code's.
@@ -62,12 +64,13 @@ deploy would show this one without them.
 
 > [!NOTE]
 > The pipeline's jobs are scripts you can run yourself (`scripts/ci/*.sh`): `android_release.sh` (or `make
-> release-apk symbols`), Linux / Windows / 3DS in Docker (the release skill's recipes, or the scripts in the images
+> release-apk symbols`), Linux / Windows / 3DS / Switch in Docker (the release skill's recipes, or the scripts in the images
 > `.gitlab-ci.yml` names), `source_archive.sh`, `stage_files.sh v<x.y.z>`, then `publish.sh v<x.y.z>` (from the repo,
 > without `CI_JOB_TOKEN` its last step, the GitLab release, fails: make that one on GitLab's **Deploy > Releases**).
 > What the files and pages are:
 > 1. Every file sits in `website/release-files/v<x.y.z>/` (gitignored, never committed): the APK, the Linux,
->    PortMaster, NXRedux and libretro zips, the Windows zip, `pokedaisy.3dsx`, `pokedaisy.cia` and its QR code
+>    PortMaster, NXRedux and libretro zips, the Windows zip, `pokedaisy.nro` (the Switch: `make switch`, which runs
+>    `scripts/ci/switch.sh` in the job's devkitA64 image, the legal rules' link check included), `pokedaisy.3dsx`, `pokedaisy.cia` and its QR code
 >    (`qrencode -s 8 -m 3 -o pokedaisy-cia-qr.png http://dl.pokedaisy.com/v<x.y.z>/pokedaisy.cia`: plain http, since the 3DS can't check Cloudflare's ECDSA certificate), and the source
 >    archive `pokedaisy-<x.y.z>-source.tar.gz` (the tracked files, submodules listed in its `SUBMODULES.txt`). Then
 >    `cd website && node scripts/release-files.mjs v<x.y.z> --upload`: it puts them in the R2 bucket `pokedaisy-downloads`
@@ -92,14 +95,16 @@ deploy would show this one without them.
 
 ### The runners
 
-Every job runs on your Mac, on two runners `scripts/gitlab_setup.sh` registers (GitLab Free's shared runners give
+Every job runs on your Mac, on three runners `scripts/gitlab_setup.sh` registers (GitLab Free's shared runners give
 400 minutes a month, a day of this, and no Mac): **pokedaisy-mac** (the shell executor: the Mac's Android SDK, Java 17,
 Xcode, Node through nvm, the ROMs, the release key) and **pokedaisy-docker** (Docker Desktop: Linux, Windows and 3DS in
-x86_64 images, under Rosetta). Both are **protected runners**: they take jobs only from protected branches and tags
+x86_64 images, under Rosetta), plus **pokedaisy-sim** (a second shell executor for the iOS simulator alone: `ios-launch`
+opens the app `ios-app` built, so a simulator never waits on a build). All are **protected runners**: they take jobs only from protected branches and tags
 (`main`, `dev`, `ci/*`, every tag), which only you can push. And each runs `scripts/gitlab_runner_check.sh` before every
 job (copied to `~/.gitlab-runner/`, out of a job's reach), which refuses anything but `pokedaisy/pokedaisy`'s protected
 refs started by you (`GITLAB_USER_LOGIN`, `POKEDAISY_RUNNER_OWNERS` for more). That's what the ROM runner's job check did
-on GitHub, for both runners now. One job at a time each (`limit = 1`, `concurrent = 2` in `~/.gitlab-runner/config.toml`).
+on GitHub, for every runner now. One job at a time each (`limit = 1`, `concurrent = 3` in `~/.gitlab-runner/config.toml`). Already set up with two:
+run `scripts/gitlab_setup.sh runners` again, which adds the third.
 
 1. `brew install gitlab-runner`, and Docker Desktop with **Use Rosetta for x86_64/amd64 emulation** on (Settings >
    General).
@@ -178,6 +183,48 @@ numbers are real; it's debug-signed, so it installs over a debug build, not a re
 - the 32-bit Galaxy Tab A: a game, tab switches, the touch controls
 - a resume from a state, a Game Boy game, an update over the last release (the library keeps its games)
 
+`make device-check` runs the part a script can on one device: install, the library, our own diagnostic Game Boy ROM
+through `LaunchActivity` (its `fps=` lines, no crash or ANR of ours), eight screen turns, a screenshot of each step and a
+report in `build/device-check/<time>-<serial>/` (`scripts/device_check.py smoke`; `APK=<file>` for another build,
+`ARGS='--rotate 0'` and so on). It never picks a device of your own by itself: with one reachable it stops and asks for
+`SERIAL=<it>` (check no game is open there first) and never uninstalls there.
+
+### Without a device: Google's Developer Device Platform
+
+With no device reachable over adb, `make device-check` rents a real phone or tablet from Google Cloud's
+[Developer Device Platform](https://docs.cloud.google.com/developer-device-platform/overview) (DDP, Preview), reached
+over adb through Google's forwarder, and ends the session when the check is done (also on a failure or Ctrl-C;
+`ARGS=--keep` leaves it up, `python3 scripts/device_check.py release` ends it). `ARGS=--remote` rents one even with a
+device plugged in. Sessions are billed to the project while they run (20 minutes at most by default, `--minutes`).
+It's a stand-in for the list above, not a replacement: no handheld, no second screen, no 120 Hz Thor. It catches a
+build that doesn't install, start or play, and rotation crashes on Samsung's Android.
+
+Setup, once (a Google Cloud project with billing; the `pokedaisy` Firebase project is on Blaze):
+
+```bash
+gcloud components update && gcloud components install beta   # device-run needs a recent gcloud (594 has it, 523 didn't)
+gcloud services enable devicerun.googleapis.com devicestreaming.googleapis.com testing.googleapis.com --project=<project>
+gcloud auth application-default login
+gcloud auth application-default set-quota-project <project>
+git clone --depth 1 https://github.com/google/skills ~/.cache/pokedaisy/google-skills
+cd ~/.cache/pokedaisy/google-skills/skills/cloud/developer-device-platform-basics/scripts && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+```
+
+Your account needs `roles/devicestreaming.admin`, `roles/devicerun.admin` and `roles/serviceusage.serviceUsageConsumer`
+on the project. Then `~/.config/pokedaisy/ddp.env` (never committed; the token is your gcloud login's, asked for on each
+call):
+
+```
+PROJECT=<project>
+# optional: the device, its MODEL code and OS_VERSION (`python3 scripts/device_check.py ddp-list` shows today's catalog
+# and availability); default: a Galaxy Tab S8 Ultra, then a Galaxy Tab S10+, a Pixel Tablet, a Pixel 10
+MODEL=gts8uwifi
+VERSION=33
+```
+
+Only our own diagnostic ROM goes onto a rented device unless you pass `ARGS='--rom <file>'`: a DDP device is Google's,
+not yours, so don't put a game dump there.
+
 **Promoting.** The release is the last rc rebuilt with the version changed and nothing else. If anything
 else has to change, it's another rc. Open #beta-feedback's reports and Crashlytics' crash-free users for the rc
 before you tag the release.
@@ -242,7 +289,7 @@ nor in the zip. It attaches the zip to the draft. If it failed, or on a local re
 gh workflow run windows.yml --ref main -f tag=v1.2.0
 ```
 
-Locally, the same in Fedora with `mingw64-gcc-c++ mingw64-SDL2 mingw64-zlib mingw64-winpthreads-static cmake ninja-build
+Locally, the same in Fedora with `mingw64-gcc-c++ mingw64-SDL2 mingw64-zlib mingw64-zlib-static mingw64-winpthreads-static cmake ninja-build
 git zip`: the workflow's build step, then `windows/package.sh build/win out`.
 
 | File | For |

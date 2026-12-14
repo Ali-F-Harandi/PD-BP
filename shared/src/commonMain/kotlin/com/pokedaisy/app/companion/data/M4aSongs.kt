@@ -19,7 +19,9 @@ package com.pokedaisy.app.companion.data
  * is set and n has one there - the fourth entry, which finds both tables. Its
  * songs get ids with [ALT] set ([number] / [alt] split them for the call).
  * Monomyth's is agbcc's with the table's song headers stored top bit flipped
- * (`eor` 0x80000000 before MPlayStart) - the fifth entry.
+ * (`eor` 0x80000000 before MPlayStart) - the fifth entry. Epsilon Emerald's (gcc) looks the song up through a helper
+ * (`SongEntry *helper(n, &entry)`: the table's entry and its player) and keeps a retail m4aSongNumStart with the old
+ * 333-song table in the ROM, never called: the first entry, whose table is read in the helper its `bl` calls.
  */
 class M4aSongs private constructor(
     val songNumStart: Long,
@@ -46,6 +48,9 @@ class M4aSongs private constructor(
          * header XORed with 0x80000000): up to the `bl`, +6.
          */
         private val SIGNATURES = listOf(
+            // Epsilon Emerald: push; sub sp; n = u16; bl helper(n, sp); MPlayStart(player, entry->header). Before agbcc's,
+            // which its leftover copy would match (Discord, 1.7.1-beta: every song played SPED-UP under STEADY).
+            Signature("00b581b00004000c6946........00990968........01b001bc0047", 4, viaCall = 10, callee = "0004400b..4a"),
             Signature("00b50004074a0849400b401883885900c918890089180a680168101c00f0a2fb", 6),
             Signature("00b5..4b0004400bc018828853009b18..4a9b000168d058........01bc0047", 2),
             Signature("00b5..4a03045b0b9b1899884a005218..4992008858..4a416b914202d11968........01bc0047", 2),
@@ -56,7 +61,12 @@ class M4aSongs private constructor(
             ),
             Signature("00b50004..4a..49400b401883885900c918890089180a680168802000064140101c", 6, headerXor = 0x80000000L),
         )
-        private class Signature(val pattern: String, val tableLdr: Int, val altLdr: Int = -1, val headerXor: Long = 0)
+        /** [viaCall] >= 0: the table load is at [tableLdr] in the function the `bl` at that offset calls, whose code
+         *  starts with [callee]. */
+        private class Signature(
+            val pattern: String, val tableLdr: Int, val altLdr: Int = -1, val headerXor: Long = 0,
+            val viaCall: Int = -1, val callee: String = "",
+        )
         private const val MAX_SONGS = 4096
 
         /** Set on an alternate song's id: m4aSongNumStart's `alt` argument (Heart and Soul's second table). */
@@ -73,9 +83,10 @@ class M4aSongs private constructor(
 
         fun locate(rom: ByteArray): M4aSongs? {
             val (at, sig) = SIGNATURES.firstNotNullOfOrNull { sig ->
-                indexOf(rom, sig.pattern, step = 2).takeIf { it >= 0 }?.let { it to sig }
+                indexOf(rom, sig.pattern, step = 2).takeIf { it >= 0 && (sig.viaCall < 0 || calleeOf(rom, it, sig) != null) }
+                    ?.let { it to sig }
             } ?: return null
-            val table = literal(rom, at, sig.tableLdr) ?: return null
+            val table = literal(rom, if (sig.viaCall < 0) at else calleeOf(rom, at, sig)!!, sig.tableLdr) ?: return null
             val t = (table - ROM).toInt()
             if (t < 0 || t >= rom.size) return null
             val ids = HashMap<Long, Int>()
@@ -107,6 +118,31 @@ class M4aSongs private constructor(
                 if (header - ROM !in ids) { ids[header - ROM] = id; if (u16(rom, e + 8) == MUSIC_PLAYER_BGM) bgm += id }
                 e += 12
             }
+        }
+
+        /** The ROM offset the Thumb `bl` at [fn] + [Signature.viaCall] calls, if its code starts with [Signature.callee]. */
+        private fun calleeOf(rom: ByteArray, fn: Int, sig: Signature): Int? {
+            val at = fn + sig.viaCall
+            if (at + 4 > rom.size) return null
+            val hi = u16(rom, at)
+            val lo = u16(rom, at + 2)
+            if (hi ushr 11 != 0b11110 || lo ushr 11 != 0b11111) return null
+            val off = (((hi and 0x7FF) shl 21) shr 9) or ((lo and 0x7FF) shl 1) // sign-extended 23-bit offset
+            val target = at + 4 + off
+            if (target < 0 || target + sig.callee.length / 2 > rom.size) return null
+            return target.takeIf { indexAt(rom, target, sig.callee) }
+        }
+
+        /** Whether [pattern] ("." = any nibble) is at [i]. */
+        private fun indexAt(hay: ByteArray, i: Int, pattern: String): Boolean {
+            for (k in 0 until pattern.length / 2) {
+                val hiN = pattern[k * 2]
+                val loN = pattern[k * 2 + 1]
+                val b = hay[i + k].toInt() and 0xFF
+                if (hiN != '.' && (b ushr 4) != hiN.digitToInt(16)) return false
+                if (loN != '.' && (b and 0xF) != loN.digitToInt(16)) return false
+            }
+            return true
         }
 
         /** The word a Thumb `ldr rX, [pc, #imm]` at [fn]+[off] loads. */

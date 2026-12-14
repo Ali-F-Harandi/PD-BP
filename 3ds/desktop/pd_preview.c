@@ -20,9 +20,12 @@
 #include "../core/pd_snapshot.h"
 #include "../core/pd_ui.h"
 #include "../core/pd_ui_internal.h"
+#include "../core/pd_achievements.h"
 #include "../core/pd_map.h"
 #include "../core/pd_party_art.h"
 #include "pd_png.h"
+#include "../core/pd_wings.h"
+#include <time.h>
 #include "../../linux/pd_env.h"
 
 #define TOP_W 400
@@ -315,6 +318,54 @@ int main(int argc, char** argv) {
         if (getenv("PD_PREVIEW_THEME")) settings.theme = atoi(getenv("PD_PREVIEW_THEME"));
         pd_look_apply(&game, &settings);
     }
+    // PD_PREVIEW_WINGS=WxH: HUD > LAYOUT's WINGS as the desktop cores draw it on a W x H screen (pd_wings.h): the canvas
+    // with the game's place in grey, the wings and bars round it, shown at the screen's size. One shot, then done.
+    const char* wingsAt = getenv("PD_PREVIEW_WINGS");
+    if (wingsAt) {
+        int sw = 0, sh = 0;
+        struct pd_wings_layout L;
+        const int fw = gbFixture ? 160 : 240, fh = gbFixture ? 144 : 160;
+        if (sscanf(wingsAt, "%dx%d", &sw, &sh) != 2 || !pd_wings_layout(sw, sh, fw, fh, &L)) {
+            printf("wings %s: no room, the normal HUD\n", wingsAt);
+            return 0;
+        }
+        pd_style_enable(true);
+        pd_look_apply(&game, &settings);
+        static uint32_t screen[3840 * 2160], pic[PD_WINGS_MAX_W * PD_WINGS_MAX_H];
+        if ((long) L.w * L.unit > 3840 || (long) L.h * L.unit > 2160) return 1;
+        const int W = L.w * L.unit, H = L.h * L.unit;
+        memset(screen, 0, sizeof(uint32_t) * (size_t) W * H);
+        for (int y = 0; y < L.gameH * L.unit; y++) // the game's place: a grey check
+            for (int x = 0; x < L.gameW * L.unit; x++)
+                screen[(size_t) (L.gameY * L.unit + y) * W + L.gameX * L.unit + x] =
+                    ((x / (8 * L.gameScale * L.unit)) + (y / (8 * L.gameScale * L.unit))) & 1 ? 0x606870 : 0x707880;
+        struct pd_wings_hits hits;
+        struct pd_wings_info info = { true, true, getenv("PD_PREVIEW_WINGS_ARMED") != NULL, 37 };
+        for (int part = 0; part < 4; part++) {
+            const bool bar = part >= 2;
+            if (bar && !L.barH) continue;
+            const int pw = bar ? L.barW : L.sideW, ph = bar ? L.barH : L.sideH;
+            struct pd_canvas wc;
+            pd_canvas_init(&wc, pw, ph, pic);
+            hits.n = 0;
+            if (part == 0) pd_wings_party(&wc, &game, &snap, &hits);
+            else if (part == 1 && snap.inBattle) pd_wings_battle(&wc, &game, &snap, &hits);
+            else if (part == 1) pd_wings_field(&wc, &game, &snap, &info, &hits);
+            else if (part == 2) pd_wings_top(&wc, &game, &snap, (time_t) 1765000000);
+            else pd_wings_bottom(&wc, &game, &snap);
+            const int ox = part == 0 ? L.leftX : part == 1 ? L.rightX : L.barX;
+            const int oy = part < 2 ? L.sideY : part == 2 ? L.topY : L.bottomY;
+            const int k = L.scale * L.unit;
+            for (int y = 0; y < ph * k; y++)
+                for (int x = 0; x < pw * k; x++)
+                    screen[(size_t) (oy * L.unit + y) * W + ox * L.unit + x] = pic[(size_t) (y / k) * pw + x / k];
+        }
+        char path[512];
+        snprintf(path, sizeof(path), "%s/%s-wings-%s.png", out, name, wingsAt);
+        printf("wings %s: canvas %dx%d at %dx, game %dx, wings %dx (%dx%d)%s -> %s\n", wingsAt, L.w, L.h, L.unit, L.gameScale,
+               L.scale, L.sideW, L.sideH, L.barH ? ", bars" : "", path);
+        return pd_png_write(path, W, H, screen) ? 0 : 1;
+    }
     shotUi = &ui;
     pd_ui_update(&ui, &snap);
 
@@ -336,11 +387,16 @@ int main(int argc, char** argv) {
         host.hasButtonRows = true;
         host.hasHud = true;
         host.hasCoreRows = true;
+        host.hasAppPrefs = true; // RESUME GAMES / TIPS: the SDL hosts keep both
+        host.hasLinks = true;    // DISCORD / SEND A BUG REPORT / HELP: the SDL hosts open links
+        settings.autoResume = settings.tips = true;
         host.hasExpand = true;
         host.expandGame = true;
+        host.hasZoomScenes = true;
         host.fieldSupported = true;
         host.hasPerf = true;
         ui.shoulderTabs = true; // the D-pad's own cursor over the list, as in the core
+        ui.handheldParty = true; // the core's native summary, as in libretro
     }
 
     struct preview p = { &ui, &c, &game, &snap, &host, out, name };
@@ -356,7 +412,30 @@ int main(int argc, char** argv) {
         shot(out, name, "pressed", px);
         release(&p);
         shot(out, name, "summary", px);
+        if (has_hit(&p, HIT_SUMMARY_MOVE)) {
+            tap(&p, HIT_SUMMARY_MOVE, 0);
+            shot(out, name, "summary-move", px);
+            tap(&p, HIT_BACK, 0);
+            if (has_hit(&p, HIT_SUMMARY_MOVE + 3)) {
+                tap(&p, HIT_SUMMARY_MOVE + 3, 0);
+                shot(out, name, "summary-move-chart", px);
+                tap(&p, HIT_BACK, 0);
+            }
+        }
         tap(&p, HIT_BACK, 0);
+    }
+
+    // HOME: the desktop cores' house chip (PD_PREVIEW_HOME=1).
+    if (getenv("PD_PREVIEW_HOME")) {
+        static struct pd_achievements ach;
+        ach.available = ach.game_loaded = ach.has_set = 1;
+        host.showHome = true;
+        host.hasStates = true;
+        host.nuzlockeSupported = true;
+        host.achievements = &ach;
+        ui.tab = PD_TAB_HOME;
+        draw(&p);
+        shot(out, name, "home", px);
     }
 
     // BATTLE has a chip only while a battle is on.
@@ -430,10 +509,10 @@ int main(int argc, char** argv) {
     }
     if (host.fullSettings) {
         ui.overlay = PD_OVERLAY_NONE;
-        ui_settings_group(&ui, 6);
+        ui_settings_group(&ui, 7);
         draw(&p);
         shot(out, name, "settings-controls", px);
-        ui_settings_group(&ui, 7);
+        ui_settings_group(&ui, 8);
         draw(&p);
         shot(out, name, "settings-app", px);
         // The rail's cursor: LEFT from the rows, UP to the group above, A opens it.

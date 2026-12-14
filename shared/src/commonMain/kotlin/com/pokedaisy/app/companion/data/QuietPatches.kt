@@ -16,7 +16,8 @@ import okio.Path
  *    poison works as ever.
  *
  * Found by agbcc's code (FireRed / LeafGreen / Emerald / Ruby / Sapphire and the hacks on it); played headless on FireRed
- * rev 1 and Emerald.
+ * rev 1 and Emerald. FIELD POISON also by gcc's ([poisonNewer]: the expansion on the Gen 3 rule, Heart and Soul,
+ * Dreamstone Mysteries, Platinum Emerald).
  */
 object QuietPatches {
     class Found(val beep: InstantText.Patch?, val poison: InstantText.Patch?)
@@ -96,6 +97,49 @@ object QuietPatches {
                     if (poisonSwitch(rom, o)) {
                         if (at >= 0) return null
                         at = o
+                        break
+                    }
+                }
+            }
+            i += 2
+        }
+        if (at < 0) return poisonNewer(rom)
+        return InstantText.Patch(listOf(InstantText.Write(ROM_BASE + at, ByteArray(4) { rom.get(at + it) }, NO_POISON)))
+    }
+
+    /**
+     * gcc's build of the same (pokeemerald-expansion with OW_POISON_DAMAGE below Gen 5, UpdatePoisonStepCounter inlined
+     * into its caller): `ldrb rA, [rA, #0x17]; cmp rA, #MAP_TYPE_SECRET_BASE; beq` (gMapHeader.mapType), the step
+     * counter's `% 4` (`movs rN, #3`), then a branch to `bl DoPoisonFieldEffect; cmp r0, #FLDPSN_FNT; b<cond>`. That `bl`
+     * becomes `movs r0, #0` like agbcc's: no HP lost, no flash, no faint. Exactly one in the ROM, else nothing. Heart and
+     * Soul v2.0.6: 0x08137890 (its source's field_control_avatar.c; walked headless with a poisoned party, docs/ROM_FEATURES.md);
+     * Dreamstone Mysteries 0x08125E4C and Platinum Emerald v0.52.1 0x081058CC (each walked headless the same way).
+     */
+    private fun poisonNewer(rom: LittleEndianReader): InstantText.Patch? {
+        var at = -1
+        var i = 0
+        val end = rom.limit() - 0x40
+        while (i < end) {
+            val h = half(rom, i)
+            // ldrb rA, [rA, #0x17]; cmp rA, #9; beq
+            val ra = h and 7
+            if (h and 0xFFC0 == 0x7DC0 && (h shr 3) and 7 == ra && half(rom, i + 2) == (0x2809 or (ra shl 8)) &&
+                (half(rom, i + 4) and 0xFF00) == 0xD000
+            ) {
+                var mod4 = false
+                for (o in i + 6 until i + 0x30 step 2) {
+                    val x = half(rom, o)
+                    if (x and 0xF8FF == 0x2003) mod4 = true
+                    if (!mod4) continue
+                    val target = when {
+                        x and 0xF800 == 0xE000 -> o + 4 + (((x and 0x7FF) xor 0x400) - 0x400) * 2
+                        x and 0xF000 == 0xD000 && x and 0x0F00 < 0x0E00 -> o + 4 + (((x and 0xFF) xor 0x80) - 0x80) * 2
+                        else -> continue
+                    }
+                    if (target < 0 || target + 8 > rom.limit()) continue
+                    if (blTarget(rom, target) != null && half(rom, target + 4) == 0x2802 && (half(rom, target + 6) and 0xF000) == 0xD000) {
+                        if (at >= 0 && at != target) return null
+                        at = target
                         break
                     }
                 }

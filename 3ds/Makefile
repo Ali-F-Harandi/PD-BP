@@ -27,7 +27,7 @@ test-old3ds:
 	cmake --build $(BUILD)/old3ds-tests -j4
 	ctest --test-dir $(BUILD)/old3ds-tests --output-on-failure
 
-.PHONY: preview library-preview docs-shots test-scroll test-save test-lib-saves 3ds-dev cia test-shiny test-roms test-gbguide test-gbdex test-dex test-font test-card-scale test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
+.PHONY: ds-bench-host preview library-preview docs-shots test-scroll test-save test-lib-saves 3ds-dev cia test-shiny test-roms test-gbguide test-gbdex test-dex test-font test-card-scale test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
 
 $(BUILD)/pd_font_test: core/pd_canvas.c core/pd_canvas.h core/pd_font.h core/pd_font_gen.c test/font_test.c
 	@mkdir -p $(BUILD)
@@ -116,7 +116,8 @@ test-stats: $(BUILD)/pd_stats_test
 
 $(BUILD)/pd_preview: $(CORE_SRC) $(wildcard core/*.h) desktop/pd_preview.c desktop/pd_png.c desktop/pd_png.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) desktop/pd_preview.c desktop/pd_png.c -lm
+	# -Icore: linux/pd_env.h (the host contract the preview draws against) includes core/pd_achievements.h.
+	$(CC) $(CFLAGS) -Icore -o $@ $(CORE_SRC) desktop/pd_preview.c desktop/pd_png.c -lm
 
 # The library on real files (both screens a PNG per page): ROMs and saves are read where they are, never written - the
 # save tools' writes land in build/library-shots/. LIBRARY_ROMS / LIBRARY_SAVES move them.
@@ -227,12 +228,23 @@ PD_APP_VERSION = $(shell sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' ../app/bu
 cia: 3ds
 	tools/make_cia.sh ctr/build/pokedaisy.elf ctr/pokedaisy.cia $(PD_APP_VERSION)
 
-# The dev build: the Wi-Fi link (tools/pdlink.py) and an SD folder of its own. Never a player's build.
+# The DS spike's desktop bench (ds/, docs/plans/3ds-ds-games.md): the dev build's DSperate and benchmark as a Linux tool, in
+# Docker (DSperate embeds its blobs as ELF sections, so not a Mac build). It makes the states the console starts from and
+# the frame hashes the console's are checked against: build/dsbench-linux/pd_dsbench_host.
+ds-bench-host:
+	docker run --rm -v "$(REPO):/repo" -w /repo/3ds debian:bookworm bash -c \
+		"apt-get update -qq && apt-get install -y -qq --no-install-recommends cmake g++ make >/dev/null \
+			&& cmake -S ds -B build/dsbench-linux -DCMAKE_BUILD_TYPE=Release && cmake --build build/dsbench-linux -j$$(nproc)"
+
+# The dev build: the Wi-Fi link (tools/pdlink.py) and an SD folder of its own. Never a player's build. The last step
+# runs without make's job server: devkitARM 16.1's lto1 stopped on it with an internal error (opts-common.cc
+# return_token) at the link; the same link run by hand went through.
 3ds-dev:
 	docker run --rm -v "$(REPO):/repo" -w /repo/3ds/ctr $(DEVKITARM_IMAGE) \
 		bash -c "cmake -S . -B build-dev -DCMAKE_BUILD_TYPE=Release -DPD_DEV=ON \
 			-DCMAKE_TOOLCHAIN_FILE=/repo/third_party/mgba/src/platform/3ds/CMakeToolchain.txt \
-			&& cmake --build build-dev -j$$(nproc) && cp build-dev/pokedaisy.3dsx pokedaisy-dev.3dsx"
+			&& cmake --build build-dev -j$$(nproc) --target mgba pd_armgba pd_gpsp \
+			&& cmake --build build-dev -j1 && cp build-dev/pokedaisy.3dsx pokedaisy-dev.3dsx"
 
 # pd_sim: the real cores (armGBA's interpreter for GBA games, mGBA for Game Boy ones, gpSP's interpreter with
 # PD_SIM_CORE=gpsp), the real ROMs and the app's host logic, no console (desktop/sim/).
@@ -340,6 +352,48 @@ clean:
 	rm -rf $(BUILD) ctr/build ctr/build-dev ctr/pokedaisy.3dsx ctr/pokedaisy.cia ctr/pokedaisy-dev.3dsx
 
 # Optional host capability: the default 3DS settings remain available.
+$(BUILD)/pd_twl_test: core/pd_twl.c core/pd_twl.h test/twl_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ core/pd_twl.c test/twl_test.c
+
+.PHONY: test-twl
+test-twl: $(BUILD)/pd_twl_test
+	$(BUILD)/pd_twl_test
+
+$(BUILD)/pd_ds_save_test: core/pd_save_ds.c core/pd_save_ds.h test/ds_save_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ core/pd_save_ds.c test/ds_save_test.c
+
+.PHONY: test-ds-save
+test-ds-save: $(BUILD)/pd_ds_save_test
+	$(BUILD)/pd_ds_save_test
+
+$(BUILD)/pd_ds_art_test: core/pd_ds_art.c core/pd_ds_art.h core/pd_ds_art_tables.h core/pd_nds.c core/pd_nds.h core/pd_save_ds.c core/pd_save_ds.h core/pd_experience.c core/pd_experience_gen.c core/pd_experience.h desktop/pd_png.c test/ds_art_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -o $@ core/pd_ds_art.c core/pd_nds.c core/pd_save_ds.c core/pd_experience.c core/pd_experience_gen.c desktop/pd_png.c test/ds_art_test.c
+
+.PHONY: test-ds-art
+test-ds-art: $(BUILD)/pd_ds_art_test
+	$(BUILD)/pd_ds_art_test
+
+# PATCH A ROM's BPS reader (pd_bps.c) on hand-built patches: every action, the CRCs, damaged patches refused.
+$(BUILD)/pd_bps_test: core/pd_bps.c core/pd_bps.h test/bps_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ core/pd_bps.c test/bps_test.c
+
+.PHONY: test-bps
+test-bps: $(BUILD)/pd_bps_test
+	$(BUILD)/pd_bps_test
+
+# PAL PARK / POKé TRANSFER's records and the DS companion's live PC moves (pd_ds_save.c), on a save image the test builds.
+$(BUILD)/pd_ds_tools_test: $(CORE_SRC) $(wildcard core/*.h) test/ds_tools_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/ds_tools_test.c -lm
+
+.PHONY: test-ds-tools
+test-ds-tools: $(BUILD)/pd_ds_tools_test
+	$(BUILD)/pd_ds_tools_test
+
 $(BUILD)/pd_host_display_test: $(CORE_SRC) $(wildcard core/*.h) test/host_display_test.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/host_display_test.c -lm

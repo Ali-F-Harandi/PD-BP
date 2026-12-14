@@ -29,7 +29,7 @@ import kotlin.concurrent.Volatile
 // ROM-extracted tables (*Hns.kt / *Lazarus.kt, scripts/gen_expansion_tables.py).
 enum class GameKind { FIRERED, EMERALD, UNBOUND, GAIA, RADICAL_RED, ODYSSEY, HEART_AND_SOUL, LAZARUS, ROWE, EMERALD_ROGUE, AMETHYST, EMERALD_SEAGLASS, CELIA, TMT2, SOULGOLD, YELLOW, GLAZED, IMPERIUM, QUETZAL, ORANGE_ISLANDS, RECHARGED_YELLOW, MARIOMON, SWORD_SHIELD, GS_CHRONICLES, CRYSTAL, CRYSTAL_CLEAR, PRISM,
     GOLD, SILVER, RED, BLUE, ELITE_REDUX, POLISHED_CRYSTAL, PLATINUM, HEARTGOLD, SOULSILVER, TEAM_ROCKET, BLACK, WHITE, BLACK2, WHITE2,
-    WISHES, PURE_RED, PURE_BLUE, DREAMSTONE, MONOMYTH, YELLOW_LEGACY, CRYSTAL_LEGACY, BROWN, GREEN_JP, RHYTHM, OOPS_ALL_EEVEES, CERULEUM, RECORDKEEPERS, GEN3_EVOLVED, HNS_LEGENDS,
+    WISHES, PURE_RED, PURE_BLUE, DREAMSTONE, MONOMYTH, YELLOW_LEGACY, CRYSTAL_LEGACY, BROWN, GREEN_JP, RHYTHM, OOPS_ALL_EEVEES, SUPER_DARK_WORSHIP, CERULEUM, RECORDKEEPERS, GEN3_EVOLVED, HNS_LEGENDS, PISCES, AZOTH, PLATINUM_EMERALD,
     /** A 3DS game (docs/3DS_GAMES_PLAN.md): its companion reads Azahar's memory, PARTY and BAG so far. Y is X's code
      * with its own version's Pokemon ([isXy]: everything else the same). Omega Ruby / Alpha Sapphire run X's engine
      * at their own addresses ([isOras]); Sun / Moon are Gen 7's ([isSm]). */
@@ -42,7 +42,9 @@ enum class GameKind { FIRERED, EMERALD, UNBOUND, GAIA, RADICAL_RED, ODYSSEY, HEA
     /** Pokemon Mystery Dungeon: Explorers of Sky (DS): [readPmdSkyTelemetry], PmdSky*Gen.kt (from the player's cart). */
     PMD_SKY,
     /** Explorers of Time / Darkness (DS, US): Sky's reader at their own addresses ([readPmdTdTelemetry]), PmdTd*Gen.kt. */
-    PMD_TIME, PMD_DARKNESS, CRESTFALL, PETALBURG_DYNASTY, MERCURY }
+    PMD_TIME, PMD_DARKNESS, CRESTFALL, PETALBURG_DYNASTY, MERCURY,
+    /** A pokeemerald-expansion hack with no config of its own, read by itself ([ExpansionAuto]): its names from its ROM. */
+    EXPANSION }
 
 /** A Pokemon Mystery Dungeon game: a rescue team and dungeon floors, not a party and battles. */
 val GameKind?.isPmd: Boolean get() = this == GameKind.PMD_RED || this == GameKind.PMD_SKY || isPmdTd
@@ -67,9 +69,11 @@ val GameKind?.isPcGame: Boolean get() = this == GameKind.ESSENTIALS
 
 /**
  * Games with an auto-run of their own, on by default: holding B walks there, so AUTO-RUN's flip of B walked and B ran
- * (SoulGold's "Autorun" option, Odyssey's L: a player's report, 2026-11-04). Their own switch is the way to change it.
+ * (SoulGold's "Autorun" option, Odyssey's L: a player's report, 2026-11-04; Heart and Soul's and Heart and Soul Legends'
+ * AUTORUN option, beside UNIT SYSTEM: Discord, 1.7.1-beta.4, AUTO-RUN OFF ran and ON walked). Their own switch is the way
+ * to change it.
  */
-val GAMES_WITH_OWN_AUTO_RUN = setOf(GameKind.SOULGOLD, GameKind.ODYSSEY)
+val GAMES_WITH_OWN_AUTO_RUN = setOf(GameKind.SOULGOLD, GameKind.ODYSSEY, GameKind.HEART_AND_SOUL, GameKind.HNS_LEGENDS)
 
 @Volatile
 var activeGame: GameKind = GameKind.FIRERED
@@ -138,6 +142,10 @@ var brownV601 = false
 /** A Gen II Graphics hack (Red V2.0, Yellow V1.1) is running: retail's game, its own art files. Set with [activeGame] by the Poller. */
 @Volatile
 var gen1Gen2Graphics = false
+/** Shin Pokémon Red is running: Red's game, its own art files, a few moves, chart entries and item names of its own. Set with
+ * [activeGame] by the Poller. */
+@Volatile
+var gen1Shin = false
 // Yellow Legacy: Yellow's species, types, items and places (gen_gen1_tables.py checks them), its own moves and chart.
 private inline val yellowLegacy get() = activeGame == GameKind.YELLOW_LEGACY
 // Pokémon Crystal (Game Boy Color): Gen 2's own tables (gen_gen2_tables.py), keyed by National Dex number. Crystal
@@ -327,7 +335,7 @@ var emeraldHack: HackText? = null
 val runningEmeraldHack: HackText? get() = emeraldHack?.takeIf { activeGame == GameKind.EMERALD }
 
 internal val GameKind?.usesMappedExpansion: Boolean
-    get() = this == GameKind.CRESTFALL || this == GameKind.PETALBURG_DYNASTY ||
+    get() = this == GameKind.CRESTFALL || this == GameKind.PETALBURG_DYNASTY || this == GameKind.EXPANSION ||
         (this == GameKind.HEART_AND_SOUL && activeNativeConfig === NATIVE_HEART_AND_SOUL_DE)
 
 internal val mappedExpansionText: HackText? get() = emeraldHack?.takeIf { activeGame.usesMappedExpansion }
@@ -344,6 +352,10 @@ val runningRechargedEmerald: Boolean get() = runningEmeraldHack.let {
 @Volatile
 var randomizedRetail: HackText? = null
 
+/** A cart the library's RANDOMIZE made from LeafGreen, Ruby or Sapphire (read as retail): its item balls' and hidden items'
+ * items for HERE ([RomRandomizer.guide]); null for any other game. FireRed / Emerald's come through [randomizedRetail]. */
+@Volatile var ownRandomizedGuide: Pair<GuideId, RandomizedGuide>? = null
+
 /** The running game is a randomized retail FireRed / Emerald ([randomizedRetail]). */
 val runningRandomized: HackText? get() = randomizedRetail?.takeIf { activeGame == GameKind.FIRERED || activeGame == GameKind.EMERALD }
 
@@ -351,11 +363,20 @@ val runningRandomized: HackText? get() = randomizedRetail?.takeIf { activeGame =
  * may not hold, and checks against retail's data (BULBASAUR's TMs, its evolution) don't apply. */
 val gameRandomized: Boolean get() = runningRandomized != null
 
+/** Whether the running game's species tables (evolutions) may not be retail's: a randomized game ([gameRandomized]) or a
+ * LeafGreen / Ruby / Sapphire the library's RANDOMIZE made ([ownRandomizedGuide]; its EVOLUTIONS move the targets), so the
+ * retail probes (BULBASAUR evolving at 16) don't hold. */
+val speciesTablesRandomized: Boolean get() = gameRandomized || ownRandomizedGuide != null
+
 /** The Emerald hack [cfg] is, or null. */
 fun emeraldHackFor(cfg: NativeConfig?): HackText? = when {
+    cfg === NATIVE_ROYAL_SAPPHIRE -> hackTextRoyalSapphire
     cfg === NATIVE_RECHARGED_EMERALD_V2_2_5 || cfg === NATIVE_RECHARGED_EMERALD_V2_2_8 -> hackTextRechargedEmerald
     cfg === NATIVE_RECHARGED_EMERALD_REBALANCED_V2_2_8 -> hackTextRechargedEmeraldRebalanced
     cfg === NATIVE_EPSILON_EMERALD || cfg === NATIVE_EPSILON_EMERALD_V1_0_3 -> hackTextEpsilonEmerald
+    cfg === NATIVE_EPSILON_EMERALD_V1_0_4 -> hackTextEpsilonEmeraldV1_0_4
+    // v1.0.5's tables are v1.0.4's (gen_epsilon_emerald_tables.py compares them).
+    cfg === NATIVE_EPSILON_EMERALD_V1_0_5 -> hackTextEpsilonEmeraldV1_0_4
     else -> null
 }
 
@@ -392,9 +413,12 @@ private inline val rhythm get() = activeGame == GameKind.RHYTHM
 var rhythmV160 = false
 // Pokémon Oops All Eevees!: Kanto on CFRU, every species an Eevee form (gen_cfru_tables.py oops_all_eevees).
 private inline val oopsAllEevees get() = activeGame == GameKind.OOPS_ALL_EEVEES
+private inline val superDarkWorship get() = activeGame == GameKind.SUPER_DARK_WORSHIP
+private inline val pisces get() = activeGame == GameKind.PISCES
+private inline val azoth get() = activeGame == GameKind.AZOTH
 // CFRU-family hacks with CFRU's own type ids (Fairy = 23, as in Unbound) -
 // checked in each ROM's base stats (CLEFAIRY is 23/23).
-private inline val cfruTypes get() = radicalRed || amethyst || gaia || swordShield || gsChronicles || rhythm || oopsAllEevees
+private inline val cfruTypes get() = radicalRed || amethyst || gaia || swordShield || gsChronicles || rhythm || oopsAllEevees || superDarkWorship || azoth
 // Hacks confirmed to store species as the plain National Dex number (see
 // SpeciesNamesNationalDex.kt) rather than vanilla's internal Gen3 index.
 private inline val nationalDexSpecies get() =
@@ -419,6 +443,7 @@ private inline val ceruleum get() = activeGame == GameKind.CERULEUM
 private inline val recordKeepers get() = activeGame == GameKind.RECORDKEEPERS
 // Pokémon Generation 3 Evolved: pokeemerald-expansion 1.16.3's FireRed build, its own names (gen_expansion_tables.py gen3_evolved).
 private inline val gen3Evolved get() = activeGame == GameKind.GEN3_EVOLVED
+private inline val platinumEmerald get() = activeGame == GameKind.PLATINUM_EMERALD
 private inline val hnsLegends get() = activeGame == GameKind.HNS_LEGENDS
 // Pokémon Dreamstone Mysteries: its own species / moves / items / types / map sections (gen_expansion_tables.py dreamstone).
 private inline val dreamstone get() = activeGame == GameKind.DREAMSTONE
@@ -474,6 +499,9 @@ val activeSpeciesNames: Map<Int, String> get() = localText?.species ?: when {
     rhythm && rhythmV160 -> speciesNamesRhythmV160
     rhythm -> speciesNamesRhythm
     oopsAllEevees -> speciesNamesOopsAllEevees
+    superDarkWorship -> speciesNamesSuperDarkWorship
+    azoth -> speciesNamesAzoth
+    pisces -> speciesNamesPisces
     rechargedYellow -> speciesNamesRechargedYellow
     mariomon -> if (mariomonV13) speciesNamesMariomonV13 else speciesNamesMariomon
     eliteRedux -> if (eliteRedux265_3) speciesNamesEliteRedux265_3 else speciesNamesEliteRedux
@@ -482,6 +510,7 @@ val activeSpeciesNames: Map<Int, String> get() = localText?.species ?: when {
     ceruleum -> speciesNamesCeruleum
     recordKeepers -> speciesNamesRecordKeepers
     gen3Evolved -> speciesNamesGen3Evolved
+    platinumEmerald -> speciesNamesPlatinumEmerald
     hnsLegends -> speciesNamesHnsLegends
     dreamstone -> speciesNamesDreamstone
     monomyth -> speciesNamesMonomyth
@@ -502,6 +531,7 @@ val activeMoveData: Map<Int, MoveInfo> get() = localText?.moveData ?: when {
     pureRgb -> moveDataPureRgb
     brown -> if (brownV601) moveDataBrownV601 else moveDataBrown
     yellowLegacy -> moveDataYellowLegacy
+    redBlue && gen1Shin -> moveDataShinRed
     yellow -> moveDataYellow
     polished -> if (faithful) moveDataPolishedCrystalFaithful else moveDataPolishedCrystal
     prism -> moveDataPrism
@@ -526,6 +556,9 @@ val activeMoveData: Map<Int, MoveInfo> get() = localText?.moveData ?: when {
     gsChronicles -> moveDataGsChronicles
     rhythm -> moveDataRhythm
     oopsAllEevees -> moveDataOopsAllEevees
+    superDarkWorship -> moveDataSuperDarkWorship
+    azoth -> moveDataAzoth
+    pisces -> moveDataPisces
     rechargedYellow -> moveDataRechargedYellow
     mariomon -> if (mariomonV13) moveDataMariomonV13 else moveDataMariomon
     amethyst -> moveDataAmethyst   // both versions' (GitHub #96: past Gen 3's 354 they read "Move#N")
@@ -536,6 +569,7 @@ val activeMoveData: Map<Int, MoveInfo> get() = localText?.moveData ?: when {
     ceruleum -> moveDataCeruleum
     recordKeepers -> moveDataRecordKeepers
     gen3Evolved -> moveDataGen3Evolved
+    platinumEmerald -> moveDataPlatinumEmerald
     hnsLegends -> moveDataHnsLegends
     dreamstone -> moveDataDreamstone
     monomyth -> if (monomythV1_2) moveDataMonomythV1_2 else moveDataMonomyth
@@ -551,6 +585,7 @@ val activeItemNames: Map<Int, String> get() = localText?.items ?: when {
     platinum -> NdsArt.names?.itemsMerged(false) ?: itemNamesPlatinum
     pureRgb -> itemNamesPureRgb
     brown -> if (brownV601) itemNamesBrownV601 else itemNamesBrown
+    redBlue && gen1Shin -> itemNamesShinRed
     yellow -> itemNamesYellow
     polished -> if (faithful) itemNamesPolishedCrystalFaithful else itemNamesPolishedCrystal
     prism -> itemNamesPrism
@@ -564,7 +599,7 @@ val activeItemNames: Map<Int, String> get() = localText?.items ?: when {
     celia -> itemNamesCelia
     tmt2 -> itemNamesTmt2
     activeGame.usesMappedExpansion -> mappedExpansionText?.items.orEmpty()
-    hns -> itemNamesHns
+    hns -> if (runningHasep != null) itemNamesHasep else itemNamesHns
     lazarus -> itemNamesLazarus
     soulGold -> if (soulGoldV12) itemNamesSoulGoldV12 else itemNamesSoulGold
     rogue -> itemNamesRogue
@@ -578,6 +613,9 @@ val activeItemNames: Map<Int, String> get() = localText?.items ?: when {
     gsChronicles -> itemNamesGsChronicles
     rhythm -> itemNamesRhythm
     oopsAllEevees -> itemNamesOopsAllEevees
+    superDarkWorship -> itemNamesSuperDarkWorship
+    azoth -> itemNamesAzoth
+    pisces -> itemNamesPisces
     rechargedYellow -> itemNamesRechargedYellow
     mariomon -> itemNamesMariomon
     eliteRedux -> if (eliteRedux265_3) itemNamesEliteRedux265_3 else itemNamesEliteRedux
@@ -586,6 +624,7 @@ val activeItemNames: Map<Int, String> get() = localText?.items ?: when {
     ceruleum -> itemNamesCeruleum
     recordKeepers -> itemNamesRecordKeepers
     gen3Evolved -> itemNamesGen3Evolved
+    platinumEmerald -> itemNamesPlatinumEmerald
     hnsLegends -> itemNamesHnsLegends
     dreamstone -> itemNamesDreamstone
     monomyth -> itemNamesMonomyth
@@ -628,6 +667,9 @@ val activeSpeciesTypeData: Map<Int, SpeciesTypes> get() = when {
     rhythm && rhythmV160 -> speciesTypeDataRhythmV160
     rhythm -> speciesTypeDataRhythm
     oopsAllEevees -> speciesTypeDataOopsAllEevees
+    superDarkWorship -> speciesTypeDataSuperDarkWorship
+    azoth -> speciesTypeDataAzoth
+    pisces -> speciesTypeDataPisces
     mariomon -> if (mariomonV13) speciesTypeDataMariomonV13 else speciesTypeDataMariomon
     emeraldLegacy -> speciesTypeDataEmeraldLegacy
     eliteRedux -> if (eliteRedux265_3) speciesTypeDataEliteRedux265_3 else speciesTypeDataEliteRedux
@@ -636,6 +678,7 @@ val activeSpeciesTypeData: Map<Int, SpeciesTypes> get() = when {
     ceruleum -> speciesTypeDataCeruleum
     recordKeepers -> speciesTypeDataRecordKeepers
     gen3Evolved -> speciesTypeDataGen3Evolved
+    platinumEmerald -> speciesTypeDataPlatinumEmerald
     hnsLegends -> speciesTypeDataHnsLegends
     dreamstone -> speciesTypeDataDreamstone
     monomyth -> speciesTypeDataMonomyth
@@ -654,6 +697,8 @@ val activeTypeEffectiveness: Map<Int, Int> get() = when {
     mercury -> emptyMap() // The cartridge's active matchup table has not been mapped.
     // A PC fan game: the chart its own data sends.
     pcGame -> PcGameTypes.chart
+    // A 3DS game: Gen 6's chart, from its session.
+    activeGame.isN3ds && OwnTypeChart.names.isNotEmpty() -> OwnTypeChart.chart
     // Origin HeartGold: Gen 6's chart, Fairy as 9, read from its cart.
     origin -> OriginHeartGold.data?.typeChart ?: typeEffectivenessGlazed
     heartfelt -> HeartfeltGold.data?.typeChart ?: typeEffectivenessGlazed
@@ -664,6 +709,7 @@ val activeTypeEffectiveness: Map<Int, Int> get() = when {
     pureRgb -> typeEffectivenessPureRgb
     brown -> typeEffectivenessBrown
     yellowLegacy -> typeEffectivenessYellowLegacy
+    redBlue && gen1Shin -> typeEffectivenessShinRed
     yellow -> typeEffectivenessYellow
     polished -> typeEffectivenessPolishedCrystal
     prism -> typeEffectivenessPrism
@@ -683,11 +729,13 @@ val activeTypeEffectiveness: Map<Int, Int> get() = when {
     rowe -> typeEffectivenessRowe
     orangeIslands -> typeEffectivenessOrangeIslands
     mariomon -> typeEffectivenessMariomon
+    pisces -> typeEffectivenessPisces
     eliteRedux -> typeEffectivenessEliteRedux
     teamRocket -> if (teamRocketV3) typeEffectivenessTeamRocketV3 else typeEffectivenessTeamRocket
     wishes -> typeEffectivenessWishes
     ceruleum -> typeEffectivenessCeruleum
     recordKeepers -> typeEffectivenessRecordKeepers
+    platinumEmerald -> typeEffectivenessPlatinumEmerald
     gen3Evolved || activeGame.usesMappedExpansion -> typeEffectivenessGen3Evolved
     hnsLegends -> typeEffectivenessHnsLegends
     dreamstone -> typeEffectivenessDreamstone
@@ -697,6 +745,7 @@ val activeTypeEffectiveness: Map<Int, Int> get() = when {
 }
 val activeTypeNames: Map<Int, String> get() = when {
     pcGame -> PcGameTypes.names
+    activeGame.isN3ds && OwnTypeChart.names.isNotEmpty() -> OwnTypeChart.names
     origin -> OriginHeartGold.typeNames
     heartfelt -> HeartfeltGold.typeNames
     renegade -> RenegadePlatinum.typeNames
@@ -704,6 +753,7 @@ val activeTypeNames: Map<Int, String> get() = when {
     pureRgb -> typeNamesPureRgb
     brown -> typeNamesBrown
     yellowLegacy -> typeNamesYellowLegacy
+    redBlue && gen1Shin -> typeNamesShinRed
     yellow -> typeNamesYellow
     polished -> typeNamesPolishedCrystal
     prism -> typeNamesPrism
@@ -723,11 +773,13 @@ val activeTypeNames: Map<Int, String> get() = when {
     rowe -> typeNamesRowe
     orangeIslands -> typeNamesOrangeIslands
     mariomon -> typeNamesMariomon
+    pisces -> typeNamesPisces
     eliteRedux -> typeNamesEliteRedux
     teamRocket -> if (teamRocketV3) typeNamesTeamRocketV3 else typeNamesTeamRocket
     wishes -> typeNamesWishes
     ceruleum -> typeNamesCeruleum
     recordKeepers -> typeNamesRecordKeepers
+    platinumEmerald -> typeNamesPlatinumEmerald
     gen3Evolved || activeGame.usesMappedExpansion -> typeNamesGen3Evolved
     hnsLegends -> typeNamesHnsLegends
     dreamstone -> typeNamesDreamstone
@@ -767,6 +819,9 @@ val activeMapSecData: Map<Int, MapSecInfo> get() = localText?.mapSecData ?: when
     gsChronicles -> mapSecDataGsChronicles
     rhythm -> mapSecDataRhythm
     oopsAllEevees -> mapSecDataOopsAllEevees
+    superDarkWorship -> mapSecDataSuperDarkWorship
+    azoth -> mapSecDataAzoth
+    pisces -> mapSecDataPisces
     rechargedYellow -> mapSecDataRechargedYellow
     mariomon -> if (mariomonV13) mapSecDataMariomonV13 else mapSecDataMariomon
     // Emerald's Hoenn sections and rects (and its own few past them), on Emerald's map.
@@ -778,6 +833,7 @@ val activeMapSecData: Map<Int, MapSecInfo> get() = localText?.mapSecData ?: when
     ceruleum -> mapSecDataCeruleum
     recordKeepers -> mapSecDataRecordKeepers
     gen3Evolved -> mapSecDataGen3Evolved
+    platinumEmerald -> mapSecDataPlatinumEmerald
     hnsLegends -> mapSecDataHnsLegends
     // Its own Cormoria sections (and Emerald's leftovers, off the map), on its own region map.
     dreamstone -> mapSecDataDreamstone
@@ -874,6 +930,7 @@ private val regionMapImagesRechargedEmerald = arrayOf("recharged_emerald")
 val activeRegionMapImages: Array<String> get() = when {
     mercury || activeGame.usesMappedExpansion -> emptyArray()
     redBlue && gen1Gen2Graphics -> arrayOf(Gen1Art.RED_GEN2_GRAPHICS_TOWN_MAP_NAME)
+    redBlue && gen1Shin -> arrayOf(Gen1Art.SHIN_RED_TOWN_MAP_NAME)
     redBlue -> arrayOf(Gen1Art.RED_BLUE_TOWN_MAP_NAME)   // Red's / Blue's town map, in their own colours (Gen1Art)
     greenJp -> arrayOf(Gen1Art.GREEN_TOWN_MAP_NAME)   // Green's own, from its ROM (Gen1Art)
     brown -> arrayOf(Gen1Art.BROWN_TOWN_MAP_NAME)   // Rijon's, from its ROM (Gen1Art)
@@ -904,7 +961,7 @@ val activeRegionMapImages: Array<String> get() = when {
     // Its own world map (Emerald's region_map.c, its art: RomArt's MM_REGION_*), the same in every release.
     mariomon -> regionMapImagesMariomon
     // Their own maps (the Orange Archipelago, Galar), drawn from the ROM (RomRegionMap) - none bundled.
-    orangeIslands || swordShield || gsChronicles || rhythm || oopsAllEevees || frHack?.ownRegionMap == true -> emptyArray()
+    orangeIslands || swordShield || gsChronicles || rhythm || oopsAllEevees || superDarkWorship || azoth || frHack?.ownRegionMap == true -> emptyArray()
     // Team Rocket Edition: Dragonsden's Kanto / Sevii / Johto maps aren't read yet in v1.5 - the MAP tab names the place;
     // the 2026 rebuild's seven are drawn from its ROM (RomArt's TR3_*).
     teamRocket -> if (teamRocketV3) regionMapImagesTeamRocketV3 else emptyArray()
@@ -914,6 +971,8 @@ val activeRegionMapImages: Array<String> get() = when {
     ceruleum -> emptyArray()
     recordKeepers -> emptyArray()
     gen3Evolved -> emptyArray()
+    platinumEmerald -> emptyArray()
+    pisces -> emptyArray()
     // Heart and Soul Legends keeps HnS's Johto + Kanto map, rebuilt from its ROM (RomArt's HNS_REGION_*).
     hnsLegends -> regionMapImagesHnsLegends
     // Dreamstone Mysteries' Cormoria map, rebuilt from its ROM (RomArt's DSM_REGION_*).
@@ -931,6 +990,7 @@ val activeRegionMapImages: Array<String> get() = when {
 val activeMonSpriteDir: String get() = when {
     unbound -> "pokemon-unbound"
     redBlue && gen1Gen2Graphics -> Gen1Art.RED_GEN2_GRAPHICS_ICONS
+    redBlue && gen1Shin -> Gen1Art.SHIN_RED_ICONS
     redBlue -> Gen1Art.RED_BLUE_ICONS
     pureRgb -> Gen1Art.pureIcons(activeGame)
     brown -> Gen1Art.BROWN_ICONS
@@ -973,6 +1033,12 @@ val activeItemSpriteDir: String? get() = when {
     dp -> NdsArt.DIAMOND_ITEMS
     platinum -> NdsArt.PLATINUM_ITEMS
     crystal -> null   // nor has Gen 2
+    // Nor did Ruby / Sapphire: their bag lists names and counts with no pictures at all (checked against the game's
+    // own bag screen), and no config of theirs carries an item icon table. Naming "items/<id>.png" anyway made every
+    // item claim a picture that can never arrive, and the screens that fall back on a null asset - the HUD's LAST
+    // BALL and its ball counts, the bag panel's list mode - kept their icon layout and drew blanks instead.
+    // (Only for a game on a NativeConfig: a 3DS or PC game never clears it, so it may still be the last GBA game's.)
+    !activeGame.isN3ds && !activeGame.isPcGame && activeNativeConfig?.itemIconTable == 0L -> null
     else -> "items"
 }
 
@@ -1006,14 +1072,19 @@ fun GameKind.displayName(): String = when (this) {
     GameKind.GS_CHRONICLES -> "Pokémon GS Chronicles"
     GameKind.RHYTHM -> "Pokémon Rhythm"
     GameKind.OOPS_ALL_EEVEES -> "Pokémon Oops All Eevees!"
+    GameKind.SUPER_DARK_WORSHIP -> "Pokémon Super Dark Worship"
+    GameKind.PISCES -> "Pokémon Pisces"
+    GameKind.AZOTH -> "Pokémon Azoth"
     GameKind.ELITE_REDUX -> "Pokémon Elite Redux"
     GameKind.TEAM_ROCKET -> "Pokémon Team Rocket Edition: Dragonsden Version"
     GameKind.CRESTFALL -> "Pokémon Crestfall"
+    GameKind.EXPANSION -> "ROM hack"
     GameKind.PETALBURG_DYNASTY -> "Pokémon Petalburg Dynasty"
     GameKind.WISHES -> "Pokémon Wishes of Tomorrow"
     GameKind.CERULEUM -> "Pokémon Ceruleum"
     GameKind.RECORDKEEPERS -> "Pokémon RecordKeepers"
     GameKind.GEN3_EVOLVED -> "Pokémon Generation 3 Evolved"
+    GameKind.PLATINUM_EMERALD -> "Pokémon Platinum Emerald"
     GameKind.HNS_LEGENDS -> "Pokémon Heart and Soul Legends"
     GameKind.DREAMSTONE -> "Pokémon Dreamstone Mysteries"
     GameKind.MONOMYTH -> "Pokémon Monomyth"

@@ -127,6 +127,9 @@ extern "C" {
 /** The port number a kit's cart gets in its base's callSet range (100 / 300 / 200 + it). */
 #define PK_NDS_KIT_PORT 90
 int pk_nds_field_set_kit(int base, const char code[4], int revision, const uint32_t* words, int count);
+/** A game kit's Boundless Black 2 build (its [boundless] table, docs/game-kits/README.md): one more ARM9 size the header
+ *  check below takes; 0 clears it. Before the game starts. */
+void pk_nds_field_set_kit_arm9(uint32_t size);
 struct PkNdsPort4;
 struct PkNdsPort4P;
 struct PkNdsPort5;
@@ -144,7 +147,7 @@ const PkNdsFieldGame* pk_nds_field_game_rom(const uint8_t* rom, uint32_t romLen)
 
 /** The cart is Origin HeartGold's build these tables were taken from (an IPKJ header with its code where it was mapped). */
 int pk_nds_origin_heartgold(const uint8_t* rom, uint32_t romLen);
-/* Boundless Black 2 v1.0 (game code IMWE; Black 2's table): by its header's title, ARM9 offset and size. */
+/* Boundless Black 2 (game code IMWE; Black 2's table): by its header's title, ARM9 offset and size (one of its builds'). */
 int pk_nds_boundless_black2(const uint8_t* rom, uint32_t romLen);
 
 /** The battle controller's step (BattleContext.command: CONTROLLER_COMMAND_*) while a battle runs, else -1. */
@@ -158,6 +161,14 @@ int pk_nds_battle_command(const PkNdsFieldGame* game, uint32_t (*read32)(uint32_
  */
 bool pk_nds_exp_share_tick(const PkNdsFieldGame* game, int mode, uint32_t mask, bool patched, uint32_t (*read32)(uint32_t),
                            void (*write32)(uint32_t, uint32_t), void (*write16)(uint32_t, uint16_t));
+
+/**
+ * LEVEL CAP on the DS (Platinum, HeartGold / SoulSilver, Black / White / Black 2 / White 2 US), after every frame: [cap]
+ * 1..99 (0 = none) put into the battle's EXP checks while its code is loaded, [written] the cap in now (as this returned last
+ * time). Returns the cap in now (0 = the game's own 100 everywhere).
+ */
+int pk_nds_level_cap_tick(const PkNdsFieldGame* game, int cap, int written, uint32_t (*read32)(uint32_t),
+                          void (*write16)(uint32_t, uint16_t));
 
 /** The running battle's BattleContext (Gen 4's battle engine: Platinum, HeartGold / SoulSilver), or 0: no battle, or not that engine. */
 uint32_t pk_nds_battle_context(const PkNdsFieldGame* game, uint32_t (*read32)(uint32_t addr));

@@ -308,6 +308,29 @@ class Gen3SaveFileTest {
     }
 
     @Test
+    fun eachSectorsSpareBytesGoAlongToTheNewSlot() {
+        // pokeemerald-expansion hacks keep a SaveBlock3 in the bytes between a sector's data and its footer (Heart and
+        // Soul's challenge and randomizer options): an edit must carry the loaded slot's over, sector id by sector id.
+        val f = Gen3SaveFormat.EMERALD
+        val before = twoSlots(f, newer = 1, rotation = 5)
+        val loaded = parse(before, f)
+        for (id in 0 until 14) {
+            val o = (14 + (id + loaded.rotation) % 14) * 0x1000
+            for (i in 0xF80 until 0xFF4) before[o + i] = (id * 7 + i).toByte()
+        }
+        val save = parse(before, f)
+        val after = save.withBlocks(save.saveBlock2, save.saveBlock1, save.storage)
+        val again = parse(after, f)
+        for (id in 0 until 14) {
+            val o = (again.slot * 14 + (id + again.rotation) % 14) * 0x1000
+            for (i in 0xF80 until 0xFF4) assertEquals("sector $id byte 0x${i.toString(16)}", (id * 7 + i).toByte(), after[o + i])
+        }
+        // A write that dropped them is caught.
+        val dropped = after.copyOf().also { it.fill(0, again.rotation * 0x1000 + 0xF80, again.rotation * 0x1000 + 0xFF4) }
+        assertNotNull(save.verifyWritten(dropped, save.saveBlock2, save.saveBlock1, save.storage))
+    }
+
+    @Test
     fun aTamperedWriteIsCaught() {
         val f = Gen3SaveFormat.EMERALD
         val save = parse(twoSlots(f), f)

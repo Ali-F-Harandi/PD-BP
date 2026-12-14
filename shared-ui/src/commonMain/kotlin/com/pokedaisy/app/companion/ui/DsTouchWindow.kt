@@ -2,7 +2,6 @@ package com.pokedaisy.app.companion.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.LaunchedEffect
@@ -272,11 +271,7 @@ fun DsLoader(modifier: Modifier = Modifier, ball: Boolean = true) {
         kotlinx.coroutines.delay(LOADER_DELAY_MS)
         shown.animateTo(1f, tween(LOADER_FADE_MS))
     }
-    val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "dsLoader").animateFloat(
-        0f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(tween(LOADER_CYCLE_MS, easing = androidx.compose.animation.core.LinearEasing)),
-        label = "dsLoaderT",
-    )
+    val t by rememberLoopPhase(LOADER_CYCLE_MS, LOADER_STEPS)
     // Three GBA pixels a ball pixel: big enough to read on a handheld's screen.
     val u = rememberGbaTextMetrics().u * LOADER_SCALE
     Box(modifier.fillMaxSize().graphicsLayer { alpha = shown.value }, contentAlignment = Alignment.Center) {
@@ -323,11 +318,7 @@ fun LoadingDots(
     scale: Int = 1,
 ) {
     val shown = rememberLoaderShown(delayed)
-    val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "loadingDots").animateFloat(
-        0f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(tween(LOADER_CYCLE_MS, easing = androidx.compose.animation.core.LinearEasing)),
-        label = "loadingDotsT",
-    )
+    val t by rememberLoopPhase(LOADER_CYCLE_MS, LOADER_STEPS)
     val u = rememberGbaTextMetrics().u * scale
     androidx.compose.foundation.Canvas(modifier.size(u * 22, u * 9).graphicsLayer { alpha = shown.value }) {
         val px = kotlin.math.floor(u.toPx()).coerceAtLeast(1f)
@@ -381,5 +372,8 @@ fun LoadingWindow(modifier: Modifier = Modifier) {
 private const val LOADER_DELAY_MS = 160L
 private const val LOADER_FADE_MS = 180
 private const val LOADER_CYCLE_MS = 1050
+
+/** The loaders' steps a cycle: 15 a second, finer than their whole-pixel moves. */
+private const val LOADER_STEPS = 16
 /** A ball pixel in GBA pixels. */
 private const val LOADER_SCALE = 3

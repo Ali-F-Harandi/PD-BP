@@ -26,6 +26,9 @@
 # plain). Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py wishes.
 [config.wishes]
 base = 'emerald'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x086D00FC
+movesInfoStride = 0x44
 itemDescs = { base = 0x086AF788, stride = 0x2C, descOff = -8 }
 playerParty = 0x02031EBC
 playerPartyCount = 0x02031C5D

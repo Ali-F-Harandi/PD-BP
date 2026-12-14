@@ -1,5 +1,7 @@
 package com.pokedaisy.app.companion.ui
 
+import androidx.compose.ui.focus.focusRequester
+
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -61,7 +63,7 @@ fun ToolsPage(
         onColumns(cols)
         val probe = subcompose("probe") { tools.forEach { ToolCard(it, m, small) } }.map { it.measure(Constraints(minWidth = w, maxWidth = w)) }
         val h = probe.maxOfOrNull { it.height } ?: 0
-        val cards = subcompose("cards") { tools.forEachIndexed { i, t -> ToolCard(t, m, small, cursor = i == cursor) } }.map { it.measure(Constraints.fixed(w, h)) }
+        val cards = subcompose("cards") { tools.forEachIndexed { i, t -> ToolCard(t, m, small, cursor = i == cursor, placed = true) } }.map { it.measure(Constraints.fixed(w, h)) }
         val rows = (cards.size + cols - 1) / cols
         // At least the page's height (its weight asks for it), the cards from the top: a smaller layout was centred in it.
         layout(c.maxWidth, (rows * h + (rows - 1).coerceAtLeast(0) * g).coerceAtLeast(c.minHeight)) {
@@ -73,15 +75,20 @@ fun ToolsPage(
 /** A tool's card: the title window's white box, its icon, the name (and NEW) over a line saying what it does,
  * both from the card's top-left padding, so every card's icon and name line up whatever its blurb's length. */
 @Composable
-private fun ToolCard(tool: LibraryTool, m: GbaTextMetrics, small: GbaTextMetrics, cursor: Boolean = false) {
+private fun ToolCard(tool: LibraryTool, m: GbaTextMetrics, small: GbaTextMetrics, cursor: Boolean = false, placed: Boolean = false) {
     val u = m.u
     val interaction = remember { MutableInteractionSource() }
     val focused = interaction.collectIsFocusedAsState().value || cursor
     val label = tr(tool.label)
     val short = LocalShortScreen.current
+    // In a pop-up (RANDOMIZE's STYLE page) the first card is where the D-pad's focus starts; the measuring copy never is.
+    val self = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (placed) LocalOverlayStart.current?.register(self, current = false)
+    val overlays = LocalOverlayStack.current
     Row(
         Modifier
             .fillMaxWidth()
+            .focusRequester(self)
             .gbaFocusRing(focused, PixelRoundedShape(u * 3))
             .drawBehind {
                 val px = u.toPx()
@@ -93,7 +100,8 @@ private fun ToolCard(tool: LibraryTool, m: GbaTextMetrics, small: GbaTextMetrics
                 }
             }
             .keyDrivenFocus()
-            .soundClickable(interactionSource = interaction, indication = null, onClick = tool.open)
+            // A tool opening a pop-up (RANDOMIZE) gets the focus back when it closes.
+            .soundClickable(interactionSource = interaction, indication = null, onClick = { overlays?.lastClicked = self; tool.open() })
             .semantics { contentDescription = label }
             .padding(u * if (short) 4 else 6),
         verticalAlignment = Alignment.Top,
@@ -140,12 +148,14 @@ fun LibraryNav(
     cursor: LibrarySection? = null,
     /** MENU BAR's other edge: the rail down the right ([vertical]), the bar along the top (else). */
     far: Boolean = false,
+    /** The screen's edges the bar runs under ([LocalEdgeInsets]): its items kept that far in. */
+    edge: PaddingValues = PaddingValues(0.dp),
     onPick: (LibrarySection) -> Unit,
 ) { KeepCaps {
     val u = m.u
-    // A short screen (the RG DS), or MENU BAR SIZE COMPACT: the icons alone, smaller, so the rail is a strip and the games
-    // get the width.
-    val short = LocalShortScreen.current || com.pokedaisy.app.companion.ui.theme.CustomLook.menuBarCompact
+    // A short screen (the RG DS) under MENU BAR SIZE AUTO, or COMPACT: the icons alone, smaller, so the rail is a strip and
+    // the games get the width.
+    val short = com.pokedaisy.app.companion.ui.theme.CustomLook.menuBarSize.compact(LocalShortScreen.current)
     val items = @Composable { weighted: Modifier ->
         for (s in LibrarySection.entries) {
             NavItem(s, s == open, m, small, badge = toolsBadge && s == LibrarySection.TOOLS, weighted, cursor = s == cursor) { onPick(s) }
@@ -187,7 +197,7 @@ fun LibraryNav(
         // As wide as its widest label needs (SETTINGS was cut short on the Thor, whose 2.3 density makes the pixel font
         // wider in dp than ui-preview's 2.5), at least NAV_RAIL_ITEM.
         Column(
-            modifier.fillMaxHeight().width(IntrinsicSize.Max).then(frame)
+            modifier.fillMaxHeight().width(IntrinsicSize.Max).then(frame).padding(edge)
                 .padding(start = u * (if (far) (if (short) 6 else 10) else if (short) 3 else 5), end = u * (if (far) (if (short) 3 else 5) else if (short) 6 else 10), top = top, bottom = u * 5),
             verticalArrangement = Arrangement.spacedBy(u * if (short) 3 else 4),
         ) {
@@ -195,7 +205,7 @@ fun LibraryNav(
         }
     } else {
         Row(
-            modifier.fillMaxWidth().then(frame).padding(start = u * 5, end = u * 5,
+            modifier.fillMaxWidth().then(if (far) Modifier else Modifier.clearsBackgroundTasks()).then(frame).padding(edge).padding(start = u * 5, end = u * 5,
                 top = u * (if (far) (if (short) 3 else 5) else if (short) 6 else 10), bottom = u * (if (far) (if (short) 6 else 10) else if (short) 3 else 5)),
             horizontalArrangement = Arrangement.spacedBy(u * 4),
         ) {
@@ -214,8 +224,8 @@ private fun NavItem(
     val focused = interaction.collectIsFocusedAsState().value || cursor
     val label = tr(section.label)
     if (modernView) { ModernNavItem(section, on, m, small, badge, modifier, focused, interaction, label, onClick); return }
-    // A short screen or MENU BAR SIZE COMPACT: the icon alone.
-    val short = LocalShortScreen.current || com.pokedaisy.app.companion.ui.theme.CustomLook.menuBarCompact
+    // A short screen (MENU BAR SIZE AUTO) or COMPACT: the icon alone.
+    val short = com.pokedaisy.app.companion.ui.theme.CustomLook.menuBarSize.compact(LocalShortScreen.current)
     Box(
         modifier
             .gbaFocusRing(focused, PixelRoundedShape(u * 3))
@@ -264,7 +274,7 @@ private fun ModernNavItem(
     val u = m.u
     val accent = OptionColors.value
     // MENU BAR SIZE COMPACT: the pill narrower round its glyph, the rail with it (the user's call, 2026-11-29).
-    val compact = com.pokedaisy.app.companion.ui.theme.CustomLook.menuBarCompact
+    val compact = com.pokedaisy.app.companion.ui.theme.CustomLook.menuBarSize == com.pokedaisy.app.companion.ui.theme.MenuBarSize.COMPACT
     Box(
         modifier
             .gbaFocusRing(focused, androidx.compose.foundation.shape.RoundedCornerShape(u * 6))
@@ -324,6 +334,45 @@ private val NAV_RAIL_ITEM: Dp = 76.dp
 internal object ToolIcons {
     private val OUTLINE = Color(0xFF303038)
     private val WHITE = Color(0xFFF8F8F8)
+
+    /** GAME KITS: a parcel with a down arrow on it (a kit to get). */
+    private val kits = TabIcons.TabIcon(
+        listOf(
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+            "........kkkkkkkkkkkkkkkk........",
+            ".......kGGGGGGGkkGGGGGGGk.......",
+            "......kGGGGGGGGkkGGGGGGGGk......",
+            ".....kGGGGGGGGGkkGGGGGGGGGk.....",
+            "....kkkkkkkkkkkkkkkkkkkkkkkk....",
+            "....kgggggggggggggggggggggGk....",
+            "....kgggggggggkkggggggggggGk....",
+            "....kgggggggggkwkgggggggggGk....",
+            "....kgggggggggkwkgggggggggGk....",
+            "....kgggggggggkwkgggggggggGk....",
+            "....kgggggggggkwkgggggggggGk....",
+            "....kggggggkkkkwkkkkggggggGk....",
+            "....kggggggkwwwwwwwkggggggGk....",
+            "....kgggggggkwwwwwkgggggggGk....",
+            "....kggggggggkwwwkggggggggGk....",
+            "....kgggggggggkwkgggggggggGk....",
+            "....kggggggggggkggggggggggGk....",
+            "....kggggggggggggggggggggggk....",
+            "....kddddddddddddddddddddddk....",
+            "....kkkkkkkkkkkkkkkkkkkkkkkk....",
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+        ),
+        mapOf('k' to OUTLINE, 'g' to Color(0xFFE8B048), 'G' to Color(0xFFF8D880), 'd' to Color(0xFFB87C28), 'w' to WHITE),
+    )
 
     /** A PC fan game: a desktop screen with a hill on it. */
     private val pcGame = TabIcons.TabIcon(
@@ -637,7 +686,31 @@ internal object ToolIcons {
         mapOf('k' to OUTLINE, 'g' to Color(0xFFD8B040), 'G' to Color(0xFFF0D480), 'b' to Color(0xFF4878D8), 'B' to Color(0xFF88B0F0), 'w' to WHITE, 'a' to Color(0xFFE85050), 'A' to Color(0xFFF89090), 'R' to Color(0xFFB83030)),
     )
 
+    /** RANDOMIZE: a white die, its pips red, lit from the top left. */
+    private val random = TabIcons.TabIcon(
+        listOf(
+            "................",
+            "..kkkkkkkkkkkk..",
+            ".kwwwwwwwwwwwwk.",
+            ".kwrrwwwwwwrrwk.",
+            ".kwrrwwwwwwrrwk.",
+            ".kwwwwwwwwwwwsk.",
+            ".kwwwwwrrwwwwsk.",
+            ".kwwwwwrrwwwwsk.",
+            ".kwwwwwwwwwwwsk.",
+            ".kwwwwwwwwwwwsk.",
+            ".kwrrwwwwwwrrsk.",
+            ".kwrrwwwwwwrrsk.",
+            ".kwssssssssssdk.",
+            "..kkkkkkkkkkkk..",
+            "................",
+            "................",
+        ),
+        mapOf('k' to OUTLINE, 'w' to WHITE, 's' to Color(0xFFC0C0D0), 'd' to Color(0xFF9090A8), 'r' to Color(0xFFE04040)),
+    )
+
     fun of(id: String): TabIcons.TabIcon? = when (id) {
+        "RANDOM" -> random
         "PATCH" -> patch
         "LINK" -> link
         "EDIT" -> edit
@@ -646,6 +719,7 @@ internal object ToolIcons {
         "COLLECTION" -> collection
         "TRANSFER" -> transfer
         "PC" -> pcGame
+        "KITS" -> kits
         else -> null
     }
 

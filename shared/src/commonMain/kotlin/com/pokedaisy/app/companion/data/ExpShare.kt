@@ -20,9 +20,10 @@ import okio.Path
  * EXP anyway.
  *
  * Found by agbcc's build of Cmd_getexp ([find]): FireRed / LeafGreen / Emerald in every language and the hacks on that code,
- * and (2026-11-18) Ruby / Sapphire's own build of it ([GETEXP_RS]) in every language. Hacks that rewrote it (Odyssey, Gaia) or run their own (CFRU's: Radical Red,
- * Unbound, Amethyst, ... - [getexp]) show N/A. Played headless on
- * FireRed rev 1 (a wild battle won three ways, every Pokémon's EXP read before and after).
+ * and (2026-11-18) Ruby / Sapphire's own build of it ([GETEXP_RS]) in every language. Games built from newer source with gcc
+ * and CFRU's own routine (2026-12-02, [findNewer]): the bits alone, ON / OFF. Hacks that rewrote it another way (Odyssey,
+ * Gaia) show N/A. Played headless on FireRed rev 1 (a wild battle won three ways, every Pokémon's EXP read before and
+ * after).
  */
 object ExpShare {
     enum class Mode(val id: Int, val label: String) {
@@ -50,17 +51,21 @@ object ExpShare {
      * [GbGamePatches]), FULL's `ret` among them; null = no MODERN.
      */
     class Found(val sentPokes: Long, val full: List<InstantText.Write>, val width: Int = 2, val ds: Boolean = false, val battle: Long = 0,
-                val modern: List<InstantText.Write>? = null) {
+                val modern: List<InstantText.Write>? = null,
+                /** Only the bits to mark, no division to patch ([findNewer]): the game itself decides how a win's EXP is
+                 * divided, so SPLIT and FULL EXP are one choice there, shown as ON. */
+                val gameDivides: Boolean = false) {
+
         /** The same places with MODERN's writes as the ones the patch set puts in (GameOptions' FULL slot). */
-        fun asModern(): Found = Found(sentPokes, modern ?: full, width, ds, battle, modern)
+        fun asModern(): Found = Found(sentPokes, modern ?: full, width, ds, battle, modern, gameDivides)
     }
 
     /**
      * The DS games EXP SHARE knows: Gen 4's US carts (Platinum rev 1, HeartGold, SoulSilver: pret's BtlCmd_CalcExpGain)
      * and Gen 5's (Black, White, Black 2, White 2: their battle overlay's EXP routine), at the addresses pk_nds_field.cpp
      * patches, checked headless; on melonDS only - DSperate's recompiler wouldn't see a code patch. [hack]: a hack that
-     * keeps retail's header (Renegade Platinum, the Redux builds, Heartfelt Gold, Sacred Gold / Storm Silver: their battle
-     * code isn't checked).
+     * keeps retail's header and whose battle EXP code isn't proven the retail cart's ([DsWildRates.expShareUnproven]:
+     * Heartfelt Gold's is hg-engine's; Renegade Platinum, Sacred Gold / Storm Silver and the Redux builds prove it).
      */
     fun dsFind(code: String, rev: Int, dsperate: Boolean, hack: Boolean): Found? = when {
         dsperate || hack -> null
@@ -107,7 +112,7 @@ object ExpShare {
 
     /** [at] = Cmd_getexp's ROM offset from a game kit ([com.pokedaisy.app.companion.kits.KitFeatures]), else searched. */
     fun find(rom: LittleEndianReader, at: Int? = null): Found? {
-        val c = getexp(rom, at) ?: return null
+        val c = getexp(rom, at) ?: return if (at == null) findNewer(rom) else null
         if (c + BODY > rom.limit()) return null
         val sent = literal(rom, c + if (matches(rom, c, GETEXP_RS)) SENT_POKES_LDR_RS else SENT_POKES_LDR)
         if (sent !in 0x02000000L..0x0203FFFFL) return null
@@ -161,6 +166,63 @@ object ExpShare {
         return null
     }
 
+    /**
+     * gSentPokesToOpponent in a game whose getexp was built from C with gcc: pokeemerald-expansion and the hacks on it,
+     * Recharged, Elite Redux, and CFRU's own routine (Radical Red, Unbound, Amethyst, GS Chronicles, Rhythm: FireRed's
+     * address, read by CFRU's code). It still starts from `gSentPokesToOpponent[(gBattlerFainted & 2) >> 1]`, the only
+     * byte array those games index by a battler's flank, and gcc writes that the same way wherever it lands: `lsls rI, rN,
+     * #30`, `lsrs rI, rI, #31`, the array's address from the pool, `ldrb rD, [rB, rI]`. Found when the whole ROM has that
+     * shape for one address only, in EWRAM, which the code also loads elsewhere (the battle's own setting of the bits).
+     *
+     * No patch comes with it ([Found.gameDivides]): how a win's EXP is divided among those that fought is the game's own
+     * build setting there, so marking the whole party ([mark]) is all there is to do. On the two reference builds (1.15.2,
+     * 1.16.3) the address is the ELF's gSentPokesToOpponent; 16 hacks give one address each, every one a battle fixture
+     * covers holding the lead's bit; on Dreamstone Mysteries, the same wild battle won twice headless gave the four on the
+     * bench twice the EXP with their bits set (its own share pays the bench half), and on Radical Red (two copies of the
+     * lead on the bench) the bench gained nothing without them and its share with them.
+     */
+    internal fun findNewer(rom: LittleEndianReader): Found? {
+        val n = rom.limit() and 3.inv()
+        var found = 0L
+        var i = 8
+        while (i + 8 <= n) {
+            val w = rom.getShort(i).toInt() and 0xFFFF
+            // lsrs rI, rI, #31
+            if (w and 0xFFC0 == 0x0FC0 && (w shr 3 and 7) == (w and 7)) {
+                val index = w and 7
+                val shifted = (1..3).any { (rom.getShort(i - 2 * it).toInt() and 0xFFC7) == (0x0780 or index) }
+                if (shifted) for (k in 1..3) {
+                    val x = rom.getShort(i + 2 * k).toInt() and 0xFFFF
+                    if (x and 0xFE00 != 0x5C00) continue
+                    val a = x shr 3 and 7
+                    val b = x shr 6 and 7
+                    val base = if (b == index) a else if (a == index) b else break
+                    for (j in i - 8 until i + 2 * k step 2) {
+                        val y = rom.getShort(j).toInt() and 0xFFFF
+                        if (y and 0xF800 != 0x4800 || (y shr 8 and 7) != base) continue
+                        val pool = ((j + 4) and 3.inv()) + (y and 0xFF) * 4
+                        if (pool + 4 > n) continue
+                        val addr = rom.getInt(pool).toLong() and 0xFFFFFFFFL
+                        if (addr !in 0x02000000L..0x0203FFFEL) continue
+                        if (found != 0L && found != addr) return null
+                        found = addr
+                    }
+                    break
+                }
+            }
+            i += 2
+        }
+        if (found == 0L) return null
+        // The battle sets and clears those bits too: the same address in other pools.
+        var loads = 0
+        i = 0
+        while (i + 4 <= n) {
+            if ((rom.getInt(i).toLong() and 0xFFFFFFFFL) == found) loads++
+            i += 4
+        }
+        return if (loads >= 2) Found(found, emptyList(), gameDivides = true) else null
+    }
+
     /** getexp's command number (B_SCR_OP_GETEXP) in every Gen 3 game. */
     private const val CMD_GETEXP = 0x23
 
@@ -181,6 +243,13 @@ object ExpShare {
         val now = read(f.sentPokes, f.width)
         val m = mask.toByte()
         if (now.size == f.width && now.all { it == m }) return
+        if (f.gameDivides) {
+            // Found by its shape in the code, so one more look before a write: the bytes there must read as the game's
+            // own sent-in bits - somebody sent in (the game clears both for a new battle and sets the lead's), and no
+            // bit past the sixth party slot.
+            val bits = now.fold(0) { acc, b -> acc or (b.toInt() and 0xFF) }
+            if (now.size != f.width || bits == 0 || bits and 0xC0 != 0) return
+        }
         write(f.sentPokes, ByteArray(f.width) { m })
     }
 

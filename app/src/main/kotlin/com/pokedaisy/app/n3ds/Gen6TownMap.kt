@@ -35,7 +35,12 @@ object Gen6TownMap {
     ) {
         val map: String get() = "$dir/townmap.png"
         val pinAsset: String get() = "$dir/townmap_pin.png"
+        /** The girl hero's pin, where the game has one of its own (Omega Ruby / Alpha Sapphire's `heroine_obj`). */
+        val pinAssetGirl: String get() = "$dir/townmap_pin_f.png"
     }
+
+    /** The archive's picture of the girl hero's pin. */
+    private const val GIRL_PIN = "heroine_obj.bclim"
 
     /** Pokemon X / Y: Kalos (above). */
     val XY = Spec("n3ds/pokemonx", "a/0/6/9", "townmap_bg1.bclim", "hero_obj.bclim", 320, 210, "a/0/6/8", 0x40)
@@ -60,12 +65,12 @@ object Gen6TownMap {
     val PIN = XY.pinAsset
     val WIDTH = XY.width
     val HEIGHT = XY.height
-    private const val VERSION = 1
+    private const val VERSION = 2
 
     /** A place on the picture, its middle and size in the picture's pixels. */
     class Spot(val x: Float, val y: Float, val w: Float, val h: Float)
 
-    private class Data(val map: RomArt.Image, val pin: RomArt.Image?, val spots: Map<Int, Spot>)
+    private class Data(val map: RomArt.Image, val pin: RomArt.Image?, val spots: Map<Int, Spot>, val girlPin: RomArt.Image? = null)
 
     private val cache = HashMap<String, Data?>()
 
@@ -84,6 +89,7 @@ object Gen6TownMap {
         val data = load(cart, layout) ?: return false
         write(dir, spec.map, data.map.png())
         data.pin?.let { write(dir, spec.pinAsset, it.png()) }
+        data.girlPin?.let { write(dir, spec.pinAssetGirl, it.png()) }
         marker.parentFile?.mkdirs()
         marker.writeText(stamp)
         return true
@@ -98,12 +104,20 @@ object Gen6TownMap {
         data
     }
 
+    /** The pictures the map's archive holds, by name (tests: which one is the pin). */
+    internal fun imageNames(cart: File, layout: N3dsLayout): List<String> = RomFs(cart).use { fs ->
+        val spec = specFor(layout) ?: return@use emptyList()
+        val arc = fs.read(spec.archive)?.let { Gen6Text.garcFiles(it).firstOrNull() }?.let(::unpack) ?: return@use emptyList()
+        archiveNames(arc).orEmpty().filter { it.endsWith(".bclim") }
+    }
+
     private fun read(cart: File, spec: Spec, layout: N3dsLayout): Data? = RomFs(cart).use { fs ->
         val arc = fs.read(spec.archive)?.let { Gen6Text.garcFiles(it).firstOrNull() }?.let(::unpack) ?: return@use null
         val names = archiveNames(arc) ?: return@use null
         val images = names.filter { it.endsWith(".bclim") }.zip(clims(arc)).toMap()
         val map = images[spec.image]?.let { decode(it) } ?: return@use null
         val pin = images[spec.pin]?.let { decode(it) }
+        val girlPin = images[GIRL_PIN]?.let { decode(it) }
         val panes = clyt(arc)?.let(::panes).orEmpty()
         val spotFile = fs.read(spec.spots)?.let { Gen6Text.garcFiles(it).firstOrNull() }?.let(::unpack) ?: ByteArray(0)
         val zoneFiles = fs.read(layout.zonesPath)?.let { Gen6Text.garcFiles(it) }.orEmpty()
@@ -124,7 +138,7 @@ object Gen6TownMap {
             val parent = zb.getShort(z * layout.zoneRecord + 0x1A).toInt() and 0xFFFF
             (byZone[parent] ?: byZone[z])?.let { spots[z] = it }
         }
-        Data(map, pin, spots)
+        Data(map, pin, spots, girlPin)
     }
 
     private fun unpack(f: ByteArray): ByteArray = if (f.isNotEmpty() && f[0].toInt() == 0x11) Gen5Lz.decompress(f) ?: f else f
@@ -202,6 +216,7 @@ object Gen6TownMap {
     internal fun decodeEtc(data: ByteArray, w: Int, h: Int, format: Int): RomArt.Image? = decode(Clim(w, h, format, data))
 
     private fun decode(c: Clim): RomArt.Image? {
+        if (c.format in PLAIN_FORMATS) return decodePlain(c)
         if (c.format != 10 && c.format != 11) return null
         val sw = pow2(c.w)
         val sh = pow2(c.h)
@@ -225,6 +240,38 @@ object Gen6TownMap {
                     img.argb[py * c.w + px] = (av shl 24) or rgb
                 }
             }
+        }
+        return img
+    }
+
+    /** The uncompressed colour formats: RGB565 (5), RGBA5551 (7), RGBA4444 (8), each 16 bits a pixel, and RGBA8 (9). */
+    private val PLAIN_FORMATS = setOf(5, 7, 8, 9)
+
+    /** A picture in a plain colour format (Omega Ruby's map pin): its pixels in 8 x 8 tiles of Morton (Z) order over
+     * the power-of-two texture, as every 3DS texture is stored. */
+    private fun decodePlain(c: Clim): RomArt.Image? {
+        val sw = pow2(c.w)
+        val sh = pow2(c.h)
+        val bytes = if (c.format == 9) 4 else 2
+        val img = RomArt.Image(c.w, c.h)
+        val b = le(c.data)
+        fun c5(v: Int) = (v and 31) * 255 / 31
+        var p = 0
+        for (ty in 0 until sh step 8) for (tx in 0 until sw step 8) for (i in 0 until 64) {
+            if (p + bytes > c.data.size) return img
+            val x = tx + ((i and 1) or ((i shr 1) and 2) or ((i shr 2) and 4))
+            val y = ty + (((i shr 1) and 1) or ((i shr 2) and 2) or ((i shr 3) and 4))
+            val argb = when (c.format) {
+                // Stored A, B, G, R.
+                9 -> b.getInt(p).let { v -> ((v and 0xFF) shl 24) or (((v ushr 24) and 0xFF) shl 16) or (((v ushr 16) and 0xFF) shl 8) or ((v ushr 8) and 0xFF) }
+                7 -> (b.getShort(p).toInt() and 0xFFFF).let { v -> if (v and 1 == 0) 0 else (0xFF shl 24) or (c5(v shr 11) shl 16) or (c5(v shr 6) shl 8) or c5(v shr 1) }
+                8 -> (b.getShort(p).toInt() and 0xFFFF).let { v ->
+                    (((v and 15) * 17) shl 24) or ((((v shr 12) and 15) * 17) shl 16) or ((((v shr 8) and 15) * 17) shl 8) or (((v shr 4) and 15) * 17)
+                }
+                else -> (b.getShort(p).toInt() and 0xFFFF).let { v -> (0xFF shl 24) or (c5(v shr 11) shl 16) or ((((v shr 5) and 63) * 255 / 63) shl 8) or c5(v) }
+            }
+            p += bytes
+            if (x < c.w && y < c.h) img.argb[y * c.w + x] = argb
         }
         return img
     }

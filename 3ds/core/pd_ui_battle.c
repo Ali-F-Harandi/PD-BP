@@ -17,6 +17,7 @@
 #include "pd_icon.h"
 #include "pd_tables.h"
 #include "pd_ui_internal.h"
+#include "pd_wings.h"
 
 #define BAR_H 34
 #define ROW 34      // a card's row: the icon and two lines of text
@@ -330,33 +331,36 @@ static void matchups(struct pd_canvas* c, const struct battle_data* d, const str
                 tt = pcts[j]; pcts[j] = pcts[j - 1]; pcts[j - 1] = tt;
             }
         if (y > bottom - 12) break;
-        if (fc) { // its cell: the heading and every line of tags
-            int lines = 1;
-            for (int i = 0, cx = x; i < k; i++) {
-                int cw = ui_matchup_tag(NULL, 0, 0, d->game, list[i], pcts[i]);
-                if (cx + cw > x + w && cx > x) cx = x, lines++;
-                cx += cw + 3;
+        // The short window's layout (the DS companion's 320x240): the heading opens the row and its tags follow it, so the
+        // three lists fit above the frame. The style's cell keeps its band behind them.
+        int lines = 1;
+        for (int i = 0, cx = x + pd_text_width(pd_tr(HEADS[g])) + 5; i < k; i++) {
+            int cw = ui_matchup_tag(NULL, 0, 0, d->game, list[i], pcts[i]);
+            if (cx + cw > x + w) {
+                cx = x;
+                lines++;
             }
+            cx += cw + 3;
+        }
+        if (fc) {
             pd_unclip(c);
-            int cellH = 14 + lines * 14 + 5;
+            int cellH = lines * 13 + 4;
             if (y - 4 + cellH > bottom + 1) cellH = bottom + 1 - (y - 4); // a short window cuts the cell, not the frame
             pd_cell(c, x - 3, y - 4, w + 6, cellH, fc->line, (g & 1) ? fc->b : fc->a);
             pd_clip(c, x - 3, y - 4, w + 6, bottom - y + 4);
         }
-        pd_text(c, x, y - 2, pd_tr(HEADS[g]), PD_LABEL, PD_LABEL_SHADOW);
-        y += 14;
-        int cx = x;
+        int cx = x + pd_text(c, x, y - 2, pd_tr(HEADS[g]), PD_LABEL, PD_LABEL_SHADOW) + 5;
         for (int i = 0; i < k; i++) {
-            // The app's matchup tag: "FIRE 2x", "WATER 1/2x", "GHOST 0x" (TypeBadgeWithLabel).
             int cw = ui_matchup_tag(NULL, 0, 0, d->game, list[i], pcts[i]);
-            if (cx + cw > x + w && cx > x) {
+            if (cx + cw > x + w) {
                 cx = x;
-                y += 14;
+                y += 13;
             }
+            if (y > bottom - 12) break;
             ui_matchup_tag(c, cx, y, d->game, list[i], pcts[i]);
             cx += cw + 3;
         }
-        y += 16;
+        y += lines * 13 + 1;
     }
     pd_unclip(c);
 }
@@ -576,7 +580,8 @@ static int stage_pill(struct pd_canvas* c, int x, int y, int stage) {
 
 // FoeFacts (wide): ABILITY and HELD ITEM on a line, then the five stats as the battle has them, a stage pill on any raised or
 // lowered. Returns the height drawn (0: nothing known).
-static int foe_facts(struct pd_canvas* c, const struct battle_data* d, const struct pd_battle_mon* b, int x, int y, int w) {
+static int foe_facts(struct pd_canvas* c, const struct battle_data* d, const struct pd_battle_mon* b, int x, int y, int w,
+                     bool showIvs) {
     if (!b || !b->hasFacts) return 0;
     char name[32];
     int h = 0, half = w / 2;
@@ -589,6 +594,13 @@ static int foe_facts(struct pd_canvas* c, const struct battle_data* d, const str
     int lw = pd_text(c, x + half, y - 2, pd_tr("ITEM"), PD_LABEL, PD_LABEL_SHADOW) + 4;
     pd_text_fit(c, x + half + lw, y - 2, w - half - lw, item && *item ? item : "-", PD_VALUE, PD_VALUE_SHADOW);
     h += 15;
+    if (b->hasIvs && showIvs) {
+        char ivs[40];
+        snprintf(ivs, sizeof ivs, "%d/%d/%d/%d/%d/%d", b->ivs[0], b->ivs[1], b->ivs[2], b->ivs[4], b->ivs[5], b->ivs[3]);
+        int label = pd_text(c, x, y + h - 2, pd_tr("IV"), PD_LABEL, PD_LABEL_SHADOW) + 4;
+        pd_text_fit(c, x + label, y + h - 2, w - label, ivs, PD_VALUE, PD_VALUE_SHADOW);
+        h += 15;
+    }
     // The summary's order: Attack, Defense, Sp. Atk, Sp. Def, Speed (the struct's: Atk, Def, Speed, Sp. Atk, Sp. Def).
     static const int ORDER[5] = { 0, 1, 3, 4, 2 };
     static const char* const LABELS[5] = { "ATK", "DEF", "SP.ATK", "SP.DEF", "SPEED" };
@@ -605,11 +617,22 @@ static int foe_facts(struct pd_canvas* c, const struct battle_data* d, const str
     return h + 29;
 }
 
+// The foe's IVs (FOE IVS), where the game's decoder has them: HP / Atk / Def / Sp. Atk / Sp. Def / Speed. A row of its own,
+// so a game whose battle read gives no ability, item or stats (the DS companion) still shows them.
+static int foe_ivs(struct pd_canvas* c, const struct pd_battle_mon* b, int x, int y, int w) {
+    if (!b || !b->hasIvs) return 0;
+    char ivs[40];
+    snprintf(ivs, sizeof ivs, "%d/%d/%d/%d/%d/%d", b->ivs[0], b->ivs[1], b->ivs[2], b->ivs[4], b->ivs[5], b->ivs[3]);
+    int label = pd_text(c, x, y - 2, pd_tr("IV"), PD_LABEL, PD_LABEL_SHADOW) + 4;
+    pd_text_fit(c, x + label, y - 2, w - label, ivs, PD_VALUE, PD_VALUE_SHADOW);
+    return 15;
+}
+
 // FOE DETAILS (the expand button): your side shrinks to a strip - YOU, the icon, the HP standing up - and the foe gets the
 // page: its card, its facts, its moves with what each does to you, then its matchups where there's room.
 static void foe_details(struct pd_canvas* c, const struct battle_data* d, const struct pd_snapshot* s, const struct mon_view* foe,
                         const char* foeState, const struct pd_battle_mon* foeBattler, const struct mon_view* you, int ix,
-                        int iy, int iw, int ih, bool hints) {
+                        int iy, int iw, int ih, bool showIvs, bool hints) {
     const int gap = 3, strip = PD_ICON + 2 + 6;
     // The strip: YOU over the icon, then an upright HP bar emptying from the top, the numbers under it.
     const struct pd_cells* fc = pd_style ? &pd_style->foeCells : NULL;
@@ -647,19 +670,28 @@ static void foe_details(struct pd_canvas* c, const struct battle_data* d, const 
     if (!fc) separator(c, rx, y, rw, false);
     y += 5;
     if (fc) {
-        // The style's facts (ABILITY, ITEM, stats) in a red cell: measured first under an empty clip, then drawn on it.
+        // The style's facts (ABILITY, ITEM, IVs, stats) in a red cell: measured first under an empty clip, then drawn on it.
         pd_clip(c, 0, 0, 0, 0);
-        const int factsH = foe_facts(c, d, foeBattler, rx, y, rw);
+        const int factsH = foe_facts(c, d, foeBattler, rx, y, rw, showIvs);
         pd_unclip(c);
         if (factsH > 0) pd_cell(c, rx - 3, y - 3, rw + 6, factsH + 1, fc->line, fc->b);
     }
-    y += foe_facts(c, d, foeBattler, rx, y, rw);
+    int facts = foe_facts(c, d, foeBattler, rx, y, rw, showIvs);
+    y += facts;
+    // No ability, item or stats to put them under (the DS companion's battle read): its own row.
+    if (showIvs && !facts) y += foe_ivs(c, foeBattler, rx, y, rw);
     int bottom = iy + ih;
     // The foe's moves two by two, a row each pair.
     // The floating expand button sits in the bottom right corner: a row beside it keeps clear of it (FoeDetailsColumn's
     // bottomRoom).
-    int rowH = 24, colW = (rw - 6) / 2, buttonTop = bottom - (PD_ICON_SHRINK.h + 10) - 2;
-    for (int i = 0; i < PD_NUM_MOVES && y + rowH <= bottom; i += 2) {
+    // The foe's moves two by two, a row each pair, and the room for its three matchup rows kept under them: on the DS
+    // companion's 320x240 the moves took it, and RESISTS / IMMUNE TO were clipped off the page. A pair with no move at all
+    // takes no row (a wild foe often knows two).
+    const int lists = 3 * 13 + 2;
+    int rowH = 18, colW = (rw - 6) / 2, buttonTop = bottom - (PD_ICON_SHRINK.h + 10) - 2;
+    const int movesBottom = hints ? bottom - lists : bottom;
+    for (int i = 0; i < PD_NUM_MOVES && y + rowH <= movesBottom; i += 2) {
+        if (!foe->moves[i] && !foe->moves[i + 1]) continue;
         for (int j = 0; j < 2; j++) {
             int cw = j == 1 && y + rowH > buttonTop ? colW - (PD_ICON_SHRINK.w + 10) - 4 : colW;
             // The style's foe moves: a red cell each, rows by turn.
@@ -668,9 +700,11 @@ static void foe_details(struct pd_canvas* c, const struct battle_data* d, const 
         }
         y += rowH;
     }
-    if (hints && y + 30 <= bottom) {
-        if (!fc) separator(c, rx, y + 1, rw, false);
-        matchups(c, d, foe, rx, y + (fc ? 7 : 5), rw, bottom);
+    if (hints) {
+        int my = y + 5;
+        if (my > bottom - lists + 5) my = bottom - lists + 5;
+        separator(c, rx, my - 4, rw, false);
+        matchups(c, d, foe, rx, my, rw, bottom);
     }
 }
 
@@ -748,7 +782,8 @@ void ui_battle_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* 
     int ix = x + f + 4, iy = CONTENT_Y + f + 2, iw = w - 2 * (f + 4), ih = h - 2 * (f + 2);
     bool hints = !ui->settings || !ui->settings->hideHints;
     if (ui->battlePane) suggestions(c, &data, s, foe, foeState, ix, iy, iw, ih);
-    else if (ui->foeDetails) foe_details(c, &data, s, foe, foeState, party ? NULL : &s->battlers[PD_POS_OPPONENT_LEFT], &you, ix, iy, iw, ih, hints);
+    else if (ui->foeDetails) foe_details(c, &data, s, foe, foeState, party ? NULL : &s->battlers[PD_POS_OPPONENT_LEFT], &you, ix, iy, iw, ih,
+                                        !ui->foeIvsSetting || (ui->settings && ui->settings->showFoeIvs), hints);
     else info(c, &data, s, foe, foeState, &you, ix, iy, iw, ih, hints);
     if (!ui->battlePane) {
         // FOE DETAILS' button, floating at the window's bottom right: the expand / shrink corners.
@@ -815,4 +850,172 @@ bool ui_battle_act(struct pd_ui* ui, int id) {
         return true;
     }
     return false;
+}
+
+// --- HUD > LAYOUT's WINGS: the right wing in a battle (pd_wings.h) ---
+
+// What hits the foe hard: WEAK, then the types doing 4x and 2x as the game's tags, on as many lines as [maxLines].
+static int wing_weak(struct pd_canvas* c, const struct pd_game* g, int x, int y, int w, const struct mon_view* foe, int maxLines) {
+    if (foe->type1 == PD_TYPE_NONE) return 0;
+    const int n = pd_type_count(g), right = x + w, lineH = UI_TAG_H + 4;
+    int cx = x + pd_text(c, x, y - 2, pd_tr("WEAK"), PD_VALUE, PD_VALUE_SHADOW) + 5, cy = y, lines = 1;
+    bool any = false;
+    for (int want = 400; want >= 200; want /= 2)
+        for (int t = 0; t < n; t++) {
+            const int pct = pd_type_multiplier_pct(g, t, foe->type1, foe->type2);
+            if (want == 400 ? pct < 400 : (pct < 200 || pct >= 400)) continue;
+            const char* name = pd_type_name(g, t);
+            if (!name || !*name) continue;
+            const int tw = ui_type_badge(NULL, 0, 0, t);
+            if (cx + tw > right) {
+                if (lines >= maxLines) continue;
+                lines++;
+                cy += lineH;
+                cx = x + 8;
+            }
+            cx += ui_type_badge(c, cx, cy, t) + 3;
+            any = true;
+        }
+    if (!any) pd_text(c, cx, y - 2, pd_tr("NOTHING"), PD_MUTED, PD_MUTED_SHADOW);
+    return lines * lineH;
+}
+
+// A battler for a narrow wing (side_card wants ~130 pixels): the icon, its side's tag and name beside it; under them the
+// level with the HP bar, then its types with the HP numbers. WING_CARD_H tall.
+#define WING_CARD_H (PD_ICON + 4 + 2 * LINE)
+static void wing_card(struct pd_canvas* c, const struct battle_data* d, int x, int y, int w, const struct mon_view* m,
+                      const char* side, bool caught) {
+    char buf[40];
+    const bool foeSide = strcmp(side, "YOU") != 0;
+    side = pd_tr(side);
+    icon(c, d, m->species, m->shiny, x, y, false);
+    const int tx = x + PD_ICON + 6, right = x + w;
+    int sideW;
+    if (pd_style) {
+        const struct pd_cells* k = foeSide ? &pd_style->foeCells : &pd_style->cells;
+        sideW = pd_text_width(side) + 6;
+        pd_fill(c, tx - 1, y + 1, sideW, 14, k->head);
+        pd_text(c, tx + 2, y, side, k->headText, k->headShadow);
+    } else sideW = pd_text(c, tx, y, side, PD_VALUE, PD_VALUE_SHADOW);
+    if (caught) ui_ball(c, tx + sideW + 3, y + 4, true); // caught before: the ball beside the side's tag
+    const int starW = m->shiny ? pd_text_width("*") + 2 : 0;
+    const int nameEnd = tx + pd_text_fit(c, tx, y + LINE + 1, right - tx - starW,
+                                         species_name(d, m->species, buf, sizeof(buf)), PD_LABEL, PD_LABEL_SHADOW);
+    if (m->shiny) pd_text(c, nameEnd + 2, y + LINE + 1, "*", SHINY_FRAME, PD_LABEL_SHADOW);
+    int ty = y + PD_ICON + 4;
+    char lv[12];
+    snprintf(lv, sizeof(lv), "%d", m->level);
+    int bx = x + pd_text(c, x, ty, pd_tr("Lv"), PD_LABEL, PD_LABEL_SHADOW);
+    bx += pd_text(c, bx, ty, lv, PD_VALUE, PD_VALUE_SHADOW) + 4;
+    const char* status = pd_status_label(m->status);
+    if (*status) {
+        ui_status_badge(c, bx, ty + 1, m->status);
+        bx += pd_text_width(status) + 10;
+    }
+    if (right - bx - 18 >= 12) ui_hp_bar(c, bx, ty + 5, right - bx - 18, m->hp, m->maxHp);
+    ty += LINE;
+    char hp[16];
+    snprintf(hp, sizeof(hp), "%d/%d", m->hp, m->maxHp);
+    const int hpX = right - pd_text_width(hp);
+    pd_text(c, hpX, ty, hp, PD_LABEL, PD_LABEL_SHADOW);
+    pd_clip(c, x, ty, hpX - 4 - x, LINE);
+    int tx2 = x;
+    if (m->type1 != PD_TYPE_NONE) tx2 += ui_type_badge(c, tx2, ty + 3, m->type1) + 2;
+    if (m->type2 != PD_TYPE_NONE && m->type2 != m->type1) ui_type_badge(c, tx2, ty + 3, m->type2);
+    pd_unclip(c);
+}
+
+// A move for a wing: its type's stripe, the name across the row, then its type, the verdict on the foe and the PP left.
+static void wing_move(struct pd_canvas* c, const struct battle_data* d, int x, int y, int w, int h, int move, int pp,
+                      const struct mon_view* foe) {
+    char buf[40];
+    if (!move) {
+        pd_text(c, x + 8, pd_text_y(y, h), "-", PD_MUTED, PD_MUTED_SHADOW);
+        return;
+    }
+    const int type = move_type(d, move);
+    pd_round_rect(c, x, y + 2, 3, h - 4, 1, ui_type_color(type));
+    const int tx = x + 7, right = x + w;
+    const bool two = h >= 2 * LINE;
+    const int ty = two ? y + (h - 2 * LINE) / 2 : pd_text_y(y, h) + 1;
+    const uint32_t ink = pp == 0 ? PD_MUTED : PD_LABEL, inkShadow = pp == 0 ? PD_MUTED_SHADOW : PD_LABEL_SHADOW;
+    char ppText[16];
+    snprintf(ppText, sizeof(ppText), "%d", pp);
+    if (!two) { // one line: the name, the PP at its right
+        const int pw = pd_text_width(ppText);
+        pd_text_fit(c, tx, ty, right - tx - pw - 4, move_name(d, move, buf, sizeof(buf)), ink, inkShadow);
+        pd_text(c, right - pw, ty, ppText, PD_MUTED, PD_MUTED_SHADOW);
+        return;
+    }
+    pd_text_fit(c, tx, ty, right - tx, move_name(d, move, buf, sizeof(buf)), ink, inkShadow);
+    const int ly = ty + LINE;
+    int bx = tx + ui_type_badge(c, tx, ly + 3, type) + 3;
+    // The verdict as short as it goes (its multiplier), then the PP in what's left: "PP 13", else "13", else none.
+    const int vw = move_verdict(c, d, 0, 0, 0, move, pp, foe, false);
+    if (vw) move_verdict(c, d, bx, ly + 3, 0, move, pp, foe, true);
+    const int after = bx + (vw ? vw + 4 : 0);
+    char full[24];
+    snprintf(full, sizeof(full), "PP %d", pp);
+    const char* ppShown = after + pd_text_width(full) <= right ? full : after + pd_text_width(ppText) <= right ? ppText : NULL;
+    if (ppShown) pd_text(c, right - pd_text_width(ppShown), ly, ppShown, PD_MUTED, PD_MUTED_SHADOW);
+}
+
+void pd_wings_battle(struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, struct pd_wings_hits* hits) {
+    ui_game = g;
+    memset(c->px, 0, (size_t) c->w * c->h * sizeof *c->px);
+    const int f = pd_title_box(c, 0, 0, c->w, c->h, PD_TITLE_FILL);
+    const int x = f + 4, w = c->w - 2 * (f + 4), bottom = c->h - f - 4;
+    int y = f + 5;
+    if (hits && hits->n < PD_WINGS_HITS) {
+        hits->at[hits->n].x = hits->at[hits->n].y = 0;
+        hits->at[hits->n].w = c->w;
+        hits->at[hits->n].h = c->h;
+        hits->at[hits->n].id = PD_WINGS_HIT_BATTLE;
+        hits->n++;
+    }
+    const struct battle_data d = { g, NULL };
+    const struct pd_battle_mon* fb = &s->battlers[PD_POS_OPPONENT_LEFT];
+    const struct pd_battle_mon* yb = &s->battlers[PD_POS_PLAYER_LEFT];
+    if (!fb->species) {
+        pd_text_wrap(c, x, y, w, LINE, 3, pd_tr("Waiting for the battle."), PD_MUTED, PD_MUTED_SHADOW);
+        return;
+    }
+    const struct mon_view foe = from_battler(fb);
+    const bool wide = w >= 128; // room for the BATTLE tab's own card
+    if (wide) side_card(c, &d, x, y + 2, w, &foe, s->isTrainer ? "FOE" : "WILD", NULL, caught_species(&d, s, fb->species));
+    else wing_card(c, &d, x, y, w, &foe, s->isTrainer ? "FOE" : "WILD", caught_species(&d, s, fb->species));
+    y += (wide ? CARD_H : WING_CARD_H) + 6;
+    y += wing_weak(c, g, x, y, w, &foe, 2) + 2;
+    if (yb->species) {
+        pd_fill(c, x, y, w, 1, PD_DIVIDER);
+        y += 5;
+        const struct mon_view you = from_battler(yb);
+        if (wide) side_card(c, &d, x, y + 2, w, &you, "YOU", NULL, false);
+        else wing_card(c, &d, x, y, w, &you, "YOU", false);
+        y += (wide ? CARD_H : WING_CARD_H) + 6;
+        // The moves, as tall as the room under them leaves (two lines each where it can), SWITCH TO's room kept.
+        struct pick picks[PD_PARTY_SIZE];
+        const int n = rank(&d, s, &foe, picks);
+        const struct pd_mon* better = n && !is_out(picks[0].mon, s) ? picks[0].mon : NULL;
+        const int switchH = better ? LINE + 26 : 0;
+        int rowH = (bottom - switchH - y) / PD_NUM_MOVES;
+        if (rowH > 34) rowH = 34;
+        if (rowH >= LINE + 2) {
+            for (int i = 0; i < PD_NUM_MOVES; i++, y += rowH)
+                wing_move(c, &d, x, y, w, rowH - 2, yb->moves[i], yb->pp[i], &foe);
+            y += 4;
+        }
+        if (better && y + switchH <= bottom) {
+            pd_fill(c, x, y, w, 1, PD_DIVIDER);
+            y += 4;
+            pd_text_fit(c, x, y, w, pd_tr("SWITCH TO"), PD_VALUE, PD_VALUE_SHADOW);
+            y += LINE;
+            char buf[40];
+            pd_clip(c, x, y, PD_ICON, 22);
+            draw_icon(&d, c, better->species, better->shiny, x, y - 8, false);
+            pd_unclip(c);
+            const char* name = better->nickname[0] ? better->nickname : species_name(&d, better->species, buf, sizeof(buf));
+            pd_text_fit(c, x + PD_ICON + 2, pd_text_y(y, 22), w - PD_ICON - 2, name, PD_LABEL, PD_LABEL_SHADOW);
+        }
+    }
 }

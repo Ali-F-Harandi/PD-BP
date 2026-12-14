@@ -16,23 +16,57 @@ package com.pokedaisy.app.companion.data
  * IS_EGG / FRIENDSHIP), then these two writes; one step on Route 101 gave "Huh?" and the hatch scene, IS_EGG 0 after it.
  * Without them, three steps took the counter 0x3D -> 0x40 and nothing hatched.
  *
- * The counter's place in the other retail layouts, from pret's global.h (each checked against the next field's offset):
- * FireRed / LeafGreen 0x309A (daycare 0x2F80, giftRibbons 0x309C), Ruby / Sapphire 0x30B6 (daycare 0x2F9C,
- * DayCareStepCountersEtc.eggCycleStepsRemaining; linkBattleRecords 0x30B8). Not run headless yet - no ROM on hand - so
- * not offered there until they are.
+ * Ruby / Sapphire keep it at 0x30B6 (pret's global.h: daycare 0x2F9C, DayCareStepCountersEtc.eggCycleStepsRemaining;
+ * linkBattleRecords 0x30B8), in the static gSaveBlock1. Checked headless on retail English Sapphire rev 1 and rev 2 and Royal
+ * Sapphire v1.7 (2026-12-06, the same save): the byte went up one a step, then the lead made an Egg the same way and these
+ * two writes, and one step gave "Huh?", the hatch scene and the nickname question, IS_EGG 0 after it.
+ * Ruby rev 0 the same (2026-12-06, the Sapphire save loads in it).
+ *
+ * FireRed / LeafGreen keep it at 0x309A (daycare 0x2F80, giftRibbons 0x309C), behind gSaveBlock1Ptr. Checked headless on
+ * retail English FireRed rev 0 and LeafGreen rev 0 (2026-12-06): no save on hand, so a new game was played to the
+ * bedroom and given a Pokemon by the game's own `givemon` script; the byte went up one a step, and the same Egg and two
+ * writes hatched it on the next step (the scene, the nickname question, IS_EGG 0). Their revisions and languages share
+ * the save layout (the English saves load in every port). Not the Japanese FireRed, LeafGreen, Ruby or Sapphire, whose save blocks
+ * weren't checked.
  */
 const val EMERALD_DAYCARE_STEP_COUNTER = 0x314C
+const val RUBY_SAPPHIRE_DAYCARE_STEP_COUNTER = 0x30B6
+const val FIRERED_DAYCARE_STEP_COUNTER = 0x309A
+/** Heart and Soul v2.0.6: SaveBlock1's daycare at 0x3750 (its source's struct DayCare: two 0x88-byte DaycareMons, then
+ * offspringPersonality), the u32 stepCounter after them ([FieldItemFns.daycareCounterU32]); read off ShouldEggHatch's
+ * literal pool at 0x08104E60 too. */
+const val HEART_AND_SOUL_DAYCARE_STEP_COUNTER = 0x386C
 
 /** Where the running ROM keeps the daycare's step counter in SaveBlock1, or null where HATCH isn't offered: retail
- * Emerald in every language (they share English's save layout; Kaizo and the randomized builds too), not the rebuilds
- * whose SaveBlock1 moved (Legacy, Recharged: [hack]), not Ruby / Sapphire, which run as EMERALD under their own codes. */
-fun quickHatchCounterOff(kind: GameKind?, gameCode: String, hack: Boolean): Int? =
-    if (!hack && kind == GameKind.EMERALD && gameCode.startsWith("BPE")) EMERALD_DAYCARE_STEP_COUNTER else null
+ * Emerald in every language (they share English's save layout; Kaizo and the randomized builds too), retail FireRed /
+ * LeafGreen and Ruby / Sapphire but the Japanese carts (Ruby / Sapphire run as EMERALD under their own codes, LeafGreen as
+ * FIRERED), not the hacks and rebuilds whose SaveBlock1 may have moved ([hack]: Legacy, Recharged, the FireRed hacks).
+ * [inPlace]: a Ruby / Sapphire hack edited in place that keeps retail's save ([QUICK_HATCH_HACKS]). */
+fun quickHatchCounterOff(kind: GameKind?, gameCode: String, hack: Boolean, inPlace: Boolean = false, heartAndSoul: Boolean = false): Int? = when {
+    kind == GameKind.HEART_AND_SOUL -> HEART_AND_SOUL_DAYCARE_STEP_COUNTER.takeIf { heartAndSoul && gameCode == "BPEE" }
+    kind == GameKind.FIRERED ->
+        if (!hack && (gameCode.startsWith("BPR") || gameCode.startsWith("BPG")) && !gameCode.endsWith("J")) FIRERED_DAYCARE_STEP_COUNTER
+        else null
+    kind != GameKind.EMERALD -> null
+    !hack && gameCode.startsWith("BPE") -> EMERALD_DAYCARE_STEP_COUNTER
+    (!hack || inPlace) && (gameCode.startsWith("AXV") || gameCode.startsWith("AXP")) && !gameCode.endsWith("J") ->
+        RUBY_SAPPHIRE_DAYCARE_STEP_COUNTER
+    else -> null
+}
+
+/** Hacks edited in place whose daycare is retail's, each hatched headless: Royal Sapphire v1.7 (retail Sapphire rev 1's
+ * code and save, 2026-12-06). */
+private val QUICK_HATCH_HACKS: List<NativeConfig> by lazy { listOf(NATIVE_ROYAL_SAPPHIRE) }
 
 /** [quickHatchCounterOff] for the running ROM ([gameCode] its header's code, null before one is loaded). */
 fun runningQuickHatchCounterOff(kind: GameKind?, gameCode: String?): Int? {
     val code = gameCode ?: return null
-    return quickHatchCounterOff(kind, code, runningFireRedHack != null || runningEmeraldHack != null || emeraldLegacy)
+    return quickHatchCounterOff(
+        kind, code, runningFireRedHack != null || runningEmeraldHack != null || emeraldLegacy,
+        inPlace = QUICK_HATCH_HACKS.any { it === activeUnmarkedNativeConfig },
+        // English Heart and Soul v2.0.6's own config: not the German build or Hasep (their save blocks weren't checked).
+        heartAndSoul = activeUnmarkedNativeConfig === NATIVE_HEART_AND_SOUL,
+    )
 }
 
 enum class HatchResult {
@@ -55,6 +89,8 @@ private const val MON_DATA_SANITY_IS_BAD_EGG = 4
 private const val MON_DATA_FRIENDSHIP = 32
 /** One below the 255 TryProduceOrHatchEgg checks for: the next step reaches it. */
 private const val STEP_COUNTER_NEXT_STEP = 254
+/** The same for a u32 counter that hatches past 255 ([FieldItemFns.daycareCounterU32]). */
+private const val STEP_COUNTER_U32_NEXT_STEP = 255
 private const val EWRAM_FIRST = 0x02000000L
 private const val EWRAM_LAST = 0x0203FFFFL
 
@@ -94,6 +130,12 @@ fun hatchSoon(
     g.call(p.setMonData, mon, friendship, p.scratch.toInt())
     g.write(p.scratch, before)
     if (g.call(p.getMonData, mon, friendship) != 0L) return HatchResult.FAILED
+    if (fns.daycareCounterU32) {
+        if (counter % 4 != 0L || counter + 3 > EWRAM_LAST) return HatchResult.FAILED
+        if (!g.write(counter, byteArrayOf(STEP_COUNTER_U32_NEXT_STEP.toByte(), 0, 0, 0))) return HatchResult.FAILED
+        if (u32le(g.read(counter, 4), 0) != STEP_COUNTER_U32_NEXT_STEP.toLong()) return HatchResult.FAILED
+        return HatchResult.HATCHING
+    }
     if (!g.write(counter, byteArrayOf(STEP_COUNTER_NEXT_STEP.toByte()))) return HatchResult.FAILED
     if (g.read(counter, 1)[0].toInt() and 0xFF != STEP_COUNTER_NEXT_STEP) return HatchResult.FAILED
     HatchResult.HATCHING

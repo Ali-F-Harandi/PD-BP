@@ -124,11 +124,18 @@ def area_items(folder, filename, game):
     text = (folder / f'{filename}.kt').read_text()
     block = re.search(rf'\b{game}_AREAS_RAW: List<String> = listOf\((.*?)^\)', text, re.S | re.M)[1]
     kinds = {'ITEM': 0, 'HIDDEN': 1}
+    # What people hand over and the in-game trades (scripts/gen_gen4_guide.py's PEOPLE lines): HERE's ITEMS page here
+    # lists only what lies on the ground. A kind not on either list stops the build, so a new one isn't dropped unseen.
+    people = {'GIFT', 'KEY', 'MON', 'EGG', 'TRADE'}
     items = []
     for line in block.splitlines():
         if not line.strip() or line.strip().startswith('"""'):
             continue
         area, kind, item, flag, qty, _, where = line.strip().split('|', 6)
+        if kind in people:
+            continue
+        if kind not in kinds:
+            raise SystemExit(f'{filename}: {game}_AREAS_RAW has a kind gen_guide.py doesn\'t know: {kind}')
         items.append((int(area), kinds[kind], int(item), int(flag), int(qty), where))
     assert items
     return sorted(items, key=lambda row: row[0])

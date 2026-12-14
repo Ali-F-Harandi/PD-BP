@@ -31,6 +31,10 @@ const struct pd_pc_storage pd_pc_vanilla = { .format = PD_BOX_ENCRYPTED, .boxes 
 const struct pd_pc_storage pd_pc_static = { .format = PD_BOX_ENCRYPTED, .boxes = VANILLA_BOXES, .record = BOX_RECORD, .direct = true };
 const struct pd_pc_storage pd_pc_plain = { .format = PD_BOX_PLAIN, .boxes = VANILLA_BOXES, .record = BOX_RECORD };
 const struct pd_pc_storage pd_pc_soulgold = { .format = PD_BOX_PLAIN, .boxes = 15, .record = 0x4C };
+// SoulGold v1.2.1: 21 boxes of 68-byte records after a 0x194-byte "BX21" header, the IV word at +0x40 (the app's
+// SOULGOLD_V1_2_1_PC_STORAGE).
+const struct pd_pc_storage pd_pc_soulgold_v121 = { .format = PD_BOX_PLAIN, .boxes = 21, .record = 0x44, .monsOff = 0x194,
+    .magic = 0x31325842u, .plainIvs = 0x40 };
 const struct pd_pc_storage pd_pc_unbound = CFRU_PC(0x08A769AFu), pd_pc_radical_red = CFRU_PC(0x091521D0u),
     pd_pc_amethyst = CFRU_PC(0x089B6358u), pd_pc_amethyst_v141 = CFRU_PC(0x089FFCA8u), pd_pc_sword_shield = CFRU_PC(0x094BFA7Cu),
     pd_pc_gs_chronicles = CFRU_PC(0x09D10BE3u);
@@ -117,19 +121,24 @@ void pd_boxes_read(struct pd_boxes* b, const struct pd_game* g, pd_read_fn read,
     }
     if (at < 0x02000000 || at >= 0x04000000) return;
     if (pc->cfruStorage && at != pc->cfruStorage) return;
+    if (pc->magic) {
+        uint8_t m[4];
+        if (!read(ctx, at, m, 4) || u32le(m) != pc->magic) return;
+    }
     bool cfru = pc->format == PD_BOX_CFRU;
     int rec = pc->record;
+    uint32_t monsOff = pc->monsOff ? (uint32_t) pc->monsOff : MONS_OFF;
     b->boxCount = pc->boxes < PD_MAX_BOXES ? pc->boxes : PD_MAX_BOXES;
     if (box < 0 || box >= b->boxCount) box = 0;
     b->shown = box;
-    uint32_t namesOff = MONS_OFF + (uint32_t) (pc->boxes * PD_BOX_SLOTS * rec);
+    uint32_t namesOff = monsOff + (uint32_t) (pc->boxes * PD_BOX_SLOTS * rec);
     static uint8_t raw[PD_BOX_SLOTS * BOX_RECORD];
     for (int i = 0; i < b->boxCount; i++) {
         uint32_t name, wall, first;
         if (!cfru) {
             name = namesOff + (uint32_t) (i * NAME_LEN);
             wall = namesOff + (uint32_t) (pc->boxes * NAME_LEN + i);
-            first = at + MONS_OFF + (uint32_t) (i * PD_BOX_SLOTS * rec);
+            first = at + monsOff + (uint32_t) (i * PD_BOX_SLOTS * rec);
         } else {
             name = i < VANILLA_BOXES ? CFRU_NAMES_OFF + (uint32_t) (i * NAME_LEN) : CFRU_NAMES_OFF - (uint32_t) ((i - VANILLA_BOXES + 1) * NAME_LEN);
             wall = i < VANILLA_BOXES ? CFRU_WALLPAPERS_OFF + (uint32_t) i :
@@ -155,7 +164,13 @@ void pd_boxes_read(struct pd_boxes* b, const struct pd_game* g, pd_read_fn read,
                 // The record is a struct Pokemon's first part: the party fields read as nothing.
                 static uint8_t mon[128];
                 memset(mon, 0, sizeof(mon));
-                memcpy(mon, r, (size_t) rec);
+                if (pc->plainIvs) {
+                    // Its record up to the IV word, which goes where a struct Pokemon keeps it (+0x48).
+                    memcpy(mon, r, (size_t) pc->plainIvs);
+                    memcpy(mon + 0x48, r + pc->plainIvs, 4);
+                } else {
+                    memcpy(mon, r, (size_t) rec);
+                }
                 if (!pd_decode_party_mon_for(c, mon, m)) continue;
             }
             finish(g, m);
@@ -164,4 +179,39 @@ void pd_boxes_read(struct pd_boxes* b, const struct pd_game* g, pd_read_fn read,
         b->count[i] = (uint8_t) count;
     }
     b->ok = true;
+}
+
+// One slot's whole record in the running PC (CFRU keeps its last boxes past the storage block).
+static bool slot_address(const struct pd_pc_storage* pc, uint32_t at, int box, int slot, uint32_t* out) {
+    if (box < 0 || box >= pc->boxes || slot < 0 || slot >= PD_BOX_SLOTS) return false;
+    const bool cfru = pc->format == PD_BOX_CFRU;
+    if (!cfru || box < CFRU_BOXES_IN_PLACE) {
+        *out = at + MONS_OFF + (uint32_t) box * PD_BOX_SLOTS * (uint32_t) pc->record + (uint32_t) slot * (uint32_t) pc->record;
+    } else {
+        *out = pc->cfruExtra[box - CFRU_BOXES_IN_PLACE] + (uint32_t) slot * (uint32_t) pc->record;
+    }
+    return *out >= 0x02000000 && *out < 0x04000000;
+}
+
+bool pd_boxes_move(const struct pd_game* g, pd_read_fn read, bool (*write)(void* ctx, uint32_t addr, const void* in, size_t n),
+    void* ctx, int fromBox, int fromSlot, int toBox, int toSlot) {
+    if (!read || !write || !pd_boxes_supported(g)) return false;
+    const struct pd_config* c = g->cfg;
+    const struct pd_pc_storage* pc = c->pcStorage;
+    if (pc->record < 1 || pc->record > BOX_RECORD) return false;
+    uint32_t at = c->pokemonStoragePtr;
+    if (!pc->direct) {
+        uint8_t p[4];
+        if (!read(ctx, c->pokemonStoragePtr, p, 4)) return false;
+        at = u32le(p);
+    }
+    if (at < 0x02000000 || at >= 0x04000000) return false;
+    if (pc->cfruStorage && at != pc->cfruStorage) return false;
+    uint32_t from = 0, to = 0;
+    if (!slot_address(pc, at, fromBox, fromSlot, &from) || !slot_address(pc, at, toBox, toSlot, &to)) return false;
+    if (from == to) return true;
+    uint8_t a[BOX_RECORD], b[BOX_RECORD];
+    const size_t n = (size_t) pc->record;
+    if (!read(ctx, from, a, n) || !read(ctx, to, b, n)) return false;
+    return write(ctx, to, a, n) && write(ctx, from, b, n);
 }

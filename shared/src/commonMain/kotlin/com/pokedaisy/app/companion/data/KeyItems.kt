@@ -7,14 +7,26 @@ import kotlin.concurrent.Volatile
  * them - the item written into SaveBlock1.registeredItem, SELECT pressed for the game, the player's own registered item
  * put back. The game then does everything itself (mounting, the "can't use that here" line, the fishing cast), so no
  * per-game function table is needed, only where the register is: right after money (u32) and coins (u16) in every
- * retail layout (pokefirered 0x296, pokeemerald / pokeruby 0x496, = [NativeConfig.moneyOff] + 6).
+ * retail layout (pokefirered 0x296, pokeemerald / pokeruby 0x496, = [NativeConfig.moneyOff] + 6). Dreamstone Mysteries
+ * (pokeemerald-expansion 1.11.2) keeps Emerald's: its UseRegisteredKeyItemOnField (0x08157E5C) reads SaveBlock1 + 0x496.
  */
 object KeyItems {
-    /** FireRed / LeafGreen's BICYCLE; Ruby / Sapphire / Emerald's MACH and ACRO BIKE (the ids are shared); SoulGold's own. */
-    val BIKES: List<Int> get() = if (activeGame.isDsGame) GEN4_BIKES else if (selectWheel) listOf(709, 710) else listOf(360, 259, 272)
+    /** FireRed / LeafGreen's BICYCLE; Ruby / Sapphire / Emerald's MACH and ACRO BIKE (the ids are shared); SoulGold's own;
+     * Dreamstone Mysteries' RANGER BIKE, ACRO BIKE and BICYCLE (expansion's MACH / ACRO BIKE and BICYCLE slots). */
+    val BIKES: List<Int> get() = when {
+        activeGame.isDsGame -> GEN4_BIKES
+        selectWheel -> listOf(709, 710)
+        activeGame == GameKind.DREAMSTONE -> listOf(707, 708, 706)
+        else -> listOf(360, 259, 272)
+    }
 
-    /** SUPER, GOOD, OLD ROD: the best first. */
-    val RODS: List<Int> get() = if (activeGame.isDsGame) GEN4_RODS else if (selectWheel) listOf(713, 712, 711) else listOf(264, 263, 262)
+    /** SUPER, GOOD, OLD ROD: the best first (Dreamstone Mysteries: TROLLING, CASTING, OLD ROD). */
+    val RODS: List<Int> get() = when {
+        activeGame.isDsGame -> GEN4_RODS
+        selectWheel -> listOf(713, 712, 711)
+        activeGame == GameKind.DREAMSTONE -> listOf(711, 710, 709)
+        else -> listOf(264, 263, 262)
+    }
 
     /**
      * SoulGold's SELECT opens a wheel of four registered key items (GitHub #242) - SaveBlock1 +0x3484: up, right, down,
@@ -45,3 +57,8 @@ object KeyItems {
  * null when none (Game Boy, an unrecognised ROM). */
 @Volatile
 var activeNativeConfig: NativeConfig? = null
+
+/** [activeNativeConfig] as detect() picked it, before the Poller marked a hack's shiny check by its hash (a copy): what
+ * goes by a config's identity (QUICK HATCH's games) asks this one. */
+@Volatile
+var activeUnmarkedNativeConfig: NativeConfig? = null

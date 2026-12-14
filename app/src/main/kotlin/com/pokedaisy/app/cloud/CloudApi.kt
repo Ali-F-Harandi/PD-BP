@@ -175,6 +175,17 @@ interface CloudApi {
     fun uploadRules(sha256: String, gz: ByteArray)
     /** Names the rules sheet [gameKey]'s save reads with on the website. */
     fun setGameRules(gameKey: String, sheet: String)
+    /** The account may read cover [sha256] (it sent those bytes, from this device or another: users/{uid}/cover/{sha256}). */
+    fun hasCover(sha256: String): Boolean
+    /** Sends a game's cover ([CloudCovers]: PNG, JPEG or WebP as the app got it) for the server to check and keep. */
+    fun uploadCover(sha256: String, bytes: ByteArray, contentType: String)
+    /** Names the cover [gameKey] shows on the website (one the account holds) and where the library got it. */
+    fun setGameCover(gameKey: String, sha256: String, source: String)
+
+    /** [snapshot] as [gameKey]'s RetroAchievements ([CloudAchievements]): its summary and its list, together. */
+    fun putAchievements(gameKey: String, snapshot: RaSnapshot)
+    /** Every game's achievement counts the account has (CLOUD SAVES' rows). */
+    fun achievements(): List<CloudAchievementsInfo>
 
     /** The settings file a device sent ([putSettings]), or null: SETTINGS > USE CLOUD SETTINGS. */
     fun settings(): CloudSettings?

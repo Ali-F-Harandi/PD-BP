@@ -16,6 +16,12 @@ struct RootView: View {
                         DispatchQueue.main.async { failed = rom; stop() }
                     })
                 }).id("\(rom)#\(restarts)")
+                // A game owns the whole screen: iOS waits on a touch near an edge to see whether it's a swipe for the
+                // home bar or Control Center, which made the pad's buttons near the edges late or missed. Like
+                // Android's immersive mode, the bars go too (a first swipe brings them back).
+                .defersSystemGestures(on: .all)
+                .persistentSystemOverlays(.hidden)
+                .statusBarHidden(true)
             } else {
                 ViewControllerView(make: {
                     PokeDaisyHost.shared.libraryViewController(failed: failed, onPlay: { rom in

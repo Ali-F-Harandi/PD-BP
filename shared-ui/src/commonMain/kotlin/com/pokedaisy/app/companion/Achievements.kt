@@ -114,6 +114,10 @@ data class Achievement(
     val percent: Float = 0f,
     /** % of players who have it. */
     val rarity: Float = 0f,
+    /** rcheevos' unlocked bits: 1 softcore, 2 hardcore. */
+    val unlockedBits: Int = if (unlocked) 1 else 0,
+    /** When it was unlocked, Unix seconds; 0 = locked, or not known. */
+    val unlockedAt: Long = 0L,
 )
 
 data class AchievementPopup(

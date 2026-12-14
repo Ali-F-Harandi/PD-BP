@@ -57,7 +57,7 @@ export function stripLang(pathname) {
  * The pages that come in every language. The manual (/docs/) is English only for now: it's the one place the
  * manual is written, and the app's HELP reads the same text.
  */
-const LOCALIZED = ['/compatibility/', '/feedback/', '/releases/', '/g/'];
+const LOCALIZED = ['/compatibility/', '/feedback/', '/releases/', '/g/', '/kits/'];
 export function isLocalizedPath(path) {
   const page = String(path).split(/[?#]/)[0];
   return page === '/' || page === '' || LOCALIZED.some((p) => page.startsWith(p));

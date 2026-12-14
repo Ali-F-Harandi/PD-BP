@@ -12,7 +12,7 @@ export const BUCKET = 'pokedaisy-downloads';
 const TYPES = {
   apk: 'application/vnd.android.package-archive', ipa: 'application/octet-stream', zip: 'application/zip',
   gz: 'application/gzip', json: 'application/json', png: 'image/png',
-  '3dsx': 'application/octet-stream', cia: 'application/octet-stream',
+  '3dsx': 'application/octet-stream', cia: 'application/octet-stream', nro: 'application/octet-stream',
 };
 
 const [tag, ...flags] = process.argv.slice(2);
@@ -36,6 +36,14 @@ if (flags.includes('--upload')) {
     console.log(`uploading ${tag}/${f.name} (${(f.size / 1048576).toFixed(1)} MB)`);
     execFileSync('npx', ['--yes', 'wrangler', 'r2', 'object', 'put', `${BUCKET}/${tag}/${f.name}`, '--remote',
       '--file', join(dir, f.name), '--content-type', type, '--cache-control', 'public, max-age=31536000, immutable'],
+    { stdio: 'inherit' });
+  }
+  // The beta AltStore / SideStore source, /downloads/beta/source.json (firebase.json): every build's, release or beta,
+  // replaces it (scripts/generate_altstore_source.py). Kept short in caches, unlike the tag's copy.
+  if (entries.some((f) => f.name === 'beta-source.json')) {
+    console.log('uploading altstore/beta-source.json');
+    execFileSync('npx', ['--yes', 'wrangler', 'r2', 'object', 'put', `${BUCKET}/altstore/beta-source.json`, '--remote',
+      '--file', join(dir, 'beta-source.json'), '--content-type', 'application/json', '--cache-control', 'public, max-age=300'],
     { stdio: 'inherit' });
   }
 }

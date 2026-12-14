@@ -7,7 +7,7 @@ import { LANGUAGES, localePath } from '../i18n/index.js';
 
 export async function GET({ site }) {
   const base = String(site ?? 'https://pokedaisy.com').replace(/\/$/, '');
-  const localized = ['/', '/compatibility/', '/releases/', '/feedback/', ...GAME_PAGES.map((g) => `/g/${g.slug}/`),
+  const localized = ['/', '/compatibility/', '/releases/', '/feedback/', '/kits/', ...GAME_PAGES.map((g) => `/g/${g.slug}/`),
     ...(await getReleases()).map((r) => releasePath(r.tag))];
   const docs = loadDocs();
   const { bySlug } = loadTranslations(docs);

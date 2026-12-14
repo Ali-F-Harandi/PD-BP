@@ -89,6 +89,9 @@ int pk_api_field_state(void);
 /** GBA field/sprite palette tint, 0..256 per channel (256 = unchanged). No game-memory writes.
  * Game thread between frames; takes the core lock. GB and no game are no-ops. */
 void pk_api_set_tint(int red, int green, int blue);
+/** GAME CLOCK: the game's clock [seconds] off the device's (0 = the device's time), from now and after every reset / state
+ * load. Any thread before the game starts; the emu thread while it runs. */
+void pk_api_set_clock_offset(int64_t seconds);
 
 /** Replace the appearance overlay atomically on the game thread. The CRCs are bit patterns.
  * Each block consumes its length from data. Returns the count, or -1 after rolling back a failed replacement.
@@ -153,6 +156,11 @@ bool pk_api_wide_skipped(void);
 int pk_api_wide_fault(void);
 bool pk_api_wide_wants_close(void);
 int pk_api_wide_scene(void);
+/** Whether that scene is a battle (its transition, the battle, a battle's own text) or a menu screen (a battle's
+ * party / bag too): AUTO ZOOM IN's per-kind rows. Game Boy's scene is enough for its text and menu; a DS uses its
+ * field bits. */
+bool pk_api_wide_in_battle(void);
+bool pk_api_wide_in_menu(void);
 
 /** Free/scenic flight uses the existing portable flight implementation and frame rendering.
  * Game thread between frames. Configure with verified FlightFns.words(); NULL/short input disables.
@@ -195,6 +203,9 @@ void pk_api_set_rewinding(bool on);
 int pk_api_finish_save(int maxFrames);
 /** Whether the game is writing its save right now (the file may be half written): CLOUD SYNC copies it only when not. */
 bool pk_api_save_dirty(void);
+/** The save file could only be opened read-only (another app's file without All files access, a read-only folder): the
+ *  game plays, but what it saves never reaches the file. */
+bool pk_api_save_read_only(void);
 
 /** mGBA extended state with battery save, RTC and metadata. Game thread, between frames; false on failure.
  * Saving truncates [path]: hosts should write a temporary file and atomically replace the destination.

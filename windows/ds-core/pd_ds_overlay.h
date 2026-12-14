@@ -12,12 +12,16 @@
 // Once the ROM is loaded: reads it for the companion's ids and art, opens its settings beside the save, and takes the
 // first snapshot. [saveDir] holds pokedaisy-ds/settings.ini, as the GB / GBA cores' pokedaisy/settings.ini does.
 void overlay_load(const char* romPath, const char* saveDir);
+// The host's RetroAchievements snapshot (PD_ENV_GET_ACHIEVEMENTS): the companion's ACHIEVEMENTS tab. NULL before a game or
+// when the host wasn't built with it; the core owns the storage and keeps it for the loaded game's lifetime.
+void overlay_set_achievements(const struct pd_achievements* achievements);
 // A core reset or a state load: closed, with the next open reading the save again.
 void overlay_reset();
 // Once a frame, before composing: a snapshot every twelve frames while the overlay shows.
 void overlay_tick(int fieldBits);
 // The companion has the picture (the quick menu keeps the game's). The core skips the touch screen and R2 then.
 bool overlay_open();
+bool overlay_two_screen_app();
 // The companion or the quick menu has the picture: the host's native touch panel must not be drawn over either.
 bool overlay_menu_open();
 // The game wants its touch screen over the wide picture: the app's ONE SCREEN floating window. The core draws the bottom
@@ -25,12 +29,34 @@ bool overlay_menu_open();
 bool overlay_touch_screen();
 // This frame's field read says a battle runs: the core lets EXPAND carry the battle into the wide margins.
 bool overlay_battle();
+// The companion's SCREENS rows: SINGLE SCREEN (one screen only), SWAP SCREENS (top and touch trade places), DS TOUCH
+// SCREEN (the peeked touch screen fills the picture) and OVERLAY (0 none, 1 DAISY, 2 PIXEL).
+bool overlay_single_screen();
+bool overlay_swap_screens();
+bool overlay_touch_stretch();
+int overlay_style();
 // The companion's ASPECT / ZOOM (its SETTINGS, the app's SCREEN group): the core lays the wide picture out for them.
 // ZOOM is the app's list step, 0 = 1x (EXPAND as it was).
 bool overlay_wide();
+// LOOK AROUND: the wide picture's window follows the right stick (or a right-button drag).
+bool overlay_look_around();
+// COMPANION VIEW: 0 WINDOW (the companion filling the window, as the GB / GBA core's does), 1 SIDE PANEL (beside the
+// game).
+int overlay_companion_view();
+// DS RESOLUTION: 0 ORIGINAL, 1-7 = the 3D at 2x-8x on the GPU renderer.
+int overlay_ds_resolution();
+// SHADERS: the values the host draws the game's picture through, and whether it draws them now (the companion is shown
+// and ON COMPANION is off). False when this core has no SHADERS page.
+bool overlay_shader_message(struct pd_shaders* msg);
+// The companion's DS LAYOUT (Settings, the app's DsLayout): ONE SCREEN, TOP, BOTTOM, SIDE BY SIDE, STACKED,
+// LARGE + SMALL or PICTURE IN PICTURE. The Windows core lays the game out for it, as the Linux core does.
+int overlay_ds_layout();
 int overlay_zoom();
 // SETTINGS > AUTO ZOOM IN: whether a text box on the field steps the ZOOM in to 1x (the app's rule).
 bool overlay_auto_zoom();
+// The frontend's window (pokedaisy_window, else its PANEL preset): the companion's canvas is laid out from it, the largest
+// whole scale of 320x240 that fits, so its text keeps the window's size across resolutions.
+void overlay_window_size(int& w, int& h);
 // Where this frame puts the game's top screen in the picture: the HUD (when the settings have it on) is drawn there, at
 // the screen's own 256x192, over the field and under any overlay. Called once a frame, before overlay_compose.
 void overlay_view(int topX, int topY, bool topShown);
@@ -81,3 +107,14 @@ bool overlay_state_load();
 // The quick menu's FF tile: the host owns the speed, so ask it to toggle. False when the frontend doesn't know the command.
 bool overlay_fast_forward();
 bool overlay_set_fast_forward(bool on);
+// The running game's status-bar facts (PD_ENV_SET_STATUS_BAR): place and money from the companion snapshot, refreshed a
+// few times a second while the game shows. [msg] is filled and true returned; the DS core sends it to the host.
+bool overlay_status(struct pd_status_bar* msg);
+// FF AUDIO: the game's sound under fast-forward. False silences the audio batch while the host fast-forwards.
+bool overlay_ff_audio();
+// The companion / screen buttons the settings name, in libretro ids: the game never sees them, and the screen one toggles
+// the bottom screen alone (screen_id is -1 for NONE).
+unsigned overlay_companion_button();
+int overlay_screen_button();
+// AUTO-RUN: B held for the player this frame, from the settings and the field read.
+bool overlay_auto_run(unsigned padMask);

@@ -33,13 +33,19 @@ In the GBA games (FireRed, LeafGreen, Emerald, Ruby, Sapphire in every language,
 - Your zoom stays when you take the stairs or walk on to the next place, and the next time you open the map. A place small enough to fit at that size is shown whole.
 - `REGION MAP` takes you to the region map, and `AREA MAP` there takes you back. Your pick holds until you leave for somewhere else; the next place starts on the map `MAP OPENS ON` says.
 
-In Red, Blue, Yellow, Gold, Silver and Crystal, towns and routes have an AREA map too: the map you're on with your head on it, the maps joined to it drawn a little darker around its edges. There the `MAP` tab starts on the region map, and `AREA MAP` opens the town's or route's own map.
+Towns and routes have an AREA map too, in the GBA games above and in Red, Blue, Yellow, Gold, Silver and Crystal: the map you're on with your head on it, the maps joined to it drawn a little darker around its edges. There the `MAP` tab starts on the region map, and `AREA MAP` opens the town's or route's own map.
 
 `MAP OPENS ON` (SETTINGS > COMPANION, on both screens) picks the map you start on. `AUTO` is what this section describes. `AREA MAP` starts on the place's own map wherever there is one: towns, routes and small rooms too. `REGION MAP` always starts on the region map. Either way, `AREA MAP` and `REGION MAP` still switch, until you leave the place.
 
 The HUD's minimap follows the same pick: in a big cave or building it shows the floor around you, zoomed out to about three screens of it, with the floor's name next to the place's. Tap it for the whole floor.
 
-Pokémon Centers, shops, houses, department stores and the small gyms keep the region map, however many floors they have. So does a small room inside a big place, like a ship's cabin or an elevator: `AREA MAP` on the region map still opens the place's map from there. The other Game Boy games (the hacks), the DS games and a few hacks keep the region map everywhere for now.
+Every other building has an AREA map too: Pokémon Centers, shops, houses, department stores and the small gyms. A room that fits on one screen, like those or a ship's cabin or an elevator, still starts on the region map, and `AREA MAP` there opens the room's own map.
+
+### Items on the AREA map
+
+Turn on `MAP ITEMS` (SETTINGS > COMPANION, on both screens; it's off at first, since it shows where things are) to see the items lying on the ground and the hidden ones on the AREA map, and as dots on the HUD's minimap. A marker turns grey once you've picked the item up. Tap a marker to see the item's name in the bar at the top, with "(hidden)" after a hidden one and "picked up" after one you have.
+
+With `MAP ITEMS` on and `MAP OPENS ON` at `AUTO`, a small room with an item still in it starts on its AREA map, and stays on it until you leave that floor. This works in the GBA games and hacks the AREA map knows; a hack the companion hasn't learned the items of shows only the ones lying on the ground, or none. The other Game Boy games (the hacks), the DS games and a few hacks keep the region map everywhere for now.
 
 ## Tap a spot to name it
 
@@ -68,11 +74,11 @@ In the `PLACES` list, places that aren't on the first map say which map they're 
 
 ## Flying to a town
 
-When someone in your party knows the move that carries you between towns, a blue button for it appears under `PLACES`. Tap it for the towns you can fly to right now, pick one, and the game takes you there with its own animation, just as if you'd used the move from the party menu. With [`NO HMS NEEDED`](controls.md#no-hms-needed) on, the badge is enough: the button shows even when nobody knows the move, and your first Pokémon carries you. In a game whose own party menu lets a Pokémon fly without knowing the move (Unbound: once you can fly there from the party menu), the button follows the game and the Pokémon its menu would pick carries you.
+When someone in your party knows the move that carries you between towns, a blue button for it appears under `PLACES`. Tap it for the towns you can fly to right now, pick one, and the game takes you there with its own animation, just as if you'd used the move from the party menu. With [`NO HMS NEEDED`](controls.md#no-hms-needed) on, the badge is enough: the button shows even when nobody knows the move, and your first Pokémon carries you. In a game whose own party menu lets a Pokémon fly without knowing the move (Unbound and Lazarus: once you can fly there from the party menu), the button follows the game and the Pokémon its menu would pick carries you.
 
 The game's own rules still apply: you need the badge that allows it and you have to be outdoors, walking around, with no menu or conversation open. If something's missing, the button tells you what instead of flying.
 
-It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire in every language and on these hacks: Unbound, Radical Red, Ultra Violet, Let's Go, Gaia, Odyssey, Amethyst, Sword and Shield Ultimate Plus, Orange Islands, Glazed (its first region), Emerald Legacy, Heart and Soul, SoulGold, Lazarus, Emerald Imperium, Emerald Seaglass, Too Many Types 2, R.O.W.E., Super Mariomon (1.5.1 and 1.5.2), Quetzal (Alpha 9, Hoenn's towns), Epsilon Emerald (the routes you've been to are on its list too, as in the game), Rocket Edition, Ash Gray and Emerald Kaizo (over the map only, see below). Emerald Rogue doesn't let anyone fly, so it has no button.
+It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire in every language and on these hacks: Unbound, Radical Red, Ultra Violet, Let's Go, Gaia, Odyssey, Amethyst, Sword and Shield Ultimate Plus, Orange Islands, Glazed (its first region), Emerald Legacy, Heart and Soul, Hasep, SoulGold, Lazarus, Emerald Imperium, Emerald Seaglass, Too Many Types 2, R.O.W.E., Super Mariomon (1.5.1 and 1.5.2), Quetzal (Alpha 9, Hoenn's towns), Dreamstone Mysteries, Epsilon Emerald (the routes you've been to are on its list too, as in the game), Rocket Edition, Ash Gray and Emerald Kaizo (over the map only, see below). Emerald Rogue doesn't let anyone fly, so it has no button.
 
 On the Game Boy it works in Red, Blue, Yellow (in every language), Yellow Legacy, PureRed, PureBlue, Brown, Green (Translated), Gold, Silver, Crystal and Crystal Legacy. The list is the one the game's own map would give you: in Red, Blue, Yellow, Yellow Legacy, PureRed, PureBlue and Green (Translated) every town you've been to, in Brown the places you've been to in the order its own map lists them, and in Gold, Silver, Crystal and Crystal Legacy the towns you've been to in the region you're in (Kanto's once you've reached the Indigo Plateau).
 
@@ -80,17 +86,19 @@ On the DS it works in Platinum, HeartGold, SoulSilver, Black, White, Black 2 and
 
 ## Flying over the map
 
-In FireRed, LeafGreen, Ruby, Sapphire and Emerald in every language, Emerald Legacy, and the hacks Radical Red, Unbound, Glazed, Ultra Violet, Orange Islands, Let's Go, Odyssey, Gaia, Amethyst, Sword and Shield Ultimate Plus, GS Chronicles, Rocket Edition, Ash Gray, Emerald Kaizo, Emerald Imperium, Emerald Seaglass, Too Many Types 2, R.O.W.E., Super Mariomon, Quetzal, Lazarus, Heart and Soul and SoulGold, a second blue button sits under the first one: `TAKE OFF`. Your Pokémon's bird swoops in, you climb on, and you can fly anywhere the game's world goes: over trees, mountains, water and buildings, from one route into the next town, with the D-pad. Hold `A` to fly faster. Nothing happens on the way: no wild Pokémon, no trainers spotting you, no doors pulling you in.
+In FireRed, LeafGreen, Ruby, Sapphire and Emerald in every language, Emerald Legacy, and the hacks Radical Red, Unbound, Glazed, Ultra Violet, Orange Islands, Let's Go, Odyssey, Gaia, Amethyst, Sword and Shield Ultimate Plus, GS Chronicles, Rocket Edition, Ash Gray, Emerald Kaizo, Royal Sapphire, Emerald Imperium, Emerald Seaglass, Too Many Types 2, R.O.W.E., Super Mariomon, Quetzal, Lazarus, Heart and Soul, Hasep (from 2.0.6.PLUS.12) and SoulGold, a second blue button sits under the first one: `TAKE OFF`. Your Pokémon's bird swoops in, you climb on, and you can fly anywhere the game's world goes: over trees, mountains, water and buildings, from one route into the next town, with the D-pad. Hold `A` to fly faster. Nothing happens on the way: no wild Pokémon, no trainers spotting you, no doors pulling you in.
 
 Rather ride something else? `FLY ON`, in `SETTINGS` under `MAKEOVER`, swaps the bird for an air balloon, a helicopter, a zeppelin or a small plane, with you inside. See [FLY ON](companion.md#fly-on).
 
 Your shadow follows on the ground below, clouds drift by between you and the ground (faster than the ground, as they're nearer), and the bird leans the way you're flying: nose up on the way north, down on the way south, a little on a diagonal. Flying on a diagonal is about as fast as flying straight. With `ASPECT` set to `EXPAND`, flying on a diagonal glides smoothly instead of stepping a tile at a time.
 
-Press `B` (or tap the button again, which now says `LAND`) to come down. The bird finds the nearest spot you could walk on, flies you there and lands; if there's no ground anywhere near, you hear a buzz and keep flying, so head for land and try again. You can't fly past the edge of the game's world: the bird just turns.
+Press `B` (or tap the button again, which now says `LAND`) to come down. The bird lands where its shadow is if you could walk there, shallow water you can wade through included. Otherwise it finds the nearest spot you could walk on, flies you there and lands; if there's no ground anywhere near, you hear a buzz and keep flying, so head for land and try again. You can't fly past the edge of the game's world: the bird just turns.
+
+In the English FireRed, LeafGreen, Emerald, Ruby and Sapphire and in Royal Sapphire, water works too. Over the sea, a lake or a river, `B` sets you down on the water under the shadow and you carry on surfing, with the surfing music. That takes what the game asks before you can surf: the badge for it and a Pokémon in your party that knows the move (any Pokémon with [`NO HMS NEEDED`](controls.md#no-hms-needed) on). Without them, the bird looks for ground as above. Strong currents and waterfalls don't count as water to land on. You can also take off while you're surfing: your Pokémon heads back as the bird picks you up.
 
 In games where a Pokémon walks behind you, it goes back to its ball as you take off, as it does for the game's own flight, and comes out again at your first steps after landing.
 
-It needs what the game's own flight needs: the badge, a Pokémon in your party that knows the move (any Pokémon with [`NO HMS NEEDED`](controls.md#no-hms-needed) on), and being outdoors on foot (not surfing). On your bike, you get off first and then take off. It's also a tile in the [quick menu](controls.md#the-quick-menu) and a hotkey, `FREE FLIGHT`, that you can give a button in `HOTKEYS`. A save state made in the air brings you back in the air.
+It needs what the game's own flight needs: the badge, a Pokémon in your party that knows the move (any Pokémon with [`NO HMS NEEDED`](controls.md#no-hms-needed) on), and being outdoors on foot (or surfing, in the games above where water works). On your bike, you get off first and then take off. It's also a tile in the [quick menu](controls.md#the-quick-menu) and a hotkey, `FREE FLIGHT`, that you can give a button in `HOTKEYS`. A save state made in the air brings you back in the air.
 
 ## Where you can fly
 

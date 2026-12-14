@@ -10,6 +10,7 @@
 
 #include <arpa/inet.h>
 #include <dirent.h>
+#include <strings.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <malloc.h>
@@ -40,7 +41,32 @@ static int injectedFrames;
 static int touchX, touchY, touchFrames;
 static int dragToX, dragToY, dragTotal;
 static char launch[256];
+static char dsbench[1024];
+volatile int devlink_bench_cancel; // `leave` stops a running dsbench between frames
 static volatile bool leaveWanted, restartWanted;
+// Whether the app is in front (APT's hook): behind the HOME Menu or asleep, its loops wait in aptMainLoop and draw
+// nothing while this thread still answers, which looked like a hang (2026-12-08). And when a loop last drew.
+enum { APP_FRONT, APP_BEHIND, APP_ASLEEP };
+static volatile int appState;
+static volatile u64 lastFrameMs;
+static aptHookCookie aptCookie;
+
+static void apt_hook(APT_HookType type, void* param) {
+    (void) param;
+    if (type == APTHOOK_ONSUSPEND) appState = APP_BEHIND;
+    else if (type == APTHOOK_ONSLEEP) appState = APP_ASLEEP;
+    else if (type == APTHOOK_ONRESTORE || type == APTHOOK_ONWAKEUP) appState = APP_FRONT;
+}
+
+// "in front, drew 16 ms ago" / "behind the HOME Menu" / "asleep" / "in front, no frame for 40 s": for replies.
+static void app_state(char* out, size_t size) {
+    long long ago = lastFrameMs ? (long long) (osGetTime() - lastFrameMs) : -1;
+    if (appState == APP_BEHIND) snprintf(out, size, "the app is behind the HOME Menu (or another app); it waits there");
+    else if (appState == APP_ASLEEP) snprintf(out, size, "the console is asleep");
+    else if (ago < 0) snprintf(out, size, "the app hasn't drawn a frame yet");
+    else if (ago > 3000) snprintf(out, size, "the app is in front but drew nothing for %lld s (busy or stuck)", ago / 1000);
+    else snprintf(out, size, "the app is in front, drew %lld ms ago", ago);
+}
 static volatile int wildSpecies, wildLevel;
 static volatile int teachSlot = -1, teachIndex, teachMove;
 static volatile int optScreen = -1, optAspect = -1;
@@ -104,6 +130,17 @@ bool devlink_take_launch(char* out, unsigned outLen) {
     return has;
 }
 
+bool devlink_take_dsbench(char* out, unsigned outLen) {
+    LightLock_Lock(&lock);
+    bool has = dsbench[0] != 0;
+    if (has) {
+        snprintf(out, outLen, "%s", dsbench);
+        dsbench[0] = 0;
+    }
+    LightLock_Unlock(&lock);
+    return has;
+}
+
 bool devlink_take_leave(void) {
     bool wanted = leaveWanted;
     leaveWanted = false;
@@ -152,6 +189,7 @@ const char* devlink_address(void) {
 // The screens as they are shown: the buffers the display isn't being given next, top then bottom, 3 bytes a pixel,
 // in the hardware's order (a column at a time, bottom up); pdlink.py turns them round.
 void devlink_after_frame(void) {
+    lastFrameMs = osGetTime();
     if (!shotWanted) return;
     u16 w, h;
     u8* top = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &w, &h);
@@ -223,8 +261,23 @@ static bool dev_path(const char* name, char* out, size_t size) {
     return true;
 }
 
+// "sd/...": the SD card's root, for setting up other homebrew (TWiLight Menu++'s _nds, BOOT.NDS). Never the system's
+// folders (Nintendo 3DS, luma) nor boot.firm, never "..".
+static bool sd_path(const char* name, char* out, size_t size) {
+    if (strncmp(name, "sd/", 3) || strstr(name, "..")) return false;
+    const char* rest = name + 3;
+    if (!strncasecmp(rest, "Nintendo 3DS", 12) || !strncasecmp(rest, "luma", 4) || !strncasecmp(rest, "boot.firm", 9)) return false;
+    snprintf(out, size, "sdmc:/%s", rest);
+    return true;
+}
+
 // For `get` and `ls` only: "dumps" is Luma's crash dumps, to read back a crash.
 static bool read_path(const char* name, char* out, size_t size) {
+    if (!strcmp(name, "sd")) {
+        snprintf(out, size, "sdmc:/");
+        return true;
+    }
+    if (sd_path(name, out, size)) return true;
     if (!strncmp(name, "dumps", 5) && !strstr(name, "..")) {
         snprintf(out, size, "sdmc:/luma/dumps/arm11%s", name + 5);
         return true;
@@ -251,7 +304,7 @@ static void make_parents(const char* path) {
 static bool cmd_put(int fd, const char* name, size_t size) {
     char path[320], temp[330];
     // "release/...": a game or save copied into the released app's folder for testing a CIA (never "self" there).
-    bool release = !strncmp(name, "release/", 8);
+    bool release = !strncmp(name, "release/", 8) || !strncmp(name, "sd/", 3);
     if (!(release ? read_path(name, path, sizeof(path)) : dev_path(name, path, sizeof(path))))
         return reply_error(fd, "outside the dev folder");
     snprintf(temp, sizeof(temp), "%s.part", path);
@@ -314,6 +367,48 @@ static bool cmd_ls(int fd, const char* name) {
     return reply(fd, list, n);
 }
 
+// Installs a CIA from the SD card (a path as `get` takes it) to the SD's titles, as FBI does: AM's install handle
+// written in chunks, then finished (a failure cancels it).
+static bool cmd_cia(int fd, const char* name) {
+    char path[320];
+    if (!read_path(name, path, sizeof(path))) return reply_error(fd, "outside the dev folder");
+    FILE* f = fopen(path, "rb");
+    if (!f) return reply_error(fd, "no such file");
+    if (R_FAILED(amInit())) {
+        fclose(f);
+        return reply_error(fd, "no AM service");
+    }
+    // Where it goes, as FBI decides: a DSiWare title (its ID's high word has bit 15, 00048004...) to NAND, else the SD.
+    FS_MediaType media = MEDIATYPE_SD;
+    Handle file = 0;
+    AM_TitleEntry entry;
+    if (R_SUCCEEDED(FSUSER_OpenFileDirectly(&file, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, ""), fsMakePath(PATH_ASCII, path + 5), FS_OPEN_READ, 0))) {
+        if (R_SUCCEEDED(AM_GetCiaFileInfo(MEDIATYPE_SD, &entry, file)) && (entry.titleID >> 32 & 0x8000)) media = MEDIATYPE_NAND;
+        FSFILE_Close(file);
+    }
+    Handle cia = 0;
+    Result r = AM_StartCiaInstall(media, &cia);
+    static char chunk[0x8000];
+    u64 off = 0;
+    size_t got;
+    while (R_SUCCEEDED(r) && (got = fread(chunk, 1, sizeof(chunk), f)) > 0) {
+        u32 wrote = 0;
+        r = FSFILE_Write(cia, &wrote, off, chunk, (u32) got, 0);
+        if (R_SUCCEEDED(r) && wrote != got) r = -1;
+        off += got;
+    }
+    fclose(f);
+    if (R_SUCCEEDED(r)) r = AM_FinishCiaInstall(cia);
+    else if (cia) AM_CancelCIAInstall(cia);
+    amExit();
+    char text[64];
+    int n = snprintf(text, sizeof(text), "%s %08lX, %llu bytes, to %s", R_SUCCEEDED(r) ? "installed" : "failed", (unsigned long) r,
+                     (unsigned long long) off, media == MEDIATYPE_NAND ? "NAND" : "SD");
+    if (R_FAILED(r)) return reply_error(fd, text);
+    text[n++] = '\n';
+    return reply(fd, text, (size_t) n);
+}
+
 static bool cmd_shot(int fd) {
     if (!shotBuffer) shotBuffer = malloc(TOP_BYTES + BOTTOM_BYTES);
     if (!shotBuffer) return reply_error(fd, "out of memory");
@@ -321,7 +416,10 @@ static bool cmd_shot(int fd) {
     shotWanted = true;
     if (LightEvent_WaitTimeout(&shotDone, 2000000000LL)) {
         shotWanted = false;
-        return reply_error(fd, "no frame");
+        char why[120], text[140];
+        app_state(why, sizeof(why));
+        snprintf(text, sizeof(text), "no frame: %s", why);
+        return reply_error(fd, text);
     }
     return reply(fd, shotBuffer, TOP_BYTES + BOTTOM_BYTES);
 }
@@ -344,14 +442,17 @@ static bool cmd_stat(int fd) {
                      "ag_wait_us=%u ag_render_us=%u ag_compile_us=%u ag_flush_us=%u wide_thread_us=%u draw_job_us=%u "
                      "ag_stepped=%u ag_compiled=%u ag_invalidated=%u ag_code_writes=%u mixes=%u "
                      "tot_loops=%u tot_late=%u tot_late_core=%u tot_late_draw=%u tot_late_rest=%u tot_gaps=%u tot_frames=%u queue_min=%u "
-                     "job_tex_us=%u job_begin_us=%u job_canvas_us=%u job_rest_us=%u skipped=%u draw_core=%d gp_render_us=%u gp_wait_us=%u\n",
+                     "job_tex_us=%u job_begin_us=%u job_canvas_us=%u job_rest_us=%u skipped=%u draw_core=%d gp_render_us=%u gp_wait_us=%u "
+                     "app=%s since_frame_ms=%lld\n",
                      s.frames, s.coreUs, s.uiUs, s.drawUs, s.worstUs, s.late, (unsigned) linearSpaceFree(), isNew, gpu_frames_shown(), clockUs,
                      s.runUs, s.waitUs, s.wideUs, s.snapUs, s.gaps, s.drops, s.rate, s.redraws, s.redrawWorstUs,
                      s.idleMode, s.idleLoop, s.idleFails, s.flightState, s.flightTickUs, s.flightDrawUs,
                      s.agWaitUs, s.agRenderUs, s.agCompileUs, s.agFlushUs, s.wideThreadUs, s.drawJobUs,
                      s.agStepped, s.agCompiled, s.agInvalidated, s.agCodeWrites, s.mixes,
                      s.totLoops, s.totLate, s.totLateCore, s.totLateDraw, s.totLateRest, s.totGaps, s.totFrames, s.queueMin,
-                     s.jobTexUs, s.jobBeginUs, s.jobCanvasUs, s.jobRestUs, s.skipped, s.drawCore, s.gpRenderUs, s.gpWaitUs);
+                     s.jobTexUs, s.jobBeginUs, s.jobCanvasUs, s.jobRestUs, s.skipped, s.drawCore, s.gpRenderUs, s.gpWaitUs,
+                     appState == APP_BEHIND ? "behind" : appState == APP_ASLEEP ? "asleep" : "front",
+                     lastFrameMs ? (long long) (osGetTime() - lastFrameMs) : -1LL);
     return reply(fd, text, (size_t) n);
 }
 
@@ -401,11 +502,18 @@ static bool serve(int fd, char* line) {
     if (!strcmp(line, "log")) return cmd_log(fd);
     if (!strcmp(line, "leave")) {
         leaveWanted = true;
+        devlink_bench_cancel = 1;
         return reply(fd, NULL, 0);
     }
     if (!strcmp(line, "restart")) {
         restartWanted = true;
-        return reply(fd, NULL, 0);
+        // The loops act on it at their next frame: say so when none is coming soon.
+        long long ago = lastFrameMs ? (long long) (osGetTime() - lastFrameMs) : -1;
+        if (appState == APP_FRONT && ago >= 0 && ago < 1000) return reply(fd, NULL, 0);
+        char why[120], text[180];
+        app_state(why, sizeof(why));
+        int n = snprintf(text, sizeof(text), "restart waits for the next frame: %s\n", why);
+        return reply(fd, text, (size_t) n);
     }
     int species, level;
     if (sscanf(line, "opt %d %d", &species, &level) == 2) {
@@ -425,6 +533,12 @@ static bool serve(int fd, char* line) {
         wildSpecies = species;
         return reply(fd, NULL, 0);
     }
+    if (!strncmp(line, "dsbench ", 8)) {
+        LightLock_Lock(&lock);
+        snprintf(dsbench, sizeof(dsbench), "%s", line + 8);
+        LightLock_Unlock(&lock);
+        return reply(fd, NULL, 0);
+    }
     if (sscanf(line, "launch %255[^\n]", name) == 1) {
         LightLock_Lock(&lock);
         snprintf(launch, sizeof(launch), "%s", name);
@@ -433,6 +547,7 @@ static bool serve(int fd, char* line) {
     }
     if (sscanf(line, "put %u %255[^\n]", &a, name) == 2) return cmd_put(fd, name, a);
     if (sscanf(line, "get %255[^\n]", name) == 1) return cmd_get(fd, name);
+    if (sscanf(line, "cia %255[^\n]", name) == 1) return cmd_cia(fd, name);
     if (sscanf(line, "ls %255[^\n]", name) == 1) return cmd_ls(fd, name);
     if (!strcmp(line, "ls")) return cmd_ls(fd, "");
     if (sscanf(line, "rm %255[^\n]", name) == 1) {
@@ -514,6 +629,7 @@ static void link_thread(void* arg) {
 
 void devlink_start(void) {
     LightLock_Init(&lock);
+    aptHook(&aptCookie, apt_hook, NULL);
     LightEvent_Init(&shotDone, RESET_ONESHOT);
     socBuffer = memalign(0x1000, SOC_BUFFER_SIZE);
     if (!socBuffer || socInit(socBuffer, SOC_BUFFER_SIZE)) {
@@ -533,6 +649,7 @@ void devlink_start(void) {
 
 void devlink_stop(void) {
     stopping = true;
+    aptUnhook(&aptCookie);
     if (thread) {
         threadJoin(thread, 2000000000LL);
         threadFree(thread);

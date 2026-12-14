@@ -1,0 +1,27 @@
+# Pokemon Pisces v1.5.4, a scripted wild battle: pisces.txt, then setwildbattle PIDGEY (16) Lv5 in the newer expansion's form
+# (species, level, item, then a second Pokemon's species / level / item, all zero); dowildbattle; end at 0x0203F400 through its
+# ScriptContext_SetupScript (0x080E6379: retail Emerald's code moved). An A past "Wild Pidgey appeared!", dumped at the action menu.
+wait 600
+hold A 4
+wait 120
+hold A 4
+wait 120
+hold A 4
+wait 400
+poke8 0x0203F400 0xB6
+poke8 0x0203F401 0x10
+poke8 0x0203F402 0x00
+poke8 0x0203F403 0x05
+poke8 0x0203F404 0x00
+poke8 0x0203F405 0x00
+poke8 0x0203F406 0x00
+poke8 0x0203F407 0x00
+poke8 0x0203F408 0x00
+poke8 0x0203F409 0x00
+poke8 0x0203F40A 0x00
+poke8 0x0203F40B 0xB7
+poke8 0x0203F40C 0x02
+call 0x080E6379 0x0203F400
+wait 1250
+hold A 6
+wait 300

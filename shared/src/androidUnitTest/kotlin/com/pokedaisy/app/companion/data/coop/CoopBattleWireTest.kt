@@ -44,6 +44,7 @@ class CoopBattleWireTest {
         CoopBattleMsg.Cancel(id, CoopCancel.BUSY),
         CoopBattleMsg.ResultAck(id),
         CoopBattleMsg.LinkBlock(id, 7, byteArrayOf(3, 7, 2, 0, 9, 9)),
+        CoopBattleMsg.LinkBlock(id, 8, byteArrayOf(3, 8, 0, 0), frame = 0x7FFF_1234),
     )
 
     @Test fun everyMessageRoundTrips() {
@@ -152,7 +153,14 @@ class CoopBattleWireTest {
 class CoopLinkBlockWireTest {
     private fun block(kind: Int, seq: Int, payload: ByteArray, size: Int = payload.size) =
         byteArrayOf(kind.toByte(), seq.toByte(), (size and 0xFF).toByte(), (size shr 8).toByte()) + payload
-    private fun payloadOf(b: ByteArray) = byteArrayOf(0x44, 0, 0, 1) + b
+    /** The battle id, the sender's frame, then the block. */
+    private fun payloadOf(b: ByteArray) = byteArrayOf(0x44, 0, 0, 1) + byteArrayOf(9, 0, 0, 0) + b
+
+    @Test fun frameComesBeforeTheBlock() {
+        val m = CoopBattleWire.decode(CoopBattleWire.LINK_BLOCK, payloadOf(block(1, 2, ByteArray(3)))) as CoopBattleMsg.LinkBlock
+        assertEquals(9, m.frame)
+        assertNull("no frame word", CoopBattleWire.decode(CoopBattleWire.LINK_BLOCK, byteArrayOf(0x44, 0, 0, 1) + block(1, 2, ByteArray(0))))
+    }
 
     @Test fun sizeFieldMustMatchPayloadLength() {
         assertNotNull(CoopBattleWire.decode(CoopBattleWire.LINK_BLOCK, payloadOf(block(1, 2, ByteArray(10)))))

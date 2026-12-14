@@ -17,9 +17,18 @@ class FakeCloud(var now: Long = 1_800_000_000_000L) {
     val gameArt = mutableMapOf<String, GameArt>()
     val rules = mutableMapOf<String, ByteArray>()
     val gameRules = mutableMapOf<String, String>()
+    /** Covers the account holds (the server's cover/{sha256} + its access records) and which one each game shows (cover, source). */
+    val covers = mutableMapOf<String, ByteArray>()
+    val gameCovers = mutableMapOf<String, Pair<String, String>>()
+    var coverUploads = 0
+    /** The server's check takes a while: an upload is held only from the next [hasCover] call on (true = at once). */
+    var coversAtOnce = true
+    private val coversChecking = mutableMapOf<String, ByteArray>()
     var artUploads = 0
     var keep = CloudLimits.KEEP_DEFAULT
     var settings: CloudSettings? = null
+    /** Each game's RetroAchievements and when they last came (the server takes them at most every 10 s). */
+    val achievements = linkedMapOf<String, Pair<RaSnapshot, CloudAchievementsInfo>>()
     // FRIENDS: this account's, the games each friend shows, and the trades both ways (functions/friends.js' steps).
     var friendCode = "K7QF2M9XAB"
     var friendName = "Trainer"
@@ -118,6 +127,14 @@ class FakeCloud(var now: Long = 1_800_000_000_000L) {
             gate(); devices[deviceId]?.let { devices[deviceId] = it.copy(name = name, appVersion = appVersion, lastSeen = now) }
         }
 
+        override fun putAchievements(gameKey: String, snapshot: RaSnapshot) {
+            gate()
+            val before = achievements[gameKey]?.second
+            if (before != null && now - before.updatedAt < 10_000) throw CloudException(CloudException.Reason.REFUSED, "achievements: too soon")
+            achievements[gameKey] = snapshot to CloudAchievementsInfo(gameKey, snapshot.gameId, snapshot.counts, deviceName, now)
+        }
+        override fun achievements(): List<CloudAchievementsInfo> { gate(); return achievements.values.map { it.second } }
+
         override fun settings(): CloudSettings? { gate(); return settings }
         override fun putSettings(text: String, appVersion: String) {
             gate()
@@ -186,6 +203,25 @@ class FakeCloud(var now: Long = 1_800_000_000_000L) {
             if (SpriteSheet.sha256(gz) == sha256 && gz.size <= CloudLimits.MAX_RULES) rules[sha256] = gz
         }
         override fun setGameRules(gameKey: String, sheet: String) { gate(); gameRules[gameKey] = sheet }
+        override fun hasCover(sha256: String): Boolean {
+            gate()
+            coversChecking.remove(sha256)?.let { covers[sha256] = it; return false }
+            return sha256 in covers
+        }
+        override fun uploadCover(sha256: String, bytes: ByteArray, contentType: String) {
+            gate()
+            coverUploads++
+            // The server's check (functions/art.js' coverRefusal): the name is the file's SHA-256, an image within the caps.
+            val img = CoverImage.of(bytes)
+            if (SpriteSheet.sha256(bytes) != sha256 || bytes.size > CloudLimits.MAX_COVER || img == null || !img.fits) return
+            if (coversAtOnce) covers[sha256] = bytes else coversChecking[sha256] = bytes
+        }
+        override fun setGameCover(gameKey: String, sha256: String, source: String) {
+            gate()
+            // firestore.rules: only a cover the account holds, from the list of sources.
+            if (sha256 !in covers || source !in CloudCovers.SOURCES) throw CloudException(CloudException.Reason.REFUSED)
+            gameCovers[gameKey] = sha256 to source
+        }
 
     }
 
@@ -225,6 +261,8 @@ class FakeCloud(var now: Long = 1_800_000_000_000L) {
             save(thor, "2".repeat(40), "Emerald", 600, 3, 3)
             save(thor, "3".repeat(40), "Crystal", 210, 2, 4)
             leases["2".repeat(40)] = CloudLease("phone", "Pixel 8", now)
+            val set = RaSnapshot(515, "FireRed", "red", List(80) { CloudAchievement(it + 1, "Achievement ${it + 1}", "", 5, if (it < 23) 1 else 0, 0, null) })
+            achievements["1".repeat(40)] = set to CloudAchievementsInfo("1".repeat(40), 515, set.counts, "AYN Thor", now)
         }
     }
 }

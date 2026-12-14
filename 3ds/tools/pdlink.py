@@ -5,6 +5,9 @@
   pdlink.py [-a IP] ping | stat | log | leave | restart
   pdlink.py [-a IP] put LOCAL [REMOTE]    a file into sdmc:/pokedaisy-dev/ (REMOTE "self" = the dev build)
   pdlink.py [-a IP] get REMOTE LOCAL
+  pdlink.py [-a IP] cia REMOTE             install a CIA already on the SD card (as FBI does)
+                                          REMOTE "sd/..." = the SD card's root (put / get / ls / cia; never its
+                                          Nintendo 3DS / luma folders or boot.firm), "sd" = the root's list
   pdlink.py [-a IP] ls [REMOTE] | rm REMOTE
   pdlink.py [-a IP] launch FILE           open a game from the list
   pdlink.py [-a IP] press KEYS [FRAMES]   KEYS: a+b+up ... (libctru's bits)
@@ -14,6 +17,8 @@
   pdlink.py [-a IP] teach SLOT INDEX MOVE a party Pokemon's move (the game's SetMonData), in RAM until the game saves
   pdlink.py [-a IP] shot OUT.png          both screens, stacked as the console shows them
   pdlink.py [-a IP] push BUILD.3dsx       the new build, then restart into it
+  pdlink.py [-a IP] dsbench FIELDS        the DS spike's benchmark from the library (ctr/dsbench_dev.c): FRAMES|WARMUP|
+                                          CORES|SLOTS|PROFILE|HASH_EVERY|ROM[|SAVE|STATE|KEYS]; the report: get dsbench.txt
 
 The address comes from -a, $PDLINK_ADDR or build/pdlink.addr (written by `find`).
 """
@@ -118,6 +123,8 @@ def main():
             f.write(link.call("get " + rest[0]))
     elif cmd == "ls":
         sys.stdout.write(link.call("ls " + rest[0] if rest else "ls").decode(errors="replace"))
+    elif cmd == "cia":
+        sys.stdout.write(link.call("cia " + rest[0]).decode(errors="replace"))
     elif cmd in ("rm", "launch"):
         link.call(f"{cmd} {rest[0]}")
     elif cmd == "press":
@@ -135,6 +142,8 @@ def main():
         link.call(f"teach {rest[0]} {rest[1]} {rest[2]}")
     elif cmd == "shot":
         shot(link, rest[0])
+    elif cmd == "dsbench":
+        link.call("dsbench " + rest[0])
     else:
         raise SystemExit(__doc__)
 

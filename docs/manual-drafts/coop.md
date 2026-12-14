@@ -19,7 +19,8 @@ together. You pair first, the link between your devices stays alive, and then th
 
 ## What you need
 
-- Pokémon Emerald (English) on both devices, and the same ROM on both.
+- Pokémon Emerald on both devices, the same ROM on both: English, or German (Pokémon Smaragd-Edition). With the German
+  game you see each other, but battling together and `PLAY TOGETHER ONLY` need the English game for now.
 - A save you have saved in the game at least once.
 - Both devices on the internet. The same Wi-Fi is not required.
 - No cheats loaded. The link stays off while any cheat is on. Once the link is on, switching a cheat on is refused with a notice.
@@ -105,7 +106,7 @@ The companion's SETTINGS has a `LINK` row that tells you where the link stands.
 | `NOT PAIRED` | This save has no partner. Pair it first. |
 | `NOT RECOGNISED` | Your partner's device didn't accept you, for example after they unpaired. Pair again. |
 | `CHEATS ON` | Turn every cheat off to use the link. |
-| `NOT EMERALD` | The game running isn't English Emerald. |
+| `NOT EMERALD` | The game running isn't English or German Emerald. |
 
 ## When pairing fails
 
@@ -133,9 +134,10 @@ screen's size. Nothing is streamed from one device to the other and nothing is d
 
 ### The join prompt
 
-When one of you starts a battle that can be joined, the other one sees `{NAME} STARTED A BATTLE NEARBY.` with
-`JOIN` and `NOT NOW`. The prompt stays for 30 seconds. If you don't answer, it counts as `NOT NOW` and the battle
-goes on alone. While the prompt is open, the battle waits at its start on the device that began it.
+When one of you starts a battle that can be joined, the other one sees `BATTLE TOGETHER`, saying who started what kind
+of battle: a wild one, or one against a trainer or two, named as the game names them, with `NOT NOW` and `JOIN`. On a device with two screens
+it's on the bottom screen, like the fast forward question; your game's buttons answer it too. The prompt stays for 30
+seconds, counting down beside its title. If you don't answer, it counts as `NOT NOW` and the battle goes on alone. While the prompt is open, the battle waits at its start on the device that began it.
 
 ### Who can join
 
@@ -180,7 +182,7 @@ party, or their PC if the party is full, with their own name on it.
 
 ### Experience and level-ups
 
-Each Pokémon gets the experience a normal single battle would give. For the player who joined, a level-up box
+The experience is shared between the two players: a joined battle pays the same total as a normal one, split in two halves, one for each player. Each half goes to that player's own Pokémon that took part (or hold the shared-experience item). For the player who joined, a level-up box
 closes by itself, and a Pokémon that wants to learn a move or to evolve does that after the battle, in their own game.
 
 ### What each save gets
@@ -216,6 +218,45 @@ If it doesn't come back:
 
 Until the battle is over you can't load or save a state, rewind, restart or soft reset the game, change cheats, turn
 `REUSABLE TMS` on or off, or change `PLAYER LOOK` or `TEXT LOOK`. You see a notice when you try. Achievements pause, as with cheats.
+
+## Fast forward together
+
+While you and your partner are connected, your two games always run at the same speed. Nobody fast forwards alone,
+so a battle you share never leaves one of you waiting for the other.
+
+### Asking for a speed
+
+Use any of your speed controls the way you always do: the fast forward button, its key, the touch button, the
+`FF` tile in the quick menu, the speed cycle, or the speed rows in SETTINGS. Instead of changing your speed, your
+companion opens a list called `FAST FORWARD TOGETHER` with the speeds: `1.5x`, `2x`, `3x`, `4x`, `5x`, `6x`, `8x`
+and `10x`. Pick one. If you closed the companion on a device with two screens, the game says
+`OPEN THE COMPANION TO FAST FORWARD TOGETHER` instead: press BACK to bring the companion back, then ask again.
+
+Your partner sees `{NAME} WANTS {SPEED} SPEED` with `YES` and `NO`. On a device with one screen, both the list and the
+question show over the game. While you wait you see `WAITING FOR {NAME}...`, and nothing changes in either game. If
+your partner says `YES`, both games go to that speed. If they say `NO`, nothing changes and you see `{NAME} SAID NO.`
+
+### Stopping
+
+Once the shared speed is on, the same list has a `STOP` row. Stopping needs a `YES` from your partner too, so nobody
+is pulled back to normal speed without agreeing. Your partner sees `{NAME} WANTS TO STOP FAST FORWARD`.
+
+### No answer
+
+A request that gets no answer in 10 seconds counts as a `NO`: nothing changes and you see `{NAME} DIDN'T ANSWER.` If
+you both ask at the same moment, one of the two requests goes through and the other is dropped, so you can answer it.
+
+### Menus slow you both
+
+If you open a menu, the region map, or reach a battle that waits for you to choose, and your `FF MODE` is
+`SMART`, both games drop to normal speed until you are done. Then both go back to the shared speed. If your partner
+slows down, you slow down too, whatever your own mode is.
+
+### If the link drops
+
+A dropped connection turns fast forward off for both of you. Your own saved speed settings stay as they were, so the
+next time you fast forward alone you get your usual speed. While you are linked, the speed rows in SETTINGS and the
+scene speeds don't change your game by themselves; they ask like the other controls.
 
 ## Playing together only
 

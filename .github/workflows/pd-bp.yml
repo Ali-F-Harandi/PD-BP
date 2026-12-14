@@ -29,13 +29,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Only the six submodules the Android app links (SUBMODULES.txt): updating all
-      # of them would pull Dolphin and Azahar for nothing.
-      - name: Submodules (the six the app builds)
+      # Only the seven submodules the Android app links: updating all of them
+      # would pull Dolphin and Azahar for nothing.
+      - name: Submodules (the seven the app builds)
         run: |
           git submodule update --init \
             third_party/mgba third_party/rcheevos third_party/melonds \
-            third_party/melonds-bananads third_party/dsperate third_party/bananads
+            third_party/melonds-bananads third_party/dsperate third_party/bananads third_party/zstd
 
       - name: Free disk space (before setup-java - hostedtoolcache is where it puts its JDK)
         run: |

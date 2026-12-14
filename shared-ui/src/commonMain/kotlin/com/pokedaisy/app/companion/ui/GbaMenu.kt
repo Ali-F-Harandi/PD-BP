@@ -285,6 +285,13 @@ object OptionColors {
     /** Connected cells: your side's (and every list's) and the foe's; null in CLASSIC. */
     val cells get() = style?.let { it.cells ?: com.pokedaisy.app.companion.ui.theme.CellColors(it.separatorDark, it.listFill, it.stripe ?: it.well, it.sectionFill, it.sectionText, it.sectionShadow) }
     val foeCells get() = style?.let { it.foeCells } ?: cells
+    /** [cells] / [foeCells] for a block already drawn as one: never null. [style] is read from plain globals (the running
+     * game, its skin), so a block that recomposes alone after the style went away (a game switched under it) found
+     * null and crashed (Crashlytics, 1.6.2.2: battle INFO's StyledInfoBody); it then draws in the plain windows' colours
+     * until its parent catches up. */
+    val cellsOrPlain get() = cells ?: plainCells
+    val foeCellsOrPlain get() = foeCells ?: plainCells
+    private val plainCells get() = com.pokedaisy.app.companion.ui.theme.CellColors(divider, listFill, rowStripe, titleFill, titleText, titleShadow)
     val foeBandShadow get() = style?.let { it.foeShadow ?: it.sectionShadow }
     /** The foe's colour as text on its washed panel: the shadow on light paper, the band itself on dark. */
     val foeInk get() = if (dark) foeBand else foeBandShadow?.let { tint(it) }
@@ -835,10 +842,12 @@ fun OptionButton(
     labelBadge: String? = null,
     /** GBA pixels the label sits higher than centred: "+1" / "-1", whose signs sit low, on a short button (SHINY HUNT's). */
     labelLift: Int = 0,
+    /** Drawn as focused without the focus: a cursor the caller steers (a co-op prompt over the game, the game's buttons). */
+    highlighted: Boolean = false,
 ) {
     val u = m.u
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    val focused = interaction.collectIsFocusedAsState().value || highlighted
     val stack = LocalOverlayStack.current
     val self = remember { FocusRequester() }
     if (enabled) LocalOverlayStart.current?.register(self, current = focusStart)
@@ -1003,9 +1012,10 @@ fun OptionOverlay(onDismiss: () -> Unit, modifier: Modifier = Modifier, content:
             onDispose { starts.entries -= entry }
         }
     }
-    if (stack != null) {
-        val dismiss by androidx.compose.runtime.rememberUpdatedState(onDismiss)
-        val e = remember { OverlayStack.Entry({ dismiss() }, stack.lastClicked) }
+    val dismiss by androidx.compose.runtime.rememberUpdatedState(onDismiss)
+    val entry = if (stack != null) remember { OverlayStack.Entry({ dismiss() }, stack.lastClicked) } else null
+    if (stack != null && entry != null) {
+        val e = entry
         androidx.compose.runtime.DisposableEffect(e) {
             stack.entries += e
             onDispose {
@@ -1036,7 +1046,9 @@ fun OptionOverlay(onDismiss: () -> Unit, modifier: Modifier = Modifier, content:
     ) {
         Box(
             modifier
-                .focusProperties { exit = { FocusRequester.Cancel } }
+                // The focus stays in while this is the newest pop-up; one opened from it (a pick-list over RANDOMIZE's
+                // wizard) can take it.
+                .focusProperties { exit = { if (stack == null || stack.entries.lastOrNull() === entry) FocusRequester.Cancel else FocusRequester.Default } }
                 .focusGroup()
                 .focusProperties { canFocus = false }
                 .clickable(interactionSource = noRipple, indication = null, onClick = {}),
@@ -1044,6 +1056,24 @@ fun OptionOverlay(onDismiss: () -> Unit, modifier: Modifier = Modifier, content:
             androidx.compose.runtime.CompositionLocalProvider(LocalOverlayStart provides start.takeIf { stack != null }) { content() }
         }
     }
+}
+
+/**
+ * A pop-up's content whose D-pad focus starts afresh whenever [key] changes - a wizard's page or step in one [OptionOverlay]
+ * (RANDOMIZE): the page's current choice if it has one, else its first control, a frame after it composes. The overlay
+ * itself only places the focus once, when it opens, so a new page's rows had none and the D-pad did nothing.
+ */
+@Composable
+fun OverlayPage(key: Any?, content: @Composable () -> Unit) {
+    val stack = LocalOverlayStack.current
+    val start = remember(key) { OverlayStart() }
+    if (stack != null) {
+        androidx.compose.runtime.LaunchedEffect(start) {
+            androidx.compose.runtime.withFrameNanos { }
+            (start.preferred ?: start.first)?.let { runCatching { it.requestFocus() } }
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalOverlayStart provides start.takeIf { stack != null }) { content() }
 }
 
 /** A pop-up's first control and its current choice, as they compose: where its focus starts. */
@@ -1108,6 +1138,8 @@ fun <T> OptionSelector(
     labelFont: (T) -> com.pokedaisy.app.companion.ui.theme.FontChoice? = { null },
     /** A small picture before an option's label (THEME's colours), a line high. */
     labelIcon: (T) -> (@Composable () -> Unit)? = { null },
+    /** A cursor the caller steers (the game's buttons over the game, no Compose focus): the white row, [options]' size = CANCEL. */
+    cursor: Int? = null,
 ) {
     // The options a step smaller than the title, in rows at least a little taller than a line needs, the window at least
     // this wide (the user's call: the pick-lists read big and cramped).
@@ -1140,7 +1172,8 @@ fun <T> OptionSelector(
                         options.forEachIndexed { i, opt ->
                             val on = opt == selected
                             OptionLine(
-                                label(opt), null, selected = on && (focusedRow < 0 || focusedRow == i), om, marker = on,
+                                label(opt), null,
+                                selected = if (cursor != null) cursor == i else on && (focusedRow < 0 || focusedRow == i), om, marker = on,
                                 height = if (subtitle(opt) != null) rowHeight + subtitleMetrics(om).lineHeight else rowHeight,
                                 labelWeight = 0.85f, divider = true, labelBadge = badge(opt), stripe = i % 2 == 1,
                                 enabled = enabled(opt), subtitle = subtitle(opt), labelFont = labelFont(opt),
@@ -1149,7 +1182,7 @@ fun <T> OptionSelector(
                             ) { onPick(opt) }
                         }
                         OptionLine(
-                            tk("CANCEL"), null, selected = false, om, height = rowHeight,
+                            tk("CANCEL"), null, selected = cursor == options.size, om, height = rowHeight,
                             onFocus = { focusedRow = options.size }, onClick = onDismiss,
                         )
                     }
@@ -1172,10 +1205,14 @@ fun OptionConfirm(
     cancelLabel: String? = tk("CANCEL"),
     /** What the cancel button does when it is not the same as dismissing (BACK or a tap outside). */
     onCancel: () -> Unit = onDismiss,
+    /** A cursor the caller steers (the game's buttons over the game): true = on [confirmLabel], false = on the cancel button. */
+    cursorConfirm: Boolean? = null,
+    /** Drawn at the title's right end (a countdown). */
+    trailing: String? = null,
 ) {
     OptionOverlay(onDismiss, Modifier.widthIn(max = 480.dp)) {
         Column {
-            OptionTitleWindow(title, m)
+            OptionTitleWindow(title, m, trailing = trailing)
             Spacer(Modifier.height(m.u * 4))
             OptionListWindow(m, Modifier.fillMaxWidth()) {
                 Column {
@@ -1190,8 +1227,13 @@ fun OptionConfirm(
                         horizontalArrangement = Arrangement.spacedBy(m.u * 4),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = m.u * 4, vertical = m.u * 4),
                     ) {
-                        cancelLabel?.let { OptionButton(it, m, onClick = onCancel, modifier = Modifier.weight(1f).height(m.rowHeight * 1.4f)) }
-                        OptionButton(confirmLabel, m, onClick = onConfirm, emphasis = true, modifier = Modifier.weight(1f).height(m.rowHeight * 1.4f))
+                        cancelLabel?.let {
+                            OptionButton(it, m, onClick = onCancel, modifier = Modifier.weight(1f).height(m.rowHeight * 1.4f), highlighted = cursorConfirm == false)
+                        }
+                        OptionButton(
+                            confirmLabel, m, onClick = onConfirm, emphasis = true, modifier = Modifier.weight(1f).height(m.rowHeight * 1.4f),
+                            highlighted = cursorConfirm == true,
+                        )
                     }
                 }
             }

@@ -13,10 +13,23 @@ Platinum's One Screen move cards draw the game's native lettering, type badge,
 and PP at an integer scale in the 512×384 frame.
 
 The companion is drawn at 341×256 (the Brick's 1024×768 at 3x). A frontend that
-names its screen in the `pokedaisy_panel` option (`WxH`, as the Linux host does)
-gets it at the largest whole scale that still leaves 320×240, as the GB / GBA
-core's companion: 320×240 on a 640×480 screen, 426×240 on 1280×720, 480×270 on
-1920×1080, never more than 640×480.
+names its screen (`pokedaisy_window`, the window the picture is drawn in, else
+`pokedaisy_panel`; `WxH`, as the Linux host does) gets it at the largest whole
+scale that still leaves 320×240, as the GB / GBA core's companion: 320×240 on a
+640×480 screen, 426×240 on 1280×720, 480×270 on 1920×1080, never more than
+640×480.
+
+`EXPAND` (the companion's `ASPECT`, on at the first start) lays the game on a
+canvas of that named screen's shape, 384 high, so a wide screen fills with the
+game instead of the DS's 4:3 in bars. DSperate has no wide renderer, so nothing
+of the map is drawn past the screens: the 512×384 picture sits in the middle and
+the room either side is a glow spread from the picture's own edge pixels
+(`pk_wide.c`'s ambient edges: blurred more the further out it goes, dimmed
+towards the canvas's edge), not a second copy of the scene. There are no `ZOOM`
+or `AUTO ZOOM IN` rows (`shell.expandZoom = false`): a step out could only
+shrink the game into room DSperate can't fill. A pinned DS layout, `ORIGINAL`,
+or a frontend that names no screen keeps 512×384. The quick menu takes the same
+canvas, and the HUD is drawn at the picture's place on it.
 
 The One Screen battle strip follows each game's own touch screen: Platinum's
 plates and cards are the game's pixels, HeartGold / SoulSilver's and the Unova

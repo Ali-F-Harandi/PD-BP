@@ -50,4 +50,19 @@ class GameBattleRetryTest {
         retry.observe(field, true) { error("Battle has ended.") }
         assertFalse(retry.asking)
     }
+
+    @Test
+    fun anUndoTurnLoadKeepsTheBattlesStart() {
+        val retry = GameBattleRetry(Prefs(PrefsCompanionSettingsTest.Store()))
+        retry.set(true)
+        retry.observe(trainer, true) { true }
+        retry.keepNext()
+        retry.reset()
+        retry.observe(lost, true) { error("The start is kept, not taken again.") }
+        retry.observe(field, true) { error("Lost after the undo.") }
+        assertTrue(retry.asking)
+        // Only one load is kept: the next one resets as before.
+        retry.reset()
+        assertFalse(retry.asking)
+    }
 }

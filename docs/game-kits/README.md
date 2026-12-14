@@ -25,6 +25,12 @@ Nothing in a kit runs. Where a field names something (a Pokédex layout, a bag l
 already has. A field the app doesn't know, a number outside the ranges real games use, or an address outside the GBA's
 memory makes the app refuse the kit and say which line.
 
+A kit can be for a game the app already supports too (from 1.7.1): a kit names the exact ROM it's for (its SHA-1 or
+CRC32), and for that ROM it wins over the app's own support, so a player who adds it gets the kit's reading. Use it to
+fix or add something before an app update does (a hack's new build at moved addresses, its PC or FLY). A kit never
+takes over by a game code alone, and `EXPAND` on such a game stays the app's own row unless the app doesn't know the
+ROM's CRC32.
+
 ## The quick way: a hack edited in place
 
 Most hacks of FireRed and Emerald were made by editing the original ROM: the game's code stays where it was, and the
@@ -165,6 +171,47 @@ A build can have its own `[build.<name>.features]`; it replaces the kit's.
 `python3 scripts/kit_check.py --hash <ROM>` prints the `[game]` lines for your ROM. If it prints two SHA-1s, list both:
 the library hashes the file, the game hashes the ROM with bytes 0xC4 to 0xC9 cleared, and a few ROMs differ there.
 
+### PC anywhere, FLY and the bag's USE
+
+These call the game's own functions (the PC's special, the Fly map's warp, VarGet / RemoveBagItem and the medicine
+routine), so a kit says where each is: `[config.fieldItems]` (from 1.7.1), the same table the app's own games have
+(`gamedata/schema/gen3_field_items.toml`, with `.party` for USE / GIVE / TAKE, `.pc` and `.fly`). Start from one of the
+app's own with `base` and change what moved:
+
+```toml
+[config.fieldItems]
+base = 'FIELD_ITEMS_EMERALD'        # or FIELD_ITEMS_FIRERED_REV1, FIELD_ITEMS_LEAFGREEN_REV0 / _REV1, a hack's own
+items = 0x09A00000                  # gItems, if the hack moved it
+
+[config.fieldItems.pc]
+base = 'PC_EMERALD'
+specials = 0x09A10000               # gSpecials, if it moved
+
+[config.fieldItems.fly]
+base = 'FLY_EMERALD'
+destinations = 0x09A20000           # the Fly list (sMapFlyDestinations / sMapHealLocations), if it moved
+```
+
+- **Every function has its code's CRC32** in the table's `codeCrcs`, in the table's order: the app runs none of them
+  until the first 32 bytes at each have that CRC, every time the game starts, so a wrong address does nothing. A table
+  that moves a function spells `codeCrcs` and every function they cover; `python3 scripts/kit_check.py --crcs <ROM>
+  0x08... 0x08...` prints the list for those addresses, and `kit_check.py --rom` checks them on your ROM. The orders:
+  `[config.fieldItems]` varGet, varSet, checkBagHasItem, removeBagItem, fieldControlsLocked; `.party` getMonData,
+  setMonData, itemNoEffect, itemEffect, addBagItem; `.pc` setupScript, pcFn; `.fly` flagGet, setUpFieldMoveFly,
+  getMapsecType, fadeScreen, lockControls, unlockControls, then setFlyWarpDestination (FireRed) or `.fly.healWarp`'s
+  toHealLocation, toMapWarp, returnToField (Emerald). In the first two, a function left at 0 (or `'none'`) isn't in
+  the list.
+- The PC is its special (`special`, the index in `specials` whose entry is `pcFn`): the app checks that entry too. A
+  game's own PC menu (`nativeMenu`) isn't a kit's.
+- RAM the app writes (the party, `scratch`, the Fly script's `script`, `partyMenuSlotId`) must be in the GBA's work RAM,
+  and `scratch` must be bytes the game never uses (the last 16 of EWRAM in the retail games).
+- `kit_draft.py` adds the retail game's table to a hack edited in place (FireRed rev 1, LeafGreen, Emerald), with the
+  ROM tables it reads followed into the hack.
+- `FREE FLIGHT` isn't a kit's: the app lets it into a game only once its maps have been flown.
+- Check each one in the game: the bag's PC button, `FLY` on the MAP tab to two towns, a Potion's `USE`.
+- A worked example: `docs/game-kits/examples/epsilon-emerald-v1.0.5/` (a build the app reads by itself, written as a kit
+  would be).
+
 ### A DS cart
 
 A kit can also add a DS cart the app doesn't read yet when it's another language or build of HeartGold / SoulSilver,
@@ -191,11 +238,44 @@ sSaveDataPtr = 0x02000000
   US cart (`docs/DEVELOPMENT.md`'s "Language ports" says how, and how each was checked in the game). Every word a base's
   rows always have is needed; the menu ones (`PartyMenu_Init` and the like) are optional, and without them the cart's
   touch screen isn't followed on one screen.
-- A cart the app already reads can't get a kit. The cart's names, pictures and Pokédex text are read from it as for any
-  DS game, but a language whose text the app doesn't read yet shows wrong: only carts whose language the app already
-  reads for that game come out right.
+- A cart the app already reads can't get a `[ds]` kit (but for a Boundless Black 2 build, below). The cart's names,
+  pictures and Pokédex text are read from it as for any DS game, but a language whose text the app doesn't read yet
+  shows wrong: only carts whose language the app already reads for that game come out right.
 - A DS kit has no `[config]`, `[wide]`, `[names]` or `[features]`. Builds work as above, each with its own `code`,
   `revision` and `crc32`, and its own `[build.<name>.ds]` with only the words that differ.
+
+### A Boundless Black 2 build
+
+Boundless Black 2 moves the tables its added code keeps with every build, under the same header (code `IMWE`), so the
+app knows each build by its ARM9 (`BoundlessBlack2.kt`). A build it doesn't know yet can come in a kit (from 1.7.1):
+`[boundless]` in `[ds]`'s place, the build's ARM9 and where its tables are, over one of the builds the app knows:
+
+```toml
+[game]
+title = 'Boundless Black 2'
+version = 'v1.1'
+engine = 'black2'
+code = 'IMWE'
+revision = 0
+crc32 = '...'
+
+[boundless]
+base = 'v1.0.9'                     # a build the app knows: v1.0, v1.0.8, v1.0.9, v1.0.10 or v1.1.0
+arm9Size = 0x902A4                  # the header's ARM9 size and the stored ARM9's CRC32 (kit_check.py --hash prints them)
+arm9Crc = 0x12345678
+itcmInArm9 = 0xBBBB4                # and any table that moved: chart, newSpecies, itemIconGaps, itemIconGapCount,
+                                    # newMachines, itcmInArm9, ramShift (BoundlessBlack2.Build says what each is)
+```
+
+From 1.7.1-beta.5 a build can also say `arm9Offset` (the header's ARM9 offset: 0x1D0DA000 until v1.1.0, which moved it to
+0x1D176000, the only two the app takes), `machineCount` and `machineStride` (the added machines' records: 25 of 6 bytes
+until v1.1.0's 100 of 8). Over `base = 'v1.1.0'` they're v1.1.0's; an earlier app refuses a kit that names them, or that
+starts from v1.0.10 or v1.1.0, so give such a kit the app version it needs.
+
+The game's RAM, save and overlays stay Black 2's, so the offsets are all a build needs. Find them as the app's own were
+(`docs/DEVELOPMENT.md`'s "Boundless Black 2": each table where the added code reads it), and check every tab in the game,
+the DEX's added Pokémon and the Town Map's second region above all. A kit naming a build the app knows wins over its own
+row. A worked example: `docs/game-kits/examples/boundless-black-2-v1.0.9/`.
 
 ### The fields
 
@@ -209,6 +289,9 @@ real values with comments on where each came from. The ones that matter most:
 - **The map**: `mapHeader` and `mapSecWide`. A FireRed-engine hack's own region map is read from its ROM by the app
   by itself; for others the base game's map shows.
 - **GUIDE**: the guide record's `wildHeaders`, `trainers`, `mapGroups`.
+- **Battle numbers**: `movesInfoBase` and `movesInfoStride`, a pokeemerald-expansion game's gMovesInfo (entry 0 and its
+  size): each move's physical / special / status kind for INFO's damage ranges, checked against the move names' types
+  and powers before it's used.
 
 A field that names a value (`pokedex = 'POKEDEX_EMERALD'`, `pcStorage = 'PLAIN_PC_STORAGE'`) can name only what one
 of the app's own games uses for it. `scripts/kit_check.py` says when a name isn't one.

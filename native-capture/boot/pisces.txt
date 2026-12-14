@@ -1,0 +1,10 @@
+# Pokemon Pisces v1.5.4, from its own save (a new game played headless:
+# ~/Documents/RetroArch/saves/mGBA/Pokemon Pisces (v1.5.4).sav). A presses past the title to CONTINUE, then the
+# S.S. Tidal's cabin.
+wait 600
+hold A 4
+wait 120
+hold A 4
+wait 120
+hold A 4
+wait 400

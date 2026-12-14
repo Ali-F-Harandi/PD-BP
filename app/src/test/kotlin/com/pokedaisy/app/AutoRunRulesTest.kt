@@ -16,5 +16,8 @@ class AutoRunRulesTest {
     @Test fun leavesGamesThatRunByThemselves() {
         assertTrue(GameKind.SOULGOLD in GAMES_WITH_OWN_AUTO_RUN)
         assertTrue(GameKind.ODYSSEY in GAMES_WITH_OWN_AUTO_RUN)
+        // Heart and Soul's AUTORUN option (Legends' too): AUTO-RUN OFF ran and ON walked (Discord, 1.7.1-beta.4).
+        assertTrue(GameKind.HEART_AND_SOUL in GAMES_WITH_OWN_AUTO_RUN)
+        assertTrue(GameKind.HNS_LEGENDS in GAMES_WITH_OWN_AUTO_RUN)
     }
 }

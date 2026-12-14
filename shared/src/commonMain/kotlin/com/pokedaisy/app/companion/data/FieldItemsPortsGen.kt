@@ -550,6 +550,8 @@ val FIELD_ITEMS_PORTS: Map<String, FieldItemFns> = mapOf(
         flight = FLIGHT_RUBY.copy(
             lockControls = 0x08065530L, unlockControls = 0x0806553CL, createSprite = 0x08000BDCL, destroySprite = 0x08000ED0L, startSpriteAnim = 0x08001F58L, behaviorAt = 0x0805649CL, collisionAt = 0x08056390L, elevationAt = 0x08056324L, objectAt = 0x0805ABD4L, playSe = 0x08075494L, drawMetatileAt = 0x08057DB0L, riderTemplate = 0x0805B324L, riderGfx = 0x0805986CL, drawView = 0x08057B40L, cb2Overworld = 0x080543A4L, spriteDummy = 0x08001211L, objectEvents = 0x030048A0L, playerAvatar = 0x0202E858L, sprites = 0x02020004L, vmap = 0x03004870L, connectionFlags = 0x0202E850L, saveBlock1Ptr = 0x02025734L, saveBlock2Ptr = 0x02024EA4L, main = 0x03001770L, lockByte = 0x030006A4L, paletteFade = 0x0202F388L, spriteOffset = 0x030024D0L, spriteOffsetY = 0x030027E0L, mapHeader = 0x0202E828L, birdTemplate = 0x0837500CL, mapGroups = 0x08308588L, healLocations = 0x083E5A20L,
             codeCrcs = listOf(0xA003C21AL, 0x9807B468L, 0x4585C55FL, 0xC22D4D5FL, 0xC1C72DBEL, 0x461CFB4CL, 0x5FFF32BFL, 0x5FFF32BFL, 0x44A073D8L, 0xB8BAB810L, 0x9BFD9D72L, 0x44564590L, 0x15485630L, 0x1AD951B6L),
+            setAvatarTransition = 0x08059058L, flagGet = 0x08069340L, partyHasSurf = 0x080598E0L, musicChangeTo = 0x08053FB0L, musicDefault = 0x08053F84L,
+            surfCrcs = listOf(0xA2F19420L, 0xAC4D17B2L, 0x8E87CFC0L, 0x6F2F047BL, 0xB2390F80L),
         ),
     ),
     // Pokemon - Saphir-Edition (Germany) (Rev 1).gba (SHA1 7e6e034f...), from AXPE0; masked: repel.
@@ -625,6 +627,8 @@ val FIELD_ITEMS_PORTS: Map<String, FieldItemFns> = mapOf(
         flight = FLIGHT_SAPPHIRE.copy(
             lockControls = 0x08065534L, unlockControls = 0x08065540L, createSprite = 0x08000BDCL, destroySprite = 0x08000ED0L, startSpriteAnim = 0x08001F58L, behaviorAt = 0x080564A0L, collisionAt = 0x08056394L, elevationAt = 0x08056328L, objectAt = 0x0805ABD8L, playSe = 0x08075498L, drawMetatileAt = 0x08057DB4L, riderTemplate = 0x0805B328L, riderGfx = 0x08059870L, drawView = 0x08057B44L, cb2Overworld = 0x080543A8L, spriteDummy = 0x08001211L, objectEvents = 0x030048A0L, playerAvatar = 0x0202E858L, sprites = 0x02020004L, vmap = 0x03004870L, connectionFlags = 0x0202E850L, saveBlock1Ptr = 0x02025734L, saveBlock2Ptr = 0x02024EA4L, main = 0x03001770L, lockByte = 0x030006A4L, paletteFade = 0x0202F388L, spriteOffset = 0x030024D0L, spriteOffsetY = 0x030027E0L, mapHeader = 0x0202E828L, birdTemplate = 0x08374F9CL, mapGroups = 0x08308518L, healLocations = 0x083E5A78L,
             codeCrcs = listOf(0xA003C21AL, 0x9807B468L, 0x4585C55FL, 0xC22D4D5FL, 0xC1C72DBEL, 0x461CFB4CL, 0x5FFF32BFL, 0x5FFF32BFL, 0x44A073D8L, 0x55F74CC8L, 0x9BFD9D72L, 0x44564590L, 0x15485630L, 0x1AD951B6L),
+            setAvatarTransition = 0x0805905CL, flagGet = 0x08069344L, partyHasSurf = 0x080598E4L, musicChangeTo = 0x08053FB0L, musicDefault = 0x08053F84L,
+            surfCrcs = listOf(0xA2F19420L, 0xAC4D17B2L, 0x8E87CFC0L, 0x80944D00L, 0xB152F5BAL),
         ),
     ),
     // Pokemon - Smaragd-Edition (Germany).gba (SHA1 61c2eb2b...), from BPEE0; masked: repel.

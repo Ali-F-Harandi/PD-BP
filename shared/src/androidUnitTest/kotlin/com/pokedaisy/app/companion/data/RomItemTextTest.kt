@@ -31,6 +31,8 @@ class RomItemTextTest {
         Case("Pokemon - Ruby Version (USA, Europe) (Rev 1).gba", GameKind.EMERALD, NATIVE_RUBY,
             mapOf(10 to "more turns are taken", 349 to "")),
         Case("Pokemon - Sapphire Version (USA, Europe) (Rev 2).gba", GameKind.EMERALD, NATIVE_SAPPHIRE, mapOf(13 to "20 points")),
+        // Royal Sapphire: retail Sapphire's gItems rewritten in place, at retail's address.
+        Case("Pokemon Royal Sapphire (v1.7).gba", GameKind.EMERALD, NATIVE_ROYAL_SAPPHIRE, mapOf(13 to "20 points")),
         // With no config (a table that isn't where its config says): gItems is found by its shape.
         Case("Pokemon - FireRed Version (USA, Europe) (Rev 1).gba", GameKind.FIRERED, null, mapOf(13 to "20 points", 289 to "executed last")),
         Case("Pokemon - Emerald Version (USA, Europe).gba", GameKind.EMERALD, null, mapOf(13 to "20 points")),
@@ -84,6 +86,10 @@ class RomItemTextTest {
         Case("Pokemon Rhythm (v1.4.0).gba", GameKind.RHYTHM, NATIVE_RHYTHM, mapOf(13 to "20 points")),
         Case("Pokemon Rhythm (v1.6.0).gba", GameKind.RHYTHM, NATIVE_RHYTHM_V1_6_0, mapOf(13 to "20 points")),
         Case("Pokemon Oops All Eevees (v1.3.2).gba", GameKind.OOPS_ALL_EEVEES, NATIVE_OOPS_ALL_EEVEES, mapOf(13 to "20 points")),
+        Case("Pokemon FireRed & LeafGreen+ (v1.5.1).gba", GameKind.FIRERED, NATIVE_FRLG_PLUS, mapOf(13 to "wound medicine")),
+        Case("Pokemon Pisces (v1.5.4).gba", GameKind.PISCES, NATIVE_PISCES, mapOf(28 to "treating wounds")),
+        Case("Pokemon Azoth (Beta 33) (English).gba", GameKind.AZOTH, NATIVE_AZOTH, mapOf(13 to "20")),
+        Case("Pokemon Super Dark Worship (v2.0.3) (English).gba", GameKind.SUPER_DARK_WORSHIP, NATIVE_SUPER_DARK_WORSHIP, mapOf(13 to "wound medicine")),
         Case("Pokemon Ash Gray (v4.5.3).gba", GameKind.FIRERED, NATIVE_ASH_GRAY, mapOf(13 to "20 points")),
         // Ghost Grey's RAGECANDYBAR in FireRed's POTION slot.
         Case("Pokemon Ghost Grey (v1.0.4).gba", GameKind.FIRERED, NATIVE_GHOST_GREY, mapOf(13 to "Heals 20 HP")),

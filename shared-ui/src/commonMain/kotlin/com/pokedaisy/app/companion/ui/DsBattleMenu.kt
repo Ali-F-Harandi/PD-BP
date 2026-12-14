@@ -1,11 +1,5 @@
 package com.pokedaisy.app.companion.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -264,16 +258,14 @@ fun DsBattleMenu(
     val m = rememberGbaTextMetrics(TEXT_SCALE)
     val u = rememberGbaTextMetrics().u
     // HeartGold's cursor breathes out and back a pixel at a time.
-    val pulse by rememberInfiniteTransition(label = "dsCursor").animateFloat(
-        0f, PULSE_PX + 0.99f, infiniteRepeatable(tween(PULSE_MS, easing = LinearEasing), RepeatMode.Reverse), label = "dsCursorPulse",
-    )
-    val step = kotlin.math.floor(pulse)
+    val step = rememberDsCursorPulse()
     if (look == DsLook.XY) {
         // Pokemon X / Y: the game's own buttons in the picture's bottom-right corner, nothing behind them - gone while the
         // bag or the party floats in (the corner is drawn over that window).
         if (holding || !active) { SideEffect { reportArea(null) }; return }
-        // (Its cursor breathes smoothly: the pulse eased, 0 .. 1.)
-        val breath = (0.5f - 0.5f * kotlin.math.cos(kotlin.math.PI.toFloat() * pulse / (PULSE_PX + 0.99f)))
+        // (Its cursor breathes smoothly: the pulse eased, 0 .. 1, 15 steps a second.)
+        val pulse by rememberLoopPhase(PULSE_MS, PULSE_MS / 66, reverse = true)
+        val breath = (0.5f - 0.5f * kotlin.math.cos(kotlin.math.PI.toFloat() * pulse))
         // Its box to the touch controls, as the DS strip's: their buttons under it step aside (on a phone FIGHT / BAG / RUN /
         // POKEMON sat over A, B, X, Y and START: a player's report, 1.7.0 beta 1).
         XyBattleCorner(state, picture, shownMode, idle, moves, asking?.iconAsset, breath, power = hints,
@@ -427,10 +419,10 @@ private const val LEAVE_MS = 1000L
 /** The DS cursors' pulse in whole pixels (0 .. [PULSE_PX]), breathing out and back: for the companion's battle buttons. */
 @Composable
 internal fun rememberDsCursorPulse(max: Int = PULSE_PX): Float {
-    val pulse by rememberInfiniteTransition(label = "dsCursor").animateFloat(
-        0f, max + 0.99f, infiniteRepeatable(tween(PULSE_MS, easing = LinearEasing), RepeatMode.Reverse), label = "dsCursorPulse",
-    )
-    return kotlin.math.floor(pulse)
+    // Each way in max + 1 whole-pixel steps, the end ones held twice as long (out 0 1 2 2 1 0, as a reversed loop floors).
+    val steps by rememberSteps(PULSE_MS / (max + 1))
+    val i = (steps % (2 * (max + 1))).toInt()
+    return (if (i <= max) i else 2 * max + 1 - i).toFloat()
 }
 
 /** The cursor's pulse: out this many GBA pixels and back over [PULSE_MS] each way. */

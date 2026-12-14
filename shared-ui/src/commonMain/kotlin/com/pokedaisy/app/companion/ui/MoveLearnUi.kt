@@ -190,6 +190,7 @@ private fun VerdictBadge(a: MoveAdvice) {
         Verdict.REPLACE -> VerdictPill(tr("FORGET {0}", lookupMove(a.forget).name), LearnGreen)
         Verdict.SKIP -> VerdictPill(tr("SKIP"), VerdictGrey)
         Verdict.KNOWN -> VerdictPill(tr("LEARNED"), LearnedBlue)
+        Verdict.UNSURE -> {}   // a move the advice can't value: the facts alone
     }
 }
 
@@ -257,3 +258,30 @@ fun ItemPlacesRow(guide: com.pokedaisy.app.companion.data.GuideId?, item: com.po
         else com.pokedaisy.app.companion.i18n.tr("FOUND IN {0}", shown)
     GbaText(line, text, shadow, m, maxLines = 2, modifier = Modifier.padding(top = m.u * 3))
 }
+
+/**
+ * [TmLearnersRow] on a 3DS game: under an open TM / HM in the bag, the party with who can use it, from the cart's own
+ * lists ([XyDexNow]). No BEST pick: the 3DS games have no move advice yet.
+ */
+@Composable
+fun XyTmLearnersRow(party: List<MonView>, item: ItemView, m: GbaTextMetrics) {
+    if (item.itemId !in XyDexNow.machineItems || party.isEmpty()) return
+    val fits = androidx.compose.runtime.produceState<List<TmFit>?>(null, item.itemId, party.map { it.species to it.moves.map { mv -> mv.name } }) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { xyTmFits(party, item.itemId) { XyDexNow.load(it) } }
+    }
+    val list = fits.value ?: return
+    val u = m.u
+    Row(Modifier.fillMaxWidth().padding(top = u * 4), horizontalArrangement = Arrangement.SpaceEvenly) {
+        party.forEachIndexed { i, mon ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(u * 1)) {
+                MonIcon(mon, size = u * 40)
+                when (list.getOrNull(i)) {
+                    TmFit.ABLE -> VerdictPill(tr("ABLE"), LearnedBlue)
+                    TmFit.LEARNED -> VerdictPill(tr("LEARNED"), LearnedBlue)
+                    else -> VerdictPill(tr("NOT ABLE"), VerdictGrey)
+                }
+            }
+        }
+    }
+}
+

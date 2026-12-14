@@ -31,3 +31,5 @@ export const OBTAINIUM_URL = `https://apps.obtainium.imranr.dev/redirect?r=${enc
 export const ALTSTORE_SOURCE_URL = 'https://pokedaisy.com/downloads/latest/source.json';
 export const ALTSTORE_URL = `altstore://source?url=${encodeURIComponent(ALTSTORE_SOURCE_URL)}`;
 export const SIDESTORE_URL = `sidestore://source?url=${encodeURIComponent(ALTSTORE_SOURCE_URL)}`;
+// The same app's beta source: the newest build, beta or release (scripts/generate_altstore_source.py).
+export const ALTSTORE_BETA_SOURCE_URL = 'https://pokedaisy.com/downloads/beta/source.json';

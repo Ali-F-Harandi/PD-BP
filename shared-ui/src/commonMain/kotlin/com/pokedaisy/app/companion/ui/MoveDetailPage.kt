@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.pokedaisy.app.companion.data.MonView
 import com.pokedaisy.app.companion.data.MoveStats
+import com.pokedaisy.app.companion.data.isN3ds
 import com.pokedaisy.app.companion.data.MoveView
 import com.pokedaisy.app.companion.data.TYPE_NONE
 import com.pokedaisy.app.companion.data.TypeMatchup
@@ -154,11 +155,13 @@ private fun MoveFacts(mv: MoveView, m: GbaTextMetrics, small: GbaTextMetrics, mo
                 }
             }
         }
-        stats?.let { s -> moveEffectWords(s, mv.power) }?.let { words ->
+        // A 3DS game: the cart's own description of the move (more lines: it's the game's full sentence).
+        val own = if (com.pokedaisy.app.companion.data.activeGame.isN3ds) com.pokedaisy.app.companion.data.ownMoveFacts?.description?.invoke(mv.id) else null
+        (own ?: stats?.let { s -> moveEffectWords(s, mv.power) })?.let { words ->
             Column {
                 HeadCell(tr("EFFECT"), c, small)
                 Box(Modifier.fillMaxWidth().cell(c.a, c.line, u, top = false, bottom = true).padding(horizontal = u * 5, vertical = u * 3)) {
-                    GbaText(words, OptionColors.label, OptionColors.labelShadow, small, maxLines = 3)
+                    GbaText(words, OptionColors.label, OptionColors.labelShadow, small, maxLines = if (own != null) 5 else 3)
                 }
             }
         }

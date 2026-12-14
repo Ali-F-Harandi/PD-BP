@@ -32,6 +32,22 @@ class EmeraldBattleFieldTest {
         assertTrue(field.hostParty().isEmpty())
     }
 
+    @Test fun trainerTitleIsTheClassAndNameFromTheRomTables() {
+        fun text(s: String, len: Int) = (com.pokedaisy.app.companion.data.Gen3Text.encode(s)!! + byteArrayOf(-1)).copyOf(len)
+        val rec = ByteArray(CoopEmeraldRam.TRAINER_SIZE).also { it[1] = 3 }
+        text("ALLEN", CoopEmeraldRam.TRAINER_NAME_LEN).copyInto(rec, CoopEmeraldRam.TRAINER_NAME_OFF)
+        val field = EmeraldBattleField({ addr, size ->
+            when (addr) {
+                CoopEmeraldRam.TRAINERS + 333L * CoopEmeraldRam.TRAINER_SIZE -> rec.copyOf(size)
+                CoopEmeraldRam.TRAINER_CLASS_NAMES + 3L * CoopEmeraldRam.TRAINER_CLASS_NAME_LEN -> text("YOUNGSTER", size)
+                else -> null
+            }
+        }, { null }, { null }, { null })
+        assertEquals("YOUNGSTER ALLEN", field.trainerTitle(333))
+        assertNull(field.trainerTitle(0), "no trainer 0")
+        assertNull(field.trainerTitle(334), "unreadable")
+    }
+
     @Test fun parkedStoryUsesTheHeldEventEvenWithoutAFieldPosition() {
         val event = COOP_STORY_EVENTS.first { it.trainers.size == 1 && it.trainers[0] > 0 }
         val field = EmeraldBattleField({ _, _ -> byteArrayOf() }, { null }, { null }, { event.id })

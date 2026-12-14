@@ -59,9 +59,17 @@ class GameBattleRetry(private val prefs: Prefs) {
         accepted
     }
 
-    fun reset() = synchronized(lock) { resetBattle() }
+    fun reset() = synchronized(lock) {
+        if (keep) keep = false else resetBattle()
+    }
+
+    /** UNDO TURN's load is on its way: the next [reset] keeps this battle's start (the load stays inside the battle). */
+    fun keepNext() = synchronized(lock) { keep = true }
+    private var keep = false
+    fun cancelKeep() = synchronized(lock) { keep = false }
 
     private fun resetBattle() {
+        keep = false
         asking = false
         clearCapture()
     }

@@ -18,13 +18,17 @@ export MON_ICONS
 .DEFAULT_GOAL := help
 
 .PHONY: help docs-shots docs-check submodules apk install run test clean shots preview menu-shots capture-image \
-        check gamedata stress test-roms test-quick version bump release-apk symbols release release-local \
+        check gamedata stress test-roms test-quick version bump release-apk symbols release release-local switch device-check \
         rom-support rom-identify rom-checklist
 
 # versionName / versionCode, read from app/build.gradle.kts.
 VERSION      := $(shell sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
 VERSION_CODE := $(shell sed -n 's/^ *versionCode = \([0-9]*\)/\1/p' app/build.gradle.kts)
 RELEASE_APK  := dist/PokeDaisy-$(VERSION).apk
+# devkitPro's devkitA64, by digest: the image .gitlab-ci.yml's switch job builds the .nro in.
+SWITCH_IMAGE := devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
+# `make release SWITCH=0`: the tag's pipeline leaves the Switch's .nro out of the release.
+SWITCH       ?= 1
 ROM_AGENT_VENV := $(HOME)/.cache/pokedaisy-rom-agent/venv
 
 help: ## Show this help
@@ -34,8 +38,8 @@ help: ## Show this help
 
 ##@ App
 
-submodules: ## Fetch the mGBA, rcheevos and melonDS submodules, and BananaDS's two (first build only)
-	git submodule update --init third_party/mgba third_party/rcheevos third_party/melonds
+submodules: ## Fetch the mGBA, rcheevos, melonDS and zstd submodules, and BananaDS's two (first build only)
+	git submodule update --init third_party/mgba third_party/rcheevos third_party/melonds third_party/zstd
 	git submodule update --init third_party/bananads third_party/melonds-bananads
 
 apk: ## Build the debug APK
@@ -71,6 +75,7 @@ test-quick: gen-check ## Everyday unit tests: no Paparazzi renders or BestEffort
 # "Generated files" job runs it on every PR. gen_gamedata.py (~20 s) stays in `check` and CI's unit test job.
 gen-check: ## The generators' --check, all but gen_gamedata.py (fast; test-quick and CI run it)
 	python3 scripts/gen_nds_ports.py --check
+	python3 scripts/kits_catalog.py --check
 	python3 scripts/gen_area_maps.py --check
 	python3 scripts/gen_invented_art.py --check
 	python3 3ds/tools/gen_tr.py --check
@@ -139,19 +144,33 @@ release-apk: ## Signed release APK (arm64 + 32-bit ARM) -> dist/PokeDaisy-<versi
 	cp app/build/outputs/apk/release/app-release.apk $(RELEASE_APK)
 	@echo ">> $(RELEASE_APK)"
 
+device-check: ## The rc's device check on APK=<file> (default the benchmark build): SERIAL=<your device>, else a Google DDP device is rented (docs/RELEASING.md)
+	@APK="$${APK:-app/build/outputs/apk/benchmark/app-benchmark.apk}"; \
+	 test -f "$$APK" || { echo "no $$APK: ./gradlew :app:assembleBenchmark first, or APK=<file>"; exit 1; }; \
+	 python3 scripts/device_check.py smoke --apk "$$APK" $${SERIAL:+--serial $$SERIAL} $(ARGS)
+
 symbols: ## Upload the release build's native symbols to Crashlytics (after release-apk)
 	@test -f app/google-services.json || { echo "needs app/google-services.json"; exit 1; }
 	./gradlew :app:uploadCrashlyticsSymbolFileRelease
 
-release: ## Tag v<version> on an up-to-date main and push it: the tag's GitLab pipeline tests and builds it, PUBLISH puts it out
+switch: ## The Switch homebrew build -> build/switch/pokedaisy.nro, in devkitPro's image (Docker), with the legal rules' link check
+	git -c protocol.file.allow=always submodule update --init --recursive third_party/mgba third_party/zlib \
+	    third_party/melonds third_party/armgba third_party/dsperate-lr
+	@# At its own path, with the main checkout's .git beside it: a worktree's submodules point there by relative paths,
+	@# and the melonDS patch is applied with git.
+	g="$$(git rev-parse --path-format=absolute --git-common-dir)"; \
+	docker run --rm --platform linux/arm64 -v "$(CURDIR)":"$(CURDIR)" -v "$$g":"$$g" -w "$(CURDIR)" $(SWITCH_IMAGE) \
+	    sh -c 'git config --global --add safe.directory "*" && scripts/ci/switch.sh'
+
+release: ## Tag v<version> on an up-to-date main and push it: the tag's GitLab pipeline tests and builds it, PUBLISH puts it out (SWITCH=0: no Switch .nro)
 	@test "$$(git rev-parse --abbrev-ref HEAD)" = main || { echo "release from main"; exit 1; }
 	@test -z "$$(git status --porcelain)" || { echo "the working tree isn't clean"; exit 1; }
 	git fetch origin main --tags
 	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" || { echo "main isn't the same as origin/main"; exit 1; }
 	@! git rev-parse -q --verify "refs/tags/v$(VERSION)" >/dev/null || { echo "v$(VERSION) is already tagged: make bump V=... first"; exit 1; }
 	git tag -a "v$(VERSION)" -m "PokeDaisy $(VERSION)"
-	git push origin "v$(VERSION)"
-	@echo ">> pushed v$(VERSION): follow its pipeline on GitLab (Build > Pipelines); when it's green, check the stage-files job's artifacts and run PUBLISH"
+	git push $(if $(filter 0 no false off,$(SWITCH)),-o ci.variable="SHIP_SWITCH=false") origin "v$(VERSION)"
+	@echo ">> pushed v$(VERSION)$(if $(filter 0 no false off,$(SWITCH)), without the Switch build): follow its pipeline on GitLab (Build > Pipelines); when it's green, check the stage-files job's artifacts and run PUBLISH"
 
 release-local: release-apk symbols ## (GitHub, suspended) Without CI: build, upload symbols, tag and put up a draft release with the gh CLI
 	@command -v gh >/dev/null || { echo "needs the GitHub CLI (gh)"; exit 1; }

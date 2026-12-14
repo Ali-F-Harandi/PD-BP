@@ -65,6 +65,8 @@ data class Mon(
     val nickname: String? = null,
     // Shiny, where the game's party menu shows it ([PartyMonLayout.shinyBelow]: SoulGold's own icon palettes).
     val shiny: Boolean = false,
+    // Pokérus' byte (strain << 4 | days left) where it's read (Gen 3's encrypted records); 0 = none or not read.
+    val pokerus: Int = 0,
 )
 
 // What FireRed's party menu shows next to the level. UNKNOWN = a source that can't tell.
@@ -96,6 +98,9 @@ data class BattleMon(
     val personality: Long = 0,
     /** A third type (Too Many Types 2's), TYPE_NONE in every other game. */
     val type3: Int = TYPE_NONE,
+    /** The species' EV yield (HP, Attack, Defense, Speed, Sp. Atk, Sp. Def), where the game's gBaseStats is known
+     * ([CatchChance.evYield]); null = not read. */
+    val evYield: IntArray? = null,
 )
 
 data class Item(val itemId: Int, val quantity: Int, val pocket: Int = POCKET_ITEMS)
@@ -157,6 +162,8 @@ data class Telemetry(
     val mapSecName: String? = null,
     /** What the TRAINER CARD shows (TrainerCard.kt); null where the game has no [NativeConfig.trainerCard]. */
     val trainerCard: TrainerCardInfo? = null,
+    /** The trainer in short where no card is drawn (the DS games): HOME's TRAINER card ([TrainerGlance]). */
+    val trainerGlance: TrainerGlance? = null,
     /** A Repel's steps left, where the reader has it itself (a DS game); null = from [progress]'s variable (GBA). */
     val repelSteps: Int? = null,
     /** The player's tile on the region map where the reader works it out itself (a DS game: their Town Map block); null =
@@ -174,6 +181,9 @@ data class Telemetry(
     val boxSpecies: List<List<Int>>? = null,
     /** The game's move-learning summary, while it's up (see [MoveLearningPrompt]); null otherwise. */
     val moveLearning: MoveLearningPrompt? = null,
+    /** What the game's ball throw would read (battle INFO's CATCH line, [CatchChance]); null where its throw isn't
+     * retail's or it isn't a battle. */
+    val catchRead: CatchRead? = null,
     /** A Mystery Dungeon game's own state (team name, dungeon floor, bellies: [readPmdRedTelemetry]); null elsewhere. */
     val pmd: PmdState? = null,
 )

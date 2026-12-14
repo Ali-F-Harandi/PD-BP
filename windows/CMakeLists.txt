@@ -27,6 +27,27 @@ endif()
 find_path(SDL2_INCLUDE_DIR SDL.h PATH_SUFFIXES SDL2 REQUIRED)
 find_library(SDL2_LIBRARY NAMES SDL2 REQUIRED)
 
+# RetroAchievements: rcheevos' rc_client (the same vendored v12.5 the app uses).
+get_filename_component(RCHEEVOS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/rcheevos ABSOLUTE)
+if(NOT EXISTS ${RCHEEVOS_DIR}/include/rc_client.h)
+  message(FATAL_ERROR "rcheevos submodule missing at ${RCHEEVOS_DIR} - run: git submodule update --init third_party/rcheevos")
+endif()
+file(GLOB RCHEEVOS_SOURCES
+  ${RCHEEVOS_DIR}/src/*.c
+  ${RCHEEVOS_DIR}/src/rapi/*.c
+  ${RCHEEVOS_DIR}/src/rcheevos/*.c
+  ${RCHEEVOS_DIR}/src/rhash/hash.c
+  ${RCHEEVOS_DIR}/src/rhash/hash_rom.c
+  ${RCHEEVOS_DIR}/src/rhash/md5.c)
+list(FILTER RCHEEVOS_SOURCES EXCLUDE REGEX "rc_client_external\.c$|rc_client_raintegration\.c$")
+add_library(pd_rcheevos STATIC ${RCHEEVOS_SOURCES})
+target_include_directories(pd_rcheevos PUBLIC
+  ${RCHEEVOS_DIR}/include
+  ${RCHEEVOS_DIR}/src # rc_libretro.h, which main.c asks for with RetroAchievements on
+  ../third_party/mgba/src/platform/libretro) # libretro.h for rc_libretro.c
+target_compile_definitions(pd_rcheevos PUBLIC
+  RC_CLIENT_SUPPORTS_HASH RC_HASH_NO_DISC RC_HASH_NO_ENCRYPTED RC_HASH_NO_ZIP)
+
 file(GLOB PD_CORE CONFIGURE_DEPENDS ../3ds/core/*.c)
 # The host's new game library: the app's own list with covers (linux/library.c), and zlib's puff for its PNGs.
 # PD_HW_RENDER: the GameCube / Wii core (dolphin_libretro.dll) draws with OpenGL, so the host gives it a context of its
@@ -47,12 +68,15 @@ if(NOT EXISTS ${PD_ZCONF})
 endif()
 configure_file(${PD_ZCONF} ${PD_ZLIB_GEN}/zconf.h COPYONLY)
 target_include_directories(pd_inflate PUBLIC ${PD_ZLIB_GEN} ../third_party/zlib)
-# SETTINGS > VERSION: the app's versionName.
+# SETTINGS > VERSION and the exe's version resource (pokedaisy.rc's VERSIONINFO): the desktop build's own version
+# (linux/pd_version.h). An unsigned exe with no name or version reads as suspicious to Defender's machine-learning
+# check (1.7.0 beta 1 was flagged Trojan:Win32/Sprisky.U!cl).
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../linux/pd_version.h PD_DESKTOP_VERSION_LINE REGEX "#define PD_DESKTOP_VERSION ")
+string(REGEX MATCH "\"([^\"]+)\"" PD_DESKTOP_VERSION_MATCH "${PD_DESKTOP_VERSION_LINE}")
+set(PD_VERSION_TEXT "${CMAKE_MATCH_1}")
+# Bug reports' version: the app's versionName.
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../app/build.gradle.kts POCKET_VERSION_LINE REGEX "versionName = ")
 string(REGEX MATCH "\"[^\"]+\"" POCKET_VERSION "${POCKET_VERSION_LINE}")
-# The exe's version resource (pokedaisy.rc's VERSIONINFO): an unsigned exe with no name or version reads as suspicious
-# to Defender's machine-learning check (1.7.0 beta 1 was flagged Trojan:Win32/Sprisky.U!cl).
-string(REPLACE "\"" "" PD_VERSION_TEXT "${POCKET_VERSION}")
 # Bug reports' build number: the app's versionCode.
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../app/build.gradle.kts POCKET_BUILD_LINE REGEX "versionCode = [0-9]+")
 string(REGEX MATCH "[0-9]+" POCKET_BUILD "${POCKET_BUILD_LINE}")
@@ -71,14 +95,14 @@ configure_file(pokedaisy_version.h.in ${CMAKE_CURRENT_BINARY_DIR}/pokedaisy_vers
 # The resource script embeds the manifest (per-monitor DPI awareness): rebuild it when the manifest changes.
 set_source_files_properties(pokedaisy.rc PROPERTIES OBJECT_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/pokedaisy.manifest;${CMAKE_CURRENT_BINARY_DIR}/pokedaisy_version.h")
-add_executable(PokeDaisy ../linux/main.c ../linux/library.c ../linux/bug_report.c ../linux/cover_png.c ../linux/rom_zip.c ../linux/shared_save.c ../linux/web.c ../3ds/desktop/pd_png.c ${PD_CORE} pokedaisy.rc)
+add_executable(PokeDaisy ../linux/main.c ../linux/library.c ../linux/licenses.c ../linux/test_runs.c ../linux/status_bar.c ../linux/web.c ../linux/bug_report.c ../linux/cover_png.c ../linux/rom_zip.c ../linux/shared_save.c ../linux/ra.c ../3ds/desktop/pd_png.c ${PD_CORE} pokedaisy.rc)
 target_include_directories(PokeDaisy PRIVATE
   ${CMAKE_CURRENT_BINARY_DIR} # pokedaisy_version.h, for pokedaisy.rc
   ../3ds/core
   ../third_party/mgba/src/platform/libretro # libretro.h
   ${SDL2_INCLUDE_DIR})
 # The host keeps its own main(): SDL's WinMain shim isn't needed, and none of SDL_main applies to it.
-target_compile_definitions(PokeDaisy PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX SDL_MAIN_HANDLED PD_HW_RENDER=1)
+target_compile_definitions(PokeDaisy PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX SDL_MAIN_HANDLED PD_RETROACHIEVEMENTS=1 PD_HW_RENDER=1)
 if(POCKET_VERSION)
   target_compile_definitions(PokeDaisy PRIVATE POCKET_VERSION=${POCKET_VERSION})
 endif()
@@ -91,7 +115,26 @@ if(MINGW)
   target_include_directories(PokeDaisy PRIVATE ../windows/include)
   target_compile_options(PokeDaisy PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/../windows/include/pd_win_compat.h)
 endif()
-target_link_libraries(PokeDaisy PRIVATE pd_puff pd_inflate ${SDL2_LIBRARY} ws2_32)
+# WinHTTP is the Windows RetroAchievements transport (linux/ra.c, WIN32): MSVC's pragma comment links it, mingw needs it
+# named.
+target_link_libraries(PokeDaisy PRIVATE pd_puff pd_inflate pd_rcheevos ${SDL2_LIBRARY} ws2_32 winhttp)
+# CLOUD SYNC (linux/cloud*.c): off by default, like the app's FeatureFlags.cloudSync; the project's keys are build secrets
+# (-DPOCKET_CLOUD_API_KEY=... -DPOCKET_CLOUD_PROJECT=... -DPOCKET_CLOUD_BUCKET=...), never committed. WinHTTP carries the
+# requests, DPAPI keeps the sign-in (crypt32).
+option(POCKET_CLOUD "CLOUD SYNC: saves synced with the app's cloud" OFF)
+set(POCKET_CLOUD_API_KEY "" CACHE STRING "The project's Firebase Web API key (a build secret)")
+set(POCKET_CLOUD_PROJECT "" CACHE STRING "The Firebase project id")
+set(POCKET_CLOUD_BUCKET "" CACHE STRING "The Firebase Storage bucket")
+if(POCKET_CLOUD)
+  target_sources(PokeDaisy PRIVATE ../linux/cloud.c ../linux/cloud_http.c ../linux/cloud_plan.c ../linux/cloud_host.c ../linux/pc_json.c)
+  target_compile_definitions(PokeDaisy PRIVATE POCKET_CLOUD)
+  foreach(k POCKET_CLOUD_API_KEY POCKET_CLOUD_PROJECT POCKET_CLOUD_BUCKET)
+    if(${k})
+      target_compile_definitions(PokeDaisy PRIVATE "${k}=\"${${k}}\"")
+    endif()
+  endforeach()
+  target_link_libraries(PokeDaisy PRIVATE winhttp crypt32)
+endif()
 set_target_properties(PokeDaisy PROPERTIES WIN32_EXECUTABLE OFF)
 
 # SDL2.dll has to sit beside the game's exe.

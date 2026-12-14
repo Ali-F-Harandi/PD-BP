@@ -63,6 +63,19 @@ class GameScreenStateTest {
         }
     }
 
+    /** Upright under a camera cutout (Discord, 2026-12-05: a Galaxy S26's hole and corners over the game): the same
+     * layout in the room below it, moved down whole. */
+    @Test fun uprightLayoutMovesBelowTheCutout() {
+        val p = PortraitPanelState(enabled = true)
+        val plain = gameScreenFrames(400, 900, 267, 28, SidePanelState(), p)
+        val moved = plain.shiftedDown(100)
+        assertEquals(100f, moved.game.top)
+        assertEquals(plain.game.height, moved.game.height)
+        assertEquals(plain.companion.bottom + 100f, moved.companion.bottom)
+        assertEquals(plain.portrait!!.gripTop + 100, moved.portrait!!.gripTop)
+        assertSame(plain, plain.shiftedDown(0))
+    }
+
     @Test fun dsCannotBeHiddenAndTabletopAlwaysUsesBothPages() {
         val ds = PortraitPanelState(enabled = true, hidden = true, canHide = false)
         assertTrue(gameScreenFrames(400, 1000, 300, 28, SidePanelState(), ds).companionShown)

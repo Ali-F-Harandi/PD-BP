@@ -82,6 +82,8 @@ class LaunchActivity : Activity() {
             if (readable(f)) return f.takeIf { RomIdentity.looksLikeRom(it) }
         }
         if (uri.scheme == "file") return null   // no path access, and no provider to copy through
+        // A 3DS cart we have no path to: never copied (gigabytes). cantRead asks for All files access.
+        if (FeatureFlags.n3ds() && RomUris.displayName(this, uri)?.substringAfterLast('.', "")?.lowercase() in com.pokedaisy.app.n3ds.N3dsCart.EXTENSIONS) return null
         return copyIntoLibrary(uri)?.let { out ->
             if (RomIdentity.looksLikeRom(out)) out else null.also { out.delete() }
         }
@@ -213,7 +215,8 @@ class LaunchActivity : Activity() {
     /** A `file://` path we may not read is All files access on Android 11+, so open its page. */
     private fun cantRead(uri: Uri) {
         val path = RomUris.originalPath(this, uri) ?: uri.toString()
-        val needsAllFiles = uri.scheme == "file" &&
+        val needsAllFiles = (uri.scheme == "file" || path.substringAfterLast('.', "").lowercase() in com.pokedaisy.app.n3ds.N3dsCart.EXTENSIONS ||
+            RomUris.displayName(this, uri)?.substringAfterLast('.', "")?.lowercase() in com.pokedaisy.app.n3ds.N3dsCart.EXTENSIONS) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()
         if (needsAllFiles) {
             Toast.makeText(this, tr("PokeDaisy can't read {0} - allow All files access, then launch again", path), Toast.LENGTH_LONG).show()

@@ -30,7 +30,28 @@ object SmTownMap {
     fun spot(x: Float, z: Float): Pair<Float, Float> = (OFFSET_X + x * SCALE) to (OFFSET_Y + z * SCALE)
 
     /** Each zone's island (0 = none) and whether it's outdoors (its island's main world). */
-    class Zones(val island: IntArray, val outdoor: BooleanArray)
+    class Zones(
+        val island: IntArray, val outdoor: BooleanArray,
+        /** Each zone's arrival point on its island's picture (x, y in its pixels); NaN where it has none. */
+        val arrivalX: FloatArray = FloatArray(0), val arrivalY: FloatArray = FloatArray(0),
+    )
+
+    /**
+     * An island's places for the MAP tab's taps: each outdoor zone's arrival point under its place name ([placeOf]), a
+     * name once (its zones' points averaged: a route's ends), as (name, x, y) in the picture's pixels.
+     */
+    fun places(zones: Zones, island: Int, placeOf: (Int) -> String): List<Triple<String, Float, Float>> {
+        val byName = LinkedHashMap<String, MutableList<Pair<Float, Float>>>()
+        for (z in zones.island.indices) {
+            if (zones.island[z] != island || !zones.outdoor[z]) continue
+            val x = zones.arrivalX.getOrElse(z) { Float.NaN }
+            val y = zones.arrivalY.getOrElse(z) { Float.NaN }
+            if (x.isNaN() || y.isNaN() || x !in 0f..SIZE.toFloat() || y !in 0f..SIZE.toFloat()) continue
+            val name = placeOf(z).ifBlank { continue }
+            byName.getOrPut(name) { ArrayList() } += x to y
+        }
+        return byName.map { (name, pts) -> Triple(name, pts.map { it.first }.average().toFloat(), pts.map { it.second }.average().toFloat()) }
+    }
 
     private val zoneCache = HashMap<String, Zones?>()
 
@@ -54,7 +75,13 @@ object SmTownMap {
         val main = (1..ISLANDS).associateWith { isl ->
             (0 until n).filter { island[it] == isl }.groupingBy { world[it] }.eachCount().maxByOrNull { it.value }?.key ?: -1
         }
-        Zones(IntArray(n) { if (island[it] in 1..ISLANDS) island[it] else 0 }, BooleanArray(n) { island[it] in 1..ISLANDS && world[it] == main[island[it]] })
+        // The arrival point: the world's x and z as whole numbers at +0x10 / +0x18 of the zone's record (the height
+        // between them).
+        fun arrival(z: Int, at: Int): Float = rb.getInt(z * N3dsLayout.SM.zoneRecord + at).toFloat()
+        Zones(
+            IntArray(n) { if (island[it] in 1..ISLANDS) island[it] else 0 }, BooleanArray(n) { island[it] in 1..ISLANDS && world[it] == main[island[it]] },
+            FloatArray(n) { spot(arrival(it, 0x10), arrival(it, 0x18)).first }, FloatArray(n) { spot(arrival(it, 0x10), arrival(it, 0x18)).second },
+        )
     }
 
     /** Writes the islands' pictures into [dir] once (a marker keeps the cart's size and [VERSION]); true when it wrote. */

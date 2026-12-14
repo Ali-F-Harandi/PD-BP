@@ -7,7 +7,7 @@ import androidx.compose.ui.text.intl.Locale
 import kotlin.concurrent.Volatile
 
 /**
- * The app's own text in nine languages. Game data (Pokémon / move / item / type
+ * The app's own text in ten languages. Game data (Pokémon / move / item / type
  * names, GUIDE pages) isn't translated here - it comes from the game's tables.
  *
  * Text is keyed by its English: `tr("CLOSE GAME")` returns the current
@@ -34,7 +34,15 @@ enum class AppLanguage(val code: String, val romLetter: Char?, val locale: Strin
     // No Gen 3 game came out in Korean; the Korean DS carts (HG / SS, B / W, B2 / W2: game codes ending in K) pick it,
     // else the device's language or the LANGUAGE row. Hangul draws in GalmuriKO (PixelTypeface.kt).
     KO("KO", 'K', "ko", "한국어"),
+    // Simplified Chinese: a cart whose game code ends in C (China) picks it. No Gen 3 game came out in Chinese, so the
+    // device's language picks it too, over an English game ([overEnglishGames]: Chinese players play the English carts and
+    // their fan translations, which keep the English header). Hanzi draw in PixelCJK (PixelTypeface.kt).
+    ZH("ZH", 'C', "zh", "中文"),
     ;
+
+    /** On a device set to this language, AUTO shows it over an English game too: no game came out in it (Portuguese),
+     * or next to none that its players play (Chinese). */
+    val overEnglishGames: Boolean get() = romLetter == null || this == ZH
 
     companion object {
         fun ofCode(code: String?): AppLanguage? = entries.firstOrNull { it.code == code }
@@ -56,10 +64,11 @@ const val LANGUAGE_AUTO = "AUTO"
 /**
  * One English string's translations. [br] (Brazilian Portuguese), [pt] (Portugal's) and [ko] (Korean) are required
  * in the app's own tables (`TranslationsTest`), optional in the GUIDE's, which show English in those languages.
+ * [zh] (Simplified Chinese) is optional everywhere: an entry without it shows the English.
  */
 data class Tr(
     val ja: String, val fr: String, val de: String, val it: String, val es: String,
-    val br: String? = null, val pt: String? = null, val ko: String? = null,
+    val br: String? = null, val pt: String? = null, val ko: String? = null, val zh: String? = null,
 ) {
     fun of(lang: AppLanguage): String? = when (lang) {
         AppLanguage.EN -> null
@@ -71,6 +80,7 @@ data class Tr(
         AppLanguage.BR -> br
         AppLanguage.PT -> pt
         AppLanguage.KO -> ko
+        AppLanguage.ZH -> zh
     }
 }
 
@@ -96,8 +106,8 @@ object L10n {
         val game = if (romCode != null) gameLetter?.let { l -> AppLanguage.entries.firstOrNull { it.romLetter == l } } else null
         val rom = game ?: AppLanguage.ofRomCode(romCode)
         val dev = AppLanguage.ofLocale(device)
-        // No game is in Portuguese: on a Portuguese device an English game shows the device's, not English.
-        autoLanguage = if (rom != null && !(rom == AppLanguage.EN && dev?.romLetter == null && dev != null)) rom
+        // No game is in Portuguese (next to none played in Chinese): on such a device an English game shows the device's.
+        autoLanguage = if (rom != null && !(rom == AppLanguage.EN && dev != null && dev.overEnglishGames)) rom
             else dev ?: AppLanguage.EN
         language = AppLanguage.ofCode(setting) ?: autoLanguage
     }
@@ -151,13 +161,13 @@ fun tr(en: String, vararg args: Any?): String {
 fun tk(en: String): String = en
 
 /**
- * [n] with its thousands grouped the app language's way: a comma in English, Japanese and Korean, a period in German, Italian,
+ * [n] with its thousands grouped the app language's way: a comma in English, Japanese, Korean and Chinese, a period in German, Italian,
  * Spanish and both Portuguese, a space in French ("1,234,567" / "1.234.567" / "1 234 567"). Money and coins everywhere the app
  * draws them in its own letters (a game's own screens - the trainer card - keep the game's way).
  */
 fun groupedNumber(n: Long): String {
     val sep = when (L10n.language) {
-        AppLanguage.EN, AppLanguage.JA, AppLanguage.KO -> ','
+        AppLanguage.EN, AppLanguage.JA, AppLanguage.KO, AppLanguage.ZH -> ','
         AppLanguage.FR -> ' '
         else -> '.'
     }

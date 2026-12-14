@@ -22,9 +22,14 @@
 #include "polished_action_data.h"
 #include "hud.h"
 #include "pd_env.h"
+#include "pd_version.h"
 #include "pd_guide.h"
 #include "pd_tr.h"
+#include "pd_qol.h"
 #include "pk_call.h"
+#ifndef PD_ARMGBA
+#include "pk_cheats.h"
+#endif
 #include "pk_flight.h"
 #include "pd_flight_gen.h"
 #include "pk_wide.h"
@@ -38,6 +43,7 @@
 #include "pd_map.h"
 #include "pd_party_art.h"
 #include "pd_menu.h"
+#include "pd_nuzlocke.h"
 #include "pd_romart.h"
 #include "pd_tables.h"
 #include "../3ds/host/pd_items.h"
@@ -45,6 +51,7 @@
 #include "pd_settings.h"
 #include "pd_ui.h"
 #include "pd_ui_internal.h"
+#include "pd_wings.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,6 +60,7 @@
 #include "pd_fs.h"
 
 bool pd_lr_read_memory(void *ctx, uint32_t a, void *out, size_t n);
+bool pd_lr_write_memory(void *ctx, uint32_t a, const void *in, size_t n);
 
 /* ---- keys: the retropad, as the SDL host's key enum numbers them (A..L are mGBA's own key bits) ---- */
 enum { A, B, SELECT, START, RIGHT, LEFT, UP, DOWN, R, L, X, Y, L2, R2, MENU, L3, NKEYS };
@@ -226,7 +234,20 @@ static uint32_t *webPixels; // the companion the web page shows, 0xRRGGBB
 static int webW, webH;
 static bool webWasDown;
 static uint16_t *out565;  // what the frontend gets
+static size_t canvasCap = (size_t)CANVAS_MAX_W * CANVAS_MAX_H; // what cvs / out565 / ovPixels / ovScratch hold, in pixels
 static struct pd_canvas canvas;
+/* HUD > LAYOUT's WINGS (pd_wings.h): the canvas laid out for the panel (wingsL, when wingsFits), drawn this frame (wingsOn).
+ * The wings' pictures are drawn into wingPic and composed at their scale into wingsFrame (the canvas in 565, the game's
+ * place left alone), which every frame copies round the game: redrawn after each snapshot (wingsDirty). */
+static struct pd_wings_layout wingsL;
+static bool wingsFits, wingsOn, wingsDirty = true;
+static int wingsFw, wingsFh, wingsPw = -1, wingsPh = -1;
+static uint16_t *wingsFrame;
+static size_t wingsFrameCap;
+static uint32_t *wingPic;
+static size_t wingPicCap;
+static struct pd_wings_hits wingsHitLeft, wingsHitRight;
+static int wingsCloseArmed; // frames CLOSE GAME's second press is waited for
 static unsigned gameW, gameH;
 
 static char message[128];
@@ -235,6 +256,7 @@ static char pdStateRoot[1050] = "."; // the save folder's parent: the host's sta
 static char pdGamePath[1050];
 static bool quickFf;
 static bool playbackHost; // the host answered PD_ENV_SET_PLAYBACK: the SDL frontends own FF speed, volume, mute and rewind
+static bool appPrefsSupported; // the host answered PD_ENV_GET_APP_PREFS: RESUME GAMES / TIPS are its own
 // PokeDaisy's own host (it answers PD_ENV_SET_FAST_FORWARD): the quick menu's SAVE STATE / LOAD STATE / FF are its
 // (its states/ folder, its speed). RetroArch and other frontends keep their own and don't get the tiles.
 static bool pdHost;
@@ -418,7 +440,12 @@ static void draw_wide_quick_background(void) {
 }
 
 enum { CANVAS_EXPAND, CANVAS_ZOOM, CANVAS_MENU };
+/* The ASPECT the picture follows: ORIGINAL while WINGS shows (the game at its own shape, the wings round it), the
+ * setting otherwise. The setting itself is left as the player set it, so EXPAND comes back when WINGS goes. */
+#define ASPECT() (wingsOn ? PD_ASPECT_ORIGINAL : settings.aspect)
 static int game_scale(unsigned w, unsigned h) {
+  if (wingsOn)
+    return wingsL.gameScale;
   int sx = CW / canvasScale / (int)w, sy = CH / canvasScale / (int)h;
   int scale = sx < sy ? sx : sy;
   return (scale < 1 ? 1 : scale) * canvasScale;
@@ -599,7 +626,8 @@ static void area_taps(struct area_tap *t, int n, int src) {
 /* The overlay's own pixels spread over the whole canvas (an area-weighted resample, alpha kept), for a ZOOM step's
  * HUD: unlike nearest-neighbour at 1.5x it keeps the pixel font's strokes even. */
 static void spread_overlay(const uint32_t *px, int w, int h, uint32_t *out) {
-  static struct area_tap tx[CANVAS_MAX_W], ty[CANVAS_MAX_H];
+  static struct area_tap tx[PD_WINGS_MAX_W > CANVAS_MAX_W ? PD_WINGS_MAX_W : CANVAS_MAX_W],
+      ty[PD_WINGS_MAX_H > CANVAS_MAX_H ? PD_WINGS_MAX_H : CANVAS_MAX_H]; // the canvas's widest (WINGS')
   area_taps(tx, CW, w);
   area_taps(ty, CH, h);
   for (int y = 0; y < CH; y++)
@@ -709,6 +737,8 @@ static bool quick_key(void) {
   return down(quickBtn) || (quickBtn == L3 && companionBtn != Y && hudBtn != Y && down(Y));
 }
 
+static struct pd_settings settings;
+
 /* The core's own buttons never reach the game: armGBA maps X / Y to Turbo A / B, so the companion button (X by default)
  * used to press A as it closed the companion - a battle's action menu opened by it. L3 / L2 / R2 never reach a GBA game
  * anyway; X, Y and any other shortcut button that does are kept out here. */
@@ -726,8 +756,12 @@ static unsigned shortcut_mask(void) {
 static int16_t masked_input(unsigned port, unsigned device, unsigned index, unsigned id) {
   if (port != 0 || device != RETRO_DEVICE_JOYPAD)
     return 0;
-  const unsigned keys = shortcutExclusive ? shortcutKeys :
+  unsigned keys = shortcutExclusive ? shortcutKeys :
       (((maskGame ? 0 : held & ~(shortcutBlocked | shortcut_mask())) | (gameKeyFrames > 0 ? gameKeys : 0)) ^ autoRunFlip);
+  // TURBO A / TURBO B: held down, the button is pressed every other frame, as the app's turbo does, so a menu that wants
+  // a release between presses still advances.
+  if (!maskGame && settings.turboA && (keys & 1u << A) && (heldFrames[A] & 1)) keys &= ~(1u << A);
+  if (!maskGame && settings.turboB && (keys & 1u << B) && (heldFrames[B] & 1)) keys &= ~(1u << B);
   if (id == RETRO_DEVICE_ID_JOYPAD_MASK) {
     int16_t m = 0;
     for (int k = A; k <= L; k++)
@@ -745,47 +779,400 @@ static int16_t masked_input(unsigned port, unsigned device, unsigned index, unsi
 #include "pd_focus.inc"
 
 static struct pd_game game;
-static struct pd_settings settings;
 /* REUSABLE TMS / INSTANT TEXT: the writes pd_rom_options found in this game's code, and the bytes they replace. */
 static struct pd_rom_write tmsWrites[PD_TM_SITES_MAX], textWrites[PD_TEXT_WRITES_MAX];
-static int tmsCount, textCount;
-/* REUSABLE TMS / INSTANT TEXT (pd_rom_options): its writes put into the ROM the emulator runs (PD_BE_ROM, the buffer
- * mGBA mapped at load) while the setting is on, and taken back out when it is off. A byte that is neither what the
- * finder read nor what it wrote belongs to another patch: left alone. */
-static void rom_options_apply(void) {
+static struct pd_rom_write beepWrites[PD_QUIET_WRITES_MAX], poisonWrites[PD_QUIET_WRITES_MAX];
+static int tmsCount, textCount, beepCount, poisonCount;
+static struct pd_rom_write hmWrites[PD_HM_WRITES_MAX];
+static int hmCount;
+static struct pd_qol_exp expShare;
+static bool expShareOk;
+/* The four option patches: their writes put into the ROM the emulator runs (PD_BE_ROM, the buffer mGBA mapped at load)
+ * while the setting is on, and taken back out when it is off. A byte that is neither what the finder read nor what it
+ * wrote belongs to another patch: left alone. LOW HP BEEP and FIELD POISON are on when their setting is OFF. */
+static void rom_writes_apply(const struct pd_rom_write *w, int n, bool on) {
   uint8_t *rom = (uint8_t *)PD_BE_ROM();
   if (!rom)
     return;
-  for (int pass = 0; pass < 2; pass++) {
-    const struct pd_rom_write *w = pass ? textWrites : tmsWrites;
-    const int n = pass ? textCount : tmsCount;
-    const bool on = pass ? settings.instantText : settings.reusableTms;
-    for (int i = 0; i < n; i++, w++) {
-      uint8_t *p = rom + (w->addr - 0x08000000u);
-      bool changed = false;
-      if (on) {
-        if (!memcmp(p, w->expect, (size_t)w->len))
-          memcpy(p, w->value, (size_t)w->len), changed = true;
-      } else if (!memcmp(p, w->value, (size_t)w->len)) {
-        memcpy(p, w->expect, (size_t)w->len), changed = true;
-      }
-#ifdef PD_ARMGBA
-      if (changed)
-        jitInvalidate(gba, w->addr, (uint32_t)w->len);
-#else
-      (void)changed;
-#endif
+  for (int i = 0; i < n; i++, w++) {
+    uint8_t *p = rom + (w->addr - 0x08000000u);
+    bool changed = false;
+    if (on) {
+      if (!memcmp(p, w->expect, (size_t)w->len))
+        memcpy(p, w->value, (size_t)w->len), changed = true;
+    } else if (!memcmp(p, w->value, (size_t)w->len)) {
+      memcpy(p, w->expect, (size_t)w->len), changed = true;
     }
+#ifdef PD_ARMGBA
+    if (changed)
+      jitInvalidate(gba, w->addr, (uint32_t)w->len);
+#else
+    (void)changed;
+#endif
   }
+}
+static void rom_options_apply(void) {
+  rom_writes_apply(tmsWrites, tmsCount, settings.reusableTms);
+  rom_writes_apply(textWrites, textCount, settings.instantText);
+  rom_writes_apply(beepWrites, beepCount, !settings.lowHpBeep);
+  rom_writes_apply(poisonWrites, poisonCount, !settings.fieldPoison);
+  rom_writes_apply(hmWrites, hmCount, settings.noHms);
+  rom_writes_apply(expShare.writes, expShare.count, settings.expShare);
 }
 static struct pd_ui ui;
 static struct pd_snapshot snap;
 static struct pd_host_info host;
+static struct pd_achievements achievementData;
+
+/* The host's RetroAchievements snapshot, for the companion's ACHIEVEMENTS tab. The host fills this same storage (it owns
+ * the rc_client); a host without it answers false, which leaves the tab off. */
+static void achievements_sync(void) {
+  achievementData.available = 0;
+  if (realEnv)
+    realEnv(PD_ENV_GET_ACHIEVEMENTS, &achievementData);
+  host.achievements = &achievementData;
+}
+
+/* ACHIEVEMENT POPUPS / PROGRESS POPUPS: the host's own RetroAchievements switches (linux/ra.c keeps them in ra.ini).
+ * A host without a client leaves both rows N/A. */
+static void ra_popups_sync(void) {
+  host.hasRaPopups = false;
+  host.raPopups = host.raProgress = 0;
+  struct pd_ra_popups p;
+  if (realEnv && realEnv(PD_ENV_GET_RA_POPUPS, &p)) {
+    host.hasRaPopups = true;
+    host.raPopups = p.popups != 0;
+    host.raProgress = p.progress != 0;
+  }
+}
+
+/* RESUME GAMES / TIPS: the SDL hosts keep both in host.ini, with the rest of their own settings. The rows are the host's,
+ * not the core's: it writes the resume state and shows the tips. A host that doesn't answer keeps both rows N/A. */
+static void app_prefs_sync(void) {
+  host.hasAppPrefs = false;
+  struct pd_app_prefs p;
+  if (realEnv && realEnv(PD_ENV_GET_APP_PREFS, &p)) {
+    host.hasAppPrefs = true;
+    settings.autoResume = p.resume != 0;
+    settings.tips = p.tips != 0;
+  }
+}
+
+static void app_prefs_push(void) {
+  if (!appPrefsSupported) return;
+  struct pd_app_prefs p = {settings.autoResume ? 1 : 0, settings.tips ? 1 : 0};
+  realEnv(PD_ENV_SET_APP_PREFS, &p);
+}
+
+/* DISCORD / SEND A BUG REPORT / HELP: the host opens the link in the player's browser. */
+static void open_link(const char *url) {
+  if (!realEnv || !realEnv(PD_ENV_OPEN_URL, (void *)url)) notice("Couldn't open the link");
+}
 static char settingsPath[1100];
 static char pdDir[1050]; // <save dir>/pokedaisy: settings.ini and FLIGHT AREA's seen maps ("" = none)
 
-static bool companionWas, haveGame;
+// NUZLOCKE (companion/Nuzlocke.kt, the 3DS host's pd_session.c): the run is this ROM's own file under
+// <save dir>/pokedaisy/nuzlocke/<crc>.txt, fed from the companion's samples and edited from its tab.
+static struct pd_nuz_tracker nuzTracker;
+static bool nuzSupported, nuzOn;
+static uint32_t romCrc;
+static int fieldFlags;
 static int frames;
+// TRADE EVOS (TradeEvolution.kt, the 3DS host's pd_session.c): what each party slot becomes by trading, probed while
+// the summary is open, then the game's own evolution scene on EVOLVE.
+#define TRADE_MON_SIZE 100
+#define EVO_MODE_TRADE 1
+static bool tradeEvoOk;
+static char nuzPath[1200];
+static char nuzText[48 * 1024];
+static char cheatText[64 * 1024];
+static bool hasCheatFile, cheatsWereOn;
+
+// CHEATS (cheats/Cheats.kt): the ROM's own file in mGBA's .cheats format, enabled sets included. The mGBA build runs it
+// through pk_cheats.c; the armGBA build through armGBA's engine (pd_agba_cheats.c).
+#ifdef PD_ARMGBA
+#include "pd_agba_cheats.h"
+#endif
+
+static void cheats_clear(void) {
+#ifdef PD_ARMGBA
+  pd_agba_cheats_clear();
+#else
+  if (core)
+    pk_cheats_clear(core);
+#endif
+}
+
+// Whether [text] (mGBA's .cheats format) has a set that runs: one with a code line, not marked "!disabled" before it.
+static bool cheats_any_enabled(const char *text) {
+  bool nextDisabled = false, inSet = false, enabled = true;
+  for (const char *p = text; p && *p;) {
+    while (*p == ' ' || *p == '\t' || *p == '\r')
+      p++;
+    const char *nl = strchr(p, '\n');
+    const size_t n = nl ? (size_t)(nl - p) : strlen(p);
+    if (n && *p == '#') {
+      inSet = true;
+      enabled = !nextDisabled;
+      nextDisabled = false;
+    } else if (n && *p == '!') {
+      static const char word[] = "disabled";
+      bool same = n >= 9;
+      for (int k = 0; same && k < 8; k++)
+        same = (p[1 + k] | 0x20) == word[k];
+      if (same)
+        nextDisabled = true;
+    } else if (n) {
+      if (!inSet) {
+        inSet = true;
+        enabled = !nextDisabled;
+        nextDisabled = false;
+      }
+      if (enabled)
+        return true;
+    }
+    p = nl ? nl + 1 : NULL;
+  }
+  return false;
+}
+
+static void cheats_apply(void) {
+  if (!core)
+    return;
+  const bool on = settings.cheats && hasCheatFile;
+  // RetroAchievements idle while one runs: the host hears it from here, as the cheats go in or out.
+  bool active = on && cheats_any_enabled(cheatText);
+  if (realEnv)
+    realEnv(PD_ENV_SET_CHEATS_ACTIVE, &active);
+#ifdef PD_ARMGBA
+  pd_agba_cheats_apply(on ? cheatText : NULL);
+#else
+  if (on)
+    pk_cheats_apply(core, cheatText, strlen(cheatText));
+  else
+    pk_cheats_clear(core);
+#endif
+}
+
+static void cheats_load(void) {
+  hasCheatFile = false;
+  cheatText[0] = 0;
+  host.hasCheats = false;
+  if (!pdDir[0] || !PD_BE_IS_GBA())
+    return;
+  char path[1200];
+  snprintf(path, sizeof path, "%s/cheats/%08x.cheats", pdDir, romCrc);
+  FILE *f = fopen(path, "rb");
+  if (!f)
+    return;
+  size_t n = fread(cheatText, 1, sizeof cheatText - 1, f);
+  fclose(f);
+  cheatText[n] = 0;
+  hasCheatFile = n > 0;
+  host.hasCheats = hasCheatFile;
+}
+
+static void nuz_area(void) {
+  host.nuzArea = snap.mapsec;
+  const char *place = pd_mapsec_name(&game, snap.mapsec);
+  snprintf(host.nuzAreaName, sizeof host.nuzAreaName, "%s", place ? place : "");
+}
+
+static void nuz_path_for(void) {
+  nuzPath[0] = 0;
+  if (!nuzSupported || !pdDir[0])
+    return;
+  char dir[1100];
+  snprintf(dir, sizeof dir, "%s/nuzlocke", pdDir);
+  pd_mkdir(dir);
+  snprintf(nuzPath, sizeof nuzPath, "%s/%08x.txt", dir, romCrc);
+}
+
+static void nuz_save(void) {
+  if (!nuzPath[0])
+    return;
+  int head = snprintf(nuzText, sizeof nuzText, "on\t%d\n", nuzOn ? 1 : 0);
+  size_t n = pd_nuz_encode(&nuzTracker.run, nuzText + head, sizeof nuzText - (size_t) head);
+  if (!n) return;
+  char temp[1300];
+  snprintf(temp, sizeof temp, "%s.tmp", nuzPath);
+  FILE *f = fopen(temp, "w");
+  if (!f) return;
+  bool ok = fwrite(nuzText, 1, (size_t) head + n, f) == (size_t) head + n;
+  ok = fclose(f) == 0 && ok;
+  if (ok) {
+    remove(nuzPath);
+    ok = rename(temp, nuzPath) == 0;
+  }
+  if (!ok) remove(temp);
+}
+
+static void nuz_load(void) {
+  nuzOn = false;
+  pd_nuz_reset(&nuzTracker, NULL);
+  // A game the tracker follows: the GBA games, not Emerald Rogue (a roguelike walks the same areas again every run).
+  nuzSupported = game.kind != PD_GAME_GB && game.cfg && !game.cfg->gb && !(game.title && strstr(game.title, "Rogue"));
+  nuz_path_for();
+  FILE *f = nuzPath[0] ? fopen(nuzPath, "r") : NULL;
+  if (f) {
+    size_t n = fread(nuzText, 1, sizeof nuzText - 1, f);
+    fclose(f);
+    nuzText[n] = 0;
+    nuzOn = !strncmp(nuzText, "on\t1", 4);
+    struct pd_nuz_run run;
+    pd_nuz_decode(&run, nuzText);
+    pd_nuz_reset(&nuzTracker, &run);
+  }
+  host.nuzlockeSupported = nuzSupported;
+  host.nuzlockeOn = nuzOn;
+  host.nuzRun = &nuzTracker.run;
+  nuz_area();
+}
+
+static int nuz_caught(void *ctx, int dex) {
+  (void) ctx;
+  return snap.dexOk && dex > 0 ? (pd_dex_caught(&snap, dex) ? 1 : 0) : -1;
+}
+
+static void nuz_feed(void) {
+  nuz_area();
+  if (!nuzOn || !nuzSupported) return;
+  static struct pd_nuz_sample sample;
+  memset(&sample, 0, sizeof sample);
+  sample.inBattle = snap.inBattle;
+  sample.trainer = snap.inBattle ? (snap.isTrainer ? 1 : 0) : -1;
+  sample.area = snap.mapsec;
+  snprintf(sample.areaName, sizeof sample.areaName, "%s", host.nuzAreaName);
+  // A foe the game's tables can't name, or at no real level, is a battle read wrong: no foe, so no encounter.
+  const struct pd_battle_mon *foe = &snap.battlers[PD_POS_OPPONENT_LEFT];
+  char name[40];
+  const char *foeName = foe->species ? pd_species_name(&game, foe->species, name, sizeof name) : NULL;
+  if (foe->species && foe->level >= 1 && foe->level <= 100 && foeName && foeName[0]) {
+    sample.foeSpecies = foe->species;
+    int dex = pd_dex_national(&game, foe->species);
+    sample.foeDex = dex > 0 ? dex : foe->species;
+    snprintf(sample.foeName, sizeof sample.foeName, "%s", foeName);
+  }
+  for (int i = 0; i < snap.partyCount && i < 6; i++) {
+    const struct pd_mon *m = &snap.party[i];
+    struct pd_nuz_party *p = &sample.party[sample.partyCount++];
+    p->personality = m->personality;
+    p->species = m->species;
+    p->level = m->level;
+    p->hp = m->hp;
+    p->maxHp = m->maxHp;
+    p->egg = m->egg || m->species == PD_SPECIES_EGG;
+    if (m->nickname[0]) snprintf(p->name, sizeof p->name, "%s", m->nickname);
+    else pd_species_name(&game, m->species, p->name, sizeof p->name);
+  }
+  sample.menuUp = snap.battleState == PD_BATTLE_ACTION || snap.battleState == PD_BATTLE_MOVE ||
+                  snap.battleState == PD_BATTLE_BAG_OPEN || snap.battleState == PD_BATTLE_PARTY_OPEN;
+  sample.caught = nuz_caught;
+  sample.ctx = NULL;
+  struct pd_nuz_events events = {.count = 0};
+  if (pd_nuz_feed(&nuzTracker, &sample, &events)) {
+    nuz_save();
+  }
+  if (nuzTracker.run.warnings && events.count) notice(events.text[events.count - 1]);
+}
+
+static void nuz_edit(void) {
+  struct pd_nuz_run *r = &nuzTracker.run;
+  switch ((enum pd_nuz_edit) ui.nuzEdit) {
+  case PD_NUZ_EDIT_OUTCOME: pd_nuz_set_outcome(r, ui.nuzArea, ui.nuzValue); break;
+  case PD_NUZ_EDIT_DEAD: pd_nuz_set_dead(r, ui.nuzPersonality, true, host.nuzAreaName); break;
+  case PD_NUZ_EDIT_ALIVE: pd_nuz_set_dead(r, ui.nuzPersonality, false, ""); break;
+  case PD_NUZ_EDIT_NEW_RUN: pd_nuz_new_run(r); break;
+  case PD_NUZ_EDIT_DUPES: r->dupes = !r->dupes; break;
+  case PD_NUZ_EDIT_WARNINGS: r->warnings = !r->warnings; break;
+  default: return;
+  }
+  nuz_save();
+}
+
+static bool trade_evo_check(void) {
+  const struct pd_config *cfg = game.cfg;
+  if (!cfg || !cfg->tradeEvoTarget || !cfg->playerParty || !game.rom) return false;
+  const uint32_t fns[4] = {cfg->tradeEvoTarget, cfg->tradeEvoScene, cfg->tradeEvoReturn, cfg->tradeEvoLock};
+  for (int i = 0; i < 4; i++) {
+    uint32_t o = (fns[i] & ~1u) - 0x08000000u;
+    if (fns[i] < 0x08000000u || o + 32 > game.romSize || pd_crc32(game.rom + o, 32) != cfg->tradeEvoCrcs[i]) return false;
+  }
+  return true;
+}
+
+static uint32_t game_call(uint32_t fn, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, bool *ok) {
+  const uint32_t args[4] = {a0, a1, a2, a3};
+  uint32_t r0 = 0;
+  if (!pk_call(core, fn, args, &r0)) *ok = false;
+  return r0;
+}
+
+static bool trade_evo_field(void) {
+  return snap.valid && !snap.inBattle && !(fieldFlags & (PK_FIELD_BATTLE | PK_FIELD_LOCKED)) && (fieldFlags & PK_FIELD_KNOWN) &&
+         (!wideSupported || pk_wide_scene() == PK_WIDE_SCENE_FIELD);
+}
+
+static void trade_evo_targets(void) {
+  bool want = companion && tradeEvoOk && settings.tradeEvos && ui.tab == PD_TAB_PARTY && ui.summarySlot >= 0;
+  if (!want) {
+    memset(host.evolveTo, 0, sizeof(host.evolveTo));
+    return;
+  }
+  if (frames % 30 || !trade_evo_field() || !pk_call_safe(core)) return;
+  const struct pd_config *cfg = game.cfg;
+  for (int i = 0; i < 6; i++) {
+    host.evolveTo[i] = 0;
+    if (i >= snap.partyCount || snap.party[i].egg || !snap.party[i].species) continue;
+    uint32_t mon = cfg->playerParty + (uint32_t) (i * TRADE_MON_SIZE);
+    uint8_t saved[TRADE_MON_SIZE];
+    if (!pd_lr_read_memory(core, mon, saved, sizeof(saved))) continue;
+    bool ok = true;
+    uint32_t target = game_call(cfg->tradeEvoTarget, mon, EVO_MODE_TRADE, 0, 0, &ok) & 0xFFFF;
+    pd_lr_write_memory(core, mon, saved, sizeof(saved));
+    if (ok) host.evolveTo[i] = (int) target;
+  }
+}
+
+static void trade_evolve(void) {
+  const struct pd_config *cfg = game.cfg;
+  const int slot = ui.summarySlot;
+  if (!tradeEvoOk || !settings.tradeEvos || !cfg || slot < 0 || slot >= snap.partyCount) return;
+  if (!trade_evo_field() || !pk_call_safe(core)) {
+    notice("Not now: close the game's menus first");
+    return;
+  }
+  uint32_t mon = cfg->playerParty + (uint32_t) (slot * TRADE_MON_SIZE);
+  bool ok = true;
+  // The real thing from here: a held-item evolution's item is used up, as in a trade.
+  uint32_t target = game_call(cfg->tradeEvoTarget, mon, EVO_MODE_TRADE, 0, 0, &ok) & 0xFFFF;
+  if (!ok || !target) {
+    notice(ok ? "It doesn't evolve by trading now" : "Couldn't evolve it");
+    return;
+  }
+  uint32_t back = cfg->tradeEvoReturn | 1u;
+  uint8_t word[4] = {(uint8_t) back, (uint8_t) (back >> 8), (uint8_t) (back >> 16), (uint8_t) (back >> 24)};
+  if (!pd_lr_write_memory(core, cfg->tradeEvoAfter, word, 4)) {
+    notice("Couldn't evolve it");
+    return;
+  }
+  game_call(cfg->tradeEvoLock, 0, 0, 0, 0, &ok);
+  game_call(cfg->tradeEvoScene, mon, target, 0, (uint32_t) slot, &ok);
+  ui.summarySlot = -1;
+  memset(host.evolveTo, 0, sizeof(host.evolveTo));
+}
+
+static void nuz_jump(void) {
+  // A state load or a reset starts another game: a battle half seen is not this one's.
+  nuzTracker.wasInBattle = nuzTracker.battleJudged = false;
+  nuzTracker.pendingArea = -1;
+  nuzTracker.pendingSpecies = nuzTracker.pendingDex = nuzTracker.settleLeft = nuzTracker.battleSamples = 0;
+  nuzTracker.partyBeforeCount = 0;
+  nuzTracker.caughtBefore = -1;
+  nuzTracker.hpCount = 0;
+}
+
+static bool companionWas, haveGame;
 
 /* STATES (StatesScreen.kt, the 3DS's pd_ui_states.c): ten slots in the host's states folder, slot 0 the same file the
  * quick menu and the host's SAVE / LOAD hotkeys use, the rest <ROM>.N.ss beside it. The pictures are the game's own frame,
@@ -971,7 +1358,7 @@ static int hudNativePct; // SIZE the picture goes over the box for: 100 the whol
 static uint32_t *hudPixels;
 static uint32_t hudDrawnKey;
 static int hudW, hudH;
-static int fieldFlags, hudFieldFrames;
+static int hudFieldFrames;
 
 /* the quick menu and the game-code jobs: PC, FLY, FLASH, REPEL, BIKE (fly.c, flash.c, field_items.c) */
 static bool quickOpen;
@@ -1042,7 +1429,183 @@ static bool polished_potion(int item) {
 }
 
 
-static void snapshot(void) { pd_snapshot_read(&snap, &game, pd_lr_read_memory, core); }
+static void snapshot(void) {
+  pd_snapshot_read(&snap, &game, pd_lr_read_memory, core);
+  wingsDirty = true; // WINGS shows what was just read
+}
+
+// A box Pokémon dragged onto another slot: the game's own record moves, nothing goes through the party.
+static const char* box_move_to(void* ctx, int fromBox, int fromSlot, int toBox, int toSlot) {
+  if (!boxMovesOk) return "Moving POKéMON isn't available for this game.";
+  // The PC's records are the game's while it runs them: not in a battle, under a script (its save writes them out over
+  // several frames with the controls locked) or on any screen but the field, as the WITHDRAW / DEPOSIT moves wait.
+  if (snap.inBattle || (fieldKnown && (fieldFlags & (PK_FIELD_LOCKED | PK_FIELD_BATTLE))) ||
+      (wideSupported && pk_wide_scene() != PK_WIDE_SCENE_FIELD))
+    return "Not now: move POKéMON on the field, out of battles and menus.";
+  if (!pd_boxes_move(&game, pd_lr_read_memory, pd_lr_write_memory, ctx, fromBox, fromSlot, toBox, toSlot))
+    return "The boxes have changed. Try again.";
+  pd_boxes_read(&boxes, &game, pd_lr_read_memory, ctx, ui.boxShown);
+  return NULL;
+}
+
+// EXP SHARE's SPLIT: every party Pokémon that isn't an egg or fainted counts as having fought, so getexp shares the win
+// across the party. The byte is gSentPokesToOpponent, found in the game's own code.
+static void exp_share_tick(void) {
+  if (!settings.expShare || !expShareOk || !snap.valid || !snap.inBattle)
+    return;
+  uint8_t mask = 0;
+  for (int i = 0; i < snap.partyCount && i < PD_PARTY_SIZE; i++) {
+    const struct pd_mon *m = &snap.party[i];
+    if (!m->egg && m->species > 0 && m->hp > 0)
+      mask |= (uint8_t)(1u << i);
+  }
+  uint8_t now;
+  if (!mask || !pd_lr_read_memory(core, expShare.sent, &now, 1) || now == mask)
+    return;
+  pd_lr_write_memory(core, expShare.sent, &mask, 1);
+}
+
+/* AUTO REFILL: the kind working, and the count the last sample read, so a fresh Repel's kind is learned from its first
+ * count. Only GBA field items have the calls (itemsOk). */
+static int refillKind, refillPrevSteps;
+static void auto_refill_tick(void) {
+  if (!settings.autoRefill || !itemsOk || !game.cfg || !snap.valid || snap.inBattle ||
+      companion || quickOpen || hudFocus || flyStage != 0 || !pk_call_safe(core))
+    return;
+  if (fieldKnown && (fieldFlags & (PK_FIELD_LOCKED | PK_FIELD_BATTLE)))
+    return;
+  int steps = repel_steps(core, game.cfg);
+  if (steps <= 0) {
+    refillPrevSteps = 0;
+    refillKind = 0;
+    return;
+  }
+  // The first count after none was working says which kind was used, as the app's kindOf does.
+  if (!refillPrevSteps)
+    refillKind = repel_kind_for_steps(game.cfg, romData, romLen, steps);
+  refillPrevSteps = steps;
+  if (steps > 20)
+    return;
+  const bool battle = snap.inBattle || (fieldFlags & PK_FIELD_BATTLE) != 0;
+  int item = refillKind, added = 0;
+  enum item_result r = item ? repel_refill(core, game.cfg, romData, romLen, item, false, battle, &added) : ITEM_NONE_LEFT;
+  if (r != ITEM_USED && r != ITEM_FAILED) {
+    for (int i = 0; i < 4; i++) {
+      int next = game.cfg->repelItems[i];
+      if (!next || next == item)
+        continue;
+      r = repel_refill(core, game.cfg, romData, romLen, next, false, battle, &added);
+      if (r == ITEM_USED) {
+        item = next;
+        break;
+      }
+      if (r == ITEM_FAILED)
+        break;
+    }
+  }
+  if (r != ITEM_USED || !item)
+    return;
+  refillKind = item;
+  refillPrevSteps = steps + added;
+  char msg[64];
+  snprintf(msg, sizeof msg, "AUTO REFILL: another Repel goes on (+%d steps)", added);
+  notice(msg);
+}
+
+/* SHINY ALERT: wild battles counted once a battle, and the first shiny foe announced with FF stopped. The count lives
+ * beside settings.ini, one file per game, as the app's Prefs does. */
+static int shinyHunt;
+static bool shinyCounted, shinyAlerted, shinyAlertWas;
+static char shinyStatePath[1200];
+static void shiny_hunt_save(void) {
+  if (!shinyStatePath[0])
+    return;
+  FILE *f = fopen(shinyStatePath, "w");
+  if (f) {
+    fprintf(f, "%d\n", shinyHunt);
+    fclose(f);
+  }
+}
+static void shiny_hunt_setup(void) {
+  shinyHunt = 0;
+  shinyCounted = shinyAlerted = false;
+  shinyAlertWas = settings.shinyAlert;
+  shinyStatePath[0] = 0;
+  if (!*pdDir || !game.sha1[0]) {
+    host.shinyHuntCount = 0;
+    return;
+  }
+  snprintf(shinyStatePath, sizeof shinyStatePath, "%s/shiny-%s", pdDir, game.sha1);
+  FILE *f = fopen(shinyStatePath, "r");
+  int n = 0;
+  if (f && fscanf(f, "%d", &n) == 1 && n >= 0)
+    shinyHunt = n;
+  if (f)
+    fclose(f);
+  host.shinyHuntCount = shinyHunt;
+}
+static void shiny_hunt_tick(void) {
+  if (settings.shinyAlert != shinyAlertWas) {
+    shinyAlertWas = settings.shinyAlert;
+    if (settings.shinyAlert) {
+      shinyHunt = 0;
+      shinyCounted = shinyAlerted = false;
+      shiny_hunt_save();
+    }
+  }
+  if (!settings.shinyAlert || !host.shinyAlertSupported) {
+    shinyCounted = shinyAlerted = false;
+    host.shinyHuntCount = shinyHunt;
+    return;
+  }
+  if (!snap.inBattle || snap.isTrainer) {
+    shinyCounted = shinyAlerted = false;
+    host.shinyHuntCount = shinyHunt;
+    return;
+  }
+  struct pd_battle_mon *a = &snap.battlers[PD_POS_OPPONENT_LEFT], *b = &snap.battlers[3];
+  if (!a->species && !b->species)
+    return;
+  if (!shinyCounted) {
+    shinyCounted = true;
+    shinyHunt++;
+    shiny_hunt_save();
+  }
+  host.shinyHuntCount = shinyHunt;
+  if (shinyAlerted)
+    return;
+  struct pd_battle_mon *hit = a->shiny ? a : b->shiny ? b : NULL;
+  if (!hit)
+    return;
+  shinyAlerted = true;
+  int after = shinyHunt;
+  shinyHunt = 0;
+  shiny_hunt_save();
+  host.shinyHuntCount = shinyHunt;
+  char name[64], msg[160];
+  const char *shown = pd_species_name(&game, hit->species, name, sizeof name);
+  snprintf(msg, sizeof msg, "SHINY %s! After %d wild battles", shown, after);
+  notice(msg);
+  messageFrames = 300;
+  if (pdHost)
+    quick_ff_set(false);
+  quickFf = false;
+}
+
+/* The status bar's facts for a host that draws it (PD_ENV_SET_STATUS_BAR): the same snapshot the companion and HUD
+ * read, sent every frame; the host keeps its own clock and battery. */
+static void send_status_bar(void) {
+  if (!realEnv)
+    return;
+  struct pd_status_bar st;
+  memset(&st, 0, sizeof st);
+  st.title = game.title;
+  st.place = snap.mapsec >= 0 ? pd_mapsec_name(&game, snap.mapsec) : NULL;
+  st.money = snap.money >= 0 ? (int)snap.money : -1;
+  st.enabled = settings.statusBar;
+  st.active = haveGame && !companion && !quickOpen;
+  realEnv(PD_ENV_SET_STATUS_BAR, &st);
+}
 
 /* pk_flight told the profile's words with FLY ON's vehicle (again only when it changed). */
 static void flight_configure_words(void) {
@@ -1135,6 +1698,131 @@ static int want_canvas(void);
 static int want_zoom(void);
 static void canvas_for(int fw, int fh, int kind, int extra, int *w, int *h);
 
+/* ---- HUD > LAYOUT's WINGS (pd_wings.h) ---- */
+
+static bool grow_buffer(void **p, size_t *cap, size_t n, size_t size) {
+  if (n <= *cap)
+    return true;
+  void *q = realloc(*p, n * size);
+  if (!q)
+    return false;
+  *p = q;
+  *cap = n;
+  return true;
+}
+
+/* A wing's picture, w x h at wingsL.scale, into wingsFrame at (x0, y0). */
+static void wings_blit(const uint32_t *px, int w, int h, int x0, int y0) {
+  const int s = wingsL.scale;
+  for (int y = 0; y < h; y++) {
+    const int cy = y0 + y * s;
+    if (cy < 0 || cy + s > CH || x0 < 0 || x0 + w * s > CW)
+      continue;
+    uint16_t *row = wingsFrame + (size_t)cy * CW + x0;
+    for (int x = 0; x < w; x++) {
+      const uint16_t p = to565(px[(size_t)y * w + x]);
+      for (int k = 0; k < s; k++)
+        row[x * s + k] = p;
+    }
+    for (int k = 1; k < s; k++)
+      memcpy(row + (size_t)k * CW, row, (size_t)w * s * sizeof *row);
+  }
+}
+
+/* Every wing and bar drawn again into wingsFrame (after a snapshot, a new canvas). */
+static void wings_render(void) {
+  const struct pd_wings_layout *L = &wingsL;
+  const size_t side = (size_t)L->sideW * L->sideH, bar = (size_t)L->barW * L->barH;
+  if (!grow_buffer((void **)&wingsFrame, &wingsFrameCap, (size_t)CW * CH, sizeof *wingsFrame) ||
+      !grow_buffer((void **)&wingPic, &wingPicCap, side > bar ? side : bar, sizeof *wingPic)) {
+    wingsFits = wingsOn = false;
+    return;
+  }
+  memset(wingsFrame, 0, (size_t)CW * CH * sizeof *wingsFrame);
+  // The companion's font: a Gen 2 game's own cart font is set for its HUD, the companion draws in Pixel Operator.
+  const bool gen2 = game.cfg && game.cfg->gb && game.cfg->gb->gen == 2;
+  const struct pd_glyph *glyphs = NULL;
+  int glyphCount = 0;
+  if (gen2) {
+    pd_font_get(&glyphs, &glyphCount);
+    pd_font_set(NULL, 0);
+  }
+  struct pd_canvas c;
+  pd_canvas_init(&c, L->sideW, L->sideH, wingPic);
+  wingsHitLeft.n = 0;
+  pd_wings_party(&c, &game, &snap, &wingsHitLeft);
+  wings_blit(wingPic, L->sideW, L->sideH, L->leftX, L->sideY);
+  pd_canvas_init(&c, L->sideW, L->sideH, wingPic);
+  wingsHitRight.n = 0;
+  if (snap.inBattle) {
+    pd_wings_battle(&c, &game, &snap, &wingsHitRight);
+  } else {
+    struct pd_wings_info info;
+    memset(&info, 0, sizeof info);
+    const bool gb = PD_BE_IS_GB();
+    info.saveButton = true;
+    info.closeButton = pdHost; // our host leaves the game on RETRO_ENVIRONMENT_SHUTDOWN
+    info.closeArmed = wingsCloseArmed > 0;
+    info.repelSteps = polishedActions ? polished_byte(PD_PC_REPEL_STEPS) : gb ? -1 : repel_steps(core, game.cfg);
+    pd_wings_field(&c, &game, &snap, &info, &wingsHitRight);
+  }
+  wings_blit(wingPic, L->sideW, L->sideH, L->rightX, L->sideY);
+  if (L->barH > 0) {
+    pd_canvas_init(&c, L->barW, L->barH, wingPic);
+    pd_wings_top(&c, &game, &snap, time(NULL));
+    wings_blit(wingPic, L->barW, L->barH, L->barX, L->topY);
+    pd_canvas_init(&c, L->barW, L->barH, wingPic);
+    pd_wings_bottom(&c, &game, &snap);
+    wings_blit(wingPic, L->barW, L->barH, L->barX, L->bottomY);
+  }
+  if (gen2)
+    pd_font_set(glyphs, glyphCount);
+}
+
+/* The wings round the game this frame: into out565 (the direct frame) or the canvas. The game's own place is left. */
+static void wings_paint(bool to565out) {
+  if (!wingsOn)
+    return;
+  if (wingsDirty || !wingsFrame) {
+    wings_render();
+    wingsDirty = false;
+    if (!wingsOn || !wingsFrame)
+      return;
+  }
+  const int gx = wingsL.gameX, gy = wingsL.gameY, gw = wingsL.gameW, gh = wingsL.gameH;
+  for (int y = 0; y < CH; y++) {
+    const uint16_t *src = wingsFrame + (size_t)y * CW;
+    const bool full = y < gy || y >= gy + gh;
+    const int spans[2][2] = {{0, full ? CW : gx}, {full ? CW : gx + gw, CW}};
+    for (int k = 0; k < 2; k++) {
+      const int a = spans[k][0], b = spans[k][1];
+      if (b <= a)
+        continue;
+      if (to565out) {
+        memcpy(out565 + (size_t)y * CW + a, src + a, (size_t)(b - a) * sizeof *src);
+      } else {
+        uint32_t *d = cvs + (size_t)y * CW;
+        for (int x = a; x < b; x++)
+          d[x] = from565(src[x]);
+      }
+    }
+  }
+}
+
+/* The wing part under canvas pixel (x, y): PD_WINGS_HIT_*, -1 none. */
+static int wings_hit_at(int x, int y) {
+  if (!wingsOn)
+    return -1;
+  const int s = wingsL.scale, w = wingsL.sideW * s, h = wingsL.sideH * s;
+  if (y < wingsL.sideY || y >= wingsL.sideY + h)
+    return -1;
+  if (x >= wingsL.leftX && x < wingsL.leftX + w)
+    return pd_wings_hit(&wingsHitLeft, (x - wingsL.leftX) / s, (y - wingsL.sideY) / s);
+  if (x >= wingsL.rightX && x < wingsL.rightX + w)
+    return pd_wings_hit(&wingsHitRight, (x - wingsL.rightX) / s, (y - wingsL.sideY) / s);
+  return -1;
+}
+
 /* The HUD over the game's own picture, a canvas pixel a game pixel: SIZE picks the mini HUD (SMALL, NORMAL) or the full
  * one (LARGE). */
 static void draw_hud(void) {
@@ -1161,7 +1849,6 @@ static void draw_hud(void) {
     if (bw > 0 && bh > 0)
       w = bw, hh = bh;
   }
-  const bool small = settings.hudSize != PD_HUD_LARGE; // SIZE's smaller HUD: half the pixels, at the canvas's corners
   if (!hudPixels)
     hudPixels = malloc((size_t)CANVAS_MAX_W * CANVAS_MAX_H * sizeof *hudPixels);
   if (!hudPixels)
@@ -1176,17 +1863,20 @@ static void draw_hud(void) {
     hudW = w;
     hudH = hh;
   }
-  // A host that draws the HUD itself (PD_ENV_SET_HUD: the Linux / Windows host) gets it at the window's corners whatever
-  // the step, half size for SMALL and NORMAL. Any other frontend (RetroArch) keeps the HUD in the game's picture, as
-  // before ZOOM.
-  if (scale == 1 && hudHost) {
+
+  // A host that draws the HUD itself (PD_ENV_SET_HUD: the Linux / Windows host) gets it at the window's corners when the
+  // wide view is the screen (EXPAND / ZOOM: the game fills the canvas), whatever the step: SMALL the mini HUD at half a
+  // game pixel, NORMAL the mini HUD at a whole one, LARGE the full HUD. (NORMAL used to be SMALL's half size too, so the
+  // two looked the same: a Linux report on 1.7.0.) A game with margins round it (the Game Boy games' picture, EXPAND off)
+  // keeps the HUD over its own picture, as any other frontend's does, where SMALL and NORMAL are both the mini HUD.
+  if (scale == 1 && hudHost && wideReady) {
     hudOx = hudOy = 0;
     hudTW = CW;
     hudTH = CH;
-    hudPct = small ? 50 : 100;
+    hudPct = settings.hudSize == PD_HUD_SMALL ? 50 : 100;
     hudScale = 1;
     // A frontend that draws it takes the picture at its own size instead: the same quarters, each drawn once to the
-    // window, so SMALL and NORMAL are as sharp at 1x as they are at 2x (the spread below halves them at 1x).
+    // window, so SMALL is as sharp at 1x as it is at 2x (the spread below halves it at 1x).
     hudNativeOn = hudShown;
     hudNativePct = hudPct;
     return;
@@ -1338,7 +2028,7 @@ static void wide_tick(void) {
       wideSource[y * fw + x] = to_xbgr(outputBuffer[y * 256 + x]);
   if (freeFlight && pk_flight_state() != PK_FLIGHT_IDLE && fw == 240 && fh == 160) {
     // Its shadow, clouds and bird; with EXPAND drawing its picture next, the clouds go over that (pk_flight_draw_wide).
-    pk_flight_draw(wideSource, 240, 160, 240, !(wideSupported && settings.aspect != PD_ASPECT_ORIGINAL));
+    pk_flight_draw(wideSource, 240, 160, 240, !(wideSupported && ASPECT() != PD_ASPECT_ORIGINAL));
     for (unsigned y = 0; y < 160; y++)
       row_to565(flightPixels + y * 256, wideSource + y * 240, 240);
     flightFrame = true;
@@ -1347,7 +2037,7 @@ static void wide_tick(void) {
     return;
   PF_T(cv1);
   pf_add(PF_CONV, cv1 - cv0);
-  if (settings.aspect == PD_ASPECT_ORIGINAL) {
+  if (ASPECT() == PD_ASPECT_ORIGINAL) {
     // Nothing past the picture, but the scene still read (FLY's "on the field"): a one-pixel window.
     static uint32_t px;
     pk_wide_view(core, wideSource, &px, (struct PkWideView){0, 0, 1, 1}, NULL);
@@ -1387,6 +2077,20 @@ static void canvas_for(int fw, int fh, int kind, int extra, int *w, int *h) {
   *h = y < fh ? fh : y > CANVAS_MAX_H ? CANVAS_MAX_H : y;
 }
 
+/* WINGS' layout for this panel and an fw x fh game. A frontend that doesn't say its screen (no pokedaisy_panel) gets it
+ * laid out for a 16:9 1280x720 one, scaled by the frontend as it likes. */
+static void wings_relayout(int fw, int fh) {
+  const int pw = panelW > 0 ? panelW : 1280, ph = panelH > 0 ? panelH : 720;
+  if (pw == wingsPw && ph == wingsPh && fw == wingsFw && fh == wingsFh)
+    return;
+  wingsPw = pw;
+  wingsPh = ph;
+  wingsFw = fw;
+  wingsFh = fh;
+  wingsFits = pd_wings_layout(pw, ph, fw, fh, &wingsL);
+  wingsDirty = true;
+}
+
 static void choose_canvas(void) {
   const char *v = pd_option("pokedaisy_canvas");
   int w = 320, h = 240;
@@ -1420,6 +2124,14 @@ static void choose_canvas(void) {
     CWMAX = CANVAS_MAX_W;
     CHMAX = CANVAS_MAX_H;
   }
+  // WINGS' canvas can be larger than any other (the panel over a smaller whole number): the maximum the frontend is told
+  // holds it whether or not WINGS is on, so switching it on never has to remake the frontend's texture.
+  wingsPw = -1;
+  wings_relayout((int)(gameW ? gameW : (unsigned)baseGW), (int)(gameH ? gameH : (unsigned)baseGH));
+  if (wingsFits) {
+    CWMAX = CWMAX > wingsL.w ? CWMAX : wingsL.w;
+    CHMAX = CHMAX > wingsL.h ? CHMAX : wingsL.h;
+  }
 }
 
 /* Keep GBA Quick Menu on the selected gameplay canvas. Companion has its own layout. */
@@ -1437,10 +2149,47 @@ static bool companion_window(void) {
   return true;
 }
 
+/* cvs, out565 and the quick menu's buffers at n pixels at least (WINGS' canvas outgrows CANVAS_MAX). False when they
+ * can't grow: they keep the size they had. */
+static bool canvas_reserve(size_t n) {
+  if (n <= canvasCap || !cvs) // not made yet: retro_load_game makes them, then reserves the canvas it has
+    return true;
+  uint32_t *c = realloc(cvs, n * sizeof *cvs);
+  if (!c)
+    return false;
+  cvs = c;
+  uint16_t *o = realloc(out565, n * sizeof *out565);
+  if (!o)
+    return false;
+  out565 = o;
+  if (ovPixels) {
+    uint32_t *p = realloc(ovPixels, n * sizeof *ovPixels);
+    if (!p)
+      return false;
+    ovPixels = p;
+  }
+  if (ovScratch) {
+    uint32_t *p = realloc(ovScratch, n * sizeof *ovScratch);
+    if (!p)
+      return false;
+    ovScratch = p;
+  }
+  canvasCap = n;
+  pd_canvas_init(&canvas, CW, CH, cvs);
+  return true;
+}
+
+/* Whether WINGS draws this frame: chosen (HUD on, LAYOUT WINGS), a layout that fits, a game the companion reads, and the
+ * game's picture on the canvas (not the companion filling it, nor a Game Boy game's quick menu, which takes the canvas). */
+static void wings_sync(void) {
+  wingsOn = wingsFits && settings.hud && settings.hudLayout == PD_HUD_WINGS && game.cfg &&
+            !(companion && !companion_window()) && !(quickOpen && !PD_BE_IS_GBA());
+}
+
 static int want_canvas(void) {
   if ((companion && !companion_window()) || (quickOpen && !PD_BE_IS_GBA()))
     return CANVAS_MENU;
-  if (settings.aspect == PD_ASPECT_ORIGINAL)
+  if (ASPECT() == PD_ASPECT_ORIGINAL)
     return PD_BE_IS_GBA() ? CANVAS_EXPAND : CANVAS_ZOOM;
   return CANVAS_EXPAND; // the ZOOM step is the canvas's size (want_zoom)
 }
@@ -1487,17 +2236,35 @@ static int zoom_steps(void) {
   zoomStepCount = n;
   return n;
 }
+/* AUTO ZOOM IN's per-screen choice for this frame (enum pd_auto_zoom_scene), -1 where nothing decides: the field
+ * keeps the player's step, and a fade or a picture over the field holds whatever the camera was doing. A battle's
+ * own text and level-ups are the battle; a battle's party / bag screens are menus. */
+static int zoom_scene_policy(void) {
+  if (ASPECT() == PD_ASPECT_ORIGINAL || !wideSupported)
+    return PD_AUTO_ZOOM_1X;
+  const int scene = pk_wide_scene();
+  if (scene == PK_WIDE_SCENE_FIELD || scene == PK_WIDE_SCENE_FADE || scene == PK_WIDE_SCENE_OVERLAY)
+    return -1;
+  if (pk_wide_in_menu())
+    return settings.autoZoomMenu;
+  if (pk_wide_in_battle() || scene == PK_WIDE_SCENE_BATTLE_START)
+    return settings.autoZoomBattle;
+  if (scene == PK_WIDE_SCENE_TEXT)
+    return settings.autoZoomText;
+  return settings.autoZoomOther;
+}
+/* ORIGINAL for this screen: the game's own frame (240x160) with no wide margins, its own whole-scale picture. */
+static bool want_original(void) {
+  return ASPECT() != PD_ASPECT_ORIGINAL && wideSupported &&
+         zoom_scene_policy() == PD_AUTO_ZOOM_ORIGINAL;
+}
 static int want_zoom(void) {
-  if (settings.aspect == PD_ASPECT_ORIGINAL || !wideSupported)
+  if (ASPECT() == PD_ASPECT_ORIGINAL || !wideSupported)
     return 0;
   int level = settings.zoom + (settings.aspect == PD_ASPECT_ZOOM_OUT ? 1 : 0); // a file from before the list: its one step
-  // AUTO ZOOM IN pulls a field text box (a conversation, a sign) in to 1x, so the words are never tiny. Off, the
-  // player's step stays through it. Battles, the title and menu screens always pull in, whatever the setting: a zoomed
-  // out menu would sit small in the middle of the window. A fade or a picture over the field holds the step.
-  const int scene = pk_wide_scene();
-  const bool close = scene == PK_WIDE_SCENE_BATTLE_START || scene == PK_WIDE_SCENE_OFF ||
-                     scene == PK_WIDE_SCENE_MENU || (scene == PK_WIDE_SCENE_TEXT && settings.autoZoom);
-  if (!rewinding && close)
+  const int policy = zoom_scene_policy();
+  // 1x pulls in, ORIGINAL shows the game's own frame (canvas_update), KEEP leaves the player's step, -1 decides nothing.
+  if (!rewinding && (policy == PD_AUTO_ZOOM_1X || policy == PD_AUTO_ZOOM_ORIGINAL))
     level = 0;
   int n = zoom_steps();
   if (level >= n)
@@ -1512,10 +2279,21 @@ static void zoom_host_update(void) {
 }
 
 /* Follow the aspect: when the wanted canvas differs, resize it and tell the frontend (it rescales to the new whole factor). */
+static bool canvas_reserve(size_t n);
+static void wings_sync(void);
 static void canvas_update(bool notify) {
   int w = menuW, h = menuH, scale = 1;
   unsigned fw = gameW ? gameW : (unsigned)baseGW, fh = gameH ? gameH : (unsigned)baseGH;
-  if (PD_BE_IS_GBA() && !companion && settings.aspect == PD_ASPECT_ORIGINAL && fw && fh) {
+  wings_relayout((int)fw, (int)fh);
+  wings_sync();
+  // A GBA game on ORIGINAL, or a screen whose AUTO ZOOM IN row says NO EXPAND: the game's own frame, no wide margins.
+  // A Game Boy game on ORIGINAL keeps the panel's canvas (its Quick Menu is drawn there, never doubled), and takes its
+  // bare frame for NO EXPAND only while the Quick Menu is shut.
+  const bool bare = PD_BE_IS_GBA() ? ASPECT() == PD_ASPECT_ORIGINAL || want_original() : want_original() && !quickOpen;
+  if (wingsOn) {
+    w = wingsL.w;
+    h = wingsL.h;
+  } else if (!companion && bare && fw && fh) {
     w = (int)fw;
     h = (int)fh;
   } else if (panelW) {
@@ -1533,15 +2311,21 @@ static void canvas_update(bool notify) {
     int s2 = panelW / (2 * w) < panelH / (2 * h) ? panelW / (2 * w) : panelH / (2 * h);
     shrinks = 2 * s2 < s1;
   }
-  if (PD_BE_IS_GBA() && !companion && quickOpen && !shrinks && (w < 320 || h < 240) && w <= CWMAX / 2 && h <= CHMAX / 2) {
+  if (PD_BE_IS_GBA() && !companion && quickOpen && !shrinks && !wingsOn && (w < 320 || h < 240) && w <= CWMAX / 2 && h <= CHMAX / 2) {
     scale = 2;
     w *= scale;
     h *= scale;
   }
   if (w == CW && h == CH && scale == canvasScale)
     return;
+  if (!canvas_reserve((size_t)w * h)) { // no memory for WINGS' canvas: the normal HUD instead
+    wingsFits = wingsOn = false;
+    canvas_update(notify);
+    return;
+  }
   CW = w;
   CH = h;
+  wingsDirty = true;
   canvasScale = scale;
   haveGameFrame = false;
   if (cvs)
@@ -1596,6 +2380,26 @@ static void apply_panel_option(void) {
   }
 }
 
+/* ZOOM's next step, from the web page's ZOOM button or a controller's R3: one whole scale further out, then back to
+ * 1x. The companion's own EXPAND / ZOOM rows change the same setting. */
+static void zoom_cycle(void) {
+  if (!wideSupported)
+    return;
+  const int oldAspect = settings.aspect;
+  settings.aspect = PD_ASPECT_EXPAND;
+  const int n = zoom_steps();
+  if (n < 1) {
+    settings.aspect = oldAspect;
+    return;
+  }
+  int z = settings.zoom;
+  if (z < 0 || z >= n)
+    z = 0;
+  settings.zoom = (z + 1) % n;
+  pd_settings_save(&settings, settingsPath);
+  canvas_update(true);
+}
+
 /* ---- entry points ---- */
 RETRO_API void retro_set_environment(retro_environment_t e) {
   realEnv = e;
@@ -1618,10 +2422,34 @@ RETRO_API void retro_set_input_state(retro_input_state_t i) {
   realInput = i;
   mgba_retro_set_input_state(masked_input);
 }
+/* FF MUSIC OFF: the game's sound goes on as silence while fast-forward runs (the 3DS mutes it the same way), so the
+ * frontend keeps its pace; SPED-UP passes it on. Every frontend, the SDL hosts included: the setting was only kept and
+ * shown (Discord, 1.7.1-beta.3: on PortMaster every FF MUSIC choice played the sound sped up). */
+static retro_audio_sample_batch_t realAudio;
+static bool audioQuiet;
+/* Fast-forward as the frontend runs it: the companion's FF row and chip show it (held or toggled). */
+static bool ffShown;
+static size_t quiet_audio(const int16_t *d, size_t frames) {
+  if (!realAudio)
+    return frames;
+  if (!audioQuiet)
+    return realAudio(d, frames);
+  static const int16_t zeros[2 * 1024];
+  for (size_t done = 0; done < frames;) {
+    size_t n = frames - done > 1024 ? 1024 : frames - done;
+    realAudio(zeros, n);
+    done += n;
+  }
+  return frames;
+}
+RETRO_API void retro_set_audio_sample_batch(retro_audio_sample_batch_t a) {
+  realAudio = a;
+  mgba_retro_set_audio_sample_batch(quiet_audio);
+}
 RETRO_API void retro_get_system_info(struct retro_system_info *info) {
   mgba_retro_get_system_info(info);
   info->library_name = "PokeDaisy";
-  info->library_version = "0.3";
+  info->library_version = PD_DESKTOP_VERSION;
 #ifdef PD_ARMGBA
   info->valid_extensions = "gba|bin"; // armGBA's Game Boy side (Gambatte) isn't in this core
 #endif
@@ -1681,13 +2509,16 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   quickFf = false;
   pdHost = realEnv && realEnv(PD_ENV_SET_FAST_FORWARD, &quickFf);
   // At the largest canvas the core ever lays out, not this panel's: the panel (and with it CWMAX) can change mid-game.
-  cvs = calloc((size_t)CANVAS_MAX_W * CANVAS_MAX_H, sizeof *cvs);
-  out565 = calloc((size_t)CANVAS_MAX_W * CANVAS_MAX_H, sizeof *out565);
-  if (!cvs || !out565)
+  // WINGS' larger canvas grows them (canvas_reserve).
+  canvasCap = (size_t)CANVAS_MAX_W * CANVAS_MAX_H;
+  cvs = calloc(canvasCap, sizeof *cvs);
+  out565 = calloc(canvasCap, sizeof *out565);
+  if (!cvs || !out565 || !canvas_reserve((size_t)CW * CH))
     return false;
   pd_canvas_init(&canvas, CW, CH, cvs);
   uint32_t crc = 0;
   PD_BE_CRC32(&crc);
+  romCrc = crc;
   const unsigned char *rom = PD_BE_ROM();
   size_t len = PD_BE_ROM_LEN();
   pd_game_detect(&game, rom, len);
@@ -1763,12 +2594,20 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   romData = rom;
   romLen = len;
   bool gba = PD_BE_IS_GBA();
-  // REUSABLE TMS / INSTANT TEXT: found in this game's own code (the app's ReusableTms.kt / InstantText.kt) before
-  // anything writes to it, then written in as the settings say. A Game Boy game has neither.
-  tmsCount = textCount = 0;
+  // REUSABLE TMS / INSTANT TEXT / LOW HP BEEP / FIELD POISON: found in this game's own code (the app's ReusableTms.kt,
+  // InstantText.kt and QuietPatches.kt) before anything writes to it, then written in as the settings say. A Game Boy
+  // game has none.
+  tmsCount = textCount = beepCount = poisonCount = 0;
+  hmCount = 0;
+  expShareOk = false;
+  memset(&expShare, 0, sizeof expShare);
   if (gba) {
     tmsCount = pd_reusable_tm_find(rom, len, tmsWrites);
     textCount = pd_instant_text_find(rom, len, textWrites);
+    beepCount = pd_low_hp_beep_find(rom, len, beepWrites);
+    poisonCount = pd_field_poison_find(rom, len, poisonWrites);
+    hmCount = pd_qol_no_hms_find(rom, len, hmWrites, PD_HM_WRITES_MAX);
+    expShareOk = pd_qol_exp_find(rom, len, &expShare);
   }
   rom_options_apply();
   flyCfg = game.cfg && gba && fly_supported(game.cfg, rom, len) ? game.cfg : NULL;
@@ -1814,30 +2653,50 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   job = JOB_NONE;
   quick_set_grid(settings.quickGrid);
   if (!ovPixels)
-    ovPixels = calloc((size_t)CANVAS_MAX_W * CANVAS_MAX_H, sizeof *ovPixels);
+    ovPixels = calloc(canvasCap, sizeof *ovPixels); // as large as the canvas grew (canvas_reserve: WINGS)
   if (!ovScratch)
-    ovScratch = calloc((size_t)CANVAS_MAX_W * CANVAS_MAX_H, sizeof *ovScratch);
+    ovScratch = calloc(canvasCap, sizeof *ovScratch);
   pd_ui_init(&ui, &settings);
   ui.boxes = boxesOk ? &boxes : NULL;
   ui.boxMoves = boxMovesOk;
+  ui.boxMoveTo = box_move_to;
+  ui.boxMoveToCtx = core;
   ui.boxSummary = ui.boxSlot = -1;
   ui.handheldDex = ui.handheldParty = ui.guideController = ui.shoulderTabs = true;
+  ui.hudWingsOffered = true; // HUD > LAYOUT's WINGS: this core draws it (pd_wings.h)
   if (polishedActions) {
     pd_binput_init(&polishedInput, &game, pd_lr_read_memory, NULL, core);
     ui.battleInput = &polishedInput;
   }
   memset(&host, 0, sizeof host);
+  host.batteryPct = -1; // a desktop machine's battery isn't the game's: no 0% tag in HOME or SETTINGS
+  achievements_sync();
+  ra_popups_sync();
+  cheats_load(); // after the memset: hasCheats is the host's, for the CHEATS row
+  cheatsWereOn = settings.cheats;
+  cheats_apply();
   host.hideScreenMode = true;
   host.hasQuickMenu = true;
   host.hasButtonRows = true;
   host.frontendOwnsPlayback = true;
+  host.noHmsSupported = hmCount > 0;
+  host.expShareSupported = expShareOk;
+  host.turboASupported = host.turboBSupported = true;
   // The Game Boy games get the HUD where the field scene is known (English Yellow, Crystal: pk_wide_gb), as in the app.
   host.hasHud = PD_BE_IS_GBA() || wideSupported;
   host.hasExpand = true;
+  host.hasZoomScenes = wideSupported; // AUTO ZOOM IN's per-screen rows (GBA and Game Boy)
   host.fieldSupported = fieldKnown; // AUTO-RUN and RUN INDOORS (the field read tells walking from scripts, battles and bikes)
   host.wildSupported = wildSwitch || gbf || polishedActions; // WILD ENCOUNTERS, as the quick menu's WILD
   host.hasCoreRows = true; // AUTO-RUN, RUN INDOORS, the game patches, the battle rows, DARK MODE, RESET SETTINGS
   host.hasFontType = true; // FONT TYPE, by DARK MODE
+  // The new GAMEPLAY rows and SHINY ALERT's count load after the memset above (anything set before it would be wiped).
+  host.repelRefillSupported = itemsOk;
+  host.lowHpBeepSupported = beepCount > 0;
+  host.fieldPoisonSupported = poisonCount > 0;
+  host.shinyAlertSupported = PD_BE_IS_GBA() && pd_shiny_supported(&game);
+  refillKind = refillPrevSteps = 0;
+  shiny_hunt_setup();
   // The app's SETTINGS page, groups and all, where the host answers our playback env (the SDL frontends do: they own
   // the audio device, the frame loop and rewind). A launcher that owns them keeps the short list.
   playbackHost = realEnv && realEnv(PD_ENV_SET_PLAYBACK, NULL);
@@ -1851,6 +2710,9 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
       settings.rewind = p.rewind != 0;
     }
   }
+  app_prefs_sync();
+  appPrefsSupported = host.hasAppPrefs;
+  host.hasLinks = realEnv && realEnv(PD_ENV_OPEN_URL, NULL); // a capability probe, no link
   host.tmsSupported = tmsCount ? 1 : 0; // REUSABLE TMS: the finder knows this game's code
   host.textSupported = textCount > 0;   // INSTANT TEXT
   host.hasFlightArea = freeFlight;
@@ -1868,9 +2730,14 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   host.count = 1;
   host.labels[0] = "HOST";
   snprintf(host.values[0], 40, "PokeDaisy core");
+  host.version = PD_DESKTOP_VERSION;
   focusId = -1;
   focus_new_screen();
   companion = hudFocus = false;
+  nuz_load();
+  tradeEvoOk = trade_evo_check();
+  host.tradeEvoSupported = tradeEvoOk;
+  memset(host.evolveTo, 0, sizeof(host.evolveTo));
   companionClosing = false;
   haveGame = true;
   return true;
@@ -1890,6 +2757,8 @@ static void layer_jump(void) {
   haveGameFrame = repeatedFrame = false;
   wideReady = false;
   snap.valid = false;
+  nuz_jump();
+  memset(host.evolveTo, 0, sizeof(host.evolveTo));
   job = JOB_NONE;
   boxAsk = 0; // a PC move picked before the jump is not the loaded game's
   flyAsk = flyStage = 0;
@@ -1932,6 +2801,11 @@ RETRO_API bool retro_unserialize(const void *d, size_t n) {
 
 RETRO_API void retro_reset(void) {
   mgba_retro_reset();
+  if (haveGame && core) {
+    cheats_clear();
+    cheats_apply();
+    cheatsWereOn = settings.cheats;
+  }
   if (haveGame)
     layer_jump();
 }
@@ -1946,6 +2820,10 @@ RETRO_API void retro_unload_game(void) {
   CALL_TEST_REPORT();
   wideSupported = wideReady = false;
   quickOpen = flyList = repelList = false;
+  if (core)
+    cheats_clear();
+  hasCheatFile = cheatsWereOn = false;
+  host.hasCheats = false;
   companionClosing = false;
   PD_BE_BEFORE_UNLOAD();
   if (hudHost && realEnv) { // the picture goes with hudPixels
@@ -1976,7 +2854,25 @@ RETRO_API void retro_unload_game(void) {
   compPx = compInner = NULL;
   cvs = NULL;
   out565 = NULL;
+  canvasCap = (size_t)CANVAS_MAX_W * CANVAS_MAX_H;
+  free(wingsFrame);
+  free(wingPic);
+  wingsFrame = NULL;
+  wingPic = NULL;
+  wingsFrameCap = wingPicCap = 0;
+  wingsOn = wingsFits = false;
+  wingsPw = -1;
+  wingsCloseArmed = 0;
   hudPixels = NULL;
+  nuzSupported = nuzOn = false;
+  nuzPath[0] = 0;
+  host.nuzlockeSupported = host.nuzlockeOn = false;
+  host.nuzRun = NULL;
+  host.achievements = NULL;
+  achievementData.available = 0;
+  tradeEvoOk = false;
+  host.tradeEvoSupported = false;
+  memset(host.evolveTo, 0, sizeof(host.evolveTo));
   haveGame = false;
 }
 
@@ -2013,6 +2909,34 @@ static void hud_press(int id) {
   }
   if (id != HUD_PC)
     companion = true;
+}
+
+/* A tap on a wing: the party wing opens PARTY (a card its summary), the right wing MAP (BATTLE in a battle); SAVE STATE
+ * saves where the host's LOAD STATE finds it; CLOSE GAME asks for a second press, then asks the host to leave the game. */
+static void wings_press(int id) {
+  if (id >= PD_WINGS_HIT_SLOT && id < PD_WINGS_HIT_SLOT + PD_PARTY_SIZE && id - PD_WINGS_HIT_SLOT < snap.partyCount) {
+    hud_press(HUD_SLOT + id - PD_WINGS_HIT_SLOT);
+  } else if (id == PD_WINGS_HIT_PARTY || (id >= PD_WINGS_HIT_SLOT && id < PD_WINGS_HIT_SLOT + PD_PARTY_SIZE)) {
+    ui.tab = PD_TAB_PARTY;
+    ui.summarySlot = -1;
+    companion = true;
+  } else if (id == PD_WINGS_HIT_MAP) {
+    hud_press(HUD_MAP);
+  } else if (id == PD_WINGS_HIT_BATTLE) {
+    ui.tab = snap.inBattle ? PD_TAB_BATTLE : PD_TAB_MAP;
+    companion = true;
+  } else if (id == PD_WINGS_HIT_SAVE) {
+    notice((pdHost ? quick_state_save() : state_save(0)) ? "State saved" : "State save failed");
+  } else if (id == PD_WINGS_HIT_CLOSE) {
+    if (wingsCloseArmed > 0) {
+      wingsCloseArmed = 0;
+      if (realEnv)
+        realEnv(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+    } else {
+      wingsCloseArmed = 180; // three seconds for the second press
+    }
+    wingsDirty = true;
+  }
 }
 
 /* A touch panel's finger (the RG Rotate passes it as the libretro pointer over the whole picture), in canvas pixels:
@@ -2133,10 +3057,22 @@ static void hud_field_tick(void) {
   hudFieldFrames = field ? hudFieldFrames + 1 : 0;
 }
 
+/* The page's press, over the companion's canvas [w] x [h]: the UI keeps the press itself, so a release at the same point
+ * runs the tab, row or button, and a drag scrolls the list under it. Nothing here reaches RETRO_DEVICE_POINTER or the
+ * game's buttons. */
+static void web_ui_touch(const struct pd_web_companion *web, int w, int h) {
+  if (w <= 0 || h <= 0)
+    return;
+  const int x = web->x * w / 65535, y = web->y * h / 65535;
+  if (web->down)
+    pd_ui_touch(&ui, x, y, true);
+  else if (webWasDown)
+    pd_ui_touch(&ui, x, y, false);
+  webWasDown = web->down != 0;
+}
+
 /* The companion for the web page when it is not the picture on the PC: the same screen drawn at the companion's own size,
- * with the page's tap taken by the companion's UI instead of the game's pointer. The page's tap is applied before the
- * draw and the hits it builds are the ones that tap uses; nothing here reaches RETRO_DEVICE_POINTER or the game's
- * buttons. */
+ * with the page's tap taken by web_ui_touch. The draw follows the press, so its hits are the ones that tap uses. */
 static void draw_web_companion(const struct pd_web_companion *web) {
   if (!realEnv)
     return;
@@ -2148,11 +3084,7 @@ static void draw_web_companion(const struct pd_web_companion *web) {
   }
   if (!webPixels)
     return;
-  if (web->down)
-    pd_ui_touch(&ui, web->x * webW / 65535, web->y * webH / 65535, true);
-  else if (webWasDown)
-    pd_ui_touch(&ui, 0, 0, false);
-  webWasDown = web->down != 0;
+  (void)web;
   if (frames & 1) // 30 panels a second is all the page asks for
     return;
   struct pd_canvas c;
@@ -2165,7 +3097,7 @@ static void draw_web_companion(const struct pd_web_companion *web) {
   if (host.hasStates && statesOpen && (!stateTabWas || frames % 30 == 0))
     state_refresh();
   stateTabWas = statesOpen;
-  host.ffOn = false;
+  host.ffOn = ffShown;
   host.hasState = false;
   host.flightReady = freeFlight && fly_flyer(&snap) >= 0;
   host.flying = freeFlight && pk_flight_state() != PK_FLIGHT_IDLE;
@@ -2228,6 +3160,16 @@ RETRO_API void retro_run(void) {
     read_options();
   }
   playback_sync();
+  // The ACHIEVEMENTS tab's state: the host's client changes slowly, and its set arrives asynchronously.
+  if (achievementData.available == 0 || ui.tab == PD_TAB_ACHIEVEMENTS ? frames % 15 == 0 : frames % 30 == 0)
+    achievements_sync();
+  // The popup switches can be changed from the host menu while the game runs.
+  if (ui.tab == PD_TAB_SETTINGS ? frames % 15 == 0 : frames % 30 == 0)
+    ra_popups_sync();
+  if (cheatsWereOn != settings.cheats) {
+    cheatsWereOn = settings.cheats;
+    cheats_apply();
+  }
   apply_aspect_option(); // the frontend's ASPECT can change mid-game: a lookup a frame, a resize only when it does
   apply_panel_option();  // so can its window: the canvas is laid out for the panel again when that changes
   zoom_host_update();    // the companion's ZOOM list follows the game's size and the window
@@ -2242,6 +3184,12 @@ RETRO_API void retro_run(void) {
   // quick menu, HUD cursor), where a frontend that refreshes the pad in its poll left every button frozen.
   PD_BE_INPUT_POLL();
   poll_keys();
+  // ZOOM is R3: the web page's ZOOM button pulses it, and a controller's right stick click works it too.
+  static bool zoomHeld;
+  const bool zoomNow = realInput && realInput(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3);
+  if (zoomNow && !zoomHeld)
+    zoom_cycle();
+  zoomHeld = zoomNow;
   shortcutBlocked &= held;
   const bool fieldRunning = polishedActions && polishedInput.field.result == PD_FIELD_RUNNING;
   const bool inputRunning = polishedActions && pd_binput_exclusive(&polishedInput);
@@ -2280,6 +3228,14 @@ RETRO_API void retro_run(void) {
       hud_press(id);
     }
   }
+  // A tap on a wing (WINGS): it starts and ends on the same part.
+  if (touch_tapped() && !quickOpen && !companion && wingsOn && !compDimHeld) {
+    const int id = wings_hit_at(touchX0, touchY0);
+    if (id >= 0 && id == wings_hit_at(touchX, touchY))
+      wings_press(id);
+  }
+  if (wingsCloseArmed > 0 && --wingsCloseArmed == 0)
+    wingsDirty = true; // CLOSE GAME's question goes
   if (!touchDown && !companion)
     compDimHeld = compTouchWas = false;
   // The frontend's rows for SETTINGS, the row pressed last frame handed over; its menu's SETTINGS opens the companion there.
@@ -2750,6 +3706,14 @@ RETRO_API void retro_run(void) {
       else if (polishedActions)
         notice("Potion unavailable");
       break;
+    case PD_ACTION_TOGGLE_FF:
+      // SETTINGS' FF row and the tab bar's FF chip: the quick menu's toggle (Discord, 1.7.1-beta.2 on Switch: the row
+      // stayed OFF and did nothing; only holding the FF button worked).
+      if (quick_ff_set(!quickFf))
+        ffShown = quickFf;
+      else
+        notice("Fast forward unavailable");
+      break;
     case PD_ACTION_FLIGHT:
       // MAP's TAKE OFF / LAND: run between two frames, the companion closed so the field is what's flown over.
       if (freeFlight) {
@@ -2774,9 +3738,42 @@ RETRO_API void retro_run(void) {
     case PD_ACTION_UNDO_LOAD:
       notice(state_undo_load() ? "Load undone" : "Nothing to undo");
       break;
+    case PD_ACTION_NUZLOCKE_TOGGLE:
+      if (nuzSupported) {
+        nuzOn = !nuzOn;
+        host.nuzlockeOn = nuzOn;
+        nuz_save();
+      }
+      break;
+    case PD_ACTION_NUZLOCKE_EDIT:
+      nuz_edit();
+      break;
+    case PD_ACTION_TRADE_EVOLVE:
+      trade_evolve();
+      break;
+    case PD_ACTION_RA_POPUPS:
+      if (host.hasRaPopups) {
+        struct pd_ra_popups p = {host.raPopups, host.raProgress};
+        if (ui.actionSlot == 0) p.popups = !p.popups;
+        else p.progress = !p.progress;
+        if (realEnv) realEnv(PD_ENV_SET_RA_POPUPS, &p);
+        ra_popups_sync();
+      }
+      break;
+    case PD_ACTION_OPEN_DISCORD:
+      open_link("https://discord.gg/vcmyKZZV5q");
+      break;
+    case PD_ACTION_OPEN_BUG_REPORT:
+      open_link("https://pokedaisy.com/feedback/#bug");
+      break;
+    case PD_ACTION_OPEN_HELP:
+      open_link("https://pokedaisy.com/docs/");
+      break;
     case PD_ACTION_SETTINGS_CHANGED:
+      app_prefs_push();
       pd_settings_save(&settings, settingsPath);
       pd_look_apply(&game, &settings); // DARK MODE, or every setting after RESET SETTINGS
+      wingsDirty = true;
       rom_options_apply();             // REUSABLE TMS / INSTANT TEXT, on or off
       pd_flight_area_resend(); // FLIGHT AREA may have flipped
       hudDrawnKey = 0;
@@ -2805,6 +3802,8 @@ RETRO_API void retro_run(void) {
       ff = false;
     rewinding = got && th.mode == RETRO_THROTTLE_REWINDING;
   }
+  audioQuiet = ff && settings.ffMusicOff;
+  ffShown = ff;
   if (polishedActions && companion && pd_binput_busy(&polishedInput))
     companion = false; // The native battle / Bag / party resumes with the selected action.
   // The companion as a window keeps the game running under it, as the app's does (its keys stay the companion's).
@@ -2813,7 +3812,7 @@ RETRO_API void retro_run(void) {
   if (companionClosing && (companionBtn < 0 || !(held & 1u << companionBtn)))
     companionClosing = false;
   bool paused = (companion && !companionRuns) || hudFocus || (quickOpen && !flyAsk) || companionClosing;
-  const bool expanded = wideSupported && settings.aspect != PD_ASPECT_ORIGINAL;
+  const bool expanded = wideSupported && ASPECT() != PD_ASPECT_ORIGINAL;
   const bool repeat = late && canDupe && haveGameFrame && !paused && !quickOpen &&
                       (!ff || (expanded && !repeatedFrame));
   maskGame = paused || companion;
@@ -2843,14 +3842,20 @@ RETRO_API void retro_run(void) {
       if (shortcutExclusive)
         shortcutBlocked |= held;
     }
-    // AUTO-RUN: never in a script, a battle, a menu, on a bike (the Acro Bike's wheelie is B) or with A held.
+    // AUTO-RUN: never in a script, a battle, a menu, on a bike (the Acro Bike's wheelie is B), on the water or under it
+    // (B under the sea asks to surface: Emerald's Dive asked at every step), or with A held. Android's AutoRunPolicy.
     const unsigned dirs = 1u << UP | 1u << DOWN | 1u << LEFT | 1u << RIGHT;
     autoRunFlip = settings.autoRun && fieldKnown && !maskGame && !shortcutExclusive && (held & dirs) && !(held & 1u << A) &&
-                  (fieldFlags & PK_FIELD_KNOWN) && !(fieldFlags & (PK_FIELD_LOCKED | PK_FIELD_BATTLE | PK_FIELD_BIKE)) &&
+                  (fieldFlags & PK_FIELD_KNOWN) &&
+                  !(fieldFlags & (PK_FIELD_LOCKED | PK_FIELD_BATTLE | PK_FIELD_BIKE | PK_FIELD_SURF | PK_FIELD_WINDOW)) &&
                   (!wideSupported || pk_wide_scene() == PK_WIDE_SCENE_FIELD)
                       ? 1u << B : 0;
     PF_T(pa);
     mgba_retro_run();
+#ifdef PD_ARMGBA
+    if (settings.cheats)
+      pd_agba_cheats_frame();
+#endif
     autoRunFlip = 0;
     if (freeFlight)
       pk_flight_tick(core);
@@ -2888,19 +3893,32 @@ RETRO_API void retro_run(void) {
     PD_BE_AUDIO(silence, 549);
   }
 
-  if (!snap.valid || (companion && !wasCompanion) || (!companion && frames % 30 == 0))
+  const bool nuzSample = nuzOn && nuzSupported && frames % 10 == 0;
+  if (!snap.valid || (companion && !wasCompanion) || (!companion && frames % (wingsOn ? 10 : 30) == 0) || nuzSample)
     snapshot();
+  if (snap.valid && frames % 10 == 0)
+    nuz_feed();
+  trade_evo_targets();
+  exp_share_tick();
+  // SHINY ALERT reads every frame (the snapshot itself is refreshed above); AUTO REFILL calls the game's field code
+  // only every half second, as the app's sample does, and only while the field is free.
+  shiny_hunt_tick();
+  if (settings.autoRefill && frames % 30 == 0)
+    auto_refill_tick();
   // BOXES reads only while it's open, or a DEPOSIT wants the boxes' names (the 3DS's pd_session frame).
   if (boxesOk && (ui.tab == PD_TAB_BOXES || ui.overlay == PD_OVERLAY_PICK_BOX) &&
       (frames % 30 == 0 || ui.boxShown != boxes.shown))
     pd_boxes_read(&boxes, &game, pd_lr_read_memory, core, ui.boxShown);
   companionWas = companion;
   frames++;
-  if (webOn && !companion && !ff) {
-    draw_web_companion(&web);
+  if (webOn && !ff) {
+    // The page is a second screen: its press works the companion whether or not the PC has that companion open.
+    web_ui_touch(&web, companion ? CW : menuW, companion ? CH : menuH);
+    if (!companion)
+      draw_web_companion(&web);
   } else {
     if (webWasDown)
-      pd_ui_touch(&ui, 0, 0, false); // the PC took the companion, the page went away, or a fast-forward: let the tap go
+      pd_ui_touch(&ui, 0, 0, false); // the page went away or a fast-forward: let the tap go
     webWasDown = false;
   }
 
@@ -3148,7 +4166,7 @@ RETRO_API void retro_run(void) {
       state_refresh();
     stateTabWas = statesOpen;
     ui.focusId = focusId;
-    host.ffOn = false;
+    host.ffOn = ffShown;
     host.hasState = false;
     host.flightReady = freeFlight && fly_flyer(&snap) >= 0; // MAP's TAKE OFF / LAND
     host.flying = freeFlight && pk_flight_state() != PK_FLIGHT_IDLE;
@@ -3158,6 +4176,7 @@ RETRO_API void retro_run(void) {
     struct pd_canvas picture;
     if (window) {
       draw_game();
+      wings_paint(false);
       dim(0x8C);
       // The companion inside the window's picture, PD_COMPANION_PAD from its edge; its backdrop runs on under the padding.
       pd_canvas_init(&picture, compW, compH, compPx);
@@ -3197,10 +4216,11 @@ RETRO_API void retro_run(void) {
       canvas = gameCanvas;
     }
   } else if (quickOpen && ovPixels) {
-    if (polishedActions && wideReady && settings.aspect != PD_ASPECT_ORIGINAL)
+    if (polishedActions && wideReady && ASPECT() != PD_ASPECT_ORIGINAL)
       draw_wide_quick_background();
     else
       draw_game();
+    wings_paint(false);
     dim(0x55);
     struct pd_canvas qc;
     pd_canvas_init(&qc, quick_width(), quick_height(), ovPixels);
@@ -3223,9 +4243,10 @@ RETRO_API void retro_run(void) {
       draw_game_fast();
     else
       draw_game();
+    wings_paint(direct565);
     const bool gb = PD_BE_IS_GB();
     hud_field_tick();
-    if (settings.hud && game.cfg && host.hasHud && hudFieldFrames >= 20) {
+    if (settings.hud && game.cfg && host.hasHud && hudFieldFrames >= 20 && !wingsOn) { // WINGS: the wings are the HUD
       int steps = polishedActions ? polished_byte(PD_PC_REPEL_STEPS) : gb ? 0 : repel_steps(core, game.cfg);
       if (steps <= 0)
         hudState.repelFull = 0;

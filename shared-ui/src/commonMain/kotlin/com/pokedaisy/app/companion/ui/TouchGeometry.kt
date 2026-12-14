@@ -102,7 +102,7 @@ object TouchGeometry {
         if (w <= 0f || h <= 0f) return Placed(w, h, emptyList(), style.preset, dp)
         val buttons = style.shown(gameBoy, ds, unavailable)
         val (preset, presetItems) = presetItems(style, buttons, w, h, dp, portrait, gameAspect, ds)
-        val custom = layout?.places.orEmpty()
+        val custom = layout?.forGame(ds).orEmpty()
         if (custom.isEmpty()) return Placed(w, h, presetItems, preset, dp)
         // A moved control keeps the preset's size times its own (SIZE and the area's fit still apply).
         val items = presetItems.mapNotNull { item ->
@@ -142,15 +142,53 @@ object TouchGeometry {
 
     /** [item]'s place as the player leaves it: from the nearest edge (or the middle third: the middle), in dp;
      * [scale] = its size against the preset's. */
-    fun placeOf(item: Item, w: Float, h: Float, dp: Float, scale: Float, hidden: Boolean = false): TouchPlace {
-        fun anchor(c: Float, size: Float): Pair<TouchPlace.Anchor, Float> = when {
-            c < size / 3 -> TouchPlace.Anchor.START to c / dp
-            c > size * 2 / 3 -> TouchPlace.Anchor.END to (size - c) / dp
-            else -> TouchPlace.Anchor.CENTER to (c - size / 2) / dp
+    fun placeOf(item: Item, w: Float, h: Float, dp: Float, scale: Float, hidden: Boolean = false): TouchPlace =
+        placeAt(item, anchorFor(item.cx, w), anchorFor(item.cy, h), w, h, dp, scale, hidden)
+
+    /** Controls this close (dp, the gap between their boxes, chained) are a group for [placesOf]: A, B, X and Y. */
+    const val GROUP_GAP = 24f
+
+    /**
+     * Every control's place as the player leaves them ([placeOf]), but a group of controls sitting together ([GROUP_GAP])
+     * shares one anchor, the one its middle gets, so the group keeps its shape when the area's size changes. Each picking
+     * its own split A, B, X and Y: B past two thirds of the height went with the bottom edge, A in the middle third with the
+     * middle, and when the area got shorter (a DS game upright, the companion's size) B slid away from them (Discord,
+     * 2026-12-05). [scale]: each control's size against the preset's.
+     */
+    fun placesOf(items: List<Item>, w: Float, h: Float, dp: Float, scale: (TouchButton) -> Float): Map<TouchButton, TouchPlace> {
+        val group = IntArray(items.size) { it }
+        fun root(i: Int): Int { var r = i; while (group[r] != r) r = group[r]; return r }
+        val gap = GROUP_GAP * dp
+        for (i in items.indices) for (j in i + 1 until items.size) {
+            val a = items[i]; val b = items[j]
+            val gx = max(a.left, b.left) - min(a.right, b.right)
+            val gy = max(a.top, b.top) - min(a.bottom, b.bottom)
+            if (max(gx, gy) <= gap) group[root(i)] = root(j)
         }
-        val (ax, dx) = anchor(item.cx, w)
-        val (ay, dy) = anchor(item.cy, h)
-        return TouchPlace(ax, dx, ay, dy, scale, hidden)
+        return items.indices.groupBy(::root).values.flatMap { members ->
+            val g = members.map { items[it] }
+            val ax = anchorFor((g.minOf { it.left } + g.maxOf { it.right }) / 2, w)
+            val ay = anchorFor((g.minOf { it.top } + g.maxOf { it.bottom }) / 2, h)
+            g.map { it.button to placeAt(it, ax, ay, w, h, dp, scale(it.button)) }
+        }.toMap()
+    }
+
+    /** The nearest edge of a centre at [c] along [size], or the middle in the middle third. */
+    private fun anchorFor(c: Float, size: Float): TouchPlace.Anchor = when {
+        c < size / 3 -> TouchPlace.Anchor.START
+        c > size * 2 / 3 -> TouchPlace.Anchor.END
+        else -> TouchPlace.Anchor.CENTER
+    }
+
+    private fun placeAt(
+        item: Item, ax: TouchPlace.Anchor, ay: TouchPlace.Anchor, w: Float, h: Float, dp: Float, scale: Float, hidden: Boolean = false,
+    ): TouchPlace {
+        fun d(a: TouchPlace.Anchor, c: Float, size: Float) = when (a) {
+            TouchPlace.Anchor.START -> c / dp
+            TouchPlace.Anchor.END -> (size - c) / dp
+            TouchPlace.Anchor.CENTER -> (c - size / 2) / dp
+        }
+        return TouchPlace(ax, d(ax, item.cx, w), ay, d(ay, item.cy, h), scale, hidden)
     }
 
     // ---- presets --------------------------------------------------------------------------------------------------

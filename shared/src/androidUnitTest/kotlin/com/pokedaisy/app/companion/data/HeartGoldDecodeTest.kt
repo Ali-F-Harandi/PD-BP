@@ -2,6 +2,7 @@ package com.pokedaisy.app.companion.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /** Pokémon HeartGold / SoulSilver (Nintendo DS) on the player's own saves - see the heartgold / soulsilver fixtures'
@@ -109,5 +110,20 @@ class HeartGoldDecodeTest {
         assertEquals(true, PokegearMap.flypointSet(hg.townsVisited!!, PokegearMap.FIRST_FLYPOINT_FLAG + 0))
         val ss = read(GameKind.SOULSILVER, "soulsilver", GEN4_SOULSILVER_US)
         assertEquals("Fuchsia City", placeNamesHeartGold[ss.regionMapSectionId])
+    }
+
+    // BATTLE FOCUS follows the turn in a double, so the reader has to say whose command the game wants (the heartgold_double
+    // fixtures' READMEs: a trainer's two CATERPIE against CYNDAQUIL and PIKACHU).
+    @Test
+    fun `HeartGold - a double battle, both sides and the one asked`() {
+        // Game RAM is never committed: these dumps stay on the machine that made them, so the test skips elsewhere.
+        assumeTrue("no heartgold_double fixtures", listOf("heartgold_double", "heartgold_double_second").all { it in FixtureMemoryReader.keys() })
+        val first = read(GameKind.HEARTGOLD, "heartgold_double", GEN4_HEARTGOLD_US)
+        assertEquals(true, first.isDoubleBattle)
+        assertEquals(listOf(155, 10, 25, 10), first.battleMons.map { it.species })   // CYNDAQUIL, CATERPIE, PIKACHU, CATERPIE
+        assertEquals(BATTLE_POS_PLAYER_LEFT, first.battleActiveBattler)
+        val second = read(GameKind.HEARTGOLD, "heartgold_double_second", GEN4_HEARTGOLD_US)
+        assertEquals(listOf(155, 10, 25, 10), second.battleMons.map { it.species })
+        assertEquals(BATTLE_POS_PLAYER_RIGHT, second.battleActiveBattler)
     }
 }

@@ -38,6 +38,9 @@ test('loads only on the live site, with an ID, and without an opt-out', () => {
 });
 
 test('link clicks map to their event', () => {
+  assert.deepEqual(linkEvent('https://pokedaisy.com/dl/kits/official.hyper-emerald-2.pdkit', 'kits'),
+    { name: 'kit_download', params: { kit: 'official.hyper-emerald', where: 'kits' } });
+  assert.deepEqual(cleanEvent('kit_download', { kit: 'mine.x', where: 'kits' }), { where: 'kits' });
   assert.deepEqual(linkEvent('https://pokedaisy.com/dl/v1.6.2.2/pokedaisy-linux-x86_64.zip', 'downloads'),
     { name: 'download_apk', params: { where: 'downloads', version: '1.6.2.2', platform: 'linux' } });
   assert.deepEqual(linkEvent('https://pokedaisy.com/downloads/v1.3.2/PokeDaisy-1.3.2.apk', 'hero'),
@@ -50,6 +53,10 @@ test('link clicks map to their event', () => {
     { name: 'download_apk', params: { where: 'downloads', version: '1.5.0.1', platform: 'linux' } });
   assert.deepEqual(linkEvent('https://pokedaisy.com/downloads/v1.6.2.2/PokeDaisy-1.6.2.2-windows-x86_64.zip', 'downloads'),
     { name: 'download_apk', params: { where: 'downloads', version: '1.6.2.2', platform: 'windows' } });
+  assert.deepEqual(linkEvent('https://pokedaisy.com/dl/v1.7.0/PokeDaisy.ipa', 'downloads'),
+    { name: 'download_apk', params: { where: 'downloads', version: '1.7.0', platform: 'ios' } });
+  assert.deepEqual(linkEvent('https://pokedaisy.com/dl/v1.7.0/pokedaisy.nro', 'downloads'),
+    { name: 'download_apk', params: { where: 'downloads', version: '1.7.0', platform: 'switch' } });
   assert.deepEqual(linkEvent('https://gitlab.com/pokedaisy/pokedaisy', 'nav'), { name: 'link_click', params: { to: 'gitlab', where: 'nav' } });
   assert.deepEqual(linkEvent('https://www.reddit.com/r/PokeDaisy/', 'nav'), { name: 'link_click', params: { to: 'reddit', where: 'nav' } });
   assert.deepEqual(linkEvent('https://buymeacoffee.com/lidor30g', 'page'), { name: 'link_click', params: { to: 'coffee', where: 'page' } });

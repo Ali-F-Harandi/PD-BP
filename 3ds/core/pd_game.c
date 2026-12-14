@@ -136,6 +136,12 @@ const struct pd_party_layout pd_party_layout_rowe = {
 };
 #include "pd_configs_gen.h"
 
+bool pd_shiny_supported(const struct pd_game* g) {
+    if (!g || !g->cfg) return false;
+    const struct pd_party_layout* l = g->cfg->partyLayout;
+    return g->shinyBelow > 0 || (l && (l->shinyBelow > 0 || l->shinyBitsMask));
+}
+
 const uint8_t* pd_rom_at(const struct pd_game* g, uint32_t addr, size_t len) {
     if (!g->rom || addr < 0x08000000) return NULL;
     size_t off = addr - 0x08000000;
@@ -717,6 +723,7 @@ static void identify(struct pd_game* g) {
     }
     g->shinyBelow = 0;
     g->retail = false;
+    g->guessed = false;
     for (const struct pd_shiny_rom* r = pd_shiny_roms; r->sha1; r++)
         if (!strcmp(r->sha1, g->sha1)) g->shinyBelow = r->below;
 
@@ -755,6 +762,7 @@ static void identify(struct pd_game* g) {
         g->guide = k->guide;
         g->hackMaps = false; // its names: pd_text.mapsecs / mapsecsRom, else its engine's retail ones (the app's activeMapSecData)
         g->unsupported = NULL;
+        g->guessed = strstr(k->title, "(unverified)") != NULL;
         return;
     }
     if (!g->kind || !g->cfg) return; // detect's verdict (a revision past 1, a big hack) stands
@@ -780,6 +788,29 @@ static void identify(struct pd_game* g) {
     g->unsupported = "Not a version the companion knows";
 }
 
+const struct pd_game_entry* pd_game_entry_for(const char* sha1);
+
+// A second build the export never saw (its ROM wasn't in the folder it ran over) that reads like one it did: that one's
+// look, region map and sections, but none of its field-item addresses (the builds' data sits apart). SoulGold v1.2.1's
+// second build had no entry, so its MAP stayed empty and the library called it a hack (two 1.7.0 reports, 3DS and Linux).
+static const struct pd_game_entry* twin_entry(const char* sha1) {
+    static const struct { const char *sha1, *twin; } TWINS[] = {
+        {"dacb6e40e7f572ddefd2dfa10e99c0da6835b062", "32988f918ca09923466ae3bc5bbfe5f2a771c728"}, // SoulGold v1.2.1, both builds
+    };
+    static struct pd_game_entry copy;
+    for (size_t i = 0; i < sizeof TWINS / sizeof TWINS[0]; i++) {
+        if (strcmp(TWINS[i].sha1, sha1)) continue;
+        const struct pd_game_entry* e = pd_game_entry_for(TWINS[i].twin);
+        if (!e) return NULL;
+        copy = *e;
+        copy.sha1 = TWINS[i].sha1;
+        copy.fieldCfg = NULL;
+        copy.boxSwap = NULL;
+        return &copy;
+    }
+    return NULL;
+}
+
 // The app's extras for a ROM (its look, its PC's moves), by SHA-1: pd_games_gen.c's entries are sorted by it.
 const struct pd_game_entry* pd_game_entry_for(const char* sha1) {
     int lo = 0, hi = pd_game_entry_count - 1;
@@ -790,7 +821,7 @@ const struct pd_game_entry* pd_game_entry_for(const char* sha1) {
         if (c < 0) lo = mid + 1;
         else hi = mid - 1;
     }
-    return NULL;
+    return twin_entry(sha1);
 }
 
 // The config with the entry's field items laid over the parts gamedata's leaves empty: FLY (from flyFlagGet to the

@@ -275,7 +275,7 @@ mapHeader = 0x02037318
 drawMetatileAt = 0x08089EA0
 # MB_NORMAL, TALL_GRASS, LONG_GRASS, DEEP_SAND, SHORT_GRASS, CAVE, NO_RUNNING, MOUNTAIN_TOP, PUDDLE, SAND, ASHGRASS,
 # FOOTPRINTS, HOT_SPRINGS
-landOk = [0x00, 0x02, 0x03, 0x06, 0x07, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x24, 0x25, 0x28]
+landOk = [0x00, 0x02, 0x03, 0x06, 0x07, 0x08, 0x0A, 0x0C, 0x16, 0x17, 0x21, 0x24, 0x25, 0x28]
 mapGroups = 0x08486578
 mapGroupSizes = [57, 5, 5, 6, 7, 8, 9, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 89, 2, 1, 13, 1, 1, 3, 1]
 healLocations = 0x0859F53C
@@ -290,6 +290,19 @@ spriteDummy = 0x08007429
 riderAnim = 22              # ANIM_GET_ON_OFF_POKEMON_WEST
 # EWRAM's last symbol (sRayScene) ends at 0x0203CF64; PARTY_ITEMS_EMERALD's scratch word sits at 0x0203FFF0.
 scratch = 0x0203FFC0
+# Water (pret's pokeemerald symbols, CRCs off the retail ROM): SetPlayerAvatarTransitionFlags, FlagGet,
+# PartyHasMonWithSurf, Overworld_ChangeMusicTo, Overworld_ChangeMusicToDefault. FLAG_BADGE05_GET, MUS_SURF; still water:
+# MB_POND_WATER, INTERIOR_DEEP_WATER, DEEP_WATER, SOOTOPOLIS_DEEP_WATER, OCEAN_WATER (MetatileBehavior_IsSurfableFishableWater's
+# but the currents).
+setAvatarTransition = 0x0808B3CC
+flagGet = 0x0809D790
+surfBadgeFlag = 0x86B
+partyHasSurf = 0x0808BE00
+musicChangeTo = 0x080858C4
+musicDefault = 0x08085898
+musSurf = 365
+waterOk = [0x10, 0x11, 0x12, 0x14, 0x15]
+surfCrcs = [0x4EF10CFB, 0xBCF97BF3, 0xD04B906B, 0xF29BED4E, 0x354A572E]
 
 # Glazed 9.2.0: retail Emerald edited in place, every function and table where retail has them; its Tunod and Johto
 # are written over Hoenn's maps (gMapGroups' lists grew, sHealLocations' entries are its own).
@@ -328,7 +341,7 @@ mapHeader = 0x02037318
 drawMetatileAt = 0x08089EA0
 # MB_NORMAL, TALL_GRASS, LONG_GRASS, DEEP_SAND, SHORT_GRASS, CAVE, NO_RUNNING, MOUNTAIN_TOP, PUDDLE, SAND, ASHGRASS,
 # FOOTPRINTS, HOT_SPRINGS
-landOk = [0x00, 0x02, 0x03, 0x06, 0x07, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x24, 0x25, 0x28]
+landOk = [0x00, 0x02, 0x03, 0x06, 0x07, 0x08, 0x0A, 0x0C, 0x16, 0x17, 0x21, 0x24, 0x25, 0x28]
 mapGroups = 0x08486578
 mapGroupSizes = [57, 5, 5, 6, 9, 8, 9, 9, 8, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 110, 61, 89, 2, 1, 13, 1, 1, 3, 1]
 healLocations = 0x0859F53C
@@ -350,6 +363,16 @@ scratch = 0x0203FFC0
 [record.FLIGHT_EMERALD_KAIZO]
 schema = 'gen3_flight'
 base = 'FLIGHT_EMERALD'
+
+# FREE FLIGHT for Royal Sapphire v1.7: retail Sapphire rev 1 edited in place, every address the flight uses retail's (its
+# map groups, bird template and code; its heal locations sit at retail's address with some Pokemon Center doors moved, and
+# its map headers changed weather / music / a few types: all read from the ROM as it runs). A record of its own so
+# flightAllowed can let it in by identity. Flown headless on the user's save.
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
+[record.FLIGHT_ROYAL_SAPPHIRE]
+schema = 'gen3_flight'
+base = 'FLIGHT_SAPPHIRE'
 
 # Emerald Legacy 1.1.4: pokeemerald rebuilt from its own source, so every address moved: FLIGHT_EMERALD's mapped into it by
 # code (scripts/port_field_items.py's port_flight: functions by their bytes, RAM through the literal pools), checked against
@@ -398,6 +421,8 @@ codeCrcs = [0xB9FB85A7, 0xB037C8AF, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x461CFB
 # GetPlayerAvatarGraphicsIdByStateId by its gPlayerAvatar + 7 read), RAM and tables through the literal pools; checked
 # against their FLY records (the lock functions, gSaveBlock2Ptr, the field-lock byte). ObjectEvent.spriteId at +0x23.
 # Emerald Imperium 1.3.1, from expansion 1.10.0.
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_IMPERIUM]
 schema = 'gen3_flight'
 base = 'FLIGHT_EMERALD'
@@ -445,6 +470,8 @@ codeCrcs = [0x4522C4C5, 0xFAD9A57B, 0x78B809B4, 0xED199C78, 0xC10D31AB, 0x5386DE
 # Lazarus 2.0, from expansion 1.10.0 too: its own build of it (registers and order apart), so the lock functions come from
 # FLY_LAZARUS's record, MapGridGetMetatileBehaviorAt as the function after MapGridGetMetatileIdAt that calls it first,
 # CB2_Overworld off gMain on its field. No rider template found: the player's own sprite rides the bird (flSeatOnBird).
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_LAZARUS]
 schema = 'gen3_flight'
 base = 'FLIGHT_EMERALD'
@@ -491,6 +518,8 @@ codeCrcs = [0x824C20A1, 0x3DB7411F, 0x78B809B4, 0xED199C78, 0xC10D31AB, 0x18BD24
 
 # FREE FLIGHT for Emerald Seaglass v3.0: Lazarus's record ported (masked code, callers, pool words), its field's callback2
 # live; seated on the bird, its following Pokemon taken and brought back. Flown headless on its save from Littleroot.
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_SEAGLASS]
 schema = 'gen3_flight'
 base = 'FLIGHT_EMERALD'
@@ -537,6 +566,8 @@ codeCrcs = [0xB89FF331, 0x0764928F, 0x78B809B4, 0xED199C78, 0xC10D31AB, 0x5386DE
 
 # FREE FLIGHT for Too Many Types 2 v1.5.2: mapped against pokeemerald-expansion 1.12.3's build (FieldItems.kt's
 # FIELD_ITEMS_TMT2 says how); seated on the bird, no following Pokemon. Flown headless on its save from Lilycove.
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_TMT2]
 schema = 'gen3_flight'
 base = 'FLIGHT_EMERALD'
@@ -582,6 +613,8 @@ codeCrcs = [0xCC1230F1, 0x42EC4B88, 0x5533ED97, 0x6436920E, 0xC10D31AB, 0xE671CC
 # FREE FLIGHT for R.O.W.E. v2.1.9.1: retail Emerald's record ported (its RAM checked against the ROM's symbol table); the
 # sprite id at +0x23 (16-bit graphics ids); seated on the bird. Its CreateFlyBirdSprite loads the bird's palette first (by
 # index 0x1A), so the loader runs before CreateSprite and the slot it gives is kept (birdPaletteTag bit 16).
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_ROWE]
 schema = 'gen3_flight'
 base = 'FLIGHT_EMERALD'
@@ -626,6 +659,8 @@ codeCrcs = [0xDD6560B2, 0xD4A92DBA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x461CFB
 
 # FREE FLIGHT for Super Mariomon v1.5.1 / v1.5.2: retail Emerald's record ported; seated on the bird, the bird's palette
 # loaded first (index 0x1A, birdPaletteTag bit 16) like R.O.W.E.'s. Flown headless on its save.
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_MARIOMON_V1_5]
 schema = 'gen3_flight'
 base = 'FLIGHT_EMERALD'
@@ -667,6 +702,8 @@ healLocationCount = 45
 noFly = []
 objSpriteId = 0x0
 codeCrcs = [0xF387E86E, 0xFA4BA566, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x461CFB4C, 0x5FFF32BF, 0x5FFF32BF, 0x44A073D8, 0xD90903A8, 0xF7A78E5C, 0xCA5315E7, 0xB39D34E0]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_MARIOMON_V1_5_2]
 schema = 'gen3_flight'
@@ -712,6 +749,8 @@ codeCrcs = [0xF387E86E, 0xFA4BA566, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x461CFB
 
 # FREE FLIGHT for Quetzal Alpha 9.0 (English): retail Emerald's record ported; its SaveBlock1 position at +0x470; seated on
 # the bird, its palette loaded first (index 0x1A). Flown headless on the Spanish save (Jagged Pass).
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_QUETZAL]
 schema = 'gen3_flight'
 base = 'FLIGHT_EMERALD'
@@ -756,6 +795,8 @@ saveBlock1PosOff = 0x470
 codeCrcs = [0x17AEE52B, 0x1E62A823, 0xE06046D4, 0x5FF57BF2, 0xC1C72DBE, 0x43ED8429, 0x8BB04EAF, 0x8BB04EAF, 0x44A073D8, 0x7F5AB1B2, 0x1D44D1D4, 0x90BD8427, 0xDBF8DC1F]
 
 # Quetzal Alpha 9.0 Spanish and Alpha 9v1 English / Spanish: Alpha 9.0 English's record ported.
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_QUETZAL_ES]
 schema = 'gen3_flight'
 base = 'FLIGHT_EMERALD'
@@ -798,6 +839,8 @@ noFly = []
 objSpriteId = 0x23
 saveBlock1PosOff = 0x470
 codeCrcs = [0x17AEE52B, 0x1E62A823, 0xE06046D4, 0x5FF57BF2, 0xC1C72DBE, 0x43ED8429, 0x8BB04EAF, 0x8BB04EAF, 0x44A073D8, 0x4112261B, 0x1D44D1D4, 0x90BD8427, 0xDBF8DC1F]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_QUETZAL_V1]
 schema = 'gen3_flight'
@@ -841,6 +884,8 @@ noFly = []
 objSpriteId = 0x23
 saveBlock1PosOff = 0x470
 codeCrcs = [0x17AEE52B, 0x1E62A823, 0xE06046D4, 0x5FF57BF2, 0xC1C72DBE, 0x43ED8429, 0x8BB04EAF, 0x8BB04EAF, 0x44A073D8, 0x79C1BCFE, 0x1D44D1D4, 0x90BD8427, 0xB08D826B]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_QUETZAL_ES_V1]
 schema = 'gen3_flight'
@@ -892,6 +937,8 @@ codeCrcs = [0x17AEE52B, 0x1E62A823, 0xE06046D4, 0x5FF57BF2, 0xC1C72DBE, 0x43ED84
 # No rider graphics: the player's own sprite is seated on the bird. Its following Pokemon goes at take-off and comes back
 # once down (RemoveFollowingPokemon / UpdateFollowingPokemon: the calls round its return-to-field code's FieldCallback_UseFly check).
 # Its MapGridGetMetatileBehaviorAt starts with the two lsls that sign-extend x / y (0x08151370, not the push after them).
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_HEART_AND_SOUL]
 schema = 'gen3_flight'
 base = 'FLIGHT_EMERALD'
@@ -946,6 +993,8 @@ codeCrcs = [0x3A5DE8F0, 0xD7D52C9E, 0xF1F342DE, 0xA6906BB8, 0xC10D31AB, 0x1FDA72
 # The v1.2 builds from v1.1.4 by masked code and the pool words of the matched functions (port_sg-style), checked live.
 # Seated on the bird (no rider graphics); its following Pokemon goes at take-off and comes back once down. gMapGroups'
 # last group stops where the table starts (the list ran on into it).
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_SOULGOLD]
 schema = 'gen3_flight'
 base = 'FLIGHT_EMERALD'
@@ -990,6 +1039,8 @@ followerRemove = 0x0813DBC0
 followerUpdate = 0x08143498
 mapGridUndefined = 0x7FF
 codeCrcs = [0x49C48542, 0x10E7E49A, 0xF03D67BA, 0xF2F3BD3E, 0xC10D31AB, 0xE5E9143E, 0x6CDE81D7, 0x400F293A, 0x340A500A, 0xA821E2BB, 0x27FB3703, 0x15183F83, 0xF7F99E53, 0x0E21B16D, 0x808FB25B]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_SOULGOLD_V1_2]
 schema = 'gen3_flight'
@@ -1035,6 +1086,8 @@ followerRemove = 0x0813E37C
 followerUpdate = 0x08143B7C
 mapGridUndefined = 0x7FF
 codeCrcs = [0xCCA8CCA7, 0x10E7E49A, 0xF03D67BA, 0xF2F3BD3E, 0xC10D31AB, 0xE5E9143E, 0x6CDE81D7, 0x400F293A, 0x340A500A, 0xA69AF11A, 0x27FB3703, 0x15183F83, 0xFBE173AF, 0x0E21B16D, 0x15033492]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_SOULGOLD_V1_2B]
 schema = 'gen3_flight'
@@ -1080,6 +1133,8 @@ followerRemove = 0x0813E36C
 followerUpdate = 0x08143B6C
 mapGridUndefined = 0x7FF
 codeCrcs = [0x5A477C60, 0x10E7E49A, 0xF03D67BA, 0xF2F3BD3E, 0xC10D31AB, 0xE5E9143E, 0x6CDE81D7, 0x400F293A, 0x340A500A, 0x2608F792, 0x27FB3703, 0x15183F83, 0xFBE173AF, 0x0E21B16D, 0x15033492]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_SOULGOLD_V1_2C]
 schema = 'gen3_flight'
@@ -1125,6 +1180,8 @@ followerRemove = 0x0813E3D8
 followerUpdate = 0x08143BD8
 mapGridUndefined = 0x7FF
 codeCrcs = [0xE2F80527, 0x10E7E49A, 0xF03D67BA, 0xF2F3BD3E, 0xC10D31AB, 0xE5E9143E, 0x6CDE81D7, 0x400F293A, 0x340A500A, 0x19185C81, 0x27FB3703, 0x15183F83, 0xFBE173AF, 0x0E21B16D, 0x15033492]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_SOULGOLD_V1_2_1]
 schema = 'gen3_flight'
@@ -1176,6 +1233,8 @@ codeCrcs = [0x6FE2BF05, 0x10E7E49A, 0xF03D67BA, 0xF2F3BD3E, 0xC10D31AB, 0xE5E914
 # _rev2.sym), the bird template's callback checked to be SpriteCallbackDummy in all four ROMs. Emerald's way: the bird
 # alone, the rider the player's surfing graphics (MakeObjectTemplateFromObjectEventGraphicsInfo, R/S's name for
 # CopyObjectGraphicsInfoToSpriteTemplate). Its save blocks sit in place (saveBlockStatic: gSaveBlock1 / gSaveBlock2).
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_RUBY]
 schema = 'gen3_flight'
 objectEvents = 0x030048A0
@@ -1210,7 +1269,7 @@ walkSlide = 0x31
 mapHeader = 0x0202E828
 drawMetatileAt = 0x08057DD0
 # MB_NORMAL, TALL_GRASS, LONG_GRASS, SHORT_GRASS, NO_RUNNING, MOUNTAIN_TOP, PUDDLE, SAND, ASHGRASS, FOOTPRINTS, HOT_SPRINGS
-landOk = [0x00, 0x02, 0x03, 0x07, 0x0A, 0x0C, 0x16, 0x21, 0x24, 0x25, 0x28]
+landOk = [0x00, 0x02, 0x03, 0x07, 0x0A, 0x0C, 0x16, 0x17, 0x21, 0x24, 0x25, 0x28]
 mapGroups = 0x083085A0
 mapGroupSizes = [54, 5, 5, 6, 7, 7, 8, 7, 7, 13, 8, 17, 10, 24, 13, 13, 14, 2, 2, 2, 3, 1, 1, 1, 86, 44, 12, 2, 1, 13, 1, 1, 3, 1]
 healLocations = 0x083E5A3C
@@ -1227,6 +1286,18 @@ scratch = 0x0203FFC0
 drawView = 0x08057B60       # DrawWholeMapView
 saveBlockStatic = true
 spriteOffsetY = 0x030027E0
+# Water (pret's symbols for rev 1 / rev 2, the same addresses; CRCs off the rev 2 ROM): SetPlayerAvatarTransitionFlags,
+# FlagGet, PartyHasMonWithSurf, Overworld_ChangeMusicTo, Overworld_ChangeMusicToDefault. FLAG_BADGE05_GET, MUS_SURF; still
+# water as Sapphire's.
+setAvatarTransition = 0x08059078
+flagGet = 0x08069360
+surfBadgeFlag = 0x80B
+partyHasSurf = 0x08059900
+musicChangeTo = 0x08053FD0
+musicDefault = 0x08053FA4
+musSurf = 365
+waterOk = [0x10, 0x11, 0x12, 0x14, 0x15]
+surfCrcs = [0xA2F19420, 0xAC4D17B2, 0x8E87CFC0, 0x6F2F047B, 0xB2390F80]
 
 [record.FLIGHT_SAPPHIRE]
 schema = 'gen3_flight'
@@ -1262,7 +1333,7 @@ walkSlide = 0x31
 mapHeader = 0x0202E828
 drawMetatileAt = 0x08057DD4
 # MB_NORMAL, TALL_GRASS, LONG_GRASS, SHORT_GRASS, NO_RUNNING, MOUNTAIN_TOP, PUDDLE, SAND, ASHGRASS, FOOTPRINTS, HOT_SPRINGS
-landOk = [0x00, 0x02, 0x03, 0x07, 0x0A, 0x0C, 0x16, 0x21, 0x24, 0x25, 0x28]
+landOk = [0x00, 0x02, 0x03, 0x07, 0x0A, 0x0C, 0x16, 0x17, 0x21, 0x24, 0x25, 0x28]
 mapGroups = 0x08308530
 mapGroupSizes = [54, 5, 5, 6, 7, 7, 8, 7, 7, 13, 8, 17, 10, 24, 13, 13, 14, 2, 2, 2, 3, 1, 1, 1, 86, 44, 12, 2, 1, 13, 1, 1, 3, 1]
 healLocations = 0x083E5A98
@@ -1279,3 +1350,16 @@ scratch = 0x0203FFC0
 drawView = 0x08057B64       # DrawWholeMapView
 saveBlockStatic = true
 spriteOffsetY = 0x030027E0
+# Water (pret's pokeruby symbols, the same in rev 1 / rev 2; CRCs off the rev 1 ROM): SetPlayerAvatarTransitionFlags,
+# FlagGet, PartyHasMonWithSurf, Overworld_ChangeMusicTo, Overworld_ChangeMusicToDefault. FLAG_BADGE05_GET, MUS_SURF; still
+# water: MB_POND_WATER, SEMI_DEEP_WATER, UNUSED_DEEP_WATER, SOOTOPOLIS_DEEP_WATER, OCEAN_WATER (MetatileBehavior_IsSurfableFishableWater's
+# but the currents).
+setAvatarTransition = 0x0805907C
+flagGet = 0x08069364
+surfBadgeFlag = 0x80B
+partyHasSurf = 0x08059904
+musicChangeTo = 0x08053FD0
+musicDefault = 0x08053FA4
+musSurf = 365
+waterOk = [0x10, 0x11, 0x12, 0x14, 0x15]
+surfCrcs = [0xA2F19420, 0xAC4D17B2, 0x8E87CFC0, 0x80944D00, 0xB152F5BA]

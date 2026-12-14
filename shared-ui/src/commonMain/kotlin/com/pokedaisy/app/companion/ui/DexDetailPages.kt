@@ -72,7 +72,8 @@ enum class DexSection(val label: String) { INFO(tk("INFO|dex section")), EVOLVE(
 fun dexSections(t: PokedexTables, g: GuideTables?): List<DexSection> = buildList {
     add(DexSection.INFO)
     if (hasEvolutions(t)) add(DexSection.EVOLVE)
-    if (hasCatchSpots(g)) add(DexSection.AREA)
+    // Without GuideTables (a DS game) the guide's own world lists its wild sets.
+    if (hasCatchSpots(g) || g == null && DexDetails.hasWorldSpots(dexWorld())) add(DexSection.AREA)
     if (hasLearnsets(t, g)) add(DexSection.MOVES)
 }
 
@@ -281,16 +282,20 @@ private class AreaPlace(val name: String, val lines: List<Pair<String, String>>)
  * eggs and trades from the GUIDE's area data.
  */
 @Composable
-internal fun DexAreaSection(g: GuideTables, species: Int, m: GbaTextMetrics, small: GbaTextMetrics) {
-    val spots by produceKeyedState(DexDetails.cachedCatchSpots(g, species), g, species) {
-        if (value == null && species > 0) value = withContext(Dispatchers.IO) { DexDetails.catchSpots(g, species).orEmpty() }
+internal fun DexAreaSection(g: GuideTables?, species: Int, m: GbaTextMetrics, small: GbaTextMetrics) {
+    val game = com.pokedaisy.app.companion.data.activeGame
+    val world = if (g == null) dexWorld() else null
+    val spots by produceKeyedState(if (g != null) DexDetails.cachedCatchSpots(g, species) else world?.let { DexDetails.cachedWorldSpots(it, game, species) }, g, world, species) {
+        if (value == null && species > 0) value = withContext(Dispatchers.IO) {
+            if (g != null) DexDetails.catchSpots(g, species).orEmpty() else world?.let { DexDetails.worldCatchSpots(it, game, species) }.orEmpty()
+        }
     }
     val list = spots
     if (list == null) {
         Note(tr("Reading the map..."), small)
         return
     }
-    val places = remember(list, species, g) { areaPlaces(list, g, species) }
+    val places = remember(list, species, g) { areaPlaces(list, com.pokedaisy.app.companion.data.guideId(game, g), g == null, species) }
     if (places.isEmpty()) {
         Note(tr("Not found in the wild."), small)
         return
@@ -313,7 +318,12 @@ internal fun DexAreaSection(g: GuideTables, species: Int, m: GbaTextMetrics, sma
     }
 }
 
-private fun areaPlaces(spots: List<CatchSpot>, g: GuideTables, species: Int): List<AreaPlace> {
+/** The running game's guide world, where its wild sets live outside the ROM tables (a DS game's). */
+private fun dexWorld(): com.pokedaisy.app.companion.data.GuideWorld? =
+    com.pokedaisy.app.companion.data.gameGuide(com.pokedaisy.app.companion.data.guideId(com.pokedaisy.app.companion.data.activeGame, null))?.world
+
+/** [byPlace]: the spots' sections are the area data's places (a guide world's: [areaSectionName]). */
+private fun areaPlaces(spots: List<CatchSpot>, guide: com.pokedaisy.app.companion.data.GuideId?, byPlace: Boolean, species: Int): List<AreaPlace> {
     // Map section -> its lines, in the wild headers' order (roughly the story's), then the area data's.
     val lines = LinkedHashMap<Int, MutableList<Pair<String, String>>>()
     spots.forEach { lines.getOrPut(it.mapsec) { ArrayList() } }
@@ -324,7 +334,7 @@ private fun areaPlaces(spots: List<CatchSpot>, g: GuideTables, species: Int): Li
         lines.getOrPut(s.mapsec) { ArrayList() }.add(methodLabel(s.method) + times to "$lv  ${s.percent}%")
     }
     // Gifts, eggs and in-game trades for this species, from the GUIDE's per-area data.
-    for ((sec, things) in allAreaThings(g.guide)) {
+    for ((sec, things) in guide?.let { allAreaThings(it) }.orEmpty()) {
         for (th in things) {
             if (th.id != species || th.kind !in setOf(AreaKind.MON, AreaKind.EGG, AreaKind.TRADE)) continue
             val what = when (th.kind) {
@@ -335,7 +345,10 @@ private fun areaPlaces(spots: List<CatchSpot>, g: GuideTables, species: Int): Li
             lines.getOrPut(sec) { ArrayList() }.add(what to th.where)
         }
     }
-    return lines.map { (sec, l) -> AreaPlace(placeName(sec).uppercase(), l) }
+    return lines.map { (sec, l) ->
+        val name = if (byPlace) com.pokedaisy.app.companion.data.areaSectionName(com.pokedaisy.app.companion.data.activeGame, sec) ?: placeName(sec) else placeName(sec)
+        AreaPlace(name.uppercase(), l)
+    }
 }
 
 private fun methodLabel(m: WildMethod): String = when (m) {

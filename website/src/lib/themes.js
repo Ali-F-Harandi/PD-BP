@@ -83,16 +83,16 @@ function make(o) {
         // PokeDaisy's own red stays on its name.
         `${s} .brand .red,${s} .foot-name .red{color:#e83028}`,
         `${s} .btn.primary{color:${o.primary[4]};text-shadow:var(--px) var(--px) 0 ${o.primary[5]}}`,
-        `${s} .hero-title{color:${o.title ?? o.accent};text-shadow:var(--bold),calc(var(--px)*2) calc(var(--px)*2) 0 ${titleShadow},calc(var(--px)*2 + .0625em) calc(var(--px)*2) 0 ${titleShadow}}`,
+        `${s} .hero-title{color:${o.title ?? o.accent};font-weight:700;text-shadow:calc(var(--px)*2) calc(var(--px)*2) 0 ${titleShadow}}`,
         `${s} .glow{background:radial-gradient(closest-side,${o.glow[0]},${o.glow[1]} 60%,transparent)}`,
         ...(dark ? [
           `${s} ::selection{background:var(--yellow);color:var(--shade)}`,
-          `${s} .px-tux svg{filter:var(--tux-outline)}`,
+          `${s} :is(.px-tux, .px-iphone) svg{filter:var(--tux-outline)}`,
           `${s} .btn{filter:drop-shadow(0 calc(var(--px)*2) 0 var(--shade))}`,
           `${s} .btn:hover{filter:drop-shadow(0 calc(var(--px)*3) 0 var(--shade))}`,
           `${s} .btn:active{filter:none}`,
           `${s} .btn.f-coffee,${s} .btn.f-discord,${s} .btn.f-reddit,${s} .btn.f-kofi,${s} .btn.f-patreon{color:#1d1b26}`,
-          `${s} .heading{text-shadow:var(--bold),var(--px) var(--px) 0 var(--shade),calc(var(--px) + .0625em) var(--px) 0 var(--shade)}`,
+          `${s} .heading{font-weight:700;text-shadow:var(--px) var(--px) 0 var(--shade)}`,
         ] : []),
       ];
       return rules.filter(Boolean).join('\n');

@@ -209,7 +209,7 @@ walkCurrent = 0x31
 walkSlide = 0x39
 mapHeader = 0x02036DFC
 drawMetatileAt = 0x0805A8FC
-landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x17, 0x21, 0x28, 0x2A, 0x2B]
 mapGroups = 0x08352718
 mapGroupSizes = [5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1]
 healLocations = 0x083EEC68
@@ -222,6 +222,20 @@ drawView = 0x0805A698       # DrawWholeMapView
 # USE / GIVE / TAKE, the Repels, FLY and PC anywhere (FieldItems.kt's FieldItemFns): retail FireRed rev 1 (BPRE).
 # Every address from the pret pokefirered build at the pinned commit, built as firered_rev1 (byte for byte the
 # retail ROM, SHA1 dd5945db...) and its ELF.
+# Water (pret's symbols for this build, CRCs off its ROM): SetPlayerAvatarTransitionFlags, FlagGet, PartyHasMonWithSurf,
+# Overworld_ChangeMusicTo, Overworld_ChangeMusicToDefault, Overworld_MusicCanOverrideMapMusic. FLAG_BADGE05_GET, MUS_SURF;
+# still water: MB_POND_WATER, DEEP_WATER, OCEAN_WATER, CYCLING_ROAD_WATER (MetatileBehavior_IsSurfable's but the fast
+# water, waterfalls and currents).
+setAvatarTransition = 0x0805BE00
+flagGet = 0x0806E6E4
+surfBadgeFlag = 0x824
+partyHasSurf = 0x0805C850
+musicChangeTo = 0x08055F5C
+musicDefault = 0x08055F30
+musicCanOverride = 0x08056138
+musSurf = 305
+waterOk = [0x10, 0x12, 0x15, 0x1B]
+surfCrcs = [0x4CFC1D88, 0x07BEBC3A, 0xAC1FCDB7, 0x61F48CC5, 0x372B3FF7, 0x3618D37F]
 [record.FIELD_ITEMS_FIRERED_REV1]
 schema = 'gen3_field_items'
 varGet = 0x0806E57C
@@ -537,13 +551,27 @@ mapHeader = 0x02036DFC
 drawMetatileAt = 0x0805A8E8
 mapGroups = 0x083526A8
 healLocations = 0x083EEBF8
-landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x17, 0x21, 0x28, 0x2A, 0x2B]
 mapGroupSizes = [5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1]
 healLocationSize = 8
 healLocationCount = 20
 noFly = [0x030B]
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
 drawView = 0x0805A684       # DrawWholeMapView
+# Water (pret's symbols for this build, CRCs off its ROM): SetPlayerAvatarTransitionFlags, FlagGet, PartyHasMonWithSurf,
+# Overworld_ChangeMusicTo, Overworld_ChangeMusicToDefault, Overworld_MusicCanOverrideMapMusic. FLAG_BADGE05_GET, MUS_SURF;
+# still water: MB_POND_WATER, DEEP_WATER, OCEAN_WATER, CYCLING_ROAD_WATER (MetatileBehavior_IsSurfable's but the fast
+# water, waterfalls and currents).
+setAvatarTransition = 0x0805BDEC
+flagGet = 0x0806E6D0
+surfBadgeFlag = 0x824
+partyHasSurf = 0x0805C83C
+musicChangeTo = 0x08055F48
+musicDefault = 0x08055F1C
+musicCanOverride = 0x08056124
+musSurf = 305
+waterOk = [0x10, 0x12, 0x15, 0x1B]
+surfCrcs = [0x4CFC1D88, 0x07BEBC3A, 0xBB1C390C, 0x61F48CC5, 0x372B3FF7, 0x3618D37F]
 
 # Radical Red v4.1 (CFRU on FireRed rev 0): rev 0's RAM and functions, but CFRU hooks DestroySprite (a jump to its own
 # code: its CRC carries the target), and its map groups grew.
@@ -582,7 +610,7 @@ mapHeader = 0x02036DFC
 drawMetatileAt = 0x0805A8E8
 mapGroups = 0x083526A8
 healLocations = 0x083EEBF8
-landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x17, 0x21, 0x28, 0x2A, 0x2B]
 mapGroupSizes = [5, 130, 65, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 44]
 healLocationSize = 8
 healLocationCount = 20
@@ -632,7 +660,7 @@ drawMetatileAt = 0x0805A8E8
 mapGroups = 0x08B70498
 mapGroupsXor = 0x00B749DE
 healLocations = 0x0881DC78
-landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x17, 0x21, 0x28, 0x2A, 0x2B]
 mapGroupSizes = [6, 123, 60, 109, 13, 7, 13, 12, 6, 8, 26, 12, 9, 2, 16, 4, 1, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 7, 20, 10, 7, 13, 5, 1, 1, 1, 2, 1, 8, 6, 7, 10, 4, 4, 16, 2, 2, 3, 12, 23, 9, 13]
 healLocationSize = 8
 healLocationCount = 17
@@ -657,17 +685,23 @@ healLocations = 0x08740240
 healLocationCount = 21
 noFly = [0x030B]
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_ROCKET_EDITION]
 schema = 'gen3_flight'
 base = 'FLIGHT_FIRERED_REV0'
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x2845A4EB, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_ASH_GRAY]
 schema = 'gen3_flight'
 base = 'FLIGHT_FIRERED_REV0'
 mapGroups = 0x0873E2F4
 mapGroupSizes = [43, 129, 60, 132, 4, 10, 10, 11, 6, 9, 22, 10, 8, 2, 11, 4, 2, 4, 2, 1, 1, 2, 2, 4, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 2, 2, 1]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_ORANGE_ISLANDS]
 schema = 'gen3_flight'
@@ -678,6 +712,8 @@ healLocations = 0x083EEBF8
 healLocationCount = 20
 noFly = [0x030B]
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x2F2C5934, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_GHOST_GREY]
 schema = 'gen3_flight'
@@ -688,6 +724,8 @@ healLocations = 0x089C59C0
 healLocationCount = 25
 noFly = [0x030B]
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_LETS_GO]
 schema = 'gen3_flight'
@@ -698,6 +736,8 @@ healLocations = 0x083EEBF8
 healLocationCount = 20
 noFly = [0x030B]
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x2845A4EB, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_ODYSSEY]
 schema = 'gen3_flight'
@@ -708,6 +748,8 @@ healLocations = 0x083EEBF8
 healLocationCount = 20
 noFly = [0x030B]
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x2845A4EB, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_GAIA]
 schema = 'gen3_flight'
@@ -718,6 +760,8 @@ healLocations = 0x083EEBF8
 healLocationCount = 20
 noFly = []
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x89AD7851, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_AMETHYST]
 schema = 'gen3_flight'
@@ -728,6 +772,8 @@ healLocations = 0x083EEBF8
 healLocationCount = 20
 noFly = []
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC8514894, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_AMETHYST_V141]
 schema = 'gen3_flight'
@@ -741,10 +787,14 @@ codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x9F6107A5, 0xC1C72DBE, 0x9EDE7C
 
 # Amethyst v1.4.3: v1.4.1's, but CFRU hooks the function after MapGridGetMetatileBehaviorAt now (not one flight calls),
 # which falls inside behaviorAt's 32-byte CRC window. Flown headless on the v1.3.0 save (Anthra Town, up and down).
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 [record.FLIGHT_AMETHYST_V143]
 schema = 'gen3_flight'
 base = 'FLIGHT_AMETHYST_V141'
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x9F6107A5, 0xC1C72DBE, 0x4EAAF898, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_SWORD_SHIELD]
 schema = 'gen3_flight'
@@ -755,6 +805,8 @@ healLocations = 0x083EEBF8
 healLocationCount = 20
 noFly = [0x030B]
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x30EA0582, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 [record.FLIGHT_GS_CHRONICLES]
 schema = 'gen3_flight'
@@ -765,6 +817,8 @@ healLocations = 0x08FF1008
 healLocationCount = 21
 noFly = []
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0x77378C6B, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x82667C29, 0x11B905BA, 0x20389A3E]
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
 
 
 [record.FLIGHT_LEAFGREEN_REV0]
@@ -802,13 +856,27 @@ mapHeader = 0x02036DFC
 drawMetatileAt = 0x0805A8E8
 mapGroups = 0x08352688
 healLocations = 0x083EEA34
-landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x17, 0x21, 0x28, 0x2A, 0x2B]
 mapGroupSizes = [5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1]
 healLocationSize = 8
 healLocationCount = 20
 noFly = [0x030B]
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0xE75CED8B, 0x11B905BA, 0x20389A3E]
 drawView = 0x0805A684       # DrawWholeMapView
+# Water (pret's symbols for this build, CRCs off its ROM): SetPlayerAvatarTransitionFlags, FlagGet, PartyHasMonWithSurf,
+# Overworld_ChangeMusicTo, Overworld_ChangeMusicToDefault, Overworld_MusicCanOverrideMapMusic. FLAG_BADGE05_GET, MUS_SURF;
+# still water: MB_POND_WATER, DEEP_WATER, OCEAN_WATER, CYCLING_ROAD_WATER (MetatileBehavior_IsSurfable's but the fast
+# water, waterfalls and currents).
+setAvatarTransition = 0x0805BDEC
+flagGet = 0x0806E6D0
+surfBadgeFlag = 0x824
+partyHasSurf = 0x0805C83C
+musicChangeTo = 0x08055F48
+musicDefault = 0x08055F1C
+musicCanOverride = 0x08056124
+musSurf = 305
+waterOk = [0x10, 0x12, 0x15, 0x1B]
+surfCrcs = [0x4CFC1D88, 0x07BEBC3A, 0x43ED06DD, 0x61F48CC5, 0x372B3FF7, 0x3618D37F]
 
 [record.FLIGHT_LEAFGREEN_REV1]
 schema = 'gen3_flight'
@@ -845,10 +913,24 @@ mapHeader = 0x02036DFC
 drawMetatileAt = 0x0805A8FC
 mapGroups = 0x083526F8
 healLocations = 0x083EEAA4
-landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x21, 0x28, 0x2A, 0x2B]
+landOk = [0x00, 0x02, 0x08, 0x0A, 0x0C, 0x16, 0x17, 0x21, 0x28, 0x2A, 0x2B]
 mapGroupSizes = [5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1]
 healLocationSize = 8
 healLocationCount = 20
 noFly = [0x030B]
 codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x1E5B3B09, 0x11B905BA, 0x20389A3E]
 drawView = 0x0805A698       # DrawWholeMapView
+# Water (pret's symbols for this build, CRCs off its ROM): SetPlayerAvatarTransitionFlags, FlagGet, PartyHasMonWithSurf,
+# Overworld_ChangeMusicTo, Overworld_ChangeMusicToDefault, Overworld_MusicCanOverrideMapMusic. FLAG_BADGE05_GET, MUS_SURF;
+# still water: MB_POND_WATER, DEEP_WATER, OCEAN_WATER, CYCLING_ROAD_WATER (MetatileBehavior_IsSurfable's but the fast
+# water, waterfalls and currents).
+setAvatarTransition = 0x0805BE00
+flagGet = 0x0806E6E4
+surfBadgeFlag = 0x824
+partyHasSurf = 0x0805C850
+musicChangeTo = 0x08055F5C
+musicDefault = 0x08055F30
+musicCanOverride = 0x08056138
+musSurf = 305
+waterOk = [0x10, 0x12, 0x15, 0x1B]
+surfCrcs = [0x4CFC1D88, 0x07BEBC3A, 0xAD989030, 0x61F48CC5, 0x372B3FF7, 0x3618D37F]

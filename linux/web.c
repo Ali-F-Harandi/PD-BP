@@ -1,11 +1,14 @@
 /* The web companion (web.h): a tiny HTTP server in the host that hands the core's companion screen to a browser on the
  * local network. The page is one file and the picture is a BMP (no encoder needed); a phone on the same Wi-Fi opens
- * http://<this PC>:8422/ and sees the companion. It is a second screen: the core draws the companion for the page every
- * frame, whether or not the player has it open in the game, and a tap on the page works that same companion without
- * pressing a game button or changing the PC's picture. The core takes the tap through PD_ENV_WEB_COMPANION, not the
- * frontend pointer. Every path starts with a code made anew each time the server starts (/<code>/...), so only a device
- * that was given the address can read or tap: a web page in some browser on the network can't guess it. Requests name the
- * server by its IP address (a Host that is a name could be a DNS rebinding page), and a tap is a POST. */
+ * http://<this PC>:8422/ and sees the companion in the middle with the game's controls beside it. It is a second
+ * screen: the core draws the companion for the page every frame, whether or not the player has it open in the game, and
+ * a tap on the page works that same companion without pressing a game button or changing the PC's picture. The core
+ * takes the tap through PD_ENV_WEB_COMPANION, not the frontend pointer. The page's buttons go the other way, through
+ * web_game_buttons, into the host's joypad for the running core.
+ * Every path starts with a code made anew each time the server starts (/<code>/...), so only a device that was given
+ * the address can read or tap: a web page in some browser on the network can't guess it. Requests name the server by
+ * its IP address (a Host that is a name could be a DNS rebinding page), and a tap is a POST. This is for a network the
+ * player trusts: it has no password, and any device that can reach the port can tap or press the controls. */
 #ifdef _WIN32
 #define _CRT_RAND_S // rand_s: the system's random numbers
 #endif
@@ -69,10 +72,19 @@ static int frameW, frameH, framePitch, frameFormat;
 static bool frameHave;
 static uint32_t frameAt;
 
-/* Where the page last tapped (0..1 over the companion picture) and whether it is holding. */
+/* Where the page last tapped (0..1 over the companion picture) and whether it is holding. [tapPulse] keeps a press that
+ * went down and up between two frames visible to the core, and [tapSawDown] says the core already had that press. */
 static double tapX = 0.5, tapY = 0.5;
-static bool tapDown;
+static bool tapDown, tapPulse, tapSawDown;
 static uint32_t tapAt;
+
+/* The game buttons the page holds, in libretro's RETRO_DEVICE_ID_JOYPAD_* bit order. [gamePulse] keeps a tap that went
+ * down and up between two frames visible to the core for a moment. */
+static unsigned gameButtons, gamePulse;
+static uint32_t gameAt, pulseAt;
+static int gameDs;
+static int gameFf; // the page's FF button: the host runs the game fast while it is on
+static uint32_t pageAt; // the last request from the page, so a closed tab doesn't leave FF on
 
 static SDL_mutex *web_lock(void) {
   if (!lock)
@@ -87,26 +99,145 @@ static const char PAGE[] =
 "<html><head><meta charset=\"utf-8\">\n"
 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\">\n"
 "<title>PokeDaisy companion</title>\n"
+"<script>try{if('scrollRestoration' in history)history.scrollRestoration='manual';}catch(_){ }</script>\n"
 "<style>\n"
-"html,body{margin:0;height:100%;background:#000;overflow:hidden}\n"
-"#wrap{position:fixed;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center}\n"
-"#v{max-width:100%;max-height:100%;width:auto;height:auto;display:block;image-rendering:pixelated;touch-action:none;background:#000}\n"
+":root{--side:clamp(92px,21vw,268px);--gap:clamp(4px,1.4vmin,16px);--pad:min(100%,clamp(96px,20vw,244px));--face:min(100%,clamp(104px,23vw,264px));--ink:#a9a9a9;--line:rgba(195,195,195,.72);--arw:clamp(5px,1.6vmin,12px)}\n"
+"*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}\n"
+"html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden;overscroll-behavior:none;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);touch-action:none}\n"
+"body{position:relative}\n"
+"#stage{position:absolute;left:0;top:0;width:100%;height:100%;display:grid;grid-template-columns:var(--side) minmax(0,1fr) var(--side);grid-template-rows:auto minmax(0,1fr) auto;align-items:center;justify-items:center;gap:var(--gap);padding:clamp(4px,1.2vmin,16px)}\n"
+".side{grid-row:1 / span 3;display:grid;grid-template-rows:auto minmax(0,1fr);align-items:center;justify-items:center;gap:var(--gap);width:100%;height:100%;align-self:stretch;justify-self:stretch;min-width:0;min-height:0}\n"
+".side.left{grid-column:1}\n"
+".side.right{grid-column:3}\n"
+".padwrap{display:flex;align-items:center;justify-content:center;width:100%;min-height:0}\n"
+".center{display:contents}\n"
+".topbar,.extras{grid-column:2;display:flex;justify-content:center;gap:var(--gap);width:100%;min-width:0}\n"
+".topbar{grid-row:3;max-width:330px}\n"
+".extras{grid-row:1;max-width:300px;gap:clamp(4px,1vmin,10px)}\n"
+".screen{grid-column:2;grid-row:2;width:100%;height:100%;min-height:0;display:flex;align-items:center;justify-content:center;touch-action:none}\n"
+"#v{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;background:#000;touch-action:none;-webkit-touch-callout:none;-webkit-user-drag:none}\n"
+"button.ctl{appearance:none;-webkit-appearance:none;margin:0;padding:0;color:var(--ink);background:rgba(0,0,0,.18);border:1.5px solid var(--line);box-shadow:none;outline:none;font:600 clamp(9px,1.5vmin,15px)/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.05em;text-align:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;cursor:pointer;transition:background .06s,color .06s,border-color .06s}\n"
+"button.ctl:focus-visible{outline:1px solid #fff;outline-offset:2px}\n"
+"button.ctl.on{background:rgba(190,190,190,.32);border-color:#f0f0f0;color:#fff}\n"
+".shoulder{width:min(100%,170px);height:clamp(30px,5.2vmin,50px);border-radius:999px;font-size:clamp(12px,2.2vmin,22px)}\n"
+".pill{height:clamp(26px,4.5vmin,38px);border-radius:999px;padding:0 clamp(4px,1vmin,10px);min-width:0}\n"
+".topbar .pill{flex:1 1 0;max-width:112px}\n"
+".extra{flex:1 1 0;max-width:92px;height:clamp(26px,4.5vmin,38px);border-radius:999px;font-size:clamp(8px,1.4vmin,13px)}\n"
+".dpad,.face{position:relative;aspect-ratio:1;max-width:100%}\n"
+".dpad{width:var(--pad)}\n"
+".face{width:var(--face)}\n"
+".dpad button{position:absolute;width:34%;height:34%;border-radius:7px;font-size:0;background:rgba(0,0,0,.22)}\n"
+".dpad .up{left:33%;top:0;border-bottom:0;border-radius:7px 7px 0 0}\n"
+".dpad .down{left:33%;bottom:0;border-top:0;border-radius:0 0 7px 7px}\n"
+".dpad .left{left:0;top:33%;border-right:0;border-radius:7px 0 0 7px}\n"
+".dpad .right{right:0;top:33%;border-left:0;border-radius:0 7px 7px 0}\n"
+".dpad .hub{position:absolute;left:33%;top:33%;width:34%;height:34%;background:rgba(0,0,0,.3);pointer-events:none}\n"
+".dpad button:before{content:\"\";position:absolute;left:50%;top:50%;width:0;height:0;border-left:var(--arw) solid transparent;border-right:var(--arw) solid transparent;border-bottom:calc(var(--arw)*1.4) solid var(--ink);transform:translate(-50%,-50%)}\n"
+".dpad .down:before{border-bottom:0;border-top:calc(var(--arw)*1.4) solid var(--ink)}\n"
+".dpad .left:before{border-top:var(--arw) solid transparent;border-bottom:var(--arw) solid transparent;border-left:0;border-right:calc(var(--arw)*1.4) solid var(--ink);width:0;height:0}\n"
+".dpad .right:before{border-top:var(--arw) solid transparent;border-bottom:var(--arw) solid transparent;border-right:0;border-left:calc(var(--arw)*1.4) solid var(--ink);width:0;height:0}\n"
+".face button{position:absolute;width:40%;height:40%;border-radius:50%;font-size:clamp(16px,2.8vmin,32px);display:flex;align-items:center;justify-content:center}\n"
+".face .x{display:flex;left:29%;top:0}\n"
+".face .y{display:flex;left:0;top:29%}\n"
+".face .a{display:flex;right:0;top:29%}\n"
+".face .b{display:flex;left:29%;bottom:0}\n"
+"@media (max-width:640px){:root{--gap:4px}.shoulder{height:28px}.pill,.extra{height:24px;font-size:8px}.face button{font-size:clamp(14px,3.4vw,20px)}.topbar .pill{max-width:100px}.extras{max-width:230px}}\n"
+"@media (max-height:430px){:root{--gap:3px}#stage{padding:3px}.shoulder{height:25px;font-size:11px}.pill,.extra{height:21px;font-size:8px}.face button{font-size:clamp(13px,2.2vmin,18px)}.topbar .pill{max-width:94px}.extras{max-width:220px}}\n"
 "</style></head>\n"
 "<body>\n"
-"<div id=\"wrap\"><img id=\"v\" alt=\"PokeDaisy companion\"></div>\n"
+"<div id=\"stage\">\n"
+"  <div class=\"side left\" aria-label=\"Left controls\">\n"
+"    <button class=\"ctl shoulder\" data-bit=\"10\" aria-label=\"L\">L</button>\n"
+"    <div class=\"padwrap\">\n"
+"      <div class=\"dpad\" aria-label=\"D-pad\">\n"
+"        <button class=\"ctl up\" data-bit=\"4\" aria-label=\"Up\"></button>\n"
+"        <button class=\"ctl down\" data-bit=\"5\" aria-label=\"Down\"></button>\n"
+"        <button class=\"ctl left\" data-bit=\"6\" aria-label=\"Left\"></button>\n"
+"        <button class=\"ctl right\" data-bit=\"7\" aria-label=\"Right\"></button>\n"
+"        <span class=\"hub\"></span>\n"
+"      </div>\n"
+"    </div>\n"
+"  </div>\n"
+"  <div class=\"center\">\n"
+"    <div class=\"topbar\">\n"
+"      <button class=\"ctl pill\" data-bit=\"2\" aria-label=\"Select\">SELECT</button>\n"
+"      <button class=\"ctl pill\" data-bit=\"3\" aria-label=\"Start\">START</button>\n"
+"    </div>\n"
+"    <div class=\"screen\"><img id=\"v\" alt=\"PokeDaisy companion\" draggable=\"false\"></div>\n"
+"    <div class=\"extras\">\n"
+"      <button class=\"ctl extra\" data-action=\"ff\" aria-label=\"Fast forward\">FF</button>\n"
+"      <button class=\"ctl extra\" data-action=\"menu\" aria-label=\"Quick menu\">MENU</button>\n"
+"      <button class=\"ctl extra\" data-action=\"zoom\" aria-label=\"Zoom\">ZOOM</button>\n"
+"    </div>\n"
+"  </div>\n"
+"  <div class=\"side right\" aria-label=\"Right controls\">\n"
+"    <button class=\"ctl shoulder\" data-bit=\"11\" aria-label=\"R\">R</button>\n"
+"    <div class=\"padwrap\">\n"
+"      <div class=\"face\" aria-label=\"Face buttons\">\n"
+"        <button class=\"ctl x\" data-bit=\"9\" aria-label=\"X\">X</button>\n"
+"        <button class=\"ctl y\" data-bit=\"1\" aria-label=\"Y\">Y</button>\n"
+"        <button class=\"ctl a\" data-bit=\"8\" aria-label=\"A\">A</button>\n"
+"        <button class=\"ctl b\" data-bit=\"0\" aria-label=\"B\">B</button>\n"
+"      </div>\n"
+"    </div>\n"
+"  </div>\n"
+"</div>\n"
 "<script>\n"
-"var img=document.getElementById('v'),busy=false;\n"
+"// A home-screen app can restore the page a little scrolled, while fixed controls look unmoved;\n"
+"// iOS then hit-tests them lower than they are drawn. Keep the page at zero and anchor the stage\n"
+"// to the visual viewport, so drawing and touch always share one origin.\n"
+"var stage=document.getElementById('stage');\n"
+"function fixScroll(){try{window.scrollTo(0,0);}catch(_){ }document.documentElement.scrollTop=0;document.body.scrollTop=0;}\n"
+"function fitStage(){var v=window.visualViewport;if(!v)return;stage.style.left=(v.pageLeft!==undefined?v.pageLeft:window.scrollX+v.offsetLeft)+'px';stage.style.top=(v.pageTop!==undefined?v.pageTop:window.scrollY+v.offsetTop)+'px';stage.style.width=v.width+'px';stage.style.height=v.height+'px';}\n"
+"function fitView(){fixScroll();fitStage();}\n"
+"fitView();\n"
+"addEventListener('load',fitView);addEventListener('pageshow',fitView);addEventListener('resize',fitView);addEventListener('scroll',fitStage,{passive:true});\n"
+"addEventListener('orientationchange',function(){setTimeout(fitView,150);});\n"
+"document.addEventListener('visibilitychange',function(){if(!document.hidden)fitView();});\n"
+"if(window.visualViewport){visualViewport.addEventListener('resize',fitView);visualViewport.addEventListener('scroll',fitStage);}\n"
+"setTimeout(fitView,250);\n"
+"var img=document.getElementById('v'),surface=document.querySelector('.screen'),busy=false;\n"
 "function grab(){if(busy)return;busy=true;img.src='frame.bmp?t='+Date.now();}\n"
 "img.onload=function(){busy=false;setTimeout(grab,60);};\n"
 "img.onerror=function(){busy=false;setTimeout(grab,1000);};\n"
 "grab();\n"
-"var down=false,last=0;\n"
-"function at(e){var r=img.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];}\n"
-"function tap(x,y,d){var u='tap?x='+x.toFixed(4)+'&y='+y.toFixed(4)+'&d='+(d?1:0);fetch(u,{method:'POST',keepalive:true}).catch(function(){});}\n"
-"img.addEventListener('pointerdown',function(e){e.preventDefault();down=true;if(img.setPointerCapture){try{img.setPointerCapture(e.pointerId);}catch(_){}}var p=at(e);tap(p[0],p[1],1);});\n"
-"img.addEventListener('pointermove',function(e){if(!down)return;e.preventDefault();var n=Date.now();if(n-last<40)return;last=n;var p=at(e);tap(p[0],p[1],1);});\n"
-"function up(e){if(!down)return;down=false;var p=at(e);tap(p[0],p[1],0);}\n"
-"img.addEventListener('pointerup',up);img.addEventListener('pointercancel',up);\n"
+"var tapHeld=false,tapLast=0;\n"
+"function at(e){var r=img.getBoundingClientRect(),nw=img.naturalWidth||341,nh=img.naturalHeight||256,s=Math.min(r.width/nw,r.height/nh),w=nw*s,h=nh*s,x=(e.clientX-(r.left+(r.width-w)/2))/w,y=(e.clientY-(r.top+(r.height-h)/2))/h;return [Math.max(0,Math.min(0.9999,x)),Math.max(0,Math.min(0.9999,y)),x>=0&&x<=1&&y>=0&&y<=1];}\n"
+"function tap(x,y,d){fetch('tap?x='+x.toFixed(4)+'&y='+y.toFixed(4)+'&d='+(d?1:0),{method:'POST',cache:'no-store',keepalive:true}).catch(function(){});}\n"
+"// The touch surface is the screen box, not the <img>: the image is swapped about 30 times a second, and a pointer\n"
+"// capture on a replaced image can be lost mid-drag (the tab bar then never sees the tap).\n"
+"surface.addEventListener('pointerdown',function(e){if(e.pointerType==='mouse'&&e.button!==0)return;var p=at(e);if(!p[2])return;e.preventDefault();tapHeld=true;tapLast=Date.now();if(surface.setPointerCapture)try{surface.setPointerCapture(e.pointerId);}catch(_){ }tap(p[0],p[1],1);});\n"
+"surface.addEventListener('pointermove',function(e){if(!tapHeld)return;e.preventDefault();var n=Date.now();if(n-tapLast<40)return;tapLast=n;var p=at(e);if(p[2])tap(p[0],p[1],1);});\n"
+"function tapUp(e){if(!tapHeld)return;tapHeld=false;var p=at(e);tap(p[0],p[1],0);}\n"
+"surface.addEventListener('pointerup',tapUp);surface.addEventListener('pointercancel',tapUp);\n"
+"// A pointer iOS cancels outside the screen must still let the press go.\n"
+"window.addEventListener('pointerup',tapUp,true);window.addEventListener('pointercancel',tapUp,true);\n"
+"var pads=[].slice.call(document.querySelectorAll('button[data-bit]')),acts=[].slice.call(document.querySelectorAll('button[data-action]')),held=Object.create(null),sent=-1,ffOn=false,ffAt=0;\n"
+"var ffBtn=document.querySelector('[data-action=ff]');\n"
+"function mask(){var m=0,k;for(k in held)m|=1<<held[k];return m;}\n"
+"function paint(){var m=mask();pads.forEach(function(b){b.classList.toggle('on',!!(m&(1<<(+b.dataset.bit))));});}\n"
+"function send(){var m=mask();if(m===sent)return;sent=m;fetch('input?b='+m,{method:'POST',cache:'no-store',keepalive:true}).catch(function(){});}\n"
+"function setFf(v,fromPoll){if(fromPoll&&Date.now()-ffAt<1500)return;ffOn=!!v;if(ffBtn)ffBtn.classList.toggle('on',ffOn);}\n"
+"function flash(b){b.classList.add('on');setTimeout(function(){if(b!==ffBtn||!ffOn)b.classList.remove('on');},140);}\n"
+"function action(name,b){if(name==='ff'){setFf(!ffOn);ffAt=Date.now();fetch('action?a=ff&on='+(ffOn?1:0),{method:'POST',cache:'no-store',keepalive:true}).catch(function(){});return;}flash(b);fetch('action?a='+name,{method:'POST',cache:'no-store',keepalive:true}).catch(function(){});}\n"
+"function down(e){if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();held[e.pointerId]=+this.dataset.bit;if(this.setPointerCapture)try{this.setPointerCapture(e.pointerId);}catch(_){ }paint();send();}\n"
+"function up(e){if(e.pointerId in held){delete held[e.pointerId];paint();send();}}\n"
+"pads.forEach(function(b){b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);b.addEventListener('contextmenu',function(e){e.preventDefault();});});\n"
+"acts.forEach(function(b){b.addEventListener('pointerdown',function(e){if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();if(b.setPointerCapture)try{b.setPointerCapture(e.pointerId);}catch(_){ }action(b.dataset.action,b);});b.addEventListener('contextmenu',function(e){e.preventDefault();});});\n"
+"// A pointer that iOS cancels outside the button must still let go, or the button stays held.\n"
+"window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);\n"
+"document.addEventListener('selectstart',function(e){e.preventDefault();});\n"
+"document.addEventListener('dragstart',function(e){e.preventDefault();});\n"
+"document.addEventListener('contextmenu',function(e){e.preventDefault();});\n"
+"function release(){held=Object.create(null);paint();send();if(tapHeld){tapHeld=false;fetch('tap?d=0',{method:'POST',cache:'no-store',keepalive:true}).catch(function(){});}}\n"
+"window.addEventListener('blur',release);\n"
+"window.addEventListener('pagehide',function(){release();if(ffOn){ffOn=false;fetch('action?a=ff&on=0',{method:'POST',cache:'no-store',keepalive:true}).catch(function(){});}});\n"
+"document.addEventListener('visibilitychange',function(){if(document.hidden)release();});\n"
+"setInterval(function(){if(mask()){sent=-1;send();}},1200);\n"
+"var ds=false;\n"
+"function poll(){fetch('status',{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){var l=t.split(String.fromCharCode(10)),on=false,ff=false;for(var i=0;i<l.length;i++){if(l[i].indexOf('ds ')==0)on=l[i].substring(3).trim()==='1';else if(l[i].indexOf('ff ')==0)ff=l[i].substring(3).trim()==='1';}if(on!==ds){ds=on;document.body.classList.toggle('ds',ds);}setFf(ff,true);}).catch(function(){});}\n"
+"poll();setInterval(poll,2000);\n"
+"send();\n"
 "</script>\n"
 "</body></html>\n";
 
@@ -340,11 +471,17 @@ static void handle_request(pd_sock c) {
     return;
   }
   memmove(path, path + 1 + CODE_LEN, strlen(path + 1 + CODE_LEN) + 1);
-  if (post != !strcmp(path, "/tap")) { // a tap is a POST, nothing else is
+  // Whatever drives the game (a tap, the buttons, FF / MENU / ZOOM) is a POST, nothing else is: a prefetch or a page
+  // from history can't press anything.
+  const bool drives = !strcmp(path, "/tap") || !strcmp(path, "/input") || !strcmp(path, "/action");
+  if (post != drives) {
     static const char denied[] = "Wrong method\n";
     reply(c, 405, "text/plain", denied, sizeof denied - 1);
     return;
   }
+  SDL_LockMutex(web_lock());
+  pageAt = SDL_GetTicks();
+  SDL_UnlockMutex(lock);
 
   if (!strcmp(path, "/") || !strcmp(path, "/index.html")) {
     reply(c, 200, "text/html; charset=utf-8", PAGE, sizeof PAGE - 1);
@@ -372,8 +509,10 @@ static void handle_request(pd_sock c) {
   }
   if (!strcmp(path, "/tap")) {
     char buf[32];
+    SDL_LockMutex(web_lock());
     double x = tapX, y = tapY;
     int d = tapDown ? 1 : 0;
+    SDL_UnlockMutex(lock);
     if (query_value(query ? query : "", "x", buf, sizeof buf))
       x = atof(buf);
     if (query_value(query ? query : "", "y", buf, sizeof buf))
@@ -393,7 +532,65 @@ static void handle_request(pd_sock c) {
     if (y > 1)
       y = 1;
     SDL_LockMutex(web_lock());
-    tapX = x, tapY = y, tapDown = d != 0, tapAt = SDL_GetTicks();
+    const bool wasDown = tapDown;
+    tapX = x, tapY = y, tapAt = SDL_GetTicks();
+    if (d) {
+      if (!wasDown) {
+        tapPulse = false;
+        tapSawDown = false;
+      }
+      tapDown = true;
+    } else {
+      tapDown = false;
+      if (wasDown && !tapSawDown)
+        tapPulse = true; // a tap that began and ended between two frames must still run
+      tapSawDown = false;
+    }
+    SDL_UnlockMutex(lock);
+    reply(c, 204, "text/plain", NULL, 0);
+    return;
+  }
+  if (!strcmp(path, "/input")) {
+    char buf[32];
+    unsigned bits = 0;
+    if (query_value(query ? query : "", "b", buf, sizeof buf)) {
+      long v = strtol(buf, NULL, 10);
+      if (v > 0)
+        bits = (unsigned)v & 0xFFF; // B, Y, SELECT, START, UP, DOWN, LEFT, RIGHT, A, X, L, R
+    }
+    uint32_t now = SDL_GetTicks();
+    SDL_LockMutex(web_lock());
+    unsigned added = bits & ~gameButtons;
+    gameButtons = bits;
+    gameAt = now;
+    if (added) {
+      gamePulse |= added;
+      pulseAt = now;
+    }
+    SDL_UnlockMutex(lock);
+    reply(c, 204, "text/plain", NULL, 0);
+    return;
+  }
+  if (!strcmp(path, "/action")) {
+    char what[16], buf[16];
+    what[0] = 0;
+    query_value(query ? query : "", "a", what, sizeof what);
+    uint32_t now = SDL_GetTicks();
+    SDL_LockMutex(web_lock());
+    if (!strcmp(what, "ff")) {
+      int on = gameFf;
+      if (query_value(query ? query : "", "on", buf, sizeof buf))
+        on = atoi(buf) != 0;
+      else
+        on = !gameFf;
+      gameFf = on ? 1 : 0;
+    } else if (!strcmp(what, "menu")) {
+      gamePulse |= 1u << 14; // L3, the quick menu's button in the cores
+      pulseAt = now;
+    } else if (!strcmp(what, "zoom")) {
+      gamePulse |= 1u << 15; // R3, the cores' ZOOM step
+      pulseAt = now;
+    }
     SDL_UnlockMutex(lock);
     reply(c, 204, "text/plain", NULL, 0);
     return;
@@ -405,8 +602,8 @@ static void handle_request(pd_sock c) {
     unsigned char *src = frame_copy(&w, &h, &pitch, &format);
     free(src);
     SDL_LockMutex(web_lock());
-    int n = snprintf(body, sizeof body, "running %d\nframe %dx%d format %d\npointer %.3f %.3f down %d\nurl %s\n",
-                     running, w, h, format, tapX, tapY, tapDown ? 1 : 0, url);
+    int n = snprintf(body, sizeof body, "running %d\nframe %dx%d format %d\npointer %.3f %.3f down %d\nds %d\nbuttons %u\nff %d\nurl %s\n",
+                     running, w, h, format, tapX, tapY, tapDown ? 1 : 0, gameDs, gameButtons, gameFf, url);
     SDL_UnlockMutex(lock);
     if (n > 0)
       reply(c, 200, "text/plain; charset=utf-8", body, (size_t)n);
@@ -576,6 +773,11 @@ void web_stop(void) {
     SDL_WaitThread(server, NULL);
     server = NULL;
   }
+  SDL_LockMutex(web_lock());
+  gameButtons = gamePulse = 0;
+  tapPulse = tapSawDown = false;
+  gameFf = 0;
+  SDL_UnlockMutex(lock);
 #ifdef _WIN32
   WSACleanup();
 #endif
@@ -621,16 +823,55 @@ void web_touch(int *x, int *y, int *down) {
   SDL_LockMutex(web_lock());
   if (tapDown && SDL_GetTicks() - tapAt > 5000)
     tapDown = false; // the page went away mid-press
-  int fx = (int)(tapX * 65535.0 + 0.5), fy = (int)(tapY * 65535.0 + 0.5);
-  *x = fx < 0 ? 0 : fx > 65535 ? 65535 : fx;
-  *y = fy < 0 ? 0 : fy > 65535 ? 65535 : fy;
-  *down = tapDown;
+  if (tapDown)
+    tapSawDown = true;
+  const bool pulse = !tapDown && tapPulse;
+  if (pulse) {
+    tapPulse = false;
+    tapSawDown = true;
+  }
+  // 65534, not 65535: the cores multiply by their width and divide by 65535, so the far edge must stay inside it.
+  int fx = (int)(tapX * 65534.0 + 0.5), fy = (int)(tapY * 65534.0 + 0.5);
+  *x = fx < 0 ? 0 : fx > 65534 ? 65534 : fx;
+  *y = fy < 0 ? 0 : fy > 65534 ? 65534 : fy;
+  *down = tapDown || pulse;
   SDL_UnlockMutex(lock);
+}
+
+unsigned web_game_buttons(void) {
+  SDL_LockMutex(web_lock());
+  uint32_t now = SDL_GetTicks();
+  if (gameButtons && now - gameAt > 5000)
+    gameButtons = 0; // the page went away while a button was held
+  if (gamePulse && now - pulseAt > 50)
+    gamePulse = 0;
+  unsigned buttons = gameButtons | gamePulse;
+  SDL_UnlockMutex(lock);
+  return buttons;
+}
+
+void web_set_game(int ds) {
+  SDL_LockMutex(web_lock());
+  gameDs = ds ? 1 : 0;
+  SDL_UnlockMutex(lock);
+}
+
+bool web_ff_on(void) {
+  SDL_LockMutex(web_lock());
+  if (gameFf && SDL_GetTicks() - pageAt > 10000)
+    gameFf = 0; // the page went away: don't leave the game running fast
+  bool on = gameFf != 0;
+  SDL_UnlockMutex(lock);
+  return on;
 }
 
 void web_clear_frame(void) {
   SDL_LockMutex(web_lock());
   frameHave = false;
   tapDown = false;
+  tapPulse = tapSawDown = false;
+  gameButtons = gamePulse = 0;
+  gameDs = 0;
+  gameFf = 0;
   SDL_UnlockMutex(lock);
 }

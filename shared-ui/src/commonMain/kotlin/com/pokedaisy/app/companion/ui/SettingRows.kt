@@ -81,6 +81,9 @@ class SettingRow(
     /** The same row with another [subtitle] (SETTINGS FOR's "Set for this game only"). */
     fun withSubtitle(subtitle: String?) = SettingRow(label, value, badge, header, enabled, labelBadge, labelIcon, iconPixels,
         subtitle, keywords, opensPage, featured, slider, labelWeight, setting, requiresGameSupport, alwaysSubtitle, onClick)
+    /** The same row with another [labelBadge] (a host's own NEW date: CompanionSettings.rowBadge). */
+    fun withLabelBadge(labelBadge: String?) = SettingRow(label, value, badge, header, enabled, labelBadge, labelIcon, iconPixels,
+        subtitle, keywords, opensPage, featured, slider, labelWeight, setting, requiresGameSupport, alwaysSubtitle, onClick)
 }
 
 /**
@@ -123,7 +126,7 @@ val FLAGGED_SETTING_KEYWORDS: Map<String, String> = mapOf(
     "RELAY ONLY" to "co-op coop privacy hide ip address relay only",
     "PLAY TOGETHER ONLY" to "co-op coop lock together story wait partner both players new game only",
     // CLOUD SYNC (FeatureFlags.cloudSync): to SETTING_KEYWORDS with docs/manual-drafts/cloud-sync.md when the flag goes.
-    "CLOUD SYNC" to "cloud sync backup online saves another device phone google account login sign in drive friends trade settings",
+    "CLOUD SYNC" to "cloud sync backup online saves another device phone google account login sign in drive friends trade settings retroachievements achievements trophies",
 )
 
 /**
@@ -164,10 +167,15 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "ASPECT" to "stretch ratio fullscreen full screen size scale 3:2 wide widescreen 16:9 expand zoom",
     "ZOOM" to "expand wide zoom out see further map farther camera distance no right stick r3 touch",
     "AUTO ZOOM IN" to "expand wide zoom close-up closeup dialogue conversation sign menu text box pull in automatic",
+    "AUTO ZOOM: TEXT / SIGNS" to "auto zoom in expand wide close-up closeup dialogue conversation sign text box start menu pull in keep zoom no expand original automatic",
+    "AUTO ZOOM: FULL MENUS" to "auto zoom in expand wide menu menus party bag pokedex trainer card pull in keep zoom no expand original automatic",
+    "AUTO ZOOM: BATTLES" to "auto zoom in expand wide battle battles fight transition pull in keep zoom no expand original automatic",
+    "AUTO ZOOM: TITLE / OTHER" to "auto zoom in expand wide title screen other screens pull in keep zoom no expand original automatic",
     "EXPAND MENUS" to "expand wide menu menus bag pokedex trainer card black bars stripes edges glitch",
     "DS TOUCH SCREEN" to "bottom screen touch screen stretch fill full fullscreen bar black bar companion button game screen dual screen thor nintendo ds",
     "DS CORE" to "emulator core engine melonds dsperate bananads banana bananaos weak slow slower old cheap low end budget performance speed faster lag laggy stutter 32-bit 32bit armv7 tablet retroid pocket duo lite anbernic rg ds nintendo ds heartgold soulsilver platinum black white",
     "DS CPU BOOST" to "overclock cpu clock speed boost faster lag slowdown slow stutter stuttering smooth smoother frame rate fps 30fps 60fps choppy laggy nintendo ds heartgold soulsilver platinum black white",
+    "3DS RESOLUTION" to "internal resolution upscale upscaling scale scaling hd sharp sharper crisp blurry jaggies slow lag performance speed 2x 3x 4x 5x nintendo 3ds citra azahar x y omega ruby alpha sapphire sun moon",
     "DS RESOLUTION" to "internal resolution upscale upscaling scale scaling hd high definition sharp sharper crisp 3d render renderer gpu opengl 2x 4x 6x 8x jaggies jagged blurry nintendo ds platinum heartgold soulsilver",
     "DS LAYOUT" to "screen layout screens dual screen two screens bottom screen touch screen touchscreen side by side stacked vertical hybrid picture in picture pip large small single screen one screen floating window popup nintendo ds heartgold soulsilver",
     "SHADERS" to "filter lcd crt scanlines grid gba colors color correction effects screen look smoothing xbr xbrz scalefx upscale hd edges unlit pixel transparency backlight",
@@ -201,7 +209,7 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "HIDDEN GAMES" to "hide unhide library show",
     "CHEATS" to "gameshark action replay codebreaker codes",
     "RetroAchievements" to "achievements cheevos ra login account trophies",
-    "LANGUAGE" to "language translation locale english japanese french german italian spanish portuguese português brazil brasil portugal idioma korean 한국어 언어",
+    "LANGUAGE" to "language translation locale english japanese french german italian spanish portuguese português brazil brasil portugal idioma korean 한국어 언어 chinese 中文 简体中文 zh",
     "VERSION" to "update upgrade check release about",
     "BETA UPDATES" to "beta test testing tester pre-release prerelease release candidate rc early preview unstable update channel discord",
     "CRASH REPORTS" to "crash report bug crashlytics privacy diagnostics send",
@@ -211,10 +219,14 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "RESET THIS GAME" to "per game reset game settings overrides back to all games",
     "SETTINGS FILE" to "export import backup restore transfer move new device phone reinstall settings file json copy",
     "SAVE STATES" to "states folder screenshots pictures thumbnails by game slots resume move sd card",
+    "3DS DATA" to "3ds folder saves azahar citra sd card sdmc nand main file share move pkforge storage android data",
     "TAB BAR" to "tabs layout bar order",
     "HOME TAB" to "home dashboard overview shortcuts cards widgets start page",
     "BATTLE HINTS" to "suggestions recommendations best move tips",
     "MAP OPENS ON" to "area map region map town map cave map building map default start first",
+    "MAP ITEMS" to "item ball hidden item marker area map dots spoiler",
+    "ONE-TAP MOVES" to "one tap moves one-tap onetap fast moves quick moves battle cockpit skip fight",
+    "BATTLE COACH" to "coach advice plan who moves first speed threat damage turn result ko first switch foe card battle cockpit",
     "BATTLE STYLE" to "battle screen look theme gen 4 gen 5 platinum black white buttons design",
     "BATTLE INFO" to "hide battle info suggestions ratings effectiveness buttons only clean",
     "ACHIEVEMENT POPUPS" to "retroachievements cheevos achievements notifications notices popup unlock fanfare sound quiet hide",
@@ -260,8 +272,11 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "ITEM POPUPS" to "item popup obtained got received pickup found item gain toast notice card notification bag new item",
     "LAST BALL" to "last ball throw ball catch quick ball button one tap poke ball pokeball great ultra repeat throw again catching capture",
     "BOSS RETRY" to "boss retry try again redo rematch lost loss black out blackout white out whiteout gym leader trainer battle restart undo",
+    "UNDO TURN" to "undo turn take back rewind redo misclick mistake wrong move go back previous turn battle",
     "LOW HP BEEP" to "low hp beep beeping alarm sound health red annoying noise mute silence",
     "FIELD POISON" to "field poison overworld walking damage poisoned steps faint hurt outside battle",
+    "GAME CLOCK" to "clock time day night morning rtc time of day evolution berries hour change time",
+    "SEASON" to "season spring summer autumn fall winter month deerling sawsbuck",
     "DESCRIPTIONS" to "descriptions subtitles explanations help text grey line under setting compact clean shorter list",
     "GROUP TABS" to "group tabs side buttons rail categories left column sections hide tabs wider list",
     "LEVEL CAP" to "level cap max level limit hard mode harder overlevel over leveled gym leader boss ace stop exp",
@@ -291,15 +306,15 @@ val SETTINGS_GROUPS: List<Pair<String, List<String>>> = listOf(
     "FF / SPEED" to emptyList(),
     "SOUND" to emptyList(),
     "GAMEPLAY" to listOf(QOL_PAGE, "FLY STYLE", "FLIGHT AREA", "NUZLOCKE", "CHEATS"),
-    "GAME SCREEN" to listOf("ASPECT", "SIDE BARS", "ZOOM", "AUTO ZOOM IN", "EXPAND MENUS", "LOOK AROUND", "DISPLAY OPTIONS", "FPS / CPU"),
+    "GAME SCREEN" to listOf("ASPECT", "SIDE BARS", "ZOOM", "AUTO ZOOM IN", "AUTO ZOOM: TEXT / SIGNS", "AUTO ZOOM: FULL MENUS", "AUTO ZOOM: BATTLES", "AUTO ZOOM: TITLE / OTHER", "EXPAND MENUS", "LOOK AROUND", "DISPLAY OPTIONS", "FPS / CPU"),
     "ON THE GAME" to listOf("HUD", "BATTLE BUTTONS", "HIDE BATTLE MENU"),
     "SCREENS" to listOf("COMPANION VIEW", "COMPANION BUTTON", "SWAP SCREENS", "SINGLE SCREEN", "FOLD LAYOUT", "TABLETOP CONTROLS"),
-    "DS" to listOf("DS LAYOUT", "DS TOUCH SCREEN", "DS RESOLUTION", "DS CPU BOOST", "DS CORE"),
+    "DS" to listOf("DS LAYOUT", "DS TOUCH SCREEN", "DS RESOLUTION", "3DS RESOLUTION", "DS CPU BOOST", "DS CORE"),
     "LOOK" to listOf("CUSTOMIZE", "VIEW", "THEME", "IN GAME", "DARK MODE", "FONT TYPE", "FONT SIZE", "MY LOOK", "MENU BAR", "MENU BAR SIZE", "COMPANION BACKGROUND"),
     "BATTLE" to listOf(
-        "BATTLE INFO", "BATTLE HINTS", "BATTLE VIEW", "BATTLE STYLE", "ONE-TAP MOVES", "LAST BALL", "FOE IVS", "BATTLE FOCUS",
+        "BATTLE INFO", "BATTLE HINTS", "BATTLE VIEW", "BATTLE STYLE", "ONE-TAP MOVES", "BATTLE COACH", "LAST BALL", "FOE IVS", "BATTLE FOCUS",
     ),
-    "COMPANION" to listOf(BATTLE_PAGE, "SPOILERS", "TAB BAR", "HOME TAB", "MAP OPENS ON", "CLICK SOUND", "POKéMON PICTURES", "ITEM POPUPS", "TWEAKS"),
+    "COMPANION" to listOf(BATTLE_PAGE, "SPOILERS", "TAB BAR", "HOME TAB", "MAP OPENS ON", "MAP ITEMS", "CLICK SOUND", "POKéMON PICTURES", "ITEM POPUPS", "TWEAKS"),
     "ACHIEVEMENTS" to listOf("RetroAchievements", "CHALLENGE ICONS", "ACHIEVEMENT POPUPS", "PROGRESS POPUPS", "RAOfflineProxy"),
     "LIBRARY" to emptyList(),
     "CONTROLS" to emptyList(),
@@ -312,14 +327,14 @@ const val BATTLE_PAGE = "BATTLE"
 const val QOL_PAGE = "QUALITY OF LIFE"
 val SETTINGS_PAGES: Map<String, List<String>> = mapOf(
     BATTLE_PAGE to listOf(
-        "BATTLE INFO", "BATTLE HINTS", "BATTLE VIEW", "BATTLE STYLE", "ONE-TAP MOVES", "LAST BALL", "FOE IVS", "BATTLE FOCUS",
+        "BATTLE INFO", "BATTLE HINTS", "BATTLE VIEW", "BATTLE STYLE", "ONE-TAP MOVES", "BATTLE COACH", "LAST BALL", "FOE IVS", "BATTLE FOCUS",
     ),
     // GAMEPLAY's helpers (the user's call, 2026-11-22: a page of their own, not a long run of switches on HOME). A new
     // helper of that kind goes here.
     QOL_PAGE to listOf(
         "WILD ENCOUNTERS", "INSTANT TEXT", "AUTO-RUN", "RUN INDOORS", "AUTO REFILL", "REUSABLE TMS", "NO HMS NEEDED",
-        "EXP SHARE", "LEVEL CAP", "LEVEL UP ALL", "TRADE EVOS", "QUICK HATCH", "WILD PIN", "OTHER VERSION", "SHINY ODDS", "SHINY ALERT", "BOSS RETRY", "LOW HP BEEP",
-        "FIELD POISON",
+        "EXP SHARE", "LEVEL CAP", "LEVEL UP ALL", "TRADE EVOS", "QUICK HATCH", "WILD PIN", "OTHER VERSION", "SHINY ODDS", "SHINY ALERT", "BOSS RETRY", "UNDO TURN", "LOW HP BEEP",
+        "FIELD POISON", "GAME CLOCK", "SEASON",
     ),
 )
 
@@ -336,6 +351,7 @@ val SETTINGS_TABS: Map<String, String> = mapOf(
 /** A QUALITY OF LIFE row's value with its helper not in use (the game's own way); anything else counts as on. The rest: OFF. */
 val QOL_UNUSED = mapOf(
     "WILD ENCOUNTERS" to "ON", "LOW HP BEEP" to "ON", "FIELD POISON" to "ON", "SHINY ODDS" to "NORMAL",
+    "GAME CLOCK" to "REAL", "SEASON" to "REAL",
 )
 
 /** QUALITY OF LIFE rows never counted as on: WILD PIN's switch only shows or hides the PINs (ON or OFF, the game plays its
@@ -1024,6 +1040,13 @@ fun mapOpensOnRow(pick: () -> Unit): SettingRow = SettingRow(
     labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.MAP_OPENS_ON),
 ) { pick() }
 
+/** COMPANION > MAP ITEMS, on both screens ([AreaMapChoice.items]): ON shows the item balls and hidden items on the AREA map
+ *  and the HUD's minimap; a tap flips it, then [changed] redraws the list. */
+fun mapItemsRow(changed: () -> Unit): SettingRow = SettingRow(
+    tk("MAP ITEMS"), if (AreaMapChoice.items) tk("ON") else tk("OFF"), subtitle = "Item balls and hidden items on the AREA map",
+    labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.MAP_ITEMS),
+) { AreaMapChoice.pickItems(!AreaMapChoice.items); changed() }
+
 /** APP > TIPS, on both screens ([com.pokedaisy.app.companion.FeatureTips]): now and then a card about a feature the
  *  player hasn't found yet. */
 fun tipsRow(on: Boolean, badge: String? = null, set: (Boolean) -> Unit): SettingRow = SettingRow(
@@ -1040,7 +1063,7 @@ fun viewRow(changed: () -> Unit): SettingRow {
     // A 3DS game keeps its own smooth look whatever the view: say so where it's up.
     val ownLook = OptionColors.inGame && CompanionSkins.gameSkin.smooth
     return SettingRow(
-        tk("VIEW"), views.current.label,
+        tk("VIEW"), views.current.label, setting = com.pokedaisy.app.companion.SharedSetting.VIEW,
         labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.APP_VIEW),
         subtitle = if (ownLook) "This game keeps its own look (IN GAME)" else "The pixel look, or a smooth modern one",
     ) {
@@ -1056,7 +1079,7 @@ fun viewRow(changed: () -> Unit): SettingRow {
  * either way. [changed] redraws the page.
  */
 fun inGameRow(changed: () -> Unit): SettingRow = SettingRow(
-    tk("IN GAME"), if (CompanionSkins.enabled) tk("GAME COLORS") else tk("MY THEME"),
+    tk("IN GAME"), if (CompanionSkins.enabled) tk("GAME COLORS") else tk("MY THEME"), setting = com.pokedaisy.app.companion.SharedSetting.IN_GAME,
     labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.GAME_LOOK),
     subtitle = "The game's colors while you play, or your theme",
 ) { CompanionSkins.change(!CompanionSkins.enabled); changed() }

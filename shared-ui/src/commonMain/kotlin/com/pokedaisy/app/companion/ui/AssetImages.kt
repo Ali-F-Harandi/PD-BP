@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.ui
 
+import com.pokedaisy.app.companion.data.Gen3BallArt
 import com.pokedaisy.app.companion.data.LockedMap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Image
@@ -168,12 +169,13 @@ fun ItemIcon(
 ) {
     // Starts from an already-decoded icon, like SpeciesIcon.
     var bitmap by remember(asset) {
-        val id = asset?.takeUnless { it.startsWith("items-unbound/") }?.substringAfterLast('/')?.substringBefore('.')?.toIntOrNull()
+        val id = asset?.takeUnless { it.startsWith("items-unbound/") || it.startsWith(Gen3BallArt.DIR + "/") }?.substringAfterLast('/')?.substringBefore('.')?.toIntOrNull()
         mutableStateOf(id?.let { DecompIconSource.peekItem(it)?.imageBitmap() })
     }
     val gen = rememberIconGeneration()
     LaunchedEffect(asset, gen) {
-        val id = asset?.substringAfterLast('/')?.substringBefore('.')?.toIntOrNull()
+        // A Gen 3 ball (Gen3BallArt) is RomArt's file, never the bag's icon table.
+        val id = asset?.takeUnless { it.startsWith(Gen3BallArt.DIR + "/") }?.substringAfterLast('/')?.substringBefore('.')?.toIntOrNull()
         val loaded = when {
             asset == null -> null
             // Unbound item icons aren't bundled - pull them live from the game.

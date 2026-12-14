@@ -317,11 +317,15 @@ object ScreenShaders {
      * source: its own `#version` (ScaleFX's desktop 130) swapped for ES's, the stage defined, a default
      * float precision (the files lean on desktop GL's), and xBR's three `delta` globals made const - GLSL
      * ES wants constant initializers at global scope, desktop GL doesn't. `#pragma parameter`s keep their
-     * defaults (PARAMETER_UNIFORM stays undefined).
+     * defaults (PARAMETER_UNIFORM stays undefined), so their lines are blanked: a double quote isn't in GLSL
+     * ES's character set, and Mali's compiler refuses it even there (a GammaOS T770's crash report,
+     * 2026-12-05: xBR and ScaleFX never built). The licences' quotes in comments go the same way.
      */
     fun smoothingSource(source: String, stage: String): String =
         "#version 300 es\n#define $stage\nprecision highp float;\nprecision highp int;\n" +
             source.replace(Regex("^\\s*#version[^\\n]*\\n"), "")
+                .replace(Regex("^[ \\t]*(//)?[ \\t]*#pragma parameter[^\\n]*", RegexOption.MULTILINE), "")
+                .replace('"', '\'')
                 .replace(Regex("^vec4 (delta\\w*)\\s*=", RegexOption.MULTILINE), "const vec4 $1 =")
 
 }

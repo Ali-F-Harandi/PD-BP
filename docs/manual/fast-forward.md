@@ -18,7 +18,7 @@ There are three ways, and you can mix them:
 
 - **The `FF` row** in the companion's `SETTINGS`: tap it to switch fast-forward `ON` or `OFF`. It stays the way you left it, even after you close the app.
 - **`FF TOGGLE`**, a hotkey that does the same thing. It's on the Tab key of a keyboard by default; you can put it on a controller button under `HOTKEYS`.
-- **`FF HOLD`**, a hotkey that fast-forwards only while you hold it: R2 on a controller, or the space bar. Let go and you're back to normal speed. While you hold it, a new press on the D-pad in a menu or a battle runs at normal speed for a moment (up to a quarter second), so a tap moves the cursor one place instead of skipping past what you wanted. Keep the direction held and fast-forward carries on. Walking around isn't slowed.
+- **`FF HOLD`**, a hotkey that fast-forwards only while you hold it: R2 on a controller, or the space bar. Let go and you're back to normal speed. While you hold it, a new press on the D-pad in a menu or a battle runs at normal speed for a moment (up to a quarter second), so a tap moves the cursor one place instead of skipping past what you wanted. Keep the direction held and fast-forward carries on. Walking around isn't slowed. In a game where PokeDaisy can't tell walking from a menu, such as a game it doesn't support, the D-pad never slows it.
 
 A short message on the game screen tells you what speed you're at whenever it changes. See [Controls, hotkeys and touch](controls.md) to change these buttons.
 
@@ -73,7 +73,7 @@ Turn on `INSTANT TEXT` in the companion's `SETTINGS`, `GAMEPLAY` > `QUALITY OF L
 It changes the game while it runs, never your ROM file or your save, and you can switch it off at any time.
 
 > [!NOTE]
-> `INSTANT TEXT` works in FireRed, LeafGreen, Emerald, Ruby and Sapphire and in many hacks built on their code, and on the Game Boy in Red, Blue, Yellow, Gold, Silver and Crystal (every language PokeDaisy supports), Brown, Yellow Legacy, Crystal Clear, Crystal Legacy and Green (Translated). On the DS it works in HeartGold, SoulSilver and Platinum in every language, whatever text speed the game is set to, on iPhone and iPad and on Android with the `MELONDS` DS core (not `DSPERATE`). Where it can't work the row shows `N/A`.
+> `INSTANT TEXT` works in FireRed, LeafGreen, Emerald, Ruby and Sapphire and in many hacks built on their code. It also works in hacks made with the newest tools, which have an instant speed of their own that this setting turns on: Wishes of Tomorrow, Heart and Soul, Generation 3 Evolved and the 2026 edition of Team Rocket Edition, and newer hacks PokeDaisy has never seen. Hacks built a little earlier, like Lazarus or Emerald Seaglass, show `N/A`: use `TEXT SPEED` there. On the Game Boy it works in Red, Blue, Yellow, Gold, Silver and Crystal (every language PokeDaisy supports), Brown, Yellow Legacy, Crystal Clear, Crystal Legacy and Green (Translated). On the DS it works in HeartGold, SoulSilver and Platinum in every language, whatever text speed the game is set to, on iPhone and iPad and on Android with the `MELONDS` DS core (not `DSPERATE`). Where it can't work the row shows `N/A`.
 
 ## Slow motion
 
@@ -88,6 +88,8 @@ Sped-up game music turns into chipmunk noise. `FF MUSIC` picks what you hear whi
 - **`STEADY`** (the default) keeps the song playing at its normal speed and pitch while the game races. The song loops where the game loops it, and it carries on through menus when `SMART` slows the game down, instead of starting over.
 - **`SPED-UP`** plays the game's own sound at the game's speed.
 - **`OFF`** is silence while fast-forwarding.
+
+`STEADY` is in the Android, iPhone and iPad apps. On Linux, Windows and the 3DS, `FF MUSIC` offers `SPED-UP` (the default there) and `OFF` only.
 
 On iPhone and iPad, `SPED-UP` is the default. Choose `STEADY` to keep supported Game Boy, Game Boy Color, GBA and DS songs at their original tempo. Once ready, the music keeps playing through `SMART` menus. `OFF` restores game sound whenever `SMART` returns to normal speed.
 

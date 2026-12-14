@@ -121,13 +121,16 @@ fun rememberGbaTextMetrics(textScale: Float = 1.25f, wholePixels: Boolean = true
     return remember(density, textScale, wholePixels, gameScale, step, sizeFactor) {
         with(density) {
             val k = (20.dp.toPx() / 16f).roundToInt().coerceAtLeast(2)
-            val scale = textScale * gameScale * sizeFactor
+            val scale = textScale * gameScale
             // ~textScale x, normally rounded to a whole number of screen pixels per font pixel.
-            var perPixel = if (wholePixels) (k * scale).roundToInt().coerceAtLeast(1).toFloat() else k * scale
+            var base = k * scale
+            // A big one-screen device or a short companion ([LocalTextStep]): the bigger-than-1x text a font pixel down,
+            // not below 1x's. Before FONT SIZE, which then moves from there: taken after it, SMALL / MEDIUM / LARGE all
+            // came out the same size on a phone's companion under a DS game (Discord, 2026-12-05).
+            if (step < 0 && scale > 1f) base = maxOf((if (wholePixels) base.roundToInt().toFloat() else base) + step, k.toFloat())
+            var perPixel = if (wholePixels) (base * sizeFactor).roundToInt().coerceAtLeast(1).toFloat() else base * sizeFactor
             // FONT SIZE SMALL never takes text below 1x (the 1x secondary text stayed legible; it'd drop to 2 screen px).
-            if (sizeFactor < 1f && wholePixels) perPixel = maxOf(perPixel, minOf((k * textScale * gameScale).roundToInt().toFloat(), k.toFloat()))
-            // A big one-screen device ([LocalTextStep]): the bigger-than-1x text a font pixel down, not below 1x's.
-            if (step < 0 && scale > 1f) perPixel = maxOf(perPixel + step, k.toFloat())
+            if (sizeFactor < 1f && wholePixels) perPixel = maxOf(perPixel, minOf(base.roundToInt().toFloat(), k.toFloat()))
             val fontPx = if (wholePixels) 16f * perPixel else (16f * perPixel).roundToInt().toFloat()
             GbaTextMetrics(k, k.toDp(), fontPx.toSp(), fontPx / 16f, fontPx.toDp(), (fontPx * 1.25f).toDp())
         }

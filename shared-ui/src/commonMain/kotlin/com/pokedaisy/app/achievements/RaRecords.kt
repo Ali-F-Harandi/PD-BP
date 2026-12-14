@@ -75,6 +75,8 @@ fun parseAchievementList(bytes: ByteArray): List<Achievement> =
             progress = f[9],
             percent = f[10].toFloatOrNull() ?: 0f,
             rarity = f[11].toFloatOrNull() ?: 0f,
+            unlockedBits = f[6].toIntOrNull() ?: 0,
+            unlockedAt = f.getOrNull(13)?.toLongOrNull() ?: 0L,
         )
     }
 

@@ -21,7 +21,8 @@ import okio.Path
  * Found in the ROM by agbcc's build of both functions ([find]), all or nothing: retail FireRed / LeafGreen / Emerald /
  * Ruby / Sapphire in every language and revision, and the hacks on that code. The two must call the same GetMonData and
  * MonKnowsMove and read the same gPlayerParty, and gSpecialVar_Result must sit 0x10 past gSpecialVar_0x8004 (the
- * rewrite reaches both through one word). gcc builds (expansion, Recharged) have other shapes: N/A.
+ * rewrite reaches both through one word). Builds with other shapes (gcc's: the expansion hacks, Recharged; agbcc
+ * builds that changed the command) go through [locateNewer]: the same two tests, each a branch changed in place.
  *
  * FLY, FREE FLIGHT and FLASH from the companion ask for the move themselves (Fly.kt, Flash.kt): while this is on they
  * take the same Pokémon ([active]).
@@ -110,7 +111,7 @@ object HmFree {
     private val lock = SynchronizedObject()
 
     /** The patch for [rom], or null. Reads the file (a window at a time, ~150 ms for 32 MB): off the UI thread; cached per file. */
-    fun find(rom: Path): Patch? = locate(rom)?.patch
+    fun find(rom: Path): Patch? = locate(rom)?.patch ?: locateNewer(rom)?.patch
 
     fun locate(rom: Path): Found? {
         val key = fileKey(rom)
@@ -159,6 +160,220 @@ object HmFree {
             ROM_BASE + c, ROM_BASE + s, ROM_BASE + getMonData, ROM_BASE + knows, party, var8004, Patch(writes),
         )
     }
+
+    /** What [locateNewer] found: the script command table, its command 0x7C, the "knows this move" routine both tests
+     * call, and where each test's branch is; [more]: the same test in the table's other commands of that shape (Heart and
+     * Soul's own `checkpartymove`, command 0xF6, beside the expansion's `checkfieldmove`). */
+    class Newer(
+        val table: Long, val command: Long, val monKnowsMove: Long, val check: Long, val surf: Long, val patch: Patch,
+        val more: List<Long> = emptyList(),
+    )
+
+    private val newerCache = HashMap<String, Newer?>()
+
+    fun locateNewer(rom: Path): Newer? {
+        val key = fileKey(rom)
+        synchronized(lock) { if (key in newerCache) return newerCache[key] }
+        val found = runCatching { withRomFile(rom) { locateNewer(FileLittleEndian(it)) } }.getOrNull()
+        synchronized(lock) { newerCache[key] = found }
+        return found
+    }
+
+    /** A test of a call's answer: `bl X`, then `cmp r0, #0` or `#1` and a conditional branch ([branch], a ROM offset).
+     * [knowsTaken]: the branch is the way taken when X answered yes. */
+    private class Test(val callee: Int, val branch: Int, val knowsTaken: Boolean)
+
+    /** The [Test] the `bl` at [o] starts, or null. agbcc narrows the answer first (`lsls r0, #24`, maybe `lsrs r0, #24`). */
+    private fun testAt(rom: LittleEndianReader, o: Int): Test? {
+        if (o < 0 || o + 12 > rom.limit()) return null
+        val callee = blTarget(rom, o) ?: return null
+        var q = o + 4
+        if (u16(rom, q) == 0x0600) q += 2
+        if (u16(rom, q) == 0x0E00) q += 2
+        val cmp = u16(rom, q)
+        val b = u16(rom, q + 2)
+        if ((cmp != 0x2800 && cmp != 0x2801) || b and 0xFE00 != 0xD000) return null
+        val bne = b and 0x0100 != 0
+        return Test(callee, q + 2, knowsTaken = (cmp == 0x2801) != bne)
+    }
+
+    /** The write that makes [t] go the "knows it" way whatever the answer: its branch always taken, or never. */
+    private fun always(rom: LittleEndianReader, t: Test): InstantText.Write {
+        val old = ByteArray(2) { rom.get(t.branch + it) }
+        // b<cond> imm8 -> b imm11, the same distance (sign carried into the three bits more).
+        val new = if (t.knowsTaken) byteArrayOf(old[0], if (old[0] < 0) 0xE7.toByte() else 0xE0.toByte()) else SURF_NOP
+        return InstantText.Write(ROM_BASE + t.branch, old, new)
+    }
+
+    /**
+     * The same two tests in a build [locate] doesn't know, found by what they are rather than by their bytes:
+     *
+     *  - the script command table: a long run of code pointers (a build may flag them with the ROM's size: 0x0A......)
+     *    whose first two commands are `nop` and `nop1`, each `movs r0, #0; bx lr`;
+     *  - its command 0x7C, checkpartymove (the expansion's checkfieldmove since 1.12, the same loop): the calls in it
+     *    whose answer is tested and whose second argument isn't a number (GetMonData's are);
+     *  - every place in the ROM that asks one of those routines about MOVE_SURF (`movs r1, #57`) and tests the answer.
+     *
+     * MonKnowsMove is the one routine in both lists; there must be one such routine, tested once in the command (whose
+     * code must answer PARTY_SIZE first, once) and once about Surf (PartyHasMonWithSurf), else nothing. Both tests then go
+     * the "knows it" way whatever the answer ([always]): the command answers the first Pokémon that isn't an egg (also
+     * when a later one knows the move: the cut-in shows the first), and the A press on water needs no Surf.
+     *
+     * Nothing found that way, it reads more loosely: each command runs to the next one in the table's whole run (one
+     * added past vanilla's may sit right after it). A hack whose command, after nobody knew the move, also takes a Pokémon that could learn it (Heart and
+     * Soul, while the HM is in the bag) tests two routines there, both also asked about Surf: the one tested first is the
+     * "knows it" loop, which runs before any rule of the hack's, so that's the one. Any other command of the table with the
+     * same single test after its one "nobody" answer is the same check under another name (Heart and Soul's
+     * `checkpartymove`, 0xF6, which its Cut, Rock Smash, Headbutt, Strength, Waterfall and Dive scripts use): its branch
+     * goes the same way ([Newer.more]). The hack's own checks before the command (Heart and Soul: the HM received, the
+     * badge) stay.
+     *
+     * A hack that asks for the HM in the bag before the party has a second "nobody" answer: nothing found.
+     * Played headless (HmFreeTest's note): the command run and PartyHasMonWithSurf called in the running game, with and
+     * without the two writes.
+     */
+    fun locateNewer(rom: LittleEndianReader): Newer? {
+        val n = rom.limit() and 3.inv()
+        if (n < 0x100000) return null
+        fun codeOffset(w: Long): Int? {
+            if (w and 1L == 0L) return null
+            val o = when (w) { in ROM_BASE until ROM_BASE + n -> w - ROM_BASE; in MIRROR until MIRROR + n -> w - MIRROR; else -> return null }
+            return (o and 1L.inv()).toInt()
+        }
+        fun isNop(o: Int?) = o != null && o + 4 <= n && rom.getInt(o) == RETURN_FALSE
+        // The tables: runs of code pointers with two `return FALSE` commands side by side.
+        val tables = ArrayList<Int>()
+        var run = 0
+        var taken = false
+        var i = 0
+        while (i + 4 <= n) {
+            val o = codeOffset(rom.getInt(i).toLong() and 0xFFFFFFFFL)
+            if (o == null) { run = 0; taken = false } else {
+                run++
+                if (!taken && run >= 2 && isNop(o) && isNop(codeOffset(rom.getInt(i - 4).toLong() and 0xFFFFFFFFL))) {
+                    val t = i - 4
+                    // Long enough to hold command 0x7C and then some.
+                    if (t + TABLE_MIN * 4 <= n && (2 until TABLE_MIN).all { codeOffset(rom.getInt(t + it * 4).toLong() and 0xFFFFFFFFL) != null }) {
+                        tables += t; taken = true
+                    }
+                }
+            }
+            i += 4
+        }
+        if (tables.isEmpty()) return null
+        // Each table's whole run of command pointers.
+        fun commands(t: Int): List<Int> {
+            val out = ArrayList<Int>()
+            var k = 0
+            while (t + k * 4 + 4 <= n && k < TABLE_MAX) {
+                out += codeOffset(rom.getInt(t + k * 4).toLong() and 0xFFFFFFFFL) ?: break
+                k++
+            }
+            return out
+        }
+        // [f]'s code: up to the next command's, the reach at most.
+        fun endOf(f: Int, all: List<Int>): Int = minOf(all.filter { it > f }.minOrNull() ?: n, f + COMMAND_REACH, n - 12)
+        // The tests in [f, end) of calls not given a number, by callee.
+        fun testsIn(f: Int, end: Int): HashMap<Int, ArrayList<Test>> {
+            val calls = HashMap<Int, ArrayList<Test>>()
+            var o = f
+            while (o < end) {
+                val isCall = blTarget(rom, o) != null
+                // Not a call given a number (`movs r1, #n` just before, alone or before `movs r0, rN`).
+                if (isCall && u16(rom, o - 2) and 0xF800 != 0x2000 && u16(rom, o - 4) and 0xFF00 != 0x2100) {
+                    testAt(rom, o)?.let { calls.getOrPut(it.callee) { ArrayList() } += it }
+                }
+                o += if (isCall) 4 else 2
+            }
+            return calls
+        }
+        fun answers(f: Int, end: Int) = (f until end step 2).count { u16(rom, it) and 0xF8FF == 0x2006 }
+        // Who is asked about Surf.
+        val surf = HashMap<Int, ArrayList<Test>>()
+        i = 0
+        while (i + 16 <= n) {
+            if (u16(rom, i) == MOVS_R1_SURF) for (q in intArrayOf(i + 2, i + 4)) {
+                testAt(rom, q)?.let { surf.getOrPut(it.callee) { ArrayList() } += it }
+            }
+            i += 2
+        }
+        if (surf.isEmpty()) return null
+        val found = LinkedHashMap<Pair<Int, Int>, Newer>()
+        for (t in tables) {
+            val f = codeOffset(rom.getInt(t + CHECK_COMMAND * 4).toLong() and 0xFFFFFFFFL) ?: continue
+            val calls = HashMap<Int, ArrayList<Test>>()
+            var o = f
+            // The command's code runs to the next command's (they sit in the table's order, near enough).
+            val next = (0 until TABLE_MIN).mapNotNull { codeOffset(rom.getInt(t + it * 4).toLong() and 0xFFFFFFFFL) }.filter { it > f }.minOrNull()
+            val end = minOf(next ?: n, f + COMMAND_REACH, n - 12)
+            // It answers PARTY_SIZE first (`movs rN, #6`), once: a second such answer is another rule beside the
+            // party's (Generation 3 Evolved asks for the HM in the bag first), which this patch wouldn't open.
+            if ((f until end step 2).count { u16(rom, it) and 0xF8FF == 0x2006 } != 1) continue
+            while (o < end) {
+                val isCall = blTarget(rom, o) != null
+                // Not a call given a number (`movs r1, #n` just before, alone or before `movs r0, rN`).
+                if (isCall && u16(rom, o - 2) and 0xF800 != 0x2000 && u16(rom, o - 4) and 0xFF00 != 0x2100) {
+                    testAt(rom, o)?.let { calls.getOrPut(it.callee) { ArrayList() } += it }
+                }
+                o += if (isCall) 4 else 2
+            }
+            for ((callee, tests) in calls) {
+                val check = tests.singleOrNull() ?: continue
+                val water = surf[callee]?.singleOrNull() ?: continue
+                if ((f until check.branch step 2).none { u16(rom, it) and 0xF8FF == 0x2006 }) continue
+                found[f to callee] = Newer(
+                    ROM_BASE + t, ROM_BASE + f, ROM_BASE + callee, ROM_BASE + check.branch, ROM_BASE + water.branch,
+                    Patch(listOf(always(rom, check), always(rom, water))),
+                )
+            }
+        }
+        found.values.singleOrNull()?.let { return it }
+        // None in vanilla's shape: the relaxed reading (whole-table bounds, the first-tested routine, [Newer.more]).
+        val relaxed = ArrayList<Newer>()
+        for (t in tables) {
+            val all = commands(t)
+            val f = all.getOrNull(CHECK_COMMAND) ?: continue
+            val end = endOf(f, all)
+            // It answers PARTY_SIZE first (`movs rN, #6`), once: a second such answer is another rule beside the
+            // party's (Generation 3 Evolved asks for the HM in the bag first), which this patch wouldn't open.
+            if (answers(f, end) != 1) continue
+            // The routines tested once here and once about Surf; the first tested is the "knows it" loop.
+            val pick = testsIn(f, end).mapNotNull { (callee, tests) ->
+                val check = tests.singleOrNull() ?: return@mapNotNull null
+                val water = surf[callee]?.singleOrNull() ?: return@mapNotNull null
+                if ((f until check.branch step 2).none { u16(rom, it) and 0xF8FF == 0x2006 }) return@mapNotNull null
+                Triple(callee, check, water)
+            }.minByOrNull { it.second.branch } ?: continue
+            val (callee, check, water) = pick
+            // The same check under another command of this table.
+            val more = all.distinct().filter { it != f }.mapNotNull { g ->
+                val gEnd = endOf(g, all)
+                val test = testsIn(g, gEnd)[callee]?.singleOrNull() ?: return@mapNotNull null
+                if (answers(g, gEnd) != 1 || (g until test.branch step 2).none { u16(rom, it) and 0xF8FF == 0x2006 }) return@mapNotNull null
+                test
+            }
+            relaxed += Newer(
+                ROM_BASE + t, ROM_BASE + f, ROM_BASE + callee, ROM_BASE + check.branch, ROM_BASE + water.branch,
+                Patch(listOf(always(rom, check), always(rom, water)) + more.map { always(rom, it) }),
+                more.map { ROM_BASE + it.branch },
+            )
+        }
+        return relaxed.singleOrNull()
+    }
+
+    private const val MIRROR = 0x0A000000L
+    /** `movs r0, #0; bx lr`. */
+    private const val RETURN_FALSE = 0x47702000
+    private const val CHECK_COMMAND = 0x7C
+    /** Vanilla's table has 0xE3 commands; fewer than this isn't it. */
+    private const val TABLE_MIN = 0xC0
+    /** The most commands read from a table (Heart and Soul's has 0xF8). */
+    private const val TABLE_MAX = 0x400
+    /** The longest the command may be (the expansion's is 0x98 with its literals, a changed one more). */
+    private const val COMMAND_REACH = 0x200
+    private const val MOVS_R1_SURF = 0x2139
+
+    private fun u16(rom: LittleEndianReader, at: Int): Int = rom.getShort(at).toInt() and 0xFFFF
 
     /** The places [sig] matches in [rom], on 2-byte steps. */
     private fun matches(rom: LittleEndianReader, sig: IntArray): List<Int> {

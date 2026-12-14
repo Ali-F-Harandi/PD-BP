@@ -74,4 +74,25 @@ class RomFolderTest {
         assertFalse("/storage/emulated/0/ROMs/gba/Big Hack.gba" in kept)
         assertFalse("/storage/emulated/0/ROMs/gba/FireRed.gba" in kept)
     }
+
+    /** A blocked game in a linked folder stays in the library under its BLOCKED tag, kept off ("X") or not ("B"); a plain
+     * unsupported file ("U") doesn't. */
+    /** The library asks on the UI thread: a linked folder is checked once, never each game in it (a stat per game on a slow
+     * SD card a scan was reading froze it, Crashlytics 1.7.1-beta.2); a folder that's gone takes its games with it. */
+    @Test fun foundAsksEachFolderOnceNotEachGame() {
+        val listed = mapOf("/sd/gba/a.gba" to true, "/sd/gba/b.gba" to true, "/sd/gba/c.gba" to false, "/sd/nds/d.nds" to true, "/sd/gba/h.gba" to true)
+        val asked = mutableListOf<String>()
+        val found = RomFolder.foundPaths(listed, listOf("/sd/gba", "/sd/nds"), setOf("/sd/gba/h.gba")) { asked += it; it != "/sd/nds" }
+        assertEquals(listOf("/sd/gba/a.gba", "/sd/gba/b.gba"), found)
+        assertEquals(listOf("/sd/gba", "/sd/nds"), asked)
+    }
+
+    @Test fun blockedGamesStayListed() {
+        val listed = RomFolder.listedPaths(listOf(
+            "/storage/emulated/0/ROMs/gba/Blocked.gba\t1234\t1700000000000\tX",
+            "/storage/emulated/0/ROMs/gba/Blocked Debug.gba\t1234\t1700000000000\tB",
+            "/storage/emulated/0/ROMs/gba/Other.gba\t1234\t1700000000000\tU",
+        ))
+        assertEquals(setOf("/storage/emulated/0/ROMs/gba/Blocked.gba", "/storage/emulated/0/ROMs/gba/Blocked Debug.gba"), listed)
+    }
 }

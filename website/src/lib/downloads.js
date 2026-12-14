@@ -50,6 +50,15 @@ export const PLATFORMS = [
       { match: 'PokeDaisy.ipa', icon: 'iphone', label: msg('The app (IPA)') },
     ],
   },
+  {
+    // docs/plans/switch-port.md's legal rules: plain words for what it runs on, a drawing of our own (no console art),
+    // and nothing on how to set up a console for homebrew.
+    id: 'switch', name: 'NINTENDO SWITCH', icon: 'handheld', guide: '/docs/switch/', preview: true,
+    text: msg('A Nintendo Switch that already runs homebrew, opened from the Homebrew Menu. An early preview.'),
+    files: [
+      { match: 'pokedaisy.nro', icon: 'handheld', label: msg('The app (.nro)') },
+    ],
+  },
 ];
 
 const matches = (file, name) => (typeof file.match === 'string' ? file.match === name : file.match(name));

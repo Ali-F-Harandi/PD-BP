@@ -37,10 +37,100 @@ class ExpShareTest {
     fun hacks() {
         // Glazed: retail Emerald's code edited in place.
         File(RETAIL_ROM_DIR + "Pokemon Glazed (v9.2.0).gba").takeIf { it.isFile }?.let { assertNotNull(ExpShare.find(it.toOkioPath())) }
-        // CFRU keeps the old getexp but runs its own (ExpShare.getexp) / built with gcc: none.
-        File(RETAIL_ROM_DIR + "Pokemon Radical Red (v4.1).gba").takeIf { it.isFile }?.let { assertNull(ExpShare.find(it.toOkioPath())) }
-        File(RETAIL_ROM_DIR + "Pokemon Unbound (v2.1.1.1).gba").takeIf { it.isFile }?.let { assertNull(ExpShare.find(it.toOkioPath())) }
-        File(RETAIL_ROM_DIR + "Pokemon Lazarus (v2.0).gba").takeIf { it.isFile }?.let { assertNull(ExpShare.find(it.toOkioPath())) }
+        // CFRU keeps the old getexp but runs its own (ExpShare.getexp), built with gcc: FireRed's gSentPokesToOpponent
+        // through the newer shape, no patch.
+        for (name in listOf("Pokemon Radical Red (v4.1).gba", "Pokemon Unbound (v2.1.1.1).gba", "Pokemon Amethyst (v1.4.3).gba",
+            "Pokemon GS Chronicles (v2.7.6).gba", "Pokemon Rhythm (v1.6.0).gba")) {
+            File(RETAIL_ROM_DIR + name).takeIf { it.isFile }?.let {
+                val f = ExpShare.find(it.toOkioPath())
+                assertNotNull(name, f)
+                assertEquals(name, "02023F4E", hex(f!!.sentPokes))
+                assertTrue(name, f.gameDivides)
+            }
+        }
+        // Odyssey and Gaia rewrote getexp another way: none.
+        File(RETAIL_ROM_DIR + "Pokemon Odyssey (v4.1.1).gba").takeIf { it.isFile }?.let { assertNull(ExpShare.find(it.toOkioPath())) }
+    }
+
+    /**
+     * Games built from newer source with gcc ([ExpShare.findNewer]): gSentPokesToOpponent alone, no patch, ON / OFF. Each
+     * address is what the ROM's one `[(battler & 2) >> 1]` byte load names; where a `*_battle` fixture exists (a wild battle
+     * at its first menu) the lead's bit is set there, and two were played headless, the same wild battle won with and
+     * without the party's bits set: Dreamstone Mysteries gave the bench twice the EXP (its own share pays the bench half),
+     * Radical Red gave a bench that got none its share.
+     */
+    @Test
+    fun newerEngineHacks() {
+        var ran = 0
+        for ((name, want, battle) in listOf(
+            Triple("Pokemon Wishes of Tomorrow (v1.2.6).gba", "020003FC", "wishes_battle"),
+            Triple("Pokemon Generation 3 Evolved (v1.0.26).gba", "020003A8", "gen3_evolved_v1_0_26_battle"),
+            Triple("Pokemon Lazarus (v2.0).gba", "0200077C", "lazarus_battle"),
+            Triple("Pokemon Emerald Imperium (v1.3.1).gba", "02000780", "imperium_battle"),
+            Triple("Pokemon SoulGold (v1.2.1).gba", "02001EA0", "soulgold_v121_battle"),
+            Triple("Pokemon Emerald Seaglass (v3.0).gba", "02000774", null),
+            Triple("Pokemon Heart and Soul (v2.0.6).gba", "020003FC", null),
+            Triple("Pokemon Dreamstone Mysteries.gba", "02000490", "dreamstone_battle"),
+            Triple("Pokemon Too Many Types 2 (v1.5.2).gba", "02000478", "tmt2_battle"),
+            Triple("Pokemon Recharged Emerald (v2.2.8).gba", "020017D8", null),
+            Triple("Pokemon Recharged Yellow (v1.9.7).gba", "020017E0", "recharged_yellow_battle"),
+            Triple("Pokemon RecordKeepers (v1.2.1).gba", "020005C0", "recordkeepers_battle"),
+            Triple("Pokemon Ceruleum (v1.1.1).gba", "02000428", "ceruleum_battle"),
+            Triple("Pokemon Elite Redux (2.65.4.1b).gba", "0201CA2C", "elite_redux_battle"),
+            Triple("Pokemon Homestead (v1.0.1).gba", "02000394", null),
+        )) {
+            val rom = File(RETAIL_ROM_DIR + name).takeIf { it.isFile } ?: continue
+            val f = ExpShare.find(rom.toOkioPath())
+            assertNotNull(name, f)
+            assertEquals(name, want, hex(f!!.sentPokes))
+            assertTrue(name, f.gameDivides && f.full.isEmpty())
+            if (battle != null && battle in FixtureMemoryReader.keys()) {
+                val bits = FixtureMemoryReader.load(battle).readCoreMemory(f.sentPokes, 2)
+                assertEquals("$name: the lead's bit in $battle", 1, bits[0].toInt() and 1)
+                assertEquals("$name: only party bits in $battle", 0, (bits[0].toInt() or bits[1].toInt()) and 0xC0)
+            }
+            ran++
+        }
+        assumeTrue("no newer-engine hacks here", ran > 0)
+        // Not this shape: retail (agbcc's getexp, with its patch), and the hacks whose EXP routine neither finder knows.
+        File(RETAIL_ROM_DIR + "Pokemon - Emerald Version (USA, Europe).gba").takeIf { it.isFile }?.let {
+            assertNull(ExpShare.findNewer(FileBytes(it)))
+            assertTrue(ExpShare.find(it.toOkioPath())!!.let { f -> !f.gameDivides && f.full.size == 2 })
+        }
+        File(RETAIL_ROM_DIR + "Pokemon R.O.W.E. (v2.1.9.1 Experimental).gba").takeIf { it.isFile }?.let { assertNull(ExpShare.find(it.toOkioPath())) }
+    }
+
+    private fun FileBytes(f: File) = LittleEndianBytes(f.readBytes())
+
+    /** A newer-engine find marks only bytes that read as sent-in bits: never zeros (no one sent in yet), never past slot six. */
+    @Test
+    fun aNewerEngineFindLooksBeforeItWrites() {
+        val f = ExpShare.Found(0x02000400L, emptyList(), gameDivides = true)
+        fun marked(before: ByteArray): ByteArray {
+            val ram = before.copyOf()
+            ExpShare.mark(f, 0x3F, { _, n -> ram.copyOf(n) }, { _, b -> b.copyInto(ram); true })
+            return ram
+        }
+        assertEquals(listOf<Byte>(0x3F, 0x3F), marked(byteArrayOf(1, 0)).toList())
+        assertEquals(listOf<Byte>(0, 0), marked(byteArrayOf(0, 0)).toList())
+        assertEquals(listOf<Byte>(0x41, 0), marked(byteArrayOf(0x41, 0)).toList())
+        // The older games' find (with its patch) writes as it always did.
+        val old = ExpShare.Found(0x02000400L, listOf(InstantText.Write(0x08000000L, ByteArray(4), ByteArray(4))))
+        val ram = byteArrayOf(0, 0)
+        ExpShare.mark(old, 0x3F, { _, n -> ram.copyOf(n) }, { _, b -> b.copyInto(ram); true })
+        assertEquals(listOf<Byte>(0x3F, 0x3F), ram.toList())
+    }
+
+    /** How long the whole-ROM look takes on a 32 MB game (printed; a loose bound so a slow path shows). */
+    @Test
+    fun theNewerLookIsQuick() {
+        val rom = File(RETAIL_ROM_DIR + "Pokemon Wishes of Tomorrow (v1.2.6).gba").takeIf { it.isFile } ?: return
+        val t0 = System.nanoTime()
+        // Straight from the file, as the app reads it (find's own answer is cached).
+        assertNotNull(withRomFile(rom.toOkioPath()) { ExpShare.findNewer(FileLittleEndian(it)) })
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        println("EXPTIME newer-engine find: $ms ms")
+        assertTrue("took $ms ms", ms < 20_000)
     }
 
     /** Every FireRed / LeafGreen / Emerald / Ruby / Sapphire cart in the retail ROM dir (-DmultiRomDir=...). */

@@ -119,6 +119,15 @@ bool pd_session_write(void* ctx, uint32_t addr, const void* data, size_t len) {
     return false;
 }
 
+// A box Pokémon dragged onto another slot: the game's own record moves, nothing goes through the party.
+static const char* session_box_move_to(void* ctx, int fromBox, int fromSlot, int toBox, int toSlot) {
+    struct pd_session* s = ctx;
+    if (!pd_boxes_move(&s->game, pd_session_read, pd_session_write, s, fromBox, fromSlot, toBox, toSlot))
+        return "The boxes have changed. Try again.";
+    pd_boxes_read(&s->boxes, &s->game, pd_session_read, s, s->ui.boxShown);
+    return NULL;
+}
+
 // --- REUSABLE TMS / INSTANT TEXT: the game's code patched in the cartridge, between frames, and put back when off ---
 
 static bool rom_write(struct pd_session* s, uint32_t addr, const uint8_t* data, int len) {
@@ -744,6 +753,8 @@ void pd_session_start(struct pd_session* s, struct mCore* core, const uint32_t* 
     if (s->itemsOk) pd_items_setup(cfg, s->rom, s->romSize);
     if (cfg && pd_boxes_supported(&s->game)) s->ui.boxes = &s->boxes;
     s->ui.boxMoves = s->ui.boxes && s->itemsOk && pd_box_moves_ok(cfg, s->game.entry ? s->game.entry->boxSwap : NULL, s->rom, s->romSize);
+    s->ui.boxMoveTo = session_box_move_to;
+    s->ui.boxMoveToCtx = s;
     s->ui.boxSummary = s->ui.boxSlot = -1;
     s->tmCfg = cfg && tm_supported(cfg, s->rom, s->romSize) ? cfg : NULL;
     s->tmStage = 0;

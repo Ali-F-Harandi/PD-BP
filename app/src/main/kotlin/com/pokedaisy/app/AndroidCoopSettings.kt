@@ -11,7 +11,8 @@ import com.pokedaisy.app.companion.coop.CoopIpHelloServer
 import com.pokedaisy.app.companion.coop.CoopPair
 import com.pokedaisy.app.companion.coop.CoopSaveId
 import com.pokedaisy.app.companion.coop.CoopSession
-import com.pokedaisy.app.companion.coop.EMERALD_COOP_SHA1
+import com.pokedaisy.app.companion.coop.COOP_EMERALD_CODES
+import com.pokedaisy.app.companion.coop.COOP_EMERALD_SHA1S
 import com.pokedaisy.app.companion.coop.parseHostPort
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.CoopSaveChoice
@@ -48,12 +49,13 @@ private class AndroidCoopPairingHost(
     override fun saveChoices(pairs: List<CoopPair>): List<CoopSaveChoice> {
         val prefs = prefs()
         return RomFolder.libraryRoms(activity, prefs)
-            .filter { it.length() == SettingsActivity.EMERALD_ROM_BYTES && RomIdentity.gameCode(it) == "BPEE" && RomIdentity.sha1(it) == EMERALD_COOP_SHA1 }
-            .map { rom ->
+            .filter { it.length() == SettingsActivity.EMERALD_ROM_BYTES && RomIdentity.gameCode(it) in COOP_EMERALD_CODES }
+            .mapNotNull { rom -> RomIdentity.sha1(rom)?.takeIf { it in COOP_EMERALD_SHA1S }?.let { rom to it } }
+            .map { (rom, sha1) ->
                 val save = SavesLocation.saveFor(activity, prefs, rom)
                 val id = if (save.isFile) CoopSaveId.read(save.toOkioPath()) else null
                 val pair = id?.let { i -> pairs.firstOrNull { it.ownSave == i } }
-                CoopSaveChoice(save.toOkioPath(), GameTitles.label(activity, prefs, rom), id, pair?.partner?.name)
+                CoopSaveChoice(save.toOkioPath(), GameTitles.label(activity, prefs, rom), id, pair?.partner?.name, sha1)
             }
     }
 

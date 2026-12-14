@@ -32,6 +32,25 @@ __declspec(dllimport) int __stdcall MoveFileExA(const char *from, const char *to
 static inline int pd_rename(const char *from, const char *to) {
   return MoveFileExA(from, to, 0x1ul /* REPLACE_EXISTING */ | 0x8ul /* WRITE_THROUGH */) ? 0 : -1;
 }
+#elif defined(PD_SWITCH)
+#include <unistd.h>
+static inline int pd_mkdir(const char *path) {
+  return mkdir(path, 0755);
+}
+/* The Switch's SD card (libnx's fsdev) refuses to rename onto a file that is already there. rename() itself is wrapped
+ * for the whole .nro (switch/rename.c, -Wl,--wrap=rename): the file in place steps aside as <to>.old and goes only once
+ * the new one is in. Stepping aside here too would undo that: when both of the wrapper's renames failed it returns -1
+ * with the only copy back at <to> (or at <to>.old), and a second step aside here removed <to>.old first. Cut off between
+ * the two (the console switched off), the save is <to>.old, which pd_rename_recover brings back before it's next read. */
+static inline int pd_rename(const char *from, const char *to) {
+  return rename(from, to);
+}
+static inline void pd_rename_recover(const char *path) {
+  char old[4200];
+  snprintf(old, sizeof old, "%s.old", path);
+  if (access(path, F_OK) && !access(old, F_OK))
+    rename(old, path);
+}
 #else
 static inline int pd_mkdir(const char *path) {
   return mkdir(path, 0755);
@@ -91,6 +110,9 @@ static inline const char *pd_base_name(const char *path) {
  * romName: romPath's own, or the name a zipped ROM's saves go by (rom_save_name in rom_zip.h). */
 static inline void pd_save_path_named(const char *dir, const char *romPath, const char *romName, char *out, size_t size) {
   snprintf(out, size, "%s/%s.sav", dir, romName);
+#ifdef PD_SWITCH
+  pd_rename_recover(out); // a write the console's power cut between its two renames
+#endif
   const char *dot = strrchr(romName, '.');
   if (!dot || dot == romName || pd_stem_shared_named(romPath, romName))
     return;
@@ -98,6 +120,9 @@ static inline void pd_save_path_named(const char *dir, const char *romPath, cons
   int n = snprintf(base, sizeof base, "%s/%.*s.sav", dir, (int)(dot - romName), romName);
   if (n < 0 || (size_t)n >= sizeof base || (size_t)n >= size)
     return; // too long to name: keep <romName>.sav
+#ifdef PD_SWITCH
+  pd_rename_recover(base);
+#endif
   struct stat whole, plain;
   bool haveWhole = !stat(out, &whole), havePlain = !stat(base, &plain);
   if (haveWhole && (!havePlain || whole.st_mtime > plain.st_mtime))

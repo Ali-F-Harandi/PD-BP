@@ -1,5 +1,5 @@
-/* PokeDaisy.exe's version for pokedaisy.rc's VERSIONINFO, written by windows/CMakeLists.txt from app/build.gradle.kts'
- * versionName (1.7.0-beta.1 -> 1,7,0,0 and the text as is). */
+/* PokeDaisy.exe's version for pokedaisy.rc's VERSIONINFO, written by windows/CMakeLists.txt from linux/pd_version.h
+ * (1.7.0-beta-desktop -> 1,7,0,0 and the text as is). */
 #define PD_V1 @PD_V1@
 #define PD_V2 @PD_V2@
 #define PD_V3 @PD_V3@

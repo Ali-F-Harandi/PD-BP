@@ -4,6 +4,7 @@ import com.pokedaisy.app.companion.coop.CoopLink
 import com.pokedaisy.app.companion.coop.CoopMessage
 import com.pokedaisy.app.companion.coop.CoopState
 import com.pokedaisy.app.companion.coop.EMERALD_COOP_SHA1
+import com.pokedaisy.app.companion.coop.EMERALD_DE_SHA1
 import com.pokedaisy.app.companion.data.FixtureMemoryReader
 import com.pokedaisy.app.companion.data.coop.CoopBattleChannel
 import com.pokedaisy.app.companion.data.coop.CoopBattleMsg
@@ -85,6 +86,8 @@ private class FakeEnv(val party: List<ByteArray>) : CoopGlueEnv {
     override fun beforeSave() = true
     override fun busyChanged(busy: Boolean) { busyChanges += busy }
     override fun log(text: String) { logs += text }
+    val titles = HashMap<Int, String>()
+    override fun trainerTitle(trainerId: Int) = titles[trainerId]
 }
 
 class CoopBattlesTest {
@@ -133,6 +136,27 @@ class CoopBattlesTest {
             ui.onJoin(); emu.drain()
             assertTrue(channel.sent.any { it is CoopBattleMsg.Answer && it.accept })
         }
+    }
+
+    @Test fun partnerPromptNamesTheFoeTrainers() {
+        val r = Rig()
+        r.env.titles[333] = "YOUNGSTER ALLEN"; r.env.titles[334] = "LASS TIANA"
+        r.tick()
+        r.deliver(CoopBattleMsg.Offer(77, 2, 333, 334, 25))
+        r.tick()
+        val j = r.ui.join!!
+        assertEquals(listOf("YOUNGSTER ALLEN", "LASS TIANA"), j.foes)
+        assertEquals("ASH STARTED A BATTLE AGAINST YOUNGSTER ALLEN AND LASS TIANA NEARBY.", com.pokedaisy.app.companion.ui.coopJoinAskText(j))
+    }
+
+    @Test fun partnerPromptWithoutNamesSaysHowMany() {
+        val r = Rig()
+        r.tick()
+        r.deliver(CoopBattleMsg.Offer(77, 3, 333, 0, 25))
+        r.tick()
+        val j = r.ui.join!!
+        assertTrue(j.foes.isEmpty())
+        assertEquals("ASH STARTED A BATTLE AGAINST ONE TRAINER NEARBY.", com.pokedaisy.app.companion.ui.coopJoinAskText(j))
     }
 
     @Test fun hostOfferHoldsTheGameAndStopUndoesIt() {
@@ -212,6 +236,8 @@ class CoopBattlesTest {
         assertFalse(CoopBattles.mayHook(null, true, link))
         assertFalse(CoopBattles.mayHook(EMERALD_COOP_SHA1, false, link))
         assertFalse(CoopBattles.mayHook(EMERALD_COOP_SHA1, true, null))
+        // German Emerald plays together, but joined battles patch English code: no hook there.
+        assertFalse(CoopBattles.mayHook(EMERALD_DE_SHA1, true, link))
         var hooked: CoopFrameHook? = null
         val app = object : CoopApp {
             override val coopOn = true
@@ -222,6 +248,8 @@ class CoopBattlesTest {
             override fun setHook(hook: CoopFrameHook?) { hooked = hook }
         }
         assertFalse(CoopBattles.attach(app, link, "1111111111111111111111111111111111111111"))
+        assertNull(hooked)
+        assertFalse(CoopBattles.attach(app, link, EMERALD_DE_SHA1))
         assertNull(hooked)
         assertFalse(CoopBattles.busy)
     }

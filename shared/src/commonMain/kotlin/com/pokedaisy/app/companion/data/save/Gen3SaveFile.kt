@@ -574,6 +574,12 @@ class Gen3SaveFile private constructor(
                 else -> storage to (id - 5) * DATA
             }
             block.copyInto(out, base, start, start + size)
+            // pokeemerald-expansion keeps a SaveBlock3 in each sector's spare bytes past the data (0xF80 to the footer):
+            // Heart and Soul's challenge and randomizer options, Lazarus' and Too Many Types 2's settings. Outside the
+            // checksum, so the loaded slot's own bytes go along unchanged (zero in retail, where the game zeroes them too).
+            val tail = maxOf(size, DATA)
+            val from = (slot * SECTORS_PER_SLOT + (id + rotation) % SECTORS_PER_SLOT) * SECTOR
+            raw.copyInto(out, base + tail, from + tail, from + ID_OFF)
             putU16(out, base + ID_OFF, id)
             putU16(out, base + CHECKSUM_OFF, checksum(out, base, size))
             putU32(out, base + SIGNATURE_OFF, SIGNATURE)
@@ -581,6 +587,13 @@ class Gen3SaveFile private constructor(
         }
         verifyWritten(out, saveBlock2, saveBlock1, storage)?.let { error("save write check failed: $it") }
         return out
+    }
+
+    /** Each sector's spare bytes past its data (pokeemerald-expansion's SaveBlock3), by sector id, as [slot] keeps them. */
+    private fun sectorTails(bytes: ByteArray, slot: Int, rotation: Int): List<ByteArray> = (0 until SECTORS_PER_SLOT).map { id ->
+        val tail = maxOf(format.chunkSize(id), DATA)
+        val base = (slot * SECTORS_PER_SLOT + (id + rotation) % SECTORS_PER_SLOT) * SECTOR
+        bytes.copyOfRange(base + tail, base + ID_OFF)
     }
 
     /** Why [written] isn't exactly this save with the given blocks saved over it, or null if it is. */
@@ -592,6 +605,11 @@ class Gen3SaveFile private constructor(
         if (again.otherSlot != SlotStatus.OK) return "the previous save didn't survive"
         for ((name, a, b) in listOf(Triple("SaveBlock2", again.saveBlock2, saveBlock2), Triple("SaveBlock1", again.saveBlock1, saveBlock1), Triple("the PC", again.storage, storage))) {
             if (!a.contentEquals(b)) return "blocks differ after reading back ($name at 0x${a.indices.firstOrNull { it >= b.size || a[it] != b[it] }?.toString(16)})"
+        }
+        if (!format.cfru && !format.soulGold) {
+            val before = sectorTails(raw, slot, rotation)
+            val after = sectorTails(written, again.slot, again.rotation)
+            before.indices.firstOrNull { !before[it].contentEquals(after[it]) }?.let { return "sector $it's spare bytes (SaveBlock3) changed" }
         }
         val slotStart = (1 - slot) * SECTORS_PER_SLOT * SECTOR
         val slotEnd = slotStart + SECTORS_PER_SLOT * SECTOR

@@ -45,6 +45,9 @@
 #
 [config.soulgold]
 base = 'emerald'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x08776778
+movesInfoStride = 0x48
 # gItemsInfo: 0x2C-byte entries, the description pointer 8 bytes before the name's.
 itemDescs = { base = 0x087520A0, stride = 0x2C, descOff = -8 }
 playerParty = 0x0203901C
@@ -120,6 +123,9 @@ trainerCard = 'TRAINER_CARD_SOULGOLD'
 # was Swords Dance; see ActiveTables' soulGoldV12).
 [config.soulgold_v1_2]
 base = 'soulgold'
+# Not v1.1.4's gMovesInfo (the rebuild moved its ROM data; MoveSplit's check turns that address down on all three v1.2
+# builds): none until it's found (v1.2.1 has its own).
+movesInfoBase = 0
 itemDescs = { base = 0x08753834, stride = 0x2C, descOff = -8 }  # its own TM75 text included
 guideTables = 'GUIDE_TABLES_SOULGOLD_V1_2'
 playerParty = 0x02039024
@@ -202,6 +208,10 @@ base = 'soulgold_v1_2'
 # Its Pokemon's attacks are bit-packed (SOULGOLD_V1_2_1_PARTY_MON: the 4th move across two u16s, the PP 7-bit fields of
 # a u32), found with the game's own SetMonData headless.
 partyMonLayout = 'SOULGOLD_V1_2_1_PARTY_MON'
+# BOXES: 21 boxes of 68-byte records behind a header of its own (SOULGOLD_V1_2_1_PC_STORAGE).
+pcStorage = 'SOULGOLD_V1_2_1_PC_STORAGE'
+# gMovesInfo moved too (each move's category for the battle numbers; checked on the second build's ROM).
+movesInfoBase = 0x0877FA48
 itemDescs = { base = 0x0875B360, stride = 0x2C, descOff = -8 }
 guideTables = 'GUIDE_TABLES_SOULGOLD_V1_2_1'
 playerParty = 0x02038E68

@@ -10,7 +10,7 @@ static unsigned fmt, w,h, frame,mask;
 // The enhanced core adds its own options (pokedaisy_ds_layout); the stock wrapper does not. Its block below runs in
 // either pixel format: PD_ONLY565=1 makes this a frontend that takes RGB565 alone.
 static bool enhanced;
-static unsigned char image[512*384*4];
+static unsigned char image[1280*768*4]; // EXPAND's canvas is the frontend's screen's shape (PD_TEST_PANEL)
 static const char* directory;
 static bool env(unsigned cmd,void* p){
  switch(cmd){
@@ -19,6 +19,12 @@ static bool env(unsigned cmd,void* p){
   return true;
  case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:fmt=*(unsigned*)p;return getenv("PD_ONLY565")?fmt==2:(fmt==1||fmt==2);
  case RETRO_ENVIRONMENT_SET_GEOMETRY:return true;
+ case RETRO_ENVIRONMENT_GET_VARIABLE:{
+  // PD_TEST_PANEL: this frontend says what screen the picture is drawn on (a wide one fills with EXPAND).
+  struct retro_variable* v=p;const char* panel=getenv("PD_TEST_PANEL");
+  if(panel&&(!strcmp(v->key,"pokedaisy_window")||!strcmp(v->key,"pokedaisy_panel"))){v->value=panel;return true;}
+  v->value=NULL;return false;
+ }
  case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
  case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:*(const char**)p=directory;return true;
  case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:*(bool*)p=false;return true;
@@ -27,7 +33,7 @@ static bool env(unsigned cmd,void* p){
 }
 static void video(const void* p,unsigned x,unsigned y,size_t pitch){
  if(!p)return;
- assert(x<=512&&y<=384);w=x;h=y;unsigned b=fmt==1?4:2;
+ assert(x<=1280&&y<=768);w=x;h=y;unsigned b=fmt==1?4:2;
  for(unsigned j=0;j<y;++j)memcpy(image+j*x*b,(const char*)p+j*pitch,x*b);
 }
 static size_t audio(const int16_t* p,size_t n){(void)p;return n;}
@@ -78,7 +84,9 @@ int main(int argc,char** argv){
  // PD_EXPECT_ENHANCED: this run is the enhanced core, so its block must run.
  if(getenv("PD_EXPECT_ENHANCED"))assert(enhanced);
  if(getenv("PD_ONLY565"))assert(fmt==2);
- if(enhanced){
+ // A wide screen's EXPAND: 854x480 at the picture's 384 high is 683x384, no bars at the sides.
+ if(getenv("PD_TEST_PANEL"))assert(w==683&&h==384);
+ if(enhanced && !getenv("PD_TEST_PANEL")){
   mask=(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT)|(1u<<RETRO_DEVICE_ID_JOYPAD_L2);retro_run_fn();mask=0;retro_run_fn();assert(w==512&&h==384);assert(!memcmp(before,ram,ramsize));ppm(directory,"quick-ring");
   mask=1u<<RETRO_DEVICE_ID_JOYPAD_A;retro_run_fn();mask=0;retro_run_fn();assert(w==341&&h==256);assert(!memcmp(before,ram,ramsize));ppm(directory,"party");
   for(int i=0;i<3;++i){mask=1u<<RETRO_DEVICE_ID_JOYPAD_R;retro_run_fn();mask=0;retro_run_fn();ppm(directory,i==0?"bag":i==1?"map":"dex");}

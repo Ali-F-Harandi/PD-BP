@@ -38,6 +38,7 @@ object WhatsNew {
     /** Newest first. */
     val RELEASES: List<Notes> by lazy {
         listOf(
+            NOTES_1_7_1,
             NOTES_1_7_0,
             hotfix(
                 "1.6.2.2", NOTES_1_6_2,
@@ -49,6 +50,37 @@ object WhatsNew {
             hotfix("1.5.0.1", NOTES_1_5_0, "1.5.0.1 HOTFIX: turning a Samsung Galaxy sideways no longer closes the game."),
         ) + OLDER
     }
+
+    private val NOTES_1_7_1 = Notes(
+        "1.7.1",
+        listOf(
+            Section(
+                NEW,
+                listOf(
+                    "New games: Royal Sapphire, Hasep, Azoth, Pisces, Super Dark Worship, Platinum Emerald, FireRed & LeafGreen+, Shin Pokémon Red and Blue, Following Platinum and Following Renegade Platinum.",
+                    "Battle numbers: how much of the foe's HP each move takes, the hits it needs, who moves first, the BEST move and each ball's CATCH chance.",
+                    "BATTLE COACH and UNDO TURN: advice on your turn's screen, hold a move to see how the turn ends, and take back a turn you regret.",
+                    "3DS games: MAP, DEX, GUIDE with NEXT BOSS, BOXES and CARD tabs, IVs and EVs in the summary, GAME SPEED and 3DS RESOLUTION.",
+                    "DS games: a BOXES tab, the DEX's AREA, LEVEL CAP, SOFT RESET in the QUICK MENU and STEADY music on DSperate.",
+                    "RANDOMIZE and GAME KITS: make a shuffled new run of your own game, and get the official kits, both in TOOLS.",
+                    "HUD WINGS: your party, the minimap and the battle's matchup fill the black bars beside the game.",
+                    "AREA maps and MAP ITEMS: towns, routes and every building in the GBA games, with the items to find there.",
+                    "EXPAND: about twenty more hacks and the Game Boy games' openings, and AUTO ZOOM picks what text, menus and battles do with your zoom.",
+                    "QUALITY OF LIFE: GAME CLOCK sets each game's time of day, and INSTANT TEXT, REUSABLE TMS, NO HMS NEEDED, EXP SHARE, QUICK HATCH and WILD PIN reach many more games.",
+                    "Languages: the whole app in Simplified Chinese, and Black's Russian translation in pixel letters.",
+                    "Saves: EXPORT SAVE in a game's menu copies its save out, and 3DS DATA picks where 3DS games keep theirs.",
+                ),
+            ),
+            Section(
+                FIXES,
+                listOf(
+                    "Smoother play: 1x no longer turns choppy after a while on the Retroid Pocket Nova and similar devices, and SMOOTHING works on Mali GPUs.",
+                    "DS and 3DS: no white screen on Intel Chromebooks, BananaDS no longer crashes as a game starts, and X and Y Legacy build on phones with less memory.",
+                    "Freezes: none in the library while it reads your folders, none after fishing from the bag in Red, Blue and Yellow, and a patch too big for your device says so.",
+                ),
+            ),
+        ),
+    )
 
     private val NOTES_1_7_0 = Notes(
         "1.7.0",

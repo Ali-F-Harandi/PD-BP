@@ -43,11 +43,15 @@ sealed interface CoopBattleMsg {
     /** The catch the host named in [CaughtMon] is in the receiving game (after its save): the host may forget it. */
     data class ResultAck(override val battleId: Int) : CoopBattleMsg
 
-    /** One link block of the bridge: [bytes] = u8 kind, u8 seq, u16 size LE, payload; [seq] equals bytes[1]. */
-    class LinkBlock(override val battleId: Int, val seq: Int, val bytes: ByteArray) : CoopBattleMsg {
-        override fun equals(other: Any?) = other is LinkBlock && battleId == other.battleId && seq == other.seq && bytes.contentEquals(other.bytes)
-        override fun hashCode() = listOf(battleId, seq, bytes.contentHashCode()).hashCode()
-        override fun toString() = "LinkBlock(battleId=$battleId, seq=$seq, size=${bytes.size})"
+    /**
+     * One link block of the bridge: [bytes] = u8 kind, u8 seq, u16 size LE, payload; [seq] equals bytes[1]. [frame]: the sender's
+     * battle frame it left on (any u32, compared by difference), so the other side can hand it over with a cable's spacing.
+     */
+    class LinkBlock(override val battleId: Int, val seq: Int, val bytes: ByteArray, val frame: Int = 0) : CoopBattleMsg {
+        override fun equals(other: Any?) = other is LinkBlock && battleId == other.battleId && seq == other.seq && bytes.contentEquals(other.bytes) &&
+            frame == other.frame
+        override fun hashCode() = listOf(battleId, seq, bytes.contentHashCode(), frame).hashCode()
+        override fun toString() = "LinkBlock(battleId=$battleId, seq=$seq, size=${bytes.size}, frame=$frame)"
     }
 
     /** The partner's game is in the link battle's setup (it started first): the host's game may begin now. */
@@ -113,7 +117,10 @@ object CoopBattleWire {
                 out.writeByte(m.by); out.write(m.mon)
             }
             is CoopBattleMsg.StoryState -> out.writeByte(m.state)
-            is CoopBattleMsg.LinkBlock -> { require(m.bytes.size >= 4 && (m.bytes[1].toInt() and 0xFF) == m.seq) { "bad link block" }; out.write(m.bytes) }
+            is CoopBattleMsg.LinkBlock -> {
+                require(m.bytes.size >= 4 && (m.bytes[1].toInt() and 0xFF) == m.seq) { "bad link block" }
+                out.writeIntLe(m.frame); out.write(m.bytes)
+            }
         }
         require(out.size == payloadSize(m).toLong()) { "$m is ${out.size} bytes, not ${payloadSize(m)}" }
         val payload = out.readByteArray()
@@ -139,7 +146,7 @@ object CoopBattleWire {
         is CoopBattleMsg.Offer -> 7 + NAME_SIZE + 1 + 4
         is CoopBattleMsg.Answer -> if (m.accept) 1 + 1 + m.team.size + NAME_SIZE + 1 + 4 + m.partySlots.size else 1
         is CoopBattleMsg.ResultAck -> 0
-        is CoopBattleMsg.LinkBlock -> m.bytes.size
+        is CoopBattleMsg.LinkBlock -> 4 + m.bytes.size
         is CoopBattleMsg.LinkReady -> 0
         is CoopBattleMsg.CaughtMon -> 1 + m.mon.size
         is CoopBattleMsg.StoryState -> 1
@@ -195,9 +202,10 @@ object CoopBattleWire {
             }
             CANCEL -> CoopBattleMsg.Cancel(id, CoopCancel.entries.getOrNull(u8(b)) ?: return null)
             LINK_BLOCK -> {
+                val frame = b.readIntLe()
                 val blk = b.readByteArray()
                 if (!validLinkBlock(blk)) return null
-                CoopBattleMsg.LinkBlock(id, blk[1].toInt() and 0xFF, blk)
+                CoopBattleMsg.LinkBlock(id, blk[1].toInt() and 0xFF, blk, frame)
             }
             LINK_READY -> CoopBattleMsg.LinkReady(id)
             CAUGHT_MON -> {

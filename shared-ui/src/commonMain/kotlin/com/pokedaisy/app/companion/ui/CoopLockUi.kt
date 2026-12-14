@@ -165,18 +165,28 @@ fun CoopGameOverlays(
     closeGame: () -> Unit,
     showNotice: (String) -> Unit,
     captureInput: ((Boolean) -> Unit)? = null,
+    /** The join prompt is drawn over the game (one screen); with two it's the companion's ([CompanionSettings.coopJoinPrompt]). */
+    joinHere: Boolean = true,
+    /** FAST FORWARD TOGETHER's prompts, drawn here with the rest ([CoopSpeedOverlay]) when the host has no layer of its own. */
+    speed: com.pokedaisy.app.companion.coop.speed.CoopSpeed? = null,
+    speedKeys: CoopSpeedKeys? = null,
+    /** The partner's speed ask came up over the game: the host closes what would cover it. */
+    onSpeedAsked: () -> Unit = {},
 ) {
     val ui = lock?.ui?.collectAsState()?.value
     val notice = lock?.notice?.collectAsState()?.value
     var dismissed by remember(lock, ui?.partnerProposed) { mutableStateOf(false) }
     val proposal = ui?.partnerProposed == true && proposalOnGameScreen && !dismissed
-    val captured = battle.takesKeys || proposal || ui?.waiting == LockWait.Partner
+    val speedUi = speed?.ui?.collectAsState()?.value
+    val speedPrompt = speedUi != null && speedKeys != null && proposalOnGameScreen && speedKeys.takesKeys(speedUi)
+    val captured = battle.takesKeys || proposal || ui?.waiting == LockWait.Partner || speedPrompt
     DisposableEffect(captureInput, captured) {
         captureInput?.invoke(captured)
         onDispose { captureInput?.invoke(false) }
     }
 
-    CoopBattleOverlays(battle)
+    CoopBattleOverlays(battle, joinHere)
+    if (speed != null && speedKeys != null) CoopSpeedOverlay(speed, partner, speedKeys, proposalOnGameScreen, showNotice, onSpeedAsked)
     ui?.waiting?.let { CoopWaitOverlay(it, partner, closeGame) }
     if (proposal && lock != null) CoopLockProposal(partner, lock) { dismissed = true }
     LaunchedEffect(lock, ui?.partnerProposed, proposalOnGameScreen) {

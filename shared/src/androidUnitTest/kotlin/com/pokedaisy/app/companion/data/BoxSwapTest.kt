@@ -19,6 +19,9 @@ class BoxSwapTest {
         // Ruby / Sapphire: their static gPokemonStorage (the configs' own, STATIC_PC_STORAGE).
         assertSame(BOX_SWAP_RUBY, boxSwapFor(FIELD_ITEMS_RUBY, NATIVE_RUBY))
         assertSame(BOX_SWAP_SAPPHIRE, boxSwapFor(FIELD_ITEMS_SAPPHIRE, NATIVE_SAPPHIRE))
+        // Royal Sapphire runs a copy of Sapphire's table (its own flight record): the PC's moves and SORT still go.
+        assertSame(BOX_SWAP_SAPPHIRE, boxSwapFor(FIELD_ITEMS_SAPPHIRE.copy(flight = FLIGHT_ROYAL_SAPPHIRE), NATIVE_ROYAL_SAPPHIRE))
+        assertNull(boxSwapFor(FIELD_ITEMS_SAPPHIRE.copy(flight = FLIGHT_ROYAL_SAPPHIRE), NATIVE_SAPPHIRE))
         // A static table never goes with a pointer config, nor a pointer table with a static one.
         assertNull(boxSwapFor(FIELD_ITEMS_RUBY, NATIVE_RUBY.copy(pcStorage = VANILLA_PC_STORAGE)))
     }

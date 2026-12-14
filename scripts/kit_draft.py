@@ -24,6 +24,11 @@ import gen_gamedata as g  # noqa: E402
 import kit_check  # noqa: E402
 
 ROM_LO, ROM_HI = 0x08000000, 0x09FFFFFF
+# The retail games' PC anywhere / FLY / bag USE tables a kit can start from (by the retail ROM's code and revision): an
+# in-place hack keeps the code, so the functions stay where they are (the app checks each one's code as the game starts);
+# the ROM tables they read (gItems, gSpecials, the Fly list) are looked for like any other.
+FIELD_ITEMS = {("BPRE", 1): "FIELD_ITEMS_FIRERED_REV1", ("BPGE", 0): "FIELD_ITEMS_LEAFGREEN_REV0",
+               ("BPGE", 1): "FIELD_ITEMS_LEAFGREEN_REV1", ("BPEE", 0): "FIELD_ITEMS_EMERALD"}
 MAX_HITS = 256
 
 
@@ -144,6 +149,24 @@ def main():
                 f"{k} = " + (f"{new:#010X}".replace("0X", "0x") if k == "base" else
                              f"'{v}'" if isinstance(v, str) else (getattr(v, "raw", None) or str(v)))
                 for k, v in item.items()) + " }"
+    # PC anywhere / FLY / bag USE: the retail game's tables, with the ROM tables they read followed into the hack.
+    field_subs = []
+    fi = FIELD_ITEMS.get((retail[0xAC:0xB0].decode("ascii", "replace"), retail[0xBC]))
+    if fi is None:
+        report.append("fieldItems: no retail PC / FLY / USE table for this base ROM a kit can name (FireRed rev 1, "
+                      "LeafGreen, Emerald): find them as docs/game-kits/README.md says")
+    elif fi in records:
+        vals = resolve_record(records, fi)
+        ch = fields_of({k: vals[k] for k in ("items",) if isinstance(vals.get(k), int)}, idx, hack, report, "fieldItems.")
+        field_subs.append(("fieldItems", fi, ch))
+        for sub in ("fly", "pc"):
+            rn = vals.get(sub)
+            if isinstance(rn, str) and rn in records:
+                rv = resolve_record(records, rn)
+                keys = {"fly": ("destinations",), "pc": ("specials",)}[sub]
+                ch = fields_of({k: rv[k] for k in keys if isinstance(rv.get(k), int)}, idx, hack, report, f"fieldItems.{sub}.")
+                if ch:
+                    field_subs.append((f"fieldItems.{sub}", rn, ch))
     f = kit_check.rom_facts(a.hack)
     sha1s = [f["sha1"]] + ([f["game_sha1"]] if f["game_sha1"] != f["sha1"] else [])
     engine = "emerald" if f["code"].startswith(("BPE", "AXV", "AXP")) else "firered"
@@ -158,6 +181,10 @@ def main():
         return text + ("  # most pointers say so: check it" if prefix + k in PROBABLE else "")
     lines += [line("", k, v) for k, v in top.items()]
     for field, (name, ch) in subs.items():
+        lines += ["", f"[config.{field}]", f"base = '{name}'"] + [line(f"{field}.", k, v) for k, v in ch.items()]
+    for field, name, ch in field_subs:
+        if field == "fieldItems":
+            lines += ["", "# PC anywhere, FLY and bag USE: the retail game's, each function checked by its code when the game starts."]
         lines += ["", f"[config.{field}]", f"base = '{name}'"] + [line(f"{field}.", k, v) for k, v in ch.items()]
     os.makedirs(a.out, exist_ok=True)
     path = os.path.join(a.out, "kit.toml")

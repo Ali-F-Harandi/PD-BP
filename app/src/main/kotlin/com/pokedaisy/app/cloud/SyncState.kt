@@ -27,6 +27,11 @@ class SyncState(private val file: File) {
         val art: String? = null,
         /** The rules sheet this device sent for the game ([CloudRules]): "<version>:<sha256>", or "<version>:none". */
         val rules: String? = null,
+        /**
+         * The cover this device sent for the game ([CloudCovers]), by its file's size and time: "<size>:<modified>:<sha256>"
+         * once named, "<size>:<modified>:sent:<sha256>" while the server checks it, "<size>:<modified>:none" for nothing to send.
+         */
+        val cover: String? = null,
     )
 
     private val games = HashMap<String, Game>()
@@ -70,6 +75,7 @@ class SyncState(private val file: File) {
                 path = o.optString("path").takeIf { it.isNotEmpty() },
                 art = o.optString("art").takeIf { it.isNotEmpty() },
                 rules = o.optString("rules").takeIf { it.isNotEmpty() },
+                cover = o.optString("cover").takeIf { it.isNotEmpty() },
             )
         }
     }
@@ -86,6 +92,7 @@ class SyncState(private val file: File) {
                 v.path?.let { put("path", it) }
                 v.art?.let { put("art", it) }
                 v.rules?.let { put("rules", it) }
+                v.cover?.let { put("cover", it) }
             })
         }
         file.parentFile?.mkdirs()

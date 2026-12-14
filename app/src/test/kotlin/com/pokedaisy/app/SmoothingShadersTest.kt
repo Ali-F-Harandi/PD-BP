@@ -28,6 +28,9 @@ class SmoothingShadersTest {
                     assertTrue(src.startsWith("#version 300 es\n#define $stage\n"))
                     // ScaleFX's own desktop "#version 130" is gone: one #version, first.
                     assertEquals(1, Regex("#version").findAll(src).count())
+                    // Mali refuses a double quote anywhere, a #pragma parameter's name or a comment.
+                    assertFalse("${p.asset} keeps a quote", '"' in src)
+                    assertFalse(src.contains("#pragma parameter"))
                 }
             }
         }

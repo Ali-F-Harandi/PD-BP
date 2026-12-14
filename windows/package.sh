@@ -60,7 +60,7 @@ for f in "$dest"/*.exe "$dest"/*.dll; do
     case "$lower" in
       kernel32.dll|user32.dll|gdi32.dll|msvcrt.dll|advapi32.dll|shell32.dll|ole32.dll|oleaut32.dll|winmm.dll|imm32.dll|\
       version.dll|setupapi.dll|ws2_32.dll|bcrypt.dll|ntdll.dll|opengl32.dll|shlwapi.dll|cfgmgr32.dll|dinput8.dll|\
-      comdlg32.dll|dwmapi.dll|uxtheme.dll|hid.dll|api-ms-win-*) ;;
+      comdlg32.dll|dwmapi.dll|uxtheme.dll|hid.dll|winhttp.dll|crypt32.dll|api-ms-win-*) ;;
       *) grep -qx "$lower" <<< "$have" || { echo "missing: $(basename "$f") imports $dll" >&2; missing=1; } ;;
     esac
   done

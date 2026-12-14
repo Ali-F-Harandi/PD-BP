@@ -137,8 +137,13 @@ struct pd_pc_storage {
     bool direct;
     uint32_t cfruStorage, cfruMoves;
     uint32_t cfruExtra[6];
+    // A header of the game's own: where the records start (0 = right after the current box) and the struct's first
+    // word (0 = none); a plain record's IV word when it isn't a struct Pokemon's (+0x48; 0 = where it is).
+    int monsOff;
+    uint32_t magic;
+    int plainIvs;
 };
-extern const struct pd_pc_storage pd_pc_vanilla, pd_pc_static, pd_pc_plain, pd_pc_soulgold, pd_pc_unbound, pd_pc_radical_red,
+extern const struct pd_pc_storage pd_pc_vanilla, pd_pc_static, pd_pc_plain, pd_pc_soulgold, pd_pc_soulgold_v121, pd_pc_unbound, pd_pc_radical_red,
     pd_pc_amethyst, pd_pc_amethyst_v141, pd_pc_sword_shield, pd_pc_gs_chronicles;
 
 // struct BattlePokemon's field offsets (the app's BattleMonLayout); a config without one is retail's.
@@ -484,6 +489,9 @@ struct pd_game {
     // English FireRed / Emerald proven retail: its hash, a collection's dump of it or a randomizer's copy (the app's
     // retailRom, which FREE FLIGHT goes by).
     bool retail;
+    // Matched to a neighbour's config by guess (KNOWN_ROMS' "unverified" builds): what can be read from the ROM itself
+    // is read there instead (pd_icon.c: the party icons' tables from the Game Freak header).
+    bool guessed;
     // A Game Boy game: no map-section names yet (the GBA hacks' come from pd_text.mapsecs / the ROM).
     bool hackMaps;
     // What the app shows of this ROM beyond its config (pd_games_gen.c, by SHA-1): its look, its PC's moves; NULL = none.
@@ -495,6 +503,9 @@ struct pd_game {
 // The ROMs whose shiny check is known (pd_shiny_gen.c, from ShinyOdds.kt), NULL-terminated.
 struct pd_shiny_rom { const char* sha1; int below; };
 extern const struct pd_shiny_rom pd_shiny_roms[];
+// Whether this game's battle records carry a shiny check the snapshot can read (a known shiny value or the party layout's
+// own rule). False for a game whose records the core can decode but whose shininess isn't known.
+bool pd_shiny_supported(const struct pd_game* g);
 
 // Which ROM the tabs' caches were built from: 0 = none, else new for every
 // game loaded. Not the ROM pointer - mGBA's 3DS build loads every game into

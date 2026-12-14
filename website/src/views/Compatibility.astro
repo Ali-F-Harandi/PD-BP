@@ -6,13 +6,19 @@ import BetaTag from '../components/BetaTag.astro';
 import release from '../data/compat.json';
 import { getBeta } from '../lib/betaRelease.js';
 import { withBeta } from '../lib/beta.js';
+import { SYSTEM_LABEL, gamesOf } from '../lib/gameRows.js';
+import hackLinks from '../data/hack-links.json';
 
 // The release's builds, then what only the newest beta reads (tagged BETA; a tap opens how to get it).
 const data = withBeta(release, (await getBeta())?.add);
-// DS hacks under a retail header (Origin HeartGold, Sacred Gold...) are ROM hacks too.
-const hacks = [...data.hacks, ...(data.dsHacks ?? [])];
-const retail = [...Object.entries(data.baseCodes).map(([code, title]) => ({ code, title, revs: null as number[] | null })), ...data.retail];
-import { trFor } from '../i18n/index.js';
+// The games table's rows by game (src/lib/gameRows.js), each once with every version README lists for it.
+const games = gamesOf(data.matrix.rows);
+const cards = [
+  { title: msg('ROM HACKS'), games: games.filter((g) => !g.official) },
+  { title: msg('OFFICIAL GAMES'), games: games.filter((g) => g.official) },
+];
+const linkOf = (name: string) => (hackLinks as Record<string, string>)[name] ?? null;
+import { trFor, msg } from '../i18n/index.js';
 
 const tr = trFor(Astro.url);
 ---
@@ -44,37 +50,47 @@ const tr = trFor(Astro.url);
       <p class="lead">{tr('ROM hacks are recognised by the whole file\'s SHA-1, so another version of the same hack needs its own support.')}</p>
     </div>
     <div class="versions">
-      <article class="f-cardShadow vcard" data-reveal>
-        <h3 class="vtitle">{tr('ROM HACKS')}</h3>
-        <ul class="vlist">
-          {hacks.map((h) => (
-            <li><span>{h.title.replace(/^Pokémon /, '')}{h.beta && <BetaTag />}</span><span class="vval">{h.version}</span></li>
-          ))}
-        </ul>
-      </article>
-      <article class="f-cardShadow vcard" data-reveal style="--i:1">
-        <h3 class="vtitle">{tr('ORIGINAL GAMES')}</h3>
-        <p class="small muted">{tr('Retail dumps.')}</p>
-        <ul class="vlist">
-          {data.gameBoy.map((g: any) => <li><span>{g.title}{g.beta && <BetaTag />}</span><span class="vval">{tr('GAME BOY')}</span></li>)}
-          {data.ds.map((g: any) => <li><span>{g.title}{g.beta && <BetaTag />}</span><span class="vval">DS · {g.code} · {tr('REV {n}', { n: g.rev })}</span></li>)}
-          {retail.map((r) => (
-            <li><span>{r.title}{(r as any).beta && <BetaTag />}</span><span class="vval">{r.code}{r.revs && ` · ${tr('REV {n}', { n: r.revs.join('/') })}`}</span></li>
-          ))}
-        </ul>
-      </article>
+      {cards.map((card, i) => (
+        <article class="f-cardShadow vcard" data-reveal style={`--i:${i}`}>
+          <h3 class="vtitle">{tr(card.title)}</h3>
+          <ul class="vlist">
+            {card.games.map((g) => {
+              const link = linkOf(g.name);
+              return (
+                <li>
+                  <span class="vname">
+                    {link ? <a href={link} target="_blank" rel="noopener noreferrer">{g.name}</a> : g.name}
+                    {g.beta && <BetaTag />}
+                  </span>
+                  <span class="vsys">{SYSTEM_LABEL[g.system]}{g.note === 'Android only' && ` · ${tr('ANDROID ONLY')}`}</span>
+                  <span class="vval">
+                    {g.versions.map((v, j) => <>{j > 0 && ' · '}{v.version}{v.beta && !g.beta && <BetaTag />}</>)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </article>
+      ))}
     </div>
   </section>
 </Base>
 
 <style>
   .narrow { max-width: 900px; }
-  .versions { display: grid; grid-template-columns: 1fr 1.2fr; gap: 28px; align-items: start; }
+  .versions { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
   .vcard { display: grid; gap: 12px; padding: calc(var(--px) * 8); }
-  .vtitle { font-size: var(--t-l); color: var(--red); letter-spacing: 0.0625em; text-shadow: var(--bold); }
+  .vtitle { font-size: var(--t-l); color: var(--red); letter-spacing: 0.0625em; font-weight: 700; }
   .vlist { list-style: none; margin: 0; padding: 0; font-family: var(--font-pixel); font-size: var(--t-s); }
-  .vlist li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 4px; border-top: var(--px) solid var(--line); }
+  /* A game a line: its name and system, then every version it's read in under them. */
+  .vlist li {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; padding: 6px 4px;
+    border-top: var(--px) solid var(--line);
+  }
   .vlist li:hover { background: var(--hover); }
-  .vval { color: var(--muted); white-space: nowrap; }
+  .vname a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .vname a:hover { color: var(--red); }
+  .vsys { color: var(--ink-2); white-space: nowrap; text-align: right; }
+  .vval { grid-column: 1 / -1; color: var(--muted); font-family: var(--font-read); font-size: var(--r-xs); }
   @media (max-width: 860px) { .versions { grid-template-columns: 1fr; } }
 </style>

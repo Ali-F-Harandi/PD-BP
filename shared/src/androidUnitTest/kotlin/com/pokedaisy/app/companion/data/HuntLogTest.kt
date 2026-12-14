@@ -58,22 +58,76 @@ class HuntLogTest {
     @Test
     fun resetsCountTheNextPokemonReadAndNotARepeat() {
         val c = HuntCounter()
-        // A static Pokémon: load, walk in, the battle reads it.
+        val mewtwo = listOf(mon(150, 500))
+        // A static Pokémon: load, walk in, the battle reads it: the try once its read has settled (the second read).
         c.reset()
-        assertEquals(1, c.sample(HuntMethod.RESETS, true, true, listOf(mon(150, 500)), party).add)
+        assertEquals(0, c.sample(HuntMethod.RESETS, true, true, mewtwo, party).add)
+        assertEquals(1, c.sample(HuntMethod.RESETS, true, true, mewtwo, party).add)
         // The same battle's later samples: nothing.
-        assertEquals(0, c.sample(HuntMethod.RESETS, true, true, listOf(mon(150, 500)), party).add)
+        assertEquals(0, c.sample(HuntMethod.RESETS, true, true, mewtwo, party).add)
         // Loaded again and the same one came: a repeat, not counted.
         c.reset()
-        val again = c.sample(HuntMethod.RESETS, true, true, listOf(mon(150, 500)), party)
+        c.sample(HuntMethod.RESETS, true, true, mewtwo, party)
+        val again = c.sample(HuntMethod.RESETS, true, true, mewtwo, party)
         assertEquals(0, again.add)
         assertTrue(again.repeat)
         // Loaded again, another one.
         c.reset()
+        c.sample(HuntMethod.RESETS, true, true, listOf(mon(150, 501)), party)
         assertEquals(1, c.sample(HuntMethod.RESETS, true, true, listOf(mon(150, 501)), party).add)
         // No load in between (a second battle): not a try.
         c.sample(HuntMethod.RESETS, false, false, emptyList(), party)
+        c.sample(HuntMethod.RESETS, true, true, listOf(mon(150, 502)), party)
         assertEquals(0, c.sample(HuntMethod.RESETS, true, true, listOf(mon(150, 502)), party).add)
+    }
+
+    @Test
+    fun aBattlesStaleFirstReadIsNotTheTry() {
+        // A 1.7.0 beta report: at a static Mewtwo every load said "Same GOLBAT as last time" and counted nothing. The
+        // loaded state's battlers still held the battle before's Golbat for the battle's first read.
+        val c = HuntCounter()
+        val golbat = listOf(mon(42, 4242))
+        var total = 0
+        for (i in 0 until 4) {
+            total += c.reset()
+            val first = c.sample(HuntMethod.RESETS, true, true, golbat, party)
+            assertFalse("load $i", first.repeat)
+            val settled = c.sample(HuntMethod.RESETS, true, true, listOf(mon(150, 600L + i)), party)
+            assertFalse("load $i", settled.repeat)
+            total += first.add + settled.add
+        }
+        assertEquals(4, total)
+        // A load before the battle's second read: its last read is the try, counted by the load.
+        assertEquals(0, c.reset())
+        c.sample(HuntMethod.RESETS, true, true, listOf(mon(150, 700)), party)
+        assertEquals(1, c.reset())
+        // A battle that ended (a run, a catch) before it settled: its last read, when it ends.
+        c.sample(HuntMethod.RESETS, true, true, listOf(mon(150, 701)), party)
+        assertEquals(1, c.sample(HuntMethod.RESETS, false, false, emptyList(), party).add)
+    }
+
+    @Test
+    fun aDsGamesPlayTimeIsItsFrameClock() {
+        // HeartGold's TrainerInfo (a real save's): play time 20:30:48 at +0x22.
+        val trainer = ByteArray(0x26).also { it[0x22] = 20; it[0x24] = 30; it[0x25] = 48 }
+        val frames = dsPlayFrames(trainer, 0x22)
+        assertEquals((20 * 3600L + 30 * 60 + 48) * 60, frames)
+        // Its own reset puts the saved time back: a reset to RESETS.
+        val saved = dsPlayFrames(ByteArray(0x26).also { it[0x22] = 20; it[0x24] = 29 }, 0x22)
+        assertTrue(HuntCounter.resetBetween(before = frames, now = saved))
+        // A second on: play.
+        val next = dsPlayFrames(ByteArray(0x26).also { it[0x22] = 20; it[0x24] = 30; it[0x25] = 49 }, 0x22)
+        assertFalse(HuntCounter.resetBetween(before = frames, now = next))
+        // A restart's title screen reads no time (0) before the save comes back: the drop is still seen from the last time.
+        var last = frames
+        for (now in listOf(0L, 0L, saved)) {
+            if (now == saved) assertTrue(HuntCounter.resetBetween(before = last, now = now))
+            last = HuntCounter.framesKept(last, now)
+        }
+        assertEquals(saved, last)
+        // Not a time (a short read, minutes past 59): none.
+        assertEquals(0, dsPlayFrames(ByteArray(4), 0x22))
+        assertEquals(0, dsPlayFrames(ByteArray(0x26).also { it[0x24] = 61 }, 0x22))
     }
 
     @Test

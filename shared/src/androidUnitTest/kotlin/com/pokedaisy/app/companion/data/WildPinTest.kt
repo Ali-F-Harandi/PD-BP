@@ -137,6 +137,11 @@ class WildPinTest {
         assertTrue(WildPin.offered(GUIDE_TABLES_EMERALD))
         assertTrue(WildPin.offered(GUIDE_TABLES_MONOMYTH))
         assertTrue(WildPin.offered(GUIDE_TABLES_MONOMYTH_V1_1))
+        assertTrue(WildPin.offered(GUIDE_TABLES_RUBY))
+        assertTrue(WildPin.offered(GUIDE_TABLES_SAPPHIRE))
+        assertTrue(WildPin.offered(GUIDE_TABLES_ROYAL_SAPPHIRE))
+        // A language port's tables are copies of these at other addresses: not proven, not offered.
+        assertFalse(WildPin.offered(GUIDE_TABLES_RUBY.copy(wildHeaders = 0x083A8C5CL)))
         assertFalse(WildPin.offered(null))
         assertFalse(WildPin.offered(GUIDE_TABLES_EMERALD_KAIZO))
         assertFalse(WildPin.offered(GUIDE_TABLES_EMERALD.copy(probeName = "X")))

@@ -52,6 +52,31 @@ class ProgressGateTest {
     }
 
     @Test
+    fun aHighMarkFromABattleThatNeverFellBackGivesWayToTheRealProgress() {
+        // Seaglass, 1.7.0: the trainers' count read high in a battle while the list was read twice (other achievements'
+        // events), so it settled there; it fell back with no event of its own, and every real step under the mark was
+        // dropped, its list reads never alike (each one a step on).
+        val g = ProgressGate<String>()
+        g.listed(listOf(1 to "159/400"), 0)
+        g.listed(listOf(1 to "390/400"), 100); g.listed(listOf(1 to "390/400"), 130)
+        assertEquals(emptyList(), g.step(1, "160/400", "160/400", 300))
+        // The second read under the mark settles it where it is: the next step shows.
+        assertEquals(emptyList(), g.step(1, "161/400", "161/400", 400))
+        assertEquals(listOf("162/400"), g.step(1, "162/400", "162/400", 500))
+        assertEquals(listOf("163/400"), g.step(1, "163/400", "163/400", 600))
+    }
+
+    @Test
+    fun aSingleLowReadDoesNotMoveTheMark() {
+        val g = ProgressGate<String>()
+        g.listed(listOf(1 to "159/400"), 0)
+        g.listed(listOf(1 to "0/400"), 100)
+        // Back where it was: not news.
+        assertEquals(emptyList(), g.step(1, "159/400", "159/400", 200))
+        assertEquals(listOf("160/400"), g.step(1, "160/400", "160/400", 300))
+    }
+
+    @Test
     fun theListsValuesCountAsHad() {
         val g = ProgressGate<String>()
         g.listed(listOf(7 to "20/30"), 0)

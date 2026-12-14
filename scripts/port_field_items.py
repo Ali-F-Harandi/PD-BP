@@ -507,6 +507,9 @@ FLIGHT_MORE_FUNCS = ("riderTemplate", "riderGfx", "drawView", "cb2Overworld", "s
 FLIGHT_RAM = ("objectEvents", "playerAvatar", "sprites", "vmap", "connectionFlags", "saveBlock1Ptr", "saveBlock2Ptr", "main",
               "lockByte", "paletteFade", "spriteOffset", "spriteOffsetY", "mapHeader")
 FLIGHT_ROM = ("birdTemplate", "mapGroups", "healLocations")
+# Water's routines (FlightFns.surfFunctions, in its order): mapped by code like the rest, but optional - a port where one
+# doesn't map keeps the flight without water. The badge flag, MUS_SURF and the water tiles are the English record's.
+FLIGHT_SURF_FUNCS = ("setAvatarTransition", "flagGet", "partyHasSurf", "musicChangeTo", "musicDefault", "musicCanOverride")
 
 
 def why(rom, what):
@@ -606,6 +609,18 @@ def port_flight(src, rom, key, shift):
     size = r["healLocationSize"] * r["healLocationCount"]
     if rom.d[got["healLocations"] - B:got["healLocations"] - B + size] != src.d[r["healLocations"] - B:r["healLocations"] - B + size]:
         return why(rom, "sHealLocations' entries")
+    surf = {}
+    for n in FLIGHT_SURF_FUNCS:
+        a = r.get(n, 0)
+        if not a:
+            continue
+        v = port_fn(src, rom, a, shift)
+        if v is None:
+            print(f"  {rom.code}{rom.rev} FLIGHT: water's {n} not found: no water")
+            surf = {}
+            break
+        surf[n] = v
+    got.update(surf)
     got["rec"] = rec_name
     return got
 
@@ -621,7 +636,12 @@ def flight_kt(rom, fl):
     fields = ", ".join(f"{n} = {h(fl[n])}" for n in names)
     funcs = [fl[n] for n in FLIGHT_FUNCS] + [fl[n] for n in ("riderTemplate", "riderGfx", "drawView") if n in fl]
     crcs = ", ".join(f"0x{crc(rom, v):08X}L" for v in funcs)
-    return f"\n        flight = {fl['rec']}.copy(\n            {fields},\n            codeCrcs = listOf({crcs}),\n        ),"
+    surf = [n for n in FLIGHT_SURF_FUNCS if n in fl]
+    water = ""
+    if surf:   # the port's own routines and their CRCs (FlightFns.surfFunctions' order); else the English ones fail the check
+        water = (",\n            " + ", ".join(f"{n} = {h(fl[n])}" for n in surf) +
+                 ",\n            surfCrcs = listOf(" + ", ".join(f"0x{crc(rom, fl[n]):08X}L" for n in surf) + ")")
+    return f"\n        flight = {fl['rec']}.copy(\n            {fields},\n            codeCrcs = listOf({crcs}){water},\n        ),"
 
 
 def fly_kt(rom, fly):

@@ -8,7 +8,7 @@ keywords: [options, preferences, configuration, config, defaults, menu, referenc
 
 PokeDaisy has two settings screens. **Settings** on the top screen opens from the library (`SETTINGS`, beside your games) and has everything, including the things that need a keyboard or a file picker. **SETTINGS** on the companion is the gear tab on the bottom screen, there while you play; changes made there show on the game straight away.
 
-The tools (`PATCH A ROM`, `LINK PLAY`, `SAVE EDITOR`, `TRADE SAVES`) aren't settings: they're under the library's `TOOLS`, beside `SETTINGS` (see [Games, tools and settings](library.md#games-tools-and-settings)).
+The tools (`PATCH A ROM`, `RANDOMIZE`, `LINK PLAY`, `SAVE EDITOR`, `TRADE SAVES`) aren't settings: they're under the library's `TOOLS`, beside `SETTINGS` (see [Games, tools and settings](library.md#games-tools-and-settings)).
 
 Many rows are on both. They're the same setting, so changing it on one screen changes it on the other. The tables below list each screen's rows in the order the app shows them, with the default in **bold**. A row with an arrow at its right end opens a page of its own; the others flip, or open a short list to pick from. On a wide enough screen both lists have their groups as tabs down the left side: tap one to jump to that group, and the tab of the group you're in stays lit, following the cursor as you move through the list. On the top screen, L and R jump to the tab before or after the one that's lit.
 
@@ -37,7 +37,7 @@ The `SPEED OPTIONS` page:
 | Setting | Choices | What it does | More |
 | --- | --- | --- | --- |
 | `FF MODE` | **`SMART`**, `NORMAL` | `SMART` drops to normal speed in menus, on the region map and while a battle waits for your command, and keeps the rest of a battle fast. `NORMAL` is fast everywhere. | [Fast-forward](fast-forward.md) |
-| `FF MUSIC` | **`STEADY`**, `SPED-UP`, `OFF` | What you hear while fast-forwarding: the song at its normal tempo, the game's audio sped up, or silence. On iPhone and iPad, `SPED-UP` is the default. | [Fast-forward](fast-forward.md) |
+| `FF MUSIC` | **`STEADY`**, `SPED-UP`, `OFF` | What you hear while fast-forwarding: the song at its normal tempo, the game's audio sped up, or silence. On iPhone and iPad, `SPED-UP` is the default; Linux, Windows and the 3DS have `SPED-UP` and `OFF` only. | [Fast-forward](fast-forward.md) |
 
 ### Sound
 
@@ -53,7 +53,7 @@ The `SPEED OPTIONS` page:
 | --- | --- | --- | --- |
 | `ASPECT` | **`ORIGINAL`**, `STRETCH`, `EXPAND` | The GBA's 3:2, stretched to fill the screen, or more of the map drawn past the game's edges. Opens a preview to pick from. | [Screen](screen.md) |
 | `SIDE BARS` | **`DEFAULT`**, `BLACK`, `MY PICTURES` | What's beside a game that doesn't fill the screen: your theme's pictures or the app's own (a DS game's picture blurred), black, or your own pictures. | [Screen](screen.md#side-bars) |
-| `AUTO ZOOM IN` | **`ON`**, `OFF` | Only with `ASPECT` on `EXPAND`: conversations and signs ease the zoom back in. Battles and the game's menu screens always do. | [Screen](screen.md) |
+| `AUTO ZOOM: TEXT / SIGNS`, `AUTO ZOOM: FULL MENUS`, `AUTO ZOOM: BATTLES`, `AUTO ZOOM: TITLE / OTHER` | **`1x`**, `KEEP ZOOM`, `NO EXPAND` | Only with `ASPECT` on `EXPAND`: what each kind of screen does with your `ZOOM` step. `1x` pulls in, `KEEP ZOOM` stays out, `NO EXPAND` shows the game's own picture. At `ZOOM` `1x`, `KEEP ZOOM` does what `1x` does. | [Screen](screen.md) |
 | `LOOK AROUND` | **`ON`**, `OFF` | Only with `ASPECT` on `EXPAND`: the right stick moves the view. | [Screen](screen.md) |
 | `DISPLAY OPTIONS` | a page | `STATUS BAR`, `SHADERS`, `OVERLAY`, `LIGHT COMPANION` and, on a phone, `COMPANION`; see the next table. | [Screen](screen.md) |
 | `FPS / CPU` | `ON`, **`OFF`** | Frames per second and the app's CPU use in the game's corner. Tap it for more. | [Screen](screen.md) |
@@ -105,6 +105,7 @@ The `SHADERS` page:
 | `DS LAYOUT` | **`ONE SCREEN`**, `SIDE BY SIDE`, `LARGE + SMALL`, `PICTURE IN PICTURE`, `STACKED` | Only on a device with one screen (or with `SINGLE SCREEN` on): where a DS game's two screens go when you hold it sideways. Opens a list with a picture of each. | [Devices](devices.md#ds-layout-two-screens-on-one) |
 | `DS TOUCH SCREEN` | **`ORIGINAL`**, `STRETCH` | Only on a device with two screens: a DS game's touch screen at its own shape with the `COMPANION` bar under it, or stretched over the whole bottom screen with a small tab for the switch. | [Devices](devices.md#ds-games) |
 | `DS RESOLUTION` | **`ORIGINAL`**, `2x` to `8x` | The DS games' 3D drawn sharper by your device's graphics chip (OpenGL ES on Android, Metal through ANGLE on iPhone and iPad). `N/A` on a device that can't, or on DSperate or BananaDS. | [Screen](screen.md#ds-resolution-sharper-3d) |
+| `3DS RESOLUTION` | `ORIGINAL`, `2x`, **`3x`**, `4x`, `5x` | How sharp a 3DS game is drawn: this many times the console's own picture. Starts on `ORIGINAL` on a device with less power. Lower it if a 3DS game runs slow. Android only. | [3DS games](3ds-games.md) |
 | `DS CPU BOOST` | `OFF`, **`ON`** (**`OFF`** on slower devices) | The DS's processor twice as fast, so the games' own slow frames go. `N/A` on DSperate. | [Screen](screen.md#ds-cpu-boost-fewer-slowdowns) |
 | `DS CORE` | **`AUTO`**, `MELONDS`, `DSPERATE`, `BANANADS` | Which emulator runs DS games: melonDS has every feature, DSperate needs far less from your device, BananaDS is the one from BananaOS. `AUTO` picks DSperate on a weak device. iPhone and iPad use melonDS. | [Screen](screen.md#ds-core-ds-games-on-weaker-devices) |
 
@@ -120,7 +121,7 @@ The `SHADERS` page:
 | `FONT TYPE` | **`PIXEL SMALL`**, `PIXEL`, `MODERN`, `SMOOTH`, `SMOOTH BOLD`, `SYSTEM`, and the fonts you added | The app's letters on both screens: pixel art or smooth ones. The list shows each in its own letters. | [Screen](screen.md#font) |
 | `FONT SIZE` | `SMALL`, **`MEDIUM`**, `LARGE`, `MORE SIZES` (50% to 200%) | The app's text a size smaller or bigger, on both screens. | [Screen](screen.md#font) |
 | `MENU BAR` | **`AUTO`**, `LEFT`, `RIGHT`, `TOP`, `BOTTOM` | Where the library's and Settings' `GAMES`, `TOOLS` and `SETTINGS` sit. | [Library](library.md#games-tools-and-settings) |
-| `MENU BAR SIZE` | **`NORMAL`**, `COMPACT` | `COMPACT`: their icons alone, smaller. | [Library](library.md#games-tools-and-settings) |
+| `MENU BAR SIZE` | **`AUTO`**, `NORMAL`, `COMPACT` | `AUTO`: their icons alone on a short screen (a phone held sideways, the RG DS), their names too elsewhere. `NORMAL`: their names always. `COMPACT`: their icons alone, smaller. | [Library](library.md#games-tools-and-settings) |
 | `MY LOOK` | a page | Your own themes (`CREATE A THEME`, each theme's page with `EXPORT`, `ADD A THEME` for a shared one), backgrounds (`APP BACKGROUND`, `COMPANION BACKGROUND`, still or moving), side bars (`SIDE BARS`, `LEFT BAR`, `RIGHT BAR`) and fonts. | [Screen](screen.md#my-look-your-own-backgrounds-themes-and-fonts) |
 
 ### Achievements
@@ -133,7 +134,7 @@ The `SHADERS` page:
 
 | Setting | Choices | What it does | More |
 | --- | --- | --- | --- |
-| `RESUME GAMES` | **`ON`**, `OFF` | On, a game opens right where you left it. Off, it starts at the title screen and loads your save. | [Saves](saves.md) |
+| `RESUME GAMES` | **`ON`**, `OFF` | On, a game opens right where you left it. Off, it starts at the title screen and loads your save. On Linux and Windows it is also in the companion's `APP` group. | [Saves](saves.md) |
 | `AUTO STATE` | **`OFF`**, `EVERY 1 MIN`, `EVERY 5 MIN`, `EVERY 10 MIN` | With `RESUME GAMES` on, also takes the resume snapshot while you play, so a crash or a flat battery loses at most that much. | [Saves](saves.md) |
 | `GAME NAMES` | **`GAME TITLE`**, `FILE NAME` | How the library names your games. A name you gave a game with `RENAME` stays. | [Library](library.md#game-names) |
 | `GAME PATHS` | **`WHEN NAMES MATCH`**, `FULL PATH`, `OFF` | What the list shows under a game's name: its file's name only where two games share a name, every game's whole path, or nothing. | [Library](library.md#game-names) |
@@ -141,7 +142,7 @@ The `SHADERS` page:
 | `DUAL-SCREEN LAUNCHER` | **`ON`**, `OFF` | With two screens, the library shows the game list on one and the selected game's media on the other. Off, the plain library. | [Library](library.md#the-dual-screen-launcher) |
 | `ScreenScraper` | your username once signed in, else **`OFF`** (a page) | Your free screenscraper.fr account: box art, screenshots, logos, videos and stories for your games. | [Library](library.md#game-media-from-screenscraper) |
 | `COVER ART` | `ON` once a key is saved, else **`OFF`** (a page) | Your own free keys for RetroAchievements box art and SteamGridDB icons (`GET KEY` opens the page to make one). `REPLACE ALL` fetches every cover again. | [Library](library.md) |
-| `FOLDERS` | a page | A page for each: `ROMS FOLDERS`, your linked ROMs folders (`ADD FOLDER`, `RESCAN`, `REMOVE`); `GAME SAVES`, the folder saves go to (`CHANGE FOLDER`, `USE DEFAULT`); `ALSO LOOK IN`, other emulators' save folders; `SAVE BACKUPS`, the backup taken each time a game starts (`BACKUPS` on or off, `WHILE PLAYING` for one every so many minutes of play too, `KEEP PER GAME`, and a folder for all of them); `SAVE STATES`, every game's save states with their pictures and the folder they go in (`CHANGE FOLDER`, `USE DEFAULT`). | [Library](library.md), [Saves](saves.md) |
+| `FOLDERS` | a page | A page for each: `ROMS FOLDERS`, your linked ROMs folders (`ADD FOLDER`, `RESCAN`, `REMOVE`); `GAME SAVES`, the folder saves go to (`CHANGE FOLDER`, `USE DEFAULT`); `ALSO LOOK IN`, other emulators' save folders; `SAVE BACKUPS`, the backup taken each time a game starts (`BACKUPS` on or off, `WHILE PLAYING` for one every so many minutes of play too, `KEEP PER GAME`, and a folder for all of them); `SAVE STATES`, every game's save states with their pictures and the folder they go in (`CHANGE FOLDER`, `USE DEFAULT`); `3DS DATA`, the folder 3DS games keep their saves and SD card in (`CHANGE FOLDER`, `USE DEFAULT`; Azahar's own folder shares its saves). | [Library](library.md), [Saves](saves.md) |
 | `HIDDEN GAMES` | **`NONE`**, or how many | Games you hid from the library with `HIDE`. Tap one to `SHOW` it again, or `SHOW ALL`. | [Library](library.md) |
 | `CHEATS` | `ON`, **`OFF`** (a page) | The master switch for cheat codes, and each game's codes: `ADD CODE`, `IMPORT FILE`, `REMOVE`. | [Cheats](cheats.md) |
 
@@ -163,9 +164,9 @@ The `SHADERS` page:
 | `SETTINGS FILE` | a page | `EXPORT` saves every setting to a file; `IMPORT` puts them back from one (on this device or another) and starts the app again. Sign-ins and keys stay out. | [Install](install.md#move-your-settings-to-another-device) |
 | `RUN SETUP` | | Back to the library with the first-time setup open again (settings file, ROMs folder, saves folder, game buttons, cover art). | [Install](install.md) |
 | `CRASH REPORTS` | `ON`, **`OFF`** | Sends a short report when the app crashes, only if you turn it on. Only in official builds. | [Troubleshooting](troubleshooting.md#what-does-pokedaisy-send-over-the-internet) |
-| `TIPS` | **`ON`**, `OFF` | Now and then, a card about a feature you haven't tried yet, shown in a game while you walk around. | [The companion](companion.md#tips) |
+| `TIPS` | **`ON`**, `OFF` | Now and then, a card about a feature you haven't tried yet, shown in a game while you walk around. On Linux and Windows it shows a short tip a few seconds after a game starts. | [The companion](companion.md#tips) |
 | `LICENSES` | a page | The licenses of PokeDaisy and everything it includes. | |
-| `LANGUAGE` | **`AUTO`**, `ENGLISH`, `日本語`, `FRANÇAIS`, `DEUTSCH`, `ITALIANO`, `ESPAÑOL`, `PORTUGUÊS (BR)`, `PORTUGUÊS (PT)`, `한국어` | The app's own text. `AUTO` follows the game's language in game and the device's in the library. Game names (Pokémon, moves, items) stay as the game has them. | [The companion](companion.md) |
+| `LANGUAGE` | **`AUTO`**, `ENGLISH`, `日本語`, `FRANÇAIS`, `DEUTSCH`, `ITALIANO`, `ESPAÑOL`, `PORTUGUÊS (BR)`, `PORTUGUÊS (PT)`, `한국어`, `中文` | The app's own text. `AUTO` follows the game's language in game and the device's in the library. Game names (Pokémon, moves, items) stay as the game has them. | [The companion](companion.md) |
 | `DISCORD` | | Opens PokeDaisy's Discord server, where you can get help, report a bug, share an idea or just chat. The `Discord` link under the list opens it too. | [Troubleshooting](troubleshooting.md#how-do-i-report-a-bug-or-ask-for-a-game) |
 | `SEND A BUG REPORT` | a page | Sends us what the app noted (the device, the settings, the log of your last sessions) and gives you a code to paste in Discord or the feedback form. `SHARE FILE` makes it a file instead. | [Troubleshooting](troubleshooting.md#bug-reports) |
 | `HELP` | a page | This manual, with a search box. It keeps a copy for reading offline. | [Welcome](welcome.md) |
@@ -262,8 +263,11 @@ The `SPEED OPTIONS` page:
 | `SHINY ODDS` | **`NORMAL`**, `1 IN 4096`, `1 IN 1024`, `1 IN 512`, `1 IN 128` | How often a wild Pokémon is shiny, and in the original GBA games your starter and the Pokémon you're given. Pauses achievements while raised. `N/A` where it can't work. | [Controls](controls.md#shiny-odds) |
 | `SHINY ALERT` | `ON`, **`OFF`** | Counts your wild battles in this game and, when a shiny one shows up, stops fast-forward and turbo and says so. `N/A` where it can't work. | [Controls](controls.md#shiny-alert) |
 | `BOSS RETRY` | `ON`, **`OFF`** | Keeps a state as each trainer battle starts, and after a loss offers to go back to it. | [Controls](controls.md#boss-retry) |
+| `UNDO TURN` | `ON`, **`OFF`** | Keeps a state at each turn of a single battle, so the `BATTLE` page can take a turn back. | [Controls](controls.md#undo-turn) |
 | `LOW HP BEEP` | **`ON`**, `OFF` | `OFF` stops the beeping while your Pokémon's health is in the red. `N/A` where it can't work. | [Controls](controls.md#low-hp-beep-and-field-poison) |
-| `FIELD POISON` | **`ON`**, `OFF` | `OFF` stops poison hurting your Pokémon while you walk. `N/A` where it can't work. | [Controls](controls.md#low-hp-beep-and-field-poison) |
+| `FIELD POISON` | **`ON`**, `OFF` | `OFF` stops poison hurting your Pokémon while you walk. `N/A` where it can't work. |
+| `GAME CLOCK` | **`REAL`**, `MORNING`, `DAY`, `NIGHT` | The time of day this game starts at, its clock running on from there. Kept per game. | [Controls](controls.md#game-clock) |
+| `SEASON` | **`REAL`**, `SPRING`, `SUMMER`, `AUTUMN`, `WINTER` | Black, White, Black 2 and White 2: the season this game is in. Kept per game. | [Controls](controls.md#game-clock) | [Controls](controls.md#low-hp-beep-and-field-poison) |
 
 ### Game screen
 
@@ -272,7 +276,8 @@ The `SPEED OPTIONS` page:
 | `ASPECT` | as on the top screen | A pick-list here. `EXPAND` is tagged `NOT YET` in a game that doesn't have it. | [Screen](screen.md) |
 | `ZOOM` | **`1x`**, then each step out (`1.4x`, `1.7x`...) | Only with `ASPECT` on `EXPAND`: how much of the map you see, the same steps as the `ZOOM` hotkey. Each game keeps its own. | [Screen](screen.md) |
 | `SIDE BARS` | as on the top screen | The pictures are picked on the top screen, under `MY LOOK`. | [Screen](screen.md#side-bars) |
-| `AUTO ZOOM IN` | as on the top screen | Only with `ASPECT` on `EXPAND`. | [Screen](screen.md) |
+| `AUTO ZOOM: TEXT / SIGNS`, `AUTO ZOOM: FULL MENUS`, `AUTO ZOOM: BATTLES`, `AUTO ZOOM: TITLE / OTHER` | as on the top screen | Only with `ASPECT` on `EXPAND`. `KEEP ZOOM` shows once a `ZOOM` step above `1x` is picked. This game's own values with `SETTINGS FOR` on `THIS GAME`. | [Screen](screen.md) |
+| `AUTO ZOOM IN` | **`ON`**, `OFF` | A DS game's one row in their place: off, conversations and signs keep your zoom. | [Screen](screen.md) |
 | `LOOK AROUND` | as on the top screen | Only with `ASPECT` on `EXPAND`. | [Screen](screen.md) |
 | `DISPLAY OPTIONS` | a page | As on the top screen. | [Screen](screen.md) |
 | `FPS / CPU` | as on the top screen | The performance readout. | [Screen](screen.md) |
@@ -312,6 +317,7 @@ The `DISPLAY OPTIONS` page:
 | `DS LAYOUT` | as on the top screen | Only while a DS game is running on one screen. Changes the game straight away. | [Devices](devices.md#ds-layout-two-screens-on-one) |
 | `DS TOUCH SCREEN` | as on the top screen | Only while a DS game is running on two screens. Changes the game straight away. | [Devices](devices.md#ds-games) |
 | `DS RESOLUTION` | as on the top screen | Only while a DS game is running. Changes the game straight away. | [Screen](screen.md#ds-resolution-sharper-3d) |
+| `3DS RESOLUTION` | as on the top screen | Only while a 3DS game is running. Changes the game straight away. | [3DS games](3ds-games.md) |
 | `DS CPU BOOST` | as on the top screen | Only while a DS game is running. Changes the game straight away. | [Screen](screen.md#ds-cpu-boost-fewer-slowdowns) |
 | `DS CORE` | as on the top screen | Only while a DS game is running. Takes effect at `RESTART GAME` or the game's next start. | [Screen](screen.md#ds-core-ds-games-on-weaker-devices) |
 
@@ -334,7 +340,8 @@ The `DISPLAY OPTIONS` page:
 | `SPOILERS` | **`SHOW`**, `HIDE` | `HIDE` keeps this game's companion to what the game has shown you: unseen Pokémon, moves still to come and the bosses after the next one are "???". Asked on a new save. | [Playing without spoilers](spoilers.md) |
 | `TAB BAR` | **5 tabs** (a page) | `POSITION` (**`BOTTOM`**, `TOP`, `LEFT`, `RIGHT`), `SIZE` (**`NORMAL`**, `COMPACT`), `SHOW AS` (**`NAMES`**, `ICONS`: each tab its picture, `PLAIN ICONS`: the pictures in the tab's one colour), then which tabs sit next to the gear: up to 5, `SHOWN` or `HIDDEN`. By default `HOME`, `PARTY`, `DEX`, `MAP` and `BAG`. A tab the game doesn't have gives its place to another of the game's tabs. The rest open from `MORE`, left of the gear. | [The companion](companion.md) |
 | `HOME TAB` | a page | What the `HOME` tab shows: CARDS (`PARTY`, `MAP`, `TRAINER`, each **`SHOWN`** or `HIDDEN`, moved up or down) and six SHORTCUTS, each a tab or `EMPTY`. | [The companion](companion.md#home) |
-| `MAP OPENS ON` | **`AUTO`**, `AREA MAP`, `REGION MAP` | Which map the `MAP` tab and the HUD's minimap start on where a place has a map of its own. `AUTO`: a big cave or building's own map, the region map in towns, on routes and in small rooms. `AREA MAP`: the place's own map wherever there is one. `REGION MAP`: always the region map. On both settings screens. | [Map](map.md#caves-and-buildings-the-area-map) |
+| `MAP OPENS ON` | **`AUTO`**, `AREA MAP`, `REGION MAP` | Which map the `MAP` tab and the HUD's minimap start on where a place has a map of its own. `AUTO`: a big cave or building's own map, the region map in towns, on routes and in small rooms. `AREA MAP`: the place's own map wherever there is one, towns, routes and every building included. `REGION MAP`: always the region map. On both settings screens. | [Map](map.md#caves-and-buildings-the-area-map) |
+| `MAP ITEMS` | **`OFF`**, `ON` | The items lying on the ground and the hidden ones on the AREA map, and as dots on the HUD's minimap, grey once picked up. With `MAP OPENS ON` at `AUTO`, a small room with an item left in it starts on its AREA map. On both settings screens. | [Map](map.md#items-on-the-area-map) |
 | `CLICK SOUND` | **`ON`**, `OFF` | The game's own menu click on every companion button. | [The companion](companion.md) |
 | `POKéMON PICTURES` | **`GAME`**, `DETAILED` | Pokémon Red, Blue, Yellow, Gold, Silver and Crystal only: `DETAILED` shows each Pokémon's own picture instead of the game's shared icons, on the `PARTY` tab and everywhere else the companion and the HUD draw one. | [Party](party.md) |
 | `ITEM POPUPS` | **`ON`**, `OFF` | The `OBTAINED` card over the game when your bag gains an item. | [Bag](bag.md#item-gains) |
@@ -350,9 +357,10 @@ The `DISPLAY OPTIONS` page:
 | `BATTLE HINTS` | **`ON`**, `OFF` | Move ratings, the foe's weaknesses and suggestions during battles. | [Battle](battle.md) |
 | `BATTLE VIEW` | **`BUTTONS`**, `INFO`, `SUGGESTIONS` | What the `BATTLE` tab opens on. | [Battle](battle.md) |
 | `BATTLE STYLE` | **`GEN 4`**, `GEN 5` | The battle buttons' look, on the BATTLE tab and on one screen's `BATTLE BUTTONS`: big coloured buttons, or dark plates (round a red and white ball on the tab). Both work the same way. | [Battle](battle.md#battle-style) |
-| `ONE-TAP MOVES` | `ON`, **`OFF`** | Puts your moves on the battle's first menu, so one tap picks FIGHT and the move. | [Battle](battle.md) |
+| `ONE-TAP MOVES` | `ON`, **`OFF`** | Puts your moves on the battle's first menu, so one tap picks FIGHT and the move. | [Battle](battle.md#one-tap-moves) |
+| `BATTLE COACH` | `ON`, **`OFF`** | A line of advice on your turn's screen, and over your moves the foe's HP and Speed, who moves first, its hardest hit and how the turn ends with each move. | [Battle](battle.md#battle-coach) |
 | `LAST BALL` | **`ON`**, `OFF` | A button on your turn's screen in a wild battle that throws the ball you threw last, without the bag. | [Battle](battle.md#last-ball) |
-| `FOE IVS` | `ON`, **`OFF`** | A STATS page in battle with the foe's IVs, EVs and nature. | [Battle](battle.md) |
+| `FOE IVS` | `ON`, **`OFF`** | A STATS page in battle with the foe's IVs, EVs and nature, and the foe's nature and IVs beside its stats on its own page (`BATTLE FOCUS` too). | [Battle](battle.md) |
 | `BATTLE FOCUS` | `ON`, **`OFF`** | Battle `INFO` as one page with no scrolling: one Pokémon's ability, item, stats, moves and matchups, a button to turn from the foe to yours, the foe's team down the side. No `SUGGESTIONS` or `STATS` there. | [Battle](battle.md) |
 
 ### Achievements

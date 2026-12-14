@@ -8,9 +8,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.pokedaisy.app.companion.i18n.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -101,11 +98,8 @@ fun TrainerCardScreen(card: TrainerCardInfo, art: CardArt, modifier: Modifier = 
         return
     }
     art as TrainerCardArt.Art
-    // BlinkTimeColon: the colon toggles every 60 frames. An infinite
-    // transition (not a delay loop), so screenshot tests can still go idle.
-    val blink = rememberInfiniteTransition(label = "card-colon")
-    val phase = blink.animateFloat(0f, 2f, infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "card-colon-phase")
-    val colon by remember { derivedStateOf { phase.value < 1f } }
+    // BlinkTimeColon: the colon toggles every 60 frames.
+    val colon = !rememberBlink(1000).value
     // Just the card, over the companion's own backdrop: the game's screen
     // behind it would draw a box of other stripes (and cost a scale step).
     // Both colon states, each rendered once per card: the blink used to re-render the
@@ -131,12 +125,11 @@ fun TrainerCardScreen(card: TrainerCardInfo, art: CardArt, modifier: Modifier = 
  */
 @Composable
 private fun CrystalCard(card: TrainerCardInfo, art: Gen2TrainerCard.Art, badges: Boolean, modifier: Modifier, flip: () -> Unit) {
-    val cycle = rememberInfiniteTransition(label = "crystal-card")
-    val t = cycle.animateFloat(0f, 8f, infiniteRepeatable(tween(CRYSTAL_CYCLE_MS, easing = LinearEasing)), label = "crystal-card-phase")
+    val t = rememberSteps(CRYSTAL_CYCLE_MS / 8)
     // Page 1 changes only with the colon; page 2 only with the badges (none: one picture).
     val phase by remember(badges, card.badges) {
         derivedStateOf {
-            val p = t.value.toInt().coerceIn(0, 7)
+            val p = (t.value % 8).toInt()
             when {
                 !badges -> if (p >= 4) 4 else 0
                 card.badges == 0 -> 0

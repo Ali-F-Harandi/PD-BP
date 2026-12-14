@@ -1,4 +1,5 @@
 #include "companion_ui.h"
+#include "map_art.h"
 #include "data_gen.h"
 #include "companion_style.h"
 #include "party_view.h"
@@ -87,6 +88,11 @@ void check_palettes() {
 }
 int main(int argc,char**argv) {
   assert(argc==4 || argc==7);
+  // Gen 4 / 5's shiny rule, the one SHINY ALERT reads from a wild foe's record.
+  assert(!ds_shiny(0x12345678,0,false));
+  const uint32_t shinyOt=(0x12345678^(0x12345678>>16))&0xffff;
+  assert(ds_shiny(0x12345678,shinyOt,false));
+  assert(!ds_shiny(0x12345678,shinyOt,true));
   check_palettes();
   using G=DsGame;
   const int field=PK_NDS_FIELD_KNOWN|PK_NDS_FIELD_SCREEN;
@@ -237,6 +243,22 @@ int main(int argc,char**argv) {
     printf("%s: valid=%d team=%zu money=%d bag=%zu first=%s %d/%d\n",argv[i+1],s.valid,s.party.size(),s.money,s.bag.size(),s.party.empty()?"":s.party[0].nickname.c_str(),s.party.empty()?0:s.party[0].hp,s.party.empty()?0:s.party[0].maxHp);
     fflush(stdout);
     assert(s.valid && s.party.size()==expect.species.size() && s.money==expect.money);
+    DsCompanion boxed=s;assert(ds_read_boxes(ram.data(),ram.size(),expect.game,boxed));
+    assert(boxed.boxes.size()==(ds_unova(expect.game)?24u:18u));
+    printf("  boxes=%zu first=%s\n",boxed.boxes.size(),boxed.boxes[0].name.c_str());
+    // A deposit and a withdraw on this game's own save image: the layouts' box records and party counts move.
+    int freeSlot=-1;for(int i=0;i<PD_BOX_SLOTS;i++)if(!boxed.boxes[0].has[size_t(i)]){freeSlot=i;break;}
+    if(freeSlot>=0 && !boxed.party.empty()){
+      auto work=ram;std::string why;const size_t party=boxed.party.size();
+      assert(ds_box_move(work.data(),work.size(),expect.game,0,0,0,-1,why));
+      DsCompanion moved=ds_read_companion(work.data(),work.size(),expect.game);assert(moved.party.size()==party-1);
+      assert(ds_read_boxes(work.data(),work.size(),expect.game,moved));assert(moved.boxes[0].has[size_t(freeSlot)]);
+      DsDexArt art;art.details.resize(700);
+      for(auto& d:art.details){d.stats={50,60,70,80,90,100};d.growth=0;}
+      assert(ds_box_move(work.data(),work.size(),expect.game,1,-1,0,freeSlot,why,&art));
+      DsCompanion back=ds_read_companion(work.data(),work.size(),expect.game);assert(back.party.size()==party);
+      assert(ds_read_boxes(work.data(),work.size(),expect.game,back));assert(!back.boxes[0].has[size_t(freeSlot)]);
+    }
     if(argc==7){
       // The same game's German cart: the save is found through that cart's own global once the US one is gone.
       const uint32_t us[]={pd_ds_data::johto_saveDataPtr,pd_ds_data::johto_saveDataPtr,pd_ds_data::unova_saveControlPtr,
@@ -421,13 +443,13 @@ int main(int argc,char**argv) {
     assert(ui.mapAction<0 && ui.mapX==s.mapX && ui.mapY==s.mapY);
     press(RETRO_DEVICE_ID_JOYPAD_R);
     assert(ui.frame.tab==PD_TAB_BAG);
-    press(RETRO_DEVICE_ID_JOYPAD_R);
-    assert(ui.frame.tab==PD_TAB_GUIDE);
+    // HOME takes one of the bar's five places, so GUIDE starts under MORE.
+    ui.frame.tab=PD_TAB_GUIDE;
     draw();
     assert(ui.frame.overlay==PD_OVERLAY_GUIDE_NOTICE);
     press(RETRO_DEVICE_ID_JOYPAD_B);
     assert(ui.frame.tab==PD_TAB_PARTY && !ui.settings.guideNotice);
-    for(int p=0;p<4;++p)press(RETRO_DEVICE_ID_JOYPAD_R);
+    ui.frame.tab=PD_TAB_GUIDE;
     draw();
     assert(ui.frame.overlay==PD_OVERLAY_GUIDE_NOTICE);
     press(RETRO_DEVICE_ID_JOYPAD_RIGHT);
@@ -545,10 +567,14 @@ int main(int argc,char**argv) {
     assert(ui.dexEntry==first && ui.dexSection==DsDexSection::Moves);
     press(RETRO_DEVICE_ID_JOYPAD_L);
     press(RETRO_DEVICE_ID_JOYPAD_L);
-    assert(ui.frame.tab==PD_TAB_SETTINGS && ui.dexEntry==0);
+    assert(ui.frame.tab==PD_TAB_HOME && ui.dexEntry==0); // HOME is the bar's first stop
+    press(RETRO_DEVICE_ID_JOYPAD_L);
+    assert(ui.frame.tab==PD_TAB_SETTINGS);
     draw();
     // Settings uses Android's same per-game backdrop behind the shared window.
     assert(pixels[0]==(expect.game==G::Johto?0x8ADBDB:0x414141));
+    press(RETRO_DEVICE_ID_JOYPAD_R);
+    assert(ui.frame.tab==PD_TAB_HOME);
     press(RETRO_DEVICE_ID_JOYPAD_R);
     assert(ui.frame.tab==PD_TAB_PARTY);
   }

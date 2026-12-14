@@ -65,8 +65,8 @@ const struct pd_art LIB_ICON_SETTINGS = { 16, 16, SETTINGS_ROWS, "khsd", SETTING
 
 // The GAMES cartridge with its label in the console's colour (a hack's red).
 void lib_cartridge(struct pd_canvas* c, int x, int y, int scale, enum pd_console console, bool hack) {
-    uint32_t label = hack ? 0xE04040 : console == PD_CONSOLE_GBA ? 0x7048C8 : console == PD_CONSOLE_GBC ? 0xE8A820 : 0x38A890;
-    uint32_t light = hack ? 0xFF9080 : console == PD_CONSOLE_GBA ? 0xC0A8F8 : console == PD_CONSOLE_GBC ? 0xFFE890 : 0xA8E8D0;
+    uint32_t label = hack ? 0xE04040 : console == PD_CONSOLE_GBA ? 0x7048C8 : console == PD_CONSOLE_GBC ? 0xE8A820 : console == PD_CONSOLE_DS ? 0xC860A8 : 0x38A890;
+    uint32_t light = hack ? 0xFF9080 : console == PD_CONSOLE_GBA ? 0xC0A8F8 : console == PD_CONSOLE_GBC ? 0xFFE890 : console == PD_CONSOLE_DS ? 0xF0A8D8 : 0xA8E8D0;
     uint32_t colors[7] = { OUTLINE, 0xE0E0E8, 0xB4B4C4, 0x84849A, label, light, 0xF8D030 };
     struct pd_art art = { 16, 16, GAMES_ROWS, "khsdbwy", colors };
     ui_art_at(c, &art, x, y, scale);
@@ -380,7 +380,7 @@ static void draw_icon(struct pd_canvas* c, const uint32_t* px, int x, int y) {
 }
 
 const char* lib_console_tag(const struct pd_library_game* g) {
-    return g->console == PD_CONSOLE_GBA ? "GBA" : g->console == PD_CONSOLE_GBC ? "GBC" : "GB";
+    return g->console == PD_CONSOLE_GBA ? "GBA" : g->console == PD_CONSOLE_GBC ? "GBC" : g->console == PD_CONSOLE_DS ? "DS" : "GB";
 }
 
 // A small tag: [text] in a rounded box of [color].
@@ -393,7 +393,7 @@ static int tag(struct pd_canvas* c, int x, int y, const char* text, uint32_t col
 }
 
 static uint32_t console_color(const struct pd_library_game* g) {
-    return g->console == PD_CONSOLE_GBA ? 0x7048C8 : g->console == PD_CONSOLE_GBC ? 0xD89810 : 0x309880;
+    return g->console == PD_CONSOLE_GBA ? 0x7048C8 : g->console == PD_CONSOLE_GBC ? 0xD89810 : g->console == PD_CONSOLE_DS ? 0xB04890 : 0x309880;
 }
 
 static bool listFollow = true;
@@ -548,9 +548,9 @@ void lib_list_draw(struct pd_library* l, struct pd_canvas* c, struct lib_list* l
 
 // --- GAMES ---
 
-static const char* const VIEW_NAMES[PD_VIEW_COUNT] = { "ALL", "RECENT", "GBA", "GB", "HACKS" };
+static const char* const VIEW_NAMES[PD_VIEW_COUNT] = { "ALL", "RECENT", "GBA", "GB", "HACKS", "DS" };
 // Each view filled with its tag's colour (GBA's purple, GB's teal, a hack's red), RECENT a blue, ALL a slate.
-static const uint32_t VIEW_COLORS[PD_VIEW_COUNT] = { 0x687088, 0x3878E0, 0x7048C8, 0x309880, 0xD83838 };
+static const uint32_t VIEW_COLORS[PD_VIEW_COUNT] = { 0x687088, 0x3878E0, 0x7048C8, 0x309880, 0xD83838, 0xB04890 };
 
 // A view's chip in its tag's colour, white letters like the tags'; the picked one keeps its colour inside a white ring (the
 // app's RAINBOW tabs).
@@ -687,7 +687,10 @@ void pd_library_draw(struct pd_library* l, struct pd_canvas* c) {
     lib_page_backdrop(c);
     lib_rail(l, c);
     switch (l->page) {
-    case PD_PAGE_GAMES: games_page(l, c); break;
+    case PD_PAGE_GAMES:
+        if (lib_ds_active(l)) lib_ds_draw(l, c);
+        else games_page(l, c);
+        break;
     case PD_PAGE_SETTINGS: lib_settings_draw(l, c); break;
     default: lib_saves_draw(l, c); break;
     }

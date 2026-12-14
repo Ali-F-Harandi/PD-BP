@@ -25,11 +25,13 @@ val previewScreenSources by extra(listOf(
     // Shared with iOS since the DS stack: drawn with the companion's pieces / fetched with Ktor, so compiled here, not in :data.
     "com/pokedaisy/app/DsTouchPane.kt",
     "com/pokedaisy/app/SharedCoverArt.kt",
+    // The startup both apps run: it sets the look's state (CompanionSkins, SettingsLook, CustomLook), so it needs the screens.
+    "com/pokedaisy/app/companion/SharedStartup.kt",
 ))
 val appIncludes = listOf(
     "SettingsActivity.kt", "KeyEvents.kt", "AndroidCoopSettings.kt", "LibraryActivity.kt", "SavesLocation.kt",
     "CoverArtSync.kt", "CoverSync.kt", "DocsStore.kt", "RomFolder.kt", "StorageAccess.kt", "SetupScreen.kt", "AppUpdater.kt", "AppUpdate.kt", "GameSavesAndroid.kt", "RzipSave.kt", "SaveBackups.kt", "AndroidGameInfo.kt", "LibraryOrder.kt", "RomSupportRequest.kt", "RomIntake.kt", "BestEffortShare.kt", "SaveStates.kt", "RomIdentity.kt", "RomArchive.kt", "CompanionSupport.kt", "CoverPicker.kt", "SteamGridDbGames.kt", "SteamGridDbClient.kt", "GameTitles.kt", "SaveEditorActivity.kt", "SaveFileEdits.kt", "SaveGlances.kt", "UiWork.kt",
-    "RomPatcher.kt", "AndroidRomPatches.kt", "XdeltaLzma.kt", "RomCrcs.kt", "n3ds/N3dsCart.kt", "n3ds/N3dsSaves.kt", "n3ds/N3dsImage.kt", "n3ds/N3dsImageWriter.kt", "n3ds/XyLegacyPatch.kt", "n3ds/N3dsTexturePack.kt", "wii/WiiDisc.kt",
+    "RomPatcher.kt", "AndroidRomPatches.kt", "AndroidRomRandomize.kt", "XdeltaLzma.kt", "RomCrcs.kt", "n3ds/N3dsCart.kt", "n3ds/Z3dsFile.kt", "n3ds/N3dsSaves.kt", "n3ds/N3dsImage.kt", "n3ds/N3dsImageWriter.kt", "n3ds/XyLegacyPatch.kt", "n3ds/N3dsTexturePack.kt", "wii/WiiDisc.kt",
     "ScreenScraperClient.kt", "ScreenScraperUi.kt", "GameMedia.kt", "LauncherScreen.kt", "ThemePackFiles.kt",
     "GameKitFiles.kt", "GameKitsPage.kt",
     "achievements/**", "AndroidPictures.kt", "SettingsFile.kt", "StatesBrowser.kt", "StatesPages.kt", "JvmDeviceDates.kt", "overlay/OverlayFiles.kt",
@@ -37,7 +39,7 @@ val appIncludes = listOf(
 )
 // Android-only pieces of what's included above; src/shims has stand-ins.
 // RaOfflineProxy.kt asks another Android app: src/shims has its stand-in.
-val appExcludes = listOf("cloud/CloudTokenStore.kt", "cloud/GoogleSignIn.kt", "cloud/CloudNet.kt", "cloud/CloudFiles.kt", "achievements/RaOfflineProxy.kt")
+val appExcludes = listOf("cloud/CloudTokenStore.kt", "cloud/GoogleSignIn.kt", "cloud/CloudNet.kt", "cloud/CloudFiles.kt", "cloud/CloudSigner.kt", "achievements/RaOfflineProxy.kt")
 
 // Copied (not referenced in place) so the few Android-only APIs desktop
 // Compose 1.5 lacks can be rewritten on the way.
@@ -120,7 +122,7 @@ tasks.register<JavaExec>("render") {
     systemProperty("game", (project.findProperty("game") as String?) ?: "FIRERED")
     // -PgameText=EMERALD_LEGACY: a hack that runs as -Pgame's kind under its own names and config (romGameCode).
     systemProperty("gameText", (project.findProperty("gameText") as String?) ?: "")
-    // -Plang=JA / FR / DE / IT / ES / BR / PT / KO: the app's text in that language.
+    // -Plang=JA / FR / DE / IT / ES / BR / PT / KO / ZH: the app's text in that language.
     systemProperty("lang", (project.findProperty("lang") as String?) ?: "")
     // -Pdark=true: every screen in DARK MODE (pair with -Pout=build/shots-dark).
     systemProperty("dark", (project.findProperty("dark") as String?) ?: "")

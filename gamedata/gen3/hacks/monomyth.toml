@@ -32,6 +32,10 @@
 # 0xDAC0..), gItemIconTable 0x08AAFA00 (448 pairs); gItems 0x089F15D0 (32-byte entries, the description pointer +0x18).
 # Names / types / moves / chart / map sections: scripts/gen_monomyth_tables.py. DEX: POKEDEX_MONOMYTH (Pokedex.kt).
 [config.monomyth]
+# WILD ENCOUNTERS: no switch byte. StandardWildEncounter (here) first calls a gate of its own (0x080B3EF0: no encounter
+# while bit 3 of SaveBlock1 + 0x19E7 is clear), which Sweet Scent calls too, so the app patches StandardWildEncounter
+# itself to return FALSE while OFF (WildEncounters.Gate). Its first 20 bytes are the same in 1.0 / 1.1 / 1.2.
+wildGate = 0x080B3F58
 base = 'emerald'
 # gItems: 32-byte entries {price, name[14], ...}, the description pointer at +0x18; 447 items.
 itemDescs = { base = 0x089F15D0, stride = 0x20, descOff = 0x18, count = 447 }
@@ -85,6 +89,7 @@ guideTables = 'GUIDE_TABLES_MONOMYTH'
 # -0x28 around the battle controllers, tables by 0x418 (gItems, icons) and on to 0x40C (gItemIconTable).
 [config.monomyth_v1_1]
 base = 'monomyth'
+wildGate = 0x080B41EC
 itemDescs = { base = 0x089F19E8, stride = 0x20, descOff = 0x18, count = 447 }
 handleInputChooseAction = 0x08048521
 handleInputChooseMove = 0x08048E41
@@ -109,6 +114,7 @@ guideTables = 'GUIDE_TABLES_MONOMYTH_V1_1'
 # it is (the monomyth_v1_2 fixtures: the same party, money and CATSEAR CITY building).
 [config.monomyth_v1_2]
 base = 'monomyth'
+wildGate = 0x080B4414
 itemDescs = { base = 0x089F15AC, stride = 0x20, descOff = 0x18, count = 447 }
 handleInputChooseAction = 0x08048329
 handleInputChooseMove = 0x08048C55

@@ -7,12 +7,35 @@
         has one, else from a scan of the ROM for the table; the rest is read from the ROM: each group's size, and where
         the secondary tileset's tiles start (the split that keeps every metatile's tiles inside its tileset's data).
         --report DIR draws a few indoor maps of each ROM there (PNG) to look at.
+    python3 scripts/gen_area_maps.py --markers <folder of GBA ROMs>
+        Merge mode: for each ROM that already has a [rom.<crc>] row, rewrites only the three marker keys in that row (adds,
+        changes or removes them) and leaves every other byte of the file alone. A ROM with no row is listed and skipped.
+        --scan writes the same three keys for the ROMs it reads.
     python3 scripts/gen_area_maps.py [--check]
         Writes (or checks) AreaMapTablesGen.kt from gamedata/gen3/area_maps.toml: AREA_MAP_TABLES, by ROM CRC32.
 
 Facts only (addresses, counts), nothing from the games' data.
+
+The marker keys (item balls and hidden items on the AREA map; AreaMarkers.kt reads them). A ROM the rules aren't sure of gets
+no key of that kind, and the run says why:
+  itemBallScript: the one script every newer-style ball runs (the item in the object's u16 at +0xE, the flag at +0x14). Over
+      every map's object events, group the objects that have a nonzero +0xE by script pointer. A script qualifies when at
+      least 8 such objects use it, at least 90% of them have a nonzero flag, at least 80% of them carry a distinct flag
+      (a berry tree's flag is 0; an NPC's flags repeat), their +0xE values aren't all the same (the item differs per ball: a
+      script whose objects all carry one number is something else, or one fixed item), its own bytes don't start the
+      classic ball script, and every one of its objects' +0xE values is a valid item id (1 up to the ROM's item count: the
+      itemDescs `count` of a config in gamedata/gen3 whose guideTables record has the ROM's gMapGroups; a ROM with no such
+      count gets no itemBallScript, the run says "item count unknown"). Exactly one qualifying script is written. None writes nothing. Several write nothing too, unless one
+      has at least 5 times the objects of each other (Monomyth has a second, 27-object script for a few fixed items beside its
+      302-object one); the run logs the ones left out.
+  hiddenFlagBase / hiddenIdWide: a hidden item's flag is base + its id (bg event kind 7, id at +10). By engine family:
+      FireRed's 1000 with a u8 id; Emerald's 500 with a u16 id (gen_randomized_retail.py FLAG_HIDDEN_ITEMS_START_*). Ruby /
+      Sapphire, a ROM EXPAND has no row for (its engine family is unknown: a guess from the game code isn't evidence), a ROM
+      with two kinds of layout (Heart and Soul), the names in NO_HIDDEN_FLAGS, and a ROM whose computed
+      flags reach its flag count (SaveProgress's: flagBytes * 8 of the ROM's guide-tables record, else 0x900) get none (the
+      items still show, never greyed). A wide id adds as the game's pickup code does: masked to 16 bits (Monomyth's negative ids).
 """
-import argparse, collections, json, os, re, struct, sys, zlib
+import argparse, collections, json, os, re, struct, sys, tomllib, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOML = os.path.join(ROOT, 'gamedata/gen3/area_maps.toml')
@@ -29,20 +52,47 @@ FAMILIES = {
     'PK_WIDE_FAMILY_EX': (512, 6, -1),
     'PK_WIDE_FAMILY_MM': (512, 6, -1),
     'PK_WIDE_FAMILY_EX32': (512, 6, -1),
+    'PK_WIDE_FAMILY_EX80': (512, 6, -1),
 }
 # pk_wide.h's PK_WIDE_* indexes the generator reads.
 A_MAP_GROUPS, A_XOR, A_METATILE_SIZE, A_METATILE_MASK, A_PRIMARY_OVERRIDE, A_LAYOUT_VERSIONED = 2, 17, 19, 20, 21, 29
 OUTDOOR = {0, 1, 2, 3, 5, 6}
+# Game codes (the first three letters) of the Gen 3 games the generator reads.
+GAME_CODES = ('BPR', 'BPG', 'BPE', 'AXV', 'AXP', 'PUV', 'MON')
 # Builds whose MapHeader keeps the map section as a u16 (the map type a byte on: +0x18), by name: SoulGold.
 MAPSEC_WIDE = ('SoulGold',)
+
+# Marker keys, in the order a row writes them.
+MARKER_KEYS = ('itemBallScript', 'hiddenFlagBase', 'hiddenIdWide')
+# Games whose hidden-item flags aren't the engine's base + id (name substrings): their items show, never greyed. Recharged
+# Yellow moved them (1000 + n reads set for islands its save never reached): docs/DEVELOPMENT.md (its section) and
+# gen_guide_areas_rom.py's --no-hidden-flags, which gen_recharged_yellow_tables.py passes.
+NO_HIDDEN_FLAGS = ('Recharged Yellow',)
+# A hidden item's flag has to fit the save's flag array: flagBytes * 8 of the ROM's guide-tables record (found by its
+# gMapGroups), GuideTables' default 0x120 bytes when no record names it.
+DEFAULT_FLAG_COUNT = 0x120 * 8
+RECORDS = os.path.join(ROOT, 'gamedata/gen3/records')
+BALL_MIN_OBJECTS, BALL_MIN_FLAGGED, BALL_MIN_DISTINCT, BALL_DOMINANT = 8, 0.9, 0.8, 5
+# pk_wide.h's families, by their hidden-item numbers (base, id is a u16): FireRed's engine (FR; FR_EX is Recharged Yellow's,
+# named in NO_HIDDEN_FLAGS) and Emerald's (EM, EX: expansion keeps Emerald's map, MM: traced in Monomyth's pickup code at
+# 0x08094A20, `((word >> 16) + 0x1F4) & 0xFFFF`, EX32: EX with FireRed's tile attributes). RS / RS_JA (Ruby and Sapphire)
+# have no evidence here, so no entry.
+HIDDEN_ENGINE = {
+    'PK_WIDE_FAMILY_FR': (1000, False),
+    'PK_WIDE_FAMILY_EM': (500, True),
+    'PK_WIDE_FAMILY_EX': (500, True),
+    'PK_WIDE_FAMILY_MM': (500, True),
+    'PK_WIDE_FAMILY_EX32': (500, True),
+}
 
 # ROMs whose numbers pass the checks but whose maps came out wrong when drawn (--report), or that are left out on
 # purpose: name substring -> why. They stay off until someone works it out.
 LATER = {
-    'Team Rocket Edition 2026': 'its maps come out scrambled (expansion 1.14 with tilesets of its own), not worked out yet',
     'Ghost Grey': 'blocked at its developer\'s request (BlockedGames.kt)',
     'Recharged Emerald': 'blocked at its developer\'s request (BlockedGames.kt)',
     'Recharged Yellow': 'blocked at its developer\'s request (BlockedGames.kt)',
+    'Homestead': 'its maps come out scrambled (not a game the app supports yet)',
+    'Crestfall (v2.1.0)': 'no area with floors draws (the app supports 2.0.0, which isn\'t here)',
     'Unbound (v2.1.1.1) (Spanish v1.25).gba': 'the Z-A build: its maps don\'t draw (its data tables moved), and the app doesn\'t support it yet',
     'Mario Kart': 'not a Pokemon game',
     '(Pirate)': 'a pirate build, not supported',
@@ -120,9 +170,10 @@ def group_lists(r, groups, xor):
         if lst == xor or lst == 0:
             # An empty group only inside the table: a real list must follow within a few.
             ahead = [r.u32(groups + 4 * (g + k)) ^ xor for k in range(1, 5) if r.ok(groups + 4 * (g + k))]
-            if not any(r.ok(a) and a % 4 == 0 and header_ok(r, r.u32(a)) for a in ahead): break
+            if not any(r.ok(a) and a % 2 == 0 and header_ok(r, r.u32(a)) for a in ahead): break
             lists.append(0)
-        elif r.ok(lst) and lst % 4 == 0 and r.ok(r.u32(lst)) and r.u32(lst) % 4 == 0:
+        # A list may start 2 bytes past a word (Team Rocket Dragonsden's, repointed by a tool); its headers are words.
+        elif r.ok(lst) and lst % 2 == 0 and r.ok(r.u32(lst)) and r.u32(lst) % 4 == 0:
             lists.append(lst)
         else:
             break
@@ -305,13 +356,261 @@ def engine_guess(code):
     return 'PK_WIDE_FAMILY_FR' if code[:3] in ('BPR', 'BPG', 'PUV') else 'PK_WIDE_FAMILY_EM'
 
 
-def scan(rom_dir, report):
+def family_of(crc, rows):
+    """A ROM's pk_wide.h family for its hidden-item numbers: EXPAND's row, or None. A guess from the game code isn't evidence
+    (a hack on Emerald's code can count its hidden flags from another base), so the marker path never uses engine_guess."""
+    return rows[crc][0] if crc in rows else None
+
+
+def hidden_numbers(fam, code):
+    """(base, id is u16) a family's hidden item flags count from, or None when there is no evidence for the family. A
+    Ruby / Sapphire code is never Emerald's, whatever a guess said."""
+    if code[:3] in ('AXV', 'AXP'): return None
+    return HIDDEN_ENGINE.get(fam)
+
+
+def no_hidden_flags(name):
+    return any(k in name for k in NO_HIDDEN_FLAGS)
+
+
+def is_classic_ball(b):
+    """Whether script bytes start `setorcopyvar 0x8000, item; setorcopyvar 0x8001, qty; callstd 1`."""
+    return (len(b) >= 12 and b[0] == 0x1A and b[1] == 0 and b[2] == 0x80 and b[5] == 0x1A and b[6] == 1 and b[7] == 0x80
+            and b[10] == 9 and b[11] == 1)
+
+
+def pick_ball_script(objs, classic, item_count):
+    """The newer-style ball script among objects [(script, +0xE word, flag)], as (address or None, why not). `classic(script)`
+    says whether a script is the classic ball; `item_count` is the ROM's item count (None = unknown: no script). See the
+    docstring's itemBallScript rule."""
+    if item_count is None: return None, 'item count unknown'
+    groups = collections.defaultdict(list)
+    for script, word, flag in objs:
+        if word and script: groups[script].append((word, flag))
+    cands, shared, used, bad = [], 0, {}, []
+    for script, objs_ in groups.items():
+        n = len(objs_)
+        if n < BALL_MIN_OBJECTS: continue
+        shared += 1
+        flagged = [f for _, f in objs_ if f]
+        if len(flagged) < BALL_MIN_FLAGGED * n or len(set(flagged)) < BALL_MIN_DISTINCT * n: continue
+        if len({w for w, _ in objs_}) < 2: continue
+        if classic(script): continue
+        out = sorted({w for w, _ in objs_ if not 1 <= w < item_count})
+        if out:
+            bad.append('%08X (item %d is outside 1 to %d)' % (script, out[0], item_count - 1))
+            continue
+        cands.append(script)
+        used[script] = n
+    rejected = ("rejected, an item id past the ROM's item count: " + ', '.join(sorted(bad))) if bad else ''
+    if len(cands) > 1:
+        top = max(cands, key=lambda c: used[c])
+        if all(used[top] >= BALL_DOMINANT * used[c] for c in cands if c != top):
+            left = ', '.join('%08X (%d objects)' % (c, used[c]) for c in sorted(cands) if c != top)
+            return top, '; '.join(x for x in ('also qualify, left out: ' + left, rejected) if x)
+    if len(cands) == 1: return cands[0], rejected
+    if not cands:
+        return None, '; '.join(x for x in ('no script qualifies (%d shared by %d or more objects with a +0xE value, none with '
+                                           'distinct flags and items)' % (shared, BALL_MIN_OBJECTS), rejected) if x)
+    return None, '; '.join(x for x in ('several scripts qualify: %s' % ', '.join(
+        '%08X (%d objects)' % (c, used[c]) for c in sorted(cands)), rejected) if x)
+
+
+def map_events(r, headers):
+    """Each distinct MapEvents of the maps: (object list address, object count, bg list address, bg count)."""
+    seen, out = set(), []
+    for h in headers.values():
+        ev = r.u32(h + 4)
+        if ev in seen or not r.ok(ev) or ev % 4: continue
+        seen.add(ev)
+        out.append((r.u32(ev + 4), r.u8(ev), r.u32(ev + 0x10), r.u8(ev + 3)))
+    return out
+
+
+def u16(r, a):
+    return struct.unpack_from('<H', r.b, a - 0x08000000)[0]
+
+
+def flag_counts():
+    """{gMapGroups: the flag count SaveProgress reads} from the guide-tables records (flagBytes * 8; a record's base fills in
+    what it leaves out)."""
+    recs = {}
+    for f in sorted(os.listdir(RECORDS)):
+        if f.endswith('.toml'):
+            recs.update(tomllib.load(open(os.path.join(RECORDS, f), 'rb')).get('record', {}))
+    def field(rec, key):
+        for _ in range(8):
+            if key in rec: return rec[key]
+            rec = recs.get(rec.get('base'))
+            if rec is None: return None
+    out = {}
+    for rec in recs.values():
+        if rec.get('schema') != 'gen3_guide': continue
+        groups = field(rec, 'mapGroups')
+        if groups: out[groups] = min(out.get(groups, 1 << 30), (field(rec, 'flagBytes') or DEFAULT_FLAG_COUNT // 8) * 8)
+    return out
+
+
+def chain_field(tables, rec, key):
+    """A table's key, following its `base` chain through `tables` (a config's or a record's)."""
+    for _ in range(8):
+        if key in rec: return rec[key]
+        rec = tables.get(rec.get('base'))
+        if rec is None: return None
+
+
+def item_counts_from(cfgs, recs):
+    """{gMapGroups: item count} from the configs: a config's itemDescs `count`, for the ROM its guideTables record names by
+    gMapGroups. The smallest where configs of one gMapGroups differ. A config with no plain-number count in its itemDescs adds none."""
+    out = {}
+    for cfg in cfgs.values():
+        descs, guide = chain_field(cfgs, cfg, 'itemDescs'), chain_field(cfgs, cfg, 'guideTables')
+        n = descs.get('count') if isinstance(descs, dict) else None
+        if not isinstance(n, int) or n <= 0 or guide not in recs: continue      # a `count = { ref = ... }` isn't a number here
+        groups = chain_field(recs, recs[guide], 'mapGroups')
+        if groups: out[groups] = min(out.get(groups, 1 << 30), n)
+    return out
+
+
+def item_counts():
+    """{gMapGroups: item count} of the repo's configs (gamedata/gen3/{retail,ports,hacks}); see item_counts_from."""
+    cfgs, recs = {}, {}
+    for sub in ('retail', 'ports', 'hacks'):
+        d = os.path.join(ROOT, 'gamedata/gen3', sub)
+        for f in sorted(os.listdir(d)):
+            if f.endswith('.toml'): cfgs.update(tomllib.load(open(os.path.join(d, f), 'rb')).get('config', {}))
+    for f in sorted(os.listdir(RECORDS)):
+        if f.endswith('.toml'): recs.update(tomllib.load(open(os.path.join(RECORDS, f), 'rb')).get('record', {}))
+    return item_counts_from(cfgs, recs)
+
+
+def hidden_fields(bgs, nums, count):
+    """({hiddenFlagBase, hiddenIdWide} or {}, why not) for hidden items bgs [(item, u8 id, u16 id)] under (base, wide)."""
+    base, wide = nums
+    top = max([(base + (w if wide else b)) & (0xFFFF if wide else -1) for item, b, w in bgs if item], default=0)
+    if top >= count:
+        return {}, "no hiddenFlagBase (a hidden item's flag would be 0x%X, the save has 0x%X flags)" % (top, count)
+    return dict(hiddenFlagBase=base, hiddenIdWide=wide), ''
+
+
+def marker_numbers(r, headers, fam, code, name, has_alt, count=DEFAULT_FLAG_COUNT, item_count=None):
+    """The marker keys of one ROM: ({key: value}, [why a key is missing]). See the docstring's rules."""
+    fields, why = {}, []
+    objs, bgs = [], []
+    for olist, n, blist, nb in map_events(r, headers):
+        if n and r.ok(olist):
+            for i in range(n):
+                o = olist + 24 * i
+                if not r.ok(o + 24): break
+                objs.append((r.u32(o + 0x10), u16(r, o + 0xE), u16(r, o + 0x14)))
+        if nb and r.ok(blist):
+            for i in range(nb):
+                o = blist + 12 * i
+                if not r.ok(o + 12): break
+                if r.u8(o + 5) == 7: bgs.append((u16(r, o + 8), r.u8(o + 10), u16(r, o + 10)))
+    objs = [(s, w, f) for s, w, f in objs if r.ok(s)]
+    script, reason = pick_ball_script(objs, lambda s: is_classic_ball(r.rd(s, 12)), item_count)
+    if script:
+        fields['itemBallScript'] = script
+        if reason: why.append('itemBallScript %08X: %s' % (script, reason))
+    else: why.append('no itemBallScript (%s)' % reason)
+
+    nums = hidden_numbers(fam, code)
+    if no_hidden_flags(name): why.append("no hiddenFlagBase (its hidden-item flags aren't the engine's: NO_HIDDEN_FLAGS)")
+    elif has_alt: why.append("no hiddenFlagBase (two kinds of layout, the engines' numbers differ per map)")
+    elif fam is None: why.append('no hidden fields (engine family unknown)')
+    elif nums is None: why.append("no hiddenFlagBase (no evidence for the %s engine's numbers)" % fam.replace('PK_WIDE_FAMILY_', ''))
+    else:
+        got, reason = hidden_fields(bgs, nums, count)
+        fields.update(got)
+        if reason: why.append(reason)
+    return fields, why
+
+
+def copied_tables(t):
+    """A sibling build's tables for a ROM that isn't on hand: its map numbers, but no marker keys (another build's scripts and
+    hidden items can sit elsewhere; a marker in the wrong place is worse than none). --markers fills them from the ROM."""
+    return dict(t, markers={})
+
+
+def marker_lines(fields):
+    """The TOML lines of a row's marker keys."""
+    lines = []
+    if fields.get('itemBallScript'): lines.append('itemBallScript = 0x%08X' % fields['itemBallScript'])
+    if 'hiddenFlagBase' in fields:
+        lines.append('hiddenFlagBase = %d' % fields['hiddenFlagBase'])
+        lines.append('hiddenIdWide = %s' % ('true' if fields.get('hiddenIdWide') else 'false'))
+    return lines
+
+
+def merge_markers(text, fields_by_crc):
+    """area_maps.toml's text with each listed row's marker keys replaced (added, changed or removed); every other byte as it
+    was. Returns (new text, crcs that have no row)."""
+    eol = '\r\n' if '\r\n' in text else '\n'
+    out, cur, found = [], None, set()
+    keys = re.compile(r'(%s)\s*=' % '|'.join(MARKER_KEYS))
+    def close():
+        if cur in fields_by_crc:
+            if out and not out[-1].endswith('\n'): out[-1] += eol
+            out.extend(l + eol for l in marker_lines(fields_by_crc[cur]))
+    for line in text.splitlines(keepends=True):
+        m = re.match(r'\[rom\.([0-9a-f]{8})\]', line)
+        if m:
+            close()
+            cur = m.group(1)
+            found.add(cur)
+        elif cur is not None and not line.strip():
+            close()
+            cur = None
+        elif cur in fields_by_crc and keys.match(line):
+            continue
+        out.append(line)
+    close()
+    return ''.join(out), sorted(set(fields_by_crc) - found)
+
+
+def rom_files(rom_dir):
+    """{crc: path} of the .gba files under a folder (the first of a CRC)."""
     files = {}
     for dp, _, fn in os.walk(rom_dir):
-        for f in fn:
+        for f in sorted(fn):
             if f.lower().endswith('.gba'):
                 p = os.path.join(dp, f)
                 files.setdefault(zlib.crc32(open(p, 'rb').read()) & 0xFFFFFFFF, p)
+    return files
+
+
+def markers(rom_dir):
+    """Merge mode: the marker keys of every ROM in a folder that has a row in area_maps.toml, written into that row."""
+    rows = {crc: (fam, a, note) for crc, fam, a, note in wide_rows()}
+    have = tomllib.load(open(TOML, 'rb')).get('rom', {})
+    fields_by_crc, unlisted, counts, items = {}, [], flag_counts(), item_counts()
+    for crc, path in sorted(rom_files(rom_dir).items(), key=lambda kv: os.path.basename(kv[1])):
+        key = '%08x' % crc
+        if key not in have:
+            if open(path, 'rb').read(0xB0)[0xAC:0xAF].decode('latin-1') in GAME_CODES: unlisted.append((key, os.path.basename(path)))
+            continue
+        row = have[key]
+        data = open(path, 'rb').read()
+        r = Rom(data)
+        lists, sizes = group_lists(r, row['mapGroups'], row.get('mapGroupsXor', 0))
+        headers = maps(r, lists, sizes)
+        code = data[0xAC:0xB0].decode('latin-1')
+        fields, why = marker_numbers(r, headers, family_of(crc, rows), code, row['name'], 'altTiles' in row,
+                                     counts.get(row['mapGroups'], DEFAULT_FLAG_COUNT), items.get(row['mapGroups']))
+        fields_by_crc[key] = fields
+        print('%s %s: %s' % (key, row['name'], ', '.join(marker_lines(fields)) or 'none'))
+        for w in why: print('%s %s: %s' % (key, row['name'], w))
+    text = open(TOML, encoding='utf-8', newline='').read()
+    new, _ = merge_markers(text, fields_by_crc)
+    if new != text: open(TOML, 'w', encoding='utf-8', newline='').write(new)
+    for key, name in unlisted: print('%s %s: no row in %s, skipped' % (key, name, os.path.relpath(TOML, ROOT)))
+    print('markers: %d ROMs merged%s' % (len(fields_by_crc), '' if new != text else ' (no change)'))
+
+
+def scan(rom_dir, report):
+    files = rom_files(rom_dir)
+    counts, items = flag_counts(), item_counts()
     rows = {crc: (fam, a, note) for crc, fam, a, note in wide_rows()}
     out, skipped = [], []
     for crc, path in sorted(files.items(), key=lambda kv: os.path.basename(kv[1])):
@@ -322,7 +621,7 @@ def scan(rom_dir, report):
             continue
         data = open(path, 'rb').read()
         code = data[0xAC:0xB0].decode('latin-1')
-        if code[:3] not in ('BPR', 'BPG', 'BPE', 'AXV', 'AXP', 'PUV', 'MON'):
+        if code[:3] not in GAME_CODES:
             continue
         r = Rom(data)
         if crc in rows:
@@ -332,7 +631,7 @@ def scan(rom_dir, report):
             metas = a[A_PRIMARY_OVERRIDE] or FAMILIES[fam][0]
             versioned = a[A_LAYOUT_VERSIONED]
         else:
-            fam = 'PK_WIDE_FAMILY_FR' if code[:3] in ('BPR', 'BPG', 'PUV') else 'PK_WIDE_FAMILY_EM'
+            fam = engine_guess(code)
             groups, xor, msize, mask, versioned = find_map_groups(r), 0, 16, 0x3FF, 0
             metas = FAMILIES[fam][0]
         if not groups:
@@ -372,6 +671,9 @@ def scan(rom_dir, report):
             continue
         t = dict(primaryTiles=split, primaryMetatiles=metas, primaryPalettes=FAMILIES[fam][1], floorNumOff=FAMILIES[fam][2],
                  metatileSize=msize, metatileMask=mask, mapSecWide=any(k in name for k in MAPSEC_WIDE), alt=alt)
+        t['markers'], why = marker_numbers(r, headers, family_of(crc, rows), code, name, bool(alt),
+                                        counts.get(groups, DEFAULT_FLAG_COUNT), items.get(groups))
+        for w in why: print('%08x %s: %s' % (crc, name, w))
         out.append((crc, name, groups, xor, sizes, t, fam, None))
         print('%08x %-62s %3d groups %4d maps split %d (%.1f%%) %s' % (crc, name[:62], len(sizes), sum(sizes), split, share * 100,
                                                                   '' if crc in rows else '(scanned)'))
@@ -390,7 +692,7 @@ def scan(rom_dir, report):
         def stem(n): return n.rsplit('.', 1)[0].split(' (')[0]   # the same game ("Pokemon Orange Islands"), not just its table address
         sib = next((o for o in out if o[2] == a[A_MAP_GROUPS] and o[3] == a[A_XOR] and o[6] == fam and stem(o[1]) == stem(name)), None)
         if sib is None: continue
-        out.append((crc, name, sib[2], sib[3], sib[4], sib[5], fam, sib[1]))
+        out.append((crc, name, sib[2], sib[3], sib[4], copied_tables(sib[5]), fam, sib[1]))
         print('%08x %-62s copied from %s (no ROM here)' % (crc, name[:62], sib[1]))
     for name, why in skipped:
         print('SKIPPED %s: %s' % (name, why))
@@ -406,7 +708,13 @@ def write_toml(out, skipped):
              '# secondary tileset starts. floorNumOff: MapHeader\'s floor byte (-1 = none). metatileSize: 16, 24 for three layers.',
              '# metatileMask: a map cell\'s metatile id bits (also its undefined square). mapSecWide: MapHeader\'s map section is a',
              '# u16 at +0x14, its map type at +0x18 (SoulGold). altTiles / altMetatiles / altPalettes: the numbers for a layout whose',
-             '# byte +0x18 isn\'t 0 (Heart and Soul\'s FireRed-style layouts; the others above).', '']
+             '# byte +0x18 isn\'t 0 (Heart and Soul\'s FireRed-style layouts; the others above).',
+             '#',
+             '# itemBallScript: the script every newer-style item ball runs (its item in the object\'s u16 at +0xE); absent = only',
+             '# classic balls.',
+             '# hiddenFlagBase: a hidden item\'s flag is this base + its id; absent = unknown, the items show but never grey.',
+             '# hiddenIdWide: that id is a u16 at +10 of the hidden item\'s event (true), else a u8.',
+             '# Written by --scan or --markers <folder> (the rules are in the script\'s docstring), never typed.', '']
     for crc, name, groups, xor, sizes, t, fam, copied in sorted(out, key=lambda o: o[1]):
         lines += ['[rom.%08x]' % crc, 'name = %s' % json.dumps(name)]
         if copied: lines.append('# Its ROM wasn\'t on hand: %s\'s row (the same gMapGroups).' % copied)
@@ -419,6 +727,7 @@ def write_toml(out, skipped):
         if t['mapSecWide']: lines.append('mapSecWide = true')
         if t.get('alt'):
             lines += ['altTiles = %d' % t['alt'][0], 'altMetatiles = %d' % t['alt'][1], 'altPalettes = %d' % t['alt'][2]]
+        lines += marker_lines(t.get('markers', {}))
         lines.append('')
     if skipped:
         lines.append('# Not yet (scripts/gen_area_maps.py --scan says why):')
@@ -427,9 +736,8 @@ def write_toml(out, skipped):
     print('wrote %s: %d ROMs, %d skipped' % (os.path.relpath(TOML, ROOT), len(out), len(skipped)))
 
 
-def kotlin():
-    import tomllib
-    data = tomllib.load(open(TOML, 'rb')).get('rom', {})
+def kotlin(data=None):
+    if data is None: data = tomllib.load(open(TOML, 'rb')).get('rom', {})
     lines = ['// Generated by scripts/gen_area_maps.py from gamedata/gen3/area_maps.toml - don\'t edit by hand.',
              'package com.pokedaisy.app.companion.data', '',
              '/** AREA maps\' tables by ROM CRC32 (AreaMap.kt, [AreaMaps]). */',
@@ -440,6 +748,9 @@ def kotlin():
         if v.get('mapSecWide'): extra += ', mapSecWide = true'
         if 'altTiles' in v:
             extra += ', alt = AreaMapTables.Numbers(%d, %d, %d)' % (v['altTiles'], v['altMetatiles'], v['altPalettes'])
+        if v.get('itemBallScript'): extra += ', itemBallScript = 0x%08XL' % v['itemBallScript']
+        if 'hiddenFlagBase' in v: extra += ', hiddenFlagBase = %d' % v['hiddenFlagBase']
+        if v.get('hiddenIdWide'): extra += ', hiddenIdWide = true'
         lines.append('        0x%sL to AreaMapTables(0x%08XL, 0x%XL, listOf(%s), %d, %d, %d, %d, %d, 0x%X%s),' % (
             crc, v['mapGroups'], v.get('mapGroupsXor', 0), ', '.join(map(str, v['mapGroupSizes'])),
             v['primaryTiles'], v['primaryMetatiles'], v['primaryPalettes'], v['floorNumOff'], v['metatileSize'], v['metatileMask'],
@@ -451,11 +762,14 @@ def kotlin():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--scan')
+    ap.add_argument('--markers')
     ap.add_argument('--report')
     ap.add_argument('--check', action='store_true')
     o = ap.parse_args()
     if o.scan:
         scan(o.scan, o.report)
+    if o.markers:
+        markers(o.markers)
     text = kotlin()
     if o.check:
         if not os.path.exists(KOTLIN) or open(KOTLIN).read() != text:

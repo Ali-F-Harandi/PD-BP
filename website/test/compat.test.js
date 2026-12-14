@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
-import { checkFile, crc32, dsHackOf, maskRanges, randomizedRetailOf, readHeader, retailDumpOf, sha1Hex, verdict } from '../src/lib/compat.js';
+import { checkFile, crc32, dsHackOf, maskRanges, randomizedRetailOf, readHeader, retailDumpOf, sha1Hex, tableHackOf, verdict } from '../src/lib/compat.js';
 
 const data = JSON.parse(readFileSync(new URL('../src/data/compat.json', import.meta.url)));
 const MB = 1024 * 1024;
@@ -44,11 +44,39 @@ test('a hack under a game code of its own: Ultra Violet (PUVV)', () => {
   assert.deepEqual(v('PUVV', 0, 16 * MB), { status: 'unsupported', reason: 'unknown-hack', base: 'Pokémon FireRed' });
 });
 
+test('Hasep by the table of addresses its ROM carries, whatever its hash', () => {
+  const hack = data.tableHacks.find((h) => h.magic === 'HASEPSYM');
+  // A 32 MB Emerald-coded ROM with the table's header at 0x200: magic, then format, layout and entry size (u16s).
+  const rom = (layout, withTable = true) => {
+    const b = new Uint8Array(32 * MB);
+    b.set(gba('BPEE'));
+    if (withTable) {
+      b.set([...hack.magic].map((c) => c.charCodeAt(0)), 0x200);
+      new DataView(b.buffer).setUint16(0x208, hack.format, true);
+      new DataView(b.buffer).setUint16(0x20a, layout, true);
+      new DataView(b.buffer).setUint16(0x20c, 48, true);
+    }
+    return b;
+  };
+  const check = (bytes) => verdict(data, { ...readHeader(bytes), size: bytes.length, sha1: '0'.repeat(40), tableHack: tableHackOf(data, readHeader(bytes), bytes) });
+  assert.deepEqual(check(rom(hack.layout)), { status: 'supported', title: hack.title, version: hack.version, base: 'Pokémon Emerald' });
+  // A layout the app doesn't read yet, or no table: a hack like any other.
+  assert.equal(check(rom(hack.layout + 1)).reason, 'unknown-hack');
+  assert.equal(check(rom(hack.layout, false)).reason, 'unknown-hack');
+});
+
 test('other retail games: revisions and size', () => {
   assert.equal(v('AXVE', 2, 16 * MB).status, 'supported');
   assert.equal(v('BPES', 1, 16 * MB).reason, 'revision');
   assert.equal(v('BPGE', 1, 32 * MB).reason, 'retail-hack');
   assert.equal(v('AGBJ', 0, 4 * MB).reason, 'other-game');
+});
+
+test('a hack edited into retail Ruby / Sapphire in place, past their size: Royal Sapphire by its hash', () => {
+  assert.deepEqual(v('AXPE', 1, 32 * MB, 'c4e74c4adbf161bc1f8584298f0030fe5fa81f1d'),
+    { status: 'supported', title: 'Pokémon Royal Sapphire', version: 'v1.7', base: 'Pokémon Sapphire' });
+  // Any other big ROM under that header is still a hack the app doesn't know.
+  assert.equal(v('AXPE', 1, 32 * MB).reason, 'retail-hack');
 });
 
 function nds(code, rev = 0) {
@@ -90,7 +118,7 @@ test('DS: Origin HeartGold by its code word; without it, a Japanese HeartGold', 
     return b;
   };
   const check = (bytes) => verdict(data, { ...readHeader(bytes), size: bytes.length, sha1: '0'.repeat(40), dsHack: dsHackOf(data, readHeader(bytes), bytes) });
-  assert.deepEqual(check(cart(hack.word)), { status: 'supported', title: 'Pokémon Origin HeartGold', version: hack.version, family: 'Nintendo DS' });
+  assert.deepEqual(check(cart(hack.word)), { status: 'supported', title: 'Pokémon Origin HeartGold', version: hack.version, family: 'Nintendo DS', androidOnly: true });
   const japanese = { status: 'supported', title: 'ポケットモンスター ハートゴールド', family: 'Nintendo DS' };
   assert.deepEqual(check(cart(0)), japanese);
   assert.deepEqual(check(nds('IPKJ', 0)), japanese);
@@ -105,7 +133,7 @@ test('DS: Renegade Platinum by its code word, retail Platinum by its header', ()
     return b;
   };
   const check = (bytes) => verdict(data, { ...readHeader(bytes), size: bytes.length, sha1: '0'.repeat(40), dsHack: dsHackOf(data, readHeader(bytes), bytes) });
-  assert.deepEqual(check(cart(hack.word)), { status: 'supported', title: 'Pokémon Renegade Platinum', version: 'v1.3.0', family: 'Nintendo DS' });
+  assert.deepEqual(check(cart(hack.word)), { status: 'supported', title: 'Pokémon Renegade Platinum', version: 'v1.3.0', family: 'Nintendo DS', androidOnly: true });
   assert.deepEqual(check(cart(0)), { status: 'supported', title: 'Pokémon Platinum', family: 'Nintendo DS' });
 });
 
@@ -119,7 +147,7 @@ test('DS: Blaze Black 2 / Volt White 2 Redux by their code word, retail Black 2 
       return b;
     };
     const check = (bytes) => verdict(data, { ...readHeader(bytes), size: bytes.length, sha1: '0'.repeat(40), dsHack: dsHackOf(data, readHeader(bytes), bytes) });
-    assert.deepEqual(check(cart(hack.word)), { status: 'supported', title, version: 'v1.4.1', family: 'Nintendo DS' });
+    assert.deepEqual(check(cart(hack.word)), { status: 'supported', title, version: 'v1.4.1', family: 'Nintendo DS', androidOnly: true });
     assert.deepEqual(check(cart(0)), { status: 'supported', title: retail, family: 'Nintendo DS' });
   }
 });
@@ -143,10 +171,26 @@ test('DS: Boundless Black 2 by its code word and its ARM9\'s CRC-32', () => {
   const other = code.slice();
   other[10] ^= 1;
   assert.equal(dsHackOf(small, readHeader(cart(other)), cart(other)), undefined);
-  // Two builds under one header (v1.0, v1.0.8): each its own entry, told apart by the CRC alone.
+  // Builds under one header (v1.0, v1.0.8, the Definitive Edition, Overworld Encounters, v1.0.9, v1.0.10): each its own entry, told
+  // apart by the CRC alone. v1.1.0's header points at its ARM9 further on: its word is that offset.
   const builds = data.dsHacks.filter((h) => h.code === 'IMWE');
-  assert.deepEqual(builds.map((h) => h.version), ['v1.0', 'v1.0.8']);
-  assert.equal(new Set(builds.map((h) => h.crc.value)).size, 2);
+  assert.deepEqual(builds.map((h) => h.version),
+    ['v1.0', 'v1.0.8', 'Definitive Edition v1.0.9', 'Overworld Encounters v1.0.9', 'v1.0.9', 'v1.0.10', 'v1.1.0']);
+  assert.equal(new Set(builds.map((h) => h.crc.value)).size, 7);
+  assert.deepEqual(builds.slice(0, 6).map((h) => h.word), Array(6).fill(boundless.word));
+  // v1.1.0's CRC covers its whole 0x920A4-byte ARM9 at 0x1D176000.
+  assert.equal(builds[6].word, 0x1d176000);
+  assert.equal(builds[6].crc.offset, 0x1d176000);
+  assert.equal(builds[6].crc.size, 0x920a4);
+  // v1.0.10's CRC covers its whole 0x910A4-byte ARM9.
+  assert.equal(builds[5].crc.size, 0x910a4);
+  // Overworld Encounters' CRC covers its whole 0x91564-byte ARM9.
+  assert.equal(builds[3].crc.offset, boundless.word);
+  assert.equal(builds[3].crc.size, 0x91564);
+  // The Definitive Edition's CRC covers its ARM9's packed part: 0x4000 bytes in, to the end of its 0x93D90 bytes.
+  const definitive = builds[2];
+  assert.equal(definitive.crc.offset, boundless.word + 0x4000);
+  assert.equal(definitive.crc.size, 0x93d90 - 0x4000);
   const newer = { ...hack, version: 'v1.0.8', crc: { ...hack.crc, value: crc32(other) } };
   const both = { ...data, dsHacks: [hack, newer] };
   assert.equal(dsHackOf(both, readHeader(cart(code)), cart(code)).version, boundless.version);

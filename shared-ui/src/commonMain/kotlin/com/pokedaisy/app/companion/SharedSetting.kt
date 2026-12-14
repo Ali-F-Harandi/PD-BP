@@ -17,6 +17,7 @@ enum class SharedSetting {
     GAME_VOLUME,
     MUTE_GAME,
     ONE_TAP_MOVES,
+    BATTLE_COACH,
     BATTLE_INFO,
     BATTLE_STYLE,
     BATTLE_VIEW,
@@ -74,6 +75,11 @@ enum class SharedSetting {
     RIDE_ON,
     AUTO_REFILL,
     POKEMON_PICTURES,
+    // LOOK's rows (1.7.0's look batch, FlaggedFeatures.modernLook): pure shared state, so an iPad shows them too.
+    VIEW,
+    IN_GAME,
+    FONT_TYPE,
+    FONT_SIZE,
     // Rows given an id for per-game settings (GameSettings.kt); the Android companion's alone so far ([ANDROID_ONLY]).
     FF_MODE,
     FF_MUSIC,
@@ -81,12 +87,26 @@ enum class SharedSetting {
     RUNNING_SHOES,
     DS_CORE,
     DS_RESOLUTION,
+    N3DS_RESOLUTION,
     DS_CPU_BOOST,
     DS_LAYOUT,
     HIDE_BATTLE_MENU,
     QUICK_HATCH,
+    UNDO_TURN,
     /** SETTINGS FOR: ALL GAMES / THIS GAME. */
-    SETTINGS_FOR;
+    SETTINGS_FOR,
+    CUSTOMIZE,
+    // Rows both hosts run that iOS showed only once they had an id (its shownRows is by id).
+    WILD_PIN,
+    LEVEL_UP_ALL,
+    SPOILERS,
+    HOME_TAB,
+    CHALLENGE_ICONS,
+    ACHIEVEMENT_POPUPS,
+    PROGRESS_POPUPS,
+    ITEM_POPUPS,
+    TWEAKS,
+    DISCORD;
 
     companion object {
         /** Rows only the Android companion draws: an iPad's SETTINGS (its shownRows) leaves them out as before. */
@@ -95,9 +115,10 @@ enum class SharedSetting {
         fun available(running: Boolean, cheats: Boolean, gba: Boolean): Set<SharedSetting> =
             entries.filterTo(mutableSetOf()) {
                 it !in ANDROID_ONLY && when (it) {
-                    GAME_SPEED, FF -> running
+                    // A running game's own: SPOILERS is per ROM, WILD PIN / LEVEL UP ALL act on the game.
+                    GAME_SPEED, FF, SPOILERS, WILD_PIN, LEVEL_UP_ALL -> running
                     CHEATS -> cheats
-                    BOSS_RETRY -> gba
+                    BOSS_RETRY, UNDO_TURN -> gba
                     else -> true
                 }
             }

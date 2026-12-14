@@ -58,6 +58,22 @@ class LevelCapTest {
         }
     }
 
+    /** Heart and Soul (gcc): its own challenge cap in getexp, the option's test made a nop and GetCurrentLevelCap's call
+     * the cap (played headless: a win past the cap stopped there). */
+    @Test
+    fun heartAndSoul() {
+        val rom = File(RETAIL_ROM_DIR + "Pokemon Heart and Soul (v2.0.6).gba")
+        assumeTrue(rom.isFile)
+        val f = LevelCap.find(rom.toOkioPath())!!
+        assertTrue(f.sites.isEmpty())
+        val w = LevelCap.writes(f, 21)
+        assertEquals(listOf("080B0094", "080B02AC"), w.map { hex(it.addr) })
+        assertEquals("06D0", w[0].expect.hex())
+        assertEquals("C046", w[0].value.hex())
+        assertEquals("3DF0ECFF", w[1].expect.hex())
+        assertEquals("1520C046", w[1].value.hex())
+    }
+
     /** Every FireRed / LeafGreen / Emerald / Ruby / Sapphire cart in the retail ROM dir (-DmultiRomDir=...). */
     @Test
     fun everyRetailBuild() {
@@ -90,10 +106,49 @@ class LevelCapTest {
             val boss = guide.bosses.firstOrNull { !it.isDone(progress) }
             val cap = LevelCap.next(snap)
             if (boss == null) { assertNull(fixture, cap); continue }
-            val top = boss.trainers(progress).maxOf { GuideRomSource.party(t, it)!!.maxOf { m -> m.level } }
-            assertEquals(fixture, LevelCap.Cap(top, boss.title), cap)
+            fun top(b: Boss) = b.trainers(progress).maxOf { GuideRomSource.party(t, it)!!.maxOf { m -> m.level } }
+            // The League is one run (theLeagueIsCappedAsOneRun): from its first boss the cap is the highest one ahead there.
+            val run = if (boss.where.startsWith("POKéMON LEAGUE")) {
+                guide.bosses.dropWhile { it.isDone(progress) }.takeWhile { it.where == boss.where && !it.isDone(progress) }
+            } else listOf(boss)
+            val highest = run.maxBy { top(it) }
+            assertEquals(fixture, LevelCap.Cap(top(highest), highest.title), cap)
             println("$fixture: cap ${cap!!.level} (${cap.boss})")
         }
+    }
+
+    /** A 1.7.0 report (FireRed): with eight badges the cap was Lorelei's, so the team couldn't grow for the champion. The
+     * League is one run: its cap is the highest level still ahead there, the champion's. */
+    @Test
+    fun theLeagueIsCappedAsOneRun() {
+        val reader = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon - FireRed Version (USA, Europe) (Rev 1).gba")
+        assumeTrue("FireRed rev 1 not here", reader != null)
+        activeGame = GameKind.FIRERED
+        PokedexSource.reader = reader!!
+        val t = NATIVE_FIRERED_REV1.guideTables!!
+        val guide = gameGuide(guideId(GameKind.FIRERED, t))!!
+        val league = guide.bosses.filter { it.where == "POKéMON LEAGUE" }
+        assertEquals(5, league.size)
+        fun progress(done: List<Boss>): SaveProgress {
+            val flags = ByteArray(0x200)
+            for (b in done) flags[b.done / 8] = (flags[b.done / 8].toInt() or (1 shl (b.done % 8))).toByte()
+            return SaveProgress(flags, ByteArray(0x400))
+        }
+        fun top(b: Boss, p: SaveProgress) = b.trainers(p).maxOf { GuideRomSource.party(t, it)!!.maxOf { m -> m.level } }
+        val gyms = guide.bosses - league.toSet()
+        val eightBadges = progress(gyms)
+        val champion = league.last()
+        val cap = LevelCap.next(SnapshotView(connected = true, game = GameKind.FIRERED, guideTables = t, progress = eightBadges))
+        assertEquals(LevelCap.Cap(league.maxOf { top(it, eightBadges) }, champion.title), cap)
+        assertTrue("the champion's team is above Lorelei's", cap!!.level > top(league.first(), eightBadges))
+        // Halfway through, the same: what's ahead.
+        val half = progress(gyms + league.take(2))
+        assertEquals(LevelCap.Cap(league.drop(2).maxOf { top(it, half) }, champion.title),
+            LevelCap.next(SnapshotView(connected = true, game = GameKind.FIRERED, guideTables = t, progress = half)))
+        // A gym ahead is still capped alone.
+        val oneBadge = progress(gyms.take(1))
+        assertEquals(LevelCap.Cap(top(gyms[1], oneBadge), gyms[1].title),
+            LevelCap.next(SnapshotView(connected = true, game = GameKind.FIRERED, guideTables = t, progress = oneBadge)))
     }
 
     /** The Game Boy saves: no GBA tables, the teams from the guide's world (Red's and Crystal's first gym ahead). */
@@ -113,6 +168,29 @@ class LevelCapTest {
             assertEquals(fixture, LevelCap.Cap(top, boss.title), LevelCap.next(snap))
             println("$fixture: cap $top (${boss.title})")
         }
+    }
+
+    /** The DS saves: the teams from the guide's world too (Gen4World / Gen5World), the cap native ([LevelCap.dsFind]). */
+    @Test
+    fun capFromTheDsSaves() {
+        for ((fixture, game, progress) in listOf(
+            Triple("platinum", GameKind.PLATINUM) { r: MemoryReader -> readGen4Telemetry(r, GEN4_PLATINUM_US).progress },
+            Triple("heartgold", GameKind.HEARTGOLD) { r: MemoryReader -> readGen4Telemetry(r, GEN4_HEARTGOLD_US).progress },
+            Triple("black2", GameKind.BLACK2) { r: MemoryReader -> readGen5Telemetry(r, GEN5_BLACK2).progress },
+        )) {
+            activeGame = game
+            val p = progress(FixtureMemoryReader.load(fixture))!!
+            val snap = SnapshotView(connected = true, game = game, progress = p)
+            assertEquals(fixture, true, LevelCap.hasBosses(snap))
+            val guide = gameGuide(guideId(game, null))!!
+            val boss = guide.bosses.firstOrNull { !it.isDone(p) }
+            val top = boss?.trainers(p)?.maxOf { guide.world!!.party(it, p)!!.maxOf { m -> m.level } }
+            assertEquals(fixture, top?.takeIf { it < 100 }?.let { LevelCap.Cap(it, boss.title) }, LevelCap.next(snap))
+            println("$fixture: cap $top (${boss?.title})")
+        }
+        assertEquals(true, LevelCap.dsFind("IREO", 0, dsperate = false, hack = false)?.ds)
+        assertNull(LevelCap.dsFind("IREO", 0, dsperate = false, hack = true))
+        assertNull(LevelCap.dsFind("IPKF", 0, dsperate = false, hack = false))
     }
 
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)

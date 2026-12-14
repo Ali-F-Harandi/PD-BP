@@ -37,6 +37,10 @@ fun GameScreen(
     screenOverlayTop: () -> Int = { 0 },
     /** Read at each tap's down: a tap on the game closes an open (undocked) side panel - the touch controls hidden. */
     dismissSideOnGameTap: () -> Boolean = { false }, chromeModifier: Modifier = Modifier,
+    /** The touch controls above the HUD (read while placing, so a state read here lays out again): HUD > LAYOUT > WINGS
+     * fills the sides where the buttons are, and its panels took their taps. The controls' view then passes a touch that
+     * starts on no button down to the HUD (Android's TouchControlsView.passMisses). */
+    controlsOnTop: () -> Boolean = { false },
     onFrames: (GameScreenFrames, List<Rect>) -> Unit = { _, _ -> },
 ) {
     val side = state.side
@@ -97,8 +101,10 @@ fun GameScreen(
         val close = items[6].measure(loose)
         val open = items[7].measure(loose)
         val gh = gameHeight(w)
-        state.width = w; state.height = h; state.gameHeight = gh; state.gripHeight = grip.height
-        val frames = gameScreenFrames(w, h, gh, grip.height, side, portrait)
+        // Upright, everything starts under the camera cutout and the screen's rounded top corners ([GameScreenState.topSafe]).
+        val top = if (portrait.enabled && portrait.hinge == null) state.topSafe.coerceIn(0, h / 4) else 0
+        state.width = w; state.height = h - top; state.gameHeight = gh; state.gripHeight = grip.height
+        val frames = gameScreenFrames(w, h - top, gh, grip.height, side, portrait).shiftedDown(top)
         state.gripPlacement = frames.portrait?.grip ?: PortraitLayout.Grip.ABOVE
         val full = Rect(0f, 0f, w.toFloat(), h.toFloat())
         fun measured(index: Int, rect: Rect) = items[index].measure(Constraints.fixed(
@@ -133,8 +139,16 @@ fun GameScreen(
         layout(w, h) {
             surface.place(frames.game.left.roundToInt(), frames.game.top.roundToInt())
             underlay.place(frames.game.left.roundToInt(), frames.game.top.roundToInt())
-            pad.place(frames.controls.left.roundToInt(), frames.controls.top.roundToInt())
-            hud.place(picture.left.roundToInt(), picture.top.roundToInt())
+            // Placed later = drawn and hit above: the controls over the HUD only, still under the companion and pop-ups.
+            val padX = frames.controls.left.roundToInt()
+            val padY = frames.controls.top.roundToInt()
+            if (controlsOnTop()) {
+                hud.place(picture.left.roundToInt(), picture.top.roundToInt())
+                pad.place(padX, padY)
+            } else {
+                pad.place(padX, padY)
+                hud.place(picture.left.roundToInt(), picture.top.roundToInt())
+            }
             if (w > 0 && h > 0 && (frames.companionShown || !portrait.enabled && side.enabled && reveal > 0f)) panel.place(panelLeft, frames.companion.top.roundToInt())
             grip.place(gripRect.left.roundToInt(), gripRect.top.roundToInt())
             handle.place(handleRect.left.roundToInt(), handleRect.top.roundToInt())

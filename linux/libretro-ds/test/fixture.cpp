@@ -39,9 +39,18 @@ int main(int argc,char** argv){
   write32(pocket+4,77|(2u<<16));
   using R=DsRepelResult;
   auto use=[&](int item){return ds_use_repel(test_ram.data(),test_ram.size(),DsGame::Platinum,item,write8);};
+  auto topUp=[&](int item){return ds_use_repel(test_ram.data(),test_ram.size(),DsGame::Platinum,item,write8,true);};
   assert(use(79)==R::Used);
   assert(read32(pocket)==(77|(2u<<16)) && (read32(body+repelStepsOff)&255)==100);
   assert(use(77)==R::StillActive && read32(pocket)==(77|(2u<<16)));
+  // AUTO REFILL: only 1..20 steps left, the item's steps added to them instead of replacing them.
+  write8(body+repelStepsOff,10);
+  write32(pocket,79|(2u<<16));
+  assert(topUp(79)==R::Used && read32(pocket)==(79|(1u<<16)));
+  assert((read32(body+repelStepsOff)&255)==110);
+  assert(topUp(79)==R::StillActive);
+  write32(pocket,77|(2u<<16));
+  write32(pocket+4,0);
   write8(body+repelStepsOff,0);
   assert(use(77)==R::Used && read32(pocket)==(77|(1u<<16)));
   assert((read32(body+repelStepsOff)&255)==250);

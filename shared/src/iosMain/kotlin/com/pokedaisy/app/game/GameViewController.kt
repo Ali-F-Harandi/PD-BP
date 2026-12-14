@@ -8,6 +8,7 @@ import com.pokedaisy.app.DsTransitionHold
 import com.pokedaisy.app.NdsBattleTaps
 import com.pokedaisy.app.SteadyMusicClip
 import com.pokedaisy.app.WideCamera
+import com.pokedaisy.app.companion.data.GameField
 import com.pokedaisy.app.companion.data.DsInstantText
 import com.pokedaisy.app.companion.data.DsReusableTms
 import com.pokedaisy.app.companion.data.InProcessReader
@@ -148,6 +149,9 @@ class GameViewController(
     @Volatile var dsExpShareMask: Int = 0
     /** DS NO HMS NEEDED hooks (`PkApiCore.ndsHmFree`). */
     @Volatile var dsHmFree: Boolean = false
+    /** The HMs the bag holds, for Gen 5's NO HMS NEEDED (`PkApiCore.ndsHmOwned`, as Android's): a field move needs its HM
+     * in the bag there, else the hooks let a Pokemon use one the player hasn't been given yet. */
+    @Volatile var dsHmOwned: Int = com.pokedaisy.app.companion.data.DsHmFree.ALL
     /** DS Gen 4 INSTANT TEXT & REUSABLE TMS (`DsInstantText` / `DsReusableTms` via `PkApiCore.ndsCodeWrite`). */
     internal val dsCodePatches = DsCodePatches()
     var dsInstantText: Boolean
@@ -167,6 +171,7 @@ class GameViewController(
     internal var ndsWildOffSink: (Boolean) -> Unit = PkApiCore::ndsSetWildOff
     internal var ndsExpShareSink: (Int, Int) -> Unit = PkApiCore::ndsExpShare
     internal var ndsHmFreeSink: (Boolean) -> Unit = PkApiCore::ndsHmFree
+    internal var ndsHmOwnedSink: (Int) -> Unit = PkApiCore::ndsHmOwned
     internal var ndsCodeReadSource: (Long, Int) -> ByteArray = InProcessReader::readCoreMemory
     internal var ndsCodeWriteSink: (Long, ByteArray) -> Boolean = PkApiCore::ndsCodeWrite
 
@@ -178,6 +183,7 @@ class GameViewController(
     private var expShareModeApplied: Int = -1
     private var expShareMaskApplied: Int = -1
     private var hmFreeApplied: Boolean? = null
+    private var hmOwnedApplied: Int? = null
     private var ndsPendingWindow: WideCamera.Window? = null
     private var ndsWidePixels: IntArray = IntArray(0)
     private val ndsGpuInfo = IntArray(6)
@@ -218,6 +224,12 @@ class GameViewController(
         if (hmFree != hmFreeApplied) {
             ndsHmFreeSink(hmFree)
             hmFreeApplied = hmFree
+        }
+        // (The native mask outlives a game: the first frame of each sends this one's, ALL until its bag is read.)
+        val owned = dsHmOwned
+        if (owned != hmOwnedApplied) {
+            ndsHmOwnedSink(owned)
+            hmOwnedApplied = owned
         }
         dsCodePatches.tick(ndsCodeReadSource, ndsCodeWriteSink)
     }
@@ -262,7 +274,9 @@ class GameViewController(
             camera.stickY = cameraY
             camera.walking = walking
             val scene = if (ndsActive) ndsWideSceneSource() else PkApiCore.wideScene
-            if (nowNanos != null) camera.frame(scene, nowNanos) else camera.frame(scene)
+            val inBattle = if (ndsActive) (PkApiCore.ndsFieldBits and GameField.BATTLE) != 0 else PkApiCore.wideInBattle
+            val inMenu = if (ndsActive) (PkApiCore.ndsFieldBits and GameField.MENU) != 0 else PkApiCore.wideInMenu
+            if (nowNanos != null) camera.frame(scene, nowNanos, inBattle, inMenu) else camera.frame(scene, inBattle = inBattle, inMenu = inMenu)
         }.getOrElse {
             // Keep this run on the ordinary picture; a settings refresh must not re-enable a failing camera.
             wideTables = 0
@@ -1192,7 +1206,7 @@ class GameViewController(
             val keys = if (suppressed) {
                 0
             } else {
-                val reset = if (softResetFrames > 0) { softResetFrames--; SOFT_RESET_KEYS } else 0
+                val reset = if (softResetFrames > 0) { softResetFrames--; if (ndsActive) DS_SOFT_RESET_KEYS else SOFT_RESET_KEYS } else 0
                 frameKeys(held) or reset
             }
             if (shouldYield() || !active || uiPaused) break
@@ -1290,8 +1304,9 @@ class GameViewController(
         if (rewinding) return 1.0
         if (ndsActive && dsField.dsHeld) {
             // Match Android EmulatorEngine: use pre-SMART requested speed so SMART FF keeps its speed & music while held.
+            // Never flat out at 1x: the game's song ran ahead behind the held pictures and the music jumped on every menu.
             val req = requestedFrameSpeed().takeIf { it.isFinite() && it in 0.0..64.0 } ?: 1.0
-            return if (req == 0.0 || req > 1.0) req else if (dsField.dsHeldFast) 0.0 else req.coerceAtLeast(MIN_DS_SPEED)
+            return if (req == 0.0 || req > 1.0) req else req.coerceAtLeast(MIN_DS_SPEED)
         }
         val raw = frameSpeed().takeIf { it.isFinite() && it in 0.0..64.0 } ?: 1.0
         return if (ndsActive && raw > 0.0 && raw < MIN_DS_SPEED) MIN_DS_SPEED else raw
@@ -1444,5 +1459,11 @@ private const val SOFT_RESET_FRAMES = 8
 private const val SOFT_RESET_KEYS =
     com.pokedaisy.app.companion.data.CoreKey.A or
     com.pokedaisy.app.companion.data.CoreKey.B or
+    com.pokedaisy.app.companion.data.CoreKey.SELECT or
+    com.pokedaisy.app.companion.data.CoreKey.START
+/** Gen 4 / 5's soft reset: L + R + SELECT + START. */
+private const val DS_SOFT_RESET_KEYS =
+    com.pokedaisy.app.companion.data.CoreKey.L or
+    com.pokedaisy.app.companion.data.CoreKey.R or
     com.pokedaisy.app.companion.data.CoreKey.SELECT or
     com.pokedaisy.app.companion.data.CoreKey.START

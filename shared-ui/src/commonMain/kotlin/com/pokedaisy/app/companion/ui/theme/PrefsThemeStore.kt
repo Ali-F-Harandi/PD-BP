@@ -19,7 +19,7 @@ class PrefsThemeStore(prefs: Prefs) : ThemeStore {
     override var tabBarPlace by prefs::tabBarPlace
     override var tabBarCompact by prefs::tabBarCompact
     override var menuBarPlace by prefs::menuBarPlace
-    override var menuBarCompact by prefs::menuBarCompact
+    override var menuBarSize by prefs::menuBarSize
     override var appView by prefs::appView
     override var darkMode by prefs::darkMode
 }

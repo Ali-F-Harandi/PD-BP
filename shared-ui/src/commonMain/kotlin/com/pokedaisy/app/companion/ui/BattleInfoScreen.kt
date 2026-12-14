@@ -50,6 +50,11 @@ import com.pokedaisy.app.companion.data.natureName
 import com.pokedaisy.app.companion.data.typeIdOf
 import com.pokedaisy.app.companion.data.typeMultiplierPct
 import com.pokedaisy.app.companion.data.withMovesVs
+import com.pokedaisy.app.companion.data.DamageRange
+import com.pokedaisy.app.companion.data.TurnOrder
+import com.pokedaisy.app.companion.data.bestMoveIndex
+import com.pokedaisy.app.companion.data.turnOrder
+import com.pokedaisy.app.companion.Spoilers
 import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.theme.LocalGameFont
@@ -114,6 +119,8 @@ fun BattleInfoScreen(
     foeDetails: Boolean = false,
     onToggleFoeDetails: (() -> Unit)? = null,
     dexTables: PokedexTables? = null,
+    /** The CATCH line ([CatchChance.forSnapshot]): each ball's chance at a wild foe; empty = none shown. */
+    catchChances: List<com.pokedaisy.app.companion.data.BallChance> = emptyList(),
 ) {
     // Sized to fit a whole battle: a game font keeps Pixel Operator's metrics here.
     val m = rememberGbaTextMetrics(gameScaled = false)
@@ -121,6 +128,8 @@ fun BattleInfoScreen(
     val gap = m.u * 3
     // The foe's moves, each with what it does to the player's battler(s).
     val foes = remember(opponent, player) { opponent.map { it.withMovesVs(player) } }
+    // Who moves first, on the foe's card.
+    val order = infoTurnOrder(player, opponent, showHints)
     // Room under the scrolling foe column for the floating button, so nothing ends up behind it.
     val buttonRoom = if (onToggleFoeDetails != null) m.rowHeight + m.u * 4 else 0.dp
     SummaryFrame(
@@ -134,7 +143,7 @@ fun BattleInfoScreen(
     ) {
         Box(Modifier.fillMaxSize()) {
             if (foeDetails && OptionColors.joined) {
-                StyledFoeDetailsBody(player, foes, foeHeading, showHints, isCaught, dexTables, m, small, buttonRoom)
+                StyledFoeDetailsBody(player, foes, foeHeading, showHints, isCaught, dexTables, m, small, buttonRoom, catchChances)
             } else if (foeDetails) Column(Modifier.fillMaxSize()) {
                 // The player's side shrinks to a strip: YOU and the sprite level with the
                 // foe card's FOE and icon, the HP standing under them.
@@ -142,7 +151,7 @@ fun BattleInfoScreen(
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                     PlayerStripSprites(player, m, small, strip.fillMaxHeight().padding(end = gap))
                     Separator(m, Modifier.fillMaxHeight(), vertical = true)
-                    BattlerCards(foeHeading, foes, m, small, Modifier.weight(1f).padding(start = gap), isCaught = isCaught)
+                    BattlerCards(foeHeading, foes, m, small, Modifier.weight(1f).padding(start = gap), isCaught = isCaught, order = order)
                 }
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     PlayerStripHp(player, m, small, strip.fillMaxHeight().padding(end = gap, top = m.u * 4))
@@ -150,18 +159,18 @@ fun BattleInfoScreen(
                     Column(Modifier.weight(1f).fillMaxHeight().padding(start = gap)) {
                         Separator(m, Modifier.fillMaxWidth().padding(vertical = m.u * 2))
                         FoeDetailsColumn(foes, player.size, showHints, matchups = showHints, dexTables, m, small,
-                            Modifier.fillMaxWidth().weight(1f), expanded = true, bottomRoom = buttonRoom)
+                            Modifier.fillMaxWidth().weight(1f), expanded = true, bottomRoom = buttonRoom, catchChances = catchChances)
                     }
                 }
             } else if (OptionColors.joined) {
-                StyledInfoBody(player, opponent, foes, foeHeading, showHints, onToggleFoeDetails != null, isCaught, dexTables, m, small, buttonRoom)
+                StyledInfoBody(player, opponent, foes, foeHeading, showHints, onToggleFoeDetails != null, isCaught, dexTables, m, small, buttonRoom, catchChances)
             } else Column(Modifier.fillMaxSize()) {
                 // 1. Who's out.
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                     BattlerCards(tk("YOU"), player, m, small, Modifier.weight(1f).padding(end = gap),
                         threats = if (showHints) opponent else emptyList())
                     Separator(m, Modifier.fillMaxHeight(), vertical = true)
-                    BattlerCards(foeHeading, foes, m, small, Modifier.weight(1f).padding(start = gap), isCaught = isCaught)
+                    BattlerCards(foeHeading, foes, m, small, Modifier.weight(1f).padding(start = gap), isCaught = isCaught, order = order)
                 }
                 Separator(m, Modifier.fillMaxWidth().padding(vertical = m.u * 2))
                 // 2 + 3. What to do about it.
@@ -170,7 +179,7 @@ fun BattleInfoScreen(
                     if (showHints || onToggleFoeDetails != null) {
                         Separator(m, Modifier.fillMaxHeight(), vertical = true)
                         FoeDetailsColumn(foes, player.size, showHints, matchups = showHints, dexTables, m, small,
-                            Modifier.weight(1f).fillMaxHeight().padding(start = gap), bottomRoom = buttonRoom)
+                            Modifier.weight(1f).fillMaxHeight().padding(start = gap), bottomRoom = buttonRoom, catchChances = catchChances)
                     }
                 }
             }
@@ -190,14 +199,14 @@ fun BattleInfoScreen(
 private fun StyledInfoBody(
     player: List<MonView>, opponent: List<MonView>, foes: List<MonView>, foeHeading: String, showHints: Boolean,
     toggle: Boolean, isCaught: (Int) -> Boolean, dexTables: PokedexTables?, m: GbaTextMetrics, small: GbaTextMetrics,
-    buttonRoom: androidx.compose.ui.unit.Dp,
+    buttonRoom: androidx.compose.ui.unit.Dp, catchChances: List<com.pokedaisy.app.companion.data.BallChance>,
 ) {
     val u = m.u
     val gap = u * 3
     val foeSide = foeHeading.substringBefore(" · ")
     val foeState = foeHeading.substringAfter(" · ", "")
-    val mine = OptionColors.cells!!
-    val theirs = OptionColors.foeCells!!
+    val mine = OptionColors.cellsOrPlain
+    val theirs = OptionColors.foeCellsOrPlain
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         // Who's out: one row of two cells, yours and the foe's, sharing their edge.
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -207,7 +216,7 @@ private fun StyledInfoBody(
             }
             Box(Modifier.weight(1f).fillMaxHeight().cell(theirs.a, theirs.line, u, top = true, bottom = true, left = false).padding(horizontal = u * 4, vertical = u * 3)) {
                 BattlerCards(if (foeState.isEmpty()) foeSide else "$foeSide · $foeState", foes, m, small, Modifier.fillMaxWidth(),
-                    isCaught = isCaught, sideColor = theirs.head, sideShadow = theirs.headShadow)
+                    isCaught = isCaught, sideColor = theirs.head, sideShadow = theirs.headShadow, order = infoTurnOrder(player, foes, showHints))
             }
         }
         // Your moves under your card, what the foe is weak to under its own: each a block of connected cells.
@@ -219,7 +228,7 @@ private fun StyledInfoBody(
             }
             if (showHints || toggle) {
                 FoeDetailsColumn(foes, player.size, showHints, matchups = showHints, dexTables, m, small,
-                    Modifier.weight(1f).fillMaxHeight(), bottomRoom = buttonRoom, styled = true)
+                    Modifier.weight(1f).fillMaxHeight(), bottomRoom = buttonRoom, styled = true, catchChances = catchChances)
             }
         }
     }
@@ -233,11 +242,12 @@ private fun StyledInfoBody(
 private fun StyledFoeDetailsBody(
     player: List<MonView>, foes: List<MonView>, foeHeading: String, showHints: Boolean, isCaught: (Int) -> Boolean,
     dexTables: PokedexTables?, m: GbaTextMetrics, small: GbaTextMetrics, buttonRoom: androidx.compose.ui.unit.Dp,
+    catchChances: List<com.pokedaisy.app.companion.data.BallChance>,
 ) {
     val u = m.u
     val gap = u * 3
-    val mine = OptionColors.cells!!
-    val theirs = OptionColors.foeCells!!
+    val mine = OptionColors.cellsOrPlain
+    val theirs = OptionColors.foeCellsOrPlain
     val strip = Modifier.width(u * (PLAYER_STRIP_ICON + 12))
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -245,7 +255,8 @@ private fun StyledFoeDetailsBody(
                 PlayerStripSprites(player, m, small, Modifier.fillMaxWidth(), sideColor = mine.head, sideShadow = mine.headShadow)
             }
             Box(Modifier.weight(1f).fillMaxHeight().cell(theirs.a, theirs.line, u, top = true, bottom = true, left = false).padding(horizontal = u * 4, vertical = u * 3)) {
-                BattlerCards(foeHeading, foes, m, small, Modifier.fillMaxWidth(), isCaught = isCaught, sideColor = theirs.head, sideShadow = theirs.headShadow)
+                BattlerCards(foeHeading, foes, m, small, Modifier.fillMaxWidth(), isCaught = isCaught, sideColor = theirs.head, sideShadow = theirs.headShadow,
+                    order = infoTurnOrder(player, foes, showHints))
             }
         }
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -253,7 +264,7 @@ private fun StyledFoeDetailsBody(
                 PlayerStripHp(player, m, small, Modifier.fillMaxSize())
             }
             FoeDetailsColumn(foes, player.size, showHints, matchups = showHints, dexTables, m, small,
-                Modifier.weight(1f).fillMaxHeight(), expanded = true, bottomRoom = buttonRoom, styled = true)
+                Modifier.weight(1f).fillMaxHeight(), expanded = true, bottomRoom = buttonRoom, styled = true, catchChances = catchChances)
         }
     }
 }
@@ -347,11 +358,20 @@ internal fun FoeFacts(
     val ability = rememberFoeAbility(foe, dexTables).takeIf { abilityAndItem }
     // Attack, Defense, Speed, Sp. Atk, Sp. Def - the battle's, else the party struct's.
     val stats = foe.battleStats ?: foe.stats?.stats?.drop(1)
+    // SETTINGS > FOE IVS ([LocalFoeIvs]): each stat's IV (DV) beside it, HP's and the nature on a line of their own when
+    // the header has the ability and item (BATTLE FOCUS, which has no STATS page: players asked where the IVs were).
+    val ivs = foe.stats?.takeIf { LocalFoeIvs.current }
     // No nature in Gen 1 / 2 (their wild foes carry DVs with NO_NATURE): no row rather than a "?".
-    val nature = foe.stats?.nature?.takeIf { it != NO_NATURE && abilityAndItem }?.let { natureName(it) }
+    val nature = foe.stats?.nature?.takeIf { it != NO_NATURE && (abilityAndItem || ivs != null) }?.let { natureName(it) }
     val item = foe.heldItem?.ifEmpty { tr("NONE") }?.takeIf { abilityAndItem }
-    if (ability == null && nature == null && item == null && stats == null) return
+    val evYield = foe.evYield?.let(::evYieldText)
+    if (ability == null && nature == null && item == null && stats == null && evYield == null) return
+    val ivLabel = if (ivs?.kind?.dvs == true) tr("DV") else tr("IV")
     Column(verticalArrangement = Arrangement.spacedBy(u * 2)) {
+        if (!abilityAndItem && ivs != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            nature?.let { FactPair(tr("NATURE"), it, small, Modifier.weight(1f)) }
+            FactPair(tr("HP") + " " + ivLabel, "${ivs.ivs[com.pokedaisy.app.companion.data.STAT_HP]}", small, Modifier.weight(1f))
+        }
         if (abilityAndItem) {
             if (wide) Row(verticalAlignment = Alignment.CenterVertically) {
                 ability?.let { FactPair(tr("ABILITY"), it, small, Modifier.weight(1f)) }
@@ -362,7 +382,10 @@ internal fun FoeFacts(
                 nature?.let { FactPair(tr("NATURE"), it, small, Modifier.fillMaxWidth()) }
                 item?.let { FactPair(tr("HELD ITEM"), it, small, Modifier.fillMaxWidth()) }
             }
+            // HP's IV (not in the stats below: HP shows on the card).
+            ivs?.let { FactPair(tr("HP") + " " + ivLabel, "${it.ivs[com.pokedaisy.app.companion.data.STAT_HP]}", small, Modifier.fillMaxWidth()) }
         }
+        evYield?.let { FactPair(tr("EV YIELD"), it, small, Modifier.fillMaxWidth()) }
         if (stats != null && stats.size == 5) {
             // The summary's order: Attack, Defense, Sp. Atk, Sp. Def, Speed.
             val order = listOf(0 to "ATTACK", 1 to "DEFENSE", 3 to "SP. ATK", 4 to "SP. DEF", 2 to "SPEED")
@@ -375,6 +398,10 @@ internal fun FoeFacts(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             GbaText("${stats[i]}", OptionColors.value, OptionColors.valueShadow, m, maxLines = 1)
                             foe.statStages?.getOrNull(i)?.takeIf { it != 0 }?.let { StagePill(it, Modifier.padding(start = u * 2)) }
+                            // Its IV: the battle stats are the game's order from ATTACK, the IVs from HP.
+                            ivs?.ivs?.getOrNull(i + 1)?.let {
+                                GbaText("$ivLabel $it", OptionColors.muted, OptionColors.mutedShadow, small, Modifier.padding(start = u * 3), maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -391,9 +418,18 @@ internal fun FoeFacts(
     }
 }
 
+/** SETTINGS > FOE IVS, for [FoeFacts]: the foe's IVs and nature beside its stats (CompanionScreen provides it). */
+val LocalFoeIvs = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** Whether [FoeFacts] has anything to show for [foe]: an ability (read or readable), a held item or stats. */
 internal fun hasFoeFacts(foe: MonView, dexTables: PokedexTables?): Boolean =
-    foe.abilityName != null || dexTables != null || foe.heldItem != null || foe.battleStats != null || foe.stats != null
+    foe.abilityName != null || dexTables != null || foe.heldItem != null || foe.battleStats != null || foe.stats != null ||
+        foe.evYield != null
+
+/** The EV yield as the facts print it: "2 ATTACK", "1 HP, 1 SP. DEF" (null = none, which no species has). */
+internal fun evYieldText(yields: List<Int>): String? =
+    listOf("HP", "ATTACK", "DEFENSE", "SPEED", "SP. ATK", "SP. DEF").zip(yields).filter { it.second > 0 }
+        .joinToString(", ") { (stat, n) -> "$n ${tr(stat)}" }.ifEmpty { null }
 
 /** The ability's name, read from the ROM if the battle didn't give one. */
 @Composable
@@ -439,6 +475,8 @@ private fun BattlerCards(
     /** A menu style's side pill in this colour (the foe's), else the section's. */
     sideColor: Color? = null,
     sideShadow: Color? = null,
+    /** The foe's card: who moves first against your battler ([infoTurnOrder]). */
+    order: TurnOrder? = null,
 ) {
     val side = heading.substringBefore(" · ")
     val state = heading.substringAfter(" · ", "")
@@ -446,7 +484,7 @@ private fun BattlerCards(
         if (mons.isEmpty()) GbaText(tr(side), OptionColors.value, OptionColors.valueShadow, small)
         mons.forEachIndexed { i, mon ->
             BattlerCard(mon, compact = mons.size > 1, if (i == 0 && showSide) side else null, state, m, small, threats, caught = isCaught(mon.species),
-                sideColor = sideColor, sideShadow = sideShadow)
+                sideColor = sideColor, sideShadow = sideShadow, order = order.takeIf { i == 0 })
         }
     }
 }
@@ -465,6 +503,8 @@ internal fun BattlerCard(
     caught: Boolean = false,
     sideColor: Color? = null,
     sideShadow: Color? = null,
+    /** Who moves first (the foe's card, BATTLE HINTS on): its pill where the player's card has its [ThreatPill]. */
+    order: TurnOrder? = null,
 ) {
     val u = m.u
     val icon = if (compact) 22 else 36
@@ -506,7 +546,7 @@ internal fun BattlerCard(
                         Stat(tr("Lv"), "${mon.level}", small)
                     }
                     Spacer(Modifier.weight(1f))
-                    ThreatPill(mon, threats)
+                    if (order != null) TurnOrderPill(order) else ThreatPill(mon, threats)
                 }
             }
             SummaryBar(tr("HP"), "${mon.hp}/${mon.maxHp}", mon.hp, mon.maxHp, AppColors.hpColor(mon.hp, mon.maxHp), small)
@@ -539,9 +579,6 @@ private fun MovesColumn(
 ) {
     val single = player.size <= 1
     val foeCount = opponent.size
-    // Against one foe, with BATTLE HINTS on: each move's damage as a share of its HP (DamageRange).
-    fun damage(mon: MonView, mv: MoveView?) =
-        if (showHints && foeCount == 1 && mv != null) com.pokedaisy.app.companion.data.damageRange(mon, opponent[0], mv) else null
     Column(if (single) modifier else modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (single) 0.dp else m.u * 2)) {
         if (player.isEmpty()) GbaText("-", OptionColors.muted, OptionColors.mutedShadow, small)
         player.forEach { mon ->
@@ -551,6 +588,8 @@ private fun MovesColumn(
             val rowMod = if (single) cappedRow(m.u).fillMaxWidth() else Modifier.fillMaxWidth().height(m.u * 56)
             val count = if (single) 4 else mon.moves.size
             val cells = OptionColors.cells
+            // Against one foe, with BATTLE HINTS on: each move's damage as a share of its HP, and the BEST one.
+            val (damage, bestMove) = rememberMoveNumbers(mon.moves, mon, opponent.singleOrNull(), showHints)
             for (i in 0 until count) {
                 if (striped && cells != null) {
                     // A block of connected move cells (HG's / Black's move boxes), in turns of the two fills.
@@ -558,12 +597,15 @@ private fun MovesColumn(
                     MoveCell(
                         mon.moves.getOrNull(i), m, small,
                         rowMod.cell(if (i % 2 == 0) cells.a else cells.b, cells.line, m.u, top = i == 0 && !headed, bottom = i == count - 1),
-                        oneLine = short,
+                        oneLine = short, best = i == bestMove, showPower = damage.getOrNull(i) == null,
                     ) { mv ->
-                        if (showHints && foeCount >= 1) MoveVerdict(mv, foeCount, short = foeCount > 1 || short) else MoveKindIcon(mv, m)
-                        damage(mon, mv)?.let { DamageLabel(it, small) }
+                        val tight = short || LocalMoveCellOneLine.current
+                        if (showHints && foeCount >= 1) MoveVerdict(mv, foeCount, short = foeCount > 1 || tight) else MoveKindIcon(mv, m)
+                        // A one-line cell keeps the name's room: the range, no hit count.
+                        damage.getOrNull(i)?.let { DamageLabel(it, small, hits = !tight) }
                     }
-                } else BattleMoveRow(mon.moves.getOrNull(i), showHints, foeCount, m, small, rowMod, damage = damage(mon, mon.moves.getOrNull(i)))
+                } else BattleMoveRow(mon.moves.getOrNull(i), showHints, foeCount, m, small, rowMod, damage = damage.getOrNull(i),
+                    best = i == bestMove)
             }
         }
     }
@@ -578,7 +620,9 @@ internal fun BattleMoveRow(
     /** Just the multiplier beside the name (FOE DETAILS' half-width grid). */
     shortVerdict: Boolean = false,
     /** Its damage as a share of the foe's HP, before PWR (INFO against one foe). */
-    damage: com.pokedaisy.app.companion.data.DamageRange? = null,
+    damage: DamageRange? = null,
+    /** The BEST pick against the foe ([bestMoveIndex]). */
+    best: Boolean = false,
 ) {
     val u = m.u
     val edge = mv?.let { AppColors.typeColors[it.type] } ?: OptionColors.muted
@@ -600,6 +644,7 @@ internal fun BattleMoveRow(
             val wideFont = LocalGameFont.current != null
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GbaText(mv.name, OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(1f))
+                if (best) BestMoveTag(Modifier.padding(end = u * 3))
                 if (!wideFont && showHints && foeCount <= 1) MoveVerdict(mv, foeCount, short = shortVerdict, threat = threat)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -611,8 +656,11 @@ internal fun BattleMoveRow(
                 }
                 damage?.let { DamageLabel(it, small) }
                 Spacer(Modifier.weight(1f))
-                Stat(tr("PWR"), powerLabel(mv.power), small)
-                Spacer(Modifier.width(u * 6))
+                // With a damage range, the share of the foe's HP says more than the power (and needs its room).
+                if (damage == null) {
+                    Stat(tr("PWR"), powerLabel(mv.power), small)
+                    Spacer(Modifier.width(u * 6))
+                }
                 Stat(tr("PP"), "${mv.pp}", small)
             }
             // Doubles: a chip per foe needs a line of its own.
@@ -631,7 +679,53 @@ internal fun MoveCell(
     mv: MoveView?, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier, forget: Boolean = false,
     /** One line - tag, name, [slot] - where a cell is too short for two (battle INFO on a short companion). */
     oneLine: Boolean = false,
+    /** The BEST pick against the foe: a gold tag after the name. */
+    best: Boolean = false,
+    /** False where [slot] carries the move's damage, which says more than its power and needs the room. */
+    showPower: Boolean = true,
     slot: @Composable (MoveView) -> Unit,
+) {
+    val u = m.u
+    if (!oneLine) {
+        // Two lines only where they fit: a phone's companion window gives the four cells less height than the Thor's
+        // bottom screen, and the second line (PWR, PP) came out cut in half under the name.
+        // Both layouts composed, one measured: a plain Layout, never a SubcomposeLayout, since SUGGESTIONS and INFO put
+        // the cells in rows sized by their intrinsic height (IntrinsicSize.Min), which a SubcomposeLayout can't answer.
+        androidx.compose.ui.layout.Layout(
+            contents = listOf(
+                { MoveCellBody(mv, m, small, Modifier, forget, oneLine = false, best, showPower, slot, pp = true) },
+                {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalMoveCellOneLine provides true) {
+                        MoveCellBody(mv, m, small, Modifier, forget, oneLine = true, best, showPower, slot, pp = true)
+                    }
+                },
+            ),
+            modifier = modifier,
+        ) { (twoLines, oneLine), c ->
+            // The two lines' own height; where the cell is shorter, one line with the PP at its end.
+            val width = if (c.hasBoundedWidth) c.maxWidth else androidx.compose.ui.unit.Constraints.Infinity
+            val natural = twoLines.maxOfOrNull { it.maxIntrinsicHeight(width) } ?: 0
+            // Its padding (4) and a GBA pixel of each line's leading may go: the Thor's cells were always that snug.
+            val fits = !c.hasBoundedHeight || natural - (u * 6).roundToPx() <= c.maxHeight
+            val placed = (if (fits) twoLines else oneLine).map { it.measure(c) }
+            val w = (placed.maxOfOrNull { it.width } ?: 0).coerceIn(c.minWidth, c.maxWidth)
+            val h = (placed.maxOfOrNull { it.height } ?: 0).coerceIn(c.minHeight, c.maxHeight)
+            layout(w, h) { placed.forEach { it.place(0, 0) } }
+        }
+        return
+    }
+    MoveCellBody(mv, m, small, modifier, forget, oneLine = true, best, showPower, slot)
+}
+
+/** True inside a [MoveCell] that fell back to one line for want of height: its slot keeps to the short verdict. */
+internal val LocalMoveCellOneLine = androidx.compose.runtime.compositionLocalOf { false }
+
+@Composable
+private fun MoveCellBody(
+    mv: MoveView?, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier, forget: Boolean, oneLine: Boolean,
+    best: Boolean, showPower: Boolean, slot: @Composable (MoveView) -> Unit,
+    /** One line for want of height (not a short companion's own layout): the PP still goes at its end. */
+    pp: Boolean = false,
 ) {
     val u = m.u
     if (oneLine) {
@@ -643,7 +737,9 @@ internal fun MoveCell(
             TypeBadge(mv.type)
             Spacer(Modifier.width(u * 3))
             GbaText(mv.name, OptionColors.label, OptionColors.labelShadow, small, Modifier.weight(1f), maxLines = 1)
+            if (best) BestMoveTag(Modifier.padding(end = u * 3))
             slot(mv)
+            if (pp) { Spacer(Modifier.width(u * 5)); Stat(tr("PP"), "${mv.pp}", small) }
         }
         return
     }
@@ -660,25 +756,61 @@ internal fun MoveCell(
             Spacer(Modifier.width(u * 4))
             GbaText(mv.name, OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(1f, fill = false), maxLines = 1)
             if (forget) { Spacer(Modifier.width(u * 4)); ForgetTag() }
+            if (best) BestMoveTag(Modifier.padding(start = u * 4))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             slot(mv)
             Spacer(Modifier.weight(1f))
-            Stat(tr("PWR"), powerLabel(mv.power), small)
-            Spacer(Modifier.width(u * 5))
+            if (showPower) {
+                Stat(tr("PWR"), powerLabel(mv.power), small)
+                Spacer(Modifier.width(u * 5))
+            }
             val max = maxOf(com.pokedaisy.app.companion.data.moveStats(mv.id)?.pp ?: 0, mv.pp)
             Stat(tr("PP"), if (max > 0 && !LocalShortCompanion.current) "${mv.pp}/$max" else "${mv.pp}", small)
         }
     }
 }
 
-/** A move's damage range ("40-47%"; "KO" in the value colour when even the lowest roll finishes the foe), beside its verdict. */
+/** A move's damage range ("40-47%"; "KO" in the value colour when even the lowest roll finishes the foe, "KO?" when
+ *  only a high roll does), beside its verdict. */
 @Composable
-internal fun DamageLabel(d: com.pokedaisy.app.companion.data.DamageRange, small: GbaTextMetrics) {
+internal fun DamageLabel(d: DamageRange, small: GbaTextMetrics, hits: Boolean = true) {
     Spacer(Modifier.width(small.u * 4))
-    GbaText(d.label, if (d.knocksOut) OptionColors.value else OptionColors.muted,
-        if (d.knocksOut) OptionColors.valueShadow else OptionColors.mutedShadow, small, maxLines = 1)
+    val ko = d.knocksOut || d.mayKnockOut
+    GbaText(d.label, if (ko) OptionColors.value else OptionColors.muted,
+        if (ko) OptionColors.valueShadow else OptionColors.mutedShadow, small, maxLines = 1)
+    // How many hits it takes from the HP the foe has left ("2HKO"): the same colour as a KO, since it's the plan.
+    d.hitsLabel?.takeIf { hits }?.let {
+        Spacer(Modifier.width(small.u * 3))
+        GbaText(it, OptionColors.value, OptionColors.valueShadow, small, maxLines = 1)
+    }
 }
+
+/** The BEST tag on the move [bestMoveIndex] picks (BATTLE HINTS' pick, gold like SUGGESTIONS'). */
+@Composable
+internal fun BestMoveTag(modifier: Modifier = Modifier) {
+    Box(modifier) { VerdictPill(tr("BEST"), SuggestGold) }
+}
+
+/** Who moves first, on the foe's card: FASTER (red: it acts before you), SLOWER (green), SPEED TIE (grey, a coin flip). */
+@Composable
+internal fun TurnOrderPill(order: TurnOrder) {
+    val (words, color) = turnOrderTag(order)
+    VerdictPill(words, color)
+}
+
+/** [TurnOrderPill]'s words and colour, shared with the FIGHT list's first row. */
+internal fun turnOrderTag(order: TurnOrder): Pair<String, Color> = when (order) {
+    TurnOrder.FOE_FIRST -> tr("FASTER") to verdictColor(50)
+    TurnOrder.YOU_FIRST -> tr("SLOWER") to verdictColor(200)
+    TurnOrder.TIE -> tr("SPEED TIE") to VerdictGrey
+}
+
+/** Who moves first against a single foe, where BATTLE HINTS is on and its Speed may be shown (SPOILERS keeps a foe's
+ * stats hidden). */
+internal fun infoTurnOrder(player: List<MonView>, opponent: List<MonView>, showHints: Boolean): TurnOrder? =
+    if (!showHints || player.size != 1 || opponent.size != 1 || Spoilers.hiding) null
+    else turnOrder(player[0], opponent[0])
 
 /** How [mv] fares: one plain-words pill against a single foe, a "NAME 2x"
  * chip per foe in a double battle. Status moves ignore the type chart. */
@@ -766,6 +898,8 @@ private fun FoeDetailsColumn(
     expanded: Boolean = false, bottomRoom: androidx.compose.ui.unit.Dp = 0.dp,
     /** In a menu style's panel: its band names a single foe, groups sit on stripes, sub-heads over the rest. */
     styled: Boolean = false,
+    /** The CATCH line, first in the column (a wild battle with one foe). */
+    catchChances: List<com.pokedaisy.app.companion.data.BallChance> = emptyList(),
 ) {
     // SPOILERS on HIDE: what the game never shows of a foe (ability, item, nature, stats, moves) stays out; matchups stay.
     val hide = com.pokedaisy.app.companion.Spoilers.hiding
@@ -782,8 +916,17 @@ private fun FoeDetailsColumn(
                     tr("RESISTS") to foe.resistances.sortedBy { it.pct },
                     tr("IMMUNE TO") to foe.immunities,
                 ).filter { it.second.isNotEmpty() }
+                if (i == 0 && catchChances.isNotEmpty()) {
+                    if (styled) {
+                        val c = OptionColors.foeCellsOrPlain
+                        CatchLine(catchChances, m, small, Modifier.fillMaxWidth().cell(c.a, c.line, m.u, top = true, bottom = true), catchLinePadding(m))
+                    } else {
+                        CatchLine(catchChances, m, small, Modifier.fillMaxWidth(), catchLinePadding(m))
+                        Separator(m, Modifier.fillMaxWidth())
+                    }
+                }
                 if (expanded && styled) {
-                    val c = OptionColors.foeCells!!
+                    val c = OptionColors.foeCellsOrPlain
                     val u = m.u
                     // (No STATS block while nothing about the foe beyond its types has been read.)
                     if (!hide && hasFoeFacts(foe, dexTables)) Column {
@@ -836,7 +979,7 @@ private fun FoeDetailsColumn(
                     return@forEachIndexed
                 }
                 if (styled) {
-                    val c = OptionColors.foeCells!!
+                    val c = OptionColors.foeCellsOrPlain
                     val u = m.u
                     // Blocks of connected cells, each under a heading cell: what it's weak to, its stats, its moves.
                     if (matchups) Column {

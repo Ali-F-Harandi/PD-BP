@@ -70,7 +70,18 @@ data class FlyFns(
  * once any of [flags] is set (Unbound: the bought device, sandbox mode), else with [hmItem] in the bag for a Pokémon
  * [canLearn](mon, item, 0) says can learn it (0 = CAN_LEARN_MOVE). [canLearnCrc]: CRC32 of its first 32 bytes.
  */
-data class FlyWithoutMove(val flags: List<Int>, val hmItem: Int, val canLearn: Long, val canLearnCrc: Long)
+data class FlyWithoutMove(
+    val flags: List<Int>, val hmItem: Int, val canLearn: Long, val canLearnCrc: Long,
+    /** [canLearn] takes (species, MOVE_FLY) and answers non-zero when it can (expansion's CanLearnTeachableMove, Lazarus),
+     * not CFRU's (mon, item, 0) == CAN_LEARN_MOVE. The species is GetMonData's [speciesField]. */
+    val bySpecies: Boolean = false,
+    val speciesField: Int = 0,
+    /** A badge flag this way wants on top of FLY's own (Lazarus: 0x86D, where knowing the move asks for 0x86C); 0 = none. */
+    val badge: Int = 0,
+    /** CheckBagHasItem when [FieldItemFns.checkBagHasItem] isn't mapped (0 = that one), with the CRC32 of its first 32 bytes. */
+    val checkBagHasItem: Long = 0,
+    val checkBagHasItemCrc: Long = 0,
+)
 
 /** The running game's FLY can go without the move ([FlyFns.withoutMove], its code found): the companion's FLY / FREE
  * FLIGHT buttons don't ask for a Pokémon that knows it then, and the game's own rule answers when they're used. Set by
@@ -204,7 +215,10 @@ fun flyCodeMatches(fly: FlyFns, read: (addr: Long, len: Int) -> ByteArray): Bool
     fly.functions.zip(fly.codeCrcs).all { (fn, crc) ->
         val got = crc32(read(fn, 32))
         got == crc || fn == fly.getMapsecType && got == fly.getMapsecTypeAltCrc
-    } && fly.withoutMove.let { w -> w == null || crc32(read(w.canLearn, 32)) == w.canLearnCrc }
+    } && fly.withoutMove.let { w ->
+        w == null || crc32(read(w.canLearn, 32)) == w.canLearnCrc &&
+            (w.checkBagHasItem == 0L || crc32(read(w.checkBagHasItem, 32)) == w.checkBagHasItemCrc)
+    }
 
 enum class FlyResult {
     /** Ready ([FlyTargets.destinations]) / on its way. */
@@ -256,9 +270,16 @@ private fun flyer(fns: FieldItemFns, fly: FlyFns, g: GameCalls): Pair<Int, Long>
 /** [FlyWithoutMove]'s Pokémon among [slots] (party slots, eggs left out), in the party menu's own order of checks. */
 private fun withoutMoveFlyer(fns: FieldItemFns, w: FlyWithoutMove, slots: List<Int>, g: GameCalls): Int? {
     val p = fns.party ?: return null
-    if (w.flags.any { g.call(fns.fly!!.flagGet, it) != 0L }) return slots.firstOrNull()
-    if (fns.checkBagHasItem == 0L || g.call(fns.checkBagHasItem, w.hmItem, 1) == 0L) return null
-    return slots.firstOrNull { g.call(w.canLearn, (p.party + it * p.monStride).toInt(), w.hmItem, 0) == 0L }
+    val fly = fns.fly!!
+    if (w.flags.any { g.call(fly.flagGet, it) != 0L }) return slots.firstOrNull()
+    if (w.badge != 0 && g.call(fly.flagGet, w.badge) != 1L) return null
+    val bag = if (w.checkBagHasItem != 0L) w.checkBagHasItem else fns.checkBagHasItem
+    if (bag == 0L || g.call(bag, w.hmItem, 1) == 0L) return null
+    return slots.firstOrNull {
+        val mon = (p.party + it * p.monStride).toInt()
+        if (w.bySpecies) g.call(w.canLearn, g.call(p.getMonData, mon, w.speciesField).toInt(), fly.flyMove) != 0L
+        else g.call(w.canLearn, mon, w.hmItem, 0) == 0L
+    }
 }
 
 /** Why FLY can't start now, or null: the party menu's own checks, in its order. */

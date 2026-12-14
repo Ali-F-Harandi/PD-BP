@@ -21,7 +21,6 @@ import com.pokedaisy.app.companion.coop.CoopLobby
 import com.pokedaisy.app.companion.coop.CoopPair
 import com.pokedaisy.app.companion.coop.CoopPairing
 import com.pokedaisy.app.companion.coop.CoopRelay
-import com.pokedaisy.app.companion.coop.EMERALD_COOP_SHA1
 import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.CoopPairActions
@@ -123,7 +122,7 @@ class CoopSettingsPages(
         joinError = null
         nearbyError = null
         val endpoint = session()
-        endpoint.usePairingSave(choice.save, EMERALD_COOP_SHA1)
+        endpoint.usePairingSave(choice.save, choice.romSha1)
         val p = endpoint.pairing()
         pairing = p
         val ticket = ticketIn

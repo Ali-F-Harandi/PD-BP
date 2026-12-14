@@ -29,9 +29,14 @@ fun interface HttpTransport {
 
 /**
  * Plain HttpURLConnection, like the app's other clients. With [download] the body streams there instead of memory
- * (a ROM). Never logs a header or body: they carry tokens.
+ * (a ROM). Never logs a header or body: they carry tokens. [always] goes on every request under its own headers
+ * (CloudOrigin's package and certificate).
  */
-class UrlTransport(private val connectMs: Int = 8_000, private val readMs: Int = 15_000) : HttpTransport {
+class UrlTransport(
+    private val connectMs: Int = 8_000,
+    private val readMs: Int = 15_000,
+    private val always: Map<String, String> = emptyMap(),
+) : HttpTransport {
     override fun send(request: HttpRequest, download: OutputStream?): HttpResponse {
         val c = URL(request.url).openConnection() as HttpURLConnection
         try {
@@ -40,6 +45,7 @@ class UrlTransport(private val connectMs: Int = 8_000, private val readMs: Int =
             c.readTimeout = readMs
             c.instanceFollowRedirects = false
             c.useCaches = false
+            always.forEach { (k, v) -> c.setRequestProperty(k, v) }
             request.headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             if (request.body != null) {
                 c.doOutput = true

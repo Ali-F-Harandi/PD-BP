@@ -13,9 +13,12 @@ internal class MappedExpansionText(
     private val speciesStride: Int = 0x108,
     private val speciesNameOffset: Int = 0x2C,
     private val itemStride: Int = 0x30,
+    private val sectionCount: Int = 0xD1,
+    /** The ROM's size when it isn't the running core's to ask (a ROM file read in a test). */
+    private val romSize: Long? = null,
 ) {
     fun read(reader: MemoryReader): HackText {
-        val textAt = expansionTextReader(reader)
+        val textAt = expansionTextReader(reader, romSize)
 
         val speciesRecords = reader.readCoreMemory(speciesBase, speciesCount * speciesStride)
         val species = mutableMapOf<Int, String>()
@@ -32,7 +35,7 @@ internal class MappedExpansionText(
             growth[id] = speciesRecords[entry + 0x15]
         }
 
-        val moves = readExpansionMoveData(reader, movesBase, moveStride, moveCount)
+        val moves = readExpansionMoveData(reader, movesBase, moveStride, moveCount, romSize)
 
         val itemRecords = reader.readCoreMemory(itemsBase, itemCount * itemStride)
         val items = buildMap {
@@ -40,7 +43,6 @@ internal class MappedExpansionText(
                 textAt(u32le(itemRecords, id * itemStride + 0x14))?.let { put(id, it) }
             }
         }
-        val sectionCount = 0xD1
         val sectionRecords = reader.readCoreMemory(sectionsBase, sectionCount * 8)
         val sections = buildMap {
             for (id in 0 until sectionCount) {
@@ -51,8 +53,8 @@ internal class MappedExpansionText(
     }
 }
 
-private fun expansionTextReader(reader: MemoryReader): (Long) -> String? {
-    val romEnd = 0x08000000L + EmulatorCore.current.romSize()
+private fun expansionTextReader(reader: MemoryReader, romSize: Long? = null): (Long) -> String? {
+    val romEnd = 0x08000000L + (romSize ?: EmulatorCore.current.romSize())
     return text@{ ptr ->
         if (ptr !in 0x08000000L until romEnd) return@text null
         val bytes = reader.readCoreMemory(ptr, minOf(40L, romEnd - ptr).toInt())
@@ -62,8 +64,8 @@ private fun expansionTextReader(reader: MemoryReader): (Long) -> String? {
 }
 
 /** The pointed-to name and packed type/power from a verified expansion move table. */
-internal fun readExpansionMoveData(reader: MemoryReader, base: Long, stride: Int, count: Int): Map<Int, MoveInfo> {
-    val textAt = expansionTextReader(reader)
+internal fun readExpansionMoveData(reader: MemoryReader, base: Long, stride: Int, count: Int, romSize: Long? = null): Map<Int, MoveInfo> {
+    val textAt = expansionTextReader(reader, romSize)
     val records = reader.readCoreMemory(base, count * stride)
     return buildMap {
         for (id in 1 until count) {

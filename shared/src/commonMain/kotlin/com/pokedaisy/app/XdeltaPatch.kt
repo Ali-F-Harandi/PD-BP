@@ -207,6 +207,8 @@ class XdeltaPatch private constructor(
     }
 
     companion object {
+        /** xdelta3's LZMA (.xz) secondary compressor id. */
+        const val SECONDARY_LZMA = 2
         /** A window's target or section: xdelta3's are 8 MB; anything past this is a broken or hostile file. */
         private const val MAX_WINDOW = 64L shl 20
         private const val MAX_SECTION = 128L shl 20

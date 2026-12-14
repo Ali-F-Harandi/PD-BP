@@ -1,7 +1,6 @@
 ---
 // The DOWNLOAD cards (src/lib/downloads.js): a card per platform, a row per file with who it's for, its name and size,
-// and the platform's install guide under them. A file no release carries yet reads SOON; Windows and iOS are cards
-// of their own, greyed.
+// and the platform's install guide under them. A file no release carries yet reads SOON.
 import Pixel from './Pixel.astro';
 import { getReleases } from '../lib/releases.js';
 import { downloadsFrom, formatSize } from '../lib/downloads.js';
@@ -78,15 +77,22 @@ const soon = platforms.filter((p) => p.soon);
 
 <style>
   .dl { display: grid; gap: 20px; }
-  /* Android, the 3DS and Windows in one row (one or two files each), Linux under them across the width (six files, three
-     a row). Between that and a phone: two a row, Windows across the width under Android and the 3DS. */
-  .dl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: stretch; }
+  /* The five small cards (one or two files each) in two rows on six columns: Android, iOS and Windows a third of the
+     width each, the 3DS and the Switch half each. Linux under them across the width (six files, three a row). Between
+     that and a phone: two a row, Windows across the width. */
+  .dl-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; align-items: stretch; }
+  .dl-card { grid-column: span 2; }
+  #download-android { order: -5; }
+  #download-ios { order: -4; }
+  #download-windows { order: -3; }
+  #download-3ds { order: -2; grid-column: span 3; }
+  #download-switch { order: -1; grid-column: span 3; }
   #download-linux { grid-column: 1 / -1; order: 1; }
   #download-linux .dl-files { grid-template-columns: repeat(3, 1fr); }
   .dl-card { display: grid; gap: 12px; grid-template-rows: auto 1fr auto; align-content: start; padding: calc(var(--px) * 5); filter: var(--hard-shadow); }
   .dl-head { display: flex; gap: 12px; align-items: flex-start; }
   .dl-icon { display: inline-flex; min-width: calc(var(--px) * 16); justify-content: center; }
-  .dl-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--t-l); letter-spacing: 0.0625em; text-shadow: var(--bold); margin-bottom: 2px; }
+  .dl-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--t-l); letter-spacing: 0.0625em; font-weight: 700; margin-bottom: 2px; }
   /* Every file box in a card the same size: rows as tall as the tallest, each box filling its cell. */
   .dl-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-auto-rows: 1fr; align-self: start; }
   .dl-files li { display: grid; }
@@ -105,12 +111,14 @@ const soon = platforms.filter((p) => p.soon);
   .dl-soon-item { display: inline-flex; align-items: center; gap: 12px; color: var(--muted); }
   @media (max-width: 1080px) {
     .dl-grid { grid-template-columns: repeat(2, 1fr); }
+    .dl-card, #download-3ds, #download-switch { grid-column: auto; }
     #download-windows { grid-column: 1 / -1; }
     #download-linux .dl-files { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 720px) {
     .dl { gap: 16px; }
     .dl-grid, #download-linux .dl-files { grid-template-columns: 1fr; }
+    #download-windows { grid-column: auto; }
     .dl-grid { gap: 14px; }
     .dl-card { padding: calc(var(--px) * 4); gap: 10px; }
   }

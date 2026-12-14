@@ -124,63 +124,32 @@ object RomPatcher {
      * its base here and there, not front to back). A patch without checksums can't prove anything: null.
      */
     fun findXdeltaBase(patch: XdeltaPatch, candidates: List<File>, onProgress: (Float) -> Unit = {}): XdeltaMatch {
-        if (!patch.checked) return XdeltaMatch(null, null, 0)
-        val wanted = patch.sourceName?.substringBeforeLast('.')?.lowercase()
-        val sized = candidates.distinctBy { it.absolutePath }
-            .filter { it.isFile && !RomArchive.isArchive(it) && it.length() >= patch.sourceExtent }
-            .sortedBy { it.nameWithoutExtension.lowercase() != wanted }
-        val probe = minOf(PROBE_WINDOWS, patch.windows.size)
-        var closest: File? = null
-        var closestBad = Int.MAX_VALUE
-        sized.forEachIndexed { index, rom ->
-            val from = index.toFloat() / sized.size
-            val quick = runCatching { patch.verify(rom.toOkioPath(), probe, XdeltaLzma.forPatch(patch)).size }.getOrDefault(probe)
-            if (quick * 2 <= probe) {
-                val bad = runCatching {
-                    patch.verify(rom.toOkioPath(), secondary = XdeltaLzma.forPatch(patch)) { onProgress(from + it / sized.size) }.size
-                }.getOrDefault(patch.windows.size)
-                if (bad == 0) return XdeltaMatch(rom, null, 0)
-                if (bad < closestBad) { closest = rom; closestBad = bad }
-            }
-            onProgress((index + 1f) / sized.size)
-        }
-        return XdeltaMatch(null, closest, if (closest == null) 0 else closestBad)
+        val found = RomPatchFiles.findXdeltaBase(
+            patch = patch,
+            candidates = candidates.distinctBy { it.absolutePath },
+            pathOf = { if (it.isFile && !RomArchive.isArchive(it)) it.toOkioPath() else null },
+            nameWithoutExtOf = { it.nameWithoutExtension },
+            sizeOf = { it.length() },
+            secondary = { XdeltaLzma.forPatch(patch) },
+            onProgress = onProgress,
+        )
+        return XdeltaMatch(found.base, found.closest, found.closestBad)
     }
-
-    private const val PROBE_WINDOWS = 4
 
     /**
      * [patch] applied to [base], written to [dir] as [name] like [apply]: a `.part` file first, every block checked
      * as it's written, the same ROM already there kept. Throws [XdeltaPatch.Error] or an IO error with nothing left.
      */
     fun applyXdelta(patch: XdeltaPatch, base: File, dir: File, name: String, onProgress: (Float) -> Unit = {}): Result {
-        dir.mkdirs()
-        val temporary = File(dir, ".$name.part")
-        try {
-            val crc = CRC32()
-            temporary.outputStream().buffered(1 shl 16).use { out ->
-                patch.apply(base.toOkioPath(), XdeltaLzma.forPatch(patch), onProgress = { onProgress(it * 0.98f) }) {
-                    crc.update(it)
-                    out.write(it)
-                }
-            }
-            val stem = name.substringBeforeLast('.')
-            val extension = name.substringAfterLast('.')
-            var out = File(dir, name)
-            var next = 2
-            while (out.exists()) {
-                if (out.length() == temporary.length() && runCatching { crcOf(out) }.getOrNull() == crc.value) {
-                    onProgress(1f)
-                    return Result(out, existed = true)
-                }
-                out = File(dir, "$stem (${next++}).$extension")
-            }
-            if (!temporary.renameTo(out)) throw java.io.IOException("rename")
-            onProgress(1f)
-            return Result(out, existed = false)
-        } finally {
-            temporary.delete()
-        }
+        val result = RomPatchFiles.applyXdelta(
+            patch = patch,
+            base = base.toOkioPath(),
+            dir = dir.toOkioPath(),
+            name = name,
+            secondary = XdeltaLzma.forPatch(patch),
+            onProgress = onProgress,
+        )
+        return Result(result.path.toFile(), result.existed)
     }
 
     /**

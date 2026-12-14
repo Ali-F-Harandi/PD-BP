@@ -66,19 +66,20 @@ class GenerateAltStoreSourceTest(unittest.TestCase):
         self.assertEqual(ver["sha256"], hashlib.sha256(raw).hexdigest())
         self.assertIn("abcdef123456", ver["localizedDescription"])
 
-    def test_prerelease_points_source_url_at_tag_endpoint(self):
+    def test_the_beta_source_has_its_own_fixed_address_and_the_same_app(self):
         with tempfile.TemporaryDirectory() as tmp:
             ipa = Path(tmp) / "PokeDaisy.ipa"
             make_test_ipa(ipa, "1.7.0-beta.2", "43")
             with mock.patch.dict(os.environ, {"CI_COMMIT_SHA": "1234567890abcdef"}, clear=True):
-                source = build_source(ipa, "v1.7.0-beta.2")
+                source = build_source(ipa, "v1.7.0-beta.2", beta=True)
 
-        self.assertEqual(source["sourceURL"], "https://pokedaisy.com/dl/v1.7.0-beta.2/source.json")
+        self.assertEqual(source["sourceURL"], "https://pokedaisy.com/downloads/beta/source.json")
+        self.assertEqual(source["identifier"], "com.pokedaisy.altstore.beta")
+        self.assertEqual(source["apps"][0]["bundleIdentifier"], "com.pokedaisy.app")
         self.assertEqual(
             source["apps"][0]["versions"][0]["downloadURL"],
             "https://pokedaisy.com/dl/v1.7.0-beta.2/PokeDaisy.ipa",
         )
-
 
 if __name__ == "__main__":
     unittest.main()

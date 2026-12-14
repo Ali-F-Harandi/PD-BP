@@ -16,6 +16,7 @@ open class ComponentActivity : Context() {
     val mainLooper: android.os.Looper = android.os.Looper.getMainLooper()
     val isFinishing = false
     open fun onCreate(savedInstanceState: android.os.Bundle?) {}
+    open fun onSaveInstanceState(outState: android.os.Bundle) {}
     open fun onResume() {}
     open fun onPause() {}
     open fun onStart() {}

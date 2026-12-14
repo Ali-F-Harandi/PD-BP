@@ -51,6 +51,25 @@ The controls, the menu and the companion work as on Linux: see [Linux, Steam Dec
 window at least 3:2 (16:9 is) for `EXPAND`: a narrow window leaves the game's own picture, and a DS game only widens
 past 3:2.
 
+In a Game Boy Advance game's `SETTINGS`, the `GAMEPLAY` group also has `AUTO REFILL`, `LOW HP BEEP`, `FIELD POISON`,
+`SHINY ALERT`, `NO HMS NEEDED` and `EXP SHARE`, and `TURBO A` / `TURBO B` work in every GBA and Game Boy game. They work as
+described for the companion (`EXP SHARE` shares the win across the party); the other rows show `N/A` where the game's code
+isn't one of the shapes the patch knows. The Game Boy and GameCube cores don't offer the GBA-only rows yet; the DS
+companion has its own `SHINY ALERT`, `AUTO REFILL` and `EXP SHARE`, and its `FLIGHT AREA` chooses which towns `FLY` lists.
+Its `ACHIEVEMENT POPUPS` and `PROGRESS POPUPS` rows are the same two the `RETRO` page turns on and off. The
+companion's `APP` group has `RESUME GAMES`, which saves a state when you leave a game and picks it up there next time,
+and `TIPS`, which shows one short tip a few seconds after a game starts. `DISCORD`, `SEND A BUG REPORT` and `HELP`
+open the server, the feedback page and this manual in your browser. The `COMPANION` group also has `LAST BALL`, `FOE
+IVS` and `BATTLE VIEW` (`BUTTONS`, `INFO` or `SUGGESTIONS`). The desktop DS rows work on Windows as on Linux:
+`GAME SPEED` with `SPEED OPTIONS`, `AUDIO EFFECTS` and `CLICK SOUND`, `BOSS RETRY`, `LOW HP BEEP`, `ITEM POPUPS`,
+`OVERLAY`, `LIGHT COMPANION`, `FONT`, `POKéMON PICTURES`, `BATTLE FOCUS`, `JUMP TO BATTLE`, `SWAP SCREENS`,
+`SINGLE SCREEN` and `DS TOUCH SCREEN`. In a DS game the mouse is the stylus; with a controller, push the right stick
+while the touch screen is showing and a cursor comes up over it, with `L2` as the stylus until the cursor goes three
+seconds after you stop. `GAME BUTTONS` and `HOTKEYS` show `IN MENU`, where they are changed. `ONE-TAP MOVES`, `CHALLENGE
+ICONS`, `COMPANION LOOK`, `STYLUS SPEED`, `TOUCH CONTROLS`, `HIDE BATTLE MENU`, `TAB ANIMATIONS`, `BATTLE BUTTONS` and
+the ROM patches (`NO HMS NEEDED`, `LEVEL CAP`, `TRADE EVOS`, `SHINY ODDS`, `FIELD POISON`, `CHEATS`, `FLY STYLE`,
+`RUN INDOORS`) say `N/A` on the Windows melonDS core.
+
 ## GameCube games
 
 GameCube games play through Dolphin's libretro core, which isn't in the download: add it yourself. Put
@@ -118,12 +137,14 @@ folder that already has its own keeps it.
 
 ## Use the companion on another device
 
-You can show the companion in a browser on a phone or tablet, and tap it there. The page is a second screen: it shows the companion while `WEB COMPANION` is on, whether or not the companion is open on the PC, and taps work it without touching the game. The other device only needs to be on the same network as the PC.
+You can show the companion in a browser on a phone or tablet, and tap it there. The page is a second screen: it shows the companion while `WEB COMPANION` is on, whether or not the companion is open on the PC, and taps work it without touching the game. The other device only needs to be on the same network as the PC. On a phone or tablet you can add the page to its home screen and open it from there.
 
 1. Open the `START+SELECT` menu and turn on `WEB COMPANION`. On the game list you can also turn it on in `SETTINGS`, at `WEB COMPANION` in the `APP` group.
 2. PokeDaisy shows an address such as `http://192.168.1.20:8422/k7mq3xpd/`. While it is on, the `SETTINGS` row shows the same address. Type all of it: the letters at the end are a code that's new each time you turn `WEB COMPANION` on.
 3. On the other device, open that address in any browser.
-4. That is all: the page is live as soon as the game starts, and it fills the browser window with the companion alone. You do not have to open the companion on the PC. The PC keeps the game, and a tap on the page works the companion without pressing a game button.
+4. That is all: the page is live as soon as the game starts. It shows the companion in the middle, with the game's controls around it. You do not have to open the companion on the PC; the page works it either way. The PC keeps the game, and a tap on the page works the companion without pressing a game button. Tap the tabs along the bottom to switch pages, and drag a list up or down to scroll it.
+
+The controls work the game from the browser. `L` and `R` sit at the top corners, `FF`, `MENU` and `ZOOM` above the companion, a D-pad on the left and `X`, `Y`, `A` and `B` on the right. `SELECT` and `START` sit below the companion. `FF` turns fast-forward on and off, `MENU` opens the quick menu, and `ZOOM` moves to the next `EXPAND` step and back. Press and hold a button to hold it in the game. While `FF` is on, the page keeps the last companion picture until you turn it off; the controls still work.
 
 The code in the address keeps other devices and web pages out, but anyone you give the whole address to can use the companion while it is on, so turn `WEB COMPANION` off when you are done (the next time you turn it on, the code changes). The first time, Windows may ask whether to let PokeDaisy through the firewall: allow it on private networks. If the page is blank, start a game.
 

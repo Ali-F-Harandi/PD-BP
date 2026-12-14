@@ -1,7 +1,7 @@
 # PokeDaisy's CI and releases on GitLab (gitlab.com/pokedaisy/pokedaisy), since 2026-11-26: the GitHub account was
 # suspended. docs/RELEASING.md has the setup (runners, protections) and how a release goes.
 #
-# Every job runs on the owner's Mac, on two GitLab runners registered there as *protected* runners: they take jobs from
+# Every job runs on the owner's Mac, on three GitLab runners registered there as *protected* runners: they take jobs from
 # protected branches and tags only (main, dev, ci/*, v*), which only the owner can push, so a stranger's branch never
 # runs on the Mac (what scripts/runner_job_check.sh did on GitHub; scripts/gitlab_runner_check.sh adds the same check
 # as the runners' pre_build_script).
@@ -9,6 +9,8 @@
 #     the release key in keystore.properties / the Keychain). Android, ui-preview, iOS, the ROM tests, releases.
 #   - pokedaisy-docker: the Docker executor (Docker Desktop, x86_64 images through Rosetta: the TrimUI SDK and the
 #     glibc checks are x86_64 hosts). Linux, Windows, 3DS, libretro.
+#   - pokedaisy-sim: a second shell executor for the iOS simulator alone (ios-launch), so opening the app never waits on
+#     or slows the Mac's builds.
 # No job uses GitLab's shared runners (Free's 400 minutes a month wouldn't cover a day of it), and no secret is stored in
 # GitLab: the release jobs read the key and the Firebase / Cloudflare logins from the Mac.
 #
@@ -98,7 +100,7 @@ app:
   script:
     - *mac_submodules
     - python3 scripts/check_translations.py
-    - python3 scripts/gen_gamedata.py --check && python3 scripts/gen_nds_ports.py --check && python3 scripts/gen_area_maps.py --check
+    - python3 scripts/gen_gamedata.py --check && python3 scripts/gen_nds_ports.py --check && python3 scripts/kits_catalog.py --check && python3 scripts/gen_area_maps.py --check
     # ROM-backed tests skip here (POKEDAISY_ROM_DIR unset): they're the release's rom-tests job.
     # Two workers: the Mac runs Docker jobs and other builds beside it (a test JVM was killed at 4, exit 137).
     - env -u POKEDAISY_ROM_DIR ./gradlew :app:testDebugUnitTest :shared:testDebugUnitTest :shared-ui:testDebugUnitTest --max-workers=2 --stacktrace
@@ -137,7 +139,7 @@ generated:
   timeout: 15m
   script:
     - python3 scripts/check_translations.py
-    - python3 scripts/gen_gamedata.py --check && python3 scripts/gen_nds_ports.py --check && python3 scripts/gen_area_maps.py --check
+    - python3 scripts/gen_gamedata.py --check && python3 scripts/gen_nds_ports.py --check && python3 scripts/kits_catalog.py --check && python3 scripts/gen_area_maps.py --check
     - make gen-check
 
 docs:
@@ -172,7 +174,26 @@ ios-app:
     - XCODEGEN="$(scripts/ci/xcodegen.sh)" && (cd iosApp && "$XCODEGEN")
     - >-
       xcodebuild -project iosApp/PokeDaisy.xcodeproj -scheme PokeDaisy -configuration Debug
-      -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+      -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+      -derivedDataPath build/ios-ci build
+  artifacts: # for ios-launch
+    expire_in: 1 day
+    paths: [build/ios-ci/Build/Products/Debug-iphonesimulator/PokeDaisy.app]
+
+ios-launch: # the app ios-app built, opened on a fresh simulator: fails if it exits or leaves a crash report within 30 s
+  stage: build
+  tags: [pokedaisy-sim]
+  rules: *full
+  needs: [ios-app]
+  allow_failure: true # advisory, like ios-app
+  timeout: 15m
+  variables: { GIT_DEPTH: "1" }
+  script:
+    - scripts/ci/ios_launch_check.sh build/ios-ci/Build/Products/Debug-iphonesimulator/PokeDaisy.app
+  artifacts:
+    when: on_failure
+    expire_in: 7 days
+    paths: [ios-launch/]
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Platforms (linux.yml, windows.yml, 3ds.yml, libretro.yml, linux-ds-experiment.yml, coop-relay.yml): on main, ci/* and
@@ -188,7 +209,10 @@ ios-app:
   - third_party/armgba
   - third_party/zlib
   - third_party/dsperate-lr
-  - shared/src/commonMain/cpp/nds/pk_nds_field.*
+  - shared/src/commonMain/cpp/nds/**/*
+  - windows/ds-core/**/*
+  - third_party/melonds
+  - third_party/patches/**/*
   - gamedata/**/*
   - .gitlab-ci.yml
 
@@ -231,8 +255,8 @@ linux-aarch64:
   script:
     - *apt_base
     - apt-get install -y -qq --no-install-recommends qemu-user-static gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu libc6-dev-arm64-cross >/dev/null
-    - git submodule update --init third_party/mgba third_party/armgba third_party/zlib
-    - git submodule update --init --recursive third_party/dsperate-lr
+    - git submodule update --init third_party/mgba third_party/armgba third_party/zlib third_party/rcheevos
+    - git submodule update --init --recursive third_party/dsperate-lr third_party/melonds
     - scripts/ci/linux_aarch64.sh "$CI_PROJECT_DIR/.cache/trimui-sdk" "$CI_PROJECT_DIR/linux-artifacts"
   artifacts:
     expire_in: 14 days
@@ -298,7 +322,7 @@ windows:
   needs: []
   timeout: 90m
   script:
-    - dnf install -y -q mingw64-gcc mingw64-gcc-c++ mingw64-SDL2 mingw64-zlib mingw64-winpthreads-static cmake make ninja-build python3 git zip && dnf clean all
+    - dnf install -y -q mingw64-gcc mingw64-gcc-c++ mingw64-SDL2 mingw64-zlib mingw64-zlib-static mingw64-winpthreads-static cmake make ninja-build python3 git zip && dnf clean all
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
     - git submodule update --init third_party/mgba third_party/armgba third_party/zlib third_party/melonds third_party/dsperate-lr
     - scripts/ci/windows.sh build/win windows-out
@@ -351,6 +375,48 @@ windows:
   artifacts:
     expire_in: 14 days
     paths: [3ds-out/]
+
+# The Switch homebrew build (switch/, docs/plans/switch-port.md): pokedaisy.nro, staged into the release like the 3DS app.
+# Its tests are the Linux build of the same path (the static-host test in linux-static-core), never a Switch emulator.
+.switch_rules: &switch_rules
+  - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
+  - if: $CI_COMMIT_BRANCH == "dev"
+    changes: [switch/**/*, linux/**/*, libretro/**/*, windows/ds-core/**/*, 3ds/core/**/*, shared/src/commonMain/cpp/**/*, shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/**/*, third_party/mgba, third_party/zlib, third_party/melonds, third_party/patches/melonds-*, third_party/dsperate-lr, .gitlab-ci.yml]
+
+switch:
+  stage: build
+  extends: .docker
+  image: { name: "devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282", docker: { platform: linux/arm64 } }
+  rules:
+    # A release without the Switch (`make release SWITCH=0`: the tag pushed with -o ci.variable="SHIP_SWITCH=false").
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]/ && $SHIP_SWITCH == "false"
+      when: never
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_COMMIT_BRANCH == "dev"
+      changes: [switch/**/*, linux/**/*, libretro/**/*, windows/ds-core/**/*, 3ds/core/**/*, shared/src/commonMain/cpp/**/*, shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/**/*, third_party/mgba, third_party/zlib, third_party/melonds, third_party/patches/melonds-*, third_party/dsperate-lr, .gitlab-ci.yml]
+  needs: []
+  timeout: 30m
+  script:
+    - git config --global --add safe.directory '*'
+    - git submodule update --init --depth 1 third_party/mgba third_party/zlib third_party/melonds third_party/armgba third_party/dsperate-lr
+    - JOBS=4 scripts/ci/switch.sh
+  artifacts:
+    expire_in: 14 days
+    paths: [build/switch/pokedaisy.nro]
+
+linux-static-core:
+  stage: build
+  extends: .ubuntu22
+  rules: *switch_rules
+  needs: []
+  timeout: 30m
+  script:
+    - *apt_base
+    - apt-get install -y -qq --no-install-recommends libsdl2-dev zlib1g-dev >/dev/null
+    - git submodule update --init --depth 1 third_party/mgba third_party/zlib third_party/melonds third_party/armgba third_party/dsperate-lr third_party/rcheevos
+    - cmake -S linux -B build/linux-static -DCMAKE_BUILD_TYPE=Release -DPOCKET_STATIC_CORES=ON -DPOCKET_STATIC_DS=ON -DPOCKET_STATIC_DS_FALLBACK=ON
+    - cmake --build build/linux-static -j4
+    - ctest --test-dir build/linux-static -R "diagnostic|static-host" --output-on-failure
 
 coop-relay-test:
   stage: check
@@ -464,6 +530,7 @@ stage-files:
     - linux-aarch64
     - windows
     - 3ds-cia
+    - { job: switch, optional: true } # not in a SHIP_SWITCH=false tag's pipeline; stage_files.sh checks the rest
     - source-archive
     - { job: ios-release, optional: true }
   interruptible: false

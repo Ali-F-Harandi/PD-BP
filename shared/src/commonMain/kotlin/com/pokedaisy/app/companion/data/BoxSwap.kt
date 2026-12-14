@@ -76,6 +76,9 @@ fun boxSwapFor(fields: FieldItemFns?, cfg: NativeConfig?): BoxSwapFns? {
     val fns = when {
         fields === FIELD_ITEMS_RUBY -> BOX_SWAP_RUBY
         fields === FIELD_ITEMS_SAPPHIRE -> BOX_SWAP_SAPPHIRE
+        // Royal Sapphire: retail Sapphire rev 1's table copied with its own flight record (fieldItemsByKind), its PC
+        // code and static gPokemonStorage retail's.
+        cfg === NATIVE_ROYAL_SAPPHIRE && fields.party === FIELD_ITEMS_SAPPHIRE.party -> BOX_SWAP_SAPPHIRE
         fields === FIELD_ITEMS_FIRERED_REV1 -> BOX_SWAP_FIRERED_REV1
         fields === FIELD_ITEMS_LEAFGREEN_REV1 -> BOX_SWAP_LEAFGREEN_REV1
         fields === FIELD_ITEMS_LEAFGREEN_REV0 -> BOX_SWAP_LEAFGREEN_REV0

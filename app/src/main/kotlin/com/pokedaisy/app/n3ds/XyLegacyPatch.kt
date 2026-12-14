@@ -170,8 +170,43 @@ class XyLegacyPatch private constructor(
         }
     }
 
-    /** [archive]'s files into [into], by their paths inside it (none may climb out). */
+    /**
+     * [archive]'s files into [into], by their paths inside it (none may climb out). Natively where the app's library
+     * is loaded: X / Y Legacy's romfs.7z wants a 384 MB dictionary, more than the Java heap holds on most phones
+     * (Discord, 2026-12-05). Commons Compress elsewhere (the JVM tests).
+     */
     private fun unpack7z(archive: File, into: File) {
+        val root = into.canonicalFile
+        val opened = try {
+            com.pokedaisy.app.MgbaCore.pk7zOpen(archive.path)
+        } catch (e: LinkageError) {
+            return unpack7zJava(archive, root)
+        } ?: throw OutOfMemoryError("7z")
+        val handle = opened[0]
+        if (handle == 0L) {
+            if (opened[1] == 2L) throw OutOfMemoryError("7z")
+            throw Refused(Reason.DAMAGED, archive.name)
+        }
+        try {
+            for (i in 0 until com.pokedaisy.app.MgbaCore.pk7zCount(handle)) {
+                if (com.pokedaisy.app.MgbaCore.pk7zIsDir(handle, i)) continue
+                val name = com.pokedaisy.app.MgbaCore.pk7zName(handle, i) ?: throw OutOfMemoryError("7z")
+                val target = File(root, name).canonicalFile
+                if (!target.path.startsWith(root.path + File.separator)) throw Refused(Reason.DAMAGED, name)
+                target.parentFile?.mkdirs()
+                when (val res = com.pokedaisy.app.MgbaCore.pk7zExtract(handle, i, target.path)) {
+                    0 -> {}
+                    2 -> throw OutOfMemoryError("7z")
+                    -1 -> throw IOException(name)
+                    else -> throw Refused(Reason.DAMAGED, "$name ($res)")
+                }
+            }
+        } finally {
+            com.pokedaisy.app.MgbaCore.pk7zClose(handle)
+        }
+    }
+
+    private fun unpack7zJava(archive: File, into: File) {
         SevenZFile.builder().setFile(archive).get().use { z ->
             val root = into.canonicalFile
             while (true) {

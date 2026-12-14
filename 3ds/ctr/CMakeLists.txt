@@ -86,7 +86,7 @@ target_compile_options(pd_gpsp_objs PRIVATE -march=armv6k -mtune=mpcore -mfloat-
 file(GLOB CORE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../core/*.c")
 
 file(GLOB HOST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../host/*.c")
-add_executable(pokedaisy.elf main.c gpu.c devlink.c host.c ${CORE_SOURCES} ${HOST_SOURCES} ${PD_ARMGBA_GLUE} ${PD_GPSP_GLUE}
+add_executable(pokedaisy.elf main.c gpu.c devlink.c host.c twl.c dsbench_dev.c ${CORE_SOURCES} ${HOST_SOURCES} ${PD_ARMGBA_GLUE} ${PD_GPSP_GLUE}
     ../../shared/src/commonMain/cpp/pk_host.c ../../shared/src/commonMain/cpp/pk_call.c ../../shared/src/commonMain/cpp/pk_wide.c
     ../../shared/src/commonMain/cpp/pk_gb_audio.c ../../shared/src/commonMain/cpp/pk_cheats.c ../../shared/src/commonMain/cpp/pk_gb_field.c
     ../../shared/src/commonMain/cpp/pk_wide_gb.c ../../linux/fly.c ../../linux/flash.c ../../linux/flight.c ../../shared/src/commonMain/cpp/pk_flight.c ../../linux/tm_teach.c ../../linux/field_items.c ../../linux/gb_field.c ../../linux/wild.c ../../linux/hud.c
@@ -103,7 +103,7 @@ target_compile_definitions(pokedaisy.elf PRIVATE M_CORE_GBA M_CORE_GB BUILD_STAT
 # EXPAND's buffers at the top screen's size (pk_wide.h's default is 800 x 800, ~10 MB of static memory): with that,
 # 1.6.0's static memory left the 80 MB mode under 32 MB of heap and no game started. pd_session.c checks its window fits.
 target_compile_definitions(pokedaisy.elf PRIVATE PK_WIDE_MAX_VIEW_W=400 PK_WIDE_MAX_VIEW_H=240)
-target_compile_options(pokedaisy.elf PRIVATE -std=gnu11 -O2 -Wall -Wextra)
+target_compile_options(pokedaisy.elf PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11> -O2 -Wall -Wextra)
 # The app's version, for the library's SETTINGS > APP.
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../../app/build.gradle.kts" PD_VERSION_LINE REGEX "versionName = \"")
 string(REGEX REPLACE ".*versionName = \"([^\"]+)\".*" "\\1" PD_VERSION "${PD_VERSION_LINE}")
@@ -112,6 +112,17 @@ target_compile_definitions(pokedaisy.elf PRIVATE "PD_VERSION=\"${PD_VERSION}\"")
 option(PD_DEV "the dev build" OFF)
 if(PD_DEV)
     target_compile_definitions(pokedaisy.elf PRIVATE PD_DEV)
+endif()
+# The DS spike (docs/plans/3ds-ds-games.md, A0): DSperate's core and its benchmark, `pdlink dsbench` (dsbench_dev.c).
+option(PD_DS_SPIKE "DSperate's benchmark in the dev build" ON)
+if(PD_DEV AND PD_DS_SPIKE)
+    target_compile_definitions(pokedaisy.elf PRIVATE PD_DS_SPIKE)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/../ds/dsperate.cmake")
+    target_sources(pokedaisy.elf PRIVATE ../ds/pd_dsbench.cpp ../ds/pd_ds_maps.c)
+    # Linked by gcc with libstdc++ named (the C objects' link as before). The lto1 internal error devkitARM 16.1 hit at
+    # this link came from make's job server, not the C++: the Makefile's 3ds-dev runs the last step with -j1.
+    target_link_libraries(pokedaisy.elf dsperate_core stdc++)
+    set_target_properties(pokedaisy.elf PROPERTIES LINKER_LANGUAGE C)
 endif()
 # citro2d draws the screens (gpu.c); citro3d and libctru come with libmgba too.
 target_link_libraries(pokedaisy.elf pd_armgba pd_gpsp mgba citro2d citro3d ctru z m)

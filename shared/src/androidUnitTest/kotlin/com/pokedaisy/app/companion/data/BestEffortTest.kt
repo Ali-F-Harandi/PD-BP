@@ -74,6 +74,10 @@ class BestEffortTest {
         Game("Pokemon Wishes of Tomorrow (v1.2.6).gba", "wishes", "BPEE", "WISHES"),
         Game("Pokemon Dreamstone Mysteries.gba", "dreamstone", "BPEE", "DREAMSTONE"),
         Game("Super Mariomon (v1.3).gba", "mariomon_v1_3", "BPEE", "MARIOMON_V1_3"),
+        Game("Pokemon Generation 3 Evolved (v1.0.22).gba", "gen3_evolved", "BPRE", "GEN3_EVOLVED"),
+        Game("Pokemon Ceruleum (v1.1.1).gba", "ceruleum", "BPEE", "CERULEUM"),
+        Game("Pokemon RecordKeepers (v1.2.1).gba", "recordkeepers", "BPEE", "RECORDKEEPERS"),
+        Game("Pokemon Heart and Soul Legends (M9.16).gba", "heart_and_soul_legends", "BPEE", "HNS_LEGENDS"),
     )
 
     /**
@@ -195,6 +199,18 @@ class BestEffortTest {
         assertNull(m.config.guideTables)
         BestEffortStore.forget("abc")
         assertNull(BestEffortStore.load("abc"))
+    }
+
+    /** A rebuild's match keeps the globals it was moved to ([BestEffort.Match.moved]): the config reads there again. */
+    @Test fun storeKeepsAMovedMatch() = withStore {
+        val c = BestEffort.candidate("SOULGOLD_V1_2")!!
+        val moved = c.cfg.globals().filterValues { it != 0L }.mapValues { it.value + 8 }
+        BestEffortStore.save("ABC", BestEffort.Match(c, full = false, off = emptySet(), score = 1, moved = moved))
+        val m = BestEffortStore.matchOf(BestEffortStore.load("abc")!!)!!
+        assertEquals(moved, m.moved)
+        assertEquals(c.cfg.playerParty + 8, m.config.playerParty)
+        assertEquals(0L, m.config.handleInputChooseAction)
+        assertNull(m.config.fieldItems)
     }
 
     @Test fun noneOfTheseIsKeptApart() = withStore {

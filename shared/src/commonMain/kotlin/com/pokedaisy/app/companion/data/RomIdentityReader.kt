@@ -40,6 +40,19 @@ class RomIdentityReader(
         val s = readAt(arm9, 8)?.takeIf { it.size == 8 } ?: return false
         return !s.contentEquals(DECRYPTED_SECURE_AREA)
     }
+    /**
+     * A DS dump cut shorter than the game it holds: the header's used ROM size (0x80) runs past the file's end, so the
+     * game stops on a black screen once it reads there (a 256 MB White 2 "apfix" file, 293 MB used, in-app report
+     * PD-XSDC33, 2026-12-05). A trimmed dump ends exactly at that size, so it passes.
+     */
+    fun ndsCutShort(): Boolean {
+        if (!isNds()) return false
+        val h = readAt(0x80, 4)?.takeIf { it.size == 4 } ?: return false
+        val used = (h[0].toLong() and 0xFF) or ((h[1].toLong() and 0xFF) shl 8) or
+            ((h[2].toLong() and 0xFF) shl 16) or ((h[3].toLong() and 0xFF) shl 24)
+        if (used <= 0x4000) return false
+        return readAt(used - 1, 1)?.size != 1
+    }
     fun looksLikeRom(): Boolean = readAt(0xB2, 1)?.firstOrNull() == 0x96.toByte() ||
         (TelemetrySampler.GAME_BOY_SUPPORT && isGameBoy()) || (TelemetrySampler.NDS_SUPPORT && isNds())
     fun headerTitle(): String? = cartridgeTitle(0xA0)

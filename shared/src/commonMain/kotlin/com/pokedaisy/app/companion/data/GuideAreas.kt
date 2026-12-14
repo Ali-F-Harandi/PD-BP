@@ -67,6 +67,7 @@ private fun rawAreas(guide: GuideId): List<String> = when (guide) {
     GuideId.MARIOMON, GuideId.RECHARGED_EMERALD, GuideId.ELITE_REDUX, GuideId.TEAM_ROCKET,
     GuideId.WISHES -> emptyList()
     GuideId.CLOVER -> emptyList()
+    GuideId.FRLG_PLUS -> emptyList()
     GuideId.ELYSIUM -> emptyList()
     GuideId.DREAMSTONE -> emptyList()
     // Monomyth v1.2's from its ROM (scripts/gen_guide_areas_monomyth.py). v1.0 and v1.1: none (only v1.2's ROM was read).
@@ -111,6 +112,22 @@ fun areaSection(game: GameKind?, mapNum: Int, regionSec: Int): Int = when (game)
     else -> regionSec
 }
 
+/**
+ * A DS game's [areaSection] by name: the cart's own place name where its text is read ([NdsArt.names]), else the
+ * English one of a map header with that place. Null on other games (their sections are the region map's).
+ */
+fun areaSectionName(game: GameKind?, section: Int): String? {
+    val (ids, names) = when (game) {
+        GameKind.PLATINUM -> mapPlaceIdsPlatinum to mapPlacesPlatinum
+        GameKind.HEARTGOLD, GameKind.SOULSILVER -> hgHeaderPlaces to mapPlacesHeartGold
+        GameKind.BLACK, GameKind.WHITE -> mapPlaceIdsBlack to mapPlacesBlack
+        GameKind.BLACK2, GameKind.WHITE2 -> mapPlaceIdsBlack2 to mapPlacesBlack2
+        else -> return null
+    }
+    return NdsArt.names?.place(section)?.takeIf { it.isNotBlank() }
+        ?: ids.entries.firstOrNull { it.value == section }?.let { names[it.key] }
+}
+
 private val GEN1_GUIDES = setOf(GuideId.YELLOW, GuideId.RED, GuideId.BLUE, GuideId.YELLOW_LEGACY, GuideId.GREEN)
 
 /** Whether [guide] has area data at all (then HERE shows even without the ROM tables). */
@@ -133,9 +150,31 @@ fun areaThings(guide: GuideId?, mapsec: Int): List<AreaThing> =
 /** Every area of [guide]'s game: region map section -> what's in it. On a randomized game ([runningRandomized]) the
  * randomizer's items, trades and gift Pokémon ([randomizedAreas]). */
 fun allAreaThings(guide: GuideId): Map<Int, List<AreaThing>> {
-    val r = runningRandomized?.randomizedGuide ?: return retailAreaThings(guide)
+    val r = runningRandomized?.randomizedGuide ?: ownGuide(guide) ?: return retailAreaThings(guide)
     randomizedCache?.let { (g, id, m) -> if (g === r && id == guide) return m }
     return randomizedAreas(retailAreaThings(guide), r).also { randomizedCache = Triple(r, guide, it) }
+}
+
+/** A cart the library's RANDOMIZE made, while it runs: its own items for [guide]'s game (GBA LeafGreen / Ruby / Sapphire
+ * from the Poller, the Game Boy and DS games from their shuffles). */
+private fun ownGuide(guide: GuideId): RandomizedGuide? =
+    ownRandomizedGuide?.takeIf { it.first == guide }?.second
+        ?: GbRandomizer.shuffle?.takeIf { guideOfTitle(it.game.title) == guide }?.guide
+        ?: DsRandomizer.shuffle?.takeIf { guideOfTitle(it.game.title) == guide }?.guide
+
+private fun guideOfTitle(title: String): GuideId? = when (title) {
+    "Red" -> GuideId.RED
+    "Blue" -> GuideId.BLUE
+    "Yellow" -> GuideId.YELLOW
+    "Crystal" -> GuideId.CRYSTAL
+    "Platinum" -> GuideId.PLATINUM
+    "HeartGold" -> GuideId.HEARTGOLD
+    "SoulSilver" -> GuideId.SOULSILVER
+    "Black" -> GuideId.BLACK
+    "White" -> GuideId.WHITE
+    "Black 2" -> GuideId.BLACK2
+    "White 2" -> GuideId.WHITE2
+    else -> null
 }
 
 @Volatile private var randomizedCache: Triple<RandomizedGuide, GuideId, Map<Int, List<AreaThing>>>? = null
@@ -149,9 +188,9 @@ internal fun randomizedAreas(areas: Map<Int, List<AreaThing>>, r: RandomizedGuid
     areas.mapValues { (_, things) ->
         things.mapNotNull { t ->
             when (t.kind) {
-                AreaKind.ITEM, AreaKind.HIDDEN -> r.items[t.flag]?.let { t.copy(id = it) }
-                AreaKind.TRADE -> r.trades["${t.id}/${t.wants}"]?.let { (given, wanted) -> t.copy(id = given, wants = wanted) }
-                AreaKind.MON, AreaKind.EGG -> r.statics[t.id]?.let { t.copy(id = it) }
+                AreaKind.ITEM, AreaKind.HIDDEN -> r.items[t.flag]?.let { t.copy(id = it) } ?: t.takeIf { r.keepUnknown }
+                AreaKind.TRADE -> if (r.trades == null) t else r.trades["${t.id}/${t.wants}"]?.let { (given, wanted) -> t.copy(id = given, wants = wanted) }
+                AreaKind.MON, AreaKind.EGG -> if (r.statics == null) t else r.statics[t.id]?.let { t.copy(id = it) } ?: t.takeIf { r.keepUnknown }
                 AreaKind.GIFT, AreaKind.KEY -> t
             }
         }

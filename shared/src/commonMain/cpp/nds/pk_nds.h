@@ -26,6 +26,10 @@ bool pk_nds_is_rom(const char* path);
 void pk_nds_set_core(int core);
 // The core that's up, or -1 with no DS game.
 int pk_nds_core(void);
+// The console's language for the next pk_nds_init (the DS firmware's: 0 Japanese, 1 English, 2 French, 3 German,
+// 4 Italian, 5 Spanish; -1 = leave the generated firmware's English). A European cart with several languages shows the
+// one the console is set to: they all came up in English (Discord, 2026-12-04: Mystery Dungeon on a French setup).
+void pk_nds_set_language(int language);
 
 // Boots the ROM at romPath (FreeBIOS, generated firmware: no BIOS / firmware files) with the save at savePath
 // (read if it exists, written each time the game saves; NULL = none), audio resampled to sampleRate.
@@ -89,11 +93,18 @@ bool pk_nds_code_write(uint32_t addr, const uint8_t* src, int len);
 void pk_nds_set_keep_start_menu(bool on);
 /** EXP SHARE (Gen 4, melonDS): 0 off, 1 SPLIT, 2 FULL EXP; [mask] the party slots that aren't eggs. Emu thread. */
 void pk_nds_set_exp_share(int mode, uint32_t mask);
+/** LEVEL CAP (Platinum, HG / SS, Black / White / Black 2 / White 2 US; melonDS): 1..99, 0 = none. Emu thread. */
+void pk_nds_set_level_cap(int level);
 
 /** NO HMS NEEDED (Platinum / HG / SS, Black / White / Black 2 / White 2; melonDS): the party move checks' hooks in or out, after every frame. */
 void pk_nds_set_hm_free(bool on);
+/** NO HMS NEEDED's Gen 5 gate: the HMs the bag holds (bit i = HM0i+1; Gen 4 ignores it). Any thread. */
+void pk_nds_set_hm_owned(uint32_t mask);
 /** DS CPU BOOST: the ARM9 at twice the DS's clock (fewer of a game's own slow frames). Emu thread, between frames. */
 void pk_nds_set_cpu_boost(bool on);
+/** GAME CLOCK: the DS clock [seconds] off the device's, from now and at every boot / state load (melonDS only: DSperate
+ * and BananaDS keep the device's time). Any thread before the game starts; the emu thread while it runs. */
+void pk_nds_set_clock_offset(int64_t seconds);
 // Action Replay DS codes into melonDS's AREngine (it runs them on the ARM7's VBlank), replacing the ones before:
 // [lengths] words of [words] per cheat, [nCheats] cheats (0 = none). The count loaded; -1 with no DS game. Emu thread.
 int pk_nds_set_cheats(const uint32_t* words, int nWords, const int32_t* lengths, int nCheats);
@@ -107,6 +118,9 @@ void pk_nds_set_other_version(const int32_t* quads, int n);
 // A game kit's DS cart, its port row (pk_nds_field_set_kit: base 0 clears it), for every core's field read. Before the
 // game starts (no core needs to be up). 0 = refused.
 int pk_nds_set_kit_port(int base, const char code[4], int revision, const uint32_t* words, int count);
+// A game kit's Boundless Black 2 build: its header's ARM9 size, for every core's header check (pk_nds_field_set_kit_arm9;
+// 0 clears it). Before the game starts.
+void pk_nds_set_kit_arm9(uint32_t size);
 
 // STEADY FF music (pk_nds_music.h). The song the game is playing (its sound system's current BGM id; 0 = none or a fade
 // to the next), -1 for a cart whose sound system isn't mapped. Emu thread.
@@ -151,6 +165,12 @@ void pk_nds_set_scale(int scale);
 int pk_nds_scale(void);
 // Whether the GPU path can run here: -1 not tried yet, 0 no, 1 yes.
 int pk_nds_gpu_supported(void);
+// melonDS's own (false on the other cores): the GPU path waits for the GPU every frame, because the game keeps capturing
+// the 3D (two screens of 3D, motion blur), so the 3D is read back at the next frame's first line. The CPU and GPU then
+// take turns, the GPU never looks busy, and Adreno's governor keeps it at its lowest clock (Boundless Black 2's title:
+// 37 fps at 2x and DS RESOLUTION 4x on a Thor, 125 MHz of 680). The engine asks for full clocks meanwhile
+// (GpuClocks.kt). Emu thread, after a frame.
+bool pk_nds_gpu_waits(void);
 // Whether the last frame went out through the GPU path (into the window pk_nds_gl_set_window gave it); otherwise the
 // screen shows pk_nds_top (in GPU mode its 1x copy). Emu thread.
 bool pk_nds_presented(void);

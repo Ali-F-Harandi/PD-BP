@@ -32,6 +32,7 @@
 #include "pk_wide.h"
 #ifdef PK_NDS_ENABLED
 #include "nds/pk_nds.h"
+#include "nds/pk_nds_field.h"
 #endif
 #include "pk_session.h"   // last: its `g` (the game's state) is a macro
 
@@ -611,6 +612,11 @@ int pk_api_field_step(bool runIndoors, int wildKeep) {
     return state;
 }
 
+void pk_api_set_clock_offset(int64_t seconds) {
+    pk_clock_offset_seconds = seconds;
+    if (g.core) pk_apply_clock_offset(g.core);
+}
+
 void pk_api_set_tint(int red, int green, int blue) {
     pthread_rwlock_wrlock(&pk_coreLock);
     if (g.core && pk_is_gba(g.core)) pk_tint_set(g.core, red, green, blue);
@@ -769,6 +775,18 @@ int pk_api_wide_scene(void) {
 #endif
     return g.wideW ? pk_wide_scene() : PK_WIDE_SCENE_OFF;
 }
+bool pk_api_wide_in_battle(void) {
+#ifdef PK_NDS_ENABLED
+    if (pk_nds_active()) return (pk_nds_field_bits() & PK_NDS_FIELD_BATTLE) != 0;
+#endif
+    return pk_wide_in_battle() != 0;
+}
+bool pk_api_wide_in_menu(void) {
+#ifdef PK_NDS_ENABLED
+    if (pk_nds_active()) return (pk_nds_field_bits() & PK_NDS_FIELD_MENU) != 0;
+#endif
+    return pk_wide_in_menu() != 0;
+}
 
 static int apiFlightCall(struct mCore* core, uint32_t fn, const uint32_t args[4], uint32_t* r0) {
     return pk_call(core, fn, args, r0);
@@ -796,6 +814,10 @@ int pk_api_flight_route_done(void) { return pk_flight_route_done(); }
 
 bool pk_api_save_dirty(void) {
     return g.core && pk_save_dirty(g.core);
+}
+
+bool pk_api_save_read_only(void) {
+    return g.core && g.saveReadOnly;
 }
 
 // WIDE: the core's frame is the size the configured game's rebuild expects (the GBA's 240 x 160, a Game Boy's 160 x 144).

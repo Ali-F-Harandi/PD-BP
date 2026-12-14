@@ -135,6 +135,59 @@ enum item_result repel_use(struct mCore *core, const struct pd_config *cfg, cons
   return ITEM_USED;
 }
 
+static int repel_item_steps(const struct pd_config *cfg, const uint8_t *rom, size_t len, int item) {
+  if (!cfg || !rom || item <= 0)
+    return 0;
+  int param = cfg->itemParamOffset ? cfg->itemParamOffset : cfg->itemNameLen + 5;
+  const uint8_t *p = rom_at(rom, len, cfg->gItems + (uint32_t)item * (uint32_t)(cfg->itemNameLen + 30) + (uint32_t)param, 1);
+  return p ? *p : 0;
+}
+
+int repel_kind_for_steps(const struct pd_config *cfg, const uint8_t *rom, size_t len, int steps) {
+  if (!cfg || steps <= 0)
+    return 0;
+  int best = 0, bestSteps = 0x7FFFFF;
+  for (int i = 0; i < 4; i++) {
+    int item = cfg->repelItems[i], n = repel_item_steps(cfg, rom, len, item);
+    if (item > 0 && n >= steps && n < bestSteps) {
+      best = item;
+      bestSteps = n;
+    }
+  }
+  return best;
+}
+
+enum item_result repel_refill(struct mCore *core, const struct pd_config *cfg, const uint8_t *rom, size_t len,
+                              int item, bool busy, bool battle, int *steps) {
+  *steps = 0;
+  if (!cfg)
+    return ITEM_FAILED;
+  bool repel = false;
+  for (int i = 0; i < 4; i++)
+    repel |= cfg->repelItems[i] && cfg->repelItems[i] == item;
+  enum item_result r = gate(core, cfg, rom, len, busy, battle);
+  if (!repel || r != ITEM_USED)
+    return repel ? r : ITEM_FAILED;
+  uint32_t v = 0;
+  if (!call(core, cfg->fieldVarGet, (uint32_t)cfg->repelVar, 0, &v))
+    return ITEM_FAILED;
+  int left = (int)(v & 0xFFFF);
+  // The app's REFILL_AT: only while 1..20 steps are left. At 0 the game has already said it wore off.
+  if (left < 1 || left > 20)
+    return ITEM_NOT_NOW;
+  if (!call(core, cfg->fieldCheckBag, (uint32_t)item, 1, &v) || v != 1)
+    return ITEM_NONE_LEFT;
+  int n = repel_item_steps(cfg, rom, len, item);
+  if (!n)
+    return ITEM_FAILED;
+  int total = left + n;
+  if (!call(core, cfg->fieldVarSet, (uint32_t)cfg->repelVar, (uint32_t)total, NULL) ||
+      !call(core, cfg->fieldRemoveBag, (uint32_t)item, 1, &v) || v != 1)
+    return ITEM_FAILED;
+  *steps = n;
+  return ITEM_USED;
+}
+
 enum item_result pc_open(struct mCore *core, const struct pd_config *cfg, const uint8_t *rom, size_t len, bool busy,
                          bool battle) {
   if (!pc_supported(cfg, rom, len))

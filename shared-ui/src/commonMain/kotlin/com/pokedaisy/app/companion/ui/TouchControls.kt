@@ -892,17 +892,23 @@ fun TouchLayoutEditor(
         TouchGeometry.place(editStyle, area.width, area.height, stage.dp, portrait, stage.gameAspect, stage.gameBoy, ds = stage.ds)
     }
     val currentPlaced by rememberUpdatedState(placed)
-    val hidden = layout.places.filterValues { it.hidden }.keys.toList()
+    // In a DS game its own A, B, X and Y are edited ([TouchLayout.ds]), the rest are every game's.
+    val game = layout.forGame(stage.ds)
+    val hidden = game.filterValues { it.hidden }.keys.toList()
     val done = { onDone(layout) }
     CompanionBackHandler(onBack = done)
 
-    /** Freezes every shown control where it is now, then applies [change] to [b]'s place. */
-    fun edit(b: TouchButton, change: (com.pokedaisy.app.companion.TouchPlace) -> com.pokedaisy.app.companion.TouchPlace) {
+    /** Freezes every shown control where it is now ([items]: as they are, or with one moved), a group sitting together
+     * sharing one anchor ([TouchGeometry.placesOf]), then applies [change] to [b]'s place. */
+    fun edit(
+        b: TouchButton, items: List<TouchGeometry.Item> = currentPlaced.items,
+        change: (com.pokedaisy.app.companion.TouchPlace) -> com.pokedaisy.app.companion.TouchPlace = { it },
+    ) {
         val p = currentPlaced
-        val full = p.items.associate { it.button to TouchGeometry.placeOf(it, p.w, p.h, p.dp, layout.places[it.button]?.scale ?: 1f) } +
-            layout.places.filterValues { it.hidden }
+        val places = layout.forGame(stage.ds)
+        val full = TouchGeometry.placesOf(items, p.w, p.h, p.dp) { places[it]?.scale ?: 1f } + places.filterValues { it.hidden }
         val now = full[b] ?: return
-        layout = TouchLayout(full + (b to change(now)))
+        layout = layout.withGame(stage.ds, full + (b to change(now)))
     }
 
     fun moveTo(b: TouchButton, cx: Float, cy: Float) {
@@ -915,7 +921,7 @@ fun TouchLayoutEditor(
             cx = x.coerceIn(item.w / 2, max(item.w / 2, p.w - item.w / 2)),
             cy = y.coerceIn(item.h / 2, max(item.h / 2, p.h - item.h / 2)),
         )
-        edit(b) { old -> TouchGeometry.placeOf(moved, p.w, p.h, p.dp, old.scale) }
+        edit(b, p.items.map { if (it.button == b) moved else it })
     }
 
     fun resize(b: TouchButton, factor: Float) = edit(b) { old ->
@@ -1018,7 +1024,7 @@ fun TouchLayoutEditor(
                     GbaText(tr(sel.label), OptionColors.titleText, OptionColors.titleShadow, m)
                     Spacer(Modifier.width(m.u * 4))
                     OptionButton("-", m, onClick = { resize(sel, 1 / 1.1f) }, sidePadding = 6)
-                    val pct = ((layout.places[sel]?.scale ?: 1f) * 100).roundToInt()
+                    val pct = ((game[sel]?.scale ?: 1f) * 100).roundToInt()
                     GbaText("$pct%", OptionColors.value, OptionColors.valueShadow, m)
                     OptionButton("+", m, onClick = { resize(sel, 1.1f) }, sidePadding = 6)
                     OptionButton(tk("HIDE"), m, onClick = { edit(sel) { it.copy(hidden = true) }; selected = null }, sidePadding = 6)
@@ -1039,7 +1045,7 @@ fun TouchLayoutEditor(
         if (hiddenPicker) {
             OptionSelector(
                 tk("SHOW AGAIN"), hidden, hidden.first(), { tr(it.label) }, m,
-                onPick = { b -> layout = TouchLayout(layout.places - b); hiddenPicker = false },
+                onPick = { b -> layout = layout.withGame(stage.ds, game - b); hiddenPicker = false },
                 onDismiss = { hiddenPicker = false },
             )
         }

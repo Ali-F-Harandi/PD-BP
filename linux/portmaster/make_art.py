@@ -1,5 +1,5 @@
-"""The PortMaster port's art for the firmware's game list (EmulationStation): cover.png (its box), marquee.png (its logo) in
-linux/portmaster/, from PokeDaisy's own pieces only - the flower (3ds/core's PD_LOGO), the app's page (DaisyBackdrop's
+"""The PortMaster port's art for the firmware's game list (EmulationStation): cover.png (its box, 640x480 as PortMaster's
+checker wants) in linux/portmaster/, from PokeDaisy's own pieces only - the flower (3ds/core's PD_LOGO), the app's page (DaisyBackdrop's
 blobs and dot grid), the OPTION window and the Pixel Operator font. Never a game's art. screenshot.png is the game
 list itself (the library) over made-up games, no covers (see linux/README.md's PortMaster section). Run after the
 logo changes (needs Pillow):
@@ -74,40 +74,20 @@ def window(d, box, fill=0xFFFFFF):
 
 
 def cover():
-    w, h = 640, 640
+    w, h = 640, 480
     im = page(w, h).convert('RGBA')
-    flower = logo(10)
-    im.alpha_composite(flower, ((w - flower.width) // 2, 60))
+    flower = logo(8)
+    im.alpha_composite(flower, ((w - flower.width) // 2, 20))
     d = ImageDraw.Draw(im)
-    window(d, (60, 410, w - 60, 580))
+    window(d, (60, 290, w - 60, 460))
     title = 'POKéDAISY'
     tw = d.textlength(title, font=font(5))
-    text(d, ((w - tw) / 2, 418), title, 5, rgb(0x3A3A48), rgb(0xD0D0DC))
+    text(d, ((w - tw) / 2, 298), title, 5, rgb(0x3A3A48), rgb(0xD0D0DC))
     sub = 'COMPANION'
     sw = d.textlength(sub, font=font(3))
-    text(d, ((w - sw) / 2, 510), sub, 3, rgb(0xE83028), rgb(0xF0C8C0))
+    text(d, ((w - sw) / 2, 390), sub, 3, rgb(0xE83028), rgb(0xF0C8C0))
     im.convert('RGB').save(out / 'cover.png', optimize=True)
 
 
-def marquee():
-    flower = logo(5)
-    title = 'POKéDAISY'
-    probe = ImageDraw.Draw(Image.new('RGBA', (1, 1)))
-    tw = int(probe.textlength(title, font=font(7)))
-    w, h = flower.width + 24 + tw + 16, flower.height + 8
-    im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    im.alpha_composite(flower, (0, 4))
-    d = ImageDraw.Draw(im)
-    y = (h - 16 * 7) // 2 - 7
-    # A dark outline, so it reads on light and dark themes alike.
-    for dx in (-7, 0, 7):
-        for dy in (-7, 0, 7):
-            if dx or dy:
-                d.text((flower.width + 24 + dx, y + dy), title, font=font(7), fill=rgb(0x202020))
-    d.text((flower.width + 24, y), title, font=font(7), fill=rgb(0xFFFFFF))
-    im.save(out / 'marquee.png', optimize=True)
-
-
 cover()
-marquee()
-print(out / 'cover.png', out / 'marquee.png')
+print(out / 'cover.png')

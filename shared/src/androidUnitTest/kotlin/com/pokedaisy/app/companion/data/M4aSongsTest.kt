@@ -79,6 +79,22 @@ class M4aSongsTest {
         assertEquals(0x09642470L, soulGold121.songTable)
     }
 
+    @Test fun epsilonEmerald() {
+        val dir = File(RomFileReader.FIRERED_REV1_PATH).parentFile
+        // STEADY's song call and table: the live m4aSongNumStart and 655-song table, never the leftover retail copy
+        // with the old 333 songs (0x08053DA9, 0x08534E04), which knew none of the songs the game plays (Discord, 1.7.1-beta:
+        // 1.0.4's FF music played sped up). The title song, read headless, is in the table.
+        val titles = mapOf("1.0.0" to "song_1513700", "1.0.4" to "song_1519274")
+        for (v in listOf("1.0.0", "1.0.3", "1.0.4", "1.0.5")) {
+            val f = File(dir, "Pokemon Epsilon Emerald (v$v).gba")
+            if (!f.isFile) continue
+            val m = assertNotNullAnd(M4aSongs.locate(f.readBytes()))
+            assertTrue(v, m.songNumStart != 0x08053DA9L && m.songTable != 0x08534E04L)
+            assertTrue(v, m.bgmSongIds.size > 200)
+            titles[v]?.let { assertEquals(v, 414, m.songId(it)) }
+        }
+    }
+
     @Test fun heartAndSoulAlternateSoundtrack() {
         // Expansion's m4aSongNumStart plus a second argument: set, it plays the song's entry in
         // an alternate table instead (the fourth signature). Headless: the title screen plays

@@ -75,12 +75,30 @@ static inline char *pd_strndup(const char *text, size_t n) {
 }
 #define strndup pd_strndup
 
-/* How many CPUs the machine has. */
+/* How many CPUs the machine has, and how much memory (in pages): armGBA's recompiler sizes its code cache from the
+ * latter, and mingw has no sysconf. */
 #define _SC_NPROCESSORS_ONLN 84
+#ifndef _SC_PHYS_PAGES
+#define _SC_PHYS_PAGES 85
+#endif
+#ifndef _SC_PAGESIZE
+#define _SC_PAGESIZE 30
+#endif
+#define PD_SYSCONF_PAGE_SIZE 4096u
 static inline long sysconf(int name) {
-  SYSTEM_INFO info;
-  GetSystemInfo(&info);
-  return name == _SC_NPROCESSORS_ONLN ? (long)info.dwNumberOfProcessors : -1;
+  if (name == _SC_NPROCESSORS_ONLN) {
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    return (long)info.dwNumberOfProcessors;
+  }
+  if (name == _SC_PAGESIZE)
+    return (long)PD_SYSCONF_PAGE_SIZE;
+  if (name == _SC_PHYS_PAGES) {
+    MEMORYSTATUSEX memory;
+    memory.dwLength = sizeof memory;
+    return GlobalMemoryStatusEx(&memory) ? (long)(memory.ullTotalPhys / PD_SYSCONF_PAGE_SIZE) : -1;
+  }
+  return -1;
 }
 
 /* open_memstream: the FILE a caller writes, whose text is handed over when it's closed (glibc has it, Windows doesn't).

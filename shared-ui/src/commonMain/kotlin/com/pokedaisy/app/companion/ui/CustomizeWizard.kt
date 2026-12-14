@@ -29,6 +29,7 @@ import com.pokedaisy.app.companion.ui.theme.LookSlot
 import com.pokedaisy.app.companion.ui.theme.ThemeFiles
 import com.pokedaisy.app.companion.ui.theme.ThemeSpec
 import com.pokedaisy.app.companion.ui.theme.MenuBarPlace
+import com.pokedaisy.app.companion.ui.theme.MenuBarSize
 import com.pokedaisy.app.companion.ui.theme.TabBarPlace
 import com.pokedaisy.app.companion.ui.theme.ThemeStore
 import com.pokedaisy.app.companion.ui.theme.availableThemes
@@ -254,13 +255,13 @@ object WizardChoices {
                     WizardChoice(l.label, now == l, art = WizardArt.Library(l)) { wizard?.setLibraryLayout(l) }
                 }),
                 WizardQuestion(tk("MENU BAR"), MenuBarPlace.entries.map { p ->
-                    WizardChoice(p.label, CustomLook.menuBarPlace == p, art = WizardArt.MenuBar(p, CustomLook.menuBarCompact)) {
+                    WizardChoice(p.label, CustomLook.menuBarPlace == p, art = WizardArt.MenuBar(p, CustomLook.menuBarSize == MenuBarSize.COMPACT)) {
                         CustomLook.changeMenuBar(place = p)
                     }
                 }),
-                WizardQuestion(tk("MENU BAR SIZE"), listOf(false, true).map { compact ->
-                    WizardChoice(if (compact) tk("COMPACT") else tk("NORMAL"), CustomLook.menuBarCompact == compact,
-                        art = WizardArt.MenuBar(MenuBarPlace.LEFT, compact)) { CustomLook.changeMenuBar(compact = compact) }
+                WizardQuestion(tk("MENU BAR SIZE"), MenuBarSize.entries.map { size ->
+                    WizardChoice(tk(size.label), CustomLook.menuBarSize == size,
+                        art = WizardArt.MenuBar(MenuBarPlace.LEFT, size == MenuBarSize.COMPACT)) { CustomLook.changeMenuBar(size = size) }
                 }),
             )
         }
@@ -290,7 +291,7 @@ data class LookSnapshot(
     val appBackground: LookBackground = LookBackground.DEFAULT,
     val companionBackground: LookBackground = LookBackground.DEFAULT,
     val menuPlace: MenuBarPlace = MenuBarPlace.AUTO,
-    val menuCompact: Boolean = false,
+    val menuSize: MenuBarSize = MenuBarSize.AUTO,
     /** Kept in the app's prefs ([CustomizeWizard.prefs]); null = not read (no prefs), left alone by [restore]. */
     val homeCards: List<String>? = null,
     val battleStyle: BattleStyle? = null,
@@ -331,7 +332,7 @@ data class LookSnapshot(
             CustomLook.setBackground(true, companionBackground)
         }
         if (LookField.LIBRARY in fields) {
-            CustomLook.changeMenuBar(menuPlace, menuCompact)
+            CustomLook.changeMenuBar(menuPlace, menuSize)
             libraryLayout?.let { prefs?.libraryViewMode = it.ordinal }
         }
         if (LookField.HOME in fields) {
@@ -363,7 +364,7 @@ data class LookSnapshot(
         if (battleStyle != null && now.battleStyle != null) add(tk("BATTLE STYLE"), battleStyle.label, now.battleStyle.label)
         if (libraryLayout != null && now.libraryLayout != null) add(tk("LIBRARY VIEW"), libraryLayout.label, now.libraryLayout.label)
         add(tk("MENU BAR"), menuPlace.label, now.menuPlace.label)
-        add(tk("MENU BAR SIZE"), if (menuCompact) tk("COMPACT") else tk("NORMAL"), if (now.menuCompact) tk("COMPACT") else tk("NORMAL"))
+        add(tk("MENU BAR SIZE"), tk(menuSize.label), tk(now.menuSize.label))
     }
 
     /** HOME's shortcuts for the DONE page: the tabs' names, or NONE. */
@@ -400,7 +401,7 @@ data class LookSnapshot(
                 appBackground = CustomLook.appBackground,
                 companionBackground = CustomLook.companionBackground,
                 menuPlace = CustomLook.menuBarPlace,
-                menuCompact = CustomLook.menuBarCompact,
+                menuSize = CustomLook.menuBarSize,
                 homeCards = prefs?.homeCards,
                 battleStyle = prefs?.let { BattleStyle.of(it.battleStyle) },
                 libraryLayout = prefs?.let { LibraryLayout.of(it.libraryViewMode) },

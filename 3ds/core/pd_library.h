@@ -21,7 +21,8 @@ struct pd_settings;
 
 #define PD_LIBRARY_MAX 256
 
-enum pd_console { PD_CONSOLE_GBA, PD_CONSOLE_GB, PD_CONSOLE_GBC };
+// A DS game isn't played here: the host hands it to TWiLight Menu++.
+enum pd_console { PD_CONSOLE_GBA, PD_CONSOLE_GB, PD_CONSOLE_GBC, PD_CONSOLE_DS };
 // Which emulator plays a GBA game, picked per game (X on it in the library): AUTO is armGBA today; mGBA is slower but
 // the one to try when a game misbehaves on armGBA; gpSP (EXPERIMENTAL) is the fastest on an Old 3DS but can't call into
 // the game yet (no PC anywhere, FLY, bag USE, one-press picks there). A Game Boy game is always mGBA's.
@@ -85,10 +86,12 @@ struct pd_library_host {
     // A name typed on the console's keyboard (the 3DS's swkbd): [initial] shown first, at most [max] characters. false =
     // cancelled, or no keyboard (the editor's names then can't be changed).
     bool (*edit_text)(void* ctx, const char* hint, const char* initial, int max, char* out, size_t outLen);
+    // A DS game's save (TWiLight Menu++'s, beside its ROM): its length, -1 = none.
+    long (*read_ds_save)(void* ctx, const char* file, uint8_t* buf, long max);
 };
 
 enum pd_library_page { PD_PAGE_GAMES, PD_PAGE_EDITOR, PD_PAGE_TRADE, PD_PAGE_SETTINGS, PD_PAGE_COUNT };
-enum pd_library_view { PD_VIEW_ALL, PD_VIEW_RECENT, PD_VIEW_GBA, PD_VIEW_GB, PD_VIEW_HACKS, PD_VIEW_COUNT };
+enum pd_library_view { PD_VIEW_ALL, PD_VIEW_RECENT, PD_VIEW_GBA, PD_VIEW_GB, PD_VIEW_HACKS, PD_VIEW_DS, PD_VIEW_COUNT };
 
 struct pd_library_saves; // pd_library_saves.c's state
 
@@ -110,6 +113,7 @@ struct pd_library {
     struct pd_library_list list; // the games this view lists, in its order
     int picked;     // a game to play (an index into games), -1 = none
     bool quit;      // START: close the app
+    char notice[96]; // a line the host wants shown on the top screen until a key is pressed ("" = none)
     bool dirty;     // something to draw
     int columns;    // GRID's
     // The stylus: where it went down, whether it moved, the hit it went down on.
@@ -139,6 +143,9 @@ void pd_library_draw_top(struct pd_library* l, struct pd_canvas* top);
 void pd_library_draw_loading(struct pd_library* l, struct pd_canvas* bottom, struct pd_canvas* top);
 // The cursor on this game (the one just played, back from it).
 void pd_library_select(struct pd_library* l, const char* file);
+// The cursor on this game and, for a DS game, its page open (its save read again): back from TWiLight Menu++, where
+// PLAY sent it. false when it isn't listed or has no page.
+bool pd_library_open_page(struct pd_library* l, const char* file);
 // The game was started (for RECENT and LAST PLAYED).
 void pd_library_played(struct pd_library* l, int game, uint32_t now);
 

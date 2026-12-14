@@ -99,6 +99,12 @@ class BattleButtonsScreenshotTest {
     /** A trainer battle: no RUN. */
     @Test fun trainer() = paparazzi.snapshot { BattleScene(snap = battle.copy(enemyParty = party.take(3))) }
 
+    // Hold to preview: a move held (the foe's hardest hit back and the outcome), then a teammate.
+    @Test fun moveHold() = paparazzi.snapshot { BattleScene(window = BattleButtonsWindow.MOVES, snap = holdBattle, previewHeld = 0) }
+    @Test fun moveHoldLow() = paparazzi.snapshot { BattleScene(window = BattleButtonsWindow.MOVES, snap = holdBattle, previewHeld = 3) }
+    @Test fun gen5MoveHold() = paparazzi.snapshot { BattleScene(window = BattleButtonsWindow.MOVES, snap = holdBattle, previewHeld = 0, style = BattleStyle.GEN5) }
+    @Test fun partyHold() = paparazzi.snapshot { BattleScene(window = BattleButtonsWindow.PARTY, snap = holdBattle, previewHeld = 2) }
+
     companion object {
         // Personalities, so the party window can pick them.
         val party = FieldHudScreenshotTest.party.mapIndexed { i, mon -> mon.copy(personality = 1000L + i) }
@@ -110,14 +116,27 @@ class BattleButtonsScreenshotTest {
                 MoveView("GROWL", "Normal", 40, 0),
                 MoveView("METAL CLAW", "Steel", 35, 50, vs("½x", 50)),
             ),
+            // The battle's own stats (Attack, Defense, Speed, Sp. Atk, Sp. Def): the move list's damage, hits and BEST.
+            battleStats = listOf(30, 22, 48, 28, 26), statStages = List(7) { 0 },
         )
         val battle: SnapshotView = FieldHudScreenshotTest.snapshot.copy(
             inBattle = true,
             // PIKACHU against a bird: SUGGESTIONS' pick (BEST).
             party = listOf(lead, party[1], party[2].copy(types = listOf("Electric"), moves = listOf(MoveView("ThunderShock", "Electric", 30, 40, vs("2x", 200))))) + party.drop(3),
             battlePlayer = listOf(lead),
-            battleOpponent = listOf(MonView(16, "PIDGEY", 9, 20, 26, "", listOf("Normal", "Flying"), spriteAsset("pokemon", 16))),
+            battleOpponent = listOf(MonView(16, "PIDGEY", 9, 20, 26, "", listOf("Normal", "Flying"), spriteAsset("pokemon", 16),
+                battleStats = listOf(17, 16, 20, 15, 15), statStages = List(7) { 0 })),
             battleInputState = BATTLE_INPUT_ACTION_SELECT,
+        )
+
+        /** [battle] with the foe's moves and a teammate's stats, for hold to preview's card. */
+        val holdBattle: SnapshotView = battle.copy(
+            party = battle.party.mapIndexed { i, mon ->
+                if (i != 2) mon else mon.copy(stats = com.pokedaisy.app.companion.data.MonStats(List(6) { 0 }, List(6) { 0 }, 0, listOf(30, 25, 20, 40, 30, 22)))
+            },
+            battleOpponent = battle.battleOpponent.map {
+                it.copy(moves = listOf(MoveView("TACKLE", "Normal", 30, 40, id = 33), MoveView("GUST", "Flying", 30, 40, id = 16)))
+            },
         )
 
         val input = object : BattleInput {
@@ -152,6 +171,14 @@ class BattleButtonsCloseUpScreenshotTest {
     @Test fun partyWindow() = paparazzi.snapshot { Right { BattleScene(window = BattleButtonsWindow.PARTY) } }
 
     @Test fun gen5() = paparazzi.snapshot { Right { BattleScene(style = BattleStyle.GEN5) } }
+
+    @Test fun undo() = paparazzi.snapshot { Right { BattleScene(input = undoInput) } }
+
+    @Test fun gen5Undo() = paparazzi.snapshot { Right { BattleScene(style = BattleStyle.GEN5, input = undoInput) } }
+
+    private val undoInput = object : BattleInput by BattleButtonsScreenshotTest.input {
+        override val undoTurns = 2
+    }
 
     @Test fun gen5MoveWindow() = paparazzi.snapshot { Right { BattleScene(window = BattleButtonsWindow.MOVES, style = BattleStyle.GEN5) } }
 
@@ -215,14 +242,16 @@ internal fun BattleScene(
     clearTop: Int = 0,
     clearBottom: Int = 0,
     style: BattleStyle = BattleStyle.GEN4,
+    previewHeld: Int? = null,
+    input: BattleInput = BattleButtonsScreenshotTest.input,
 ) {
     val left = (width - 1620) / 2f
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         BattleFrame(expand, left)
         BattleButtons(
-            snap, shown = true, BattleButtonsScreenshotTest.input, showHints = true,
+            snap, shown = true, input, showHints = true,
             core = if (expand) null else Rect(left, 0f, left + 1620f, 1080f),
-            initialWindow = window, clearTop = clearTop, clearBottom = clearBottom, style = style,
+            initialWindow = window, clearTop = clearTop, clearBottom = clearBottom, style = style, previewHeld = previewHeld,
         )
     }
 }

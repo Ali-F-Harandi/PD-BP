@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.pokedaisy.app.companion.data.GameKind
 import com.pokedaisy.app.companion.data.activeGame
+import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
 
 /*
@@ -25,10 +26,13 @@ import com.pokedaisy.app.companion.i18n.tr
  * nothing here talks to the game.
  */
 
-/** The partner's join prompt: [kind] 1 = a wild battle, 2 = two trainers, 3 = one trainer. */
+/** The partner's join prompt: [kind] 1 = a wild battle, 2 = two trainers, 3 = one trainer, 4 = a story battle; [twoTrainers]: two trainer foes. */
 class CoopJoinPromptState {
     var hostName by mutableStateOf("")
     var kind by mutableStateOf(1)
+    var twoTrainers by mutableStateOf(false)
+    /** The foe trainers as the game names them ("YOUNGSTER ALLEN"), every one or none. */
+    var foes by mutableStateOf<List<String>>(emptyList())
     var secondsLeft by mutableStateOf(30)
     var cursorJoin by mutableStateOf(true)
 }
@@ -56,18 +60,33 @@ private fun CoopMessage(text: String, m: GbaTextMetrics) {
     }
 }
 
+/** The partner's question: who started what kind of battle, and against how many trainers. */
+fun coopJoinAskText(state: CoopJoinPromptState): String = when {
+    state.kind == 1 -> tr("{0} STARTED A WILD BATTLE NEARBY.", state.hostName)
+    state.foes.size == 2 -> tr("{0} STARTED A BATTLE AGAINST {1} AND {2} NEARBY.", state.hostName, state.foes[0], state.foes[1])
+    state.foes.size == 1 -> tr("{0} STARTED A BATTLE AGAINST {1} NEARBY.", state.hostName, state.foes[0])
+    state.twoTrainers -> tr("{0} STARTED A BATTLE AGAINST TWO TRAINERS NEARBY.", state.hostName)
+    else -> tr("{0} STARTED A BATTLE AGAINST ONE TRAINER NEARBY.", state.hostName)
+}
+
+/**
+ * The partner's join prompt, in FAST FORWARD TOGETHER's look: a dimmed screen, the title with the seconds left, the question and
+ * NOT NOW / JOIN side by side. The game's buttons always steer it ([CoopJoinPromptState.cursorJoin]), wherever it's drawn; BACK or a
+ * tap outside is NOT NOW.
+ */
 @Composable
 fun CoopJoinPrompt(state: CoopJoinPromptState, onJoin: () -> Unit, onDecline: () -> Unit) {
-    CompanionBackHandler(onBack = onDecline)
-    CoopFrame(tr("{0} STARTED A BATTLE NEARBY.", state.hostName), trailing = "${state.secondsLeft}") { m ->
-        OptionListWindow(m, Modifier.fillMaxWidth()) {
-            Column {
-                OptionLine(tr("BATTLE"), when (state.kind) { 1 -> tr("WILD"); 3 -> tr("TRAINER"); else -> tr("TRAINERS") }, selected = false, m, divider = true, labelWeight = 0.5f, onClick = {})
-                OptionLine(tr("JOIN"), null, selected = state.cursorJoin, m, divider = true, onClick = onJoin)
-                OptionLine(tr("NOT NOW"), null, selected = !state.cursorJoin, m, onClick = onDecline)
-            }
-        }
-    }
+    OptionConfirm(
+        title = tk("BATTLE TOGETHER"),
+        message = coopJoinAskText(state),
+        confirmLabel = tk("JOIN"),
+        m = rememberGbaTextMetrics(),
+        onConfirm = onJoin,
+        onDismiss = onDecline,
+        cancelLabel = tk("NOT NOW"),
+        cursorConfirm = state.cursorJoin,
+        trailing = "${state.secondsLeft}",
+    )
 }
 
 @Composable

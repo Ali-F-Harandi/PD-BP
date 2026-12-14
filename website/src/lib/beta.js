@@ -43,6 +43,7 @@ const KEYS = {
   gameBoy: (g) => g.sha1,
   ds: (g) => `${g.code}/${g.rev}`,
   dsHacks: (h) => `${h.code}/${h.rev}/${h.offset}/${h.word}`,
+  tableHacks: (h) => `${h.code}/${h.magic}/${h.format}/${h.layout}`,
   retail: (r) => r.code,
 };
 

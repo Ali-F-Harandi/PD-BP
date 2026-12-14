@@ -94,6 +94,11 @@ val NATIVE_FIRERED_REV1 = NATIVE_FIRERED_REV0.copy(
     battleStructPtr = 0x02023FE8L,
     monToSwitchIntoOff = 0x5C, // include/battle.h struct BattleStruct (field_78 lands at 0x78)
     trainerCard = TRAINER_CARD_FIRERED,
+    // MOVE ADVICE on the game's select-move summary: sMonSummaryScreen's pointer (EWRAM, the same in rev 0 and rev 1), read
+    // in FireRed's own struct layout (mode 2 on page 3, the move being learned in moveIds[4] at +0x3260, sLastViewedMonIndex
+    // at this pointer + 0x2C = 0x0203B16C). From ZTMYO's device captures.
+    summaryScreen = 0x0203B140L,
+    summaryFireRed = true,
 )
 
 // Retail FireRed 1.0 itself (the Poller's, on a retail hash only): rev 0's config is the CFRU hacks' base, so the card
@@ -109,6 +114,9 @@ val NATIVE_FIRERED_REV0_RETAIL = NATIVE_FIRERED_REV0.copy(
     guideTables = GUIDE_TABLES_FIRERED_REV0,
     actionCursor = 0x02023FF8L,
     moveCursor = 0x02023FFCL,
+    // As firered_rev1's: the same EWRAM layout in both revisions.
+    summaryScreen = 0x0203B140L,
+    summaryFireRed = true,
 )
 
 // ---- gamedata/gen3/retail/leafgreen.toml ----
@@ -139,6 +147,7 @@ val NATIVE_LEAFGREEN_REV1 = NATIVE_FIRERED_REV1.copy(
     // Not here: the language ports are built on these configs and their RAM moved. Retail's own: leafgreen_rev1_retail.
     actionCursor = 0,
     moveCursor = 0,
+    summaryScreen = 0,
     monIconTable = 0x083D364CL,
     monIconPaletteIndices = 0x083D3D2CL,
     monIconPaletteTable = 0x083D3EE4L,
@@ -156,11 +165,15 @@ val NATIVE_LEAFGREEN_REV1 = NATIVE_FIRERED_REV1.copy(
 val NATIVE_LEAFGREEN_REV0_RETAIL = NATIVE_LEAFGREEN_REV0.copy(
     actionCursor = 0x02023FF8L,
     moveCursor = 0x02023FFCL,
+    // MOVE ADVICE on the select-move summary: FireRed's EWRAM layout (LeafGreen's RAM globals are FireRed's).
+    summaryScreen = 0x0203B140L,
+    summaryFireRed = true,
 )
 
 val NATIVE_LEAFGREEN_REV1_RETAIL = NATIVE_LEAFGREEN_REV1.copy(
     actionCursor = 0x02023FF8L,
     moveCursor = 0x02023FFCL,
+    summaryScreen = 0x0203B140L,
 )
 
 // ---- gamedata/gen3/retail/emerald.toml ----
@@ -458,6 +471,10 @@ private val NATIVE_PORT_BPRD0 by lazy {
         partyMenu = 0x0203B0A0L,
         actionCursor = 0x02023FF8L,
         moveCursor = 0x02023FFCL,
+        enemyParty = 0x0202402CL,
+        battlerPartyIndexes = 0x02023BCEL,
+        battleStructPtr = 0x02023FE8L,
+        monToSwitchIntoOff = 0x5C,
         pokemonStoragePtr = 0x03004F60L,
         pokedex = POKEDEX_FIRERED_REV1.copy(
             abilityNames = 0x0824FB64L,
@@ -526,6 +543,10 @@ private val NATIVE_PORT_BPRF0 by lazy {
         partyMenu = 0x0203B0A0L,
         actionCursor = 0x02023FF8L,
         moveCursor = 0x02023FFCL,
+        enemyParty = 0x0202402CL,
+        battlerPartyIndexes = 0x02023BCEL,
+        battleStructPtr = 0x02023FE8L,
+        monToSwitchIntoOff = 0x5C,
         pokemonStoragePtr = 0x03004F60L,
         pokedex = POKEDEX_FIRERED_REV1.copy(
             abilityNames = 0x0824A090L,
@@ -594,6 +615,10 @@ private val NATIVE_PORT_BPRI0 by lazy {
         partyMenu = 0x0203B0A0L,
         actionCursor = 0x02023FF8L,
         moveCursor = 0x02023FFCL,
+        enemyParty = 0x0202402CL,
+        battlerPartyIndexes = 0x02023BCEL,
+        battleStructPtr = 0x02023FE8L,
+        monToSwitchIntoOff = 0x5C,
         pokemonStoragePtr = 0x03004F60L,
         pokedex = POKEDEX_FIRERED_REV1.copy(
             abilityNames = 0x08248D20L,
@@ -663,6 +688,10 @@ private val NATIVE_PORT_BPRJ0 by lazy {
         partyMenu = 0x0203B014L,
         actionCursor = 0x02023F58L,
         moveCursor = 0x02023F5CL,
+        enemyParty = 0x02023F8CL,
+        battlerPartyIndexes = 0x02023B2EL,
+        battleStructPtr = 0x02023F48L,
+        monToSwitchIntoOff = 0x5C,
         pokemonStoragePtr = 0x03005050L,
         pokedex = POKEDEX_FIRERED_REV1.copy(
             abilityNames = 0x0820C274L,
@@ -734,6 +763,10 @@ private val NATIVE_PORT_BPRJ1 by lazy {
         partyMenu = 0x0203B014L,
         actionCursor = 0x02023F58L,
         moveCursor = 0x02023F5CL,
+        enemyParty = 0x02023F8CL,
+        battlerPartyIndexes = 0x02023B2EL,
+        battleStructPtr = 0x02023F48L,
+        monToSwitchIntoOff = 0x5C,
         pokemonStoragePtr = 0x03004FB0L,
         pokedex = POKEDEX_FIRERED_REV1.copy(
             abilityNames = 0x08207A8CL,
@@ -778,6 +811,7 @@ private val NATIVE_PORT_BPRS0 by lazy {
         language = 'S',
         gameCode = "BPRS",
         trainerCard = TRAINER_CARD_FIRERED_ES,
+        summaryScreen = 0,
         actionCursor = 0x02023FF8L,
         bagPockets = 0x0203988CL,
         battleMons = 0x02023BE4L,
@@ -878,6 +912,10 @@ private val NATIVE_PORT_BPGD0 by lazy {
         partyMenu = 0x0203B0A0L,
         actionCursor = 0x02023FF8L,
         moveCursor = 0x02023FFCL,
+        enemyParty = 0x0202402CL,
+        battlerPartyIndexes = 0x02023BCEL,
+        battleStructPtr = 0x02023FE8L,
+        monToSwitchIntoOff = 0x5C,
         pokedex = POKEDEX_LEAFGREEN_REV0.copy(
             abilityNames = 0x0824FB40L,
             entries = 0x0844E940L,
@@ -945,6 +983,10 @@ private val NATIVE_PORT_BPGF0 by lazy {
         partyMenu = 0x0203B0A0L,
         actionCursor = 0x02023FF8L,
         moveCursor = 0x02023FFCL,
+        enemyParty = 0x0202402CL,
+        battlerPartyIndexes = 0x02023BCEL,
+        battleStructPtr = 0x02023FE8L,
+        monToSwitchIntoOff = 0x5C,
         pokedex = POKEDEX_LEAFGREEN_REV0.copy(
             abilityNames = 0x0824A06CL,
             entries = 0x08446D30L,
@@ -1012,6 +1054,10 @@ private val NATIVE_PORT_BPGI0 by lazy {
         partyMenu = 0x0203B0A0L,
         actionCursor = 0x02023FF8L,
         moveCursor = 0x02023FFCL,
+        enemyParty = 0x0202402CL,
+        battlerPartyIndexes = 0x02023BCEL,
+        battleStructPtr = 0x02023FE8L,
+        monToSwitchIntoOff = 0x5C,
         pokedex = POKEDEX_LEAFGREEN_REV0.copy(
             abilityNames = 0x08248CFCL,
             entries = 0x08445098L,
@@ -1080,6 +1126,10 @@ private val NATIVE_PORT_BPGJ0 by lazy {
         partyMenu = 0x0203B014L,
         actionCursor = 0x02023F58L,
         moveCursor = 0x02023F5CL,
+        enemyParty = 0x02023F8CL,
+        battlerPartyIndexes = 0x02023B2EL,
+        battleStructPtr = 0x02023F48L,
+        monToSwitchIntoOff = 0x5C,
         pokedex = POKEDEX_LEAFGREEN_REV0.copy(
             abilityNames = 0x0820C250L,
             entries = 0x0840E258L,
@@ -1150,6 +1200,10 @@ private val NATIVE_PORT_BPGJ1 by lazy {
         partyMenu = 0x0203B014L,
         actionCursor = 0x02023F58L,
         moveCursor = 0x02023F5CL,
+        enemyParty = 0x02023F8CL,
+        battlerPartyIndexes = 0x02023B2EL,
+        battleStructPtr = 0x02023F48L,
+        monToSwitchIntoOff = 0x5C,
         pokedex = POKEDEX_LEAFGREEN_REV0.copy(
             abilityNames = 0x08207A68L,
             entries = 0x08409B88L,
@@ -2923,6 +2977,26 @@ val NATIVE_AMETHYST_V1_4_3 = NATIVE_AMETHYST_V1_4_1.copy(
     handleInputChooseTarget = 0x0890CB8DL,
 )
 
+// ---- gamedata/gen3/hacks/azoth.toml ----
+
+// Pokémon Azoth English Beta 33 (sum-light; BPRE rev 0, 32 MB, sha1 bc9abacb…; the BPS over FireRed 1.0): Johto and Kanto on
+// CFRU with DPE, FireRed rev 0's RAM (CFRU keeps its EWRAM: gPlayerParty, gEnemyParty, the battle globals and the save blocks
+// read where rev 0 has them in its own captures). It ignores retail FireRed's save, so `azoth` is a new game played headless
+// (givemon / additem through rev 0's ScriptContext_SetupScript, saved from its own START menu once Mom gives the Bag).
+// Its tables through FireRed 1.0's literal pools (scripts/gen_cfru_tables.py azoth): gMonIconTable 0x097BFC18,
+// gMonIconPaletteIndices 0x097BF606, sItemIconTable 0x093C8100; gItems is CFRU's copy at 0x087C7E00 (its pool words were
+// patched over). Battle (a scripted wild BULBASAUR, `azoth_battle`): rev 0's handlers (read live at the action menu) and the
+// battle cursors: a written move cell + A used THUNDER WAVE (PP 20 -> 19).
+val NATIVE_AZOTH = NATIVE_FIRERED_REV0.copy(
+    itemDescs = vanillaItems(0x087C7E00L),
+    monIconTable = 0x097BFC18L,
+    monIconPaletteIndices = 0x097BF606L,
+    itemIconTable = 0x093C8100L,
+    enemyParty = 0x0202402CL,
+    actionCursor = 0x02023FF8L,
+    moveCursor = 0x02023FFCL,
+)
+
 // ---- gamedata/gen3/hacks/celia.toml ----
 
 // Pokemon Celia's Stupid Romhack v1.1.4 - BPRE rev 0, ~28.7 MB, no source.
@@ -3021,6 +3095,9 @@ val NATIVE_CELIA = NATIVE_FIRERED_REV0.copy(
 //   0x08CD27D8 (the GF header's); gItemsInfo 0x086FBCA8 (0x2C-byte entries: icon +0x24, its palette +0x28).
 // Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py ceruleum.
 val NATIVE_CERULEUM = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x08720074L,
+    movesInfoStride = 0x30,
     itemDescs = ItemDescTable(0x086FBCBCL, 0x2C, -8),
     playerParty = 0x02037748L,
     playerPartyCount = 0x020374E9L,
@@ -3072,6 +3149,9 @@ val NATIVE_CERULEUM = NATIVE_EMERALD.copy(
 // 0x30 lower (the GF header's tables; the chart 0x18), every table equal to the first build's (gen_expansion_tables.py
 // ceruleum_alt). Its cursors and handlers read the same in its own scripted wild battle (`ceruleum_alt_battle`).
 val NATIVE_CERULEUM_ALT = NATIVE_CERULEUM.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x08720044L,
+    movesInfoStride = 0x30,
     itemDescs = ItemDescTable(0x086FBC8CL, 0x2C, -8),
     monIconTable = 0x08748CC0L, // gSpeciesInfo[0].iconSprite
     monIconPaletteIndices = 0x08748CE2L, // gSpeciesInfo[0].iconPalIndex
@@ -3154,6 +3234,9 @@ val NATIVE_CRESTFALL = NativeConfig(
 // gMonIconPaletteTable 0x08E6A420 (tags 0xDAC0..); gItemsInfo 0x0872F6B8 (0x50-byte entries, icon + LZ77 palette
 // at +0x48 / +0x4C). Names / types / moves / chart / map sections: gen_expansion_tables.py dreamstone.
 val NATIVE_DREAMSTONE = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x08759858L,
+    movesInfoStride = 0x30,
     // gItemsInfo: 0x50-byte entries, inline names, the description pointer 8 bytes before.
     itemDescs = ItemDescTable(0x0872F6CCL, 0x50, -8),
     playerParty = 0x02032314L,
@@ -3533,6 +3616,107 @@ val NATIVE_EPSILON_EMERALD_V1_0_3 = NATIVE_EPSILON_EMERALD.copy(
     fieldItems = FIELD_ITEMS_EPSILON_EMERALD_V1_0_3,
 )
 
+// Pokémon Epsilon Emerald v1.0.4 (sha1 87913392…; the author's BPS over retail Emerald, pokeepsilon.net's patcher): v1.0.3's RAM
+// but gBagPockets and gPartyMenu, each +4 (every RAM pool word paired with v1.0.3's by the code before it: hundreds of votes
+// each), retail Emerald's save loads (`epsilon_emerald_v1_0_4`: the same six, money and ROUTE 114). Its ROM moved again, each
+// v1.0.3 address found by its bytes (pointers and BLs masked), a pointer table by what its pointers point at (565 icons: 2
+// redrawn), gMapGroups through the live gMapHeader's record: code +0x440..+0x914, data +0x1DA8 / +0x1DB8 / +0x1DE0 / +0x5288.
+// Its tables are v1.0.0's but four moves (EpsilonEmeraldV104Gen.kt).
+val NATIVE_EPSILON_EMERALD_V1_0_4 = NATIVE_EPSILON_EMERALD_V1_0_3.copy(
+    bagPockets = 0x0203AD48L,
+    partyMenu = 0x0203DE40L,
+    itemDescs = ItemDescTable(0x08FF3F2CL, 36, 0x14, count = 629),
+    monIconTable = 0x08FE5F58L,
+    monIconPaletteIndices = 0x08FE682CL,
+    monIconPaletteTable = 0x08FE6A74L,
+    monIconPalettes = 0x08BE7AE8L,
+    itemIconTable = 0x090A8B40L,
+    handleInputChooseAction = 0x08875CA9L,
+    handleInputChooseMove = 0x08876739L,
+    completeWhenChoseItem = 0x08878821L,
+    waitForMonSelection = 0x08878765L,
+    handleInputChooseTarget = 0x08875FD5L,
+    pokedex = POKEDEX_EPSILON_EMERALD_V1_0_4,
+    guideTables = GUIDE_TABLES_EPSILON_EMERALD_V1_0_4,
+    fieldItems = FIELD_ITEMS_EPSILON_EMERALD_V1_0_4,
+)
+
+// Pokémon Epsilon Emerald v1.0.5 (sha1 1ee631fa…; the author's BPS over retail Emerald): v1.0.4's RAM (every RAM pool word's
+// count agrees with v1.0.4's), retail Emerald's save loads (`epsilon_emerald_v1_0_5`: the same six, money and ROUTE 114). Its
+// ROM moved again, each v1.0.4 address found by its bytes (pointers and BLs masked), a pointer table by what its pointers
+// point at: code +0x14..+0x1A4, data +0x50C / +0x54C / +0x1564 / +0x1778 / +0x1798 / +0x17B0. Its tables are v1.0.4's
+// (compared); it adds one map section, 0xF0 SEA SPIRIT'S DEN (GetMapsecType's switch one longer: a new CRC).
+val NATIVE_EPSILON_EMERALD_V1_0_5 = NATIVE_EPSILON_EMERALD_V1_0_4.copy(
+    itemDescs = ItemDescTable(0x08FF56C0L, 36, 0x14, count = 629),
+    monIconTable = 0x08FE76F0L,
+    monIconPaletteIndices = 0x08FE7FC4L,
+    monIconPaletteTable = 0x08FE820CL,
+    monIconPalettes = 0x08BE8034L,
+    itemIconTable = 0x090AA2F8L,
+    handleInputChooseAction = 0x08875D09L,
+    handleInputChooseMove = 0x08876799L,
+    completeWhenChoseItem = 0x08878871L,
+    waitForMonSelection = 0x088787B5L,
+    handleInputChooseTarget = 0x08876035L,
+    pokedex = POKEDEX_EPSILON_EMERALD_V1_0_5,
+    guideTables = GUIDE_TABLES_EPSILON_EMERALD_V1_0_5,
+    fieldItems = FIELD_ITEMS_EPSILON_EMERALD_V1_0_5,
+)
+
+// ---- gamedata/gen3/hacks/frlg_plus.toml ----
+
+// Pokémon FireRed & LeafGreen+ v1.5.1 (Deokishisu; BPRE rev 0, 16 MB, sha1 c34a4401…): a pokefirered fork built with agbcc,
+// its source public, so nothing sits at retail's address but the code is rev 0's own, moved. Every address here paired with
+// rev 0's through the masked code around each literal-pool word (scripts like rommap / rampair: hundreds of matching sites
+// each), then read in its own captures: retail FireRed's save loads but its bag doesn't fit FRLG+'s, so `frlg_plus` is a new
+// game played headless (three Pokémon given by its own givemon, a Potion, two Poké Balls... in each pocket, saved in game).
+// - RAM: party / count, the battle globals and gMapHeader / gObjectEvents moved by fixed amounts; gMain, the save-block
+// pointers' neighbours and the controller funcs stayed. Money (+0x290), flags (+0xEE0), vars (+0x1000) and the
+// encryption key (SaveBlock2 +0xF20) are rev 0's.
+// - The bag: seven gBagPockets {ptr, capacity} in its own order (Items 47, Medicine 40, Key Items 36, Held Items 52, Poké
+// Balls 13, TM Case 58, Berry Pouch 43), every quantity XORed with the key. Its key items and TMs are kept in the save as
+// one-byte indices / bits and opened into RAM arrays (gKeyItemSlots, gTmHmItemSlots) that gBagPockets points at.
+// gItems is vanilla's 44-byte struct, FireRed's ids (its pocket byte: 1-7 as above).
+// - Battle (a scripted wild PIDGEY, `frlg_plus_battle`): the five input handlers matched rev 0's masked code (action read
+// live at the action menu); gActionSelectionCursor / gMoveSelectionCursor are rev 0's +0x80 shift like the battle block.
+// - ROM tables (each paired by its code sites, then read): gMonIconTable 0x0845CA68 (Bulbasaur's icon = rev 0's bytes),
+// sItemIconTable 0x0845D60C (Master Ball's tiles), gMonPaletteTable 0x0825B0D0, gItems 0x08464448.
+val NATIVE_FRLG_PLUS = NATIVE_FIRERED_REV0.copy(
+    monPalettes = 0x0825B0D0L,
+    itemDescs = vanillaItems(0x08464448L),
+    playerParty = 0x02024204L,
+    playerPartyCount = 0x02023FA9L,
+    battleMons = 0x02023B64L,
+    battlerPositions = 0x02023B56L,
+    battlersCount = 0x02023B4CL,
+    battleTypeFlags = 0x02022ACCL,
+    saveBlock1Ptr = 0x0300500CL,
+    saveBlock2Ptr = 0x03005010L,
+    objectEvents = 0x02036F58L,
+    mapHeader = 0x02036F18L,
+    bagPockets = 0x020394ECL,
+    bagPocketCount = 7,
+    bagPocketOrder = FRLG_PLUS_BAG_POCKET_ORDER,
+    handleInputChooseAction = 0x0802F4A9L,
+    handleInputChooseMove = 0x0802FAE1L,
+    completeWhenChoseItem = 0x08031811L,
+    waitForMonSelection = 0x08031759L,
+    handleInputChooseTarget = 0x0802F745L,
+    monIconTable = 0x0845CA68L,
+    monIconPaletteIndices = 0x0845D148L,
+    monIconPaletteTable = 0x0845D300L,
+    itemIconTable = 0x0845D60CL,
+    enemyParty = 0x02023FACL,
+    battlerPartyIndexes = 0x02023B4EL,
+    battleStructPtr = 0x02023F68L,
+    monToSwitchIntoOff = 0x5C,
+    actionCursor = 0x02023F78L,
+    moveCursor = 0x02023F7CL,
+    partyMenu = 0x0203AE90L,
+    pokedex = POKEDEX_FRLG_PLUS,
+    guideTables = GUIDE_TABLES_FRLG_PLUS,
+)
+
 // ---- gamedata/gen3/hacks/gaia.toml ----
 
 // Pokémon Gaia v3.2 - another large (32 MB) BPRE hack, verified 2026-09-20 the
@@ -3635,6 +3819,9 @@ val NATIVE_GAIA_V3_2 = NATIVE_FIRERED_REV0.copy(
 //   0x08D7DDE8 (the GF header's); gItemsInfo 0x08778F1C (0x30-byte entries: icon +0x24, its palette +0x28 plain).
 // Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py gen3_evolved.
 val NATIVE_GEN3_EVOLVED = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x087A7850L,
+    movesInfoStride = 0x48,
     itemDescs = ItemDescTable(0x08778F30L, 0x30, -8),
     playerParty = 0x02033664L,
     playerPartyCount = 0x02033654L,
@@ -3689,6 +3876,9 @@ val NATIVE_GEN3_EVOLVED = NATIVE_EMERALD.copy(
 // gBattlerControllerFuncs in its own scripted wild battle (`gen3_evolved_v1_0_17_battle`), where the cursors, gPartyMenu and
 // a written cell + A behaved as in v1.0.22.
 val NATIVE_GEN3_EVOLVED_V1_0_17 = NATIVE_GEN3_EVOLVED.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x087A7368L,
+    movesInfoStride = 0x48,
     itemDescs = ItemDescTable(0x08778A48L, 0x30, -8),
     monIconTable = 0x087CA4B8L, // gSpeciesInfo[0].iconSprite
     monIconPaletteIndices = 0x087CA4DAL, // gSpeciesInfo[0].iconPalIndex
@@ -3707,6 +3897,9 @@ val NATIVE_GEN3_EVOLVED_V1_0_17 = NATIVE_GEN3_EVOLVED.copy(
 // handlers read live in its own scripted wild battle (`gen3_evolved_v1_0_26_battle`), where the cursors, gPartyMenu, a
 // written cell + A and the POKéMON switch behaved as in v1.0.22.
 val NATIVE_GEN3_EVOLVED_V1_0_26 = NATIVE_GEN3_EVOLVED.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x087A7C90L,
+    movesInfoStride = 0x48,
     itemDescs = ItemDescTable(0x08779370L, 0x30, -8),
     monIconTable = 0x087CADC0L, // gSpeciesInfo[0].iconSprite
     monIconPaletteIndices = 0x087CADE2L, // gSpeciesInfo[0].iconPalIndex
@@ -3859,6 +4052,9 @@ val NATIVE_GS_CHRONICLES = NATIVE_FIRERED_REV0.copy(
 // Types use newer expansion ids (Fire = 11), so HnS has its own tables
 // (*Hns.kt, scripts/gen_expansion_tables.py). Touch battle input: not derived.
 val NATIVE_HEART_AND_SOUL = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x087B5C68L,
+    movesInfoStride = 0x44,
     // gItemsInfo: 0x2C-byte entries, the description pointer 8 bytes before the name's.
     itemDescs = ItemDescTable(0x0878EFD4L, 0x2C, -8),
     playerParty = 0x02034764L,
@@ -3880,6 +4076,10 @@ val NATIVE_HEART_AND_SOUL = NATIVE_EMERALD.copy(
     speciesMask = 0x07FF,
     moveMask = 0x07FF,
     ppMask = 0x7F,
+    // The box's shinyModifier (`u16 hpLost:14, shinyModifier:1` at +0x1E: 0x40 of the byte at +0x1F), XORed into GetBoxMonData's
+    // MON_DATA_IS_SHINY. Its SHINY_ODDS (8) goes by the ROM's hash (ShinyOdds.HACK_SHINY_BELOW), never on this config: a game kit
+    // or a BEST EFFORT match built on it would get SHINY ODDS too. SHINY ODDS checked headless: a scripted wild foe made shiny.
+    partyMonLayout = HNS_PARTY_MON,
     battleMonLayout = BattleMonLayout( size = 0x88, moves = 0x0C, type1 = 0x22, type2 = 0x23, pp = 0x25, hp = 0x2A, level = 0x2C, maxHp = 0x2E, status1 = 0x50, ability = 0x20, abilityU16 = true, item = 0x30, ),
     monIconTable = 0x087E65B0L, // gSpeciesInfo[0].iconSprite
     monIconStride = 0x10C,
@@ -4046,6 +4246,30 @@ val NATIVE_HNS_LEGENDS_M8_1B = NATIVE_HNS_LEGENDS.copy(
     itemDescs = ItemDescTable(0x087941F0L, 0x2C, -8, count = 901),
 )
 
+// Legends M9.17f (sha1 60eeefa2…, CRC32 F9BDB7F0): the same 1.15.2 build grown. Heart and Soul's save loads in it as in M9.16
+// (`heart_and_soul_legends_m9_17f`: SHIINOTIC Lv5 21/21, 3000 money, Cherrygrove City). RAM paired with M9.16's by the code
+// before each literal-pool word (votes in brackets): gPlayerParty, gObjectEvents and gMapHeader unmoved [288 / 240 / 152],
+// gPlayerPartyCount 0x020210C0 [27], gBagPockets 0x02020F94 [16], gMain 0x03003698 [587], gSaveBlock1Ptr / 2Ptr 0x03003610 /
+// 0x0300360C [780 / 338], each read in the capture. Its ROM data moved +0xAC0F8 (gSpeciesInfo 0x0894F92C, gItemsInfo
+// 0x08945A10), the GF header's tables +0xABDEC (gMonIconPaletteTable 0x0891B6E0). Items, moves, chart, places and the map grid
+// are M9.16's byte for byte; its species are M9.16's plus 176 it switched on (the generator reads them from this build).
+val NATIVE_HNS_LEGENDS_M9_17F = NATIVE_HNS_LEGENDS.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers. This build's
+    // only: M9.16's and M8.1b's tables aren't here (MoveSplit's check turns them down), so those builds have none yet.
+    movesInfoBase = 0x089B68F4L,
+    movesInfoStride = 0x44,
+    playerPartyCount = 0x020210C0L,
+    gMain = 0x03003698L,
+    saveBlock1Ptr = 0x03003610L,
+    saveBlock2Ptr = 0x0300360CL,
+    bagPockets = 0x02020F94L,
+    monIconTable = 0x0894F998L,
+    monIconPaletteIndices = 0x0894F9BAL,
+    monIconPaletteTable = 0x0891B6E0L,
+    itemIconTable = 0x08945A34L,
+    itemDescs = ItemDescTable(0x08945A24L, 0x2C, -8),
+)
+
 // ---- gamedata/gen3/hacks/imperium.toml ----
 
 // Pokémon Emerald Imperium v1.3.1 - BPEE, 32 MB, pokeemerald-expansion 1.10.0 (its
@@ -4076,6 +4300,9 @@ val NATIVE_HNS_LEGENDS_M8_1B = NATIVE_HNS_LEGENDS.copy(
 // The egg is species 1536. Tables: gen_expansion_tables.py imperium.
 //
 val NATIVE_IMPERIUM = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x08704A74L,
+    movesInfoStride = 0x34,
     // gItemsInfo: 0x50-byte entries, inline names, the description pointer 8 bytes before.
     itemDescs = ItemDescTable(0x086C7A78L, 0x50, -8),
     playerParty = 0x020375F8L,
@@ -4215,6 +4442,9 @@ val NATIVE_IMPERIUM = NATIVE_EMERALD.copy(
 // at +9), a 2-column grid here (PokeDaisyActivity.switchAddrsFor).
 //
 val NATIVE_LAZARUS = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x088CFAC8L,
+    movesInfoStride = 0x34,
     // gItemsInfo: 0x50-byte entries, inline names, the description pointer 8 bytes before.
     itemDescs = ItemDescTable(0x0886855CL, 0x50, -8),
     guideTables = GUIDE_TABLES_LAZARUS,
@@ -4543,6 +4773,10 @@ val NATIVE_MODERN_EMERALD = NativeConfig(
 // 0xDAC0..), gItemIconTable 0x08AAFA00 (448 pairs); gItems 0x089F15D0 (32-byte entries, the description pointer +0x18).
 // Names / types / moves / chart / map sections: scripts/gen_monomyth_tables.py. DEX: POKEDEX_MONOMYTH (Pokedex.kt).
 val NATIVE_MONOMYTH = NATIVE_EMERALD.copy(
+    // WILD ENCOUNTERS: no switch byte. StandardWildEncounter (here) first calls a gate of its own (0x080B3EF0: no encounter
+    // while bit 3 of SaveBlock1 + 0x19E7 is clear), which Sweet Scent calls too, so the app patches StandardWildEncounter
+    // itself to return FALSE while OFF (WildEncounters.Gate). Its first 20 bytes are the same in 1.0 / 1.1 / 1.2.
+    wildGate = 0x080B3F58L,
     // gItems: 32-byte entries {price, name[14], ...}, the description pointer at +0x18; 447 items.
     itemDescs = ItemDescTable(0x089F15D0L, 0x20, 0x18, count = 447),
     playerParty = 0x02025908L,
@@ -4595,6 +4829,7 @@ val NATIVE_MONOMYTH = NATIVE_EMERALD.copy(
 // v1.0 save carry over unchanged (the party, money, map and battles read the same headless). Only the ROM moved: code by
 // -0x28 around the battle controllers, tables by 0x418 (gItems, icons) and on to 0x40C (gItemIconTable).
 val NATIVE_MONOMYTH_V1_1 = NATIVE_MONOMYTH.copy(
+    wildGate = 0x080B41ECL,
     itemDescs = ItemDescTable(0x089F19E8L, 0x20, 0x18, count = 447),
     handleInputChooseAction = 0x08048521L,
     handleInputChooseMove = 0x08048E41L,
@@ -4619,6 +4854,7 @@ val NATIVE_MONOMYTH_V1_1 = NATIVE_MONOMYTH.copy(
 // scripts; tables by -0x43C / -0x444 (gItems, the icons) and on to -0x3A8 (gItemIconTable). The user's v1.0 save loads as
 // it is (the monomyth_v1_2 fixtures: the same party, money and CATSEAR CITY building).
 val NATIVE_MONOMYTH_V1_2 = NATIVE_MONOMYTH.copy(
+    wildGate = 0x080B4414L,
     itemDescs = ItemDescTable(0x089F15ACL, 0x20, 0x18, count = 447),
     handleInputChooseAction = 0x08048329L,
     handleInputChooseMove = 0x08048C55L,
@@ -4757,6 +4993,123 @@ val NATIVE_PETALBURG_DYNASTY = NativeConfig(
     itemDescs = ItemDescTable(0x086F919CL, 0x30, -8, count = 1018),
 )
 
+// ---- gamedata/gen3/hacks/pisces.toml ----
+
+// Pokémon Pisces v1.5.4 (Pebbler Platoon; BPEE rev 0, 32 MB, sha1 31ba55be…; the author's BPS over Emerald): an older
+// pokeemerald-expansion built with agbcc, no source, Super Mariomon's shape. Every RAM address paired with Super Mariomon
+// v1.5.1's (and retail Emerald's) by the masked code around each literal-pool word (hundreds of matching sites for the
+// party, save blocks, gMain, the battle block), then read in its own captures: no save existed, so `pisces` is a new game
+// played headless (givemon / additem through its ScriptContext_SetupScript, 0x080E6379: retail Emerald's code moved;
+// saved through its START menu on the S.S. Tidal).
+// - gSaveBlock1Ptr / 2Ptr 0x030048AC / B0 (the blocks 8 bytes past their static places); money SB1 +0x490 XOR the key at
+//   SB2 +0xAC, as in Emerald; its flags at SB1 +0x1CFC, vars +0x1E28 (its GF ROM header).
+// - The party: vanilla's encrypted 100-byte struct Pokemon at 0x02025174, the count 3 bytes before.
+// - The bag: seven gBagPockets {ptr, capacity} by each item's pocket byte (Items 150, Poké Balls 100, TMs 100, Medicine
+//   150, Held Items 200, Berries 100, Key Items 100), quantities XOR the key.
+// - Battle (a scripted wild PIDGEY, `pisces_battle`): expansion's 0x60-byte BattlePokemon at 0x02024AF0; the action, move,
+//   bag and party handlers read live from gBattlerControllerFuncs[0] in each menu, the target one matched Mariomon's code.
+//   gActionSelectionCursor / gMoveSelectionCursor +0x10 / +0x14 past the gBattleStruct pointer: a written move cell + A
+//   spent that move's PP, a written POKéMON cell + A opened the party menu, DOWN, A, SHIFT sent slot 1 in.
+// - ROM: the GF ROM header (0x08000100) gives the icon tables, gSpeciesNames, gBaseStats, gMoveNames, gBattleMoves and
+//   gItems (0x28-byte records, description +0x14); sItemIconTable 0x089D6B60 by POKé BALL's icon (item 1, retail's tiles).
+//   Tables: scripts/gen_pisces_tables.py.
+val NATIVE_PISCES = NATIVE_EMERALD.copy(
+    itemDescs = ItemDescTable(0x08906DA4L, 0x28, 0x14, count = 877),
+    playerParty = 0x02025174L,
+    playerPartyCount = 0x02025171L,
+    gMain = 0x03002920L,
+    saveBlock1Ptr = 0x030048ACL,
+    saveBlock2Ptr = 0x030048B0L,
+    objectEvents = 0x020387D0L,
+    mapHeader = 0x02038798L,
+    bagPockets = 0x0203B260L,
+    bagPocketCount = 7,
+    bagPocketOrder = PISCES_BAG_POCKET_ORDER,
+    battleTypeFlags = 0x02024A5CL,
+    battlersCount = 0x02024AD8L,
+    battlerPartyIndexes = 0x02024ADAL,
+    battlerPositions = 0x02024AE2L,
+    battleMons = 0x02024AF0L,
+    battleMonLayout = EXPANSION_BATTLE_MON,
+    battleStructPtr = 0x020250A4L,
+    actionCursor = 0x020250B4L,
+    moveCursor = 0x020250B8L,
+    monToSwitchIntoOff = 0x5C,
+    enemyParty = 0x020253CCL,
+    battlerControllerFuncs = 0x03004870L,
+    handleInputChooseAction = 0x080A4B51L,
+    handleInputChooseMove = 0x080A5641L,
+    completeWhenChoseItem = 0x080A7355L,
+    waitForMonSelection = 0x080A7299L,
+    handleInputChooseTarget = 0x080A4ECDL,
+    partyMenu = 0x0203E368L,
+    monIconTable = 0x088F169CL,
+    monIconPaletteIndices = 0x088F4F74L,
+    monIconPaletteTable = 0x088F590CL,
+    itemIconTable = 0x089D6B60L,
+)
+
+// ---- gamedata/gen3/hacks/platinum_emerald.toml ----
+
+// Pokémon Platinum Emerald v0.52.1 (BPEE, 32 MB, sha1 d3361269…; built by its own patcher from Emerald, FireRed 1.0, Platinum
+// and SoulSilver): pokeemerald-expansion 1.17.1, gcc, no source. No save existed: `platinum_emerald` is a new game played
+// headless (Kanto picked as the start; the party given through expansion's `callnative ScrCmd_createmon`, 0x0A1DF871 - the
+// function its own scripts call 83 times - run by its script runner 0x081DD4D1; saved from its START menu). Every address read
+// in its captures:
+// - gSaveBlock2Ptr / 1Ptr 0x0300529C / A0 (the save-location table at 0x03006C60 names the blocks; they move on each load),
+//   money SB1 +0x490 XOR the key at SB2 +0xAC; gMain 0x03006798 (569 code references).
+// - gPlayerParty 0x02039418, gPlayerPartyCount 0x02039D78 (0 -> 3 when the party was given; 57 references), gEnemyParty right
+//   after the party. gObjectEvents 0x02001F1C (the player at the save's pos + 7), gMapHeader 0x0200244C (PALLET TOWN, 0x58).
+// - gBagPockets 0x02007B48: Emerald's five pockets {ptr, capacity:10, id:6}, quantities XOR the key.
+// - Battle (a scripted wild PIDGEY, `platinum_emerald_battle`): gBattleTypeFlags 0x020006EC (4), gBattlersCount 0x020006D6,
+//   gBattlerPositions 0x020006CA, gBattleMons 0x02000488 (Gen 3 Evolved's 0x8C-byte BattlePokemon); gBattlerControllerFuncs
+//   0x030024A4 read in each menu (action, moves, party, bag); gMoveSelectionCursor 0x02000136 and gActionSelectionCursor
+//   0x0200013A (each found by moving it and diffing dumps): a written move cell + A used GROWL (PP 40 -> 39).
+//   gPartyMenu 0x02035998: the POKéMON switch, Emerald's list.
+// - ROM: gSpeciesInfo 0x08963A94 (0xDC-byte records: the icon at +0x68, its palette index at +0x8A), gItemsInfo 0x0890EA58
+//   (0x30 bytes), gMonIconPaletteTable from its GF ROM header. Tables: gen_expansion_tables.py platinum_emerald.
+val NATIVE_PLATINUM_EMERALD = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x08942264L,
+    movesInfoStride = 0x40,
+    itemDescs = ItemDescTable(0x0890EA6CL, 0x30, -8),
+    playerParty = 0x02039418L,
+    playerPartyCount = 0x02039D78L,
+    enemyParty = 0x02039670L,
+    gMain = 0x03006798L,
+    saveBlock1Ptr = 0x030052A0L,
+    saveBlock2Ptr = 0x0300529CL,
+    objectEvents = 0x02001F1CL,
+    mapHeader = 0x0200244CL,
+    bagPockets = 0x02007B48L,
+    speciesMask = 0x07FF,
+    moveMask = 0x07FF,
+    ppMask = 0x7F,
+    battleTypeFlags = 0x020006ECL,
+    battlersCount = 0x020006D6L,
+    battlerPositions = 0x020006CAL,
+    battleMons = 0x02000488L,
+    battleMonLayout = GEN3_EVOLVED_BATTLE_MON,
+    actionCursor = 0x0200013AL,
+    moveCursor = 0x02000136L,
+    battlerControllerFuncs = 0x030024A4L,
+    handleInputChooseAction = 0x08052405L,
+    handleInputChooseMove = 0x080519FDL,
+    completeWhenChoseItem = 0x08050BEDL,
+    waitForMonSelection = 0x08050C29L,
+    // gPartyMenu: its slotId (+9) walked 0 -> 1 -> 2 with DOWN in the battle's party menu (a list); A, SHIFT sent slot 1 in.
+    partyMenu = 0x02035998L,
+    monIconTable = 0x08963AFCL, // gSpeciesInfo[0].iconSprite
+    monIconStride = 0xDC,
+    monIconPaletteIndices = 0x08963B1EL, // gSpeciesInfo[0].iconPalIndex
+    monPalIdxStride = 0xDC,
+    monPalIdxMask = 0x07,
+    monIconPaletteTable = 0x08B935FCL,
+    itemIconTable = 0x0890EA7CL, // gItemsInfo[0].iconPic
+    itemIconStride = 0x30,
+    itemPalCompressed = false,
+)
+
 // ---- gamedata/gen3/hacks/quetzal.toml ----
 
 // Pokémon Quetzal English Alpha 9 v0 - BPEE, 32 MB ("PKM QUETZAL"), TenmaRH's own
@@ -4889,6 +5242,12 @@ val NATIVE_QUETZAL_V1 = NATIVE_QUETZAL.copy(
     pokedex = POKEDEX_QUETZAL_V1,
     guideTables = GUIDE_TABLES_QUETZAL_V1,
     quetzalV1 = true,
+    // Terastallization (2026-12-04, Quetzal+'s developers, from mGBA states of Quetzal+ 0.9.1 on Alpha 9 v1's code: the game's
+    // own Tera check at 0x08295268 and type resolver at 0x082951EC run on them): gBattleStruct + 0x261 + side is the side's
+    // bitmap of party slots that have terastallized (not gBattleStruct + 0x263 + battler, which stays 1 after a switch), the
+    // Tera type is a party record's +0x1F, the type + 1.
+    teraMaskOff = 0x261,
+    teraTypeOff = 0x1F,
 )
 
 val NATIVE_QUETZAL_ES_V1 = NATIVE_QUETZAL_ES.copy(
@@ -4906,6 +5265,9 @@ val NATIVE_QUETZAL_ES_V1 = NATIVE_QUETZAL_ES.copy(
     pokedex = POKEDEX_QUETZAL_ES_V1,
     guideTables = GUIDE_TABLES_QUETZAL_ES_V1,
     quetzalV1 = true,
+    // English v1's Tera offsets (the same RAM).
+    teraMaskOff = 0x261,
+    teraTypeOff = 0x1F,
 )
 
 // German v017 (SHA1 64c03f28..., CRC32 5619F2D8) keeps the v1 English RAM,
@@ -5339,6 +5701,9 @@ val NATIVE_RECHARGED_YELLOW_V1_9_7 = NATIVE_RECHARGED_YELLOW_V1_9_4.copy(
 //   gItemsInfo 0x0866C608 (0x50-byte entries: icon +0x48 LZ77, its palette +0x4C plain).
 // Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py recordkeepers.
 val NATIVE_RECORDKEEPERS = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x08691390L,
+    movesInfoStride = 0x38,
     itemDescs = ItemDescTable(0x0866C61CL, 0x50, -8),
     playerParty = 0x02029D8CL,
     playerPartyCount = 0x02029B2DL,
@@ -5479,6 +5844,43 @@ val NATIVE_ROWE = NATIVE_EMERALD.copy(
     pokedex = POKEDEX_ROWE,
 )
 
+// ---- gamedata/gen3/hacks/royal_sapphire.toml ----
+
+// Pokémon Royal Sapphire v1.7 (sha1 c4e74c4a…, 32 MB under retail Sapphire's own header: AXPE rev 1):
+// retail Sapphire rev 1 edited in place and padded out, so it runs on Sapphire's config. 96% of its
+// first 16 MB is retail byte for byte (the upper 16 MB is all padding), and the code region differs by
+// 120 bytes over 32 edits - all but two of them a repointed table pointer or a changed constant. So the
+// party in IWRAM, the static save blocks, the bag, the icon and dex tables, the battle globals and the
+// battle input handlers are retail's, at retail's addresses: the handlers' code is byte for byte retail's
+// (HandleInputChooseAction / ChooseMove / ChooseTarget, CompleteWhenChoseItem, WaitForMonSelection), so
+// the cursors and the POKéMON switch come straight from Sapphire's config.
+//
+// What it does change, and where that lives:
+//   - gWildMonHeaders moved to 0x0859E840 (the ten literal-pool sites that load it all point there;
+//     109 headers of retail's 20-byte shape, 12 more than retail's 97, since its towns and a few indoor
+//     maps gained grass) -> GUIDE_TABLES_ROYAL_SAPPHIRE, which is the whole of the WILD / HERE fix.
+//   - the shiny check's threshold, `cmp r1, #7` -> `cmp r1, #0x20` at all four of retail's sites, so a
+//     shiny is shinyValue <= 32 rather than <= 7 (`shinyBelow` 33, about 1 in 1,986).
+//   - names, types and balance in place: 4 species slots, 16 map section names, 1 item, 56 moves'
+//     name / type / power and every move's effect / accuracy / PP / chance / priority, 17 species'
+//     types, 3 gender ratios, 1 growth rate -> RoyalSapphireGen.kt (ActiveTables' emeraldHack), from
+//     scripts/gen_royal_sapphire_tables.py. Its type chart, type names, ability names, species-to-national
+//     table and regional dex order are retail's byte for byte, so nothing carries them.
+//   - eight LZ77 art blobs (its title and intro screens) repointed, which RomArt doesn't care about: it
+//     finds blobs by fingerprint, so the party art and backdrop are Sapphire's own.
+// Two edits aren't names or addresses: a routine of its own at 0x086B94F0, tail-called from a hook at
+// 0x08072F36 inside the overworld's per-frame update (the tile-animation counters at IWRAM 0x030006C2-CC),
+// and a packed byte table copied out of 0x0819FA31 to 0x08287980. Neither moves a table the companion
+// reads; the first is the one to look at if EXPAND ever draws the map wrong (`widecheck`).
+//
+// The user's save (54h31m, SAM, in Slateport City - a map the hack gave grass to) decodes on retail's
+// layout with every sector checksum good: its 6 party Pokémon and all 240 in the PC check out, and its
+// moves read EARTH POWER where retail has FISSURE.
+val NATIVE_ROYAL_SAPPHIRE = NATIVE_SAPPHIRE.copy(
+    guideTables = GUIDE_TABLES_ROYAL_SAPPHIRE,
+    shinyBelow = 33,
+)
+
 // ---- gamedata/gen3/hacks/seaglass.toml ----
 
 // Emerald Seaglass v3.0 - BPEE, exactly 16 MB (so Poller.detect()'s >16 MB
@@ -5552,6 +5954,9 @@ val NATIVE_ROWE = NATIVE_EMERALD.copy(
 // HandleInputChooseTarget 0x0805CF85 by code (the move handler's pool; it returns
 // to the move handler on B). gPartyMenu 0x02019964, Emerald's list (DOWN walks it).
 val NATIVE_EMERALD_SEAGLASS = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x086D29E0L,
+    movesInfoStride = 0x38,
     // gItemsInfo: 0x54-byte entries, inline names, the description pointer 8 bytes before.
     itemDescs = ItemDescTable(0x0867E77CL, 0x54, -8),
     guideTables = GUIDE_TABLES_SEAGLASS,
@@ -5640,6 +6045,9 @@ val NATIVE_EMERALD_SEAGLASS = NATIVE_EMERALD.copy(
 // - POKéDEX: POKEDEX_SOULGOLD (Pokedex.kt).
 //
 val NATIVE_SOULGOLD = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x08776778L,
+    movesInfoStride = 0x48,
     // gItemsInfo: 0x2C-byte entries, the description pointer 8 bytes before the name's.
     itemDescs = ItemDescTable(0x087520A0L, 0x2C, -8),
     playerParty = 0x0203901CL,
@@ -5715,6 +6123,9 @@ val NATIVE_SOULGOLD = NATIVE_EMERALD.copy(
 // ROM tables shifted a few KB - their contents are v1.1.4's but TM75 (Agility,
 // was Swords Dance; see ActiveTables' soulGoldV12).
 val NATIVE_SOULGOLD_V1_2 = NATIVE_SOULGOLD.copy(
+    // Not v1.1.4's gMovesInfo (the rebuild moved its ROM data; MoveSplit's check turns that address down on all three v1.2
+    // builds): none until it's found (v1.2.1 has its own).
+    movesInfoBase = 0,
     itemDescs = ItemDescTable(0x08753834L, 0x2C, -8), // its own TM75 text included
     guideTables = GUIDE_TABLES_SOULGOLD_V1_2,
     playerParty = 0x02039024L,
@@ -5797,6 +6208,10 @@ val NATIVE_SOULGOLD_V1_2_1 = NATIVE_SOULGOLD_V1_2.copy(
     // Its Pokemon's attacks are bit-packed (SOULGOLD_V1_2_1_PARTY_MON: the 4th move across two u16s, the PP 7-bit fields of
     // a u32), found with the game's own SetMonData headless.
     partyMonLayout = SOULGOLD_V1_2_1_PARTY_MON,
+    // BOXES: 21 boxes of 68-byte records behind a header of its own (SOULGOLD_V1_2_1_PC_STORAGE).
+    pcStorage = SOULGOLD_V1_2_1_PC_STORAGE,
+    // gMovesInfo moved too (each move's category for the battle numbers; checked on the second build's ROM).
+    movesInfoBase = 0x0877FA48L,
     itemDescs = ItemDescTable(0x0875B360L, 0x2C, -8),
     guideTables = GUIDE_TABLES_SOULGOLD_V1_2_1,
     playerParty = 0x02038E68L,
@@ -5817,6 +6232,27 @@ val NATIVE_SOULGOLD_V1_2_1 = NATIVE_SOULGOLD_V1_2.copy(
     monIconPalettes = 0x087DD9F8L,
     itemIconTable = 0x0875B370L,
     pokedex = POKEDEX_SOULGOLD_V1_2_1,
+)
+
+// ---- gamedata/gen3/hacks/super_dark_worship.toml ----
+
+// Pokémon Super Dark Worship v2.0.3, English (GRILOX's hack, Raizen's translation; 32 MB, the BPS over FireRed 1.0 rev 0, sha1
+// dcbeb6ca…): its own region on CFRU with DPE, in place on FireRed 1.0 (61% of its blocks retail's). FireRed rev 0's RAM, checked
+// on a new game played headless (it deletes retail FireRed's save; `super_dark_worship`: the intro, Normal difficulty, no
+// randomizer or level cap, then the game's own givemon / additem through rev 0's ScriptContext_SetupScript, saved in game).
+// Every RAM pool word of its code is rev 0's. Its tables through FireRed 1.0's literal pools (gen_cfru_tables.py
+// super_dark_worship); the icon tables likewise (scripts/kit_draft.py against retail FireRed rev 0): gMonIconTable 0x0994A954,
+// gMonIconPaletteIndices 0x0994A3B2, sItemIconTable 0x09297E94. Its region map, drawn from the ROM (RomRegionMap).
+val NATIVE_SUPER_DARK_WORSHIP = NATIVE_FIRERED_REV0.copy(
+    itemDescs = vanillaItems(0x0928FA94L),
+    monIconTable = 0x0994A954L,
+    monIconPaletteIndices = 0x0994A3B2L,
+    itemIconTable = 0x09297E94L,
+    // FOE TEAM and the battle menus' cursors: FireRed's (gEnemyParty and the cursors paired with rev 0's code by the hundreds;
+    // headless in `super_dark_worship_battle`: a written move cell + A used QUICK ATTACK, its PP 30 -> 29).
+    enemyParty = 0x0202402CL,
+    actionCursor = 0x02023FF8L,
+    moveCursor = 0x02023FFCL,
 )
 
 // ---- gamedata/gen3/hacks/sword_shield.toml ----
@@ -5939,6 +6375,9 @@ val NATIVE_TEAM_ROCKET = NATIVE_EMERALD.copy(
 // 0x08964C70 (the GF header's); gItemsInfo 0x088CCC1C (0x2C-byte entries: icon +0x24 smol-compressed, its palette +0x28
 // plain). Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py team_rocket_v3.
 val NATIVE_TEAM_ROCKET_V3 = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x08934E7CL,
+    movesInfoStride = 0x3C,
     itemDescs = ItemDescTable(0x088CCC30L, 0x2C, -8),
     playerParty = 0x020395C8L,
     playerPartyCount = 0x02039369L,
@@ -6000,6 +6439,9 @@ val NATIVE_TEAM_ROCKET_V3 = NATIVE_EMERALD.copy(
 // move / chart / map-section table is v3.0.9's (gen_expansion_tables.py team_rocket_v3_1 checks); trainers +0x12E0, wild
 // headers +0x5048, gAbilitiesInfo +0x4F20 (its RHHEXP block's word), each found by its contents (POKEDEX / GUIDE_TABLES_*_V3_1).
 val NATIVE_TEAM_ROCKET_V3_1 = NATIVE_TEAM_ROCKET_V3.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x08939A4CL,
+    movesInfoStride = 0x3C,
     itemDescs = ItemDescTable(0x088D1800L, 0x2C, -8),
     handleInputChooseAction = 0x0805500DL,
     handleInputChooseMove = 0x08054031L,
@@ -6363,6 +6805,9 @@ val NATIVE_UNBOUND_ES = NATIVE_UNBOUND_WITH_DEX.copy(
 // 0x08CC6488 (the GF header's); gItemsInfo 0x086AF774 (0x2C-byte entries: icon +0x24 smol-compressed, its palette +0x28
 // plain). Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py wishes.
 val NATIVE_WISHES = NATIVE_EMERALD.copy(
+    // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+    movesInfoBase = 0x086D00FCL,
+    movesInfoStride = 0x44,
     itemDescs = ItemDescTable(0x086AF788L, 0x2C, -8),
     playerParty = 0x02031EBCL,
     playerPartyCount = 0x02031C5DL,
@@ -6507,6 +6952,7 @@ internal fun kitBaseConfig(key: String): NativeConfig? = when (key) {
     "amethyst" -> NATIVE_AMETHYST
     "amethyst_v1_4_1" -> NATIVE_AMETHYST_V1_4_1
     "amethyst_v1_4_3" -> NATIVE_AMETHYST_V1_4_3
+    "azoth" -> NATIVE_AZOTH
     "celia" -> NATIVE_CELIA
     "ceruleum" -> NATIVE_CERULEUM
     "ceruleum_alt" -> NATIVE_CERULEUM_ALT
@@ -6519,6 +6965,9 @@ internal fun kitBaseConfig(key: String): NativeConfig? = when (key) {
     "emerald_rogue" -> NATIVE_EMERALD_ROGUE
     "epsilon_emerald" -> NATIVE_EPSILON_EMERALD
     "epsilon_emerald_v1_0_3" -> NATIVE_EPSILON_EMERALD_V1_0_3
+    "epsilon_emerald_v1_0_4" -> NATIVE_EPSILON_EMERALD_V1_0_4
+    "epsilon_emerald_v1_0_5" -> NATIVE_EPSILON_EMERALD_V1_0_5
+    "frlg_plus" -> NATIVE_FRLG_PLUS
     "gaia_v3_2" -> NATIVE_GAIA_V3_2
     "gen3_evolved" -> NATIVE_GEN3_EVOLVED
     "gen3_evolved_v1_0_17" -> NATIVE_GEN3_EVOLVED_V1_0_17
@@ -6530,6 +6979,7 @@ internal fun kitBaseConfig(key: String): NativeConfig? = when (key) {
     "hns_legends" -> NATIVE_HNS_LEGENDS
     "heart_and_soul_de" -> NATIVE_HEART_AND_SOUL_DE
     "hns_legends_m8_1b" -> NATIVE_HNS_LEGENDS_M8_1B
+    "hns_legends_m9_17f" -> NATIVE_HNS_LEGENDS_M9_17F
     "imperium" -> NATIVE_IMPERIUM
     "lazarus" -> NATIVE_LAZARUS
     "mariomon_v1_5_1" -> NATIVE_MARIOMON_V1_5_1
@@ -6546,6 +6996,8 @@ internal fun kitBaseConfig(key: String): NativeConfig? = when (key) {
     "oops_all_eevees" -> NATIVE_OOPS_ALL_EEVEES
     "orange_islands" -> NATIVE_ORANGE_ISLANDS
     "petalburg_dynasty" -> NATIVE_PETALBURG_DYNASTY
+    "pisces" -> NATIVE_PISCES
+    "platinum_emerald" -> NATIVE_PLATINUM_EMERALD
     "quetzal" -> NATIVE_QUETZAL
     "quetzal_es" -> NATIVE_QUETZAL_ES
     "quetzal_v1" -> NATIVE_QUETZAL_V1
@@ -6560,6 +7012,7 @@ internal fun kitBaseConfig(key: String): NativeConfig? = when (key) {
     "rhythm" -> NATIVE_RHYTHM
     "rhythm_v1_6_0" -> NATIVE_RHYTHM_V1_6_0
     "rowe" -> NATIVE_ROWE
+    "royal_sapphire" -> NATIVE_ROYAL_SAPPHIRE
     "emerald_seaglass" -> NATIVE_EMERALD_SEAGLASS
     "soulgold" -> NATIVE_SOULGOLD
     "soulgold_v1_2" -> NATIVE_SOULGOLD_V1_2
@@ -6567,6 +7020,7 @@ internal fun kitBaseConfig(key: String): NativeConfig? = when (key) {
     "soulgold_v1_2_de_alpha1" -> NATIVE_SOULGOLD_V1_2_DE_ALPHA1
     "soulgold_v1_2c" -> NATIVE_SOULGOLD_V1_2C
     "soulgold_v1_2_1" -> NATIVE_SOULGOLD_V1_2_1
+    "super_dark_worship" -> NATIVE_SUPER_DARK_WORSHIP
     "sword_shield" -> NATIVE_SWORD_SHIELD
     "team_rocket" -> NATIVE_TEAM_ROCKET
     "team_rocket_v3" -> NATIVE_TEAM_ROCKET_V3
@@ -6645,6 +7099,7 @@ internal val KIT_BASE_KEYS: List<String> = listOf(
     "amethyst",
     "amethyst_v1_4_1",
     "amethyst_v1_4_3",
+    "azoth",
     "celia",
     "ceruleum",
     "ceruleum_alt",
@@ -6657,6 +7112,9 @@ internal val KIT_BASE_KEYS: List<String> = listOf(
     "emerald_rogue",
     "epsilon_emerald",
     "epsilon_emerald_v1_0_3",
+    "epsilon_emerald_v1_0_4",
+    "epsilon_emerald_v1_0_5",
+    "frlg_plus",
     "gaia_v3_2",
     "gen3_evolved",
     "gen3_evolved_v1_0_17",
@@ -6668,6 +7126,7 @@ internal val KIT_BASE_KEYS: List<String> = listOf(
     "hns_legends",
     "heart_and_soul_de",
     "hns_legends_m8_1b",
+    "hns_legends_m9_17f",
     "imperium",
     "lazarus",
     "mariomon_v1_5_1",
@@ -6684,6 +7143,8 @@ internal val KIT_BASE_KEYS: List<String> = listOf(
     "oops_all_eevees",
     "orange_islands",
     "petalburg_dynasty",
+    "pisces",
+    "platinum_emerald",
     "quetzal",
     "quetzal_es",
     "quetzal_v1",
@@ -6698,6 +7159,7 @@ internal val KIT_BASE_KEYS: List<String> = listOf(
     "rhythm",
     "rhythm_v1_6_0",
     "rowe",
+    "royal_sapphire",
     "emerald_seaglass",
     "soulgold",
     "soulgold_v1_2",
@@ -6705,6 +7167,7 @@ internal val KIT_BASE_KEYS: List<String> = listOf(
     "soulgold_v1_2_de_alpha1",
     "soulgold_v1_2c",
     "soulgold_v1_2_1",
+    "super_dark_worship",
     "sword_shield",
     "team_rocket",
     "team_rocket_v3",

@@ -15,7 +15,9 @@ import com.pokedaisy.app.companion.data.GameField
  * ~32 of black, ~12 fading in (its party's top screen stays one colour); back out ~100 of black. DsTransitionHoldTest
  * replays both.
  *
- * Only once the top screen fades or goes dark too ([fast]) does the game run flat out and muted. A fade of the touch screen
+ * [fast]: the top screen faded or went dark too. It no longer changes the speed (the engines keep the speed asked for: run
+ * flat out at 1x, the game's song ran ahead and the music jumped on every menu, 1.7.0's reports); it's kept for the logs.
+ * Before, only then did the game run flat out and muted. A fade of the touch screen
  * alone may be a page of its own turning over - Black's X menu fades only that screen, ~11 frames in and ~9 out, the top
  * screen lit, and run muted those were a cut in the music each time a menu opened (GitHub #840) - or the first part of a
  * change of both (HeartGold's party fades its touch screen 11 frames before the top one): held at the game's own speed,

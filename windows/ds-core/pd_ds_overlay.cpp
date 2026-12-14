@@ -21,13 +21,20 @@
 #include "pd_style.h"
 #include "pd_game.h"
 #include "pd_ui.h"
+#include "pk_nds.h"
 #include "pk_nds_call.h"
 #include "pk_nds_call_abi.h"
 #include "pk_nds_call_memory.h"
 #include "pk_nds_cores.h"
+#include "battle_strip.h"
 #include "pk_nds_field.h"
 #include "sha1/sha1.hpp"
 #include <cstddef>
+#ifndef _WIN32
+#include <ctime>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 extern "C" {
 #include "hud.h"
 #include "pd_icon.h"
@@ -42,10 +49,80 @@ extern "C" {
 #include <string>
 #include <vector>
 
+// pd_ds_core.cpp: the host environment this core was given.
+retro_environment_t pd_ds_environment(void);
+
 namespace {
 
-DsCompanionUi shell;                       // the companion's tabs, settings and cursor state
+DsCompanionUi shell;
+// The companion's FF row: the host owns fast-forward (its hotkey and the quick menu's tile), so the row asks it.
+bool shell_ff(bool& on, bool write)
+{
+    if (write) return overlay_set_fast_forward(on);
+    on = overlay_fast_forward();
+    return true;
+}
+// FF / SPEED and SOUND (PD_ENV_SET_PLAYBACK / GET_PLAYBACK): the host owns the frame loop and its audio device.
+bool shell_playback(DsPlaybackState& state, bool write)
+{
+    retro_environment_t env = pd_ds_environment();
+    if (!env) return false;
+    struct pd_playback p { state.volume, state.muted ? 1 : 0, state.ffSpeed, state.rewind ? 1 : 0, state.gameSpeed };
+    if (write) return env(PD_ENV_SET_PLAYBACK, &p);
+    if (!env(PD_ENV_GET_PLAYBACK, &p)) return false;
+    state.volume = p.volume < 0 ? 0 : p.volume > 100 ? 100 : p.volume;
+    state.ffSpeed = p.ffSpeed;
+    state.muted = p.muted != 0;
+    state.rewind = p.rewind != 0;
+    state.gameSpeed = p.gameSpeed < 0 ? 0 : p.gameSpeed > PD_GAME_SPEED_COUNT - 1 ? PD_GAME_SPEED_COUNT - 1 : p.gameSpeed;
+    return true;
+}
+// The companion's ACHIEVEMENT POPUPS / PROGRESS POPUPS rows: the host's RetroAchievements switches, the same two its
+// RETRO page keeps in ra.ini.
+bool shell_ra_popups(DsRaPopups& state, bool write)
+{
+    retro_environment_t env = pd_ds_environment();
+    if (!env) return false;
+    struct pd_ra_popups p { state.popups ? 1 : 0, state.progress ? 1 : 0 };
+    if (write) return env(PD_ENV_SET_RA_POPUPS, &p);
+    if (!env(PD_ENV_GET_RA_POPUPS, &p)) return false;
+    state.popups = p.popups != 0;
+    state.progress = p.progress != 0;
+    return true;
+}
+// The companion's RESUME GAMES / TIPS rows: the host's own (host.ini).
+bool shell_app_prefs(DsAppPrefs& state, bool write)
+{
+    retro_environment_t env = pd_ds_environment();
+    if (!env) return false;
+    struct pd_app_prefs p { state.resume ? 1 : 0, state.tips ? 1 : 0 };
+    if (write) return env(PD_ENV_SET_APP_PREFS, &p);
+    if (!env(PD_ENV_GET_APP_PREFS, &p)) return false;
+    state.resume = p.resume != 0;
+    state.tips = p.tips != 0;
+    return true;
+}
+// DISCORD / SEND A BUG REPORT / HELP: the host opens the link in the player's browser.
+bool shell_open_url(const std::string& url)
+{
+    retro_environment_t env = pd_ds_environment();
+    return env && env(PD_ENV_OPEN_URL, const_cast<char*>(url.c_str()));
+}
+bool shell_links()
+{
+    retro_environment_t env = pd_ds_environment();
+    return env && env(PD_ENV_OPEN_URL, nullptr);
+}
+// CLICK SOUND / LOW HP BEEP: the host mixes a short tone; 0 click, 1 beep.
+bool shell_sound(int kind)
+{
+    retro_environment_t env = pd_ds_environment();
+    return env && env(PD_ENV_PLAY_SOUND, kind < 0 ? nullptr : &kind);
+}
 DsCompanion snapshot;                      // what the save holds, read every twelve frames while it shows
+// BOSS RETRY: a state kept from a trainer battle's start, loaded back when the party is wiped out.
+std::vector<uint8_t> bossState;
+bool bossArmed = false, bossLost = false, bossWasBattle = false;
 DsMapArt map;                              // the game's map, from the cartridge
 DsDexArt dexArt;                           // the dex pages, from the cartridge
 std::vector<std::vector<uint32_t>> icons;  // party icons, from the cartridge
@@ -53,6 +130,8 @@ DsGame companionGame = DsGame::Unsupported;
 const PkNdsFieldGame* fieldGame = nullptr; // where this game keeps its field, for the field's state and its functions
 bool supported = false;                    // the exact ROM the DS companion's layout was checked on
 bool soulSilver = false;
+// SHINY ALERT: the wild battle on screen has been counted.
+bool shinyWildCounted = false;
 bool companionShown = false;               // the companion has the picture
 // The companion as a window over the game (overlay_companion_window): its picture's size (0: it fills the frame) and the
 // host's last answer, the mouse over it.
@@ -79,17 +158,143 @@ hud_hits hudHits {};
 int hudFocus = -1;
 int hudWild = -1;
 int repelFull = 0;
+int refillKind = 0, refillPrev = 0;      // AUTO REFILL's working kind and last count
 int viewX = 0, viewY = 0;                  // the top screen's corner in the game picture
 // The HUD's 256x192 picture's box in the picture: the 1x top screen's place and size on screen, so a ZOOM step's
 // smaller scale leaves it where it was and SIZE's smaller HUD stays its corners (draw_hud blends it there).
 int hudBoxX = 0, hudBoxY = 0, hudBoxW = PK_NDS_W, hudBoxH = PK_NDS_H;
+// The width SIZE's quarters are measured from: the box at 4:3 (a 1x top screen), never wider. EXPAND's box is the whole
+// window, wider than that: its quarters go to the window's corners at the top screen's size, not stretched across it.
+int hud_quarter_base()
+{
+    const long fit = (long) hudBoxH * PK_NDS_W / PK_NDS_H;
+    return (int) (fit < hudBoxW ? fit : hudBoxW);
+}
 std::vector<uint32_t> hudNative;           // the HUD at the window's pixels, for a host that draws it (overlay_hud_native)
 bool hudNativeOn = false;                  // this frame's HUD is over the picture
 bool hudHost = false;                      // the host draws it (PD_ENV_SET_HUD): draw_hud keeps it out of the frame
-int hudNativePct = 0;                      // SIZE the picture was last handed over for (100 the box, 50 its corners)
+int hudNativePct = 0;                      // SIZE's percentage: 100 the box, less its four corners, each a quarter scaled by it
 bool viewShown = false;                    // the top screen is the one in the picture
 bool pointerDown = false;                  // last frame's mouse / touch press, for a click on the HUD or the menu
 int frameFieldBits = 0;                    // this frame's field read, for the core's battle-wide picture
+
+// INSTANT TEXT and REUSABLE TMS (DsInstantText.kt / DsReusableTms.kt): the same scans and patches as the Linux DS
+// core, through the app's melonDS engine (pk_nds_read / pk_nds_code_write, which tells the JIT).
+constexpr uint32_t ARM9_BASE = 0x02000000, ARM9_SCAN = 0x100000, DS_TEXT_ROUTINE = 0x01FFF000;
+constexpr int ANY = -1;
+const uint8_t DS_TEXT_CODE[] = {
+  0x70,0xb5,0x04,0x1c,0x00,0x25,0x20,0x1c,0xff,0xf7,0xfa,0xff,0x00,0x28,0x07,0xd1,0x01,0x35,0xff,0x2d,0x0d,0xd2,
+  0x00,0x26,0x21,0x1c,0x2a,0x31,0x0e,0x70,0xf2,0xe7,0x00,0x2d,0x07,0xd0,0x01,0x28,0x04,0xd1,0x60,0x68,0xff,0xf7,
+  0xe9,0xff,0x01,0x20,0x00,0xe0,0x00,0x20,0x70,0xbd,
+};
+struct DsTextPatch { bool found = false; uint32_t site = 0; uint8_t original[4] {}, patched[4] {}, routine[sizeof DS_TEXT_CODE] {}; };
+struct DsTmsPatch { bool found = false; uint32_t site = 0; uint8_t original[2] {}, patched[2] {}; };
+DsTextPatch dsText;
+DsTmsPatch dsTms;
+unsigned dsPatchFrame = 0, dsTextTries = 0, dsTmsTries = 0;
+
+bool ds_bl(const std::vector<uint8_t>& b, size_t at)
+{
+    return at + 3 < b.size() && (b[at + 1] & 0xF8) == 0xF0 && (b[at + 3] & 0xF8) == 0xF8;
+}
+uint32_t ds_bl_target(const std::vector<uint8_t>& b, size_t at)
+{
+    const uint32_t h1 = b[at] | (b[at + 1] << 8), h2 = b[at + 2] | (b[at + 3] << 8);
+    int off = int((h1 & 0x7FF) << 12) | int((h2 & 0x7FF) << 1);
+    if (off & 0x400000) off -= 0x800000;
+    return uint32_t(int32_t(ARM9_BASE + at + 4) + off);
+}
+void ds_bl_bytes(uint32_t at, uint32_t target, uint8_t out[4])
+{
+    const int32_t off = int32_t(target) - int32_t(at + 4);
+    const uint16_t h1 = uint16_t(0xF000 | ((off >> 12) & 0x7FF)), h2 = uint16_t(0xF800 | ((off >> 1) & 0x7FF));
+    out[0] = uint8_t(h1); out[1] = uint8_t(h1 >> 8); out[2] = uint8_t(h2); out[3] = uint8_t(h2 >> 8);
+}
+void ds_read_bytes(uint32_t at, uint8_t* out, size_t n)
+{
+    pk_ndsm_read(at, out, int(n));
+}
+void ds_write_bytes(uint32_t at, const uint8_t* in, size_t n)
+{
+    pk_ndsm_code_write(at, in, int(n));
+}
+bool ds_find_text()
+{
+    static const int SIG[] = {0x20,0x1C,ANY,ANY,ANY,ANY,0x00,0x28,0x04,0xD0,0x01,0x28,0x0E,0xD0,0x03,0x28,0x03,0xD0,0x10,0xBD,0x60,0x68};
+    constexpr size_t SIG_SIZE = sizeof SIG / sizeof SIG[0];
+    std::vector<uint8_t> ram(ARM9_SCAN);
+    ds_read_bytes(ARM9_BASE, ram.data(), ram.size());
+    std::vector<size_t> hits;
+    for (size_t i = 0; i + SIG_SIZE <= ram.size() && hits.size() < 2; i += 2) {
+        bool match = true;
+        for (size_t k = 0; k < SIG_SIZE; ++k) if (SIG[k] != ANY && ram[i + k] != SIG[k]) { match = false; break; }
+        if (match && ds_bl(ram, i + 2) && ds_bl(ram, i + 22)) hits.push_back(i);
+    }
+    if (hits.size() != 1) return false;
+    const size_t at = hits[0];
+    const uint32_t site = ARM9_BASE + uint32_t(at + 2);
+    const uint32_t render = ds_bl_target(ram, at + 2), copy = ds_bl_target(ram, at + 22);
+    if (render < ARM9_BASE || render >= ARM9_BASE + ARM9_SCAN || copy < ARM9_BASE || copy >= ARM9_BASE + ARM9_SCAN) return false;
+    dsText.found = true;
+    dsText.site = site;
+    std::memcpy(dsText.original, ram.data() + at + 2, 4);
+    std::memcpy(dsText.routine, DS_TEXT_CODE, sizeof DS_TEXT_CODE);
+    ds_bl_bytes(DS_TEXT_ROUTINE + 8, render, dsText.routine + 8);
+    ds_bl_bytes(DS_TEXT_ROUTINE + 42, copy, dsText.routine + 42);
+    ds_bl_bytes(site, DS_TEXT_ROUTINE, dsText.patched);
+    return true;
+}
+bool ds_find_tms()
+{
+    static const int SIG[] = {0x00,0x28,ANY,0xD1,ANY,0x48,0x01,0x22,ANY,0x58,0x0C,0x23,ANY,0x68,ANY,ANY};
+    constexpr size_t SIG_SIZE = sizeof SIG / sizeof SIG[0];
+    std::vector<uint8_t> ram(ARM9_SCAN);
+    ds_read_bytes(ARM9_BASE, ram.data(), ram.size());
+    std::vector<size_t> hits;
+    for (size_t i = 4; i + SIG_SIZE + 4 <= ram.size() && hits.size() < 2; i += 2) {
+        bool match = true;
+        for (size_t k = 0; k < SIG_SIZE; ++k) if (SIG[k] != ANY && ram[i + k] != SIG[k]) { match = false; break; }
+        if (match && (ram[i + 15] & 0xF8) == 0x88 && ds_bl(ram, i - 4) && ds_bl(ram, i + SIG_SIZE)) hits.push_back(i);
+    }
+    if (hits.size() != 1) return false;
+    const size_t at = hits[0];
+    const int off = int8_t(ram[at + 2]);
+    const uint16_t b = uint16_t(0xE000 | (off & 0x7FF));
+    dsTms.found = true;
+    dsTms.site = ARM9_BASE + uint32_t(at + 2);
+    dsTms.original[0] = ram[at + 2]; dsTms.original[1] = ram[at + 3];
+    dsTms.patched[0] = uint8_t(b); dsTms.patched[1] = uint8_t(b >> 8);
+    return true;
+}
+void ds_patch_sync()
+{
+    if (dsTms.found) {
+        uint8_t now[2] {};
+        ds_read_bytes(dsTms.site, now, 2);
+        if (shell.settings.reusableTms && !std::memcmp(now, dsTms.original, 2)) ds_write_bytes(dsTms.site, dsTms.patched, 2);
+        else if (!shell.settings.reusableTms && !std::memcmp(now, dsTms.patched, 2)) ds_write_bytes(dsTms.site, dsTms.original, 2);
+    }
+    if (dsText.found) {
+        uint8_t now[4] {};
+        ds_read_bytes(dsText.site, now, 4);
+        if (shell.settings.instantText && !std::memcmp(now, dsText.original, 4)) {
+            ds_write_bytes(DS_TEXT_ROUTINE, dsText.routine, sizeof dsText.routine);
+            ds_write_bytes(dsText.site, dsText.patched, 4);
+        } else if (!shell.settings.instantText && !std::memcmp(now, dsText.patched, 4)) ds_write_bytes(dsText.site, dsText.original, 4);
+    }
+}
+void ds_text_tick()
+{
+    if (companionGame == DsGame::Unsupported || ds_unova(companionGame)) return;
+    if (++dsPatchFrame % 30) return;
+    if (shell.settings.reusableTms && !dsTms.found && dsPatchFrame >= 300 && dsTmsTries < 20) { ++dsTmsTries; ds_find_tms(); }
+    if (shell.settings.instantText && !dsText.found && dsPatchFrame >= 300 && dsTextTries < 20) { ++dsTextTries; ds_find_text(); }
+    ds_patch_sync();
+}
+void reset_patches()
+{
+    dsText = {}; dsTms = {}; dsPatchFrame = dsTextTries = dsTmsTries = 0;
+}
 
 // The game's own jobs: the PC's storage menu, FLY's checks and its flight. One at a time, as the app runs them.
 int pcJob = 0, flyJob = 0;
@@ -126,6 +331,31 @@ bool field_free(int bits)
 }
 bool field_free() { return field_free(pk_ndsm_field_bits()); }
 
+// The BOXES tab's moves write the running game's save image in RAM, as the app's PC moves do: only on a free field (no
+// battle, menu, text or script, where the game holds the party or the box itself), never Mail (a letter in the box
+// is lost) and never the party's last Pokemon that can fight. Null = allowed, else the reason shown.
+const char* box_move_refused(int action, int partySlot, int box, int slot)
+{
+    if (!field_free()) return "Move POKéMON on the field, out of battles and menus.";
+    if (!snapshot.valid) return "That move didn't work.";
+    const auto& party = snapshot.party;
+    auto mail = [](const DsMon& m) { return m.heldItem >= 137 && m.heldItem <= 148; };
+    auto fighter = [](const DsMon& m) { return !m.egg && m.hp > 0; };
+    if (action == 0 || action == 2) {
+        if (partySlot < 0 || partySlot >= (int) party.size()) return "That move didn't work.";
+        if (mail(party[(size_t) partySlot])) return "Take the Mail off first.";
+        bool other = false;
+        for (int i = 0; i < (int) party.size(); ++i)
+            if (i != partySlot && fighter(party[(size_t) i])) other = true;
+        // A swap brings a box Pokemon in: it counts when it can fight.
+        if (!other && action == 2 && box >= 0 && box < (int) snapshot.boxes.size() && slot >= 0 && slot < 30 &&
+            snapshot.boxes[(size_t) box].has[(size_t) slot] && !snapshot.boxes[(size_t) box].mons[(size_t) slot].egg)
+            other = true;
+        if (!other) return "That's your last POKéMON that can fight.";
+    }
+    return nullptr;
+}
+
 // One colour over the whole screen (a blank top screen, both screens dark): the scene policy's cue for a fade or a menu.
 bool one_colour(const uint32_t* pixels)
 {
@@ -137,6 +367,13 @@ bool one_colour(const uint32_t* pixels)
     return true;
 }
 
+uint32_t read_word(uint32_t address)
+{
+    uint8_t bytes[4] = {};
+    pk_ndsm_read(address, bytes, 4);
+    return uint32_t(bytes[0]) | (uint32_t(bytes[1]) << 8) | (uint32_t(bytes[2]) << 16) | (uint32_t(bytes[3]) << 24);
+}
+
 void refresh()
 {
     if (companionGame == DsGame::Unsupported || !ram || !ramSize) {
@@ -144,6 +381,19 @@ void refresh()
         return;
     }
     DsCompanion next = ds_read_companion(ram, ramSize, companionGame);
+    ds_read_boxes(ram, ramSize, companionGame, next, &shell.dexArt);
+    // ITEM POPUPS: an item the bag gained since the last read gets a short notice.
+    if (shell.settings.itemPopups && snapshot.valid && next.valid) {
+        for (const auto& item : next.bag) {
+            int old = 0;
+            for (const auto& had : snapshot.bag) if (had.id == item.id) old = had.count;
+            if (item.count > old) {
+                char text[128];
+                std::snprintf(text, sizeof text, "Got %s", ds_item(item.id, companionGame));
+                say(text);
+            }
+        }
+    }
     // On the newer games a read can catch the save mid decryption: the last coherent one stays. The rows are reloaded,
     // but the guide's cursor, scroll and open row stay as the player left them (the companion resets the HERE page
     // itself when the map changes, so a reset here would only snap the page back every few frames).
@@ -152,6 +402,58 @@ void refresh()
         shell.guideLoadedPage = -1;
     }
     ds_map_update(map, snapshot);
+    if (fieldGame) ds_read_battle_companion(fieldGame, read_word, ram, ramSize, snapshot, shell.battle);
+    shell.update_battle();
+    const bool inBattle = shell.battle.valid && shell.battle.inBattle;
+    // BOSS RETRY: keep the state a trainer battle starts from, and load it back if the party is wiped out.
+    if (inBattle && shell.settings.bossRetry) {
+        if (shell.battle.isTrainer && !bossArmed) {
+            const size_t n = pk_ndsm_state_mem(nullptr, 0);
+            if (n) {
+                bossState.resize(n);
+                if (pk_ndsm_state_mem(bossState.data(), n) == n) bossArmed = true;
+                else bossState.clear();
+            }
+        }
+        bool all = !snapshot.party.empty();
+        for (const auto& mon : snapshot.party) if (mon.hp > 0) all = false;
+        if (bossArmed && all) bossLost = true;
+    }
+    if (bossWasBattle && !inBattle && bossArmed) {
+        if (bossLost && !bossState.empty() &&
+            pk_ndsm_load_state_mem_keeping_save(bossState.data(), bossState.size())) {
+            bossState.clear(); bossArmed = bossLost = bossWasBattle = false;
+            snapshot = DsCompanion {}; shell.battle = {}; shell.update_battle();
+            return;
+        }
+        bossState.clear(); bossArmed = bossLost = false;
+    }
+    // LAST BALL: a battle that starts with one ball left gets a warning.
+    if (inBattle && !bossWasBattle && shell.settings.lastBall) {
+        int balls = 0;
+        for (const auto& item : snapshot.bag) if (item.pocket == 6) balls += item.count;
+        if (balls == 1) say("Last ball: make it count");
+    }
+    bossWasBattle = inBattle;
+    // SHINY ALERT: one count per wild battle, from the foe's own record (the party the wild battle keeps it in).
+    const bool wild = shell.battle.valid && shell.battle.inBattle && !shell.battle.isTrainer;
+    if (!wild && !(frameFieldBits & PK_NDS_FIELD_BATTLE)) {
+        shinyWildCounted = false;
+    } else if (wild && !shinyWildCounted && shell.battle.battlers[PD_POS_OPPONENT_LEFT].species > 0 &&
+               shell.battle.battlers[PD_POS_OPPONENT_LEFT].hasIvs) {
+        shinyWildCounted = true;
+        const auto& foe = shell.battle.battlers[PD_POS_OPPONENT_LEFT];
+        const int battleNo = shell.shinyCount + 1; // this battle's place in the hunt, before the reset
+        if (shell.shiny_wild(foe.shiny)) {
+            bool off = false;
+            if (shell.ffFn) shell.ffFn(off, true);
+            shell.ff = false;
+            char text[128];
+            std::snprintf(text, sizeof text, "Shiny %s after %d wild battles! Fast-forward stopped.",
+                          ds_species(foe.species, companionGame), battleNo);
+            say(text);
+        }
+    }
     // PD_DS_OVERLAY: the snapshot as the companion sees it, when what it holds changes.
     static const bool log = std::getenv("PD_DS_OVERLAY") != nullptr;
     static int lastCount = -1;
@@ -231,7 +533,7 @@ void gen5_destinations(const DsCompanion& current)
     auto add = [&](const auto& point) {
         const int kind = point[4], bit = point[5] - first;
         if ((kind != 0 && kind != 3 && kind != 5) || bit < 0 || bit >= 62) return;
-        if (!(current.arrivals >> bit & 1)) return;
+        if (!shell.flightAnywhere && !(current.arrivals >> bit & 1)) return;
         flyDestinations.push_back(FlyDestination {point[2], point[3], point[0], ds_place(point[0], companionGame)});
     };
     if (sequel)
@@ -331,9 +633,9 @@ void update_fly()
         const auto& spots = ds_fly_spots(companionGame);
         for (size_t i = 0; i < spots.size(); ++i) {
             const auto& spot = spots[i];
-            const bool open = companionGame == DsGame::Platinum
+            const bool open = shell.flightAnywhere || (companionGame == DsGame::Platinum
                                   ? i + 2 < PK_NDS_MAX_RESULTS && results[i + 2] != 0
-                                  : ds_fly_unlocked(current, spot);
+                                  : ds_fly_unlocked(current, spot));
             if (open) flyDestinations.push_back({spot.x, spot.z, spot.header, ds_place(spot.nameMap, companionGame)});
         }
     }
@@ -416,6 +718,33 @@ void use_repel()
                                    : "Repel is unavailable here.");
 }
 
+// AUTO REFILL (RepelRefill.kt): a Repel under 20 steps gets another of its kind on top, without the game's stop. The
+// direct bag and counter write is the app's useGen4Repel / useGen5Repel with topUp; the field is the game's alone.
+void auto_refill()
+{
+    if (!shell.settings.autoRefill || !ram || companionGame == DsGame::Unsupported) return;
+    const int steps = snapshot.repelSteps;
+    if (steps <= 0) { refillKind = refillPrev = 0; return; }
+    if (refillPrev == 0) refillKind = steps <= 100 ? 79 : steps <= 200 ? 76 : 77;
+    refillPrev = steps;
+    if (steps > 20 || !field_free()) return;
+    int kind = refillKind;
+    if (!kind || !bag_item(kind))
+        for (const int id : repelItems)
+            if (bag_item(id)) { kind = id; break; }
+    if (!kind) return;
+    const DsRepelResult result = ds_use_repel(
+        ram, ramSize, companionGame, kind,
+        [](uint32_t addr, uint8_t value) { pk_ndsm_write(addr, &value, 1); }, true);
+    if (result != DsRepelResult::Used) return;
+    refillKind = kind;
+    // The counter now holds what was left plus the kind's steps (capped at 255): keep the snapshot ahead of the next
+    // read so a slow refresh never spends a second Repel on the same walk.
+    snapshot.repelSteps = std::min(255, steps + (kind == 79 ? 100 : kind == 76 ? 200 : 250));
+    repelFull = 0;
+    refresh();
+}
+
 // The quick menu's tiles: the game's own PC, FLY and REPEL where it has them, WILD ENCOUNTERS and the companion.
 int quick_items(quick_item* items)
 {
@@ -460,6 +789,107 @@ void draw_notice(uint32_t* out, int w, int h)
     pd_clip(&c, x + 6, y + 4, boxW - 12, boxH - 8);
     pd_text_scaled(&c, x + 12, y + 4 - scale, notice.c_str(), 0xf8f8f8, 0x101820, scale);
     pd_unclip(&c);
+}
+
+// FPS / CPU over the game's corner (SETTINGS > FPS / CPU). One tick per composed frame, whether or not the companion
+// covers it; CPU is this process's share of all the machine's cores over the same window. The first second shows zeroes
+// while the window fills.
+uint64_t perfLastMs = 0, perfLastKernel = 0, perfLastUser = 0;
+int perfFrameCount = 0, perfFpsTenths = 0;
+unsigned perfCpuPercent = 0;
+#ifdef _WIN32
+constexpr double PERF_CPU_TICKS_PER_SECOND = 1e7; // FILETIME's 100 ns ticks
+uint64_t perf_now_ms() { return GetTickCount64(); }
+void perf_cpu_ticks(uint64_t& kernelTicks, uint64_t& userTicks)
+{
+    FILETIME created {}, exited {}, kernel {}, user {};
+    if (GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) {
+        kernelTicks = ((uint64_t) kernel.dwHighDateTime << 32) | kernel.dwLowDateTime;
+        userTicks = ((uint64_t) user.dwHighDateTime << 32) | user.dwLowDateTime;
+    }
+}
+unsigned perf_cpu_cores()
+{
+    SYSTEM_INFO info {};
+    GetSystemInfo(&info);
+    return info.dwNumberOfProcessors ? info.dwNumberOfProcessors : 1;
+}
+#elif defined(__SWITCH__)
+// libnx has no getrusage and no process CPU time: the Switch's line shows the FPS alone (draw_perf).
+constexpr double PERF_CPU_TICKS_PER_SECOND = 1e6;
+uint64_t perf_now_ms()
+{
+    timespec now {};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t) now.tv_sec * 1000 + (uint64_t) now.tv_nsec / 1000000;
+}
+void perf_cpu_ticks(uint64_t&, uint64_t&) {}
+unsigned perf_cpu_cores() { return 1; }
+#else
+constexpr double PERF_CPU_TICKS_PER_SECOND = 1e6; // getrusage's microseconds
+uint64_t perf_now_ms()
+{
+    timespec now {};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t) now.tv_sec * 1000 + (uint64_t) now.tv_nsec / 1000000;
+}
+void perf_cpu_ticks(uint64_t& kernelTicks, uint64_t& userTicks)
+{
+    rusage usage {};
+    if (getrusage(RUSAGE_SELF, &usage) == 0) {
+        kernelTicks = (uint64_t) usage.ru_stime.tv_sec * 1000000 + (uint64_t) usage.ru_stime.tv_usec;
+        userTicks = (uint64_t) usage.ru_utime.tv_sec * 1000000 + (uint64_t) usage.ru_utime.tv_usec;
+    }
+}
+unsigned perf_cpu_cores()
+{
+    const long cores = sysconf(_SC_NPROCESSORS_ONLN);
+    return cores > 0 ? (unsigned) cores : 1;
+}
+#endif
+void perf_tick()
+{
+    const uint64_t now = perf_now_ms();
+    uint64_t k = perfLastKernel, u = perfLastUser;
+    perf_cpu_ticks(k, u);
+    // A gap is a pause (a load, the game paused): start the window again rather than count it.
+    if (!perfLastMs || now < perfLastMs || now - perfLastMs > 2000) {
+        perfLastMs = now;
+        perfLastKernel = k;
+        perfLastUser = u;
+        perfFrameCount = 0;
+    }
+    ++perfFrameCount;
+    const uint64_t elapsed = now - perfLastMs;
+    if (elapsed >= 1000) {
+        perfFpsTenths = int((double) perfFrameCount * 10000.0 / (double) elapsed + 0.5);
+        const double cores = perf_cpu_cores();
+        const double cpu = (double) ((k - perfLastKernel) + (u - perfLastUser)) / PERF_CPU_TICKS_PER_SECOND;
+        perfCpuPercent = (unsigned) std::clamp(int(cpu * 100.0 / ((double) elapsed / 1000.0) / cores + 0.5), 0, 100);
+        perfFrameCount = 0;
+        perfLastMs = now;
+        perfLastKernel = k;
+        perfLastUser = u;
+    }
+}
+void draw_perf(std::vector<uint32_t>& frame, int w, int h)
+{
+    char text[48];
+#ifdef __SWITCH__
+    std::snprintf(text, sizeof text, "%d.%d FPS", perfFpsTenths / 10, perfFpsTenths % 10);
+#else
+    std::snprintf(text, sizeof text, "%d.%d FPS  CPU %u%%", perfFpsTenths / 10, perfFpsTenths % 10, perfCpuPercent);
+#endif
+    int scale = w >= 420 && h >= 280 ? 2 : 1;
+    if (pd_text_width_scaled(text, scale) + 24 > w) scale = 1;
+    const int textW = pd_text_width_scaled(text, scale);
+    const int boxW = textW + 24, boxH = 16 * scale + 8;
+    if (boxW > w || boxH > h) return;
+    pd_canvas c;
+    pd_canvas_init(&c, w, h, frame.data());
+    const int x = w - boxW - 4, y = 4;
+    pd_round_rect(&c, x, y, boxW, boxH, 4, 0x101820);
+    pd_text_scaled(&c, x + 12, y + 4 - scale, text, 0xf8f8f8, 0x101820, scale);
 }
 
 // A HUD target the cursor picked: a party slot's summary, the map, the bag, the guide's HERE, the game's PC, or the
@@ -540,8 +970,8 @@ void hud_open_target(int target)
 }
 
 // The HUD's own 256x192 picture as the host takes it (PD_ENV_SET_HUD): ARGB, alpha 0 clear, the 24-bit colours the HUD
-// draws opaque. The host places its quarters itself, so SMALL and NORMAL keep the picture's own pixels at the box's
-// corners (a quarter of it) rather than a half-size copy resampled here.
+// draws opaque. The host places its quarters itself at SIZE's percentage, so SMALL and NORMAL keep the picture's own
+// pixels at the box's corners rather than a resampled copy here.
 void hud_native_copy(void)
 {
     hudNative.assign((size_t) PK_NDS_W * PK_NDS_H, 0);
@@ -650,9 +1080,10 @@ void draw_hud(std::vector<uint32_t>& frame, int w, int h)
                         }
                     return true;
                 },
-                79, false, PK_NDS_W, &hudHits, &ds_party_palette(companionGame));
+                79, shell.hudMinimal, PK_NDS_W, &hudHits, &ds_party_palette(companionGame));
     const DsMapPosition player = ds_map_position(snapshot);
-    if (!(shell.settings.hudHidden & (1 << PD_HUD_MAP)) && !map.background.empty() && player.x >= 0 && player.y >= 0)
+    if (!shell.hudMinimal && !(shell.settings.hudHidden & (1 << PD_HUD_MAP)) && !map.background.empty() && player.x >= 0 &&
+        player.y >= 0)
         hud_ds_minimap(&c, &shell.settings, ds_place(snapshot.map, companionGame),
                        [](pd_canvas* canvas, int x, int y, int mw, int mh) { ds_draw_minimap(canvas, snapshot, map, x, y, mw, mh); },
                        &hudHits);
@@ -660,10 +1091,10 @@ void draw_hud(std::vector<uint32_t>& frame, int w, int h)
     if (hudHits.n <= 0) hudFocus = -1;
     // Over the picture: a HUD pixel's alpha is how much of it the game shows through, as the quick menu's. The 256x192
     // picture goes over the four corners of its box (the 1x top screen, scaled with the window), each quarter to its own
-    // corner, so a ZOOM step never pulls the HUD toward the middle; SMALL and NORMAL are half of it, a pixel the average
-    // of the picture pixels it covers. The boxes are clipped to the picture.
-    const int pct = shell.settings.hudSize == PD_HUD_LARGE ? 100 : 50;
-    const int bw = hudBoxW * pct / 100, bh = hudBoxH * pct / 100;
+    // corner, so a ZOOM step never pulls the HUD toward the middle; SIZE sets the scale, a pixel the average of the
+    // picture pixels it covers. The boxes are clipped to the picture.
+    const int pct = pd_hud_pct(shell.settings.hudSize);
+    const int bw = hud_quarter_base() * pct / 100, bh = hudBoxH * pct / 100;
     // A host that draws the HUD takes it at its own resolution instead (overlay_hud_native); the blend below is the same
     // picture for every other frontend.
     hudNativeOn = bw >= 2 && bh >= 2;
@@ -717,6 +1148,11 @@ void draw_hud(std::vector<uint32_t>& frame, int w, int h)
 
 } // namespace
 
+void overlay_set_achievements(const struct pd_achievements* achievements)
+{
+    shell.achievements = achievements;
+}
+
 void overlay_hud_box(int x, int y, int w, int h)
 {
     hudBoxX = x;
@@ -741,7 +1177,51 @@ bool overlay_hud_native(struct pd_hud* msg)
     msg->active = 1;
     return true;
 }
+bool overlay_status(struct pd_status_bar* msg)
+{
+    if (!msg) return false;
+    if (!companionShown && !quickShown && companionGame != DsGame::Unsupported && (tick % 30 == 0 || !snapshot.valid)) refresh();
+    std::memset(msg, 0, sizeof *msg);
+    const char* place = snapshot.valid ? ds_place(snapshot.map, companionGame) : nullptr;
+    msg->place = place && *place && *place != '?' ? place : nullptr;
+    msg->money = snapshot.valid && snapshot.money >= 0 ? snapshot.money : -1;
+    msg->enabled = shell.settings.statusBar;
+    msg->active = !companionShown && !quickShown;
+    return true;
+}
+bool overlay_ff_audio() { return shell.settings.ffAudio; }
+unsigned overlay_companion_button() { return shell.companion_id(); }
+int overlay_screen_button() { return shell.screen_id(); }
+bool overlay_auto_run(unsigned padMask)
+{
+    // AUTO-RUN (layout.h's ds_auto_run): B held for the player while the field lets them run, never under a menu or a
+    // job the game's own functions are running.
+    if (!shell.autoRun || companionShown || quickShown || pcJob || flyJob || flyChecking) return false;
+    static const unsigned dirs = (1u << RETRO_DEVICE_ID_JOYPAD_UP) | (1u << RETRO_DEVICE_ID_JOYPAD_DOWN) |
+                                 (1u << RETRO_DEVICE_ID_JOYPAD_LEFT) | (1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
+    return ds_auto_run(pk_ndsm_field_bits(), (padMask & dirs) != 0,
+                       (padMask & (1u << RETRO_DEVICE_ID_JOYPAD_A)) != 0);
+}
 bool overlay_wide() { return shell.settings.aspect != PD_ASPECT_ORIGINAL; }
+bool overlay_look_around() { return shell.lookAround; }
+int overlay_companion_view() { return shell.companionView; }
+int overlay_ds_resolution() { return std::clamp(shell.dsResolution, 0, 7); }
+bool overlay_shader_message(struct pd_shaders* msg)
+{
+    if (!msg || !shell.hasShaders) return false;
+    msg->filter = std::clamp(shell.shaderFilter, 0, 4);
+    msg->grid = std::clamp(shell.shaderGrid, 0, 2);
+    msg->gbaColors = shell.gbaColors ? 1 : 0;
+    msg->unlit = shell.unlitScreen ? 1 : 0;
+    // The companion and the quick menu are UI: SHADERS draws over them only with ON COMPANION, as the app's do.
+    msg->apply = (!companionShown && !quickShown) || shell.companionShaders;
+    return true;
+}
+int overlay_ds_layout() { return std::clamp(shell.layout, 0, DS_LAYOUTS - 1); }
+bool overlay_single_screen() { return shell.settings.singleScreen; }
+bool overlay_swap_screens() { return shell.settings.swapScreens; }
+bool overlay_touch_stretch() { return shell.settings.touchStretch; }
+int overlay_style() { return std::clamp(shell.settings.overlay, 0, 2); }
 bool overlay_auto_zoom() { return shell.settings.autoZoom; }
 int overlay_zoom() {
     const int zoom = shell.settings.zoom;
@@ -772,7 +1252,9 @@ void overlay_load(const char* romPath, const char* saveDir)
         SHA1Final(digest, &context);
         char hex[41];
         for (int i = 0; i < 20; ++i) std::snprintf(hex + 2 * i, 3, "%02x", digest[i]);
-        const char* id = ds_canonical_sha1(hex);
+        // ds_open_cart, as the Linux DS core: a language port in pd_ds_data::ports reads as its US game with the port's
+        // own globals (German White had no companion on Windows: GitLab #5).
+        const char* id = ds_open_cart(hex);
         supported = std::strcmp(id, pd_ds_data::sha1) == 0;
         soulSilver = std::strcmp(id, pd_ds_data::soulSilverSha1) == 0;
         companionGame = ds_companion_game(id);
@@ -790,10 +1272,49 @@ void overlay_load(const char* romPath, const char* saveDir)
         }
     }
     // The desktop's picture can EXPAND and ZOOM (the wide renderer): the companion's SETTINGS gain the app's ASPECT,
-    // ZOOM and AUTO ZOOM IN rows (the Linux DS core doesn't set this and keeps its own list).
+    // ZOOM and AUTO ZOOM IN rows (the Linux DS core doesn't set this and keeps its own list). The melonDS core also has
+    // DS CPU BOOST and the app's native EXP SHARE / AUTO REFILL; it has no battle strip, so those DSperate rows stay out.
     shell.hasExpand = true;
+    shell.hasCpuBoost = true;
+    shell.hasAutoRefill = fieldGame != nullptr;
+    shell.hasExpShare = fieldGame != nullptr;
+    shell.hasBattleStrip = false;
+    shell.hasAutoBattles = false;
+    shell.hasStatusBar = true; // PD_ENV_SET_STATUS_BAR: the Windows host draws the strip itself
+    shell.hasPerf = true;      // FPS / CPU is drawn into this core's frame
+    shell.hasFfAudio = true;   // the audio batch is silenced while the host fast-forwards
+    shell.hasPenSpeed = false; // the mouse is the stylus: there is no D-pad pen cursor to set a speed for
+    shell.hasOneTap = false;   // the battle tab is read-only: no battle touch controls for ONE-TAP MOVES to feed
+    // The desktop's own rows: the host draws SHADERS at the window's pixels, EXPAND's picture pans (LOOK AROUND), the
+    // companion sits in a window or a side panel, and the DS's 3D can run on a GPU renderer (DS RESOLUTION).
+    shell.hasShaders = true;
+    shell.hasLookAround = true;
+    shell.hasCompanionView = true;
+    shell.hasDsResolution = pk_nds_gpu_supported() != 0;
+    shell.hasFlightArea = fly_supported();
+    shell.hasShinyAlert = fieldGame != nullptr && companionGame != DsGame::Unsupported;
+    // ACHIEVEMENT POPUPS / PROGRESS POPUPS: the host's RetroAchievements switches, when its client answers.
+    shell.hasRaPopups = shell_ra_popups(shell.raPopups, false);
     // The field HUD starts on, like the GB / GBA cores and the manual. A DS settings file with hud=0 keeps it off.
+    shell.boxMoveFn = [](int action, int party, int box, int slot, std::string& why) {
+        if (const char* refused = box_move_refused(action, party, box, slot)) {
+            why = refused;
+            return false;
+        }
+        return ds_box_move(ram, ramSize, companionGame, action, party, box, slot, why, &shell.dexArt);
+    };
     shell.init(saveDir ? saveDir : "", 0, true);
+    shell.raPopupsFn = shell_ra_popups;
+    shell.playbackFn = shell_playback;
+    shell_playback(shell.playback, false);
+    shell.settings.gameSpeed = shell.playback.gameSpeed; // GAME SPEED lives in the host's settings too
+    shell.ffFn = shell_ff;
+    shell.appPrefsFn = shell_app_prefs;
+    shell.sync_app_prefs();
+    shell.openUrlFn = shell_open_url;
+    shell.hasLinks = shell_links();
+    shell.soundFn = shell_sound;
+    shell.hasSound = shell_sound(-1);
     shell.set_game(companionGame, soulSilver);
     shell.dexArt = std::move(dexArt);
     pk_ndsm_set_wild_off(shell.settings.wildOff);
@@ -804,7 +1325,8 @@ void overlay_companion_window(bool host, int panelW, int panelH)
 {
     compW = compH = 0;
     int w = 0, h = 0;
-    if (host && pd_companion_size(panelW, panelH, 640, 480, &w, &h)) {
+    // Only for COMPANION VIEW > WINDOW: SIDE PANEL keeps the companion in this core's own frame, beside the game.
+    if (host && shell.companionView == 0 && pd_companion_size(panelW, panelH, 640, 480, &w, &h)) {
         compW = w;
         compH = h;
     }
@@ -838,6 +1360,7 @@ void overlay_front_rows(const pd_front_rows& rows)
 
 void overlay_reset()
 {
+    shinyWildCounted = false;
     companionShown = quickShown = false;
     compTouchWas = compDimHeld = false;
     holdFrames = 0;
@@ -860,7 +1383,9 @@ void overlay_reset()
     hudFocus = -1;
     hudWild = -1;
     repelFull = 0;
+    refillKind = refillPrev = 0;
     frameFieldBits = 0;
+    reset_patches();
 }
 
 bool overlay_open() { return companionShown; }
@@ -884,12 +1409,20 @@ bool overlay_web_panel(std::vector<uint32_t>& pixels, int& w, int& h)
 
 void overlay_web_touch(int x, int y, bool down)
 {
-    if (!companionShown) shell.touch(x, y, down);
+    shell.touch(x, y, down);
 }
 
 bool overlay_touch_screen()
 {
-    return scene.touch && !scene.bottomBlank;
+    return scene.touch && !scene.bottomBlank && !overlay_two_screen_app();
+}
+
+// HeartGold / SoulSilver's summary and the other pages that own both screens (the PC, ...): the app's ONE SCREEN lays
+// them side by side, and so does the core, rather than floating the touch screen over the page behind it (the
+// summary's stats, nature and met place were covered by its moves and party).
+bool overlay_two_screen_app()
+{
+    return ds_dual_screen_app(frameFieldBits);
 }
 
 bool overlay_battle()
@@ -976,9 +1509,9 @@ bool overlay_pointer(int x, int y, bool down)
         }
     } else if (!companionShown && hudHits.n > 0 && viewShown) {
         // The HUD's own pixels take the click (and the touch screen doesn't): its hit boxes are in its own 256x192
-        // space, its picture over the four corners of its box at half size for SMALL and NORMAL (draw_hud's blend).
-        const int pct = shell.settings.hudSize == PD_HUD_LARGE ? 100 : 50;
-        const int bw = hudBoxW * pct / 100, bh = hudBoxH * pct / 100, qw = bw / 2, qh = bh / 2;
+        // space, its picture over the four corners of its box at SIZE's scale (draw_hud's blend).
+        const int pct = pd_hud_pct(shell.settings.hudSize);
+        const int bw = hud_quarter_base() * pct / 100, bh = hudBoxH * pct / 100, qw = bw / 2, qh = bh / 2;
         int hx = -1, hy = -1;
         bool over = bw >= 2 && bh >= 2 && x >= hudBoxX && y >= hudBoxY && x < hudBoxX + hudBoxW &&
                     y < hudBoxY + hudBoxH;
@@ -1011,6 +1544,9 @@ bool overlay_pointer(int x, int y, bool down)
                     if (hx >= at.x && hx < at.x + at.w && hy >= at.y && hy < at.y + at.h) {
                         hudFocus = -1;
                         hud_open_target(at.id);
+                        // The press that opened the window is still down on its next frame, often below the window's
+                        // edge (WILD, BAG): held, so it doesn't count as a press on the dim that closes it (GitLab #6).
+                        if (companionShown) compDimHeld = true;
                         break;
                     }
                 }
@@ -1035,14 +1571,58 @@ void overlay_tick(int fieldBits)
 {
     frameFieldBits = fieldBits;
     if (noticeFrames) --noticeFrames;
+    ds_text_tick();
     update_pc();
     update_fly();
     // Windows has no battle strip, so the game's own command and move panels float in with the rest of its touch
     // screens, as they do with the app's ONE SCREEN layout.
     scene.tick(fieldBits, one_colour(pk_ndsm_top()), one_colour(pk_ndsm_bottom()), true);
     ++tick;
+    // FF MODE > SMART: tell the host when the game waits for the player, so FF runs at 1x there.
+    if (retro_environment_t env = pd_ds_environment()) {
+        bool ffWait = !shell.settings.ffNormal && shell.battle.valid && shell.battle.inBattle;
+        if (!ffWait && !shell.settings.ffNormal && fieldGame) ffWait = !field_free(fieldBits);
+        env(PD_ENV_SET_FF_WAIT, &ffWait);
+    }
+    // DS CPU BOOST is the engine's own setting: it applies to every DS game, companion or not. WILD ENCOUNTERS needs
+    // the field read, so it stays with the game's field.
+    pk_ndsm_set_cpu_boost(shell.cpuBoost);
+    if (fieldGame && companionGame != DsGame::Unsupported)
+        pk_ndsm_set_wild_off(shell.settings.wildOff);
+    // NUZLOCKE follows the run while the companion is closed too: a save / battle read every half second, only while the
+    // run is on. It never writes the game, only its own file beside the save.
+    if (shell.nuzOn && companionGame != DsGame::Unsupported && (tick % 30) == 0) {
+        refresh();
+        shell.nuz_tick(snapshot, shell.battle);
+    }
+    // EXP SHARE's mask and AUTO REFILL's step count are live reads: keep the snapshot fresh for them even when the
+    // companion, the HUD and the quick menu are all closed.
+    const bool autoRead = shell.settings.autoRefill || shell.expShare != 0;
+    if (autoRead && companionGame != DsGame::Unsupported && (tick % 30) == 0) refresh();
     const bool hudUp = shell.settings.hud && scene.hud && !scene.dark && companionGame != DsGame::Unsupported;
-    if ((companionShown || quickShown || hudUp || webOn) && (tick % 12) == 0) refresh();
+    // SHINY ALERT watches the fight even with every panel closed: the battle read is what knows the foe.
+    const bool shinyWatch = shell.settings.shinyAlert && (fieldBits & PK_NDS_FIELD_BATTLE) != 0;
+    const bool battleWatch = (shell.settings.bossRetry || shell.settings.lowHpBeep || shell.settings.lastBall) &&
+                             (fieldBits & PK_NDS_FIELD_BATTLE) != 0;
+    const bool itemWatch = shell.settings.itemPopups && (fieldBits & PK_NDS_FIELD_SCREEN) != 0 &&
+                           (fieldBits & PK_NDS_FIELD_BATTLE) == 0;
+    if ((shinyWatch && (tick % 6) == 0) || (battleWatch && (tick % 12) == 0) ||
+        (itemWatch && (tick % 30) == 0) ||
+        ((companionShown || quickShown || hudUp || webOn) && (tick % 12) == 0)) refresh();
+    // LOW HP BEEP: a short beep while a battle runs and a party member is in the red.
+    if (shell.settings.lowHpBeep && shell.settings.audioEffects && shell.hasSound && shell.soundFn &&
+        shell.battle.valid && shell.battle.inBattle && (tick % 90) == 0) {
+        bool low = false;
+        for (const auto& mon : snapshot.party) if (mon.hp > 0 && mon.maxHp > 0 && mon.hp * 5 <= mon.maxHp) low = true;
+        if (low) shell.soundFn(PD_SOUND_BEEP);
+    }
+    if (fieldGame && companionGame != DsGame::Unsupported) {
+        uint32_t fought = 0;
+        for (size_t i = 0; i < snapshot.party.size() && i < 6; ++i)
+            if (snapshot.party[i].species > 0 && !snapshot.party[i].egg && snapshot.party[i].hp > 0) fought |= 1u << i;
+        pk_ndsm_set_exp_share(shell.expShare, fought);
+        if (autoRead && (tick % 30) == 0) auto_refill();
+    }
     if ((hudUp || webOn) && !snapshot.valid) refresh();
     if (!hudUp) {
         hudFocus = -1;
@@ -1052,23 +1632,24 @@ void overlay_tick(int fieldBits)
 
 bool overlay_compose(std::vector<uint32_t>& frame, int& w, int& h)
 {
+    if (shell.settings.showPerf) perf_tick();
     if (!companionShown && !quickShown) {
         // No overlay: the HUD alone goes over the field, on the top screen's own pixels.
         draw_hud(frame, w, h);
+        if (shell.settings.showPerf) draw_perf(frame, w, h);
         // SAVE STATE / LOAD STATE close the ring: their answer still goes over the game for a moment.
         if (noticeFrames) draw_notice(frame.data(), w, h);
         return false;
     }
     hudNativeOn = false; // the companion or the quick menu has the picture, not the HUD
     const int gameW = w, gameH = h;
-    // The overlay keeps the window's shape. The companion is drawn at the height its layout was built for (341x256, the
-    // Linux DS core's), where the party grid and the tab bar fit; the quick menu has the wider 4:3 it lays its ring out
-    // in. The frontend scales either up to the window. The wide picture is the window's shape at every ZOOM step (the
-    // canvas grows, its aspect stays), so the overlay takes its width from it then; the stacked 256x384 screens aren't
-    // the window's shape and keep the layout's own width.
+    // The quick menu has the wider 4:3 it lays its ring out in. The wide picture is the window's shape at every ZOOM
+    // step (the canvas grows, its aspect stays), so the overlay takes its width from it then; the stacked 256x384
+    // screens aren't the window's shape and keep the layout's own width.
     if (companionShown && compW > 0) {
-        // A window over the game: the frame stays the game's, dimmed (the app's window dims it the same), and the companion
-        // is drawn into a picture of its own for the host to put in the middle of the window.
+        // COMPANION VIEW > WINDOW on a host that shows the companion as a window over the game (overlay_companion_window):
+        // the frame stays the game's, dimmed (the app's window dims it the same), and the companion is drawn into a
+        // picture of its own for the host to put in the middle of the window.
         for (uint32_t& p : frame)
             p = 0xFF000000u | (((p >> 16 & 0xFF) * 115 / 255) << 16) | (((p >> 8 & 0xFF) * 115 / 255) << 8) | ((p & 0xFF) * 115 / 255);
         // The companion PD_COMPANION_PAD inside the window's picture, its backdrop running on under the padding.
@@ -1087,18 +1668,86 @@ bool overlay_compose(std::vector<uint32_t>& frame, int& w, int& h)
         return true;
     }
     const bool windowShaped = (long long) gameW * 10 >= (long long) gameH * 15;
-    const int baseH = companionShown ? 256 : 384;
-    const int baseW = windowShaped ? std::max(companionShown ? 341 : 512, (int) llround((double) baseH * gameW / gameH))
-                                   : (companionShown ? 341 : 512);
-    const int outW = baseW, outH = baseH;
+    // The companion's own canvas, as the Linux DS core's: the largest whole scale of 320x240 that still fits the
+    // frontend's window (426x240 on 1280x720, 533x300 on 1600x900), so a font pixel stays 1/240-1/270 of the window's
+    // height, as the GB / GBA core's companion. A frontend that doesn't name its window gets 341x256 (the Brick's
+    // 1024x768 at 3x). SIDE PANEL keeps the game's canvas and fits the companion beside the game.
+    int canvasW = 341, canvasH = 256;
+    if (companionShown && shell.companionView == 0) {
+        int winW = 0, winH = 0;
+        overlay_window_size(winW, winH);
+        if (winW > 0 && winH > 0) {
+            const int s = std::max(1, std::min(winW / 320, winH / 240));
+            canvasW = std::clamp(winW / s, 320, 640);
+            canvasH = std::clamp(winH / s, 240, 480);
+        }
+    }
+    int outW, outH;
+    if (companionShown && shell.companionView == 0) {
+        // WINDOW: the companion is the whole picture, as the GB / GBA core's companion. The frontend scales it to the
+        // window (an exact whole scale on a 1280x720 or 1920x1080 one), with no game around it to shrink it.
+        outW = canvasW;
+        outH = canvasH;
+    } else {
+        const int baseH = companionShown ? 256 : 384;
+        const int baseW = windowShaped ? std::max(companionShown ? 341 : 512, (int) llround((double) baseH * gameW / gameH))
+                                       : (companionShown ? 341 : 512);
+        outW = baseW;
+        outH = baseH;
+    }
     std::vector<uint32_t> picture;
     picture.swap(frame);   // the game's frame (frame is empty now)
 
     frame.assign((size_t) outW * outH, 0xFF000000u);
     if (companionShown) {
-        pd_canvas c;
-        pd_canvas_init(&c, outW, outH, frame.data());
-        shell.draw(&c, snapshot, companionGame != DsGame::Unsupported, map, icons);
+        // COMPANION VIEW: WINDOW is the companion across the whole window (the picture is only the companion, as the GB /
+        // GBA core's is); SIDE PANEL keeps the game on the left and docks the companion on the right.
+        auto blit_fit = [](std::vector<uint32_t>& to, int tw, int th, int x0, int y0, int boxW, int boxH,
+                           const std::vector<uint32_t>& from, int fw, int fh) {
+            if (boxW <= 0 || boxH <= 0 || fw <= 0 || fh <= 0) return;
+            const double s = std::min((double) boxW / fw, (double) boxH / fh);
+            const int dw = std::max(1, (int) llround(fw * s)), dh = std::max(1, (int) llround(fh * s));
+            const int dx = x0 + (boxW - dw) / 2, dy = y0 + (boxH - dh) / 2;
+            for (int y = 0; y < dh; ++y) {
+                const int dy2 = dy + y;
+                if (dy2 < 0 || dy2 >= th) continue;
+                const int sy = std::min(fh - 1, y * fh / dh);
+                for (int x = 0; x < dw; ++x) {
+                    const int dx2 = dx + x;
+                    if (dx2 < 0 || dx2 >= tw) continue;
+                    to[(size_t) dy2 * tw + dx2] = from[(size_t) sy * fw + std::min(fw - 1, x * fw / dw)];
+                }
+            }
+        };
+        static std::vector<uint32_t> companionCanvas;
+        // LIGHT COMPANION: draw every other frame; the panel keeps the last picture between them.
+        static unsigned lightDrawn;
+        const bool lightSkip = shell.settings.lightCompanion && lightDrawn && tick - lightDrawn < 2 &&
+                               companionCanvas.size() == (size_t) canvasW * canvasH;
+        if (!lightSkip) {
+            companionCanvas.assign((size_t) canvasW * canvasH, 0xFF000000u);
+            pd_canvas c;
+            pd_canvas_init(&c, canvasW, canvasH, companionCanvas.data());
+            shell.draw(&c, snapshot, companionGame != DsGame::Unsupported, map, icons);
+            lightDrawn = tick;
+        }
+        if (shell.companionView != 0) {
+            cover(picture, gameW, gameH, frame, outW, outH);
+            const int panelW = std::clamp(outW * 42 / 100, 160, std::max(160, outW - 120));
+            const int px = outW - panelW;
+            for (int y = 0; y < outH; ++y)
+                for (int x = px; x < outW; ++x) frame[(size_t) y * outW + x] = 0xFF15181Eu;
+            for (int x = px; x < outW; ++x) {
+                frame[x] = 0xFFF8F8F8u;
+                frame[(size_t) (outH - 1) * outW + x] = 0xFFF8F8F8u;
+            }
+            for (int y = 0; y < outH; ++y) frame[(size_t) y * outW + px] = 0xFFF8F8F8u;
+            blit_fit(frame, outW, outH, px + 6, 6, panelW - 12, outH - 12, companionCanvas, canvasW, canvasH);
+        } else {
+            // The companion's canvas is the picture: no frame around it and no scaling here (the frontend's is the exact
+            // whole one), so every row and hit box sits where the shell drew it.
+            std::copy(companionCanvas.begin(), companionCanvas.end(), frame.begin());
+        }
         w = outW;
         h = outH;
         return true;
@@ -1153,6 +1802,12 @@ unsigned overlay_keys(unsigned pressed, unsigned heldKeys)
 {
     // L3 (the desktop's QUICK MENU button): a press opens the ring, another closes it. L2 keeps its tap for the
     // companion and hold for the quick menu.
+    // R3 (the web page's ZOOM button, and a controller's stick click): the next EXPAND step. A core without ZOOM
+    // steps ignores it.
+    if (hit(pressed, RETRO_DEVICE_ID_JOYPAD_R3)) {
+        shell.zoom_next();
+        return 1u << RETRO_DEVICE_ID_JOYPAD_R3;
+    }
     if (hit(pressed, RETRO_DEVICE_ID_JOYPAD_L3)) {
         if (quickShown) {
             quickShown = false;

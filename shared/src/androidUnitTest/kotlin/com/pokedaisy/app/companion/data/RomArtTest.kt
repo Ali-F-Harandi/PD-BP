@@ -218,7 +218,9 @@ class RomArtTest {
         assumeTrue(rom != null)
         val first = RomArt.extractTo(rom!!, dir.toOkioPath())
         val raw = RomArt.raw(RomArt.find(rom))
-        assertEquals(FIRERED.keys + raw.keys, first.toSet())
+        // The battle's twelve ball sprites come along (Gen3BallArt: FireRed's table too, the HUD's balls in Ruby / Sapphire).
+        assertEquals(12, Gen3BallArt.images(rom).size)
+        assertEquals(FIRERED.keys + raw.keys + Gen3BallArt.OUTPUTS, first.toSet())
         assertTrue(first.filter { it.endsWith(".png") }.all { File(dir, it).readBytes().copyOfRange(1, 4).contentEquals("PNG".toByteArray()) })
         // The trainer card's blobs are kept as they decode.
         raw.forEach { (path, bytes) -> assertTrue(path, File(dir, path).readBytes().contentEquals(bytes)) }

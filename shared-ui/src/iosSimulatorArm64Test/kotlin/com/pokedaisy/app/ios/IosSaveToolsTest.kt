@@ -621,6 +621,31 @@ class IosSaveToolsTest {
         assertNull(settings.hotkeyBadge(Hotkeys.Action.SAVE_STATE))
     }
 
+    /** Rows iOS only just shows, and its new SOFT RESET tile, are NEW on iOS's own ids, not the shared ones that ran out. */
+    @Test fun newlyShownRowsAndSoftResetGetIosNewTags() {
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val old = now - 30L * 24 * 60 * 60 * 1000L
+        val fresh = setOf(NewFeatures.IOS_SHOWN_SETTINGS, NewFeatures.IOS_QUICK_SOFT_RESET)
+        fresh.forEach { assertTrue(it in NewFeatures.ALL, "missing $it in NewFeatures.ALL") }
+        NewFeatures.init(NewFeatures.ALL.filter { it !in fresh }.associateWith { old }, save = {}, now = now)
+        assertFalse(NewFeatures.isNew(NewFeatures.DISCORD, now = now))
+
+        val settings = IosCompanionSettings(
+            romPath = null, romCode = null, game = null,
+            onClose = {}, onRestart = {}, onDisableResume = { true },
+            onEditTouch = {}, readTouchStage = { null }, nds = false,
+        )
+        listOf(
+            com.pokedaisy.app.companion.SharedSetting.WILD_PIN, com.pokedaisy.app.companion.SharedSetting.TWEAKS,
+            com.pokedaisy.app.companion.SharedSetting.DISCORD, com.pokedaisy.app.companion.SharedSetting.ACHIEVEMENT_POPUPS,
+        ).forEach { assertEquals(NewFeatures.NEW_TAG, settings.rowBadge(it), "$it") }
+        assertNull(settings.rowBadge(com.pokedaisy.app.companion.SharedSetting.CLICK_SOUND))
+        assertEquals(NewFeatures.NEW_TAG, settings.quickActionBadge(com.pokedaisy.app.companion.QuickAction.SOFT_RESET))
+        assertNull(settings.quickActionBadge(com.pokedaisy.app.companion.QuickAction.PC))
+        assertEquals(NewFeatures.NEW_TAG, settings.quickMenuBadge)
+        assertTrue(com.pokedaisy.app.companion.QuickAction.SOFT_RESET in settings.quickMenuSupportedActions)
+    }
+
     // ---- Test Workspace & Synthetic ROM / Save Builders ----
 
     private inner class Workspace(val nonce: String) {

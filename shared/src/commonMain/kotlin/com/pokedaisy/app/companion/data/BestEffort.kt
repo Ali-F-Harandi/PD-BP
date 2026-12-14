@@ -39,11 +39,16 @@ object BestEffort {
     /** ROM-side pieces checked against the ROM; the RAM side (party, bag, map, battle) comes with the config. */
     enum class Part { DEX, GUIDE, ITEM_TEXT, MON_ICONS, ITEM_ICONS }
 
-    class Match(val candidate: Candidate, val full: Boolean, val off: Set<Part>, val score: Int) {
-        /** The config to read with: [off] parts dropped (a partial match gets no trainer card either). */
+    class Match(
+        val candidate: Candidate, val full: Boolean, val off: Set<Part>, val score: Int,
+        /** A rebuild of the candidate's game: its RAM globals where this ROM has them ([EngineSites], [movedTo]); null = the candidate's own. */
+        val moved: Map<String, Long>? = null,
+    ) {
+        /** The config to read with: [moved] globals in place, [off] parts dropped (a partial match gets no trainer card either). */
         val config: NativeConfig get() {
-            if (full) return candidate.cfg
-            var c = candidate.cfg
+            val base = moved?.let { candidate.cfg.movedTo(it) } ?: candidate.cfg
+            if (full && moved == null) return base
+            var c = base
             if (Part.DEX in off) c = c.copy(pokedex = null)
             if (Part.GUIDE in off) c = c.copy(guideTables = null, enemyParty = 0)
             if (Part.ITEM_TEXT in off) c = c.copy(itemDescs = null)
@@ -60,16 +65,24 @@ object BestEffort {
      * current map) the ROM confirms - at their very ids in its own tables where those were found,
      * else anywhere - null without a party.
      */
-    class Fit(val candidate: Candidate, val off: Set<Part>, val text: TextFit, val party: Int?, val shown: Int?, val shownOf: Int?) {
+    class Fit(
+        val candidate: Candidate, val off: Set<Part>, val text: TextFit, val party: Int?, val shown: Int?, val shownOf: Int?,
+        /** Read as the candidate's game rebuilt, with these globals ([Match.moved]). */
+        val moved: Map<String, Long>? = null,
+    ) {
         /** Its names are this ROM's: species at their own ids, the ROM's species (nearly) all its own
          * and no more past its last, and map sections the ROM knows (or read from it). */
         val namesHold get() = text.speciesHold && (text.coversBy.firstOrNull() ?: 0.0) >= SPECIES_COVERS_MIN &&
             (candidate.mapFromRom || text.map != null || (text.mapInRom ?: 0.0) >= MAP_IN_ROM_MIN)
         /** What it shows checks out: at most one in ten names unconfirmed (one, for fewer than 10). */
         val shownHolds get() = shown != null && shownOf != null && shownOf > 0 && shownOf - shown <= maxOf(1, shownOf / 10)
-        val sure get() = party != null && namesHold && shownHolds
-        fun match() = Match(candidate, off.isEmpty(), off, party ?: 0)
-        override fun toString() = "${candidate.id} party=$party shown=$shown/$shownOf off=$off $text"
+        /** Moved onto the ROM, it's still this game only when the ROM holds (nearly) all of its own names and it knows
+         * (nearly) all of the ROM's, table by table: any config of the engine reads a party once moved, and another game's
+         * would bring its own map, look and guide along (Imperium read as RecordKeepers: both Hoenn, the same species). */
+        val ownGame get() = moved == null || (text.inRom >= MOVED_IN_ROM_MIN && text.covers >= MOVED_COVERS_MIN)
+        val sure get() = party != null && namesHold && shownHolds && ownGame
+        fun match() = Match(candidate, off.isEmpty() && moved == null, off, party ?: 0, moved)
+        override fun toString() = "${candidate.id}${if (moved != null) " (moved)" else ""} party=$party shown=$shown/$shownOf off=$off $text"
     }
 
     /**
@@ -88,11 +101,14 @@ object BestEffort {
         /** [a] is surely the game rather than [b]: more of its address-checked parts hold (this very
          * build), or as many and clearly more of its own names in the ROM (an edit of a base game reads
          * as the base game too, but the base game's names aren't all there). */
-        private fun beats(a: Fit, b: Fit) = a.off.size < b.off.size ||
-            (a.off.size == b.off.size && a.text.inRom >= b.text.inRom + IN_ROM_MARGIN)
+        private fun beats(a: Fit, b: Fit) = when {
+            // A config that reads the ROM as it is beats one that had to be moved onto it, never the other way.
+            (a.moved == null) != (b.moved == null) -> a.moved == null
+            else -> a.off.size < b.off.size || (a.off.size == b.off.size && a.text.inRom >= b.text.inRom + IN_ROM_MARGIN)
+        }
         val guess: Fit? get() {
             if (sawParty) return null
-            val likely = fits.filter { it.namesHold && (it.candidate.mapFromRom || it.text.map != null) }
+            val likely = fits.filter { it.namesHold && it.ownGame && (it.candidate.mapFromRom || it.text.map != null) }
             return likely.firstOrNull()?.takeIf { f -> likely.all { it.candidate.kind == f.candidate.kind } }
         }
         /** Why there's nothing to use: no party to read yet, or none reads as a known game. */
@@ -107,6 +123,10 @@ object BestEffort {
 
     /** How much more of its own names in the ROM a config needs to beat an equally good other game's. */
     const val IN_ROM_MARGIN = 0.15
+    /** A config moved onto a rebuild ([Fit.moved]) is that game's when the ROM holds this share of its names, table by table. */
+    const val MOVED_IN_ROM_MIN = 0.95
+    /** ... and the config knows this share of the names the ROM has, table by table. */
+    const val MOVED_COVERS_MIN = 0.85
     /** A config's species table must put this share of its names at their own ids in the ROM's. */
     const val SPECIES_AGREES_MIN = 0.95
     /** A config must know this share of the species names the ROM has (a smaller game's can't). */
@@ -151,6 +171,10 @@ object BestEffort {
             Candidate("RECHARGED_YELLOW_V1_9_0", GameKind.RECHARGED_YELLOW, NATIVE_RECHARGED_YELLOW_V1_9_0, FIRERED, "Pokémon Recharged Yellow v1.9.0"),
             Candidate("RECHARGED_YELLOW_V1_9_4", GameKind.RECHARGED_YELLOW, NATIVE_RECHARGED_YELLOW_V1_9_4, FIRERED, "Pokémon Recharged Yellow v1.9.4"),
             Candidate("RECHARGED_YELLOW_V1_9_7", GameKind.RECHARGED_YELLOW, NATIVE_RECHARGED_YELLOW_V1_9_7, FIRERED, "Pokémon Recharged Yellow v1.9.7"),
+            Candidate("GEN3_EVOLVED", GameKind.GEN3_EVOLVED, NATIVE_GEN3_EVOLVED, FIRERED, "Pokémon Generation 3 Evolved v1.0.22"),
+            Candidate("GEN3_EVOLVED_V1_0_17", GameKind.GEN3_EVOLVED, NATIVE_GEN3_EVOLVED_V1_0_17, FIRERED, "Pokémon Generation 3 Evolved v1.0.17"),
+            Candidate("GEN3_EVOLVED_V1_0_26", GameKind.GEN3_EVOLVED, NATIVE_GEN3_EVOLVED_V1_0_26, FIRERED, "Pokémon Generation 3 Evolved v1.0.26"),
+            Candidate("GEN3_EVOLVED_V1_0_0", GameKind.GEN3_EVOLVED, NATIVE_GEN3_EVOLVED_V1_0_0, FIRERED, "Pokémon Generation 3 Evolved v1.0.0"),
             Candidate("EMERALD", GameKind.EMERALD, NATIVE_EMERALD_RETAIL, EMERALD, "Pokémon Emerald"),
             Candidate("EMERALD_ES", GameKind.EMERALD, NATIVE_EMERALD_ES, EMERALD, "Pokémon Esmeralda"),
             Candidate("EMERALD_DE", GameKind.EMERALD, NATIVE_EMERALD_DE, EMERALD, "Pokémon Smaragd"),
@@ -183,6 +207,11 @@ object BestEffort {
             Candidate("MARIOMON_V1_3", GameKind.MARIOMON, NATIVE_MARIOMON_V1_3, EMERALD, "Super Mariomon v1.3"),
             Candidate("MARIOMON_V1_2_2", GameKind.MARIOMON, NATIVE_MARIOMON_V1_2_2, EMERALD, "Super Mariomon v1.2.2"),
             Candidate("MARIOMON_V1_2_1", GameKind.MARIOMON, NATIVE_MARIOMON_V1_2_1, EMERALD, "Super Mariomon v1.2.1"),
+            Candidate("HNS_LEGENDS", GameKind.HNS_LEGENDS, NATIVE_HNS_LEGENDS, EMERALD, "Pokémon Heart and Soul Legends M9"),
+            Candidate("HNS_LEGENDS_M8_1B", GameKind.HNS_LEGENDS, NATIVE_HNS_LEGENDS_M8_1B, EMERALD, "Pokémon Heart and Soul Legends M8"),
+            Candidate("CERULEUM", GameKind.CERULEUM, NATIVE_CERULEUM, EMERALD, "Pokémon Ceruleum"),
+            Candidate("CERULEUM_ALT", GameKind.CERULEUM, NATIVE_CERULEUM_ALT, EMERALD, "Pokémon Ceruleum"),
+            Candidate("RECORDKEEPERS", GameKind.RECORDKEEPERS, NATIVE_RECORDKEEPERS, EMERALD, "Pokémon RecordKeepers"),
             Candidate("RUBY", GameKind.EMERALD, NATIVE_RUBY, RUBY_SAPPHIRE, "Pokémon Ruby"),
             Candidate("SAPPHIRE", GameKind.EMERALD, NATIVE_SAPPHIRE, RUBY_SAPPHIRE, "Pokémon Sapphire"),
         )
@@ -217,9 +246,13 @@ object BestEffort {
         override fun toString() = "inRom=${inRom.fixed(2)} covers=${coversBy.map { it?.fixed(2) }} map=${mapInRom?.fixed(2)} sp=$species mv=$moves it=$items ms=$map more=$moreSpecies"
     }
 
-    /** [names] answers single names, [of] each config's [TextFit]. */
-    class RomText(val names: RomNames, private val fits: Map<String, TextFit>) {
+    /** [names] answers single names, [of] each config's [TextFit]; [globals]: where the ROM's own code says its RAM
+     * globals are ([EngineSites]), by NativeConfig field name. */
+    class RomText(val names: RomNames, private val fits: Map<String, TextFit>, val globals: Map<String, Long> = emptyMap()) {
         fun of(c: Candidate) = fits[c.id] ?: TextFit(emptyList(), 0.0, null, null, null, null, null, false)
+        /** [c]'s config for this ROM when the ROM is a rebuild of its game ([movedTo]), with the globals it took; else null. */
+        fun moved(c: Candidate): Pair<NativeConfig, Map<String, Long>>? =
+            if (globals.isEmpty()) null else c.cfg.movedTo(globals)?.let { it to globals }
     }
 
     /**
@@ -270,7 +303,10 @@ object BestEffort {
             } >= 3
             fits[c.id] = TextFit(covers, inRom, map, sp, mv, it, ms, more)
         }
-        return RomText(names, fits)
+        val globals = runCatching {
+            EngineSites.find(size) { off, len -> reader.readCoreMemory(0x08000000L + off, len) }.mapValues { it.value.address }
+        }.getOrDefault(emptyMap())
+        return RomText(names, fits, globals)
     }
 
     private const val TABLES = 4
@@ -297,7 +333,7 @@ object BestEffort {
         val fits = try {
             tries.map { c ->
                 Globals.set(c)
-                runCatching { fit(reader, c, size, text) }.getOrElse { Fit(c, Part.entries.toSet(), text.of(c), null, null, null) }
+                runCatching { fit(reader, c, size, text) }.getOrElse { Fit(c, Part.entries.toSet(), text.of(c), null, null, null, text.moved(c)?.second) }
             }
         } finally {
             Globals.restore(saved)
@@ -306,6 +342,8 @@ object BestEffort {
         val ranked = fits.sortedWith(
             compareByDescending<Fit> { it.sure }
                 .thenByDescending { it.party != null && it.namesHold }
+                // Read as it is before read as a rebuild ([Fit.moved]: any config of the engine reads a party once moved).
+                .thenBy { it.party != null && it.moved != null }
                 // Among those, the address-checked parts holding say "this very build".
                 .thenBy { if (it.party != null && it.namesHold) it.off.size else 0 }
                 // A party read whose every shown name the ROM confirms beats name shares alone: Recharged
@@ -329,7 +367,7 @@ object BestEffort {
         val saved = Globals.save()
         try {
             Globals.set(c)
-            val t = readParty(reader, c) ?: return "no party"
+            val t = readParty(reader, text.moved(c)?.first ?: c.cfg) ?: return "no party"
             val tf = text.of(c)
             val mons = t.party.take(t.partyCount).filter { !it.isEgg }
             val miss = shownCheck(reader, c, t, tf, text.names, size)
@@ -366,7 +404,9 @@ object BestEffort {
     }
 
     private fun fit(reader: MemoryReader, c: Candidate, size: Long, text: RomText): Fit {
-        val t = runCatching { readParty(reader, c) }.getOrNull()
+        // A rebuild of this candidate's game (the ROM's code loads its globals elsewhere) is read where they are now.
+        val moved = text.moved(c)
+        val t = runCatching { readParty(reader, moved?.first ?: c.cfg) }.getOrNull()
         val species = t?.party?.take(t.partyCount)?.filter { !it.isEgg }?.map { it.species }.orEmpty().ifEmpty { listOf(1, 4, 7, 25) }
         val items = t?.items?.map { it.itemId }?.filter { it > 0 }?.take(20).orEmpty() + listOf(1, 2, 3, 4)
 
@@ -381,13 +421,13 @@ object BestEffort {
         part(Part.ITEM_ICONS, c.cfg.itemIconTable != 0L) { items.distinct().all { itemIconHolds(reader, c.cfg.iconTables, it, size) } }
 
         val tf = text.of(c)
-        if (t == null) return Fit(c, off, tf, null, null, null)
+        if (t == null) return Fit(c, off, tf, null, null, null, moved?.second)
         var score = t.partyCount * 10
         t.money?.let { if (it in 0..c.cfg.maxMoney) score += 2 }
         if (t.items.isNotEmpty() && t.items.all { it.itemId > 0 && it.quantity in 1..999 }) score += 3
         score += 4 * (Part.entries.count { it !in off })
         val (good, of) = shownCheck(reader, c, t, tf, text.names, size)
-        return Fit(c, off, tf, score, good, of)
+        return Fit(c, off, tf, score, good, of, moved?.second)
     }
 
     /**
@@ -413,9 +453,9 @@ object BestEffort {
     }
 
     /** The real party read through [c] (1-6 plausible Pokémon), or null. */
-    private fun readParty(reader: MemoryReader, c: Candidate): Telemetry? {
+    private fun readParty(reader: MemoryReader, cfg: NativeConfig): Telemetry? {
         resetNativeBagCache()
-        val t = readNativeTelemetry(reader, c.cfg)
+        val t = readNativeTelemetry(reader, cfg)
         val n = t.partyCount
         if (n !in 1..PARTY_SIZE || t.party.size < n) return null
         val mons = t.party.take(n)
@@ -555,7 +595,7 @@ class BestEffortSharing(val appVersion: String, val send: (BestEffortReport) -> 
 
 /**
  * What best effort found for each ROM, by the ROM's SHA-1 (an archive: the ROM inside):
- * `<sha1>\t<candidate id>\t<FULL|PARTIAL>\t<parts off, comma-separated>\t<source>\t<1 = verified>`
+ * `<sha1>\t<candidate id>\t<FULL|PARTIAL>\t<parts off, comma-separated>\t<source>\t<1 = verified>\t<moved globals>`
  * in `filesDir/best-effort.tsv`. A 4-column row predates [Source]: AUTO, not verified, so the
  * stricter checks look at it again. [dir] is set by the activities before anything reads it.
  */
@@ -566,7 +606,11 @@ object BestEffortStore {
     enum class Source { AUTO, PICKED, NONE }
 
     /** [verified]: a party read through it and the names held, or the player kept it over a doubt. */
-    class Entry(val sha1: String, val id: String, val full: Boolean, val off: Set<BestEffort.Part>, val source: Source = Source.AUTO, val verified: Boolean = true)
+    class Entry(
+        val sha1: String, val id: String, val full: Boolean, val off: Set<BestEffort.Part>, val source: Source = Source.AUTO, val verified: Boolean = true,
+        /** [BestEffort.Match.moved], the row's 7th column (`name=hex;...`). */
+        val moved: Map<String, Long>? = null,
+    )
 
     @Volatile var dir: Path? = null
     /** Called (any thread) after [save] / [decline] / [forget] with the SHA-1 changed: the library's verdict cache drops it.
@@ -583,7 +627,11 @@ object BestEffortStore {
                 val source = p.getOrNull(4)?.let { n -> Source.entries.firstOrNull { it.name == n } } ?: Source.AUTO
                 if (source != Source.NONE && BestEffort.candidate(p[1]) == null) return@mapNotNull null
                 val off = p.getOrNull(3).orEmpty().split(',').mapNotNull { n -> BestEffort.Part.entries.firstOrNull { it.name == n } }.toSet()
-                p[0] to Entry(p[0], p[1], p[2] == "FULL", off, source, verified = p.size >= 6 && p[5] == "1")
+                val moved = p.getOrNull(6).orEmpty().split(';').mapNotNull { e ->
+                    val v = e.substringAfter('=', "").toLongOrNull(16) ?: return@mapNotNull null
+                    e.substringBefore('=').takeIf { it in EngineSites.globals }?.let { it to v }
+                }.toMap().ifEmpty { null }
+                p[0] to Entry(p[0], p[1], p[2] == "FULL", off, source, verified = p.size >= 6 && p[5] == "1", moved = moved)
             }.toMap()
         }
     }.getOrDefault(emptyMap())
@@ -598,7 +646,7 @@ object BestEffortStore {
 
     fun save(sha1: String, m: BestEffort.Match, source: Source = Source.AUTO, verified: Boolean = true) {
         val k = sha1.lowercase()
-        synchronized(lock) { write(rows() + (k to Entry(k, m.candidate.id, m.full, m.off, source, verified))) }
+        synchronized(lock) { write(rows() + (k to Entry(k, m.candidate.id, m.full, m.off, source, verified, m.moved))) }
         onChanged?.invoke(sha1)
     }
 
@@ -618,12 +666,13 @@ object BestEffortStore {
         val f = file() ?: return
         runCatching {
             f.writeTextAtomically(entries.values.joinToString("") { e ->
-                "${e.sha1}\t${e.id}\t${if (e.full) "FULL" else "PARTIAL"}\t${e.off.joinToString(",") { it.name }}\t${e.source.name}\t${if (e.verified) 1 else 0}\n"
+                "${e.sha1}\t${e.id}\t${if (e.full) "FULL" else "PARTIAL"}\t${e.off.joinToString(",") { it.name }}\t${e.source.name}\t${if (e.verified) 1 else 0}" +
+                    "\t${e.moved.orEmpty().entries.joinToString(";") { "${it.key}=${it.value.toString(16)}" }}\n"
             })
         }
     }
 
     /** [entry]'s config as a [BestEffort.Match] would read with it. */
     fun matchOf(entry: Entry): BestEffort.Match? =
-        BestEffort.candidate(entry.id)?.let { BestEffort.Match(it, entry.full, entry.off, 0) }
+        BestEffort.candidate(entry.id)?.let { BestEffort.Match(it, entry.full, entry.off, 0, entry.moved) }
 }

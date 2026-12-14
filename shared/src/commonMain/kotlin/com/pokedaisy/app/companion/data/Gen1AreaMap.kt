@@ -38,7 +38,8 @@ object Gen1AreaMap {
      * 0x03:423D, Green 0x1BCB / 0x03:4883. */
     private fun layoutFor(kind: GameKind): Layout? = when (kind) {
         GameKind.YELLOW -> Layout(off(0x3F, 0x41F2), off(0x3F, 0x43E4))
-        GameKind.RED, GameKind.BLUE -> Layout(0x01AE, off(0x03, 0x423D))
+        // Shin Pokémon Red: its bank 0 a byte shorter before the table.
+        GameKind.RED, GameKind.BLUE -> Layout(if (gen1Shin) 0x01AD else 0x01AE, off(0x03, 0x423D))
         GameKind.GREEN_JP -> Layout(0x1BCB, off(0x03, 0x4883))
         else -> null
     }

@@ -20,7 +20,7 @@ class N3dsImage(val file: File) : Closeable {
     val ncsd: ByteArray
     val ncchAt: Long
     val ncch: ByteArray
-    val titleId: Long get() = le64(ncsd, 0x108)
+    val titleId: Long get() = if (ncsd.isEmpty()) le64(ncch, 0x118) else le64(ncsd, 0x108)
     val programId: Long get() = le64(ncch, 0x118)
     val decrypted: Boolean get() = (ncch[0x18F].toInt() and 0x04) != 0
 
@@ -50,10 +50,12 @@ class N3dsImage(val file: File) : Closeable {
         try {
             val head = ByteArray(0x200)
             raf.readFully(head)
-            if (String(head, 0x100, 4, Charsets.US_ASCII) != "NCSD") throw NotACart("no NCSD header")
-            ncchAt = u32(head, 0x120) * UNIT
-            if (ncchAt < 0x200 || ncchAt > MAX_HEADER) throw NotACart("first partition out of place")
-            ncsd = read(0, ncchAt.toInt())
+            // A `.cxi`: the game's NCCH alone, from the file's start (no NCSD before it: [ncsd] empty).
+            val bare = String(head, 0x100, 4, Charsets.US_ASCII) == "NCCH"
+            if (!bare && String(head, 0x100, 4, Charsets.US_ASCII) != "NCSD") throw NotACart("no NCSD header")
+            ncchAt = if (bare) 0L else u32(head, 0x120) * UNIT
+            if (!bare && (ncchAt < 0x200 || ncchAt > MAX_HEADER)) throw NotACart("first partition out of place")
+            ncsd = if (bare) ByteArray(0) else read(0, ncchAt.toInt())
             ncch = read(ncchAt, 0x200)
             if (String(ncch, 0x100, 4, Charsets.US_ASCII) != "NCCH") throw NotACart("no NCCH header")
             if (!decrypted) {

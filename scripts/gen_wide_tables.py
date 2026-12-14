@@ -153,6 +153,33 @@ HACKS = [
     dict(name="GS Chronicles v2.7.6", sha1="25f8840ecb58e584edf18ffde35f845e94f3f17c", family="FR", mapped=True,
          save="gs_chronicles", boot_file="gs_chronicles.txt", script_ram=0x0203F400,
          a=dict(MAP_GROUPS=0x083526A8, PRIMARY_OVERRIDE=512, **cfru(0x081C68F4, 0x09D0C80C), **CFRU_FLAGS)),
+    # Azoth Beta 33 (English): CFRU on FireRed rev 0, its own new game's save; gMapGroups repointed (FireRed's groups kept,
+    # its own appended: found through the current map's header). Far-off people not drawn (its graphics lookup not mapped).
+    dict(name="Azoth Beta 33", sha1="bc9abacb849d622ef7d7692c55bcc2b08140a0ad", family="FR", mapped=True,
+         save="azoth", boot_file="azoth.txt",
+         a=dict(MAP_GROUPS=0x08B3B100, OBJ_GFX_INFO=0, OBJ_PALETTES=0, OBJ_FACING=0, ELEVATION_PRIO=0, **CFRU_FLAGS)),
+    # Super Dark Worship v2.0.3 (English): CFRU on FireRed rev 0 edited in place, its own new game's save; gMapGroups at
+    # rev 0's address (rewritten in place: the AREA map scan's). Far-off people not drawn (its graphics lookup not mapped).
+    dict(name="Super Dark Worship v2.0.3", sha1="dcbeb6ca23a566b8ebff7979acfbe49fc2182355", family="FR", mapped=True,
+         save="super_dark_worship", boot_file="super_dark_worship.txt",
+         a=dict(MAP_GROUPS=0x083526A8, OBJ_GFX_INFO=0, OBJ_PALETTES=0, OBJ_FACING=0, ELEVATION_PRIO=0, **CFRU_FLAGS)),
+    # Rhythm v1.4.0 / v1.6.0: CFRU on FireRed rev 0, its own new game's save (v1.6.0 boots v1.4.0's); gMapGroups at rev 0's
+    # address with its own groups appended. Oops All Eevees v1.3.2: CFRU on rev 0 edited in place, gMapGroups rev 0's. Far-off
+    # people not drawn (their graphics lookups not mapped).
+    dict(name="Rhythm v1.4.0", sha1="b0d6b91356ee4d4c8f8c70020fe0352c391a12e2", family="FR", mapped=True,
+         save="rhythm", boot_file="rhythm.txt",
+         a=dict(MAP_GROUPS=0x083526A8, OBJ_GFX_INFO=0, OBJ_PALETTES=0, OBJ_FACING=0, ELEVATION_PRIO=0, **CFRU_FLAGS)),
+    dict(name="Rhythm v1.6.0", sha1="6df2b5dcf6bcea936c643929146b336246c4a210", family="FR", mapped=True,
+         save="rhythm_v1_6_0", boot_file="rhythm_v1_6_0.txt",
+         a=dict(MAP_GROUPS=0x083526A8, OBJ_GFX_INFO=0, OBJ_PALETTES=0, OBJ_FACING=0, ELEVATION_PRIO=0, **CFRU_FLAGS)),
+    dict(name="Oops All Eevees v1.3.2", sha1="4234507f92101a322aa5c0518a6aa1f1fe807832", family="FR", mapped=True,
+         save="oops_all_eevees", boot_file="oops_all_eevees.txt",
+         a=dict(MAP_GROUPS=0x083526A8, OBJ_GFX_INFO=0, OBJ_PALETTES=0, OBJ_FACING=0, ELEVATION_PRIO=0, **CFRU_FLAGS)),
+    # FireRed & LeafGreen+ v1.5.1: an agbcc pokefirered fork (rev 0's code, moved), its own new game's save: mapped through
+    # rev 0's literal pools like a retail port; sSpriteOrder (no pool word) by find_wide_addrs.py.
+    dict(name="FireRed & LeafGreen+ v1.5.1", sha1="c34a4401f2fe86c515fc6d9a6d231224a98f55d5", family="FR", mapped=True,
+         save="frlg_plus", boot_file="frlg_plus.txt", script=0x0806D0C4, script_ram=0x0203F400,
+         a=dict(SPRITE_ORDER=0x02021780)),
     dict(name="Ultra Violet v1.22", sha1="3b6c51d8fb6b513bdd01b7bda3ed8965bc985d58", family="FR", mapped=True,
          save="ultra_violet", a=dict(MAP_GROUPS=0x0872AF04, OBJ_GFX_INFO=0x08741100)),
     # FireRed Rocket Edition and Ash Gray: FireRed rev 0 edited in place, booted with retail FireRed's save (their own
@@ -215,6 +242,16 @@ HACKS = [
              OBJ_GFX_INFO=0x085353B0, OBJ_PALETTES=0x0853C4B4, OBJ_FACING=0x0853535D, ELEVATION_PRIO=0x0853F004,
              SPRITE_PAL_TAGS=0x03000CF0, OBJ_GFX_VAR_FROM=301, OBJ_GFX_COUNT=300, TEMPLATE_KIND_AT=1,
              SB1_OFFSETS=0xDD8 | 0x1510 << 16)),
+    # Pisces v1.5.4: an agbcc build of an older pokeemerald-expansion (Super Mariomon's shape), its own new game's save; RAM
+    # by find_wide_addrs.py (gMain and the save pointers moved from retail's), triple-layer metatiles (24 bytes, as
+    # Lazarus), gMapGroups its one code reference. Far-off
+    # people not drawn (its SaveBlock1 grew: the templates at 0x16FC, its flags / vars not proven).
+    dict(name="Pisces v1.5.4", sha1="31ba55bedc00addf7104debf0e47ca29a6483fd7", family="EM", mapped=True, save="pisces",
+         boot_file="pisces.txt", script=0x080E6378, script_ram=0x0203F400,
+         a=dict(VMAP=0x030048E0, MAP_HEADER=0x02038798, MAP_GROUPS=0x0879B400, SAVE_BLOCK1_PTR=0x030048AC,
+                CAMERA_OFFSET=0x03000E20, OBJECT_EVENTS=0x020387D0, SPRITES=0x02020630, COORD_OFFSET=0x02021B3C,
+                COORD_OFFSET_Y=0x02021B3E, SPRITE_ORDER=0x02021774, GMAIN=0x03002920, METATILE_SIZE=24,
+                OBJ_GFX_INFO=0, OBJ_PALETTES=0, OBJ_FACING=0, ELEVATION_PRIO=0)),
     # R.O.W.E.: Emerald's code (mapped), its own maps - 12-bit metatile ids (elevation in the top 4 bits) and a 2048-
     # metatile primary tileset; gSprites moved: 0x02020538, from the symbol table the ROM carries (0x08FB0670) -
     # find_wide_addrs.py's 0x0201F5D0 was 58 entries early, which left every sprite past the sixth undrawn (the player,
@@ -275,6 +312,143 @@ HACKS = [
              CONTROLS_LOCKED=0x03001FDD, PRIMARY_OVERRIDE=640, LAYOUT_VERSIONED=1,
              OBJ_GFX_INFO=0x0850C6F4, OBJ_PALETTES=0x085036B0, OBJ_FACING=0x084FFF58, ELEVATION_PRIO=0x08500360,
              OBJ_GFX_VAR_FROM=0xFFFF, OBJ_GFX_COUNT=0x224, SB1_OFFSETS=0x138C | 0x1ABC << 16)),
+    # Heart and Soul Legends M9.16: Heart and Soul rebuilt on expansion 1.15.2, its save and layouts (SaveBlock1's pos 4 bytes
+    # in, FireRed's 640 primaries on its own layouts), every RAM address moved (scripts/find_wide_addrs.py --pos 4 on the
+    # Discord save, find_wide_objects.py); gMapGroups from the current map's header (its 50 code references); the controls lock
+    # the byte its START menu's inlined LockPlayerFieldControls sets. Its var-picked graphics aren't drawn far off.
+    dict(name="Heart and Soul Legends M9.16", sha1="18624b59e398eb1406d236150bfac2c685e84c45", family="EX",
+         save="heart_and_soul_legends", boot_file="rhh_splash.txt", script=0x082B44FC, a=dict(
+             VMAP=0x03003F24, MAP_HEADER=0x0201FBD0, MAP_GROUPS=0x0927D97C, SAVE_BLOCK1_PTR=0x030035C8, SB1_POS=4,
+             CAMERA_OFFSET=0x03000E8C, OBJECT_EVENTS=0x020009A8, SPRITES=0x0201D9F4, COORD_OFFSET=0x0201FB76,
+             COORD_OFFSET_Y=0x0201FB78, SPRITE_ORDER=0x0203B9B0, GMAIN=0x03003650,
+             CONTROLS_LOCKED=0x03000A7B, PRIMARY_OVERRIDE=640, LAYOUT_VERSIONED=1,
+             OBJ_GFX_INFO=0x08B30510, OBJ_PALETTES=0x08A42C38, OBJ_FACING=0x08A5C89C, ELEVATION_PRIO=0x08A5C964,
+             OBJ_GFX_VAR_FROM=0xFFFF, OBJ_GFX_COUNT=243, SB1_OFFSETS=0x138C | 0x1ABC << 16)),
+    # M9.17f: M9.16's layout with its globals moved (the same finders; its tables found by M9.16's contents).
+    dict(name="Heart and Soul Legends M9.17f", sha1="60eeefa2f55c689b5004b95ee8959279ee78f183", family="EX",
+         save="heart_and_soul_legends_m9_17f", boot_file="rhh_splash.txt", script=0x082B54F0, a=dict(
+             VMAP=0x03003F70, MAP_HEADER=0x0201FBD0, MAP_GROUPS=0x093BBE44, SAVE_BLOCK1_PTR=0x03003610, SB1_POS=4,
+             CAMERA_OFFSET=0x03000EC8, OBJECT_EVENTS=0x020009A8, SPRITES=0x0201D9F4, COORD_OFFSET=0x0201FB76,
+             COORD_OFFSET_Y=0x0201FB78, SPRITE_ORDER=0x0203C1AC, GMAIN=0x03003698,
+             CONTROLS_LOCKED=0x03000AB3, PRIMARY_OVERRIDE=640, LAYOUT_VERSIONED=1,
+             OBJ_GFX_INFO=0x08BDC5C0, OBJ_PALETTES=0x08AEFAF4, OBJ_FACING=0x08B06E68, ELEVATION_PRIO=0x08B0716C,
+             OBJ_GFX_VAR_FROM=0xFFFF, OBJ_GFX_COUNT=243, SB1_OFFSETS=0x138C | 0x1ABC << 16)),
+    # Generation 3 Evolved: pokeemerald-expansion 1.16.3's FireRed build (EX80: 80 sprites; LAYOUT_VERSIONED 2: its FireRed
+    # layouts, MapLayout +0x18 = 1, have FireRed's tilesets - u32 attributes, 640 tiles and metatiles, 7 palettes - and their
+    # border's size at +0x19 / +0x1A; its Emerald ones, 0 there, Emerald's). find_wide_addrs.py --sprites 80 on its own save;
+    # gMapGroups from the current map's header (19 code references); the controls lock the byte its START menu sets.
+    # Far-off people aren't drawn (one live object in its bedroom: the graphics table not proven).
+    dict(name="Generation 3 Evolved v1.0.22", sha1="558de0902cc92f67d10f0524724a46a37afbe003", family="EX80",
+         save="gen3_evolved", boot_file="gen3_evolved.txt", script=0x0820B154, script_ram=0x0203F000, a=dict(
+             VMAP=0x0300261C, MAP_HEADER=0x02001B88, MAP_GROUPS=0x090C57A8, SAVE_BLOCK1_PTR=0x030052E0,
+             CAMERA_OFFSET=0x030013A8, OBJECT_EVENTS=0x02001628, SPRITES=0x02037168, COORD_OFFSET=0x02036C22,
+             COORD_OFFSET_Y=0x02036C24, SPRITE_ORDER=0x02036BD0, GMAIN=0x030067DC, CONTROLS_LOCKED=0x0300178C,
+             PAN_OFF=12, PRIMARY_OVERRIDE=640, LAYOUT_VERSIONED=2)),
+    # 1.0.17 and 1.0.26: 1.0.22's RAM but gSprites and what follows it, their own gMapGroups (the same finders).
+    *[dict(name=f"Generation 3 Evolved v{v}", sha1=sha, family="EX80", save=save, boot_file="gen3_evolved.txt",
+           script=script, script_ram=0x0203F000, a=dict(
+               VMAP=0x0300261C, MAP_HEADER=0x02001B88, MAP_GROUPS=groups, SAVE_BLOCK1_PTR=0x030052E0,
+               CAMERA_OFFSET=0x030013A8, OBJECT_EVENTS=0x02001628, SPRITES=spr, COORD_OFFSET=coord,
+               COORD_OFFSET_Y=coord + 2, SPRITE_ORDER=order, GMAIN=0x030067DC, CONTROLS_LOCKED=0x0300178C,
+               PAN_OFF=12, PRIMARY_OVERRIDE=640, LAYOUT_VERSIONED=2))
+      for v, sha, save, script, groups, spr, coord, order in [
+          ("1.0.17", "35dd71e1831e39ca6ac5ec1f76a49eaab9812095", "gen3_evolved_v1_0_17", 0x0820AEA4, 0x090C52B0, 0x02037100,
+           0x02036BBA, 0x02036B68),
+          ("1.0.26", "26d9feea3e8dde937a6f43ebb24758e515be8a61", "gen3_evolved_v1_0_26", 0x0820B554, 0x090C5E10, 0x02037154,
+           0x02036C0E, 0x02036BBC)]],
+    # Modern Emerald v3.6: resetes12's pokeemerald built with gcc, expansion's object events (spriteId +0x23, u16 template
+    # graphics ids); its RAM is its tag's build's (gMapHeader, gSaveBlock1Ptr, gSprites, gObjectEvents from the .map, the
+    # statics by find_wide_addrs.py), gMapGroups through the current map's header, the objects by find_wide_objects.py
+    # (SaveBlock1's templates / flags / vars 0xF4 past Emerald's: its Items pocket holds 90).
+    dict(name="Modern Emerald v3.6", sha1="ab3bc012598d73dce965450df79893aeff97c834", family="EX", save="modern_emerald",
+         boot_file="modern_emerald.txt", script=0x081D940C, script_ram=0x0203FD00, a=dict(
+             VMAP=0x030024F4, MAP_HEADER=0x0200C22C, MAP_GROUPS=0x08CDEC28, SAVE_BLOCK1_PTR=0x030036F0,
+             CAMERA_OFFSET=0x03002484, OBJECT_EVENTS=0x0200682C, SPRITES=0x0203D86C, COORD_OFFSET=0x0203EDF8,
+             COORD_OFFSET_Y=0x0203EDFA, SPRITE_ORDER=0x0203EA30, GMAIN=0x03001574, CONTROLS_LOCKED=0x03003B78,
+             OBJ_GFX_INFO=0x08801B00, OBJ_PALETTES=0x088133E8, OBJ_FACING=0x08801AAC, ELEVATION_PRIO=0x0881647C,
+             SPRITE_PAL_TAGS=0x03004B8C, SB1_OFFSETS=0xD64 | 0x1490 << 16)),
+    # Platinum Emerald v0.52.1: expansion 1.17.1 (find_wide_addrs.py on its own new game; gSpriteCoordOffsetY sits before X
+    # there), Generation 3 Evolved's two kinds of map (LAYOUT_VERSIONED 2: its Kanto layouts FireRed's) on 64 sprites, gMapGroups through the current map's header, the controls lock its ScriptContext_SetupScript's. Far-off people
+    # not drawn (not mapped yet).
+    dict(name="Platinum Emerald v0.52.1", sha1="d3361269f980993e7765e1e52b6f7be7009b3e9c", family="EX",
+         save="platinum_emerald", boot_file="platinum_emerald.txt", script=0x081DD4D0, script_ram=0x0203F400, a=dict(
+             VMAP=0x030025D0, MAP_HEADER=0x0200244C, MAP_GROUPS=0x0991273C, SAVE_BLOCK1_PTR=0x030052A0,
+             CAMERA_OFFSET=0x0300151C, OBJECT_EVENTS=0x02001F1C, SPRITES=0x0203CDEC, COORD_OFFSET=0x0203C916,
+             COORD_OFFSET_Y=0x0203C914, SPRITE_ORDER=0x0203CDA8, GMAIN=0x03006798, CONTROLS_LOCKED=0x030018FC,
+             PRIMARY_OVERRIDE=640, LAYOUT_VERSIONED=2)),
+    # Wishes of Tomorrow 1.2.6: expansion 1.15.3 (find_wide_addrs.py on its own new game, two steps up and left of its
+    # bedroom door; PAN_OFF 12 like Generation 3 Evolved), gMapGroups through the current map's header, the controls lock
+    # the byte its ScriptContext_SetupScript sets (find_wide_objects.py's lock pair agrees). Far-off people not drawn
+    # (its graphics table matched only 2 of 3 live objects).
+    dict(name="Wishes of Tomorrow v1.2.6", sha1="60182b934d2e8eb3eef226a9bbc25e5df6becd4f", family="EX", save="wishes", boot_file="wishes.txt",
+         script=0x081FDCC9, script_ram=0x0203FC00, a=dict(
+             VMAP=0x03002568, MAP_HEADER=0x02001AE8, MAP_GROUPS=0x08F90738, SAVE_BLOCK1_PTR=0x0300522C,
+             CAMERA_OFFSET=0x030012DC, OBJECT_EVENTS=0x020015D4, SPRITES=0x02035880, COORD_OFFSET=0x020353FA,
+             COORD_OFFSET_Y=0x020353FC, SPRITE_ORDER=0x020353B8, GMAIN=0x03006728, CONTROLS_LOCKED=0x03001710,
+             PAN_OFF=12)),
+    # Team Rocket Edition: Dragonsden Version 1.5: an older pokeemerald-expansion built with agbcc (Emerald's RAM where it
+    # kept it; expansion's object events), find_wide_addrs.py on the Discord save. gMapGroups is its one code reference's
+    # (0x080BA0A8): its group lists sit at addresses 2 past a word, which the shape search skips. The controls lock is
+    # sScriptContext2Enabled, ScriptContext2_Enable's literal (the lock pair's registers differ from expansion's). Its
+    # metatiles are triple-layer over FireRed's 640-metatile primaries. Far-off people not drawn (no sprite palette tag
+    # list found).
+    dict(name="Team Rocket Edition: Dragonsden Version 1.5", sha1="40780347d0b4df6bf491eaf12603e5422caee677", family="EX",
+         save="team_rocket", boot_file="team_rocket.txt", script=0x080CEDC5, script_ram=0x0203F800, a=dict(
+             VMAP=0x03005280, MAP_HEADER=0x020382D8, MAP_GROUPS=0x08A335D8, SAVE_BLOCK1_PTR=0x0300524C,
+             CAMERA_OFFSET=0x03000E20, OBJECT_EVENTS=0x02038314, SPRITES=0x02020630, COORD_OFFSET=0x02021BBC,
+             COORD_OFFSET_Y=0x02021BBE, SPRITE_ORDER=0x020217F4, GMAIN=0x030032E0, CONTROLS_LOCKED=0x03000F2C,
+             METATILE_SIZE=24, PRIMARY_OVERRIDE=640)),
+    # Team Rocket Edition 2026 v3.1 (Spanish): expansion 1.14.4 (find_wide_addrs.py on its own save; its camera pans 4
+    # bytes before the camera offset, PAN_OFF -4), gMapGroups through the current map's header, the controls lock the
+    # byte its ScriptContext_SetupScript sets; Dragonsden's triple-layer metatiles over 640 primaries. Far-off people not
+    # drawn (one live object).
+    dict(name="Team Rocket Edition 2026 v3.1", sha1="32d9e438ab791a0477fffe9f1cca750cab5a4a80", family="EX",
+         save="team_rocket_v3_1",
+         boot_file="team_rocket_v3_1.txt", script=0x081A4174, script_ram=0x02030100, a=dict(
+             VMAP=0x03002F90, MAP_HEADER=0x020011A0, MAP_GROUPS=0x093F99A4, SAVE_BLOCK1_PTR=0x030040F0,
+             CAMERA_OFFSET=0x03000BD8, OBJECT_EVENTS=0x02000C90, SPRITES=0x0203C8E4, COORD_OFFSET=0x0203C45E,
+             COORD_OFFSET_Y=0x0203C460, SPRITE_ORDER=0x0203C41C, GMAIN=0x03005CCC, CONTROLS_LOCKED=0x03001FCC,
+             PAN_OFF=-4, METATILE_SIZE=24, PRIMARY_OVERRIDE=640)),
+    # Ceruleum v1.1.1: expansion 1.13.2, Wishes of Tomorrow's recipe (find_wide_addrs.py on its own new game, camera pans
+    # at +12, gMapGroups through the current map's header, the controls lock the byte its ScriptContext_SetupScript sets).
+    # Far-off people not drawn yet.
+    dict(name="Ceruleum v1.1.1", sha1="2b0b608666cc2d553ce08d88fa76dce1fa577e51", family="EX", save="ceruleum", boot_file="ceruleum.txt",
+         script=0x081E2869, script_ram=0x0203F000, a=dict(
+             VMAP=0x03002544, MAP_HEADER=0x02006808, MAP_GROUPS=0x08FA4FC4, SAVE_BLOCK1_PTR=0x03005220,
+             CAMERA_OFFSET=0x030012D4, OBJECT_EVENTS=0x0200B864, SPRITES=0x0203B0D0, COORD_OFFSET=0x0203AC4A,
+             COORD_OFFSET_Y=0x0203AC4C, SPRITE_ORDER=0x0203AC08, GMAIN=0x0300671C, CONTROLS_LOCKED=0x030016E8,
+             PAN_OFF=12)),
+    # Ceruleum's other v1.1.1 build: the same RAM, its data 0x30 lower, its code past 0x081E0000 0x1C lower.
+    dict(name="Ceruleum v1.1.1 (other build)", sha1="1e27af00f8969375428a4393faccc87eebb93dca", family="EX",
+         save="ceruleum", boot_file="ceruleum.txt", script=0x081E284D, script_ram=0x0203F000, a=dict(
+             VMAP=0x03002544, MAP_HEADER=0x02006808, MAP_GROUPS=0x08FA4F94, SAVE_BLOCK1_PTR=0x03005220,
+             CAMERA_OFFSET=0x030012D4, OBJECT_EVENTS=0x0200B864, SPRITES=0x0203B0D0, COORD_OFFSET=0x0203AC4A,
+             COORD_OFFSET_Y=0x0203AC4C, SPRITE_ORDER=0x0203AC08, GMAIN=0x0300671C, CONTROLS_LOCKED=0x030016E8,
+             PAN_OFF=12)),
+    # RecordKeepers v1.2.1: a newer expansion (no RHHEXP block), Wishes of Tomorrow's recipe on its own new game; its camera
+    # pans 4 bytes before the camera offset (PAN_OFF -4, like Team Rocket Edition 2026); triple-layer metatiles. Far-off
+    # people not drawn yet.
+    dict(name="RecordKeepers v1.2.1", sha1="8df1c9720842c668448d5ad880e9c48bb29d7200", family="EX", save="recordkeepers",
+         boot_file="recordkeepers.txt", script=0x081D7BC5, script_ram=0x0203F000, a=dict(
+             VMAP=0x0300241C, MAP_HEADER=0x020017C0, MAP_GROUPS=0x09316A58, SAVE_BLOCK1_PTR=0x030050F8,
+             CAMERA_OFFSET=0x030011E4, OBJECT_EVENTS=0x02006820, SPRITES=0x0202D6E0, COORD_OFFSET=0x0202D25A,
+             COORD_OFFSET_Y=0x0202D25C, SPRITE_ORDER=0x0202D218, GMAIN=0x030065F4, CONTROLS_LOCKED=0x030015C4,
+             PAN_OFF=-4, METATILE_SIZE=24)),
+    # Dreamstone Mysteries: expansion 1.11.2 (find_wide_addrs.py on its own new game: its player always runs, so a step is
+    # two tiles; turned right first), its camera pans 4 bytes before the camera offset (PAN_OFF -4), gMapGroups through
+    # the current map's header, the controls lock the byte its ScriptContext_SetupScript sets (find_wide_objects.py's lock
+    # pair agrees). Mapped a second time from the ROM and the fixtures, which agreed address for address and added: the
+    # far-off people (find_wide_objects.py: 10 of 13 live objects agree; SaveBlock1 templates 0xE8C, vars 0x15B8,
+    # gamedata's hacks/dreamstone.toml) and sTransitionData 0x02000928 (a transition's init clears 0x3C bytes there and
+    # puts GetCameraOffsetWithPan's x / y at +0x14 / +0x16, struct TransitionData; NULL on every fixture).
+    dict(name="Dreamstone Mysteries", sha1="20e91aecb3243eea7cd610659846f37062f5d709", family="EX", save="dreamstone",
+         boot_file="dreamstone.txt", script=0x081EAD35, script_ram=0x0203F000, a=dict(
+             VMAP=0x03003D60, MAP_HEADER=0x02001D4C, MAP_GROUPS=0x09186E6C, SAVE_BLOCK1_PTR=0x030069E8,
+             CAMERA_OFFSET=0x030011D4, OBJECT_EVENTS=0x0200183C, SPRITES=0x02035CAC, COORD_OFFSET=0x02035826,
+             COORD_OFFSET_Y=0x02035828, SPRITE_ORDER=0x020357E4, GMAIN=0x0300373C, CONTROLS_LOCKED=0x030015C0,
+             PAN_OFF=-4, OBJ_GFX_INFO=0x085D7D88, OBJ_PALETTES=0x085D20C0, OBJ_FACING=0x085CEC54, ELEVATION_PRIO=0x085CF06C,
+             SPRITE_PAL_TAGS=0x03001728, OBJ_GFX_VAR_FROM=0x114, SB1_OFFSETS=0xE8C | 0x15B8 << 16,
+             TRANSITION_PTR=0x02000928)),
     dict(name="Too Many Types 2 v1.5.2", sha1="3fa8e61ec1727cc51540c54677623f736a446e1b", family="EX", save="tmt2",
          boot=["press B", "wait 30"] * 3, script=0x081DC368, a=dict(
              VMAP=0x030046A8, MAP_HEADER=0x02001BBC, MAP_GROUPS=0x09047730, SAVE_BLOCK1_PTR=0x030057D8,
@@ -347,6 +521,20 @@ HACKS = [
     dict(name="Epsilon Emerald v1.0.3", sha1="fec5d3190cf396fa21d4bed815f088289501a78d", family="EX32", save="epsilon_emerald_v1_0_3",
          boot_file="epsilon_emerald.txt", script=0x088C6669,
          a=dict(VMAP=0x03004580, MAP_HEADER=0x02037F68, MAP_GROUPS=0x08E2A1E4, SAVE_BLOCK1_PTR=0x0300454C,
+                CAMERA_OFFSET=0x03000E20, OBJECT_EVENTS=0x02038020, SPRITES=0x020206B0, COORD_OFFSET=0x02021BBC,
+                COORD_OFFSET_Y=0x02021BBE, SPRITE_ORDER=0x020217F4, GMAIN=0x03002BE0, CONTROLS_LOCKED=0x03000F2C)),
+    # v1.0.4: v1.0.3's RAM (each of these words paired with v1.0.3's by the code before it), its ROM moved (gMapGroups +0x1DE0:
+    # found through the live gMapHeader's record; ScriptContext_SetupScript +0x57C).
+    dict(name="Epsilon Emerald v1.0.4", sha1="879133929202eb7adf6bd130e0dcf233c89c85f9", family="EX32", save="epsilon_emerald_v1_0_4",
+         boot_file="epsilon_emerald.txt", script=0x088C6BE5,
+         a=dict(VMAP=0x03004580, MAP_HEADER=0x02037F68, MAP_GROUPS=0x08E2BFC4, SAVE_BLOCK1_PTR=0x0300454C,
+                CAMERA_OFFSET=0x03000E20, OBJECT_EVENTS=0x02038020, SPRITES=0x020206B0, COORD_OFFSET=0x02021BBC,
+                COORD_OFFSET_Y=0x02021BBE, SPRITE_ORDER=0x020217F4, GMAIN=0x03002BE0, CONTROLS_LOCKED=0x03000F2C)),
+    # v1.0.5: v1.0.4's RAM (every RAM pool word's count agrees), its ROM moved (gMapGroups +0x1564, found by its bytes with the
+    # pointers masked; ScriptContext_SetupScript +0x48).
+    dict(name="Epsilon Emerald v1.0.5", sha1="1ee631faecf8aad1c7c12fe12cdb96d6e308a21b", family="EX32", save="epsilon_emerald_v1_0_5",
+         boot_file="epsilon_emerald.txt", script=0x088C6C2D,
+         a=dict(VMAP=0x03004580, MAP_HEADER=0x02037F68, MAP_GROUPS=0x08E2D528, SAVE_BLOCK1_PTR=0x0300454C,
                 CAMERA_OFFSET=0x03000E20, OBJECT_EVENTS=0x02038020, SPRITES=0x020206B0, COORD_OFFSET=0x02021BBC,
                 COORD_OFFSET_Y=0x02021BBE, SPRITE_ORDER=0x020217F4, GMAIN=0x03002BE0, CONTROLS_LOCKED=0x03000F2C)),
     # pokeemerald-expansion builds: scripts/find_wide_addrs.py's dumps (gMapHeader, gSaveBlock1Ptr and gMapGroups from

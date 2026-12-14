@@ -5,29 +5,64 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
+
+/**
+ * Steps of [stepMs] counted from 0, for the companion's never-ending step animations (blinks, ticking clocks, pixel pulses,
+ * backdrops moving a few times a second). Between steps it sleeps rather than waiting on every frame: on iOS each frame a
+ * coroutine waits on is a whole redraw of the Compose screen, up to 120 a second on a ProMotion iPhone, whether or not
+ * anything changed. It reads the time on the frame clock (an infinite transition followed the device's animation speed
+ * setting) through [withInfiniteAnimationFrameNanos], so a Compose test's infinite-animation policy stops it before it ever
+ * sleeps and screenshot tests still go idle.
+ */
+@Composable
+fun rememberSteps(stepMs: Int, enabled: Boolean = true): State<Long> {
+    val step = remember { mutableLongStateOf(0L) }
+    if (enabled && stepMs > 0) {
+        LaunchedEffect(stepMs) {
+            val len = stepMs * 1_000_000L
+            val start = withInfiniteAnimationFrameNanos { it }
+            while (true) {
+                val now = withInfiniteAnimationFrameNanos { t -> step.longValue = (t - start) / len; t }
+                delay((len - (now - start) % len) / 1_000_000L + 1)
+            }
+        }
+    } else {
+        SideEffect { step.longValue = 0L }
+    }
+    return step
+}
+
+/**
+ * Where a [cycleMs] loop is, 0 .. 1 in [steps] steps ([reverse]: out and back, each way [cycleMs]), for an animation
+ * that would otherwise run every frame: [steps] a cycle is all it's drawn.
+ */
+@Composable
+fun rememberLoopPhase(cycleMs: Int, steps: Int, reverse: Boolean = false, enabled: Boolean = true): State<Float> {
+    val count = rememberSteps(cycleMs / steps, enabled)
+    return remember(count, steps, reverse) {
+        derivedStateOf {
+            if (!reverse) (count.value % steps).toFloat() / steps
+            else {
+                val i = (count.value % (2L * steps)).toInt()
+                (if (i < steps) i else 2 * steps - i).toFloat() / steps
+            }
+        }
+    }
+}
 
 /**
  * A flag that flips every [halfPeriodMs] (false first) - the game's two-frame sprite animations (party icons, the map
- * cursor). It runs on the frame clock itself: an infinite transition followed the device's animation speed setting, so a
- * phone at 0.5x ran the game's sprites twice as fast, and at 0 they stood still. Infinite frames, so screenshot tests still
- * go idle, and the state only changes on a flip, so whatever draws from it redraws then, not every frame (a 60 Hz frame
- * counter read in a Canvas redrew the whole companion screen 60 times a second).
+ * cursor). It changes only on a flip, so whatever draws from it redraws then, not every frame (a 60 Hz frame counter read
+ * in a Canvas redrew the whole companion screen 60 times a second).
  */
 @Composable
 fun rememberBlink(halfPeriodMs: Int, enabled: Boolean = true): State<Boolean> {
-    val on = remember { mutableStateOf(false) }
-    if (enabled && halfPeriodMs > 0) {
-        LaunchedEffect(halfPeriodMs) {
-            val half = halfPeriodMs * 1_000_000L
-            val start = withInfiniteAnimationFrameNanos { it }
-            while (true) withInfiniteAnimationFrameNanos { on.value = (it - start) / half % 2 == 1L }
-        }
-    } else {
-        SideEffect { on.value = false }
-    }
-    return on
+    val steps = rememberSteps(halfPeriodMs, enabled)
+    return remember(steps) { derivedStateOf { steps.value % 2 == 1L } }
 }
 
 /** GBA frames (60 per second) to milliseconds. */

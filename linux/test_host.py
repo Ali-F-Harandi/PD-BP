@@ -29,7 +29,8 @@ def png_pixels(path):
         rows.append(bytes(line));prev=line
     return w,h,bpp,rows
 
-env=dict(os.environ,POCKET_CORE_DIR=str(cores),SDL_AUDIODRIVER='dummy')
+# POCKET_NO_SEASONAL: a seasonal theme's window (December's, say) would take the game list's scripted keys.
+env=dict(os.environ,POCKET_CORE_DIR=str(cores),SDL_AUDIODRIVER='dummy',POCKET_NO_SEASONAL='1')
 env.setdefault('SDL_VIDEODRIVER','dummy');env.setdefault('SDL_RENDER_DRIVER','software')
 def run(data,*args):
     r=subprocess.run([str(binary),'--data',str(data),*args],env=env,capture_output=True,text=True,timeout=60)
@@ -46,6 +47,10 @@ with tempfile.TemporaryDirectory(prefix='pd-host-') as d:
     # Run again: the save is backed up first.
     run(d,str(d/'roms/diagnostic.gb'),'--frames','10')
     backups=list((d/'saves/pokedaisy-backups').glob('diagnostic.gb.backup-*.sav'));assert len(backups)==1,backups
+    # Hotkeys start with no modifier (FAST FORWARD is R2 alone); the checks below hold SELECT for them, so pick it.
+    ini=(d/'host.ini').read_text() if (d/'host.ini').exists() else ''
+    assert 'hk_modifier=select' not in ini,ini
+    (d/'host.ini').write_text(ini.replace('hk_modifier=off\n','')+'hk_modifier=select\nhk_modifier_set=1\n')
     # A save named after the ROM without its extension (another emulator's: pokeblack2.nds -> pokeblack2.sav) is used as it is,
     # for a ROM no other ROM beside it shares the name of.
     shutil.copy(diag/'diagnostic.gb',d/'roms'/'solo.gb')
@@ -140,9 +145,11 @@ with tempfile.TemporaryDirectory(prefix='pd-host-') as d:
     # Select DS from the sorted list, save a state through the host menu, and return (QUIT asks: CANCEL, then QUIT). In a
     # DATA folder of its own: the library writes the cores' settings (EXPAND) on its first start, which the runs here
     # mustn't get. Its list view (library.txt), not the grid, whose columns follow the window: the three games are its
-    # rows, sorted by file name, so two DOWNs reach the DS one.
-    lib=d/'library';(lib/'roms').mkdir(parents=True)
-    for rom in ('diagnostic.gb','diagnostic.gba','diagnostic.nds'):os.link(d/'roms'/rom,lib/'roms'/rom)
+    # rows, sorted by file name, so two DOWNs reach the DS one. The DS game sits in a folder of its own (roms/nds), which
+    # the list must open (a Switch report on 1.7.1-beta.1: DS games kept in such a folder were never listed).
+    lib=d/'library';(lib/'roms'/'nds').mkdir(parents=True)
+    for rom in ('diagnostic.gb','diagnostic.gba'):os.link(d/'roms'/rom,lib/'roms'/rom)
+    os.link(d/'roms'/'diagnostic.nds',lib/'roms'/'nds'/'diagnostic.nds')
     (lib/'library.txt').write_text('view=0\nsort=0\ngrid=0\n')
     env['POCKET_KEYS']='10:down,20:down,40:a,70:menu,80:down,90:a,100:menu,110:up,120:a,130:down,140:a'
     run(lib,'--frames','65')
@@ -173,6 +180,30 @@ with tempfile.TemporaryDirectory(prefix='pd-host-') as d:
         # The host can overlay a rewind-disabled notice. The DS game remains on its top screen.
         r,g,b=chord_rows[3*h//8][(w//2)*bpp:(w//2)*bpp+3]
         assert r<60 and g>100 and b<60,chord
+    # A package can carry a second DS core beside the default one (the handheld's melonDS with real EXPAND): DS CORE in
+    # the menu picks it, the choice stays in host.ini for the next start, and each core's save states are its own file.
+    melon=cores/'pokedaisy_ds_melonds_libretro.so'
+    shutil.copy(cores/'pokedaisy_ds_libretro.so',melon)
+    if (d/'states').is_dir():
+        for ss in (d/'states').glob('diagnostic.nds*.ss'):ss.unlink()
+    # The DS core has the host's rows in its SETTINGS (PD_ENV_FRONT_ROWS), so its menu is the short one: RESUME, SAVE
+    # STATE, LOAD STATE, SETTINGS, CONTROLLER, then DS CORE: A opens its pick-list, one DOWN picks MELONDS and A applies it.
+    env['POCKET_KEYS']='20:menu,'+','.join(f'{30+10*i}:down' for i in range(5))+',90:a,100:down,110:a'
+    run(d,str(d/'roms/diagnostic.nds'),'--frames','130')
+    del env['POCKET_KEYS']
+    assert 'ds_core=melon' in (d/'host.ini').read_text(),(d/'host.ini').read_text()
+    env['POCKET_KEYS']='20:menu,30:down,40:a'
+    run(d,str(d/'roms/diagnostic.nds'),'--frames','60')
+    del env['POCKET_KEYS']
+    assert (d/'states/diagnostic.nds.melon.ss').exists(),'the second core did not run (or kept the plain state name)'
+    # A second DS core this firmware can't load (a melonDS built for a newer system library): the game still opens, on the
+    # default core and its own states.
+    melon.write_bytes(b'not a library')
+    env['POCKET_KEYS']='20:menu,30:down,40:a'
+    run(d,str(d/'roms/diagnostic.nds'),'--frames','60')
+    del env['POCKET_KEYS']
+    assert (d/'states/diagnostic.nds.ss').exists(),'the game did not fall back to the default DS core'
+    melon.unlink()
     # The host menu (Escape) with the keys scripted: DOWN to SAVE STATE, A writes the state file.
     env['POCKET_KEYS']='20:menu,30:down,40:a'
     run(d,str(d/'roms/diagnostic.gb'),'--frames','80')

@@ -47,4 +47,8 @@ interface BattleInput {
     /** Switches to the party mon with this personality ([com.pokedaisy.app.companion.data.MonView.personality]):
      * opens POKéMON if needed, steers the party menu's cursor to it and picks SHIFT. */
     fun switchTo(personality: Long) {}
+
+    /** UNDO TURN: turns it can go back now (0 = no button); [undoTurn] goes one back. */
+    val undoTurns: Int get() = 0
+    fun undoTurn() {}
 }

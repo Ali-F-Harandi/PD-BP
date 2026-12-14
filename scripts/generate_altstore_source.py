@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Generate the AltStore Classic / SideStore source (source.json) for a release's PokeDaisy.ipa.
 
-    python3 scripts/generate_altstore_source.py <PokeDaisy.ipa> <tag> > source.json
+    python3 scripts/generate_altstore_source.py <PokeDaisy.ipa> <tag> [--beta] > source.json
 
-The source is staged beside PokeDaisy.ipa and uploaded to R2 by publish.sh. Stable releases point
-sourceURL at https://pokedaisy.com/downloads/latest/source.json (which redirects to the newest
-stable release, never a beta); pre-releases point sourceURL at their own /dl/<tag>/source.json.
+Two sources, one app (com.pokedaisy.app), each at a fixed address: AltStore and SideStore tell sources apart by
+it, so a per-release one made every release a new source. The source has no beta channel of its own (a client offers
+everyone the first version that fits), so the player picks by the address they add:
+  - source.json, https://pokedaisy.com/downloads/latest/source.json (redirects to the newest release): releases only.
+  - beta-source.json (--beta), https://pokedaisy.com/downloads/beta/source.json (R2's altstore/beta-source.json,
+    replaced by every publish, release or beta: release-files.mjs): the newest build of either.
+ios_release.sh writes both for a release and only beta-source.json for a beta; they're staged beside PokeDaisy.ipa.
 """
 
 import argparse
@@ -45,15 +49,11 @@ def build_source(
     source_url: str | None = None,
     commit: str | None = None,
     now: datetime | None = None,
+    beta: bool = False,
 ) -> dict:
     origin = site_origin.rstrip("/")
     resolved_commit = resolve_commit(commit)
-    prerelease = "-" in tag
-    resolved_source_url = source_url or (
-        f"{origin}/dl/{tag}/source.json"
-        if prerelease
-        else f"{origin}/downloads/latest/source.json"
-    )
+    resolved_source_url = source_url or f"{origin}/downloads/{'beta' if beta else 'latest'}/source.json"
     icon_url = f"{origin}/app-icon.png"
 
     with ZipFile(ipa) as archive:
@@ -88,10 +88,14 @@ def build_source(
     }
 
     return {
-        "name": "PokeDaisy Builds",
-        "identifier": "com.pokedaisy.altstore",
+        "name": "PokeDaisy Betas" if beta else "PokeDaisy Builds",
+        "identifier": "com.pokedaisy.altstore.beta" if beta else "com.pokedaisy.altstore",
         "subtitle": "PokeDaisy for iPhone and iPad.",
-        "description": "Official PokeDaisy builds for iPhone and iPad.",
+        "description": (
+            "PokeDaisy's betas and releases for iPhone and iPad: the newest build, beta or not."
+            if beta
+            else "Official PokeDaisy builds for iPhone and iPad."
+        ),
         "sourceURL": resolved_source_url,
         "iconURL": icon_url,
         "tintColor": "#3d6fe0",
@@ -132,6 +136,7 @@ def main(argv: list[str] | None = None):
     )
     parser.add_argument("--source-url", default=None, help="Override sourceURL in output JSON")
     parser.add_argument("--commit", default=None, help="Override commit SHA in version description")
+    parser.add_argument("--beta", action="store_true", help="The beta source (/downloads/beta/source.json)")
     args = parser.parse_args(argv)
 
     source = build_source(
@@ -140,6 +145,7 @@ def main(argv: list[str] | None = None):
         site_origin=args.site_origin,
         source_url=args.source_url,
         commit=args.commit,
+        beta=args.beta,
     )
     json.dump(source, sys.stdout, indent=2)
     print()

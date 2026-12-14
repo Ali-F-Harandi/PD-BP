@@ -1,6 +1,7 @@
 package com.pokedaisy.app.companion.ui
 
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -10,12 +11,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -62,6 +65,117 @@ data class XyMapSpot(val asset: String, val pin: String?, val mapW: Int, val map
 /** The running 3DS game's [XyMapSpot] now, for HOME's MAP card (the 3DS session sets it with each sample; null = none). */
 object XyMapNow {
     var spot by mutableStateOf<XyMapSpot?>(null)
+    /** The map's named places (towns, routes, caves) in its pixels, for the MAP tab's taps; empty = none read. */
+    var places by mutableStateOf<List<XyMapPlace>>(emptyList())
+}
+
+/** A place on the Town Map: its name in the game's words, its middle and size in the picture's pixels. */
+data class XyMapPlace(val name: String, val x: Float, val y: Float, val w: Float, val h: Float)
+
+/**
+ * The MAP tab on a 3DS game: the game's Town Map whole, in its own shape, as big as fits and centred, in the HUD's
+ * frame; the player's pin on their place, its area lit, its name on the tab over the map. A tap on another place names
+ * and lights that one ([XyMapNow.places]); a tap on open sea goes back to the player's.
+ */
+@Composable
+fun XyMapTab(map: XyMapSpot, place: String, game: com.pokedaisy.app.companion.data.GameKind?, modifier: Modifier = Modifier) {
+    val tint = XyTint.forHud(game)
+    val picture = rememberXyArt(map.asset)
+    val pin = rememberXyArt(map.pin)
+    val places = XyMapNow.places
+    var picked by remember(map.asset) { mutableStateOf<XyMapPlace?>(null) }
+    // 0.35 .. 0.85 and back, on a timer like the HUD's map (no infinite transition: iOS redraws on every refresh for one).
+    val wave by rememberLoopPhase(700, 10, reverse = true)
+    val pulse = 0.35f + 0.5f * (0.5f - 0.5f * kotlin.math.cos(kotlin.math.PI.toFloat() * wave))
+    var placesOpen by remember { mutableStateOf(false) }
+    val buttons = rememberGbaTextMetrics(1f)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    // PLACES (every town and route by name) and ME (back to the player's place), over the map.
+    if (places.isNotEmpty()) Row(
+        Modifier.fillMaxWidth().padding(bottom = buttons.u * 2), horizontalArrangement = Arrangement.spacedBy(buttons.u * 3, Alignment.End),
+    ) {
+        if (picked != null) OptionButton(tr("ME"), buttons, onClick = { picked = null }, emphasis = true)
+        OptionButton(tr("PLACES"), buttons, onClick = { placesOpen = true })
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+        val density = LocalDensity.current
+        val fullW = with(density) { maxWidth.toPx() }
+        val fullH = with(density) { maxHeight.toPx() }
+        // A map pixel on screen: the frame, the name tab above it and a margin left out of the room.
+        val k = minOf(fullW * 0.94f / (map.mapW + 8f), fullH * 0.9f / (map.mapH + 8f + 14f))
+        if (k <= 0f) return@BoxWithConstraints
+        val border = 4f * k
+        val w = map.mapW * k + border * 2
+        val h = map.mapH * k + border * 2
+        fun dp(px: Float) = with(density) { px.toDp() }
+        Box(Modifier.size(dp(w), dp(h))) {
+            Canvas(
+                Modifier.fillMaxSize().pointerInput(places, k) {
+                    detectTapGestures { at ->
+                        val x = (at.x - border) / k
+                        val y = (at.y - border) / k
+                        // The place under the finger, a small one first; a finger's width of slack round each.
+                        picked = places.filter {
+                            kotlin.math.abs(x - it.x) <= maxOf(it.w, 10f) / 2 + 3f && kotlin.math.abs(y - it.y) <= maxOf(it.h, 10f) / 2 + 3f
+                        }.minByOrNull { it.w * it.h }
+                    }
+                },
+            ) {
+                val r = CornerRadius(8f * k)
+                drawRoundRect(Color.Black.copy(alpha = 0.3f), Offset(0f, 1.5f * k), size, r)
+                drawRoundRect(tint.outline, cornerRadius = r)
+                val rim = Rect(1.2f * k, 1.2f * k, size.width - 1.2f * k, size.height - 1.2f * k)
+                drawRoundRect(Brush.verticalGradient(listOf(tint.rimTop, tint.rimBottom), rim.top, rim.bottom), rim.topLeft, rim.size, CornerRadius(7f * k))
+                val inner = Rect(border, border, size.width - border, size.height - border)
+                drawRect(Color(0xFF3C7FC0), inner.topLeft, inner.size)
+                picture?.let {
+                    drawImage(
+                        it, dstOffset = IntOffset(inner.left.toInt(), inner.top.toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(inner.width.toInt(), inner.height.toInt()),
+                    )
+                }
+                val lit = picked
+                val lx = lit?.x ?: map.x
+                val ly = lit?.y ?: map.y
+                val aw = maxOf(lit?.w ?: map.w, 8f) * k
+                val ah = maxOf(lit?.h ?: map.h, 8f) * k
+                val c = Offset(inner.left + lx * k, inner.top + ly * k)
+                drawRoundRect(
+                    Color(0xFFFF8A1E).copy(alpha = pulse), Offset(c.x - aw / 2, c.y - ah / 2), Size(aw, ah), CornerRadius(minOf(aw, ah) / 2),
+                    style = Stroke(1.6f * k),
+                )
+                val me = Offset(inner.left + map.x * k, inner.top + map.y * k)
+                if (pin != null) {
+                    val ps = 24f * k
+                    drawImage(pin, dstOffset = IntOffset((me.x - ps / 2).toInt(), (me.y - ps * 0.92f).toInt()), dstSize = androidx.compose.ui.unit.IntSize(ps.toInt(), ps.toInt()))
+                } else drawCircle(Color(0xFFE83030), 3f * k, me)
+            }
+            val name = picked?.name ?: place
+            if (name.isNotEmpty()) Box(
+                Modifier.offset { IntOffset((8f * k).toInt(), (-6f * k).toInt()) }.height(dp(13f * k)),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Canvas(Modifier.matchParentSize()) { drawXyTab(tint) }
+                XyText(" $name ", 8f * k, Color.White, Color.Black, 0.7f * k, Modifier.padding(horizontal = dp(3f * k)))
+            }
+        }
+    }
+    }
+    if (placesOpen) OptionOverlay(onDismiss = { placesOpen = false }) {
+        val m = rememberGbaTextMetrics()
+        OptionListWindow(m, Modifier.fillMaxWidth(0.7f).fillMaxHeight(0.85f)) {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+                val names = places.sortedBy { it.name }
+                items(names.size) { i ->
+                    val p = names[i]
+                    Box(
+                        Modifier.fillMaxWidth().height(m.rowHeight).soundClickable { picked = p; placesOpen = false }.padding(horizontal = m.u * 4),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { GbaText(p.name, OptionColors.label, OptionColors.labelShadow, m) }
+                }
+            }
+        }
+    }
 }
 
 /** The Town Map round [map]'s place, filling its size: [across] map pixels wide, the place in the middle (moved in at the
@@ -96,7 +210,11 @@ fun XyMapWindow(map: XyMapSpot, modifier: Modifier = Modifier, across: Float = 1
 }
 
 /** A wild Pokemon of the zone the player is in, ready to draw: the 3DS session builds these from the cart (Gen6Wild). */
-data class XyWildRow(val method: String, val name: String, val iconAsset: String?, val minLevel: Int, val maxLevel: Int, val percent: Int)
+data class XyWildRow(
+    val method: String, val name: String, val iconAsset: String?, val minLevel: Int, val maxLevel: Int, val percent: Int,
+    /** The species (the GUIDE's caught mark and its way into the DEX); 0 = not given. */
+    val species: Int = 0,
+)
 
 private enum class XyPanel { SUMMARY, WILD, MAP }
 
@@ -124,6 +242,9 @@ fun XyFieldHud(
     /** Previews: open with WILD's or MAP's panel up. */
     openWild: Boolean = false,
     openMap: Boolean = false,
+    /** HUD's parts the player keeps ([com.pokedaisy.app.companion.FieldHudStyle.shows]): PARTY, MINIMAP and WILD off leave
+     * theirs out here too (a 1.7.0 report: Pokemon Y's minimap stayed with MINIMAP off). */
+    shows: (com.pokedaisy.app.companion.FieldHudPart) -> Boolean = { true },
 ) {
     var panel by remember { mutableStateOf(if (openWild) XyPanel.WILD else if (openMap) XyPanel.MAP else null) }
     var summary by remember { mutableIntStateOf(0) }
@@ -144,7 +265,7 @@ fun XyFieldHud(
         // The bottom row steps away while the game holds the player (its text box is there): faded, not tappable.
         val bottom by animateFloatAsState(if (bottomHidden) 0f else 1f, tween(if (bottomHidden) 120 else 220), label = "xyHudBottom")
         // The party: one panel, a slot per Pokemon (its icon, HP under it, a status tag), bottom left.
-        val party = snapshot.party.take(6)
+        val party = if (shows(com.pokedaisy.app.companion.FieldHudPart.PARTY)) snapshot.party.take(6) else emptyList()
         // Slots narrower than the sprites (their frames have room round them), the panel see-through: the field shows.
         val slotW = 25f * p
         val slotH = 30f * p
@@ -181,12 +302,12 @@ fun XyFieldHud(
         // The minimap, top right: the Town Map round the player's place, the pin on it; a tap opens the whole map.
         // It steps away with the bottom row while the game holds the player: X / Y's speech bubbles come up at the top
         // too, and it sat over their text (a 1.7.0 beta 1 report, X / Y Legacy).
-        if (map != null && bottom > 0f) Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = bottom }) {
+        if (map != null && shows(com.pokedaisy.app.companion.FieldHudPart.MAP) && bottom > 0f) Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = bottom }) {
             XyMinimap(map, frame, p, tint) { if (!bottomHidden) open(if (panel == XyPanel.MAP) null else XyPanel.MAP) }
         }
         // The buttons, bottom right: WILD, TOUCH, COMPANION (each where there's something for it; the minimap is MAP's).
         val buttons = listOfNotNull(
-            if (wild.isNotEmpty()) WILD_BUTTON to { open(if (panel == XyPanel.WILD) null else XyPanel.WILD) } else null,
+            if (wild.isNotEmpty() && shows(com.pokedaisy.app.companion.FieldHudPart.WILD)) WILD_BUTTON to { open(if (panel == XyPanel.WILD) null else XyPanel.WILD) } else null,
             onTouchScreen?.let { TOUCH_BUTTON to { onTap(); it() } },
             onOpenCompanion?.let { COMPANION_BUTTON to { onTap(); it() } },
         )
@@ -305,10 +426,9 @@ private fun XyMapPanel(map: XyMapSpot, place: String, frame: Rect, p: Float, bot
     val h = map.mapH * k + border * 2
     val left = frame.left + (frame.width - w) / 2f
     val top = frame.top + 10f * p
-    val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "xyMapPulse").animateFloat(
-        0.35f, 0.85f, androidx.compose.animation.core.infiniteRepeatable(tween(700), androidx.compose.animation.core.RepeatMode.Reverse),
-        label = "xyMapPulseA",
-    )
+    // 0.35 .. 0.85 and back, 700 ms each way in 15 steps a second (eased like a tween).
+    val wave by rememberLoopPhase(700, 10, reverse = true)
+    val pulse = 0.35f + 0.5f * (0.5f - 0.5f * kotlin.math.cos(kotlin.math.PI.toFloat() * wave))
     Box(Modifier.offset { IntOffset(left.toInt(), top.toInt()) }.size(dp(w), dp(h))) {
         Canvas(Modifier.fillMaxSize()) {
             val r = CornerRadius(8f * p)
@@ -375,19 +495,24 @@ private fun XyWildPanel(rows: List<XyWildRow>, frame: Rect, p: Float, bottomRoom
             Modifier.fillMaxSize().padding(dp(5f * p)).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(dp(2.5f * p)),
         ) {
+            val marks = XyDexNow.rows.associateBy { it.species }
             rows.groupBy { it.method }.forEach { (method, list) ->
                 Box(Modifier.height(dp(10f * p)).padding(start = dp(4f * p)), contentAlignment = Alignment.CenterStart) {
                     Canvas(Modifier.matchParentSize()) { drawXyTab(tint) }
                     XyText(" ${tr(method)} ", 6.5f * p, Color.White, Color.Black, 0.7f * p, Modifier.padding(horizontal = dp(2f * p)))
                 }
                 list.forEach { row ->
+                    // SPOILERS on HIDE: one the save hasn't met is ??? (no icon); a tap shows it, as on GUIDE > HERE.
+                    val known = xyKnown(row.species, marks)
+                    val line = Modifier.fillMaxWidth().height(dp(17f * p)).drawBehind { drawXyRowPill(p, tint) }
                     Row(
-                        Modifier.fillMaxWidth().height(dp(17f * p)).drawBehind { drawXyRowPill(p, tint) },
+                        if (known) line else line.soundClickable { com.pokedaisy.app.companion.Spoilers.reveal(com.pokedaisy.app.companion.Spoilers.monKey(row.species)) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SpeciesIcon(row.iconAsset, size = dp(15f * p), modifier = Modifier.padding(start = dp(4f * p)))
+                        if (known) SpeciesIcon(row.iconAsset, size = dp(15f * p), modifier = Modifier.padding(start = dp(4f * p)))
+                        else Spacer(Modifier.width(dp(19f * p)))
                         Box(Modifier.weight(1f).padding(start = dp(2f * p))) {
-                            XyText(row.name, 7f * p, XyColors.name, Color.Transparent, 0f, weight = FontWeight.Medium)
+                            XyText(if (known) row.name else "???", 7f * p, XyColors.name, Color.Transparent, 0f, weight = FontWeight.Medium)
                         }
                         val lv = if (row.minLevel == row.maxLevel) "${row.minLevel}" else "${row.minLevel}-${row.maxLevel}"
                         XyText(tr("LV {0}", lv), 5.5f * p, XyColors.name, Color.Transparent, 0f)

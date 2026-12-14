@@ -91,6 +91,7 @@ class CoopBattleGlue(
     private val linkEngine: CoopLinkEngine,
 ) : CoopFrameHook {
     private val joinState = CoopJoinPromptState()
+    private var joinBattle = 0
 
     private val hostUi = object : CoopHostUi {
         override fun asking(partner: String, secondsLeft: Int) { ui.hostWait = partner to secondsLeft }
@@ -103,6 +104,12 @@ class CoopBattleGlue(
         override fun prompt(offer: CoopBattleMsg.Offer, secondsLeft: Int) {
             joinState.hostName = env.partnerName()
             joinState.kind = offer.kind
+            joinState.twoTrainers = offer.kind != 1 && offer.trainerB != 0   // a story battle may be a double: its B then is set
+            if (joinBattle != offer.battleId) {   // the ROM is read once per offer (the prompt is refreshed every second)
+                joinBattle = offer.battleId
+                joinState.foes = if (offer.kind == 1) emptyList()
+                    else listOf(offer.trainerA, offer.trainerB).filter { it != 0 }.map { env.trainerTitle(it) }.let { t -> if (null in t) emptyList() else t.filterNotNull() }
+            }
             joinState.secondsLeft = secondsLeft
             if (ui.join !== joinState) { joinState.cursorJoin = true; ui.join = joinState }
         }
@@ -153,8 +160,11 @@ class CoopBattleGlue(
     // --- messages and the link: arrive on the link's thread, handled on the emu thread ---
 
     /** One battle message from the link ([type] 0x0200-0x02FF); anything undecodable is dropped. */
+    private var undecoded = 0
+
     fun onReceived(type: Int, payload: ByteArray) {
-        val m = CoopBattleWire.decode(type, payload) ?: return
+        val m = CoopBattleWire.decode(type, payload)
+        if (m == null) { if (++undecoded <= 5) env.log("battle message dropped: type 0x${type.toString(16)} size ${payload.size}"); return }
         if (m is CoopBattleMsg.LinkBlock) { flow.onMessage(m); return }   // thread-safe queue, drained on the emu thread
         emu.post { if (!stopping) flow.onMessage(m) }
     }

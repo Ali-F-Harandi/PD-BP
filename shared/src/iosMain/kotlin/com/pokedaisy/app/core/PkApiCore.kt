@@ -77,6 +77,8 @@ import com.pokedaisy.app.core.pkapi.pk_api_wide_set_draw
 import com.pokedaisy.app.core.pkapi.pk_api_wide_skipped
 import com.pokedaisy.app.core.pkapi.pk_api_wide_fault
 import com.pokedaisy.app.core.pkapi.pk_api_wide_wants_close
+import com.pokedaisy.app.core.pkapi.pk_api_wide_in_battle
+import com.pokedaisy.app.core.pkapi.pk_api_wide_in_menu
 import com.pokedaisy.app.core.pkapi.pk_api_wide_scene
 import com.pokedaisy.app.core.pkapi.PK_API_WIDE_MAX_HEIGHT
 import com.pokedaisy.app.core.pkapi.PK_API_WIDE_MAX_WIDTH
@@ -112,10 +114,12 @@ import com.pokedaisy.app.core.pkapi.pk_nds_set_cpu_boost
 import com.pokedaisy.app.core.pkapi.pk_nds_set_draw
 import com.pokedaisy.app.core.pkapi.pk_nds_set_exp_share
 import com.pokedaisy.app.core.pkapi.pk_nds_set_hm_free
+import com.pokedaisy.app.core.pkapi.pk_nds_set_hm_owned
 import com.pokedaisy.app.core.pkapi.pk_nds_set_keep_start_menu
 import com.pokedaisy.app.core.pkapi.pk_nds_set_scale
 import com.pokedaisy.app.core.pkapi.pk_nds_set_wild_off
 import com.pokedaisy.app.core.pkapi.pk_nds_set_wild_rates
+import com.pokedaisy.app.core.pkapi.pk_nds_keep_itcm
 import com.pokedaisy.app.core.pkapi.pk_nds_touch
 import com.pokedaisy.app.core.pkapi.pk_nds_wide_draw
 import com.pokedaisy.app.core.pkapi.pk_nds_wide_enable
@@ -349,6 +353,8 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
     val wideFault: Int get() = pk_api_wide_fault()
     val wideWantsClose: Boolean get() = pk_api_wide_wants_close()
     val wideScene: Int get() = pk_api_wide_scene()
+    val wideInBattle: Boolean get() = pk_api_wide_in_battle()
+    val wideInMenu: Boolean get() = pk_api_wide_in_menu()
 
     /** The existing diff ring, with battery data excluded. Main/game thread only. */
     fun setRewind(entries: Int) = pk_api_set_rewind(entries)
@@ -439,6 +445,9 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
         if (pk_nds_active()) pk_nds_set_hm_free(on)
     }
 
+    /** Gen 5's NO HMS NEEDED: the HMs the bag holds ([com.pokedaisy.app.companion.data.DsHmFree.ownedMask]). Emu thread. */
+    fun ndsHmOwned(mask: Int) = pk_nds_set_hm_owned(mask.toUInt())
+
     /** Gen 5 USE item effect for the next [NDS_ACTION_ITEM] (`pk_nds_call.h` `PkNdsItem5Effect`). Emu thread. */
     fun ndsItemEffect(heal: Int, healDiv: Int, revive: Int, statusMask: Int, pp: Int, ppAll: Int) {
         if (!pk_nds_active()) return
@@ -473,6 +482,14 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
         if (!pk_nds_active()) return
         if (triples.isEmpty()) pk_nds_set_wild_rates(null, 0)
         else triples.usePinned { pk_nds_set_wild_rates(it.addressOf(0), triples.size / 3) }
+    }
+
+    /** A hack's own ITCM code under the PC / FLY jobs' hook (DsWildRates.itcmKeep: Boundless Black 2's), put back by the
+     * core after every job and over a loaded state; empty [bytes] = none. Android's MgbaCore.pkNdsKeepItcm. Emu thread. */
+    fun ndsKeepItcm(addr: Int, bytes: ByteArray) {
+        if (!pk_nds_active()) return
+        if (bytes.isEmpty()) pk_nds_keep_itcm(addr.toUInt(), null, 0u)
+        else bytes.usePinned { pk_nds_keep_itcm(addr.toUInt(), it.addressOf(0).reinterpret(), bytes.size.toUInt()) }
     }
 
     /** Queue a DS field action (PC, FLY_CHECK, FLY) for the next frame; returns sequence id or 0. Emu thread. */

@@ -96,3 +96,50 @@ handleInputChooseTarget = 0x08875B95
 pokedex = 'POKEDEX_EPSILON_EMERALD_V1_0_3'
 guideTables = 'GUIDE_TABLES_EPSILON_EMERALD_V1_0_3'
 fieldItems = 'FIELD_ITEMS_EPSILON_EMERALD_V1_0_3'
+
+# Pokémon Epsilon Emerald v1.0.4 (sha1 87913392…; the author's BPS over retail Emerald, pokeepsilon.net's patcher): v1.0.3's RAM
+# but gBagPockets and gPartyMenu, each +4 (every RAM pool word paired with v1.0.3's by the code before it: hundreds of votes
+# each), retail Emerald's save loads (`epsilon_emerald_v1_0_4`: the same six, money and ROUTE 114). Its ROM moved again, each
+# v1.0.3 address found by its bytes (pointers and BLs masked), a pointer table by what its pointers point at (565 icons: 2
+# redrawn), gMapGroups through the live gMapHeader's record: code +0x440..+0x914, data +0x1DA8 / +0x1DB8 / +0x1DE0 / +0x5288.
+# Its tables are v1.0.0's but four moves (EpsilonEmeraldV104Gen.kt).
+[config.epsilon_emerald_v1_0_4]
+base = 'epsilon_emerald_v1_0_3'
+bagPockets = 0x0203AD48
+partyMenu = 0x0203DE40
+itemDescs = { base = 0x08FF3F2C, stride = 36, descOff = 0x14, count = 629 }
+monIconTable = 0x08FE5F58
+monIconPaletteIndices = 0x08FE682C
+monIconPaletteTable = 0x08FE6A74
+monIconPalettes = 0x08BE7AE8
+itemIconTable = 0x090A8B40
+handleInputChooseAction = 0x08875CA9
+handleInputChooseMove = 0x08876739
+completeWhenChoseItem = 0x08878821
+waitForMonSelection = 0x08878765
+handleInputChooseTarget = 0x08875FD5
+pokedex = 'POKEDEX_EPSILON_EMERALD_V1_0_4'
+guideTables = 'GUIDE_TABLES_EPSILON_EMERALD_V1_0_4'
+fieldItems = 'FIELD_ITEMS_EPSILON_EMERALD_V1_0_4'
+
+# Pokémon Epsilon Emerald v1.0.5 (sha1 1ee631fa…; the author's BPS over retail Emerald): v1.0.4's RAM (every RAM pool word's
+# count agrees with v1.0.4's), retail Emerald's save loads (`epsilon_emerald_v1_0_5`: the same six, money and ROUTE 114). Its
+# ROM moved again, each v1.0.4 address found by its bytes (pointers and BLs masked), a pointer table by what its pointers
+# point at: code +0x14..+0x1A4, data +0x50C / +0x54C / +0x1564 / +0x1778 / +0x1798 / +0x17B0. Its tables are v1.0.4's
+# (compared); it adds one map section, 0xF0 SEA SPIRIT'S DEN (GetMapsecType's switch one longer: a new CRC).
+[config.epsilon_emerald_v1_0_5]
+base = 'epsilon_emerald_v1_0_4'
+itemDescs = { base = 0x08FF56C0, stride = 36, descOff = 0x14, count = 629 }
+monIconTable = 0x08FE76F0
+monIconPaletteIndices = 0x08FE7FC4
+monIconPaletteTable = 0x08FE820C
+monIconPalettes = 0x08BE8034
+itemIconTable = 0x090AA2F8
+handleInputChooseAction = 0x08875D09
+handleInputChooseMove = 0x08876799
+completeWhenChoseItem = 0x08878871
+waitForMonSelection = 0x088787B5
+handleInputChooseTarget = 0x08876035
+pokedex = 'POKEDEX_EPSILON_EMERALD_V1_0_5'
+guideTables = 'GUIDE_TABLES_EPSILON_EMERALD_V1_0_5'
+fieldItems = 'FIELD_ITEMS_EPSILON_EMERALD_V1_0_5'

@@ -90,6 +90,9 @@ void pd_text_right(struct pd_canvas* c, int right, int y, const char* utf8, uint
 // "..."). Returns the lines drawn; with c NULL it only counts them.
 int pd_text_wrap(struct pd_canvas* c, int x, int y, int max_w, int lineH, int maxLines, const char* utf8,
                  uint32_t color, uint32_t shadow);
+// pd_text_wrap with each line centred in max_w (a line cut with "..." fills it).
+int pd_text_wrap_centered(struct pd_canvas* c, int x, int y, int max_w, int lineH, int maxLines, const char* utf8,
+                          uint32_t color, uint32_t shadow);
 
 // Darkens everything drawn so far towards black: alpha 0-255 (the app's
 // black-out overlays are 0xE6).

@@ -15,6 +15,9 @@ class LogRedactor(private val homes: List<Pair<String, String>> = emptyList()) {
         for ((path, name) in homes) if (path.length > 1) s = s.replace(path, name)
         s = SHARED_STORAGE.replace(s, "~")
         s = SD_CARD.replace(s, "SD")
+        s = IOS_DATA_CONTAINER.replace(s, "~app")
+        s = IOS_BUNDLE_CONTAINER.replace(s, "~bundle")
+        s = MAC_USER_HOME.replace(s, "~/")
         s = EMAIL.replace(s, "<email>")
         s = SECRET.replace(s) { m -> m.groupValues[1] + "<hidden>" }
         return s
@@ -28,6 +31,12 @@ class LogRedactor(private val homes: List<Pair<String, String>> = emptyList()) {
         private val SHARED_STORAGE = Regex("""/(?:storage/emulated/\d+|sdcard|mnt/sdcard|storage/self/primary)(?=/|\b)""")
         /** A removable card's volume id (`/storage/1A2B-3C4D`). */
         private val SD_CARD = Regex("""/storage/[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}""")
+        /** iOS app data container UUID path. */
+        private val IOS_DATA_CONTAINER = Regex("""(?:/private)?/var/mobile/Containers/Data/Application/[0-9A-Fa-f-]+""")
+        /** iOS app bundle container UUID path. */
+        private val IOS_BUNDLE_CONTAINER = Regex("""(?:/private)?/var/mobile/Containers/Bundle/Application/[0-9A-Fa-f-]+""")
+        /** macOS / Simulator user home path (`/Users/<name>/`). */
+        private val MAC_USER_HOME = Regex("""/Users/[^/\s]+/""")
         private val EMAIL = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
         /** `token=...`, `password: ...`, `Authorization: Bearer ...`: the value after a word that names a secret. */
         private val SECRET = Regex(
@@ -45,6 +54,29 @@ class LogRedactor(private val homes: List<Pair<String, String>> = emptyList()) {
                 if (root.startsWith("/data/user/0/")) homes += root.replaceFirst("/data/user/0/", "/data/data/") to "~app"
                 else if (root.startsWith("/data/data/")) homes += root.replaceFirst("/data/data/", "/data/user/0/") to "~app"
             }
+            return LogRedactor(homes)
+        }
+
+        /** iOS's: app files dir, sandbox home dir, and app bundle dir (with `/private` symlink variants). */
+        fun ios(homeDir: String?, filesDir: String?, bundleDir: String? = null): LogRedactor {
+            val homes = mutableListOf<Pair<String, String>>()
+            fun addVariants(raw: String?, alias: String) {
+                val p = raw?.trimEnd('/')?.takeIf { it.length > 1 } ?: return
+                // Put the longer `/private/var/...` form before `/var/...` so `/var/...` doesn't leave `/private` behind.
+                if (p.startsWith("/private/var/")) {
+                    homes += p to alias
+                    homes += p.removePrefix("/private") to alias
+                } else if (p.startsWith("/var/")) {
+                    homes += "/private$p" to alias
+                    homes += p to alias
+                } else {
+                    homes += p to alias
+                }
+            }
+            // Most specific paths first so `filesDir` inside `homeDir` becomes `~app/files` before `homeDir` -> `~app`.
+            addVariants(filesDir, "~app/files")
+            addVariants(homeDir, "~app")
+            addVariants(bundleDir, "~bundle")
             return LogRedactor(homes)
         }
     }

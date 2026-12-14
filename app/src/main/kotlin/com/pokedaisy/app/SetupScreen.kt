@@ -92,7 +92,7 @@ internal class SetupState(
     var apiKey by mutableStateOf("")
     var raKey by mutableStateOf("")
     var keySaved by mutableStateOf(false)
-    val covers = CoverSync()
+    val covers = CoverSync.shared
 }
 
 @Composable
@@ -143,7 +143,7 @@ internal fun SetupScreen(
                 onSignIn = onScreenScraperSignIn, onSignOut = onScreenScraperSignOut,
                 onSignUp = { onOpenPage(ScreenScraperClient.SIGN_UP_PAGE) })
             SetupState.Step.COVERS -> CoversStep(s, m, small, onOpenPage, onSaveKey)
-            SetupState.Step.LOOK -> LookStep(m, small, onCustomize)
+            SetupState.Step.LOOK -> com.pokedaisy.app.companion.ui.SetupLookPage(m, small, onCustomize)
         }
     }
 }
@@ -177,16 +177,6 @@ private fun RestoreStep(s: SetupState, m: GbaTextMetrics, small: GbaTextMetrics,
         Spacer(Modifier.height(m.u * 4))
         GbaText(it, OptionColors.value, OptionColors.valueShadow, small, maxLines = Int.MAX_VALUE)
     }
-}
-
-/** MAKE IT YOURS (the last step, docs/plans/customize-wizard.md): CUSTOMIZE's walk through the look, offered once to a new
- * player; the update's players get the Library's ask instead ([com.pokedaisy.app.companion.FirstLook]). */
-@Composable
-private fun LookStep(m: GbaTextMetrics, small: GbaTextMetrics, onCustomize: () -> Unit) {
-    Heading(tr("MAKE IT YOURS (OPTIONAL)"), m)
-    Para(tr("Pick how PokéDaisy looks: the view, the colors, the letters, the tab bar and more, each with a preview."), small)
-    Para(tr("Skip this if you like: CUSTOMIZE is in SETTINGS > LOOK any time."), small, muted = true)
-    Row { OptionButton(tk("CUSTOMIZE"), m, emphasis = true, onClick = onCustomize) }
 }
 
 @Composable

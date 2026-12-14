@@ -126,6 +126,30 @@ class BlackDecodeTest {
     }
 
     @Test
+    fun `in a battle the party takes the battle's HP and level`() {
+        // The game writes the save's party only when a battle ends (Discord, 2026-12-04: Boundless Black 2's companion
+        // showed Pokemon fainted in the battle at full HP). The fixture is the Battle Subway at level 50 over a level 100
+        // LATIOS, which keeps the save's; here its battle Pokemon is made fainted at level 100.
+        val base = FixtureMemoryReader.load("black_battle")
+        val patched = object : MemoryReader {
+            override fun readCoreMemory(addr: Long, size: Int): ByteArray = base.readCoreMemory(addr, size).also {
+                if (size == 0x140 && (it[0x0C].toInt() and 0xFF) + ((it[0x0D].toInt() and 0xFF) shl 8) == 381) {
+                    it[0x10] = 0; it[0x11] = 0
+                    it[0x18] = 100
+                }
+            }
+        }
+        activeGame = GameKind.BLACK
+        romLanguage = 'E'
+        romGameCode = ""
+        val t = readGen5Telemetry(patched, GEN5_BLACK)
+        val lead = t.party.first { it.species == 381 }
+        assertEquals(Triple(100, 0, 156), Triple(lead.level, lead.hp, lead.maxHp))
+        // Unpatched, the subway's level 50 leaves the save's level 100 LATIOS as it is.
+        assertEquals(100 to 302, read("black_battle").party.first { it.species == 381 }.let { it.level to it.maxHp })
+    }
+
+    @Test
     fun `a full party - the sixth slot reads too`() {
         // GitHub #328: a party of six showed nothing (the sixth slot was read 16 bytes past the party). The fixture has
         // five, so its lead is copied into slot 6 (a Pokemon's encryption doesn't depend on its slot).

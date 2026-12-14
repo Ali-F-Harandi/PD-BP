@@ -346,7 +346,7 @@ static void command(char* line) {
     } else if (!strcmp(cmd, "noinfo")) {
         settings.noBattleInfo = atoi(args) != 0;
     } else if (!strcmp(cmd, "infofirst")) {
-        settings.battleInfoFirst = atoi(args) != 0;
+        settings.battleView = atoi(args) != 0 ? 1 : 0;
     } else if (!strcmp(cmd, "onetap")) {
         settings.oneTapMoves = atoi(args) != 0;
     } else if (!strcmp(cmd, "theme")) {

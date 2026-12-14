@@ -29,11 +29,14 @@ and SideStore do that for you, renew it, and deliver new releases from PokeDaisy
 
 1. Install AltStore Classic (altstore.io) or SideStore (sidestore.io) on your device, following its own guide. AltStore
    needs AltServer running on your computer; SideStore needs a computer only for its first setup.
-2. In AltStore Classic or SideStore, open **Browse > Sources > +** and add the source URL:
-   - **While PokeDaisy for iOS is in beta:** open the latest beta on the [releases page](https://pokedaisy.com/releases/)
-     and tap **ADD TO ALTSTORE** (or copy its `source.json` URL shown beside it).
-   - **Once a stable release carries iOS:** add `https://pokedaisy.com/downloads/latest/source.json`, which follows
-     every stable release automatically (until then, that URL has no iOS build yet).
+2. In AltStore Classic or SideStore, open **Browse > Sources > +** and add one of PokeDaisy's two sources (or tap
+   **ADD TO ALTSTORE** on a [release's page](https://pokedaisy.com/releases/)):
+   - **Releases:** `https://pokedaisy.com/downloads/latest/source.json`. You get each new release, never a beta.
+   - **Betas:** `https://pokedaisy.com/downloads/beta/source.json`. You get the newest build, beta or release, so a
+     release reaches you too once it's out.
+
+   Add only one. To change, remove the one you have and add the other: it's the same app, so your games and saves stay.
+   If you added a beta's own source before 1.7.0 (an address with `/dl/` in it), remove it: it never updates.
 3. Open **PokeDaisy Builds**, install **PokeDaisy**, and sign in with your Apple ID when it asks. PokeDaisy appears on
    your Home Screen when it's done.
 4. On iOS 16 or newer, the first time you open an app installed this way, iOS asks for **Developer Mode**: turn it on
@@ -84,3 +87,6 @@ If you installed directly from `PokeDaisy.ipa`, install the new version's `.ipa`
 Touch controls show over the game, and a Bluetooth controller (an Xbox, PlayStation or MFi pad) works as soon as it's
 connected: the touch controls step aside while you play with it. Rebind its buttons in `SETTINGS > CONTROLS`, as on
 Android: see [Controls](controls.md).
+
+[Playing on iPhone and iPad](ios.md) has the rest: the screen upright and sideways, the keyboard's keys, where your files
+are, and what isn't on iPhone and iPad yet.

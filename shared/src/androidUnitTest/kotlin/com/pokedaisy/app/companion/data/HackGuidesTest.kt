@@ -36,6 +36,7 @@ class HackGuidesTest {
     private val gsChronicles = Game("Pokemon GS Chronicles (v2.7.6).gba", GameKind.GS_CHRONICLES, NATIVE_GS_CHRONICLES, "gs_chronicles")
     private val letsGoPikachu = Game("Pokemon Let's Go Pikachu.gba", GameKind.FIRERED, NATIVE_LETS_GO_PIKACHU, "lets_go_pikachu")
     private val letsGoEevee = Game("Pokemon Let's Go Eevee.gba", GameKind.FIRERED, NATIVE_LETS_GO_EEVEE, "lets_go_eevee")
+    private val frlgPlus = Game("Pokemon FireRed & LeafGreen+ (v1.5.1).gba", GameKind.FIRERED, NATIVE_FRLG_PLUS, "frlg_plus")
     private val all = listOf(odyssey, gaia, amethyst, amethyst141, amethyst143, celia, uvGame, swordShield, gsChronicles, rocket, ashGray, ashGrayFork, ghostGrey, ghostGreyV101,
         letsGoPikachu, letsGoEevee)
 
@@ -253,6 +254,24 @@ class HackGuidesTest {
         }
         assertTrue(GUIDE_ELYSIUM.bosses.isEmpty())
         fireRedHack = null
+    }
+
+    /** FireRed & LeafGreen+: FireRed's bosses over its own moved gTrainers (BROCK's team read from it), its own wild headers. */
+    @Test fun `frlg plus`() {
+        val rom = load(frlgPlus)
+        assumeTrue(rom != null)
+        assertTrue(guideTablesMatchRom(rom!!, frlgPlus.t))
+        assertEquals(BOSSES_FIRERED, GUIDE_FRLG_PLUS.bosses)
+        val brock = GuideRomSource.party(frlgPlus.t, 414)!!
+        assertTrue(brock.isNotEmpty() && brock.all { it.level in 10..20 })
+        // LORELEI's held-item, custom-moves struct: an ability byte before the moves.
+        val dewgong = GuideRomSource.party(frlgPlus.t, 410)!!.first()
+        assertEquals(Triple(87, 52, listOf(58, 57, 258, 219)), Triple(dewgong.species, dewgong.level, dewgong.moves))
+        for (boss in GUIDE_FRLG_PLUS.bosses) for ((label, id) in boss.teams(noProgress)) {
+            val team = GuideRomSource.party(frlgPlus.t, id)
+            assertTrue("${boss.title} $label ($id)", team != null && team.size in 1..6 && team.all { it.species in 1..411 && it.level in 1..100 && it.moves.isNotEmpty() })
+        }
+        assertTrue(GuideRomSource.wildMapKeys(frlgPlus.t).size > 50)
     }
 
     /** Ash Gray (both builds): the badges won in battle, TEAM ROCKET last; its own wild headers and areas. */

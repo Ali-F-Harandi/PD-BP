@@ -5,26 +5,41 @@ import androidx.compose.ui.text.font.FontFamily
 
 // Desktop stand-in for the app's PixelTypeface.kt. Skia doesn't fall back glyph
 // by glyph inside a FontFamily, so Japanese / Korean render in the system's CJK font here
-// (bigger, not pixel art) - Paparazzi shows the real PixelMplusJP / GalmuriKO fallback.
+// (bigger, not pixel art) - Paparazzi shows the real PixelMplusJP / GalmuriKO fallback. GalmuriCYR (Cyrillic)
+// is last in the list, as in the app.
 // One per process, like the app's: the Font shim reads the file's bytes on every call.
-fun pixelFontFamily(context: android.content.Context): FontFamily = family ?: FontFamily(
-    Font("fonts/PixelOperator.ttf", context.assets),
-    Font("fonts/PixelMplusJP.ttf", context.assets),
-    Font("fonts/GalmuriKO.ttf", context.assets),
-).also { family = it }
+fun pixelFontFamily(context: android.content.Context): FontFamily {
+    val chinese = chinese()
+    return (if (chinese) familyZh else family) ?: FontFamily(listOf(Font("fonts/PixelOperator.ttf", context.assets)) + cjk(context, chinese))
+        .also { if (chinese) familyZh = it else family = it }
+}
 
 @Volatile private var family: FontFamily? = null
+@Volatile private var familyZh: FontFamily? = null
+
+/** The app's chain() after Pixel Operator: PixelCJK first while the app is in Chinese (its hanzi, not Japanese ones),
+ * GalmuriCYR (Cyrillic) last either way. */
+private fun cjk(context: android.content.Context, chinese: Boolean): List<androidx.compose.ui.text.font.Font> {
+    val jp = Font("fonts/PixelMplusJP.ttf", context.assets)
+    val ko = Font("fonts/GalmuriKO.ttf", context.assets)
+    val zh = Font("fonts/PixelCJK.ttf", context.assets)
+    val cyr = Font("fonts/GalmuriCYR.ttf", context.assets)
+    return if (chinese) listOf(zh, jp, ko, cyr) else listOf(jp, ko, zh, cyr)
+}
+
+private fun chinese() = com.pokedaisy.app.companion.i18n.L10n.language == com.pokedaisy.app.companion.i18n.AppLanguage.ZH
 
 /** Desktop stand-in for the app's pixelSmallFontFamily (FONT's PIXEL SMALL): Skia picks a family's first font that has
  * the glyph here too, so 1/2 and the kana fall to Pixel Operator and the rest like the app's. */
-fun pixelSmallFontFamily(context: android.content.Context): FontFamily = small ?: FontFamily(
-    Font("fonts/PixelSmall.ttf", context.assets),
-    Font("fonts/PixelOperator.ttf", context.assets),
-    Font("fonts/PixelMplusJP.ttf", context.assets),
-    Font("fonts/GalmuriKO.ttf", context.assets),
-).also { small = it }
+fun pixelSmallFontFamily(context: android.content.Context): FontFamily {
+    val chinese = chinese()
+    return (if (chinese) smallZh else small) ?: FontFamily(
+        listOf(Font("fonts/PixelSmall.ttf", context.assets), Font("fonts/PixelOperator.ttf", context.assets)) + cjk(context, chinese),
+    ).also { if (chinese) smallZh = it else small = it }
+}
 
 @Volatile private var small: FontFamily? = null
+@Volatile private var smallZh: FontFamily? = null
 
 /** Desktop stand-in for the app's gameFontFamily: the game's font, Pixel Operator after it. */
 fun gameFontFamily(context: android.content.Context, file: java.io.File): FontFamily? = runCatching {

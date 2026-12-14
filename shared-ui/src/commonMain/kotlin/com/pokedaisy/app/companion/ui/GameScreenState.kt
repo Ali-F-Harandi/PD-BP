@@ -66,6 +66,11 @@ class GameScreenState(
     private var dragHeight = 0
     internal var gripPlacement by mutableStateOf(PortraitLayout.Grip.ABOVE)
 
+    /** Upright, the top strip the game keeps clear of (px): the camera cutout and the screen's rounded top corners. A
+     * Galaxy S26's camera hole and corners covered the game's top (Discord, 2026-12-05). Set by the host from the
+     * window's insets; 0 where it has none. */
+    var topSafe by mutableStateOf(0)
+
     fun setSide(value: SidePanelState, save: Boolean = false) {
         val owned = side.windowOpen
         val wasShown = side.shown
@@ -127,6 +132,14 @@ class GameScreenState(
 data class GameScreenFrames(
     val game: Rect, val controls: Rect, val companion: Rect,
     val companionShown: Boolean, val portrait: PortraitLayout.Arrangement? = null,
+)
+
+/** These frames [dy] px lower (the upright layout under [GameScreenState.topSafe]). */
+fun GameScreenFrames.shiftedDown(dy: Int): GameScreenFrames = if (dy == 0) this else copy(
+    game = game.translate(0f, dy.toFloat()), controls = controls.translate(0f, dy.toFloat()),
+    companion = companion.translate(0f, dy.toFloat()),
+    portrait = portrait?.let { it.copy(gameBottom = it.gameBottom + dy, gameAreaBottom = it.gameAreaBottom + dy,
+        companionTop = it.companionTop + dy, gripTop = it.gripTop + dy, padTop = it.padTop + dy, padBottom = it.padBottom + dy) },
 )
 
 fun gameScreenFrames(width: Int, height: Int, gameHeight: Int, gripHeight: Int,

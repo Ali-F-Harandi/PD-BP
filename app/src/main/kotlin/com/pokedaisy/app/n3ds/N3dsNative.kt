@@ -62,6 +62,10 @@ object N3dsNative {
 
     const val STATUS_ENCRYPTED = 8
 
+    /** [run]'s answer when the GPU driver lost the device mid-game (VK_ERROR_DEVICE_LOST): the game ended without a
+     * resume state, the app still running (Azahar aborted the process there before 1.7.1-beta.3). */
+    const val STATUS_DEVICE_LOST = 100
+
     /** The 3DS buttons' bits for [setButtons] (Azahar's Settings::NativeButton). */
     object Button {
         const val A = 1 shl 0
@@ -97,8 +101,9 @@ object N3dsNative {
     @JvmStatic external fun setSurface(which: Int, surface: Surface?)
     /** Boots the cart and runs it on the calling thread until [stop]; Azahar's Core::System::ResultStatus (0 = stopped).
      * [oneSurfaceLayout]: Azahar's Settings::LayoutOption for both screens on the main surface, used when there's no
-     * second surface (with one, the top screen goes alone on the main surface). */
-    @JvmStatic external fun run(path: String, oneSurfaceLayout: Int): Int
+     * second surface (with one, the top screen goes alone on the main surface). [useSecond]: the session booted with its
+     * own second surface; false = the main one alone, whatever an earlier game's session left in the second slot. */
+    @JvmStatic external fun run(path: String, oneSurfaceLayout: Int, useSecond: Boolean): Int
     @JvmStatic external fun stop()
     @JvmStatic external fun setPaused(paused: Boolean)
     @JvmStatic external fun setButtons(bits: Int)
@@ -118,6 +123,8 @@ object N3dsNative {
     @JvmStatic external fun readMemory(ranges: IntArray): ByteArray?
         /** Percent of real time; 0 = flat out. */
     @JvmStatic external fun setSpeed(percent: Int)
+    /** The sound's gain in thousandths: GAME VOLUME's taper, 0 while muted. */
+    @JvmStatic external fun setVolume(thousandths: Int)
     @JvmStatic external fun frames(): Long
     @JvmStatic external fun gameFps(): Double
     /** The top screen of the next frame at [width] x [height], ARGB, top row first; null when there's no frame to take

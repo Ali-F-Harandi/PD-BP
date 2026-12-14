@@ -111,12 +111,24 @@ interface StoredCompanionSettings {
     /** CHALLENGE ICONS - see [com.pokedaisy.app.Prefs.raIcons]. */
     val raIcons: Boolean get() = true
     fun setRaIcons(on: Boolean) {}
+    /** RetroAchievements popups - see [com.pokedaisy.app.Prefs.raPopups]. The top screen's Settings > RetroAchievements has
+     * the same switches; off also mutes the unlock fanfare. RetroAchievements reads Prefs at each event, so a flip applies at once. */
+    val raPopups: Boolean get() = true
+    fun setRaPopups(on: Boolean) {}
+    /** RetroAchievements PROGRESS popups only - see [com.pokedaisy.app.Prefs.raProgressPopups]; [raPopups] off hides these too. */
+    val raProgressPopups: Boolean get() = true
+    fun setRaProgressPopups(on: Boolean) {}
+    /** Stores a SETTINGS > TWEAKS switch ([com.pokedaisy.app.companion.ui.CompanionTweaks]) by its key. */
+    fun setTweak(key: String, on: Boolean) {}
     /** POKéMON PICTURES - see [Prefs.pokemonPictures]. */
     val pokemonPictures: Boolean get() = false
     fun setPokemonPictures(on: Boolean) {}
     /** ONE-TAP MOVES - see [Prefs.oneTapMoves]. */
     val oneTapMoves: Boolean get() = false
     fun setOneTapMoves(on: Boolean) {}
+    /** BATTLE COACH - see [Prefs.battleCoach]. */
+    val battleCoach: Boolean get() = false
+    fun setBattleCoach(on: Boolean) {}
     /** BATTLE STYLE - see [Prefs.battleStyle]. */
     val battleStyle: BattleStyle get() = BattleStyle.GEN4
     fun setBattleStyle(style: BattleStyle) {}

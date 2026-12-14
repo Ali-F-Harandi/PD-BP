@@ -19,7 +19,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { clean, validate, linkCount, toPost } from './feedback-form.js';
-import { SHARDS, filesOrigin, parseDownload, filePath, fileKey, sumShards } from './downloads.js';
+import { SHARDS, filesOrigin, parseDownload, filePath, fileKey, sumShards, parseKitDownload, kitFilePath, KIT_CATALOG_URL, cleanCatalog, FILES_ORIGIN } from './downloads.js';
 import {
   MAX_BYTES, decodeMeta, cleanMeta, isZip, newCode, clientIp, limitKey, rateWindow, reportCutoff, limitCutoff, objectPath,
 } from './bug-reports.js';
@@ -111,11 +111,11 @@ async function createDiscussion(post) {
 const files = () => process.env.FILES_ORIGIN || filesOrigin();
 /** Whether a release file is in the bucket, by a HEAD of it, remembered a while per instance. */
 const seen = new Map();
-async function inBucket(path) {
+async function inBucket(path, origin = files()) {
   const hit = seen.get(path);
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.ok;
   let ok = false;
-  try { ok = (await fetch(files() + path, { method: 'HEAD', redirect: 'manual' })).status === 200; } catch {}
+  try { ok = (await fetch(origin + path, { method: 'HEAD', redirect: 'manual' })).status === 200; } catch {}
   seen.set(path, { ok, at: Date.now() });
   return ok;
 }
@@ -126,12 +126,43 @@ export const downloads = onRequest({ region: 'us-central1', maxInstances: 10, co
       const snap = await getFirestore().collection('downloadCounts').get();
       const sum = sumShards(snap.docs.map((d) => d.data()));
       res.set('Cache-Control', 'public, max-age=60, s-maxage=300');
-      // packs: the app's downloadable cores, by file (3DS / PC), outside the site's count.
-      res.json({ site: sum.total, tags: sum.tags, files: sum.files, packs: sum.packs });
+      // packs: the app's downloadable cores, by file (3DS / PC), outside the site's count; kits: the official game
+      // kits' downloads by kit id and who asked (site / app / auto), outside it too.
+      res.json({ site: sum.total, tags: sum.tags, files: sum.files, packs: sum.packs, kits: sum.kits });
     } catch (e) {
       logger.error('download count', e);
       res.set('Cache-Control', 'no-store').status(503).json({ error: 'unavailable' });
     }
+    return;
+  }
+  if (req.path === '/api/kits/v1/kits.json') {
+    // The official game kits' catalog (scripts/kits_catalog.py) from the bucket, for the site's GAME KITS page and ROM
+    // check: kits published between releases show without a site deploy.
+    try {
+      const r = await fetch(KIT_CATALOG_URL, { headers: { Accept: 'application/json' } });
+      const cat = r.ok ? cleanCatalog(await r.json()) : null;
+      if (!cat) throw new Error(`catalog: ${r.status}`);
+      res.set('Cache-Control', 'public, max-age=300, s-maxage=300');
+      res.json(cat);
+    } catch (e) {
+      logger.warn('kit catalog', String(e));
+      res.set('Cache-Control', 'no-store').status(503).json({ error: 'unavailable' });
+    }
+    return;
+  }
+  const kit = parseKitDownload(req.path, req.query);
+  if (kit) {
+    res.set('Cache-Control', 'no-store');
+    const path = kitFilePath(kit);
+    // Kits are always on dl.pokedaisy.com (never the old Hosting copy). Counted like a release file: GET only, and
+    // only once the file is known to be in the bucket.
+    if (req.method === 'GET' && await inBucket(path, FILES_ORIGIN)) {
+      const shard = getFirestore().collection('downloadCounts').doc(String(Math.floor(Math.random() * SHARDS)));
+      try {
+        await shard.set({ kits: { [kit.id]: { [kit.via]: FieldValue.increment(1) } } }, { merge: true });
+      } catch (e) { logger.error('kit download count', e); }
+    }
+    res.redirect(302, FILES_ORIGIN + path);
     return;
   }
   const dl = parseDownload(req.path);

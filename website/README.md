@@ -96,8 +96,8 @@ Keep big files off the site: a PNG written with stored blocks (the 3DS docs shot
 ## Analytics
 
 Anonymous visit counts in the project's Google Analytics 4 (Firebase Analytics), all in `src/lib/analytics.js`:
-a `page_view` per page, and `download_apk` (`where`, `version`, `platform`: android, linux or 3ds), `rom_check` (`verdict`, `reason`: never the file's
-name, code or hash), `feedback_sent` (`kind`, `ok`: nothing typed) and `link_click` (`to`: GitHub, Reddit, Discord,
+a `page_view` per page, and `download_apk` (`where`, `version`, `platform`: android, linux, windows, 3ds, ios or switch), `rom_check` (`verdict`, `reason`: never the file's
+name, code or hash), `kit_download` (`kit`: an official kit's public id, `where`), `feedback_sent` (`kind`, `ok`: nothing typed) and `link_click` (`to`: GitHub, Reddit, Discord,
 Ko-fi, Patreon, coffee). Anything else, and any value off each parameter's list, is dropped before sending
 (`test/analytics.test.js`). No cookies or stored ids (the language picker's choice is the one thing kept, in `localStorage`, and never sent; every page load is a new visit, so "users" count page loads),
 addresses without query or #hash (the ROM check's request link carries a file name and SHA-1 there), the referrer as
@@ -109,6 +109,17 @@ Google script loads either.
 
 `MEASUREMENT_ID` is the GA4 web stream for `https://pokedaisy.com` (public; empty turns it off). In GA4 Admin: Google signals off, granular location and device data off, Enhanced
 measurement off (only the events above), data retention 2 months.
+
+## Game kits
+
+`/kits/` (`src/views/Kits.astro`) lists the official game kits (docs/plans/game-kits.md's "Kit downloads"), the homepage has a
+short block linking there, and the ROM check offers a kit's DOWNLOAD when a ROM matches one. At build time the list is
+`src/data/kits.json` (`python3 scripts/kits_catalog.py` writes it from `kits/official/`; `make gen-check` fails while it's
+stale); in the browser it's replaced by `/api/kits/v1/kits.json`, which the `downloads` function reads from the bucket's
+`kits/v1/catalog.json` (written by `scripts/publish_kits.py`), so a kit published between releases shows without a deploy.
+Every kit DOWNLOAD is `/dl/kits/<id>-<version>.pdkit`: the same function counts it in `downloadCounts` shards' `kits.<id>.<via>`
+(`via`: `site`, or the app's `app` GET / `auto` sync) and redirects to dl.pokedaisy.com/kits/v1/. `/api/downloads/v1/count.json`
+carries the sums as `kits` (by id: site / app / auto / total), never in the site's total; the project hub reads them from there.
 
 ## Feedback form (no GitHub account)
 

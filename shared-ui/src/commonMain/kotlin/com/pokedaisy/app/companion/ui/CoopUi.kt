@@ -128,7 +128,11 @@ fun coopPartnerRows(pairs: List<CoopPair>, onUnpair: (CoopPair) -> Unit): List<S
     pairs.map { p -> SettingRow(p.partner.name, p.ownLabel) { onUnpair(p) } }
 
 /** A save the pairing page offers ([save]: its file): [id] null = no save made yet; [pairedWith] = the partner it already has. */
-class CoopSaveChoice(val save: Path, val gameLabel: String, val id: CoopSaveId?, val pairedWith: String?) {
+class CoopSaveChoice(
+    val save: Path, val gameLabel: String, val id: CoopSaveId?, val pairedWith: String?,
+    /** The ROM's SHA-1: English or German retail Emerald (partners play the same one). */
+    val romSha1: String = com.pokedaisy.app.companion.coop.EMERALD_COOP_SHA1,
+) {
     val usable: Boolean get() = id != null && pairedWith == null
 
     /** The trainer's name as the game writes it. */
@@ -263,7 +267,7 @@ private fun CoopSavePick(m: GbaTextMetrics, small: GbaTextMetrics, choices: List
                     GbaText(tr("NO EMERALD SAVES"), OptionColors.muted, OptionColors.mutedShadow, m)
                     Spacer(Modifier.height(m.u * 4))
                     GbaText(
-                        tr("Co-op needs English Pokémon Emerald."), OptionColors.label, OptionColors.labelShadow, small,
+                        tr("Co-op needs Pokémon Emerald in English or German."), OptionColors.label, OptionColors.labelShadow, small,
                         maxLines = Int.MAX_VALUE,
                     )
                 }

@@ -27,6 +27,16 @@ class LibraryProjectionTest {
         assertEquals(projection.library, projection.games(LibraryView.DS))
     }
 
+    @Test fun randomViewShowsOnlyWhileARandomizedCopyIsThere() {
+        val copy = Game("Pokemon FireRed Randomized (seed 1).gba", RomCategory.GBA)
+        assertFalse(LibraryView.RANDOMIZED in project(listOf(gba)).shown)
+        val projection = LibraryProjection(prefs, listOf(gba, copy), { it.name }, { it.platform }, { it.kind }, randomized = { it == copy })
+        assertTrue(LibraryView.RANDOMIZED in projection.shown)
+        assertEquals(listOf(copy), projection.games(LibraryView.RANDOMIZED))
+        // A randomized game is in its console's view too.
+        assertEquals(listOf(gba, copy), projection.games(LibraryView.GBA))
+    }
+
     @Test fun favoritesAndRecentUseStoredIdsAndKeepTheirExistingOrder() {
         prefs.recordPlay(gba.name); now++; prefs.recordPlay(gb.name)
         prefs.setFavorite(gba.name, true)

@@ -27,6 +27,7 @@ itemDescs = { preset = 'vanilla', base = 0x083DAED4 }
 # Not here: the language ports are built on these configs and their RAM moved. Retail's own: leafgreen_rev1_retail.
 actionCursor = 0
 moveCursor = 0
+summaryScreen = 0
 monIconTable = 0x083D364C
 monIconPaletteIndices = 0x083D3D2C
 monIconPaletteTable = 0x083D3EE4
@@ -44,8 +45,12 @@ guideTables = 'GUIDE_TABLES_LEAFGREEN_REV1'
 base = 'leafgreen_rev0'
 actionCursor = 0x02023FF8
 moveCursor = 0x02023FFC
+# MOVE ADVICE on the select-move summary: FireRed's EWRAM layout (LeafGreen's RAM globals are FireRed's).
+summaryScreen = 0x0203B140
+summaryFireRed = true
 
 [config.leafgreen_rev1_retail]
 base = 'leafgreen_rev1'
 actionCursor = 0x02023FF8
 moveCursor = 0x02023FFC
+summaryScreen = 0x0203B140

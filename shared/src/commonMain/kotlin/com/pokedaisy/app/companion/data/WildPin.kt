@@ -17,7 +17,8 @@ import com.pokedaisy.app.companion.i18n.tk
  * the foe is made by then), when the player is on another map, or on UNPIN; then the blocks go back in without it.
  * RetroAchievements idle while one is on and through the wild battle it ended at (EmulatorEngine's pinBattleHold).
  *
- * First slice: retail English FireRed rev 1, LeafGreen rev 0 / 1 and Emerald ([offered], by their GUIDE tables, which the
+ * The games: retail English FireRed rev 1, LeafGreen rev 0 / 1, Emerald, Ruby / Sapphire rev 1 / 2 and Royal Sapphire
+ * ([offered], by their GUIDE tables, which the
  * Poller keeps only where the ROM matches). A headless check puts [Pin.toText]'s line in a `romblocks`
  * file for mgba_dump.
  */
@@ -147,14 +148,16 @@ object WildPin {
         return Pin(species, group, num, set, unique, ranges.minOf { it.first }, ranges.maxOf { it.last })
     }
 
-    /** The games so far: retail English FireRed rev 1, LeafGreen rev 0 / 1 and Emerald, Monomyth v1.0 / v1.1 (vanilla's
-     * 20-byte wild headers and 12 land slots), and `pokeemerald-expansion` ROMs with standard multi-time-of-day tables
+    /** The games so far: retail English FireRed rev 1, LeafGreen rev 0 / 1, Emerald and Ruby / Sapphire rev 1 / 2, Royal
+     * Sapphire (retail Sapphire's code, its own moved table), Monomyth v1.0 / v1.1 (vanilla's 20-byte wild headers and 12
+     * land slots), and `pokeemerald-expansion` ROMs with standard multi-time-of-day tables
      * (`wildSets > 1`, `wildLayout == null`, `wildHeaders != 0`), by their GUIDE tables (the Poller drops them where
      * the ROM doesn't match). */
     fun offered(t: GuideTables?): Boolean = t != null && t.wildLayout == null && t.wildHeaders != 0L && (
         t.wildSets > 1 ||
             t === GUIDE_TABLES_FIRERED_REV1 || t === GUIDE_TABLES_LEAFGREEN_REV0 || t === GUIDE_TABLES_LEAFGREEN_REV1 ||
-            t === GUIDE_TABLES_EMERALD || t === GUIDE_TABLES_MONOMYTH || t === GUIDE_TABLES_MONOMYTH_V1_1
+            t === GUIDE_TABLES_EMERALD || t === GUIDE_TABLES_MONOMYTH || t === GUIDE_TABLES_MONOMYTH_V1_1 ||
+            t === GUIDE_TABLES_RUBY || t === GUIDE_TABLES_SAPPHIRE || t === GUIDE_TABLES_ROYAL_SAPPHIRE
         )
 
     /** Why PIN can't be tapped now, or null: the NUZLOCKE tracker on, co-op on, or a battle up. An English key (tr() draws it). */

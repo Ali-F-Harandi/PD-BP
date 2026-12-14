@@ -53,7 +53,7 @@ class CoopOverlayState {
     fun key(k: MenuKey): Boolean {
         join?.let { j ->
             when (k) {
-                MenuKey.UP, MenuKey.DOWN -> j.cursorJoin = !j.cursorJoin
+                MenuKey.UP, MenuKey.DOWN, MenuKey.LEFT, MenuKey.RIGHT -> j.cursorJoin = !j.cursorJoin
                 MenuKey.A -> if (j.cursorJoin) onJoin() else onDecline()
                 MenuKey.B -> onDecline()
                 else -> {}
@@ -74,17 +74,16 @@ class CoopOverlayState {
     companion object { val CANCEL_GRACE = 2.seconds }
 }
 
-/** The overlays, over the whole game view; each sits in its own part of the picture and leaves the rest to the game. */
+/**
+ * The overlays, over the whole game view; each sits in its own part of the picture and leaves the rest to the game. [joinHere]:
+ * the join prompt is drawn here (one screen); with two it's on the companion (FAST FORWARD TOGETHER's place), the buttons still its.
+ */
 @Composable
-fun CoopBattleOverlays(state: CoopOverlayState) {
+fun CoopBattleOverlays(state: CoopOverlayState, joinHere: Boolean = true) {
     val click = LocalClickSound.current
     androidx.compose.runtime.SideEffect { state.onSound = click }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        state.join?.let { j ->
-            Box(Modifier.align(Alignment.Center).fillMaxWidth(0.6f).fillMaxHeight(0.7f)) {
-                CoopJoinPrompt(j, onJoin = state.onJoin, onDecline = state.onDecline)
-            }
-        }
+        if (joinHere) state.join?.let { j -> CoopJoinPrompt(j, onJoin = state.onJoin, onDecline = state.onDecline) }
         state.hostWait?.let { (name, left) ->
             Box(Modifier.align(Alignment.Center).fillMaxWidth(0.6f).fillMaxHeight(0.5f)) {
                 CoopHostWaiting(name, left, onCancel = state.onCancelAsk)

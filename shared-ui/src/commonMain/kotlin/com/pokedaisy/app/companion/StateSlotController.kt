@@ -24,6 +24,8 @@ class StateSlotController(
     private val selected: (Int) -> Unit = {},
     private val completed: (Hotkeys.Action, Int, Boolean) -> Unit = { _, _, _ -> },
     private val allowed: (Hotkeys.Action?) -> Boolean = { true },
+    /** The state's copy of the battery save is the save file's (UNDO TURN loads only such a state); null = not checked. */
+    private val matchesSave: (Path) -> Boolean = { true },
 ) : StateSlots {
     private val closed = atomic(false)
     fun close() { closed.value = true }
@@ -58,6 +60,26 @@ class StateSlotController(
 
     fun loadRetry() = perform(tr("Can't go back to that battle"), Hotkeys.Action.LOAD_STATE, index = -1) {
         loadWithUndo(files.retryFile)
+    }
+
+    /** UNDO TURN: the turn state [i] of the battle going on ([StateFiles.turnFile]). [direct]: the caller is already
+     * between frames on the core's thread, and no state transaction is wanted around it (iOS's resets the camera). */
+    fun captureTurn(i: Int, direct: Boolean = false): Boolean = runCatching {
+        val capture = { !closed.value && files.writeState(files.turnFile(i), write) }
+        if (direct) capture() else onCore(capture)
+    }.getOrDefault(false)
+
+    /** UNDO TURN: loads turn state [i] (with UNDO LOAD's copy, like any load); [done] says whether it loaded. A state
+     * whose save differs from the save file's is refused, so the save is never written back. */
+    fun loadTurn(i: Int, done: (Boolean) -> Unit) {
+        if (closed.value || !allowed(Hotkeys.Action.LOAD_STATE)) { done(false); return }
+        val source = files.turnFile(i)
+        val ok = runCatching {
+            onCore { !closed.value && matchesSave(source) && loadWithUndo(source) }
+        }.getOrDefault(false)
+        if (closed.value) return
+        if (!ok) failed(tr("Can't undo that turn"))
+        done(ok)
     }
 
     private fun loadWithUndo(source: Path): Boolean {

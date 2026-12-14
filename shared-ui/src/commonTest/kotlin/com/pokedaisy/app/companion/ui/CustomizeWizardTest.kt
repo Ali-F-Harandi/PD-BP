@@ -9,6 +9,7 @@ import com.pokedaisy.app.companion.ui.theme.AppViews
 import com.pokedaisy.app.companion.ui.theme.CustomLook
 import com.pokedaisy.app.companion.ui.theme.DarkMode
 import com.pokedaisy.app.companion.ui.theme.DarkModeSetting
+import com.pokedaisy.app.companion.ui.theme.MenuBarSize
 import com.pokedaisy.app.companion.ui.theme.TabBarPlace
 import com.pokedaisy.app.companion.ui.theme.ThemeStore
 import com.pokedaisy.app.companion.ui.theme.themeById
@@ -35,6 +36,7 @@ class CustomizeWizardTest {
         override var tabIconsPlain = false
         override var appFontRetro = AppFont.DEFAULT.ordinal
         override var appView = AppView.DEFAULT.ordinal
+        override var menuBarSize = 0
     }
 
     private var was: ThemeStore? = null
@@ -153,6 +155,35 @@ class CustomizeWizardTest {
         assertEquals(com.pokedaisy.app.companion.BattleStyle.GEN4.id, prefs.battleStyle)
         assertEquals(com.pokedaisy.app.companion.HomeTab.DEFAULT_CARDS, prefs.homeCards)
         assertTrue(w.changes().isEmpty())
+    }
+
+    @Test fun menuBarSizeNormalKeepsTheNamesOnAShortScreen() {
+        val w = CustomizeWizard()
+        assertEquals(MenuBarSize.AUTO, CustomLook.menuBarSize)
+        assertTrue(MenuBarSize.AUTO.compact(short = true))
+        assertFalse(MenuBarSize.AUTO.compact(short = false))
+        pick(WizardStep.LIBRARY, "MENU BAR SIZE", "NORMAL", w)
+        assertEquals(MenuBarSize.NORMAL.ordinal, ThemeStore.current!!.menuBarSize)
+        assertFalse(CustomLook.menuBarSize.compact(short = true), "a phone held sideways keeps the names")
+        assertTrue(MenuBarSize.COMPACT.compact(short = false))
+        w.undoAll()
+        assertEquals(MenuBarSize.AUTO, CustomLook.menuBarSize)
+    }
+
+    @Test fun anOldCompactMenuBarStaysCompact() {
+        val flag = com.pokedaisy.app.companion.FlaggedFeatures.modernLook
+        com.pokedaisy.app.companion.FlaggedFeatures.modernLook = true
+        try {
+            val store = MapStore()
+            store.write(mapOf("menu_bar_compact" to true))
+            val prefs = com.pokedaisy.app.Prefs(store)
+            assertEquals(MenuBarSize.COMPACT.ordinal, prefs.menuBarSize)
+            prefs.menuBarSize = MenuBarSize.NORMAL.ordinal
+            assertEquals(MenuBarSize.NORMAL.ordinal, prefs.menuBarSize)
+            assertEquals(MenuBarSize.AUTO.ordinal, com.pokedaisy.app.Prefs(MapStore()).menuBarSize)
+        } finally {
+            com.pokedaisy.app.companion.FlaggedFeatures.modernLook = flag
+        }
     }
 
     @Test fun homeShortcutsTakeTheFirstEmptyPlaceAndGiveItBack() {

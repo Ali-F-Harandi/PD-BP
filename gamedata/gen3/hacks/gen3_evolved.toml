@@ -30,6 +30,9 @@
 # Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py gen3_evolved.
 [config.gen3_evolved]
 base = 'emerald'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x087A7850
+movesInfoStride = 0x48
 itemDescs = { base = 0x08778F30, stride = 0x30, descOff = -8 }
 playerParty = 0x02033664
 playerPartyCount = 0x02033654
@@ -84,6 +87,9 @@ itemPalCompressed = false
 # a written cell + A behaved as in v1.0.22.
 [config.gen3_evolved_v1_0_17]
 base = 'gen3_evolved'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x087A7368
+movesInfoStride = 0x48
 itemDescs = { base = 0x08778A48, stride = 0x30, descOff = -8 }
 monIconTable = 0x087CA4B8  # gSpeciesInfo[0].iconSprite
 monIconPaletteIndices = 0x087CA4DA  # gSpeciesInfo[0].iconPalIndex
@@ -102,6 +108,9 @@ waitForMonSelection = 0x08061F81
 # written cell + A and the POKéMON switch behaved as in v1.0.22.
 [config.gen3_evolved_v1_0_26]
 base = 'gen3_evolved'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x087A7C90
+movesInfoStride = 0x48
 itemDescs = { base = 0x08779370, stride = 0x30, descOff = -8 }
 monIconTable = 0x087CADC0  # gSpeciesInfo[0].iconSprite
 monIconPaletteIndices = 0x087CADE2  # gSpeciesInfo[0].iconPalIndex

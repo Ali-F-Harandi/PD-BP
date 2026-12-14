@@ -197,7 +197,7 @@ const COLUMN: Record<string, string> = { Party: tr('PARTY'), Bag: tr('BAG'), Bat
 <style>
   /* The homepage's hero (index.astro), with the game's headline in place of the logo. */
   .hero { display: grid; grid-template-columns: 1fr 1.05fr; gap: 48px; align-items: center; padding: 64px 0 56px; }
-  .hero-title { margin-top: 14px; font-size: var(--t-xl); line-height: 1.1; letter-spacing: 0.0625em; text-wrap: balance; text-shadow: var(--bold), calc(var(--px) * 2) calc(var(--px) * 2) 0 rgba(29, 27, 38, 0.15), calc(var(--px) * 2 + 0.0625em) calc(var(--px) * 2) 0 rgba(29, 27, 38, 0.15); }
+  .hero-title { margin-top: 14px; font-size: var(--t-xl); line-height: 1.1; letter-spacing: 0.0625em; text-wrap: balance; font-weight: 700; text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 rgba(29, 27, 38, 0.15); }
   .hero-lead { margin: 22px 0 30px; max-width: 32em; font-size: calc(var(--r-l) * 1.1); line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
   .cta { display: flex; flex-wrap: wrap; gap: 16px 20px; align-items: center; }
   .ver { opacity: 0.85; font-size: var(--t-m); margin-left: 4px; }
@@ -232,7 +232,7 @@ const COLUMN: Record<string, string> = { Party: tr('PARTY'), Bag: tr('BAG'), Bat
   /* The game screen's other tricks, one at a time under tabs. */
   .viewer { max-width: 1000px; margin: 0 auto; display: grid; gap: 18px; }
   .viewer-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
-  .viewer-tabs .btn.on { color: var(--red); text-shadow: var(--bold); }
+  .viewer-tabs .btn.on { color: var(--red); font-weight: 700; }
   .viewer-screen { display: grid; padding: calc(var(--px) * 3); filter: var(--hard-shadow); }
   .viewer-screen img { grid-area: 1 / 1; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; opacity: 0; transition: opacity 0.3s ease; }
   .viewer-screen img.on { opacity: 1; }
@@ -246,12 +246,12 @@ const COLUMN: Record<string, string> = { Party: tr('PARTY'), Bag: tr('BAG'), Bat
   .shot-frame:hover { transform: translateY(calc(var(--px) * -2)); }
   .shot-frame img { display: block; width: 100%; aspect-ratio: 1240 / 1080; }
   .shot figcaption { display: grid; gap: 4px; }
-  .shot-name { font-family: var(--font-pixel); font-size: var(--t-m); text-shadow: var(--bold); letter-spacing: 0.0625em; }
+  .shot-name { font-family: var(--font-pixel); font-size: var(--t-m); font-weight: 700; letter-spacing: 0.0625em; }
 
   .player-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px 32px; }
   .player-item { display: flex; gap: 20px; align-items: flex-start; }
   .player-icon { display: inline-flex; padding: calc(var(--px) * 3); filter: var(--hard-shadow); }
-  .player-name { font-family: var(--font-pixel); font-size: var(--t-m); margin-bottom: 6px; text-shadow: var(--bold); letter-spacing: 0.0625em; }
+  .player-name { font-family: var(--font-pixel); font-size: var(--t-m); margin-bottom: 6px; font-weight: 700; letter-spacing: 0.0625em; }
   .notes { margin: 40px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
   .notes li { position: relative; padding-left: calc(var(--px) * 7); }
   .notes li::before { content: ''; position: absolute; left: 0; top: 0.6em; width: calc(var(--px) * 3); height: calc(var(--px) * 3); background: var(--red); }

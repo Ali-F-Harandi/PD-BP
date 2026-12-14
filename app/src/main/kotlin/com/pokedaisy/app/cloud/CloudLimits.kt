@@ -12,6 +12,9 @@ object CloudLimits {
     const val MAX_ART = 2_097_152
     /** A ROM hack's rules sheet, gzipped (functions/art.js' RULES_MAX_BYTES, storage.rules). */
     const val MAX_RULES = 2_097_152
+    /** A game's cover at most, and its pixels a side (functions/art.js' COVER_MAX_BYTES / COVER_MAX_SIDE, storage.rules). */
+    const val MAX_COVER = 1_048_576
+    const val MAX_COVER_SIDE = 2048
     /** BACKUPS PER GAME: the choices and the default (versions kept per game in the cloud). */
     val KEEP_CHOICES = listOf(3, 5, 10, 20)
     const val KEEP_DEFAULT = 10

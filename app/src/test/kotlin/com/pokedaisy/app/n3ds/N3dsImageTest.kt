@@ -109,6 +109,45 @@ class N3dsImageTest {
         assertThrows(N3dsImage.NotACart::class.java) { N3dsImage(File(dir, "not.3ds").apply { writeBytes(ByteArray(0x400)) }) }
     }
 
+    /** A `.cxi`: the same cart's NCCH alone, from the file's start (no NCSD). Read alike: header, ExeFS, RomFS. */
+    @Test fun readsTheGamePartitionAloneAsACxi() {
+        val whole = cart().readBytes()
+        val cxi = File(dir, "game.cxi").apply { writeBytes(whole.copyOfRange(0x4000, whole.size)) }
+        val h = N3dsCart.header(cxi)!!
+        assertEquals(0x0004000000055D00L, h.titleId)
+        assertTrue(h.decrypted)
+        assertTrue(N3dsCart.supported(cxi))
+        N3dsImage(cxi).use { image ->
+            assertEquals(0x0004000000055D00L, image.titleId)
+            assertEquals(0L, image.ncchAt)
+            assertEquals(0x30, image.readExe(".code")!!.size)
+            assertEquals(listOf("a.bin", "d/b.bin", "d/c.bin"), image.romFiles.map { it.path })
+            assertArrayEquals(files[2].second, image.readRom(image.romFile("d/c.bin")!!))
+        }
+        RomFs(cxi).use { assertArrayEquals(files[0].second, it.read("a.bin")) }
+    }
+
+    /** PATCH A ROM on a `.cxi` base: the result is the NCCH alone too, under the new title id. */
+    @Test fun writesACxiBaseBackAsACxi() {
+        val whole = cart().readBytes()
+        val cxi = File(dir, "base.cxi").apply { writeBytes(whole.copyOfRange(0x4000, whole.size)) }
+        val out = File(dir, "out-cxi.3ds")
+        N3dsImage(cxi).use { base ->
+            N3dsImageWriter(base).write(out, N3dsImageWriter.Parts(
+                titleId = 0x000400000E4C3100L, exheader = ByteArray(0x800) { 0x22 }, logo = ByteArray(0), plain = ByteArray(0),
+                exe = listOf(".code" to ByteArray(0x40) { 7 }),
+                romSize = { it.size }, romData = { f, sink -> sink.write(base.readRom(f)) },
+            ))
+        }
+        assertEquals(0x000400000E4C3100L, N3dsCart.header(out)!!.titleId)
+        N3dsImage(out).use { made ->
+            assertEquals(0L, made.ncchAt)
+            assertEquals(0x000400000E4C3100L, made.titleId)
+            assertArrayEquals(files[1].second, made.readRom(made.romFile("d/b.bin")!!))
+            assertEquals(out.length(), u32(made.ncch, 0x104) * 0x200)
+        }
+    }
+
     @Test fun writesItBackWithAFileGrown() {
         val out = File(dir, "out.3ds")
         val grown = ByteArray(9000) { (it * 3).toByte() }

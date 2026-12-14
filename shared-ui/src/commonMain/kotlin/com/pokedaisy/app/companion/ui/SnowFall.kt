@@ -1,11 +1,5 @@
 package com.pokedaisy.app.companion.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -53,13 +47,9 @@ fun SnowOver(content: @Composable () -> Unit) {
 @Composable
 fun SnowFall(modifier: Modifier = Modifier.fillMaxSize()) {
     val sprites = SPRITES
-    val clock = rememberInfiniteTransition(label = "snow")
-    val raw = clock.animateFloat(
-        0f, LOOP_S, infiniteRepeatable(tween((LOOP_S * 1000).toInt(), easing = LinearEasing), RepeatMode.Restart),
-        label = "snow-clock",
-    )
     // Read in the draw only, in steps: nothing is composed again, and the layer is drawn TICKS_PER_S times a second.
-    val stepped = remember(raw) { derivedStateOf { floor(raw.value * TICKS_PER_S) / TICKS_PER_S } }
+    val steps = rememberSteps((1000 / TICKS_PER_S).toInt())
+    val stepped = remember(steps) { derivedStateOf { (steps.value / TICKS_PER_S) % LOOP_S } }
     Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val t = stepped.value
         val u = max(1, (PIXEL_DP.dp.toPx()).roundToInt())

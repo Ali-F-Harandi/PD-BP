@@ -90,6 +90,10 @@ fun tmFnsFor(kind: GameKind?, gameCode: String, revision: Int, hack: Boolean): T
 /** Every table that may fit: [tmFnsFor]'s, or for a rebuild sharing retail's kind and game code ([rebuild]: Recharged
  * Emerald's three builds) all of its builds' - the code CRCs pick the one running. */
 fun tmCandidatesFor(kind: GameKind?, gameCode: String, revision: Int, rebuild: Boolean): List<TmFns> = when {
+    // A Ruby / Sapphire hack edited in place (Royal Sapphire) keeps retail's TM code where retail has it, so retail's
+    // table is a candidate and its CRCs decide. Nothing else in the rebuild branch shares these codes.
+    rebuild && (gameCode == "AXVE" || gameCode == "AXPE") ->
+        listOfNotNull(tmFnsFor(kind, gameCode, revision, hack = false))
     rebuild -> if (kind == GameKind.EMERALD && gameCode == "BPEE")
         listOf(TM_RECHARGED_EMERALD_V2_2_5, TM_RECHARGED_EMERALD_V2_2_8, TM_RECHARGED_EMERALD_REBALANCED_V2_2_8) else emptyList()
     else -> listOfNotNull(tmFnsFor(kind, gameCode, revision, hack = false))

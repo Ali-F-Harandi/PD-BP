@@ -5,8 +5,10 @@
 
 Signs every kits/official/<kit>/ into <id>-<version>.pdkit (scripts/sign_kit.py; the lowest app version is the
 kit's minApp in kits/official/index.toml, else 1.7.0), writes index.toml (each kit's id, version, file, SHA-256 and
-size, the revoked versions and the retired ones) and signs it into index.sig. --upload puts them in the R2 bucket that
-serves dl.pokedaisy.com (wrangler, signed in once: `npx wrangler login`): the kits immutable, the list fresh.
+size, the revoked versions and the retired ones) and signs it into index.sig, and writes catalog.json (scripts/kits_catalog.py:
+what the website's GAME KITS page and the app's OFFICIAL KITS list show, with each file's size and SHA-256). --upload puts
+them in the R2 bucket that serves dl.pokedaisy.com (wrangler, signed in once: `npx wrangler login`): the kits immutable,
+the lists fresh. Run `python3 scripts/kits_catalog.py` after changing kits/official/ too (the site's copy, make gen-check).
 """
 import argparse
 import hashlib
@@ -16,6 +18,7 @@ import sys
 import tomllib
 
 sys.path.insert(0, os.path.dirname(__file__))
+import kits_catalog  # noqa: E402
 import sign_kit  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -59,13 +62,15 @@ def main():
     index = ("\n".join(lines) + "\n").encode()
     open(os.path.join(a.out, "index.toml"), "wb").write(index)
     open(os.path.join(a.out, "index.sig"), "w").write(sign_kit.sign_bytes(index, a.key))
+    extra = {kid: {"size": size, "sha256": sha} for kid, _, _, sha, size in entries}
+    open(os.path.join(a.out, "catalog.json"), "w", encoding="utf-8").write(kits_catalog.text(kits_catalog.catalog(extra, SRC)))
     print(f"publish_kits: {len(entries)} kit(s), {len(revoked)} revoked -> {a.out}")
     if a.upload:
-        for f in [e[2] for e in entries] + ["index.toml", "index.sig"]:
-            fresh = f.startswith("index.")
+        for f in [e[2] for e in entries] + ["index.toml", "index.sig", "catalog.json"]:
+            fresh = not f.endswith(".pdkit")
             subprocess.run(["npx", "--yes", "wrangler", "r2", "object", "put", f"{BUCKET}/{PREFIX}/{f}", "--remote",
                             "--file", os.path.join(a.out, f), "--content-type",
-                            "application/zip" if f.endswith(".pdkit") else "text/plain",
+                            "application/zip" if f.endswith(".pdkit") else "application/json" if f.endswith(".json") else "text/plain",
                             "--cache-control", "public, max-age=300" if fresh else "public, max-age=31536000, immutable"],
                            check=True)
         print(f"publish_kits: uploaded to {BUCKET}/{PREFIX}/")

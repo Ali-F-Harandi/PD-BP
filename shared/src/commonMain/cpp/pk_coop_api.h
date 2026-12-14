@@ -46,6 +46,8 @@ bool pk_api_coop_link_begin(bool master, int kind, int trainer_a, int trainer_b,
 int pk_api_coop_link_take(uint8_t* out, size_t capacity);
 bool pk_api_coop_link_give(const uint8_t* block, size_t length);
 int pk_api_coop_link_bad_blocks(uint8_t* out, size_t capacity);
+/* The bridge's position as one log line (pk_coop_link_diag), NUL-terminated: characters written, 0 without a GBA core. */
+int pk_api_coop_link_diag(char* out, size_t capacity);
 int pk_api_coop_link_state(void);
 void pk_api_coop_link_leave(bool blackout);
 int pk_api_coop_link_result(uint8_t* out, size_t capacity);

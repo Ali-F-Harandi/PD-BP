@@ -384,14 +384,14 @@ internal fun PbrBattleControls(
                         PbrPage.PARTY -> {
                             val cancel: () -> Unit = { if (battleInputState == BATTLE_INPUT_PARTY_OPEN) battleInput?.back() else choosingMon = false }
                             CompanionBackHandler(enabled = enabled) { cancel() }
-                            val best = remember(party, foe, active) { recommendedSwitch(party, foe, active) }?.takeIf { showHints }
+                            val best = remember(party, foe, active, showHints) { if (showHints) recommendedSwitch(party, foe, active) else null }
                             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
                                 PbrPartyGrid(
                                     party, Modifier.weight(1f).fillMaxHeight(),
                                     tag = { mon ->
                                         when {
-                                            isOut(mon, active) -> tr("OUT") to Color(0xFF6E7C88)
                                             mon === best -> tr("BEST") to Color(0xFFC9A030)
+                                            isOut(mon, active) -> tr("OUT") to Color(0xFF6E7C88)
                                             else -> null
                                         }
                                     },

@@ -70,7 +70,7 @@ class CoopGameDecision internal constructor(
 fun coopRetailSha1(code: String?, revision: Int, size: Long, sha1: () -> String?, source: () -> Source): String? {
     if (!CoopEndpointSession.mayBeRetailEmerald(code, size)) return null
     val actual = sha1()
-    if (actual == null || actual == EMERALD_COOP_SHA1) return actual
+    if (actual == null || actual in COOP_EMERALD_SHA1S) return actual
     return try {
         RetailDumps.matchStream(code, revision, size, source) ?: actual
     } catch (e: IOException) {

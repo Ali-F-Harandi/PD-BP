@@ -50,6 +50,7 @@ bool load_state_keeping_save(ds::NDS& nds,ds::state::Reader& reader,std::string&
   std::vector<uint8_t> battery=nds.cart->sram();bool dirty=nds.cart->sram_dirty();
   if(!nds.load_state(reader,err))return false;
   nds.cart->sram()=std::move(battery);if(!dirty)nds.cart->clear_sram_dirty();
+  nds.io.start_rtc_clock(); // the device's time again, not the state's
   return true;
 }
 struct DsPrefs {
@@ -103,7 +104,7 @@ void companion(pd_canvas& c,const DsCompanion& s,bool supported,int tab,int sele
     for(int i=0;i<4;i++){if(i==setting)pd_fill(&c,10,y-2,c.w-20,20,0xffe4a0);line(rows[i]);}
     line("Resume saves on clean exit");line("Separate from manual states");
   }
-  else if(!supported)line("Companion: Platinum USA Rev 1 only");
+  else if(!supported)line("Companion: Platinum (USA, Europe) only");
   else if(!s.valid){line("Waiting for the game's save data");line("Return to the game to finish booting");}
   else if(tab==5){
     if(art.background.empty())line("Map art unavailable");
@@ -192,6 +193,7 @@ extern "C" int pd_ds_run(const char* rom,const char* root,int limit,const char* 
       if(ready && candidate->load_state(reader,problem)){
         // The file's save wins over the state's copy (they match unless the file changed since the capture).
         if(std::filesystem::exists(save)){candidate->cart->sram()=nds->cart->sram();candidate->cart->clear_sram_dirty();}
+        candidate->io.start_rtc_clock(); // a new console's clock stays at 1/1/2000 until started
         nds=std::move(candidate);active=nds.get();autoResumed=true;std::fprintf(stderr,"DS auto-resumed at core frame %llu\n",(unsigned long long)nds->frame_count);
       }else std::fprintf(stderr,"DS resume ignored: %s; booting normally\n",problem.c_str());
       }

@@ -202,4 +202,76 @@ class Gen4GuideTest {
         assertTrue((hg.indices step 4).any { hg[it + 2] == 58 && hg[it + 3] == 37 })
         assertTrue(PLATINUM_WORLD.otherVersionSlots(PLATINUM_WORLD).isEmpty())
     }
+
+    /** The DEX's AREA on a DS game: a species' places from the guide world's wild sets (no GuideTables there). */
+    @Test
+    fun `the DEX's AREA comes from the world's wild sets`() {
+        activeGame = GameKind.PLATINUM
+        assertTrue(DexDetails.hasWorldSpots(PLATINUM_WORLD))
+        fun places(world: GuideWorld, game: GameKind, species: Int) =
+            DexDetails.worldCatchSpots(world, game, species).map { Triple(areaSectionName(game, it.mapsec)?.uppercase(), it.method, it.times) }
+        // STARLY (396): Route 201's grass, pokeplatinum's encounters_route_201.json.
+        val starly = places(PLATINUM_WORLD, GameKind.PLATINUM, 396)
+        println("AREA starly $starly")
+        assertTrue(starly.any { it.first == "ROUTE 201" && it.second == WildMethod.GRASS })
+        // MAGIKARP (129) is fished, and only fished or surfed.
+        val karp = DexDetails.worldCatchSpots(PLATINUM_WORLD, GameKind.PLATINUM, 129)
+        assertTrue(karp.any { it.method == WildMethod.OLD_ROD })
+        assertTrue(karp.none { it.method == WildMethod.GRASS })
+        // ARCEUS (493): nowhere in the wild.
+        assertTrue(DexDetails.worldCatchSpots(PLATINUM_WORLD, GameKind.PLATINUM, 493).isEmpty())
+        // A Pokémon out at night only is marked with its time; one out all day isn't.
+        val all = (1..493).flatMap { DexDetails.worldCatchSpots(PLATINUM_WORLD, GameKind.PLATINUM, it) }
+        assertTrue(all.any { it.times != 0 } && all.any { it.times == 0 })
+        println("AREA cached ${DexDetails.cachedWorldSpots(PLATINUM_WORLD, GameKind.PLATINUM, 396)?.size}")
+
+        activeGame = GameKind.HEARTGOLD
+        val hoothoot = places(HEARTGOLD_WORLD, GameKind.HEARTGOLD, 163)
+        println("AREA hoothoot $hoothoot")
+        // HOOTHOOT: Route 29's grass, at night only (bit 3).
+        assertTrue(hoothoot.any { it.first == "ROUTE 29" && it.second == WildMethod.GRASS && it.third == (1 shl 3) })
+
+        activeGame = GameKind.BLACK
+        assertTrue(DexDetails.hasWorldSpots(BLACK_WORLD))
+        val patrat = places(BLACK_WORLD, GameKind.BLACK, 504)
+        println("AREA patrat $patrat")
+        assertTrue(patrat.any { it.first == "ROUTE 1" && it.second == WildMethod.GRASS })
+        activeGame = GameKind.FIRERED
+    }
+
+    /** HERE's PEOPLE in HeartGold / SoulSilver: gift Pokémon, eggs, in-game trades and items handed over, from the maps'
+     * own scripts (the generator's doc). Violet City is place 128. */
+    @Test fun heartGoldPeople() {
+        val violet = areaThings(GuideId.HEARTGOLD, 128)
+        // The egg from the professor's aide, the three from the man in the Pokémon Center (each with its own flag).
+        assertEquals(listOf(175, 179, 194, 218), violet.filter { it.kind == AreaKind.EGG }.map { it.id }.sorted())
+        assertTrue(violet.filter { it.kind == AreaKind.EGG }.all { it.flag > 0 })
+        // The house's trade: theirs for the one they ask.
+        val trade = violet.single { it.kind == AreaKind.TRADE }
+        assertEquals(95 to 69, trade.id to trade.wants)
+        // The gym leader's TM, marked done by its own flag.
+        assertTrue(violet.any { it.kind == AreaKind.GIFT && it.flag > 0 && it.where.contains("GYM") })
+        // No daily berry lottery listed as a dozen gifts.
+        assertTrue(violet.count { it.kind == AreaKind.GIFT && it.id in 149..212 } <= 3)
+        // SoulSilver shares the lines.
+        assertEquals(violet, areaThings(GuideId.SOULSILVER, 128))
+        // Every trade in the game names two real species.
+        val all = (0..400).flatMap { areaThings(GuideId.HEARTGOLD, it) }
+        assertTrue(all.count { it.kind == AreaKind.TRADE } >= 9)
+        assertTrue(all.filter { it.kind == AreaKind.TRADE }.all { it.id in 1..493 && it.wants in 1..493 })
+    }
+
+    /** HERE's PEOPLE in Platinum: its four in-game trades, the two eggs, gift Pokémon and the gym leaders' TMs. Oreburgh
+     * City is place 8, Eterna City 9. */
+    @Test fun platinumPeople() {
+        val all = (0..130).flatMap { areaThings(GuideId.PLATINUM, it) }
+        assertEquals(setOf(63 to 66, 441 to 418, 93 to 308, 129 to 456), all.filter { it.kind == AreaKind.TRADE }.map { it.id to it.wants }.toSet())
+        assertEquals(listOf(175, 447), all.filter { it.kind == AreaKind.EGG }.map { it.id }.sorted())
+        assertTrue(all.any { it.kind == AreaKind.MON && it.id == 133 && it.flag > 0 })
+        val oreburgh = areaThings(GuideId.PLATINUM, 8)
+        assertTrue(oreburgh.any { it.kind == AreaKind.TRADE && it.where == "OREBURGH CITY NORTH HOUSE 1F" })
+        assertTrue(oreburgh.any { it.kind == AreaKind.GIFT && it.flag > 0 && it.where.contains("GYM") })
+        // The items the generator wrote before are all still there.
+        assertTrue(all.count { it.kind == AreaKind.ITEM || it.kind == AreaKind.HIDDEN } >= 591)
+    }
 }

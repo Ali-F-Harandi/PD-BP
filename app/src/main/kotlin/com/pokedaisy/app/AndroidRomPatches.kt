@@ -118,11 +118,15 @@ internal class AndroidRomPatches(activity: ComponentActivity, onAdded: (File) ->
             patch.displayName.replace('é', 'e') + (VERSION.find(fileName)?.let { " (v${it.groupValues[1]})" } ?: "") + ".3ds")
         var size = 0L
         var why: XyLegacyPatch.Reason? = null
+        // The right game, but compressed (.zcci): the patch rebuilds the cart from its files, which needs a plain one.
+        var compressedOnly = false
         val info = RomPatchFlow.PatchInfo(fileName, 0, 0, 0, "", madeFor = tr("{0}, decrypted", vanilla))
         return RomPatchFlow.Other(
             info,
             find = { progress ->
-                val carts = RomFolder.allRomFiles(owner, prefs).filter { it.extension.lowercase() in N3dsCart.EXTENSIONS }
+                val all = RomFolder.allRomFiles(owner, prefs).filter { it.extension.lowercase() in N3dsCart.EXTENSIONS }
+                val (packed, carts) = all.partition(N3dsCart::compressed)
+                compressedOnly = packed.any { N3dsCart.header(it)?.titleId == patch.vanillaTitleId }
                 var found: File? = null
                 carts.forEachIndexed { index, cart ->
                     if (found == null) {
@@ -165,6 +169,9 @@ internal class AndroidRomPatches(activity: ComponentActivity, onAdded: (File) ->
             },
             notFound = {
                 when (why) {
+                    null, XyLegacyPatch.Reason.WRONG_GAME -> if (compressedOnly)
+                        tr("Your {0} is compressed (.zcci). This patch needs it as a .3ds: decompress it in Azahar, add the .3ds to a ROMs folder, then try again.", vanilla)
+                    else tr("This patch is for {0}, and no ROMs folder of yours has it. Add a decrypted {0} (.3ds) to a ROMs folder, then try again.", vanilla)
                     XyLegacyPatch.Reason.ENCRYPTED -> tr("Your {0} is an encrypted dump, and the app can only read decrypted ones. Add a decrypted {0} (.3ds) to a ROMs folder, then try again.", vanilla)
                     XyLegacyPatch.Reason.WRONG_DUMP -> tr("Your {0} isn't the dump this patch was made from: its files don't have the sizes the patch lists. It needs the first version of the game, with no update in it.", vanilla)
                     else -> tr("This patch is for {0}, and no ROMs folder of yours has it. Add a decrypted {0} (.3ds) to a ROMs folder, then try again.", vanilla)
@@ -280,22 +287,19 @@ internal class AndroidRomPatches(activity: ComponentActivity, onAdded: (File) ->
     private fun xdelta(uri: Uri, fileName: String): RomPatchFlow.Other {
         val copy = File(patchCache(), "patch.xdelta")
         checkNotNull(owner.contentResolver.openInputStream(uri)).use { input ->
-            copy.outputStream().use { RomIntake.copyCapped(input, it, XDELTA_MAX_BYTES) }
+            copy.outputStream().use { RomIntake.copyCapped(input, it, RomPatchFiles.XDELTA_MAX_BYTES) }
         }
         val patch = try {
             XdeltaPatch.open(copy.toOkioPath())
         } catch (error: XdeltaPatch.Error) {
             copy.delete()
-            throw RomPatchFlow.Refused(xdeltaMessage(error.reason))
+            throw RomPatchFlow.Refused(RomPatchFlow.messageFor(error.reason))
         }
         if (patch.secondary != 0 && patch.secondary != XdeltaLzma.ID) {
             copy.delete()
-            throw RomPatchFlow.Refused(xdeltaMessage(XdeltaPatch.Reason.UNSUPPORTED))
+            throw RomPatchFlow.Refused(RomPatchFlow.messageFor(XdeltaPatch.Reason.UNSUPPORTED))
         }
-        val info = RomPatchFlow.PatchInfo(
-            fileName, patch.sourceExtent, 0, patch.targetSize, "",
-            madeFor = patch.sourceName ?: tr("A ROM of {0} or more", RomPatchFlow.sizeText(patch.sourceExtent)),
-        )
+        val info = RomPatchFlow.xdeltaInfo(fileName, patch)
         var match: RomPatcher.XdeltaMatch? = null
         return RomPatchFlow.Other(
             info,
@@ -309,7 +313,7 @@ internal class AndroidRomPatches(activity: ComponentActivity, onAdded: (File) ->
                         GameTitles.label(owner, prefs, it),
                         RomPatcher.outputDir(platform, it, prefs.romsFolders, importedDir).absoluteFile.toOkioPath(),
                         RomPatcher.outputName(fileName, RomPatcher.extensionFor(it, platform)),
-                        check = tr("All {0} blocks match", patch.windows.size),
+                        check = RomPatchFlow.xdeltaCheck(patch),
                     )
                 }
             },
@@ -317,35 +321,23 @@ internal class AndroidRomPatches(activity: ComponentActivity, onAdded: (File) ->
                 try {
                     added(RomPatcher.applyXdelta(patch, plan.base.toFile(), plan.dir.toFile(), plan.name, progress))
                 } catch (error: XdeltaPatch.Error) {
-                    throw RomPatchFlow.Refused(xdeltaMessage(error.reason))
+                    throw RomPatchFlow.Refused(RomPatchFlow.messageFor(error.reason))
                 } finally {
                     copy.delete()
                 }
             },
             notFound = {
                 val found = match
-                val closest = found?.closest
-                val madeFrom = patch.sourceName?.let { " " + tr("The patch was made from: {0}", it) }.orEmpty()
-                when {
-                    !patch.checked -> tr("This patch was made without checksums, so the app can't tell which ROM it's for and won't guess. Ask the hack's maker for a patch with checksums.")
-                    closest != null -> tr("The closest ROM in your library is {0}, but {1} of the patch's {2} blocks don't come out right with it: it's a different dump of the game. Add the exact ROM the patch was made from to your library or a ROMs folder, then try again.",
-                        GameTitles.label(owner, prefs, closest), found.closestBad, patch.windows.size) + madeFrom
-                    else -> tr("No ROM in your library fits this patch. Add its base ROM to your library or a ROMs folder (not inside a zip), then try again.") + madeFrom
-                }
+                RomPatchFlow.xdeltaNotFound(
+                    patch,
+                    closestLabel = found?.closest?.let { GameTitles.label(owner, prefs, it) },
+                    closestBad = found?.closestBad ?: 0,
+                )
             },
         )
     }
 
-    private fun xdeltaMessage(reason: XdeltaPatch.Reason): String = when (reason) {
-        XdeltaPatch.Reason.NOT_XDELTA -> RomPatchFlow.messageFor(BpsPatch.Reason.NOT_BPS)
-        XdeltaPatch.Reason.DAMAGED -> RomPatchFlow.messageFor(BpsPatch.Reason.DAMAGED)
-        XdeltaPatch.Reason.UNSUPPORTED -> tr("This xdelta patch is packed in a way the app doesn't read yet.")
-        XdeltaPatch.Reason.WRONG_SOURCE -> RomPatchFlow.messageFor(BpsPatch.Reason.BAD_RESULT)
-    }
-
     private companion object {
-        /** A DS hack's patch runs to tens of MB; past this it isn't one. */
-        const val XDELTA_MAX_BYTES = 512L shl 20
         /** An IPS or UPS patch is read whole: far bigger than any GBA / DS hack's. */
         const val SMALL_PATCH_MAX_BYTES = 64L shl 20
         const val IPS_MAX_TRIES = 12

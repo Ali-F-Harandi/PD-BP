@@ -120,9 +120,20 @@ sealed class GbField {
     }
 
     protected fun u8(g: GameCalls, addr: Long) = g.read(addr, 1)[0].toInt() and 0xFF
+
+    /** A refused free-field check's RAM, once per change ([refusedLog]): a bug report's answer to "NOT NOW on the field". */
+    protected fun refused(what: String): Boolean {
+        if (what != lastRefused) { lastRefused = what; refusedLog?.invoke(what) }
+        return false
+    }
+    private var lastRefused: String? = null
+
     protected fun put(g: GameCalls, addr: Long, vararg v: Int) = g.write(addr, ByteArray(v.size) { v[it].toByte() })
 
     companion object {
+        /** Where [refused] goes (the app's bug report log); null = nowhere. */
+        var refusedLog: ((String) -> Unit)? = null
+
         /** Frames [taken] waits: Yellow's loop and Crystal's PlayerEvents take theirs within one step. */
         const val TAKE_FRAMES = 24
 
@@ -136,6 +147,8 @@ sealed class GbField {
                 'S' -> GB_FIELD_YELLOW_ES
                 else -> null
             }
+            // Shin Pokémon Red moved Red's code: none of Red's field calls are checked there.
+            (game == GameKind.RED || game == GameKind.BLUE) && gen1Shin -> null
             game == GameKind.RED || game == GameKind.BLUE -> when (romLanguage) {
                 'E' -> GB_FIELD_RED_BLUE
                 'D' -> GB_FIELD_RED_BLUE_DE
@@ -272,8 +285,12 @@ sealed class GbField {
 
         // wFontLoaded (right before wWalkCounter in every cart) bit 0: a text box is up. The games without an EXPAND
         // scene (the European Yellows, Red / Blue) have only these to go by.
-        private fun free(g: GameCalls) = u8(g, walkCounter) == 0 && u8(g, walkCounter - 1) and 1 == 0 && u8(g, joyIgnore) == 0 &&
-            u8(g, flags5) and 0xA0 == 0 && u8(g, inBattle) == 0 && u8(g, flags6) and 0x1C == 0
+        private fun free(g: GameCalls): Boolean {
+            val walk = u8(g, walkCounter); val font = u8(g, walkCounter - 1); val joy = u8(g, joyIgnore)
+            val f5 = u8(g, flags5); val battle = u8(g, inBattle); val f6 = u8(g, flags6)
+            return walk == 0 && font and 1 == 0 && joy == 0 && f5 and 0xA0 == 0 && battle == 0 && f6 and 0x1C == 0 ||
+                refused("gb field busy: walk $walk font ${font.toString(16)} joy ${joy.toString(16)} flags5 ${f5.toString(16)} battle $battle flags6 ${f6.toString(16)}")
+        }
 
         override fun openPc(g: GameCalls): ItemUseResult {
             if (!free(g)) return ItemUseResult.NOT_NOW
@@ -420,9 +437,12 @@ sealed class GbField {
         private val KANTO_FLYPOINT = 12
         private val SPAWN_INDIGO = 13
 
-        private fun free(g: GameCalls) = u8(g, SCRIPT_RUNNING) == 0 && u8(g, MAP_EVENT_STATUS) == 0 &&
-            u8(g, BATTLE_MODE) == 0 && u8(g, QUEUE) == 0 &&
-            STATUS_FLAGS2?.let { u8(g, it) and 0x04 == 0 } != false && LINK_MODE?.let { u8(g, it) == 0 } != false
+        private fun free(g: GameCalls): Boolean {
+            val script = u8(g, SCRIPT_RUNNING); val event = u8(g, MAP_EVENT_STATUS); val battle = u8(g, BATTLE_MODE)
+            val queue = u8(g, QUEUE); val status2 = STATUS_FLAGS2?.let { u8(g, it) } ?: 0; val link = LINK_MODE?.let { u8(g, it) } ?: 0
+            return script == 0 && event == 0 && battle == 0 && queue == 0 && status2 and 0x04 == 0 && link == 0 ||
+                refused("gb field busy: script $script event $event battle $battle queue $queue status2 ${status2.toString(16)} link $link")
+        }
 
         private fun queue(g: GameCalls, bank: Int, addr: Int) {
             put(g, QUEUE + 1, bank, addr and 0xFF, addr shr 8)

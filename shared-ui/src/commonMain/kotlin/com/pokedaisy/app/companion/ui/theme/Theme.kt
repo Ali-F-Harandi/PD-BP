@@ -376,6 +376,8 @@ object AppColors {
     fun statusColor(label: String): Color = when (label) {
         "SLP" -> statusSlp; "PSN" -> statusPsn; "BRN" -> statusBrn
         "PAR" -> statusPar; "FRZ" -> statusFrz; "TOX" -> statusTox
+        // FireRed's party menu PKRS icon's magenta.
+        "PKRS" -> Color(0xFFC048B0)
         else -> muted
     }
 
@@ -655,7 +657,7 @@ private fun buildGameBackground(game: GameKind): GameBackground? {
         GameKind.HEART_AND_SOUL, GameKind.HNS_LEGENDS -> "partybg/hns.png" to false
         // Elite Redux kept Emerald's party backdrop (and its ROM has the art).
         GameKind.ELITE_REDUX -> "partybg/emerald.png" to false
-        GameKind.UNBOUND, GameKind.RADICAL_RED, GameKind.ODYSSEY, GameKind.AMETHYST, GameKind.GS_CHRONICLES, GameKind.RHYTHM, GameKind.OOPS_ALL_EEVEES -> "partybg/cfru_tile.png" to true
+        GameKind.UNBOUND, GameKind.RADICAL_RED, GameKind.ODYSSEY, GameKind.AMETHYST, GameKind.GS_CHRONICLES, GameKind.RHYTHM, GameKind.OOPS_ALL_EEVEES, GameKind.SUPER_DARK_WORSHIP, GameKind.AZOTH -> "partybg/cfru_tile.png" to true
         else -> "partybg/firered.png" to false
     }
     // Every backdrop comes from a ROM the player has run (RomArt): until the

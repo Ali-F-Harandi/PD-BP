@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.BpsPatch
 import com.pokedaisy.app.RomPatchFiles
+import com.pokedaisy.app.XdeltaPatch
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -104,6 +105,9 @@ class RomPatchFlow(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: OutOfMemoryError) {
+                // A patch (or its ROMs) past what the app's memory holds: refused, not a crash (Crashlytics, 1.7.0).
+                Step.Failed(messageFor(BpsPatch.Reason.TOO_BIG))
             } catch (error: BpsPatch.Error) {
                 Step.Failed(messageFor(error.reason))
             } catch (_: Exception) {
@@ -132,6 +136,9 @@ class RomPatchFlow(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: OutOfMemoryError) {
+                // A patch (or its ROMs) past what the app's memory holds: refused, not a crash (Crashlytics, 1.7.0).
+                Step.Failed(messageFor(BpsPatch.Reason.TOO_BIG))
             } catch (refused: Refused) {
                 Step.Failed(refused.message.orEmpty())
             } catch (_: Exception) {
@@ -153,6 +160,9 @@ class RomPatchFlow(
                 withContext(Dispatchers.IO) { write(ready.plan, progress) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: OutOfMemoryError) {
+                step = Step.Failed(messageFor(BpsPatch.Reason.TOO_BIG))
+                return@launch
             } catch (error: BpsPatch.Error) {
                 step = Step.Failed(messageFor(error.reason))
                 return@launch
@@ -201,6 +211,30 @@ class RomPatchFlow(
             BpsPatch.Reason.TOO_BIG -> tr("This patch is too big to apply on this device.")
             BpsPatch.Reason.WRONG_SOURCE, BpsPatch.Reason.BAD_RESULT ->
                 tr("The patched ROM didn't come out right, so nothing was saved. The patch may be damaged: download it again.")
+        }
+
+        fun messageFor(reason: XdeltaPatch.Reason): String = when (reason) {
+            XdeltaPatch.Reason.NOT_XDELTA -> messageFor(BpsPatch.Reason.NOT_BPS)
+            XdeltaPatch.Reason.DAMAGED -> messageFor(BpsPatch.Reason.DAMAGED)
+            XdeltaPatch.Reason.UNSUPPORTED -> tr("This xdelta patch is packed in a way the app doesn't read yet.")
+            XdeltaPatch.Reason.WRONG_SOURCE -> messageFor(BpsPatch.Reason.BAD_RESULT)
+        }
+
+        fun xdeltaInfo(fileName: String, patch: XdeltaPatch): PatchInfo = PatchInfo(
+            fileName, patch.sourceExtent, 0, patch.targetSize, "",
+            madeFor = patch.sourceName ?: tr("A ROM of {0} or more", sizeText(patch.sourceExtent)),
+        )
+
+        fun xdeltaCheck(patch: XdeltaPatch): String = tr("All {0} blocks match", patch.windows.size)
+
+        fun xdeltaNotFound(patch: XdeltaPatch, closestLabel: String?, closestBad: Int): String {
+            val madeFrom = patch.sourceName?.let { " " + tr("The patch was made from: {0}", it) }.orEmpty()
+            return when {
+                !patch.checked -> tr("This patch was made without checksums, so the app can't tell which ROM it's for and won't guess. Ask the hack's maker for a patch with checksums.")
+                closestLabel != null -> tr("The closest ROM in your library is {0}, but {1} of the patch's {2} blocks don't come out right with it: it's a different dump of the game. Add the exact ROM the patch was made from to your library or a ROMs folder, then try again.",
+                    closestLabel, closestBad, patch.windows.size) + madeFrom
+                else -> tr("No ROM in your library fits this patch. Add its base ROM to your library or a ROMs folder (not inside a zip), then try again.") + madeFrom
+            }
         }
 
         fun crcText(crc: Long) = crc.toString(16).uppercase().padStart(8, '0')

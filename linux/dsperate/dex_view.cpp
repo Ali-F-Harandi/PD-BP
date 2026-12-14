@@ -131,6 +131,9 @@ void ds_dex_entry(pd_canvas* c,const DsCompanion& s,int species,int number,const
   if(hits)for(int i=0;i<cardUi.hitCount;++i){
     const auto& h=cardUi.hits[i];
     if(h.id>=HIT_DEX_SECTION && h.id<HIT_DEX_SECTION+4)ds_touch_add(hits,h.x,h.y,h.w,h.h,DS_HIT_DEX_SECTION+(h.id-HIT_DEX_SECTION));
+    else if(h.id==HIT_DEX_PREV)ds_touch_add(hits,h.x,h.y,h.w,h.h,DS_HIT_DEX_PREV);
+    else if(h.id==HIT_DEX_NEXT)ds_touch_add(hits,h.x,h.y,h.w,h.h,DS_HIT_DEX_NEXT);
+    else if(h.id==HIT_BACK)ds_touch_add(hits,h.x,h.y,h.w,h.h,DS_HIT_DEX_BACK);
   }
   const int tx = pane.x - 1, tw = pane.w + 2, h = pane.h + 54;
   if(section==DsDexSection::Evolve){

@@ -52,6 +52,18 @@ class RomRegionMapTest {
         assertEquals("Pallet Town", m.sections[0x58]!!.name)
     }
 
+    /** Super Dark Worship: its own region, CFRU's FireRed 1.0 region map code. */
+    @Test fun superDarkWorshipHasItsRegion() {
+        val m = read("Pokemon Super Dark Worship (v2.0.3) (English).gba")
+        assertEquals("Casper Town", m.sections[0x58]!!.name)
+    }
+
+    /** Azoth: Johto and Kanto, CFRU's FireRed 1.0 region map code. */
+    @Test fun azothHasJohto() {
+        val m = read("Pokemon Azoth (Beta 33) (English).gba")
+        assertEquals("New Bark Town", m.sections[0x8F]!!.name)
+    }
+
     @Test fun unboundHasBorrius() {
         val m = read("Pokemon Unbound (v2.1.1.1).gba")
         assertEquals(1, m.images.size) // every region slot is Borrius

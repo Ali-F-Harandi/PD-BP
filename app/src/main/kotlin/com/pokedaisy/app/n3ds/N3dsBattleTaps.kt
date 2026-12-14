@@ -13,6 +13,8 @@ class N3dsBattleTaps(
     private val state: () -> Int,
     private val touch: (down: Boolean, x: Int, y: Int) -> Unit,
     private val layout: Layout = XY,
+    /** A line for the bug report's log: each pick, a pick refused, a tap the battle never answered. */
+    private val log: (String) -> Unit = {},
 ) {
     /** Where Pokemon X's battle panels have their buttons (touch-screen pixels, read off its screens on the RP6). */
     class Layout(val actions: List<Pair<Int, Int>>, val moves: List<Pair<Int, Int>>, val cancel: Pair<Int, Int>)
@@ -25,13 +27,13 @@ class N3dsBattleTaps(
     /** 0 FIGHT (the move list opens), 1 BAG, 2 POKéMON, 3 RUN. */
     fun selectAction(index: Int) {
         val at = layout.actions.getOrNull(index) ?: return
-        run { tapUntilLeft(at, BATTLE_INPUT_ACTION_SELECT) }
+        run("action $index") { tapUntilLeft(at, BATTLE_INPUT_ACTION_SELECT) }
     }
 
     /** FIGHT and move [index] (0-3: the list's 2 x 2, left to right then down), or just the move with the list up. */
     fun selectMove(index: Int) {
         val move = layout.moves.getOrNull(index) ?: return
-        run {
+        run("move $index") {
             if (state() != BATTLE_INPUT_MOVE_SELECT) {
                 tapUntilLeft(layout.actions[0], BATTLE_INPUT_ACTION_SELECT)
                 if (!waitFor(BATTLE_INPUT_MOVE_SELECT)) return@run
@@ -42,14 +44,15 @@ class N3dsBattleTaps(
 
     /** The move list's way back. */
     fun back() {
-        if (state() == BATTLE_INPUT_MOVE_SELECT) run { tapUntilLeft(layout.cancel, BATTLE_INPUT_MOVE_SELECT) }
+        if (state() == BATTLE_INPUT_MOVE_SELECT) run("back") { tapUntilLeft(layout.cancel, BATTLE_INPUT_MOVE_SELECT) }
     }
 
-    private fun run(steps: () -> Unit) {
+    private fun run(what: String, steps: () -> Unit) {
         // One pick at a time, and only from a menu the battle shows.
-        if (busy) return
+        if (busy) return log("3ds battle tap: $what refused, a pick still pressing")
         val s = state()
-        if (s != BATTLE_INPUT_ACTION_SELECT && s != BATTLE_INPUT_MOVE_SELECT) return
+        if (s != BATTLE_INPUT_ACTION_SELECT && s != BATTLE_INPUT_MOVE_SELECT) return log("3ds battle tap: $what refused, battle state $s")
+        log("3ds battle tap: $what")
         worker = Thread({ runCatching { steps() }.onFailure { touch(false, 0, 0) } }, "pokedaisy-n3ds-battle").also { it.start() }
     }
 
@@ -73,7 +76,7 @@ class N3dsBattleTaps(
                 if (state() != from) return
                 Thread.sleep(POLL_MS)
             }
-            if (i == RETRIES) return
+            if (i == RETRIES) return log("3ds battle tap: (${at.first}, ${at.second}) unanswered, battle state still $from")
         }
     }
 

@@ -4,6 +4,8 @@
 
 #include <stdint.h>
 
+#include "pd_achievements.h"
+
 /* The core's quick menu asks the frontend to turn fast-forward on or off. [data] is a bool. */
 #define PD_ENV_SET_FAST_FORWARD 0x20001
 
@@ -54,6 +56,16 @@ struct pd_companion {
   int ptr_x, ptr_y, ptr_inside, ptr_down, ptr_valid;
 };
 
+/* The SDL hosts' status bar over the game: its name / place / money, the time and the battery. The core fills it
+ * every frame; enabled / active 0 leaves the strip out (the setting, and the menus and overlays). [data] is a
+ * pd_status_bar. */
+#define PD_ENV_SET_STATUS_BAR 0x20012
+struct pd_status_bar {
+  const char *title, *place;
+  int money;     /* -1 = unknown */
+  int enabled, active;
+};
+
 /* The host's own settings in the companion's SETTINGS, so a player has one place for all of them (the host's menu then
  * keeps RESUME / SAVE / LOAD / SETTINGS / QUIT). The core calls it every frame: the host fills the rows (A/B BUTTONS,
  * FF SPEED, ...) with their values, acts on [press] (a row's index, set by the core; -1 none) after the core's frame -
@@ -91,6 +103,12 @@ struct pd_companion_panel {
   int w, h;
 };
 
+/* The SDL hosts' status bar: its whole-pixel scale for a window [h] pixels tall, and the strip's height. A core that
+ * lays its canvas out for the area under the bar (the DS core) uses the same rule, so both agree on what is left. */
+#ifndef PD_GAME_SPEED_COUNT
+#define PD_GAME_SPEED_COUNT 7 /* GAME SPEED's choices, the app's order: 1x, 1.5x, 2x, 3x, 4x, 0.5x, 0.25x */
+#endif
+
 /* The companion's FF / SPEED and SOUND rows, and REWIND: the SDL hosts own the audio device, the frame loop and the
  * rewind buffer, so the core tells them what the player set instead of keeping it in-house. Sent when one of them
  * changes (not at load: the host's own host.ini values are its default). [data] is a pd_playback. */
@@ -100,10 +118,73 @@ struct pd_playback {
   int muted;
   int ffSpeed; /* 2..10, 0 = MAX: the frames fast-forward runs a turn */
   int rewind;  /* REWIND on */
+  int gameSpeed; /* GAME SPEED: an index into PD_GAME_SPEEDS (0 1x, 1 1.5x, 2 2x, 3 3x, 4 4x, 5 0.5x, 6 0.25x) */
 };
 /* The host's own values, so the companion's rows show what the host is set to when a game opens (the host's host.ini
  * is the one copy both screens write). [data] is a struct pd_playback the host fills. */
 #define PD_ENV_GET_PLAYBACK 0x20009
+
+/* The companion's ACHIEVEMENTS tab: the host's RetroAchievements state and the running game's set. [data] is a struct
+ * pd_achievements the host fills; false when the host was built without RetroAchievements. The host owns a static copy,
+ * so the pointer the core keeps stays valid. */
+#define PD_ENV_GET_ACHIEVEMENTS 0x20013
+
+/* The companion's ACHIEVEMENT POPUPS and PROGRESS POPUPS rows: the host's RetroAchievements popup switches, the same two
+ * its RETRO page toggles and keeps in ra.ini. [data] is a struct pd_ra_popups. GET fills it; a host without
+ * RetroAchievements answers false, which leaves both rows N/A. SET writes it, and the host saves it. */
+#define PD_ENV_GET_RA_POPUPS 0x2000B
+#define PD_ENV_SET_RA_POPUPS 0x2000C
+struct pd_ra_popups {
+  int popups;   /* ACHIEVEMENT POPUPS: unlocks, game complete, leaderboards and connection notices */
+  int progress; /* PROGRESS POPUPS: a counting achievement's notices; off while popups is off */
+};
+
+/* The companion's RESUME GAMES and TIPS rows: the SDL hosts keep both in host.ini. GET fills them; SET writes them and the
+ * host saves. A host that doesn't answer leaves the two rows N/A. */
+#define PD_ENV_GET_APP_PREFS 0x2000D
+#define PD_ENV_SET_APP_PREFS 0x2000E
+struct pd_app_prefs {
+  int resume; /* RESUME GAMES: save a state when a game closes, load it when it opens */
+  int tips;   /* TIPS: a short tip when a game opens */
+};
+
+/* The companion's DISCORD, SEND A BUG REPORT and HELP rows: [data] is a const char* URL, or NULL for a capability probe
+ * (true = the host can open links). The host opens it in the player's browser and returns true if it did. */
+#define PD_ENV_OPEN_URL 0x2000F
+
+/* SHADERS, sent by a core whose companion has the page (the DS core): the host draws the game's picture through
+ * FILTER, GRID, GBA COLORS and UNLIT SCREEN at the window's own pixels, where a grid line is a screen pixel and the
+ * CRT's mask is real. [data] is a struct pd_shaders. apply = 0 draws the game plain (the companion is open and ON
+ * COMPANION is off). The core sends it every frame; nothing sent leaves the host's picture plain. */
+#define PD_ENV_SET_SHADERS 0x2000A
+struct pd_shaders {
+  int filter;   /* 0 NONE, 1 LCD, 2 LCD PAPER, 3 SCANLINES, 4 CRT */
+  int grid;     /* 0 SOFT, 1 MEDIUM, 2 STRONG */
+  int gbaColors, unlit;
+  int apply;
+};
+
+/* FF MODE > SMART: the core says the game is waiting for the player, so fast-forward should run at 1x. [data] is a
+ * bool; sent every frame while SMART is on. */
+#define PD_ENV_SET_FF_WAIT 0x20011
+
+/* The companion's CLICK SOUND and LOW HP BEEP: a short sound the host mixes into the game's audio. [data] is an int
+ * pd_sound, or NULL for a capability probe. The host returns true when it played it (or can). */
+#define PD_ENV_PLAY_SOUND 0x20010
+enum pd_sound { PD_SOUND_CLICK = 0, PD_SOUND_BEEP = 1 };
+
+/* CHEATS: the core says whether a cheat it loaded is running now ([data] a bool: an enabled set of the ROM's cheat file
+ * with the companion's CHEATS switch on). Sent when the game loads and whenever that changes. The host idles
+ * RetroAchievements while it's true (the app's achievementsIdle); a core that never sends it leaves the host to its own
+ * look at the cheat file. */
+#define PD_ENV_SET_CHEATS_ACTIVE 0x20014
+
+enum { PD_STATUS_BAR_HEIGHT = 20 };
+static inline int pd_status_bar_scale(int h) {
+  const int s = h / 240;
+  return s < 1 ? 1 : s > 4 ? 4 : s;
+}
+static inline int pd_status_bar_height(int h) { return PD_STATUS_BAR_HEIGHT * pd_status_bar_scale(h); }
 
 /* Where the host puts the companion's picture in a ow x oh window: the largest whole scale that keeps it within 94% of the
  * window's height and 97% of its width (at least 1), centred. Shared, so the core sizes the picture (pd_companion_size)

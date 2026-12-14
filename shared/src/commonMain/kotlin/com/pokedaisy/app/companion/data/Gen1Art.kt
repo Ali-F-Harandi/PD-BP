@@ -43,6 +43,10 @@ object Gen1Art {
     const val RED_GEN2_GRAPHICS_TOWN_MAP_NAME = "red_gen2_graphics"
     const val RED_GEN2_GRAPHICS_PLAYER_NAME = "player_red_gen2_graphics"
     const val YELLOW_GEN2_GRAPHICS_ICONS = "gen1/yellow_gen2_graphics/pokemon"
+    /** Shin Pokémon Red's own files, like the Gen II Graphics hacks' (its art moved, some of it redrawn). */
+    const val SHIN_RED_ICONS = "gen1/shin_red/pokemon"
+    const val SHIN_RED_TOWN_MAP_NAME = "shin_red"
+    const val SHIN_RED_PLAYER_NAME = "player_shin_red"
     const val YELLOW_GEN2_GRAPHICS_TOWN_MAP_NAME = "yellow_gen2_graphics"
     const val YELLOW_GEN2_GRAPHICS_PLAYER_NAME = "player_yellow_gen2_graphics"
     const val YELLOW_LEGACY_ICONS = "gen1/yellow_legacy/pokemon"
@@ -190,6 +194,19 @@ object Gen1Art {
             charset = it.charset, playerColors = it.playerColors,
         )
     }
+    /** Shin Pokémon Red v1.25.0: Red's art tables moved (scripts/port_gen1.py, each found by its contents), in files of its own. */
+    val SHIN_RED = shin(TelemetrySampler.SHIN_RED_V1_25_0_SHA1)
+    /** Shin Pokémon Blue: Shin Red's tables at the same places (checked), Shin Red's files (the same pixels: RedBlueArtTest). */
+    val SHIN_BLUE = shin(TelemetrySampler.SHIN_BLUE_V1_25_0_SHA1)
+    private fun shin(sha1: String) = redBlue(sha1, icons = 0x579F, monParty = 0x58EC, townMap = 0x5012).let {
+        Gen1ArtTables(
+            sha1 = it.sha1, font = it.font, fontPath = it.fontPath, iconPointers = it.iconPointers, iconPointerCount = it.iconPointerCount,
+            monPartyData = it.monPartyData, dexCount = it.dexCount, iconsDir = SHIN_RED_ICONS, iconColors = it.iconColors,
+            townMap = it.townMap, townMapTiles = it.townMapTiles, townMapPath = "regionmap/$SHIN_RED_TOWN_MAP_NAME.png",
+            townMapColors = it.townMapColors, playerSprite = it.playerSprite, playerPath = "regionmap/$SHIN_RED_PLAYER_NAME.png",
+            charset = it.charset, playerColors = it.playerColors,
+        )
+    }
     val BLUE = redBlue(TelemetrySampler.BLUE_SHA1, card = Gen1TrainerCard.RED_BLUE_TABLES)
     /** German Red / Blue: English's art, some of it moved (scripts/port_gen1.py; the icons, town map and player are
      * English's pixel for pixel - RedBlueGermanDecodeTest - so they share its files), their own font (German Yellow's letters). */
@@ -307,7 +324,7 @@ object Gen1Art {
         charset = Gen1Charset.GREEN_EN,
     )
 
-    private val GAMES = listOf(YELLOW, YELLOW_GEN2_GRAPHICS, YELLOW_DE, YELLOW_FR, YELLOW_IT, YELLOW_ES, RED, RED_GEN2_GRAPHICS, BLUE, RED_DE, BLUE_DE, RED_FR, BLUE_FR, RED_IT, BLUE_IT, RED_ES, BLUE_ES, PURE_RED, PURE_BLUE, YELLOW_LEGACY,
+    private val GAMES = listOf(YELLOW, YELLOW_GEN2_GRAPHICS, YELLOW_DE, YELLOW_FR, YELLOW_IT, YELLOW_ES, RED, RED_GEN2_GRAPHICS, SHIN_RED, SHIN_BLUE, BLUE, RED_DE, BLUE_DE, RED_FR, BLUE_FR, RED_IT, BLUE_IT, RED_ES, BLUE_ES, PURE_RED, PURE_BLUE, YELLOW_LEGACY,
         BROWN, BROWN_V601, GREEN)
 
     private fun off(bank: Int, addr: Int) = if (bank == 0) addr else bank * 0x4000 + (addr - 0x4000)
@@ -537,7 +554,8 @@ object Gen1Art {
 
     /** Writes [rom]'s art into [dir] if it's a known Gen 1 cart (once per [VERSION]); returns the paths written. */
     fun extractTo(rom: ByteArray, dir: Path): List<String> {
-        val sha1 = sha1(rom).hex()
+        // A cart RANDOMIZE made (GbRandomizer) has its original's art: only species and moves in its tables moved.
+        val sha1 = GbRandomizer.recognise(rom)?.retailSha1 ?: sha1(rom).hex()
         val t = GAMES.firstOrNull { it.sha1 == sha1 } ?: return emptyList()
         val marker = dir / "gen1/scanned-v$VERSION-${sha1.take(12)}"
         if (marker.isFile) return emptyList()
@@ -559,8 +577,12 @@ object Gen1Art {
     /** In the background, once per ROM file: a Game Boy cart is at most a few MB. */
     fun prefetch(filesDir: Path, rom: Path) {
         background("pokedaisy-gen1-art") {
+            GbRandomizer.shuffle = null
             runCatching {
-                val wrote = extractTo(readRomFile(rom), RomArt.dir(filesDir))
+                val bytes = readRomFile(rom)
+                // A RANDOMIZE cart's own wild Pokémon and teams, for the GUIDE.
+                runCatching { GbRandomizer.shuffle = GbRandomizer.readShuffle(bytes) }.onFailure { Logs.w("Gen1Art: shuffle failed", it) }
+                val wrote = extractTo(bytes, RomArt.dir(filesDir))
                 if (wrote.isNotEmpty()) RomArt.announce()
             }.onFailure { Logs.w("Gen1Art: failed", it) }
         }

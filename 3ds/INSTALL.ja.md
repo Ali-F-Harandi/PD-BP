@@ -40,7 +40,7 @@ PokeDaisyはニンテンドー3DSでも自作アプリ（homebrew）として動
 ## ステップ3：ゲームとセーブデータを入れる
 
 1. カードのいちばん上に `pokedaisy` フォルダを作り、その中に `roms` フォルダを作ります：`sdmc:/pokedaisy/roms/`。（先に一度PokeDaisyを起動すれば、どちらも自動で作られます。）
-2. ゲームを `roms` にコピーします。ゲームごとのフォルダには分けず、フォルダの中に直接置いてください。zipは先に展開しておきます。3DS版のPokeDaisyが読めるのは、そのままの `.gba`、`.gb`、`.gbc` ファイルだけです。
+2. ゲームを `roms` にコピーします。ゲームごとのフォルダには分けず、フォルダの中に直接置いてください。zipは先に展開しておきます。3DS版のPokeDaisyが読めるのは、そのままの `.gba`、`.gb`、`.gbc` ファイルだけです。DSのゲームは別の場所に置きます。あとの「DSのゲーム」を見てください。
 3. ほかのエミュレーターのセーブデータを使うときは、ゲームと同じ名前で、最後を `.sav` にして `roms` の中のゲームの隣に置きます：`Pokemon Emerald.gba` なら `Pokemon Emerald.sav` を読みます。RetroArchのセーブデータは `.srm` で終わるので、`.sav` に名前を変えてください。念のため、パソコンにもセーブデータのコピーを残しておきましょう。
 
 セーブデータがなければゲームは最初から始まり、ゲームの中で初めてセーブしたときに、PokeDaisyが同じフォルダに `.sav` を作ります。
@@ -71,7 +71,7 @@ PokeDaisyはニンテンドー3DSでも自作アプリ（homebrew）として動
 | ボタン | すること |
 | --- | --- |
 | **A** | カーソルのゲームを遊ぶ |
-| **L** / **R** | ライブラリの表示を切り替える：`ALL`、`RECENT`、`GBA`、`GB`、`HACKS` |
+| **L** / **R** | ライブラリの表示を切り替える：`ALL`、`RECENT`、`GBA`、`GB`、`HACKS`、`DS` |
 | **SELECT** | 次のページ：ゲーム、`SAVE EDITOR`、`TRADE SAVES`、`SETTINGS` |
 | **START** | PokeDaisyを閉じてHomebrew Launcherに戻る |
 
@@ -94,7 +94,26 @@ PokeDaisyはニンテンドー3DSでも自作アプリ（homebrew）として動
 
 ## 遊べるゲーム
 
-ゲームボーイ、ゲームボーイカラー、ゲームボーイアドバンスのゲームならどれでも動きます。コンパニオンが読めるのは、Android版のPokeDaisyが知っているゲームです：FireRed、LeafGreen、Ruby、Sapphire、Emerald、Red、Blue、Yellow、Gold、Silver、Crystal、そしてたくさんのROMハック（一覧は [対応ゲーム](https://pokedaisy.com/docs/supported-games/) にあります）。3DS版ではDSのゲームは動きません。
+ゲームボーイ、ゲームボーイカラー、ゲームボーイアドバンスのゲームならどれでも動きます。コンパニオンが読めるのは、Android版のPokeDaisyが知っているゲームです：FireRed、LeafGreen、Ruby、Sapphire、Emerald、Red、Blue、Yellow、Gold、Silver、Crystal、そしてたくさんのROMハック（一覧は [対応ゲーム](https://pokedaisy.com/docs/supported-games/) にあります）。DSのゲームはPokeDaisyの中では動きませんが、いくつかはライブラリに表示され、別のアプリを通して起動します。あとの「DSのゲーム」を見てください。
+
+## DSのゲーム
+
+Diamond、Pearl、Platinum、HeartGold、SoulSilver、Black、White、Black 2、White 2は、ライブラリの `DS` に専用のページつきで表示されます。ページが読めるのは、英語、フランス語、ドイツ語、イタリア語、スペイン語のゲームです。日本語や韓国語のゲームも表示され、`PLAY` で始められますが、ページはセーブデータを読めません。PokeDaisyはDSのゲームを自分では動かしません。`PLAY` を押すと、ゲームをTWiLight Menu++に渡します。TWiLight Menu++は先に3DSに入れておく必要があります。ゲームは間にメニューをはさまず、すぐに始まります。
+
+1. TWiLight Menu++をまだ入れていなければ入れます。[公式の手順](https://wiki.ds-homebrew.com/twilightmenu/)に、すべての本体の分があります。
+2. ゲームの `.nds` ファイルを `sdmc:/roms/nds/` にコピーします。TWiLight Menu++が探すフォルダです。次にPokeDaisyを開いたとき、ライブラリに出ます。
+3. ゲームを選んで **A** を押します。ページが4つのタブで開きます（**SELECT** かタッチスクリーンのタブで切り替えます）：
+
+| タブ | 表示するもの |
+| --- | --- |
+| `PLAY` | ゲーム、あなたのトレーナー、TWiLight Menu++で始める `PLAY` ボタン |
+| `PARTY` | 手持ちのポケモン：アイコン、レベル、HP、持ち物。**A** でポケモンのわざを開きます |
+| `TRAINER` | 名前、ID、おこづかい、プレイ時間、バッジ |
+| `BOXES` | PCのボックスすべて。**L** と **R** でボックスを切り替え、**A** でポケモンを開きます |
+
+ページは、ゲームの中で最後にセーブしたときのセーブデータを読みます。そのため、あとで捕まえたポケモンは、セーブするまで出ません。読むのはTWiLight Menu++が持っているセーブデータで、ゲームと同じ名前の `.sav` です。ゲームの隣の `saves` フォルダ（またはすぐ隣）にあります。PokeDaisyは読むだけで、書きかえることはありません。名前、わざ、道具、アイコンは、あなた自身のゲームファイルから取り、ボックスのポケモンのレベルは経験値から計算します。
+
+セーブデータがまだなければページがそう表示し、`PLAY` でゲームは始められます。ゲームを始めるために、PokeDaisyはTWiLight Menu++の設定を、このゲームがひとりでに始まるように変え、次にPokeDaisyを開いたときに、変えた設定をすべて元に戻します。最初に変える前に、TWiLight Menu++の元の設定のコピーを `sdmc:/_nds/TWiLightMenu/` の `settings.ini.pokedaisy-backup` に残します。ゲームが始まらないときは、上画面に理由が出ます。多くは、TWiLight Menu++が入っていないことです。PokeDaisyには、起動したときと同じように、HOMEメニューかHomebrew Launcherから戻ってください。
 
 ## SDカードのどこに何があるか
 
@@ -103,6 +122,8 @@ PokeDaisyはニンテンドー3DSでも自作アプリ（homebrew）として動
 | `sdmc:/3ds/pokedaisy.3dsx` | アプリ |
 | `sdmc:/3ds/dspfirm.cdc` | サウンド用ファームウェア（ステップ4） |
 | `sdmc:/pokedaisy/roms/` | あなたのゲームと、その隣に各ゲームの `.sav` |
+| `sdmc:/roms/nds/` | TWiLight Menu++用のDSのゲーム（と、`saves` の中のそのセーブデータ） |
+| `sdmc:/_nds/TWiLightMenu/settings.ini.pokedaisy-backup` | PokeDaisyが最初にDSのゲームを始める前の、TWiLight Menu++の設定 |
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | 起動のたびにとるセーブデータのコピー。ゲームごとに新しい10個 |
 | `sdmc:/pokedaisy/states/` | ステート |
 | `sdmc:/pokedaisy/cheats/` | チート。ゲームごとに1ファイル |

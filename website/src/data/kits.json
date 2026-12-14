@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "kits": [
+    {
+      "id": "official.hyper-emerald",
+      "version": 2,
+      "file": "official.hyper-emerald-2.pdkit",
+      "name": "Hyper Emerald",
+      "author": "PokeDaisy",
+      "title": "Hyper Emerald",
+      "platform": "gba",
+      "code": "BPEE",
+      "builds": [
+        {
+          "name": "bugfix-2",
+          "version": "5.7 Lost Artifacts bugfix 2",
+          "sha1": [
+            "f785bed9d9e82e8da13ea4a5ad747e3ea4ec7ba9"
+          ],
+          "crc32": [
+            "3c691b99"
+          ]
+        },
+        {
+          "name": "en-qol",
+          "version": "5.7 Lost Artifacts EN+QoL",
+          "sha1": [
+            "41f30385f69c76dc487dffc3c0d6a1ec2390c69e"
+          ],
+          "crc32": [
+            "e86b3224"
+          ]
+        },
+        {
+          "name": "en-qol-2",
+          "version": "5.7 Lost Artifacts EN+QoL 2.0",
+          "sha1": [
+            "fb949e029125f05960bbf14cd244165f56830d6a"
+          ],
+          "crc32": [
+            "745964b0"
+          ]
+        }
+      ],
+      "parts": [
+        "dex",
+        "guide"
+      ],
+      "minApp": "1.7.0"
+    }
+  ]
+}

@@ -2,6 +2,7 @@ package com.pokedaisy.app.n3ds
 
 import java.io.File
 import java.io.IOException
+import java.nio.charset.Charset
 import java.util.Locale
 import java.util.zip.ZipFile
 import kotlinx.serialization.json.Json
@@ -41,9 +42,24 @@ object N3dsTexturePack {
         return file.startsWith("tex1_") && file.substringAfterLast('.', "").lowercase() in PICTURES
     }
 
+    /**
+     * How [zip] spells its names: UTF-8, else the DOS code page Windows' own zipper writes without saying so ("Pokémon"
+     * in a folder's name isn't UTF-8 there and Java refuses the whole zip: an Alpha Sapphire pack on a Thor Max said
+     * "check there's free space", Discord, 1.7.1-beta.2).
+     */
+    private fun namesIn(zip: File): Charset = try {
+        ZipFile(zip).use { z -> z.entries().asSequence().forEach { it.name } }
+        Charsets.UTF_8
+    } catch (e: Exception) {
+        // Android's ZipFile refuses such a name as it's read (IllegalArgumentException), a newer Java's as the zip opens
+        // (ZipException "bad entry name"). A zip that's damaged for another reason fails again below, as damaged.
+        if (e !is IllegalArgumentException && e !is java.util.zip.ZipException) throw e
+        Charset.forName("IBM437")
+    }
+
     /** True for a zip holding replacement textures (its file list alone is read). */
     fun looksLikePack(zip: File): Boolean = runCatching {
-        ZipFile(zip).use { z -> z.entries().asSequence().any { !it.isDirectory && isTexture(it.name) } }
+        ZipFile(zip, namesIn(zip)).use { z -> z.entries().asSequence().any { !it.isDirectory && isTexture(it.name) } }
     }.getOrDefault(false)
 
     /** The pack added for [titleId] with [install], or null (textures a player copied in by hand count too). */
@@ -72,7 +88,7 @@ object N3dsTexturePack {
         val dir = folder(root, titleId)
         val fresh = File(dir.parentFile, dir.name + ".new")
         try {
-            ZipFile(zip).use { z ->
+            ZipFile(zip, namesIn(zip)).use { z ->
                 val entries = z.entries().asSequence().filter { !it.isDirectory }.toList()
                 val textures = entries.filter { isTexture(it.name) }
                 if (textures.isEmpty()) throw Refused(Reason.NOT_A_PACK)

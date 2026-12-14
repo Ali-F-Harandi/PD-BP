@@ -29,7 +29,7 @@ class ScenicFlyTest {
     fun codeMatchesRetail() {
         assumeTrue(rom != null)
         assertTrue(flightCodeMatches(f, ::read))
-        assertEquals(48 + 8, f.words().size)
+        assertEquals(48 + 8 + 8 + 8, f.words().size)
     }
 
     @Test
@@ -103,7 +103,12 @@ class ScenicFlyTest {
     fun emeraldCodeMatchesRetail() {
         assumeTrue(emerald != null)
         assertTrue(flightCodeMatches(FLIGHT_EMERALD, ::readEm))
-        assertEquals(48 + 8, FLIGHT_EMERALD.words().size)
+        // Water's routines have their own CRCs: a game that fails them still flies, without water.
+        assertTrue(flightSurfMatches(FLIGHT_EMERALD, ::readEm))
+        assertEquals(48 + 8 + 8 + 8, FLIGHT_EMERALD.words().size)
+        // Water's words are sent only when asked for: zeros otherwise, so pk_flight.c keeps it off.
+        assertTrue(FLIGHT_EMERALD.words().drop(56).all { it == 0 })
+        assertTrue(FLIGHT_EMERALD.words(water = true).drop(56).any { it != 0 })
     }
 
     @Test
@@ -135,6 +140,33 @@ class ScenicFlyTest {
         val (map, x, y) = ScenicFly.destination(FLY_EMERALD, FLIGHT_EMERALD, EM_LITTLEROOT, ::readEm)!!
         assertEquals(ScenicFly.MapId(0, 9), map)
         assertTrue("$x,$y", (x == 5 || x == 14) && y == 9)
+    }
+
+    /** Water's routines in each retail build that has them, against its ROM (each skipped without it); a hack that only
+     * inherits a record has water off until it's been played there. */
+    @Test
+    fun waterRoutinesMatchTheirRoms() {
+        val builds = listOf(
+            FLIGHT_FIRERED_REV0 to "Pokemon - FireRed Version (USA).gba",
+            FLIGHT_FIRERED_REV1 to "Pokemon - FireRed Version (USA, Europe) (Rev 1).gba",
+            FLIGHT_LEAFGREEN_REV0 to "Pokemon - LeafGreen Version (USA).gba",
+            FLIGHT_LEAFGREEN_REV1 to "Pokemon - LeafGreen Version (USA, Europe) (Rev 1).gba",
+            FLIGHT_EMERALD to "Pokemon - Emerald Version (USA, Europe).gba",
+            FLIGHT_RUBY to "Pokemon - Ruby Version (USA, Europe) (Rev 1).gba",
+            FLIGHT_RUBY to "Pokemon - Ruby Version (USA, Europe) (Rev 2).gba",
+            FIELD_ITEMS_PORTS.getValue("AXVE0").flight!! to "Pokemon - Ruby Version (USA, Europe).gba",
+            FIELD_ITEMS_PORTS.getValue("AXPE0").flight!! to "Pokemon - Sapphire Version (USA, Europe).gba",
+            FLIGHT_SAPPHIRE to "Pokemon - Sapphire Version (USA, Europe) (Rev 1).gba",
+            FLIGHT_SAPPHIRE to "Pokemon - Sapphire Version (USA, Europe) (Rev 2).gba",
+        )
+        for ((f, name) in builds) {
+            val read = hack(name) ?: continue
+            assertTrue(name, flightSurfMatches(f, read))
+        }
+        // Rev 0 Ruby / Sapphire's routines sit elsewhere: the English records' addresses fail there, the ports' own pass.
+        hack("Pokemon - Ruby Version (USA, Europe).gba")?.let { assertTrue(!flightSurfMatches(FLIGHT_RUBY, it)) }
+        for (f in listOf(FLIGHT_RADICAL_RED, FLIGHT_UNBOUND, FLIGHT_GLAZED, FLIGHT_ULTRA_VIOLET, FLIGHT_EMERALD_KAIZO, FLIGHT_HEART_AND_SOUL))
+            assertTrue(f.surfCrcs.isEmpty())
     }
 
     /** The hacks on retail code: Radical Red and Unbound (CFRU, FireRed rev 0), Glazed (Emerald). Each from a spot its save
@@ -384,6 +416,16 @@ class ScenicFlyTest {
         val read = hack("Pokemon Emerald Kaizo (v2.0).gba")
         assumeTrue(read != null)
         val reached = flies(FLIGHT_EMERALD_KAIZO, FLY_EMERALD, read!!, ScenicFly.MapId(0, 29), 15, 48, EM_TOWNS)
+        assertTrue("$reached", reached.size >= 10)
+    }
+
+    @Test
+    fun royalSapphireFliesHoenn() {
+        // The user's save stands in Slateport City (map 0.1) at 20,20. Retail Sapphire's flight over its edited world: its
+        // own heal spots (some Pokemon Center doors moved) and map headers, read from the ROM.
+        val read = hack("Pokemon Royal Sapphire (v1.7).gba")
+        assumeTrue(read != null)
+        val reached = flies(FLIGHT_ROYAL_SAPPHIRE, FLY_SAPPHIRE, read!!, ScenicFly.MapId(0, 1), 20, 20, EM_TOWNS)
         assertTrue("$reached", reached.size >= 10)
     }
 

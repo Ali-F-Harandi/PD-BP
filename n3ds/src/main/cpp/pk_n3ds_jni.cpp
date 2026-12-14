@@ -16,6 +16,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -42,6 +43,13 @@
 #include "core/perf_stats.h"
 #include "video_core/gpu.h"
 #include "video_core/renderer_base.h"
+
+// From video_core/renderer_vulkan/vk_common.h (our Azahar patch), declared here: this target doesn't see Vulkan's headers.
+namespace Vulkan {
+bool DeviceLost() noexcept;
+void SetDeviceLost(const char* where) noexcept;
+void ClearDeviceLost() noexcept;
+} // namespace Vulkan
 
 #define PKLOG(...) __android_log_print(ANDROID_LOG_INFO, "pokedaisy/n3ds", __VA_ARGS__)
 
@@ -327,7 +335,8 @@ void runRequests(Core::System& system) {
 
 bool request(bool save, const std::string& path) {
     std::unique_lock lock(requestMutex);
-    if (!Core::System::GetInstance().IsPoweredOn()) return false;
+    // A lost GPU: a state would hold whatever the dead device left in the cache's surfaces, not the game.
+    if (!Core::System::GetInstance().IsPoweredOn() || Vulkan::DeviceLost()) return false;
     (save ? saveStateRequest : loadStateRequest) = path;
     requestPending = true;
     pauseCv.notify_all(); // a paused game still serves requests
@@ -405,14 +414,17 @@ JNIEXPORT void JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_setSurface(JNIEnv*
     }
 }
 
-// Boots path and runs it on this thread until stop(); returns Core::System::ResultStatus (0 = stopped normally).
+// Boots path and runs it on this thread until stop(); returns Core::System::ResultStatus (0 = stopped normally), or
+// RESULT_DEVICE_LOST when the GPU driver gave up on the device (the app says so and writes no resume state).
+constexpr jint RESULT_DEVICE_LOST = 100;
 JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, jclass, jstring jpath,
-                                                                 jint oneSurfaceLayout) {
+                                                                 jint oneSurfaceLayout, jboolean useSecond) {
     std::scoped_lock runLock(runMutex);
     const std::string path = nativePath(fromJava(env, jpath));
     auto& system = Core::System::GetInstance();
     stopRun = false;
     paused = false;
+    Vulkan::ClearDeviceLost(); // a new device for this game
     // The surface lock is held through the boot (as Azahar's own front end does): a surface released meanwhile (the
     // screen waking, a lock screen closing) would leave Vulkan making its swapchain from a window that's gone. Vulkan
     // can't make one from no window either: wait for the main one, up to a few seconds.
@@ -424,7 +436,11 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
         PKLOG("no surface to draw on: not started");
         return static_cast<jint>(Core::System::ResultStatus::ErrorNotInitialized);
     }
-    const bool two = surfaces[1] != nullptr;
+    // The second surface only when this game's session booted with one. A stopped session's views never clear their
+    // slots (the next game may own them by then), so [1] can still hold the last game's touch screen, long destroyed:
+    // a game started on one surface built its second window on that and Vulkan refused it (Crashlytics, 1.7.0: a
+    // SIGTRAP in CreateSurface as 3DS games started on the Thor, 9 players).
+    const bool two = useSecond && surfaces[1] != nullptr;
     // Two surfaces: the top screen alone on the main one, the touch screen alone on the second. One: both, the way the
     // app asks (DS LAYOUT's SIDE BY SIDE / LARGE + SMALL / STACKED as Azahar's SideScreen / LargeScreen / Default).
     Settings::values.layout_option = two ? Settings::LayoutOption::SingleScreen
@@ -456,6 +472,11 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
     jint result = 0;
     auto lastPerf = std::chrono::steady_clock::now();
     while (!stopRun) {
+        if (Vulkan::DeviceLost()) {
+            PKLOG("the GPU driver lost the device: the game stops");
+            result = RESULT_DEVICE_LOST;
+            break;
+        }
         runRequests(system);
         runReads(system);
         if (paused) {
@@ -467,7 +488,20 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
             });
             continue;
         }
-        const auto r = system.RunLoop();
+        Core::System::ResultStatus r;
+        try {
+            r = system.RunLoop();
+        } catch (const std::exception& e) {
+            // A Vulkan call the device-lost checks don't cover throws out of the frame (vk::DeviceLostError): end the
+            // game like a lost device rather than taking the app down. Anything else is still a crash.
+            // vk::DeviceLostError's what() ends in its result's name ("...: ErrorDeviceLost"); this target can't name
+            // the type, so the flag may not be set yet when one comes from a call the patch doesn't check.
+            if (!Vulkan::DeviceLost() && std::strstr(e.what(), "ErrorDeviceLost")) Vulkan::SetDeviceLost("run loop");
+            if (!Vulkan::DeviceLost()) throw;
+            PKLOG("run loop threw after the device was lost: %s", e.what());
+            result = RESULT_DEVICE_LOST;
+            break;
+        }
         // The speed line every 5 s (logcat pokedaisy/n3ds): what to read first when a game runs slow.
         if (const auto now = std::chrono::steady_clock::now(); now - lastPerf > std::chrono::seconds(5)) {
             lastPerf = now;
@@ -600,6 +634,11 @@ JNIEXPORT jbyteArray JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_readMemory(J
 // Speed in percent of real time; 0 = as fast as it goes.
 JNIEXPORT void JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_setSpeed(JNIEnv*, jclass, jint percent) {
     Settings::values.frame_limit = static_cast<double>(std::max(percent, 0));
+}
+
+// SOUND > GAME VOLUME / MUTE GAME: the output's gain in thousandths (0 = silent), which the audio sink reads as it mixes.
+JNIEXPORT void JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_setVolume(JNIEnv*, jclass, jint thousandths) {
+    Settings::values.volume = static_cast<float>(std::clamp(thousandths, 0, 1000)) / 1000.0f;
 }
 
 // Frames presented on the main surface so far, and the game's frames a second (Azahar's own measure).

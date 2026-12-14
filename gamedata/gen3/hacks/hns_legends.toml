@@ -78,3 +78,27 @@ monIconPaletteIndices = 0x0879E186
 monIconPaletteTable = 0x0876A0E8
 itemIconTable = 0x08794200
 itemDescs = { base = 0x087941F0, stride = 0x2C, descOff = -8, count = 901 }
+
+# Legends M9.17f (sha1 60eeefa2…, CRC32 F9BDB7F0): the same 1.15.2 build grown. Heart and Soul's save loads in it as in M9.16
+# (`heart_and_soul_legends_m9_17f`: SHIINOTIC Lv5 21/21, 3000 money, Cherrygrove City). RAM paired with M9.16's by the code
+# before each literal-pool word (votes in brackets): gPlayerParty, gObjectEvents and gMapHeader unmoved [288 / 240 / 152],
+# gPlayerPartyCount 0x020210C0 [27], gBagPockets 0x02020F94 [16], gMain 0x03003698 [587], gSaveBlock1Ptr / 2Ptr 0x03003610 /
+# 0x0300360C [780 / 338], each read in the capture. Its ROM data moved +0xAC0F8 (gSpeciesInfo 0x0894F92C, gItemsInfo
+# 0x08945A10), the GF header's tables +0xABDEC (gMonIconPaletteTable 0x0891B6E0). Items, moves, chart, places and the map grid
+# are M9.16's byte for byte; its species are M9.16's plus 176 it switched on (the generator reads them from this build).
+[config.hns_legends_m9_17f]
+base = 'hns_legends'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers. This build's
+# only: M9.16's and M8.1b's tables aren't here (MoveSplit's check turns them down), so those builds have none yet.
+movesInfoBase = 0x089B68F4
+movesInfoStride = 0x44
+playerPartyCount = 0x020210C0
+gMain = 0x03003698
+saveBlock1Ptr = 0x03003610
+saveBlock2Ptr = 0x0300360C
+bagPockets = 0x02020F94
+monIconTable = 0x0894F998
+monIconPaletteIndices = 0x0894F9BA
+monIconPaletteTable = 0x0891B6E0
+itemIconTable = 0x08945A34
+itemDescs = { base = 0x08945A24, stride = 0x2C, descOff = -8 }

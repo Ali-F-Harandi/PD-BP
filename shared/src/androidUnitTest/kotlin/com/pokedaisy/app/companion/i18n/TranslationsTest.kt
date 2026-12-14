@@ -38,6 +38,8 @@ class TranslationsTest {
         translations.forEach { (key, t) ->
             val want = placeholder.findAll(key).map { it.value }.sorted().toList()
             AppLanguage.entries.drop(1).forEach { lang ->
+                // Chinese is optional (the English shows where an entry has none); one that's there must be right.
+                if (lang == AppLanguage.ZH && t.zh == null) return@forEach
                 val s = t.of(lang).orEmpty()
                 if (s.isBlank()) problems += "\"$key\": empty ${lang.code}"
                 else if (placeholder.findAll(s).map { it.value }.sorted().toList() != want) problems += "\"$key\": ${lang.code} placeholders"
@@ -74,6 +76,18 @@ class TranslationsTest {
         assertEquals(AppLanguage.KO, L10n.language)
         L10n.apply(LANGUAGE_AUTO, null, Locale("nl-NL"))
         assertEquals(AppLanguage.EN, L10n.language)
+        // Chinese: the device's, over an English game too (its players play English carts and their translations), a
+        // cart in another language keeps its own, and a Chinese cart's code (ending in C) picks it.
+        L10n.apply(LANGUAGE_AUTO, null, Locale("zh-CN"))
+        assertEquals(AppLanguage.ZH, L10n.language)
+        L10n.apply(LANGUAGE_AUTO, "BPRE", Locale("zh-CN"))
+        assertEquals(AppLanguage.ZH, L10n.language)
+        L10n.apply(LANGUAGE_AUTO, "BPRF", Locale("zh-CN"))
+        assertEquals(AppLanguage.FR, L10n.language)
+        L10n.apply(LANGUAGE_AUTO, "BPRC", Locale("de"))
+        assertEquals(AppLanguage.ZH, L10n.language)
+        L10n.apply(LANGUAGE_AUTO, "BPRE", Locale("de"))
+        assertEquals(AppLanguage.EN, L10n.language)
         // An override wins over the ROM.
         L10n.apply("IT", "BPRE")
         assertEquals(AppLanguage.IT, L10n.language)
@@ -83,6 +97,14 @@ class TranslationsTest {
         assertEquals("AVANTI", tr("NEXT|continue"))
         L10n.apply("EN", null)
         assertEquals("NEXT", tr("NEXT|continue"))
+    }
+
+    @Test
+    fun `chinese falls back to english where an entry has none`() {
+        L10n.apply("ZH", null)
+        assertEquals("取消", tr("CANCEL"))
+        val missing = translations.entries.first { it.value.zh == null }.key
+        assertEquals(missing.substringBefore('|'), tr(missing))
     }
 
     @Test

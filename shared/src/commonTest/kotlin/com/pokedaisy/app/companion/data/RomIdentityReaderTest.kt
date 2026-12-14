@@ -43,6 +43,21 @@ class RomIdentityReaderTest {
         assertFalse(reader(ByteArray(0x4010)).ndsSecureAreaEncrypted())
     }
 
+    @Test fun aDsDumpCutShortIsToldFromATrimmedOne() {
+        fun nds(size: Int, used: Int) = ByteArray(size).also { rom ->
+            rom[0x15C] = 0x56; rom[0x15D] = 0xCF.toByte()
+            for (i in 0 until 4) rom[0x80 + i] = (used shr (8 * i)).toByte()
+        }
+        // Cut before the end of the game's data (White 2's 256 MB "apfix" file, 293 MB used).
+        assertTrue(reader(nds(0x8000, 0x9000)).ndsCutShort())
+        // Trimmed to the data's end, or padded to the cart's size: complete.
+        assertFalse(reader(nds(0x9000, 0x9000)).ndsCutShort())
+        assertFalse(reader(nds(0x10000, 0x9000)).ndsCutShort())
+        // No used size in the header, or not a DS cart: nothing to tell.
+        assertFalse(reader(nds(0x8000, 0)).ndsCutShort())
+        assertFalse(reader(ByteArray(0x8000)).ndsCutShort())
+    }
+
     @Test fun gameBoyTitleOmitsColorFlagsAndStopsAtPadding() {
         val gb = ByteArray(0x160)
         "FULL LENGTH GAME".encodeToByteArray().copyInto(gb, 0x134)

@@ -1,0 +1,23 @@
+# Shin Pokemon Red v1.25.0 from its own save (a new game played headless: ~/Documents/RetroArch/saves/mGBA/Shin Pokemon
+# Red (v1.25.0).sav): A presses past the intro and the title, CONTINUE, the save's summary: the player's bedroom.
+wait 400
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150

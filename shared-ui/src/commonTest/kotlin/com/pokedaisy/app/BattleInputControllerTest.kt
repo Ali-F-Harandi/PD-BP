@@ -89,6 +89,48 @@ class BattleInputControllerTest {
         assertFalse(c.isBusy)
     }
 
+    /** Ruby / Sapphire's party cursor is a sprite (an invisible one with SpriteCallbackDummy, its slot in data[0]) that
+     * only exists once the menu has faded in, while the battle already says PARTY_OPEN: the switch waits for it. */
+    @Test fun aSpriteCursorThatShowsUpLateIsWaitedFor() {
+        val sprites = 0x02020004L
+        val callback = 0x08001211L
+        var frames = 0
+        var slot = 0
+        val rs = object : MemoryReader {
+            override fun readCoreMemory(addr: Long, size: Int): ByteArray = when (addr) {
+                PARTY -> game.party.copyOf(size)
+                sprites -> ByteArray(size).also { raw ->
+                    if (frames >= 40) {   // the menu's fade-in done: its cursor sprite, sprite 5
+                        val o = 5 * 0x44
+                        for (k in 0 until 4) raw[o + 0x1C + k] = (callback shr (8 * k)).toByte()
+                        raw[o + 0x2E] = slot.toByte()
+                        raw[o + 0x3E] = 0x05   // in use, invisible
+                    }
+                }
+                else -> ByteArray(size)
+            }
+        }
+        val ctl = BattleInputController(input, rs, log = {}).apply {
+            switchAddrs = BattleInputController.SwitchAddrs(party = PARTY, cursorSpriteCallback = callback, sprites = sprites)
+        }
+        ctl.onState(0, BATTLE_INPUT_PARTY_OPEN)
+        ctl.switchTo(0x1003L)
+        var last = 0
+        repeat(400) {
+            ctl.tick()
+            frames++
+            val now = input.mask
+            val new = now and last.inv()
+            last = now
+            for ((bit, name) in KEYS) if (new and bit != 0) {
+                game.presses += name
+                if (name == "DOWN" && frames >= 40) slot = (slot + 1) % 8
+            }
+        }
+        assertEquals(listOf("DOWN", "DOWN", "DOWN", "A", "A"), game.presses)
+        assertEquals(3, slot)
+    }
+
     @Test fun gen1ActionMenuGoesFromTheReadCursor() {
         // Yellow's FIGHT / PkMn over ITEM / RUN, cursor on ITEM (cell 2): RUN is RIGHT, then A.
         c.gen1 = true

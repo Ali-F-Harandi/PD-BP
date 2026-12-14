@@ -159,6 +159,47 @@ GAMES = {
     # Eevee form. FireRed 1.0's literal pools: gSpeciesNames 0x096184C0 (to 1267), gBaseStats 0x099778E0, gMoveNames 0x094B3FD4
     # (13 bytes, to RAPID FLOW 895), gBattleMoves 0x094C1790, gItems 0x093C0000 (to 749; slots, since GAY SCARF's .itemId is 256,
     # TRANS SCARF's slot), sMapNames retail's (Kanto's names kept).
+    # Pokemon Super Dark Worship v2.0.3 English (GRILOX's hack, Raizen's translation; the BPS over FireRed 1.0): CFRU with DPE in
+    # place on FireRed 1.0. FireRed 1.0's literal pools: gSpeciesNames 0x0951FC98 (40 / 40, to URSALUNA 1439), gBaseStats
+    # 0x09902BA8 (56 / 56), gMoveNames 0x09201B88 (32 / 32; 13 bytes, to MALIGN CHAIN 982), gBattleMoves 0x0925D8DE (137 / 137),
+    # gItems 0x0928FA94 (15 / 15, to 767; slots, as 375's .itemId is 0), sMapNames retail's, renamed in place (CASPER TOWN ...).
+    "super_dark_worship": dict(
+        suffix="SuperDarkWorship",
+        label="Pokemon Super Dark Worship v2.0.3 English",
+        sha1="dcbeb6ca23a566b8ebff7979acfbe49fc2182355",
+        species_names=0x0951FC98, species_max=1440,
+        base_stats=0x09902BA8,
+        move_names=0x09201B88, move_name_len=13, battle_moves=0x0925D8DE, moves_max=982,
+        items=0x0928FA94, items_max=768, item_key="slot",
+        gender=True,
+        map_names=0x083F1CAC,
+        checks=dict(species={1: "Bulbasaur", 25: "Pikachu", 35: "Clefairy", 440: "Turtwig", 1439: "Ursaluna"},
+                    types={1: (12, 3), 35: (23, 23)},
+                    moves={1: ("Pound", 0, 40), 33: ("Tackle", 0, 40)},
+                    items={1: "Master Ball", 13: "Potion", 4: "Poké Ball"},
+                    mapsecs={0x58: "Casper Town", 0x59: "Marlin Town"}),
+    ),
+    # Pokemon Azoth English Beta 33 (sum-light's Johto and Kanto on CFRU with DPE, 32 MB over FireRed 1.0): FireRed rev 0's RAM.
+    # FireRed 1.0's literal pools say gSpeciesNames 0x0941B350 (40 of 40), gBaseStats 0x0976DFBC (56), gMoveNames 0x09D97378 (32:
+    # 13-byte names; the Z-moves from 790), gBattleMoves 0x09E0326F (137), sMapNames 0x08C2B000. Its gItems' pool words were
+    # patched over: CFRU's own copy at 0x087C7E00 found by its records (Master Ball, Potion, Dusk Stone ... Long Tongue at 749,
+    # 750 records), keyed by slot (its .itemId isn't the slot past 374).
+    "azoth": dict(
+        suffix="Azoth",
+        label="Pokemon Azoth English Beta 33",
+        sha1="bc9abacb849d622ef7d7692c55bcc2b08140a0ad",
+        species_names=0x0941B350, species_max=1554,
+        base_stats=0x0976DFBC,
+        move_names=0x09D97378, move_name_len=13, battle_moves=0x09E0326F, moves_max=790,
+        items=0x087C7E00, items_max=750, item_key="slot",
+        gender=True,
+        map_names=0x08C2B000,
+        checks=dict(species={1: "Bulbasaur", 25: "Pikachu", 35: "Clefairy", 440: "Turtwig", 1553: "Pecharunt"},
+                    types={1: (12, 3), 35: (23, 23)},
+                    moves={1: ("Pound", 0, 40), 33: ("Tackle", 0, 40), 52: ("Ember", 10, 40)},
+                    items={1: "Master Ball", 13: "Potion", 4: "Poké Ball", 749: "Long Tongue"},
+                    mapsecs={0x58: "Pallet Town", 0x8F: "New Bark Town"}),
+    ),
     "oops_all_eevees": dict(
         suffix="OopsAllEevees",
         label="Pokemon Oops All Eevees! v1.3.2",

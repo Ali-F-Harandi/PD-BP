@@ -33,6 +33,11 @@ fun battleButtonsLane(box: Rect, width: Float, avoid: List<Rect>): Rect? {
     return null
 }
 
+/** UNDO TURN's key under the battle buttons: it shows only where it ends above [bottomLimit] and covers none of [avoid]
+ *  (the touch controls). Stage pixels. */
+fun undoKeyClear(key: Rect, bottomLimit: Float, avoid: List<Rect>): Boolean =
+    key.bottom <= bottomLimit && avoid.none { it.overlaps(key) }
+
 /** The first clear band for a compact row anchored to the right edge. All dimensions are in stage pixels. */
 fun battleButtonsRow(box: Rect, width: Float, height: Float, avoid: List<Rect>): Rect? {
     val left = box.right - width

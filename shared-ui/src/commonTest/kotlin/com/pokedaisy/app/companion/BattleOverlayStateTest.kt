@@ -81,4 +81,14 @@ class BattleOverlayStateTest {
         reopened.setBattleButtons(true)
         assertTrue(settings.battleButtons); assertFalse(settings.fieldHud)
     }
+
+    @Test fun undoKeyStaysOffTheTouchControls() {
+        val key = Rect(900f, 400f, 1000f, 450f)
+        assertTrue(undoKeyClear(key, 1000f, emptyList()))
+        // Past the bottom's clear rows: no key.
+        assertFalse(undoKeyClear(key, 440f, emptyList()))
+        // A touch control under where the fourth key would go (the lane kept only the three buttons clear of it).
+        assertFalse(undoKeyClear(key, 1000f, listOf(Rect(950f, 430f, 1050f, 530f))))
+        assertTrue(undoKeyClear(key, 1000f, listOf(Rect(950f, 460f, 1050f, 530f))))
+    }
 }

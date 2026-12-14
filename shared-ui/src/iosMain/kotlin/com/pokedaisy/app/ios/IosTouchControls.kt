@@ -116,7 +116,7 @@ internal class IosTouchControls(
                 Modifier.fillMaxSize().onGloballyPositioned { controlsBoundsInWindow = it.boundsInWindow() },
                 gameAspect = if (ds) com.pokedaisy.app.companion.DsLayouts.ASPECT else if (gameBoy) 160f / 144 else 1.5f,
                 gameBoy = gameBoy,
-                ffOn = settings()?.ffActive == true,
+                ffOn = settings()?.let { it.ffActive || it.ffToggled } == true,   // ffToggled: a co-op shared speed past 1x too
                 ds = ds,
                 skin = IosTouchSkins.selected(gameBoy, ds = ds),
                 onPlaced = { placed = it },

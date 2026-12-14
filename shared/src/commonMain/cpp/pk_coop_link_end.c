@@ -6,6 +6,7 @@
 // Plain C over `struct mCore*`, no JNI: native-capture/mgba_dump.c compiles this very file in.
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include <mgba/core/core.h>
@@ -184,6 +185,25 @@ int pk_coop_link_result(struct mCore* core, uint8_t* out, int cap) {
     }
     memcpy(out, sEnd.result, PK_COOP_LINK_RESULT_SIZE);
     return PK_COOP_LINK_RESULT_SIZE;
+}
+
+// Where the end's steps stand, for the log (a result that never shows says which step waits): the stage, each step's state, the outbox
+// and the free-field checks (callback2, the field-controls lock, a palette fade, inBattle, the global script context: its status, mode
+// +1, nativePtr +4, scriptPtr +8). Text, at most cap-1 bytes.
+int pk_coop_link_end_diag(struct mCore* core, char* out, int cap) {
+    if (!core || !out || cap < 2) return 0;
+    int n = snprintf(out, (size_t) cap,
+        " end: stage %d outcome %d release %d prize %u done %d paid %u trainers %u/%u flags %d/%d byGame %d leveled %d left %d blackout %d/%d/%d"
+        " drained %d free %d cb2 0x%X lock %d fade %d inBattle %d script %d mode %d native 0x%X ptr 0x%X",
+        sEnd.stage, sEnd.outcome, sEnd.releaseScript, (unsigned) sEnd.prize, sEnd.prizeDone, (unsigned) sEnd.paid,
+        (unsigned) sEnd.trainer[0], (unsigned) sEnd.trainer[1], sEnd.flagDone[0], sEnd.flagDone[1], sEnd.flagsByGame,
+        sEnd.leveledAll, sEnd.leveledLeft, sEnd.blackoutWanted, sEnd.blackoutNative, sEnd.blackoutDone,
+        pk_coop_link_drained(core), pk_coop_on_free_field(core),
+        (unsigned) core->busRead32(core, COOP_EM_gMain + COOP_EM_OFF_MAIN_CALLBACK2), core->busRead8(core, COOP_EM_sLockFieldControls),
+        (core->busRead8(core, COOP_EM_gPaletteFade + 7u) & 0x80u) ? 1 : 0, core->busRead8(core, COOP_EM_gMain + 0x439u) & 1u,
+        core->busRead8(core, COOP_EM_sGlobalScriptContextStatus), core->busRead8(core, COOP_EM_sGlobalScriptContext + 1u),
+        (unsigned) core->busRead32(core, COOP_EM_sGlobalScriptContext + 4u), (unsigned) core->busRead32(core, COOP_EM_sGlobalScriptContext + 8u));
+    return n < 0 ? 0 : (n >= cap ? cap - 1 : n);
 }
 
 void pk_coop_link_result_clear(struct mCore* core) {

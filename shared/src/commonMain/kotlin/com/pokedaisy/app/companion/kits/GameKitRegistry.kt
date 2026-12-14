@@ -5,8 +5,8 @@ import kotlin.concurrent.Volatile
 /**
  * The game kits the player has turned on (docs/plans/game-kits.md), as the Poller and the library look them up. The
  * app fills it (`GameKitFiles` on Android) while [enabled] (FeatureFlags.gameKits); empty and off, nothing changes. A
- * kit is tried only for a game the app's own support doesn't cover, or a blocked one (Poller): a built-in config
- * always wins. For one game an official kit comes first, then the newest.
+ * kit names the exact ROM it's for (SHA-1 / CRC32) and for that ROM it wins over the app's own support (since 1.7.1,
+ * Poller.useKit): the player added it and can turn it off. For one game an official kit comes first, then the newest.
  */
 object GameKitRegistry {
     @Volatile var enabled: Boolean = false

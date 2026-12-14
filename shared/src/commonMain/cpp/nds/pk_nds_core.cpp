@@ -6,6 +6,37 @@
 
 #include <atomic>
 
+namespace {
+
+std::atomic<int> language {-1};   // pk_nds_set_language
+
+// Every core's direct boot copies the firmware's user settings to 0x027FFC80 (melonDS's FirmwareMem::SetupDirectBoot,
+// DSperate's setup_direct_boot), where the games' SDK reads the language (+0x64, bits 0-2). Written there before the
+// first frame, so the three cores need no firmware of their own.
+void applyLanguage()
+{
+    const int lang = language.load();
+    if (lang < 0 || lang > 5 || !pk_nds_active()) return;
+    uint8_t v[2];
+    pk_nds_read(0x027FFCE4u, v, 2);
+    const uint16_t settings = (uint16_t) ((v[0] | (v[1] << 8)) & ~7u) | (uint16_t) lang;
+    v[0] = (uint8_t) settings;
+    v[1] = (uint8_t) (settings >> 8);
+    pk_nds_write(0x027FFCE4u, v, 2);
+}
+
+} // namespace
+
+extern "C" void pk_nds_set_language(int lang)
+{
+    language.store(lang);
+    pk_ndsm_set_language(lang);   // and in each core's firmware, which some games read instead
+#ifdef PK_NDS_MULTI_CORE
+    pk_ndsd_set_language(lang);
+    pk_ndsb_set_language(lang);
+#endif
+}
+
 #ifdef PK_NDS_MULTI_CORE
 
 namespace {
@@ -37,6 +68,7 @@ bool pk_nds_init(const char* romPath, const char* savePath, int sampleRate)
         : core == PK_NDS_CORE_BANANADS ? pk_ndsb_init(romPath, savePath, sampleRate)
         : pk_ndsm_init(romPath, savePath, sampleRate);
     up.store(ok ? core : PK_NDS_CORE_MELONDS);
+    if (ok) applyLanguage();
     return ok;
 }
 
@@ -49,6 +81,8 @@ void pk_nds_deinit(void)
 }
 
 bool pk_nds_active(void) { return pk_ndsd_active() || pk_ndsb_active() || pk_ndsm_active(); }
+
+void pk_nds_set_clock_offset(int64_t seconds) { pk_ndsm_set_clock_offset(seconds); }
 
 #define PK_NDS_DISPATCH(ret, name, params, args) \
     ret pk_nds_##name params \
@@ -75,12 +109,16 @@ int pk_nds_core(void) { return pk_ndsm_active() ? PK_NDS_CORE_MELONDS : -1; }
 bool pk_nds_init(const char* romPath, const char* savePath, int sampleRate)
 {
     pk_nds_deinit();
-    return pk_ndsm_init(romPath, savePath, sampleRate);
+    const bool ok = pk_ndsm_init(romPath, savePath, sampleRate);
+    if (ok) applyLanguage();
+    return ok;
 }
 
 void pk_nds_deinit(void) { pk_ndsm_deinit(); }
 
 bool pk_nds_active(void) { return pk_ndsm_active(); }
+
+void pk_nds_set_clock_offset(int64_t seconds) { pk_ndsm_set_clock_offset(seconds); }
 
 #define PK_NDS_DISPATCH(ret, name, params, args) \
     ret pk_nds_##name params \

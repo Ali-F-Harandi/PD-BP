@@ -112,9 +112,11 @@ fun MapScreen(
     // RomRegionMap lands a hack's own map in the background and announces it as new art.
     // A PC fan game's map follows the region its player is in (PcTownMap.version).
     val model = remember(snapshot.game, gen, com.pokedaisy.app.companion.data.PcTownMap.version) { activeRegionMap() }
-    // A cave or building with a map of its own (AreaMap.kt): its AREA map first, the region map a button away.
+    // A town, a route, a cave or a building (AreaMap.kt): the map SETTINGS > MAP OPENS ON picks first (under AUTO a
+    // small indoor room with an item still on it opens on its AREA map), the other a button away.
     val area = rememberPlayerArea(snapshot)
-    if (area != null && AreaMapChoice.showsArea(area, com.pokedaisy.app.companion.data.AreaMap.MapId(snapshot.mapGroup, snapshot.mapNum))) {
+    val showArea = rememberShowsArea(area, snapshot)
+    if (area != null && showArea) {
         AreaMapPane(area, snapshot, onRegion = { AreaMapChoice.showRegion(area) }, modifier = modifier)
     } else Box(modifier = modifier.fillMaxSize()) {
         val playerRegion = model?.sections?.get(snapshot.regionMapSectionId)?.region?.takeIf { it in model.images.indices }
@@ -388,6 +390,7 @@ internal enum class MapLabelStyle(val width: Int, val height: Int) {
             else if ((game == GameKind.RED || game == GameKind.YELLOW) && com.pokedaisy.app.companion.data.gen1Gen2Graphics)
                 if (game == GameKind.RED) com.pokedaisy.app.companion.data.Gen1Art.RED_GEN2_GRAPHICS_PLAYER_NAME
                 else com.pokedaisy.app.companion.data.Gen1Art.YELLOW_GEN2_GRAPHICS_PLAYER_NAME
+            else if ((game == GameKind.RED || game == GameKind.BLUE) && com.pokedaisy.app.companion.data.gen1Shin) com.pokedaisy.app.companion.data.Gen1Art.SHIN_RED_PLAYER_NAME
             else if (game == GameKind.RED || game == GameKind.BLUE) "player_red_blue"
             else if (game == GameKind.BROWN) "player_brown"
             else if (game == GameKind.GREEN_JP) com.pokedaisy.app.companion.data.Gen1Art.GREEN_PLAYER_NAME

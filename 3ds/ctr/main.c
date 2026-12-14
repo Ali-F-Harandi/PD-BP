@@ -26,6 +26,7 @@
 #include <mgba/core/serialize.h>
 #include <mgba/internal/gba/audio.h>
 
+#include "dsbench_dev.h"
 #include "../core/pd_canvas.h"
 #include "../core/pd_pixels.h"
 #include "../core/pd_game.h"
@@ -47,6 +48,7 @@
 #include "../../shared/src/commonMain/cpp/pk_gb_audio.h"
 #include "../../shared/src/commonMain/cpp/pk_host.h"
 #include "devlink.h"
+#include "twl.h"
 #include "../../shared/src/commonMain/cpp/pk_call.h"
 #include "gpu.h"
 #include "../../shared/src/commonMain/cpp/pk_wide.h"
@@ -58,6 +60,9 @@
 #define BASE_DIR "/pokedaisy"
 #endif
 #define ROM_DIR BASE_DIR "/roms"
+// DS games are also listed from TWiLight Menu++'s folder, as "@nds/<file>" (the library's file key).
+#define NDS_DIR "/roms/nds"
+#define NDS_PREFIX "@nds/"
 #define BACKUP_DIR ROM_DIR "/pokedaisy-backups"
 #define STATE_DIR BASE_DIR "/states"
 // An optional gba_bios.bin (else armGBA's own BIOS), and what armGBA keeps for itself: each game's warm list.
@@ -344,9 +349,20 @@ static void make_dirs(void) {
     pd_romart_cache_dir("sdmc:" ROMART_DIR);
 }
 
-// What the app plays: a GBA game, or a Game Boy / Color one.
+static void rom_path(const char* file, char* path, size_t len) {
+    if (!strncmp(file, NDS_PREFIX, sizeof NDS_PREFIX - 1)) snprintf(path, len, "sdmc:" NDS_DIR "/%s", file + sizeof NDS_PREFIX - 1);
+    else snprintf(path, len, "sdmc:" ROM_DIR "/%s", file);
+}
+
+static bool is_nds(const char* name) {
+    size_t n = strlen(name);
+    return n > 4 && !strcasecmp(name + n - 4, ".nds");
+}
+
+// What the library lists: a GBA game, a Game Boy / Color one, or a DS one (handed to TWiLight Menu++).
 static bool ends_with_gba(const char* name) {
     size_t gbn = strlen(name);
+    if (is_nds(name)) return true;
     if (gbn > 3 && !strcasecmp(name + gbn - 3, ".gb")) return true;
     if (gbn > 4 && !strcasecmp(name + gbn - 4, ".gbc")) return true;
     size_t n = strlen(name);
@@ -367,6 +383,14 @@ static int list_roms(char** out) {
         if (e->d_name[0] != '.' && ends_with_gba(e->d_name)) out[n++] = strdup(e->d_name);
     }
     closedir(d);
+    d = opendir("sdmc:" NDS_DIR);
+    while (d && (e = readdir(d)) && n < MAX_ROMS) {
+        if (e->d_name[0] == '.' || !is_nds(e->d_name)) continue;
+        char key[300];
+        snprintf(key, sizeof key, NDS_PREFIX "%s", e->d_name);
+        out[n++] = strdup(key);
+    }
+    if (d) closedir(d);
     qsort(out, (size_t) n, sizeof(char*), cmp_str);
     return n;
 }
@@ -1432,7 +1456,7 @@ static void base_of(const char* file, char* base, size_t len) {
 static long lib_read_rom(void* ctx, const char* file, long offset, void* buf, long len) {
     (void) ctx;
     char path[512];
-    snprintf(path, sizeof path, "sdmc:" ROM_DIR "/%s", file);
+    rom_path(file, path, sizeof path);
     FILE* f = fopen(path, "rb");
     if (!f) return -1;
     long n = fseek(f, offset, SEEK_SET) ? 0 : (long) fread(buf, 1, (size_t) len, f);
@@ -1518,7 +1542,8 @@ static bool lib_edit_text(void* ctx, const char* hint, const char* initial, int 
 static const uint8_t* lib_load_rom(void* ctx, const char* file, size_t* size) {
     (void) ctx;
     char path[512];
-    snprintf(path, sizeof path, "sdmc:" ROM_DIR "/%s", file);
+    if (is_nds(file)) return NULL;
+    rom_path(file, path, sizeof path);
     FILE* f = fopen(path, "rb");
     if (!f) return NULL;
     fseek(f, 0, SEEK_END);
@@ -1580,6 +1605,36 @@ static void lib_cache_changed(void* ctx) {
     cacheDirty = true;
 }
 
+// TWiLight Menu++'s save for a DS game: <rom folder>/saves/<name>.sav, else beside the ROM. The path of the one there,
+// and the game's name (for its backups); false when it has none yet.
+static bool ds_save_path(const char* file, char* path, size_t pathLen, char* base, size_t baseLen) {
+    char rom[512];
+    rom_path(file, rom, sizeof rom);
+    char* slash = strrchr(rom, '/');
+    char* dot = strrchr(rom, '.');
+    if (!slash || !dot || dot < slash) return false;
+    *dot = 0;
+    if (base) snprintf(base, baseLen, "%s", slash + 1);
+    for (int i = 0; i < 2; i++) {
+        if (i == 0) snprintf(path, pathLen, "%.*s/saves/%s.sav", (int) (slash - rom), rom, slash + 1);
+        else snprintf(path, pathLen, "%s.sav", rom);
+        struct stat st;
+        if (!stat(path, &st) && S_ISREG(st.st_mode)) return true;
+    }
+    return false;
+}
+
+static long lib_read_ds_save(void* ctx, const char* file, uint8_t* buf, long max) {
+    (void) ctx;
+    char path[560];
+    if (!ds_save_path(file, path, sizeof path, NULL, 0)) return -1;
+    FILE* f = fopen(path, "rb");
+    if (!f) return -1;
+    long n = (long) fread(buf, 1, (size_t) max, f);
+    fclose(f);
+    return n;
+}
+
 static void write_cache(void) {
     static char text[PD_LIBRARY_MAX * 400];
     size_t n = pd_library_cache_write(&library, text, sizeof text);
@@ -1618,6 +1673,9 @@ static unsigned library_keys(u32 down) {
 }
 
 // Picks a game; false when the app should close.
+// Set once the jump to TWiLight Menu++ is made: the app closes (main returns) and the system switches.
+static bool twlJumped;
+
 static bool pick_rom(char* out, size_t outLen) {
     static char* names[MAX_ROMS];
     static int page, view = -1;
@@ -1628,7 +1686,7 @@ static bool pick_rom(char* out, size_t outLen) {
     static struct pd_library_host host = {
         .read_rom = lib_read_rom, .read_save = lib_read_save, .write_saves = lib_write_saves, .load_rom = lib_load_rom,
         .read_card = lib_read_card, .settings_changed = lib_settings_changed, .cache_changed = lib_cache_changed,
-        .version = PD_VERSION " (3DS)", .edit_text = lib_edit_text,
+        .version = PD_VERSION " (3DS)", .edit_text = lib_edit_text, .read_ds_save = lib_read_ds_save,
     };
     int n = list_roms(names);
     pd_library_init(&library, &settings, &host);
@@ -1640,12 +1698,20 @@ static bool pick_rom(char* out, size_t outLen) {
     library.page = page == PD_PAGE_SETTINGS ? page : PD_PAGE_GAMES;
     pd_library_refresh(&library);
     pd_library_select(&library, lastFile);
+    // Back from a DS game: its page again, the save as the game left it.
+    static bool askedReturn;
+    if (!askedReturn) {
+        askedReturn = true;
+        char back[256];
+        if (twl_take_return(back, sizeof back)) pd_library_open_page(&library, back);
+    }
     pd_look_apply(NULL, &settings);
     struct pd_canvas top, bottom;
     pd_canvas_init(&top, TOP_W, TOP_H, topPx);
     pd_canvas_init(&bottom, PD_UI_WIDTH, PD_UI_HEIGHT, bottomPx);
 
     bool touching = false, picked = false, running = true;
+    twlJumped = false;
     u32 lastInjected = 0;
     while ((running = aptMainLoop())) {
         hidScanInput();
@@ -1656,6 +1722,10 @@ static bool pick_rom(char* out, size_t outLen) {
             running = false;
             break;
         }
+#if defined(PD_DEV) && defined(PD_DS_SPIKE)
+        char bench[1024];
+        if (devlink_take_dsbench(bench, sizeof bench)) dsbench_dev_run(bench);
+#endif
         char wanted[256];
         if (devlink_take_launch(wanted, sizeof(wanted))) {
             for (int i = 0; i < library.count; i++)
@@ -1673,6 +1743,24 @@ static bool pick_rom(char* out, size_t outLen) {
         } else if (touching) {
             touching = false;
             pd_library_touch(&library, 0, 0, false);
+        }
+        if (library.picked >= 0 && library.games[library.picked].console == PD_CONSOLE_DS) {
+            char dsPath[512];
+            rom_path(library.games[library.picked].file, dsPath, sizeof dsPath);
+            twl_remember(library.games[library.picked].file); // before the jump: the app closes with it
+            // Save files are sacred: TWiLight Menu++ is handed the save as it is, a copy kept first (as every start does).
+            char dsSave[560], dsBase[256];
+            if (ds_save_path(library.games[library.picked].file, dsSave, sizeof dsSave, dsBase, sizeof dsBase)) backup_save(dsBase, dsSave);
+            if (twl_launch(dsPath, library.notice, sizeof library.notice)) {
+                pd_library_played(&library, library.picked, (uint32_t) time(NULL));
+                write_cache();
+                twlJumped = true;
+                running = false;
+                break;
+            }
+            twl_remember(NULL);
+            library.picked = -1;
+            library.dirty = true;
         }
         if (library.picked >= 0) {
             // LOADING on both screens before the game is read: the draw thread shows a job a frame later, so a few.
@@ -1808,6 +1896,7 @@ int main(void) {
     mcuHwcInit();
     ptmuInit(); // the battery's charge state (a bolt by the battery)
     devlink_start();
+    twl_restore();
     char file[256];
     while (pick_rom(file, sizeof(file))) {
         if (!run_game(file)) break;

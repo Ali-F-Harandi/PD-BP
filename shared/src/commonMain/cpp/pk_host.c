@@ -55,7 +55,16 @@ static bool renamedPokemonHack(const struct GBA* gba) {
     return true;
 }
 
+int64_t pk_clock_offset_seconds = 0;
+
+void pk_apply_clock_offset(struct mCore* core) {
+    if (!core) return;
+    core->rtc.override = pk_clock_offset_seconds ? RTC_WALLCLOCK_OFFSET : RTC_NO_OVERRIDE;
+    core->rtc.value = pk_clock_offset_seconds * 1000;
+}
+
 void pk_heal_rtc(struct mCore* core) {
+    pk_apply_clock_offset(core);
     if (!core || core->platform(core) != mPLATFORM_GBA) return;
     struct GBA* gba = (struct GBA*) core->board;
     // The clock mGBA gives a hack that kept its title (GBAOverrideApplyDefaults' Pokemon rule), read from the save's

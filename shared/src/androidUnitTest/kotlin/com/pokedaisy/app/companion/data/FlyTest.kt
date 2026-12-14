@@ -10,6 +10,7 @@ import java.util.zip.CRC32
 
 /** FLY's rules (Fly.kt) against a fake game, and FireRed rev 1's table against its ROM. */
 class FlyTest {
+    private companion object { const val SPECIES_FIELD = 0x12 }
     private class Game(stride: Int = 100, tweak: (FlyFns) -> FlyFns = { it }) : GameCalls {
         val zero = CRC32().apply { update(ByteArray(32)) }.value
         val fly = tweak(FLY_FIRERED_REV1.copy(codeCrcs = List(7) { zero }))
@@ -34,12 +35,20 @@ class FlyTest {
         val flags = mutableSetOf<Int>()
         var hasHm = false
         val learns = mutableSetOf<Int>()
+        /** By species ([FlyWithoutMove.bySpecies]): the species that can learn it, and the way's own badge. */
+        val learnSpecies = mutableSetOf<Int>()
+        var secondBadge = false
 
         override fun call(fn: Long, a0: Int, a1: Int, a2: Int, a3: Int): Long = when (fn) {
             fns.fieldControlsLocked -> if (locked) 1 else 0
-            fly.flagGet -> if (a0 == fly.badgeFlag) (if (badge) 1 else 0) else { assertTrue("flag $a0", fly.withoutMove?.flags.orEmpty().contains(a0)); if (a0 in flags) 1 else 0 }
-            fns.checkBagHasItem -> { assertEquals(fly.withoutMove?.hmItem, a0); if (hasHm) 1 else 0 }
-            fly.withoutMove?.canLearn -> {
+            fly.flagGet -> if (a0 == fly.badgeFlag) (if (badge) 1 else 0)
+                else if (a0 == fly.withoutMove?.badge) (if (secondBadge) 1 else 0)
+                else { assertTrue("flag $a0", fly.withoutMove?.flags.orEmpty().contains(a0)); if (a0 in flags) 1 else 0 }
+            fns.checkBagHasItem, fly.withoutMove?.checkBagHasItem -> { assertEquals(fly.withoutMove?.hmItem, a0); if (hasHm) 1 else 0 }
+            fly.withoutMove?.canLearn -> if (fly.withoutMove?.bySpecies == true) {
+                assertEquals(fly.flyMove, a1)
+                if (a0 in learnSpecies) 1 else 0
+            } else {
                 assertEquals(fly.withoutMove?.hmItem, a1)
                 val slot = (((a0.toLong() and 0xFFFFFFFFL) - p.party) / p.monStride).toInt()
                 if (slot in learns) 0 else 1
@@ -58,7 +67,7 @@ class FlyTest {
                 val off = ((a0.toLong() and 0xFFFFFFFFL) - p.party).toInt()
                 assertEquals("a call past the start of a Pokémon", 0, off % p.monStride)
                 val (pid, moves, egg) = party[off / p.monStride]
-                when (a1) { 0 -> pid; in 13..16 -> moves[a1 - 13].toLong(); 45 -> if (egg) 1 else 0; else -> error("field $a1") }
+                when (a1) { 0 -> pid; in 13..16 -> moves[a1 - 13].toLong(); 45 -> if (egg) 1 else 0; SPECIES_FIELD -> 500L + off / p.monStride; else -> error("field $a1") }
             }
             else -> -1
         }
@@ -118,6 +127,26 @@ class FlyTest {
         // One that knows it still goes first.
         g.party[1] = Triple(0x222L, intArrayOf(19, 0, 0, 0), false)
         assertEquals(1, flyTargets(g.fns, false, g).flyerSlot)
+    }
+
+    /** Lazarus's party menu: Fly for a Pokémon whose species can learn it (CanLearnTeachableMove), with its own badge flag
+     * and the HM in the bag. Its quick menu said "No one in your party knows FLY" while the game offered it (Discord). */
+    @Test
+    fun `a game that asks by species, with a badge of its own`() {
+        val g = Game {
+            it.copy(withoutMove = FlyWithoutMove(
+                emptyList(), 0x2AB, 0x08EE0000L, CRC32().apply { update(ByteArray(32)) }.value, bySpecies = true,
+                speciesField = SPECIES_FIELD, badge = 0x86D, checkBagHasItem = 0x08EE0100L, checkBagHasItemCrc = CRC32().apply { update(ByteArray(32)) }.value,
+            ))
+        }
+        g.party[1] = Triple(0x222L, intArrayOf(33, 0, 0, 0), false) // nobody knows Fly
+        g.hasHm = true
+        g.learnSpecies += 501 // slot 1's species
+        assertEquals(FlyResult.NO_FLYER, flyTargets(g.fns, false, g).result) // its badge not yet
+        g.secondBadge = true
+        assertEquals(1 to 0x222L, flyTargets(g.fns, false, g).let { it.flyerSlot to it.flyerPersonality })
+        g.hasHm = false
+        assertEquals(FlyResult.NO_FLYER, flyTargets(g.fns, false, g).result)
     }
 
     @Test

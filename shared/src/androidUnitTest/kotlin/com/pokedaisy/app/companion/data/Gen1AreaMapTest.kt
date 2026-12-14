@@ -154,4 +154,20 @@ class Gen1AreaMapTest {
             }
         }
     }
+
+    /** Shin Pokémon Red: Red's maps through its own bank-0 table (a byte earlier): the same floors as Red's. */
+    @Test
+    fun `Shin Red reads Red's floors`() {
+        val f = File(dir, "Shin Pokemon Red (v1.25.0).gb")
+        assumeTrue("Shin Red not on this machine", f.isFile)
+        val en = red
+        gen1Shin = true
+        try {
+            val t = assertNotNullAndGet(Gen1AreaMap.tablesFor(f.readBytes(), GameKind.RED))
+            for (here in listOf(0x3B, 0x52, 0x90, 0xB5, 0xC0, 0x6C, 0x00, 0x01, 0x0C, 0x26))
+                assertEquals("map $here", Gen1AreaMap.area(en, id(here))?.floors, Gen1AreaMap.area(t, id(here))?.floors)
+        } finally {
+            gen1Shin = false
+        }
+    }
 }

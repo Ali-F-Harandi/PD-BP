@@ -40,6 +40,7 @@ const nav = [
   [msg('GAMES'), '/#games'],
   [msg('DOCS'), '/docs/'],
   [msg('ROM CHECK'), '/compatibility/'],
+  [msg('GAME KITS'), '/kits/'],
   [msg('SUPPORT'), '/#support'],
 ];
 // Petals drifting behind the page: [left %, top %, size, delay s, duration s].
@@ -63,8 +64,10 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
     <link rel="icon" href="/favicon-192.png" type="image/png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/fonts/PixelOperator.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/fonts/PixelOperator-Bold-site.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="preload" href="/fonts/AtkinsonHyperlegible-Regular.ttf" as="font" type="font/ttf" crossorigin />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PokeDaisy" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={ogImage} />
@@ -238,6 +241,7 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
           <a href={tr.path('/releases/')} data-download-open>{tr('DOWNLOAD')}</a>
           <a href="/docs/">{tr('DOCS')}</a>
           <a href={tr.path('/compatibility/')}>{tr('ROM CHECK')}</a>
+          <a href={tr.path('/kits/')}>{tr('GAME KITS')}</a>
           <a href={tr.path('/releases/')}>{tr('RELEASES')}</a>
           <a href={tr.path('/feedback/#bug')}>{tr('REPORT A BUG')}</a>
           <a href="/contact/">{tr('CONTACT')}</a>
@@ -302,6 +306,15 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
     src: url('/fonts/PixelOperator.ttf') format('truetype');
     font-display: block;
   }
+  /* Pixel bold (font-weight 700): each glyph and itself one font pixel to the right, merged into one outline
+     (scripts/gen_site_bold_fonts.py; how the app bolds Gen 1's font). Drawn as a second copy in a text-shadow
+     it left a dim line down every stem wherever the text sat between device pixels. */
+  @font-face {
+    font-family: 'Pixel Operator';
+    src: url('/fonts/PixelOperator-Bold-site.ttf') format('truetype');
+    font-weight: 700;
+    font-display: block;
+  }
   /* Reading text: Atkinson Hyperlegible (the manual's, and the app's docs reader's). Japanese and Korean read in the
      system's own fonts. */
   @font-face { font-family: 'Atkinson Hyperlegible'; src: url('/fonts/AtkinsonHyperlegible-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
@@ -317,11 +330,25 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
     font-display: swap;
     unicode-range: U+3000-30FF, U+3400-4DBF, U+4E00-9FFF, U+FF00-FFEF;
   }
+  @font-face {
+    font-family: 'PixelMplus JP';
+    src: url('/fonts/PixelMplusJP-site-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-display: swap;
+    unicode-range: U+3000-30FF, U+3400-4DBF, U+4E00-9FFF, U+FF00-FFEF;
+  }
   /* Korean the same way: Galmuri at Pixel Operator's pixel (the app's GalmuriKO), cut to the site's Korean
      (scripts/gen_site_ko_font.py). */
   @font-face {
     font-family: 'Galmuri KO';
     src: url('/fonts/GalmuriKO-site.ttf') format('truetype');
+    font-display: swap;
+    unicode-range: U+3131-318E, U+AC00-D7A3;
+  }
+  @font-face {
+    font-family: 'Galmuri KO';
+    src: url('/fonts/GalmuriKO-site-Bold.ttf') format('truetype');
+    font-weight: 700;
     font-display: swap;
     unicode-range: U+3131-318E, U+AC00-D7A3;
   }
@@ -344,8 +371,6 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
     --font-pixel: 'Pixel Operator', 'PixelMplus JP', 'Galmuri KO', monospace;
     --font-ui: 'Rubik', 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Apple SD Gothic Neo', sans-serif;
     --font-read: 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Apple SD Gothic Neo', sans-serif;
-    /* Pixel bold: each glyph again, one font pixel to the right (how the app bolds Gen 1's font). */
-    --bold: 0.0625em 0 0 currentColor;
     --ink: #1d1b26;
     --ink-2: #4f4c5e;
     --muted: #6f6c82;
@@ -415,7 +440,7 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
   .tiny { font-size: var(--r-xs); }
   .pf.small { font-size: var(--t-s); }
   .pf.tiny { font-size: var(--t-xs); }
-  .bold { text-shadow: var(--bold); letter-spacing: 0.0625em; }
+  .bold { font-weight: 700; letter-spacing: 0.0625em; }
   .muted { color: var(--muted); }
   .red { color: var(--red); }
   .container { width: min(1200px, 100% - 32px); margin: 0 auto; }
@@ -448,7 +473,7 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
     border-bottom: var(--px) solid var(--ink);
   }
   .bar { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 6px 0; }
-  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-size: var(--t-l); text-shadow: var(--bold); letter-spacing: 0.0625em; }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-size: var(--t-l); font-weight: 700; letter-spacing: 0.0625em; }
   .brand-mark { display: inline-flex; transition: transform 0.4s var(--step); }
   .brand:hover .brand-mark { transform: rotate(-90deg); }
   .links { display: flex; align-items: center; gap: 4px; margin-left: auto; font-size: var(--t-nav); }
@@ -531,9 +556,9 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
 
   /* Sections */
   section.block { padding: 48px 0; }
-  .eyebrow { display: inline-flex; align-items: center; gap: 12px; font-size: var(--t-s); color: var(--red); letter-spacing: 0.0625em; margin-bottom: 10px; text-shadow: var(--bold); }
+  .eyebrow { display: inline-flex; align-items: center; gap: 12px; font-size: var(--t-s); color: var(--red); letter-spacing: 0.0625em; margin-bottom: 10px; font-weight: 700; }
   .eyebrow::before { content: ''; width: calc(var(--px) * 4); height: calc(var(--px) * 4); background: var(--red); }
-  .heading { font-size: var(--t-xl); letter-spacing: 0.0625em; text-shadow: var(--bold), var(--px) var(--px) 0 rgba(29, 27, 38, 0.12), calc(var(--px) + 0.0625em) var(--px) 0 rgba(29, 27, 38, 0.12); }
+  .heading { font-size: var(--t-xl); letter-spacing: 0.0625em; font-weight: 700; text-shadow: var(--px) var(--px) 0 rgba(29, 27, 38, 0.12); }
   .lead { color: var(--ink-2); max-width: 56ch; margin-top: 12px; line-height: 1.55; font-size: var(--r-l); }
   .lead.small { font-size: var(--r-m); }
   .section-head { margin-bottom: 28px; }
@@ -566,7 +591,7 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
   .foot-links { font-size: var(--t-xs); }
   .foot { display: grid; gap: 16px; }
   .foot-brand { display: flex; align-items: center; gap: 16px; }
-  .foot-name { font-size: var(--t-l); text-shadow: var(--bold); letter-spacing: 0.0625em; }
+  .foot-name { font-size: var(--t-l); font-weight: 700; letter-spacing: 0.0625em; }
   .foot-links { display: flex; flex-wrap: wrap; gap: 8px 24px; }
   .foot-links a { text-decoration: none; }
   .foot-links a:hover { color: var(--red); }

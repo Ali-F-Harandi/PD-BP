@@ -106,7 +106,31 @@ void ui_art(struct pd_canvas* c, const struct pd_art* art, int x, int y, int sca
     }
 }
 
+// By the game's own type name, as AppColors.typeColors: an expansion hack's types start at NONE (0), so its ids are
+// one past vanilla's (Lazarus's ROCK showed BUG's green, FIRE WATER's blue). The ids alone (vanilla's order) when the
+// name isn't one of these.
+static bool same_name(const char* a, const char* b) {
+    for (; *a && *b; a++, b++) {
+        char x = *a >= 'a' && *a <= 'z' ? (char) (*a - 32) : *a, y = *b >= 'a' && *b <= 'z' ? (char) (*b - 32) : *b;
+        if (x != y) return false;
+    }
+    return *a == *b;
+}
+
 uint32_t ui_type_color(int type) {
+    static const struct { const char* name; uint32_t color; } BY_NAME[] = {
+        {"Normal", 0xA8A878}, {"Fighting", 0xC03028}, {"Flying", 0xA890F0}, {"Poison", 0xA040A0}, {"Ground", 0xE0C068},
+        {"Rock", 0xB8A038}, {"Bug", 0xA8B820}, {"Ghost", 0x705898}, {"Steel", 0xB8B8D0}, {"???", 0x68A090},
+        {"Fire", 0xF08030}, {"Water", 0x6890F0}, {"Grass", 0x78C850}, {"Electric", 0xF8D030}, {"Psychic", 0xF85888},
+        {"Ice", 0x98D8D8}, {"Dragon", 0x7038F8}, {"Dark", 0x705848}, {"Fairy", 0xEE99AC},
+        {"Gas", 0x9C8CB4}, {"Sound", 0x58A8C0}, {"Tri", 0xC89878}, {"Prism", 0xE070D8}, {"Aether", 0x9DB7F5},
+        {"None", 0x68A090}, {"Crystal", 0x8CC8D8}, {"Floating", 0xB8A0D8}, {"Magma", 0xC8481C},
+        {"Wood", 0x8C7A3C}, {"Wind", 0x8CC8B0}, {"Abnormal", 0xB0689C}, {"Bird", 0xA890F0},
+    };
+    const char* name = pd_type_name(ui_game, type);
+    if (name && *name)
+        for (size_t i = 0; i < sizeof(BY_NAME) / sizeof(BY_NAME[0]); i++)
+            if (same_name(name, BY_NAME[i].name)) return BY_NAME[i].color;
     static const uint32_t COLORS[18] = {
         0xA8A878, 0xC03028, 0xA890F0, 0xA040A0, 0xE0C068, 0xB8A038, 0xA8B820, 0x705898, 0xB8B8D0,
         0x68A090, 0xF08030, 0x6890F0, 0x78C850, 0xF8D030, 0xF85888, 0x98D8D8, 0x7038F8, 0x705848,

@@ -21,6 +21,9 @@
 # Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py recordkeepers.
 [config.recordkeepers]
 base = 'emerald'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x08691390
+movesInfoStride = 0x38
 itemDescs = { base = 0x0866C61C, stride = 0x50, descOff = -8 }
 playerParty = 0x02029D8C
 playerPartyCount = 0x02029B2D

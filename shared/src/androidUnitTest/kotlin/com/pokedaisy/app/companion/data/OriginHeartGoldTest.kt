@@ -152,6 +152,62 @@ class OriginHeartGoldTest {
         assertEquals(true, t.isTrainerBattle)
     }
 
+    // In a double the manager's active slots read { 0, 0xFF } all battle, so only one of each side was read: the companion
+    // showed one foe and never the player's second Pokemon (a player's report from the Thor, Vermilion City).
+    @Test
+    fun `battle - a double, both sides and the one asked`() {
+        // Game RAM is never committed: these dumps stay on the machine that made them (the next test builds the same read).
+        assumeTrue("no origin_heartgold_double fixtures",
+            listOf("origin_heartgold_double", "origin_heartgold_double_second").all { it in FixtureMemoryReader.keys() })
+        val first = battle("origin_heartgold_double")
+        assertTrue(first.isDoubleBattle)
+        assertEquals(true, first.isTrainerBattle)
+        assertEquals(listOf(155, 396, 700, 19), first.battleMons.map { it.species })   // CYNDAQUIL, STARLY, SYLVEON, RATTATA
+        assertEquals(73 to 73, first.battleMons[BATTLE_POS_PLAYER_RIGHT].let { it.hp to it.maxHp })
+        assertEquals(BATTLE_POS_PLAYER_LEFT, first.battleActiveBattler)
+        val second = battle("origin_heartgold_double_second")
+        assertEquals(listOf(155, 396, 700, 19), second.battleMons.map { it.species })
+        assertEquals(BATTLE_POS_PLAYER_RIGHT, second.battleActiveBattler)
+    }
+
+    // The same read over a manager built word by word (the fixtures stay on the machine that made them).
+    @Test
+    fun `battle - a double's second battler and its turn, from the manager`() {
+        val b = GEN4_ORIGIN_HEARTGOLD.managedBattle!!
+        val mgr = 0x022C0F78L; val setup = 0x022C2000L; val active = 0x02309E5CL; val panels = 0x0230F860L
+        val objs = listOf(0x02309FF4L, 0x0230A408L, 0x0230AC30L, 0x0230B044L)   // player 0, 1, foe 0, 1
+        val fs = 0x021E0000L; val pm = 0x021E1000L; val child = 0x021E2000L
+        fun read(asked: Long): Gen4BattleRead {
+            val words = HashMap<Long, Long>()
+            words[b.fieldSystemPtr] = fs; words[fs] = pm; words[pm + 4] = child
+            words[b.battleTemplate] = 0x02012345L; words[child] = 0x02012345L
+            words[b.managerPtr] = mgr
+            words[mgr + b.offSetup] = setup; words[setup] = 3L                     // TRAINER | DOUBLES
+            words[mgr + b.offActive] = active; words[active] = 0xFF00L              // { 0, 0xFF }
+            words[mgr + b.offPlayerObjs] = objs[0]; words[mgr + b.offPlayerObjs + 4] = objs[1]
+            words[mgr + b.offFoeObjs] = objs[2]; words[mgr + b.offFoeObjs + 4] = objs[3]
+            words[mgr + b.offFoeCount] = 2L
+            words[mgr + b.offPanels] = panels; words[panels + b.offPanelMon] = asked
+            listOf(155, 700, 396, 19).forEachIndexed { i, sp ->
+                words[objs[i] + b.objSpecies] = sp.toLong()
+                words[objs[i] + b.objMaxHp] = 0x0014_0014L                         // max HP and HP 20
+                words[objs[i] + b.objLevel] = 10L
+            }
+            val r = object : MemoryReader {
+                override fun readCoreMemory(addr: Long, size: Int) = ByteArray(size) { i ->
+                    val a = addr + i
+                    ((words[a and 3L.inv()] ?: 0L) shr (8 * (a and 3L).toInt())).toByte()
+                }
+            }
+            return readManagedBattle(r, b, GEN4_ORIGIN_HEARTGOLD)!!
+        }
+        val first = read(objs[0])
+        assertTrue(first.doubles)
+        assertEquals(listOf(155, 396, 700, 19), first.mons.map { it.species })
+        assertEquals(BATTLE_POS_PLAYER_LEFT, first.asking)
+        assertEquals(BATTLE_POS_PLAYER_RIGHT, read(objs[1]).asking)
+    }
+
     @Test
     fun `the cart - detection, its tables and art`() {
         assumeTrue("no Origin HeartGold ROM at $rom", rom.isFile)
@@ -162,6 +218,8 @@ class OriginHeartGoldTest {
         assertEquals('E', names.language)
         assertEquals(listOf("Bulbasaur", "Sylveon", "Dragapult", "Pecharunt"), listOf(1, 700, 887, 1025).map { names.species[it] })
         assertEquals("Rash Mint", names.items[780])
+        // Battle INFO / BATTLE FOCUS name a battler's ability from these (its ids run past Gen 4's).
+        assertEquals(listOf("Stench", "Blaze", "Pixilate"), listOf(1, 66, 182).map { names.ability(it) })
         assertEquals("Pallet Town", names.places[GEN4_ORIGIN_HEARTGOLD.mapPlaceIds.getValue(49)])
         val data = NdsArt.readOrigin(rom.toOkioPath())!!
         assertEquals(SpeciesTypes(9, 9), data.speciesTypes[700])           // Sylveon: Fairy

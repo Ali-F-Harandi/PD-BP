@@ -23,6 +23,8 @@ class RedBlueArtTest {
     ).firstOrNull { it.isFile }
     // The hack under the ROM folder's naming (CLAUDE.md): retail Red with the Gen II Graphics V2.0 patch.
     private val redGen2Graphics = File(gbc, "Pokemon Red Gen II Graphics (v2.0).gb").takeIf { it.isFile }
+    // Shin Pokémon Red v1.25.0.
+    private val shinRed = File(gbc, "Shin Pokemon Red (v1.25.0).gb").takeIf { it.isFile }
     // Retail Yellow with the Gen II Graphics V1.1 patch.
     private val yellowGen2Graphics = File(gbc, "Pokemon Yellow Gen II Graphics (v1.1).gb").takeIf { it.isFile }
 
@@ -210,6 +212,37 @@ class RedBlueArtTest {
         } finally {
             Gen1Dex.rom = null
         }
+    }
+
+    /** Shin Pokémon Red: its own art files (icons, town map, player) from its moved tables, every page and picture through byte 27. */
+    @Test
+    fun `Shin Red's art and every dex page`() {
+        assumeTrue("Shin Red ROM not on this machine", shinRed != null)
+        val rom = shinRed!!.readBytes()
+        val out = File("build/gen1-art-shin-red").apply { deleteRecursively() }
+        val wrote = Gen1Art.extractTo(rom, out.toOkioPath())
+        assertTrue(wrote.size > 150)
+        assertTrue("regionmap/${Gen1Art.SHIN_RED_TOWN_MAP_NAME}.png" in wrote && "regionmap/${Gen1Art.SHIN_RED_PLAYER_NAME}.png" in wrote)
+        assertTrue(wrote.any { it.startsWith(Gen1Art.SHIN_RED_ICONS) })
+        Gen1Dex.rom = rom
+        try {
+            for (s in 1..151) {
+                assertNotNull("entry $s", Gen1Dex.entry(GEN1_DEX_SHIN_RED, s))
+                val pic = Gen1Dex.frontPixels(GEN1_DEX_SHIN_RED, s)
+                assertNotNull("pic $s", pic)
+                assertTrue("pic $s has colored pixels", pic!!.any { it != 0 })
+            }
+            for (s in listOf(1, 25, 150, 151)) File(out, "dex-$s.png").writeBytes(RomArt.Image(56, 56, Gen1Dex.frontPixels(GEN1_DEX_SHIN_RED, s)!!).png())
+        } finally {
+            Gen1Dex.rom = null
+        }
+        // Shin Blue writes the same files with the same pixels, so the two can share them.
+        val shinBlue = File(gbc, "Shin Pokemon Blue (v1.25.0).gb").takeIf { it.isFile } ?: return
+        val other = File.createTempFile("gen1", "").also { it.delete() }
+        val blueWrote = Gen1Art.extractTo(shinBlue.readBytes(), other.toOkioPath())
+        assertEquals(wrote.toSet(), blueWrote.toSet())
+        for (path in wrote) assertTrue(path, File(out, path).readBytes().contentEquals(File(other, path).readBytes()))
+        other.deleteRecursively()
     }
 
     @Test

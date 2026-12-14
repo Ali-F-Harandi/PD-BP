@@ -269,3 +269,60 @@ default = 0
 kotlin = 'Int'
 type = 'int'
 default = 0
+
+# Water: taking off while surfing and landing on water to surf on, the game's own way in and out (Flight.kt's FlightFns,
+# pk_flight.h's PK_FLIGHT_SET_TRANSITION ...): SetPlayerAvatarTransitionFlags, FlagGet, PartyHasMonWithSurf,
+# Overworld_ChangeMusicTo / Overworld_ChangeMusicToDefault, FireRed's Overworld_MusicCanOverrideMapMusic; their CRCs
+# (surfCrcs, in that order, the zeros left out) apart from codeCrcs. All 0: no water.
+[field.setAvatarTransition]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.flagGet]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# FLAG_BADGE05_GET: Surf's badge.
+[field.surfBadgeFlag]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+[field.partyHasSurf]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.musicChangeTo]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.musicDefault]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.musicCanOverride]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# MUS_SURF.
+[field.musSurf]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+# The still water to land on and surf (no currents, waterfalls or underwater tiles).
+[field.waterOk]
+kotlin = 'Set<Int>'
+type = 'int_set'
+default = []
+
+[field.surfCrcs]
+kotlin = 'List<Long>'
+type = 'long_list'
+default = []

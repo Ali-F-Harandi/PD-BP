@@ -366,7 +366,7 @@ object GbGamePatches {
     private const val CAP_FROM_END = 130
 
     /**
-     * LEVEL CAP ([LevelCap.Found.gb]): the loop's HP check (`ld a, [hli]; or [hl]; jp z, .next`, 5 bytes) made a `jp` to a
+     * LEVEL CAP ([LevelCap.Found.writer]): the loop's HP check (`ld a, [hli]; or [hl]; jp z, .next`, 5 bytes) made a `jp` to a
      * trampoline that runs it and then skips a Pokémon at the cap or past it to .next too, and the EXP cut's MAX_LEVEL made
      * the cap (Gen 2's EXP bar's with it). All in one bank (the loop's), the trampoline in its padding; null where a part
      * isn't there once (Japanese Green: no padding in its bank).

@@ -238,12 +238,39 @@ static void layout(struct pd_canvas* c, const struct pd_map_art* art, int page) 
     else layout_box(c, art->w, art->h, 0, 0, art->w, art->h);
 }
 
+// HOME's map card: the game's map around the player, without the tab's frame, label or buttons.
+void ui_map_thumb(struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, int x, int y, int w, int h) {
+    const struct pd_map_art* art = g ? pd_map_art(g) : NULL;
+    if (!art || w < 8 || h < 8) return;
+    int playerPage = -1, ptx = 0, pty = 0;
+    const bool hasPlayer = s && pd_map_player_tile(g, s, &playerPage, &ptx, &pty);
+    int page = hasPlayer ? playerPage : 0;
+    if (page < 0 || page >= art->pages) page = 0;
+    const int16_t* k = art->crop[page];
+    mapW = art->w;
+    mapH = art->h;
+    if (k[2] > k[0] && k[3] > k[1]) {
+        crop.l = k[0]; crop.t = k[1]; crop.r = k[2]; crop.b = k[3];
+    } else {
+        crop.l = crop.t = 0; crop.r = art->w; crop.b = art->h;
+    }
+    view.x = x; view.y = y; view.w = w; view.h = h;
+    pd_clip(c, x, y, w, h);
+    draw_page(c, art->page[page]);
+    if (hasPlayer && page == playerPage && art->hasHead[s->gender == 1 ? 1 : 0])
+        draw_head(c, art->head[s->gender == 1 ? 1 : 0], ptx, pty);
+    pd_unclip(c);
+}
+
 void ui_map_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
                 const struct pd_host_info* host) {
     lastGame = g;
     const struct pd_map_art* art = pd_map_art(g);
     if (!art) {
-        ui_notice(c, "NO MAP", "The region map's art wasn't found", "in this ROM.");
+        // Retail FireRed / Emerald (and the Game Boy games it draws) have their art in the ROM; a hack whose map this
+        // port doesn't draw yet (SoulGold, Monomyth...) isn't the ROM's fault (Steam Deck players read it that way).
+        if (g->retail || g->kind == PD_GAME_GB) ui_notice(c, "NO MAP", "The region map's art wasn't found", "in this ROM.");
+        else ui_notice(c, "NO MAP", "This game's map isn't drawn", "here yet.");
         return;
     }
     int playerPage = -1, ptx = 0, pty = 0;

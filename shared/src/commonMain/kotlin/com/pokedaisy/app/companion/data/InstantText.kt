@@ -17,7 +17,9 @@ import okio.Path
  * back to its print call there prints on until something else stops it (a wait for a button, a pause, the end).
  *
  * Found by its code in the ROM's first 64 KB, where every build keeps it, all or nothing ([find]): retail in every
- * language and the hacks on agbcc's build of that code. gcc's builds (expansion, Recharged) have another shape: N/A.
+ * language and the hacks on agbcc's build of that code. The hacks on pokeemerald-expansion 1.14 and later get the engine's
+ * own instant speed turned on ([findNewer]). Older gcc builds (the expansion before 1.14, Recharged) print through a
+ * RenderFont built into RunTextPrinters, with no room to change it in place: N/A (TEXT SPEED covers them).
  *
  * Patched through [com.pokedaisy.app.MgbaCore.pkRomPatch] in 1-4 byte pieces, the file's bytes kept for the Poller's hash
  * and RetroAchievements' (pk_cheats.c).
@@ -82,8 +84,80 @@ object InstantText {
 
     /** The patch for [rom] (reads its first 64 KB), null where the code isn't known. */
     fun find(rom: Path): Patch? = runCatching {
-        withRomFile(rom) { f -> find(LittleEndianBytes(f.readUpTo(0, SEARCH))) }
+        withRomFile(rom) { f -> find(LittleEndianBytes(f.readUpTo(0, SEARCH))) ?: findNewer(FileLittleEndian(f)) }
     }.getOrNull()
+
+    /**
+     * pokeemerald-expansion from 1.14 has an instant text speed of its own (the printers run until a wait, the engine's
+     * own way), which GetPlayerTextSpeed answers when the save's option says so or when `FlagGet(FLAG_TEXT_SPEED_INSTANT)`
+     * does - a flag most hacks leave at 0, so the call is there and always says no. Every such call near the text code
+     * is replaced by the answer yes (`movs r0, #1; nop` over the `bl`), so the engine prints as on its own INSTANT.
+     *
+     * gcc builds GetPlayerTextSpeed into each of its users. Five are small routines of their own (the speed, the delay,
+     * the repeats, the scroll speed, "is it instant"), each reading the option (`ldrb; lsls #29; lsrs #29; cmp #3;
+     * bhi`: three bits of a SaveBlock2 byte, capped at INSTANT) and then testing FlagGet twice (`bl; cmp r0, #0; bne`
+     * to the instant answer, and after mending a bad option `beq` back to the save's): those say which routine FlagGet
+     * is and where the text code sits. RunTextPrinters right after them has two more copies with other branches. The
+     * calls replaced are the ones to that routine with flag 0 (`movs r0, #0` before the `bl`, a `strb` between in the
+     * mending path) from the first copy to [NEWER_SPAN] past the last: fourteen in every build measured.
+     *
+     * All or nothing: at least four small copies reading the same byte and calling one routine, and between
+     * [NEWER_CALLS] such calls around them (the ROM has dozens of other FlagGet(0) calls elsewhere, for other switched-
+     * off settings: never those). A build without the flag check (an older engine, a hack that took it out) has none.
+     * Played headless (InstantTextTest's note): a long message shown by script, with and without the writes.
+     */
+    internal fun findNewer(rom: LittleEndianReader): Patch? {
+        val n = rom.limit() and 1.inv()
+        fun u16(at: Int) = rom.getShort(at).toInt() and 0xFFFF
+        fun isCall(at: Int) = u16(at) and 0xF800 == 0xF000 && u16(at + 2) and 0xF800 == 0xF800
+        val copies = ArrayList<Triple<Int, Int, Int>>()   // where, the option's byte, FlagGet
+        var o = 6
+        while (o + NEWER_REACH + 8 <= n) {
+            // cmp rN, #3; bhi - after lsls #29 / lsrs #29 of a byte just loaded.
+            if (u16(o) and 0xF8FF == 0x2803 && u16(o + 2) and 0xFF00 == 0xD800 &&
+                u16(o - 2) and 0xFFC0 == 0x0F40 && u16(o - 4) and 0xFFC0 == 0x0740 && u16(o - 6) and 0xF800 == 0x7800
+            ) {
+                val tests = ArrayList<Pair<Int, Int>>()   // callee, the branch
+                var q = o + 4
+                while (q < o + NEWER_REACH) {
+                    if (isCall(q)) {
+                        if (u16(q + 4) == 0x2800 && u16(q + 6) and 0xFE00 == 0xD000) tests += blTarget(rom, q) to u16(q + 6)
+                        q += 4
+                    } else q += 2
+                }
+                val callee = tests.map { it.first }.distinct().singleOrNull()
+                if (tests.size == 2 && callee != null && tests.count { it.second and 0x0100 != 0 } == 1) {
+                    copies += Triple(o, u16(o - 6) shr 6 and 0x1F, callee)
+                }
+            }
+            o += 2
+        }
+        if (copies.size !in NEWER_COPIES || copies.map { it.second to it.third }.distinct().size != 1) return null
+        val flagGet = copies[0].third
+        val writes = ArrayList<Write>()
+        o = copies.first().first
+        val end = minOf(copies.last().first + NEWER_SPAN, n - 4)
+        while (o < end) {
+            if (isCall(o)) {
+                val zero = u16(o - 2) == MOVS_R0_0 || (u16(o - 4) == MOVS_R0_0 && u16(o - 2) and 0xF800 == 0x7000)
+                if (zero && blTarget(rom, o) == flagGet) writes += Write(ROM_BASE + o, ByteArray(4) { rom.get(o + it) }, YES)
+                o += 4
+            } else o += 2
+        }
+        return if (writes.size in NEWER_CALLS) Patch(writes) else null
+    }
+
+    /** How far past a copy's `cmp #3` its second FlagGet test may be (0x32 in the engine's own builds). */
+    private const val NEWER_REACH = 0x44
+    /** The engine has five small copies; a hack may have dropped or added a user. */
+    private val NEWER_COPIES = 4..8
+    /** RunTextPrinters' calls end 0x20A past the last small copy at most in the builds measured. */
+    private const val NEWER_SPAN = 0x300
+    /** Fourteen in the engine's own builds: ten in the small copies, four in RunTextPrinters. */
+    private val NEWER_CALLS = 12..24
+    private const val MOVS_R0_0 = 0x2000
+    /** `movs r0, #1; nop`. */
+    private val YES = bytes(0x01, 0x20, 0xC0, 0x46)
 
     fun find(rom: LittleEndianReader): Patch? {
         val font = matches(rom, FONT)

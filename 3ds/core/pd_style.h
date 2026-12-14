@@ -5,6 +5,7 @@
 #define PD_STYLE_H
 
 #include <stdint.h>
+#include <time.h>
 
 #include "pd_canvas.h"
 #include "pd_font.h"
@@ -50,6 +51,13 @@ void pd_battle_backdrop(struct pd_canvas* c);
 
 struct pd_game;
 struct pd_settings;
+// A limited-time theme is offered only in its holiday's window (theme/Seasons.kt); every other theme any day.
+bool pd_theme_available(const struct pd_theme* t, time_t now);
+// A limited theme's season as one number (its window's year and kind; New Year in December belongs to the next year), so
+// a host shows its "a seasonal theme is here" notice once a season, not once a run. 0 for a year-round theme.
+int pd_theme_season_key(const struct pd_theme* t, time_t now);
+// The theme a settings file wears: an out-of-season theme falls back to POKéDAISY until its window comes round again.
+const struct pd_theme* pd_theme_current(const struct pd_settings* s);
 // What the screens are drawn in: [g] may be NULL (the library).
 void pd_look_apply(const struct pd_game* g, const struct pd_settings* s);
 

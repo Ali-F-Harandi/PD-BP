@@ -28,6 +28,9 @@
 # at +0x48 / +0x4C). Names / types / moves / chart / map sections: gen_expansion_tables.py dreamstone.
 [config.dreamstone]
 base = 'emerald'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x08759858
+movesInfoStride = 0x30
 # gItemsInfo: 0x50-byte entries, inline names, the description pointer 8 bytes before.
 itemDescs = { base = 0x0872F6CC, stride = 0x50, descOff = -8 }
 playerParty = 0x02032314

@@ -20,6 +20,8 @@ import com.pokedaisy.app.RomIdentity
 import com.pokedaisy.app.SaveBackups
 import com.pokedaisy.app.SaveStates
 import com.pokedaisy.app.SavesLocation
+import com.pokedaisy.app.CloudSettingsPages
+import com.pokedaisy.app.companion.ui.BackgroundTasks
 import com.pokedaisy.app.companion.data.RomCategory
 import com.pokedaisy.app.companion.data.StateResume
 import java.io.File
@@ -77,8 +79,15 @@ object Cloud {
         webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID,
     )
 
-    /** The flag is on and this build has the project's keys: the screens show CLOUD SYNC. */
-    fun available(context: Context) = preview != null || previewSignedOut || (FeatureFlags.cloudSync(context) && endpoints().configured)
+    /**
+     * The flag is on, this build has the project's keys and it's PokeDaisy's own APK (CloudOrigin: a fork's build has
+     * no cloud, keys or not): the screens show CLOUD SYNC.
+     */
+    fun available(context: Context) = preview != null || previewSignedOut ||
+        (FeatureFlags.cloudSync(context) && endpoints().configured && CloudOrigin.allowed(CloudSigner.of(context)))
+
+    /** Every request's transport, carrying this APK's package and certificate (CloudOrigin.headers). */
+    private fun transport() = UrlTransport(always = CloudOrigin.headers(CloudSigner.of(app)))
 
     /** The cloud is on and signed in, and SYNC SAVES is on. */
     fun active(context: Context) = available(context) && status.signedIn && Prefs(context).cloudSyncSaves
@@ -168,7 +177,7 @@ object Cloud {
     fun init(context: Context) {
         app = context.applicationContext
         if (auth != null || preview != null || previewSignedOut || !available(context)) return
-        auth = CloudAuth(endpoints(), UrlTransport(), CloudTokenStore(app))
+        auth = CloudAuth(endpoints(), transport(), CloudTokenStore(app))
         refreshStatus()
     }
 
@@ -263,7 +272,12 @@ object Cloud {
      */
     fun syncLibrary(context: Context, roms: List<File>, done: () -> Unit = {}) {
         if (!allowedNow(context)) { done(); return }
-        main.post { status = status.copy(busy = true) }
+        // Floated over every page while it runs (BackgroundTasksOver); only the UI thread touches it.
+        var task: BackgroundTasks.Task? = null
+        main.post {
+            status = status.copy(busy = true)
+            task = BackgroundTasks.start(BackgroundTasks.CLOUD, tr("CLOUD SYNC"))
+        }
         worker.execute {
             var problem: CloudException.Reason? = null
             val newTags = HashMap<String, Tag>()
@@ -271,11 +285,12 @@ object Cloud {
                 val e = engine() ?: return@execute
                 val heads = e.api.heads().associateBy { it.gameKey }
                 val prefs = Prefs(context)
-                for (rom in roms) {
+                for ((i, rom) in roms.withIndex()) {
                     // A big DS cart with no save here isn't read whole just to look (its key is worked out when it starts).
                     if (CloudKeys.cached(context, rom) == null && rom.length() > 64L * 1024 * 1024 &&
                         !SavesLocation.saveFor(context, prefs, rom).isFile) continue
                     val g = localGame(context, rom) ?: continue
+                    main.post { task?.progress(i + 1, roms.size, g.title) }
                     if (e.state[g.gameKey].off) { newTags[rom.absolutePath] = Tag.OFF; continue }
                     if (!isSyncedCopy(e, g, rom)) { newTags[rom.absolutePath] = Tag.OTHER_COPY; continue }
                     val out = e.sync(g, heads[g.gameKey], headKnown = true, gameOpen = openRom == rom.absolutePath || openGame == g.gameKey)
@@ -289,6 +304,9 @@ object Cloud {
                         // A ROM hack's rules, so the website can read and edit its save.
                         runCatching { CloudRules.send(e.api, e.state, g, rom) }
                             .onFailure { Log.w(TAG, "rules ${g.title}: ${it.javaClass.simpleName} ${it.message}") }
+                        // The cover the library shows, as the app got it (CLOUD SYNC > COVERS).
+                        if (prefs.cloudCovers) runCatching { CloudCovers.send(context, e.api, e.state, g, rom) }
+                            .onFailure { Log.w(TAG, "cover ${g.title}: ${it.javaClass.simpleName} ${it.message}") }
                     }
                 }
             } catch (x: CloudException) {
@@ -304,6 +322,9 @@ object Cloud {
                     status = status.copy(busy = false, problem = p, lastSyncAt = if (p == null) System.currentTimeMillis() else status.lastSyncAt,
                         waitingUploads = tags.values.count { it == Tag.WAITING })
                     generation++
+                    task?.let { t ->
+                        BackgroundTasks.finish(t, if (p == null) tr("Up to date") else CloudSettingsPages.reasonText(p), failed = p != null)
+                    }
                     handleProblem(p)
                     done()
                 }
@@ -479,11 +500,15 @@ object Cloud {
         }.also { main.postDelayed(it, CloudLimits.LEASE_BEAT_MS) }
     }
 
+    /** What was last sent of each game's RetroAchievements ([RaSnapshot.fingerprint]): an unchanged list isn't sent again. */
+    private val sentAchievements = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     /**
      * The game's save was just finished: closed, put to sleep, or a copy while it's played ([stillOpen]). Sends it if it
-     * changed; never downloads here.
+     * changed; never downloads here. [achievements]: the game's RetroAchievements as they stand, sent beside it when
+     * they changed (CLOUD SYNC > ACHIEVEMENTS).
      */
-    fun afterPlay(context: Context, rom: File, stillOpen: Boolean, snapshot: ByteArray? = null) {
+    fun afterPlay(context: Context, rom: File, stillOpen: Boolean, snapshot: ByteArray? = null, achievements: RaSnapshot? = null) {
         if (!stillOpen && openRom == rom.absolutePath) openRom = null
         if (!allowedNow(context)) return
         if (!stillOpen) leaseBeat?.let(main::removeCallbacks)
@@ -496,6 +521,7 @@ object Cloud {
             val g = if (copy != null) real.copy(save = copy) else real
             val out = runCatching { e.afterPlay(g) }.getOrNull()
             copy?.delete()
+            if (achievements != null && Prefs(context).cloudAchievements) sendAchievements(e.api, real.gameKey, achievements)
             if (!stillOpen) {
                 if (openGame == real.gameKey) openGame = null
                 if (openRom == rom.absolutePath) openRom = null
@@ -503,6 +529,15 @@ object Cloud {
             }
             out?.let { tagLater(rom, tagFor(e, real, it)) }
         }
+    }
+
+    /** Worker thread. A refusal (the server's 10 s between two, offline) leaves it to the next time the save goes up. */
+    internal fun sendAchievements(api: CloudApi, gameKey: String, s: RaSnapshot) {
+        val print = s.fingerprint
+        if (sentAchievements[gameKey] == print) return
+        runCatching { api.putAchievements(gameKey, s) }
+            .onSuccess { sentAchievements[gameKey] = print; main.post { generation++ } }
+            .onFailure { Log.i("pokedaisy/cloud", "achievements not sent: ${it.message}") }
     }
 
     /** Whether the cloud moved on past this device's copy of [rom] while it was asleep (CLOSE AND LOAD?). */
@@ -576,7 +611,7 @@ object Cloud {
         val a = auth ?: return null
         val s = a.session ?: return null
         if (engine == null || engineUid != s.uid) {
-            val fresh = FirebaseCloudApi(a, UrlTransport(), deviceName(app))
+            val fresh = FirebaseCloudApi(a, transport(), deviceName(app))
             api = fresh
             engine = CloudSync(fresh, SyncState(File(app.filesDir, "cloud/${s.uid}/state.json")), hooks)
             engineUid = s.uid

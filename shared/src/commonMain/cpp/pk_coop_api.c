@@ -200,10 +200,25 @@ int pk_api_coop_link_bad_blocks(uint8_t* out, size_t capacity) {
     COOP_LINK_CALL(rdlock, 0, pk_coop_link_bad_blocks(out, PK_API_COOP_LINK_DEBUG_SIZE))
 }
 
+int pk_api_coop_link_diag(char* out, size_t capacity) {
+    if (!out || capacity < 2) return 0;
+    pthread_rwlock_rdlock(&pk_coreLock);
+    int n = g.core && pk_is_gba(g.core) ? pk_coop_link_diag(g.core, out, (int) capacity) : 0;
+    pthread_rwlock_unlock(&pk_coreLock);
+    if (n < 0) n = 0;
+    out[n] = 0;
+    return n;
+}
+
 int pk_api_coop_link_state(void) {
     pthread_rwlock_wrlock(&pk_coreLock);
     int state = PK_COOP_LINK_IDLE;
     if (g.core && pk_is_gba(g.core)) {
+        // The end's steps ride this per-frame state pump. They call the game (prize, flags, evolutions) through pk_coop_after's
+        // hook, which only the other coop-after calls used to install: a game that made none of them this run never got its result
+        // (every step failed as "not now" for good), and the partner gave up after a minute.
+        pk_coop_after_set_call(pk_coop_game_call);
+        pk_coop_after_set_cap(pk_call_set_cap);
         pk_coop_link_tick(g.core);
         state = pk_coop_link_state(g.core);
     }

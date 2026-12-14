@@ -10,6 +10,7 @@ struct pd_mono { int w, h; const char* const* rows; };
 // A coloured one: each character a colour of keys / colors, '.' see-through.
 struct pd_art { int w, h; const char* const* rows; const char* keys; const uint32_t* colors; };
 
+extern const struct pd_mono PD_ICON_HOME;
 extern const struct pd_mono PD_ICON_GEAR;
 extern const struct pd_mono PD_ICON_MORE;
 extern const struct pd_mono PD_ICON_ARROW_UP;

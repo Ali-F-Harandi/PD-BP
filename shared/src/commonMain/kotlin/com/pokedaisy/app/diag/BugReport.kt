@@ -135,6 +135,41 @@ data class BugReportContent(
         val w = rows.maxOf { it.first.length }.coerceAtMost(28)
         for ((k, v) in rows) appendLine(k.padEnd(w) + "  " + v)
     }
+
+    companion object {
+        /** Assembles a [BugReportContent] with all user/device/game/settings/extra fields redacted via [redactor]. */
+        fun redacted(
+            redactor: LogRedactor,
+            app: String,
+            build: Int,
+            platform: String,
+            createdAt: String,
+            kind: BugKind,
+            note: String,
+            device: List<Pair<String, String>>,
+            game: List<Pair<String, String>>,
+            settings: List<Pair<String, String>>,
+            logs: List<String>,
+            extras: List<Pair<String, String>> = emptyList(),
+        ): BugReportContent {
+            val cleanRows: (List<Pair<String, String>>) -> List<Pair<String, String>> = { rows ->
+                rows.map { (k, v) -> k to redactor.line(v) }
+            }
+            return BugReportContent(
+                app = app,
+                build = build,
+                platform = platform,
+                createdAt = createdAt,
+                kind = kind,
+                note = redactor.text(note.take(BugReport.MAX_NOTE_CHARS)),
+                device = cleanRows(device),
+                game = cleanRows(game),
+                settings = cleanRows(settings),
+                logs = logs,
+                extras = extras.map { (title, body) -> title to redactor.text(body) },
+            )
+        }
+    }
 }
 
 /** Just enough JSON for the report: objects of strings / numbers / booleans, and [Raw] for what's already JSON. */

@@ -200,17 +200,19 @@ fun fieldHudRows(
     setStyle: (FieldHudStyle) -> Unit,
     /** EDIT LAYOUT over the game ([HudEditor]); null = no game here to place it on (the row says so). */
     onEdit: (() -> Unit)? = null,
+    /** The running game has no field read for the HUD to follow ([com.pokedaisy.app.companion.CompanionSettings.fieldHudNotHere]). */
+    notHere: Boolean = false,
 ): List<SettingRow> {
     fun onOff(b: Boolean) = if (b) tk("ON") else tk("OFF")
     return listOfNotNull(
-        SettingRow(tk("HUD"), onOff(on), subtitle = "Party, map and more on the field") { setOn(!on) },
+        SettingRow(tk("HUD"), onOff(on), subtitle = if (notHere) "Unavailable in this game" else "Party, map and more on the field") { setOn(!on) },
         // LAYOUT, LOOK and SIZE cycle on a tap, not a pick-list (the user's call, like SHADERS' FILTER): each one
         // shows on the HUD at once, over the game, while the next tap is a thumb away.
         // The compact HUD has one layout (FieldHudFit): no choice while the picture is too narrow for the others.
         SettingRow(
             tk("LAYOUT"), tk(style.layoutLabel), enabled = on && !FieldHudFit.tight,
             subtitle = if (FieldHudFit.tight) "Unavailable: screen too small" else null,
-            labelBadge = NewFeatures.badge(NewFeatures.HUD_EDITOR),
+            labelBadge = NewFeatures.badge(NewFeatures.HUD_WINGS) ?: NewFeatures.badge(NewFeatures.HUD_EDITOR),
         ) {
             if (!FieldHudFit.tight) setStyle(style.nextLayout())
         },
@@ -517,7 +519,7 @@ internal fun HudSpecies(asset: String?, slot: Dp, modifier: Modifier = Modifier)
 
 /** An item icon at the same scale as [hudIconSize]. */
 @Composable
-private fun hudItemSize(m: GbaTextMetrics): Dp = with(LocalDensity.current) { (24 * max(1, (m.px * 2 / 3f).roundToInt())).toDp() }
+internal fun hudItemSize(m: GbaTextMetrics): Dp = with(LocalDensity.current) { (24 * max(1, (m.px * 2 / 3f).roundToInt())).toDp() }
 
 /**
  * An item's icon over [size], a GBA icon's 24 pixels. A DS game's icons are 32 x 32 with the picture well inside, so
@@ -525,7 +527,7 @@ private fun hudItemSize(m: GbaTextMetrics): Dp = with(LocalDensity.current) { (2
  * picture, over the same room.
  */
 @Composable
-private fun HudItemIcon(asset: String?, size: Dp, modifier: Modifier = Modifier) {
+internal fun HudItemIcon(asset: String?, size: Dp, modifier: Modifier = Modifier) {
     if (!activeGame.isDsGame) {
         ItemIcon(asset, size, modifier)
         return
@@ -586,6 +588,8 @@ fun FieldHud(
     onPanel: (Boolean) -> Unit = {},
     /** Modal windows own manual input; WILD's KEEP OPEN deliberately leaves gameplay available. */
     onInputCapture: (Boolean) -> Unit = {},
+    /** The host's clock text (12 / 24 hours) for WINGS' top bar; null = hours and minutes. */
+    clockText: ((Long) -> String)? = null,
 ) {
     // EDIT LAYOUT: the HUD up whatever the game shows, its parts moved by hand ([HudEditor]), no panels.
     val editing = HudEditor.open
@@ -662,6 +666,11 @@ fun FieldHud(
                     if (p == FieldHudPanel.BAG) bagPocket = i
                     panel = p
                 }
+                // WINGS: room beside the picture, and each wing's room between the touch controls' rows (else CORNERS).
+                val wingsRoom = style.layout == FieldHudLayout.WINGS && minOf(inL, inR) / scale >= WingsRoom.MIN_WING_GBA * k
+                val wingMargin = WingsRoom.marginPx(base.density)
+                val leftClear = if (wingsRoom) WingsRoom.clears(avoid, 0f, inL, boxH, wingMargin, WingsRoom.minRoomPx(k)) else null
+                val rightClear = if (wingsRoom) WingsRoom.clears(avoid, boxW - inR, boxW, boxH, wingMargin, WingsRoom.minRoomPx(k)) else null
                 with(hudDensity) {
                     // Too narrow for the party beside its buttons (a docked side panel's game): every LAYOUT gives way to
                     // the compact HUD, and SETTINGS > HUD > LAYOUT says why it's off ([FieldHudFit]). Decided in the
@@ -687,7 +696,17 @@ fun FieldHud(
                                     CustomHudLayout(parts, if (editing) HudEditor.places else style.currentCustom!!.places, editing)
                                 }
                             }
-                        } else if (style.layout == FieldHudLayout.RAILS) {
+                        } else if (wingsRoom && leftClear != null && rightClear != null) {
+                            // WINGS: the stage left room round the picture (WingsRoom), filled edge to edge, each wing
+                            // between the touch controls' rows over it (they take every tap on their buttons).
+                            val (lt, lb) = leftClear
+                            val (rt, rb) = rightClear
+                            Box(Modifier.fillMaxSize().hudScale(scale)) {
+                                WingsLayout(parts, (inL / scale).toDp(), (inT / scale).toDp(), (inR / scale).toDp(), (inB / scale).toDp(), clockText,
+                                    leftClear = (lt / scale).toDp() to (lb / scale).toDp(), rightClear = (rt / scale).toDp() to (rb / scale).toDp())
+                            }
+                        } else if (style.layout == FieldHudLayout.RAILS || style.layout == FieldHudLayout.WINGS && !wingsRoom) {
+                            // (WINGS with no room beside the picture - a narrow screen, a docked side panel: RAILS over it.)
                             // RAILS use the room beside the picture: the whole box, told where the picture's sides are.
                             Box(Modifier.fillMaxSize().padding(top = railT.toDp(), bottom = railB.toDp()).hudScale(scale)) {
                                 RailsLayout(parts, (inL / scale).toDp(), (inR / scale).toDp())
@@ -704,7 +723,8 @@ fun FieldHud(
                                 val obstacles = avoid.map { Rect((it.left - inL) / scale, (it.top - oy) / scale, (it.right - inL) / scale, (it.bottom - oy) / scale) }
                                 Box(Modifier.fillMaxSize().hudScale(scale)) {
                                     when (style.layout) {
-                                        FieldHudLayout.CORNERS -> if (dsCorner) DsCornerLayout(parts, dsClearBottom, obstacles) else CornersLayout(parts, swapped = false, obstacles)
+                                        // (WINGS whose wings have no room between the touch controls' rows: CORNERS, clear of them.)
+                                        FieldHudLayout.CORNERS, FieldHudLayout.WINGS -> if (dsCorner) DsCornerLayout(parts, dsClearBottom, obstacles) else CornersLayout(parts, swapped = false, obstacles)
                                         FieldHudLayout.CORNERS_2 -> if (dsCorner) DsCornerLayout(parts, dsClearBottom, obstacles) else CornersLayout(parts, swapped = true, obstacles)
                                         else -> DockLayout(parts)
                                     }
@@ -771,7 +791,7 @@ fun hudClears(clearTop: Float, clearBottom: Float, inT: Float, inB: Float, boxH:
 
 /** Lays the content out in this box shrunk by [scale], then draws it scaled back up from the top left: the parts keep
  * their places (corners stay corners) and taps still land (Compose hit-tests through the layer). */
-private fun Modifier.hudScale(scale: Float): Modifier = layout { measurable, c ->
+internal fun Modifier.hudScale(scale: Float): Modifier = layout { measurable, c ->
     val w = c.maxWidth
     val h = c.maxHeight
     val p = measurable.measure(Constraints.fixed((w / scale).roundToInt(), (h / scale).roundToInt()))
@@ -785,7 +805,7 @@ private fun Modifier.hudScale(scale: Float): Modifier = layout { measurable, c -
 }
 
 /** What every layout draws from. */
-private class HudParts(
+internal class HudParts(
     val snapshot: SnapshotView,
     val style: FieldHudStyle,
     val wild: List<HudWild>?,
@@ -1220,7 +1240,7 @@ private fun androidx.compose.ui.unit.Density.hudPictureSide(size: Dp): Int = 56 
 
 /** The icon slot of a HUD party tile: the icon's size, or with POKéMON PICTURES the picture's and [u] * 2 round it. */
 @Composable
-private fun hudTileIcon(m: GbaTextMetrics): Dp {
+internal fun hudTileIcon(m: GbaTextMetrics): Dp {
     val icon = hudIconSize(m)
     if (LocalPokemonPictures.current == null) return icon
     val density = LocalDensity.current
@@ -1329,7 +1349,7 @@ internal fun HudMonIcon(mon: MonView, size: Dp, u: Dp, tag: Boolean = true, pict
  * party slot's bigger pixel, and at the HUD's the letters' last row and shadow were cut off.
  */
 @Composable
-private fun HudStatusChip(status: String, u: Dp, m: GbaTextMetrics) {
+internal fun HudStatusChip(status: String, u: Dp, m: GbaTextMetrics) {
     val color = if (status == "FNT") Color(0xFF6B6B6B) else com.pokedaisy.app.companion.ui.theme.AppColors.statusColor(status)
     Box(
         Modifier
@@ -1369,7 +1389,7 @@ internal fun HudHpBar(hp: Int, maxHp: Int, modifier: Modifier) {
 
 /** The bag's Poké Balls, most first (three at most): each one's icon and how many. A tap opens the BAG. */
 @Composable
-private fun HudBalls(p: HudParts, vertical: Boolean) {
+internal fun HudBalls(p: HudParts, vertical: Boolean) {
     val u = p.m.u
     val mod = Modifier.hudPanel(u).soundClickable { p.open(FieldHudPanel.BAG, POCKET_POKE_BALLS) }
         .padding(horizontal = if (vertical) u * 2 else u * 4, vertical = u * 3)
@@ -1444,7 +1464,7 @@ private fun RepelSteps(p: HudParts, framed: Boolean = true, narrow: Boolean = fa
 
 /** The windows by the balls: REPEL's steps, SHINY HUNT's count. Each draws nothing when it has nothing to say. */
 @Composable
-private fun HudStatus(p: HudParts, framed: Boolean = true, narrow: Boolean = false) {
+internal fun HudStatus(p: HudParts, framed: Boolean = true, narrow: Boolean = false) {
     RepelSteps(p, framed, narrow)
     HuntCount(p, framed, narrow)
 }
@@ -1493,8 +1513,10 @@ private fun repelIconItem() = if (com.pokedaisy.app.companion.data.activeGame.is
 private fun BallCount(item: ItemView, m: GbaTextMetrics, text: GbaTextMetrics) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         // The Game Boy games have no item icons: Gold / Silver / Crystal give each kind its ball as the battle throws it (Gen2Art),
-        // Red / Blue / Yellow their thrown ball in Crystal's colours (Gen1Art), the others a drawn ball in the icon's place.
-        val thrown = if (item.iconAsset == null) (com.pokedaisy.app.companion.data.Gen2Art.ballAsset(item.itemId) ?: com.pokedaisy.app.companion.data.Gen1Art.ballAsset(item.itemId)) else null
+        // Red / Blue / Yellow their thrown ball in Crystal's colours (Gen1Art), Ruby / Sapphire (no item icons either) the
+        // battle's ball sprites from their ROM (Gen3BallArt), the others a drawn ball in the icon's place.
+        val thrown = if (item.iconAsset == null) (com.pokedaisy.app.companion.data.Gen2Art.ballAsset(item.itemId) ?: com.pokedaisy.app.companion.data.Gen1Art.ballAsset(item.itemId)
+            ?: com.pokedaisy.app.companion.data.Gen3BallArt.ballAsset(item.itemId)) else null
         val gen = rememberArtGeneration()
         // Read off the disk once, not in composition.
         val thrownArt by androidx.compose.runtime.produceState(thrown?.let { GameArt.peek(it) }, thrown, gen) {
@@ -1515,7 +1537,11 @@ private fun BallCount(item: ItemView, m: GbaTextMetrics, text: GbaTextMetrics) {
 
 /** BAG and WILD (with how many species here aren't caught yet). */
 @Composable
-private fun HudButtons(p: HudParts, vertical: Boolean, framed: Boolean = true, mapButton: Boolean = false) {
+internal fun HudButtons(
+    p: HudParts, vertical: Boolean, framed: Boolean = true, mapButton: Boolean = false,
+    /** WINGS' narrow wing: rows of this many, the last one shorter (0 = one row or column). */
+    perRow: Int = 0,
+) {
     val u = p.m.u
     val buttons = buildList<@Composable () -> Unit> {
         // Left of BAG: the game's own PC, not a HUD panel: the corner arrow says it leaves for the game ([PixelIcons.inGame]).
@@ -1540,7 +1566,12 @@ private fun HudButtons(p: HudParts, vertical: Boolean, framed: Boolean = true, m
             add { HudButton(COMPANION_ICON, mapOf('1' to ink.text), tk("COMPANION"), null, p.m, framed, square = false, onClick = openCompanion) }
         }
     }
-    if (vertical) Column(verticalArrangement = Arrangement.spacedBy(u * 3)) { buttons.forEach { it() } }
+    if (perRow > 0) Column(verticalArrangement = Arrangement.spacedBy(u * 3), horizontalAlignment = Alignment.CenterHorizontally) {
+        buttons.chunked(perRow).forEach { row ->
+            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(u * 3)) { row.forEach { it() } }
+        }
+    }
+    else if (vertical) Column(verticalArrangement = Arrangement.spacedBy(u * 3)) { buttons.forEach { it() } }
     // One height for the row: the square buttons', which COMPANION takes too.
     else Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(u * 3)) { buttons.forEach { it() } }
 }
@@ -1604,7 +1635,7 @@ private object HudSquare : androidx.compose.ui.layout.LayoutModifier {
 
 // ---- Minimap ------------------------------------------------------------------------------------
 
-/** What a minimap needs, read once: the game's region map and its picture where the player is, their head, a cave's own map. */
+/** What a minimap needs, read once: the game's region map and its picture where the player is, their head, an area's own map (a town, a route, a cave). */
 internal class MiniMap(
     val model: com.pokedaisy.app.companion.data.RegionMapModel?,
     val bitmap: androidx.compose.ui.graphics.ImageBitmap?,
@@ -1632,13 +1663,14 @@ internal fun rememberMiniMap(snapshot: SnapshotView): MiniMap {
         if (snapshot.game.isPcGame) com.pokedaisy.app.companion.data.PcTownMap.head
         else if (black) com.pokedaisy.app.companion.data.NdsArt.gen5Player(snapshot.game) else labelStyle.headAsset(snapshot.playerGender, snapshot.game),
     )
-    // In a cave / building with its own map (AreaMapView.kt), that map unless the player chose the region's.
-    val area = rememberPlayerArea(snapshot)?.takeIf { AreaMapChoice.showsArea(it, com.pokedaisy.app.companion.data.AreaMap.MapId(snapshot.mapGroup, snapshot.mapNum)) }
+    // In a town, a route, a cave or a building with its own map (AreaMapView.kt), that map unless the player chose the region's.
+    val near = rememberPlayerArea(snapshot)
+    val area = if (rememberShowsArea(near, snapshot)) near else null
     return MiniMap(model, bitmap, head, labelStyle.cursorColor, black, area)
 }
 
 /**
- * The minimap's picture, [mapW] x [mapH] GBA pixels ([u] each), one map pixel per GBA pixel: the cave's own map, or the
+ * The minimap's picture, [mapW] x [mapH] GBA pixels ([u] each), one map pixel per GBA pixel: the area's own map, or the
  * region map round the player with their head in the middle (kept inside the map), and the expand mark (a tap opens the
  * whole MAP). Nothing when [mm] has no map. The HUD's minimap and HOME's MAP card.
  */
@@ -1752,7 +1784,7 @@ internal fun MiniMapPicture(
  * the name alone.
  */
 @Composable
-private fun HudMiniMap(
+internal fun HudMiniMap(
     snapshot: SnapshotView, mapW: Int, mapH: Int, m: GbaTextMetrics, modifier: Modifier = Modifier, nameLines: Int = 1,
     onClick: () -> Unit,
 ) {

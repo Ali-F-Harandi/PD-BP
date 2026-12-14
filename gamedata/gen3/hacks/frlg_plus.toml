@@ -1,0 +1,53 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon FireRed & LeafGreen+ v1.5.1 (Deokishisu; BPRE rev 0, 16 MB, sha1 c34a4401…): a pokefirered fork built with agbcc,
+# its source public, so nothing sits at retail's address but the code is rev 0's own, moved. Every address here paired with
+# rev 0's through the masked code around each literal-pool word (scripts like rommap / rampair: hundreds of matching sites
+# each), then read in its own captures: retail FireRed's save loads but its bag doesn't fit FRLG+'s, so `frlg_plus` is a new
+# game played headless (three Pokémon given by its own givemon, a Potion, two Poké Balls... in each pocket, saved in game).
+# - RAM: party / count, the battle globals and gMapHeader / gObjectEvents moved by fixed amounts; gMain, the save-block
+# pointers' neighbours and the controller funcs stayed. Money (+0x290), flags (+0xEE0), vars (+0x1000) and the
+# encryption key (SaveBlock2 +0xF20) are rev 0's.
+# - The bag: seven gBagPockets {ptr, capacity} in its own order (Items 47, Medicine 40, Key Items 36, Held Items 52, Poké
+# Balls 13, TM Case 58, Berry Pouch 43), every quantity XORed with the key. Its key items and TMs are kept in the save as
+# one-byte indices / bits and opened into RAM arrays (gKeyItemSlots, gTmHmItemSlots) that gBagPockets points at.
+# gItems is vanilla's 44-byte struct, FireRed's ids (its pocket byte: 1-7 as above).
+# - Battle (a scripted wild PIDGEY, `frlg_plus_battle`): the five input handlers matched rev 0's masked code (action read
+# live at the action menu); gActionSelectionCursor / gMoveSelectionCursor are rev 0's +0x80 shift like the battle block.
+# - ROM tables (each paired by its code sites, then read): gMonIconTable 0x0845CA68 (Bulbasaur's icon = rev 0's bytes),
+# sItemIconTable 0x0845D60C (Master Ball's tiles), gMonPaletteTable 0x0825B0D0, gItems 0x08464448.
+[config.frlg_plus]
+base = 'firered_rev0'
+monPalettes = 0x0825B0D0
+itemDescs = { preset = 'vanilla', base = 0x08464448 }
+playerParty = 0x02024204
+playerPartyCount = 0x02023FA9
+battleMons = 0x02023B64
+battlerPositions = 0x02023B56
+battlersCount = 0x02023B4C
+battleTypeFlags = 0x02022ACC
+saveBlock1Ptr = 0x0300500C
+saveBlock2Ptr = 0x03005010
+objectEvents = 0x02036F58
+mapHeader = 0x02036F18
+bagPockets = 0x020394EC
+bagPocketCount = 7
+bagPocketOrder = 'FRLG_PLUS_BAG_POCKET_ORDER'
+handleInputChooseAction = 0x0802F4A9
+handleInputChooseMove = 0x0802FAE1
+completeWhenChoseItem = 0x08031811
+waitForMonSelection = 0x08031759
+handleInputChooseTarget = 0x0802F745
+monIconTable = 0x0845CA68
+monIconPaletteIndices = 0x0845D148
+monIconPaletteTable = 0x0845D300
+itemIconTable = 0x0845D60C
+enemyParty = 0x02023FAC
+battlerPartyIndexes = 0x02023B4E
+battleStructPtr = 0x02023F68
+monToSwitchIntoOff = 0x5C
+actionCursor = 0x02023F78
+moveCursor = 0x02023F7C
+partyMenu = 0x0203AE90
+pokedex = 'POKEDEX_FRLG_PLUS'
+guideTables = 'GUIDE_TABLES_FRLG_PLUS'

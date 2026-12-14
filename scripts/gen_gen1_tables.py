@@ -10,6 +10,8 @@ straight from the ROM the user owns (nothing is downloaded):
     scripts/gen_gen1_tables.py purered <PureRed v2.7.6.gb>
     scripts/gen_gen1_tables.py pureblue <PureBlue v2.7.6.gb> <PureRed v2.7.6.gb>
     scripts/gen_gen1_tables.py yellow_legacy <Yellow Legacy v1.0.10.gb> <english yellow.gb>
+    scripts/gen_gen1_tables.py shin_red <Shin Pokemon Red (v1.25.0).gb> <english yellow.gb>
+    scripts/gen_gen1_tables.py shin_blue <Shin Pokemon Blue (v1.25.0).gb> <Shin Pokemon Red (v1.25.0).gb>
     scripts/gen_gen1_tables.py brown <Pokemon Brown (v6.1.2).gb>
     scripts/gen_gen1_tables.py brown_601 <Pokemon Brown (v6.0.1).gb> <Pokemon Brown (v6.1.2).gb>
 
@@ -138,6 +140,31 @@ GAMES = {
                     types={},
                     moves={1: ("POUND", 0, 40)},
                     items={1: "MASTER BALL", 4: "POKé BALL", 20: "POTION", 0xC9: "TM01", 0xC4: "HM01"},
+                    maps={0: "PALLET TOWN", 1: "VIRIDIAN CITY", 0x0C: "ROUTE 1"}),
+    ),
+    # Shin Pokémon Red v1.25.0 (jojobear13's pret/pokered fork, the release's BPS over Red): Red's RAM, its tables moved (mapped
+    # from pokered.sym by scripts/port_gen1.py --loose, each found by its contents). Its species, types, places and TM moves
+    # are Red's = Yellow's (checked, `shares`); its own: BIDE, METRONOME and STRUGGLE typeless (the old BIRD slot, id 6, which
+    # it prints TYPELESS), NIGHT SHADE's power 1, GHOST 2x on PSYCHIC, and three item slots named (SURFBOARD, MIST STONE,
+    # M.GENE). MEW sits in the main base stats table (its slot 151).
+    "shin_red": dict(
+        suffix="ShinRed", shares=("SpeciesNames", "SpeciesTypes", "MapSecData", "Gen1Species", "ItemDescriptionsTm"),
+        typeless=6,
+        label="Shin Pokemon Red v1.25.0",
+        sha1="0785d2831939eda071648440b98581d2b7690567",
+        monster_names=(0x07, 0x423E), name_len=10, internal_count=190,
+        pokedex_order=(0x10, 0x50CD),
+        base_stats=(0x0E, 0x43DE), base_stats_size=28, dex_count=151, mew_base_stats=(0x0E, 0x5446),
+        moves=(0x0E, 0x4000), move_count=165, move_names=(0x2C, 0x4000),
+        item_names=(0x01, 0x4644), item_count=0x61,
+        tm_moves=(0x04, 0x795B),
+        type_names=(0x09, 0x4080), type_count=0x1B,
+        type_effects=(0x0F, 0x6666),
+        external_maps=(0x1C, 0x52F2), internal_maps=(0x1C, 0x5361), first_indoor_map=0x25, map_count=0xF8,
+        checks=dict(species={1: "BULBASAUR", 25: "PIKACHU", 150: "MEWTWO", 151: "MEW"},
+                    types={1: (0x16, 0x03), 25: (0x17, 0x17), 151: (0x18, 0x18)},
+                    moves={1: ("POUND", 0, 40), 85: ("THUNDERBOLT", 0x17, 95), 117: ("BIDE", 6, 0), 101: ("NIGHT SHADE", 8, 1)},
+                    items={1: "MASTER BALL", 4: "POKé BALL", 7: "SURFBOARD", 20: "POTION", 0xC9: "TM01", 0xC4: "HM01"},
                     maps={0: "PALLET TOWN", 1: "VIRIDIAN CITY", 0x0C: "ROUTE 1"}),
     ),
     # Pokémon Brown 6.1.2 / 6.0.1 (Koolboyman's Rijon on Red's engine, 2 MB, no source): Red's RAM (every wram symbol
@@ -328,6 +355,12 @@ def kmap(name, typ, items):
     lines = [f"val {name}: Map<Int, {typ}> = mapOf("]
     lines += [f"    {k} to {v}," for k, v in items]
     return "\n".join(lines) + "\n)\n"
+
+
+# Shin Pokémon Blue v1.25.0: every table at Shin Red's place; `same_as` checks they read the same, and it writes nothing.
+GAMES["shin_blue"] = dict(GAMES["shin_red"], label="Shin Pokemon Blue v1.25.0", sha1="b3f063e50d6f6c5daaa71c7ed759d9236f02740a",
+                          same_as="shin_red")
+GAMES["shin_blue"].pop("shares")
 
 
 def main():

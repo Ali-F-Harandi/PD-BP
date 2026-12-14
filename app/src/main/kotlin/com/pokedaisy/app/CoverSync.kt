@@ -21,6 +21,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import com.pokedaisy.app.companion.i18n.tr
+import com.pokedaisy.app.companion.ui.BackgroundTasks
+import com.pokedaisy.app.companion.ui.ShowsTaskInline
 import com.pokedaisy.app.companion.ui.GbaText
 import com.pokedaisy.app.companion.ui.GbaTextMetrics
 import com.pokedaisy.app.companion.ui.OptionColors
@@ -34,9 +36,15 @@ import java.io.File
  * One pass of [CoverArtSync.fetchOne] over the whole library (ScreenScraper's media, then
  * covers), with progress Compose can watch - Settings > Cover Art's SAVE / REPLACE ALL,
  * Settings > ScreenScraper, first-time setup's steps and the update's ScreenScraper popup.
- * Runs off the UI thread (hashing + network I/O).
+ * Runs off the UI thread (hashing + network I/O). One pass for the whole app ([shared]): it goes on when its page is left,
+ * floating its progress over every page ([BackgroundTasks.COVERS], [com.pokedaisy.app.companion.ui.BackgroundTasksOver]).
  */
-class CoverSync {
+class CoverSync private constructor() {
+    companion object {
+        /** The app's one pass: every page that starts or shows it uses this. */
+        val shared = CoverSync()
+    }
+
     var running by mutableStateOf(false)
         private set
     var replace by mutableStateOf(false)
@@ -54,17 +62,19 @@ class CoverSync {
     /** [replace]: re-fetch every ROM's cover, manual ones included; one with no
      * SteamGridDB match (or a failed download) keeps what it has. */
     fun start(activity: ComponentActivity, prefs: Prefs, replace: Boolean, onFinished: () -> Unit = {}) {
-        if (running) return
+        if (running || BackgroundTasks.running(BackgroundTasks.COVERS)) return
         log.clear()
         index = 0
         total = 0
         this.replace = replace
         screenScraperError = null
         running = true
+        val task = BackgroundTasks.start(BackgroundTasks.COVERS, if (replace) tr("REPLACING COVERS") else tr("FETCHING COVERS"))
         Thread({
             val coversDir = File(AppStorage.root(activity), "covers").apply { mkdirs() }
             val roms = RomFolder.libraryRoms(activity, prefs)
             val ss = CoverArtSync.ScreenScraperPass.of(prefs)
+            activity.runOnUiThread { task.progress(0, roms.size) }
             roms.forEachIndexed { i, rom ->
                 // The game's own name to search by, whatever GAME NAMES shows.
                 val label = prefs.romDisplayName(rom) ?: GameTitles.defaultLabel(activity, rom)
@@ -80,10 +90,22 @@ class CoverSync {
                     total = roms.size
                     screenScraperError = stopped
                     log.add(0, label to status)
+                    task.progress(i + 1, roms.size, label)
                 }
             }
             activity.runOnUiThread {
                 running = false
+                val fetched = log.count { it.second == CoverArtSync.Status.REPLACED || it.second == CoverArtSync.Status.FETCHED }
+                val stopped = screenScraperError
+                BackgroundTasks.finish(
+                    task,
+                    when {
+                        stopped != null -> tr("ScreenScraper stopped: {0}", stopped)
+                        replace -> tr("DONE — {0} NEW, {1} UNCHANGED", fetched, total - fetched)
+                        else -> tr("DONE — {0} ROM(S) CHECKED, {1} NEW COVER(S)", total, fetched)
+                    },
+                    failed = stopped != null,
+                )
                 onFinished()
             }
         }, "pokedaisy-cover-sync").apply { isDaemon = true; start() }
@@ -94,6 +116,7 @@ class CoverSync {
 @Composable
 fun CoverSyncPanel(sync: CoverSync, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier = Modifier) {
     if (!sync.running && sync.log.isEmpty()) return
+    if (sync.running) ShowsTaskInline(BackgroundTasks.COVERS)
     OptionListWindow(m, modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = m.u * 4)) {
             CoverSyncStatus(sync, m)
@@ -106,6 +129,7 @@ fun CoverSyncPanel(sync: CoverSync, m: GbaTextMetrics, small: GbaTextMetrics, mo
 /** [sync]'s count line and bar alone, without the per-ROM log. */
 @Composable
 fun CoverSyncStatus(sync: CoverSync, m: GbaTextMetrics) {
+    if (sync.running) ShowsTaskInline(BackgroundTasks.COVERS)
     val fetched = sync.log.count { it.second == CoverArtSync.Status.REPLACED || it.second == CoverArtSync.Status.FETCHED }
     GbaText(
         when {

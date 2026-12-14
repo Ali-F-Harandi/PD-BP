@@ -125,6 +125,10 @@ data class NativeConfig(
     val guideTables: GuideTables? = null,
     // Where the ROM keeps the item descriptions the ITEMS tab shows (RomItemText.kt); null = none.
     val itemDescs: ItemDescTable? = null,
+    // gMovesInfo of a pokeemerald-expansion game (MoveSplit.kt): its entry 0 and stride, for each move's physical /
+    // special / status category; 0 = none (the moves split by type, or not known).
+    val movesInfoBase: Long = 0L,
+    val movesInfoStride: Int = 0,
     // The species whose icon is the egg's, for games where an egg keeps its own
     // species in the struct (gSpeciesInfo's unnamed entry at the end: SoulGold
     // 1578, Lazarus 1561); 0 = none found (the egg's species icon then).
@@ -132,6 +136,9 @@ data class NativeConfig(
     // gPartyMenu, for the battle POKéMON pane's switch where the activity takes
     // it from the config (SoulGold's releases); 0 = not here.
     val partyMenu: Long = 0,
+    /** WILD ENCOUNTERS where the game has no switch byte: its StandardWildEncounter, patched to return FALSE while OFF
+     * ([WildEncounters.Gate]); 0 = none. */
+    val wildGate: Long = 0,
     // sMonSummaryScreen (pokemon_summary_screen.c): the pointer to the summary screen's state, whose mode / newMove
     // tell the game's SELECT_MOVE (learn a move, forget one) screen apart; 0 = not mapped for this game.
     val summaryScreen: Long = 0,
@@ -147,6 +154,10 @@ data class NativeConfig(
     // MainCB2 of the summary screen (gMain.callback2 while open): when non-zero, sMonSummaryScreen is only treated as
     // active while gMain.callback2 matches it (Heart and Soul calls Free(sMonSummaryScreen) without nulling the pointer).
     val summaryMainCb: Long = 0,
+    // sMonSummaryScreen is FireRed / LeafGreen's struct (FRLG_SUMMARY_*): select-move = mode 2 on page 3, the move being
+    // learned in moveIds[4], sLastViewedMonIndex 0x2C past the pointer. summaryModeOff / CurMonOff / NewMoveOff /
+    // SelectMode are unused then.
+    val summaryFireRed: Boolean = false,
     // Where SaveBlock1 keeps a PARTY MENU option that changes the battle party menu's shape (SoulGold's byte: 0 = its
     // own one-column list, 1 = BW, 2 = HGSS, both a two-column grid - BattleInputController.SwitchAddrs.gridOption);
     // -1 = none, the shape is fixed.
@@ -166,6 +177,11 @@ data class NativeConfig(
     val battlerPartyIndexes: Long = 0,
     val battleStructPtr: Long = 0,
     val monToSwitchIntoOff: Int = 0,
+    // Terastallization (Quetzal): a bitmap a side of the party slots that have terastallized, at gBattleStruct +
+    // [teraMaskOff] + side (checked against the battler's party slot: the battler's own marker stays set after a switch),
+    // and the Tera type in a party record at [teraTypeOff], stored as the type id + 1. -1 = no Tera in this game.
+    val teraMaskOff: Int = -1,
+    val teraTypeOff: Int = -1,
     // Ruby/Sapphire's BattleStruct isn't behind a pointer: it sits at a fixed
     // address (gSharedMem), and [battleStructPtr] is that address itself.
     val battleStructStatic: Boolean = false,
@@ -345,6 +361,12 @@ val MONOMYTH_BAG_POCKET_ORDER = listOf(
     POCKET_ITEMS, POCKET_ITEMS, POCKET_POKE_BALLS, POCKET_ITEMS, POCKET_TM_HM, POCKET_BERRIES, POCKET_KEY_ITEMS, POCKET_ITEMS,
 )
 
+/** Pokémon FireRed & LeafGreen+'s gBagPockets: seven, by its items' own pocket numbers (gItems +0x1A: 1 Items, 2 Medicine,
+ * 3 Key Items, 4 Held Items, 5 Poké Balls, 6 TM Case, 7 Berry Pouch); Medicine and Held Items fold into the app's ITEMS. */
+val FRLG_PLUS_BAG_POCKET_ORDER = listOf(
+    POCKET_ITEMS, POCKET_ITEMS, POCKET_KEY_ITEMS, POCKET_ITEMS, POCKET_POKE_BALLS, POCKET_TM_HM, POCKET_BERRIES,
+)
+
 // The game's notes: [config.recharged_yellow_v1_8_0] in gamedata/gen3/hacks/recharged_yellow.toml.
 val RECHARGED_YELLOW_BAG_POCKET_ORDER =
     listOf(POCKET_ITEMS, POCKET_ITEMS, POCKET_POKE_BALLS, POCKET_TM_HM, POCKET_BERRIES, POCKET_KEY_ITEMS)
@@ -365,6 +387,12 @@ fun isFireRedUnderEmeraldHeader(head: ByteArray): Boolean = head.size >= 0x11B &
 
 private const val GF_HEADER_SB1_SIZE = 0x18C // struct GFRomHeader.saveBlock1Size
 private const val RECHARGED_YELLOW_SB1_SIZE = 0x3D94L
+
+/** Pokémon Pisces' gBagPockets: seven, by its items' own pocket byte (gItems +0x19: 1 Items, 2 Poké Balls, 3 TMs,
+ * 4 Medicine, 5 Held Items, 6 Berries, 7 Key Items); Medicine and Held Items fold into the app's ITEMS. */
+val PISCES_BAG_POCKET_ORDER = listOf(
+    POCKET_ITEMS, POCKET_POKE_BALLS, POCKET_TM_HM, POCKET_ITEMS, POCKET_ITEMS, POCKET_BERRIES, POCKET_KEY_ITEMS,
+)
 
 // The game's notes: [config.mariomon_v1_5_1] in gamedata/gen3/hacks/mariomon.toml.
 val MARIOMON_BAG_POCKET_ORDER = listOf(
@@ -387,6 +415,7 @@ private const val BATTLE_TYPE_TRAINER = 0x0008
 /** FireRed / LeafGreen's BATTLE_TYPE_OLD_MAN_TUTORIAL, Emerald and Ruby / Sapphire's BATTLE_TYPE_WALLY_TUTORIAL (pret's
  * constants/battle.h): the catching lesson, someone else's Pokémon. Read only where the game runs as one of those. */
 private const val BATTLE_TYPE_CATCH_TUTORIAL = 0x0200
+private const val BATTLE_TYPE_LINK = 0x0002
 private const val BAG_POCKET_STRIDE = 8
 private const val BAG_POCKET_SLOTS = 255 // a pocket's u8 capacity (SoulGold's Items pocket holds 150)
 private const val BAG_MAX_ITEMS = 300
@@ -478,11 +507,54 @@ private const val SUMMARY_MODE_OFF = 0x40BC
 private const val SUMMARY_CUR_MON_OFF = 0x40BE
 private const val SUMMARY_NEW_MOVE_OFF = 0x40C4
 
+// FireRed / LeafGreen's struct PokemonSummaryScreenData (pokefirered's pokemon_summary_screen.c, its own layout): page 3
+// (PSS_PAGE_MOVES_INFO) is the select-move page, mode 2 is PSS_MODE_SELECT_MOVE, and ShowSelectMovePokemonSummaryScreen
+// writes the move being learned into moveIds[4] at +0x3260. sLastViewedMonIndex sits 0x2C bytes after the
+// sMonSummaryScreen pointer itself (0x0203B140 -> 0x0203B16C), not inside the struct.
+private const val FRLG_SUMMARY_MODE_OFF = 0x3208
+private const val FRLG_SUMMARY_PAGE_OFF = 0x3214
+private const val FRLG_SUMMARY_NEW_MOVE_OFF = 0x3260
+private const val FRLG_SUMMARY_INPUT_STATE_OFF = 0x3288
+private const val FRLG_SUMMARY_MON_INDEX_OFF = 0x2C
+private const val FRLG_SUMMARY_MODE_SELECT_MOVE = 2
+private const val FRLG_SUMMARY_PAGE_MOVES_INFO = 3
+// Select-move input states 0-5 are on the page (5 is the passing "HM moves can't be forgotten" note); 6 starts the
+// exit fade and 7 tears the screen down, so the page is gone while the struct still says mode 2 / page 3.
+private const val FRLG_SUMMARY_INPUT_EXIT = 6
+
 /** What sMonSummaryScreen says right now: its mode, curMonIndex and newMove. */
 private data class SummarySelect(val mode: Int, val mon: Int, val newMove: Int)
 
 /** [moveWatch]: the sampler's own [MoveLearningWatch], for the move-learning card; null (BEST EFFORT's candidates, tests)
  * = no card read. */
+/** Type 19: Stellar, which keeps the battler's own types for defence. 9 (the old ??? / Mystery): no Tera type set. */
+private const val TERA_STELLAR = 19
+private const val TERA_UNSET = 9
+
+/**
+ * [mon] with its Tera type as its only type once its party slot has terastallized ([NativeConfig.teraMaskOff]), so INFO's
+ * matchups and SUGGESTIONS weigh what it is now (a Ground Tera BARBARACLE took a Thunderbolt marked 2x). Its own types stay
+ * for a Stellar Tera, an unknown Tera type, a slot that hasn't terastallized or a read that fails. Quetzal Alpha 9 v1 (the
+ * offsets from Quetzal+'s developers' captures, checked against the game's own Tera routines).
+ */
+internal fun teraTyped(client: MemoryReader, cfg: NativeConfig, battler: Int, pos: Int, mon: BattleMon): BattleMon {
+    if (cfg.teraMaskOff < 0 || cfg.teraTypeOff < 0 || cfg.battleStructPtr == 0L || cfg.battlerPartyIndexes == 0L) return mon
+    if (mon.hp == 0) return mon
+    return runCatching {
+        val side = pos and 1
+        val struct = u32le(client.readCoreMemory(cfg.battleStructPtr, 4), 0)
+        if (struct !in 0x02000000L until 0x02040000L) return mon
+        val slot = u16le(client.readCoreMemory(cfg.battlerPartyIndexes + 2L * battler, 2), 0)
+        if (slot !in 0 until PARTY_SIZE) return mon
+        val mask = client.readCoreMemory(struct + cfg.teraMaskOff + side, 1)[0].toInt() and 0xFF
+        if (mask and (1 shl slot) == 0) return mon
+        val party = if (side == 0) cfg.playerParty else cfg.enemyParty
+        if (party == 0L) return mon
+        val tera = (client.readCoreMemory(party + slot.toLong() * cfg.monStride + cfg.teraTypeOff, 1)[0].toInt() and 0xFF) - 1
+        if (tera == TERA_STELLAR || tera == TERA_UNSET || tera !in activeTypeNames) mon else mon.copy(type1 = tera, type2 = tera, type3 = TYPE_NONE)
+    }.getOrDefault(mon)
+}
+
 fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: MoveLearningWatch? = null): Telemetry {
     val frameCounter = runCatching { u32le(client.readCoreMemory(cfg.gMainVblankCtr, 4), 0) }.getOrDefault(0L)
 
@@ -503,6 +575,9 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
     var isTrainer = false
     var trainerRead = false
     var tutorial = false
+    var linked = false
+    var typeFlags = 0
+    var catchRead: CatchRead? = null
     var foeBattler = -1
     // Which battler is at each position, so gBattlerPartyIndexes can be read by position.
     val battlerAt = IntArray(4) { -1 }
@@ -512,6 +587,8 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
     if (inBattle && cfg.battleMons != 0L) {
         runCatching { client.readCoreMemory(cfg.battleTypeFlags, 4) }
             .onSuccess {
+                typeFlags = u32le(it, 0).toInt()
+                linked = (u32le(it, 0).toInt() and BATTLE_TYPE_LINK) != 0
                 isDouble = (u32le(it, 0).toInt() and BATTLE_TYPE_DOUBLE) != 0
                 isTrainer = (u32le(it, 0).toInt() and BATTLE_TYPE_TRAINER) != 0
                 trainerRead = cfg.battleTypeFlags != 0L
@@ -527,9 +604,43 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
         val n = (nRaw?.get(0)?.toInt()?.and(0xFF)?.takeIf { it in 1..4 }) ?: 4
         for (battler in 0 until n) {
             val pos = (posRaw?.get(battler)?.toInt()?.and(0xFF)?.takeIf { it < 4 }) ?: battler
-            decodeBattleMon(monsRaw, battler * layout.size, layout, pidShiny)?.let { battleMons[pos] = it }
+            decodeBattleMon(monsRaw, battler * layout.size, layout, pidShiny)?.let { battleMons[pos] = teraTyped(client, cfg, battler, pos, it) }
             if (pos == BATTLE_POS_OPPONENT_LEFT) foeBattler = battler
             battlerAt[pos] = battler
+        }
+        // A joined co-op battle's partner is not the link master: only the master runs the engine, so its gBattleMons
+        // stay zero. Its party RAM is live (gPlayerParty holds both teams, gEnemyParty the foes), so the battlers come from there.
+        if (linked && battleMons.all { it.species == 0 } && cfg.battlerPartyIndexes != 0L) runCatching {
+            val idx = client.readCoreMemory(cfg.battlerPartyIndexes, 8)
+            fun slot(base: Long, i: Int): Mon? = if (i !in 0 until PARTY_SIZE) null else {
+                val raw = client.readCoreMemory(base + i * cfg.monStride, cfg.monStride)
+                decodePartyMon(raw, 0, cfg.monLayout)?.masked(cfg)?.takeIf { m -> m.species != 0 }
+            }
+            fun asBattler(m: Mon?): BattleMon? = m?.let {
+                val st = activeSpeciesTypeData[it.species]
+                BattleMon(it.species, it.level, st?.type1 ?: TYPE_NONE, st?.type2 ?: TYPE_NONE, it.hp, it.maxHp, it.status,
+                    it.moves, it.pp, item = it.heldItem)
+            }
+            for (b in intArrayOf(0, 2)) asBattler(slot(cfg.playerParty, u16le(idx, b * 2)))?.let { battleMons[b] = it }
+            // The foes: the battlers' own slots when they hold a Pokémon, else the first still standing.
+            val alive = (0 until PARTY_SIZE).filter { slot(cfg.enemyParty, it)?.let { m -> m.hp > 0 } == true }.toMutableList()
+            for (b in intArrayOf(1, 3)) {
+                val own = u16le(idx, b * 2).takeIf { it in alive }
+                val i = own ?: alive.firstOrNull() ?: continue
+                alive.remove(i)
+                asBattler(slot(cfg.enemyParty, i))?.let { battleMons[b] = it }
+            }
+        }
+        // The game's own ball throw, where it's retail's (CatchChance): what it reads for a throw now, and the foes' EV
+        // yields from the same gBaseStats.
+        CatchChance.active?.let { sites ->
+            for (pos in intArrayOf(BATTLE_POS_OPPONENT_LEFT, BATTLE_POS_OPPONENT_RIGHT)) {
+                val b = battleMons[pos].takeIf { it.species != 0 } ?: continue
+                runCatching { CatchChance.evYield(client, sites, b.species) }.getOrNull()?.let { battleMons[pos] = b.copy(evYield = it) }
+            }
+            if (trainerRead && !linked) {
+                catchRead = runCatching { CatchChance.read(client, sites, typeFlags, battleMons[BATTLE_POS_OPPONENT_LEFT]) }.getOrNull()
+            }
         }
     }
 
@@ -619,7 +730,22 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
         runCatching { u32le(client.readCoreMemory(cfg.summaryScreen, 4), 0) }.getOrDefault(-1L)
     val summary = if (summaryPtr <= 0L || summaryPtr < 0x02000000L || summaryPtr >= 0x02040000L || summaryPtr and 3L != 0L) {
         null
-    } else runCatching {
+    } else if (cfg.summaryFireRed) runCatching {
+        // Read through the input state, past moveIds[4].
+        val raw = client.readCoreMemory(summaryPtr + FRLG_SUMMARY_MODE_OFF, FRLG_SUMMARY_INPUT_STATE_OFF - FRLG_SUMMARY_MODE_OFF + 1)
+        val mode = raw[0].toInt() and 0xFF
+        val page = raw[FRLG_SUMMARY_PAGE_OFF - FRLG_SUMMARY_MODE_OFF].toInt() and 0xFF
+        val inputState = raw[FRLG_SUMMARY_INPUT_STATE_OFF - FRLG_SUMMARY_MODE_OFF].toInt() and 0xFF
+        // Backing out to the plain moves page sets the page to 2; picking a move starts the exit fade (state 6) without
+        // clearing either: both mean the replacement page is gone though the struct lives on.
+        if (mode != FRLG_SUMMARY_MODE_SELECT_MOVE || page != FRLG_SUMMARY_PAGE_MOVES_INFO || inputState >= FRLG_SUMMARY_INPUT_EXIT) null
+        else SummarySelect(
+            // In the watch's terms (cfg.summarySelectMode), not the game's 2.
+            mode = cfg.summarySelectMode,
+            mon = client.readCoreMemory(cfg.summaryScreen + FRLG_SUMMARY_MON_INDEX_OFF, 1)[0].toInt() and 0xFF,
+            newMove = u16le(raw, FRLG_SUMMARY_NEW_MOVE_OFF - FRLG_SUMMARY_MODE_OFF),
+        )
+    }.getOrNull() else runCatching {
         val base = minOf(cfg.summaryModeOff, cfg.summaryCurMonOff, cfg.summaryNewMoveOff)
         val end = maxOf(cfg.summaryModeOff + 1, cfg.summaryCurMonOff + 1, cfg.summaryNewMoveOff + 2)
         val raw = client.readCoreMemory(summaryPtr + base, (end - base).toInt())
@@ -629,7 +755,9 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
             newMove = u16le(raw, (cfg.summaryNewMoveOff - base).toInt()),
         )
     }.getOrNull()
-    val levelMove = if (cfg.moveToLearn == 0L) 0 else
+    // FireRed / LeafGreen's summary carries the move being learned itself (moveIds[4]), and its page / input state say
+    // when it's up; Emerald pairs its struct with gMoveToLearn or gPartyMenu.data1.
+    val levelMove = if (cfg.summaryFireRed) summary?.newMove ?: 0 else if (cfg.moveToLearn == 0L) 0 else
         runCatching { u16le(client.readCoreMemory(cfg.moveToLearn, 2), 0) }.getOrDefault(0)
     // gPartyMenu.data1 (s16 at +0xE): the move a TM / tutor / party-menu learn is teaching.
     val menuMove = if (cfg.partyMenu == 0L) 0 else
@@ -677,6 +805,7 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
         enemyPartySlots = if (isTrainer) foeRead.map { it.first } else emptyList(),
         money = readMoney(client, cfg),
         moveLearning = moveLearning,
+        catchRead = catchRead,
     ).withMapShape(readMapShape(client, cfg.mapHeader,
         cfg.mapTypeOff.takeIf { it >= 0 } ?: (MAP_HEADER_MAP_TYPE_OFF + if (cfg.mapSecWide) 1 else 0))).copy(
         playerGender = readPlayerGender(client, cfg),
@@ -708,9 +837,17 @@ data class PcStorageLayout(
     val cfru: CfruStorage? = null,
     val direct: Boolean = false,
     val expansionSpecies: PcSpeciesInfo? = null,
+    /** Where the records start (after the current box, or a header of the game's own) and the current box's byte (-1:
+     * none known, box 1 first). */
+    val monsOff: Int = PC_STORAGE_MONS_OFF,
+    val currentBoxOff: Int = 0,
+    /** The struct's first word when it has a header of its own (0 = none): anything else isn't this layout's storage. */
+    val magic: Long = 0L,
+    /** A [BoxRecordFormat.PLAIN] record's IV word, from its growth substruct. */
+    val plainIvs: Int = PLAIN_BOX_IVS,
 ) {
     /** The struct's bytes: current box, the records, the names, the wallpapers (CFRU's stays vanilla's size). */
-    val size: Int get() = if (cfru != null) CFRU_STORAGE_SIZE else PC_STORAGE_MONS_OFF + boxes * PC_BOX_SLOTS * recordSize + boxes * (PC_BOX_NAME_LEN + 1)
+    val size: Int get() = if (cfru != null) CFRU_STORAGE_SIZE else monsOff + boxes * PC_BOX_SLOTS * recordSize + boxes * (PC_BOX_NAME_LEN + 1)
 }
 
 /** gSpeciesInfo for packed expansion boxes, where the full Pokédex layout is unavailable. */
@@ -741,6 +878,16 @@ val VANILLA_PC_STORAGE = PcStorageLayout()
 /** SoulGold: 15 boxes of its 76-byte plaintext BoxPokemon (its 96-byte struct Pokemon up to the status; headless on the
  * user's save, `soulgold_party`: 31 boxed Pokémon, each one's stats worked out the game's way equal to a party copy's). */
 val SOULGOLD_PC_STORAGE = PcStorageLayout(boxes = 15, recordSize = 0x4C, format = BoxRecordFormat.PLAIN)
+
+/** SoulGold v1.2.1: 21 boxes of 68-byte records after a 0x194-byte header ("BX21", u16 1, ...): v1.2's record without 8
+ * bytes, its IV word at +0x20 of the growth substruct (not +0x28) and its PP bit-packed like the party's. v1.2's layout
+ * read its boxes as other Pokémon (a player's Arceus at Lv100 it didn't have, the box names blank). Headless: the
+ * user's v1.1.4 save, 31 boxed, on v1.2.1 (`soulgold_v121_boxes`), the same Pokémon as v1.1.4 reads. Its current box
+ * isn't found yet: box 1 first. */
+val SOULGOLD_V1_2_1_PC_STORAGE = PcStorageLayout(
+    boxes = 21, recordSize = 0x44, format = BoxRecordFormat.PLAIN, monsOff = 0x194, currentBoxOff = -1, magic = 0x31325842L,
+    plainIvs = 0x20,
+)
 
 /** Ruby / Sapphire: vanilla's boxes in gPokemonStorage itself (their save blocks never move: 0x020300A0 in English). */
 val STATIC_PC_STORAGE = PcStorageLayout(direct = true)
@@ -793,6 +940,7 @@ private fun cfruExpTables(c: MemoryReader, at: Long): Array<IntArray>? = synchro
 internal val pcBoxesLock = SynchronizedObject()
 private var lastStorageRaw: ByteArray? = null
 private var lastStorage: PcBoxes? = null
+private var lastStorageArceus = false   // the boxes' stats depend on Hasep's ARCEUS FORMULAS too
 
 private fun MemoryReader.readInto(at: Long, raw: ByteArray, off: Int, len: Int) {
     var o = 0
@@ -821,9 +969,13 @@ internal fun readPcBoxes(c: MemoryReader, cfg: NativeConfig): PcBoxes? = runCatc
     val boxBytes = PC_BOX_SLOTS * rec
     val raw = ByteArray(layout.size + (cfru?.extraBoxes?.size ?: 0) * boxBytes)
     c.readInto(at, raw, 0, layout.size)
+    if (layout.magic != 0L && u32le(raw, 0) != layout.magic) return null
     cfru?.extraBoxes?.forEachIndexed { i, a -> c.readInto(a, raw, layout.size + i * boxBytes, boxBytes) }
+    // With Hasep's ARCEUS FORMULAS on, the game's stats aren't the classic ones (hasepArceusStats).
+    val arceus = runningHasep?.let { hasepArceusFormulasOn(it, c::readCoreMemory) } == true
+    val statsFormula = if (arceus) ::hasepArceusStats else ::gen3Stats
     synchronized(pcBoxesLock) {
-        if (raw.contentEquals(lastStorageRaw)) lastStorage?.let { return it }
+        if (raw.contentEquals(lastStorageRaw) && arceus == lastStorageArceus) lastStorage?.let { return it }
     }
     val dex = cfg.pokedex
     val records = HashMap<Int, ByteArray?>()
@@ -849,10 +1001,10 @@ internal fun readPcBoxes(c: MemoryReader, cfg: NativeConfig): PcBoxes? = runCatc
         }
     }
     fun slot(b: Int, s: Int): Int = when {
-        cfru == null || b < CFRU_BOXES_IN_PLACE -> PC_STORAGE_MONS_OFF + (b * PC_BOX_SLOTS + s) * rec
+        cfru == null || b < CFRU_BOXES_IN_PLACE -> layout.monsOff + (b * PC_BOX_SLOTS + s) * rec
         else -> layout.size + ((b - CFRU_BOXES_IN_PLACE) * PC_BOX_SLOTS + s) * rec
     }
-    val namesOff = PC_STORAGE_MONS_OFF + layout.boxes * PC_BOX_SLOTS * rec
+    val namesOff = layout.monsOff + layout.boxes * PC_BOX_SLOTS * rec
     fun name(b: Int): Int = when {
         cfru == null -> namesOff + b * PC_BOX_NAME_LEN
         b < PC_BOXES -> CFRU_NAMES_OFF + b * PC_BOX_NAME_LEN
@@ -873,12 +1025,14 @@ internal fun readPcBoxes(c: MemoryReader, cfg: NativeConfig): PcBoxes? = runCatc
                     raw, o, cfg.monLayout, base, layout.format, growth, movePp, expTables,
                     speciesMask = if (expansion == null) 0xFFFF else cfg.speciesMask,
                     expMask = if (expansion == null) 0xFFFFFFFFL else 0x1FFFFFL,
+                    stats = statsFormula, plainIvs = layout.plainIvs,
                 )?.masked(cfg)?.withNativeGender(raw, o, cfg.partyMonLayout, cfg.eggSpecies)
             },
         )
     }
-    PcBoxes(currentBox = (raw[0].toInt() and 0xFF).coerceIn(0, layout.boxes - 1), boxes = boxes).also {
-        synchronized(pcBoxesLock) { lastStorageRaw = raw; lastStorage = it }
+    val current = if (layout.currentBoxOff < 0) 0 else raw[layout.currentBoxOff].toInt() and 0xFF
+    PcBoxes(currentBox = current.coerceIn(0, layout.boxes - 1), boxes = boxes).also {
+        synchronized(pcBoxesLock) { lastStorageRaw = raw; lastStorage = it; lastStorageArceus = arceus }
     }
 }.getOrNull()
 
@@ -1117,17 +1271,21 @@ private fun Mon.withNativeGender(raw: ByteArray, off: Int, layout: PartyMonLayou
         GameKind.GS_CHRONICLES -> genderRatiosGsChronicles
         GameKind.RHYTHM -> if (rhythmV160) genderRatiosRhythmV160 else genderRatiosRhythm
         GameKind.OOPS_ALL_EEVEES -> genderRatiosOopsAllEevees
+        GameKind.SUPER_DARK_WORSHIP -> genderRatiosSuperDarkWorship
+        GameKind.PISCES -> genderRatiosPisces
+        GameKind.AZOTH -> genderRatiosAzoth
         GameKind.MARIOMON -> if (mariomonV13) genderRatiosMariomonV13 else genderRatiosMariomon
         GameKind.ELITE_REDUX -> genderRatiosEliteRedux
         GameKind.TEAM_ROCKET -> if (teamRocketV3) genderRatiosTeamRocketV3 else genderRatiosTeamRocket
         GameKind.WISHES -> genderRatiosWishes
         GameKind.CERULEUM -> genderRatiosCeruleum
         GameKind.GEN3_EVOLVED -> genderRatiosGen3Evolved
+        GameKind.PLATINUM_EMERALD -> genderRatiosPlatinumEmerald
         GameKind.HNS_LEGENDS -> genderRatiosHnsLegends
         GameKind.RECORDKEEPERS -> genderRatiosRecordKeepers
         GameKind.MONOMYTH -> genderRatiosMonomyth
         GameKind.DREAMSTONE -> genderRatiosDreamstone
-        GameKind.CRESTFALL, GameKind.PETALBURG_DYNASTY -> mappedExpansionText?.genderRatios ?: return this
+        GameKind.CRESTFALL, GameKind.PETALBURG_DYNASTY, GameKind.EXPANSION -> mappedExpansionText?.genderRatios ?: return this
         else -> return this
     }
     // BoxPokemon +0x13 flags byte (isBadEgg:1, hasSpecies:1, isEgg:1): an egg

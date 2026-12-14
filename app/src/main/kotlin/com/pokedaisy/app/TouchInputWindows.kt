@@ -34,8 +34,11 @@ import kotlin.math.roundToInt
  * pad's ([touchHits]) straight into [tracker] - the game's buttons at once, the drawn pad's pressed look whenever the UI
  * thread gets to it.
  *
- * One window per cluster of buttons ([clusters]: A and B together, so a thumb between them presses both, as on the
- * pad), each no bigger than what a touch there would press: what's around them stays the HUD's or the game's. The
+ * One window per button ([reaches]), no bigger than what a touch there would press: what's around them stays the HUD's
+ * or the game's. A thumb between A and B still presses both: every window's fingers go through the one hit test in the
+ * controls' own pixels, so a finger in A's window that is also in B's reach presses B too. (Nearby buttons used to share
+ * one window, the box round them all: its empty corners took the taps of the HUD's buttons there, START with A / B / X / Y
+ * reaching over the HUD's COMPANION on a phone held sideways - a Discord report, 1.7.0-beta.3.) The
  * windows sit over everything in the activity's window, so they let every touch through ([on] false) while anything
  * is open over the game ([TouchControlsView.inputAllowed]: a HUD panel, the QUICK MENU, the companion window...); the
  * drawn pad then takes the fingers itself, as it always did. Anything that goes wrong here (a window refused) leaves it
@@ -127,10 +130,8 @@ class TouchInputWindows(private val anchor: View, private val tracker: TouchPres
         if (token != null) anchor.getLocationInWindow(loc)
         val reserved = reservedInWindow.map { IntRect(it.left - loc[0], it.top - loc[1], it.right - loc[0], it.bottom - loc[1]) }
         val excluded = if (model?.excluded.isNullOrEmpty()) reserved else model!!.excluded + reserved
-        val raw = if (token != null && model != null) clusters(model, anchor.width, anchor.height) else emptyList()
-        val rects = if (excluded.isEmpty()) raw else excludeTouchRegions(
-            raw.map { IntRect(it.left, it.top, it.right, it.bottom) }, excluded,
-        ).map { Rect(it.left, it.top, it.right, it.bottom) }
+        val raw = if (token != null && model != null) reaches(model, anchor.width, anchor.height) else emptyList()
+        val rects = (if (excluded.isEmpty()) raw else excludeTouchRegions(raw, excluded)).map { Rect(it.left, it.top, it.right, it.bottom) }
         val on = allowed && token != null && rects.isNotEmpty() && anchor.isShown
         if (!displayChanged && token == sentToken && rects == sentRects && loc[0] == sentX && loc[1] == sentY && on == sentOn && model === sentModel && excluded == sentExcluded) return
         sentToken = token; sentRects = rects; sentX = loc[0]; sentY = loc[1]; sentOn = on; sentModel = model
@@ -179,13 +180,23 @@ class TouchInputWindows(private val anchor: View, private val tracker: TouchPres
     private fun apply(token: IBinder?, model: TouchHitModel?, rects: List<Rect>, x: Int, y: Int, on: Boolean,
                       manager: WindowManager, context: Context) {
         this.model = model
-        if (manager !== wm || token != this.token || rects != pads.map { it.rect }) {
+        if (manager !== wm || token != this.token) {
             removeAll()
             wm = manager
             this.token = token
             if (token != null) for (r in rects) add(Pad(context, Rect(r)), token, x, y, on)
         } else if (token != null) {
-            for (pad in pads) runCatching { wm.updateViewLayout(pad, params(pad.rect, token, x, y, on)) }
+            // The windows the controls have are moved, and only the difference added or removed: every window added hands
+            // the system new binders, and remaking them all whenever a reach moved (a DS battle's strip, every few frames)
+            // passed Android 15's limit, which ends the app (a bug report, 1.7.1-beta.4: Black 2 on a Xiaomi closed twice
+            // mid-battle, "EXCESSIVE BINDER OBJECTS: Too many Binders sent to SYSTEM").
+            while (pads.size > rects.size) runCatching { wm.removeViewImmediate(pads.removeAt(pads.lastIndex)) }
+            for ((i, r) in rects.withIndex()) {
+                if (i >= pads.size) { add(Pad(context, Rect(r)), token, x, y, on); continue }
+                val pad = pads[i]
+                if (pad.rect != r) { pad.rect.set(r); pad.n = 0 }
+                runCatching { wm.updateViewLayout(pad, params(pad.rect, token, x, y, on)) }
+            }
         }
         if (this.on != on) {
             this.on = on
@@ -238,40 +249,27 @@ class TouchInputWindows(private val anchor: View, private val tracker: TouchPres
         /** Whether this device can have them: not on Samsung's Android (see the class doc). */
         val supported: Boolean = !Build.MANUFACTURER.equals("samsung", ignoreCase = true)
 
-        /** The touch areas of [model]'s buttons in a [w]x[h] area: each button's reach (what [touchHits] would press
-         * there), those within [MERGE_DP] of each other in one, clipped to the area. */
-        fun clusters(model: TouchHitModel, w: Int, h: Int): List<Rect> {
+        /** Each button's reach (what [touchHits] would press there) in a [w]x[h] area, one box per button, clipped to the
+         * area. Never one box round several buttons: its empty corners would take the taps of what's under them. */
+        fun reaches(model: TouchHitModel, w: Int, h: Int): List<IntRect> {
             val p = model.placed
             val slop = 10 * p.dp
-            val reach = ArrayList<Rect>()
+            val reach = ArrayList<IntRect>()
             val fit = model.fit
             if (fit != null) {
-                for (it in fit.items) reach += Rect(it.touch.left.toInt(), it.touch.top.toInt(), it.touch.right.roundToInt(), it.touch.bottom.roundToInt())
+                for (it in fit.items) reach += IntRect(it.touch.left.toInt(), it.touch.top.toInt(), it.touch.right.roundToInt(), it.touch.bottom.roundToInt())
             } else for (item in p.items) {
                 val (rx, ry) = when (item.shape) {
                     TouchGeometry.Shape.CROSS -> item.w / 2 * 1.4f to item.w / 2 * 1.4f
                     TouchGeometry.Shape.ROUND -> (item.w / 2 * 1.25f + slop * 0.25f).let { it to it }
                     TouchGeometry.Shape.PILL -> item.w / 2 + slop to item.h / 2 + slop
                 }
-                reach += Rect((item.cx - rx).toInt(), (item.cy - ry).toInt(), (item.cx + rx).roundToInt(), (item.cy + ry).roundToInt())
+                reach += IntRect((item.cx - rx).toInt(), (item.cy - ry).toInt(), (item.cx + rx).roundToInt(), (item.cy + ry).roundToInt())
             }
-            val gap = (MERGE_DP * p.dp).roundToInt()
-            var merged = reach.toMutableList()
-            var again = true
-            while (again) {
-                again = false
-                val out = ArrayList<Rect>()
-                for (r in merged) {
-                    val near = out.firstOrNull { o -> Rect.intersects(Rect(o.left - gap, o.top - gap, o.right + gap, o.bottom + gap), r) }
-                    if (near != null) { near.union(r); again = true } else out += Rect(r)
-                }
-                merged = out
-            }
-            return merged.mapNotNull { r -> Rect(r).takeIf { it.intersect(0, 0, w, h) && it.width() > 0 && it.height() > 0 } }
-                .sortedWith(compareBy({ it.top }, { it.left }))
+            return reach.mapNotNull { r ->
+                IntRect(maxOf(r.left, 0), maxOf(r.top, 0), minOf(r.right, w), minOf(r.bottom, h)).takeIf { it.width > 0 && it.height > 0 }
+            }.distinct().sortedWith(compareBy({ it.top }, { it.left }))
         }
-
-        private const val MERGE_DP = 8f
     }
 }
 

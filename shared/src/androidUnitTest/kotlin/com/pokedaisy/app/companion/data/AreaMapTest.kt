@@ -4,7 +4,6 @@ import com.pokedaisy.app.companion.data.AreaMap.MapId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -77,20 +76,23 @@ class AreaMapTest {
         assertEquals(listOf("B4F", "B3F", "B2F", "B1F"), labels(t, r, 1, 44))             // the Rocket Hideout, from B3F
         assertEquals(listOf("1F", "2F", "3F", "4F", "5F", "RF"), labels(t, r, 10, 0))     // Celadon's department store
         assertEquals(listOf("1F", "2F", "3F", "4F", "5F", "RF", "1"), labels(t, r, 10, 6)) // ... from inside its elevator
-        assertNull(AreaMap.area(t, MapId(3, 0), r))                                       // a town: the region map
+        val town = AreaMap.area(t, MapId(3, 0), r)!!                                      // a town: its own map, one floor
+        assertTrue(town.outdoor)
+        assertEquals(listOf(MapId(3, 0)), town.floors.map { it.id })
         assertTrue(AreaMap.area(t, MapId(1, 1), r)!!.worthShowing)
     }
 
-    /** Where the AREA map's line falls ([AreaMap.Floor.large]): only places with a floor two screens across or down, or
-     * over three screens of room, get one; inside such a place a room of a screen or less opens on the region map. */
-    @Test fun `only large places get an AREA map`() {
+    /** Every building gets an AREA map ([AreaMap.Area.worthShowing]); a floor bigger than the screen opens on it, a room of
+     * a screen or less on the region map (the MAP tab opens that one on its AREA map too while an item on it is left). */
+    @Test fun `every building gets an AREA map`() {
         val r = rom(fireRed)?.read() ?: return
         val t = AREA_MAP_FIRERED_REV1
         fun worth(g: Int, n: Int) = AreaMap.area(t, MapId(g, n), r)?.worthShowing == true
-        assertFalse(worth(5, 4))      // Viridian's Pokémon Center: two floors of a screen each
-        assertFalse(worth(13, 0))     // Indigo Plateau's (25 x 18)
-        assertFalse(worth(10, 0))     // Celadon's department store: six floors, none over 19 x 16
-        assertFalse(worth(6, 0))      // Pewter's museum (28 x 11)
+        assertTrue(worth(5, 4))       // Viridian's Pokémon Center: two floors of a screen each
+        assertFalse(AreaMap.area(t, MapId(5, 4), r)!!.opensOn(MapId(5, 4)))  // ... a screen: the region map first
+        assertTrue(worth(13, 0))      // Indigo Plateau's (25 x 18)
+        assertTrue(worth(10, 0))      // Celadon's department store: six floors, none over 19 x 16
+        assertTrue(worth(6, 0))       // Pewter's museum (28 x 11)
         assertTrue(worth(11, 3))      // Fuchsia's gym, its invisible walls (15 x 23)
         val silph = AreaMap.area(t, MapId(1, 56), r)!!
         assertTrue(silph.worthShowing)
@@ -101,7 +103,7 @@ class AreaMapTest {
         assertTrue(ship.opensOn(MapId(1, 5)))     // the S.S. Anne's corridor
         assertFalse(ship.opensOn(MapId(1, 12)))   // ... a cabin: the region map
         val e = rom(emerald)?.read() ?: return
-        assertFalse(AreaMap.area(AREA_MAP_EMERALD, MapId(8, 4), e)?.worthShowing == true)  // Petalburg's Pokémon Center
+        assertTrue(AreaMap.area(AREA_MAP_EMERALD, MapId(8, 4), e)!!.worthShowing)          // Petalburg's Pokémon Center
         assertTrue(AreaMap.area(AREA_MAP_EMERALD, MapId(15, 0), e)!!.worthShowing)         // Sootopolis's ice gym (17 x 26)
     }
 
@@ -122,7 +124,9 @@ class AreaMapTest {
         assertEquals((1..6).map { "$it" }, labels(t, r, 24, 15))
         assertEquals((1..6).map { "$it" }, labels(t, r, 24, 20))
         assertEquals(MapId(24, 20), AreaMap.area(t, MapId(24, 20), r)!!.floors.last().id)
-        assertNull(AreaMap.area(t, MapId(0, 0), r))
+        val town = AreaMap.area(t, MapId(0, 0), r)!!  // a town: its own map, one floor
+        assertTrue(town.outdoor)
+        assertEquals(listOf(MapId(0, 0)), town.floors.map { it.id })
     }
 
     @Test fun `Unbound's areas`() {

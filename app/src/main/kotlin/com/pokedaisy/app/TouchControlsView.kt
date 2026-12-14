@@ -71,6 +71,8 @@ class TouchControlsView(context: Context) : FrameLayout(context) {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         if (passMisses && ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            // Hidden (a controller in use): nothing of this view's to press, so nothing it takes from what's under it.
+            if (visibility != VISIBLE) return false
             // Less the buttons stepped aside for a DS battle's menu ([covered]): they took its taps (RUN, the move cards'
             // back arrow) though they were neither drawn nor pressed.
             val p = placed?.let { pl -> covered?.let { pl.uncovering(it.left, it.top, it.right, it.bottom) } ?: pl }
@@ -114,6 +116,16 @@ class TouchControlsView(context: Context) : FrameLayout(context) {
         val p = placed ?: return emptyList()
         if (visibility != VISIBLE) return emptyList()
         return p.items.map { android.graphics.RectF(it.left, it.top, it.right, it.bottom) }
+    }
+
+    /** Where the buttons would be drawn in a [w] x [h] area (px, from its corner) while this shows: WINGS asks before
+     * the stage is laid out whether its wings have room between them ([com.pokedaisy.app.companion.ui.WingsRoom.fits]).
+     * A skin's are where it put them. Empty while hidden. */
+    fun buttonsIn(w: Float, h: Float): List<androidx.compose.ui.geometry.Rect> {
+        if (visibility != VISIBLE) return emptyList()
+        val p = if (skin != null) placed ?: return emptyList()
+            else TouchGeometry.place(style, w, h, resources.displayMetrics.density, portrait, gameAspect, !shoulders, ds = dsButtons, unavailable = unavailable)
+        return p.items.map { androidx.compose.ui.geometry.Rect(it.left, it.top, it.right, it.bottom) }
     }
 
     /** As [clearTop] / [clearBottom], for the controls across the columns [l, r) (px): a DS game's floating touch

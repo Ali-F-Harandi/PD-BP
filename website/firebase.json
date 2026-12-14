@@ -79,6 +79,11 @@
     ],
     "redirects": [
       {
+        "source": "/downloads/beta/source.json",
+        "destination": "https://dl.pokedaisy.com/altstore/beta-source.json",
+        "type": 302
+      },
+      {
         "source": "/downloads/latest/:file",
         "destination": "/dl/v1.7.0/:file",
         "type": 302
@@ -139,6 +144,13 @@
       },
       {
         "source": "/api/downloads/v1/count.json",
+        "function": {
+          "functionId": "downloads",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/kits/v1/kits.json",
         "function": {
           "functionId": "downloads",
           "region": "us-central1"

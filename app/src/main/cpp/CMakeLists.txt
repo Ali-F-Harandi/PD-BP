@@ -61,8 +61,20 @@ endif()
 # ---------------------------------------------------------------------------
 # Our JNI bridge (plus the Android-only DS files: DSperate, BananaDS loader, GLES).
 # ---------------------------------------------------------------------------
-add_library(pokedaisy SHARED pokedaisy_jni.c pokedaisy_ra.c pk_coop_lock_jni.c pk_link_jni.c pk_pc.c
+add_library(pokedaisy SHARED pokedaisy_jni.c pokedaisy_ra.c pk_coop_lock_jni.c pk_link_jni.c pk_pc.c pk_zstd_jni.c pk_gpu_clocks.c
     nds/pk_nds_dsp.cpp nds/pk_nds_bnd_load.cpp)
+# 7z patch sets (pk_7z.c): the LZMA SDK's decoder from mGBA's tree (public domain; mGBA's own copy stays off,
+# pk_api.cmake's USE_LZMA). Native, because their 384 MB dictionary doesn't fit in an app's Java heap.
+set(PK_LZMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/mgba/src/third-party/lzma")
+add_library(pk_lzma STATIC
+    ${PK_LZMA_DIR}/7zArcIn.c ${PK_LZMA_DIR}/7zBuf.c ${PK_LZMA_DIR}/7zCrc.c ${PK_LZMA_DIR}/7zCrcOpt.c
+    ${PK_LZMA_DIR}/7zDec.c ${PK_LZMA_DIR}/7zFile.c ${PK_LZMA_DIR}/7zStream.c ${PK_LZMA_DIR}/CpuArch.c
+    ${PK_LZMA_DIR}/Delta.c ${PK_LZMA_DIR}/LzmaDec.c ${PK_LZMA_DIR}/Lzma2Dec.c ${PK_LZMA_DIR}/Bra.c
+    ${PK_LZMA_DIR}/Bra86.c ${PK_LZMA_DIR}/BraIA64.c ${PK_LZMA_DIR}/Bcj2.c)
+target_include_directories(pk_lzma PUBLIC ${PK_LZMA_DIR})
+target_compile_definitions(pk_lzma PUBLIC _7ZIP_ST)
+target_compile_options(pk_lzma PRIVATE -w)
+target_sources(pokedaisy PRIVATE pk_7z.c)
 set_target_properties(pokedaisy PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 # PC fan games (pk_pc.c): a libretro host for the mkxp-z core, which is loaded from the app's files, never linked.
 # libretro.h from mGBA's tree (the API header, the same in every core).
@@ -74,8 +86,26 @@ endif()
 
 # pk_api brings mGBA with its headers and the definitions they need (pk_api.cmake);
 # pk_nds brings melonDS and the portable DS C++ (pk_nds.cmake).
+# ---------------------------------------------------------------------------
+# zstd's decoder alone (git submodule third_party/zstd, pinned to v1.5.7): the first bytes of a compressed 3DS game
+# (.zcci, Azahar's Z3DS container) for its cart header, before the 3DS core is downloaded (pk_zstd_jni.c, Z3dsFile).
+# Hidden symbols and its own xxhash names: the 3DS core carries Azahar's zstd, melonDS its own xxhash.
+# ---------------------------------------------------------------------------
+set(PK_ZSTD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/zstd/lib")
+add_library(pk_zstd_dec STATIC
+    ${PK_ZSTD_DIR}/common/debug.c ${PK_ZSTD_DIR}/common/entropy_common.c ${PK_ZSTD_DIR}/common/error_private.c
+    ${PK_ZSTD_DIR}/common/fse_decompress.c ${PK_ZSTD_DIR}/common/xxhash.c ${PK_ZSTD_DIR}/common/zstd_common.c
+    ${PK_ZSTD_DIR}/decompress/huf_decompress.c ${PK_ZSTD_DIR}/decompress/zstd_ddict.c
+    ${PK_ZSTD_DIR}/decompress/zstd_decompress.c ${PK_ZSTD_DIR}/decompress/zstd_decompress_block.c)
+target_include_directories(pk_zstd_dec PUBLIC ${PK_ZSTD_DIR})
+target_compile_definitions(pk_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1 XXH_NAMESPACE=PK_ZSTD_ ZSTD_LEGACY_SUPPORT=0
+    ZSTDLIB_VISIBLE= ZSTDERRORLIB_VISIBLE=)
+set_target_properties(pk_zstd_dec PROPERTIES C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
+
 target_link_libraries(pokedaisy
+    pk_zstd_dec
     pk_api
+    pk_lzma
     pk_nds
     pk_ra_client
     core

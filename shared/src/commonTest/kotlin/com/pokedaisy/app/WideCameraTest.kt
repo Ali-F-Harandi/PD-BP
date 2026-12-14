@@ -118,6 +118,34 @@ class WideCameraTest {
         assertEquals(6.75f, cam.run(1f, start = 5_000_000_000L, scene = WideCamera.SCENE_BATTLE_START).scale, 0.001f)
     }
 
+    @Test fun eachKindOfScreenHasItsOwnAutoZoomMode() {
+        val cam = thor()
+        cam.level = 3
+        cam.autoZoomMenu = AutoZoomMode.KEEP
+        cam.autoZoomBattle = AutoZoomMode.NO_EXPAND
+        cam.run(1.5f)
+        // A menu keeps the player's step; a battle's NO EXPAND is the game's own frame, not a wider window.
+        assertEquals(3f, cam.frame(WideCamera.SCENE_MENU, 2_000_000_000L)!!.scale, 0.001f)
+        val native = cam.frame(WideCamera.SCENE_BATTLE_START, 2_100_000_000L)!!
+        assertEquals(240, native.w)
+        assertEquals(160, native.h)
+        assertEquals(6.75f, native.scale, 0.001f)
+        // Centred on the view, where 1x puts the frame: (1920 - 240 * 6.75) / 2 = 150 px each side, flush top and bottom.
+        assertEquals(150f, native.offX, 0.001f)
+        assertEquals(0f, native.offY, 0.001f)
+        // A field returns to the player's step.
+        assertEquals(3f, cam.run(1.5f, start = 3_000_000_000L).scale, 0.001f)
+    }
+
+    @Test fun aBattleMenuFollowsTheMenuRow() {
+        val cam = thor()
+        cam.level = 3
+        cam.autoZoomMenu = AutoZoomMode.KEEP
+        cam.run(1.5f)
+        // A party / bag screen in a battle is a menu, not the battle's own row.
+        assertEquals(3f, cam.frame(WideCamera.SCENE_OFF, 2_000_000_000L, inBattle = true, inMenu = true)!!.scale, 0.001f)
+    }
+
     @Test fun aPictureOverTheFieldHoldsTheZoomEitherWay() {
         val cam = thor()
         cam.level = 3

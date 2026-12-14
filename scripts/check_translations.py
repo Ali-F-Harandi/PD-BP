@@ -3,11 +3,14 @@
 
 Every tr("...") / tk("...") literal in app and common Kotlin sources must be a key in
 one of companion/i18n/Tr*.kt, with all eight translations non-empty and the
-same {0}-style placeholders as the English. Keys must be plain literals: an
-interpolated "$x" key can't be looked up. Also lists table entries nothing uses
-(-v). TranslationsTest runs the same check on the JVM. Usage:
+same {0}-style placeholders as the English. Simplified Chinese (zh) is optional:
+an entry without it shows the English there, but one that has it must be
+non-empty with the right placeholders; --zh lists the entries without it. Keys
+must be plain literals: an interpolated "$x" key can't be looked up. Also lists
+table entries nothing uses (-v). TranslationsTest runs the same check on the JVM.
+Usage:
 
-    python3 scripts/check_translations.py [-v] [files...]
+    python3 scripts/check_translations.py [-v] [--zh] [files...]
 """
 import re
 import sys
@@ -22,8 +25,10 @@ CALL = re.compile(r'\bt[rk]\(\s*' + STR)
 ENTRY = re.compile(
     STR + r'\s+to\s+Tr\(\s*ja\s*=\s*' + STR + r'\s*,\s*fr\s*=\s*' + STR + r'\s*,\s*de\s*=\s*' + STR
     + r'\s*,\s*it\s*=\s*' + STR + r'\s*,\s*es\s*=\s*' + STR
-    + r'\s*,\s*br\s*=\s*' + STR + r'\s*,\s*pt\s*=\s*' + STR + r'\s*,\s*ko\s*=\s*' + STR + r'\s*,?\s*\)'
+    + r'\s*,\s*br\s*=\s*' + STR + r'\s*,\s*pt\s*=\s*' + STR + r'\s*,\s*ko\s*=\s*' + STR
+    + r'(?:\s*,\s*zh\s*=\s*' + STR + r')?\s*,?\s*\)'
 )
+LANGS = ("ja", "fr", "de", "it", "es", "br", "pt", "ko", "zh")
 PH = re.compile(r'\{\d+\}')
 # String literals first, so a "*/*" or "//" inside one isn't taken for a comment.
 TOKEN = re.compile(r'"(?:[^"\\\n]|\\.)*"|/\*.*?\*/|//[^\n]*', re.S)
@@ -46,7 +51,8 @@ def tables():
 
 def main():
     verbose = "-v" in sys.argv
-    only = [Path(a).resolve() for a in sys.argv[1:] if a != "-v"]
+    list_zh = "--zh" in sys.argv
+    only = [Path(a).resolve() for a in sys.argv[1:] if a not in ("-v", "--zh")]
     table, dupes = tables()
     used, errors = set(), list(dupes)
     for f in sorted(f for directory in [SRC, *COMMON] for f in directory.rglob("*.kt")):
@@ -65,7 +71,9 @@ def main():
                 errors.append(f"{where}: no translation for {key!r}")
     for key, (fname, langs) in table.items():
         want = sorted(PH.findall(key))
-        for lang, s in zip(("ja", "fr", "de", "it", "es", "br", "pt", "ko"), langs):
+        for lang, s in zip(LANGS, langs):
+            if s is None:  # zh, the only optional one: the English shows
+                continue
             if not s.strip():
                 errors.append(f"{fname}: {key!r} has an empty {lang}")
             elif sorted(PH.findall(s)) != want:
@@ -75,7 +83,11 @@ def main():
     if verbose:
         for key in sorted(set(table) - used):
             print(f"unused: {key!r} ({table[key][0]})")
-    print(f"{len(table)} entries, {len(used)} keys used, {len(errors)} problems")
+    no_zh = [key for key, (_, langs) in table.items() if langs[-1] is None]
+    if list_zh:
+        for key in no_zh:
+            print(f"no zh: {key!r} ({table[key][0]})")
+    print(f"{len(table)} entries, {len(used)} keys used, {len(table) - len(no_zh)} with zh, {len(errors)} problems")
     sys.exit(1 if errors else 0)
 
 

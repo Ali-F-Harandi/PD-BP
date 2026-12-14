@@ -20,6 +20,8 @@ interface CoopLinkEngine {
     fun state(): Int
     /** The blocks the bridge last refused as malformed (pk_coop_link_bad_blocks' records), for the log of a STATE_ERROR; null = none or unknown. */
     fun badBlocks(): ByteArray? = null
+    /** The bridge's position as one line for the log (counters, seqs, what the game holds); empty = unknown. */
+    fun diag(): String = ""
     /** Ends the link battle: [blackout] = a story battle's loss for this game, else the battle just stops. */
     fun leave(blackout: Boolean)
     /** The 16-byte result, null until the game is back on its field with everything paid. */
@@ -104,6 +106,22 @@ class CoopLinkBattle(
         const val SETTLE_FRAMES = 1800
         /** Once the result is ready, the last blocks still queued get this many frames to leave (the other game ends by them). */
         const val FLUSH_FRAMES = 300
+        /**
+         * The most frames a block is held after the previous one to keep the sender's spacing. A cable hands each block over on the frame it
+         * was sent; the game's link code counts on that (a controller that waits a few frames was left half-run when the other side's "done"
+         * came bunched right after its command). Longer gaps are the sender waiting for this side, whose frames say nothing about this game's.
+         */
+        const val PACE_MAX_FRAMES = 60
+        /** Blocks per direction kept for the log's trace. */
+        const val TRACE_MAX = 40
+        /** A head block refused this many frames running gets its bytes and the bridge's position in the log (once). */
+        const val STUCK_LOG_FRAMES = 120
+        /** A running battle whose blocks stop (none sent, given or heard) this long gets its position logged, then again every [STALL_REPEAT_MS], [STALL_LOGS] times. */
+        const val STALL_MS = 5_000L
+        const val STALL_REPEAT_MS = 10_000L
+        const val STALL_LOGS = 6
+        /** While the result is waited for on the field, the bridge's position is logged this often (the end's steps say which one waits). */
+        const val END_LOG_FRAMES = 600
     }
 
     var log: (String) -> Unit = {}
@@ -115,8 +133,15 @@ class CoopLinkBattle(
     private var inboxBytes = 0
     /** The battle id whose blocks are kept although this game has not started yet (the other player began first). */
     @Volatile private var expected = 0
-    private val outbox = ArrayDeque<ByteArray>()
-    private val ready = ArrayDeque<ByteArray>()
+    /** A block and the battle frame it left this game on / left the other game on. */
+    private class Framed(val bytes: ByteArray, val frame: Int)
+    private val outbox = ArrayDeque<Framed>()
+    private val ready = ArrayDeque<Framed>()
+    /** This side's battle frames, counted by [afterFrame]; and where the last block given to the game stood (this frame, its sender's). */
+    private var frame = 0
+    private var givenAt = 0
+    private var givenSenderFrame = 0
+    private var givenAny = false
     private var battleId = 0
     private var story = false
     private var lastSeq = -1
@@ -124,9 +149,22 @@ class CoopLinkBattle(
     private var downAt: Long? = null
     private var endedSeen = false
     private var endFrames = 0
+    private var endWaitFrames = 0
     private var settleFrames = 0
     private var flushFrames = 0
     private var reported = false
+    // the log's evidence: the first TRACE_MAX blocks each way (kind/seq/size), once per battle
+    private val sentTrace = StringBuilder(); private var sentN = 0
+    private val gotTrace = StringBuilder(); private var gotN = 0
+    private val heardTrace = StringBuilder(); private var heardN = 0
+    private var traceLogged = false
+    private var stuckLogged = false
+    // the stall watch: running totals and the wall time of the last block each way (a battle that stands still logs where it stands)
+    private var totalSent = 0; private var totalGiven = 0
+    @Volatile private var totalHeard = 0
+    private var lastMoveAt = 0L; private var stallLogs = 0; private var stallLoggedAt = 0L; private var marked = 0
+    private var lastSentKind = -1; private var lastSentSeq = -1; private var lastGivenKind = -1; private var lastGivenSeq = -1
+    @Volatile private var lastHeardSeq = -1; @Volatile private var lastHeardKind = -1
     /** Blocks the game refused after its battle ended (the other player's trailing "done"): dropped, counted. */
     var dropped = 0
         private set
@@ -151,6 +189,7 @@ class CoopLinkBattle(
     fun start(battleId: Int, story: Boolean, start: () -> Int): Int {
         require(battleId != 0)
         if (active || pumping) return 0   // one link battle at a time: a second start is refused, the running one untouched
+        if (expected == 0) synchronized(inboxLock) { heardTrace.setLength(0); heardN = 0 }
         reset()
         val r = start()
         if (r != 1) return r
@@ -159,12 +198,19 @@ class CoopLinkBattle(
     }
 
     /** A join is on its way: the other player's blocks for [battleId] are kept until [start] (it may begin first). */
-    fun expect(battleId: Int) = synchronized(inboxLock) { inbox.clear(); inboxBytes = 0; expected = battleId }
+    fun expect(battleId: Int) = synchronized(inboxLock) {
+        if (expected == battleId) return@synchronized   // already kept for this battle (the host asks at its offer, again at its install): what came meanwhile stays
+        inbox.clear(); inboxBytes = 0; expected = battleId; heardTrace.setLength(0); heardN = 0
+    }
 
     /** The join fell through: nothing more is kept. */
     fun forget() = synchronized(inboxLock) { expected = 0; inbox.clear(); inboxBytes = 0 }
 
     fun onMessage(m: CoopBattleMsg) = synchronized(inboxLock) {
+        if (m is CoopBattleMsg.LinkBlock) {
+            totalHeard++; lastHeardSeq = m.seq; lastHeardKind = (m.bytes.getOrNull(0)?.toInt() ?: 0) and 0xFF
+            if (heardN < TRACE_MAX) { heardN++; heardTrace.append(' ').append((m.bytes.getOrNull(0)?.toInt() ?: 0) and 0xFF).append('/').append(m.seq).append('/').append(m.bytes.size - 4).append(if (active) "" else "(idle)") }
+        }
         if (!active && !(m is CoopBattleMsg.LinkBlock && expected != 0 && m.battleId == expected)) return@synchronized
         val size = if (m is CoopBattleMsg.LinkBlock) m.bytes.size else 0
         // a flood is dropped (by count and by bytes): the game's refusals end the battle loudly anyway
@@ -187,10 +233,11 @@ class CoopLinkBattle(
     }
 
     /** The other side could not start its half (it said so): this game leaves at once, there is no drop wait and nothing is sent back. */
-    fun abandon() { if (active) finish(blackout = false) }
+    fun abandon() { if (active) { exitEvidence("the other side cancelled (ENGINE)"); finish(blackout = false) } }
 
     fun afterFrame() {
         if (!pumping) return
+        frame++
         // The state call first, every frame, active or not: the bridge's end steps and a left battle's tidy-up ride it.
         val st = engine.state()
         drainInbox()
@@ -200,15 +247,14 @@ class CoopLinkBattle(
             return
         }
         if (st == CoopLinkEngine.STATE_ERROR) {
-            badBlocksLog(engine.badBlocks()).forEach { log("link battle: refused block $it") }
-            return failLoud("the bridge reports the two games out of step")
+            return failLoud("the bridge reports the two games out of step")   // its refused blocks are in exitEvidence's lines
         }
-        if (st == CoopLinkEngine.STATE_ENDED && !endedSeen) { endedSeen = true; endFrames = 0; flushFrames = 0; ui.clear() }
+        if (st == CoopLinkEngine.STATE_ENDED && !endedSeen) { endedSeen = true; endFrames = 0; endWaitFrames = 0; flushFrames = 0; ui.clear() }
         while (true) {
             // Everything the game made since last frame goes out, in order.
             val b = engine.take() ?: break
             if (outbox.size >= MAX_OUTBOX) return failLoud("outbox full")
-            outbox.addLast(b)
+            outbox.addLast(Framed(b, frame))
         }
         flushOutbox()
         if (!giveReady()) return failLoud("the game refused a block $MAX_REFUSALS frames running")
@@ -222,7 +268,22 @@ class CoopLinkBattle(
             finish(blackout = story)
             return
         }
+        watchStall()
         if (endedSeen) waitForResult()
+    }
+
+    /** Evidence for a battle that stands still: no block sent, given or heard for [STALL_MS] while the link is up (wall time, so fast-forward doesn't change it). */
+    private fun watchStall() {
+        val now = clock()
+        val seen = totalSent + totalGiven + totalHeard
+        if (seen != marked || lastMoveAt == 0L) { marked = seen; lastMoveAt = now; stallLogs = 0; return }
+        if (endedSeen || downAt != null || stallLogs >= STALL_LOGS) return
+        val idle = now - lastMoveAt
+        if (idle < STALL_MS || (stallLogs > 0 && now - stallLoggedAt < STALL_REPEAT_MS)) return
+        stallLogs++; stallLoggedAt = now
+        log("link battle: no block for ${idle / 1000} s ($stallLogs): sent $totalSent (last $lastSentKind/$lastSentSeq), given $totalGiven (last $lastGivenKind/$lastGivenSeq), " +
+            "heard $totalHeard (last $lastHeardKind/$lastHeardSeq), lastSeq $lastSeq, ready ${ready.size}, outbox ${outbox.size}, connected ${channel.connected}; bridge ${engine.diag()}")
+        badBlocksLog(engine.badBlocks()).forEach { log("link battle: refused block $it") }
     }
 
     /** The bridge said ENDED: the game's own end runs (field, prize, flags, evolutions); the result shows once it is all through. */
@@ -232,9 +293,10 @@ class CoopLinkBattle(
             // The game may still be in its own end (an evolution scene, a learn-a-move prompt, a save prompt: it waits for the player
             // for as long as it takes), so the hooks stay in and nothing is counted until it stands on its field. Only a game that is
             // back on the field with no result for RESULT_FRAMES is stuck: a leave (no-op once ended) and then the bridge goes.
+            if (++endWaitFrames % END_LOG_FRAMES == 0) log("link battle: no result yet ($endWaitFrames frames since the end, settled ${engine.settled()}); bridge ${engine.diag()}")
             if (!engine.settled()) { endFrames = 0; return }
             if (++endFrames >= RESULT_FRAMES) {
-                log("link battle: on the field with no result after $RESULT_FRAMES frames")
+                log("link battle: on the field with no result after $RESULT_FRAMES frames; bridge ${engine.diag()}")
                 tell(CoopCancel.ENGINE)
                 engine.leave(false)
                 report(null, left = true)
@@ -271,16 +333,19 @@ class CoopLinkBattle(
         if (!CoopBattleWire.validLinkBlock(m.bytes) || (m.bytes[1].toInt() and 0xFF) != m.seq) return
         if (lastSeq >= 0 && ((m.seq - lastSeq) and 0xFF).let { it == 0 || it > 127 }) return   // seen already or older
         lastSeq = m.seq
-        ready.addLast(m.bytes)
+        ready.addLast(Framed(m.bytes, m.frame))
     }
 
     private fun flushOutbox() {
         if (downAt != null || !channel.connected) return
         while (outbox.isNotEmpty()) {
-            val b = outbox.first()
+            val o = outbox.first()
+            val b = o.bytes
             val seq = b[1].toInt() and 0xFF
-            val (type, payload) = CoopBattleWire.encode(CoopBattleMsg.LinkBlock(battleId, seq, b))
+            val (type, payload) = CoopBattleWire.encode(CoopBattleMsg.LinkBlock(battleId, seq, b, o.frame))
             if (!channel.send(type, payload)) return
+            totalSent++; lastSentKind = b[0].toInt() and 0xFF; lastSentSeq = seq
+            if (sentN < TRACE_MAX) { sentN++; sentTrace.append(' ').append(b[0].toInt() and 0xFF).append('/').append(seq).append('/').append(b.size - 4) }
             outbox.removeFirst()
         }
     }
@@ -288,17 +353,35 @@ class CoopLinkBattle(
     /**
      * False = the game refused the head block too long. A block refused before the game's battle was running is retried (the other
      * player started first); one refused after its end is dropped, not retried (the other player's trailing "done" reaches a game that
-     * has already ended: nothing in it waits for that block).
+     * has already ended: nothing in it waits for that block). A block not due yet ([due]) waits without counting as a refusal.
      */
     private fun giveReady(): Boolean {
         while (ready.isNotEmpty()) {
-            if (engine.give(ready.first())) { if (refusals > 0) retried++; ready.removeFirst(); refusals = 0 }
+            val head = ready.first()
+            if (!endedSeen && !due(head)) return true
+            if (engine.give(head.bytes)) {
+                val h = head.bytes
+                totalGiven++; lastGivenKind = h[0].toInt() and 0xFF; lastGivenSeq = h[1].toInt() and 0xFF
+                if (gotN < TRACE_MAX) { gotN++; gotTrace.append(' ').append(h[0].toInt() and 0xFF).append('/').append(h[1].toInt() and 0xFF).append('/').append(h.size - 4) }
+                givenAny = true; givenAt = frame; givenSenderFrame = head.frame
+                if (refusals > 0) retried++; ready.removeFirst(); refusals = 0; stuckLogged = false
+            }
             else if (endedSeen) {
                 ready.removeFirst(); dropped++; refusals = 0
                 log("link battle: a block came after the end and was dropped ($dropped)")
-            } else return ++refusals < MAX_REFUSALS
+            } else {
+                if (++refusals == STUCK_LOG_FRAMES && !stuckLogged) { stuckLogged = true; logStuck() }
+                return refusals < MAX_REFUSALS
+            }
         }
         return true
+    }
+
+    /** [b] may go to the game: at least as many of this game's frames after the last block given as its sender's frames apart (capped). */
+    private fun due(b: Framed): Boolean {
+        if (!givenAny) return true
+        val gap = (b.frame - givenSenderFrame).coerceIn(0, PACE_MAX_FRAMES)
+        return frame - givenAt >= gap
     }
 
     /** pk_coop_link_bad_blocks' records as log lines: the check (a source line of pk_coop_link.c), give / take, kind, size, the bytes in hex. */
@@ -316,8 +399,30 @@ class CoopLinkBattle(
         return out
     }
 
+    /** What the head block was refused as, the bridge's position and the refused blocks: the lines that say why a battle stood still. */
+    private fun logStuck() {
+        val h = ready.firstOrNull()?.bytes
+        log("link battle: head block refused $STUCK_LOG_FRAMES frames: kind=${h?.getOrNull(0)?.toInt()?.and(0xFF)} seq=${h?.getOrNull(1)?.toInt()?.and(0xFF)} size=${h?.size} bytes=${h?.take(64)?.joinToString("") { (it.toInt() and 0xFF).hex(2) }} queued=${ready.size} out=${outbox.size}")
+        log("link battle: bridge ${engine.diag()}")
+        badBlocksLog(engine.badBlocks()).forEach { log("link battle: refused block $it") }
+    }
+
+    /** Every exit of a running battle logs where it stood (the bridge's position, the refused blocks, the first blocks each way), once. */
+    private fun exitEvidence(why: String) {
+        log("link battle exit: $why; bridge ${engine.diag()}; refusals $refusals; ready ${ready.size}; outbox ${outbox.size}")
+        badBlocksLog(engine.badBlocks()).forEach { log("link battle: refused block $it") }
+        if (!traceLogged) {
+            traceLogged = true
+            log("link battle: first $sentN blocks sent (kind/seq/size):$sentTrace")
+            log("link battle: first $gotN blocks given (kind/seq/size):$gotTrace")
+            val heard = synchronized(inboxLock) { "first $heardN blocks heard from the link (kind/seq/size):$heardTrace" }
+            log("link battle: $heard; lastSeq $lastSeq")
+        }
+    }
+
     private fun failLoud(why: String) {
         log("link battle ended: $why")
+        exitEvidence(why)
         ui.notice(CoopNotices.UNDONE)
         tell(CoopCancel.ENGINE)   // the other game must not wait for blocks of a game that left
         finish(blackout = false)
@@ -351,7 +456,9 @@ class CoopLinkBattle(
     }
 
     private fun reset() {
-        outbox.clear(); ready.clear()
+        outbox.clear(); ready.clear(); frame = 0; givenAt = 0; givenSenderFrame = 0; givenAny = false
+        sentTrace.setLength(0); gotTrace.setLength(0); sentN = 0; gotN = 0; traceLogged = false; stuckLogged = false
+        totalSent = 0; totalGiven = 0; totalHeard = 0; lastMoveAt = 0L; stallLogs = 0; marked = 0
         lastSeq = -1; refusals = 0; downAt = null; endedSeen = false; endFrames = 0; settleFrames = 0; flushFrames = 0
         reported = false; active = false; pumping = false; cancelled = false; dropped = 0; retried = 0
     }

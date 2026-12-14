@@ -162,6 +162,8 @@ const char* pd_save_move(struct pd_save* s, int box, int slot, int toBox, int to
 // The PC's MOVE between any two places: a party place past its last Pokémon adds to the party; the PC's refusals (mail,
 // the last Pokémon able to battle, a full party).
 const char* pd_save_move_at(struct pd_save* s, int from, int to);
+// Takes the Pokémon at [at] out (a party place moves the rest up; a box place zeroes it).
+const char* pd_save_take_out_at(struct pd_save* s, int at);
 bool pd_save_set_money(struct pd_save* s, long amount);
 bool pd_save_set_coins(struct pd_save* s, int amount);
 
@@ -276,7 +278,9 @@ extern const char* const pd_save_ability_names[];
 extern const int pd_save_ability_names_count;
 extern const uint16_t pd_save_pre_evolution[PD_SAVE_SPECIES];
 extern const uint16_t pd_save_tmhm_moves[PD_SAVE_TMHM];
+extern const uint8_t pd_save_move_accuracy[PD_SAVE_LAST_MOVE + 1];
 extern const uint8_t pd_save_move_pp[PD_SAVE_LAST_MOVE + 1];
+extern const int8_t pd_save_move_priority[PD_SAVE_LAST_MOVE + 1];
 // Per pd_save_kind: what that game family may hold (the app's Gen3Legal).
 struct pd_save_legal {
     const uint16_t (*bag)[2]; // (item, pocket 1 items / 2 balls / 3 TMs & HMs / 4 berries); key items never listed

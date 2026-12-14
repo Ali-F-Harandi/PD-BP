@@ -31,4 +31,5 @@ object RomIdentity {
     fun raConsole(rom: File) = reader(rom).raConsole()
     fun ndsRaHash(rom: File) = reader(rom).ndsRaHash()
     fun ndsSecureAreaEncrypted(rom: File) = reader(rom).ndsSecureAreaEncrypted()
+    fun ndsCutShort(rom: File) = reader(rom).ndsCutShort()
 }

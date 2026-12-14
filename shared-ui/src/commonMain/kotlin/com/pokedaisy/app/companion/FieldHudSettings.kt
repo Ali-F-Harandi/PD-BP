@@ -18,6 +18,14 @@ enum class FieldHudLayout(val label: String) {
 
     /** One bar along the bottom (party, balls, buttons), the minimap top-right. */
     DOCK(tk("DOCK")),
+
+    /**
+     * The game a size smaller in the middle (its own shape, EXPAND steps aside) and the black bars round it filled: the
+     * party down the left wing, the map, this area's wild kinds and the buttons down the right (a battle's matchup in a
+     * battle), a bar above and below. Up in battles and menus too, not only on the field (ui.WingsRoom, FieldHudWings.kt).
+     * After the desktop host's WINGS view (a contributor's fork, 2026-11).
+     */
+    WINGS(tk("WINGS")),
 }
 
 /** How the HUD's windows are drawn. */

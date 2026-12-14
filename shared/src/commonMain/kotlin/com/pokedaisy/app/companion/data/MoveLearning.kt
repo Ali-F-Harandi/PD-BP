@@ -15,9 +15,9 @@ data class TmLearner(val index: Int, val fit: TmFit, val advice: MoveAdvice?)
  * can learn ([options], the summary's CAN LEARN page), and who a TM suits ([learners], the ITEMS
  * tab). Reads the ROM (learnsets, gTMHMMoves, the TM compatibility bits), so - like [DexDetails] -
  * it runs on Compose's IO dispatcher and keeps what it worked out for the UI to start from.
- * The advice is for the original games only ([movesAreVanilla]: their TM items are 289..346, their moves' effects known);
- * the DS games ([Gen4DexTables], their learnsets and machines from the cart) and the Game Boy ones ([GbLearnsets]) get the
- * list alone ([advises] false).
+ * The advice is for the original games ([movesAreVanilla]: their TM items are 289..346, their moves' effects known) and
+ * the retail DS carts ([Gen4DexTables], their learnsets and machines from the cart, their moves' numbers from its move
+ * records: [DsMoveStats]); the DS hacks and the Game Boy games ([GbLearnsets]) get the list alone ([advises] false).
  */
 object MoveLearning {
     /** Upcoming level-up moves listed, at most. */
@@ -30,11 +30,12 @@ object MoveLearning {
     fun available(t: PokedexTables?, g: GuideTables?): Boolean =
         t != null && (t.gen4 != null || GbLearnsets.available(t) || movesAreVanilla && (hasLearnsets(t, g) || DexDetails.hasTeachable(t)))
 
-    /** Whether its options carry a verdict: the advisor knows only the original games' moves ([moveStats]). */
-    val advises: Boolean get() = movesAreVanilla
+    /** Whether its options carry a verdict: the original games' moves ([moveStats]), or a retail DS cart's from its own
+     * move records ([DsMoveStats]; a hack's are its own). */
+    val advises: Boolean get() = movesAreVanilla || DsMoveStats.known()
 
-    /** No verdict: a DS game's options ([advises] false), never drawn. */
-    private fun noAdvice(move: Int) = MoveAdvice(move, Verdict.LEARN, 0, emptyList(), 0f)
+    /** No verdict (a DS hack, a Game Boy game, a DS cart whose move stats didn't load): nothing drawn. */
+    private fun noAdvice(move: Int) = MoveAdvice(move, Verdict.UNSURE, 0, emptyList(), 0f)
 
     /** A DS or Game Boy bag's TMs / HMs it can learn, in machine order. */
     private fun dsMachines(t: PokedexTables, g: GuideTables?, mon: MonView, bag: List<ItemView>, known: Collection<Int>): List<LearnOption> {
@@ -67,20 +68,48 @@ object MoveLearning {
     private const val DS_HM01 = 420
     private const val GEN5_TM93 = 618
 
-    fun isTm(itemId: Int): Boolean = movesAreVanilla && itemId in VANILLA_ITEM_TM01..VANILLA_ITEM_HM08
+    /** A DS machine item [itemId]'s place in [t]'s list (TMs, then HMs); null = not one. */
+    private fun dsMachine(t: Gen4DexTables, itemId: Int): Int? = when {
+        itemId in DS_TM01 until DS_HM01 -> itemId - DS_TM01
+        t.gen5 && itemId in GEN5_TM93 until GEN5_TM93 + (t.tmCount - 92) -> 92 + itemId - GEN5_TM93
+        itemId in DS_HM01 until DS_HM01 + (t.moves.size - t.tmCount) -> t.tmCount + itemId - DS_HM01
+        else -> null
+    }
+
+    /** The item id of [t]'s machine number [i] (the reverse of [dsMachine]). */
+    private fun dsMachineItem(t: Gen4DexTables, i: Int): Int = when {
+        i < 92 -> DS_TM01 + i
+        i < t.tmCount -> GEN5_TM93 + i - 92
+        else -> DS_HM01 + i - t.tmCount
+    }
+
+    /** A TM / HM item the advice can teach: the original games', or a retail DS cart's ([DsMoveStats]). */
+    fun isTm(itemId: Int): Boolean = if (activeGame.isDsGame) DsMoveStats.known() &&
+        (itemId in DS_TM01 until DS_HM01 + (if (activeGame.isGen5) 6 else 8) || activeGame.isGen5 && itemId in GEN5_TM93 until GEN5_TM93 + 3)
+        else movesAreVanilla && itemId in VANILLA_ITEM_TM01..VANILLA_ITEM_HM08
 
     /** "TM06" / "HM01" for a TM item. */
     fun tmLabel(itemId: Int): String {
+        if (activeGame.isDsGame) return when {
+            itemId >= GEN5_TM93 -> "TM" + (93 + itemId - GEN5_TM93)
+            itemId >= DS_HM01 -> "HM" + (1 + itemId - DS_HM01).pad(2)
+            else -> "TM" + (1 + itemId - DS_TM01).pad(2)
+        }
         val i = itemId - VANILLA_ITEM_TM01
         return if (i < 50) "TM${(i + 1).pad(2)}" else "HM${(i - 49).pad(2)}"
     }
 
     /** The move TM / HM item [itemId] teaches; null = not a TM or the table isn't read. */
-    fun tmMove(t: PokedexTables, itemId: Int): Int? =
-        if (!isTm(itemId)) null else DexDetails.tmhmMoves(t)?.getOrNull(itemId - VANILLA_ITEM_TM01)?.takeIf { it > 0 }
+    fun tmMove(t: PokedexTables, itemId: Int): Int? = if (!isTm(itemId)) null
+        else t.gen4?.let { d -> dsMachine(d, itemId)?.let { d.moves.getOrNull(it) }?.takeIf { it > 0 } }
+            ?: DexDetails.tmhmMoves(t)?.getOrNull(itemId - VANILLA_ITEM_TM01)?.takeIf { it > 0 && t.gen4 == null }
 
     /** Every TM / HM item's move name ("TOXIC" for TM06), for the bag's rows; empty where the TMs aren't read. */
     fun tmMoveNames(t: PokedexTables): Map<Int, String> {
+        t.gen4?.let { d ->
+            if (!DsMoveStats.known()) return emptyMap()
+            return d.moves.withIndex().filter { it.value > 0 }.associate { (i, move) -> dsMachineItem(d, i) to lookupMove(move).name }
+        }
         if (!movesAreVanilla) return emptyMap()
         val moves = DexDetails.tmhmMoves(t) ?: return emptyMap()
         return moves.withIndex().filter { it.value > 0 }.associate { (i, move) -> VANILLA_ITEM_TM01 + i to lookupMove(move).name }
@@ -94,7 +123,8 @@ object MoveLearning {
         moves = mon.moves.map { it.id }.filter { it > 0 },
     )
 
-    private fun hmMoves(t: PokedexTables): Set<Int> = DexDetails.tmhmMoves(t)?.drop(50)?.toSet() ?: VANILLA_HM_MOVES
+    private fun hmMoves(t: PokedexTables): Set<Int> = t.gen4?.let { it.moves.drop(it.tmCount).toSet() }
+        ?: DexDetails.tmhmMoves(t)?.drop(50)?.toSet() ?: VANILLA_HM_MOVES
 
     private fun optionsKey(t: PokedexTables, g: GuideTables?, mon: MonView, bag: List<ItemView>): List<Any?> =
         listOf(t, g, activeGame, mon.species, mon.level, mon.moves.map { it.id }, mon.stats?.stats, bag.map { it.itemId }.filter(::isTm).sorted(), if (advises) null else bag.mapNotNull { machineLabel(t, it.itemId) }.sorted())
@@ -103,8 +133,10 @@ object MoveLearning {
         optionsCache[optionsKey(t, g, mon, bag)]
 
     /** The verdict on learning [move] for [mon], with this game's HMs unforgettable (the game's own pending move). */
-    fun advise(t: PokedexTables, mon: MonView, move: Int): MoveAdvice =
-        MoveAdvisor.advise(adviceMon(mon), move, hmMoves(t))
+    fun advise(t: PokedexTables, mon: MonView, move: Int): MoveAdvice {
+        DsMoveStats.load()
+        return MoveAdvisor.advise(adviceMon(mon), move, hmMoves(t))
+    }
 
     /**
      * [mon]'s next few level-up moves it doesn't know (its own level's too: that's the move the game is asking about while
@@ -115,11 +147,13 @@ object MoveLearning {
         val key = optionsKey(t, g, mon, bag)
         optionsCache[key]?.let { return it }
         if (mon.isEgg || mon.species <= 0 || !available(t, g)) return emptyList()
-        if (!advises) {
+        // A DS cart's move stats from its extracted records (IO, here): without them, the list alone.
+        if (!advises || activeGame.isDsGame && !DsMoveStats.load()) {
             val known = mon.moves.map { it.id }.filter { it > 0 }
             val levelUps = upcoming(DexDetails.levelUp(t, g, mon.species).orEmpty(), mon.level, known)
                 .map { LearnOption(it.move, it.level, "", noAdvice(it.move)) }
-            return (levelUps + dsMachines(t, g, mon, bag, known)).also { if (optionsCache.size > 64) optionsCache.clear(); optionsCache[key] = it }
+            // Not kept while a DS cart's stats are still to come (its art being extracted): the next look has the verdicts.
+            return (levelUps + dsMachines(t, g, mon, bag, known)).also { if (!advises) { if (optionsCache.size > 64) optionsCache.clear(); optionsCache[key] = it } }
         }
         val am = adviceMon(mon)
         val hms = hmMoves(t)
@@ -148,6 +182,7 @@ object MoveLearning {
     fun learners(t: PokedexTables, g: GuideTables?, party: List<MonView>, itemId: Int): List<TmLearner>? {
         val key = learnersKey(t, g, party, itemId)
         learnersCache[key]?.let { return it }
+        if (t.gen4 != null && !DsMoveStats.load()) return null
         val move = tmMove(t, itemId) ?: return null
         val hms = hmMoves(t)
         return party.mapIndexed { i, mon ->
@@ -163,6 +198,6 @@ object MoveLearning {
 
     /** The party member a TM suits best: the biggest gain among those it's worth teaching. */
     fun best(learners: List<TmLearner>): Int? = learners
-        .filter { it.advice != null && it.advice.verdict != Verdict.SKIP }
+        .filter { it.advice != null && it.advice.verdict != Verdict.SKIP && it.advice.verdict != Verdict.UNSURE }
         .maxByOrNull { it.advice!!.gain }?.index
 }

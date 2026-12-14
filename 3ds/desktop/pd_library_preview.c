@@ -15,6 +15,7 @@
 #include "../core/pd_canvas.h"
 #include "../core/pd_game.h"
 #include "../core/pd_library.h"
+#include "../core/pd_library_internal.h"
 #include "../core/pd_save.h"
 #include "../core/pd_settings.h"
 #include "../core/pd_snapshot.h"
@@ -44,7 +45,16 @@ static const char* const REAL[][2] = {
     { "monomyth.gba", "Pokemon Monomyth (v1.0).gba" },
 };
 
+// PD_DS_ROM / PD_DS_SAVE / PD_DS_OUT: a DS cart and its save, read in place, and where the DS page's PNGs go (they hold the
+// cart's art and the save, so keep it outside the repo). dsMode: 0 as is, 1 no save, 2 a save that won't read, 3 no cart art.
+#define DS_FILE "Pokemon - HeartGold Version (USA).nds"
+static int dsMode;
+
 static void rom_path(const char* file, char* out, size_t len) {
+    if (!strcmp(file, DS_FILE) && getenv("PD_DS_ROM")) {
+        snprintf(out, len, "%s", getenv("PD_DS_ROM"));
+        return;
+    }
     const char* real = file;
     for (size_t i = 0; i < sizeof REAL / sizeof REAL[0]; i++)
         if (!strcmp(REAL[i][0], file)) real = REAL[i][1];
@@ -55,6 +65,7 @@ static long read_rom(void* ctx, const char* file, long offset, void* buf, long l
     (void) ctx;
     char path[1024];
     rom_path(file, path, sizeof path);
+    if (dsMode == 3 && !strcmp(file, DS_FILE) && offset >= 0x10) return 0;
     FILE* f = fopen(path, "rb");
     if (!f) return -1;
     fseek(f, offset, SEEK_SET);
@@ -79,6 +90,21 @@ static long read_save(void* ctx, const char* file, uint8_t* buf, long max) {
         return n;
     }
     return -1;
+}
+
+static long read_ds_save(void* ctx, const char* file, uint8_t* buf, long max) {
+    (void) ctx;
+    (void) file;
+    if (dsMode == 1 || !getenv("PD_DS_SAVE")) return -1;
+    if (dsMode == 2) {
+        memset(buf, 0x5A, 4096);
+        return 4096;
+    }
+    FILE* f = fopen(getenv("PD_DS_SAVE"), "rb");
+    if (!f) return -1;
+    long n = (long) fread(buf, 1, (size_t) max, f);
+    fclose(f);
+    return n;
 }
 
 static int writes;
@@ -173,6 +199,7 @@ static void fixture_card(const char* dir, const char* romFile) {
 
 static uint32_t topPx[TOP_W * TOP_H], bottomPx[320 * 240], all[TOP_W * TOP_H * 2];
 static struct pd_library lib;
+static struct pd_settings lib_settings;
 
 static void shot(const char* name) {
     struct pd_canvas b, t;
@@ -225,6 +252,96 @@ static int current_box_of(int n) {
     return 0;
 }
 
+static void ds_open(const struct pd_library_host* host) {
+    pd_settings_defaults(&lib_settings);
+    pd_library_init(&lib, &lib_settings, host);
+    lib.batteryPct = 82;
+    lib.games[lib.count++].file = DS_FILE;
+    pd_library_refresh(&lib);
+    for (int i = 0; i < 4; i++) pd_library_tick(&lib);
+    keys(PD_LIB_A);
+}
+
+static void ds_shots(const struct pd_library_host* host) {
+    const char* out = getenv("PD_DS_OUT");
+    if (!getenv("PD_DS_ROM") || !out) {
+        printf("DS page: skipped (PD_DS_ROM / PD_DS_OUT not set)\n");
+        return;
+    }
+    outDir = out;
+    dsMode = 0;
+    ds_open(host);
+    shot("ds-play");
+    keys(PD_LIB_SELECT);
+    shot("ds-party");
+    keys(PD_LIB_RIGHT);
+    shot("ds-party-2");
+    keys(PD_LIB_A);
+    shot("ds-moves");
+    keys(PD_LIB_R);
+    shot("ds-moves-next");
+    keys(PD_LIB_B);
+    keys(PD_LIB_SELECT);
+    shot("ds-bag");
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_DOWN);
+    shot("ds-bag-row");
+    keys(PD_LIB_R);
+    keys(PD_LIB_R);
+    keys(PD_LIB_R);
+    shot("ds-bag-tms");
+    keys(PD_LIB_RIGHT);
+    shot("ds-bag-tms-page");
+    keys(PD_LIB_SELECT);
+    shot("ds-dex");
+    for (int i = 0; i < 24; i++) keys(PD_LIB_DOWN);
+    shot("ds-dex-25");
+    keys(PD_LIB_RIGHT);
+    keys(PD_LIB_RIGHT);
+    shot("ds-dex-page");
+    keys(PD_LIB_SELECT);
+    shot("ds-trainer");
+    keys(PD_LIB_SELECT);
+    shot("ds-boxes");
+    keys(PD_LIB_RIGHT);
+    shot("ds-boxes-cursor");
+    keys(PD_LIB_A);
+    shot("ds-box-detail");
+    printf("DS page open: %zu bytes held\n", lib_ds_bytes());
+    keys(PD_LIB_B);
+    keys(PD_LIB_B);
+    printf("DS page closed: %zu bytes held, page %d\n", lib_ds_bytes(), lib.page);
+    shot("ds-back-to-games");
+    // Back from TWiLight Menu++: the app starts on the game's page (its header not read yet).
+    pd_settings_defaults(&lib_settings);
+    pd_library_init(&lib, &lib_settings, host);
+    lib.batteryPct = 82;
+    lib.games[lib.count++].file = DS_FILE;
+    pd_library_refresh(&lib);
+    bool reopened = pd_library_open_page(&lib, DS_FILE);
+    printf("DS page reopened at start: %s\n", reopened ? "yes" : "NO");
+    shot("ds-reopened");
+    lib_ds_close(&lib);
+    const char* const names[] = { "", "ds-nosave", "ds-badsave", "ds-noart" };
+    for (int mode = 1; mode <= 3; mode++) {
+        dsMode = mode;
+        ds_open(host);
+        char name[48];
+        snprintf(name, sizeof name, "%s-play", names[mode]);
+        shot(name);
+        keys(PD_LIB_SELECT);
+        snprintf(name, sizeof name, "%s-party", names[mode]);
+        shot(name);
+        if (mode == 3) {
+            keys(PD_LIB_SELECT);
+            keys(PD_LIB_SELECT);
+            snprintf(name, sizeof name, "%s-boxes", names[mode]);
+            shot(name);
+        }
+    }
+    lib_ds_close(&lib);
+}
+
 int main(int argc, char** argv) {
     if (getenv("PD_PREVIEW_LANG")) pd_tr_force(pd_lang_of_code(getenv("PD_PREVIEW_LANG"))); // DE, FR, IT, ES, BR, PT
     if (argc != 4 && argc != 6) {
@@ -238,7 +355,7 @@ int main(int argc, char** argv) {
     static struct pd_settings settings;
     pd_settings_defaults(&settings);
     static const struct pd_library_host host = {
-        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "1.6.0 (3DS)", NULL, edit_text,
+        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "1.6.0 (3DS)", NULL, edit_text, read_ds_save,
     };
     pd_library_init(&lib, &settings, &host);
     lib.batteryPct = 82;   // the 3DS host reads the console's
@@ -429,5 +546,6 @@ int main(int argc, char** argv) {
     shot("trade-saved");
     keys(PD_LIB_A);
     printf("%d saves written to %s\n", writes, outDir);
+    ds_shots(&host);
     return 0;
 }

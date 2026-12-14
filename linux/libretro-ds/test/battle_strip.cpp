@@ -152,6 +152,9 @@ int main(int argc,char** argv){
   assert(info.valid && info.inBattle && !info.isTrainer && !info.isDouble);
   assert(info.battlers[0].species==381 && info.battlers[0].type1==16);
   assert(info.battlers[1].species==506 && info.foeCount==0);
+  // SHINY ALERT's read: a wild battle keeps its foe in the same party structure a trainer's is read from, so the
+  // foe's own record says whether it is shiny even though the FOE TEAM list stays empty for a wild battle.
+  assert(info.battlers[1].hasIvs);
   const auto gs=read32(black->fieldSystemPtr);
   const auto proc=read32(read32(gs+8)+8);
   const auto client=read32(read32(proc+0x14)+0x10);

@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -67,6 +68,8 @@ fun QuickViewPills(
     cursor: Boolean = false,
     /** A long press on a pill, then a drag, moves it along the row; the new order when it's let go (null: fixed order). */
     onReorder: ((List<LibraryView>) -> Unit)? = null,
+    /** Where D-pad DOWN from any pill goes (an immersive view's game in front), else the nearest thing below. */
+    downTo: FocusRequester? = null,
 ) { KeepCaps {
     val scroll = rememberScrollState()
     var viewport by remember { mutableIntStateOf(0) }
@@ -149,6 +152,7 @@ fun QuickViewPills(
                     val x = row.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero).x.toInt()
                     edges[view] = x..(x + c.size.width)
                 } }.then(if (on && focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .then(if (downTo != null) Modifier.focusProperties { down = downTo } else Modifier)
                     .zIndex(if (lifted) 1f else 0f)
                     .graphicsLayer {
                         translationX = if (lifted) edges[view]?.let { fingerX - (it.first + it.last) / 2f } ?: dragX else 0f
@@ -231,6 +235,7 @@ fun quickViewLabel(view: LibraryView): String = when (view) {
     LibraryView.FAVORITES -> tr("FAVORITES")
     LibraryView.RECENT -> tr("RECENT")
     LibraryView.HACKS -> tr("HACKS")
+    LibraryView.RANDOMIZED -> tr("RANDOM")
     else -> view.label
 }
 
@@ -249,6 +254,7 @@ object QuickViewLooks {
         LibraryView.ALL -> ALL
         LibraryView.FAVORITES -> FAVORITES
         LibraryView.RECENT -> RECENT
+        LibraryView.RANDOMIZED -> RandomLook
         else -> CategoryLooks.of(view.platform ?: view.category!!)
     }
 }
@@ -292,6 +298,7 @@ private fun ModernQuickViewPill(
         val glyph = when (view) {
             LibraryView.FAVORITES -> ModernGlyph.STAR
             LibraryView.RECENT -> ModernGlyph.STATES
+            LibraryView.RANDOMIZED -> ModernGlyph.RANDOM
             else -> null
         }
         val mark = if (on) Color.White else look.back.let { if (dark) androidx.compose.ui.graphics.lerp(it, Color.White, 0.25f) else it }

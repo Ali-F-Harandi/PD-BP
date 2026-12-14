@@ -4,6 +4,7 @@
 // values) and a YES / NO confirm (OptionConfirm).
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "pd_ui_internal.h"
 #include "pd_tr.h"
@@ -19,6 +20,8 @@ static const char* const SCENE_NAMES[PD_SCENES] = { "BATTLE SPEED", "TEXT SPEED"
 static const char* const VOLUMES[5] = { "20%", "40%", "60%", "80%", "100%" };
 // FLY ON (the app's FlightVehicle, linux/flight.h's enum flight_vehicle): the game's bird, or a vehicle with the player in it.
 static const char* const FLY_ON_NAMES[4] = { "BIRD", "AIR BALLOON", "HELICOPTER", "ZEPPELIN" };
+// BATTLE VIEW (the app's): what the BATTLE tab opens on.
+static const char* const BATTLE_VIEW_NAMES[3] = { "BUTTONS", "INFO", "SUGGESTIONS" };
 static const char* flight_vehicle_label(int v) { return FLY_ON_NAMES[v >= 0 && v < 4 ? v : 0]; }
 
 const char* pd_aspect_name(int aspect) {
@@ -123,6 +126,24 @@ static void setting(struct pd_ui* ui, struct pd_canvas* c, int x, int* y, int w,
     if (*y >= listTop && *y + ROW_H <= listBottom)
         ui_add_scroll_hit(ui, x - 4, *y, w + 8, ROW_H, HIT_SETTING + (int) row);
     *y += ROW_H;
+}
+
+static const char* auto_zoom_scene_value(int v, bool zoomed) {
+    // At 1x, KEEP ZOOM and 1x are the same: show 1x, and the row cycles between 1x and NO EXPAND only.
+    if (v == PD_AUTO_ZOOM_KEEP && !zoomed) return "1x";
+    return v == PD_AUTO_ZOOM_KEEP ? "KEEP ZOOM" : v == PD_AUTO_ZOOM_ORIGINAL ? "NO EXPAND" : "1x";
+}
+
+// AUTO ZOOM IN's per-screen choices: what a menu, a battle or any other screen off the field shows at. Hosts with
+// hasZoomScenes (the GBA core for now).
+static void auto_zoom_scene_rows(struct pd_ui* ui, struct pd_canvas* c, int x, int* y, int w,
+                                 const struct pd_settings* st, const struct pd_host_info* host) {
+    if (!host || !host->hasZoomScenes) return;
+    const bool zoomed = st->zoom > 0;
+    setting(ui, c, x, y, w, SETTING_AUTO_ZOOM_TEXT, "TEXT / SIGNS", auto_zoom_scene_value(st->autoZoomText, zoomed));
+    setting(ui, c, x, y, w, SETTING_AUTO_ZOOM_MENU, "FULL MENUS", auto_zoom_scene_value(st->autoZoomMenu, zoomed));
+    setting(ui, c, x, y, w, SETTING_AUTO_ZOOM_BATTLE, "BATTLES", auto_zoom_scene_value(st->autoZoomBattle, zoomed));
+    setting(ui, c, x, y, w, SETTING_AUTO_ZOOM_OTHER, "TITLE / OTHER", auto_zoom_scene_value(st->autoZoomOther, zoomed));
 }
 
 // A row shown, not tappable (LOAD STATE with none yet, ASPECT N/A).
@@ -326,8 +347,10 @@ static void compact_rows(struct pd_ui* ui, struct pd_canvas* c, int ix, int* yp,
                 int z = st->zoom < 0 ? 0 : st->zoom >= host->zoomCount ? host->zoomCount - 1 : st->zoom;
                 setting(ui, c, ix, yp, iw, SETTING_ZOOM, "ZOOM", host->zoomLabels[z]);
             }
-            if (expanded && (st->aspect == PD_ASPECT_ZOOM_OUT || zoomRow))
+            if (expanded && !host->hasZoomScenes && (st->aspect == PD_ASPECT_ZOOM_OUT || zoomRow))
                 setting(ui, c, ix, yp, iw, SETTING_AUTO_ZOOM, "AUTO ZOOM IN", st->autoZoom ? "ON" : "OFF");
+            if (expanded)
+                auto_zoom_scene_rows(ui, c, ix, yp, iw, st, host);
         } else {
             muted_row(c, ix, yp, iw, "ASPECT", "N/A"); // this game's overworld can't be rebuilt: shown, not tappable
         }
@@ -369,6 +392,10 @@ static void compact_rows(struct pd_ui* ui, struct pd_canvas* c, int ix, int* yp,
     pendingGroup = "APP";
     front_rows(ui, c, ix, yp, iw, host, "APP");
     if (host && host->hasCoreRows) setting(ui, c, ix, yp, iw, SETTING_RESET, "RESET SETTINGS", "...");
+    if (host && host->version) {
+        ui_row(c, ix, *yp, iw, "VERSION", host->version, false);
+        *yp += ROW_H;
+    }
     setting(ui, c, ix, yp, iw, SETTING_LANGUAGE, "LANGUAGE", pd_lang_label(st->language, buf, sizeof buf));
     pendingGroup = NULL;
     if (!host || !host->frontendOwnsPlayback) {
@@ -387,6 +414,10 @@ void ui_settings_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game
                      const struct pd_host_info* host) {
     ui->settingsNavCount = 0;
     int x = MARGIN, w = c->w - 2 * MARGIN;
+    if (ui->optionRailWidth > 0) {
+        x += ui->optionRailWidth;
+        w -= ui->optionRailWidth;
+    }
     // The full companion's long list gets its group tabs down the left, on the backdrop beside the list's window.
     // The desktop cores' grouped list (hasCoreRows) gets them too in the app's RETRO look, as the app's SETTINGS has.
     railed = host && (host->fullSettings || (host->hasCoreRows && pd_style)) && !ui->optionSource;
@@ -446,9 +477,19 @@ void ui_settings_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game
         int selectedY = separator;
         for (int i = 0; i < n && i < selected; i++)
             selectedY += ROW_H + (ui->optionSource->rows[i].group ? groupExtra : 0);
-        if (selected >= infoCount && selected < n)
-            ui->settingsScroll = ui_settings_follow(ui->settingsScroll,
-                selected == infoCount ? 0 : selectedY, view);
+        // A row that opens a group has that group's band above it: scroll to the band, not just the row.
+        if (selected >= infoCount && selected < n && ui->optionSource->rows[selected].group)
+            selectedY += groupExtra;
+        // The list follows a new choice (the D-pad, a row tapped, a group's tab) and a rebuilt list; after a drag of
+        // the bar or of the list itself it stays where the player let it go, as the app's list does.
+        if (selected >= infoCount && selected < n &&
+            (selected != ui->optionSelectedSeen || selectedY != ui->optionFollowY ||
+             totalOptions != ui->optionTotalSeen || view != ui->optionViewSeen))
+            ui->settingsScroll = ui_settings_follow(ui->settingsScroll, selected == infoCount ? 0 : selectedY, view);
+        ui->optionSelectedSeen = selected;
+        ui->optionFollowY = selectedY;
+        ui->optionTotalSeen = totalOptions;
+        ui->optionViewSeen = view;
         ui->settingsScroll = ui_clamp_scroll(ui->settingsScroll, totalOptions, view);
         pd_clip(c, x + lf, listTop, w - 2 * lf, view);
         if (separator) pd_fill(c, ix, listTop + infoCount * ROW_H - ui->settingsScroll + 1, iw, 1, PD_DIVIDER);
@@ -566,6 +607,40 @@ void ui_settings_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game
             else muted_row(c, ix, &y, iw, "REUSABLE TMS", host->tmsSupported == 2 ? "ON" : "N/A");
             if (host->textSupported) setting(ui, c, ix, &y, iw, SETTING_INSTANT_TEXT, "INSTANT TEXT", st->instantText ? "ON" : "OFF");
             else muted_row(c, ix, &y, iw, "INSTANT TEXT", "N/A");
+            // The desktop cores' extra GAMEPLAY rows. A host without the feature leaves them out (the 3DS page).
+            if (host->hasCoreRows) {
+                if (host->repelRefillSupported) setting(ui, c, ix, &y, iw, SETTING_AUTO_REFILL, "AUTO REFILL", st->autoRefill ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "AUTO REFILL", "N/A");
+                if (host->lowHpBeepSupported) setting(ui, c, ix, &y, iw, SETTING_LOW_HP_BEEP, "LOW HP BEEP", st->lowHpBeep ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "LOW HP BEEP", "N/A");
+                if (host->fieldPoisonSupported) setting(ui, c, ix, &y, iw, SETTING_FIELD_POISON, "FIELD POISON", st->fieldPoison ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "FIELD POISON", "N/A");
+                if (host->shinyAlertSupported) {
+                    snprintf(buf, sizeof buf, st->shinyAlert ? "ON %d" : "OFF", host->shinyHuntCount);
+                    setting(ui, c, ix, &y, iw, SETTING_SHINY_ALERT, "SHINY ALERT", buf);
+                } else
+                    muted_row(c, ix, &y, iw, "SHINY ALERT", "N/A");
+                if (host->noHmsSupported) setting(ui, c, ix, &y, iw, SETTING_NO_HMS, "NO HMS NEEDED", st->noHms ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "NO HMS NEEDED", "N/A");
+                if (host->expShareSupported) setting(ui, c, ix, &y, iw, SETTING_EXP_SHARE, "EXP SHARE", st->expShare ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "EXP SHARE", "N/A");
+                if (host->levelCapSupported) setting(ui, c, ix, &y, iw, SETTING_LEVEL_CAP, "LEVEL CAP", st->levelCap ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "LEVEL CAP", "N/A");
+                if (host->shinyOddsSupported) setting(ui, c, ix, &y, iw, SETTING_SHINY_ODDS, "SHINY ODDS", st->shinyOdds ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "SHINY ODDS", "N/A");
+                if (host->bossRetrySupported) setting(ui, c, ix, &y, iw, SETTING_BOSS_RETRY, "BOSS RETRY", st->bossRetry ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "BOSS RETRY", "N/A");
+                if (host->healPartySupported) setting(ui, c, ix, &y, iw, SETTING_HEAL_PARTY, "HEAL THE PARTY", st->healParty ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "HEAL THE PARTY", "N/A");
+                if (host->runningShoesSupported) setting(ui, c, ix, &y, iw, SETTING_RUNNING_SHOES, "RUNNING SHOES", st->runningShoes ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "RUNNING SHOES", "N/A");
+                if (host->hideBattleMenuSupported) setting(ui, c, ix, &y, iw, SETTING_HIDE_BATTLE_MENU, "HIDE BATTLE MENU", st->hideBattleMenu ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "HIDE BATTLE MENU", "N/A");
+                if (host->turboASupported) setting(ui, c, ix, &y, iw, SETTING_TURBO_A, "TURBO A", st->turboA ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "TURBO A", "N/A");
+                if (host->turboBSupported) setting(ui, c, ix, &y, iw, SETTING_TURBO_B, "TURBO B", st->turboB ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "TURBO B", "N/A");
+            }
             if (host->tradeEvoSupported) setting(ui, c, ix, &y, iw, SETTING_TRADE_EVOS, "TRADE EVOS", st->tradeEvos ? "ON" : "OFF");
             else muted_row(c, ix, &y, iw, "TRADE EVOS", "N/A");
             if (host->nuzlockeSupported) setting(ui, c, ix, &y, iw, SETTING_NUZLOCKE, "NUZLOCKE", host->nuzlockeOn ? "ON" : "OFF");
@@ -581,9 +656,12 @@ void ui_settings_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game
         if (full && host && !host->hideScreenMode) {
             // One VIEW row for SCREEN and ASPECT (the user's call): how big the picture is and whether EXPAND fills past it.
             const bool expand = host->hasExpand && host->expandGame;
+            const bool expanded = st->aspect != PD_ASPECT_ORIGINAL;
             setting(ui, c, ix, &y, iw, SETTING_VIEW, "VIEW", pd_view_name(pd_view_of(st, expand)));
-            if (expand && st->aspect == PD_ASPECT_ZOOM_OUT)
+            if (expand && expanded && !host->hasZoomScenes && (st->aspect == PD_ASPECT_ZOOM_OUT || (host->zoomCount > 1 && host->zoomLabels)))
                 setting(ui, c, ix, &y, iw, SETTING_AUTO_ZOOM, "AUTO ZOOM IN", st->autoZoom ? "ON" : "OFF");
+            if (expand && expanded)
+                auto_zoom_scene_rows(ui, c, ix, &y, iw, st, host);
         } else {
         if (!host || !host->hideScreenMode)
             setting(ui, c, ix, &y, iw, SETTING_SCREEN, "SCREEN",
@@ -624,23 +702,43 @@ void ui_settings_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game
                 setting(ui, c, ix, &y, iw, SETTING_FLY_ON, "FLY ON", flight_vehicle_label(st->flightVehicle));
         }
         if (full) {
+            group(c, ix, &y, "LOOK");
             setting(ui, c, ix, &y, iw, SETTING_DARK, "DARK MODE", st->darkMode ? "ON" : "OFF");
-            const char* themeName = pd_themes[0].label;
-            for (int i = 0; i < pd_theme_count; i++)
-                if (pd_themes[i].id == st->theme) themeName = pd_themes[i].label;
-            setting(ui, c, ix, &y, iw, SETTING_THEME, "THEME", themeName);
+            setting(ui, c, ix, &y, iw, SETTING_THEME, "THEME", pd_theme_current(st)->label);
             if (host->hasFontType) font_type_row(ui, c, ix, &y, iw, st);
             // The host's own SCREEN rows (LCD FILTER, FULLSCREEN). Its FF / SPEED ones are the core's FF SPEED and REWIND
             // above when the host takes PD_ENV_SET_PLAYBACK (which a full page means), so only these two groups get them.
             front_rows(ui, c, ix, &y, iw, host, "SCREEN");
             group(c, ix, &y, "COMPANION");
+            if (host->hasCoreRows) muted_row(c, ix, &y, iw, "POKEMON PICTURES", "N/A");
             setting(ui, c, ix, &y, iw, SETTING_BATTLE_INFO, "BATTLE INFO", st->noBattleInfo ? "OFF" : "ON");
             if (!st->noBattleInfo) {
                 setting(ui, c, ix, &y, iw, SETTING_HINTS, "BATTLE HINTS", st->hideHints ? "OFF" : "ON");
-                setting(ui, c, ix, &y, iw, SETTING_BATTLE_VIEW, "BATTLE VIEW", st->battleInfoFirst ? "INFO" : "BUTTONS");
+                setting(ui, c, ix, &y, iw, SETTING_BATTLE_VIEW, "BATTLE VIEW",
+                        BATTLE_VIEW_NAMES[st->battleView >= 0 && st->battleView < 3 ? st->battleView : 0]);
             }
             setting(ui, c, ix, &y, iw, SETTING_ONE_TAP, "ONE-TAP MOVES", st->oneTapMoves ? "ON" : "OFF");
+            if (host->hasCoreRows) {
+                if (host->lastBallSupported) setting(ui, c, ix, &y, iw, SETTING_LAST_BALL, "LAST BALL", st->lastBall ? "ON" : "OFF");
+                else muted_row(c, ix, &y, iw, "LAST BALL", "N/A");
+            }
             setting(ui, c, ix, &y, iw, SETTING_BATTLE_STYLE, "BATTLE STYLE", st->battleGen5 ? "GEN 5" : "GEN 4");
+            if (host->hasCoreRows) {
+                if (!st->noBattleInfo) setting(ui, c, ix, &y, iw, SETTING_FOE_IVS, "FOE IVS", st->showFoeIvs ? "ON" : "OFF");
+                muted_row(c, ix, &y, iw, "BATTLE FOCUS", "N/A");
+                muted_row(c, ix, &y, iw, "CLICK SOUND", "N/A");
+                muted_row(c, ix, &y, iw, "CHALLENGE ICONS", "N/A");
+                if (host->hasRaPopups) {
+                    setting(ui, c, ix, &y, iw, SETTING_RA_POPUPS, "ACHIEVEMENT POPUPS", host->raPopups ? "ON" : "OFF");
+                    if (host->raPopups) setting(ui, c, ix, &y, iw, SETTING_RA_PROGRESS, "PROGRESS POPUPS", host->raProgress ? "ON" : "OFF");
+                    else muted_row(c, ix, &y, iw, "PROGRESS POPUPS", host->raProgress ? "ON" : "OFF");
+                } else {
+                    muted_row(c, ix, &y, iw, "ACHIEVEMENT POPUPS", "N/A");
+                    muted_row(c, ix, &y, iw, "PROGRESS POPUPS", "N/A");
+                }
+                muted_row(c, ix, &y, iw, "ITEM POPUPS", "N/A");
+                muted_row(c, ix, &y, iw, "TWEAKS", "N/A");
+            }
         }
         // QUICK MENU and the buttons that open it are the companion's own controls: the app's CONTROLS group, at the end
         // of the full list.
@@ -669,9 +767,38 @@ void ui_settings_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game
         setting(ui, c, ix, &y, iw, SETTING_TAB_BAR, "TAB BAR", buf);
         // The app's APP group: LANGUAGE last (above HELP there). The short list keeps it under the game's own rows.
         if (full) {
+            // The app's APP group, ending with the rows Android ends it with: TIPS, LANGUAGE, DISCORD, SEND A BUG REPORT,
+            // HELP. RESUME GAMES and TIPS are the host's own (its resume state and its tips); the links open in its browser.
+            // A host without them keeps the rows, greyed N/A. RESET SETTINGS is the desktop core's own and sits above them.
+            const bool appRows = host && (host->frontendOwnsPlayback || host->hasCoreRows);
             group(c, ix, &y, "APP");
+            if (appRows) {
+                if (host->hasAppPrefs)
+                    setting(ui, c, ix, &y, iw, SETTING_RESUME, "RESUME GAMES", st->autoResume ? "ON" : "OFF");
+                else
+                    muted_row(c, ix, &y, iw, "RESUME GAMES", "N/A");
+                if (host->hasCoreRows) setting(ui, c, ix, &y, iw, SETTING_RESET, "RESET SETTINGS", "...");
+                if (host->version) { // the desktop build's version, as the DS companion's VERSION row shows it
+                    ui_row(c, ix, y, iw, "VERSION", host->version, false);
+                    y += ROW_H;
+                }
+                if (host->hasAppPrefs)
+                    setting(ui, c, ix, &y, iw, SETTING_TIPS, "TIPS", st->tips ? "ON" : "OFF");
+                else
+                    muted_row(c, ix, &y, iw, "TIPS", "N/A");
+            }
             setting(ui, c, ix, &y, iw, SETTING_LANGUAGE, "LANGUAGE", pd_lang_label(st->language, buf, sizeof buf));
-            if (host && host->hasCoreRows) setting(ui, c, ix, &y, iw, SETTING_RESET, "RESET SETTINGS", "...");
+            if (appRows) {
+                if (host->hasLinks) {
+                    setting(ui, c, ix, &y, iw, SETTING_DISCORD, "DISCORD", "OPEN");
+                    setting(ui, c, ix, &y, iw, SETTING_BUG_REPORT, "SEND A BUG REPORT", "OPEN");
+                    setting(ui, c, ix, &y, iw, SETTING_HELP, "HELP", "OPEN");
+                } else {
+                    muted_row(c, ix, &y, iw, "DISCORD", "N/A");
+                    muted_row(c, ix, &y, iw, "SEND A BUG REPORT", "N/A");
+                    muted_row(c, ix, &y, iw, "HELP", "N/A");
+                }
+            }
         }
         if (!full && host && host->hasCoreRows) setting(ui, c, ix, &y, iw, SETTING_RESET, "RESET SETTINGS", "...");
         if (full) {
@@ -802,7 +929,9 @@ static void hud_page(struct pd_ui* ui, struct pd_canvas* c) {
     enum { N = 4 + PD_HUD_PARTS };
     const struct pd_settings* s = ui->settings;
     const char* labels[N] = { "HUD", "LAYOUT", "LOOK", "SIZE" };
-    const char* values[N] = { NULL, pd_hud_layout_name(s->hudLayout), pd_hud_look_name(s->hudLook),
+    // WINGS where the host doesn't draw it reads as what's drawn: CORNERS.
+    const int layout = s->hudLayout == PD_HUD_WINGS && !ui->hudWingsOffered ? PD_HUD_CORNERS : s->hudLayout;
+    const char* values[N] = { NULL, pd_hud_layout_name(layout), pd_hud_look_name(s->hudLook),
                               pd_hud_size_name(s->hudSize) };
     bool on[N] = { s->hud, true, true, true }, muted[N] = { false, !s->hud, !s->hud, !s->hud };
     if (ui->hudLayoutFixed) {
@@ -932,6 +1061,10 @@ void ui_overlay(struct pd_ui* ui, struct pd_canvas* c) {
         pick_list(ui, c, "VIEW", VIEW_NAMES, pd_view_count(expand), pd_view_of(ui->settings, expand));
         break;
     }
+    case PD_OVERLAY_PICK_BATTLE_VIEW:
+        pick_list(ui, c, "BATTLE VIEW", BATTLE_VIEW_NAMES, 3,
+                  ui->settings->battleView >= 0 && ui->settings->battleView < 3 ? ui->settings->battleView : 0);
+        break;
     case PD_OVERLAY_PICK_FF:
         pick_list(ui, c, "FAST-FORWARD", FF, PD_FF_CHOICES, pd_ff_index(ui->settings->ffSpeed));
         break;
@@ -945,12 +1078,14 @@ void ui_overlay(struct pd_ui* ui, struct pd_canvas* c) {
         ui_boxes_overlay(ui, c);
         break;
     case PD_OVERLAY_PICK_THEME: {
-        // Limited-time themes are offered only around their holidays on the app: not here yet.
-        static const char* names[16];
+        // The same list the app offers today: every year-round theme, then the limited ones in their window.
+        static const char* names[32];
         int n = 0, current = 0;
-        for (int i = 0; i < pd_theme_count && n < 16; i++) {
-            if (pd_themes[i].seasonal) continue;
-            if (pd_themes[i].id == ui->settings->theme) current = n;
+        time_t now = time(NULL);
+        const struct pd_theme* worn = pd_theme_current(ui->settings);
+        for (int i = 0; i < pd_theme_count && n < 32; i++) {
+            if (!pd_theme_available(&pd_themes[i], now)) continue;
+            if (&pd_themes[i] == worn) current = n;
             names[n++] = pd_themes[i].label;
         }
         pick_list(ui, c, "THEME", names, n, current);
@@ -1003,6 +1138,10 @@ void ui_overlay(struct pd_ui* ui, struct pd_canvas* c) {
 }
 
 void pd_ui_options_view(struct pd_ui* ui,struct pd_canvas* c,const struct pd_game* g,const struct pd_snapshot* s){
+    // The host-owned list is SETTINGS' own: its drag target is settingsScroll, not whichever tab the
+    // reusable UI was on before (the DS companion keeps a second pd_ui for this list).
+    ui->tab=PD_TAB_SETTINGS;
+    ui->overlay=PD_OVERLAY_NONE;
     ui->hitCount=0;
     if (!ui->keepBackdrop) pd_backdrop(c);
     ui_settings_tab(ui,c,g,s,NULL);

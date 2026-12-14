@@ -97,6 +97,34 @@ class CloudAuthTest {
     }
 
     @Test
+    fun aCodeForAFullAccountWaitsThenSignsIn() {
+        var full = true
+        val t = Fake { r ->
+            when {
+                r.url.endsWith("/startLink") -> result(JSONObject().put("code", "K7QF-2M9X").put("secret", "S").put("url", "u").put("expiresIn", 600))
+                r.url.endsWith("/pollLink") ->
+                    if (full) error(429, "RESOURCE_EXHAUSTED", "too many devices")
+                    else result(JSONObject().put("state", "approved").put("did", "dev1").put("customToken", "CT"))
+                r.url.contains("signInWithCustomToken") -> ok(JSONObject().put("idToken", idToken).put("refreshToken", "RT").put("expiresIn", "3600"))
+                else -> HttpResponse(404, emptyMap(), ByteArray(0))
+            }
+        }
+        var now = 1_000L
+        val a = CloudAuth(e, t, MemorySessionStore()) { now }
+        val ticket = a.startLink(DeviceInfo("RP6", "Retroid Pocket 6"))
+        assertEquals(CloudAuth.LinkState.FULL, a.pollLink(ticket))
+        assertNull(a.session)
+        full = false
+        assertEquals(CloudAuth.LinkState.DONE, a.pollLink(ticket))
+        assertEquals("dev1", a.session!!.did)
+        // Still full when the code runs out: it ended.
+        full = true
+        val late = a.startLink(DeviceInfo("RP6", "Retroid Pocket 6"))
+        now += 601_000
+        assertEquals(CloudAuth.LinkState.EXPIRED, a.pollLink(late))
+    }
+
+    @Test
     fun aCodeSignsInOnceApproved() {
         val t = server()
         val a = CloudAuth(e, t, MemorySessionStore()) { 1_000L }

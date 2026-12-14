@@ -502,6 +502,15 @@ class HackPokedexTest {
     }
 
     @Test
+    fun `FireRed & LeafGreen+ entries - rev 0's tables moved`() =
+        roms("Pokemon FireRed & LeafGreen+ (v1.5.1).gba", GameKind.FIRERED, POKEDEX_FRLG_PLUS) { t ->
+            val e = PokedexSource.entry(t, 4)!!
+            assertEquals(4, e.species)
+            assertEquals("LIZARD" to (6 to 85), e.category to (e.heightDm to e.weightHg))
+            assertTrue(e.abilities.isNotEmpty())
+        }
+
+    @Test
     fun `Clover entries - rev 0's tables rewritten in place, its own ability names`() =
         roms("Pokemon Clover (v1.3.3).gba", GameKind.FIRERED, POKEDEX_CLOVER) { t ->
             val arabomb = PokedexSource.entry(t, 4)!!

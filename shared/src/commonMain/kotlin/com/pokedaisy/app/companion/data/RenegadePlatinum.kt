@@ -37,6 +37,21 @@ object RenegadePlatinum {
      * (species, moves, trainers, encounters...) of its own, which [NdsArt.readRenegade] reads through the file system. */
     const val V1_2_0_SHA1 = "381f9eef44564602a5f6469ee8c390fbb8ebac3a"
 
+    /**
+     * Following Renegade Platinum v1.2.0 (chensquared's merge of v1.2.0 with Mikelan98 and AdAstra's Following Platinum; its
+     * official xdelta over US rev 1, which players also call "v2.0"): v1.2.0's data files and ARM9 tables, but its header
+     * says rev 0, its files moved and its battle overlay keeps retail's chart pointer. v1.2.0's chart, byte for byte, sits in
+     * a file of its own at [FOLLOWING_TYPE_CHART_OFFSET], which no other cart has there: that's how it's told apart.
+     */
+    const val FOLLOWING_V1_2_0_SHA1 = "9fe37a855782265c8567d5d19aebe6a8ebae9bd6"
+    const val FOLLOWING_REV = 0
+    const val FOLLOWING_TYPE_CHART_OFFSET = 0xC1D23CL
+    /** The chart's second word (its first triples: NORMAL on ROCK x0.5, NORMAL on STEEL ...), the website's check too. */
+    const val FOLLOWING_SIG_OFFSET = FOLLOWING_TYPE_CHART_OFFSET + 4
+    const val FOLLOWING_SIG = 0x02000A01L
+    /** The chart's first 12 bytes in every build. */
+    private val CHART_HEAD = byteArrayOf(0, 0, 0x0A, 0, 1, 0x0A, 0, 2, 0x0A, 0, 3, 0x0A)
+
     /** Overlay 16 (cart 0x207200, RAM 0x0223B140) at RAM 0x02254FA0: the first of its type chart's pointers, Thumb-tagged. */
     const val SIG_OFFSET = 0x221060L
     const val SIG = 0x021E9F81L
@@ -55,12 +70,18 @@ object RenegadePlatinum {
     const val MAP_HEADER_COUNT = 593
 
     /** Whether [read] (cart offset, length) is this build's cart. */
-    fun matches(read: (Long, Int) -> ByteArray?): Boolean {
-        val code = read(0x0C, 4)?.takeIf { it.size == 4 } ?: return false
-        if (asciiString(code) != CODE) return false
-        if (read(0x1E, 1)?.firstOrNull()?.toInt() != REV) return false
-        val w = read(SIG_OFFSET, 4)?.takeIf { it.size == 4 } ?: return false
-        return u32le(w, 0) == SIG
+    fun matches(read: (Long, Int) -> ByteArray?): Boolean = typeChartOffset(read) != null
+
+    /** Where this build's type chart sits on the cart ([TYPE_CHART_OFFSET], Following's [FOLLOWING_TYPE_CHART_OFFSET]), or
+     * null for any other cart. */
+    fun typeChartOffset(read: (Long, Int) -> ByteArray?): Long? {
+        val code = read(0x0C, 4)?.takeIf { it.size == 4 } ?: return null
+        if (asciiString(code) != CODE) return null
+        return when (read(0x1E, 1)?.firstOrNull()?.toInt()) {
+            REV -> TYPE_CHART_OFFSET.takeIf { read(SIG_OFFSET, 4)?.takeIf { it.size == 4 }?.let { u32le(it, 0) } == SIG }
+            FOLLOWING_REV -> FOLLOWING_TYPE_CHART_OFFSET.takeIf { read(FOLLOWING_TYPE_CHART_OFFSET, 12)?.contentEquals(CHART_HEAD) == true }
+            else -> null
+        }
     }
 
     /** [matches] on a plain ROM file. */

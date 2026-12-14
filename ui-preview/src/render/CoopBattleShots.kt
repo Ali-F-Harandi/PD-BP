@@ -20,7 +20,12 @@ fun coopBattleShots(w: Int, h: Int, d: Float, tw: Int = 1920, th: Int = 1080, td
             c
         }),
         Shot("coop-battle-prompt-trainers", w, h, d, {
-            val s = CoopJoinPromptState().apply { hostName = "MAYA"; kind = 2; secondsLeft = 9; cursorJoin = false }
+            val s = CoopJoinPromptState().apply { hostName = "MAYA"; kind = 2; twoTrainers = true; foes = listOf("SAILOR ERNEST", "HIKER SAWYER"); secondsLeft = 9; cursorJoin = false }
+            val c: @Composable () -> Unit = { CoopJoinPrompt(s, {}, {}) }
+            c
+        }),
+        Shot("coop-battle-prompt-trainer", w, h, d, {
+            val s = CoopJoinPromptState().apply { hostName = "MAYA"; kind = 3; foes = listOf("YOUNGSTER ALLEN"); secondsLeft = 18 }
             val c: @Composable () -> Unit = { CoopJoinPrompt(s, {}, {}) }
             c
         }),

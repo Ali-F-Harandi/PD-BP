@@ -15,6 +15,7 @@ import platform.GameController.GCController
 import platform.GameController.GCControllerDidConnectNotification
 import platform.GameController.GCControllerDidDisconnectNotification
 import platform.UIKit.UIImpactFeedbackGenerator
+import platform.UIKit.UISelectionFeedbackGenerator
 import platform.UIKit.UIImpactFeedbackStyle.UIImpactFeedbackStyleLight
 import platform.UIKit.UIImpactFeedbackStyle.UIImpactFeedbackStyleMedium
 import platform.UIKit.UIImpactFeedbackStyle.UIImpactFeedbackStyleHeavy
@@ -65,6 +66,10 @@ internal object IosTouchPreferences {
     val buttons = TouchButton.entries.toSet()
     val drawingStyle: TouchControlsStyle get() = style.forButtons(buttons)
 
+    /** One generator per strength, kept ready ([UIImpactFeedbackGenerator.prepare]): a new one for every press woke the
+     * Taptic Engine each time, the tick coming late after the press. */
+    private val feelers = HashMap<Int, UIImpactFeedbackGenerator>()
+
     fun feel(strength: Int) {
         val style = when (strength) {
             1 -> UIImpactFeedbackStyleLight
@@ -72,6 +77,16 @@ internal object IosTouchPreferences {
             3 -> UIImpactFeedbackStyleHeavy
             else -> return
         }
-        UIImpactFeedbackGenerator(style).impactOccurred()
+        val generator = feelers.getOrPut(strength) { UIImpactFeedbackGenerator(style) }
+        generator.impactOccurred()
+        generator.prepare()
+    }
+
+    private val ticker by lazy { UISelectionFeedbackGenerator() }
+
+    /** The QUICK MENU's highlight moved to another tile by the stick (Android's CLOCK_TICK). */
+    fun tick() {
+        ticker.selectionChanged()
+        ticker.prepare()
     }
 }

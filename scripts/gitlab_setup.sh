@@ -1,6 +1,6 @@
 #!/bin/bash
 # Sets up gitlab.com/pokedaisy/pokedaisy the way the GitHub repo was guarded (docs/RELEASING.md, "Collaborators"), and
-# registers the two CI runners on this Mac (.gitlab-ci.yml). Safe to run again: each step checks what's there first.
+# registers the three CI runners on this Mac (.gitlab-ci.yml). Safe to run again: each step checks what's there first.
 #
 # Run it yourself, in your own terminal, with a personal access token that has the `api` scope
 # (gitlab.com > Preferences > Access tokens; give it a short expiry and revoke it after):
@@ -136,15 +136,23 @@ runners() {
         --shell bash --builds-dir "$HOME/gitlab-builds" --cache-dir "$HOME/gitlab-builds/.cache" \
         --env "POKEDAISY_ROM_DIR=$ROM_DIR" --env "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
         --pre-build-script "bash $CHECK"
+    # The iOS simulator's own runner (ios-launch): a simulator boot never queues behind, or beside, a build on pokedaisy-mac.
+    register pokedaisy-sim shell pokedaisy-sim \
+        --shell bash --builds-dir "$HOME/gitlab-builds" --cache-dir "$HOME/gitlab-builds/.cache" \
+        --env "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+        --pre-build-script "bash $CHECK"
     register pokedaisy-docker docker pokedaisy-docker \
         --docker-image ubuntu:24.04 --docker-volumes "$CHECK:/pokedaisy_job_check.sh:ro" \
         --pre-build-script "bash /pokedaisy_job_check.sh"
 
-    # Two jobs at a time in all, one per runner (the Mac is also where everything else gets built).
+    # One job at a time per runner, all of them at once (the Mac is also where everything else gets built). Never
+    # lowered: the config can hold other projects' runners too (the cloud repo's), each needing its own place.
     python3 - "$RUNNER_DIR/config.toml" <<'PY'
 import re, sys
 p = sys.argv[1]; s = open(p).read()
-s = re.sub(r'(?m)^concurrent = \d+', 'concurrent = 2', s)
+m = re.search(r'(?m)^concurrent = (\d+)', s)
+want = max(3, len(re.findall(r'(?m)^\[\[runners\]\]', s)), int(m.group(1)) if m else 0)
+s = re.sub(r'(?m)^concurrent = \d+', f'concurrent = {want}', s)
 s = re.sub(r'(?m)^(\[\[runners\]\]\n)(?!  limit)', r'\1  limit = 1\n', s)
 open(p, 'w').write(s)
 PY

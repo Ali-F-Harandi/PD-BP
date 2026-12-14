@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.pokedaisy.app.companion.data.*
 import com.pokedaisy.app.Prefs
 import com.pokedaisy.app.Hotkeys
+import com.pokedaisy.app.CoopGuards
 import com.pokedaisy.app.cheats.CheatStore
 import kotlin.concurrent.Volatile
 import kotlinx.atomicfu.atomic
@@ -115,6 +116,7 @@ class GameRuntime(
         huntGame?.let(ShinyHunts::stateLoaded)
         shinyOwner.value?.stateLoaded()
         if (!retryAlreadyReset) battleRetry.reset()
+        battleUndo.afterLoad()
         settleAppearance()
         reinstallStoryLock()
         if (companionState != null) {
@@ -167,6 +169,31 @@ class GameRuntime(
     val shinyAlert = GameShinyAlert(prefs)
 
     val battleRetry = GameBattleRetry(prefs)
+    val battleUndo = GameBattleUndo(prefs).also { undo ->
+        // The turn as the battle poll reads it: a GBA game's single battle, outside co-op and a NUZLOCKE run.
+        battle.turnObserved = { state, cursor ->
+            val snap = telemetry.snapshot.value
+            undo.onState(state, gba && !CoopGuards.battleActive() && !Nuzlocke.on &&
+                snap.battlePlayer.size <= 1 && snap.battleOpponent.size <= 1, trainer = snap.isTrainerBattle == true, cursor = cursor)
+        }
+        battle.undoTurnsOf = { undo.turns }
+    }
+    /** UNDO TURN works in this game: a GBA one, not closed ([battleUndo] drops every other game's turns). */
+    val battleUndoSupported get() = !closed.value && gba
+
+    /**
+     * UNDO TURN pressed (between frames, where the host loads states): loads the turn [battleUndo] picks, keeping BOSS
+     * RETRY's battle start. False with nothing to undo or no state slots yet.
+     */
+    fun undoTurn(): Boolean {
+        val slots = stateSlots.value ?: return false
+        val turn = battleUndo.take() ?: return false
+        battleRetry.keepNext()
+        slots.loadTurn(turn) { ok ->
+            if (!ok) { battleUndo.loadFailed(); battleRetry.cancelKeep() }
+        }
+        return true
+    }
     @Volatile private var nuzlockeGame: Int? = null
     /** SHINY HUNT's game ([ShinyHunts]), with its flag on. */
     @Volatile private var huntGame: Int? = null
@@ -310,6 +337,7 @@ class GameRuntime(
         follower?.reset()
         autoRefill.reset()
         battleRetry.reset()
+        battleUndo.clear()
         coreStarted()
         flight?.reset()
         settledOnField = false
@@ -332,6 +360,7 @@ class GameRuntime(
         FfMenuWatch.onLearned = learnedCallback
         ShopWatch.load()
         RegionMapWatch.load(if (gba && !blocked) romPath else null)
+        CatchChance.load(if (gba && !blocked) romPath else null)
         fieldReadable = gba && !blocked && configureField(crc)
         fieldMovesReadable = false
     }
@@ -415,11 +444,26 @@ class GameRuntime(
     }
     fun resetFieldMoves() { fieldMovesReadable = false }
 
-    fun requestedSpeed(scene: PlaybackPolicy.Scene): Float = PlaybackPolicy.requestedSpeed(fastForward, ffMaxSpeed, slowMotion,
-        PlaybackPolicy.sceneSpeed(scene, baseSpeed, battleSpeed, textSpeed, menuSpeed, bikeSpeed, surfSpeed))
+    /** FAST FORWARD TOGETHER: the co-op shared speed both hosts' engines follow ([CoopSpeedRunner] sets its [CoopSpeedHook.speed]). */
+    val coopSpeed = com.pokedaisy.app.companion.coop.speed.CoopSpeedHook()
 
+    /** The speed asked for: the co-op shared speed while there is one, else the player's own (FF, slow-mo, the scene / speed steps). */
+    fun requestedSpeed(scene: PlaybackPolicy.Scene): Float = coopSpeed.requested(PlaybackPolicy.requestedSpeed(fastForward, ffMaxSpeed, slowMotion,
+        PlaybackPolicy.sceneSpeed(scene, baseSpeed, battleSpeed, textSpeed, menuSpeed, bikeSpeed, surfSpeed)))
+
+    /** SMART's 1x; under a co-op shared speed the partner's SMART slowing their game slows ours too (FF MODE NORMAL included). */
     fun smartSpeed(requested: Float, battleState: Int, menu: Boolean, map: Boolean, waiting: Boolean = false): Float =
-        PlaybackPolicy.smartSpeed(requested, ffMode == FfMode.SMART, battleState, menu, map, waiting)
+        coopSpeed.slowed(requested, ffMode == FfMode.SMART, smartSlows(battleState, menu, map, waiting))?.let { if (it) 1f else requested }
+            ?: PlaybackPolicy.smartSpeed(requested, ffMode == FfMode.SMART, battleState, menu, map, waiting)
+
+    /**
+     * The co-op shared speed's turn, once a loop turn on the emu thread with the run's own scene (the iOS host; Android's engine
+     * steps [coopSpeed] with its own). True = a shared speed just ended: the host puts the player back on their own rules at 1x.
+     */
+    fun stepCoopSpeed(): Boolean {
+        val waiting = nds && field and GameField.BATTLE_INPUT != 0
+        return coopSpeed.step(ffMode == FfMode.SMART, requestedSpeedNow(), smartSlows(battle.gameState, menu, map, waiting))
+    }
 
     fun requestedSpeedNow(): Float =
         requestedSpeed(PlaybackPolicy.scene(battle.gameState, menu, map, gba && FfMenuWatch.battling, field))
@@ -451,6 +495,7 @@ class GameRuntime(
         release { options.close(restoreOptionPatchesOnClose) }
         release { battle.cancel() }
         battleRetry.reset()
+        battleUndo.clear()
         nuzlockeGame?.let(Nuzlocke::close)
         huntGame?.let(ShinyHunts::close)
         spoilerGame?.let(Spoilers::close)
@@ -459,6 +504,7 @@ class GameRuntime(
             if (learnedCallback != null && FfMenuWatch.onLearned === learnedCallback) {
                 FfMenuWatch.onLearned = null
                 RegionMapWatch.load(null)
+                CatchChance.load(null)
             }
         }
         failure?.let { throw it }

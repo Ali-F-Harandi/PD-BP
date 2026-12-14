@@ -1,0 +1,17 @@
+# Pokemon Azoth Beta 33, a scripted wild battle: azoth.txt, then setwildbattle BULBASAUR Lv5; dowildbattle; end at
+# 0x0203F400 through FireRed 1.0's ScriptContext_SetupScript (0x08069AE5, which CFRU keeps); A past the intro text.
+wait 600
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 400
+poke32 0x0203F400 0x050001B6
+poke32 0x0203F404 0x02B70000
+call 0x08069AE5 0x0203F400
+wait 900
+hold A 6
+wait 300
+hold A 6
+wait 300

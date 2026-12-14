@@ -387,8 +387,11 @@ class Gen3SaveEditor(val file: Gen3SaveFile) : MonSaveEditor, TrainerBagEditor {
         require(quantity in 1..f.stackMax(pocket, item) { rules.isHm(it) }) { "$quantity of item $item" }
     }
 
-    /** The pocket packed from its first slot, the rest zeroed (CompactItemsInBagPocket); TMs and berries by id, as the
-     * game sorts them. */
+    /** The pocket packed from its first slot, the rest emptied the game's way (CompactItemsInBagPocket); TMs and berries
+     * by id, as the game sorts them. An empty slot's quantity is 0 XOR the key, as ClearItemSlots / RemoveBagItem leave
+     * it: a raw 0 reads as "no item, [key] of it", which SortBerriesOrTMHMs puts first, and the bag menu counts a pocket
+     * only up to its first empty item, so the whole BERRIES / TM CASE pocket showed empty in the game (a 1.7.0 report:
+     * Emerald's berries gone from the bag, the Pokeblock maker frozen). */
     private fun writePocket(pocket: BagPocket, stacks: List<ItemStack>) {
         val l = f.pocket(pocket)
         val sorted = if (pocket == BagPocket.TMHM || pocket == BagPocket.BERRIES) stacks.sortedBy { it.item } else stacks
@@ -396,8 +399,26 @@ class Gen3SaveEditor(val file: Gen3SaveFile) : MonSaveEditor, TrainerBagEditor {
         for (i in 0 until l.slots) {
             val s = sorted.getOrNull(i)
             putU16(saveBlock1, l.off + i * 4, s?.item ?: 0)
-            putU16(saveBlock1, l.off + i * 4 + 2, if (s == null) 0 else s.quantity xor key16)
+            putU16(saveBlock1, l.off + i * 4 + 2, (s?.quantity ?: 0) xor key16)
         }
+    }
+
+    /** [sb1] (a copy of SaveBlock1 on its way to the file) with the empty slots of every pocket that holds an item as
+     * the game writes them (see [writePocket]): mends a save an older editor wrote, so its BERRIES / TM CASE show again.
+     * Only empty slots change; a pocket with nothing in it shows nothing either way and is left as it is. Retail saves
+     * only: a hack's pocket table may list more slots than its game keeps, and this runs on every write (a PC move, a
+     * trade), so the bytes past a pocket would change with no bag edit. */
+    private fun mendEmptySlots(sb1: ByteArray): ByteArray {
+        if (rules.family != RETAIL) return sb1
+        val empty = 0 xor key16
+        for (l in f.pockets) {
+            if ((0 until l.slots).none { u16(sb1, l.off + it * 4) != 0 }) continue
+            for (i in 0 until l.slots) {
+                val o = l.off + i * 4
+                if (u16(sb1, o) == 0 && u16(sb1, o + 2) != empty) putU16(sb1, o + 2, empty)
+            }
+        }
+        return sb1
     }
 
     private fun recordAt(at: MonRef): Int = when (at) {
@@ -784,7 +805,7 @@ class Gen3SaveEditor(val file: Gen3SaveFile) : MonSaveEditor, TrainerBagEditor {
     }
 
     /** The whole file with the edits saved into its other slot ([Gen3SaveFile.withBlocks]). */
-    override fun build(): ByteArray = file.withBlocks(saveBlock2, saveBlock1, storage)
+    override fun build(): ByteArray = file.withBlocks(saveBlock2, mendEmptySlots(saveBlock1.copyOf()), storage)
 
     companion object {
         const val NATIONAL_DEX_COUNT = 386

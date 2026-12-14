@@ -42,6 +42,9 @@ enum class ModernGlyph(val top: Color, val low: Color) {
     TRANSFER(Color(0xFF52D6C8), Color(0xFF00897B)),
     COLLECTION(Color(0xFFF69BBE), Color(0xFFD5205F)),
     PCGAME(Color(0xFF8E9CFF), Color(0xFF4652D6)),
+    KITS(Color(0xFFFFD45C), Color(0xFFE09A1E)),
+    /** TOOLS > RANDOMIZE. */
+    RANDOM(Color(0xFF7ADB86), Color(0xFF2F8A3E)),
     HOME(Color(0xFF7FB2FF), Color(0xFF3D6FE0)),
     PARTY(Color(0xFFFF7A7A), Color(0xFFD63838)),
     DEX(Color(0xFFFF9466), Color(0xFFDD4A26)),
@@ -121,7 +124,7 @@ enum class ModernGlyph(val top: Color, val low: Color) {
         /** A library tool's glyph ([LibraryTool.id]). */
         fun forTool(id: String): ModernGlyph? = when (id) {
             "PATCH" -> PATCH; "LINK" -> LINK; "EDIT" -> EDIT; "TRADE" -> TRADE; "PALPARK" -> PALPARK
-            "TRANSFER" -> TRANSFER; "COLLECTION" -> COLLECTION; "PC" -> PCGAME
+            "TRANSFER" -> TRANSFER; "COLLECTION" -> COLLECTION; "PC" -> PCGAME; "KITS" -> KITS; "RANDOM" -> RANDOM
             else -> null
         }
     }
@@ -254,6 +257,18 @@ fun DrawScope.drawGlyph(glyph: ModernGlyph, c: Color) {
             for ((x, y) in listOf(7f to 7f, 17f to 7f, 7f to 17f, 17f to 17f)) {
                 circle(x, y, 4.2f, fill = false, sw = 1.8f); line(x - 4f, y, x + 4f, y, 1.6f); circle(x, y, 1.2f)
             }
+        }
+        ModernGlyph.KITS -> {
+            // A parcel, its lid's seam and a down arrow on it: a kit to get.
+            rrect(4f, 8f, 16f, 12.5f, 1.8f, fill = false)
+            path { m(4f, 8f); l(7f, 3.5f); l(17f, 3.5f); l(20f, 8f) }
+            line(12f, 3.5f, 12f, 8f, 1.6f)
+            line(12f, 10.5f, 12f, 17.5f, 2f); path { m(8.8f, 14.5f); l(12f, 17.8f); l(15.2f, 14.5f) }
+        }
+        ModernGlyph.RANDOM -> {
+            // A die showing five.
+            rrect(3.5f, 3.5f, 17f, 17f, 3.5f, fill = false)
+            for ((x, y) in listOf(8f to 8f, 16f to 8f, 12f to 12f, 8f to 16f, 16f to 16f)) circle(x, y, 1.6f)
         }
         ModernGlyph.PCGAME -> {
             // A desktop screen on its stand.

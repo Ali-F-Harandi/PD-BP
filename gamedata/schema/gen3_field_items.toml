@@ -110,6 +110,13 @@ kotlin = 'Boolean'
 type = 'bool'
 default = true
 
+# QUICK HATCH: the daycare's step counter is a u32 that hatches past 255 (pokeemerald-expansion's struct DayCare,
+# P_EGG_CYCLE_LENGTH GEN_3: Heart and Soul), not retail's byte that hatches at 255.
+[field.daycareCounterU32]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
 # The Repels' item ids (REPEL, SUPER, MAX: [REPEL_ITEMS] in every Gen 3 game; SoulGold's own 114..116).
 [field.repelItems]
 kotlin = 'Set<Int>'

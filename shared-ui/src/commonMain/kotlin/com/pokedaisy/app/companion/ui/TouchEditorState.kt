@@ -36,7 +36,7 @@ class TouchEditorState(
         val available = style.forButtons(owner.buttons).shown(owner.stage.gameBoy, owner.stage.ds).toSet()
         // A Game Boy game or a host without an extra cannot erase its stored position while editing other controls.
         val kept = style.layoutFor(owner.stage.portrait).places.filterKeys { it !in available }
-        write(style.withLayout(owner.stage.portrait, TouchLayout(kept + layout.places)))
+        write(style.withLayout(owner.stage.portrait, layout.copy(places = kept + layout.places)))
         dismiss()
     }
 

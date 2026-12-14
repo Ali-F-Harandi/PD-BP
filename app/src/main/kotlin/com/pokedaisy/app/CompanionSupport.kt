@@ -29,16 +29,20 @@ object CompanionSupport {
      * some off as PARTIAL. Blocking, like [isSupported].
      */
     fun verdict(rom: File): Verdict {
-        if (isSupported(rom)) return Verdict.SUPPORTED
-        // A game kit for it (docs/plans/game-kits.md): after the app's own support, before the blocked list (a kit
-        // overrides it with its own data, Poller's useKit).
+        // A game kit naming this exact ROM (docs/plans/game-kits.md) reads it, before the app's own support and the
+        // blocked list: the kit's data wins (Poller's useKit), so the library tags it KIT / OFFICIAL KIT.
         kitFor(rom)?.let { return if (it.official) Verdict.OFFICIAL_KIT else Verdict.KIT }
+        if (isSupported(rom)) return Verdict.SUPPORTED
         // A game its makers asked PokéDaisy not to read: never TRYABLE (no picker, no best effort).
         if (blocked(rom) != null) return Verdict.UNSUPPORTED
         // Best effort only ever matches a Gen 3 base game's code: anything else (another console's ROM in a frontend's
         // folder) is turned away without hashing the whole file.
         if (RomIdentity.gameCode(rom)?.let(com.pokedaisy.app.companion.data.BestEffort::canTry) != true) return Verdict.UNSUPPORTED
-        val e = BestEffortStore.load(RomIdentity.sha1(rom)) ?: return Verdict.TRYABLE
+        val e = BestEffortStore.load(RomIdentity.sha1(rom))
+            // An expansion hack the app reads by itself (ExpansionAuto): PARTIALLY SUPPORTED, no picker needed.
+            ?: return if (com.pokedaisy.app.companion.data.ExpansionAuto.reads(
+                    RomArchive.romSize(rom), { off, len -> RomArchive.readAt(rom, off, len) }, { RomArchive.open(rom).use { it.readBytes() } },
+                )) Verdict.PARTIAL else Verdict.TRYABLE
         return if (e.full) Verdict.MATCHED else Verdict.PARTIAL
     }
 
@@ -86,8 +90,8 @@ object CompanionSupport {
      * (POKECARD), Mystery Dungeon (POKEDUN). */
     private val POKEMON_TITLES = listOf("POKEMON", "PM_", "POKECARD", "POKEDUN", "POKE DUN")
 
-    /** The game kit [rom] would be read with ([com.pokedaisy.app.companion.kits.GameKitRegistry]): GBA carts only, hashed
-     * only when a kit could be one of its size. Blocking. */
+    /** The game kit [rom] would be read with ([com.pokedaisy.app.companion.kits.GameKitRegistry]): a GBA game, or a DS cart
+     * a kit's `[ds]` / `[boundless]` describes; hashed only when a kit could be one of its size. Blocking. */
     fun kitFor(rom: File, crc32: String? = null): com.pokedaisy.app.companion.kits.GameKit? {
         val reg = com.pokedaisy.app.companion.kits.GameKitRegistry
         if (!reg.enabled || reg.kits.isEmpty() || RomIdentity.isGameBoy(rom)) return null
@@ -98,7 +102,7 @@ object CompanionSupport {
             val size = RomArchive.romSize(rom)
             if (!reg.mayMatch(size, code)) return null
             val crc = crc32 ?: runCatching { SaveStates.crc32(rom) }.getOrNull() ?: return null
-            return reg.forRom(null, crc, size, code, RomIdentity.ndsRevision(rom))?.takeIf { it.ds != null }
+            return reg.forRom(null, crc, size, code, RomIdentity.ndsRevision(rom))?.takeIf { it.ds != null || it.boundless != null }
         }
         val code = RomIdentity.gameCode(rom) ?: return null
         val size = RomArchive.romSize(rom)

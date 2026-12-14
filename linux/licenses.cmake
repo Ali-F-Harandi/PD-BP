@@ -1,0 +1,37 @@
+# pd_embed_licenses(TARGET TITLE FILE [TITLE FILE ...]): SETTINGS > LICENSES' text inside the program (linux/licenses.h),
+# for a build that is one file with nothing beside it (the Switch's .nro). The text is a short head, the repo's NOTICE
+# (every part with its copyright and licence), then each licence's full text under its title, gathered at configure
+# time into ${CMAKE_CURRENT_BINARY_DIR}/licenses.txt, which linux/licenses.c assembles in (.incbin). A changed file
+# reconfigures. Every FILE must exist: a missing one fails the configure rather than ship without its notice.
+function(pd_embed_licenses target)
+  set(root ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/..)
+  set(out ${CMAKE_CURRENT_BINARY_DIR}/licenses.txt)
+  set(text "PokeDaisy is free software under the GNU General Public License 3.0 or later. Its source code:\n")
+  string(APPEND text "https://gitlab.com/pokedaisy/pokedaisy, and every release's source archive on\n")
+  string(APPEND text "https://pokedaisy.com/releases/. Below: what this program is built from, each part with its copyright\n")
+  string(APPEND text "and licence (NOTICE), then the full text of each licence.\n\n")
+  file(READ ${root}/NOTICE notice)
+  string(APPEND text "${notice}")
+  set(deps ${root}/NOTICE)
+  set(args ${ARGN})
+  list(LENGTH args n)
+  math(EXPR odd "${n} % 2")
+  if(odd)
+    message(FATAL_ERROR "pd_embed_licenses: TITLE FILE pairs")
+  endif()
+  while(args)
+    list(POP_FRONT args title path)
+    if(NOT EXISTS ${path})
+      message(FATAL_ERROR "pd_embed_licenses: ${path} (${title}) is missing")
+    endif()
+    file(READ ${path} body)
+    string(APPEND text "\n\n==== ${title} ====\n\n${body}")
+    list(APPEND deps ${path})
+  endwhile()
+  file(WRITE ${out} "${text}\n")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${deps})
+  target_sources(${target} PRIVATE ${root}/linux/licenses.c)
+  target_compile_definitions(${target} PRIVATE PD_LICENSES_FILE=${out})
+  # .incbin's file isn't a header the compiler reports: rebuild licenses.c when the text changes.
+  set_source_files_properties(${root}/linux/licenses.c TARGET_DIRECTORY ${target} PROPERTIES OBJECT_DEPENDS ${out})
+endfunction()

@@ -42,6 +42,9 @@ fun aspectLabel(aspect: GameAspect) = aspect.label
 fun dsResolutionLabel(scale: Int) = if (scale <= 1) tk("ORIGINAL") else "${scale}x"
 
 /** DS RESOLUTION's choices, scale 1 first ([com.pokedaisy.app.companion.DS_RESOLUTION_MAX] of them). */
+/** 3DS RESOLUTION's choices: ORIGINAL (the console's own 400 x 240), then 2x up. */
+fun n3dsResolutionLabels() = (1..com.pokedaisy.app.companion.N3DS_RESOLUTION_MAX).map(::dsResolutionLabel)
+
 fun dsResolutionLabels() = (1..com.pokedaisy.app.companion.DS_RESOLUTION_MAX).map(::dsResolutionLabel)
 
 /**

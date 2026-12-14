@@ -2,6 +2,7 @@
 #include "core/nds.h"
 #include "core/state/state.h"
 #include "companion.h"
+#include "data_gen.h"
 #include "battle_view.h"
 #include "pk_nds_field.h"
 #include <filesystem>
@@ -27,6 +28,11 @@ int main(int argc,char** argv){
   assert(!ds_battle_view(1,true,true,false,0).bottom);
   assert(ds_battle_view(1,false,false,true).bottom);
   std::puts("PASS automatic screen transitions and temporary manual override");
+  // Platinum's other CPUE carts read as rev 1 (same ARM9, same globals): USA rev 0 and Europe rev 10.
+  assert(ds_companion_game(ds_open_cart("ce81046eda7d232513069519cb2085349896dec7"))==DsGame::Platinum);
+  assert(ds_companion_game(ds_open_cart("8d15cd443d4e83e20493c79d3f9dc408c4f51ae0"))==DsGame::Platinum);
+  assert(!std::strcmp(ds_canonical_sha1("ce81046eda7d232513069519cb2085349896dec7"),pd_ds_data::sha1));
+  std::puts("PASS Platinum rev 0 / rev 10 take rev 1's companion");
   assert(argc==3 || argc==4);std::ifstream file(argv[1],std::ios::binary);
   std::vector<uint8_t> ram{std::istreambuf_iterator<char>(file),{}};
   assert(ram.size()==4*1024*1024);

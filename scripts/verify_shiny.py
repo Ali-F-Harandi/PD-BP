@@ -203,6 +203,9 @@ HACKS = [
     ("ROWE", "BPEE", 0, "rowe", (ROWE_BOOT, False), 0x080D94E5, 0x0203F300, ROWE_WHOLE),
     ("ELITE_REDUX", "BPEE", 0, "elite_redux", ("elite_redux.txt", False), 0x081F3985, 0x0203FF00, ELITE_REDUX_WHOLE),
     ("ELITE_REDUX_V2653", "BPEE", 0, "elite_redux_v2653", ("elite_redux.txt", False), 0x081F6155, 0x0203FF00, ELITE_REDUX_WHOLE),
+    # Heart and Soul v2.0.6: ScriptContext_SetupScript 0x08208094 (its gScriptCmdTable at 0x08293BF0), the vanilla box
+    # with the expansion's shinyModifier.
+    ("HEART_AND_SOUL", "BPEE", 0, "heart_and_soul", (LAZARUS_BOOT, False), 0x08208095, 0x0203FF00, EXPANSION_WHOLE),
     ("TEAM_ROCKET", "BPEE", 0, TEAM_ROCKET, ("team_rocket_battle.txt", True), 0x080CEDC5, 0x0203F800, EXPANSION_WHOLE),
     # No ScriptContext_SetupScript found: walked encounters (imperium_battle's Route 101 grass).
     ("IMPERIUM", "BPEE", 0, "imperium", ("rhh_splash.txt", False), ("walk", None, 0x02037850, IMPERIUM_GRASS), 0x0203FF00),
@@ -212,8 +215,11 @@ HACKS = [
 
 def runs():
     """Every version to check: dicts of key, code, rev, path (ROM), save (a path), boot (commands), fn, ram, hack."""
-    ports = json.load(open(os.path.join(PORTS, "ports.json"), encoding="utf-8"))
-    refs = json.load(open(os.path.join(PORTS, "english.json"), encoding="utf-8"))
+    # Without scripts/port_retail.py's output (a machine without every language's carts) only the hacks and the EXTRA
+    # carts named by their own script function run.
+    have_ports = os.path.isfile(os.path.join(PORTS, "ports.json"))
+    ports = json.load(open(os.path.join(PORTS, "ports.json"), encoding="utf-8")) if have_ports else []
+    refs = json.load(open(os.path.join(PORTS, "english.json"), encoding="utf-8")) if have_ports else {}
     out = []
     def add(key, code, rev, path, save, boot, fn, ram=SCRIPT_RAM, hack=False, whole=False):
         out.append(dict(key=key, code=code, rev=rev, path=path, save=save, boot=boot, fn=fn, ram=ram, hack=hack, whole=whole))
@@ -226,7 +232,7 @@ def runs():
             boot_text(BOOTS[p["code"][:3]], p["code"]), p["anchors"]["script"][0])
     for key, code, rev, name, script in EXTRA:
         path = multi_rom(name)
-        if path:
+        if path and (not isinstance(script, str) or script in refs):
             fn = refs[script]["anchors"]["script"] if isinstance(script, str) else script
             add(key, code, rev, path, conf(SAVES[code[:3]]), boot_text(BOOTS[code[:3]], code), fn)
     for key, code, rev, where, (boot, cut), fn, ram, *flags in HACKS:

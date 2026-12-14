@@ -9,6 +9,8 @@ import com.pokedaisy.app.companion.i18n.AppLanguage
 import com.pokedaisy.app.companion.i18n.L10n
 import com.pokedaisy.app.companion.ui.theme.AppTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -64,7 +66,7 @@ class LocalizedScreenshotTest(private val lang: AppLanguage) {
 
     /** Battle INFO against an Onix with the game in this language: its types in the game's words (GitHub #40). */
     @Test fun battleInfoTypes() {
-        com.pokedaisy.app.companion.data.romLanguage = lang.romLetter ?: 'E'   // no game is in Portuguese
+        com.pokedaisy.app.companion.data.romLanguage = lang.romLetter?.takeIf { lang != AppLanguage.ZH } ?: 'E'   // no game here is in Portuguese or Chinese
         try {
             paparazzi.snapshot(lang.code) {
                 AppTheme {
@@ -126,6 +128,29 @@ class LocalizedScreenshotTest(private val lang: AppLanguage) {
             BattleInfoScreen(
                 listOf(party[0].withMovesVs(party[1])), listOf(party[1]), isDouble = false, showHints = true,
                 onBack = {}, onShowSuggestions = {}, onShowStats = {},
+            )
+        }
+    }
+
+    /** ONE-TAP MOVES with BATTLE COACH in this language: the coach's line, the foe card and the move cards' labels. */
+    @Test
+    fun battleCockpit() = paparazzi.snapshot(lang.code) {
+        AppTheme {
+            val party = SampleCompanion.snapshot.party
+            val foe = party[1].copy(battleStats = listOf(30, 60, 40, 60, 60))
+            val input = object : com.pokedaisy.app.companion.BattleInput {
+                override val busy = false
+                override fun selectAction(actionIndex: Int) {}
+                override fun selectMove(moveIndex: Int) {}
+                override fun back() {}
+                override val canSwitch = true
+            }
+            BattleControlsScreen(
+                activeMon = party[0].copy(battleStats = listOf(30, 22, 48, 28, 26)).withMovesVs(foe), battleInput = input,
+                battleInputState = com.pokedaisy.app.companion.data.BATTLE_INPUT_ACTION_SELECT, party = party,
+                modifier = androidx.compose.ui.Modifier.padding(12.dp), foeParty = party.take(3),
+                style = com.pokedaisy.app.companion.BattleStyle.GEN4, foe = foe, singleBattle = true,
+                active = listOf(party[0]), oneTapMoves = true, battleCoach = true,
             )
         }
     }

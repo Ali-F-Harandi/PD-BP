@@ -74,8 +74,12 @@ class RandomizedRetailRom(
  */
 class RandomizedGuide(
     val items: Map<Int, Int>,
-    val trades: Map<String, Pair<Int, Int>>,
-    val statics: Map<Int, Int>,
+    /** Null: retail's (the library's RANDOMIZE leaves trades and gift Pokémon as they are). */
+    val trades: Map<String, Pair<Int, Int>>?,
+    val statics: Map<Int, Int>?,
+    /** An item ball, hidden item or gift Pokémon this doesn't name stays as retail has it (the library's RANDOMIZE, which reads every
+     * one it moves), rather than being left out. */
+    val keepUnknown: Boolean = false,
 )
 
 object RandomizedRetail {

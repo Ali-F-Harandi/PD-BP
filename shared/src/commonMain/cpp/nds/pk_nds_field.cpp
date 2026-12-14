@@ -409,18 +409,32 @@ int pk_nds_origin_heartgold(const uint8_t* rom, uint32_t romLen)
     return (uint32_t) (w[0] | w[1] << 8 | w[2] << 16 | (uint32_t) w[3] << 24) == ORIGIN_HEARTGOLD_SIG;
 }
 
-// Boundless Black 2 v1.0 (BoundlessBlack2.kt): Black 2 edited in place under the game code IMWE, its ARM9 stored again at
+// Boundless Black 2 (BoundlessBlack2.kt): Black 2 edited in place under the game code IMWE, its ARM9 stored again at
 // the cart's end with 167 KB of added code. Retail's ARM9 with hooks, every overlay and static where Black 2 has it (a
 // new game played headless: the field, a trainer battle's commands, PC anywhere, EXPAND's counts as retail's), so it
-// runs on Black 2's table. Told by the header's title, ARM9 offset and size: another build gets no table.
+// runs on Black 2's table. Told by the header's title, ARM9 offset and size (v1.0 / v1.0.8 0x900A4, v1.0.9 0x902A4, the
+// Definitive Edition 0x93D90 - its field overlays edited in place, StartMenuEvent, ScriptEvent, FldSkill_* and
+// FieldEventCheck at Black 2's addresses - the Overworld Encounters add-on 0x91564 (v1.0.9's code but three calls in
+// overlay 36), v1.0.10 0x910A4 or a game kit's build: pk_nds_field_set_kit_arm9): another size gets no table. v1.1.0
+// stored its ARM9 at 0x1D176000, 0x920A4 bytes; a kit's size is taken at either offset (KitBoundless's arm9Offset).
+static uint32_t kitArm9Size;
+
+void pk_nds_field_set_kit_arm9(uint32_t size)
+{
+    kitArm9Size = size >= 0x80000u && size <= 0x200000u ? size : 0;
+}
+
 int pk_nds_boundless_black2(const uint8_t* rom, uint32_t romLen)
 {
     if (!rom || romLen < 0x30 || memcmp(rom + 0xC, "IMWE", 4) != 0 || rom[0x1E] != 0) return 0;
     if (memcmp(rom, "POKEMON B2", 10) != 0) return 0;
     const uint8_t* o = rom + 0x20;
     const uint8_t* z = rom + 0x2C;
-    return (uint32_t) (o[0] | o[1] << 8 | o[2] << 16 | (uint32_t) o[3] << 24) == 0x1D0DA000u &&
-        (uint32_t) (z[0] | z[1] << 8 | z[2] << 16 | (uint32_t) z[3] << 24) == 0x900A4u;
+    uint32_t size = (uint32_t) (z[0] | z[1] << 8 | z[2] << 16 | (uint32_t) z[3] << 24);
+    uint32_t offset = (uint32_t) (o[0] | o[1] << 8 | o[2] << 16 | (uint32_t) o[3] << 24);
+    if (offset == 0x1D176000u) return size == 0x920A4u || (kitArm9Size != 0 && size == kitArm9Size);
+    return offset == 0x1D0DA000u &&
+        (size == 0x900A4u || size == 0x902A4u || size == 0x93D90u || size == 0x91564u || size == 0x910A4u || (kitArm9Size != 0 && size == kitArm9Size));
 }
 
 const PkNdsFieldGame* pk_nds_field_game_rom(const uint8_t* rom, uint32_t romLen)
@@ -543,23 +557,34 @@ static int pageIn(const PkNdsTouchApp* apps, int n, uint32_t (*read32)(uint32_t)
     return 0;
 }
 
-// HeartGold / SoulSilver: a script's menu on the touch screen (the PC's DEPOSIT / WITHDRAW / MOVE, a move tutor's list:
-// scrcmd's MenuExec). The field's touch screen is a SysTask at FieldSystem +0xD8 (ov01_021F6B00: its data's first byte
-// the mode, 3 while a script holds the touch screen); its data +4 is the script's own SysTask, whose data's first word is
-// its state: 1 a text box, 7 MenuExec's menu being set up, 8 it waiting for a pick (headless: the PC job on the player's
-// save, 0 on the field, 1 / 8 / 1 at its text, its menu and the boxes). Struct offsets, not addresses: the same in
-// every language. A SysTask's data is at +0x10 (sys_task.h).
+// HeartGold / SoulSilver: a script's screen on the touch screen. The field's touch screen is a SysTask at FieldSystem
+// +0xD8 (ov01_021F69C0); its data's first byte is the mode, the second its phase: 1 up and running, 2-5 the previous
+// mode's screen going (the mode byte still names it), 6-7 the new one coming in. Its modes (ov01_02206C60's table, and
+// who asks for each: ov01_021F6A9C's callers in pret/pokeheartgold): 0 the X menu, 1 SAVE (from the X menu, which its
+// own rule covers), 2 a Poke Mart's list (shop_menu.c: the items and CANCEL all on the touch screen, the top screen only
+// the field), 3 a script's menu (below), 4 the Dowsing Machine, 5 the bank's amount (ScrCmd_BankTransaction: a number
+// pad, BACK / CONFIRM / QUIT), 6 and 7 screens that stay up while the player walks (7 the Union Room's), 8 the
+// Pokegear's. Mode 3: the script's own SysTask at data +4 (ov27_0225C434), whose data's first word is its state
+// (ov27_0225D4D4's table): 1 idle / a text box, 3 GetMenuChoice's YES / NO being set up ("Would you like to cut it?"),
+// 4 it waiting for a tap, 5 the tapped button's press (then 6: the answer handed back), 7 MenuExec's menu being set up
+// (the PC's DEPOSIT / WITHDRAW / MOVE, a move tutor's list), 8 it waiting for a pick, 9 the picked button's press (12
+// frames: headless, SEE YA! in the PC job's menu), 10 the pick handed back. A Mart and the bank were headless on the
+// player's HeartGold save (their scripts run through nds_dump): mode 2 / 5 at phase 1 while the list / the pad waits.
+// Struct offsets, not addresses: the same in every language. A SysTask's data is at +0x10 (sys_task.h).
 static int fieldScriptMenu(const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t), uint32_t fs)
 {
     if (!t->offFieldTouch) return 0;
     uint32_t task = read32(fs + t->offFieldTouch);
     uint32_t data = inMainRam(task) ? read32(task + 0x10) : 0;
-    if (!inMainRam(data) || (read32(data) & 0xFF) != 3) return 0;
+    if (!inMainRam(data)) return 0;
+    const uint32_t head = read32(data), mode = head & 0xFF, phase = (head >> 8) & 0xFF;
+    if (mode == 2 || mode == 5) return phase == 1;
+    if (mode != 3) return 0;
     uint32_t sub = read32(data + 4);
     uint32_t subData = inMainRam(sub) ? read32(sub + 0x10) : 0;
     if (!inMainRam(subData)) return 0;
     uint32_t state = read32(subData);
-    return state == 7 || state == 8;
+    return (state >= 3 && state <= 5) || (state >= 7 && state <= 9);
 }
 
 // [child]'s app is on a page all on the touch screen.
@@ -1326,6 +1351,67 @@ bool pk_nds_exp_share_tick(const PkNdsFieldGame* g, int mode, uint32_t mask, boo
     return mode == 2 && ours;
 }
 
+// LEVEL CAP on the DS: the battle's own "level 100" checks made the cap's.
+// Gen 4 (pret's pokeplatinum BattleScript_GetExpTask / pokeheartgold Task_GetExp): a Pokémon gets EXP only while its level
+// != MAX_POKEMON_LEVEL (`cmp r0, #100; bne`) -> `cmp r0, #cap; bcc`, so none at or past the cap; Pokemon_ShouldLevelUp /
+// Pokemon_TryLevelUp (ARM9) stops at 100 (`cmp r1, #100; bls`, the next level) -> the cap, so a win that crosses it stops
+// there - with the whole win's EXP, which the task adds before that check: the level catches up when the cap moves, or when
+// the game works it out from the EXP (Pokemon_FromBoxPokemon, the day care's CalcLevelAndStats). That ARM9 function is
+// also the day care's (Platinum's overlay 5, HG / SS's get_egg.c): it's capped only while the battle's overlay holds our
+// bytes, and put back the first frame it doesn't; the day care runs from the field's scripts, never in a battle.
+// Gen 5 (no decomp; Black's overlay 93 read by hand): the EXP loop skips a Pokémon whose level >= 100 (`cmp r0, #100;
+// bge`) and the level-up step (one level a call) stops at 100 (`cmp r2, #100; blo`), returning without adding the rest of
+// the EXP - so the cap there is GBA's rule exactly: nothing at the cap, a crossing win's rest lost. White is Black's code
+// 0x20 higher, Black 2's overlay 167 by the same bytes, White 2 Black 2's 0x40 higher.
+namespace {
+struct CapSite { uint32_t addr; uint16_t orig; uint16_t patched; bool imm; bool arm9; };   // imm: the cap into the low byte
+struct CapGame { int callSet; CapSite sites[3]; int n; };
+const CapGame CAP_GAMES[] = {
+    {1, {{0x02249008, 0x2864, 0x2800, true, false}, {0x0224900A, 0xD100, 0xD300, false, false}, {0x02076B68, 0x2964, 0x2900, true, true}}, 3},
+    {2, {{0x02245A2C, 0x2864, 0x2800, true, false}, {0x02245A2E, 0xD100, 0xD300, false, false}, {0x02070E08, 0x2964, 0x2900, true, true}}, 3},
+    {3, {{0x021C5384, 0x2864, 0x2800, true, false}, {0x021D69C4, 0x2A64, 0x2A00, true, false}}, 2},   // Black (overlay 93)
+    {4, {{0x021C53A4, 0x2864, 0x2800, true, false}, {0x021D69E4, 0x2A64, 0x2A00, true, false}}, 2},   // White
+    {5, {{0x021A8E9C, 0x2864, 0x2800, true, false}, {0x021BC1C4, 0x2A64, 0x2A00, true, false}}, 2},   // Black 2 (overlay 167)
+    {6, {{0x021A8EDC, 0x2864, 0x2800, true, false}, {0x021BC204, 0x2A64, 0x2A00, true, false}}, 2},   // White 2
+};
+uint16_t capValue(const CapSite& s, int cap) { return s.imm ? (uint16_t) (s.patched | (cap & 0xFF)) : s.patched; }
+}
+
+int pk_nds_level_cap_tick(const PkNdsFieldGame* g, int cap, int written, uint32_t (*read32)(uint32_t),
+                          void (*write16)(uint32_t, uint16_t))
+{
+    if (!g) return 0;
+    const CapGame* e = nullptr;
+    for (const CapGame& x : CAP_GAMES) if (x.callSet == g->callSet) e = &x;
+    if (!e) return 0;
+    if (cap < 1 || cap > 99) cap = 0;
+    auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
+    // The battle's sites (an overlay: there only in a battle) as the game has them, or ours at the written cap.
+    bool orig = true, ours = written != 0;
+    for (int k = 0; k < e->n; k++) {
+        if (e->sites[k].arm9) continue;
+        const uint16_t now = r16(e->sites[k].addr);
+        orig &= now == e->sites[k].orig;
+        ours &= written && now == capValue(e->sites[k], written);
+    }
+    auto arm9Ok = [&](int c) {   // every ARM9 site the game's (c = 0) or ours at c
+        for (int k = 0; k < e->n; k++)
+            if (e->sites[k].arm9 && r16(e->sites[k].addr) != (c ? capValue(e->sites[k], c) : e->sites[k].orig)) return false;
+        return true;
+    };
+    if (cap && (orig || (ours && written != cap)) && (arm9Ok(0) || (written && arm9Ok(written)))) {
+        for (int k = 0; k < e->n; k++) write16(e->sites[k].addr, capValue(e->sites[k], cap));
+        return cap;
+    }
+    if (cap && ours && written == cap) return cap;
+    // Off, or the battle's code gone: ours out (the overlay's bytes go with it; ARM9's are put back).
+    if (written) {
+        if (ours) for (int k = 0; k < e->n; k++) if (!e->sites[k].arm9) write16(e->sites[k].addr, e->sites[k].orig);
+        if (arm9Ok(written)) for (int k = 0; k < e->n; k++) if (e->sites[k].arm9) write16(e->sites[k].addr, e->sites[k].orig);
+    }
+    return 0;
+}
+
 /** The battle's app is past its battle and on to evolution: its state (OverlayManager +0x14) is 13 or 14 - Platinum's
  * BATTLE_STATE_CHECK_EVOLUTION / WAIT_FOR_EVOLUTION, HeartGold's BSTATE_EVOLUTION_INIT / MAIN (the same numbers). The
  * evolution scene runs in the battle's app after its BattleSystem is freed: read as a battle, EXPAND carried the battle's
@@ -1407,8 +1493,9 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
     }
     // The X menu (HeartGold / SoulSilver: on the touch screen): its field task.
     if (touch && touch->startMenuTask && inMainRam(task) && read32(task + 4) == touch->startMenuTask) bits |= PK_NDS_FIELD_TOUCH;
-    // A script's menu on the touch screen (the PC's, a move tutor's): it floats in like the X menu (a player's report:
-    // PC anywhere's DEPOSIT / WITHDRAW never came up on one screen).
+    // A script's screen on the touch screen (the PC's menu, a move tutor's, a field move's YES / NO, a Poke Mart's list,
+    // the bank's number pad): it floats in like the X menu (players' reports: PC anywhere's DEPOSIT / WITHDRAW, and Cut's
+    // "cut it?", never came up on one screen).
     else if (touch && task && running && fieldScriptMenu(touch, read32, fs)) bits |= PK_NDS_FIELD_TOUCH;
     // WILD ENCOUNTERS: the current map's rates, held at 0 while it's off.
     uint32_t data = read32(fs + g->offMapHeaderData);

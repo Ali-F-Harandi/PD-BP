@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix='pd-portmaster-') as d:
         f'directory="{str(d / "roms").lstrip("/")}"\n'
         'get_controls() { sdl_controllerconfig="00000000000000000000000000000000,PortMaster test pad,a:b0,b:b1"; }\n'
         f'GPTOKEYB="{pm / "gptokeyb"}"\nESUDO=""\nCFW_NAME=test\n'
-        'pm_finish() { :; }\n')
+        'pm_platform_helper() { :; }\npm_finish() { :; }\n')
     env = dict(os.environ, XDG_DATA_HOME=str(d / 'xdg'), GPTOKEYB_MARK=str(d / 'gptokeyb.ran'),
                SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER='software')
     p = subprocess.Popen(['bash', str(ports / 'PokeDaisy.sh')], env=env, start_new_session=True,

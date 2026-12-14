@@ -26,6 +26,14 @@ class GameBattleInput(
     private var frames = 0
     private var lastState: Pair<Int, Int>? = null
     var stateObserved: (Int) -> Unit = {}
+    /** UNDO TURN's turns ([GameBattleUndo.onState]): the battle input state each poll, with the action menu's cursor
+     *  ([BattleInputController.menuCursor]). */
+    var turnObserved: (state: Int, cursor: Int) -> Unit = { _, _ -> }
+    /** UNDO TURN's count and button ([GameRuntime.battleUndo]); the host wires them. */
+    var undoTurnsOf: () -> Int = { 0 }
+    var onUndoTurn: () -> Unit = {}
+    override val undoTurns get() = undoTurnsOf()
+    override fun undoTurn() = onUndoTurn()
     val controller = BattleInputController(ScriptInput { bits, owns ->
         script = bits; exclusive = owns
         input?.setScript(bits, owns)
@@ -50,6 +58,7 @@ class GameBattleInput(
         telemetry.refreshBattleInputFast()?.let { state ->
             controller.onState(state.first, state.second, telemetry.battleMenuCursor())
             stateObserved(state.second)
+            turnObserved(state.second, controller.menuCursor)
             val waiting = retryUnshownBattle && state.second != BATTLE_INPUT_NONE && !telemetry.snapshot.value.showsBattle
             if (state != lastState || waiting) { lastState = state; changed() }
         }

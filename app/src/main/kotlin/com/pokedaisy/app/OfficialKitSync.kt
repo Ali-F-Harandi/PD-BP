@@ -2,22 +2,19 @@ package com.pokedaisy.app
 
 import android.content.Context
 import com.pokedaisy.app.companion.kits.KitError
-import com.pokedaisy.app.companion.kits.KitLimits
-import com.pokedaisy.app.companion.kits.KitPackage
-import com.pokedaisy.app.companion.kits.OfficialKitIndex
+import com.pokedaisy.app.companion.kits.OfficialKitUpdater
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
+import okio.Path.Companion.toOkioPath
 
 /**
- * OFFICIAL KITS AUTO (docs/plans/game-kits.md): the library reads our signed list ([OfficialKitIndex]) at most every
- * [EVERY_MS], takes each kit it lists that's newer than the one kept (every one: they're tiny, and taking them all says
- * nothing about a player's games), and drops the ones it revokes or retires. Off the UI thread; a failed read changes
- * nothing. A kit is added through [GameKitFiles.add], which checks its own signature again.
+ * Android host for [OfficialKitUpdater]: schedules periodic background sync, GAME KITS' GET, and performs HTTP GET via
+ * [HttpURLConnection] (a kit's file comes through pokedaisy.com's counter, which redirects to dl.pokedaisy.com: followed,
+ * both https).
  */
 object OfficialKitSync {
-    const val EVERY_MS = 6 * 60 * 60 * 1000L
+    const val EVERY_MS = OfficialKitUpdater.EVERY_MS
 
     @Volatile private var running = false
 
@@ -41,42 +38,27 @@ object OfficialKitSync {
     }
 
     /** One read of the list; whether any kit came or went. Blocking. */
-    fun sync(context: Context): Boolean {
-        val index = OfficialKitIndex.read(
-            get(OfficialKitIndex.BASE_URL + OfficialKitIndex.INDEX, OfficialKitIndex.MAX_INDEX_BYTES),
-            get(OfficialKitIndex.BASE_URL + OfficialKitIndex.SIGNATURE, 1024),
-        )
-        val app = BuildConfig.VERSION_NAME
-        var changed = false
-        val kept = GameKitFiles.list(context).mapNotNull { it.kit }.filter { it.official }.associateBy { it.info.id }
-        // Revoked or retired: gone.
-        for (k in kept.values) {
-            val e = index.entries.firstOrNull { it.id == k.info.id }
-            val retired = e?.retiredIn?.let { KitPackage.compareVersions(app, it) >= 0 } == true
-            if ("${k.info.id}:${k.info.version}" in index.revoked || retired) {
-                GameKitFiles.delete(context, k.info.id)
-                changed = true
-            }
-        }
-        for (e in index.entries) {
-            if ("${e.id}:${e.version}" in index.revoked) continue
-            if (e.retiredIn?.let { KitPackage.compareVersions(app, it) >= 0 } == true) continue
-            if (e.minApp?.let { KitPackage.compareVersions(app, it) < 0 } == true) continue
-            val have = kept[e.id]
-            if (have != null && have.info.version >= e.version) continue
-            try {
-                val bytes = get(OfficialKitIndex.BASE_URL + e.file, KitLimits.PACKAGE_BYTES)
-                val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-                if (bytes.size.toLong() != e.size || sha != e.sha256) throw KitError("${e.file} isn't the file the list names")
-                val kit = GameKitFiles.add(context, GameKitFiles.unzip(bytes))
-                if (!kit.official || kit.info.id != e.id) { GameKitFiles.delete(context, kit.info.id); continue }
-                changed = true
-            } catch (x: Exception) {
-                android.util.Log.w("pokedaisy", "official kit ${e.id}: ${x.message}")
-            }
-        }
-        return changed
-    }
+    fun sync(context: Context): Boolean = OfficialKitUpdater.sync(
+        dir = GameKitFiles.dir(context).toOkioPath(),
+        appVersion = BuildConfig.VERSION_NAME,
+        offIds = { Prefs(context).gameKitsOff },
+        onAdd = { GameKitFiles.add(context, it) },
+        onDelete = { GameKitFiles.delete(context, it) },
+        fetch = ::get,
+        onWarn = { android.util.Log.w("pokedaisy", it) },
+    )
+
+    /** GAME KITS' GET: one official kit, fetched through the counter, checked and kept. Blocking. */
+    fun getOne(context: Context, id: String) = OfficialKitUpdater.getOne(
+        id = id,
+        appVersion = BuildConfig.VERSION_NAME,
+        onAdd = { GameKitFiles.add(context, it) },
+        onDelete = { GameKitFiles.delete(context, it) },
+        fetch = ::get,
+    )
+
+    /** A GET of [url], at most [max] bytes (the catalog). Blocking. */
+    fun fetch(url: String, max: Int): ByteArray = get(url, max)
 
     private fun get(url: String, max: Int): ByteArray {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {

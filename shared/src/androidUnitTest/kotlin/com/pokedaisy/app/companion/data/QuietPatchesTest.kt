@@ -28,6 +28,32 @@ class QuietPatchesTest {
         }
     }
 
+    /** gcc's shape ([QuietPatches] FIELD POISON's newer finder): Heart and Soul v2.0.6's DoPoisonFieldEffect call, after its
+     * inlined step counter. Its low-HP beep isn't agbcc's: none. */
+    @Test
+    fun heartAndSoul() {
+        val rom = File(RETAIL_ROM_DIR + "Pokemon Heart and Soul (v2.0.6).gba").takeIf { it.isFile } ?: return
+        val f = QuietPatches.find(rom.toOkioPath())!!
+        val w = f.poison!!.writes.single()
+        assertEquals("08137890", hex(w.addr))
+        assertEquals("0020c046", w.value.joinToString("") { "%02x".format(it) })
+    }
+
+    /** The same gcc shape in Dreamstone Mysteries and Platinum Emerald v0.52.1, each walked headless with a poisoned lead
+     * (docs/ROM_FEATURES.md's FIELD POISON line): one place each. */
+    @Test
+    fun dreamstoneAndPlatinumEmerald() {
+        for ((name, at) in listOf(
+            "Pokemon Dreamstone Mysteries.gba" to "08125E4C",
+            "Pokemon Platinum Emerald (v0.52.1).gba" to "081058CC",
+        )) {
+            val rom = File(RETAIL_ROM_DIR + name).takeIf { it.isFile } ?: continue
+            val w = QuietPatches.find(rom.toOkioPath())!!.poison!!.writes.single()
+            assertEquals(name, at, hex(w.addr))
+            assertEquals(name, "0020c046", w.value.joinToString("") { "%02x".format(it) })
+        }
+    }
+
     @Test
     fun everyRetailBuild() {
         val dir = File(System.getProperty("multiRomDir") ?: RETAIL_ROM_DIR)

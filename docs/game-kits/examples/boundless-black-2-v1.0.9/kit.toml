@@ -1,0 +1,28 @@
+# An example kit (docs/game-kits/README.md's "A Boundless Black 2 build"): Boundless Black 2 v1.0.9 written as a build
+# on v1.0.8's, the way a kit adds a build the app doesn't know. PokéDaisy 1.7.1 reads v1.0.9 by itself, so this kit is a
+# worked example, not one to share: its numbers are the app's own (BoundlessBlack2.V1_0_9), and KitExamplesTest reads
+# it back.
+#   python3 scripts/kit_check.py docs/game-kits/examples/boundless-black-2-v1.0.9 --rom "Pokemon Boundless Black 2 (v1.0.9).nds"
+format = 1
+
+[kit]
+id = 'example.boundless-black-2'
+name = 'Boundless Black 2 v1.0.9 (example)'
+author = 'PokeDaisy'
+version = 1
+
+[game]
+title = 'Boundless Black 2'
+version = 'v1.0.9'
+engine = 'black2'
+code = 'IMWE'
+revision = 0
+crc32 = '362b6cc1'
+size = 536870912
+
+# v1.0.9 changed only code past v1.0.8's tables: its stored ARM9 0x200 longer, its ITCM image 0x200 later.
+[boundless]
+base = 'v1.0.8'
+arm9Size = 0x902A4
+arm9Crc = 0xE9603220
+itcmInArm9 = 0xBBBB4

@@ -39,6 +39,76 @@ class CoopLinkBattleTest {
         assertEquals(listOf(0, 1, 2), engine.given.map { it[1].toInt() })
     }
 
+    private fun given() = engine.given.map { it[1].toInt() and 0xFF }
+
+    // A link cable hands each block over on the frame it was sent, so two blocks reach the other game as many frames apart as they
+    // left. Bunched by the network (one packet under fast-forward), the host's "done" once cleared the partner's go before its party
+    // summary had run its 3 frames: the command never finished and both games waited for ever.
+    @Test fun blocksKeepTheSendersFrameSpacing() {
+        begin()
+        battle.onMessage(CoopBattleMsg.LinkBlock(id, 0, linkBlock(3, 0), frame = 100))
+        battle.onMessage(CoopBattleMsg.LinkBlock(id, 1, linkBlock(3, 1), frame = 104))
+        battle.afterFrame()
+        assertEquals(listOf(0), given())
+        repeat(3) { battle.afterFrame() }
+        assertEquals("not before 4 of this game's frames", listOf(0), given())
+        battle.afterFrame()
+        assertEquals(listOf(0, 1), given())
+    }
+
+    @Test fun blocksSentOnOneFrameGoTogether() {
+        begin()
+        battle.onMessage(CoopBattleMsg.LinkBlock(id, 0, linkBlock(3, 0), frame = 50))
+        battle.onMessage(CoopBattleMsg.LinkBlock(id, 1, linkBlock(3, 1), frame = 50))
+        battle.afterFrame()
+        assertEquals(listOf(0, 1), given())
+    }
+
+    @Test fun aRefusedBlockPushesTheNextOneBack() {
+        begin()
+        engine.acceptGive = false
+        battle.onMessage(CoopBattleMsg.LinkBlock(id, 0, linkBlock(3, 0), frame = 10))
+        battle.onMessage(CoopBattleMsg.LinkBlock(id, 1, linkBlock(3, 1), frame = 12))
+        repeat(5) { battle.afterFrame() }
+        engine.acceptGive = true
+        battle.afterFrame()
+        assertEquals(listOf(0), given())
+        battle.afterFrame()
+        assertEquals("the gap counts from when the first was really given", listOf(0), given())
+        battle.afterFrame()
+        assertEquals(listOf(0, 1), given())
+    }
+
+    // A long gap is the sender waiting for this side (a player picking a move): its own frames say nothing about this game's.
+    @Test fun aLongGapIsPacedOnlyUpToTheCap() {
+        begin()
+        battle.onMessage(CoopBattleMsg.LinkBlock(id, 0, linkBlock(3, 0), frame = 0))
+        battle.onMessage(CoopBattleMsg.LinkBlock(id, 1, linkBlock(3, 1), frame = 100_000))
+        repeat(CoopLinkBattle.PACE_MAX_FRAMES) { battle.afterFrame() }
+        assertEquals(listOf(0), given())
+        battle.afterFrame()
+        assertEquals(listOf(0, 1), given())
+    }
+
+    @Test fun anOlderFrameIsNotWaitedFor() {
+        begin()
+        battle.onMessage(CoopBattleMsg.LinkBlock(id, 0, linkBlock(3, 0), frame = 500))
+        battle.onMessage(CoopBattleMsg.LinkBlock(id, 1, linkBlock(3, 1), frame = 400))
+        battle.afterFrame()
+        assertEquals(listOf(0, 1), given())
+    }
+
+    @Test fun sentBlocksCarryTheFrameTheyLeftOn() {
+        begin()
+        repeat(3) { battle.afterFrame() }
+        engine.outgoing += linkBlock(1, 0)
+        battle.afterFrame()
+        engine.outgoing += linkBlock(1, 1)
+        repeat(2) { battle.afterFrame() }
+        val frames = channel.sent.map { (CoopBattleWire.decode(it.first, it.second) as CoopBattleMsg.LinkBlock).frame }
+        assertEquals(listOf(4, 5), frames)
+    }
+
     @Test fun staleBlocksAreDropped() {
         begin()
         incoming(0, battleId = 99)          // another battle
@@ -245,6 +315,29 @@ class CoopLinkBattleTest {
         assertEquals("the other game must not wait for a game that left", listOf(id to CoopCancel.ENGINE), cancelsSent())
     }
 
+    @Test fun refusalCapLogsTheStuckBlockTheBridgePositionAndTheFirstBlocks() {
+        val lines = ArrayList<String>()
+        battle.log = { lines += it }
+        begin()
+        engine.outgoing.addLast(byteArrayOf(5, 0, 2, 0, 9, 9))
+        engine.acceptGive = false
+        incoming(0)
+        repeat(CoopLinkBattle.MAX_REFUSALS) { battle.afterFrame() }
+        assertEquals(1, lines.count { it.startsWith("link battle: head block refused") })
+        assertTrue(lines.any { it.startsWith("link battle: bridge state ") })
+        assertTrue(lines.any { it.startsWith("link battle exit: the game refused a block") && it.contains("bridge state") })
+        assertTrue(lines.any { it == "link battle: first 1 blocks sent (kind/seq/size): 5/0/2" })
+        assertTrue(lines.any { it.startsWith("link battle: first 0 blocks given") })
+    }
+
+    @Test fun theOtherSidesCancelLogsWhereThisSideStood() {
+        val lines = ArrayList<String>()
+        battle.log = { lines += it }
+        begin()
+        battle.abandon()
+        assertTrue(lines.any { it.startsWith("link battle exit: the other side cancelled") })
+    }
+
     @Test fun fullOutboxEndsLoudlyNeverDropsOldest() {
         begin()
         channel.connected = false
@@ -326,6 +419,15 @@ class CoopLinkBattleTest {
         assertTrue(begin())
         battle.afterFrame()
         assertEquals(listOf(0, 1), engine.given.map { it[1].toInt() })
+    }
+
+    @Test fun askingAgainForTheSameBattleKeepsWhatCameMeanwhile() {
+        battle.expect(id)                       // the host's offer
+        incoming(0)                             // the partner's first block, before the Answer was read
+        battle.expect(id)                       // the host's install
+        assertTrue(begin())
+        battle.afterFrame()
+        assertEquals(listOf(0), engine.given.map { it[1].toInt() })
     }
 
     @Test fun forgetDropsWhatWasKept() {

@@ -64,6 +64,10 @@ static const struct GbGame { uint32_t crc; int gen; uint32_t a[GB_CONFIG]; } GB_
     // Pokémon Yellow (USA, Europe): pret/pokeyellow's symbols (its build is the cart byte for byte).
     { 0x7D527D62u, 1, { 0xC100, 0xC200, 0xC6E8, 0xD35E, 0xD360, 0xD362, 0xD366, 0xD367, 0xD36F, 0xD52A, 0xD3AC, 0xD056,
                         0xCFC3, 0xD5A5, 0xD5CD, GB_LINEAR(0x3F, 0x41F2), GB_LINEAR(0x3F, 0x43E4), 0xCC2D, 0xD746 } },
+    // Yellow with the Gen II Graphics patch (V1.1): retail's RAM and map header tables (8 of its map header pointers moved,
+    // read from the cart like the rest). Checked headless (widecheck) from retail Yellow's save.
+    { 0x2C98B82Du, 1, { 0xC100, 0xC200, 0xC6E8, 0xD35E, 0xD360, 0xD362, 0xD366, 0xD367, 0xD36F, 0xD52A, 0xD3AC, 0xD056,
+                        0xCFC3, 0xD5A5, 0xD5CD, GB_LINEAR(0x3F, 0x41F2), GB_LINEAR(0x3F, 0x43E4), 0xCC2D, 0xD746 } },
     // Pokémon Yellow in German, French, Italian and Spanish (2026-11-18): English's code, its RAM 5 bytes on from wFontLoaded up
     // (scripts/port_gen1.py on pokeyellow.sym, the same in all four), the map header tables where English's are.
 #define GB_YELLOW_EU { 0xC100, 0xC200, 0xC6E8, 0xD363, 0xD365, 0xD367, 0xD36B, 0xD36C, 0xD374, 0xD52F, 0xD3B1, 0xD05B, \
@@ -83,7 +87,20 @@ static const struct GbGame { uint32_t crc; int gen; uint32_t a[GB_CONFIG]; } GB_
                       0xCFC4, 0xD5A6, 0xD5CE, 0x01AEu, GB_LINEAR(0x03, 0x423D), 0xCC2D, 0xD747 }
     { 0x9F7FDD53u, 1, GB_RED_BLUE },
     { 0xD6DA8A1Au, 1, GB_RED_BLUE },
+    // Pokémon Brown 6.1.2 / 6.0.1: Red's RAM and its map header tables at Red's addresses (the code that loads them is Red's
+    // byte for byte). Checked headless (widecheck) on its own saves.
+    { 0x350B9EEAu, 1, GB_RED_BLUE },
+    { 0x31085CC3u, 1, GB_RED_BLUE },
+    // Red with the Gen II Graphics patch (V2.0): retail Red's RAM and map header tables byte for byte.
+    { 0xF2ECF7BAu, 1, GB_RED_BLUE },
 #undef GB_RED_BLUE
+    // Shin Pokémon Red / Blue 1.25.0: Red's RAM to the byte, MapHeaderBanks at Red's place and MapHeaderPointers a byte
+    // lower (0x01AD: the code that loads them, matched to Red's). Checked headless (widecheck) on its own save.
+#define GB_SHIN { 0xC100, 0xC200, 0xC6E8, 0xD35F, 0xD361, 0xD363, 0xD367, 0xD368, 0xD370, 0xD52B, 0xD3AD, 0xD057, \
+                  0xCFC4, 0xD5A6, 0xD5CE, 0x01ADu, GB_LINEAR(0x03, 0x423D), 0xCC2D, 0xD747 }
+    { 0x699F59EFu, 1, GB_SHIN },   // Shin Pokémon Red
+    { 0xEBA69FDDu, 1, GB_SHIN },   // Shin Pokémon Blue
+#undef GB_SHIN
     // Pokémon Rote / Blaue Edition (German Red / Blue): English Red's code, its RAM 5 bytes on from wOnSGB (CF1B) up
     // (scripts/port_gen1.py on pokered.sym, the same in both carts), the map header tables where English's are.
 #define GB_RED_BLUE_DE { 0xC100, 0xC200, 0xC6E8, 0xD364, 0xD366, 0xD368, 0xD36C, 0xD36D, 0xD375, 0xD530, 0xD3B2, 0xD05C, \
@@ -774,14 +791,15 @@ static bool gbUseFieldPal;
 #ifdef COLOR_16_BIT
 // The libretro build's renderer keeps 16-bit colours (5-6-5 with red high); everything here draws 32-bit XBGR like the
 // frame it sits beside, rounded as the frame's own conversion is (green's low bit from its top).
-static inline uint32_t gbLiveRaw(int i) {
-    uint32_t c = gbR->palette[gbR->lookup[i]], r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
+static inline uint32_t gbPaletteRaw(int i) {
+    uint32_t c = gbR->palette[i], r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
     g |= g >> 5;
     return ((b << 3 | b >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (r << 3 | r >> 2);
 }
 #else
-static inline uint32_t gbLiveRaw(int i) { return gbR->palette[gbR->lookup[i]]; }
+static inline uint32_t gbPaletteRaw(int i) { return gbR->palette[i]; }
 #endif
+static inline uint32_t gbLiveRaw(int i) { return gbPaletteRaw(gbR->lookup[i]); }
 
 static inline uint32_t gbLive(int i) { return gbPal[i]; }
 
@@ -826,7 +844,8 @@ static inline uint32_t gbBgTileBase(int t, uint8_t attr) {
 
 static void (*gbOrigWritePalette)(struct GBVideoRenderer*, int, uint16_t);
 static void (*gbOrigWriteVRAM)(struct GBVideoRenderer*, uint16_t);
-static struct GBVideoRenderer* gbHooked;
+static void (*gbOrigDrawRange)(struct GBVideoRenderer*, int, int, int);
+static uint8_t gbLineScx[GBH], gbLineScy[GBH];   // the scroll each line was drawn with (its last pixels')
 static struct GB* gbHookGb;
 static bool gbPalTorn, gbLastPalTorn;
 static int gbMapWriteLy = GBH, gbLastMapWriteLy = GBH;   // the first line the BG map / attributes were written on; GBH none
@@ -848,15 +867,25 @@ static void gbHookWriteVRAM(struct GBVideoRenderer* r, uint16_t address) {
     gbOrigWriteVRAM(r, address);
 }
 
+static void gbHookDrawRange(struct GBVideoRenderer* r, int startX, int endX, int y) {
+    if (y >= 0 && y < GBH && startX < endX) {
+        const struct GBVideoSoftwareRenderer* sr = (const struct GBVideoSoftwareRenderer*) r;
+        gbLineScx[y] = sr->scx;
+        gbLineScy[y] = sr->scy;
+    }
+    gbOrigDrawRange(r, startX, endX, y);
+}
+
 static void gbHookPalettes(struct GB* gb) {
     struct GBVideoRenderer* r = gb->video.renderer;
     gbHookGb = gb;
-    if (!r || r == gbHooked || r->writePalette == gbHookWritePalette) return;
+    if (!r || r->writePalette == gbHookWritePalette) return;   // not by address: a new core can get the old one's
     gbOrigWritePalette = r->writePalette;
     gbOrigWriteVRAM = r->writeVRAM;
     r->writePalette = gbHookWritePalette;
     r->writeVRAM = gbHookWriteVRAM;
-    gbHooked = r;
+    gbOrigDrawRange = r->drawRange;
+    r->drawRange = gbHookDrawRange;
 }
 
 int pk_wide_gb_last_torn(void) { return gbLastPalTorn; }
@@ -1437,6 +1466,7 @@ static bool gbFaded(const uint32_t* frame) {
 static int gbSinceField = 1000;   // frames since the field (or a whole black / white frame) last showed
 static bool gbMixSnap; // pk_wide_gb_snap
 static int gbMix, gbLastScore = -1, gbLastMode = PK_WIDE_MODE_NONE, gbLastClose = 1, gbLastScene = PK_WIDE_SCENE_OFF;
+static int gbLastBattle, gbLastMenu;   // AUTO ZOOM IN's per-screen rows
 
 int pk_wide_gb_knows(uint32_t crc) {
   if (crc && crc == PC_WIDE_CRC)
@@ -1480,6 +1510,7 @@ static int pk_wide_gb_configure_polished(const uint32_t addresses[GB_CONFIG], pk
 
 void pk_wide_gb_snap(void) { gbMixSnap = true; }
 
+static int gbInRunnerN;                        // gbInReadObjs
 static int gbBoxBaseX = -1, gbBoxBaseY = -1;   // the last whole-tile scroll boxes were found at, unshaken (-1 none yet)
 
 void pk_wide_gb_reset(void) {
@@ -1494,15 +1525,19 @@ void pk_wide_gb_reset(void) {
     gbLastMode = PK_WIDE_MODE_NONE;
     gbLastClose = 1;
     gbLastScene = PK_WIDE_SCENE_OFF;
+    gbLastBattle = gbLastMenu = 0;
     gbSinceField = 1000;
     gbFromStart = false;
     gbEdgeAccOk = false;
     gbFillSet = false;
+    gbInRunnerN = 0;
     memoBest = -2;
     for (int i = 0; i < GB_GRIDS; i++) gbGrids[i].ok = false;
 }
 
 int pk_wide_gb_scene(void) { return gbLastScene; }
+int pk_wide_gb_in_battle(void) { return gbLastBattle; }
+int pk_wide_gb_in_menu(void) { return gbLastMenu; }
 int pk_wide_gb_wants_close(void) { return gbLastClose; }
 int pk_wide_gb_last_mode(void) { return gbLastMode; }
 int pk_wide_gb_last_score(void) { return gbLastScore; }
@@ -1703,6 +1738,9 @@ static void gbFindBoxes(bool offField) {
 }
 
 /** Moves a piece of the frame's row (columns [a, b)) by dx in the view's row, the bars' colour where it was. */
+static int gbIntroFound(void);
+static void gbIntro(int kind, uint32_t* out, struct PkWideView v, uint32_t alpha);
+
 static void gbShiftRun(const uint32_t* f, uint32_t* row, struct PkWideView v, int a, int b, int dx, uint32_t fill) {
     for (int X = a; X < b; X++) if (X - v.x >= 0 && X - v.x < v.w) row[X - v.x] = fill;
     for (int X = a; X < b; X++) if (X + dx - v.x >= 0 && X + dx - v.x < v.w) row[X + dx - v.x] = f[X];
@@ -1987,6 +2025,11 @@ int pk_wide_gb_glow(struct mCore* core, const uint32_t* frame, uint32_t* out, st
         gbR = (struct GBVideoSoftwareRenderer*) gbB->video.renderer;
         gbReadRegs(frame);
         if (gbLcdc & 0x80) gbReadScreen();
+        int intro = gbIntroFound();
+        if (intro) {
+            gbIntro(intro, out, v, alpha);
+            return 1;
+        }
         gbFindBoxes(gbScreenMap < GB_MIN_MAP_TILES);
         gbBattleLayout(frame, out, v);
     }
@@ -2137,6 +2180,456 @@ static void gbMagnetTrain(const uint32_t* frame, uint32_t* out, struct PkWideVie
         for (int i = 0; i < v.w; i++) {
             int X = v.x + i;
             if (!gbOnFrame(X, Y)) row[i] = gbMtAt(X, scx, y, alpha);
+        }
+    }
+}
+
+// --- Crystal's opening and title --------------------------------------------------------------------------------
+// The opening film (engine/movie/intro.asm: CrystalIntro) draws its scenes on whole 32 x 32 BG maps and scrolls them, the
+// forest's trees and grass at two speeds (SCX per line), and the title's logo comes in from both sides, every other
+// line from the left and the rest from the right (TitleScreenEntrance). So a wider screen has a picture to show: each line
+// of the strips goes on at the scroll that line was drawn with (gbLineScx), the sprites past the edges where OAM has them.
+// The film is told by the bank its loop runs in with WRAM bank 5 switched in (OPTION shares the ROM bank, not the WRAM
+// one); the title by its logo in the BG map, tiles $80 on, 20 columns from (0, 3).
+#define GB_IN_ROM_BANK 0x39
+#define GB_IN_WRAM_BANK 5
+#define GB_IN_WRAP 208           // an object from here on is left of the screen (OAM x is a byte: 48 px either side)
+#define GB_IN_LOGO_ROW 3
+#define GB_IN_LOGO_ROWS 2        // of its 7: the game copies them in by thirds of the screen as the logo starts to move
+#define GB_IN_LOGO_TILE 0x80
+#define GB_IN_LAG 2
+#define GB_IN_GS_ROM_BANK 0xFF9F // pokegold's hROMBank, hInMenu (OPTION sets it), hLCDCPointer, hSCX, hSCY
+#define GB_IN_GS_IN_MENU 0xFFAC
+#define GB_IN_GS_LCD_PTR 0xFFC8
+#define GB_IN_GS_SCX 0xFFD1
+#define GB_IN_GS_SCY 0xFFD2
+enum { GB_IN_NONE, GB_IN_FILM, GB_IN_TITLE, GB_IN_GS_FILM, GB_IN_GS_TITLE,
+       GB_IN_BARS, GB_IN_RB_TITLE, GB_IN_Y_KICK, GB_IN_Y_SURF, GB_IN_Y_SKY };
+
+/** Gold / Silver's title by its attributes (FillTitleScreenPals): the logo's palette in 20 columns, the clouds' in all 32. */
+static bool gbInGsTitle(void) {
+    const uint8_t* at = gbVram + 0x3800;
+    for (int c = 0; c < 32; c++)
+        if (at[c] != (c < 20) || at[5 * 32 + c] != (c < 20) || at[12 * 32 + c] != 4 || at[16 * 32 + c] != 4) return false;
+    return gbHram(GB_IN_GS_LCD_PTR) == 0x43 && !(gbLcdc & 0x08);   // SCX per line
+}
+
+// Gen 1, by what the BG map holds (the same in every language): the black bars over and under the GAME FREAK logo, the
+// fight and Yellow's running PIKACHU; Red / Blue's title by its logo; Yellow's other scenes.
+#define GB_IN1_ROM_BANK 0xFFB8       // hLoadedROMBank
+#define GB_IN1_FILM_BANK 0x3E        // Yellow's film
+static bool gbInRows(const uint8_t* map, int from, int to, int cols, int tile) {
+    for (int j = from; j < to; j++)
+        for (int i = 0; i < cols; i++) if (map[j * 32 + i] != tile) return false;
+    return true;
+}
+
+static int gbIntro1Now(void) {
+    const uint8_t* map = gbVram + ((gbLcdc & 0x08) ? 0x1C00 : 0x1800);
+    bool film = gbHram(GB_IN1_ROM_BANK) == GB_IN1_FILM_BANK;
+    if (gbLcdc & 0x08) return !(gbLcdc & 0x20) && gbInRows(map, 0, 4, 32, 1) && gbInRows(map, 14, 18, 32, 1) ? GB_IN_BARS : GB_IN_NONE;
+    if (film) {
+        if (gbInRows(map, 0, 4, 20, 1) && gbInRows(map, 14, 18, 20, 1)) return GB_IN_BARS;
+        if (gbInRows(map, 0, 6, 32, 0) && map[6 * 32 + 20] == 0x90 && map[11 * 32 + 25] == 0xE5) return GB_IN_Y_KICK;
+        if (gbInRows(map, 0, 3, 32, 0) && map[3 * 32] == 0x20 && map[3 * 32 + 31] == 0x21 && gbInRows(map, 4, 20, 32, 0x10)) return GB_IN_Y_SURF;
+        if (gbInRows(map, 0, 4, 32, 2) && map[7 * 32 + 31] == 2 && gbInRows(map, 14, 18, 32, 0)) return GB_IN_Y_SKY;
+    }
+    for (int j = 0; j < 6; j++)
+        for (int i = 0; i < 16; i++) if (map[(j + 1) * 32 + i + 2] != 0x80 + j * 16 + i) return GB_IN_NONE;
+    return GB_IN_RB_TITLE;
+}
+
+static int gbIntroNow(void) {
+    if (gbGen == 1) return (gbLcdc & 0x80) ? gbIntro1Now() : GB_IN_NONE;
+    if (gbGen != 2 || gbPolished || gbCfg[GB_CLEAR] || !gbCgb || !(gbLcdc & 0x80)) return GB_IN_NONE;
+    if (gbCfg[GB_LY_OVERRIDES] == 0xC700) {
+        if (gbHram(GB_IN_GS_ROM_BANK) == GB_IN_ROM_BANK && !gbHram(GB_IN_GS_IN_MENU)) return GB_IN_GS_FILM;
+        return gbInGsTitle() ? GB_IN_GS_TITLE : GB_IN_NONE;
+    }
+    if (gbCfg[GB_LY_OVERRIDES] != 0x5D100) return GB_IN_NONE;
+    if (gbHram(0xFF9D) == GB_IN_ROM_BANK && (gbB->memory.io[GB_REG_SVBK] & 7) == GB_IN_WRAM_BANK) return GB_IN_FILM;
+    const uint8_t* map = gbVram + ((gbLcdc & 0x08) ? 0x1C00 : 0x1800) + GB_IN_LOGO_ROW * 32;
+    for (int r = 0; r < GB_IN_LOGO_ROWS; r++)
+        for (int c = 0; c < 20; c++)
+            if (map[r * 32 + c] != (uint8_t) (GB_IN_LOGO_TILE + r * 20 + c)) return GB_IN_NONE;
+    return GB_IN_TITLE;
+}
+
+/** gbIntroNow, and a film a frame's lag ended in another bank's code for stays one. */
+static int gbIntroFound(void) {
+    static int last;
+    static uint32_t at;
+    uint32_t now = (uint32_t) gbB->video.frameCounter;
+    int kind = gbIntroNow();
+    if (kind) {
+        last = kind;
+        at = now;
+    } else if ((gbLcdc & 0x80) && (last == GB_IN_FILM || last == GB_IN_GS_FILM || (last >= GB_IN_BARS && last != GB_IN_RB_TITLE)) && now - at <= GB_IN_LAG) return last;
+    return kind;
+}
+
+/** A Super Game Boy's colour for colour `i` at (X, Y): its palettes go by the screen's cells, past the screen the nearest's. */
+static inline uint32_t gbInSgb(int i, int X, int Y, uint32_t alpha) {
+    int x = gbClamp(X, 0, GBW - 1), p = gbR->d.sgbAttributes[(x >> 5) + 5 * (Y >> 3)] >> (6 - ((x >> 2) & 6));
+    return gbOpaque(gbPaletteRaw((p & 3) << 2 | gbR->lookup[i]), alpha);
+}
+static inline bool gbInIsSgb(void) { return (gbR->model & (GB_MODEL_SGB | GB_MODEL_CGB)) == GB_MODEL_SGB && gbR->d.sgbAttributes; }
+
+/** The BG map's pixel (mx, my); its colour index and priority in `under`. */
+static inline uint32_t gbInMap(int mx, int my, uint32_t alpha, uint8_t* under) {
+    int at = ((gbLcdc & 0x08) ? 0x1C00 : 0x1800) + (my >> 3) * 32 + (mx >> 3);
+    uint8_t attr = gbVram[0x2000 + at];
+    int px = (attr & 0x20) ? 7 - (mx & 7) : mx & 7, py = (attr & 0x40) ? 7 - (my & 7) : my & 7;
+    int idx = gbTilePixel(gbBgTileBase(gbVram[at], attr), px, py);
+    *under = (uint8_t) (idx | (attr & 0x80));
+    return gbBgColor(attr, idx, alpha, false);
+}
+
+// The close-up's picture ends with the map, at the screen's old right edge, in the middle of the mane: past it its lines
+// run on as curves of ours in the picture's own colours. Per line: its row in the map's last column, where it goes
+// (1/1000 px a column, and that times the column), and the row in that column whose colour is under it.
+#define GB_IN_CLOSE_TOP 24
+#define GB_IN_CLOSE_END 120
+static const struct { int16_t y, slope, bend, under; } GB_IN_MANE[] = {
+    { 26, -550, 0, 27 }, { 41, -350, 20, 42 }, { 66, -250, 15, 67 }, { 85, 100, -15, 86 }, { 91, 200, -20, 92 }, { 97, 120, 0, 98 }
+};
+#define GB_IN_LINES ((int) (sizeof GB_IN_MANE / sizeof GB_IN_MANE[0]))
+
+static int gbInManeY(int k, int x) {
+    return GB_IN_MANE[k].y + (GB_IN_MANE[k].slope * x + GB_IN_MANE[k].bend * x * x / 10 + 100500) / 1000 - 100;
+}
+
+/** The close-up's pixel x columns past the map's last one. */
+static uint32_t gbInMane(int x, int my, uint32_t alpha, uint8_t* under) {
+    if (my < GB_IN_CLOSE_TOP || my >= GB_IN_CLOSE_END) return gbInMap(255, my, alpha, under);
+    int from = GB_IN_CLOSE_TOP;
+    for (int k = 0; k < GB_IN_LINES; k++) {
+        int y = gbInManeY(k, x), was = gbInManeY(k, x - 1);   // as tall as its step from the column before
+        int top = was < y ? was + 1 : y, end = was > y ? was - 1 : y;
+        if (my >= top && my <= end) return gbInMap(255, GB_IN_MANE[k].y, alpha, under);
+        if (my > y) from = GB_IN_MANE[k].under;
+    }
+    return gbInMap(255, from, alpha, under);
+}
+
+// The film's scenes (wJumptableIndex) whose sprites need more than OAM's place for them, which is a byte (48 px either side):
+//  - SUICUNE's silhouette runs right to left. Before its dash across the still forest it waits just past the right edge,
+//    and both runs end once the screen's own edge hid most of it. So where it is comes from wGlobalAnimXOffset; waiting, it
+//    is as far out as its dash (8 px a frame) needs to come in from the view's edge, and gone, it runs on until it's out.
+//  - The ground's motion lines, a zigzag of 20 sprites 8 px apart, repeat every 64 px.
+#define GB_IN_SCENE 0xCF63           // wJumptableIndex, wIntroSceneFrameCounter after it
+#define GB_IN_ANIM_X 0xC3C0          // wGlobalAnimXOffset
+#define GB_IN_DASH 7                 // IntroScene8
+#define GB_IN_DASH_AT 0x41           // ... its frame counter as the dash is first drawn
+#define GB_IN_RUN 13                 // IntroScene14
+#define GB_IN_JUMP 15                // IntroScene16
+#define GB_IN_CLOSE 17               // IntroScene18, still up as IntroScene19 begins
+#define GB_IN_BACK 19                // IntroScene20
+#define GB_IN_JUMP_LINE 0x80         // the motion lines' tile in each
+#define GB_IN_BACK_LINE 0xFF
+#define GB_IN_OBJS 200
+static struct GbObj gbInObj[GB_IN_OBJS];
+static int gbInN;
+static struct GbObj gbInRunner[40];  // the silhouette as last drawn, for after the game drops it
+static int gbInRunnerY, gbInRunnerDy;
+static uint32_t gbInRunnerAt;
+
+static void gbInReadObjs(int kind, int viewX) {
+    int scene = kind == GB_IN_FILM ? gbRam(GB_IN_SCENE) : -1;
+    uint32_t now = (uint32_t) gbB->video.frameCounter;
+    bool runs = scene == GB_IN_DASH || scene == GB_IN_RUN;
+    int lo = GB_IN_WRAP - 256, dx = 0, n = 0, top = GBH;
+    if (runs) {
+        int at = gbRam(GB_IN_ANIM_X);
+        lo = (scene == GB_IN_DASH ? at - 80 : at ? at - 208 : 48) - 16;   // a little left of its leftmost sprite
+        int wait = GB_IN_DASH_AT - gbRam(GB_IN_SCENE + 1);
+        if (scene == GB_IN_DASH && wait > 0) dx = wait * 8;
+    }
+    gbInN = 0;
+    for (int i = 0; i < 40; i++) {
+        const uint8_t* o = &gbB->video.oam.raw[i * 4];
+        if (!o[0] || o[0] >= GBH + 16) continue;
+        int x = o[1] - 8;
+        while (x < lo) x += 256;
+        while (x >= lo + 256) x -= 256;
+        struct GbObj ob = { x + dx, o[0] - 16, o[2], o[3], -1, false };
+        gbInObj[gbInN++] = ob;
+        if (runs) {
+            gbInRunner[n++] = ob;
+            if (ob.y < top) top = ob.y;
+        }
+        if ((scene == GB_IN_JUMP && o[2] == GB_IN_JUMP_LINE) || (scene == GB_IN_BACK && o[2] == GB_IN_BACK_LINE)) {
+            int step = ob.x >= GBW - 64 ? 64 : ob.x < 64 ? -64 : 0;   // the outer 64 px each side, twice more
+            for (int k = 1; step && k <= 2 && gbInN < GB_IN_OBJS; k++) {
+                gbInObj[gbInN] = ob;
+                gbInObj[gbInN++].x += k * step;
+            }
+        }
+    }
+    if (n) {
+        gbInRunnerDy = gbInRunnerN && now - gbInRunnerAt == 1 ? top - gbInRunnerY : 0;
+        gbInRunnerY = top;
+        gbInRunnerN = n;
+        gbInRunnerAt = now;
+    } else if (gbInRunnerN) {
+        int gone = (int) (now - gbInRunnerAt);
+        bool seen = false;
+        for (int i = 0; i < gbInRunnerN && gone > 0 && gone < 20 && kind == GB_IN_FILM; i++) {
+            struct GbObj ob = gbInRunner[i];
+            ob.x -= gone * 8;
+            ob.y += gone * gbInRunnerDy;
+            seen |= ob.x + 8 > viewX;
+            if (gbInN < GB_IN_OBJS) gbInObj[gbInN++] = ob;
+        }
+        if (!seen) gbInRunnerN = 0;
+    }
+}
+
+// Gold / Silver's film (pokegold's engine/movie/intro.asm: the sea, the grass, the fire) and title. The same strips from whole
+// 32-column maps; here the sprites need the most: the game makes them just past the screen's edge and drops them past the
+// other, both inside the strips. So each is followed from frame to frame (OAM's x is a byte: where it was tells which side
+// it's on), one about to be made is drawn on its way in (when comes from the scene's own scroll), one dropped goes on
+// until it's out.
+#define GB_IN_GS_SCENE 0xCB10        // wIntroJumptableIndex
+#define GB_IN_GS_COUNT1 0xCB17       // wIntroFrameCounter1, 2 after it
+#define GB_IN_GS_RISE 2              // IntroScene3: up to the surface, MAGIKARP, LAPRAS
+#define GB_IN_GS_SURF 3
+#define GB_IN_GS_GRASS 6             // IntroScene7: the scroll to JIGGLYPUFF; 8: PIKACHU
+#define GB_IN_GS_ATTACK 7
+#define GB_IN_GONE 32
+struct GbInTrack { int x, y, tile, attr; };
+static struct GbInTrack gbInWas[40], gbInGone[GB_IN_GONE];
+static int gbInWasN, gbInGoneN;
+static uint32_t gbInWasAt;
+
+static void gbInAdd(int x, int y, int tile, int attr) {
+    if (gbInN < GB_IN_OBJS) gbInObj[gbInN++] = (struct GbObj) { x, y, tile, attr, -1, false };
+}
+
+/** A MAGIKARP as IntroScene3 makes it, w frames before: 2 px a frame, the scene sinking 1 in 2. */
+static void gbInFish(int x, int y, int w) {
+    int t = (w >> 3) & 1 ? 0x4D : 0x2D;
+    for (int k = 0; k < 6; k++) gbInAdd(x - 2 * w + 16 - 8 * (k % 3), y - w / 2 + 8 * (k / 3), t + k % 3 + 16 * (k / 3), 0x21);
+}
+
+static void gbInComing(int scene) {
+    int c1 = gbRam(GB_IN_GS_COUNT1), c2 = gbRam(GB_IN_GS_COUNT1 + 1);
+    if (scene == GB_IN_GS_RISE) {
+        int clock = 2 * gbHram(GB_IN_GS_SCY) - (c2 & 1), w = clock - 253;   // a frame each
+        if (w > 0 && w <= 32) {
+            gbInFish(-50, 80, w);
+            gbInFish(-18, 63, w);
+            gbInFish(-82, 104, w);
+        }
+        w = clock - 190;
+        if ((w > 0 && w <= 32) || (!w && c1 == 6)) {
+            gbInFish(-34, 97, w);
+            gbInFish(-82, 128, w);
+        }
+        w = clock - 94;
+        static const uint8_t COLS[6] = { 3, 3, 4, 5, 6, 6 };
+        if ((w > 0 && w <= 160) || (!w && c1 == 3))
+            for (int j = 0; j < 6; j++)
+                for (int i = 0; i < COLS[j]; i++) gbInAdd(159 + w / 2 + 8 * i, 40 - w / 2 + 8 * j, 16 * j + i, j < 3 ? 0 : 0x80);
+    } else if (scene == GB_IN_GS_GRASS || (scene == GB_IN_GS_ATTACK && c1 >= 0xFE)) {
+        int w = c1 == 0xFE ? 1 : 2;
+        if (scene == GB_IN_GS_GRASS) {
+            w = 3;
+            for (int x = gbHram(GB_IN_GS_SCX), c = c2; w < 160; c++, w++)   // 3 px in 4 frames
+                if (c & 3 && !x--) break;
+        }
+        static const uint8_t BODY[4] = { 0x40, 0x44, 0x44, 0x4C }, TAIL[4] = { 0x80, 0x85, 0x8A, 0x85 };
+        static const uint8_t TX[5] = { 40, 48, 32, 40, 32 }, TY[5] = { 0, 0, 8, 8, 16 };
+        int pose = ((160 - w) >> 2) & 3;
+        for (int k = 0; k < 16; k++) gbInAdd(167 + w + 8 * (k & 3), 80 + 8 * (k >> 2), BODY[pose] + (k & 3) + 16 * (k >> 2), 0);
+        for (int k = 0; k < 5; k++) gbInAdd(167 + w + TX[k], 80 + TY[k], TAIL[pose] + k, 0);
+    }
+}
+
+static void gbInReadGs(int kind, int x0, int x1) {
+    int scene = kind == GB_IN_GS_FILM ? gbRam(GB_IN_GS_SCENE) : -1;
+    uint32_t now = (uint32_t) gbB->video.frameCounter;
+    int dt = (int) (now - gbInWasAt), n = 0;
+    if (dt < 0 || dt > 8) gbInWasN = gbInGoneN = 0;
+    bool gold = kind == GB_IN_GS_TITLE && gbB->memory.rom[0x13C] == 'G';
+    struct GbInTrack cur[40];
+    gbInN = 0;
+    for (int i = 0; i < 40; i++) {
+        const uint8_t* o = &gbB->video.oam.raw[i * 4];
+        if (!o[0] || o[0] >= GBH + 16) continue;
+        struct GbInTrack t = { o[1] - 8, o[0] - 16, o[2], o[3] };
+        int near = 8 + 5 * dt, side = 0;
+        bool known = false;
+        for (int k = 0; k < gbInWasN; k++) {
+            int d = (int8_t) (t.x - gbInWas[k].x), e = t.y - gbInWas[k].y;
+            if (d < 0) d = -d;
+            if (e < 0) e = -e;
+            if (d + e >= near) continue;
+            near = d + e;
+            side = gbInWas[k].x + (int8_t) (t.x - gbInWas[k].x);
+            known = true;
+        }
+        if (known) t.x = side;
+        else if (t.x >= (scene == GB_IN_GS_RISE && (t.attr & 1) ? 128 : scene == GB_IN_GS_GRASS ? 176 : scene == GB_IN_GS_ATTACK ? 256 : GB_IN_WRAP)) t.x -= 256;
+        cur[n++] = t;
+        gbInAdd(t.x, t.y, t.tile, t.attr);
+    }
+    // A title frame the game was late for shows the last one's sprites again: nothing moves on it.
+    if (kind == GB_IN_GS_TITLE && dt && n == gbInWasN && !memcmp(cur, gbInWas, n * sizeof *cur)) {
+        dt = 0;
+        gbInWasAt = now;
+    }
+    // Dropped in a strip: none of this frame's is next to where it was.
+    bool leaves = scene == GB_IN_GS_SURF || scene == GB_IN_GS_SURF + 1 || scene == GB_IN_GS_ATTACK || kind == GB_IN_GS_TITLE;
+    for (int k = 0; k < gbInWasN && dt && leaves; k++) {
+        const struct GbInTrack* w = &gbInWas[k];
+        if (kind == GB_IN_GS_TITLE ? w->x < GBW - 16 || w->tile < 0xF8 : w->x > -8) continue;
+        bool here = false;
+        for (int i = 0; i < n && !here; i++) {
+            int d = cur[i].x - w->x, e = cur[i].y - w->y;
+            here = kind == GB_IN_GS_TITLE ? d >= 0 && d <= 5 * dt && e >= -6 * dt && e <= 6 * dt && cur[i].tile >= 0xF8 && (gold || cur[i].tile == w->tile)
+                                          : d >= -3 - 2 * dt && d <= 3 && e >= -5 && e <= 5;
+        }
+        if (!here && gbInGoneN < GB_IN_GONE) gbInGone[gbInGoneN++] = *w;
+    }
+    int m = 0;
+    for (int k = 0; k < gbInGoneN; k++) {
+        struct GbInTrack g = gbInGone[k];
+        if (kind == GB_IN_GS_TITLE) {
+            g.x += 4 * dt;
+            if (gold) g.y += dt;
+        } else g.x -= (scene <= GB_IN_GS_SURF + 1 ? 3 : 2) * dt;
+        if (g.x + 8 <= x0 || g.x >= x1) continue;
+        gbInGone[m++] = g;
+        gbInAdd(g.x, g.y, g.tile, g.attr);
+    }
+    gbInGoneN = m;
+    if (dt) {
+        memcpy(gbInWas, cur, sizeof cur);
+        gbInWasN = n;
+        gbInWasAt = now;
+    }
+    gbInComing(scene);
+}
+
+/** A map column past the 32, where Gold / Silver's maps don't join up: the sea floor's cliff turns back, the grass's bushes
+ * go on from where the same ones stand in the map. */
+static int gbInGsColumn(int mx, int my) {
+    int scene = gbRam(GB_IN_GS_SCENE), scy = gbHram(GB_IN_GS_SCY), row = my >> 3;
+    if (mx > 255 && row >= 9 && row < 20 && (scene < GB_IN_GS_RISE || (scene == GB_IN_GS_RISE && (!scy || scy > 0xA8)))) return 511 - mx;
+    if ((row == 6 || row == 7) && scene >= GB_IN_GS_GRASS - 1 && scene < GB_IN_GS_GRASS + 3) return mx < 0 ? mx + 160 : mx > 255 ? mx - 224 : mx;
+    return mx & 255;
+}
+
+// Red / Blue's title: the version's name slides in from just past the screen's right edge after a pause, so it's drawn on its
+// way there from the pause on (its tiles from the cart: PrintGameVersionOnTitleScreen); the POKéMON that leaves is covered up
+// with its tail still at the left edge, so it goes on until it's out.
+#define GB_IN_RB_VERSION 0x4598      // ld hl, the tile map's place; ld de, the tiles; jp PlaceString - in every language
+#define GB_IN_RB_PAUSE 36            // frames from the logo's last bounce to the name's first
+#define GB_IN_RB_MON 72              // the POKéMON's lines, to ..
+#define GB_IN_RB_MON_END 136
+static uint32_t gbInRbAt, gbInRbSeen;   // the last frame the logo moved on, the last one looked at
+static int gbInRbOut, gbInRbAhead;      // how far left the leaving POKéMON is; how far right of its place the name is
+
+static void gbInRbTick(void) {
+    uint32_t now = (uint32_t) gbB->video.frameCounter;
+    int dt = (int) (now - gbInRbSeen), out = (int8_t) gbLineScx[GB_IN_RB_MON + 8];
+    if (!dt) return;
+    if (dt < 0 || dt > 8) {
+        gbInRbOut = 0;
+        gbInRbAt = now - 1000;
+    }
+    gbInRbSeen = now;
+    if (gbLineScy[0]) gbInRbAt = now;
+    int left = GB_IN_RB_PAUSE - (int) (now - gbInRbAt);
+    gbInRbAhead = left > 0 && now != gbInRbAt ? 112 + 4 * left : 0;
+    if (out > 0) gbInRbOut = out;
+    else if (gbInRbOut > 80 && gbInRbOut < 256) gbInRbOut += 9 * dt;
+    else gbInRbOut = 0;
+}
+
+static uint32_t gbInRbTitle(int X, int Y, uint32_t alpha, uint8_t* under) {
+    int scx = (int8_t) gbLineScx[Y], my = (Y + gbLineScy[Y]) & 255;
+    if (Y >= GB_IN_RB_MON && Y < GB_IN_RB_MON_END) {
+        if (gbLineScx[GB_IN_RB_MON + 8] != gbLineScx[GB_IN_RB_MON_END - 8]) scx = 0;   // it starts in the middle of a frame
+        if (X < 0 && gbInRbOut) scx = gbInRbOut;
+    }
+    const uint8_t* code = gbRom(GB_IN_RB_VERSION, 7);
+    if (gbInRbAhead && Y >= 64 && Y < 72 && code && code[0] == 0x21 && code[2] == 0xC4 && code[3] == 0x11) {
+        int col = ((X - gbInRbAhead) >> 3) - (code[1] - 0x40), px = (X - gbInRbAhead) & 7;
+        const uint8_t* text = gbRom(code[4] | code[5] << 8, 12);
+        for (int k = 0; text && k < 12 && text[k] != 0x50; k++)
+            if (k == col) {
+                int idx = gbTilePixel(gbBgTileBase(text[k], 0), px, Y & 7);
+                *under = (uint8_t) idx;
+                return gbBgColor(0, idx, alpha, false);
+            }
+    }
+    int mx = X + scx;
+    return gbInMap(mx >= 0 && mx < GBW ? mx : 255, my, alpha, under);
+}
+
+/** Yellow's and Red / Blue's other scenes: the map's column for the screen's X. */
+static int gbIn1Column(int kind, int X, int Y) {
+    int mx = X + gbLineScx[Y], end = kind == GB_IN_BARS && !(gbLcdc & 0x08) ? GBW : 256;
+    if (kind == GB_IN_Y_SURF) return mx & 255;
+    // The clouds' picture is the screen's 20 columns: it turns back at both ends.
+    if (kind == GB_IN_Y_SKY && mx < 0 && Y >= 64 && Y < 72) return 0;   // a small cloud's lower half is there
+    if (kind == GB_IN_Y_SKY) return Y < 64 ? (mx >= 0 && mx < GBW ? mx : 255) : mx < 0 ? -1 - mx : mx >= GBW ? 2 * GBW - 1 - mx : mx;
+    return mx >= 0 && mx < end ? mx : 0;
+}
+
+static void gbIntro(int kind, uint32_t* out, struct PkWideView v, uint32_t alpha) {
+    static uint8_t under[PK_WIDE_MAX_VIEW_W], done[PK_WIDE_MAX_VIEW_W];
+    bool tall = gbLcdc & 0x04, close = kind == GB_IN_FILM && (gbRam(GB_IN_SCENE) == GB_IN_CLOSE || gbRam(GB_IN_SCENE) == GB_IN_CLOSE + 1);
+    bool sgb = gbInIsSgb();
+    if (kind == GB_IN_RB_TITLE) gbInRbTick();
+    if (kind >= GB_IN_BARS) {
+        // OAM's x is a byte: Yellow's lines cross the screen round and round, so a sprite is on both sides of it.
+        gbInN = 0;
+        for (int i = 0; i < 40; i++) {
+            const uint8_t* o = &gbB->video.oam.raw[i * 4];
+            if (!o[0] || o[0] >= GBH + 16) continue;
+            gbInAdd(o[1] - 8, o[0] - 16, o[2], o[3]);
+            gbInAdd(o[1] - 264, o[0] - 16, o[2], o[3]);
+        }
+    } else if (kind >= GB_IN_GS_FILM) gbInReadGs(kind, v.x, v.x + v.w);
+    else gbInReadObjs(kind, v.x);
+    for (int Y = v.y < 0 ? 0 : v.y; Y < GBH && Y < v.y + v.h; Y++) {
+        // The title at rest is the screen's own 20 columns on black: the bars are that black already.
+        if (kind == GB_IN_TITLE && !gbLineScx[Y]) continue;
+        uint32_t* row = out + (Y - v.y) * v.w;
+        int my = (Y + gbLineScy[Y]) & 255;
+        for (int i = 0; i < v.w; i++) {
+            int X = v.x + i, mx = X + gbLineScx[Y];
+            done[i] = gbOnFrame(X, Y);
+            if (done[i]) continue;
+            if (kind == GB_IN_RB_TITLE) row[i] = gbInRbTitle(X, Y, alpha, &under[i]);
+            else if (kind >= GB_IN_BARS) row[i] = gbInMap(gbIn1Column(kind, X, Y), my, alpha, &under[i]);
+            else if (close && mx > 255) row[i] = gbInMane(mx - 255, my, alpha, &under[i]);
+            else if (kind == GB_IN_TITLE) {   // one logo from each side, not the map's next round
+                mx = X + (int8_t) gbLineScx[Y];
+                row[i] = gbInMap(mx >= 0 && mx < GBW ? mx : 255, my, alpha, &under[i]);
+            } else if (kind == GB_IN_GS_FILM) row[i] = gbInMap(gbInGsColumn(mx, my), my, alpha, &under[i]);
+            else row[i] = gbInMap(close && mx < 0 ? 0 : mx & 255, my, alpha, &under[i]);
+            if (sgb) row[i] = gbInSgb(under[i] & 3, X, Y, alpha);
+        }
+        if (!(gbLcdc & 0x02)) continue;
+        for (int n = 0; n < gbInN; n++) {
+            const struct GbObj* o = &gbInObj[n];
+            int fy = Y - o->y;
+            if (fy < 0 || fy >= (tall ? 16 : 8)) continue;
+            if (o->attr & 0x40) fy = (tall ? 15 : 7) - fy;
+            uint32_t base = (uint32_t) (tall ? o->tile & ~1 : o->tile) * 16 + ((gbCgb && (o->attr & 8)) ? 0x2000u : 0u);
+            for (int k = 0; k < 8; k++) {
+                int i = o->x + k - v.x;
+                if (i < 0 || i >= v.w || done[i]) continue;
+                int idx = gbTilePixel(base, (o->attr & 0x20) ? 7 - k : k, fy);
+                if (!idx) continue;
+                done[i] = 1;
+                if ((gbLcdc & 0x01) && (under[i] & 3) && ((under[i] | o->attr) & 0x80)) continue;
+                row[i] = sgb ? gbInSgb(0x20 + ((o->attr >> 4) & 1) * 4 + idx, o->x + k, Y, alpha) : gbObjColor((uint8_t) o->attr, idx, alpha);
+            }
         }
     }
 }
@@ -2499,6 +2992,10 @@ int pk_wide_gb_view(struct mCore* core, const uint32_t* frame, uint32_t* out, st
     }
     // A wild battle's flashes and wipe run on the field with wIsInBattle already set: the pull-in starts with them.
     const struct GbSnap* match = !valid ? NULL : bestSnap == 2 ? &gbGood : &gbSnaps[bestSnap];
+    gbLastBattle = battle;
+    // A menu screen, or the title: no map and no battle can't tell them apart, so a Game Boy title follows FULL MENUS
+    // (the docs say so). The START menu over the field is TEXT, its box up.
+    gbLastMenu = !battle && !valid;
     gbLastScene = fade ? PK_WIDE_SCENE_FADE
                 : battle ? (valid ? PK_WIDE_SCENE_BATTLE_START : PK_WIDE_SCENE_OFF)
                 : !valid ? PK_WIDE_SCENE_MENU
@@ -2566,6 +3063,12 @@ int pk_wide_gb_view(struct mCore* core, const uint32_t* frame, uint32_t* out, st
     if (valid && gbEraseRows) gbEraseClosedStart(out, v);
     if (!valid && gbMtFound()) {
         gbMagnetTrain(frame, out, v, alpha);
+        gbPrev = cur;
+        return gbMix;
+    }
+    int intro = valid ? GB_IN_NONE : gbIntroFound();
+    if (intro) {
+        gbIntro(intro, out, v, alpha);
         gbPrev = cur;
         return gbMix;
     }

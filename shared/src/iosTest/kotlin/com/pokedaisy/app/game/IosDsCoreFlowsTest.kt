@@ -227,7 +227,7 @@ class IosDsCoreFlowsTest {
     }
 
     @Test
-    fun dsTransitionHoldPreservesSmartFfSpeedAndMutesUncappedHoldImmediatelyOnEntry() {
+    fun dsTransitionHoldPreservesSmartFfSpeedAndKeepsTheGamesSpeedAt1x() {
         val gvc = GameViewController("/Documents/roms/HeartGold.nds", null)
         gvc.setNdsActiveForTest(true)
         gvc.dsQuickLoads = true
@@ -259,23 +259,19 @@ class IosDsCoreFlowsTest {
         assertTrue(gvc.audioSilent)
         assertTrue(gvc.shouldMuteFrameAudio(preEntryRate, gvc.effectiveSpeed()))
 
-        // Case 2: FF off (requested 1.0x) during fast hold -> immediately uncapped (0.0) and muted on entry edge.
+        // Case 2: FF off (requested 1.0x) during fast hold -> the game's own 1.0x and sound (flat out, its song ran ahead
+        // and the music jumped on every menu change: 1.7.0's reports).
         gvc.requestedFrameSpeed = { 1.0 }
         gvc.muteAudioAtSpeed = { false }
         val holdRate = gvc.effectiveSpeed()
-        assertEquals(0.0, holdRate)
-        assertTrue(gvc.audioSilent)
-        assertTrue(gvc.shouldMuteFrameAudio(runRate = 1.0, postRate = holdRate), "Hold-entry frame must mute immediately")
+        assertEquals(1.0, holdRate)
+        assertFalse(gvc.audioSilent)
+        assertFalse(gvc.shouldMuteFrameAudio(runRate = 1.0, postRate = holdRate))
 
-        // Exiting the uncapped hold keeps the final uncapped frame muted (runRate == 0.0 -> postRate == 1.0),
-        // then the following 1x frame resumes audio.
         gvc.dsQuickLoads = false
         gvc.stepDsFrameStateOnEmuThread(fade = 0, bits = GameField.SCREEN or GameField.TOUCH)
         assertFalse(gvc.dsHeld)
-        val exitRate = gvc.effectiveSpeed()
-        assertEquals(1.0, exitRate)
-        assertTrue(gvc.shouldMuteFrameAudio(runRate = holdRate, postRate = exitRate), "Final uncapped hold-exit frame must stay muted")
-        assertFalse(gvc.shouldMuteFrameAudio(runRate = exitRate, postRate = exitRate), "Next 1x frame resumes audio")
+        assertEquals(1.0, gvc.effectiveSpeed())
 
         // Case 3: FF off + touch-only fade (Black X menu: dsHeld true, dsHeldFast false) -> keeps 1.0x and sound.
         gvc.dsQuickLoads = true

@@ -11,6 +11,7 @@
 #include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
+#include <dlfcn.h>
 #include <mutex>
 #include <thread>
 
@@ -204,8 +205,11 @@ void Addon_RumbleStart(u32, void*) {}
 void Addon_RumbleStop(void*) {}
 float Addon_MotionQuery(MotionQueryType, void*) { return 0.f; }
 
-DynamicLibrary* DynamicLibrary_Load(const char*) { return nullptr; }
-void DynamicLibrary_Unload(DynamicLibrary*) {}
-void* DynamicLibrary_LoadFunction(DynamicLibrary*, const char*) { return nullptr; }
+// Real loading, as the app's melonDS (pk_nds_platform.cpp): the JIT's memory asks libandroid.so for ASharedMemory_create,
+// and with none it opened /dev/ashmem itself, which Android 10+ refuses an app: the DS's memory was never mapped and the
+// game crashed as it started (a Logitech G-Cloud, Android 11; Discord, 1.7.0: PD-SPA3A9).
+DynamicLibrary* DynamicLibrary_Load(const char* lib) { return reinterpret_cast<DynamicLibrary*>(dlopen(lib, RTLD_NOW | RTLD_LOCAL)); }
+void DynamicLibrary_Unload(DynamicLibrary* lib) { if (lib) dlclose(lib); }
+void* DynamicLibrary_LoadFunction(DynamicLibrary* lib, const char* name) { return lib ? dlsym(lib, name) : nullptr; }
 
 } // namespace melonDS::Platform

@@ -1,6 +1,7 @@
 package com.pokedaisy.app.n3ds
 
 import com.pokedaisy.app.GameSaves
+import com.pokedaisy.app.exportFile
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +16,57 @@ class N3dsSavesTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private val xy = 0x65600
+
+    /** 3DS DATA's CHANGE FOLDER: what the new folder lacks is copied, nothing there is written over, a save in both is
+     * reported, and the shader caches stay behind. */
+    @Test fun changingTheFolderCopiesOnlyWhatIsMissing() {
+        val from = tmp.newFolder("old")
+        val to = tmp.newFolder("azahar")
+        fun main(root: File, id: Long, b: Byte) = File(N3dsSaves.saveFolder(root, id), "main").apply { parentFile.mkdirs(); writeBytes(ByteArray(64) { b }) }
+        main(from, N3dsCart.POKEMON_X_USA, 1)
+        main(from, N3dsCart.POKEMON_Y_USA, 2)
+        File(from, "shaders/vulkan/cache.bin").apply { parentFile.mkdirs(); writeBytes(ByteArray(8)) }
+        main(to, N3dsCart.POKEMON_Y_USA, 9)   // Azahar's own Y save
+        val done = N3dsSaves.copyInto(from, to)
+        assertEquals(1, done.copied)
+        assertEquals(1, done.kept)
+        assertEquals(0, done.failed)
+        assertEquals(listOf(N3dsCart.POKEMON_Y_USA), done.savesInBoth)
+        assertArrayEquals(ByteArray(64) { 1 }, File(N3dsSaves.saveFolder(to, N3dsCart.POKEMON_X_USA), "main").readBytes())
+        assertArrayEquals(ByteArray(64) { 9 }, File(N3dsSaves.saveFolder(to, N3dsCart.POKEMON_Y_USA), "main").readBytes())
+        assertArrayEquals(ByteArray(64) { 2 }, File(N3dsSaves.saveFolder(from, N3dsCart.POKEMON_Y_USA), "main").readBytes())
+        assertFalse(File(to, "shaders").exists())
+        assertTrue(to.walkTopDown().none { it.name.endsWith(".pokedaisy-copy") })
+    }
+
+    /** A player picked `Azahar` (a desktop Azahar's portable folder, its files in `Azahar/User`), so PokeDaisy made an
+     * `sdmc` of its own beside `User`. Picking again lands on `User`, which is inside the folder in use: PokeDaisy's saves
+     * go there, Azahar's stay, and nothing of `User` is copied into itself. */
+    @Test fun azaharsUserFolderInsideTheFolderInUse() {
+        val azahar = tmp.newFolder("Azahar")
+        fun main(root: File, id: Long, b: Byte) = File(N3dsSaves.saveFolder(root, id), "main").apply { parentFile.mkdirs(); writeBytes(ByteArray(64) { b }) }
+        val user = File(azahar, "User")
+        main(user, N3dsCart.POKEMON_Y_USA, 9)   // Azahar's own Y save
+        File(user, "nand/data/sys.bin").apply { parentFile.mkdirs(); writeBytes(ByteArray(8)) }
+        main(azahar, N3dsCart.POKEMON_X_USA, 1) // made by PokeDaisy
+        assertEquals(user, N3dsSaves.azaharFolder(azahar))
+        assertEquals(user, N3dsSaves.azaharFolder(user))
+        val plain = tmp.newFolder("plain")
+        assertEquals(plain, N3dsSaves.azaharFolder(plain))
+
+        val done = N3dsSaves.copyInto(azahar, user)
+        assertEquals(1, done.copied)
+        assertEquals(0, done.failed)
+        assertArrayEquals(ByteArray(64) { 1 }, File(N3dsSaves.saveFolder(user, N3dsCart.POKEMON_X_USA), "main").readBytes())
+        assertArrayEquals(ByteArray(64) { 9 }, File(N3dsSaves.saveFolder(user, N3dsCart.POKEMON_Y_USA), "main").readBytes())
+        assertFalse(File(user, "User").exists())
+
+        // And back: the folder in use inside the one picked.
+        val back = N3dsSaves.copyInto(user, azahar)
+        assertEquals(0, back.failed)
+        assertArrayEquals(ByteArray(64) { 9 }, File(N3dsSaves.saveFolder(azahar, N3dsCart.POKEMON_Y_USA), "main").readBytes())
+        assertFalse(File(user, "User").exists())
+    }
 
     @Test fun aNewSaveGetsItsFormatFile() {
         val root = tmp.newFolder("n3ds")
@@ -43,6 +95,22 @@ class N3dsSavesTest {
         assertArrayEquals(old, File(backups[0], "main").readBytes())
     }
 
+    /** RESTORE BACKUP's list: the copy LOAD SAVE took of the save it replaced, and restoring it brings that save back. */
+    @Test fun aBackupIsListedAndRestores() {
+        val root = tmp.newFolder("n3ds")
+        val folder = N3dsSaves.saveFolder(root, N3dsCart.POKEMON_X_USA).apply { mkdirs() }
+        val old = ByteArray(xy) { 1 }
+        File(folder, "main").writeBytes(old)
+        assertTrue(N3dsSaves.backups(root, N3dsCart.POKEMON_X_USA).isEmpty())
+        assertTrue(N3dsSaves.load(root, N3dsCart.POKEMON_X_USA, ByteArray(xy) { 2 }) is GameSaves.Result.Loaded)
+        val kept = N3dsSaves.backups(root, N3dsCart.POKEMON_X_USA).single()
+        assertEquals("main", kept.name)
+        assertArrayEquals(old, kept.readBytes())
+        assertTrue(N3dsSaves.load(root, N3dsCart.POKEMON_X_USA, kept.readBytes()) is GameSaves.Result.Loaded)
+        assertArrayEquals(old, File(folder, "main").readBytes())
+        assertTrue(N3dsSaves.backups(root, N3dsCart.POKEMON_Y_USA).isEmpty())
+    }
+
     @Test fun anotherGamesSaveIsRefusedAndNothingChanges() {
         val root = tmp.newFolder("n3ds")
         val folder = N3dsSaves.saveFolder(root, N3dsCart.POKEMON_SUN_USA).apply { mkdirs() }
@@ -54,5 +122,31 @@ class N3dsSavesTest {
         }
         assertArrayEquals(old, File(folder, "main").readBytes())
         assertFalse(File(folder.parentFile, "main.tmp").exists())
+    }
+
+    /** EXPORT SAVE on a 3DS game copies Azahar's `main` out, even with a same-name battery file beside the ROM. */
+    @Test fun exportPicksAzaharsMainNotABatteryFile() {
+        val root = tmp.newFolder("n3ds")
+        val roms = tmp.newFolder("roms")
+        val rom = File(roms, "Pokemon X.3ds").apply {
+            val b = ByteArray(0x4200)
+            "NCSD".toByteArray().copyInto(b, 0x100)
+            for (i in 0 until 8) b[0x108 + i] = (N3dsCart.POKEMON_X_USA ushr (8 * i)).toByte()
+            b[0x120] = 0x20
+            "NCCH".toByteArray().copyInto(b, 0x4100)
+            b[0x4000 + 0x18F] = 0x04
+            writeBytes(b)
+        }
+        val battery = File(roms, "Pokemon X.sav").apply { writeBytes(ByteArray(0x20000) { 9 }) }
+        val main = N3dsSaves.mainFile(root, N3dsCart.POKEMON_X_USA).apply { parentFile.mkdirs(); writeBytes(ByteArray(xy) { 5 }) }
+        var askedBattery = false
+        assertEquals(main, GameSaves.exportFile(rom, root) { askedBattery = true; battery })
+        assertFalse(askedBattery)
+        // 0x76000 (Omega Ruby / Alpha Sapphire), the biggest `main`, is under the export's size limit.
+        assertTrue(0x76000 <= GameSaves.MAX_BYTES)
+
+        // A GBA game still exports its battery save.
+        val gba = File(roms, "Pokemon Emerald.gba").apply { writeBytes(ByteArray(0x200)) }
+        assertEquals(battery, GameSaves.exportFile(gba, root) { battery })
     }
 }

@@ -91,6 +91,45 @@ object CrashReports {
         }, "pokedaisy-crash-sha1").apply { isDaemon = true; start() }
     }
 
+    /**
+     * [gameStarted] for a 3DS game, which never goes through it (loadRom hands it to load3ds first): its name, file,
+     * title id, and what Azahar starts with ([resolution]: its scale; [texturePack]: the game's own pack in use). No
+     * SHA-1: hashing a 2 GB cart isn't worth it, the title id names the game. Without these a 3DS crash carried the
+     * keys of whatever GBA or DS game ran before it in the process (Crashlytics, 1.7.1 beta 1: Vulkan driver crashes
+     * tagged SoulSilver and Glazed).
+     */
+    fun n3dsStarted(context: Context, rom: File, titleId: Long, launchedFrom: String?) {
+        if (!available) return
+        runCatching {
+            val c = FirebaseCrashlytics.getInstance()
+            val game = GameTitles.defaultLabel(context, rom)
+            val id = "%016x".format(titleId)
+            val from = launchedFrom ?: "unknown"
+            c.setCustomKey("game", game)
+            c.setCustomKey("rom_file", rom.name)
+            c.setCustomKey("platform", "3DS")
+            c.setCustomKey("game_code", id)
+            c.setCustomKey("rom_size", rom.length())
+            c.setCustomKey("launched_from", from)
+            c.setCustomKey("game_sha1", "")
+            c.setCustomKey("game_title", "")
+            c.setCustomKey("game_identified", "")
+            c.log("game started: $game (3DS $id, ${rom.name}) from $from")
+        }.onFailure { Log.w("pokedaisy", "crash reports: couldn't note the 3DS game", it) }
+    }
+
+    /** What Azahar starts a 3DS game with, set by its session's thread just before the game runs. */
+    fun n3dsSettings(resolution: Int, texturePack: Boolean, oneSurface: Boolean) {
+        if (!available) return
+        runCatching {
+            val c = FirebaseCrashlytics.getInstance()
+            c.setCustomKey("n3ds_resolution", resolution)
+            c.setCustomKey("n3ds_texture_pack", texturePack)
+            c.setCustomKey("n3ds_one_surface", oneSurface)
+            c.log("3DS game running: resolution $resolution, texture pack $texturePack, one surface $oneSurface")
+        }
+    }
+
     /** What the companion read the running game as, once it has decided ([kind]: a GameKind's name; [how]: e.g.
      * a BEST EFFORT match's title). */
     fun gameIdentified(kind: String, how: String? = null) {
@@ -108,6 +147,13 @@ object CrashReports {
     fun breadcrumb(text: String) {
         if (!available) return
         runCatching { FirebaseCrashlytics.getInstance().log(text) }
+    }
+
+    /** A problem the app got through without crashing that we still want to count (a 3DS game's GPU device lost):
+     * a non-fatal report with [message], when crash reports are on. */
+    fun nonFatal(message: String) {
+        if (!available) return
+        runCatching { FirebaseCrashlytics.getInstance().recordException(IllegalStateException(message)) }
     }
 
     /** [gameStarted]'s launchedFrom for a game opened from the library (the list, the grid, RECENTLY PLAYED, the launcher). */

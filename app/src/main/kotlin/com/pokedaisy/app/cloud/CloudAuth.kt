@@ -152,11 +152,20 @@ class CloudAuth(
         )
     }
 
-    enum class LinkState { PENDING, DONE, DECLINED, EXPIRED }
+    /** FULL: approved, but the account has as many devices as its plan allows; the code waits for one to be removed. */
+    enum class LinkState { PENDING, DONE, DECLINED, EXPIRED, FULL }
 
     /** Asks whether [ticket] was approved; on DONE this device is signed in. */
     fun pollLink(ticket: LinkTicket): LinkState {
-        val j = call("pollLink", JSONObject().put("code", ticket.code).put("secret", ticket.secret), null)
+        val j = try {
+            call("pollLink", JSONObject().put("code", ticket.code).put("secret", ticket.secret), null)
+        } catch (e: CloudException) {
+            // The server keeps an approved code while the account is full (resource-exhausted), so a later poll signs in.
+            if (e.reason == CloudException.Reason.LIMIT) {
+                return if (clock() > ticket.expiresAt) LinkState.EXPIRED else LinkState.FULL
+            }
+            throw e
+        }
         return when (j.optString("state")) {
             "approved" -> { fromCustomToken(j, null); LinkState.DONE }
             "pending" -> if (clock() > ticket.expiresAt) LinkState.EXPIRED else LinkState.PENDING

@@ -353,6 +353,12 @@ bool pd_decode_party_mon_for(const struct pd_config* cfg, const uint8_t* raw, st
 
 static int battleShinyBelow; // the app's pidShiny, for the pd_snapshot_read in progress
 
+static bool plausible_ivs(const uint8_t* ivs) {
+    for (int i = 0; i < 6; i++)
+        if (ivs[i] > 31) return false;
+    return true;
+}
+
 static void decode_battle_mon(const uint8_t* raw, const struct pd_battle_layout* l, struct pd_battle_mon* b) {
     memset(b, 0, sizeof(*b));
     b->species = u16(raw + l->species) & l->speciesMask;
@@ -536,7 +542,18 @@ void pd_snapshot_read(struct pd_snapshot* s, const struct pd_game* g, pd_read_fn
                 if (p == PD_POS_OPPONENT_LEFT) foeBattler = b;
             }
         }
-        if (s->isTrainer && cfg->enemyParty) read_foes(s, cfg, read, ctx, foeBattler);
+        if (s->isTrainer && cfg->enemyParty) {
+            read_foes(s, cfg, read, ctx, foeBattler);
+        } else if (cfg->enemyParty && !s->isTrainer) {
+            // A wild battle's one foe is gEnemyParty[0]; its party record carries the IVs the battler does not.
+            uint8_t wildRaw[MON_SIZE_MAX];
+            struct pd_mon wild;
+            if (read(ctx, cfg->enemyParty, wildRaw, lay->size) && pd_decode_party_mon_c(wildRaw, lay, cfg, &wild) &&
+                wild.stats.hasIvs && plausible_ivs(wild.stats.ivs)) {
+                for (int i = 0; i < 6; i++) s->battlers[PD_POS_OPPONENT_LEFT].ivs[i] = wild.stats.ivs[i];
+                s->battlers[PD_POS_OPPONENT_LEFT].hasIvs = true;
+            }
+        }
     }
 
     // --- location ---
@@ -965,5 +982,9 @@ static void read_foes(struct pd_snapshot* s, const struct pd_config* cfg, pd_rea
         read(ctx, bs + cfg->monToSwitchIntoOff + (uint32_t) foeBattler, &next, 1) && next < s->foeCount &&
         next != s->foeActive && s->foes[next].hp > 0 && s->foes[s->foeActive].hp == 0) {
         s->foeNext = next;
+    }
+    if (s->foeActive >= 0 && s->foes[s->foeActive].stats.hasIvs && plausible_ivs(s->foes[s->foeActive].stats.ivs)) {
+        for (int i = 0; i < 6; i++) s->battlers[PD_POS_OPPONENT_LEFT].ivs[i] = s->foes[s->foeActive].stats.ivs[i];
+        s->battlers[PD_POS_OPPONENT_LEFT].hasIvs = true;
     }
 }

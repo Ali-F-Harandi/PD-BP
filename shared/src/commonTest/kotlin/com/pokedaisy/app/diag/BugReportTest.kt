@@ -1,9 +1,19 @@
 package com.pokedaisy.app.diag
 
+import com.pokedaisy.app.companion.data.deleteRecursively
+import com.pokedaisy.app.companion.data.mkdirs
+import com.pokedaisy.app.companion.data.readText
+import com.pokedaisy.app.companion.data.writeBytes
+import com.pokedaisy.app.companion.data.writeText
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.openZip
 import kotlin.io.encoding.Base64
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -77,5 +87,214 @@ class BugReportTest {
         assertTrue(j.contains("\"logs\":[\"logs/2026-11-29_11-50-00/app.log\"]"))
         assertEquals(BugKind.SOUND, BugKind.of("sound"))
         assertEquals(BugKind.OTHER, BugKind.of("nope"))
+    }
+
+    @Test fun redactsIosContainerAndSimulatorPaths() {
+        val ios = LogRedactor.ios(
+            homeDir = "/var/mobile/Containers/Data/Application/11111111-2222-3333-4444-555555555555",
+            filesDir = "/var/mobile/Containers/Data/Application/11111111-2222-3333-4444-555555555555/Library/Application Support/PokeDaisy",
+            bundleDir = "/private/var/mobile/Containers/Bundle/Application/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/PokeDaisy.app",
+        )
+        assertEquals(
+            "rom ~app/files/roms/Pokemon - Emerald Version (USA).gba",
+            ios.line("rom /var/mobile/Containers/Data/Application/11111111-2222-3333-4444-555555555555/Library/Application Support/PokeDaisy/roms/Pokemon - Emerald Version (USA).gba"),
+        )
+        assertEquals(
+            "save ~app/Documents/save.sav",
+            ios.line("save /private/var/mobile/Containers/Data/Application/11111111-2222-3333-4444-555555555555/Documents/save.sav"),
+        )
+        assertEquals(
+            "font ~bundle/fonts/PixelOperator.ttf",
+            ios.line("font /var/mobile/Containers/Bundle/Application/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/PokeDaisy.app/fonts/PixelOperator.ttf"),
+        )
+        assertEquals(
+            "sim ~/Library/Developer/CoreSimulator/foo.nds",
+            ios.line("sim /Users/alice/Library/Developer/CoreSimulator/foo.nds"),
+        )
+    }
+
+    @Test fun redactedContentAssembly() {
+        val c = BugReportContent.redacted(
+            redactor = android,
+            app = "1.7.0",
+            build = 170,
+            platform = "android",
+            createdAt = "2026-11-29 12:00 +0000",
+            kind = BugKind.CRASH,
+            note = "Crashed for user@example.com at /sdcard/ROMs/Emerald.gba",
+            device = listOf("path" to "/data/user/0/com.pokedaisy.app/files/x"),
+            game = listOf("name" to "Emerald"),
+            settings = listOf("key" to "token=abcd1234"),
+            logs = listOf("logs/s1/app.log"),
+            extras = listOf("Watchdog" to "email a@b.com"),
+        )
+        assertEquals("Crashed for <email> at ~/ROMs/Emerald.gba", c.note)
+        assertEquals("~app/files/x", c.device.single().second)
+        assertEquals("token=<hidden>", c.settings.single().second)
+        assertEquals("email <email>", c.extras.single().second)
+    }
+
+    @Test fun uploadResponseParsing() {
+        assertEquals(
+            BugReportSendResult.Done("PD-7KQ3MX"),
+            BugReportUpload.parseResponse(200, """{"code":"pd-7kq3mx"}"""),
+        )
+        assertIs<BugReportSendResult.Refused>(BugReportUpload.parseResponse(200, """{"code":"bad"}"""))
+        assertEquals(BugReportSendResult.Refused("rate_limited"), BugReportUpload.parseResponse(429, ""))
+        assertIs<BugReportSendResult.Queued>(BugReportUpload.parseResponse(404, "not found"))
+        assertIs<BugReportSendResult.Queued>(BugReportUpload.parseResponse(405, ""))
+        assertEquals(
+            BugReportSendResult.Refused("too_large"),
+            BugReportUpload.parseResponse(413, """{"error":"too_large"}"""),
+        )
+        assertIs<BugReportSendResult.Queued>(BugReportUpload.parseResponse(503, "busy"))
+    }
+
+    @Test fun historyTsvParsingAndCapping() {
+        var lines = emptyList<String>()
+        for (i in 1..25) {
+            val code = "PD-7KQ3M" + BugReportCode.ALPHABET[i % BugReportCode.ALPHABET.length]
+            val tsv = BugReportHistory.formatAppend(lines, BugReportPast(code, i.toLong(), BugKind.SOUND, "Game\t$i"))
+            lines = tsv.trimEnd('\n').split('\n')
+        }
+        assertEquals(BugReportHistory.MAX_ENTRIES, lines.size)
+        val parsed = BugReportHistory.parse(lines)
+        assertEquals(BugReportHistory.MAX_ENTRIES, parsed.size)
+        // Newest first, tabs stripped from game name.
+        assertEquals(25L, parsed.first().at)
+        assertEquals("Game 25", parsed.first().game)
+        assertEquals(6L, parsed.last().at)
+    }
+
+    @Test fun settingsFilterAndClip() {
+        val longVal = "x".repeat(200)
+        val rows = BugReportSettings.rows(
+            mapOf(
+                "z_setting" to longVal,
+                "a_setting" to 42,
+                "play_millis" to 99999,
+                "ra_token" to "secret",
+            ),
+            exportable = { it != "ra_token" },
+        )
+        assertEquals(listOf("a_setting", "z_setting"), rows.map { it.first })
+        assertEquals("42", rows[0].second)
+        assertTrue(rows[1].second.endsWith("... (200 chars)"))
+    }
+
+    @Test fun queueEnqueuePruneAndFlush() {
+        val root = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "pokedaisy-bug-queue-${Random.nextInt(100000, 999999)}"
+        try {
+            val qDir = root / "queue"
+            val hist = root / "sent.tsv"
+            val sample = root / "sample.zip"
+            root.mkdirs()
+            sample.writeBytes(byteArrayOf(1, 2, 3, 4))
+            val meta = BugReportMeta("1.7.0", 170, "ios", "iPad", "iOS 18", "Emerald", BugKind.PICTURE, "GBA")
+
+            for (i in 1..7) {
+                BugReportQueue.enqueue(qDir, sample, "2026-11-29_12-00-0$i", meta)
+            }
+            assertEquals(BugReportQueue.MAX_QUEUED, BugReportQueue.count(qDir))
+
+            val sentCodes = mutableListOf<String>()
+            var calls = 0
+            BugReportQueue.flush(
+                queueDir = qDir,
+                historyFile = hist,
+                nowMillis = { 1000L },
+                upload = { _, _ ->
+                    calls++
+                    when (calls) {
+                        1 -> BugReportSendResult.Done("PD-7KQ3MX")
+                        2 -> BugReportSendResult.Refused("too_large")
+                        else -> BugReportSendResult.Queued("offline")
+                    }
+                },
+                onSent = { sentCodes += it },
+            )
+            assertEquals(listOf("PD-7KQ3MX"), sentCodes)
+            assertEquals(1, BugReportHistory.read(hist).size)
+            assertEquals(3, BugReportQueue.count(qDir))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun zipBuildRoundTripsThroughOkioOpenZip() {
+        val root = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "pokedaisy-bug-zip-${Random.nextInt(100000, 999999)}"
+        try {
+            val s1 = root / "logs" / "2026-11-29_12-00-00"
+            s1.mkdirs()
+            (s1 / "app.log").writeText("line 1 /sdcard/ROMs/Emerald.gba token=abc\n")
+            (s1 / "app.log.1").writeText("older line user@example.com\n")
+
+            val pngStub = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 1, 2, 3)
+            val (zipPath, _) = BugReportZip.build(
+                outDir = root / "out",
+                stamp = "2026-11-29_12-01-00",
+                sessions = listOf(s1),
+                redactor = android,
+                screenshots = listOf("top" to pngStub),
+            ) { logs ->
+                BugReportContent.redacted(
+                    redactor = android,
+                    app = "1.7.0",
+                    build = 170,
+                    platform = "android",
+                    createdAt = "2026-11-29 12:01 +0000",
+                    kind = BugKind.PICTURE,
+                    note = "Screen issue",
+                    device = listOf("model" to "Test"),
+                    game = listOf("name" to "Emerald"),
+                    settings = emptyList(),
+                    logs = logs,
+                )
+            }
+
+            val zfs = FileSystem.SYSTEM.openZip(zipPath)
+            val reportTxt = zfs.read("/report.txt".toPath()) { readUtf8() }
+            assertTrue(reportTxt.contains("Screen issue"))
+            val reportJson = zfs.read("/report.json".toPath()) { readUtf8() }
+            assertTrue(reportJson.contains("\"kind\":\"picture\""))
+            val log0 = zfs.read("/logs/2026-11-29_12-00-00/app.log".toPath()) { readUtf8() }
+            assertEquals("line 1 ~/ROMs/Emerald.gba token=<hidden>\n", log0)
+            val log1 = zfs.read("/logs/2026-11-29_12-00-00/app.log.1".toPath()) { readUtf8() }
+            assertEquals("older line <email>\n", log1)
+            val shot = zfs.read("/screenshots/top.png".toPath()) { readByteArray() }
+            assertTrue(shot.contentEquals(pngStub))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    /** A device that keeps only errors (the Retroid Pocket Duo): the app's own lines are in diag.log, which goes first. */
+    @Test fun diagLogGoesFirstAndIsRedacted() {
+        val root = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "pokedaisy-bug-diag-${Random.nextInt(100000, 999999)}"
+        try {
+            val s1 = root / "2026-12-08_11-08-50"
+            s1.mkdirs()
+            (s1 / "app.log").writeText("E MediaCodec: Media Quality Service not found.\n")
+            (s1 / "app.log.1").writeText("older\n")
+            (s1 / BugReportLogs.DIAG_LOG).writeText("I pokedaisy/diag: game: file=/storage/7BDF-9845/ROMs/gba/FireRed.gba\n")
+            val s0 = root / "2026-12-07_21-35-20"
+            s0.mkdirs()
+            (s0 / "app.log").writeText("E only errors\n")
+
+            assertEquals(
+                listOf("logs/2026-12-08_11-08-50/diag.log", "logs/2026-12-08_11-08-50/app.log",
+                    "logs/2026-12-08_11-08-50/app.log.1", "logs/2026-12-07_21-35-20/app.log"),
+                BugReportLogs.names(listOf(s1, s0)),
+            )
+            val zip = root / "r.zip"
+            BugReportZip.write(zip, BugReportContent.redacted(
+                redactor = android, app = "1.7.1", build = 33, platform = "android", createdAt = "2026-12-08 17:57 +0800",
+                kind = BugKind.CRASH, note = "", device = emptyList(), game = emptyList(), settings = emptyList(), logs = emptyList(),
+            ), BugReportLogs.select(listOf(s1)), android)
+            val diag = FileSystem.SYSTEM.openZip(zip).read("/logs/2026-12-08_11-08-50/diag.log".toPath()) { readUtf8() }
+            assertEquals("I pokedaisy/diag: game: file=SD/ROMs/gba/FireRed.gba\n", diag)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 }

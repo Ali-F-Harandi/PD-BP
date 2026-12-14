@@ -17,10 +17,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.key
 import androidx.compose.ui.draw.alpha
@@ -79,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pokedaisy.app.companion.data.withBattleStats
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_ACTION_SELECT
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_BUSY
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_BAG_OPEN
@@ -265,7 +262,14 @@ fun CompanionScreen(
             shownFoe in seenFoes -> "FOE · " + tk("RESERVE")
             else -> "FOE · " + tk("UNSEEN")
         }
-        val infoFoes = shownFoeMon?.let { listOf(it) } ?: snapshot.battleOpponent
+        val infoFoes = shownFoeMon?.let { listOf(withBattleStats(it)) } ?: snapshot.battleOpponent
+        // The BATTLE buttons' numbers (BATTLE COACH, the moves' damage, the switch-in pick) are always against the foe
+        // on the field, never the one tapped in INFO's FOE TEAM (that stayed picked and left the buttons without numbers
+        // until the trainer's next send-out); once it has fainted, the one the trainer sends in next.
+        val fieldFoe = snapshot.battleOpponent.getOrNull(0)?.let { out ->
+            if (out.hp > 0 || snapshot.enemyNext == snapshot.enemyActive) out
+            else snapshot.enemyParty.getOrNull(snapshot.enemyNext)?.let { withBattleStats(it) } ?: out
+        }
         val infoPlayer = shownFoeMon?.let { foe -> snapshot.battlePlayer.map { it.withMovesVs(foe) } } ?: snapshot.battlePlayer
         // BATTLE FOCUS keeps its own foe state so the normal INFO page is untouched. Any foe that's
         // been out counts as seen, and a foe that's out is shown with its battle stats.
@@ -347,7 +351,10 @@ fun CompanionScreen(
         val cachedTabs = snapshot.cachedTabs.orEmpty()
         val available = COMPANION_TABS.filter { id ->
             // A 3DS game: what its reader has so far (docs/3DS_GAMES_PLAN.md).
-            if (game.isN3ds) return@filter id in N3DS_TABS
+            // Its MAP once the cart's Town Map and the player's place on it are read (XyMapNow).
+            // Its BOXES once the PC is read from the game's memory.
+            if (game.isN3ds) return@filter id in N3DS_TABS || id == "MAP" && XyMapNow.spot != null || id == "BOXES" && snapshot.pcBoxes != null ||
+                id == "DEX" && XyDexNow.rows.isNotEmpty() || id == "GUIDE" && XyGuideNow.ready || id == "CARD" && snapshot.trainer != null
             // Battle Revolution: battles only (its teams; BATTLE comes with a battle), docs/plans/battle-revolution.md.
             if (com.pokedaisy.app.companion.data.battleRevolution) return@filter id in PBR_TABS
             // A PC fan game: what its own data sends (linux/pc_games/pokedaisy_companion.rb).
@@ -362,7 +369,8 @@ fun CompanionScreen(
             when (id) {
                 "DEX" -> dex != null || id in cachedTabs
                 "GUIDE" -> guide != null || id in cachedTabs
-                "CARD" -> card != null && cardArt?.style == card.style || id in cachedTabs
+                // The game's own card, drawn from its art; else (a DS game) the trainer's facts in our own windows.
+                "CARD" -> card != null && cardArt?.style == card.style || card == null && snapshot.trainer != null || id in cachedTabs
                 "BOXES" -> snapshot.pcBoxes != null || id in cachedTabs
                 // The game's own mission log (Unbound's), where its config has one.
                 "MISSIONS" -> com.pokedaisy.app.companion.FlaggedFeatures.missions && (snapshot.missions != null || id in cachedTabs)
@@ -478,6 +486,8 @@ fun CompanionScreen(
         val hintsOn = settings?.showHints ?: true
         val showHints = hintsOn && battleInfo
         val showFoeIvs = settings?.showFoeIvs ?: false
+        // A 3DS game's DEX: the entry on show and the list's place, kept across tabs.
+        val xyDexUi = remember { XyDexUiState() }
         // The move advice (PARTY > LEARN, a TM's party row on ITEMS): the original games for now.
         val learnContext = snapshot.pokedex?.tables
             ?.takeIf { com.pokedaisy.app.companion.data.MoveLearning.available(it, snapshot.guideTables) }
@@ -935,6 +945,8 @@ fun CompanionScreen(
                                 onAccept = { game?.let { settings?.acceptGuideNotice(it.name) }; noticeAccepted = true },
                                 onBack = { selectedLabel = backTab },
                             )
+                        } else if (tab == "CARD" && card == null && snapshot.trainer != null) {
+                            snapshot.trainer?.let { GlanceCardScreen(snapshot, it, Modifier.fillMaxSize()) }
                         } else if (tab == "CARD" && card != null && cardArt?.style == card.style) {
                             // The game's own card fills the tab, over the backdrop.
                             TrainerCardScreen(card, cardArt, Modifier.fillMaxSize(), initialBack = initialCardBack)
@@ -959,6 +971,16 @@ fun CompanionScreen(
                             PmdDungeonScreen(snapshot)
                         } else if (tab == "PARTY" && game.isPmd) {
                             PmdTeamScreen(snapshot)
+                        } else if (tab == "GUIDE" && game.isN3ds) {
+                            XyGuideTab(snapshot.location.mapSecName, Modifier.fillMaxSize(), snapshot.party) { species -> xyDexUi.open = species; openTab("DEX") }
+                        } else if (tab == "DEX" && game.isN3ds) {
+                            // PARTY + PC: what the save holds now, once the boxes are read (eggs don't count).
+                            val held = remember(snapshot.party, snapshot.pcBoxes) {
+                                snapshot.pcBoxes?.let { pc -> (snapshot.party + pc.boxes.flatMap { it.mons.filterNotNull() }).filter { !it.isEgg }.map { it.species }.toSet() }
+                            }
+                            XyDexTab(xyDexUi, Modifier.fillMaxSize(), held)
+                        } else if (tab == "MAP" && game.isN3ds) {
+                            XyMapNow.spot?.let { XyMapTab(it, snapshot.location.mapSecName, game, Modifier.fillMaxSize()) }
                         } else if (tab == "MAP") {
                             MapScreen(snapshot, modifier = Modifier.fillMaxSize(), fly = fly)
                         } else if (tab == "PARTY") {
@@ -1034,6 +1056,7 @@ fun CompanionScreen(
                                 pcItems = snapshot.pcItems,
                                 itemExtra = { item, text, shadow ->
                                     learnContext?.let { ctx -> TmLearnersRow(ctx, snapshot.party, item, text, shadow, rememberGbaTextMetrics()) }
+                                    if (game.isN3ds) XyTmLearnersRow(snapshot.party, item, rememberGbaTextMetrics())
                                     ItemPlacesRow(guide?.id, item, text, shadow, rememberGbaTextMetrics(1f))
                                 },
                             )
@@ -1073,14 +1096,16 @@ fun CompanionScreen(
                                             Modifier.bleed(margin, if (nothingAbove) margin else 0.dp) else Modifier.fillMaxSize(),
                                         showHints = showHints,
                                         oneTapMoves = settings?.oneTapMoves ?: false,
+                                        battleCoach = settings?.battleCoach ?: false,
                                         style = settings?.battleStyle ?: com.pokedaisy.app.companion.BattleStyle.GEN4,
                                         battleInfo = battleInfo,
                                         ranAway = holdControls,
                                         onShowInfo = { battleShowControls = false },
                                         onShowSuggestions = { showSuggestions = true },
                                         foeParty = snapshot.enemyParty,
-                                        foe = infoFoes.getOrNull(0),
+                                        foe = fieldFoe,
                                         active = snapshot.battlePlayer,
+                                        singleBattle = snapshot.battlePlayer.size == 1 && snapshot.battleOpponent.size == 1,
                                     )
                                     "PLAIN" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         Text(tr("Use the game's own menu"), color = AppColors.muted, fontSize = 22.sp)
@@ -1097,12 +1122,13 @@ fun CompanionScreen(
                                         seenFoes = seenFoes.toSet(),
                                         shownFoe = shownFoe,
                                         onSelectFoe = { if (foeOpens(it, seenFoes)) selectedFoe = if (it == shownFoe && selectedFoe != null) null else it },
+                                        numbers = showHints && snapshot.battlePlayer.size == 1 && infoFoes.size == 1,
                                     )
                                     "STATS" -> BattleStatsScreen(
                                         infoPlayer, infoFoes, foeHeading,
                                         onBack = { showBattleStats = false },
                                     )
-                                    else -> if (battleFocus) BattleFocusScreen(
+                                    else -> androidx.compose.runtime.CompositionLocalProvider(LocalFoeIvs provides showFoeIvs) { if (battleFocus) BattleFocusScreen(
                                         focusFoe,
                                         party = snapshot.party,
                                         // focusPlayer is empty in previews, which build the snapshot by hand
@@ -1116,6 +1142,9 @@ fun CompanionScreen(
                                         foeHeading = focusHeading,
                                         onSelectFoe = { if (foeOpens(it, focusSeen)) selectedFoe = if (it == focusShown && selectedFoe != null) null else it },
                                         dexTables = snapshot.pokedex?.tables,
+                                        isDouble = snapshot.isDoubleBattle,
+                                        foesOut = snapshot.battleOpponent,
+                                        asking = if (snapshot.battleActiveBattler == com.pokedaisy.app.companion.data.BATTLE_POS_PLAYER_RIGHT) 1 else 0,
                                     )
                                     // Back only while there are controls to go back to.
                                     else BattleInfoScreen(
@@ -1136,7 +1165,9 @@ fun CompanionScreen(
                                         foeDetails = foeDetails,
                                         onToggleFoeDetails = { foeDetails = !foeDetails; settings?.setFoeDetails(foeDetails) },
                                         dexTables = snapshot.pokedex?.tables,
-                                    )
+                                        // The foe that's out, not a FOE TEAM pick (a wild battle has no team anyway).
+                                        catchChances = if (selectedFoe == null) com.pokedaisy.app.companion.data.CatchChance.forSnapshot(snapshot) else emptyList(),
+                                    ) }
                                 }
                             }
                         }
@@ -1202,15 +1233,32 @@ fun CompanionScreen(
                 var dismissed by remember(proposed) { mutableStateOf(false) }
                 val actions = settings.coopLockActions
                 if (proposed && !dismissed && actions != null) {
-                    val st = settings.coopState
-                    val name = when (st) {
-                        is com.pokedaisy.app.companion.coop.CoopState.Connected -> st.partner.name
-                        is com.pokedaisy.app.companion.coop.CoopState.Connecting -> st.partner.name
-                        is com.pokedaisy.app.companion.coop.CoopState.Disconnected -> st.partner.name
-                        else -> ""
-                    }
-                    CoopLockProposal(name, actions) { dismissed = true }
+                    CoopLockProposal(coopPartnerName(settings.coopState), actions) { dismissed = true }
                 }
+            }
+
+            // FAST FORWARD TOGETHER, in the same place: the pick-list, the partner's YES / NO, our waiting line and a NO / no
+            // answer's notice (here for a few seconds, then cleared). Polled a little faster than the lock: the pick-list opens on a tap.
+            if (settings?.coopProposalHere == true && settings.coopEnabled) {
+                var speedUi by remember { mutableStateOf(settings.coopSpeed) }
+                LaunchedEffect(settings) { while (true) { speedUi = settings.coopSpeed; kotlinx.coroutines.delay(100) } }
+                val ui = speedUi
+                val actions = settings.coopSpeedActions
+                if (ui != null && actions != null) {
+                    val name = coopPartnerName(settings.coopState)
+                    // The line at the top, like the achievement popups: at the bottom it would cover the tab bar.
+                    CoopSpeedPrompts(ui, name, actions, lineAt = Alignment.TopCenter)
+                    ui.notice?.let { n ->
+                        if (!ui.picking && ui.asked == null && ui.waitingFor == null) CoopSpeedLine(speedNoticeText(n, name), at = Alignment.TopCenter)
+                        LaunchedEffect(n) { kotlinx.coroutines.delay(3_000); actions.clearNotice() }
+                    }
+                }
+            }
+
+            // A joined battle's join prompt, in the same place and over FAST FORWARD TOGETHER's (it runs out): the game's buttons
+            // answer it too (CoopOverlayState.key, routed by the activity whichever screen draws it).
+            if (settings?.coopProposalHere == true && settings.coopEnabled) {
+                settings.coopJoinPrompt?.invoke()
             }
 
             // EXPAND's one-time offer, in a game it knows (the Library's "NOT NOW" doesn't stop this one, once).
@@ -1642,7 +1690,7 @@ private fun BlockedView(
     }
 }
 
-/** The tabs a 3DS game has so far: its party, its bag and Azahar's states. */
+/** The tabs a 3DS game always has: its party, its bag and Azahar's states (MAP comes with the cart's Town Map). */
 private val N3DS_TABS = setOf("HOME", "PARTY", "ITEMS", "STATES")
 
 /** A PC fan game's tabs (PcGameActivity): the party with its summaries, and the bag. */
@@ -1663,11 +1711,8 @@ private fun LoadingView(status: String?, modifier: Modifier = Modifier) {
     val m = rememberGbaTextMetrics()
     val small = rememberGbaTextMetrics(1f)
     // The dots count up with the ball's rock (same 1.4s cycle).
-    val transition = rememberInfiniteTransition(label = "loading")
-    val phase by transition.animateFloat(
-        0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "loading-dots",
-    )
-    val dots = (phase * 4).toInt().coerceAtMost(3)
+    val steps by rememberSteps(1400 / 4)
+    val dots = (steps % 4).toInt()
     var showStatus by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(10_000); showStatus = true }
     Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1693,8 +1738,8 @@ private fun LoadingView(status: String?, modifier: Modifier = Modifier) {
 private fun WaitingView(modifier: Modifier = Modifier) {
     val m = rememberGbaTextMetrics()
     val small = rememberGbaTextMetrics(1f)
-    val transition = rememberInfiniteTransition(label = "waiting")
-    val blink by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "press-start")
+    // PRESS START: shown 720 ms, hidden 480 ms.
+    val blink by rememberLoopPhase(1200, 10)
     Box(modifier) {
         // The game's look, none of its data: its slots with no one in them.
         Box(Modifier.fillMaxSize().alpha(0.45f)) { PartyScreen(emptyList(), onMonClick = {}) }

@@ -38,6 +38,10 @@ itemDescs = { preset = 'vanilla', base = 0x083DA354 }
 partyMenu = 0x0203B0A0
 actionCursor = 0x02023FF8
 moveCursor = 0x02023FFC
+enemyParty = 0x0202402C
+battlerPartyIndexes = 0x02023BCE
+battleStructPtr = 0x02023FE8
+monToSwitchIntoOff = 0x5C
 
 [config.port_bpgd0.pokedex]
 base = 'POKEDEX_LEAFGREEN_REV0'
@@ -108,6 +112,10 @@ itemDescs = { preset = 'vanilla', base = 0x083D3160 }
 partyMenu = 0x0203B0A0
 actionCursor = 0x02023FF8
 moveCursor = 0x02023FFC
+enemyParty = 0x0202402C
+battlerPartyIndexes = 0x02023BCE
+battleStructPtr = 0x02023FE8
+monToSwitchIntoOff = 0x5C
 
 [config.port_bpgf0.pokedex]
 base = 'POKEDEX_LEAFGREEN_REV0'
@@ -178,6 +186,10 @@ itemDescs = { preset = 'vanilla', base = 0x083D1D24 }
 partyMenu = 0x0203B0A0
 actionCursor = 0x02023FF8
 moveCursor = 0x02023FFC
+enemyParty = 0x0202402C
+battlerPartyIndexes = 0x02023BCE
+battleStructPtr = 0x02023FE8
+monToSwitchIntoOff = 0x5C
 
 [config.port_bpgi0.pokedex]
 base = 'POKEDEX_LEAFGREEN_REV0'
@@ -249,6 +261,10 @@ itemDescs = { preset = 'japanese', base = 0x083A0568 }
 partyMenu = 0x0203B014
 actionCursor = 0x02023F58
 moveCursor = 0x02023F5C
+enemyParty = 0x02023F8C
+battlerPartyIndexes = 0x02023B2E
+battleStructPtr = 0x02023F48
+monToSwitchIntoOff = 0x5C
 
 [config.port_bpgj0.pokedex]
 base = 'POKEDEX_LEAFGREEN_REV0'
@@ -322,6 +338,10 @@ itemDescs = { preset = 'japanese', base = 0x0839BD28 }
 partyMenu = 0x0203B014
 actionCursor = 0x02023F58
 moveCursor = 0x02023F5C
+enemyParty = 0x02023F8C
+battlerPartyIndexes = 0x02023B2E
+battleStructPtr = 0x02023F48
+monToSwitchIntoOff = 0x5C
 
 [config.port_bpgj1.pokedex]
 base = 'POKEDEX_LEAFGREEN_REV0'

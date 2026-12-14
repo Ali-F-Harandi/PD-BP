@@ -19,6 +19,9 @@ class SettingsAvailabilityTest {
         assertFalse(SharedSetting.GAME_SPEED in library)
         assertFalse(SharedSetting.CHEATS in library)
         assertFalse(SharedSetting.BOSS_RETRY in library)
+        assertFalse(SharedSetting.SPOILERS in library)
+        assertFalse(SharedSetting.WILD_PIN in library)
+        assertTrue(SharedSetting.TWEAKS in library)
         assertEquals(SharedSetting.entries.toSet() - SharedSetting.ANDROID_ONLY, SharedSetting.available(running = true, cheats = true, gba = true))
     }
 }

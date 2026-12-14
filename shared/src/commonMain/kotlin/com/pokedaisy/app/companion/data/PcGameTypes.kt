@@ -27,3 +27,14 @@ object PcGameTypes {
 
     data class Type(val id: Int, val name: String, val weak: List<Int>, val resist: List<Int>, val immune: List<Int>)
 }
+
+/**
+ * A game whose session gives the type names and chart itself (a 3DS game: Gen 6's eighteen types, by the cart's own
+ * numbers), set while it runs and emptied after. The same shapes as [PcGameTypes]: id -> name as the screens label it,
+ * attacking id * 100 + defending id -> percent for the pairs that aren't 1x.
+ */
+object OwnTypeChart {
+    @Volatile var names: Map<Int, String> = emptyMap()
+    @Volatile var chart: Map<Int, Int> = emptyMap()
+}
+

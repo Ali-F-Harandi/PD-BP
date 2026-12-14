@@ -59,7 +59,7 @@ struct pk_fix {
 static struct pk_fix sFixes[PK_MAX_FIXES];
 static int sFixCount;
 
-#define PK_MAX_OPTIONS 128   // co-op alone puts ~63 patches in (link hooks, rewards, wild) beside the lock's and REUSABLE TMS': 64 refused the wild kind on a device
+#define PK_MAX_OPTIONS 320   // co-op alone puts ~63 patches in (link hooks, rewards, wild) beside the lock's and REUSABLE TMS': 64 refused the wild kind on a device; an expansion hack's REUSABLE TMS is a byte a TM, up to 200 (ReusableTms.readNewer)
 static struct pk_fix sOptions[PK_MAX_OPTIONS];
 static int sOptionCount;
 

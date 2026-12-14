@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.ui
 
+import com.pokedaisy.app.AutoZoomMode
 import com.pokedaisy.app.companion.data.isGameBoyGame
 import com.pokedaisy.app.companion.SharedSetting
 import com.pokedaisy.app.companion.PerGameSettings
@@ -10,6 +11,7 @@ import kotlin.time.Clock
 import com.pokedaisy.app.companion.SkinSystem
 import com.pokedaisy.app.companion.DsCore
 import com.pokedaisy.app.companion.NewFeatures
+import com.pokedaisy.app.companion.Nuzlocke
 import com.pokedaisy.app.companion.zoomLabel
 import com.pokedaisy.app.companion.data.LookChar
 import com.pokedaisy.app.companion.ui.theme.DarkMode
@@ -220,6 +222,7 @@ fun CompanionSettingsScreen(
                         { c -> confirm = Confirm(c.title, c.message, c.confirmLabel, c.onConfirm).also { it.cancelLabel = c.cancelLabel; it.onCancel = c.onCancel } },
                         { startLevelUp(settings) { levelUp = it } })
                         .let { if (settings.gameBlocked) withoutGameRows(it) else it }
+                        .let { withoutRows(it, settings.notInThisGame) }
                         // The groups and pages where the whole list shows (iOS keeps the rows it has on HOME, filtered below).
                         .let { rows ->
                             when {
@@ -227,7 +230,9 @@ fun CompanionSettingsScreen(
                                 else -> regroupSettings(rows) { name -> page = if (name == BATTLE_PAGE) Page.BATTLE else Page.QOL }
                             }
                         }
-                        .let { rows -> settings.shownRows?.let { onlyRows(rows, it) } ?: rows } + homeExtras
+                        .let { rows -> settings.shownRows?.let { onlyRows(rows, it) } ?: rows }
+                        // A host's own NEW date for a shared row (iOS: rows it has only just shown).
+                        .map { r -> r.setting?.let(settings::rowBadge)?.let(r::withLabelBadge) ?: r } + homeExtras
                     Page.TABS -> listOf(
                         // SHOW AS: the chips' names, or each tab's icon (RETRO's pixel tiles, MODERN's glyphs).
                         // SHOW AS: NAMES, ICONS (their own colours) or PLAIN ICONS (the tab's one colour) - a pick-list, three choices.
@@ -355,6 +360,7 @@ fun CompanionSettingsScreen(
                         setOn = { settings.setFieldHud(it); tick++ },
                         setStyle = { settings.setFieldHudStyle(it); tick++ },
                         onEdit = settings.editHudLayout,
+                        notHere = settings.fieldHudNotHere,
                     ) + SettingRow(tk("CANCEL"), null) { page = Page.HOME }
                     Page.QUICK_MENU -> quickMenuRows(
                         settings.quickMenuActions, KeyCapture.labels(settings.hotkeyBindings()[Hotkeys.Action.QUICK_MENU]), settings.quickMenuStyle,
@@ -364,6 +370,7 @@ fun CompanionSettingsScreen(
                         setLabels = { settings.setQuickMenuLabels(it); tick++ },
                         onHotkey = { page = Page.HOTKEYS },
                         available = settings.quickMenuSupportedActions,
+                        actionBadge = settings::quickActionBadge,
                     ) + SettingRow(tk("CANCEL"), null) { page = Page.HOME }
                     Page.TOUCH -> touchControlsRows(
                         settings.touchStyle, set = { settings.setTouchStyle(it); tick++ },
@@ -399,6 +406,7 @@ fun CompanionSettingsScreen(
                             add(SettingRow(tk("CANCEL"), null) { page = Page.DISPLAY })
                         }
                     Page.DISPLAY -> displayRows(settings, { tick++ }, { page = it }, { selector = it })
+                        .let { withoutRows(it, settings.notInThisGame) }
                         .let { rows -> settings.shownRows?.let { onlyRows(rows, it) } ?: rows } + SettingRow(tk("CANCEL"), null) { page = Page.HOME }
                     Page.CHEATS -> cheatRows(settings, changed = { tick++ }, removing = removingCheats,
                         onAdd = { page = Page.CHEAT_ADD },
@@ -683,6 +691,44 @@ private fun setTabs(s: CompanionSettings, tabs: List<String>, changed: (List<Str
 // (BananaDS has EXPAND: only a core without it, DSperate, turns it off.)
 private fun wideOffOnDsperate(s: CompanionSettings): Boolean = s.dsCore != null && !DsCore.hasExpand(s.dsCoreRunning)
 
+private fun autoZoomLabel(m: AutoZoomMode): String = when (m) {
+    AutoZoomMode.PULL_IN -> tk("1x")
+    AutoZoomMode.KEEP -> tk("KEEP ZOOM")
+    AutoZoomMode.NO_EXPAND -> tk("NO EXPAND")
+}
+
+/** EXPAND's AUTO ZOOM IN per kind of screen. KEEP ZOOM is left out at 1x, where it and 1x are the same. A host without
+ * them ([CompanionSettings.autoZoomScreens] false: a DS game on Android) keeps the one ON / OFF row for text boxes. */
+private fun autoZoomRows(
+    s: CompanionSettings,
+    changed: () -> Unit,
+    select: (Selector) -> Unit,
+): List<SettingRow> {
+    if (s.gameAspect != GameAspect.WIDE) return emptyList()
+    if (!s.autoZoomScreens) return listOf(
+        SettingRow(tk("AUTO ZOOM IN"), if (s.expandZoomOnText) tk("ON") else tk("OFF"), setting = SharedSetting.AUTO_ZOOM_IN, labelBadge = s.pictureBadge) {
+            s.setExpandZoomOnText(!s.expandZoomOnText); changed()
+        },
+    )
+    val modes = AutoZoomMode.entries.filter { it != AutoZoomMode.KEEP || s.zoomLevel > 0 }
+    val badge = s.pictureBadge ?: NewFeatures.badge(NewFeatures.AUTO_ZOOM_SCREENS)
+    fun row(label: String, mode: AutoZoomMode, set: (AutoZoomMode) -> Unit): SettingRow {
+        val shown = if (mode == AutoZoomMode.KEEP && s.zoomLevel <= 0) AutoZoomMode.PULL_IN else mode
+        return SettingRow(label, autoZoomLabel(shown), setting = SharedSetting.AUTO_ZOOM_IN, labelBadge = badge) {
+            select(Selector(label, modes.map(::autoZoomLabel), autoZoomLabel(shown)) { l ->
+                modes.firstOrNull { autoZoomLabel(it) == l }?.let(set)
+                changed()
+            })
+        }
+    }
+    return listOf(
+        row(tk("AUTO ZOOM: TEXT / SIGNS"), s.autoZoomText, s::setAutoZoomText),
+        row(tk("AUTO ZOOM: FULL MENUS"), s.autoZoomMenu, s::setAutoZoomMenu),
+        row(tk("AUTO ZOOM: BATTLES"), s.autoZoomBattle, s::setAutoZoomBattle),
+        row(tk("AUTO ZOOM: TITLE / OTHER"), s.autoZoomOther, s::setAutoZoomOther),
+    )
+}
+
 /** WIDE on a game it doesn't know yet (it shows as ORIGINAL there). */
 private fun wideBadge(s: CompanionSettings, aspect: GameAspect): String? = when {
     aspect != GameAspect.WIDE -> null
@@ -770,6 +816,25 @@ private fun gameScopedRows(g: GameSettingsControl?, page: Page, rows: List<Setti
 }
 
 /** [rows] cut to the settings in [shown], with the titles of the groups that still have one. */
+/** [rows] without the settings in [hidden] ([CompanionSettings.notInThisGame]), and without a group title left with
+ * nothing under it. */
+internal fun withoutRows(rows: List<SettingRow>, hidden: Set<SharedSetting>): List<SettingRow> {
+    if (hidden.isEmpty()) return rows
+    val out = ArrayList<SettingRow>()
+    var title: SettingRow? = null   // a group title waiting for its first kept row
+    var lost = false                // ... that has had a row taken from under it
+    rows.forEach { r ->
+        when {
+            r.header -> { title?.takeIf { !lost }?.let(out::add); title = r; lost = false }
+            r.setting in hidden -> lost = true
+            else -> { title?.let(out::add); title = null; out += r }
+        }
+    }
+    // A title that was empty to begin with stays as it was; one emptied here goes.
+    title?.takeIf { !lost }?.let(out::add)
+    return out
+}
+
 internal fun onlyRows(rows: List<SettingRow>, shown: Set<SharedSetting>): List<SettingRow> {
     val kept = rows.filter { it.header || it.setting in shown }
     return kept.filterIndexed { i, r -> !r.header || kept.getOrNull(i + 1)?.header == false }
@@ -873,11 +938,14 @@ private fun homeRows(
         groupTitle(tk("FF / SPEED")),
         // On / off - the group's title already says fast-forward.
         SettingRow("FF", onOff(s.ffToggled), setting = SharedSetting.FF, labelBadge = s.playbackBadge) { s.setFfToggled(!s.ffToggled); changed() },
+        // While a co-op shared speed rules, every speed row asks the partner (FAST FORWARD TOGETHER) instead.
         SettingRow(tk("FF SPEED"), rateLabel(s.ffMaxSpeed), setting = SharedSetting.FF_SPEED, labelBadge = s.playbackBadge) {
+            if (s.coopSpeedRules) return@SettingRow s.openCoopSpeedPicker()
             select(Selector(tk("FF SPEED"), rateLabels, rateLabel(s.ffMaxSpeed)) { s.setFfMaxSpeed(FF_RATES[rateLabels.indexOf(it)]) })
         },
         // The game's own pace, kept per game: slow-motion that stays (0.5x, 0.25x) up to 4x. FF, when on, wins.
         SettingRow(tk("GAME SPEED"), speedLabel(s.gameSpeed), setting = SharedSetting.GAME_SPEED, labelBadge = s.playbackBadge, subtitle = "The pace with FF off, kept per game") {
+            if (s.coopSpeedRules) return@SettingRow s.openCoopSpeedPicker()
             val speeds = s.gameSpeeds
             val labels = speeds.map(::speedLabel)
             select(Selector(tk("GAME SPEED"), labels, speedLabel(s.gameSpeed)) { l -> s.setGameSpeed(speeds[labels.indexOf(l)]) })
@@ -973,12 +1041,26 @@ private fun homeRows(
         // The whole party gains EXP from a win (ExpShare.kt: getexp's sent-out bits set, FULL also its division skipped).
         // Three values: a pick-list.
         SettingRow(
-            tk("EXP SHARE"), if (s.expShareSupported) s.expShare.effective(s.expShareModernSupported).label else tk("N/A"), setting = SharedSetting.EXP_SHARE,
+            tk("EXP SHARE"),
+            when {
+                !s.expShareSupported -> tk("N/A")
+                s.expShareGameDivides -> if (s.expShare == com.pokedaisy.app.companion.data.ExpShare.Mode.OFF) tk("OFF") else tk("ON")
+                else -> s.expShare.effective(s.expShareModernSupported).label
+            },
+            setting = SharedSetting.EXP_SHARE,
             enabled = s.expShareSupported, labelBadge = s.gameplayModifiersBadge ?: NewFeatures.badge(NewFeatures.EXP_SHARE),
             subtitle = melonDsOnly(s, SharedSetting.EXP_SHARE, "The whole party gains EXP from a win"),
             alwaysSubtitle = SharedSetting.EXP_SHARE in s.dsMelonDsOnly,
         ) {
-            if (s.expShareSupported) {
+            if (s.expShareSupported && s.expShareGameDivides) {
+                // The game divides the EXP its own way: on or off (ON is stored as SPLIT, the bits alone).
+                val on = s.expShare != com.pokedaisy.app.companion.data.ExpShare.Mode.OFF
+                select(
+                    Selector(tk("EXP SHARE"), listOf(tk("OFF"), tk("ON")), if (on) tk("ON") else tk("OFF"), note = EXP_SHARE_NOTE_GAME) { l ->
+                        s.setExpShare(if (l == tk("ON")) com.pokedaisy.app.companion.data.ExpShare.Mode.SPLIT else com.pokedaisy.app.companion.data.ExpShare.Mode.OFF)
+                    },
+                )
+            } else if (s.expShareSupported) {
                 val modern = s.expShareModernSupported
                 val modes = com.pokedaisy.app.companion.data.ExpShare.Mode.entries.filter { modern || it != com.pokedaisy.app.companion.data.ExpShare.Mode.MODERN }
                 select(
@@ -998,7 +1080,8 @@ private fun homeRows(
                 else -> s.levelCapLevel?.let { tr("LV {0}", it) } ?: tk("ON")
             }, setting = SharedSetting.LEVEL_CAP,
             enabled = s.levelCapSupported, labelBadge = s.gameplayModifiersBadge ?: NewFeatures.badge(NewFeatures.LEVEL_CAP),
-            subtitle = "Stops at the next boss's top level",
+            subtitle = melonDsOnly(s, SharedSetting.LEVEL_CAP, "Stops at the next boss's top level"),
+            alwaysSubtitle = SharedSetting.LEVEL_CAP in s.dsMelonDsOnly,
         ) {
             if (s.levelCapSupported) { s.setLevelCap(!s.levelCap); changed() }
         },
@@ -1021,7 +1104,7 @@ private fun homeRows(
         },
         // A PIN on GUIDE > HERE's and the HUD's wild rows (grass, surf, rock smash, rods): the next wild one that way is the pick (WildPin.kt). OFF hides them.
         SettingRow(
-            tk("WILD PIN"), if (s.wildPinSupported) onOff(s.wildPin) else tk("N/A"), enabled = s.wildPinSupported,
+            tk("WILD PIN"), if (s.wildPinSupported) onOff(s.wildPin) else tk("N/A"), setting = SharedSetting.WILD_PIN, enabled = s.wildPinSupported,
             labelBadge = NewFeatures.badge(NewFeatures.WILD_PIN), subtitle = "Pick the next wild POKéMON from HERE",
         ) {
             if (s.wildPinSupported) { s.setWildPin(!s.wildPin); changed() }
@@ -1033,7 +1116,7 @@ private fun homeRows(
         ) { s.setOtherVersion(!s.otherVersion); changed() } else null,
         // The whole party and PC brought up to one level (LevelUpAll.kt), only in a game whose records it knows.
         if (s.levelUpAllSupported) SettingRow(
-            tk("LEVEL UP ALL"), null, labelBadge = NewFeatures.badge(NewFeatures.LEVEL_UP_ALL),
+            tk("LEVEL UP ALL"), null, setting = SharedSetting.LEVEL_UP_ALL, labelBadge = NewFeatures.badge(NewFeatures.LEVEL_UP_ALL),
             subtitle = "Bring your party and PC up to one level",
         ) { levelUpAll() } else null,
         // A new wild foe made shiny at these odds before its battle draws it, and in the retail GBA games a starter or a
@@ -1076,12 +1159,50 @@ private fun homeRows(
         ) {
             if (s.fieldPoisonSupported) { s.setFieldPoison(!s.fieldPoison); changed() }
         },
+        // GAME CLOCK: the game's clock moved to a time of day (and Gen 5's season), kept per game (GameClock.kt).
+        s.takeIf { it.hasGameClock }?.let {
+            val off = s.gameClockOff
+            val times = com.pokedaisy.app.companion.data.GameClock.Time.entries
+            val current = tk(com.pokedaisy.app.companion.data.GameClock.Time.of(s.gameClock).label)
+            SettingRow(
+                tk("GAME CLOCK"), if (off == null) current else tk("N/A"), enabled = off == null,
+                labelBadge = NewFeatures.badge(NewFeatures.GAME_CLOCK), subtitle = off ?: "The game's time of day, for this game",
+                alwaysSubtitle = off != null,
+            ) {
+                if (off == null) select(Selector(tk("GAME CLOCK"), times.map { tk(it.label) }, current) { l ->
+                    times.firstOrNull { tk(it.label) == l }?.let { s.setGameClock(it.id) }
+                    changed()
+                })
+            }
+        },
+        s.takeIf { it.hasGameClock && it.gameSeasons && it.gameClockOff == null }?.let {
+            val seasons = com.pokedaisy.app.companion.data.GameClock.Season.entries
+            val current = tk(com.pokedaisy.app.companion.data.GameClock.Season.of(s.gameSeason).label)
+            SettingRow(tk("SEASON"), current, labelBadge = NewFeatures.badge(NewFeatures.GAME_CLOCK), subtitle = "The game's season, for this game") {
+                select(Selector(tk("SEASON"), seasons.map { tk(it.label) }, current) { l ->
+                    seasons.firstOrNull { tk(it.label) == l }?.let { s.setGameSeason(it.id) }
+                    changed()
+                })
+            }
+        },
         // A state as each trainer battle starts; after a loss the card asks to go back to it (BattleRetryAsk).
         SettingRow(
             tk("BOSS RETRY"), onOff(s.battleRetry), setting = SharedSetting.BOSS_RETRY,
             labelBadge = s.battleRetryBadge ?: NewFeatures.badge(NewFeatures.BOSS_RETRY), subtitle = "Lost a trainer battle? Try it again",
         ) {
             s.setBattleRetry(!s.battleRetry); changed()
+        },
+        // A state as each turn of a single battle starts; the BATTLE tab's UNDO TURN goes back to one (GameBattleUndo).
+        SettingRow(
+            tk("UNDO TURN"), when {
+                !s.battleUndoSupported -> tk("N/A")
+                Nuzlocke.on -> tk("OFF IN A NUZLOCKE RUN")
+                else -> onOff(s.battleUndo)
+            }, setting = SharedSetting.UNDO_TURN,
+            enabled = s.battleUndoSupported && !Nuzlocke.on, labelBadge = s.battleUndoBadge ?: NewFeatures.badge(NewFeatures.UNDO_TURN),
+            subtitle = "Take back a turn of a battle",
+        ) {
+            if (s.battleUndoSupported && !Nuzlocke.on) { s.setBattleUndo(!s.battleUndo); changed() }
         },
         // A shiny wild foe said out loud, FF and turbo stopped (ShinyHunt.kt); the subtitle counts the hunt's wild battles.
         SettingRow(
@@ -1150,9 +1271,8 @@ private fun homeRows(
                 })
             }
         },
-        // EXPAND only: whether a conversation, sign, menu or picture over the field pulls the zoom in (battles always do).
-        SettingRow(tk("AUTO ZOOM IN"), onOff(s.expandZoomOnText), setting = SharedSetting.AUTO_ZOOM_IN, labelBadge = s.pictureBadge) { s.setExpandZoomOnText(!s.expandZoomOnText); changed() }
-            .takeIf { s.gameAspect == GameAspect.WIDE },
+        // EXPAND only: what text boxes, menus, battles and other screens do with the player's ZOOM step.
+        *autoZoomRows(s, changed, select).toTypedArray(),
         // EXPAND only: the game's menu screens wide too, or (off, the default) plain bars beside them.
         SettingRow(tk("EXPAND MENUS"), onOff(s.expandMenus), subtitle = "Off: plain bars beside the game's menus",
             labelBadge = NewFeatures.badge(NewFeatures.EXPAND_MENUS)) { s.setExpandMenus(!s.expandMenus); changed() }
@@ -1189,6 +1309,17 @@ private fun homeRows(
                 select(Selector(tk("DS RESOLUTION"), labels, dsResolutionLabel(scale)) { l -> s.setDsResolution(labels.indexOf(l) + 1); changed() })
             }
         },
+        // A 3DS game: drawn at 1x to 5x the console's own 400 x 240 (Azahar's resolution factor), taken at once.
+        s.n3dsResolution?.let { scale ->
+            SettingRow(
+                tk("3DS RESOLUTION"), dsResolutionLabel(scale), setting = SharedSetting.N3DS_RESOLUTION,
+                labelBadge = NewFeatures.badge(NewFeatures.N3DS_RESOLUTION),
+                subtitle = "Lower it if a 3DS game runs slow",
+            ) {
+                val labels = n3dsResolutionLabels()
+                select(Selector(tk("3DS RESOLUTION"), labels, dsResolutionLabel(scale)) { l -> s.setN3dsResolution(labels.indexOf(l) + 1); changed() })
+            }
+        },
         // A DS game: its CPU at twice the DS's clock, so the game's own slow frames go (HeartGold walking). melonDS only.
         s.dsCpuBoost?.let { on ->
             val boost = DsCore.boosts(s.dsCoreRunning)
@@ -1217,7 +1348,7 @@ private fun homeRows(
             }
         },
         // The party, a minimap, the balls and BAG / WILD over the game on the field: its own page (layout, look, size, parts).
-        SettingRow(tk("HUD"), onOff(s.fieldHud), setting = SharedSetting.HUD, labelBadge = s.fieldHudBadge ?: NewFeatures.badge(NewFeatures.HUD), opensPage = true, subtitle = "Party, minimap and bag over the game") { navigate(Page.FIELD_HUD) },
+        SettingRow(tk("HUD"), onOff(s.fieldHud), setting = SharedSetting.HUD, labelBadge = s.fieldHudBadge ?: NewFeatures.badge(NewFeatures.HUD), opensPage = true, subtitle = if (s.fieldHudNotHere) "Unavailable in this game" else "Party, minimap and bag over the game") { navigate(Page.FIELD_HUD) },
         // Two screens: the game's own FIGHT / BAG and move menus off its screen, the companion's buttons pick.
         s.hideBattleMenu?.let { hide ->
             SettingRow(
@@ -1265,7 +1396,7 @@ private fun homeRows(
         s.customize?.let { open ->
             SettingRow(
                 tk("CUSTOMIZE"), null, subtitle = "Every look setting, step by step, with a preview", opensPage = true,
-                labelBadge = NewFeatures.badge(NewFeatures.CUSTOMIZE),
+                setting = SharedSetting.CUSTOMIZE, labelBadge = NewFeatures.badge(NewFeatures.CUSTOMIZE),
             ) { open() }
         },
         // The whole app's look, RETRO or MODERN (its font with it), both screens at once.
@@ -1295,7 +1426,7 @@ private fun homeRows(
         },
         // The app's text: the pixel font or a smooth one, both screens at once.
         com.pokedaisy.app.companion.ui.theme.AppFonts.currentLabel.let { now ->
-            SettingRow(tk("FONT TYPE"), now, subtitle = fontSubtitle(), labelBadge = NewFeatures.badge(NewFeatures.PIXEL_SMALL)) {
+            SettingRow(tk("FONT TYPE"), now, setting = SharedSetting.FONT_TYPE, subtitle = fontSubtitle(), labelBadge = NewFeatures.badge(NewFeatures.PIXEL_SMALL)) {
                 select(Selector(tk("FONT TYPE"), com.pokedaisy.app.companion.ui.theme.AppFonts.menu().map { it.label }, now, font = ::fontOption) { l ->
                     if (com.pokedaisy.app.companion.ui.theme.AppFonts.pick(l)) changed()
                 })
@@ -1304,7 +1435,7 @@ private fun homeRows(
         // The app's text a size down or up, both screens at once.
         com.pokedaisy.app.companion.ui.theme.AppFonts.size.let { now ->
             SettingRow(
-                tk("FONT SIZE"), com.pokedaisy.app.companion.ui.theme.AppFonts.sizeLabel, subtitle = "The app's text smaller or bigger",
+                tk("FONT SIZE"), com.pokedaisy.app.companion.ui.theme.AppFonts.sizeLabel, setting = SharedSetting.FONT_SIZE, subtitle = "The app's text smaller or bigger",
                 labelBadge = NewFeatures.badge(NewFeatures.FONT_SIZE) ?: NewFeatures.badge(NewFeatures.MORE_FONT_SIZES),
             ) {
                 select(Selector(tk("FONT SIZE"), com.pokedaisy.app.companion.ui.theme.AppFontSize.entries.map { it.label }, now.label,
@@ -1354,7 +1485,8 @@ private fun homeRows(
             tk("BATTLE INFO"), onOff(s.battleInfo), setting = SharedSetting.BATTLE_INFO, subtitle = "INFO, SUGGESTIONS and move ratings",
             labelBadge = NewFeatures.badge(NewFeatures.BATTLE_INFO),
         ) { s.setBattleInfo(!s.battleInfo); changed() },
-        SettingRow(tk("BATTLE HINTS"), onOff(s.showHints), setting = SharedSetting.BATTLE_HINTS, subtitle = "Move ratings and the best pick in battle") { s.setShowHints(!s.showHints); changed() }
+        SettingRow(tk("BATTLE HINTS"), onOff(s.showHints), setting = SharedSetting.BATTLE_HINTS, subtitle = "Move ratings and the best pick in battle",
+            labelBadge = NewFeatures.badge(NewFeatures.BATTLE_NUMBERS)) { s.setShowHints(!s.showHints); changed() }
             .takeIf { s.battleInfo },
         // The battle controls' action menu shows the moves: one tap picks FIGHT and the move.
         // What the BATTLE tab shows first: the battle buttons, or INFO (its own buttons lead back).
@@ -1372,7 +1504,12 @@ private fun homeRows(
                 })
             }.takeIf { s.battleInfo }
         },
-        SettingRow(tk("ONE-TAP MOVES"), onOff(s.oneTapMoves), setting = SharedSetting.ONE_TAP_MOVES, subtitle = "Your moves right on the battle menu") { s.setOneTapMoves(!s.oneTapMoves); changed() },
+        SettingRow(tk("ONE-TAP MOVES"), onOff(s.oneTapMoves), setting = SharedSetting.ONE_TAP_MOVES, subtitle = "Your moves on the battle menu, one tap each") { s.setOneTapMoves(!s.oneTapMoves); changed() },
+        // The battle numbers in one place (OneTapCoach.kt), with ONE-TAP MOVES or without.
+        SettingRow(
+            tk("BATTLE COACH"), onOff(s.battleCoach), setting = SharedSetting.BATTLE_COACH,
+            subtitle = "A plan, who moves first and the foe's hardest hit", labelBadge = NewFeatures.badge(NewFeatures.BATTLE_COACH),
+        ) { s.setBattleCoach(!s.battleCoach); changed() },
         // A ball button on the battle menu: the last ball thrown, in one tap, without the bag (BattleBall.kt).
         SettingRow(
             tk("LAST BALL"), onOff(s.lastBallButton), setting = SharedSetting.LAST_BALL, subtitle = "Throw your last ball in one tap",
@@ -1386,16 +1523,17 @@ private fun homeRows(
             val styles = BattleStyle.entries
             select(Selector(tk("BATTLE STYLE"), styles.map { it.label }, s.battleStyle.label) { l -> s.setBattleStyle(styles.first { it.label == l }) })
         },
-        // A STATS page in battle INFO with the foe's IVs / EVs / nature.
+        // A STATS page in battle INFO with the foe's IVs / EVs / nature; left out where the game's party records give none
+        // (SoulGold's 96-byte struct: the row was on and no STATS button ever came, an in-app report on 1.7.0).
         SettingRow(tk("FOE IVS"), onOff(s.showFoeIvs), setting = SharedSetting.FOE_IVS, subtitle = "The foe's hidden stats in battle") { s.setShowFoeIvs(!s.showFoeIvs); changed() }
-            .takeIf { s.battleInfo },
+            .takeIf { s.battleInfo && com.pokedaisy.app.companion.data.activeNativeConfig?.partyMonLayout?.hasStats != false },
         SettingRow(
             tk("BATTLE FOCUS"), onOff(s.battleFocus), setting = SharedSetting.BATTLE_FOCUS, subtitle = "Battle info on one page, no scrolling",
             labelBadge = NewFeatures.badge(NewFeatures.BATTLE_FOCUS),
         ) { s.setBattleFocus(!s.battleFocus); changed() },
         // SPOILERS (docs/plans/spoiler-free.md): this game's, HIDE = only what the game has shown so far.
         SettingRow(
-            tk("SPOILERS"), if (com.pokedaisy.app.companion.Spoilers.hiding) tk("HIDE") else tk("SHOW"),
+            tk("SPOILERS"), if (com.pokedaisy.app.companion.Spoilers.hiding) tk("HIDE") else tk("SHOW"), setting = SharedSetting.SPOILERS,
             subtitle = "Hide what the game hasn't shown you yet", labelBadge = NewFeatures.badge(NewFeatures.SPOILER_FREE),
         ) { com.pokedaisy.app.companion.Spoilers.set(!com.pokedaisy.app.companion.Spoilers.hiding); changed() }
             .takeIf { com.pokedaisy.app.companion.FlaggedFeatures.spoilerFree },
@@ -1405,26 +1543,28 @@ private fun homeRows(
             val modes = MapOpensOn.entries
             select(Selector(tk("MAP OPENS ON"), modes.map { it.label }, AreaMapChoice.mode.label) { l -> AreaMapChoice.pick(modes.first { it.label == l }) })
         },
+        // Item balls and hidden items on the AREA map and the minimap (AreaMapChoice.items, kept by the app; OFF by default).
+        mapItemsRow { changed() },
         // HOME's cards and shortcuts (docs/plans/companion-home.md).
         SettingRow(
-            tk("HOME TAB"), tr("{0} CARDS", com.pokedaisy.app.companion.HomeTab.cards(s.homeCards).size), opensPage = true,
+            tk("HOME TAB"), tr("{0} CARDS", com.pokedaisy.app.companion.HomeTab.cards(s.homeCards).size), opensPage = true, setting = SharedSetting.HOME_TAB,
             labelBadge = NewFeatures.badge(NewFeatures.HOME_TAB), subtitle = "Its cards and shortcuts",
         ) { navigate(Page.HOME_TAB) }.takeIf { com.pokedaisy.app.companion.FlaggedFeatures.homeTab },
         // The game's menu click on every companion button.
         SettingRow(tk("CLICK SOUND"), onOff(s.clickSound), setting = SharedSetting.CLICK_SOUND, labelBadge = s.clickSoundBadge) { s.setClickSound(!s.clickSound); changed() },
         // RetroAchievements' challenge badges and leaderboard values in the corner (GitHub discussion #620).
         SettingRow(
-            tk("CHALLENGE ICONS"), onOff(s.raIcons), subtitle = "RetroAchievements' icons in the corner",
+            tk("CHALLENGE ICONS"), onOff(s.raIcons), setting = SharedSetting.CHALLENGE_ICONS, subtitle = "RetroAchievements' icons in the corner",
             labelBadge = NewFeatures.badge(NewFeatures.RA_ICONS),
         ) { s.setRaIcons(!s.raIcons); changed() },
         // RetroAchievements' popups; tracking and submissions carry on with them off (the top screen's RetroAchievements
         // page has these too).
         SettingRow(
-            tk("ACHIEVEMENT POPUPS"), onOff(s.raPopups), subtitle = "Unlocks, game complete, leaderboards and connection notices",
+            tk("ACHIEVEMENT POPUPS"), onOff(s.raPopups), setting = SharedSetting.ACHIEVEMENT_POPUPS, subtitle = "Unlocks, game complete, leaderboards and connection notices",
             labelBadge = NewFeatures.badge(NewFeatures.RA_POPUPS),
         ) { s.setRaPopups(!s.raPopups); changed() },
         SettingRow(
-            tk("PROGRESS POPUPS"), onOff(s.raProgressPopups), enabled = s.raPopups,
+            tk("PROGRESS POPUPS"), onOff(s.raProgressPopups), setting = SharedSetting.PROGRESS_POPUPS, enabled = s.raPopups,
             subtitle = "A notice when a counting achievement gets closer", labelBadge = NewFeatures.badge(NewFeatures.RA_POPUPS),
         ) { s.setRaProgressPopups(!s.raProgressPopups); changed() },
         // Achievements offline through RAOfflineProxy (docs/plans/raofflineproxy.md): only while its app is installed.
@@ -1436,11 +1576,11 @@ private fun homeRows(
         },
         // The OBTAINED card over the game when the bag gains an item (ItemToast.kt).
         SettingRow(
-            tk("ITEM POPUPS"), onOff(s.itemPopups), subtitle = "A card over the game when you get an item",
+            tk("ITEM POPUPS"), onOff(s.itemPopups), setting = SharedSetting.ITEM_POPUPS, subtitle = "A card over the game when you get an item",
             labelBadge = NewFeatures.badge(NewFeatures.ITEM_POPUPS),
         ) { s.setItemPopups(!s.itemPopups); changed() },
         // Small on / off preferences: the icons' bounce, the map cursor's blink, tab slides, the battle jump.
-        SettingRow(tk("TWEAKS"), null, opensPage = true, subtitle = "Small animations and the battle jump") { navigate(Page.TWEAKS) },
+        SettingRow(tk("TWEAKS"), null, setting = SharedSetting.TWEAKS, opensPage = true, subtitle = "Small animations and the battle jump") { navigate(Page.TWEAKS) },
     ) + coopRows(s, changed, navigate, pick = { title, choices, current, onPick -> select(Selector(title, choices, current) { onPick(it); changed() }) }, askLock = askLock) + listOfNotNull(
         groupTitle(tk("CONTROLS")),
         SettingRow(tk("GAME BUTTONS"), null, setting = SharedSetting.GAME_BUTTONS, labelBadge = s.gameButtonsBadge, subtitle = "Key bindings: which button presses A, B, START...", opensPage = true) { navigate(Page.BUTTONS) },
@@ -1464,7 +1604,7 @@ private fun homeRows(
         },
         // PokeDaisy's Discord server, opened in the browser (or the Discord app) on the main screen.
         SettingRow(
-            "DISCORD", null,
+            "DISCORD", null, setting = SharedSetting.DISCORD,
             labelBadge = NewFeatures.badge(NewFeatures.DISCORD), labelIcon = { DiscordMark() },
         ) { s.openDiscord() },
         // Something went wrong: what the app noted, to us, for a code to paste (docs/plans/bug-reports.md).
@@ -1499,7 +1639,7 @@ internal fun coopRows(
             com.pokedaisy.app.companion.coop.CoopOffReason.NOT_PAIRED ->
                 if (s.coopSettingsInLibrary) setup else "Pair it on the top screen: CO-OP"
             com.pokedaisy.app.companion.coop.CoopOffReason.CHEATS_ON -> "Turn cheats off to play together"
-            com.pokedaisy.app.companion.coop.CoopOffReason.NOT_EMERALD -> "Co-op needs English Pokémon Emerald."
+            com.pokedaisy.app.companion.coop.CoopOffReason.NOT_EMERALD -> "Co-op needs Pokémon Emerald in English or German."
             else -> null
         }
         is com.pokedaisy.app.companion.coop.CoopState.Disconnected -> when (state.reason) {
@@ -1507,6 +1647,8 @@ internal fun coopRows(
                 val secs = ((state.retryAtMs - Clock.System.now().toEpochMilliseconds() + 999) / 1000).coerceAtLeast(0)
                 tr("{0}: trying again in {1} s", state.partner.name, secs.toString())
             }
+            // Another co-op protocol (an older or newer PokeDaisy): pairing's line says what to do.
+            com.pokedaisy.app.companion.coop.CoopDropReason.VERSION -> "Your partner's PokeDaisy is a different version. Update both to the same one."
             else -> partnerName
         }
         else -> partnerName
@@ -1641,7 +1783,9 @@ private fun sceneRows(s: CompanionSettings, changed: () -> Unit, select: (Select
     val labels = SCENE_SPEEDS.map(::sceneSpeedLabel)
     fun row(label: String, value: Float, enabled: Boolean = true, set: (Float) -> Unit) =
         SettingRow(label, if (enabled) sceneSpeedLabel(value) else tk("N/A"), setting = SharedSetting.SCENE_SPEEDS, enabled = enabled, labelBadge = s.speedOptionsBadge) {
-            if (enabled) select(Selector(label, labels, sceneSpeedLabel(value)) { l -> set(SCENE_SPEEDS[labels.indexOf(l)]); changed() })
+            if (!enabled) return@SettingRow
+            if (s.coopSpeedRules) s.openCoopSpeedPicker()
+            else select(Selector(label, labels, sceneSpeedLabel(value)) { l -> set(SCENE_SPEEDS[labels.indexOf(l)]); changed() })
         }
     return listOf(
         // The whole battle: its text, its animations, the turns (its bag and party screens are MENU's).
@@ -1728,6 +1872,7 @@ private const val SHINY_ODDS_CHECKER_NOTE = "Save checkers may flag these shinie
 
 /** EXP SHARE's pick-list: what the two ways do. */
 private const val EXP_SHARE_NOTE = "SPLIT shares a win's EXP across the party. FULL EXP gives each one all of it. Achievements pause."
+private const val EXP_SHARE_NOTE_GAME = "ON counts your whole party as having fought. This game then shares a win's EXP its own way. Achievements pause."
 private const val EXP_SHARE_NOTE_MODERN = "SPLIT shares a win's EXP across the party. FULL EXP gives each one all of it. MODERN: all of it to those that fought, half to the rest, in one line. Achievements pause."
 
 /** A QoL row's grey line: why it's N/A when the running DS game has it on melonDS only ([CompanionSettings.dsMelonDsOnly]),

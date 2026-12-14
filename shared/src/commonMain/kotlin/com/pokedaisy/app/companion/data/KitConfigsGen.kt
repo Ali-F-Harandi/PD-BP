@@ -68,7 +68,24 @@ internal fun kitBuildTrainerCardSave(t: KitNode, base: TrainerCardSave?): Traine
 /** What a spelled-out [TrainerCardSave]'s `base` may name. */
 internal fun kitBaseTrainerCardSave(name: String): TrainerCardSave = when (name) {
     "TRAINER_CARD_EMERALD" -> TRAINER_CARD_EMERALD
+    "TRAINER_CARD_EMERALD_DE" -> TRAINER_CARD_EMERALD_DE
+    "TRAINER_CARD_EMERALD_ES" -> TRAINER_CARD_EMERALD_ES
+    "TRAINER_CARD_EMERALD_FR" -> TRAINER_CARD_EMERALD_FR
+    "TRAINER_CARD_EMERALD_IT" -> TRAINER_CARD_EMERALD_IT
+    "TRAINER_CARD_EMERALD_LEGACY" -> TRAINER_CARD_EMERALD_LEGACY
     "TRAINER_CARD_FIRERED" -> TRAINER_CARD_FIRERED
+    "TRAINER_CARD_FIRERED_DE" -> TRAINER_CARD_FIRERED_DE
+    "TRAINER_CARD_FIRERED_ES" -> TRAINER_CARD_FIRERED_ES
+    "TRAINER_CARD_FIRERED_FR" -> TRAINER_CARD_FIRERED_FR
+    "TRAINER_CARD_FIRERED_IT" -> TRAINER_CARD_FIRERED_IT
+    "TRAINER_CARD_GLAZED" -> TRAINER_CARD_GLAZED
+    "TRAINER_CARD_IMPERIUM" -> TRAINER_CARD_IMPERIUM
+    "TRAINER_CARD_LAZARUS" -> TRAINER_CARD_LAZARUS
+    "TRAINER_CARD_LEAFGREEN_ES" -> TRAINER_CARD_LEAFGREEN_ES
+    "TRAINER_CARD_LEAFGREEN_IT" -> TRAINER_CARD_LEAFGREEN_IT
+    "TRAINER_CARD_SOULGOLD" -> TRAINER_CARD_SOULGOLD
+    "TRAINER_CARD_SOULGOLD_V1_2" -> TRAINER_CARD_SOULGOLD_V1_2
+    "TRAINER_CARD_UNBOUND" -> TRAINER_CARD_UNBOUND
     else -> kitUnknown("base", name)
 }
 
@@ -147,8 +164,11 @@ internal fun kitBuildNativeConfig(t: KitNode, base: NativeConfig?): NativeConfig
         pokedex = t.record("pokedex", b.pokedex, true, ::kitRefNativeConfigPokedex) { node, base, current -> kitBuildPokedexTables(node, base?.let { kitBasePokedexTables(it) } ?: current) },
         guideTables = t.record("guideTables", b.guideTables, true, ::kitRefNativeConfigGuideTables) { node, base, current -> kitBuildGuideTables(node, base?.let { kitBaseGuideTables(it) } ?: current) },
         itemDescs = t.itemDescsOrNull("itemDescs", b.itemDescs, null),
+        movesInfoBase = t.long("movesInfoBase", b.movesInfoBase, null),
+        movesInfoStride = t.int("movesInfoStride", b.movesInfoStride, null),
         eggSpecies = t.int("eggSpecies", b.eggSpecies, ::kitRefNativeConfigEggSpecies),
         partyMenu = t.long("partyMenu", b.partyMenu, null),
+        wildGate = t.long("wildGate", b.wildGate, null),
         summaryScreen = t.long("summaryScreen", b.summaryScreen, null),
         moveToLearn = t.long("moveToLearn", b.moveToLearn, null),
         summaryModeOff = t.long("summaryModeOff", b.summaryModeOff, null),
@@ -156,13 +176,16 @@ internal fun kitBuildNativeConfig(t: KitNode, base: NativeConfig?): NativeConfig
         summaryNewMoveOff = t.long("summaryNewMoveOff", b.summaryNewMoveOff, null),
         summarySelectMode = t.int("summarySelectMode", b.summarySelectMode, null),
         summaryMainCb = t.long("summaryMainCb", b.summaryMainCb, null),
+        summaryFireRed = t.bool("summaryFireRed", b.summaryFireRed, null),
         partyMenuStyleOff = t.int("partyMenuStyleOff", b.partyMenuStyleOff, null),
-        fieldItems = t.ref("fieldItems", b.fieldItems, true, ::kitRefNativeConfigFieldItems),
+        fieldItems = t.record("fieldItems", b.fieldItems, true, ::kitRefNativeConfigFieldItems) { node, base, current -> kitBuildFieldItemFns(node, base?.let { kitBaseFieldItemFns(it) } ?: current) },
         levelUpAll = t.ref("levelUpAll", b.levelUpAll, true, ::kitRefNativeConfigLevelUpAll),
         enemyParty = t.long("enemyParty", b.enemyParty, null),
         battlerPartyIndexes = t.long("battlerPartyIndexes", b.battlerPartyIndexes, null),
         battleStructPtr = t.long("battleStructPtr", b.battleStructPtr, null),
         monToSwitchIntoOff = t.int("monToSwitchIntoOff", b.monToSwitchIntoOff, null),
+        teraMaskOff = t.int("teraMaskOff", b.teraMaskOff, null),
+        teraTypeOff = t.int("teraTypeOff", b.teraTypeOff, null),
         battleStructStatic = t.bool("battleStructStatic", b.battleStructStatic, null),
         staticSaveBlocks = t.bool("staticSaveBlocks", b.staticSaveBlocks, null),
         inBattleOff = t.long("inBattleOff", b.inBattleOff, null),
@@ -223,6 +246,274 @@ internal fun kitBaseDexFlags(name: String): DexFlags = when (name) {
     else -> kitUnknown("base", name)
 }
 
+/** A [FieldItemFns] from a kit's table (gen3_field_items.toml), on [base] or, with none, from the table alone. */
+internal fun kitBuildFieldItemFns(t: KitNode, base: FieldItemFns?): FieldItemFns {
+    val b = base ?: FieldItemFns(
+        varGet = kitRequired(t.long<Long?>("varGet", null, null), "varGet"),
+        varSet = kitRequired(t.long<Long?>("varSet", null, null), "varSet"),
+        checkBagHasItem = kitRequired(t.long<Long?>("checkBagHasItem", null, null), "checkBagHasItem"),
+        removeBagItem = kitRequired(t.long<Long?>("removeBagItem", null, null), "removeBagItem"),
+        fieldControlsLocked = kitRequired(t.long<Long?>("fieldControlsLocked", null, null), "fieldControlsLocked"),
+        repelVar = kitRequired(t.int<Int?>("repelVar", null, null), "repelVar"),
+        items = kitRequired(t.long<Long?>("items", null, null), "items"),
+        codeCrcs = kitRequired(t.longList<List<Long>?>("codeCrcs", null, null), "codeCrcs"),
+    )
+    return b.copy(
+        varGet = t.long("varGet", b.varGet, null),
+        varSet = t.long("varSet", b.varSet, null),
+        checkBagHasItem = t.long("checkBagHasItem", b.checkBagHasItem, null),
+        removeBagItem = t.long("removeBagItem", b.removeBagItem, null),
+        fieldControlsLocked = t.long("fieldControlsLocked", b.fieldControlsLocked, null),
+        repelVar = t.int("repelVar", b.repelVar, null),
+        items = t.long("items", b.items, null),
+        codeCrcs = t.longList("codeCrcs", b.codeCrcs, null),
+        party = t.record("party", b.party, true, ::kitRefFieldItemFnsParty) { node, base, current -> kitBuildPartyItemFns(node, base?.let { kitBasePartyItemFns(it) } ?: current) },
+        itemNameLen = t.int("itemNameLen", b.itemNameLen, null),
+        fly = t.record("fly", b.fly, true, ::kitRefFieldItemFnsFly) { node, base, current -> kitBuildFlyFns(node, base?.let { kitBaseFlyFns(it) } ?: current) },
+        flight = t.record("flight", b.flight, true, ::kitRefFieldItemFnsFlight) { node, base, current -> kitBuildFlightFns(node, base?.let { kitBaseFlightFns(it) } ?: current) },
+        classicFly = t.bool("classicFly", b.classicFly, null),
+        itemParamOffset = t.intOrNull("itemParamOffset", b.itemParamOffset, null),
+        repelClearVars = t.intList("repelClearVars", b.repelClearVars, null),
+        lastRepelVar = t.int("lastRepelVar", b.lastRepelVar, null),
+        pc = t.record("pc", b.pc, true, ::kitRefFieldItemFnsPc) { node, base, current -> kitBuildPcFns(node, base?.let { kitBasePcFns(it) } ?: current) },
+        bagActions = t.bool("bagActions", b.bagActions, null),
+        daycareCounterU32 = t.bool("daycareCounterU32", b.daycareCounterU32, null),
+        repelItems = t.intSet("repelItems", b.repelItems, null),
+        repelLureBit = t.int("repelLureBit", b.repelLureBit, null),
+        itemFieldUseOffset = t.intOrNull("itemFieldUseOffset", b.itemFieldUseOffset, null),
+        itemPackedPocketOff = t.intOrNull("itemPackedPocketOff", b.itemPackedPocketOff, null),
+    )
+}
+
+/** What a spelled-out [FieldItemFns]'s `base` may name. */
+internal fun kitBaseFieldItemFns(name: String): FieldItemFns = when (name) {
+    "FIELD_ITEMS_EMERALD" -> FIELD_ITEMS_EMERALD
+    "FIELD_ITEMS_EPSILON_EMERALD" -> FIELD_ITEMS_EPSILON_EMERALD
+    "FIELD_ITEMS_EPSILON_EMERALD_V1_0_3" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_3
+    "FIELD_ITEMS_EPSILON_EMERALD_V1_0_4" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_4
+    "FIELD_ITEMS_EPSILON_EMERALD_V1_0_5" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_5
+    "FIELD_ITEMS_FIRERED_REV1" -> FIELD_ITEMS_FIRERED_REV1
+    "FIELD_ITEMS_LEAFGREEN_REV0" -> FIELD_ITEMS_LEAFGREEN_REV0
+    "FIELD_ITEMS_LEAFGREEN_REV1" -> FIELD_ITEMS_LEAFGREEN_REV1
+    "FIELD_ITEMS_MONOMYTH" -> FIELD_ITEMS_MONOMYTH
+    "FIELD_ITEMS_MONOMYTH_V1_1" -> FIELD_ITEMS_MONOMYTH_V1_1
+    "FIELD_ITEMS_MONOMYTH_V1_2" -> FIELD_ITEMS_MONOMYTH_V1_2
+    else -> kitUnknown("base", name)
+}
+
+/** A [FlightFns] from a kit's table (gen3_flight.toml), on [base] or, with none, from the table alone. */
+internal fun kitBuildFlightFns(t: KitNode, base: FlightFns?): FlightFns {
+    val b = base ?: FlightFns(
+        objectEvents = kitRequired(t.long<Long?>("objectEvents", null, null), "objectEvents"),
+        playerAvatar = kitRequired(t.long<Long?>("playerAvatar", null, null), "playerAvatar"),
+        sprites = kitRequired(t.long<Long?>("sprites", null, null), "sprites"),
+        vmap = kitRequired(t.long<Long?>("vmap", null, null), "vmap"),
+        connectionFlags = kitRequired(t.long<Long?>("connectionFlags", null, null), "connectionFlags"),
+        saveBlock1Ptr = kitRequired(t.long<Long?>("saveBlock1Ptr", null, null), "saveBlock1Ptr"),
+        saveBlock2Ptr = kitRequired(t.long<Long?>("saveBlock2Ptr", null, null), "saveBlock2Ptr"),
+        main = kitRequired(t.long<Long?>("main", null, null), "main"),
+        cb2Overworld = kitRequired(t.long<Long?>("cb2Overworld", null, null), "cb2Overworld"),
+        lockByte = kitRequired(t.long<Long?>("lockByte", null, null), "lockByte"),
+        paletteFade = kitRequired(t.long<Long?>("paletteFade", null, null), "paletteFade"),
+        lockControls = kitRequired(t.long<Long?>("lockControls", null, null), "lockControls"),
+        unlockControls = kitRequired(t.long<Long?>("unlockControls", null, null), "unlockControls"),
+        createSprite = kitRequired(t.long<Long?>("createSprite", null, null), "createSprite"),
+        destroySprite = kitRequired(t.long<Long?>("destroySprite", null, null), "destroySprite"),
+        startSpriteAnim = kitRequired(t.long<Long?>("startSpriteAnim", null, null), "startSpriteAnim"),
+        birdTemplate = kitRequired(t.long<Long?>("birdTemplate", null, null), "birdTemplate"),
+        behaviorAt = kitRequired(t.long<Long?>("behaviorAt", null, null), "behaviorAt"),
+        collisionAt = kitRequired(t.long<Long?>("collisionAt", null, null), "collisionAt"),
+        elevationAt = kitRequired(t.long<Long?>("elevationAt", null, null), "elevationAt"),
+        objectAt = kitRequired(t.long<Long?>("objectAt", null, null), "objectAt"),
+        playSe = kitRequired(t.long<Long?>("playSe", null, null), "playSe"),
+        seFly = kitRequired(t.int<Int?>("seFly", null, null), "seFly"),
+        seFailure = kitRequired(t.int<Int?>("seFailure", null, null), "seFailure"),
+        walkFast = kitRequired(t.int<Int?>("walkFast", null, null), "walkFast"),
+        walkFaster = kitRequired(t.int<Int?>("walkFaster", null, null), "walkFaster"),
+        spriteOffset = kitRequired(t.long<Long?>("spriteOffset", null, null), "spriteOffset"),
+        walkCurrent = kitRequired(t.int<Int?>("walkCurrent", null, null), "walkCurrent"),
+        walkSlide = kitRequired(t.int<Int?>("walkSlide", null, null), "walkSlide"),
+        mapHeader = kitRequired(t.long<Long?>("mapHeader", null, null), "mapHeader"),
+        drawMetatileAt = kitRequired(t.long<Long?>("drawMetatileAt", null, null), "drawMetatileAt"),
+        landOk = kitRequired(t.intSet<Set<Int>?>("landOk", null, null), "landOk"),
+        mapGroups = kitRequired(t.long<Long?>("mapGroups", null, null), "mapGroups"),
+        mapGroupSizes = kitRequired(t.intList<List<Int>?>("mapGroupSizes", null, null), "mapGroupSizes"),
+        healLocations = kitRequired(t.long<Long?>("healLocations", null, null), "healLocations"),
+        healLocationSize = kitRequired(t.int<Int?>("healLocationSize", null, null), "healLocationSize"),
+        healLocationCount = kitRequired(t.int<Int?>("healLocationCount", null, null), "healLocationCount"),
+        noFly = kitRequired(t.intList<List<Int>?>("noFly", null, null), "noFly"),
+        codeCrcs = kitRequired(t.longList<List<Long>?>("codeCrcs", null, null), "codeCrcs"),
+    )
+    return b.copy(
+        objectEvents = t.long("objectEvents", b.objectEvents, null),
+        playerAvatar = t.long("playerAvatar", b.playerAvatar, null),
+        sprites = t.long("sprites", b.sprites, null),
+        vmap = t.long("vmap", b.vmap, null),
+        connectionFlags = t.long("connectionFlags", b.connectionFlags, null),
+        saveBlock1Ptr = t.long("saveBlock1Ptr", b.saveBlock1Ptr, null),
+        saveBlock2Ptr = t.long("saveBlock2Ptr", b.saveBlock2Ptr, null),
+        main = t.long("main", b.main, null),
+        cb2Overworld = t.long("cb2Overworld", b.cb2Overworld, null),
+        lockByte = t.long("lockByte", b.lockByte, null),
+        paletteFade = t.long("paletteFade", b.paletteFade, null),
+        lockControls = t.long("lockControls", b.lockControls, null),
+        unlockControls = t.long("unlockControls", b.unlockControls, null),
+        createSprite = t.long("createSprite", b.createSprite, null),
+        destroySprite = t.long("destroySprite", b.destroySprite, null),
+        startSpriteAnim = t.long("startSpriteAnim", b.startSpriteAnim, null),
+        birdTemplate = t.long("birdTemplate", b.birdTemplate, null),
+        behaviorAt = t.long("behaviorAt", b.behaviorAt, null),
+        collisionAt = t.long("collisionAt", b.collisionAt, null),
+        elevationAt = t.long("elevationAt", b.elevationAt, null),
+        objectAt = t.long("objectAt", b.objectAt, null),
+        playSe = t.long("playSe", b.playSe, null),
+        seFly = t.int("seFly", b.seFly, null),
+        seFailure = t.int("seFailure", b.seFailure, null),
+        walkFast = t.int("walkFast", b.walkFast, null),
+        walkFaster = t.int("walkFaster", b.walkFaster, null),
+        spriteOffset = t.long("spriteOffset", b.spriteOffset, null),
+        walkCurrent = t.int("walkCurrent", b.walkCurrent, null),
+        walkSlide = t.int("walkSlide", b.walkSlide, null),
+        mapHeader = t.long("mapHeader", b.mapHeader, null),
+        drawMetatileAt = t.long("drawMetatileAt", b.drawMetatileAt, null),
+        landOk = t.intSet("landOk", b.landOk, null),
+        mapGroups = t.long("mapGroups", b.mapGroups, null),
+        mapGroupSizes = t.intList("mapGroupSizes", b.mapGroupSizes, null),
+        healLocations = t.long("healLocations", b.healLocations, null),
+        healLocationSize = t.int("healLocationSize", b.healLocationSize, null),
+        healLocationCount = t.int("healLocationCount", b.healLocationCount, null),
+        noFly = t.intList("noFly", b.noFly, null),
+        codeCrcs = t.longList("codeCrcs", b.codeCrcs, null),
+        riderTemplate = t.long("riderTemplate", b.riderTemplate, null),
+        riderGfx = t.long("riderGfx", b.riderGfx, null),
+        spriteDummy = t.long("spriteDummy", b.spriteDummy, null),
+        riderAnim = t.int("riderAnim", b.riderAnim, null),
+        scratch = t.long("scratch", b.scratch, null),
+        drawView = t.long("drawView", b.drawView, null),
+        saveBlockStatic = t.bool("saveBlockStatic", b.saveBlockStatic, null),
+        spriteOffsetY = t.long("spriteOffsetY", b.spriteOffsetY, null),
+        mapGroupsXor = t.long("mapGroupsXor", b.mapGroupsXor, null),
+        birdPalette = t.long("birdPalette", b.birdPalette, null),
+        birdPaletteTag = t.int("birdPaletteTag", b.birdPaletteTag, null),
+        objSpriteId = t.int("objSpriteId", b.objSpriteId, null),
+        saveBlock1PosOff = t.int("saveBlock1PosOff", b.saveBlock1PosOff, null),
+        followerRemove = t.long("followerRemove", b.followerRemove, null),
+        followerUpdate = t.long("followerUpdate", b.followerUpdate, null),
+        mapGridUndefined = t.int("mapGridUndefined", b.mapGridUndefined, null),
+        setAvatarTransition = t.long("setAvatarTransition", b.setAvatarTransition, null),
+        flagGet = t.long("flagGet", b.flagGet, null),
+        surfBadgeFlag = t.int("surfBadgeFlag", b.surfBadgeFlag, null),
+        partyHasSurf = t.long("partyHasSurf", b.partyHasSurf, null),
+        musicChangeTo = t.long("musicChangeTo", b.musicChangeTo, null),
+        musicDefault = t.long("musicDefault", b.musicDefault, null),
+        musicCanOverride = t.long("musicCanOverride", b.musicCanOverride, null),
+        musSurf = t.int("musSurf", b.musSurf, null),
+        waterOk = t.intSet("waterOk", b.waterOk, null),
+        surfCrcs = t.longList("surfCrcs", b.surfCrcs, null),
+    )
+}
+
+/** What a spelled-out [FlightFns]'s `base` may name. */
+internal fun kitBaseFlightFns(name: String): FlightFns = when (name) {
+    "FLIGHT_AMETHYST" -> FLIGHT_AMETHYST
+    "FLIGHT_AMETHYST_V141" -> FLIGHT_AMETHYST_V141
+    "FLIGHT_AMETHYST_V143" -> FLIGHT_AMETHYST_V143
+    "FLIGHT_ASH_GRAY" -> FLIGHT_ASH_GRAY
+    "FLIGHT_EMERALD" -> FLIGHT_EMERALD
+    "FLIGHT_EMERALD_KAIZO" -> FLIGHT_EMERALD_KAIZO
+    "FLIGHT_EMERALD_LEGACY" -> FLIGHT_EMERALD_LEGACY
+    "FLIGHT_FIRERED_REV0" -> FLIGHT_FIRERED_REV0
+    "FLIGHT_FIRERED_REV1" -> FLIGHT_FIRERED_REV1
+    "FLIGHT_GAIA" -> FLIGHT_GAIA
+    "FLIGHT_GLAZED" -> FLIGHT_GLAZED
+    "FLIGHT_GS_CHRONICLES" -> FLIGHT_GS_CHRONICLES
+    "FLIGHT_HEART_AND_SOUL" -> FLIGHT_HEART_AND_SOUL
+    "FLIGHT_IMPERIUM" -> FLIGHT_IMPERIUM
+    "FLIGHT_LAZARUS" -> FLIGHT_LAZARUS
+    "FLIGHT_LEAFGREEN_REV0" -> FLIGHT_LEAFGREEN_REV0
+    "FLIGHT_LEAFGREEN_REV1" -> FLIGHT_LEAFGREEN_REV1
+    "FLIGHT_LETS_GO" -> FLIGHT_LETS_GO
+    "FLIGHT_MARIOMON_V1_5" -> FLIGHT_MARIOMON_V1_5
+    "FLIGHT_MARIOMON_V1_5_2" -> FLIGHT_MARIOMON_V1_5_2
+    "FLIGHT_ODYSSEY" -> FLIGHT_ODYSSEY
+    "FLIGHT_ORANGE_ISLANDS" -> FLIGHT_ORANGE_ISLANDS
+    "FLIGHT_QUETZAL" -> FLIGHT_QUETZAL
+    "FLIGHT_QUETZAL_ES" -> FLIGHT_QUETZAL_ES
+    "FLIGHT_QUETZAL_ES_V1" -> FLIGHT_QUETZAL_ES_V1
+    "FLIGHT_QUETZAL_V1" -> FLIGHT_QUETZAL_V1
+    "FLIGHT_RADICAL_RED" -> FLIGHT_RADICAL_RED
+    "FLIGHT_ROCKET_EDITION" -> FLIGHT_ROCKET_EDITION
+    "FLIGHT_ROWE" -> FLIGHT_ROWE
+    "FLIGHT_ROYAL_SAPPHIRE" -> FLIGHT_ROYAL_SAPPHIRE
+    "FLIGHT_RUBY" -> FLIGHT_RUBY
+    "FLIGHT_SAPPHIRE" -> FLIGHT_SAPPHIRE
+    "FLIGHT_SEAGLASS" -> FLIGHT_SEAGLASS
+    "FLIGHT_SOULGOLD" -> FLIGHT_SOULGOLD
+    "FLIGHT_SOULGOLD_V1_2" -> FLIGHT_SOULGOLD_V1_2
+    "FLIGHT_SOULGOLD_V1_2B" -> FLIGHT_SOULGOLD_V1_2B
+    "FLIGHT_SOULGOLD_V1_2C" -> FLIGHT_SOULGOLD_V1_2C
+    "FLIGHT_SOULGOLD_V1_2_1" -> FLIGHT_SOULGOLD_V1_2_1
+    "FLIGHT_SWORD_SHIELD" -> FLIGHT_SWORD_SHIELD
+    "FLIGHT_TMT2" -> FLIGHT_TMT2
+    "FLIGHT_ULTRA_VIOLET" -> FLIGHT_ULTRA_VIOLET
+    "FLIGHT_UNBOUND" -> FLIGHT_UNBOUND
+    else -> kitUnknown("base", name)
+}
+
+/** A [FlyFns] from a kit's table (gen3_fly.toml), on [base] or, with none, from the table alone. */
+internal fun kitBuildFlyFns(t: KitNode, base: FlyFns?): FlyFns {
+    val b = base ?: FlyFns(
+        flagGet = kitRequired(t.long<Long?>("flagGet", null, null), "flagGet"),
+        badgeFlag = kitRequired(t.int<Int?>("badgeFlag", null, null), "badgeFlag"),
+        setUpFieldMoveFly = kitRequired(t.long<Long?>("setUpFieldMoveFly", null, null), "setUpFieldMoveFly"),
+        getMapsecType = kitRequired(t.long<Long?>("getMapsecType", null, null), "getMapsecType"),
+        fadeScreen = kitRequired(t.long<Long?>("fadeScreen", null, null), "fadeScreen"),
+        lockControls = kitRequired(t.long<Long?>("lockControls", null, null), "lockControls"),
+        unlockControls = kitRequired(t.long<Long?>("unlockControls", null, null), "unlockControls"),
+        setFlyWarpDestination = kitRequired(t.long<Long?>("setFlyWarpDestination", null, null), "setFlyWarpDestination"),
+        partyMenuSlotId = kitRequired(t.long<Long?>("partyMenuSlotId", null, null), "partyMenuSlotId"),
+        destinations = kitRequired(t.long<Long?>("destinations", null, null), "destinations"),
+        firstMapsec = kitRequired(t.int<Int?>("firstMapsec", null, null), "firstMapsec"),
+        count = kitRequired(t.int<Int?>("count", null, null), "count"),
+        codeCrcs = kitRequired(t.longList<List<Long>?>("codeCrcs", null, null), "codeCrcs"),
+    )
+    return b.copy(
+        flagGet = t.long("flagGet", b.flagGet, null),
+        badgeFlag = t.int("badgeFlag", b.badgeFlag, null),
+        setUpFieldMoveFly = t.long("setUpFieldMoveFly", b.setUpFieldMoveFly, null),
+        getMapsecType = t.long("getMapsecType", b.getMapsecType, null),
+        fadeScreen = t.long("fadeScreen", b.fadeScreen, null),
+        lockControls = t.long("lockControls", b.lockControls, null),
+        unlockControls = t.long("unlockControls", b.unlockControls, null),
+        setFlyWarpDestination = t.long("setFlyWarpDestination", b.setFlyWarpDestination, null),
+        partyMenuSlotId = t.long("partyMenuSlotId", b.partyMenuSlotId, null),
+        destinations = t.long("destinations", b.destinations, null),
+        firstMapsec = t.int("firstMapsec", b.firstMapsec, null),
+        count = t.int("count", b.count, null),
+        codeCrcs = t.longList("codeCrcs", b.codeCrcs, null),
+        flyTypes = t.intSet("flyTypes", b.flyTypes, null),
+        extraMapsecs = t.intList("extraMapsecs", b.extraMapsecs, null),
+        healWarp = t.record("healWarp", b.healWarp, true, ::kitRefFlyFnsHealWarp) { node, base, current -> kitBuildHealWarp(node, base?.let { kitBaseHealWarp(it) } ?: current) },
+        flyMove = t.int("flyMove", b.flyMove, null),
+        getMapsecTypeAltCrc = t.longOrNull("getMapsecTypeAltCrc", b.getMapsecTypeAltCrc, null),
+        monMoveField = t.int("monMoveField", b.monMoveField, null),
+        monEggField = t.int("monEggField", b.monEggField, null),
+        mapHeader = t.long("mapHeader", b.mapHeader, null),
+        spots = t.ref("spots", b.spots, true, null),
+        regionMap = t.ref("regionMap", b.regionMap, true, null),
+        withoutMove = t.ref("withoutMove", b.withoutMove, true, null),
+    )
+}
+
+/** What a spelled-out [FlyFns]'s `base` may name. */
+internal fun kitBaseFlyFns(name: String): FlyFns = when (name) {
+    "FLY_EMERALD" -> FLY_EMERALD
+    "FLY_FIRERED_REV1" -> FLY_FIRERED_REV1
+    "FLY_LEAFGREEN_REV0" -> FLY_LEAFGREEN_REV0
+    "FLY_LEAFGREEN_REV1" -> FLY_LEAFGREEN_REV1
+    else -> kitUnknown("base", name)
+}
+
 /** A [GuideTables] from a kit's table (gen3_guide.toml), on [base] or, with none, from the table alone. */
 internal fun kitBuildGuideTables(t: KitNode, base: GuideTables?): GuideTables {
     val b = base ?: GuideTables(
@@ -250,6 +541,8 @@ internal fun kitBuildGuideTables(t: KitNode, base: GuideTables?): GuideTables {
         trainerMon = t.record("trainerMon", b.trainerMon, true, null) { node, base, current -> kitBuildTrainerMonLayout(node, base?.let { kitBaseTrainerMonLayout(it) } ?: current) },
         trainerMonStrides = t.ref("trainerMonStrides", b.trainerMonStrides, true, ::kitRefGuideTablesTrainerMonStrides),
         trainerMonHeader = t.int("trainerMonHeader", b.trainerMonHeader, null),
+        trainerItemMovesOff = t.int("trainerItemMovesOff", b.trainerItemMovesOff, null),
+        trainerUnreadFlags = t.int("trainerUnreadFlags", b.trainerUnreadFlags, null),
         wildSets = t.int("wildSets", b.wildSets, null),
         wildSet = t.int("wildSet", b.wildSet, null),
         landSlots = t.int("landSlots", b.landSlots, null),
@@ -266,6 +559,7 @@ internal fun kitBuildGuideTables(t: KitNode, base: GuideTables?): GuideTables {
         trainerHardPartyOff = t.int("trainerHardPartyOff", b.trainerHardPartyOff, null),
         wildSetVars = t.ref("wildSetVars", b.wildSetVars, false, null),
         nightWild = t.ref("nightWild", b.nightWild, true, null),
+        timeOfDayWild = t.ref("timeOfDayWild", b.timeOfDayWild, true, null),
         trainerIdVar = t.bool("trainerIdVar", b.trainerIdVar, null),
         learnsetStride = t.int("learnsetStride", b.learnsetStride, null),
     )
@@ -273,13 +567,111 @@ internal fun kitBuildGuideTables(t: KitNode, base: GuideTables?): GuideTables {
 
 /** What a spelled-out [GuideTables]'s `base` may name. */
 internal fun kitBaseGuideTables(name: String): GuideTables = when (name) {
+    "GUIDE_TABLES_AMETHYST" -> GUIDE_TABLES_AMETHYST
+    "GUIDE_TABLES_AMETHYST_V1_4_1" -> GUIDE_TABLES_AMETHYST_V1_4_1
+    "GUIDE_TABLES_AMETHYST_V1_4_3" -> GUIDE_TABLES_AMETHYST_V1_4_3
+    "GUIDE_TABLES_ASH_GRAY" -> GUIDE_TABLES_ASH_GRAY
+    "GUIDE_TABLES_CELIA" -> GUIDE_TABLES_CELIA
+    "GUIDE_TABLES_CLOVER" -> GUIDE_TABLES_CLOVER
+    "GUIDE_TABLES_DREAMSTONE" -> GUIDE_TABLES_DREAMSTONE
+    "GUIDE_TABLES_ELITE_REDUX_V2_65_3B" -> GUIDE_TABLES_ELITE_REDUX_V2_65_3B
+    "GUIDE_TABLES_ELITE_REDUX_V2_65_4_1B" -> GUIDE_TABLES_ELITE_REDUX_V2_65_4_1B
+    "GUIDE_TABLES_ELYSIUM_A" -> GUIDE_TABLES_ELYSIUM_A
+    "GUIDE_TABLES_ELYSIUM_B" -> GUIDE_TABLES_ELYSIUM_B
     "GUIDE_TABLES_EMERALD" -> GUIDE_TABLES_EMERALD
+    "GUIDE_TABLES_EMERALD_DE" -> GUIDE_TABLES_EMERALD_DE
+    "GUIDE_TABLES_EMERALD_ES" -> GUIDE_TABLES_EMERALD_ES
+    "GUIDE_TABLES_EMERALD_FR" -> GUIDE_TABLES_EMERALD_FR
+    "GUIDE_TABLES_EMERALD_IT" -> GUIDE_TABLES_EMERALD_IT
+    "GUIDE_TABLES_EMERALD_JA" -> GUIDE_TABLES_EMERALD_JA
+    "GUIDE_TABLES_EMERALD_KAIZO" -> GUIDE_TABLES_EMERALD_KAIZO
+    "GUIDE_TABLES_EMERALD_LEGACY" -> GUIDE_TABLES_EMERALD_LEGACY
+    "GUIDE_TABLES_EPSILON_EMERALD" -> GUIDE_TABLES_EPSILON_EMERALD
+    "GUIDE_TABLES_EPSILON_EMERALD_V1_0_3" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_3
+    "GUIDE_TABLES_EPSILON_EMERALD_V1_0_4" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_4
+    "GUIDE_TABLES_EPSILON_EMERALD_V1_0_5" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_5
     "GUIDE_TABLES_FIRERED_REV0" -> GUIDE_TABLES_FIRERED_REV0
     "GUIDE_TABLES_FIRERED_REV1" -> GUIDE_TABLES_FIRERED_REV1
+    "GUIDE_TABLES_FRLG_PLUS" -> GUIDE_TABLES_FRLG_PLUS
+    "GUIDE_TABLES_GAIA" -> GUIDE_TABLES_GAIA
+    "GUIDE_TABLES_GLAZED" -> GUIDE_TABLES_GLAZED
+    "GUIDE_TABLES_GS_CHRONICLES" -> GUIDE_TABLES_GS_CHRONICLES
+    "GUIDE_TABLES_HEART_AND_SOUL" -> GUIDE_TABLES_HEART_AND_SOUL
+    "GUIDE_TABLES_IMPERIUM" -> GUIDE_TABLES_IMPERIUM
+    "GUIDE_TABLES_LAZARUS" -> GUIDE_TABLES_LAZARUS
     "GUIDE_TABLES_LEAFGREEN_REV0" -> GUIDE_TABLES_LEAFGREEN_REV0
     "GUIDE_TABLES_LEAFGREEN_REV1" -> GUIDE_TABLES_LEAFGREEN_REV1
+    "GUIDE_TABLES_LETS_GO_EEVEE" -> GUIDE_TABLES_LETS_GO_EEVEE
+    "GUIDE_TABLES_LETS_GO_PIKACHU" -> GUIDE_TABLES_LETS_GO_PIKACHU
+    "GUIDE_TABLES_MARIOMON_V1_2_1" -> GUIDE_TABLES_MARIOMON_V1_2_1
+    "GUIDE_TABLES_MARIOMON_V1_2_2" -> GUIDE_TABLES_MARIOMON_V1_2_2
+    "GUIDE_TABLES_MARIOMON_V1_3" -> GUIDE_TABLES_MARIOMON_V1_3
+    "GUIDE_TABLES_MARIOMON_V1_5_1" -> GUIDE_TABLES_MARIOMON_V1_5_1
+    "GUIDE_TABLES_MARIOMON_V1_5_2" -> GUIDE_TABLES_MARIOMON_V1_5_2
+    "GUIDE_TABLES_MONOMYTH" -> GUIDE_TABLES_MONOMYTH
+    "GUIDE_TABLES_MONOMYTH_V1_1" -> GUIDE_TABLES_MONOMYTH_V1_1
+    "GUIDE_TABLES_MONOMYTH_V1_2" -> GUIDE_TABLES_MONOMYTH_V1_2
+    "GUIDE_TABLES_ODYSSEY" -> GUIDE_TABLES_ODYSSEY
+    "GUIDE_TABLES_ORANGE_ISLANDS" -> GUIDE_TABLES_ORANGE_ISLANDS
+    "GUIDE_TABLES_QUETZAL" -> GUIDE_TABLES_QUETZAL
+    "GUIDE_TABLES_QUETZAL_ES" -> GUIDE_TABLES_QUETZAL_ES
+    "GUIDE_TABLES_QUETZAL_ES_V1" -> GUIDE_TABLES_QUETZAL_ES_V1
+    "GUIDE_TABLES_QUETZAL_MOEMON_V084" -> GUIDE_TABLES_QUETZAL_MOEMON_V084
+    "GUIDE_TABLES_QUETZAL_MOEMON_V084_ES" -> GUIDE_TABLES_QUETZAL_MOEMON_V084_ES
+    "GUIDE_TABLES_QUETZAL_V084" -> GUIDE_TABLES_QUETZAL_V084
+    "GUIDE_TABLES_QUETZAL_V084_ES" -> GUIDE_TABLES_QUETZAL_V084_ES
+    "GUIDE_TABLES_QUETZAL_V1" -> GUIDE_TABLES_QUETZAL_V1
+    "GUIDE_TABLES_RADICAL_RED" -> GUIDE_TABLES_RADICAL_RED
+    "GUIDE_TABLES_ROCKET_EDITION" -> GUIDE_TABLES_ROCKET_EDITION
+    "GUIDE_TABLES_ROYAL_SAPPHIRE" -> GUIDE_TABLES_ROYAL_SAPPHIRE
     "GUIDE_TABLES_RUBY" -> GUIDE_TABLES_RUBY
     "GUIDE_TABLES_SAPPHIRE" -> GUIDE_TABLES_SAPPHIRE
+    "GUIDE_TABLES_SEAGLASS" -> GUIDE_TABLES_SEAGLASS
+    "GUIDE_TABLES_SOULGOLD" -> GUIDE_TABLES_SOULGOLD
+    "GUIDE_TABLES_SOULGOLD_V1_2" -> GUIDE_TABLES_SOULGOLD_V1_2
+    "GUIDE_TABLES_SOULGOLD_V1_2B" -> GUIDE_TABLES_SOULGOLD_V1_2B
+    "GUIDE_TABLES_SOULGOLD_V1_2C" -> GUIDE_TABLES_SOULGOLD_V1_2C
+    "GUIDE_TABLES_SOULGOLD_V1_2_1" -> GUIDE_TABLES_SOULGOLD_V1_2_1
+    "GUIDE_TABLES_SWORD_SHIELD" -> GUIDE_TABLES_SWORD_SHIELD
+    "GUIDE_TABLES_TEAM_ROCKET" -> GUIDE_TABLES_TEAM_ROCKET
+    "GUIDE_TABLES_TEAM_ROCKET_V3" -> GUIDE_TABLES_TEAM_ROCKET_V3
+    "GUIDE_TABLES_TEAM_ROCKET_V3_1" -> GUIDE_TABLES_TEAM_ROCKET_V3_1
+    "GUIDE_TABLES_TMT2" -> GUIDE_TABLES_TMT2
+    "GUIDE_TABLES_ULTRA_VIOLET" -> GUIDE_TABLES_ULTRA_VIOLET
+    "GUIDE_TABLES_UNBOUND" -> GUIDE_TABLES_UNBOUND
+    "GUIDE_TABLES_UNBOUND_FR" -> GUIDE_TABLES_UNBOUND_FR
+    "GUIDE_TABLES_WISHES" -> GUIDE_TABLES_WISHES
+    else -> kitUnknown("base", name)
+}
+
+/** A [HealWarp] from a kit's table (gen3_heal_warp.toml), on [base] or, with none, from the table alone. */
+internal fun kitBuildHealWarp(t: KitNode, base: HealWarp?): HealWarp {
+    val b = base ?: HealWarp(
+        toHealLocation = kitRequired(t.long<Long?>("toHealLocation", null, null), "toHealLocation"),
+        toMapWarp = kitRequired(t.long<Long?>("toMapWarp", null, null), "toMapWarp"),
+        returnToField = kitRequired(t.long<Long?>("returnToField", null, null), "returnToField"),
+        saveBlock2Ptr = kitRequired(t.long<Long?>("saveBlock2Ptr", null, null), "saveBlock2Ptr"),
+        special = kitRequired(t.intMap<Map<Int, Int>?>("special", null, null), "special"),
+        genderMapsec = kitRequired(t.int<Int?>("genderMapsec", null, null), "genderMapsec"),
+        maleHeal = kitRequired(t.int<Int?>("maleHeal", null, null), "maleHeal"),
+        femaleHeal = kitRequired(t.int<Int?>("femaleHeal", null, null), "femaleHeal"),
+    )
+    return b.copy(
+        toHealLocation = t.long("toHealLocation", b.toHealLocation, null),
+        toMapWarp = t.long("toMapWarp", b.toMapWarp, null),
+        returnToField = t.long("returnToField", b.returnToField, null),
+        saveBlock2Ptr = t.long("saveBlock2Ptr", b.saveBlock2Ptr, null),
+        special = t.intMap("special", b.special, null),
+        genderMapsec = t.int("genderMapsec", b.genderMapsec, null),
+        maleHeal = t.int("maleHeal", b.maleHeal, null),
+        femaleHeal = t.int("femaleHeal", b.femaleHeal, null),
+        saveBlock2Static = t.bool("saveBlock2Static", b.saveBlock2Static, null),
+    )
+}
+
+/** What a spelled-out [HealWarp]'s `base` may name. */
+internal fun kitBaseHealWarp(name: String): HealWarp = when (name) {
+    "HEAL_WARP_EMERALD" -> HEAL_WARP_EMERALD
     else -> kitUnknown("base", name)
 }
 
@@ -333,6 +725,87 @@ internal fun kitBaseMissionTable(name: String): MissionTable = when (name) {
     "MISSIONS_ODYSSEY" -> MISSIONS_ODYSSEY
     "MISSIONS_RHYTHM" -> MISSIONS_RHYTHM
     "MISSIONS_UNBOUND" -> MISSIONS_UNBOUND
+    else -> kitUnknown("base", name)
+}
+
+/** A [PartyItemFns] from a kit's table (gen3_party_items.toml), on [base] or, with none, from the table alone. */
+internal fun kitBuildPartyItemFns(t: KitNode, base: PartyItemFns?): PartyItemFns {
+    val b = base ?: PartyItemFns(
+        getMonData = kitRequired(t.long<Long?>("getMonData", null, null), "getMonData"),
+        setMonData = kitRequired(t.long<Long?>("setMonData", null, null), "setMonData"),
+        itemNoEffect = (if (t.has("itemNoEffect")) t.longOrNull("itemNoEffect", null, null) else kitMissing("itemNoEffect")),
+        itemEffect = kitRequired(t.long<Long?>("itemEffect", null, null), "itemEffect"),
+        addBagItem = kitRequired(t.long<Long?>("addBagItem", null, null), "addBagItem"),
+        party = kitRequired(t.long<Long?>("party", null, null), "party"),
+        partyCount = kitRequired(t.long<Long?>("partyCount", null, null), "partyCount"),
+        scratch = kitRequired(t.long<Long?>("scratch", null, null), "scratch"),
+        itemCount = kitRequired(t.int<Int?>("itemCount", null, null), "itemCount"),
+        unholdablePockets = kitRequired(t.intSet<Set<Int>?>("unholdablePockets", null, null), "unholdablePockets"),
+        codeCrcs = kitRequired(t.longList<List<Long>?>("codeCrcs", null, null), "codeCrcs"),
+    )
+    return b.copy(
+        getMonData = t.long("getMonData", b.getMonData, null),
+        setMonData = t.long("setMonData", b.setMonData, null),
+        itemNoEffect = t.longOrNull("itemNoEffect", b.itemNoEffect, null),
+        itemEffect = t.long("itemEffect", b.itemEffect, null),
+        addBagItem = t.long("addBagItem", b.addBagItem, null),
+        party = t.long("party", b.party, null),
+        partyCount = t.long("partyCount", b.partyCount, null),
+        scratch = t.long("scratch", b.scratch, null),
+        itemCount = t.int("itemCount", b.itemCount, null),
+        unholdablePockets = t.intSet("unholdablePockets", b.unholdablePockets, null),
+        codeCrcs = t.longList("codeCrcs", b.codeCrcs, null),
+        medicine = t.ref("medicine", b.medicine, false, null),
+        ppOneMove = t.ref("ppOneMove", b.ppOneMove, false, null),
+        ppBoost = t.ref("ppBoost", b.ppBoost, false, null),
+        ppAllMoves = t.ref("ppAllMoves", b.ppAllMoves, false, null),
+        monStride = t.int("monStride", b.monStride, null),
+        mail = t.ref("mail", b.mail, false, null),
+        hpEvItems = t.intSet("hpEvItems", b.hpEvItems, null),
+        shedinja = t.int("shedinja", b.shedinja, null),
+        useFuncs = t.longSet("useFuncs", b.useFuncs, null),
+        monFieldShift = t.int("monFieldShift", b.monFieldShift, null),
+        isEggFieldOverride = t.intOrNull("isEggFieldOverride", b.isEggFieldOverride, null),
+    )
+}
+
+/** What a spelled-out [PartyItemFns]'s `base` may name. */
+internal fun kitBasePartyItemFns(name: String): PartyItemFns = when (name) {
+    "PARTY_ITEMS_EMERALD" -> PARTY_ITEMS_EMERALD
+    "PARTY_ITEMS_FIRERED_REV1" -> PARTY_ITEMS_FIRERED_REV1
+    "PARTY_ITEMS_LEAFGREEN_REV0" -> PARTY_ITEMS_LEAFGREEN_REV0
+    "PARTY_ITEMS_LEAFGREEN_REV1" -> PARTY_ITEMS_LEAFGREEN_REV1
+    else -> kitUnknown("base", name)
+}
+
+/** A [PcFns] from a kit's table (gen3_pc.toml), on [base] or, with none, from the table alone. */
+internal fun kitBuildPcFns(t: KitNode, base: PcFns?): PcFns {
+    val b = base ?: PcFns(
+        setupScript = kitRequired(t.long<Long?>("setupScript", null, null), "setupScript"),
+        special = kitRequired(t.int<Int?>("special", null, null), "special"),
+        specials = kitRequired(t.long<Long?>("specials", null, null), "specials"),
+        pcFn = kitRequired(t.long<Long?>("pcFn", null, null), "pcFn"),
+        codeCrcs = kitRequired(t.longList<List<Long>?>("codeCrcs", null, null), "codeCrcs"),
+    )
+    return b.copy(
+        setupScript = t.long("setupScript", b.setupScript, null),
+        special = t.int("special", b.special, null),
+        specials = t.long("specials", b.specials, null),
+        pcFn = t.long("pcFn", b.pcFn, null),
+        codeCrcs = t.longList("codeCrcs", b.codeCrcs, null),
+        script = t.long("script", b.script, null),
+        fieldLockFlag = t.long("fieldLockFlag", b.fieldLockFlag, null),
+        requireFreeScratch = t.bool("requireFreeScratch", b.requireFreeScratch, null),
+        nativeMenu = t.ref("nativeMenu", b.nativeMenu, true, null),
+    )
+}
+
+/** What a spelled-out [PcFns]'s `base` may name. */
+internal fun kitBasePcFns(name: String): PcFns = when (name) {
+    "PC_EMERALD" -> PC_EMERALD
+    "PC_FIRERED_REV1" -> PC_FIRERED_REV1
+    "PC_LEAFGREEN_REV0" -> PC_LEAFGREEN_REV0
+    "PC_LEAFGREEN_REV1" -> PC_LEAFGREEN_REV1
     else -> kitUnknown("base", name)
 }
 
@@ -403,13 +876,78 @@ internal fun kitBuildPokedexTables(t: KitNode, base: PokedexTables?): PokedexTab
 
 /** What a spelled-out [PokedexTables]'s `base` may name. */
 internal fun kitBasePokedexTables(name: String): PokedexTables = when (name) {
+    "POKEDEX_AMETHYST" -> POKEDEX_AMETHYST
+    "POKEDEX_AMETHYST_V1_4_1" -> POKEDEX_AMETHYST_V1_4_1
+    "POKEDEX_AMETHYST_V1_4_3" -> POKEDEX_AMETHYST_V1_4_3
+    "POKEDEX_CELIA" -> POKEDEX_CELIA
+    "POKEDEX_CLOVER" -> POKEDEX_CLOVER
+    "POKEDEX_DREAMSTONE" -> POKEDEX_DREAMSTONE
+    "POKEDEX_ELITE_REDUX_V2_65_3B" -> POKEDEX_ELITE_REDUX_V2_65_3B
+    "POKEDEX_ELITE_REDUX_V2_65_4_1B" -> POKEDEX_ELITE_REDUX_V2_65_4_1B
+    "POKEDEX_ELYSIUM_A" -> POKEDEX_ELYSIUM_A
+    "POKEDEX_ELYSIUM_B" -> POKEDEX_ELYSIUM_B
     "POKEDEX_EMERALD" -> POKEDEX_EMERALD
+    "POKEDEX_EMERALD_DE" -> POKEDEX_EMERALD_DE
+    "POKEDEX_EMERALD_ES" -> POKEDEX_EMERALD_ES
+    "POKEDEX_EMERALD_FR" -> POKEDEX_EMERALD_FR
+    "POKEDEX_EMERALD_IT" -> POKEDEX_EMERALD_IT
+    "POKEDEX_EMERALD_JA" -> POKEDEX_EMERALD_JA
+    "POKEDEX_EMERALD_LEGACY" -> POKEDEX_EMERALD_LEGACY
+    "POKEDEX_EMERALD_ROGUE" -> POKEDEX_EMERALD_ROGUE
+    "POKEDEX_EMERALD_SEAGLASS" -> POKEDEX_EMERALD_SEAGLASS
+    "POKEDEX_EPSILON_EMERALD" -> POKEDEX_EPSILON_EMERALD
+    "POKEDEX_EPSILON_EMERALD_V1_0_3" -> POKEDEX_EPSILON_EMERALD_V1_0_3
+    "POKEDEX_EPSILON_EMERALD_V1_0_4" -> POKEDEX_EPSILON_EMERALD_V1_0_4
+    "POKEDEX_EPSILON_EMERALD_V1_0_5" -> POKEDEX_EPSILON_EMERALD_V1_0_5
     "POKEDEX_FIRERED_REV0" -> POKEDEX_FIRERED_REV0
     "POKEDEX_FIRERED_REV1" -> POKEDEX_FIRERED_REV1
+    "POKEDEX_FRLG_PLUS" -> POKEDEX_FRLG_PLUS
+    "POKEDEX_GAIA" -> POKEDEX_GAIA
+    "POKEDEX_GS_CHRONICLES" -> POKEDEX_GS_CHRONICLES
+    "POKEDEX_HEART_AND_SOUL" -> POKEDEX_HEART_AND_SOUL
+    "POKEDEX_IMPERIUM" -> POKEDEX_IMPERIUM
+    "POKEDEX_LAZARUS" -> POKEDEX_LAZARUS
     "POKEDEX_LEAFGREEN_REV0" -> POKEDEX_LEAFGREEN_REV0
     "POKEDEX_LEAFGREEN_REV1" -> POKEDEX_LEAFGREEN_REV1
+    "POKEDEX_LETS_GO" -> POKEDEX_LETS_GO
+    "POKEDEX_MARIOMON_V1_2_1" -> POKEDEX_MARIOMON_V1_2_1
+    "POKEDEX_MARIOMON_V1_2_2" -> POKEDEX_MARIOMON_V1_2_2
+    "POKEDEX_MARIOMON_V1_3" -> POKEDEX_MARIOMON_V1_3
+    "POKEDEX_MARIOMON_V1_5_1" -> POKEDEX_MARIOMON_V1_5_1
+    "POKEDEX_MARIOMON_V1_5_2" -> POKEDEX_MARIOMON_V1_5_2
+    "POKEDEX_MONOMYTH" -> POKEDEX_MONOMYTH
+    "POKEDEX_MONOMYTH_V1_1" -> POKEDEX_MONOMYTH_V1_1
+    "POKEDEX_MONOMYTH_V1_2" -> POKEDEX_MONOMYTH_V1_2
+    "POKEDEX_ODYSSEY" -> POKEDEX_ODYSSEY
+    "POKEDEX_ORANGE_ISLANDS" -> POKEDEX_ORANGE_ISLANDS
+    "POKEDEX_QUETZAL" -> POKEDEX_QUETZAL
+    "POKEDEX_QUETZAL_ES" -> POKEDEX_QUETZAL_ES
+    "POKEDEX_QUETZAL_ES_V1" -> POKEDEX_QUETZAL_ES_V1
+    "POKEDEX_QUETZAL_MOEMON_V084" -> POKEDEX_QUETZAL_MOEMON_V084
+    "POKEDEX_QUETZAL_MOEMON_V084_ES" -> POKEDEX_QUETZAL_MOEMON_V084_ES
+    "POKEDEX_QUETZAL_V084" -> POKEDEX_QUETZAL_V084
+    "POKEDEX_QUETZAL_V084_ES" -> POKEDEX_QUETZAL_V084_ES
+    "POKEDEX_QUETZAL_V1" -> POKEDEX_QUETZAL_V1
+    "POKEDEX_RADICAL_RED" -> POKEDEX_RADICAL_RED
+    "POKEDEX_ROCKET_EDITION" -> POKEDEX_ROCKET_EDITION
+    "POKEDEX_ROWE" -> POKEDEX_ROWE
     "POKEDEX_RUBY" -> POKEDEX_RUBY
     "POKEDEX_SAPPHIRE" -> POKEDEX_SAPPHIRE
+    "POKEDEX_SOULGOLD" -> POKEDEX_SOULGOLD
+    "POKEDEX_SOULGOLD_V1_2" -> POKEDEX_SOULGOLD_V1_2
+    "POKEDEX_SOULGOLD_V1_2B" -> POKEDEX_SOULGOLD_V1_2B
+    "POKEDEX_SOULGOLD_V1_2C" -> POKEDEX_SOULGOLD_V1_2C
+    "POKEDEX_SOULGOLD_V1_2_1" -> POKEDEX_SOULGOLD_V1_2_1
+    "POKEDEX_SWORD_SHIELD" -> POKEDEX_SWORD_SHIELD
+    "POKEDEX_TEAM_ROCKET_V3" -> POKEDEX_TEAM_ROCKET_V3
+    "POKEDEX_TEAM_ROCKET_V3_1" -> POKEDEX_TEAM_ROCKET_V3_1
+    "POKEDEX_TMT2" -> POKEDEX_TMT2
+    "POKEDEX_ULTRA_VIOLET" -> POKEDEX_ULTRA_VIOLET
+    "POKEDEX_UNBOUND" -> POKEDEX_UNBOUND
+    "POKEDEX_UNBOUND_ES" -> POKEDEX_UNBOUND_ES
+    "POKEDEX_UNBOUND_FR" -> POKEDEX_UNBOUND_FR
+    "POKEDEX_UNBOUND_IT" -> POKEDEX_UNBOUND_IT
+    "POKEDEX_WISHES" -> POKEDEX_WISHES
     else -> kitUnknown("base", name)
 }
 
@@ -493,12 +1031,14 @@ private fun kitRefNativeConfigBagPocketOrder(name: String): List<Int> = when (na
     "DREAMSTONE_BAG_POCKET_ORDER" -> DREAMSTONE_BAG_POCKET_ORDER
     "EMERALD_BAG_POCKET_ORDER" -> EMERALD_BAG_POCKET_ORDER
     "FIRERED_BAG_POCKET_ORDER" -> FIRERED_BAG_POCKET_ORDER
+    "FRLG_PLUS_BAG_POCKET_ORDER" -> FRLG_PLUS_BAG_POCKET_ORDER
     "GEN3_EVOLVED_BAG_POCKET_ORDER" -> GEN3_EVOLVED_BAG_POCKET_ORDER
     "HNS_BAG_POCKET_ORDER" -> HNS_BAG_POCKET_ORDER
     "IMPERIUM_BAG_POCKET_ORDER" -> IMPERIUM_BAG_POCKET_ORDER
     "LAZARUS_BAG_POCKET_ORDER" -> LAZARUS_BAG_POCKET_ORDER
     "MARIOMON_BAG_POCKET_ORDER" -> MARIOMON_BAG_POCKET_ORDER
     "MONOMYTH_BAG_POCKET_ORDER" -> MONOMYTH_BAG_POCKET_ORDER
+    "PISCES_BAG_POCKET_ORDER" -> PISCES_BAG_POCKET_ORDER
     "QUETZAL_V084_BAG_POCKET_ORDER" -> QUETZAL_V084_BAG_POCKET_ORDER
     "ROGUE_BAG_POCKET_ORDER" -> ROGUE_BAG_POCKET_ORDER
     "ROWE_BAG_POCKET_ORDER" -> ROWE_BAG_POCKET_ORDER
@@ -534,6 +1074,7 @@ private fun kitRefNativeConfigBattleMonLayout(name: String): BattleMonLayout = w
 private fun kitRefNativeConfigPartyMonLayout(name: String): PartyMonLayout = when (name) {
     "ELITE_REDUX_PARTY_MON" -> ELITE_REDUX_PARTY_MON
     "EXPANSION_LONG_NAME_PARTY_MON" -> EXPANSION_LONG_NAME_PARTY_MON
+    "HNS_PARTY_MON" -> HNS_PARTY_MON
     "MONOMYTH_PARTY_MON" -> MONOMYTH_PARTY_MON
     "QUETZAL_PARTY_MON" -> QUETZAL_PARTY_MON
     "ROWE_PARTY_MON" -> ROWE_PARTY_MON
@@ -566,8 +1107,11 @@ private fun kitRefNativeConfigPokedex(name: String): PokedexTables? = when (name
     "POKEDEX_EMERALD_SEAGLASS" -> POKEDEX_EMERALD_SEAGLASS
     "POKEDEX_EPSILON_EMERALD" -> POKEDEX_EPSILON_EMERALD
     "POKEDEX_EPSILON_EMERALD_V1_0_3" -> POKEDEX_EPSILON_EMERALD_V1_0_3
+    "POKEDEX_EPSILON_EMERALD_V1_0_4" -> POKEDEX_EPSILON_EMERALD_V1_0_4
+    "POKEDEX_EPSILON_EMERALD_V1_0_5" -> POKEDEX_EPSILON_EMERALD_V1_0_5
     "POKEDEX_FIRERED_REV0" -> POKEDEX_FIRERED_REV0
     "POKEDEX_FIRERED_REV1" -> POKEDEX_FIRERED_REV1
+    "POKEDEX_FRLG_PLUS" -> POKEDEX_FRLG_PLUS
     "POKEDEX_GAIA" -> POKEDEX_GAIA
     "POKEDEX_GS_CHRONICLES" -> POKEDEX_GS_CHRONICLES
     "POKEDEX_HEART_AND_SOUL" -> POKEDEX_HEART_AND_SOUL
@@ -639,8 +1183,11 @@ private fun kitRefNativeConfigGuideTables(name: String): GuideTables? = when (na
     "GUIDE_TABLES_EMERALD_LEGACY" -> GUIDE_TABLES_EMERALD_LEGACY
     "GUIDE_TABLES_EPSILON_EMERALD" -> GUIDE_TABLES_EPSILON_EMERALD
     "GUIDE_TABLES_EPSILON_EMERALD_V1_0_3" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_3
+    "GUIDE_TABLES_EPSILON_EMERALD_V1_0_4" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_4
+    "GUIDE_TABLES_EPSILON_EMERALD_V1_0_5" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_5
     "GUIDE_TABLES_FIRERED_REV0" -> GUIDE_TABLES_FIRERED_REV0
     "GUIDE_TABLES_FIRERED_REV1" -> GUIDE_TABLES_FIRERED_REV1
+    "GUIDE_TABLES_FRLG_PLUS" -> GUIDE_TABLES_FRLG_PLUS
     "GUIDE_TABLES_GAIA" -> GUIDE_TABLES_GAIA
     "GUIDE_TABLES_GLAZED" -> GUIDE_TABLES_GLAZED
     "GUIDE_TABLES_GS_CHRONICLES" -> GUIDE_TABLES_GS_CHRONICLES
@@ -671,6 +1218,7 @@ private fun kitRefNativeConfigGuideTables(name: String): GuideTables? = when (na
     "GUIDE_TABLES_QUETZAL_V1" -> GUIDE_TABLES_QUETZAL_V1
     "GUIDE_TABLES_RADICAL_RED" -> GUIDE_TABLES_RADICAL_RED
     "GUIDE_TABLES_ROCKET_EDITION" -> GUIDE_TABLES_ROCKET_EDITION
+    "GUIDE_TABLES_ROYAL_SAPPHIRE" -> GUIDE_TABLES_ROYAL_SAPPHIRE
     "GUIDE_TABLES_RUBY" -> GUIDE_TABLES_RUBY
     "GUIDE_TABLES_SAPPHIRE" -> GUIDE_TABLES_SAPPHIRE
     "GUIDE_TABLES_SEAGLASS" -> GUIDE_TABLES_SEAGLASS
@@ -701,6 +1249,8 @@ private fun kitRefNativeConfigFieldItems(name: String): FieldItemFns? = when (na
     "FIELD_ITEMS_EMERALD" -> FIELD_ITEMS_EMERALD
     "FIELD_ITEMS_EPSILON_EMERALD" -> FIELD_ITEMS_EPSILON_EMERALD
     "FIELD_ITEMS_EPSILON_EMERALD_V1_0_3" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_3
+    "FIELD_ITEMS_EPSILON_EMERALD_V1_0_4" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_4
+    "FIELD_ITEMS_EPSILON_EMERALD_V1_0_5" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_5
     "FIELD_ITEMS_FIRERED_REV1" -> FIELD_ITEMS_FIRERED_REV1
     "FIELD_ITEMS_LEAFGREEN_REV0" -> FIELD_ITEMS_LEAFGREEN_REV0
     "FIELD_ITEMS_LEAFGREEN_REV1" -> FIELD_ITEMS_LEAFGREEN_REV1
@@ -781,6 +1331,7 @@ private fun kitRefNativeConfigPcStorage(name: String): PcStorageLayout = when (n
     "PcStorageLayout(expansionSpecies = PcSpeciesInfo(0x089C83D0L, 0x10C, 1573))" -> PcStorageLayout(expansionSpecies = PcSpeciesInfo(0x089C83D0L, 0x10C, 1573))
     "RADICAL_RED_PC_STORAGE" -> RADICAL_RED_PC_STORAGE
     "SOULGOLD_PC_STORAGE" -> SOULGOLD_PC_STORAGE
+    "SOULGOLD_V1_2_1_PC_STORAGE" -> SOULGOLD_V1_2_1_PC_STORAGE
     "STATIC_PC_STORAGE" -> STATIC_PC_STORAGE
     "SWORD_SHIELD_PC_STORAGE" -> SWORD_SHIELD_PC_STORAGE
     "UNBOUND_PC_STORAGE" -> UNBOUND_PC_STORAGE
@@ -803,6 +1354,81 @@ private fun kitRefNativeConfigMissions(name: String): MissionTable? = when (name
 private fun kitRefDexFlagsBlock(name: String): DexFlagBlock = when (name) {
     "DexFlagBlock.SAVE_BLOCK_2" -> DexFlagBlock.SAVE_BLOCK_2
     else -> kitUnknown("block", name)
+}
+
+private fun kitRefFieldItemFnsParty(name: String): PartyItemFns? = when (name) {
+    "PARTY_ITEMS_EMERALD" -> PARTY_ITEMS_EMERALD
+    "PARTY_ITEMS_FIRERED_REV1" -> PARTY_ITEMS_FIRERED_REV1
+    "PARTY_ITEMS_LEAFGREEN_REV0" -> PARTY_ITEMS_LEAFGREEN_REV0
+    "PARTY_ITEMS_LEAFGREEN_REV1" -> PARTY_ITEMS_LEAFGREEN_REV1
+    else -> kitUnknown("party", name)
+}
+
+private fun kitRefFieldItemFnsFly(name: String): FlyFns? = when (name) {
+    "FLY_EMERALD" -> FLY_EMERALD
+    "FLY_FIRERED_REV1" -> FLY_FIRERED_REV1
+    "FLY_LEAFGREEN_REV0" -> FLY_LEAFGREEN_REV0
+    "FLY_LEAFGREEN_REV1" -> FLY_LEAFGREEN_REV1
+    else -> kitUnknown("fly", name)
+}
+
+private fun kitRefFieldItemFnsFlight(name: String): FlightFns? = when (name) {
+    "FLIGHT_AMETHYST" -> FLIGHT_AMETHYST
+    "FLIGHT_AMETHYST_V141" -> FLIGHT_AMETHYST_V141
+    "FLIGHT_AMETHYST_V143" -> FLIGHT_AMETHYST_V143
+    "FLIGHT_ASH_GRAY" -> FLIGHT_ASH_GRAY
+    "FLIGHT_EMERALD" -> FLIGHT_EMERALD
+    "FLIGHT_EMERALD_KAIZO" -> FLIGHT_EMERALD_KAIZO
+    "FLIGHT_EMERALD_LEGACY" -> FLIGHT_EMERALD_LEGACY
+    "FLIGHT_FIRERED_REV0" -> FLIGHT_FIRERED_REV0
+    "FLIGHT_FIRERED_REV1" -> FLIGHT_FIRERED_REV1
+    "FLIGHT_GAIA" -> FLIGHT_GAIA
+    "FLIGHT_GLAZED" -> FLIGHT_GLAZED
+    "FLIGHT_GS_CHRONICLES" -> FLIGHT_GS_CHRONICLES
+    "FLIGHT_HEART_AND_SOUL" -> FLIGHT_HEART_AND_SOUL
+    "FLIGHT_IMPERIUM" -> FLIGHT_IMPERIUM
+    "FLIGHT_LAZARUS" -> FLIGHT_LAZARUS
+    "FLIGHT_LEAFGREEN_REV0" -> FLIGHT_LEAFGREEN_REV0
+    "FLIGHT_LEAFGREEN_REV1" -> FLIGHT_LEAFGREEN_REV1
+    "FLIGHT_LETS_GO" -> FLIGHT_LETS_GO
+    "FLIGHT_MARIOMON_V1_5" -> FLIGHT_MARIOMON_V1_5
+    "FLIGHT_MARIOMON_V1_5_2" -> FLIGHT_MARIOMON_V1_5_2
+    "FLIGHT_ODYSSEY" -> FLIGHT_ODYSSEY
+    "FLIGHT_ORANGE_ISLANDS" -> FLIGHT_ORANGE_ISLANDS
+    "FLIGHT_QUETZAL" -> FLIGHT_QUETZAL
+    "FLIGHT_QUETZAL_ES" -> FLIGHT_QUETZAL_ES
+    "FLIGHT_QUETZAL_ES_V1" -> FLIGHT_QUETZAL_ES_V1
+    "FLIGHT_QUETZAL_V1" -> FLIGHT_QUETZAL_V1
+    "FLIGHT_RADICAL_RED" -> FLIGHT_RADICAL_RED
+    "FLIGHT_ROCKET_EDITION" -> FLIGHT_ROCKET_EDITION
+    "FLIGHT_ROWE" -> FLIGHT_ROWE
+    "FLIGHT_ROYAL_SAPPHIRE" -> FLIGHT_ROYAL_SAPPHIRE
+    "FLIGHT_RUBY" -> FLIGHT_RUBY
+    "FLIGHT_SAPPHIRE" -> FLIGHT_SAPPHIRE
+    "FLIGHT_SEAGLASS" -> FLIGHT_SEAGLASS
+    "FLIGHT_SOULGOLD" -> FLIGHT_SOULGOLD
+    "FLIGHT_SOULGOLD_V1_2" -> FLIGHT_SOULGOLD_V1_2
+    "FLIGHT_SOULGOLD_V1_2B" -> FLIGHT_SOULGOLD_V1_2B
+    "FLIGHT_SOULGOLD_V1_2C" -> FLIGHT_SOULGOLD_V1_2C
+    "FLIGHT_SOULGOLD_V1_2_1" -> FLIGHT_SOULGOLD_V1_2_1
+    "FLIGHT_SWORD_SHIELD" -> FLIGHT_SWORD_SHIELD
+    "FLIGHT_TMT2" -> FLIGHT_TMT2
+    "FLIGHT_ULTRA_VIOLET" -> FLIGHT_ULTRA_VIOLET
+    "FLIGHT_UNBOUND" -> FLIGHT_UNBOUND
+    else -> kitUnknown("flight", name)
+}
+
+private fun kitRefFieldItemFnsPc(name: String): PcFns? = when (name) {
+    "PC_EMERALD" -> PC_EMERALD
+    "PC_FIRERED_REV1" -> PC_FIRERED_REV1
+    "PC_LEAFGREEN_REV0" -> PC_LEAFGREEN_REV0
+    "PC_LEAFGREEN_REV1" -> PC_LEAFGREEN_REV1
+    else -> kitUnknown("pc", name)
+}
+
+private fun kitRefFlyFnsHealWarp(name: String): HealWarp? = when (name) {
+    "HEAL_WARP_EMERALD" -> HEAL_WARP_EMERALD
+    else -> kitUnknown("healWarp", name)
 }
 
 private fun kitRefGuideTablesGuide(name: String): GuideId = when (name) {
@@ -887,8 +1513,11 @@ internal fun kitConfigField(c: NativeConfig, name: String): Any? = when (name) {
     "pokedex" -> c.pokedex
     "guideTables" -> c.guideTables
     "itemDescs" -> c.itemDescs
+    "movesInfoBase" -> c.movesInfoBase
+    "movesInfoStride" -> c.movesInfoStride
     "eggSpecies" -> c.eggSpecies
     "partyMenu" -> c.partyMenu
+    "wildGate" -> c.wildGate
     "summaryScreen" -> c.summaryScreen
     "moveToLearn" -> c.moveToLearn
     "summaryModeOff" -> c.summaryModeOff
@@ -896,6 +1525,7 @@ internal fun kitConfigField(c: NativeConfig, name: String): Any? = when (name) {
     "summaryNewMoveOff" -> c.summaryNewMoveOff
     "summarySelectMode" -> c.summarySelectMode
     "summaryMainCb" -> c.summaryMainCb
+    "summaryFireRed" -> c.summaryFireRed
     "partyMenuStyleOff" -> c.partyMenuStyleOff
     "fieldItems" -> c.fieldItems
     "levelUpAll" -> c.levelUpAll
@@ -903,6 +1533,8 @@ internal fun kitConfigField(c: NativeConfig, name: String): Any? = when (name) {
     "battlerPartyIndexes" -> c.battlerPartyIndexes
     "battleStructPtr" -> c.battleStructPtr
     "monToSwitchIntoOff" -> c.monToSwitchIntoOff
+    "teraMaskOff" -> c.teraMaskOff
+    "teraTypeOff" -> c.teraTypeOff
     "battleStructStatic" -> c.battleStructStatic
     "staticSaveBlocks" -> c.staticSaveBlocks
     "inBattleOff" -> c.inBattleOff

@@ -279,12 +279,13 @@ uint8_t* pk_ra_achievement_list(size_t* length) {
         for (uint32_t i = 0; i < bucket->num_achievements; i++) {
             const rc_client_achievement_t* a = bucket->achievements[i];
             if (a->id >= WARNING_ACHIEVEMENT_ID) continue;
-            recordsAppend(&records, "%u\x1F%s\x1F%u\x1F%s\x1F%s\x1F%u\x1F%u\x1F%s\x1F%s\x1F%s\x1F%.3f\x1F%.3f\x1F%u\x1E",
+            // The 14th field (the unlock time, Unix seconds, 0 = locked) was added for CLOUD SYNC: readers take 13.
+            recordsAppend(&records, "%u\x1F%s\x1F%u\x1F%s\x1F%s\x1F%u\x1F%u\x1F%s\x1F%s\x1F%s\x1F%.3f\x1F%.3f\x1F%u\x1F%lld\x1E",
                 (unsigned) bucket->bucket_type, bucket->label ? bucket->label : "",
                 (unsigned) a->id, a->title ? a->title : "", a->description ? a->description : "",
                 (unsigned) a->points, (unsigned) a->unlocked, a->badge_url ? a->badge_url : "",
                 a->badge_locked_url ? a->badge_locked_url : "", a->measured_progress,
-                a->measured_percent, a->rarity, (unsigned) a->type);
+                a->measured_percent, a->rarity, (unsigned) a->type, (long long) a->unlock_time);
         }
     }
     rc_client_destroy_achievement_list(list);

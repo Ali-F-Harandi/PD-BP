@@ -1,0 +1,22 @@
+# Pokemon Super Dark Worship v2.0.3 English, from its own save (a new game played headless:
+# ~/Documents/RetroArch/saves/mGBA/Pokemon Super Dark Worship (v2.0.3) (English).sav). Two A presses through the title, two
+# past "The save file is corrupted. The previous save file will be loaded." (it says so of its newest copy; the previous one
+# is the same game), one on CONTINUE, then the player wakes in their bedroom in Casper Town.
+wait 300
+hold A 3
+wait 100
+hold A 3
+wait 100
+hold A 3
+wait 100
+hold A 3
+wait 100
+hold A 3
+wait 100
+hold A 3
+wait 100
+hold A 3
+wait 100
+hold A 3
+wait 100
+wait 400

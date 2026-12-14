@@ -23,10 +23,10 @@ const { w, h, svg } = spriteSvg(name, label ? `role="img" aria-label="${label}"`
     line-height: 0;
   }
   .pixel :global(svg) { width: 100%; height: 100%; display: block; }
-  /* Dark pages: the penguin is near-black, so it gets a light outline one of its own pixels wide (themes.js does the
-     same for a dark theme). */
-  :global(:root[data-scheme='dark']:not([data-theme])) .px-tux :global(svg) { filter: var(--tux-outline); }
-  .px-tux {
+  /* Dark pages: the penguin and the iPhone's apple are near-black, so they get a light outline one of their own pixels
+     wide (themes.js does the same for a dark theme). */
+  :global(:root[data-scheme='dark']:not([data-theme])) :is(.px-tux, .px-iphone) :global(svg) { filter: var(--tux-outline); }
+  .px-tux, .px-iphone {
     --o: calc(var(--s) * var(--px));
     --tux-outline: drop-shadow(var(--o) 0 0 #b8bccb) drop-shadow(calc(var(--o) * -1) 0 0 #b8bccb) drop-shadow(0 var(--o) 0 #b8bccb) drop-shadow(0 calc(var(--o) * -1) 0 #b8bccb);
   }

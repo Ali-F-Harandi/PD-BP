@@ -6,11 +6,20 @@ import com.pokedaisy.app.companion.i18n.tk
 /** DS RESOLUTION's highest scale ([com.pokedaisy.app.Prefs.dsResolution]). */
 const val DS_RESOLUTION_MAX = 8
 
+/** 3DS RESOLUTION's highest scale ([com.pokedaisy.app.Prefs.n3dsResolution]) and the one a new install starts on. */
+const val N3DS_RESOLUTION_MAX = 5
+const val N3DS_RESOLUTION_DEFAULT = 3
+/** Where a weak device ([DsCore.deviceWeak]) starts instead: the console's own 400 x 240, a ninth of 3x's pixels for the GPU. */
+const val N3DS_RESOLUTION_WEAK_DEFAULT = 1
+
+/** The scale 3DS RESOLUTION starts on until the player picks one: 1x on a weak device, else [N3DS_RESOLUTION_DEFAULT]. */
+fun n3dsResolutionDefault(weak: Boolean = DsCore.deviceWeak): Int = if (weak) N3DS_RESOLUTION_WEAK_DEFAULT else N3DS_RESOLUTION_DEFAULT
+
 /**
  * SETTINGS > DS CORE ([com.pokedaisy.app.Prefs.dsCore]): which emulator runs a DS game. melonDS (nds/pk_nds.cpp) has
  * every DS feature; DSperate (nds/pk_nds_dsp.cpp) runs the same games on far less (its recompilers - one for 32-bit
  * ARM, where melonDS has none - fast memory, the 3D on worker threads), without EXPAND, DS RESOLUTION, PC / FLY from
- * the companion, STEADY music or DS CPU BOOST yet. AUTO picks DSperate on a weak device ([deviceWeak]) or a 32-bit
+ * the companion or DS CPU BOOST yet (STEADY music runs on both). AUTO picks DSperate on a weak device ([deviceWeak]) or a 32-bit
  * Android ([is64Bit]), melonDS elsewhere. BANANADS (bananads/pk_nds_bnd.cpp) is BananaOS's DS emulator (melonDS's core
  * with BananaDS's patches, its 2D engine and Gengis Engine for the 3D), with DSperate's limits but DS CPU BOOST; never AUTO's pick. Taken when a DS game starts; states don't cross cores (a resume state of the
  * other core is set aside for it, and the game starts from its save file).
@@ -37,7 +46,7 @@ enum class DsCore(val id: Int, val label: String) {
     companion object {
         /** melonDS (nds/pk_nds.cpp): every DS feature. The number MgbaCore.pkNdsSetCore / pkNdsCore pass. */
         const val CORE_MELONDS = 0
-        /** DSperate (nds/pk_nds_dsp.cpp): for weak devices; no EXPAND, DS RESOLUTION, PC / FLY calls, STEADY or DS CPU BOOST. */
+        /** DSperate (nds/pk_nds_dsp.cpp): for weak devices; no EXPAND, DS RESOLUTION, PC / FLY calls or DS CPU BOOST. */
         const val CORE_DSPERATE = 1
         /** BananaDS (bananads/pk_nds_bnd.cpp, libpkbananads.so): BananaOS's DS emulator, melonDS's software 3D under its own
          *  2D engine; no DS RESOLUTION, PC / FLY calls or STEADY. AArch64 and Android 10+ only ([bananaRuns]). */

@@ -15,7 +15,7 @@ It only counts. It never changes your game or your save.
 Open the `HUNT` tab under `MORE` and tap `START A HUNT`, then pick how you're hunting:
 
 - `ENCOUNTERS`: every wild Pokémon you meet counts, in grass, caves, on the water or with a rod. A double battle counts two.
-- `RESETS`: for a starter, a gift or a legendary you load a state for again and again. Each new Pokémon after a `LOAD STATE`, `RESTART GAME` or the game's own soft reset (A + B + START + SELECT on the Game Boy and GBA games) counts once the companion has read it: the one in the battle, or the one that joins your party. If a load gives you the very same Pokémon as last time, it doesn't count, and a line on the game screen tells you to wait a moment longer before you walk up or press the button. Some games replay the same result from a state unless you change your timing.
+- `RESETS`: for a starter, a gift or a legendary you load a state for again and again. Each new Pokémon after a `LOAD STATE`, `RESTART GAME` or the game's own soft reset (A + B + START + SELECT, the DS games' too since 1.7.1) counts once the companion has read it: the one in the battle, a moment after it starts, or the one that joins your party. If a load gives you the very same Pokémon as last time, it doesn't count, and a line on the game screen tells you to wait a moment longer before you walk up or press the button. Some games replay the same result from a state unless you change your timing.
 - `EGGS`: every egg that hatches in your party counts.
 - `BY HAND`: nothing counts by itself, only the buttons.
 

@@ -22,7 +22,7 @@ Along the bottom of the companion is a row of tabs, with `MORE` (a grid of nine 
 | `MAP` | The region map with you on it. See [Map](map.md). |
 | `BAG` | Every pocket of your bag. See [Bag](bag.md). |
 
-A few more are off the bar to begin with and wait under `MORE`: `GUIDE` ([hints, the next boss and what's around you](guide.md)), `BOXES` (your [PC boxes](boxes.md), FireRed for now), `CARD` (your [trainer card](trainer-card.md)), `STATES` (save states) and `CHEEVOS` ([RetroAchievements](achievements.md)). So does `NUZLOCKE`, where you can turn on [Nuzlocke](nuzlocke.md) tracking for a game, and `HUNT`, which counts a [shiny hunt](shiny-hunt.md). In Unbound, Lazarus, Super Mariomon, Odyssey and Rhythm there's also `MISSIONS` (`QUESTS` in Odyssey and Rhythm), the game's own [mission log](missions.md).
+A few more are off the bar to begin with and wait under `MORE`: `GUIDE` ([hints, the next boss and what's around you](guide.md)), `BOXES` (your [PC boxes](boxes.md), in the games its page lists), `CARD` (your [trainer card](trainer-card.md)), `STATES` (save states) and `CHEEVOS` ([RetroAchievements](achievements.md)). So does `NUZLOCKE`, where you can turn on [Nuzlocke](nuzlocke.md) tracking for a game, and `HUNT`, which counts a [shiny hunt](shiny-hunt.md). In Unbound, Lazarus, Super Mariomon, Odyssey and Rhythm there's also `MISSIONS` (`QUESTS` in Odyssey and Rhythm), the game's own [mission log](missions.md).
 
 Some tabs only appear when the game has what they need. `DEX` needs the game's Pokédex data and `GUIDE` needs a guide for that game, so a game without them has fewer tabs. The bag tab also takes the game's own word for it: `PACK` in Gold, Silver, Crystal, Crystal Clear and Prism, `CUBE` in Unbound, `INVENTORY` in R.O.W.E., `POCKETS` in Super Mariomon, `BAG` everywhere else.
 
@@ -103,13 +103,13 @@ The options come in groups, the ones you change while playing first. With `GROUP
 - **MAKEOVER**: `PLAYER LOOK`, `RIVAL LOOK`, `TEXT LOOK`, `FOLLOWER`, `FLY ON`, `RIDE ON` and `DAY AND NIGHT`, fresh looks for your game. It sits at the top, and only shows in a game it works in. See [MAKEOVER](#makeover) below.
 - **FF / SPEED**: `FF`, `FF SPEED`, `GAME SPEED`, `REWIND` and `SPEED OPTIONS` (a page with `SCENE SPEEDS`, `FF MODE` and `FF MUSIC`). See [Fast-forward](fast-forward.md).
 - **SOUND**: `GAME VOLUME`, `MUTE GAME` and `AUDIO EFFECTS`. See [Fast-forward](fast-forward.md#game-volume-and-mute-sound).
-- **GAMEPLAY**: `QUALITY OF LIFE`, `FLY STYLE`, `FLIGHT AREA`, `NUZLOCKE` and `CHEATS`. `QUALITY OF LIFE` opens a page of the helpers that save you time, its row saying how many you've changed from the game's own way: `WILD ENCOUNTERS`, `INSTANT TEXT`, `AUTO-RUN`, `RUN INDOORS`, `AUTO REFILL`, `REUSABLE TMS`, `NO HMS NEEDED`, `EXP SHARE`, `LEVEL CAP`, `LEVEL UP ALL`, `TRADE EVOS`, `QUICK HATCH`, `WILD PIN`, `SHINY ODDS`, `SHINY ALERT`, `BOSS RETRY`, `LOW HP BEEP` and `FIELD POISON`. See [Controls](controls.md), [Party](party.md#trade-evolutions), [Bag](bag.md), [Guide](guide.md#pin-your-next-wild-encounter), [Nuzlocke](nuzlocke.md) and [Cheats](cheats.md).
-- **GAME SCREEN**: `ASPECT`, `ZOOM`, `AUTO ZOOM IN`, `EXPAND MENUS`, `LOOK AROUND`, `DISPLAY OPTIONS` (a page with `STATUS BAR`, `SHADERS`, `OVERLAY` and `LIGHT COMPANION`) and `FPS / CPU`. See [Screen and display](screen.md).
+- **GAMEPLAY**: `QUALITY OF LIFE`, `FLY STYLE`, `FLIGHT AREA`, `NUZLOCKE` and `CHEATS`. `QUALITY OF LIFE` opens a page of the helpers that save you time, its row saying how many you've changed from the game's own way: `WILD ENCOUNTERS`, `INSTANT TEXT`, `AUTO-RUN`, `RUN INDOORS`, `AUTO REFILL`, `REUSABLE TMS`, `NO HMS NEEDED`, `EXP SHARE`, `LEVEL CAP`, `LEVEL UP ALL`, `TRADE EVOS`, `QUICK HATCH`, `WILD PIN`, `SHINY ODDS`, `SHINY ALERT`, `BOSS RETRY`, `UNDO TURN`, `LOW HP BEEP`, `FIELD POISON`, `GAME CLOCK` and `SEASON`. See [Controls](controls.md), [Party](party.md#trade-evolutions), [Bag](bag.md), [Guide](guide.md#pin-your-next-wild-encounter), [Nuzlocke](nuzlocke.md) and [Cheats](cheats.md).
+- **GAME SCREEN**: `ASPECT`, `ZOOM`, the `AUTO ZOOM` rows (`AUTO ZOOM IN` in a DS game), `EXPAND MENUS`, `LOOK AROUND`, `DISPLAY OPTIONS` (a page with `STATUS BAR`, `SHADERS`, `OVERLAY` and `LIGHT COMPANION`) and `FPS / CPU`. See [Screen and display](screen.md).
 - **ON THE GAME**: `HUD` and, depending on your device, `BATTLE BUTTONS` or `HIDE BATTLE MENU`. See [HUD](hud.md) and [Battle](battle.md).
 - **SCREENS**: depending on your device, `COMPANION VIEW`, `COMPANION BUTTON`, `SWAP SCREENS`, `SINGLE SCREEN`, `FOLD LAYOUT` and `TABLETOP CONTROLS`. See [Devices](devices.md).
-- **DS**: while a DS game runs, `DS LAYOUT` or `DS TOUCH SCREEN`, `DS RESOLUTION`, `DS CPU BOOST` and `DS CORE`. See [Devices](devices.md) and [Screen and display](screen.md).
+- **DS**: while a DS game runs, `DS LAYOUT` or `DS TOUCH SCREEN`, `DS RESOLUTION`, `DS CPU BOOST` and `DS CORE`. While a 3DS game runs, `3DS RESOLUTION`. See [Devices](devices.md) and [Screen and display](screen.md).
 - **LOOK**: `VIEW`, `THEME`, `IN GAME`, `DARK MODE`, `FONT TYPE`, `FONT SIZE` and, once you've added a picture under the top screen's `MY LOOK`, `COMPANION BACKGROUND`. See [Screen and display](screen.md).
-- **COMPANION**: `BATTLE` (a page with `BATTLE INFO`, `BATTLE HINTS`, `BATTLE VIEW`, `BATTLE STYLE`, `ONE-TAP MOVES`, `LAST BALL`, `FOE IVS` and `BATTLE FOCUS`; see [Battle](battle.md)), `SPOILERS` (see [Playing without spoilers](spoilers.md)), `TAB BAR`, `CLICK SOUND`, `POKéMON PICTURES` (Crystal), `ITEM POPUPS` and `TWEAKS`.
+- **COMPANION**: `BATTLE` (a page with `BATTLE INFO`, `BATTLE HINTS`, `BATTLE VIEW`, `BATTLE STYLE`, `ONE-TAP MOVES`, `BATTLE COACH`, `LAST BALL`, `FOE IVS` and `BATTLE FOCUS`; see [Battle](battle.md)), `SPOILERS` (see [Playing without spoilers](spoilers.md)), `TAB BAR`, `CLICK SOUND`, `POKéMON PICTURES` (Crystal), `ITEM POPUPS` and `TWEAKS`.
 - **ACHIEVEMENTS**: `CHALLENGE ICONS`, `ACHIEVEMENT POPUPS` and `PROGRESS POPUPS`. See [Achievements](achievements.md).
 - **CONTROLS**: `GAME BUTTONS`, `HOTKEYS`, `QUICK MENU` and `TOUCH CONTROLS`. See [Controls](controls.md).
 - **APP**: `TIPS`, `LANGUAGE` and `HELP` (this manual).
@@ -125,7 +125,7 @@ At the top of the companion's SETTINGS, in the `GAME` group, `SETTINGS FOR` says
 - `ALL GAMES` (the default): what you change is for every game, as always.
 - `THIS GAME`: the list shows only the settings a game can have its own value of, and what you change is for this game alone. The other games keep theirs.
 
-The settings a game can have its own value of: the fast-forward and speed ones (`FF SPEED`, `REWIND`, `SCENE SPEEDS`, `FF MODE`, `FF MUSIC`), the screen ones (`ASPECT`, `AUTO ZOOM IN`, `LOOK AROUND`, `OVERLAY` and the `SHADERS`), everything in `QUALITY OF LIFE`, `FLY STYLE`, `FLIGHT AREA` and the `MAKEOVER` looks, the DS ones (`DS CORE`, `DS RESOLUTION`, `DS CPU BOOST`, `DS LAYOUT`) and the battle ones (`BATTLE STYLE`, `ONE-TAP MOVES`, `HIDE BATTLE MENU`, `BATTLE BUTTONS`). Everything else, game volume included, is always for every game. `GAME SPEED`, `ZOOM`, `PLAYER LOOK`, `TEXT LOOK`, `NUZLOCKE` and cheats were already kept for each game, and still are, so `THIS GAME` lists them too.
+The settings a game can have its own value of: the fast-forward and speed ones (`FF SPEED`, `REWIND`, `SCENE SPEEDS`, `FF MODE`, `FF MUSIC`), the screen ones (`ASPECT`, `AUTO ZOOM IN`, `LOOK AROUND`, `OVERLAY` and the `SHADERS`), everything in `QUALITY OF LIFE`, `FLY STYLE`, `FLIGHT AREA` and the `MAKEOVER` looks, the DS ones (`DS CORE`, `DS RESOLUTION`, `DS CPU BOOST`, `DS LAYOUT`) and the battle ones (`BATTLE STYLE`, `ONE-TAP MOVES`, `BATTLE COACH`, `HIDE BATTLE MENU`, `BATTLE BUTTONS`). Everything else, game volume included, is always for every game. `GAME SPEED`, `ZOOM`, `PLAYER LOOK`, `TEXT LOOK`, `NUZLOCKE` and cheats were already kept for each game, and still are, so `THIS GAME` lists them too.
 
 A setting this game has its own value of says `Set for this game only` under its name, whichever way `SETTINGS FOR` is set, and changing it changes this game's value. `RESET THIS GAME` (under `SETTINGS FOR`, once the game has any) puts every one of them back to the settings every game uses.
 
@@ -218,11 +218,13 @@ A card only shows while you're walking around the field, never in a battle, a me
 
 ### LANGUAGE
 
-The app's own text comes in English, Japanese, Korean, French, German, Italian, Spanish and Portuguese, with Brazil's and Portugal's Portuguese as two choices. `LANGUAGE` starts on `AUTO`, which follows the game's language; pick another and both screens switch at once.
+The app's own text comes in English, Japanese, Korean, Simplified Chinese, French, German, Italian, Spanish and Portuguese, with Brazil's and Portugal's Portuguese as two choices. `LANGUAGE` starts on `AUTO`, which follows the game's language; pick another and both screens switch at once.
 
-No game came out in Portuguese, so on a phone or handheld set to Portuguese, `AUTO` shows Portuguese over an English game too. A Korean DS game picks Korean by itself; on a device set to Korean, the library and settings are in Korean too. The GUIDE's written pages stay in English in Portuguese and Korean.
+No game came out in Portuguese, so on a phone or handheld set to Portuguese, `AUTO` shows Portuguese over an English game too. Chinese (`中文`) works the same way: on a device set to Chinese, `AUTO` shows Chinese over an English game, and a game in Chinese picks it by itself. A Korean DS game picks Korean by itself; on a device set to Korean, the library and settings are in Korean too. The GUIDE's written pages stay in English in Portuguese, Korean and Chinese, and so do those of the app's own words that aren't in Chinese yet.
 
 This only changes PokeDaisy's words (buttons, labels, hints). Pokémon, move and item names stay as your game has them, so a French game shows its French names whatever you pick, and an English game keeps its English ones.
+
+Some European DS games carry several languages and show the one the console is set to. PokeDaisy sets the DS to the language `LANGUAGE` shows (English for Portuguese and Korean), so such a game comes up in it when it starts. A game resumed from where you left it keeps the language it started in: use `RESTART GAME` once to switch.
 
 ## Closing and restarting
 

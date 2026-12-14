@@ -8,6 +8,9 @@ import com.pokedaisy.app.companion.i18n.tr
 
 /** Game names from known ROM identities and the labels shown when the host has only a filename. */
 object GameTitleCatalog {
+    /** Following Platinum v1.1.3: US Platinum rev 1 edited in place, its header saying rev 0 (docs/ROM_FEATURES.md note 76). */
+    const val FOLLOWING_PLATINUM_V1_1_3_SHA1 = "dd58ec690676f3eb9b4ac8cf3bc40d1285f0f3c0"
+
     val BY_SHA1: Map<String, String> by lazy { RETAIL + HACKS + RETAIL_PORT_TITLES + NDS_PORT_TITLES }
 
     /** The DS language ports' own titles ([com.pokedaisy.app.companion.data.NDS_PORTS]). */
@@ -29,6 +32,8 @@ object GameTitleCatalog {
         com.pokedaisy.app.companion.data.OriginHeartGold.V4_0_3_EN_RC8_SHA1,
         com.pokedaisy.app.companion.data.RenegadePlatinum.V1_3_0_SHA1,
         com.pokedaisy.app.companion.data.RenegadePlatinum.V1_2_0_SHA1,
+        com.pokedaisy.app.companion.data.RenegadePlatinum.FOLLOWING_V1_2_0_SHA1,
+        FOLLOWING_PLATINUM_V1_1_3_SHA1,
         com.pokedaisy.app.companion.data.PmdSky.SHA1,
         com.pokedaisy.app.companion.data.PmdTd.TIME_SHA1,
         com.pokedaisy.app.companion.data.PmdTd.DARKNESS_SHA1,
@@ -38,6 +43,9 @@ object GameTitleCatalog {
         com.pokedaisy.app.companion.data.SacredGold.SACRED_GOLD_SHA1S + com.pokedaisy.app.companion.data.SacredGold.STORM_SILVER_SHA1S +
         com.pokedaisy.app.companion.data.Black2Redux.BLAZE_BLACK2_SHA1S + com.pokedaisy.app.companion.data.Black2Redux.VOLT_WHITE2_SHA1S +
         com.pokedaisy.app.companion.data.BoundlessBlack2.V1_0_SHA1 + com.pokedaisy.app.companion.data.BoundlessBlack2.V1_0_8_SHA1 +
+        com.pokedaisy.app.companion.data.BoundlessBlack2.V1_0_9_SHA1 + com.pokedaisy.app.companion.data.BoundlessBlack2.DEFINITIVE_SHA1 +
+        com.pokedaisy.app.companion.data.BoundlessBlack2.DEFINITIVE_V1_0_9_3_SHA1 +
+        com.pokedaisy.app.companion.data.BoundlessBlack2.OVERWORLD_SHA1 + com.pokedaisy.app.companion.data.BoundlessBlack2.V1_0_10_SHA1 + com.pokedaisy.app.companion.data.BoundlessBlack2.V1_1_0_SHA1 +
         com.pokedaisy.app.companion.data.NDS_PORTS.map { it.sha1 }
 
     private val RETAIL: Map<String, String> = mapOf(
@@ -70,6 +78,9 @@ object GameTitleCatalog {
         // Renegade Platinum v1.3.0, retail Platinum (USA rev 1) edited in place (RenegadePlatinum).
         com.pokedaisy.app.companion.data.RenegadePlatinum.V1_3_0_SHA1 to "Pokémon Renegade Platinum",
         com.pokedaisy.app.companion.data.RenegadePlatinum.V1_2_0_SHA1 to "Pokémon Renegade Platinum",
+        com.pokedaisy.app.companion.data.RenegadePlatinum.FOLLOWING_V1_2_0_SHA1 to "Pokémon Following Renegade Platinum",
+        // Following Platinum v1.1.3 (Mikelan98 and AdAstra's), US Platinum rev 1 edited in place: it reads as Platinum.
+        FOLLOWING_PLATINUM_V1_1_3_SHA1 to "Pokémon Following Platinum",
     ) + com.pokedaisy.app.companion.data.RETAIL_LOOK_TITLES + com.pokedaisy.app.companion.data.RenegadePlatinum.V1_3_0_PATCH_SHA1S.associateWith { "Pokémon Renegade Platinum" } +
         // Heartfelt Gold v1.0.15 (and its Zoomed In patch): hg-engine over the US HeartGold (HeartfeltGold).
         com.pokedaisy.app.companion.data.HeartfeltGold.SHA1S.associateWith { "Pokémon Heartfelt Gold" } +
@@ -79,9 +90,15 @@ object GameTitleCatalog {
         // Blaze Black 2 / Volt White 2 Redux v1.4.1 (and their Classic / EVless patches), Black 2 / White 2 edited in place (Black2Redux).
         com.pokedaisy.app.companion.data.Black2Redux.BLAZE_BLACK2_SHA1S.associateWith { "Pokémon Blaze Black 2 Redux" } +
         com.pokedaisy.app.companion.data.Black2Redux.VOLT_WHITE2_SHA1S.associateWith { "Pokémon Volt White 2 Redux" } + mapOf(
-        // Boundless Black 2 v1.0 / v1.0.8: Black 2 edited in place under its own game code (BoundlessBlack2).
+        // Boundless Black 2 v1.0 .. v1.1.0: Black 2 edited in place under its own game code (BoundlessBlack2).
         com.pokedaisy.app.companion.data.BoundlessBlack2.V1_0_SHA1 to "Pokémon Boundless Black 2",
         com.pokedaisy.app.companion.data.BoundlessBlack2.V1_0_8_SHA1 to "Pokémon Boundless Black 2",
+        com.pokedaisy.app.companion.data.BoundlessBlack2.V1_0_9_SHA1 to "Pokémon Boundless Black 2",
+        com.pokedaisy.app.companion.data.BoundlessBlack2.DEFINITIVE_SHA1 to "Pokémon Boundless Black 2",
+        com.pokedaisy.app.companion.data.BoundlessBlack2.DEFINITIVE_V1_0_9_3_SHA1 to "Pokémon Boundless Black 2",
+        com.pokedaisy.app.companion.data.BoundlessBlack2.OVERWORLD_SHA1 to "Pokémon Boundless Black 2",
+        com.pokedaisy.app.companion.data.BoundlessBlack2.V1_0_10_SHA1 to "Pokémon Boundless Black 2",
+        com.pokedaisy.app.companion.data.BoundlessBlack2.V1_1_0_SHA1 to "Pokémon Boundless Black 2",
         // Black and White (USA, Europe): the No-Intro dumps (no decomp builds them).
         "26ad0b9967aa279c4a266ee69f52b9b2332399a5" to "Pokémon Black",
         "bc696a0dfb448c7b3a8a206f0f8214411a039208" to "Pokémon White",
@@ -182,6 +199,13 @@ object GameTitleCatalog {
         "b0d6b91356ee4d4c8f8c70020fe0352c391a12e2" to "Pokémon Rhythm",
         "6df2b5dcf6bcea936c643929146b336246c4a210" to "Pokémon Rhythm",
         "4234507f92101a322aa5c0518a6aa1f1fe807832" to "Pokémon Oops All Eevees!",
+        TelemetrySampler.SUPER_DARK_WORSHIP_V2_0_3_EN_SHA1 to "Pokémon Super Dark Worship",
+        TelemetrySampler.AZOTH_BETA_33_EN_SHA1 to "Pokémon Azoth",
+        TelemetrySampler.FRLG_PLUS_V1_5_1_SHA1 to "Pokémon FireRed & LeafGreen+",
+        TelemetrySampler.PISCES_V1_5_4_SHA1 to "Pokémon Pisces",
+        TelemetrySampler.PLATINUM_EMERALD_V0_52_1_SHA1 to "Pokémon Platinum Emerald",
+        TelemetrySampler.SHIN_RED_V1_25_0_SHA1 to "Shin Pokémon Red",
+        TelemetrySampler.SHIN_BLUE_V1_25_0_SHA1 to "Shin Pokémon Blue",
         "8bac897de515f88e6ce92d0712ce2c018a394b37" to "Pokémon Orange Islands",
         "d2e3800e69e44c9649c3d9a15dc1cd12c1d90501" to "Pokémon Orange Islands",
         "3b6c51d8fb6b513bdd01b7bda3ed8965bc985d58" to "Pokémon Ultra Violet",
@@ -191,6 +215,8 @@ object GameTitleCatalog {
         "ab3bc012598d73dce965450df79893aeff97c834" to "Pokémon Modern Emerald",
         "8decf0571ba3f17d31c76168346e240a14e248ce" to "Pokémon Epsilon Emerald",
         "fec5d3190cf396fa21d4bed815f088289501a78d" to "Pokémon Epsilon Emerald",
+        "879133929202eb7adf6bd130e0dcf233c89c85f9" to "Pokémon Epsilon Emerald",
+        "1ee631faecf8aad1c7c12fe12cdb96d6e308a21b" to "Pokémon Epsilon Emerald",
         "5b38a681b6924ef3e0bb9f6cfbf22426c4c4e523" to "Pokémon Elite Redux",
         "2f3e17e55c6afe23da97ec0f96a067eeb142ad15" to "Pokémon Elite Redux",
         "40780347d0b4df6bf491eaf12603e5422caee677" to "Pokémon Team Rocket Edition: Dragonsden Version",
@@ -205,6 +231,7 @@ object GameTitleCatalog {
         "60182b934d2e8eb3eef226a9bbc25e5df6becd4f" to "Pokémon Wishes of Tomorrow",
         "18624b59e398eb1406d236150bfac2c685e84c45" to "Pokémon Heart and Soul Legends",
         TelemetrySampler.HNS_LEGENDS_M8_1B_SHA1 to "Pokémon Heart and Soul Legends (M8.1b)",
+        TelemetrySampler.HNS_LEGENDS_M9_17F_SHA1 to "Pokémon Heart and Soul Legends (M9.17f)",
         "2b0b608666cc2d553ce08d88fa76dce1fa577e51" to "Pokémon Ceruleum",
         "1e27af00f8969375428a4393faccc87eebb93dca" to "Pokémon Ceruleum",
         TelemetrySampler.GEN3_EVOLVED_V1_0_0_SHA1 to "Pokémon Generation 3 Evolved (v1.0.0)",
@@ -237,6 +264,8 @@ object GameTitleCatalog {
         "831fe0f97301f17b24a9cd4a64ef0520835c4dde" to "Super Mariomon",
         "06e79d12afa578db97c23c1f7ba771fe2f8fe905" to "Super Mariomon",
         "25f8840ecb58e584edf18ffde35f845e94f3f17c" to "Pokémon GS Chronicles",
+        // Royal Sapphire v1.7: retail Sapphire rev 1 edited in place, under retail's own AXPE header.
+        "c4e74c4adbf161bc1f8584298f0030fe5fa81f1d" to "Pokémon Royal Sapphire",
         // Crystal Clear: v2.5.11 and v2.6.0, each in Standard Colors and Color Filter.
         "a1c4da6b0057c98fe4ebea45d6812a484fc69abd" to "Pokémon Crystal Clear",
         "6fc677bf7a9db103cb9ee11ac08d26782e69ae41" to "Pokémon Crystal Clear",
@@ -297,8 +326,23 @@ object GameTitleCatalog {
 
     fun randomizedTitle(retailSha1: String): String? = RETAIL[retailSha1]?.let { it + RANDOMIZED }
 
-    fun shown(title: String): String =
-        if (title.endsWith(RANDOMIZED)) tr("{0} (Randomized)", title.removeSuffix(RANDOMIZED)) else title
+    /** A cart the library's RANDOMIZE made: retail's name for [retailSha1] when the catalog has it, else "Pokémon [game]". */
+    fun randomizedTitle(retailSha1: String?, game: String): String = (retailSha1?.let { RETAIL[it] } ?: "Pokémon $game") + RANDOMIZED
+
+    /** A cached title of a randomized game ([randomizedTitle]: UPR's or RANDOMIZE's). */
+    fun isRandomizedTitle(title: String?): Boolean = title?.endsWith(RANDOMIZED) == true
+
+    /** [title] in the app's language: a randomized cart's "(Randomized)" is translated, with its file's [seed] when it has one
+     * (two randomized copies of one game are told apart by it in the library). */
+    fun shown(title: String, seed: String? = null): String = when {
+        !title.endsWith(RANDOMIZED) -> title
+        seed != null -> tr("{0} (Randomized, seed {1})", title.removeSuffix(RANDOMIZED), seed)
+        else -> tr("{0} (Randomized)", title.removeSuffix(RANDOMIZED))
+    }
+
+    /** The seed a randomized game's file is named with (RANDOMIZE's "... (seed 874812)", most randomizers' "seed 874812"). */
+    fun seedIn(fileName: String): String? = SEED.find(fileName)?.groupValues?.get(1)
+    private val SEED = Regex("""\bseed[ _-]?(\d{1,20})""", RegexOption.IGNORE_CASE)
 
     /** Callers provide their own archive-aware filename or direct cartridge filename. */
     fun label(

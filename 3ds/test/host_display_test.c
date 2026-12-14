@@ -5,6 +5,7 @@
 #include "../core/pd_ui_internal.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 static uint32_t pixels[512*384];
 static bool has(const struct pd_ui* ui,int id) {
@@ -180,6 +181,78 @@ static void test_handheld_navigation(void) {
     assert(pd_ui_settings_rail_control(&ui, -1, 0, false));
     assert(pd_ui_settings_rail_control(&ui, 1, 0, false) && ui.settingsRail < 0);
 
+    // The desktop cores' COMPANION group: FOE IVS flips in place, BATTLE VIEW opens the app's three-way pick-list, and
+    // the two popup rows ask the host to flip its own switches.
+    host.lastBallSupported = true; // LAST BALL sits between ONE-TAP MOVES and BATTLE STYLE on a host that has it
+    ui.settingsNavId = HIT_SETTING + SETTING_BATTLE_INFO;
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    for (int n = 0; ui.settingsNavId != HIT_SETTING + SETTING_FOE_IVS && n < 40; n++)
+        assert(pd_ui_settings_control(&ui, 1, false));
+    assert(ui.settingsNavId == HIT_SETTING + SETTING_FOE_IVS);
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    assert(has(&ui, ui.settingsNavId) && !settings.showFoeIvs);
+    tap(&ui, HIT_SETTING + SETTING_FOE_IVS);
+    assert(settings.showFoeIvs);
+    assert(pd_ui_take_action(&ui) == PD_ACTION_SETTINGS_CHANGED);
+    for (int n = 0; n < 12 && ui.settingsNavId != HIT_SETTING + SETTING_BATTLE_VIEW; n++)
+        assert(pd_ui_settings_control(&ui, -1, false));
+    assert(ui.settingsNavId == HIT_SETTING + SETTING_BATTLE_VIEW);
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    tap(&ui, HIT_SETTING + SETTING_BATTLE_VIEW);
+    assert(ui.overlay == PD_OVERLAY_PICK_BATTLE_VIEW);
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    tap(&ui, HIT_OPTION + 2);
+    assert(ui.overlay == PD_OVERLAY_NONE && settings.battleView == 2);
+    assert(pd_ui_take_action(&ui) == PD_ACTION_SETTINGS_CHANGED);
+    host.hasRaPopups = true; host.raPopups = 1; host.raProgress = 0;
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    for (int n = 0; n < 20 && ui.settingsNavId != HIT_SETTING + SETTING_RA_POPUPS; n++)
+        assert(pd_ui_settings_control(&ui, 1, false));
+    assert(ui.settingsNavId == HIT_SETTING + SETTING_RA_POPUPS);
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    tap(&ui, HIT_SETTING + SETTING_RA_POPUPS);
+    assert(ui.action == PD_ACTION_RA_POPUPS && ui.actionSlot == 0);
+    assert(pd_ui_take_action(&ui) == PD_ACTION_RA_POPUPS);
+    assert(pd_ui_settings_control(&ui, 1, false) && ui.settingsNavId == HIT_SETTING + SETTING_RA_PROGRESS);
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    tap(&ui, HIT_SETTING + SETTING_RA_PROGRESS);
+    assert(ui.action == PD_ACTION_RA_POPUPS && ui.actionSlot == 1);
+    assert(pd_ui_take_action(&ui) == PD_ACTION_RA_POPUPS);
+
+    // APP's RESUME GAMES and TIPS are the host's own when it says so; the three links ask it to open each page.
+    host.hasAppPrefs = host.hasLinks = true;
+    settings.autoResume = settings.tips = true;
+    // The row list is built by the draw: it gains RESUME / TIPS and the links first.
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    // Walk down from the popup rows to APP on the list itself: that moves its scroll with the cursor.
+    for (int n = 0; n < 40 && ui.settingsNavId != HIT_SETTING + SETTING_RESUME; n++)
+        assert(pd_ui_settings_control(&ui, 1, false));
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    assert(ui.settingsNavId == HIT_SETTING + SETTING_RESUME && has(&ui, ui.settingsNavId));
+    tap(&ui, HIT_SETTING + SETTING_RESUME);
+    assert(!settings.autoResume && pd_ui_take_action(&ui) == PD_ACTION_SETTINGS_CHANGED);
+    for (int n = 0; n < 8 && ui.settingsNavId != HIT_SETTING + SETTING_TIPS; n++)
+        assert(pd_ui_settings_control(&ui, 1, false));
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    tap(&ui, HIT_SETTING + SETTING_TIPS);
+    assert(!settings.tips && pd_ui_take_action(&ui) == PD_ACTION_SETTINGS_CHANGED);
+    for (int n = 0; n < 8 && ui.settingsNavId != HIT_SETTING + SETTING_DISCORD; n++)
+        assert(pd_ui_settings_control(&ui, 1, false));
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    tap(&ui, HIT_SETTING + SETTING_DISCORD);
+    assert(pd_ui_take_action(&ui) == PD_ACTION_OPEN_DISCORD);
+    for (int n = 0; n < 8 && ui.settingsNavId != HIT_SETTING + SETTING_BUG_REPORT; n++)
+        assert(pd_ui_settings_control(&ui, 1, false));
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    tap(&ui, HIT_SETTING + SETTING_BUG_REPORT);
+    assert(pd_ui_take_action(&ui) == PD_ACTION_OPEN_BUG_REPORT);
+    for (int n = 0; n < 8 && ui.settingsNavId != HIT_SETTING + SETTING_HELP; n++)
+        assert(pd_ui_settings_control(&ui, 1, false));
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    tap(&ui, HIT_SETTING + SETTING_HELP);
+    assert(pd_ui_take_action(&ui) == PD_ACTION_OPEN_HELP);
+    host.hasAppPrefs = host.hasLinks = false;
+
     int button = -1;
     assert(pd_ui_map_control(&button, 2, 1, 0, false, false, false) == PD_MAP_MOVE);
     assert(pd_ui_map_control(&button, 2, 0, 0, false, true, false) == PD_MAP_IDLE && button == 0);
@@ -189,11 +262,70 @@ static void test_handheld_navigation(void) {
     assert(pd_ui_map_control(&button, 2, 0, 0, false, false, true) == PD_MAP_OPEN_PLACES);
 }
 
+// The battle tab at the DS companion's 320x240: FOE IVS draws the foe's IVs even where the game's battle read has no
+// ability, item or stats, and the foe's WEAK TO / RESISTS / IMMUNE TO all stay on the page (RESISTS and IMMUNE TO were
+// clipped off it, and no IV row was drawn at all).
+static bool painted(const uint32_t* px, int count, uint32_t color) {
+    for (int i = 0; i < count; i++) if (px[i] == color) return true;
+    return false;
+}
+
+static void test_battle_foe_details(void) {
+    static uint32_t shot[320 * 240];
+    struct pd_canvas c;
+    pd_canvas_init(&c, 320, 240, shot);
+    const struct pd_game game = {0};
+    struct pd_settings settings = {0};
+    settings.showFoeIvs = true;
+    struct pd_snapshot snap = {0};
+    snap.valid = snap.inBattle = true;
+    snap.foeActive = 0;
+    snap.foeCount = 1;
+    snap.battlers[PD_POS_PLAYER_LEFT] = (struct pd_battle_mon) {
+        .species = 1, .level = 20, .hp = 40, .maxHp = 50, .type1 = 0, .type2 = PD_TYPE_NONE,
+        .moves = {33, 0, 0, 0}, .pp = {20, 0, 0, 0},
+    };
+    // NORMAL / FLYING, whatever the game's chart does with it.
+    snap.battlers[PD_POS_OPPONENT_LEFT] = (struct pd_battle_mon) {
+        .species = 16, .level = 4, .hp = 18, .maxHp = 18, .type1 = 0, .type2 = 2,
+        .moves = {33, 81, 0, 0}, .pp = {35, 40, 0, 0},
+        .hasIvs = true, .ivs = {20, 15, 31, 8, 25, 12},
+    };
+    struct pd_ui ui;
+    pd_ui_init(&ui, &settings);
+    ui.tab = PD_TAB_BATTLE;
+    ui.battleInfoOpen = true;
+    ui.foeIvsSetting = true;
+    ui.foeDetails = true;
+    // What the chart makes of NORMAL / FLYING: a type it resists and one it's immune to.
+    int resisted = -1, immune = -1;
+    for (int t = 0; t < pd_type_count(&game); t++) {
+        const int pct = pd_type_multiplier_pct(&game, t, 0, 2);
+        if (resisted < 0 && pct > 0 && pct < 100) resisted = t;
+        if (immune < 0 && pct == 0) immune = t;
+    }
+    assert(resisted >= 0 && immune >= 0);
+    memset(shot, 0, sizeof shot);
+    ui_battle_tab(&ui, &c, &game, &snap);
+    assert(has(&ui, HIT_FOE_DETAILS));
+    assert(painted(shot, c.w * c.h, ui_type_color(resisted)));
+    assert(painted(shot, c.w * c.h, ui_type_color(immune)));  // the last section, past where the page used to stop
+    static uint32_t withoutIvs[320 * 240];
+    memcpy(withoutIvs, shot, sizeof shot);
+    settings.showFoeIvs = false;
+    memset(shot, 0, sizeof shot);
+    ui_battle_tab(&ui, &c, &game, &snap);
+    assert(memcmp(withoutIvs, shot, sizeof shot));           // the IV row is the difference
+    assert(painted(shot, c.w * c.h, ui_type_color(immune)));  // and the matchups still fit without it
+    puts("PASS battle FOE DETAILS at 320x240: FOE IVS row, every matchup section on the page");
+}
+
 int main(void) {
     test_handheld_navigation();
     test_crystal_guide();
     test_dex_evolutions();
     test_dex_machine_tables();
+    test_battle_foe_details();
     struct pd_settings settings={.ffSpeed=2};struct pd_ui ui;
     pd_ui_init(&ui,&settings);ui.tab=PD_TAB_SETTINGS;
     struct pd_snapshot snap={0};struct pd_game game={0};
@@ -233,10 +365,17 @@ int main(void) {
     wide.expandGame=false;pd_ui_draw(&ui,&c,&game,&snap,&wide);
     assert(!has(&ui,HIT_SETTING+SETTING_ASPECT) && !has(&ui,HIT_SETTING+SETTING_AUTO_ZOOM));
     // Saved and read back; a file from before (no aspect / autozoom keys) keeps the defaults.
-    const char* path="/tmp/pd-host-display-settings.ini";
+    // The test's own file beside the binary: CTest can run with a POSIX TEMP the native process cannot open.
+    const char* path="pd-host-display-settings.ini";
     assert(pd_settings_save(&settings,path));
     struct pd_settings back;assert(pd_settings_load(&back,path));
     assert(back.aspect==PD_ASPECT_ZOOM_OUT && !back.autoZoom && back.ffSpeed==settings.ffSpeed);
+    // The app's BATTLE VIEW and FOE IVS: saved and read back, and a file from before reads infofirst as INFO.
+    settings.battleView=2;settings.showFoeIvs=true;assert(pd_settings_save(&settings,path));
+    assert(pd_settings_load(&back,path) && back.battleView==2 && back.showFoeIvs);
+    FILE* legacy=fopen(path,"w");fputs("infofirst=1\n",legacy);fclose(legacy);
+    assert(pd_settings_load(&back,path) && back.battleView==1 && !back.showFoeIvs);
+    settings.battleView=0;settings.showFoeIvs=false;
     FILE* old=fopen(path,"w");fputs("screen=1\nff=3\nguide=0\n",old);fclose(old);
     assert(pd_settings_load(&back,path) && back.aspect==PD_ASPECT_ORIGINAL && back.autoZoom && back.ffSpeed==3);
     // A second save over the first is read back (1.6.0's 3DS kept the first file forever), and the Old 3DS's switch too.
@@ -244,7 +383,7 @@ int main(void) {
     settings.theme=5;assert(pd_settings_save(&settings,path));
     assert(pd_settings_load(&back,path) && back.darkMode && back.theme==5 && back.expandOff);
     // Cut off between the 3DS's remove and rename: the .tmp is read.
-    char tmpPath[64];snprintf(tmpPath,sizeof tmpPath,"%s.tmp",path);
+    char tmpPath[512];snprintf(tmpPath,sizeof tmpPath,"%s.tmp",path);
     remove(tmpPath);assert(rename(path,tmpPath)==0);
     assert(pd_settings_load(&back,path) && back.theme==5);
     remove(tmpPath);settings.darkMode=false;settings.theme=0;settings.expandOff=false;

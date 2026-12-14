@@ -39,7 +39,22 @@ if(CMAKE_CROSSCOMPILING OR NOT ZLIB_FOUND)
 else()
   set(PD_ZLIB ZLIB::ZLIB)
 endif()
+if(WIN32)
+  # armGBA's x64 recompiler generates SysV calls (arguments in rdi/rsi), which Windows x64 does not use: a core built
+  # with it crashes on the first block. Never build it there, whatever generator names the processor.
+  set(ARMGBA_JIT OFF CACHE BOOL "Build the recompiler, where there is a backend for the CPU" FORCE)
+endif()
 add_subdirectory(${ARMGBA} armgba EXCLUDE_FROM_ALL)
+# CMake's MinGW Makefiles generator leaves CMAKE_SYSTEM_PROCESSOR empty, so armGBA's own CMake finds no CPU and builds
+# its exact CPU without the x86 renderer. The compiler still targets x86_64: put that renderer back in the target
+# ourselves. The recompiler stays out: armGBA's x64 backend generates SysV calls (arguments in rdi/rsi), which Windows
+# x64 does not use, and a core with it crashes on the first block. nojit.c is what armGBA picks without a backend.
+if(WIN32 AND "${CMAKE_SYSTEM_PROCESSOR}" STREQUAL "")
+  get_target_property(AG_SOURCES armgba SOURCES)
+  if(NOT AG_SOURCES MATCHES "render-x86\.c")
+    target_sources(armgba PRIVATE ${ARMGBA}/src/video/render-x86.c)
+  endif()
+endif()
 # armGBA's recompiler asks sys/mman.h for one anonymous, executable block (it maps a ROM through it too), and its cart
 # clock asks localtime_r: Windows answers both from windows/include, force-included so no vendored file is edited.
 if(WIN32)
@@ -66,7 +81,7 @@ set(PD ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(APP ${PD}/../shared/src/commonMain/cpp)
 file(GLOB PD_CORE CONFIGURE_DEPENDS ${PD}/../3ds/core/*.c)
 add_library(pokedaisy_gba_libretro SHARED ${AG_GLUE}
-  ${PD}/pd_libretro.c ${PD}/pd_flight_area.c ${PD}/../3ds/host/pd_rom_options.c ${PD}/../3ds/host/pd_items.c ${PD}/pd_lr_mem_agba.c ${PD}/pd_agba_view.c ${PD}/pd_agba_call.c ${APP}/pk_wide.c ${APP}/pk_flight.c ${PD}/../linux/fly.c ${PD}/../linux/flight.c ${PD}/../linux/flash.c ${PD}/../linux/field_items.c ${PD}/pd_agba_gb_stub.c ${PD}/pd_agba_stubs.c ${PD_CORE}
+  ${PD}/pd_libretro.c ${PD}/pd_flight_area.c ${PD}/../3ds/host/pd_rom_options.c ${PD}/../3ds/host/pd_items.c ${PD}/pd_lr_mem_agba.c ${PD}/pd_agba_view.c ${PD}/pd_agba_call.c ${PD}/pd_agba_cheats.c ${APP}/pk_wide.c ${APP}/pk_flight.c ${PD}/../linux/fly.c ${PD}/../linux/flight.c ${PD}/../linux/flash.c ${PD}/../linux/field_items.c ${PD}/pd_agba_gb_stub.c ${PD}/pd_agba_stubs.c ${PD_CORE}
   ${PD}/../linux/hud.c ${PD}/../linux/quick_menu.c ${PD}/../linux/wild.c)
 set_source_files_properties(${PD}/pd_libretro.c PROPERTIES COMPILE_OPTIONS "-Wno-unused-function")
 # pk_wide.c is the app's own file, written against mGBA's headers: shim/ gives it the view's types under mGBA's names.

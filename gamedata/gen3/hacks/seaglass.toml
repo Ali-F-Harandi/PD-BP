@@ -72,6 +72,9 @@
 # to the move handler on B). gPartyMenu 0x02019964, Emerald's list (DOWN walks it).
 [config.emerald_seaglass]
 base = 'emerald'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x086D29E0
+movesInfoStride = 0x38
 # gItemsInfo: 0x54-byte entries, inline names, the description pointer 8 bytes before.
 itemDescs = { base = 0x0867E77C, stride = 0x54, descOff = -8 }
 guideTables = 'GUIDE_TABLES_SEAGLASS'

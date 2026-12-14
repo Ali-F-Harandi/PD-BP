@@ -76,7 +76,9 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        # Compose draws through Metal on its own; it wants this off (CADisableMinimumFrameDurationOnPhone: 120 Hz).
+        # Compose Multiplatform requires this key (its launch check throws on every device without it). The companion's
+        # looping animations step on timers (Blink.kt's rememberSteps), so a ProMotion screen doesn't redraw it 120 times
+        # a second; the games are 60 fps (the MTKView asks for 60).
         CADisableMinimumFrameDurationOnPhone: true
     dependencies:
       - framework: ../shared/build/pkcore/angle/libEGL.xcframework

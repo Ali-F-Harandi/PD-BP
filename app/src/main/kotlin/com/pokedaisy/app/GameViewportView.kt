@@ -25,6 +25,10 @@ class GameViewportView(context: Context, private val game: View, private val bar
         set(v) { if (v !== field) { field = v; requestLayout() } }
     var skinGame: ((Int, Int) -> androidx.compose.ui.geometry.Rect?)? = null
         set(v) { if (v !== field) { field = v; requestLayout() } }
+    /** HUD > LAYOUT > WINGS: where the game's picture goes in the area (its width and height), the rest left to the HUD's
+     * wings ([com.pokedaisy.app.companion.ui.WingsRoom]); null, or a null answer (no room), = the usual placing. */
+    var wings: ((Int, Int) -> Rect?)? = null
+        set(v) { if (v !== field) { field = v; requestLayout() } }
     var skinHost: View? = null
     var controlsArea: androidx.compose.ui.geometry.Rect? = null
     var gameCover: View? = null
@@ -37,13 +41,17 @@ class GameViewportView(context: Context, private val game: View, private val bar
     var onContent: ((Rect) -> Unit)? = null
     var dsTouchFrame = 0
     private var ds: DsArrangement? = null
+    /** The game sits in [wings]' box this layout: the HUD covers the whole area ([backdrop]) round it. */
+    private var wingsOn = false
     private var picture = Rect()
     private var backdrop = Rect()
     private var barHeight = 0
     private var barRect = Rect()
 
     fun gameHeightFor(width: Int) = (width / aspect).toInt() + if (bar.visibility != GONE) bar.measuredHeight else 0
-    val dsGameOffset get() = ds?.let { it.top.left to it.top.top + barHeight } ?: (0 to 0)
+    /** Where the game view sits in the HUD's box (the area, for a DS layout or WINGS; else the view itself: 0, 0). */
+    val dsGameOffset get() = ds?.let { it.top.left to it.top.top + barHeight }
+        ?: if (wingsOn) (picture.left - backdrop.left) to (picture.top - backdrop.top) else (0 to 0)
     val dsTouchOverGame: Float get() {
         val a = ds ?: return 0f
         val t = a.touch ?: return 0f
@@ -51,8 +59,10 @@ class GameViewportView(context: Context, private val game: View, private val bar
         if (g.height <= 0 || t.left >= g.right || t.right <= g.left || t.top >= g.bottom || t.bottom <= g.top) return 0f
         return ((g.bottom - t.top + dsTouchFrame * 3).toFloat() / g.height).coerceIn(0f, 1f)
     }
-    fun overlayBounds() = Rect(if (ds != null) backdrop else picture)
-    val hudTop get() = if (ds != null) backdrop.top + barHeight else picture.top
+    /** The game is in [wings]' box now (the HUD draws its wings round it). */
+    val wingsPlaced get() = wingsOn
+    fun overlayBounds() = Rect(if (ds != null || wingsOn) backdrop else picture)
+    val hudTop get() = if (ds != null) backdrop.top + barHeight else if (wingsOn) backdrop.top else picture.top
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -82,6 +92,9 @@ class GameViewportView(context: Context, private val game: View, private val bar
         }
         ds = arranger?.invoke(aw, (ah - barHeight).coerceAtLeast(0))
         val a = ds
+        // WINGS: never with a DS layout or a skin (their own placing), nor upright (the companion is under the game).
+        val wingBox = if (a == null && skin == null && !topAligned) wings?.invoke(aw, ah) else null
+        wingsOn = wingBox != null
         when {
             a != null -> {
                 backdrop.set(originX, originY, originX + aw, originY + ah)
@@ -89,6 +102,11 @@ class GameViewportView(context: Context, private val game: View, private val bar
                 barRect.set(picture.left, picture.top - barHeight, picture.right, picture.top)
                 dsBackdrop?.takeIf { it.visibility != GONE }?.measure(exact(aw), exact(ah))
                 a.touch?.let { t -> dsTouch?.takeIf { it.visibility != GONE }?.measure(exact(t.width + dsTouchFrame * 2), exact(t.height + dsTouchFrame * 2)) }
+            }
+            wingBox != null -> {
+                backdrop.set(originX, originY, originX + aw, originY + ah)
+                picture.set(originX + wingBox.left, originY + wingBox.top, originX + wingBox.right, originY + wingBox.bottom)
+                barRect.set(picture.left, picture.top - barHeight, picture.right, picture.top)
             }
             skin != null && skin.width > 0 && skin.height > 0 -> {
                 picture.set(skin.left.toInt(), skin.top.toInt() + barHeight, skin.right.toInt(), skin.bottom.toInt())

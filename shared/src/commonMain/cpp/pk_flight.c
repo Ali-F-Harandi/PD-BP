@@ -36,8 +36,10 @@
 // struct PlayerAvatar
 #define FL_AVATAR_FLAGS 0x00u      // PLAYER_AVATAR_FLAG_*: ON_FOOT 1, MACH_BIKE 2, ACRO_BIKE 4, SURFING 8, UNDERWATER 0x10
 #define FL_AVATAR_OBJECT_ID 0x05u
+#define FL_FLAG_ON_FOOT 0x01u
 #define FL_FLAG_ON_FOOT_OR_BIKE 0x07u
-#define FL_FLAG_ON_WATER 0x18u
+#define FL_FLAG_SURFING 0x08u
+#define FL_FLAG_UNDERWATER 0x10u
 
 // struct Sprite (include/sprite.h): 0x44 bytes.
 #define FL_SPR_SIZE 0x44u
@@ -53,6 +55,8 @@
 #define FL_TURN_MAX 0.6108652     // ... and 35 at most (straight up or down from the side)
 #define FL_SPR_DATA 0x2Eu
 #define FL_SPR_RIDER (FL_SPR_DATA + 12u)   // the bird's data[6]: the rider's sprite id + 1 (0 = none), so a state brings it back
+#define FL_SPR_BLOB (FL_SPR_DATA + 14u)    // the bird's data[7]: the surf blob's sprite id + 1 while it comes for a surfing
+                                           // player (0 = none): gone, with the surfing, as they go up (flLeaveWater)
 #define FL_SPR_FLAGS 0x3Eu         // bit 0 inUse, bit 1 coordOffsetEnabled, bit 2 invisible
 #define FL_SPR_FLAGS2 0x3Fu        // bit 0 hFlip
 #define FL_MAX_SPRITES 64u
@@ -95,8 +99,9 @@ static int flLift;                // pixels over the ground
 static int flAnchorX, flAnchorY;    // the player's place on screen (the camera keeps it there)
 static int flFacing = FL_DIR_EAST;   // the last way flown
 static int flLastHorizontal = FL_DIR_EAST;
-static int flLandWanted;
+static int flLandWanted;          // 1: land here (a route's end); 2: the player asked (B, LAND), so under the shadow
 static int flLandX = -1, flLandY = -1;
+static int flLandWater;           // the landing tile is water: the player surfs off it (PK_FLIGHT_SET_TRANSITION)
 static int flStepParity;
 static uint8_t flRoute[4096];
 static int flRouteLen = -1, flRouteDone;
@@ -979,7 +984,66 @@ static void flHidePlayer(struct mCore* core, uint32_t obj, int hidden) {
 
 static void flMarkPlayer(struct mCore* core, uint32_t obj, int flying) {
     core->busWrite8(core, obj + FL_OBJ_LOCAL_ID, flying ? FL_LOCALID_CAMERA : FL_LOCALID_PLAYER);
+    // Down: the slot cleared, unless it holds the surf blob the landing on water made (flEnterWater) rather than the bird.
+    if (!flying && flBird >= 0 && core->busRead8(core, obj + FL_OBJ_EFFECT_SPRITE) != (uint8_t) flBird) return;
     core->busWrite8(core, obj + FL_OBJ_EFFECT_SPRITE, flying && flBird >= 0 ? (uint8_t) flBird : 0);
+}
+
+/** The game has the water words (pk_flight.h's PK_FLIGHT_SET_TRANSITION on): off the water and onto it. */
+static int flWaterOn(void) {
+    return flCfg[PK_FLIGHT_SET_TRANSITION] != 0;
+}
+
+/** The music as the game changes it for Surf: MUS_SURF faded in (where FireRed lets it: not on Victory Road), or the
+ * map's own back. */
+static void flSurfMusic(struct mCore* core, int surfing) {
+    if (!surfing) {
+        flCall(core, flCfg[PK_FLIGHT_MUSIC_DEFAULT], 0, 0, 0, 0, NULL);
+        return;
+    }
+    uint32_t song = flCfg[PK_FLIGHT_MUS_SURF], may = 1;
+    if (!song) return;
+    if (flCfg[PK_FLIGHT_MUSIC_CAN_OVERRIDE] && !flCall(core, flCfg[PK_FLIGHT_MUSIC_CAN_OVERRIDE], song, 0, 0, 0, &may)) return;
+    if (may & 0xFF) flCall(core, flCfg[PK_FLIGHT_MUSIC_CHANGE_TO], song, 0, 0, 0, NULL);
+}
+
+/** Off the water as the flight takes a surfing player up (hidden, so none of it shows): on foot the game's way
+ * (SetPlayerAvatarTransitionFlags(ON_FOOT): their own sprite, the flag), the map's music, and the surf blob gone (its id
+ * in the bird's data[7] since take-off: the player's fieldEffectSpriteId holds the bird by now). 0 when the game's code
+ * couldn't be called this frame (try again: each step is the same done twice). */
+static int flLeaveWater(struct mCore* core, uint32_t obj) {
+    if (flBird < 0) return 1;
+    uint32_t bird = flSpriteAddr(flBird);
+    int blob = (int) core->busRead16(core, bird + FL_SPR_BLOB) - 1;
+    if (blob < 0) return 1;
+    if (!flCall(core, flCfg[PK_FLIGHT_SET_TRANSITION], FL_FLAG_ON_FOOT, 0, 0, 0, NULL)) return 0;
+    flSurfMusic(core, 0);
+    if (blob < (int) FL_MAX_SPRITES && blob != flBird && (core->busRead8(core, flSpriteAddr(blob) + FL_SPR_FLAGS) & 1) &&
+        !flCall(core, flCfg[PK_FLIGHT_DESTROY_SPRITE], flSpriteAddr(blob), 0, 0, 0, NULL))
+        return 0;
+    core->busWrite16(core, bird + FL_SPR_BLOB, 0);
+    // The blob bobbed the player's sprite (its y2): level again.
+    core->busWrite16(core, flSpriteAddr(core->busRead8(core, obj + FL_OBJ_SPRITE_ID)) + FL_SPR_Y2, 0);
+    return 1;
+}
+
+/** Down on water: surfing the game's way (SetPlayerAvatarTransitionFlags(SURFING): the surfing sprite, the flag, the
+ * blob under them as fieldEffectSpriteId, bobbing), with Surf's music. 0 when it couldn't be called this frame. */
+static int flEnterWater(struct mCore* core) {
+    if (!flCall(core, flCfg[PK_FLIGHT_SET_TRANSITION], FL_FLAG_SURFING, 0, 0, 0, NULL)) return 0;
+    flSurfMusic(core, 1);
+    return 1;
+}
+
+/** Whether the player may come down on water: Surf's badge and a Pokemon that knows it (PartyHasMonWithSurf, which NO
+ * HMS NEEDED's patch answers too), the A press on water's own two checks. -1 when the game's code couldn't be called. */
+static int flMaySurf(struct mCore* core) {
+    if (!flWaterOn()) return 0;
+    uint32_t r = 0;
+    if (!flCall(core, flCfg[PK_FLIGHT_FLAG_GET], flCfg[PK_FLIGHT_SURF_BADGE], 0, 0, 0, &r)) return -1;
+    if ((r & 0xFF) != 1) return 0;
+    if (!flCall(core, flCfg[PK_FLIGHT_PARTY_HAS_SURF], 0, 0, 0, 0, &r)) return -1;
+    return (r & 0xFF) == 1;
 }
 
 static int flMarked(struct mCore* core, uint32_t obj) {
@@ -1017,6 +1081,7 @@ void pk_flight_reset(void) {
     flPhase = flLift = 0;
     flLandWanted = 0;
     flLandX = flLandY = -1;
+    flLandWater = 0;
     flRouteLen = -1;
     flRouteDone = 0;
     flPose = FL_POSE_WEST;
@@ -1052,7 +1117,11 @@ int pk_flight_take_off(struct mCore* core) {
     if (!flOnField(core) || core->busRead8(core, flCfg[PK_FLIGHT_LOCK_BYTE]) || !flStepDone(core, obj) || flMarked(core, obj))
         return PK_FLIGHT_NOT_NOW;
     uint8_t flags = core->busRead8(core, flCfg[PK_FLIGHT_PLAYER_AVATAR] + FL_AVATAR_FLAGS);
-    if ((flags & FL_FLAG_ON_WATER) || !(flags & FL_FLAG_ON_FOOT_OR_BIKE)) return PK_FLIGHT_NOT_ON_FOOT;
+    // Surfing: up off the water where the game has the words for it (the blob goes as they rise: flLeaveWater).
+    int surfing = (flags & FL_FLAG_SURFING) != 0;
+    if ((flags & FL_FLAG_UNDERWATER) || (surfing && !flWaterOn()) || (!surfing && !(flags & FL_FLAG_ON_FOOT_OR_BIKE)))
+        return PK_FLIGHT_NOT_ON_FOOT;
+    uint8_t blob = surfing ? core->busRead8(core, obj + FL_OBJ_EFFECT_SPRITE) : 0xFF;
     uint32_t spriteId = FL_MAX_SPRITES;
     flPlayerOnScreen(core, obj, &flAnchorX, &flAnchorY);
     // The bird comes in from the top right, alone (the game's FLY: CreateFlyBirdSprite's priority and palette).
@@ -1071,6 +1140,7 @@ int pk_flight_take_off(struct mCore* core) {
     uint32_t spr = flSpriteAddr(flBird);
     // Heart and Soul's template has no callback (its FLY sets one after): SpriteCallbackDummy, where the record has it.
     if (flCfg[PK_FLIGHT_SPRITE_DUMMY]) core->busWrite32(core, spr + 0x1Cu, flCfg[PK_FLIGHT_SPRITE_DUMMY] | 1u);
+    core->busWrite16(core, spr + FL_SPR_BLOB, (uint16_t) (blob < FL_MAX_SPRITES ? blob + 1 : 0));
     uint16_t a2 = core->busRead16(core, spr + FL_SPR_ATTR2);
     // Palette 0 as the game's FLY has it, or where the hack's own FLY puts it (CFRU hooks CreateFlyBirdSprite there).
     uint32_t slot = 0;
@@ -1095,7 +1165,7 @@ int pk_flight_take_off(struct mCore* core) {
 }
 
 void pk_flight_land(void) {
-    if (flState == PK_FLIGHT_TAKING_OFF || flState == PK_FLIGHT_FLYING) flLandWanted = 1;
+    if (flState == PK_FLIGHT_TAKING_OFF || flState == PK_FLIGHT_FLYING) flLandWanted = 2;
 }
 
 int pk_flight_route(const uint8_t* dirs, int n) {
@@ -1113,9 +1183,9 @@ int pk_flight_route_done(void) {
 }
 
 /** Whether a player could stand on (x, y): the game's own collision, elevation and behaviour there (a whitelist:
- * ground, grass, sand... never water, a ledge, a door or a warp), inside this map, and nobody else on it. -1 when the
- * game's code couldn't be called this frame. */
-static int flLandable(struct mCore* core, int x, int y, uint32_t selfId) {
+ * ground, grass, sand... never a ledge, a door or a warp), inside this map, and nobody else on it. 1 ground, 2 still
+ * water when [maySurf] (PK_FLIGHT_WATER_OK), 0 neither; -1 when the game's code couldn't be called this frame. */
+static int flLandable(struct mCore* core, int x, int y, uint32_t selfId, int maySurf) {
     uint32_t vmap = flCfg[PK_FLIGHT_VMAP];
     int xs = (int) core->busRead32(core, vmap), ys = (int) core->busRead32(core, vmap + 4);
     if (x < FL_MAP_OFFSET || x >= xs - (FL_MAP_OFFSET + 1) || y < FL_MAP_OFFSET || y >= ys - FL_MAP_OFFSET) return 0;
@@ -1126,32 +1196,46 @@ static int flLandable(struct mCore* core, int x, int y, uint32_t selfId) {
     if ((r & 0xFF) == 15) return 0;
     if (!flCall(core, flCfg[PK_FLIGHT_BEHAVIOR_AT], (uint32_t) x, (uint32_t) y, 0, 0, &r)) return -1;
     uint32_t mb = r & 0xFF;
-    if (!(flCfg[PK_FLIGHT_LAND_OK + mb / 32] & (1u << (mb % 32)))) return 0;
+    int kind = (flCfg[PK_FLIGHT_LAND_OK + mb / 32] & (1u << (mb % 32))) ? 1
+             : maySurf && (flCfg[PK_FLIGHT_WATER_OK + mb / 32] & (1u << (mb % 32))) ? 2 : 0;
+    if (!kind) return 0;
     if (!flCall(core, flCfg[PK_FLIGHT_OBJECT_AT], (uint32_t) x, (uint32_t) y, 0, 0, &r)) return -1;
     r &= 0xFF;
-    return r >= FL_OBJECT_EVENTS_COUNT || r == selfId;
+    return r >= FL_OBJECT_EVENTS_COUNT || r == selfId ? kind : 0;
 }
 
-/** The nearest landable tile, ring by ring (the closest in a ring by straight-line distance). 1 found, 0 none,
- * -1 try again next frame. */
-static int flFindLanding(struct mCore* core, uint32_t obj) {
+/** Where to come down: straight down when a player can stand there (or surf, flMaySurf), else the nearest such tile,
+ * ring by ring (the closest in a ring by straight-line distance, ground before water at the same distance). 1 found,
+ * 0 none, -1 try again next frame. */
+static int flFindLanding(struct mCore* core, uint32_t obj, int underShadow) {
     int px = (int16_t) core->busRead16(core, obj + FL_OBJ_X), py = (int16_t) core->busRead16(core, obj + FL_OBJ_Y);
+    // The player asked: from the tile the shadow's centre is over, where they watched it (pk_flight_draw: FL_SHADOW_Y below
+    // the sprite's centre, whose tile's centre is 8 px down, and FL_SHADOW_DROP more at full height; EXPAND's glide moves the
+    // window and the shadow together). Two tiles south at full height.
+    if (underShadow) {
+        int lift = flLift < 0 ? 0 : flLift > FL_LIFT ? FL_LIFT : flLift;
+        py += (FL_SHADOW_Y + FL_SHADOW_DROP * lift / FL_LIFT) / 16;
+    }
     uint32_t selfId = core->busRead8(core, flCfg[PK_FLIGHT_PLAYER_AVATAR] + FL_AVATAR_OBJECT_ID);
+    int maySurf = flMaySurf(core);
+    if (maySurf < 0) return -1;
     for (int d = 0; d <= FL_LAND_RADIUS; d++) {
-        int best = -1, bx = 0, by = 0;
+        int best = -1, bx = 0, by = 0, water = 0;
         for (int dy = -d; dy <= d; dy++) {
             for (int dx = -d; dx <= d; dx++) {
                 if (dx != -d && dx != d && dy != -d && dy != d) continue;
-                int dist = dx * dx + dy * dy;
+                int dist = 2 * (dx * dx + dy * dy);
                 if (best >= 0 && dist >= best) continue;
-                int ok = flLandable(core, px + dx, py + dy, selfId);
+                int ok = flLandable(core, px + dx, py + dy, selfId, maySurf);
                 if (ok < 0) return -1;
-                if (ok) { best = dist; bx = px + dx; by = py + dy; }
+                if (ok == 2) dist++;
+                if (ok && (best < 0 || dist < best)) { best = dist; bx = px + dx; by = py + dy; water = ok == 2; }
             }
         }
         if (best >= 0) {
             flLandX = bx;
             flLandY = by;
+            flLandWater = water;
             return 1;
         }
     }
@@ -1213,7 +1297,7 @@ void pk_flight_tick(struct mCore* core) {
         return;
     }
     uint32_t keys = core->getKeys ? core->getKeys(core) : 0;
-    if ((keys & 0x2) && flState != PK_FLIGHT_DISMOUNT) flLandWanted = 1;   // B
+    if ((keys & 0x2) && flState != PK_FLIGHT_DISMOUNT) flLandWanted = 2;   // B
     if (flState != PK_FLIGHT_DISMOUNT) {
         flMend(core);
         flMendDraw(core);
@@ -1230,6 +1314,8 @@ void pk_flight_tick(struct mCore* core) {
             break;
         }
         if (flPhase == FL_SWOOP_FRAMES) {
+            // Off the water first: its new sprite takes its inanimate flag from the graphics, which flHidePlayer then sets.
+            if (!flLeaveWater(core, obj)) break;
             if (!flBirdLook(core, 1)) break;   // StartSpriteAnim not callable this frame: next
             flPlaySe(core, flCfg[PK_FLIGHT_SE_FLY]);
             flHidePlayer(core, obj, 1);
@@ -1255,7 +1341,7 @@ void pk_flight_tick(struct mCore* core) {
         flClearStep(core, obj);
         if (flLandWanted) {
             flRouteLen = -1;
-            int found = flFindLanding(core, obj);
+            int found = flFindLanding(core, obj, flLandWanted == 2);
             if (found < 0) break;
             flLandWanted = 0;
             if (!found) {
@@ -1308,6 +1394,13 @@ void pk_flight_tick(struct mCore* core) {
         }
         break;
     case PK_FLIGHT_LANDING:
+        {
+            // Coming down over the last two tiles, a step a frame: the shadow, which falls back under the bird as it comes
+            // down, stays about where it was when B was pressed instead of running on ahead and back.
+            int x = (int16_t) core->busRead16(core, obj + FL_OBJ_X), y = (int16_t) core->busRead16(core, obj + FL_OBJ_Y);
+            int left = abs(x - flLandX) + abs(y - flLandY);
+            if (left > 0 && left <= 2 && flLift > 0) flLift -= 1;
+        }
         flBirdOverPlayer(core);
         if (!flStepDone(core, obj)) break;
         flClearStep(core, obj);
@@ -1334,7 +1427,12 @@ void pk_flight_tick(struct mCore* core) {
             uint8_t old = core->busRead8(core, obj + FL_OBJ_ELEVATION);
             core->busWrite8(core, obj + FL_OBJ_ELEVATION, (uint8_t) (e ? (e | (e << 4)) : ((old & 0xF0) | 0)));
             if (!flBirdLook(core, 0)) break;   // Emerald's rider off the bird first (DestroySprite): next frame if not now
-            flUnposePlayer(core);
+            flUnposePlayer(core);   // before the surfing sprite: the walking sheet's anim back on the walking sheet
+            if (flLandWater) {
+                // Onto the water, surfing (still marked: a retry next frame finds the flight as it was).
+                if (!flEnterWater(core)) break;
+                flLandWater = 0;
+            }
             flHidePlayer(core, obj, 0);
             flMarkPlayer(core, obj, 0);
             flPlaySe(core, flCfg[PK_FLIGHT_SE_FLY]);

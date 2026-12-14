@@ -1177,6 +1177,76 @@ static void summary_learn(struct pd_canvas* c, const struct pd_summary_view* v, 
 
 // The summary (MonDetailScreen): two blocks side by side, INFO (the Pokémon: its picture, level, types, HP and EXP bars,
 // what it's weak to / resists) and MOVES (a cell per move: its type tag and name, PWR and PP) - or STATS / LEVEL-UP MOVES.
+static void summary_fact(struct pd_canvas* c, int x, int y, int w, const char* label, const char* value) {
+    pd_text(c, x, y, pd_tr(label), PD_MUTED, PD_MUTED_SHADOW);
+    pd_text_right(c, x + w, y, value, PD_VALUE, PD_VALUE_SHADOW);
+}
+
+static const char* summary_move_category(int category) {
+    return category == PD_MOVE_PHYSICAL ? pd_tr("PHYSICAL")
+        : category == PD_MOVE_SPECIAL ? pd_tr("SPECIAL")
+        : category == PD_MOVE_STATUS ? pd_tr("STATUS") : NULL;
+}
+
+// The move page (MoveDetailPage.kt): a move tapped in the summary - its type and category, PWR / ACCURACY / PP / PRIORITY,
+// then what it hits for double, half and nothing.
+static void summary_move_detail(struct pd_canvas* c, const struct pd_summary_view* v, int x, int w, int bottom) {
+    const struct pd_summary_move* move = &v->moves[v->moveDetail - 1];
+    pd_text_fit(c, x, 12, w, move->name, PD_LABEL, PD_LABEL_SHADOW);
+    int y = 30, chipX = x;
+    if (*pd_type_name(v->game, move->type)) chipX += ui_type_badge_for(c, chipX, y, v->game, move->type) + 4;
+    const char* category = summary_move_category(move->category);
+    if (category) pd_text(c, chipX, y + 1, category, PD_VALUE, PD_VALUE_SHADOW);
+    y += 19;
+    char value[20];
+    if (move->power == 1) snprintf(value, sizeof value, "%s", pd_tr("VAR"));
+    else if (move->power > 1) snprintf(value, sizeof value, "%d", move->power);
+    else snprintf(value, sizeof value, "-");
+    summary_fact(c, x, y, w, "POWER", value);
+    y += 14;
+    if (move->accuracy > 0) snprintf(value, sizeof value, "%d", move->accuracy);
+    else snprintf(value, sizeof value, "-");
+    summary_fact(c, x, y, w, "ACCURACY", value);
+    y += 14;
+    if (move->maxPp > 0) snprintf(value, sizeof value, "%d/%d", move->pp, move->maxPp);
+    else snprintf(value, sizeof value, "%d", move->pp);
+    summary_fact(c, x, y, w, "PP", value);
+    if (move->priority) {
+        y += 14;
+        snprintf(value, sizeof value, "%+d", move->priority);
+        summary_fact(c, x, y, w, "PRIORITY", value);
+    }
+    if (move->power <= 0 || move->type < 0) return;
+    static const char* const headings[] = {"SUPER EFFECTIVE ON", "NOT VERY EFFECTIVE ON", "NO EFFECT ON"};
+    y += 8; // the facts and the first heading get a gap of their own
+    for (int group = 0; group < 3; group++) {
+        bool any = false;
+        for (int type = 0; type < 32 && !any; type++) {
+            if (!*pd_type_name(v->game, type)) continue;
+            const int pct = pd_type_multiplier_pct(v->game, move->type, type, -1);
+            any = group == 0 ? pct > 100 : group == 1 ? pct > 0 && pct < 100 : pct == 0;
+        }
+        if (!any) continue;
+        y += 12;
+        if (y + 26 > bottom) return; // the heading and at least one tag
+        pd_text(c, x, y, pd_tr(headings[group]), PD_MUTED, PD_MUTED_SHADOW);
+        y += 14;
+        int cx = x;
+        for (int type = 0; type < 32; type++) {
+            const char* label = pd_type_name(v->game, type);
+            if (!*label) continue;
+            const int pct = pd_type_multiplier_pct(v->game, move->type, type, -1);
+            if (!(group == 0 ? pct > 100 : group == 1 ? pct > 0 && pct < 100 : pct == 0)) continue;
+            const int tag = ui_matchup_tag(NULL, 0, 0, v->game, type, pct);
+            if (cx + tag > x + w) { cx = x; y += 14; }
+            if (y + 12 > bottom) return;
+            ui_matchup_tag(c, cx, y, v->game, type, pct);
+            cx += tag + 3;
+        }
+        y += 14;
+    }
+}
+
 void pd_ui_summary_page(struct pd_canvas* c, const struct pd_summary_view* v, enum pd_summary_page page) {
     const int W = c->w - 8, H = c->h - 32, lw = W * 48 / 100, gap = 3;
     const int f = summary_block(c, 4, SUMMARY_TOP, lw, H, "INFO");
@@ -1270,6 +1340,11 @@ void pd_ui_summary_page(struct pd_canvas* c, const struct pd_summary_view* v, en
         summary_learn(c, v, rx, rw, bottom);
         return;
     }
+    const int detail = v->moveDetail - 1;
+    if (detail >= 0 && detail < PD_NUM_MOVES && v->moves[detail].name) {
+        summary_move_detail(c, v, rx, rw, c->h - 32);
+        return;
+    }
     // A cell per move, banded: its type tag and name, then PWR and PP at the right, the numbers in red.
     const int cellX = rx0 + f, cellW = rw0 - 2 * f, cellsH = SUMMARY_TOP + H - f - rtop, cell = cellsH / PD_NUM_MOVES;
     for (int i = 0; i < PD_NUM_MOVES; i++) {
@@ -1282,6 +1357,9 @@ void pd_ui_summary_page(struct pd_canvas* c, const struct pd_summary_view* v, en
         }
         const struct pd_summary_move* move = &v->moves[i];
         if (!move->name) continue;
+        // The D-pad's place in the list and a tap: the move page.
+        if (v->ui && v->moveRow == i) pd_fill(c, cellX + 1, top + (i ? 1 : 0), cellW - 2, h - (i ? 1 : 0), PD_ROW_SELECTED);
+        if (v->ui) ui_add_hit(v->ui, cellX, top, cellW, h, HIT_SUMMARY_MOVE + i);
         const int ty = top + (h - 31) / 2;
         int nx = rx;
         if (*pd_type_name(v->game, move->type)) nx += ui_type_badge_for(c, rx, ty + 1, v->game, move->type) + 4;
@@ -1311,13 +1389,14 @@ void pd_ui_summary_footer(struct pd_ui* ui, struct pd_canvas* c, const struct pd
     int first = 0, end = v->count < PD_PARTY_SIZE ? v->count : PD_PARTY_SIZE;
     int start = 5 + 2 * bw, step = 19, back = 62;
     int primary = bw, secondary = bw - 7, sx = 7 + bw;
+    const int extraW = v->extra ? pd_text_width(v->extra) + 10 : 0;
     if (v->handheldControls) {
         primary = v->primary ? pd_text_width(v->primary) + 10 : 0;
         secondary = v->secondary ? pd_text_width(v->secondary) + 10 : 0;
         back = pd_text_width(pd_tr("B BACK")) + 10;
         sx = 4 + primary + (primary ? 3 : 0);
         start = sx + secondary + 3;
-        const int room = c->w - back - 8 - start;
+        const int room = c->w - back - 8 - (extraW ? extraW + 3 : 0) - start;
         const bool arrows = end > 1 && room >= end * 18 + 12;
         const int strip = room - (arrows ? 12 : 0);
         const int shown = strip / 18 < end ? strip / 18 : end;
@@ -1335,6 +1414,7 @@ void pd_ui_summary_footer(struct pd_ui* ui, struct pd_canvas* c, const struct pd
             }
         } else end = 0;
     }
+    const int extraX = c->w - back - 4 - extraW - (extraW ? 3 : 0);
     if (v->primary) summary_control(ui, c, 4, y, primary, v->primary, HIT_SUMMARY_STATS);
     if (v->secondary) summary_control(ui, c, sx, y, secondary, v->secondary, v->secondaryLearn ? HIT_SUMMARY_LEARN : HIT_SUMMARY_INFO);
     for (int i = first; i < end; i++) {
@@ -1347,6 +1427,7 @@ void pd_ui_summary_footer(struct pd_ui* ui, struct pd_canvas* c, const struct pd
         if (i == v->selected) pd_fill(c, x + 2, y + 18, 14, 2, PD_VALUE);
         if (ui) ui_add_hit(ui, x, y + 2, 18, 19, HIT_SUMMARY_MON + i);
     }
+    if (v->extra) summary_control(ui, c, extraX, y, extraW, v->extra, v->extraHit);
     summary_control(ui, c, c->w - back - 4, y, back, "B BACK", HIT_BACK);
     if (ui) ui->startId = stats ? HIT_SUMMARY_STATS : HIT_SUMMARY_MON + v->selected;
 }
@@ -1441,7 +1522,7 @@ static void native_summary_view(struct pd_ui* ui, struct pd_canvas* c, const str
         .selected = ui->summarySlot, .count = s->partyCount,
         .level = m->level, .hp = m->hp, .maxHp = m->maxHp, .status = m->status,
         .experience = m->experience, .expPercent = -1, .hasExperience = m->hasExperience,
-        .egg = party_egg(ui, m),
+        .egg = party_egg(ui, m), .ui = ui, .moveDetail = ui->summaryMove + 1, .moveRow = ui->summaryMoveRow,
     };
     pd_species_type_pair(g, m->species, &view.type1, &view.type2);
     struct pd_exp exp;
@@ -1454,8 +1535,10 @@ static void native_summary_view(struct pd_ui* ui, struct pd_canvas* c, const str
     for (int i = 0; i < PD_NUM_MOVES; i++)
         if (m->moves[i])
             view.moves[i] = (struct pd_summary_move){
-                pd_move_name(g, m->moves[i], moveNames[i], sizeof moveNames[i]),
-                pd_move_type(g, m->moves[i]), pd_move_power(g, m->moves[i]), m->pp[i],
+                .name = pd_move_name(g, m->moves[i], moveNames[i], sizeof moveNames[i]),
+                .type = pd_move_type(g, m->moves[i]), .power = pd_move_power(g, m->moves[i]), .pp = m->pp[i],
+                .accuracy = pd_move_accuracy(g, m->moves[i]), .priority = pd_move_priority(g, m->moves[i]),
+                .category = pd_move_category(g, m->moves[i]), .maxPp = pd_move_max_pp(g, m->moves[i]),
             };
     if (ui->summaryInfo && !view.egg) {
         pd_title_box(c, 4, 4, c->w - 8, c->h - 32, PD_TITLE_FILL);

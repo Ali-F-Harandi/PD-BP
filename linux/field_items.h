@@ -42,6 +42,12 @@ int bag_bike(const struct pd_snapshot *snap);
  * holdEffectParam), RemoveBagItem. [steps] gets its steps. Between frames, when pk_call_safe says so. */
 enum item_result repel_use(struct mCore *core, const struct pd_config *cfg, const uint8_t *rom, size_t len,
                            int item, bool busy, bool battle, int *steps);
+/* The Repel kind a fresh count of [steps] came from: the smallest of the config's kinds whose own steps cover it (0 = none). */
+int repel_kind_for_steps(const struct pd_config *cfg, const uint8_t *rom, size_t len, int steps);
+/* AUTO REFILL (the app's RepelRefill.kt): puts one more [item] on top of the 1..20 steps left, past the game's own
+ * "still working" check. [steps] gets the added steps. Same gate and calls as repel_use. */
+enum item_result repel_refill(struct mCore *core, const struct pd_config *cfg, const uint8_t *rom, size_t len,
+                              int item, bool busy, bool battle, int *steps);
 /* The game's own PC, as a PC's script opens it: lockall; special ShowPokemonStorageSystemPC; waitstate;
  * releaseall; end - written to the config's script address and run by ScriptContext_SetupScript. */
 enum item_result pc_open(struct mCore *core, const struct pd_config *cfg, const uint8_t *rom, size_t len, bool busy,

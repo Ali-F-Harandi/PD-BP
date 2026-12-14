@@ -1,5 +1,6 @@
 package com.pokedaisy.app
 
+import com.pokedaisy.app.companion.data.Crc32
 import com.pokedaisy.app.companion.data.romCrc32
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -110,5 +111,111 @@ object RomPatchFiles {
         }
         progress(1f)
         return Result(out, existed = false)
+    }
+
+    /** A DS hack's xdelta patch runs to tens of MB; past this it isn't one. */
+    const val XDELTA_MAX_BYTES = 512L shl 20
+    private const val XDELTA_PROBE_WINDOWS = 4
+
+    /** What [findXdeltaBase] found: the ROM every block rebuilds from, or the closest one and how far off it is. */
+    class XdeltaMatch<T>(val base: T?, val closest: T?, val closestBad: Int)
+
+    /**
+     * The ROM [patch] was made from, among [candidates]. Each candidate that's big enough (and has a readable file path
+     * from [pathOf]) is tried: a few windows first, then all of them for the ones that look right, the patch's own name
+     * for its base first. A patch without checksums can't prove anything: null.
+     */
+    fun <T> findXdeltaBase(
+        patch: XdeltaPatch,
+        candidates: List<T>,
+        pathOf: (T) -> Path?,
+        nameWithoutExtOf: (T) -> String,
+        sizeOf: (T) -> Long,
+        secondary: () -> XdeltaPatch.Secondary? = { null },
+        onProgress: (Float) -> Unit = {},
+    ): XdeltaMatch<T> {
+        if (!patch.checked) return XdeltaMatch(null, null, 0)
+        val wanted = patch.sourceName?.substringBeforeLast('.')?.lowercase()
+        val sized = candidates
+            .mapNotNull { candidate ->
+                val path = pathOf(candidate) ?: return@mapNotNull null
+                val size = runCatching { sizeOf(candidate) }.getOrDefault(-1L)
+                if (size < patch.sourceExtent) null else candidate to path
+            }
+            .sortedBy { (candidate, _) -> nameWithoutExtOf(candidate).lowercase() != wanted }
+        val probe = minOf(XDELTA_PROBE_WINDOWS, patch.windows.size)
+        var closest: T? = null
+        var closestBad = Int.MAX_VALUE
+        sized.forEachIndexed { index, (candidate, romPath) ->
+            val from = index.toFloat() / sized.size
+            val quick = runCatching {
+                val sec = secondary()
+                try {
+                    patch.verify(romPath, probe, sec).size
+                } finally {
+                    (sec as? AutoCloseable)?.close()
+                }
+            }.getOrDefault(probe)
+            if (quick * 2 <= probe) {
+                val bad = runCatching {
+                    val sec = secondary()
+                    try {
+                        patch.verify(romPath, secondary = sec) { onProgress(from + it / sized.size) }.size
+                    } finally {
+                        (sec as? AutoCloseable)?.close()
+                    }
+                }.getOrDefault(patch.windows.size)
+                if (bad == 0) return XdeltaMatch(candidate, null, 0)
+                if (bad < closestBad) { closest = candidate; closestBad = bad }
+            }
+            onProgress((index + 1f) / sized.size)
+        }
+        return XdeltaMatch(null, closest, if (closest == null) 0 else closestBad)
+    }
+
+    /**
+     * [patch] applied to [base], written to [dir] as [name] like [apply]: a `.part` file first, every block checked as
+     * it's written, the same ROM already there kept. Throws [XdeltaPatch.Error] or an IO error with nothing left.
+     */
+    fun applyXdelta(
+        patch: XdeltaPatch,
+        base: Path,
+        dir: Path,
+        name: String,
+        secondary: XdeltaPatch.Secondary? = null,
+        onProgress: (Float) -> Unit = {},
+    ): Result {
+        val files = FileSystem.SYSTEM
+        files.createDirectories(dir)
+        val temporary = dir / ".$name.part"
+        try {
+            val crc = Crc32()
+            files.sink(temporary).buffer().use { out ->
+                patch.apply(base, secondary, onProgress = { onProgress(it * 0.98f) }) { chunk ->
+                    crc.update(chunk)
+                    out.write(chunk)
+                }
+            }
+            val writtenSize = files.metadata(temporary).size ?: -1L
+            return synchronized(outputLock) {
+                val stem = name.substringBeforeLast('.')
+                val extension = name.substringAfterLast('.')
+                var out = dir / name
+                var next = 2
+                while (files.exists(out)) {
+                    if (files.metadataOrNull(out)?.size == writtenSize && runCatching { romCrc32(out) }.getOrNull() == crc.value) {
+                        onProgress(1f)
+                        return@synchronized Result(out, existed = true)
+                    }
+                    out = dir / "$stem (${next++}).$extension"
+                }
+                files.atomicMove(temporary, out)
+                onProgress(1f)
+                Result(out, existed = false)
+            }
+        } finally {
+            (secondary as? AutoCloseable)?.close()
+            runCatching { files.delete(temporary) }
+        }
     }
 }

@@ -40,7 +40,7 @@ O PokeDaisy também roda no Nintendo 3DS, como app homebrew: seu jogo roda na te
 ## Passo 3: adicione seus jogos e saves
 
 1. Na raiz do cartão, crie uma pasta `pokedaisy` e, dentro dela, uma pasta `roms`: `sdmc:/pokedaisy/roms/`. (O PokeDaisy cria as duas na primeira vez que abre, se preferir abrir uma vez antes.)
-2. Copie seus jogos para `roms`. Coloque direto na pasta, não em subpastas, e descompacte antes: no 3DS, o PokeDaisy só lê arquivos `.gba`, `.gb` e `.gbc` soltos.
+2. Copie seus jogos para `roms`. Coloque direto na pasta, não em subpastas, e descompacte antes: no 3DS, o PokeDaisy só lê arquivos `.gba`, `.gb` e `.gbc` soltos. Jogos de DS vão em outro lugar: veja a seção sobre jogos de DS mais abaixo.
 3. Vai trazer um save de outro emulador? Coloque em `roms` ao lado do jogo, com o mesmo nome e `.sav` no final: `Pokemon Emerald.gba` lê `Pokemon Emerald.sav`. Um save do RetroArch termina em `.srm`: renomeie para `.sav`. Guarde também uma cópia do save no computador, por garantia.
 
 Sem save, o jogo começa do zero e o PokeDaisy cria o `.sav` na mesma pasta na primeira vez que você salvar no jogo.
@@ -71,7 +71,7 @@ Se a biblioteca disser **No games yet**, confira se os jogos estão direto em `s
 | Botão | O que faz |
 | --- | --- |
 | **A** | Joga o jogo sob o cursor |
-| **L** / **R** | Troca as visões da biblioteca: `ALL`, `RECENT`, `GBA`, `GB`, `HACKS` |
+| **L** / **R** | Troca as visões da biblioteca: `ALL`, `RECENT`, `GBA`, `GB`, `HACKS`, `DS` |
 | **SELECT** | A próxima página: jogos, `SAVE EDITOR`, `TRADE SAVES`, `SETTINGS` |
 | **START** | Fecha o PokeDaisy e volta ao Homebrew Launcher |
 
@@ -94,7 +94,26 @@ Os menus existem em inglês, francês, alemão, italiano, espanhol e português.
 
 ## Quais jogos funcionam
 
-Qualquer jogo de Game Boy, Game Boy Color ou Game Boy Advance roda. O companheiro lê os jogos que o PokeDaisy conhece no Android: FireRed, LeafGreen, Ruby, Sapphire e Emerald, Red, Blue, Yellow, Gold, Silver e Crystal, e muitos hacks de ROM ([Jogos compatíveis](https://pokedaisy.com/docs/supported-games/) tem a lista). Jogos de DS não rodam na versão para 3DS.
+Qualquer jogo de Game Boy, Game Boy Color ou Game Boy Advance roda. O companheiro lê os jogos que o PokeDaisy conhece no Android: FireRed, LeafGreen, Ruby, Sapphire e Emerald, Red, Blue, Yellow, Gold, Silver e Crystal, e muitos hacks de ROM ([Jogos compatíveis](https://pokedaisy.com/docs/supported-games/) tem a lista). Jogos de DS não rodam dentro do PokeDaisy, mas alguns aparecem na biblioteca e abrem por outro app: veja a seção sobre jogos de DS mais abaixo.
+
+## Jogos de DS
+
+Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 e White 2 aparecem na biblioteca em `DS`, com uma página própria. A página lê jogos em inglês, francês, alemão, italiano e espanhol; um jogo japonês ou coreano também aparece e `PLAY` abre ele, mas a página dele não consegue ler o save. O PokeDaisy não roda jogos de DS por conta própria: `PLAY` passa o jogo para o TWiLight Menu++, que já precisa estar instalado no seu 3DS, e o jogo abre na hora, sem menu no meio.
+
+1. Instale o TWiLight Menu++, se ainda não tiver. [O guia dele](https://wiki.ds-homebrew.com/twilightmenu/) cobre todos os consoles.
+2. Copie o arquivo `.nds` do jogo para `sdmc:/roms/nds/`, a pasta onde o TWiLight Menu++ procura. Ele aparece na biblioteca do PokeDaisy na próxima vez que ela abrir.
+3. Selecione o jogo e aperte **A**. A página abre com quatro abas (**SELECT** ou as abas da tela de toque trocam de uma para outra):
+
+| Aba | O que mostra |
+| --- | --- |
+| `PLAY` | O jogo, seu treinador e um botão `PLAY` que abre o jogo no TWiLight Menu++ |
+| `PARTY` | Sua equipe: ícones, níveis, saúde, itens segurados. **A** abre os golpes de um Pokémon |
+| `TRAINER` | Seu nome, seu ID, seu dinheiro, seu tempo de jogo e suas insígnias |
+| `BOXES` | Todas as caixas do PC. **L** e **R** trocam de caixa, **A** abre um Pokémon |
+
+A página lê o save do jogo do jeito que estava na última vez que você salvou no jogo, então um Pokémon capturado depois não aparece até você salvar. É o save que o TWiLight Menu++ guarda: um `.sav` com o nome do jogo, em uma pasta `saves` ao lado do jogo (ou logo ao lado). O PokeDaisy só lê e nunca muda o save. Nomes, golpes, itens e ícones vêm do seu próprio arquivo do jogo, e o nível de um Pokémon na caixa é calculado pela experiência dele.
+
+Sem save, a página avisa, e `PLAY` ainda abre o jogo. Para abrir o jogo, o PokeDaisy configura o TWiLight Menu++ para abrir esse jogo sozinho e coloca de volta cada configuração que mudou na próxima vez que o PokeDaisy abrir. Antes da primeira mudança, ele guarda uma cópia das configurações do TWiLight Menu++ do jeito que estavam: `settings.ini.pokedaisy-backup`, em `sdmc:/_nds/TWiLightMenu/`. Se o jogo não abrir, a tela de cima diz o motivo, quase sempre que o TWiLight Menu++ não está instalado. Volte ao PokeDaisy do jeito que você abriu, pelo menu HOME ou pelo Homebrew Launcher.
 
 ## Onde fica cada coisa no cartão SD
 
@@ -103,6 +122,8 @@ Qualquer jogo de Game Boy, Game Boy Color ou Game Boy Advance roda. O companheir
 | `sdmc:/3ds/pokedaisy.3dsx` | O app |
 | `sdmc:/3ds/dspfirm.cdc` | O firmware de áudio (passo 4) |
 | `sdmc:/pokedaisy/roms/` | Seus jogos, e o `.sav` de cada um ao lado |
+| `sdmc:/roms/nds/` | Seus jogos de DS (e os saves deles, em `saves`), para o TWiLight Menu++ |
+| `sdmc:/_nds/TWiLightMenu/settings.ini.pokedaisy-backup` | As configurações do TWiLight Menu++ do jeito que estavam antes do primeiro jogo de DS aberto pelo PokeDaisy |
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | Uma cópia de cada save antes de cada início, os 10 mais novos por jogo |
 | `sdmc:/pokedaisy/states/` | Os estados salvos |
 | `sdmc:/pokedaisy/cheats/` | Os cheats, um arquivo por jogo |

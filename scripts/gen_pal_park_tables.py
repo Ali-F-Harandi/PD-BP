@@ -97,6 +97,21 @@ def main():
     pokemon = read("src/main_menu/gba_pokemon.c")
     new_abilities = [species[n] for n in re.findall(r"SPECIES_\w+", array_body(pokemon, "sSpeciesWithNewAbilities[] ="))]
 
+    # Gen 4's growth rates and base PP, for the C side's Pal Park / Poke Transfer without a cart open (a met level from EXP,
+    # full PP): res/pokemon/*/data.json's exp_rate (exp_rates.txt's order is the personal data's byte) and res/moves' pp.
+    rates = ids_file("exp_rates.txt")
+    growth = [0] * 494
+    for name, sid in species.items():
+        if 1 <= sid <= 493:
+            data = json.load(open(decomp("pokeplatinum", "res/pokemon", name[8:].lower(), "data.json"), encoding="utf-8"))
+            growth[sid] = rates[data["exp_rate"]]
+    move_pp = [0] * 468
+    for name, mid in moves.items():
+        if 1 <= mid <= 467:
+            move_pp[mid] = json.load(open(decomp("pokeplatinum", "res/moves", name[5:].lower(), "data.json"), encoding="utf-8"))["pp"]
+    if growth[387] != rates["EXP_RATE_MEDIUM_SLOW"] or move_pp[1] != 35 or move_pp[467] != 5:
+        sys.exit("growth / PP tables don't start where they should")
+
     chars = enum_values(read("include/constants/charcode.h"), "CharCode")
     conv = read("src/main_menu/gba_convert_string.c")
     pairs = re.findall(r"\{\s*(CHAR_\w+)\s*,\s*(CHAR_\w+)\s*\}", array_body(conv, "sGBACharToDSChars[][2] ="))
@@ -132,6 +147,16 @@ def main():
         "/** sSpeciesWithNewAbilities: species that got a second ability in Gen 4 arrive with their first. */",
         "internal val palParkNewAbilitySpecies: Set<Int> = setOf(",
         *rows(new_abilities),
+        ")",
+        "",
+        "/** Each Gen 4 species' growth rate (the personal data's byte: 0 medium fast .. 5 slow), by species id 0..493. */",
+        "internal val gen4GrowthRates = intArrayOf(",
+        *rows(growth),
+        ")",
+        "",
+        "/** Each Gen 4 move's base PP, by move id 0..467. */",
+        "internal val gen4MovePp = intArrayOf(",
+        *rows(move_pp),
         ")",
         "",
         "/** sGBACharToDSChars: a GBA text byte's DS character code, for Japanese text and for every other language. */",

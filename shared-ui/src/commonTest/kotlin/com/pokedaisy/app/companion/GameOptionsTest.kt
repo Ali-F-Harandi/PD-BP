@@ -247,6 +247,36 @@ class GameOptionsTest {
         } finally { options.close() }
     }
 
+    @Test fun aDsGamesLevelCapGoesToItsNativeSideNotTheRom() = runBlocking {
+        val queue = Channel<Runnable>(Channel.UNLIMITED)
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) { check(queue.trySend(block).isSuccess) }
+        }
+        val core = Core()
+        val options = GameOptions(core, { true }, dispatcher,
+            capLookup = { LevelCap.Cap(24, "boss") }, bossesLookup = { true })
+        try {
+            assertEquals(null, LevelCap.dsFind("CPUE", 1, dsperate = true, hack = false))
+            assertEquals(null, LevelCap.dsFind("CPUE", 1, dsperate = false, hack = true))
+            assertEquals(null, LevelCap.dsFind("CPUE", 0, dsperate = false, hack = false))
+            val ds = LevelCap.dsFind("IPKE", 0, dsperate = false, hack = false)!!
+            options.setLevelCapFound(ds)
+            assertSame(ds, options.discovery.cap)
+            options.setLevelCapEnabled(true)
+            options.observe(SnapshotView(connected = true))
+            withTimeout(10_000) { queue.receive() }.run()
+            assertTrue(options.levelCapSupported)
+            assertEquals(24, options.dsLevelCap)
+            // Nothing written into the ROM: the battle's code is patched natively.
+            options.tick(); assertTrue(core.active.isEmpty())
+            options.setLevelCapEnabled(false); assertEquals(0, options.dsLevelCap)
+            // A GBA game's cap never reaches the native DS call.
+            options.setLevelCapEnabled(true)
+            options.setLevelCap(LevelCap.Found(listOf(LevelCap.Site(0x08005000, ByteArray(4), true))), 24)
+            assertEquals(0, options.dsLevelCap)
+        } finally { options.close() }
+    }
+
     @Test fun retiredOptionsCannotClearTheCurrentGamesHmPolicy() {
         val old = GameOptions(Core(), { true }); old.close()
         val current = GameOptions(Core(), { true })
@@ -257,6 +287,46 @@ class GameOptionsTest {
             assertTrue(HmFree.active)
         } finally { current.close() }
         assertFalse(HmFree.active)
+    }
+
+    @Test fun aGameWithoutASwitchHasItsWildGatePatchedOnlyWhileOff() {
+        val core = Core()
+        val options = GameOptions(core, { true })
+        val old = activeNativeConfig
+        try {
+            assertFalse(options.wildGateFound)
+            // The gate comes from the running game's config, with a sample read through it.
+            activeNativeConfig = NATIVE_MONOMYTH_V1_1
+            options.observe(SnapshotView(connected = true))
+            assertTrue(options.wildGateFound)
+            assertFalse(options.tick()!!.wild); assertTrue(core.active.isEmpty())   // ON: the game's own code
+            assertFalse(options.dirty)
+            options.wildEncounters = 0
+            assertTrue(options.dirty)
+            assertTrue(options.tick()!!.wild); assertEquals(setOf(NATIVE_MONOMYTH_V1_1.wildGate), core.active)
+            assertNull(options.tick())
+            options.wildEncounters = 100
+            assertFalse(options.tick()!!.wild); assertTrue(core.active.isEmpty())
+            // Another game's sample with no gate: nothing left to patch.
+            activeNativeConfig = NATIVE_EMERALD
+            options.observe(SnapshotView(connected = true)); options.wildEncounters = 0
+            assertFalse(options.wildGateFound); assertFalse(options.dirty)
+        } finally { activeNativeConfig = old; options.close() }
+    }
+
+    @Test fun aWildGateTheRomRefusesGoesNotAvailableAndIsNotRetried() {
+        var tries = 0
+        val refusing = object : RomOptionPatcher {
+            override fun unpatch() {}
+            override fun patch(expectAt: Long, expect: ByteArray, at: Long, value: ByteArray): Boolean { tries++; return false }
+        }
+        val options = GameOptions(refusing, { true })
+        try {
+            options.useWildGate(0x080B41ECL); options.wildEncounters = 0
+            assertFalse(options.tick()!!.wild)
+            assertFalse(options.wildGateFound); assertFalse(options.dirty); assertNull(options.tick())
+            assertEquals(1, tries)
+        } finally { options.close() }
     }
 
 }

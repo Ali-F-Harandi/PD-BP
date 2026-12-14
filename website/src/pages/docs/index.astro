@@ -21,7 +21,7 @@ const jsonLd = [{
   },
 }];
 ---
-<DocsLayout title="PokeDaisy docs: how everything works" description="The PokeDaisy manual: setting up, the companion's tabs, fast-forward, controls, screens and shaders, save states, achievements and troubleshooting." docs={docs} jsonLd={jsonLd} search={false}>
+<DocsLayout title="How PokeDaisy works · PokeDaisy docs" description="The PokeDaisy manual: setting up, the companion's tabs, fast-forward, controls, screens and shaders, save states, achievements and troubleshooting." docs={docs} jsonLd={jsonLd} search={false}>
   <section class="doc f-card docs-front">
     <div class="docs-hero">
       <div>
@@ -58,7 +58,7 @@ const jsonLd = [{
   .docs-crew { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
   .docs-crew span { animation: bob 1.2s steps(2) infinite; animation-delay: calc(var(--i) * -0.24s); }
   .docs-group { margin-top: 40px; scroll-margin-top: 100px; }
-  .docs-group-title { font-size: var(--t-l); letter-spacing: 0.0625em; text-shadow: var(--bold); margin-bottom: 14px; }
+  .docs-group-title { font-size: var(--t-l); letter-spacing: 0.0625em; font-weight: 700; margin-bottom: 14px; }
   .docs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
   .docs-card { display: grid; gap: 6px; padding: 14px 16px; text-decoration: none; background: var(--surface); border: var(--px) solid transparent; }
   .docs-card:hover { background: var(--card); border-color: var(--ink); }

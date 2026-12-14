@@ -59,6 +59,8 @@ struct pd_battle_mon {
     // evasion, 6 = unchanged).
     int heldItem, stats[5];
     int ability;
+    int ivs[6]; // HP, Atk, Def, Speed, Sp. Atk, Sp. Def, where the enemy party's decoder has them
+    bool hasIvs;
     signed char stages[8];
     bool hasFacts;
     bool shiny; // by its personality and OT ID, where the game's shiny check is known

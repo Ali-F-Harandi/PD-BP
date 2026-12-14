@@ -173,7 +173,33 @@ internal class IosGameScreen(
     val back = CompanionBack()
     private val overlayBack = CompanionBack()
     private val overlayKeys = CompanionKeys()
-    enum class Overlay { FIELD_HUD, BATTLE, BATTLE_RETRY, COOP }
+    enum class Overlay { FIELD_HUD, BATTLE, BATTLE_RETRY, COOP, CUSTOMIZE }
+    var customizeWizard by mutableStateOf<CustomizeWizard?>(null)
+        private set
+    val customizeBack = CompanionBack()
+    val customizeOverlays = OverlayStack()
+
+    fun openCustomize(targetPrefs: com.pokedaisy.app.Prefs = prefs) {
+        if (closed || customizeWizard != null) return
+        quickMenu.close()
+        if (state.side.windowOpen) state.hide()
+        touch.releaseKeys()
+        game?.uiPaused = true
+        val wizard = CustomizeWizard(WizardStep.forPlace(inGame = true), targetPrefs, inGame = true)
+        customizeWizard = wizard
+        CustomizeLive.begin(wizard)
+        captureOverlay(Overlay.CUSTOMIZE, true)
+    }
+
+    fun closeCustomize(keep: Boolean = true) {
+        val wizard = customizeWizard ?: return
+        customizeWizard = null
+        if (keep) wizard.keep()
+        CustomizeLive.end()
+        captureOverlay(Overlay.CUSTOMIZE, false)
+        game?.uiPaused = false
+        touch.releaseKeys()
+    }
     var coopKey: (MenuKey) -> Boolean = { false }
     private var coopTouchKeys = 0
     private val capturedOverlays = mutableSetOf<Overlay>()
@@ -328,6 +354,20 @@ internal class IosGameScreen(
         game?.dsBattleMenuCaptured = shouldCapture
     }
 
+    /**
+     * Keeps [syncDsBattleCapture] in step with the strip: called from the DS battle overlay's composition, so the
+     * strip coming up (its [DsBattleMenuState.mode]), a modal closing or the phone turning hand the buttons over again.
+     * A SideEffect alone read them outside the composition and missed those changes: the strip showed with its cursor
+     * on FIGHT and the D-pad never reached it.
+     */
+    @Composable
+    fun DsBattleCaptureSync() {
+        val up = dsBattleMenu.mode != 0
+        val modal = modalInputCaptured
+        val upright = portrait
+        LaunchedEffect(up, modal, upright) { syncDsBattleCapture(up) }
+    }
+
     /** Clears hidden DS battle strip ownership, mode, tab elevation, and touch cover (e.g. on portrait rotation or dispose). */
     fun clearDsBattleOverlayState() {
         dsBattleMenu.mode = 0
@@ -386,7 +426,13 @@ internal class IosGameScreen(
         game?.stretch = if (nds) (dsStageOn && dsFill && pictureAspect == GameAspect.STRETCH && dsEffectiveLayout.floats) else stretched
         game?.pictureEffects = com.pokedaisy.app.companion.MetalScreenEffects.picture(prefs.screenFilter, prefs.gridStrength, prefs.gbaColors, prefs.unlitScreen)
             .copy(smoothing = IosSmoothing.program(prefs.smoothing))
-        game?.camera?.let { it.lookAround = prefs.lookAround; it.zoomOnText = prefs.expandZoomOnText }
+        game?.camera?.let {
+            it.lookAround = prefs.lookAround
+            it.autoZoomText = prefs.expandZoomText
+            it.autoZoomMenu = prefs.expandZoomMenu
+            it.autoZoomBattle = prefs.expandZoomBattle
+            it.autoZoomOther = prefs.expandZoomOther
+        }
     }
     private val aspect = if (nds) DsLayouts.ASPECT else if (gameBoy) 160f / 144 else 1.5f
     private var frames by mutableStateOf<GameScreenFrames?>(null)
@@ -397,7 +443,7 @@ internal class IosGameScreen(
     private var itemNotice by mutableStateOf<ItemNotice?>(null)
     private var itemNoticeMillis = ITEM_NOTICE_MILLIS
     private var quickNotice by mutableStateOf<String?>(null)
-    val quickMenu = QuickMenuState().also { it.onClose = ::syncInputCapture }
+    val quickMenu = QuickMenuState().also { it.onClose = ::syncInputCapture; it.onAimMove = IosTouchPreferences::tick }
     var canOpenQuickMenu: () -> Boolean = { false }
     fun showItemNotice(item: Int, message: String, millis: Long = ITEM_NOTICE_MILLIS, ok: Boolean = true) {
         itemNoticeMillis = millis
@@ -698,6 +744,7 @@ internal class IosGameScreen(
                             DsTouchPane(
                                 showCompanion = prefs.dsBottomCompanion,
                                 onSwitch = { prefs.dsBottomCompanion = it },
+                                switchShown = prefs.companionTab,
                                 companion = panelContent,
                                 screen = { mod ->
                                     NdsBottomScreen(
@@ -846,6 +893,12 @@ internal class IosGameScreen(
             }
             return
         }
+        if (Overlay.CUSTOMIZE in capturedOverlays) {
+            if (!repeat && key == MenuKey.B) {
+                if (!customizeOverlays.dismissTop() && !customizeBack.back()) closeCustomize(keep = true)
+            }
+            return
+        }
         if (Overlay.COOP in capturedOverlays && coopKey(key)) return
         if (quickMenu.open) { quickMenu.key(key); return }
         if (overlayCaptured) {
@@ -860,12 +913,18 @@ internal class IosGameScreen(
             else -> keys.key(key, repeat)
         }
     }
+    /** A co-op prompt over the game (FAST FORWARD TOGETHER) shows: the side companion goes, so it isn't covered. */
+    fun hideCompanionForPrompt() {
+        if (!portrait && state.side.shown) state.hide()
+    }
+
     fun toggleCompanion() {
         if (portrait) state.togglePortrait()
         else if (state.side.shown) state.hide() else state.show()
     }
 
     fun close() {
+        closeCustomize(keep = true)
         closed = true
         if (nds) releaseNdsTouch()
         dsShots.reset()

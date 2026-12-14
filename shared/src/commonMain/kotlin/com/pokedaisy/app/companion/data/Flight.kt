@@ -97,7 +97,27 @@ data class FlightFns(
     val followerUpdate: Long = 0,
     /** The map grid's undefined square, also its metatile-id mask: 0 = 0x3FF (SoulGold's ids are 11 bits: 0x7FF). */
     val mapGridUndefined: Int = 0,
+    /** Water (pk_flight.h's PK_FLIGHT_SET_TRANSITION ...): taking off while surfing and landing on water to surf on, the
+     * game's own way in and out - SetPlayerAvatarTransitionFlags, FlagGet with Surf's badge ([surfBadgeFlag]) and
+     * PartyHasMonWithSurf (the A press on water's checks), Overworld_ChangeMusicTo ([musSurf]) / ToDefault and FireRed's
+     * Overworld_MusicCanOverrideMapMusic (0 elsewhere). [waterOk]: the still water to land on (no currents, waterfalls or
+     * underwater tiles). Checked by their own CRCs ([surfCrcs], [flightSurfMatches]), apart from the flight's: a record
+     * copied for another build keeps these, and a mismatch turns water off, never the flight. 0 = no water. */
+    val setAvatarTransition: Long = 0,
+    val flagGet: Long = 0,
+    val surfBadgeFlag: Int = 0,
+    val partyHasSurf: Long = 0,
+    val musicChangeTo: Long = 0,
+    val musicDefault: Long = 0,
+    val musicCanOverride: Long = 0,
+    val musSurf: Int = 0,
+    val waterOk: Set<Int> = emptySet(),
+    val surfCrcs: List<Long> = emptyList(),
 ) {
+    /** The water routines, in [surfCrcs]' order. */
+    val surfFunctions get() = listOf(setAvatarTransition, flagGet, partyHasSurf, musicChangeTo, musicDefault, musicCanOverride)
+        .filter { it != 0L }
+
     val functions get() = listOf(lockControls, unlockControls, createSprite, destroySprite, startSpriteAnim, behaviorAt,
         collisionAt, elevationAt, objectAt, playSe, drawMetatileAt) + listOf(riderTemplate, riderGfx, drawView, birdPalette, followerRemove, followerUpdate).filter { it != 0L }
 
@@ -107,16 +127,21 @@ data class FlightFns(
         return listOf(ids[0] or (ids[1] shl 16), ids[2] or (ids[3] shl 16))
     }
 
-    /** pk_flight_configure's words (pk_flight.h's PK_FLIGHT_* order); [vehicle]: MAKEOVER > FLY ON's ([FlightVehicle]). */
-    fun words(vehicle: FlightVehicle = FlightVehicle.BIRD): IntArray {
+    /** pk_flight_configure's words (pk_flight.h's PK_FLIGHT_* order); [vehicle]: MAKEOVER > FLY ON's ([FlightVehicle]);
+     * [water]: the water words, only where [flightSurfMatches] found their code (else 0: no water). */
+    fun words(vehicle: FlightVehicle = FlightVehicle.BIRD, water: Boolean = false): IntArray {
         val land = IntArray(8)
         for (b in landOk) if (b in 0..255) land[b / 32] = land[b / 32] or (1 shl (b % 32))
+        val waterBits = IntArray(8)
+        if (water) for (b in waterOk) if (b in 0..255) waterBits[b / 32] = waterBits[b / 32] or (1 shl (b % 32))
+        val surf = if (water) listOf(setAvatarTransition, flagGet, surfBadgeFlag.toLong(), partyHasSurf, musicChangeTo,
+            musicDefault, musicCanOverride, musSurf.toLong()).map { it.toInt() } else List(8) { 0 }
         return (listOf(objectEvents, playerAvatar, sprites, vmap, connectionFlags, saveBlock2Ptr, main, cb2Overworld,
             lockByte, paletteFade, lockControls, unlockControls, createSprite, destroySprite, startSpriteAnim, birdTemplate,
             behaviorAt, collisionAt, elevationAt, objectAt, playSe, seFly.toLong(), seFailure.toLong(), walkFast.toLong(),
             walkFaster.toLong(), spriteOffset, walkCurrent.toLong(), walkSlide.toLong(), mapHeader, mapGroups, drawMetatileAt,
             riderTemplate, riderGfx, spriteDummy, riderAnim.toLong(), scratch, drawView, spriteOffsetY, mapGroupsXor, birdPalette, birdPaletteTag.toLong(), objSpriteId.toLong(), followerRemove, followerUpdate, mapGridUndefined.toLong(), vehicle.id.toLong()).map { it.toInt() } +
-            noFlyWords() + land.toList()).toIntArray()
+            noFlyWords() + land.toList() + surf + waterBits.toList()).toIntArray()
     }
 }
 
@@ -137,6 +162,11 @@ fun flightCodeMatches(f: FlightFns, read: (addr: Long, len: Int) -> ByteArray): 
         crc32(read(fn, 32)) == crc
     }
 
+/** Whether the running ROM has [f]'s water routines where they're expected ([FlightFns.setAvatarTransition] ...). */
+fun flightSurfMatches(f: FlightFns, read: (addr: Long, len: Int) -> ByteArray): Boolean =
+    f.setAvatarTransition != 0L && f.flagGet != 0L && f.partyHasSurf != 0L && f.waterOk.isNotEmpty() &&
+        f.surfFunctions.size == f.surfCrcs.size && f.surfFunctions.zip(f.surfCrcs).all { (fn, crc) -> crc32(read(fn, 32)) == crc }
+
 /**
  * Whether FREE FLIGHT may fly this game: the code CRCs only say its functions are where the record has them, and a hack
  * edited in place keeps them while redrawing the world - each is let in only once its own maps have been flown headless
@@ -144,7 +174,8 @@ fun flightCodeMatches(f: FlightFns, read: (addr: Long, len: Int) -> ByteArray): 
  */
 fun flightAllowed(kind: GameKind?, retail: Boolean, flight: FlightFns? = null): Boolean = when (kind) {
     GameKind.FIRERED -> retail || FIRERED_HACK_FLIGHTS.any { it === flight }
-    GameKind.EMERALD -> retail || flight === FLIGHT_EMERALD_LEGACY || flight === FLIGHT_EMERALD_KAIZO
+    GameKind.EMERALD -> retail || flight === FLIGHT_EMERALD_LEGACY || flight === FLIGHT_EMERALD_KAIZO ||
+        flight === FLIGHT_ROYAL_SAPPHIRE
     // Known by their hash, their worlds flown headless.
     GameKind.RADICAL_RED, GameKind.UNBOUND, GameKind.GLAZED, GameKind.ORANGE_ISLANDS, GameKind.ODYSSEY, GameKind.GAIA,
     GameKind.AMETHYST, GameKind.SWORD_SHIELD, GameKind.GS_CHRONICLES, GameKind.IMPERIUM, GameKind.LAZARUS, GameKind.HEART_AND_SOUL, GameKind.EMERALD_SEAGLASS, GameKind.TMT2, GameKind.ROWE, GameKind.MARIOMON, GameKind.QUETZAL,

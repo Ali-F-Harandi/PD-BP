@@ -677,6 +677,10 @@ static void minimap(struct hud *u, int x, int y, int mw, int mh, int lines) {
       // The capitals (the small font's rows 0-7) centred between the map and the panel's edge: 3 rows each side.
       small_text(u->c, mx + 1, my + mh + 4, name, u->L->shadow, false);
       small_text(u->c, mx, my + mh + 3, name, u->L->text, false);
+    } else if (small && lines > 1 && pd_font_size_small()) {
+      // RAILS' two lines in TEXT SIZE SMALL: as the one line above, centred, NAME_H apart (LINE's 12 pushed the second
+      // line into the panel's edge, flush left under a gap: New Bark Town's TOWN on the 3DS, GitLab #4).
+      pd_text_wrap_centered(u->c, mx + 1, my + mh + 3 - 5, mw - 2, NAME_H, lines, name, u->L->text, u->L->shadow);
     } else if (lines > 1)
       pd_text_wrap(u->c, mx, my + mh + 1, mw, LINE, lines, name, u->L->text, u->L->shadow);
     else

@@ -179,10 +179,19 @@ class DsAndGbaModsParityTest {
         assertTrue(b2.hmFree)
         assertTrue(b2.tradeEvo)
 
-        val unproved = DsWildRates.cartFeatures(path = null, code = "CPUF", revision = 0)
-        assertFalse(unproved.bag)
-        assertFalse(unproved.hmFree)
-        assertFalse(unproved.tradeEvo)
+        // French Platinum: NO HMS NEEDED alone (its two party checks are read from the cart: DsHmFree.GEN4_BUILDS).
+        val french = DsWildRates.cartFeatures(path = null, code = "CPUF", revision = 0)
+        assertFalse(french.bag)
+        assertTrue(french.hmFree)
+        assertFalse(french.tradeEvo)
+
+        // German Platinum's cart wasn't read, and a Gen 5 cart in another language isn't done: nothing.
+        for (code in listOf("CPUD", "IRBF")) {
+            val unproved = DsWildRates.cartFeatures(path = null, code = code, revision = 0)
+            assertFalse(unproved.bag)
+            assertFalse(unproved.hmFree)
+            assertFalse(unproved.tradeEvo)
+        }
 
         assertTrue(DsWildRates.repelKnown(GameKind.PLATINUM))
         assertTrue(DsWildRates.repelKnown(GameKind.HEARTGOLD))

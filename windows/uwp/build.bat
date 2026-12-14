@@ -84,6 +84,7 @@ if exist "%ROOT%\third_party\zlib\zconf.h" (
 rem The host's own sources, then every part of the companion the library draws with.
 > "%OBJ%\sources.rsp" echo "%ROOT%\linux\main.c"
 >> "%OBJ%\sources.rsp" echo "%ROOT%\linux\library.c"
+>> "%OBJ%\sources.rsp" echo "%ROOT%\linux\test_runs.c"
 >> "%OBJ%\sources.rsp" echo "%ROOT%\linux\cover_png.c"
 >> "%OBJ%\sources.rsp" echo "%ROOT%\linux\rom_zip.c"
 >> "%OBJ%\sources.rsp" echo "%ROOT%\linux\shared_save.c"

@@ -205,7 +205,7 @@ void ds_read_battle_companion(const PkNdsFieldGame* game,uint32_t (*read32)(uint
   out.valid=out.inBattle=true;
   auto copy=[](pd_mon& dst,const DsMon& src){
     dst.species=src.species;dst.level=src.level;dst.hp=src.hp;dst.maxHp=src.maxHp;
-    dst.status=src.status;dst.personality=src.personality;dst.egg=src.egg;
+    dst.status=src.status;dst.personality=src.personality;dst.egg=src.egg;dst.shiny=src.shiny;
     std::copy(src.moves.begin(),src.moves.end(),dst.moves);
     std::copy(src.pp.begin(),src.pp.end(),dst.pp);
   };
@@ -224,6 +224,21 @@ void ds_read_battle_companion(const PkNdsFieldGame* game,uint32_t (*read32)(uint
     std::copy(std::begin(live.moves),std::end(live.moves),mon.moves);
     std::copy(std::begin(live.pp),std::end(live.pp),mon.pp);
     break;
+  }
+  // The foe's party record names its shininess even in a wild battle (both games keep the wild foe in the same
+  // party structure the trainers' is read from), which SHINY ALERT counts on. The list below is a trainer's team.
+  if(in_ram(foeParty,8)){
+    const unsigned wildCount=read32(foeParty+4), stride=gen5?unova_monSize:monSize;
+    if(wildCount>0 && wildCount<=PD_PARTY_SIZE){
+      const auto* record=at(foeParty+8,stride);
+      DsMon foe;
+      if(record && ds_decode_mon(record,stride,foe,save.game) &&
+         foe.species==out.battlers[PD_POS_OPPONENT_LEFT].species){
+        out.battlers[PD_POS_OPPONENT_LEFT].shiny=foe.shiny;
+        out.battlers[PD_POS_OPPONENT_LEFT].hasIvs=true;
+        for(int k=0;k<6;++k)out.battlers[PD_POS_OPPONENT_LEFT].ivs[k]=foe.ivs[k];
+      }
+    }
   }
   if(!out.isTrainer || !in_ram(foeParty,8)){out.foeActive=-1;return;}
   const unsigned count=read32(foeParty+4), stride=gen5?unova_monSize:monSize;

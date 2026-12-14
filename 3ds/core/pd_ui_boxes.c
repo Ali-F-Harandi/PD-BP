@@ -256,6 +256,10 @@ void ui_boxes_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g
         if (i == focus) {
             bevel(c, cx, cy, cw, ch, 1, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF);
         }
+        if (ui->boxDragFrom >= 0 && i == ui->boxDragTo && i != ui->boxDragFrom) {
+            // Where a dragged box Pokémon would land: the empty slot, or the one it trades places with.
+            bevel(c, cx, cy, cw, ch, 2, PD_VALUE, PD_VALUE, PD_VALUE, PD_VALUE);
+        }
         if (b->has[i]) pd_draw_mon_icon(c, g, b->mons[i].species, cx + (cw - PD_ICON) / 2, cy + (ch - PD_ICON) / 2 - 1, false);
         ui_add_hit(ui, cx, cy, cw, ch, HIT_BOX_SLOT + i);
     }

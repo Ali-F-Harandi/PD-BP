@@ -25,10 +25,23 @@ On the top screen open Settings, then `CLOUD SYNC`. There are two ways in:
 - `SIGN IN WITH GOOGLE` opens Android's account picker. One tap and you're in.
 - `USE A CODE` shows a QR code and a short code. Scan it with your phone, or open pokedaisy.com/link there, and sign in.
   Or, on another device that's already signed in, open `CLOUD SYNC`, then `ADD A DEVICE`, and type the code. This way
-  needs no keyboard and no Google account on the handheld.
+  needs no keyboard and no Google account on the handheld. If your account already has as many devices as your plan
+  allows, the code waits and says so: remove one under `Devices` on the web, and this one signs in by itself.
 
 > [!WARNING]
 > Only approve a code that's on your own device's screen right now. Someone who sends you a code is asking for your saves.
+
+## On a computer or a Linux handheld
+
+PokeDaisy for Windows and Linux (the Steam Deck and the handhelds PortMaster runs on) syncs with the same cloud. In the
+game list open `SETTINGS`, then `CLOUD SYNC` in the APP group, and pick `USE A CODE`: approve the code at
+pokedaisy.com/link on your phone, or with `ADD A DEVICE` on a device that's already signed in. The computer then shows in
+`DEVICES` under its own name.
+
+It syncs the same way as the app: before a game starts (`B` skips the check), when you close it, every 10 minutes while
+you play, and when the game list opens. When two saves differ it asks `WHICH SAVE?` with the same three answers. The
+page also has `SYNC SAVES` to turn it off on that computer, `SYNC NOW` and `SIGN OUT`. Game Boy, Game Boy Color, GBA and
+DS saves sync there; GameCube memory cards and PC fan games don't.
 
 ## Your first sync on a device
 
@@ -45,6 +58,9 @@ You don't have to do anything. Cloud sync works around your games:
 - **When you close a game or put the device to sleep**, the save goes up.
 - **While you play**, a copy goes up every few minutes.
 - **When the library opens**, every game is brought up to date.
+
+When that takes more than a moment (a big library, a slow connection), a small window at the bottom of the library and
+Settings shows how far it is. You can keep using the app meanwhile: it goes on in the background. Tap its `X` to hide it.
 
 With no connection your games play from this device as always, and sync later.
 
@@ -128,6 +144,28 @@ On the web, `Save history` has `Show what changed`: next to each save, what happ
 play time, a new badge, new Pokédex entries, a Pokémon that joined, evolved or leveled up. A play time that went back
 means an older save came in. `Account` has `Download every save`: the newest save of every game in your cloud, in one zip.
 
+## Your achievements in the cloud
+
+Signed in to RetroAchievements too? When you close a game, its achievements go up beside its save: which ones you have,
+when you got them, and your points. On the web each game's card shows how many you have, its `Overview` shows your
+progress, and its `Achievements` tab lists every one with its badge, newest first; `Unlocked` and `Locked` narrow the
+list. They're as you left them the last time you closed that game in PokeDaisy, from whichever device that was. In the
+app, `CLOUD SAVES` shows the count beside each game. `ACHIEVEMENTS` on the `CLOUD SYNC` page stops sending them.
+
+A game you show to friends shows them your count too, never the list. Computers and Linux handhelds send them the same
+way.
+
+## Covers on the web
+
+The cover each game shows in your library goes up beside its save, so the web's games list, a game's page and its
+`Overview` show it too. It's the very file your library has (the one it got for you, or a picture you picked yourself),
+sent from your device; the cloud never looks for covers itself. A game with no cover shows a cartridge we drew instead.
+`COVERS` on the `CLOUD SYNC` page stops sending them.
+
+The cloud keeps one copy of a file that several players sent, and lets each of them see it only because they sent those
+same bytes themselves. A friend sees your game's cover only when their own library sent the same file. A cover can be
+taken down on its owner's request, like anything else in the cloud.
+
 ## A card to share
 
 A game's `Overview` on the web has `Share card`: your trainer, badges, play time, Pokédex count and party as a picture,
@@ -149,8 +187,8 @@ On the web, `Friends` has your friend code. Give it to someone you know; they ty
 friends on both sides. Nobody can find you any other way: there's no search and no public profile. `New code` stops the
 old one (friends you have stay), and `Friends see you as` is the name they see.
 
-A game's `Overview` has `Show to friends`. Your friends then see that game's trainer, badges, play time, Pokédex count and
-party, and nothing else of the save. It follows your newest save by itself. A friend's page shows the games they chose to
+A game's `Overview` has `Show to friends`. Your friends then see that game's trainer, badges, play time, Pokédex count,
+party and how many achievements you have, and nothing else of the save. It follows your newest save by itself. A friend's page shows the games they chose to
 show you; their Pokémon show with pictures from your own copy of the same game, when you have it.
 
 `Remove` ends a friendship on both sides. `Report` tells PokeDaisy and removes them too.

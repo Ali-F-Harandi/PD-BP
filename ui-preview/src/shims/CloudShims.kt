@@ -26,3 +26,9 @@ object CloudNet {
 object CloudFiles {
     fun toDownloads(@Suppress("UNUSED_PARAMETER") context: Context, name: String, @Suppress("UNUSED_PARAMETER") bytes: ByteArray): String? = name
 }
+
+/** The preview stands in for the release app (its cloud is FakeCloud anyway). */
+object CloudSigner {
+    fun of(@Suppress("UNUSED_PARAMETER") context: Context) =
+        CloudOrigin.Signer("com.pokedaisy.app", CloudOrigin.OFFICIAL_CERTS.take(1), emptyList())
+}

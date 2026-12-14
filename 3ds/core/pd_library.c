@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 
 #include "pd_games.h"
 #include "pd_library_internal.h"
@@ -21,6 +22,8 @@
 
 // GameTitles.tidy: the file name minus its dump tags ("(USA, Europe)", "(v1.3.1)", "1636 - ").
 static void tidy(const char* file, char* out, int len) {
+    const char* slash = strrchr(file, '/');
+    if (slash) file = slash + 1;
     const char* dot = strrchr(file, '.');
     int n = dot ? (int) (dot - file) : (int) strlen(file);
     int o = 0;
@@ -96,6 +99,7 @@ static bool pokemon_code(const char* code) {
 
 static enum pd_console console_of(const char* file) {
     size_t len = strlen(file);
+    if (len > 4 && !strcasecmp(file + len - 4, ".nds")) return PD_CONSOLE_DS;
     if (len > 4 && !strcasecmp(file + len - 4, ".gbc")) return PD_CONSOLE_GBC;
     if (len > 3 && !strcasecmp(file + len - 3, ".gb")) return PD_CONSOLE_GB;
     return PD_CONSOLE_GBA;
@@ -107,7 +111,8 @@ static bool in_view(const struct pd_library_game* g, int view) {
     switch (view) {
     case PD_VIEW_RECENT: return g->lastPlayed != 0;
     case PD_VIEW_GBA: return g->console == PD_CONSOLE_GBA;
-    case PD_VIEW_GB: return g->console != PD_CONSOLE_GBA;
+    case PD_VIEW_GB: return g->console == PD_CONSOLE_GB || g->console == PD_CONSOLE_GBC;
+    case PD_VIEW_DS: return g->console == PD_CONSOLE_DS;
     case PD_VIEW_HACKS: return g->hack;
     default: return true;
     }
@@ -149,6 +154,7 @@ static void relist(struct pd_library* l) {
 void pd_library_init(struct pd_library* l, struct pd_settings* settings, const struct pd_library_host* host) {
     memset(l, 0, sizeof(*l));
     // A game played since may have changed any save: what the tools and the top screen read before is dropped.
+    lib_ds_close(NULL);
     lib_saves_reset();
     lib_top_reset();
     lib_draw_reset();
@@ -170,6 +176,7 @@ void pd_library_refresh(struct pd_library* l) {
         const struct pd_game_entry* e = entry_by_file(g->file);
         if (e) name_from_entry(g, e);
         else if (!g->title[0]) tidy(g->file, g->title, sizeof g->title);
+        if (g->console == PD_CONSOLE_DS) g->named = true;
     }
     relist(l);
 }
@@ -178,6 +185,23 @@ void pd_library_select(struct pd_library* l, const char* file) {
     for (int i = 0; file && i < l->list.count; i++)
         if (!strcmp(l->games[l->list.items[i]].file, file)) l->list.selected = i;
     l->dirty = true;
+}
+
+bool pd_library_open_page(struct pd_library* l, const char* file) {
+    pd_library_select(l, file);
+    for (int i = 0; file && i < l->count; i++)
+        if (!strcmp(l->games[i].file, file)) {
+            struct pd_library_game* g = &l->games[i];
+            if (g->console != PD_CONSOLE_DS) return false;
+            // At start the headers aren't read yet (pd_library_tick reads a few a frame): this one's now.
+            uint8_t header[0x10];
+            if (!g->code[0] && l->host && l->host->read_rom && l->host->read_rom(l->host->ctx, g->file, 0, header, 0x10) == 0x10) {
+                for (int k = 0; k < 4; k++) g->code[k] = isalnum(header[0x0C + k]) ? (char) header[0x0C + k] : '-';
+                g->code[4] = 0;
+            }
+            return lib_ds_open(l, i);
+        }
+    return false;
 }
 
 void pd_library_played(struct pd_library* l, int game, uint32_t now) {
@@ -205,9 +229,19 @@ void pd_library_tick(struct pd_library* l) {
     int headers = 0;
     for (int i = 0; i < l->count && headers < HEADERS_A_FRAME; i++) {
         struct pd_library_game* g = &l->games[i];
-        if (g->code[0] || g->console != PD_CONSOLE_GBA) continue;
+        if (g->code[0] || (g->console != PD_CONSOLE_GBA && g->console != PD_CONSOLE_DS)) continue;
         uint8_t header[0xC0];
         headers++;
+        // A DS header's game code is at 0x0C; only that much of a DS file is ever read here.
+        if (g->console == PD_CONSOLE_DS) {
+            if (h->read_rom(h->ctx, g->file, 0, header, 0x10) != 0x10) snprintf(g->code, sizeof g->code, "----");
+            else {
+                for (int k = 0; k < 4; k++) g->code[k] = isalnum(header[0x0C + k]) ? (char) header[0x0C + k] : '-';
+                g->code[4] = 0;
+            }
+            l->dirty = true;
+            continue;
+        }
         if (h->read_rom(h->ctx, g->file, 0, header, sizeof header) != (long) sizeof header) {
             snprintf(g->code, sizeof g->code, "----");
             continue;
@@ -350,8 +384,9 @@ bool lib_core_pickable(const struct pd_library_game* g) {
 
 static int themes(int* ids) {
     int n = 0;
+    time_t now = time(NULL);
     for (int i = 0; i < pd_theme_count; i++)
-        if (!pd_themes[i].seasonal && (!ids || (ids[n] = pd_themes[i].id, 1))) n++;
+        if (pd_theme_available(&pd_themes[i], now) && (!ids || (ids[n] = pd_themes[i].id, 1))) n++;
     return n;
 }
 
@@ -392,13 +427,10 @@ const char* lib_settings_label(const struct pd_library* l, int row, const char**
     case R_VIEW: *value = s->libraryGrid ? "GRID" : "LIST"; return "LAYOUT";
     case R_SORT: *value = s->libraryRecent ? "LAST PLAYED" : "NAME"; return "SORT";
     case R_SCREEN: *group = true; return "SCREEN";
-    case R_THEME: {
-        *value = "";
-        for (int i = 0; i < pd_theme_count; i++)
-            if (pd_themes[i].id == s->theme) *value = pd_themes[i].label;
+    case R_THEME:
+        *value = pd_theme_current(s)->label;
         *choices = themes(NULL);
         return "THEME";
-    }
     case R_DARK: *value = on_off(s->darkMode); return "DARK MODE";
     // VIEW: SCREEN and ASPECT as one pick-list (the companion's too); all seven here, a game without EXPAND reads its size.
     case R_PICTURE: *value = pd_view_name(pd_view_of(s, true)); *choices = PD_VIEWS; return "VIEW";
@@ -547,6 +579,10 @@ static void settings_keys(struct pd_library* l, unsigned down) {
 // --- input ---
 
 static void open_page(struct pd_library* l, int page) {
+    if (lib_ds_active(l)) {
+        lib_ds_close(l);
+        if (page == l->page) return;
+    }
     if (page == l->page) return;
     l->page = page;
     l->pickRow = -1;
@@ -554,6 +590,12 @@ static void open_page(struct pd_library* l, int page) {
     l->settingsFollow = true;
     if (page == PD_PAGE_EDITOR || page == PD_PAGE_TRADE) lib_saves_open(l, page);
     l->dirty = true;
+}
+
+// A DS game opens its page (PLAY is on it); anything else, or one with no page to show, is played.
+static void pick_game(struct pd_library* l, int game) {
+    if (l->games[game].console == PD_CONSOLE_DS && lib_ds_open(l, game)) return;
+    l->picked = game;
 }
 
 static void games_keys(struct pd_library* l, unsigned down) {
@@ -578,15 +620,24 @@ static void games_keys(struct pd_library* l, unsigned down) {
         l->list.scroll = 0;
         relist(l);
     }
-    if (down & PD_LIB_A && l->list.count) l->picked = l->list.items[l->list.selected];
+    if (down & PD_LIB_A && l->list.count) pick_game(l, l->list.items[l->list.selected]);
 }
 
 void pd_library_keys(struct pd_library* l, unsigned down) {
     if (!down) return;
+    if (l->notice[0]) {
+        l->notice[0] = 0;
+        l->dirty = true;
+        return;
+    }
     l->dirty = true;
     if (down & PD_LIB_START) {
         if ((l->page == PD_PAGE_EDITOR || l->page == PD_PAGE_TRADE) && lib_saves_unsaved(l)) lib_saves_ask_quit(l);
         else l->quit = true;
+        return;
+    }
+    if (lib_ds_active(l)) {
+        lib_ds_keys(l, down);
         return;
     }
     // SELECT steps through the pages (the rail's order), Y too; the save tools keep B while a save is open.
@@ -613,6 +664,10 @@ static void tap(struct pd_library* l, int hit) {
         open_page(l, hit - HIT_RAIL);
         return;
     }
+    if (lib_ds_active(l)) {
+        lib_ds_tap(l, hit);
+        return;
+    }
     if (l->page == PD_PAGE_GAMES) {
         if (l->pickRow >= 0) {
             if (hit >= HIT_PICK && hit < HIT_PICK_CLOSE) lib_settings_pick(l, hit - HIT_PICK);
@@ -629,7 +684,7 @@ static void tap(struct pd_library* l, int hit) {
         int i = lib_list_hit(&l->list, hit);
         if (i >= 0) {
             // A tap on the game the cursor is on plays it; on another, moves the cursor there.
-            if (i == l->list.selected) l->picked = l->list.items[i];
+            if (i == l->list.selected) pick_game(l, l->list.items[i]);
             l->list.selected = i;
         }
         return;
@@ -647,7 +702,7 @@ static void tap(struct pd_library* l, int hit) {
 }
 
 void pd_library_touch(struct pd_library* l, int x, int y, bool down) {
-    struct lib_list* list = l->pickRow >= 0 ? NULL : l->page == PD_PAGE_GAMES ? &l->list : l->page == PD_PAGE_SETTINGS ? NULL : lib_saves_list(l);
+    struct lib_list* list = l->pickRow >= 0 || lib_ds_active(l) ? NULL : l->page == PD_PAGE_GAMES ? &l->list : l->page == PD_PAGE_SETTINGS ? NULL : lib_saves_list(l);
     if (down) {
         if (!l->touching) {
             l->touching = true;
@@ -665,7 +720,10 @@ void pd_library_touch(struct pd_library* l, int x, int y, bool down) {
             if (l->dragged) {
                 if (l->page == PD_PAGE_SETTINGS && l->pickRow < 0) l->settingsScroll += l->lastY - y;
                 else if (list) list->scroll += l->lastY - y;
-                else if (l->page == PD_PAGE_EDITOR || l->page == PD_PAGE_TRADE) {
+                else if (lib_ds_active(l)) {
+                    int* sc = lib_ds_scroll();
+                    if (sc) *sc += l->lastY - y;
+                } else if (l->page == PD_PAGE_EDITOR || l->page == PD_PAGE_TRADE) {
                     int* sc = lib_saves_scroll(l);
                     if (sc) *sc += l->lastY - y;
                 }

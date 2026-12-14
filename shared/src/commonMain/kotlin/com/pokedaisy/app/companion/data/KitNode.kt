@@ -49,6 +49,9 @@ class KitNode internal constructor(
         return table.entries[name]
     }
 
+    /** Whether the table sets [name] (a required field that may be `'none'`). */
+    fun has(name: String): Boolean = table.entries.containsKey(name)
+
     private fun <T> named(name: String, v: KitValue, refs: ((String) -> T)?): T? {
         if (v !is KitValue.Inline) return null
         val keys = v.entries.keys
@@ -78,6 +81,7 @@ class KitNode internal constructor(
         val v = get(name) ?: return def
         from(name, v)?.let { return (it as? Long ?: fail(name, "from: that field isn't a number")) as T }
         named(name, v, refs)?.let { return it as T }
+        if (KitValueRules.isCrc(name)) return KitValueRules.crc(num(name, v)) { fail(name, it) } as T
         return KitValueRules.long(num(name, v)) { fail(name, it) } as T
     }
 
@@ -110,6 +114,22 @@ class KitNode internal constructor(
         val v = get(name) ?: return def
         named(name, v, refs)?.let { return it as T }
         return ((v as? KitValue.Str)?.value ?: fail(name, "should be a string")) as T
+    }
+
+    /** A number that may be absent (`'none'`). */
+    fun intOrNull(name: String, def: Int?, refs: ((String) -> Int?)?): Int? {
+        val v = get(name) ?: return def
+        if (v == NONE) return null
+        named(name, v, refs)?.let { return it }
+        return KitValueRules.int(num(name, v)) { fail(name, it) }
+    }
+
+    /** An address that may be absent (`'none'`). */
+    fun longOrNull(name: String, def: Long?, refs: ((String) -> Long?)?): Long? {
+        val v = get(name) ?: return def
+        if (v == NONE) return null
+        named(name, v, refs)?.let { return it }
+        return KitValueRules.long(num(name, v)) { fail(name, it) }
     }
 
     fun stringOrNull(name: String, def: String?, refs: ((String) -> String?)?): String? {
@@ -168,40 +188,46 @@ class KitNode internal constructor(
     private fun numbers(name: String, v: KitValue, longs: Boolean): List<Long> =
         ((v as? KitValue.Arr)?.items ?: fail(name, "should be a list of numbers")).map {
             val x = num(name, it)
-            if (longs) KitValueRules.long(x) { m -> fail(name, m) } else KitValueRules.int(x) { m -> fail(name, m) }.toLong()
+            if (longs && KitValueRules.isCrc(name)) KitValueRules.crc(x) { m -> fail(name, m) }
+            else if (longs) KitValueRules.long(x) { m -> fail(name, m) } else KitValueRules.int(x) { m -> fail(name, m) }.toLong()
         }
 
-    fun longList(name: String, def: List<Long>, refs: ((String) -> List<Long>)?): List<Long> {
+    @Suppress("UNCHECKED_CAST")
+    fun <T> longList(name: String, def: T, refs: ((String) -> List<Long>)?): T {
         val v = get(name) ?: return def
-        named(name, v, refs)?.let { return it }
-        return numbers(name, v, true)
+        named(name, v, refs)?.let { return it as T }
+        return (numbers(name, v, true)) as T
     }
 
-    fun intList(name: String, def: List<Int>, refs: ((String) -> List<Int>)?): List<Int> {
+    @Suppress("UNCHECKED_CAST")
+    fun <T> intList(name: String, def: T, refs: ((String) -> List<Int>)?): T {
         val v = get(name) ?: return def
-        named(name, v, refs)?.let { return it }
-        return numbers(name, v, false).map { it.toInt() }
+        named(name, v, refs)?.let { return it as T }
+        return (numbers(name, v, false).map { it.toInt() }) as T
     }
 
-    fun intSet(name: String, def: Set<Int>, refs: ((String) -> Set<Int>)?): Set<Int> {
+    @Suppress("UNCHECKED_CAST")
+    fun <T> intSet(name: String, def: T, refs: ((String) -> Set<Int>)?): T {
         val v = get(name) ?: return def
-        named(name, v, refs)?.let { return it }
+        named(name, v, refs)?.let { return it as T }
         val l = numbers(name, v, false).map { it.toInt() }
         if (l.toSet().size != l.size) fail(name, "lists a number twice")
-        return l.toSet()
+        return (l.toSet()) as T
     }
 
-    fun longSet(name: String, def: Set<Long>, refs: ((String) -> Set<Long>)?): Set<Long> {
+    @Suppress("UNCHECKED_CAST")
+    fun <T> longSet(name: String, def: T, refs: ((String) -> Set<Long>)?): T {
         val v = get(name) ?: return def
-        named(name, v, refs)?.let { return it }
+        named(name, v, refs)?.let { return it as T }
         val l = numbers(name, v, true)
         if (l.toSet().size != l.size) fail(name, "lists a number twice")
-        return l.toSet()
+        return (l.toSet()) as T
     }
 
-    fun intMap(name: String, def: Map<Int, Int>, refs: ((String) -> Map<Int, Int>)?): Map<Int, Int> {
+    @Suppress("UNCHECKED_CAST")
+    fun <T> intMap(name: String, def: T, refs: ((String) -> Map<Int, Int>)?): T {
         val v = get(name) ?: return def
-        named(name, v, refs)?.let { return it }
+        named(name, v, refs)?.let { return it as T }
         val pairs = (v as? KitValue.Arr)?.items ?: fail(name, "should be [[key, value], ...]")
         val out = LinkedHashMap<Int, Int>()
         for (p in pairs) {
@@ -210,7 +236,7 @@ class KitNode internal constructor(
             if (kv[0].toInt() in out) fail(name, "has a key twice")
             out[kv[0].toInt()] = kv[1].toInt()
         }
-        return out
+        return (out) as T
     }
 
     /** A field that names a value ([refs]: the names it may use), or `'none'` where it may be null. */
@@ -229,9 +255,13 @@ class KitNode internal constructor(
         if (sub != null) {
             if (name in table.entries) fail(name, "is set here and spelled out in [${sub.name}]")
             read += name
-            val node = KitNode(doc, sub, "$path.$name", inherit)
+            // Under a record spelled out on a `base` ([config.fieldItems] on FIELD_ITEMS_EMERALD), a record without one
+            // ([config.fieldItems.fly]) starts from that base's own: a kit changes a few of its numbers. The config's
+            // own records keep gamedata's rule (no base = from nothing).
+            val fromParent = inherit || ('.' in path && table.entries.containsKey("base"))
+            val node = KitNode(doc, sub, "$path.$name", fromParent)
             children += node
-            return build(node, node.baseName(), if (inherit) def else null)
+            return build(node, node.baseName(), if (fromParent) def else null)
         }
         return ref(name, def, nullable, refs)
     }
@@ -243,6 +273,9 @@ class KitNode internal constructor(
 
 /** A field a builder needs when the kit names no base. */
 internal fun <T : Any> kitRequired(v: T?, name: String): T = v ?: throw KitError("`$name` must be set (the kit's config has no base)")
+
+/** A field a builder needs when the kit names no base, which may be `'none'` (so [kitRequired] can't tell). */
+internal fun kitMissing(name: String): Nothing = throw KitError("`$name` must be set (the kit's config has no base)")
 
 /** A name a kit gave that isn't one of the values the app has for [field]. */
 internal fun kitUnknown(field: String, name: String): Nothing =
@@ -259,4 +292,10 @@ object KitValueRules {
 
     inline fun int(v: Long, fail: (String) -> Nothing): Int =
         if (v in -0x10000L..0x0E00FFFFL) v.toInt() else fail("is out of range (${v.toString(16)})")
+
+    /** A code CRC32 (`codeCrcs`, `canLearnCrc`...: a field whose name ends in Crc / Crcs). */
+    inline fun crc(v: Long, fail: (String) -> Nothing): Long =
+        if (v in 0L..0xFFFFFFFFL) v else fail("isn't a CRC32 (${v.toString(16)})")
+
+    fun isCrc(name: String) = name.endsWith("Crc") || name.endsWith("Crcs")
 }

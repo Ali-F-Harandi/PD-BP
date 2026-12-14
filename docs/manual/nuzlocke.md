@@ -20,7 +20,7 @@ Turning `NUZLOCKE` off pauses the tracking, and the tab goes back to its `TURN O
 
 ## What it tracks
 
-**Encounters.** The first wild battle in an area uses up that area. The area is whatever the game calls the place you're in: a route, a town, a cave, a forest. Trainer battles never count, and neither does the catching lesson someone shows you early on in FireRed, LeafGreen, Ruby, Sapphire and Emerald. If you catch that Pokémon, the area shows `CAUGHT`; if you run, it faints or it gets away, it shows `MISSED`. While the battle is on it shows `NOW`.
+**Encounters.** The first wild battle in an area uses up that area. The area is whatever the game calls the place you're in: a route, a town, a cave, a forest. Trainer battles never count, and neither does the catching lesson someone shows you early on in FireRed, LeafGreen, Ruby, Sapphire and Emerald. If you catch that Pokémon, the area shows `CAUGHT`; if you run, it faints or it gets away, it shows `MISSED`. While the battle is on it shows `NOW`. A gift Pokémon someone hands you uses up the area it's given in too, as `CAUGHT`. Your first Pokémon doesn't, and neither does an Egg that hatches.
 
 A catch counts whether the Pokémon joins your party or goes to the PC because your party is full. One case it can't tell apart: a Pokémon sent to the PC that you'd already caught one of before. That shows as `MISSED`, and you can set it right by hand (below).
 
@@ -40,7 +40,7 @@ The title shows how many Pokémon are still in the run and how many have fallen.
 
 Anything the tracker got wrong, you can put right:
 
-- Tap an encounter to set it to `CAUGHT` or `MISSED`, or `NOT USED` to give the area back (handy for a gift Pokémon or a battle you don't want to count).
+- Tap an encounter to set it to `CAUGHT` or `MISSED`, or `NOT USED` to give the area back (handy for a gift or a battle you don't want to count).
 - Tap a Pokémon in `TEAM` to mark it as fainted.
 - Tap a Pokémon in the `GRAVEYARD` to bring it back.
 
@@ -51,7 +51,7 @@ Anything the tracker got wrong, you can put right:
 - `NEW RUN`: forgets every encounter and fallen Pokémon. Your party right then starts the new run. Your rules stay as they were.
 
 > [!NOTE]
-> `NUZLOCKE` works in the Game Boy Advance games (the retail games and the hacks the companion reads battles for), and in the Game Boy and DS games too.
+> `NUZLOCKE` works in the Game Boy Advance games (the retail games and the hacks the companion reads battles for), and in the Game Boy and DS games too. On Linux and Windows it covers the Game Boy Advance games; Game Boy and DS games aren't tracked there yet.
 >
 > Emerald Rogue shows `N/A` too, on purpose. It's a roguelike: every run takes you through the same areas again, so "one catch per area" can't work there.
 

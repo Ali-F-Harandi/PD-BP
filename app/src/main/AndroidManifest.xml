@@ -90,21 +90,119 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Opened with the app: a game, an archive, a patch or a kit, told by its name. Android reads a path pattern only
+                 with a scheme and a host: without them this filter matched every content: link of any type, and a contact's
+                 phone number offered PokeDaisy (Discord, 1.7.1-beta.3). Its simple glob's ".*" stops at the first dot, so
+                 a name with dots before its extension ("(v1.3.0).nds") needs a pattern per dot. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:mimeType="*/*" android:pathPattern=".*\\.gba" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <!-- GBA. -->
+                <data android:pathPattern=".*\\.gba" />
+                <data android:pathPattern=".*\\..*\\.gba" />
+                <data android:pathPattern=".*\\..*\\..*\\.gba" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.gba" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.gba" />
+                <data android:pathPattern=".*\\.agb" />
+                <data android:pathPattern=".*\\..*\\.agb" />
+                <data android:pathPattern=".*\\..*\\..*\\.agb" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.agb" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.agb" />
                 <!-- Game Boy / Color, with TelemetrySampler.GAME_BOY_SUPPORT. -->
-                <data android:mimeType="*/*" android:pathPattern=".*\\.gb" />
-                <data android:mimeType="*/*" android:pathPattern=".*\\.gbc" />
+                <data android:pathPattern=".*\\.gb" />
+                <data android:pathPattern=".*\\..*\\.gb" />
+                <data android:pathPattern=".*\\..*\\..*\\.gb" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.gb" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.gb" />
+                <data android:pathPattern=".*\\.gbc" />
+                <data android:pathPattern=".*\\..*\\.gbc" />
+                <data android:pathPattern=".*\\..*\\..*\\.gbc" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.gbc" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.gbc" />
                 <!-- Nintendo DS, with TelemetrySampler.NDS_SUPPORT. -->
-                <data android:mimeType="*/*" android:pathPattern=".*\\.nds" />
-                <!-- A ROM hack's BPS patch: PATCH A ROM (RomPatchFlow). -->
-                <data android:mimeType="*/*" android:pathPattern=".*\\.bps" />
-                <data android:mimeType="*/*" android:pathPattern=".*\\.xdelta" />
+                <data android:pathPattern=".*\\.nds" />
+                <data android:pathPattern=".*\\..*\\.nds" />
+                <data android:pathPattern=".*\\..*\\..*\\.nds" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.nds" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.nds" />
+                <!-- 3DS games (N3dsCart.EXTENSIONS): LaunchActivity plays them where they are. -->
+                <data android:pathPattern=".*\\.3ds" />
+                <data android:pathPattern=".*\\..*\\.3ds" />
+                <data android:pathPattern=".*\\..*\\..*\\.3ds" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.3ds" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.3ds" />
+                <data android:pathPattern=".*\\.cci" />
+                <data android:pathPattern=".*\\..*\\.cci" />
+                <data android:pathPattern=".*\\..*\\..*\\.cci" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.cci" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.cci" />
+                <data android:pathPattern=".*\\.cxi" />
+                <data android:pathPattern=".*\\..*\\.cxi" />
+                <data android:pathPattern=".*\\..*\\..*\\.cxi" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.cxi" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.cxi" />
+                <data android:pathPattern=".*\\.zcci" />
+                <data android:pathPattern=".*\\..*\\.zcci" />
+                <data android:pathPattern=".*\\..*\\..*\\.zcci" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.zcci" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.zcci" />
+                <!-- Zipped ROMs (RomArchive.EXTENSIONS). -->
+                <data android:pathPattern=".*\\.zip" />
+                <data android:pathPattern=".*\\..*\\.zip" />
+                <data android:pathPattern=".*\\..*\\..*\\.zip" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.zip" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.zip" />
+                <data android:pathPattern=".*\\.7z" />
+                <data android:pathPattern=".*\\..*\\.7z" />
+                <data android:pathPattern=".*\\..*\\..*\\.7z" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.7z" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.7z" />
+                <!-- A ROM hack's patch: PATCH A ROM (RomPatchFlow). -->
+                <data android:pathPattern=".*\\.bps" />
+                <data android:pathPattern=".*\\..*\\.bps" />
+                <data android:pathPattern=".*\\..*\\..*\\.bps" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.bps" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.bps" />
+                <data android:pathPattern=".*\\.xdelta" />
+                <data android:pathPattern=".*\\..*\\.xdelta" />
+                <data android:pathPattern=".*\\..*\\..*\\.xdelta" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.xdelta" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.xdelta" />
                 <!-- A game kit (docs/plans/game-kits.md): GAME KITS asks before adding it (FeatureFlags.gameKits). -->
-                <data android:mimeType="*/*" android:pathPattern=".*\\.pdkit" />
+                <data android:pathPattern=".*\\.pdkit" />
+                <data android:pathPattern=".*\\..*\\.pdkit" />
+                <data android:pathPattern=".*\\..*\\..*\\.pdkit" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.pdkit" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.pdkit" />
+            </intent-filter>
+            <!-- A file: link (a frontend's) has no host, so the filter above can't read its name: any of them, as before. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="file" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <!-- A file manager's link whose path has no name in it: by the type it gives a game or an archive. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-7z-compressed" />
+                <data android:mimeType="application/x-gba-rom" />
+                <data android:mimeType="application/x-gameboy-rom" />
+                <data android:mimeType="application/x-gameboy-color-rom" />
+                <data android:mimeType="application/x-nintendo-ds-rom" />
+                <data android:mimeType="application/x-nintendo-3ds-rom" />
+                <data android:mimeType="application/x-nintendo-3ds-executable" />
             </intent-filter>
         </activity>
 

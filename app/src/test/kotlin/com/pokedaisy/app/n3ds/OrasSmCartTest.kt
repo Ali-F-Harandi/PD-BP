@@ -93,6 +93,19 @@ class OrasSmCartTest {
         File("build/n3ds-oras-map.png").writeBytes(img.png())
     }
 
+    /** Omega Ruby's pins are plain 16-bit pictures, not ETC1 as X's: both heroes' are written, with something drawn. */
+    @Test fun omegaRubysPins() {
+        assumeTrue(or.isFile)
+        val out = File("build/n3ds-oras-pins").also { it.deleteRecursively() }
+        assertTrue(Gen6TownMap.extractTo(or, out, N3dsLayout.ORAS))
+        for (asset in listOf(Gen6TownMap.ORAS.pinAsset, Gen6TownMap.ORAS.pinAssetGirl)) {
+            val f = File(out, asset)
+            assertTrue(asset, f.isFile && f.length() > 100)
+        }
+        // Written once: a second pass finds the marker.
+        assertTrue(!Gen6TownMap.extractTo(or, out, N3dsLayout.ORAS))
+    }
+
     @Test fun alphaSapphireIsOmegaRubysLayout() {
         assumeTrue(or.isFile && asCart.isFile)
         val l = N3dsLayout.ORAS
@@ -156,6 +169,17 @@ class OrasSmCartTest {
         assertTrue((akala.argb[y.toInt() * 256 + x.toInt()] ushr 24) > 128)
         for (dx in -2..2) for (dy in -2..2) akala.argb[(y.toInt() + dy) * 256 + x.toInt() + dx] = 0xFFFF0000.toInt()
         File("build/n3ds-sm-akala.png").writeBytes(akala.png())
+        // The MAP tab's places: each island's outdoor zones on their arrival points, a name once. Heahea City's arrival
+        // (the ferry's side) is level with where Sun stood at its Pokemon Center (78, 154), west of it.
+        val text = Gen6Text.load(sun, 2, N3dsLayout.SM)!!
+        val names = Gen6Zones.load(sun, N3dsLayout.SM)
+        val places = SmTownMap.places(zones, 2) { Gen6Zones.placeName(names, text, it) }
+        println("SMPLACES " + places.joinToString { "${it.first} (${it.second.toInt()}, ${it.third.toInt()})" })
+        val heahea = places.single { it.first == "Heahea City" }
+        assertTrue(kotlin.math.abs(heahea.second - 78f) < 45f && kotlin.math.abs(heahea.third - 154f) < 12f)
+        assertEquals(places.size, places.map { it.first }.distinct().size)
+        assertTrue(places.size >= 8)
+        assertTrue(SmTownMap.places(zones, 1) { Gen6Zones.placeName(names, text, it) }.any { it.first == "Hau'oli City" || it.first.startsWith("Hau") })
     }
 
     @Test fun moonHasItsOwnWildPokemon() {
@@ -179,10 +203,30 @@ class SmReaderTest {
         assertEquals(Gen6Reader.Scene.MENU, Gen6Reader.sceneOf("FieldRo\nFieldMenu", word(1), c))
         // A text box sets the menu byte too: held, so the field.
         assertEquals(Gen6Reader.Scene.FIELD, Gen6Reader.sceneOf("FieldRo\nFieldMenu", word(1, hold = 3), c))
+        // A yes / no question under it: 4, held as well (bit 0 alone missed it and the HUD came back over the question).
+        assertEquals(Gen6Reader.Scene.FIELD, Gen6Reader.sceneOf("FieldRo\nFieldMenu", word(1, hold = 4), c))
+        assertEquals(false, Gen6Reader.holdsField(c, 2))
+        assertEquals(true, Gen6Reader.holdsField(c, 3))
+        assertEquals(true, Gen6Reader.holdsField(c, 4))
+        assertEquals(true, Gen6Reader.holdsField(Gen6Reader.POKEMON_X_USA, 0x3D3))
+        assertEquals(false, Gen6Reader.holdsField(Gen6Reader.POKEMON_X_USA, 0x3D1))
         assertEquals(Gen6Reader.Scene.BATTLE, Gen6Reader.sceneOf("Battle\nBackground", null, c))
         assertEquals(Gen6Reader.Scene.BATTLE, Gen6Reader.sceneOf("DllBattle\nDllBackGround", null, Gen6Reader.POKEMON_X_USA))
         assertEquals(Gen6Reader.Scene.SCREEN, Gen6Reader.sceneOf("Bag", null, c))
         assertEquals(null, Gen6Reader.sceneOf("TitleMenu", null, c))
+    }
+
+    /** The X menu from the field only after an X press: a text box or a door sets its byte too (Sun on an RP5). */
+    @Test fun theMenuNeedsX() {
+        val m = Gen6Reader.Scene.MENU
+        val f = Gen6Reader.Scene.FIELD
+        assertEquals(f, Gen6Reader.menuFromX(c, f, m, sinceX = 60_000))
+        assertEquals(m, Gen6Reader.menuFromX(c, f, m, sinceX = 300))
+        assertEquals(m, Gen6Reader.menuFromX(c, Gen6Reader.Scene.SCREEN, m, sinceX = 60_000))   // back from the bag
+        assertEquals(m, Gen6Reader.menuFromX(c, m, m, sinceX = 60_000))                          // staying in it
+        assertEquals(f, Gen6Reader.menuFromX(c, f, f, sinceX = 300))
+        // X / Y read their menu another way: left as it is.
+        assertEquals(m, Gen6Reader.menuFromX(Gen6Reader.POKEMON_X_USA, f, m, sinceX = 60_000))
     }
 
     @Test fun battleMenusFromTheirBytes() {
@@ -244,5 +288,78 @@ class SmReaderTest {
         assertEquals(2, s.language)
         assertEquals(263, s.zone)
         assertEquals(listOf(17 to 999, 1 to 1), s.bag.map { it.id to it.count })
+    }
+
+    /** GUIDE > NEXT BOSS on X: the first gym's team and the Champion's, by the cart's own trainer names. */
+    @Test fun xBossTeamsComeFromTheCart() {
+        val cart = File(File(com.pokedaisy.app.companion.data.RETAIL_ROM_DIR).parentFile, "3ds/Pokemon X (USA) (En,Ja,Fr,De,Es,It,Ko).3ds")
+        org.junit.Assume.assumeTrue(cart.isFile)
+        val teams = Gen6Trainers.bosses(cart, Gen6Trainers.XY)!!
+        val text = Gen6Text.load(cart, 2, N3dsLayout.XY)!!
+        val names = text.lines(Gen6Trainers.XY.namesFile)
+        // Thirteen different people, each a real name.
+        val ids = Gen6Trainers.XY.gyms + Gen6Trainers.XY.league
+        org.junit.Assert.assertEquals(13, ids.map { names[it] }.filter { it.isNotBlank() }.distinct().size)
+        val first = teams.getValue(Gen6Trainers.XY.gyms[0])
+        org.junit.Assert.assertEquals(listOf(10, 12), first.map { it.level })
+        org.junit.Assert.assertEquals(listOf(283, 666), first.map { it.species })
+        org.junit.Assert.assertTrue(first.all { it.moves.isNotEmpty() })
+        val champion = teams.getValue(Gen6Trainers.XY.league.last())
+        org.junit.Assert.assertEquals(6, champion.size)
+        org.junit.Assert.assertEquals(68, champion.maxOf { it.level })
+        // Levels climb gym by gym.
+        val tops = Gen6Trainers.XY.gyms.map { g -> teams.getValue(g).maxOf { it.level } }
+        org.junit.Assert.assertEquals(tops.sorted(), tops)
+        // What's ahead: the first gym without its badge, then the League.
+        org.junit.Assert.assertEquals(listOf(6), Gen6Trainers.XY.ahead(0))
+        org.junit.Assert.assertEquals(listOf(21), Gen6Trainers.XY.ahead(0b011))
+        org.junit.Assert.assertEquals(Gen6Trainers.XY.league, Gen6Trainers.XY.ahead(0xFF))
+        val shown = N3dsCompanionData.bosses(listOf(6), teams, text, Gen6Personal.load(cart, N3dsLayout.XY), Gen6Personal.info(cart, N3dsLayout.XY), N3dsLayout.XY).single()
+        org.junit.Assert.assertEquals(2, shown.team.size)
+        org.junit.Assert.assertEquals(listOf("BUG", "WATER"), shown.team[0].types)
+        // The League once the save is in the Hall of Fame: still listed (it can be challenged again), each marked beaten.
+        val league = N3dsCompanionData.bosses(Gen6Trainers.XY.league, teams, text, null, null, N3dsLayout.XY, Gen6Trainers.XY, beaten = true)
+        org.junit.Assert.assertTrue(league.size == 5 && league.all { it.beaten })
+        org.junit.Assert.assertTrue(!N3dsCompanionData.bosses(listOf(6), teams, text, null, null, N3dsLayout.XY, Gen6Trainers.XY, beaten = true).single().beaten)
+    }
+
+    /** Omega Ruby's bosses: 24-byte trainer records, the seventh gym's pair, the Champion's six. */
+    @Test fun omegaRubyBossTeamsComeFromTheCart() {
+        val cart = File(File(com.pokedaisy.app.companion.data.RETAIL_ROM_DIR).parentFile, "3ds/Pokemon Omega Ruby (USA) (En,Ja,Fr,De,Es,It,Ko) (Rev 2).3ds")
+        org.junit.Assume.assumeTrue(cart.isFile)
+        val game = Gen6Trainers.ORAS
+        val teams = Gen6Trainers.bosses(cart, game)!!
+        val text = Gen6Text.load(cart, 2, N3dsLayout.ORAS)!!
+        val names = text.lines(game.namesFile)
+        org.junit.Assert.assertEquals(13, (game.gyms + game.league).map { names[it] }.filter { it.isNotBlank() }.distinct().size)
+        org.junit.Assert.assertEquals(listOf(12, 14), teams.getValue(game.gyms[0]).map { it.level })
+        org.junit.Assert.assertEquals(listOf(45, 45), teams.getValue(game.gyms[6]).map { it.level })
+        org.junit.Assert.assertEquals(listOf(57, 57, 57, 57, 57, 59), teams.getValue(game.league.last()).map { it.level })
+        val tops = (game.gyms + game.league).map { g -> teams.getValue(g).maxOf { it.level } }
+        org.junit.Assert.assertEquals(tops.sorted(), tops)
+        org.junit.Assert.assertEquals(listOf(552), game.ahead(0b0011_1111))
+        org.junit.Assert.assertEquals(game.league, game.ahead(0xFF))
+    }
+
+    /** Y and Alpha Sapphire number their bosses as X and Omega Ruby do: the same people, with teams of the same sizes. */
+    @Test fun theSecondVersionsNumberTheirBossesTheSame() {
+        val dir = File(com.pokedaisy.app.companion.data.RETAIL_ROM_DIR).parentFile
+        for ((first, second, game, layout) in listOf(
+            listOf("Pokemon X (USA) (En,Ja,Fr,De,Es,It,Ko).3ds", "Pokemon Y (USA) (En,Ja,Fr,De,Es,It,Ko).3ds", Gen6Trainers.XY, N3dsLayout.XY),
+            listOf("Pokemon Omega Ruby (USA) (En,Ja,Fr,De,Es,It,Ko) (Rev 2).3ds", "Pokemon Alpha Sapphire (USA) (En,Ja,Fr,De,Es,It,Ko) (Rev 2).3ds", Gen6Trainers.ORAS, N3dsLayout.ORAS),
+        )) {
+            val a = File(dir, "3ds/$first")
+            val b = File(dir, "3ds/$second")
+            if (!a.isFile || !b.isFile) continue
+            game as Gen6Trainers.Game
+            layout as N3dsLayout
+            val ids = game.gyms + game.league
+            val namesA = Gen6Text.load(a, 2, layout)!!.lines(game.namesFile)
+            val namesB = Gen6Text.load(b, 2, layout)!!.lines(game.namesFile)
+            org.junit.Assert.assertEquals(second as String, ids.map { namesA[it] }, ids.map { namesB[it] })
+            val teamsA = Gen6Trainers.bosses(a, game)!!
+            val teamsB = Gen6Trainers.bosses(b, game)!!
+            org.junit.Assert.assertEquals(second, ids.map { id -> teamsA.getValue(id).map { it.level } }, ids.map { id -> teamsB.getValue(id).map { it.level } })
+        }
     }
 }

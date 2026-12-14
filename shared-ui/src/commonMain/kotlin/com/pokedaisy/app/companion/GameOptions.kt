@@ -31,18 +31,30 @@ class GameOptions internal constructor(
                          val gbBeep: InstantText.Patch? = null,
                          val gbPoison: InstantText.Patch? = null,
                          /** A Game Boy cart's RUNNING SHOES ([GbGamePatches.Found.run]). */
-                         val gbRun: InstantText.Patch? = null, val quiet: QuietPatches.Found? = null)
+                         val gbRun: InstantText.Patch? = null, val quiet: QuietPatches.Found? = null,
+                         /** The ROM's own data says its TMs never run out ([ReusableTms.alreadyReusable]). */
+                         val tmsBuiltIn: Boolean = false,
+                         /** A RANDOMIZE-made FireRed / LeafGreen: its evolutions past the first 151 before the National Dex
+                          * ([EvolutionUnlock]), always in while found. */
+                         val evo: HmFree.Patch? = null)
     private data class Patches(val sites: List<ReusableTms.Site> = emptyList(), val tms: Boolean = false,
                                val text: InstantText.Patch? = null, val instant: Boolean = false,
                                val hm: HmFree.Patch? = null, val full: ExpShare.Found? = null,
                                val cap: LevelCap.Found? = null, val level: Int = 0,
                                val beep: InstantText.Patch? = null, val poison: InstantText.Patch? = null,
-                               val run: InstantText.Patch? = null)
+                               val run: InstantText.Patch? = null,
+                               /** WILD ENCOUNTERS OFF in a game with a gate function instead of a switch ([WildEncounters.Gate]). */
+                               val wildOff: InstantText.Patch? = null, val evo: HmFree.Patch? = null)
     private data class Inputs(val autoRun: Boolean = false, val indoors: Boolean = false, val wild: Int = 100)
     private val desired = atomic(Patches())
     private val inputs = atomic(Inputs())
     private val found = atomic(Discovery())
     private val wildAvailable = atomic(false)
+    /** The running game's wild gate ([NativeConfig.wildGate], from its config: [observe]), its patch, and whether the ROM
+     * refused it (the code wasn't the config's). */
+    private val wildGateAt = atomic(0L)
+    private val wildGate = atomic<InstantText.Patch?>(null)
+    private val wildGateRefused = atomic(false)
     private val closed = atomic(false)
     private val generation = atomic(0)
     private var revision by mutableIntStateOf(0)
@@ -65,11 +77,17 @@ class GameOptions internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val discovery: Discovery get() { revision; return found.value }
     val wildFlagFound: Boolean get() { revision; return allowed() && wildAvailable.value }
+    /** WILD ENCOUNTERS by a ROM patch on the game's gate ([WildEncounters.Gate]) where it has no switch byte. */
+    val wildGateFound: Boolean get() { revision; return allowed() && wildGate.value != null && !wildGateRefused.value }
     val instantTextSupported get() = allowed() && discovery.text != null
     val reusableTmsSupported get() = allowed() && discovery.sites.isNotEmpty()
+    /** A newer-engine hack built with reusable TMs: REUSABLE TMS reads ON, greyed, like the games on ReusableTms.BUILT_IN. */
+    val reusableTmsBuiltIn get() = allowed() && discovery.tmsBuiltIn
     val hmFreeSupported get() = allowed() && discovery.hm != null
     val expShareSupported get() = allowed() && discovery.exp != null
     val expShareModernSupported get() = allowed() && discovery.exp?.modern != null
+    /** EXP SHARE is ON / OFF here ([ExpShare.Found.gameDivides]). */
+    val expShareGameDivides get() = allowed() && discovery.exp?.gameDivides == true
     val expShareActive get() = !closed.value && allowed() && expMetadata.value != null && expMode.value != ExpShare.Mode.OFF
     /** A DS game's EXP SHARE ([ExpShare.Found.ds]: its native side marks the battle and patches FULL EXP itself, each
      * frame): the mode's id while it's on, else 0; [expSharePartyMask] the party it marks. */
@@ -80,7 +98,14 @@ class GameOptions internal constructor(
     val fieldPoisonSupported get() = allowed() && (discovery.quiet?.poison ?: discovery.gbPoison) != null
     val levelCapSupported get() = allowed() && discovery.cap != null && capBosses.value != false
     val levelCapNow: LevelCap.Cap? get() { revision; return capNow.value }
-    val dirty get() = !closed.value && if (allowed()) desired.value != applied else appliedAny
+    /** A DS game's LEVEL CAP ([LevelCap.Found.ds]: its native side patches the battle's checks itself, each frame): the cap
+     * while it's on, else 0. */
+    val dsLevelCap: Int get() = if (!closed.value && allowed()) desired.value.takeIf { it.cap?.ds == true }?.level ?: 0 else 0
+    val dirty get() = !closed.value && if (allowed()) wanted() != applied else appliedAny
+
+    /** [desired] with the wild gate's patch in while WILD ENCOUNTERS is OFF (it follows [inputs], not a setter). */
+    private fun wanted(): Patches =
+        desired.value.copy(wildOff = wildGate.value.takeIf { inputs.value.wild == 0 && !wildGateRefused.value })
 
     var autoRun: Boolean
         get() = inputs.value.autoRun
@@ -137,6 +162,13 @@ class GameOptions internal constructor(
         found.update { it.copy(exp = exp) }
         revision++
     }
+    /** LEVEL CAP found by the host outside [start]'s GBA scan (a DS cart by its header: [LevelCap.dsFind]). */
+    fun setLevelCapFound(cap: LevelCap.Found?) {
+        if (closed.value) return
+        found.update { it.copy(cap = cap) }
+        setLevelCap(cap, if (capEnabled.value && capBosses.value != false) capNow.value?.level ?: 0 else 0)
+        revision++
+    }
     fun setLevelCapEnabled(on: Boolean) {
         if (capEnabled.getAndSet(on) != on) capAt = null
         setLevelCap(found.value.cap, if (on && capBosses.value != false) capNow.value?.level ?: 0 else 0)
@@ -145,6 +177,8 @@ class GameOptions internal constructor(
     /** Fresh samples and workers belong to this game; only native reads/writes are supplied by the hosts. */
     fun observe(snapshot: SnapshotView) {
         if (closed.value || !allowed()) return
+        // A sample read through the running game's config: its wild gate, if it has one.
+        if (snapshot.connected) useWildGate(activeNativeConfig?.wildGate ?: 0L)
         val gen2 = snapshot.game.isGen2
         // Gen 2 pays a held Exp. Share in a pass of its own: GiveExperiencePoints run again with the participants byte set to
         // the holders, then put back. A per-frame mark would overwrite that pass, so no mark while one is held (pokegold /
@@ -181,10 +215,18 @@ class GameOptions internal constructor(
         expMetadata.value?.takeIf { !it.ds }?.let { metadata -> runCatching { ExpShare.mark(metadata, partyMask.value, read, write, gbBattle.value) } }
     }
 
+    /** The running game's wild gate at [addr] (0 = none): its patch goes in while WILD ENCOUNTERS is OFF. */
+    fun useWildGate(addr: Long) {
+        if (closed.value || wildGateAt.value == addr) return
+        wildGateAt.value = addr; wildGate.value = WildEncounters.Gate.patch(addr); wildGateRefused.value = false
+        revision++
+    }
+
     fun resetMetadata() {
         if (closed.value) return
         cancelDiscovery()
         found.value = Discovery(); desired.value = Patches(); wildAvailable.value = false
+        wildGateAt.value = 0L; wildGate.value = null; wildGateRefused.value = false
         expMetadata.value = null; expMode.value = ExpShare.Mode.OFF; partyMask.value = 0; gbBattle.value = 0L
         capBosses.value = null; capNow.value = null; capEnabled.value = false
         HmFree.active = false; revision++
@@ -221,12 +263,13 @@ class GameOptions internal constructor(
             // A GBA game: each finder the way its game kit's [features] says, if it has one (KitFeatureFinds).
             val finds = if (gameBoy) null else KitFeatureFinds(path, runCatching(kit).getOrNull())
             val result = if (finds == null) Discovery(sites = gb?.tms.orEmpty(), text = gb?.text, hm = runCatching { HmFreeGb.find(path) }.getOrNull() ?: gb?.hm, exp = gb?.exp, cap = gb?.cap, gbBeep = gb?.beep, gbPoison = gb?.poison, gbRun = gb?.run) else Discovery(
-                finds.wild(), finds.tms(), finds.text(), finds.hm(), finds.exp(), finds.cap(), finds.center(), quiet = finds.quiet())
+                finds.wild(), finds.tms(), finds.text(), finds.hm(), finds.exp(), finds.cap(), finds.center(), quiet = finds.quiet(), tmsBuiltIn = finds.tmsBuiltIn(),
+                evo = runCatching { EvolutionUnlock.find(path) }.getOrNull())
             finds?.refused?.forEach { (f, why) -> Logs.i("game kit: ${f.key} not found at the kit's place: $why") }
             withContext(publish) {
                 if (closed.value || ticket != generation.value || !allowed()) return@withContext
                 found.value = result
-                desired.update { it.copy(sites = result.sites, text = result.text) }
+                desired.update { it.copy(sites = result.sites, text = result.text, evo = result.evo) }
                 wildAvailable.value = configureWild(result.wildFlag, wildEncounters == 0)
                 revision++
                 ready(result)
@@ -247,16 +290,21 @@ class GameOptions internal constructor(
             core.unpatch(); applied = null; appliedAny = false
             return GameOptionPatches.Result(false, false)
         }
-        val state = desired.value
+        val state = wanted()
         if (state == applied) return null
         // A Game Boy battle: EXP SHARE's patch changes once it's over. MODERN prints its line from a routine in the ROM's
         // padding and returns into it; taken away while that line waits for A, the game would return into nothing.
         val before = applied
         if (gbBattling.value && before != null && !sameWrites(state.full, before.full)) return null
         val result = GameOptionPatches.apply(core, state.sites.takeIf { state.tms }.orEmpty(), state.text.takeIf { state.instant },
-            state.hm, state.full, state.cap, state.level, state.beep, state.poison, state.run)
-        applied = state; appliedAny = result.tms || result.text || result.hm || result.full || result.cap || result.beep || result.poison || result.run
-        Logs.i("game-option patches: text=${result.text}, reusableTms=${result.tms}")
+            state.hm, state.full, state.cap?.takeUnless { it.ds }, state.level, state.beep, state.poison, state.run, state.wildOff, state.evo)
+        // A gate whose code isn't the config's: WILD ENCOUNTERS goes N/A rather than being retried every frame.
+        val gateRefused = state.wildOff != null && !result.wild
+        if (gateRefused) { wildGateRefused.value = true; revision++ }
+        applied = if (gateRefused) state.copy(wildOff = null) else state
+        appliedAny = result.tms || result.text || result.hm || result.full || result.cap || result.beep || result.poison || result.run || result.wild || result.evo
+        Logs.i("game-option patches: text=${result.text}, reusableTms=${result.tms}" +
+            if (state.wildOff != null) ", wild gate=${result.wild}" else "")
         return result
     }
 

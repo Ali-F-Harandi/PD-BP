@@ -4,6 +4,7 @@ import okio.FileSystem
 import okio.Path
 import okio.SYSTEM
 import okio.Source
+import okio.buffer
 import okio.use
 
 /**
@@ -45,7 +46,9 @@ object RomSupportClassifier {
         if (blocked(reader) != null) return Status.UNSUPPORTED
         val code = reader.gameCode()
         if (code == null || !BestEffort.canTry(code)) return Status.UNSUPPORTED
-        val entry = BestEffortStore.load(reader.sha1()) ?: return Status.UNSUPPORTED
+        val entry = BestEffortStore.load(reader.sha1())
+            // An expansion hack the app reads by itself (ExpansionAuto): its party, bag and battles, not the rest.
+            ?: return if (ExpansionAuto.reads(size, readAt) { openSource().buffer().use { it.readByteArray() } }) Status.PARTIAL else Status.UNSUPPORTED
         return if (entry.full) Status.FULL else Status.PARTIAL
     }
 
@@ -56,7 +59,9 @@ object RomSupportClassifier {
         openSource: () -> Source,
     ): Boolean {
         if (reader.isGameBoy()) {
-            return TelemetrySampler.GAME_BOY_SUPPORT && reader.sha1() in TelemetrySampler.SUPPORTED_GB_SHA1S
+            return TelemetrySampler.GAME_BOY_SUPPORT && (reader.sha1() in TelemetrySampler.SUPPORTED_GB_SHA1S ||
+                // A cart the library's RANDOMIZE made from one of them (read as it: GbRandomizer.recognise).
+                size in 1..0x200000L && runCatching { GbRandomizer.recognise(openSource().buffer().use { it.readByteArray() }) }.getOrNull() != null)
         }
         if (reader.isNds()) {
             val code = reader.ndsGameCode()
@@ -68,7 +73,13 @@ object RomSupportClassifier {
         }
         val code = reader.gameCode() ?: return false
         if (code in TelemetrySampler.OTHER_RETAIL_CODES) {
-            return size <= 0x1000000L && TelemetrySampler.otherRetailConfig(code, reader.revision() ?: -1) != null
+            // A Ruby / Sapphire hack edited in place keeps retail's header and outgrows retail's 16 MB (Royal
+            // Sapphire), so its hash is asked before the size turns it away - the Poller's detect() does the same.
+            if (size > 0x1000000L) {
+                return TelemetrySampler.rubySapphireHackConfig(reader.sha1()) != null &&
+                    BlockedGames.forSha1(reader.sha1()) == null
+            }
+            return TelemetrySampler.otherRetailConfig(code, reader.revision() ?: -1) != null
         }
         if (code in TelemetrySampler.HACK_GAME_CODES) {
             return reader.sha1().let { it in TelemetrySampler.SUPPORTED_HACK_SHA1S && BlockedGames.forSha1(it) == null }
@@ -76,6 +87,11 @@ object RomSupportClassifier {
         if (code == PmdRed.GAME_CODE) return PmdRed.enabled && PmdRed.known(reader.sha1(), europe = false)
         if (code == PmdRed.EU_CODE) return PmdRed.enabled && PmdRed.known(reader.sha1(), europe = true)
         if (code != "BPRE" && code != "BPEE") return false
+        // Hasep (Hasep.kt): no SHA-1 to know (every build is new), its own table of addresses instead - detect()'s
+        // test, read from the file (and before hashing 32 MB).
+        if (code == "BPEE" && size > 0x1000000L && HasepSymbols.parse { a, n ->
+                readAt(a - 0x08000000L, n)?.takeIf { it.size == n } ?: error("short ROM")
+            } != null) return true
         val sha1 = reader.sha1()
         if (BlockedGames.forSha1(sha1) != null) return false
         if (sha1 in TelemetrySampler.SUPPORTED_HACK_SHA1S) return true
@@ -83,6 +99,7 @@ object RomSupportClassifier {
         val rev = reader.revision()
         return sha1 in TelemetrySampler.RETAIL_SHA1S ||
             RetailDumps.matchStream(code, rev, size, openSource) != null ||
+            // UPR's, and the library's own RANDOMIZE output (its places all lie inside UPR's: RomRandomizerTest).
             RandomizedRetail.matchStream(code, rev, size, openSource) != null
     }
 

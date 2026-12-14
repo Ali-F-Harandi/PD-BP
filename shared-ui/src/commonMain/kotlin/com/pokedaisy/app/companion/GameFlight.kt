@@ -89,7 +89,7 @@ class GameFlight(
             if (configurationQueued.compareAndSet(null, request)) {
                 session.postForward {
                     if (configurationQueued.compareAndSet(request, null)) {
-                        support()?.fns?.flight?.let { core.configureFlight(it.words(vehicle)) }
+                        support()?.let { s -> s.fns.flight?.let { core.configureFlight(it.words(vehicle, s.canFlightWater)) } }
                     }
                 }
             }
@@ -174,7 +174,7 @@ class GameFlight(
         val version = generation.value
         val fields = support() ?: return done(FlyResult.FAILED, false)
         val battle = inBattle()
-        val words = fields.fns.flight!!.words(vehicle)
+        val words = fields.fns.flight!!.words(vehicle, fields.canFlightWater)
         session.requestField(battle) { calls, busy ->
             if (!live(version) || support() == null) return@requestField
             val gate = flightCheck(fields.fns, busy, calls)
@@ -211,7 +211,7 @@ class GameFlight(
         val fields = support() ?: return classic()
         val f = fields.fns.flight!!
         val fly = fields.fns.fly ?: return classic()
-        val words = f.words(vehicle)
+        val words = f.words(vehicle, fields.canFlightWater)
         val battle = inBattle()
         session.requestField(battle) { calls, busy ->
             if (!live(version) || support() == null) return@requestField

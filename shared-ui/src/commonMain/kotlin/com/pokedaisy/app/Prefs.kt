@@ -7,6 +7,7 @@ import kotlinx.serialization.json.*
 import com.pokedaisy.app.companion.DS_RESOLUTION_MAX
 import com.pokedaisy.app.companion.FfMode
 import com.pokedaisy.app.companion.GameAspect
+import com.pokedaisy.app.AutoZoomMode
 import com.pokedaisy.app.companion.GridStrength
 import com.pokedaisy.app.companion.ScreenFilter
 import com.pokedaisy.app.companion.Smoothing
@@ -284,6 +285,11 @@ class Prefs(
         get() = p.getInt("map_opens_on", 0)
         set(v) = p.edit().putInt("map_opens_on", v).apply()
 
+    /** SETTINGS > MAP ITEMS (both screens, AreaMapChoice.items): item balls and hidden items on the AREA map; off by default. */
+    var mapItems: Boolean
+        get() = p.getBoolean("map_items", false)
+        set(v) = p.edit().putBoolean("map_items", v).apply()
+
     /** The MAP tab's AREA map zoom (AreaMapChoice.zoom): the game's pixels times this, 0 = fitted to the tab. */
     var areaMapZoom: Float
         get() = p.getFloat("area_map_zoom", 0f)
@@ -376,6 +382,11 @@ class Prefs(
         get() = p.getBoolean("battle_retry", false)
         set(v) = p.edit().putBoolean("battle_retry", v).apply()
 
+    /** UNDO TURN: a state at each turn of a single battle, a few turns back (GameBattleUndo). */
+    var battleUndo: Boolean
+        get() = p.getBoolean("battle_undo", false)
+        set(v) = p.edit().putBoolean("battle_undo", v).apply()
+
     /** SHINY ALERT: on, and its hunt's count of wild battles per ROM (since the last shiny, or since it was turned on). */
     var shinyAlert: Boolean
         get() = p.getBoolean("shiny_alert", false)
@@ -394,6 +405,12 @@ class Prefs(
         set(v) = p.edit().putBoolean("last_ball_button", v).apply()
     fun lastBallFor(romKey: String): Int? = p.getInt("last_ball_$romKey", 0).takeIf { it != 0 }
     fun setLastBallFor(romKey: String, itemId: Int) = p.edit().putInt("last_ball_$romKey", itemId).apply()
+
+    /** GAME CLOCK / SEASON per ROM (companion.data.GameClock's Time / Season ids, 0 = REAL). */
+    fun gameClockFor(romKey: String): Int = p.getInt("game_clock_$romKey", 0)
+    fun setGameClockFor(romKey: String, id: Int) = p.edit().putInt("game_clock_$romKey", id).apply()
+    fun gameSeasonFor(romKey: String): Int = p.getInt("game_season_$romKey", 0)
+    fun setGameSeasonFor(romKey: String, id: Int) = p.edit().putInt("game_season_$romKey", id).apply()
 
     fun speedIndexFor(romKey: String): Int = p.getInt("speed_$romKey", 0)
     fun setSpeedIndexFor(romKey: String, index: Int) = p.edit().putInt("speed_$romKey", index).apply()
@@ -509,6 +526,12 @@ class Prefs(
     var oneTapMoves: Boolean
         get() = p.getBoolean("one_tap_moves", false)
         set(v) = p.edit().putBoolean("one_tap_moves", v).apply()
+
+    /** BATTLE COACH: the battle controls' numbers on one page - the advice line, the foe card (HP, Speeds, who moves first, its
+     * hardest hit), each move's turn result and the better switch-in on POKéMON. Off by default, ONE-TAP MOVES or not. */
+    var battleCoach: Boolean
+        get() = p.getBoolean("battle_coach", false)
+        set(v) = p.edit().putBoolean("battle_coach", v).apply()
 
     /** BATTLE STYLE: the battle controls' look, a [com.pokedaisy.app.companion.BattleStyle] id (0 = GEN 4, the old one). */
     var battleStyle: Int
@@ -748,17 +771,45 @@ class Prefs(
         get() = p.getInt("ds_resolution", 1).coerceIn(1, DS_RESOLUTION_MAX)
         set(v) = p.edit().putInt("ds_resolution", v.coerceIn(1, DS_RESOLUTION_MAX)).apply()
 
+    /** GAME SCREEN > 3DS RESOLUTION: a 3DS game drawn at this many times the console's own 400 x 240 (Azahar's
+     * resolution factor; 3x was the app's fixed scale before the row). Unpicked: 1x on a weak device, else 3x
+     * ([com.pokedaisy.app.companion.n3dsResolutionDefault]). */
+    var n3dsResolution: Int
+        get() = p.getInt("n3ds_resolution", com.pokedaisy.app.companion.n3dsResolutionDefault()).coerceIn(1, com.pokedaisy.app.companion.N3DS_RESOLUTION_MAX)
+        set(v) = p.edit().putInt("n3ds_resolution", v.coerceIn(1, com.pokedaisy.app.companion.N3DS_RESOLUTION_MAX)).apply()
+
     /** SCREEN > DS LAYOUT: where a DS game's two screens go on one screen held sideways
      * ([com.pokedaisy.app.companion.DsLayout] id; ONE SCREEN, the default: the game alone, its touch screen floating in). */
     var dsLayout: com.pokedaisy.app.companion.DsLayout
         get() = com.pokedaisy.app.companion.DsLayout.of(p.getInt("ds_layout", 0))
         set(v) = p.edit().putInt("ds_layout", v.id).apply()
 
-    /** EXPAND > AUTO ZOOM IN: whether a conversation, a sign, a menu or a picture over the field pulls the zoomed-out
-     * view in to 1x (battles always do). On by default. */
+    /** EXPAND > AUTO ZOOM IN, per kind of screen: what the view does when that kind is up. A file from before the
+     * per-screen rows keeps its old ON/OFF as TEXT's PULL_IN / KEEP; other screens pull in, as they always did. */
+    var expandZoomText: AutoZoomMode
+        get() {
+            val stored = p.getInt("expand_zoom_text", -1)
+            return when {
+                stored >= 0 -> AutoZoomMode.of(stored)
+                p.getBoolean("expand_zoom_on_text", true) -> AutoZoomMode.PULL_IN
+                else -> AutoZoomMode.KEEP
+            }
+        }
+        set(v) = p.edit().putInt("expand_zoom_text", v.id).apply()
+    var expandZoomMenu: AutoZoomMode
+        get() = AutoZoomMode.of(p.getInt("expand_zoom_menu", AutoZoomMode.PULL_IN.id))
+        set(v) = p.edit().putInt("expand_zoom_menu", v.id).apply()
+    var expandZoomBattle: AutoZoomMode
+        get() = AutoZoomMode.of(p.getInt("expand_zoom_battle", AutoZoomMode.PULL_IN.id))
+        set(v) = p.edit().putInt("expand_zoom_battle", v.id).apply()
+    var expandZoomOther: AutoZoomMode
+        get() = AutoZoomMode.of(p.getInt("expand_zoom_other", AutoZoomMode.PULL_IN.id))
+        set(v) = p.edit().putInt("expand_zoom_other", v.id).apply()
+
+    /** The old one-row AUTO ZOOM IN: TEXT's PULL_IN / KEEP. Kept for the top screen's Settings and old files. */
     var expandZoomOnText: Boolean
-        get() = p.getBoolean("expand_zoom_on_text", true)
-        set(v) = p.edit().putBoolean("expand_zoom_on_text", v).apply()
+        get() = expandZoomText != AutoZoomMode.KEEP
+        set(v) { expandZoomText = if (v) AutoZoomMode.PULL_IN else AutoZoomMode.KEEP }
 
     /** EXPAND > EXPAND MENUS: a GBA game's menu screens (the bag, the Pokedex, the trainer card) wide too, their back
      * layer carried on past the frame. Off by default: plain black bars beside them (players found the carried-on edges
@@ -1045,6 +1096,16 @@ class Prefs(
         get() = p.getString("hidden_roms", null)?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
         set(v) = p.edit().putString("hidden_roms", v.joinToString("\n")).apply()
 
+    /** RANDOMIZE's options the last time a game was made (RomRandomizeFlow.encode): its LAST TIME style. */
+    var randomizeLast: String?
+        get() = p.getString("randomize_last", null)
+        set(v) = p.edit().putString("randomize_last", v).apply()
+
+    /** Games the app made itself (by path: RANDOMIZE's output), which the library can DELETE even in a linked folder. */
+    var madeRoms: Set<String>
+        get() = p.getString("made_roms", null)?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+        set(v) = p.edit().putString("made_roms", v.joinToString("\n")).apply()
+
     /** Game kits the player turned off (by kit id): kept, not read (docs/plans/game-kits.md). */
     var gameKitsOff: Set<String>
         get() = p.getString("game_kits_off", null)?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
@@ -1215,9 +1276,15 @@ class Prefs(
     var menuBarPlace: Int
         get() = if (!com.pokedaisy.app.companion.FlaggedFeatures.modernLook) 0 else p.getInt("menu_bar_place", 0)
         set(v) = p.edit().putInt("menu_bar_place", v).apply()
-    var menuBarCompact: Boolean
-        get() = com.pokedaisy.app.companion.FlaggedFeatures.modernLook && p.getBoolean("menu_bar_compact", false)
-        set(v) = p.edit().putBoolean("menu_bar_compact", v).apply()
+    /** MENU BAR SIZE: a MenuBarSize ordinal. Before AUTO it was COMPACT or not ("menu_bar_compact"). */
+    var menuBarSize: Int
+        get() = when {
+            !com.pokedaisy.app.companion.FlaggedFeatures.modernLook -> 0
+            p.contains("menu_bar_size") -> p.getInt("menu_bar_size", 0)
+            p.getBoolean("menu_bar_compact", false) -> 2   // MenuBarSize.COMPACT
+            else -> 0
+        }
+        set(v) = p.edit().putInt("menu_bar_size", v).apply()
 
     /** COMPANION > TAB BAR's SHOW AS: false = the tabs' names, true = their icons. */
     var tabIcons: Boolean
@@ -1293,6 +1360,16 @@ class Prefs(
     var cloudSyncSaves: Boolean
         get() = p.getBoolean("cloud_sync_saves", true)
         set(v) = p.edit().putBoolean("cloud_sync_saves", v).apply()
+
+    /** CLOUD SYNC > ACHIEVEMENTS: each game's RetroAchievements go up beside its save (cloud/CloudAchievements.kt). */
+    var cloudAchievements: Boolean
+        get() = p.getBoolean("cloud_achievements", true)
+        set(v) = p.edit().putBoolean("cloud_achievements", v).apply()
+
+    /** CLOUD SYNC > COVERS: each game's library cover goes up for the website (cloud/CloudCovers.kt). */
+    var cloudCovers: Boolean
+        get() = p.getBoolean("cloud_covers", true)
+        set(v) = p.edit().putBoolean("cloud_covers", v).apply()
 
     /** CLOUD SYNC > MOBILE DATA: 0 SAVES ONLY (ROMs wait for Wi-Fi), 1 EVERYTHING, 2 NOTHING. */
     var cloudMobileData: Int

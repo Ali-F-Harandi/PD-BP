@@ -29,6 +29,9 @@
 #
 [config.imperium]
 base = 'emerald'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x08704A74
+movesInfoStride = 0x34
 # gItemsInfo: 0x50-byte entries, inline names, the description pointer 8 bytes before.
 itemDescs = { base = 0x086C7A78, stride = 0x50, descOff = -8 }
 playerParty = 0x020375F8

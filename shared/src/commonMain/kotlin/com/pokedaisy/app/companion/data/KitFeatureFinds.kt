@@ -23,6 +23,9 @@ class KitFeatureFinds(private val rom: Path, private val kit: KitFeatures?) {
         ReusableTms.findAt(r, p).ifEmpty { null }
     } ?: emptyList()
 
+    /** A newer-engine hack built with reusable TMs ([ReusableTms.alreadyReusable]): nothing to patch, the row says so. */
+    fun tmsBuiltIn(): Boolean = kit?.offers(KitFeature.REUSABLE_TMS) != false && ReusableTms.alreadyReusable(rom)
+
     fun text(): InstantText.Patch? = pick(KitFeature.INSTANT_TEXT, { InstantText.find(rom) }) { r, p -> InstantText.findAt(r, p) }
 
     fun hm(): HmFree.Patch? = pick(KitFeature.HM_FREE, { HmFree.find(rom) }) { r, p -> HmFree.locateAt(r, p[0], p[1])?.patch }

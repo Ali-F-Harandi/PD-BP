@@ -27,7 +27,8 @@ class PerformanceGuardsTest {
         }.toList()
         assertTrue("build fonts through pixelFontFamily / gameFontFamily / readingFontFamily (PixelTypeface.kt), not at $offenders", offenders.isEmpty())
         val typeface = read("PixelTypeface.kt")
-        assertTrue("pixelFontFamily must return its cached family", "pixelFamily?.let { return it }" in typeface)
+        // One per chain order: Chinese first while the app is in Chinese, else after Japanese and Korean.
+        assertTrue("pixelFontFamily must return its cached family", "(if (chinese) pixelFamilyZh else pixelFamily)?.let { return it }" in typeface)
         assertTrue("gameFontFamily must reuse a family it already built", "gameFamilies[stamp]?.let { return it }" in typeface)
         assertTrue("readingFontFamily must return its cached family", "readingFamily?.let { return it }" in typeface)
     }

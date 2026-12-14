@@ -325,6 +325,18 @@ kotlin = 'ItemDescTable?'
 type = 'item_descs'
 default = 'none'
 
+# gMovesInfo of a pokeemerald-expansion game (MoveSplit.kt): its entry 0 and stride, for each move's physical /
+# special / status category; 0 = none (the moves split by type, or not known).
+[field.movesInfoBase]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.movesInfoStride]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
 # The species whose icon is the egg's, for games where an egg keeps its own
 # species in the struct (gSpeciesInfo's unnamed entry at the end: SoulGold
 # 1578, Lazarus 1561); 0 = none found (the egg's species icon then).
@@ -336,6 +348,14 @@ default = 0
 # gPartyMenu, for the battle POKéMON pane's switch where the activity takes
 # it from the config (SoulGold's releases); 0 = not here.
 [field.partyMenu]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# WILD ENCOUNTERS where the game has no switch byte: its StandardWildEncounter, whose first
+# instructions the app patches to `movs r0, #0; bx lr` (no encounter) while encounters are OFF,
+# only where the ROM holds WildEncounters.Gate.EXPECT; 0 = none known.
+[field.wildGate]
 kotlin = 'Long'
 type = 'long'
 default = 0
@@ -384,6 +404,14 @@ kotlin = 'Long'
 type = 'long'
 default = 0
 
+# sMonSummaryScreen is FireRed / LeafGreen's struct PokemonSummaryScreenData (pokefirered's own layout, not Emerald's):
+# mode 2 on page 3 is the select-move page, the move being learned is its moveIds[4], sLastViewedMonIndex sits 0x2C past
+# the pointer (NativeReader's FRLG_SUMMARY_*). The summaryModeOff / CurMonOff / NewMoveOff / SelectMode above are unused then.
+[field.summaryFireRed]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
 # Where SaveBlock1 keeps a PARTY MENU option that changes the battle party menu's shape (SoulGold's byte: 0 = its
 # own one-column list, 1 = BW, 2 = HGSS, both a two-column grid - BattleInputController.SwitchAddrs.gridOption);
 # -1 = none, the shape is fixed.
@@ -397,6 +425,7 @@ default = -1
 [field.fieldItems]
 kotlin = 'FieldItemFns?'
 type = 'ref'
+record = 'gen3_field_items'
 default = 'none'
 
 # LEVEL UP ALL's storage, name and move tables (LevelUpAll.kt); null = the game doesn't offer it.
@@ -430,6 +459,19 @@ default = 0
 kotlin = 'Int'
 type = 'int'
 default = 0
+
+# Terastallization (Quetzal): gBattleStruct + [teraMaskOff] + side is a bitmap
+# of the party slots that have terastallized; a party record's Tera type is at
+# [teraTypeOff], stored as the type id + 1. -1 = the game has no Tera.
+[field.teraMaskOff]
+kotlin = 'Int'
+type = 'int'
+default = -1
+
+[field.teraTypeOff]
+kotlin = 'Int'
+type = 'int'
+default = -1
 
 # Ruby/Sapphire's BattleStruct isn't behind a pointer: it sits at a fixed
 # address (gSharedMem), and [battleStructPtr] is that address itself.

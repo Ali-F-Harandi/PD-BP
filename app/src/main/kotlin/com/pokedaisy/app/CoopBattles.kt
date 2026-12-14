@@ -21,6 +21,7 @@ class MgbaLinkEngine : com.pokedaisy.app.companion.data.coop.CoopLinkEngine {
     override fun give(block: ByteArray) = MgbaCore.pkCoopLinkGive(block)
     override fun state() = MgbaCore.pkCoopLinkState()
     override fun badBlocks(): ByteArray? = MgbaCore.pkCoopLinkBadBlocks()
+    override fun diag(): String = MgbaCore.pkCoopLinkDiag() ?: ""
     override fun leave(blackout: Boolean) = MgbaCore.pkCoopLinkLeave(blackout)
     override fun result(): ByteArray? = MgbaCore.pkCoopLinkResult()
     override fun caught(): ByteArray? = MgbaCore.pkCoopLinkCaught()

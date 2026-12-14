@@ -99,6 +99,8 @@ data class PartyMonLayout(
 
 val VANILLA_PARTY_MON = PartyMonLayout()
 val EXPANSION_LONG_NAME_PARTY_MON = VANILLA_PARTY_MON.copy(packedExpansionNickname = true)
+/** Heart and Soul v2.0.6: vanilla's encrypted box with the expansion's shinyModifier (+0x1E's bit 14). */
+val HNS_PARTY_MON = VANILLA_PARTY_MON.copy(shinyModifier = 0x1F)
 
 /**
  * R.O.W.E. v2.x's 0x4C-byte struct Pokemon: plaintext and bit-packed, no substructs, checksum or
@@ -319,6 +321,7 @@ fun decodePartyMon(raw: ByteArray, off: Int, layout: PartyMonLayout = VANILLA_PA
         stats = if (layout.hasStats) monStats(raw, off, layout, evs, ivWord) else null,
         heldItem = heldItem,
         nickname = gen3Nickname(raw, off, layout, dec?.nicknameTail),
+        pokerus = dec?.pokerus ?: 0,
         shiny = layout.shinyBelow > 0 &&
             (shinyValue(u32(raw, off), u32(raw, off + 4)) < layout.shinyBelow) !=
             (layout.shinyModifier > 0 && raw[off + layout.shinyModifier].toInt() and 0x40 != 0),
@@ -351,10 +354,14 @@ fun decodeBoxMon(
     raw: ByteArray, off: Int, layout: PartyMonLayout = VANILLA_PARTY_MON, baseStats: (Int) -> IntArray? = { null },
     format: BoxRecordFormat = BoxRecordFormat.ENCRYPTED, growthRate: (Int) -> Int? = { null }, movePp: (Int) -> Int? = { null },
     expTables: Array<IntArray> = gen3ExperienceTables, speciesMask: Int = 0xFFFF, expMask: Long = 0xFFFFFFFFL,
+    // Hasep's ARCEUS FORMULAS swaps the stat formula (hasepArceusStats).
+    stats: (species: Int, base: IntArray, ivs: List<Int>, evs: List<Int>, nature: Int, level: Int) -> List<Int> = ::gen3Stats,
+    // PLAIN: the IV word's place in the record's growth substruct ([PcStorageLayout.plainIvs]).
+    plainIvs: Int = PLAIN_BOX_IVS,
 ): Mon? {
     val dec = when (format) {
         BoxRecordFormat.ENCRYPTED -> if (raw.size < off + BOX_MON_SIZE) null else decryptGen3Substructs(raw, off)
-        BoxRecordFormat.PLAIN -> plainBoxSubstructs(raw, off, layout)
+        BoxRecordFormat.PLAIN -> plainBoxSubstructs(raw, off, layout, plainIvs)
         BoxRecordFormat.CFRU -> cfruBoxSubstructs(raw, off, movePp)
     } ?: return null
     val species = dec.species and speciesMask
@@ -369,7 +376,7 @@ fun decodeBoxMon(
     val ivs = List(6) { ((dec.ivWord shr (5 * it)) and 0x1F).toInt() }
     val nature = (u32(raw, off) % 25).toInt()
     // An egg's own stats at the level it hatches at (5 in Gen 3), so its STATS page can show what it will become.
-    val stats = baseStats(species)?.takeIf { it.size >= 6 }?.let { gen3Stats(species, it, ivs, dec.evs, nature, if (egg) 5 else level) }
+    val stats = baseStats(species)?.takeIf { it.size >= 6 }?.let { stats(species, it, ivs, dec.evs, nature, if (egg) 5 else level) }
     val monStats = when {
         stats != null -> MonStats(ivs = ivs, evs = dec.evs, nature = nature, stats = stats, abilityNum = ((dec.ivWord shr 31) and 1L).toInt())
         egg -> MonStats(ivs = ivs, evs = dec.evs, nature = nature, stats = List(6) { 0 }, abilityNum = ((dec.ivWord shr 31) and 1L).toInt())
@@ -404,7 +411,7 @@ private fun boxMonLevel(tables: Array<IntArray>, rate: Int?, exp: Long): Int {
 
 /** A plaintext box ([BoxRecordFormat.PLAIN]): growth, attacks, EVs and misc in that order from [PartyMonLayout.plainBox],
  * the box ending where the party fields start ([PartyMonLayout.status]). */
-private fun plainBoxSubstructs(raw: ByteArray, off: Int, layout: PartyMonLayout): Gen3Substructs? {
+private fun plainBoxSubstructs(raw: ByteArray, off: Int, layout: PartyMonLayout, ivs: Int = PLAIN_BOX_IVS): Gen3Substructs? {
     if (raw.size < off + layout.status) return null
     val box = off + layout.plainBox
     val species = u16(raw, box) and layout.plainSpeciesMask
@@ -416,10 +423,13 @@ private fun plainBoxSubstructs(raw: ByteArray, off: Int, layout: PartyMonLayout)
         moves = moves,
         pp = pp,
         evs = List(6) { raw[box + 0x18 + it].toInt() and 0xFF },
-        ivWord = u32(raw, box + 0x28),
+        ivWord = u32(raw, box + ivs),
         heldItem = u16(raw, box + 2) and layout.plainItemMask,
     )
 }
+
+/** A plain record's IV word: misc's second word, past growth, attacks and EVs (+0x28 from the growth substruct). */
+const val PLAIN_BOX_IVS = 0x28
 
 private const val CFRU_RECORD_SIZE = 58
 
@@ -515,6 +525,8 @@ private fun monStats(raw: ByteArray, off: Int, layout: PartyMonLayout, evs: List
 private class Gen3Substructs(
     val species: Int, val exp: Long, val moves: IntArray, val pp: IntArray,
     val evs: List<Int>, val ivWord: Long, val heldItem: Int, val nicknameTail: Int = 0xFFFF,
+    /** Misc's first byte: Pokérus' strain (high nibble) and days left (low). */
+    val pokerus: Int = 0,
 )
 
 private fun decryptGen3Substructs(raw: ByteArray, off: Int, monomyth: Boolean = false): Gen3Substructs? {
@@ -559,7 +571,7 @@ private fun decryptGen3Substructs(raw: ByteArray, off: Int, monomyth: Boolean = 
     // EVs: HP, ATK, DEF, SPEED, SP.ATK, SP.DEF bytes. Misc: pokerus, met location, origin, then the IV word.
     val evs = List(6) { block[evsOff + it].toInt() and 0xFF }
     val ivWord = u32(block, miscOff + 4)
-    return Gen3Substructs(species, exp, moves, pp, evs, ivWord, heldItem, nicknameTail)
+    return Gen3Substructs(species, exp, moves, pp, evs, ivWord, heldItem, nicknameTail, block[miscOff].toInt() and 0xFF)
 }
 
 /**

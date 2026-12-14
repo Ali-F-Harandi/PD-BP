@@ -14,15 +14,22 @@ class LibraryProjection<T>(
     platform: (T) -> RomCategory?,
     category: (T) -> RomCategory? = platform,
     available: List<T> = library,
+    /** A randomized copy (the RANDOM view's games); none where the host doesn't tell. */
+    randomized: (T) -> Boolean = { false },
 ) {
     private val platforms = (library + available).distinct().associateWith(platform)
     private val categories = (library + available).distinct().associateWith(category)
+    private val randomCopies = (library + available).distinct().filter(randomized).toSet()
     private val byView = LibraryView.entries.associateWith {
-        preferences.filtered(library, it, id, platforms::get, categories::get)
+        preferences.filtered(library, it, id, platforms::get, categories::get) { r -> r in randomCopies }
     }
     val shown = preferences.orderViews(LibraryView.entries.filter { view ->
         !view.byKind || available.any {
-            if (view == LibraryView.HACKS) categories[it] == RomCategory.HACK else platforms[it] == view.platform
+            when {
+                view == LibraryView.HACKS -> categories[it] == RomCategory.HACK
+                view.randomized -> it in randomCopies
+                else -> platforms[it] == view.platform
+            }
         }
     })
     val counts = byView.mapValues { it.value.size }

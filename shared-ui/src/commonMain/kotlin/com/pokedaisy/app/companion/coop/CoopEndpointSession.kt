@@ -184,7 +184,7 @@ class CoopEndpointSession(
     fun startUnsupportedGame() = startForGame(CoopGameSelection(null, null, null, false).decide(false))
 
     private fun resolveGame(romSha1: String?, saveFile: Path): CoopGameSelection {
-        val own = if (romSha1 == EMERALD_COOP_SHA1) ownFor(saveFile, romSha1) else null
+        val own = if (romSha1 in COOP_EMERALD_SHA1S) ownFor(saveFile, romSha1) else null
         val paired = own?.let {
             try {
                 pairs.forSave(it.save)
@@ -445,11 +445,11 @@ class CoopEndpointSession(
         private const val POLL_SLEEP_MS = 16L
         private const val MAX_EVENTS_PER_POLL = 256
 
-        /** Only retail US Emerald (including a trimmed dump) can run the link battle patch. */
-        fun mayBeRetailEmerald(code: String?, size: Long): Boolean = code == "BPEE" && size <= 0x1000000L
+        /** Only an English or German Emerald ROM of at most 16 MB (retail or a trimmed dump of it) is worth hashing for co-op. */
+        fun mayBeRetailEmerald(code: String?, size: Long): Boolean = code in COOP_EMERALD_CODES && size <= 0x1000000L
 
         fun gate(romSha1: String?, save: CoopSaveId?, paired: Boolean, cheatsLoaded: Boolean): CoopOffReason? = when {
-            romSha1 != EMERALD_COOP_SHA1 -> CoopOffReason.NOT_EMERALD
+            romSha1 !in COOP_EMERALD_SHA1S -> CoopOffReason.NOT_EMERALD
             save == null -> CoopOffReason.NO_SAVE
             !paired -> CoopOffReason.NOT_PAIRED
             cheatsLoaded -> CoopOffReason.CHEATS_ON

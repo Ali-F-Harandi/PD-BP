@@ -37,6 +37,11 @@ void pk_nds_gl_set_window(ANativeWindow* window);
  * copy lags a drawn frame: it's read back while the next one is made). Returns whether the window got the frame. */
 bool pk_nds_gl_frame(melonDS::NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32_t* bottom);
 
+/** A host whose canvas is the window itself (the Windows core's DS RESOLUTION): the frame's window [x, x + w) x [y, y + h)
+ * in DS pixels, EXPAND's margins by its plan, composed into [outW] x [outH] words at 0xAARRGGBB, the top row first. Synchronous,
+ * after pk_nds_gl_frame. False when there is no GPU picture this frame. */
+bool pk_nds_gl_window(int x, int y, int w, int h, int outW, int outH, uint32_t* out);
+
 /** nds_dump (no window): each frame's window also composed offscreen and read back, for pk_nds_gl_captured - RGBA words,
  * the window's top row first, [w] x [h] texels. Null before a frame was. */
 void pk_nds_gl_capture(bool on);

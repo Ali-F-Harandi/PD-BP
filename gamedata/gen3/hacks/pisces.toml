@@ -1,0 +1,55 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon Pisces v1.5.4 (Pebbler Platoon; BPEE rev 0, 32 MB, sha1 31ba55be…; the author's BPS over Emerald): an older
+# pokeemerald-expansion built with agbcc, no source, Super Mariomon's shape. Every RAM address paired with Super Mariomon
+# v1.5.1's (and retail Emerald's) by the masked code around each literal-pool word (hundreds of matching sites for the
+# party, save blocks, gMain, the battle block), then read in its own captures: no save existed, so `pisces` is a new game
+# played headless (givemon / additem through its ScriptContext_SetupScript, 0x080E6379: retail Emerald's code moved;
+# saved through its START menu on the S.S. Tidal).
+# - gSaveBlock1Ptr / 2Ptr 0x030048AC / B0 (the blocks 8 bytes past their static places); money SB1 +0x490 XOR the key at
+#   SB2 +0xAC, as in Emerald; its flags at SB1 +0x1CFC, vars +0x1E28 (its GF ROM header).
+# - The party: vanilla's encrypted 100-byte struct Pokemon at 0x02025174, the count 3 bytes before.
+# - The bag: seven gBagPockets {ptr, capacity} by each item's pocket byte (Items 150, Poké Balls 100, TMs 100, Medicine
+#   150, Held Items 200, Berries 100, Key Items 100), quantities XOR the key.
+# - Battle (a scripted wild PIDGEY, `pisces_battle`): expansion's 0x60-byte BattlePokemon at 0x02024AF0; the action, move,
+#   bag and party handlers read live from gBattlerControllerFuncs[0] in each menu, the target one matched Mariomon's code.
+#   gActionSelectionCursor / gMoveSelectionCursor +0x10 / +0x14 past the gBattleStruct pointer: a written move cell + A
+#   spent that move's PP, a written POKéMON cell + A opened the party menu, DOWN, A, SHIFT sent slot 1 in.
+# - ROM: the GF ROM header (0x08000100) gives the icon tables, gSpeciesNames, gBaseStats, gMoveNames, gBattleMoves and
+#   gItems (0x28-byte records, description +0x14); sItemIconTable 0x089D6B60 by POKé BALL's icon (item 1, retail's tiles).
+#   Tables: scripts/gen_pisces_tables.py.
+[config.pisces]
+base = 'emerald'
+itemDescs = { base = 0x08906DA4, stride = 0x28, descOff = 0x14, count = 877 }
+playerParty = 0x02025174
+playerPartyCount = 0x02025171
+gMain = 0x03002920
+saveBlock1Ptr = 0x030048AC
+saveBlock2Ptr = 0x030048B0
+objectEvents = 0x020387D0
+mapHeader = 0x02038798
+bagPockets = 0x0203B260
+bagPocketCount = 7
+bagPocketOrder = 'PISCES_BAG_POCKET_ORDER'
+battleTypeFlags = 0x02024A5C
+battlersCount = 0x02024AD8
+battlerPartyIndexes = 0x02024ADA
+battlerPositions = 0x02024AE2
+battleMons = 0x02024AF0
+battleMonLayout = 'EXPANSION_BATTLE_MON'
+battleStructPtr = 0x020250A4
+actionCursor = 0x020250B4
+moveCursor = 0x020250B8
+monToSwitchIntoOff = 0x5C
+enemyParty = 0x020253CC
+battlerControllerFuncs = 0x03004870
+handleInputChooseAction = 0x080A4B51
+handleInputChooseMove = 0x080A5641
+completeWhenChoseItem = 0x080A7355
+waitForMonSelection = 0x080A7299
+handleInputChooseTarget = 0x080A4ECD
+partyMenu = 0x0203E368
+monIconTable = 0x088F169C
+monIconPaletteIndices = 0x088F4F74
+monIconPaletteTable = 0x088F590C
+itemIconTable = 0x089D6B60

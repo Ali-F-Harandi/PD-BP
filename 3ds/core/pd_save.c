@@ -1510,6 +1510,15 @@ static void take_out(struct pd_save* s, int at) {
     else memset(rec_ptr(s, at), 0, PD_SAVE_RECORD);
 }
 
+const char* pd_save_take_out_at(struct pd_save* s, int at) {
+    struct pd_box_mon m;
+    if (!at_valid(s, at)) return "No such place";
+    if (PD_AT_IS_PARTY(at) ? PD_AT_PARTY_INDEX(at) >= pd_save_party_count(s) : !pd_save_record_at(s, at, &m))
+        return "There's no Pokémon there";
+    take_out(s, at);
+    return NULL;
+}
+
 const char* pd_trade(struct pd_trade_side* a, int atA, struct pd_trade_side* b, int atB, bool evolve, char* buf, size_t len) {
     if (!at_valid(a->save, atA) || !at_valid(b->save, atB)) return "No such place";
     struct pd_box_mon ma, mb;

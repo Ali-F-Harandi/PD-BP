@@ -57,6 +57,24 @@ class N3dsTexturePackTest {
         assertNull(N3dsTexturePack.installed(root, title))
     }
 
+    /** A zip from Windows' own zipper keeps names in the DOS code page with no UTF-8 mark: "Pokémon" then isn't UTF-8, and
+     * the pack failed with "check there's free space" (Discord, 1.7.1-beta.2: an Alpha Sapphire pack on a Thor Max). */
+    @Test fun unpacksAZipWithDosNames() {
+        val pack = File(dir, "dos.zip").also { f ->
+            ZipOutputStream(f.outputStream(), charset("IBM437")).use { z ->
+                for ((path, bytes) in listOf("Pokémon AS HD/pack.json" to json.toByteArray(),
+                        "Pokémon AS HD/bag/tex1_32x32_0EF07A46C9ABE85B_4_mip0.png" to ByteArray(10))) {
+                    z.putNextEntry(ZipEntry(path)); z.write(bytes); z.closeEntry()
+                }
+            }
+        }
+        assertTrue(N3dsTexturePack.looksLikePack(pack))
+        val info = N3dsTexturePack.install(pack, root, title)
+        assertEquals(1, info.textures)
+        assertEquals("someone", info.author)
+        assertTrue(File(N3dsTexturePack.folder(root, title), "Pokémon AS HD/bag/tex1_32x32_0EF07A46C9ABE85B_4_mip0.png").isFile)
+    }
+
     @Test fun refusesWhatIsNotAPackAndKeepsTheOldOne() {
         N3dsTexturePack.install(zip("ok.zip", "tex1_8x8_328DCAE0DE364B0B_0_mip0.png" to ByteArray(4)), root, title)
         val rom = zip("rom.zip", "game.gba" to ByteArray(100))

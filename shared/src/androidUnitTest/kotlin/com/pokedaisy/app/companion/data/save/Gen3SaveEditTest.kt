@@ -73,12 +73,14 @@ class Gen3SaveEditTest {
         assertEquals(listOf(ItemStack(potion, 99), ItemStack(23, 2)), saved.pocket(BagPocket.ITEMS))
         assertEquals(listOf(290, tm06, hm01), saved.pocket(BagPocket.TMHM).map { it.item })
         assertEquals(listOf(ItemStack(cheri, 999)), saved.pocket(BagPocket.BERRIES))
-        // Raw: packed, the slot after the last zeroed, quantities under the key.
+        // Raw: packed, the slot after the last emptied the game's way (no item, 0 under the key), quantities under the key.
         val sb1 = reread(e).saveBlock1
         val key = (SyntheticSave.rd32(reread(e).saveBlock2, 0xAC) and 0xFFFF).toInt()
-        assertEquals(23, sb1[0x564].toInt() and 0xFF)
-        assertEquals(2, ((sb1[0x566].toInt() and 0xFF) or ((sb1[0x567].toInt() and 0xFF) shl 8)) xor key)
-        assertEquals(0L, SyntheticSave.rd32(sb1, 0x568))
+        assertEquals(23, u16(sb1, 0x564))
+        assertEquals(2, u16(sb1, 0x566) xor key)
+        assertEquals(0, u16(sb1, 0x568))
+        assertEquals(0, u16(sb1, 0x56A) xor key)
+        assertEquals(1, gameBagCount(sb1, 0x790, 46, key))
 
         refused { e.setQuantity(BagPocket.ITEMS, 0, 100) }      // Emerald stacks hold 99
         refused { e.addItem(BagPocket.ITEMS, potion, 1) }        // one stack per item from here
@@ -90,6 +92,40 @@ class Gen3SaveEditTest {
         refused { e.setQuantity(BagPocket.TMHM, 2, 0) }          // and never taken away
         refused { e.setQuantity(BagPocket.KEY, 0, 0) }
         refused { e.addItem(BagPocket.ITEMS, 2000, 1) }
+    }
+
+    @Test
+    fun emptySlotsAnOlderEditorLeftRawAreMendedSoTheGameShowsTheBerries() {
+        // A 1.7.0 report: Emerald's BERRIES pocket empty in the game, the companion and the editor listing 19. The editor
+        // used to write empty slots as raw zeros: "no item, [key] of it", which the game's sort puts first.
+        val e = editor(Gen3SaveFormat.EMERALD) { sb2, sb1, _ ->
+            SyntheticSave.bag(sb2, sb1, 0xAC, 0x790, listOf(cheri to 3, 134 to 5)) // the other 44 slots raw zeros
+        }
+        val before = e.file.saveBlock1
+        val key = (SyntheticSave.rd32(e.file.saveBlock2, 0xAC) and 0xFFFF).toInt()
+        assertTrue(key != 0)
+        assertEquals(0, gameBagCount(before, 0x790, 46, key)) // what the player saw
+        e.setMoney(100) // any edit writes the file
+        val sb1 = reread(e).saveBlock1
+        assertEquals(2, gameBagCount(sb1, 0x790, 46, key))
+        assertEquals(listOf(ItemStack(cheri, 3), ItemStack(134, 5)), Gen3SaveData(reread(e)).pocket(BagPocket.BERRIES))
+        for (i in 2 until 46) assertEquals(0, u16(sb1, 0x790 + i * 4 + 2) xor key)
+    }
+
+    private fun u16(b: ByteArray, o: Int) = (b[o].toInt() and 0xFF) or ((b[o + 1].toInt() and 0xFF) shl 8)
+
+    /** How many items Emerald's bag lists in a sorted pocket: SortBerriesOrTMHMs (empty quantities to the end, then by
+     * item id), then UpdatePocketItemList's count up to the first slot with no item. */
+    private fun gameBagCount(sb1: ByteArray, off: Int, slots: Int, key: Int): Int {
+        val s = (0 until slots).map { u16(sb1, off + it * 4) to (u16(sb1, off + it * 4 + 2) xor key) }.toMutableList()
+        for (i in 0 until slots - 1) for (j in i + 1 until slots) {
+            if (s[i].second != 0) {
+                if (s[j].second == 0) continue
+                if (s[i].first <= s[j].first) continue
+            }
+            s[i] = s[j].also { s[j] = s[i] }
+        }
+        return s.takeWhile { it.first != 0 }.size
     }
 
     @Test

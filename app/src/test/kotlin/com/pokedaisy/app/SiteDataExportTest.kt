@@ -9,6 +9,7 @@ import com.pokedaisy.app.companion.data.SacredGold
 import com.pokedaisy.app.companion.data.RenegadePlatinum
 import com.pokedaisy.app.companion.data.Black2Redux
 import com.pokedaisy.app.companion.data.BoundlessBlack2
+import com.pokedaisy.app.companion.data.HasepSymbols
 import com.pokedaisy.app.companion.data.TelemetrySampler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -71,7 +72,9 @@ class SiteDataExportTest {
             }.toMap() + mapOf(
                 TelemetrySampler.HEART_AND_SOUL_DE_SHA1 to "German patch (CRC32 DCC4406E)",
                 TelemetrySampler.HNS_LEGENDS_M8_1B_SHA1 to "M8.1b",
+                TelemetrySampler.HNS_LEGENDS_M9_17F_SHA1 to "M9.17f",
                 TelemetrySampler.MERCURY_DE_B28_SHA1 to "DE Beta 28",
+                TelemetrySampler.AZOTH_BETA_33_EN_SHA1 to "Beta 33 (English)",
                 TelemetrySampler.QUETZAL_V9_1_ALPHA_DE_V017_SHA1 to "Alpha 9 v1 (DE v0.17)",
                 TelemetrySampler.SOULGOLD_V1_2_DE_ALPHA1_SHA1 to "v1.2 German Alpha 1",
             )
@@ -163,6 +166,10 @@ class SiteDataExportTest {
                     "    {\"code\": ${q(RenegadePlatinum.CODE)}, \"rev\": ${RenegadePlatinum.REV}, \"offset\": ${RenegadePlatinum.SIG_OFFSET}, " +
                     "\"word\": ${RenegadePlatinum.SIG}, \"title\": ${q(GameTitles.BY_SHA1.getValue(RenegadePlatinum.V1_3_0_SHA1))}, " +
                     "\"version\": \"v1.3.0\"},\n" +
+                    // Following Renegade Platinum (RenegadePlatinum's FOLLOWING_*): the header says rev 0, its chart at its own place.
+                    "    {\"code\": ${q(RenegadePlatinum.CODE)}, \"rev\": ${RenegadePlatinum.FOLLOWING_REV}, \"offset\": ${RenegadePlatinum.FOLLOWING_SIG_OFFSET}, " +
+                    "\"word\": ${RenegadePlatinum.FOLLOWING_SIG}, \"title\": ${q(GameTitles.BY_SHA1.getValue(RenegadePlatinum.FOLLOWING_V1_2_0_SHA1))}, " +
+                    "\"version\": \"v1.2.0\"},\n" +
                     // Heartfelt Gold (HeartfeltGold): the US HeartGold's header, its ARM9 size.
                     "    {\"code\": ${q(HeartfeltGold.CODE)}, \"rev\": ${HeartfeltGold.REV}, \"offset\": ${HeartfeltGold.SIG_OFFSET}, " +
                     "\"word\": ${HeartfeltGold.SIG}, \"title\": ${q(GameTitles.BY_SHA1.getValue(HeartfeltGold.V1_0_15_SHA1))}, " +
@@ -182,13 +189,22 @@ class SiteDataExportTest {
                     "\"word\": ${Black2Redux.SIG_WHITE2}, \"title\": ${q(GameTitles.BY_SHA1.getValue(Black2Redux.VOLT_WHITE2_V1_4_1_SHA1))}, " +
                     "\"version\": \"v1.4.1\"},\n" +
                     // Boundless Black 2 (BoundlessBlack2): a game code of its own, told by its header's ARM9 offset and
-                    // that ARM9's CRC32, an entry a build (each build's code is its own).
+                    // that ARM9's CRC32 (over the build's own range of it), an entry a build (each build's code is its own).
                     BoundlessBlack2.BUILDS.joinToString(",\n") { b ->
                         "    {\"code\": ${q(BoundlessBlack2.CODE)}, \"rev\": ${BoundlessBlack2.REV}, \"offset\": ${BoundlessBlack2.SIG_OFFSET}, " +
-                            "\"word\": ${BoundlessBlack2.SIG_ARM9_OFFSET}, \"crc\": {\"offset\": ${BoundlessBlack2.SIG_ARM9_OFFSET}, " +
-                            "\"size\": ${BoundlessBlack2.SIG_ARM9_SIZE}, \"value\": ${b.arm9Crc}}, " +
+                            "\"word\": ${b.arm9Offset}, \"crc\": {\"offset\": ${b.arm9Offset + b.crcFrom}, " +
+                            "\"size\": ${b.arm9Size - b.crcFrom}, \"value\": ${b.arm9Crc}}, " +
                             "\"title\": ${q(GameTitles.BY_SHA1.getValue(b.sha1))}, \"version\": ${q(b.version)}}"
                     },
+            )
+            append("\n  ],\n")
+            // Hacks known by the table of addresses their ROM carries, every build whatever its hash (Hasep:
+            // HasepSymbols.parse, RomSupportClassifier.isSupported): the site's ROM check looks for the same table.
+            append("  \"tableHacks\": [\n")
+            append(
+                "    {\"code\": \"BPEE\", \"minSize\": 16777216, \"magic\": ${q(HasepSymbols.MAGIC)}, " +
+                    "\"format\": ${HasepSymbols.FORMAT_VERSION}, \"layout\": ${HasepSymbols.LAYOUT_VERSION}, " +
+                    "\"search\": ${HasepSymbols.SEARCH_BYTES}, \"title\": ${q(HasepSymbols.TITLE)}, \"version\": ${q(HasepSymbols.VERSIONS)}}",
             )
             append("\n  ],\n")
             append("  \"titles\": {\n")

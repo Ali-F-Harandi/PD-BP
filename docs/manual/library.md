@@ -3,7 +3,7 @@ title: Your game library
 summary: Add games, sort and favorite them, set covers, and use each game's menu for saves, info, cheats and more.
 section: start
 order: 4
-keywords: [shortcut, home screen, launcher icon, search, find a game, filter, support, donate, donation, tip, patreon, ko-fi, kofi, buy me a coffee, games list, add rom, import, folder, folders, multiple folders, several folders, add folder, zip, 7z, archive, cover, box art, artwork, icon, steamgriddb, rename, delete, hide, favourite, star, sort, grid, list view, frontend, es-de, esde, iisu, cocoon, launcher, filter, tabs, recently played, history, hacks, game boy, gbc, gba, console, platform, patch, patching, bps, apply patch, base rom, checksum, crc32, rom hack patch, tools, toolbox, rail, bottom bar, where is settings, small screen, rg ds, cartridges, cartridge view, carousel, cover flow, coverflow, spotlight, immersive, library view, size, bigger, smaller, r3, zoom, columns, screenscraper, screen scraper, scraper, fanart, wheel, game media, videos]
+keywords: [shortcut, home screen, launcher icon, search, find a game, filter, support, donate, donation, tip, patreon, ko-fi, kofi, buy me a coffee, games list, add rom, import, folder, folders, multiple folders, several folders, add folder, zip, 7z, archive, cover, box art, artwork, icon, steamgriddb, rename, delete, hide, favourite, star, sort, grid, list view, frontend, es-de, esde, iisu, cocoon, launcher, filter, tabs, recently played, history, hacks, game boy, gbc, gba, console, platform, patch, patching, bps, apply patch, base rom, checksum, crc32, rom hack patch, tools, toolbox, rail, bottom bar, where is settings, small screen, rg ds, cartridges, cartridge view, carousel, cover flow, coverflow, spotlight, immersive, library view, size, bigger, smaller, r3, zoom, columns, screenscraper, screen scraper, scraper, fanart, wheel, game media, videos, randomize, randomizer, randomise, randomiser, randomized run, random starters, random wild, random trainers, shuffle, seed, random evolutions, random abilities]
 ---
 
 The library is the first thing you see when you open PokeDaisy: every game you've added, in the order you pick. Tap a game to play it.
@@ -35,7 +35,7 @@ The view button in the header opens `LIBRARY VIEW`:
 - `CAROUSEL`: the covers in a row turned like you're flipping through them, the one in front big and the others angled away, with its art blurred behind and its name under it.
 - `SPOTLIGHT`: the game you pick across the whole view (its art slowly drifting, its logo or name, its facts, `PLAY` and its menu), the others in a row along the bottom.
 
-In `CARTRIDGES`, `CAROUSEL` and `SPOTLIGHT` one game is in front: tap another (or move the D-pad onto it) to bring it forward, tap the one in front to play it, and long-press any of them for its menu. The art behind is the game's background picture and logo from [ScreenScraper](#game-media-from-screenscraper) when you're signed in, else its cover. On the dual-screen launcher these three show as the grid, since the second screen already shows the game.
+In `CARTRIDGES`, `CAROUSEL` and `SPOTLIGHT` one game is in front: tap another (or move the D-pad onto it) to bring it forward, tap the one in front to play it, and long-press any of them for its menu. With a controller the D-pad moves between the games only: A plays the one in front, Y opens its menu, and B goes up to the tabs over the games. The art behind is the game's background picture and logo from [ScreenScraper](#game-media-from-screenscraper) when you're signed in, else its cover. On the dual-screen launcher these three show as the grid, since the second screen already shows the game.
 
 Press R3 (click the right stick) to change the size of what the view shows. In `LIST` it makes the rows bigger, then smaller, then back. In `GRID` and `SPOTLIGHT` it shows one more game across, then two more, then one fewer, then back to the start (5 across on the AYN Thor, more or fewer on other screens to suit their size). Each view keeps the size you left it at.
 
@@ -43,7 +43,7 @@ While a game starts (or you switch to another one), its name and a spinner cover
 
 ## Games, tools and settings
 
-Down the left edge of the library are three buttons: `GAMES`, `TOOLS` and `SETTINGS`. On a phone held upright they sit in a bar along the bottom edge instead. `MENU BAR` in Settings (the `LOOK` group) puts them where you like: `AUTO` (that way), `LEFT`, `RIGHT`, `TOP` (under the header) or `BOTTOM`, and `MENU BAR SIZE` `COMPACT` shows their icons alone, smaller. The dual-screen launcher keeps them on the left or the bottom, where its buttons reach them. They stay on screen whichever one is open, and the page beside them changes. On a small screen, like the RG DS's, they show their icons alone (the controller, the toolbox and the gear) and the rest of the library packs in tighter: a lower header, smaller covers, one line per game, so more of your games fit.
+Down the left edge of the library are three buttons: `GAMES`, `TOOLS` and `SETTINGS`. On a phone held upright they sit in a bar along the bottom edge instead. `MENU BAR` in Settings (the `LOOK` group) puts them where you like: `AUTO` (that way), `LEFT`, `RIGHT`, `TOP` (under the header) or `BOTTOM`, and `MENU BAR SIZE` `COMPACT` shows their icons alone, smaller (`NORMAL` keeps their names, even on a small screen). The dual-screen launcher keeps them on the left or the bottom, where its buttons reach them. They stay on screen whichever one is open, and the page beside them changes. On a small screen, like the RG DS's or a phone held sideways, they show their icons alone under `MENU BAR SIZE` `AUTO` (the controller, the toolbox and the gear) and the rest of the library packs in tighter: a lower header, smaller covers, one line per game, so more of your games fit.
 
 - `GAMES` is your library, the games and the quick views over them.
 - `TOOLS` shows, in the games' place, what PokeDaisy can do with your games besides playing them. Tap one to open it. Its header has only the help button, since sorting and adding are for your games.
@@ -52,6 +52,7 @@ Down the left edge of the library are three buttons: `GAMES`, `TOOLS` and `SETTI
 | Tool | What it does |
 | --- | --- |
 | `PATCH A ROM` | Turns a `.bps`, `.ips`, `.ups` or `.xdelta` patch into a game (see [Patch a ROM hack](#patch-a-rom-hack)). |
+| `RANDOMIZE` | Makes a new, shuffled game from your Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Ruby, Sapphire, Emerald, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2 (see [Randomize a game](#randomize-a-game)). |
 | `LINK PLAY` | Runs two to four GBA games joined as if by a link cable, to trade and battle between them (see [Link play](link-play.md)). |
 | `SAVE EDITOR` | Opens a game's save (a GBA game, Diamond / Pearl / Platinum / HeartGold / SoulSilver, or Black / White and their sequels): move Pokémon between the party and the PC, change a Pokémon's nature, IVs, EVs, level and moves, the bag, money and Pokédex, and see what the Pokédex is missing (see [Save editor and save trades](save-trade.md)). |
 | `TRADE SAVES` | Trades Pokémon between two of your games' save files, from the party or the PC, or sends one away and back to evolve it (see [Save editor and save trades](save-trade.md)). |
@@ -77,8 +78,9 @@ The row of coloured buttons under the header narrows the library down to one kin
 | `GBA` | Game Boy Advance games. |
 | `DS` | Nintendo DS games. |
 | `HACKS` | ROM hacks. |
+| `RANDOM` | Randomized copies of your games, the ones [RANDOMIZE](#randomize-a-game) makes and other randomizers' too. |
 
-The console views and `HACKS` use the same colours as the covers of games without art (see [Cover art](#cover-art)), and each one only shows while your library has such a game. A hack is in `HACKS` and in its console's view too, so a FireRed hack shows under `GBA` as well.
+The console views and `HACKS` use the same colours as the covers of games without art (see [Cover art](#cover-art)). They and `RANDOM` only show while your library has such a game. A randomized game is in its console's view too. Its cover also carries a small green die in the corner, so you can tell it from the original at a glance. A hack is in `HACKS` and in its console's view too, so a FireRed hack shows under `GBA` as well.
 
 ![The GBC quick view open: its button filled in yellow stripes, and only the Game Boy Color games listed](shots/library-views.png "A quick view")
 
@@ -101,7 +103,7 @@ The easiest way if you already keep your games in folders. Link them in first-ti
 - `+` > `MANAGE ROMS FOLDERS` opens the list of linked folders, with how many games each one has. `REMOVE` takes a folder's games out of the library. Your files stay where they are.
 - A folder inside one you already linked is already covered, so it isn't added twice. Link a folder that holds ones you linked before, and it takes their place.
 
-Games in a linked folder are your own files, so the library never deletes them. Their menu has `HIDE` instead of `DELETE`.
+Games in a linked folder are your own files, so the library never deletes them. Their menu has `HIDE` instead of `DELETE`, except for games PokeDaisy made itself with [`RANDOMIZE`](#randomize-a-game), which you can delete wherever they are.
 
 ### Import with +
 
@@ -132,10 +134,100 @@ X Legacy and Y Legacy, the 3DS hacks, come as a `.zip` of patches: pick that zip
 
 If the companion doesn't support the patched game, you're told so and it stays out of the library, but the file is still saved. `ASK FOR SUPPORT` asks for the game to be added. If it was saved in PokeDaisy's own games folder, Settings > `HIDDEN GAMES` can still show it in the library.
 
+### Randomize a game
+
+A randomized run plays a game you know with everything shuffled: a different first partner, other Pokémon in the grass, new teams for every trainer. `RANDOMIZE` under `TOOLS` makes one from your own copy of an English game: Red, Blue, Yellow, Gold, Silver or Crystal (its second release, Rev 1) on the Game Boy, FireRed or LeafGreen (their second release, Rev 1), Ruby or Sapphire (their third, Rev 2), Emerald, or on the DS Platinum (its second release, Rev 1), HeartGold, SoulSilver, Black, White, Black 2 or White 2. A zipped DS game works too: it's unpacked into the new file as it's made.
+
+RANDOMIZE asks three things, a page each. `BACK` (or the arrow at the top) goes back a page.
+
+1. Tap `TOOLS`, then `RANDOMIZE`. PokeDaisy looks through your library for those games.
+2. **Which game?** Pick the system first (`NINTENDO DS`, `GBA` or `GAME BOY`), then the game. With games for only one system the games show at once, and with only one game this page is skipped.
+3. **How random should it be?** Pick a style:
+
+| Style | What it shuffles |
+| --- | --- |
+| `CLASSIC` | New starters that evolve twice, wild Pokémon area by area, gift Pokémon and trainers' teams, each swap close in strength, no legendaries. The leaders keep their own types and your rival carries one of the new starters. |
+| `WILD ONLY` | The same starters, wild and gift Pokémon, but trainers keep their teams. |
+| `CHAOS` | Everything: any Pokémon as a starter, a random one in every encounter, gift Pokémon, trainers' teams and held items, the items lying around, base stats, abilities, the moves Pokémon learn and what they evolve into, legendaries allowed. |
+| `LAST TIME` | The settings you used the last time you made a game. It shows once you've made one. |
+| `CUSTOM` | Pick every setting yourself, on seven short pages: `POKéMON`, `WILD POKéMON`, `RULES`, `TRAINERS`, `ITEMS`, `EXTRAS` and `MOVES` (below). |
+
+4. **Ready.** The last page says in plain words what will change. `GAME` and `STYLE` take you back to change them, and `SEED` is the number the shuffle is made from: the same game, settings and seed always make the same game, so a friend can play the same run. Tap it for another number. Then tap `RANDOMIZE`. When it's done, the new game is in your library as, for example, "Pokémon Ruby (Randomized, seed 123456)", so two runs of one game are easy to tell apart, and `PLAY` starts it.
+
+`CUSTOM`'s pages. Under each row a short line says what its setting does right now, and the `STARTERS`, `WILD POKéMON`, `WILD TYPES` and `GYM TYPES` lists say what each choice does too. The `POKéMON` and `WILD POKéMON` pages:
+
+| Row | What it does |
+| --- | --- |
+| `STARTERS` | The three Pokémon you choose your partner from. `EVOLVE TWICE` (the default) picks Pokémon that evolve two times, like the real ones; `ANY POKéMON` can be anything but a legendary; `AS THEY ARE` keeps them. In FireRed and LeafGreen the professor names the new ones when you choose; in Platinum the briefcase and in HeartGold and SoulSilver Professor Elm's machine show them, each with its name, and in Red, Blue, Black, White, Black 2 and White 2 every scene that names your starter (your rival's pick too) names the new ones. In Black and White the screen you choose on shows the new three as outlines and names each one, but the picture when you pick a ball, and its type, are still the original partner's. In Yellow your partner and your rival's stay as they are, since the story is built around them. |
+| `RIVAL` | `ON` makes your rival carry the new starter the game gives them, at the stage their old one was, so it evolves as the story goes on. Their other Pokémon are shuffled like any trainer's. Not in Yellow, whose rival never had a starter. |
+| `WILD POKéMON` | What you meet in the grass, caves, water and with a rod. `PER AREA` (the default) swaps each kind of Pokémon for another on each route, so a route still has its common and rare ones. `EVERY ENCOUNTER` picks anew for every slot, `SWAPPED EVERYWHERE` swaps each kind for one other kind across the whole game, and `AS THEY ARE` keeps them. |
+| `GIFTS` | `SHUFFLED` swaps the Pokémon the game gives you or leaves waiting for you: gifts, Game Corner prizes, fossils and the ones that sit on the map until you battle them. Every place the game names one (its cry, its picture, the battle) follows. Pokémon that roam aren't swapped. On the GBA and Game Boy games the people who trade with you change too: each offers a new Pokémon and asks for one that lives in the wild in your game, so every trade can be made. The `GUIDE` shows the new trades. On by default in `CLASSIC`, `WILD ONLY` and `CHAOS`. |
+| `WILD LEVELS` | Raises every wild Pokémon's level by `+10%`, `+25%` or `+50%` (never past level 100), for a harder run or one that moves faster. It works with `WILD POKéMON` set to `AS THEY ARE` too. |
+| `WILD TYPES` | What types the wild swaps keep to, place by place. `OFF` (the default) lets any Pokémon turn up anywhere. `HABITATS` makes them fit the place: Water types in the water and on a rod, Rock and Ground types in the rocks you smash, and Rock, Ground, Poison, Steel and Dark types in caves, with grass and everywhere else open to anything. `ZONES` gives every area one type of its own, picked at random: a whole route of Fire types, the next one Grass. `ZONES BY TERRAIN` does the same with a type that suits the place: caves get Rock, Ground, Ghost, Dark or Steel, the sea and lakes Water, Ice or Flying, and grass routes anything. More on zones below. |
+| `WILD ITEMS` | `ON` gives wild Pokémon random held items: berries and items that do something when held, never key items. Some kinds carry one fairly often and many have a rare one, as in the games, so catching or stealing pays off. Not in Red, Blue and Yellow, which have no held items. On in `CHAOS`. |
+| `SIMILAR STRENGTH` | Keeps each swap close in strength to what it replaces (their base stats added up), so an early route doesn't fill with fully evolved Pokémon. |
+
+How zones work:
+
+- An area is a place on the town map, so a cave's floors all share one type, and so do a town's pond and its fishing spots.
+- Two areas whose edges meet get different types, so you notice when you walk into a new one. A town with no wild Pokémon between two routes counts as a join too.
+- On the DS games each map is its own area (a cave's floors can differ), and an area only avoids the type of the one the game lists before it, which is usually but not always the one next door.
+- A type only comes up when the game has a few Pokémon of it, so a whole route of one family can't happen. Common types like Water, Normal, Bug and Grass come up more often, as they do in the real games.
+- On the water an area keeps its type where there are Pokémon of that type that also swim (a Grass area's pond gets Pokémon that are Grass and Water). Where there are none, the water falls back to Water types.
+- On the DS games caves aren't told apart yet, so `ZONES BY TERRAIN` treats them like grass routes there.
+- Zones work with `PER AREA` and `EVERY ENCOUNTER`, but not with `SWAPPED EVERYWHERE` or `ONE TYPE`.
+
+The `RULES` page, for run rules like a Nuzlocke's:
+
+| Row | What it does |
+| --- | --- |
+| `LEGENDARIES` | `NONE` keeps legendary Pokémon out of the grass and out of trainers' teams. |
+| `NO DUPLICATES` | `ON` never puts the same Pokémon twice in one area's wild list (as long as there are others to pick), so every catch on a route is a different one. |
+| `EVERY POKéMON` | `ON` spreads the wild swaps over Pokémon that haven't turned up yet first, so as many kinds as possible can be caught somewhere. |
+| `ONE TYPE` | Picks one type, and only Pokémon of that type turn up: in the grass, as starters and in trainers' teams. Red, Blue and Yellow have no `DARK` or `STEEL` Pokémon to pick. |
+
+The `TRAINERS` page:
+
+| Row | What it does |
+| --- | --- |
+| `TEAMS` | `SHUFFLED` gives every trainer, the leaders and your rival too, a new team at the same levels. Trainers who had moves picked for them get the moves their new Pokémon know by then. |
+| `KEEP TYPES` | `ON` gives each trainer's new Pokémon a type the old one had, so a leader keeps their theme (a water gym stays water). |
+| `GYM TYPES` | For the Gym Leaders, the Elite Four and the Champion, when `TEAMS` is `SHUFFLED`. `OWN TYPE` keeps each one's whole new team to one type, the one most of their old team had (a water gym's leader gets Water types only). `RANDOM TYPE` gives each one a type picked for them instead, a different one each while there are types left. A leader you battle again keeps the same type. `AS THEY ARE` lets their new teams be any type. `ONE TYPE` wins over it. |
+| `LEVELS` | Raises every trainer's Pokémon by `+10%`, `+25%` or `+50%` (never past level 100), for a harder run. |
+
+The `ITEMS` page (`HELD ITEMS` is there for every game but Red, Blue and Yellow, whose trainers' Pokémon hold nothing):
+
+| Row | What it does |
+| --- | --- |
+| `FIELD ITEMS` | `SHUFFLED` swaps the items lying around (item balls and hidden items) among themselves, so the same items are in the game, in other places. Key items and HMs stay where they are, so the story still works. On the DS games it's the item balls only: hidden items stay as they are. Off (`AS THEY ARE`) by default. |
+| `HELD ITEMS` | `ON` gives every Pokémon of the trainers who use held items one of the items trainers hold somewhere in the game. |
+
+The `EXTRAS` page, for the Pokémon themselves (`ABILITIES` is there for the GBA and DS games: the Game Boy games' Pokémon have none):
+
+| Row | What it does |
+| --- | --- |
+| `BASE STATS` | `SHUFFLED` gives each Pokémon its own six base stats in another order: the same total, spread another way, so a slow one might be fast now. The `DEX` and the stats on the summary show the new ones. |
+| `ABILITIES` | `RANDOM` gives each Pokémon abilities picked at random, two different ones where it had two (in Black, White, Black 2 and White 2 its hidden one too). A few are never handed out: the one that lets only super effective moves hit, the ones that hold their own Pokémon back, and the ones that only work with one Pokémon's forms. A Pokémon built around one of those keeps it. The `DEX` shows the new ones. |
+| `EVOLUTIONS` | `RANDOM` makes each evolution lead to another Pokémon, the same way as before: at the same level, with the same stone, by trading. With `SIMILAR STRENGTH` the new one is about as strong as the one it replaces, and `ONE TYPE` and `LEGENDARIES` count too. A Pokémon never evolves into itself, and nothing evolves back into what it came from. The starters are picked after, so `EVOLVE TWICE` still gives you three that evolve twice. On the GBA and DS games the `DEX` shows the new evolutions. |
+| `EASY EVOLUTIONS` | `ON` lets every Pokémon evolve without a trade. One that evolves by trading evolves at level 37 instead, or with a stone if it already evolves by level. On the DS one that needs a held item for the trade evolves by levelling up holding that item in the daytime. Evolutions a game has no way to do turn into stones too: day or night friendship in FireRed and LeafGreen (no clock there), and the beauty, mossy rock, icy rock and magnetic cave evolutions where a game lacks them. On by default in `CLASSIC`, `WILD ONLY` and `CHAOS`. |
+
+The `MOVES` page (`TM MOVES` is there for the GBA and Game Boy games: a DS game keeps its TM list in its code, which the tool doesn't change yet; `TOUGHER TRAINERS` for every game but Red, Blue and Yellow):
+
+| Row | What it does |
+| --- | --- |
+| `LEARNSETS` | `RANDOM` gives each Pokémon new moves at the levels it learned its own, never the same move twice, and its first move always does damage. In Red, Blue and Yellow the moves a Pokémon knows from the start change too. Trainers who had moves picked for them get moves from the new lists. |
+| `TM MOVES` | `RANDOM` gives every TM a new move, never the same one twice and most of them moves that do damage. The HMs keep theirs, since the story needs them, and no TM gets an HM's move. The bag and the TM's description show the new move. |
+| `TM LEARNERS` | `RANDOM` picks again which Pokémon can learn each TM. A Pokémon is likely to learn a TM of its own type, often a Normal one, and less often any other. Who can learn the HMs stays as it was. With `TM MOVES` on too, it goes by the new moves. |
+| `TOUGHER TRAINERS` | `ON` makes trainers fight smarter. Every trainer whose Pokémon have moves picked for them (gym leaders, the Elite Four, your rival and many more) gives each one its strongest moves from everything it has learned by its level: hits of different types first, favouring its own type, then one move that doesn't do damage, like a stat boost or sleep. On the GBA and DS games the bosses' and your rival's Pokémon also get the best possible IVs. The teams themselves, and their levels, stay the same; `LEVELS` raises those. Not in Red, Blue and Yellow, whose trainers have no moves picked for them. |
+
+Your own game is never changed: the randomized one is a new file, named with its seed (`Pokemon FireRed Randomized (seed 123456).gba`), saved where a [patched game](#patch-a-rom-hack) would go. A DS game is the size of the whole cart (128 MB for Platinum, HeartGold and SoulSilver, 256 MB for Black and White, 512 MB for Black 2 and White 2), so it takes a few seconds, and it needs that much free space. It has its own save, so start a new game in it. When you're done with a run, its menu's `DELETE` removes it, even from a linked folder. The companion treats it as the game it came from, with every feature that game has, and reads the shuffled Pokémon from it: the [guide](guide.md)'s wild Pokémon and leaders' teams follow the shuffle on every game, and so do the items lying around and the gift Pokémon it lists for each area.
+
+If you see `NO GAME TO RANDOMIZE`, none of your games is one it works on. A game that was already patched or randomized, another language or another release (such as FireRed's first, Rev 0) won't do.
+
 ### File types
 
 - `.gba` files, Nintendo DS `.nds` files, and Game Boy / Game Boy Color `.gb` and `.gbc`.
-- Nintendo 3DS `.3ds` and `.cci` files, decrypted, in the Android app (see [3DS games](3ds-games.md)). They're played where they are and never unzipped for you: keep them unzipped in a linked folder.
+- Nintendo 3DS `.3ds`, `.cci` and `.cxi` files, decrypted, in the Android app (see [3DS games](3ds-games.md)). They're played where they are and never unzipped for you: keep them unzipped in a linked folder.
 - Zipped games, `.zip` or `.7z`. In your ROMs folder they stay zipped: PokeDaisy reads the game out of the archive when you play it. A zipped game's save is named after the game inside the archive, the way RetroArch does it.
 
 ## Game names
@@ -184,16 +276,17 @@ Long-press a game, in the list or the grid, to open its menu. In list view, the 
 | `SAVE EDITOR` | Opens the game's save: move Pokémon, change them, the bag and the Pokédex, or trade with another game's save. See [Save editor and save trades](save-trade.md). |
 | `SAVE TOOLS` | Opens the game's save in one of the tools: `SAVE EDITOR`, `TRADE SAVES` (with this game as the first one), `COLLECTION`, and `PAL PARK` for a GBA game or `POKé TRANSFER` for Diamond, Pearl, Platinum, HeartGold or SoulSilver. Only shows when the game has a save the tools can read. |
 | `LOAD SAVE` | Puts another save file into the game. Your current save is kept as a dated copy. |
+| `EXPORT SAVE` | Copies the game's save file to a folder or storage location you pick. |
 | `RESTORE BACKUP` | Brings back one of the automatic save backups. |
-| `SAVE FOLDER` | Gives this game its own save folder, such as another emulator's. |
+| `SAVE FOLDER` | Gives this game its own save folder, such as another emulator's. Not on 3DS games, whose save always stays in PokeDaisy's folders: use `LOAD SAVE` (see [3DS games](3ds-games.md#saves-and-backups)). |
 | `DEFAULT SAVE FOLDER` | Goes back to the usual save folders. Only shows after you set a `SAVE FOLDER`. |
 | `CHEATS` | Opens the game's cheat codes in Settings. See [Cheats](cheats.md). |
 | `TEXTURE PACK` | A 3DS game's replacement pictures: add, replace or remove a texture pack. See [Texture packs](3ds-games.md#texture-packs). |
 | `ADD TO HOME` | Puts a shortcut to the game on your device's home screen. A tap on it starts the game straight away. |
 | `HIDE` | Takes the game off the library without touching any files. |
-| `DELETE` | Deletes the game file. Saves and save states are kept. Only for imported games, never your linked folder's. |
+| `DELETE` | Deletes the game file. Saves and save states are kept. Only for imported games and games `RANDOMIZE` made, never your linked folder's own. |
 
-`LOAD SAVE`, `RESTORE BACKUP` and `SAVE FOLDER` are explained in [Saves, backups and save states](saves.md#load-a-save-file).
+`LOAD SAVE`, `EXPORT SAVE`, `RESTORE BACKUP` and `SAVE FOLDER` are explained in [Saves, backups and save states](saves.md#load-a-save-file).
 
 With the device held upright, or if the menu doesn't fit the screen's height, it spreads over two columns.
 
@@ -215,6 +308,10 @@ Tap `GET KEY` next to either one to open the page where your key is, copy it, pa
 Signed in to [ScreenScraper](#game-media-from-screenscraper), its box art comes before both.
 
 A game with no cover shows what kind of game it is instead, in pixel letters on its own colour: `GB` (grey) for a Game Boy game, `GBC` (yellow) for a Game Boy Color only one, `GBA` (purple) for a Game Boy Advance game, `NDS` (teal) for a DS game, or `HACK` (red) for a ROM hack.
+
+### While covers are fetched
+
+Fetching covers for a whole library takes a while. A small window at the bottom of the screen shows how many games are done and which one it's on, on every page of the library and Settings, so you can go on browsing, playing or changing settings while it runs in the background. It says how it went when it's done. Tap its `X` to hide it: the fetching goes on. Cloud sync shows its progress the same way.
 
 ### Pick another cover
 
@@ -287,7 +384,7 @@ The library works without touching the screen. Move with the D-pad; the selected
 
 If you use a frontend like **ES-DE**, **iiSU** or **Cocoon** to browse all your games, it can start your games straight in PokeDaisy, skipping the library. When you leave the game (hold `BACK`, or the exit hotkey), you're back in the frontend.
 
-Cocoon already knows PokeDaisy for GBA, Game Boy, Game Boy Color and DS games, zipped ones too. If it isn't offered, or Cocoon says `Incompatible Player` for a zipped game, refresh Cocoon's platforms (in its settings, under Library & Data) and pick PokeDaisy as the player.
+Cocoon already knows PokeDaisy for GBA, Game Boy, Game Boy Color and DS games, zipped ones too. If it isn't offered, or Cocoon says `Incompatible Player` for a zipped game, refresh Cocoon's platforms (in its settings, under Library & Data) and pick PokeDaisy as the player. For 3DS games, pick PokeDaisy as the game's player in Cocoon's edit menu, and allow PokeDaisy All files access: a 3DS game is always played where it is.
 
 In other frontends, add PokeDaisy as a custom or standalone emulator for each system with these values:
 

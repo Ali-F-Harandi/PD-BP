@@ -17,6 +17,11 @@
 #include <mutex>
 #include <thread>
 
+#ifdef __SWITCH__
+#include <switch.h> // svcSetThreadCoreMask: the 3D thread's core
+#include <cstdlib>
+#include <cstring>
+#endif
 #ifdef _WIN32
 #include <windows.h> // LoadLibrary / GetProcAddress: no dlfcn on Windows
 #else
@@ -127,7 +132,25 @@ void Log(LogLevel level, const char* fmt, ...)
 // --- threads ---
 
 struct Thread { std::thread t; };
+#ifdef __SWITCH__
+// A pthread on the Switch runs on the process's default core, core 0, where the emulation's own thread used to be: the
+// 3D thread (melonDS's only user of this) moves itself to core 2, beside the host's main thread on core 1
+// (linux/switch_host.c's pd_switch_spread_cores). POCKET_SWITCH_CORES=0 leaves it on core 0, to compare.
+Thread* Thread_Create(std::function<void()> func)
+{
+    return new Thread{std::thread([func = std::move(func)]() {
+        const char* env = getenv("POCKET_SWITCH_CORES");
+        if (!env || strcmp(env, "0") != 0) {
+            const Result rc = svcSetThreadCoreMask(CUR_THREAD_HANDLE, 2, 1u << 2);
+            fprintf(stderr, "[threads] the DS's 3D on core %d%s\n", (int) svcGetCurrentProcessorNumber(),
+                    R_FAILED(rc) ? " (couldn't move it)" : "");
+        }
+        func();
+    })};
+}
+#else
 Thread* Thread_Create(std::function<void()> func) { return new Thread{std::thread(std::move(func))}; }
+#endif
 void Thread_Free(Thread* thread)
 {
     if (thread->t.joinable()) thread->t.detach();

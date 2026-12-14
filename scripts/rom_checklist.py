@@ -88,11 +88,13 @@ def app_title(sha1: str) -> str:
 
 
 def short_name(title: str) -> str:
-    return re.sub(r"^(Pok[eé]mon|Moemon)\s+", "", title).strip()
+    # "Pokémon Heart and Soul Legends (M8.1b)": the books name the game and list its versions apart
+    name = re.sub(r"^(Pok[eé]mon|Moemon)\s+", "", title)
+    return re.sub(r"\s*\([^)]*[0-9][^)]*\)$", "", name).strip()
 
 
 def version_of(file_name: str) -> str:
-    m = re.search(r"\(v?([0-9][0-9.]*[0-9a-z-]*)", file_name)
+    m = re.search(r"\((?:v|M)?([0-9][0-9.]*[0-9a-z-]*)", file_name)
     return m.group(1) if m else ""
 
 

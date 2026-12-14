@@ -4,9 +4,9 @@
 // a /dl/ link, the download counter), the CIA's QR code and the source, and the releases either side. Releases from GitHub's time have their notes only (their files weren't kept): they point at the newest.
 import Base from '../layouts/Base.astro';
 import Pixel from '../components/Pixel.astro';
-import { formatDate, getReleasePages, markdown, releasePath, FILES_ORIGIN, SITE } from '../lib/releases.js';
+import { formatDate, getReleasePages, markdown, releasePath, FILES_ORIGIN } from '../lib/releases.js';
 import { PLATFORMS, formatSize } from '../lib/downloads.js';
-import { ALTSTORE_SOURCE_URL } from '../lib/links.js';
+import { ALTSTORE_BETA_SOURCE_URL, ALTSTORE_SOURCE_URL } from '../lib/links.js';
 import { trFor, langOfPath, DEFAULT_LANG } from '../i18n/index.js';
 
 const { tag } = Astro.props as { tag: string };
@@ -30,8 +30,9 @@ const groups = PLATFORMS.filter((p) => !p.soon).map((p) => ({
 })).filter((p) => p.files.length);
 const source = r.assets.find((a) => a.name.endsWith('-source.tar.gz'));
 const qr = r.assets.find((a) => a.name === 'pokedaisy-cia-qr.png');
-const altstore = r.assets.find((a) => a.name === 'source.json');
-const altstoreUrl = altstore ? (r.tag === latest.tag ? ALTSTORE_SOURCE_URL : `${SITE}${altstore.url}`) : null;
+const altstore = r.assets.find((a) => a.name === 'source.json') ?? r.assets.find((a) => a.name === 'beta-source.json');
+// A fixed address per channel, never the tag's file: AltStore takes another address for another source.
+const altstoreUrl = altstore ? (r.prerelease ? ALTSTORE_BETA_SOURCE_URL : ALTSTORE_SOURCE_URL) : null;
 const guide = (p: { guide: string; localGuide?: boolean }) => (p.localGuide && lang !== DEFAULT_LANG ? `/${lang}${p.guide}` : p.guide);
 ---
 <Base title={`PokeDaisy ${r.version} · ${tr('RELEASES')}`} description={tr('Every PokeDaisy release and what changed in it. The app checks for updates itself and installs them for you.')}>
@@ -77,7 +78,10 @@ const guide = (p: { guide: string; localGuide?: boolean }) => (p.localGuide && l
                 </ul>
                 {p.id === '3ds' && qr && (
                   <figure class="qr">
-                    <img src={`${FILES_ORIGIN}/${r.tag}/${qr.name}?v=${(qr.sha256 ?? '').slice(0, 8)}`} width="120" height="120" alt="QR code of pokedaisy.cia" loading="lazy" />
+                    {/* qrencode draws a module 8 px: shown at half size ("2x"), a module is 4 CSS px, whole device
+                        pixels at 1x, 1.25x, 1.5x and 2x. At a fixed 120 px a module was 3.4 px and its rows came out
+                        uneven. */}
+                    <img srcset={`${FILES_ORIGIN}/${r.tag}/${qr.name}?v=${(qr.sha256 ?? '').slice(0, 8)} 2x`} alt="QR code of pokedaisy.cia" loading="lazy" />
                     <figcaption class="tiny muted">{tr('Scan it in FBI (Remote Install > Scan QR Code) to install the .cia on the HOME Menu.')}</figcaption>
                   </figure>
                 )}
@@ -117,7 +121,7 @@ const guide = (p: { guide: string; localGuide?: boolean }) => (p.localGuide && l
   .flip { display: inline-flex; transform: scaleX(-1); }
   .rel { filter: var(--hard-shadow); display: grid; gap: 10px; padding: calc(var(--px) * 6); }
   .rel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-  .rel-ver { font-size: var(--t-l); text-shadow: var(--bold); letter-spacing: 0.0625em; }
+  .rel-ver { font-size: var(--t-l); font-weight: 700; letter-spacing: 0.0625em; }
   .meta { display: flex; flex-wrap: wrap; gap: 6px 16px; }
   .tag { font-family: var(--font-pixel); display: inline-flex; align-items: center; gap: 6px; }
   .notes { font-size: var(--r-s); line-height: 1.5; color: var(--ink-2); display: grid; gap: 6px; }
@@ -141,7 +145,7 @@ const guide = (p: { guide: string; localGuide?: boolean }) => (p.localGuide && l
   .what { overflow-wrap: anywhere; }
   .size { white-space: nowrap; }
   .qr { display: flex; align-items: center; gap: 12px; margin: 0; padding: 6px 10px; border-top: 1px solid var(--line); }
-  .qr img { image-rendering: pixelated; background: #fff; }
+  .qr img { image-rendering: pixelated; background: #fff; min-width: 140px; min-height: 140px; }
   .after { margin-top: 16px; }
   .around { display: flex; justify-content: space-between; margin-top: 20px; font-family: var(--font-pixel); }
   @media (max-width: 760px) {

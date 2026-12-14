@@ -90,6 +90,13 @@ const char* pd_move_name(const struct pd_game* g, int move, char* buf, size_t le
 const char* pd_type_name(const struct pd_game* g, int type);
 int pd_move_type(const struct pd_game* g, int move);
 int pd_move_power(const struct pd_game* g, int move);
+// The original games' battle data (MoveStatsGen.kt): 0 where the game's moves are its own.
+int pd_move_accuracy(const struct pd_game* g, int move);
+int pd_move_max_pp(const struct pd_game* g, int move);
+int pd_move_priority(const struct pd_game* g, int move);
+enum pd_move_category { PD_MOVE_STATUS, PD_MOVE_PHYSICAL, PD_MOVE_SPECIAL, PD_MOVE_CATEGORY_UNKNOWN };
+// Gen 1 to 3 go by the move's type; -1 where the game's type table is its own.
+int pd_move_category(const struct pd_game* g, int move);
 
 // One attacking type against a (possibly dual-typed) defender, in percent
 // (100 = 1x) - the app's typeMultiplierPct().

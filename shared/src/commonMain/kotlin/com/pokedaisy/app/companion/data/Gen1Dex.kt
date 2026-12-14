@@ -106,6 +106,19 @@ val GEN1_DEX_RED_GEN2_GRAPHICS = GEN1_DEX_RED.copy(
     picBankOffset = 27,
 )
 
+/** Shin Pokémon Red v1.25.0 (scripts/port_gen1.py from pokered.sym, each checked by contents): MEW in the main base
+ * stats table (0E:5446 = its slot 151), each picture's bank in base stats' byte 27 (as the Gen II Graphics hacks), its page
+ * pointers, palettes, learnsets and TechnicalMachines moved (their contents Red's but for a few palettes). */
+val GEN1_DEX_SHIN_RED = GEN1_DEX_RED.copy(
+    dexEntryPointers = 0x10 to 0x452F,
+    monsterPalettes = 0x1C to 0x6718,
+    cgbPalettes = 0x1C to 0x67B0,
+    mewBaseStats = 0x0E to 0x5446,
+    evosMoves = 0x0E to 0x6EC9,
+    tmMoves = 0x04 to 0x795B,
+    picBankOffset = 27,
+)
+
 /** Pokémon Yellow Gen II Graphics V1.1: pic's bank from byte 27 of base stats, CGB palettes in bank 0x42. Its
  * EvosMovesPointerTable moved to 0E:721C (the learnsets themselves are Yellow's, all 190, read from the cart); its
  * TechnicalMachines and BaseStats' moves / TM bits are Yellow's, at Yellow's addresses. */
@@ -234,6 +247,7 @@ val POKEDEX_RED = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_RED)
 val POKEDEX_BLUE = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_RED.copy())
 /** Red Gen II Graphics's. */
 val POKEDEX_RED_GEN2_GRAPHICS = POKEDEX_RED.copy(gen1 = GEN1_DEX_RED_GEN2_GRAPHICS)
+val POKEDEX_SHIN_RED = POKEDEX_RED.copy(gen1 = GEN1_DEX_SHIN_RED)
 /** Yellow Gen II Graphics's. */
 val POKEDEX_YELLOW_GEN2_GRAPHICS = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_YELLOW_GEN2_GRAPHICS)
 val POKEDEX_GREEN_LANDAR = POKEDEX_YELLOW_METRIC.copy(gen1 = GEN1_DEX_GREEN_LANDAR)
@@ -549,7 +563,7 @@ private val GEN1_YELLOW_GAPS: Map<Int, IntArray> = mapOf(
  * with pictures of their own (the Gen II Graphics patches run as RED / YELLOW).
  */
 fun gen1PictureGaps(game: GameKind, tables: Gen1DexTables, species: Int): IntArray? = when {
-    tables == GEN1_DEX_RED_GEN2_GRAPHICS || tables == GEN1_DEX_YELLOW_GEN2_GRAPHICS -> null
+    tables == GEN1_DEX_RED_GEN2_GRAPHICS || tables == GEN1_DEX_YELLOW_GEN2_GRAPHICS || tables == GEN1_DEX_SHIN_RED -> null
     else -> gen1PictureGaps(game, species)
 }
 

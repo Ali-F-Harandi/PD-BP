@@ -183,4 +183,84 @@ class DreamstoneDecodeTest {
         assertTrue(TelemetrySampler.DREAMSTONE_MYSTERIES_UNVERSIONED_SHA1 in TelemetrySampler.SUPPORTED_HACK_SHA1S)
         assertEquals(1524, cfg.eggSpecies)
     }
+
+    @Test
+    fun `field reads - the controls lock and gPlayerAvatar`() {
+        // sLockFieldControls (0x030015C0, EXPAND's CONTROLS_LOCKED row): free on the field, set by the scripted battles.
+        // Special flag 0x4005 (gSpecialFlags bit 5, FLAG_SAFE_FOLLOWER_MOVEMENT) stays set after a script: not the lock.
+        fun lock(f: String) = FixtureMemoryReader.load(f).readCoreMemory(0x030015C0L, 1)[0].toInt()
+        assertEquals(0, lock("dreamstone"))
+        assertEquals(0, lock("dreamstone_route"))
+        assertEquals(1, lock("dreamstone_battle"))
+        assertEquals(1, lock("dreamstone_trainer"))
+        assertEquals(0x20, FixtureMemoryReader.load("dreamstone_route").readCoreMemory(0x0200179CL, 1)[0].toInt())
+        // gPlayerAvatar 0x28 before gObjectEvents (pk_wide.c's playerAvatar): on foot (+ CONTROLLABLE), the player's object.
+        val avatar = FixtureMemoryReader.load("dreamstone").readCoreMemory(0x02001814L, 8)
+        assertEquals(0x21, avatar[0].toInt())
+        assertEquals(0, avatar[5].toInt())
+    }
+
+    @Test
+    fun `QUICK MENU - BIKE and ROD go through Emerald's register`() {
+        // UseRegisteredKeyItemOnField (0x08157E5C) reads SaveBlock1 + 0x496 = moneyOff + 6; none registered in the save.
+        val ram = FixtureMemoryReader.load("dreamstone")
+        val read = { a: Long, n: Int -> ram.readCoreMemory(a, n) }
+        val sb1 = ram.readCoreMemory(cfg.saveBlock1Ptr, 4).let { b ->
+            (0..3).fold(0L) { acc, i -> acc or ((b[i].toLong() and 0xFF) shl (8 * i)) }
+        }
+        assertEquals(sb1 + 0x496, KeyItems.registerAddr(cfg, read))
+        assertEquals(0, ram.readCoreMemory(sb1 + 0x496, 2).sumOf { it.toInt() and 0xFF })
+        // Its own key items: RANGER / ACRO BIKE / BICYCLE, TROLLING / CASTING / OLD ROD.
+        assertEquals(listOf("Ranger Bike", "Acro Bike", "Bicycle"), KeyItems.BIKES.map { itemNamesDreamstone[it] })
+        assertEquals(listOf("Trolling Rod", "Casting Rod", "Old Rod"), KeyItems.RODS.map { itemNamesDreamstone[it] })
+    }
+
+    @Test
+    fun `EXPAND - its WIDE row's RAM holds what pk_wide reads there`() {
+        fun u8(b: ByteArray, i: Int) = b[i].toInt() and 0xFF
+        fun s16(b: ByteArray, i: Int) = (u8(b, i) or (u8(b, i + 1) shl 8)).toShort().toInt()
+        fun s32(b: ByteArray, i: Int) = u8(b, i) or (u8(b, i + 1) shl 8) or (u8(b, i + 2) shl 16) or (u8(b, i + 3) shl 24)
+        val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Dreamstone Mysteries.gba") ?: return
+        for (f in listOf("dreamstone", "dreamstone_route")) {
+            val ram = FixtureMemoryReader.load(f)
+            // VMAP: { s32 width, height; u16 *map } = the layout's size + 15 / + 14.
+            val layout = s32(ram.readCoreMemory(0x02001D4CL, 4), 0).toLong() and 0xFFFFFFFFL
+            val (w, h) = rom.readCoreMemory(layout, 8).let { s32(it, 0) to s32(it, 4) }
+            val vmap = ram.readCoreMemory(0x03003D60L, 12)
+            assertEquals(f, w + 15, s32(vmap, 0))
+            assertEquals(f, h + 14, s32(vmap, 4))
+            // SPRITE_ORDER: a permutation of 0..63.
+            assertEquals(f, (0 until 64).toList(), ram.readCoreMemory(0x020357E4L, 64).map { it.toInt() and 0xFF }.sorted())
+            // SPRITES: the player's sprite (gObjectEvents[0].spriteId, +0x23) is in use (gSprites[i] +0x3E bit 0).
+            val spriteId = u8(ram.readCoreMemory(0x0200183CL + 0x23, 1), 0)
+            assertTrue(f, u8(ram.readCoreMemory(0x02035CACL + spriteId * 0x44L + 0x3E, 1), 0) and 1 != 0)
+            // CAMERA_OFFSET 0x030011D4 and PAN_OFF -4: sVerticalCameraPan at rest is SetCameraPanning's + 32.
+            assertEquals(f, 32, s16(ram.readCoreMemory(0x030011D2L, 2), 0))
+            // SaveBlock1's pos at +0 (SB1_POS 0) = the player's currentCoords - 7.
+            val sb1 = s32(ram.readCoreMemory(0x030069E8L, 4), 0).toLong() and 0xFFFFFFFFL
+            val pos = ram.readCoreMemory(sb1, 4)
+            val coords = ram.readCoreMemory(0x0200183CL + 0x10, 4)
+            assertEquals(f, s16(coords, 0) - 7, s16(pos, 0))
+            assertEquals(f, s16(coords, 2) - 7, s16(pos, 2))
+        }
+        // TRANSITION_PTR: sTransitionData is only set while a battle's transition runs, so NULL on the field and in a
+        // battle; a transition's init clears its 0x3C bytes (movs r2, #0x3C before the memset's BL).
+        for (f in listOf("dreamstone", "dreamstone_route", "dreamstone_battle")) {
+            assertEquals(f, 0, s32(FixtureMemoryReader.load(f).readCoreMemory(0x02000928L, 4), 0))
+        }
+        assertEquals(listOf(0x3C, 0x22), rom.readCoreMemory(0x080ABAC6L, 2).map { it.toInt() and 0xFF })
+    }
+
+    @Test
+    fun `PC anywhere and FLY - the functions are where the table says`() {
+        val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Dreamstone Mysteries.gba") ?: return
+        val read = { a: Long, n: Int -> rom.readCoreMemory(a and 1L.inv(), n) }
+        val fns = fieldItemsForGame(GameKind.DREAMSTONE, "BPEE", 0)!!
+        assertTrue(fieldItemCodeMatches(fns, read))
+        assertTrue(pcCodeMatches(fns.pc!!, read))
+        assertTrue(flyCodeMatches(fns.fly!!, read))
+        // Cormoria's towns in sMapFlyDestinations: CARABRUE TOWN (0xD5) is map 0.0 with heal location 23.
+        val town = rom.readCoreMemory(fns.fly!!.destinations + 0xD5 * 3, 3).map { it.toInt() and 0xFF }
+        assertEquals(listOf(0, 0, 23), town)
+    }
 }

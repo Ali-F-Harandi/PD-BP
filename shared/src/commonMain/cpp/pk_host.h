@@ -3,6 +3,8 @@
 #ifndef PK_HOST_H
 #define PK_HOST_H
 
+#include <stdint.h>
+
 struct mCore;
 
 /** Plenty for a Gen 3 save: 276 frames were measured on Emerald. */
@@ -27,5 +29,11 @@ int pk_finish_save(struct mCore* core, int maxFrames, void (*afterFrame)(void));
  * state load. First, a FireRed / LeafGreen / Emerald hack with its Game Freak title renamed (Oops All Eevees!) gets the
  * clock mGBA gives the hacks that kept theirs. */
 void pk_heal_rtc(struct mCore* core);
+
+/** GAME CLOCK's shift of the game's clock, seconds (companion.data.GameClock): mGBA's wall-clock offset on [core]'s RTC
+ * (GBA carts and Game Boy MBC3 alike). pk_heal_rtc puts it back after every reset and state load (a state brings its own
+ * clock setting). 0 = the device's time. */
+extern int64_t pk_clock_offset_seconds;
+void pk_apply_clock_offset(struct mCore* core);
 
 #endif

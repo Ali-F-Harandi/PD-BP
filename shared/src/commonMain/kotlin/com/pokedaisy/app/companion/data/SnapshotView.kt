@@ -53,12 +53,41 @@ data class MonView(
     val nickname: String? = null,
     /** Shiny (the battle screen's and INFO's SHINY marks). */
     val shiny: Boolean = false,
+    /** Party mons: Pokérus' byte ([Mon.pokerus]); 0 = none or not read. */
+    val pokerus: Int = 0,
+    /** Battlers: the species' EV yield (HP, Attack, Defense, Speed, Sp. Atk, Sp. Def); null = not read. */
+    val evYield: List<Int>? = null,
 ) {
-    /** What the game's party menu prints: the nickname where it was read, else the species ([name]). */
-    val shownName: String get() = nickname ?: name
+    /** What the game's party menu shows by the level (GetMonAilment): FNT, the status, else PKRS while Pokérus' days
+     * still count (CheckPartyPokerus: the byte's low nibble); "" = nothing. */
+    val partyAilment: String get() = when {
+        hp == 0 -> "FNT"
+        status.isNotEmpty() -> status
+        pokerus and 0xF != 0 -> "PKRS"
+        else -> ""
+    }
+
+    /**
+     * What the game's party menu prints: the nickname where it was read, else the species ([name]). A translated ROM
+     * keeps its names in its own character set, which decodes to junk here: the species reads better ([readsAsText]).
+     */
+    val shownName: String get() = nickname?.takeIf { it.readsAsText() } ?: name
 
     /** The nickname is the player's own, not the species' name (the summary adds the species then). */
     val renamed: Boolean get() = nickname != null && !nickname.equals(name, ignoreCase = true)
+}
+
+/**
+ * Does this string read as text, or is it a translated ROM's own character set decoded as ours? Those come out as rows
+ * of "?", of accented Latin letters ("ÉLuâíôÀ"), or of U+FFFD boxes - the decoder's unknown-byte glyph, which no real game
+ * text holds - so a name with a third or more such characters, or any U+FFFD at all, is unreadable and the caller
+ * falls back to a name it knows.
+ */
+fun String.readsAsText(): Boolean {
+    if (isBlank()) return false
+    if (contains('�')) return false
+    val odd = count { it == '?' || it.code in 0xC0..0x24F }
+    return odd * 3 < length
 }
 
 /** An egg's hatch species' name for the summary's "EGG / name"; null when only the egg's placeholder id is known. */
@@ -79,7 +108,7 @@ fun expProgress(species: Int, level: Int, exp: Long?): ExpProgress? {
     // Gen 1's growth rates and curves are Gen 3's for the first 151 (Yellow's species are Dex numbers here).
     if (activeGame != GameKind.FIRERED && activeGame != GameKind.EMERALD && !activeGame.isGen1 &&
         activeGame != GameKind.ORANGE_ISLANDS && activeGame != GameKind.RECHARGED_YELLOW &&
-        activeGame != GameKind.MARIOMON && activeGame != GameKind.TEAM_ROCKET && activeGame != GameKind.WISHES && activeGame != GameKind.CERULEUM && activeGame != GameKind.GEN3_EVOLVED && activeGame != GameKind.HNS_LEGENDS && activeGame != GameKind.RECORDKEEPERS &&
+        activeGame != GameKind.MARIOMON && activeGame != GameKind.TEAM_ROCKET && activeGame != GameKind.WISHES && activeGame != GameKind.CERULEUM && activeGame != GameKind.GEN3_EVOLVED && activeGame != GameKind.PLATINUM_EMERALD && activeGame != GameKind.HNS_LEGENDS && activeGame != GameKind.RECORDKEEPERS &&
         activeGame != GameKind.DREAMSTONE && activeGame != GameKind.MONOMYTH && activeGame != GameKind.MERCURY &&
         !activeGame.usesMappedExpansion &&
         // Crystal's growth rates for its 251 are Gen 3's, byte for byte, and its curves the same formulas (CrystalDecodeTest);
@@ -118,9 +147,12 @@ fun expProgress(species: Int, level: Int, exp: Long?): ExpProgress? {
             (if (teamRocketV3) growthRatesTeamRocketV3 else growthRatesTeamRocket).getOrNull(species)?.takeIf { it <= 5 }
         // Wishes of Tomorrow (expansion 1.15.3): vanilla's curves, its gSpeciesInfo's rates (gen_expansion_tables.py).
         else if (activeGame == GameKind.WISHES) growthRatesWishes.getOrNull(species)?.takeIf { it <= 5 }
+        // Pokemon Pisces (an older expansion, Mariomon's shape): vanilla's curves, its gBaseStats' rates (gen_pisces_tables.py).
+        else if (activeGame == GameKind.PISCES) growthRatesPisces.getOrNull(species)?.takeIf { it <= 5 }
         // Ceruleum (expansion 1.13.2) likewise.
         else if (activeGame == GameKind.CERULEUM) growthRatesCeruleum.getOrNull(species)?.takeIf { it <= 5 }
         else if (activeGame == GameKind.GEN3_EVOLVED) growthRatesGen3Evolved.getOrNull(species)?.takeIf { it <= 5 }
+        else if (activeGame == GameKind.PLATINUM_EMERALD) growthRatesPlatinumEmerald.getOrNull(species)?.takeIf { it <= 5 }
         else if (activeGame == GameKind.HNS_LEGENDS) growthRatesHnsLegends.getOrNull(species)?.takeIf { it <= 5 }
         else if (activeGame == GameKind.RECORDKEEPERS) growthRatesRecordKeepers.getOrNull(species)?.takeIf { it <= 5 }
         // PureRGB moved 25 species to other curves: its own BaseStats' (gen_gen1_tables.py purered).
@@ -270,6 +302,8 @@ data class SnapshotView(
     val enemyActive: Int = -1,
     /** [Telemetry.isTrainerBattle]: in a battle, whether it's a trainer's (null = not read). */
     val isTrainerBattle: Boolean? = null,
+    /** [Telemetry.catchRead]: what the game's ball throw would read now (battle INFO's CATCH line). */
+    val catchRead: CatchRead? = null,
     // The fields below are only used by BATTLE FOCUS.
     /** [enemyParty] index of each [battleOpponent]; -1 = unknown. */
     val enemyBattlers: List<Int> = emptyList(),
@@ -294,6 +328,8 @@ data class SnapshotView(
     val playerGender: Int = -1,
     /** The CARD tab's data; null = the game gets no card. */
     val trainerCard: TrainerCardInfo? = null,
+    /** The trainer in short, for a game with no card to draw (a 3DS game): HOME's TRAINER card. */
+    val trainer: TrainerGlance? = null,
     /** The game's move-learning summary is up: that party member is choosing a move to forget. */
     val moveLearning: MoveLearningPrompt? = null,
     /** A Mystery Dungeon game's own state ([Telemetry.pmd]): team name, floor, bellies; null elsewhere. */
@@ -302,6 +338,13 @@ data class SnapshotView(
      * until the live game's data is in: the data tabs the game had then (DEX / GUIDE / CARD, whose
      * ROM tables aren't cached - they wait on LOADING). */
     val cachedTabs: Set<String>? = null,
+)
+
+/** A trainer's facts where the game's own card isn't drawn: [name] as the game shows it, the play time, the badges
+ * (bit i = badge i + 1; null = the game has none) and the Pokédex's counts (null = not read). */
+data class TrainerGlance(
+    val name: String, val trainerId: Int, val hours: Int, val minutes: Int, val badges: Int?,
+    val dexCaught: Int? = null, val dexSeen: Int? = null,
 )
 
 /** The game's data is in (not just detected): the save's party or the map. */
@@ -365,8 +408,13 @@ fun lookupLocation(regionMapSectionId: Int): LocationView {
     )
 }
 
+/** An item's picture for a game that numbers its pictures apart from its items (a 3DS cart: the session sets it while
+ * its game runs, and takes it away after); null = by item id under [activeItemSpriteDir]. */
+@kotlin.concurrent.Volatile var itemIconLookup: ((Int) -> String?)? = null
+
 fun spriteAsset(kind: String, id: Int): String? {
     if (id == 0) return null
+    if (kind == "items") itemIconLookup?.let { return it(id) }
     val dir = if (kind == "items") activeItemSpriteDir else activeMonSpriteDir
     return if (dir == null) null else "$dir/$id.png"
 }
@@ -429,6 +477,7 @@ fun partyMonView(m: Mon): MonView {
         heldItemId = m.heldItem,
         nickname = if (isEgg) null else m.nickname,
         shiny = m.shiny && !isEgg,
+        pokerus = if (isEgg) 0 else m.pokerus,
         weaknesses = matchups.weaknesses,
         resistances = matchups.resistances,
         immunities = matchups.immunities,
@@ -543,11 +592,15 @@ fun buildSnapshotView(t: Telemetry): SnapshotView {
             )
         }
 
+        // A DS cart's names are its own text, never the Gen 3 ROM tables PokedexSource reads.
+        fun dsAbilityName(id: Int): String? = if (activeGame.isDsGame) NdsArt.names?.ability(id) else null
+
         // Kept separate from battlePlayer so the normal INFO page doesn't change.
         fun focusCopy(b: BattleMon, mon: MonView): MonView {
             val matchups = typeMatchups(b.type1, b.type2, b.type3)
             return mon.copy(
                 abilityId = b.ability,
+                abilityName = dsAbilityName(b.ability),
                 heldItem = if (b.stats == null) null else if (b.item == 0) "" else itemName(b.item),
                 battleStats = b.stats?.toList(),
                 statStages = b.statStages?.map { it - 6 },
@@ -570,6 +623,7 @@ fun buildSnapshotView(t: Telemetry): SnapshotView {
                 // the player's battlers are worked out where they're shown.
                 moves = moveViews(b.moves, b.pp),
                 abilityId = b.ability,
+                abilityName = dsAbilityName(b.ability),
                 heldItem = if (b.stats == null) null else if (b.item == 0) "" else itemName(b.item),
                 battleStats = b.stats?.toList(),
                 statStages = b.statStages?.map { it - 6 },
@@ -578,6 +632,7 @@ fun buildSnapshotView(t: Telemetry): SnapshotView {
                 immunities = matchups.immunities,
                 stats = statsFor(b, t.battleFoes, usedFoes, prefer),
                 shiny = b.shiny,
+                evYield = b.evYield?.toList(),
             )
         }
 
@@ -661,6 +716,7 @@ fun buildSnapshotView(t: Telemetry): SnapshotView {
         },
         enemyActive = t.enemyActive,
         isTrainerBattle = t.isTrainerBattle,
+        catchRead = t.catchRead,
         enemyBattlers = enemyBattlers,
         playerBattlers = playerBattlers,
         focusPlayer = focusPlayer,
@@ -680,6 +736,7 @@ fun buildSnapshotView(t: Telemetry): SnapshotView {
         mapType = t.mapType,
         playerGender = t.playerGender,
         trainerCard = t.trainerCard,
+        trainer = t.trainerGlance,
         moveLearning = t.moveLearning,
         pmd = t.pmd,
     )
@@ -698,7 +755,7 @@ fun isVanillaEgg(species: Int): Boolean =
     species == SPECIES_EGG_VANILLA && !emeraldLegacy && when (activeGame) {
         GameKind.FIRERED, GameKind.EMERALD,
         GameKind.UNBOUND, GameKind.RADICAL_RED, GameKind.ODYSSEY, GameKind.AMETHYST, GameKind.ORANGE_ISLANDS,
-        GameKind.SWORD_SHIELD, GameKind.RECHARGED_YELLOW, GameKind.GS_CHRONICLES, GameKind.RHYTHM, GameKind.OOPS_ALL_EEVEES -> true
+        GameKind.SWORD_SHIELD, GameKind.RECHARGED_YELLOW, GameKind.GS_CHRONICLES, GameKind.RHYTHM, GameKind.OOPS_ALL_EEVEES, GameKind.SUPER_DARK_WORSHIP, GameKind.AZOTH -> true
         else -> false
     }
 

@@ -19,6 +19,36 @@ class NuzlockeTrackerTest {
     private fun opening(vararg party: NuzlockePartyMon, staleFoe: Int, area: Int = 101, caught: Set<Int>? = setOf(4)) =
         wild(*party, foe = staleFoe, area = area, caught = caught).copy(menuUp = false)
 
+    /** A gift (SoulGold's ZIGZAGOON in Cherrygrove: Discord, 2026-12-04) uses up its area; a PC withdrawal or a hatch doesn't. */
+    @Test
+    fun aGiftUsesUpItsArea() {
+        val gift = NuzlockePartyMon(personality = 0x3333, species = 263, name = "GIFT", level = 5, hp = 20, maxHp = 20)
+        val t = NuzlockeTracker()
+        t.feed(field(starter, area = 3))
+        val events = t.feed(field(starter, gift, area = 3, caught = setOf(4, 263)))
+        assertEquals(NuzlockeOutcome.CAUGHT, t.run.encounterAt(3)?.outcome)
+        assertEquals(263, t.run.encounterAt(3)?.species)
+        assertEquals("ROUTE 3", t.run.monOf(0x3333)?.areaName)
+        assertTrue(events.any { it is NuzlockeEvent.Caught })
+        // The starter, the run's first party, isn't one.
+        assertEquals(null, NuzlockeTracker().also { it.feed(field(starter, area = 7)) }.run.encounterAt(7))
+
+        // Taken out of the PC: caught long before.
+        val boxed = NuzlockePartyMon(personality = 0x4444, species = 16, name = "BOXED", level = 9, hp = 30, maxHp = 30)
+        val pc = NuzlockeTracker()
+        pc.feed(field(starter, caught = setOf(4, 16)))
+        pc.feed(field(starter, boxed, caught = setOf(4, 16)))
+        assertEquals(null, pc.run.encounterAt(101))
+
+        // An egg that hatched.
+        val egg = NuzlockePartyMon(personality = 0x5555, species = 175, name = "EGG", level = 1, hp = 10, maxHp = 10, isEgg = true)
+        val h = NuzlockeTracker()
+        h.feed(field(starter))
+        h.feed(field(starter, egg))
+        h.feed(field(starter, egg.copy(isEgg = false, name = "HATCH"), caught = setOf(4, 175)))
+        assertEquals(null, h.run.encounterAt(101))
+    }
+
     @Test
     fun theLastBattlesFoeIsNotThisBattlesEncounter() {
         val t = NuzlockeTracker()

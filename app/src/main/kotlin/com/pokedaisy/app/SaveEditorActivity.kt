@@ -163,7 +163,7 @@ class SaveEditorActivity : ComponentActivity() {
         // The editor's text a step smaller everywhere (the user's call: more of the save on screen), like Settings':
         // a font pixel down, so it stays crisp.
         setContent {
-            AppTheme { com.pokedaisy.app.companion.ui.SnowOver {
+            AppTheme { com.pokedaisy.app.companion.ui.SnowOver { com.pokedaisy.app.companion.ui.BackgroundTasksOver {
                 com.pokedaisy.app.companion.ui.SaveEditorText {
                     // The D-pad's pop-ups (focus in, out and back, B closes the newest) and where it starts ([FocusStarts]).
                     androidx.compose.runtime.CompositionLocalProvider(
@@ -173,7 +173,7 @@ class SaveEditorActivity : ComponentActivity() {
                         Box(Modifier.fillMaxSize().onFocusChanged { composeHasFocus = it.hasFocus }) { Root() }
                     }
                 }
-            } }
+            } } }
         }
         when {
             path != null && tradeOnly -> openTradeFrom(File(path))

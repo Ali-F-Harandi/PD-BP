@@ -111,11 +111,44 @@ class QuickHatchTest {
     }
 
     @Test
-    fun offeredOnRetailEmeraldOnly() {
+    fun offeredOnRetailGen3() {
         assertEquals(EMERALD_DAYCARE_STEP_COUNTER, quickHatchCounterOff(GameKind.EMERALD, "BPEE", hack = false))
         assertEquals(EMERALD_DAYCARE_STEP_COUNTER, quickHatchCounterOff(GameKind.EMERALD, "BPEJ", hack = false))
-        assertNull(quickHatchCounterOff(GameKind.EMERALD, "AXVE", hack = false)) // Ruby runs as EMERALD
+        // Ruby / Sapphire run as EMERALD: their own SaveBlock1, every language but Japanese.
+        assertEquals(RUBY_SAPPHIRE_DAYCARE_STEP_COUNTER, quickHatchCounterOff(GameKind.EMERALD, "AXVE", hack = false))
+        assertEquals(RUBY_SAPPHIRE_DAYCARE_STEP_COUNTER, quickHatchCounterOff(GameKind.EMERALD, "AXPD", hack = false))
+        assertNull(quickHatchCounterOff(GameKind.EMERALD, "AXVJ", hack = false))
+        // Royal Sapphire: a hack, let in as an in-place one; no other hack is.
+        assertEquals(RUBY_SAPPHIRE_DAYCARE_STEP_COUNTER, quickHatchCounterOff(GameKind.EMERALD, "AXPE", hack = true, inPlace = true))
+        assertNull(quickHatchCounterOff(GameKind.EMERALD, "AXPE", hack = true))
         assertNull(quickHatchCounterOff(GameKind.EMERALD, "BPEE", hack = true)) // Legacy, Recharged
-        assertNull(quickHatchCounterOff(GameKind.FIRERED, "BPRE", hack = false))
+        assertNull(quickHatchCounterOff(GameKind.EMERALD, "BPEE", hack = true, inPlace = true))
+        // FireRed / LeafGreen (LeafGreen runs as FIRERED): every language but Japanese, no hack.
+        assertEquals(FIRERED_DAYCARE_STEP_COUNTER, quickHatchCounterOff(GameKind.FIRERED, "BPRE", hack = false))
+        assertEquals(FIRERED_DAYCARE_STEP_COUNTER, quickHatchCounterOff(GameKind.FIRERED, "BPGF", hack = false))
+        assertNull(quickHatchCounterOff(GameKind.FIRERED, "BPRJ", hack = false))
+        assertNull(quickHatchCounterOff(GameKind.FIRERED, "BPRE", hack = true)) // Ultra Violet, Rocket Edition ...
+        assertNull(quickHatchCounterOff(GameKind.FIRERED, "BPRE", hack = true, inPlace = true))
+        assertNull(quickHatchCounterOff(GameKind.UNBOUND, "BPRE", hack = false))
+    }
+
+    /** Heart and Soul v2.0.6 goes by its config's identity, while its shiny check goes by its ROM's hash (a marked copy of
+     * the config is the active one): the config carries none of its own, else a game kit or a BEST EFFORT match built on it
+     * would get SHINY ODDS too. A copy (a kit, Hasep) gets no HATCH. */
+    @Test
+    fun heartAndSoulByItsConfigWhileItsShinyCheckGoesByHash() {
+        assertEquals(0, NATIVE_HEART_AND_SOUL.shinyBelow)
+        assertEquals(8, ShinyOdds.HACK_SHINY_BELOW[TelemetrySampler.HEART_AND_SOUL_V2_0_6_SHA1])
+        val (active, unmarked) = activeNativeConfig to activeUnmarkedNativeConfig
+        try {
+            activeNativeConfig = NATIVE_HEART_AND_SOUL.copy(shinyBelow = 8)
+            activeUnmarkedNativeConfig = NATIVE_HEART_AND_SOUL
+            assertEquals(HEART_AND_SOUL_DAYCARE_STEP_COUNTER, runningQuickHatchCounterOff(GameKind.HEART_AND_SOUL, "BPEE"))
+            activeUnmarkedNativeConfig = NATIVE_HEART_AND_SOUL.copy(playerParty = 0)
+            assertNull(runningQuickHatchCounterOff(GameKind.HEART_AND_SOUL, "BPEE"))
+        } finally {
+            activeNativeConfig = active
+            activeUnmarkedNativeConfig = unmarked
+        }
     }
 }

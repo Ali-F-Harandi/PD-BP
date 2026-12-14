@@ -2,6 +2,7 @@
 #include "pd_randomized.h"
 
 #include "pd_game.h"
+#include "pd_save.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -100,6 +101,40 @@ int pd_move_power(const struct pd_game* g, int move) {
     if (pd_randomized_move(g, move, &type, &power)) return power;
     const struct pd_move_info* m = move_info(g, move);
     return m ? m->power : 0;
+}
+
+// The app's movesAreVanilla: only the original games' moves have MoveStats. A hack's own move names
+// mean its gBattleMoves may have changed too, so none of the table's numbers are offered there.
+static bool vanilla_moves(const struct pd_game* g) {
+    return !(g && g->cfg && g->cfg->text && g->cfg->text->moves);
+}
+
+// MoveStatsGen is Gen 3's table; a Game Boy game's own move data differs, so only its PP and type are shown.
+static bool move_in_table(const struct pd_game* g, int move) {
+    return vanilla_moves(g) && !(g && g->cfg && g->cfg->gb) && move > 0 && move <= PD_SAVE_LAST_MOVE;
+}
+
+int pd_move_accuracy(const struct pd_game* g, int move) {
+    return move_in_table(g, move) ? pd_save_move_accuracy[move] : 0;
+}
+
+int pd_move_max_pp(const struct pd_game* g, int move) {
+    return move_in_table(g, move) ? pd_save_move_pp[move] : 0;
+}
+
+int pd_move_priority(const struct pd_game* g, int move) {
+    return move_in_table(g, move) ? pd_save_move_priority[move] : 0;
+}
+
+int pd_move_category(const struct pd_game* g, int move) {
+    if (!vanilla_moves(g) || (g && g->cfg && g->cfg->text && g->cfg->text->typeNames)) return PD_MOVE_CATEGORY_UNKNOWN;
+    if (pd_move_power(g, move) == 0) return PD_MOVE_STATUS;
+    switch (pd_move_type(g, move)) {
+    case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: // Normal .. Steel
+        return PD_MOVE_PHYSICAL;
+    default:
+        return PD_MOVE_SPECIAL;
+    }
 }
 
 static int single_pct(const struct pd_game* g, int atk, int def) {

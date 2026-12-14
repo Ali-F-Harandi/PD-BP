@@ -122,6 +122,8 @@ class N3dsImageWriter(private val base: N3dsImage) {
             sha256(ivfc).copyInto(ncch, 0x1E0)
             raf.seek(ncchAt); raf.write(ncch); raf.write(parts.exheader)
 
+            // A `.cxi` base: the result is the NCCH alone too (Azahar boots either by its header).
+            if (base.ncsd.isEmpty()) { raf.setLength(contentSize); return@use }
             // One partition: the game. A cart's manual, download-play child and update data aren't carried over.
             val ncsd = base.ncsd.copyOf()
             put32(ncsd, 0x104, (ncchAt + contentSize) / UNIT)

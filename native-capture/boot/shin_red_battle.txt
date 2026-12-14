@@ -1,0 +1,28 @@
+# Shin Pokemon Red v1.25.0, a wild battle: shin_red.txt, then wCurEnemyLevel (0xD127) = 12 and wCurOpponent (0xD059) = 0xB0
+# (CHARMANDER's internal index) - the overworld loop starts it - an A past "Wild CHARMANDER appeared!": the battle menu.
+wait 400
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+poke8 0xD127 0x0C
+poke8 0xD059 0xB0
+wait 600
+hold A 6
+wait 300

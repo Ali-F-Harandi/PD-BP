@@ -128,6 +128,29 @@ class HeartfeltGoldTest {
     }
 
     @Test
+    fun `battle - a battler past ARCEUS still reads, moves and all`() {
+        // The fixture's lead (TORCHIC, 255) made a Pokemon past HeartGold's 493 (Discord, 2026-12-04: a Wattrel's moves
+        // missing from the battle buttons): the battle's four BattleMons are the one 4 x 0xC0 read.
+        val wattrel = HeartfeltGold.speciesOf(940)
+        assertTrue(wattrel > 493)
+        val base = FixtureMemoryReader.load("heartfelt_gold_battle")
+        val patched = object : MemoryReader {
+            override fun readCoreMemory(addr: Long, size: Int): ByteArray = base.readCoreMemory(addr, size).also {
+                if (size == 4 * 0xC0 && (it[0].toInt() and 0xFF) == 255 && it[1].toInt() == 0) {
+                    it[0] = (wattrel and 0xFF).toByte(); it[1] = (wattrel shr 8).toByte()
+                }
+            }
+        }
+        activeGame = GameKind.HEARTGOLD
+        heartfeltGold = true
+        romLanguage = 'E'
+        romGameCode = HeartfeltGold.CODE
+        val me = readGen4Telemetry(patched, GEN4_HEARTFELT_GOLD).battleMons[BATTLE_POS_PLAYER_LEFT]
+        assertEquals(wattrel to 7, me.species to me.level)
+        assertTrue(me.moves.any { it != 0 })
+    }
+
+    @Test
     fun `the cart - detection, names and its tables`() {
         if (!rom.isFile) return
         assertTrue(HeartfeltGold.matches(rom.toOkioPath()))

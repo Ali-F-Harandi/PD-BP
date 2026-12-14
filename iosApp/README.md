@@ -14,7 +14,7 @@ separate UIKit pad or Swift game list.
 ## Battles
 
 The companion's buttons drive the game's own menus in single battles (actions, moves and BACK), including a party
-switch where its menu is mapped. SETTINGS has ONE-TAP MOVES, BATTLE VIEW, BATTLE STYLE, BATTLE INFO and BATTLE FOCUS.
+switch where its menu is mapped. SETTINGS has ONE-TAP MOVES, BATTLE COACH, BATTLE VIEW, BATTLE STYLE, BATTLE INFO and BATTLE FOCUS.
 The controller is shared with Android; the iPad runs it once per game frame and navigates by key presses.
 
 ## ROM-detection recovery
@@ -279,10 +279,14 @@ In AltStore Classic or SideStore, open **Browse → Sources → +** and add:
 https://pokedaisy.com/downloads/latest/source.json
 ```
 
-Install **PokeDaisy** from **PokeDaisy Builds**. AltStore Classic and SideStore handle signing
+(or `https://pokedaisy.com/downloads/beta/source.json` for the betas), then install **PokeDaisy** from
+**PokeDaisy Builds** (**PokeDaisy Betas**). AltStore Classic and SideStore handle signing
 and refresh. Back up saves in Files before switching from an Xcode-installed copy.
 
 The AltStore source is published beside `PokeDaisy.ipa` on each release and served through
-`pokedaisy.com` (backed by Cloudflare R2). `/downloads/latest/source.json` follows each stable
-release and never a beta; pre-releases expose their own `source.json` at `/dl/<tag>/source.json`.
+`pokedaisy.com` (backed by Cloudflare R2). There are two sources for the same app, because a source has
+no beta channel (a client offers everyone the first version that fits): `/downloads/latest/source.json` follows each
+release and never a beta, and `/downloads/beta/source.json` (R2's `altstore/beta-source.json`, replaced by every
+publish) carries the newest build, beta or release. Each names its own fixed address as its `sourceURL`: AltStore
+and SideStore treat another address as another source.
 The app is an unsigned build that AltStore Classic or SideStore signs during installation.

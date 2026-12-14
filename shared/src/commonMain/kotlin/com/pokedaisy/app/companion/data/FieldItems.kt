@@ -55,6 +55,9 @@ data class FieldItemFns(
      * doesn't know the ids / gItems layout of: the expansion hacks) - and the Repels, where [checkBagHasItem],
      * [removeBagItem] and [items] are mapped (SoulGold). */
     val bagActions: Boolean = true,
+    /** QUICK HATCH: the daycare's step counter is a u32 that hatches past 255 (pokeemerald-expansion's struct DayCare,
+     * P_EGG_CYCLE_LENGTH GEN_3: Heart and Soul), not retail's byte that hatches at 255. */
+    val daycareCounterU32: Boolean = false,
     /** The Repels' item ids (REPEL, SUPER, MAX: [REPEL_ITEMS] in every Gen 3 game; SoulGold's own 114..116). */
     val repelItems: Set<Int> = REPEL_ITEMS,
     /** The [repelVar] bit a Lure sets (newer expansion: 0x8000, its steps below it); a Repel can go on while a Lure
@@ -184,6 +187,18 @@ val PP_ALL_MOVES_ITEMS = setOf(36, 37)
 
 /** ORANGE MAIL .. RETRO MAIL (ItemIsMail). */
 val MAIL_ITEMS = (121..132).toSet()
+
+/** The DS games' Mail: GRASS MAIL .. BRICK MAIL in Gen 4, the same ids for Black / White's GREET MAIL .. BRIDGE MAIL M. */
+val DS_MAIL_ITEMS = (137..148).toSet()
+
+/** Whether held item [id] is Mail in the running game (the party slot's letter mark): the Game Boy Color games' own
+ * list, the DS games' ids, Gen 3's; a 3DS game has none. */
+fun isMailItem(id: Int): Boolean = when {
+    activeGame.isGen2 -> id in activeGen2.mailItems
+    activeGame.isDsGame -> id in DS_MAIL_ITEMS
+    activeGame.isN3ds -> false
+    else -> id in MAIL_ITEMS
+}
 
 // struct Mail (global.h): 9 easy-chat words, the player's name, the trainer ID, the species and the item. The party's
 // first PARTY_SIZE records hold mail its Pokémon carry; the rest (6..15) are the PC's 10 mailbox slots.
@@ -333,6 +348,7 @@ val FIELD_ITEMS_HEART_AND_SOUL = FieldItemFns(
         ),
     ),
     flight = FLIGHT_HEART_AND_SOUL,
+    daycareCounterU32 = true,
 )
 
 /** Heart & Soul Deutsch: the native storage menu opened and closed headless with this script and field lock. */
@@ -478,6 +494,50 @@ val FIELD_ITEMS_EPSILON_EMERALD_V1_0_3 = FIELD_ITEMS_EPSILON_EMERALD.copy(
 )
 
 /**
+ * Epsilon Emerald v1.0.4: v1.0.3's functions moved +0x440..+0x914 (found by their code, BLs and pools masked; the ones whose
+ * first 32 bytes hold a moved pool word got new CRCs), gSpecials by the PC entry it holds, sMapHealLocations +0x5244,
+ * gPartyMenu +4 (its RAM moved there).
+ */
+val FIELD_ITEMS_EPSILON_EMERALD_V1_0_4 = FIELD_ITEMS_EPSILON_EMERALD.copy(
+    varGet = 0x088CC318L, varSet = 0x088CC350L, fieldControlsLocked = 0x088C6B58L,
+    party = FIELD_ITEMS_EPSILON_EMERALD.party!!.copy(
+        getMonData = 0x0888CDD4L, setMonData = 0x0888D8A8L, codeCrcs = listOf(0x9FCF2F8EL, 0x5009353CL),
+    ),
+    pc = PcFns(0x088C6BE4L, 63, 0x08A4A5F8L, 0x089004D1L, listOf(0x794EBC3DL, 0x3CAA3515L)),
+    fly = FIELD_ITEMS_EPSILON_EMERALD.fly!!.copy(
+        flagGet = 0x088CC464L, setUpFieldMoveFly = 0x08A13848L, getMapsecType = 0x0896B428L,
+        fadeScreen = 0x088DC5A4L, lockControls = 0x088C6B40L, unlockControls = 0x088C6B4CL, destinations = 0x09022E20L,
+        partyMenuSlotId = 0x0203DE49L,
+        codeCrcs = listOf(0xC3EAF912L, 0x4A10385EL, 0xF274F448L, 0xCE0E8C28L, 0xB9FB85A7L, 0xB037C8AFL, 0xE488A90DL, 0x2F1D18CAL, 0xA4353EC6L),
+        healWarp = FIELD_ITEMS_EPSILON_EMERALD.fly!!.healWarp!!.copy(
+            toHealLocation = 0x088AC3C8L, toMapWarp = 0x088AC324L, returnToField = 0x088E8A9CL,
+        ),
+    ),
+)
+
+/**
+ * Epsilon Emerald v1.0.5: v1.0.4's functions moved +0x14..+0x1A4 (found by their code, BLs and pools masked; the ones whose
+ * first 32 bytes hold a moved pool word got new CRCs, and GetMapsecType's switch takes one more section, 0xF0), gSpecials by
+ * the PC entry it holds, the Fly destinations +0x17B0 (the same 0xEF rows).
+ */
+val FIELD_ITEMS_EPSILON_EMERALD_V1_0_5 = FIELD_ITEMS_EPSILON_EMERALD.copy(
+    varGet = 0x088CC360L, varSet = 0x088CC398L, fieldControlsLocked = 0x088C6BA0L,
+    party = FIELD_ITEMS_EPSILON_EMERALD.party!!.copy(
+        getMonData = 0x0888CDE8L, setMonData = 0x0888D8D0L, codeCrcs = listOf(0xDC02AE53L, 0x6596E572L),
+    ),
+    pc = PcFns(0x088C6C2CL, 63, 0x08A4A7D0L, 0x0890055DL, listOf(0x794EBC3DL, 0x7241993FL)),
+    fly = FIELD_ITEMS_EPSILON_EMERALD.fly!!.copy(
+        flagGet = 0x088CC4ACL, setUpFieldMoveFly = 0x08A139ECL, getMapsecType = 0x0896B550L,
+        fadeScreen = 0x088DC5E4L, lockControls = 0x088C6B88L, unlockControls = 0x088C6B94L, destinations = 0x090245D0L,
+        partyMenuSlotId = 0x0203DE49L,
+        codeCrcs = listOf(0xC3EAF912L, 0x4942611EL, 0x09F347BCL, 0xCE0E8C28L, 0xB9FB85A7L, 0xB037C8AFL, 0xB515CAC6L, 0x2F1D18CAL, 0x40CC6B03L),
+        healWarp = FIELD_ITEMS_EPSILON_EMERALD.fly!!.healWarp!!.copy(
+            toHealLocation = 0x088AC428L, toMapWarp = 0x088AC384L, returnToField = 0x088E8B28L,
+        ),
+    ),
+)
+
+/**
  * Lazarus 2.0 (pokeemerald-expansion, no source): mapped like Imperium from expansion 1.10.0's build - FlagGet,
  * GetMapsecType and FadeScreen through their callers' BLs, the field-lock trio by its byte (0x03003B38), RAM from
  * NATIVE_LAZARUS / the battle switch. Its sMapHealLocations is retail's 50 Hoenn rows grown to 122: its own towns are
@@ -501,6 +561,12 @@ val FIELD_ITEMS_LAZARUS = FieldItemFns(
         partyMenuSlotId = 0x0201B685L, destinations = 0x08CE479CL, firstMapsec = 0, count = 122,
         codeCrcs = listOf(0x6DE8DF3FL, 0x75E3EFAEL, 0xCA58413CL, 0x4F62D78CL, 0x824C20A1L, 0x3DB7411FL, 0xBC4A086AL, 0x06BC9D2AL, 0xE8CC9227L),
         flyTypes = setOf(2, 4), extraMapsecs = listOf(), monMoveField = 20, monEggField = 52,
+        // Its party menu (0x08198A40's field-move list) also offers FLY to a Pokémon that doesn't know it: its species can
+        // learn it (CanLearnTeachableMove, 0x081C704C), FLAG 0x86D, HM02 (0x2AB) in the bag (CheckBagHasItem 0x0815CA84).
+        withoutMove = FlyWithoutMove(
+            emptyList(), hmItem = 0x2AB, canLearn = 0x081C704CL, canLearnCrc = 0xBA81CFABL, bySpecies = true, speciesField = 0x12,
+            badge = 0x86D, checkBagHasItem = 0x0815CA84L, checkBagHasItemCrc = 0x1D407291L,
+        ),
         healWarp = HealWarp(
             toHealLocation = 0x0818F0B8L, toMapWarp = 0x0818F040L, returnToField = 0x0812E4D0L,
             saveBlock2Ptr = 0x03003668L, special = mapOf(),
@@ -508,6 +574,50 @@ val FIELD_ITEMS_LAZARUS = FieldItemFns(
         ),
     ),
     flight = FLIGHT_LAZARUS,
+)
+
+/**
+ * Dreamstone Mysteries (pokeemerald-expansion 1.11.2, gcc, no source): read off its ROM against Lazarus's verified
+ * table (2026-12-01; PC anywhere tried on a Thor, FLY not yet). FlagGet / GetMonData / SetMonData match Lazarus's by
+ * masked code; VarGet / VarSet byte for byte but their pools; the field-lock trio (Lock / Unlock /
+ * ArePlayerFieldControlsLocked, 0x081EAC88 / 94 / A0) on one byte, sLockFieldControls 0x030015C0 (EXPAND's
+ * CONTROLS_LOCKED). PC anywhere: ShowPokemonStorageSystemPC is special 71 in its gSpecials (0x0826D39C:
+ * CreateTask(Task_PCMainMenu, 80) and the lock, Lazarus's shape), run by ScriptContext_SetupScript (0x081EAD34; its
+ * free EWRAM end checked first). FLY: SetUpFieldMove_Fly is entry 5 of its field move table (0x08786B10, Lazarus's
+ * order) and its party menu asks FLAG_BADGE01_GET + the field move (0x867 + 5 = 0x86C) for every field move up to
+ * WATERFALL; GetMapsecType (0x081DADD4) says CITY_CANFLY (2) for a visited Cormoria town (sections 0xD5 on, each its
+ * own visited flag), the Fly map's exit (0x081DC928) is Emerald's CB_ExitFlyMap - Emerald's special sections, then
+ * sMapFlyDestinations (0x08E8284C, 252 sections, its towns 0xD5-0xDF with heal locations 23-39) through
+ * SetWarpDestinationToHealLocation / ToMapWarp (0x0817D508 / 0x0817D484) and ReturnToFieldFromFlyMapSelect (0x0812A7A0,
+ * its FieldCallback_UseFly Lazarus's). FadeScreen 0x08138ED4 (its weather check). GetBoxMonData's switch is Lazarus's
+ * case for case: MON_DATA_MOVE1 20, IS_EGG 52. gPartyMenu.slotId 0x02031E0D (GetCursorSelectionMonId's). No bag
+ * functions (0 = not checked); REPEL STEPS not mapped. No FREE FLIGHT yet.
+ */
+val FIELD_ITEMS_DREAMSTONE = FieldItemFns(
+    varGet = 0x0810E6A4L, varSet = 0x0810E738L, checkBagHasItem = 0, removeBagItem = 0,
+    fieldControlsLocked = 0x081EACA0L, repelVar = 0, items = 0,
+    codeCrcs = listOf(0xAEDB0050L, 0xC6FC58DDL, 0xDEDCA89AL),
+    party = PartyItemFns(
+        getMonData = 0x081A474CL, setMonData = 0x081A55B0L, itemNoEffect = null, itemEffect = 0, addBagItem = 0,
+        party = 0x02032314L, partyCount = 0x020320B5L, scratch = 0x0203FFF0L, itemCount = 0, unholdablePockets = emptySet(),
+        codeCrcs = listOf(0xAB0D8D88L, 0x45EB3296L),
+    ),
+    bagActions = false,
+    pc = PcFns(0x081EAD34L, 71, 0x0826D39CL, 0x081C070DL, listOf(0xDAF2FA47L, 0xB4AFC97CL), requireFreeScratch = true),
+    fly = FlyFns(
+        flagGet = 0x0810E900L, badgeFlag = 0x86C, setUpFieldMoveFly = 0x08183760L, getMapsecType = 0x081DADD4L,
+        fadeScreen = 0x08138ED4L, lockControls = 0x081EAC88L, unlockControls = 0x081EAC94L, setFlyWarpDestination = 0,
+        partyMenuSlotId = 0x02031E0DL, destinations = 0x08E8284CL, firstMapsec = 0, count = 0xFC,
+        codeCrcs = listOf(0x6DE8DF3FL, 0xE6D3F1C1L, 0xA2F54528L, 0x39B5D390L, 0x14596F07L, 0x9AA7147EL, 0xEE771338L, 0x4D3A9BB4L, 0x18F114EEL),
+        flyTypes = setOf(2, 4), extraMapsecs = listOf(), monMoveField = 20, monEggField = 52,
+        healWarp = HealWarp(
+            toHealLocation = 0x0817D508L, toMapWarp = 0x0817D484L, returnToField = 0x0812A7A0L,
+            // CB_ExitFlyMap's own cases: Littleroot by gender, Ever Grande, the Battle Frontier, Southern Island (Hoenn's
+            // leftovers: its GetMapsecType never calls them flyable, so they're never offered).
+            saveBlock2Ptr = 0x030069E4L, special = mapOf(15 to 11, 58 to 22, 73 to 21),
+            genderMapsec = 0, maleHeal = 12, femaleHeal = 13,
+        ),
+    ),
 )
 
 /**
@@ -672,8 +782,11 @@ val FIELD_ITEMS_MARIOMON_V1_5_2 = FieldItemFns(
 /**
  * Quetzal Alpha 9.0 (English): agbcc pokeemerald grown into its own engine, so retail Emerald's verified table ported by
  * masked code, callers and pool words (its RAM landing on NATIVE_QUETZAL's). FLY's gate is the game's own: its party menu
- * checks the current region's badge for a field move through its own function (0x08293CAC, FLY's entry 0xD9 in its table at
- * 0x092C2430), used here as [FlyFns.flagGet] / [FlyFns.badgeFlag]; SetUpFieldMove_Fly from its field-move callback table.
+ * checks the current region's badge for a field move through its own function (0x08293CAC), used here as [FlyFns.flagGet]
+ * with [FlyFns.badgeFlag] = MOVE_FLY (19): it takes the move, which a table per region turns into that region's badge
+ * (CUT 15, FLY 19, SURF 57 and the other field moves; anything else 0xFF = no badge, so FLY's
+ * menu entry 0xD9, asked until 1.7.1, said NO BADGE to everyone: a player's report). SetUpFieldMove_Fly from its
+ * field-move callback table.
  * Its Fly warp replays Hoenn's 50-row table and Emerald's specials (Littleroot fixed at heal location 12); its other regions'
  * towns have handlers of their own, not offered here. Vanilla MON_DATA. gSpecials[63] = the PC. The bird's palette loaded
  * first (index 0x1A). Flown headless on the Spanish save from Jagged Pass.
@@ -690,7 +803,7 @@ val FIELD_ITEMS_QUETZAL = FieldItemFns(
     bagActions = false,
     pc = PcFns(0x080DB9CCL, 63, 0x082AC36CL, 0x081046C1L, listOf(0xEF3698BAL, 0x16040B9DL)),
     fly = FlyFns(
-        flagGet = 0x08293CACL, badgeFlag = 0xd9, setUpFieldMoveFly = 0x0822A68CL, getMapsecType = 0x0818B970L,
+        flagGet = 0x08293CACL, badgeFlag = 19, setUpFieldMoveFly = 0x0822A68CL, getMapsecType = 0x0818B970L,
         fadeScreen = 0x080FC36CL, lockControls = 0x080DB928L, unlockControls = 0x080DB934L, setFlyWarpDestination = 0,
         partyMenuSlotId = 0x0203EA05L, destinations = 0x0922B1C8L, firstMapsec = 0, count = 50,
         codeCrcs = listOf(0x033909CDL, 0x835A5257L, 0xB58C94D7L, 0x5C7A97CFL, 0x17AEE52BL, 0x1E62A823L, 0xFC0F5150L, 0x2F1D18CAL, 0x21B04BE8L),
@@ -735,7 +848,7 @@ val FIELD_ITEMS_QUETZAL_ES = FieldItemFns(
     bagActions = false,
     pc = PcFns(0x080DB9E4L, 63, 0x082AC1CCL, 0x081046D9L, listOf(0xEF3698BAL, 0xE364C232L)),
     fly = FlyFns(
-        flagGet = 0x08293AF0L, badgeFlag = 0xd9, setUpFieldMoveFly = 0x0822A5A4L, getMapsecType = 0x0818B858L,
+        flagGet = 0x08293AF0L, badgeFlag = 19, setUpFieldMoveFly = 0x0822A5A4L, getMapsecType = 0x0818B858L,
         fadeScreen = 0x080FC384L, lockControls = 0x080DB940L, unlockControls = 0x080DB94CL, setFlyWarpDestination = 0,
         partyMenuSlotId = 0x0203EA05L, destinations = 0x0922E444L, firstMapsec = 0, count = 50,
         codeCrcs = listOf(0x033909CDL, 0xEF35D490L, 0xB58C94D7L, 0x5C7A97CFL, 0x17AEE52BL, 0x1E62A823L, 0x24F1FF1FL, 0x2F1D18CAL, 0x8522F30DL),
@@ -760,7 +873,7 @@ val FIELD_ITEMS_QUETZAL_V1 = FieldItemFns(
     bagActions = false,
     pc = PcFns(0x080DE340L, 63, 0x082BF49CL, 0x0810750DL, listOf(0xEF3698BAL, 0x89BF90F8L)),
     fly = FlyFns(
-        flagGet = 0x082A169CL, badgeFlag = 0xd9, setUpFieldMoveFly = 0x08236558L, getMapsecType = 0x08196A40L,
+        flagGet = 0x082A169CL, badgeFlag = 19, setUpFieldMoveFly = 0x08236558L, getMapsecType = 0x08196A40L,
         fadeScreen = 0x080FF0BCL, lockControls = 0x080DE29CL, unlockControls = 0x080DE2A8L, setFlyWarpDestination = 0,
         partyMenuSlotId = 0x0203EA05L, destinations = 0x09235750L, firstMapsec = 0, count = 50,
         codeCrcs = listOf(0x6F3F5BC8L, 0xE2D711E9L, 0x159A48E5L, 0x5C7A97CFL, 0x17AEE52BL, 0x1E62A823L, 0x0F85E929L, 0x2F1D18CAL, 0x9052E6DDL),
@@ -785,7 +898,7 @@ val FIELD_ITEMS_QUETZAL_ES_V1 = FieldItemFns(
     bagActions = false,
     pc = PcFns(0x080DE358L, 63, 0x082BF354L, 0x08107525L, listOf(0xEF3698BAL, 0x757E410DL)),
     fly = FlyFns(
-        flagGet = 0x082A1548L, badgeFlag = 0xd9, setUpFieldMoveFly = 0x082364D8L, getMapsecType = 0x08196990L,
+        flagGet = 0x082A1548L, badgeFlag = 19, setUpFieldMoveFly = 0x082364D8L, getMapsecType = 0x08196990L,
         fadeScreen = 0x080FF0D4L, lockControls = 0x080DE2B4L, unlockControls = 0x080DE2C0L, setFlyWarpDestination = 0,
         partyMenuSlotId = 0x0203EA05L, destinations = 0x09238A14L, firstMapsec = 0, count = 50,
         codeCrcs = listOf(0x6F3F5BC8L, 0x7E186EC3L, 0x159A48E5L, 0x5C7A97CFL, 0x17AEE52BL, 0x1E62A823L, 0x034546A5L, 0x2F1D18CAL, 0x3DE8C9E7L),
@@ -996,6 +1109,7 @@ private fun fieldItemsByKind(kind: GameKind?, gameCode: String, revision: Int): 
     }
     GameKind.IMPERIUM -> FIELD_ITEMS_IMPERIUM.takeIf { gameCode == "BPEE" }
     GameKind.LAZARUS -> FIELD_ITEMS_LAZARUS.takeIf { gameCode == "BPEE" }
+    GameKind.DREAMSTONE -> FIELD_ITEMS_DREAMSTONE.takeIf { gameCode == "BPEE" }
     GameKind.EMERALD_SEAGLASS -> FIELD_ITEMS_SEAGLASS.takeIf { gameCode == "BPEE" }
     GameKind.TMT2 -> FIELD_ITEMS_TMT2.takeIf { gameCode == "BPEE" }
     GameKind.ROWE -> FIELD_ITEMS_ROWE.takeIf { gameCode == "BPEE" }
@@ -1020,7 +1134,12 @@ private fun fieldItemsByKind(kind: GameKind?, gameCode: String, revision: Int): 
     // where the game's own Fly map flies fine. So no classic FLY there: FLY goes over the map, which never warps.
     GameKind.EMERALD -> if (emeraldLegacy) FIELD_ITEMS_EMERALD_LEGACY.takeIf { gameCode == "BPEE" }
         else fieldItemsFor(gameCode, revision)?.let {
-            if (romGameCode == KAIZO_TEXT) it.copy(classicFly = false, flight = FLIGHT_EMERALD_KAIZO) else it
+            when {
+                romGameCode == KAIZO_TEXT -> it.copy(classicFly = false, flight = FLIGHT_EMERALD_KAIZO)
+                // Royal Sapphire: retail Sapphire's flight under a record of its own, its world flown headless.
+                activeNativeConfig === NATIVE_ROYAL_SAPPHIRE -> it.copy(flight = FLIGHT_ROYAL_SAPPHIRE)
+                else -> it
+            }
         }
     else -> null
 }
@@ -1114,6 +1233,9 @@ class FieldItemSupport(
     val canPc: Boolean = false,
     /** Where TAKE sends a Mail (its own PC mailbox, not the bag); null = this game's mailbox isn't known. */
     val mailbox: MailboxLayout? = null,
+    /** FREE FLIGHT takes off from water and lands on it: [canFlight] and the water routines where expected
+     * ([flightSurfMatches]). */
+    val canFlightWater: Boolean = false,
 ) {
     private val party = fns.party
     /** USE: a Repel on the spot, or medicine / a PP item on a picked Pokémon. */
@@ -1148,16 +1270,17 @@ fun fieldItemSupport(
     val pc = fns.pc?.let { pcCodeMatches(it, read) } == true
     // FREE FLIGHT needs FLY's checks (the badge, the move, SetUpFieldMove_Fly) and its own code where the record says.
     val flight = fly && fns.flight?.let { flightCodeMatches(it, read) } == true
+    val water = flight && fns.flight?.let { flightSurfMatches(it, read) } == true
     if (!fns.bagActions) {
         // FLY and the PC; the Repels too where the table names its own (the expansion renumbered items) and their
         // functions are mapped (SoulGold, GitHub #242).
         val repels = if (fns.repelItems != REPEL_ITEMS && fns.checkBagHasItem != 0L && fns.removeBagItem != 0L && fns.items != 0L) fns.repelItems else emptySet()
-        return FieldItemSupport(fns, emptySet(), repels, canFly = fly, canPc = pc, canFlight = flight)
+        return FieldItemSupport(fns, emptySet(), repels, canFly = fly, canPc = pc, canFlight = flight, canFlightWater = water)
     }
     val items = read(fns.items, party.itemCount * fns.itemSize)
     return FieldItemSupport(
         fns, holdableItems(fns, items), usableItems(fns, items),
-        canFly = fly, canPc = pc, canFlight = flight, mailbox = mailbox,
+        canFly = fly, canPc = pc, canFlight = flight, mailbox = mailbox, canFlightWater = water,
     )
 }
 

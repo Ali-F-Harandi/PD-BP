@@ -72,6 +72,20 @@ enum class MenuBarPlace(val label: String) {
     }
 }
 
+/** MENU BAR SIZE: AUTO = the icons alone on a short screen (the RG DS, a phone held sideways), the names too elsewhere;
+ * NORMAL = the names always (a player's request: a phone held sideways lost them); COMPACT = the icons alone always.
+ * Stored by [ordinal]. */
+enum class MenuBarSize(val label: String) {
+    AUTO("AUTO"), NORMAL("NORMAL"), COMPACT("COMPACT");
+
+    /** The icons alone, on a screen [short] or not. */
+    fun compact(short: Boolean): Boolean = this == COMPACT || (this == AUTO && short)
+
+    companion object {
+        fun of(i: Int): MenuBarSize = entries.getOrNull(i) ?: AUTO
+    }
+}
+
 /** A place a picture of the look goes: the player's own (MY LOOK) or a theme's, a file `<base>.<kind>` each. */
 enum class LookSlot(val base: String, val label: String) {
     APP("app-background", "APP BACKGROUND"),
@@ -147,7 +161,7 @@ object CustomLook {
         private set
     var menuBarPlace by mutableStateOf(MenuBarPlace.AUTO)
         private set
-    var menuBarCompact by mutableStateOf(false)
+    var menuBarSize by mutableStateOf(MenuBarSize.AUTO)
         private set
 
     /** Previews / screenshot tests: these pictures whatever is kept. */
@@ -175,7 +189,7 @@ object CustomLook {
         tabBarPlace = TabBarPlace.of(store?.tabBarPlace ?: 0)
         tabBarCompact = store?.tabBarCompact ?: false
         menuBarPlace = MenuBarPlace.of(store?.menuBarPlace ?: 0)
-        menuBarCompact = store?.menuBarCompact ?: false
+        menuBarSize = MenuBarSize.of(store?.menuBarSize ?: 0)
     }
 
     fun changeTabBar(place: TabBarPlace = tabBarPlace, compact: Boolean = tabBarCompact) {
@@ -184,10 +198,10 @@ object CustomLook {
         tabBarPlace = place; tabBarCompact = compact
     }
 
-    fun changeMenuBar(place: MenuBarPlace = menuBarPlace, compact: Boolean = menuBarCompact) {
+    fun changeMenuBar(place: MenuBarPlace = menuBarPlace, size: MenuBarSize = menuBarSize) {
         ThemeStore.current?.menuBarPlace = place.ordinal
-        ThemeStore.current?.menuBarCompact = compact
-        menuBarPlace = place; menuBarCompact = compact
+        ThemeStore.current?.menuBarSize = size.ordinal
+        menuBarPlace = place; menuBarSize = size
     }
 
     /** The [LookSlot] pictures in [folder]. */

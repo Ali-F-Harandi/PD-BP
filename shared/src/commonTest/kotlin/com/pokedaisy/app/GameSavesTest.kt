@@ -166,4 +166,60 @@ class GameSavesTest {
         assertEquals("Diagnostic.backup-20261006-113012.sav", GameSaves.backupName("Diagnostic.sav",
             Instant.parse("2026-10-06T11:30:12Z").toEpochMilliseconds(), TimeZone.UTC))
     }
+
+    @Test fun exportWritesExactBytesAndClosesDestination() = temporary { dir, _ ->
+        val save = dir / "Diagnostic.sav"
+        val payload = ByteArray(131072) { (it * 31 % 251).toByte() }
+        fs.write(save) { write(payload) }
+        val buffer = Buffer()
+        var closed = false
+        val sink = ClosingSink(buffer) { closed = true }
+        val exported = assertIs<GameSaves.ExportResult.Exported>(GameSaves.export(save, sink))
+        assertTrue(closed)
+        assertEquals("Diagnostic.sav", exported.fileName)
+        assertContentEquals(payload, buffer.readByteArray())
+        assertContentEquals(payload, bytes(save))
+    }
+
+    @Test fun exportRejectsMissingEmptyOrOversizedSaveAndClosesSink() = temporary { dir, _ ->
+        val missing = dir / "Missing.sav"
+        val empty = dir / "Empty.sav"; fs.write(empty) {}
+        val huge = dir / "Huge.sav"; fs.write(huge) { write(ByteArray(GameSaves.MAX_BYTES + 1)) }
+        for (path in listOf(missing, empty, huge)) {
+            var closed = false
+            val sink = ClosingSink(Buffer()) { closed = true }
+            assertIs<GameSaves.ExportResult.Failed>(GameSaves.export(path, sink))
+            assertTrue(closed)
+        }
+    }
+
+    @Test fun exportWriteFailureClosesSinkWithoutTouchingSource() = temporary { dir, _ ->
+        val save = dir / "Diagnostic.sav"; put(save, "keep me")
+        var closed = false
+        val failingSink = object : Sink {
+            override fun write(source: Buffer, byteCount: Long) = throw IOException("disk full")
+            override fun flush() {}
+            override fun timeout() = Timeout.NONE
+            override fun close() { closed = true }
+        }
+        assertIs<GameSaves.ExportResult.Failed>(GameSaves.export(save, failingSink))
+        assertTrue(closed)
+        assertContentEquals("keep me".encodeToByteArray(), bytes(save))
+    }
+
+    @Test fun exportToStagesCopyWithOriginalNameWithoutTouchingSource() = temporary { dir, _ ->
+        val save = dir / "Diagnostic.sav"; put(save, "battery bytes")
+        val staging = dir / "stage"
+        val ready = assertIs<GameSaves.ExportFileResult.Ready>(GameSaves.exportTo(save, staging))
+        assertEquals(staging / "Diagnostic.sav", ready.file)
+        assertContentEquals("battery bytes".encodeToByteArray(), bytes(ready.file))
+        assertContentEquals("battery bytes".encodeToByteArray(), bytes(save))
+        assertFalse(fs.exists(staging / "Diagnostic.sav.tmp"))
+        assertIs<GameSaves.ExportFileResult.Failed>(GameSaves.exportTo(dir / "None.sav", staging))
+    }
+}
+
+/** A sink that says when it's closed (okio's ForwardingSink is JVM only: these tests run on iOS too). */
+private class ClosingSink(private val delegate: Sink, private val onClose: () -> Unit) : Sink by delegate {
+    override fun close() { onClose(); delegate.close() }
 }

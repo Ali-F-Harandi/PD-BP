@@ -668,7 +668,7 @@ private fun EntryPage(
             val body = Modifier.fillMaxWidth().weight(1f)
             when {
                 section == DexSection.EVOLVE -> Box(body) { DexEvolveSection(t, species, m, small, known = { no, id -> Spoilers.seenNational(no, id, dex) }) { no -> ui.open = no } }
-                section == DexSection.AREA && guide != null -> Box(body) { DexAreaSection(guide, species, m, small) }
+                section == DexSection.AREA -> Box(body) { DexAreaSection(guide, species, m, small) }
                 section == DexSection.MOVES -> Box(body) { DexMovesSection(t, guide, species, m, small, knownLevel = Spoilers.knownLevel(species)) }
                 else -> DexInfoSection(e, small, m, body)
             }

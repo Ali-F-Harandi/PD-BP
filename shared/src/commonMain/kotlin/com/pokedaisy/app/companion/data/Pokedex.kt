@@ -1131,6 +1131,22 @@ val POKEDEX_ELYSIUM_B = POKEDEX_ULTRA_VIOLET.copy(
 
 val POKEDEX_CLOVER = POKEDEX_ULTRA_VIOLET.copy(abilityNames = 0x0893A1C0L, categorySuffix = "Pokémon", probeCategory = "Anal Plant")
 
+/** Pokémon FireRed & LeafGreen+ v1.5.1: a rebuild of rev 0, its tables moved (each paired by its code sites, then read:
+ * BULBASAUR's SEED entry and 45 / 49 / 49, STENCH, its evolution at Lv16). Its TM learnsets are lists of TM numbers behind
+ * pointers (gTMHMLearnsets), not rev 0's bit table, so MOVES lists level-up moves alone. */
+val POKEDEX_FRLG_PLUS = POKEDEX_FIRERED_REV0.copy(
+    entries = 0x084E464CL,
+    frontPics = 0x08258E70L,
+    palettes = 0x0825B0D0L,
+    speciesInfo = 0x0827FC20L,
+    speciesToNational = 0x08279C9AL,
+    abilityNames = 0x082778ECL,
+    footprints = 0x084CBD88L,
+    evolutions = 0x08284BF0L,
+    tmhmLearnsets = 0L,
+    tmhmMoves = 0x084F14F0L,
+)
+
 /**
  * Pokémon Let's Go Pikachu / Eevee (both versions share these): FireRed's dex screens over 987 species, every table found
  * through rev 0's literal-pool words - entries 0x08AB7AF0 (No. 0-855: its own numbering, Kanto's 151 first; the newest
@@ -1378,6 +1394,28 @@ val POKEDEX_EPSILON_EMERALD_V1_0_3 = POKEDEX_EPSILON_EMERALD.copy(
     speciesToNational = 0x08C150BCL, abilityNames = 0x08C0B11CL, footprints = 0x08FD39D0L, regionalOrder = 0x08C15524L,
     evoLayout = EvoLayout(EvoScheme.EPSILON_EMERALD, table = 0x08C2966EL, perMon = 7, record = 6),
     levelUpLearnsets = 0x08C2F320L,
+)
+
+/**
+ * Epsilon Emerald v1.0.4: v1.0.3's tables moved again (+0x1DA8 around the base stats, +0x1DB8 the evolutions / learnsets,
+ * +0x5288 the entries and footprints), each found by its bytes or a pointer table by what its pointers point at.
+ */
+val POKEDEX_EPSILON_EMERALD_V1_0_4 = POKEDEX_EPSILON_EMERALD.copy(
+    entries = 0x08FD5798L, frontPics = 0x08BEFB7CL, palettes = 0x08BE7AE8L, speciesInfo = 0x08C1B084L,
+    speciesToNational = 0x08C16E64L, abilityNames = 0x08C0CEC4L, footprints = 0x08FD8C58L, regionalOrder = 0x08C172CCL,
+    evoLayout = EvoLayout(EvoScheme.EPSILON_EMERALD, table = 0x08C2B426L, perMon = 7, record = 6),
+    levelUpLearnsets = 0x08C310D8L,
+)
+
+/**
+ * Epsilon Emerald v1.0.5: v1.0.4's tables moved again (+0x50C around the base stats, evolutions and learnsets, +0x54C the
+ * pictures, +0x1798 the entries and footprints), each found by its bytes or a pointer table by what its pointers point at.
+ */
+val POKEDEX_EPSILON_EMERALD_V1_0_5 = POKEDEX_EPSILON_EMERALD.copy(
+    entries = 0x08FD6F30L, frontPics = 0x08BF00C8L, palettes = 0x08BE8034L, speciesInfo = 0x08C1B590L,
+    speciesToNational = 0x08C17370L, abilityNames = 0x08C0D3D0L, footprints = 0x08FDA3F0L, regionalOrder = 0x08C177D8L,
+    evoLayout = EvoLayout(EvoScheme.EPSILON_EMERALD, table = 0x08C2B932L, perMon = 7, record = 6),
+    levelUpLearnsets = 0x08C315E4L,
 )
 
 /**
@@ -1860,6 +1898,13 @@ object PokedexSource {
         sync(t)
         val map = speciesToNational ?: runCatching { speciesNationals(t) }.getOrNull()?.also { speciesToNational = it } ?: return 0
         return map.getOrElse(species) { 0 }
+    }
+
+    /** [nationalOf] where it takes no ROM read (the table is in, or the game's is by Dex number); null = ask off the UI thread. */
+    fun nationalNow(t: PokedexTables, species: Int): Int? = when {
+        t.cartDex -> nationalOf(t, species)
+        cachedFor == t -> speciesToNational?.getOrElse(species) { 0 }
+        else -> null
     }
 
     /** Every species' dex number, by species id (0 = none). */

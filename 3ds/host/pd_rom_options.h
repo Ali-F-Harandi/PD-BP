@@ -15,6 +15,7 @@ struct pd_rom_write {
 
 #define PD_TM_SITES_MAX 3
 #define PD_TEXT_WRITES_MAX 12
+#define PD_QUIET_WRITES_MAX 1
 
 // REUSABLE TMS: the `bhi` before each RemoveBagItem of a TM turned into a `b` - all of the engine's sites (three in the
 // FireRed engine, one in Emerald's / Ruby and Sapphire's), each calling the same function, or none. A pass over the whole
@@ -27,5 +28,11 @@ int pd_reusable_tm_at(const uint8_t* rom, size_t size, const uint32_t* sites, in
 // INSTANT TEXT: RenderFont rewritten in its own 40 bytes (the FireRed / Emerald engines), or Ruby and Sapphire's text
 // delay turned into a `b` back to their print. In the ROM's first 64 KB; 0 = not this code.
 int pd_instant_text_find(const uint8_t* rom, size_t size, struct pd_rom_write* out);
+
+// LOW HP BEEP / FIELD POISON (the app's QuietPatches.kt): the one HandleLowHpMusicChange play of SE_LOW_HEALTH
+// (`bl` -> two nops), and UpdatePoisonStepCounter's DoPoisonFieldEffect call (`bl` -> FLDPSN_NONE). Whole ROM; 0 = the
+// code isn't there. Each is its own write set (they are independent settings).
+int pd_low_hp_beep_find(const uint8_t* rom, size_t size, struct pd_rom_write* out);
+int pd_field_poison_find(const uint8_t* rom, size_t size, struct pd_rom_write* out);
 
 #endif

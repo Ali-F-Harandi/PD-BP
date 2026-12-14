@@ -688,19 +688,30 @@ def kit_refs(configs, records, blocked):
             walk(r["entries"], r["schema"])
             if r["base"]:
                 add(("@base", r["schema"]["class"]), r["base"])
+    # Records named after a blocked game are left out of every list below (the guard at the end checks the rest).
+    marks = {k.upper() for k in blocked} | {k.upper().rsplit("_V", 1)[0] for k in blocked}
+    listed = [r for r in records.values() if r.get("kotlin") is not False and not any(m in r["name"] for m in marks)]
     for sname in kit_schemas():
         for fname, f in _schemas[sname]["fields"].items():
-            for r in records.values():
+            for r in listed:
                 kind = r["schema"]["class"] if r["kind"] == "record" else f"List<{r['of']}>"
-                if r.get("kotlin") is not False and kind == bare(f["kotlin"]) and (f["type"] == "ref" or "record" in f):
+                if kind == bare(f["kotlin"]) and (f["type"] == "ref" or "record" in f):
                     add((sname, fname), r["name"])
     classes = {_schemas[n]["class"] for n in kit_schemas()}
-    for r in records.values():
-        if r["kind"] == "record" and r.get("kotlin") is not False and r["schema"]["class"] in classes:
+    for r in listed:
+        if r["kind"] == "record" and r["schema"]["class"] in classes:
             add(("@base", r["schema"]["class"]), r["name"])
+    # A spelled-out record's `base` may also name any value a field of its class can name (a built-in Kotlin table, like
+    # an Epsilon Emerald build's FIELD_ITEMS_*), so a kit can change a few of its numbers.
+    for sname in kit_schemas():
+        for fname, f in _schemas[sname]["fields"].items():
+            cls = bare(f["kotlin"])
+            if "record" in f and cls in classes:
+                for name in refs.get((sname, fname), {}):
+                    if RECORD_NAME.fullmatch(name):
+                        add(("@base", cls), name)
     refs = {k: v for k, v in refs.items() if k[0] != "@base" or k[1] in classes}
     # A guard on the walk above: nothing named after a blocked game reaches a kit.
-    marks = {k.upper() for k in blocked} | {k.upper().rsplit("_V", 1)[0] for k in blocked}
     for key, names in refs.items():
         for name in names:
             if any(m in name for m in marks):
@@ -717,7 +728,7 @@ KIT_ACCESSORS = {
     ("string", "String"): "string", ("string", "String?"): "stringOrNull", ("int_range", "IntRange?"): "intRangeOrNull",
     ("item_descs", "ItemDescTable?"): "itemDescsOrNull", ("long_list", "List<Long>"): "longList",
     ("int_list", "List<Int>"): "intList", ("int_set", "Set<Int>"): "intSet", ("long_set", "Set<Long>"): "longSet",
-    ("int_map", "Map<Int, Int>"): "intMap",
+    ("int_map", "Map<Int, Int>"): "intMap", ("int", "Int?"): "intOrNull", ("long", "Long?"): "longOrNull",
 }
 
 
@@ -795,7 +806,11 @@ def kit_arg(s, n, refs, fns, required):
         if acc is None:
             raise GameDataError(f"{s['name']}.{n}: a kit can't read a {f['type']} as {f['kotlin']} yet (KIT_ACCESSORS)")
         expr = f"t.{acc}{tparam}(\"{n}\", {default}, {ref_fn})"
-    if required:
+    if required and f["kotlin"].endswith("?") and "record" not in f and f["type"] != "ref":
+        # Required but nullable ('none' is a value): set or not, not null or not.
+        expr = expr.replace(f"t.{acc}{tparam}(\"{n}\", null,", f"t.{acc}(\"{n}\", null,")
+        expr = f"(if (t.has(\"{n}\")) {expr} else kitMissing(\"{n}\"))"
+    elif required:
         expr = f"kitRequired({expr}, \"{n}\")"
     return expr
 

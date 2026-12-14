@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,12 +39,13 @@ import com.pokedaisy.app.companion.data.TypeMatchup
 import com.pokedaisy.app.companion.data.itemName
 import com.pokedaisy.app.companion.data.withMovesVs
 import com.pokedaisy.app.companion.i18n.tr
+import com.pokedaisy.app.companion.ui.theme.AppColors
 
 /**
  * Battle INFO when SETTINGS > BATTLE FOCUS is on. One Pokémon per page, sized to fit without scrolling:
  * header, stats, the four moves and the matchups. The button in the corner switches between the foe and
  * your Pokémon. The column on the right is the foe's team, or your party when you're looking at yours,
- * with Back under it.
+ * with Back under it. A double battle gets [DoubleBattleFocus] instead.
  */
 @Composable
 fun BattleFocusScreen(
@@ -60,7 +62,16 @@ fun BattleFocusScreen(
     foeHeading: String = "FOE",
     onSelectFoe: (Int) -> Unit = {},
     dexTables: PokedexTables? = null,
+    isDouble: Boolean = false,
+    /** The foes out, left then right (a double battle's two). */
+    foesOut: List<MonView> = emptyList(),
+    /** Which of [battlePlayer] the game is asking for a command (0 or 1). */
+    asking: Int = 0,
 ) {
+    if (isDouble && battlePlayer.isNotEmpty() && foesOut.isNotEmpty()) {
+        DoubleBattleFocus(battlePlayer, foesOut, asking, showHints, onBack, dexTables)
+        return
+    }
     val m = rememberGbaTextMetrics(gameScaled = false)
     val small = rememberGbaTextMetrics(1f, gameScaled = false)
     // Go back to the foe's side whenever a different foe comes in.
@@ -112,6 +123,82 @@ fun BattleFocusScreen(
                 } else Spacer(Modifier.weight(1f))
                 if (onBack != null) BackNavButton(onBack)
             }
+        }
+    }
+}
+
+/**
+ * BATTLE FOCUS in a double battle. It opens on the Pokémon the game is asking about, its moves graded against the foe
+ * picked as the target; the column lists the four out, yours then the foes, each with its HP, and a tap views one (a foe
+ * tapped becomes the target). The corner button flips between your Pokémon and the target.
+ */
+@Composable
+private fun DoubleBattleFocus(
+    players: List<MonView>,
+    foes: List<MonView>,
+    asking: Int,
+    showHints: Boolean,
+    onBack: (() -> Unit)?,
+    dexTables: PokedexTables?,
+) {
+    val m = rememberGbaTextMetrics(gameScaled = false)
+    val small = rememberGbaTextMetrics(1f, gameScaled = false)
+    val askingIndex = asking.coerceIn(0, players.lastIndex)
+    // Each new turn (the game asking about the other Pokémon) comes back to the one it asks about.
+    var own by key(askingIndex) { remember { mutableStateOf(askingIndex) } }
+    var onFoe by key(askingIndex) { remember { mutableStateOf(false) } }
+    var target by remember { mutableStateOf(0) }
+    // A fainted target gives way to the foe still standing.
+    val targetIndex = target.takeIf { (foes.getOrNull(it)?.hp ?: 0) > 0 }
+        ?: foes.indexOfFirst { it.hp > 0 }.takeIf { it >= 0 } ?: target.coerceIn(0, foes.lastIndex)
+    val foe = foes[targetIndex]
+    val mine = players.getOrNull(own) ?: players[askingIndex]
+    val ownPage = remember(mine, foe) { mine.withMovesVs(foe) }
+    val foePage = remember(foe, players) { foe.withMovesVs(players) }
+    if (onBack != null) CompanionBackHandler(onBack = onBack)
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OptionListWindow(m, Modifier.weight(1f).fillMaxHeight(), fill = OptionColors.titleFill) {
+            Box(Modifier.fillMaxSize()) {
+                if (onFoe) FocusPage(foePage, isFoe = true, "", foeCount = players.size, showHints, dexTables, m, small)
+                else FocusPage(ownPage, isFoe = false, "YOU", foeCount = 1, showHints, dexTables, m, small)
+                OptionButton(
+                    null, m, { onFoe = !onFoe }, Modifier.align(Alignment.BottomEnd),
+                    pixelIcon = PixelIcons.rotate,
+                    contentDescription = tr(if (onFoe) "Show your Pokémon" else "Show the foe"),
+                )
+            }
+        }
+        Column(Modifier.width(NavButtonSize).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                val bar = small.u * 3
+                val gap = 4.dp
+                // Four cells, each over its HP bar, and a wider gap between the two sides.
+                val cell: Dp = minOf(NavButtonSize, (maxHeight - bar * 4 - gap * 8 - 8.dp) / 4)
+                Column(verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
+                    players.forEachIndexed { i, mon ->
+                        BattlerSlot(mon, current = i == own, small, cell, bar) { own = i; onFoe = false }
+                    }
+                    Spacer(Modifier.size(8.dp - gap))
+                    foes.forEachIndexed { i, mon ->
+                        BattlerSlot(mon, current = i == targetIndex, small, cell, bar) { target = i; onFoe = true }
+                    }
+                }
+            }
+            if (onBack != null) BackNavButton(onBack)
+        }
+    }
+}
+
+/** One of a double battle's four in BATTLE FOCUS's column: the slot, then its HP as a bar. */
+@Composable
+private fun BattlerSlot(mon: MonView, current: Boolean, small: GbaTextMetrics, cell: Dp, bar: Dp, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        FoeSlot(mon, shown = true, current = current, small, cell, onClick)
+        val pct = if (mon.maxHp <= 0) 0f else (mon.hp.toFloat() / mon.maxHp).coerceIn(0f, 1f)
+        Box(
+            Modifier.width(cell).height(bar).clip(PixelRoundedShape(small.u)).background(OptionColors.listFill),
+        ) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(pct).background(AppColors.hpColor(mon.hp, mon.maxHp)))
         }
     }
 }

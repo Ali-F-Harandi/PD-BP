@@ -8,7 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import com.pokedaisy.app.companion.BatteryStatus
 import com.pokedaisy.app.companion.DeviceBattery
-import com.pokedaisy.app.companion.data.RomArt
+import com.pokedaisy.app.companion.SharedStartup
 import com.pokedaisy.app.companion.data.BestEffortStore
 import com.pokedaisy.app.companion.data.mkdirs
 import com.pokedaisy.app.companion.data.readBytes
@@ -16,7 +16,6 @@ import com.pokedaisy.app.companion.ui.DeviceDates
 import com.pokedaisy.app.companion.ui.DocsSources
 import com.pokedaisy.app.companion.ui.PictureCodec
 import com.pokedaisy.app.companion.ui.theme.FontSource
-import com.pokedaisy.app.companion.ui.theme.ThemeStore
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -52,11 +51,12 @@ import kotlin.math.roundToInt
 object IosHosts {
     fun install(filesDir: Path) {
         filesDir.mkdirs()
-        com.pokedaisy.app.companion.FlaggedFeatures.gameSettings = true
-        RomArt.filesDir = filesDir
+        SharedStartup.enableReleaseDefaults()
+        val freshInstall = isFreshInstall(iosPreferences)
+        SharedStartup.countAppOpen(iosPreferences)
         BestEffortStore.dir = filesDir
         IosBestEffortShare.flush(filesDir)
-        ThemeStore.current = com.pokedaisy.app.companion.ui.theme.PrefsThemeStore(iosPreferences)
+        SharedStartup.installLookAndPrefs(filesDir, iosPreferences, freshInstall)
         val docs = com.pokedaisy.app.DocsCache.at(filesDir / "docs",
             NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "dev")
         DocsSources.current = com.pokedaisy.app.CachedDocsSource(docs, SkiaPictures::decode)
@@ -68,9 +68,12 @@ object IosHosts {
         com.pokedaisy.app.companion.FeatureTips.init(iosPreferences.tipStore, iosPreferences.tips)
         installBattery()
         com.pokedaisy.app.cheats.CheatParser.current = com.pokedaisy.app.cheats.CheatParser(com.pokedaisy.app.core.PkApiCore::checkCheat)
-        com.pokedaisy.app.companion.NewFeatures.init(iosPreferences.newFeatureSince,
-            save = { iosPreferences.newFeatureSince = it })
+        IosGameKits.load(filesDir)
     }
+
+    /** True when no prior launch has recorded preferences (before [SharedStartup.installLookAndPrefs] writes `newFeatureSince`). */
+    internal fun isFreshInstall(prefs: com.pokedaisy.app.Prefs): Boolean =
+        prefs.newFeatureSince.isEmpty() && !prefs.setupDone && prefs.appOpenCount == 0
 
     private fun installBattery() {
         val device = UIDevice.currentDevice
@@ -106,9 +109,21 @@ private object BundleFonts : FontSource {
     private fun font(name: String, weight: FontWeight = FontWeight.Normal, style: FontStyle = FontStyle.Normal) =
         file(name)?.let { Font(name, it, weight, style) }
 
-    // Pixel Operator first; Japanese and Korean after it, so a glyph it lacks falls through to them, then the system's.
+    // Pixel Operator first; Japanese, Korean, Chinese and Cyrillic after it, so a glyph it lacks falls through to them, then the system's.
     private val pixel by lazy {
-        listOfNotNull(font("PixelOperator"), font("PixelMplusJP"), font("GalmuriKO")).let { if (it.isEmpty()) FontFamily.Default else FontFamily(it) }
+        listOfNotNull(font("PixelOperator"), font("PixelMplusJP"), font("GalmuriKO"), font("PixelCJK"), font("GalmuriCYR")).let { if (it.isEmpty()) FontFamily.Default else FontFamily(it) }
+    }
+    // SETTINGS > FONT's PIXEL SMALL: PixelSmall.ttf over Pixel Operator and its CJK / Cyrillic fallbacks.
+    private val pixelSmall by lazy {
+        listOfNotNull(font("PixelSmall"), font("PixelOperator"), font("PixelMplusJP"), font("GalmuriKO"), font("PixelCJK"), font("GalmuriCYR"))
+            .let { if (it.isEmpty()) FontFamily.Default else FontFamily(it) }
+    }
+    // VIEW MODERN's font: Nunito SemiBold (normal) and ExtraBold (bold).
+    private val modern by lazy {
+        listOfNotNull(
+            font("Nunito-SemiBold", FontWeight.Normal),
+            font("Nunito-ExtraBold", FontWeight.Bold),
+        ).let { if (it.isEmpty()) smooth(true) else FontFamily(it) }
     }
     private val reading by lazy {
         listOfNotNull(
@@ -120,14 +135,16 @@ private object BundleFonts : FontSource {
     private val games = HashMap<String, FontFamily?>()
 
     override fun pixel(): FontFamily = pixel
+    override fun pixelSmall(): FontFamily = pixelSmall
     private val smoothBold by lazy { font("AtkinsonHyperlegible-Bold")?.let { FontFamily(it) } ?: reading }
     override fun smooth(bold: Boolean): FontFamily = if (bold) smoothBold else reading
+    override fun modern(): FontFamily = modern
     override fun reading(): FontFamily = reading
     override fun game(file: Path): FontFamily? {
         val stamp = FileSystem.SYSTEM.metadataOrNull(file)?.let { "$file:${it.size}:${it.lastModifiedAtMillis}" } ?: return null
         return games.getOrPut(stamp) {
             runCatching { file.readBytes() }.getOrNull()
-                ?.let { FontFamily(listOfNotNull(Font(stamp, it), font("PixelOperator"), font("PixelMplusJP"), font("GalmuriKO"))) }
+                ?.let { FontFamily(listOfNotNull(Font(stamp, it), font("PixelOperator"), font("PixelMplusJP"), font("GalmuriKO"), font("PixelCJK"), font("GalmuriCYR"))) }
         }
     }
 }

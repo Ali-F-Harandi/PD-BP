@@ -30,7 +30,7 @@ object RomArt {
     const val DIR = "rom-art"
 
     /** Bump when [OUTPUTS] grows, so ROMs scanned before get scanned again. */
-    private const val SCAN_VERSION = 28
+    private const val SCAN_VERSION = 29
 
     /** Bumped whenever new art lands on disk, so loaders can retry. */
     val updates: StateFlow<Int> get() = _updates
@@ -70,7 +70,7 @@ object RomArt {
     fun prefetch(filesDir: Path, romKey: String, rom: Path) {
         val dir = dir(filesDir)
         val marker = dir / "scanned/v$SCAN_VERSION-$romKey"
-        if (marker.isFile || running || OUTPUTS.all { (dir / it).isFile }) return
+        if (marker.isFile || running || (OUTPUTS + Gen3BallArt.OUTPUTS).all { (dir / it).isFile }) return
         running = true
         background("pokedaisy-rom-art") {
             try {
@@ -89,8 +89,10 @@ object RomArt {
 
     /** Writes every art file [rom] can supply that [dir] doesn't have yet; returns their paths. */
     fun extractTo(rom: ByteArray, dir: Path): List<String> {
+        // The Gen 3 balls (the HUD's ball counts in the games with no item icons): found by their own table's shape.
+        val balls = runCatching { Gen3BallArt.extractTo(rom, dir) }.getOrDefault(emptyList())
         val wanted = OUTPUTS.filter { !(dir / it).isFile }
-        if (wanted.isEmpty()) return emptyList()
+        if (wanted.isEmpty()) return balls
         val found = find(rom)
         val images = compose(found)
         val raw = raw(found)
@@ -98,7 +100,7 @@ object RomArt {
             val bytes = images[path]?.png() ?: raw[path] ?: return@mapNotNull null
             (dir / path).writeAtomically(bytes)
             path
-        }
+        } + balls
     }
 
     /** The region map's player icons (16x16 heads) by art name: FireRed's Red / Leaf, Emerald's Brendan / May. */

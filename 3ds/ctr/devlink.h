@@ -57,6 +57,11 @@ bool devlink_take_wild(int* species, int* level);
 bool devlink_take_teach(int* slot, int* index, int* move);
 // SCREEN and ASPECT to set while playing (`opt`; -1 leaves one alone; ASPECT 10 / 11 = EXPAND's mist off / on): taken once.
 bool devlink_take_opt(int* screen, int* aspect);
+// `dsbench FIELDS`: the DS spike's benchmark to run from the library (ds/pd_dsbench.h); the fields as pdlink sends them,
+// '|' between them. Taken once.
+bool devlink_take_dsbench(char* out, unsigned outLen);
+// Set by `leave`: a running dsbench stops at the next frame (it runs on the main thread, so nothing else reaches it).
+extern volatile int devlink_bench_cancel;
 // True when a new build waits: leave everything and run it.
 bool devlink_restart_wanted(void);
 // After the frame is on screen: serves a waiting screenshot.
@@ -80,6 +85,7 @@ static inline bool devlink_take_leave(void) { return false; }
 static inline bool devlink_take_wild(int* species, int* level) { (void) species; (void) level; return false; }
 static inline bool devlink_take_teach(int* slot, int* index, int* move) { (void) slot; (void) index; (void) move; return false; }
 static inline bool devlink_take_opt(int* screen, int* aspect) { (void) screen; (void) aspect; return false; }
+static inline bool devlink_take_dsbench(char* out, unsigned outLen) { (void) out; (void) outLen; return false; }
 static inline bool devlink_restart_wanted(void) { return false; }
 static inline void devlink_after_frame(void) {}
 

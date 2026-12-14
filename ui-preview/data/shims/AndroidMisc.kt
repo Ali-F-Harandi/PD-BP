@@ -1,6 +1,10 @@
 package android.util
 
 object Log {
+    const val DEBUG = 3
+    const val INFO = 4
+    const val WARN = 5
+    const val ERROR = 6
     fun d(t: String, m: String) = 0
     fun i(t: String, m: String) = 0
     fun w(t: String, m: String) = 0

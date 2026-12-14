@@ -55,13 +55,25 @@ class GameScreenView(
         private set
     private var reserved: List<IntRect> = emptyList()
 
-    init { addView(contentView, LayoutParams(-1, -1)) }
+    init {
+        addView(contentView, LayoutParams(-1, -1))
+        // Upright: the camera cutout and the rounded top corners stay above the game ([GameScreenState.topSafe]).
+        setOnApplyWindowInsetsListener { _, insets ->
+            val cutout = if (android.os.Build.VERSION.SDK_INT >= 28) insets.displayCutout?.safeInsetTop ?: 0 else 0
+            val corner = if (android.os.Build.VERSION.SDK_INT >= 31) maxOf(
+                insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0,
+                insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_RIGHT)?.radius ?: 0) else 0
+            panels.topSafe = maxOf(cutout, corner)
+            insets
+        }
+    }
 
     /** Install native rendering/input leaves and the existing shared HUD composables before first composition. */
     fun install(controls: View, backdrop: View, dsTouch: View, click: () -> Unit,
                 underlay: @Composable () -> Unit, gameOverlay: @Composable () -> Unit,
                 screenOverlay: @Composable () -> Unit, pictureOverlay: @Composable () -> Unit,
-                message: View, onPicture: (Rect) -> Unit, editorOverlay: @Composable () -> Unit = {}) {
+                message: View, onPicture: (Rect) -> Unit, editorOverlay: @Composable () -> Unit = {},
+                controlsOnTop: () -> Boolean = { false }) {
         viewport.dsBackdrop = backdrop
         viewport.dsTouch = dsTouch
         viewport.addView(backdrop, 0, LayoutParams(-1, -1))
@@ -83,6 +95,7 @@ class GameScreenView(
                         gameOverlay = { androidx.compose.foundation.layout.Box(chrome, propagateMinConstraints = true) { gameOverlay() } },
                         pictureOverlay = pictureOverlay, chromeModifier = chromeTabs,
                         dismissSideOnGameTap = { controls.visibility != View.VISIBLE },
+                        controlsOnTop = controlsOnTop,
                         overlayRect = { viewport.overlayBounds().let { Rect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) } },
                         screenOverlayTop = { viewport.hudTop },
                         screenOverlay = {

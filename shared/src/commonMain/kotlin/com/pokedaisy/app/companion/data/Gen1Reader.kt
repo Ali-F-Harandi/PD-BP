@@ -166,6 +166,10 @@ val GEN1_BLUE = GEN1_RED.copy(pokedex = POKEDEX_BLUE)
 /** Pokémon Red Gen II Graphics V2.0: Red's RAM, dedicated Gen II dex. */
 val GEN1_RED_GEN2_GRAPHICS = GEN1_RED.copy(pokedex = POKEDEX_RED_GEN2_GRAPHICS)
 
+/** Shin Pokémon Red v1.25.0: Red's WRAM to the byte (pokered.sym's symbols, scripts/port_gen1.py --loose: every one votes for
+ * Red's address), its own ROM ([POKEDEX_SHIN_RED], Gen1Art.SHIN_RED, its moves / chart / item names: [gen1Shin]). */
+val GEN1_SHIN_RED = GEN1_RED.copy(pokedex = POKEDEX_SHIN_RED)   // Shin Blue's too: its tables sit at Shin Red's places
+
 /**
  * German Red and Blue (Rote / Blaue Edition): English Red's code with German Yellow's text, which moved everything from
  * wOnSGB up 5 bytes, as in the European Yellows (scripts/port_gen1.py from pokered.sym, every field below; checked on

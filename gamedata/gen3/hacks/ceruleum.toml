@@ -23,6 +23,9 @@
 # Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py ceruleum.
 [config.ceruleum]
 base = 'emerald'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x08720074
+movesInfoStride = 0x30
 itemDescs = { base = 0x086FBCBC, stride = 0x2C, descOff = -8 }
 playerParty = 0x02037748
 playerPartyCount = 0x020374E9
@@ -74,6 +77,9 @@ itemPalCompressed = false
 # ceruleum_alt). Its cursors and handlers read the same in its own scripted wild battle (`ceruleum_alt_battle`).
 [config.ceruleum_alt]
 base = 'ceruleum'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x08720044
+movesInfoStride = 0x30
 itemDescs = { base = 0x086FBC8C, stride = 0x2C, descOff = -8 }
 monIconTable = 0x08748CC0  # gSpeciesInfo[0].iconSprite
 monIconPaletteIndices = 0x08748CE2  # gSpeciesInfo[0].iconPalIndex

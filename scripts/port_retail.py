@@ -71,7 +71,8 @@ ENGLISH = {
 ANCHORS = {
     "FR": ("BPRE1", dict(species=0x08245F50, moves=0x08247104, items=0x083DB098, natures=0x08463EC0,
                          mapnames=0x083F1D1C, small_widths=0x081EEF70, script=0x08069AF8, party_menu=0x0203B0A0,
-                         storage=0x03005010, action_cursor=0x02023FF8, move_cursor=0x02023FFC)),
+                         storage=0x03005010, action_cursor=0x02023FF8, move_cursor=0x02023FFC,
+                         enemy_party=0x0202402C, battler_party_indexes=0x02023BCE, battle_struct_ptr=0x02023FE8)),
     "RS": ("AXVE1", dict(species=0x081F7184, moves=0x081F8338, items=0x083C5580, natures=0x083C1020,
                          mapsecs=0x083E73E0, script=0x080655D8)),
 }
@@ -696,7 +697,12 @@ def toml_config(p):
     eu = {"D": "DE", "F": "FR", "I": "IT", "S": "ES"}.get(lang)
     game = "LEAFGREEN" if p["code"][:3] == "BPG" and lang in "IS" else "FIRERED"
     out.append(f"trainerCard = 'TRAINER_CARD_{game}_{eu}'" if eu and p["family"] == "FR" else "trainerCard = 'none'")
+    # MOVE ADVICE's sMonSummaryScreen is English FireRed rev 1's own (leafgreen_rev1 clears it itself): not mapped into a port.
+    if config_key(p["native"]) == "firered_rev1":
+        out.append("summaryScreen = 0")
     for k, (v, _) in sorted(p["fields"].items()):
+        if k == "summaryScreen":  # English's own, never a port's (above)
+            continue
         out.append(f"{k} = 0x{v:X}" if k == "inBattleOff" else f"{k} = 0x{v:08X}")
     items_base, item_stride, _ = p["layout"]["items"]
     if items_base:  # the item descriptions (RomItemText): Japanese records are 40 bytes
@@ -709,10 +715,15 @@ def toml_config(p):
     # The battle menus' cursors (one-press picks): gActionSelectionCursor / gMoveSelectionCursor through the action / move
     # handlers' pools, where English's config has none to map (rev 0's). Checked headless on every FireRed / LeafGreen port
     # (2026-11-18): a written POKéMON cell + A opened the party menu, a written move cell + A used that move.
-    for k, anchor in (("actionCursor", "action_cursor"), ("moveCursor", "move_cursor")):
+    # The foe's party (FOE TEAM, FOE IVS' STATS), gBattlerPartyIndexes and gBattleStruct: FireRed rev 1's, mapped where English's
+    # config has none (rev 0's: German / French / Italian / Japanese LeafGreen rev 0 showed no STATS button, a 1.7.0 report).
+    for k, anchor in (("actionCursor", "action_cursor"), ("moveCursor", "move_cursor"), ("enemyParty", "enemy_party"),
+                      ("battlerPartyIndexes", "battler_party_indexes"), ("battleStructPtr", "battle_struct_ptr")):
         v = p["anchors"].get(anchor, [None])[0]
         if k not in p["fields"] and v:
             out.append(f"{k} = 0x{v:08X}")
+            if k == "battleStructPtr":  # its monToSwitchIntoId, as firered_rev1's (same struct in every FireRed build)
+                out.append("monToSwitchIntoOff = 0x5C")
     # BOXES: gPokemonStoragePtr (FireRed's family: no English config holds it - the hacks share those) or the English
     # config's own, mapped (LeafGreen's, Ruby / Sapphire's gPokemonStorage); 0 where neither mapped, never English's.
     if "pokemonStoragePtr" not in p["fields"]:
@@ -801,6 +812,8 @@ def main():
     for p in sorted(paths):
         name = os.path.basename(p)
         if any(x in name for x in ("Pirate", "Debug", "Pokemon Box")):
+            continue
+        if not name.startswith(("Pokemon - ", "Pocket Monsters - ")):  # retail keeps its No-Intro name; a hack doesn't
             continue
         r = Rom(p)
         if r.code[:3] not in FAMILY:

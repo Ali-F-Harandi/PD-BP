@@ -33,6 +33,19 @@ class AchievementListTest {
     }
 
     @Test
+    fun readsTheUnlockTimeWhenThere() {
+        val text = listOf(
+            record("2", "Unlocked", "43", "Boulder", "Defeat Brock", "5", "3", "", "", "", "0.000", "80.000", "2", "1700000000"),
+            record("2", "Unlocked", "44", "Cascade", "Defeat Misty", "5", "1", "", "", "", "0.000", "80.000", "2"),
+        ).joinToString("\u001E")
+        val list = parseAchievementList(text.encodeToByteArray())
+        assertEquals(1700000000L, list[0].unlockedAt)
+        assertEquals(3, list[0].unlockedBits)
+        assertEquals(0L, list[1].unlockedAt) // a native side from before the field
+        assertEquals(1, list[1].unlockedBits)
+    }
+
+    @Test
     fun skipsBrokenRecords() {
         assertEquals(0, parseAchievementList(record("1", "Locked", "x").encodeToByteArray()).size)
         assertEquals(0, parseAchievementList(ByteArray(0)).size)

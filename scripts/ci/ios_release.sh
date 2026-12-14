@@ -20,5 +20,10 @@ ditto "$app" "$pkg/Payload/PokeDaisy.app"
 (cd "$pkg" && ditto -c -k --norsrc --noextattr --noqtn --noacl --keepParent Payload "$OLDPWD/$out/PokeDaisy.ipa")
 if unzip -Z1 "$out/PokeDaisy.ipa" | grep -E '(^|/)\._|__MACOSX'; then echo "macOS metadata in the IPA" >&2; exit 1; fi
 test "$(unzip -Z1 "$out/PokeDaisy.ipa" | grep -cE '^Payload/[^/]+\.app/$')" = 1
-python3 scripts/generate_altstore_source.py "$out/PokeDaisy.ipa" "v$version" > "$out/source.json"
+# The AltStore / SideStore sources (generate_altstore_source.py): the beta one for every build, the release one for
+# a release only.
+python3 scripts/generate_altstore_source.py "$out/PokeDaisy.ipa" "v$version" --beta > "$out/beta-source.json"
+if [[ "$version" != *-* ]]; then
+    python3 scripts/generate_altstore_source.py "$out/PokeDaisy.ipa" "v$version" > "$out/source.json"
+fi
 ls -l "$out"

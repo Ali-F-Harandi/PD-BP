@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.pokedaisy.app.companion.BattleInput
 import com.pokedaisy.app.companion.FieldHudLook
 import com.pokedaisy.app.companion.battleButtonsLane
+import com.pokedaisy.app.companion.undoKeyClear
 import com.pokedaisy.app.companion.battleButtonsRow
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_ACTION_SELECT
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_MOVE_SELECT
@@ -106,6 +107,8 @@ fun BattleButtons(
     /** A window opened / closed (one screen: the side panel's edge tab steps aside for it). */
     onWindow: (Boolean) -> Unit = {},
     initialWindow: BattleButtonsWindow? = null,
+    /** With [initialWindow]: hold to preview's card as if that row were held (screenshot tests can't hold a finger). */
+    previewHeld: Int? = null,
     /** BATTLE STYLE: GEN 5 draws the buttons and lists in Black / White's look (Gen 1 / 2 keep their own). */
     style: com.pokedaisy.app.companion.BattleStyle = com.pokedaisy.app.companion.BattleStyle.GEN4,
     /** Touch-control bounds in this overlay's pixels; only controls beside the button rows affect placement. */
@@ -218,12 +221,44 @@ fun BattleButtons(
                     ) { battleInput?.selectAction(3) }
                 }
             }
+            // UNDO TURN: a shorter key under RUN while the action menu waits and a turn can be taken back.
+            val undoTurns = battleInput?.undoTurns ?: 0
+            if (undoTurns > 0 && actions) {
+                val undoH = maxOf(u * UNDO_KEY, height * 0.45f)
+                val ux = if (row == null) u * 2 else (width + gap) * 2
+                val uy = if (row == null) (height + gap) * 3 else height + gap
+                // Under the buttons, above the bottom's clear rows, and off every touch control (the lane / row only
+                // kept the three buttons clear of them).
+                val fits = with(density) {
+                    val left = placement.left + ux.toPx()
+                    val top = placement.top + uy.toPx()
+                    undoKeyClear(Rect(left, top, left + width.toPx(), top + undoH.toPx()), boxH - bottom.toPx(), avoid)
+                }
+                if (fits) {
+                    Box(Modifier.align(Alignment.TopEnd).offset(x, y + uy).size(groupWidth, undoH)
+                        .graphicsLayer { translationX = slide * (size.width + boxW - placement.right) }) {
+                        Box(Modifier.offset(x = ux).size(width, undoH)) {
+                            ActionButton(
+                                tr("UNDO"), u * 16, { PixelArt(PixelIcons.arrowBack, UNDO_ICON, Modifier.size(u * 16)) },
+                                UndoFace, UndoFrame, m, undoH, gen5, Gen5Word.CANCEL,
+                                enabled = enabled, pressesGame = false, edge = edge,
+                            ) { battleInput?.undoTurn() }
+                        }
+                    }
+                }
+            }
         }
         val close = { window = null }
         // A list down the right side, over the dimmed game (no window behind it), as big as the room allows.
         if (movesIn > 0f) {
             val grid = gen1Buttons
-            val height = if (grid) MOVE_GRID_H.toFloat() else 4 * MOVE_ROW + 4 * MOVE_GAP + MOVE_ROW * 0.7f
+            // A single battle's battlers give the rows their numbers (damage, hits to faint, BEST) and the list a first row
+            // saying who moves first.
+            val single = snapshot.battlePlayer.size == 1 && snapshot.battleOpponent.size == 1
+            val foe = snapshot.battleOpponent.getOrNull(0).takeIf { single }
+            val order = if (!grid && single) infoTurnOrder(snapshot.battlePlayer, snapshot.battleOpponent, showHints) else null
+            val orderRow = if (order != null) MOVE_ROW * TURN_ORDER_ROW + MOVE_GAP else 0f
+            val height = if (grid) MOVE_GRID_H.toFloat() else 4 * MOVE_ROW + 4 * MOVE_GAP + MOVE_ROW * 0.7f + orderRow
             val edge = if (grid) 0 else EDGE
             BattleList(movesIn, window == BattleButtonsWindow.MOVES, top, close, MOVE_LIST_W, height, edge) { u2 ->
                 if (grid) {
@@ -231,7 +266,7 @@ fun BattleButtons(
                         Modifier.width(u2 * MOVE_LIST_W).height(u2 * MOVE_GRID_H), onCancel = close, compact = true)
                 } else {
                     BattleMoveList(moves, battleInput, busy, showHints, u2 * MOVE_LIST_W, u2 * MOVE_ROW, u2 * MOVE_GAP,
-                        u2 * EDGE, onCancel = close, gen5 = gen5)
+                        u2 * EDGE, onCancel = close, gen5 = gen5, you = active.takeIf { single }, foe = foe, order = order, previewHeld = previewHeld)
                 }
             }
         }
@@ -240,7 +275,8 @@ fun BattleButtons(
             BattleList(partyIn, window == BattleButtonsWindow.PARTY, top, close, PARTY_LIST_W, n * PARTY_ROW + n * PARTY_GAP + PARTY_ROW * 0.7f) { u2 ->
                 BattlePartyList(
                     snapshot.party, snapshot.battleOpponent.getOrNull(0), snapshot.battlePlayer, battleInput, busy, showHints,
-                    u2 * PARTY_LIST_W, u2 * PARTY_ROW, u2 * PARTY_GAP, u2, u2 * EDGE, onBack = close, gen5 = gen5,
+                    u2 * PARTY_LIST_W, u2 * PARTY_ROW, u2 * PARTY_GAP, u2, u2 * EDGE, onBack = close, gen5 = gen5, previewHeld = previewHeld,
+                    single = snapshot.battlePlayer.size == 1 && snapshot.battleOpponent.size == 1,
                 )
             }
         }
@@ -351,6 +387,10 @@ private fun BattleList(
         }
     }
 }
+
+/** UNDO TURN's key under RUN: its least height (GBA pixels). */
+private const val UNDO_KEY = 30
+private val UNDO_ICON = mapOf('1' to Color.White)
 
 /** How long the buttons and the lists take to slide (ms). */
 private const val SLIDE_MS = 260

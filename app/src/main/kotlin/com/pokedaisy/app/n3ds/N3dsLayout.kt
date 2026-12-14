@@ -39,6 +39,26 @@ class N3dsLayout(
 ) {
     enum class Family { XY, ORAS, SM }
 
+    /** More text files of the same archive: the items' descriptions, the species' categories ("Seed Pokémon") and the
+     * Pokédex's text, one file a version (X then Y, Omega Ruby then Alpha Sapphire, Sun then Moon: 119 and 120, a line
+     * a species, blank for the ones outside Alola's own Pokédex). */
+    val itemDescriptionsFile: Int get() = when (family) { Family.XY -> 99; Family.ORAS -> 117; Family.SM -> 35 }
+    val categoriesFile: Int get() = if (family == Family.SM) 116 else 2
+    /** Each move's description, as the game's own summary prints it: two files after the names (Sun / Moon: one before). */
+    val moveDescriptionsFile: Int get() = if (family == Family.SM) movesFile - 1 else movesFile + 2
+    val dexTextFile: Int get() = if (family == Family.SM) 119 else 6
+
+    /** The level-up and evolution archives ([Gen6Dex]): the second and third after the moves', in every game. */
+    val levelUpPath: String get() = archiveAfter(movesPath, 2)
+    val evolutionPath: String get() = archiveAfter(movesPath, 3)
+    /** An evolution entry's size: Sun / Moon added the target's form and a level. */
+    val evolutionRecord: Int get() = if (family == Family.SM) 8 else 6
+
+    private fun archiveAfter(path: String, n: Int): String {
+        val number = path.filter(Char::isDigit).toInt() + n
+        return "a/" + number.toString().padStart(3, '0').toCharArray().joinToString("/")
+    }
+
     fun textArchive(language: Int): String = textPrefix + (textArchives[language] ?: textArchives.getValue(2))
 
     /** Which icon of [iconPath] the game draws for a species / form / gender. */
@@ -47,6 +67,16 @@ class N3dsLayout(
         Family.ORAS -> OrasIconTable.index(species, form, female)
         Family.SM -> SmIconTable.index(species, form, female)
     }
+
+    /** The bag items' pictures (the species icons' format: 30 x 30, Sun / Moon 32 x 32), which [Gen6Code] maps items to. */
+    val itemIconPath: String? get() = when (family) {
+        Family.XY -> "a/0/9/4"
+        Family.ORAS -> "a/0/9/2"
+        Family.SM -> "a/0/6/1"
+    }
+
+    /** Picture [index] of [itemIconPath] as an asset path in rom-art. */
+    fun itemIconAsset(index: Int): String = "$artDir/items/$index.png"
 
     /** [index]'s icon as a party-slot sheet's asset path in rom-art. */
     fun iconAsset(index: Int): String = "$artDir/icons/$index.png"

@@ -12,12 +12,15 @@ package com.pokedaisy.app.companion.data
  * ALAKAZAM, an Everstone refused); the pair that evolve by trading for each other never get the button (the partner
  * given is the Pokémon itself).
  *
- * US / English carts only so far (the other languages' functions aren't mapped); not the hacks (Renegade Platinum and
- * Blaze Black 2 / Volt White 2 Redux keep the retail header, Origin HeartGold has its own engine).
+ * The US carts and the builds with their code ([DsBag.US_CODE_BUILDS]: the English ones sold in Europe, US Platinum
+ * rev 0, the German, French and Italian HeartGold / SoulSilver, Spanish SoulSilver; the other carts' functions aren't
+ * mapped), and the hacks on a retail header whose
+ * own file proves these functions are the retail cart's ([DsRetailCode]: Renegade Platinum, Sacred Gold / Storm Silver, the
+ * Redux pair; not Heartfelt Gold, and Origin HeartGold has its own engine).
  */
 object DsTradeEvo {
-    /** The carts it was checked on: code to revision. */
-    val CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0, "IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0)
+    /** The carts it was checked on (code to revision), and the builds with the US cart's code ([DsBag.US_CODE_BUILDS]). */
+    val CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0, "IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0) + DsBag.US_CODE_BUILDS
 
     const val CHECK = 0
     const val START = 1

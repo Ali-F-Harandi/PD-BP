@@ -9,6 +9,8 @@ import { getBeta } from '../lib/betaRelease.js';
 import { withBeta } from '../lib/beta.js';
 import { trFor, msg } from '../i18n/index.js';
 import { FEATURE_GROUPS, FEATURE_COLUMNS, loadRomFeatures, rowsFor, shortVersion } from '../lib/romFeatures.js';
+import { SYSTEMS, SYSTEM_LABEL, classify } from '../lib/gameRows.js';
+import hackLinks from '../data/hack-links.json';
 
 const tr = trFor(Astro.url);
 const beta = await getBeta();
@@ -16,18 +18,22 @@ const data = withBeta(release, beta?.add);
 
 const ICONS: Record<string, string> = { Party: 'orb', Bag: 'bag', Battle: 'battle', Map: 'map', Dex: 'dex', Guide: 'guide' };
 const LABELS: Record<string, string> = { Party: tr('PARTY'), Bag: tr('BAG'), Battle: tr('BATTLE'), Map: tr('MAP'), Dex: tr('DEX'), Guide: tr('GUIDE') };
-const RETAIL = ['FireRed', 'LeafGreen', 'Emerald', 'Ruby', 'Sapphire'];
-// README's rows name their console in brackets: (GB) / (GBC) for the Game Boy games, (DS) for the DS ones.
-const kind = (game: string) =>
-  /\((GB|GBC)\)/.test(game) ? 'gb' : /\(DS\)/.test(game) ? 'ds' : RETAIL.includes(game) ? 'retail' : 'hack';
-// Game Boy first, then README's order.
-const rows = data.matrix.rows.map((r: any) => ({ ...r, kind: kind(r.game), name: r.game.replace(/ \((GB|GBC|DS)\)$/, '') }))
-  .sort((a, b) => Number(b.kind === 'gb') - Number(a.kind === 'gb'));
-const counts = { all: rows.length, retail: 0, hack: 0, gb: 0, ds: 0, beta: 0 } as Record<string, number>;
-rows.forEach((r) => { counts[r.kind]++; if (r.beta) counts.beta++; });
-const filters = [['all', msg('ALL')], ['retail', msg('ORIGINALS')], ['hack', msg('ROM HACKS')], ['gb', msg('GAME BOY')], ['ds', 'DS'],
-  ...(counts.beta ? [['beta', 'BETA']] : [])];
-const KIND_LABEL: Record<string, string> = { retail: tr('ORIGINAL'), hack: tr('ROM HACK'), gb: tr('GAME BOY'), ds: 'NINTENDO DS' };
+// Each row told apart twice (src/lib/gameRows.js): official game or ROM hack (the first chips), and its system (the
+// second). Game Boy first, then README's order.
+const rows = data.matrix.rows.map((r: any) => {
+  const c = classify(r.game);
+  return { ...r, ...c, kind: c.official ? 'official' : 'hack' };
+}).sort((a, b) => Number(b.chip === 'gb') - Number(a.chip === 'gb'));
+const counts = { all: rows.length, official: 0, hack: 0, beta: 0 } as Record<string, number>;
+const systemCounts = Object.fromEntries(SYSTEMS.map(([k]) => [k, 0])) as Record<string, number>;
+rows.forEach((r) => { counts[r.kind]++; systemCounts[r.chip]++; if (r.beta) counts.beta++; });
+const filters = [['all', msg('ALL')], ['official', msg('OFFICIAL')], ['hack', msg('ROM HACKS')], ...(counts.beta ? [['beta', 'BETA']] : [])];
+const systemFilters = SYSTEMS.filter(([k]) => systemCounts[k] > 0);
+const KIND_LABEL: Record<string, string> = { official: tr('OFFICIAL'), hack: tr('ROM HACK') };
+// The bracket's words past the system: README says "Android only" for the 3DS games.
+const noteLabel = (note: string | null) => (note === 'Android only' ? tr('ANDROID ONLY') : note);
+// A hack's own page (src/data/hack-links.json, by its name in the table): its thread, repository or site.
+const linkOf = (name: string) => (hackLinks as Record<string, string>)[name] ?? null;
 const STATE: Record<string, string> = { yes: tr('works'), part: tr('partly'), no: tr('not yet') };
 
 // The details window a row opens: the companion's tabs per games-table row, then everything else the game can do
@@ -40,6 +46,9 @@ const details = Object.fromEntries([...new Set(rows.map((r) => r.game))].map((ga
   return [game, {
     name: own[0].name,
     kind: own[0].kind,
+    system: SYSTEM_LABEL[own[0].system],
+    note: noteLabel(own[0].note),
+    link: linkOf(own[0].name),
     beta: own.find((r) => r.beta)?.beta,
     tabs: own.map((r) => [shortVersion(r.version), r.cells.map((c: string) => LETTER[c]).join('')]),
     // A game only the beta reads has its rows in the beta's ROM_FEATURES.md.
@@ -51,6 +60,7 @@ const sheetText = {
   tabs: data.matrix.columns.map((c: string) => LABELS[c]),
   groups: FEATURE_GROUPS.map(([title, list]) => [tr(title), list.map(([, label, what]) => [tr(label), tr(what)])]),
   kinds: KIND_LABEL,
+  link: tr('OFFICIAL PAGE'),
   states: { y: tr('works'), p: tr('partly'), n: tr('not yet'), a: tr('n/a') },
   tabsTitle: tr('COMPANION TABS'),
   beta: tr('Only in the beta, {version}, so far.'),
@@ -66,6 +76,14 @@ const sheetText = {
       </button>
     ))}
     </div>
+    <!-- The systems: each a switch, at most one on (a tap on the lit one shows every system again). -->
+    <div class="chips" role="group" aria-label={tr('Filter games')}>
+    {systemFilters.map(([key, label]) => (
+      <button class="chip filter f-chip" aria-pressed="false" data-system={key}>
+        {label === 'GAME BOY' ? tr(msg('GAME BOY')) : label} <span class="count">{systemCounts[key]}</span>
+      </button>
+    ))}
+    </div>
     <label class="games-search-box">
       <span class="games-search-icon" aria-hidden="true"><Pixel name="search" scale={0.667} /></span>
       <input class="games-search f-btn h-btnHot" type="search" data-games-search placeholder={tr('Search games')}
@@ -73,21 +91,33 @@ const sheetText = {
     </label>
   </div>
 
+  <!-- On a phone the columns' names don't fit over them: what each icon means, above the table. -->
+  <div class="col-key small">
+    {data.matrix.columns.map((c) => (
+      <span><Pixel name={ICONS[c]} scale={0.667} /> {LABELS[c]}</span>
+    ))}
+  </div>
+
   <div class="table f-cardShadow">
     <div class="tr head">
       <span class="game-col small muted">{tr('GAME')}</span>
       {data.matrix.columns.map((c) => (
-        <span class="cell" title={LABELS[c]}>
+        <span class="cell" title={LABELS[c]} aria-label={LABELS[c]}>
           <Pixel name={ICONS[c]} scale={0.667} />
           <span class="col-label small">{LABELS[c]}</span>
         </span>
       ))}
     </div>
     {rows.map((r, i) => (
-      <div class="tr row" data-kind={r.kind} data-beta={r.beta} data-game={r.game} data-q={`${r.name} ${r.version} ${KIND_LABEL[r.kind]}${r.beta ? ' beta' : ''}`} style={`--i:${i}`}>
+      <div class="tr row" data-kind={r.kind} data-system={r.chip} data-beta={r.beta} data-game={r.game}
+        data-q={`${r.name} ${r.version} ${KIND_LABEL[r.kind]} ${SYSTEM_LABEL[r.system]} ${r.system}${r.beta ? ' beta' : ''}`} style={`--i:${i}`}>
         <span class="game-col">
           <button type="button" class="g-name" aria-haspopup="dialog">{r.name}<span class="g-more" aria-hidden="true"><Pixel name="cursor" scale={0.667} /></span></button>
-          <span class="g-meta small"><span class:list={['kind', `k-${r.kind}`]}>{KIND_LABEL[r.kind]}</span> {r.version}{r.beta && <BetaTag />}</span>
+          <span class="g-meta small">
+            <span class:list={['kind', `k-${r.kind}`]}>{KIND_LABEL[r.kind]}</span>
+            <span class="sys">{SYSTEM_LABEL[r.system]}{r.note && ` · ${noteLabel(r.note)}`}</span>
+            {r.version}{r.beta && <BetaTag />}
+          </span>
         </span>
         {r.cells.map((c, j) => (
           <span class="cell" title={`${LABELS[data.matrix.columns[j]]}: ${STATE[c]}`}>
@@ -118,6 +148,7 @@ const sheetText = {
         </div>
         <button type="button" class="btn f-btn h-btnHot small" data-close>{tr('CLOSE')}</button>
       </div>
+      <a class="btn f-btn h-btnHot small sheet-link" data-link target="_blank" rel="noopener noreferrer" hidden>{tr('OFFICIAL PAGE')}</a>
       <p class="beta-note small" data-beta-note hidden></p>
       <div class="sheet-body" data-body></div>
       <div class="legend small">
@@ -141,6 +172,8 @@ const sheetText = {
   .game-sheet { font-family: var(--font-pixel); }
   .game-sheet .small { font-size: var(--t-s); }
   .filters, .chips { display: flex; flex-wrap: wrap; gap: 12px; }
+  /* The systems' chips set apart from the official / hack ones by a line. */
+  .chips + .chips { padding-left: 12px; border-left: var(--px) solid var(--line); }
   .filter { font: inherit; font-size: var(--t-s); cursor: pointer; background: none; color: var(--ink); transition: transform 0.12s steps(2); }
   .filter:hover { transform: translateY(calc(var(--px) * -1)); }
   .filter.f-chipOn { color: #fff; }
@@ -171,7 +204,7 @@ const sheetText = {
   .col-label { color: var(--ink-2); }
   .game-col { display: grid; gap: 2px; min-width: 0; }
   .g-name {
-    font: inherit; font-size: var(--t-m); text-shadow: var(--bold); letter-spacing: 0.0625em; color: inherit;
+    font: inherit; font-size: var(--t-m); font-weight: 700; letter-spacing: 0.0625em; color: inherit;
     background: none; border: 0; padding: 0; text-align: left; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
   }
   .g-name:focus-visible { outline: var(--px) dashed var(--red); outline-offset: var(--px); }
@@ -195,7 +228,7 @@ const sheetText = {
   @media (max-width: 760px) {
     .sheet-head { top: calc(var(--px) * -5); margin-top: calc(var(--px) * -5); padding-top: calc(var(--px) * 5); }
   }
-  .sheet-name { font-size: var(--t-l); text-shadow: var(--bold); letter-spacing: 0.0625em; line-height: 1.1; }
+  .sheet-name { font-size: var(--t-l); font-weight: 700; letter-spacing: 0.0625em; line-height: 1.1; }
   .sheet-body { display: grid; gap: 14px; }
   .sheet-scroll { overflow-x: auto; }
   .feats { border-collapse: collapse; width: 100%; font-size: var(--t-s); }
@@ -203,8 +236,8 @@ const sheetText = {
   .feats thead th { color: var(--ink-2); font-weight: normal; border-bottom: var(--px) solid var(--ink); }
   .feats thead th.v { text-align: center; font-size: var(--t-xs); min-width: 72px; line-height: 1.2; padding-bottom: 6px; }
   .feats tbody tr + tr td, .feats tbody tr + tr th { border-top: var(--px) solid var(--line); }
-  .feats .group th { color: var(--red); text-shadow: var(--bold); letter-spacing: 0.0625em; padding-top: 10px; border-top: 0 !important; }
-  .feats .f-name { text-shadow: var(--bold); letter-spacing: 0.0625em; }
+  .feats .group th { color: var(--red); font-weight: 700; letter-spacing: 0.0625em; padding-top: 10px; border-top: 0 !important; }
+  .feats .f-name { font-weight: 700; letter-spacing: 0.0625em; }
   .feats .f-what { display: block; color: var(--muted); font-family: var(--font-read); font-size: var(--r-xs); line-height: 1.35; max-width: 46ch; }
   .feats td.c { text-align: center; }
   .feats td.c .pixel { vertical-align: middle; }
@@ -220,22 +253,31 @@ const sheetText = {
   .beta-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; font-family: var(--font-read); font-size: var(--r-s); }
   .beta-note .chip { font-family: var(--font-pixel); font-size: var(--t-xs); }
   .kind { color: var(--ink); margin-right: 6px; }
-  .k-retail { color: var(--blue); }
+  .k-official { color: var(--blue); }
   .k-hack { color: var(--red); }
-  .k-gb { color: var(--green); }
-  .k-ds { color: var(--ink-2); }
+  .sys { color: var(--ink-2); margin-right: 6px; }
+  .g-meta .kind, .g-meta .sys { white-space: nowrap; }
+  .sheet-link { justify-self: start; }
+  .sheet-link[hidden] { display: none; }
+  .col-key { display: none; flex-wrap: wrap; gap: 8px 18px; color: var(--ink-2); }
+  .col-key span { display: inline-flex; align-items: center; gap: 6px; }
   .legend { display: flex; flex-wrap: wrap; gap: 24px; }
   .legend span { display: inline-flex; align-items: center; gap: 8px; }
   .notes { max-width: 90ch; }
   @media (max-width: 760px) {
     .tr { grid-template-columns: minmax(0, 1fr) repeat(6, 30px); padding: 8px calc(var(--px) * 3); }
     .col-label { display: none; }
+    .col-key { display: flex; }
+    .chips + .chips { padding-left: 0; border-left: 0; }
   }
 </style>
 
 <script>
   // The details window: built from the data the page carries (data-games, data-t), in the page's language.
-  type Game = { name: string; kind: string; beta?: string; tabs: [string, string][]; feats: [string, string][] };
+  type Game = {
+    name: string; kind: string; system: string; note: string | null; link: string | null; beta?: string;
+    tabs: [string, string][]; feats: [string, string][];
+  };
   for (const sheet of document.querySelectorAll<HTMLDialogElement>('[data-sheet]')) {
     const t = JSON.parse(sheet.dataset.t!);
     const games: Record<string, Game> = JSON.parse(sheet.dataset.games!);
@@ -300,7 +342,12 @@ const sheetText = {
       if (!g) return;
       sheet.querySelector('[data-name]')!.textContent = g.name;
       sheet.querySelector('[data-meta]')!.replaceChildren(
-        el('span', `kind k-${g.kind}`, t.kinds[g.kind]), document.createTextNode(' ' + g.tabs.map((x) => x[0]).join(' · ')));
+        el('span', `kind k-${g.kind}`, t.kinds[g.kind]), el('span', 'sys', g.note ? `${g.system} · ${g.note}` : g.system),
+        document.createTextNode(g.tabs.map((x) => x[0]).join(' · ')));
+      // A hack's own page, where to get it.
+      const link = sheet.querySelector<HTMLAnchorElement>('[data-link]')!;
+      link.hidden = !g.link;
+      if (g.link) link.href = g.link;
       // A game only the beta reads: say so, with the way to get it.
       const note = sheet.querySelector<HTMLElement>('[data-beta-note]')!;
       note.hidden = !g.beta;
@@ -337,6 +384,7 @@ const sheetText = {
 
   for (const m of document.querySelectorAll<HTMLElement>('.matrix')) {
     const buttons = [...m.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+    const systems = [...m.querySelectorAll<HTMLButtonElement>('button[data-system]')];
     const rows = [...m.querySelectorAll<HTMLElement>('.tr.row')];
     const search = m.querySelector<HTMLInputElement>('[data-games-search]')!;
     const none = m.querySelector<HTMLElement>('[data-games-none]')!;
@@ -345,7 +393,8 @@ const sheetText = {
     const squash = (text: string) => fold(text).replace(/[^a-z0-9]/g, '');
     for (const r of rows) { r.dataset.q = fold(r.dataset.q!); r.dataset.qs = squash(r.dataset.q); }
     let kind = 'all';
-    // A row shows when it's the chip's kind and has every word typed (spaces and punctuation aside, so "firered"
+    let system: string | null = null;
+    // A row shows when it's the chips' kind and system and has every word typed (spaces and punctuation aside, so "firered"
     // and "fire red" both find it).
     const apply = (animate: boolean) => {
       const words = fold(search.value).split(/\s+/).filter(Boolean);
@@ -353,6 +402,7 @@ const sheetText = {
       let n = 0;
       for (const r of rows) {
         const show = (kind === 'all' || r.dataset.kind === kind || (kind === 'beta' && r.dataset.beta))
+          && (system === null || r.dataset.system === system)
           && (words.every((w) => r.dataset.q!.includes(w)) || (whole !== '' && r.dataset.qs!.includes(whole)));
         r.hidden = !show;
         r.classList.remove('pop');
@@ -373,6 +423,18 @@ const sheetText = {
           o.classList.toggle('f-chipOn', on);
           o.classList.toggle('f-chip', !on);
           o.setAttribute('aria-selected', String(on));
+        }
+        apply(true);
+      });
+    }
+    for (const b of systems) {
+      b.addEventListener('click', () => {
+        system = system === b.dataset.system ? null : b.dataset.system!;
+        for (const o of systems) {
+          const on = o.dataset.system === system;
+          o.classList.toggle('f-chipOn', on);
+          o.classList.toggle('f-chip', !on);
+          o.setAttribute('aria-pressed', String(on));
         }
         apply(true);
       });

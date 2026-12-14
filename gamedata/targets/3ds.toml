@@ -16,6 +16,8 @@ POCKET_TM_HM = 'PD_POCKET_TMHM'
 POCKET_BERRIES = 'PD_POCKET_BERRIES'
 POCKET_KEY_ITEMS = 'PD_POCKET_KEY'
 VANILLA_PARTY_MON = '&pd_party_layout_vanilla'
+# Vanilla's box; the port doesn't read the shinyModifier bit.
+HNS_PARTY_MON = '&pd_party_layout_vanilla'
 QUETZAL_PARTY_MON = '&pd_party_layout_quetzal'
 SOULGOLD_PARTY_MON = '&pd_party_layout_soulgold'
 SOULGOLD_V1_2_1_PARTY_MON = '&pd_party_layout_soulgold_v121'
@@ -40,6 +42,7 @@ VANILLA_PC_STORAGE = '&pd_pc_vanilla'
 STATIC_PC_STORAGE = '&pd_pc_static'
 PLAIN_PC_STORAGE = '&pd_pc_plain'
 SOULGOLD_PC_STORAGE = '&pd_pc_soulgold'
+SOULGOLD_V1_2_1_PC_STORAGE = '&pd_pc_soulgold_v121'
 UNBOUND_PC_STORAGE = '&pd_pc_unbound'
 RADICAL_RED_PC_STORAGE = '&pd_pc_radical_red'
 AMETHYST_PC_STORAGE = '&pd_pc_amethyst'
@@ -994,11 +997,18 @@ name = 'SOULGOLD_V1_2_1'
 parts = ['ram', 'foes', 'icons', 'dex', 'card', 'guide', 'battle', 'engine', 'boxes']
 
 [text.gaia_v3_2]
+# CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
 species = 'speciesNamesGaia'
 moves = 'moveDataGaia'
 mapsecsRom = true
 
 [text.sword_shield]
+# CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataSwordShield'
 species = 'speciesNamesSwordShield'
 items = 'itemNamesSwordShield'
 moves = 'moveDataSwordShield'
@@ -1007,6 +1017,9 @@ mapsecs = 'mapSecDataSwordShield'
 mapsecsRom = true
 
 [text.amethyst]
+# CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
 species = 'speciesNamesAmethyst'
 items = 'itemNamesAmethyst'
 moves = 'moveDataAmethyst'
@@ -1014,6 +1027,9 @@ genderRatios = 'genderRatiosAmethyst'
 mapsecsRom = true
 
 [text.amethyst_v1_4_1]
+# CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
 species = 'speciesNamesAmethystV141'
 items = 'itemNamesAmethystV141'
 moves = 'moveDataAmethyst'
@@ -1021,6 +1037,10 @@ genderRatios = 'genderRatiosAmethystV141'
 mapsecsRom = true
 
 [text.gs_chronicles]
+# CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataGsChronicles'
 species = 'speciesNamesGsChronicles'
 items = 'itemNamesGsChronicles'
 moves = 'moveDataGsChronicles'
@@ -1029,6 +1049,10 @@ mapsecs = 'mapSecDataGsChronicles'
 mapsecsRom = true
 
 [text.radical_red_v4_1]
+# CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataRadicalRed'
 species = 'speciesNamesRadicalRed'
 items = 'itemNamesRadicalRed'
 moves = 'moveDataRadicalRed'
@@ -1036,6 +1060,10 @@ genderRatios = 'genderRatiosRadicalRed'
 mapsecsRom = true
 
 [text.unbound_with_dex]
+# CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataUnbound'
 species = 'speciesNamesUnbound'
 items = 'itemNamesUnbound'
 moves = 'moveDataUnbound'
@@ -1044,6 +1072,10 @@ mapsecs = 'mapSecDataUnbound'
 mapsecsRom = true
 
 [text.unbound_fr]
+# CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataUnbound'
 species = 'speciesNamesUnbound'
 items = 'itemNamesUnbound'
 moves = 'moveDataUnbound'
@@ -1052,6 +1084,10 @@ mapsecs = 'mapSecDataUnbound'
 mapsecsRom = true
 
 [text.unbound_it]
+# CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataUnbound'
 species = 'speciesNamesUnbound'
 items = 'itemNamesUnbound'
 moves = 'moveDataUnbound'
@@ -1060,6 +1096,10 @@ mapsecs = 'mapSecDataUnbound'
 mapsecsRom = true
 
 [text.unbound_es]
+# CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataUnbound'
 species = 'speciesNamesUnbound'
 items = 'itemNamesUnbound'
 moves = 'moveDataUnbound'

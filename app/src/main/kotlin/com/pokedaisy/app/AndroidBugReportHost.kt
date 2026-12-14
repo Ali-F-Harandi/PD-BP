@@ -10,10 +10,11 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.Window
-import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.diag.BugReportHost
+import com.pokedaisy.app.diag.BugReportMessages
 import com.pokedaisy.app.diag.BugReportOutcome
 import com.pokedaisy.app.diag.BugReportPastRow
+import com.pokedaisy.app.diag.BugReportSendResult
 import com.pokedaisy.app.diag.BugKind
 import java.io.ByteArrayOutputStream
 import java.text.DateFormat
@@ -56,11 +57,11 @@ class AndroidBugReportHost(
             val outcome = runCatching {
                 val built = BugReports.build(activity, kind, note, shots?.get().orEmpty())
                 when (val r = BugReports.send(activity, built)) {
-                    is BugReports.Sent.Done -> BugReportOutcome.Sent(r.code)
-                    is BugReports.Sent.Queued -> BugReportOutcome.Queued
-                    is BugReports.Sent.Refused -> BugReportOutcome.Failed(refusal(r.reason))
+                    is BugReportSendResult.Done -> BugReportOutcome.Sent(r.code)
+                    is BugReportSendResult.Queued -> BugReportOutcome.Queued
+                    is BugReportSendResult.Refused -> BugReportOutcome.Failed(BugReportMessages.refusal(r.reason))
                 }
-            }.getOrElse { BugReportOutcome.Failed(tr("The report couldn't be made: {0}", it.message ?: it.javaClass.simpleName)) }
+            }.getOrElse { BugReportOutcome.Failed(BugReportMessages.buildFailed(it.message ?: it.javaClass.simpleName)) }
             main.post { done(outcome) }
         }
     }
@@ -73,8 +74,8 @@ class AndroidBugReportHost(
                 built.onSuccess { b ->
                     runCatching { BugReports.share(activity, b) }
                         .onSuccess { done(null) }
-                        .onFailure { done(tr("No app here can take the file")) }
-                }.onFailure { done(tr("The report couldn't be made: {0}", it.message ?: it.javaClass.simpleName)) }
+                        .onFailure { done(BugReportMessages.shareFailed()) }
+                }.onFailure { done(BugReportMessages.buildFailed(it.message ?: it.javaClass.simpleName)) }
             }
         }
     }
@@ -92,12 +93,6 @@ class AndroidBugReportHost(
     }
 
     override fun queued(): Int = BugReports.queuedCount(activity)
-
-    private fun refusal(reason: String): String = when (reason) {
-        "rate_limited" -> tr("Too many reports from here for now. Try again in an hour.")
-        "too_large" -> tr("The report came out too big to send. Use SHARE FILE instead.")
-        else -> tr("The report wasn't taken ({0}). Use SHARE FILE instead.", reason)
-    }
 
     /** Copies of the game's screens, started on the UI thread now; [Pending.get] waits for them (a few seconds at most). */
     private fun captureAll(): Pending {

@@ -42,6 +42,8 @@ class GameInfo(
     val gamePick: GamePick? = null,
     /** A game its makers asked PokéDaisy not to read ([com.pokedaisy.app.companion.data.BlockedGames]): its button. */
     val blocked: com.pokedaisy.app.companion.data.BlockedGame? = null,
+    /** A ROM the app doesn't read that an official kit fits (matched on the device): GET THE KIT, by the kit's id. */
+    val officialKit: String? = null,
 ) {
     class Section(val title: String, val rows: List<Pair<String, String>>)
 
@@ -60,6 +62,8 @@ fun GameInfoDialog(
     onForgetBestEffort: (String) -> Unit = {},
     /** PICK A GAME's answer: a candidate id, [GAME_AUTO] (best effort decides) or [GAME_NONE] (NONE OF THESE). */
     onPickGame: (GameInfo.GamePick, String) -> Unit = { _, _ -> },
+    /** GET THE KIT: GAME KITS with that official kit's window open. */
+    onGetKit: (String) -> Unit = {},
 ) {
     var picking by remember { mutableStateOf(false) }
     OptionOverlay(onDismiss, Modifier.widthIn(max = 1100.dp).fillMaxSize()) {
@@ -86,6 +90,10 @@ fun GameInfoDialog(
                     Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(m.u * 4),
                 ) {
+                    info.officialKit?.let { id ->
+                        // An official kit fits this ROM: GAME KITS, its window open (GET there).
+                        OptionButton(tr("GET THE KIT"), m, emphasis = true, onClick = { onGetKit(id) })
+                    }
                     info.supportUrl?.let { url ->
                         // Not read by the companion: a game request with the file's name and SHA-1 (never the ROM).
                         OptionButton(tr("ASK FOR SUPPORT"), m, onClick = { onOpenUrl(url) })

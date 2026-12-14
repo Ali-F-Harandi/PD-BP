@@ -1,0 +1,113 @@
+---
+// The GAME KITS page, pokedaisy.com/kits/ (README's "Game kits"): the official game kits, a card each, built from
+// src/data/kits.json and refreshed in the browser from the published catalog (src/lib/kits.js).
+import Base from '../layouts/Base.astro';
+import Pixel from '../components/Pixel.astro';
+import catalog from '../data/kits.json';
+import { kitCardHtml } from '../lib/kits.js';
+import { trFor } from '../i18n/index.js';
+
+const tr = trFor(Astro.url);
+// What a card says, in the page's language ({names} filled in by kitCardHtml).
+const words = {
+  DOWNLOAD: tr('DOWNLOAD THE KIT'),
+  BY: tr('By {author} · kit version {version}'),
+  BUILDS: tr('FOR THESE VERSIONS'),
+  WORKS: tr('THE COMPANION READS'),
+  PARTY: tr('PARTY'),
+  BAG: tr('BAG'),
+  BATTLE: tr('BATTLE'),
+  KB: tr('{n} KB'),
+  NEEDS: tr('Needs PokeDaisy {version} or newer.'),
+  RETIRED: tr('Built into PokeDaisy from {version}: the kit is for older versions.'),
+};
+const parts = { dex: tr('DEX'), guide: tr('GUIDE'), expand: tr('EXPAND'), fly: tr('FLY') };
+// [icon, its scale (the logo's art is three times the size of the others'), title, text]
+const steps = [
+  ['logo', 0.334, tr('IN THE APP'), tr('With OFFICIAL KITS on AUTO (the default), the app fetches every official kit by itself. Or open TOOLS > GAME KITS and tap GET.')],
+  ['download', 1, tr('OR FROM HERE'), tr('Download the .pdkit file below and open it with PokeDaisy, or pick it with the library\'s + > ADD A GAME KIT.')],
+  ['states', 1, tr('SIGNED BY US'), tr('The app checks every official kit\'s signature before it keeps it. A kit changed by anyone else isn\'t taken.')],
+];
+---
+<Base
+  title={tr('Game kits · PokeDaisy')}
+  description={tr('Official game kits for PokeDaisy: new games and versions for the companion between app updates. Free to download, signed and checked by the app.')}
+>
+  <section class="block container">
+    <div class="section-head">
+      <span class="eyebrow">{tr('GAME KITS')}</span>
+      <h1 class="heading">{tr('New games between app updates')}</h1>
+      <p class="lead">{tr('A game kit is a small file that teaches PokeDaisy a game it doesn\'t know yet: a new ROM hack, a new version of one, or another language. With its kit, the game gets the companion like any game the app knows.')}</p>
+    </div>
+    <div class="steps">
+      {steps.map(([icon, scale, title, text], i) => (
+        <article class="step f-card" data-reveal style={`--i:${i}`}>
+          <span class="step-icon"><Pixel name={icon} scale={scale} /></span>
+          <h2 class="step-title">{title}</h2>
+          <p class="step-text">{text}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="block container" id="official">
+    <div class="section-head">
+      <span class="eyebrow">{tr('OFFICIAL KITS')}</span>
+      <h2 class="heading">{tr('Kits you can get now')}</h2>
+      <p class="lead small">{tr('Not sure which version you have? The ROM check tells you, and offers the kit when your ROM fits one.')} <a href={tr.path('/compatibility/')}>{tr('ROM CHECK')}</a></p>
+    </div>
+    <div class="kits" data-kits data-words={JSON.stringify(words)} data-parts={JSON.stringify(parts)}>
+      {catalog.kits.map((kit) => <Fragment set:html={kitCardHtml(kit, words, parts)} />)}
+    </div>
+    <p class="none muted" data-kits-none hidden={catalog.kits.length > 0}>{tr('No official kits right now. New games come with app updates too.')}</p>
+  </section>
+
+  <section class="block container">
+    <div class="others f-card">
+      <h2 class="step-title">{tr('KITS BY OTHER PLAYERS')}</h2>
+      <p class="step-text">{tr('Anyone can make a kit for a game they have. We don\'t host or list other people\'s kits: add only kits you trust and have the right to use, and report a kit game\'s problems to its author.')}</p>
+      <div class="cta">
+        <a class="btn f-btn h-btnHot small" href="/docs/game-kits/">{tr('HOW KITS WORK')}</a>
+        <a class="btn f-btn h-btnHot small" href="https://gitlab.com/pokedaisy/pokedaisy/-/blob/main/docs/game-kits/README.md">{tr('MAKE A KIT')}</a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style is:global>
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .step, .others { display: grid; align-content: start; gap: 8px; padding: calc(var(--px) * 6); }
+  .step-icon { display: inline-flex; }
+  .step-title { font-size: var(--t-m); color: var(--red); letter-spacing: 0.0625em; font-weight: 700; }
+  .step-text { color: var(--ink-2); font-size: var(--r-m); line-height: 1.5; }
+  .kits { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; align-items: start; }
+  .kit { display: grid; gap: 6px; padding: calc(var(--px) * 7); }
+  .kit-head { display: flex; align-items: center; gap: 12px; }
+  .kit-sys { padding: 0 10px; }
+  .kit-title { font-size: var(--t-l); letter-spacing: 0.0625em; }
+  .kit-by { color: var(--muted); font-size: var(--r-s); }
+  .kit-label { font-family: var(--font-pixel); font-size: var(--t-s); color: var(--red); letter-spacing: 0.0625em; margin-top: 8px; font-weight: 700; }
+  .kit-builds { margin: 0; padding-left: 18px; font-size: var(--r-s); color: var(--ink-2); }
+  .kit-parts { font-family: var(--font-pixel); font-size: var(--t-s); color: var(--ink-2); }
+  .kit-note { color: var(--muted); font-size: var(--r-xs); }
+  .kit-actions { margin-top: 10px; }
+  .others .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+  .none { font-size: var(--r-m); }
+  @media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
+</style>
+
+<script>
+  import fallback from '../data/kits.json';
+  import { loadKits, kitCardHtml } from '../lib/kits.js';
+  // The live catalog replaces the build's list when it differs (a kit published since the site was built).
+  const root = document.querySelector<HTMLElement>('[data-kits]');
+  if (root) {
+    const words = JSON.parse(root.dataset.words!);
+    const parts = JSON.parse(root.dataset.parts!);
+    loadKits(fallback).then((cat) => {
+      if (cat === fallback) return;
+      root.innerHTML = cat.kits.map((k: any) => kitCardHtml(k, words, parts)).join('');
+      document.querySelector<HTMLElement>('[data-kits-none]')!.hidden = cat.kits.length > 0;
+    });
+  }
+</script>

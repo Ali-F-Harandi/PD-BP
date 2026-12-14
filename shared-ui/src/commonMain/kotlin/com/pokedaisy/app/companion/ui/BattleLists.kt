@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import com.pokedaisy.app.companion.Spoilers
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -34,6 +36,10 @@ import com.pokedaisy.app.companion.data.GENDER_SYMBOL_MALE
 import com.pokedaisy.app.companion.data.MonView
 import com.pokedaisy.app.companion.data.MoveView
 import com.pokedaisy.app.companion.data.activeGame
+import com.pokedaisy.app.companion.data.DamageRange
+import com.pokedaisy.app.companion.data.TurnOrder
+import com.pokedaisy.app.companion.data.bestMoveIndex
+import com.pokedaisy.app.companion.data.damageRange
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.theme.AppColors
 import kotlin.math.floor
@@ -58,20 +64,43 @@ internal fun BattleMoveList(
     selected: Int = -1,
     /** BATTLE STYLE GEN 5: the rows in the move plates' look. */
     gen5: Boolean = false,
+    /** A single battle's two battlers, for the numbers (BATTLE HINTS on): each move's damage and hits to faint the foe,
+     *  the BEST one, and [order] - who moves first - over the rows (a [TURN_ORDER_ROW] tall row more). */
+    you: MonView? = null, foe: MonView? = null,
+    order: TurnOrder? = null,
+    /** Hold to preview's card as if row [previewHeld] were held (the screenshot tests). */
+    previewHeld: Int? = null,
 ) {
     CompanionBackHandler(enabled = (battleInput != null || onPick != null) && !busy, onBack = onCancel)
+    val (damage, best) = rememberMoveNumbers(moves, you, foe, showHints)
+    // Hold to preview: where the numbers show (BATTLE HINTS, a single battle's two battlers); not the partner's menu.
+    val canPreview = showHints && you != null && foe != null && onPick == null
+    val (held, shown) = rememberHeldRow(canPreview, previewHeld)
+    Box(Modifier.width(width)) {
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(gap)) {
+        // Its hardest hit on you beside who moves first (BATTLE HINTS; SPOILERS hides its moves, so none then).
+        val threat = remember(you, foe, showHints, Spoilers.hiding) {
+            if (showHints && you != null && foe != null) threatWords(foe, you) else null
+        }
+        if ((order != null || threat != null) && foe != null) TurnOrderRow(foe, order, threat, rowH * TURN_ORDER_ROW, edge, gen5)
         for (i in 0 until 4) {
-            val rowMod = Modifier.focusStart(i == 0).fillMaxWidth().height(rowH)
+            val rowMod = Modifier.focusStart(i == 0).fillMaxWidth().height(rowH).holdRow(canPreview && moves.getOrNull(i) != null, i, held)
             if (gen5) {
                 val mv = moves.getOrNull(i)
                 Gen5MoveRow(
                     mv, rememberGbaTextMetrics(1f).u, edge, enabled = mv != null && mv.pp > 0 && (battleInput != null || onPick != null) && !busy,
                     pressesGame = onPick == null, cursor = i == selected, showHints = showHints, modifier = rowMod,
+                    damage = damage.getOrNull(i), best = i == best,
                 ) { if (onPick != null) onPick(i) else battleInput?.selectMove(i) }
-            } else MoveListRow(moves.getOrNull(i), i, battleInput, busy, showHints, edge, rowMod, onPick, i == selected)
+            } else MoveListRow(moves.getOrNull(i), i, battleInput, busy, showHints, edge, rowMod, onPick, i == selected,
+                damage = damage.getOrNull(i), best = i == best)
         }
         ListCancel((battleInput != null || onPick != null) && !busy, rowH * 0.7f, edge, gen5, onCancel)
+    }
+        // The card over the rows away from the held one, clear of the part past the screen's edge.
+        if (shown != null) MoveWhatIfCard(
+            moves, shown, you, foe, rememberGbaTextMetrics(1f), Modifier.padding(end = edge).fillMaxWidth().align(awayFrom(shown, 2)),
+        )
     }
 }
 
@@ -84,6 +113,7 @@ internal fun BattleMoveList(
 private fun MoveListRow(
     mv: MoveView?, index: Int, battleInput: BattleInput?, busy: Boolean, showHints: Boolean, edge: Dp, modifier: Modifier,
     onPick: ((Int) -> Unit)? = null, cursor: Boolean = false,
+    damage: DamageRange? = null, best: Boolean = false,
 ) {
     val m = rememberGbaTextMetrics(1f)
     val small = rememberGbaTextMetrics(0.75f)
@@ -105,11 +135,14 @@ private fun MoveListRow(
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 GbaText(mv.name, AppColors.text, MoveTextShadow, m, Modifier.weight(1f), bold = true)
+                if (best) { ListPill(tr("BEST"), SuggestGold, small); Spacer(Modifier.width(u * 3)) }
                 GbaText(tr("PP {0}", mv.pp), AppColors.text, MoveTextShadow, small)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3)) {
                 ListPill(com.pokedaisy.app.companion.data.typeLabel(mv.type), AppColors.typeColors[mv.type] ?: AppColors.muted, small)
-                GbaText(tr("PWR {0}", powerLabel(mv.power)), AppColors.muted, Color.Transparent, small, Modifier.weight(1f))
+                // With a damage range, the share of the foe's HP (and the hits to faint it) says more than the power.
+                if (damage != null) GbaText(damageWords(damage), AppColors.text, Color.Transparent, small, Modifier.weight(1f), maxLines = 1)
+                else GbaText(tr("PWR {0}", powerLabel(mv.power)), AppColors.muted, Color.Transparent, small, Modifier.weight(1f))
                 val v = mv.vs.firstOrNull()
                 if (showHints && v != null) {
                     val words = when {
@@ -124,6 +157,56 @@ private fun MoveListRow(
         }
     }
 }
+
+/**
+ * BATTLE HINTS' numbers for [moves] against [foe] in a single battle (both battlers given): each move's damage and hits to
+ * faint it, and the index of the BEST one. Empty / null without hints or a battler. The FIGHT lists over the game and the
+ * companion's own move screens take them from here, so both show the same.
+ */
+@Composable
+internal fun rememberMoveNumbers(
+    moves: List<MoveView>, you: MonView?, foe: MonView?, showHints: Boolean,
+): Pair<List<DamageRange?>, Int?> {
+    val damage = remember(moves, you, foe, showHints) {
+        if (showHints && you != null && foe != null) moves.map { mv -> damageRange(you, foe, mv) } else emptyList()
+    }
+    val best = remember(you, foe, showHints) { if (showHints && you != null && foe != null) bestMoveIndex(you, foe) else null }
+    return damage to best
+}
+
+/** A move list's damage words: "41-49% 2HKO", "KO", "KO?". */
+internal fun damageWords(d: DamageRange): String =
+    d.hitsLabel?.let { "${d.label} $it" } ?: d.label
+
+/** The move list's first row, [TURN_ORDER_ROW] of a move row: the foe, its hardest hit on you ([threat], "40-47% 3HKO")
+ *  and who moves first (FASTER / SLOWER / SPEED TIE). */
+@Composable
+private fun TurnOrderRow(foe: MonView, order: TurnOrder?, threat: String?, h: Dp, edge: Dp, gen5: Boolean) {
+    val m = rememberGbaTextMetrics(1f)
+    val small = rememberGbaTextMetrics(0.75f)
+    val u = m.u
+    Row(
+        // GEN 5: dark like its move plates; else the move cards' pale card.
+        Modifier.fillMaxWidth().height(h).background(if (gen5) Gen5RowFill else MoveCardFill, NotchedShape(u)).padding(start = u * 6, end = u * 4 + edge),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GbaText(foe.shownName, if (gen5) Color.White else AppColors.text, if (gen5) Gen5RowShadow else MoveTextShadow, small, Modifier.weight(1f), maxLines = 1)
+        threat?.let {
+            GbaText(tr("HITS YOU {0}", it), if (gen5) Gen5Threat else MoveThreat, if (gen5) Gen5RowShadow else MoveTextShadow, small,
+                Modifier.padding(end = u * 3), maxLines = 1)
+        }
+        order?.let { val (words, color) = turnOrderTag(it); ListPill(words, color, small) }
+    }
+}
+
+private val Gen5RowFill = Color(0xFF2C2C30)
+/** [TurnOrderRow]'s threat words: the move cards' damage red, lighter on GEN 5's dark row. */
+private val MoveThreat = Color(0xFFC0302A)
+private val Gen5Threat = Color(0xFFFF8A80)
+private val Gen5RowShadow = Color(0xFF101010)
+
+/** [TurnOrderRow]'s height, as a share of a move row. */
+internal const val TURN_ORDER_ROW = 0.55f
 
 /** A small white-on-[color] tag in the HUD's pixel units (a type, a verdict). */
 @Composable
@@ -150,14 +233,22 @@ internal fun BattlePartyList(
     pickable: (Int) -> Boolean = { i -> party[i].let { !it.isEgg && it.hp > 0 } },
     /** BATTLE STYLE GEN 5: the rows in the battle party slots' look. */
     gen5: Boolean = false,
+    /** Hold to preview's card as if row [previewHeld] were held (the screenshot tests). */
+    previewHeld: Int? = null,
+    /** One battler on each side: hold to preview works out a switch-in against [foe]. */
+    single: Boolean = false,
 ) {
     CompanionBackHandler(enabled = !busy, onBack = onBack)
     val callback = onPick != null
-    val best = remember(party, foe, active) { recommendedSwitch(party, foe, active) }?.takeIf { showHints && !callback }
+    // Hold to preview: a single battle's foe ([single]), BATTLE HINTS on, never on the Game Boy; not the partner's menu.
+    val canPreview = showHints && foe != null && single && !callback && !gen1Buttons
+    val (held, shown) = rememberHeldRow(canPreview, previewHeld)
+    val best = remember(party, foe, active, showHints) { if (showHints && !callback) recommendedSwitch(party, foe, active) else null }
     val cursor = if (callback) selected
         else party.indexOfFirst { it == best }.takeIf { it >= 0 } ?: party.indexOfFirst { isOut(it, active) }
     val enabled = (battleInput != null || callback) && !busy
     val palette = partyPaletteFor(activeGame ?: com.pokedaisy.app.companion.data.GameKind.FIRERED)
+    Box(Modifier.width(width)) {
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(gap)) {
         party.forEachIndexed { i, mon ->
             val tag = when {
@@ -168,6 +259,7 @@ internal fun BattlePartyList(
             val pick = enabled && (if (callback) pickable(i) else canSendIn(mon, active))
             Box(
                 Modifier.focusStart(i == cursor).fillMaxWidth().height(rowH)
+                    .holdRow(canPreview && canSendIn(mon, active), i, held)
                     .slotClickable(sound = callback, enabled = pick) { if (onPick != null) onPick(i) else battleInput?.switchTo(mon.personality) },
             ) {
                 if (gen5) Gen5PartyRow(mon, selected = i == cursor, u, edge, tag)
@@ -175,6 +267,13 @@ internal fun BattlePartyList(
             }
         }
         ListCancel(!busy, rowH * 0.7f, edge, gen5, onBack)
+    }
+        shown?.let { i -> party.getOrNull(i) }?.let { mate ->
+            SwitchWhatIfCard(
+                mate, foe, rememberGbaTextMetrics(1f),
+                Modifier.padding(end = edge).fillMaxWidth().align(awayFrom(shown, (party.size + 1) / 2)),
+            )
+        }
     }
 }
 

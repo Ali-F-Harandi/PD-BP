@@ -104,6 +104,19 @@ int* lib_saves_scroll(struct pd_library* l);
 bool lib_saves_unsaved(const struct pd_library* l);
 void lib_saves_ask_quit(struct pd_library* l);
 
+// A DS game's page (pd_library_ds.c): opened by A on a DS game that has a Pokémon save to read; false = none (play it).
+bool lib_ds_open(struct pd_library* l, int game);
+bool lib_ds_active(const struct pd_library* l);
+void lib_ds_close(struct pd_library* l);
+void lib_ds_keys(struct pd_library* l, unsigned down);
+void lib_ds_tap(struct pd_library* l, int hit);
+// The list a drag scrolls on the open tab (BAG, DEX), NULL = none.
+int* lib_ds_scroll(void);
+void lib_ds_draw(struct pd_library* l, struct pd_canvas* c);
+void lib_ds_draw_top(struct pd_library* l, struct pd_canvas* c);
+// What the page holds now, in bytes (0 = closed).
+size_t lib_ds_bytes(void);
+
 // SETTINGS (pd_library_draw.c's list, pd_library.c's actions).
 int lib_settings_rows(const struct pd_library* l);
 void lib_settings_act(struct pd_library* l, int row);

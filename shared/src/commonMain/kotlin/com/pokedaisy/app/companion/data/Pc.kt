@@ -60,10 +60,18 @@ fun pcCodeMatches(pc: PcFns, read: (addr: Long, len: Int) -> ByteArray): Boolean
     return entry == pc.pcFn && listOf(crc(pc.setupScript), crc(pc.pcFn)) == pc.codeCrcs
 }
 
-/** The retail games' code and RAM: a hack may use the EWRAM the menu's copy goes in. */
+/** The retail games' code and RAM: a hack may use the EWRAM the menu's copy goes in. A hack edited in place that leaves
+ *  that RAM alone is let in once its menu has been opened headless ([PC_MENU_HACKS]). */
 private val pcMenuRamFree: Boolean get() =
-    (activeGame == GameKind.FIRERED || activeGame == GameKind.EMERALD) && runningFireRedHack == null &&
-        runningEmeraldHack == null && !emeraldLegacy
+    (activeGame == GameKind.FIRERED || activeGame == GameKind.EMERALD) &&
+        (runningFireRedHack == null && runningEmeraldHack == null && !emeraldLegacy || PC_MENU_HACKS.any { it === activeNativeConfig })
+
+/**
+ * In-place hacks whose PC menu runs from [PcMenuScript.RAM]: their ROM loads no address in it that retail doesn't, and their
+ * RAM there is empty on the field. Royal Sapphire v1.7 (2026-12-06): the menu, SAM's PC's ITEM STORAGE and back out to a
+ * free field, headless on the user's save.
+ */
+private val PC_MENU_HACKS: List<NativeConfig> by lazy { listOf(NATIVE_ROYAL_SAPPHIRE) }
 
 /** The menu's script if it can go in now: empty RAM, or its own copy from the last time. */
 private fun pcMenuScript(pc: PcFns, g: GameCalls): ByteArray? {

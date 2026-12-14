@@ -1,6 +1,10 @@
 package android.os
 
-open class Bundle
+open class Bundle {
+    private val m = HashMap<String, String?>()
+    fun getString(k: String): String? = m[k]
+    fun putString(k: String, v: String?) { m[k] = v }
+}
 
 object Environment {
     fun isExternalStorageManager() = true
@@ -15,6 +19,12 @@ class Looper private constructor() {
         /** Every thread here is the main one (posted work runs at once anyway). */
         @JvmStatic fun myLooper(): Looper = main
     }
+}
+
+/** No threads here: its looper is the main one, so work posted to it runs at once (LibraryActivity's card facts). */
+class HandlerThread(@Suppress("UNUSED_PARAMETER") name: String) {
+    fun start() {}
+    val looper: Looper get() = Looper.getMainLooper()
 }
 
 open class Handler(@Suppress("UNUSED_PARAMETER") looper: Looper) {

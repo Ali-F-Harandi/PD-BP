@@ -14,7 +14,19 @@ package com.pokedaisy.app.companion.data
  */
 object DsBag {
     /** Game code and revision of the carts the jobs were proved on. */
-    val CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0, "IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0)
+    /** Builds whose code is the US cart's at every address the helper's native table names, each routine compared
+     * (scripts/gen_ds_retail_code.py's windows, 2026-12-02): byte for byte on the English carts sold in Europe (rev 10)
+     * and US Platinum rev 0; on the German, French and Italian HeartGold / SoulSilver and Spanish SoulSilver but for three
+     * words, each a routine's pointer to that cart's own data (the tables name routines only, at the same addresses).
+     * Not Spanish HeartGold, the Japanese or Korean carts or French / Spanish Platinum: their routines are elsewhere.
+     * The helpers' check jobs ran headless on each beside its US cart, on the US save, with the same results, and on
+     * five of them the bag's TAKE / GIVE / TAKE / USE with the same outcomes as the US cart. */
+    val US_CODE_BUILDS = setOf(
+        "CPUE" to 0, "CPUE" to 10, "IPKE" to 10, "IPGE" to 10,
+        "IPKD" to 0, "IPGD" to 0, "IPKF" to 0, "IPGF" to 0, "IPKI" to 0, "IPGI" to 0, "IPGS" to 0,
+    )
+
+    val CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0, "IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0) + US_CODE_BUILDS
 
     /** Gen 5 (Black, White and their sequels): USE by [effect], GIVE / TAKE keep the form items out. */
     fun gen5(code: String): Boolean = code.startsWith("IR")

@@ -28,7 +28,7 @@ class CoopPairingTest {
     private val pairsA = CoopPairs(File(tmp, "a/pairs.json").toOkioPath())
     private val pairsB = CoopPairs(File(tmp, "b/pairs.json").toOkioPath())
 
-    private fun hello(save: CoopSaveId, ticket: String) = CoopHello(1, "1.3.1", EMERALD_COOP_SHA1, save, false, ticket)
+    private fun hello(save: CoopSaveId, ticket: String) = CoopHello(COOP_PROTOCOL, "1.3.1", EMERALD_COOP_SHA1, save, false, ticket)
 
     private fun pairing(t: FakeCoopTransport, pairs: CoopPairs, save: CoopSaveId, ticket: String) =
         CoopPairing(t, pairs, { hello(save, ticket) }, { now }).also { p -> t.sink = { p.onEvent(it) } }
@@ -151,7 +151,7 @@ class CoopPairingTest {
     }
 
     @Test fun differentRomFails() {
-        val other = CoopPairing(tB, pairsB, { CoopHello(1, "1.3.1", "0".repeat(40), saveB, false, tickB) }, { now })
+        val other = CoopPairing(tB, pairsB, { CoopHello(COOP_PROTOCOL, "1.3.1", "0".repeat(40), saveB, false, tickB) }, { now })
         tB.sink = { other.onEvent(it) }
         a.open(saveA)
         other.open(saveB)
@@ -216,7 +216,7 @@ class CoopPairingTest {
         val c = stray(0xC3)
         c.connect(tickA)
         net.pump()
-        a.onEvent(CoopEvent.Frame(c.id, CoopWire.encode(CoopWire.HELLO, CoopHello(2, "1.3.1", EMERALD_COOP_SHA1, saveB, false, null).encode())))
+        a.onEvent(CoopEvent.Frame(c.id, CoopWire.encode(CoopWire.HELLO, CoopHello(COOP_PROTOCOL + 1, "1.3.1", EMERALD_COOP_SHA1, saveB, false, null).encode())))
         assertTrue(a.step.value is Step.Inviting)
         b.open(saveB)
         b.join(tickA)

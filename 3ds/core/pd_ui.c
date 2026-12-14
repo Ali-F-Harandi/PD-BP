@@ -3,9 +3,12 @@
 // _settings); pd_ui_internal.h has what they share.
 #include "pd_font.h"
 #include "pd_tr.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
+#include "pd_boxes.h"
 #include "pd_dex.h"
 #include "pd_guide.h"
 #include "pd_party_art.h"
@@ -32,7 +35,7 @@ static const char* const TAB_LABELS[PD_TAB_COUNT] = {
     [PD_TAB_PARTY] = "PARTY", [PD_TAB_BAG] = "BAG", [PD_TAB_MAP] = "MAP", [PD_TAB_GUIDE] = "GUIDE",
     [PD_TAB_DEX] = "DEX", [PD_TAB_BATTLE] = "BATTLE", [PD_TAB_SETTINGS] = "", [PD_TAB_CARD] = "CARD",
     [PD_TAB_STATES] = "STATES", [PD_TAB_BOXES] = "BOXES", [PD_TAB_NUZLOCKE] = "NUZLOCKE",
-    [PD_TAB_ACHIEVEMENTS] = "CHEEVOS",
+    [PD_TAB_ACHIEVEMENTS] = "CHEEVOS", [PD_TAB_HOME] = "HOME",
 };
 
 const char* ui_tab_label(enum pd_tab t) { return t < PD_TAB_COUNT ? pd_tr(TAB_LABELS[t]) : ""; }
@@ -55,7 +58,7 @@ bool ui_tab_available(const struct pd_ui* ui, const struct pd_game* g, enum pd_t
     case PD_TAB_STATES: return ui->hostHasStates;
     case PD_TAB_BOXES: return ui->boxes != NULL;
     case PD_TAB_NUZLOCKE: return ui->nuzlockeAvailable; // the host's tracker follows this game (always under MORE)
-    case PD_TAB_ACHIEVEMENTS: return false; // not ported yet
+    case PD_TAB_ACHIEVEMENTS: return ui->hostHasAchievements; // the host's RetroAchievements client
     default: return true;
     }
 }
@@ -66,6 +69,7 @@ bool ui_tab_available(const struct pd_ui* ui, const struct pd_game* g, enum pd_t
 static int bar_tabs(const struct pd_ui* ui, const struct pd_game* g, enum pd_tab out[PD_MAX_BAR_TABS]) {
     int bits = ui->settings && ui->settings->tabBar ? ui->settings->tabBar : PD_TAB_BAR_DEFAULT;
     int room = ui->battleOnBar && !ui->shoulderTabs ? PD_MAX_BAR_TABS - 1 : PD_MAX_BAR_TABS;
+    if (ui->homeTab) room--; // HOME is the first tab, counted in the same five (the app's HOME_TAB)
     bool picked[UI_BAR_CHOICES] = { false };
     int n = 0;
     for (int i = 0; i < UI_BAR_CHOICES && n < room; i++) {
@@ -123,8 +127,20 @@ const char* pd_hud_part_name(int part) {
 }
 
 const char* pd_hud_layout_name(int layout) {
-    static const char* const NAMES[PD_HUD_LAYOUTS] = { "CORNERS", "CORNERS 2", "RAILS", "DOCK" };
+    static const char* const NAMES[PD_HUD_LAYOUTS] = { "CORNERS", "CORNERS 2", "RAILS", "DOCK", "WINGS" };
     return layout >= 0 && layout < PD_HUD_LAYOUTS ? NAMES[layout] : "";
+}
+
+int pd_hud_layout_next(int layout, bool wings) {
+    static const int ORDER[] = { PD_HUD_CORNERS, PD_HUD_CORNERS_2, PD_HUD_RAILS, PD_HUD_WINGS, PD_HUD_DOCK };
+    const int n = (int) (sizeof ORDER / sizeof ORDER[0]);
+    int at = 0;
+    while (at < n && ORDER[at] != layout) at++;
+    for (int k = 1; k <= n; k++) {
+        const int next = ORDER[(at + k) % n];
+        if (next != PD_HUD_WINGS || wings) return next;
+    }
+    return PD_HUD_CORNERS;
 }
 
 const char* pd_hud_look_name(int look) {
@@ -155,7 +171,7 @@ void ui_toggle_act(struct pd_ui* ui, int i) {
         else if (!s->hud) return;
         else if (i == 1) {
             if (ui->hudLayoutFixed) return;
-            s->hudLayout = (s->hudLayout + 1) % PD_HUD_LAYOUTS;
+            s->hudLayout = pd_hud_layout_next(s->hudLayout, ui->hudWingsOffered);
         }
         else if (i == 2) s->hudLook = (s->hudLook + 1) % PD_HUD_LOOKS;
         else if (i == 3) s->hudSize = (s->hudSize + 1) % PD_HUD_SIZES;
@@ -185,15 +201,19 @@ void pd_ui_init(struct pd_ui* ui, struct pd_settings* settings) {
     memset(ui, 0, sizeof(*ui));
     ui->settingsNavId = -1;
     ui->settingsRail = -1;
+    ui->optionSelectedSeen = ui->optionFollowY = ui->optionTotalSeen = ui->optionViewSeen = -1;
     ui->tab = PD_TAB_PARTY;
     ui->summarySlot = -1;
+    ui->summaryMove = -1;
     ui->bagSelected = -1;
+    ui->boxDragFrom = ui->boxDragTo = -1;
     ui->pressedId = -1;
     ui->focusId = -1;
     ui->dexNational = -1;
     ui->mapPage = -1;
     ui->mapSel = -1;
     ui->mapDungeon = -1;
+    ui->achOpen = -1;
     pd_ui_guide_reset(ui);
     ui->foeSelected = ui->foeShown = -1;
     ui->itemMoveSlot = -1;
@@ -210,9 +230,9 @@ void pd_ui_update(struct pd_ui* ui, const struct pd_snapshot* s) {
         ui->tab = PD_TAB_BATTLE;
         ui->summarySlot = -1;
         ui->overlay = PD_OVERLAY_NONE;
-        ui->battlePane = 0;
-        // BATTLE VIEW: INFO first, or the buttons (always the buttons with BATTLE INFO off).
-        ui->battleInfoOpen = ui->settings && ui->settings->battleInfoFirst && ui_battle_info_on(ui);
+        // BATTLE VIEW: INFO or SUGGESTIONS first, or the buttons (always the buttons with BATTLE INFO off).
+        ui->battlePane = ui->settings && ui->settings->battleView == 2 && ui_battle_info_on(ui) ? 1 : 0;
+        ui->battleInfoOpen = ui->settings && ui->settings->battleView != 0 && ui_battle_info_on(ui);
         ui->ranAway = ui->ranWaited = false;
         ui->foeSeen = 0;
         ui->foeSelected = -1;
@@ -242,6 +262,7 @@ void pd_ui_update(struct pd_ui* ui, const struct pd_snapshot* s) {
     }
     if (ui->foeSelected >= s->foeCount) ui->foeSelected = -1;
     if (ui->summarySlot >= s->partyCount) ui->summarySlot = -1;
+    if (ui->summarySlot < 0) ui->summaryMove = -1;
 }
 
 static const struct pd_hit* hit_at(const struct pd_ui* ui, int x, int y) {
@@ -296,7 +317,8 @@ static void tab_bar(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game*
     enum pd_tab more[UI_BAR_CHOICES];
     int n = chips(ui, g, tabs);
     bool hasMore = ui_more_tabs(ui, g, more) > 0;
-    int icons = hasMore ? 2 : 1;
+    const bool home = ui->homeTab;
+    int icons = (hasMore ? 2 : 1) + (home ? 1 : 0);
     // L / R at the ends while the buttons are the companion's (ShoulderHint).
     const bool shoulderHints = ui->keyFocus && !ui->shoulderTabs;
     int keys = shoulderHints ? 2 * (SHOULDER_W + CHIP_GAP) : 0;
@@ -304,6 +326,11 @@ static void tab_bar(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game*
     int ffW = host && host->hasFfChip && !host->frontendOwnsPlayback ? FF_W + CHIP_GAP : 0;
     int room = c->w - 2 * MARGIN - icons * ICON_CHIP_W - (n + icons - 1) * CHIP_GAP - keys - ffW;
     int x = MARGIN;
+    // HOME, at the very left: back to PARTY and out of any overlay.
+    if (home) {
+        icon_chip(ui, c, x, &PD_ICON_HOME, ui->tab == PD_TAB_HOME && ui->overlay == PD_OVERLAY_NONE, HIT_HOME);
+        x += ICON_CHIP_W + CHIP_GAP;
+    }
     if (shoulderHints) {
         chip(ui, c, x, SHOULDER_W, false, HIT_SHOULDER_L);
         pd_text(c, x + (SHOULDER_W - pd_text_width("L")) / 2, pd_text_y(by, CHIP_H), "L", pd_chip_text(false), pd_chip_shadow(false));
@@ -333,8 +360,8 @@ static void tab_bar(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game*
         pd_text_fit(c, x + (w - tw) / 2, pd_text_y(by, CHIP_H), tw, label, pd_chip_text(open), pd_chip_shadow(open));
         x += w + CHIP_GAP;
     }
-    // MORE: lit while a tab it opens is up.
-    bool onBar = ui->tab == PD_TAB_SETTINGS;
+    // MORE: lit while a tab it opens is up. HOME and the gear are on the bar too, so neither lights it.
+    bool onBar = ui->tab == PD_TAB_SETTINGS || ui->tab == PD_TAB_HOME;
     for (int i = 0; i < n; i++) onBar |= tabs[i] == ui->tab;
     if (hasMore) {
         icon_chip(ui, c, x, &PD_ICON_MORE, ui->overlay == PD_OVERLAY_MORE || !onBar, HIT_MORE);
@@ -358,7 +385,7 @@ static void tab_bar(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game*
 
 // What the cursor can land on (linux/main.c's focus): not the tab bar, nor a scrim, a list's drag area or its bar.
 static bool focusable(int id) {
-    return !(id >= HIT_TAB && id < HIT_TAB + PD_TAB_COUNT) && id != HIT_MORE && id != HIT_FF && id != HIT_SCRIM && id != HIT_BAG_LIST &&
+    return !(id >= HIT_TAB && id < HIT_TAB + PD_TAB_COUNT) && id != HIT_HOME && id != HIT_MORE && id != HIT_FF && id != HIT_SCRIM && id != HIT_BAG_LIST &&
         id != HIT_DEX_LIST && id != HIT_GUIDE_LIST && id != HIT_SETTINGS_LIST && id != HIT_SCROLL_BAR &&
         id != HIT_SHOULDER_L && id != HIT_SHOULDER_R && !(id >= HIT_SETTINGS_GROUP && id < HIT_SETTINGS_GROUP + 10);
 }
@@ -437,7 +464,11 @@ void pd_ui_draw(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g,
     ui->drawn = s;
     ui->drawnGame = g;
     ui->hostHasStates = host && host->hasStates;
+    ui->hostHasAchievements = host && host->achievements && host->achievements->available;
+    // FOE IVS is a full-page row: a compact host keeps the IV line showing, as before, since it has no row to switch it.
+    ui->foeIvsSetting = host && (host->showFoeIvs || (host->hasCoreRows && host->fullSettings));
     ui->nuzlockeAvailable = host && host->nuzlockeSupported;
+    ui->homeTab = host && (host->showHome || host->fullSettings);
     // The BATTLE tab: the DS battle screens' mint and Poké Ball in place of the game's backdrop (a Game Boy game keeps its
     // own plain look).
     if (!ui->keepBackdrop) {
@@ -464,9 +495,17 @@ void pd_ui_draw(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g,
         ui_more_page(ui, c, g);
     } else if (ui->tab == PD_TAB_BATTLE && ui->battleSource) {
         ui_battle_tab(ui, c, g, s);
+    } else if (ui->tab == PD_TAB_ACHIEVEMENTS) {
+        // Before ui->content: the DS companion draws its own tabs, and its ACHIEVEMENTS is this shared one.
+        ui_achievements_tab(ui, c, host);
+    } else if (ui->tab == PD_TAB_NUZLOCKE) {
+        // The same, for the DS companion's NUZLOCKE (it tracks its own save).
+        ui_nuzlocke_tab(ui, c, g, host);
     } else if (ui->content) {
         // A backend's own tab content (libretro's DS companion) inside the shared frame and bar.
         ui->content(ui->contentCtx, ui, c);
+    } else if (ui->tab == PD_TAB_HOME && !ui->content) {
+        ui_home_tab(ui, c, g, s, host);
     } else if (ui->tab == PD_TAB_SETTINGS) {
         ui_settings_tab(ui, c, g, s, host);
     } else if (!g->cfg) {
@@ -485,8 +524,6 @@ void pd_ui_draw(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g,
         ui_card_tab(ui, c, g, s);
     } else if (ui->tab == PD_TAB_STATES) {
         ui_states_tab(ui, c, host);
-    } else if (ui->tab == PD_TAB_NUZLOCKE) {
-        ui_nuzlocke_tab(ui, c, g, host);
     } else if (ui->tab == PD_TAB_BOXES) {
         ui_boxes_tab(ui, c, g, s);
     } else {
@@ -519,6 +556,7 @@ static int* scroll_target(struct pd_ui* ui) {
     case PD_TAB_DEX: return ui->dexOpen && ui->dexSection ? &ui->dexPageScroll : &ui->dexScroll;
     case PD_TAB_GUIDE: return &ui->guideScroll;
     case PD_TAB_NUZLOCKE: return &ui->nuzScroll;
+    case PD_TAB_ACHIEVEMENTS: return ui->achOpen < 0 ? &ui->achScroll : NULL;
     case PD_TAB_SETTINGS: return &ui->settingsScroll;
     default: return NULL;
     }
@@ -549,7 +587,7 @@ bool ui_summary_learn(struct pd_ui* ui) {
 
 static void act(struct pd_ui* ui, int id) {
     ui->settingsRail = -1;
-    if (ui_map_act(ui, id) || ui_dex_act(ui, id) || ui_nuzlocke_act(ui, id) || ui_guide_act(ui, id) || ui_battle_act(ui, id) || ui_card_act(ui, id) ||
+    if (ui_map_act(ui, id) || ui_dex_act(ui, id) || ui_nuzlocke_act(ui, id) || ui_achievements_act(ui, id) || ui_guide_act(ui, id) || ui_battle_act(ui, id) || ui_card_act(ui, id) ||
         ui_battle_controls_act(ui, id, ui->drawn) || ui_states_act(ui, id) || ui_boxes_act(ui, id, ui->drawn) ||
         ui_bag_act(ui, id, ui->drawn)) {
         return;
@@ -570,9 +608,15 @@ static void act(struct pd_ui* ui, int id) {
             int i = id - HIT_OPTION;
             if (ui->overlay == PD_OVERLAY_PICK_THEME) {
                 int n = 0;
+                time_t now = time(NULL);
+                const struct pd_theme* old = pd_theme_current(ui->settings);
                 for (int k = 0; k < pd_theme_count; k++) {
-                    if (pd_themes[k].seasonal) continue;
-                    if (n++ == i) ui->settings->theme = pd_themes[k].id;
+                    if (!pd_theme_available(&pd_themes[k], now)) continue;
+                    if (n++ == i) {
+                        // A seasonal theme remembers the year-round one under it, for when its window closes.
+                        if (pd_themes[k].seasonal && old && !old->seasonal) ui->settings->themeBefore = old->id;
+                        ui->settings->theme = pd_themes[k].id;
+                    }
                 }
             }
             if (ui->overlay == PD_OVERLAY_PICK_SCREEN) ui->settings->screenMode = i + (ui->pixelOff ? 1 : 0);
@@ -580,6 +624,7 @@ static void act(struct pd_ui* ui, int id) {
             if (ui->overlay == PD_OVERLAY_PICK_ASPECT && i < PD_ASPECTS) ui->settings->aspect = i;
             if (ui->overlay == PD_OVERLAY_PICK_ZOOM && i < ui->zoomCount) ui->settings->zoom = i;
             if (ui->overlay == PD_OVERLAY_PICK_VIEW) pd_view_set(ui->settings, i, ui->viewExpand);
+            if (ui->overlay == PD_OVERLAY_PICK_BATTLE_VIEW && i < 3) ui->settings->battleView = i;
             if (ui->overlay == PD_OVERLAY_PICK_SPEED) ui->settings->gameSpeed = i;
             if (ui->overlay == PD_OVERLAY_PICK_SCENE && i < PD_SCENE_SPEED_COUNT) ui->settings->sceneSpeed[ui->scenePick] = i;
             if (ui->overlay == PD_OVERLAY_PICK_VOLUME) ui->settings->gameVolume = (i + 1) * 20;
@@ -602,12 +647,36 @@ static void act(struct pd_ui* ui, int id) {
     }
     if (id == HIT_SHOULDER_L || id == HIT_SHOULDER_R) {
         pd_ui_next_tab(ui, id == HIT_SHOULDER_L ? -1 : 1);
+    } else if (id == HIT_HOME) {
+        // The house chip: HOME's own page, the first tab.
+        ui->tab = PD_TAB_HOME;
+        ui->overlay = PD_OVERLAY_NONE;
+        ui->summarySlot = -1;
+        ui->summaryMove = -1;
+        ui->moreOpened = false;
+    } else if (id == HIT_HOME_MAP || id == HIT_HOME_TRAINER ||
+               (id >= HIT_HOME_SHORTCUT && id < HIT_HOME_SHORTCUT + PD_TAB_COUNT)) {
+        enum pd_tab to = id == HIT_HOME_MAP ? PD_TAB_MAP : id == HIT_HOME_TRAINER
+            ? (ui_tab_available(ui, ui->drawnGame, PD_TAB_CARD) ? PD_TAB_CARD : PD_TAB_DEX)
+            : (enum pd_tab) (id - HIT_HOME_SHORTCUT);
+        if (ui_tab_available(ui, ui->drawnGame, to)) {
+            ui->tab = to;
+            ui->overlay = PD_OVERLAY_NONE;
+            ui->summarySlot = -1;
+            ui->summaryMove = -1;
+            ui->homeReturn = true;
+        }
     } else if (id >= HIT_TAB && id < HIT_TAB + PD_TAB_COUNT) {
         ui->tab = (enum pd_tab) (id - HIT_TAB);
+        ui->homeReturn = false;
         ui->summarySlot = -1;
+        ui->summaryMove = -1;
         ui->moreOpened = false;
         // BATTLE VIEW: the tab opens on what it says.
-        if (ui->tab == PD_TAB_BATTLE) ui->battleInfoOpen = ui->settings && ui->settings->battleInfoFirst && ui_battle_info_on(ui);
+        if (ui->tab == PD_TAB_BATTLE) {
+            ui->battlePane = ui->settings && ui->settings->battleView == 2 && ui_battle_info_on(ui) ? 1 : 0;
+            ui->battleInfoOpen = ui->settings && ui->settings->battleView != 0 && ui_battle_info_on(ui);
+        }
     } else if (id == HIT_MORE) {
         ui->overlay = ui->overlay == PD_OVERLAY_MORE ? PD_OVERLAY_NONE : PD_OVERLAY_MORE;
     } else if (id == HIT_MORE_TAB_BAR) {
@@ -636,6 +705,18 @@ static void act(struct pd_ui* ui, int id) {
         ui->overlay = PD_OVERLAY_PICK_FLY_ON;
     } else if (id == HIT_SETTING + SETTING_LANGUAGE) {
         ui->overlay = PD_OVERLAY_PICK_LANGUAGE;
+    } else if (id == HIT_SETTING + SETTING_RESUME) {
+        ui->settings->autoResume = !ui->settings->autoResume;
+        ui->action = PD_ACTION_SETTINGS_CHANGED;
+    } else if (id == HIT_SETTING + SETTING_TIPS) {
+        ui->settings->tips = !ui->settings->tips;
+        ui->action = PD_ACTION_SETTINGS_CHANGED;
+    } else if (id == HIT_SETTING + SETTING_DISCORD) {
+        ui->action = PD_ACTION_OPEN_DISCORD;
+    } else if (id == HIT_SETTING + SETTING_BUG_REPORT) {
+        ui->action = PD_ACTION_OPEN_BUG_REPORT;
+    } else if (id == HIT_SETTING + SETTING_HELP) {
+        ui->action = PD_ACTION_OPEN_HELP;
     } else if (id == HIT_SETTING + SETTING_DARK || id == HIT_SETTING + SETTING_FF_MODE || id == HIT_SETTING + SETTING_CHEATS) {
         bool* flag = id == HIT_SETTING + SETTING_DARK ? &ui->settings->darkMode :
             id == HIT_SETTING + SETTING_FF_MODE ? &ui->settings->ffNormal : &ui->settings->cheats;
@@ -652,22 +733,45 @@ static void act(struct pd_ui* ui, int id) {
         ui->overlay = PD_OVERLAY_CONFIRM_RESET;
     } else if (id == HIT_SETTING + SETTING_RESTART) {
         ui->overlay = PD_OVERLAY_CONFIRM_RESTART;
+    } else if (id == HIT_SETTING + SETTING_BATTLE_VIEW) {
+        ui->overlay = PD_OVERLAY_PICK_BATTLE_VIEW;
+    } else if (id == HIT_SETTING + SETTING_FOE_IVS) {
+        ui->settings->showFoeIvs = !ui->settings->showFoeIvs;
+        ui->action = PD_ACTION_SETTINGS_CHANGED;
+    } else if (id == HIT_SETTING + SETTING_RA_POPUPS || id == HIT_SETTING + SETTING_RA_PROGRESS) {
+        ui->action = PD_ACTION_RA_POPUPS;
+        ui->actionSlot = id == HIT_SETTING + SETTING_RA_PROGRESS;
     } else if (id == HIT_SETTING + SETTING_MUTE || id == HIT_SETTING + SETTING_WILD || id == HIT_SETTING + SETTING_AUTO_RUN ||
                id == HIT_SETTING + SETTING_RUN_INDOORS || id == HIT_SETTING + SETTING_HINTS || id == HIT_SETTING + SETTING_ONE_TAP ||
                id == HIT_SETTING + SETTING_BATTLE_STYLE || id == HIT_SETTING + SETTING_BATTLE_INFO ||
-               id == HIT_SETTING + SETTING_BATTLE_VIEW || id == HIT_SETTING + SETTING_FLY_STYLE ||
+               id == HIT_SETTING + SETTING_FLY_STYLE ||
                id == HIT_SETTING + SETTING_FLIGHT_AREA || id == HIT_SETTING + SETTING_REUSABLE_TMS ||
-               id == HIT_SETTING + SETTING_INSTANT_TEXT || id == HIT_SETTING + SETTING_TRADE_EVOS ||
-               id == HIT_SETTING + SETTING_REWIND) {
+               id == HIT_SETTING + SETTING_INSTANT_TEXT || id == HIT_SETTING + SETTING_AUTO_REFILL ||
+               id == HIT_SETTING + SETTING_LOW_HP_BEEP || id == HIT_SETTING + SETTING_FIELD_POISON ||
+               id == HIT_SETTING + SETTING_SHINY_ALERT || id == HIT_SETTING + SETTING_TRADE_EVOS ||
+               id == HIT_SETTING + SETTING_REWIND || id == HIT_SETTING + SETTING_NO_HMS ||
+               id == HIT_SETTING + SETTING_EXP_SHARE || id == HIT_SETTING + SETTING_LEVEL_CAP ||
+               id == HIT_SETTING + SETTING_SHINY_ODDS || id == HIT_SETTING + SETTING_BOSS_RETRY ||
+               id == HIT_SETTING + SETTING_HEAL_PARTY || id == HIT_SETTING + SETTING_RUNNING_SHOES ||
+               id == HIT_SETTING + SETTING_HIDE_BATTLE_MENU || id == HIT_SETTING + SETTING_LAST_BALL ||
+               id == HIT_SETTING + SETTING_TURBO_A || id == HIT_SETTING + SETTING_TURBO_B) {
         struct pd_settings* st = ui->settings;
         bool* flag = id == HIT_SETTING + SETTING_MUTE ? &st->gameMuted : id == HIT_SETTING + SETTING_WILD ? &st->wildOff
             : id == HIT_SETTING + SETTING_AUTO_RUN ? &st->autoRun : id == HIT_SETTING + SETTING_RUN_INDOORS ? &st->runIndoors
             : id == HIT_SETTING + SETTING_HINTS ? &st->hideHints : id == HIT_SETTING + SETTING_ONE_TAP ? &st->oneTapMoves
-            : id == HIT_SETTING + SETTING_BATTLE_INFO ? &st->noBattleInfo : id == HIT_SETTING + SETTING_BATTLE_VIEW ? &st->battleInfoFirst
+            : id == HIT_SETTING + SETTING_BATTLE_INFO ? &st->noBattleInfo
             : id == HIT_SETTING + SETTING_FLY_STYLE ? &st->flyClassic : id == HIT_SETTING + SETTING_FLIGHT_AREA ? &st->flightAnywhere
             : id == HIT_SETTING + SETTING_REUSABLE_TMS ? &st->reusableTms
-            : id == HIT_SETTING + SETTING_INSTANT_TEXT ? &st->instantText : id == HIT_SETTING + SETTING_TRADE_EVOS ? &st->tradeEvos
+            : id == HIT_SETTING + SETTING_INSTANT_TEXT ? &st->instantText : id == HIT_SETTING + SETTING_AUTO_REFILL ? &st->autoRefill
+            : id == HIT_SETTING + SETTING_LOW_HP_BEEP ? &st->lowHpBeep : id == HIT_SETTING + SETTING_FIELD_POISON ? &st->fieldPoison
+            : id == HIT_SETTING + SETTING_SHINY_ALERT ? &st->shinyAlert : id == HIT_SETTING + SETTING_TRADE_EVOS ? &st->tradeEvos
             : id == HIT_SETTING + SETTING_REWIND ? &st->rewind
+            : id == HIT_SETTING + SETTING_NO_HMS ? &st->noHms : id == HIT_SETTING + SETTING_EXP_SHARE ? &st->expShare
+            : id == HIT_SETTING + SETTING_LEVEL_CAP ? &st->levelCap : id == HIT_SETTING + SETTING_SHINY_ODDS ? &st->shinyOdds
+            : id == HIT_SETTING + SETTING_BOSS_RETRY ? &st->bossRetry : id == HIT_SETTING + SETTING_HEAL_PARTY ? &st->healParty
+            : id == HIT_SETTING + SETTING_RUNNING_SHOES ? &st->runningShoes : id == HIT_SETTING + SETTING_HIDE_BATTLE_MENU ? &st->hideBattleMenu
+            : id == HIT_SETTING + SETTING_LAST_BALL ? &st->lastBall : id == HIT_SETTING + SETTING_TURBO_A ? &st->turboA
+            : id == HIT_SETTING + SETTING_TURBO_B ? &st->turboB
             : &st->battleGen5;
         *flag = !*flag;
         ui->action = PD_ACTION_SETTINGS_CHANGED;
@@ -688,18 +792,30 @@ static void act(struct pd_ui* ui, int id) {
             ui->action = PD_ACTION_PARTY_SWAP;
         }
     } else if (id >= HIT_SLOT && id < HIT_SLOT + PD_PARTY_SIZE) {
+        if (ui->tab == PD_TAB_HOME) {
+            ui->tab = PD_TAB_PARTY;
+            ui->homeReturn = true;
+        }
         ui->summarySlot = id - HIT_SLOT;
         ui->summaryStats = ui->summaryInfo = ui->summaryLearn = false;
-        ui->summaryLearnRow = 0;
+        ui->summaryLearnRow = ui->summaryMoveRow = 0;
+        ui->summaryMove = -1;
     } else if (id >= HIT_SUMMARY_MON && id < HIT_SUMMARY_MON + PD_PARTY_SIZE) {
         ui->summarySlot = id - HIT_SUMMARY_MON;
-        ui->summaryLearnRow = 0;
+        ui->summaryLearnRow = ui->summaryMoveRow = 0;
+        ui->summaryMove = -1;
+    } else if (id >= HIT_SUMMARY_MOVE && id < HIT_SUMMARY_MOVE + PD_NUM_MOVES) {
+        ui->summaryMove = id - HIT_SUMMARY_MOVE;
+        ui->summaryMoveRow = ui->summaryMove;
     } else if (id == HIT_SUMMARY_LEARN) {
+        ui->summaryMove = -1;
         ui_summary_learn(ui);
     } else if (id == HIT_SUMMARY_STATS) {
+        ui->summaryMove = -1;
         ui->summaryStats = !ui->summaryStats;
         ui->summaryInfo = ui->summaryLearn = false;
     } else if (id == HIT_SUMMARY_INFO) {
+        ui->summaryMove = -1;
         ui->summaryInfo = !ui->summaryInfo;
         ui->summaryStats = ui->summaryLearn = false;
     } else if (id == HIT_SUMMARY_TAKE) {
@@ -728,6 +844,16 @@ static void act(struct pd_ui* ui, int id) {
         ui->overlay = PD_OVERLAY_PICK_VIEW;
     } else if (id == HIT_SETTING + SETTING_AUTO_ZOOM) {
         ui->settings->autoZoom = !ui->settings->autoZoom;
+        ui->action = PD_ACTION_SETTINGS_CHANGED;
+    } else if (id == HIT_SETTING + SETTING_AUTO_ZOOM_TEXT || id == HIT_SETTING + SETTING_AUTO_ZOOM_MENU ||
+               id == HIT_SETTING + SETTING_AUTO_ZOOM_BATTLE || id == HIT_SETTING + SETTING_AUTO_ZOOM_OTHER) {
+        int* v = id == HIT_SETTING + SETTING_AUTO_ZOOM_TEXT ? &ui->settings->autoZoomText
+               : id == HIT_SETTING + SETTING_AUTO_ZOOM_MENU ? &ui->settings->autoZoomMenu
+               : id == HIT_SETTING + SETTING_AUTO_ZOOM_BATTLE ? &ui->settings->autoZoomBattle : &ui->settings->autoZoomOther;
+        // At 1x there is no step to keep: leave KEEP ZOOM out of the cycle until a step is chosen.
+        do {
+            *v = (*v + 1) % PD_AUTO_ZOOM_SCENES;
+        } while (ui->settings->zoom <= 0 && *v == PD_AUTO_ZOOM_KEEP);
         ui->action = PD_ACTION_SETTINGS_CHANGED;
     } else if (id >= HIT_SETTING + SETTING_FRONT && id < HIT_SETTING + SETTING_FRONT_END) {
         ui->frontRow = id - (HIT_SETTING + SETTING_FRONT);
@@ -819,12 +945,27 @@ bool pd_ui_touch(struct pd_ui* ui, int x, int y, bool down) {
             ui->touchY0 = y;
             ui->touchLastY = y;
             ui->pressedId = id;
+            // A box Pokémon can be dragged onto another slot of the same box (a swap when it is taken).
+            ui->boxDragFrom = ui->boxDragTo = -1;
+            if (ui->tab == PD_TAB_BOXES && !ui->boxSummary && ui->boxMoves && id >= HIT_BOX_SLOT &&
+                id < HIT_BOX_SLOT + PD_BOX_SLOTS && ui->boxes && ui->boxes->has[id - HIT_BOX_SLOT]) {
+                ui->boxDragFrom = ui->boxDragTo = id - HIT_BOX_SLOT;
+            }
             ui->barDragging = id == HIT_SCROLL_BAR;
             if (!ui->barDragging) {
                 // A row pressed in a list lights inside the list alone.
                 ui->touchScrollOnly = id != -1 && ui->touchScroll && scroll_area_at(ui, x, y);
                 return id != -1;
             }
+        }
+        // ... a box Pokémon with it: the slot under the stylus is where it would go.
+        if (ui->boxDragFrom >= 0) {
+            ui->touchLastY = y;
+            const struct pd_hit* target = hit_at(ui, x, y);
+            ui->boxDragTo = target && target->id >= HIT_BOX_SLOT && target->id < HIT_BOX_SLOT + PD_BOX_SLOTS
+                ? target->id - HIT_BOX_SLOT : -1;
+            if (abs(x - ui->touchX0) > DRAG_SLOP || abs(y - ui->touchY0) > DRAG_SLOP) ui->dragging = true;
+            return true;
         }
         // ... a list's bar follows the stylus: the thumb's middle under it ...
         if (ui->barDragging) {
@@ -872,6 +1013,23 @@ bool pd_ui_touch(struct pd_ui* ui, int x, int y, bool down) {
     }
     if (!ui->touching) return false;
     ui->touching = false;
+    if (ui->boxDragFrom >= 0) {
+        const int from = ui->boxDragFrom, to = ui->boxDragTo;
+        ui->boxDragFrom = ui->boxDragTo = -1;
+        ui->dragging = false;
+        ui->pressedId = -1;
+        if (to < 0) return true;
+        if (to == from) {
+            act(ui, HIT_BOX_SLOT + from);
+            return true;
+        }
+        const char* why = ui->boxMoveTo
+            ? ui->boxMoveTo(ui->boxMoveToCtx, ui->boxShown, from, ui->boxShown, to)
+            : "Moving between box slots isn't available here.";
+        snprintf(ui->boxMessage, sizeof ui->boxMessage, "%s", why ? why : "MOVED.");
+        if (!why) ui->boxSlot = to;
+        return true;
+    }
     if (ui->barDragging) {
         ui->barDragging = false;
         return true;
@@ -942,9 +1100,17 @@ void pd_ui_next_tab(struct pd_ui* ui, int dir) {
     if (ui->overlay != PD_OVERLAY_NONE && ui->overlay != PD_OVERLAY_MORE) return;
     enum pd_tab order[PD_MAX_BAR_TABS + 3];
     int n = chips(ui, ui->drawnGame, order);
+    // HOME is the bar's first stop, before PARTY (the app's HOME_TAB).
+    if (ui->homeTab) {
+        memmove(order + 1, order, (size_t) n * sizeof *order);
+        order[0] = PD_TAB_HOME;
+        n++;
+    }
     enum pd_tab more[UI_BAR_CHOICES];
     const bool hasMore = ui_more_tabs(ui, ui->drawnGame, more) > 0;
-    const enum pd_tab current = hasMore && (ui->overlay == PD_OVERLAY_MORE || ui->moreOpened)
+    // From a tab under MORE (HOME's place took its bar slot), the next stop is MORE's own.
+    const bool offBar = ui->tab != PD_TAB_SETTINGS && ui->tab != PD_TAB_HOME && !on_bar(ui, ui->tab);
+    const enum pd_tab current = hasMore && (ui->overlay == PD_OVERLAY_MORE || ui->moreOpened || offBar)
         ? PD_TAB_COUNT : ui->tab;
     if (hasMore) order[n++] = PD_TAB_COUNT;
     order[n++] = PD_TAB_SETTINGS;
@@ -1018,12 +1184,24 @@ bool pd_ui_back(struct pd_ui* ui) {
         ui->summarySwitching = false;
         return true;
     }
+    if (ui->summaryMove >= 0) {
+        ui->summaryMove = -1;
+        return true;
+    }
     if (ui->summarySlot >= 0) {
         ui->summarySlot = -1;
+        if (ui->homeReturn) {
+            ui->tab = PD_TAB_HOME;
+            ui->homeReturn = false;
+        }
         return true;
     }
     if (ui->tab == PD_TAB_BAG && ui->bagSelected >= 0) {
         ui->bagSelected = -1;
+        return true;
+    }
+    if (ui->tab == PD_TAB_ACHIEVEMENTS && ui->achOpen >= 0) {
+        ui->achOpen = -1;
         return true;
     }
     if (ui->tab == PD_TAB_DEX && ui->dexOpen) {
@@ -1035,12 +1213,18 @@ bool pd_ui_back(struct pd_ui* ui) {
         ui->mapSel = ui->mapDungeon = ui->mapPage = -1;
         return true;
     }
+    // A tab's own level closes first, even when HOME's place pushed the tab under MORE.
+    if (ui->tab == PD_TAB_GUIDE && ui->guideOpen >= 0) {
+        ui->guideOpen = -1;
+        ui->guideLevel = 0;
+        return true;
+    }
     // BACK from a tab opened from MORE returns there; the CARD opened from SETTINGS, to SETTINGS.
     if (ui->tab == PD_TAB_CARD && !on_bar(ui, PD_TAB_CARD) && !ui->moreOpened) {
         ui->tab = PD_TAB_SETTINGS;
         return true;
     }
-    if (!on_bar(ui, ui->tab) && ui->tab != PD_TAB_SETTINGS) {
+    if (!on_bar(ui, ui->tab) && ui->tab != PD_TAB_SETTINGS && ui->tab != PD_TAB_HOME) {
         ui->overlay = PD_OVERLAY_MORE;
         return true;
     }
@@ -1050,11 +1234,6 @@ bool pd_ui_back(struct pd_ui* ui) {
     }
     if (ui->tab == PD_TAB_BATTLE && ui->foeSelected >= 0) {
         ui->foeSelected = -1;
-        return true;
-    }
-    if (ui->tab == PD_TAB_GUIDE && ui->guideOpen >= 0) {
-        ui->guideOpen = -1;
-        ui->guideLevel = 0;
         return true;
     }
     return false;

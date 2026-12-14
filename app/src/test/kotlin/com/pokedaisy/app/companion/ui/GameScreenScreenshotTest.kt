@@ -59,6 +59,20 @@ class GameScreenScreenshotTest {
         installTestHosts(paparazzi.context)
         paparazzi.snapshot { Scene(battleOverlay = true, sidePanel = SidePanelState(enabled = true)) }
     }
+    /** HUD > LAYOUT > WINGS on a phone held sideways with the touch controls: the buttons drawn (and pressed) over the wings,
+     * whose panels fill the sides where they are (a 1.7.1-beta.1 report: the wings took every tap on a Galaxy). */
+    @Test fun wingsTouchControlsPhoneLandscape() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(orientation = ScreenOrientation.LANDSCAPE))
+        installTestHosts(paparazzi.context)
+        paparazzi.snapshot { Scene(wings = true, sidePanel = SidePanelState(enabled = true)) }
+    }
+    /** The same with a DS game's X and Y: each wing between the buttons' rows, so none of its buttons is under one (a
+     * Discord report, 1.7.0-beta.3: BAG and COMPANION under Y and B on a phone did nothing). */
+    @Test fun wingsTouchControlsPhoneDs() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(orientation = ScreenOrientation.LANDSCAPE))
+        installTestHosts(paparazzi.context)
+        paparazzi.snapshot { Scene(wings = true, ds = true, sidePanel = SidePanelState(enabled = true)) }
+    }
     @Test fun controller() = paparazzi.snapshot { Scene(visible = false) }
     @Test fun gameBoy() = paparazzi.snapshot { Scene(gameBoy = true) }
     @Test fun landscape() {
@@ -83,7 +97,8 @@ class GameScreenScreenshotTest {
     }
 
     @Composable private fun Scene(
-        visible: Boolean = true, gameBoy: Boolean = false, portraitHidden: Boolean = false, quick: Boolean = false, hud: Boolean = false, battleOverlay: Boolean = false,
+        visible: Boolean = true, gameBoy: Boolean = false, portraitHidden: Boolean = false, quick: Boolean = false, hud: Boolean = false, battleOverlay: Boolean = false, wings: Boolean = false,
+        ds: Boolean = false,
         sidePanel: SidePanelState = SidePanelState(enabled = true, open = true, window = false, docked = true),
     ) {
         AppTheme {
@@ -133,9 +148,19 @@ class GameScreenScreenshotTest {
                                 core = frame, clearTop = clear.first, clearBottom = clear.second,
                                 avoid = placed.items.map { androidx.compose.ui.geometry.Rect(it.left, it.top, it.right, it.bottom) })
                         }
+                        if (wings) {
+                            val k = kotlin.math.round(20f * dp / 16f).toInt()
+                            val box = WingsRoom.gameRect((maxWidth.value * dp).toInt(), (maxHeight.value * dp).toInt(), 1.5f, WingsRoom.minWingPx(k))!!
+                            FieldHud(SampleCompanion.snapshot, true, com.pokedaisy.app.companion.FieldHudStyle(com.pokedaisy.app.companion.FieldHudLayout.WINGS),
+                                frame = androidx.compose.ui.geometry.Rect(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat()),
+                                avoid = TouchGeometry.place(style, maxWidth.value * dp, maxHeight.value * dp, dp, false, ds = ds).items.map {
+                                    androidx.compose.ui.geometry.Rect(it.left, it.top, it.right, it.bottom)
+                                })
+                        }
                         if (quick) QuickMenu(menu, SampleCompanion.snapshot, actions, offered, FieldHudLook.GLASS) },
+                    controlsOnTop = { wings },
                     controls = { if (visible) TouchControls(style, portrait, TouchInput(), Modifier.fillMaxSize(),
-                        gameAspect = if (gameBoy) 160f / 144 else 1.5f, gameBoy = gameBoy) })
+                        gameAspect = if (gameBoy) 160f / 144 else 1.5f, gameBoy = gameBoy, ds = ds) })
             }
         }
     }

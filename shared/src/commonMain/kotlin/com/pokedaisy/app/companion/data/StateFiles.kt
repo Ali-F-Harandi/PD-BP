@@ -21,6 +21,8 @@ class StateFiles(val directory: Path, private val extraSidecars: List<String> = 
     val undoLoadFile get() = directory / "undo_load"
     /** BOSS RETRY: the state taken as a trainer battle began (never a slot; one per game). */
     val retryFile get() = directory / "battle_retry"
+    /** UNDO TURN: the ring of turn states of the battle going on (never a slot; GameBattleUndo). */
+    fun turnFile(i: Int): Path = directory / "battle_turn$i"
     val freshBootFile get() = directory / "boot_fresh"
 
     fun exists(slot: Int) = present(stateFile(slot))

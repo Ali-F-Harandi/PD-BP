@@ -48,6 +48,9 @@
 # (*Hns.kt, scripts/gen_expansion_tables.py). Touch battle input: not derived.
 [config.heart_and_soul]
 base = 'emerald'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x087B5C68
+movesInfoStride = 0x44
 # gItemsInfo: 0x2C-byte entries, the description pointer 8 bytes before the name's.
 itemDescs = { base = 0x0878EFD4, stride = 0x2C, descOff = -8 }
 playerParty = 0x02034764
@@ -69,6 +72,10 @@ bagPocketOrder = 'HNS_BAG_POCKET_ORDER'
 speciesMask = 0x07FF
 moveMask = 0x07FF
 ppMask = 0x7F
+# The box's shinyModifier (`u16 hpLost:14, shinyModifier:1` at +0x1E: 0x40 of the byte at +0x1F), XORed into GetBoxMonData's
+# MON_DATA_IS_SHINY. Its SHINY_ODDS (8) goes by the ROM's hash (ShinyOdds.HACK_SHINY_BELOW), never on this config: a game kit
+# or a BEST EFFORT match built on it would get SHINY ODDS too. SHINY ODDS checked headless: a scripted wild foe made shiny.
+partyMonLayout = 'HNS_PARTY_MON'
 battleMonLayout = { kotlin = 'BattleMonLayout( size = 0x88, moves = 0x0C, type1 = 0x22, type2 = 0x23, pp = 0x25, hp = 0x2A, level = 0x2C, maxHp = 0x2E, status1 = 0x50, ability = 0x20, abilityU16 = true, item = 0x30, )' }
 monIconTable = 0x087E65B0  # gSpeciesInfo[0].iconSprite
 monIconStride = 0x10C

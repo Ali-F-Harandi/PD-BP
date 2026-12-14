@@ -145,6 +145,12 @@ Java_com_pokedaisy_app_MgbaCore_pkFinishSave(JNIEnv* env, jobject thiz, jint max
 /** CLOUD SYNC's copy while a game runs: only a save the game isn't writing.
  * DS saves sync when the game closes or sleeps. */
 JNIEXPORT jboolean JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkSaveReadOnly(JNIEnv* env, jobject thiz) {
+    if (pk_nds_active()) return JNI_FALSE;
+    return pk_api_save_read_only() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkSaveDirty(JNIEnv* env, jobject thiz) {
     if (pk_nds_active()) return JNI_TRUE;
     return pk_api_save_dirty() ? JNI_TRUE : JNI_FALSE;
@@ -157,8 +163,11 @@ Java_com_pokedaisy_app_MgbaCore_pkRunFrame(JNIEnv* env, jobject thiz) {
         g.audioAvail = 2 * pk_nds_read_audio(g.audio, PK_AUDIO_SCRATCH_SAMPLES);
         // EXPAND: the camera's window around the frame (the margins drawn on the overworld only)
         g.wideSkipped = false;
-        // Not drawn (fast-forward's unseen frames, or one whose 3D the frame before skipped): nothing new to show.
-        if (g.wide && g.wideCrc && g.viewW > 0 && g.viewH > 0 && (g.wideSkipNext || !pk_nds_frame_drawn())) {
+        // Not drawn (fast-forward's unseen frames, or one whose 3D the frame before skipped): nothing new to show, with
+        // EXPAND or without. Only EXPAND's were kept back once: without it, DS RESOLUTION's unseen frames went out as the
+        // plain 1x copy between the GPU path's, the picture flipping between the two at every fast-forward speed
+        // (Discord, 1.7.1-beta.2: Diamond at 4x and 6x "a constant visual stutter"; Platinum, with EXPAND, was fine).
+        if (!pk_nds_frame_drawn() || (g.wide && g.wideCrc && g.viewW > 0 && g.viewH > 0 && g.wideSkipNext)) {
             g.wideSkipped = true;
         } else if (pk_nds_scale() <= 1 && g.wide && g.wideCrc && g.viewW > 0 && g.viewH > 0 &&
                    pk_nds_wide_draw(g.wide, g.viewX, g.viewY, g.viewW, g.viewH)) {
@@ -318,6 +327,14 @@ Java_com_pokedaisy_app_MgbaCore_pkPartnerPlace(JNIEnv* env, jobject thiz, jboole
     pk_api_partner_place(visible, fineX, fineY, frame, hflip, blobFrame, bob);
 }
 
+// GAME CLOCK (companion.data.GameClock): the game's clock [seconds] off the device's, mGBA's and melonDS's alike. Before
+// the game starts (kept for its reset), or the emu thread while it runs.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkSetClockOffset(JNIEnv* env, jobject thiz, jlong seconds) {
+    pk_api_set_clock_offset((int64_t) seconds);
+    pk_nds_set_clock_offset((int64_t) seconds);
+}
+
 // DAY AND NIGHT: the map's and sprites' palettes tinted (256 = as is). Emu thread.
 JNIEXPORT void JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkSetTint(JNIEnv* env, jobject thiz, jint r, jint gr, jint b) {
@@ -441,6 +458,16 @@ JNIEXPORT jint JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkWideScene(JNIEnv* env, jobject thiz) {
     if (pk_nds_active()) return pk_nds_wide_scene();
     return pk_api_wide_scene();
+}
+
+// AUTO ZOOM IN: whether that scene is a battle or a menu (a battle's party / bag is a menu). Emu thread.
+JNIEXPORT jboolean JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkWideInBattle(JNIEnv* env, jobject thiz) {
+    return pk_api_wide_in_battle() ? JNI_TRUE : JNI_FALSE;
+}
+JNIEXPORT jboolean JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkWideInMenu(JNIEnv* env, jobject thiz) {
+    return pk_api_wide_in_menu() ? JNI_TRUE : JNI_FALSE;
 }
 
 // REWIND: keep [entries] states (0 = off, the buffer freed). Emu thread, like pkRunFrame.
@@ -979,6 +1006,14 @@ Java_com_pokedaisy_app_MgbaCore_pkCoopLinkBadBlocks(JNIEnv* env, jobject thiz) {
     return coop_byte_array(env, bytes, length);
 }
 
+// The bridge's position as a log line (pk_coop_link_diag); null when no core.
+JNIEXPORT jstring JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkCoopLinkDiag(JNIEnv* env, jobject thiz) {
+    char buf[1536];
+    if (pk_api_coop_link_diag(buf, sizeof(buf)) <= 0) return NULL;
+    return (*env)->NewStringUTF(env, buf);
+}
+
 JNIEXPORT jint JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkCoopLinkState(JNIEnv* env, jobject thiz) {
     return pk_api_coop_link_state();
@@ -1217,6 +1252,13 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsKitPort(JNIEnv* env, jobject thiz, jint bas
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
+// A game kit's Boundless Black 2 build: its header's ARM9 size for the native header check (0 clears it). Before the game
+// starts.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsKitArm9(JNIEnv* env, jobject thiz, jint size) {
+    pk_nds_set_kit_arm9((uint32_t) size);
+}
+
 JNIEXPORT void JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkNdsSetDraw(JNIEnv* env, jobject thiz, jboolean draw, jboolean drawNext) {
     if (pk_nds_active()) pk_nds_set_draw(draw == JNI_TRUE, drawNext == JNI_TRUE);
@@ -1232,6 +1274,12 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsCpuBoost(JNIEnv* env, jobject thiz, jboolea
 JNIEXPORT void JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkNdsSetCore(JNIEnv* env, jobject thiz, jint core) {
     pk_nds_set_core(core);
+}
+
+// The console language the next DS game boots with (pk_nds_set_language: 0 Japanese .. 5 Spanish, -1 = English). Emu thread.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsSetLanguage(JNIEnv* env, jobject thiz, jint language) {
+    pk_nds_set_language(language);
 }
 
 // The DS core that's up (companion.DsCore.CORE_*), or -1 with no DS game.
@@ -1260,6 +1308,12 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsExpShare(JNIEnv* env, jobject thiz, jint mo
     if (pk_nds_active()) pk_nds_set_exp_share((int) mode, (uint32_t) mask);
 }
 
+// LEVEL CAP on the DS (pk_nds.cpp's levelCapTick): 1..99, 0 = none. Emu thread.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsLevelCap(JNIEnv* env, jobject thiz, jint level) {
+    if (pk_nds_active()) pk_nds_set_level_cap((int) level);
+}
+
 // INSTANT TEXT on the DS: our code into the game (pk_nds_code_write). Emu thread.
 JNIEXPORT jboolean JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkNdsCodeWrite(JNIEnv* env, jobject thiz, jlong addr, jbyteArray bytes) {
@@ -1283,6 +1337,12 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsHmFree(JNIEnv* env, jobject thiz, jboolean 
     if (pk_nds_active()) pk_nds_set_hm_free(on == JNI_TRUE);
 }
 
+// NO HMS NEEDED in Black / White and their sequels: the HMs the bag holds (DsHmFree.ownedMask). Any thread.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsHmOwned(JNIEnv* env, jobject thiz, jint mask) {
+    pk_nds_set_hm_owned((uint32_t) mask);
+}
+
 // DS LAYOUT's transition hold (EmulatorEngine.dsHold): the two screens' brightness fade (pk_nds_fade). Emu thread, after a frame.
 JNIEXPORT jint JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkNdsFade(JNIEnv* env, jobject thiz) {
@@ -1293,6 +1353,12 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsFade(JNIEnv* env, jobject thiz) {
 JNIEXPORT void JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkNdsSetScale(JNIEnv* env, jobject thiz, jint scale) {
     if (pk_nds_active()) pk_nds_set_scale(scale);
+}
+
+// The GPU path waits on the GPU every frame (pk_nds_gpu_waits: the game keeps capturing the 3D). Emu thread, after a frame.
+JNIEXPORT jboolean JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsGpuWaits(JNIEnv* env, jobject thiz) {
+    return pk_nds_active() && pk_nds_gpu_waits() ? JNI_TRUE : JNI_FALSE;
 }
 
 // The scale in effect (1: software), and whether the GPU path can run here (-1 not tried yet, 0 no, 1 yes).

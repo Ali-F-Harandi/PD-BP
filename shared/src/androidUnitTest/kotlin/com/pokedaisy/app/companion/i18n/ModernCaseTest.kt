@@ -55,6 +55,30 @@ class ModernCaseTest {
         assertEquals("ゲーム", ModernCase.of("ゲーム", AppLanguage.JA))
     }
 
+    @Test fun eachPartOfAHyphenatedNameGetsACapital() {
+        fun de(s: String) = ModernCase.of(s, AppLanguage.DE)
+        assertEquals("Top-Äther", de("TOP-ÄTHER"))
+        assertEquals("Top-Genesung", de("TOP-GENESUNG"))
+        assertEquals("X-Angriff", de("X-ANGRIFF"))
+        assertEquals("KP-Plus", de("KP-PLUS"))
+        assertEquals("AP-Plus", de("AP-PLUS"))
+        assertEquals("EP-Teiler", de("EP-TEILER"))
+        assertEquals("?-Öffner", de("?-ÖFFNER"))
+        assertEquals("L.-Schlüssel", de("L.-SCHLÜSSEL"))
+        assertEquals("K1-Schlüssel", de("K1-SCHLÜSSEL"))
+        assertEquals("Pokémon-Haus", de("POKéMON-HAUS"))
+        assertEquals("3DS-Daten", de("3DS-DATEN"))
+        assertEquals("Item-Pop-ups", de("ITEM-POP-UPS"))
+        assertEquals("ROM-SHA-1", de("ROM-SHA-1"))
+        assertEquals("Ho-Oh", en("HO-OH"))
+        assertEquals("Will-O-Wisp", en("WILL-O-WISP"))
+        assertEquals("Wi-Fi", en("WI-FI"))
+        assertEquals("Auto-run", en("AUTO-RUN"))
+        assertEquals("Bourg-en-Vol", ModernCase.of("BOURG-EN-VOL", AppLanguage.FR))
+        // A preposition inside a label stays small: battle INFO's "Schwach gegen".
+        assertEquals("Schwach gegen", de("SCHWACH GEGEN"))
+    }
+
     @org.junit.Test fun namesKeepSmallWordsSmall() {
         org.junit.Assert.assertEquals("Pokémon Heart and Soul", ModernCase.of("POKéMON HEART AND SOUL", AppLanguage.EN))
         org.junit.Assert.assertEquals("Ruins of Alph", ModernCase.of("RUINS OF ALPH", AppLanguage.EN))

@@ -73,7 +73,7 @@ import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 
-private const val PARTY_MAX = 6
+internal const val PARTY_MAX = 6
 /** A slot picked up to drag stands a little larger. */
 private const val DRAGGED_SLOT_SCALE = 1.06f
 
@@ -118,6 +118,8 @@ fun PartyGrid(
     dimmed: (MonView) -> Boolean = { false },
     /** A long press picks a slot up and a drop on another Pokémon trades them; null = slots stay put. */
     onDragSwap: ((Int, Int) -> Unit)? = null,
+    /** More on slot i's box (the battle pane's hold to preview). */
+    slotModifier: (Int) -> Modifier = { Modifier },
     badge: @Composable BoxScope.(MonView) -> Unit = {},
 ) {
     val slots: List<MonView?> = (0 until PARTY_MAX).map { party.getOrNull(it) }
@@ -190,7 +192,8 @@ fun PartyGrid(
                         )
                         // The D-pad starts on the selected slot.
                         .focusStart(i == selected && mon != null)
-                        .onFocusChanged { if (it.hasFocus) focused = i else if (focused == i) focused = -1 },
+                        .onFocusChanged { if (it.hasFocus) focused = i else if (focused == i) focused = -1 }
+                        .then(slotModifier(i)),
                 ) {
                     if (modernView) {
                         ModernXySlot(mon, selected = isSelected, onClick = onClick, tint = xyTint, modifier = Modifier.fillMaxSize(), sound = sound)
@@ -1164,7 +1167,7 @@ private fun PartySlot(palette: PartyPalette, mon: MonView?, selected: Boolean, o
         GbaText(mon.shownName, text, textShadow, nameM, density.at(textX, g.nameMid, nameM).width(textWidth))
         if (!showHp) return@BoxWithConstraints
 
-        val status = if (mon.hp == 0) "FNT" else mon.status
+        val status = mon.partyAilment
         if (status.isNotEmpty()) {
             StatusChip(status, u, chipText, Modifier.offset { IntOffset((textX + 6 * u).toInt(), (g.levelMid - 5 * u).toInt()) })
         } else {
@@ -1353,9 +1356,7 @@ internal fun HeldItemMarker(itemId: Int, u: Int, x: Float, y: Float) {
             else -> RomArt.HOLD_ICONS
         })
     } ?: return
-    val mail = if (com.pokedaisy.app.companion.data.activeGame.isGen2) {
-        itemId in com.pokedaisy.app.companion.data.activeGen2.mailItems
-    } else itemId in com.pokedaisy.app.companion.data.MAIL_ITEMS
+    val mail = com.pokedaisy.app.companion.data.isMailItem(itemId)
     Canvas(Modifier.fillMaxSize()) {
         drawImage(
             icons, srcOffset = IntOffset(0, if (mail) 8 else 0), srcSize = androidx.compose.ui.unit.IntSize(8, 8),

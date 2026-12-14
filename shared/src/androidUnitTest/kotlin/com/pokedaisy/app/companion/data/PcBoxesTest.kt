@@ -108,6 +108,26 @@ class PcBoxesTest {
         }
     }
 
+    /** SoulGold v1.2.1's own PC (21 boxes of 68-byte records behind "BX21"): the same save's 31 boxed Pokémon as v1.1.4
+     * reads them, not other Pokémon (a player's PC showed an Arceus at Lv100 it didn't have, the box names blank). */
+    @Test fun readsSoulGoldV121Boxes() {
+        activeGame = GameKind.SOULGOLD
+        val old = readPcBoxes(FixtureMemoryReader.load("soulgold_party"), NATIVE_SOULGOLD)!!
+        val new = readPcBoxes(FixtureMemoryReader.load("soulgold_v121_boxes"), NATIVE_SOULGOLD_V1_2_1)!!
+        assertEquals(21, new.boxes.size)
+        assertEquals((1..21).map { "Box$it" }, new.boxes.map { it.name })
+        assertEquals((0 until 21).toList(), new.boxes.map { it.wallpaper })
+        val was = old.boxes.flatMap { it.mons }.filterNotNull()
+        val now = new.boxes.flatMap { it.mons }.filterNotNull()
+        assertEquals(31, now.size)
+        assertEquals(was.map { it.species }, now.map { it.species })
+        assertEquals(was.map { it.nickname }, now.map { it.nickname })
+        assertEquals(was.map { it.exp }, now.map { it.exp })
+        assertEquals(was.map { it.stats?.ivs }, now.map { it.stats?.ivs })
+        assertEquals(was.map { it.moves.toList() }, now.map { it.moves.toList() })
+        assertEquals(was.map { it.pp.toList() }, now.map { it.pp.toList() })
+    }
+
     /** SoulGold's party copies decoded as box records: the level from the ROM's growth rate and the stats the game's
      * way equal what the party keeps (the plain nature, IVs and EVs where the box puts them). */
     @Test fun soulGoldStatsMatchTheParty() {

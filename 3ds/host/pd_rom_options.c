@@ -164,3 +164,79 @@ int pd_instant_text_find(const uint8_t* rom, size_t size, struct pd_rom_write* o
     }
     return 0;
 }
+
+// --- LOW HP BEEP / FIELD POISON ---
+
+// The `bl` at [at] as a target, or -1 when the two halfwords there aren't one.
+static long quiet_bl_target(const uint8_t* rom, size_t size, size_t at) {
+    if (at + 4 > size) return -1;
+    unsigned h1 = u16(rom, at), h2 = u16(rom, at + 2);
+    if ((h1 & 0xF800) != 0xF000 || (h2 & 0xF800) != 0xF800) return -1;
+    int hi = (int) (h1 & 0x7FF);
+    if (hi & 0x400) hi -= 0x800;
+    return (long) at + 4 + ((long) hi << 12) + ((long) (h2 & 0x7FF) << 1);
+}
+
+int pd_low_hp_beep_find(const uint8_t* rom, size_t size, struct pd_rom_write* out) {
+    static const unsigned LOW_HEALTH_SE[] = {83, 90};
+    static const uint8_t NOP2[4] = {0xC0, 0x46, 0xC0, 0x46};
+    enum { MAX_SITES = 256 };
+    for (size_t se = 0; se < sizeof LOW_HEALTH_SE / sizeof *LOW_HEALTH_SE; se++) {
+        long target[MAX_SITES], site[MAX_SITES];
+        int count[MAX_SITES], n = 0;
+        for (size_t i = 0; i + 6 <= size; i += 2) {
+            if (u16(rom, i) != (0x2000u | LOW_HEALTH_SE[se])) continue;
+            long t = quiet_bl_target(rom, size, i + 2);
+            if (t < 0) continue;
+            int k = 0;
+            while (k < n && target[k] != t) k++;
+            if (k == n) {
+                if (n == MAX_SITES) return 0;
+                target[n] = t;
+                site[n] = (long) i + 2;
+                count[n++] = 1;
+            } else
+                count[k]++;
+        }
+        int most = 0, lone = -1, lones = 0;
+        for (int i = 0; i < n; i++) {
+            if (count[i] > most) most = count[i];
+            if (count[i] == 1) lone = i, lones++;
+        }
+        if (most < 4 || lones != 1) continue;
+        struct pd_rom_write* w = &out[0];
+        memset(w, 0, sizeof(*w));
+        w->addr = ROM_BASE + (uint32_t) site[lone];
+        w->len = 4;
+        memcpy(w->expect, rom + site[lone], 4);
+        memcpy(w->value, NOP2, 4);
+        return 1;
+    }
+    return 0;
+}
+
+int pd_field_poison_find(const uint8_t* rom, size_t size, struct pd_rom_write* out) {
+    static const uint8_t NO_POISON[4] = {0x00, 0x20, 0xC0, 0x46};
+    long at = -1;
+    for (size_t i = 0; i + 0x50 <= size; i += 2) {
+        if (u16(rom, i) != 0x7DC0 || u16(rom, i + 2) != 0x2809 || (u16(rom, i + 4) & 0xFF00) != 0xD000) continue;
+        for (size_t o = i + 6; o + 14 <= i + 0x50; o += 2) {
+            if (quiet_bl_target(rom, size, o) < 0) continue;
+            if (u16(rom, o + 4) != 0x2801 || (u16(rom, o + 6) & 0xFF00) != 0xD000 ||
+                u16(rom, o + 8) != 0x2801 || (u16(rom, o + 10) & 0xFF00) != 0xDD00 ||
+                u16(rom, o + 12) != 0x2802)
+                continue;
+            if (at >= 0) return 0;
+            at = (long) o;
+            break;
+        }
+    }
+    if (at < 0) return 0;
+    struct pd_rom_write* w = &out[0];
+    memset(w, 0, sizeof(*w));
+    w->addr = ROM_BASE + (uint32_t) at;
+    w->len = 4;
+    memcpy(w->expect, rom + at, 4);
+    memcpy(w->value, NO_POISON, 4);
+    return 1;
+}

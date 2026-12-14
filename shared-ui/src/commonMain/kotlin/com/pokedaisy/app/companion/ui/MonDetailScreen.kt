@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
+import com.pokedaisy.app.companion.data.isN3ds
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_FEMALE
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_MALE
 import com.pokedaisy.app.companion.data.MonStats
@@ -111,6 +112,8 @@ fun MonDetailScreen(
     learn: LearnContext? = null,
     /** Open on the LEARN page with this option (a move id) picked (screenshot tests). */
     initialLearnPick: Int? = null,
+    /** Open on this move's page (screenshot tests, which can't tap). */
+    initialMove: Int? = null,
     /** TAKE (a held item back to the bag); null or a game without it = no button. */
     itemUse: com.pokedaisy.app.companion.ItemUse? = null,
     /** Open with TAKE's question up (screenshot tests). */
@@ -145,7 +148,9 @@ fun MonDetailScreen(
     var showLearn by remember { mutableStateOf(initialLearnPick != null) }
     // The picked CAN LEARN option, by move id (0 = none); kept while cycling through the party.
     var learnPick by remember { mutableStateOf(initialLearnPick ?: 0) }
-    val canLearn = learn != null && com.pokedaisy.app.companion.data.MoveLearning.available(learn.tables, learn.guide)
+    // A 3DS game: its own list from the cart (XyLearnSection), the shared tables aren't filled for it.
+    val xyLearn = com.pokedaisy.app.companion.data.activeGame.isN3ds && XyDexNow.detail != null
+    val canLearn = xyLearn || learn != null && com.pokedaisy.app.companion.data.MoveLearning.available(learn.tables, learn.guide)
     // SWITCH: the party takes the summary's place and the Pokémon tapped there trades places with this one, as in the game's
     // party menu (the column beside the summary only steps through the Pokémon).
     val reorders = itemUse?.takeIf { partyOrder && it.canReorderParty() && party.size > 1 }
@@ -178,7 +183,7 @@ fun MonDetailScreen(
     val evoTarget = party.getOrNull(index)?.takeIf { !it.isEgg }?.let { tradeTargets[it.personality] }
     var evolveAsk by remember { mutableStateOf(initialEvolveAsk) }
     // A tapped move's own page (its slot, 0..3), in the summary's window; null = the summary.
-    var openMove by remember { mutableStateOf<Int?>(null) }
+    var openMove by remember { mutableStateOf(initialMove) }
     var evolveResult by remember { mutableStateOf<String?>(null) }
     // The POKéMON CENTER (PokemonCenter.kt): its list, then FORGET's moves and its question.
     val center = itemUse?.takeIf { partyOrder }?.center()
@@ -252,7 +257,11 @@ fun MonDetailScreen(
                     val moveOpen = openMove?.takeIf { !showLearn && mon.moves.getOrNull(it) != null }
                     if (moveOpen != null) MoveDetailPage(mon, moveOpen, { openMove = it }, m, small)
                     else Row(Modifier.fillMaxSize()) {
-                        if (showLearn && canLearn) {
+                        if (showLearn && xyLearn) {
+                            MovesSection(mon, m, small, Modifier.weight(0.5f).fillMaxHeight().padding(end = gap), forget = 0)
+                            Separator(m, Modifier.fillMaxHeight(), vertical = true)
+                            XyLearnSection(mon.species, mon.level, mon.moves.map { it.name }, m, small, Modifier.weight(0.5f).fillMaxHeight().padding(start = gap))
+                        } else if (showLearn && canLearn) {
                             val options = rememberLearnOptions(learn!!, mon)
                             val pick = options?.firstOrNull { it.move == learnPick }
                             val forget = pick?.advice?.forget?.takeIf { learn.showHints } ?: 0
@@ -270,13 +279,14 @@ fun MonDetailScreen(
                                 }
                             }
                             val u = m.u
+                            val dexNumber = rememberDexNumber(mon, dexTables)
                             if (cells != null) {
                                 // A menu style: INFO and the moves / STATS each a block under a heading, where there's room.
                                 HeadedBlock(tr("INFO"), small, Modifier.weight(0.5f).fillMaxHeight().padding(end = gap), minBody = u * SUMMARY_INFO_MIN) { headed ->
-                                    SummaryLeftColumn(mon, m, small, gap, Modifier.fillMaxWidth().weight(1f).headedBody(headed, u), held = held)
+                                    SummaryLeftColumn(mon, m, small, gap, Modifier.fillMaxWidth().weight(1f).headedBody(headed, u), held = held, dexNumber = dexNumber)
                                 }
                             } else {
-                                SummaryLeftColumn(mon, m, small, gap, Modifier.weight(0.5f).fillMaxHeight().padding(end = gap), held = held)
+                                SummaryLeftColumn(mon, m, small, gap, Modifier.weight(0.5f).fillMaxHeight().padding(end = gap), held = held, dexNumber = dexNumber)
                                 Separator(m, Modifier.fillMaxHeight(), vertical = true)
                             }
                             val side = Modifier.weight(0.5f).fillMaxHeight().padding(start = gap)
@@ -580,6 +590,23 @@ private fun individualAbility(mon: MonView, stats: MonStats, tables: PokedexTabl
     )
 }
 
+/** [mon]'s Pokédex number as the DEX tab counts it ("147"); null for an egg, or where the game's dex isn't known. */
+@Composable
+internal fun rememberDexNumber(mon: MonView?, tables: PokedexTables?): String? {
+    if (mon == null || mon.isEgg) return null
+    val number = when {
+        tables != null -> rememberLoaded(
+            tables, mon.species,
+            cached = { PokedexSource.nationalNow(tables, mon.species) },
+            load = { PokedexSource.nationalOf(tables, mon.species) },
+        )
+        // A 3DS game's species are the National Pokédex's numbers.
+        com.pokedaisy.app.companion.data.activeGame.isN3ds -> mon.species
+        else -> null
+    }
+    return number?.takeIf { it > 0 }?.toString()?.padStart(3, '0')
+}
+
 /** The party as a column of slots on the right, like battle INFO's foe team: the one shown framed in red, a tap on
  * another shows it. As big as the height allows (up to [SummaryButtonSize]). A PC box's (BOXES) shows six of its Pokémon at
  * a time, the one on show among them. */
@@ -754,6 +781,7 @@ private fun SummaryLeftColumn(
     mon: MonView, m: GbaTextMetrics, small: GbaTextMetrics, gap: Dp, modifier: Modifier,
     /** The held item's line (TAKE), under the info; null = none. */
     held: (@Composable () -> Unit)? = null,
+    dexNumber: String? = null,
 ) {
     val sections = listOf(mon.weaknesses, mon.resistances, mon.immunities)
     androidx.compose.ui.layout.SubcomposeLayout(modifier) { c ->
@@ -761,7 +789,7 @@ private fun SummaryLeftColumn(
             val loose = c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
             val probe = subcompose("probe") {
                 Column(Modifier.fillMaxWidth()) {
-                    InfoSection(mon, m, small, Modifier.fillMaxWidth())
+                    InfoSection(mon, m, small, Modifier.fillMaxWidth(), dexNumber = dexNumber)
                     held?.invoke()
                     Separator(m, Modifier.fillMaxWidth().padding(vertical = gap))
                     MatchupColumn(
@@ -774,7 +802,7 @@ private fun SummaryLeftColumn(
         }
         val shown = subcompose(if (fits) "full" else "compact") {
             Column(Modifier.fillMaxSize()) {
-                InfoSection(mon, m, small, Modifier.fillMaxWidth(), typesBesideIcon = !fits)
+                InfoSection(mon, m, small, Modifier.fillMaxWidth(), typesBesideIcon = !fits, dexNumber = dexNumber)
                 held?.invoke()
                 Separator(m, Modifier.fillMaxWidth().padding(vertical = gap))
                 MatchupSection(mon, small, Modifier.fillMaxWidth().weight(1f))
@@ -784,21 +812,23 @@ private fun SummaryLeftColumn(
     }
 }
 
-/** Name + gender, icon, level, types, status, HP - the summary's top-left block. [typesBesideIcon]:
+/** Name + gender, the Pokédex number at the top right, icon, level, types, status, HP - the summary's top-left block. [typesBesideIcon]:
  * the types under the level, next to the icon, instead of a row of their own (a short screen). */
 @Composable
-internal fun InfoSection(mon: MonView, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier = Modifier, typesBesideIcon: Boolean = false) {
+internal fun InfoSection(mon: MonView, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier = Modifier, typesBesideIcon: Boolean = false, dexNumber: String? = null) {
     val u = m.u
     Box(modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(u * 3)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                GbaText(mon.shownName, optionLook.label, optionLook.labelShadow, m, modifier = Modifier.weight(1f, fill = false))
-                GenderMark(mon.genderSymbol, m, Modifier.padding(start = u * 3))
-                if (mon.shiny) ShinySparkle(m, Modifier.padding(start = u * 3))
-                // A nickname of the player's own: the species after it, like the game's summary.
-                if (mon.renamed) GbaText("/" + mon.name, optionLook.label, optionLook.labelShadow, small, Modifier.padding(start = u * 3))
-                // An egg: the hatch species after "EGG", in the same place.
-                mon.eggHatchName?.let { GbaText("/" + it, optionLook.label, optionLook.labelShadow, small, Modifier.padding(start = u * 3)) }
+            NameLine(dexNumber, small, u * 3) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    GbaText(mon.shownName, optionLook.label, optionLook.labelShadow, m, modifier = Modifier.weight(1f, fill = false))
+                    GenderMark(mon.genderSymbol, m, Modifier.padding(start = u * 3))
+                    if (mon.shiny) ShinySparkle(m, Modifier.padding(start = u * 3))
+                    // A nickname of the player's own: the species after it, like the game's summary.
+                    if (mon.renamed) GbaText("/" + mon.name, optionLook.label, optionLook.labelShadow, small, Modifier.padding(start = u * 3))
+                    // An egg: the hatch species after "EGG", in the same place.
+                    mon.eggHatchName?.let { GbaText("/" + it, optionLook.label, optionLook.labelShadow, small, Modifier.padding(start = u * 3)) }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // The 32px icon at a whole multiple of the frame's GBA pixel, so it stays crisp.
@@ -831,6 +861,26 @@ internal fun InfoSection(mon: MonView, m: GbaTextMetrics, small: GbaTextMetrics,
                     )
                 }
             }
+        }
+    }
+}
+
+/** The summary's [name] row with the Pokédex number small at its right end. Where a long name (a nickname and its species)
+ * leaves no room, the number sits in the free corner [below] it, beside the level: the name is never cut for it. */
+@Composable
+private fun NameLine(dexNumber: String?, small: GbaTextMetrics, below: Dp, name: @Composable () -> Unit) {
+    if (dexNumber == null) return name()
+    androidx.compose.ui.layout.Layout(content = {
+        Box { name() }
+        GbaText("#$dexNumber", optionLook.label, optionLook.labelShadow, small)
+    }) { (nameBox, number), c ->
+        val n = number.measure(c.copy(minWidth = 0, minHeight = 0))
+        val gap = below.roundToPx()
+        val fits = nameBox.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) + gap + n.width <= c.maxWidth
+        val row = nameBox.measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = if (fits) c.maxWidth - gap - n.width else c.maxWidth))
+        layout(c.maxWidth, row.height) {
+            row.place(0, 0)
+            n.place(c.maxWidth - n.width, if (fits) (row.height - n.height) / 2 else row.height + gap)
         }
     }
 }

@@ -33,6 +33,7 @@ import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.OptionButton
 import com.pokedaisy.app.companion.ui.rememberGbaTextMetrics
 import java.nio.ByteBuffer
+import java.nio.LongBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -47,31 +48,52 @@ object NdsBottomFrame {
 
     private val lock = Any()
     private val pixels: ByteBuffer = ByteBuffer.allocateDirect(W * H * 4)
+    private val pixelWords: LongBuffer = pixels.duplicate().asLongBuffer()
     /** The core's bottom-screen buffer while a DS core runs ([bind] / [unbind]). */
     private var source: ByteBuffer? = null
+    private var sourceWords: LongBuffer? = null
+    /** The frame in [pixels] is the one the views last drew (or were told to draw): set again only by a frame that differs. */
+    private var fresh = false
     private val views = CopyOnWriteArrayList<NdsTouchScreenView>()
 
     /** Emu thread, once the DS core is up. */
-    fun bind(buffer: ByteBuffer?) = synchronized(lock) { source = buffer; held = false }
+    fun bind(buffer: ByteBuffer?) = synchronized(lock) {
+        source = buffer
+        sourceWords = buffer?.duplicate()?.asLongBuffer()
+        fresh = false
+        held = false
+    }
 
     /** Emu thread, before the core frees its buffer. */
-    fun unbind() = synchronized(lock) { source = null; held = false }
+    fun unbind() = synchronized(lock) { source = null; sourceWords = null; fresh = false; held = false }
 
     /** DS LAYOUT's transition hold (EmulatorEngine.dsHold): the last frame stays, new ones aren't taken, and taps don't
      * reach the game (it's behind the held picture). Emu thread. */
     @Volatile var held = false
 
-    /** Emu thread, after each frame the screen shows. */
+    /** Emu thread, after each frame the screen shows. A frame like the last one changes nothing: no copy, no redraw (the
+     * touch screen is still most of the time, and redrawing it every frame kept the UI thread and the RenderThread busy, a
+     * quarter of a core on a Galaxy S9). */
     fun publish() {
         if (held) return
         synchronized(lock) {
             val src = source ?: return
+            if (fresh && sameAsShown()) return
+            fresh = true
             src.rewind()
             pixels.clear()
             pixels.put(src)
             blank = isOneColour()
         }
         for (v in views) v.postInvalidateOnAnimation()
+    }
+
+    // ~24,600 words: a few hundredths of a millisecond, against a copy, an upload and a draw on two threads.
+    private fun sameAsShown(): Boolean {
+        val a = sourceWords ?: return false
+        val b = pixelWords
+        for (i in 0 until b.capacity()) if (a.get(i) != b.get(i)) return false
+        return true
     }
 
     /** The last frame is one colour (a fade, an evolution's blank touch screen): nothing there to touch. */

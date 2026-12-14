@@ -30,6 +30,7 @@ enum {
     HIT_SHOULDER_L = 114,  // the L / R keys at the tab bar's ends while the buttons are the companion's
     HIT_SHOULDER_R = 115,
     HIT_MORE = 130,        // the tab bar's MORE chip
+    HIT_HOME = 131,        // the tab bar's HOME chip, at its far left
     HIT_MORE_TAB_BAR = 112, // MORE's TAB BAR button
     HIT_SLOT = 200,        // + party slot
     HIT_SUMMARY_MON = 210, // + party slot: the summary's column
@@ -38,6 +39,7 @@ enum {
     HIT_SUMMARY_STATS = 301,
     HIT_SUMMARY_INFO = 302,
     HIT_SUMMARY_LEARN = 303,
+    HIT_SUMMARY_MOVE = 304, // + move slot: open the move detail
     HIT_BAG_TAB = 400,     // + the bag's pocket tab (ALL first)
     HIT_BAG_LIST = 410,
     HIT_SETTINGS_LIST = 411, // the SETTINGS list (a drag scrolls it)
@@ -47,7 +49,9 @@ enum {
     HIT_ITEM_SLOT = 480,   // + party slot
     HIT_ITEM_MOVE = 486,   // + move
     HIT_SETTING = 600,     // + enum setting_row
-    HIT_OPTION = 700,      // + pick-list option
+    // + a pick-list option or an option-page row. Its own range, past every other id: the DS companion's SETTINGS has
+    // more than a hundred rows (and the host's), which from 700 ran into YES / NO / the scrim and the map.
+    HIT_OPTION = 50000,
     HIT_BAG_SORT = 6090,
     HIT_BOX_SLOT = 6100,   // + slot
     HIT_BOX_PREV = 6140,
@@ -79,6 +83,9 @@ enum {
     HIT_NUZ_LIST = 40990,  // its list (a drag scrolls it)
     HIT_NUZ_PICK = 40991,  // + 0..2: CAUGHT / MISSED / NOT USED
     HIT_NUZ_ON = 40995,    // the TURN ON button
+    HIT_ACH_ROW = 41000,   // + a filtered ACHIEVEMENTS row
+    HIT_ACH_LIST = 41090,  // its list (a drag scrolls it)
+    HIT_ACH_FILTER = 41091, // the ALL / LOCKED / UNLOCKED filter
     HIT_DEX_TOGGLE = 1900,
     HIT_DEX_PREV = 1901,
     HIT_DEX_NEXT = 1902,
@@ -115,6 +122,9 @@ enum {
     HIT_CARD = 3101,
     HIT_SETTINGS_GROUP = 3110, // + SETTINGS' group tab (the rail)
     HIT_FOE_DETAILS = 3120,    // INFO's expand / shrink
+    HIT_HOME_MAP = 3160,       // HOME's map card
+    HIT_HOME_TRAINER = 3161,   // HOME's trainer card
+    HIT_HOME_SHORTCUT = 3170,  // + a HOME shortcut's tab
 };
 
 enum setting_row {
@@ -125,6 +135,10 @@ enum setting_row {
     SETTING_LEAVE,
     SETTING_ASPECT,    // hosts with hasExpand
     SETTING_AUTO_ZOOM,
+    SETTING_AUTO_ZOOM_TEXT,   // hosts with hasZoomScenes: AUTO ZOOM IN's per-screen choices
+    SETTING_AUTO_ZOOM_MENU,
+    SETTING_AUTO_ZOOM_BATTLE,
+    SETTING_AUTO_ZOOM_OTHER,
     SETTING_TAB_BAR,   // opens its page
     SETTING_HUD,       // hosts with hasHud: opens its page
     SETTING_FILTER, // optional host LCD display mask
@@ -151,6 +165,9 @@ enum setting_row {
     SETTING_BATTLE_STYLE,
     SETTING_BATTLE_INFO,
     SETTING_BATTLE_VIEW,
+    SETTING_FOE_IVS,
+    SETTING_RA_POPUPS,
+    SETTING_RA_PROGRESS,
     SETTING_FLY_STYLE,
     SETTING_FLIGHT_AREA,
     SETTING_FLY_ON,
@@ -159,9 +176,29 @@ enum setting_row {
     SETTING_VIEW,       // VIEW: SCREEN and ASPECT as one pick-list (the full SETTINGS)
     SETTING_REUSABLE_TMS,
     SETTING_INSTANT_TEXT,
+    SETTING_AUTO_REFILL,
+    SETTING_LOW_HP_BEEP,
+    SETTING_FIELD_POISON,
+    SETTING_SHINY_ALERT,
+    SETTING_NO_HMS,
+    SETTING_EXP_SHARE,
+    SETTING_LEVEL_CAP,
+    SETTING_SHINY_ODDS,
+    SETTING_BOSS_RETRY,
+    SETTING_HEAL_PARTY,
+    SETTING_RUNNING_SHOES,
+    SETTING_HIDE_BATTLE_MENU,
+    SETTING_LAST_BALL,
+    SETTING_TURBO_A,
+    SETTING_TURBO_B,
     SETTING_TRADE_EVOS,
     SETTING_NUZLOCKE,
     SETTING_LANGUAGE,   // LANGUAGE: a pick-list, AUTO first
+    SETTING_RESUME,     // RESUME GAMES: ON / OFF (the host's own resume state)
+    SETTING_TIPS,       // TIPS: ON / OFF (the host's own tips)
+    SETTING_DISCORD,    // opens Discord
+    SETTING_BUG_REPORT, // opens the feedback page
+    SETTING_HELP,       // opens the manual
     SETTING_FONT_TYPE,  // hosts with hasFontType: PIXEL SMALL / PIXEL
     // ZOOM must stay out of SETTING_SCENE's block: its rows are SETTING_SCENE + i, so a setting sat inside it read
     // as a scene row (ZOOM's tap opened a scene's pick-list instead and the step never changed).
@@ -225,6 +262,10 @@ void ui_settings_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game
                      const struct pd_host_info* host);
 void ui_map_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
                 const struct pd_host_info* host);
+// HOME's map card: the game's region map around the player in x, y, w, h (no frame, label or hits).
+void ui_map_thumb(struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, int x, int y, int w, int h);
+void ui_home_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
+                 const struct pd_host_info* host);
 void ui_guide_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s);
 void ui_dex_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s);
 void ui_states_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_host_info* host);
@@ -250,6 +291,8 @@ void ui_guide_notice(struct pd_ui* ui, struct pd_canvas* c);
 void ui_dex_pick_overlay(struct pd_ui* ui, struct pd_canvas* c);
 // NUZLOCKE (pd_ui_nuzlocke.c): the tab, its pick / confirm, a tap on them.
 void ui_nuzlocke_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_host_info* host);
+void ui_achievements_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_host_info* host);
+bool ui_achievements_act(struct pd_ui* ui, int id);
 void ui_nuzlocke_overlay(struct pd_ui* ui, struct pd_canvas* c);
 bool ui_nuzlocke_act(struct pd_ui* ui, int id);
 

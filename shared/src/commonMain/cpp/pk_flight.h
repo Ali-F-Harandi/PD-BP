@@ -75,7 +75,19 @@ enum {
     PK_FLIGHT_NO_FLY,            // 2 words: up to 4 maps (group << 8 | num, 0xFFFF none) the flight never crosses into -
                                  // stand-ins only ever seen from outside (FireRed's SaffronCity_Connection: scrambled tiles)
     PK_FLIGHT_LAND_OK = PK_FLIGHT_NO_FLY + 2,   // 8 words: a bit per metatile behavior a player may land on
-    PK_FLIGHT_WORDS = PK_FLIGHT_LAND_OK + 8
+    // Water: taking off while surfing and landing on water to surf on, the game's own way in and out (0 = neither: B
+    // finds the nearest ground, and a surfing player can't take off). Left 0 by a host whose ROM's code didn't check out.
+    PK_FLIGHT_SET_TRANSITION = PK_FLIGHT_LAND_OK + 8,   // SetPlayerAvatarTransitionFlags(flags): ON_FOOT 1 (its sprite back),
+                                 // SURFING 8 (the surfing sprite, FLDEFF_SURF_BLOB under it, fieldEffectSpriteId = the blob)
+    PK_FLIGHT_FLAG_GET,          // FlagGet(flag)
+    PK_FLIGHT_SURF_BADGE,        // FLAG_BADGE05_GET: Surf's badge, as the A press on water asks
+    PK_FLIGHT_PARTY_HAS_SURF,    // PartyHasMonWithSurf() (NO HMS NEEDED's patch answers it too)
+    PK_FLIGHT_MUSIC_CHANGE_TO,   // Overworld_ChangeMusicTo(song): MUS_SURF, faded in, as Surf's field effect does
+    PK_FLIGHT_MUSIC_DEFAULT,     // Overworld_ChangeMusicToDefault(): the map's own, as getting off the water does
+    PK_FLIGHT_MUSIC_CAN_OVERRIDE,// FireRed's Overworld_MusicCanOverrideMapMusic(song) (Victory Road keeps its music), or 0
+    PK_FLIGHT_MUS_SURF,          // MUS_SURF
+    PK_FLIGHT_WATER_OK,          // 8 words: a bit per metatile behavior to land on and surf (still water: no currents, falls)
+    PK_FLIGHT_WORDS = PK_FLIGHT_WATER_OK + 8
 };
 
 enum {
@@ -91,7 +103,7 @@ enum {
 #define PK_FLIGHT_NOT_CONFIGURED -1
 #define PK_FLIGHT_BUSY -2          // already flying (or landing)
 #define PK_FLIGHT_NOT_NOW -3       // not the free field: a script, a menu, a fade, a battle
-#define PK_FLIGHT_NOT_ON_FOOT -4   // surfing (or anything but on foot / a bike)
+#define PK_FLIGHT_NOT_ON_FOOT -4   // underwater, or surfing where the game has no water words (anything but on foot / a bike)
 
 /** How the game's functions are called (the app's pk_call; mgba_dump's own): 1 when it returned, r0 in *r0. */
 typedef int (*pk_flight_call_fn)(struct mCore* core, uint32_t fn, const uint32_t args[4], uint32_t* r0);
@@ -108,7 +120,8 @@ int pk_flight_area_turned(void);
 /** Takes off on the next frames (the gates the game would check for FLY are the caller's: badge, a Pokemon with
  * Fly, outdoors). Emu thread, between frames. */
 int pk_flight_take_off(struct mCore* core);
-/** Lands as soon as it can: the nearest tile a player can stand on, flown to first. */
+/** Lands as soon as it can: straight down where a player can stand (or surf, with the water words, Surf's badge and a
+ * Pokemon that knows it), else the nearest such tile, flown to first. */
 void pk_flight_land(void);
 /** Flies the route (directions 1 down, 2 up, 3 left, 4 right) at the faster speed, then lands - the scenic FLY. The
  * flight must be up (or taking off). Returns 0, or PK_FLIGHT_NOT_NOW when there's no flight to give it to. */

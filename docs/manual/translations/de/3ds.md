@@ -36,7 +36,7 @@ PokeDaisy läuft auch auf dem Nintendo 3DS, als Homebrew-App: Dein Spiel läuft 
 ## Schritt 3: Spiele und Speicherdateien hinzufügen
 
 1. Lege ganz oben auf der Karte einen Ordner `pokedaisy` an und darin einen Ordner `roms`: `sdmc:/pokedaisy/roms/`. (PokeDaisy legt beide beim ersten Start selbst an, falls du es lieber erst einmal startest.)
-2. Kopiere deine Spiele nach `roms`. Lege sie direkt in den Ordner, nicht in eigene Unterordner, und entpacke sie vorher: PokeDaisy liest auf dem 3DS nur lose Dateien mit der Endung `.gba`, `.gb` und `.gbc`.
+2. Kopiere deine Spiele nach `roms`. Lege sie direkt in den Ordner, nicht in eigene Unterordner, und entpacke sie vorher: PokeDaisy liest auf dem 3DS nur lose Dateien mit der Endung `.gba`, `.gb` und `.gbc`. DS-Spiele kommen woanders hin: siehe den Abschnitt zu DS-Spielen weiter unten.
 3. Du bringst eine Speicherdatei aus einem anderen Emulator mit? Lege sie in `roms` neben ihr Spiel, mit demselben Namen und `.sav` am Ende: `Pokemon Emerald.gba` liest `Pokemon Emerald.sav`. Eine RetroArch-Speicherdatei endet auf `.srm`: Benenne sie in `.sav` um. Behalte zur Sicherheit auch eine Kopie auf deinem Computer.
 
 Ohne Speicherdatei beginnt das Spiel von vorn, und PokeDaisy legt seine `.sav` im selben Ordner an, sobald du im Spiel zum ersten Mal speicherst.
@@ -67,7 +67,7 @@ Zeigt die Bibliothek **No games yet**, prüfe, ob deine Spiele direkt in `sdmc:/
 | Taste | Was sie tut |
 | --- | --- |
 | **A** | Das Spiel unter dem Cursor spielen |
-| **L** / **R** | Die Ansichten der Bibliothek wechseln: `ALL`, `RECENT`, `GBA`, `GB`, `HACKS` |
+| **L** / **R** | Die Ansichten der Bibliothek wechseln: `ALL`, `RECENT`, `GBA`, `GB`, `HACKS`, `DS` |
 | **SELECT** | Die nächste Seite: Spiele, `SAVE EDITOR`, `TRADE SAVES`, `SETTINGS` |
 | **START** | PokeDaisy schließen und zum Homebrew Launcher zurückkehren |
 
@@ -90,7 +90,26 @@ Die Menüs gibt es auf Englisch, Französisch, Deutsch, Italienisch, Spanisch un
 
 ## Welche Spiele laufen
 
-Jedes Game-Boy-, Game-Boy-Color- oder Game-Boy-Advance-Spiel läuft. Der Assistent liest die Spiele, die PokeDaisy auf Android kennt: FireRed, LeafGreen, Ruby, Sapphire und Emerald, Red, Blue, Yellow, Gold, Silver und Crystal sowie viele ROM-Hacks ([Unterstützte Spiele](supported-games.md) hat die Liste). DS-Spiele laufen in der 3DS-Version nicht.
+Jedes Game-Boy-, Game-Boy-Color- oder Game-Boy-Advance-Spiel läuft. Der Assistent liest die Spiele, die PokeDaisy auf Android kennt: FireRed, LeafGreen, Ruby, Sapphire und Emerald, Red, Blue, Yellow, Gold, Silver und Crystal sowie viele ROM-Hacks ([Unterstützte Spiele](supported-games.md) hat die Liste). DS-Spiele laufen nicht in PokeDaisy selbst, aber einige erscheinen in der Bibliothek und starten über eine andere App: siehe den Abschnitt zu DS-Spielen weiter unten.
+
+## DS-Spiele
+
+Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 und White 2 erscheinen in der Bibliothek unter `DS`, mit einer eigenen Seite. Die Seite liest Spiele auf Englisch, Französisch, Deutsch, Italienisch und Spanisch; ein japanisches oder koreanisches Spiel erscheint auch und `PLAY` startet es, aber seine Seite kann den Spielstand nicht lesen. PokeDaisy führt DS-Spiele nicht selbst aus: `PLAY` übergibt das Spiel an TWiLight Menu++, das schon auf deinem 3DS installiert sein muss, und das Spiel startet sofort, ohne Menü dazwischen.
+
+1. Installiere TWiLight Menu++, falls noch nicht geschehen. [Die Anleitung dazu](https://wiki.ds-homebrew.com/twilightmenu/) deckt jede Konsole ab.
+2. Kopiere die `.nds`-Datei des Spiels nach `sdmc:/roms/nds/`, den Ordner, in dem TWiLight Menu++ sucht. Sie erscheint beim nächsten Öffnen in der Bibliothek von PokeDaisy.
+3. Wähle das Spiel aus und drücke **A**. Die Seite öffnet sich mit vier Tabs (**SELECT** oder die Tabs des Touchscreens wechseln sie):
+
+| Tab | Was er zeigt |
+| --- | --- |
+| `PLAY` | Das Spiel, dein Trainer und ein `PLAY`-Knopf, der es in TWiLight Menu++ startet |
+| `PARTY` | Dein Team: Symbole, Level, Gesundheit, getragene Items. **A** öffnet die Attacken eines Pokémon |
+| `TRAINER` | Dein Name, deine ID, dein Geld, deine Spielzeit und deine Orden |
+| `BOXES` | Alle PC-Boxen. **L** und **R** wechseln die Box, **A** öffnet ein Pokémon |
+
+Die Seite liest den Spielstand so, wie er beim letzten Speichern im Spiel war, ein seitdem gefangenes Pokémon fehlt also, bis du speicherst. Es ist der Spielstand, den TWiLight Menu++ führt: eine `.sav` mit dem Namen des Spiels, in einem Ordner `saves` neben dem Spiel (oder direkt daneben). PokeDaisy liest ihn nur und ändert ihn nie. Namen, Attacken, Items und Symbole stammen aus deiner eigenen Spieldatei, und das Level eines Pokémon in einer Box wird aus seiner Erfahrung berechnet.
+
+Gibt es noch keinen Spielstand, sagt die Seite das, und `PLAY` startet das Spiel trotzdem. Damit das Spiel startet, stellt PokeDaisy TWiLight Menu++ so ein, dass es dieses Spiel von selbst startet, und stellt jede geänderte Einstellung beim nächsten Öffnen von PokeDaisy wieder her. Vor der ersten Änderung behält es eine Kopie der Einstellungen von TWiLight Menu++, wie sie waren: `settings.ini.pokedaisy-backup` in `sdmc:/_nds/TWiLightMenu/`. Startet das Spiel nicht, nennt der obere Bildschirm den Grund, meistens, dass TWiLight Menu++ nicht installiert ist. Komm zu PokeDaisy so zurück, wie du es gestartet hast: über das HOME-Menü oder den Homebrew Launcher.
 
 ## Was wo auf der SD-Karte liegt
 
@@ -99,6 +118,8 @@ Jedes Game-Boy-, Game-Boy-Color- oder Game-Boy-Advance-Spiel läuft. Der Assiste
 | `sdmc:/3ds/pokedaisy.3dsx` | Die App |
 | `sdmc:/3ds/dspfirm.cdc` | Die Sound-Firmware (Schritt 4) |
 | `sdmc:/pokedaisy/roms/` | Deine Spiele und die `.sav` jedes Spiels daneben |
+| `sdmc:/roms/nds/` | Deine DS-Spiele (und ihre Spielstände in `saves`) für TWiLight Menu++ |
+| `sdmc:/_nds/TWiLightMenu/settings.ini.pokedaisy-backup` | Die Einstellungen von TWiLight Menu++, wie sie vor dem ersten DS-Spiel aus PokeDaisy waren |
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | Eine Kopie jeder Speicherdatei vor jedem Start, die neuesten 10 pro Spiel |
 | `sdmc:/pokedaisy/states/` | Spielstände |
 | `sdmc:/pokedaisy/cheats/` | Cheats, eine Datei pro Spiel |

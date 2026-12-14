@@ -1,6 +1,7 @@
 package com.pokedaisy.app.companion.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -29,6 +30,7 @@ class ReusableTmsTest {
         "Pokemon FireRed Rocket Edition.gba" to 3,
         "Pokemon Ultra Violet (v1.22).gba" to 3,
         "Pokemon Celia's Stupid Romhack (v1.1.4).gba" to 3,
+        "Pokemon Royal Sapphire (v1.7).gba" to 1,
         // One of FireRed's three left: none, it would still use TMs up elsewhere.
         "Pokemon Ash Gray (v4.5.3).gba" to 0,
         "Pokemon Ghost Grey (v1.0.4).gba" to 0,
@@ -87,5 +89,103 @@ class ReusableTmsTest {
         assertEquals(3, ReusableTms.expectedSites("BPRF"))
         assertEquals(1, ReusableTms.expectedSites("AXPJ"))
         assertEquals(0, ReusableTms.expectedSites("CGB0"))
+    }
+
+    /**
+     * The hacks on pokeemerald-expansion keep the rule as data ([ReusableTms.readNewer]): a byte in each TM's item
+     * record. Those whose TMs are used up get a site a TM (its byte -> the HMs'); those built with reusable TMs get none
+     * and say so. Played headless in Wishes of Tomorrow (2026-12-02: a TM taught with and without the bytes changed - it
+     * left the bag without, stayed and could be used again with; docs/ROM_FEATURES.md, note 15).
+     */
+    @Test
+    fun newerEngineHacks() {
+        // name -> a TM's byte and the HMs', or null = built with reusable TMs.
+        val cases = listOf(
+            "Pokemon Wishes of Tomorrow (v1.2.6).gba" to (0x10 to 0x11),
+            "Pokemon Homestead (v1.0.1).gba" to (0x10 to 0x11),
+            "Pokemon Heart and Soul (v2.0.6).gba" to (0x18 to 0x19),
+            "Pokemon Heart and Soul Legends (M9.16).gba" to (0x18 to 0x19),
+            "Pokemon Emerald Seaglass (v3.0).gba" to (0x00 to 0x01),
+            "Pokemon Lazarus (v2.0).gba" to null,
+            "Pokemon Emerald Imperium (v1.3.1).gba" to null,
+            "Pokemon Too Many Types 2 (v1.5.2).gba" to null,
+            "Pokemon Generation 3 Evolved (v1.0.26).gba" to null,
+            "Pokemon Ceruleum (v1.1.1).gba" to null,
+            "Pokemon Crestfall (v2.1.0).gba" to null,
+            "Pokemon SoulGold (v1.2.1).gba" to null,
+            "Pokemon Team Rocket Edition 2026 (v3.1) (Spanish).gba" to null,
+        )
+        for ((name, want) in cases) {
+            val rom = File(RETAIL_ROM_DIR + name).takeIf { it.isFile } ?: continue
+            val sites = ReusableTms.find(rom.toOkioPath())
+            assertEquals(name, want == null, ReusableTms.alreadyReusable(rom.toOkioPath()))
+            if (want == null) { assertEquals(name, 0, sites.size); continue }
+            assertEquals(name, 100, sites.size)
+            for (site in sites) {
+                assertEquals(name, listOf(want.first), site.expect.map { it.toInt() and 0xFF })
+                assertEquals(name, listOf(want.second), site.value.map { it.toInt() and 0xFF })
+                assertEquals(name, site.at, site.branch)
+                assertEquals(name, 0L, site.calls)
+            }
+            // One byte in each of a hundred records, a record apart.
+            assertEquals(name, 1, sites.zipWithNext { a, b -> b.at - a.at }.distinct().size)
+        }
+    }
+
+    /** A newer-engine ROM made by hand: pointer names, [tm] / [hm] as the TMs' and HMs' importance byte. */
+    private fun newerRom(tm: Int, hm: Int, version: Int = 15, tmWord: String = "TM", someTm: Int = tm): ByteArray {
+        val stride = 44
+        val count = 320
+        val items = 0x1000
+        val names = 0x8000
+        val rom = ByteArray(0x10000)
+        fun put32(at: Int, v: Long) { for (i in 0..3) rom[at + i] = (v shr (8 * i)).toByte() }
+        fun text(t: String) = t.map { c ->
+            when (c) { in 'A'..'Z' -> 0xBB + (c - 'A'); in 'a'..'z' -> 0xD5 + (c - 'a'); in '0'..'9' -> 0xA1 + (c - '0'); else -> 0 }.toByte()
+        }.toByteArray() + 0xFF.toByte()
+        "BPEE".encodeToByteArray().copyInto(rom, 0xAC)
+        "RHHEXP".encodeToByteArray().copyInto(rom, 0x200)
+        rom[0x206] = 1; rom[0x207] = version.toByte(); rom[0x208] = 2
+        rom[0x200 + 20] = (count and 0xFF).toByte(); rom[0x200 + 21] = (count shr 8).toByte()
+        put32(0x1C8, 0x08000000L + items)
+        var next = names
+        fun item(k: Int, name: String, use: Long, importance: Int) {
+            val at = items + k * stride
+            text(name).copyInto(rom, next)
+            put32(at + 8, use); put32(at + 0x14, 0x08000000L + next)
+            rom[at + 0x1E] = importance.toByte(); rom[at + 0x20] = 1
+            next += 16
+        }
+        for (k in 0 until count) item(k, "Thing", 0, 0)
+        listOf("Poke Ball", "Great Ball", "Ultra Ball", "Master Ball").forEachIndexed { i, n -> item(1 + i, n, 0x08000401L, 0x08) }
+        for (n in 1..50) item(100 + n, "$tmWord${n.toString().padStart(2, '0')}", 0x08000501L, if (n % 7 == 0) someTm else tm)
+        for (n in 1..8) item(200 + n, "HM0$n", if (n == 2) 0x08000601L else 0x08000501L, hm)
+        return rom
+    }
+
+    @Test
+    fun aNewerEngineRomByHand() {
+        // TMs used up: a site each, on the byte alone.
+        val used = ReusableTms.readNewer(LittleEndianBytes(newerRom(tm = 0x10, hm = 0x11)))
+        assertFalse(used.builtIn)
+        assertEquals((1..50).map { 0x08000000L + 0x1000 + (100 + it) * 44 + 0x1E }, used.sites.map { it.at })
+        assertTrue(used.sites.all { it.expect.single() == 0x10.toByte() && it.value.single() == 0x11.toByte() })
+        assertEquals(used.sites.map { it.at }, ReusableTms.find(LittleEndianBytes(newerRom(tm = 0x10, hm = 0x11))).map { it.at })
+        // Another language's word for them reads the same.
+        assertEquals(50, ReusableTms.readNewer(LittleEndianBytes(newerRom(tm = 0x10, hm = 0x11, tmWord = "MT"))).sites.size)
+        // Built with reusable TMs: nothing to change, and it says so.
+        val built = ReusableTms.readNewer(LittleEndianBytes(newerRom(tm = 0x11, hm = 0x11)))
+        assertTrue(built.builtIn && built.sites.isEmpty())
+        // Some TMs already stay: only the others are sites.
+        val mixed = ReusableTms.readNewer(LittleEndianBytes(newerRom(tm = 0x10, hm = 0x11, someTm = 0x11)))
+        assertEquals(43, mixed.sites.size)
+        // TMs that differ from the HMs by more than the bit, and an engine too old for the rule: left alone.
+        for (rom in listOf(newerRom(tm = 0x20, hm = 0x11), newerRom(tm = 0x10, hm = 0x12), newerRom(tm = 0x10, hm = 0x11, version = 5))) {
+            val none = ReusableTms.readNewer(LittleEndianBytes(rom))
+            assertTrue(none.sites.isEmpty() && !none.builtIn)
+        }
+        // No engine block: not looked at.
+        val plain = newerRom(tm = 0x10, hm = 0x11).also { "XXXXXX".encodeToByteArray().copyInto(it, 0x200) }
+        assertTrue(ReusableTms.find(LittleEndianBytes(plain)).isEmpty())
     }
 }

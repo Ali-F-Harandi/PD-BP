@@ -5,6 +5,7 @@ docs/plans/game-kits.md's).
     python3 scripts/kit_check.py <kit folder or .pdkit> [--rom <the game's ROM>]
     python3 scripts/kit_check.py --hash <ROM>           # what to put in [game] sha1 / crc32 / size / code
     python3 scripts/kit_check.py --place <ROM> 0x08...  # a [features] place: its { at, crc32 }
+    python3 scripts/kit_check.py --crcs <ROM> 0x08... 0x08...  # a [config.fieldItems] table's codeCrcs, in that order
 
 It reads the kit the way the app does: the same TOML (gen_gamedata.py's reader), every [config] field against
 gamedata/schema/, the names a field may give against the values the app has (KitConfigsGen.kt), the number ranges, the
@@ -40,15 +41,26 @@ KINDS = {"FIRERED", "EMERALD", "UNBOUND", "GAIA", "RADICAL_RED", "ODYSSEY", "HEA
          "WISHES", "DREAMSTONE", "MONOMYTH", "RHYTHM", "OOPS_ALL_EEVEES", "CERULEUM", "RECORDKEEPERS", "GEN3_EVOLVED",
          "HNS_LEGENDS"}
 OFFICIAL = [False]   # --official: one of PokeDaisy's own kits (kits/official/), signed by scripts/sign_kit.py
+BOUNDLESS_CODE = "IMWE"
+BOUNDLESS_BASES = ("v1.0", "v1.0.8", "v1.0.9", "v1.0.10", "v1.1.0")   # BoundlessBlack2.BUILDS (v1.0.10 from 1.7.1-beta.4, v1.1.0 from 1.7.1-beta.5)
+BOUNDLESS_FIELDS = {"arm9Crc": (0, 0xFFFFFFFF), "arm9Size": (0x80000, 0x200000), "chart": (0, 0x400000),
+                    "newSpecies": (0, 0x400000), "itemIconGaps": (0, 0x400000), "itemIconGapCount": (0, 540),
+                    "newMachines": (0, 0x400000), "itcmInArm9": (0, 0x400000), "ramShift": (0, 0x10000)}
+# KitBoundless.OPTIONAL (from 1.7.1-beta.5): the header's ARM9 offset (one of the two the native check knows) and the added machines' records.
+BOUNDLESS_OPTIONAL = {"arm9Offset": (0x1D0DA000, 0x1D176000), "machineCount": (1, 540), "machineStride": (4, 16)}
 LOGO = bytes([0x24, 0xFF, 0xAE, 0x51, 0x69, 0x9A, 0xA2, 0x21])
 
 
 class Problems:
     def __init__(self):
         self.list = []
+        self.notes = []
 
     def add(self, where, what):
         self.list.append(f"{where}: {what}")
+
+    def note(self, where, what):   # worth a look, but the app would take it
+        self.notes.append(f"{where}: {what}")
 
 
 # --- the ROM ---
@@ -57,12 +69,21 @@ def is_nds(data):
     return len(data) >= 0x200 and data[0xC0:0xC0 + 8] == bytes([0x24, 0xFF, 0xAE, 0x51, 0x69, 0x9A, 0xA2, 0x21])
 
 
+def arm9_facts(data):
+    """A DS cart's stored ARM9 (the header's offset 0x20, size 0x2C) as (size, CRC32): what a [boundless] build is told by."""
+    off, size = struct.unpack_from("<I", data, 0x20)[0], struct.unpack_from("<I", data, 0x2C)[0]
+    if off + size > len(data):
+        return None
+    return size, zlib.crc32(data[off:off + size]) & 0xFFFFFFFF, off
+
+
 def rom_facts(path):
     data = open(path, "rb").read()
     if is_nds(data):
         return {"ds": True, "crc32": f"{zlib.crc32(data) & 0xFFFFFFFF:08x}", "size": len(data),
                 "code": data[0xC:0x10].decode("ascii", "replace"), "revision": data[0x1E],
-                "title": data[0:12].decode("ascii", "replace").rstrip("\0"), "sha1": hashlib.sha1(data).hexdigest(), "game_sha1": None}
+                "title": data[0:12].decode("ascii", "replace").rstrip("\0"), "sha1": hashlib.sha1(data).hexdigest(), "game_sha1": None,
+                "arm9": arm9_facts(data)}
     masked = bytearray(data)
     masked[0xC4:0xCA] = b"\0" * min(6, max(0, len(data) - 0xC4))
     plain = hashlib.sha1(data).hexdigest()
@@ -83,6 +104,12 @@ def print_hash(path):
         print(f"revision = {f['revision']}")
         print(f"crc32 = '{f['crc32']}'")
         print(f"size = {f['size']}")
+        if f["code"] == BOUNDLESS_CODE and f["arm9"]:
+            print("[boundless]   # its ARM9; the table offsets are the build's own (docs/game-kits/README.md)")
+            print(f"arm9Size = 0x{f['arm9'][0]:X}")
+            print(f"arm9Crc = 0x{f['arm9'][1]:08X}")
+            if f["arm9"][2] != BOUNDLESS_OPTIONAL["arm9Offset"][0]:
+                print(f"arm9Offset = 0x{f['arm9'][2]:X}   # (from 1.7.1-beta.5)")
         return
     print(f"title {f['title']!r}, code {f['code']}, revision {f['revision']}")
     sha1s = [f["sha1"]] + ([f["game_sha1"]] if f["game_sha1"] != f["sha1"] else [])
@@ -277,10 +304,18 @@ def check_toml(text, p, rom):
             p.add("game.size", f"the ROM is {f['size']} bytes")
         if "code" in game and game["code"][0] != f["code"]:
             p.add("game.code", f"the ROM's is {f['code']}")
+    def names_rom(t):   # the ROM --rom gave is the one [game] / this build names (its CRCs are checked on it alone)
+        if not rom:
+            return False
+        f = rom_facts(rom)
+        lst = lambda k: [t[k][0]] if isinstance(t.get(k, (None,))[0], str) else (t.get(k, ([],))[0] or [])
+        return bool({f["sha1"], f["game_sha1"]} & {x.lower() for x in lst("sha1")} or f["crc32"] in [x.lower() for x in lst("crc32")])
     check_config(by, p, "config")
+    check_field_items(by, p, rom if names_rom(game) else None, "config.fieldItems")
     for b in builds:
         if f"build.{b}.config" in by:
             check_config(by, p, f"build.{b}.config", inherit=True)
+            check_field_items(by, p, rom if names_rom(ent(f"build.{b}")) else None, f"build.{b}.config.fieldItems")
     for t in ["names"] + [f"build.{b}.names" for b in builds]:
         if t in by:
             check_names(ent(t), p, t)
@@ -306,10 +341,14 @@ def check_ds(by, ent, p, rom):
     game = ent("game")
     base = game["engine"][0]
     words = {w[0]: w[2] for w in nds.BASES[base][1]}
-    builds = sorted({m.group(1) for n in by for m in [re.fullmatch(r"build\.([a-z0-9_-]{1,32})(\.ds)?", n)] if m})
+    builds = sorted({m.group(1) for n in by for m in [re.fullmatch(r"build\.([a-z0-9_-]{1,32})(\.ds|\.boundless)?", n)] if m})
+    boundless = "boundless" in by or any(f"build.{b}.boundless" in by for b in builds)
     for name in by:
-        if name not in ("", "kit", "game", "ds") and not any(name in (f"build.{b}", f"build.{b}.ds") for b in builds):
-            p.add(f"[{name}]", "a DS kit has only [kit], [game], [ds] and builds")
+        if name not in ("", "kit", "game", "ds", "boundless") and not any(
+                name in (f"build.{b}", f"build.{b}.ds", f"build.{b}.boundless") for b in builds):
+            p.add(f"[{name}]", "a DS kit has only [kit], [game], [ds] (or [boundless]) and builds")
+    if boundless and ("ds" in by or any(f"build.{b}.ds" in by for b in builds)):
+        p.add("[ds]", "a Boundless Black 2 kit has [boundless], not [ds] (its cart's words are Black 2's)")
     for k in game:
         if k not in ("title", "version", "engine", "kind", "code", "revision", "sha1", "crc32", "size"):
             p.add(f"game.{k}", "isn't something [game] has")
@@ -324,7 +363,10 @@ def check_ds(by, ent, p, rom):
         rev = t.get("revision", (parent or {}).get("revision", (None,)))[0]
         if not isinstance(code, str) or not re.fullmatch(r"[A-Z0-9]{4}", code) or not isinstance(rev, int):
             p.add(where, "names its cart's code and revision (kit_check.py --hash <cart> prints them)")
-        elif (code, rev) in known:
+        elif boundless:
+            if base != "black2" or code != BOUNDLESS_CODE or rev != 0:
+                p.add(where, f"[boundless] is for Boundless Black 2 (engine black2, code {BOUNDLESS_CODE}, revision 0)")
+        elif (code, rev) in known or code == BOUNDLESS_CODE:
             p.add(where, f"PokeDaisy already reads {code} revision {rev}: a kit can't change that cart")
         crcs = [t["crc32"][0]] if isinstance(t.get("crc32", (None,))[0], str) else t.get("crc32", ([],))[0]
         if not crcs:
@@ -348,7 +390,51 @@ def check_ds(by, ent, p, rom):
                 p.add(f"[{where}]", f"needs {k}")
         return have
 
-    kit_words = check_words(ent("ds"), "ds", {})
+    def boundless_fields(t, where, parent):
+        have = dict(parent)
+        for k, (v, line) in t.items():
+            w = f"{where}.{k} (line {line})"
+            if k == "base":
+                if v not in BOUNDLESS_BASES:
+                    p.add(w, f"one of {', '.join(BOUNDLESS_BASES)}")
+                else:
+                    have["base"] = v
+            elif k in BOUNDLESS_OPTIONAL:
+                lo, hi = BOUNDLESS_OPTIONAL[k]
+                if not isinstance(v, int) or isinstance(v, bool) or (v not in (lo, hi) if k == "arm9Offset" else not lo <= v <= hi):
+                    p.add(w, f"is {lo:#x} or {hi:#x}" if k == "arm9Offset" else f"is {lo} to {hi}")
+                else:
+                    have[k] = v
+            elif k not in BOUNDLESS_FIELDS:
+                p.add(w, f"isn't something [boundless] has ({', '.join(list(BOUNDLESS_FIELDS) + list(BOUNDLESS_OPTIONAL))}, base)")
+            elif not isinstance(v, int) or isinstance(v, bool) or not BOUNDLESS_FIELDS[k][0] <= v <= BOUNDLESS_FIELDS[k][1]:
+                p.add(w, f"is {BOUNDLESS_FIELDS[k][0]:#x} to {BOUNDLESS_FIELDS[k][1]:#x}")
+            elif k == "ramShift" and v % 4:
+                p.add(w, "is a multiple of 4")
+            else:
+                have[k] = v
+        return have
+
+    def boundless_build(have, where, t):
+        if "base" not in have:
+            for k in BOUNDLESS_FIELDS:
+                if k not in have:
+                    p.add(f"[{where}]", f"needs {k} (or a `base` build that has it)")
+        if rom and rom_facts(rom).get("ds"):
+            f = rom_facts(rom)
+            crcs = [t["crc32"][0]] if isinstance(t.get("crc32", (None,))[0], str) else t.get("crc32", ([],))[0]
+            if f["crc32"] in [str(c).lower() for c in crcs] and f["arm9"]:
+                if "arm9Size" in have and have["arm9Size"] != f["arm9"][0]:
+                    p.add(f"{where}.arm9Size", f"the cart's ARM9 is 0x{f['arm9'][0]:X} bytes")
+                if "arm9Crc" in have and have["arm9Crc"] != f["arm9"][1]:
+                    p.add(f"{where}.arm9Crc", f"the cart's ARM9 has CRC32 0x{f['arm9'][1]:08X}")
+                if have.get("arm9Offset", BOUNDLESS_OPTIONAL["arm9Offset"][0] if have.get("base") != "v1.1.0" else 0x1D176000) != f["arm9"][2]:
+                    p.add(f"{where}.arm9Offset", f"the cart's ARM9 is at 0x{f['arm9'][2]:X}")
+
+    kit_words = check_words(ent("ds"), "ds", {}) if not boundless else {}
+    top_boundless = boundless_fields(ent("boundless"), "boundless", {}) if boundless else {}
+    if boundless and ("crc32" in game or "sha1" in game):
+        boundless_build(top_boundless, "boundless", game)
     if "crc32" in game or "sha1" in game:
         cart(game, "game")
     elif not builds:
@@ -366,6 +452,8 @@ def check_ds(by, ent, p, rom):
         if "kind" in bt and bt["kind"][0] not in nds.KINDS[base]:
             p.add(f"build.{b}.kind", f"a {base} cart's is {' or '.join(sorted(nds.KINDS[base]))}")
         cart(bt, f"build.{b}", game)
+        if boundless:
+            boundless_build(boundless_fields(ent(f"build.{b}.boundless"), f"build.{b}.boundless", top_boundless), f"build.{b}.boundless", bt)
         if f"build.{b}.ds" in by:
             check_words(ent(f"build.{b}.ds"), f"build.{b}.ds", kit_words)
 
@@ -500,9 +588,10 @@ def check_config(by, p, root="config", inherit=False):
                 p.add(where, f"from {value['from']!r} isn't a game the app has")
             nums = [value] if isinstance(value, int) and not isinstance(value, bool) else \
                 [x for x in value if isinstance(x, int)] if isinstance(value, list) else []
+            crc = name.endswith("Crc") or name.endswith("Crcs")   # a code CRC32 (KitValueRules.crc)
             for n in nums:
-                if not number_ok(n):
-                    p.add(where, f"{n:#x} is out of range")
+                if not (0 <= n <= 0xFFFFFFFF if crc else number_ok(n)):
+                    p.add(where, f"{n:#x} " + ("isn't a CRC32" if crc else "is out of range"))
         for sub in sorted(by):
             if sub.startswith(tname + ".") and sub.count(".") == tname.count(".") + 1:
                 field = sub.rsplit(".", 1)[1]
@@ -520,12 +609,113 @@ def check_config(by, p, root="config", inherit=False):
             p.add("config", f"has no base, so it must set {', '.join(missing)}")
 
 
+# --- [config.fieldItems]: PC anywhere, FLY, bag USE ---
+
+# The functions each table's codeCrcs cover, in order (FieldItems.kt's / Fly.kt's / Pc.kt's `functions`): the app runs
+# none of them until the first 32 bytes at each have its CRC32. 0 = not there (left out of the list).
+FIELD_FUNCTIONS = {
+    "fieldItems": ["varGet", "varSet", "checkBagHasItem", "removeBagItem", "fieldControlsLocked"],
+    "party": ["getMonData", "setMonData", "itemNoEffect", "itemEffect", "addBagItem"],
+    "pc": ["setupScript", "pcFn"],
+    "fly": ["flagGet", "setUpFieldMoveFly", "getMapsecType", "fadeScreen", "lockControls", "unlockControls"],
+    "flight": None,   # FREE FLIGHT: never a kit's (the app lets in only games flown headless)
+}
+EWRAM = range(0x02000000, 0x02040000)
+IWRAM = range(0x03000000, 0x03008000)
+ROM_RANGE = range(0x08000000, 0x0A000000)
+
+
+def code_crc(data, addr):
+    o = (addr & ~1) - 0x08000000
+    return None if o < 0 or o + PLACE_BYTES > len(data) else zlib.crc32(data[o:o + PLACE_BYTES]) & 0xFFFFFFFF
+
+
+def check_field_items(by, p, rom, root):
+    """A kit's own [config.fieldItems] (+ .party, .pc, .fly, .fly.healWarp): KitFieldChecks.kt's rules, and with --rom
+    every function's CRC as the app checks it when the game starts. A table that moves a function spells codeCrcs too,
+    and one that spells codeCrcs spells every function it covers (else the order can't be checked here)."""
+    data = open(rom, "rb").read() if rom else None
+    for sub, key in [(root, "fieldItems"), (f"{root}.party", "party"), (f"{root}.pc", "pc"), (f"{root}.fly", "fly"),
+                     (f"{root}.flight", "flight")]:
+        if sub not in by:
+            continue
+        t = {e[0]: (e[1], e[4]) for e in by[sub]["entries"]}
+        if key == "flight":
+            p.add(f"[{sub}]", "FREE FLIGHT isn't a kit's to turn on (the app lets in only games it has flown)")
+            continue
+        fns = list(FIELD_FUNCTIONS[key])
+        if key == "fly":
+            hw = by.get(f"{sub}.healWarp")
+            if hw is not None or "healWarp" in t:
+                fns += ["toHealLocation", "toMapWarp", "returnToField"]
+                hwt = {e[0]: (e[1], e[4]) for e in hw["entries"]} if hw else {}
+                t.update({k: v for k, v in hwt.items() if k in ("toHealLocation", "toMapWarp", "returnToField")})
+            else:
+                fns += ["setFlyWarpDestination"]
+        if key == "pc" and "nativeMenu" in t:
+            p.add(f"{sub}.nativeMenu", "a kit's PC is the PC's special (not a game's own PC menu)")
+        moved = [f for f in fns if f in t]
+        if moved and "codeCrcs" not in t:
+            p.note(f"[{sub}]", f"moves {', '.join(moved)} and keeps its base's codeCrcs: right only if their code didn't change "
+                               "(the app checks on the game's start; kit_check.py --crcs <ROM> <every function> prints the list)")
+            continue
+        if "codeCrcs" not in t:
+            continue
+        # fieldItems / party leave a function at 0 (or none) out of the list; pc / fly keep every one.
+        spelled = [(f, t[f][0]) for f in fns if f in t and isinstance(t[f][0], int) and (t[f][0] != 0 or key in ("pc", "fly"))]
+        crcs, line = t["codeCrcs"]
+        if not isinstance(crcs, list) or not all(isinstance(c, int) for c in crcs):
+            p.add(f"{sub}.codeCrcs (line {line})", "a list of CRC32s")
+            continue
+        missing = [f for f in fns if f not in t]
+        if missing:
+            # The rest are its base's: fine when they're 0 there (left out of the list). The app counts them all.
+            if len(crcs) != len(spelled):
+                p.note(f"[{sub}]", f"spells codeCrcs but not {', '.join(missing)}: can't check the list here (the app does)")
+                continue
+            p.note(f"[{sub}]", f"spells codeCrcs but not {', '.join(missing)}: checked as if they're 0 in its base")
+        addrs = spelled
+        if len(crcs) != len(addrs):
+            p.add(f"{sub}.codeCrcs (line {line})", f"{len(crcs)} CRCs for {len(addrs)} functions ({', '.join(f for f, _ in addrs)}): one each, in that order")
+            continue
+        for (f, a), c in zip(addrs, crcs):
+            if a not in ROM_RANGE:
+                p.add(f"{sub}.{f}", f"{a:#x} isn't in the cart's ROM")
+            elif data is not None:
+                real = code_crc(data, a)
+                if real != c and not (key == "fly" and f == "getMapsecType" and t.get("getMapsecTypeAltCrc", (None,))[0] == real):
+                    p.add(f"{sub}.{f}", f"the ROM's 32 bytes at {a:#x} have CRC32 {real:#010x}, not {c:#010x}" if real is not None else f"{a:#x} is past the ROM's end")
+        if key == "pc" and data is not None and all(isinstance(t.get(k, (None,))[0], int) for k in ("specials", "special", "pcFn")):
+            o = t["specials"][0] - 0x08000000 + 4 * t["special"][0]
+            entry = struct.unpack_from("<I", data, o)[0] if 0 <= o <= len(data) - 4 else None
+            if entry != t["pcFn"][0]:
+                p.add(f"{sub}.special", f"gSpecials[{t['special'][0]}] is {entry:#x}, not pcFn" if entry is not None else "past the ROM's end")
+        rams = {"party": [("party", EWRAM), ("partyCount", EWRAM), ("scratch", EWRAM)],
+                "pc": [("script", EWRAM)], "fly": [("partyMenuSlotId", EWRAM)]}.get(key, [])
+        for f, r in rams:
+            v = t.get(f, (None,))[0]
+            if isinstance(v, int) and v not in r and not ((key == "fly" or f in ("party", "partyCount")) and v in IWRAM):
+                p.add(f"{sub}.{f}", f"{v:#x} isn't in the GBA's work RAM")
+
+
+def print_crcs(path, addrs):
+    data = open(path, "rb").read()
+    out = []
+    for a in addrs:
+        c = code_crc(data, a)
+        if c is None:
+            sys.exit(f"{a:#x} isn't in the ROM")
+        out.append(f"0x{c:08X}")
+    print(f"codeCrcs = [{', '.join(out)}]")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("kit", nargs="?")
     ap.add_argument("--rom")
     ap.add_argument("--hash", metavar="ROM")
     ap.add_argument("--place", nargs=2, metavar=("ROM", "ADDRESS"), help="a [features] place's { at, crc32 } line")
+    ap.add_argument("--crcs", nargs="+", metavar="ROM ADDRESS", help="a fieldItems table's codeCrcs for these functions")
     ap.add_argument("--official", action="store_true", help="one of PokeDaisy's own kits (kits/official/)")
     a = ap.parse_args()
     OFFICIAL[0] = a.official
@@ -534,6 +724,11 @@ def main():
         return
     if a.place:
         print_place(a.place[0], int(a.place[1], 0))
+        return
+    if a.crcs:
+        if len(a.crcs) < 2:
+            sys.exit("--crcs <ROM> <address> [<address> ...]")
+        print_crcs(a.crcs[0], [int(x, 0) for x in a.crcs[1:]])
         return
     if not a.kit:
         ap.print_help()
@@ -548,6 +743,8 @@ def main():
             p.add("kit.toml", "isn't UTF-8 text")
         else:
             check_toml(text, p, a.rom)
+    for line in p.notes:
+        print("  note: " + line)
     if p.list:
         print(f"kit_check: {len(p.list)} problem(s)")
         for line in p.list:

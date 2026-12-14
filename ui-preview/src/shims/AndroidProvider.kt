@@ -7,6 +7,7 @@ object DocumentsContract {
     fun getDocumentId(u: Uri): String = ""
     fun isDocumentUri(c: android.content.Context, u: Uri) = false
     fun buildDocumentUri(authority: String, id: String): Uri = Uri.parse("content://$authority/document/$id")
+    fun deleteDocument(r: android.content.ContentResolver, u: Uri): Boolean = false
 }
 
 object OpenableColumns { const val DISPLAY_NAME = "_display_name" }

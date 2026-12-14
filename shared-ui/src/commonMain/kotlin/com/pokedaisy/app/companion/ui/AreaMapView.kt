@@ -2,6 +2,7 @@ package com.pokedaisy.app.companion.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -39,8 +41,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.pokedaisy.app.companion.data.AreaMap
 import com.pokedaisy.app.companion.data.AreaMaps
+import com.pokedaisy.app.companion.data.AreaMarkers
 import com.pokedaisy.app.companion.data.SnapshotView
 import com.pokedaisy.app.companion.data.gameCase
+import com.pokedaisy.app.companion.data.itemName
 import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
 import kotlinx.coroutines.Dispatchers
@@ -51,8 +55,9 @@ import kotlinx.coroutines.withContext
 /**
  * SETTINGS > MAP OPENS ON, on both screens (Prefs.mapOpensOn, loaded by the app): which map the MAP tab and the HUD's
  * minimap start on where the player's place has a map of its own. AUTO = the place's own default ([AreaMap.Area.opensOn]:
- * a large cave or building floor its AREA map, a small room of it and a town or route the region map); AREA = the AREA map
- * wherever there is one; REGION = always the region map, the AREA map a button away. [label] stays English.
+ * a large cave or building floor its AREA map, a small room of it and a town or route the region map, but a small indoor
+ * room with an item still on it its AREA map when MAP ITEMS is ON, [rememberShowsArea]); AREA = the AREA map wherever
+ * there is one; REGION = always the region map, the AREA map a button away. [label] stays English.
  */
 enum class MapOpensOn(val id: Int, val label: String) {
     AUTO(0, tk("AUTO")), AREA(1, tk("AREA MAP")), REGION(2, tk("REGION MAP"));
@@ -84,18 +89,33 @@ object AreaMapChoice {
     /** The kept zoom, at start: nothing written. */
     fun loadZoom(z: Float?) { zoom = z }
 
+    /**
+     * SETTINGS > MAP ITEMS (one setting for every ROM, OFF by default): whether the AREA map shows the item balls and hidden
+     * items (markers, tap-to-name), the HUD's minimap their dots, and a small indoor room opens on its AREA map while an item
+     * is left. Set it through [pickItems], which keeps it ([onItemsChange]).
+     */
+    var items by mutableStateOf(false)
+        private set
+    /** Keeps [items] (the app writes Prefs). */
+    var onItemsChange: ((Boolean) -> Unit)? = null
+    fun pickItems(on: Boolean) { items = on; onItemsChange?.invoke(on) }
+    /** The kept choice, at start (and in previews): nothing written. */
+    fun loadItems(on: Boolean) { items = on }
+
     /** The area the player picked a map in (its key) and whether that pick was the AREA map; null = none yet. */
     private var picked by mutableStateOf<Pair<AreaMap.MapId?, Boolean>?>(null)
 
     /** The area's key: its first floor (the same whichever floor the player is on). */
     private fun key(area: AreaMap.Area) = area.floors.firstOrNull()?.id
 
-    fun showsArea(area: AreaMap.Area?, here: AreaMap.MapId): Boolean {
+    /** [itemsLeft]: an item ball or hidden item on [here]'s floor is still there, which opens an indoor room on its AREA map
+     * under [MapOpensOn.AUTO]. The caller passes it false while [items] (SETTINGS > MAP ITEMS) is OFF ([rememberShowsArea]). */
+    fun showsArea(area: AreaMap.Area?, here: AreaMap.MapId, itemsLeft: Boolean = false): Boolean {
         if (area == null) return false
         val p = picked
         if (p != null && p.first == key(area)) return p.second
         return when (mode) {
-            MapOpensOn.AUTO -> area.opensOn(here)
+            MapOpensOn.AUTO -> area.opensOn(here) || (itemsLeft && !area.outdoor && area.indexOf(here) >= 0)
             MapOpensOn.AREA -> true
             MapOpensOn.REGION -> false
         }
@@ -106,8 +126,8 @@ object AreaMapChoice {
     fun reset() { picked = null }
 }
 
-/** The area the player is in, when it's worth a map ([AreaMap.Area.worthShowing]); null outdoors and in a small
- * building, or before it's read. */
+/** The area the player is in, when it's worth a map ([AreaMap.Area.worthShowing]): an outdoor map, a cave or a building;
+ * null before it's read. */
 @Composable
 fun rememberPlayerArea(snapshot: SnapshotView): AreaMap.Area? {
     val id = AreaMap.MapId(snapshot.mapGroup, snapshot.mapNum)
@@ -117,12 +137,71 @@ fun rememberPlayerArea(snapshot: SnapshotView): AreaMap.Area? {
     return area?.takeIf { it.worthShowing && it.indexOf(id) >= 0 }
 }
 
+/**
+ * Whether the MAP tab and the HUD show [area]'s AREA map ([AreaMapChoice.showsArea]) on the player's floor, an indoor room
+ * of a screen or less opening on it while one of its item balls or hidden items is still there ([AreaMarkers.anyLeft]), and
+ * only while SETTINGS > MAP ITEMS is ON ([AreaMapChoice.items]; OFF, the room follows MAP OPENS ON alone, a held room
+ * included). Once that holds on a floor it holds until the player leaves it, so picking up the last item doesn't swap the
+ * map away.
+ */
+@Composable
+fun rememberShowsArea(area: AreaMap.Area?, snapshot: SnapshotView): Boolean {
+    val here = AreaMap.MapId(snapshot.mapGroup, snapshot.mapNum)
+    val left = if (area != null && !area.outdoor) AreaMarkers.anyLeft(rememberAreaMarkers(here), snapshot.progress) else false
+    var held by remember(here) { mutableStateOf(false) }
+    LaunchedEffect(here, left) { if (left) held = true }
+    return AreaMapChoice.showsArea(area, here, AreaMapChoice.items && (left || held))
+}
+
 @Composable
 private fun rememberAreaImage(id: AreaMap.MapId): ImageBitmap? {
     val img by produceState(AreaMaps.cachedImage(id)?.imageBitmap(), id) {
         value = withContext(Dispatchers.IO) { runCatching { AreaMaps.image(id)?.imageBitmap() }.getOrNull() }
     }
     return img
+}
+
+/** The item balls and hidden items of map [id]; none until they're read, and none from another map meanwhile (a marker
+ * in the wrong place is worse than none), and none at all while SETTINGS > MAP ITEMS is OFF ([AreaMapChoice.items]; nothing
+ * is read then). Read once per map off the UI thread ([AreaMaps.markers]). */
+@Composable
+private fun rememberAreaMarkers(id: AreaMap.MapId): List<AreaMarkers.Marker> {
+    val on = AreaMapChoice.items
+    var list by remember(id) { mutableStateOf(AreaMaps.cachedMarkers(id)) }
+    LaunchedEffect(id, on) {
+        if (on) list = withContext(Dispatchers.IO) { runCatching { AreaMaps.markers(id) }.getOrDefault(emptyList()) }
+    }
+    return if (on) list else emptyList()
+}
+
+/** A marker's colour: item balls red, hidden items cyan. */
+internal fun markerColor(kind: AreaMarkers.Kind): Color = when (kind) {
+    AreaMarkers.Kind.BALL -> Color(0xFFE8442C)
+    AreaMarkers.Kind.HIDDEN -> Color(0xFF38C8F0)
+}
+
+/** What a tap on [m] says: the item's name, "(hidden)" for a hidden one, "picked up" once the save has taken it. */
+internal fun markerLabel(m: AreaMarkers.Marker, taken: Boolean): String = buildString {
+    append(itemName(m.item))
+    if (m.kind == AreaMarkers.Kind.HIDDEN) append(' ').append(tr("(hidden)"))
+    if (taken) append(' ').append(tr("picked up"))
+}
+
+/** Where an AREA map sits in its room: [s] screen pixels a map pixel, its corner at ([left], [top]). */
+internal class AreaPlacement(val s: Float, val left: Float, val top: Float) {
+    /** The screen point [p] as tiles from the map's corner (a tile is 16 map pixels). */
+    fun tileAt(p: Offset) = Offset((p.x - left) / s / 16f, (p.y - top) / s / 16f)
+}
+
+/** Where a map [imgW] x [imgH] sits in [room] ([scale] null = fitted; else zoomed around [focus], moved by [pan]). */
+internal fun areaPlacement(room: Offset, imgW: Int, imgH: Int, scale: Float?, pan: Offset, focus: Offset?): AreaPlacement {
+    val s = scale ?: minOf(room.x / imgW, room.y / imgH)
+    val f = focus ?: Offset(imgW / 2f, imgH / 2f)
+    return AreaPlacement(
+        s,
+        areaPlace(imgW * s, room.x, f.x * s, pan.x, fitted = scale == null),
+        areaPlace(imgH * s, room.y, f.y * s, pan.y, fitted = scale == null),
+    )
 }
 
 /**
@@ -153,6 +232,9 @@ fun AreaMapPane(area: AreaMap.Area, snapshot: SnapshotView, onRegion: () -> Unit
     val py = (snapshot.y + floor.originY) * 16 + 8f
     val focus by rememberUpdatedState(if (onFloor) Offset(px, py) else null)
     val image = rememberAreaImage(floor.id)
+    val markers = rememberAreaMarkers(floor.id)
+    // The marker the last tap hit (its name shows in the title bar), until the next tap or floor change.
+    var picked by remember(area, shown) { mutableStateOf<AreaMarkers.Marker?>(null) }
     val style = MapLabelStyle.of(snapshot.game)
     val head = regionMapBitmap(style.headAsset(snapshot.playerGender, snapshot.game))
     val headImage = remember(head) { head }
@@ -162,7 +244,7 @@ fun AreaMapPane(area: AreaMap.Area, snapshot: SnapshotView, onRegion: () -> Unit
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(u * 4)) {
         // The place and floor, REGION MAP, ZOOM: a bar over the map (the map stays whole under it).
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 4)) {
-            OptionTitleWindow(gameCase(snapshot.location.mapSecName).ifEmpty { " " }, m, Modifier.weight(1f), trailing = floor.label.ifEmpty { null })
+            OptionTitleWindow(gameCase(snapshot.location.mapSecName).ifEmpty { " " }, m, Modifier.weight(1f), trailing = picked?.let { markerLabel(it, AreaMarkers.collected(it, snapshot.progress)) } ?: floor.label.ifEmpty { null })
             if (!onFloor) OptionButton(tr("ME"), m, emphasis = true, onClick = { area.indexOf(here).takeIf { it >= 0 }?.let { shown = it } })
             OptionButton(tr("REGION MAP"), m, onClick = onRegion)
             OptionButton(
@@ -173,7 +255,15 @@ fun AreaMapPane(area: AreaMap.Area, snapshot: SnapshotView, onRegion: () -> Unit
         }
         Box(Modifier.weight(1f).fillMaxWidth().clip(PixelRoundedShape(u * 2)).background(Color.Black)) {
             if (image != null) Canvas(
-                Modifier.fillMaxSize().pointerInput(image, shown) {
+                Modifier.fillMaxSize().pointerInput(image, shown, markers) {
+                    // A tap on a marker names it, anywhere else clears the name. Outside the drag below, so a drag isn't a tap.
+                    detectTapGestures { tap ->
+                        val room = Offset(size.width.toFloat(), size.height.toFloat())
+                        val fit = minOf(room.x / image.width, room.y / image.height)
+                        val at = areaPlacement(room, image.width, image.height, scaleIn(fit), pan, focus).tileAt(tap)
+                        picked = AreaMarkers.hit(markers, at.x - floor.originX, at.y - floor.originY)
+                    }
+                }.pointerInput(image, shown) {
                     detectTransformGestures { centroid, drag, zoom, _ ->
                         val room = Offset(size.width.toFloat(), size.height.toFloat())
                         val fit = minOf(room.x / image.width, room.y / image.height)
@@ -197,17 +287,23 @@ fun AreaMapPane(area: AreaMap.Area, snapshot: SnapshotView, onRegion: () -> Unit
                 },
             ) {
                 val fit = minOf(size.width / image.width, size.height / image.height)
-                val s = scaleIn(fit) ?: fit
+                // Fitted: centred. Zoomed: the player (or the floor's middle) in the middle and the drag, the map kept on screen.
+                val place = areaPlacement(Offset(size.width, size.height), image.width, image.height, scaleIn(fit), pan, focus)
+                val s = place.s
+                val left = place.left
+                val top = place.top
                 val w = image.width * s
                 val h = image.height * s
-                // Fitted: centred. Zoomed: the player (or the floor's middle) in the middle and the drag, the map kept on screen.
-                val f = focus ?: Offset(image.width / 2f, image.height / 2f)
-                val left = areaPlace(w, size.width, f.x * s, pan.x, fitted = !zoomed)
-                val top = areaPlace(h, size.height, f.y * s, pan.y, fitted = !zoomed)
                 drawImage(
                     image, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(w.toInt(), h.toInt()),
                     filterQuality = FilterQuality.None,
                 )
+                val markerPx = maxOf(s, gbaPx)
+                for (m in markers) {
+                    val mx = left + ((m.x + floor.originX) * 16 + 8) * s
+                    val my = top + ((m.y + floor.originY) * 16 + 8) * s
+                    drawMarker(m.kind, mx, my, markerPx, AreaMarkers.collected(m, snapshot.progress))
+                }
                 if (onFloor) drawHead(headImage, left + px * s, top + py * s, maxOf(s, gbaPx), style.cursorColor)
             }
         }
@@ -258,6 +354,24 @@ private const val FLOOR_MIN_W = 40
 private const val FLOOR_MAX_W = 72
 private const val FLOOR_MIN_H = 26
 
+/** A marker of [kind] centred on (cx, cy), [px] screen pixels a pixel of its art; dim once [taken]. */
+private fun DrawScope.drawMarker(kind: AreaMarkers.Kind, cx: Float, cy: Float, px: Float, taken: Boolean) {
+    val art = if (kind == AreaMarkers.Kind.BALL) PixelIcons.itemBall else PixelIcons.hiddenItem
+    val palette = mapOf('K' to Color(0xFF181818), 'F' to markerColor(kind), 'H' to Color.White)
+    val cell = kotlin.math.floor(px).coerceAtLeast(1f)
+    val left = kotlin.math.floor(cx - art.maxOf { it.length } * cell / 2f)
+    val top = kotlin.math.floor(cy - art.size * cell / 2f)
+    val alpha = if (taken) MARKER_TAKEN_ALPHA else 1f
+    art.forEachIndexed { row, bits ->
+        bits.forEachIndexed { col, c ->
+            palette[c]?.let { drawRect(it, Offset(left + col * cell, top + row * cell), Size(cell, cell), alpha = alpha) }
+        }
+    }
+}
+
+/** How dim a marker is once the save has taken what it marks. */
+private const val MARKER_TAKEN_ALPHA = 0.35f
+
 /** The player's region-map head centred on (cx, cy), [px] screen pixels a head pixel; no head = a cursor box. */
 private fun DrawScope.drawHead(head: ImageBitmap?, cx: Float, cy: Float, px: Float, cursor: Color) {
     if (head != null) {
@@ -289,6 +403,7 @@ internal fun HudAreaMap(snapshot: SnapshotView, mapW: Int, mapH: Int, u: Dp, mod
     val floor = AreaMaps.cachedArea(id)?.floors?.firstOrNull { it.id == id }
     val ox = floor?.originX ?: 0
     val oy = floor?.originY ?: 0
+    val markers = rememberAreaMarkers(id)
     val style = MapLabelStyle.of(snapshot.game)
     val head = regionMapBitmap(style.headAsset(snapshot.playerGender, snapshot.game))
     val headImage = remember(head) { head }
@@ -307,6 +422,14 @@ internal fun HudAreaMap(snapshot: SnapshotView, mapW: Int, mapH: Int, u: Dp, mod
             val left = (place(w, size.width, px) / s).toInt() * s
             val top = (place(h, size.height, py) / s).toInt() * s
             drawImage(img, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.None)
+            // A dot of the marker's colour in a dark ring, on the tile's middle; dim once taken.
+            for (m in markers) {
+                val dx = left + ((m.x + ox) * cell + cell / 2f) * s
+                val dy = top + ((m.y + oy) * cell + cell / 2f) * s
+                val a = if (AreaMarkers.collected(m, snapshot.progress)) MARKER_TAKEN_ALPHA else 1f
+                drawRect(Color(0xFF181818), Offset(dx - 2.5f * s, dy - 2.5f * s), Size(5 * s, 5 * s), alpha = a)
+                drawRect(markerColor(m.kind), Offset(dx - 1.5f * s, dy - 1.5f * s), Size(3 * s, 3 * s), alpha = a)
+            }
             drawHead(headImage, left + px, top + py, s, style.cursorColor)
         }
     }

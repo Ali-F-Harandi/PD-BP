@@ -38,3 +38,30 @@ bool pd_lr_read_memory(void *ctx, uint32_t a, void *out, size_t n) {
   memcpy(out, base + off, n);
   return true;
 }
+
+// EXP SHARE's participants byte: EWRAM / IWRAM straight from the machine's arrays. ROM patches use rom_writes_apply.
+bool pd_lr_write_memory(void *ctx, uint32_t a, const void *in, size_t n) {
+  (void)ctx;
+  if (!gba || !n)
+    return false;
+  uint8_t *base;
+  size_t size, off;
+  switch (a >> 24) {
+  case 0x02:
+    base = gba->ewram;
+    size = SIZE_EWRAM;
+    off = (a & 0x00ffffffu) % SIZE_EWRAM;
+    break;
+  case 0x03:
+    base = gba->iwram;
+    size = SIZE_IWRAM;
+    off = (a & 0x00ffffffu) % SIZE_IWRAM;
+    break;
+  default:
+    return false;
+  }
+  if (!base || off > size || n > size - off)
+    return false;
+  memcpy(base + off, in, n);
+  return true;
+}

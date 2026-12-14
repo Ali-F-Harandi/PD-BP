@@ -37,15 +37,21 @@ class HyperEmeraldKitTest {
     }
 
     @Test
-    fun theKitReadsWithItsTwoBuilds() {
+    fun theKitReadsWithItsBuilds() {
         val kit = GameKits.read(kitFile.readText(), official = true)
-        assertEquals(listOf("bugfix-2", "en-qol"), kit.matchable().map { it.buildName })
+        assertEquals(listOf("bugfix-2", "en-qol", "en-qol-2"), kit.matchable().map { it.buildName })
         GameKitRegistry.enabled = true
         GameKitRegistry.kits = listOf(kit)
         try {
             val m = GameKitRegistry.forRom("f785bed9d9e82e8da13ea4a5ad747e3ea4ec7ba9", null, 33554432, "BPEE")
             assertEquals("bugfix-2", m?.buildName)
             assertEquals("en-qol", GameKitRegistry.forRom(null, "e86b3224", 33554432, "BPEE")?.buildName)
+            val v2 = GameKitRegistry.forRom("fb949e029125f05960bbf14cd244165f56830d6a", null, 33554432, "BPEE")
+            assertEquals("en-qol-2", v2?.buildName)
+            // v2.0 moved its tables: its own species names, the kit's items.
+            assertEquals(0x09AD6580L, v2?.names?.species)
+            assertEquals(0x09AD4A00L, v2?.config?.monIconTable)
+            assertEquals(0x08FCBFF4L, v2?.config?.itemIconTable)
             assertEquals(null, GameKitRegistry.forRom("8decf0571ba3f17d31c76168346e240a14e248ce", null, 33554432, "BPEE"))
             assertEquals(GameKind.EMERALD, m?.kind)
             assertTrue(m?.names != null)
@@ -92,6 +98,21 @@ class HyperEmeraldKitTest {
         }
         val kit = KitPackage.read(files, "1.7.0")
         assertTrue(kit.official)
-        assertEquals(listOf("bugfix-2", "en-qol"), kit.matchable().map { it.buildName })
+        assertEquals(listOf("bugfix-2", "en-qol", "en-qol-2"), kit.matchable().map { it.buildName })
+    }
+
+    /** EN+QoL v2.0's tables, read from its ROM through its build (no save of its own: its RAM is bugfix 2's, word for word). */
+    @Test
+    fun theV2BuildsNamesAndTablesReadFromItsRom() {
+        val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Hyper Emerald Lost Artifacts (v5.7) (EN+QoL v2.0).gba")
+        assumeTrue("Hyper Emerald EN+QoL v2.0 ROM not found", rom != null)
+        val kit = GameKits.read(kitFile.readText(), official = true).matchable().first { it.buildName == "en-qol-2" }
+        activeGame = GameKind.EMERALD
+        emeraldHack = KitText.read(rom!!, kit.names!!)
+        assertEquals(listOf("Pikachu", "Riolu", "Keldeo", "Great Tusk"), listOf(25, 500, 700, 1200).map { speciesName(it) })
+        assertEquals(11 to 1, activeSpeciesTypeData.getValue(700).let { it.type1 to it.type2 })   // KELDEO WATER / FIGHTING
+        assertEquals("Pound" to 40, lookupMove(1).let { it.name to it.power })
+        assertEquals("Stored Power", lookupMove(500).name)
+        assertEquals("Potion", itemName(13))
     }
 }

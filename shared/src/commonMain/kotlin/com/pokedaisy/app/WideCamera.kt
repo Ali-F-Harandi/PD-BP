@@ -67,10 +67,17 @@ class WideCamera {
     /** A direction is held: the player is walking (or trying to). */
     @Volatile var walking = false
 
-    /** SETTINGS > AUTO ZOOM IN: whether a text box pulls in to 1x ([SCENE_TEXT]); battles, the game's menu screens
-     * ([SCENE_MENU]: a zoomed-out one sat small in the middle) and anything else off the map always do, a picture over
-     * the field never. */
-    @Volatile var zoomOnText = true
+    /** SETTINGS > AUTO ZOOM IN, per kind of screen: what a text box, a menu, a battle or any other screen off the field
+     * does with the player's [level]. A picture over the field never moves the camera. */
+    @Volatile var autoZoomText = AutoZoomMode.PULL_IN
+    @Volatile var autoZoomMenu = AutoZoomMode.PULL_IN
+    @Volatile var autoZoomBattle = AutoZoomMode.PULL_IN
+    @Volatile var autoZoomOther = AutoZoomMode.PULL_IN
+
+    /** The old one-row AUTO ZOOM IN (text boxes only): kept for callers and tests from before the per-screen rows. */
+    var zoomOnText: Boolean
+        get() = autoZoomText != AutoZoomMode.KEEP
+        set(v) { autoZoomText = if (v) AutoZoomMode.PULL_IN else AutoZoomMode.KEEP }
     /** The scenic FLY is in the air (EmulatorEngine.scenicFlight): the widest step, whatever the player picked, and the
      * map's name sign over the field (the controls are locked, so it reads as text) leaves it out there. */
     @Volatile var flightZoom = false
@@ -128,20 +135,37 @@ class WideCamera {
 
     /** Emu thread, before a frame: the window to draw ([MgbaCore.pkWideSetView]) given what the last frame was
      * ([SCENE_FIELD] ... [SCENE_OFF], [MgbaCore.pkWideScene]). Null without a view yet. */
-    fun frame(scene: Int, now: Long = cameraClockOrigin.elapsedNow().inWholeNanoseconds): Window? {
+    fun frame(scene: Int, now: Long = cameraClockOrigin.elapsedNow().inWholeNanoseconds,
+              inBattle: Boolean = false, inMenu: Boolean = false): Window? {
         val vw = viewW
         val vh = viewH
         if (vw <= 0 || vh <= 0 || frameW <= 0 || frameH <= 0) return null.also { current = null }
         val steps = levels()
         val fit = steps[0]
         val dt = if (lastNanos == 0L) 0f else ((now - lastNanos) / 1e9f).coerceIn(0f, 0.1f)
-        lastNanos = now
-
-        val wantsClose = when (scene) {
-            SCENE_FIELD -> false
-            SCENE_TEXT -> zoomOnText && !flying && !flightZoom
-            else -> true
+        val mode = when {
+            // A fade or a picture over the field decides nothing.
+            scene == SCENE_FIELD || scene == SCENE_FADE || scene == SCENE_OVERLAY -> null
+            // A battle's party / bag is a menu: it follows the menu's row.
+            inMenu || scene == SCENE_MENU -> autoZoomMenu
+            inBattle || scene == SCENE_BATTLE_START -> autoZoomBattle
+            scene == SCENE_TEXT -> if (flying || flightZoom) null else autoZoomText
+            else -> autoZoomOther
         }
+        if (mode == AutoZoomMode.NO_EXPAND && !flightZoom) {
+            // The game's own picture, no wide margins: a window exactly the frame at 1x's scale, centred on the view
+            // where 1x puts the frame's middle.
+            closeOverSince = 0L
+            tweenFrom = fit
+            tweenTarget = fit
+            scale = fit
+            lookX = 0f
+            lookY = 0f
+            lastNanos = now
+            return Window(0, 0, frameW, frameH, (vw - frameW * fit) / 2, (vh - frameH * fit) / 2, fit).also { current = it }
+        }
+        lastNanos = now
+        val wantsClose = mode == AutoZoomMode.PULL_IN
         // A fade decides nothing; nor does a picture over the field (FireRed's map preview, ~2 s): a pull-in and a
         // zoom back out around it was motion for nothing - the card shows over the dimmed world at whatever zoom.
         if (scene == SCENE_FADE || scene == SCENE_OVERLAY) Unit

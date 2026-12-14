@@ -88,6 +88,9 @@ guideTables = 'GUIDE_TABLES_TEAM_ROCKET'
 # plain). Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py team_rocket_v3.
 [config.team_rocket_v3]
 base = 'emerald'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x08934E7C
+movesInfoStride = 0x3C
 itemDescs = { base = 0x088CCC30, stride = 0x2C, descOff = -8 }
 playerParty = 0x020395C8
 playerPartyCount = 0x02039369
@@ -149,6 +152,9 @@ guideTables = 'GUIDE_TABLES_TEAM_ROCKET_V3'
 # headers +0x5048, gAbilitiesInfo +0x4F20 (its RHHEXP block's word), each found by its contents (POKEDEX / GUIDE_TABLES_*_V3_1).
 [config.team_rocket_v3_1]
 base = 'team_rocket_v3'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x08939A4C
+movesInfoStride = 0x3C
 itemDescs = { base = 0x088D1800, stride = 0x2C, descOff = -8 }
 handleInputChooseAction = 0x0805500D
 handleInputChooseMove = 0x08054031

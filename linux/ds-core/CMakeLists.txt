@@ -5,8 +5,9 @@
 #   cmake -S linux/ds-core -B build/ds-core -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build/ds-core --target pokedaisy_ds_libretro
 #
-# The aarch64 TrimUI package keeps the DSperate core (linux/libretro-ds): this core is C++20 and needs a newer
-# toolchain than the checksum-pinned TrimUI GCC 8.3 SDK.
+# The aarch64 packages build it too, as their second DS core (pokedaisy_ds_melonds_libretro.so, picked in the host's
+# DS CORE row): it is C++20, so with a newer GCC than the checksum-pinned TrimUI 8.3 SDK, and it needs glibc 2.34 (a
+# firmware without it plays on DSperate; the host falls back).
 cmake_minimum_required(VERSION 3.18)
 project(pokedaisy_ds_core_linux LANGUAGES C CXX)
 

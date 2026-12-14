@@ -102,7 +102,8 @@ class LibraryPreferences private constructor(private val storage: Storage, priva
     }
     fun <T> filtered(roms: List<T>, view: LibraryView, id: (T) -> String,
                      platform: (T) -> com.pokedaisy.app.companion.data.RomCategory?,
-                     category: (T) -> com.pokedaisy.app.companion.data.RomCategory? = platform): List<T> = when (view) {
+                     category: (T) -> com.pokedaisy.app.companion.data.RomCategory? = platform,
+                     randomized: (T) -> Boolean = { false }): List<T> = when (view) {
         LibraryView.ALL -> roms
         LibraryView.FAVORITES -> roms.filter { id(it) in favorites }
         LibraryView.RECENT -> {
@@ -111,6 +112,7 @@ class LibraryPreferences private constructor(private val storage: Storage, priva
                 .thenBy { recent.indexOf(id(it)).let { i -> if (i < 0) Int.MAX_VALUE else i } })
         }
         LibraryView.HACKS -> roms.filter { category(it) == com.pokedaisy.app.companion.data.RomCategory.HACK }
+        LibraryView.RANDOMIZED -> roms.filter(randomized)
         else -> roms.filter { platform(it) == view.platform }
     }
     private companion object {

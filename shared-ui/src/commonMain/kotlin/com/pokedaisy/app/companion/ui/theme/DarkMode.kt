@@ -95,8 +95,8 @@ interface ThemeStore {
     var menuBarPlace: Int
         get() = 0
         set(value) {}
-    var menuBarCompact: Boolean
-        get() = false
+    var menuBarSize: Int
+        get() = 0
         set(value) {}
     /** The font RETRO had before MODERN put its own on ([AppViews.set]). */
     var appFontRetro: Int

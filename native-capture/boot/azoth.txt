@@ -1,0 +1,9 @@
+# Pokemon Azoth Beta 33 (English), from its own save (a new game played headless:
+# ~/Documents/RetroArch/saves/mGBA/Pokemon Azoth (Beta 33) (English).sav). A on the title, A on CONTINUE: New Bark Town.
+wait 600
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 400

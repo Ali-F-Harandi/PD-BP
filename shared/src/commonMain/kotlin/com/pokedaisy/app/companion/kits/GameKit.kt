@@ -1,6 +1,7 @@
 package com.pokedaisy.app.companion.kits
 
 import com.pokedaisy.app.companion.data.BestEffort
+import com.pokedaisy.app.companion.data.BoundlessBlack2
 import com.pokedaisy.app.companion.data.GameKind
 import com.pokedaisy.app.companion.data.KitNode
 import com.pokedaisy.app.companion.data.NativeConfig
@@ -91,8 +92,10 @@ data class GameKit(
     val names: KitNames? = null,
     /** Its QoL features switched off or pointed at ([KitFeatures]); null = the app's own search for each. */
     val features: KitFeatures? = null,
-    /** A DS kit's cart ([KitDs]); null for a GBA one. */
+    /** A DS kit's cart ([KitDs]); null for a GBA one, or a Boundless Black 2 build ([boundless]). */
     val ds: KitDs? = null,
+    /** A DS kit's Boundless Black 2 build (`[boundless]`, [KitBoundless]): a cart the app reads, at a build's offsets. */
+    val boundless: BoundlessBlack2.Build? = null,
     /** Its other builds (`[build.<name>]`): each a whole kit for one build, its config / wide / names the kit's with the
      * build's own on top. Empty for a one-build kit. */
     val builds: List<GameKit> = emptyList(),
@@ -144,6 +147,8 @@ object GameKits {
         val config = kitBuildNativeConfig(node, base)
         node.unread().firstOrNull()?.let { throw KitError("`$it` isn't something a config has") }
         tablesUsed += node.tablesRead()
+        // Its own PC / FLY / bag USE tables (one it spelled out or named that its base doesn't have): checked whole.
+        config.fieldItems?.takeIf { it !== base?.fieldItems }?.let { KitFieldChecks.check(it, "config.fieldItems") }
         val engineKind = if (game.engine == KitEngine.FIRERED) GameKind.FIRERED else GameKind.EMERALD
         val kind = kindName?.let(::kindOf) ?: BestEffort.candidates.firstOrNull { it.cfg === base }?.kind ?: engineKind
         val wide = doc.table("wide")?.let { tablesUsed += "wide"; KitWide.read(it) }
@@ -164,6 +169,8 @@ object GameKits {
                 kitBuildNativeConfig(bn, config).also {
                     bn.unread().firstOrNull()?.let { u -> throw KitError("`$u` isn't something a config has") }
                     tablesUsed += bn.tablesRead()
+                    it.fieldItems?.takeIf { f -> f !== config.fieldItems && f !== base?.fieldItems }
+                        ?.let { f -> KitFieldChecks.check(f, "build.$b.config.fieldItems") }
                 }
             } ?: config
             GameKit(
@@ -183,20 +190,30 @@ object GameKits {
     /**
      * A DS kit: [game] / [build.<name>] name the cart (code, revision and its hashes), [ds] (and a build's own
      * [build.<name>.ds], on top of it) its words. Nothing else: a DS cart has no GBA config, EXPAND table or names.
+     * A cart the app already reads is refused, but for a Boundless Black 2 build (`[boundless]` in [ds]'s place,
+     * [KitBoundless]): the one DS cart a kit can add a build of.
      */
     private fun readDs(doc: KitTomlDoc, info: KitInfo, game: KitGame, kindName: String?, official: Boolean): GameKit {
         val base = NdsPortBase.byId(game.engine.id)!!
         fun kind(name: String?): GameKind = if (name == null) base.kinds.first()
             else base.kinds.firstOrNull { it.name == name } ?: throw KitError(
                 "A ${base.id} cart's kind is ${base.kinds.joinToString(" or ") { it.name }}, not $name")
-        val tablesUsed = hashSetOf("", "kit", "game", "ds")
-        val ds = KitDs.read(doc.table("ds"), "ds", base, null)
+        val tablesUsed = hashSetOf("", "kit", "game", "ds", "boundless")
+        val isBoundless = doc.table("boundless") != null || doc.tables.keys.any { BUILD_BOUNDLESS.matches(it) }
+        if (isBoundless && doc.tables.keys.any { it == "ds" || it.endsWith(".ds") })
+            throw KitError("A Boundless Black 2 kit has [boundless], not [ds] (its cart's words are Black 2's)")
+        val ds = if (isBoundless) null else KitDs.read(doc.table("ds"), "ds", base, null)
+        val boundlessTop = if (isBoundless) KitBoundless.fields(doc.table("boundless"), "boundless", emptyMap()) else emptyMap()
         fun check(gm: KitGame, where: String) {
             if (gm.code == null || gm.revision == null) throw KitError("$where names its cart's code and revision (a DS cart's header)")
             if (gm.crc32s.isEmpty() && (gm.sha1s.isNotEmpty() || where == "[game]"))
                 throw KitError("$where names its cart by crc32 (a DS cart is too big to hash with SHA-1 as it starts)")
-            if (TelemetrySampler.ndsSupported(gm.code, gm.revision))
-                throw KitError("PokéDaisy already reads ${gm.code} revision ${gm.revision}: a kit can't change that cart")
+            if (isBoundless) {
+                if (gm.engine != KitEngine.BLACK2 || gm.code != BoundlessBlack2.CODE || gm.revision != BoundlessBlack2.REV)
+                    throw KitError("$where: [boundless] is for Boundless Black 2 (engine black2, code ${BoundlessBlack2.CODE}, revision ${BoundlessBlack2.REV})")
+            } else if (TelemetrySampler.ndsSupported(gm.code, gm.revision))
+                throw KitError("PokéDaisy already reads ${gm.code} revision ${gm.revision}: a kit can't change that cart " +
+                    "(but for a Boundless Black 2 build, with [boundless])")
         }
         val builds = doc.tables.keys.mapNotNull { BUILD.matchEntire(it)?.groupValues?.get(1) }.map { b ->
             val bf = Fields(doc.table("build.$b")!!, "build.$b")
@@ -206,8 +223,14 @@ object GameKits {
             if (bg.engine != game.engine) throw KitError("[build.$b]'s engine is the kit's (${game.engine.id})")
             if (bg.sha1s.isEmpty() && bg.crc32s.isEmpty()) throw KitError("[build.$b] names its ROM by sha1 or crc32")
             check(bg, "[build.$b]")
-            val bds = doc.table("build.$b.ds")?.let { tablesUsed += "build.$b.ds"; KitDs.read(it, "build.$b.ds", base, ds) } ?: ds
-            GameKit(info, bg, null, null, official, kind(bk ?: kindName), ds = bds, buildName = b)
+            val bds = if (isBoundless) null
+                else doc.table("build.$b.ds")?.let { tablesUsed += "build.$b.ds"; KitDs.read(it, "build.$b.ds", base, ds) } ?: ds
+            val bb = if (!isBoundless) null else {
+                tablesUsed += "build.$b.boundless"
+                KitBoundless.build(KitBoundless.fields(doc.table("build.$b.boundless"), "build.$b.boundless", boundlessTop),
+                    "build.$b.boundless", bg, b)
+            }
+            GameKit(info, bg, null, null, official, kind(bk ?: kindName), ds = bds, boundless = bb, buildName = b)
         }
         if (builds.size > MAX_BUILDS) throw KitError("A kit has $MAX_BUILDS builds at most")
         val named = game.sha1s.isNotEmpty() || game.crc32s.isNotEmpty()
@@ -217,11 +240,13 @@ object GameKits {
             throw KitError(if (it == "config" || it == "wide" || it == "names" || it == "features") "A DS kit has no [$it] table (only [ds])"
                 else "A kit has no [$it] table")
         }
-        return GameKit(info, game, null, null, official, kind(kindName), ds = ds, builds = builds)
+        val boundless = if (isBoundless && named) KitBoundless.build(boundlessTop, "boundless", game, null) else null
+        return GameKit(info, game, null, null, official, kind(kindName), ds = ds, boundless = boundless, builds = builds)
     }
 
     private const val MAX_BUILDS = 32
     private val BUILD = Regex("build\\.([a-z0-9_-]{1,32})")
+    private val BUILD_BOUNDLESS = Regex("build\\.[a-z0-9_-]{1,32}\\.boundless")
 
     private fun kindOf(name: String): GameKind = KIT_KINDS.firstOrNull { it.name == name }
         ?: throw KitError("The game's kind can't be $name (one of the GBA games the app reads, like FIRERED or UNBOUND)")
@@ -262,8 +287,8 @@ object GameKits {
         GameKind.EMERALD_SEAGLASS, GameKind.CELIA, GameKind.TMT2, GameKind.SOULGOLD, GameKind.GLAZED, GameKind.IMPERIUM,
         GameKind.QUETZAL, GameKind.ORANGE_ISLANDS, GameKind.RECHARGED_YELLOW, GameKind.MARIOMON, GameKind.SWORD_SHIELD,
         GameKind.GS_CHRONICLES, GameKind.ELITE_REDUX, GameKind.TEAM_ROCKET, GameKind.WISHES, GameKind.DREAMSTONE,
-        GameKind.MONOMYTH, GameKind.RHYTHM, GameKind.OOPS_ALL_EEVEES, GameKind.CERULEUM, GameKind.RECORDKEEPERS,
-        GameKind.GEN3_EVOLVED, GameKind.HNS_LEGENDS,
+        GameKind.MONOMYTH, GameKind.RHYTHM, GameKind.OOPS_ALL_EEVEES, GameKind.SUPER_DARK_WORSHIP, GameKind.CERULEUM, GameKind.RECORDKEEPERS,
+        GameKind.GEN3_EVOLVED, GameKind.HNS_LEGENDS, GameKind.PISCES, GameKind.AZOTH, GameKind.PLATINUM_EMERALD,
     )
 
     /** One of a kit's plain tables ([kit], [game], the file's top): known keys only, each read once. */

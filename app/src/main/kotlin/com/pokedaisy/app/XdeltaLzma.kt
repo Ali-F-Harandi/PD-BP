@@ -49,7 +49,7 @@ class XdeltaLzma : XdeltaPatch.Secondary {
     }
 
     companion object {
-        const val ID = 2
+        const val ID = XdeltaPatch.SECONDARY_LZMA
 
         /** The unpacker for [patch]'s secondary compression: null when it has none, an error for one nothing here reads. */
         fun forPatch(patch: XdeltaPatch): XdeltaPatch.Secondary? = when (patch.secondary) {

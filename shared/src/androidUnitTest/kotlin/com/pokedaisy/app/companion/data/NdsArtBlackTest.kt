@@ -152,6 +152,7 @@ class NdsArtBlackTest {
         assertEquals(listOf("Bulbasaur", "Victini", "Genesect"), listOf(1, 494, 649).map { n.species(it) })
         assertEquals("Tackle", n.move(33))
         assertEquals("Potion", n.item(17))
+        assertEquals(listOf("Stench", "Blaze", "Teravolt"), listOf(1, 66, 164).map { n.ability(it) })
         assertEquals(649 + 3, n.species.size)
     }
 
