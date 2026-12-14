@@ -48,8 +48,15 @@ jobs:
 
       - name: Android SDK pieces AGP pins
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager --install "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          # The runner images have the SDK but not sdkmanager on PATH; if it's nowhere,
+          # AGP installs these itself anyway (the runner's licenses are pre-accepted).
+          SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -name sdkmanager -type f 2>/dev/null | sort | tail -1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          else
+            echo "sdkmanager not found - letting AGP install what it needs"
+          fi
 
       - name: Build (no 3DS module - Azahar is a build of its own)
         run: ./gradlew :app:assembleRelease -Ppokedaisy.n3ds=false --stacktrace
