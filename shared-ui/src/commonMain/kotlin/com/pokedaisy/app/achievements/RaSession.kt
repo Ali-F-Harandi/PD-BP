@@ -13,6 +13,7 @@ import com.pokedaisy.app.companion.data.StateFiles
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.game.GameSession.FrameWork
 import com.pokedaisy.app.game.RaClient
+import kotlin.time.Duration.Companion.milliseconds
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
@@ -49,6 +50,14 @@ class RaSession(
     private val fetch: suspend (String, String, String?, String?) -> RaResponse = ::requestAchievements,
 ) : CompanionAchievements, RaClient.Callbacks {
     private companion object {
+        // [PD-BP] fast-forward: the per-frame events that hold back to a few a second while it runs
+        // (RaEvent's values), the spacing between them, and the list's refresh (its progress bars).
+        private val FF_EVENT_SPACING = 250.milliseconds
+        private const val FF_LIST_FRAMES = 120
+        private val FF_NOISY_EVENTS = setOf(
+            RaEvent.CHALLENGE_SHOW, RaEvent.CHALLENGE_HIDE, RaEvent.PROGRESS_SHOW, RaEvent.PROGRESS_UPDATE,
+            RaEvent.TRACKER_SHOW, RaEvent.TRACKER_HIDE, RaEvent.TRACKER_UPDATE,
+        )
         // RC_* (rc_error.h)
         private const val RC_OK = 0
         private const val RC_NO_GAME_LOADED = -29
@@ -144,6 +153,14 @@ class RaSession(
     /** The resumed state's progress, put back on the first frame after the set loads. */
     private var resumeProgress: ByteArray? = null
     @Volatile private var resumeProgressDue = false
+
+    /** [PD-BP] The game runs faster than 1x (fast-forward, a held battle frame's flat-out run): evaluation strides
+     * (see [onFrame]) and the noisy events (challenge indicators, leaderboard trackers, progress) hold back. */
+    @Volatile private var ffActive = false
+    /** Frames counted towards the next evaluated one while [ffActive]. */
+    private var ffFrames = 0
+    /** The last noisy event let through while [ffActive] (a few a second). */
+    private var ffEventAt = TimeSource.Monotonic.markNow() - FF_EVENT_SPACING
 
     /** [PD-BP] Achievements never pause. Upstream idled achievement checking (rc_client_idle
      * instead of rc_client_do_frame, so nothing was checked or unlocked) while cheats, SHINY
@@ -375,11 +392,26 @@ class RaSession(
         if (!loadInFlight) _state.update { it.copy(game = AchievementGame(0, null, null, 0, 0, 0, 0)) }
     }
 
-    /** Only forward gameplay may advance achievement evaluation. */
-    fun onFrame(work: FrameWork, updateSuppression: () -> Unit = {}) {
+    /**
+     * Only forward gameplay may advance achievement evaluation. [speed] is what the game runs at this frame
+     * (fast-forward above 1x: [PD-BP] evaluation strides then, so the set's per-frame cost doesn't eat the
+     * speed the player asked for - every 2nd frame at 2x through every 4th at 4x or flat out, which keeps
+     * checking at about a normal play's rate; at 1x every frame runs, as always. Achievements still unlock
+     * on the frames that are checked).
+     */
+    fun onFrame(work: FrameWork, speed: Float = 1f, updateSuppression: () -> Unit = {}) {
         if (work != FrameWork.ADVANCING) return
         updateSuppression()
         if (!ready || !coreAttached) return
+        val fast = speed > 1f
+        if (fast != ffActive) {
+            ffActive = fast
+            // Leaving FF: the events and the list catch up right away.
+            if (!fast) {
+                ffEventAt = TimeSource.Monotonic.markNow() - FF_EVENT_SPACING
+                if (listDirty) framesSinceList = FF_LIST_FRAMES - 1
+            }
+        }
         if (loadWanted) {
             loadWanted = false
             beginLoad()
@@ -390,16 +422,26 @@ class RaSession(
             resumeProgress?.let { native.raDeserializeProgress(it) }
             resumeProgress = null
         }
-        // [PD-BP] achievements never pause: every frame runs, so nothing stops them being
-        // checked and unlocked (upstream idled on cheats and the app's own assist features).
-        native.raDoFrame()
+        // [PD-BP] achievements never pause: nothing stops them being checked and unlocked (upstream idled
+        // on cheats and the app's own assist features). Fast-forward strides the evaluation only.
+        val stride = when {
+            !fast -> 1
+            speed >= 4f || speed.isInfinite() -> 4
+            speed >= 3f -> 3
+            else -> 2
+        }
+        if (stride <= 1 || ++ffFrames >= stride) {
+            ffFrames = 0
+            native.raDoFrame()
+        }
         gameFrames++
         // Debug builds: what rc_client sees, every ~10 s of emulated time.
         if (debug && ++debugFrames >= 600) {
             debugFrames = 0
             report(native.raDebugStatus())
         }
-        if (listDirty && ++framesSinceList >= 30) {
+        // FF: the list (its progress bars) refreshes at most about once a second - nobody reads it mid-speed.
+        if (listDirty && ++framesSinceList >= (if (fast) FF_LIST_FRAMES else 30)) {
             listDirty = false
             framesSinceList = 0
             refreshList()
@@ -608,6 +650,15 @@ class RaSession(
 
     override fun onEvent(type: Int, id: Int, title: String?, description: String?, badgeUrl: String?, extra: String, points: Int) {
         val e = RaEvent(type, id, title, description, badgeUrl, extra, points)
+        // [PD-BP] fast-forward: the per-frame noisy events (challenge indicators, leaderboard trackers,
+        // progress) hold back to a few a second - their StateFlow writes recomposed the companion as fast
+        // as the game ran, which the display's pacing and the speed paid for. Unlocks and everything
+        // rare go straight through, and the last of the held ones lands on leaving FF.
+        if (ffActive && e.type in FF_NOISY_EVENTS) {
+            val now = TimeSource.Monotonic.markNow()
+            if (now - ffEventAt < FF_EVENT_SPACING) return
+            ffEventAt = now
+        }
         when (e.type) {
             RaEvent.CHALLENGE_SHOW -> _state.update { s ->
                 s.copy(challenges = s.challenges.filter { it.id != e.id } + ChallengeIndicator(e.id, e.title.orEmpty(), e.badgeUrl))

@@ -1560,7 +1560,8 @@ class EmulatorEngine(
             // Achievements never take the game down with them (a pending JNI
             // exception from a callback would otherwise end this loop).
             try {
-                RetroAchievements.onFrame(frameWork)
+                // [PD-BP] the running speed tells RaSession to stride its evaluation while fast-forwarding.
+                RetroAchievements.onFrame(frameWork, effectiveSpeed())
             } catch (t: Exception) {
                 if (!raFrameFailed) Log.e("pokedaisy", "achievements frame failed", t)
                 raFrameFailed = true

@@ -43,6 +43,26 @@ class RaFrameTest {
         assertEquals(List(suppressions.size) { listOf("pump", "evaluate", "pump", "evaluate") }.flatten(), native.events)
     }
 
+    /** [PD-BP] fast-forward strides the evaluation so the set's per-frame cost doesn't eat the speed. */
+    @Test fun fastForwardStridesTheEvaluation() {
+        val native = RecordingClient()
+        val session = session(native)
+        // 2x: every 2nd frame evaluates.
+        session.onFrame(FrameWork.ADVANCING, 2f)
+        session.onFrame(FrameWork.ADVANCING, 2f)
+        assertEquals(listOf("pump", "pump", "evaluate"), native.events)
+        native.events.clear()
+        // Flat out (the battle switcher's held frame): every 4th.
+        repeat(3) { session.onFrame(FrameWork.ADVANCING, Float.POSITIVE_INFINITY) }
+        assertEquals(List(3) { "pump" }, native.events)
+        session.onFrame(FrameWork.ADVANCING, Float.POSITIVE_INFINITY)
+        assertEquals(List(3) { "pump" } + listOf("evaluate"), native.events)
+        native.events.clear()
+        // Back at 1x: every frame again.
+        session.onFrame(FrameWork.ADVANCING, 1f)
+        assertEquals(listOf("pump", "evaluate"), native.events)
+    }
+
     @Test fun aNativeFrameFailureStillReachesTheHostErrorHandler() {
         val native = RecordingClient()
         val session = session(native)
