@@ -1130,7 +1130,8 @@ private fun homeRows(
                 val labels = odds.map(::shinyOddsLabel)
                 select(
                     Selector(tk("SHINY ODDS"), labels, shinyOddsLabel(s.shinyOdds),
-                        note = SHINY_ODDS_NOTE  // [PD-BP] achievements never pause, so the odds no longer say they do) { l ->
+                        // [PD-BP] achievements never pause, so the odds' note no longer says they do.
+                        note = SHINY_ODDS_NOTE) { l ->
                         s.setShinyOdds(odds[labels.indexOf(l)])
                     },
                 )

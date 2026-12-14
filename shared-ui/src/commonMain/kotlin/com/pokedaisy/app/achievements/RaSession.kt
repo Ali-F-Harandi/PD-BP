@@ -688,8 +688,6 @@ private suspend fun requestAchievements(agent: String, url: String, post: String
     return RaResponse(response.status.value, response.body<ByteArray>())
 }
 
-    cheats || shinyOdds || coopBattle || wildPin
-
 /**
  * Progress pop-ups for real progress only. rc_client reports every change of a measured value, and memory that moves for
  * a moment (a wild battle starting in Emerald or LeafGreen, its save blocks shifting) set off pop-ups for achievements
