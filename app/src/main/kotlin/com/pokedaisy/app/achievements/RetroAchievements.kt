@@ -54,11 +54,24 @@ object RetroAchievements : CompanionAchievements by androidRa {
         // [PD-BP] every request to retroachievements.org identifies as RetroArch: exactly the
         // User-Agent a RetroArch on this Android version sends, with the running game's core
         // appended while a game runs (see [coreUserAgent]) - like RetroArch does.
-        androidRa.init("RetroArch/$RETROARCH_VERSION (Android ${Build.VERSION.RELEASE})")
+        androidRa.init("RetroArch/$RETROARCH_VERSION (Android $androidOsVersion)")
     }
 
     /** The RetroArch version the User-Agent reports (matching current releases). */
     private const val RETROARCH_VERSION = "1.22.2"
+
+    /**
+     * RetroArch formats the OS as major.minor (frontend_unix_get_os + frontend_android_get_version:
+     * ro.build.version.release parsed as "%d.%d.%d", minor defaulting to 0) - it sends
+     * "Android 13.0" where [Build.VERSION.RELEASE] says just "13". Re-parsed the same way.
+     */
+    private val androidOsVersion: String
+        get() {
+            val parts = Build.VERSION.RELEASE.split('.')
+            val major = parts.getOrNull(0)?.toIntOrNull() ?: 0
+            val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            return "$major.$minor"
+        }
 
     /**
      * The libretro core a RetroArch on Android would run for the game - appended to the

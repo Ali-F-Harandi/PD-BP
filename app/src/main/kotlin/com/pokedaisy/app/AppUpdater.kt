@@ -6,16 +6,18 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Updates from the website's releases list (`/api/releases/v1/releases.json`, GitHub's release JSON shape, written by
- * the site's build from `website/src/data/releases.json`): the newest published release (never a draft; a pre-release
- * - a beta or rc - only with BETA UPDATES on) that carries an `.apk` and whose tag is a higher version than this
- * build's versionName. Only talks to pokedaisy.com; no account, no key.
+ * Updates from this repo's GitHub releases (the CI's `.github/workflows/pd-bp.yml` publishes each
+ * `v*` tag as a release with the signed APK attached): the newest published release (never a draft;
+ * a pre-release - a beta or rc - only with BETA UPDATES on) that carries an `.apk` and whose tag is
+ * a higher version than this build's versionName. GitHub's release list JSON has the same shape the
+ * site's list had (`tag_name`/`assets`/`browser_download_url`), so the parsing is unchanged. No
+ * account, no key; every APK is signed with the repo's committed key, so an update installs in place.
  */
 object AppUpdater {
 
-    const val SITE = "https://pokedaisy.com"
-    const val RELEASES_PAGE = "$SITE/releases/"
-    const val RELEASES_API = "$SITE/api/releases/v1/releases.json"
+    const val REPO = "Ali-F-Harandi/PD-BP"
+    const val RELEASES_PAGE = "https://github.com/$REPO/releases/"
+    const val RELEASES_API = "https://api.github.com/repos/$REPO/releases"
 
     class Release(
         val version: String,

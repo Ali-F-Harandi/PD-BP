@@ -1,0 +1,80 @@
+# PD-BP: builds the signed release APK on GitHub (the sandbox of the project's
+# contributors is too small for the Kotlin+native compile; runners are not).
+# - push to Develop/main: APK artifact
+# - push of a v* tag: APK artifact + a GitHub release carrying the APK, which the
+#   in-app updater (AppUpdater) reads - its releases list is this repo's releases.
+# Signing needs nothing extra: keystore.properties + keystore/pokedaisy-bp-release.jks
+# are committed, so every build (local or CI) signs with the same key and installs
+# over the previous one in place.
+name: PD-BP APK
+
+on:
+  push:
+    branches: [Develop, main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pd-bp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Release APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      # Only the six submodules the Android app links (SUBMODULES.txt): updating all
+      # of them would pull Dolphin and Azahar for nothing.
+      - name: Submodules (the six the app builds)
+        run: |
+          git submodule update --init \
+            third_party/mgba third_party/rcheevos third_party/melonds \
+            third_party/melonds-bananads third_party/dsperate third_party/bananads
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle (with dependency cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Android SDK pieces AGP pins
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: Build (no 3DS module - Azahar is a build of its own)
+        run: ./gradlew :app:assembleRelease -Ppokedaisy.n3ds=false --stacktrace
+
+      - name: Collect the APK
+        run: |
+          VERSION=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          echo "version=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/PD-BP-$VERSION.apk"
+          ls -la dist/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PD-BP-${{ env.version }}-apk
+          path: dist/PD-BP-*.apk
+          if-no-files-found: error
+
+      - name: GitHub release (v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/PD-BP-${{ env.version }}.apk" \
+            --title "PD-BP ${{ env.version }}" \
+            --notes "PokeDaisy ${{ env.version }} - Softcore Act as Hardcore + RetroAchievements requests as RetroArch (mgba core for GB/GBC/GBA, melonDS core for NDS). The APK is signed with the repo's committed release key, so it installs over previous PD-BP builds in place."
