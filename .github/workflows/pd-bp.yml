@@ -43,6 +43,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Free disk space (the four core builds need every GB the runner has)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache /usr/local/share/boost
+          # The image's NDK isn't the one AGP pins; drop it before ours lands.
+          sudo rm -rf /usr/local/lib/android/sdk/ndk/* 2>/dev/null || true
+          df -h /
+
       - name: Gradle (with dependency cache)
         uses: gradle/actions/setup-gradle@v4
 
@@ -59,7 +66,12 @@ jobs:
           fi
 
       - name: Build (no 3DS module - Azahar is a build of its own)
-        run: ./gradlew :app:assembleRelease -Ppokedaisy.n3ds=false --stacktrace
+        run: |
+          ./gradlew :app:assembleRelease -Ppokedaisy.n3ds=false --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx2500m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            "-Dkotlin.daemon.jvmargs=-Xmx3g" \
+            --max-workers=2
+          df -h /
 
       - name: Collect the APK
         run: |
