@@ -509,6 +509,9 @@ void testBoundlessBuildsByArm9Size() {
     // v1.1.0 stored its ARM9 at 0x1D176000: that offset with its own size, and no other's.
     CHECK(pk_nds_boundless_black2(make("IMWE", 0x1D176000u, 0x920A4u), sizeof(head)) == 1, "expected v1.1.0's ARM9 offset and size");
     CHECK(pk_nds_field_game_rom(head, sizeof(head)) == black2, "expected Black 2's table for v1.1.0");
+    // The Definitive Edition over v1.1.0: v1.1.0's offset, its own size.
+    CHECK(pk_nds_boundless_black2(make("IMWE", 0x1D176000u, 0x96790u), sizeof(head)) == 1, "expected the Definitive Edition over v1.1.0");
+    CHECK(!pk_nds_boundless_black2(make("IMWE", 0x1D0DA000u, 0x96790u), sizeof(head)), "its size at the old offset isn't Boundless");
     CHECK(!pk_nds_boundless_black2(make("IMWE", 0x1D176000u, 0x910A4u), sizeof(head)), "v1.1.0's offset with another build's size isn't Boundless");
     CHECK(!pk_nds_boundless_black2(make("IMWE", 0x1D0DA000u, 0x920A4u), sizeof(head)), "v1.1.0's size at the old offset isn't Boundless");
     CHECK(!pk_nds_boundless_black2(make("IREO", 0x1D0DA000u, 0x93D90u), sizeof(head)), "another game code isn't Boundless");

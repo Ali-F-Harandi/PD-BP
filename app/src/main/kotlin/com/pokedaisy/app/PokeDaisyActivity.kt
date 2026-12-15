@@ -4001,7 +4001,10 @@ class PokeDaisyActivity : Activity(), GameSettingsScope {
         if (current != null && target != null && current.display.displayId == target.displayId &&
             current.isShowing && swap == (mainCompanion != null)
         ) return
-        setBottomFocus(false)
+        // The buttons come back from a companion that goes away or moves. One screen (no presentation, none to make) moves
+        // nothing: a phone's onDisplayChanged (its refresh rate switching as a button is pressed) brought TO COMPANION's
+        // buttons straight back to the game (Discord, 1.7.1-beta.5: Monomyth and Emerald, a phone upright in a controller).
+        if (current != null || target != null) setBottomFocus(false)
         current?.let { it.dismiss(); it.releaseContent() }
         presentation = null
         SecondScreenHolder.close()

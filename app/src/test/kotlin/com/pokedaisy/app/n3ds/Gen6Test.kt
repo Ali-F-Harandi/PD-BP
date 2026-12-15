@@ -287,16 +287,20 @@ class Gen6Test {
         assumeTrue(seen > 0)
     }
 
+    /** Gen 6's status is one number (1 paralysis ... 5 poison): read as Gen 3's bits, a paralysis showed SLP (X Legacy). */
+    @Test fun statusIsOneNumber() {
+        assertEquals(listOf("", "PAR", "SLP", "FRZ", "BRN", "PSN", ""), (0..6).map(Gen6Reader::statusLabel))
+    }
+
     /** The player's battler takes its status, nickname and ability from its party record; the foe has none. */
     @Test fun thePlayersBattlerIsItsPartyRecord() {
-        val raw = mon(0x011DE1FB).also { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(0xE8, 0x08) } // poisoned
+        val raw = mon(0x011DE1FB).also { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(0xE8, 5) } // poisoned
         val info = List(700) { Gen6Personal.Info(IntArray(6), 10, 16, 3, intArrayOf(67, 67, 168), 0, 1) }
         val party = N3dsCompanionData.party(Gen6Reader.Sample(listOf(Gen6Reader.decode(encrypt(raw))!!), 2, emptyList()), null, info = info)
         val battler = Gen6Reader.BattleMon(658, 100, 120, 289, emptyList())
         assertEquals(0, N3dsCompanionData.partyIndexOf(battler, party))
         val view = N3dsCompanionData.battleMon(battler, null, null, null, party = party)
-        assertEquals(party[0].status, view.status)
-        assertTrue(view.status.isNotEmpty())
+        assertEquals("PSN", view.status)
         assertEquals("Greninja", view.nickname)
         assertEquals(67, view.abilityId)
         assertEquals(120, view.hp)

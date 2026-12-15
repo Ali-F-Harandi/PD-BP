@@ -4759,6 +4759,17 @@ at another offset, kit or not (beta 4 shipped a day before v1.1.0 came out). Pla
 lookout, PC anywhere, FLY to Accumula Town, EXPAND's `widecheck` with v1.0.10's counts on the same walk, the walking OMASTAR's
 battle (a FIGHT tap then a card tap ran the turn), and WILD ENCOUNTERS OFF keeping Route 1's grass empty for 40 steps (on, a
 wild BOLTUND came). Not tried: the rival's battle, an in-game save, Johto's FLY.
+**Boundless Black 2 Definitive Edition over v1.1.0** (SHA-1 `17716e48bd094a1ca926afa00059e5a9844efc93`, 2026-12-14;
+`BoundlessBlack2.DEFINITIVE_V1_1_0`): Background_Border_33's add-on again, now patched over a clean v1.1.0 (a player's cart, CRC32
+`7374B69C`). v1.1.0's header but its own ARM9 size, 0x96790 at 0x1D176000 (CRC32 `7685FF09` over all of it; the native check
+takes that size at that offset only). Unpacked 0xCB118 bytes: v1.1.0's 0xC62BC with eight more autoload blocks after it, loaded
+at 0x02231380 .. 0x02236EC8 (past the added code and its buffers). Compared with v1.1.0's unpacked ARM9: the chart, the species
+words, the item icon list and the 100 machines byte for byte at v1.1.0's offsets; the ITCM's two parts where v1.1.0 has them,
+33 bytes of hooks there (4 inside the 8 KB keep window, at ITCM 0x01FFC1FC: the window is read from this cart, so a job's damage
+is put back with its own bytes), 31 in retail's part and 63 in the added code; the buffers at v1.1.0's shift (0xD34: the only shift
+with words at all four, 29). Overlays 12, 36, 140, 165 (0xB40 longer), 167, 168, 186, 207 and 287 changed, nearly all 3 or 4 byte
+calls; none within 16 bytes of any Black 2 address `pk_nds_field.cpp`, `pk_nds_call.cpp`, `pk_nds_wide.cpp` or the Gen 5 reader
+names. Read from the cart in `BoundlessBlack2Test`; not played headless yet (no fixtures of its own).
 
 **GUIDE.** `scripts/gen_gen4_guide.py` writes `GuideGen4PlatinumGen.kt` / `GuideGen4HeartGoldGen.kt` from the decomps,
 numbers only: every map header's wild set (Platinum's grass with its day / night pair, HG / SS's per time of day and

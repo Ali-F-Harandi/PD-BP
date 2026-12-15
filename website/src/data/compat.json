@@ -283,7 +283,8 @@
     {"code": "IMWE", "rev": 0, "offset": 32, "word": 487432192, "crc": {"offset": 487432192, "size": 595300, "value": 365735813}, "title": "Pokémon Boundless Black 2", "version": "Overworld Encounters v1.0.9"},
     {"code": "IMWE", "rev": 0, "offset": 32, "word": 487432192, "crc": {"offset": 487432192, "size": 590500, "value": 3915395616}, "title": "Pokémon Boundless Black 2", "version": "v1.0.9"},
     {"code": "IMWE", "rev": 0, "offset": 32, "word": 487432192, "crc": {"offset": 487432192, "size": 594084, "value": 297509009}, "title": "Pokémon Boundless Black 2", "version": "v1.0.10"},
-    {"code": "IMWE", "rev": 0, "offset": 32, "word": 488071168, "crc": {"offset": 488071168, "size": 598180, "value": 869668681}, "title": "Pokémon Boundless Black 2", "version": "v1.1.0"}
+    {"code": "IMWE", "rev": 0, "offset": 32, "word": 488071168, "crc": {"offset": 488071168, "size": 598180, "value": 869668681}, "title": "Pokémon Boundless Black 2", "version": "v1.1.0"},
+    {"code": "IMWE", "rev": 0, "offset": 32, "word": 488071168, "crc": {"offset": 488071168, "size": 616336, "value": 1988493065}, "title": "Pokémon Boundless Black 2", "version": "Definitive Edition v1.1.0"}
   ],
   "tableHacks": [
     {"code": "BPEE", "minSize": 16777216, "magic": "HASEPSYM", "format": 1, "layout": 1, "search": 4096, "title": "Hasep", "version": "2.0.6.PLUS.11 and later"}
@@ -402,7 +403,7 @@
       {"game": "Following Platinum (DS)", "version": "1.1.3", "cells": ["yes", "yes", "part", "yes", "yes", "yes"]},
       {"game": "Blaze Black 2 Redux (DS)", "version": "1.4.1 (+ Classic, EVless)", "cells": ["yes", "yes", "part", "yes", "yes", "no"]},
       {"game": "Volt White 2 Redux (DS)", "version": "1.4.1 (+ Classic, EVless)", "cells": ["yes", "yes", "part", "yes", "yes", "no"]},
-      {"game": "Boundless Black 2 (DS)", "version": "1.0, 1.0.8, 1.0.9, 1.0.10, 1.1.0, Definitive, Overworld Encounters", "cells": ["yes", "yes", "part", "yes", "yes", "no"]},
+      {"game": "Boundless Black 2 (DS)", "version": "1.0, 1.0.8, 1.0.9, 1.0.10, 1.1.0, Definitive (1.0.9, 1.1.0), Overworld Encounters", "cells": ["yes", "yes", "part", "yes", "yes", "no"]},
       {"game": "X / Y (3DS, Android only)", "version": "USA", "cells": ["yes", "yes", "part", "yes", "part", "part"]},
       {"game": "Omega Ruby / Alpha Sapphire (3DS, Android only)", "version": "USA rev 2", "cells": ["yes", "yes", "part", "yes", "part", "part"]},
       {"game": "Sun / Moon (3DS, Android only)", "version": "USA", "cells": ["yes", "yes", "part", "yes", "part", "part"]},

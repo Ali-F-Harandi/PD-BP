@@ -46,6 +46,7 @@ struct pk_session {
     volatile int viewX, viewY, viewW, viewH;
     volatile bool wideSkipNext;         // the next frame won't be shown: only note it (pk_wide_skip); false = draw
     bool wideSkipped;                   // the last frame was only noted, not drawn: wide / wideW still hold the one before
+    bool wideProbed;                    // a Game Boy game with EXPAND off: its scene worked out last frame, nothing drawn
 };
 
 /** The player's game. */

@@ -242,6 +242,7 @@ void pk_api_deinit(void) {
     pk_flight_configure(NULL, 0);   // FREE FLIGHT: the next game configures its own
     g.wideCrc = 0;
     g.wideW = 0;
+    g.wideProbed = false;
     free(g.wide);
     g.wide = NULL;
     pthread_rwlock_unlock(&pk_coreLock);
@@ -773,7 +774,9 @@ int pk_api_wide_scene(void) {
 #ifdef PK_NDS_ENABLED
     if (pk_nds_active()) return pk_nds_wide_scene();
 #endif
-    return g.wideW ? pk_wide_scene() : PK_WIDE_SCENE_OFF;
+    // A Game Boy game with EXPAND off has its scene too (pk_wide_probe): the companion's field read, the HUD and the
+    // Game Boy helpers' NOT NOW go by it. Gated on wideW alone, it read OFF there for good (1.7.0 to 1.7.1-beta.5).
+    return g.wideW || g.wideProbed ? pk_wide_scene() : PK_WIDE_SCENE_OFF;
 }
 bool pk_api_wide_in_battle(void) {
 #ifdef PK_NDS_ENABLED
@@ -879,6 +882,7 @@ void pk_api_run_frame(void) {
     // WIDE: only with a game it knows and a window set. 32-bit colour, like the screen's upload.
     struct PkWideView v = { g.viewX, g.viewY, g.viewW, g.viewH };
     g.wideSkipped = false;
+    g.wideProbed = false;
     if (g.wide && g.wideCrc && v.w > 0 && v.h > 0 && v.w <= PK_WIDE_MAX_VIEW_W && v.h <= PK_WIDE_MAX_VIEW_H &&
         sizeof(color_t) == 4 && pkWideFrameFits() && g.wideSkipNext) {
         pk_wide_skip(g.core, (const uint32_t*) g.video);
@@ -899,6 +903,7 @@ void pk_api_run_frame(void) {
         // A Game Boy game with EXPAND off: its scene alone (the FIELD HUD's field read), nothing drawn.
         pk_wide_probe(g.core, (const uint32_t*) g.video, g.wideSkipNext);
         g.wideW = g.wideH = 0;
+        g.wideProbed = true;
     } else {
         g.wideW = g.wideH = 0;
     }

@@ -48,6 +48,8 @@ object BoundlessBlack2 {
     /** The Overworld Encounters add-on's patched cart ([OVERWORLD]): its BPS over a clean v1.0.9 (CRC32 362B6CC1 in,
      * DE403FEA out). */
     const val OVERWORLD_SHA1 = "bae2a16b27cb1c2ca1451403aed379163ecb6e35"
+    /** The Definitive Edition over v1.1.0 ([DEFINITIVE_V1_1_0]), as its patcher made it from a clean v1.1.0. */
+    const val DEFINITIVE_V1_1_0_SHA1 = "17716e48bd094a1ca926afa00059e5a9844efc93"
 
     /** The header's ARM9 offset and size (0x20, 0x2C): the ARM9 was stored again at the cart's end, with its added code.
      * [SIG_ARM9_SIZE] is v1.0's and v1.0.8's; v1.0.9's is 0x200 longer, v1.0.10's 0x1000 ([Build.arm9Size]). v1.1.0 stored
@@ -193,7 +195,21 @@ object BoundlessBlack2 {
     val V1_1_0 = Build("v1.1.0", V1_1_0_SHA1, 0x33D61749L, chart = 0xAEAAA, newSpecies = 0xA4462, itemIconGaps = 0xB19AC,
         itemIconGapCount = 211, newMachines = 0xB1CBA, itcmInArm9 = 0xBE294, ramShift = 0xD34, arm9Size = 0x920A4L,
         arm9Offset = 0x1D176000L, machineCount = 100, machineStride = 8)
-    val BUILDS = listOf(V1_0, V1_0_8, DEFINITIVE, OVERWORLD, V1_0_9, V1_0_10, V1_1_0)
+    /**
+     * Background_Border_33's Definitive Edition again, now over v1.1.0: v1.1.0's header place for its ARM9 (0x1D176000), 0x96790
+     * bytes (CRC32 7685FF09 over all of them); unpacked 0xCB118 bytes, v1.1.0's 0xC62BC with eight more autoload blocks after
+     * it (0x02231380 .. 0x02236EC8, past v1.1.0's added code and its buffers). Against v1.1.0's unpacked ARM9: the chart, the
+     * 376 species words, the 211 item ids without an icon and the 100 machines at v1.1.0's offsets byte for byte; the ITCM's
+     * two parts where v1.1.0's are (33 bytes of hooks in its code, 4 of them in [ITCM_KEEP_ADDR]'s window, which is kept from
+ * this cart's own image), 31 bytes in retail's
+     * part and 63 in the added code (calls redirected), and the buffers v1.1.0's ([ramShift] 0xD34: the only shift with code
+     * words at all four, 29 of them, as in v1.1.0). Of its overlays 12, 36, 140, 165 (0xB40 longer), 167, 168, 186, 207 and
+     * 287 changed, none within 16 bytes of an address the field read, the battle read or PC and FLY's jobs use.
+     */
+    val DEFINITIVE_V1_1_0 = Build("Definitive Edition v1.1.0", DEFINITIVE_V1_1_0_SHA1, 0x7685FF09L, chart = 0xAEAAA,
+        newSpecies = 0xA4462, itemIconGaps = 0xB19AC, itemIconGapCount = 211, newMachines = 0xB1CBA, itcmInArm9 = 0xBE294,
+        ramShift = 0xD34, arm9Size = 0x96790L, arm9Offset = 0x1D176000L, machineCount = 100, machineStride = 8)
+    val BUILDS = listOf(V1_0, V1_0_8, DEFINITIVE, OVERWORLD, V1_0_9, V1_0_10, V1_1_0, DEFINITIVE_V1_1_0)
 
     /** Builds the player's game kits describe (a kit's `[boundless]` table, GameKit.kt), looked at before [BUILDS]: a
      * kit naming the cart wins over the app's own row, like any kit for a game the app supports. Set by the activity when a
@@ -224,7 +240,7 @@ object BoundlessBlack2 {
 
     /** The NOT SUPPORTED page's line for a build [isAnyBuild] but not [buildOf]. */
     val UNSUPPORTED_BUILD: String get() =
-        "this Boundless Black 2 build isn't supported: ${BUILDS.filter { it !== DEFINITIVE && it !== OVERWORLD }.joinToString(", ") { it.version }}, " +
+        "this Boundless Black 2 build isn't supported: ${BUILDS.filter { it !== DEFINITIVE && it !== OVERWORLD && it !== DEFINITIVE_V1_1_0 }.joinToString(", ") { it.version }}, " +
             "the Definitive Edition and the Overworld Encounters add-on are (PATCH A ROM makes ${V1_1_0.version} from a clean Black 2)"
 
     /** Whether [read] (cart offset, length) is one of its builds ([buildOf]). */

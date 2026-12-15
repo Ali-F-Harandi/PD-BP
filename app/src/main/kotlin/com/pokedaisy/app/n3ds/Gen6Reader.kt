@@ -602,6 +602,20 @@ object Gen6Reader {
     /** A wild Pokémon is made with the player's own trainer ID (public and secret); a trainer's has its own. */
     fun isWild(foe: Mon, trainerId: Int, secretId: Int): Boolean = foe.ot == (trainerId.toLong() or (secretId.toLong() shl 16))
 
+    /**
+     * A party record's status (+0xE8) as the companion's tag: X / Y and later keep one number in Game Freak's order
+     * (1 paralysis, 2 sleep, 3 freeze, 4 burn, 5 poison), not Gen 3's bits. Read as bits, every status was a sleep counter
+     * and showed SLP (Discord, 1.7.1-beta.5: X Legacy's paralyzed Charmander).
+     */
+    fun statusLabel(status: Int): String = when (status) {
+        1 -> "PAR"
+        2 -> "SLP"
+        3 -> "FRZ"
+        4 -> "BRN"
+        5 -> "PSN"
+        else -> ""
+    }
+
     fun configFor(titleId: Long): Config? = when (titleId) {
         // Y: X's code and memory, every address X's (headless on one save, 2026-11-15).
         N3dsCart.POKEMON_X_USA, N3dsCart.POKEMON_Y_USA -> POKEMON_X_USA
@@ -631,6 +645,7 @@ object Gen6Reader {
         val level: Int,
         val hp: Int,
         val maxHp: Int,
+        /** The party stats' status (+0xE8): one number, [statusLabel]'s order, not Gen 3's bits. */
         val status: Int,
         /** Attack, Defense, Speed, Sp. Atk, Sp. Def. */
         val stats: IntArray,

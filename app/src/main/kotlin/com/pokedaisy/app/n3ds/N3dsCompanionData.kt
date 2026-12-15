@@ -7,7 +7,6 @@ import com.pokedaisy.app.companion.data.MonStats
 import com.pokedaisy.app.companion.data.NO_NATURE
 import com.pokedaisy.app.companion.data.gen3ExperienceTables
 import com.pokedaisy.app.companion.data.MonView
-import com.pokedaisy.app.companion.data.statusLabel
 
 /** A [Gen6Reader.Sample] as the companion's screens take it, names from the cart's own text ([Gen6Text]). */
 object N3dsCompanionData {
@@ -57,7 +56,7 @@ object N3dsCompanionData {
             level = m.level,
             hp = m.hp,
             maxHp = m.maxHp,
-            status = if (m.hp == 0) "FNT" else statusLabel(m.status.toLong() and 0xFFFFFFFFL),
+            status = if (m.hp == 0) "FNT" else Gen6Reader.statusLabel(m.status),
             types = types?.distinct()?.mapNotNull { Gen6Moves.TYPES.getOrNull(it) }.orEmpty(),
             iconAsset = layout.iconIndex(m.species, m.form, m.female)?.let(layout::iconAsset),
             genderSymbol = when {

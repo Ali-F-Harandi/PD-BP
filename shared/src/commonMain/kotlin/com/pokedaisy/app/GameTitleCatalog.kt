@@ -46,6 +46,7 @@ object GameTitleCatalog {
         com.pokedaisy.app.companion.data.BoundlessBlack2.V1_0_9_SHA1 + com.pokedaisy.app.companion.data.BoundlessBlack2.DEFINITIVE_SHA1 +
         com.pokedaisy.app.companion.data.BoundlessBlack2.DEFINITIVE_V1_0_9_3_SHA1 +
         com.pokedaisy.app.companion.data.BoundlessBlack2.OVERWORLD_SHA1 + com.pokedaisy.app.companion.data.BoundlessBlack2.V1_0_10_SHA1 + com.pokedaisy.app.companion.data.BoundlessBlack2.V1_1_0_SHA1 +
+        com.pokedaisy.app.companion.data.BoundlessBlack2.DEFINITIVE_V1_1_0_SHA1 +
         com.pokedaisy.app.companion.data.NDS_PORTS.map { it.sha1 }
 
     private val RETAIL: Map<String, String> = mapOf(
@@ -99,6 +100,7 @@ object GameTitleCatalog {
         com.pokedaisy.app.companion.data.BoundlessBlack2.OVERWORLD_SHA1 to "Pokémon Boundless Black 2",
         com.pokedaisy.app.companion.data.BoundlessBlack2.V1_0_10_SHA1 to "Pokémon Boundless Black 2",
         com.pokedaisy.app.companion.data.BoundlessBlack2.V1_1_0_SHA1 to "Pokémon Boundless Black 2",
+        com.pokedaisy.app.companion.data.BoundlessBlack2.DEFINITIVE_V1_1_0_SHA1 to "Pokémon Boundless Black 2",
         // Black and White (USA, Europe): the No-Intro dumps (no decomp builds them).
         "26ad0b9967aa279c4a266ee69f52b9b2332399a5" to "Pokémon Black",
         "bc696a0dfb448c7b3a8a206f0f8214411a039208" to "Pokémon White",

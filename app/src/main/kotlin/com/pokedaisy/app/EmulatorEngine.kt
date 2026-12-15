@@ -1434,6 +1434,9 @@ class EmulatorEngine(
             val camera = wideCamera
             if (probeOnly) {
                 MgbaCore.pkWideSetView(0, 0, 0, 0)   // nothing drawn: the native side only works out the scene
+                // Every frame read: a "don't draw" left over from EXPAND's fast-forward (turned off since) would skip the
+                // probe for good and freeze its scene.
+                MgbaCore.pkWideSetDraw(true)
                 wideScene = MgbaCore.pkWideScene()
             } else if (wideApplied != WideScreen.OFF && camera != null) {
                 // Never worth the game: a camera that throws leaves the plain frame on screen for this run.

@@ -2388,7 +2388,16 @@ class LibraryActivity : ComponentActivity() {
                 runCatching { tapped.requestFocus() }
             }
         }
-        return super.dispatchKeyEvent(event)
+        return try {
+            super.dispatchKeyEvent(event)
+        } catch (e: IllegalStateException) {
+            // Compose's D-pad search followed a focusProperties route to a FocusRequester whose target isn't on screen
+            // (the header's, a list that just left) and threw: the press goes nowhere instead of closing the app
+            // (Crashlytics, 1.2.0 to 1.7.1-beta.5: Thor, RP6, RG406V; the attached flags above didn't cover every case).
+            if (e.message?.contains("FocusRequester is not initialized") != true) throw e
+            android.util.Log.w("pokedaisy", "library: a D-pad press had nowhere to go", e)
+            true
+        }
     }
 
     /** The view R3 sizes in the launcher: its list, or its grid (which also shows the immersive views). */
