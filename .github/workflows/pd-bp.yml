@@ -65,6 +65,12 @@ jobs:
             echo "sdkmanager not found - letting AGP install what it needs"
           fi
 
+      - name: Unit tests (the shared module's, the GB save editor's with them)
+        run: |
+          ./gradlew :shared:testDebugUnitTest --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx2500m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            --max-workers=2
+
       - name: Build (3DS games via the official pack download - no Azahar build)
         run: |
           ./gradlew :app:assembleRelease -Ppokedaisy.n3ds=false -Ppokedaisy.n3dsPack=true --stacktrace \

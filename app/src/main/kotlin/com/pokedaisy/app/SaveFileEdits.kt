@@ -2,6 +2,7 @@ package com.pokedaisy.app
 
 import android.content.Context
 import com.pokedaisy.app.companion.data.save.Gen3SaveReader
+import com.pokedaisy.app.companion.data.save.gbGameForTitle
 import com.pokedaisy.app.companion.i18n.tr
 import java.io.File
 import java.io.FileOutputStream
@@ -36,6 +37,14 @@ object SaveFileEdits {
     /** The save format the editor reads [rom]'s save in, or null if it has none (hacks too big to be in-place edits, GB, Japanese). */
     fun formatFor(rom: File) =
         Gen3SaveReader.formatFor(RomIdentity.reader(rom), "${rom.absolutePath}:${rom.length()}:${rom.lastModified()}") { RomArchive.romSize(rom) }
+
+    /** [PD-BP] An English retail GB game whose save the editor reads (its header title by [gbGameForTitle]);
+     *  a hack's or another language's save stays untouched, the games' own formats apart. */
+    fun isGbEditable(rom: File): Boolean =
+        RomIdentity.isGameBoy(rom) && gbGameForTitle(RomIdentity.reader(rom).gameBoyTitle()) != null
+
+    /** [PD-BP] The GB game [rom] is, when the editor reads it ([isGbEditable]). */
+    fun gbGame(rom: File) = gbGameForTitle(RomIdentity.reader(rom).gameBoyTitle()).takeIf { isGbEditable(rom) }
 
     /** The rules [rom]'s save reads with in [format] (a hack's, or an edited-in-place cart's own ROM's): [Gen3SaveReader.rulesFor]. */
     fun rulesFor(rom: File, format: com.pokedaisy.app.companion.data.save.Gen3SaveFormat) =

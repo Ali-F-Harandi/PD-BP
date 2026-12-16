@@ -62,15 +62,18 @@ class SaveEditorActivity : ComponentActivity() {
     /** A game's save as read: what the editor edits, and the bytes the file must still hold when it's written. */
     private class Opened(
         val rom: File, val name: String, val gameCode: String, val bytes: ByteArray,
-        /** A Gen 3 save (the editor's every page, and TRADE), or [ds]'s HeartGold / SoulSilver / Platinum one, or [gen5]'s Black / White one. */
+        /** A Gen 3 save (the editor's every page, and TRADE), or [ds]'s HeartGold / SoulSilver / Platinum one, or [gen5]'s Black / White one, or [PD-BP] a GB game's ([gb]). */
         val file: Gen3SaveFile?,
         val ds: Pair<com.pokedaisy.app.companion.data.save.Gen4SaveFile, com.pokedaisy.app.companion.data.save.Gen4GameData>? = null,
         val gen5: Pair<com.pokedaisy.app.companion.data.save.Gen5SaveFile, com.pokedaisy.app.companion.data.save.Gen5GameData>? = null,
+        /** [PD-BP] Red / Blue / Yellow, Gold / Silver or Crystal's own editor. */
+        val gb: com.pokedaisy.app.companion.data.save.GbSaveEditor? = null,
     ) {
         fun tradeSide() = TradeSide(name, editor(), gameCode)
 
         fun editor(): com.pokedaisy.app.companion.data.save.MonSaveEditor = file?.let { Gen3SaveEditor(it) }
             ?: ds?.let { (f, g) -> com.pokedaisy.app.companion.data.save.Gen4SaveEditor(f, g) }
+            ?: gb
             ?: gen5!!.let { (f, g) -> com.pokedaisy.app.companion.data.save.Gen5SaveEditor(f, g) }
     }
 
@@ -299,7 +302,7 @@ class SaveEditorActivity : ComponentActivity() {
         palPick = null
         Thread {
             val collection = SaveLibrary.collection(
-                readableGames(gen5 = true), { (file, _) -> open(file) as? Opened }, Opened::tradeSide,
+                readableGames(gen5 = true, gb = true), { (file, _) -> open(file) as? Opened }, Opened::tradeSide,
             )
             runOnUiThread {
                 if ((page as? Page.Collection)?.state === st) {
@@ -348,9 +351,9 @@ class SaveEditorActivity : ComponentActivity() {
     private fun pickToEdit() {
         page = Page.Picking
         Thread {
-            val list = readableGames(gen5 = true)
+            val list = readableGames(gen5 = true, gb = true)
             runOnUiThread {
-                if (list.isEmpty()) page = Page.Message(tr("SAVE EDITOR needs a game with a save it can read: FireRed, LeafGreen, Emerald, Ruby, Sapphire, Diamond, Pearl, HeartGold, SoulSilver, Platinum, Black, White, Black 2 or White 2, saved once in the game."))
+                if (list.isEmpty()) page = Page.Message(tr("SAVE EDITOR needs a game with a save it can read: Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Emerald, Ruby, Sapphire, Diamond, Pearl, HeartGold, SoulSilver, Platinum, Black, White, Black 2 or White 2, saved once in the game."))
                 else editPick = list
             }
         }.start()
@@ -402,6 +405,8 @@ class SaveEditorActivity : ComponentActivity() {
         except: File? = null, with: File? = null, onlyDs: Boolean? = null,
         /** Black / White and their sequels too (the editor and COLLECTION; they don't trade here yet). */
         gen5: Boolean = false,
+        /** [PD-BP] the GB games too (the editor and COLLECTION; they don't trade here yet either). */
+        gb: Boolean = false,
     ): List<Pair<File, String>> {
         // A Black / White save trades with the others of its generation alone.
         if (with != null && SaveFileEdits.isGen5(with)) {
@@ -414,7 +419,7 @@ class SaveEditorActivity : ComponentActivity() {
             .filter {
                 it.absolutePath != except?.absolutePath &&
                     when (ds) {
-                        null -> SaveFileEdits.formatFor(it) != null || SaveFileEdits.isDsEditable(it) || (gen5 && SaveFileEdits.isGen5(it))
+                        null -> SaveFileEdits.formatFor(it) != null || SaveFileEdits.isDsEditable(it) || (gen5 && SaveFileEdits.isGen5(it)) || (gb && SaveFileEdits.isGbEditable(it))
                         true -> SaveFileEdits.isDsEditable(it)
                         false -> SaveFileEdits.formatFor(it) != null
                     } &&
@@ -570,6 +575,7 @@ class SaveEditorActivity : ComponentActivity() {
     /** [rom]'s save as an [Opened], or why there's none (a String). Blocking. */
     private fun open(rom: File): Any {
         if (!SaveFileEdits.recover(this)) return ClosedSaveEdits.recoveryError()
+        if (SaveFileEdits.isGbEditable(rom)) return openGb(rom)
         if (SaveFileEdits.isDsEditable(rom)) return openDs(rom)
         if (SaveFileEdits.isGen5(rom)) return openGen5Editor(rom)
         val format = SaveFileEdits.formatFor(rom)
@@ -580,6 +586,22 @@ class SaveEditorActivity : ComponentActivity() {
             is Gen3SaveReader.Result.Ready ->
                 Opened(rom, GameTitles.label(this, prefs, rom), RomIdentity.gameCode(rom).orEmpty(), result.bytes, result.save)
         }
+    }
+
+    /** [PD-BP] An English Red / Blue / Yellow, Gold / Silver or Crystal save as an [Opened], or why there's none. Blocking. */
+    private fun openGb(rom: File): Any {
+        val save = SavesLocation.saveFor(this, prefs, rom)
+        if (!save.isFile) return tr("No save yet - save once in the game first.")
+        val bytes = runCatching { save.readBytes() }.getOrNull()
+            ?: return tr("Can't read the save {0}", save.path)
+        val game = SaveFileEdits.gbGame(rom)
+            ?: return tr("The save editor reads Red, Blue, Yellow, Gold, Silver and Crystal saves (the English carts). This game's isn't one yet.")
+        val file = runCatching { com.pokedaisy.app.companion.data.save.GbSaveFile(game, bytes) }.getOrNull()
+            ?: return tr("This save doesn't look whole (its checksum doesn't check out), so it's left alone.")
+        return Opened(
+            rom, GameTitles.label(this, prefs, rom), RomIdentity.reader(rom).gameBoyTitle().orEmpty(), bytes,
+            null, gb = com.pokedaisy.app.companion.data.save.GbSaveEditor(file),
+        )
     }
 
     /** A HeartGold / SoulSilver or Platinum save as an [Opened] (the cart's own tables read for it), or why there's none. Blocking. */
