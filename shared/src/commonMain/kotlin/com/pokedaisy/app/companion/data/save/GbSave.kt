@@ -474,7 +474,7 @@ object GbText {
     fun encode(raw: ByteArray, at: Int, length: Int, text: String) {
         for (i in 0 until length) {
             val c = text.getOrNull(i)
-            raw[at + i] = if (c == null || c !in encodeMap) 0x50 else encodeMap[c].toByte()
+            raw[at + i] = if (c == null || c !in encodeMap) 0x50 else encodeMap.getValue(c).toByte()
         }
     }
 }
