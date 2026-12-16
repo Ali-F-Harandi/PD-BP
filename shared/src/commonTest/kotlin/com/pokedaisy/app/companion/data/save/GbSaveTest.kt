@@ -189,7 +189,9 @@ class GbSaveTest {
         editor.move(MonRef.Pc(BoxSlot(0, 0)), MonRef.Pc(BoxSlot(4, 19)))
         val out = GbSaveFile(GbGame.RED_BLUE, editor.build())
         assertEquals(null, out.boxes[0].mon(0))
-        assertEquals(150, out.boxes[4].mon(19)!!.species)
+        // A game list keeps no gap: the mon stays visible in the box's first slot.
+        assertEquals(150, out.boxes[4].mon(0)!!.species)
+        assertEquals(1, out.boxes[4].count)
     }
 
     @Test fun releasingEmptiesTheSlot() {

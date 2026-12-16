@@ -65,8 +65,9 @@ class GbSaveEditor(val file: GbSaveFile) : MonSaveEditor {    private val f = fi
 
     override fun sortBox(box: Int, by: BoxSort, name: (SaveMon) -> String) {
         val list = file.boxes.getOrNull(box) ?: return
+        val filled = (0 until list.capacity).filter { list.mon(it) != null }
         val records = (0 until list.capacity).map { list.record(it) }
-        val order = (0 until list.capacity).filter { list.mon(it) != null }.sortedWith { i, j ->
+        val order = filled.sortedWith { i, j ->
             val mi = list.mon(i)!!
             val mj = list.mon(j)!!
             when (by) {
@@ -76,6 +77,9 @@ class GbSaveEditor(val file: GbSaveFile) : MonSaveEditor {    private val f = fi
             }
         }
         order.forEachIndexed { out, i -> list.putRecord(out, records[i]) }
+        // The records that moved up from behind the sorted run stay behind: clear them, or the
+        // list's own compaction would read the same Pokémon twice.
+        filled.filter { it >= order.size }.forEach { list.putRecord(it, list.emptyRecord()) }
         edited = true
     }
 
