@@ -15,7 +15,7 @@ class GbSaveTest {
         val b = ByteArray(0x8000)
         if (f.isGen1) {
             GbText.encode(b, f.trainerName, f.nameLength, "RED")
-            b[f.trainerId] = 0x30; b[f.trainerId + 1] = 0x39
+            b[f.trainerId] = 0x30.toByte(); b[f.trainerId + 1] = 0x39.toByte()
             writeList(b, f.party, f, party = true, mons = listOf(gbBody(game, 1, 50), gbBody(game, 6, 70)))
             writeList(b, f.boxOffset(0), f, party = false, mons = listOf(gbBody(game, 150, 70)))
             b[f.currentBoxIndex] = 3 // box 4, whose own copy is empty
@@ -24,7 +24,7 @@ class GbSaveTest {
             b[f.checksum] = (sum.inv() and 0xFF).toByte()
         } else {
             GbText.encode(b, f.gTrainerName, f.nameLength, "GOLD")
-            b[f.gTrainerId] = 0x12; b[f.gTrainerId + 1] = 0x34
+            b[f.gTrainerId] = 0x12.toByte(); b[f.gTrainerId + 1] = 0x34.toByte()
             writeList(b, f.gParty, f, party = true, mons = listOf(gbBody(game, 152, 20), gbBody(game, 6, 70)))
             writeList(b, f.boxOffset(0), f, party = false, mons = listOf(gbBody(game, 249, 60)))
             b[f.gCurrentBoxIndex] = 0
