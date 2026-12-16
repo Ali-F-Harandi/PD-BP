@@ -157,7 +157,7 @@ class GbSaveEditor(val file: GbSaveFile) : MonSaveEditor {    private val f = fi
 
     override fun setMoves(at: MonRef, moves: List<Int>) {
         val game = GbGameData(f)
-        for (m in moves) require(m in 1..f.moveCount && game.moveName(m) != null) { "move $m" }
+        for (m in moves) require(m == 0 || (m in 1..f.moveCount && game.moveName(m) != null)) { "move $m" }
         monToEdit(at).setMoves(moves, game)
         edited = true
     }

@@ -125,8 +125,10 @@ class GbSaveTest {
         assertFailsWith<IllegalArgumentException> { GbSaveFile(GbGame.RED_BLUE, bytes) }
     }
 
-    @Test fun anUnwrittenSaveRefusesToOpen() {
-        assertFailsWith<IllegalArgumentException> { GbSaveFile(GbGame.CRYSTAL, ByteArray(0x8000)) }
+    @Test fun aWrongChecksumRefusesToOpen() {
+        val bytes = gbBytes(GbGame.CRYSTAL)
+        bytes[0x2009] = (bytes[0x2009].toInt() xor 1).toByte()
+        assertFailsWith<IllegalArgumentException> { GbSaveFile(GbGame.CRYSTAL, bytes) }
     }
 
     // ---- the edits and the write-back ----

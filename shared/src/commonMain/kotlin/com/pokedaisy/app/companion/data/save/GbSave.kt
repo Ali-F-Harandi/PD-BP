@@ -96,7 +96,7 @@ class GbFormat(val game: GbGame) {
  */
 class GbSaveFile(private val game: GbGame, val bytes: ByteArray) {
     val f = GbFormat(game)
-    val party = GbList(bytes, f.party, f.partySlots, true, f)
+    val party = GbList(bytes, if (f.isGen1) f.party else f.gParty, f.partySlots, true, f)
     val boxes: List<GbList>
     val trainerName: String
     val trainerId: Int
