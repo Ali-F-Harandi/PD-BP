@@ -119,7 +119,7 @@ class GbSaveFile(private val game: GbGame, val bytes: ByteArray) {
         (bytes[f.checksum].toInt() and 0xFF) == (sum.inv() and 0xFF)
     } else {
         var sum = 0
-        for (i in f.gTrainerName until f.gChecksumEnd) sum += bytes[i].toInt() and 0xFF
+        for (i in f.gTrainerId..f.gChecksumEnd) sum += bytes[i].toInt() and 0xFF
         sum and 0xFFFF == ((bytes[f.gChecksum].toInt() and 0xFF) or ((bytes[f.gChecksum + 1].toInt() and 0xFF) shl 8))
     }
 
@@ -148,7 +148,7 @@ class GbSaveFile(private val game: GbGame, val bytes: ByteArray) {
             bytes[f.checksum] = (sum.inv() and 0xFF).toByte()
         } else {
             var sum = 0
-            for (i in f.gTrainerName until f.gChecksumEnd) sum += bytes[i].toInt() and 0xFF
+            for (i in f.gTrainerId..f.gChecksumEnd) sum += bytes[i].toInt() and 0xFF
             val lo = (sum and 0xFF).toByte()
             val hi = ((sum shr 8) and 0xFF).toByte()
             bytes[f.gChecksum] = lo; bytes[f.gChecksum + 1] = hi

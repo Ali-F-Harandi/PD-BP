@@ -36,7 +36,7 @@ class GbSaveTest {
 
     private fun checksum2(b: ByteArray, f: GbFormat) {
         var sum = 0
-        for (i in f.gTrainerName until f.gChecksumEnd) sum += b[i].toInt() and 0xFF
+        for (i in f.gTrainerId..f.gChecksumEnd) sum += b[i].toInt() and 0xFF
         val lo = (sum and 0xFF).toByte(); val hi = ((sum shr 8) and 0xFF).toByte()
         b[f.gChecksum] = lo; b[f.gChecksum + 1] = hi
         b[f.gChecksum2] = lo; b[f.gChecksum2 + 1] = hi
@@ -58,11 +58,8 @@ class GbSaveTest {
         }
     }
 
-    /** The marker is Gen 1's internal id (a list never holds the National number). */
-    private fun markerFor(body: ByteArray, f: GbFormat): Byte {
-        val s = body[0].toInt() and 0xFF
-        return if (f.isGen1) GbData.dexToInternal1[s].toByte() else s.toByte()
-    }
+    /** The marker is the body's own species byte: Gen 1's internal id, Gen 2's own number. */
+    private fun markerFor(body: ByteArray, f: GbFormat): Byte = body[0]
 
     /** A mon's body: the species, level, moves and the numbers, as the game writes them. */
     private fun gbBody(game: GbGame, species: Int, level: Int): ByteArray {
@@ -172,7 +169,7 @@ class GbSaveTest {
         val f = GbFormat(GbGame.CRYSTAL)
         for (i in 0 until 0xB7A) assertEquals(out[0x2009 + i], out[0x1209 + i], "mirror byte $i")
         var sum = 0
-        for (i in f.gTrainerName until f.gChecksumEnd) sum += out[i].toInt() and 0xFF
+        for (i in f.gTrainerId..f.gChecksumEnd) sum += out[i].toInt() and 0xFF
         assertEquals(sum and 0xFFFF, (out[f.gChecksum].toInt() and 0xFF) or ((out[f.gChecksum + 1].toInt() and 0xFF) shl 8))
         assertEquals(out[f.gChecksum], out[f.gChecksum2])
     }
