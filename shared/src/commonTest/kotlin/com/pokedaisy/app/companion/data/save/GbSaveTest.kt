@@ -121,7 +121,7 @@ class GbSaveTest {
 
     @Test fun aCorruptSaveRefusesToOpen() {
         val bytes = gbBytes(GbGame.RED_BLUE)
-        bytes[0x2598] = 0x80 // the name's first byte: the checksum no longer holds
+        bytes[0x2598] = 0x80.toByte() // the name's first byte: the checksum no longer holds
         assertFailsWith<IllegalArgumentException> { GbSaveFile(GbGame.RED_BLUE, bytes) }
     }
 
