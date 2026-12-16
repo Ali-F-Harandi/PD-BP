@@ -130,6 +130,7 @@ class GbSaveFile(private val game: GbGame, val bytes: ByteArray) {
     /** The file as a whole again: every list written back, the open box's copy, the checksums, the mirror. */
     fun build(): ByteArray {
         party.write()
+        for (list in boxes) list.write()
         val cur = currentBoxIndex()
         for (i in boxes.indices) {
             System.arraycopy(bytes, boxes[i].at, bytes, f.boxOffset(i), f.boxBlockSize)

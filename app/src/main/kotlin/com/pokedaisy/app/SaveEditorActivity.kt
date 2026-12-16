@@ -353,7 +353,7 @@ class SaveEditorActivity : ComponentActivity() {
         Thread {
             val list = readableGames(gen5 = true, gb = true)
             runOnUiThread {
-                if (list.isEmpty()) page = Page.Message(tr("SAVE EDITOR needs a game with a save it can read: Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Emerald, Ruby, Sapphire, Diamond, Pearl, HeartGold, SoulSilver, Platinum, Black, White, Black 2 or White 2, saved once in the game."))
+                if (list.isEmpty()) page = Page.Message(tr("SAVE EDITOR needs a game with a save it can read: FireRed, LeafGreen, Emerald, Ruby, Sapphire, Diamond, Pearl, HeartGold, SoulSilver, Platinum, Black, White, Black 2 or White 2, saved once in the game."))
                 else editPick = list
             }
         }.start()
@@ -595,9 +595,9 @@ class SaveEditorActivity : ComponentActivity() {
         val bytes = runCatching { save.readBytes() }.getOrNull()
             ?: return tr("Can't read the save {0}", save.path)
         val game = SaveFileEdits.gbGame(rom)
-            ?: return tr("The save editor reads Red, Blue, Yellow, Gold, Silver and Crystal saves (the English carts). This game's isn't one yet.")
+            ?: return tr("The save editor reads FireRed, LeafGreen, Emerald, Ruby, Sapphire, Diamond, Pearl, HeartGold, SoulSilver and Platinum saves (and builds that keep their save layout). This game's isn't one yet.")
         val file = runCatching { com.pokedaisy.app.companion.data.save.GbSaveFile(game, bytes) }.getOrNull()
-            ?: return tr("This save doesn't look whole (its checksum doesn't check out), so it's left alone.")
+            ?: return tr("This save doesn't look whole ({0}), so it's left alone.", tr("its checksum doesn't check out"))
         return Opened(
             rom, GameTitles.label(this, prefs, rom), RomIdentity.reader(rom).gameBoyTitle().orEmpty(), bytes,
             null, gb = com.pokedaisy.app.companion.data.save.GbSaveEditor(file),
