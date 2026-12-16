@@ -191,6 +191,9 @@ class GbList(
     private fun otsAt(i: Int) = bodiesAt + capacity * bodySize + i * f.nameLength
     private fun nicksAt(i: Int) = bodiesAt + capacity * bodySize + capacity * f.nameLength + i * f.nameLength
 
+    /** The filled slots: the list's own count byte (a game list never holds a gap). */
+    val count: Int get() = raw[at].toInt().coerceIn(0, capacity)
+
     /** A slot's species marker: 0xFF none; Gen 2 also 0xFD an egg (its struct holds the species). */
     fun marker(i: Int) = raw[at + 1 + i].toInt() and 0xFF
 
