@@ -78,8 +78,8 @@ android {
         targetSdk = 34
         // Bump both for every GitHub release: the updater compares versionName
         // against the release tag (v<versionName>), Android needs versionCode to grow.
-        versionCode = 40
-        versionName = "1.7.1-bp1"
+        versionCode = 41
+        versionName = "1.7.1-bp2"
         // Whether this build can send crash reports at all (CrashReports.available).
         buildConfigField("boolean", "CRASHLYTICS", crashlytics.toString())
         buildConfigField("String", "SCREENSCRAPER_DEV_ID", "\"${buildSecret("screenscraper.devId", "SCREENSCRAPER_DEV_ID")}\"")
@@ -122,8 +122,11 @@ android {
         // ROM hacks' saves in the save editor, its trades and the cloud: on for 1.7.0 (FeatureFlags.saveEditorHacks).
         buildConfigField("boolean", "FEATURE_SAVE_EDITOR_HACKS", featureFlag("saveEditorHacks", default = true).toString())
         // 3DS games (Azahar, the n3ds module): on since 1.7.0, Android only; `-Ppokedaisy.n3ds=false` builds without the
-        // module (settings.gradle.kts) and the games (FeatureFlags.n3ds).
-        buildConfigField("boolean", "FEATURE_N3DS", featureFlag("n3ds", default = true).toString())
+        // module (settings.gradle.kts) and the games (FeatureFlags.n3ds). [PD-BP] `-Ppokedaisy.n3dsPack=true` keeps the
+        // games on without the module: the core downloads on first use from the official release's pack (its name, size
+        // and SHA-256 in the committed assets/native-packs/n3ds.properties), so a build never needs Azahar's tree.
+        buildConfigField("boolean", "FEATURE_N3DS",
+            (featureFlag("n3ds", default = true) || featureFlag("n3dsPack")).toString())
         // Wii games (Dolphin, the wii module): only built in with the flag (settings.gradle.kts), off until they ship
         // (FeatureFlags.wii).
         buildConfigField("boolean", "FEATURE_WII", featureFlag("wii").toString())
@@ -273,7 +276,11 @@ val licensesAsset by tasks.registering {
         "ANGLE (iOS build) - BSD 3-Clause" to "third_party/licenses/ANGLE-BSD-3-Clause.txt",
     ).plus(
         // 3DS games (the n3ds module, on since 1.7.0): Azahar and every external of it libpk_n3ds.so links or includes.
-        if (!featureFlag("n3ds", default = true)) emptyList() else listOf(
+        // [PD-BP] a build with `-Ppokedaisy.n3dsPack=true` and no Azahar tree (the core downloads from the official
+        // release's pack instead) reads the same texts, at the pinned submodule commit, from one committed file.
+        when {
+            rootProject.file("third_party/azahar/license.txt").isFile ->
+                listOf(
             "Azahar (3DS games) - GNU GPL 2.0 or later" to "third_party/azahar/license.txt",
             "Boost (in Azahar) - Boost Software License 1.0" to "third_party/azahar/externals/boost/LICENSE_1_0.txt",
             "Crypto++ (in Azahar) - Boost Software License 1.0" to "third_party/azahar/externals/cryptopp/LICENSE",
@@ -302,7 +309,12 @@ val licensesAsset by tasks.registering {
             "dds-ktx (in Azahar) - BSD 2-Clause" to "third_party/azahar/externals/dds-ktx/LICENSE",
             "inih (in Azahar) - BSD 3-Clause" to "third_party/azahar/externals/inih/inih/LICENSE.txt",
             "gamemode, JSON for Modern C++, glad (in Azahar)" to "third_party/licenses/Azahar-externals-notes.txt",
-        ),
+            )
+            featureFlag("n3dsPack") -> listOf(
+                "Azahar (3DS games' downloadable core) and its externals - GNU GPL 2.0 or later and others" to "third_party/licenses/azahar-pack.txt",
+            )
+            else -> emptyList()
+        },
     ).map { (name, path) -> name to rootProject.file(path) }
     inputs.files(parts.map { it.second })
     val out = layout.buildDirectory.file("generated/licenses/licenses.txt")

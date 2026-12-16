@@ -65,9 +65,9 @@ jobs:
             echo "sdkmanager not found - letting AGP install what it needs"
           fi
 
-      - name: Build (no 3DS module - Azahar is a build of its own)
+      - name: Build (3DS games via the official pack download - no Azahar build)
         run: |
-          ./gradlew :app:assembleRelease -Ppokedaisy.n3ds=false --stacktrace \
+          ./gradlew :app:assembleRelease -Ppokedaisy.n3ds=false -Ppokedaisy.n3dsPack=true --stacktrace \
             "-Dorg.gradle.jvmargs=-Xmx2500m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             "-Dkotlin.daemon.jvmargs=-Xmx3g" \
             --max-workers=2
