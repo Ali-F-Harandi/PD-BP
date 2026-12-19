@@ -1,0 +1,36 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon Royal Sapphire v1.7 (sha1 c4e74c4a…, 32 MB under retail Sapphire's own header: AXPE rev 1):
+# retail Sapphire rev 1 edited in place and padded out, so it runs on Sapphire's config. 96% of its
+# first 16 MB is retail byte for byte (the upper 16 MB is all padding), and the code region differs by
+# 120 bytes over 32 edits - all but two of them a repointed table pointer or a changed constant. So the
+# party in IWRAM, the static save blocks, the bag, the icon and dex tables, the battle globals and the
+# battle input handlers are retail's, at retail's addresses: the handlers' code is byte for byte retail's
+# (HandleInputChooseAction / ChooseMove / ChooseTarget, CompleteWhenChoseItem, WaitForMonSelection), so
+# the cursors and the POKéMON switch come straight from Sapphire's config.
+#
+# What it does change, and where that lives:
+#   - gWildMonHeaders moved to 0x0859E840 (the ten literal-pool sites that load it all point there;
+#     109 headers of retail's 20-byte shape, 12 more than retail's 97, since its towns and a few indoor
+#     maps gained grass) -> GUIDE_TABLES_ROYAL_SAPPHIRE, which is the whole of the WILD / HERE fix.
+#   - the shiny check's threshold, `cmp r1, #7` -> `cmp r1, #0x20` at all four of retail's sites, so a
+#     shiny is shinyValue <= 32 rather than <= 7 (`shinyBelow` 33, about 1 in 1,986).
+#   - names, types and balance in place: 4 species slots, 16 map section names, 1 item, 56 moves'
+#     name / type / power and every move's effect / accuracy / PP / chance / priority, 17 species'
+#     types, 3 gender ratios, 1 growth rate -> RoyalSapphireGen.kt (ActiveTables' emeraldHack), from
+#     scripts/gen_royal_sapphire_tables.py. Its type chart, type names, ability names, species-to-national
+#     table and regional dex order are retail's byte for byte, so nothing carries them.
+#   - eight LZ77 art blobs (its title and intro screens) repointed, which RomArt doesn't care about: it
+#     finds blobs by fingerprint, so the party art and backdrop are Sapphire's own.
+# Two edits aren't names or addresses: a routine of its own at 0x086B94F0, tail-called from a hook at
+# 0x08072F36 inside the overworld's per-frame update (the tile-animation counters at IWRAM 0x030006C2-CC),
+# and a packed byte table copied out of 0x0819FA31 to 0x08287980. Neither moves a table the companion
+# reads; the first is the one to look at if EXPAND ever draws the map wrong (`widecheck`).
+#
+# The user's save (54h31m, SAM, in Slateport City - a map the hack gave grass to) decodes on retail's
+# layout with every sector checksum good: its 6 party Pokémon and all 240 in the PC check out, and its
+# moves read EARTH POWER where retail has FISSURE.
+[config.royal_sapphire]
+base = 'sapphire'
+guideTables = 'GUIDE_TABLES_ROYAL_SAPPHIRE'
+shinyBelow = 33

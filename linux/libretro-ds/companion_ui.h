@@ -1,0 +1,236 @@
+// GPL-3.0. DS adapters hosted inside the portable PokéDaisy companion shell.
+#pragma once
+#include "companion.h"
+#include "map_view.h"
+#include "dex_view.h"
+#include <string>
+extern "C" {
+#include "pd_boxes.h"
+#include "pd_nuzlocke.h"
+#include "pd_settings.h"
+}
+// The host's FF / SPEED and SOUND values (linux/pd_env.h's pd_playback): the SDL hosts own the frame loop and audio
+// device. A core sets playbackFn and gets the host's values into playback; the rows write them back through it.
+struct DsPlaybackState {
+  int volume=100;
+  int ffSpeed=2; // 2..10, 0 = MAX
+  bool muted=false;
+  bool rewind=false;
+  int gameSpeed=0; // GAME SPEED: an index into PD_GAME_SPEEDS
+};
+using DsPlaybackFn = bool (*)(DsPlaybackState&, bool write);
+// The host's fast-forward state: write = set it, else read it. A host without one leaves FF as N/A.
+using DsFfFn = bool (*)(bool& on, bool write);
+// The host's RetroAchievements popup switches (PD_ENV_GET_RA_POPUPS / SET_RA_POPUPS): ACHIEVEMENT POPUPS and PROGRESS
+// POPUPS, the same two its RETRO page keeps in ra.ini. A host without a client leaves both rows N/A.
+struct DsRaPopups {
+  bool popups=true;
+  bool progress=true;
+};
+using DsRaPopupsFn = bool (*)(DsRaPopups&, bool write);
+// RESUME GAMES and TIPS: the host's own (its resume state and its tips, in host.ini). GET fills both; SET writes them and
+// the host saves. A host without them leaves the two rows N/A.
+struct DsAppPrefs {
+  bool resume=true;
+  bool tips=true;
+};
+using DsAppPrefsFn = bool (*)(DsAppPrefs&, bool write);
+// DISCORD / SEND A BUG REPORT / HELP: the host opens the link in the player's browser. True when it did.
+using DsOpenUrlFn = bool (*)(const std::string& url);
+struct DsCompanionUi {
+  enum Row { Layout, Battles, Hud, CompanionButton, ScreenButton, PenSpeed, QuickStyle, Reset, BattleStrip, HudMinimal, HudBalls, HudRepel, HudMap, DarkMode, AutoRun, TabBar, MoreTabs, HudButton, HudSize, Aspect, Zoom, AutoZoom, InstantText, ReusableTms, Theme, Nuzlocke, BattleInfo, Language, Wild, AutoRefill, ExpShare, CpuBoost, BattleHints, BattleView, OneTap, BattleStyle,
+    // The rest of the app's SETTINGS, in its groups. Rows the DS host can't carry out stay in the list as N/A, as the
+    // app greys a row a game can't use, so the groups don't lose an option between platforms.
+    GameTitle, GamePlace, GameMoney, GameHost,
+    Ff, FfSpeed, GameSpeed, Rewind, SpeedOptions, FfMode,
+    Volume, Mute, FfAudio, AudioEffects, ClickSound,
+    NoHms, LevelCap, TradeEvos, ShinyOdds, ShinyAlert, BossRetry, LowHpBeep, FieldPoison, Cheats, FlyStyle, FlightArea, RunIndoors,
+    DisplayOptions, StatusBar, Shaders, ShaderGrid, GbaColors, UnlitScreen, CompanionShaders, Overlay, LightCompanion,
+    DsResolution, DsTouchScreen, DsCore, LookAround, CompanionView, SwapScreens, SingleScreen,
+    HideBattleMenu, BattleButtons,
+    FontType, Fps, CompanionLook,
+    LastBall, FoeIvs, BattleFocus, ChallengeIcons, AchievementPopups, ProgressPopups, ItemPopups, Tweaks,
+    TabAnimations, JumpBattle,
+    GameButtons, Hotkeys, TouchControls,
+    Tips, Help, TmVersion,
+    // The app's COMPANION and APP rows the DS core cannot carry out: they stay, greyed N/A, so the groups match it.
+    PokemonPictures, ResumeGames, Discord, SendBugReport,
+    Rows };
+  pd_settings settings{};
+  // A host whose picture can EXPAND (the desktop core, the aarch64 DS core's): its SETTINGS gain ASPECT, and it lays the
+  // game out for settings.aspect (the app's SETTINGS > SCREEN). Off: the DS layouts alone.
+  bool hasExpand=false;
+  // ... and ZOOM and AUTO ZOOM IN, for a host with more of the game to draw past the screen (the desktop core's wide
+  // renderer). Off, those two rows are left out: a step out could only shrink the game into room it can't fill.
+  bool expandZoom=true;
+  // The frontend's own settings (the desktop host's A/B BUTTONS, FF SPEED, KEYBOARD ...: PD_ENV_FRONT_ROWS), at the end of
+  // SETTINGS as rows Rows + i, so every setting is in one place. set_front_rows each frame; a press is taken by
+  // take_front_press (-1 none) and handed back to the frontend; open_front_rows puts SETTINGS on the first of them.
+  static constexpr int FrontMax=8;
+  int frontCount=0;
+  std::string frontLabel[FrontMax], frontValue[FrontMax], frontGroup[FrontMax];
+  int frontPressed=-1;
+  void set_front_rows(int count,const char (*labels)[24],const char (*values)[24],const char (*groups)[16]);
+  int take_front_press(){const int r=frontPressed;frontPressed=-1;return r;}
+  void open_front_rows();
+  // A companion window's picture around the canvas (the desktop's padding, PD_COMPANION_PAD): the backdrop drawn across
+  // it, its part at (backdropX, backdropY) taken under the companion, so the padding carries on the same picture.
+  pd_canvas* backdropFrame=nullptr;
+  int backdropX=0, backdropY=0;
+
+  // The rows a host can carry out. The DSperate core has no melonDS engine under it: no CPU boost, EXP SHARE's native
+  // battle patch or AUTO REFILL's direct bag writes. A host that has no battle strip (the Windows melonDS core) keeps its
+  // own battle screens, so those two DSperate rows would do nothing there.
+  bool hasCpuBoost=false,hasAutoRefill=false,hasExpShare=false,hasBattleStrip=true,hasAutoBattles=true;
+  // Hosts that can draw the game's status bar, FPS / CPU and silent fast-forward. A host without one keeps the row, as
+  // N/A, so the app's groups stay whole.
+  bool hasStatusBar=false,hasPerf=false,hasFfAudio=false;
+  // STYLUS SPEED needs a D-pad pen cursor (the SDL DS host's SELECT + D-pad), and ONE-TAP MOVES needs the battle tab's
+  // touch controls. The Windows core's mouse is the stylus and its battle tab is read-only, so both rows stay N/A there.
+  bool hasPenSpeed=true,hasOneTap=true;
+  // SHADERS (the host draws the filter, GBA COLORS and UNLIT SCREEN over the game's picture; the Windows host does),
+  // LOOK AROUND (a wide picture whose window can pan), COMPANION VIEW (a window over the game or a side panel) and
+  // DS RESOLUTION (a GPU renderer for the DS's 3D). A host without one keeps the row as N/A.
+  bool hasShaders=false,hasLookAround=false,hasCompanionView=false,hasDsResolution=false;
+  // FLIGHT AREA (FLY's destinations: the towns the save has been to, or every town) and SHINY ALERT (count the wild
+  // battles of a hunt and stop FF when a shiny foe is out). Both need the host's own FLY / battle reads.
+  bool hasFlightArea=false,hasShinyAlert=false;
+  // ACHIEVEMENT POPUPS and PROGRESS POPUPS need a host whose RetroAchievements client answers the two switches.
+  bool hasRaPopups=false;
+  DsRaPopups raPopups{};
+  DsRaPopupsFn raPopupsFn=nullptr;
+  DsPlaybackState playback{};
+  DsPlaybackFn playbackFn=nullptr;
+  bool ff=false;
+  DsFfFn ffFn=nullptr;
+  // The host's RESUME GAMES / TIPS and its browser for the three APP links.
+  bool hasAppPrefs=false,hasLinks=false;
+  // CLICK SOUND / LOW HP BEEP: the host mixes a short tone into the game's audio (PD_ENV_PLAY_SOUND).
+  using DsSoundFn = bool (*)(int kind);
+  bool hasSound=false;
+  DsSoundFn soundFn=nullptr;
+  DsAppPrefsFn appPrefsFn=nullptr;
+  DsOpenUrlFn openUrlFn=nullptr;
+  std::vector<Row> order; // settingsOrder: the list shown, ASPECT / ZOOM / AUTO ZOOM IN first when hasExpand
+  void build_order();
+  pd_ui frame{}, options{};
+  // The BOXES tab's source, converted from the host's last save read. The game's own records, not a copy.
+  pd_boxes boxes{};
+  pd_snapshot boxSnapshot{}; // the party, for the box swap pick and the shared box actions
+  // A box move in the running game (action 0 = deposit, 1 = withdraw); the host has the RAM.
+  using DsBoxMoveFn = bool (*)(int action, int partySlot, int box, int slot, std::string& error);
+  DsBoxMoveFn boxMoveFn = nullptr;
+  // A box Pokémon dragged onto another slot of the same box; the host has the running save.
+  using DsBoxMoveToFn = bool (*)(int fromBox, int fromSlot, int toBox, int toSlot, std::string& error);
+  DsBoxMoveToFn boxMoveToFn = nullptr;
+  // The host's RetroAchievements snapshot (PD_ENV_GET_ACHIEVEMENTS). NULL / unavailable leaves ACHIEVEMENTS off the
+  // companion, as the GBA and GB companions do. The pointer belongs to the core and lives as long as the game.
+  const struct pd_achievements* achievements=nullptr;
+  // NUZLOCKE: the run this DS game's save tracks (its own file under pokedaisy-ds/nuzlocke), fed from the save and battle
+  // reads by nuz_tick. The same shared tracker and tab as the GBA / GB companions.
+  pd_nuz_tracker nuz{};
+  bool nuzOn=false;
+  pd_snapshot battle{};
+  unsigned displayRevision=0;
+  int layout=0, autoBattles=1, companionButton=0, screenButton=1, penSpeed=1, expShare=0;
+  bool cpuBoost=false;
+  bool battleStrip=true,hudMinimal=false,darkMode=false,autoRun=false;
+  // SHADERS: FILTER (ScreenFilter: NONE / LCD / LCD PAPER / SCANLINES / CRT), GRID (SOFT / MEDIUM / STRONG), GBA COLORS,
+  // UNLIT SCREEN and ON COMPANION. LOOK AROUND (the wide picture's window pans with the right stick), COMPANION VIEW
+  // (0 WINDOW, 1 SIDE PANEL) and DS RESOLUTION (0 ORIGINAL, 1-7 = 2x-8x).
+  int shaderFilter=0,shaderGrid=1,companionView=0,dsResolution=0;
+  bool gbaColors=false,unlitScreen=false,companionShaders=true,lookAround=true;
+  // FLIGHT AREA: ANYWHERE; off = VISITED (the towns this save has unlocked). SHINY ALERT's count: this game's wild
+  // battles since it was turned on or since the last shiny, kept beside the settings.
+  bool flightAnywhere=false;
+  int shinyCount=0;
+  int shinyGame=-1; // the DsGame that count belongs to (each game has its own hunt, as in the app)
+  int selected=0,page=0,scroll=0,pocket=0,filter=0,mapX=0,mapY=0;
+  int learnRow=0, learnLast=0;
+  bool summary=false,details=false;
+  int bagTabKey=-1; // the D-pad cursor on the bag's pocket tab bar: that tab's pocket id; -1 = on the list
+  unsigned bagPockets=1;
+  int dexEntry=0,dexRow=0,dexFilterFocus=-1;
+  int placeRow=-1,mapAction=-1;
+  int guideLoadedPage=-1,guideMap=-1;
+  std::vector<GuideRow> guideRows;
+  std::vector<DsMapPlace> mapPlaces;
+  DsDexArt dexArt;
+  int dexMode=-1,dexCachedSpecies=0,dexDetailRow=0;
+  DsDexSection dexSection=DsDexSection::Info;
+  std::vector<DsDexEvolution> dexEvolutions;
+  std::vector<DsGuideSpot> dexSpots;
+  bool dexSpotsReady=false;
+  DsDexPage dexPage;
+  int setting=0,picker=-1,choice=0,jumpGroup=-1;
+  // SPEED OPTIONS / DISPLAY OPTIONS / TWEAKS: their own page over the list, and the row picked on it.
+  enum SubPage { SubNone, SubSpeed, SubDisplay, SubTweaks };
+  int subPage=SubNone, subRow=0;
+  std::string path,error;
+  std::string nuzDir; // <pokedaisy-ds>/nuzlocke, made by nuz_load
+  bool nuzLoaded=false;
+  void init(const std::string& directory,int legacyLayout=0,bool legacyHud=true);
+  void set_game(DsGame game,bool soulSilverVersion=false);
+  // Reads the host's RESUME GAMES / TIPS into the settings after the core has set appPrefsFn.
+  void sync_app_prefs();
+  bool save();
+  // ZOOM's next step, from the web page's ZOOM button or a controller's R3: EXPAND, then each whole scale further out,
+  // back to 1x. A host without EXPAND / ZOOM steps (the DSperate core) ignores it.
+  void zoom_next();
+  // Whether the row is offered (false) or greyed N/A on this host; for the tests and a host that asks.
+  bool row_muted(int row) const { return muted_row(row); }
+  std::string row_value(int row) const { return value_text(row); }
+  void update_battle();
+  void draw(pd_canvas*,const DsCompanion&,bool,const DsMapArt&,const std::vector<std::vector<uint32_t>>&);
+  bool control(unsigned pressed); // true closes the companion
+  // A save / battle read while the game runs: Nuzlocke's encounter and faint checks. The core calls it every half second
+  // (only while the run is on), so an encounter counts whether or not the companion is open.
+  void nuz_tick(const DsCompanion&, const pd_snapshot&);
+  // The tab's edits (PD_ACTION_NUZLOCKE_TOGGLE / _EDIT): applied and written beside the save.
+  void nuz_action(bool toggle);
+  // SHINY ALERT, fed once at the start of each wild battle: [shiny] = its foe is one. Counts the battle (or puts the
+  // count back to 0 for a shiny) and returns true when the alert fired, so the host stops its fast-forward.
+  bool shiny_wild(bool shiny);
+  // A pointer (the Windows core's mouse): down / held / up at (x, y) on the companion's canvas, in its own pixels. A tap
+  // runs the tab, row, button or gear under it as A would; a drag on a list moves it. True while the companion takes it.
+  bool touch(int x, int y, bool down);
+  // The wheel, in notches (>0 down): the open tab's list moves as UP / DOWN would.
+  void wheel(int notches);
+  unsigned companion_id() const;
+  int hud_id() const;
+  int screen_id() const;
+  int pen_step() const;
+private:
+  std::vector<ds_touch_hit> hits; // what the last draw laid out, for the pointer
+  size_t overlayHits=0;           // where the choice windows' own targets start in it
+  int tapX=0, tapY=0, tapId=-1, tapFrameId=-1, placeFirst=0;
+  pd_map_viewport mapView{};   // where the MAP tab drew the map last, for a click on it
+  bool tapHeld=false, tapFrame=false, tapWindow=false, tapClose=false;
+  pd_tab tapTab=PD_TAB_PARTY;
+  int tap_at(int x, int y) const;
+  void tap_act(int id);
+  void activate_setting();
+  pd_game presentation{};
+  pd_battle_source battleSource{};
+  const DsCompanion* snapshot=nullptr;
+  const DsMapArt* art=nullptr;
+  const std::vector<std::vector<uint32_t>>* icons=nullptr;
+  bool supported=false;
+  bool soulSilver=false;
+  DsGame game=DsGame::Platinum;
+  const std::vector<int>* dex_order() const;
+  void defaults();
+  void draw_body(pd_ui*,pd_canvas*);
+  void build_boxes();
+  bool box_move(int action, int partySlot, int box, int slot);
+  void draw_home(pd_ui*,pd_canvas*);
+  void draw_settings(pd_canvas*);
+  void nuz_load();
+  void nuz_save();
+  bool muted_row(int row) const;
+  int value(int row) const;
+  void apply(int row,int value);
+  std::string value_text(int row) const;
+  void push_playback();
+  void push_app_prefs();
+};

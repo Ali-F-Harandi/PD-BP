@@ -1,0 +1,91 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# CFRU is on rev 0; icons via UnboundIconSource. Tier C (PLAN.md)
+# - battle input control - inherits ALL FIVE battle-input fields from rev 0
+# unchanged (no override), verified 2026-09-18 by directly comparing raw ROM
+# bytes between a genuinely vanilla `make firered` build (sha1 41cb23d8… -
+# see CLAUDE.md) and the user's own Unbound v2.1.1.1 ROM (sha1 b4776b82…),
+# NOT by guessing:
+# - WaitForMonSelection (0x08030684) and CompleteWhenChoseItem (0x0803073c):
+# the full function bodies are byte-for-byte IDENTICAL at the same
+# address in both ROMs.
+# - HandleInputChooseAction/HandleInputChooseMove themselves DO differ
+# (CFRU visibly redesigns the move-select screen) - but the glue
+# functions that store their addresses into gBattlerControllerFuncs[]
+# (HandleChooseActionAfterDma3 @ 0x08032b94, HandleChooseMoveAfterDma3
+# @ 0x08032c4c) are themselves byte-identical AND store the exact same
+# target addresses (0x0802e439/0x0802ea11, Thumb-bit set) in both ROMs.
+# So CFRU patched these two functions IN PLACE rather than relocating
+# them - the stored pointer value our scan matches against is unchanged
+# even though what runs at that address differs.
+# - gBattlerControllerFuncs's own address (0x03004fe0) is embedded as a
+# literal in that same byte-identical glue-function range, so it's
+# directly confirmed too, not just inferred from the RAM-globals pattern.
+# This is why CFRU is documented to keep so many stock rev-0 RAM addresses
+# too (see unbound-telemetry memory) - it's an ASM-hook-based patch on the
+# retail binary, not a full rebuild-with-insertions, so untouched regions
+# stay exactly where they were. Static-analysis-verified, NOT yet confirmed
+# live in an actual Unbound battle - unlike Tiers A/B, both of which shipped
+# with an equally-reasoned design and still had a real bug only real play
+# caught (see gactivebattler-loop-var-gotcha, arm-thumb-bit-nm-gotcha).
+[config.unbound]
+base = 'firered_rev0'
+# The battle menus' cursors are FireRed's (CFRU keeps its EWRAM), checked headless on the user's save
+# (unbound_battle's README): RIGHT / DOWN / LEFT / UP walk the action cursor 0 -> 1 -> 3 -> 2 -> 0, and a cell
+# written before A is what the game takes (2 opens the party menu, a move cell spends that move's PP).
+actionCursor = 0x02023FF8
+moveCursor = 0x02023FFC
+
+# Unbound's own POKéDEX tables (SHA1-pinned, see POKEDEX_UNBOUND) - kept off
+# NATIVE_UNBOUND itself, which the other CFRU configs reuse as NATIVE_FIRERED_REV0.
+[config.unbound_with_dex]
+base = 'unbound'
+# CFRU repointed gItems (FireRed 1.0's literal pools load it from here).
+itemDescs = { preset = 'vanilla', base = 0x08876200 }
+pokedex = 'POKEDEX_UNBOUND'
+guideTables = 'GUIDE_TABLES_UNBOUND'
+trainerCard = 'TRAINER_CARD_UNBOUND'
+# BOXES: CFRU's 25 boxes of compressed records (UNBOUND_PC_STORAGE: CFRU's source, then the game's own SendMonToPC
+# headless, a party Pokémon sent into boxes 1, 20, 23 and 25 and read back). gPokemonStoragePtr is FireRed rev 0's.
+pokemonStoragePtr = 0x03005010
+pcStorage = 'UNBOUND_PC_STORAGE'
+# MISSIONS: the Mission Log (gamedata/gen3/records/missions.toml, scripts/gen_unbound_missions.py; the French / Italian /
+# Spanish builds keep it at English's addresses, their words in place). Checked headless against the game's own log.
+missions = 'MISSIONS_UNBOUND'
+
+# Pokémon Unbound v2.1.1.1 FR - a French fan translation of the same release (32 MB, sha1
+# 0ce2a880…, its header's revision byte left at 0x9E). Only text changed: every literal pool
+# English's code loads a RAM global or table from holds the same word, and the headless
+# capture of the user's save (`unbound_fr`: LARVITAR / SNORUNT / DELIBIRD on Route 1) decodes
+# with English's config. Names in French (UNBOUND_FR_TEXT, gen_unbound_fr_tables.py); gItems,
+# the dex entries and the map names were translated in place, so the item descriptions, the
+# POKéDEX page and the MAP (RomRegionMap) read French from the ROM by themselves.
+[config.unbound_fr]
+base = 'unbound_with_dex'
+language = 'F'
+gameCode = { ref = 'UNBOUND_FR_TEXT' }
+pokedex = 'POKEDEX_UNBOUND_FR'
+guideTables = 'GUIDE_TABLES_UNBOUND_FR'
+
+# Pokémon Unbound v2.1.1.1 IT - the Italian fan translation (giacomo-spadoni/pokemon-unbound-ita, patch v7 over
+# English: sha1 8114e0f8…, MD5 c0b35748…). Like the French one, only text and a few pictures changed, and in place:
+# every literal pool holds English's word (species, moves, gItems, natures and map names at English's addresses,
+# the header's revision byte kept at 0), and the user's English save boots in it (`unbound_it`). Names in Italian
+# (UNBOUND_IT_TEXT, gen_unbound_fr_tables.py); its POKéDEX page is metric with a decimal comma ("Alt." / "Peso",
+# headless); its trainers keep their English names, so English's guide tables check out as they are.
+[config.unbound_it]
+base = 'unbound_with_dex'
+language = 'I'
+gameCode = { ref = 'UNBOUND_IT_TEXT' }
+pokedex = 'POKEDEX_UNBOUND_IT'
+
+# Pokémon Unbound v2.1.1.1 ES - the Spanish fan translation v1.25, its "No ZA" build (sha1 e7573638…): Italian's case
+# again, every literal pool holding English's word (only the text's strings repointed) and English's save booting in it
+# (`unbound_es`). Names in Spanish (UNBOUND_ES_TEXT, gen_unbound_fr_tables.py); its POKéDEX page is metric with a
+# decimal comma ("Alt. ??,? m" / "Peso", headless). The other v1.25 build adds Legends Z-A's Mega Evolutions and
+# moves the species, base stats, icons, dex and gItems with them: not supported.
+[config.unbound_es]
+base = 'unbound_with_dex'
+language = 'S'
+gameCode = { ref = 'UNBOUND_ES_TEXT' }
+pokedex = 'POKEDEX_UNBOUND_ES'

@@ -1,0 +1,79 @@
+rules_version = '2';
+
+// PokéDaisy's Firestore: the app's opt-in BEST EFFORT reports (BestEffortShare.kt) and the website's feedback
+// form (functions/feedback-form.js), both write-only, and the in-app bug reports, closed to clients. CLOUD SYNC's rules live in the private cloud repo, which puts them
+// in at the `// @cloud-rules` line below and deploys the whole file: Firestore takes one rules file, so only that repo
+// deploys it (after bumping its copy of this one). Never deploy Firestore's rules from here.
+// A report is exactly these fields, about the ROM alone - no names, accounts or device details - and
+// nobody can read, change or delete one through the API (look at them in the Firebase console).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function text(v, key, max) {
+      return !(key in v) || (v[key] is string && v[key].size() > 0 && v[key].size() <= max);
+    }
+    function needed(v, key, max) {
+      return key in v && text(v, key, max);
+    }
+    function validFeedback(kind, v) {
+      return (kind == 'game'
+          && v.keys().hasOnly(['game', 'official_page', 'game_code', 'size', 'sha1', 'notes'])
+          && needed(v, 'game', 120) && text(v, 'official_page', 300) && text(v, 'game_code', 20)
+          && (!('size' in v) || (v['size'] is string && v['size'].matches('^[0-9]{1,12}$')))
+          && 'sha1' in v && v.sha1 is string && v.sha1.matches('^[0-9a-f]{40}$')
+          && text(v, 'notes', 4000))
+        || (kind == 'bug'
+          && v.keys().hasOnly(['app_version', 'device', 'device_model', 'game', 'what_happened', 'steps', 'report_code', 'logs'])
+          && needed(v, 'app_version', 20)
+          && 'device' in v && v.device in ['AYN Thor', 'Retroid Pocket Duo', 'Another dual-screen device', 'A single-screen device']
+          && text(v, 'device_model', 120) && needed(v, 'game', 120) && needed(v, 'what_happened', 4000)
+          && text(v, 'steps', 4000)
+          && (!('report_code' in v) || (v.report_code is string && v.report_code.matches('^PD-[2-9A-HJ-NP-Z]{6}$')))
+          && text(v, 'logs', 20000))
+        || (kind == 'feature'
+          && v.keys().hasOnly(['idea', 'game'])
+          && needed(v, 'idea', 4000) && text(v, 'game', 120));
+    }
+
+    match /bestEffortReports/{report} {
+      allow create: if request.resource.data.keys().hasOnly(
+            ['sha1', 'size', 'gameCode', 'revision', 'matchedAs', 'full', 'off', 'appVersion'])
+        && request.resource.data.keys().hasAll(
+            ['sha1', 'size', 'gameCode', 'revision', 'matchedAs', 'full', 'off', 'appVersion'])
+        && request.resource.data.sha1 is string && request.resource.data.sha1.matches('^[0-9a-f]{40}$')
+        && request.resource.data.size is int && request.resource.data.size > 0 && request.resource.data.size <= 67108864
+        && request.resource.data.gameCode is string && request.resource.data.gameCode.matches('^[A-Z0-9]{4}$')
+        && request.resource.data.revision is int && request.resource.data.revision >= 0 && request.resource.data.revision <= 255
+        && request.resource.data.matchedAs is string && request.resource.data.matchedAs.matches('^[A-Z0-9_]{1,40}$')
+        && request.resource.data.full is bool
+        && request.resource.data.off is list && request.resource.data.off.size() <= 3
+        && request.resource.data.off.hasOnly(['DEX', 'GUIDE', 'ITEM_TEXT'])
+        && request.resource.data.appVersion is string && request.resource.data.appVersion.matches('^[0-9A-Za-z.-]{1,20}$');
+      allow read, update, delete: if false;
+    }
+    // The website's feedback form (src/pages/feedback.astro): a game request, a bug or an idea, from players
+    // without a GitHub account. Exactly { kind, values, contact? }; values holds only that kind's fields, as
+    // strings within functions/feedback-form.js' limits (change them together). The Cloud Function
+    // (functions/index.js) posts it as a GitHub issue; nobody can read one back through the API.
+    match /feedback/{entry} {
+      allow create: if request.resource.data.keys().hasOnly(['kind', 'values', 'contact'])
+        && request.resource.data.keys().hasAll(['kind', 'values'])
+        && (!('contact' in request.resource.data)
+            || (request.resource.data.contact is string && request.resource.data.contact.size() <= 200))
+        && request.resource.data.values is map
+        && validFeedback(request.resource.data.kind, request.resource.data.values);
+      allow read, update, delete: if false;
+    }
+    // In-app bug reports (functions/bug-reports.js): only the `bugReports` function writes them, as admin, and only
+    // the developer reads them (the console, scripts/bug_report.py). No client reads or writes either collection.
+    match /bugReports/{report} {
+      allow read, write: if false;
+    }
+    match /bugReportLimits/{limit} {
+      allow read, write: if false;
+    }
+    // @cloud-rules: CLOUD SYNC's rules go here (the private cloud repo's rules/cloud.rules, deployed from there).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

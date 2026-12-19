@@ -1,0 +1,44 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "website",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4321",
+        "-d",
+        "website/dist"
+      ],
+      "port": 4321
+    },
+    {
+      "name": "website-dev",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "export PATH=$HOME/.nvm/versions/node/v22.23.5/bin:$PATH && cd website && npm run dev -- --port 4322"
+      ],
+      "port": 4322
+    },
+    {
+      "name": "website-dev-http",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "export PATH=$HOME/.nvm/versions/node/v22.23.5/bin:$PATH && cd website && DEV_HTTP=1 npm run dev -- --port 4324"
+      ],
+      "port": 4324
+    },
+    {
+      "name": "cloud-dev-http",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "export PATH=$HOME/.nvm/versions/node/v22.23.5/bin:$PATH && cd $HOME/Projects/pokedaisy-cloud && DEV_HTTP=1 npm run dev -- --port 4325"
+      ],
+      "port": 4325
+    }
+  ]
+}

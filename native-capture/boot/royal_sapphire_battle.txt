@@ -1,0 +1,30 @@
+# Pokemon Royal Sapphire v1.7 (retail Sapphire rev 1 edited in place): its save has no quest-log recap,
+# so the default boot's presses reach the field (Slateport City) by frame ~820. Then a scripted wild
+# battle through retail Sapphire's own ScriptContext_SetupScript (0x080655DC, byte for byte the hack's):
+# setwildbattle SPECIES_PIKACHU 5 ITEM_NONE; dowildbattle; end, written into free EWRAM. A through the
+# opening line leaves the action menu up, FIGHT highlighted.
+wait 120
+press START
+wait 30
+press A
+wait 60
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 60
+poke32 0x0203FF00 0x050019B6
+poke32 0x0203FF04 0x02B70000
+call 0x080655DD 0x0203FF00
+wait 500
+press A
+wait 400

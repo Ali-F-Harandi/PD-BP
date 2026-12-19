@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything is HTTPS-only, as Android's default, but this device itself: RAOfflineProxy's local proxy listens on plain
+     HTTP at 127.0.0.1 (achievements/RaOfflineProxy.kt, which only ever sends there the host the pinned proxy app gives). -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

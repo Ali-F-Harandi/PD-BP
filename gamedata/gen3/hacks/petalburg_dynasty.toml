@@ -1,0 +1,39 @@
+# Petalburg Dynasty 1.11.1, BPEE, CRC32 7135BEFD.
+# The player party count increased at the starter handoff and Pikipek survived a cold reload.
+# Two relocated SaveBlocks and keys gave the same Rule Book quantity; walking and crossing a
+# doorway changed SaveBlock1 coordinates and the live map header.
+[config.petalburg_dynasty]
+playerParty = 0x02036E4C
+playerPartyCount = 0x02036E40
+battleMons = 0x020004FC
+battleMonLayout = 'GEN3_EVOLVED_BATTLE_MON'
+battlerPositions = 0x02000280
+battlersCount = 0x020000E4
+battleTypeFlags = 0x020000E0
+enemyParty = 0x020370A4
+gMain = 0x03006960
+saveBlock1Ptr = 0x03005464
+saveBlock2Ptr = 0x03005460
+objectEvents = 0x020016A8
+mapHeader = 0x02001BBC
+bagPockets = 0x0200B8A0
+bagPocketCount = 5
+bagPocketOrder = 'EMERALD_BAG_POCKET_ORDER'
+encryptionKeyOff = 0xAC
+moneyOff = 0x490
+speciesMask = 0x7FF
+moveMask = 0x7FF
+ppMask = 0x7F
+heldItemMask = 0x3FF
+partyMonLayout = 'EXPANSION_LONG_NAME_PARTY_MON'
+eggSpecies = 1574
+monIconTable = 0x0874BC9C # gSpeciesInfo[0].iconSprite
+monIconStride = 0x108
+monIconPaletteIndices = 0x0874BCBE
+monPalIdxStride = 0x108
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x08CF94A8
+itemIconTable = 0x086F91AC # gItemsInfo[0].icon
+itemIconStride = 0x30
+itemPalCompressed = false
+itemDescs = { base = 0x086F919C, stride = 0x30, descOff = -8, count = 1018 }

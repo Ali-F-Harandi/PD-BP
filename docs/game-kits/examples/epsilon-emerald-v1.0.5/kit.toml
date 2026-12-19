@@ -1,0 +1,62 @@
+# An example kit (docs/game-kits/README.md's "PC anywhere, FLY and the bag's USE"): Epsilon Emerald v1.0.5's PC anywhere,
+# FLY and bag USE written out on v1.0's tables, the way a kit adds them to a build the app doesn't know. PokéDaisy 1.7.1
+# reads v1.0.5 by itself, so this kit is a worked example, not one to share: its numbers are the app's own
+# (FIELD_ITEMS_EPSILON_EMERALD_V1_0_5, checked headless), and KitExamplesTest reads it back.
+#   python3 scripts/kit_check.py docs/game-kits/examples/epsilon-emerald-v1.0.5 --rom "Pokemon Epsilon Emerald (v1.0.5).gba"
+format = 1
+
+[kit]
+id = 'example.epsilon-emerald'
+name = 'Epsilon Emerald v1.0.5 (example)'
+author = 'PokeDaisy'
+version = 1
+
+[game]
+title = 'Epsilon Emerald'
+version = 'v1.0.5'
+engine = 'emerald'
+code = 'BPEE'
+sha1 = '1ee631faecf8aad1c7c12fe12cdb96d6e308a21b'
+crc32 = 'ba057028'
+size = 33431556
+
+# Everything else is v1.0.5's config in the app; only the field tables are spelled out.
+[config]
+base = 'epsilon_emerald_v1_0_5'
+
+# v1.0's tables, with what v1.0.5 moved: VarGet / VarSet, the field-lock check, GetMonData / SetMonData, the PC's script
+# runner, special and gSpecials, every FLY function and the Fly list. Each moved function's codeCrcs is the CRC32 of its
+# first 32 bytes in v1.0.5 (kit_check.py --crcs prints them).
+[config.fieldItems]
+base = 'FIELD_ITEMS_EPSILON_EMERALD'
+varGet = 0x088CC360
+varSet = 0x088CC398
+fieldControlsLocked = 0x088C6BA0
+
+[config.fieldItems.party]
+getMonData = 0x0888CDE8
+setMonData = 0x0888D8D0
+codeCrcs = [0xDC02AE53, 0x6596E572]
+
+[config.fieldItems.pc]
+setupScript = 0x088C6C2C
+special = 63
+specials = 0x08A4A7D0
+pcFn = 0x0890055D
+codeCrcs = [0x794EBC3D, 0x7241993F]
+
+[config.fieldItems.fly]
+flagGet = 0x088CC4AC
+setUpFieldMoveFly = 0x08A139EC
+getMapsecType = 0x0896B550
+fadeScreen = 0x088DC5E4
+lockControls = 0x088C6B88
+unlockControls = 0x088C6B94
+destinations = 0x090245D0
+partyMenuSlotId = 0x0203DE49
+codeCrcs = [0xC3EAF912, 0x4942611E, 0x09F347BC, 0xCE0E8C28, 0xB9FB85A7, 0xB037C8AF, 0xB515CAC6, 0x2F1D18CA, 0x40CC6B03]
+
+[config.fieldItems.fly.healWarp]
+toHealLocation = 0x088AC428
+toMapWarp = 0x088AC384
+returnToField = 0x088E8B28

@@ -1,0 +1,96 @@
+---
+import Base from '../layouts/Base.astro';
+import Matrix from '../components/Matrix.astro';
+import RomCheck from '../components/RomCheck.astro';
+import BetaTag from '../components/BetaTag.astro';
+import release from '../data/compat.json';
+import { getBeta } from '../lib/betaRelease.js';
+import { withBeta } from '../lib/beta.js';
+import { SYSTEM_LABEL, gamesOf } from '../lib/gameRows.js';
+import hackLinks from '../data/hack-links.json';
+
+// The release's builds, then what only the newest beta reads (tagged BETA; a tap opens how to get it).
+const data = withBeta(release, (await getBeta())?.add);
+// The games table's rows by game (src/lib/gameRows.js), each once with every version README lists for it.
+const games = gamesOf(data.matrix.rows);
+const cards = [
+  { title: msg('ROM HACKS'), games: games.filter((g) => !g.official) },
+  { title: msg('OFFICIAL GAMES'), games: games.filter((g) => g.official) },
+];
+const linkOf = (name: string) => (hackLinks as Record<string, string>)[name] ?? null;
+import { trFor, msg } from '../i18n/index.js';
+
+const tr = trFor(Astro.url);
+---
+<Base
+  title={tr('ROM check · PokeDaisy')}
+  description={tr("Check whether PokeDaisy's companion screen can read your Pokémon ROM. The file is checked in your browser and never uploaded.")}
+>
+  <section class="block container narrow">
+    <div class="section-head">
+      <span class="eyebrow">{tr('ROM CHECK')}</span>
+      <h1 class="heading">{tr('Is your ROM supported?')}</h1>
+      <p class="lead">{tr('Drop a ROM to see which game and version it is, and whether the companion can read it. The file is checked right here, in your browser. It\'s never uploaded.')}</p>
+    </div>
+    <RomCheck />
+  </section>
+
+  <section class="block container">
+    <div class="section-head">
+      <span class="eyebrow">{tr('SUPPORTED GAMES')}</span>
+      <h2 class="heading">{tr('What works in each game')}</h2>
+    </div>
+    <div data-reveal="fade"><Matrix /></div>
+  </section>
+
+  <section class="block container">
+    <div class="section-head">
+      <span class="eyebrow">{tr('EXACT VERSIONS')}</span>
+      <h2 class="heading">{tr('The builds the companion knows')}</h2>
+      <p class="lead">{tr('ROM hacks are recognised by the whole file\'s SHA-1, so another version of the same hack needs its own support.')}</p>
+    </div>
+    <div class="versions">
+      {cards.map((card, i) => (
+        <article class="f-cardShadow vcard" data-reveal style={`--i:${i}`}>
+          <h3 class="vtitle">{tr(card.title)}</h3>
+          <ul class="vlist">
+            {card.games.map((g) => {
+              const link = linkOf(g.name);
+              return (
+                <li>
+                  <span class="vname">
+                    {link ? <a href={link} target="_blank" rel="noopener noreferrer">{g.name}</a> : g.name}
+                    {g.beta && <BetaTag />}
+                  </span>
+                  <span class="vsys">{SYSTEM_LABEL[g.system]}{g.note === 'Android only' && ` · ${tr('ANDROID ONLY')}`}</span>
+                  <span class="vval">
+                    {g.versions.map((v, j) => <>{j > 0 && ' · '}{v.version}{v.beta && !g.beta && <BetaTag />}</>)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </article>
+      ))}
+    </div>
+  </section>
+</Base>
+
+<style>
+  .narrow { max-width: 900px; }
+  .versions { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+  .vcard { display: grid; gap: 12px; padding: calc(var(--px) * 8); }
+  .vtitle { font-size: var(--t-l); color: var(--red); letter-spacing: 0.0625em; font-weight: 700; }
+  .vlist { list-style: none; margin: 0; padding: 0; font-family: var(--font-pixel); font-size: var(--t-s); }
+  /* A game a line: its name and system, then every version it's read in under them. */
+  .vlist li {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; padding: 6px 4px;
+    border-top: var(--px) solid var(--line);
+  }
+  .vlist li:hover { background: var(--hover); }
+  .vname a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .vname a:hover { color: var(--red); }
+  .vsys { color: var(--ink-2); white-space: nowrap; text-align: right; }
+  .vval { grid-column: 1 / -1; color: var(--muted); font-family: var(--font-read); font-size: var(--r-xs); }
+  @media (max-width: 860px) { .versions { grid-template-columns: 1fr; } }
+</style>

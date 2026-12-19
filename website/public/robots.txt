@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+# CLOUD SYNC's pages (invite only, noindex): nothing to find there.
+Disallow: /link/
+Disallow: /cloud/
+Disallow: /admin/
+
+Sitemap: https://pokedaisy.com/sitemap.xml

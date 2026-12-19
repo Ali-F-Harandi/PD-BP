@@ -1,0 +1,35 @@
+# Pokemon Platinum Emerald v0.52.1, a scripted wild battle: platinum_emerald.txt, then setwildbattle PIDGEY (16) Lv5 in the newer
+# expansion's form (a second Pokemon's fields, zero); dowildbattle; end at 0x0203F400 through its script runner 0x081DD4D1 (the
+# one 95 code sites call with the global script tables); an A past "Wild PIDGEY appeared!", dumped at the action menu.
+wait 600
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 400
+hold B 6
+wait 150
+hold B 6
+wait 200
+poke8 0x0203F400 0xB6
+poke8 0x0203F401 0x10
+poke8 0x0203F402 0x00
+poke8 0x0203F403 0x05
+poke8 0x0203F404 0x00
+poke8 0x0203F405 0x00
+poke8 0x0203F406 0x00
+poke8 0x0203F407 0x00
+poke8 0x0203F408 0x00
+poke8 0x0203F409 0x00
+poke8 0x0203F40A 0x00
+poke8 0x0203F40B 0xB7
+poke8 0x0203F40C 0x02
+call 0x081DD4D1 0x0203F400
+wait 900
+hold A 6
+wait 300

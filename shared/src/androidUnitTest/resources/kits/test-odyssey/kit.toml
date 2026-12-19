@@ -1,0 +1,24 @@
+format = 1
+
+[kit]
+id = 'official.test-odyssey'
+name = 'Test Odyssey'
+author = 'PokeDaisy'
+version = 1
+
+[game]
+title = 'Test Odyssey'
+engine = 'firered'
+code = 'BPRE'
+sha1 = ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']
+size = 33554432
+
+[config]
+base = 'firered_rev0'
+pokemonStoragePtr = 0x03005010
+pcStorage = 'PLAIN_PC_STORAGE'
+pokedex = 'POKEDEX_ODYSSEY'
+guideTables = 'GUIDE_TABLES_ODYSSEY'
+itemDescs = { preset = 'vanilla', base = 0x083DB028 }
+actionCursor = 0x02023FF8
+moveCursor = 0x02023FFC

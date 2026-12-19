@@ -1,0 +1,140 @@
+# Builds website/ and deploys it to Firebase Hosting (project pokedaisy). The live site only changes with
+# an app release: a published release (not a pre-release) deploys that release's tag, so the game table and
+# ROM check never get ahead of the APK people can download. A published pre-release (a beta, an rc) deploys the
+# newest release's tag again: its build reads the beta's games from GitHub and lists them tagged BETA, with how to
+# get it (src/lib/betaRelease.js). Pushes to main and pull requests only build and test. Run it by hand with a
+# release tag to redeploy (or roll back to) that release's site.
+# The Firebase secret lives in the `website` environment, which only runs on v* tags (which only the owner can
+# push, docs/RELEASING.md): a branch pushed by a collaborator can't reach it, so there are no PR previews.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ['website/**', 'docs/manual/**', '.github/workflows/website.yml']
+  pull_request:
+    paths: ['website/**', 'docs/manual/**', '.github/workflows/website.yml']
+  # "released": published as a full release, or a pre-release promoted to one. "prereleased": a beta or rc
+  # published, whose games the site then lists as BETA. The home and releases pages list GitHub releases, read at
+  # build time.
+  release:
+    types: [released, prereleased]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose website goes live (e.g. v1.1.4)
+        required: true
+
+permissions:
+  contents: read
+
+# Actions are pinned to commits, not tags: a moved tag can't run new code with the Firebase secret.
+# Bump them by hand (the comment names the release).
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Which tag's website/ to build: a release's own, a manual run's, the newest release's for a pre-release; none
+  # (the pushed commit) for a push or a pull request.
+  ref:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+      deploy: ${{ steps.pick.outputs.deploy }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          deploy=true
+          case "$EVENT" in
+            workflow_dispatch) tag="$INPUT_TAG" ;;
+            release) if [ "$PRERELEASE" = true ]; then
+                tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+                # A release whose site can't list a beta's games would only redeploy itself as it was: leave the
+                # live site alone (it may have been deployed by hand since).
+                gh api "repos/$GITHUB_REPOSITORY/contents/website/src/lib/betaRelease.js?ref=$tag" --silent || deploy=false
+              else tag="$RELEASE_TAG"; fi ;;
+            *) tag="" ;;
+          esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: ref
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.ref.outputs.tag && format('refs/tags/{0}', needs.ref.outputs.tag) || '' }}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: website/.nvmrc
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Live: releases, pre-releases (see `ref`) and manual runs only, once the build above has passed its tests.
+  deploy:
+    needs: [ref, build]
+    if: (github.event_name == 'release' || github.event_name == 'workflow_dispatch') && needs.ref.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment: website
+    permissions:
+      contents: read
+      checks: write
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.ref.outputs.tag && format('refs/tags/{0}', needs.ref.outputs.tag) || '' }}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: website/.nvmrc
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # CLOUD SYNC's web pages (/link/, /cloud/, /admin/cloud/): the project's public web config (variables, not
+          # secrets: Firebase web config is public by design; the key is restricted to pokedaisy.com). Unset = the pages
+          # say cloud sync isn't set up here.
+          PUBLIC_FIREBASE_API_KEY: ${{ vars.PUBLIC_FIREBASE_API_KEY }}
+          PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ vars.PUBLIC_FIREBASE_STORAGE_BUCKET }}
+          PUBLIC_FIREBASE_APP_ID: ${{ vars.PUBLIC_FIREBASE_APP_ID }}
+          PUBLIC_RECAPTCHA_SITE_KEY: ${{ vars.PUBLIC_RECAPTCHA_SITE_KEY }}
+      - uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_POKEDAISY }}
+          projectId: pokedaisy
+          entryPoint: website
+          channelId: live
+          # The action installs firebase-tools when it runs: an exact version, not "latest", while the secret is in scope.
+          firebaseToolsVersion: 15.31.0
+      # pokedaisy.com sits behind Cloudflare (its cache takes the hosting bandwidth Firebase bills for), which keeps
+      # pages and media up to their Cache-Control age: clear it so the release's site shows at once. Skipped while the
+      # `website` environment has no CLOUDFLARE_PURGE_TOKEN (a token with only Zone > Cache Purge) / CLOUDFLARE_ZONE_ID.
+      - name: Clear Cloudflare's cache
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_PURGE_TOKEN }}
+          CF_ZONE: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: |
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ZONE" ]; then echo "No Cloudflare secrets: nothing to clear."; exit 0; fi
+          curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/purge_cache" \
+            -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data '{"purge_everything":true}'

@@ -1,0 +1,23 @@
+# Pokemon FireRed & LeafGreen+ v1.5.1, a scripted wild battle: frlg_plus.txt, then setwildbattle species 16 Lv5; dowildbattle;
+# end at 0x0203F400 through its ScriptContext_SetupScript (0x0806D0C5: rev 0's +0x35E0, found by its code); an A past the
+# intro text, dumped at the action menu.
+wait 300
+hold A 4
+wait 100
+hold A 4
+wait 100
+hold A 4
+wait 100
+hold A 4
+wait 100
+hold A 4
+wait 100
+hold A 4
+wait 100wait 300
+poke32 0x0203F400 0x050010B6
+poke32 0x0203F404 0x02B70000
+call 0x0806D0C5 0x0203F400
+wait 600
+wait 700
+hold A 6
+wait 300

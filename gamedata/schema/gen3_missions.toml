@@ -1,0 +1,168 @@
+# MissionTable's fields (Missions.kt), checked against it by scripts/gen_gamedata.py.
+# type: long | int | bool | char | string | item_descs | int_range | long_list | int_list | int_set |
+# long_set | int_map | ref (a Kotlin val's name);
+# record names the schema of a value a config may spell out as a sub-table.
+
+version = 1
+kotlin_class = 'MissionTable'
+kotlin_file = 'Missions.kt'
+
+# Unbound: pointers to the 16-byte mission records, a non-pointer ends it, record 0 the story. The quest menu: the
+# 28-byte records themselves, a record without a name ends it.
+[field.table]
+kotlin = 'Long'
+type = 'long'
+
+[field.maxCount]
+kotlin = 'Int'
+type = 'int'
+
+# How the table and the save keep them: 0 Unbound's (states from vars), 1 the quest menu (bits in SaveBlock2), 2 Odyssey's
+# side quests (a pair of flags each).
+[field.layout]
+kotlin = 'Int'
+type = 'int'
+default = { kotlin = 'LAYOUT_UNBOUND' }
+
+# CFRU's expanded flags (flagsFirst ...) and vars (varsFirst ...): fixed EWRAM, not in the save blocks.
+[field.flagsAddr]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.flagsFirst]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+[field.flagsCount]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+[field.varsAddr]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.varsFirst]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+[field.varsCount]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+# SaveBlock1's flags / vars below those (FireRed's places) and game stats (u32 XOR the encryption key).
+[field.lowFlagsOff]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.lowVarsOff]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.gameStatsOff]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# SaveBlock1's owned flags by national dex number (CFRU_DEX_FLAGS): a checklist item that's a Pokémon to catch.
+[field.caughtOff]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# SaveBlock1.rivalName: what the game's texts print for {FD}06 (SaveBlock2's start is the player's, {FD}01).
+[field.rivalNameOff]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# The game's own "\nRemaining: " and "Return to {FD}02 to receive your reward!" (the quest menu's: {FD}03).
+[field.remainingText]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.rewardText]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# The start menu's story line: GetStory(u8 *mapsec, u16 *person, const u8 **text), run by [ThumbEval] with VarGet /
+# FlagGet answered from the save. 0 = none.
+[field.storyFn]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.varGet]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.flagGet]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# The quest menu's state bits in SaveBlock2: five a quest from questBitsOff (unlocked, active, reward, done,
+# favourite) and one a sub-quest, by its id, from subBitsOff.
+[field.questBitsOff]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.subBitsOff]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# LAYOUT_FLAG_QUESTS' records: their size and where the name, the text and the two u16 flags sit (Odyssey's 16-byte
+# ones by default; Rhythm's 20-byte ones lead with the flags).
+[field.recordStride]
+kotlin = 'Int'
+type = 'int'
+default = 16
+
+[field.nameOff]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+[field.textOff]
+kotlin = 'Int'
+type = 'int'
+default = 4
+
+[field.unlockOff]
+kotlin = 'Int'
+type = 'int'
+default = 8
+
+[field.doneOff]
+kotlin = 'Int'
+type = 'int'
+default = 10
+
+# More lists after [table] (Rhythm's daily and raid quests), each with its count, and the game's own heading for each
+# list, [table]'s first (pointers to its text); empty = one list under the tab's own heading.
+[field.moreTables]
+kotlin = 'List<Long>'
+type = 'long_list'
+default = []
+
+[field.moreCounts]
+kotlin = 'List<Int>'
+type = 'int_list'
+default = []
+
+[field.categoryNames]
+kotlin = 'List<Long>'
+type = 'long_list'
+default = []

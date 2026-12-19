@@ -1,0 +1,798 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 502fafb03..a8c847c3a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -223,7 +223,7 @@ if (CITRA_USE_PRECOMPILED_HEADERS)
+     endif()
+ endif()
+ 
+-if(NOT EXISTS ${PROJECT_SOURCE_DIR}/.git/hooks/pre-commit)
++if(IS_DIRECTORY ${PROJECT_SOURCE_DIR}/.git AND NOT EXISTS ${PROJECT_SOURCE_DIR}/.git/hooks/pre-commit)
+     message(STATUS "Copying pre-commit hook")
+     file(COPY hooks/pre-commit
+         DESTINATION ${PROJECT_SOURCE_DIR}/.git/hooks)
+diff --git a/CMakeModules/GenerateBuildInfo.cmake b/CMakeModules/GenerateBuildInfo.cmake
+index a7405e3b8..ca9305aed 100644
+--- a/CMakeModules/GenerateBuildInfo.cmake
++++ b/CMakeModules/GenerateBuildInfo.cmake
+@@ -8,14 +8,19 @@ macro(generate_build_info)
+     endfunction()
+     get_timestamp(BUILD_DATE)
+ 
+-    list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/externals/cmake-modules")
++    list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/externals/cmake-modules")
+ 
+-    if (EXISTS "${CMAKE_SOURCE_DIR}/GIT-COMMIT" AND EXISTS "${CMAKE_SOURCE_DIR}/GIT-TAG")
+-        file(READ "${CMAKE_SOURCE_DIR}/GIT-COMMIT" GIT_REV_RAW LIMIT 64)
++    if (DEFINED PK_AZAHAR_REV)
++        # PokeDaisy: the submodule's commit, read by the parent build (a submodule's .git is a file, not a folder).
++        set(GIT_REV "${PK_AZAHAR_REV}")
++        string(SUBSTRING "${PK_AZAHAR_REV}" 0 9 GIT_DESC)
++        set(GIT_BRANCH "HEAD")
++    elseif (EXISTS "${PROJECT_SOURCE_DIR}/GIT-COMMIT" AND EXISTS "${PROJECT_SOURCE_DIR}/GIT-TAG")
++        file(READ "${PROJECT_SOURCE_DIR}/GIT-COMMIT" GIT_REV_RAW LIMIT 64)
+         string(STRIP "${GIT_REV_RAW}" GIT_REV)
+         string(SUBSTRING "${GIT_REV_RAW}" 0 9 GIT_DESC)
+         set(GIT_BRANCH "HEAD")
+-    elseif (EXISTS "${CMAKE_SOURCE_DIR}/.git/objects")
++    elseif (EXISTS "${PROJECT_SOURCE_DIR}/.git/objects")
+         # Find the package here with the known path so that the GetGit commands can find it as well
+         find_package(Git QUIET PATHS "${GIT_EXECUTABLE}")
+ 
+@@ -44,8 +49,8 @@ macro(generate_build_info)
+             if ($ENV{GITHUB_REF_TYPE} STREQUAL "tag")
+                 set(GIT_TAG $ENV{GITHUB_REF_NAME})
+             endif()
+-        elseif (EXISTS "${CMAKE_SOURCE_DIR}/GIT-COMMIT" AND EXISTS "${CMAKE_SOURCE_DIR}/GIT-TAG")
+-            file(READ "${CMAKE_SOURCE_DIR}/GIT-TAG" GIT_TAG)
++        elseif (EXISTS "${PROJECT_SOURCE_DIR}/GIT-COMMIT" AND EXISTS "${PROJECT_SOURCE_DIR}/GIT-TAG")
++            file(READ "${PROJECT_SOURCE_DIR}/GIT-TAG" GIT_TAG)
+             string(STRIP ${GIT_TAG} GIT_TAG)
+         endif()
+     endif()
+diff --git a/CMakeModules/GenerateSCMRev.cmake b/CMakeModules/GenerateSCMRev.cmake
+index ddc6249ca..7155f5f90 100644
+--- a/CMakeModules/GenerateSCMRev.cmake
++++ b/CMakeModules/GenerateSCMRev.cmake
+@@ -1,10 +1,10 @@
+-list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/CMakeModules")
++list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/CMakeModules")
+ 
+ include(GenerateBuildInfo)
+ generate_build_info()
+ 
+ # The variable SRC_DIR must be passed into the script (since it uses the current build directory for all values of CMAKE_*_DIR)
+-set(VIDEO_CORE "${CMAKE_SOURCE_DIR}/src/video_core")
++set(VIDEO_CORE "${PROJECT_SOURCE_DIR}/src/video_core")
+ set(HASH_FILES
+     "${VIDEO_CORE}/renderer_opengl/gl_shader_disk_cache.cpp"
+     "${VIDEO_CORE}/renderer_opengl/gl_shader_disk_cache.h"
+@@ -48,4 +48,4 @@ foreach (F IN LISTS HASH_FILES)
+     set(COMBINED "${COMBINED}${TMP}")
+ endforeach()
+ string(MD5 SHADER_CACHE_VERSION "${COMBINED}")
+-configure_file("${CMAKE_SOURCE_DIR}/src/common/scm_rev.cpp.in" "scm_rev.cpp" @ONLY)
++configure_file("${PROJECT_SOURCE_DIR}/src/common/scm_rev.cpp.in" "scm_rev.cpp" @ONLY)
+diff --git a/externals/CMakeLists.txt b/externals/CMakeLists.txt
+index a63ee57d7..b6c80687d 100644
+--- a/externals/CMakeLists.txt
++++ b/externals/CMakeLists.txt
+@@ -26,15 +26,15 @@ if (USE_SYSTEM_BOOST)
+     set(Boost_NO_SYSTEM_PATHS OFF CACHE BOOL "" FORCE)
+ else()
+     message(STATUS "Including vendored Boost library")
+-    set(BOOST_ROOT "${CMAKE_SOURCE_DIR}/externals/boost" CACHE STRING "")
+-    set(Boost_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/externals/boost" CACHE STRING "")
++    set(BOOST_ROOT "${PROJECT_SOURCE_DIR}/externals/boost" CACHE STRING "")
++    set(Boost_INCLUDE_DIR "${PROJECT_SOURCE_DIR}/externals/boost" CACHE STRING "")
+     set(Boost_NO_SYSTEM_PATHS ON CACHE BOOL "")
+     add_library(boost INTERFACE)
+     target_include_directories(boost INTERFACE ${Boost_INCLUDE_DIR})
+     target_disable_warnings(boost)
+ 
+     # Boost::serialization
+-    file(GLOB boost_serialization_SRC "${CMAKE_SOURCE_DIR}/externals/boost/libs/serialization/src/*.cpp")
++    file(GLOB boost_serialization_SRC "${PROJECT_SOURCE_DIR}/externals/boost/libs/serialization/src/*.cpp")
+     add_library(boost_serialization STATIC ${boost_serialization_SRC})
+     target_link_libraries(boost_serialization PUBLIC boost)
+ 
+@@ -42,8 +42,8 @@ else()
+     add_library(
+         boost_iostreams
+         STATIC
+-        ${CMAKE_SOURCE_DIR}/externals/boost/libs/iostreams/src/file_descriptor.cpp
+-        ${CMAKE_SOURCE_DIR}/externals/boost/libs/iostreams/src/mapped_file.cpp
++        ${PROJECT_SOURCE_DIR}/externals/boost/libs/iostreams/src/file_descriptor.cpp
++        ${PROJECT_SOURCE_DIR}/externals/boost/libs/iostreams/src/mapped_file.cpp
+     )
+     target_link_libraries(boost_iostreams PUBLIC boost)
+     # Add additional boost libs here; remember to ALIAS them in the root CMakeLists!
+@@ -230,8 +230,8 @@ else()
+     add_subdirectory(zstd/build/cmake EXCLUDE_FROM_ALL)
+ 
+     target_include_directories(libzstd_static INTERFACE
+-        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/externals/zstd/lib>
+-        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/externals/zstd/lib/common>
++        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/externals/zstd/lib>
++        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/externals/zstd/lib/common>
+     )
+ 
+     add_library(zstd_seekable STATIC
+@@ -434,7 +434,7 @@ if (ENABLE_VULKAN)
+             set(SPIRV-Headers_SOURCE_DIR "${SPIRV-Headers_SOURCE_DIR}/../") # Not sure why this is necessary
+         endif()
+     else()
+-        set(SPIRV-Headers_SOURCE_DIR "${CMAKE_SOURCE_DIR}/externals/spirv-headers")
++        set(SPIRV-Headers_SOURCE_DIR "${PROJECT_SOURCE_DIR}/externals/spirv-headers")
+         add_subdirectory(spirv-headers EXCLUDE_FROM_ALL)
+     endif()
+ 
+diff --git a/externals/cmake-modules/GetGitRevisionDescription.cmake b/externals/cmake-modules/GetGitRevisionDescription.cmake
+index 087f5deea..b129af09c 100644
+--- a/externals/cmake-modules/GetGitRevisionDescription.cmake
++++ b/externals/cmake-modules/GetGitRevisionDescription.cmake
+@@ -94,7 +94,7 @@ function(git_branch_name _var)
+ 		"${GIT_EXECUTABLE}"
+ 		rev-parse --abbrev-ref HEAD
+ 		WORKING_DIRECTORY
+-		"${CMAKE_SOURCE_DIR}"
++		"${PROJECT_SOURCE_DIR}"
+ 		RESULT_VARIABLE
+ 		res
+ 		OUTPUT_VARIABLE
+@@ -138,7 +138,7 @@ function(git_describe _var)
+ 		${hash}
+ 		${ARGN}
+ 		WORKING_DIRECTORY
+-		"${CMAKE_SOURCE_DIR}"
++		"${PROJECT_SOURCE_DIR}"
+ 		RESULT_VARIABLE
+ 		res
+ 		OUTPUT_VARIABLE
+diff --git a/src/common/CMakeLists.txt b/src/common/CMakeLists.txt
+index b8659892d..76f3a894d 100644
+--- a/src/common/CMakeLists.txt
++++ b/src/common/CMakeLists.txt
+@@ -109,7 +109,7 @@ add_library(citra_common STATIC EXCLUDE_FROM_ALL
+     zstd_compression.h
+ )
+ 
+-target_include_directories(citra_common PUBLIC ${CMAKE_BINARY_DIR}/src)
++target_include_directories(citra_common PUBLIC ${PROJECT_BINARY_DIR}/src)
+ 
+ if (UNIX AND NOT APPLE)
+   target_sources(citra_common PRIVATE
+diff --git a/src/common/slot_vector.h b/src/common/slot_vector.h
+index 204630acd..026be5872 100644
+--- a/src/common/slot_vector.h
++++ b/src/common/slot_vector.h
+@@ -53,6 +53,12 @@ public:
+         return values[id.index].object;
+     }
+ 
++    /// True while [id] holds an object (a PokeDaisy addition: a late custom texture upload checks its surface).
++    [[nodiscard]] bool contains(SlotId id) const noexcept {
++        return id && id.index / 64 < stored_bitset.size() &&
++               ((stored_bitset[id.index / 64] >> (id.index % 64)) & 1) != 0;
++    }
++
+     template <typename... Args>
+     [[nodiscard]] SlotId insert(Args&&... args) noexcept {
+         const u32 index = FreeValueIndex();
+diff --git a/src/core/memory.cpp b/src/core/memory.cpp
+index b5eb9b829..510efceb5 100644
+--- a/src/core/memory.cpp
++++ b/src/core/memory.cpp
+@@ -682,6 +682,10 @@ T MemorySystem::Read(const std::shared_ptr<PageTable>& page_table, const VAddr v
+     }
+ }
+ 
++// PokeDaisy: a write to a watched page (RegisterWatchpoint) also goes here when set: the headless runner's `watchw`
++// (native-capture/n3ds_dump) logs which game code writes a value. Never set in the app.
++void (*pk_watch_write)(VAddr vaddr, u32 size, u64 value) = nullptr;
++
+ template <typename T>
+ void MemorySystem::Write(const std::shared_ptr<PageTable>& page_table, const VAddr vaddr,
+                          const T data) {
+@@ -729,6 +733,11 @@ void MemorySystem::Write(const std::shared_ptr<PageTable>& page_table, const VAd
+                    "Missing memory for watchpoint page");
+ 
+         std::memcpy(it->second.memory.GetPtr() + (vaddr & CITRA_PAGE_MASK), &data, sizeof(T));
++        if (pk_watch_write) {
++            u64 v = 0;
++            std::memcpy(&v, &data, sizeof(T) < 8 ? sizeof(T) : 8);
++            pk_watch_write(vaddr, sizeof(T), v);
++        }
+ 
+ #ifdef ENABLE_GDBSTUB
+         if (GDBStub::CheckBreakpoint(vaddr, sizeof(T), GDBStub::BreakpointType::Write)) {
+@@ -892,10 +901,9 @@ std::string MemorySystem::ReadCString(VAddr vaddr, std::size_t max_length) {
+ }
+ 
+ MemorySystem::PhysMemRegionInfo MemorySystem::GetPhysMemRegionInfo(PAddr address) {
+-    if (address >= phys_mem_region_info_cache.region_start &&
+-        address < phys_mem_region_info_cache.region_end) {
+-        return phys_mem_region_info_cache;
+-    }
++    // PokeDaisy: no shared cache - the software renderer's worker threads call this at once, and one thread's half
++    // written cache gave another a region's start with another region's memory (host crashes in Pokemon's battles).
++    PhysMemRegionInfo phys_mem_region_info_cache{};
+ 
+     constexpr std::array memory_areas = {
+         std::make_pair(VRAM_PADDR, VRAM_SIZE),
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
+index d90c63821..2f4ee3f7d 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -1114,10 +1114,20 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
+     }
+ 
+     surface.flags |= SurfaceFlagBits::Custom;
+-
+-    const auto upload = [this, level, surface_id, material]() -> bool {
+-        ASSERT_MSG(True(slot_surfaces[surface_id].flags & SurfaceFlagBits::Custom),
+-                   "Surface is not suitable for custom upload, aborting!");
++    if (surface.custom_generation == 0) {
++        surface.custom_generation = ++next_custom_generation;
++    }
++
++    // With async loading this runs frames later, once the picture is decoded: by then the surface may be gone (its
++    // slot freed, or reused by another surface). An upload there wrote into a freed image (a driver crash) or tripped
++    // the assert below (PokeDaisy's 3DS texture packs, 1.7.0), so it's dropped instead.
++    const auto upload = [this, level, surface_id, material,
++                         generation = surface.custom_generation]() -> bool {
++        if (!slot_surfaces.contains(surface_id) ||
++            slot_surfaces[surface_id].custom_generation != generation ||
++            False(slot_surfaces[surface_id].flags & SurfaceFlagBits::Custom)) {
++            return false;
++        }
+         if (!slot_surfaces[surface_id].IsCustom()) {
+             const SurfaceBase old_surface{slot_surfaces[surface_id]};
+             const SurfaceId old_id =
+@@ -1385,6 +1395,7 @@ SurfaceId RasterizerCache<T>::CreateSurface(const SurfaceParams& params,
+         return slot_surfaces.insert(runtime, params, initial_flags);
+     }();
+     Surface& surface = slot_surfaces[surface_id];
++    surface.custom_generation = ++next_custom_generation;
+     if (params.res_scale > surface.res_scale) {
+         // Texture is going to be upscaled, remove any previous framebuffer references
+         RemoveFramebuffers(surface_id);
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache_base.h b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+index 071235e1a..7482a4a04 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+@@ -221,6 +221,7 @@ private:
+     std::unordered_map<FramebufferParams, FramebufferId> framebuffers;
+     std::unordered_map<SamplerParams, SamplerId> samplers;
+     std::list<std::pair<SurfaceId, u64>> sentenced;
++    u64 next_custom_generation = 0;
+     Common::SlotVector<Surface> slot_surfaces;
+     Common::SlotVector<Sampler> slot_samplers;
+     Common::SlotVector<Framebuffer> slot_framebuffers;
+diff --git a/src/video_core/rasterizer_cache/surface_base.h b/src/video_core/rasterizer_cache/surface_base.h
+index e5bab2260..e695ef2fb 100644
+--- a/src/video_core/rasterizer_cache/surface_base.h
++++ b/src/video_core/rasterizer_cache/surface_base.h
+@@ -90,6 +90,8 @@ public:
+     u32 fill_size = 0;
+     std::array<u8, 4> fill_data{};
+     u64 modification_tick = 1;
++    /// Set when CreateSurface hands this surface out; an async custom upload runs only on the same one.
++    u64 custom_generation = 0;
+ };
+ 
+ } // namespace VideoCore
+diff --git a/src/video_core/renderer_software/sw_rasterizer.cpp b/src/video_core/renderer_software/sw_rasterizer.cpp
+index a64c9513e..36989f3c6 100644
+--- a/src/video_core/renderer_software/sw_rasterizer.cpp
++++ b/src/video_core/renderer_software/sw_rasterizer.cpp
+@@ -561,6 +561,16 @@ std::array<Common::Vec4<u8>, 4> RasterizerSoftware::TextureColor(
+             const u8* texture_data = memory.GetPhysicalPointer(texture_address);
+             const auto info = TextureInfo::FromPicaRegister(texture.config, texture.format);
+ 
++            // PokeDaisy: a texture whose end lies outside the console's memory reads nothing (Pokemon's battles and
++            // Sun / Moon's field crashed the host here, reading past the mapped memory).
++            const u64 texture_bytes = static_cast<u64>(info.stride) * ((info.height + 7) / 8);
++            if (texture_data == nullptr || texture_bytes == 0 ||
++                !memory.IsValidPhysicalAddress(static_cast<PAddr>(texture_address + texture_bytes - 1)) ||
++                memory.GetPhysicalPointer(static_cast<PAddr>(texture_address + texture_bytes - 1)) !=
++                    texture_data + texture_bytes - 1) {
++                texture_color[i] = Common::MakeVec<u8>(0, 0, 0, 0);
++                continue;
++            }
+             // TODO: Apply the min and mag filters to the texture
+             texture_color[i] = LookupTexture(texture_data, s, t, info);
+         }
+diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.cpp b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+index 5221fdf15..d4171a010 100644
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -11,6 +11,7 @@
+ #include "core/frontend/emu_window.h"
+ #include "video_core/gpu.h"
+ #include "video_core/pica/pica_core.h"
++#include "video_core/renderer_vulkan/vk_common.h"
+ #include "video_core/renderer_vulkan/renderer_vulkan.h"
+ #include "video_core/renderer_vulkan/vk_memory_util.h"
+ #include "video_core/renderer_vulkan/vk_shader_util.h"
+@@ -139,7 +140,13 @@ RendererVulkan::~RendererVulkan() {
+     vk::Device device = instance.GetDevice();
+     scheduler.Finish();
+     main_present_window.WaitPresent();
+-    device.waitIdle();
++    if (!DeviceLost()) {
++        try {
++            device.waitIdle();
++        } catch (const vk::DeviceLostError&) {
++            SetDeviceLost("shutdown");
++        }
++    }
+ 
+     device.destroyShaderModule(present_vertex_shader);
+     for (u32 i = 0; i < PRESENT_PIPELINES; i++) {
+diff --git a/src/video_core/renderer_vulkan/vk_common.cpp b/src/video_core/renderer_vulkan/vk_common.cpp
+index ebec21566..f95c3c638 100644
+--- a/src/video_core/renderer_vulkan/vk_common.cpp
++++ b/src/video_core/renderer_vulkan/vk_common.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the license.txt file included.
+ 
++#include <atomic>
++#include "common/logging/log.h"
+ #include "video_core/renderer_vulkan/vk_common.h"
+ 
+ // Implement vma functions
+@@ -10,3 +12,23 @@
+ 
+ // Store the dispatch loader here
+ VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
++
++namespace Vulkan {
++
++static std::atomic_bool device_lost{false};
++
++bool DeviceLost() noexcept {
++    return device_lost.load(std::memory_order_acquire);
++}
++
++void SetDeviceLost(const char* where) noexcept {
++    if (!device_lost.exchange(true, std::memory_order_acq_rel)) {
++        LOG_CRITICAL(Render_Vulkan, "Device lost ({}): the game stops", where);
++    }
++}
++
++void ClearDeviceLost() noexcept {
++    device_lost.store(false, std::memory_order_release);
++}
++
++} // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_common.h b/src/video_core/renderer_vulkan/vk_common.h
+index 15c6e5b3a..d0e50f949 100644
+--- a/src/video_core/renderer_vulkan/vk_common.h
++++ b/src/video_core/renderer_vulkan/vk_common.h
+@@ -14,3 +14,15 @@
+ 
+ #define VMA_STATIC_VULKAN_FUNCTIONS 0
+ #define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
++
++namespace Vulkan {
++
++// PokeDaisy: the GPU driver reported VK_ERROR_DEVICE_LOST. Nothing sent to the device runs after that, so every
++// submit, wait and present checks this and steps aside (a wait counts as done) instead of aborting the process or
++// spinning, and the app's run loop sees it and ends the game the normal way (Crashlytics, 1.7.1-beta.2: a SIGTRAP in
++// PresentWindow::CopyToSwapchain on a Moto G86 and a Retroid Pocket Flip2).
++bool DeviceLost() noexcept;
++void SetDeviceLost(const char* where) noexcept;
++void ClearDeviceLost() noexcept;
++
++} // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+index 290b1871d..f3533e1e5 100644
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+@@ -282,17 +282,45 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required) {
+         pipeline_info.flags |= vk::PipelineCreateFlagBits::eFailOnPipelineCompileRequiredEXT;
+     }
+ 
+-    auto result = instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, pipeline_info);
+-    if (result.result == vk::Result::eSuccess) {
+-        pipeline = std::move(result.value);
+-    } else if (result.result == vk::Result::eErrorPipelineCompileRequiredEXT) {
++    // PokeDaisy: a pipeline the driver refuses used to throw out of the worker thread (Vulkan-Hpp's
++    // error check) and abort the app (Crashlytics, Adreno phones and handhelds). It's tried once more
++    // without the pipeline cache, in case that's what the driver chokes on, then marked failed: its
++    // draws are skipped (PipelineCache::BindPipeline) instead.
++    vk::Result result = CreatePipeline(pipeline_cache, pipeline_info);
++    if (result == vk::Result::eErrorPipelineCompileRequiredEXT) {
+         return false;
+-    } else {
+-        UNREACHABLE_MSG("Graphics pipeline creation failed!");
++    }
++    if (result != vk::Result::eSuccess && fail_on_compile_required) {
++        return false; // TryBuild falls back to a full build, which reports the failure
++    }
++    if (result != vk::Result::eSuccess && pipeline_cache) {
++        result = CreatePipeline(vk::PipelineCache{}, pipeline_info);
++    }
++    if (result != vk::Result::eSuccess) {
++        LOG_ERROR(Render_Vulkan, "Graphics pipeline creation failed ({}): its draws are skipped",
++                  vk::to_string(result));
++        failed.store(true, std::memory_order::release);
+     }
+ 
+     MarkDone();
+     return true;
+ }
+ 
++vk::Result GraphicsPipeline::CreatePipeline(vk::PipelineCache cache,
++                                            const vk::GraphicsPipelineCreateInfo& create_info) {
++    try {
++        auto result = instance.GetDevice().createGraphicsPipelineUnique(cache, create_info);
++        if (result.result == vk::Result::eSuccess) {
++            pipeline = std::move(result.value);
++        }
++        return result.result;
++    } catch (const vk::SystemError& err) {
++        LOG_ERROR(Render_Vulkan, "createGraphicsPipeline: {}", err.what());
++        return static_cast<vk::Result>(err.code().value());
++    } catch (const std::exception& err) {
++        LOG_ERROR(Render_Vulkan, "createGraphicsPipeline: {}", err.what());
++        return vk::Result::eErrorUnknown;
++    }
++}
++
+ } // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+index 20e3e6633..b2318574f 100644
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+@@ -326,7 +326,15 @@ public:
+         return *pipeline;
+     }
+ 
++    /// The driver refused this pipeline (PokeDaisy): its draws are skipped rather than the app aborted.
++    [[nodiscard]] bool Failed() const noexcept {
++        return failed.load(std::memory_order::acquire);
++    }
++
+ private:
++    /// createGraphicsPipelineUnique without throwing: the result, or the error a throw carried.
++    vk::Result CreatePipeline(vk::PipelineCache cache, const vk::GraphicsPipelineCreateInfo& info);
++
+     const Instance& instance;
+     RenderManager& renderpass_cache;
+     Common::ThreadWorker* worker;
+@@ -338,6 +346,7 @@ private:
+     PipelineInfo info;
+     std::array<Shader*, 3> stages;
+     bool is_pending{};
++    std::atomic_bool failed{false};
+ };
+ 
+ } // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_master_semaphore.cpp b/src/video_core/renderer_vulkan/vk_master_semaphore.cpp
+index 0e5ec6d97..5c12f87ae 100644
+--- a/src/video_core/renderer_vulkan/vk_master_semaphore.cpp
++++ b/src/video_core/renderer_vulkan/vk_master_semaphore.cpp
+@@ -1,8 +1,10 @@
+ // SPDX-FileCopyrightText: Copyright 2020 yuzu Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <chrono>
+ #include <limits>
+ #include <mutex>
++#include "video_core/renderer_vulkan/vk_common.h"
+ #include "video_core/renderer_vulkan/vk_instance.h"
+ #include "video_core/renderer_vulkan/vk_master_semaphore.h"
+ 
+@@ -28,7 +30,18 @@ void MasterSemaphoreTimeline::Refresh() {
+     u64 counter{};
+     do {
+         this_tick = gpu_tick.load(std::memory_order_acquire);
+-        counter = instance.GetDevice().getSemaphoreCounterValueKHR(*semaphore);
++        if (DeviceLost()) {
++            // Nothing will signal again: every tick counts as done.
++            gpu_tick.store(std::numeric_limits<u64>::max(), std::memory_order_release);
++            return;
++        }
++        try {
++            counter = instance.GetDevice().getSemaphoreCounterValueKHR(*semaphore);
++        } catch (const vk::SystemError&) {
++            SetDeviceLost("semaphore counter");
++            gpu_tick.store(std::numeric_limits<u64>::max(), std::memory_order_release);
++            return;
++        }
+         if (counter < this_tick) {
+             return;
+         }
+@@ -54,8 +67,14 @@ void MasterSemaphoreTimeline::Wait(u64 tick) {
+         .pValues = &tick,
+     };
+ 
+-    while (instance.GetDevice().waitSemaphoresKHR(&wait_info, WAIT_TIMEOUT) !=
+-           vk::Result::eSuccess) {
++    while (!DeviceLost()) {
++        const vk::Result result = instance.GetDevice().waitSemaphoresKHR(&wait_info, WAIT_TIMEOUT);
++        if (result == vk::Result::eSuccess) {
++            break;
++        }
++        if (result != vk::Result::eTimeout) {
++            SetDeviceLost("semaphore wait");
++        }
+     }
+     Refresh();
+ }
+@@ -95,10 +114,14 @@ void MasterSemaphoreTimeline::SubmitWork(vk::CommandBuffer cmdbuf, vk::Semaphore
+         .pSignalSemaphores = signal_semaphores.data(),
+     };
+ 
++    if (DeviceLost()) {
++        return;
++    }
+     try {
+         instance.GetGraphicsQueue().submit(submit_info);
+-    } catch (vk::DeviceLostError& err) {
+-        UNREACHABLE_MSG("Device lost during submit: {}", err.what());
++    } catch (vk::DeviceLostError&) {
++        SetDeviceLost("submit");
++        Refresh();
+     }
+ }
+ 
+@@ -121,7 +144,14 @@ void MasterSemaphoreFence::Refresh() {}
+ 
+ void MasterSemaphoreFence::Wait(u64 tick) {
+     std::unique_lock lk{free_mutex};
+-    free_cv.wait(lk, [&] { return gpu_tick.load(std::memory_order_relaxed) >= tick; });
++    // Polled for a lost device: it can be noticed on another thread (the present thread) with nobody to notify.
++    while (!free_cv.wait_for(lk, std::chrono::milliseconds(100),
++                             [&] { return gpu_tick.load(std::memory_order_relaxed) >= tick; })) {
++        if (DeviceLost()) {
++            gpu_tick.store(std::numeric_limits<u64>::max());
++            return;
++        }
++    }
+ }
+ 
+ void MasterSemaphoreFence::SubmitWork(vk::CommandBuffer cmdbuf, vk::Semaphore wait,
+@@ -145,12 +175,23 @@ void MasterSemaphoreFence::SubmitWork(vk::CommandBuffer cmdbuf, vk::Semaphore wa
+         .pSignalSemaphores = &signal,
+     };
+ 
++    if (DeviceLost()) {
++        gpu_tick.store(std::numeric_limits<u64>::max(), std::memory_order_release);
++        std::scoped_lock lock{free_mutex};
++        free_cv.notify_all();
++        return;
++    }
+     const vk::Fence fence = GetFreeFence();
+ 
+     try {
+         instance.GetGraphicsQueue().submit(submit_info, fence);
+-    } catch (vk::DeviceLostError& err) {
+-        UNREACHABLE_MSG("Device lost during submit: {}", err.what());
++    } catch (vk::DeviceLostError&) {
++        SetDeviceLost("submit");
++        gpu_tick.store(std::numeric_limits<u64>::max(), std::memory_order_release);
++        std::scoped_lock lock{free_mutex};
++        free_queue.push_back(fence);
++        free_cv.notify_all();
++        return;
+     }
+ 
+     std::scoped_lock lock{wait_mutex};
+@@ -173,14 +214,23 @@ void MasterSemaphoreFence::WaitThread(std::stop_token token) {
+             wait_queue.pop();
+         }
+ 
+-        const vk::Result result = device.waitForFences(fence, true, WAIT_TIMEOUT);
++        vk::Result result = vk::Result::eErrorDeviceLost;
++        if (!DeviceLost()) {
++            try {
++                result = device.waitForFences(fence, true, WAIT_TIMEOUT);
++            } catch (const vk::SystemError&) {
++                result = vk::Result::eErrorDeviceLost;
++            }
++        }
+         if (result != vk::Result::eSuccess) {
+-            UNREACHABLE_MSG("Fence wait failed with error {}", vk::to_string(result));
++            // A timeout too: Azahar aborted on any failed wait. Waiting longer on a fence the device lost never ends.
++            SetDeviceLost("fence wait");
++            gpu_tick.store(std::numeric_limits<u64>::max());
++        } else {
++            device.resetFences(fence);
++            gpu_tick.store(signal_value);
+         }
+ 
+-        device.resetFences(fence);
+-        gpu_tick.store(signal_value);
+-
+         std::scoped_lock lock{free_mutex};
+         free_queue.push_back(fence);
+         free_cv.notify_all();
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+index 53ffcc4f5..5ce3dce8b 100644
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -374,6 +374,10 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
+     if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built)) {
+         return false;
+     }
++    // PokeDaisy: a pipeline the driver refused (GraphicsPipeline::Build) skips its draws.
++    if (pipeline->IsDone() && pipeline->Failed()) {
++        return false;
++    }
+ 
+     const bool is_dirty = scheduler.IsStateDirty(StateFlags::Pipeline);
+     const bool pipeline_dirty = (current_pipeline != pipeline) || is_dirty;
+@@ -482,7 +486,10 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
+             if (!pipeline->IsDone()) {
+                 pipeline->WaitDone();
+             }
+-            cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());
++            // PokeDaisy: one refused after this draw was recorded has no handle to bind.
++            if (!pipeline->Failed()) {
++                cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());
++            }
+         }
+ 
+         cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *pipeline_layout, 0,
+diff --git a/src/video_core/renderer_vulkan/vk_present_window.cpp b/src/video_core/renderer_vulkan/vk_present_window.cpp
+index 91ceba7d6..42b21f6c9 100644
+--- a/src/video_core/renderer_vulkan/vk_present_window.cpp
++++ b/src/video_core/renderer_vulkan/vk_present_window.cpp
+@@ -6,6 +6,7 @@
+ #include "common/settings.h"
+ #include "common/thread.h"
+ #include "core/frontend/emu_window.h"
++#include "video_core/renderer_vulkan/vk_common.h"
+ #include "video_core/renderer_vulkan/vk_instance.h"
+ #include "video_core/renderer_vulkan/vk_platform.h"
+ #include "video_core/renderer_vulkan/vk_present_window.h"
+@@ -259,7 +260,15 @@ Frame* PresentWindow::GetRenderFrame() {
+     vk::Result result{};
+ 
+     const auto wait = [&]() {
+-        result = device.waitForFences(frame->present_done, false, std::numeric_limits<u64>::max());
++        if (DeviceLost()) {
++            return result = vk::Result::eSuccess; // nothing will run on the device again
++        }
++        try {
++            result = device.waitForFences(frame->present_done, false, std::numeric_limits<u64>::max());
++        } catch (const vk::SystemError&) {
++            SetDeviceLost("present fence wait");
++            result = vk::Result::eSuccess;
++        }
+         return result;
+     };
+ 
+@@ -278,7 +287,9 @@ Frame* PresentWindow::GetRenderFrame() {
+         }
+     }
+ 
+-    device.resetFences(frame->present_done);
++    if (!DeviceLost()) {
++        device.resetFences(frame->present_done);
++    }
+     return frame;
+ }
+ 
+@@ -371,6 +382,9 @@ void PresentWindow::NotifySurfaceChanged() {
+ }
+ 
+ void PresentWindow::CopyToSwapchain(Frame* frame) {
++    if (DeviceLost()) {
++        return;
++    }
+     const auto recreate_swapchain = [&] {
+ #ifdef ANDROID
+         {
+@@ -380,8 +394,12 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
+         }
+ #endif
+         std::scoped_lock submit_lock{scheduler.submit_mutex};
+-        graphics_queue.waitIdle();
+-        swapchain.Create(frame->width, frame->height, surface, low_refresh_rate);
++        try {
++            graphics_queue.waitIdle();
++            swapchain.Create(frame->width, frame->height, surface, low_refresh_rate);
++        } catch (const vk::DeviceLostError&) {
++            SetDeviceLost("swapchain");
++        }
+     };
+ 
+ #ifndef ANDROID
+@@ -396,8 +414,14 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
+ #endif
+ 
+     while (!swapchain.AcquireNextImage()) {
++        if (DeviceLost()) {
++            return;
++        }
+         recreate_swapchain();
+     }
++    if (DeviceLost()) {
++        return;
++    }
+ 
+     const vk::Image swapchain_image = swapchain.Image();
+ 
+@@ -506,7 +530,8 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
+         graphics_queue.submit(submit_info, frame->present_done);
+     } catch (vk::DeviceLostError& err) {
+         LOG_CRITICAL(Render_Vulkan, "Device lost during present submit: {}", err.what());
+-        UNREACHABLE();
++        SetDeviceLost("present submit");
++        return;
+     }
+ 
+     swapchain.Present();
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+index 96fe552d4..67c82b2ad 100644
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -605,9 +605,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+     bool succeeded = true;
+     if (accelerate) {
+         succeeded = AccelerateDrawBatchInternal(is_indexed);
+-    } else {
+-        pipeline_cache.BindPipeline(pipeline_info, true);
+-
++    } else if (pipeline_cache.BindPipeline(pipeline_info, true)) {
++        // PokeDaisy: false only for a pipeline the driver refused: the batch is dropped.
+         const u32 vertex_count = static_cast<u32>(vertex_batch.size());
+         const u32 vertex_size = vertex_count * sizeof(HardwareVertex);
+         const auto [buffer, offset, _] = stream_buffer.Map(vertex_size, sizeof(HardwareVertex));
+@@ -643,14 +642,16 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer) {
+             case TextureType::TextureCube:
+             case TextureType::ShadowCube: {
+                 Surface& null_surface = res_cache.GetSurface(VideoCore::NULL_SURFACE_CUBE_ID);
+-                const Sampler& null_sampler = res_cache.GetSampler(VideoCore::NULL_SURFACE_CUBE_ID);
++                // A sampler id, not a surface id: the cube surface's slot 1 read past the sampler pool (Azahar #2933;
++                // PokeDaisy: a Vulkan driver crash at draw time on Adreno, 1.7.0 / 1.7.1 beta 1).
++                const Sampler& null_sampler = res_cache.GetSampler(VideoCore::NULL_SAMPLER_ID);
+                 update_queue.AddImageSampler(texture_set, texture_index, 0,
+                                              null_surface.ImageView(), null_sampler.Handle());
+                 break;
+             }
+             default: {
+                 Surface& null_surface = res_cache.GetSurface(VideoCore::NULL_SURFACE_ID);
+-                const Sampler& null_sampler = res_cache.GetSampler(VideoCore::NULL_SURFACE_ID);
++                const Sampler& null_sampler = res_cache.GetSampler(VideoCore::NULL_SAMPLER_ID);
+                 update_queue.AddImageSampler(texture_set, texture_index, 0,
+                                              null_surface.ImageView(), null_sampler.Handle());
+                 break;
+diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
+index 14b9a5783..762dc6e54 100644
+--- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
++++ b/src/video_core/renderer_vulkan/vk_swapchain.cpp
+@@ -7,6 +7,7 @@
+ #include "common/logging/log.h"
+ #include "common/microprofile.h"
+ #include "common/settings.h"
++#include "video_core/renderer_vulkan/vk_common.h"
+ #include "video_core/renderer_vulkan/vk_instance.h"
+ #include "video_core/renderer_vulkan/vk_swapchain.h"
+ 
+@@ -109,6 +110,9 @@ bool Swapchain::AcquireNextImage() {
+     case vk::Result::eErrorOutOfDateKHR:
+         needs_recreation = true;
+         break;
++    case vk::Result::eErrorDeviceLost:
++        SetDeviceLost("swapchain acquire");
++        return false;
+     default:
+         LOG_CRITICAL(Render_Vulkan, "Swapchain acquire returned unknown result {}", result);
+         UNREACHABLE();
+@@ -136,6 +140,10 @@ void Swapchain::Present() {
+     } catch (vk::SurfaceLostKHRError&) {
+         needs_recreation = true;
+         return;
++    } catch (vk::DeviceLostError&) {
++        // The device can go between the present submit and here (on the present thread with async presentation).
++        SetDeviceLost("present");
++        return;
+     } catch (const vk::SystemError& err) {
+         LOG_CRITICAL(Render_Vulkan, "Swapchain presentation failed {}", err.what());
+         UNREACHABLE();

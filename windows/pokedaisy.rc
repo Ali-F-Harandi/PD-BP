@@ -1,0 +1,41 @@
+// The program's icon, embedded in PokeDaisy.exe: Explorer, the taskbar and Alt-Tab take it from here (the host also sets
+// it on the window, linux/main.c's set_window_icon). The picture is the app's own launcher icon:
+// app/src/main/res/mipmap-xxxhdpi/ic_launcher_background.png under _foreground.png, written at 16 to 256 pixels into
+// pokedaisy.ico beside this file.
+1 ICON "pokedaisy.ico"
+
+// The manifest (CREATEPROCESS_MANIFEST_RESOURCE_ID 1, RT_MANIFEST 24): per-monitor DPI awareness, see the file.
+1 24 "pokedaisy.manifest"
+
+// The version resource: Explorer's Properties > Details shows it, and an exe without one reads as suspicious to
+// Defender's machine-learning check (1.7.0 beta 1 was flagged). The numbers come from versionName (CMakeLists.txt).
+#include <winver.h>
+#include "pokedaisy_version.h"
+1 VERSIONINFO
+FILEVERSION PD_V1, PD_V2, PD_V3, PD_V4
+PRODUCTVERSION PD_V1, PD_V2, PD_V3, PD_V4
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "PokeDaisy"
+            VALUE "FileDescription", "PokeDaisy"
+            VALUE "FileVersion", PD_VERSION_TEXT
+            VALUE "InternalName", "PokeDaisy"
+            VALUE "LegalCopyright", "PokeDaisy contributors, GPL-3.0"
+            VALUE "OriginalFilename", "PokeDaisy.exe"
+            VALUE "ProductName", "PokeDaisy"
+            VALUE "ProductVersion", PD_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

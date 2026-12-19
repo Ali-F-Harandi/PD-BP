@@ -1,0 +1,60 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon Platinum Emerald v0.52.1 (BPEE, 32 MB, sha1 d3361269…; built by its own patcher from Emerald, FireRed 1.0, Platinum
+# and SoulSilver): pokeemerald-expansion 1.17.1, gcc, no source. No save existed: `platinum_emerald` is a new game played
+# headless (Kanto picked as the start; the party given through expansion's `callnative ScrCmd_createmon`, 0x0A1DF871 - the
+# function its own scripts call 83 times - run by its script runner 0x081DD4D1; saved from its START menu). Every address read
+# in its captures:
+# - gSaveBlock2Ptr / 1Ptr 0x0300529C / A0 (the save-location table at 0x03006C60 names the blocks; they move on each load),
+#   money SB1 +0x490 XOR the key at SB2 +0xAC; gMain 0x03006798 (569 code references).
+# - gPlayerParty 0x02039418, gPlayerPartyCount 0x02039D78 (0 -> 3 when the party was given; 57 references), gEnemyParty right
+#   after the party. gObjectEvents 0x02001F1C (the player at the save's pos + 7), gMapHeader 0x0200244C (PALLET TOWN, 0x58).
+# - gBagPockets 0x02007B48: Emerald's five pockets {ptr, capacity:10, id:6}, quantities XOR the key.
+# - Battle (a scripted wild PIDGEY, `platinum_emerald_battle`): gBattleTypeFlags 0x020006EC (4), gBattlersCount 0x020006D6,
+#   gBattlerPositions 0x020006CA, gBattleMons 0x02000488 (Gen 3 Evolved's 0x8C-byte BattlePokemon); gBattlerControllerFuncs
+#   0x030024A4 read in each menu (action, moves, party, bag); gMoveSelectionCursor 0x02000136 and gActionSelectionCursor
+#   0x0200013A (each found by moving it and diffing dumps): a written move cell + A used GROWL (PP 40 -> 39).
+#   gPartyMenu 0x02035998: the POKéMON switch, Emerald's list.
+# - ROM: gSpeciesInfo 0x08963A94 (0xDC-byte records: the icon at +0x68, its palette index at +0x8A), gItemsInfo 0x0890EA58
+#   (0x30 bytes), gMonIconPaletteTable from its GF ROM header. Tables: gen_expansion_tables.py platinum_emerald.
+[config.platinum_emerald]
+base = 'emerald'
+# gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
+movesInfoBase = 0x08942264
+movesInfoStride = 0x40
+itemDescs = { base = 0x0890EA6C, stride = 0x30, descOff = -8 }
+playerParty = 0x02039418
+playerPartyCount = 0x02039D78
+enemyParty = 0x02039670
+gMain = 0x03006798
+saveBlock1Ptr = 0x030052A0
+saveBlock2Ptr = 0x0300529C
+objectEvents = 0x02001F1C
+mapHeader = 0x0200244C
+bagPockets = 0x02007B48
+speciesMask = 0x07FF
+moveMask = 0x07FF
+ppMask = 0x7F
+battleTypeFlags = 0x020006EC
+battlersCount = 0x020006D6
+battlerPositions = 0x020006CA
+battleMons = 0x02000488
+battleMonLayout = 'GEN3_EVOLVED_BATTLE_MON'
+actionCursor = 0x0200013A
+moveCursor = 0x02000136
+battlerControllerFuncs = 0x030024A4
+handleInputChooseAction = 0x08052405
+handleInputChooseMove = 0x080519FD
+completeWhenChoseItem = 0x08050BED
+waitForMonSelection = 0x08050C29
+# gPartyMenu: its slotId (+9) walked 0 -> 1 -> 2 with DOWN in the battle's party menu (a list); A, SHIFT sent slot 1 in.
+partyMenu = 0x02035998
+monIconTable = 0x08963AFC  # gSpeciesInfo[0].iconSprite
+monIconStride = 0xDC
+monIconPaletteIndices = 0x08963B1E  # gSpeciesInfo[0].iconPalIndex
+monPalIdxStride = 0xDC
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x08B935FC
+itemIconTable = 0x0890EA7C  # gItemsInfo[0].iconPic
+itemIconStride = 0x30
+itemPalCompressed = false

@@ -1,0 +1,21 @@
+package com.pokedaisy.app.companion.i18n
+
+/**
+ * PC fan games (PcGameActivity, the library's TOOLS cards; behind FeatureFlags.pcGames): what the game screen says
+ * while it loads or when it can't start. LOADING..., EGG and Lv{0} are other tables'.
+ */
+internal val trPcGames: Map<String, Tr> = mapOf(
+    "A PC fan game" to Tr(ja = "パソコンの ファンゲーム", fr = "Un jeu de fan sur PC", de = "Ein Fanspiel für PC", it = "Un gioco amatoriale per PC", es = "Un juego de fans de PC", br = "Um jogo de fã de PC", pt = "Um jogo de fã de PC", ko = "PC 팬 게임"),
+    "RESUMING..." to Tr(ja = "つづきから...", fr = "REPRISE...", de = "FORTSETZEN...", it = "RIPRESA...", es = "REANUDANDO...", br = "RETOMANDO...", pt = "A RETOMAR...", ko = "이어서 하는 중..."),
+    "NO GAME FOUND" to Tr(ja = "ゲームが みつかりません", fr = "AUCUN JEU TROUVÉ", de = "KEIN SPIEL GEFUNDEN", it = "NESSUN GIOCO TROVATO", es = "NO SE ENCONTRÓ EL JUEGO", br = "NENHUM JOGO ENCONTRADO", pt = "NENHUM JOGO ENCONTRADO", ko = "게임을 찾을 수 없어요"),
+    "NO CORE: put {0} in {1}" to Tr(ja = "コアが ありません: {0}を {1}に いれて ください", fr = "PAS DE CŒUR : mets {0} dans {1}", de = "KEIN CORE: lege {0} in {1}", it = "NESSUN CORE: metti {0} in {1}", es = "NO HAY NÚCLEO: pon {0} en {1}", br = "SEM NÚCLEO: coloque {0} em {1}", pt = "SEM NÚCLEO: põe {0} em {1}", ko = "코어 없음: {0} 파일을 {1} 폴더에 넣어 주세요"),
+    "COULDN'T SET UP THE GAME'S FILES" to Tr(ja = "ゲームの ファイルを よういできません", fr = "IMPOSSIBLE DE PRÉPARER LES FICHIERS", de = "SPIELDATEIEN NICHT BEREIT", it = "IMPOSSIBILE PREPARARE I FILE", es = "NO SE PUDIERON PREPARAR LOS ARCHIVOS", br = "NÃO DEU PARA PREPARAR OS ARQUIVOS", pt = "NÃO FOI POSSÍVEL PREPARAR OS FICHEIROS", ko = "게임 파일을 준비할 수 없어요"),
+    "COULDN'T BACK UP THE SAVES: the game stays closed" to Tr(ja = "セーブを バックアップ できません: ゲームは ひらきません", fr = "SAUVEGARDES NON COPIÉES : le jeu reste fermé", de = "SPEICHERSTÄNDE NICHT GESICHERT: das Spiel bleibt zu", it = "SALVATAGGI NON COPIATI: il gioco resta chiuso", es = "NO SE COPIARON LAS PARTIDAS: el juego no se abre", br = "NÃO DEU PARA COPIAR OS SAVES: o jogo fica fechado", pt = "NÃO FOI POSSÍVEL COPIAR OS SAVES: o jogo fica fechado", ko = "세이브를 백업할 수 없어요: 게임을 열지 않아요"),
+    "THE GAME DIDN'T START" to Tr(ja = "ゲームが はじまりませんでした", fr = "LE JEU N'A PAS DÉMARRÉ", de = "DAS SPIEL STARTETE NICHT", it = "IL GIOCO NON È PARTITO", es = "EL JUEGO NO SE INICIÓ", br = "O JOGO NÃO COMEÇOU", pt = "O JOGO NÃO ARRANCOU", ko = "게임이 시작되지 않았어요"),
+    "STATE SAVED" to Tr(ja = "ステートを ほぞん しました", fr = "ÉTAT ENREGISTRÉ", de = "STAND GESPEICHERT", it = "STATO SALVATO", es = "ESTADO GUARDADO", br = "ESTADO SALVO", pt = "ESTADO GUARDADO", ko = "스테이트 저장됨"),
+    "THE STATE WASN'T SAVED" to Tr(ja = "ステートを ほぞん できませんでした", fr = "L'ÉTAT N'A PAS ÉTÉ ENREGISTRÉ", de = "STAND NICHT GESPEICHERT", it = "STATO NON SALVATO", es = "NO SE GUARDÓ EL ESTADO", br = "O ESTADO NÃO FOI SALVO", pt = "O ESTADO NÃO FOI GUARDADO", ko = "스테이트를 저장하지 못했어요"),
+    "STATE LOADED" to Tr(ja = "ステートを よみこみました", fr = "ÉTAT CHARGÉ", de = "STAND GELADEN", it = "STATO CARICATO", es = "ESTADO CARGADO", br = "ESTADO CARREGADO", pt = "ESTADO CARREGADO", ko = "스테이트 불러옴"),
+    "THE STATE WASN'T LOADED" to Tr(ja = "ステートを よみこめませんでした", fr = "L'ÉTAT N'A PAS ÉTÉ CHARGÉ", de = "STAND NICHT GELADEN", it = "STATO NON CARICATO", es = "NO SE CARGÓ EL ESTADO", br = "O ESTADO NÃO FOI CARREGADO", pt = "O ESTADO NÃO FOI CARREGADO", ko = "스테이트를 불러오지 못했어요"),
+    "This state was saved with EXPAND set another way" to Tr(ja = "この ステートは EXPANDが ちがう せっていの ときに ほぞん されました", fr = "Cet état a été enregistré avec EXPAND réglé autrement", de = "Dieser Stand wurde mit anders eingestelltem EXPAND gespeichert", it = "Questo stato è stato salvato con EXPAND impostato diversamente", es = "Este estado se guardó con EXPAND configurado de otra forma", br = "Este estado foi salvo com o EXPAND de outro jeito", pt = "Este estado foi guardado com o EXPAND definido de outra forma", ko = "이 스테이트는 EXPAND 설정이 다를 때 저장됐어요"),
+    "Press BACK again to close the game" to Tr(ja = "もういちど もどるで ゲームを とじます", fr = "Appuie encore sur RETOUR pour fermer le jeu", de = "Drück noch mal ZURÜCK, um das Spiel zu schließen", it = "Premi di nuovo INDIETRO per chiudere il gioco", es = "Pulsa ATRÁS otra vez para cerrar el juego", br = "Aperte VOLTAR de novo para fechar o jogo", pt = "Carrega outra vez em VOLTAR para fechar o jogo", ko = "뒤로를 한 번 더 누르면 게임을 닫아요"),
+)

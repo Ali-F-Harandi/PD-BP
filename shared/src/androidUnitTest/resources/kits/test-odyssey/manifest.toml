@@ -1,0 +1,5 @@
+format = 1
+id = "official.test-odyssey"
+version = 1
+minApp = "1.7.0"
+files = [["kit.toml", "051b6d269ffbcf4eb59cee0a333dfc642f945a2c0164bf9814267522f117163b"]]

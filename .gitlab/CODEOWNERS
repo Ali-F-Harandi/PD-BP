@@ -1,0 +1,3 @@
+# The owner reviews every change before it merges into main or dev (docs/RELEASING.md). On GitLab Free this file
+# only names them in a merge request; with Premium / Ultimate gitlab_setup.sh makes their approval required.
+* @lidor-pokedaisy

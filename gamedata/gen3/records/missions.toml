@@ -1,0 +1,24 @@
+# The MISSIONS tab's tables (Missions.kt, docs/plans/missions-tab.md): written by scripts/gen_unbound_missions.py
+# from the Unbound v2.1.1.1 ROM - addresses and ids only, the text is read from the player's ROM. The French /
+# Italian / Spanish builds keep every one of these at the same address (their words in place).
+
+[record.MISSIONS_UNBOUND]
+schema = 'gen3_missions'
+table = 0x09FB41B4
+maxCount = 84
+flagsAddr = 0x0203B174
+flagsFirst = 0x900
+flagsCount = 0x1000
+varsAddr = 0x0203B374
+varsFirst = 0x5000
+varsCount = 0x200
+lowFlagsOff = 0xEE0
+lowVarsOff = 0x1000
+gameStatsOff = 0x1200
+caughtOff = 0x38D
+rivalNameOff = 0x3A4C
+remainingText = 0x09F560BE
+rewardText = 0x09F560DA
+storyFn = 0x09EBF831
+varGet = 0x0806E569
+flagGet = 0x0806E6D1

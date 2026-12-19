@@ -1,0 +1,21 @@
+_ZNSt*
+_ZNKSt*
+_ZSt*
+_ZNSa*
+_ZNKSa*
+_ZNSs*
+_ZNKSs*
+_ZTISt*
+_ZTSSt*
+_ZTVSt*
+_ZTINSt*
+_ZTSNSt*
+_ZTVNSt*
+_ZGVZNSt*
+_ZN9__gnu_cxx*
+_ZNK9__gnu_cxx*
+# libnx's hooks, which libnx finds by name: left local, the link drops them and libnx's default runs. Only the Switch's
+# DS core with the recompiler has them (fast memory's fault handler: switch/melonds/melonds_switch.py).
+__libnx_exception_handler
+__nx_exception_stack
+__nx_exception_stack_size

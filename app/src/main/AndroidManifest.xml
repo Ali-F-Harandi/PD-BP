@@ -1,0 +1,315 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+
+    <!-- The n3ds and wii modules (3DS / Wii games, each built in only with its flag) need Android 10: the app runs on 8
+         and loads them only on 10+ (FeatureFlags.n3ds / FeatureFlags.wii). -->
+    <uses-sdk tools:overrideLibrary="com.pokedaisy.n3ds, com.pokedaisy.wii" />
+
+    <!-- Only requested/used when the user picks a custom game-saves folder in
+         Settings > Folders > Change folder (see SettingsActivity). Save files are
+         opened by raw path from native code, which scoped storage otherwise
+         blocks outside this app's own sandbox. Sideloaded app, not distributed
+         via Play, so the "All files access" review restriction doesn't apply. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
+    <!-- Android 8-10's counterpart of MANAGE_EXTERNAL_STORAGE (which only exists from 11):
+         the linked ROMs / saves folders are opened by raw path (StorageAccess). -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+
+    <!-- Outbound HTTPS, and co-op's own traffic (see below): library cover art (Settings > Cover Art) from SteamGridDB's
+         API with a user-supplied key (Prefs.steamGridDbApiKey / SteamGridDbClient) and
+         RetroAchievements' box art; the update check against the website's releases list
+         (AppUpdater: pokedaisy.com's list and downloads); RetroAchievements itself
+         once the player signs in (achievements/RetroAchievements.kt); a BEST EFFORT match the player
+         chose to SHARE (BestEffortShare: one Firestore write, the fields it showed). ASK FOR SUPPORT and
+         the footer links only open a browser. Co-op (below) is the only other use. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- SecondScreenHolder: the game's task back in front (and the buttons with it) after an AYANEO screen is held. -->
+    <uses-permission android:name="android.permission.REORDER_TASKS" />
+    <!-- TOUCH CONTROLS > VIBRATION's MEDIUM and STRONG: a press's buzz, stronger than the phone's own tick. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Co-op: QUIC to the paired partner, the co-op relay, and mDNS on the local network, and the BY IP hello (a small exchange with the device at the address the player typed), only while CO-OP is in use. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+    <!-- In-app update: hands a downloaded release APK to Android's installer (AppUpdateFlow). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- Lets AppUpdateFlow find Android's installer (package visibility, 11+) and open
+         the update APK with it directly, not through an "Open with" prompt. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+        <!-- CLOUD SYNC's Google sign-in (Credential Manager through Google Play services): Play services checks that
+             the Play Store is there, and without seeing it says SERVICE_INVALID ("requires the Google Play Store"). -->
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.android.vending" />
+        <!-- RAOfflineProxy's automation API (achievements/RaOfflineProxy.kt): asked for its host at a game's start. -->
+        <provider android:authorities="com.raofflineproxy.config" />
+    </queries>
+
+    <application
+        android:name=".PokeDaisyApp"
+        android:allowBackup="false"
+        android:requestLegacyExternalStorage="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="false"
+        android:theme="@style/Theme.PokeDaisy"
+        android:networkSecurityConfig="@xml/network_security_config">
+
+        <!-- Tells RAOfflineProxy that PokeDaisy asks it for its host itself (RaOfflineProxy.kt), so it never patches
+             a config of ours: we have none for it to patch. -->
+        <meta-data
+            android:name="com.raofflineproxy.PULLS_AUTOMATION_API"
+            android:value="true" />
+
+        <!-- Crash reports are opt-in (CrashReports.kt): nothing is collected or sent
+             until the player turns them on in Settings or says yes to the one-time ask. -->
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="false" />
+
+        <activity
+            android:name=".LibraryActivity"
+            android:exported="true"
+            android:theme="@style/Theme.PokeDaisy">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Opened with the app: a game, an archive, a patch or a kit, told by its name. Android reads a path pattern only
+                 with a scheme and a host: without them this filter matched every content: link of any type, and a contact's
+                 phone number offered PokeDaisy (Discord, 1.7.1-beta.3). Its simple glob's ".*" stops at the first dot, so
+                 a name with dots before its extension ("(v1.3.0).nds") needs a pattern per dot. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <!-- GBA. -->
+                <data android:pathPattern=".*\\.gba" />
+                <data android:pathPattern=".*\\..*\\.gba" />
+                <data android:pathPattern=".*\\..*\\..*\\.gba" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.gba" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.gba" />
+                <data android:pathPattern=".*\\.agb" />
+                <data android:pathPattern=".*\\..*\\.agb" />
+                <data android:pathPattern=".*\\..*\\..*\\.agb" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.agb" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.agb" />
+                <!-- Game Boy / Color, with TelemetrySampler.GAME_BOY_SUPPORT. -->
+                <data android:pathPattern=".*\\.gb" />
+                <data android:pathPattern=".*\\..*\\.gb" />
+                <data android:pathPattern=".*\\..*\\..*\\.gb" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.gb" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.gb" />
+                <data android:pathPattern=".*\\.gbc" />
+                <data android:pathPattern=".*\\..*\\.gbc" />
+                <data android:pathPattern=".*\\..*\\..*\\.gbc" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.gbc" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.gbc" />
+                <!-- Nintendo DS, with TelemetrySampler.NDS_SUPPORT. -->
+                <data android:pathPattern=".*\\.nds" />
+                <data android:pathPattern=".*\\..*\\.nds" />
+                <data android:pathPattern=".*\\..*\\..*\\.nds" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.nds" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.nds" />
+                <!-- 3DS games (N3dsCart.EXTENSIONS): LaunchActivity plays them where they are. -->
+                <data android:pathPattern=".*\\.3ds" />
+                <data android:pathPattern=".*\\..*\\.3ds" />
+                <data android:pathPattern=".*\\..*\\..*\\.3ds" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.3ds" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.3ds" />
+                <data android:pathPattern=".*\\.cci" />
+                <data android:pathPattern=".*\\..*\\.cci" />
+                <data android:pathPattern=".*\\..*\\..*\\.cci" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.cci" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.cci" />
+                <data android:pathPattern=".*\\.cxi" />
+                <data android:pathPattern=".*\\..*\\.cxi" />
+                <data android:pathPattern=".*\\..*\\..*\\.cxi" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.cxi" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.cxi" />
+                <data android:pathPattern=".*\\.zcci" />
+                <data android:pathPattern=".*\\..*\\.zcci" />
+                <data android:pathPattern=".*\\..*\\..*\\.zcci" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.zcci" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.zcci" />
+                <!-- Zipped ROMs (RomArchive.EXTENSIONS). -->
+                <data android:pathPattern=".*\\.zip" />
+                <data android:pathPattern=".*\\..*\\.zip" />
+                <data android:pathPattern=".*\\..*\\..*\\.zip" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.zip" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.zip" />
+                <data android:pathPattern=".*\\.7z" />
+                <data android:pathPattern=".*\\..*\\.7z" />
+                <data android:pathPattern=".*\\..*\\..*\\.7z" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.7z" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.7z" />
+                <!-- A ROM hack's patch: PATCH A ROM (RomPatchFlow). -->
+                <data android:pathPattern=".*\\.bps" />
+                <data android:pathPattern=".*\\..*\\.bps" />
+                <data android:pathPattern=".*\\..*\\..*\\.bps" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.bps" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.bps" />
+                <data android:pathPattern=".*\\.xdelta" />
+                <data android:pathPattern=".*\\..*\\.xdelta" />
+                <data android:pathPattern=".*\\..*\\..*\\.xdelta" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.xdelta" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.xdelta" />
+                <!-- A game kit (docs/plans/game-kits.md): GAME KITS asks before adding it (FeatureFlags.gameKits). -->
+                <data android:pathPattern=".*\\.pdkit" />
+                <data android:pathPattern=".*\\..*\\.pdkit" />
+                <data android:pathPattern=".*\\..*\\..*\\.pdkit" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.pdkit" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.pdkit" />
+            </intent-filter>
+            <!-- A file: link (a frontend's) has no host, so the filter above can't read its name: any of them, as before. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="file" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <!-- A file manager's link whose path has no name in it: by the type it gives a game or an archive. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-7z-compressed" />
+                <data android:mimeType="application/x-gba-rom" />
+                <data android:mimeType="application/x-gameboy-rom" />
+                <data android:mimeType="application/x-gameboy-color-rom" />
+                <data android:mimeType="application/x-nintendo-ds-rom" />
+                <data android:mimeType="application/x-nintendo-3ds-rom" />
+                <data android:mimeType="application/x-nintendo-3ds-executable" />
+            </intent-filter>
+        </activity>
+
+        <!-- For frontends (Cocoon, iiSU, ES-DE, ...): started explicitly with the
+             ROM as the intent's data or a "rom"/"ROM" path extra, it opens the
+             game directly (see LaunchActivity). No intent filter on purpose -
+             explicit launches don't need one, and a VIEW filter would put a
+             second PokeDaisy in every "Open with" list next to the library's.
+             Its own empty affinity keeps it out of the library's task. -->
+        <activity
+            android:name=".LaunchActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.PokeDaisy.Launch" />
+
+        <!-- An app under the companion (its bars can't be hidden from a Presentation), and AYANEO's bottom screen: an app opened there, so its launcher's panel steps aside for the companion. -->
+        <activity
+            android:name=".SecondScreenHolder"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- Co-op invite links (pokedaisy://coop/<ticket>): parsed, handed to Settings' pairing; reads nothing else (see CoopLinkActivity). -->
+        <activity
+            android:name=".CoopLinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.PokeDaisy.Launch">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pokedaisy" android:host="coop" />
+            </intent-filter>
+        </activity>
+
+        <!-- Serves a downloaded update APK (cache/updates/) to the package installer. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- CUSTOMIZE: the look's settings step by step, a preview companion beside them (or on the second screen).
+             Rotation and a controller connecting keep the wizard where it is. -->
+        <activity
+            android:name=".CustomizeActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- PC BOXES: a game's save read and edited from the library, with the game closed. -->
+        <activity
+            android:name=".SaveEditorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- LINK PLAY: two to four GBA games on one link cable (a game's library menu). configChanges keeps the games
+             running through a rotation or a controller connecting, as PokeDaisyActivity's. -->
+        <activity
+            android:name=".LinkActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- Wii games (FeatureFlags.wii, Battle Revolution first): one disc on Dolphin, its own screen for now. -->
+        <activity
+            android:name=".wii.WiiGameActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- PC fan games (FeatureFlags.pcGames, a prototype): one Pokemon Essentials game on the mkxp-z core. -->
+        <activity
+            android:name=".PcGameActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- No screenOrientation: PokeDaisyActivity locks landscape itself with a second
+             screen and follows the device's rotation without one (a phone upright puts the
+             companion under the game, PortraitPanel). configChanges keeps the game running
+             through a rotation and through a controller connecting ("keyboard": many
+             8BitDo / GameSir modes register as one, which restarted the activity). -->
+        <activity
+            android:name=".PokeDaisyActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:launchMode="singleTask"
+            android:parentActivityName=".LibraryActivity"
+            android:theme="@style/Theme.PokeDaisy" />
+    </application>
+</manifest>

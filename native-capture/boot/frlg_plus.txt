@@ -1,0 +1,16 @@
+# Pokemon FireRed & LeafGreen+ v1.5.1, from its own save (a new game played headless:
+# ~/Documents/RetroArch/saves/mGBA/Pokemon FireRed & LeafGreen+ (v1.5.1).sav). A presses through the title, CONTINUE, then the
+# player's bedroom in Pallet Town.
+wait 300
+hold A 4
+wait 100
+hold A 4
+wait 100
+hold A 4
+wait 100
+hold A 4
+wait 100
+hold A 4
+wait 100
+hold A 4
+wait 100wait 300
