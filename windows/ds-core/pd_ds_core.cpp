@@ -17,15 +17,23 @@
 #include "pk_nds_cores.h"
 #include "pk_nds_field.h"
 #include "pk_nds_gl.h"
+#include "pk_nds_gl_desktop.h"
 #include "pd_env.h"
+extern "C" {
+#include "side_bars.h"
+}
 #include "layout.h"
+#include "companion_ui.h"
 extern "C" {
 #include "pd_fs.h" // pd_save_path: the host's own rule for which .sav is this game's
+#include "pd_tr.h"
 }
 
 // The game's page owns both screens at once (HeartGold / SoulSilver's summary, the PC, ...): ONE SCREEN lays it out side by
 // side rather than floating the touch screen over the page behind it (the overlay's, as the app and the manual say).
 bool overlay_two_screen_app();
+
+#include "pd_ds_steady.h"
 
 #include <algorithm>
 #include <cmath>
@@ -48,6 +56,8 @@ retro_input_state_t input_cb;
 constexpr int SAMPLE_RATE = 48000;
 constexpr size_t STATE_MAX = 32u << 20;   // melonDS's states are ~8 MB: room to read one back
 size_t stateSize = 0;                     // the size the first state of this game came out at
+
+SteadyMusic steadyMusic;                  // FF MUSIC STEADY
 
 // The geometry of this frame (compose_layout): the picture's canvas, and, for a wide picture, the top screen's corner in it.
 struct Layout {
@@ -79,6 +89,21 @@ DsRect touch_panel_rect(bool battle)
 
 int panelW = 512, panelH = 384;
 bool touchView = false;
+// R2 on ONE SCREEN or PICTURE IN PICTURE: the touch screen floats over the dimmed game until pressed again (the app's
+// TOUCH SCREEN hotkey), rather than taking the picture alone. With DS TOUCH SCREEN on STRETCH it still fills it.
+bool touchFloat = false;
+// The field held through the game's menus (Android's DsShots, the DSperate core's fieldFrame / fieldMenuFlow): from X on
+// the field to the menu's first lit page and back, the last free field picture stays behind the menu, dimmed, rather
+// than the screen jumping between EXPAND, a page's 4:3 and black fades. A page that owns one screen (Platinum's bag and
+// options, ...) floats over it; one that owns both lies side by side over it.
+enum class Held { None, Wait, Top, Touch, Dual };
+Held held = Held::None;
+bool fieldMenuFlow = false;
+bool gameX = false;                 // the player's X reached the game this frame (the X menu's way in)
+std::vector<uint32_t> heldTop;      // the top screen as the field last showed it, the engine's RGBA words
+std::vector<uint32_t> heldWide;     // EXPAND's canvas as the field last showed it (XRGB)
+int heldWideW = 0, heldWideH = 0;
+bool cacheWide = false;             // this frame's picture is a free field's: compose keeps EXPAND's canvas
 bool padCombo = false;
 bool wideEnabled = false;
 bool haveFrame = false;
@@ -91,6 +116,16 @@ int webTouchNX = 0, webTouchNY = 0;
 bool webTouchDown = false, webTouchRelease = false;
 bool webWasDown = false;
 std::vector<uint32_t> webPanel; // the page's companion, 341 x 256, while the PC shows the game
+// Dual-screen Linux / desktop host (PD_ENV_DUAL_SCREEN / PD_ENV_SET_SECOND_SCREEN).
+bool dualHas = false, dualOn = false, dualWasOn = false;
+bool dualBottomComp = false, dualTouchWas = false, dualCompWas = false;
+// The battle's own menu is on the touch screen: it comes back over a companion left open, until the player asks for the
+// companion again in that battle (dualBattleAsked).
+bool dualBattleTemp = false, dualBattleAsked = false;
+int dualW = 320, dualH = 240;
+pd_dual_screen dualState {};
+std::vector<uint32_t> dualPanel;
+std::vector<uint32_t> dualBottomPixels;
 int presentedW = PK_NDS_W, presentedH = PK_NDS_H * 2;   // the frame the frontend has (the overlay's size while it shows)
 std::vector<uint32_t> canvas;   // the frame as it goes out (XRGB8888)
 std::vector<uint32_t> scratch;  // a wide view asked for while the camera may have stopped
@@ -210,6 +245,8 @@ void fit_arrangement()
         x1 = std::max(x1, r.x + r.w);
         y1 = std::max(y1, r.y + r.h);
     };
+    // A popup is placed on the stage it floats over: the stage is what fits the canvas, not the popup alone.
+    if (arrangement.floating || (arrangement.modal && arrangement.touch.w <= 0)) add(DsRect {0, 0, 512, 384});
     add(arrangement.top);
     add(arrangement.touch);
     if (!any) return;
@@ -228,6 +265,105 @@ void fit_arrangement()
     place(arrangement.touch);
 }
 
+// A new game, a reset or a state: no field held, no float, no menu under way.
+void held_reset()
+{
+    touchFloat = false;
+    held = Held::None;
+    fieldMenuFlow = gameX = cacheWide = false;
+    heldTop.clear();
+    heldWide.clear();
+    heldWideW = heldWideH = 0;
+}
+
+// The game as the small screen over its own touch screen (PICTURE IN PICTURE with SWAP SCREENS).
+bool game_inset()
+{
+    const DsRect &t = arrangement.top, &b = arrangement.touch;
+    return layout.mode == Layout::Arrange && !arrangement.floating && !arrangement.modal && t.w > 0 && t.w < b.w &&
+           t.x < b.x + b.w && t.y < b.y + b.h && t.x + t.w > b.x && t.y + t.h > b.y;
+}
+
+// PICTURE IN PICTURE over EXPAND's wide picture: the inset's place on the canvas this frame, else empty.
+DsRect pipInset;
+// This host draws the HUD over the whole picture and cannot move its buttons as the Linux core's HUD does, so PICTURE IN
+// PICTURE's touch screen sits above the HUD's bottom-right row rather than over it: that share of the height. A battle has
+// no HUD, and the corner is the app's place for it (higher up it would cover a Pokemon's HP).
+double pip_clear() { return overlay_battle() ? 0.0 : overlay_hud_clear(); }
+
+// Whether the touch screen floats in this frame: the game wants it, R2 floated it, or a held menu's page is on it. With
+// PICTURE IN PICTURE a battle's panel is already in the inset.
+bool dual_companion_shown() { return dualBottomComp && !dualBattleTemp; }
+
+void dual_companion_toggle()
+{
+    if (dual_companion_shown()) {
+        dualBottomComp = dualBattleTemp = false;
+        overlay_close_companion();
+        return;
+    }
+    dualBattleAsked = dualBattleTemp;
+    dualBottomComp = true;
+    dualBattleTemp = false;
+}
+
+bool float_touch()
+{
+    if (dualOn) return false; // the touch screen is on the second screen
+    if (pipInset.w > 0 && overlay_battle()) return false;
+    return overlay_touch_screen() || touchFloat || held == Held::Touch;
+}
+
+bool screen_one_colour(const uint32_t* pixels)
+{
+    if (!pixels) return true;
+    const uint32_t first = pixels[0] & 0xFFFFFFu;
+    for (int gy = 0; gy < 12; ++gy)
+        for (int gx = 0; gx < 16; ++gx)
+            if ((pixels[(gy * 16 + 8) * PK_NDS_W + gx * 16 + 8] & 0xFFFFFFu) != first) return false;
+    return true;
+}
+
+// This frame's held field (the DSperate core's choose_layout, on ONE SCREEN only): which part of the game shows over it.
+void update_held(bool oneScreen)
+{
+    const int bits = pk_ndsm_field_bits();
+    const bool battle = (bits & PK_NDS_FIELD_BATTLE) != 0;
+    const bool app = !battle && (bits & PK_NDS_FIELD_MENU);
+    const bool fieldScreen = (bits & PK_NDS_FIELD_SCREEN) != 0;
+    const uint32_t* top = pk_ndsm_top();
+    const bool topBlank = screen_one_colour(top), bottomBlank = screen_one_colour(pk_ndsm_bottom());
+    if (app || (fieldScreen && gameX)) fieldMenuFlow = true;
+    else if (battle || (fieldScreen && !(bits & PK_NDS_FIELD_LOCKED) && !topBlank)) fieldMenuFlow = false;
+    held = Held::None;
+    cacheWide = false;
+    if (!oneScreen || touchFloat || overlay_menu_open()) return;
+    // The free field (no lock, menu, battle or touch page): its picture is the one a menu is held over.
+    if (fieldScreen && !(bits & (PK_NDS_FIELD_LOCKED | PK_NDS_FIELD_MENU | PK_NDS_FIELD_BATTLE | PK_NDS_FIELD_TOUCH)) &&
+        !topBlank && top) {
+        heldTop.assign(top, top + PK_NDS_W * PK_NDS_H);
+        cacheWide = true;
+    }
+    // PD_DS_HELD: the field bits and the held state, when either changes.
+    static const bool heldLog = std::getenv("PD_DS_HELD") != nullptr;
+    static int lastBits = -1, lastHeld = -1;
+    if (!fieldMenuFlow || heldTop.empty() || battle) {
+        if (heldLog && (bits != lastBits || lastHeld != 0))
+            fprintf(stderr, "ds held: frame %ld bits %x flow %d cached %d -> none\n", frameNo, bits, (int) fieldMenuFlow, (int) !heldTop.empty());
+        lastBits = bits;
+        lastHeld = 0;
+        return;
+    }
+    if (app && (bits & PK_NDS_FIELD_TOP_ONLY) && !topBlank) held = Held::Top;
+    else if (app && !(bits & (PK_NDS_FIELD_TOP_ONLY | PK_NDS_FIELD_TOUCH_ONLY)) && !topBlank && !bottomBlank) held = Held::Dual;
+    else if (app && (bits & PK_NDS_FIELD_TOUCH_ONLY) && !bottomBlank) held = Held::Touch;
+    else if (topBlank || (app && !(bits & PK_NDS_FIELD_TOUCH_ONLY))) held = Held::Wait;
+    if (heldLog && (bits != lastBits || lastHeld != (int) held))
+        fprintf(stderr, "ds held: frame %ld bits %x top %d bottom %d -> %d\n", frameNo, bits, (int) topBlank, (int) bottomBlank, (int) held);
+    lastBits = bits;
+    lastHeld = (int) held;
+}
+
 // Where this frame goes: the companion's DS LAYOUT, or, for ONE SCREEN, EXPAND's canvas when the window is wider than 4:3
 // and the field on show; else the top screen alone, its touch screen floating in when the game needs one. Every non-EXPAND
 // shape is the shared arrangement table's (linux/libretro-ds/layout.cpp), fitted on the picture's canvas; R2 shows the
@@ -238,12 +374,12 @@ void compose_layout()
     layout = Layout {};
     layoutScale = 1;
     // DS RESOLUTION: the picture is laid out at the 3D's scale, so the screen has that many more pixels to show (the
-    // frontend scales the whole canvas down to the window). Arrangements keep the DS's own canvas: their two screens are
-    // blitted at 256 x 192.
+    // frontend scales the whole canvas down to the window). An arrangement's canvas grows with it too, as far as the
+    // window has pixels for: its top screen is drawn at the size it is shown (compose).
     const int gpu = std::max(1, pk_ndsm_scale());
     // A pinned arrangement (the player chose this DS LAYOUT), fitted to this frame's canvas. The HUD's box is the top
     // screen's, so the host keeps the HUD over it and off the rest of the picture.
-    auto arrange = [&](DsArrangement a) {
+    auto arrange = [&](DsArrangement a, int window = 0) {
         // SWAP SCREENS: the top and touch screens trade places.
         if (overlay_swap_screens() && !a.floating && !a.modal && a.top.w > 0 && a.touch.w > 0) {
             const DsRect t = a.top; a.top = a.touch; a.touch = t;
@@ -251,35 +387,59 @@ void compose_layout()
         arrangement = a;
         layout.mode = Layout::Arrange;
         frame_canvas(layout.w, layout.h);
-        fit_arrangement();
+        if (gpu > 1) {
+            int areaW, areaH;
+            frame_area(areaW, areaH);
+            const int k = std::clamp((areaH + layout.h - 1) / layout.h, 1, std::min(gpu, 4));
+            layout.w *= k;
+            layout.h *= k;
+        }
+        // A two-screen layout uses the window's own shape, as the app's does (a 16:9 window's LARGE + SMALL has its touch
+        // screen at a third, not a quarter); everything else is a stage that is scaled to fit.
+        if (window) {
+            DsArrangement sized = ds_arrange_window(window, layout.w, layout.h, pip_clear());
+            if (overlay_swap_screens()) std::swap(sized.top, sized.touch);
+            arrangement = sized;
+        } else {
+            fit_arrangement();
+        }
         overlay_hud_box(arrangement.top.x, arrangement.top.y, arrangement.top.w, arrangement.top.h);
     };
     // SINGLE SCREEN: one screen only, whatever DS LAYOUT was saved.
     const int choice = overlay_single_screen() ? DS_ONE : overlay_ds_layout();
-    if (choice != DS_ONE) {
-        DsArrangement a = ds_arrange(choice, DsScenePolicy {}, true);
-        // This host draws the HUD over the whole top screen and cannot move its buttons as the Linux core's HUD does, so
-        // PICTURE IN PICTURE's touch screen sits above the HUD's bottom-right row rather than over it.
-        if (choice == DS_PIP) a.touch = {378, 208, 122, 92};
-        arrange(a);
+    update_held(choice == DS_ONE && !touchView && !dualOn);
+    // The game's two-screen pages put both screens side by side on PICTURE IN PICTURE too, as the app does.
+    const bool pip = choice == DS_PIP && !overlay_two_screen_app();
+    // PICTURE IN PICTURE with EXPAND: the wide picture fills the window behind the inset. SWAP SCREENS has no wide view.
+    pipInset = {};
+    int windowW, windowH;
+    frame_area(windowW, windowH);
+    const bool widePip = pip && !overlay_swap_screens() && overlay_wide() && (long long) windowW * 3 > (long long) windowH * 4;
+    if (choice != DS_ONE && !widePip) {
+        const int mode = choice == DS_PIP && !pip ? (int) DS_SIDE : choice;
+        arrange(ds_arrange(mode, DsScenePolicy {}, true), mode >= DS_SIDE ? mode : 0);
         return;
     }
-    if (touchView) {
+    if (!widePip && touchView) {
         DsArrangement a = ds_arrange(DS_BOTTOM, DsScenePolicy {}, true);
         // DS TOUCH SCREEN: STRETCH fills the picture with the touch screen.
         if (overlay_touch_stretch()) a = {{}, {0, 0, 512, 384}, false, false, false};
         arrange(a);
         return;
     }
-    if (overlay_two_screen_app() && !overlay_single_screen()) {
+    if (!widePip && (overlay_two_screen_app() && !overlay_single_screen() && held == Held::None) || held == Held::Dual) {
         // The game's two-screen pages (HeartGold / SoulSilver's summary, the PC, ...): both screens side by side, as
         // the app's ONE SCREEN lays them out. ONE SCREEN's floating touch panel covered the page behind it (the
-        // summary's stats, nature and met place).
-        arrange(ds_arrange(DS_SIDE, DsScenePolicy {}, true));
+        // summary's stats, nature and met place). Over the held field when there is one.
+        DsArrangement a = ds_arrange(DS_SIDE, DsScenePolicy {}, true);
+        if (held == Held::Dual) {
+            a.modal = true;
+            a.useField = true;
+        }
+        arrange(a);
         return;
     }
-    int areaW, areaH;
-    frame_area(areaW, areaH);
+    const int areaW = windowW, areaH = windowH;
     // EXPAND needs the window a little wider than the DS's own 4:3, the same rule the Linux DS core's picture_canvas uses:
     // a screen close to 4:3 gets narrow margins, but the game still fills the window, and each ZOOM step has the room it adds.
     if (overlay_wide() && (long long) panelW * 3 >= (long long) panelH * 4) {
@@ -321,13 +481,19 @@ void compose_layout()
             layoutScale = gpu;
         }
         overlay_hud_box(hudX, 0, hudW, hudH);
+        if (widePip) pipInset = ds_arrange_window(DS_PIP, layout.w, layout.h, pip_clear()).touch;
         return;
     }
     // ONE SCREEN with EXPAND off: the top screen alone on the picture's canvas, the touch screen floating in over it when the
     // game needs one (ds_arrange's ONE SCREEN, as the app and the Linux DS core lay it out).
     DsScenePolicy one_screen;
-    one_screen.touch = overlay_touch_screen();
-    arrange(ds_arrange(DS_ONE, one_screen, true));
+    one_screen.touch = float_touch();
+    DsArrangement a = ds_arrange(DS_ONE, one_screen, true, touchFloat);
+    // A menu held over the field: its page floats over the field's picture, or the field alone through a fade.
+    if (held == Held::Wait) a = {{}, {}, false, false, true};
+    else if (held == Held::Top) a = {{80, 60, 352, 264}, {}, false, true, true};
+    else if (held == Held::Touch) a = {{0, 0, 512, 384}, {80, 60, 352, 264}, true, false, true};
+    arrange(a);
 }
 
 inline uint32_t xrgb(uint32_t rgba)
@@ -439,6 +605,30 @@ void draw_touch_panel(std::vector<uint32_t>& pixels, int w, int h, bool battle, 
     blit_nearest(pixels.data(), w, panel.x, panel.y, panel.w, panel.h, pk_ndsm_bottom(), PK_NDS_W, PK_NDS_H);
 }
 
+// The picture dimmed as a menu dims what it floats over, but for [keep] (an empty rect dims it all).
+void dim_frame(std::vector<uint32_t>& pixels, const DsRect& keep)
+{
+    for (int y = 0; y < layout.h; ++y)
+        for (int x = 0; x < layout.w; ++x) {
+            if (keep.contains(x, y)) continue;
+            uint32_t& pixel = pixels[(size_t) y * layout.w + x];
+            pixel = 0xFF000000u | ((((pixel >> 16) & 0xFFu) * 140 / 255) << 16) |
+                    ((((pixel >> 8) & 0xFFu) * 140 / 255) << 8) | (((pixel & 0xFFu) * 140) / 255);
+        }
+}
+
+// A page of the game's top screen floating over the held field (Platinum's X menu, party and options pages): framed in
+// the touch panel's place, the rest dimmed.
+void draw_screen_panel(std::vector<uint32_t>& pixels, int w, int h, const uint32_t* screen)
+{
+    const DsRect panel = touch_panel_rect(false);
+    if (!panel.w || !panel.h || !screen) return;
+    dim_frame(pixels, panel);
+    fill_rect(pixels, w, h, panel.x - 5, panel.y - 5, panel.w + 10, panel.h + 10, 0xFF303840u);
+    fill_rect(pixels, w, h, panel.x - 3, panel.y - 3, panel.w + 6, panel.h + 6, 0xFFF8F8F8u);
+    blit_nearest(pixels.data(), w, panel.x, panel.y, panel.w, panel.h, screen, PK_NDS_W, PK_NDS_H);
+}
+
 void send_status_bar()
 {
     if (!env_cb) return;
@@ -451,11 +641,12 @@ void send_status_bar()
 // arrangement's margins): a picture EXPAND has no wide view for.
 void compose_screen_with_margins(std::vector<uint32_t>& pixels, const uint32_t* top)
 {
+    const int s = std::max(1, layoutScale);
     static std::vector<uint32_t> screenPixels;
     screenPixels.resize(PK_NDS_W * PK_NDS_H);
     for (size_t i = 0; i < screenPixels.size(); ++i) screenPixels[i] = top ? xrgb(top[i]) : 0xFF000000u;
     DsArrangement framed {};
-    framed.top = {layout.x, layout.y, PK_NDS_W, PK_NDS_H};
+    framed.top = {layout.x, layout.y, PK_NDS_W * s, PK_NDS_H * s};
     ds_compose(pixels.data(), framed, screenPixels.data(), nullptr, nullptr, nullptr, nullptr, 0, layout.w, layout.h);
     for (auto& pixel : pixels) pixel |= 0xFF000000u;
 }
@@ -463,10 +654,11 @@ void compose_screen_with_margins(std::vector<uint32_t>& pixels, const uint32_t* 
 // Whether EXPAND left the canvas around the screen all black: its 3D layer had nothing to draw there.
 bool margins_blank(const std::vector<uint32_t>& pixels)
 {
+    const int sw = PK_NDS_W * std::max(1, layoutScale), sh = PK_NDS_H * std::max(1, layoutScale);
     for (int y = 0; y < layout.h; ++y)
         for (int x = 0; x < layout.w; ++x) {
-            if (x >= layout.x && x < layout.x + PK_NDS_W && y >= layout.y && y < layout.y + PK_NDS_H) {
-                x = layout.x + PK_NDS_W - 1;
+            if (x >= layout.x && x < layout.x + sw && y >= layout.y && y < layout.y + sh) {
+                x = layout.x + sw - 1;
                 continue;
             }
             if (pixels[(size_t) y * layout.w + x] & 0x00FFFFFFu) return false;
@@ -483,8 +675,12 @@ bool touch_rect(DsRect& r)
         r = arrangement.touch;
         return true;
     }
-    if (layout.mode == Layout::Wide && overlay_touch_screen()) {
+    if (layout.mode == Layout::Wide && float_touch()) {
         r = touch_panel_rect(overlay_battle());
+        return true;
+    }
+    if (layout.mode == Layout::Wide && pipInset.w > 0) {
+        r = pipInset;
         return true;
     }
     return false;
@@ -546,13 +742,32 @@ void draw_stylus(uint32_t* pixels, int w, int h, const DsRect& r)
     }
 }
 
+// SIDE BARS: the companion's row, given to ds_compose and to the host (PD_ENV_SET_SIDE_BARS) when it changes; MY
+// PICTURES reads <save dir>/pokedaisy/look, the GBA core's folder.
+int sideBarsWas = -1;
+void side_bars_sync()
+{
+    const int mode = overlay_side_bars();
+    if (mode == sideBarsWas) return;
+    const std::string dir = (saveDir.empty() ? std::string(".") : saveDir) + "/pokedaisy";
+    if (mode == SIDE_BARS_PICTURES) side_bars_load(dir.c_str());
+    ds_side_bars(mode);
+    const pd_side_bars bars { mode, dir.c_str() };
+    if (env_cb) env_cb(PD_ENV_SET_SIDE_BARS, (void*) &bars);
+    sideBarsWas = mode;
+}
+
 void compose()
 {
+    side_bars_sync();
     canvas.assign((size_t) layout.w * layout.h, 0xFF000000u);
     const uint32_t* top = pk_ndsm_top();
     const uint32_t* bottom = pk_ndsm_bottom();
     const bool battle = overlay_battle();
-    const bool touch = overlay_touch_screen();
+    const bool touch = !dualOn && float_touch();
+    // Where the top screen sits on the canvas this frame (BATTLE BUTTONS' strip is laid over its lower rows).
+    DsRect screenRect {layout.x, layout.y, PK_NDS_W * std::max(1, layoutScale), PK_NDS_H * std::max(1, layoutScale)};
+    if (layout.mode == Layout::Arrange) screenRect = arrangement.floating || arrangement.modal ? DsRect {} : arrangement.top;
     switch (layout.mode) {
     case Layout::Arrange: {
         // An arrangement: a chosen DS LAYOUT, ONE SCREEN's floating touch or two-screen page, or R2's bottom screen.
@@ -564,9 +779,40 @@ void compose()
             arrangedTop[i] = top ? xrgb(top[i]) : 0xFF000000u;
             arrangedBottom[i] = bottom ? xrgb(bottom[i]) : 0xFF000000u;
         }
-        ds_compose(canvas.data(), arrangement, arrangedTop.data(), arrangedBottom.data(), nullptr, nullptr, nullptr, 0,
+        static std::vector<uint32_t> fieldXrgb;
+        const bool useField = arrangement.useField && heldTop.size() == (size_t) PK_NDS_W * PK_NDS_H;
+        if (useField) {
+            fieldXrgb.resize(heldTop.size());
+            for (size_t i = 0; i < fieldXrgb.size(); ++i) fieldXrgb[i] = xrgb(heldTop[i]);
+        }
+        ds_compose(canvas.data(), arrangement, arrangedTop.data(), arrangedBottom.data(),
+                   useField ? fieldXrgb.data() : nullptr, nullptr, nullptr, 0,
                    layout.w, layout.h);
         for (auto& pixel : canvas) pixel |= 0xFF000000u;   // ds_compose draws opaque 24-bit colours
+        // DS RESOLUTION: the top screen again, at its place's own pixels (dimmed behind a floating touch screen it stays).
+        if (const DsRect& r = arrangement.top; pk_ndsm_scale() > 1 && r.w > 0 && r.h > 0 && !arrangement.floating &&
+            r.x >= 0 && r.y >= 0 && r.x + r.w <= layout.w && r.y + r.h <= layout.h) {
+            static std::vector<uint32_t> sharpTop;
+            sharpTop.resize((size_t) r.w * r.h);
+            if (pk_nds_gl_window(0, 0, PK_NDS_W, PK_NDS_H, r.w, r.h, sharpTop.data()))
+                for (int y = 0; y < r.h; ++y)
+                    std::copy_n(sharpTop.data() + (size_t) y * r.w, r.w, canvas.data() + (size_t) (r.y + y) * layout.w + r.x);
+            pk_nds_gl_release();
+        }
+        // SWAP SCREENS on PICTURE IN PICTURE: the game is the inset, over the touch screen (which stays in this picture:
+        // a host's panel would be drawn over the inset).
+        if (game_inset()) {
+            const DsRect& r = arrangement.top;
+            const int edge = std::max(2, layout.h / 192);
+            std::vector<uint32_t> inset;
+            if (pk_ndsm_scale() > 1) // drawn just above, at its own pixels
+                for (int y = 0; y < r.h; ++y)
+                    inset.insert(inset.end(), canvas.data() + (size_t) (r.y + y) * layout.w + r.x, canvas.data() + (size_t) (r.y + y) * layout.w + r.x + r.w);
+            blit_nearest(canvas.data(), layout.w, arrangement.touch.x, arrangement.touch.y, arrangement.touch.w, arrangement.touch.h, bottom, PK_NDS_W, PK_NDS_H);
+            fill_rect(canvas, layout.w, layout.h, r.x - edge, r.y - edge, r.w + 2 * edge, r.h + 2 * edge, 0xFFFFFFFFu);
+            if (inset.empty()) blit_nearest(canvas.data(), layout.w, r.x, r.y, r.w, r.h, top, PK_NDS_W, PK_NDS_H);
+            else for (int y = 0; y < r.h; ++y) std::copy_n(inset.data() + (size_t) y * r.w, r.w, canvas.data() + (size_t) (r.y + y) * layout.w + r.x);
+        }
         break;
     }
     case Layout::Wide: {
@@ -576,15 +822,28 @@ void compose()
         const int gpu = std::max(1, layoutScale);
         const int lookOffX = (int) llround(lookX * gpu), lookOffY = (int) llround(lookY * gpu);
         // DS RESOLUTION: the GPU renderer's own compositor draws the window (the screen and EXPAND's margins) at the
-        // canvas's scale. It replaces the software slices, which are drawn once per DS pixel.
+        // canvas's scale. It replaces the software slices, which are drawn once per DS pixel; what is done with the
+        // picture (a menu held over the field, a fade, a scene with no wide view) is the same for both.
+        bool drawn = false;
+        static std::vector<uint32_t> sharp; // the GPU's picture, kept where only its screen is used
         if (gpu > 1) {
-            if (pk_nds_gl_window(-layout.x / gpu + (int) llround(lookX), -layout.y / gpu + (int) llround(lookY),
-                                 layout.w / gpu, layout.h / gpu, layout.w, layout.h, canvas.data()))
-                break;
+            drawn = pk_nds_gl_window(-layout.x / gpu + (int) llround(lookX), -layout.y / gpu + (int) llround(lookY),
+                                     layout.w / gpu, layout.h / gpu, layout.w, layout.h, canvas.data());
+            pk_nds_gl_release();
         }
+        // The blurred screen in the margins, the screen itself at the 3D's own pixels where the GPU drew it.
+        auto with_margins = [&] {
+            if (drawn) sharp = canvas;
+            compose_screen_with_margins(canvas, top);
+            if (!drawn || lookOffX || lookOffY) return; // LOOK AROUND still easing back: a frame or two at 1x
+            for (int y = layout.y; y < layout.y + PK_NDS_H * gpu; ++y)
+                std::copy_n(sharp.data() + (size_t) y * layout.w + layout.x, PK_NDS_W * gpu, canvas.data() + (size_t) y * layout.w + layout.x);
+        };
         const int scene = pk_ndsm_wide_scene();
         bool wide = false;
-        if (scene <= 2) {
+        if (drawn) {
+            wide = scene <= 2 || ((battle || hold_wide(scene, battle)) && has_picture(canvas) && !margins_blank(canvas));
+        } else if (scene <= 2) {
             wide = pk_ndsm_wide_draw(canvas.data(), -layout.x + lookOffX, -layout.y + lookOffY, layout.w, layout.h);
         } else if (scene == 4 && battle) {
             scratch.resize(canvas.size());
@@ -611,15 +870,19 @@ void compose()
         lastScene = scene;
         lastWideScene = wide;
         if (wide) {
-            for (auto& pixel : canvas) pixel = xrgb(pixel);
+            screenRect.x -= lookOffX;
+            screenRect.y -= lookOffY;
+            if (!drawn)
+                for (auto& pixel : canvas) pixel = xrgb(pixel);
             if (hold_wide(scene, battle)) fade_frame(canvas, pk_ndsm_fade() & 0xFF);
             if (screen_is_card(top)) {
                 std::fill(canvas.begin(), canvas.end(), 0xFF000000u);
-                blit(canvas.data(), layout.w, layout.h, layout.x, layout.y, top, PK_NDS_W, PK_NDS_H);
-            } else if (margins_blank(canvas)) {
-                // EXPAND's 3D layer has nothing beside the screen here (the intro's 2D scenes, a flat menu): the
-                // margins are the blurred screen, as an arrangement's are, rather than black bars.
-                compose_screen_with_margins(canvas, top);
+                blit_nearest(canvas.data(), layout.w, layout.x, layout.y, PK_NDS_W * gpu, PK_NDS_H * gpu, top, PK_NDS_W, PK_NDS_H);
+            } else if (scene > 2 && margins_blank(canvas)) {
+                // EXPAND's 3D layer has nothing beside the screen here (a flat battle scene, a menu): the margins are the
+                // blurred screen, as an arrangement's are, rather than black bars. Not on the field: past a small room's
+                // walls the game draws nothing, and that black is the picture.
+                with_margins();
             } else {
                 lastWide = canvas;
                 lastWideValid = true;
@@ -628,7 +891,19 @@ void compose()
             canvas = lastWide;
             fade_frame(canvas, pk_ndsm_fade() & 0xFF);
         } else {
-            compose_screen_with_margins(canvas, top);
+            with_margins();
+        }
+        // The free field's wide picture, kept for the menu that follows; a held menu draws over it (dimmed).
+        if (cacheWide && wide && held == Held::None) {
+            heldWide = canvas;
+            heldWideW = layout.w;
+            heldWideH = layout.h;
+        }
+        if (held != Held::None && held != Held::Dual) {
+            if (!heldWide.empty() && heldWideW == layout.w && heldWideH == layout.h) canvas = heldWide;
+            else compose_screen_with_margins(canvas, heldTop.data());
+            if (held == Held::Wait) dim_frame(canvas, {});
+            else if (held == Held::Top) draw_screen_panel(canvas, layout.w, layout.h, top);
         }
         break;
     }
@@ -639,7 +914,34 @@ void compose()
     // layouts that show both screens (large + small, picture in picture, side by side, stacked) hand over the bottom screen
     // in its own rectangle. The panel is opened before the companion / quick menu so those still take the frame.
     bool native_panel = false;
-    if (!overlay_menu_open() && bottom) {
+    // BATTLE BUTTONS: the strip, drawn at twice the DS's pixels over the top screen's lower rows. A host that draws the
+    // panel scales it once to its place; else it goes into the canvas here. The game's touch screen isn't shown with it.
+    static std::vector<uint32_t> stripStage;
+    int stripRow = -1;
+    if (!overlay_menu_open() && screenRect.w > 0 && screenRect.h > 0) {
+        static std::vector<uint32_t> topXrgb;
+        topXrgb.resize(PK_NDS_W * PK_NDS_H);
+        for (size_t i = 0; i < topXrgb.size(); ++i) topXrgb[i] = top ? xrgb(top[i]) : 0xFF000000u;
+        stripRow = overlay_strip_draw(stripStage, topXrgb.data());
+    }
+    if (stripRow >= 0) {
+        for (size_t i = (size_t) stripRow * 512; i < stripStage.size(); ++i) stripStage[i] |= 0xFF000000u;
+        const int y0 = screenRect.y + (int) ((long) screenRect.h * stripRow / 384);
+        const int h = screenRect.y + screenRect.h - y0;
+        pd_touch_panel msg { stripStage.data() + (size_t) stripRow * 512, 512, 384 - stripRow, screenRect.x, y0, screenRect.w, h, 1 };
+        native_panel = env_cb && env_cb(PD_ENV_SET_TOUCH_PANEL, &msg);
+        if (!native_panel) {
+            for (int y = std::max(0, y0); y < std::min(layout.h, y0 + h); ++y)
+                for (int x = std::max(0, screenRect.x); x < std::min(layout.w, screenRect.x + screenRect.w); ++x) {
+                    const int sx = (int) ((long) (x - screenRect.x) * 512 / screenRect.w);
+                    const int sy = stripRow + (int) ((long) (y - y0) * (384 - stripRow) / h);
+                    canvas[(size_t) y * layout.w + x] = stripStage[(size_t) sy * 512 + sx];
+                }
+            native_panel = true; // drawn: no touch panel either
+            pd_touch_panel off {};
+            if (env_cb) env_cb(PD_ENV_SET_TOUCH_PANEL, &off);
+        }
+    } else if (!overlay_menu_open() && bottom) {
         int px = 0, py = 0, pw = 0, ph = 0;
         if (layout.mode == Layout::Wide && touch) {
             const DsRect panel = touch_panel_rect(battle);
@@ -647,7 +949,16 @@ void compose()
             py = panel.y;
             pw = panel.w;
             ph = panel.h;
-        } else if (layout.mode == Layout::Arrange && arrangement.touch.w > 0) {
+        } else if (layout.mode == Layout::Wide && pipInset.w > 0) {
+            px = pipInset.x;
+            py = pipInset.y;
+            pw = pipInset.w;
+            ph = pipInset.h;
+            // The white edge it stands off the game with; a host that can't draw the panel gets the picture here too.
+            const int edge = std::max(2, layout.h / 192);
+            fill_rect(canvas, layout.w, layout.h, px - edge, py - edge, pw + 2 * edge, ph + 2 * edge, 0xFFFFFFFFu);
+            blit_nearest(canvas.data(), layout.w, px, py, pw, ph, bottom, PK_NDS_W, PK_NDS_H);
+        } else if (layout.mode == Layout::Arrange && arrangement.touch.w > 0 && !game_inset()) {
             px = arrangement.touch.x;
             py = arrangement.touch.y;
             pw = arrangement.touch.w;
@@ -667,7 +978,7 @@ void compose()
         pd_touch_panel msg {};
         env_cb(PD_ENV_SET_TOUCH_PANEL, &msg);
     }
-    if (layout.mode == Layout::Wide && touch) draw_touch_panel(canvas, layout.w, layout.h, battle, native_panel);
+    if (layout.mode == Layout::Wide && touch && stripRow < 0) draw_touch_panel(canvas, layout.w, layout.h, battle, native_panel);
     if (DsRect r; !native_panel && touch_rect(r)) draw_stylus(canvas.data(), layout.w, layout.h, r);
     // OVERLAY: a frame around the game's picture, DAISY or PIXEL.
     if (const int style = overlay_style(); style && !overlay_menu_open()) {
@@ -689,9 +1000,31 @@ void compose()
     // The companion window's picture for the host, and its answer (the mouse over it) for the next frame's pointer.
     if (companionHost && env_cb) {
         pd_companion msg {};
-        overlay_companion_native(&msg);
+        if (!dualOn) overlay_companion_native(&msg);
         env_cb(PD_ENV_SET_COMPANION, &msg);
         overlay_companion_reply(msg);
+    }
+    // Dual-screen Linux / desktop host: submit either the DS bottom touch screen or the companion to the second screen.
+    if (dualOn && env_cb) {
+        if (!dual_companion_shown()) {
+            if (bottom) {
+                dualBottomPixels.resize(PK_NDS_W * PK_NDS_H);
+                for (size_t i = 0; i < dualBottomPixels.size(); ++i) dualBottomPixels[i] = xrgb(bottom[i]);
+                pd_second_screen sec {dualBottomPixels.data(), PK_NDS_W, PK_NDS_H, 1, PD_SECOND_DS_TOUCH, 0,
+                                      overlay_touch_stretch() ? 1 : 0, 1};
+                env_cb(PD_ENV_SET_SECOND_SCREEN, &sec);
+            }
+        } else {
+            const bool active = overlay_open() || dualState.ptr_down || dualTouchWas || dualState.ptr_wheel != 0 || dualPanel.empty();
+            const bool drawNow = active || ((frameNo & 1) == 0);
+            if (drawNow) overlay_dual_panel(dualPanel, dualW, dualH);
+            pd_second_screen sec {drawNow && !dualPanel.empty() ? dualPanel.data() : nullptr, dualW, dualH, 1,
+                                  PD_SECOND_COMPANION, overlay_open() ? 1 : 0, overlay_touch_stretch() ? 1 : 0, 1};
+            env_cb(PD_ENV_SET_SECOND_SCREEN, &sec);
+        }
+    } else if (dualWasOn && env_cb) {
+        pd_second_screen off {};
+        env_cb(PD_ENV_SET_SECOND_SCREEN, &off);
     }
     // The HUD at the window's own pixels, for a host that draws it: the canvas above is scaled to the window, and at a
     // ZOOM step (1.25x, 1.5x) a HUD blended into it would be resampled with the picture.
@@ -781,6 +1114,15 @@ void update_touch(bool overlayOnly)
     const int modelX = page ? webTouchNX * presentedW / 65535 : (int) ((long) (nx + 0x7FFF) * layout.w / 0xFFFE);
     const int modelY = page ? webTouchNY * presentedH / 65535 : (int) ((long) (ny + 0x7FFF) * layout.h / 0xFFFE);
     const int px = modelX, py = modelY;
+    // BATTLE BUTTONS: the strip's pick is a tap on the game's own touch screen, whatever the pointer does.
+    if (!overlayOnly) {
+        bool stripDown = false;
+        int sx = 0, sy = 0;
+        if (overlay_strip_tap(stripDown, sx, sy)) {
+            pk_ndsm_touch(stripDown, sx, sy);
+            return;
+        }
+    }
     // The stylus cursor stands in for a pointer that isn't pressed (a real touch on the screen still wins).
     if (stylus.shown && !down && !overlayOnly) {
         static const bool stylusLog = std::getenv("PD_DS_TOUCH") != nullptr;
@@ -792,15 +1134,40 @@ void update_touch(bool overlayOnly)
     // sit in its corner), so a click inside it is the game's, not the HUD's: picture in picture and large + small keep both.
     bool on_panel = false;
     if (!overlay_menu_open()) {
-        if (layout.mode == Layout::Wide && overlay_touch_screen())
+        if (layout.mode == Layout::Wide && float_touch())
             on_panel = touch_panel_rect(overlay_battle()).contains(px, py);
         else if (layout.mode == Layout::Arrange && arrangement.touch.w > 0)
             on_panel = arrangement.touch.contains(px, py);
     }
     // The overlay first, where its own picture is what the frontend shows: a click on the HUD or the quick menu.
-    if (!on_panel && overlay_pointer(page ? modelX : (int) ((long) (nx + 0x7FFF) * presentedW / 0xFFFE),
-                        page ? modelY : (int) ((long) (ny + 0x7FFF) * presentedH / 0xFFFE), down)) {
+    const int ox = page ? modelX : (int) ((long) (nx + 0x7FFF) * presentedW / 0xFFFE);
+    const int oy = page ? modelY : (int) ((long) (ny + 0x7FFF) * presentedH / 0xFFFE);
+    int hx = ox, hy = oy;
+    struct pd_hud_pointer at;
+    if (overlay_hud_windowed()) {
+        hx = hy = -1;
+        if (!page && env_cb && env_cb(PD_ENV_GET_HUD_POINTER, &at)) {
+            hx = at.x + 0x7FFF;
+            hy = at.y + 0x7FFF;
+        }
+    } else if (!page && hudHost && env_cb && env_cb(PD_ENV_GET_HUD_POINTER, &at)) {
+        hx = (int) ((long) (at.x + 0x7FFF) * presentedW / 0xFFFE);
+        hy = (int) ((long) (at.y + 0x7FFF) * presentedH / 0xFFFE);
+    }
+    if (!on_panel && overlay_pointer(ox, oy, down, hx, hy)) {
         pk_ndsm_touch(false, 0, 0);
+        return;
+    }
+    if (dualOn) {
+        // Dual-screen Linux host: touches on the second display drive the DS touch screen directly when visible.
+        if (dual_companion_shown()) {
+            pk_ndsm_touch(false, 0, 0);
+            return;
+        }
+        const bool pressed = dualState.ptr_down && dualState.ptr_inside;
+        const int tx = pressed ? std::clamp(dualState.ptr_x * PK_NDS_W / 65536, 0, PK_NDS_W - 1) : 0;
+        const int ty = pressed ? std::clamp(dualState.ptr_y * PK_NDS_H / 65536, 0, PK_NDS_H - 1) : 0;
+        pk_ndsm_touch(pressed, tx, ty);
         return;
     }
     if (overlayOnly) {
@@ -814,13 +1181,18 @@ void update_touch(bool overlayOnly)
     }
     // The floating touch screen takes the pointer only inside its panel; a click on the dimmed picture beside it is not
     // the game's touch screen. The panel's 256 x 192 pixels are scaled to its place in the wide canvas.
-    if (layout.mode == Layout::Wide && overlay_touch_screen()) {
+    if (layout.mode == Layout::Wide && float_touch()) {
         const DsRect panel = touch_panel_rect(overlay_battle());
         const bool inside = panel.contains(px, py);
         const bool pressed = down && inside;
         const int tx = pressed ? std::clamp((px - panel.x) * PK_NDS_W / panel.w, 0, PK_NDS_W - 1) : 0;
         const int ty = pressed ? std::clamp((py - panel.y) * PK_NDS_H / panel.h, 0, PK_NDS_H - 1) : 0;
         pk_ndsm_touch(pressed, tx, ty);
+        return;
+    }
+    // A held field's page (the top screen floating, or a fade): nothing of the touch screen is on the picture.
+    if (held == Held::Top || held == Held::Wait) {
+        pk_ndsm_touch(false, 0, 0);
         return;
     }
     // Only the wide picture is left here (an arrangement returned above): its screen rectangle is the game's touch screen.
@@ -932,8 +1304,13 @@ bool overlay_state_load()
     if (!state_exists(path)) return false;
     std::vector<uint8_t> bytes;
     if (!read_file(path, bytes)) return false;
+    if (overlay_hunt_load_held()) return false; // a shiny is out: SHINY HUNT keeps it
     overlay_reset();
-    return pk_ndsm_load_state_mem_keeping_save(bytes.data(), bytes.size());   // the battery save stays (retro_unserialize)
+    steadyMusic.reset();
+    held_reset();
+    const bool ok = pk_ndsm_load_state_mem_keeping_save(bytes.data(), bytes.size());   // the battery save stays (retro_unserialize)
+    if (ok) overlay_hunt_loaded();
+    return ok;
 }
 
 bool overlay_fast_forward() { return quickFf; }
@@ -985,14 +1362,28 @@ RETRO_API void retro_get_system_av_info(struct retro_system_av_info* info)
 
 RETRO_API void retro_set_controller_port_device(unsigned, unsigned) {}
 
+// A frontend drawing with OpenGL on this thread gets its own context back whichever way an entry point returns.
+struct GlRelease {
+    ~GlRelease() { pk_nds_gl_release(); }
+};
+
+// The DS RESOLUTION the engine was last handed (a new engine, after a reset or another game, starts at ORIGINAL).
+static int resSetting = -1;
+
 RETRO_API void retro_reset(void)
 {
+    GlRelease glRelease;
+    if (overlay_hunt_load_held()) return; // a shiny is out: SHINY HUNT keeps it
+    overlay_hunt_loaded();
     overlay_reset();
+    held_reset();
     pk_ndsm_deinit();
+    resSetting = -1;
     wideEnabled = false;
     lastWideValid = false;
     haveFrame = false;
     stateSize = 0;
+    pk_ndsm_set_language(ds_console_language(saveDir, romPath)); // LANGUAGE may have changed since
     if (!romPath.empty() && pk_ndsm_init(romPath.c_str(), savePath.c_str(), SAMPLE_RATE)) {
         overlay_load(romPath.c_str(), saveDir.c_str());
         compose_layout();
@@ -1002,13 +1393,38 @@ RETRO_API void retro_reset(void)
 RETRO_API void retro_run(void)
 {
     if (!pk_ndsm_active()) return;
+    GlRelease glRelease;
     frameNo++;
     // DS RESOLUTION: the 3D's scale, handed to the engine for the next frame (it switches the renderer between frames).
-    static int resSetting = -1;
     const int wantRes = overlay_ds_resolution();
     if (wantRes != resSetting) {
         resSetting = wantRes;
         pk_ndsm_set_scale(wantRes + 1);
+    }
+    // Dual-screen Linux / desktop host poll (before compose_layout so top screen stays top-only immediately).
+    {
+        pd_dual_screen d {};
+        overlay_second_ask(d.set_single, d.set_swap);
+        dualWasOn = dualOn;
+        const bool ok = env_cb && env_cb(PD_ENV_DUAL_SCREEN, &d);
+        dualHas = ok && d.has_dual != 0;
+        dualOn = ok && d.enabled != 0;
+        dualState = d;
+        overlay_second(dualHas, dualOn, d.single_screen != 0, d.swap_screens != 0);
+        if (dualOn) {
+            pd_second_canvas(d.screen_w, d.screen_h, 640, 480, &dualW, &dualH);
+            if (d.toggle_companion) {
+                dual_companion_toggle();
+                if (!dualBottomComp && dualTouchWas) { overlay_web_touch(0, 0, false); dualTouchWas = false; }
+            }
+            touchView = touchFloat = false;
+            const int bits = pk_ndsm_field_bits();
+            if (!(bits & PK_NDS_FIELD_BATTLE)) dualBattleAsked = false;
+            dualBattleTemp = dualBottomComp && !overlay_open() && !dualBattleAsked && (bits & PK_NDS_FIELD_TOUCH_BATTLE_MENU) != 0;
+        } else if (dualWasOn) {
+            if (dualTouchWas) { overlay_web_touch(0, 0, false); dualTouchWas = false; }
+            dualBottomComp = dualBattleTemp = false;
+        }
     }
     compose_layout();
     if (poll_cb) poll_cb();
@@ -1027,7 +1443,20 @@ RETRO_API void retro_run(void)
     uint32_t heldInput = read_input_mask();
     // The stylus cursor first: while it is up the companion button is the stylus, so the overlay never sees it.
     if (update_stylus(overlay_open(), heldInput)) heldInput &= ~(1u << overlay_companion_button());
-    const uint32_t eaten = overlay_keys(heldInput & ~lastInputMask, heldInput);
+    uint32_t eaten = overlay_keys(heldInput & ~lastInputMask, heldInput);
+    // BATTLE BUTTONS: the strip takes the D-pad, A and B while a battle's commands or moves wait (Platinum's art read off
+    // the touch screen, as XRGB words).
+    {
+        const int bits = pk_ndsm_field_bits();
+        const uint32_t* bottom = (bits & PK_NDS_FIELD_BATTLE) ? pk_ndsm_bottom() : nullptr;
+        static std::vector<uint32_t> bottomXrgb;
+        if (bottom) {
+            bottomXrgb.resize(PK_NDS_W * PK_NDS_H);
+            for (size_t i = 0; i < bottomXrgb.size(); ++i) bottomXrgb[i] = xrgb(bottom[i]) & 0xFFFFFFu;
+        }
+        eaten |= overlay_strip_frame(bits, heldInput & ~lastInputMask & ~eaten, heldInput, touchView || touchFloat || stylus.shown,
+                                     bottom ? bottomXrgb.data() : nullptr);
+    }
     lastInputMask = heldInput;
     // The companion and screen buttons are the host's, never the game's (a remap onto X or Y would press it there too),
     // and AUTO-RUN holds B for the player while the field lets them run.
@@ -1038,13 +1467,34 @@ RETRO_API void retro_run(void)
     gameKeys &= ~overlay_to_ds(reserved);
     if (overlay_auto_run(heldInput)) gameKeys |= 1u << 1; // B
     pk_ndsm_set_keys(gameKeys & ~overlay_to_ds(eaten));
+    gameX = ((gameKeys & ~overlay_to_ds(eaten)) & (1u << 10)) != 0; // DS X: the X menu's way in
     // The web page's second screen: its taps work the companion itself, never the game's touch screen or buttons, and
     // the companion it shows is drawn whether or not the PC has it open.
     pd_web_companion web {};
     bool webFf = false;
     if (env_cb) env_cb(RETRO_ENVIRONMENT_GET_FASTFORWARDING, &webFf);
     webOn = env_cb && env_cb(PD_ENV_WEB_COMPANION, &web) && web.enabled && !webFf;
-    overlay_web(webOn);
+    overlay_web(webOn || (dualOn && dual_companion_shown()));
+    if (dualOn) {
+        const bool compNow = overlay_open();
+        if (compNow && !dualCompWas) dualBottomComp = true;
+        dualCompWas = compNow;
+        if (dual_companion_shown()) {
+            const int dx = std::clamp(dualState.ptr_x * dualW / 65535, 0, dualW - 1);
+            const int dy = std::clamp(dualState.ptr_y * dualH / 65535, 0, dualH - 1);
+            if (dualState.ptr_down && (dualState.ptr_inside || dualTouchWas)) {
+                overlay_web_touch(dx, dy, true);
+                dualTouchWas = true;
+            } else if (!dualState.ptr_down && dualTouchWas) {
+                overlay_web_touch(dx, dy, false);
+                dualTouchWas = false;
+            }
+            if (dualState.ptr_wheel && dualState.ptr_inside) overlay_wheel(dualState.ptr_wheel);
+        } else if (dualTouchWas) {
+            overlay_web_touch(0, 0, false);
+            dualTouchWas = false;
+        }
+    }
     if (webOn) {
         // The page is a second screen: its press works the companion whether or not the PC has it open. While the PC
         // companion has the picture the page shows that picture, so its press joins update_touch's overlay path below;
@@ -1081,8 +1531,18 @@ RETRO_API void retro_run(void)
     const bool combo = !showing && screenButton >= 0 &&
                        input_cb(0, RETRO_DEVICE_JOYPAD, 0, (unsigned) screenButton) != 0;
     if (combo && !padCombo) {
-        touchView = !touchView;
-        compose_layout();
+        if (dualOn) dual_companion_toggle();
+        else {
+            // ONE SCREEN / PICTURE IN PICTURE float the touch screen over the game (the app's TOUCH SCREEN hotkey), unless
+            // DS TOUCH SCREEN stretches it over the picture; the other layouts show it alone.
+            const int choice = overlay_single_screen() ? DS_ONE : overlay_ds_layout();
+            if ((choice == DS_ONE || choice == DS_PIP) && !overlay_touch_stretch() && !touchView) touchFloat = !touchFloat;
+            else {
+                touchView = !touchView;
+                touchFloat = false;
+            }
+            compose_layout();
+        }
     }
     padCombo = combo;
     // The wheel the frontend reports (the mouse's, in notches): the companion's lists scroll with it.
@@ -1105,10 +1565,15 @@ RETRO_API void retro_run(void)
         pk_ndsm_wide_window(-layout.x + (int) llround(lookX * s), -layout.y + (int) llround(lookY * s), layout.w, layout.h);
     }
     pk_ndsm_run_frame();
+    pk_nds_gl_release(); // the frontend's calls below may draw
     int16_t audio[2048 * 2];
     const int frames = pk_ndsm_read_audio(audio, 2048);
-    if (frames > 0 && audio_cb) {
-        // FF AUDIO off: keep the host's audio clock fed with silence while it fast-forwards, so the game's sped-up
+    static int16_t song[2048 * 2];
+    int songFrames = 0;
+    if (steadyMusic.tick(webFf && overlay_ff_steady(), SAMPLE_RATE, song, 2048, songFrames)) {
+        if (songFrames > 0 && audio_cb) audio_cb(song, songFrames);
+    } else if (frames > 0 && audio_cb) {
+        // FF MUSIC off: keep the host's audio clock fed with silence while it fast-forwards, so the game's sped-up
         // sound never reaches it.
         if (webFf && !overlay_ff_audio()) std::memset(audio, 0, (size_t) frames * 2 * sizeof(int16_t));
         audio_cb(audio, frames);
@@ -1136,6 +1601,7 @@ RETRO_API size_t retro_serialize_size(void)
 RETRO_API bool retro_serialize(void* data, size_t size)
 {
     if (!pk_ndsm_active() || !data || !size) return false;
+    GlRelease glRelease;
     const size_t n = pk_ndsm_state_mem(static_cast<uint8_t*>(data), size);
     if (!n) return false;
     memset(static_cast<uint8_t*>(data) + n, 0, size - n);   // melonDS reads its own length; the padding is never read
@@ -1147,8 +1613,14 @@ RETRO_API bool retro_serialize(void* data, size_t size)
 RETRO_API bool retro_unserialize(const void* data, size_t size)
 {
     if (!pk_ndsm_active() || !data || size > STATE_MAX) return false;
+    GlRelease glRelease;
+    if (overlay_hunt_load_held()) return false; // a shiny is out: SHINY HUNT keeps it
     overlay_reset();
-    return pk_ndsm_load_state_mem_keeping_save(static_cast<const uint8_t*>(data), size);
+    steadyMusic.reset();
+    held_reset();
+    const bool ok = pk_ndsm_load_state_mem_keeping_save(static_cast<const uint8_t*>(data), size);
+    if (ok) overlay_hunt_loaded();
+    return ok;
 }
 
 RETRO_API void* retro_get_memory_data(unsigned id)
@@ -1170,6 +1642,9 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
     if (!game || !game->path) return false;
     const char* dir = nullptr;
     if (env_cb && env_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &dir) && dir) saveDir = dir;
+    unsigned lang = 0; // LANGUAGE's AUTO with no game language the menus have: the frontend's
+    if (env_cb && env_cb(RETRO_ENVIRONMENT_GET_LANGUAGE, &lang)) pd_tr_set_system(pd_lang_of_libretro(lang));
+    sideBarsWas = -1; // the new game's companion says its own SIDE BARS on its first frame
     romPath = game->path;
     const std::string saveRoot = saveDir.empty() ? std::string(".") : saveDir;
     // The host's rule (linux/pd_fs.h), so both name the same file: <rom>.sav, or another emulator's <base>.sav when no
@@ -1184,10 +1659,14 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
     read_options();
     wideEnabled = false;
     touchView = false;
+    held_reset();
     padCombo = false;
     lastWideValid = false;
     frameNo = 0;
     stateSize = 0;
+    GlRelease glRelease;
+    resSetting = -1;
+    pk_ndsm_set_language(ds_console_language(saveDir, romPath));
     if (!pk_ndsm_init(game->path, savePath.c_str(), SAMPLE_RATE)) return false;
     // RetroAchievements' memory map: main RAM at 0x02000000 and the ARM9's DTCM at 0x0E000000. The descriptors point
     // straight at the engine's memory, so rc_client reads the game while it runs.
@@ -1210,7 +1689,8 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
     pd_hud probe {};
     probe.active = PD_ENV_PROBE;
     hudHost = env_cb && env_cb(PD_ENV_SET_HUD, &probe) && probe.active == 1;
-    overlay_hud_host(hudHost);
+    overlay_ff_steady_host(steadyMusic.connect(env_cb));
+    overlay_hud_host(hudHost, env_cb);
     pd_companion ask {};
     ask.active = PD_ENV_PROBE;
     companionHost = env_cb && env_cb(PD_ENV_SET_COMPANION, &ask) && ask.active == 1;
@@ -1222,10 +1702,19 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
 
 RETRO_API void retro_unload_game(void)
 {
+    GlRelease glRelease;
+    if (dualOn && env_cb) {
+        pd_second_screen off {};
+        env_cb(PD_ENV_SET_SECOND_SCREEN, &off);
+    }
+    dualHas = dualOn = dualWasOn = dualBottomComp = dualTouchWas = dualCompWas = dualBattleTemp = dualBattleAsked = false;
     achievements.available = 0;
     achievementFrames = 0;
     overlay_set_achievements(NULL);
+    overlay_hunt_close();
     overlay_reset();
+    steadyMusic.reset();
+    held_reset();
     if (hudHost && env_cb) { // the HUD's picture goes with the overlay's buffers
         pd_hud off {};
         env_cb(PD_ENV_SET_HUD, &off);

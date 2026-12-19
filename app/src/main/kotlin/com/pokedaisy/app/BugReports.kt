@@ -56,7 +56,7 @@ object BugReports {
             createdAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date()),
             kind = kind,
             note = note,
-            device = Diagnostics.deviceRows(context),
+            device = Diagnostics.deviceRows(context) + ("detailed log" to if (com.pokedaisy.app.companion.DetailedLog.on) "on" else "off"),
             game = Diagnostics.game,
             settings = Diagnostics.settingsRows(context),
             logs = logs,

@@ -52,6 +52,12 @@ save is bigger than Black 2's and it relies on that entry. Forced to Black 2's 5
 called corrupted at the next boot (tried and taken back, 2026-11-28); a retail Black 2 save is erased as corrupted either
 way, so the hack needs a new game.
 
+**A new Boundless Black 2 build**: start with `python3 scripts/boundless_kit.py ROM.nds --version vX --play "<v1.0's save>"`
+(`--check ROM.nds` prints every value): it finds the tables and plays the build headless. All found = a row in
+`BoundlessBlack2.BUILDS` with those numbers, its size and offset in `pk_nds_boundless_black2`, fixtures, and (for players on
+1.7.1) `--add kits/official/boundless-black2`; the 1.7.2 app already reads it by itself meanwhile (`BoundlessFinder`).
+Something not found = map that one by hand, as below, and teach it to both searches.
+
 **Boundless Black 2 v1.0** (2026-11-29, supported: `BoundlessBlack2`): the template for a DS hack that hooks retail's
 ARM9 into added code. What worked, in order:
 1. The right base dump first. The ROM built from the completed `[b]` dump crashed as the first battle's menu came up

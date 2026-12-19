@@ -143,3 +143,25 @@ handleInputChooseTarget = 0x08876035
 pokedex = 'POKEDEX_EPSILON_EMERALD_V1_0_5'
 guideTables = 'GUIDE_TABLES_EPSILON_EMERALD_V1_0_5'
 fieldItems = 'FIELD_ITEMS_EPSILON_EMERALD_V1_0_5'
+
+# Pokémon Epsilon Emerald v1.0.6 (sha1 5efff352…; the author's BPS over retail Emerald, the build pokeepsilon.net's patcher
+# serves): v1.0.5's RAM (every RAM pool word's count agrees, retail Emerald's save loads with the same party, save block 2
+# and place: `epsilon_emerald_v1_0_6`), its ROM moved once more, each v1.0.5 address found by its bytes (pointers and BLs
+# masked), a pointer table by what its pointers point at: code -0x8 / -0xC / -0x28, data +0x50 / +0xF0 / +0xF4. Its tables
+# are v1.0.5's (compared).
+[config.epsilon_emerald_v1_0_6]
+base = 'epsilon_emerald_v1_0_5'
+itemDescs = { base = 0x08FF57B4, stride = 36, descOff = 0x14, count = 629 }
+monIconTable = 0x08FE77E4
+monIconPaletteIndices = 0x08FE80B8
+monIconPaletteTable = 0x08FE8300
+monIconPalettes = 0x08BE8084
+itemIconTable = 0x090AA3EC
+handleInputChooseAction = 0x08875D01
+handleInputChooseMove = 0x08876791
+completeWhenChoseItem = 0x08878869
+waitForMonSelection = 0x088787AD
+handleInputChooseTarget = 0x0887602D
+pokedex = 'POKEDEX_EPSILON_EMERALD_V1_0_6'
+guideTables = 'GUIDE_TABLES_EPSILON_EMERALD_V1_0_6'
+fieldItems = 'FIELD_ITEMS_EPSILON_EMERALD_V1_0_6'

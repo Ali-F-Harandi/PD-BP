@@ -1378,3 +1378,13 @@ val speciesTypeDataMariomonV13: Map<Int, SpeciesTypes> = mapOf(
     1221 to SpeciesTypes(14, 14),
     1222 to SpeciesTypes(14, 14),
 )
+
+// v1.4.2: v1.5.1's types but these (a table of their own, so the desktop's generator reads it too: gamedata/targets/3ds.toml).
+val speciesTypeDataMariomonV14Diff: Map<Int, SpeciesTypes> = mapOf(
+    955 to SpeciesTypes(5, 8),
+    961 to SpeciesTypes(15, 15),
+    962 to SpeciesTypes(15, 15),
+    994 to SpeciesTypes(12, 1),
+    1019 to SpeciesTypes(7, 7),
+)
+val speciesTypeDataMariomonV14: Map<Int, SpeciesTypes> by lazy { speciesTypeDataMariomon + speciesTypeDataMariomonV14Diff }

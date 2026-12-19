@@ -72,6 +72,23 @@ extern const int pd_nature_names_count;
 extern const unsigned char pd_hidden_power_types[16];
 
 #define PD_TYPE_NONE 255
+// A backend whose games have types of their own (a 3DS game's eighteen, Fairy among them, under Gen 6's numbers): asked
+// before the shared tables for a game with no text of its own. NULL (the default) = the shared ones; [names] and [pct] NULL
+// too = the shared types with the game's own moves (a DS game's).
+struct pd_own_types {
+    const char* const* names;
+    int count;
+    int (*pct)(int atk, int def); // how hard atk hits def, in percent
+    // A move's own numbers (its category a pd_move_category), or false where it has none.
+    bool (*move)(int id, int* accuracy, int* pp, int* priority, int* category);
+    // Its moves' names, types and power, its species' types and its items' names (NULL / false: none of that number).
+    const char* (*moveName)(int id);
+    bool (*moveKind)(int id, int* type, int* power);
+    bool (*speciesTypes)(int id, int* type1, int* type2);
+    const char* (*itemName)(int id);
+    const char* (*abilityName)(int id);
+};
+extern const struct pd_own_types* pd_own_types;
 // An egg, whatever its game numbers it (retail 412, Emerald Legacy 415: pd_config.eggSpecies): past every game's
 // species, so a hack's species 412 (Legacy's Deoxys forms) isn't one.
 #define PD_SPECIES_EGG 0x7FFF
@@ -85,6 +102,9 @@ int pd_gender_ratio(const struct pd_game* g, int species);
 // in capitals with a small é (the app's gameCase()); a hack's own tables already carry theirs. Writes into buf.
 // g = the running game (NULL = retail's tables).
 const char* pd_species_name(const struct pd_game* g, int species, char* buf, size_t len);
+// A backend whose game has no config (the DS companion: National Dex ids, the cart's own names) answers species names for
+// it: pd_species_name asks this first when g has no cfg. NULL (the default) = the shared tables.
+extern const char* (*pd_species_name_hook)(int species);
 const char* pd_move_name(const struct pd_game* g, int move, char* buf, size_t len);
 // g NULL (or a game on retail's numbering) = retail's names; Hidden Power's type is always retail-numbered.
 const char* pd_type_name(const struct pd_game* g, int type);
@@ -94,6 +114,8 @@ int pd_move_power(const struct pd_game* g, int move);
 int pd_move_accuracy(const struct pd_game* g, int move);
 int pd_move_max_pp(const struct pd_game* g, int move);
 int pd_move_priority(const struct pd_game* g, int move);
+// gBattleMoves' effect (EFFECT_* without the prefix), NULL where the game's moves are its own.
+const char* pd_move_effect_name(const struct pd_game* g, int move);
 enum pd_move_category { PD_MOVE_STATUS, PD_MOVE_PHYSICAL, PD_MOVE_SPECIAL, PD_MOVE_CATEGORY_UNKNOWN };
 // Gen 1 to 3 go by the move's type; -1 where the game's type table is its own.
 int pd_move_category(const struct pd_game* g, int move);

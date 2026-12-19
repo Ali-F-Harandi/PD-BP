@@ -55,6 +55,9 @@ object FfMenuWatch {
     private var cb2 = 0L
     private var inBattle = false
     private var lastPos: List<Int>? = null
+    private val word4 = ByteArray(4)
+    private val byte1 = ByteArray(1)
+    private val word8 = ByteArray(8)
 
     /** A ROM was loaded ([gameCode] = its header code): forget the last one, start from what was learned before. */
     fun load(gameCode: String, learnedField: Long, learnedBattle: Long) {
@@ -97,6 +100,13 @@ object FfMenuWatch {
         }
     }
 
+    /** [gMain], or -1 while it isn't known: the watchdog's dump of a black screen reads the game's callbacks there. */
+    val mainAddress: Long get() = synchronized(lock) { gMain }
+
+    /** True once [gMain] has been located (or supplied by a native config) so per-frame scanning is no longer needed. */
+    val settled: Boolean
+        get() = synchronized(lock) { gMain >= 0 }
+
     /** gMain.inBattle as of the last [tick] (false until gMain is found). */
     val battling: Boolean
         get() = synchronized(lock) { gMain >= 0 && inBattle }
@@ -108,19 +118,21 @@ object FfMenuWatch {
     // (A function: in a property's getter `field` would be its own backing field, not the learned callback.)
     private fun onFieldNow() = synchronized(lock) { gMain >= 0 && field != 0L && !inBattle && cb2 == field }
 
-    /** Emu thread, once a frame: true while a menu screen is up. */
-    fun tick(r: MemoryReader): Boolean {
+    /** Emu thread, once a frame: true while a menu screen is up. [frames]: the frames run since the last tick, for a
+     * caller that polls less often once gMain is found (fast-forward); the battle's count and the re-check go by them. */
+    fun tick(r: MemoryReader, frames: Int = 1): Boolean {
+        val step = frames.coerceAtLeast(1)
         synchronized(lock) {
             if (gMain < 0) {
                 findGMain(r)
                 return false
             }
-            if (!stillGMain(r)) return false
-            val b = runCatching { r.readCoreMemory(gMain + 4, 4) }.getOrNull() ?: return false
-            cb2 = Gfx.u32(b, 0)
-            inBattle = runCatching { (r.readCoreMemory(gMain + inBattleOff, 1)[0].toInt() shr 1) and 1 == 1 }.getOrDefault(false)
+            if (!stillGMain(r, step)) return false
+            if (!r.readInto(gMain + 4, word4)) return false
+            cb2 = Gfx.u32(word4, 0)
+            inBattle = r.readInto(gMain + inBattleOff, byte1) && (byte1[0].toInt() shr 1) and 1 == 1
             if (inBattle && Gfx.inRom(cb2)) {
-                val n = (battleFrames[cb2] ?: 0) + 1
+                val n = (battleFrames[cb2] ?: 0) + step
                 battleFrames[cb2] = n
                 if (cb2 != battle && n > (battleFrames[battle] ?: 0) && n >= MIN_BATTLE_FRAMES) {
                     battle = cb2
@@ -154,12 +166,13 @@ object FfMenuWatch {
      * isn't the game's (a busy game can drop VBlanks, never every one of them):
      * drop it and everything learned through it, and scan again.
      */
-    private fun stillGMain(r: MemoryReader): Boolean {
-        if (++verifyFrame < VERIFY_GAP) return true
+    private fun stillGMain(r: MemoryReader, frames: Int): Boolean {
+        verifyFrame += frames
+        if (verifyFrame < VERIFY_GAP) return true
         verifyFrame = 0
-        val b = runCatching { r.readCoreMemory(gMain + 0x20, 8) }.getOrNull() ?: return true
-        val c1 = Gfx.u32(b, 0)
-        val c2 = Gfx.u32(b, 4)
+        if (!r.readInto(gMain + 0x20, word8)) return true
+        val c1 = Gfx.u32(word8, 0)
+        val c2 = Gfx.u32(word8, 4)
         val moved = c1 != verifyC1 || c2 != verifyC2
         verifyC1 = c1
         verifyC2 = c2

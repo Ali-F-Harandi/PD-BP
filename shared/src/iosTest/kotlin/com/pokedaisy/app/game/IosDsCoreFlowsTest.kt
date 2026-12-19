@@ -21,6 +21,9 @@ import kotlin.test.assertTrue
 
 /** iOS core-layer tests for DS frame snapshot capture, battle-tap layout routing, and GameViewController DS flows. */
 class IosDsCoreFlowsTest {
+    // These tests draw by hand through the view's delegate, so no display link may tick the game meanwhile.
+    init { gameDisplayLinks = false }
+
     @Test
     fun frameBufferSnapshotSurvivesConsumeAndClearsOnReset() {
         val fb = IosFrameBuffer()

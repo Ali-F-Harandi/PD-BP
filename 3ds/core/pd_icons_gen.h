@@ -37,9 +37,10 @@ extern const struct pd_mono PD_ICON_LOCK_CLOSED;
 extern const struct pd_mono PD_ICON_LOCK_OPEN;
 extern const struct pd_mono PD_ICON_ZOOM_IN;
 extern const struct pd_mono PD_ICON_ZOOM_OUT;
+extern const struct pd_mono PD_ICON_BULB;
 
 extern const struct pd_art PD_LOGO;
-// The MORE tiles, in this order: PARTY DEX MAP BAG BOXES GUIDE NUZLOCKE CARD STATES ACHIEVEMENTS.
+// The MORE tiles, in this order: PARTY DEX MAP BAG BOXES GUIDE NUZLOCKE HUNT MISSIONS CARD STATES ACHIEVEMENTS.
 extern const struct pd_art PD_TAB_ART[];
 
 #endif

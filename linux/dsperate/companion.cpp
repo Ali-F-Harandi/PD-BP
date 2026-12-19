@@ -1,5 +1,6 @@
 // GPL-3.0. Gen4Reader.kt and Gen5Reader.kt save layouts and party decoding.
 #include "companion.h"
+#include "external.h"
 #include "data_gen.h"
 #include "pk_nds_field.h"
 extern "C" {
@@ -47,7 +48,9 @@ std::string utf16_text(const uint8_t* p,int count){
 }
 bool ds_unova(DsGame game){return game==DsGame::Black||game==DsGame::White||ds_unova_sequel(game);}
 bool ds_unova_sequel(DsGame game){return game==DsGame::Black2||game==DsGame::White2;}
-int ds_egg_icon(DsGame game){return ds_unova(game)?650:pd_ds_data::iconEgg;}
+const DsExternal* ds_external=nullptr;
+int ds_external_look(DsGame game){const auto* x3=ds_external_for(game);return x3?x3->look():-1;}
+int ds_egg_icon(DsGame game){if(const auto* x3=ds_external_for(game))return x3->egg_icon();return ds_unova(game)?650:pd_ds_data::iconEgg;}
 const char* ds_canonical_sha1(const char* digest){
   using namespace pd_ds_data;
   // Decrypted dumps: the secure area differs, the rest of the file (every offset the
@@ -419,15 +422,17 @@ int ds_unova_month(const uint8_t* ram,size_t size,DsGame game){
   const auto* month=memory.at(save+vars+2,2);
   return month?u16(month):0;
 }
-const char* ds_species(int id,DsGame game){return ds_unova(game)?name(pd_ds_data::unovaSpecies,id):name(pd_ds_data::species,id);}
-const char* ds_move(int id,DsGame game){return ds_unova(game)?name(pd_ds_data::unovaMoves,id):name(pd_ds_data::moves,id);}
+const char* ds_species(int id,DsGame game){if(const auto* x3=ds_external_for(game))return x3->species(id);return ds_unova(game)?name(pd_ds_data::unovaSpecies,id):name(pd_ds_data::species,id);}
+const char* ds_move(int id,DsGame game){if(const auto* x3=ds_external_for(game))return x3->move(id);return ds_unova(game)?name(pd_ds_data::unovaMoves,id):name(pd_ds_data::moves,id);}
 const char* ds_item(int id,DsGame game){
+  if(const auto* x3=ds_external_for(game))return x3->item(id);
   using namespace pd_ds_data;
   if(game==DsGame::Johto)return name(johtoItems,id);
   if(ds_unova_sequel(game)&&id>=0&&size_t(id)<std::size(sequelItems)&&*sequelItems[id])return sequelItems[id];
   return ds_unova(game)?name(unovaItems,id):name(items,id);
 }
 const char* ds_place(int id,DsGame game){
+  if(const auto* x3=ds_external_for(game))return x3->place(id);
   using namespace pd_ds_data;
   if(game==DsGame::Johto)return name(johtoPlaces,id);
   if(ds_unova_sequel(game))return name(sequelPlaces,id);
@@ -446,11 +451,13 @@ const char* ds_status(const DsMon& m){
 }
 
 int ds_move_type(int id,DsGame game){
+  if(const auto* x3=ds_external_for(game))return x3->move_type(id);
   using namespace pd_ds_data;
   if(ds_unova(game))return id>0&&size_t(id)<std::size(unovaTypes)?unovaTypes[id]:-1;
   return id>0&&size_t(id)<std::size(moveMeta)?moveMeta[id][0]:-1;
 }
 int ds_move_power(int id,DsGame game){
+  if(const auto* x3=ds_external_for(game))return x3->move_power(id);
   using namespace pd_ds_data;
   if(ds_unova(game))return id>0 && size_t(id)<std::size(unovaPower)?unovaPower[id]:0;
   return id>0 && size_t(id)<std::size(moveMeta)?moveMeta[id][1]:0;
@@ -458,6 +465,7 @@ int ds_move_power(int id,DsGame game){
 int ds_species_type(int id,int slot,DsGame game){
   using namespace pd_ds_data;
   if(id<1||slot<0||slot>1)return -1;
+  if(const auto* x3=ds_external_for(game))return x3->species_type(id,slot);
   if(ds_unova(game))return size_t(id)<std::size(unovaSpeciesTypes)?unovaSpeciesTypes[id][slot]:-1;
   return size_t(id)<std::size(speciesTypes)?speciesTypes[id][slot]:-1;
 }

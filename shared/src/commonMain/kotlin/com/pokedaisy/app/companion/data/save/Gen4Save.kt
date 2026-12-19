@@ -576,6 +576,8 @@ class Gen4GameData(
     private val hiddenAbilities: IntArray? = null,
     /** Origin's record: the ability id at block B + 0x1A and its slot in block A's ability byte ([Gen4BoxMon.abilitySlot]). */
     val originRecord: Boolean = false,
+    /** A (species, form) record's own species id, where the game's forms have ids (HG Reloaded): the BOXES tab's. */
+    val formSpecies: ((species: Int, form: Int) -> Int)? = null,
 ) : SaveGameData {
     /** The species ids the Pokédex lists, in National Dex order (its bits go by species id). */
     val dexIds: List<Int> = nationalNumbers?.let { n -> (1..lastSpecies).filter { n.getOrElse(it) { 0 } > 0 }.sortedBy { n[it] } }

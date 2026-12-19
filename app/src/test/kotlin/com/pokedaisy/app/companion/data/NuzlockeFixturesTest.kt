@@ -30,7 +30,7 @@ class NuzlockeFixturesTest {
         "recharged_yellow_v194_battle" to NATIVE_RECHARGED_YELLOW_V1_9_4, "recharged_yellow_battle" to NATIVE_RECHARGED_YELLOW_V1_9_7,
         "recharged_yellow_trainer" to NATIVE_RECHARGED_YELLOW_V1_9_7,
         "mariomon_v1_5_1_battle" to NATIVE_MARIOMON_V1_5_1, "mariomon_v1_5_2_battle" to NATIVE_MARIOMON_V1_5_2, "mariomon_v1_3_battle" to NATIVE_MARIOMON_V1_3,
-        "mariomon_v1_2_2_battle" to NATIVE_MARIOMON_V1_2_2, "mariomon_v1_2_1_battle" to NATIVE_MARIOMON_V1_2_1,
+        "mariomon_v1_4_2_battle" to NATIVE_MARIOMON_V1_4_2, "mariomon_v1_2_2_battle" to NATIVE_MARIOMON_V1_2_2, "mariomon_v1_2_1_battle" to NATIVE_MARIOMON_V1_2_1,
         "quetzal_battle" to NATIVE_QUETZAL, "quetzal_es_battle" to NATIVE_QUETZAL_ES,
         "quetzal_v1_battle" to NATIVE_QUETZAL_V1, "quetzal_es_v1_battle" to NATIVE_QUETZAL_ES_V1, "imperium_battle" to NATIVE_IMPERIUM, "rowe_battle" to NATIVE_ROWE,
         "quetzal_084_battle" to NATIVE_QUETZAL_V084, "quetzal_es_084_battle" to NATIVE_QUETZAL_V084_ES,
@@ -40,6 +40,7 @@ class NuzlockeFixturesTest {
         "recharged_emerald_rebalanced_battle" to NATIVE_RECHARGED_EMERALD_REBALANCED_V2_2_8,
         "elite_redux_battle" to NATIVE_ELITE_REDUX_V2_65_4_1B, "elite_redux_v2653_battle" to NATIVE_ELITE_REDUX_V2_65_3B,
         "elite_redux_trainer" to NATIVE_ELITE_REDUX_V2_65_4_1B, "elite_redux_v2653_trainer" to NATIVE_ELITE_REDUX_V2_65_3B,
+        "elite_redux_v2655_battle" to NATIVE_ELITE_REDUX_V2_65_5_2B, "elite_redux_v2655_trainer" to NATIVE_ELITE_REDUX_V2_65_5_2B,
         "team_rocket_battle" to NATIVE_TEAM_ROCKET, "team_rocket_trainer" to NATIVE_TEAM_ROCKET,
         "monomyth_battle" to NATIVE_MONOMYTH, "monomyth_trainer" to NATIVE_MONOMYTH,
         "monomyth_v1_1_battle" to NATIVE_MONOMYTH_V1_1, "monomyth_v1_1_trainer" to NATIVE_MONOMYTH_V1_1,
@@ -47,8 +48,8 @@ class NuzlockeFixturesTest {
     )
 
     // Battles whose foe isn't read (the tracker counts no encounter there): Unbound's capture is a scripted battle
-    // against a Lv0 foe; Celia's battlers don't decode (its BATTLE tab shows the same).
-    private val noFoe = setOf("unbound_battle", "celia_battle")
+    // against a Lv0 foe.
+    private val noFoe = setOf("unbound_battle")
 
     /** The catching lesson (FireRed's old man, Emerald's Wally: gBattleTypeFlags' 0x200) is no encounter of the player's
      * (GitHub #829: LeafGreen's tutorial WEEDLE was counted). A wild battle with that flag set reads as not judged. */
@@ -68,6 +69,27 @@ class NuzlockeFixturesTest {
                 assertEquals(name, null, readNativeTelemetry(tutorial, cfg).isTrainerBattle)
             }
         } finally { activeGame = was }
+    }
+
+    /** The same lesson in the Game Boy games: wBattleType, three bytes after the battle's mode (pret's pokered, pokecrystal). */
+    @Test
+    fun theGameBoysCatchingTutorialIsNoEncounter() {
+        fun of(name: String, addr: Long, type: Int, read: (MemoryReader) -> Telemetry): Boolean? {
+            val base = FixtureMemoryReader.load(name)
+            return read(object : MemoryReader by base {
+                override fun readCoreMemory(addr0: Long, size: Int): ByteArray =
+                    base.readCoreMemory(addr0, size).also { if (addr0 == addr) it[0] = type.toByte() }
+            }).isTrainerBattle
+        }
+        for ((type, wild) in listOf(0 to false, 1 to null, 2 to false, 3 to null)) {
+            assertEquals("yellow $type", wild, of("yellow_battle", GEN1_YELLOW.isInBattle + 3, type) { readGen1Telemetry(it, GEN1_YELLOW) })
+        }
+        for ((type, wild) in listOf(0 to false, 3 to null, 4 to false)) {
+            assertEquals("crystal $type", wild, of("crystal_battle", GEN2_CRYSTAL.battleMode + 3, type) { readGen2Telemetry(it, GEN2_CRYSTAL) })
+        }
+        // As captured: a real wild battle says type 0.
+        assertEquals(0, FixtureMemoryReader.load("yellow_battle").readCoreMemory(GEN1_YELLOW.isInBattle + 3, 1)[0].toInt())
+        assertEquals(0, FixtureMemoryReader.load("crystal_battle").readCoreMemory(GEN2_CRYSTAL.battleMode + 3, 1)[0].toInt())
     }
 
     @Test

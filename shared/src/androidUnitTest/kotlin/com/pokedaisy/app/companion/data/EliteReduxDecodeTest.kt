@@ -7,30 +7,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pokémon Elite Redux 2.65.4.1b and 2.65.3b: its packed plaintext party mons, its owned-flags bag, its battle struct and
+ * Pokémon Elite Redux 2.65.4.1b, 2.65.3b and 2.65.5.2b: its packed plaintext party mons, its owned-flags bag, its battle struct and
  * menus, its own names (EliteReduxGen.kt). The one save on file loads in both builds; what the game's own screens show
- * is in the fixtures' READMEs.
+ * is in the fixtures' READMEs. 2.65.5.2b's fixtures are its own captures of that save (2026-12-10).
  */
 class EliteReduxDecodeTest {
     private val builds = listOf(
         Triple("elite_redux", NATIVE_ELITE_REDUX_V2_65_4_1B, false),
         Triple("elite_redux_v2653", NATIVE_ELITE_REDUX_V2_65_3B, true),
+        Triple("elite_redux_v2655", NATIVE_ELITE_REDUX_V2_65_5_2B, false),
     )
 
-    private fun use(v2653: Boolean) {
+    private fun use(v2653: Boolean, cfg: NativeConfig? = null) {
         activeGame = GameKind.ELITE_REDUX
         eliteRedux265_3 = v2653
+        eliteRedux265_5 = cfg === NATIVE_ELITE_REDUX_V2_65_5_2B
     }
+
+    // Each build's fixtures are captured apart: a build whose dumps aren't on this machine is skipped, not the rest.
+    private fun fixtureExists(key: String) = javaClass.classLoader!!.getResource("fixtures/$key/ewram.bin") != null
 
     @After fun tearDown() {
         activeGame = GameKind.FIRERED
         eliteRedux265_3 = false
+        eliteRedux265_5 = false
     }
 
     @Test
     fun `the save - party, bag and money in both builds`() {
         for ((key, cfg, v2653) in builds) {
-            use(v2653)
+            if (!fixtureExists(key)) continue
+            use(v2653, cfg)
             val t = decodeNative(key, cfg)
             assertEquals(key, listOf(644, 380, 1071, 1853, 608, 2669), t.party.map { it.species })
             assertEquals(listOf("Zekrom", "Latias", "Lucineon", "Lampent"), listOf(0, 1, 2, 4).map { speciesName(t.party[it].species) })
@@ -61,8 +68,10 @@ class EliteReduxDecodeTest {
         for ((key, cfg, v2653) in listOf(
             Triple("elite_redux_battle", NATIVE_ELITE_REDUX_V2_65_4_1B, false),
             Triple("elite_redux_v2653_battle", NATIVE_ELITE_REDUX_V2_65_3B, true),
+            Triple("elite_redux_v2655_battle", NATIVE_ELITE_REDUX_V2_65_5_2B, false),
         )) {
-            use(v2653)
+            if (!fixtureExists(key)) continue
+            use(v2653, cfg)
             val ram = FixtureMemoryReader.load(key)
             val t = decodeNative(key, cfg)
             assertTrue(t.inBattle)
@@ -84,8 +93,10 @@ class EliteReduxDecodeTest {
         for ((key, cfg, v2653) in listOf(
             Triple("elite_redux_trainer", NATIVE_ELITE_REDUX_V2_65_4_1B, false),
             Triple("elite_redux_v2653_trainer", NATIVE_ELITE_REDUX_V2_65_3B, true),
+            Triple("elite_redux_v2655_trainer", NATIVE_ELITE_REDUX_V2_65_5_2B, false),
         )) {
-            use(v2653)
+            if (!fixtureExists(key)) continue
+            use(v2653, cfg)
             val t = decodeNative(key, cfg)
             assertTrue(key, t.inBattle)
             // The randomizer save's ROXANNE: five Lv20s, ANORITH out.
@@ -101,6 +112,7 @@ class EliteReduxDecodeTest {
             assertEquals(13, t.enemyParty[0].stats!!.nature)   // Jolly
         }
         // ANORITH fainted, NOSEPASS (slot 4) out; Zekrom's BEAST BOOST raised its Attack one stage.
+        if (!fixtureExists("elite_redux_trainer_next")) return
         use(false)
         val next = decodeNative("elite_redux_trainer_next", NATIVE_ELITE_REDUX_V2_65_4_1B)
         assertEquals(4, next.enemyActive)
@@ -112,7 +124,8 @@ class EliteReduxDecodeTest {
     @Test
     fun `the dex flags - the title screen's POKéDEX 29`() {
         for ((key, cfg, v2653) in builds) {
-            use(v2653)
+            if (!fixtureExists(key)) continue
+            use(v2653, cfg)
             val dex = readPokedexState(FixtureMemoryReader.load(key), cfg, cfg.pokedex!!)!!
             assertEquals(29, dex.caught.size)
             assertTrue(1072 in dex.caught)   // LUCINEON, by its dex number
@@ -125,16 +138,17 @@ class EliteReduxDecodeTest {
         for ((file, cfg, v2653) in listOf(
             Triple("Pokemon Elite Redux (2.65.4.1b).gba", NATIVE_ELITE_REDUX_V2_65_4_1B, false),
             Triple("Pokemon Elite Redux (2.65.3b).gba", NATIVE_ELITE_REDUX_V2_65_3B, true),
+            Triple("Pokemon Elite Redux (2.65.5.2b).gba", NATIVE_ELITE_REDUX_V2_65_5_2B, false),
         )) {
             val rom = RomFileReader.load(RETAIL_ROM_DIR + file) ?: continue
-            use(v2653)
+            use(v2653, cfg)
             PokedexSource.reader = rom
             val t = cfg.guideTables!!
             assertTrue(file, guideTablesMatchRom(rom, t))
             // Route 101 (map 0.16): ZIGZAGOON in its grass, as the headless battle's.
             val route101 = GuideRomSource.encounters(t, 0, 16)!!
             assertTrue(file, route101.grass.any { it.species == 263 })
-            assertTrue(file, route101.grass.all { it.species in speciesNamesEliteRedux && it.minLevel in 1..100 })
+            assertTrue(file, route101.grass.all { it.species in activeSpeciesNames && it.minLevel in 1..100 })
             assertTrue(GuideRomSource.wildMapKeys(t).size > 100)
         }
     }
@@ -154,5 +168,21 @@ class EliteReduxDecodeTest {
     fun `detected by hash, each build its own config`() {
         assertTrue(TelemetrySampler.ELITE_REDUX_V2_65_4_1B_SHA1 in TelemetrySampler.SUPPORTED_HACK_SHA1S)
         assertTrue(TelemetrySampler.ELITE_REDUX_V2_65_3B_SHA1 in TelemetrySampler.SUPPORTED_HACK_SHA1S)
+        assertTrue(TelemetrySampler.ELITE_REDUX_V2_65_5_2B_SHA1 in TelemetrySampler.SUPPORTED_HACK_SHA1S)
+    }
+
+    @Test
+    fun `2_65_5_2b - its added moves and items, its renamed species`() {
+        use(false, NATIVE_ELITE_REDUX_V2_65_5_2B)
+        assertEquals(MoveInfoLookup("Eerie Laugh", 17, 0), lookupMove(1032))
+        assertEquals("Scorching Ray", lookupMove(1040).name)
+        assertEquals("Salamencite R", itemName(440))
+        assertEquals("Metagrossite R", itemName(441))
+        assertEquals("Amicabull", speciesName(2126))
+        assertEquals("Lucineon", speciesName(1071))
+        // A ROM table read through its config: an item's description, a trainer's name in its 0x3C-byte records.
+        val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Elite Redux (2.65.5.2b).gba") ?: return
+        PokedexSource.reader = rom
+        assertTrue(guideTablesMatchRom(rom, NATIVE_ELITE_REDUX_V2_65_5_2B.guideTables!!))
     }
 }

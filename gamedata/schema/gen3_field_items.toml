@@ -144,3 +144,30 @@ default = 'none'
 kotlin = 'Int?'
 type = 'int'
 default = 'none'
+
+# A game kit's own game: the TM screen's calls (TmTeach.kt), FLASH's (Flash.kt) and TRADE EVOS' (TradeEvolution.kt);
+# null = the app's tables for the game it reads as. The built-in configs leave them out: theirs are picked by kind.
+[field.tm]
+kotlin = 'TmFns?'
+type = 'ref'
+record = 'gen3_tm'
+default = 'none'
+
+[field.flash]
+kotlin = 'FlashFns?'
+type = 'ref'
+record = 'gen3_flash'
+default = 'none'
+
+[field.tradeEvo]
+kotlin = 'TradeEvoFns?'
+type = 'ref'
+record = 'gen3_trade_evo'
+default = 'none'
+
+# struct Item's size where a build changed it off itemNameLen + 30, its fields up to fieldUseFunc where retail has them
+# (Epsilon Emerald's 36-byte records); null = the usual size.
+[field.itemStride]
+kotlin = 'Int?'
+type = 'int'
+default = 'none'

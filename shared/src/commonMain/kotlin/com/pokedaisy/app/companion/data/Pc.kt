@@ -69,9 +69,10 @@ private val pcMenuRamFree: Boolean get() =
 /**
  * In-place hacks whose PC menu runs from [PcMenuScript.RAM]: their ROM loads no address in it that retail doesn't, and their
  * RAM there is empty on the field. Royal Sapphire v1.7 (2026-12-06): the menu, SAM's PC's ITEM STORAGE and back out to a
- * free field, headless on the user's save.
+ * free field, headless on the user's save. The second Light Platinum+ build (retail Ruby rev 0's PC code and menu script,
+ * 2026-12-16): the menu, the storage system's menu and LOG OFF back to a free field, headless on its own save.
  */
-private val PC_MENU_HACKS: List<NativeConfig> by lazy { listOf(NATIVE_ROYAL_SAPPHIRE) }
+private val PC_MENU_HACKS: List<NativeConfig> by lazy { listOf(NATIVE_ROYAL_SAPPHIRE, NATIVE_LIGHT_PLATINUM_B) }
 
 /** The menu's script if it can go in now: empty RAM, or its own copy from the last time. */
 private fun pcMenuScript(pc: PcFns, g: GameCalls): ByteArray? {

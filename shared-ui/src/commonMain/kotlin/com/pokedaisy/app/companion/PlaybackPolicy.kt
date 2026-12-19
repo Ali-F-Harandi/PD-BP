@@ -1,6 +1,7 @@
 package com.pokedaisy.app.companion
 
 import com.pokedaisy.app.companion.data.*
+import com.pokedaisy.app.companion.i18n.tk
 
 /** Shared scene priority and speed choices. Renderer pacing and exceptional modes stay with the host. */
 object PlaybackPolicy {
@@ -21,6 +22,14 @@ object PlaybackPolicy {
 
     /** OFF follows the running rate. SMART's normal-speed menus keep the game's sound. */
     fun muteFastAudio(speed: Float, mode: FfMusicMode): Boolean = mode == FfMusicMode.OFF && speed > 1f
+
+    /** What [speed] leaves of the game's sound (English, for tr), null at 1x and where its own sound plays: a game left at
+     * 1.5x came back with its music alone, and players took the missing battle sounds for a bug (four reports, 1.7.0 / 1.7.1). */
+    fun soundNote(speed: Float, mode: FfMusicMode): String? = when {
+        speed < 1f || muteFastAudio(speed, mode) -> tk("No sound at this speed")
+        speed > 1f && mode == FfMusicMode.STEADY -> tk("Music only, no game sounds")
+        else -> null
+    }
 
     enum class Scene { FIELD, TEXT, BATTLE, MENU, BIKE, SURF }
 

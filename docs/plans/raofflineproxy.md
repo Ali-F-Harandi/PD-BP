@@ -1,6 +1,6 @@
 # RAOfflineProxy: achievements without a connection
 
-Status: built and tried on the Thor (2026-11-29); on for players since then (`FeatureFlags.raProxy` defaults on,
+Status: built and tried on the Thor (2026-11-29); on for players from 1.7.0 (`FeatureFlags.raProxy` defaults on,
 `-Ppokedaisy.raProxy=false` builds without it). Its manual section is achievements.md's "Playing offline with RAOfflineProxy".
 
 ## What it is
@@ -43,13 +43,20 @@ no config file to patch, and rcheevos already lets the host change.
   makes the provider call.
 - Asked once on the Library (`raProxyAsk`, after every other one-time window): when `shouldAsk` (flag on, its app installed, signed in
   to RetroAchievements, its proxy running, no choice yet or the chosen app replaced by another signer). USE IT / NO THANKS; BACK is a no.
-- Search words in `SETTING_KEYWORDS`; the manual's section is in `achievements.md` (it says to install RetroArch too until
-  RAOfflineProxy starts with PokeDaisy alone: drop that line once their release takes phase 3's change). ui-preview: `settings-retroachievements-proxy`, `library-ra-proxy-ask`, `$g-settings-ra-proxy`
+- Search words in `SETTING_KEYWORDS`; the manual's section is in `achievements.md` (it asks for RAOfflineProxy 3.3.0 or newer,
+  the first that starts with PokeDaisy alone: phase 3). ui-preview: `settings-retroachievements-proxy`, `library-ra-proxy-ask`, `$g-settings-ra-proxy`
   (its stand-in, `src/shims/RaOfflineProxy.kt`: on, offline, three waiting).
 - Left for later: the ACHIEVEMENTS tab could say the proxy is in use, and the library's INFO lookups (`lookupGameId`, `progress`) stay
   on the server (asked once, cached by us).
 
-## Phase 3: with the proxy's author
+## Phase 3: with the proxy's author (done)
+
+Done: misantronic/RAOfflineProxy#301 (merged 2026-12-04, released in 3.3.0-alpha1 on 2026-12-06) adds a list of apps that ask for
+the host themselves (`HOST_PULLING_APPS`, PokeDaisy its first), shown as a read-only row in its emulator list and enough to start the
+proxy. Its platforms page lists PokeDaisy from 1.7.0. Tried 2026-12-10 on a clean emulator with PokeDaisy as the only other app: START
+PROXY was on offer and the proxy ran (`status`: running).
+
+What it was:
 
 - RAOfflineProxy only starts with an emulator it knows installed (`EmulatorSupport.canStartProxy`: its list, or Argosy). PokeDaisy
   alone can't start it. It needs a PokeDaisy entry that patches nothing (the marker above is how Dolphin's is told apart), or a way to

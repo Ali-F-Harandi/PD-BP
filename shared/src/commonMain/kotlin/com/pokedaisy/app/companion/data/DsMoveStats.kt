@@ -9,8 +9,9 @@ import okio.Path.Companion.toPath
  * table where the move is one of theirs (moves 1-354 kept their ids and what they do). A Gen 4 / 5 move has no effect name
  * here: a hit is scored on its power alone, and a status move gets no verdict ([MoveAdvisor.unsure]).
  *
- * Retail carts only: Renegade Platinum, the Redux hacks, Boundless Black 2, Origin HeartGold, Heartfelt Gold and Sacred Gold /
- * Storm Silver changed their moves.
+ * The hacks that changed their moves but kept the retail engine's move records (Renegade Platinum, the Redux hacks, Boundless
+ * Black 2, Blaze Black / Volt White, Heartfelt Gold, Sacred Gold / Storm Silver) have theirs read from their own cart as the
+ * game starts ([hackStats]); Origin HeartGold's records are its own shape, so it gets none.
  */
 object DsMoveStats {
     const val PLATINUM = "nds/platinum/moves.bin"
@@ -35,11 +36,16 @@ object DsMoveStats {
 
     /** The running hack's move effects, read from its cart as the game starts ([NdsArt.readHackMoveEffects]); null on retail. */
     @Volatile var hackEffects: ByteArray? = null
+    /** The running hack's accuracy, PP and priority, 4 bytes a move id as [PLATINUM]'s file ([NdsArt.readHackMoves]); null on retail. */
+    @Volatile var hackStats: ByteArray? = null
+
+    /** A hack that keeps the retail engine's move records ([hackStats]); Origin HeartGold's aren't. */
+    private fun ownMoves(): Boolean = !originHeartGold && (renegadePlatinum || black2Redux || boundlessBlack2 || heartfeltGold || hgReloaded || sacredGold || blazeBlack)
     @Volatile private var effects: Pair<String, ByteArray?>? = null
 
     /** The running game's file, or null where there's no advice (not a DS game, a hack). */
     private fun path(): String? = when {
-        renegadePlatinum || black2Redux || boundlessBlack2 || originHeartGold || heartfeltGold || sacredGold -> null
+        renegadePlatinum || black2Redux || boundlessBlack2 || originHeartGold || heartfeltGold || hgReloaded || sacredGold || blazeBlack -> null
         activeGame == GameKind.PLATINUM -> PLATINUM
         activeGame.isHgss -> HEARTGOLD
         activeGame.isBw2 -> BLACK2
@@ -55,12 +61,14 @@ object DsMoveStats {
 
     /** The running game's stats as loaded ([load]); never reads the disk (composition reads these). */
     private fun bytes(): ByteArray? {
+        if (ownMoves()) return hackStats
         val f = file() ?: return null
         return loaded?.takeIf { it.first == f }?.second
     }
 
     /** Reads the running game's files if they aren't loaded yet: IO only (MoveLearning's work calls it first). */
     fun load(): Boolean {
+        if (ownMoves()) return hackStats != null
         val f = file() ?: return false
         if (effects?.first != f || effects?.second == null) effects = f to runCatching { effectsPath(f).toPath().readBytes() }.getOrNull()
         if (loaded?.first == f) return true
@@ -76,7 +84,7 @@ object DsMoveStats {
     fun effect(id: Int): Effect? {
         val b = when {
             originHeartGold -> null
-            renegadePlatinum || black2Redux || boundlessBlack2 || heartfeltGold || sacredGold -> hackEffects
+            renegadePlatinum || black2Redux || boundlessBlack2 || heartfeltGold || hgReloaded || sacredGold || blazeBlack -> hackEffects
             else -> file()?.let { f -> effects?.takeIf { it.first == f }?.second }
         } ?: return null
         if (id <= 0 || id * 4 + 3 >= b.size) return null
@@ -87,8 +95,8 @@ object DsMoveStats {
         return Effect(dsMoveEffect(effect, hits, drain))
     }
 
-    /** Whether the running game can have them (a retail DS cart: no disk read). */
-    fun known(): Boolean = path() != null
+    /** Whether the running game can have them (a retail DS cart, or a hack whose own were read: no disk read). */
+    fun known(): Boolean = path() != null || ownMoves() && hackStats != null
 
     /** [id]'s stats in the running DS game; null where there are none. */
     fun stats(id: Int): MoveStats? {

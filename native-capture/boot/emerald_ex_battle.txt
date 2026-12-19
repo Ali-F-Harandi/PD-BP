@@ -1,0 +1,24 @@
+# Pokemon Emerald Ex v1.0.5: a scripted wild POOCHYENA Lv5. Boots like emerald_ex.txt, then pokes setwildbattle
+# POOCHYENA 5 / dowildbattle / end into free EWRAM (0x0203F000) and calls the game's own ScriptContext_SetupScript
+# (0x081DAEF5); two A presses past "Wild Poochyena appeared!" wait on the action menu (Torchic out).
+wait 300
+press START
+wait 60
+press START
+wait 90
+press START
+wait 90
+press A
+wait 120
+press A
+wait 400
+poke32 0x0203f000 0x050105b6
+poke32 0x0203f004 0x00000000
+poke32 0x0203f008 0xb7000000
+poke32 0x0203f00c 0x00000002
+call 0x081daef5 0x0203f000
+wait 400
+hold A 6
+wait 60
+hold A 6
+wait 150

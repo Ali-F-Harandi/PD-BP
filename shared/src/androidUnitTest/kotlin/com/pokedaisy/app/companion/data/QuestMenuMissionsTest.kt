@@ -50,6 +50,7 @@ class QuestMenuMissionsTest {
         for ((file, cfg) in listOf(
             "Super Mariomon (v1.5.2 Anniversary).gba" to NATIVE_MARIOMON_V1_5_2,
             "Super Mariomon (v1.5.1 Anniversary).gba" to NATIVE_MARIOMON_V1_5_1,
+            "Super Mariomon (v1.4.2).gba" to NATIVE_MARIOMON_V1_4_2,
             "Super Mariomon (v1.3).gba" to NATIVE_MARIOMON_V1_3,
             "Super Mariomon (v1.2.2).gba" to NATIVE_MARIOMON_V1_2_2,
             "Super Mariomon (v1.2.1).gba" to NATIVE_MARIOMON_V1_2_1,
@@ -89,25 +90,29 @@ class QuestMenuMissionsTest {
     }
 
     /** Rhythm's Quest Menu (LAYOUT_FLAG_QUESTS, three lists) on its save, as the game's own menu showed it headless: Main
-     * lists Crimescene, Daily Pokemart Lottery and A Mysterious Man, Raid ten Team up!, all under way. Both builds. */
+     * lists Crimescene, Daily Pokemart Lottery and A Mysterious Man, Raid ten Team up! (twelve in v1.7.1, whose menu says
+     * 0/12, from 86 records), all under way. Every build. */
     @Test fun rhythmQuestMenu() {
-        for ((file, fixture, cfg) in listOf(
-            Triple("Pokemon Rhythm (v1.6.0).gba", "rhythm_v1_6_0", NATIVE_RHYTHM_V1_6_0),
-            Triple("Pokemon Rhythm (v1.4.0).gba", "rhythm", NATIVE_RHYTHM),
+        for ((game, cfg, counts) in listOf(
+            Triple("Pokemon Rhythm (v1.7.1).gba" to "rhythm_v1_7_1", NATIVE_RHYTHM_V1_7_1, 86 to 12),
+            Triple("Pokemon Rhythm (v1.6.0).gba" to "rhythm_v1_6_0", NATIVE_RHYTHM_V1_6_0, 82 to 10),
+            Triple("Pokemon Rhythm (v1.4.0).gba" to "rhythm", NATIVE_RHYTHM, 82 to 10),
         )) {
+            val (file, fixture) = game
+            val (records, raids) = counts
             val r = rom(file) ?: continue
             PokedexSource.reader = r
             activeGame = GameKind.RHYTHM
             val t = cfg.missions!!
             val recs = MissionLogs.records(r, t)
-            assertEquals(file, 82, recs.size)
+            assertEquals(file, records, recs.size)
             assertEquals(file, listOf("Main Quests", "Daily Quests", "Raid Quests"), t.categoryNames.map { text(r, it) })
             val ram = r.withRam(FixtureMemoryReader.load(fixture))
             val log = MissionLogs.read(ram, t, readMissionSave(ram, cfg, t)!!) { it }!!
             val byList = log.missions.groupBy { it.category }.mapValues { (_, ms) -> ms.map { text(r, recs[it.index].name) } }
             assertEquals(file, listOf("Crimescene"), byList[0])
             assertEquals(file, listOf("Pokemart Lottery", "A Mysterious Man"), byList[1])
-            assertEquals(file, List(10) { "Team up!" }, byList[2])
+            assertEquals(file, List(raids) { "Team up!" }, byList[2])
             assertEquals(file, setOf(MissionState.ACTIVE), log.missions.map { it.state }.toSet())
         }
     }

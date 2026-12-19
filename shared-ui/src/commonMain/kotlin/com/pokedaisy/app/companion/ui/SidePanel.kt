@@ -149,6 +149,21 @@ fun foldLayoutRow(
     ) { pick(tk("FOLD LAYOUT"), modes.map(::foldModeLabel), current) { l -> modes.firstOrNull { foldModeLabel(it) == l }?.let(set) } }
 }
 
+/** SETTINGS > COMPANION BUTTON on both screens: a pick-list of [choices] (ON, BOTTOM SCREEN ONLY, OFF). */
+fun companionButtonRow(
+    button: com.pokedaisy.app.companion.CompanionButton,
+    choices: List<com.pokedaisy.app.companion.CompanionButton>,
+    pick: (String, List<String>, String, (String) -> Unit) -> Unit,
+    set: (com.pokedaisy.app.companion.CompanionButton) -> Unit,
+): SettingRow {
+    val current = tk(button.label)
+    return SettingRow(
+        tk("COMPANION BUTTON"), current,
+        labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.COMPANION_TAB),
+        subtitle = "The game screen's buttons that open it",
+    ) { pick(tk("COMPANION BUTTON"), choices.map { tk(it.label) }, current) { l -> choices.firstOrNull { tk(it.label) == l }?.let(set) } }
+}
+
 /** SETTINGS > TABLETOP CONTROLS on both screens: where the touch controls go with the fold across the screen. */
 fun tabletopControlsRow(bottom: Boolean, set: (Boolean) -> Unit) = SettingRow(
     tk("TABLETOP CONTROLS"), if (bottom) tk("BOTTOM SIDES") else tk("ON GAME"),

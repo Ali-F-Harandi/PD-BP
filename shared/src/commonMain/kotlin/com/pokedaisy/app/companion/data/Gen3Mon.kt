@@ -84,6 +84,9 @@ data class PartyMonLayout(
     val eliteRedux: Boolean = false,
     /** Expansion's Mints: +0x12's bits above the language are a nature XORed in. Off where that byte holds other flags. */
     val natureModifier: Boolean = true,
+    /** A changed nature is kept in the EV substruct's last byte, contests' sheen (MON_DATA_SHEEN): the game's GetNature
+     * reads that first and the personality only when it's 0 ([SHEEN_NATURE_PARTY_MON]). */
+    val natureInSheen: Boolean = false,
     /** Shininess kept as bits of its own rather than worked out from the personality ([shinyBelow] then only says the
      * config is marked): the byte and its bits. Elite Redux: +0x17's 0x0C (+0x14's bits 26-27; either drew the shiny
      * colours headless, a new personality alone didn't); R.O.W.E.: +0x29's 0x80 (+0x28's bit 15: the shiny colours and
@@ -98,6 +101,12 @@ data class PartyMonLayout(
 )
 
 val VANILLA_PARTY_MON = PartyMonLayout()
+/**
+ * Odyssey v4.1.1's and Crystal Advance Redux's: vanilla's struct, a changed nature in the sheen byte (both hook GetNature,
+ * 0x08042E9C, with the same routine; called headless on Odyssey with the byte at 0 and at 3). A player's report: the
+ * companion never picked the new nature up.
+ */
+val SHEEN_NATURE_PARTY_MON = VANILLA_PARTY_MON.copy(natureInSheen = true)
 val EXPANSION_LONG_NAME_PARTY_MON = VANILLA_PARTY_MON.copy(packedExpansionNickname = true)
 /** Heart and Soul v2.0.6: vanilla's encrypted box with the expansion's shinyModifier (+0x1E's bit 14). */
 val HNS_PARTY_MON = VANILLA_PARTY_MON.copy(shinyModifier = 0x1F)
@@ -282,6 +291,7 @@ fun decodePartyMon(raw: ByteArray, off: Int, layout: PartyMonLayout = VANILLA_PA
     var exp: Long? = null
     val evs: List<Int>
     val ivWord: Long
+    val sheen: Int
 
     val dec = decryptGen3Substructs(raw, off, layout.monomythKey)
     if (dec != null) {
@@ -292,6 +302,7 @@ fun decodePartyMon(raw: ByteArray, off: Int, layout: PartyMonLayout = VANILLA_PA
         exp = dec.exp
         evs = dec.evs
         ivWord = dec.ivWord
+        sheen = dec.sheen
     } else {
         if (layout.packedExpansionNickname) return null
         val box = off + layout.plainBox
@@ -304,6 +315,7 @@ fun decodePartyMon(raw: ByteArray, off: Int, layout: PartyMonLayout = VANILLA_PA
         // Plaintext boxes keep the substructs in G-A-E-M order: EVs at +0x18, IVs at Misc +4.
         evs = List(6) { raw[box + 0x18 + it].toInt() and 0xFF }
         ivWord = u32(raw, box + 0x28)
+        sheen = raw[box + 0x18 + SHEEN_BYTE].toInt() and 0xFF
         if (layout.plainExp) exp = u32(raw, box + 4)
     }
     if (species == 0) return null
@@ -318,7 +330,7 @@ fun decodePartyMon(raw: ByteArray, off: Int, layout: PartyMonLayout = VANILLA_PA
         pp = pp,
         exp = exp,
         personality = u32(raw, off),
-        stats = if (layout.hasStats) monStats(raw, off, layout, evs, ivWord) else null,
+        stats = if (layout.hasStats) monStats(raw, off, layout, evs, ivWord, sheen) else null,
         heldItem = heldItem,
         nickname = gen3Nickname(raw, off, layout, dec?.nicknameTail),
         pokerus = dec?.pokerus ?: 0,
@@ -374,7 +386,7 @@ fun decodeBoxMon(
     val rate = growthRate(species)?.takeIf { it in expTables.indices } ?: gen3GrowthRates.getOrNull(species)?.toInt()
     val level = boxMonLevel(expTables, rate, exp)
     val ivs = List(6) { ((dec.ivWord shr (5 * it)) and 0x1F).toInt() }
-    val nature = (u32(raw, off) % 25).toInt()
+    val nature = sheenNature(layout, dec.sheen) ?: (u32(raw, off) % 25).toInt()
     // An egg's own stats at the level it hatches at (5 in Gen 3), so its STATS page can show what it will become.
     val stats = baseStats(species)?.takeIf { it.size >= 6 }?.let { stats(species, it, ivs, dec.evs, nature, if (egg) 5 else level) }
     val monStats = when {
@@ -425,6 +437,7 @@ private fun plainBoxSubstructs(raw: ByteArray, off: Int, layout: PartyMonLayout,
         evs = List(6) { raw[box + 0x18 + it].toInt() and 0xFF },
         ivWord = u32(raw, box + ivs),
         heldItem = u16(raw, box + 2) and layout.plainItemMask,
+        sheen = raw[box + 0x18 + SHEEN_BYTE].toInt() and 0xFF,
     )
 }
 
@@ -501,16 +514,23 @@ internal fun gen3Nickname(raw: ByteArray, off: Int, layout: PartyMonLayout, nick
     return s.trim().takeIf { it.isNotEmpty() && Gen3Text.UNKNOWN !in it }
 }
 
+/** The sheen byte's place in the EV substruct. */
+private const val SHEEN_BYTE = 11
+
+/** A nature the player changed, where the game keeps it in the sheen byte ([PartyMonLayout.natureInSheen]); null = as born. */
+private fun sheenNature(layout: PartyMonLayout, sheen: Int): Int? = sheen.takeIf { layout.natureInSheen && it in 1..24 }
+
 /**
  * IVs (5 bits each, HP first), EVs and nature - checked against every fixture
  * by recomputing its stats from the ROM's base stats. Not for SoulGold's
  * shorter struct: its stats didn't add up from these offsets.
  */
-private fun monStats(raw: ByteArray, off: Int, layout: PartyMonLayout, evs: List<Int>, ivWord: Long): MonStats {
+private fun monStats(raw: ByteArray, off: Int, layout: PartyMonLayout, evs: List<Int>, ivWord: Long, sheen: Int): MonStats {
     val pidNature = (u32(raw, off) % 25).toInt()
     // pokeemerald-expansion's Mints: hiddenNatureModifier sits above the 3
     // language bits at +0x12 (0 in every other game) and is XORed in.
-    val nature = if (layout.monomythKey) MONOMYTH_NATURE_BASE + monomythNature(u32(raw, off))
+    val nature = sheenNature(layout, sheen)
+        ?: if (layout.monomythKey) MONOMYTH_NATURE_BASE + monomythNature(u32(raw, off))
         else if (!layout.natureModifier) pidNature
         else (pidNature xor ((raw[off + 0x12].toInt() and 0xFF) ushr 3)).takeIf { it < 25 } ?: pidNature
     return MonStats(
@@ -527,51 +547,51 @@ private class Gen3Substructs(
     val evs: List<Int>, val ivWord: Long, val heldItem: Int, val nicknameTail: Int = 0xFFFF,
     /** Misc's first byte: Pokérus' strain (high nibble) and days left (low). */
     val pokerus: Int = 0,
+    /** The EV substruct's last byte ([sheenNature]). */
+    val sheen: Int = 0,
 )
 
 private fun decryptGen3Substructs(raw: ByteArray, off: Int, monomyth: Boolean = false): Gen3Substructs? {
+    val storedChecksum = u16(raw, off + 28)
+    if (storedChecksum == 0) return null
     val personality = u32(raw, off + 0)
     val otId = u32(raw, off + 4)
-    val storedChecksum = u16(raw, off + 28)
-    val key = if (monomyth) monomythKey(personality, otId) else personality xor otId
-
-    val block = ByteArray(48)
-    var sum = 0
-    for (i in 0 until 12) {
-        val w = (u32(raw, off + 0x20 + i * 4) xor key) and 0xFFFFFFFFL
-        block[i * 4] = (w and 0xFF).toByte()
-        block[i * 4 + 1] = ((w shr 8) and 0xFF).toByte()
-        block[i * 4 + 2] = ((w shr 16) and 0xFF).toByte()
-        block[i * 4 + 3] = ((w shr 24) and 0xFF).toByte()
-        sum = (sum + (w.toInt() and 0xFFFF) + ((w ushr 16).toInt() and 0xFFFF)) and 0xFFFF
-    }
-    if (sum != storedChecksum || storedChecksum == 0) return null
-
+    val key = (if (monomyth) monomythKey(personality, otId) else personality xor otId).toInt()
     val order = gen3SubstructOrder[(personality % 24).toInt()]
-    var growthOff = 0
-    var attacksOff = 0
-    var evsOff = 0
-    var miscOff = 0
+
+    var sum = 0
+    var g0 = 0; var g1 = 0; var g2 = 0
+    var a0 = 0; var a1 = 0; var a2 = 0
+    var e0 = 0; var e1 = 0; var e2 = 0
+    var m0 = 0; var m1 = 0
     for (slot in 0 until 4) {
+        val base = off + 0x20 + slot * 12
+        val w0 = s32le(raw, base) xor key
+        val w1 = s32le(raw, base + 4) xor key
+        val w2 = s32le(raw, base + 8) xor key
+        sum = (sum + (w0 and 0xFFFF) + (w0 ushr 16) +
+            (w1 and 0xFFFF) + (w1 ushr 16) +
+            (w2 and 0xFFFF) + (w2 ushr 16)) and 0xFFFF
         when (order[slot]) {
-            0 -> growthOff = slot * 12
-            1 -> attacksOff = slot * 12
-            2 -> evsOff = slot * 12
-            3 -> miscOff = slot * 12
+            0 -> { g0 = w0; g1 = w1; g2 = w2 }
+            1 -> { a0 = w0; a1 = w1; a2 = w2 }
+            2 -> { e0 = w0; e1 = w1; e2 = w2 }
+            3 -> { m0 = w0; m1 = w1 }
         }
     }
+    if (sum != storedChecksum) return null
+
     // Growth: species u16, held item u16, experience u32.
-    val species = u16(block, growthOff)
-    val heldItem = u16(block, growthOff + 2)
-    val exp = u32(block, growthOff + 4)
-    val nicknameTail = ((exp ushr 21).toInt() and 0xFF) or
-        (((u16(block, growthOff + 10) ushr 6) and 0xFF) shl 8)
-    val moves = IntArray(NUM_MOVES) { u16(block, attacksOff + it * 2) }
-    val pp = IntArray(NUM_MOVES) { block[attacksOff + 8 + it].toInt() and 0xFF }
+    val species = g0 and 0xFFFF
+    val heldItem = g0 ushr 16
+    val exp = g1.toLong() and 0xFFFFFFFFL
+    val nicknameTail = ((g1 ushr 21) and 0xFF) or (((g2 ushr 22) and 0xFF) shl 8)
+    val moves = intArrayOf(a0 and 0xFFFF, a0 ushr 16, a1 and 0xFFFF, a1 ushr 16)
+    val pp = intArrayOf(a2 and 0xFF, (a2 ushr 8) and 0xFF, (a2 ushr 16) and 0xFF, a2 ushr 24)
     // EVs: HP, ATK, DEF, SPEED, SP.ATK, SP.DEF bytes. Misc: pokerus, met location, origin, then the IV word.
-    val evs = List(6) { block[evsOff + it].toInt() and 0xFF }
-    val ivWord = u32(block, miscOff + 4)
-    return Gen3Substructs(species, exp, moves, pp, evs, ivWord, heldItem, nicknameTail, block[miscOff].toInt() and 0xFF)
+    val evs = listOf(e0 and 0xFF, (e0 ushr 8) and 0xFF, (e0 ushr 16) and 0xFF, e0 ushr 24, e1 and 0xFF, (e1 ushr 8) and 0xFF)
+    val ivWord = m1.toLong() and 0xFFFFFFFFL
+    return Gen3Substructs(species, exp, moves, pp, evs, ivWord, heldItem, nicknameTail, m0 and 0xFF, sheen = e2 ushr 24)
 }
 
 /**
@@ -630,6 +650,13 @@ val EXPANSION_BATTLE_MON = BattleMonLayout(
     // After the nickname, ppBonuses, OT name and experience (+0x48), as Team Rocket Edition's dump shows.
     personality = 0x4C, otId = 0x58,
 )
+
+/**
+ * Celia's Stupid Romhack's: expansion's size and order, but the stat stages a byte later (+0x19) and a u8 ability after
+ * them (+0x21): its wild battle's dump (both battlers' moves, PP, HP, level, personality and otId read against the party
+ * structs, the abilities and types against its base stats; a player's report, 2026-12-14).
+ */
+val CELIA_BATTLE_MON = EXPANSION_BATTLE_MON.copy(statStages = 0x19, ability = 0x21, abilityU16 = false)
 
 /**
  * Too Many Types 2's: expansion's, but types[4] at +0x22: the species' three (+0x22..+0x24, gSpeciesInfo.types[3]

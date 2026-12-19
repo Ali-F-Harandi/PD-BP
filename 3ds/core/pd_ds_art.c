@@ -1,5 +1,6 @@
 #include "pd_ds_art.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "pd_ds_art_tables.h"
@@ -187,4 +188,266 @@ int pd_ds_level_from_exp(struct pd_ds_art* a, int species, uint32_t exp) {
     int level = 1;
     while (level < 100 && exp >= pd_experience_tables[g][level + 1]) level++;
     return level;
+}
+
+// --- pd_ds_cart.h ---
+
+#include "pd_ds_cart.h"
+
+#include "pd_ds_items_gen.h"
+
+struct pd_ds_cart {
+    struct pd_ds_art art;
+    struct pd_narc itemData; // HeartGold's /a/0/1/7, Gen 5's /a/0/2/4: opened on the first pocket asked
+    int itemDataState;       // 0 not tried, 1 open, -1 not there
+    struct pd_narc zukan;    // Gen 4's regional numbers (member 0)
+    int zukanState;
+    struct pd_narc learnsets, evolutions, moves; // MOVES' rules: opened on the first ask
+    int movesState;
+    struct pd_msg abilities; // the ability names' bank, read on the first ask
+    bool abilitiesLoaded;
+};
+
+struct pd_ds_cart* pd_ds_cart_open(pd_nds_read_fn read, void* ctx, const char* code4) {
+    enum pd_ds_game game = pd_ds_game_from_code(code4);
+    if (game == PD_DS_NONE || !pd_ds_code_readable(code4)) return NULL;
+    struct pd_ds_cart* c = calloc(1, sizeof *c);
+    if (!c) return NULL;
+    if (!pd_ds_art_open(&c->art, read, ctx, game)) {
+        free(c);
+        return NULL;
+    }
+    return c;
+}
+
+void pd_ds_cart_close(struct pd_ds_cart* c) {
+    if (!c) return;
+    pd_ds_art_close(&c->art);
+    pd_msg_free(&c->abilities);
+    free(c);
+}
+
+const char* pd_ds_cart_species(struct pd_ds_cart* c, int species) { return c ? pd_ds_species_name(&c->art, species) : ""; }
+const char* pd_ds_cart_move(struct pd_ds_cart* c, int move) { return c ? pd_ds_move_name(&c->art, move) : ""; }
+const char* pd_ds_cart_item(struct pd_ds_cart* c, int item) { return c ? pd_ds_item_name(&c->art, item) : ""; }
+bool pd_ds_cart_icon(struct pd_ds_cart* c, int species, bool egg, uint32_t* out) { return c && pd_ds_icon(&c->art, species, egg, out); }
+
+bool pd_ds_cart_base(struct pd_ds_cart* c, int species, uint8_t base[6], int* growth) {
+    if (!c) return false;
+    struct pd_ds_art* a = &c->art;
+    int g = pd_ds_growth(a, species);
+    uint32_t off, len;
+    if (g < 0 || !pd_narc_member(&a->personal, (uint32_t) species, &off, &len) || len < 6 || a->nds.read(a->nds.ctx, off, base, 6) != 6)
+        return false;
+    *growth = g;
+    return true;
+}
+
+int pd_ds_cart_gender_ratio(struct pd_ds_cart* c, int species) {
+    if (!c) return -1;
+    struct pd_ds_art* a = &c->art;
+    uint32_t off, len;
+    uint8_t r;
+    if (!a->personalOk || species < 1 || species > (a->gen5 ? 649 : 493) || !pd_narc_member(&a->personal, (uint32_t) species, &off, &len) ||
+        len < 0x14 || a->nds.read(a->nds.ctx, off + (a->gen5 ? 0x12 : 0x10), &r, 1) != 1)
+        return -1;
+    return r;
+}
+
+int pd_ds_cart_regional(struct pd_ds_cart* c, int species) {
+    if (!c || species < 1) return -2;
+    struct pd_ds_art* a = &c->art;
+    uint32_t off, len;
+    uint8_t b[2];
+    if (a->gen5) {
+        // NdsArt.readGen5SaveTables: the personal archive's member 668 (Black / White) or 709 (the sequels), 999 = not in it.
+        const uint32_t member = a->game == PD_DS_BLACK2 || a->game == PD_DS_WHITE2 ? 709 : 668;
+        if (!a->personalOk || !pd_narc_member(&a->personal, member, &off, &len)) return -2;
+        if ((uint32_t) species * 2 + 2 > len || a->nds.read(a->nds.ctx, off + (uint32_t) species * 2, b, 2) != 2) return -1;
+        int v = b[0] | b[1] << 8;
+        return v == 999 ? -1 : v;
+    }
+    if (!c->zukanState) {
+        const char* path = a->game == PD_DS_PLATINUM ? "/poketool/pl_pokezukan.narc"
+                         : a->game == PD_DS_DIAMOND || a->game == PD_DS_PEARL ? "/poketool/pokezukan.narc" : "/a/1/3/8";
+        c->zukanState = pd_narc_open(&c->zukan, &a->nds, path) ? 1 : -1;
+    }
+    if (c->zukanState < 0 || !pd_narc_member(&c->zukan, 0, &off, &len)) return -2;
+    if ((uint32_t) species * 2 + 2 > len || a->nds.read(a->nds.ctx, off + (uint32_t) species * 2, b, 2) != 2) return -1;
+    int v = b[0] | b[1] << 8;
+    return v ? v : -1;
+}
+
+// The level-up, evolution and move archives (NdsArt.readSaveTables / readGen5SaveTables' files).
+static bool moves_open(struct pd_ds_cart* c) {
+    struct pd_ds_art* a = &c->art;
+    if (!c->movesState) {
+        const char *learn, *evo, *waza;
+        if (a->gen5) learn = "/a/0/1/8", evo = "/a/0/1/9", waza = "/a/0/2/1";
+        else if (a->game == PD_DS_HEARTGOLD || a->game == PD_DS_SOULSILVER) learn = "/a/0/3/3", evo = "/a/0/3/4", waza = "/a/0/1/1";
+        else {
+            learn = "/poketool/personal/wotbl.narc", evo = "/poketool/personal/evo.narc";
+            waza = a->game == PD_DS_PLATINUM ? "/poketool/waza/pl_waza_tbl.narc" : "/poketool/waza/waza_tbl.narc";
+        }
+        c->movesState = pd_narc_open(&c->learnsets, &a->nds, learn) && pd_narc_open(&c->evolutions, &a->nds, evo) &&
+                                pd_narc_open(&c->moves, &a->nds, waza)
+                            ? 1
+                            : -1;
+    }
+    return c->movesState > 0;
+}
+
+bool pd_ds_cart_abilities(struct pd_ds_cart* c, int species, int out[2]) {
+    out[0] = out[1] = 0;
+    if (!c || !c->art.personalOk || species < 1 || species > (c->art.gen5 ? 649 : 493)) return false;
+    uint32_t off, len;
+    uint8_t b[2];
+    const uint32_t at = c->art.gen5 ? 0x18 : 0x16;
+    if (!pd_narc_member(&c->art.personal, (uint32_t) species, &off, &len) || len < at + 2 || c->art.nds.read(c->art.nds.ctx, off + at, b, 2) != 2)
+        return false;
+    out[0] = b[0];
+    out[1] = b[1] == b[0] ? 0 : b[1];
+    return out[0] != 0;
+}
+
+const char* pd_ds_cart_ability(struct pd_ds_cart* c, int ability) {
+    if (!c || ability <= 0) return "";
+    if (!c->abilitiesLoaded) {
+        c->abilitiesLoaded = true;
+        // NdsArt.readSaveTables / readGen5SaveTables' banks.
+        struct pd_ds_art* a = &c->art;
+        const char lang = (char) a->nds.header[0x0F];
+        bool bw2 = a->game == PD_DS_BLACK2 || a->game == PD_DS_WHITE2;
+        int bank = a->gen5 ? (bw2 ? 374 : 182)
+                   : a->game == PD_DS_PLATINUM ? 610
+                   : a->game == PD_DS_DIAMOND || a->game == PD_DS_PEARL ? 552
+                   : lang == 'K' ? 715 : lang == 'J' ? 711 : 720;
+        (a->gen5 ? pd_msg_load5 : pd_msg_load)(&c->abilities, &a->msg, (uint32_t) bank);
+    }
+    return pd_msg_line(&c->abilities, (uint32_t) ability);
+}
+
+int pd_ds_cart_move_pp(struct pd_ds_cart* c, int move) {
+    if (!c || move <= 0 || !moves_open(c)) return 0;
+    uint32_t off, len;
+    uint8_t pp;
+    const uint32_t at = c->art.gen5 ? 5 : 6; // Gen 5's move record keeps its PP a byte earlier
+    if (!pd_narc_member(&c->moves, (uint32_t) move, &off, &len) || len <= at || c->art.nds.read(c->art.nds.ctx, off + at, &pp, 1) != 1)
+        return 0;
+    return pp;
+}
+
+static void add_move(uint16_t* out, int* n, int max, int move) {
+    if (move <= 0) return;
+    for (int i = 0; i < *n; i++)
+        if (out[i] == move) return;
+    if (*n < max) out[(*n)++] = (uint16_t) move;
+}
+
+// Gen4GameData.learnable / Gen5GameData.learnable: its level-up moves to [level] and its machines, then the same for what
+// it evolved from (up to four steps back); every move with PP but STRUGGLE for SMEARGLE.
+int pd_ds_cart_learnable(struct pd_ds_cart* c, int species, int level, uint16_t* out, int max) {
+    if (!c || !moves_open(c) || !c->art.personalOk) return 0;
+    struct pd_ds_art* a = &c->art;
+    const int last = a->gen5 ? 649 : 493;
+    int n = 0;
+    if (species == 235) {
+        for (uint32_t m = 1; m < c->moves.count && n < max; m++)
+            if (m != 165 && pd_ds_cart_move_pp(c, (int) m) > 0) out[n++] = (uint16_t) m;
+        return n;
+    }
+    const uint16_t* machines = a->gen5 ? pd_ds_tm_moves_black
+                               : a->game == PD_DS_HEARTGOLD || a->game == PD_DS_SOULSILVER ? pd_ds_tm_moves_hgss
+                                                                                            : pd_ds_tm_moves_platinum;
+    const int machineCount = a->gen5 ? 101 : 100, bitsAt = a->gen5 ? 0x28 : 0x1C;
+    int s = species;
+    for (int guard = 0; s >= 1 && s <= last && guard < 4; guard++) {
+        uint32_t off, len;
+        uint8_t buf[512];
+        if (pd_narc_member(&c->learnsets, (uint32_t) s, &off, &len)) {
+            if (len > sizeof buf) len = sizeof buf;
+            if (a->nds.read(a->nds.ctx, off, buf, len) == len) {
+                if (a->gen5) { // (move, level) u16 pairs to 0xFFFF
+                    for (uint32_t i = 0; i + 4 <= len; i += 4) {
+                        int m = buf[i] | buf[i + 1] << 8, lv = buf[i + 2] | buf[i + 3] << 8;
+                        if (m == 0xFFFF) break;
+                        if (lv <= level) add_move(out, &n, max, m);
+                    }
+                } else { // level << 9 | move to 0xFFFF
+                    for (uint32_t i = 0; i + 2 <= len; i += 2) {
+                        int w = buf[i] | buf[i + 1] << 8;
+                        if (w == 0xFFFF) break;
+                        if ((w >> 9) <= level) add_move(out, &n, max, w & 0x1FF);
+                    }
+                }
+            }
+        }
+        uint8_t bits[13];
+        if (pd_narc_member(&a->personal, (uint32_t) s, &off, &len) && len >= (uint32_t) bitsAt + 13 &&
+            a->nds.read(a->nds.ctx, off + (uint32_t) bitsAt, bits, 13) == 13)
+            for (int bit = 0; bit < machineCount; bit++)
+                if (bits[bit / 8] >> (bit % 8) & 1) add_move(out, &n, max, machines[bit]);
+        // What it evolved from: the first species whose evolution names it (seven (method, param, target) u16 triples).
+        int pre = 0;
+        for (int from = 1; from <= last && !pre; from++) {
+            uint8_t e[42];
+            if (!pd_narc_member(&c->evolutions, (uint32_t) from, &off, &len)) continue;
+            uint32_t want = len < sizeof e ? len : sizeof e;
+            if (a->nds.read(a->nds.ctx, off, e, want) != want) continue;
+            for (uint32_t i = 0; i + 6 <= want; i += 6)
+                if ((e[i] | e[i + 1] << 8) != 0 && (e[i + 4] | e[i + 5] << 8) == s) {
+                    pre = from;
+                    break;
+                }
+        }
+        s = pre;
+    }
+    return n;
+}
+
+int pd_ds_cart_trade_evolution(struct pd_ds_cart* c, int species, int heldItem, int partner, bool* itemUsed) {
+    *itemUsed = false;
+    if (!c || heldItem == 229 || !moves_open(c)) return 0; // an Everstone stops it
+    uint32_t off, len;
+    uint8_t e[42];
+    if (!pd_narc_member(&c->evolutions, (uint32_t) species, &off, &len)) return 0;
+    uint32_t want = len < sizeof e ? len : sizeof e;
+    if (c->art.nds.read(c->art.nds.ctx, off, e, want) != want) return 0;
+    for (uint32_t i = 0; i + 6 <= want; i += 6) {
+        int method = e[i] | e[i + 1] << 8, param = e[i + 2] | e[i + 3] << 8, target = e[i + 4] | e[i + 5] << 8;
+        if (method == 5) return target;
+        if (method == 6 && param == heldItem) {
+            *itemUsed = true;
+            return target;
+        }
+        if (c->art.gen5 && method == 7 && partner > 0 && param == partner) return target; // traded for that species
+    }
+    return 0;
+}
+
+int pd_ds_cart_hidden_ability(struct pd_ds_cart* c, int species) {
+    uint32_t off, len;
+    uint8_t b;
+    if (!c || !c->art.gen5 || !c->art.personalOk || !pd_narc_member(&c->art.personal, (uint32_t) species, &off, &len) || len < 0x1B ||
+        c->art.nds.read(c->art.nds.ctx, off + 0x1A, &b, 1) != 1)
+        return 0;
+    return b;
+}
+
+int pd_ds_cart_item_pocket(struct pd_ds_cart* c, int item) {
+    if (!c || item <= 0) return -1;
+    struct pd_ds_art* a = &c->art;
+    if (a->game == PD_DS_PLATINUM || a->game == PD_DS_DIAMOND || a->game == PD_DS_PEARL) {
+        // Platinum's table; Diamond / Pearl have its items but the GRISEOUS ORB (112) and the three past 464 (NdsArt).
+        if (item >= PD_DS_PLATINUM_ITEMS || (a->game != PD_DS_PLATINUM && (item == 112 || item >= 465))) return -1;
+        return pd_ds_platinum_item_pocket[item];
+    }
+    if (!a->gen5 && item >= PD_DS_HGSS_ITEMS) return -1;
+    if (!c->itemDataState) c->itemDataState = pd_narc_open(&c->itemData, &a->nds, a->gen5 ? "/a/0/2/4" : "/a/0/1/7") ? 1 : -1;
+    if (c->itemDataState < 0) return -1;
+    uint32_t off, len;
+    uint8_t b[2];
+    const uint32_t member = a->gen5 ? (uint32_t) item : pd_ds_hgss_item_record[item];
+    if (!pd_narc_member(&c->itemData, member, &off, &len) || len < 10 || a->nds.read(a->nds.ctx, off + 8, b, 2) != 2) return -1;
+    return ((b[0] | b[1] << 8) >> 7) & 0xF;
 }

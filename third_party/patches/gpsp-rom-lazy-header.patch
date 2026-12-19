@@ -1,0 +1,13 @@
+--- a/gba_memory.c
++++ b/gba_memory.c
+@@ -3453,6 +3453,10 @@
+    {
+       u32 scan_size = gamepak_size < (1024*1024) ? gamepak_size : (1024*1024);
+       detect_backup_subcircuit(gamepak_buffers[0], scan_size);
++      /* That may have gone over the whole file, the header's page dropped for a
++       * later one. */
++      if (gpsp_rom_lazy)
++         gpsp_rom_touch(gamepak_buffers[0], 0xC0);
+    }
+ 
+    bool is_128k_flash = (backup_type_reset == BACKUP_FLASH && flash_bank_cnt == FLASH_SIZE_128KB);

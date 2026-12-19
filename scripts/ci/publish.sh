@@ -27,7 +27,7 @@ fi
 
 node scripts/release-files.mjs "$tag" --upload
 npm test
-npm run build
+../scripts/ci/build_site.sh # a beta: the public release's games, with the beta's tagged BETA
 npx --yes firebase-tools@15.31.0 deploy --only hosting,functions:downloads --project pokedaisy --non-interactive
 
 if [ -f "$HOME/.config/pokedaisy/cloudflare.env" ]; then

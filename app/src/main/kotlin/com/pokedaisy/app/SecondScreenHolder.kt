@@ -19,14 +19,17 @@ import java.lang.ref.WeakReference
 /**
  * An empty app window on the second screen, under the companion's Presentation, for AYANEO's handhelds: their bottom
  * screen's launcher keeps a full-screen panel over everything until an app opens there, and a Presentation doesn't
- * count as one (GitHub discussion #249). It takes no keys or touches, so the game keeps its buttons.
+ * count as one (GitHub discussion #249). It takes no touches, and hands every key on to the game.
  */
 class SecondScreenHolder : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Covering an app it has to be able to take focus, on its own screen: Android gives the say over a screen's bars to the
-        // window focused there, and one that can't be left it with the app below. Touches still go to the companion above.
-        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or if (coverBars) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        // It has to be able to take focus, on its own screen. Covering an app: Android gives the say over a screen's bars to
+        // the window focused there, and one that can't be left it with the app below. And a touch on the companion makes this
+        // screen the one keys go to: with no window here that could take them (this one couldn't on AYANEO's until 1.7.2), the
+        // next button had nowhere to go and Android said "PokeDaisy isn't responding" five seconds later. Touches still go to
+        // the companion above, keys on to the game ([dispatchKeyEvent]).
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         held = WeakReference(this)
         if (coverBars) {
             WindowCompat.setDecorFitsSystemWindows(window, false)

@@ -673,6 +673,19 @@ metatileMask = 0x3FF
 hiddenFlagBase = 1000
 hiddenIdWide = false
 
+[rom.3b916362]
+name = "Pokemon Azoth (Beta 32) (English).gba"
+mapGroups = 0x08B3B100
+mapGroupSizes = [5, 127, 60, 116, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 5, 10, 17, 9, 10, 8, 8, 23, 51, 11, 42, 19, 21, 61, 82, 16, 7]
+primaryTiles = 640
+primaryMetatiles = 640
+primaryPalettes = 7
+floorNumOff = 26
+metatileSize = 16
+metatileMask = 0x3FF
+hiddenFlagBase = 1000
+hiddenIdWide = false
+
 [rom.7cb1873b]
 name = "Pokemon Azoth (Beta 33) (English).gba"
 mapGroups = 0x08B3B100
@@ -792,6 +805,20 @@ itemBallScript = 0x082A9116
 hiddenFlagBase = 500
 hiddenIdWide = true
 
+[rom.ea993389]
+name = "Pokemon Elite Redux (2.65.5.2b).gba"
+mapGroups = 0x0920BB94
+mapGroupSizes = [60, 5, 5, 6, 7, 8, 9, 7, 7, 14, 9, 17, 11, 24, 14, 15, 16, 2, 3, 2, 3, 1, 1, 1, 128, 14, 61, 93, 2, 1, 13, 1, 1, 3, 1]
+primaryTiles = 512
+primaryMetatiles = 2048
+primaryPalettes = 6
+floorNumOff = -1
+metatileSize = 16
+metatileMask = 0xFFF
+itemBallScript = 0x082AAC1E
+hiddenFlagBase = 500
+hiddenIdWide = true
+
 [rom.d6ebe711]
 name = "Pokemon Elysium (v2.5.0) (Part A).gba"
 mapGroups = 0x083526A8
@@ -817,6 +844,19 @@ metatileSize = 16
 metatileMask = 0x3FF
 hiddenFlagBase = 1000
 hiddenIdWide = false
+
+[rom.da6a9af6]
+name = "Pokemon Emerald Ex (v1.0.5).gba"
+mapGroups = 0x08DC71E4
+mapGroupSizes = [63, 6, 10, 10, 13, 13, 15, 10, 12, 18, 11, 29, 12, 30, 18, 15, 16, 10, 2, 4, 2, 2, 4, 1, 1, 1, 4, 122, 61, 91, 2, 1, 13, 8, 4, 3, 1]
+primaryTiles = 512
+primaryMetatiles = 512
+primaryPalettes = 6
+floorNumOff = -1
+metatileSize = 16
+metatileMask = 0x3FF
+hiddenFlagBase = 500
+hiddenIdWide = true
 
 [rom.9c31cc4b]
 name = "Pokemon Emerald Imperium (v1.3.1).gba"
@@ -882,6 +922,19 @@ metatileMask = 0x3FF
 [rom.d14f12a3]
 name = "Pokemon Emerald Rogue (v2.2.1-EX).gba"
 mapGroups = 0x0928BF04
+mapGroupSizes = [9, 11, 14, 11, 5, 9, 39, 37, 28]
+primaryTiles = 512
+primaryMetatiles = 512
+primaryPalettes = 6
+floorNumOff = -1
+metatileSize = 16
+metatileMask = 0x3FF
+hiddenFlagBase = 500
+hiddenIdWide = true
+
+[rom.a0e71923]
+name = "Pokemon Emerald Rogue (v2.2.1-Vanilla).gba"
+mapGroups = 0x08B59614
 mapGroupSizes = [9, 11, 14, 11, 5, 9, 39, 37, 28]
 primaryTiles = 512
 primaryMetatiles = 512
@@ -1019,6 +1072,34 @@ altPalettes = 7
 [rom.122351e1]
 name = "Pokemon Generation 3 Evolved (v1.0.26).gba"
 mapGroups = 0x090C5E10
+mapGroupSizes = [62, 5, 4, 5, 6, 7, 8, 6, 6, 13, 7, 17, 9, 22, 10, 12, 23, 2, 2, 2, 3, 1, 1, 1, 123, 98, 85, 2, 1, 13, 1, 1, 3, 1, 0, 128, 70, 62, 4, 5, 7, 9, 5, 7, 19, 9, 7, 1, 9, 4, 1, 2, 1, 1, 1, 1, 2, 3, 2, 3, 2, 1, 1, 4, 4, 4, 7, 7, 4, 4, 1, 1, 1, 2, 1, 11]
+primaryTiles = 512
+primaryMetatiles = 512
+primaryPalettes = 6
+floorNumOff = -1
+metatileSize = 16
+metatileMask = 0x3FF
+altTiles = 640
+altMetatiles = 640
+altPalettes = 7
+
+[rom.dac1c464]
+name = "Pokemon Generation 3 Evolved (v1.1.6).gba"
+mapGroups = 0x0908014C
+mapGroupSizes = [62, 5, 4, 5, 6, 7, 8, 6, 6, 13, 7, 17, 9, 22, 10, 12, 23, 2, 2, 2, 3, 1, 1, 1, 123, 98, 85, 2, 1, 13, 1, 1, 3, 1, 0, 128, 70, 62, 4, 5, 7, 9, 5, 7, 19, 9, 7, 1, 9, 4, 1, 2, 1, 1, 1, 1, 2, 3, 2, 3, 2, 1, 1, 4, 4, 4, 7, 7, 4, 4, 1, 1, 1, 2, 1, 11]
+primaryTiles = 512
+primaryMetatiles = 512
+primaryPalettes = 6
+floorNumOff = -1
+metatileSize = 16
+metatileMask = 0x3FF
+altTiles = 640
+altMetatiles = 640
+altPalettes = 7
+
+[rom.2afcfb87]
+name = "Pokemon Generation 3 Evolved (v1.1.7).gba"
+mapGroups = 0x09080474
 mapGroupSizes = [62, 5, 4, 5, 6, 7, 8, 6, 6, 13, 7, 17, 9, 22, 10, 12, 23, 2, 2, 2, 3, 1, 1, 1, 123, 98, 85, 2, 1, 13, 1, 1, 3, 1, 0, 128, 70, 62, 4, 5, 7, 9, 5, 7, 19, 9, 7, 1, 9, 4, 1, 2, 1, 1, 1, 1, 2, 3, 2, 3, 2, 1, 1, 4, 4, 4, 7, 7, 4, 4, 1, 1, 1, 2, 1, 11]
 primaryTiles = 512
 primaryMetatiles = 512
@@ -1194,6 +1275,17 @@ metatileMask = 0x3FF
 hiddenFlagBase = 1000
 hiddenIdWide = false
 
+[rom.4499ae2f]
+name = "Pokemon Light Platinum (Light Platinum+) (2026-07-25).gba"
+mapGroups = 0x08308588
+mapGroupSizes = [54, 5, 5, 6, 7, 7, 8, 7, 7, 13, 8, 17, 10, 24, 13, 13, 14, 2, 2, 2, 3, 1, 1, 1, 86, 44, 12, 2, 1, 13, 1, 1, 3, 3]
+primaryTiles = 512
+primaryMetatiles = 512
+primaryPalettes = 6
+floorNumOff = -1
+metatileSize = 16
+metatileMask = 0x3FF
+
 [rom.6f3d0145]
 name = "Pokemon Light Platinum (Light Platinum+).gba"
 mapGroups = 0x08308588
@@ -1338,6 +1430,20 @@ altTiles = 640
 altMetatiles = 640
 altPalettes = 7
 
+[rom.e666d66a]
+name = "Pokemon Platinum Emerald (v0.54.8).gba"
+mapGroups = 0x09916A58
+mapGroupSizes = [57, 5, 5, 6, 7, 8, 9, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 89, 2, 1, 13, 1, 1, 3, 1024]
+primaryTiles = 512
+primaryMetatiles = 512
+primaryPalettes = 6
+floorNumOff = -1
+metatileSize = 16
+metatileMask = 0x3FF
+altTiles = 640
+altMetatiles = 640
+altPalettes = 7
+
 [rom.0ba1cd46]
 name = "Pokemon Quetzal (Alpha 0.8.4) (English).gba"
 mapGroups = 0x0861310C
@@ -1414,6 +1520,19 @@ hiddenIdWide = false
 name = "Pokemon Rhythm (v1.6.0).gba"
 mapGroups = 0x083526A8
 mapGroupSizes = [123, 127, 60, 127, 13, 6, 8, 10, 6, 8, 20, 12, 8, 2, 15, 4, 2, 2, 2, 1, 2, 2, 2, 3, 2, 3, 2, 1, 6, 1, 1, 7, 5, 5, 8, 9, 5, 5, 1, 1, 1, 2, 1]
+primaryTiles = 640
+primaryMetatiles = 640
+primaryPalettes = 7
+floorNumOff = 26
+metatileSize = 16
+metatileMask = 0x3FF
+hiddenFlagBase = 1000
+hiddenIdWide = false
+
+[rom.10c520b8]
+name = "Pokemon Rhythm (v1.7.1).gba"
+mapGroups = 0x083526A8
+mapGroupSizes = [123, 127, 60, 127, 13, 6, 8, 10, 6, 8, 20, 12, 8, 2, 15, 4, 2, 2, 2, 1, 12, 2, 2, 3, 2, 3, 2, 1, 29, 1, 1, 7, 5, 5, 8, 9, 5, 5, 1, 1, 1, 2, 1]
 primaryTiles = 640
 primaryMetatiles = 640
 primaryPalettes = 7
@@ -1698,6 +1817,32 @@ metatileMask = 0x3FF
 hiddenFlagBase = 500
 hiddenIdWide = true
 
+[rom.5a5fc74f]
+name = "Pokemon Wishes of Tomorrow (v1.3.0).gba"
+mapGroups = 0x09086ADC
+mapGroupSizes = [122, 5, 6, 6, 7, 8, 9, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 89, 2, 1, 13, 1, 1, 3, 21]
+primaryTiles = 512
+primaryMetatiles = 512
+primaryPalettes = 6
+floorNumOff = -1
+metatileSize = 16
+metatileMask = 0x3FF
+hiddenFlagBase = 500
+hiddenIdWide = true
+
+[rom.0e1f6fbc]
+name = "Pokemon Wishes of Tomorrow (v1.3.2).gba"
+mapGroups = 0x09087350
+mapGroupSizes = [122, 5, 6, 6, 7, 8, 9, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 89, 2, 1, 13, 1, 1, 3, 21]
+primaryTiles = 512
+primaryMetatiles = 512
+primaryPalettes = 6
+floorNumOff = -1
+metatileSize = 16
+metatileMask = 0x3FF
+hiddenFlagBase = 500
+hiddenIdWide = true
+
 [rom.de3b5722]
 name = "Super Mariomon (v1.2.1).gba"
 mapGroups = 0x086801F4
@@ -1737,6 +1882,19 @@ floorNumOff = -1
 metatileSize = 16
 metatileMask = 0x3FF
 itemBallScript = 0x0830305A
+hiddenFlagBase = 500
+hiddenIdWide = true
+
+[rom.4dc11401]
+name = "Super Mariomon (v1.4.2).gba"
+mapGroups = 0x0868438C
+mapGroupSizes = [5, 7, 29, 9, 10, 18, 47, 32, 22, 21, 11, 18, 7, 17, 17, 3, 5, 5, 6, 7, 8, 9, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 89, 2, 1, 13, 1, 1, 3, 1, 57]
+primaryTiles = 512
+primaryMetatiles = 512
+primaryPalettes = 6
+floorNumOff = -1
+metatileSize = 16
+metatileMask = 0x3FF
 hiddenFlagBase = 500
 hiddenIdWide = true
 
@@ -1800,4 +1958,5 @@ metatileMask = 0x3FF
 #   Pokemon Recharged Yellow (v1.9.0).gba: blocked at its developer's request (BlockedGames.kt)
 #   Pokemon Recharged Yellow (v1.9.4).gba: blocked at its developer's request (BlockedGames.kt)
 #   Pokemon Recharged Yellow (v1.9.7).gba: blocked at its developer's request (BlockedGames.kt)
-#   Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba: the Z-A build: its maps don't draw (its data tables moved), and the app doesn't support it yet
+#   Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba: the Z-A build: its maps don't draw (its data tables moved)
+#   Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba: the ZA Megas patch: its maps don't draw (its data tables moved)

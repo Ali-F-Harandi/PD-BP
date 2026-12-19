@@ -5,3 +5,5 @@ PokeDaisy/Info.plist
 build/
 DerivedData/
 xcuserdata/
+# The project's Firebase app (crash reports), never committed.
+GoogleService-Info.plist

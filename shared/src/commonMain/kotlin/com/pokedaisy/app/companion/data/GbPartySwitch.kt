@@ -33,6 +33,9 @@ interface GbPartySwitch {
     /** The list ends in a CANCEL row ([GB_PARTY_CANCEL]), which UP / DOWN wrap through (Crystal); else the slots alone wrap (Yellow). */
     val hasCancel: Boolean
 
+    /** The list is a two-column grid (Ambrosia's): DOWN / UP step two slots, RIGHT / LEFT one. */
+    val grid: Boolean get() = false
+
     /** The battle menu waiting for a press and its cursor, as the battle-input poll reads it ([readGen1BattleInput] /
      * [readGen2BattleInput]): the controls' FIGHT / BAG / RUN / move picks steer on it, read fresh every frame. */
     fun battleMenu(r: MemoryReader): Pair<Int, Int>
@@ -103,7 +106,8 @@ class Gen1PartySwitch(private val cfg: Gen1Config) : GbPartySwitch {
 }
 
 class Gen2PartySwitch(private val cfg: Gen2Config) : GbPartySwitch {
-    override val hasCancel = true
+    override val hasCancel = !cfg.partyGrid
+    override val grid = cfg.partyGrid
 
     override fun menu(r: MemoryReader): GbPartyMenu? = readGen2PartyMenu(r, cfg)
 
@@ -158,9 +162,19 @@ fun readGen2PartyMenu(r: MemoryReader, cfg: Gen2Config): GbPartyMenu? {
     val spacing = u8(m, 6)
     val y = u8(r.readCoreMemory(cfg.menuCursor, 1), 0)
     if (cols != 1 || spacing != 0x20 || y !in 1..rows) return null
+    if (cfg.partyGrid && top == 1 && left == 0) {
+        // The grid: no cursor tile, so its own tiles say it's up.
+        val t = r.readCoreMemory(cfg.tileMap, 4 * 20 + 1)
+        if (u8(t, 0) != 0x00 || u8(t, 1) != 0x01 || u8(t, 4 * 20) != 0x6F) return null
+        val count = u8(r.readCoreMemory(cfg.partyCount, 1), 0)
+        val action = u8(r.readCoreMemory(cfg.partyMenuAction, 1), 0)
+        if (count !in 1..PARTY_SIZE || rows != count) return null
+        if (action != GEN2_CHOOSE_POKEMON && action != GEN2_SWITCH) return null
+        return GbPartyMenu(submenu = false, cursor = y - 1, forced = action == GEN2_SWITCH)
+    }
     val ty = top + 2 * (y - 1)
     if (ty >= 18 || left >= 20 || u8(r.readCoreMemory(cfg.tileMap + ty * 20 + left, 1), 0) != cfg.cursorTile) return null
-    if (top == GEN2_SUBMENU_TOP && left == (if (cfg.polished) POLISHED_SUBMENU_LEFT else cfg.switchMenuLeft) && rows == 3) return GbPartyMenu(submenu = true, cursor = y - 1)
+    if (top == cfg.switchMenuTop && left == (if (cfg.polished) POLISHED_SUBMENU_LEFT else cfg.switchMenuLeft) && rows == cfg.switchMenuRows) return GbPartyMenu(submenu = true, cursor = y - 1)
     if (top != 1 || left != 0) return null
     val count = u8(r.readCoreMemory(cfg.partyCount, 1), 0)
     val action = u8(r.readCoreMemory(cfg.partyMenuAction, 1), 0)

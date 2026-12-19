@@ -12,6 +12,7 @@ class N3dsLayout(
     val artDir: String,
     /** The save's language (MyStatus) to the text archive. */
     private val textArchives: Map<Int, Int>,
+
     private val textPrefix: String,
     val speciesFile: Int,
     val movesFile: Int,
@@ -36,21 +37,31 @@ class N3dsLayout(
     val iconsGen7: Boolean,
     /** The highest species number the game has. */
     val maxSpecies: Int,
+    /** Sun / Moon's text files that Ultra Sun / Ultra Moon moved (0 = the family's own: [itemDescriptionsFile] and on). */
+    private val itemDescriptionsAt: Int = 0,
+    private val categoriesAt: Int = 0,
+    private val dexTextAt: Int = 0,
+    /** Gen 7's Town Map archive ([SmTownMap]): Sun / Moon a/2/3/4, Ultra Sun / Ultra Moon a/2/3/8. */
+    val townMapPath: String = "a/2/3/4",
+    /** Ultra Sun / Ultra Moon: Sun / Moon's family with the Ultra games' own icon table ([UsumIconTable]). */
+    val ultra: Boolean = false,
 ) {
     enum class Family { XY, ORAS, SM }
 
     /** More text files of the same archive: the items' descriptions, the species' categories ("Seed Pokémon") and the
      * Pokédex's text, one file a version (X then Y, Omega Ruby then Alpha Sapphire, Sun then Moon: 119 and 120, a line
      * a species, blank for the ones outside Alola's own Pokédex). */
-    val itemDescriptionsFile: Int get() = when (family) { Family.XY -> 99; Family.ORAS -> 117; Family.SM -> 35 }
-    val categoriesFile: Int get() = if (family == Family.SM) 116 else 2
+    val itemDescriptionsFile: Int get() = if (itemDescriptionsAt != 0) itemDescriptionsAt else when (family) { Family.XY -> 99; Family.ORAS -> 117; Family.SM -> 35 }
+    val categoriesFile: Int get() = if (categoriesAt != 0) categoriesAt else if (family == Family.SM) 116 else 2
     /** Each move's description, as the game's own summary prints it: two files after the names (Sun / Moon: one before). */
     val moveDescriptionsFile: Int get() = if (family == Family.SM) movesFile - 1 else movesFile + 2
-    val dexTextFile: Int get() = if (family == Family.SM) 119 else 6
+    val dexTextFile: Int get() = if (dexTextAt != 0) dexTextAt else if (family == Family.SM) 119 else 6
 
     /** The level-up and evolution archives ([Gen6Dex]): the second and third after the moves', in every game. */
     val levelUpPath: String get() = archiveAfter(movesPath, 2)
     val evolutionPath: String get() = archiveAfter(movesPath, 3)
+    /** The items' records ([Gen6Items]): the eighth after the moves', in every game. */
+    val itemPath: String get() = archiveAfter(movesPath, 8)
     /** An evolution entry's size: Sun / Moon added the target's form and a level. */
     val evolutionRecord: Int get() = if (family == Family.SM) 8 else 6
 
@@ -65,7 +76,7 @@ class N3dsLayout(
     fun iconIndex(species: Int, form: Int, female: Boolean): Int? = when (family) {
         Family.XY -> Gen6IconTable.index(species, form, female)
         Family.ORAS -> OrasIconTable.index(species, form, female)
-        Family.SM -> SmIconTable.index(species, form, female)
+        Family.SM -> if (ultra) UsumIconTable.index(species, form, female) else SmIconTable.index(species, form, female)
     }
 
     /** The bag items' pictures (the species icons' format: 30 x 30, Sun / Moon 32 x 32), which [Gen6Code] maps items to. */
@@ -126,9 +137,33 @@ class N3dsLayout(
             maxSpecies = 807,
         )
 
+        /**
+         * Ultra Sun / Ultra Moon (2026-12-13, the US and Europe carts: one title id each, every language): Sun / Moon's
+         * formats and archives (moves a/0/1/1, personal a/0/1/7, zones a/0/7/7, icons a/0/6/2, items' a/0/6/1), the
+         * English text a/0/3/2 again, but its files moved (species 60, moves 118, items 40, abilities 101, natures 92,
+         * types 112, places 72, item descriptions 39, categories 121, the Pokédex's text 124 / 125), more icons and the
+         * Town Map in a/2/3/8.
+         */
+        val USUM = N3dsLayout(
+            family = Family.SM,
+            artDir = "n3ds/usum",
+            textArchives = mapOf(1 to 1, 2 to 2, 3 to 3, 4 to 4, 5 to 5, 7 to 6, 8 to 7),
+            textPrefix = "a/0/3/",
+            speciesFile = 60, movesFile = 118, itemsFile = 40, abilitiesFile = 101, naturesFile = 92, typesFile = 112, placesFile = 72,
+            movesPath = "a/0/1/1", movesPacked = true,
+            personalPath = "a/0/1/7",
+            zonesPath = "a/0/7/7", zoneRecordsFile = 0, zoneRecord = 0x54, zonePlaceMask = 0xFFFF,
+            iconPath = "a/0/6/2", iconsGen7 = true,
+            maxSpecies = 807,
+            itemDescriptionsAt = 39, categoriesAt = 121, dexTextAt = 124,
+            townMapPath = "a/2/3/8",
+            ultra = true,
+        )
+
         fun forTitle(titleId: Long): N3dsLayout = when (titleId) {
             N3dsCart.POKEMON_OR_USA, N3dsCart.POKEMON_AS_USA -> ORAS
             N3dsCart.POKEMON_SUN_USA, N3dsCart.POKEMON_MOON_USA -> SM
+            N3dsCart.POKEMON_ULTRA_SUN, N3dsCart.POKEMON_ULTRA_MOON -> USUM
             else -> XY
         }
     }

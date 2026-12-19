@@ -10,7 +10,7 @@ const games = gamesOf(data.matrix.rows);
 test('a README name becomes name, system and note', () => {
   assert.deepEqual(classify('Red / Blue (GB)'), { name: 'Red / Blue', system: 'GB', chip: 'gb', note: null, official: true });
   assert.deepEqual(classify('Crystal Clear (GBC)'), { name: 'Crystal Clear', system: 'GBC', chip: 'gb', note: null, official: false });
-  assert.deepEqual(classify('X / Y (3DS, Android only)'), { name: 'X / Y', system: '3DS', chip: '3ds', note: 'Android only', official: true });
+  assert.deepEqual(classify('X / Y (3DS, Android + computers)'), { name: 'X / Y', system: '3DS', chip: '3ds', note: 'Android + computers', official: true });
   assert.deepEqual(classify('Green (Translated) (GB)').name, 'Green (Translated)');
   // A bracket that isn't a system stays in the name, and the game is a GBA one.
   assert.deepEqual(classify('Hasep (Heart and Soul fork)'), { name: 'Hasep (Heart and Soul fork)', system: 'GBA', chip: 'gba', note: null, official: false });

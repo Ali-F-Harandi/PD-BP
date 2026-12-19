@@ -14,6 +14,9 @@ class RomIdentityReader(
     fun ndsGameCode(): String? = code(0x0C)
     fun revision(): Int? = readAt(0xBC, 1)?.firstOrNull()?.toInt()?.and(0xFF)
     fun ndsRevision(): Int? = readAt(0x1E, 1)?.firstOrNull()?.toInt()?.and(0xFF)
+    /** A Platinum cart whose save the SAVE EDITOR reads ([NdsArt.platinumSave]). */
+    fun ndsPlatinumSave(): Boolean = ndsGameCode()?.takeIf { it.startsWith("CPU") }
+        ?.let { NdsArt.platinumSave(it, ndsRevision() ?: -1, ::readAt) } == true
     fun header(nds: Boolean = false): Pair<String, Int>? {
         val bytes = readAt(if (nds) 0x0C else 0xAC, if (nds) 0x13 else 0x11) ?: return null
         val rev = if (nds) 0x12 else 0x10

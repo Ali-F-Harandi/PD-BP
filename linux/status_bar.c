@@ -11,6 +11,7 @@
 #define BAR_TEXT 0x20242C
 #define BAR_SHADOW 0xFFFFFF
 #define BAR_ACCENT 0xC8321E
+#define CAPS 4 // the capitals start this far down a line of text: the money sign and the pin, as tall, sit beside them
 
 static const char* const POKE_DOLLAR[] = {
     ".oooo.", ".o...o", ".o...o", ".oooo.", ".o....", "oooo..", ".o....", "oooo..", ".o....", NULL,
@@ -73,7 +74,7 @@ void status_bar_draw(struct pd_canvas* c, const struct status_bar_info* s) {
         snprintf(money, sizeof money, "%d", s->money);
         int mw = pd_text_width(money), total = 7 + mw; // the sign and its shadow, then a pixel
         right -= total;
-        art(c, POKE_DOLLAR, right, y, BAR_TEXT, BAR_SHADOW);
+        art(c, POKE_DOLLAR, right, y + CAPS, BAR_TEXT, BAR_SHADOW);
         pd_text(c, right + 7, y, money, BAR_TEXT, BAR_SHADOW);
         right -= 10;
     }
@@ -95,7 +96,7 @@ void status_bar_draw(struct pd_canvas* c, const struct status_bar_info* s) {
     if (titleW + gap + pinW + 2 + locW <= room) {
         pd_text(c, left, y, title, BAR_TEXT, BAR_SHADOW);
         int x = left + titleW + gap;
-        art(c, MAP_PIN, x, y, BAR_ACCENT, BAR_SHADOW);
+        art(c, MAP_PIN, x, y + CAPS, BAR_ACCENT, BAR_SHADOW);
         pd_text(c, x + pinW + 2, y, place, BAR_TEXT, BAR_SHADOW);
         return;
     }
@@ -105,6 +106,6 @@ void status_bar_draw(struct pd_canvas* c, const struct status_bar_info* s) {
     int x = left + titleDrawn + gap;
     if (x + pinW + 2 >= limit)
         return;
-    art(c, MAP_PIN, x, y, BAR_ACCENT, BAR_SHADOW);
+    art(c, MAP_PIN, x, y + CAPS, BAR_ACCENT, BAR_SHADOW);
     pd_text_fit(c, x + pinW + 2, y, limit - (x + pinW + 2), place, BAR_TEXT, BAR_SHADOW);
 }

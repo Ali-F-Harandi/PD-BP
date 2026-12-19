@@ -6,6 +6,8 @@ straight from the ROM the user owns (nothing is downloaded):
     scripts/gen_gen2_tables.py crystal_clear <rom.gbc> [<another build's rom.gbc> ...]
     scripts/gen_gen2_tables.py prism <rom.gbc>
     scripts/gen_gen2_tables.py crystal_legacy <Crystal Legacy v1.3.1.gbc> --base <Crystal rom.gbc> ...
+    scripts/gen_gen2_tables.py ambrosia <Pokemon Ambrosia (v3.2.1).gbc>
+    scripts/gen_gen2_tables.py ambrosia_v3_2_0 <Pokemon Ambrosia (v3.2.0).gbc> --base <Pokemon Ambrosia (v3.2.1).gbc>
 
 Writes shared/src/commonMain/kotlin/.../companion/data/{SpeciesNames,SpeciesTypes,MoveData,
 ItemNames,TypeChart,MapSecData,Gen2Species}<Suffix>.kt.
@@ -37,6 +39,14 @@ address is in GAMES["prism"], with the routine it was found by.
 Crystal Legacy v1.3.1 (cRz-Shadows/Pokemon_Crystal_Legacy, a pret/pokecrystal fork: `make pokecrystal.gbc` with rgbds
 0.5.2 at tag V1.3.1 is the patched cart byte for byte, from either retail revision's patch, so its pokecrystal.sym
 names every table; $DECOMPS/pokecrystallegacy): Crystal's shapes at its own addresses, with its own stats, moves and items.
+
+Ambrosia v3.2.1 (AndrewC101/PokemonAmbrosia, a pret/pokecrystal fork; $DECOMPS/pokeambrosia at tag v3.2.1, rgbds
+1.0.0): its release wasn't built from the tag's tree (the battle engine, trainer parties and followers moved), but every
+table read here sits at the tag build's address with the tag build's bytes (checked byte for byte when it was added).
+253 species ids of its own (1-9 the Kanto starters, then its own order: not Dex numbers), mixed-case names, FAIRY in
+BIRD's slot and an UBER type (28), a move's category in its type byte's top bits, TM01 at 0xC1 as Crystal Legacy's.
+Ambrosia v3.2.0 (`ambrosia_v3_2_0`; its tag builds the release byte for byte, $DECOMPS/pokeambrosia_v3_2_0): every table here
+equals 3.2.1's (checked with --base), so it writes nothing.
 
 Gen 2 keys everything by the National Dex number (its species ids are Dex numbers, 1-251) - but Prism.
 """
@@ -260,6 +270,53 @@ GAMES = {
                     items={1: "MASTER BALL", 5: "POKé BALL", 18: "POTION", 0xAD: "BERRY"},
                     landmarks={1: "NEW BARK TOWN", 2: "ROUTE 29", 0x2F: "PALLET TOWN"},
                     maps={(24, 3): 2, (24, 4): 1, (24, 5): 1, (24, 7): 1}),
+    ),
+    "ambrosia": dict(
+        suffix="Ambrosia",
+        label="Pokemon Ambrosia v3.2.1",
+        decomp="pokeambrosia",
+        sha1s={"44a9b6063f2a18197d4aea662da3eab0612f3981": "v3.2.1"},
+        # Its own 253 species ids (not Dex numbers: 1-9 the Kanto starters, then its own order; EGG 0xFE), FAIRY in
+        # BIRD's slot (6), a move's category in its type byte's top bits (TYPE_MASK), its own landmarks past Crystal's.
+        species_names=(0x14, 0x6E5E), name_len=10, species_count=253,
+        base_data=(0x14, 0x4EBE), base_size=32,
+        moves=(0x10, 0x4000), move_size=7, move_count=254, move_names=(0x72, 0x608B), move_type_mask=0x3F,
+        dex_id_slips={0xCA},   # MELTAN's base data says UNOWN's id (meltan.asm's first line): nothing reads it
+        item_names=(0x72, 0x4000), item_count=0xFF,
+        type_names=(0x14, 0x4543), type_count=29,
+        type_matchups=(0x0D, 0x4CF8),
+        landmarks=(0x72, 0x6AB2), landmark_count=0x70, kanto_landmark=0x35, fast_ship=0x6B, kanto_past_fast_ship=True,
+        map_groups=(0x25, 0x4000), map_header_size=9,
+        checks=dict(species={1: "Bulbasaur", 10: "Venipede", 25: "Pikachu", 251: "Celebi", 253: "Arceus"},
+                    types={1: (22, 3), 4: (20, 20), 10: (7, 3), 25: (23, 23)},
+                    moves={1: ("Pound", 0, 40), 33: ("Tackle", 0, 35), 45: ("Growl", 0, 0)},
+                    items={1: "Master Ball", 5: "Poké Ball", 18: "Potion", 0xC1: "TM01", 0xF3: "HM01"},
+                    landmarks={1: "New Bark Town", 2: "Route 29", 0x35: "Pallet Town", 0x6B: "Fast Ship"},
+                    maps={(24, 3): 2, (24, 7): 1}),
+    ),
+    "ambrosia_v3_2_0": dict(
+        suffix="AmbrosiaV320",
+        label="Pokemon Ambrosia v3.2.0",
+        decomp="pokeambrosia_v3_2_0",
+        sha1s={"d4bec2e218b5f215e8be0cc026a730bc6dca56ba": "v3.2.0"},
+        # Its tag v3.2.0 builds the release byte for byte ($DECOMPS/pokeambrosia_v3_2_0 at that tag, rgbds 1.0.x): every table
+        # here sits where 3.2.1's does but the type chart (5 bytes earlier), and holds 3.2.1's bytes (checked with --base).
+        species_names=(0x14, 0x6E5E), name_len=10, species_count=253,
+        base_data=(0x14, 0x4EBE), base_size=32,
+        moves=(0x10, 0x4000), move_size=7, move_count=254, move_names=(0x72, 0x608B), move_type_mask=0x3F,
+        dex_id_slips={0xCA},
+        item_names=(0x72, 0x4000), item_count=0xFF,
+        type_names=(0x14, 0x4543), type_count=29,
+        type_matchups=(0x0D, 0x4CF3),
+        landmarks=(0x72, 0x6AB2), landmark_count=0x70, kanto_landmark=0x35, fast_ship=0x6B, kanto_past_fast_ship=True,
+        map_groups=(0x25, 0x4000), map_header_size=9,
+        base="ambrosia", shares=("species", "types", "moves", "items", "type_chart", "places", "gen2_species"),
+        checks=dict(species={1: "Bulbasaur", 10: "Venipede", 25: "Pikachu", 251: "Celebi", 253: "Arceus"},
+                    types={1: (22, 3), 4: (20, 20), 10: (7, 3), 25: (23, 23)},
+                    moves={1: ("Pound", 0, 40), 33: ("Tackle", 0, 35), 45: ("Growl", 0, 0)},
+                    items={1: "Master Ball", 5: "Poké Ball", 18: "Potion", 0xC1: "TM01", 0xF3: "HM01"},
+                    landmarks={1: "New Bark Town", 2: "Route 29", 0x35: "Pallet Town", 0x6B: "Fast Ship"},
+                    maps={(24, 3): 2, (24, 7): 1}),
     ),
     "gold_silver": dict(
         suffix="GoldSilver",
@@ -624,7 +681,7 @@ def read_game(g, roms):
     types, genders, growth = {}, [255], [0]
     for s in range(1, count + 1):
         o = rom.off(bb, ba + (s - 1) * g["base_size"])
-        assert data[o] == s, f"base data {s}: dex id {data[o]}"
+        assert data[o] == s or s in g.get("dex_id_slips", ()), f"base data {s}: dex id {data[o]}"
         types[s] = (data[o + 7], data[o + 8])
         genders.append(data[o + 13])
         growth.append(data[o + 22])
@@ -642,7 +699,7 @@ def read_game(g, roms):
     for i in range(g["move_count"]):
         o = rom.off(mvb, mva + i * g["move_size"])
         assert data[o] == i + 1, f"move {i + 1}: animation {data[o]}"
-        moves[i + 1] = (move_names[i], data[o + 3], data[o + 2])
+        moves[i + 1] = (move_names[i], data[o + 3] & g.get("move_type_mask", 0xFF), data[o + 2])
     assert all(moves[k] == v for k, v in c["moves"].items()), "moves"
 
     # Items: ItemNames, TMs / HMs included; the unused slots keep their placeholder names.
@@ -970,6 +1027,8 @@ def main():
         if i in stand_in:
             v = stand_in[i]
             region = -1 if v >= g["fast_ship"] else (1 if v >= g["kanto_landmark"] else 0)
+        elif g.get("kanto_past_fast_ship") and i > g["fast_ship"]:
+            region = 1   # Ambrosia's own places after FAST SHIP: its POKéGEAR puts every landmark from KANTO_LANDMARK on Kanto's map
         else:
             region = -1 if i == 0 or i >= g["fast_ship"] else (1 if i >= g["kanto_landmark"] else 0)
         # The 8px cell under the icon's centre (Gen2Art draws the town maps at the screen's own pixels).

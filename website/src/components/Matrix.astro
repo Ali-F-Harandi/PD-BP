@@ -30,8 +30,10 @@ rows.forEach((r) => { counts[r.kind]++; systemCounts[r.chip]++; if (r.beta) coun
 const filters = [['all', msg('ALL')], ['official', msg('OFFICIAL')], ['hack', msg('ROM HACKS')], ...(counts.beta ? [['beta', 'BETA']] : [])];
 const systemFilters = SYSTEMS.filter(([k]) => systemCounts[k] > 0);
 const KIND_LABEL: Record<string, string> = { official: tr('OFFICIAL'), hack: tr('ROM HACK') };
-// The bracket's words past the system: README says "Android only" for the 3DS games.
-const noteLabel = (note: string | null) => (note === 'Android only' ? tr('ANDROID ONLY') : note);
+// The bracket's words past the system: README says "Android + computers" for the 3DS games, "Android only" before
+// 1.7.2 (the release's table while 1.7.2 is a beta).
+const NOTES: Record<string, string> = { 'Android + computers': tr('ANDROID + COMPUTERS'), 'Android only': tr('ANDROID ONLY') };
+const noteLabel = (note: string | null) => (note ? NOTES[note] ?? note : note);
 // A hack's own page (src/data/hack-links.json, by its name in the table): its thread, repository or site.
 const linkOf = (name: string) => (hackLinks as Record<string, string>)[name] ?? null;
 const STATE: Record<string, string> = { yes: tr('works'), part: tr('partly'), no: tr('not yet') };

@@ -21,10 +21,10 @@
 #define G2_EGG 0xFD
 #define G2_TMS 57
 
-extern const struct pd_gb_team pd_gb_teams_crystal[], pd_gb_teams_crystal_legacy[];
-extern const uint16_t pd_gb_internal_to_dex_yellow[], pd_gb_internal_to_dex_pure_rgb[], pd_gb_internal_to_dex_yellow_legacy[], pd_gb_gender_crystal[],
+extern const struct pd_gb_team pd_gb_teams_crystal[], pd_gb_teams_crystal_legacy[], pd_gb_teams_gold[];
+extern const uint16_t pd_gb_internal_to_dex_yellow[], pd_gb_internal_to_dex_pure_rgb[], pd_gb_internal_to_dex_yellow_legacy[], pd_gb_internal_to_dex_brown[], pd_gb_gender_crystal[],
     pd_gb_gender_prism[], pd_gb_gender_polished[], pd_gb_tm_crystal[], pd_gb_tm_prism[], pd_gb_tm_polished[];
-extern const int pd_gb_internal_to_dex_yellow_count, pd_gb_internal_to_dex_pure_rgb_count, pd_gb_internal_to_dex_yellow_legacy_count, pd_gb_gender_crystal_count,
+extern const int pd_gb_internal_to_dex_yellow_count, pd_gb_internal_to_dex_pure_rgb_count, pd_gb_internal_to_dex_yellow_legacy_count, pd_gb_internal_to_dex_brown_count, pd_gb_gender_crystal_count,
     pd_gb_gender_prism_count, pd_gb_gender_polished_count, pd_gb_tm_crystal_count, pd_gb_tm_prism_count,
     pd_gb_tm_polished_count;
 
@@ -75,6 +75,19 @@ const struct pd_gb_config pd_gb_red = {
 const struct pd_gb_config pd_gb_blue = {
     PD_GB_RED_BASE
     .teams = pd_gb_teams_blue,
+};
+// Shin Pokemon Red and Blue (GEN1_SHIN_RED): Red's RAM; no GUIDE or AREA map, their trainers and map tables being their own.
+const struct pd_gb_config pd_gb_shin = { PD_GB_RED_BASE };
+// Pokemon Brown 6.1.2 / 6.0.1 (GEN1_BROWN): Red's RAM, its own internal species order. No GUIDE, as in the app.
+const struct pd_gb_config pd_gb_brown = {
+    .gen = 1, .partyCount = 0xD163, .partyMons = 0xD16B, .numItems = 0xD31D, .money = 0xD347, .battleMode = 0xD057,
+    .battleMon = 0xD014, .enemyMon = 0xCFE5, .otPartyCount = 0xD89C, .otPartyMons = 0xD8A4, .curOTMon = 0xCFE8,
+    .internalToDex = pd_gb_internal_to_dex_brown, .bagSlots = 20,
+    .dexCaught = 0xD490, .dexSeen = 0xD301, .dexCount = 252,
+    .ownDex = &(const struct pd_gb_own_dex){ .flagBytes = 29, .seenLast = 0xD300, .gapFrom = 231, .gapTo = 251,
+                                             .last = 252, .lastSlot = 231, .lastInternal = 0xED, .rawPicBank = 27 },
+    .guideRam = &(const struct pd_gb_guide_ram){ 0xD747, 0xD5A6, 0xD6F0, 0xD737, 0xD356, 0xD715, 0xD35E },
+    .tileMap = 0xC3A0, .moveMenuType = 0xCCDB, .outSlot = 0xCC2F, .topMenuItemY = 0xCC24, .battleMenuLeftX = 9, .battleMenuRightX = 15, .battlePartyMenu = 2, .partyMenuType = 0xD07D,
 };
 const struct pd_gb_config pd_gb_pure_red = {
     .gen = 1, .partyCount = PD_WRAMX(1, 0xD16B), .partyMons = PD_WRAMX(1, 0xD173), .numItems = PD_WRAMX(1, 0xD542),
@@ -159,7 +172,14 @@ const struct pd_gb_config pd_gb_ambrosia = {
     .landmarks = pd_gb_landmarks_gold_silver, .landmarkCount = &pd_gb_landmarks_gold_silver_count, \
     .tileMap = 0xC3A0, .moveMenuType = PD_WRAMX(1, 0xD11F), .outSlot = 0xCFC6, .menu2D = 0xCED8, .menuCursor = 0xCEE0, \
     .cursorTile = 0xED, .partyMenuAction = PD_WRAMX(1, 0xD03E),
-const struct pd_gb_config pd_gb_gold = { PD_GB_GOLD_FULL };
+// English Gold / Silver: the GUIDE's RAM (GuideGoldSilverGen.kt's GS_*: event flags, clock, badges, trades) and its boss teams,
+// the two versions' alike (the German carts have no guide, as in the app).
+const struct pd_gb_config pd_gb_gold = {
+    PD_GB_GOLD_FULL
+    .guide2Ram = &(const struct pd_gb_guide2_ram){ PD_WRAMX(1, 0xD7B7), PD_WRAMX(1, 0xD157), PD_WRAMX(1, 0xD57C),
+                                                   PD_WRAMX(1, 0xD685), PD_WRAMX(1, 0xDA00) },
+    .teams = pd_gb_teams_gold,
+};
 // German Gold / Silver (Goldene / Silberne Edition): their battle menu columns as Kristall's (GEN2_GOLD_DE).
 const struct pd_gb_config pd_gb_gold_de = { PD_GB_GOLD_FULL .language = 'D', .gen2BattleMenuLeft = 0x05, .gen2SwitchMenuLeft = 0x0A };
 // Prism: Crystal's RAM but the bag, and its own 254 species ids.
@@ -510,11 +530,20 @@ static bool read_gen2_bag(const struct pd_gb_config* g, struct pd_snapshot* s, p
     return true;
 }
 
+// A dex with unused numbers: their bits dropped, the last species' taken from the slot the game keeps them in.
+static void own_dex_flags(const struct pd_gb_own_dex* own, uint8_t* bits) {
+    const int slot = own->lastSlot - 1, last = own->last - 1;
+    const bool set = bits[slot / 8] >> (slot % 8) & 1;
+    for (int n = own->gapFrom - 1; n <= last; n++) bits[n / 8] &= (uint8_t) ~(1 << (n % 8));
+    if (set) bits[last / 8] |= (uint8_t) (1 << (last % 8));
+}
+
 // The generated tables' lengths, which a static initializer can't name.
 static void fill_counts(struct pd_gb_config* c) {
     if (c->internalToDex == pd_gb_internal_to_dex_yellow) c->internalCount = pd_gb_internal_to_dex_yellow_count;
     if (c->internalToDex == pd_gb_internal_to_dex_pure_rgb) c->internalCount = pd_gb_internal_to_dex_pure_rgb_count;
     if (c->internalToDex == pd_gb_internal_to_dex_yellow_legacy) c->internalCount = pd_gb_internal_to_dex_yellow_legacy_count;
+    if (c->internalToDex == pd_gb_internal_to_dex_brown) c->internalCount = pd_gb_internal_to_dex_brown_count;
     if (c->genderRatios == pd_gb_gender_crystal) c->genderCount = pd_gb_gender_crystal_count;
     if (c->genderRatios == pd_gb_gender_prism) c->genderCount = pd_gb_gender_prism_count;
     if (c->genderRatios == pd_gb_gender_polished) c->genderCount = pd_gb_gender_polished_count;
@@ -596,12 +625,17 @@ void pd_gb_snapshot_read(struct pd_snapshot* s, const struct pd_config* cfg, pd_
             s->vars[0] = team;
             s->flagsOk = s->partyCount > 0;
         }
-        uint8_t map;
+        uint8_t map, at[2];
         if (s->partyCount > 0 && rd(read, ctx, r->curMap, &map, 1)) {
             s->posOk = true;
             s->mapGroup = 0;
             s->mapNum = map;
             s->mapsec = pd_gb_gen1_area[map];
+            // wYCoord / wXCoord, 3 and 4 bytes on in every Gen 1 cart: the steps the AREA map puts the head on
+            if (rd(read, ctx, r->curMap + 3, at, 2)) {
+                s->y = at[0];
+                s->x = at[1];
+            }
         }
     }
 
@@ -622,11 +656,18 @@ void pd_gb_snapshot_read(struct pd_snapshot* s, const struct pd_config* cfg, pd_
 
     // --- Gen 2's place: the map's landmark, a SPECIAL one (0) named by the backup map (gen2Landmark) ---
     if (g->landmarks && s->partyCount > 0) {
-        uint8_t map[2], backup[2];
+        uint8_t map[4], backup[2];
         if (rd(read, ctx, g->mapGroup, map, 2) && rd(read, ctx, g->backupMapGroup, backup, 2)) {
             s->posOk = true;
             s->mapGroup = map[0];
             s->mapNum = map[1];
+            // Crystal and Gold / Silver: wYCoord / wXCoord right after the map (the AREA map's head), and the map's colours
+            if ((cfg->gb == &pd_gb_crystal || cfg->gb == &pd_gb_crystal_de || cfg->gb == &pd_gb_gold || cfg->gb == &pd_gb_gold_de) &&
+                rd(read, ctx, g->mapGroup, map, 4)) {
+                s->y = map[2];
+                s->x = map[3];
+                s->gbBgPalsOk = rd(read, ctx, PD_WRAMX(5, 0xD000), s->gbBgPals, sizeof s->gbBgPals);
+            }
             s->mapsec = gb_landmark(g, map[0] << 8 | map[1]);
             if (s->mapsec == 0) s->mapsec = gb_landmark(g, backup[0] << 8 | backup[1]);
         }
@@ -636,10 +677,16 @@ void pd_gb_snapshot_read(struct pd_snapshot* s, const struct pd_config* cfg, pd_
 
     // --- POKéDEX: seen / owned bit arrays by Dex number; owned counts as seen (readGen1PokedexState) ---
     if (g->dexCount) {
-        uint8_t owned[40], seen[40];
-        size_t nb = (size_t) (g->dexCount + 7) / 8;
+        uint8_t owned[40] = { 0 }, seen[40] = { 0 };
+        const struct pd_gb_own_dex* own = g->ownDex;
+        size_t nb = own ? (size_t) own->flagBytes : (size_t) (g->dexCount + 7) / 8;
         if (nb <= sizeof owned && rd(read, ctx, g->dexCaught, owned, nb) && rd(read, ctx, g->dexSeen, seen, nb) &&
-            s->partyCount > 0) {
+            (!own || rd(read, ctx, own->seenLast, &seen[nb - 1], 1)) && s->partyCount > 0) {
+            if (own) {
+                own_dex_flags(own, owned);
+                own_dex_flags(own, seen);
+                nb = (size_t) (g->dexCount + 7) / 8;
+            }
             for (size_t i = 0; i < nb; i++) {
                 s->dexCaught[i] = owned[i];
                 s->dexSeen[i] = seen[i] | owned[i];
@@ -795,6 +842,9 @@ static uint32_t art_off(int bank, int addr) {
     return bank ? (uint32_t) (bank * 0x4000 + (addr - 0x4000)) : (uint32_t) addr;
 }
 
+// Which of an icon's two poses pd_gb_icon draws (pd_gb_icon_frames asks for the second).
+static int iconFrame;
+
 static void put2x(uint32_t* out, int x, int y, uint32_t colour) {
     out[y * 16 + x] = 0xFF000000u | colour; // the core's 16x16 icon (pd_gb_icon)
 }
@@ -807,7 +857,7 @@ static bool icon_gen1(const struct pd_game* g, const struct pd_gb_art* a, int de
         uint32_t icon = a->iconSheet + 0x80u * rom[a->monPartyData + (uint32_t) dex];
         for (int y = 0; y < 16; y++)
             for (int x = 0; x < 16; x++) {
-                int v = tile_px(rom + icon + 16 * ((y / 8) * 4 + x / 8), x % 8, y % 8);
+                int v = tile_px(rom + icon + 16 * ((y / 8) * 4 + x / 8 + 2 * iconFrame), x % 8, y % 8);
                 if (v) put2x(out, x, y, a->iconColors[v - 1]);
             }
         return true;
@@ -815,7 +865,7 @@ static bool icon_gen1(const struct pd_game* g, const struct pd_gb_art* a, int de
     // MonPartySpritePointers loads the shapes' tiles into VRAM; a 16 x 16 is a tile column and its mirror image.
     int b = rom[a->monPartyData + (uint32_t) (dex - 1) / 2];
     int type = (dex - 1) % 2 == 0 ? b >> 4 : b & 0xF;
-    int base = type << 2;
+    int base = (type << 2) + (iconFrame ? 0x40 : 0); // the second pose: its tiles loaded 0x40 on
     bool asymmetric = type == 2; // the helix: 4 tiles, no mirroring
     static const uint8_t* vram[0x100];
     memset(vram, 0, sizeof(vram));
@@ -847,7 +897,7 @@ static void draw_gen2(const uint8_t* tiles, const uint32_t* pal, uint32_t* out) 
     for (int t = 0; t < 4; t++)
         for (int y = 0; y < 8; y++)
             for (int x = 0; x < 8; x++) {
-                int v = tile_px(tiles + 16 * t, x, y);
+                int v = tile_px(tiles + 64 * iconFrame + 16 * t, x, y);
                 if (v) put2x(out, (t % 2) * 8 + x, (t / 2) * 8 + y, pal[v]);
             }
 }
@@ -855,7 +905,7 @@ static void draw_gen2(const uint8_t* tiles, const uint32_t* pal, uint32_t* out) 
 static bool icon_gen2(const struct pd_game* g, const struct pd_gb_art* a, int species, uint32_t* out) {
     const uint8_t* rom = g->rom;
     bool polished = g->cfg->gb->polished;
-    uint8_t tiles[128];
+    uint8_t tiles[128] = { 0 };
     uint32_t pal[4] = { 0, 0, 0, 0 };
     if (a->minis) {
         int mini = species > POLISHED_NUM_SPECIES ? POLISHED_NUM_SPECIES + a->cosmeticForms + (species - POLISHED_NUM_SPECIES - 1) : species;
@@ -1022,7 +1072,7 @@ bool pd_gb_icon(const struct pd_game* g, int species, uint32_t* out) {
         if (!types) return false;
         int type = (species - 1) % 2 == 0 ? types[0] >> 4 : types[0] & 0xF;
         bool helix = type == 2; // the one asymmetric icon: 4 tiles, no mirroring
-        int base = type << 2;
+        int base = (type << 2) + (iconFrame ? 0x40 : 0);
         for (int y = 0; y < 16; y++)
             for (int x = 0; x < 16; x++) {
                 const uint8_t* tile = helix ? vram[base + (y / 8) * 2 + x / 8] : vram[base + (y / 8) * 2];
@@ -1043,7 +1093,7 @@ bool pd_gb_icon(const struct pd_game* g, int species, uint32_t* out) {
     const uint8_t* ip = pd_rom_at_off(g, t->pointers + 2u * (uint32_t) icon, 2);
     const uint8_t* pal = pd_rom_at_off(g, t->menuPal, 8);
     if (!ip || !pal) return false;
-    const uint8_t* tiles = pd_rom_at_off(g, (uint32_t) (t->bank * 0x4000 + ((ip[0] | ip[1] << 8) - 0x4000)), 4 * 16);
+    const uint8_t* tiles = pd_rom_at_off(g, (uint32_t) (t->bank * 0x4000 + ((ip[0] | ip[1] << 8) - 0x4000)), 8 * 16);
     if (!tiles) return false;
     uint32_t colors[4];
     for (int i = 0; i < 4; i++) {
@@ -1053,9 +1103,22 @@ bool pd_gb_icon(const struct pd_game* g, int species, uint32_t* out) {
     for (int tile = 0; tile < 4; tile++)
         for (int y = 0; y < 8; y++)
             for (int x = 0; x < 8; x++) {
-                int v = tile_px(tiles + 16 * tile, x, y);
+                int v = tile_px(tiles + 64 * iconFrame + 16 * tile, x, y);
                 if (v) out[((tile / 2) * 8 + y) * 16 + (tile % 2) * 8 + x] = colors[v];
             }
+    return true;
+}
+
+// Both poses, 16 x 32 (FOLLOWER's sheet, the app's Gen1Art / Gen2Art icons): a pose the cart doesn't give is the first again.
+bool pd_gb_icon_frames(const struct pd_game* g, int species, uint32_t* out) {
+    iconFrame = 0;
+    if (!pd_gb_icon(g, species, out)) return false;
+    iconFrame = 1;
+    bool second = pd_gb_icon(g, species, out + 256);
+    iconFrame = 0;
+    bool any = false;
+    for (int i = 0; second && i < 256 && !any; i++) any = (out[256 + i] >> 24) != 0;
+    if (!any) memcpy(out + 256, out, 256 * sizeof(uint32_t));
     return true;
 }
 
@@ -1105,14 +1168,13 @@ static void gen1_text(const struct pd_game* g, uint32_t o, char* out, size_t len
 int pd_gb_internal_count(const struct pd_gb_config* gb) {
     return gb->internalCount ? gb->internalCount : gb->internalToDex == pd_gb_internal_to_dex_yellow ?
         pd_gb_internal_to_dex_yellow_count : gb->internalToDex == pd_gb_internal_to_dex_pure_rgb ? pd_gb_internal_to_dex_pure_rgb_count :
-        gb->internalToDex == pd_gb_internal_to_dex_yellow_legacy ? pd_gb_internal_to_dex_yellow_legacy_count : 0;
+        gb->internalToDex == pd_gb_internal_to_dex_yellow_legacy ? pd_gb_internal_to_dex_yellow_legacy_count :
+        gb->internalToDex == pd_gb_internal_to_dex_brown ? pd_gb_internal_to_dex_brown_count : 0;
 }
 
 static int internal_of(const struct pd_game* g, int dex) {
     const struct pd_gb_config* gb = g->cfg->gb;
-    int count = gb->internalCount ? gb->internalCount : gb->internalToDex == pd_gb_internal_to_dex_yellow ?
-        pd_gb_internal_to_dex_yellow_count : gb->internalToDex == pd_gb_internal_to_dex_pure_rgb ? pd_gb_internal_to_dex_pure_rgb_count :
-        gb->internalToDex == pd_gb_internal_to_dex_yellow_legacy ? pd_gb_internal_to_dex_yellow_legacy_count : 0;
+    const int count = pd_gb_internal_count(gb);
     for (int i = 1; i < count; i++)
         if (gb->internalToDex[i] == dex) return i;
     return 0;

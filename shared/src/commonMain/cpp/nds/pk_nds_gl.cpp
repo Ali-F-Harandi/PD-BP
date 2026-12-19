@@ -255,7 +255,9 @@ struct Gl {
     GLRenderer::View shownView {};
 
     GLuint prog = 0, vao = 0, vbo = 0;
-    GLuint screenTex = 0, planTex = 0;
+    GLuint screenTex[2] = {};
+    int screenTexNext = 0;
+    GLuint planTex = 0;
     int planW = 0, planH = 0;
     GLuint copyFbo = 0, copyTex = 0;
     GLuint pbo[2] = {};
@@ -287,7 +289,12 @@ struct Gl {
         GLuint fbo = 0;
         int w = 0, h = 0;
         int refs = 0;
+        uint64_t signalValue = 0;
     };
+    bool metalSharedEventSync = false;
+    PFNEGLCOPYMETALSHAREDEVENTANGLEPROC copyMetalSharedEvent = nullptr;
+    void* iosSharedEvent = nullptr;
+    uint64_t iosSharedEventValue = 0;
     std::mutex iosLock;
     IosSlot iosSlots[IOS_SLOTS];
     uint64_t iosGen = 1;
@@ -324,6 +331,23 @@ bool hasExtension(const char* name)
         if (!strcmp((const char*) glGetStringi(GL_EXTENSIONS, (GLuint) i), name)) return true;
     return false;
 }
+
+#ifdef PK_NDS_GL_IOS
+bool hasEglExtension(EGLDisplay dpy, const char* name)
+{
+    const char* exts = eglQueryString(dpy, EGL_EXTENSIONS);
+    if (!exts || !name) return false;
+    const size_t len = strlen(name);
+    const char* p = exts;
+    while ((p = strstr(p, name)) != nullptr) {
+        const bool startOk = (p == exts) || (p[-1] == ' ');
+        const bool endOk = (p[len] == '\0') || (p[len] == ' ');
+        if (startOk && endOk) return true;
+        p += len;
+    }
+    return false;
+}
+#endif
 
 // An OpenGL ES 3 context of our own (a 16 x 16 pbuffer until a window comes): 3.2, or 3.0 / 3.1 with
 // OES / EXT_draw_buffers_indexed (melonDS's renderer masks its two colour targets apart) - once per process.
@@ -409,6 +433,12 @@ bool ensureEgl()
 #ifdef __ANDROID__
     gl.presentationTime = (PFNEGLPRESENTATIONTIMEANDROIDPROC) eglGetProcAddress("eglPresentationTimeANDROID");
 #endif
+#ifdef PK_NDS_GL_IOS
+    gl.copyMetalSharedEvent = (PFNEGLCOPYMETALSHAREDEVENTANGLEPROC) eglGetProcAddress("eglCopyMetalSharedEventANGLE");
+    gl.metalSharedEventSync =
+        hasEglExtension(gl.dpy, "EGL_ANGLE_metal_shared_event_sync") && gl.copyMetalSharedEvent != nullptr;
+    LOGI("ANGLE Metal shared event sync: %s", gl.metalSharedEventSync ? "enabled" : "unavailable (glFinish fallback)");
+#endif
     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &gl.maxTexture);
     LOGI("GPU renderer's context: %s, %s (textures up to %d)", (const char*) glGetString(GL_VERSION),
         (const char*) glGetString(GL_RENDERER), gl.maxTexture);
@@ -487,8 +517,11 @@ bool ensureCompositor()
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     };
-    texture(gl.screenTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, 256 * 3 + 1, 192 * 2, 0, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, nullptr);
+    for (GLuint& t : gl.screenTex) {
+        texture(t);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8UI, 256 * 3 + 1, 192 * 2, 0, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, nullptr);
+    }
+    gl.screenTexNext = 0;
     texture(gl.planTex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     gl.planW = gl.planH = 1;
@@ -513,11 +546,13 @@ void dropCompositor()
     if (gl.prog) glDeleteProgram(gl.prog);
     if (gl.vao) glDeleteVertexArrays(1, &gl.vao);
     if (gl.vbo) glDeleteBuffers(1, &gl.vbo);
-    GLuint tex[] = {gl.screenTex, gl.planTex, gl.copyTex};
-    glDeleteTextures(3, tex);
+    GLuint tex[] = {gl.screenTex[0], gl.screenTex[1], gl.planTex, gl.copyTex};
+    glDeleteTextures(4, tex);
     if (gl.copyFbo) glDeleteFramebuffers(1, &gl.copyFbo);
     glDeleteBuffers(2, gl.pbo);
-    gl.prog = gl.vao = gl.vbo = gl.screenTex = gl.planTex = gl.copyTex = gl.copyFbo = 0;
+    gl.prog = gl.vao = gl.vbo = gl.planTex = gl.copyTex = gl.copyFbo = 0;
+    gl.screenTex[0] = gl.screenTex[1] = 0;
+    gl.screenTexNext = 0;
     gl.pbo[0] = gl.pbo[1] = 0;
 }
 
@@ -651,7 +686,7 @@ bool ensureIosSlot(Gl::IosSlot& s, int ow, int oh)
         LOGE("eglBindTexImage(IOSurface %dx%d): %s", ow, oh, eglErr());
         glBindTexture(GL_TEXTURE_2D, 0);
         dropIosSlot(s, true);
-        glBindTexture(GL_TEXTURE_2D, gl.screenTex);
+        glBindTexture(GL_TEXTURE_2D, gl.screenTex[gl.screenTexNext]);
         glActiveTexture(GL_TEXTURE2);
         return false;
     }
@@ -660,7 +695,7 @@ bool ensureIosSlot(Gl::IosSlot& s, int ow, int oh)
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s.tex, 0);
     GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glBindTexture(GL_TEXTURE_2D, gl.screenTex);
+    glBindTexture(GL_TEXTURE_2D, gl.screenTex[gl.screenTexNext]);
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, gl.planTex);
     if (status != GL_FRAMEBUFFER_COMPLETE) {
@@ -755,7 +790,18 @@ void pk_nds_gl_end(NDS* nds)
     if (current) dropCompositor();
     gl.prog = 0;
 #ifdef PK_NDS_GL_IOS
+    if (current && gl.iosSharedEvent) glFinish();
     dropIosSlots(current);
+    {
+        std::lock_guard<std::mutex> l(gl.iosLock);
+        if (gl.iosSharedEvent) {
+            CFRelease(gl.iosSharedEvent);
+            gl.iosSharedEvent = nullptr;
+        }
+        gl.iosSharedEventValue = 0;
+    }
+    gl.metalSharedEventSync = false;
+    gl.copyMetalSharedEvent = nullptr;
 #endif
     dropWindowSurface();
 #ifdef __ANDROID__
@@ -806,6 +852,38 @@ const uint32_t* pk_nds_gl_captured(int* w, int* h)
     return gl.captured.empty() ? nullptr : gl.captured.data();
 }
 
+void pk_nds_gl_describe(NDS* nds, char* out, int cap)
+{
+    if (cap > 0) out[0] = 0;
+    if (!gl.renderer || !nds || cap <= 0) return;
+    makeCurrent();
+    GPU& gpu = nds->GPU;
+    const GLenum before = glGetError();
+    const GLRenderer::View& v = gl.shownView;
+    const int vw = v.ViewW * v.Scale, vh = v.ViewH * v.Scale;
+    uint32_t p3[5] = {}, p2[5] = {};
+    const auto* lines = (const uint32_t*) gpu.Framebuffer[gpu.FrontBuffer][0].get();
+    GLuint fbo = 0;
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, gl.renderer->GetColorTexture(gl.shownColor), 0);
+    const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    for (int i = 0; i < 5; i++) {
+        if (status == GL_FRAMEBUFFER_COMPLETE && vw > 0 && vh > 0)
+            glReadPixels(vw * (2 * i + 1) / 10, vh * (2 * i + 1) / 10, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &p3[i]);
+        if (lines) p2[i] = lines[(192 * (2 * i + 1) / 10) * (256 * 3 + 1) + 256 * (2 * i + 1) / 10];
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &fbo);
+    const GLenum after = glGetError();
+    snprintf(out, (size_t) cap, "gpu: dispA=%08X dispB=%08X bright=%04X/%04X polys=%u view=%dx%d@%d gl=%04X/%04X fbo=%04X win=%dx%d "
+        "3d=%08X,%08X,%08X,%08X,%08X 2d=%08X,%08X,%08X,%08X,%08X", gpu.GPU2D_A.DispCnt, gpu.GPU2D_B.DispCnt,
+        gpu.GPU2D_A.MasterBrightness, gpu.GPU2D_B.MasterBrightness, gpu.GPU3D.RenderNumPolygons, v.ViewW, v.ViewH, v.Scale,
+        before, after, status, gl.winW, gl.winH, p3[0], p3[1], p3[2], p3[3], p3[4], p2[0], p2[1], p2[2], p2[3], p2[4]);
+}
+
 bool pk_nds_gl_frame(NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32_t* bottom)
 {
     if (!gl.renderer || !gl.prog) return false;
@@ -821,9 +899,10 @@ bool pk_nds_gl_frame(NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32
     glUseProgram(gl.prog);
     glBindVertexArray(gl.vao);
 
-    // The frame's 2D lines, both screens.
+    // The frame's 2D lines, both screens (double-buffered texture so upload doesn't stall on the prior frame).
+    gl.screenTexNext ^= 1;
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, gl.screenTex);
+    glBindTexture(GL_TEXTURE_2D, gl.screenTex[gl.screenTexNext]);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256 * 3 + 1, 192, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, gpu.Framebuffer[fb][0].get());
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 192, 256 * 3 + 1, 192, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, gpu.Framebuffer[fb][1].get());
@@ -862,6 +941,8 @@ bool pk_nds_gl_frame(NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32
 
     // Both screens at 1x, read back while the next frame is made; the last one's copy into [top] / [bottom].
     glBindFramebuffer(GL_FRAMEBUFFER, gl.copyFbo);
+    const GLenum copyAtt = GL_COLOR_ATTACHMENT0;
+    glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &copyAtt);
     glViewport(0, 0, W, H * 2);
     compose(0, 0, W, H * 2, false, true);
     int prev = gl.pboNext ^ 1;
@@ -955,11 +1036,56 @@ bool pk_nds_gl_frame(NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32
             Gl::IosSlot& slot = gl.iosSlots[idx];
             if (ensureIosSlot(slot, ow, oh)) {
                 glBindFramebuffer(GL_FRAMEBUFFER, slot.fbo);
+                const GLenum slotAtt = GL_COLOR_ATTACHMENT0;
+                glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &slotAtt);
                 glViewport(0, 0, ow, oh);
                 compose((float) x, (float) y, (float) w, (float) h, false, false);
-                glFinish();
+                uint64_t signaled = 0;
+                if (gl.metalSharedEventSync) {
+                    const uint64_t nextVal = gl.iosSharedEventValue + 1;
+                    EGLSync sync = EGL_NO_SYNC;
+                    if (gl.iosSharedEvent) {
+                        const EGLAttrib attribs[] = {
+                            EGL_SYNC_METAL_SHARED_EVENT_OBJECT_ANGLE, (EGLAttrib) (uintptr_t) gl.iosSharedEvent,
+                            EGL_SYNC_METAL_SHARED_EVENT_SIGNAL_VALUE_LO_ANGLE, (EGLAttrib) (nextVal & 0xFFFFFFFFULL),
+                            EGL_SYNC_METAL_SHARED_EVENT_SIGNAL_VALUE_HI_ANGLE, (EGLAttrib) (nextVal >> 32),
+                            EGL_NONE,
+                        };
+                        sync = eglCreateSync(gl.dpy, EGL_SYNC_METAL_SHARED_EVENT_ANGLE, attribs);
+                    } else {
+                        const EGLAttrib attribs[] = {
+                            EGL_SYNC_METAL_SHARED_EVENT_SIGNAL_VALUE_LO_ANGLE, (EGLAttrib) (nextVal & 0xFFFFFFFFULL),
+                            EGL_SYNC_METAL_SHARED_EVENT_SIGNAL_VALUE_HI_ANGLE, (EGLAttrib) (nextVal >> 32),
+                            EGL_NONE,
+                        };
+                        sync = eglCreateSync(gl.dpy, EGL_SYNC_METAL_SHARED_EVENT_ANGLE, attribs);
+                        if (sync != EGL_NO_SYNC) {
+                            void* ev = gl.copyMetalSharedEvent(gl.dpy, sync);
+                            if (ev) {
+                                std::lock_guard<std::mutex> l(gl.iosLock);
+                                gl.iosSharedEvent = ev;
+                            } else {
+                                LOGE("eglCopyMetalSharedEventANGLE: %s - falling back to glFinish", eglErr());
+                                eglDestroySync(gl.dpy, sync);
+                                sync = EGL_NO_SYNC;
+                            }
+                        }
+                    }
+                    if (sync != EGL_NO_SYNC) {
+                        glFlush();
+                        eglDestroySync(gl.dpy, sync);
+                        gl.iosSharedEventValue = nextVal;
+                        signaled = nextVal;
+                    } else {
+                        LOGE("EGL_SYNC_METAL_SHARED_EVENT_ANGLE: %s - falling back to glFinish", eglErr());
+                        glFinish();
+                    }
+                } else {
+                    glFinish();
+                }
                 {
                     std::lock_guard<std::mutex> l(gl.iosLock);
+                    slot.signalValue = signaled;
                     gl.iosShown = idx;
                     gl.iosShownInfo[0] = x;
                     gl.iosShownInfo[1] = y;
@@ -1005,8 +1131,10 @@ bool pk_nds_gl_frame_info(int64_t timestamp, int32_t out[6])
 }
 
 #ifdef __APPLE__
-void* pk_nds_gl_iosurface_acquire(int32_t out[6], int64_t* outToken)
+void* pk_nds_gl_iosurface_acquire(int32_t out[6], int64_t* outToken, void** outSharedEvent, uint64_t* outSignalValue)
 {
+    if (outSharedEvent) *outSharedEvent = nullptr;
+    if (outSignalValue) *outSignalValue = 0;
 #ifdef PK_NDS_GL_IOS
     std::lock_guard<std::mutex> l(gl.iosLock);
     if (gl.iosShown < 0 || gl.iosShown >= Gl::IOS_SLOTS) return nullptr;
@@ -1015,6 +1143,10 @@ void* pk_nds_gl_iosurface_acquire(int32_t out[6], int64_t* outToken)
     s.refs++;
     if (out) memcpy(out, gl.iosShownInfo, sizeof(gl.iosShownInfo));
     if (outToken) *outToken = (int64_t) ((gl.iosGen << 4) | (uint64_t) gl.iosShown);
+    if (s.signalValue != 0 && gl.iosSharedEvent) {
+        if (outSharedEvent) *outSharedEvent = (void*) CFRetain(gl.iosSharedEvent);
+        if (outSignalValue) *outSignalValue = s.signalValue;
+    }
     return (void*) s.surface;
 #else
     (void) out;

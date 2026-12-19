@@ -43,6 +43,9 @@ object CheatFiles {
     private val LIBRETRO_COUNT = Regex("""^cheats\s*=""", RegexOption.IGNORE_CASE)
     private val LIBRETRO_KEY = Regex("""^cheat(\d+)_(\w+)\s*=\s*(.*)$""", RegexOption.IGNORE_CASE)
     private val HEX = Regex("^[0-9A-Fa-f]+$")
+    /** `[NAME]` over a cheat's lines, a `+` after it while it's on: the DS emulators' `.cht` (DraStic's and the lists shared
+     * for DS hacks). */
+    private val BRACKET_NAME = Regex("""^\[(.+)](\+?)$""")
 
     /** A file's cheats, whichever format it's in; a list of bare codes is one cheat named [fallbackName]. */
     fun parse(text: String, fallbackName: String): List<Cheat> {
@@ -54,6 +57,7 @@ object CheatFiles {
      * mGBA's `.cheats`, as mCheatParseFile reads it: `# NAME` starts a cheat, the
      * code lines follow; `!disabled` before it turns it off, other `!` lines are
      * directives that hold until `!reset` (the last GameShark / Action Replay one wins).
+     * A `[NAME]` line starts a cheat too ([BRACKET_NAME]).
      */
     fun parseMgba(lines: List<String>, fallbackName: String): List<Cheat> {
         val out = mutableListOf<Cheat>()
@@ -76,6 +80,15 @@ object CheatFiles {
                     close()
                     name = line.drop(1).trim()
                     enabled = !nextDisabled
+                    nextDisabled = false
+                    setDirective = directive
+                    open = true
+                }
+                BRACKET_NAME.matches(line) -> {
+                    close()
+                    val (title, on) = BRACKET_NAME.matchEntire(line)!!.destructured
+                    name = title.trim()
+                    enabled = on.isNotEmpty()
                     nextDisabled = false
                     setDirective = directive
                     open = true

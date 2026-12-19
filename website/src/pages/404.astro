@@ -1,0 +1,71 @@
+---
+// What Firebase Hosting answers an address with no page with (dist/404.html, sent with a 404). One file for every
+// language: the script puts it in the address's own (/fr/...), else the one picked in this browser.
+import Base from '../layouts/Base.astro';
+import { CREATURES } from '../lib/creatures.js';
+import { LANGUAGES, localePath, msg, translate } from '../i18n/index.js';
+
+const TEXT = {
+  title: msg('Page not found'),
+  heading: msg('A wild 404 appeared!'),
+  lead: msg("There's no page at this address. It may have moved, or the link has a typo."),
+  home: msg('HOME'), games: msg('GAMES'), docs: msg('DOCS'), check: msg('ROM CHECK'),
+};
+const LINKS = { home: '/', games: '/#games', docs: '/docs/', check: '/compatibility/' };
+const all = Object.fromEntries(LANGUAGES.map((l) => [l.code, {
+  lang: l.hreflang,
+  text: Object.fromEntries(Object.entries(TEXT).map(([k, v]) => [k, translate(l.code, v)])),
+  links: Object.fromEntries(Object.entries(LINKS).map(([k, v]) => [k, localePath(l.code, v)])),
+}]));
+// The creature as rectangles, a run of one colour each.
+const { rows, pal } = CREATURES.emberpup;
+const w = Math.max(...rows.map((r) => r.length));
+const runs = rows.flatMap((row, y) => [...row.matchAll(/([^.])\1*/g)].map((m) => ({ x: m.index, y, n: m[0].length, c: pal[m[1]] })));
+---
+<Base title={`${TEXT.title} · PokeDaisy`} description={TEXT.lead} noindex localized={false}>
+  <section class="block container lost" data-lost>
+    <div class="scene f-card">
+      <p class="big" aria-hidden="true">4<span class="mon"><svg viewBox={`0 0 ${w} ${rows.length}`} shape-rendering="crispEdges">
+        {runs.map((r) => <rect x={r.x} y={r.y} width={r.n} height="1" fill={r.c} />)}
+      </svg></span>4</p>
+      <div class="says">
+        <h1 data-t="heading">{TEXT.heading}</h1>
+        <p data-t="lead">{TEXT.lead}</p>
+      </div>
+    </div>
+    <p class="cta">
+      <a class="btn f-primary h-primaryHot primary" href={LINKS.home} data-t="home">{TEXT.home}</a>
+      {['games', 'docs', 'check'].map((k) => <a class="btn f-btn h-btnHot" href={LINKS[k]} data-t={k}>{TEXT[k]}</a>)}
+    </p>
+  </section>
+  <script is:inline define:vars={{ all }}>
+    (function () {
+      var first = location.pathname.split('/')[1], code = all[first] ? first : null;
+      if (!code) { try { code = localStorage.getItem('pd-lang'); } catch (e) {} }
+      var own = all[code];
+      if (!own || code === 'en') return;
+      var box = document.querySelector('[data-lost]');
+      box.lang = own.lang;
+      document.title = own.text.title + ' · PokeDaisy';
+      box.querySelectorAll('[data-t]').forEach(function (el) {
+        var k = el.dataset.t;
+        el.textContent = own.text[k];
+        if (own.links[k]) el.setAttribute('href', own.links[k]);
+      });
+    })();
+  </script>
+</Base>
+
+<style>
+  .lost { max-width: 760px; display: grid; gap: 28px; justify-items: center; padding-block: clamp(40px, 9vh, 96px); }
+  .scene { width: 100%; padding: calc(var(--px) * 10); display: grid; gap: calc(var(--px) * 8); justify-items: center; text-align: center; filter: var(--hard-shadow); }
+  .big { margin: 0; display: flex; align-items: center; gap: calc(var(--px) * 5); font-family: var(--font-pixel); font-weight: 700; font-size: calc(var(--px) * 32); line-height: 1; color: var(--red); }
+  /* The 0: a creature of ours, whole pixels of the page's. */
+  .mon { width: calc(var(--px) * 48); height: calc(var(--px) * 42); animation: hop 1.1s steps(2, jump-none) infinite; }
+  .mon svg { width: 100%; height: 100%; display: block; }
+  @keyframes hop { from { transform: none; } to { transform: translateY(calc(var(--px) * -2)); } }
+  @media (prefers-reduced-motion: reduce) { .mon { animation: none; } }
+  .says h1 { font-family: var(--font-pixel); font-size: var(--t-l); margin: 0 0 10px; }
+  .says p { margin: 0; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 0; }
+</style>

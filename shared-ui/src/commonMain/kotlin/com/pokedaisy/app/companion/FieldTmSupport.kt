@@ -10,9 +10,10 @@ class FieldTmSupport(private val read: (Long, Int) -> ByteArray) {
     fun get(snapshot: SnapshotView, code: String?, revision: Int): TmFns? {
         if (code == null || !snapshot.hasData) return null
         val rebuild = runningEmeraldHack != null
-        val key = "$code/$revision/${snapshot.game}/$romGameCode/$rebuild"
+        val own = activeNativeConfig?.fieldItems?.tm
+        val key = "$code/$revision/${snapshot.game}/$romGameCode/$rebuild/${own?.hashCode()}"
         cached?.let { if (it.first == key) return it.second }
-        val candidates = tmCandidatesFor(snapshot.game, code, revision, rebuild)
+        val candidates = own?.let(::listOf) ?: tmCandidatesFor(snapshot.game, code, revision, rebuild)
         val found = runCatching { candidates.firstOrNull { tmCodeMatches(it, read) } }.getOrElse { return null }
         cached = key to found
         return found

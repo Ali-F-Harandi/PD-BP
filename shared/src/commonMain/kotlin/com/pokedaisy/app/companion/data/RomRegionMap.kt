@@ -59,6 +59,19 @@ object RomRegionMap {
     private const val GRID_OFFSET = 4
     private const val SCREEN_BYTES = 30 * 20 * 2
 
+    /**
+     * Where a ROM keeps FireRed's region map data (file offsets): what [places] reads off FireRed 1.0's code, or a game kit
+     * spells out for a game whose code moved ([KitScreensMap]). [tilemaps]: a 30x20 text screen each, region 0 first;
+     * [grids] their cursor grids ([GRID_W] x [GRID_H] ids, two layers), region by region. [names] = a pointer per section,
+     * [corners] / [dims] = two u16 each, all from section [first] on. [regions]: rows of 30 section ids (0xC5 ends one), a
+     * row per region after the first, for the sections from [regionsStart] on. [none]: the grids' "nothing here" id.
+     */
+    class Places(
+        val tiles: Int, val palette: Int, val tilemaps: List<Int>, val names: Int, val corners: Int, val dims: Int,
+        val regions: Int?, val regionsStart: Int, val grids: List<Int?>, val first: Int = FIRST_MAPSEC, val sections: Int = SECTIONS,
+        val none: Int = MAPSEC_NONE,
+    )
+
     /** Bump when the images change, so ROMs read before get new ones. */
     private const val VERSION = 3 // 2: junk Sevii screens dropped (Odyssey, Sword and Shield Ultimate Plus); 3: and unused ones (GS Chronicles, Gaia)
 
@@ -83,9 +96,14 @@ object RomRegionMap {
     /** [read] [rom], writing its screens (once per [romKey]) where [RomArt]'s art goes. */
     fun loadNow(filesDir: Path, romKey: String, rom: Path): Data? {
         val parsed = withRomFile(rom) { f -> FileRom(f).let { read(it, fireRed = isFireRedUnderEmeraldHeader(it.read(0, 0x200))) } } ?: return null
-        val dir = (RomArt.dir(filesDir) / "regionmap").apply { mkdirs() }
+        return write(parsed, RomArt.dir(filesDir) / "regionmap", "rom-$romKey-v$VERSION")
+    }
+
+    /** [parsed]'s screens as PNGs in [dir], named [key] and their number, each written once. */
+    fun write(parsed: Parsed, dir: Path, key: String): Data {
+        dir.mkdirs()
         val names = parsed.images.mapIndexed { i, img ->
-            val name = "rom-$romKey-v$VERSION-$i"
+            val name = "$key-$i"
             val f = dir / "$name.png"
             if (!f.isFile) f.writeAtomically(img.png())
             name
@@ -101,22 +119,41 @@ object RomRegionMap {
         }
     }
 
-    /** The region map [rom] carries, or null if it isn't a FireRed 1.0 ROM whose map code is where this expects. */
-    /** [fireRed]: read it though its header names another game ([isFireRedUnderEmeraldHeader]: Pokémon Clover). */
-    fun read(rom: Rom, fireRed: Boolean = false): Parsed? {
+    /** The region map [rom] carries, or null if it isn't a FireRed 1.0 ROM whose map code is where this expects.
+     * [fireRed]: read it though its header names another game ([isFireRedUnderEmeraldHeader]: Pokémon Clover). */
+    fun read(rom: Rom, fireRed: Boolean = false): Parsed? = places(rom, fireRed)?.let { read(rom, it) }
+
+    private fun u16(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
+
+    private fun ptr(rom: Rom, at: Int): Int? {
+        val b = rom.read(at, 4)
+        if (b.size < 4) return null
+        val p = u16(b, 0).toLong() or (u16(b, 2).toLong() shl 16)
+        return (p - 0x08000000L).takeIf { it in 0 until rom.size }?.toInt()
+    }
+
+    /** [Places] as FireRed 1.0's code in [rom] has them. */
+    private fun places(rom: Rom, fireRed: Boolean = false): Places? {
         val header = rom.read(0xAC, 0x11)
         // Rev 1 has its code elsewhere. Anything else is taken as rev 0's code - Unbound's French
         // translation left its revision byte at 0x9E - and the literal pools below must still
         // land on data of the right shape.
         if (header.size < 0x11 || (asciiString(header, 0, 4) != "BPRE" && !fireRed) || header[0x10].toInt() == 1) return null
 
-        fun u16(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
-        fun ptr(at: Int): Int? {
-            val b = rom.read(at, 4)
-            if (b.size < 4) return null
-            val p = u16(b, 0).toLong() or (u16(b, 2).toLong() shl 16)
-            return (p - 0x08000000L).takeIf { it in 0 until rom.size }?.toInt()
-        }
+        // Hacks move where the Sevii sections start (Unbound and Odyssey past
+        // the last one) or cut the check out altogether (Gaia): all one map.
+        val cmp = rom.read(SEVII_CMP, 4)
+        val seviiStart = if (cmp.size == 4 && cmp[1].toInt() == 0x28 && (cmp[3].toInt() and 0xFF) == 0xD9) (cmp[0].toInt() and 0xFF) + 1 else 0x100
+        return Places(
+            tiles = ptr(rom, LIT_GFX) ?: return null, palette = ptr(rom, LIT_PAL) ?: return null,
+            tilemaps = LIT_TILEMAPS.map { ptr(rom, it) ?: return null }, names = ptr(rom, LIT_NAMES) ?: return null,
+            corners = ptr(rom, LIT_CORNERS) ?: return null, dims = ptr(rom, LIT_DIMS) ?: return null,
+            regions = ptr(rom, LIT_SEVII) ?: return null, regionsStart = seviiStart, grids = LIT_GRIDS.map { ptr(rom, it) },
+        )
+    }
+
+    /** The region map at [p] in [rom], or null where the data there isn't of a map's shape. */
+    fun read(rom: Rom, p: Places): Parsed? {
         fun lz(off: Int): ByteArray? =
             try {
                 RomArt.lz77(rom.read(off, 0x12000), 0, -1)
@@ -124,11 +161,11 @@ object RomRegionMap {
                 null
             }
 
-        val tiles = ptr(LIT_GFX)?.let(::lz)?.takeIf { it.size % 32 == 0 } ?: return null
-        val pal = RomArt.palette(rom.read(ptr(LIT_PAL) ?: return null, 16 * 32)).takeIf { it.size >= 16 } ?: return null
+        val tiles = lz(p.tiles)?.takeIf { it.size % 32 == 0 } ?: return null
+        val pal = RomArt.palette(rom.read(p.palette, 16 * 32)).takeIf { it.size >= 16 } ?: return null
 
         // Hacks with one region point every slot at the same tilemap: one image each.
-        val mapOffs = LIT_TILEMAPS.map { ptr(it) ?: return null }
+        val mapOffs = p.tilemaps
         val distinct = mapOffs.distinct()
         val screens = distinct.map { off ->
             val map = lz(off)?.takeIf { it.size in SCREEN_BYTES / 2..0x800 } ?: return null
@@ -149,31 +186,27 @@ object RomRegionMap {
             }
         }
 
-        val names = ptr(LIT_NAMES) ?: return null
-        val corners = rom.read(ptr(LIT_CORNERS) ?: return null, SECTIONS * 4)
-        val dims = rom.read(ptr(LIT_DIMS) ?: return null, SECTIONS * 4)
-        val sevii = rom.read(ptr(LIT_SEVII) ?: return null, 3 * 30)
-        if (corners.size < SECTIONS * 4 || dims.size < SECTIONS * 4 || sevii.size < 3 * 30) return null
-        // Hacks move where the Sevii sections start (Unbound and Odyssey past
-        // the last one) or cut the check out altogether (Gaia): all one map.
-        val cmp = rom.read(SEVII_CMP, 4)
-        val seviiStart = if (cmp.size == 4 && cmp[1].toInt() == 0x28 && (cmp[3].toInt() and 0xFF) == 0xD9) (cmp[0].toInt() and 0xFF) + 1 else 0x100
+        val corners = rom.read(p.corners, p.sections * 4)
+        val dims = rom.read(p.dims, p.sections * 4)
+        val others = mapOffs.size - 1
+        val rows = p.regions?.let { rom.read(it, others * 30) } ?: ByteArray(0)
+        if (corners.size < p.sections * 4 || dims.size < p.sections * 4 || p.regions != null && rows.size < others * 30) return null
 
         fun regionOf(mapsec: Int): Int {
-            if (mapsec < seviiStart) return 0
-            for (j in 0 until 3) for (i in 0 until 30) {
-                val m = sevii[j * 30 + i].toInt() and 0xFF
-                if (m == MAPSEC_NONE) break
+            if (mapsec < p.regionsStart || rows.isEmpty()) return 0
+            for (j in 0 until others) for (i in 0 until 30) {
+                val m = rows[j * 30 + i].toInt() and 0xFF
+                if (m == p.none) break
                 if (m == mapsec) return j + 1
             }
             return 0
         }
 
         val sections = HashMap<Int, MapSecInfo>()
-        for (i in 0 until SECTIONS) {
-            val name = titleCase(Gen3Text.decode(rom.read(ptr(names + i * 4) ?: break, 32)))
+        for (i in 0 until p.sections) {
+            val name = titleCase(Gen3Text.decode(rom.read(ptr(rom, p.names + i * 4) ?: break, 32)))
             if (name.isEmpty()) continue
-            val mapsec = FIRST_MAPSEC + i
+            val mapsec = p.first + i
             val x = u16(corners, i * 4)
             val y = u16(corners, i * 4 + 2)
             val w = u16(dims, i * 4)
@@ -191,7 +224,7 @@ object RomRegionMap {
         // FireRed's own Sevii tilemap in the hack's moved tiles, holding no section or hardly any placed on it: junk
         // too (GS Chronicles keeps its Kanto routes 12-27 there, three of 21 with a box; Gaia none at all). Its
         // sections go on the main map, nothing highlighted. Amethyst and Orange Islands redrew theirs: most placed.
-        if (ptr(LIT_GFX) != FIRERED_TILES) {
+        if (p.tiles != FIRERED_TILES) {
             for (i in screens.indices) {
                 if (i == imageOf[0] || i in junk || distinct[i] !in FIRERED_SEVII_TILEMAPS) continue
                 val on = sections.values.filter { it.region == i }
@@ -205,13 +238,13 @@ object RomRegionMap {
         // if it names this ROM's own sections - else taps fall back to the rects.
         val layouts = images.indices.map { image ->
             if (image in junk) return@map null
-            val off = ptr(LIT_GRIDS[imageOf.indexOf(image)]) ?: return@map null
+            val off = p.grids.getOrNull(imageOf.indexOf(image)) ?: return@map null
             val bytes = rom.read(off, 2 * GRID_W * GRID_H)
             if (bytes.size < 2 * GRID_W * GRID_H) return@map null
-            val named = bytes.map { it.toInt() and 0xFF }.filter { it != MAPSEC_NONE }
+            val named = bytes.map { it.toInt() and 0xFF }.filter { it != p.none }
             if (named.isEmpty() || named.count { it in sections } < named.size * 9 / 10) return@map null
             RegionLayout(
-                GRID_OFFSET - crops[image][0], GRID_OFFSET - crops[image][1], GRID_W, GRID_H, MAPSEC_NONE,
+                GRID_OFFSET - crops[image][0], GRID_OFFSET - crops[image][1], GRID_W, GRID_H, p.none,
                 (0 until 2).map { l -> bytes.copyOfRange(l * GRID_W * GRID_H, (l + 1) * GRID_W * GRID_H) },
             )
         }

@@ -11,6 +11,11 @@ import android.view.Display
 
 /** The device's screens: is there a second one, and which. */
 object Screens {
+    /** The activity's screen has a camera cutout (SETTINGS' CAMERA NOTCH row shows only then). */
+    fun hasNotch(activity: android.app.Activity): Boolean =
+        android.os.Build.VERSION.SDK_INT >= 29 && activity.display?.cutout != null ||
+            android.os.Build.VERSION.SDK_INT >= 28 && activity.window.decorView.rootWindowInsets?.displayCutout != null
+
     /**
      * The second screen, or null with one. The Thor's bottom screen is a
      * presentation display. Other dual-screen handhelds (Retroid Pocket Duo /

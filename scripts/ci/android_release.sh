@@ -41,6 +41,12 @@ grep -qx "lib/arm64-v8a/libpk_n3ds.so" <<< "$files" && { echo "the APK carries l
 grep -qx "assets/native-packs/n3ds.properties" <<< "$files" || { echo "the APK has no assets/native-packs/n3ds.properties"; exit 1; }
 packs=(app/build/outputs/native-packs/libpk_n3ds-arm64-*.so.gz)
 [ -f "${packs[0]}" ] || { echo "no 3DS core pack in app/build/outputs/native-packs"; exit 1; }
+# The second 3DS core (Azahar RF, 3DS CORE, 1.7.2): a download of its own, the same way.
+grep -qx "lib/arm64-v8a/libpk_n3ds_rf.so" <<< "$files" && { echo "the APK carries libpk_n3ds_rf.so: it should be a download"; exit 1; }
+grep -qx "assets/native-packs/n3ds-rf.properties" <<< "$files" || { echo "the APK has no assets/native-packs/n3ds-rf.properties"; exit 1; }
+rf_packs=(app/build/outputs/native-packs/libpk_n3ds_rf-arm64-*.so.gz)
+[ -f "${rf_packs[0]}" ] || { echo "no Azahar RF pack in app/build/outputs/native-packs"; exit 1; }
+packs+=("${rf_packs[@]}")
 apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
 certs="$("$apksigner" verify --print-certs "$apk")"
 echo "$certs"

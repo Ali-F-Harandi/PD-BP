@@ -1,0 +1,122 @@
+# Super Mariomon v1.4.2 as a game kit with everything 1.7.2's kits can say (docs/game-kits/README.md): the official kit
+# (kits/official/super-mariomon/, for 1.7.1) plus what that release can't read. v1.4.2 mixes the app's two Mariomon table
+# sets; here its own data comes from the ROM instead, so nothing is left as v1.5's:
+#   - [names]: its moves (17-byte names, gBattleMoves' 0x14-byte records: power +2, type +3), its species' types (0x24-byte
+#     gBaseStats, +6 / +7) and its places (gRegionMapEntries' 213 sections);
+#   - [config.pokedex] evoLayout: its evolution table, written out;
+#   - [map]: its world map and cursor grid, drawn from the ROM.
+# The app reads v1.4.2 by itself since 1.7.2 (NATIVE_MARIOMON_V1_4_2); KitExamplesTest checks the kit reads the same.
+format = 1
+
+[kit]
+id = 'example.super-mariomon'
+name = 'Super Mariomon'
+author = 'PokeDaisy'
+version = 1
+
+[game]
+title = 'Super Mariomon'
+engine = 'emerald'
+kind = 'MARIOMON'
+code = 'BPEE'
+size = 33554432
+
+[build.v1-4-2]
+version = '1.4.2'
+sha1 = 'c2ee8cc6b0a80bde0f4fb0d4a2e1fb984bccec77'
+crc32 = '4dc11401'
+
+[config]
+base = 'mariomon_v1_5_1'
+# v1.3's RAM layout (v1.2.1 to v1.4.2: most of EWRAM lower than v1.5's).
+playerParty = 0x02025038
+playerPartyCount = 0x02025035
+enemyParty = 0x020254E8
+mapHeader = 0x020383B8
+objectEvents = 0x020383F0
+bagPockets = 0x0203AEC0
+bagPocketCount = 5
+bagPocketOrder = 'EMERALD_BAG_POCKET_ORDER'
+partyMenu = 0x0203DFB0
+battleTypeFlags = 0x02024A5C
+battlersCount = 0x02024AD8
+battlerPartyIndexes = 0x02024ADA
+battlerPositions = 0x02024AE2
+battleMons = 0x02024AF0
+battleStructPtr = 0x02024F9C
+monToSwitchIntoOff = 0x3C
+actionCursor = 0x02024FAC
+moveCursor = 0x02024FB0
+# v1.4.2's own code and ROM tables.
+handleInputChooseAction = 0x0807A8A5
+handleInputChooseMove = 0x0807B3CD
+handleInputChooseTarget = 0x0807AC59
+completeWhenChoseItem = 0x0807CFF1
+waitForMonSelection = 0x0807CF39
+monIconTable = 0x087E2C68
+monIconPaletteIndices = 0x087E5840
+monIconPaletteTable = 0x087E61A8
+itemIconTable = 0x088ADE1C
+itemDescs = { base = 0x087F2E04, stride = 0x28, descOff = 0x14, count = 822 }
+
+[config.pokedex]
+base = 'POKEDEX_MARIOMON_V1_5_1'
+entries = 0x087D1A78
+frontPics = 0x083F9BCC
+palettes = 0x083E6E2C
+speciesInfo = 0x0842BA9C
+speciesToNational = 0x0842911A
+abilityNames = 0x0841F6BA
+regionalOrder = 0x08429C0C
+levelUpLearnsets = 0x08465DCC
+nationalCount = 154
+evoLayout = { scheme = 'EXPANSION', table = 0x0844A7AC, perMon = 10 }
+
+[config.guideTables]
+base = 'GUIDE_TABLES_MARIOMON_V1_5_1'
+trainers = 0x08409F88
+learnsets = 0x08465DCC
+wildHeaders = 0x087B3B08
+mapGroups = 0x0868438C
+
+[config.missions]
+base = 'MISSIONS_MARIOMON_V1_5_1'
+table = 0x08E7CF58
+rewardText = 0x08E7C979
+
+# EXPAND and the field reads: v1.3's row with v1.4.2's ROM tables (pk_wide_games.h's 0x4dc11401 row on the release after).
+[wide]
+base = 'cc412549'
+map_groups = 0x0868438C
+obj_gfx_info = 0x087527A4
+obj_palettes = 0x08752CC4
+obj_facing = 0x087499C8
+elevation_prio = 0x087560E8
+
+[names]
+moves = 0x08419A20
+moveCount = 833
+moveNameLength = 17
+battleMoves = 0x08424248
+battleMovesStride = 0x14
+powerAt = 2
+typeAt = 3
+baseStats = 0x0842BA9C
+baseStatsStride = 0x24
+speciesCount = 1402
+typesAt = 6
+mapSections = 0x0881CBC8
+mapSectionCount = 213
+
+[map]
+style = 'emerald'
+tiles = 0x0881AE70
+tilemap = 0x0881BC5C
+palette = 0x0881AE30
+paletteColours = 32
+grid = 0x0881C11E
+gridWidth = 28
+gridHeight = 15
+gridX = 1
+gridY = 2
+gridNone = 0xD5

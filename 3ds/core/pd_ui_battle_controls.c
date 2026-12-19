@@ -26,6 +26,10 @@
 #define HG_GREEN_LOW 0x517141
 #define INFO_PURPLE 0x9068D0
 #define INFO_PURPLE_DARK 0x5C3C98
+#define UNDO_FACE 0x8C78C0  // UNDO TURN's button (BattleControlsScreen's UndoFace / UndoFrame)
+#define UNDO_FRAME 0x584888
+#define LAST_BALL_FACE 0xF2F0E8 // LAST BALL's button (BattleControlsScreen's LastBallFace / LastBallFrame)
+#define LAST_BALL_FRAME 0x7A7870
 #define SUGGEST_GOLD 0xE8B830
 #define SUGGEST_GOLD_DARK 0xA87C10
 #define MOVE_TEXT 0x404850
@@ -79,6 +83,11 @@ static void save_rect(const struct pd_canvas* c, int x, int y, int w, int h) {
             saved[yy * w + xx] = sx >= 0 && sx < c->w && sy >= 0 && sy < c->h ? c->px[sy * c->w + sx] : 0;
         }
     }
+}
+
+const uint32_t* ui_save_rect(const struct pd_canvas* c, int x, int y, int w, int h) {
+    save_rect(c, x, y, w, h);
+    return saved;
 }
 
 // HeartGold's button (PlatinumButton): a thick dark outline, a thin white ring, then [fill] over [frame] (drawTwoTone). A Game
@@ -169,6 +178,29 @@ static void hg_button(struct pd_ui* ui, struct pd_canvas* c, int x, int y, int w
 }
 
 // One of HeartGold's four pale move places (BattlePlaceholder): behind FIGHT, and where a Pokémon has no move.
+// UNDO TURN's square (UndoTurnButton): a back arrow, how many turns it can go back in its corner.
+void ui_undo_button(struct pd_ui* ui, struct pd_canvas* c, int x, int y, int size, bool enabled) {
+    if (!enabled) save_rect(c, x, y, size, size);
+    ui_platinum(ui, c, x, y, size, size, UNDO_FACE, UNDO_FRAME, enabled ? HIT_BATTLE_UNDO : -1);
+    ui_platinum_back(c, x - size / 8, y - 2, size, size); // a little up and left: the count takes the corner
+    char n[8];
+    snprintf(n, sizeof n, "%d", ui->undoTurns);
+    outlined(c, x + size - 5 - pd_text_width(n), y + size - 20, n, 1);
+    if (!enabled) ui_fade_rect(c, saved, x, y, size, size, DISABLED_ALPHA);
+}
+
+// LAST BALL's square (LastBallButton): the ball's own icon from the ROM, how many the bag has in its corner.
+static void last_ball_button(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, int x, int y, int size, bool enabled) {
+    if (!enabled) save_rect(c, x, y, size, size);
+    ui_platinum(ui, c, x, y, size, size, LAST_BALL_FACE, LAST_BALL_FRAME, enabled ? HIT_BATTLE_BALL : -1);
+    int ix = x + (size - PD_ICON) / 2, iy = y + (size - PD_ICON) / 2 - 2;
+    if (!pd_draw_item_icon(c, g, ui->lastBallItem, ix, iy, false)) ui_ball(c, x + size / 2 - 5, y + size / 2 - 7, true);
+    char n[8];
+    snprintf(n, sizeof n, "%d", ui->lastBallCount);
+    outlined(c, x + size - 5 - pd_text_width(n), y + size - 20, n, 1);
+    if (!enabled) ui_fade_rect(c, saved, x, y, size, size, DISABLED_ALPHA);
+}
+
 static void placeholder(struct pd_canvas* c, int x, int y, int w, int h) {
     const struct pd_layer layers[3] = {
         { pd_battle_tint(0xBADFD7), 2 }, { pd_battle_tint(0xFFFFFF), 1 }, { pd_battle_tint(0xD3F3F7), 1 },
@@ -226,7 +258,8 @@ int ui_mult_chip(struct pd_canvas* c, int x, int y, int pct) {
 // A move (MoveCard): HeartGold's card, the type's colour round a panel white over beige (hgMovePanel), in a short screen's two
 // lines - name and PP, then type, power and the verdict. A move the Pokémon doesn't have is an empty place.
 static void move_card(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, int x, int y, int w, int h,
-                      int move, int pp, const struct pd_battle_mon* foe, int index, bool busy, bool hints) {
+                      int move, int pp, const struct pd_battle_mon* foe, int index, bool busy, bool hints,
+                      enum pd_bn_outcome outcome) {
     (void) g;
     char buf[40];
     if (!move && !GB_LOOK) {
@@ -260,22 +293,34 @@ static void move_card(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
         pd_text_fit(c, ix, ty, iw - pd_text_width(ppText) - 4, pd_move_name(ui_game, move, buf, sizeof(buf)), MOVE_TEXT, MOVE_TEXT_SHADOW);
         int cy = GB_LOOK ? ty + 18 : py + 3 + split + (ph - 4 - split - 12) / 2;
         int cx = ix + ui_type_badge(c, ix, cy, type) + 3;
+        // BATTLE COACH's turn result at the row's end; the power and the matchup make room for it.
+        int tagW = outcome ? ui_coach_tag(NULL, 0, 0, outcome) : 0, right = ix + iw - (tagW ? tagW + 3 : 0);
         int power = pd_move_power(ui_game, move);
         if (power > 0) snprintf(buf, sizeof(buf), pd_tr("PWR %d"), power);
         else snprintf(buf, sizeof(buf), "%s", pd_tr("PWR -"));
-        if (cx + pd_text_width(buf) > ix + iw - 20) {
+        if (cx + pd_text_width(buf) > right - 20) {
             if (power > 0) snprintf(buf, sizeof(buf), "%d", power);
             else snprintf(buf, sizeof(buf), "-");
         }
         cx += pd_text(c, cx, cy - 2, buf, PD_MUTED, PD_NO_SHADOW) + 3;
-        if (hints && foe && foe->species && power > 0)
-            ui_mult_chip(c, cx, cy, pd_type_multiplier_pct(ui_game, type, foe->type1, foe->type2));
+        if (hints && foe && foe->species && power > 0) {
+            int pct = pd_type_multiplier_pct(ui_game, type, foe->type1, foe->type2);
+            if (cx + ui_mult_chip(NULL, 0, 0, pct) <= right) ui_mult_chip(c, cx, cy, pct);
+        }
+        if (tagW) ui_coach_tag(c, ix + iw - tagW, cy, outcome);
     }
     if (!usable) ui_fade_rect(c, saved, x, y, w, h, DISABLED_ALPHA);
 }
 
+// BATTLE COACH's card over the moves, where it has something to say: the moves start under it.
+static int coach_strip(struct pd_canvas* c, const struct pd_game* g, int y, const struct ui_coach* coach) {
+    if (!coach || !ui_coach_strip_shown(coach)) return y;
+    return y + ui_coach_strip(c, g, MARGIN, y, c->w - 2 * MARGIN, coach, c->h < 360) + 4;
+}
+
 static void move_grid(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
-                      int y, int bottom, bool busy, bool hints) {
+                      int y, int bottom, bool busy, bool hints, const struct ui_coach* coach) {
+    y = coach_strip(c, g, y, coach);
     const struct pd_battle_mon* you = &s->battlers[PD_POS_PLAYER_LEFT];
     const struct pd_battle_mon* foe = &s->battlers[PD_POS_OPPONENT_LEFT];
     const int gap = 6;
@@ -283,7 +328,7 @@ static void move_grid(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
     int cardW = (w - gap) / 2, cardH = (bottom - y - cancelH - 2 * gap) / 2;
     for (int i = 0; i < PD_NUM_MOVES; i++) {
         move_card(ui, c, g, x + (i % 2) * (cardW + gap), y + (i / 2) * (cardH + gap), cardW, cardH, you->moves[i],
-                  you->pp[i], foe, i, busy, hints);
+                  you->pp[i], foe, i, busy, hints, coach ? coach->out[i] : PD_BN_OUT_NONE);
     }
     hg_button(ui, c, x, bottom - cancelH, w, cancelH, "CANCEL", 1, HG_BLUE, HG_BLUE_LOW, HIT_BATTLE_CANCEL, !busy);
 }
@@ -309,7 +354,7 @@ static void gb_action_buttons(struct pd_ui* ui, struct pd_canvas* c, const struc
 }
 
 static void action_buttons(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
-                           int y, int bottom, bool busy, bool hints) {
+                           int y, int bottom, bool busy, bool hints, const struct ui_coach* coach) {
     if (g->cfg && g->cfg->gb && !(ui->settings && ui->settings->oneTapMoves)) {
         gb_action_buttons(ui, c, g, s, y, bottom, busy);
         return;
@@ -318,17 +363,33 @@ static void action_buttons(struct pd_ui* ui, struct pd_canvas* c, const struct p
     const struct pd_battle_mon* you = &s->battlers[PD_POS_PLAYER_LEFT];
     if (ui->settings && ui->settings->oneTapMoves) {
         // ONE-TAP MOVES: the moves themselves where FIGHT is - a tap opens FIGHT and picks the move in one go - over BAG,
-        // RUN and POKéMON in a row.
+        // RUN and POKéMON in a row. BATTLE COACH's card goes over them.
+        y = coach_strip(c, g, y, coach);
+        h = bottom - y;
         const int gap = 6, rowH = 34;
         int cardH = (h - rowH - 2 * gap) / 2, cardW = (w - gap) / 2;
         for (int i = 0; i < PD_NUM_MOVES; i++)
             move_card(ui, c, g, x + (i % 2) * (cardW + gap), y + (i / 2) * (cardH + gap), cardW, cardH, you->moves[i],
-                      you->pp[i], &s->battlers[PD_POS_OPPONENT_LEFT], i, busy, hints);
-        int bw = (w - 2 * 10) / 3, by = bottom - rowH;
+                      you->pp[i], &s->battlers[PD_POS_OPPONENT_LEFT], i, busy, hints, coach ? coach->out[i] : PD_BN_OUT_NONE);
+        int by = bottom - rowH;
+        if (ui->lastBallItem > 0) { // LAST BALL: a square first in the row
+            last_ball_button(ui, c, g, x, by, rowH, !busy);
+            x += rowH + 10;
+            w -= rowH + 10;
+        }
+        if (ui->undoTurns > 0) { // UNDO TURN: a square next in the row
+            ui_undo_button(ui, c, x, by, rowH, !busy);
+            x += rowH + 10;
+            w -= rowH + 10;
+        }
+        int bw = (w - 2 * 10) / 3;
         hg_button(ui, c, x, by, bw, rowH, "BAG", 2, HG_ORANGE, HG_ORANGE_LOW, HIT_BATTLE_BAG, !busy);
         hg_button(ui, c, x + bw + 10, by, bw, rowH, "RUN", 2, HG_BLUE, HG_BLUE_LOW, HIT_BATTLE_RUN, !busy);
         hg_button(ui, c, x + 2 * (bw + 10), by, w - 2 * (bw + 10), rowH, "POKéMON", 2, HG_GREEN, HG_GREEN_LOW,
                   HIT_BATTLE_POKEMON, !busy);
+        // BATTLE COACH: the party Pokémon that would do better than the one out, on POKéMON's left end.
+        if (coach && coach->switchSlot >= 0)
+            pd_draw_mon_icon(c, g, s->party[coach->switchSlot].species, x + 2 * (bw + 10) + 2, by + (rowH - PD_ICON) / 2 - 2, false);
         return;
     }
     // HeartGold's layout and proportions, a DS pixel being [ds] 256ths of a canvas pixel: FIGHT over the four move places,
@@ -359,6 +420,9 @@ static void action_buttons(struct pd_ui* ui, struct pd_canvas* c, const struct p
     else cx += iconW / 2;
     outlined(c, cx, fy + (fightH - 17 * scale) / 2, fight, scale);
     if (busy) ui_fade_rect(c, saved, fx, fy, fightW, fightH, DISABLED_ALPHA);
+    // LAST BALL over the move places' top left corner, UNDO TURN over the right one (LAST_BALL_SIZE, 38 DS pixels).
+    if (ui->lastBallItem > 0) last_ball_button(ui, c, g, x, y, DS(38), !busy);
+    if (ui->undoTurns > 0) ui_undo_button(ui, c, x + w - DS(38), y, DS(38), !busy);
     // The row's ends flush with the move places' (HeartGold's 254 of 256 rounds to the pane's own edges).
     int rowW = w, bw = WIDE(82), bh = DS(46);
     int rx = x, ry = bottom - bottomRow;
@@ -425,11 +489,16 @@ void ui_battle_controls(struct pd_ui* ui, struct pd_canvas* c, const struct pd_g
     } else if (picking) {
         party_picker(ui, c, g, s, busy, hints);
     } else {
-        // Your balls from the left edge, the foe's (smaller) flush with the right one, both on one middle line.
-        const int ballTop = 2, ballH = 22, foeBall = 11, foeRow = 5 * (foeBall + foeBall / 4 + 1) + foeBall;
-        ball_row(c, s->party, s->partyCount, MARGIN, ballTop, ballH, false);
-        if (s->isTrainer && s->foeCount > 0)
-            ball_row(c, s->foes, s->foeCount, c->w - MARGIN - foeRow, ballTop + (ballH - foeBall) / 2, foeBall, true);
+        // Your balls from the left edge, the foe's (smaller) flush with the right one, both on one middle line. BATTLE COACH's
+        // advice takes your balls' place (the foe's stay, so you still see how many it has left).
+        struct ui_coach coach;
+        ui_coach_numbers(ui, g, s, &coach);
+        const int ballTop = 2, foeBall = 11, foeRow = 5 * (foeBall + foeBall / 4 + 1) + foeBall;
+        const bool foeBalls = s->isTrainer && s->foeCount > 0;
+        int ballH = 22;
+        if (coach.line[0]) ballH = ui_coach_line(c, MARGIN, ballTop, c->w - 2 * MARGIN - (foeBalls ? foeRow + 6 : 0), coach.line);
+        else ball_row(c, s->party, s->partyCount, MARGIN, ballTop, ballH, false);
+        if (foeBalls) ball_row(c, s->foes, s->foeCount, c->w - MARGIN - foeRow, ballTop + (ballH - foeBall) / 2, foeBall, true);
         int y = ballTop + ballH + 4;
         if (ui_battle_info_on(ui)) {
             int infoW = 72, suggestW = 112, btnH = 26, rowX = (c->w - infoW - suggestW - 6) / 2;
@@ -439,9 +508,9 @@ void ui_battle_controls(struct pd_ui* ui, struct pd_canvas* c, const struct pd_g
         }
         int bottom = c->h - 2;
         if (state == PD_BATTLE_MOVE || (state == PD_BATTLE_ACTION && ui->battleChoosingMove)) {
-            move_grid(ui, c, g, s, y, bottom, busy, hints);
+            move_grid(ui, c, g, s, y, bottom, busy, hints, &coach);
         } else if (state == PD_BATTLE_ACTION) {
-            action_buttons(ui, c, g, s, y, bottom, busy, hints);
+            action_buttons(ui, c, g, s, y, bottom, busy, hints, &coach);
         } else if (state == PD_BATTLE_TARGET) {
             centered(c, y, bottom - y, "Confirming target...");
         } else if (state != PD_BATTLE_BAG_OPEN && state != PD_BATTLE_PARTY_OPEN) {
@@ -464,6 +533,21 @@ void ui_battle_controls(struct pd_ui* ui, struct pd_canvas* c, const struct pd_g
 
 bool ui_battle_controls_act(struct pd_ui* ui, int id, const struct pd_snapshot* s) {
     struct pd_binput* b = ui->battleInput;
+    if (ui->tab == PD_TAB_BATTLE && id == HIT_BATTLE_UNDO) {
+        if (ui->undoTurns > 0) {
+            ui->action = PD_ACTION_UNDO_TURN;
+            ui->battleChoosingMove = ui->battleChoosingMon = false;
+            ui->ranAway = false;
+        }
+        return true;
+    }
+    if (ui->tab == PD_TAB_BATTLE && id == HIT_BATTLE_BALL) {
+        if (ui->lastBallItem > 0 && !(b && pd_binput_busy(b))) {
+            ui->action = PD_ACTION_LAST_BALL;
+            ui->battleChoosingMove = ui->battleChoosingMon = false;
+        }
+        return true;
+    }
     if (ui->tab != PD_TAB_BATTLE || !b) return false;
     // A slot of the POKéMON pane: fainted ones, eggs and the one that's out can't be picked (canSendIn).
     if (id >= HIT_SLOT && id < HIT_SLOT + PD_PARTY_SIZE) {

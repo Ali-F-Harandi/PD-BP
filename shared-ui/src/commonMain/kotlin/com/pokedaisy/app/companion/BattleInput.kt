@@ -48,6 +48,10 @@ interface BattleInput {
      * opens POKéMON if needed, steers the party menu's cursor to it and picks SHIFT. */
     fun switchTo(personality: Long) {}
 
+    /** [switchTo] for the party mon at place [slot] of the companion's party too: a DS / 3DS game's party can hold several
+     * Pokémon with the same personality (0: ones made outside the game), which only the place tells apart. */
+    fun switchTo(personality: Long, slot: Int) = switchTo(personality)
+
     /** UNDO TURN: turns it can go back now (0 = no button); [undoTurn] goes one back. */
     val undoTurns: Int get() = 0
     fun undoTurn() {}

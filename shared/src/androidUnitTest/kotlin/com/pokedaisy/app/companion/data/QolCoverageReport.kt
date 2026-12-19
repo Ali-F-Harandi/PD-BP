@@ -12,7 +12,7 @@ import java.io.File
 class QolCoverageReport {
     @Test fun report() {
         assumeTrue(System.getenv("QOL_REPORT") == "1")
-        val out = StringBuilder("rom\tcode\tsize\twild\ttms\ttext\thm\texpShare\tlevelCap\tbeep\tpoison\n")
+        val out = StringBuilder("rom\tcode\tsize\twild\ttms\ttext\thm\texpShare\tlevelCap\tbeep\tpoison\tcatch\n")
         for (f in File(RETAIL_ROM_DIR).listFiles { x -> x.extension == "gba" }.orEmpty().sortedBy { it.name }) {
             if (f.length() < (1 shl 20)) continue
             val p = f.path.toPath()
@@ -23,7 +23,7 @@ class QolCoverageReport {
             }
             val q = runCatching { QuietPatches.find(p) }.getOrNull()
             out.append(listOf(f.name, code, f.length() shr 20, t { WildEncounters.find(p) }, t { ReusableTms.find(p) }, t { InstantText.find(p) },
-                t { HmFree.find(p) }, t { ExpShare.find(p) }, t { LevelCap.find(p) }, if (q?.beep != null) "Y" else "-", if (q?.poison != null) "Y" else "-").joinToString("\t")).append('\n')
+                t { HmFree.find(p) }, t { ExpShare.find(p) }, t { LevelCap.find(p) }, if (q?.beep != null) "Y" else "-", if (q?.poison != null) "Y" else "-", t { AlwaysCatch.find(p) }).joinToString("\t")).append('\n')
         }
         File("build").mkdirs()
         File("build/qol-coverage.tsv").writeText(out.toString())

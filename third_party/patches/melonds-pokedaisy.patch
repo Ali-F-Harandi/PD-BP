@@ -73,10 +73,43 @@ index fd5ad820..0dd4f3ce 100644
  
      std::unique_ptr<GPU2D::Renderer2D> GPU2D_Renderer = nullptr;
 diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
-index 1204741d..89b06922 100644
+index 1204741d..f7d4f21d 100644
 --- a/src/GPU3D.cpp
 +++ b/src/GPU3D.cpp
-@@ -942,6 +942,11 @@ int ClipPolygon(GPU3D& gpu, Vertex* vertices, int nverts, int clipstart)
+@@ -187,6 +187,10 @@ void GPU3D::ResetRenderingState() noexcept
+ 
+ void GPU3D::Reset() noexcept
+ {
++    // PokeDaisy (DS 60 FPS): nothing recorded before a reset counts
++    if (SmoothStateHook)
++        SmoothStateHook(*this, false, nullptr, nullptr, SmoothHookUser);
++
+     CmdFIFO.Clear();
+     CmdPIPE.Clear();
+ 
+@@ -510,11 +514,19 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
+         CurPolygonRAM = &PolygonRAM[CurRAMBank ? 2048 : 0];
+     }
+ 
+-    file->Var32(&RenderNumPolygons);
++    // PokeDaisy (DS 60 FPS): never its in-between scene, the state holds the game's own. A load first forgets what
++    // was recorded, which also puts the game's list back before the state replaces it.
++    Polygon* const* stateList = RenderPolygonRAM.data();
++    u32 stateNumPolygons = RenderNumPolygons;
++    if (SmoothStateHook)
++        SmoothStateHook(*this, file->Saving, &stateList, &stateNumPolygons, SmoothHookUser);
++
++    file->Var32(file->Saving ? &stateNumPolygons : &RenderNumPolygons);
+     if (file->Saving)
+     {
+-        for (const Polygon* p : RenderPolygonRAM)
++        for (size_t i = 0; i < RenderPolygonRAM.size(); ++i)
+         {
++            const Polygon* p = stateList[i];
+             u32 index = p ? (p - &PolygonRAM[0]) : UINT32_MAX;
+ 
+             file->Var32(&index);
+@@ -942,6 +954,11 @@ int ClipPolygon(GPU3D& gpu, Vertex* vertices, int nverts, int clipstart)
      return nverts;
  }
  
@@ -88,7 +121,7 @@ index 1204741d..89b06922 100644
  bool ClipCoordsEqual(Vertex* a, Vertex* b)
  {
      return a->Position[0] == b->Position[0] &&
-@@ -1081,6 +1086,10 @@ void GPU3D::SubmitPolygon() noexcept
+@@ -1081,6 +1098,10 @@ void GPU3D::SubmitPolygon() noexcept
          // TODO
      }
  
@@ -99,7 +132,20 @@ index 1204741d..89b06922 100644
      // clipping
  
      nverts = ClipPolygon<true>(*this, clippedvertices, nverts, clipstart);
-@@ -1552,6 +1561,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
+@@ -1365,6 +1386,12 @@ void GPU3D::SubmitVertex() noexcept
+     vertextrans->Position[1] = (vertex[0]*ClipMatrix[1] + vertex[1]*ClipMatrix[5] + vertex[2]*ClipMatrix[9] + vertex[3]*ClipMatrix[13]) >> 12;
+     vertextrans->Position[2] = (vertex[0]*ClipMatrix[2] + vertex[1]*ClipMatrix[6] + vertex[2]*ClipMatrix[10] + vertex[3]*ClipMatrix[14]) >> 12;
+     vertextrans->Position[3] = (vertex[0]*ClipMatrix[3] + vertex[1]*ClipMatrix[7] + vertex[2]*ClipMatrix[11] + vertex[3]*ClipMatrix[15]) >> 12;
++    if (PkZoom != 0x1000)
++    {
++        // PokeDaisy: BATTLE ZOOM's view (PkZoom)
++        vertextrans->Position[0] = ((s64)vertextrans->Position[0] * PkZoom) >> 12;
++        vertextrans->Position[1] = ((s64)vertextrans->Position[1] * PkZoom) >> 12;
++    }
+ 
+     // this probably shouldn't be.
+     // the way color is handled during clipping needs investigation. TODO
+@@ -1552,6 +1579,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
      Vertex cube[8];
      Vertex face[10];
      int res;
@@ -107,15 +153,23 @@ index 1204741d..89b06922 100644
  
      AddCycles(254);
      GXStat &= ~(1<<1);
-@@ -1589,6 +1599,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
+@@ -1587,8 +1615,15 @@ void GPU3D::BoxTest(const u32* params) noexcept
+         cube[i].Position[1] = ((s64)x*ClipMatrix[1] + (s64)y*ClipMatrix[5] + (s64)z*ClipMatrix[9] + (s64)0x1000*ClipMatrix[13]) >> 12;
+         cube[i].Position[2] = ((s64)x*ClipMatrix[2] + (s64)y*ClipMatrix[6] + (s64)z*ClipMatrix[10] + (s64)0x1000*ClipMatrix[14]) >> 12;
          cube[i].Position[3] = ((s64)x*ClipMatrix[3] + (s64)y*ClipMatrix[7] + (s64)z*ClipMatrix[11] + (s64)0x1000*ClipMatrix[15]) >> 12;
++        if (PkZoom != 0x1000)
++        {
++            // PokeDaisy: BATTLE ZOOM's view (PkZoom): what it brings in isn't culled
++            cube[i].Position[0] = ((s64)cube[i].Position[0] * PkZoom) >> 12;
++            cube[i].Position[1] = ((s64)cube[i].Position[1] * PkZoom) >> 12;
++        }
      }
  
 +retest: // PokeDaisy
      // front face (-Z)
      face[0] = cube[0]; face[1] = cube[1]; face[2] = cube[2]; face[3] = cube[3];
      res = ClipPolygon<false>(*this, face, 4, 0);
-@@ -1642,6 +1653,14 @@ void GPU3D::BoxTest(const u32* params) noexcept
+@@ -1642,6 +1677,14 @@ void GPU3D::BoxTest(const u32* params) noexcept
          GXStat |= (1<<1);
          return;
      }
@@ -130,7 +184,46 @@ index 1204741d..89b06922 100644
  }
  
  void GPU3D::PosTest() noexcept
-@@ -2520,6 +2539,10 @@ void GPU3D::VBlank() noexcept
+@@ -1752,6 +1795,17 @@ GPU3D::CmdFIFOEntry GPU3D::CmdFIFORead() noexcept
+ void GPU3D::ExecuteCommand() noexcept
+ {
+     CmdFIFOEntry entry = CmdFIFORead();
++    // PokeDaisy (DS 60 FPS)
++    if (SmoothRecordHook)
++        SmoothRecordHook(entry.Command, entry.Param, SmoothHookUser);
++    RunEntry(entry.Command, entry.Param);
++}
++
++void GPU3D::RunEntry(u8 command, u32 param) noexcept
++{
++    CmdFIFOEntry entry {};
++    entry.Command = command;
++    entry.Param = param;
+ 
+     //printf("FIFO: processing %02X %08X. Levels: FIFO=%d, PIPE=%d\n", entry.Command, entry.Param, CmdFIFO->Level(), CmdPIPE->Level());
+ 
+@@ -2458,6 +2512,9 @@ bool YSort(Polygon* a, Polygon* b)
+ 
+ void GPU3D::VBlank() noexcept
+ {
++    // PokeDaisy (DS 60 FPS): an in-between scene shown since the last VBlank goes, the game's list comes back
++    bool smoothRedraw = SmoothVBlankHook && SmoothVBlankHook(*this, SmoothHookUser);
++
+     if (GeometryEnabled)
+     {
+         if (RenderingEnabled)
+@@ -2516,10 +2573,21 @@ void GPU3D::VBlank() noexcept
+ 
+             RenderClearAttr1 = ClearAttr1;
+             RenderClearAttr2 = ClearAttr2;
++
++            // PokeDaisy (DS 60 FPS): the picture on screen was the in-between one, so the game's must be drawn even
++            // with nothing changed; and a scene just finished may be shown halfway from the last one first
++            if (smoothRedraw)
++                RenderFrameIdentical = false;
++            if (FlushRequest && SmoothSwapHook)
++                SmoothSwapHook(*this, SmoothHookUser);
+         }
  
          if (FlushRequest)
          {
@@ -141,11 +234,31 @@ index 1204741d..89b06922 100644
              CurRAMBank = CurRAMBank?0:1;
              CurVertexRAM = &VertexRAM[CurRAMBank ? 6144 : 0];
              CurPolygonRAM = &PolygonRAM[CurRAMBank ? 2048 : 0];
+@@ -2529,12 +2597,19 @@ void GPU3D::VBlank() noexcept
+             NumOpaquePolygons = 0;
+ 
+             FlushRequest = 0;
++
++            // PokeDaisy (DS 60 FPS): the next scene's words start here
++            if (SmoothSceneStartHook)
++                SmoothSceneStartHook(*this, SmoothHookUser);
+         }
+     }
+ }
+ 
+ void GPU3D::VCount215(GPU& gpu) noexcept
+ {
++    // PokeDaisy (DS 60 FPS): a display capture armed by now gets the game's scene, never the in-between one
++    if (SmoothBeforeRenderHook)
++        SmoothBeforeRenderHook(*this, SmoothHookUser);
+     CurrentRenderer->RenderFrame(gpu);
+ }
+ 
 diff --git a/src/GPU3D.h b/src/GPU3D.h
-index 08c2208c..6819ede1 100644
+index 08c2208c..9e404e93 100644
 --- a/src/GPU3D.h
 +++ b/src/GPU3D.h
-@@ -327,6 +327,35 @@ public:
+@@ -327,6 +327,56 @@ public:
      u32 FlushRequest = 0;
      u32 FlushAttributes = 0;
      u32 ScrolledLine[256]; // not part of the hardware state, don't serialize
@@ -161,6 +274,27 @@ index 08c2208c..6819ede1 100644
 +    void* WideHookUser = nullptr;
 +    // The clipper the polygons go through (Z, Y, then X planes), for the hook's own copies.
 +    int ClipPolygonForHook(Vertex* vertices, int nverts) noexcept;
++
++    // PokeDaisy (DS 60 FPS, app's nds/pk_nds_smooth.cpp): each geometry FIFO word as it starts running; VBlank's start
++    // (returns true when the render list it changed back must be drawn again), the finished scene just before the
++    // polygon RAM banks swap and the next scene's start just after; line 215's render; a savestate being written (the hook gives the real
++    // render list) or read. Not part of the hardware state.
++    void (*SmoothRecordHook)(u8 command, u32 param, void* user) = nullptr;
++    bool (*SmoothVBlankHook)(GPU3D& gpu, void* user) = nullptr;
++    void (*SmoothSwapHook)(GPU3D& gpu, void* user) = nullptr;
++    void (*SmoothSceneStartHook)(GPU3D& gpu, void* user) = nullptr;
++    void (*SmoothBeforeRenderHook)(GPU3D& gpu, void* user) = nullptr;
++    void (*SmoothStateHook)(GPU3D& gpu, bool saving, Polygon* const** list, u32* numPolygons, void* user) = nullptr;
++    void* SmoothHookUser = nullptr;
++    // A GPU3D that only replays recorded words: runs one as ExecuteCommand would, without the FIFO, its timing or the
++    // NDS; and the clip matrix as it is now.
++    void RunEntry(u8 command, u32 param) noexcept;
++    void UpdateClipMatrixForHook() noexcept { UpdateClipMatrix(); }
++
++    // PokeDaisy (BATTLE ZOOM, app's nds/pk_nds.cpp): every vertex's and box test's clip x and y times this (4.12: 0x1000
++    // = the game's own view, less = the 3D stands further back). A view of ours, never the game's: the matrices, their
++    // readback and the position test are untouched. Not part of the hardware state.
++    s32 PkZoom = 0x1000;
 +};
 +
 +// PokeDaisy (app/src/main/cpp/nds/pk_nds_wide.cpp, pk_nds_gl.cpp): EXPAND on the GPU renderer. A polygon list of
@@ -182,7 +316,7 @@ index 08c2208c..6819ede1 100644
  
  class Renderer3D
 diff --git a/src/GPU3D_OpenGL.cpp b/src/GPU3D_OpenGL.cpp
-index 706c75e2..9f010af0 100644
+index 706c75e2..b0f8685a 100644
 --- a/src/GPU3D_OpenGL.cpp
 +++ b/src/GPU3D_OpenGL.cpp
 @@ -18,6 +18,8 @@
@@ -208,7 +342,30 @@ index 706c75e2..9f010af0 100644
  
      if (!OpenGL::CompileVertexFragmentProgram(result->ClearShaderPlain,
              kClearVS, kClearFS,
-@@ -234,10 +241,12 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
+@@ -188,7 +195,7 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
+     glGenBuffers(1, &result->ShaderConfigUBO);
+     glBindBuffer(GL_UNIFORM_BUFFER, result->ShaderConfigUBO);
+     static_assert((sizeof(ShaderConfig) & 15) == 0);
+-    glBufferData(GL_UNIFORM_BUFFER, sizeof(ShaderConfig), &result->ShaderConfig, GL_STATIC_DRAW);
++    glBufferData(GL_UNIFORM_BUFFER, sizeof(ShaderConfig), &result->ShaderConfig, GL_STREAM_DRAW);
+     glBindBufferBase(GL_UNIFORM_BUFFER, 0, result->ShaderConfigUBO);
+ 
+ 
+@@ -215,7 +222,7 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
+ 
+     glGenBuffers(1, &result->VertexBufferID);
+     glBindBuffer(GL_ARRAY_BUFFER, result->VertexBufferID);
+-    glBufferData(GL_ARRAY_BUFFER, sizeof(VertexBuffer), nullptr, GL_DYNAMIC_DRAW);
++    glBufferData(GL_ARRAY_BUFFER, sizeof(VertexBuffer), nullptr, GL_STREAM_DRAW);
+ 
+     glGenVertexArrays(1, &result->VertexArrayID);
+     glBindVertexArray(result->VertexArrayID);
+@@ -230,14 +237,16 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
+ 
+     glGenBuffers(1, &result->IndexBufferID);
+     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, result->IndexBufferID);
+-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(IndexBuffer), nullptr, GL_DYNAMIC_DRAW);
++    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(IndexBuffer), nullptr, GL_STREAM_DRAW);
  
      glGenFramebuffers(1, &result->MainFramebuffer);
      glGenFramebuffers(1, &result->DownscaleFramebuffer);
@@ -254,7 +411,25 @@ index 706c75e2..9f010af0 100644
      glDeleteTextures(1, &DepthBufferTex);
      glDeleteTextures(1, &AttrBufferTex);
      glDeleteTextures(1, &DownScaleBufferTex);
-@@ -339,28 +352,15 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
+@@ -315,6 +328,8 @@ void GLRenderer::Reset(GPU& gpu)
+ {
+     // This is where the compositor's Reset() method would be called,
+     // except there's no such method right now.
++    RenderAnyway = true;
++    ForceUploadVRAM = true;
+ }
+ 
+ void GLRenderer::SetBetterPolygons(bool betterpolygons) noexcept
+@@ -333,34 +348,24 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
+     if (betterpolygons == BetterPolygons && scale == ScaleFactor)
+         return;
+ 
++    RenderAnyway = true;
++    ForceUploadVRAM = true;
++
+     CurGLCompositor.SetScaleFactor(scale);
+     ScaleFactor = scale;
+     BetterPolygons = betterpolygons;
  
      ScreenW = 256 * scale;
      ScreenH = 192 * scale;
@@ -286,7 +461,7 @@ index 706c75e2..9f010af0 100644
  
      glBindFramebuffer(GL_FRAMEBUFFER, 0);
  
-@@ -369,6 +369,68 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
+@@ -369,6 +374,68 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
  }
  
  
@@ -355,7 +530,7 @@ index 706c75e2..9f010af0 100644
  void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon) const
  {
      rp->PolyData = polygon;
-@@ -427,10 +489,10 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
+@@ -427,10 +494,10 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
      while (z > 0xFFFF) { z >>= 1; zshift++; }
  
      u32 x, y;
@@ -369,7 +544,7 @@ index 706c75e2..9f010af0 100644
      }
      else
      {
-@@ -476,6 +538,45 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
+@@ -476,6 +543,45 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
      return vptr;
  }
  
@@ -415,7 +590,7 @@ index 706c75e2..9f010af0 100644
  void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys)
  {
      u32* vptr = &VertexBuffer[0];
-@@ -489,6 +590,15 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
+@@ -489,6 +595,15 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
          RendererPolygon* rp = &polygons[i];
          Polygon* poly = rp->PolyData;
  
@@ -431,7 +606,7 @@ index 706c75e2..9f010af0 100644
          rp->IndicesOffset = iidx;
          rp->NumIndices = 0;
  
-@@ -625,8 +735,8 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
+@@ -625,8 +740,8 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                  cS *= cW;
                  cT *= cW;
  
@@ -442,7 +617,7 @@ index 706c75e2..9f010af0 100644
  
                  u32 w = (u32)cW;
  
-@@ -677,6 +787,14 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
+@@ -677,6 +792,14 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
              }
          }
  
@@ -457,7 +632,7 @@ index 706c75e2..9f010af0 100644
          rp->EdgeIndicesOffset = eidx;
          rp->NumEdgeIndices = 0;
  
-@@ -752,9 +870,9 @@ int GLRenderer::RenderPolygonEdgeBatch(int i) const
+@@ -752,9 +875,9 @@ int GLRenderer::RenderPolygonEdgeBatch(int i) const
  void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
  {
      u32 flags = 0;
@@ -469,7 +644,7 @@ index 706c75e2..9f010af0 100644
  
      GLboolean fogenable = (gpu3d.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;
  
-@@ -1054,6 +1172,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+@@ -1054,6 +1177,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
  
      if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
      {
@@ -477,38 +652,94 @@ index 706c75e2..9f010af0 100644
          glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
          glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
  
-@@ -1115,13 +1234,39 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
+@@ -1115,13 +1239,95 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
  
  void GLRenderer::RenderFrame(GPU& gpu)
  {
-+    // PokeDaisy: a frame no one will see (fast-forward's skip) isn't drawn.
++    // PokeDaisy: a frame no one will see (fast-forward's skip) isn't drawn; the next one renders whole whatever
++    // RenderFrameIdentical says (it compares with the frame skipped, not with what's in the buffers). The VRAM dirty
++    // state is left untouched so the next non-skipped render picks up all accumulated changes.
 +    if (gpu.SkippingFrame)
++    {
++        RenderAnyway = true;
 +        return;
++    }
 +
-     CurShaderID = -1;
- 
++    // PokeDaisy: derive VRAM dirty state once per non-skipped frame (matching SoftRenderer::RenderFrame semantics).
++    auto textureDirty = gpu.VRAMDirty_Texture.DeriveState(gpu.VRAMMap_Texture, gpu);
++    auto texPalDirty = gpu.VRAMDirty_TexPal.DeriveState(gpu.VRAMMap_TexPal, gpu);
++
++    bool textureChanged = (bool)textureDirty;
++    bool texPalChanged = false;
++    for (int i = 0; i < 6; i++)
++    {
++        if ((u32)(texPalDirty.Data[i >> 1] >> ((i & 1) * 32)) != 0)
++        {
++            texPalChanged = true;
++            break;
++        }
++    }
++
 +    // PokeDaisy: EXPAND's list and view, else the game's own.
 +    const WidePolygonList* wide = (Wide && Wide->Active) ? Wide : nullptr;
 +    Polygon* const* polygonRAM = wide ? wide->Polygons : gpu.GPU3D.RenderPolygonRAM.data();
 +    u32 numPolygons = wide ? (u32)wide->NumPolygons : gpu.GPU3D.RenderNumPolygons;
 +    if (numPolygons > (u32)MaxPolygons) numPolygons = MaxPolygons;
-+    CurScale = wide ? wide->Scale : ScaleFactor;
-+    CurColor ^= 1;
-+    View& view = Rendered[CurColor];
++    int nextScale = wide ? wide->Scale : ScaleFactor;
 +    // The list's whole view, and the part of it drawn (the colour texture holds that part only; the viewport is the
 +    // whole view, moved so the part lands at (0, 0)).
 +    int fullW = wide ? wide->ViewW : 256, fullH = wide ? wide->ViewH : 192;
 +    bool crop = wide && wide->CropW > 0 && wide->CropH > 0;
 +    int cropX = crop ? wide->CropX : 0, cropY = crop ? wide->CropY : 0;
-+    view.ViewW = crop ? wide->CropW : fullW;
-+    view.ViewH = crop ? wide->CropH : fullH;
-+    view.OffX = (wide ? wide->OffX : 0) - cropX;
-+    view.OffY = (wide ? wide->OffY : 0) - cropY;
-+    view.Scale = CurScale;
-+    ScreenW = view.ViewW * CurScale;
-+    ScreenH = view.ViewH * CurScale;
-+    EnsureTarget(ScreenW, ScreenH);
++    View nextView;
++    nextView.ViewW = crop ? wide->CropW : fullW;
++    nextView.ViewH = crop ? wide->CropH : fullH;
++    nextView.OffX = (wide ? wide->OffX : 0) - cropX;
++    nextView.OffY = (wide ? wide->OffY : 0) - cropY;
++    nextView.Scale = nextScale;
 +
++    const bool wideActive = (wide != nullptr);
++    const bool stateSame =
++        wideActive == LastWideActive &&
++        polygonRAM == LastPolygonRAM &&
++        numPolygons == LastNumPolygons &&
++        fullW == LastFullW && fullH == LastFullH &&
++        cropX == LastCropX && cropY == LastCropY &&
++        nextView.ViewW == LastView.ViewW && nextView.ViewH == LastView.ViewH &&
++        nextView.OffX == LastView.OffX && nextView.OffY == LastView.OffY &&
++        nextView.Scale == LastView.Scale &&
++        gpu.GPU3D.RenderDispCnt == LastDispCnt &&
++        gpu.GPU3D.RenderClearAttr1 == LastClearAttr1 &&
++        gpu.GPU3D.RenderClearAttr2 == LastClearAttr2;
++
++    if (!RenderAnyway && !ForceUploadVRAM &&
++        !textureChanged && !texPalChanged &&
++        gpu.GPU3D.RenderFrameIdentical && stateSame)
++    {
++        return;
++    }
++
++    RenderAnyway = false;
++    LastWideActive = wideActive;
++    LastPolygonRAM = polygonRAM;
++    LastNumPolygons = numPolygons;
++    LastFullW = fullW;
++    LastFullH = fullH;
++    LastCropX = cropX;
++    LastCropY = cropY;
++    LastView = nextView;
++    LastDispCnt = gpu.GPU3D.RenderDispCnt;
++    LastClearAttr1 = gpu.GPU3D.RenderClearAttr1;
++    LastClearAttr2 = gpu.GPU3D.RenderClearAttr2;
++
+     CurShaderID = -1;
++    CurScale = nextScale;
++    CurColor ^= 1;
++    Rendered[CurColor] = nextView;
++    ScreenW = nextView.ViewW * CurScale;
++    ScreenH = nextView.ViewH * CurScale;
++    EnsureTarget(ScreenW, ScreenH);
+ 
      glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MainFramebuffer);
  
@@ -519,23 +750,73 @@ index 706c75e2..9f010af0 100644
      ShaderConfig.uDispCnt = gpu.GPU3D.RenderDispCnt;
  
      for (int i = 0; i < 32; i++)
-@@ -1171,9 +1316,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
+@@ -1171,12 +1377,13 @@ void GLRenderer::RenderFrame(GPU& gpu)
      ShaderConfig.uFogShift = gpu.GPU3D.RenderFogShift;
  
      glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
 -    void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);
 -    if (unibuf) memcpy(unibuf, &ShaderConfig, sizeof(ShaderConfig));
 -    glUnmapBuffer(GL_UNIFORM_BUFFER);
++    glBufferData(GL_UNIFORM_BUFFER, sizeof(ShaderConfig), nullptr, GL_STREAM_DRAW);
 +    glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(ShaderConfig), &ShaderConfig);
++
++    // PokeDaisy: upload only dirty row ranges of mapped texture / palette VRAM slots.
++    const bool uploadAll = ForceUploadVRAM;
++    ForceUploadVRAM = false;
  
-     // SUCKY!!!!!!!!!!!!!!!!!!
-     // TODO: detect when VRAM blocks are modified!
-@@ -1204,14 +1347,14 @@ void GLRenderer::RenderFrame(GPU& gpu)
+-    // SUCKY!!!!!!!!!!!!!!!!!!
+-    // TODO: detect when VRAM blocks are modified!
+     glActiveTexture(GL_TEXTURE0);
+     glBindTexture(GL_TEXTURE_2D, TexMemID);
+     for (int i = 0; i < 4; i++)
+@@ -1188,8 +1395,26 @@ void GLRenderer::RenderFrame(GPU& gpu)
+         else if (mask & (1<<1)) vram = gpu.VRAM_B;
+         else if (mask & (1<<2)) vram = gpu.VRAM_C;
+         else if (mask & (1<<3)) vram = gpu.VRAM_D;
++        else continue;
++
++        int minRow = 0, maxRow = 127;
++        if (!uploadAll)
++        {
++            int minBit = -1, maxBit = -1;
++            for (int w = 0; w < 4; w++)
++            {
++                u64 bits = textureDirty.Data[i * 4 + w];
++                if (!bits) continue;
++                if (minBit < 0) minBit = w * 64 + __builtin_ctzll(bits);
++                maxBit = w * 64 + (63 - __builtin_clzll(bits));
++            }
++            if (minBit < 0) continue;
++            minRow = minBit >> 1;
++            maxRow = maxBit >> 1;
++        }
+ 
+-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*128, 1024, 128, GL_RED_INTEGER, GL_UNSIGNED_BYTE, vram);
++        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i * 128 + minRow, 1024, maxRow - minRow + 1,
++            GL_RED_INTEGER, GL_UNSIGNED_BYTE, vram + minRow * 1024);
+     }
+ 
+     glActiveTexture(GL_TEXTURE1);
+@@ -1203,15 +1428,28 @@ void GLRenderer::RenderFrame(GPU& gpu)
+         else if (mask & (1<<4)) vram = &gpu.VRAM_E[(i&3)*0x4000];
          else if (mask & (1<<5)) vram = gpu.VRAM_F;
          else if (mask & (1<<6)) vram = gpu.VRAM_G;
++        else continue;
++
++        int minRow = 0, maxRow = 7;
++        if (!uploadAll)
++        {
++            u32 bits = (u32)(texPalDirty.Data[i >> 1] >> ((i & 1) * 32));
++            if (!bits) continue;
++            int minBit = __builtin_ctz(bits);
++            int maxBit = 31 - __builtin_clz(bits);
++            minRow = minBit >> 2;
++            maxRow = maxBit >> 2;
++        }
  
 -        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*8, 1024, 8, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, vram);
-+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*8, 1024, 8, GL_RED_INTEGER, GL_UNSIGNED_SHORT, vram);
++        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i * 8 + minRow, 1024, maxRow - minRow + 1,
++            GL_RED_INTEGER, GL_UNSIGNED_SHORT, vram + minRow * 2048);
      }
  
      glDisable(GL_SCISSOR_TEST);
@@ -547,7 +828,26 @@ index 706c75e2..9f010af0 100644
  
      glDisable(GL_BLEND);
      glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-@@ -1252,20 +1395,17 @@ void GLRenderer::RenderFrame(GPU& gpu)
+@@ -1219,6 +1457,18 @@ void GLRenderer::RenderFrame(GPU& gpu)
+     glDepthMask(GL_TRUE);
+     glStencilMask(0xFF);
+ 
++#ifdef MELONDS_GLES
++    {
++        // PokeDaisy: tell TBDR GPUs (Apple/Adreno/Mali) to skip loading prior tile contents before ClearShaderPlain.
++        static constexpr GLenum clearAttachments[3] = {
++            GL_COLOR_ATTACHMENT0,
++            GL_COLOR_ATTACHMENT1,
++            GL_DEPTH_STENCIL_ATTACHMENT
++        };
++        glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, 3, clearAttachments);
++    }
++#endif
++
+     // clear buffers
+     // TODO: clear bitmap
+     // TODO: check whether 'clear polygon ID' affects translucent polyID
+@@ -1252,20 +1502,17 @@ void GLRenderer::RenderFrame(GPU& gpu)
          glDrawArrays(GL_TRIANGLES, 0, 2*3);
      }
  
@@ -573,17 +873,48 @@ index 706c75e2..9f010af0 100644
                  firsttrans = npolys;
  
              npolys++;
-@@ -1282,7 +1422,8 @@ void GLRenderer::RenderFrame(GPU& gpu)
-         glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
-         glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
+@@ -1275,15 +1522,36 @@ void GLRenderer::RenderFrame(GPU& gpu)
  
--        RenderSceneChunk(gpu.GPU3D, 0, 192);
+         BuildPolygons(&PolygonList[0], npolys);
+         glBindBuffer(GL_ARRAY_BUFFER, VertexBufferID);
+-        glBufferSubData(GL_ARRAY_BUFFER, 0, NumVertices*7*4, VertexBuffer);
++        glBufferData(GL_ARRAY_BUFFER, sizeof(VertexBuffer), nullptr, GL_STREAM_DRAW);
++        if (NumVertices > 0)
++            glBufferSubData(GL_ARRAY_BUFFER, 0, NumVertices*7*4, VertexBuffer);
+ 
+         // bind to access the index buffer
+         glBindVertexArray(VertexArrayID);
+-        glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
+-        glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
++        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, IndexBufferID);
++        glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(IndexBuffer), nullptr, GL_STREAM_DRAW);
++        if (NumIndices > 0)
++            glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
++        if (NumEdgeIndices > 0)
++            glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
++
 +        if (NumFinalPolys > 0)
 +            RenderSceneChunk(gpu.GPU3D, 0, 192);
++    }
+ 
+-        RenderSceneChunk(gpu.GPU3D, 0, 192);
++#ifdef MELONDS_GLES
++    // PokeDaisy: discard Attr + Depth/Stencil on MainFramebuffer so TBDR GPUs skip storing them to DRAM.
++    // When fog/edge ran in RenderSceneChunk, FinalPassFramebuffer is bound (MainFramebuffer already flushed its
++    // depth/attr for sampling), so only invalidate while MainFramebuffer is still the active draw FBO.
++    if (!(numPolygons && NumFinalPolys > 0 && (gpu.GPU3D.RenderDispCnt & 0x00A0)))
++    {
++        static constexpr GLenum discardAttachments[2] = {
++            GL_COLOR_ATTACHMENT1,
++            GL_DEPTH_STENCIL_ATTACHMENT
++        };
++        glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, 2, discardAttachments);
      }
++#endif
  }
  
-@@ -1296,16 +1437,30 @@ void GLRenderer::PrepareCaptureFrame()
+ void GLRenderer::Stop(const GPU& gpu)
+@@ -1296,16 +1564,30 @@ void GLRenderer::PrepareCaptureFrame()
      glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
      glReadBuffer(GL_COLOR_ATTACHMENT0);
      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
@@ -616,7 +947,7 @@ index 706c75e2..9f010af0 100644
      CurGLCompositor.RenderFrame(gpu, *this);
  }
  
-@@ -1321,9 +1476,24 @@ u32* GLRenderer::GetLine(int line)
+@@ -1321,9 +1603,24 @@ u32* GLRenderer::GetLine(int line)
      if (line == 0)
      {
          glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
@@ -641,7 +972,7 @@ index 706c75e2..9f010af0 100644
      }
  
      u64* ptr = (u64*)&Framebuffer[stride * line];
-@@ -1340,7 +1510,7 @@ u32* GLRenderer::GetLine(int line)
+@@ -1340,7 +1637,7 @@ u32* GLRenderer::GetLine(int line)
  
  void GLRenderer::SetupAccelFrame()
  {
@@ -651,7 +982,7 @@ index 706c75e2..9f010af0 100644
  
  }
 diff --git a/src/GPU3D_OpenGL.h b/src/GPU3D_OpenGL.h
-index b7805223..23407a77 100644
+index b7805223..58e580e1 100644
 --- a/src/GPU3D_OpenGL.h
 +++ b/src/GPU3D_OpenGL.h
 @@ -51,6 +51,24 @@ public:
@@ -710,7 +1041,7 @@ index b7805223..23407a77 100644
  
      GLuint TexMemID {};
      GLuint TexPalMemID {};
-@@ -153,12 +174,24 @@ private:
+@@ -153,12 +174,37 @@ private:
      int ScaleFactor {};
      bool BetterPolygons {};
      int ScreenW {}, ScreenH {};
@@ -725,6 +1056,19 @@ index b7805223..23407a77 100644
 +    int CurColor = 0;
 +    void EnsureTarget(int w, int h) noexcept;
 +    void AttachColor() noexcept;
++
++    // PokeDaisy: identical-frame skip and dirty-block VRAM uploads.
++    bool RenderAnyway = true;
++    bool ForceUploadVRAM = true;
++    bool LastWideActive = false;
++    Polygon* const* LastPolygonRAM = nullptr;
++    u32 LastNumPolygons = 0;
++    int LastFullW = 0, LastFullH = 0;
++    int LastCropX = 0, LastCropY = 0;
++    View LastView {};
++    u32 LastDispCnt = 0;
++    u32 LastClearAttr1 = 0;
++    u32 LastClearAttr2 = 0;
 +
 +    GLuint ColorBufferTex[2] {}, DepthBufferTex {}, AttrBufferTex {};
      GLuint DownScaleBufferTex {};
@@ -1033,7 +1377,7 @@ index ab9985ce..15ef82b8 100644
  }
  )";
 diff --git a/src/GPU3D_Soft.cpp b/src/GPU3D_Soft.cpp
-index 9f6e2d73..cc2f503b 100644
+index 9f6e2d73..553d6a26 100644
 --- a/src/GPU3D_Soft.cpp
 +++ b/src/GPU3D_Soft.cpp
 @@ -89,6 +89,15 @@ void SoftRenderer::SetupRenderThread(GPU& gpu)
@@ -1052,7 +1396,20 @@ index 9f6e2d73..cc2f503b 100644
      if (Threaded && Sema_RenderStart)
      {
          Platform::Semaphore_Post(Sema_RenderStart);
-@@ -843,7 +852,7 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
+@@ -124,6 +133,12 @@ void SoftRenderer::Reset(GPU& gpu)
+ 
+     PrevIsShadowMask = false;
+ 
++    // PokeDaisy: GLRenderer consumes VRAMDirty_Texture/TexPal without populating VRAMFlat_*, so force
++    // a full coherent rebuild and render after any reset or GL -> Soft renderer switch.
++    gpu.VRAMDirty_Texture.Reset();
++    gpu.VRAMDirty_TexPal.Reset();
++    RenderAnyway = true;
++
+     SetupRenderThread(gpu);
+     EnableRenderThread();
+ }
+@@ -843,7 +858,7 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
      s32 x = xstart;
      Interpolator<0> interpX(xstart, xend+1, wl, wr, polygon->WBuffer);
  
@@ -1061,7 +1418,7 @@ index 9f6e2d73..cc2f503b 100644
      s32 xlimit;
  
      // for shadow masks: set stencil bits where the depth test fails.
-@@ -853,7 +862,7 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
+@@ -853,7 +868,7 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
      edge = yedge | 0x1;
      xlimit = xstart+l_edgelen;
      if (xlimit > xend+1) xlimit = xend+1;
@@ -1070,7 +1427,7 @@ index 9f6e2d73..cc2f503b 100644
  
      if (!l_filledge) x = xlimit;
      else
-@@ -878,10 +887,11 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
+@@ -878,10 +893,11 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
      }
  
      // part 2: polygon inside
@@ -1083,7 +1440,7 @@ index 9f6e2d73..cc2f503b 100644
      if (wireframe && !edge) x = std::max(x, xlimit);
      else for (; x < xlimit; x++)
      {
-@@ -906,7 +916,7 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
+@@ -906,7 +922,7 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
      // part 3: right edge
      edge = yedge | 0x2;
      xlimit = xend+1;
@@ -1092,7 +1449,7 @@ index 9f6e2d73..cc2f503b 100644
  
      if (r_filledge)
      for (; x < xlimit; x++)
-@@ -1093,7 +1103,7 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
+@@ -1093,7 +1109,7 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
      s32 x = xstart;
      Interpolator<0> interpX(xstart, xend+1, wl, wr, polygon->WBuffer);
  
@@ -1101,7 +1458,7 @@ index 9f6e2d73..cc2f503b 100644
      s32 xlimit;
  
      s32 xcov = 0;
-@@ -1102,7 +1112,7 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
+@@ -1102,7 +1118,7 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
      edge = yedge | 0x1;
      xlimit = xstart+l_edgelen;
      if (xlimit > xend+1) xlimit = xend+1;
@@ -1110,7 +1467,7 @@ index 9f6e2d73..cc2f503b 100644
      if (l_edgecov & (1<<31))
      {
          xcov = (l_edgecov >> 12) & 0x3FF;
-@@ -1200,10 +1210,11 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
+@@ -1200,10 +1216,11 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
      }
  
      // part 2: polygon inside
@@ -1123,7 +1480,7 @@ index 9f6e2d73..cc2f503b 100644
  
      if (wireframe && !edge) x = std::max(x, xlimit);
      else
-@@ -1291,7 +1302,7 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
+@@ -1291,7 +1308,7 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
      // part 3: right edge
      edge = yedge | 0x2;
      xlimit = xend+1;
@@ -1132,7 +1489,7 @@ index 9f6e2d73..cc2f503b 100644
      if (r_edgecov & (1<<31))
      {
          xcov = (r_edgecov >> 12) & 0x3FF;
-@@ -1408,6 +1419,60 @@ void SoftRenderer::RenderScanline(const GPU& gpu, s32 y, int npolys)
+@@ -1408,6 +1425,60 @@ void SoftRenderer::RenderScanline(const GPU& gpu, s32 y, int npolys)
      }
  }
  
@@ -1193,7 +1550,7 @@ index 9f6e2d73..cc2f503b 100644
  u32 SoftRenderer::CalculateFogDensity(const GPU3D& gpu3d, u32 pixeladdr) const
  {
      u32 z = DepthBuffer[pixeladdr];
-@@ -1458,7 +1523,7 @@ void SoftRenderer::ScanlineFinalPass(const GPU3D& gpu3d, s32 y)
+@@ -1458,7 +1529,7 @@ void SoftRenderer::ScanlineFinalPass(const GPU3D& gpu3d, s32 y)
          // edge marking
          // only applied to topmost pixels
  
@@ -1202,7 +1559,7 @@ index 9f6e2d73..cc2f503b 100644
          {
              u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
  
-@@ -1506,7 +1571,7 @@ void SoftRenderer::ScanlineFinalPass(const GPU3D& gpu3d, s32 y)
+@@ -1506,7 +1577,7 @@ void SoftRenderer::ScanlineFinalPass(const GPU3D& gpu3d, s32 y)
          u32 fogB = (gpu3d.RenderFogColor >> 9) & 0x3E; if (fogB) fogB++;
          u32 fogA = (gpu3d.RenderFogColor >> 16) & 0x1F;
  
@@ -1211,7 +1568,7 @@ index 9f6e2d73..cc2f503b 100644
          {
              u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
              u32 density, srccolor, srcR, srcG, srcB, srcA;
-@@ -1571,7 +1636,7 @@ void SoftRenderer::ScanlineFinalPass(const GPU3D& gpu3d, s32 y)
+@@ -1571,7 +1642,7 @@ void SoftRenderer::ScanlineFinalPass(const GPU3D& gpu3d, s32 y)
          // edges were flagged and their coverages calculated during rendering
          // this is where such edge pixels are blended with the pixels underneath
  
@@ -1220,7 +1577,7 @@ index 9f6e2d73..cc2f503b 100644
          {
              u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
  
-@@ -1649,15 +1714,20 @@ void SoftRenderer::ClearBuffers(const GPU& gpu)
+@@ -1649,15 +1720,20 @@ void SoftRenderer::ClearBuffers(const GPU& gpu)
      }
  
      // clear the screen
@@ -1243,7 +1600,7 @@ index 9f6e2d73..cc2f503b 100644
              {
                  u16 val2 = gpu.ReadVRAMFlat_Texture<u16>(0x40000 + (yoff << 9) + (xoff << 1));
                  u16 val3 = gpu.ReadVRAMFlat_Texture<u16>(0x60000 + (yoff << 9) + (xoff << 1));
-@@ -1693,9 +1763,9 @@ void SoftRenderer::ClearBuffers(const GPU& gpu)
+@@ -1693,9 +1769,9 @@ void SoftRenderer::ClearBuffers(const GPU& gpu)
  
          polyid |= (gpu.GPU3D.RenderClearAttr1 & 0x8000);
  
@@ -1255,7 +1612,7 @@ index 9f6e2d73..cc2f503b 100644
              {
                  u32 pixeladdr = FirstPixelOffset + y + x;
                  ColorBuffer[pixeladdr] = color;
-@@ -1736,22 +1806,45 @@ void SoftRenderer::RenderPolygons(const GPU& gpu, bool threaded, Polygon** polyg
+@@ -1736,22 +1812,45 @@ void SoftRenderer::RenderPolygons(const GPU& gpu, bool threaded, Polygon** polyg
  
  void SoftRenderer::VCount144(GPU& gpu)
  {
@@ -1302,7 +1659,7 @@ index 9f6e2d73..cc2f503b 100644
          // "Render thread, you're up! Get moving."
          Platform::Semaphore_Post(Sema_RenderStart);
      }
-@@ -1803,7 +1896,7 @@ void SoftRenderer::RenderThreadFunc(GPU& gpu)
+@@ -1803,7 +1902,7 @@ void SoftRenderer::RenderThreadFunc(GPU& gpu)
  
  u32* SoftRenderer::GetLine(int line)
  {

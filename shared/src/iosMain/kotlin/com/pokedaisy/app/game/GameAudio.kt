@@ -36,13 +36,21 @@ class GameAudio {
     private var node: AVAudioSourceNode? = null
     private var liveMixer: AVAudioMixerNode? = null
     private var musicNode: AVAudioPlayerNode? = null
-    private var music: SteadyClipPlayback? = null
+    @Volatile private var music: SteadyClipPlayback? = null
+    @Volatile private var lastSteadyClip: SteadyMusicClip? = null
 
-    val hasSteadyMusic: Boolean get() = synchronized(lock) { music?.hasMusic == true }
+    val hasSteadyMusic: Boolean get() = music?.hasMusic == true
 
     fun steadyClip(clip: SteadyMusicClip?) {
-        val player = synchronized(lock) { music }
-        player?.select(clip)
+        if (clip == lastSteadyClip) return
+        // Read the player and remember the clip under the lock [stopLocked] clears both under, so a stop between them
+        // can't leave a remembered clip that the next player never got (STEADY silent until the song changed).
+        val player = synchronized(lock) {
+            val player = music ?: return
+            lastSteadyClip = clip
+            player
+        }
+        player.select(clip)
     }
 
     @Volatile private var currentLiveMuted = false
@@ -123,8 +131,13 @@ class GameAudio {
      * never backs up. When [discard] (defaults to [liveMuted]) is true, drained samples are dropped instead of written
      * into [ring] so unmuting on a later 1x frame cannot play queued muted/hold-frame PCM.
      */
-    fun push(discard: Boolean = currentLiveMuted, drain: (ShortArray) -> Int = PkApiCore::audio): Int {
-        val n = drain(scratch)
+    fun push(
+        discard: Boolean = currentLiveMuted,
+        drain: ((ShortArray) -> Int)? = null,
+    ): Int {
+        // With no [drain] given it's the core's FIFO, which a discard empties without copying the samples out.
+        if (drain == null && discard) return PkApiCore.discardAudio()
+        val n = if (drain == null) PkApiCore.audio(scratch) else drain(scratch)
         if (n > 0 && !discard) ring.write(scratch, n)
         return n
     }
@@ -178,6 +191,7 @@ class GameAudio {
         val engine = engine ?: return
         music?.close()
         music = null
+        lastSteadyClip = null
         engine.stop()
         node?.let { engine.detachNode(it) }
         liveMixer?.let { engine.detachNode(it) }

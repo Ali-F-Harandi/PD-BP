@@ -144,12 +144,38 @@ class XyTint(
             stripe = Color(0xFF4FA9CC),
         )
 
+        /** Ultra Sun's: the X menu's gold (#C88E12 / #E0C72A / #F7EF8C, sampled headless) all round. */
+        val ULTRA_SUN = XyTint(
+            outline = Color(0xFF9C6A08),
+            rimTop = Color(0xFFFFEB9C),
+            rimBottom = Color(0xFFE0B020),
+            tabTop = Color(0xFFFFDA6A),
+            tabBottom = Color(0xFFC88E12),
+            backTop = Color(0xFFFFF6C0),
+            backBottom = Color(0xFFEFDC70),
+            stripe = Color(0xFFE0C72A),
+        )
+
+        /** Ultra Moon's: the X menu's azure (#3375D8 / #48ABE5 / #82DCF5, sampled headless) all round. */
+        val ULTRA_MOON = XyTint(
+            outline = Color(0xFF1E58B8),
+            rimTop = Color(0xFFB4E6FA),
+            rimBottom = Color(0xFF48ABE5),
+            tabTop = Color(0xFF90D2F4),
+            tabBottom = Color(0xFF3375D8),
+            backTop = Color(0xFFD2F6FC),
+            backBottom = Color(0xFF82DCF5),
+            stripe = Color(0xFF6CC7F0),
+        )
+
         fun forHud(game: com.pokedaisy.app.companion.data.GameKind?): XyTint = when (game) {
             com.pokedaisy.app.companion.data.GameKind.POKEMON_Y -> RED
             com.pokedaisy.app.companion.data.GameKind.POKEMON_OMEGA_RUBY -> RUBY
             com.pokedaisy.app.companion.data.GameKind.POKEMON_ALPHA_SAPPHIRE -> SAPPHIRE
             com.pokedaisy.app.companion.data.GameKind.POKEMON_SUN -> SUN
             com.pokedaisy.app.companion.data.GameKind.POKEMON_MOON -> MOON
+            com.pokedaisy.app.companion.data.GameKind.POKEMON_ULTRA_SUN -> ULTRA_SUN
+            com.pokedaisy.app.companion.data.GameKind.POKEMON_ULTRA_MOON -> ULTRA_MOON
             else -> GREEN
         }
 

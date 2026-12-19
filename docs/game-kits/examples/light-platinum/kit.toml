@@ -1,0 +1,55 @@
+# Pokémon Light Platinum+ as a game kit (docs/game-kits/README.md): retail Ruby rev 0 edited in place, which the app reads by
+# itself since 1.7.2 (NATIVE_LIGHT_PLATINUM, LightPlatinumGen.kt), written as a kit to show [names] and [map] together. It
+# keeps Ruby rev 0's code and RAM (the base config's), and its own data comes from the ROM:
+#   - [names]: every species slot renamed and some re-typed (gSpeciesNames, gBaseStats in place), its moves to 511 (gMoveNames
+#     and gBattleMoves moved: Ruby's pointers to them now point there), its items, its places at Ruby's section ids;
+#   - [map]: its Zhery and Lauren screen (Ruby's region_map.c with its own art: the tiles and tilemap repointed, the palette
+#     rewritten in place), its sections' boxes from gRegionMapEntries and its own cursor grid.
+# GUIDE is left off: the kit has no guide of its own ([guide], guide.txt), and Ruby's hand-written Hoenn pages would show.
+format = 1
+
+[kit]
+id = 'example.light-platinum'
+name = 'Light Platinum+'
+author = 'PokeDaisy'
+version = 1
+
+[game]
+title = 'Light Platinum'
+version = 'Light Platinum+'
+engine = 'emerald'
+kind = 'EMERALD'
+code = 'AXVE'
+size = 16777216
+sha1 = '06efa7979977e0020f38787b62077d1e4e2a7cfc'
+
+[config]
+base = 'port_axve0'
+guideTables = 'none'
+
+[names]
+species = 0x081F716C
+speciesCount = 412
+baseStats = 0x081FEC18
+genderAt = 16
+moves = 0x08B1EED0
+moveCount = 512
+battleMoves = 0x08B193D0
+items = 0x083C5564
+itemCount = 349
+mapSections = 0x083E73C4
+mapSectionCount = 88
+mixedCase = true
+
+[map]
+style = 'emerald'
+tiles = 0x087F8E10
+tilemap = 0x087F9BE0
+palette = 0x083E5D60
+paletteColours = 32
+grid = 0x083E6E50
+gridWidth = 28
+gridHeight = 15
+gridX = 1
+gridY = 2
+gridNone = 0x58

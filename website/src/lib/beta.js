@@ -1,5 +1,5 @@
 // Games the newest beta supports that the release doesn't yet. The site deploys with a release (its compat.json is that
-// release's), and the build reads the newest pre-release's compat.json from GitHub (releases.js' getBeta): what it has
+// release's), and the build reads the newest pre-release's compat.json beside its files (betaRelease.js' getBeta): what it has
 // on top goes into the games table, the compatibility list and the ROM check, each entry marked with the beta's version
 // so the page can say "in the beta" and show how to get it. Pure functions: the ROM check runs them in the browser too.
 
@@ -28,7 +28,8 @@ export function compareVersions(a, b) {
 }
 
 /**
- * The newest pre-release newer than the newest release, from GitHub's releases list (drafts skipped), or null: once
+ * The newest pre-release newer than the newest release, from the releases list in GitHub's shape (releases.js'
+ * rawReleases; drafts skipped), or null: once
  * its version is out, the site has nothing to call a beta.
  */
 export function pickBeta(list) {
@@ -37,6 +38,9 @@ export function pickBeta(list) {
   const betas = shown.filter((r) => r.prerelease && (!stable || compareVersions(r.tag_name, stable) > 0));
   return betas.sort((a, b) => compareVersions(a.tag_name, b.tag_name)).pop() ?? null;
 }
+
+/** A games-table name without what its bracket says past the system: "X / Y (3DS, Android only)" is "X / Y (3DS)". */
+const sameGame = (game) => game.replace(/\((3DS|DS|GBC|GB),[^()]*\)$/, '($1)');
 
 const KEYS = {
   hacks: (h) => h.sha1,
@@ -62,14 +66,14 @@ export function betaAdditions(data, beta, version) {
   for (const map of ['titles', 'hackCodes', 'baseCodes']) {
     for (const [k, v] of Object.entries(beta[map] ?? {})) if (!(k in (data[map] ?? {}))) add[map][k] = v;
   }
-  const rowKey = (r) => `${r.game}|${r.version}`;
+  const rowKey = (r) => `${sameGame(r.game)}|${r.version}`;
   const ours = new Set(data.matrix.rows.map(rowKey));
   const theirs = new Set(beta.matrix.rows.map(rowKey));
-  const replaced = new Set(data.matrix.rows.filter((r) => !theirs.has(rowKey(r))).map((r) => r.game));
+  const replaced = new Set(data.matrix.rows.filter((r) => !theirs.has(rowKey(r))).map((r) => sameGame(r.game)));
   // Columns by name, in case the beta's table has others.
   const cols = data.matrix.columns.map((c) => beta.matrix.columns.indexOf(c));
   add.rows = beta.matrix.rows
-    .filter((r) => !ours.has(rowKey(r)) && !replaced.has(r.game))
+    .filter((r) => !ours.has(rowKey(r)) && !replaced.has(sameGame(r.game)))
     .map((r) => ({ ...r, cells: cols.map((i) => (i < 0 ? 'no' : r.cells[i])), beta: version }));
   return add;
 }

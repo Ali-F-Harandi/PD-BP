@@ -33,7 +33,13 @@ int main(int argc,char** argv){
   assert(ds_companion_game(ds_open_cart("8d15cd443d4e83e20493c79d3f9dc408c4f51ae0"))==DsGame::Platinum);
   assert(!std::strcmp(ds_canonical_sha1("ce81046eda7d232513069519cb2085349896dec7"),pd_ds_data::sha1));
   std::puts("PASS Platinum rev 0 / rev 10 take rev 1's companion");
-  assert(argc==3 || argc==4);std::ifstream file(argv[1],std::ios::binary);
+  assert(argc==3 || argc==4);
+  if(!std::filesystem::exists(argv[1])) {
+    // The RAM captures never leave the owner's machine (no game RAM in the repo): a clean checkout stops here.
+    std::printf("SKIPPED: no %s\n",argv[1]);
+    return 77;
+  }
+  std::ifstream file(argv[1],std::ios::binary);
   std::vector<uint8_t> ram{std::istreambuf_iterator<char>(file),{}};
   assert(ram.size()==4*1024*1024);
   auto battlePath=std::filesystem::path(argv[1]).parent_path().parent_path()/"platinum_battle"/"mainram.bin";

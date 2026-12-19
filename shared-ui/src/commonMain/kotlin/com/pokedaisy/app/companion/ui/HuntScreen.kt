@@ -32,6 +32,7 @@ import com.pokedaisy.app.companion.data.HuntMethod
 import com.pokedaisy.app.companion.data.HuntOdds
 import com.pokedaisy.app.companion.data.HuntStatus
 import com.pokedaisy.app.companion.data.SnapshotView
+import com.pokedaisy.app.companion.data.isN3ds
 import com.pokedaisy.app.companion.data.speciesName
 import com.pokedaisy.app.companion.data.spriteAsset
 import com.pokedaisy.app.companion.i18n.groupedNumber
@@ -63,8 +64,11 @@ internal fun HuntScreen(
     // What a target can be: any shiny, the foes out now, this map's wild Pokémon (SPOILERS on HIDE: the ones seen), the
     // party's (a starter or a gift reset for: it can't be met wild, a beta 1 report) and the one picked before.
     val hiding = com.pokedaisy.app.companion.Spoilers.hiding
-    val targets = remember(snapshot.battleOpponent, wildHere, hiding, snapshot.party, hunt?.target) {
+    // A 3DS game's place: its session's list (the shared tables have none for it).
+    val n3dsWild = if (snapshot.game.isN3ds) XyGuideNow.wild else emptyList()
+    val targets = remember(snapshot.battleOpponent, wildHere, n3dsWild, hiding, snapshot.party, hunt?.target) {
         (listOf(0) + snapshot.battleOpponent.map { it.species } + wildHere.orEmpty().filter { !hiding || it.seen }.map { it.species } +
+            n3dsWild.map { it.species }.filter { it > 0 && (!hiding || com.pokedaisy.app.companion.Spoilers.seen(it, null)) } +
             snapshot.party.filter { !it.isEgg && it.species > 0 }.map { it.species } + listOfNotNull(hunt?.target?.takeIf { it != 0 })).distinct()
     }
     val gameOdds = ShinyHunts.gameOdds
@@ -210,7 +214,7 @@ private fun HuntDashboard(
         com.pokedaisy.app.companion.data.PokedexSource::cachedHuntSprite, com.pokedaisy.app.companion.data.PokedexSource::huntSprite) else null
     val buttonH = m.rowHeight * 1.3f
     Column(Modifier.fillMaxSize()) {
-        OptionTitleWindow(tk("SHINY HUNT"), m, trailing = methodLabel(hunt.method), joined = true)
+        OptionTitleWindow(tk("SHINY HUNT"), m, trailing = tr(methodLabel(hunt.method)), joined = true)
         WindowGap(m)
         OptionListWindow(m, Modifier.fillMaxWidth().weight(1f)) {
             Column(Modifier.fillMaxSize().padding(u * 6), verticalArrangement = Arrangement.spacedBy(u * 4)) {
@@ -277,7 +281,8 @@ private fun HuntNumbers(hunt: Hunt, odds: Int, m: GbaTextMetrics, small: GbaText
     ) + listOfNotNull(Triple(tk("PHASES"), "${hunt.phases.size}", onPhases).takeIf { hunt.phases.isNotEmpty() })
     val c = OptionColors.cells
     val rows = cells.chunked(2)
-    Column(modifier) {
+    // Scrolls only if it can't fit (Japanese, whose kana make most cells two lines).
+    Column(modifier.verticalScroll(rememberScrollState())) {
         rows.forEachIndexed { r, pair ->
             Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
                 for (j in 0 until 2) {
@@ -285,12 +290,8 @@ private fun HuntNumbers(hunt: Hunt, odds: Int, m: GbaTextMetrics, small: GbaText
                     var mod = Modifier.weight(1f).fillMaxHeight()
                     if (c != null) mod = mod.cell(if (r % 2 == 0) c.a else c.b, c.line, u, top = r == 0, bottom = r == rows.lastIndex, left = j == 0, right = j == 1)
                     cell?.third?.let { open -> mod = mod.soundClickable(onClick = open) }
-                    // One line a cell: its label, its value at the right end.
-                    Row(mod.padding(horizontal = u * 4, vertical = u * 3), verticalAlignment = Alignment.CenterVertically) {
-                        if (cell != null) {
-                            GbaText(cell.first, OptionColors.muted, OptionColors.mutedShadow, small, Modifier.weight(1f))
-                            GbaText(cell.second, OptionColors.label, OptionColors.labelShadow, m)
-                        }
+                    Box(mod.padding(horizontal = u * 4, vertical = u * 3), contentAlignment = Alignment.CenterStart) {
+                        if (cell != null) HuntCell(tr(cell.first), cell.second, m, small)
                     }
                 }
             }
@@ -305,7 +306,7 @@ private fun HuntNone(m: GbaTextMetrics, hunts: List<Hunt>, onStart: () -> Unit, 
     var cursor by rememberSaveable { mutableStateOf(1) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 640.dp)) {
-            OptionTitleWindow(tk("SHINY HUNT"), m, trailing = tk("NO HUNT"))
+            OptionTitleWindow(tk("SHINY HUNT"), m, trailing = tr("NO HUNT"))
             Spacer(Modifier.height(u * 4))
             OptionListWindow(m, Modifier.fillMaxWidth().weight(1f, fill = false)) {
                 Column(Modifier.padding(horizontal = u * 8, vertical = u * 6), verticalArrangement = Arrangement.spacedBy(u * 6)) {
@@ -340,12 +341,44 @@ private fun earlierRow(h: Hunt, icon: (Int) -> @Composable () -> Unit, onClick: 
         h.found?.name?.takeIf { it.isNotEmpty() } ?: targetLabel(h), groupedNumber(h.count),
         labelIcon = if (shown != 0) icon(shown) else null,
         subtitle = when (h.status) {
-            HuntStatus.FOUND -> tr("FOUND · {0}", methodLabel(h.method))
-            HuntStatus.ON_HOLD -> tr("ON HOLD · {0}", methodLabel(h.method))
-            HuntStatus.ACTIVE -> methodLabel(h.method)
+            HuntStatus.FOUND -> tr("FOUND · {0}", tr(methodLabel(h.method)))
+            HuntStatus.ON_HOLD -> tr("ON HOLD · {0}", tr(methodLabel(h.method)))
+            HuntStatus.ACTIVE -> tr(methodLabel(h.method))
         },
         onClick = onClick,
     )
+}
+
+/**
+ * A [HuntNumbers] cell: [label] (kept in English by its caller, translated here) at the left, [value] at the right end, as
+ * one line. Where both won't fit side by side (German "ZEIT 3 STD 17 MIN", Chinese "时间 3时17分"), the label goes over the
+ * value, which drops to [small]'s size only if it's wider than the cell on its own (Japanese "3じかん 17ふん"). Picked by the
+ * two texts' widths, so a cell that fits stays the Row it always was.
+ */
+@Composable
+private fun HuntCell(label: String, value: String, m: GbaTextMetrics, small: GbaTextMetrics) {
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { (m.u * 3).roundToPx() }
+    @Composable fun Label(modifier: Modifier = Modifier) = GbaText(label, OptionColors.muted, OptionColors.mutedShadow, small, modifier)
+    @Composable fun Value(mm: GbaTextMetrics) = GbaText(value, OptionColors.label, OptionColors.labelShadow, mm)
+    androidx.compose.ui.layout.Layout(
+        content = {
+            Label()
+            Value(m)
+            Row(verticalAlignment = Alignment.CenterVertically) { Label(Modifier.weight(1f)); Value(m) }
+            Column(horizontalAlignment = Alignment.End) { Label(Modifier.fillMaxWidth()); Value(m) }
+            Column(horizontalAlignment = Alignment.End) { Label(Modifier.fillMaxWidth()); Value(small) }
+        },
+    ) { measurables, cs ->
+        val (labelProbe, valueProbe, row, stacked, stackedSmall) = measurables
+        val width = cs.maxWidth
+        val valueWidth = valueProbe.maxIntrinsicWidth(cs.maxHeight)
+        val chosen = when {
+            labelProbe.maxIntrinsicWidth(cs.maxHeight) + gap + valueWidth <= width -> row
+            valueWidth <= width -> stacked
+            else -> stackedSmall
+        }.measure(cs.copy(minHeight = 0))
+        layout(width, chosen.height.coerceIn(cs.minHeight, cs.maxHeight)) { chosen.place(0, 0) }
+    }
 }
 
 /** A hunt's Pokémon's party icon, in its shiny colours where the game has them. */

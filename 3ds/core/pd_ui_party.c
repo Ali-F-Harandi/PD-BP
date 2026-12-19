@@ -1312,6 +1312,20 @@ void pd_ui_summary_page(struct pd_canvas* c, const struct pd_summary_view* v, en
         summary_stats_right(c, v, rx, rw, rtop + 3, bottom);
         return;
     }
+    if (page == PD_SUMMARY_LEARN && v->adviceCount > 0) {
+        pd_text_fit(c, bx, y, bw, pd_tr("MOVE ADVICE"), PD_MUTED, PD_MUTED_SHADOW);
+        y += 15;
+        for (int i = 0; i < v->adviceCount && y + 28 <= bottom; i++, y += 31) {
+            const struct pd_summary_advice* a = &v->advice[i];
+            if (a->level) snprintf(line, sizeof line, "Lv%d", a->level);
+            else snprintf(line, sizeof line, "%s", a->machine);
+            const int nameX = bx + pd_text(c, bx, y, line, PD_VALUE, PD_VALUE_SHADOW) + 5;
+            pd_text_fit(c, nameX, y, bx + bw - nameX, a->move, PD_LABEL, PD_LABEL_SHADOW);
+            ui_game_tag(c, bx, y + 16, a->verdict, a->color, 0xF8F8F8, 0);
+        }
+        summary_learn(c, v, rx, rw, bottom);
+        return;
+    }
     // Each heading with its tags on the same line, wrapping under it (the header band leaves no room for a line of its own).
     static const char* const headings[] = {"WEAK TO","RESISTS","IMMUNE TO"};
     for (int group = 0; group < 3; group++) {
@@ -1449,11 +1463,13 @@ static bool native_summary_icon(void* ctx, struct pd_canvas* c, int slot, int x,
 
 struct native_learnset {
     const struct pd_game* game;
+    int species; // SPOILERS: a move still to come is A NEW MOVE
     struct pd_level_move moves[100];
 };
 static struct pd_summary_learn_row native_learn_row(const void* data, int i, char* scratch, size_t n) {
     const struct native_learnset* source = data;
     const struct pd_level_move move = source->moves[i];
+    if (pd_spoil_move_ahead(source->species, move.level, move.move)) return (struct pd_summary_learn_row){move.level, pd_tr("A NEW MOVE")};
     return (struct pd_summary_learn_row){move.level, pd_move_name(source->game, move.move, scratch, n)};
 }
 
@@ -1495,6 +1511,7 @@ static void native_summary_view(struct pd_ui* ui, struct pd_canvas* c, const str
         cachedSpecies = m->species;
     }
     learnset.game = g;
+    learnset.species = m->species;
     ui->summaryCanLearn = count >= 0 && !party_egg(ui, m);
     if (!ui->summaryCanLearn) ui->summaryLearn = false;
     ui->summaryLearnLast = pd_ui_summary_learn_last(c->h, count);
@@ -1709,6 +1726,15 @@ void ui_mon_summary(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game*
             bx += bw + 3;
         }
     }
+    // HATCH (QUICK HATCH, MonDetailScreen's): an Egg hatches on the player's next step, the game's own way.
+    if (ui->summaryHatch && ui->tab == PD_TAB_PARTY) {
+        int bw = pd_text_width(pd_tr("HATCH")) + 16;
+        if (bx + bw <= colX - 3) {
+            ui_platinum(ui, c, bx, by, bw, btnH, 0xE070A0, 0xA84878, HIT_SUMMARY_HATCH);
+            ui_platinum_label(c, bx, by, bw, btnH, "HATCH");
+            bx += bw + 3;
+        }
+    }
     // SWITCH (MonDetailScreen's, RunBlue): trade places with another party Pokemon, on the field.
     if (ui->summaryCanSwitch && ui->tab == PD_TAB_PARTY) {
         int bw = pd_text_width(pd_tr("SWITCH")) + 16;
@@ -1731,6 +1757,8 @@ void ui_party_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g
     ui->summaryCanSwitch = host && host->canSwitchParty && s->partyCount > 1 && !s->inBattle;
     ui->summaryEvolve = host && host->tradeEvoSupported && ui->settings && ui->settings->tradeEvos && !s->inBattle &&
                         ui->summarySlot >= 0 && ui->summarySlot < 6 && host->evolveTo[ui->summarySlot] > 0;
+    ui->summaryHatch = host && host->quickHatchSupported && ui->settings && ui->settings->quickHatch && !s->inBattle &&
+                       ui->summarySlot >= 0 && ui->summarySlot < s->partyCount && s->party[ui->summarySlot].egg;
     if (!ui->summaryCanSwitch || ui->summarySlot < 0) ui->summarySwitching = false;
     if (ui->summarySwitching) {
         // SWITCH (MonDetailScreen's): the party in the summary's place, a window under it saying what to do, CANCEL.

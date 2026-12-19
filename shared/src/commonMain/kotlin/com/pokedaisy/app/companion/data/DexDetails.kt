@@ -52,6 +52,10 @@ enum class EvoScheme {
      * own 31 = a level-up holding item [param] (KOFFING + SWEET TEA) and 33 = critical hits (its FARFETCH'D form); its 32
      * isn't on the level-up path (HAPPINY's second OVAL STONE row, beside a 21). Rows are 6 bytes {method, param, target}. */
     EPSILON_EMERALD,
+    /** Pokémon Modern Emerald (its include/constants/pokemon.h): vanilla's 1-15, then 16 / 17 a level as female / male,
+     * 18 / 19 by night / day, 20 / 21 holding [param] by day / night, 22 knowing a move, 23 a move of a type, 24 / 25 a
+     * level as female / male in the morning, 26 holding [param]. */
+    MODERN_EMERALD,
     /** Recharged Yellow: vanilla's, plus 16 = use item [param] (its LINKING CORD) while holding the
      * row's 4th u16 - the trade-with-an-item evolutions (POLIWHIRL + KING'S ROCK, ONIX + METAL COAT). */
     RECHARGED_YELLOW,
@@ -148,7 +152,7 @@ data class LevelMove(val level: Int, val move: Int)
 data class TeachMove(val label: String, val move: Int)
 
 /** How a wild Pokémon is met. */
-enum class WildMethod { GRASS, SURF, ROCK_SMASH, OLD_ROD, GOOD_ROD, SUPER_ROD, SAND }
+enum class WildMethod { GRASS, SURF, ROCK_SMASH, OLD_ROD, GOOD_ROD, SUPER_ROD, SAND, HEADBUTT, HEADBUTT_RARE }
 
 /**
  * Where a species can be caught: a region map section, a method, its levels and
@@ -159,13 +163,13 @@ enum class WildMethod { GRASS, SURF, ROCK_SMASH, OLD_ROD, GOOD_ROD, SUPER_ROD, S
 data class CatchSpot(val mapsec: Int, val method: WildMethod, val minLevel: Int, val maxLevel: Int, val percent: Int, val times: Int)
 
 /** What the game's tables give the DEX page, per section (without reading the ROM). */
-fun hasEvolutions(t: PokedexTables): Boolean = t.gen4 != null || !t.cartDex && when (val l = t.evoLayout) {
+fun hasEvolutions(t: PokedexTables): Boolean = t.gen4 != null || GbLearnsets.available(t) || !t.cartDex && when (val l = t.evoLayout) {
     null -> t.evolutions != 0L
     else -> l.table != 0L || (t.expansion?.evolutionsOff ?: -1) >= 0
 }
 
 fun hasLearnsets(t: PokedexTables, g: GuideTables?): Boolean =
-    t.gen4 != null || GbLearnsets.available(t) || !t.cartDex && ((t.expansion?.levelUpOff ?: -1) >= 0 || t.levelUpLearnsets != 0L || (g?.learnsets ?: 0L) != 0L)
+    t.gen4 != null || GbLearnsets.available(t) || !t.cartDex && ((t.expansion?.levelUpOff ?: -1) >= 0 || t.levelUpLearnsets != 0L || t.levelUpVanilla != 0L || (g?.learnsets ?: 0L) != 0L)
 
 fun hasCatchSpots(g: GuideTables?): Boolean = g != null && g.wildHeaders != 0L
 
@@ -194,7 +198,7 @@ object DexDetails {
 
     /** [PokedexSource.romChanged]: every cache here starts over on the next read. */
     fun romChanged() {
-        synchronized(lock) { evoFor = null; movesFor = null; spotsFor = null }
+        synchronized(lock) { evoFor = null; movesFor = null; spotsFor = null; worldSpotsFor = null }
         MapSections.romChanged()
     }
 
@@ -211,19 +215,23 @@ object DexDetails {
         return familyOf(species, table, parents!!)
     }
 
+    /** Already-loaded links only (no ROM read): GUIDE's EVOLUTIONS starts from them. */
+    fun cachedEvolutions(t: PokedexTables): Map<Int, List<EvoLink>>? = if (evoFor == t) evoTable else null
+
     /** Every species' outgoing links, read once per ROM; null if [t] has no table or it doesn't check out. */
     fun evolutions(t: PokedexTables): Map<Int, List<EvoLink>>? {
         if (evoFor == t) return evoTable
         synchronized(lock) {
             if (evoFor == t) return evoTable
-            val table = runCatching { t.gen4?.let { Gen4Dex.evolutions(it) } ?: readEvolutions(t) }
+            val table = runCatching { t.gen4?.let { Gen4Dex.evolutions(it) } ?: if (t.gameBoy) GbLearnsets.evolutions(t) else readEvolutions(t) }
                 .onFailure { Logs.w("evolutions failed", it) }
                 .getOrNull()
                 ?.takeIf { it.size >= 10 && it.values.flatten().all { l -> l.to in 1 until t.speciesCount } }
             parents = table?.values?.flatten()?.groupBy { it.to }
             evoTable = table
             // A DS cart's pages may still be on their way (the first run reads them in the background): asked again.
-            if (table != null || t.gen4 == null) evoFor = t
+            // A Game Boy cart's bytes ([Gen1Dex.rom]) may not be in yet either.
+            if (table != null || t.gen4 == null && !(t.gameBoy && Gen1Dex.rom == null)) evoFor = t
             return table
         }
     }
@@ -350,6 +358,20 @@ object DexDetails {
                 in 1..30 -> expansion(m, p)
                 31 -> listOf(EvoReq.LevelUp, EvoReq.Hold(p))
                 33 -> listOf(EvoReq.Crits(p))
+                else -> null
+            }
+            EvoScheme.MODERN_EMERALD -> vanilla(m, p) ?: when (m) {
+                16 -> listOf(level(p), EvoReq.Gender(female = true))
+                17 -> listOf(level(p), EvoReq.Gender(female = false))
+                18 -> listOf(level(p), EvoReq.Time(EvoTime.NIGHT))
+                19 -> listOf(level(p), EvoReq.Time(EvoTime.DAY))
+                20 -> listOf(EvoReq.LevelUp, EvoReq.Hold(p), EvoReq.Time(EvoTime.DAY))
+                21 -> listOf(EvoReq.LevelUp, EvoReq.Hold(p), EvoReq.Time(EvoTime.NIGHT))
+                22 -> listOf(EvoReq.LevelUp, EvoReq.KnowsMove(p))
+                23 -> listOf(EvoReq.LevelUp, EvoReq.KnowsMoveType(p))
+                24 -> listOf(level(p), EvoReq.Gender(female = true), EvoReq.Time(EvoTime.MORNING))
+                25 -> listOf(level(p), EvoReq.Gender(female = false), EvoReq.Time(EvoTime.MORNING))
+                26 -> listOf(EvoReq.LevelUp, EvoReq.Hold(p))
                 else -> null
             }
             EvoScheme.RECHARGED_YELLOW -> vanilla(m, p) ?: if (m == 16) listOf(EvoReq.UseItem(p), EvoReq.Hold(extra)) else null
@@ -546,11 +568,12 @@ object DexDetails {
         return when {
             x != null && x.levelUpOff >= 0 -> words(u32le(rd(t.speciesInfo + species.toLong() * x.stride + x.levelUpOff, 4), 0))
             t.levelUpLearnsets != 0L -> words(u32le(rd(t.levelUpLearnsets + species * 4L, 4), 0))
-            g != null && g.learnsets != 0L -> {
+            t.levelUpVanilla != 0L || g != null && g.learnsets != 0L -> {
                 if (species >= t.speciesCount) return null
-                val ptr = u32le(rd(g.learnsets + species.toLong() * g.learnsetStride, 4), 0)
+                val table = if (t.levelUpVanilla != 0L) t.levelUpVanilla else g!!.learnsets
+                val ptr = u32le(rd(table + species.toLong() * (if (t.levelUpVanilla != 0L) 4 else g!!.learnsetStride), 4), 0)
                 if (!Gfx.inRom(ptr)) return emptyList()
-                if (g.learnsetCfru) { // {u16 move, u8 level}, ending at level 0xFF
+                if (t.levelUpVanilla == 0L && g!!.learnsetCfru) { // {u16 move, u8 level}, ending at level 0xFF
                     val raw = rd(ptr, 3 * 100)
                     (0 until 100).asSequence().map { u16le(raw, it * 3) to (raw[it * 3 + 2].toInt() and 0xFF) }
                         .takeWhile { it.second != 0xFF }.map { LevelMove(it.second, it.first) }.toList()
@@ -668,12 +691,14 @@ object DexDetails {
         val acc = HashMap<Int, LinkedHashMap<Pair<Int, WildMethod>, Acc>>()
         val timesAt = HashMap<Pair<Int, WildMethod>, Int>()
         for (num in world.wildMaps()) {
-            val place = areaSection(game, num, -1).takeIf { it >= 0 } ?: continue
+            val place = (world.areaOf(num) ?: areaSection(game, num, -1)).takeIf { it >= 0 } ?: continue
             for ((time, e) in world.encounterSets(num)) {
                 val bit = if (time >= 0) 1 shl time else 0
                 listOf(
                     WildMethod.GRASS to e.grass, WildMethod.SURF to e.water, WildMethod.ROCK_SMASH to e.rockSmash,
                     WildMethod.OLD_ROD to e.oldRod, WildMethod.GOOD_ROD to e.goodRod, WildMethod.SUPER_ROD to e.superRod,
+                    // The Game Boy games' trees: the common ones' odds and the rarer ones' apart, as HERE shows them.
+                    WildMethod.HEADBUTT to e.headbutt, WildMethod.HEADBUTT_RARE to e.headbuttRare,
                 ).forEach { (method, slots) ->
                     if (slots.isEmpty()) return@forEach
                     val where = place to method

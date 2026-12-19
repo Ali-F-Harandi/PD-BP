@@ -42,7 +42,7 @@ object HmFreeGb {
 
     /** [find] on the cart at [path] (GameOptions' discovery, off the UI thread). */
     fun find(path: okio.Path): HmFree.Patch? = runCatching {
-        val bytes = okio.FileSystem.SYSTEM.read(path) { readByteArray() }
+        val bytes = path.readBytes()
         find(sha1(bytes).hex(), bytes)
     }.getOrNull()
 

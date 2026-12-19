@@ -1,0 +1,186 @@
+# PartyMonLayout's fields (Gen3Mon.kt), checked against it by scripts/gen_gamedata.py.
+# type: long | int | bool | char | string | item_descs | int_range | long_list | int_list | int_set |
+# long_set | int_map | ref (a Kotlin val's name);
+# record names the schema of a value a config may spell out as a sub-table.
+
+version = 1
+kotlin_class = 'PartyMonLayout'
+kotlin_file = 'Gen3Mon.kt'
+
+[field.size]
+kotlin = 'Int'
+type = 'int'
+default = { kotlin = 'MON_STRUCT_SIZE' }
+
+[field.status]
+kotlin = 'Int'
+type = 'int'
+default = 0x50
+
+[field.level]
+kotlin = 'Int'
+type = 'int'
+default = 0x54
+
+[field.hp]
+kotlin = 'Int'
+type = 'int'
+default = 0x56
+
+[field.maxHp]
+kotlin = 'Int'
+type = 'int'
+default = 0x58
+
+[field.flags]
+kotlin = 'Int'
+type = 'int'
+default = 0x13
+
+# The species bits of a plaintext (unencrypted) box: SoulGold packs teraType above its 11.
+[field.plainSpeciesMask]
+kotlin = 'Int'
+type = 'int'
+default = 0xFFFF
+
+# The held item's bits in a plaintext box (growth +2): SoulGold's are expansion's 10, with bits it sets above them.
+[field.plainItemMask]
+kotlin = 'Int'
+type = 'int'
+default = 0xFFFF
+
+# Where a plaintext box's substructs start (growth, attacks, EVs, misc, in that order).
+[field.plainBox]
+kotlin = 'Int'
+type = 'int'
+default = 0x20
+
+# A plaintext box's experience is read (growth +4); the older plaintext games' never was.
+[field.plainExp]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+# HP's bits in the u16 at [hp] (Quetzal: 10, packed with other fields); 16 = all of it.
+[field.hpBits]
+kotlin = 'Int'
+type = 'int'
+default = 16
+
+# status1 is the u32 at [status] shifted down this far, then masked.
+[field.statusShift]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+[field.statusMask]
+kotlin = 'Long'
+type = 'long'
+default = 0xFFFFFFFF
+
+# The egg flag is the IV word's bit 30 (vanilla's isEgg bit), not [flags]' bit 2.
+[field.eggInIvWord]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+# IVs / EVs / nature / stats come out right from these offsets (checked by recomputing the stats).
+[field.hasStats]
+kotlin = 'Boolean'
+type = 'bool'
+default = { kotlin = 'size == MON_STRUCT_SIZE' }
+
+# The egg bit in the [flags] byte (vanilla's isEgg is 0x04).
+[field.eggMask]
+kotlin = 'Int'
+type = 'int'
+default = 0x04
+
+# Shiny when (OT ID's halves ^ PID's halves) is below this; 0 = not read. Only where the party menu draws shiny icons:
+# SoulGold (256 - its odds are 1 in 256, checked headless on v1.1.4 and v1.2: 255 shiny, 256 not).
+[field.shinyBelow]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+# The byte holding the newer engine's shinyModifier (`u16 hpLost:14, shinyModifier:1`: bit 14, so 0x40 of the u16's
+# high byte), which flips [shinyBelow]'s answer - the game's forced shinies (GitHub #267); 0 = none. SoulGold: +0x1F,
+# checked headless on v1.2's party menu (the bit alone = shiny; on a shiny personality = not).
+[field.shinyModifier]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+# The nickname's length at [nicknameOff] and where the language byte is (SoulGold: 12 letters, language +0x14; -1 =
+# none, the bit-packed structs of English-only hacks).
+[field.nicknameLen]
+kotlin = 'Int'
+type = 'int'
+default = 10
+
+[field.language]
+kotlin = 'Int'
+type = 'int'
+default = 0x12
+
+[field.nicknameOff]
+kotlin = 'Int'
+type = 'int'
+default = 0x08
+
+# Expansion stores the last two nickname bytes in the encrypted Growth record.
+[field.packedExpansionNickname]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+# R.O.W.E.'s bit-packed struct ([ROWE_PARTY_MON], [decodeRoweMon]) rather than a box of substructs.
+[field.rowe]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+# Elite Redux's bit-packed struct ([ELITE_REDUX_PARTY_MON], [decodeEliteReduxMon]).
+[field.eliteRedux]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+# Expansion's Mints: +0x12's bits above the language are a nature XORed in. Off where that byte holds other flags.
+[field.natureModifier]
+kotlin = 'Boolean'
+type = 'bool'
+default = true
+
+# A changed nature is kept in the EV substruct's last byte, contests' sheen (Odyssey, Crystal Advance Redux); 0 there = as born.
+[field.natureInSheen]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+# Shininess kept as bits of its own rather than worked out from the personality ([shinyBelow] then only says the
+# config is marked): the byte and its bits. Elite Redux: +0x17's 0x0C (+0x14's bits 26-27; either drew the shiny
+# colours headless, a new personality alone didn't); R.O.W.E.: +0x29's 0x80 (+0x28's bit 15: the shiny colours and
+# the star by the name). -1 = none.
+[field.shinyBits]
+kotlin = 'Int'
+type = 'int'
+default = -1
+
+[field.shinyBitsMask]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+# The substructs' key is Monomyth's ([monomythKey]) rather than personality ^ OT ID.
+[field.monomythKey]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+# A plaintext box's attacks are bit fields ([plainAttacks]): SoulGold v1.2.1's four 11-bit moves at bits 0, 16, 32
+# and 43 (move 4 across the third and fourth u16), and the PP four 7-bit fields of the u32 after them.
+[field.packedAttacks]
+kotlin = 'Boolean'
+type = 'bool'
+default = false

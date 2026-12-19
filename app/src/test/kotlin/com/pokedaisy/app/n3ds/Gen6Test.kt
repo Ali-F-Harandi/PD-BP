@@ -1,5 +1,6 @@
 package com.pokedaisy.app.n3ds
 
+import com.pokedaisy.app.companion.data.MonView
 import com.pokedaisy.app.companion.data.RETAIL_ROM_DIR
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -233,6 +234,8 @@ class Gen6Test {
         assertEquals(listOf(35, 55, 40, 50, 50, 90), pikachu.stats)
         assertEquals(listOf("Static"), pikachu.abilities)
         assertEquals("Lightning Rod", pikachu.hiddenAbility)
+        assertEquals(listOf("FIELD", "FAIRY"), pikachu.eggGroups)
+        assertEquals(127 to 190, pikachu.genderRatio to pikachu.catchRate)
         assertEquals(listOf("Pichu" to "Pikachu", "Pikachu" to "Raichu"), pikachu.evolutions.map { it.from to it.to })
         assertEquals("Level up, high friendship", pikachu.evolutions[0].how)
         assertEquals("Use Thunder Stone", pikachu.evolutions[1].how)
@@ -247,6 +250,34 @@ class Gen6Test {
         val next = com.pokedaisy.app.companion.ui.xyUpcomingMoves(detail(1).moves, 7, listOf("Tackle", "Growl"))
         assertEquals(listOf(7 to "Leech Seed", 9 to "Vine Whip", 13 to "Poison Powder", 13 to "Sleep Powder"), next.map { it.level to it.name })
         assertTrue(com.pokedaisy.app.companion.ui.xyUpcomingMoves(detail(1).moves, 100, emptyList()).isEmpty())
+        // Its verdicts (the move advice over the cart's moves and Gen 6's types): a free slot learns, a full set swaps a
+        // weaker hit for a stronger one of the same type, and a status move it can't rate gets none.
+        val game = com.pokedaisy.app.companion.data.activeGame
+        val facts = com.pokedaisy.app.companion.data.ownMoveFacts
+        try {
+            com.pokedaisy.app.companion.data.activeGame = com.pokedaisy.app.companion.data.GameKind.POKEMON_X
+            com.pokedaisy.app.companion.data.OwnTypeChart.names = Gen6Types.names
+            com.pokedaisy.app.companion.data.OwnTypeChart.chart = Gen6Types.pairs
+            com.pokedaisy.app.companion.data.ownMoveFacts = N3dsCompanionData.moveFacts(Gen6Moves.load(cart)!!, text)
+            val vineWhip = com.pokedaisy.app.companion.data.lookupMove(22)
+            assertEquals("Vine Whip" to 45, vineWhip.name to vineWhip.power)
+            assertEquals("GRASS", com.pokedaisy.app.companion.data.typeName(vineWhip.type))
+            val types = listOf("GRASS", "POISON").map { com.pokedaisy.app.companion.data.typeIdOf(it) }
+            val bulbasaur = com.pokedaisy.app.companion.data.AdviceMon(types, attack = 12, spAttack = 14, level = 13, moves = listOf(33, 45))
+            val adv = com.pokedaisy.app.companion.data.MoveAdvisor
+            assertEquals(com.pokedaisy.app.companion.data.Verdict.LEARN, adv.advise(bulbasaur, 22).verdict)
+            val full = bulbasaur.copy(moves = listOf(33, 45, 73, 22))
+            val razorLeaf = adv.advise(full, 75)
+            assertEquals(com.pokedaisy.app.companion.data.Verdict.REPLACE, razorLeaf.verdict)
+            assertEquals(22, razorLeaf.forget)
+            // Sleep Powder: a status move, no verdict on a full set.
+            assertEquals(com.pokedaisy.app.companion.data.Verdict.UNSURE, adv.advise(full, 79).verdict)
+        } finally {
+            com.pokedaisy.app.companion.data.activeGame = game
+            com.pokedaisy.app.companion.data.ownMoveFacts = facts
+            com.pokedaisy.app.companion.data.OwnTypeChart.names = emptyMap()
+            com.pokedaisy.app.companion.data.OwnTypeChart.chart = emptyMap()
+        }
         // The list: every species with the save's marks.
         val trainer = Gen6Reader.Trainer("A", 1, false, 0, 0, 0, 0, 1, 2, BooleanArray(722).also { it[25] = true }, BooleanArray(722).also { it[25] = true; it[1] = true })
         val rows = N3dsCompanionData.dexRows(trainer, text, Gen6Personal.load(cart), N3dsLayout.XY)
@@ -578,6 +609,71 @@ class Gen6Test {
         assertEquals(listOf(Gen6Reader.BattleMove(33, 35, 35), Gen6Reader.BattleMove(45, 40, 40), Gen6Reader.BattleMove(22, 25, 25)), mon.moves)
     }
 
+    /** The battlers out, from the words the games keep them in (X's and Sun's double and single battles, headless, 2026-12-15). */
+    @Test fun readsEveryBattlerOut() {
+        val x = Gen6Reader.POKEMON_X_USA
+        val a = 0x08600000; val b = 0x08600400; val f = 0x08600800; val g = 0x08600C00; val junk = 0x081FD3CC
+        assertEquals(x.panelPlayer to 7, Gen6Reader.battlerWords(x))
+        // The one asked, then player / foe by turns.
+        Gen6Reader.battlerRecords(x, intArrayOf(b, a, f, b, g, junk, junk)).let {
+            assertEquals(listOf(a, b, junk), it.own)
+            assertEquals(listOf(f, g, junk), it.foes)
+            assertEquals(b, it.asking)
+        }
+        // A single battle's says the same two three times.
+        Gen6Reader.battlerRecords(x, intArrayOf(a, a, f, a, f, a, f)).let {
+            assertEquals(listOf(a), it.own)
+            assertEquals(listOf(f), it.foes)
+        }
+        val sm = Gen6Reader.POKEMON_SM_USA
+        assertEquals(sm.battlerPlayer to 14, Gen6Reader.battlerWords(sm))
+        val p = 0x30010000
+        // Three of the player's, two of the foe's, whichever are out: the places say who.
+        val words = IntArray(14).also { it[0] = p; it[1] = p + 0x400; it[2] = p + 0x800; it[6] = 3; it[7] = p + 0xC00; it[8] = p + 0x1000; it[13] = 2 }
+        fun sides(vararg at: Int): Pair<List<Int>, List<Int>> {
+            val places = java.nio.ByteBuffer.allocate(Gen6Reader.BATTLE_PLACES_BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            at.forEachIndexed { i, rec -> places.putInt(12 * i, rec); places.putInt(12 * i + 8, i / 2) }
+            return Gen6Reader.battlerRecords(sm, words, places.array()).let { it.own to it.foes }
+        }
+        // The player's two, then the foe's second and first.
+        assertEquals(listOf(p, p + 0x400) to listOf(p + 0xC00, p + 0x1000), sides(p, p + 0x400, p + 0x1000, p + 0xC00))
+        assertEquals(listOf(p) to listOf(p + 0xC00), sides(p, 0, 0, p + 0xC00))
+        // A wild one that called another: two against one (Sun on the RP6, 2026-12-15).
+        assertEquals(listOf(p) to listOf(p + 0xC00, p + 0x1000), sides(p, 0, p + 0x1000, p + 0xC00))
+        // The first of a side gone, its second still there.
+        assertEquals(listOf(p + 0x400) to listOf(p + 0x1000), sides(0, p + 0x400, p + 0x1000, 0))
+        // Nobody read there: one a side.
+        assertEquals(listOf(p) to listOf(p + 0xC00), sides(0, 0, 0, 0))
+        assertEquals(listOf(p) to listOf(p + 0xC00), Gen6Reader.battlerRecords(sm, words, null).let { it.own to it.foes })
+        assertEquals(com.pokedaisy.app.companion.data.BATTLE_INPUT_TARGET_SELECT, Gen6Reader.battleInputSm(6, 0))
+        // The keep-away spray's count on X / Y and their hacks.
+        assertEquals(0x160D6, Gen6Reader.XY_SAVE.repel)
+    }
+
+    /** Each damaging move's multiplier on every foe out, physical and special alike; a status move has none. */
+    @Test fun movesHaveTheirMultiplierOnEachFoe() {
+        val fire = Gen6Moves.TYPES.indexOf("FIRE"); val grass = Gen6Moves.TYPES.indexOf("GRASS"); val water = Gen6Moves.TYPES.indexOf("WATER")
+        val moves = listOf(Gen6Moves.Move(0, 0, 0), Gen6Moves.Move(fire, 1, 75), Gen6Moves.Move(fire, 2, 40), Gen6Moves.Move(fire, 0, 0))
+        val personal = listOf(intArrayOf(0, 0), intArrayOf(fire, fire), intArrayOf(grass, grass), intArrayOf(water, water))
+        fun mon(species: Int, vararg ids: Int) = Gen6Reader.BattleMon(species, 6, 20, 20, ids.map { Gen6Reader.BattleMove(it, 10, 10) })
+        val view = N3dsCompanionData.battleMon(mon(1, 1, 2, 3), null, moves, personal, listOf(mon(2), mon(3)))
+        assertEquals(listOf(listOf(200, 50), listOf(200, 50), emptyList()), view.moves.map { m -> m.vs.map { it.pct } })
+    }
+
+    /** The party during a battle takes the battle's HP, PP, level and FNT; not a facility's lower level, nor another species. */
+    @Test fun partyFollowsTheBattle() {
+        fun mon(species: Int, level: Int, hp: Int) = com.pokedaisy.app.companion.data.MonView(species, "M$species", level, hp, 30, "PAR", emptyList(), null,
+            moves = listOf(com.pokedaisy.app.companion.data.MoveView("Tackle", "NORMAL", 35, 50, id = 33)))
+        fun own(species: Int, level: Int, hp: Int) = Gen6Reader.BattleMon(species, level, hp, 31, listOf(Gen6Reader.BattleMove(33, 12, 35)))
+        val party = listOf(mon(650, 6, 24), mon(10, 5, 20), mon(16, 60, 30), mon(19, 4, 9))
+        val now = N3dsCompanionData.withBattle(party, mapOf(0 to own(650, 7, 11), 1 to own(10, 5, 0), 2 to own(16, 50, 1), 3 to own(20, 4, 1)))
+        assertEquals(listOf(11, 0, 30, 9), now.map { it.hp })
+        assertEquals(listOf(7, 5, 60, 4), now.map { it.level })
+        assertEquals(listOf("PAR", "FNT", "PAR", "PAR"), now.map { it.status })
+        assertEquals(listOf(12, 12, 35, 35), now.map { it.moves[0].pp })
+        assertEquals(party, N3dsCompanionData.withBattle(party, emptyMap()))
+    }
+
     /** The battle controller found by its shape at a menu ([Gen6Reader.battleUiAtMenu] / [Gen6Reader.battleUiCandidates]):
      * the bytes n3ds_dump read at Y Legacy's 0x08515B00 in a New 3DS mode battle (2026-12-02), put in a window of other
      * heap words; the bytes X's address holds there (other data) and an unopened controller don't count. */
@@ -590,6 +686,33 @@ class Gen6Test {
         assertFalse(Gen6Reader.battleUiAtMenu(ByteArray(0x18)))
         assertFalse(Gen6Reader.battleUiAtMenu(bytes("04 05 06 07 51 00 0f 00 12 13 14 1f 52 00 0f 00 08 09 0a 0b 53 00 0f 00")))
         assertFalse(Gen6Reader.battleUiAtMenu(bytes("7c c1 56 08 d8 c2 56 08 00 00 00 00 7c c1 56 08 00 00 00 00 00 00 00 03")))
+        // A double battle's (Omega Ruby headless, 2026-12-15): a third panel at +8, the one up with 3 on the "which target" screen.
+        val double = command.copyOf().also { bytes("74 c4 56 08").copyInto(it, 8) }
+        assertTrue(Gen6Reader.battleUiAtMenu(double))
+        val target = double.copyOf().also { bytes("74 c4 56 08").copyInto(it, 0xC); it[0x17] = 3 }
+        assertTrue(Gen6Reader.battleUiAtMenu(target))
+        assertFalse(Gen6Reader.battleUiAtMenu(double.copyOf().also { it[0x17] = 3 }))
+        // Back from the second one's menu to the first's (X on the RP6, 2026-12-15); a single battle never has that 1.
+        assertTrue(Gen6Reader.battleUiAtMenu(double.copyOf().also { it[0x14] = 1 }))
+        assertFalse(Gen6Reader.battleUiAtMenu(command.copyOf().also { it[0x14] = 1 }))
+        assertFalse(Gen6Reader.battleUiAtMenu(command.copyOf().also { it[8] = 5 }))
+        assertEquals(com.pokedaisy.app.companion.data.BATTLE_INPUT_TARGET_SELECT, Gen6Reader.battleInput(target))
+        // The menu again after POKéMON or BAG was opened: what was opened stays at +0x10 (a game resumed there, RP6, 2026-12-15).
+        assertTrue(Gen6Reader.battleUiAtMenu(command.copyOf().also { it[0x10] = 2 }))
+        assertTrue(Gen6Reader.battleUiAtMenu(command.copyOf().also { it[0x10] = 1 }))
+        assertFalse(Gen6Reader.battleUiAtMenu(command.copyOf().also { it[0x10] = 9 }))
+        // A state loaded with the party or the bag up (the bag only with its own screen there); nothing up, or garbage, isn't one.
+        val c = Gen6Reader.configFor(N3dsCart.POKEMON_Y_USA)!!
+        fun screen(vararg words: Pair<Int, Int>) = ByteArray(Gen6Reader.battleUiBytes(c)).also { a ->
+            for ((at, v) in words) ByteBuffer.wrap(a).order(ByteOrder.LITTLE_ENDIAN).putInt(at, v)
+        }
+        assertTrue(Gen6Reader.battleUiAtScreen(screen(0x10 to 2), c))
+        assertTrue(Gen6Reader.battleUiAtScreen(screen(0x10 to 0x202), c))
+        assertTrue(Gen6Reader.battleUiAtScreen(screen(0x10 to 1, 0x170 to 0x0856BF34), c))
+        assertFalse(Gen6Reader.battleUiAtScreen(screen(0x10 to 1), c))
+        assertFalse(Gen6Reader.battleUiAtScreen(screen(), c))
+        assertFalse(Gen6Reader.battleUiAtScreen(screen(0x4 to 7, 0x10 to 2), c))
+        assertFalse(Gen6Reader.battleUiAtScreen(null, c))
         val from = 0x08515B00 - Gen6Reader.BATTLE_UI_SEARCH
         val window = ByteArray(2 * Gen6Reader.BATTLE_UI_SEARCH)
         // Heap pointers and small numbers everywhere else, as a heap has.
@@ -728,6 +851,7 @@ class Gen6Test {
         val side = Gen6Reader.foeSide(c, foe, memory)!!
         assertEquals(listOf(25, 658), side.team.map { it.species })
         assertEquals(1, side.activeIndex)
+        assertEquals(listOf(base + obj(0), base + obj(1)), side.objects)
         assertEquals(10, side.active.nature)
         // The player's own ID on it: wild. Any other: a trainer's.
         assertTrue(Gen6Reader.isWild(side.active, 111, 222))
@@ -747,8 +871,116 @@ class Gen6Test {
     }
 
     /**
+     * Sun / Moon's foe on a made-up heap laid out as Ultra Sun's ([aRealBattlesFoe]): the object's +4 is the record, its
+     * +8 the party stats apart (encrypted on their own, the record's key), the record +0x2F8 points 0xD4 into the table.
+     */
+    @Test fun readsSunMoonsFoeSide() {
+        val c = Gen6Reader.POKEMON_USUM
+        val base = 0x30002000
+        val heap = ByteArray(0x4000)
+        val h = ByteBuffer.wrap(heap).order(ByteOrder.LITTLE_ENDIAN)
+        val table = 0x100; val party = 0x1000
+        fun obj(i: Int) = 0x2000 + i * 0x200
+        h.putInt(table + 4, base + party)
+        fun put(i: Int, ec: Int, species: Int, tid: Int, sid: Int) {
+            val plain = mon(ec)
+            val p = ByteBuffer.wrap(plain).order(ByteOrder.LITTLE_ENDIAN)
+            p.putShort(0x08, species.toShort()); p.putShort(0x0C, tid.toShort()); p.putShort(0x0E, sid.toShort())
+            var sum = 0
+            for (k in 8 until Gen6Reader.STORED_SIZE step 2) sum += p.getShort(k).toInt() and 0xFFFF
+            p.putShort(6, sum.toShort())
+            val stored = encrypt(plain)
+            val core = obj(i) + 0x40
+            val stats = obj(i) + 0x140
+            h.putInt(obj(i) + 4, base + core)
+            h.putInt(obj(i) + 8, base + stats)
+            stored.copyInto(heap, core, 0, Gen6Reader.STORED_SIZE)
+            stored.copyInto(heap, stats, Gen6Reader.STORED_SIZE, Gen6Reader.PARTY_SIZE)
+            h.putInt(party + 4 * i, base + obj(i))
+        }
+        put(0, 0x011DE1FB, 785, 39137, 29673)
+        h.putInt(party + 0x18, 1)
+        val memory = Gen6Reader.Memory { a, n -> if (a - base < 0 || a - base + n > heap.size) null else heap.copyOfRange(a - base, a - base + n) }
+        val rec = ByteArray(Gen6Reader.battleMonBytes(c))
+        val r = ByteBuffer.wrap(rec).order(ByteOrder.LITTLE_ENDIAN)
+        r.putInt(0, base + obj(0)); r.putShort(0xC, 785); r.putShort(0xE, 289); r.putShort(0x10, 250); rec[0x18] = 100
+        r.putInt(c.recordBattle, base + table + 0xD4)
+        val foe = Gen6Reader.battleMon(rec, c)!!
+        assertEquals(base + table + 0xD4, foe.battle)
+        val side = Gen6Reader.foeSide(c, foe, memory)!!
+        assertEquals(listOf(785), side.team.map { it.species })
+        // The party stats from where +8 points, decrypted with the record's key.
+        assertEquals(100, side.active.level)
+        assertEquals(289, side.active.maxHp)
+        assertEquals(250, side.active.hp)
+        assertTrue(Gen6Reader.isWild(side.active, 39137, 29673))
+        // An object whose +8 isn't a heap pointer: nothing.
+        h.putInt(obj(0) + 8, 0)
+        assertEquals(null, Gen6Reader.paramMon(c, base + obj(0), memory))
+    }
+
+    /**
+     * Sun / Moon's battler record: the battle's stats (Attack, Defense, Sp. Atk, Sp. Def, Speed) at +0x1DA and seven
+     * stages 0x10 on (6 = none), as an Ultra Sun and a Moon battle keep them; handed over in the companion's order.
+     */
+    @Test fun readsSunMoonsBattleStatsAndStages() {
+        val c = Gen6Reader.POKEMON_SM_USA
+        val rec = ByteArray(Gen6Reader.battleMonBytes(c))
+        val r = ByteBuffer.wrap(rec).order(ByteOrder.LITTLE_ENDIAN)
+        r.putShort(0xC, 735); r.putShort(0xE, 137); r.putShort(0x10, 137); rec[0x18] = 42
+        intArrayOf(104, 67, 66, 55, 40).forEachIndexed { i, v -> r.putShort(c.recordStatsAt + 2 * i, v.toShort()) }
+        byteArrayOf(8, 6, 6, 6, 4, 6, 5).copyInto(rec, c.recordStatsAt + 0x10)
+        val mon = Gen6Reader.battleMon(rec, c)!!
+        assertEquals(listOf(104, 67, 40, 66, 55), mon.stats)
+        assertEquals(listOf(2, 0, -2, 0, 0, 0, -1), mon.stages)
+        // A stage past +6 isn't a stage: none read.
+        rec[c.recordStatsAt + 0x10] = 13
+        assertEquals(null, Gen6Reader.battleMon(rec, c)!!.stages)
+        // X's are Omega Ruby's places (headless, 2026-12-15: a Lv6 starter after the foe's Growl, Attack one stage down).
+        val x = Gen6Reader.POKEMON_X_USA
+        val own = ByteArray(Gen6Reader.battleMonBytes(x))
+        val o = ByteBuffer.wrap(own).order(ByteOrder.LITTLE_ENDIAN)
+        o.putShort(0xC, 650); o.putShort(0xE, 24); o.putShort(0x10, 24); own[0x18] = 6
+        intArrayOf(12, 15, 10, 9, 11).forEachIndexed { i, v -> o.putShort(x.recordStatsAt + 2 * i, v.toShort()) }
+        byteArrayOf(5, 6, 6, 6, 6, 6, 6).copyInto(own, x.recordStagesAt)
+        val read = Gen6Reader.battleMon(own, x)!!
+        assertEquals(listOf(12, 15, 11, 10, 9), read.stats)
+        assertEquals(listOf(-1, 0, 0, 0, 0, 0, 0), read.stages)
+    }
+
+    /**
+     * Omega Ruby / Alpha Sapphire's battler record: the stats at +0xF6 in Sun / Moon's order and the stages at +0x104,
+     * 0xE on (an Omega Ruby battle: Nasty Plot put the Sp. Atk byte from 6 to 8, Howl the foe's Attack byte to 7).
+     */
+    @Test fun readsOmegaRubysBattleStatsAndStages() {
+        val c = Gen6Reader.POKEMON_ORAS_USA
+        val rec = ByteArray(Gen6Reader.battleMonBytes(c))
+        val r = ByteBuffer.wrap(rec).order(ByteOrder.LITTLE_ENDIAN)
+        r.putShort(0xC, 482); r.putShort(0xE, 300); r.putShort(0x10, 219); rec[0x18] = 100
+        intArrayOf(245, 159, 382, 212, 248).forEachIndexed { i, v -> r.putShort(0xF6 + 2 * i, v.toShort()) }
+        r.putShort(0x100, 3341); r.putShort(0x102, 530)
+        byteArrayOf(6, 6, 8, 6, 6, 6, 6).copyInto(rec, 0x104)
+        val mon = Gen6Reader.battleMon(rec, c)!!
+        assertEquals(listOf(245, 159, 248, 382, 212), mon.stats)
+        assertEquals(listOf(0, 0, 0, 2, 0, 0, 0), mon.stages)
+    }
+
+    /** FOE TEAM's member that's out follows the battle record's HP; a record of another Pokémon changes nothing. */
+    @Test fun foeTeamFollowsTheBattlersHp() {
+        fun mon(species: Int, hp: Int) = MonView(species = species, name = "", level = 50, hp = hp, maxHp = hp, status = "", types = emptyList(), iconAsset = null)
+        val team = listOf(mon(25, 100), mon(658, 140))
+        val out = Gen6Reader.BattleMon(658, 50, 0, 140, emptyList())
+        val now = N3dsCompanionData.withActiveHp(team, 1, out)
+        assertEquals(listOf(100, 0), now.map { it.hp })
+        assertEquals("FNT", now[1].status)
+        assertEquals(team, N3dsCompanionData.withActiveHp(team, 1, out.copy(species = 25)))
+        assertEquals(team, N3dsCompanionData.withActiveHp(team, -1, out))
+    }
+
+    /**
      * The foe's side of a battle from a real game's memory. Opt-in: POKEDAISY_N3DS_BATTLE_DUMPS names a folder of
-     * n3ds_dump `dump` folders taken at a battle's command menu, Omega Ruby's or (named x...) X's (never committed: game memory). Each must
+     * n3ds_dump `dump` folders taken at a battle's command menu, Omega Ruby's, (named x...) X's, (sm...) Sun / Moon's or (us...)
+     * Ultra Sun / Ultra Moon's (never committed: game memory). Each must
      * give the foe that's out as its own record, alone in a wild battle's party and carrying the player's trainer ID.
      */
     @Test fun aRealBattlesFoe() {
@@ -756,23 +988,35 @@ class Gen6Test {
         assumeTrue(root != null && root.isDirectory)
         var seen = 0
         for (dump in root!!.listFiles { f -> f.isDirectory }!!.sortedBy { it.name }) {
-            // A folder named x... is an X / Y dump; any other Omega Ruby / Alpha Sapphire's.
-            val c = if (dump.name.startsWith("x")) Gen6Reader.POKEMON_X_USA else Gen6Reader.POKEMON_ORAS_USA
+            // A folder named x... is an X / Y dump, sm... Sun / Moon's, us... Ultra Sun / Ultra Moon's; any other Omega Ruby's.
+            val c = when {
+                dump.name.startsWith("x") -> Gen6Reader.POKEMON_X_USA
+                dump.name.startsWith("sm") -> Gen6Reader.POKEMON_SM_USA
+                dump.name.startsWith("us") -> Gen6Reader.POKEMON_USUM
+                else -> Gen6Reader.POKEMON_ORAS_USA
+            }
             val regions = dump.listFiles { f -> f.name.endsWith(".bin") }!!.map { it.name.removeSuffix(".bin").toLong(16).toInt() to it }
             val memory = Gen6Reader.Memory { address, n ->
                 val (base, file) = regions.firstOrNull { (b, f) -> address >= b && address.toLong() + n <= b.toLong() + f.length() } ?: return@Memory null
                 java.io.RandomAccessFile(file, "r").use { r -> r.seek((address - base).toLong()); ByteArray(n).also(r::readFully) }
             }
-            val panel = Gen6Reader.commandPanel(memory.read(c.battleUi, Gen6Reader.battleUiBytes(c)))
-            if (panel == 0) continue
-            val foeAt = ByteBuffer.wrap(memory.read(panel + c.panelFoe, 4)!!).order(ByteOrder.LITTLE_ENDIAN).getInt()
-            val foe = Gen6Reader.battleMon(memory.read(foeAt, Gen6Reader.battleMonBytes(c)), c.battleMovesAt)!!
+            fun word(at: Int) = ByteBuffer.wrap(memory.read(at, 4)!!).order(ByteOrder.LITTLE_ENDIAN).getInt()
+            val foeAt = if (c.battleUi == 0) word(c.battlerFoe) else {
+                val panel = Gen6Reader.commandPanel(memory.read(c.battleUi, Gen6Reader.battleUiBytes(c)))
+                if (panel == 0) continue
+                word(panel + c.panelFoe)
+            }
+            val foe = Gen6Reader.battleMon(memory.read(foeAt, Gen6Reader.battleMonBytes(c)), c)!!
             assertTrue(Gen6Reader.inHeap(foe.source) && Gen6Reader.inHeap(foe.battle))
             val side = Gen6Reader.foeSide(c, foe, memory)!!
             assertEquals(foe.species, side.active.species)
             assertEquals(foe.level, side.active.level)
             assertEquals(foe.maxHp, side.active.maxHp)
             assertEquals(foe.moves.map { it.id }, side.active.moves.filter { it != 0 }.toList())
+            // Where the record's stats are read (Sun / Moon, Omega Ruby), they're the party's. No stage moved at a battle's
+            // start; a dump named ...-moved is from later in one (each stage then within -6..+6).
+            foe.stats?.let { assertEquals(side.active.stats.toList(), it) }
+            foe.stages?.let { st -> if (dump.name.endsWith("-moved")) assertTrue(st.all { it in -6..6 }) else assertEquals(List(7) { 0 }, st) }
             assertEquals(1, side.team.size)
             assertEquals(0, side.activeIndex)
             assertTrue(side.active.ivs.all { it in 0..31 } && side.active.nature in 0..24)
@@ -784,5 +1028,137 @@ class Gen6Test {
             seen++
         }
         assertTrue(seen > 0)
+    }
+
+    /**
+     * Trainer and double battles from a real game's memory, read as the session reads them: the controller or Sun / Moon's
+     * menu, every battler out, the foes' side, the player's battle party. Opt-in: POKEDAISY_N3DS_TRAINER_DUMPS names a
+     * folder of n3ds_dump `dump` folders, named as [aRealBattlesFoe]'s with -<own>v<foes>-<input>-<asked> at the end
+     * (x-2v2-6-0: X, two against two, the "which target" screen for the first one). Never committed: game memory.
+     */
+    @Test fun aRealTrainersBattlers() {
+        val root = System.getenv("POKEDAISY_N3DS_TRAINER_DUMPS")?.let(::File)
+        assumeTrue(root != null && root.isDirectory)
+        var seen = 0
+        for (dump in root!!.listFiles { f -> f.isDirectory }!!.sortedBy { it.name }) {
+            val (sides, input, asked) = dump.name.split('-').takeLast(3)
+            val (own, foes) = sides.split('v').map { it.toInt() }
+            val c = when {
+                dump.name.startsWith("x") -> Gen6Reader.POKEMON_X_USA
+                dump.name.startsWith("sm") -> Gen6Reader.POKEMON_SM_USA
+                dump.name.startsWith("us") -> Gen6Reader.POKEMON_USUM
+                else -> Gen6Reader.POKEMON_ORAS_USA
+            }
+            val regions = dump.listFiles { f -> f.name.endsWith(".bin") }!!.map { it.name.removeSuffix(".bin").toLong(16).toInt() to it }
+            val memory = Gen6Reader.Memory { address, n ->
+                val (base, file) = regions.firstOrNull { (b, f) -> address >= b && address.toLong() + n <= b.toLong() + f.length() } ?: return@Memory null
+                java.io.RandomAccessFile(file, "r").use { r -> r.seek((address - base).toLong()); ByteArray(n).also(r::readFully) }
+            }
+            fun word(at: Int) = memory.read(at, 4)?.let { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).getInt() }
+            var base = 0
+            var asking = 0
+            val state = if (c.battleUi != 0) {
+                val at = Gen6Reader.chained(c.battleUiRoot, c.battleUiPath, ::word)!!
+                val ui = memory.read(at, Gen6Reader.battleUiBytes(c))!!
+                assertTrue(dump.name, Gen6Reader.battleUiAtMenu(ui) || Gen6Reader.battleUiAtScreen(ui, c))
+                base = Gen6Reader.commandPanel(ui)
+                Gen6Reader.battleInput(ui, c.bagUiAt)
+            } else {
+                asking = word(Gen6Reader.chained(c.battleMenu, c.battleAskingPath, ::word)!!) ?: 0
+                val menu = memory.read(Gen6Reader.chained(c.battleMenu, c.battleMenuPath, ::word)!!, 1)!![0].toInt()
+                val sub = memory.read(Gen6Reader.chained(c.battleMenu, c.battleSubmenuPath, ::word)!!, 1)!![0].toInt()
+                Gen6Reader.battleInputSm(menu, sub)
+            }
+            assertEquals(dump.name, input.toInt(), state)
+            if (c.battleUi != 0 && base == 0) { seen++; continue }  // The party up: the session keeps the battlers it read.
+            val (at, count) = Gen6Reader.battlerWords(c)
+            val places = c.battlePlacesPath?.let { Gen6Reader.chained(c.battleMenu, it, ::word) }?.let { memory.read(it, Gen6Reader.BATTLE_PLACES_BYTES) }
+            val records = Gen6Reader.battlerRecords(c, IntArray(count) { word(base + at + 4 * it) ?: 0 }, places)
+            fun mon(rec: Int) = Gen6Reader.battleMon(memory.read(rec, Gen6Reader.battleMonBytes(c)), c)
+            val lead = mon(records.own[0])!!
+            val players = records.own.mapNotNull { r -> mon(r)?.takeIf { it.battle == lead.battle }?.let { r to it } }
+            val against = records.foes.mapNotNull { mon(it)?.takeIf { m -> m.battle == lead.battle } }
+            println("BATTLERS ${dump.name}: ${players.map { it.second.species to it.second.level }} vs ${against.map { it.species to it.level }}")
+            assertEquals(dump.name, own, players.size)
+            assertEquals(dump.name, foes, against.size)
+            assertEquals(dump.name, asked.toInt(), players.indexOfFirst { it.first == (records.asking.takeIf { a -> a != 0 } ?: asking) })
+            val side = Gen6Reader.foeSide(c, against[0], memory)!!
+            assertTrue(dump.name, against.all { it.source in side.objects })
+            for (f in against) assertEquals(dump.name, f.species, side.team[side.objects.indexOf(f.source)].species)
+            for ((_, p) in players) assertEquals(dump.name, 5, p.stats!!.size)
+            val list = Gen6Reader.playerList(c, lead, memory)!!
+            assertTrue(dump.name, players.all { it.second.source in list })
+            seen++
+        }
+        assertTrue(seen > 0)
+    }
+
+    /** The HUD's steps left: Omega Ruby's count is the steps, Sun's and Ultra Sun's twice them (500 for a Max Repel), all
+     * headless. */
+    @Test fun repelStepsByGame() {
+        val oras = Gen6Reader.POKEMON_ORAS_USA.save!!
+        val usum = Gen6Reader.POKEMON_USUM.save!!
+        assertEquals(0x16BFE, oras.repel)
+        assertEquals(247, Gen6Reader.repelSteps(247, oras))
+        assertEquals(0x2024, usum.repel)
+        assertEquals(250, Gen6Reader.repelSteps(500, usum))
+        assertEquals(243, Gen6Reader.repelSteps(485, usum))
+        assertEquals(1, Gen6Reader.repelSteps(1, usum))
+        assertEquals(0, Gen6Reader.repelSteps(0, usum))
+        val sm = Gen6Reader.POKEMON_SM_USA.save!!
+        assertEquals(0x1F64, sm.repel)
+        assertEquals(247, Gen6Reader.repelSteps(494, sm))
+        // X (a Max Repel: 250, 248 after two steps), one byte; Y and the Legacy hacks from their own bag.
+        val x = Gen6Reader.POKEMON_X_USA.save!!
+        assertEquals(0x160D6, x.repel)
+        assertEquals(248, Gen6Reader.repelSteps(0x0100 or 248, x))
+    }
+
+    /** A game's memory with a save [by] bytes past where [c] says and its static module [pages] on: zeros elsewhere. */
+    private fun memory(c: Gen6Reader.Config, by: Int, pages: Int): Gen6Reader.Memory {
+        val record = encrypt(mon(0x011DE1FB))
+        val at = HashMap<Int, Byte>()
+        fun put(where: Int, b: ByteArray) = b.forEachIndexed { i, v -> at[where + i] = v }
+        put(c.party + by, record.copyOf(Gen6Reader.STORED_SIZE))
+        put(c.party + by + c.partyStatsAt, record.copyOfRange(Gen6Reader.STORED_SIZE, Gen6Reader.PARTY_SIZE))
+        put(c.myStatus + by + c.languageAt, byteArrayOf(2))
+        put(c.myStatus + by + c.nameAt, "Daisy".toByteArray(Charsets.UTF_16LE))
+        put(c.staticModule + pages * 0x1000 + 0x80, "CRO0".toByteArray())
+        return Gen6Reader.Memory { a, n -> ByteArray(n) { at[a + it] ?: 0 } }
+    }
+
+    /** An update moves a game's save data and its module: found again near the mapped place (Y 1.5 and Alpha Sapphire 1.4
+     * stayed on LOADING, Discord 2026-12-07). */
+    @Test fun findsAnUpdatedGamesData() {
+        for (c in listOf(Gen6Reader.POKEMON_X_USA, Gen6Reader.POKEMON_ORAS_USA, Gen6Reader.POKEMON_SM_USA, Gen6Reader.POKEMON_USUM))
+            for ((by, pages) in listOf(0 to 0, 0x10 to 4, 0x2A8 to 9, -0x40 to -1)) {
+                val m = memory(c, by, pages)
+                assertEquals(by, Gen6Reader.findShift(c, m))
+                assertEquals(c.staticModule + pages * 0x1000, Gen6Reader.findModule(c, m))
+            }
+    }
+
+    @Test fun findsNothingBeforeASaveIsLoaded() {
+        val empty = Gen6Reader.Memory { _, n -> ByteArray(n) }
+        assertNull(Gen6Reader.findShift(Gen6Reader.POKEMON_ORAS_USA, empty))
+        assertNull(Gen6Reader.findModule(Gen6Reader.POKEMON_ORAS_USA, empty))
+        assertNull(Gen6Reader.findShift(Gen6Reader.POKEMON_ORAS_USA) { _, _ -> null })
+    }
+
+    /** X / Y 1.5 is what X Legacy is built on: its whole table. Another game's: every save address moved alike, its roots kept. */
+    @Test fun anUpdatedGamesTable() {
+        val x = Gen6Reader.POKEMON_X_USA
+        assertTrue(Gen6Reader.updated(x, 0, x.staticModule) === x)
+        assertEquals(Gen6Reader.POKEMON_X_LEGACY, Gen6Reader.updated(x, 0x10, 0x012BA000))
+        assertEquals(Gen6Reader.POKEMON_X_LEGACY, Gen6Reader.updated(x, 0x10, x.staticModule))
+        val c = Gen6Reader.POKEMON_ORAS_USA
+        val u = Gen6Reader.updated(c, 0x18, c.staticModule + 0x3000)
+        assertEquals(listOf(c.party + 0x18, c.myStatus + 0x18, c.bag + 0x18, c.zone + 0x18, c.staticModule + 0x3000), listOf(u.party, u.myStatus, u.bag, u.zone, u.staticModule))
+        assertEquals(c.fieldMenuRoot, u.fieldMenuRoot)
+        assertEquals(0x18, u.shift)
+        // Moon's zone and hold are roots apart from the save's data: only the save moves.
+        val sm = Gen6Reader.POKEMON_SM_USA
+        val v = Gen6Reader.updated(sm, 0x18, sm.staticModule)
+        assertEquals(listOf(sm.party + 0x18, sm.zone), listOf(v.party, v.zone))
     }
 }

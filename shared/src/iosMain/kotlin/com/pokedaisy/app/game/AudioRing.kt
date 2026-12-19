@@ -6,10 +6,13 @@ import kotlinx.atomicfu.atomic
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ShortVar
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.get
 import kotlinx.cinterop.nativeHeap
-import kotlinx.cinterop.set
+import kotlinx.cinterop.plus
+import kotlinx.cinterop.usePinned
+import platform.posix.memcpy
+import platform.posix.memset
 
 /**
  * The game's sound between the game's thread, which [write]s each frame's samples, and the audio device's, which [read]s
@@ -54,10 +57,15 @@ class AudioRing(val capacityFrames: Int) {
     fun write(src: ShortArray, count: Int, offset: Int = 0): Int {
         val w = written.value
         val frames = minOf(count / 2, capacityFrames - (w - readCount.value))
-        for (i in 0 until frames) {
-            val at = ((w + i) and mask) * 2
-            samples[at] = src[offset + i * 2]
-            samples[at + 1] = src[offset + i * 2 + 1]
+        if (frames <= 0) return 0
+        val startFrame = w and mask
+        val firstFrames = minOf(frames, capacityFrames - startFrame)
+        val secondFrames = frames - firstFrames
+        src.usePinned { pinned ->
+            memcpy(samples + startFrame * 2, pinned.addressOf(offset), (firstFrames * 4).toULong())
+            if (secondFrames > 0) {
+                memcpy(samples, pinned.addressOf(offset + firstFrames * 2), (secondFrames * 4).toULong())
+            }
         }
         written.value = w + frames
         return frames
@@ -65,6 +73,7 @@ class AudioRing(val capacityFrames: Int) {
 
     /** Fills [frames] stereo frames of [dst] (interleaved), silence past what's there; returns the frames that were. */
     fun read(dst: CPointer<ShortVar>, frames: Int): Int {
+        if (frames <= 0) return 0
         if (discardPending.value) {
             val target = discardTarget.value
             if (discardPending.compareAndSet(true, false) && target - readCount.value > 0) {
@@ -72,17 +81,20 @@ class AudioRing(val capacityFrames: Int) {
             }
         }
         val r = readCount.value
-        val got = minOf(frames, written.value - r)
-        for (i in 0 until got) {
-            val at = ((r + i) and mask) * 2
-            dst[i * 2] = samples[at]
-            dst[i * 2 + 1] = samples[at + 1]
+        val got = minOf(frames, (written.value - r).coerceAtLeast(0))
+        if (got > 0) {
+            val startFrame = r and mask
+            val firstFrames = minOf(got, capacityFrames - startFrame)
+            val secondFrames = got - firstFrames
+            memcpy(dst, samples + startFrame * 2, (firstFrames * 4).toULong())
+            if (secondFrames > 0) {
+                memcpy(dst + firstFrames * 2, samples, (secondFrames * 4).toULong())
+            }
+            readCount.value = r + got
         }
-        for (i in got until frames) {
-            dst[i * 2] = 0
-            dst[i * 2 + 1] = 0
+        if (got < frames) {
+            memset(dst + got * 2, 0, ((frames - got) * 4).toULong())
         }
-        readCount.value = r + got
         return got
     }
 

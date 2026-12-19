@@ -62,6 +62,10 @@ def main():
     assert len(pre) == 412 and len(tmhm) == 58
     stats = re.findall(r'MoveStats\("([A-Z_0-9]+)", (\d+), (\d+), (\d+), (-?\d+)\)', moves)
     assert len(stats) >= 355, len(stats)
+    effects = [effect for effect, _accuracy, _pp, _chance, _priority in stats[:355]]
+    chances = [int(chance) for _effect, _accuracy, _pp, chance, _priority in stats[:355]]
+    effect_names = sorted(set(effects))
+    assert len(effect_names) < 256
     stats = [(int(accuracy), int(pp), int(priority)) for _effect, accuracy, pp, _chance, priority in stats[:355]]
     accuracy = [s[0] for s in stats]
     pp = [s[1] for s in stats]
@@ -112,6 +116,18 @@ def main():
     out += ["};", "const int8_t pd_save_move_priority[PD_SAVE_LAST_MOVE + 1] = {"]
     for i in range(0, 355, 25):
         out.append("    " + ", ".join(str(v) for v in priority[i:i + 25]) + ",")
+    out += ["};", "// Each move's effect (gBattleMoves' EFFECT_* without the prefix), by its index in pd_save_move_effect_names."]
+    out += ["const char* const pd_save_move_effect_names[] = {"]
+    for i in range(0, len(effect_names), 6):
+        out.append("    " + " ".join(f'"{n}",' for n in effect_names[i:i + 6]))
+    out += ["};", f"const int pd_save_move_effect_names_count = {len(effect_names)};"]
+    out += ["const uint8_t pd_save_move_effect[PD_SAVE_LAST_MOVE + 1] = {"]
+    for i in range(0, 355, 25):
+        out.append("    " + ", ".join(str(effect_names.index(e)) for e in effects[i:i + 25]) + ",")
+    out += ["};", "// How often its effect happens, in percent (0: always, or none)."]
+    out += ["const uint8_t pd_save_move_effect_chance[PD_SAVE_LAST_MOVE + 1] = {"]
+    for i in range(0, len(chances), 25):
+        out.append("    " + ", ".join(str(v) for v in chances[i:i + 25]) + ",")
     out += ["};", ""]
 
     for fam in FAMILIES:

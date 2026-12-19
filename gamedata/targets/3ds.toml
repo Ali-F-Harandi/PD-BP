@@ -4,6 +4,12 @@
 
 output = '3ds/core/pd_configs_gen.h'
 text_output = '3ds/core/pd_text_gen.c'
+# Game kits (3ds/core/pd_kit.c): the fields a kit may set here, by the names it gives them, and the retail configs one may
+# build on that no game of the port's is (a hack's base: retail without the pages the app adds to the carts themselves).
+kit_output = '3ds/core/pd_kit_fields_gen.h'
+kit_bases = ['emerald', 'firered_rev0_retail', 'leafgreen_rev0_retail', 'leafgreen_rev1_retail']
+# Games removed at their makers' request, from the app's BlockedGames.kt (3ds/core/pd_blocked.h).
+blocked_output = '3ds/core/pd_blocked_gen.c'
 struct = 'pd_config'
 prefix = 'PD_CONFIG_'
 
@@ -16,6 +22,7 @@ POCKET_TM_HM = 'PD_POCKET_TMHM'
 POCKET_BERRIES = 'PD_POCKET_BERRIES'
 POCKET_KEY_ITEMS = 'PD_POCKET_KEY'
 VANILLA_PARTY_MON = '&pd_party_layout_vanilla'
+SHEEN_NATURE_PARTY_MON = '&pd_party_layout_sheen_nature'
 # Vanilla's box; the port doesn't read the shinyModifier bit.
 HNS_PARTY_MON = '&pd_party_layout_vanilla'
 QUETZAL_PARTY_MON = '&pd_party_layout_quetzal'
@@ -33,6 +40,7 @@ WISHES_BATTLE_MON = '&pd_battle_layout_wishes'
 TEAM_ROCKET_V3_BATTLE_MON = '&pd_battle_layout_team_rocket_v3'
 GEN3_EVOLVED_BATTLE_MON = '&pd_battle_layout_gen3_evolved'
 RECORDKEEPERS_BATTLE_MON = '&pd_battle_layout_recordkeepers'
+CELIA_BATTLE_MON = '&pd_battle_layout_celia'
 ROWE_BATTLE_MON = '&pd_battle_layout_rowe'
 SOULGOLD_BATTLE_MON = '&pd_battle_layout_soulgold'
 ELITE_REDUX_BATTLE_MON = '&pd_battle_layout_elite_redux'
@@ -47,6 +55,7 @@ UNBOUND_PC_STORAGE = '&pd_pc_unbound'
 RADICAL_RED_PC_STORAGE = '&pd_pc_radical_red'
 AMETHYST_PC_STORAGE = '&pd_pc_amethyst'
 AMETHYST_V141_PC_STORAGE = '&pd_pc_amethyst_v141'
+AMETHYST_V143_PC_STORAGE = '&pd_pc_amethyst_v143'
 SWORD_SHIELD_PC_STORAGE = '&pd_pc_sword_shield'
 GS_CHRONICLES_PC_STORAGE = '&pd_pc_gs_chronicles'
 
@@ -432,6 +441,37 @@ dexTmhmMoves = 'pokedex.tmhmMoves'
 dexSpeciesCount = 'pokedex.speciesCount'
 dexMapGroups = 'guideTables.mapGroups'
 
+# MISSIONS (Missions.kt): the config's MissionTable record, field by field (a config without one: table 0).
+[part.missions]
+missionTable = 'missions.table'
+missionMax = 'missions.maxCount'
+missionLayout = 'missions.layout'
+missionFlagsAddr = 'missions.flagsAddr'
+missionFlagsFirst = 'missions.flagsFirst'
+missionFlagsCount = 'missions.flagsCount'
+missionVarsAddr = 'missions.varsAddr'
+missionVarsFirst = 'missions.varsFirst'
+missionVarsCount = 'missions.varsCount'
+missionLowFlagsOff = 'missions.lowFlagsOff'
+missionLowVarsOff = 'missions.lowVarsOff'
+missionGameStatsOff = 'missions.gameStatsOff'
+missionCaughtOff = 'missions.caughtOff'
+missionRivalNameOff = 'missions.rivalNameOff'
+missionRemainingText = 'missions.remainingText'
+missionRewardText = 'missions.rewardText'
+missionStoryFn = 'missions.storyFn'
+missionVarGet = 'missions.varGet'
+missionFlagGet = 'missions.flagGet'
+missionQuestBitsOff = 'missions.questBitsOff'
+missionSubBitsOff = 'missions.subBitsOff'
+missionStride = 'missions.recordStride'
+missionNameOff = 'missions.nameOff'
+missionTextOff = 'missions.textOff'
+missionUnlockOff = 'missions.unlockOff'
+missionDoneOff = 'missions.doneOff'
+missionMoreTables = 'missions.moreTables'
+missionMoreCounts = 'missions.moreCounts'
+missionCategoryNames = 'missions.categoryNames'
 
 # The configs, each with the parts the port reads for it so far (`name` is the C's: PD_CONFIG_<name>) and the
 # records `@name.` paths start from (`records`).
@@ -519,6 +559,23 @@ name = 'ORANGE_ISLANDS'
 parts = ['ram', 'foes', 'dex', 'guide', 'battle', 'icons', 'engine', 'boxes', 'dexsec']
 values = { partyMenu = 0x0203B0A0 }
 
+# Clover and Elysium (Parts A and B): FireRed rev 0 edited in place, Ultra Violet's base in the app
+# (Clover under an Emerald header); their names over FireRed's (ActiveTables' fireRedHackFor). No GUIDE pages yet.
+[config.clover]
+name = 'CLOVER'
+parts = ['ram', 'foes', 'dex', 'battle', 'icons', 'engine', 'boxes']
+values = { partyMenu = 0x0203B0A0 }
+
+[config.elysium_a]
+name = 'ELYSIUM_A'
+parts = ['ram', 'foes', 'dex', 'battle', 'icons', 'engine', 'boxes']
+values = { partyMenu = 0x0203B0A0 }
+
+[config.elysium_b]
+name = 'ELYSIUM_B'
+parts = ['ram', 'foes', 'dex', 'battle', 'icons', 'engine', 'boxes']
+values = { partyMenu = 0x0203B0A0 }
+
 [config.ultra_violet]
 name = 'ULTRA_VIOLET'
 parts = ['ram', 'foes', 'dex', 'guide', 'battle', 'icons', 'engine', 'boxes', 'dexsec']
@@ -548,7 +605,27 @@ values = { partyMenu = 0x0203B0A0, partyMenuGrid = true }
 
 [config.odyssey]
 name = 'ODYSSEY'
-parts = ['ram', 'foes', 'dex', 'guide', 'battle', 'icons', 'engine', 'boxes', 'dexsec']
+parts = ['ram', 'foes', 'dex', 'guide', 'battle', 'icons', 'engine', 'boxes', 'dexsec', 'missions']
+values = { partyMenu = 0x0203B0A0, partyMenuGrid = true }
+
+# Rhythm: FireRed rev 0's RAM under CFRU, no DEX or GUIDE tables of its own (as in the app): its party, bag, battle and QUESTS.
+# Super Dark Worship v2.0.3 and Azoth Beta 33 (English): FireRed rev 0's engine with their own tables (CFRU's types).
+[config.super_dark_worship]
+name = 'SUPER_DARK_WORSHIP'
+parts = ['ram', 'foes', 'icons', 'battle']
+
+[config.azoth]
+name = 'AZOTH'
+parts = ['ram', 'foes', 'icons', 'battle']
+
+[config.rhythm]
+name = 'RHYTHM'
+parts = ['ram', 'foes', 'icons', 'battle', 'missions']
+values = { partyMenu = 0x0203B0A0, partyMenuGrid = true }
+
+[config.rhythm_v1_6_0]
+name = 'RHYTHM_V1_6_0'
+parts = ['ram', 'foes', 'icons', 'battle', 'missions']
 values = { partyMenu = 0x0203B0A0, partyMenuGrid = true }
 
 [config.amethyst]
@@ -558,6 +635,11 @@ values = { partyMenu = 0x0203B0A0, partyMenuGrid = true }
 
 [config.amethyst_v1_4_1]
 name = 'AMETHYST_V1_4_1'
+parts = ['ram', 'foes', 'dex', 'guide', 'battle', 'icons', 'engine', 'boxes']
+values = { partyMenu = 0x0203B0A0, partyMenuGrid = true }
+
+[config.amethyst_v1_4_3]
+name = 'AMETHYST_V1_4_3'
 parts = ['ram', 'foes', 'dex', 'guide', 'battle', 'icons', 'engine', 'boxes']
 values = { partyMenu = 0x0203B0A0, partyMenuGrid = true }
 
@@ -579,23 +661,35 @@ values = { partyMenu = 0x0203B0A0, partyMenuGrid = true }
 
 [config.unbound_with_dex]
 name = 'UNBOUND'
-parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes']
+parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes', 'missions']
 values = { partyMenu = 0x0203B0A0, partyMenuGrid = true, monIconTable = 0x09A217FC, monIconRecord = true, itemIconTable = 0x0825A554 }
 
 [config.unbound_fr]
 name = 'UNBOUND_FR'
-parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes']
+parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes', 'missions']
 values = { partyMenu = 0x0203B0A0, partyMenuGrid = true, monIconTable = 0x09A217FC, monIconRecord = true, itemIconTable = 0x0825A554 }
 
 [config.unbound_it]
 name = 'UNBOUND_IT'
-parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes']
+parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes', 'missions']
 values = { partyMenu = 0x0203B0A0, partyMenuGrid = true, monIconTable = 0x09A217FC, monIconRecord = true, itemIconTable = 0x0825A554 }
 
 [config.unbound_es]
 name = 'UNBOUND_ES'
-parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes']
+parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes', 'missions']
 values = { partyMenu = 0x0203B0A0, partyMenuGrid = true, monIconTable = 0x09A217FC, monIconRecord = true, itemIconTable = 0x0825A554 }
+
+# Unbound's ZA Megas builds (Spanish v1.25's and English's patch): the icon tables moved with the added forms
+# (UnboundIconSource's ZA tables), whose icons take a palette index into FireRed's shared icon palettes.
+[config.unbound_es_za]
+name = 'UNBOUND_ES_ZA'
+parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes', 'missions']
+values = { notDexFirst = 254, notDexLast = 276, partyMenu = 0x0203B0A0, partyMenuGrid = true, monIconTable = 0x09FF252C, monIconRecord = true, monIconZaForms = true, monIconPaletteIndices = 0x09FF86B4, monIconPaletteTable = 0x083D4038, itemIconTable = 0x096040BC }
+
+[config.unbound_za]
+name = 'UNBOUND_ZA'
+parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes', 'missions']
+values = { notDexFirst = 254, notDexLast = 276, partyMenu = 0x0203B0A0, partyMenuGrid = true, monIconTable = 0x09FF252C, monIconRecord = true, monIconZaForms = true, monIconPaletteIndices = 0x09FF86B4, monIconPaletteTable = 0x083D4038, itemIconTable = 0x096040BC }
 
 # pokeemerald-expansion family (and Recharged Yellow): PARTY / BAG / BATTLE from RAM, party and bag icons from the ROM.
 [config.imperium]
@@ -631,7 +725,7 @@ values = { partyMenu = 0x02019964 }
 
 [config.lazarus]
 name = 'LAZARUS'
-parts = ['ram', 'foes', 'icons', 'dex', 'card', 'guide', 'battle', 'engine', 'boxes']
+parts = ['ram', 'foes', 'icons', 'dex', 'card', 'guide', 'battle', 'engine', 'boxes', 'missions']
 values = { partyMenu = 0x0201B67C, partyMenuGrid = true }
 
 [config.wishes]
@@ -641,27 +735,32 @@ values = { partyMenu = 0x02031BB0 }
 
 [config.mariomon_v1_5_2]
 name = 'MARIOMON_V1_5_2'
-parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes']
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes', 'missions']
 values = { partyMenuGrid = true }
 
 [config.mariomon_v1_5_1]
 name = 'MARIOMON_V1_5_1'
-parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes']
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes', 'missions']
+values = { partyMenuGrid = true }
+
+[config.mariomon_v1_4_2]
+name = 'MARIOMON_V1_4_2'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes', 'missions']
 values = { partyMenuGrid = true }
 
 [config.mariomon_v1_3]
 name = 'MARIOMON_V1_3'
-parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes']
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes', 'missions']
 values = { partyMenuGrid = true }
 
 [config.mariomon_v1_2_2]
 name = 'MARIOMON_V1_2_2'
-parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes']
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes', 'missions']
 values = { partyMenuGrid = true }
 
 [config.mariomon_v1_2_1]
 name = 'MARIOMON_V1_2_1'
-parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes']
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes', 'missions']
 values = { partyMenuGrid = true }
 
 [config.rowe]
@@ -673,6 +772,15 @@ values = { partyMenu = 0x0203E774, partyMenuGrid = true }
 name = 'TEAM_ROCKET'
 parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes']
 values = { partyMenu = 0x0203DE64 }
+
+# Team Rocket Edition 2026 (Spanish v3.0.9 and v3.1): a rebuild on expansion 1.14.4, none of v1.5's addresses.
+[config.team_rocket_v3]
+name = 'TEAM_ROCKET_V3'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes']
+
+[config.team_rocket_v3_1]
+name = 'TEAM_ROCKET_V3_1'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes']
 
 [config.dreamstone]
 name = 'DREAMSTONE'
@@ -754,6 +862,11 @@ set = { partyMonLayout = 'ROGUE_PARTY_MON' }
 # Elite Redux 2.65.3b / 2.65.4.1b: PARTY and BATTLE; its bag is a flag per item (not read yet).
 [config.elite_redux_v2_65_4_1b]
 name = 'ELITE_REDUX_V2_65_4_1B'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes']
+values = { partyMenuGrid = true }
+
+[config.elite_redux_v2_65_5_2b]
+name = 'ELITE_REDUX_V2_65_5_2B'
 parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes']
 values = { partyMenuGrid = true }
 
@@ -976,6 +1089,24 @@ parts = ['ram', 'icons', 'engine']
 name = 'HNS_LEGENDS_M8_1B'
 parts = ['ram', 'icons', 'engine']
 
+[config.hns_legends_m9_17f]
+name = 'HNS_LEGENDS_M9_17F'
+parts = ['ram', 'icons', 'engine']
+
+# Pisces v1.5.4 and Platinum Emerald v0.52.1 (expansion Emerald hacks with the app's own tables): PARTY, BAG and icons.
+[config.pisces]
+name = 'PISCES'
+parts = ['ram', 'icons', 'engine']
+
+[config.platinum_emerald]
+name = 'PLATINUM_EMERALD'
+parts = ['ram', 'icons', 'engine']
+
+# v0.54.8: v0.52.1's tables at its own addresses.
+[config.platinum_emerald_v0_54_8]
+name = 'PLATINUM_EMERALD_V0_54_8'
+parts = ['ram', 'icons', 'engine']
+
 [config.ceruleum]
 name = 'CERULEUM'
 parts = ['ram', 'foes', 'icons', 'battle', 'engine']
@@ -1036,6 +1167,64 @@ moves = 'moveDataAmethyst'
 genderRatios = 'genderRatiosAmethystV141'
 mapsecsRom = true
 
+# v1.4.3: v1.4.1's names (the app's amethystV141 stays set for it).
+[text.amethyst_v1_4_3]
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+species = 'speciesNamesAmethystV141'
+items = 'itemNamesAmethystV141'
+moves = 'moveDataAmethyst'
+genderRatios = 'genderRatiosAmethystV141'
+mapsecsRom = true
+
+[text.super_dark_worship]
+# CFRU's type ids (ActiveTables' cfruTypes).
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataSuperDarkWorship'
+species = 'speciesNamesSuperDarkWorship'
+items = 'itemNamesSuperDarkWorship'
+moves = 'moveDataSuperDarkWorship'
+genderRatios = 'genderRatiosSuperDarkWorship'
+mapsecs = 'mapSecDataSuperDarkWorship'
+mapsecsRom = true
+
+[text.azoth]
+# CFRU's type ids (ActiveTables' cfruTypes).
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataAzoth'
+species = 'speciesNamesAzoth'
+items = 'itemNamesAzoth'
+moves = 'moveDataAzoth'
+genderRatios = 'genderRatiosAzoth'
+mapsecs = 'mapSecDataAzoth'
+mapsecsRom = true
+
+[text.rhythm]
+# CFRU's type ids, as GS Chronicles (ActiveTables' cfruTypes).
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataRhythm'
+species = 'speciesNamesRhythm'
+items = 'itemNamesRhythm'
+moves = 'moveDataRhythm'
+genderRatios = 'genderRatiosRhythm'
+mapsecs = 'mapSecDataRhythm'
+mapsecsRom = true
+
+# v1.6.0: v1.4.0's tables but its species names, types and gender ratios (ActiveTables' rhythmV160).
+[text.rhythm_v1_6_0]
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataRhythmV160'
+species = 'speciesNamesRhythmV160'
+items = 'itemNamesRhythm'
+moves = 'moveDataRhythm'
+genderRatios = 'genderRatiosRhythmV160'
+mapsecs = 'mapSecDataRhythm'
+mapsecsRom = true
+
 [text.gs_chronicles]
 # CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
 typeNames = 'typeNamesUnbound'
@@ -1090,6 +1279,30 @@ typeChart = 'typeEffectivenessUnbound'
 speciesTypes = 'speciesTypeDataUnbound'
 species = 'speciesNamesUnbound'
 items = 'itemNamesUnbound'
+moves = 'moveDataUnbound'
+genderRatios = 'genderRatiosUnbound'
+mapsecs = 'mapSecDataUnbound'
+mapsecsRom = true
+
+# The ZA Megas builds: English's names with the patch's added forms and Mega Stones (the desktop shows Unbound's
+# names in English, as for the Spanish build above).
+[text.unbound_es_za]
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataUnbound + speciesTypesUnboundEsZa'
+species = 'speciesNamesUnbound + speciesNamesUnboundZa'
+items = 'itemNamesUnbound + itemNamesUnboundZa'
+moves = 'moveDataUnbound'
+genderRatios = 'genderRatiosUnbound'
+mapsecs = 'mapSecDataUnbound'
+mapsecsRom = true
+
+[text.unbound_za]
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataUnbound + speciesTypesUnboundZa'
+species = 'speciesNamesUnbound + speciesNamesUnboundZa'
+items = 'itemNamesUnbound + itemNamesUnboundZa'
 moves = 'moveDataUnbound'
 genderRatios = 'genderRatiosUnbound'
 mapsecs = 'mapSecDataUnbound'
@@ -1219,6 +1432,17 @@ speciesTypes = 'speciesTypeDataMariomon'
 genderRatios = 'genderRatiosMariomon'
 mapsecs = 'mapSecDataMariomon'
 
+# v1.4.2: v1.5's species (names, gender ratios), v1.3's moves and places, types of its own (ActiveTables' mariomonV14).
+[text.mariomon_v1_4_2]
+species = 'speciesNamesMariomon'
+items = 'itemNamesMariomon'
+moves = 'moveDataMariomonV13'
+typeNames = 'typeNamesMariomon'
+typeChart = 'typeEffectivenessMariomon'
+speciesTypes = 'speciesTypeDataMariomon + speciesTypeDataMariomonV14Diff'
+genderRatios = 'genderRatiosMariomon'
+mapsecs = 'mapSecDataMariomonV13'
+
 [text.mariomon_v1_3]
 species = 'speciesNamesMariomonV13'
 items = 'itemNamesMariomon'
@@ -1268,6 +1492,27 @@ typeChart = 'typeEffectivenessTeamRocket'
 speciesTypes = 'speciesTypeDataTeamRocket'
 genderRatios = 'genderRatiosTeamRocket'
 mapsecs = 'mapSecDataTeamRocket'
+
+# Team Rocket Edition 2026: its own Spanish tables (the app's teamRocketV3), v3.1's the same.
+[text.team_rocket_v3]
+species = 'speciesNamesTeamRocketV3'
+items = 'itemNamesTeamRocketV3'
+moves = 'moveDataTeamRocketV3'
+typeNames = 'typeNamesTeamRocketV3'
+typeChart = 'typeEffectivenessTeamRocketV3'
+speciesTypes = 'speciesTypeDataTeamRocketV3'
+genderRatios = 'genderRatiosTeamRocketV3'
+mapsecs = 'mapSecDataTeamRocketV3'
+
+[text.team_rocket_v3_1]
+species = 'speciesNamesTeamRocketV3'
+items = 'itemNamesTeamRocketV3'
+moves = 'moveDataTeamRocketV3'
+typeNames = 'typeNamesTeamRocketV3'
+typeChart = 'typeEffectivenessTeamRocketV3'
+speciesTypes = 'speciesTypeDataTeamRocketV3'
+genderRatios = 'genderRatiosTeamRocketV3'
+mapsecs = 'mapSecDataTeamRocketV3'
 
 [text.dreamstone]
 species = 'speciesNamesDreamstone'
@@ -1428,6 +1673,17 @@ speciesTypes = 'speciesTypeDataEliteRedux'
 genderRatios = 'genderRatiosEliteRedux'
 mapsecs = 'mapSecDataEliteRedux'
 
+# 2.65.5.2b: 4.1b's with its added moves, items and renamed species (the app's eliteRedux265_5).
+[text.elite_redux_v2_65_5_2b]
+species = 'speciesNamesEliteRedux265_5'
+items = 'itemNamesEliteRedux265_5'
+moves = 'moveDataEliteRedux265_5'
+typeNames = 'typeNamesEliteRedux'
+typeChart = 'typeEffectivenessEliteRedux'
+speciesTypes = 'speciesTypeDataEliteRedux265_5'
+genderRatios = 'genderRatiosEliteRedux'
+mapsecs = 'mapSecDataEliteRedux'
+
 # (2.65.3b's few differing names are not applied: its tables are 4.1b's.)
 [text.elite_redux_v2_65_3b]
 species = 'speciesNamesEliteRedux'
@@ -1479,6 +1735,39 @@ typeNames = 'typeNames + fireRedHackOdyssey.typeNames'
 typeChart = 'typeEffectiveness + fireRedHackOdyssey.typeChart'
 speciesTypes = 'speciesTypeData + fireRedHackOdyssey.types'
 genderRatios = 'genderRatiosOdyssey'
+mapsecsRom = true
+
+[text.clover]
+species = 'speciesNames + fireRedHackClover.species'
+items = 'itemNames + fireRedHackClover.items'
+moves = 'moveData + fireRedHackClover.moves'
+typeNames = 'typeNames + fireRedHackClover.typeNames'
+typeChart = 'typeEffectiveness + fireRedHackClover.typeChart'
+speciesTypes = 'speciesTypeData + fireRedHackClover.types'
+genderRatios = 'fireRedHackClover.genderRatios'
+mapsecs = 'mapSecData + fireRedHackClover.mapSecs'
+mapsecsRom = true
+
+[text.elysium_a]
+species = 'speciesNames + fireRedHackElysiumA.species'
+items = 'itemNames + fireRedHackElysiumA.items'
+moves = 'moveData + fireRedHackElysiumA.moves'
+typeNames = 'typeNames + fireRedHackElysiumA.typeNames'
+typeChart = 'typeEffectiveness + fireRedHackElysiumA.typeChart'
+speciesTypes = 'speciesTypeData + fireRedHackElysiumA.types'
+genderRatios = 'fireRedHackElysiumA.genderRatios'
+mapsecs = 'mapSecData + fireRedHackElysiumA.mapSecs'
+mapsecsRom = true
+
+[text.elysium_b]
+species = 'speciesNames + fireRedHackElysiumB.species'
+items = 'itemNames + fireRedHackElysiumB.items'
+moves = 'moveData + fireRedHackElysiumB.moves'
+typeNames = 'typeNames + fireRedHackElysiumB.typeNames'
+typeChart = 'typeEffectiveness + fireRedHackElysiumB.typeChart'
+speciesTypes = 'speciesTypeData + fireRedHackElysiumB.types'
+genderRatios = 'fireRedHackElysiumB.genderRatios'
+mapsecs = 'mapSecData + fireRedHackElysiumB.mapSecs'
 mapsecsRom = true
 
 [text.ultra_violet]
@@ -1828,6 +2117,46 @@ typeChart = 'typeEffectivenessHnsLegends'
 speciesTypes = 'speciesTypeDataHnsLegends'
 genderRatios = 'genderRatiosHnsLegends'
 mapsecs = 'mapSecDataHnsLegends'
+
+[text.hns_legends_m9_17f]
+species = 'speciesNamesHnsLegends'
+items = 'itemNamesHnsLegends'
+moves = 'moveDataHnsLegends'
+typeNames = 'typeNamesHnsLegends'
+typeChart = 'typeEffectivenessHnsLegends'
+speciesTypes = 'speciesTypeDataHnsLegends'
+genderRatios = 'genderRatiosHnsLegends'
+mapsecs = 'mapSecDataHnsLegends'
+
+[text.pisces]
+species = 'speciesNamesPisces'
+items = 'itemNamesPisces'
+moves = 'moveDataPisces'
+typeNames = 'typeNamesPisces'
+typeChart = 'typeEffectivenessPisces'
+speciesTypes = 'speciesTypeDataPisces'
+genderRatios = 'genderRatiosPisces'
+mapsecs = 'mapSecDataPisces'
+
+[text.platinum_emerald]
+species = 'speciesNamesPlatinumEmerald'
+items = 'itemNamesPlatinumEmerald'
+moves = 'moveDataPlatinumEmerald'
+typeNames = 'typeNamesPlatinumEmerald'
+typeChart = 'typeEffectivenessPlatinumEmerald'
+speciesTypes = 'speciesTypeDataPlatinumEmerald'
+genderRatios = 'genderRatiosPlatinumEmerald'
+mapsecs = 'mapSecDataPlatinumEmerald'
+
+[text.platinum_emerald_v0_54_8]
+species = 'speciesNamesPlatinumEmerald'
+items = 'itemNamesPlatinumEmerald'
+moves = 'moveDataPlatinumEmerald'
+typeNames = 'typeNamesPlatinumEmerald'
+typeChart = 'typeEffectivenessPlatinumEmerald'
+speciesTypes = 'speciesTypeDataPlatinumEmerald'
+genderRatios = 'genderRatiosPlatinumEmerald'
+mapsecs = 'mapSecDataPlatinumEmerald'
 
 [text.hns_legends_m8_1b]
 species = 'speciesNamesHnsLegends'

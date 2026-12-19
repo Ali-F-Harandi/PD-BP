@@ -306,6 +306,76 @@ class FirebaseCloudApi(
         if (!r.ok) throw refusal(r)
     }
 
+    override fun hasGuide(sha256: String): Boolean = get("$userUrl/guide/$sha256") != null
+
+    override fun uploadGuide(sha256: String, gz: ByteArray) {
+        require(sha256.matches(Regex("[0-9a-f]{64}")) && gz.size <= CloudLimits.MAX_GUIDE)
+        putBlob("users/$uid/guide-incoming/$sha256", gz, "application/gzip", null)
+    }
+
+    override fun setGameLogs(gameKey: String, nuzlocke: String?, hunts: String?) {
+        val name = "$userDoc/gameLogs/$gameKey"
+        val fields = buildMap<String, Any?> { nuzlocke?.let { put("nuzlocke", it) }; hunts?.let { put("hunts", it) } }
+        val write = if (fields.isEmpty()) JSONObject().put("delete", name)
+        else FirestoreJson.write(name, fields, mask = false, serverTime = listOf("updatedAt"))
+        val r = commit(JSONArray().put(write))
+        if (!r.ok) throw refusal(r)
+    }
+
+    override fun hasMap(sha256: String): Boolean = get("$userUrl/map/$sha256") != null
+
+    override fun uploadMap(sha256: String, gz: ByteArray) {
+        require(sha256.matches(Regex("[0-9a-f]{64}")) && gz.size <= CloudLimits.MAX_MAP)
+        putBlob("users/$uid/map-incoming/$sha256", gz, "application/gzip", null)
+    }
+
+    override fun setGameMap(gameKey: String, sheet: String, where: Map<String, Any?>?) {
+        val fields = buildMap<String, Any?> { put("sheet", sheet); where?.let { put("where", it) } }
+        val r = commit(JSONArray().put(FirestoreJson.write("$userDoc/gameMap/$gameKey", fields, mask = false, serverTime = listOf("updatedAt"))))
+        if (!r.ok) throw refusal(r)
+    }
+
+    override fun setLive(gameKey: String, fields: Map<String, Any?>, ended: Boolean): Boolean {
+        require(gameKey.matches(Regex("[0-9a-f]{40}")))
+        val doc = fields + mapOf("game" to gameKey, "state" to if (ended) "ended" else "playing")
+        val r = commit(JSONArray().put(FirestoreJson.write("$userDoc/live/now", doc, mask = false, serverTime = listOf("updatedAt"))))
+        if (r.ok) return true
+        if (r.code == 403 && !ended) return false   // under 4 s after the last
+        throw refusal(r)
+    }
+
+    override fun setGameItems(gameKey: String, sheet: String, count: Int) {
+        require(sheet.matches(Regex("[0-9a-f]{64}")) && count in 1..2048)
+        val fields = mapOf("sheet" to sheet, "count" to count)
+        val r = commit(JSONArray().put(FirestoreJson.write("$userDoc/gameItems/$gameKey", fields, mask = false, serverTime = listOf("updatedAt"))))
+        if (!r.ok) throw refusal(r)
+    }
+
+    override fun hasLook(sha256: String): Boolean = get("$userUrl/look/$sha256") != null
+
+    override fun uploadLook(sha256: String, png: ByteArray) {
+        require(sha256.matches(Regex("[0-9a-f]{64}")) && png.size <= CloudLimits.MAX_LOOK)
+        putBlob("users/$uid/look-incoming/$sha256", png, "image/png", null)
+    }
+
+    override fun setGameLook(gameKey: String, sheet: String?, parts: Map<String, List<Int>>, badges: Int, stars: Int, badgeSheet: String?) {
+        val name = "$userDoc/gameLook/$gameKey"
+        val fields = buildMap<String, Any?> {
+            put("sheet", sheet); put("parts", parts); put("badges", badges); put("stars", stars)
+            badgeSheet?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }?.let { put("badgeSheet", it) }
+        }
+        val write = if (sheet == null) JSONObject().put("delete", name)
+        else FirestoreJson.write(name, fields, mask = false, serverTime = listOf("updatedAt"))
+        val r = commit(JSONArray().put(write))
+        if (!r.ok) throw refusal(r)
+    }
+
+    override fun setGameGuide(gameKey: String, sheet: String, progress: Map<String, Any?>) {
+        val r = commit(JSONArray().put(FirestoreJson.write("$userDoc/gameGuide/$gameKey", mapOf("sheet" to sheet, "progress" to progress),
+            mask = false, serverTime = listOf("updatedAt"))))
+        if (!r.ok) throw refusal(r)
+    }
+
     // ---- covers ----
 
     override fun hasCover(sha256: String): Boolean = get("$userUrl/cover/$sha256") != null

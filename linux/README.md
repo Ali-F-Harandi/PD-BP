@@ -106,6 +106,40 @@ it, else a timer does; the sound is resampled a little faster or slower to keep 
 and leaves silent gameplay available; the device is reopened when it comes back. `POCKET_PERF=1` logs frame timings
 every 5 s. `POCKET_KEYS="TICK:KEY[:HOLD],..."` presses keys by loop tick, for tests (`test_host.py`).
 
+## Two screens
+
+`dual_detect()` in `main.c` looks for a second screen: a known two-screen handheld (its device tree / DMI name), or a
+handheld start (`POCKET_FULLSCREEN`, KMSDRM) with two displays of one size, uses it at once; a desktop's second monitor
+waits for SINGLE SCREEN to be turned off (`single_screen` is in `host.ini` only once picked). The second window's title
+is "PokeDaisy Secondary": ROCKNIX's sway sends a window named that way to the lower panel. The core draws the companion
+on a canvas of its own (`PD_ENV_DUAL_SCREEN`, `PD_ENV_SET_SECOND_SCREEN` in `pd_env.h`); its size is `pd_second_canvas()`.
+Under KMSDRM a finger names no window, so `touch_is_second()` tells the panels' touch devices apart by their place in
+`/sys`. The log lists the displays found.
+
+On a device's own two screens under a window manager (Desktop Mode on the Thor) both windows start fullscreen until the player
+picks FULLSCREEN themselves (`fullscreen_picked` in `host.ini`): Wayland lets no program place an ordinary window, and KWin opens
+both on the same screen, while a fullscreen window names its screen. F11 makes the second window again for the same reason.
+Tried with `kwin_wayland --virtual --output-count 2`.
+
+- `POCKET_SECOND_SCREEN=below|right`: one window across both panels, the game in the first half (BananaOS's SDL on the
+  RG DS; its launcher looks for this name in the binary before it trusts a build with both screens, so keep it).
+- `POCKET_DUAL_SCREEN=1|0`, `POCKET_SECOND_DISPLAY=0|1`, `POCKET_SECOND_TOUCH=<part of the /sys path>`: overrides.
+- Tests: `POCKET_SECOND_WINDOW=WxH`, `--shot2 FILE` (the second screen), `POCKET_MOUSE2="TICK:X:Y:c"` (its pixels),
+  `POCKET_FINGER="TICK:X:Y"` (thousandths of the touch screen). `linux-dual-screen-test` (`test_dual_screen.py`) runs the
+  library and a GB, GBA and DS diagnostic on two windows and on one split window.
+
+ArmadaOS's Game Mode (gamescope, on the AYN Thor and others) shows one window on one panel and lends the other as a DRM
+lease. `second_panel.c` asks for it, draws the second screen's picture on it and reads its touch screen, with no library;
+refused, the host stays on one screen. Its log lines start with "Second panel:". How and why:
+`docs/plans/desktop-parity.md`'s "The lower panel in ArmadaOS's Game Mode".
+
+- `POCKET_SECOND_TURN=0|90|180|270` turns the picture (and the touches) when the kernel's "panel orientation" is wrong;
+  `POCKET_SECOND_TOUCH` also takes a device file or a part of the device's name there; `POCKET_DUAL_SCREEN=0` never asks.
+- `linux-second-panel-test` (`test_second_panel.py`) runs the program against a stand-in gamescope and a stand-in kernel
+  (`test_panel_shim.c`, preloaded).
+- It needs the kernel's DRM headers to build (`linux-libc-dev`; on Debian `libdrm-dev`). Without them CMake warns and the
+  program has no panel support; `scripts/ci/linux_aarch64.sh` fails then.
+
 ## Looking at the companion
 
 `python3 3ds/tools/desktop_preview.py` (after `make -C 3ds build/pd_preview`) draws the companion from RAM fixtures at the
@@ -123,7 +157,7 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software POCKET_WI
   linux/build/pokedaisy-linux --data <a scratch folder> --frames 2300 --shot shot.png <rom>
 ```
 
-`POCKET_MOUSE="TICK:X:Y:c"` clicks in window pixels (`:r` a right click). Never point `--data` at your real saves.
+`POCKET_MOUSE="TICK:X:Y:c"` clicks in window pixels (`:r` a right press, let go at the next entry: in place it's a click). Never point `--data` at your real saves.
 
 ## PortMaster (ROCKNIX, Knulli, muOS ...)
 
@@ -227,6 +261,13 @@ On the Brick (Cortex-A53) the packaged cores run FireRed at 4.2 ms a frame (armG
 executable has run under QEMU with SDL's offscreen driver. Physical TrimUI testing still needs to check
 controls, readable display, audio, in-game saves, state load, exit and firmware power behavior there.
 
+## Game kits
+
+`.pdkit` files in `DATA/kits/` (the host makes the folder; RetroArch: `pokedaisy/kits/` in the system or saves folder) are
+read by the GBA cores as a game starts: `kit_files.c` opens the zip with the app's caps, `3ds/core/pd_kit.c` reads its
+`kit.toml`, `kit_setup` in `libretro/pd_libretro.c` puts it over the game. GBA kits only; what's left out is in
+`docs/plans/game-kits.md`. Tests: `kit-files` (ctest) and `make -C 3ds test-kit ROM_DIR=<dir> SAN=1`.
+
 ## Cloud sync
 
 The app's CLOUD SYNC (docs/DEVELOPMENT.md's "Cloud sync") on this host and on Windows: `cloud.c` is the app's cloud
@@ -248,6 +289,17 @@ CloudAchievements).
 client from a shell. The private cloud repo's end-to-end test runs it against the Firebase emulators
 (`PD_CLOUD_CLI=<path> npm run test:e2e`: sign-in by code, upload, download, conflicts both ways, the lease); the `POCKET_CLOUD_*`
 environment variables (API key, project, bucket, and each service's base URL) point it there.
+
+## ScreenScraper
+
+`screenscraper.c` is the app's `ScreenScraperClient.kt` in C: the requests' addresses and what the answers mean, with no
+network or files of its own; `library.c`'s worker thread makes them one at a time through `curl`, the address (it
+carries both logins) in a config file only the user can read. The player's account is `DATA/screenscraper.txt` (0600),
+facts and boxes `DATA/media/`. Every request needs the app's own developer login, a build secret: `screenscraper.cmake`
+takes it from `SCREENSCRAPER_DEV_ID` / `SCREENSCRAPER_DEV_PASSWORD`, else `local.properties`, else the release Mac's
+`build-secrets.properties`; without one there is no SCREENSCRAPER row. A build in a container has to be given the two
+variables. `linux-screenscraper-test` checks the reading, `test_screenscraper.py` the host against a stand-in API
+(`POCKET_SS_URL`).
 
 ## Tests and CI artifacts
 

@@ -119,6 +119,7 @@ static bool tex_init(C3D_Tex* tex, int w, int h, GPU_TEXTURE_FILTER_PARAM filter
 }
 
 static void draw_thread_start(bool appCore);
+static void blur_free(void);
 
 bool gpu_init(void) {
     gfxInitDefault();
@@ -170,6 +171,7 @@ void gpu_exit(void) {
         C3D_TexDelete(&gameTex[i]);
         C3D_TexDelete(&wideTex[i]);
     }
+    blur_free();
     if (upTarget) C3D_RenderTargetDelete(upTarget);
     C3D_TexDelete(&upTex);
     C3D_TexDelete(&bottomTex);
@@ -192,6 +194,36 @@ static u32 barColor;
 
 void gpu_set_bars(uint32_t rgb) {
     barColor = C2D_Color32((u8) (rgb >> 16), (u8) (rgb >> 8), (u8) rgb, 0xFF);
+}
+
+static enum gpu_bars barFill;
+// GPU_BARS_BLUR: the picture halved three times over, each texel the mean of four, then stretched over the screen.
+#define BLURS 3
+static C3D_Tex blurTex[BLURS];
+static C3D_RenderTarget* blurTarget[BLURS];
+static int blurs = -1; // how many there are (BLURS, or 0 with no memory for them); -1 not made yet
+
+void gpu_set_bars_fill(enum gpu_bars fill) {
+    barFill = fill;
+}
+
+static void blur_make(void) {
+    blurs = 0;
+    for (int i = 0; i < BLURS; i++) {
+        if (!C3D_TexInitVRAM(&blurTex[i], (u16) (256 >> i), (u16) (128 >> i), GPU_RGB565)) return;
+        C3D_TexSetFilter(&blurTex[i], GPU_LINEAR, GPU_LINEAR);
+        C3D_TexSetWrap(&blurTex[i], GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+        blurTarget[i] = C3D_RenderTargetCreateFromTex(&blurTex[i], GPU_TEXFACE_2D, 0, -1);
+        if (!blurTarget[i]) return;
+    }
+    blurs = BLURS;
+}
+
+static void blur_free(void) {
+    for (int i = 0; i < BLURS; i++) {
+        if (blurTarget[i]) C3D_RenderTargetDelete(blurTarget[i]);
+        if (blurTex[i].data) C3D_TexDelete(&blurTex[i]);
+    }
 }
 
 void gpu_double_game(bool on) {
@@ -400,8 +432,39 @@ static void run_job(const struct draw_job* j, bool threaded) {
         C2D_SceneBegin(upTarget);
         C2D_DrawImageAt(image(src, &sub, srcW, srcH), 0, 0, 0.5f, NULL, 2.0f, 2.0f);
     }
+    // The bars' picture: only where the game leaves any.
+    bool bars = game && !widePx && screenMode != PD_SCREEN_STRETCH;
+    if (bars && barFill == GPU_BARS_BLUR && blurs < 0) blur_make();
+    bool blur = bars && barFill == GPU_BARS_BLUR && blurs == BLURS;
+    if (blur) {
+        C3D_Tex* from = src;
+        int w = srcW, h = srcH;
+        for (int i = 0; i < BLURS; i++) {
+            C2D_SceneBegin(blurTarget[i]); // hands what was drawn so far to the GPU's commands, filters and all
+            // The first pass reads the game smoothed, only after its own draw above has gone out sharp. citro2d binds a
+            // texture again only when it changes, so it's bound here for the filter to count.
+            if (i == 0) {
+                C3D_TexSetFilter(src, GPU_LINEAR, GPU_LINEAR);
+                C3D_TexBind(0, src);
+            } else if (i == 1) {
+                C3D_TexSetFilter(src, GPU_NEAREST, GPU_NEAREST);
+            }
+            C2D_DrawImageAt(image(from, &sub, w, h), 0, 0, 0.5f, NULL, 0.5f, 0.5f);
+            from = &blurTex[i];
+            w /= 2;
+            h /= 2;
+        }
+    }
     C2D_TargetClear(topTarget, game && barColor ? barColor : black);
     C2D_SceneBegin(topTarget);
+    if (blur) {
+        int w = srcW >> BLURS, h = srcH >> BLURS;
+        float k = (float) TOP_W / w > (float) TOP_H / h ? (float) TOP_W / w : (float) TOP_H / h;
+        C2D_DrawImageAt(image(&blurTex[BLURS - 1], &upSub, w, h), (TOP_W - w * k) / 2, (TOP_H - h * k) / 2, 0.3f, NULL, k, k);
+        C2D_DrawRectSolid(0, 0, 0.35f, TOP_W, TOP_H, C2D_Color32(0, 0, 0, 0x60)); // the game stands out over it
+    } else if (bars && barFill == GPU_BARS_PICTURE) {
+        C2D_DrawImageAt(image(&topTex, &upSub, TOP_W, TOP_H), 0, 0, 0.3f, NULL, 1.0f, 1.0f);
+    }
     if (!game) {
         C2D_DrawImageAt(image(&topTex, &sub, TOP_W, TOP_H), 0, 0, 0.5f, NULL, 1.0f, 1.0f);
     } else if (!sharp) {
@@ -433,6 +496,8 @@ static void run_job(const struct draw_job* j, bool threaded) {
     C2D_TargetClear(bottomTarget, black);
     C2D_SceneBegin(bottomTarget);
     C2D_DrawImageAt(image(&bottomTex, &bottomSub, PD_UI_WIDTH, PD_UI_HEIGHT), 0, 0, 0.5f, NULL, 1.0f, 1.0f);
+    // Its 0 cleans the CPU's cache over the whole linear heap. GX_CMDLIST_FLUSH, which leaves that out, hung an Old 3DS's GPU
+    // on the first frame, and cleaning citro3d's and citro2d's own blocks alone saved nothing there (2026-12-15).
     C3D_FrameEnd(0);
     framesShown++;
     u64 tE = svcGetSystemTick();
@@ -449,10 +514,38 @@ unsigned gpu_frames_shown(void) {
 // The fourth core's work, in ticks (the dev build's stat).
 volatile u64 gpuWideTicks, gpuDrawTicks;
 
+#ifdef PD_DEV
+// The draw thread lent to the dev link's pager stress (rom_pager.c): an Old 3DS's CIA gets one thread on core 1.
+static void (*volatile borrowed)(void*);
+static void* borrowedArg;
+static LightEvent borrowedDone;
+
+bool gpu_borrow_draw_thread(void (*work)(void*), void* arg) {
+    if (!drawThread) return false;
+    LightEvent_Init(&borrowedDone, RESET_STICKY);
+    borrowedArg = arg;
+    borrowed = work;
+    LightEvent_Signal(&jobReady);
+    return true;
+}
+
+void gpu_borrow_wait(void) {
+    LightEvent_Wait(&borrowedDone);
+}
+#endif
+
 static void draw_main(void* arg) {
     (void) arg;
     for (;;) {
         LightEvent_Wait(&jobReady);
+#ifdef PD_DEV
+        if (borrowed) {
+            borrowed(borrowedArg);
+            borrowed = NULL;
+            LightEvent_Signal(&borrowedDone);
+            continue;
+        }
+#endif
         if (drawStop) return;
         // Its own copy: the stage goes free halfway through, and the next job can be written then.
         struct draw_job mine = job;

@@ -62,8 +62,11 @@ class InstantTextTest {
         "Pokemon - Ruby Version (USA, Europe) (Rev 2).gba" to true,
         "Pokemon - Sapphire Version (USA, Europe) (Rev 2).gba" to true,
         "Pokemon Royal Sapphire (v1.7).gba" to true,
+        "Pokemon Light Platinum (Light Platinum+).gba" to true,
         "Pokemon Emerald Legacy (v1.1.4).gba" to true,
         "Pokemon Unbound (v2.1.1.1).gba" to true,
+        "Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba" to true,
+        "Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba" to true,
         "Pokemon Radical Red (v4.1).gba" to true,
         "Pokemon Quetzal (Alpha 9.0) (English).gba" to true,
         // gcc's builds of the old text code: no room to change it in place.
@@ -101,10 +104,14 @@ class InstantTextTest {
     @Test fun `newer engine builds turn on the engine's own instant speed`() {
         val cases = listOf(
             "Pokemon Wishes of Tomorrow (v1.2.6).gba" to 0x082129B2L,
+            "Pokemon Wishes of Tomorrow (v1.3.2).gba" to 0x082171BAL,
+            "Pokemon Wishes of Tomorrow (v1.3.0).gba" to 0x08216EAEL,
             "Pokemon Heart and Soul (v2.0.6).gba" to 0x0821ED22L,
             "Pokemon Homestead (v1.0.1).gba" to 0x082070F6L,
             "Pokemon Team Rocket Edition 2026 (v3.1) (Spanish).gba" to 0x081B1FD2L,
             "Pokemon Generation 3 Evolved (v1.0.26).gba" to 0x0821D662L,
+            "Pokemon Generation 3 Evolved (v1.1.6).gba" to 0x08229CD6L,   // played headless: a wild battle's line at once
+            "Pokemon Generation 3 Evolved (v1.1.7).gba" to 0x0822A03EL,
             // Before 1.14, or a hack whose text speed code is its own.
             "Pokemon Emerald Imperium (v1.3.1).gba" to null,
             "Pokemon Too Many Types 2 (v1.5.2).gba" to null,

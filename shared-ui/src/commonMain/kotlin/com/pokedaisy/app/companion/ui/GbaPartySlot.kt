@@ -14,12 +14,12 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_FEMALE
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_MALE
 import com.pokedaisy.app.companion.data.MonView
-import com.pokedaisy.app.companion.data.readsAsText
 import com.pokedaisy.app.companion.ui.PartySlotLayout as L
 import kotlin.math.floor
 import kotlin.math.max
@@ -47,6 +47,8 @@ fun GbaPartySlot(
     val assets = rememberPartySlotAssets(st) ?: return
     val sheet = rememberMonIconSheet(mon?.iconAsset)
     val sheetImg = sheet
+    // A name the game's FONT_SMALL can't spell (a Chinese screen's species names) is drawn in the app's pixel font.
+    val nameFont = NameFont(androidx.compose.ui.text.rememberTextMeasurer(), com.pokedaisy.app.companion.ui.theme.pixelFontFamily())
     // The icon's two-frame animation, at the game's HP-based speed.
     val ticks = mon?.let { iconFrameTicks(st, it) } ?: 0
     val iconPhase by rememberBlink(partyIconPoseMs(ticks), enabled = ticks > 0 && CompanionTweaks[CompanionTweaks.Tweak.PARTY_ICONS_MOVE])
@@ -107,9 +109,9 @@ fun GbaPartySlot(
         px.window(slot) {
             // The nickname as the game prints it; without one, the species (FireRed / Emerald print it in caps).
             // A nickname that doesn't read as text (a translated ROM's own character set) falls back to the species, like
-            // every other name in the app.
-            val name = mon.nickname?.takeIf { it.readsAsText() } ?: if (st.upperCaseNames) mon.name.uppercase() else mon.name
-            px.text(assets, name, px.left(st.nameX), px.textY(st.nameY), st.text, st.textShadow)
+            // every other name in the app; so does, on a Chinese screen, one that is only the species' English name.
+            val name = mon.shownNickname ?: if (st.upperCaseNames) mon.name.uppercase() else mon.name
+            px.name(nameFont, name, px.left(st.nameX), px.textY(st.nameY), st.text, st.textShadow)
             // Gender symbol (DisplayPartyPokemonGender) - drawn whenever known,
             // even alongside a status icon, like the game.
             when (mon.genderSymbol) {
@@ -136,6 +138,7 @@ fun GbaPartySlot(
         px.ball(assets, selected)
         sheetImg?.let { px.monIcon(it, mon, selected, phase) }
         px.heldItem(assets, mon)
+        if (mon.shiny && !mon.isEgg) px.shinySparkle()
     }
 }
 
@@ -217,6 +220,16 @@ private class Px(
         if (mon.heldItemId == 0) return
         val mail = com.pokedaisy.app.companion.data.isMailItem(mon.heldItemId)
         image(icons, 0, if (mail) 8 else 0, st.iconX + 16, st.iconY + 22 + stretchTop, 8, 8)
+    }
+
+    /** A shiny one: battle INFO's gold sparkle in the icon's top-right corner, still while the icon bounces (the game's
+     * party icons look the same shiny or not). */
+    fun shinySparkle() {
+        val x = (ox + (st.iconX + 24) * scale).toFloat()
+        val y = (oy + (st.iconY + 2 + stretchTop) * scale).toFloat()
+        val c = scale.toFloat()
+        scope.drawPixelBitmap(PixelIcons.sparkle, mapOf('1' to ShinyAmber), x + c, y + c, c)
+        scope.drawPixelBitmap(PixelIcons.sparkle, mapOf('1' to ShinyGold), x, y, c)
     }
 
     /** The party icon, animated like the game (see PartySlotLayout.ICON_*). */
@@ -344,6 +357,36 @@ private class Px(
             x += st.glyphWidths[g]
         }
     }
+
+    /**
+     * A name: the game's FONT_SMALL where it has every letter, else (hanzi: a Chinese screen's names, [GameNamesZh]) the
+     * app's pixel font at the size [GbaText] gives a GBA's capitals (a font pixel 7/9 of a GBA pixel, whole screen pixels),
+     * centred in the same band, with the same shadow a font pixel right, down and diagonally.
+     */
+    fun name(font: NameFont, s: String, x0: Int, y: Int, fg: Long, shadow: Long) {
+        if (s.all(::smallFontHas)) return text(assets, s, x0, y, fg, shadow)
+        val k = max(1, kotlin.math.round(scale * 7f / 9f).toInt())
+        val style = androidx.compose.ui.text.TextStyle(
+            fontFamily = font.family, fontSize = with(scope) { (16f * k).toSp() }, lineHeight = with(scope) { (16f * k).toSp() },
+        )
+        val layout = font.measurer.measure(s, style, maxLines = 1, softWrap = false)
+        val left = (ox + x0 * scale).toFloat()
+        val top = oy + y * scale + (L.GLYPH_H * scale - layout.size.height) / 2f
+        val under = layout.ownColor(Color(shadow))
+        for ((dx, dy) in listOf(k to 0, 0 to k, k to k)) {
+            scope.drawText(under, Color(shadow), Offset(left + dx, top + dy))
+        }
+        scope.drawText(layout.ownColor(Color(fg)), Color(fg), Offset(left, top))
+    }
+}
+
+/** What [Px.name] draws names with when FONT_SMALL lacks a letter. */
+internal class NameFont(val measurer: androidx.compose.ui.text.TextMeasurer, val family: androidx.compose.ui.text.font.FontFamily)
+
+/** Does FONT_SMALL ([encodeSmallFont]) have [c]? */
+private fun smallFontHas(c: Char): Boolean = when (c) {
+    in 'A'..'Z', in 'a'..'z', in '0'..'9', ' ', '/', '.', '-', '!', '?', '\'', '’', ':', 'é', 'É', '♂', '♀', NUM_PAD -> true
+    else -> c in WESTERN_CODES
 }
 
 /** Stands for the game's right-align pad character in number strings. */

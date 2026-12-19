@@ -390,7 +390,7 @@ void pd_look_apply(const struct pd_game* g, const struct pd_settings* s) {
     pd_gb_look = gb != NULL;
     if (gb) {
         // Gen 1's windows by cart (the app's isYellow / Red and Blue's Super Game Boy colours / PureRGB's), Gen 2's for the rest.
-        int k = gb->gen == 2 ? PD_GB_LOOK_GEN2 : gb == &pd_gb_red || gb == &pd_gb_blue ? PD_GB_LOOK_RED :
+        int k = gb->gen == 2 ? PD_GB_LOOK_GEN2 : gb == &pd_gb_red || gb == &pd_gb_blue || gb == &pd_gb_shin ? PD_GB_LOOK_RED :
             gb == &pd_gb_pure_red ? PD_GB_LOOK_PURE : PD_GB_LOOK_YELLOW;
         pd_cur = &pd_gb_looks[k][dark];
         pd_gb_ink = pd_cur->label;
@@ -475,5 +475,26 @@ void ui_art_at(struct pd_canvas* c, const struct pd_art* art, int x, int y, int 
             const char* k = strchr(art->keys, art->rows[r][col]);
             if (k && art->rows[r][col] != '.') pd_fill(c, x + col / step * px, y + r / step * px, px, px, art->colors[k - art->keys]);
         }
+    }
+}
+
+uint32_t pd_bars_color(const struct pd_settings* s, bool gameBoy) {
+    switch (s->sideBars) {
+    case PD_BARS_DEFAULT: return gameBoy ? 0xFFFFFF : 0x000000;
+    case PD_BARS_WHITE: return 0xFFFFFF;
+    case PD_BARS_GRAY: return 0x585C68;
+    case PD_BARS_THEME: {
+        const uint32_t wash = pd_theme_current(s)->wash;
+        uint32_t out = 0x3D6FE0; // the classic look has no wash: the app's blue
+        if (wash != 0xFFFFFF) {
+            out = 0;
+            for (int sh = 0; sh <= 16; sh += 8) {
+                const int c = 255 - (255 - (int) (wash >> sh & 0xFF)) * 3;
+                out |= (uint32_t) (c < 0 ? 0 : c) << sh;
+            }
+        }
+        return s->darkMode ? pd_mix(out, 0x000000, 128) : out;
+    }
+    default: return 0x000000;
     }
 }

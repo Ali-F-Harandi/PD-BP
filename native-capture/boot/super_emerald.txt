@@ -1,0 +1,13 @@
+# Super Emerald (v1.8): pokeemerald-expansion 1.18.0. Its "PRET x RHH" splash and intro (START, then A to the title), the
+# title (A), then its main menu, which lets the first A go by: a second A picks CONTINUE. On Route 114 by frame ~1900.
+wait 300
+press START
+wait 120
+press A
+wait 600
+hold A 4
+wait 300
+hold A 4
+wait 60
+hold A 4
+wait 500

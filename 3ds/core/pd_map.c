@@ -3,6 +3,8 @@
 #include <stdio.h>
 
 #include "pd_games.h"
+#include "pd_kit.h"
+#include "pd_smol.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -47,11 +49,12 @@ static void screen_8bpp_from(const uint8_t* tiles, size_t tilesSize, const uint3
     for (int ty = 0; ty < 20; ty++) {
         for (int tx = 0; tx < 30; tx++) {
             int t = map[ty * 64 + tx];
+            // A cell past the tiles the ROM has (Super Mariomon's, under the game's own text box): the app leaves it clear.
+            const bool none = ((size_t) t + 1) * 64 > tilesSize;
             for (int y = 0; y < 8; y++) {
                 for (int x = 0; x < 8; x++) {
-                    size_t at = (size_t) t * 64 + y * 8 + x;
-                    int ci = (at < tilesSize ? tiles[at] : 0) - first;
-                    out[(ty * 8 + y) * PD_MAP_W + tx * 8 + x] = ci >= 0 && ci < palCount ? pal[ci] : pal[0];
+                    int ci = none ? 0 : tiles[(size_t) t * 64 + y * 8 + x] - first;
+                    out[(ty * 8 + y) * PD_MAP_W + tx * 8 + x] = none ? 0 : ci >= 0 && ci < palCount ? pal[ci] : pal[0];
                 }
             }
         }
@@ -122,11 +125,19 @@ static unsigned cachedRom;
 #define RRM_GRID_H 15
 #define RRM_FIRERED_TILES 0x3EF61Cu
 
+#define RRM_RECTS 1024 // every map section id a kit's map may place; FireRed's end at RRM_FIRST + RRM_SECTIONS
 struct rom_map {
     bool ok;
-    struct pd_mapsec_rect rects[RRM_FIRST + RRM_SECTIONS]; // page -1 = not a section here
+    struct pd_mapsec_rect rects[RRM_RECTS]; // page -1 = not a section here
     struct pd_region_layout layouts[PD_MAP_PAGES];
-    uint8_t grid[PD_MAP_PAGES][2][RRM_GRID_W * RRM_GRID_H];
+    uint8_t grid[PD_MAP_PAGES][2][64 * 64]; // FireRed's RRM_GRID_W x RRM_GRID_H; a kit's up to 64 x 64
+};
+
+// Where a ROM keeps FireRed's region map data (ROM offsets, 0 = none): what read_rom_map reads off FireRed 1.0's code, or a
+// game kit spells out for a game whose code moved (the app's RomRegionMap.Places).
+struct rrm_places {
+    uint32_t tiles, palette, tilemaps[PD_KIT_SCREENS], grids[PD_KIT_SCREENS], names, corners, dims, regions;
+    int count, regionsStart, first, sections, none;
 };
 static struct rom_map* romMap; // for cachedRom
 
@@ -163,29 +174,24 @@ static bool rrm_uncut(const uint32_t* img, uint32_t backdrop) {
     return false;
 }
 
-static bool read_rom_map(const struct pd_game* g, struct pd_map_art* art, struct rom_map* rm) {
-    uint8_t rev = 0;
-    if (strcmp(g->code, "BPRE") || !pd_rom_read(g, 0x080000BC, &rev, 1) || rev == 1) return false;
-    uint32_t gfxOff, palOff, mapOff[4], namesOff, cornersOff, dimsOff, seviiOff;
-    static const uint32_t LIT_MAPS[4] = { 0xC035C, 0xC0370, 0xC0388, 0xC03A4 };
-    static const uint32_t LIT_GRIDS[4] = { 0xC4194, 0xC419C, 0xC41A4, 0xC41CC };
-    if (!rrm_ptr(g, RRM_LIT_GFX, &gfxOff) || !rrm_ptr(g, RRM_LIT_PAL, &palOff)) return false;
+static bool read_places(const struct pd_game* g, const struct rrm_places* p, struct pd_map_art* art, struct rom_map* rm) {
+    const uint32_t* mapOff = p->tilemaps;
     size_t tilesSize = 0;
-    uint8_t* tiles = rrm_lz(g, gfxOff, 32, 0x12000, &tilesSize);
+    uint8_t* tiles = rrm_lz(g, p->tiles, 32, 0x12000, &tilesSize);
     if (!tiles || tilesSize % 32) { free(tiles); return false; }
-    const uint8_t* palRaw = pd_rom_at(g, 0x08000000u + palOff, 16 * 32);
+    const uint8_t* palRaw = pd_rom_at(g, 0x08000000u + p->palette, 16 * 32);
     bool ok = palRaw != NULL;
     uint32_t pal[256] = {0};
     if (ok) palette(palRaw, 256, pal);
     art->hasBackdrop = ok;
     art->backdrop = ok ? pal[0] : 0;
     // Hacks with one region point every slot at the same tilemap: one page each distinct screen.
-    uint32_t distinct[4];
-    int nDistinct = 0, imageOf[4];
-    for (int i = 0; ok && i < 4; i++) {
-        ok = rrm_ptr(g, LIT_MAPS[i], &mapOff[i]);
+    uint32_t distinct[PD_MAP_PAGES];
+    int nDistinct = 0, imageOf[PD_KIT_SCREENS];
+    for (int i = 0; ok && i < p->count; i++) {
         int k = 0;
-        while (ok && k < nDistinct && distinct[k] != mapOff[i]) k++;
+        while (k < nDistinct && distinct[k] != mapOff[i]) k++;
+        ok = k < PD_MAP_PAGES;
         if (ok && k == nDistinct) distinct[nDistinct++] = mapOff[i];
         imageOf[i] = k;
     }
@@ -199,31 +205,27 @@ static bool read_rom_map(const struct pd_game* g, struct pd_map_art* art, struct
         free(map);
     }
     free(tiles);
-    ok = ok && rrm_ptr(g, RRM_LIT_NAMES, &namesOff) && rrm_ptr(g, RRM_LIT_CORNERS, &cornersOff) &&
-         rrm_ptr(g, RRM_LIT_DIMS, &dimsOff) && rrm_ptr(g, RRM_LIT_SEVII, &seviiOff);
-    const uint8_t* corners = ok ? pd_rom_at(g, 0x08000000u + cornersOff, RRM_SECTIONS * 4) : NULL;
-    const uint8_t* dims = ok ? pd_rom_at(g, 0x08000000u + dimsOff, RRM_SECTIONS * 4) : NULL;
-    const uint8_t* sevii = ok ? pd_rom_at(g, 0x08000000u + seviiOff, 3 * 30) : NULL;
-    if (!corners || !dims || !sevii) return false;
+    const int others = p->count - 1;
+    const uint8_t* corners = ok ? pd_rom_at(g, 0x08000000u + p->corners, (size_t) p->sections * 4) : NULL;
+    const uint8_t* dims = ok ? pd_rom_at(g, 0x08000000u + p->dims, (size_t) p->sections * 4) : NULL;
+    const uint8_t* regions = ok && p->regions ? pd_rom_at(g, 0x08000000u + p->regions, (size_t) others * 30) : NULL;
+    if (!corners || !dims || (p->regions && !regions)) return false;
     // A Sevii screen with none of the main one's backdrop border is FireRed's tilemap in the hack's tiles: junk.
-    bool junk[4] = { false };
+    bool junk[PD_MAP_PAGES] = { false };
     bool mainUncut = rrm_uncut(art->page[imageOf[0]], pal[0]);
     for (int k = 0; k < nDistinct; k++) junk[k] = k != imageOf[0] && rrm_uncut(art->page[k], pal[0]) && !mainUncut;
-    // Where the Sevii sections start (InitRegionMap's `cmp r0, #SEVII_MAPSEC_START - 1` + bls), or none at all (Gaia).
-    const uint8_t* cmp = pd_rom_at(g, 0x08000000u + RRM_SEVII_CMP, 4);
-    int seviiStart = cmp && cmp[1] == 0x28 && cmp[3] == 0xD9 ? cmp[0] + 1 : 0x100;
-    for (int i = 0; i < RRM_FIRST + RRM_SECTIONS; i++) rm->rects[i].page = -1;
+    for (int i = 0; i < RRM_RECTS; i++) rm->rects[i].page = -1;
     int sections = 0;
-    for (int i = 0; i < RRM_SECTIONS; i++) {
+    for (int i = 0; i < p->sections; i++) {
         uint32_t at;
-        if (!rrm_ptr(g, namesOff + (uint32_t) i * 4, &at)) break;
+        if (!rrm_ptr(g, p->names + (uint32_t) i * 4, &at)) break;
         const uint8_t* np = pd_rom_at(g, 0x08000000u + at, 1);
         if (!np || *np == 0xFF) continue;  // no name: not a section here
-        int mapsec = RRM_FIRST + i, region = 0;
-        if (mapsec >= seviiStart)
-            for (int j = 0; j < 3 && !region; j++)
-                for (int k = 0; k < 30 && sevii[j * 30 + k] != RRM_NONE; k++)
-                    if (sevii[j * 30 + k] == mapsec) { region = j + 1; break; }
+        int mapsec = p->first + i, region = 0;
+        if (mapsec >= p->regionsStart && regions)
+            for (int j = 0; j < others && !region; j++)
+                for (int k = 0; k < 30 && regions[j * 30 + k] != p->none; k++)
+                    if (regions[j * 30 + k] == mapsec) { region = j + 1; break; }
         int x = corners[i * 4] | corners[i * 4 + 1] << 8, y = corners[i * 4 + 2] | corners[i * 4 + 3] << 8;
         int w = dims[i * 4] | dims[i * 4 + 1] << 8, h = dims[i * 4 + 2] | dims[i * 4 + 3] << 8;
         int image = imageOf[region];
@@ -237,40 +239,41 @@ static bool read_rom_map(const struct pd_game* g, struct pd_map_art* art, struct
     }
     if (!sections) return false;
     // FireRed's own Sevii tilemap in the hack's moved tiles, holding no section or hardly any placed on it: junk too.
-    if (gfxOff != RRM_FIRERED_TILES) {
+    if (p->tiles != RRM_FIRERED_TILES) {
         for (int k = 0; k < nDistinct; k++) {
             if (k == imageOf[0] || junk[k] || (distinct[k] != 0x3F0AFC && distinct[k] != 0x3F0C0C && distinct[k] != 0x3F0CF0)) continue;
             int on = 0, placed = 0;
-            for (int m = 0; m < RRM_FIRST + RRM_SECTIONS; m++)
+            for (int m = 0; m < RRM_RECTS; m++)
                 if (rm->rects[m].page == k) { on++; placed += rm->rects[m].w > 0; }
             if (on == 0 || placed * 4 < on) {
                 junk[k] = true;
-                for (int m = 0; m < RRM_FIRST + RRM_SECTIONS; m++)
+                for (int m = 0; m < RRM_RECTS; m++)
                     if (rm->rects[m].page == k) rm->rects[m] = (struct pd_mapsec_rect) { (int8_t) imageOf[0], 0, 0, 0, 0 };
             }
         }
     }
     // Each page's cursor grid (the first region drawn on it), kept only if 9 in 10 of its cells name this ROM's sections.
-    int kept[4], nKept = 0;
+    int kept[PD_MAP_PAGES], nKept = 0;
     for (int k = 0; k < nDistinct; k++) if (!junk[k]) kept[nKept++] = k;
     for (int pi = 0; pi < nKept; pi++) {
         int k = kept[pi], region = 0;
         while (imageOf[region] != k) region++;
-        uint32_t gridOff;
-        const uint8_t* grid = rrm_ptr(g, LIT_GRIDS[region], &gridOff) ? pd_rom_at(g, 0x08000000u + gridOff, 2 * RRM_GRID_W * RRM_GRID_H) : NULL;
+        const size_t cells = RRM_GRID_W * RRM_GRID_H;
+        const uint8_t* grid = p->grids[region] ? pd_rom_at(g, 0x08000000u + p->grids[region], 2 * cells) : NULL;
         int named = 0, known = 0;
         for (int i = 0; grid && i < 2 * RRM_GRID_W * RRM_GRID_H; i++)
-            if (grid[i] != RRM_NONE) { named++; known += grid[i] < RRM_FIRST + RRM_SECTIONS && rm->rects[grid[i]].page >= 0; }
-        rm->layouts[pi] = (struct pd_region_layout) { 4, 4, RRM_GRID_W, RRM_GRID_H, RRM_NONE, { NULL, NULL } };
+            if (grid[i] != p->none) { named++; known += rm->rects[grid[i]].page >= 0; }
+        rm->layouts[pi] = (struct pd_region_layout) { 4, 4, RRM_GRID_W, RRM_GRID_H, (uint8_t) p->none, { NULL, NULL } };
         if (grid && named && known * 10 >= named * 9) {
-            memcpy(rm->grid[pi], grid, sizeof rm->grid[pi]);
+            memcpy(rm->grid[pi][0], grid, cells);
+            memcpy(rm->grid[pi][1], grid + cells, cells);
             rm->layouts[pi].layers[0] = rm->grid[pi][0];
             rm->layouts[pi].layers[1] = rm->grid[pi][1];
         }
         if (pi != k) memcpy(art->page[pi], art->page[k], sizeof art->page[pi]);
     }
     // the dropped screens' sections onto the kept pages' numbering
-    for (int m = 0; m < RRM_FIRST + RRM_SECTIONS; m++) {
+    for (int m = 0; m < RRM_RECTS; m++) {
         if (rm->rects[m].page < 0) continue;
         int pi = 0;
         while (pi < nKept && kept[pi] != rm->rects[m].page) pi++;
@@ -279,6 +282,85 @@ static bool read_rom_map(const struct pd_game* g, struct pd_map_art* art, struct
     art->pages = nKept;
     art->ok = rm->ok = true;
     return true;
+}
+
+// read_places' places as FireRed 1.0's code has them in this ROM (the app's RomRegionMap.places).
+static bool read_rom_map(const struct pd_game* g, struct pd_map_art* art, struct rom_map* rm) {
+    uint8_t rev = 0;
+    if (strcmp(g->code, "BPRE") || !pd_rom_read(g, 0x080000BC, &rev, 1) || rev == 1) return false;
+    static const uint32_t LIT_MAPS[4] = { 0xC035C, 0xC0370, 0xC0388, 0xC03A4 };
+    static const uint32_t LIT_GRIDS[4] = { 0xC4194, 0xC419C, 0xC41A4, 0xC41CC };
+    struct rrm_places p = { .count = 4, .first = RRM_FIRST, .sections = RRM_SECTIONS, .none = RRM_NONE };
+    if (!rrm_ptr(g, RRM_LIT_GFX, &p.tiles) || !rrm_ptr(g, RRM_LIT_PAL, &p.palette) || !rrm_ptr(g, RRM_LIT_NAMES, &p.names) ||
+        !rrm_ptr(g, RRM_LIT_CORNERS, &p.corners) || !rrm_ptr(g, RRM_LIT_DIMS, &p.dims) || !rrm_ptr(g, RRM_LIT_SEVII, &p.regions)) return false;
+    for (int i = 0; i < 4; i++) {
+        if (!rrm_ptr(g, LIT_MAPS[i], &p.tilemaps[i])) return false;
+        if (!rrm_ptr(g, LIT_GRIDS[i], &p.grids[i])) p.grids[i] = 0;
+    }
+    // Where the Sevii sections start (InitRegionMap's `cmp r0, #SEVII_MAPSEC_START - 1` + bls), or none at all (Gaia).
+    const uint8_t* cmp = pd_rom_at(g, 0x08000000u + RRM_SEVII_CMP, 4);
+    p.regionsStart = cmp && cmp[1] == 0x28 && cmp[3] == 0xD9 ? cmp[0] + 1 : 0x100;
+    return read_places(g, &p, art, rm);
+}
+
+// A game kit's picture at [addr]: unpacked into a new buffer, NULL where it isn't one a map can have.
+#define KIT_MAP_BYTES 0x10000
+static uint8_t* kit_blob(const struct pd_game* g, uint32_t addr, int packing, int plainSize, size_t* size) {
+    size_t off = addr - 0x08000000u;
+    const uint8_t* src = pd_rom_at(g, addr, 4);
+    uint8_t* out = src ? calloc(1, KIT_MAP_BYTES) : NULL;
+    if (!out) return NULL;
+    size_t avail = g->romSize - off;
+    *size = 0;
+    if (packing == PD_KIT_PLAIN) {
+        if ((size_t) plainSize <= avail && plainSize <= KIT_MAP_BYTES) memcpy(out, src, *size = (size_t) plainSize);
+    } else if (packing == PD_KIT_SMOL) {
+        *size = pd_is_smol(src, avail) ? pd_smol(src, avail, out, KIT_MAP_BYTES) : pd_smol_tilemap(src, avail, out, KIT_MAP_BYTES);
+    } else if (src[0] == 0x10) {
+        size_t n = src[1] | (size_t) src[2] << 8 | (size_t) src[3] << 16;
+        if (n && n <= KIT_MAP_BYTES && pd_lz77(src, avail, out, n) == n) *size = n;
+    }
+    if (*size) return out;
+    free(out);
+    return NULL;
+}
+
+// A game kit's [map] (the app's KitRegionMaps): its screen drawn from the ROM, its cursor grid and its places' boxes.
+static bool read_kit_map(const struct pd_game* g, const struct pd_kit_map* m, struct pd_map_art* art, struct rom_map* rm) {
+    if (m->firered) {
+        struct rrm_places p = { m->tiles - 0x08000000u, m->palette - 0x08000000u, { 0 }, { 0 }, m->names - 0x08000000u, m->corners - 0x08000000u,
+                                m->dims - 0x08000000u, m->regions ? m->regions - 0x08000000u : 0, m->tilemapCount, m->regionsStart, m->first,
+                                m->sections, m->gridNone };
+        for (int i = 0; i < m->tilemapCount; i++) {
+            p.tilemaps[i] = m->tilemaps[i] - 0x08000000u;
+            p.grids[i] = i < m->gridCount ? m->grids[i] - 0x08000000u : 0;
+        }
+        return read_places(g, &p, art, rm);
+    }
+    size_t tilesSize = 0, mapSize = 0;
+    uint8_t* tiles = kit_blob(g, m->tiles, m->tilesPacking, m->tilesSize, &tilesSize);
+    uint8_t* map = kit_blob(g, m->tilemap, m->tilemapPacking, m->tilemapSize, &mapSize);
+    const uint8_t* raw = pd_rom_at(g, m->palette, (size_t) m->paletteColours * 2);
+    const uint8_t* grid = pd_rom_at(g, m->grid, (size_t) (m->gridW * m->gridH));
+    bool ok = tiles && map && mapSize >= 64 * 20 && raw && grid;
+    if (ok) {
+        uint32_t pal[256];
+        palette(raw, m->paletteColours, pal);
+        screen_8bpp_from(tiles, tilesSize, pal, m->paletteColours, map, art->page[0], m->firstColour);
+        memcpy(rm->grid[0][0], grid, (size_t) (m->gridW * m->gridH));
+        rm->layouts[0] = (struct pd_region_layout) { m->gridX, m->gridY, m->gridW, m->gridH, (uint8_t) m->gridNone, { rm->grid[0][0], NULL } };
+        for (int i = 0; i < RRM_RECTS; i++) rm->rects[i].page = -1;
+        for (int i = 0; i < m->boxesCount && m->boxesFirst + i < RRM_RECTS; i++) {
+            const uint8_t* r = pd_rom_at(g, m->boxes + (uint32_t) (i * m->boxesStride), 4);
+            if (r && (r[0] || r[1]) && r[2] && r[3] && r[0] < m->gridW && r[1] < m->gridH)
+                rm->rects[m->boxesFirst + i] = (struct pd_mapsec_rect) { 0, (uint8_t) (r[0] + m->gridX), (uint8_t) (r[1] + m->gridY), r[2], r[3] };
+        }
+        art->pages = 1;
+        art->ok = rm->ok = true;
+    }
+    free(tiles);
+    free(map);
+    return ok;
 }
 
 static bool rom_map_on(const struct pd_game* g) {
@@ -373,7 +455,7 @@ static void find_crop(const uint32_t* px, bool hasBackdrop, uint32_t backdrop, i
 
 static const struct pd_map_art* load_art(const struct pd_game* g);
 
-const struct pd_map_art* pd_map_art(const struct pd_game* g) {
+static const struct pd_map_art* map_art_build(const struct pd_game* g) {
     if (!g->rom || (g->kind != PD_GAME_FIRERED && g->kind != PD_GAME_EMERALD && g->kind != PD_GAME_GB)) return NULL;
     if (cachedRom == pd_rom_id(g)) return cached && cached->ok ? cached : NULL;
     free(cached);
@@ -393,7 +475,7 @@ static const struct pd_map_art* load_art(const struct pd_game* g) {
     cached->w = PD_MAP_W;
     cached->h = PD_MAP_H;
     const struct pd_game_entry* e = g->entry;
-    if (e && e->regionPages) {
+    if (e && e->regionPages && !g->kitMap) {
         hack_pages(g, e);
         return cached->ok ? cached : NULL;
     }
@@ -402,8 +484,8 @@ static const struct pd_map_art* load_art(const struct pd_game* g) {
     // stays the fingerprinted one below.
     bool own = false;
     bool romRegion = (g->cfg && g->cfg->text && g->cfg->text->mapsecsRom) || (e && e->romRegionMap);
-    if (romRegion && (romMap = calloc(1, sizeof(*romMap)))) {
-        own = read_rom_map(g, cached, romMap);
+    if ((romRegion || g->kitMap) && (romMap = calloc(1, sizeof(*romMap)))) {
+        own = g->kitMap ? read_kit_map(g, g->kitMap, cached, romMap) : read_rom_map(g, cached, romMap);
         if (!own) {
             free(romMap);
             romMap = NULL;
@@ -440,7 +522,7 @@ static const struct pd_map_art* load_art(const struct pd_game* g) {
             }
         }
     } else {
-        if (blob[PD_EM_REGION_GFX] && blob[PD_EM_REGION_PAL] && blob[PD_EM_REGION_MAP]) {
+        if (!own && blob[PD_EM_REGION_GFX] && blob[PD_EM_REGION_PAL] && blob[PD_EM_REGION_MAP]) {
             int colours = (int) pd_blob_sigs[PD_EM_REGION_PAL].size / 2;
             palette(blob[PD_EM_REGION_PAL], colours, pal);
             screen_8bpp(blob[PD_EM_REGION_GFX], pd_blob_sigs[PD_EM_REGION_GFX].size, pal, colours,
@@ -480,15 +562,18 @@ static const struct pd_region_layout* layouts(const struct pd_game* g, int* n) {
     return pd_layouts_firered;
 }
 
+// A hack's own pages (pd_games_gen.c), unless a game kit brought its own map.
+static bool hack_paged(const struct pd_game* g) { return g->entry && g->entry->regionPages && !g->kitMap; }
+
 static const struct pd_mapsec_rect* rect_of(const struct pd_game* g, int mapsec) {
     if (rom_map_on(g))
-        return mapsec >= 0 && mapsec < RRM_FIRST + RRM_SECTIONS && romMap->rects[mapsec].page >= 0 ? &romMap->rects[mapsec] : NULL;
+        return mapsec >= 0 && mapsec < RRM_RECTS && romMap->rects[mapsec].page >= 0 ? &romMap->rects[mapsec] : NULL;
     if (g->kind == PD_GAME_GB) {
         int n;
         const struct pd_mapsec_rect* r = pd_gb_map_rects(g, &n);
         return r && mapsec >= 0 && mapsec < n ? &r[mapsec] : NULL;
     }
-    if (g->entry && g->entry->regionPages) {
+    if (hack_paged(g)) {
         // A hack's own sections, from the app's MapSecData (pd_games_gen.c).
         static struct pd_mapsec_rect r;
         const struct pd_game_entry* e = g->entry;
@@ -519,7 +604,7 @@ int pd_map_tiles(const struct pd_game* g, int mapsec, int* page, struct pd_tile_
         out[0] = (struct pd_tile_rect) { r->x, r->y, r->w, r->h };
         return 1;
     }
-    if (g->entry && g->entry->regionPages) return 0;
+    if (hack_paged(g)) return 0;
     // Only on the grid (a dungeon): every cell naming it, on its page.
     int n = 0, count;
     const struct pd_region_layout* ls = layouts(g, &count);
@@ -539,7 +624,7 @@ int pd_map_tiles(const struct pd_game* g, int mapsec, int* page, struct pd_tile_
 }
 
 void pd_map_pick(const struct pd_game* g, int page, int tx, int ty, int* mapsec, int* dungeon) {
-    if (g->entry && g->entry->regionPages) {
+    if (hack_paged(g)) {
         // No grid for these: the smallest section under the tile.
         int best = 1 << 30;
         *mapsec = *dungeon = -1;
@@ -633,7 +718,7 @@ bool pd_map_player_tile(const struct pd_game* g, const struct pd_snapshot* s, in
 }
 
 const char* pd_map_page_name(const struct pd_game* g, int page) {
-    if (g->entry && g->entry->regionPages) return page >= 0 && page < g->entry->regionPageCount ? g->entry->regionPages[page].label : "";
+    if (hack_paged(g)) return page >= 0 && page < g->entry->regionPageCount ? g->entry->regionPages[page].label : "";
     if (rom_map_on(g)) {  // a hack's own screens: the app's "MAP n"
         static char name[16];
         snprintf(name, sizeof name, "MAP %d", page + 1);
@@ -643,4 +728,32 @@ const char* pd_map_page_name(const struct pd_game* g, int page) {
     if (g->kind == PD_GAME_EMERALD) return "HOENN";
     static const char* const NAMES[] = { "KANTO", "SEVII 1-3", "SEVII 4-5", "SEVII 6-7" };
     return page >= 0 && page < (int) (sizeof(NAMES) / sizeof(NAMES[0])) ? NAMES[page] : "";
+}
+
+// PLAYER LOOK: the head the map shows while the player wears another hero (pd_map_head_worn), over the game's own.
+static uint32_t ownHead[2][16 * 16], wornHead[16 * 16];
+static bool ownHasHead[2], headWorn;
+static unsigned ownHeadFor = ~0u;
+
+void pd_map_head_worn(const uint8_t* gfx, const uint8_t* pal) {
+    headWorn = gfx && pal;
+    if (!headWorn) return;
+    uint32_t p[16];
+    palette(pal, 16, p);
+    sprite16(gfx, p, wornHead);
+}
+
+const struct pd_map_art* pd_map_art(const struct pd_game* g) {
+    const struct pd_map_art* a = map_art_build(g);
+    if (!a || g->kind == PD_GAME_GB) return a;
+    if (ownHeadFor != pd_rom_id(g)) {
+        memcpy(ownHead, cached->head, sizeof ownHead);
+        memcpy(ownHasHead, cached->hasHead, sizeof ownHasHead);
+        ownHeadFor = pd_rom_id(g);
+    }
+    for (int s = 0; s < 2; s++) {
+        memcpy(cached->head[s], headWorn ? wornHead : ownHead[s], sizeof wornHead);
+        cached->hasHead[s] = headWorn || ownHasHead[s];
+    }
+    return a;
 }

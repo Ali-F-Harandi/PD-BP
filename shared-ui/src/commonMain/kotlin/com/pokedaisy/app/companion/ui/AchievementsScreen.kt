@@ -1,6 +1,8 @@
 package com.pokedaisy.app.companion.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.concurrent.Volatile
 import com.pokedaisy.app.companion.data.LockedMap
 import com.pokedaisy.app.companion.data.isFile
@@ -42,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -263,7 +266,7 @@ fun AchievementsScreen(
             else -> AchievementList(
                 state.achievements, game, filter, { picking = true }, m, small, Modifier.weight(1f),
                 onLeaderboards = if (state.leaderboards.isNotEmpty()) ({ showBoards = true }) else null,
-                paused = when { state.cheatsPaused -> tk("PAUSED: CHEATS ON"); state.shinyOddsPaused -> tk("PAUSED: SHINY ODDS"); state.expSharePaused -> tk("PAUSED: EXP SHARE"); state.flightPaused -> tk("PAUSED: FLIGHT AREA"); state.wildPinPaused -> tk("PAUSED: WILD PIN"); state.otherVersionPaused -> tk("PAUSED: OTHER VERSION"); state.levelUpPaused -> tk("PAUSED: LEVEL UP ALL"); else -> null },
+                paused = when { state.cheatsPaused -> tk("PAUSED: CHEATS ON"); state.shinyOddsPaused -> tk("PAUSED: SHINY ODDS"); state.expSharePaused -> tk("PAUSED: EXP SHARE"); state.alwaysCatchPaused -> tk("PAUSED: ALWAYS CATCH"); state.flightPaused -> tk("PAUSED: FLIGHT AREA"); state.wildPinPaused -> tk("PAUSED: WILD PIN"); state.otherVersionPaused -> tk("PAUSED: OTHER VERSION"); state.levelUpPaused -> tk("PAUSED: LEVEL UP ALL"); else -> null },
                 listState = listState,
                 marked = marked,
             )
@@ -556,9 +559,20 @@ object AchievementPopupRoute {
     var shownProbe: @Composable () -> (() -> Boolean) = { { true } }
 
     private val companions = LinkedHashSet<() -> Boolean>()
+    private val _seenState = MutableStateFlow(false)
+    val seenState: StateFlow<Boolean> = _seenState
 
-    fun add(shown: () -> Boolean) { companions += shown }
-    fun remove(shown: () -> Boolean) { companions -= shown }
+    fun add(shown: () -> Boolean) {
+        companions += shown
+        _seenState.value = companionSeen()
+    }
+    fun remove(shown: () -> Boolean) {
+        companions -= shown
+        _seenState.value = companionSeen()
+    }
+
+    /** Re-evaluate [seenState] after a host visibility change. */
+    fun notifyChanged() { _seenState.value = companionSeen() }
 
     /** A companion's popup host is on screen now. */
     fun companionSeen(): Boolean = companions.any { it() }
@@ -593,16 +607,23 @@ fun AchievementPopupHost(
     val dismiss = remember { Channel<Unit>(Channel.CONFLATED) }
     var current by remember { mutableStateOf<AchievementPopup?>(null) }
     var visible by remember { mutableStateOf(false) }
-    val shown = AchievementPopupRoute.shownProbe()
+    // One lambda for the host's whole life, reading the latest probe and panel visibility: the popups' collector below
+    // keeps what it captured at launch, so a lambda remade on each visibility change went stale there (GitHub #500).
+    val panelVisible = LocalCompanionVisible.current
+    val visibleNow by rememberUpdatedState(panelVisible)
+    val probe by rememberUpdatedState(AchievementPopupRoute.shownProbe())
+    val effectiveShown = remember { { visibleNow && probe() } }
     if (!overGame) {
-        DisposableEffect(shown) {
-            AchievementPopupRoute.add(shown)
-            onDispose { AchievementPopupRoute.remove(shown) }
+        DisposableEffect(Unit) {
+            AchievementPopupRoute.add(effectiveShown)
+            onDispose { AchievementPopupRoute.remove(effectiveShown) }
         }
+        // The panel opening or closing: the host over the game hears it at once rather than at its next check.
+        LaunchedEffect(panelVisible) { AchievementPopupRoute.notifyChanged() }
     }
     LaunchedEffect(achievements) {
         achievements?.popups?.collect { p ->
-            if (!AchievementPopupRoute.takes(overGame, shown)) return@collect
+            if (!AchievementPopupRoute.takes(overGame, effectiveShown)) return@collect
             // A newer progress update replaces one still waiting.
             if (p.kind == AchievementPopup.Kind.PROGRESS) queue.removeAll { it.kind == p.kind && it.title == p.title }
             queue.add(p)

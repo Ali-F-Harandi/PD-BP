@@ -62,7 +62,7 @@ const tr = trFor(Astro.url);
                     {link ? <a href={link} target="_blank" rel="noopener noreferrer">{g.name}</a> : g.name}
                     {g.beta && <BetaTag />}
                   </span>
-                  <span class="vsys">{SYSTEM_LABEL[g.system]}{g.note === 'Android only' && ` · ${tr('ANDROID ONLY')}`}</span>
+                  <span class="vsys">{SYSTEM_LABEL[g.system]}{g.note === 'Android + computers' && ` · ${tr('ANDROID + COMPUTERS')}`}</span>
                   <span class="vval">
                     {g.versions.map((v, j) => <>{j > 0 && ' · '}{v.version}{v.beta && !g.beta && <BetaTag />}</>)}
                   </span>

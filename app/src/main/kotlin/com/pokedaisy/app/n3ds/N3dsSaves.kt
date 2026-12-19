@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import com.pokedaisy.app.AppStorage
 import com.pokedaisy.app.GameSaves
+import com.pokedaisy.app.Prefs
+import com.pokedaisy.app.SavesLocation
 import com.pokedaisy.app.companion.i18n.tr
 import java.io.File
 import java.io.FileOutputStream
@@ -46,6 +48,9 @@ object N3dsSaves {
         // Sun's own new save (headless, 2026-11-17): X's format again; Moon the same.
         N3dsCart.POKEMON_SUN_USA to Format(0x40000, 1, 1, true),
         N3dsCart.POKEMON_MOON_USA to Format(0x40000, 1, 1, true),
+        // Ultra Sun's own new save (headless, 2026-12-13): Sun's format; Ultra Moon the same.
+        N3dsCart.POKEMON_ULTRA_SUN to Format(0x40000, 1, 1, true),
+        N3dsCart.POKEMON_ULTRA_MOON to Format(0x40000, 1, 1, true),
     )
 
     /** Azahar's user folder: its SD card, NAND, config and shader caches; the player's own folder when they picked one
@@ -157,6 +162,7 @@ object N3dsSaves {
         N3dsCart.POKEMON_X_LEGACY to 0x65600, N3dsCart.POKEMON_Y_LEGACY to 0x65600,
         N3dsCart.POKEMON_OR_USA to 0x76000, N3dsCart.POKEMON_AS_USA to 0x76000,
         N3dsCart.POKEMON_SUN_USA to 0x6BE00, N3dsCart.POKEMON_MOON_USA to 0x6BE00,
+        N3dsCart.POKEMON_ULTRA_SUN to 0x6CC00, N3dsCart.POKEMON_ULTRA_MOON to 0x6CC00,
     )
 
     /** The library's LOAD SAVE for a 3DS game: [load] into the app's own folder. Call with the game closed. */
@@ -191,6 +197,67 @@ object N3dsSaves {
     }
 
     private fun metadata(folder: File) = File(folder.parentFile, "00000001.metadata")
+
+    /**
+     * The copy of a 3DS game's save kept with the player's other saves, `<game>.sav` where [SavesLocation.saveFor] puts
+     * a game's save (the saves folder, or the game's own SAVE FOLDER), or null while that's inside the app's own folder.
+     * Azahar's save sits under Android/data, which file apps can't write on Android 13+ (Discord, 2026-12-02: a save
+     * couldn't be edited without root), so this copy is the one the player can reach. [exportTo] keeps it current,
+     * [importIfNewer] brings an edit of it in.
+     */
+    fun copyFor(context: Context, rom: File): File? {
+        val dest = SavesLocation.saveFor(context, Prefs(context), rom)
+        return dest.takeUnless { it.absolutePath.startsWith(AppStorage.root(context).absolutePath + File.separator) }
+    }
+
+    /**
+     * Azahar's `main` copied to [dest] (after the game, at a pause or the close), stamped with `main`'s time. Left
+     * alone when [dest] is newer than `main` and holds something else: an edit waiting for [importIfNewer] at the next
+     * boot. Returns whether [dest] now holds the save.
+     */
+    @Synchronized
+    fun exportTo(root: File, titleId: Long, dest: File): Boolean {
+        val size = MAIN_SIZES[titleId] ?: return false
+        val main = File(saveFolder(root, titleId), "main")
+        if (!main.isFile || main.length() != size.toLong()) return false
+        val tmp = File(dest.parentFile, dest.name + ".tmp")
+        return try {
+            val bytes = main.readBytes()
+            if (dest.isFile) {
+                val there = dest.readBytes()
+                if (there.contentEquals(bytes)) return true
+                if (dest.lastModified() > main.lastModified()) {
+                    runCatching { Log.i(TAG, "kept the edited save copy at $dest for the next boot") }
+                    return false
+                }
+            }
+            dest.parentFile?.mkdirs()
+            FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
+            Files.move(tmp.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            // Shared storage may refuse the stamp: the copy is then newer, and [importIfNewer] finds the same bytes.
+            dest.setLastModified(main.lastModified())
+            true
+        } catch (e: Exception) {
+            runCatching { Log.w(TAG, "copying the save to $dest failed", e) }
+            tmp.delete()
+            false
+        }
+    }
+
+    /**
+     * Before a boot: [src] (the copy [copyFor] names) brought in with [load] (Azahar's save backed up first, the format
+     * file written) when it's this game's size, newer than `main` and different from it. Null: nothing to bring in.
+     */
+    @Synchronized
+    fun importIfNewer(root: File, titleId: Long, src: File): GameSaves.Result? {
+        val size = MAIN_SIZES[titleId] ?: return null
+        if (!src.isFile || src.length() != size.toLong()) return null
+        val main = File(saveFolder(root, titleId), "main")
+        if (main.isFile && src.lastModified() <= main.lastModified()) return null
+        val bytes = try { src.readBytes() } catch (e: Exception) { return null }
+        if (main.isFile && runCatching { main.readBytes() }.getOrNull()?.contentEquals(bytes) == true) return null
+        return load(root, titleId, bytes)
+    }
 
     /** What [prepare] found: OK to boot, or why not. */
     sealed class Ready {

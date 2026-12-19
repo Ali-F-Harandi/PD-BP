@@ -1,0 +1,41 @@
+# Homestead v1.0.1, BPEE, 32 MB (sha1 3d269307…): pokeemerald-expansion 1.16.3 (its RHHEXP block), gcc, no source.
+# Every RAM global from its own code (EngineSites, scripts/gen_engine_sites.py --rom), each read in dumps of a new game
+# played headless: the party it starts with in the field (homestead), its party screen with four more poked in
+# (homestead_party) and a scripted wild battle (homestead_battle). Its tables from its GF ROM header, as ExpansionAuto
+# reads them; the save key, the bag's five pockets and the money settled from the running game the same way.
+[config.homestead]
+playerParty = 0x020339D0
+playerPartyCount = 0x020339C8
+battleMons = 0x020004E8
+battleMonLayout = 'GEN3_EVOLVED_BATTLE_MON'
+battlerPositions = 0x020001E8
+battlerPartyIndexes = 0x02000164
+enemyParty = 0x02033C28
+battlersCount = 0x020000D0
+battleTypeFlags = 0x020000CC
+gMain = 0x03005464
+saveBlock1Ptr = 0x03003F68
+saveBlock2Ptr = 0x03003F64
+objectEvents = 0x02001834
+mapHeader = 0x02001D48
+bagPockets = 0x02006DC4
+bagPocketCount = 5
+bagPocketOrder = 'EMERALD_BAG_POCKET_ORDER'
+encryptionKeyOff = 0xAC
+moneyOff = 0x490
+playerGenderOff = 0x08
+speciesMask = 0x7FF
+moveMask = 0x7FF
+ppMask = 0x7F
+heldItemMask = 0x3FF
+eggSpecies = 1573
+monIconTable = 0x0871A7EC # gSpeciesInfo[0].iconSprite
+monIconStride = 0x108
+monIconPaletteIndices = 0x0871A80E
+monPalIdxStride = 0x108
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x08CA7D58
+itemIconTable = 0x086BB428 # gItemsInfo[0].icon
+itemIconStride = 0x30
+itemPalCompressed = false
+itemDescs = { base = 0x086BB418, stride = 0x30, descOff = -8, count = 876 }

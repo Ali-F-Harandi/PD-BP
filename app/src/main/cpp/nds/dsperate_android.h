@@ -8,6 +8,7 @@
 #include <sys/user.h>
 #undef PAGE_SIZE
 #undef PAGE_MASK
+#undef PAGE_SHIFT   // glibc's x86_64 <sys/user.h> (dsp_dump on a PC)
 
 #include <stddef.h>
 // aligned_alloc is API 28; the app runs from 26. pk_nds_dsp.cpp defines it (posix_memalign: free() releases it).

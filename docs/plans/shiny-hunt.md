@@ -56,4 +56,5 @@ Hence: a RESETS try counts once the new Pokémon is read, and the same personali
 - Shiny-locked species refused as targets.
 - Every game's hunts in one list (the library's TOOLS), export as text / JSON, a stream text file.
 - Gen 2 breeding odds (1 in 64 with a shiny parent) as an ODDS choice.
-- 3DS / Linux / iOS ports.
+- 3DS / Linux / iOS ports. The desktop GBA / Game Boy Color core has the tab since 2026-12-13 (`3ds/core/pd_hunt.c`,
+  `pd_ui_hunt.c`: the same log text and counter rules; docs/plans/desktop-parity.md), not yet its HUD count or the DS core.

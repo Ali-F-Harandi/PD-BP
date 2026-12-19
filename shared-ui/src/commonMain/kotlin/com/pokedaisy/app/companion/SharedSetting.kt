@@ -18,6 +18,7 @@ enum class SharedSetting {
     MUTE_GAME,
     ONE_TAP_MOVES,
     BATTLE_COACH,
+    HINTS_ON_GAME,
     BATTLE_INFO,
     BATTLE_STYLE,
     BATTLE_VIEW,
@@ -62,8 +63,11 @@ enum class SharedSetting {
     DAY_AND_NIGHT,
     SHINY_ODDS,
     SHINY_ALERT,
+    UNCAUGHT_ALERT,
     LOW_HP_BEEP,
     FIELD_POISON,
+    ALWAYS_CATCH,
+    EASY_FISHING,
     NUZLOCKE,
     FLY_STYLE,
     FLIGHT_AREA,
@@ -88,7 +92,10 @@ enum class SharedSetting {
     DS_CORE,
     DS_RESOLUTION,
     N3DS_RESOLUTION,
+    N3DS_CORE,
     DS_CPU_BOOST,
+    DS_SMOOTH,
+    BATTLE_ZOOM,
     DS_LAYOUT,
     HIDE_BATTLE_MENU,
     QUICK_HATCH,
@@ -106,11 +113,13 @@ enum class SharedSetting {
     PROGRESS_POPUPS,
     ITEM_POPUPS,
     TWEAKS,
-    DISCORD;
+    DISCORD,
+    BUG_REPORT,
+    DETAILED_LOG;
 
     companion object {
         /** Rows only the Android companion draws: an iPad's SETTINGS (its shownRows) leaves them out as before. */
-        val ANDROID_ONLY = setOf(DS_CORE, HIDE_BATTLE_MENU)
+        val ANDROID_ONLY = setOf(DS_CORE, N3DS_CORE, HIDE_BATTLE_MENU)
 
         fun available(running: Boolean, cheats: Boolean, gba: Boolean): Set<SharedSetting> =
             entries.filterTo(mutableSetOf()) {

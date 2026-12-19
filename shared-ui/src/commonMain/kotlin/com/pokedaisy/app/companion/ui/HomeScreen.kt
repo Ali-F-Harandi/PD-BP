@@ -28,15 +28,21 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import com.pokedaisy.app.companion.data.isN3ds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import com.pokedaisy.app.companion.HomeCard
+import com.pokedaisy.app.companion.HomeTab
 import com.pokedaisy.app.companion.data.MonView
 import com.pokedaisy.app.companion.data.SnapshotView
 import com.pokedaisy.app.companion.data.TrainerCardInfo
 import com.pokedaisy.app.companion.data.gameCase
+import com.pokedaisy.app.companion.data.itemName
+import com.pokedaisy.app.companion.data.spriteAsset
 import com.pokedaisy.app.companion.i18n.groupedNumber
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.HomeLayouts.Form
@@ -45,7 +51,7 @@ import kotlin.time.Clock
 
 /**
  * The HOME tab (docs/plans/companion-home.md): the player's [cards] where [HomeLayouts] puts them for this screen, the
- * [shortcuts] (tab ids) along the bottom. A party slot opens that Pokémon's summary ([onOpenMon]), a card or a shortcut
+ * [shortcuts] (tabs and QUICK MENU actions, [HomeTab]) along the bottom with EDIT at their end. A party slot opens that Pokémon's summary ([onOpenMon]), a card or a shortcut
  * its tab ([onOpenTab]). Along the top, a status bar like the game screen's: [gameName], money, the clock and the battery -
  * left out while STATUS BAR shows the same one over the companion ([statusBarShown]). Built from the menus' own pieces:
  * SUMMARY MINT's windows and cells, MODERN's through them.
@@ -63,6 +69,10 @@ internal fun HomeScreen(
     onOpenTab: (String) -> Unit,
     /** Where TRAINER goes: CARD where the game has it, else DEX; null = TRAINER opens nothing. */
     trainerTab: String?,
+    /** The QUICK MENU's actions, for the shortcuts that are one; null = they're drawn only (CUSTOMIZE's preview). */
+    actions: HomeActions? = null,
+    /** EDIT: SETTINGS > HOME TAB; null = no button. */
+    onEdit: (() -> Unit)? = null,
     modifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val m = rememberGbaTextMetrics()
@@ -83,8 +93,9 @@ internal fun HomeScreen(
     Column(modifier.testTag("home")) {
     // The status bar: where you are only when the MAP card doesn't say it.
     if (!statusBarShown) {
-        val place = snapshot.location.mapSecName.takeIf { HomeCard.MAP !in shown && it.isNotEmpty() }?.let { gameCase(it) }
-        HomeStatusBar(gameName, place, money, Modifier.padding(bottom = u * HomeLayouts.GAP))
+        val place = snapshot.location.mapSecName.takeIf { HomeCard.MAP !in shown && it.isNotEmpty() }?.let { gameCase(placeText(it)) }
+        // A one-screen window with no room beside it: its X ends this bar, not over the clock.
+        Box(Modifier.padding(bottom = u * HomeLayouts.GAP)) { WithTopBarClose { HomeStatusBar(gameName, place, money, it) } }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
         val short = LocalShortCompanion.current
@@ -92,10 +103,13 @@ internal fun HomeScreen(
         val w = maxWidth / u
         val h = maxHeight / u
         val picture = mm.drawn
-        val layout = remember(w, h, short, shown, shortcuts.size, text, picture) { HomeLayouts.layout(w, h, short, shown, shortcuts.size, text, picture) }
+        val edit = onEdit != null
+        val layout = remember(w, h, short, shown, shortcuts.size, text, picture, edit) {
+            HomeLayouts.layout(w, h, short, shown, shortcuts.size, text, picture, edit)
+        }
         fun Modifier.at(b: HomeLayouts.Box) = offset(u * b.x, u * b.y).size(u * b.w, u * b.h)
         layout.party?.let { b ->
-            HomeParty(snapshot.party, layout.partyColumns, layout.partyMini, m, small, Modifier.at(b), onOpenMon)
+            HomeParty(snapshot.party, small, Modifier.at(b), onOpenMon)
         }
         layout.map?.let { b -> HomeMap(snapshot, mm, xyMap, b, small, Modifier.at(b), { onOpenTab("MAP") }) }
         for (p in layout.cards) {
@@ -108,20 +122,16 @@ internal fun HomeScreen(
                 when (p.card) {
                     HomeCard.TRAINER -> TrainerCardContent(p.form, trainerCard, snapshot, small)
                     // No map picture for the game: where you are, on one line.
-                    HomeCard.MAP -> PlaceLine(snapshot.location.mapSecName, small)
+                    HomeCard.MAP -> PlaceLine(placeText(snapshot.location.mapSecName), small)
                     else -> {}
                 }
             }
         }
-        layout.shortcuts?.let { b ->
-            Row(Modifier.at(b), horizontalArrangement = Arrangement.spacedBy(u * HomeLayouts.GAP)) {
-                for (id in shortcuts.take(layout.shortcutCount)) {
-                    AppTile(id, small, enabled = true, modifier = Modifier.width(u * layout.shortcutTileW).height(u * b.h), label = layout.shortcutLabels, tag = "home") { onOpenTab(id) }
-                }
-            }
-        }
+        layout.shortcuts?.let { b -> HomeShortcuts(shortcuts, layout, snapshot, actions, small, Modifier.at(b), onOpenTab) }
+        layout.edit?.let { b -> HomeEditTile(layout.shortcutLabels, small, Modifier.at(b)) { onEdit?.invoke() } }
     }
     }
+    actions?.let { HomeActionAsk(it, snapshot) }
 }
 
 /** A focusable, clickable window: the ring the D-pad shows on it, its click. */
@@ -135,109 +145,229 @@ private fun Modifier.homeClickable(u: Dp, onClick: (() -> Unit)?): Modifier {
 
 // ---- PARTY --------------------------------------------------------------------------------------
 
-/** The six in one window, [columns] across: a named slot (icon, name, level, HP bar) or, [mini], a row (icon, level, HP). */
+/**
+ * The six in one window, one to a row whatever the size (the user's call, 2026-12-17). The rows run out to the frame, in
+ * the cells' two colours by turn; what each tells goes by its size ([HomeLayouts.rowForm]). VIEW MODERN: a card each, a gap
+ * between them (the user's call, 2026-12-17: two near whites in one window ran together).
+ */
 @Composable
-private fun HomeParty(party: List<MonView>, columns: Int, mini: Boolean, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier, onOpen: (Int) -> Unit) {
-    val u = m.u
-    OptionListWindow(m, modifier) {
-        val rows = (6 + columns - 1) / columns
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(u * HomeLayouts.SLOT_GAP)) {
-            for (r in 0 until rows) {
-                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(u * HomeLayouts.SLOT_GAP)) {
-                    for (c in 0 until columns) {
-                        val i = r * columns + c
-                        HomeSlot(party.getOrNull(i), i, mini, small, Modifier.weight(1f).fillMaxSize().focusStart(i == 0 && party.isNotEmpty())) { onOpen(i) }
+private fun HomeParty(party: List<MonView>, small: GbaTextMetrics, modifier: Modifier, onOpen: (Int) -> Unit) {
+    val u = small.u
+    val line = OptionColors.cells?.line ?: OptionColors.divider
+    val a = OptionColors.cells?.a ?: OptionColors.listFill
+    val b = OptionColors.cells?.b ?: OptionColors.well
+    val held = party.any { it.heldItemId != 0 && !it.isEgg }
+    val hp = party.filter { !it.isEgg }.map { "${it.hp}/${it.maxHp}" }.maxByOrNull { it.length }.orEmpty()
+    if (modernView) {
+        val look = optionLook
+        val gap = u * 2
+        Column(
+            modifier.drawBehind {
+                // All six behind the icons, as below.
+                val px = u.toPx()
+                val h = (size.height - 5 * gap.toPx()) / 6
+                for (i in 0 until 6) {
+                    val y0 = kotlin.math.round(i * (h + gap.toPx()))
+                    inset(0f, y0, 0f, size.height - y0 - kotlin.math.round(h)) {
+                        if (i < party.size) drawLayeredBox(look.listLayers.inPx(px), look.listFill, radius = 2 * px)
+                        // An empty place: the shape alone, faint on the page.
+                        else drawPixelRoundRect(look.listFill.copy(alpha = 0.45f), radius = 2 * px)
                     }
                 }
+            },
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            for (i in 0 until 6) {
+                val mon = party.getOrNull(i)
+                val row = Modifier.fillMaxWidth().weight(1f).testTag("home-slot-$i")
+                if (mon == null) Box(row) else HomeRow(mon, hp, held, small, row.focusStart(i == 0), HomeLayouts.PARTY_FRAME) { onOpen(i) }
             }
         }
-    }
-}
-
-@Composable
-private fun HomeSlot(mon: MonView?, index: Int, mini: Boolean, small: GbaTextMetrics, modifier: Modifier, onOpen: () -> Unit) {
-    val u = small.u
-    val c = OptionColors.cells ?: com.pokedaisy.app.companion.ui.theme.CellColors(
-        OptionColors.divider, OptionColors.listFill, OptionColors.well, OptionColors.value, androidx.compose.ui.graphics.Color.White, OptionColors.valueShadow,
-    )
-    val fill = if (index % 2 == 0) c.a else c.b
-    val base = modifier.cell(fill, c.line, u, top = true, bottom = true)
-    if (mon == null) {
-        // An empty place, kept so the six line up.
-        Box(base.alpha(0.5f))
         return
     }
-    val icon = u * HomeLayouts.ICON
-    val line = small.lineHeight
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val pictures = LocalPokemonPictures.current != null
-    BoxWithConstraints(base.homeClickable(u, onOpen).testTag("home-slot-$index").padding(horizontal = u * 3, vertical = u * 2)) {
-        // A slot tall enough for it (the Thor's, the side panel's) stacks the icon and level over the name, the HP bar and
-        // its numbers; a shorter one puts the icon beside them; [mini] is one row.
-        val stacked = !mini && maxHeight >= icon + line * 2 + u * 13
-        val numbers = maxHeight >= line * 3 + u * 8
-        // POKéMON PICTURES: the front picture as big as the slot leaves room for (whole screen pixels a picture pixel, its
-        // 56-pixel box), never smaller than the icon; at the icon's size it was a picture pixel a screen pixel, a speck.
-        fun pictureSide(room: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp {
-            if (!pictures || mon.isEgg) return icon
-            val k = kotlin.math.floor(with(density) { androidx.compose.ui.unit.min(room, maxWidth * 0.45f).toPx() } / 56f).toInt()
-            return if (k < 1) icon else androidx.compose.ui.unit.max(icon, with(density) { (56 * k).toDp() })
+    // (The frame alone: the window's own padding is the rows'.)
+    OptionListWindow(small, modifier, margin = -2) {
+        val edge = LocalWindowInset.current
+        Column(Modifier.fillMaxSize().drawBehind {
+            // Behind every row at once, so an icon taller than its row isn't cut by the next one's.
+            val side = edge?.side ?: 0f
+            val top = edge?.top ?: 0f
+            val r = edge?.radius ?: 0f
+            val lw = kotlin.math.floor(u.toPx()).coerceAtLeast(1f).let { if (modernView) 1.dp.toPx() else it }
+            for (i in 0 until 6) {
+                val y0 = if (i == 0) -top else kotlin.math.round(size.height * i / 6)
+                val y1 = if (i == 5) size.height + top else kotlin.math.round(size.height * (i + 1) / 6)
+                drawPixelCornersRect(
+                    if (i % 2 == 0) a else b, if (i == 0) r else 0f, if (i == 0) r else 0f, if (i == 5) r else 0f, if (i == 5) r else 0f,
+                    Offset(-side, y0), Size(size.width + 2 * side, y1 - y0), step = u.toPx(),
+                )
+                if (i > 0) drawRect(line, Offset(-side, y0), Size(size.width + 2 * side, lw), alpha = if (modernView) 0.6f else 1f)
+            }
+        }) {
+            for (i in 0 until 6) {
+                val mon = party.getOrNull(i)
+                val row = Modifier.fillMaxWidth().weight(1f).testTag("home-slot-$i")
+                if (mon == null) Box(row) else HomeRow(mon, hp, held, small, row.focusStart(i == 0)) { onOpen(i) }
+            }
         }
-        val stackedPicture = pictureSide(maxHeight - line * 2 - u * 13)
-        val besidePicture = pictureSide(maxHeight)
-        when {
-            mini -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                SlotIcon(mon, icon, u)
-                Spacer(Modifier.width(u * 2))
-                if (!mon.isEgg) {
-                    GbaText(tr("Lv{0}", mon.level), OptionColors.label, OptionColors.labelShadow, small)
-                    Spacer(Modifier.width(u * 3))
-                    HudHpBar(mon.hp, mon.maxHp, Modifier.weight(1f).height(u * 5))
-                } else GbaText(mon.shownName, OptionColors.label, OptionColors.labelShadow, small, modifier = Modifier.weight(1f).narrowToFit(small))
+    }
+}
+
+/** One of the six: [widestHp] keeps every row's HP bar as long as the others', [held] = someone in the party holds an item
+ * (so its place is kept in every row). */
+@Composable
+private fun HomeRow(mon: MonView, widestHp: String, held: Boolean, small: GbaTextMetrics, modifier: Modifier, /** More room at both ends, GBA pixels. */ pad: Float = 0f, onOpen: () -> Unit) {
+    val u = small.u
+    val density = LocalDensity.current
+    val pictures = LocalPokemonPictures.current != null && !mon.isEgg
+    BoxWithConstraints(modifier.homeClickable(u, onOpen).padding(horizontal = u * (HomeLayouts.ROW_PAD + pad))) {
+        val h = maxHeight / u
+        val w = maxWidth / u
+        val form = HomeLayouts.rowForm(w + 2 * HomeLayouts.ROW_PAD, h, HomeLayouts.Text(small.lineHeight / u, small.lineHeight / u))
+        // POKéMON PICTURES: the front picture as big as the row leaves room for (whole screen pixels a picture pixel, its
+        // 56-pixel box), never smaller than the icon; at the icon's size it was a speck.
+        val picture = if (!pictures) u * HomeLayouts.ICON else with(density) {
+            val k = kotlin.math.floor(minOf(maxHeight.toPx(), maxWidth.toPx() * 0.3f) / 56f).toInt()
+            if (k < 1) u * HomeLayouts.ICON else maxOf(u * HomeLayouts.ICON, (56 * k).toDp())
+        }
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            SlotIcon(mon, picture, u, marker = form == HomeLayouts.Row.SLIM)
+            Spacer(Modifier.width(u * 4))
+            if (mon.isEgg) {
+                RowName(mon, small, Modifier.weight(1f))
+                return@Row
             }
-            stacked -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    SlotIcon(mon, stackedPicture, u)
-                    Spacer(Modifier.weight(1f))
-                    if (!mon.isEgg) GbaText(tr("Lv{0}", mon.level), OptionColors.value, OptionColors.valueShadow, small)
-                }
-                GbaText(mon.shownName, OptionColors.label, OptionColors.labelShadow, small, modifier = Modifier.fillMaxWidth().narrowToFit(small))
-                if (!mon.isEgg) {
-                    HudHpBar(mon.hp, mon.maxHp, Modifier.fillMaxWidth().height(u * 5))
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                        GbaText("${mon.hp}/${mon.maxHp}", OptionColors.label, OptionColors.labelShadow, small)
+            when (form) {
+                HomeLayouts.Row.THREE -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(u * 2)) {
+                    NameLine(mon, small)
+                    HomeHpBar(mon, u * 6, Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (mon.heldItemId != 0) {
+                            HeldIcon(mon.heldItemId, u * 16)
+                            Spacer(Modifier.width(u * 2))
+                            GbaText(gameCase(itemName(mon.heldItemId)), OptionColors.muted, OptionColors.labelShadow, small, modifier = Modifier.weight(1f).narrowToFit(small, start = true))
+                            Spacer(Modifier.width(u * 4))
+                        } else Spacer(Modifier.weight(1f))
+                        HpNumbers(mon, null, small)
                     }
                 }
-            }
-            // The icon beside the name over the level and HP bar (and the HP numbers where there's room): the name has the width
-            // to itself.
-            else -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                SlotIcon(mon, besidePicture, u)
-                Spacer(Modifier.width(u * 2))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(u * 2)) {
-                    GbaText(mon.shownName, OptionColors.label, OptionColors.labelShadow, small, modifier = Modifier.fillMaxWidth().narrowToFit(small))
-                    if (!mon.isEgg) Row(verticalAlignment = Alignment.CenterVertically) {
-                        GbaText(tr("Lv{0}", mon.level), OptionColors.value, OptionColors.valueShadow, small)
-                        Spacer(Modifier.width(u * 3))
-                        HudHpBar(mon.hp, mon.maxHp, Modifier.weight(1f).height(u * 5))
+                HomeLayouts.Row.TWO -> {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(u * if (h > 2 * (small.lineHeight / u) + 4) 2 else 0)) {
+                        NameLine(mon, small)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            HomeHpBar(mon, u * 5, Modifier.weight(1f))
+                            Spacer(Modifier.width(u * 5))
+                            HpNumbers(mon, widestHp, small)
+                        }
                     }
-                    if (!mon.isEgg && numbers) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                        GbaText("${mon.hp}/${mon.maxHp}", OptionColors.label, OptionColors.labelShadow, small)
+                    if (held) {
+                        Spacer(Modifier.width(u * 4))
+                        HeldIcon(mon.heldItemId, u * 16)
                     }
+                }
+                HomeLayouts.Row.LINE -> {
+                    Box(Modifier.weight(1f)) { NameLine(mon, small) }
+                    Spacer(Modifier.width(u * 6))
+                    HomeHpBar(mon, u * 5, Modifier.weight(0.7f))
+                    Spacer(Modifier.width(u * 5))
+                    HpNumbers(mon, widestHp, small)
+                    if (held) {
+                        Spacer(Modifier.width(u * 4))
+                        HeldIcon(mon.heldItemId, u * 16)
+                    }
+                }
+                HomeLayouts.Row.SLIM -> Column(Modifier.weight(1f)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        RowName(mon, small, Modifier.weight(1f))
+                        val status = mon.hp == 0 || mon.status.isNotEmpty()
+                        RowStatus(mon, small, low = true)
+                        // The level goes first, where it and the status would squeeze the name.
+                        if (w >= (if (status) SLIM_BOTH else SLIM_LEVEL)) {
+                            Spacer(Modifier.width(u * 4))
+                            GbaText(tr("Lv{0}", mon.level), OptionColors.value, OptionColors.valueShadow, small)
+                        }
+                        // Then, beside a status, the most HP (the bar tells it), and a fainted one's 0.
+                        if (!status || w >= SLIM_LEVEL) {
+                            Spacer(Modifier.width(u * 4))
+                            HpNumbers(mon, null, small)
+                        } else if (mon.hp > 0) {
+                            Spacer(Modifier.width(u * 4))
+                            GbaText(mon.hp.toString(), OptionColors.label, OptionColors.labelShadow, small)
+                        }
+                    }
+                    HomeHpBar(mon, u * 3, Modifier.fillMaxWidth(), thin = true)
                 }
             }
         }
     }
 }
 
-/** The party icon (its status tag, a fainted one faded): its 32 x 32 frame's width kept (the sprite fills it), its height
- * free to spill past a short slot, like the game's. */
+/** A [HomeLayouts.Row.SLIM] row this wide (inside) has room for the level; and for it beside a status. */
+private const val SLIM_LEVEL = 150f
+private const val SLIM_BOTH = 180f
+
+/** The name and its gender, then the status and the level at the end. */
 @Composable
-private fun SlotIcon(mon: MonView, icon: Dp, u: Dp) {
+private fun NameLine(mon: MonView, small: GbaTextMetrics) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            RowName(mon, small, Modifier.weight(1f, fill = false))
+            GenderMark(mon.genderSymbol, small, Modifier.padding(start = small.u * 3))
+        }
+        RowStatus(mon, small)
+        Spacer(Modifier.width(small.u * 4))
+        GbaText(tr("Lv{0}", mon.level), OptionColors.value, OptionColors.valueShadow, small)
+    }
+}
+
+@Composable
+private fun RowName(mon: MonView, small: GbaTextMetrics, modifier: Modifier) {
+    GbaText(mon.shownName, OptionColors.label, OptionColors.labelShadow, small, bold = modernView, modifier = modifier.narrowToFit(small, start = true))
+}
+
+/** PSN, FNT... in its colour; nothing while it's well. */
+@Composable
+private fun RowStatus(mon: MonView, small: GbaTextMetrics, low: Boolean = false) {
+    val status = mon.partyAilment
+    if (status.isEmpty()) return
+    val tag = rememberGbaTextMetrics(0.75f)
+    Spacer(Modifier.width(small.u * 4))
+    if (modernView) ModernStatusChip(status, tag) else HudStatusChip(status, small.u, tag, low = low)
+}
+
+/** "84/137", at the end of [widest]'s width, so the bars beside them are all as long. */
+@Composable
+private fun HpNumbers(mon: MonView, widest: String?, small: GbaTextMetrics) {
+    Box(contentAlignment = Alignment.CenterEnd) {
+        if (widest != null) GbaText(widest, Color.Transparent, Color.Transparent, small)
+        GbaText("${mon.hp}/${mon.maxHp}", OptionColors.label, OptionColors.labelShadow, small)
+    }
+}
+
+@Composable
+private fun HomeHpBar(mon: MonView, height: Dp, modifier: Modifier, thin: Boolean = false) {
+    if (modernView) ModernHpBar(mon.hp, mon.maxHp, modifier.height(height))
+    else HudHpBar(mon.hp, mon.maxHp, modifier.height(height), thin)
+}
+
+/** The held item's picture; its place alone with none. */
+@Composable
+private fun HeldIcon(itemId: Int, size: Dp) {
+    Box(Modifier.size(size)) { if (itemId != 0) ItemIcon(spriteAsset("items", itemId), size) }
+}
+
+/** The party icon (a fainted one faded), its 32 x 32 frame's width kept (the sprite fills it), its height free to spill
+ * past a low row, like the game's. [marker]: the party menu's held-item mark on it, where the row has no room for the item. */
+@Composable
+private fun SlotIcon(mon: MonView, icon: Dp, u: Dp, marker: Boolean) {
     // A front picture (POKéMON PICTURES) fills its square itself: the icon's wider frame only took the HP bar's room.
     val width = if (LocalPokemonPictures.current != null && !mon.isEgg) icon else icon * 32 / 24
+    val px = with(LocalDensity.current) { u.roundToPx() }
     Box(Modifier.size(width, icon), contentAlignment = Alignment.Center) {
-        Box(Modifier.wrapContentSize(unbounded = true)) { HudMonIcon(mon, icon, u) }
+        Box(Modifier.wrapContentSize(unbounded = true)) {
+            HudMonIcon(mon, icon, u, tag = false)
+            if (marker && mon.heldItemId != 0 && !mon.isEgg) Box(Modifier.size(icon)) { HeldItemMarker(mon.heldItemId, px, 15f * px, 15f * px) }
+        }
     }
 }
 
@@ -248,7 +378,7 @@ private fun PlaceLine(name: String, small: GbaTextMetrics) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         PixelArt(MAP_PIN, mapOf('o' to OptionColors.value, 's' to OptionColors.valueShadow), Modifier.size(cell * MAP_PIN[0].length, cell * MAP_PIN.size))
         Spacer(Modifier.width(cell * 3))
-        GbaText(gameCase(name).uppercase().replace('É', 'é'), OptionColors.label, OptionColors.labelShadow, small, modifier = Modifier.weight(1f).narrowToFit(small))
+        GbaText(gameCase(name).uppercase().replace('É', 'é'), OptionColors.label, OptionColors.labelShadow, small, modifier = Modifier.weight(1f).narrowToFit(small, start = true))
     }
 }
 
@@ -258,9 +388,10 @@ private fun PlaceLine(name: String, small: GbaTextMetrics) {
 @Composable
 private fun HomeMap(snapshot: SnapshotView, mm: MiniMap, xyMap: XyMapSpot?, box: HomeLayouts.Box, small: GbaTextMetrics, modifier: Modifier, onOpen: (() -> Unit)?) {
     val u = small.u
-    val name = snapshot.location.mapSecName
+    val name = placeText(snapshot.location.mapSecName)
     OptionListWindow(small, modifier.homeClickable(u, onOpen).testTag("home-map")) {
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // (VIEW MODERN's frame is a hairline: the same room round the map as in RETRO.)
+        Column(Modifier.fillMaxSize().padding(vertical = if (modernView) u * 3 else 0.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             val nameH = if (name.isNotEmpty()) small.lineHeight / u + 2f else 0f
             val mapW = (box.w - 2 * HomeLayouts.FRAME).toInt()
             val mapH = (box.h - 2 * HomeLayouts.FRAME - nameH).toInt()
@@ -288,10 +419,11 @@ private fun HomeSmallCard(p: HomeLayouts.Placed, modifier: Modifier, onOpen: (()
     val small = rememberGbaTextMetrics(1f)
     val u = small.u
     // A LINE sits closer to its frame: one line of text in the smallest window.
-    OptionListWindow(small, modifier.homeClickable(u, onOpen).testTag("home-${p.card.id}"), margin = if (p.form == Form.LINE) -1 else 0) {
-        // VIEW MODERN's rounder corners: room at the sides, so a value at the end doesn't touch the frame.
-        Box(Modifier.fillMaxSize().padding(horizontal = if (modernView) u * 4 else 0.dp),
-            contentAlignment = if (p.form == Form.LINE) Alignment.CenterStart else Alignment.TopStart) { content() }
+    val line = p.form == Form.LINE
+    OptionListWindow(small, modifier.homeClickable(u, onOpen).testTag("home-${p.card.id}"), margin = if (line) -1 else 0) {
+        // VIEW MODERN's frame is a hairline: more room inside, so the text sits as far from it as in RETRO.
+        Box(Modifier.fillMaxSize().padding(horizontal = u * (HomeLayouts.PAD_X + if (modernView) 3f else 0f), vertical = u * if (line) 0f else HomeLayouts.PAD_Y + if (modernView) 2f else 0f),
+            contentAlignment = if (line) Alignment.CenterStart else Alignment.TopStart) { content() }
     }
 }
 
@@ -304,7 +436,7 @@ private fun CardHeading(text: String, small: GbaTextMetrics) = KeepCaps {
 @Composable
 private fun LabelValue(label: String, value: String, small: GbaTextMetrics, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        GbaText(label, OptionColors.label, OptionColors.labelShadow, small, modifier = Modifier.weight(1f).narrowToFit(small))
+        GbaText(label, OptionColors.label, OptionColors.labelShadow, small, modifier = Modifier.weight(1f).narrowToFit(small, start = true))
         GbaText(value, OptionColors.label, OptionColors.labelShadow, small)
     }
 }

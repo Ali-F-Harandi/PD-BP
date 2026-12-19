@@ -50,3 +50,12 @@ actionCursor = 0x02001870
 moveCursor = 0x02001874
 partyMenu = 0x0201D7BC
 eggSpecies = 462
+# CARD: retail's card over its own save's offsets (TrainerCard.kt's TRAINER_CARD_MODERN_EMERALD).
+trainerCard = 'TRAINER_CARD_MODERN_EMERALD'
+# HERE / NEXT BOSS / the HUD's WILD: its own tables (GuideRom.kt's GUIDE_TABLES_MODERN_EMERALD).
+guideTables = 'GUIDE_TABLES_MODERN_EMERALD'
+# DEX: its own tables, its stats and level-up moves by the save's NEW STATS / MODERN MOVES (Pokedex.kt, ModernEmerald.dexFor).
+pokedex = 'POKEDEX_MODERN_EMERALD'
+# USE / GIVE / TAKE, PC anywhere and FLY (FieldItems.kt's FIELD_ITEMS_MODERN_EMERALD): its build's functions found in the
+# release, checked headless.
+fieldItems = 'FIELD_ITEMS_MODERN_EMERALD'

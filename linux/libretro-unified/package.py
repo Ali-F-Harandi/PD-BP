@@ -12,6 +12,10 @@ with tempfile.TemporaryDirectory() as temp:
  stage=Path(temp);pak=stage/a.output.stem if a.cores_only else stage/'Emus/tg5040/PDAI.pak';pak.mkdir(parents=True)
  for source,name in [(a.gbc_core,'pokedaisy_gbc_libretro.so'),(a.gba_core,'pokedaisy_gba_libretro.so'),(a.ds_core,'pokedaisy_ds_libretro.so')]:
   subprocess.run([a.strip,'--strip-unneeded','-o',str(pak/name),str(source.resolve())],check=True)
+ if a.cores_only:
+  # For RetroArch's info folder: its GET_STATUS command crashes on a core with no systemid there.
+  (pak/'info').mkdir()
+  for f in sorted((root/'libretro/info').glob('*.info')):shutil.copyfile(f,pak/'info'/f.name)
  if not a.cores_only:
   shutil.copyfile(here/'launch.sh',pak/'launch.sh');(pak/'launch.sh').chmod(0o755)
   shutil.copyfile(here/'default.cfg',pak/'default.cfg')

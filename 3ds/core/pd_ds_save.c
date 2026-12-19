@@ -23,6 +23,7 @@ static int party_size(const struct pd_ds_save* s) { return s->l.gen5 ? 220 : 236
 
 static uint16_t u16(const uint8_t* b) { return (uint16_t) (b[0] | b[1] << 8); }
 static uint8_t* pc_data(const struct pd_ds_save* s);
+static int box_off(const struct pd_ds_save* s, int box, int slot);
 static uint32_t u32(const uint8_t* b) { return (uint32_t) b[0] | (uint32_t) b[1] << 8 | (uint32_t) b[2] << 16 | (uint32_t) b[3] << 24; }
 static void put16(uint8_t* b, int o, unsigned v) { b[o] = (uint8_t) v; b[o + 1] = (uint8_t) (v >> 8); }
 static void put32(uint8_t* b, int o, uint32_t v) { b[o] = (uint8_t) v; b[o + 1] = (uint8_t) (v >> 8); b[o + 2] = (uint8_t) (v >> 16); b[o + 3] = (uint8_t) (v >> 24); }
@@ -586,6 +587,174 @@ static void register_gen4(struct pd_ds_save* s, const struct pd_ds_mon* m) {
     dex_set(g, seenOff, n, true);
 }
 
+void pd_ds_dex_has(const struct pd_ds_save* s, int species, bool* seen, bool* caught) {
+    const uint8_t* g = s->general;
+    const int dex = s->l.dex, i = species - 1;
+    *seen = *caught = false;
+    if (species < 1 || species > (s->l.gen5 ? 649 : 493)) return;
+    if (s->l.gen5) {
+        *caught = dex_bit(g, dex + 0x08, i);
+        for (int r = 0; r < 4; r++) *seen |= dex_bit(g, dex + 0x5C + r * 0x54, i);
+    } else {
+        *caught = dex_bit(g, dex + 0x04, i);
+        *seen = dex_bit(g, dex + 0x44, i);
+    }
+    *seen |= *caught;
+}
+
+void pd_ds_dex_counts(const struct pd_ds_save* s, int* seen, int* caught, int* total) {
+    const uint8_t* g = s->general;
+    const int dex = s->l.dex, n = s->l.gen5 ? 649 : 493;
+    *seen = *caught = 0;
+    *total = n;
+    for (int i = 0; i < n; i++) {
+        bool c, sn;
+        if (s->l.gen5) {
+            c = dex_bit(g, dex + 0x08, i);
+            sn = false;
+            for (int r = 0; r < 4; r++) sn |= dex_bit(g, dex + 0x5C + r * 0x54, i);
+        } else {
+            c = dex_bit(g, dex + 0x04, i);
+            sn = dex_bit(g, dex + 0x44, i);
+        }
+        *seen += sn || c;
+        *caught += c;
+    }
+}
+
+int pd_ds_register_owned(struct pd_ds_save* s) {
+    int n = 0;
+    struct pd_ds_mon m;
+    for (int i = 0; i < pd_ds_party_count(s); i++)
+        if (pd_ds_party_mon(s, i, &m) && !m.egg && !m.badEgg) {
+            pd_ds_register_caught(s, s->general + s->l.partyMons + i * party_size(s));
+            n++;
+        }
+    for (int b = 0; b < s->l.boxes; b++)
+        for (int k = 0; k < 30; k++)
+            if (pd_ds_box_mon(s, b, k, &m) && !m.egg && !m.badEgg) {
+                pd_ds_register_caught(s, pc_data(s) + box_off(s, b, k));
+                n++;
+            }
+    return n;
+}
+
+// Pokedex_TryAppendSeenForm for a species not seen before (form 0 / [state] into an empty form byte).
+static void dex4_first_form(uint8_t* g, int o, int state, bool three) {
+    if (three) g[o] = (uint8_t) ((g[o] & ~3) | state);
+    else g[o] = (uint8_t) ((g[o] & ~3) | state | state << 1);
+}
+
+static void dex4_deoxys(uint8_t* g, int caughtOff, int seenOff, int form) {
+    // Four nibbles: the caught and seen arrays' last word, bits 24-31 each; 15 = none yet.
+    int at = -1;
+    for (int i = 0; i < 4; i++) {
+        int o = (i < 2 ? caughtOff : seenOff) + 60, sh = 24 + 4 * (i % 2);
+        int v = (int) ((u32(g + o) >> sh) & 15);
+        if (v == form) return;
+        if (v == 15 && at < 0) at = i;
+    }
+    if (at < 0) return;
+    int o = (at < 2 ? caughtOff : seenOff) + 60, sh = 24 + 4 * (at % 2);
+    put32(g, o, (u32(g + o) & ~(15u << sh)) | ((uint32_t) (form & 15) << sh));
+}
+
+static int lang_shift4(int language) {
+    static const int ORDER[6] = {1, 2, 3, 5, 4, 7};
+    for (int i = 0; i < 6; i++) if (ORDER[i] == language) return i;
+    return -1;
+}
+
+static void mark_all_gen4(struct pd_ds_save* s, bool caught, const uint8_t ratio[650], const uint8_t* regional) {
+    // Gen4Layout's Pokédex offsets: languages, Unown's caught letters, Pichu, Rotom, Shaymin, Giratina (-1: none).
+    int languages, unownCaught = -1, pichu = -1, rotom = -1, shaymin = -1, giratina = -1;
+    bool meister = false;
+    switch (s->l.kind) {
+        case PD_DS_HGSS: languages = 0x144; unownCaught = 0x128; pichu = 0x33E; rotom = 0x338; shaymin = 0x33C; giratina = 0x33D; break;
+        case PD_DS_PLATINUM: languages = 0x128; rotom = 0x31C; shaymin = 0x320; giratina = 0x321; break;
+        case PD_DS_DP: languages = 0x129; meister = true; break;
+        default: return;
+    }
+    uint8_t* g = s->general;
+    const int dex = s->l.dex, caughtOff = dex + 0x04, seenOff = dex + 0x44, g0 = dex + 0x84, g1 = dex + 0xC4, forms = dex + 0x108;
+    const bool national = pd_ds_national_dex(s) || !regional;
+    const int shift = lang_shift4(pd_ds_trainer_language(s));
+    for (int sp = 1; sp <= 493; sp++) {
+        if (!national && !regional[sp]) continue;
+        const int n = sp - 1;
+        if (!dex_bit(g, seenOff, n)) {
+            const int female = ratio[sp] == 254; // genderless is recorded as male too
+            dex_set(g, g0, n, female);
+            dex_set(g, g1, n, female);
+            switch (sp) {
+                case 201: dex4_append_unown(g, dex + 0x10C, 0); break;
+                case 412: dex4_first_form(g, forms + 2, 0, true); break;  // Burmy
+                case 413: dex4_first_form(g, forms + 3, 0, true); break;  // Wormadam
+                case 422: dex4_first_form(g, forms, 0, false); break;     // Shellos
+                case 423: dex4_first_form(g, forms + 1, 0, false); break; // Gastrodon
+                case 492: if (shaymin >= 0) dex4_first_form(g, dex + shaymin, 0, false); break;
+                case 487: if (giratina >= 0) dex4_first_form(g, dex + giratina, 0, false); break;
+                case 172: if (pichu >= 0) dex4_first_form(g, dex + pichu, female, true); break;
+                case 386: dex4_deoxys(g, caughtOff, seenOff, 0); break;
+                case 479: if (rotom >= 0) put32(g, dex + rotom, u32(g + dex + rotom) & ~7u); break; // the first of six 3-bit slots
+                default: break;
+            }
+            dex_set(g, seenOff, n, true);
+        }
+        if (caught && !dex_bit(g, caughtOff, n)) {
+            if (sp == 201 && unownCaught >= 0) dex4_append_unown(g, dex + unownCaught, 0);
+            int lang = -1;
+            if (!meister) lang = languages + sp;
+            else for (int i = 0; i < 14; i++) if (MEISTER_SPECIES[i] == sp) { lang = languages + i; break; }
+            if (shift >= 0 && lang >= 0) g[dex + lang] |= (uint8_t) (1 << shift);
+            dex_set(g, caughtOff, n, true);
+        }
+    }
+}
+
+static bool gen5_form_index(enum pd_ds_kind kind, int sp, int* base, int* count);
+
+static void mark_all_gen5(struct pd_ds_save* s, bool caught, const uint8_t ratio[650], const uint8_t* regional) {
+    const bool b2 = s->l.kind == PD_DS_B2W2;
+    const int formLen = b2 ? 11 : 9, languages = b2 ? 0x328 : 0x320, spinda = b2 ? 0x4D8 : 0x4D0;
+    uint8_t* w = s->general;
+    const int dex = s->l.dex, forms = dex + 0x2FC;
+    const bool national = pd_ds_national_dex(s) || !regional;
+    static const int8_t LANG_BIT[9] = {-1, 0, 1, 2, 3, 4, -1, 5, 6};
+    const int language = pd_ds_trainer_language(s);
+    for (int sp = 1; sp <= 649; sp++) {
+        if (!national && !regional[sp]) continue;
+        const int n = sp - 1, region = ratio[sp] == 254 ? 1 : 0;
+        bool seen = false, shown = false;
+        for (int r = 0; r < 4; r++) {
+            seen |= dex_bit(w, dex + 0x5C + r * 0x54, n);
+            shown |= dex_bit(w, dex + 0x1AC + r * 0x54, n);
+        }
+        if (!seen) {
+            if (sp == DEX_SPINDA) put32(w, dex + spinda, 0);
+            dex_set(w, dex + 0x5C + region * 0x54, n, true);
+            if (!shown) dex_set(w, dex + 0x1AC + region * 0x54, n, true);
+            int base, count;
+            if (gen5_form_index(s->l.kind, sp, &base, &count)) {
+                dex_set(w, forms, base, true);
+                bool any = false;
+                for (int i = 0; i < count; i++) any |= dex_bit(w, forms + 2 * formLen, base + i) || dex_bit(w, forms + 3 * formLen, base + i);
+                if (!any) dex_set(w, forms + 2 * formLen, base, true);
+            }
+        }
+        if (caught && !dex_bit(w, dex + 0x08, n)) {
+            if (sp <= 493 && language >= 0 && language < 9 && LANG_BIT[language] >= 0) dex_set(w, dex + languages, n * 7 + LANG_BIT[language], true);
+            dex_set(w, dex + 0x08, n, true);
+        }
+    }
+}
+
+void pd_ds_mark_all_dex(struct pd_ds_save* s, bool caught, const uint8_t ratio[650], const uint8_t* regional) {
+    if (s->l.gen5) mark_all_gen5(s, caught, ratio, regional);
+    else mark_all_gen4(s, caught, ratio, regional);
+    s->dirty = true;
+}
+
 // The species' first bit in Gen 5's form areas and how many forms it has.
 static bool gen5_form_index(enum pd_ds_kind kind, int sp, int* base, int* count) {
     static const int16_t T[][3] = {
@@ -858,6 +1027,187 @@ const char* pd_ds_live_move(struct pd_ds_save* s, int fromBox, int fromSlot, int
     return NULL;
 }
 
+// --- A Pokémon's page ---
+
+static uint8_t* record_at(struct pd_ds_save* s, int box, int slot) {
+    if (box < 0) return slot >= 0 && slot < pd_ds_party_count(s) ? s->general + s->l.partyMons + slot * party_size(s) : NULL;
+    return box < s->l.boxes && slot >= 0 && slot < 30 ? pc_data(s) + box_off(s, box, slot) : NULL;
+}
+
+static const char* page_mon(struct pd_ds_save* s, int box, int slot, struct pd_ds_mon* m) {
+    bool ok = box < 0 ? pd_ds_party_mon(s, slot, m) : pd_ds_box_mon(s, box, slot, m);
+    if (!ok || m->empty) return "There's no POKéMON there";
+    if (m->badEgg || !m->checksumOk || m->egg) return "Eggs and Bad Eggs aren't edited";
+    return NULL;
+}
+
+// The changed [logical] blocks back into the record (Gen4Save.put): a party Pokémon's level and stats again.
+static const char* page_write_as(struct pd_ds_save* s, int box, int slot, const uint8_t logical[128], uint32_t pid,
+                                 const struct pd_ds_species_data* data) {
+    uint8_t* raw = record_at(s, box, slot);
+    if (!raw) return "no such slot";
+    if (box < 0 && (!data || data->growth < 0 || data->growth > 5)) return "Its stats can't be worked out here";
+    uint8_t record[DS_RECORD];
+    encode_record(pid, u16(raw + 4), logical, record);
+    if (box >= 0) return pd_ds_put_record(s, box, slot, record);
+    const int ext = party_size(s) - DS_RECORD;
+    uint8_t tail[DS_PARTY_MAX - DS_RECORD];
+    memcpy(tail, raw + DS_RECORD, ext);
+    crypt(tail, ext, u32(raw));
+    struct pd_ds_mon m;
+    read_record(record, true, tail, s->l.gen5, &m);
+    int level = pd_ds_level_for(data->growth, m.exp), stats[6];
+    if (level < 1) level = 1;
+    pd_ds_calc_stats(&m, data->base, level, stats);
+    const int oldMax = u16(tail + 8), hp = u16(tail + 6);
+    int newHp = hp == 0 ? 0 : hp + stats[0] - oldMax;
+    if (hp != 0 && newHp < 1) newHp = 1;
+    if (newHp > stats[0]) newHp = stats[0];
+    tail[4] = (uint8_t) level;
+    put16(tail, 6, (unsigned) newHp);
+    put16(tail, 8, (unsigned) stats[0]);
+    for (int i = 1; i < 6; i++) put16(tail, 10 + (i - 1) * 2, (unsigned) stats[i]);
+    crypt(tail, ext, pid); // the party fields are encrypted with the personality
+    memcpy(raw, record, DS_RECORD);
+    memcpy(raw + DS_RECORD, tail, ext);
+    s->dirty = true;
+    return NULL;
+}
+
+static const char* page_write(struct pd_ds_save* s, int box, int slot, const uint8_t logical[128], const struct pd_ds_species_data* data) {
+    const uint8_t* raw = record_at(s, box, slot);
+    return raw ? page_write_as(s, box, slot, logical, u32(raw), data) : "no such slot";
+}
+
+static uint32_t natureRng = 0x2545F491u;
+static uint32_t nature_rng(void) {
+    natureRng ^= natureRng << 13;
+    natureRng ^= natureRng >> 17;
+    natureRng ^= natureRng << 5;
+    return natureRng;
+}
+
+// Gen 4's gender from the personality's low byte (Gen3Personality's rule), 2 = none.
+static int gender4(uint32_t p, int ratio) {
+    if (ratio == 255) return 2;
+    if (ratio == 254) return 1;
+    if (ratio == 0) return 0;
+    return (int) (p & 0xFF) < ratio ? 1 : 0;
+}
+
+static uint32_t unown_of(uint32_t p) { return ((p & 3) | (p >> 6 & 0xC) | (p >> 12 & 0x30) | (p >> 18 & 0xC0)) % 28; }
+
+const char* pd_ds_reroll(struct pd_ds_save* s, int box, int slot, int nature, int shiny, int gender, int abilityNum, int genderRatio,
+                         const int abilities[2], const struct pd_ds_species_data* data) {
+    struct pd_ds_mon m;
+    const char* why = page_mon(s, box, slot, &m);
+    if (why) return why;
+    if (nature > 24) return "A nature is one of 25";
+    const bool gen5 = s->l.gen5;
+    uint8_t logical[128];
+    memcpy(logical, m.logical, 128);
+    const bool hidden = gen5 && (logical[32 + 0x18] & 1);
+    const bool two = abilities && abilities[1] && abilities[1] != abilities[0] && !hidden &&
+                     (m.ability == abilities[0] || m.ability == abilities[1]);
+    if (abilityNum > 1 || (abilityNum == 1 && !two && !(abilities && abilities[1] == m.ability))) return "No Pokémon like that can exist";
+    if (gen5) {
+        if (nature >= 0) logical[32 + 0x19] = (uint8_t) nature; // its own byte (it can differ from the personality's)
+        if (shiny < 0 && gender < 0 && abilityNum < 0) return page_write(s, box, slot, logical, data);
+    }
+    // Another personality with what was asked for, keeping the rest (Gen3Personality.find / Gen5Save.findPersonality):
+    // the nature (Gen 4), shininess, gender by the cart's ratio, the ability's slot, Wurmple's evolution, Unown's letter,
+    // and in Gen 5 the parity its shine check keeps.
+    if (genderRatio < 0 || genderRatio > 255) return "Its gender can't be worked out here";
+    const uint32_t p0 = m.pid, ot = m.otId, ids = ((ot >> 16) ^ (ot & 0xFFFF)) & 0xFFFF;
+    const int wantNature = gen5 ? -1 : nature >= 0 ? nature : (int) (p0 % 25);
+    const bool wantShiny = shiny >= 0 ? shiny != 0 : pd_save_is_shiny(p0, ot);
+    const int wantGender = gender >= 0 ? gender : gender4(p0, genderRatio);
+    if (wantGender != gender4(p0, genderRatio) && (genderRatio == 0 || genderRatio >= 254)) return "No Pokémon like that can exist";
+    const int bitAt = gen5 ? 16 : 0;
+    const uint32_t wantBit = abilityNum >= 0 ? (uint32_t) abilityNum : (p0 >> bitAt) & 1;
+#define PARITY(p) ((((p) >> 31) ^ (p) ^ ot ^ (ot >> 16)) & 1)
+    natureRng ^= p0 ^ (uint32_t) (box * 31 + slot);
+    if (!natureRng) natureRng = 1;
+    for (long tries = 0; tries < 4000000; tries++) {
+        uint32_t low = nature_rng() & 0xFFFF;
+        uint32_t high = wantShiny ? (ids ^ low ^ (nature_rng() & 7)) & 0xFFFF : nature_rng() & 0xFFFF;
+        uint32_t p = high << 16 | low;
+        if (wantNature >= 0 && (int) (p % 25) != wantNature) continue;
+        if (pd_save_is_shiny(p, ot) != wantShiny || gender4(p, genderRatio) != wantGender) continue;
+        if ((two || !abilities) && ((p >> bitAt) & 1) != wantBit) continue; // unknown abilities: the slot kept
+        if (gen5 && PARITY(p) != PARITY(p0)) continue;
+        if (m.species >= 265 && m.species <= 269 && ((p >> 16) % 10 < 5) != ((p0 >> 16) % 10 < 5)) continue; // Wurmple's line
+        if (m.species == 201 && unown_of(p) != unown_of(p0)) continue;                                      // Unown
+        // The record's gender bits (block B +0x18: 1 female, 2 genderless) and the ability the slot names.
+        uint8_t* g = logical + 32 + 0x18;
+        int ng = genderRatio == 255 ? 2 : gender4(p, genderRatio);
+        *g = (uint8_t) ((*g & ~0x06) | (ng << 1));
+        if (two) logical[0x0D] = (uint8_t) abilities[(p >> bitAt) & 1];
+        return page_write_as(s, box, slot, logical, p, data);
+    }
+#undef PARITY
+    return "No Pokémon like that can exist";
+}
+
+const char* pd_ds_set_nature(struct pd_ds_save* s, int box, int slot, int nature, int genderRatio, const struct pd_ds_species_data* data) {
+    if (nature < 0 || nature > 24) return "A nature is one of 25";
+    return pd_ds_reroll(s, box, slot, nature, -1, -1, -1, genderRatio, NULL, data);
+}
+
+const char* pd_ds_set_level(struct pd_ds_save* s, int box, int slot, int level, const struct pd_ds_species_data* data) {
+    struct pd_ds_mon m;
+    const char* why = page_mon(s, box, slot, &m);
+    if (why) return why;
+    if (!data || data->growth < 0 || data->growth > 5) return "Its growth rate can't be read here";
+    if (level < 1 || level > 100) return "A level is 1 to 100";
+    uint8_t logical[128];
+    memcpy(logical, m.logical, 128);
+    put32(logical, 8, pd_experience_tables[data->growth][level]);
+    return page_write(s, box, slot, logical, data);
+}
+
+const char* pd_ds_set_friendship(struct pd_ds_save* s, int box, int slot, int value, const struct pd_ds_species_data* data) {
+    struct pd_ds_mon m;
+    const char* why = page_mon(s, box, slot, &m);
+    if (why) return why;
+    if (value < 0 || value > 255) return "Friendship is 0 to 255";
+    uint8_t logical[128];
+    memcpy(logical, m.logical, 128);
+    logical[0x0C] = (uint8_t) value;
+    return page_write(s, box, slot, logical, data);
+}
+
+const char* pd_ds_set_ivs(struct pd_ds_save* s, int box, int slot, const int ivs[6], const struct pd_ds_species_data* data) {
+    struct pd_ds_mon m;
+    const char* why = page_mon(s, box, slot, &m);
+    if (why) return why;
+    uint32_t w = u32(m.logical + 32 + 0x10) & 0xC0000000u; // the egg and nickname bits stay
+    for (int i = 0; i < 6; i++) {
+        if (ivs[i] < 0 || ivs[i] > 31) return "An IV is 0 to 31";
+        w |= (uint32_t) ivs[i] << (5 * i);
+    }
+    uint8_t logical[128];
+    memcpy(logical, m.logical, 128);
+    put32(logical, 32 + 0x10, w);
+    return page_write(s, box, slot, logical, data);
+}
+
+const char* pd_ds_set_evs(struct pd_ds_save* s, int box, int slot, const int evs[6], const struct pd_ds_species_data* data) {
+    struct pd_ds_mon m;
+    const char* why = page_mon(s, box, slot, &m);
+    if (why) return why;
+    int total = 0;
+    for (int i = 0; i < 6; i++) {
+        if (evs[i] < 0 || evs[i] > 255) return "An EV is 0 to 255";
+        total += evs[i];
+    }
+    if (total > 510) return "EVs are 510 in all";
+    uint8_t logical[128];
+    memcpy(logical, m.logical, 128);
+    for (int i = 0; i < 6; i++) logical[0x10 + i] = (uint8_t) evs[i];
+    return page_write(s, box, slot, logical, data);
+}
+
 const char* pd_ds_live_withdraw(struct pd_ds_save* s, int box, int slot, const struct pd_ds_species_data* data) {
     const int count = pd_ds_party_count(s);
     if (count >= 6) return "the party is full";
@@ -875,6 +1225,356 @@ const char* pd_ds_live_withdraw(struct pd_ds_save* s, int box, int slot, const s
     why = pd_ds_take_out(s, box, slot);
     if (why) return why;
     put32(s->general + s->l.party, 4, (uint32_t) (count + 1));
+    s->dirty = true;
+    return NULL;
+}
+
+int pd_ds_trainer_id(const struct pd_ds_save* s) {
+    return u16(s->general + s->l.trainer + (s->l.gen5 ? 0x14 : 0x10));
+}
+
+void pd_ds_box_name(const struct pd_ds_save* s, int box, char* out, size_t len) {
+    if (len) out[0] = 0;
+    if (box >= 0 && box < s->l.boxes) {
+        if (s->l.gen5) decode_name5(s->general + 4 + 0x28 * box, 0, 10, out, len);
+        else if (s->pc) decode_name4(s->pc + s->l.boxNames + 0x28 * box, 0, 16, out, len);
+    }
+    if (len && !out[0]) snprintf(out, len, "BOX %d", box + 1);
+}
+
+static int money_at(const struct pd_ds_save* s) { return s->l.gen5 ? s->l.money : s->l.trainer + 0x14; }
+
+long pd_ds_money(const struct pd_ds_save* s) {
+    return (long) u32(s->general + money_at(s));
+}
+
+const char* pd_ds_set_money(struct pd_ds_save* s, long money) {
+    if (money < 0 || money > PD_DS_MAX_MONEY) return "The game holds up to 999,999.";
+    if (pd_ds_money(s) == money) return NULL;
+    put32(s->general, money_at(s), (uint32_t) money);
+    s->dirty = true;
+    return NULL;
+}
+
+const char* pd_ds_party_swap(struct pd_ds_save* s, int a, int b) {
+    const int count = pd_ds_party_count(s);
+    if (a < 0 || a >= count || b < 0 || b >= count) return "no such party slot";
+    if (a == b) return NULL;
+    const int size = party_size(s);
+    uint8_t* party = s->general + s->l.partyMons;
+    uint8_t t[DS_PARTY_MAX];
+    memcpy(t, party + a * size, size);
+    memcpy(party + a * size, party + b * size, size);
+    memcpy(party + b * size, t, size);
+    s->dirty = true;
+    return NULL;
+}
+
+const char* pd_ds_party_release(struct pd_ds_save* s, int slot) {
+    const int count = pd_ds_party_count(s);
+    struct pd_ds_mon m;
+    if (slot < 0 || slot >= count || !pd_ds_party_mon(s, slot, &m) || m.empty) return "no such party slot";
+    if (mail_item(m.heldItem)) return "Take the Mail off first.";
+    if (!others_fight(s, slot)) return "That's your last POKéMON that can fight.";
+    const int size = party_size(s);
+    uint8_t* party = s->general + s->l.partyMons;
+    if (slot < count - 1) memmove(party + slot * size, party + (slot + 1) * size, (size_t) (count - 1 - slot) * size);
+    memset(party + (count - 1) * size, 0, size);
+    put32(s->general + s->l.party, 4, (uint32_t) (count - 1));
+    s->dirty = true;
+    return NULL;
+}
+
+const char* pd_ds_box_release(struct pd_ds_save* s, int box, int slot) {
+    struct pd_ds_mon m;
+    if (box < 0 || box >= s->l.boxes || slot < 0 || slot >= 30 || !pd_ds_box_mon(s, box, slot, &m) || m.empty)
+        return "There's no POKéMON there";
+    if (mail_item(m.heldItem)) return "Take the Mail off first.";
+    return pd_ds_take_out(s, box, slot);
+}
+
+const char* pd_ds_deposit_at(struct pd_ds_save* s, int partySlot, int box, int slot) {
+    if (box < 0 || box >= s->l.boxes || slot < 0 || slot >= 30) return "no such box slot";
+    if (!pd_ds_slot_empty(s, box, slot)) return "That place isn't free.";
+    int first = -1;
+    for (int i = 0; i < 30 && first < 0; i++) if (pd_ds_slot_empty(s, box, i)) first = i;
+    const char* why = pd_ds_live_deposit(s, partySlot, box);
+    if (why || first == slot) return why;
+    return pd_ds_live_move(s, box, first, box, slot);
+}
+
+// UTF-8 to code points; -1 = not UTF-8.
+static int utf8_points(const char* t, unsigned* out, int max) {
+    int n = 0;
+    const unsigned char* p = (const unsigned char*) t;
+    while (*p) {
+        unsigned u;
+        int extra;
+        if (*p < 0x80) u = *p, extra = 0;
+        else if ((*p & 0xE0) == 0xC0) u = *p & 0x1F, extra = 1;
+        else if ((*p & 0xF0) == 0xE0) u = *p & 0x0F, extra = 2;
+        else return -1;
+        p++;
+        for (int i = 0; i < extra; i++, p++) {
+            if ((*p & 0xC0) != 0x80) return -1;
+            u = u << 6 | (*p & 0x3F);
+        }
+        if (n >= max) return max + 1;
+        out[n++] = u;
+    }
+    return n;
+}
+
+// The Gen 4 code for a UTF-16 unit (Gen4Text.encode's charmap, read backwards); 0 when there's none.
+static unsigned gen4_code(unsigned u) {
+    for (int i = 0; i < pd_ds_gen4_chars_count; i++)
+        if (pd_ds_gen4_chars[i][1] == u && pd_ds_gen4_chars[i][0] != 0xFFFF) return pd_ds_gen4_chars[i][0];
+    return 0;
+}
+
+const char* pd_ds_rename_box(struct pd_ds_save* s, int box, const char* utf8) {
+    if (box < 0 || box >= s->l.boxes) return "No such box";
+    unsigned points[16];
+    int n = utf8_points(utf8, points, 8), blank = 1;
+    if (n < 1 || n > 8) return "A box's name is 1 to 8 characters.";
+    for (int i = 0; i < n; i++)
+        if (!is_space(points[i])) blank = 0;
+    if (blank) return "A box's name is 1 to 8 characters.";
+    uint16_t codes[8];
+    for (int i = 0; i < n; i++) {
+        unsigned c = gen4_code(points[i]);
+        if (!c) return "The games can't write that name.";
+        codes[i] = (uint16_t) (s->l.gen5 ? (points[i] == 0x2642 ? 0x246D : points[i] == 0x2640 ? 0x246E : points[i]) : c);
+    }
+    uint8_t* b = s->l.gen5 ? s->general + 4 + 0x28 * box : s->pc ? s->pc + s->l.boxNames + 0x28 * box : NULL;
+    if (!b) return "No such box";
+    memset(b, 0, 0x28);
+    for (int i = 0; i < n; i++) put16(b, i * 2, codes[i]);
+    put16(b, n * 2, 0xFFFF);
+    mark_box(s, box);
+    s->dirty = true;
+    return NULL;
+}
+
+struct ds_sort_entry { uint8_t raw[DS_RECORD]; bool empty, egg, bad; int dex, level; char name[24]; };
+static int dsSortBy;
+
+static int ds_sort_cmp(const void* pa, const void* pb) {
+    const struct ds_sort_entry *a = pa, *b = pb;
+    if (a->empty != b->empty) return a->empty - b->empty;
+    if (a->empty) return 0;
+    if (a->bad != b->bad) return a->bad - b->bad;
+    if (a->bad) return 0;
+    if (a->egg != b->egg) return a->egg - b->egg;
+    if (dsSortBy == 2) {
+        int c = strcmp(a->name, b->name);
+        if (c) return c;
+    }
+    if (dsSortBy == 1 && a->level != b->level) return b->level - a->level;
+    if (a->dex != b->dex) return a->dex - b->dex;
+    return b->level - a->level;
+}
+
+void pd_ds_sort_box(struct pd_ds_save* s, int box, int by) {
+    if (box < 0 || box >= s->l.boxes) return;
+    static struct ds_sort_entry e[30];
+    for (int i = 0; i < 30; i++) {
+        struct pd_ds_mon m;
+        memcpy(e[i].raw, pc_data(s) + box_off(s, box, i), DS_RECORD);
+        e[i].empty = !pd_ds_box_mon(s, box, i, &m) || m.empty;
+        e[i].bad = !e[i].empty && m.badEgg;
+        e[i].egg = !e[i].empty && m.egg;
+        e[i].dex = e[i].empty ? 0 : m.species;
+        e[i].level = e[i].empty ? 0 : m.level;
+        snprintf(e[i].name, sizeof e[i].name, "%s", e[i].empty ? "" : m.nickname);
+    }
+    dsSortBy = by;
+    // A stable sort: qsort isn't, so the slot breaks ties.
+    for (int i = 1; i < 30; i++) {
+        struct ds_sort_entry x = e[i];
+        int j = i - 1;
+        while (j >= 0 && ds_sort_cmp(&e[j], &x) > 0) {
+            e[j + 1] = e[j];
+            j--;
+        }
+        e[j + 1] = x;
+    }
+    bool moved = false;
+    for (int i = 0; i < 30; i++) {
+        uint8_t* at = pc_data(s) + box_off(s, box, i);
+        if (memcmp(at, e[i].raw, DS_RECORD)) {
+            memcpy(at, e[i].raw, DS_RECORD);
+            moved = true;
+        }
+    }
+    if (moved) {
+        mark_box(s, box);
+        s->dirty = true;
+    }
+}
+
+// Where a pocket's slots are in the general block (u16 item, u16 count each).
+struct bag_pocket { int kind, off, slots; };
+
+static int bag_list(const struct pd_ds_save* s, struct bag_pocket out[8]) {
+    if (s->l.gen5) {
+        static const struct bag_pocket G5[5] = {
+            { PD_DSB_ITEMS, 0x18400, 310 }, { PD_DSB_MEDICINE, 0x18400 + 0x7D8, 48 }, { PD_DSB_TMHM, 0x18400 + 0x624, 109 },
+            { PD_DSB_BERRIES, 0x18400 + 0x898, 64 }, { PD_DSB_KEY, 0x18400 + 0x4D8, 83 },
+        };
+        memcpy(out, G5, sizeof G5);
+        return 5;
+    }
+    // struct Bag's order: items, key items, TMs / HMs, mail, medicine, berries, balls, battle items.
+    static const int KINDS[8] = { PD_DSB_ITEMS, PD_DSB_KEY, PD_DSB_TMHM, PD_DSB_MAIL, PD_DSB_MEDICINE, PD_DSB_BERRIES, PD_DSB_BALLS, PD_DSB_BATTLE };
+    static const int HGSS[8] = { 165, 50, 101, 12, 40, 64, 24, 30 }, SINNOH[8] = { 165, 50, 100, 12, 40, 64, 15, 30 };
+    const int* sizes = s->l.kind == PD_DS_HGSS ? HGSS : SINNOH;
+    int off = s->l.kind == PD_DS_HGSS ? 0x644 : s->l.kind == PD_DS_PLATINUM ? 0x630 : 0x624;
+    struct bag_pocket byStruct[8];
+    for (int p = 0; p < 8; p++) {
+        byStruct[p] = (struct bag_pocket){ KINDS[p], off, sizes[p] };
+        off += sizes[p] * 4;
+    }
+    // The bag screen's order.
+    static const int SCREEN[8] = { PD_DSB_ITEMS, PD_DSB_MEDICINE, PD_DSB_BALLS, PD_DSB_TMHM, PD_DSB_BERRIES, PD_DSB_MAIL, PD_DSB_BATTLE, PD_DSB_KEY };
+    for (int i = 0; i < 8; i++)
+        for (int p = 0; p < 8; p++)
+            if (byStruct[p].kind == SCREEN[i]) out[i] = byStruct[p];
+    return 8;
+}
+
+static const struct bag_pocket* bag_find(const struct pd_ds_save* s, int kind, struct bag_pocket all[8]) {
+    int n = bag_list(s, all);
+    for (int i = 0; i < n; i++)
+        if (all[i].kind == kind) return &all[i];
+    return NULL;
+}
+
+int pd_ds_bag_pockets(const struct pd_ds_save* s, int kinds[8]) {
+    struct bag_pocket all[8];
+    int n = bag_list(s, all);
+    for (int i = 0; i < n; i++) kinds[i] = all[i].kind;
+    return n;
+}
+
+int pd_ds_bag_stacks(const struct pd_ds_save* s, int kind, int* items, int* counts, int max) {
+    struct bag_pocket all[8];
+    const struct bag_pocket* p = bag_find(s, kind, all);
+    int n = 0;
+    for (int i = 0; p && i < p->slots && n < max; i++) {
+        const uint8_t* slot = s->general + p->off + i * 4;
+        if (!u16(slot) || !u16(slot + 2)) continue;
+        items[n] = u16(slot);
+        counts[n++] = u16(slot + 2);
+    }
+    return n;
+}
+
+static bool ds_hm(const struct pd_ds_save* s, int item) { return item >= 420 && item <= (s->l.gen5 ? 425 : 427); }
+
+int pd_ds_bag_most(const struct pd_ds_save* s, int kind, int item) {
+    if (kind == PD_DSB_KEY || ds_hm(s, item)) return 0;
+    if (kind == PD_DSB_TMHM) return s->l.gen5 ? 0 : 99;
+    return 999;
+}
+
+const char* pd_ds_bag_set(struct pd_ds_save* s, int kind, int index, int count) {
+    struct bag_pocket all[8];
+    const struct bag_pocket* p = bag_find(s, kind, all);
+    if (!p) return "no such pocket";
+    int at = -1, seen = 0;
+    for (int i = 0; i < p->slots && at < 0; i++) {
+        const uint8_t* slot = s->general + p->off + i * 4;
+        if (u16(slot) && u16(slot + 2) && seen++ == index) at = i;
+    }
+    if (at < 0) return "no such stack";
+    uint8_t* slot = s->general + p->off + at * 4;
+    int item = u16(slot), most = pd_ds_bag_most(s, kind, item);
+    if (!most) return "That item stays in the bag.";
+    if (count < 0 || count > most) return "The game doesn't hold that many.";
+    if (count == u16(slot + 2)) return NULL;
+    if (count) put16(slot, 2, (unsigned) count);
+    else {
+        // Out, and the stacks after it move up (the bag keeps no gaps).
+        uint8_t* first = s->general + p->off;
+        memmove(slot, slot + 4, (size_t) (p->slots - at - 1) * 4);
+        memset(first + (p->slots - 1) * 4, 0, 4);
+    }
+    s->dirty = true;
+    return NULL;
+}
+
+// Bag_TakeItem / Bag_AddItem, one at a time: off its stack (the stacks after an emptied one move up), or onto its stack,
+// else a new one in the first free slot (Gen 4's TMs and berries kept in order). False when it can't.
+static bool bag_one(struct pd_ds_save* s, int kind, int item, bool take) {
+    struct bag_pocket all[8];
+    const struct bag_pocket* p = bag_find(s, kind, all);
+    if (!p) return false;
+    uint8_t* first = s->general + p->off;
+    for (int i = 0; i < p->slots; i++) {
+        uint8_t* slot = first + i * 4;
+        if (u16(slot) != item || !u16(slot + 2)) continue;
+        int count = u16(slot + 2);
+        if (take) {
+            if (count > 1) put16(slot, 2, (unsigned) (count - 1));
+            else {
+                memmove(slot, slot + 4, (size_t) (p->slots - i - 1) * 4);
+                memset(first + (p->slots - 1) * 4, 0, 4);
+            }
+            s->dirty = true;
+            return true;
+        }
+        int most = kind == PD_DSB_TMHM ? (s->l.gen5 ? 1 : 99) : 999;
+        if (count + 1 > most) return false;
+        put16(slot, 2, (unsigned) (count + 1));
+        s->dirty = true;
+        return true;
+    }
+    if (take) return false;
+    return pd_ds_bag_add(s, kind, item, 1) == NULL;
+}
+
+int pd_ds_bag_slots(const struct pd_ds_save* s, int kind) {
+    struct bag_pocket all[8];
+    const struct bag_pocket* p = bag_find(s, kind, all);
+    return p ? p->slots : 0;
+}
+
+int pd_ds_bag_add_most(const struct pd_ds_save* s, int kind, int item) {
+    if (kind == PD_DSB_KEY || ds_hm(s, item)) return 0;
+    return kind == PD_DSB_TMHM && s->l.gen5 ? 1 : pd_ds_bag_most(s, kind, item);
+}
+
+const char* pd_ds_bag_add(struct pd_ds_save* s, int kind, int item, int count) {
+    struct bag_pocket all[8];
+    const struct bag_pocket* p = bag_find(s, kind, all);
+    if (!p) return "no such pocket";
+    const int most = pd_ds_bag_add_most(s, kind, item);
+    if (item <= 0 || !most) return "That item isn't added here.";
+    if (count < 1 || count > most) return "The game doesn't hold that many.";
+    int free = -1;
+    for (int i = 0; i < p->slots; i++) {
+        const uint8_t* slot = s->general + p->off + i * 4;
+        if (u16(slot) == item && u16(slot + 2)) return "It's in the bag already.";
+        if (free < 0 && (!u16(slot) || !u16(slot + 2))) free = i;
+    }
+    if (free < 0) return "This pocket is full.";
+    uint8_t* first = s->general + p->off;
+    put16(first, free * 4, (unsigned) item);
+    put16(first, free * 4 + 2, (unsigned) count);
+    if (!s->l.gen5 && (kind == PD_DSB_TMHM || kind == PD_DSB_BERRIES)) {
+        // Gen4Save's sort: by item id, empty slots last.
+        for (int i = 0; i < p->slots - 1; i++)
+            for (int j = i + 1; j < p->slots; j++) {
+                uint8_t* a = first + i * 4, *b = first + j * 4;
+                if (!u16(a + 2) || (u16(b + 2) && u16(a) > u16(b))) {
+                    uint8_t t[4];
+                    memcpy(t, a, 4);
+                    memcpy(a, b, 4);
+                    memcpy(b, t, 4);
+                }
+            }
+    }
     s->dirty = true;
     return NULL;
 }
@@ -1113,5 +1813,269 @@ const char* pd_ds_transfer_record(const uint8_t in[136], uint8_t out[136]) {
     gen4_name_to_gen5(d + 64, 11);
     gen4_name_to_gen5(d + 96, 8);
     encode_record(pid, 0, d, out);
+    return NULL;
+}
+
+const char* pd_ds_set_held_item(struct pd_ds_save* s, int box, int slot, int item, int itemKind, int heldKind,
+                                const struct pd_ds_species_data* data) {
+    struct pd_ds_mon m;
+    const char* why = page_mon(s, box, slot, &m);
+    if (why) return why;
+    if (item == m.heldItem) return NULL;
+    if (mail_item(m.heldItem)) return "Mail stays with its letter";
+    if (item && (mail_item(item) || ds_hm(s, item) || itemKind == PD_DSB_KEY)) return "That item isn't held";
+    // The bag's pockets as they were, put back if a step can't be made.
+    struct bag_pocket all[8];
+    int n = bag_list(s, all), lo = 0x7FFFFFFF, hi = 0;
+    for (int i = 0; i < n; i++) {
+        if (all[i].off < lo) lo = all[i].off;
+        if (all[i].off + all[i].slots * 4 > hi) hi = all[i].off + all[i].slots * 4;
+    }
+    uint8_t* before = malloc((size_t) (hi - lo));
+    if (!before) return "Out of memory";
+    memcpy(before, s->general + lo, (size_t) (hi - lo));
+    why = NULL;
+    if (item && !bag_one(s, itemKind, item, true)) why = "The bag hasn't that item";
+    else if (m.heldItem && !bag_one(s, heldKind, m.heldItem, false)) why = "The bag has no room for it";
+    if (!why) {
+        uint8_t logical[128];
+        memcpy(logical, m.logical, 128);
+        put16(logical, 2, (unsigned) item);
+        why = page_write(s, box, slot, logical, data);
+    }
+    if (why) memcpy(s->general + lo, before, (size_t) (hi - lo));
+    free(before);
+    return why;
+}
+
+bool pd_ds_is_own(const struct pd_ds_save* s, const struct pd_ds_mon* m) {
+    char trainer[24];
+    pd_ds_trainer_name(s, trainer, sizeof trainer);
+    return m->otId == u32(s->general + s->l.trainer + (s->l.gen5 ? 0x14 : 0x10)) && !strcmp(m->otName, trainer);
+}
+
+const char* pd_ds_set_nickname(struct pd_ds_save* s, int box, int slot, const char* utf8, const char* speciesName,
+                               const struct pd_ds_species_data* data) {
+    struct pd_ds_mon m;
+    const char* why = page_mon(s, box, slot, &m);
+    if (why) return why;
+    if (!pd_ds_is_own(s, &m)) return "Only its own trainer renames it";
+    int most = m.language == 1 || m.language == 8 ? 5 : 10;
+    unsigned points[16];
+    int n = utf8_points(utf8, points, 12), blank = 1;
+    for (int i = 0; i < n; i++)
+        if (!is_space(points[i])) blank = 0;
+    if (n < 1 || n > most || blank) return most == 5 ? "A nickname is 1 to 5 characters." : "A nickname is 1 to 10 characters.";
+    uint8_t logical[128];
+    memcpy(logical, m.logical, 128);
+    uint8_t* c = logical + 64;
+    memset(c, 0, 22);
+    for (int i = 0; i < n; i++) {
+        unsigned code = gen4_code(points[i]);
+        if (!code) return "The games can't write that name.";
+        put16(c, i * 2, s->l.gen5 ? (points[i] == 0x2642 ? 0x246D : points[i] == 0x2640 ? 0x246E : points[i]) : code);
+    }
+    put16(c, n * 2, 0xFFFF);
+    uint32_t iv = u32(logical + 32 + 0x10);
+    bool nicknamed = !speciesName || strcmp(utf8, speciesName) != 0;
+    iv = nicknamed ? iv | 1u << 31 : iv & ~(1u << 31);
+    put32(logical + 32, 0x10, iv);
+    return page_write(s, box, slot, logical, data);
+}
+
+const char* pd_ds_set_moves(struct pd_ds_save* s, int box, int slot, const int* moves, int count, const uint16_t* learnable,
+                            int learnableCount, const int* pp, const struct pd_ds_species_data* data) {
+    struct pd_ds_mon m;
+    const char* why = page_mon(s, box, slot, &m);
+    if (why) return why;
+    if (count < 1 || count > 4) return "A Pokémon knows 1 to 4 moves";
+    for (int i = 0; i < count; i++) {
+        if (moves[i] <= 0 || pp[i] <= 0) return "Not one it can have";
+        for (int j = 0; j < i; j++)
+            if (moves[j] == moves[i]) return "Not one it can have";
+        bool ok = false;
+        for (int k = 0; k < 4 && !ok; k++) ok = m.moves[k] == moves[i];
+        for (int k = 0; k < learnableCount && !ok; k++) ok = learnable[k] == moves[i];
+        if (!ok) return "It can't learn that move";
+    }
+    uint8_t logical[128];
+    memcpy(logical, m.logical, 128);
+    uint8_t* b = logical + 32;
+    for (int i = 0; i < 4; i++) {
+        int mv = i < count ? moves[i] : 0, keep = -1;
+        for (int k = 0; k < 4 && keep < 0; k++)
+            if (mv && m.moves[k] == mv) keep = k;
+        put16(b, i * 2, (unsigned) mv);
+        b[8 + i] = (uint8_t) (!mv ? 0 : keep >= 0 ? m.pp[keep] : pp[i]);
+        b[0x0C + i] = (uint8_t) (keep >= 0 ? (m.ppBonuses >> (keep * 2)) & 3 : 0);
+    }
+    return page_write(s, box, slot, logical, data);
+}
+
+// A name into a record's nickname field (block C's first 11 characters): the game's text codes, 0xFFFF after it.
+static const char* put_name(const struct pd_ds_save* s, uint8_t* c, const char* utf8, int most) {
+    unsigned points[16];
+    int n = utf8_points(utf8, points, 12);
+    if (n < 1 || n > most) return "That name doesn't fit";
+    uint8_t codes[22];
+    memset(codes, 0, sizeof codes);
+    for (int i = 0; i < n; i++) {
+        unsigned code = gen4_code(points[i]);
+        if (!code) return "The games can't write that name.";
+        put16(codes, i * 2, s->l.gen5 ? (points[i] == 0x2642 ? 0x246D : points[i] == 0x2640 ? 0x246E : points[i]) : code);
+    }
+    put16(codes, n * 2, 0xFFFF);
+    memcpy(c, codes, 22);
+    return NULL;
+}
+
+// Where a traded Pokémon is and what it is (an empty place: [m].empty).
+struct trade_end {
+    struct pd_ds_save* s;
+    int box, slot, count;
+    struct pd_ds_mon m;
+    uint8_t raw[DS_PARTY_MAX];
+};
+
+static const char* trade_read(struct pd_ds_save* s, int box, int slot, struct trade_end* e) {
+    memset(e, 0, sizeof *e);
+    e->s = s, e->box = box, e->slot = slot, e->count = pd_ds_party_count(s);
+    if (box < 0) {
+        if (slot < 0 || slot > e->count || slot >= 6) return "no such party slot";
+        if (slot == e->count) {
+            e->m.empty = true;
+            return NULL;
+        }
+        memcpy(e->raw, s->general + s->l.partyMons + slot * party_size(s), (size_t) party_size(s));
+        pd_ds_party_mon(s, slot, &e->m);
+    } else {
+        if (box >= s->l.boxes || slot < 0 || slot >= 30) return "no such box slot";
+        memcpy(e->raw, pc_data(s) + box_off(s, box, slot), DS_RECORD);
+        pd_ds_box_mon(s, box, slot, &e->m);
+    }
+    return NULL;
+}
+
+// Gen4Trade / Gen5Trade.blocker + partyBlocker + mailBlocker for [from] going to [to]'s place.
+static const char* trade_blocker(const struct trade_end* from, const struct trade_end* to) {
+    const struct pd_ds_mon* m = &from->m;
+    if (m->empty) return NULL;
+    if (m->badEgg || !m->checksumOk) return "A Bad Egg can't be traded";
+    if (m->species == 172 && m->form == 1) return "This Pichu can't be traded";
+    if (to->box >= 0 && mail_item(m->heldItem)) return "A Pokémon holding mail can't go in the PC";
+    if (from->box < 0) {
+        int others = 0;
+        for (int i = 0; i < from->count; i++) {
+            struct pd_ds_mon p;
+            if (i != from->slot && pd_ds_party_mon(from->s, i, &p) && !p.empty && !p.egg && !p.badEgg) others++;
+        }
+        if (!others) return "That's your last POKéMON that can fight.";
+    }
+    return NULL;
+}
+
+// The record as it lands (Gen4Trade.arrive): evolved by [ar] (its item spent, its ability for its slot, its gender against
+// the new ratio, renamed when it was never nicknamed). [evolved] says it changed. The Pokédex marks come once it's in.
+static const char* trade_arrive(struct pd_ds_save* d, const struct trade_end* from, const struct pd_ds_arrival* ar,
+                                uint8_t out[DS_RECORD], bool* evolved) {
+    *evolved = false;
+    memcpy(out, from->raw, DS_RECORD);
+    const struct pd_ds_mon* m = &from->m;
+    if (!ar || !ar->into || m->egg) return NULL;
+    uint8_t logical[128];
+    memcpy(logical, m->logical, 128);
+    put16(logical, 0, (unsigned) ar->into);
+    if (ar->itemUsed) put16(logical, 2, 0);
+    if (ar->ability > 0) logical[0x0D] = (uint8_t) ar->ability;
+    if (ar->genderRatio >= 0 && ar->genderRatio <= 255) {
+        uint8_t* g = logical + 32 + 0x18;
+        int ng = gender4(m->pid, ar->genderRatio);
+        *g = (uint8_t) ((*g & ~0x06) | (ng << 1));
+    }
+    if (!(u32(logical + 32 + 0x10) >> 31) && ar->name && ar->name[0]) {
+        const char* why = put_name(d, logical + 64, ar->name, 10);
+        if (why) return why;
+    }
+    encode_record(m->pid, u16(from->raw + 4), logical, out);
+    *evolved = true;
+    return NULL;
+}
+
+// [record] into [to]'s place: a box slot, or a party slot (its stats worked out unless it came from a party unchanged).
+static const char* trade_put(const struct trade_end* to, const struct trade_end* from, const uint8_t record[DS_RECORD], bool evolved,
+                             const struct pd_ds_arrival* ar) {
+    struct pd_ds_save* s = to->s;
+    if (to->box >= 0) {
+        memcpy(pc_data(s) + box_off(s, to->box, to->slot), record, DS_RECORD);
+        mark_box(s, to->box);
+        s->dirty = true;
+        return NULL;
+    }
+    const int size = party_size(s), ext = size - DS_RECORD;
+    uint8_t tail[DS_PARTY_MAX - DS_RECORD];
+    if (from->box < 0 && !evolved) memcpy(tail, from->raw + DS_RECORD, (size_t) ext);
+    else {
+        struct pd_ds_mon m;
+        pd_ds_read_record(record, false, NULL, &m);
+        const char* why = party_fields(&m, ar && ar->hasData ? &ar->data : NULL, tail, ext);
+        if (why) return "Its stats can't be worked out here";
+    }
+    uint8_t* dest = s->general + s->l.partyMons + to->slot * size;
+    memcpy(dest, record, DS_RECORD);
+    memcpy(dest + DS_RECORD, tail, (size_t) ext);
+    if (to->slot == to->count) put32(s->general + s->l.party, 4, (uint32_t) (to->count + 1));
+    s->dirty = true;
+    return NULL;
+}
+
+// [e]'s Pokémon taken away, nothing coming back: a box slot emptied, a party slot closed up.
+static void trade_remove(const struct trade_end* e) {
+    struct pd_ds_save* s = e->s;
+    if (e->box >= 0) {
+        pd_ds_take_out(s, e->box, e->slot);
+        return;
+    }
+    const int size = party_size(s);
+    uint8_t* party = s->general + s->l.partyMons;
+    int count = pd_ds_party_count(s);
+    if (e->slot < count - 1) memmove(party + e->slot * size, party + (e->slot + 1) * size, (size_t) (count - 1 - e->slot) * size);
+    memset(party + (count - 1) * size, 0, (size_t) size);
+    put32(s->general + s->l.party, 4, (uint32_t) (count - 1));
+    s->dirty = true;
+}
+
+const char* pd_ds_trade(struct pd_ds_save* a, int boxA, int slotA, struct pd_ds_save* b, int boxB, int slotB,
+                        const struct pd_ds_arrival* toA, const struct pd_ds_arrival* toB) {
+    if (!a || !b || a->l.gen5 != b->l.gen5) return "These games can't link";
+    static struct trade_end ea, eb;
+    const char* why = trade_read(a, boxA, slotA, &ea);
+    if (!why) why = trade_read(b, boxB, slotB, &eb);
+    if (why) return why;
+    if (ea.m.empty && eb.m.empty) return "Both places are empty.";
+    if (!ea.m.empty && boxB < 0 && eb.m.empty && eb.count >= 6) return "The party is full";
+    if (!eb.m.empty && boxA < 0 && ea.m.empty && ea.count >= 6) return "The party is full";
+    why = trade_blocker(&ea, &eb);
+    if (!why) why = trade_blocker(&eb, &ea);
+    if (why) return why;
+    // Both landings worked out on copies first, so a refusal changes nothing.
+    uint8_t intoB[DS_RECORD], intoA[DS_RECORD];
+    bool evoB = false, evoA = false;
+    if (!ea.m.empty && (why = trade_arrive(b, &ea, toB, intoB, &evoB)) != NULL) return why;
+    if (!eb.m.empty && (why = trade_arrive(a, &eb, toA, intoA, &evoA)) != NULL) return why;
+    if (!ea.m.empty && boxB < 0 && (evoB || boxA >= 0) && !(toB && toB->hasData)) return "Its stats can't be worked out here";
+    if (!eb.m.empty && boxA < 0 && (evoA || boxB >= 0) && !(toA && toA->hasData)) return "Its stats can't be worked out here";
+    if (!ea.m.empty && (why = trade_put(&eb, &ea, intoB, evoB, toB)) != NULL) return why;
+    if (!eb.m.empty && (why = trade_put(&ea, &eb, intoA, evoA, toA)) != NULL) return why;
+    if (eb.m.empty) trade_remove(&ea);
+    if (ea.m.empty) trade_remove(&eb);
+    // Pokedex_SetMonCaughtFlag for what each save received: as it came, then as it evolved.
+    if (!ea.m.empty && !ea.m.egg) {
+        pd_ds_register_caught(b, ea.raw);
+        if (evoB) pd_ds_register_caught(b, intoB);
+    }
+    if (!eb.m.empty && !eb.m.egg) {
+        pd_ds_register_caught(a, eb.raw);
+        if (evoA) pd_ds_register_caught(a, intoA);
+    }
     return NULL;
 }

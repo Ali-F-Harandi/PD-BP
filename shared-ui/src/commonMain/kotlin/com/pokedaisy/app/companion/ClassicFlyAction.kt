@@ -17,6 +17,12 @@ class ClassicFlyAction(
             if (fields.canFly) flyTargets(fields.fns, busy, calls) else FlyTargets(FlyResult.FAILED)
         }
 
+    override fun towns(done: (List<Int>) -> Unit) =
+        items.onGame(emptyList(), done) { fields, calls, _ ->
+            val fly = fields.fns.fly
+            if (fields.canFly && fly != null) flyLandingSections(fly, calls) else emptyList()
+        }
+
     override fun fly(mapsec: Int, targets: FlyTargets, done: (FlyResult) -> Unit) {
         val game = session() ?: return done(FlyResult.FAILED)
         items.onGame(FlyResult.FAILED, { result ->

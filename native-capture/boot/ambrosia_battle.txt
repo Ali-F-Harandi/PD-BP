@@ -1,0 +1,24 @@
+# Ambrosia v3.2.1 from its own save (a new game played headless): the intro, the title, then CONTINUE (A) and the summary (A).
+wait 600
+hold START 3
+wait 200
+hold A 3
+wait 200
+hold A 3
+wait 200
+hold A 3
+wait 400
+# A wild battle: a queued map script (RunMemScript's queue, wMapReentryScriptQueueFlag D467) in a free block of WRAM bank 1
+# (D9F0): loadwildmon VENIPEDE, 5; startbattle; reloadmapafterbattle; end. Then B past its messages (B leaves the FIGHT menu alone) to the FIGHT menu.
+gbpoke 1 D9F0 5D 0A 05 5F 60 91
+gbpoke 1 D468 01 F0 D9
+gbpoke 1 D467 01
+wait 600
+hold B 3
+wait 200
+hold B 3
+wait 200
+hold B 3
+wait 200
+hold B 3
+wait 300

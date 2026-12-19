@@ -42,13 +42,15 @@ object SaveFileEdits {
         Gen3SaveReader.rulesFor(RomIdentity.reader(rom), format, "${rom.absolutePath}:${rom.length()}:${rom.lastModified()}")
 
     /** A DS cart whose save the editor reads ([com.pokedaisy.app.companion.data.save.Gen4SaveFile]) with tables from the
-     * cart: HeartGold / SoulSilver in any language (IPK / IPG), Platinum USA rev 1 (CPUE, Renegade Platinum too), English
+     * cart: HeartGold / SoulSilver in any language (IPK / IPG), every Platinum the app plays (Renegade Platinum too), English
      * Diamond / Pearl (ADAE / APAE). The hacks among them (Renegade Platinum, Sacred Gold, Heartfelt Gold, Origin HeartGold)
      * only while [com.pokedaisy.app.companion.data.save.SaveEditorHacks] is on. */
     fun isDsEditable(rom: File): Boolean {
         if (!com.pokedaisy.app.companion.data.TelemetrySampler.NDS_SUPPORT || !RomIdentity.isNds(rom)) return false
         val code = RomIdentity.ndsGameCode(rom) ?: return false
-        val known = code.take(3) in setOf("IPK", "IPG") || code == "CPUE" && RomIdentity.ndsRevision(rom) == 1 || code == "ADAE" || code == "APAE"
+        val known = code.take(3) in setOf("IPK", "IPG") || RomIdentity.reader(rom).ndsPlatinumSave() || code == "ADAE" || code == "APAE"
+        // HG Reloaded: its forms aren't the editor's yet ([com.pokedaisy.app.companion.data.NdsArt.readHgReloadedBoxes]).
+        if (code == com.pokedaisy.app.companion.data.HgReloaded.CODE && com.pokedaisy.app.companion.data.HgReloaded.matches(rom.toOkioPath())) return false
         return known && !dsHackOff(code, rom)
     }
 

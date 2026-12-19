@@ -37,6 +37,8 @@ class OwnMoveFacts(
     val kind: (Int) -> MoveKind?, val stats: (Int) -> MoveStats?,
     /** What the move does in the game's own words (its cart's text), where the effect isn't one the companion words. */
     val description: (Int) -> String? = { null },
+    /** The move's name, type (the game's own type ids, [OwnTypeChart]) and power, for [lookupMove]. */
+    val info: (Int) -> MoveInfo? = { null },
 )
 @kotlin.concurrent.Volatile var ownMoveFacts: OwnMoveFacts? = null
 
@@ -51,8 +53,15 @@ fun moveKind(mv: MoveView): MoveKind? = when {
         (black2Redux || boundlessBlack2) && activeGame.isBw2 -> (if (boundlessBlack2) BoundlessBlack2.data?.tables else Black2Redux.data)?.moveCategories?.get(mv.id)?.let {
             when (it) { 0 -> MoveKind.PHYSICAL; 1 -> MoveKind.SPECIAL; 2 -> MoveKind.STATUS; else -> null }
         }
-        // Heartfelt Gold (hg-engine): every move's own, from its cart.
+        // And Blaze Black / Volt White (Black / White).
+        blazeBlack && activeGame.isGen5 && !activeGame.isBw2 -> BlazeBlack.data?.moveCategories?.get(mv.id)?.let {
+            when (it) { 0 -> MoveKind.PHYSICAL; 1 -> MoveKind.SPECIAL; 2 -> MoveKind.STATUS; else -> null }
+        }
+        // Heartfelt Gold and HG Reloaded (hg-engine): every move's own, from its cart.
         heartfeltGold && activeGame == GameKind.HEARTGOLD -> HeartfeltGold.data?.moveCategories?.get(mv.id)?.let {
+            when (it) { 0 -> MoveKind.PHYSICAL; 1 -> MoveKind.SPECIAL; 2 -> MoveKind.STATUS; else -> null }
+        }
+        hgReloaded && activeGame == GameKind.HEARTGOLD -> HgReloaded.data?.tables?.moveCategories?.get(mv.id)?.let {
             when (it) { 0 -> MoveKind.PHYSICAL; 1 -> MoveKind.SPECIAL; 2 -> MoveKind.STATUS; else -> null }
         }
         // So did Origin HeartGold (hg-engine): every move's own, from its cart.
@@ -189,7 +198,9 @@ object MoveAdvisor {
         return types.sumOf { def -> hits.maxOf { (t, v) -> v * typeMultiplierPct(t, def, TYPE_NONE) / 100.0 } }.toFloat() / types.size
     }
 
-    private fun defendingTypes(): List<Int> = activeTypeNames.keys.filter { it != TYPE_MYSTERY && it != TYPE_NONE }.sorted()
+    // A 3DS game numbers its types its own way (Fire is 9 there, not the old games' ???).
+    private fun defendingTypes(): List<Int> = if (activeGame.isN3ds) activeTypeNames.keys.sorted()
+        else activeTypeNames.keys.filter { it != TYPE_MYSTERY && it != TYPE_NONE }.sorted()
 
     /** A hit's worth to this Pokémon, before the type chart; null = a status move. */
     internal fun attackValue(mon: AdviceMon, id: Int): Float? {
@@ -238,11 +249,16 @@ object MoveAdvisor {
     fun isPhysical(type: Int): Boolean = type < TYPE_MYSTERY
 
     /** [id]'s stat: the DS games keep a category on each move, the originals went by its [type]. */
-    private fun physical(id: Int, type: Int): Boolean = if (activeGame.isDsGame) DsMoveStats.physical(id) else isPhysical(type)
+    private fun physical(id: Int, type: Int): Boolean = when {
+        activeGame.isN3ds -> ownMoveFacts?.kind?.invoke(id) == MoveKind.PHYSICAL
+        activeGame.isDsGame -> DsMoveStats.physical(id)
+        else -> isPhysical(type)
+    }
 
     /** A DS game's move the advice can't value: past the original games' (no effect it knows) and a status move, or one
      * whose power the battle works out (its record says 1: HEAT CRASH, GYRO BALL). */
-    fun unsure(id: Int): Boolean = activeGame.isDsGame && moveStats(id)?.effect.isNullOrEmpty() &&
+    // A 3DS game's moves carry no effect the advice knows: its status moves are never rated.
+    fun unsure(id: Int): Boolean = (activeGame.isDsGame || activeGame.isN3ds) && moveStats(id)?.effect.isNullOrEmpty() &&
         lookupMove(id).power.let { it == 0 || it == 1 }
 
     // ---- status moves -----------------------------------------------------------

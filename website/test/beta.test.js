@@ -58,3 +58,11 @@ test('the ROM check says which beta reads a game', () => {
     { status: 'supported', title: 'Platin-Edition', family: 'Nintendo DS', beta: '1.6.2-beta.1' });
   assert.equal(verdict(all, { platform: 'gba', code: 'BPEE', rev: 0, size: 32 << 20, sha1: 'h1' }).beta, undefined);
 });
+
+test("a game whose bracket's note was reworded isn't new", () => {
+  const row = (game, version = 'USA') => ({ game, version, cells: ['yes', 'yes'] });
+  const table = (...rows) => ({ ...release, matrix: { ...release.matrix, rows } });
+  const add = betaAdditions(table(row('X / Y (3DS, Android only)')),
+    table(row('X / Y (3DS, Android + computers)'), row('Ultra Sun / Ultra Moon (3DS, Android + computers)')), '1.7.2-beta.1');
+  assert.deepEqual(add.rows.map((r) => r.game), ['Ultra Sun / Ultra Moon (3DS, Android + computers)']);
+});

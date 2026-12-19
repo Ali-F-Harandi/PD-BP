@@ -38,6 +38,12 @@ Output is a Kotlin file of compact text lines, parsed lazily by GuideAreas.kt
 pokeemerald): its map sections are #defines (the json names them `map_section`), its system flags move with its
 MAX_TRAINERS_COUNT (opponents.h), and its key items are tagged KEY for its generated WHERE IS.
 
+    python3 scripts/gen_guide_areas.py modern $DECOMPS/pokemodernemerald \
+        > shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideAreasModernEmeraldGen.kt
+
+`modern` is Pokémon Modern Emerald v3.6's tree (resetes12/pokeemerald at Release3.6), its key items tagged KEY like
+Legacy's.
+
 pokeruby (Ruby / Sapphire share one file - their maps are the same) has no
 trade.h: its trades are read positionally from src/trade.c.
 """
@@ -50,12 +56,12 @@ import sys
 
 GAME, ROOT = sys.argv[1], sys.argv[2]
 NAME = {"firered": "FIRERED", "leafgreen": "LEAFGREEN", "emerald": "EMERALD", "ruby": "RUBY_SAPPHIRE", "hns": "HEART_AND_SOUL",
-        "legacy": "EMERALD_LEGACY"}[GAME]
+        "legacy": "EMERALD_LEGACY", "modern": "MODERN_EMERALD"}[GAME]
 # The build define the sources' version conditionals test (pokefirered builds
 # both games from one tree: `.ifdef LEAFGREEN` in scripts, `#if
 # defined(LEAFGREEN)` in C - trades, Game Corner prizes). Ruby / Sapphire
 # share one file, generated as Ruby.
-VERSION = {"firered": "FIRERED", "leafgreen": "LEAFGREEN", "emerald": "EMERALD", "ruby": "RUBY", "hns": "HNS", "legacy": "EMERALD"}[GAME]
+VERSION = {"firered": "FIRERED", "leafgreen": "LEAFGREEN", "emerald": "EMERALD", "ruby": "RUBY", "hns": "HNS", "legacy": "EMERALD", "modern": "EMERALD"}[GAME]
 
 
 def preprocess(text):
@@ -206,9 +212,9 @@ else:
 
 # Key items (src/data/items.h's .pocket = POCKET_KEY_ITEMS), tagged KEY instead of
 # GIFT so the generated WHERE IS can list them. Only for games whose guide has no
-# hand-written WHERE IS (Heart and Soul, Emerald Legacy); FireRed / Emerald keep plain GIFTs.
+# hand-written WHERE IS (Heart and Soul, Emerald Legacy, Modern Emerald); FireRed / Emerald keep plain GIFTs.
 KEY_ITEMS = set()
-if GAME in ("hns", "legacy"):
+if GAME in ("hns", "legacy", "modern"):
     items_src = preprocess(open(os.path.join(ROOT, "src/data/items.h"), encoding="utf-8").read())
     for m in re.finditer(r"\[(ITEM_\w+)\]\s*=\s*\{(.*?)\n\s*\},", items_src, re.S):
         if "POCKET_KEY_ITEMS" in m.group(2) and num(m.group(1)):

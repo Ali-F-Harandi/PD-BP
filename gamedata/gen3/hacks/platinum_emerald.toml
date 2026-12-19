@@ -19,6 +19,8 @@
 #   (0x30 bytes), gMonIconPaletteTable from its GF ROM header. Tables: gen_expansion_tables.py platinum_emerald.
 [config.platinum_emerald]
 base = 'emerald'
+# PC anywhere and FLY (gamedata/gen3/records/platinum_emerald.toml).
+fieldItems = 'FIELD_ITEMS_PLATINUM_EMERALD'
 # gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
 movesInfoBase = 0x08942264
 movesInfoStride = 0x40
@@ -45,6 +47,7 @@ moveCursor = 0x02000136
 battlerControllerFuncs = 0x030024A4
 handleInputChooseAction = 0x08052405
 handleInputChooseMove = 0x080519FD
+handleInputChooseTarget = 0x080516F9  # read live: a scripted wild double, THUNDERSHOCK, the target arrow up
 completeWhenChoseItem = 0x08050BED
 waitForMonSelection = 0x08050C29
 # gPartyMenu: its slotId (+9) walked 0 -> 1 -> 2 with DOWN in the battle's party menu (a list); A, SHIFT sent slot 1 in.
@@ -58,3 +61,46 @@ monIconPaletteTable = 0x08B935FC
 itemIconTable = 0x0890EA7C  # gItemsInfo[0].iconPic
 itemIconStride = 0x30
 itemPalCompressed = false
+
+# Pokémon Platinum Emerald v0.54.8 (BPEE, 32 MB, sha1 5cb695ee…; the build its patcher makes now, from the same four carts):
+# v0.52.1 rebuilt, still expansion 1.17.1, its globals moved. v0.52.1's save loads in it (`platinum_emerald_v0_54_8`: the
+# same bedroom, party and money). Each address by pairing v0.52.1's literal-pool sites with this build's (the instructions
+# round a site, its pool offsets and calls blanked: hundreds agree for each), then read in its captures:
+# - EWRAM's field and battle globals +0x10 (gObjectEvents, gMapHeader, gBagPockets, gBattleMons, the cursors and the battle
+#   counts), the party +0x1B0 (gPlayerParty 489 sites, gPlayerPartyCount 82, gEnemyParty 107), gPartyMenu -0x6C (103), IWRAM +0x98
+#   (gSaveBlock2Ptr / 1Ptr 555 / 696, gMain 475, gBattlerControllerFuncs 101).
+# - Battle (`platinum_emerald_v0_54_8_battle`, the same scripted wild PIDGEY through its script runner 0x081E0F39): the
+#   handlers 0x55C later (the move and target handlers by their sites, the rest by that shift, each read live in its menu).
+# - ROM: gSpeciesInfo 0x08958450, gItemsInfo 0x089030A4, gMovesInfo 0x08936AC4 (161, 22 and 241 sites), the icon palettes
+#   from its GF header. Every table equal to v0.52.1's (gen_expansion_tables.py platinum_emerald_v0_54_8, `same_as`).
+[config.platinum_emerald_v0_54_8]
+base = 'platinum_emerald'
+fieldItems = 'FIELD_ITEMS_PLATINUM_EMERALD_V0_54_8'
+movesInfoBase = 0x08936AC4
+itemDescs = { base = 0x089030B8, stride = 0x30, descOff = -8 }
+playerParty = 0x020395C8
+playerPartyCount = 0x02039F28
+enemyParty = 0x02039820
+gMain = 0x03006830
+saveBlock1Ptr = 0x03005338
+saveBlock2Ptr = 0x03005334
+objectEvents = 0x02001F2C
+mapHeader = 0x0200245C
+bagPockets = 0x02007B58
+battleTypeFlags = 0x020006FC
+battlersCount = 0x020006E6
+battlerPositions = 0x020006DA
+battleMons = 0x02000498
+actionCursor = 0x0200014A
+moveCursor = 0x02000146
+battlerControllerFuncs = 0x0300253C
+handleInputChooseAction = 0x08052961
+handleInputChooseMove = 0x08051F59
+handleInputChooseTarget = 0x08051C55
+completeWhenChoseItem = 0x08051149
+waitForMonSelection = 0x08051185
+partyMenu = 0x0203592C
+monIconTable = 0x089584B8  # gSpeciesInfo[0].iconSprite
+monIconPaletteIndices = 0x089584DA  # gSpeciesInfo[0].iconPalIndex
+monIconPaletteTable = 0x08B87FB8
+itemIconTable = 0x089030C8  # gItemsInfo[0].iconPic

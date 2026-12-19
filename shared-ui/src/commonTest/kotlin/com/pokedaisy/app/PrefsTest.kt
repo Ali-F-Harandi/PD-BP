@@ -36,6 +36,21 @@ class PrefsTest {
         assertTrue(store.batches.isEmpty())
     }
 
+    // The Thor's DS switch hid behind a one-screen OFF the row never offered there: BOTTOM SCREEN ONLY must keep the
+    // switch while hiding the top screen's buttons, and an OFF saved by the old on / off row must stay OFF.
+    @Test fun companionButtonKeepsAnOldOffAndSplitsTheTopButtonsFromTheDsSwitch() {
+        val fresh = Prefs(Store())
+        assertEquals(com.pokedaisy.app.companion.CompanionButton.ON, fresh.companionButton)
+        assertTrue(fresh.companionTab); assertTrue(fresh.companionSwitch)
+        val old = Prefs(Store(mutableMapOf("companion_tab" to false)))
+        assertEquals(com.pokedaisy.app.companion.CompanionButton.OFF, old.companionButton)
+        assertFalse(old.companionTab); assertFalse(old.companionSwitch)
+        old.companionButton = com.pokedaisy.app.companion.CompanionButton.BOTTOM_SCREEN_ONLY
+        assertFalse(old.companionTab); assertTrue(old.companionSwitch)
+        old.companionButton = com.pokedaisy.app.companion.CompanionButton.ON
+        assertEquals(com.pokedaisy.app.companion.CompanionButton.ON, old.companionButton)
+    }
+
     @Test fun homeComesFirstOnAPickSavedBeforeItAndStaysOffOnceTakenOff() {
         val store = Store(mutableMapOf("companion_tabs" to "PARTY,DEX,MAP,ITEMS,GUIDE"))
         val p = Prefs(store)

@@ -83,11 +83,11 @@ NXRedux keeps your saves, save states, fast-forward, shaders and resume from its
 
 ## RetroArch and other frontends
 
-1. Extract `pokedaisy-libretro-x86_64.zip` (PC) or `pokedaisy-libretro-aarch64.zip` (ARM handheld). Its folder holds the three cores, their licenses and `SOURCE.txt`:
+1. Extract `pokedaisy-libretro-x86_64.zip` (PC) or `pokedaisy-libretro-aarch64.zip` (ARM handheld). Its folder holds the three cores, an `info` folder, their licenses and `SOURCE.txt`:
    - `pokedaisy_gba_libretro.so` plays Game Boy Advance games.
    - `pokedaisy_gbc_libretro.so` plays Game Boy and Game Boy Color games (and Game Boy Advance too).
    - `pokedaisy_ds_libretro.so` plays DS games.
-2. Copy the cores into your frontend's cores folder. RetroArch shows where that is under **Settings** > **Directory** > **Cores**.
+2. Copy the cores into your frontend's cores folder. RetroArch shows where that is under **Settings** > **Directory** > **Cores**. In RetroArch, also copy the files from `info` into the folder at **Settings** > **Directory** > **Core Info**, so it knows which games each core plays.
 3. Load your game with the PokeDaisy core (the DS core shows as PokeDaisy DS).
 
 Your frontend keeps the save, states and fast-forward as it does for any core. The companion's settings go in the frontend's save folder: `pokedaisy/settings.ini` for the Game Boy and Game Boy Advance cores, `pokedaisy-ds/settings.ini` for the DS core. Keep the licenses with the cores if you pass them on.
@@ -112,7 +112,7 @@ Download the newer zip and extract it over the old folder (on NXRedux, at the to
 
 - **Permission denied when you start it:** the extractor lost the program's run permission. In the folder, run `chmod +x pokedaisy-linux`.
 - **An error naming `GLIBC_2.35` or `libSDL2`:** your Linux is older than PokeDaisy needs, or SDL2 isn't installed. Install SDL2 from your distribution (on Ubuntu, `sudo apt install libsdl2-2.0-0`), or try a newer system.
-- **A game isn't listed:** it has to be right in `roms` (not in a folder inside it) and end in `.gba`, `.gb`, `.gbc` or `.nds`, or be a `.zip` with one inside. `.7z` files have to be unpacked.
+- **A game isn't listed:** it has to be in `roms` or a folder inside it and end in `.gba`, `.gb`, `.gbc` or `.nds`, or be a `.zip` with one inside. `.7z` files have to be unpacked.
 - **A and B are the wrong way round:** open the menu (START and SELECT together, or the Guide or Menu button), pick `SETTINGS` and set `A/B BUTTONS` to `SWAPPED`.
 - **My save didn't load:** the save needs the ROM's whole file name with `.sav` added, or the ROM's name without its extension (the way other emulators name them), in `saves`. Check `saves/pokedaisy-backups` for an older copy.
 - **The controller does nothing:** SDL doesn't know it yet. Put a `gamecontrollerdb.txt` with its mapping in the data folder (next to `roms`).

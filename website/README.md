@@ -82,7 +82,10 @@ run the workflow by hand (Actions > Website > Run workflow) with a release tag, 
 the repo secret `FIREBASE_SERVICE_ACCOUNT_POKEDAISY`: a service account JSON key with the
 *Firebase Hosting Admin*, *API Keys Viewer* and *Cloud Run Viewer* roles.
 
-By hand (this skips the release rule - deploy from a release tag's checkout): `npm run build && npx firebase-tools deploy --only hosting` (or `hosting:channel:deploy <name>` for a preview).
+On GitLab a beta's site goes out from the beta's own checkout, so `scripts/ci/build_site.sh` (run by `publish.sh`) builds it with
+the newest release's `compat.json` and `ROM_FEATURES.md`, from its tag: the beta's games get their BETA tag the same way.
+
+By hand (this skips the release rule - deploy from a release tag's checkout): `../scripts/ci/build_site.sh && npx firebase-tools deploy --only hosting` (or `hosting:channel:deploy <name>` for a preview).
 
 **Bandwidth** is what Firebase bills for (2026-11-18 on: ~20 GB a day once 1.6.0's homepage clips went up). So pictures and
 clips go out with a day's `Cache-Control` (`firebase.json`), every homepage clip has an AV1 copy the page offers first
@@ -96,7 +99,7 @@ Keep big files off the site: a PNG written with stored blocks (the 3DS docs shot
 ## Analytics
 
 Anonymous visit counts in the project's Google Analytics 4 (Firebase Analytics), all in `src/lib/analytics.js`:
-a `page_view` per page, and `download_apk` (`where`, `version`, `platform`: android, linux, windows, 3ds, ios or switch), `rom_check` (`verdict`, `reason`: never the file's
+a `page_view` per page, and `download_apk` (`where`, `version`, `platform`: android, linux, windows, 3ds, ios, switch or vita), `rom_check` (`verdict`, `reason`: never the file's
 name, code or hash), `kit_download` (`kit`: an official kit's public id, `where`), `feedback_sent` (`kind`, `ok`: nothing typed) and `link_click` (`to`: GitHub, Reddit, Discord,
 Ko-fi, Patreon, coffee). Anything else, and any value off each parameter's list, is dropped before sending
 (`test/analytics.test.js`). No cookies or stored ids (the language picker's choice is the one thing kept, in `localStorage`, and never sent; every page load is a new visit, so "users" count page loads),
@@ -124,31 +127,85 @@ carries the sums as `kits` (by id: site / app / auto / total), never in the site
 ## Feedback form (no GitHub account)
 
 `/feedback/` (`src/pages/feedback.astro`) lets anyone request a game, report a bug or suggest a feature. The
-fields, limits and the GitHub post's layout live in one file, `functions/feedback-form.js`, which mirrors
+fields and limits live in one file, `functions/feedback-form.js`, which mirrors
 `.github/DISCUSSION_TEMPLATE/*.yml` and `.github/ISSUE_TEMPLATE/bug_report.yml`; `firestore.rules` holds the same limits (`test/feedback.test.js` fails if they
 drift). A submission is written straight to Firestore's `feedback` collection (write-only: nobody can read one
-back through the API) and the Cloud Function in `functions/index.js` posts it on GitHub - a game request or an idea
-as a discussion (Game requests / Ideas), a bug as an issue - then notes the number on the document. The optional
-contact (email / Discord) stays in Firestore; it's never on the post.
-A submission with more than 3 links is held (`status: 'held'`) for a look in the Firebase console.
+back through the API) and the Cloud Function `feedbackToGithub` in `functions/index.js` checks it and stamps it:
+`status` `received`, `held` (more than 3 links) or `invalid`, plus `processedAt`, which the project hub's sync reads
+new submissions by. Nothing is posted anywhere: the project hub shows them. The optional contact (email / Discord)
+stays in Firestore.
 The bug form's optional "Bug report code" (`report_code`, `PD-` + 6 of the codes' letters, typed in any case) is the
 code from the app's SEND A BUG REPORT (see Bug reports below).
+
+Until 2026-12 the function posted each submission on GitHub (a discussion or an issue) with a personal token. That
+went with the old account: never post under a personal account again. If posting comes back, it's a GitHub App with
+access to the one repository (`toPost` in `feedback-form.js` still writes the layout). The export keeps its old name
+so a deploy replaces the running function in place.
 
 One-time setup (none of it goes through the website workflow, which deploys hosting only):
 
 1. Firebase console > Firestore: create the database if it isn't there yet.
-2. Switch the project to the **Blaze** plan (Cloud Functions and Secret Manager need it; this traffic stays
-   within the free tier).
-3. Make a GitHub **fine-grained token**: repository access *only* `lidor30/pokedaisy`, permission
-   *Issues: Read and write* and *Discussions: Read and write*, nothing else. Then, from `website/`:
-   `npx firebase-tools functions:secrets:set GITHUB_TOKEN` (paste the token).
-4. Deploy the function: `npx firebase-tools deploy --only functions:default` (redo after changing `functions/`).
+2. Switch the project to the **Blaze** plan (Cloud Functions need it; this traffic stays within the free tier).
+3. Deploy the function: `npx firebase-tools deploy --only functions:default` (redo after changing `functions/`).
    Firestore's rules are deployed from the private cloud repo, which puts its own block in at `firestore.rules`'
    `// @cloud-rules` line: after changing this file, bump its `pokedaisy` submodule and deploy the rules from there.
 
-Without step 2-4's function, submissions still land in Firestore (rules deployed) - read them in the console.
-Rotate the token by setting the secret again and redeploying the function. Test the rules locally with
+Without the function, submissions still land in Firestore (rules deployed), but the project hub's sync only sees
+them on its periodic full read. Test the rules locally with
 `npx firebase-tools emulators:exec --only firestore "<script>"` (no project needed).
+
+## Known issues and roadmap
+
+`/known-issues/` and `/roadmap/` show the entries the maintainer publishes from the project hub, read from its public
+board (`https://lidor-project-hub.web.app/api/public/v1/pokedaisy/board.json`: public titles and notes only, never names,
+descriptions or contacts). `src/lib/board.js` places them (by each entry's `page` and `column`; bugs on the known issues
+and features, games and requests on the roadmap when a board has no such fields) and draws them; the build fetches the
+board for the static pages and each page fetches it again in the browser, redrawing when it changed, so a publish shows
+up without a rebuild. A failed fetch or the board turned off (404) is the empty state, never a failed build. The
+feedback form's bug report lists the known issues its text matches (`matchIssues`).
+
+To look at the pages with entries, build or run the dev server from the fixture (every type and column, invented
+entries; `node test/fixtures/make-board.mjs` writes it again):
+
+```
+PD_BOARD_FIXTURE=test/fixtures/board.json npm run dev
+```
+
+## Game requests
+
+`/game-requests/` (every language) ranks the games players asked PokeDaisy to support, with an UPVOTE that needs no
+account (docs/plans/game-requests.md has the design). Each game is a Firestore document, `gameRequests/<id>`:
+`{ name, system (gba / gb / nds / 3ds / pc / other), counts: { votes, form, discord, github, gitlab, reddit },
+plannedIn, links: { game, kit, page }, hidden }`. Every platform's count is kept apart and the page shows their sum;
+a platform is added in `functions/game-requests.js`' `PLATFORMS` and `src/lib/gameRequests.js`' `PLATFORM_LABELS`.
+
+- `GET /api/game-requests/v1/list.json` and `POST /api/game-requests/v1/vote` (`{ game, device, undo? }`) are Hosting
+  rewrites to the `gameRequests` function (`functions/index.js`, pure parts in `functions/game-requests.js`,
+  `test/game-requests.test.js`). Only it changes `counts.votes`.
+- A vote: one per device (the page's random id in localStorage `pd-voter`, stored as its SHA-256 in
+  `gameRequestVotes`), at most `PER_IP_PER_GAME` (3) per address and game and `PER_HOUR` (30) an hour per address
+  (`gameRequestIpVotes` / `gameRequestLimits`, keyed by an HMAC of the address under the `VOTE_SALT` secret: never the
+  address). Address markers go after 30 days, hour counters after 2 (`gameRequestsCleanup`, daily). Someone who clears
+  their browser and changes address can vote again: it stops casual repeat votes, not a determined bot.
+- A game linked to a supported title (`links.game`, a title in this build's `compat.json` or the newest beta's) or an
+  official kit (`links.kit`, checked against the live catalog) leaves the ranking for NOW SUPPORTED and stops taking
+  votes; `plannedIn` shows as PLANNED FOR v<x>, then SUPPORTED IN v<x>. `links.page` links a game page (`/g/<slug>/`).
+- Blocked games (the app's `BlockedGames.kt` titles) are refused by the script and left off the page.
+- The build reads the live list for the static page (any failure: an empty list), the browser reads it again. Look at
+  the page with invented games: `PD_GAME_REQUESTS_FIXTURE=test/fixtures/game-requests.json npm run dev`.
+
+The owner sets everything but the votes with `node scripts/game-requests.mjs` (as themselves: gcloud application
+default credentials, firebase-admin from `functions/`, `npm ci --prefix functions` once): `list`, `add "<name>" --system
+gba`, `set <id> --discord 40 --github +2 --planned 1.7.2`, `link <id> --game "<title>" | --kit <id> | --page <slug>`,
+`sync [--write]` (links games whose name is a supported title or a kit), `import <file.json> [--write]`, `hide` /
+`show`, `merge <from> <into>`. The hub's numbers come in by hand: Claude reads the project hub (the form's game
+requests by game, Discord / GitHub / GitLab / Reddit threads and their upvotes), writes an import file, shows it, and
+imports it on the owner's OK.
+
+Deploying it (with a release): `firebase functions:secrets:set VOTE_SALT` once (a long random value; changing it lets
+every address vote again), then `firebase deploy --only functions:default` and the site. The explicit closed rules for
+its collections in `firestore.rules` change nothing (the catch-all already closes them): the cloud repo picks them up
+with its next rules deploy.
 
 ## Bug reports
 

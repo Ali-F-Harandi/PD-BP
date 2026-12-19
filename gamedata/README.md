@@ -12,6 +12,7 @@ and `FLY_*`). The outputs:
 
 - the app's `shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/NativeConfigsGen.kt` (the configs) and
   `GameDataRecordsGen.kt` (the records);
+- `3ds/core/pd_blocked_gen.c`, the games removed at their makers' request for the 3DS app and the desktop cores, from the app's `BlockedGames.kt`
 - `3ds/core/pd_configs_gen.h`, the 3DS port's `struct pd_config`s, which the Linux host builds too
   (`targets/3ds.toml`).
 

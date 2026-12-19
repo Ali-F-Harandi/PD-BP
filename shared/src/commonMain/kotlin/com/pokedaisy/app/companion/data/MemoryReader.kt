@@ -8,6 +8,27 @@ package com.pokedaisy.app.companion.data
 interface MemoryReader {
     /** @throws TelemetryDecodeException if the read can't be satisfied. */
     fun readCoreMemory(addr: Long, size: Int): ByteArray
+
+    /** Reads [dst.size] bytes at [addr] into [dst] without allocating when supported. */
+    fun readInto(addr: Long, dst: ByteArray): Boolean = runCatching {
+        val bytes = readCoreMemory(addr, dst.size)
+        if (bytes.size < dst.size) return false
+        bytes.copyInto(dst, 0, 0, dst.size)
+        true
+    }.getOrDefault(false)
+
+    /** Reads [len] bytes at [addr] into [dst] starting at [dstOff] without allocating when supported. */
+    fun readInto(addr: Long, dst: ByteArray, dstOff: Int, len: Int): Boolean {
+        if (dstOff < 0 || len < 0 || dstOff > dst.size - len) return false
+        if (len == 0) return true
+        if (dstOff == 0 && len == dst.size) return readInto(addr, dst)
+        return runCatching {
+            val bytes = readCoreMemory(addr, len)
+            if (bytes.size < len) return false
+            bytes.copyInto(dst, dstOff, 0, len)
+            true
+        }.getOrDefault(false)
+    }
 }
 
 /**
@@ -20,6 +41,18 @@ object InProcessReader : MemoryReader {
         return EmulatorCore.current.readBytes(addr, size)
             ?: throw TelemetryDecodeException("core not running / read of $size B @ 0x${addr.toString(16)} failed")
     }
+
+    override fun readInto(addr: Long, dst: ByteArray): Boolean = EmulatorCore.current.readInto(addr, dst)
+
+    override fun readInto(addr: Long, dst: ByteArray, dstOff: Int, len: Int): Boolean {
+        if (dstOff < 0 || len < 0 || dstOff > dst.size - len) return false
+        if (len == 0) return true
+        if (dstOff == 0 && len == dst.size) return EmulatorCore.current.readInto(addr, dst)
+        val bytes = EmulatorCore.current.readBytes(addr, len) ?: return false
+        if (bytes.size < len) return false
+        bytes.copyInto(dst, dstOff, 0, len)
+        return true
+    }
 }
 
 /**
@@ -27,7 +60,8 @@ object InProcessReader : MemoryReader {
  * once-a-second read and decode took 3-15 ms between two frames on the RP6, and every one past ~8 ms cost the screen a
  * refresh). [capture] copies the RAM on the emu thread (the GBA's EWRAM + IWRAM, a DS's main RAM) into buffers kept for
  * the next one; reads inside it come from the copy, anything else (the ROM, which doesn't change) from the core. One
- * sample at a time: the buffers are only refilled once the last decode is done (PokeDaisyActivity.startSample).
+ * sample at a time: the buffers are only refilled once the last decode is done (PokeDaisyActivity.startSample). A Game
+ * Boy game samples on the emu thread instead: its reads reach banked WRAM and cart RAM, which no fixed copy covers.
  */
 class RamSnapshot private constructor(private val regions: List<Pair<Long, ByteArray>>) : MemoryReader {
     override fun readCoreMemory(addr: Long, size: Int): ByteArray {
@@ -36,6 +70,21 @@ class RamSnapshot private constructor(private val regions: List<Pair<Long, ByteA
             if (off >= 0 && off + size <= bytes.size) return bytes.copyOfRange(off.toInt(), off.toInt() + size)
         }
         return InProcessReader.readCoreMemory(addr, size)
+    }
+
+    override fun readInto(addr: Long, dst: ByteArray): Boolean = readInto(addr, dst, 0, dst.size)
+
+    override fun readInto(addr: Long, dst: ByteArray, dstOff: Int, len: Int): Boolean {
+        if (dstOff < 0 || len < 0 || dstOff > dst.size - len) return false
+        if (len == 0) return true
+        for ((base, bytes) in regions) {
+            val off = addr - base
+            if (off >= 0 && off <= bytes.size.toLong() - len.toLong()) {
+                bytes.copyInto(dst, dstOff, off.toInt(), off.toInt() + len)
+                return true
+            }
+        }
+        return InProcessReader.readInto(addr, dst, dstOff, len)
     }
 
     class Buffers(val nds: Boolean) {

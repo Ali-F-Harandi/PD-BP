@@ -6,9 +6,13 @@ import Base from '../layouts/Base.astro';
 import Pixel from '../components/Pixel.astro';
 import { FORMS, DEVICES, CONTACT_MAX } from '../../functions/feedback-form.js';
 import { DISCORD_URL } from '../lib/links.js';
+import { BOARD_URL } from '../lib/board.js';
+import { getBoard } from '../lib/boardFetch.js';
 import { trFor, msg } from '../i18n/index.js';
 
 const tr = trFor(Astro.url);
+// The known issues a bug is matched against are read in the browser; a build from a fixture board carries it instead.
+const { board: fixtureBoard, live } = await getBoard();
 // The forms' words (functions/feedback-form.js) stay English in what's sent and posted; the page shows them in
 // its language. test/i18n.test.js checks every label and hint there has its translations.
 const fieldText = (s?: string) => (s ? tr(s) : s);
@@ -23,6 +27,7 @@ const strings = {
   atMost: tr('At most {n} characters.'),
   look: tr('Some fields need a look.'),
   sending: tr('SENDING…'),
+  workaround: tr('Workaround:'),
   failed: tr("It didn't go through. Check the connection and try again."),
 };
 
@@ -44,7 +49,12 @@ const kinds = [
       <p class="lead" set:html={tr('Ask for a game, report a bug or share an idea. No account needed: what you send here goes straight to PokeDaisy. Want a quick answer or to chat? Ask on <a href="{discord}">PokeDaisy\'s Discord</a>.', { discord: DISCORD_URL })} />
     </div>
 
-    <form class="feedback" data-feedback novalidate data-t={JSON.stringify(strings)}>
+    <p class="check-first f-card small" data-check-first>
+      <Pixel name="bug" scale={0.5} />
+      <span set:html={tr('Found a bug? <a href="{issues}">Check the known issues first</a>: it may already have a way around it. Ideas and games on their way are on <a href="{roadmap}">the roadmap</a>.', { issues: tr.path('/known-issues/'), roadmap: tr.path('/roadmap/') })} />
+    </p>
+
+    <form class="feedback" data-feedback novalidate data-t={JSON.stringify(strings)} data-board={live ? BOARD_URL : undefined} data-board-json={live ? undefined : JSON.stringify(fixtureBoard)} data-issues={tr.path('/known-issues/')}>
       <div class="kinds" role="radiogroup" aria-label={tr('What are you sending?')}>
         {kinds.map(([kind, label, icon, scale], i) => (
           <label class="kind btn f-btn h-btnHot">
@@ -60,8 +70,9 @@ const kinds = [
             <legend class="sr">{tr(FORMS[kind].title)}</legend>
             {kind === 'game' && (
               <p class="note small"><Pixel name="logo" scale={0.334} /> <Fragment set:html={tr('Support is added per exact version, found by the ROM\'s SHA-1. <a href="{check}">The ROM check</a> fills these in for you.', { check: tr.path('/compatibility/') })} /></p>
+              <p class="note small"><Pixel name="star" scale={0.5} /> <Fragment set:html={tr('Someone may have asked for it already: <a href="{games}">upvote it on the game requests</a>, so we see what players want most.', { games: tr.path('/game-requests/') })} /></p>
             )}
-            {FORMS[kind].fields.map((f) => (
+            {FORMS[kind].fields.map((f) => (<>
               <label class="field">
                 <span class="flabel">{tr(f.label)}{f.required && <span class="req" aria-hidden="true"> *</span>}</span>
                 {f.hint && <span class="fhint tiny muted">{fieldText(f.hint)}</span>}
@@ -75,7 +86,14 @@ const kinds = [
                     : <input class="f-btn h-btnHot" name={f.id} maxlength={f.max} placeholder={f.placeholder} required={f.required} autocomplete="off" spellcheck={f.id === 'sha1' || f.id === 'size' || f.id === 'report_code' ? 'false' : undefined} autocapitalize={f.id === 'report_code' ? 'characters' : undefined} />}
                 <span class="ferr tiny" data-error={f.id}></span>
               </label>
-            ))}
+              {/* A bug being described: the known issues it may be about, filled in as the player types. */}
+              {f.id === 'what_happened' && (
+                <div class="matches small" data-matches hidden aria-live="polite">
+                  <p class="pf">{tr('Is it one of these known issues?')}</p>
+                  <ul data-match-list></ul>
+                </div>
+              )}
+            </>))}
           </fieldset>
         ))}
 
@@ -139,6 +157,11 @@ const kinds = [
   .status.error { color: var(--red-ink); }
   .trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .check-first { filter: var(--hard-shadow); display: flex; align-items: center; gap: 12px; padding: calc(var(--px) * 3) calc(var(--px) * 5); margin-bottom: 24px; color: var(--ink-2); }
+  .check-first :global(a), .matches :global(a) { color: var(--blue); }
+  .matches { display: grid; gap: 8px; padding: 10px 14px; background: color-mix(in srgb, var(--yellow) 16%, transparent); border-left: calc(var(--px) * 2) solid var(--yellow); }
+  .matches ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+  .matches :global(.wk) { display: block; color: var(--ink-2); }
   .thanks { justify-items: center; text-align: center; padding: calc(var(--px) * 14) calc(var(--px) * 8); }
   .thanks .lead { margin-top: 0; max-width: 38ch; }
   @media (max-width: 760px) { .kinds { display: grid; } .sheet { padding: calc(var(--px) * 6); } }
@@ -148,6 +171,7 @@ const kinds = [
   import { clean, validate, toFirestore } from '../../functions/feedback-form.js';
   import { track } from '../lib/analytics.js';
   import { fill } from '../i18n/fill.js';
+  import { matchIssues, normalizeBoard } from '../lib/board.js';
 
   const ENDPOINT = 'https://firestore.googleapis.com/v1/projects/pokedaisy/databases/(default)/documents/feedback';
   const form = document.querySelector<HTMLFormElement>('[data-feedback]')!;
@@ -224,6 +248,24 @@ const kinds = [
       send.disabled = false;
     }
   });
+
+  // A bug being described: the known issues it may be about (board.js' matchIssues), read once, as the player types.
+  const matches = form.querySelector<HTMLElement>('[data-matches]');
+  const what = form.querySelector<HTMLTextAreaElement>('fieldset[data-kind=bug] [name=what_happened]');
+  if (matches && what) {
+    let board: Promise<ReturnType<typeof normalizeBoard>> | undefined;
+    let timer: number | undefined;
+    const list = matches.querySelector<HTMLElement>('[data-match-list]')!;
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const look = async () => {
+      board ??= form.dataset.boardJson ? Promise.resolve(JSON.parse(form.dataset.boardJson)) : fetch(form.dataset.board!).then((r) => (r.ok ? r.json() : null)).then(normalizeBoard).catch(() => null);
+      const found = matchIssues(await board, what.value);
+      matches.hidden = found.length === 0;
+      list.innerHTML = found.map((e) => `<li><a href="${form.dataset.issues}#e-${encodeURIComponent(e.id)}" target="_blank" lang="en">${esc(e.title)}</a>` +
+        (e.note ? `<span class="wk tiny" lang="en">${esc(t.workaround)} ${esc(e.note)}</span>` : '') + '</li>').join('');
+    };
+    what.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(look, 400); });
+  }
 
   thanks.querySelector('[data-again]')!.addEventListener('click', () => {
     thanks.hidden = true;

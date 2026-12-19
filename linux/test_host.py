@@ -29,8 +29,9 @@ def png_pixels(path):
         rows.append(bytes(line));prev=line
     return w,h,bpp,rows
 
-# POCKET_NO_SEASONAL: a seasonal theme's window (December's, say) would take the game list's scripted keys.
-env=dict(os.environ,POCKET_CORE_DIR=str(cores),SDL_AUDIODRIVER='dummy',POCKET_NO_SEASONAL='1')
+# POCKET_NO_SEASONAL / POCKET_NO_SETUP: a seasonal theme's window (December's, say) or a new install's first-time setup
+# would take the game list's scripted keys.
+env=dict(os.environ,POCKET_CORE_DIR=str(cores),SDL_AUDIODRIVER='dummy',POCKET_NO_SEASONAL='1',POCKET_NO_SETUP='1')
 env.setdefault('SDL_VIDEODRIVER','dummy');env.setdefault('SDL_RENDER_DRIVER','software')
 def run(data,*args):
     r=subprocess.run([str(binary),'--data',str(data),*args],env=env,capture_output=True,text=True,timeout=60)
@@ -140,6 +141,19 @@ with tempfile.TemporaryDirectory(prefix='pd-host-') as d:
     w,h,bpp,rows=png_pixels(d/'gba.png')
     row=rows[h//2];seen={tuple(row[i:i+3]) for i in range(0,w*bpp,bpp)}
     assert any(r>120 and g>120 and b>120 for r,g,b in seen) and any(r>120 and g>120 and b<60 for r,g,b in seen),(seen,log[-500:])
+    # EXPAND under the status bar: the game's 240x160 whole, at a whole scale, in the room the bar leaves. Sized for the
+    # whole window, its last rows were past the bottom edge (a Steam Deck's 1280x800, a Switch's 1280x720).
+    bar=d/'bar';(bar/'saves/pokedaisy').mkdir(parents=True);(bar/'saves/pokedaisy/settings.ini').write_text('aspect=1\n')
+    window=env.get('POCKET_WINDOW')
+    for size in ('1280x800','1280x720'):
+        env['POCKET_WINDOW']=size
+        run(bar,str(d/'roms/diagnostic.gba'),'--frames','120','--shot',str(bar/'bar.png'))
+        w,h,bpp,rows=png_pixels(bar/'bar.png');assert f'{w}x{h}'==size,(w,h,size)
+        lit=[y for y in range(64,h) if max(rows[y][(w//2)*bpp:(w//2)*bpp+3])>40]
+        assert len(lit)==640 and lit[-1]<h-1,(size,len(lit),lit[:1],lit[-1:])
+        assert max(rows[8][(w//2)*bpp:(w//2)*bpp+3])>200,'no status bar over the game'
+    if window is None:del env['POCKET_WINDOW']
+    else:env['POCKET_WINDOW']=window
     # DS maps the ROM from its path, so it also works above the host's 64 MiB buffer limit.
     with (d/'roms/diagnostic.nds').open('r+b') as nds:nds.truncate(65 << 20)
     # Select DS from the sorted list, save a state through the host menu, and return (QUIT asks: CANCEL, then QUIT). In a
@@ -216,6 +230,14 @@ with tempfile.TemporaryDirectory(prefix='pd-host-') as d:
     run(d,str(d/'roms/diagnostic.gb'),'--frames','150')
     del env['POCKET_KEYS']
     assert 'swap_ab=1' in (d/'host.ini').read_text(),(d/'host.ini').read_text()
+    # CLOSE GAME at the end of the companion's SETTINGS: the D-pad reaches it past the last row, and CLOSE (left of CANCEL)
+    # ends the game long before its frames are up, so no picture of the last one is written.
+    for pick,closes in (('left',True),('right',False)):
+        shot=d/'closed.png';shot.unlink(missing_ok=True)
+        env['POCKET_KEYS']=f'20:menu,30:down,40:down,50:down,60:a,80:down:400,500:up,510:a,520:{pick},530:a'
+        run(d,str(d/'roms/diagnostic.gb'),'--frames','900','--shot',str(shot))
+        assert shot.exists() != closes,(pick,'CLOSE GAME left the game open' if closes else 'CANCEL closed the game')
+    del env['POCKET_KEYS']
     # F11 toggles fullscreen: the setting flips, and F11 again puts it back. Only on a desktop's display: the host takes
     # F11 for a window (x11, wayland, windows, cocoa), never on SDL's dummy driver, which CI runs on. (A run started
     # fullscreen by POCKET_FULLSCREEN or gamescope goes the other way first.)

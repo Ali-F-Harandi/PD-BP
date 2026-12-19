@@ -1,0 +1,26 @@
+# CRASH REPORTS (Firebase Crashlytics): added to project.yml only when POKEDAISY_IOS_FIREBASE is YES, which
+# scripts/ios_project.sh sets when iosApp/GoogleService-Info.plist is there (never committed). Without it the app has no
+# Firebase at all. FirebaseCrashReporter.swift is the code over it.
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk.git
+    exactVersion: 13.3.0
+targets:
+  PokeDaisy:
+    sources:
+      - path: GoogleService-Info.plist
+        buildPhase: resources
+      # Firebase's licences, shipped inside the app with it.
+      - path: ../third_party/licenses/Apache-2.0.txt
+        buildPhase: resources
+      - path: ../third_party/licenses/nanopb-zlib.txt
+        buildPhase: resources
+      - path: ../third_party/licenses/Firebase-Crashlytics-libunwind.txt
+        buildPhase: resources
+    info:
+      properties:
+        # Off until the player turns it on (IosCrashReports).
+        FirebaseCrashlyticsCollectionEnabled: false
+    dependencies:
+      - package: Firebase
+        product: FirebaseCrashlytics

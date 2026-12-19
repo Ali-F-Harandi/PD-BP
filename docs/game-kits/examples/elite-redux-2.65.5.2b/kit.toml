@@ -1,0 +1,87 @@
+# Pokémon Elite Redux 2.65.5.2b as a game kit over 2.65.4.1b (docs/game-kits/README.md): the build the app reads by itself
+# since 1.7.2 (NATIVE_ELITE_REDUX_V2_65_5_2B), written as a kit to show [names] reading a rebuilt hack's own shapes
+# (KitExamplesTest checks it reads what the app's own support shows). Its RAM and ROM tables are the built-in config's
+# (gamedata/gen3/hacks/elite_redux.toml says how each was found); its names come from the ROM:
+#   - gSpeciesNames is a pointer per species; gBaseStats' records are 0x2C bytes (types +6 / +7, gender +0x12);
+#   - gMoveNamesLong's 19-byte names; gBattleMoves' 24-byte records (power +0x0A, type +0x0B);
+#   - gItems' 40-byte records, a name pointer first; gRegionMapEntries' {x, y, w, h, name pointer}.
+# What a kit can't say yet: its bag's two new items (the bag's item list is a built-in table, 2.65.4.1b's here).
+format = 1
+
+[kit]
+id = 'example.elite-redux'
+name = 'Elite Redux 2.65.5.2b'
+author = 'PokeDaisy'
+version = 1
+
+[game]
+title = 'Elite Redux'
+version = '2.65.5.2b'
+engine = 'emerald'
+kind = 'ELITE_REDUX'
+code = 'BPEE'
+size = 33554432
+sha1 = '2528d43021b28e71a11736cfbf2ae683100ffbc9'
+
+[config]
+base = 'elite_redux_v2_65_4_1b'
+playerParty = 0x02039928
+playerPartyCount = 0x02039925
+enemyParty = 0x02039AF0
+mapHeader = 0x020277D4
+objectEvents = 0x02021DD8
+partyMenu = 0x02039620
+battleMons = 0x0201C528
+battleStructPtr = 0x0201CB24
+actionCursor = 0x0201CB34
+moveCursor = 0x0201CB38
+handleInputChooseAction = 0x0805BE95
+handleInputChooseMove = 0x0805CA09
+handleInputChooseTarget = 0x0805C30D
+waitForMonSelection = 0x0805E41D
+monIconTable = 0x08E4382C
+monIconPaletteIndices = 0x08E492DC
+monIconPaletteTable = 0x08E4A0D4
+itemIconTable = 0x08AFE780
+itemDescs = { base = 0x08AD32B0, stride = 40, descOff = 16, idOff = 4, count = 442 }
+
+[config.pokedex]
+base = 'POKEDEX_ELITE_REDUX_V2_65_4_1B'
+entries = 0x08B4B580
+frontPics = 0x0896CC0C
+palettes = 0x085841CC
+speciesInfo = 0x08C0FEDC
+speciesToNational = 0x08C0CFA6
+abilityNames = 0x08FEB49C
+
+[config.guideTables]
+base = 'GUIDE_TABLES_ELITE_REDUX_V2_65_4_1B'
+trainers = 0x089C2084
+trainerStride = 0x3C
+wildHeaders = 0x08FE57C4
+mapGroups = 0x0920BB94
+
+[names]
+species = 0x089DB100
+speciesCount = 2901
+speciesPointers = true
+speciesNameLength = 20
+baseStats = 0x08C0FEDC
+baseStatsStride = 0x2C
+typesAt = 6
+genderAt = 0x12
+moves = 0x089E493C
+moveCount = 1041
+moveNameLength = 19
+battleMoves = 0x08C062A4
+battleMovesStride = 24
+powerAt = 0x0A
+typeAt = 0x0B
+items = 0x08AD32B0
+itemCount = 442
+itemStride = 40
+itemNamePointer = true
+itemNameLength = 24
+mapSections = 0x08F0C098
+mapSectionCount = 220
+mixedCase = true

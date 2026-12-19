@@ -5,7 +5,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pokedaisy.app.companion.data.LibraryView
 
-enum class LibrarySection(val label: String) { GAMES("GAMES"), TOOLS("TOOLS"), SETTINGS("SETTINGS") }
+enum class LibrarySection(val label: String) {
+    GAMES("GAMES"), TOOLS("TOOLS"),
+    /** CLOUD SYNC's pages as a place of their own (the user's call, 2026-12-08), only where the cloud is ([cloudShown]). */
+    CLOUD("CLOUD"),
+    SETTINGS("SETTINGS");
+
+    companion object {
+        /** Whether the rail / bar has CLOUD: the host sets it (Android, from Cloud.available); off elsewhere. */
+        var cloudShown by mutableStateOf(false)
+        /** The places the rail / bar shows, in order. */
+        val shown: List<LibrarySection> get() = entries.filter { it != CLOUD || cloudShown }
+    }
+}
 
 /** Commands consumed by the library presenter, independent of native screens and files. */
 class LibraryActions(
@@ -39,7 +51,12 @@ class LibraryCoordinator(
     val view get() = preferences().view
 
     fun selectSection(value: LibrarySection) {
-        if (value == LibrarySection.SETTINGS) openSettings(null) else section = value
+        when {
+            value == LibrarySection.SETTINGS -> openSettings(null)
+            // A native Settings launcher hosts CLOUD SYNC's pages too.
+            value == LibrarySection.CLOUD && settings != null -> { settingsPage = "CLOUD"; settings.invoke("CLOUD") }
+            else -> section = value
+        }
     }
     fun help() = openSettings("HELP")
     private fun openSettings(page: String?) {

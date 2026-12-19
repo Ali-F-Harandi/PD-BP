@@ -2,6 +2,7 @@ package com.pokedaisy.app.companion.ui
 
 import com.pokedaisy.app.companion.HomeCard
 import com.pokedaisy.app.companion.ui.HomeLayouts.Form
+import com.pokedaisy.app.companion.ui.HomeLayouts.Row
 import com.pokedaisy.app.companion.ui.HomeLayouts.Shape
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,8 +33,8 @@ class HomeLayoutTest {
         Screen("AYN Thor", 413f, 312f, false, Shape.STANDARD, big),
         Screen("RP Classic window", 363f, 270f, false, Shape.STANDARD, stepped),
         Screen("RP6 window", 443f, 270f, false, Shape.STANDARD, stepped),
-        // About square once the status bar is off: STANDARD.
-        Screen("side panel", 480f, 490f, false, Shape.STANDARD, big),
+        // About square once the status bar is off: TALL.
+        Screen("side panel", 480f, 490f, false, Shape.TALL, big),
         Screen("side panel 4:3", 320f, 430f, false, Shape.TALL, big),
         Screen("phone upright, full", 360f, 480f, false, Shape.TALL, stepped),
         Screen("Thor top screen (SWAP SCREENS)", 640f, 312f, false, Shape.WIDE, big),
@@ -65,50 +66,72 @@ class HomeLayoutTest {
         // At least its form's height (two side by side share the taller one's).
         for (p in l.cards) assertTrue(p.box.h >= HomeLayouts.cardHeight(p.card, p.form, t) - 0.01f, "$what: ${p.card} ${p.box.h}")
         l.map?.let { assertTrue(it.w >= HomeLayouts.MAP_MIN_W && it.h >= HomeLayouts.MAP_MIN_H, "$what: map $it too small") }
+        // Six rows, each with room for a line and its HP bar, as wide as a name and the numbers need.
         l.party?.let { p ->
-            val slot = HomeLayouts.slotHeightIn(p, l.partyColumns)
-            val need = if (l.partyMini) HomeLayouts.MINI_SLOT_MIN_H else HomeLayouts.slotHeight(t) - 4f
-            assertTrue(slot >= need, "$what: party slot $slot under $need")
-            if (!l.partyMini) assertTrue((p.w - 2 * HomeLayouts.FRAME - (l.partyColumns - 1) * HomeLayouts.SLOT_GAP) / l.partyColumns >= HomeLayouts.SLOT_MIN_W || l.partyColumns == 1, "$what: slots too narrow")
+            val row = HomeLayouts.rowHeightIn(p)
+            val inner = p.w - 2 * HomeLayouts.PARTY_FRAME
+            val form = HomeLayouts.rowForm(inner, row, t)
+            // (One line of everything is fine a little lower than it likes: the icon reaches over the row, as in SLIM.)
+            val need = HomeLayouts.rowHeight(if (form == Row.LINE) Row.SLIM else form, t)
+            assertTrue(row >= need - 0.01f, "$what: a $form row $row tall")
+            assertTrue(p.w >= HomeLayouts.PARTY_MIN_W, "$what: party ${p.w} wide")
         }
+        assertEquals(HomeCard.PARTY in cards, l.party != null, what)
+        // EDIT always has its place, at the strip's end, whatever the shortcuts.
+        val edit = l.edit!!
+        assertEquals(s.w - HomeLayouts.EDGE, edit.right, 0.01f, what)
+        assertEquals(s.h, edit.bottom, 0.01f, what)
         if (shortcuts > 0) {
             val strip = l.shortcuts!!
-            assertTrue(l.shortcutCount >= minOf(shortcuts, 4), "$what: only ${l.shortcutCount} shortcuts")
+            assertTrue(l.shortcutCount >= minOf(shortcuts, 3), "$what: only ${l.shortcutCount} shortcuts")
             val tile = l.shortcutTileW
             assertEquals(strip.w, l.shortcutCount * tile + (l.shortcutCount - 1) * HomeLayouts.GAP, 0.01f, what)
-            // Edge to edge, however many.
-            assertEquals(s.w - 2 * HomeLayouts.EDGE, strip.w, 0.01f, what)
+            assertEquals(edit.x, strip.right + HomeLayouts.GAP, 0.01f, what)
             assertTrue(tile >= if (l.shortcutLabels) HomeLayouts.TILE_MIN_W else HomeLayouts.TILE_MIN_W_ICON, "$what: tiles $tile wide")
         } else assertEquals(null, l.shortcuts, what)
     }
 
     @Test fun everySizeEveryCardChoice() {
-        for (s in screens) for (cards in subsets()) for (n in listOf(0, 3, 6)) check(s, cards, n, s.text)
+        for (s in screens) for (cards in subsets()) for (n in listOf(0, 3, 8)) check(s, cards, n, s.text)
     }
 
     @Test fun aGameWithoutAMapPictureGetsItsPlaceAsALine() {
-        for (s in screens) for (cards in subsets()) check(s, cards, 6, s.text, mapPicture = false)
+        for (s in screens) for (cards in subsets()) check(s, cards, 8, s.text, mapPicture = false)
     }
 
     @Test fun fontSizeLargeStillFits() {
-        for (s in screens.filter { !it.short }) for (cards in subsets()) check(s, cards, 6, large)
+        for (s in screens.filter { !it.short }) for (cards in subsets()) check(s, cards, 8, large)
     }
 
-    @Test fun theDefaultCardsAllShowBeyondTheSmallestScreens() {
-        // Every default card has a place everywhere but the phone's smallest companion (there the map and the party
-        // keep their room, and one small card may go).
-        for (s in screens.filter { it.name != "phone upright, smallest" }) {
-            val l = HomeLayouts.layout(s.w, s.h, s.short, all, 6, s.text)
+    @Test fun theDefaultsAllShowAndTheFirstThreeShortcutsEverywhere() {
+        for (s in screens) {
+            val l = HomeLayouts.layout(s.w, s.h, s.short, all, 8, s.text)
             assertEquals(emptyList(), l.dropped, s.name)
-            assertEquals(6, l.shortcutCount, s.name)
+            // PC, WILD and FF are the first three.
+            assertTrue(l.shortcutCount >= 3, s.name)
         }
     }
 
-    @Test fun theThorKeepsTheTrainerCardAsABoxAndANamedParty() {
+    @Test fun theThorsRowsHaveTwoLinesAndTheTrainerCardItsBox() {
         val thor = screens.first { it.name == "AYN Thor" }
-        val l = HomeLayouts.layout(thor.w, thor.h, false, all, 6, thor.text)
+        val l = HomeLayouts.layout(thor.w, thor.h, false, all, 8, thor.text)
         assertEquals(listOf(Form.BOX), l.cards.map { it.form })
-        assertEquals(2, l.partyColumns)
-        assertTrue(!l.partyMini)
+        assertEquals(Row.TWO, HomeLayouts.rowForm(l.party!!.w - 2 * HomeLayouts.PARTY_FRAME, HomeLayouts.rowHeightIn(l.party!!), thor.text))
+        assertEquals(6, l.shortcutCount)
+    }
+
+    @Test fun aPlaceNameAloneRunsAcrossTheTopAsOneLine() {
+        val thor = screens.first { it.name == "AYN Thor" }
+        val l = HomeLayouts.layout(thor.w, thor.h, false, listOf(HomeCard.PARTY, HomeCard.MAP), 8, thor.text, mapPicture = false)
+        val place = l.cards.single()
+        assertEquals(Form.LINE, place.form)
+        assertEquals(thor.w, place.box.w)
+        assertEquals(thor.w, l.party!!.w)
+    }
+
+    @Test fun withoutSettingsThereIsNoEdit() {
+        val l = HomeLayouts.layout(413f, 282f, false, all, 3, big, edit = false)
+        assertEquals(null, l.edit)
+        assertEquals(413f, l.shortcuts!!.right, 0.01f)
     }
 }

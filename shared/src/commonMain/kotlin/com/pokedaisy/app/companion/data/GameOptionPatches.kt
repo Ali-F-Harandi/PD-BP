@@ -11,17 +11,26 @@ object GameOptionPatches {
     data class Result(val tms: Boolean, val text: Boolean, val hm: Boolean = false,
                       val full: Boolean = false, val cap: Boolean = false,
                       val beep: Boolean = false, val poison: Boolean = false, val run: Boolean = false,
-                      val wild: Boolean = false, val evo: Boolean = false)
+                      val wild: Boolean = false, val evo: Boolean = false,
+                      val catchAll: Boolean = false, val fish: Boolean = false,
+                      val pin: Boolean = false)
     fun apply(host: RomOptionPatcher, sites: List<ReusableTms.Site>, text: InstantText.Patch?,
               hm: HmFree.Patch? = null, full: ExpShare.Found? = null,
               cap: LevelCap.Found? = null, level: Int = 0,
               beepOff: InstantText.Patch? = null, poisonOff: InstantText.Patch? = null, run: InstantText.Patch? = null,
               wildOff: InstantText.Patch? = null,
               /** A RANDOMIZE-made FireRed / LeafGreen's evolutions before the National Dex ([EvolutionUnlock]). */
-              evo: HmFree.Patch? = null): Result {
+              evo: HmFree.Patch? = null,
+              /** ALWAYS CATCH ([AlwaysCatch]). */
+              catchAll: InstantText.Patch? = null,
+              /** EASY FISHING ([EasyFishing]). */
+              fish: InstantText.Patch? = null,
+              /** WILD PIN on a Game Boy game whose slots are in ROM ([GbWildPin.gen2]). */
+              pin: InstantText.Patch? = null): Result {
         fun writes(items: List<InstantText.Write>) = items.all { host.patch(it.addr, it.expect, it.addr, it.value) }
         val enabled = listOf(sites.isNotEmpty(), text != null, hm != null, full != null, cap != null && level in 1..99,
-            beepOff != null, poisonOff != null, run != null, wildOff != null, evo != null)
+            beepOff != null, poisonOff != null, run != null, wildOff != null, evo != null, catchAll != null,
+            fish != null, pin != null)
         val groups: List<() -> Boolean> = listOf(
             { sites.all { host.patch(it.at, it.expect, it.branch, it.value) } },
             { writes(text!!.writes) }, { writes(hm!!.writes) }, { writes(full!!.full) },
@@ -33,6 +42,9 @@ object GameOptionPatches {
             // WILD ENCOUNTERS off where the game has no switch byte (WildEncounters.Gate).
             { writes(wildOff!!.writes) },
             { writes(evo!!.writes) },
+            { writes(catchAll!!.writes) },
+            { writes(fish!!.writes) },
+            { writes(pin!!.writes) },
         )
         val applied = BooleanArray(groups.size)
         host.unpatch()
@@ -47,6 +59,7 @@ object GameOptionPatches {
                 applied[failed] = false
             }
         }
-        return Result(applied[0], applied[1], applied[2], applied[3], applied[4], applied[5], applied[6], applied[7], applied[8], applied[9])
+        return Result(applied[0], applied[1], applied[2], applied[3], applied[4], applied[5], applied[6], applied[7], applied[8], applied[9], applied[10],
+            applied[11], applied[12])
     }
 }

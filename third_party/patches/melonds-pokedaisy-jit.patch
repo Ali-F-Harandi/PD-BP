@@ -1,0 +1,54 @@
+diff --git a/src/ARMJIT.cpp b/src/ARMJIT.cpp
+index a9489cac..a8195b5d 100644
+--- a/src/ARMJIT.cpp
++++ b/src/ARMJIT.cpp
+@@ -709,6 +709,9 @@ void ARMJIT::CompileBlock(ARM* cpu) noexcept
+             if (!translatedAddr)
+             {
+                 Log(LogLevel::Warn,"literal in non executable memory?\n");
++                // PokeDaisy: it has no code region to watch (CodeMemRegions is null there): read it at run time
++                if (InvalidLiterals.Find(0) == -1)
++                    InvalidLiterals.Add(0);
+             }
+             if (InvalidLiterals.Find(translatedAddr) == -1)
+             {
+@@ -819,7 +822,10 @@ void ARMJIT::CompileBlock(ARM* cpu) noexcept
+         bool secondaryFlagReadCond = !canCompile || (instrs[i - 1].BranchFlags & (branch_FollowCondTaken | branch_FollowCondNotTaken));
+         if (instrs[i - 1].Info.ReadFlags != 0 || secondaryFlagReadCond)
+             FloodFillSetFlags(instrs, i - 2, !secondaryFlagReadCond ? instrs[i - 1].Info.ReadFlags : 0xF);
+-    } while(!instrs[i - 1].Info.EndBlock && i < MaxBlockSize && !cpu->Halted && (!cpu->IRQ || (cpu->CPSR & 0x80)));
++    } while(!instrs[i - 1].Info.EndBlock && i < MaxBlockSize && !cpu->Halted && (!cpu->IRQ || (cpu->CPSR & 0x80))
++        // PokeDaisy: a crashed game branches or runs on into memory that can't hold code. The block ends there (the
++        // region's table is null), and Execute finds the PC "in non executable region" as for any other such jump.
++        && LocaliseCodeAddress(cpu->Num, nextInstrAddr[0]));
+ 
+     if (numLiterals)
+     {
+diff --git a/src/ARMJIT_A64/ARMJIT_LoadStore.cpp b/src/ARMJIT_A64/ARMJIT_LoadStore.cpp
+index 68afab3..4bdcd05 100644
+--- a/src/ARMJIT_A64/ARMJIT_LoadStore.cpp
++++ b/src/ARMJIT_A64/ARMJIT_LoadStore.cpp
+@@ -114,7 +114,8 @@ void Compiler::Comp_MemAccess(int rd, int rn, Op2 offset, int size, int flags)
+ 
+     if (NDS.JIT.LiteralOptimizationsEnabled() && rn == 15 && rd != 15 && offset.IsImm && !(flags & (memop_Post|memop_Store|memop_Writeback)))
+     {
+-        u32 addr = R15 + offset.Imm * ((flags & memop_SubtractOffset) ? -1 : 1);
++        // A Thumb load from PC reads from PC aligned down to a word (pokedaisy: Sacred Gold Reforged froze on picking a move).
++        u32 addr = (Thumb ? (R15 & ~0x2) : R15) + offset.Imm * ((flags & memop_SubtractOffset) ? -1 : 1);
+         
+         if (Comp_MemLoadLiteral(size, flags & memop_SignExtend, rd, addr))
+             return;
+diff --git a/src/ARMJIT_x64/ARMJIT_LoadStore.cpp b/src/ARMJIT_x64/ARMJIT_LoadStore.cpp
+index 7ba6d1b..15a79ab 100644
+--- a/src/ARMJIT_x64/ARMJIT_LoadStore.cpp
++++ b/src/ARMJIT_x64/ARMJIT_LoadStore.cpp
+@@ -121,7 +121,8 @@ void Compiler::Comp_MemAccess(int rd, int rn, const Op2& op2, int size, int flag
+ 
+     if (NDS.JIT.LiteralOptimizationsEnabled() && rn == 15 && rd != 15 && op2.IsImm && !(flags & (memop_Post|memop_Store|memop_Writeback)))
+     {
+-        u32 addr = R15 + op2.Imm * ((flags & memop_SubtractOffset) ? -1 : 1);
++        // A Thumb load from PC reads from PC aligned down to a word (pokedaisy: Sacred Gold Reforged froze on picking a move).
++        u32 addr = (Thumb ? (R15 & ~0x2) : R15) + op2.Imm * ((flags & memop_SubtractOffset) ? -1 : 1);
+ 
+         if (Comp_MemLoadLiteral(size, flags & memop_SignExtend, rd, addr))
+             return;

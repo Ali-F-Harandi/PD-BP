@@ -40,4 +40,18 @@ class OdysseyDecodeTest {
             activeGame = GameKind.FIRERED
         }
     }
+
+    @Test
+    fun `a changed nature is the sheen byte's`() {
+        // A player's report: the companion never picked a changed nature up. The game's GetNature answers the sheen byte and,
+        // when it's 0, the personality's (called headless on this save: 17, then 3 with the byte poked to 3).
+        val ram = FixtureMemoryReader.load("odyssey")
+        assertEquals(listOf(17, 16), readNativeTelemetry(ram, NATIVE_ODYSSEY).party.map { it.stats?.nature })
+        val raw = ram.readCoreMemory(NATIVE_ODYSSEY.playerParty, MON_STRUCT_SIZE)
+        raw[0x43] = 3
+        assertEquals(3, decodePartyMon(raw, 0, NATIVE_ODYSSEY.monLayout)?.stats?.nature)
+        assertEquals(3, decodeBoxMon(raw, 0, NATIVE_ODYSSEY.monLayout, { IntArray(6) { 50 } }, BoxRecordFormat.PLAIN)?.stats?.nature)
+        // Every other game's nature stays the personality's, whatever its contests left there.
+        assertEquals(17, decodePartyMon(raw, 0, NATIVE_GAIA_V3_2.monLayout)?.stats?.nature)
+    }
 }

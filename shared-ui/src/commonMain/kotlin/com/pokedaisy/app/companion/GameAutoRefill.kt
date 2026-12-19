@@ -58,10 +58,17 @@ class GameAutoRefill(private val prefs: Prefs, private val session: GameSession)
             finish(version, kind.first, null)
             return
         }
+        attempt(version, kind.first, work, used, STEP_FRAMES)
+    }
+
+    /** One try between frames; a NOT_NOW is tried again for up to a step's length ([left] frames): while the player keeps
+     * walking, a Game Boy game's field is only free for a frame between two steps, which a try a second would miss. */
+    private fun attempt(version: Int, item: Int, work: (GameCalls, Boolean) -> ItemUseOutcome, used: (Int) -> Unit, left: Int) {
         session.requestField(false) { calls, busy ->
             if (!synchronized(lock) { enabled && version == generation }) return@requestField
             val outcome = runCatching { work(calls, busy) }.onFailure { Logs.w("repel refill failed", it) }.getOrNull()
-            if (finish(version, kind.first, outcome)) used(kind.first)
+            if (outcome?.result == ItemUseResult.NOT_NOW && !busy && left > 0) attempt(version, item, work, used, left - 1)
+            else if (finish(version, item, outcome)) used(item)
         }
     }
 
@@ -72,6 +79,8 @@ class GameAutoRefill(private val prefs: Prefs, private val session: GameSession)
         if (ran) activeKind = item
         ran
     }
+
+    private companion object { const val STEP_FRAMES = 20 }
 
     /** Jobs are invalidated before resetting or replacing the current game's memory. */
     fun reset() = synchronized(lock) {

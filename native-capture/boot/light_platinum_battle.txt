@@ -1,0 +1,24 @@
+# Pokemon Light Platinum+ (retail Ruby rev 0 edited in place) on retail Ruby rev 1's save: the retail Ruby / Sapphire
+# boot (native-capture/boot/ruby_sapphire.txt's presses) reaches the field, then a scripted wild battle through rev 0's
+# own ScriptContext_SetupScript (0x080655B8, byte for byte the hack's): setwildbattle species 25 (its Pikachu) 5 ITEM_NONE;
+# dowildbattle; end, written into free EWRAM. A through the opening line leaves the action menu up, FIGHT highlighted.
+wait 400
+press START
+wait 150
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+wait 320
+poke32 0x0203FF00 0x050019B6
+poke32 0x0203FF04 0x02B70000
+call 0x080655B9 0x0203FF00
+wait 500
+press A
+wait 400

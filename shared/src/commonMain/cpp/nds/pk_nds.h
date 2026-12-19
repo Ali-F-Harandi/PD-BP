@@ -54,6 +54,8 @@ void pk_nds_set_audio_rate(double rate);
 
 // Writes a save the game made (or is still making) to the file. Returns whether one was pending.
 bool pk_nds_flush_save(void);
+// The save file can't be written (opened read-only, or one that can't be made): the game plays, nothing it saves is kept.
+bool pk_nds_save_read_only(void);
 // Runs frames until the game's save writes have been quiet for a while, at most maxFrames; returns the frames run.
 int pk_nds_finish_save(int maxFrames);
 
@@ -87,24 +89,42 @@ void pk_nds_action_cancel(void);
 // WILD ENCOUNTERS OFF: no random encounters (the field read holds the map's grass / surf rates at 0). Emu thread.
 void pk_nds_set_wild_off(bool off);
 /** Code of ours into the game (INSTANT TEXT, DsInstantText.kt): main RAM or the spare ITCM (0x01FFC000..), and the JIT
- * told, so a block it compiled from there is compiled again. False on DSperate (no calls into the game there). Emu thread. */
+ * told, so a block it compiled from there is compiled again: every DS core's recompiler. Emu thread. */
 bool pk_nds_code_write(uint32_t addr, const uint8_t* src, int len);
 /** DS LAYOUT floats the X menu: it comes back after a menu screen left by touch (the game closes it then). */
 void pk_nds_set_keep_start_menu(bool on);
-/** EXP SHARE (Gen 4, melonDS): 0 off, 1 SPLIT, 2 FULL EXP; [mask] the party slots that aren't eggs. Emu thread. */
+/** EXP SHARE (Gen 4 / Gen 5, every DS core): 0 off, 1 SPLIT, 2 FULL EXP; [mask] the party slots that aren't eggs. Emu thread. */
 void pk_nds_set_exp_share(int mode, uint32_t mask);
-/** LEVEL CAP (Platinum, HG / SS, Black / White / Black 2 / White 2 US; melonDS): 1..99, 0 = none. Emu thread. */
+/** LEVEL CAP (Platinum, HG / SS, Black / White / Black 2 / White 2 US; every DS core): 1..99, 0 = none. Emu thread. */
 void pk_nds_set_level_cap(int level);
+/** ALWAYS CATCH (Platinum US rev 1, HeartGold / SoulSilver US, Black / White / Black 2 / White 2 US / Europe; every DS core): every ball thrown at a wild Pokémon catches it. Emu thread. */
+void pk_nds_set_always_catch(bool on);
+/** LOW HP BEEP off (Platinum US rev 1, HeartGold / SoulSilver US, Black / White / Black 2 / White 2 US / Europe; every DS core): no low-HP sound in battles while [on]. Emu thread. */
+void pk_nds_set_low_hp_quiet(bool on);
+/** EASY FISHING (Black / White / Black 2 / White 2 US / Europe; every DS core): every cast gets a bite where something lives. Emu thread. */
+void pk_nds_set_easy_fishing(bool on);
+/** FIELD POISON off (Platinum US rev 1, HeartGold / SoulSilver US; every DS core): no poison damage while walking while [on]. Emu thread. */
+void pk_nds_set_field_poison_quiet(bool on);
 
-/** NO HMS NEEDED (Platinum / HG / SS, Black / White / Black 2 / White 2; melonDS): the party move checks' hooks in or out, after every frame. */
+/** NO HMS NEEDED (Platinum / HG / SS, Black / White / Black 2 / White 2; every DS core): the party move checks' hooks in or out, after every frame. */
 void pk_nds_set_hm_free(bool on);
 /** NO HMS NEEDED's Gen 5 gate: the HMs the bag holds (bit i = HM0i+1; Gen 4 ignores it). Any thread. */
 void pk_nds_set_hm_owned(uint32_t mask);
 /** DS CPU BOOST: the ARM9 at twice the DS's clock (fewer of a game's own slow frames). Emu thread, between frames. */
 void pk_nds_set_cpu_boost(bool on);
+/** DS 60 FPS (melonDS only, pk_nds_smooth.cpp): the 30 fps 3D's in-between scenes, EXPAND's margins too. Emu thread,
+ * between frames. */
+void pk_nds_set_smooth(bool on);
+/** BATTLE ZOOM (melonDS only): a Gen 5 battle's 3D drawn [percent] / 100 times further back (100 = the game's own; the
+ * boxes and menus, 2D, stay as they are), eased in and out. Emu thread, between frames. */
+void pk_nds_set_battle_zoom(int percent);
 /** GAME CLOCK: the DS clock [seconds] off the device's, from now and at every boot / state load (melonDS only: DSperate
  * and BananaDS keep the device's time). Any thread before the game starts; the emu thread while it runs. */
 void pk_nds_set_clock_offset(int64_t seconds);
+/** The game has crashed: for half a second its code has run in places with none, or stood in the abort handler. 0 = no,
+ * 1 = yes, 2 = yes, within a second of the start or a state load (pk_api_game_crashed's numbers). melonDS only: the
+ * others don't say. Emu thread. */
+int pk_nds_game_crashed(void);
 // Action Replay DS codes into melonDS's AREngine (it runs them on the ARM7's VBlank), replacing the ones before:
 // [lengths] words of [words] per cheat, [nCheats] cheats (0 = none). The count loaded; -1 with no DS game. Emu thread.
 int pk_nds_set_cheats(const uint32_t* words, int nWords, const int32_t* lengths, int nCheats);
@@ -113,14 +133,21 @@ void pk_nds_set_wild_rates(const int32_t* triples, int n);
 // A hack's own code in the ITCM our jobs borrow (Boundless Black 2's), [len] bytes from [addr] as its cart has them: put back
 // after every job and over a loaded state's (pk_nds_call_keep_itcm). [len] 0 = none. Emu thread.
 void pk_nds_keep_itcm(uint32_t addr, const uint8_t* bytes, uint32_t len);
+// WILD PIN (Gen 5, every DS core): zone [zone]'s slots [first] .. + [count] held as [species] at [min]..[max] (pk_nds_field_set_wild_pin;
+// [zone] -1 takes it out); its state (pk_nds_field_wild_pin_state). Emu thread.
+void pk_nds_set_wild_pin(int zone, int first, int count, const uint32_t* orig, int species, int min, int max);
+int pk_nds_wild_pin_state(void);
+// WILD PIN (Gen 4, every DS core): map [map]'s loaded table rewritten by [n] (offset | width << 16 | check << 24, orig, value)
+// triples (pk_nds_field_set_wild_pin_writes). Emu thread.
+void pk_nds_set_wild_pin_writes(int map, const uint32_t* triples, int n);
 // OTHER VERSION: [map, offset, own species, other species] x n (pk_nds_field_set_other_version; 0 = off). Emu thread.
 void pk_nds_set_other_version(const int32_t* quads, int n);
 // A game kit's DS cart, its port row (pk_nds_field_set_kit: base 0 clears it), for every core's field read. Before the
 // game starts (no core needs to be up). 0 = refused.
 int pk_nds_set_kit_port(int base, const char code[4], int revision, const uint32_t* words, int count);
-// A game kit's Boundless Black 2 build: its header's ARM9 size, for every core's header check (pk_nds_field_set_kit_arm9;
-// 0 clears it). Before the game starts.
-void pk_nds_set_kit_arm9(uint32_t size);
+// A Boundless Black 2 build the native side has no row for (a game kit's, or one the app read off the cart): its header's
+// ARM9 size and offset, for every core's header check (pk_nds_field_set_kit_arm9; size 0 clears it). Before the game starts.
+void pk_nds_set_kit_arm9(uint32_t size, uint32_t offset);
 
 // STEADY FF music (pk_nds_music.h). The song the game is playing (its sound system's current BGM id; 0 = none or a fade
 // to the next), -1 for a cart whose sound system isn't mapped. Emu thread.
@@ -132,6 +159,8 @@ int pk_nds_bgm_state(void);
 bool pk_nds_music_start(void);
 // One frame (1/60 s) of the copy's audio (stereo) into out, at most maxFrames; returns the frames written.
 int pk_nds_music_read(int16_t* out, int maxFrames);
+// The same for a host playing it: a copy that plays nothing while the game has a song is taken again (pk_nds_music_watch.h).
+int pk_nds_music_play(int16_t* out, int maxFrames);
 // Fades the copy out over frames frames (the game fading its song before the next).
 void pk_nds_music_fade_out(int frames);
 // Stops the copy (kept for the next start).
@@ -161,6 +190,8 @@ void pk_nds_wide_window(int x, int y, int w, int h);
 // DS RESOLUTION (pk_nds_gl.h): the 3D at [scale] times the DS's (2-8, on the GPU) or the DS's own (1, the software
 // renderer, pixel for pixel). Taken before the next frame runs. Emu thread.
 void pk_nds_set_scale(int scale);
+// Optional host hooks to release/re-acquire the DS memory lock during post-frame presentation/audio/save flush.
+void pk_nds_set_mem_lock(void (*lock)(void), void (*unlock)(void));
 // The scale in effect (1: software - asked for, or the GPU path isn't available).
 int pk_nds_scale(void);
 // Whether the GPU path can run here: -1 not tried yet, 0 no, 1 yes.
@@ -171,6 +202,9 @@ int pk_nds_gpu_supported(void);
 // 37 fps at 2x and DS RESOLUTION 4x on a Thor, 125 MHz of 680). The engine asks for full clocks meanwhile
 // (GpuClocks.kt). Emu thread, after a frame.
 bool pk_nds_gpu_waits(void);
+// melonDS's own: what the GPU path's picture was made of, one line for a bug report ([out] empty on the CPU path and the
+// other cores). Emu thread, after a frame.
+void pk_nds_describe_picture(char* out, int cap);
 // Whether the last frame went out through the GPU path (into the window pk_nds_gl_set_window gave it); otherwise the
 // screen shows pk_nds_top (in GPU mode its 1x copy). Emu thread.
 bool pk_nds_presented(void);
@@ -184,9 +218,11 @@ void pk_nds_set_window(struct ANativeWindow* window);
 #endif
 #ifdef __APPLE__
 // iOS (ANGLE Metal): retains and returns the latest GPU-composited IOSurfaceRef, writing window x, y, w, h in DS
-// pixels and texel size ow, oh into out[6] and a generation-qualified lease token into *outToken. Pair every non-null
-// return with pk_nds_iosurface_release(token). Emu thread.
-void* pk_nds_iosurface_acquire(int32_t out[6], int64_t* outToken);
+// pixels and texel size ow, oh into out[6], a generation-qualified lease token into *outToken, and (when GPU
+// shared-event sync is active) a +1 retained id<MTLSharedEvent> into *outSharedEvent (caller releases) and its wait
+// value into *outSignalValue (otherwise NULL / 0). Pair every non-null return with pk_nds_iosurface_release(token).
+// Emu thread.
+void* pk_nds_iosurface_acquire(int32_t out[6], int64_t* outToken, void** outSharedEvent, uint64_t* outSignalValue);
 // Releases a lease token acquired by pk_nds_iosurface_acquire. Safe from any thread; stale generations are ignored.
 void pk_nds_iosurface_release(int64_t token);
 // Disables the GPU path after a persistent Metal/IOSurface wrap failure and falls back to 1x software 3D. Emu thread.

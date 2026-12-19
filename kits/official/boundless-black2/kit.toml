@@ -1,0 +1,61 @@
+# Three Boundless Black 2 builds, an official game kit (docs/plans/game-kits.md, kits/official/README.md), for 1.7.1 (1.7.0 has
+# no [boundless]): the Definitive Edition and the Overworld Encounters add-on, each a community patch over the clean English
+# v1.0.9, and the hack's own v1.0.10. The release after 1.7.1 reads all three by itself (BoundlessBlack2.DEFINITIVE / OVERWORLD /
+# V1_0_10, whose comments say how each value was found), so [retired] in index.toml takes the kit off from then on.
+#
+# The add-ons keep v1.0.9's tables, buffers and ITCM image; only their ARM9 is another size (the header's 0x2C) with its own
+# CRC32, which is all a build needs here. The Definitive Edition's ARM9 is the same in its first release (cart CRC32 AC6506FC)
+# and in v1.0.9.3 (477667DD): the patch carries all of it but 0x4000 bytes, which it copies from v1.0.9 as they are.
+# v1.0.10 rebuilt the added code: every table, the buffers and the ITCM image moved, so its build names each one
+# (docs/DEVELOPMENT.md's "Boundless Black 2 v1.0.10"; played headless on v1.0's save).
+format = 1
+
+[kit]
+id = 'official.boundless-black2'
+name = 'Boundless Black 2 builds'
+author = 'PokeDaisy'
+version = 2
+
+[game]
+title = 'Boundless Black 2'
+engine = 'black2'
+code = 'IMWE'
+revision = 0
+size = 536870912
+
+[boundless]
+base = 'v1.0.9'
+
+[build.definitive]
+version = 'Definitive Edition v1.0.9'
+crc32 = ['ac6506fc', '477667dd']
+sha1 = ['ce5afaf57b246da29e7279cde92ec11bd1e94017', '986b5dc338a483ee19a4d2d3a91eeb82bd1c9c10']
+
+[build.definitive.boundless]
+arm9Crc = 0x5DD34ADB
+arm9Size = 0x93D90
+
+[build.overworld]
+version = 'Overworld Encounters v1.0.9'
+crc32 = 'de403fea'
+sha1 = 'bae2a16b27cb1c2ca1451403aed379163ecb6e35'
+
+[build.overworld.boundless]
+arm9Crc = 0x15CCAF85
+arm9Size = 0x91564
+
+[build.v1010]
+version = 'v1.0.10'
+crc32 = '244b8704'
+sha1 = '816de7f31deb7a487a78c0584fdab5cf836a00af'
+
+[build.v1010.boundless]
+arm9Crc = 0x11BBA091
+arm9Size = 0x910A4
+chart = 0xAE396
+newSpecies = 0xA3ED2
+itemIconGaps = 0xB0E34
+itemIconGapCount = 287
+newMachines = 0xB11C2
+itcmInArm9 = 0xBCFDC
+ramShift = 0x620

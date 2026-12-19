@@ -36,6 +36,10 @@ object SteamGridDbGames {
         "8114e0f81eb3581f699c74a5891c7b75a130269d" to Game(5274554, "Pokémon Unbound"),
         // And its Spanish one (UNBOUND_V2_1_1_1_ES_SHA1, v1.25 No ZA).
         "e7573638cd25aa455b933090775de42338a0dcd7" to Game(5274554, "Pokémon Unbound"),
+        // And its other v1.25 build, with the Mega Evolutions (UNBOUND_V2_1_1_1_ES_ZA_SHA1).
+        "4f9d1c691828f62c227f9678eed92fe9d2c82905" to Game(5274554, "Pokémon Unbound"),
+        // And English's ZA Megas patch v1.2 (UNBOUND_V2_1_1_1_ZA_SHA1).
+        "5a4354488753896608125d4dbdaa33451b1fbeb7" to Game(5274554, "Pokémon Unbound"),
         // Pokémon Gaia v3.2 — SHA1 per Poller.kt's GAIA_V3_2_SHA1.
         "d5b1e77975fcda831e0e9a7b527906bf3f40ecd0" to Game(5345283, "Pokémon Gaia"),
         // Pokémon Radical Red v4.1 — SHA1 per Poller.kt's RADICAL_RED_V4_1_SHA1.
@@ -50,6 +54,8 @@ object SteamGridDbGames {
         "81bd0f4bfa1c04ab2c6faab1bddd10e8a390ea77" to Game(5355865, "Pokémon R.O.W.E."),
         // Pokémon Emerald Rogue v2.2.1-EX — SHA1 per Poller.kt's EMERALD_ROGUE_V2_2_1_EX_SHA1.
         "7600af1fe08444c850c3c1227fd7dfd81336ae8e" to Game(5361485, "Pokémon Emerald Rogue"),
+        // Its Vanilla build - SHA1 per Poller.kt's EMERALD_ROGUE_V2_2_1_Vanilla_SHA1.
+        "95a91a0863ed43dd17d6f4a99f70d592725dd6cc" to Game(5361485, "Pokémon Emerald Rogue"),
         // Pokémon Emerald Seaglass v3.0 — SHA1 per Poller.kt's EMERALD_SEAGLASS_V3_0_SHA1
         // (16 MB like retail, so the hash has to win over the game-code fallback below).
         "b9f4d332d30fc88c379f9e037f9eae3b2755ead4" to Game(5462842, "Pokémon Emerald Seaglass"),

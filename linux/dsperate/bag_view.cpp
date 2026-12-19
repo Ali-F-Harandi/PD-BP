@@ -2,6 +2,7 @@
 #include "bag_view.h"
 #include "browser.h"
 #include "companion_style.h"
+#include "external.h"
 extern "C" {
 #include "pd_games.h"
 }
@@ -42,6 +43,18 @@ constexpr pd_bag_palette unovaNight{
   4,3,2,0x1E1E1E,0x2E3948,0xB6B6B6,0x373737,0xB6B6B6,0x2F2F2F,0x088AFB,
   0x19222E,0xB6B6B6,0x3A3F43,0,0
 };
+// A 3DS game's (ItemsScreen.kt's XyBag, OrasBag and SmBag), by the generation's menus; the last three are the same at night.
+#define N3DS_BAG(rim,mid,inner,paper,line,ink,inkShade,tab,tabShade,cursor,desc,descShade) \
+  {{{rim,1},{mid,2},{inner,2}},{{rim,1}},3,2,1,paper,line,ink,inkShade,tab,tabShade,cursor,desc,0xFFFFFF,descShade,1,0}
+constexpr pd_bag_palette n3dsBags[6]{
+  N3DS_BAG(0x2B8E26,0x8ED46A,0x5FB043,0xF6F7F1,0xCFDCC4,0x353535,0xD6D8CE,0xFFFFFF,0x2B6E26,0xF08A1E,0x2E6A28,0x1C4418),
+  N3DS_BAG(0x5C5C5C,0x9797A3,0xDFDFE1,0xF6F6F9,0xDADAE6,0x353535,0xD8D8DC,0x353535,0xC4C4C8,0xFFAA44,0x4A4A52,0x222222),
+  N3DS_BAG(0x2A3B90,0x5768EC,0x435CB7,0xF5FCFF,0xC6E6F2,0x373737,0xD8DEE2,0xFFFFFF,0x21318C,0x00CACD,0x21318C,0x111430),
+  N3DS_BAG(0x1B4418,0x3F6A32,0x2E5624,0x222820,0x323C2E,0xDDE3D8,0x10140E,0xE8F0E4,0x14300F,0xF08A1E,0x1E3A1A,0x0C1C0A),
+  N3DS_BAG(0x3A3A3E,0x55555E,0x44444A,0x26262A,0x38383E,0xE2E2E6,0x121214,0xE8E8EC,0x1C1C20,0xFFAA44,0x303036,0x141416),
+  N3DS_BAG(0x1A2558,0x36429A,0x2A3870,0x1E242E,0x2C3A48,0xDCE4EA,0x0C1016,0xE4ECF4,0x121A48,0x00CACD,0x18225C,0x0A0C20),
+};
+#undef N3DS_BAG
 }
 DsBagPockets ds_bag_view(pd_canvas* c,const DsCompanion& s,int pocket,int selected,bool details,int sort,int tabKey,
                          std::vector<ds_touch_hit>* hits){
@@ -50,7 +63,7 @@ DsBagPockets ds_bag_view(pd_canvas* c,const DsCompanion& s,int pocket,int select
     const auto game=static_cast<DsCompanion*>(data)->game;
     static const char* names[]={"ALL","ITEMS","KEY ITEMS","TMs/HMs","MAIL","MEDICINE","BERRIES","BALLS","BATTLE"};
     if(tab<0||tab>=ds_bag_tabs(game))return "";
-    return names[ds_unova(game)&&tab>=4?tab+1:tab];
+    return names[ds_bag_tabs(game)==6&&tab>=4?tab+1:tab];
   };
   source.item=[](void* data,int row,int* pocket,pd_item* out,bool* quantity){
     const auto& bag=static_cast<DsCompanion*>(data)->bag;
@@ -63,7 +76,8 @@ DsBagPockets ds_bag_view(pd_canvas* c,const DsCompanion& s,int pocket,int select
   pd_snapshot snapshot{};snapshot.bagOk=s.valid;
   pd_ui ui{};ui.bagSource=&source;ui.bagPocket=pocket;ui.bagSelected=selected;
   ui.bagDetails=details;ui.bagSort=sort;ui.bagTabs=tabKey>=0;ui.bagTabKey=tabKey;ui.shoulderTabs=true;ui.pressedId=-1;ui.focusId=-1;pd_game game{};
-  if(ds_unova(s.game))ui.bagPalette=pd_dark_look?&unovaNight:&unova;
+  if(const auto* x3=ds_external_for(s.game))ui.bagPalette=&n3dsBags[std::min(x3->look()/2,2)+(pd_dark_look?3:0)];
+  else if(ds_unova(s.game))ui.bagPalette=pd_dark_look?&unovaNight:&unova;
   else if(s.game==DsGame::Johto)ui.bagPalette=pd_dark_look?&johtoNight:&johto;
   else ui.bagPalette=pd_dark_look?&platinumNight:&platinum;
   ui.keepBackdrop=true;

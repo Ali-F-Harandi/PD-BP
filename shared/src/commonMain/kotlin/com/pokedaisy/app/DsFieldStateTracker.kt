@@ -38,6 +38,7 @@ class DsFieldStateTracker(
     private var menuFrames = 0
     private var appFrames = 0
     private var wideFrames = 0
+    private var plainTopFrames = 0
 
     /** Runs right after `runFrame()`, before staging/publishing the frame. Returns true if the hold changed state. */
     fun stepHold(fade: Int, fieldState: Int, quickLoads: Boolean): Boolean {
@@ -58,7 +59,12 @@ class DsFieldStateTracker(
     fun observeField(fieldState: Int, battleMenuFloats: Boolean) {
         val dark = fieldState and GameField.DARK_TOP != 0 && fieldState and GameField.DARK_BOTTOM != 0
         val bottomDark = fieldState and GameField.DARK_BOTTOM != 0
-        val covered = dark || dsMenuScreen.value && fieldState and GameField.DARK_TOP != 0
+        // A menu screen's top half still black with its touch screen lit: the rest of a fade, for a moment. Longer, it's a
+        // page that leaves the top screen one colour (HeartGold's phrase picker, Primo in Violet City: a plain yellow):
+        // covered for good, the overworld's picture and the loader sat over a game that was waiting for a tap (PD-ERKNB5).
+        val topDark = dsMenuScreen.value && fieldState and GameField.DARK_TOP != 0
+        plainTopFrames = if (topDark && !bottomDark) plainTopFrames + 1 else 0
+        val covered = dark || topDark && plainTopFrames < PLAIN_TOP_FRAMES
         if (dsDark.value != covered) dsDark.value = covered
         if (dsTouchBlank.value != bottomDark) dsTouchBlank.value = bottomDark
         val afterDark = darkBefore && !dark
@@ -143,12 +149,16 @@ class DsFieldStateTracker(
         menuFrames = 0
         appFrames = 0
         wideFrames = 0
+        plainTopFrames = 0
     }
 
     companion object {
         /** Frames the game wants its touch screen before it floats in, and frames without before it goes. */
         const val TOUCH_ON_FRAMES = 2
         const val TOUCH_OFF_FRAMES = 6
+
+        /** A menu screen's top screen one colour this long, its touch screen lit: the page's own, not a fade. */
+        const val PLAIN_TOP_FRAMES = 45
 
         /** [GameField.TOUCH_FADES]: frames to wait for the new touch screen's fade before floating it in anyway. */
         const val FADE_WAIT_FRAMES = 90

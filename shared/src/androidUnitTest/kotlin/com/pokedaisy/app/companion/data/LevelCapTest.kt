@@ -44,6 +44,8 @@ class LevelCapTest {
             // CFRU: the old getexp is there, but the game runs its own.
             "Pokemon Radical Red (v4.1).gba" to false,
             "Pokemon Unbound (v2.1.1.1).gba" to false,
+            "Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba" to false,
+            "Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba" to false,
             "Pokemon Amethyst (v1.4.1).gba" to false,
             "Pokemon Amethyst (v1.4.3).gba" to false,
             "Pokemon GS Chronicles (v2.7.6).gba" to false,
@@ -188,9 +190,9 @@ class LevelCapTest {
             assertEquals(fixture, top?.takeIf { it < 100 }?.let { LevelCap.Cap(it, boss.title) }, LevelCap.next(snap))
             println("$fixture: cap $top (${boss?.title})")
         }
-        assertEquals(true, LevelCap.dsFind("IREO", 0, dsperate = false, hack = false)?.ds)
-        assertNull(LevelCap.dsFind("IREO", 0, dsperate = false, hack = true))
-        assertNull(LevelCap.dsFind("IPKF", 0, dsperate = false, hack = false))
+        assertEquals(true, LevelCap.dsFind("IREO", 0, hack = false)?.ds)
+        assertNull(LevelCap.dsFind("IREO", 0, hack = true))
+        assertNull(LevelCap.dsFind("IPKF", 0, hack = false))
     }
 
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)

@@ -43,6 +43,15 @@ struct pd_gb_config {
     // POKéDEX flags: wPokedexOwned / wPokedexSeen, a bit per Dex number from 1 (Gen 2: by species id); dexCount 0 = no DEX.
     uint32_t dexCaught, dexSeen;
     int dexCount;
+    // A dex with rules of its own (Gen1Dex.kt's flagBytes, seenLastByte, listed, flagSlot, entryInternal, rawPicBankOffset):
+    // Brown's, whose last species takes the first unused number's flags and another page; NULL = none.
+    const struct pd_gb_own_dex {
+        int flagBytes;
+        uint32_t seenLast;       // wPokedexSeen's last byte, kept apart
+        int gapFrom, gapTo;      // the numbers it doesn't use
+        int last, lastSlot, lastInternal; // the last number: whose flags it has, whose page (an internal index)
+        int rawPicBank;          // base data's byte naming the bank of a plain 7 x 7-tile picture (0 = a compressed one)
+    } * ownDex;
     const struct pd_gb_guide_ram* guideRam; // Gen 1: the GUIDE's RAM (NULL = no guide)
     // Crystal's GUIDE RAM (GuideCrystalGen.kt: wEventFlags, wTimeOfDay, wJohtoBadges, wTradeFlags) and wMapGroup / wMapNumber
     const struct pd_gb_guide2_ram { uint32_t event, timeOfDay, badges, trades, mapGroup; } * guide2Ram;
@@ -76,7 +85,7 @@ extern const int pd_gb_polished_variants_count;
 
 extern const struct pd_gb_config pd_gb_yellow, pd_gb_red, pd_gb_pure_red, pd_gb_crystal, pd_gb_gold, pd_gb_prism,
     pd_gb_polished, pd_gb_crystal_clear, pd_gb_blue, pd_gb_yume_blue, pd_gb_crystal_legacy, pd_gb_ambrosia,
-    pd_gb_yellow_de, pd_gb_yellow_fr, pd_gb_yellow_it, pd_gb_yellow_es, pd_gb_yellow_legacy, pd_gb_crystal_de, pd_gb_gold_de;
+    pd_gb_yellow_de, pd_gb_yellow_fr, pd_gb_yellow_it, pd_gb_yellow_es, pd_gb_yellow_legacy, pd_gb_brown, pd_gb_shin, pd_gb_crystal_de, pd_gb_gold_de;
 
 // The game's own font (the app's Gen1Art / Gen2Art font): FontGraphics' 1bpp 8x8 tiles 0x80-0xFF from the ROM, mapped to
 // characters by the game's charmap and drawn 9/7 as tall as the standard font's letters, near its width (the app's
@@ -117,6 +126,8 @@ struct pd_gb_icons {
 };
 void pd_gb_icons_use(const struct pd_gb_icons* icons);
 bool pd_gb_icon(const struct pd_game* g, int species, uint32_t* out);
+// Its two poses, one over the other (16 x 32, 512 ARGB).
+bool pd_gb_icon_frames(const struct pd_game* g, int species, uint32_t* out);
 
 // Gen 1's DEX pages from the cart (the app's Gen1DexTables / Gen1Dex): ROM offsets of BaseStats, PokedexEntryPointers
 // (same bank as the entries), MonsterPalettes and the colour palettes; the "Pics" banks; MEW's own base stats (Red / Blue).

@@ -1,0 +1,13 @@
+# Petalburg Dynasty (v1.9.1): pokeemerald-expansion 1.16.4. The "PRET x RHH" splash and the intro (START), the title
+# (START), then the title's menu (CONTINUE) A, an A more in case one is dropped: in Petalburg City by frame ~1100.
+wait 300
+press START
+wait 120
+press START
+wait 120
+press A
+wait 120
+press A
+wait 120
+press A
+wait 300

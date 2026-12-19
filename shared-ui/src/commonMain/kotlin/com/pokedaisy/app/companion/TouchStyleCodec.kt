@@ -26,6 +26,7 @@ object TouchStyleCodec {
             } ?: d.extras,
             xyButtons = bool("touch_xy", d.xyButtons),
             eightWay = bool("touch_eight_way", d.eightWay),
+            n3dsPad = pick(N3dsPad.values(), "touch_n3ds_pad", d.n3dsPad),
             fadeIdle = bool("touch_fade_idle", d.fadeIdle),
             // VIBRATION was one row of OFF / LIGHT / MEDIUM / STRONG (touch_vibration_level), and a switch before that.
             vibrate = bool("touch_vibrate", oldVibration > 0),
@@ -71,6 +72,7 @@ object TouchStyleCodec {
         text("touch_extras_known", TouchButton.extras.joinToString(",") { it.name })
         bool("touch_xy", v.xyButtons)
         bool("touch_eight_way", v.eightWay)
+        text("touch_n3ds_pad", v.n3dsPad.name)
         bool("touch_fade_idle", v.fadeIdle)
         bool("touch_vibrate", v.vibrate)
         int("touch_vibration_strength", v.vibrationStrength)

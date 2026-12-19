@@ -12,7 +12,7 @@ format = 1
 id = 'official.hyper-emerald'
 name = 'Hyper Emerald'
 author = 'PokeDaisy'
-version = 2
+version = 3
 
 [game]
 title = 'Hyper Emerald'
@@ -20,6 +20,13 @@ engine = 'emerald'
 kind = 'EMERALD'
 code = 'BPEE'
 size = 33554432
+
+# Lost Artifacts v5.7 as first released, before its bugfixes: bugfix 2 less 318 bytes of trainer and learnset move lists
+# in 18 places, every table at the same address and every RAM word in its code bugfix 2's (checked word for word).
+[build.original]
+version = '5.7 Lost Artifacts'
+sha1 = 'f82238b71fe9ee27fd40dda727057b59d3b6578e'
+crc32 = '81121270'
 
 # Lost Artifacts v5.7 bugfix 2 (GitHub #364, #389, #774, #889).
 [build.bugfix-2]
@@ -77,6 +84,9 @@ mixedCase = true
 
 [config]
 base = 'emerald'
+# The battle menus' cursors (Emerald's; 1.7.2 and later press once per pick with them, after finding them in the ROM's code).
+actionCursor = 0x020244AC
+moveCursor = 0x020244B0
 monIconTable = 0x08F2A020
 monIconPaletteIndices = 0x08F2B2E0
 itemIconTable = 0x08FCBFF4

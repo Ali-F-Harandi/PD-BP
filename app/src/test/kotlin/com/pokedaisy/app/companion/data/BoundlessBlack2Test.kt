@@ -45,6 +45,8 @@ class BoundlessBlack2Test {
         BoundlessBlack2.build = null
         NdsArt.names = null
         NdsArt.dir = null
+        DsMoveStats.hackStats = null
+        DsMoveStats.hackEffects = null
     }
 
     @Test
@@ -197,7 +199,7 @@ class BoundlessBlack2Test {
             val f = File(nds, other)
             if (f.isFile) assertFalse(other, BoundlessBlack2.matches(f.toOkioPath()))
         }
-        // A build with the same header but other code (a hotfix that moved it) is not v1.0: one ARM9 byte changed.
+        // A build with the same header but other code (a hotfix) isn't taken as v1.0: one ARM9 byte changed.
         java.io.RandomAccessFile(rom, "r").use { f ->
             val read = { off: Long, len: Int ->
                 ByteArray(len).also { f.seek(off); f.readFully(it) }.also {
@@ -205,8 +207,8 @@ class BoundlessBlack2Test {
                     if (hit in 0 until len) it[hit.toInt()] = (it[hit.toInt()] + 1).toByte()
                 }
             }
-            assertFalse(BoundlessBlack2.matches(read))
-            // ... but still Boundless Black 2, so NOT SUPPORTED names it and the builds that are.
+            assertNull(BoundlessBlack2.buildOf(read, BoundlessBlack2.BUILDS, search = false))
+            // ... it's found in the cart instead (BoundlessFinderTest), and it's still Boundless Black 2, so NOT SUPPORTED names it and the builds that are.
             assertTrue(BoundlessBlack2.isAnyBuild(read))
             assertEquals("this Boundless Black 2 build isn't supported: v1.0, v1.0.8, v1.0.9, v1.0.10, v1.1.0, the Definitive Edition and the " +
                 "Overworld Encounters add-on are (PATCH A ROM makes v1.1.0 from a clean Black 2)", BoundlessBlack2.UNSUPPORTED_BUILD)
@@ -578,9 +580,13 @@ class BoundlessBlack2Test {
         assertEquals(0x93D90L to 0x4000, b.arm9Size to b.crcFrom)
         assertEquals(BoundlessBlack2.SIG_ARM9_SIZE to 0, v108.arm9Size to v108.crcFrom)
         assertEquals(
-            listOf(v108.chart, v108.newSpecies, v108.itemIconGaps, v108.itemIconGapCount, v108.newMachines),
-            listOf(b.chart, b.newSpecies, b.itemIconGaps, b.itemIconGapCount, b.newMachines),
+            listOf(v108.chart, v108.newSpecies, v108.itemIconGaps, v108.itemIconGapCount),
+            listOf(b.chart, b.newSpecies, b.itemIconGaps, b.itemIconGapCount),
         )
+        // Its machines: v1.0.9's 25 and six more, a copy right after v1.0.9's table (the code reads that one).
+        assertEquals(0xB0BFC, b.newMachines)
+        assertTrue(v108.newMachines + v108.machineCount * v108.machineStride <= b.newMachines)
+        assertEquals(31 to 6, b.machineCount to b.machineStride)
         assertEquals(v108.itcmInArm9 + 0x200, b.itcmInArm9)
         // Its buffers are v1.0.8's, so it reads with v1.0.8's config.
         assertEquals(v108.ramShift, b.ramShift)
@@ -996,18 +1002,18 @@ class BoundlessBlack2Test {
     }
 
     @Test
-    fun `the Definitive Edition over v1_1_0 - its own ARM9 size, v1_1_0's tables, buffers and ITCM window`() {
+    fun `the Definitive Edition over v1_1_0 - its own ARM9 size, v1_1_0's tables, buffers and ITCM window, 105 machines`() {
         val b = BoundlessBlack2.DEFINITIVE_V1_1_0
         val v110 = BoundlessBlack2.V1_1_0
         assertTrue(b in BoundlessBlack2.BUILDS)
         assertEquals(v110.arm9Offset, b.arm9Offset)
         assertEquals(0x96790L, b.arm9Size)
         assertEquals(
-            listOf(v110.chart, v110.newSpecies, v110.itemIconGaps, v110.itemIconGapCount, v110.newMachines, v110.itcmInArm9,
-                v110.machineCount, v110.machineStride),
-            listOf(b.chart, b.newSpecies, b.itemIconGaps, b.itemIconGapCount, b.newMachines, b.itcmInArm9,
-                b.machineCount, b.machineStride),
+            listOf(v110.chart, v110.newSpecies, v110.itemIconGaps, v110.itemIconGapCount, v110.itcmInArm9, v110.machineStride),
+            listOf(b.chart, b.newSpecies, b.itemIconGaps, b.itemIconGapCount, b.itcmInArm9, b.machineStride),
         )
+        // Its machines moved past the add-on's code: v1.1.0's 100 and five more.
+        assertEquals(0xCACF0 to 105, b.newMachines to b.machineCount)
         assertEquals(v110.ramShift, b.ramShift)
         assertEquals(gen5BoundlessConfig(v110), gen5BoundlessConfig(b))
         assumeTrue("no Boundless Black 2 v1.1.0 Definitive Edition ROM at $romDefinitive110", romDefinitive110.isFile)
@@ -1018,7 +1024,7 @@ class BoundlessBlack2Test {
         assertEquals(b, d.build)
         assertEquals(200, d.tables.typeChart[11 * 100 + 10])
         assertEquals(656, d.national[710])
-        assertEquals(100, d.newMachines.size)
+        assertEquals(105, d.newMachines.size)
         assertEquals(581, d.newMachines[1024])
         assertEquals(431, d.newMachines[1178])
         assertEquals("Aspertia City", NdsArt.readNames(path)!!.place(d.zonePlaces.getValue(427)))
@@ -1026,11 +1032,167 @@ class BoundlessBlack2Test {
             val old = NdsArt.readBoundless(rom110.toOkioPath())!!
             assertEquals(old.national, d.national)
             assertEquals(old.tables.typeChart, d.tables.typeChart)
-            assertEquals(old.newMachines, d.newMachines)
+            // v1.1.0's 100 machines teach what they did; five more items are machines.
+            assertEquals(old.newMachines, d.newMachines.filterKeys { it in old.newMachines })
+            assertEquals(5, (d.newMachines.keys - old.newMachines.keys).size)
             assertEquals(old.tables.itemIcons.keys, d.tables.itemIcons.keys)
-            // Four of its hooks' bytes fall in the window our jobs use: the window kept is this cart's own.
-            assertEquals(4, old.itcm.indices.count { old.itcm[it] != d.itcm[it] })
+            // 21 of its bytes fall in the 12 KB window our jobs use (4 in its first 8 KB): the window kept is this cart's own.
+            assertEquals(21, old.itcm.indices.count { old.itcm[it] != d.itcm[it] })
         }
         assertTrue(DsWildRates.itcmKeep(path, BoundlessBlack2.CODE)!!().contentEquals(d.itcm))
+    }
+
+    @Test
+    fun `the cart - the bag on a party Pokemon on the builds it was tried on`() {
+        assumeTrue("no Boundless Black 2 v1.0.9 ROM at $rom109", rom109.isFile)
+        // Headless on melonDS (v1.0.9, v1.1.0 and both Definitive Editions): a Potion on a hurt Pokemon, an Antidote, an
+        // Ether, GIVE and TAKE, the ITCM window put back after each job. The POKéMON CENTER, TMs from the bag and party / move
+        // order follow the bag (DsFieldActions.canCenter): HEAL, FORGET, RELEARN, a TM, NICKNAME, a move moved and two Pokemon
+        // swapped, the game's party, summary and bag showing each, saved in game and read back after a reboot.
+        for (f in listOf(rom109, romDefinitive, rom110, romDefinitive110).filter { it.isFile }) {
+            val features = DsWildRates.cartFeatures(f.toOkioPath(), BoundlessBlack2.CODE, 0)
+            assertTrue(f.name, features.bag && features.bagGen5)
+            assertEquals(f.name, 0x3000, NdsArt.readBoundless(f.toOkioPath())!!.itcm.size)
+        }
+        // Not tried there: the older builds and the Overworld Encounters add-on.
+        for (f in listOf(rom, rom108, rom1010, romOverworld).filter { it.isFile })
+            assertFalse(f.name, DsWildRates.cartFeatures(f.toOkioPath(), BoundlessBlack2.CODE, 0).bag)
+    }
+
+    @Test
+    fun `the cart - TRADE EVOS on the builds it was tried on`() {
+        assumeTrue("no Boundless Black 2 v1.0.9 ROM at $rom109", rom109.isFile)
+        // Headless on melonDS (the four builds): a KADABRA in the lead got its trade target from CHECK, START played the
+        // evolution scene, the field came back with the ITCM window put back.
+        for (f in listOf(rom109, romDefinitive, rom110, romDefinitive110).filter { it.isFile })
+            assertTrue(f.name, DsWildRates.cartFeatures(f.toOkioPath(), BoundlessBlack2.CODE, 0).tradeEvo)
+        for (f in listOf(rom, rom108, rom1010, romOverworld).filter { it.isFile })
+            assertFalse(f.name, DsWildRates.cartFeatures(f.toOkioPath(), BoundlessBlack2.CODE, 0).tradeEvo)
+    }
+
+    @Test
+    fun `SHINY ODDS on the builds it was tried on`() {
+        // Headless on v1.0.9 and v1.1.0: a grass foe rewritten in the battle's setup and drawn in its shiny colours.
+        assertTrue(BoundlessBlack2.shinyOddsProven(BoundlessBlack2.V1_0_9))
+        assertTrue(BoundlessBlack2.shinyOddsProven(BoundlessBlack2.V1_1_0))
+        for (b in BoundlessBlack2.BUILDS - BoundlessBlack2.V1_0_9 - BoundlessBlack2.V1_1_0)
+            assertFalse(b.version, BoundlessBlack2.shinyOddsProven(b))
+        assertFalse(BoundlessBlack2.shinyOddsProven(null))
+    }
+
+    @Test
+    fun `the cart - its machines past TM95, their numbers, moves and compatibility, on each build`() {
+        // Read off each build's code (headless: the TM pocket's list and the party screen's check read these records, the
+        // owned bits at Build.ownedMachines and the cart's "TML1" rows) and its bag (TM101 Iron Tail as "No. 101").
+        data class Want(val f: File, val count: Int, val last: String, val lastItem: Int)
+        val wants = listOf(
+            Want(rom109, 25, "HM07", 1178),
+            Want(romDefinitive, 31, "TM125", 1053),          // v1.0.9's 25 and six more (TM120 .. TM125), a table of its own
+            Want(rom110, 100, "HM07", 1178),
+            Want(romDefinitive110, 105, "TM199", 1127),      // v1.1.0's 100 and TM195 .. TM199
+        ).filter { it.f.isFile }
+        assumeTrue("no Boundless Black 2 ROMs at $nds", wants.isNotEmpty())
+        for (w in wants) {
+            val d = NdsArt.readBoundless(w.f.toOkioPath())!!
+            assertEquals(w.f.name, w.count, d.machines.size)
+            assertEquals(w.f.name, w.count, d.shownMachines.size)
+            assertEquals(w.f.name, listOf("TM96", 1024, 581, 101), d.machines.first().let { listOf(it.label, it.item, it.move, it.bit) })
+            assertEquals(w.f.name, w.last to w.lastItem, d.machines.last().let { it.label to it.item })
+            assertEquals(w.f.name, d.machines.associate { it.item to it.move }, d.newMachines)
+            assertEquals(w.f.name, "TML1", d.machineFits.decodeToString(0, 4))
+            // TM101 (Iron Tail) fits TEPIG, TM98 FROAKIE (710, an added species) and not TEPIG.
+            val tm101 = d.machine(1029)!!
+            assertEquals(w.f.name, "TM101" to 231, tm101.label to tm101.move)
+            assertTrue(w.f.name, d.fits(tm101, 498))
+            assertTrue(w.f.name, d.fits(d.machine(1026)!!, 710))
+            assertFalse(w.f.name, d.fits(d.machine(1026)!!, 498))
+            d.machine(1178)?.let { assertTrue(w.f.name, it.hm && it.label == "HM07" && it.move == 431) }
+        }
+        wants.firstOrNull { it.f == romDefinitive }?.let { w ->
+            val d = NdsArt.readBoundless(w.f.toOkioPath())!!
+            assertEquals(listOf(1048 to 797, 1053 to 798), listOf(d.machine(1048)!!, d.machine(1053)!!).map { it.item to it.move })
+            assertEquals("TM120", d.machine(1048)!!.label)
+            assertTrue(d.fits(d.machine(1048)!!, 54))
+        }
+        wants.firstOrNull { it.f == romDefinitive110 }?.let { w ->
+            val d = NdsArt.readBoundless(w.f.toOkioPath())!!
+            assertEquals("TM195" to 797, d.machine(1123)!!.let { it.label to it.move })
+            assertTrue(d.fits(d.machine(1123)!!, 54))
+        }
+        // The builds the bag wasn't tried on read them but don't show them.
+        for (f in listOf(rom, rom108, rom1010, romOverworld).filter { it.isFile })
+            assertTrue(f.name, NdsArt.readBoundless(f.toOkioPath())!!.shownMachines.isEmpty())
+    }
+
+    @Test
+    fun `the bag's machines past TM95 - labels, moves and the bag's list only on Boundless Black 2`() {
+        assumeTrue("no Boundless Black 2 v1.1.0 ROM at $rom110", rom110.isFile)
+        val path = rom110.toOkioPath()
+        val d = NdsArt.readBoundless(path)!!
+        val t = POKEDEX_BOUNDLESS
+        activeGame = GameKind.BLACK2
+        BoundlessBlack2.data = d
+        boundlessBlack2 = true
+        DsMoveStats.hackStats = NdsArt.readHackMoves(path)!!.first
+        // Retail Black 2 (no Boundless flag): item 1029 is no machine, whatever tables are around.
+        boundlessBlack2 = false
+        assertFalse(MoveLearning.isTm(1029))
+        assertNull(MoveLearning.machineLabel(POKEDEX_BLACK2, 1029))
+        assertNull(MoveLearning.tmMove(POKEDEX_BLACK2, 1029))
+        assertFalse(1029 in MoveLearning.tmMoveNames(POKEDEX_BLACK2))
+        assertEquals("TM93", MoveLearning.tmLabel(618))
+        assertTrue(MoveLearning.boundlessHmMoves(t.gen4!!).isEmpty())
+        // Boundless Black 2 v1.1.0: its own numbers and moves.
+        boundlessBlack2 = true
+        assertTrue(MoveLearning.isTm(1029))
+        assertEquals("TM101", MoveLearning.tmLabel(1029))
+        assertEquals("TM101", MoveLearning.machineLabel(t, 1029))
+        assertEquals(231, MoveLearning.tmMove(t, 1029))
+        assertEquals(34, MoveLearning.tmMove(t, 1048))                  // TM120 Body Slam
+        assertEquals("HM07", MoveLearning.tmLabel(1178))
+        assertEquals(setOf(431), MoveLearning.boundlessHmMoves(t.gen4!!))
+        assertEquals(lookupMove(231).name, MoveLearning.tmMoveNames(t)[1029])
+        // Retail's machines as before.
+        assertEquals("TM06" to 92, MoveLearning.tmLabel(333) to MoveLearning.tmMove(t, 333))
+        assertEquals("TM93", MoveLearning.tmLabel(618))
+        assertFalse(MoveLearning.isTm(1000))                             // not a machine
+        // The bag: the owned bits, one of each, in the TM pocket.
+        val ram = ByteArray(0x400000)
+        val i = 1029 - BoundlessBlack2.FIRST_MACHINE_ITEM
+        ram[(d.build.ownedMachines - 0x02000000L).toInt() + i / 8] = (1 shl (i % 8)).toByte()
+        val reader = object : MemoryReader {
+            override fun readCoreMemory(addr: Long, size: Int) = ram.copyOfRange((addr - 0x02000000L).toInt(), (addr - 0x02000000L).toInt() + size)
+        }
+        assertEquals(listOf(Triple(1029, 1, POCKET_TM_HM)), boundlessMachines(reader).map { Triple(it.itemId, it.quantity, it.pocket) })
+        assertTrue(DsTm.ownsAdded(reader::readCoreMemory, 1029))
+        assertFalse(DsTm.ownsAdded(reader::readCoreMemory, 1048))
+    }
+
+    @Test
+    fun `RELEARN and the DEX's machines on an added species, as each build's own Move Relearner lists them`() {
+        // Headless on each build: a FROAKIE (710) at Lv. 6 knowing TACKLE and TAIL WHIP, its party menu's MOVE RELEARNER
+        // listing POUND, GROWL and WATER GUN (v1.0.9, v1.1.0), POUND, GROWL and BUBBLE (the Definitive Edition over v1.0.9),
+        // all four (over v1.1.0): the cart's level-up lists, read where every other species' are.
+        val wants = listOf(
+            rom109 to listOf(1, 45, 55), romDefinitive to listOf(1, 45, 145),
+            rom110 to listOf(1, 45, 55), romDefinitive110 to listOf(1, 45, 55, 145),
+        ).filter { it.first.isFile }
+        assumeTrue("no Boundless Black 2 ROMs at $nds", wants.isNotEmpty())
+        activeGame = GameKind.BLACK2
+        boundlessBlack2 = true
+        for ((f, moves) in wants) {
+            val out = File("build/boundless-relearn/${f.nameWithoutExtension.filter { it.isLetterOrDigit() }}")
+            NdsArt.extractTo(f.toOkioPath(), out.toOkioPath())
+            NdsArt.dir = out.toOkioPath()
+            BoundlessBlack2.data = NdsArt.readBoundless(f.toOkioPath())
+            // relearnableMoves' list (DexDetails keeps it per tables, not per cart: the first build through it, each through its pages).
+            if (f == wants.first().first) assertEquals(f.name, moves, relearnableMoves(POKEDEX_BOUNDLESS, null, 710, 6, listOf(33, 39)))
+            assertEquals(f.name, moves, Gen4Dex.levelUp(GEN5_DEX_BOUNDLESS, 710)!!.filter { it.level <= 6 && it.move !in listOf(33, 39) }.map { it.move }.distinct())
+            // Its machines past TM95 on the DEX's list and the party pick (TM98 for FROAKIE, TM101 for TEPIG).
+            assertTrue(f.name, Gen4Dex.machines(GEN5_DEX_BOUNDLESS, 710)!!.any { it.label == "TM98" && it.move == 352 })
+            val tepig = Gen4Dex.machines(GEN5_DEX_BOUNDLESS, 498)!!
+            assertTrue(f.name, tepig.any { it.label == "TM101" && it.move == 231 })
+            assertEquals(f.name, tepig.sortedWith(compareBy({ it.label.startsWith("HM") }, { it.label.drop(2).toInt() })), tepig)
+        }
     }
 }

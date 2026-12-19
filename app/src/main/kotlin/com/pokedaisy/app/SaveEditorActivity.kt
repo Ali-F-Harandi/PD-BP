@@ -1,7 +1,6 @@
 package com.pokedaisy.app
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -263,7 +262,7 @@ class SaveEditorActivity : ComponentActivity() {
                     if (pick != null) { st.boxGen4 = pick.box; st.toggle(pick) }
                     Page.Transfer(st, a, b)
                 } else if (back) {
-                    Toast.makeText(this, (a as? String) ?: (b as String), Toast.LENGTH_LONG).show()
+                    AppToast.show(this, (a as? String) ?: (b as String), long = true)
                     before
                 } else Page.Message((a as? String) ?: (b as String))
             }
@@ -482,7 +481,7 @@ class SaveEditorActivity : ComponentActivity() {
             val b = open(dsRom)
             runOnUiThread {
                 if (a is Opened && b is Opened) startPalPark(a, b, pick)
-                else { Toast.makeText(this, (a as? String) ?: (b as String), Toast.LENGTH_LONG).show(); page = if (palParkOnly) Page.Message((a as? String) ?: (b as String)) else before }
+                else { AppToast.show(this, (a as? String) ?: (b as String), long = true); page = if (palParkOnly) Page.Message((a as? String) ?: (b as String)) else before }
             }
         }.start()
     }
@@ -672,7 +671,7 @@ class SaveEditorActivity : ComponentActivity() {
         saving = false
         when (result) {
             is SaveFileEdits.Result.Written -> {
-                Toast.makeText(this, tr("Saved. The previous save is in {0}", result.backup.parentFile?.name ?: SaveBackups.DIR_NAME), Toast.LENGTH_LONG).show()
+                AppToast.show(this, tr("Saved. The previous save is in {0}", result.backup.parentFile?.name ?: SaveBackups.DIR_NAME), long = true)
                 // Further edits start from the files as written.
                 val t = page as? Page.Trade
                 val pp = page as? Page.PalPark
@@ -684,7 +683,7 @@ class SaveEditorActivity : ComponentActivity() {
                     else -> load()
                 }
             }
-            is SaveFileEdits.Result.Failed -> Toast.makeText(this, result.reason, Toast.LENGTH_LONG).show()
+            is SaveFileEdits.Result.Failed -> AppToast.show(this, result.reason, long = true)
         }
     }
 
@@ -698,7 +697,7 @@ class SaveEditorActivity : ComponentActivity() {
                 .map { (file, name) -> Triple(file, name, cantTradeReason(from, file)) }
                 .sortedBy { it.third != null }
             runOnUiThread {
-                if (list.isEmpty()) Toast.makeText(this, tr("No other game here has a save the save editor can read"), Toast.LENGTH_LONG).show()
+                if (list.isEmpty()) AppToast.show(this, tr("No other game here has a save the save editor can read"), long = true)
                 else partners = list
             }
         }.start()
@@ -736,7 +735,7 @@ class SaveEditorActivity : ComponentActivity() {
                     pickA?.let { st.focus(it, firstSide = true) }
                     Page.Trade(st, a, o)
                 }
-                else -> null.also { runOnUiThread { Toast.makeText(this, o as String, Toast.LENGTH_LONG).show() } }
+                else -> null.also { runOnUiThread { AppToast.show(this, o as String, long = true) } }
             }
             runOnUiThread {
                 // An unreadable partner: TRADE SAVES asks again, the editor goes back to its game.

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AppToast: a screen's message view, kept on its content view. -->
+    <item name="app_toast_host" type="id" />
+</resources>

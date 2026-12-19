@@ -801,15 +801,26 @@ class _Shift:
         return self.m.group(i + 1)
 
 
-def emit_crystal(out, slug="crystal", gen_file="GuideCrystalGen.kt", pre="CR", bosses_val="BOSSES_CRYSTAL", fn="cr"):
-    """Crystal and Crystal Legacy (the app's CrystalEngineWorld over each one's generated data)."""
+def emit_crystal(out, slug="crystal", gen_file="GuideCrystalGen.kt", pre="CR", bosses_val="BOSSES_CRYSTAL", fn="cr",
+                 bosses_file="GuideCrystal.kt", wild=None, areas=None, wild_only=False):
+    """Crystal, Crystal Legacy, Gold and Silver (the app's CrystalEngineWorld over each one's generated data). [wild] /
+    [areas] name the lists where they aren't the slug's; [wild_only]: the rest is another version's (Silver's is Gold's)."""
     gen = read(gen_file)
-    text = read("GuideCrystal.kt")
+    pages_text = read("GuideCrystal.kt")
+    text = read(bosses_file)
     c = consts(gen)
 
     def raw(decl):
         m = re.search(rf'val {decl}: List<String> = listOf\(\s*"""(.*?)"""', gen, re.S)
         return [l for l in m.group(1).split("\n") if l.strip()]
+    if not wild_only:
+        emit_crystal_bosses(out, slug, pre, bosses_val, fn, c, raw, text, pages_text)
+    emit_crystal_wild(out, slug, raw, wild or f"{pre}_WILD_RAW")
+    if not wild_only:
+        emit_crystal_places(out, slug, raw, areas or f"GUIDE_AREAS_{slug.upper()}_RAW")
+
+
+def emit_crystal_bosses(out, slug, pre, bosses_val, fn, c, raw, text, pages_text):
     # teams: KEY|class|party|Name|lv sp item m,m,m,m;...
     keys, teams = {}, []
     for line in raw(f"{pre}_BOSSES_RAW"):
@@ -863,13 +874,16 @@ def emit_crystal(out, slug="crystal", gen_file="GuideCrystalGen.kt", pre="CR", b
         out.append(f"    {{ {c_str(title)}, {c_str(where)}, {cr_flag(flag) if flag else 0}, {kind}, {team}, 0, {alts}, NULL, {anyf}, .region = 0{more} }},")
     out.append("};")
     env = {"consts": {}, "template": lambda e: (_ for _ in ()).throw(SyntaxError(e))}
-    pages = pages_of(text, env)
+    pages = pages_of(pages_text, env)
     emit_guide_pages(out, f"pd_gb_{slug}", pages)
     out.append(f"const struct pd_guide pd_guide_gb_{slug} = {{ pd_gb_{slug}_pages, {len(pages)}, pd_gb_{slug}_bosses, {len(bosses)}, false, 0, 0, .regionOf = NULL }};")
     out.append("")
+
+
+def emit_crystal_wild(out, slug, raw, wild):
     # wild: G|g|n|m,d,n rates|lv:sp x21; W|g|n|rate|lv:sp x3; F|g|n|group; R|g|n|set; FG|group|old|good|super; TG|group|d|n; TS|set|common|rare
     grass, water, fishMap, rockMap, treeMap, fish, timeFish, trees, rare = {}, {}, {}, {}, {}, {}, {}, {}, {}
-    for line in raw(f"{pre}_WILD_RAW"):
+    for line in raw(wild):
         f = line.split("|")
         k = lambda: int(f[1]) << 8 | int(f[2])
         if f[0] == "G":
@@ -922,10 +936,13 @@ def emit_crystal(out, slug="crystal", gen_file="GuideCrystalGen.kt", pre="CR", b
         out.append(f"    {{ {t}, {len(trees[t])}, {triples(trees[t], 6)}, {len(rare[t])}, {triples(rare[t], 6)} }},")
     out.append("    { -1, 0, { { 0, 0, 0 } }, 0, { { 0, 0, 0 } } },")
     out.append("};")
+
+
+def emit_crystal_places(out, slug, raw, areas):
     # landmarks: wMapGroup * 256 + wMapNumber -> landmark (MapSecDataCrystal.kt mapLandmarksCrystal; Crystal Legacy's map is Crystal's)
     if slug != "crystal":
         things = []
-        for line in raw(f"GUIDE_AREAS_{slug.upper()}_RAW"):
+        for line in raw(areas):
             mp, kind, id_, flag, qty, wants, where = line.split("|", 6)
             f = int(flag)
             things.append((int(mp), kind, int(id_), cr_flag(f) if f else 0, int(qty), int(wants), where))
@@ -942,7 +959,7 @@ def emit_crystal(out, slug="crystal", gen_file="GuideCrystalGen.kt", pre="CR", b
     out.append(f"const int pd_gb_landmarks_crystal_count = {len(marks)};")
     # areas by landmark, flags packed
     things = []
-    for line in raw(f"GUIDE_AREAS_{slug.upper()}_RAW"):
+    for line in raw(areas):
         mp, kind, id_, flag, qty, wants, where = line.split("|", 6)
         f = int(flag)
         things.append((int(mp), kind, int(id_), cr_flag(f) if f else 0, int(qty), int(wants), where))
@@ -1091,7 +1108,8 @@ def main():
             assert slug in AREAS_OPTIONAL, slug
     # Releases with the same guide text but their own area data (the app's AMETHYST_V141, RECHARGED_YELLOW_V1xx,
     # MONOMYTH_V1_2 GuideIds).
-    for slug, cls, up in [("amethyst_v141", "AmethystV141", "AMETHYST_V141"), ("recharged_yellow_v180", "RechargedYellowV180", "RECHARGED_YELLOW_V180"),
+    for slug, cls, up in [("amethyst_v141", "AmethystV141", "AMETHYST_V141"), ("amethyst_v143", "AmethystV143", "AMETHYST_V143"),
+                          ("recharged_yellow_v180", "RechargedYellowV180", "RECHARGED_YELLOW_V180"),
                           ("recharged_yellow_v190", "RechargedYellowV190", "RECHARGED_YELLOW_V190"),
                           ("recharged_yellow_v194", "RechargedYellowV194", "RECHARGED_YELLOW_V194"),
                           ("monomyth_v1_2", "MonomythV12", "MONOMYTH_V1_2")]:
@@ -1099,6 +1117,10 @@ def main():
     emit_gb(out)
     emit_crystal(out)
     emit_crystal(out, "crystal_legacy", "GuideCrystalLegacyGen.kt", "CL", "BOSSES_CRYSTAL_LEGACY", "cl")
+    gold_silver = {"gen_file": "GuideGoldSilverGen.kt", "pre": "GS", "bosses_val": "BOSSES_GOLD_SILVER", "fn": "gs",
+                   "bosses_file": "GuideGoldSilver.kt", "areas": "GUIDE_AREAS_GOLD_SILVER_RAW"}
+    emit_crystal(out, "gold", wild="GS_GOLD_WILD_RAW", **gold_silver)
+    emit_crystal(out, "silver", wild="GS_SILVER_WILD_RAW", wild_only=True, **gold_silver)
     emit_polished(out)
     emit_areas(out, "pd_areas_emerald_legacy", areas_of("GuideAreasEmeraldLegacyGen.kt", "GUIDE_AREAS_EMERALD_LEGACY_RAW"))
     emit_areas(out, "pd_areas_ruby_sapphire", areas_of("GuideAreasRubySapphireGen.kt", "GUIDE_AREAS_RUBY_SAPPHIRE_RAW"))

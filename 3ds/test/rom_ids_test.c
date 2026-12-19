@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../core/pd_blocked.h"
 #include "../core/pd_game.h"
 #include "../core/pd_map.h"
 #include "../core/pd_snapshot.h"
@@ -80,6 +81,7 @@ static int check(const char* path, const char* name, int* ok, int* unsupported) 
 }
 
 int main(int argc, char** argv) {
+    pd_blocked_enforced = false; // the removed games' own reading is still checked here
     if (argc < 2) return 2;
     int bad = 0, ok = 0, unsupported = 0;
     DIR* d = opendir(argv[1]);

@@ -1,13 +1,10 @@
-// Posts each website feedback submission (Firestore `feedback/{id}`, written by src/pages/feedback.astro
-// under firestore.rules) on lidor30/pokedaisy, in the matching form's layout and labels: a game request or an
-// idea as a discussion in its category (Game requests / Ideas), a bug as an issue. The submission is checked
-// again here (the rules can't read every limit), one with lots of links is held back as likely spam, and the
-// result is written onto the document: `issue` / `discussion` (number + url) or `status` ('held' / 'invalid'
-// / 'failed'). The sender's contact never leaves Firestore.
+// Checks each website feedback submission (Firestore `feedback/{id}`, written by src/pages/feedback.astro
+// under firestore.rules) and stamps it: `status` 'received', or 'held' (lots of links, likely spam) / 'invalid'
+// (the rules can't read every limit), plus `processedAt`, which the project hub's sync reads new submissions by.
+// Nothing is posted anywhere: submissions stay in Firestore and the project hub picks them up. (Until 2026-12 this
+// posted them on GitHub with a personal token; that went with the old account. The export keeps its name so a
+// deploy replaces the running function in place.) The sender's contact never leaves Firestore.
 //
-// Needs the Blaze plan and a fine-grained GitHub token on that one repository with Issues: read and write
-// and Discussions: read and write:
-//   firebase functions:secrets:set GITHUB_TOKEN
 //   firebase deploy --only functions:default   (this codebase alone: the cloud's functions are the private cloud
 //   repo's own codebase, `cloud`; Firestore's rules are deployed from there too)
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
@@ -18,22 +15,25 @@ import { logger } from 'firebase-functions';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
-import { clean, validate, linkCount, toPost } from './feedback-form.js';
+import { clean, validate, linkCount } from './feedback-form.js';
 import { SHARDS, filesOrigin, parseDownload, filePath, fileKey, sumShards, parseKitDownload, kitFilePath, KIT_CATALOG_URL, cleanCatalog, FILES_ORIGIN } from './downloads.js';
 import {
   MAX_BYTES, decodeMeta, cleanMeta, isZip, newCode, clientIp, limitKey, rateWindow, reportCutoff, limitCutoff, objectPath,
 } from './bug-reports.js';
+import {
+  parseVote, voteOriginAllowed, voteDocs, decideVote, voteAnswer, countsOf, publicList, ipCutoff, limitCutoff as voteLimitCutoff,
+} from './game-requests.js';
 
 initializeApp();
 
-const GITHUB_TOKEN = defineSecret('GITHUB_TOKEN');
-const OWNER = 'lidor30';
-const NAME = 'pokedaisy';
-/** More links than this in one submission: held for a look in the console instead of posted. */
+/** The game requests' vote salt (game-requests.js' ipKey): a long random value, set once with
+ *  `firebase functions:secrets:set VOTE_SALT`. Changing it lets every address vote again. */
+const VOTE_SALT = defineSecret('VOTE_SALT');
+/** More links than this in one submission: held for a look before anyone answers it. */
 const MAX_LINKS = 3;
 
 export const feedbackToGithub = onDocumentCreated(
-  { document: 'feedback/{id}', secrets: [GITHUB_TOKEN], region: 'us-central1', maxInstances: 2 },
+  { document: 'feedback/{id}', region: 'us-central1', maxInstances: 2 },
   async (event) => {
     const snap = event.data;
     if (!snap) return;
@@ -42,68 +42,9 @@ export const feedbackToGithub = onDocumentCreated(
     const done = (fields) => snap.ref.update({ ...fields, processedAt: FieldValue.serverTimestamp() });
     if (!sub || Object.keys(validate({ ...sub, contact: '' })).length) return done({ status: 'invalid' });
     if (linkCount(sub) > MAX_LINKS) return done({ status: 'held' });
-    const post = toPost(sub);
-    try {
-      if (post.category) {
-        const created = await createDiscussion(post);
-        return done({ discussion: { number: created.number, url: created.url } });
-      }
-      const { title, body, labels } = post;
-      const created = await github(`https://api.github.com/repos/${OWNER}/${NAME}/issues`, { title, body, labels });
-      return done({ issue: { number: created.number, url: created.html_url } });
-    } catch (e) {
-      logger.error('feedback: not posted', { id: event.params.id, error: String(e) });
-      return done({ status: 'failed' });
-    }
+    return done({ status: 'received' });
   },
 );
-
-async function github(url, body) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${GITHUB_TOKEN.value()}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'pokedaisy-feedback',
-    },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`GitHub ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  return res.json();
-}
-
-async function graphql(query, variables) {
-  const answer = await github('https://api.github.com/graphql', { query, variables });
-  if (answer.errors?.length) throw new Error(`GitHub GraphQL: ${JSON.stringify(answer.errors).slice(0, 300)}`);
-  return answer.data;
-}
-
-/** A discussion in `post.category` (by slug), labelled like the form. A label that doesn't take isn't a failure. */
-async function createDiscussion(post) {
-  const { repository: repo } = await graphql(
-    `query($owner: String!, $name: String!, $slug: String!, $label: String!) {
-      repository(owner: $owner, name: $name) { id discussionCategory(slug: $slug) { id } label(name: $label) { id } }
-    }`,
-    { owner: OWNER, name: NAME, slug: post.category, label: post.labels[0] ?? '' },
-  );
-  if (!repo?.discussionCategory) throw new Error(`no discussion category '${post.category}'`);
-  const { createDiscussion: { discussion } } = await graphql(
-    `mutation($repo: ID!, $category: ID!, $title: String!, $body: String!) {
-      createDiscussion(input: { repositoryId: $repo, categoryId: $category, title: $title, body: $body }) {
-        discussion { id number url }
-      }
-    }`,
-    { repo: repo.id, category: repo.discussionCategory.id, title: post.title, body: post.body },
-  );
-  if (repo.label) {
-    await graphql(
-      `mutation($id: ID!, $labels: [ID!]!) { addLabelsToLabelable(input: { labelableId: $id, labelIds: $labels }) { clientMutationId } }`,
-      { id: discussion.id, labels: [repo.label.id] },
-    ).catch((e) => logger.warn('feedback: discussion not labelled', { number: discussion.number, error: String(e) }));
-  }
-  return discussion;
-}
 
 // The download counter (downloads.js): /dl/<tag>/<file> counts and redirects to the file, /api/downloads/v1/count.json
 // sums the counts. Both are Hosting rewrites to this one function (firebase.json).
@@ -291,5 +232,89 @@ export const bugReportsCleanup = onSchedule(
       limits += snap.size;
     }
     logger.info('bug reports cleanup', { reports, files, limits });
+  },
+);
+
+// The most requested games (game-requests.js, website/README.md's "Game requests"): GET /api/game-requests/v1/list.json
+// lists them, POST /api/game-requests/v1/vote counts (or takes back) one visitor's vote. Both are Hosting rewrites to this
+// function (firebase.json). Every collection it uses is closed to clients (firestore.rules); the owner sets everything
+// but the votes with scripts/game-requests.mjs.
+export const gameRequests = onRequest(
+  { region: 'us-central1', maxInstances: 5, concurrency: 40, memory: '256MiB', secrets: [VOTE_SALT] },
+  async (req, res) => {
+    const db = getFirestore();
+    if (req.path === '/api/game-requests/v1/list.json') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') { res.set('Allow', 'GET').status(405).json({ error: 'method_not_allowed' }); return; }
+      try {
+        const snap = await db.collection('gameRequests').get();
+        res.set('Cache-Control', 'public, max-age=30, s-maxage=60');
+        res.json(publicList(snap.docs.map((d) => [d.id, d.data()])));
+      } catch (e) {
+        logger.error('game requests: list', { error: String(e) });
+        res.set('Cache-Control', 'no-store').status(503).json({ error: 'unavailable' });
+      }
+      return;
+    }
+    res.set('Cache-Control', 'no-store');
+    if (!/^\/api\/game-requests\/v1\/vote\/?$/.test(req.path)) { res.status(404).json({ error: 'not_found' }); return; }
+    if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+    if (req.method !== 'POST') { res.set('Allow', 'POST, OPTIONS').status(405).json({ error: 'method_not_allowed' }); return; }
+    if (!voteOriginAllowed(req.get('origin'))) { res.status(403).json({ error: 'forbidden' }); return; }
+    const vote = parseVote(req.body);
+    if (!vote) { res.status(400).json({ error: 'bad_request' }); return; }
+    const paths = voteDocs(vote.game, vote.device, clientIp(req.headers, req.ip), VOTE_SALT.value());
+    try {
+      const [status, body] = await db.runTransaction(async (t) => {
+        const [game, device, ip, limit] = await Promise.all(
+          [paths.game, paths.device, paths.ip, paths.limit].map((p) => t.get(db.doc(p))),
+        );
+        const g = game.exists ? game.data() : null;
+        const d = decideVote({
+          game: g, deviceVoted: device.exists, ipDoc: ip.exists ? ip.data() : null,
+          limitDoc: limit.exists ? limit.data() : null, undo: vote.undo,
+        });
+        let votes = countsOf(g?.counts).counts.votes;
+        const now = FieldValue.serverTimestamp();
+        if (d.result === 'added') {
+          t.create(db.doc(paths.device), { game: vote.game, at: now });
+          t.set(db.doc(paths.ip), { game: vote.game, count: d.ipCount, at: now });
+          t.set(db.doc(paths.limit), { ...d.limit, at: now });
+          t.update(db.doc(paths.game), { 'counts.votes': FieldValue.increment(1) });
+          votes += 1;
+        } else if (d.result === 'removed') {
+          t.delete(db.doc(paths.device));
+          if (ip.exists) t.set(db.doc(paths.ip), { game: vote.game, count: d.ipCount, at: now });
+          t.update(db.doc(paths.game), { 'counts.votes': FieldValue.increment(-1) });
+          votes = Math.max(0, votes - 1);
+        }
+        return voteAnswer(d.result, votes);
+      });
+      res.status(status).json(body);
+    } catch (e) {
+      logger.error('game requests: vote', { game: vote.game, error: String(e) });
+      res.status(503).json({ error: 'unavailable' });
+    }
+  },
+);
+
+// Every day: the address markers older than IP_DAYS (so an address's votes are forgotten after a month: only the
+// device's stay) and the hour counters older than LIMIT_DAYS.
+export const gameRequestsCleanup = onSchedule(
+  { schedule: 'every day 04:45', timeZone: 'UTC', region: 'us-central1', timeoutSeconds: 540 },
+  async () => {
+    const db = getFirestore();
+    const now = Date.now();
+    let removed = 0;
+    for (const [name, cutoff] of [['gameRequestIpVotes', ipCutoff(now)], ['gameRequestLimits', voteLimitCutoff(now)]]) {
+      for (;;) {
+        const snap = await db.collection(name).where('at', '<', Timestamp.fromMillis(cutoff)).limit(400).get();
+        if (snap.empty) break;
+        const batch = db.batch();
+        for (const doc of snap.docs) batch.delete(doc.ref);
+        await batch.commit();
+        removed += snap.size;
+      }
+    }
+    logger.info('game requests cleanup', { removed });
   },
 );

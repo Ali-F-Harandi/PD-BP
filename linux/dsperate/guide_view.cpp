@@ -1,5 +1,6 @@
 // GPL-3.0. Guide HERE uses the same encounter sets as Android.
 #include "guide_view.h"
+#include "external.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -116,6 +117,7 @@ bool ds_fly_unlocked(const DsCompanion& s,const DsFlySpot& spot){
 }
 
 std::vector<DsGuideSpot> ds_guide_spots(DsGame game,int species,bool soulSilver){
+  if(const auto* x3=ds_external_for(game))return x3->spots(species);
   using namespace ds_guide_data;
   switch(game){
     case DsGame::Platinum:return spots(ptLocations,ptEncounters,game,species);
@@ -128,8 +130,10 @@ std::vector<DsGuideSpot> ds_guide_spots(DsGame game,int species,bool soulSilver)
   }
 }
 
-const char* ds_guide_method(int method){return methods[method];}
+// A 3DS game's methods are numbered from 64 up (linux/n3ds).
+const char* ds_guide_method(int method){return method>=64&&ds_external?ds_external->method(method):methods[method];}
 DsGuideHere ds_guide_here(DsGame game,int map,int hour,int month,bool soulSilver){
+  if(const auto* x3=ds_external_for(game))return x3->here(map);
   using namespace ds_guide_data;
   if(map<0 || map>65535 || hour<0 || hour>23 || month<1 || month>12)return {};
   const int time=hour>=4 && hour<10?0:hour>=10 && hour<20?1:2;
@@ -278,11 +282,49 @@ std::vector<GuideRow> boss_rows(const DsCompanion& s,const BossTeam (&teams)[N],
   }
   return rows;
 }
+
+// LEVEL CAP's level (LevelCap.next in the app, keep in sync): the strongest Pokémon of the first boss NEXT BOSS has ahead,
+// its variants' teams counted (a rival's team per starter); in the League, which is one run with no way out between
+// the rooms, the strongest of every member still ahead there, the champion's in the end. 0 when nothing is left.
+template<size_t N>
+int boss_cap(const DsCompanion& s,const BossTeam (&teams)[N],const BossMon* mons){
+  auto done=[&](const BossTeam& b){return boss_flag(s,b.done) || boss_flag(s,b.doneAfter);};
+  size_t first=0;
+  while(first<N && done(teams[first]))++first;
+  if(first==N)return 0;
+  const bool league=std::strcmp(teams[first].where,"POKéMON LEAGUE")==0;
+  int top=0;
+  for(size_t i=first;i<N;++i){
+    const BossTeam& b=teams[i];
+    if(league?std::strcmp(b.where,teams[first].where)!=0:std::strcmp(b.title,teams[first].title)!=0)break;
+    if(done(b))continue;
+    const bool rematch=boss_flag(s,b.rematchFlag);
+    const int offset=rematch?b.rematchOffset:b.offset,count=rematch?b.rematchCount:b.count;
+    for(int k=0;k<count;++k)top=std::max(top,mons[offset+k].level);
+  }
+  return top>=1 && top<100?top:0;
+}
+}
+
+int ds_level_cap(const DsCompanion& s){
+  if(const auto* x3=ds_external_for(s.game))return s.valid?x3->level_cap(s):0;
+  using namespace ds_guide_data;
+  if(!s.valid || s.eventFlags.empty())return 0;
+  switch(s.game){
+    case DsGame::Platinum:return boss_cap(s,ptBossTeams,ptBossMons);
+    case DsGame::Johto:return boss_cap(s,hgBossTeams,hgBossMons);
+    case DsGame::Black:return boss_cap(s,blackBossTeams,blackBossMons);
+    case DsGame::White:return boss_cap(s,whiteBossTeams,whiteBossMons);
+    case DsGame::Black2:return boss_cap(s,black2BossTeams,black2BossMons);
+    case DsGame::White2:return boss_cap(s,white2BossTeams,white2BossMons);
+    default:return 0;
+  }
 }
 
 std::vector<GuideRow> ds_guide_rows(const DsCompanion& s,GuidePage page,bool soulSilver){
   using namespace ds_guide_data;
   if(page==GuidePage::NextBoss){
+    if(const auto* x3=ds_external_for(s.game))return x3->bosses(s);
     if(s.eventFlags.empty())return {};
     switch(s.game){
       case DsGame::Platinum:return boss_rows(s,ptBossTeams,ptBossMons);
@@ -317,7 +359,7 @@ std::vector<GuideRow> ds_guide_rows(const DsCompanion& s,GuidePage page,bool sou
     char levels[32];
     if(mon.low==mon.high)std::snprintf(levels,sizeof levels,"Lv%d  %d%%",mon.low,mon.chance);
     else std::snprintf(levels,sizeof levels,"Lv%d-%d  %d%%",mon.low,mon.high,mon.chance);
-    rows.push_back({seen?name:"???",levels,{},seen?"":name,caught});
+    rows.push_back({seen?name:"???",levels,{},seen?"":name,caught,false,true});
   }
   const size_t itemsBegin=rows.size();
   switch(s.game){
@@ -334,6 +376,7 @@ std::vector<GuideRow> ds_guide_rows(const DsCompanion& s,GuidePage page,bool sou
 }
 
 int ds_guide_page_count(DsGame game){
+  if(const auto* x3=ds_external_for(game))return x3->has_bosses()?2:1; // HERE and NEXT BOSS: no hand-written pages
   return game==DsGame::Platinum || game==DsGame::Johto?int(GuidePage::Count):int(GuidePage::Stuck);
 }
 
@@ -352,7 +395,7 @@ void ds_guide_view(pd_ui* ui,pd_canvas* c,const DsCompanion& s,const std::vector
       nullptr,nullptr,false,true});
   }else if(entries.empty()){
     const bool bosses=page==GuidePage::NextBoss;
-    const bool beaten=bosses && !s.eventFlags.empty();
+    const bool beaten=bosses && (!s.eventFlags.empty() || (s.valid && ds_external_for(s.game)));
     const char* note=beaten?"Every gym leader and the League are beaten.":
       bosses?"Waiting for save progress.":"Nothing listed yet.";
     view.push_back({beaten?"ALL BEATEN":labels[int(page)],note,nullptr,nullptr,false,true});
@@ -366,7 +409,7 @@ void ds_guide_view(pd_ui* ui,pd_canvas* c,const DsCompanion& s,const std::vector
     }
     const char* detail=group || (page==GuidePage::Here && (entry.detail=="TO DO" || entry.detail=="ITEMS"))?
       "":entry.detail.c_str();
-    view.push_back({entry.title.c_str(),detail,entry.hint.c_str(),entry.answer.c_str(),entry.done,entry.heading});
+    view.push_back({entry.title.c_str(),detail,entry.hint.c_str(),entry.answer.c_str(),entry.done,entry.heading,entry.wild});
   }
   // The DS companion has its own settings file. HeartGold and SoulSilver use different notice bits.
   const int noticeIndex=s.game==DsGame::Johto?1+int(soulSilver):

@@ -63,6 +63,8 @@ struct pd_map_art {
 // under a second on a New 3DS), later ones return the same art. NULL if the
 // game has no map art this port knows, or the ROM lacks it.
 const struct pd_map_art* pd_map_art(const struct pd_game* g);
+// PLAYER LOOK: the map's player head drawn as another hero's (its 16x16 4bpp MAP_HEAD and MAP_HEAD_PAL), NULL = the game's own.
+void pd_map_head_worn(const uint8_t* gfx, const uint8_t* pal);
 
 // A tile rectangle.
 struct pd_tile_rect {

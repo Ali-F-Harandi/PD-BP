@@ -54,6 +54,7 @@ object MoveLearning {
      */
     fun machineLabel(t: PokedexTables, itemId: Int): String? {
         val g = t.gen4 ?: return GbLearnsets.machineLabel(t, itemId)
+        if (g.boundless) boundlessMachine(itemId)?.let { return it.label }
         val hms = if (g.gen5) 6 else 8
         return when (itemId) {
             in DS_TM01 until DS_TM01 + 92 -> "TM" + (itemId - DS_TM01 + 1).pad(2)
@@ -64,6 +65,15 @@ object MoveLearning {
             else -> null
         }
     }
+    /** One of the machines Boundless Black 2 added past TM95 ([BoundlessBlack2.Data.machines]): only while it runs, so
+     * no other game ever reads its item ids as machines. */
+    private fun boundlessMachine(itemId: Int): BoundlessBlack2.Machine? =
+        if (boundlessBlack2 && activeGame == GameKind.BLACK2 && itemId >= BoundlessBlack2.FIRST_MACHINE_ITEM) BoundlessBlack2.data?.shownMachine(itemId) else null
+
+    /** The HMs Boundless Black 2 added (HM07): never forgotten, as retail's ([BoundlessBlack2.Machine.hm]). */
+    fun boundlessHmMoves(t: Gen4DexTables): Set<Int> =
+        if (t.boundless && boundlessBlack2) BoundlessBlack2.data?.shownMachines.orEmpty().filter { it.hm && it.move > 0 }.map { it.move }.toSet() else emptySet()
+
     private const val DS_TM01 = 328
     private const val DS_HM01 = 420
     private const val GEN5_TM93 = 618
@@ -85,12 +95,14 @@ object MoveLearning {
 
     /** A TM / HM item the advice can teach: the original games', or a retail DS cart's ([DsMoveStats]). */
     fun isTm(itemId: Int): Boolean = if (activeGame.isDsGame) DsMoveStats.known() &&
-        (itemId in DS_TM01 until DS_HM01 + (if (activeGame.isGen5) 6 else 8) || activeGame.isGen5 && itemId in GEN5_TM93 until GEN5_TM93 + 3)
+        (itemId in DS_TM01 until DS_HM01 + (if (activeGame.isGen5) 6 else 8) || activeGame.isGen5 && itemId in GEN5_TM93 until GEN5_TM93 + 3 ||
+            boundlessMachine(itemId) != null)
         else movesAreVanilla && itemId in VANILLA_ITEM_TM01..VANILLA_ITEM_HM08
 
     /** "TM06" / "HM01" for a TM item. */
     fun tmLabel(itemId: Int): String {
         if (activeGame.isDsGame) return when {
+            boundlessMachine(itemId) != null -> boundlessMachine(itemId)!!.label
             itemId >= GEN5_TM93 -> "TM" + (93 + itemId - GEN5_TM93)
             itemId >= DS_HM01 -> "HM" + (1 + itemId - DS_HM01).pad(2)
             else -> "TM" + (1 + itemId - DS_TM01).pad(2)
@@ -101,14 +113,18 @@ object MoveLearning {
 
     /** The move TM / HM item [itemId] teaches; null = not a TM or the table isn't read. */
     fun tmMove(t: PokedexTables, itemId: Int): Int? = if (!isTm(itemId)) null
-        else t.gen4?.let { d -> dsMachine(d, itemId)?.let { d.moves.getOrNull(it) }?.takeIf { it > 0 } }
+        else t.gen4?.let { d -> (if (d.boundless) boundlessMachine(itemId)?.move else null)
+            ?: dsMachine(d, itemId)?.let { d.moves.getOrNull(it) }?.takeIf { it > 0 } }
             ?: DexDetails.tmhmMoves(t)?.getOrNull(itemId - VANILLA_ITEM_TM01)?.takeIf { it > 0 && t.gen4 == null }
 
     /** Every TM / HM item's move name ("TOXIC" for TM06), for the bag's rows; empty where the TMs aren't read. */
     fun tmMoveNames(t: PokedexTables): Map<Int, String> {
         t.gen4?.let { d ->
             if (!DsMoveStats.known()) return emptyMap()
-            return d.moves.withIndex().filter { it.value > 0 }.associate { (i, move) -> dsMachineItem(d, i) to lookupMove(move).name }
+            val retail = d.moves.withIndex().filter { it.value > 0 }.associate { (i, move) -> dsMachineItem(d, i) to lookupMove(move).name }
+            val added = if (d.boundless && boundlessBlack2) BoundlessBlack2.data?.shownMachines.orEmpty().filter { it.move > 0 }
+                .associate { it.item to lookupMove(it.move).name } else emptyMap()
+            return if (added.isEmpty()) retail else retail + added
         }
         if (!movesAreVanilla) return emptyMap()
         val moves = DexDetails.tmhmMoves(t) ?: return emptyMap()
@@ -123,7 +139,7 @@ object MoveLearning {
         moves = mon.moves.map { it.id }.filter { it > 0 },
     )
 
-    private fun hmMoves(t: PokedexTables): Set<Int> = t.gen4?.let { it.moves.drop(it.tmCount).toSet() }
+    private fun hmMoves(t: PokedexTables): Set<Int> = t.gen4?.let { it.moves.drop(it.tmCount).toSet() + boundlessHmMoves(it) }
         ?: DexDetails.tmhmMoves(t)?.drop(50)?.toSet() ?: VANILLA_HM_MOVES
 
     private fun optionsKey(t: PokedexTables, g: GuideTables?, mon: MonView, bag: List<ItemView>): List<Any?> =

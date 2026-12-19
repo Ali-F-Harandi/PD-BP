@@ -109,6 +109,20 @@ interface QuickActions {
 
     /** FLASH would light this place up (a dark cave, the light not on yet); false = it's light here, null = can't tell. */
     fun flashDark(): Boolean? = null
+
+    /** FF is switched on; null = FF isn't a switch here (a PC fan game's own speed-up button). */
+    fun fastForward(): Boolean? = null
+
+    /** The companion's window over the game goes away, the game's to see now (one screen; the buttons back to the game). */
+    fun toGame() {}
+
+    /** The same actions answering to another [menu] (HOME's shortcuts): its lists and questions, and [notice] for what it
+     * has to say instead of the game screen's. */
+    fun on(menu: QuickMenuState, notice: (String) -> Unit): QuickActions = apply {
+        menu.onRun = ::run
+        menu.onFly = ::flyTo
+        menu.onRepel = ::repel
+    }
 }
 
 /**
@@ -116,7 +130,10 @@ interface QuickActions {
  * picks an action and A runs it; B or the button again closes it. Taps work too. FLY, and REPEL with more than one kind in the bag, turn it into a list. Compose state; its keys come from the
  * activity while it's open ([key], [aim], [trigger]), withheld from the game like the companion window's.
  */
-class QuickMenuState {
+class QuickMenuState(
+    /** For one action at a time ([start], HOME's shortcuts): no tiles, so going back from a list or a question closes it. */
+    private val single: Boolean = false,
+) {
     /** Async destinations belong to one visit, never a later reopening or return from a list. */
     var visit = 0L
         private set
@@ -184,7 +201,8 @@ class QuickMenuState {
     /** The left stick moved the highlight to another tile ([aim]): the activity's haptic tick. */
     var onAimMove: () -> Unit = {}
 
-    private val listing get() = fly != null || repels != null || confirm != null
+    /** A list or a question is up (FLY's places, REPEL's kinds, HEAL's YES / NO). */
+    val listing: Boolean get() = fly != null || repels != null || confirm != null
     private val listSize get() = when {
         confirm != null -> 2
         fly != null -> flyIds.size
@@ -199,6 +217,7 @@ class QuickMenuState {
         if (!pressed) return
         if (open) close() else {
             visit++
+            com.pokedaisy.app.diag.Trail.note { "quick menu: open" }
             open = true
             gone = false
             fly = null
@@ -218,8 +237,24 @@ class QuickMenuState {
         if (was) onClose()
     }
 
+    /** Runs [action] by itself, the way its tile does: at once, or through its list or question. [kinds]: REPEL's in the bag. */
+    fun start(action: QuickAction, kinds: List<Int>) {
+        visit++
+        items = listOf(action)
+        index = 0
+        blocked = { null }
+        repelKinds = kinds
+        open = true
+        gone = false
+        fly = null
+        repels = null
+        confirm = null
+        activate()
+    }
+
     /** From a list back to the tiles. */
     fun back() {
+        if (single) return close()
         visit++
         fly = null
         repels = null
@@ -311,7 +346,9 @@ class QuickMenuState {
     private fun activate() {
         val a = items.getOrNull(index) ?: return
         // Dimmed: it stays open, its reason already on the hint line.
-        if (blocked(a) != null) return
+        val why = blocked(a)
+        com.pokedaisy.app.diag.Trail.note { "quick menu: ${a.name}" + (why?.let { " (not now: $it)" } ?: "") }
+        if (why != null) return
         when {
             a == QuickAction.FLY -> onRun(a)
             // Healing the whole party isn't undone, nor is a reset (what wasn't saved is gone): asked first, YES
@@ -400,7 +437,7 @@ fun flashMessage(r: com.pokedaisy.app.companion.data.FlashResult): String = when
 }
 
 /** A tile's text under its icon. */
-private fun quickLabel(action: QuickAction, actions: QuickActions): String = when (action) {
+internal fun quickLabel(action: QuickAction, actions: QuickActions): String = when (action) {
     QuickAction.BIKE -> if (actions.riding()) tr("GET OFF") else tr(action.label)
     QuickAction.FLIGHT -> if (actions.flying()) tr("LAND") else tr(action.label)
     QuickAction.WILD -> tr("WILD")
@@ -476,10 +513,7 @@ fun QuickMenu(state: QuickMenuState, snapshot: SnapshotView, actions: QuickActio
                     verticalArrangement = Arrangement.spacedBy(u * 4),
                 ) {
                     when {
-                        fly != null -> FlyDestinations(state, fly, m)
-                        confirm == QuickAction.SOFT_RESET -> ResetConfirm(state, m)
-                        confirm != null -> HealConfirm(state, snapshot, m)
-                        repels != null -> RepelKinds(state, repels, snapshot, m)
+                        state.listing -> QuickAsk(state, snapshot, m)
                         items.isEmpty() -> GbaText(tr("Nothing to show: pick actions in SETTINGS > QUICK MENU"), ink.text, ink.shadow, m, maxLines = 2)
                         else -> {
                             TileGrid(state, items.size, gap = u * 5, tile)
@@ -706,6 +740,19 @@ internal fun ringPlaces(n: Int, w: Float, h: Float, gap: Float, limW: Float, lim
     return RingPlaces(rx, ry, FloatArray(n) { px(rx, turn[it]) }, FloatArray(n) { py(ry, turn[it]) })
 }
 
+/** What [state] is asking: FLY's places, REPEL's kinds, or a question's YES / NO. */
+@Composable
+internal fun QuickAsk(state: QuickMenuState, snapshot: SnapshotView, m: GbaTextMetrics) {
+    val fly = state.fly
+    val repels = state.repels
+    when {
+        fly != null -> FlyDestinations(state, fly, m)
+        state.confirm == QuickAction.SOFT_RESET -> ResetConfirm(state, m)
+        state.confirm != null -> HealConfirm(state, snapshot, m)
+        repels != null -> RepelKinds(state, repels, snapshot, m)
+    }
+}
+
 /** FLY's places, as the MAP tab's FLY list names them: UP / DOWN and A, or a tap. */
 @Composable
 private fun FlyDestinations(state: QuickMenuState, targets: FlyTargets, m: GbaTextMetrics) {
@@ -870,7 +917,7 @@ private val SLASH_COLORS = mapOf('K' to Color(0xFF301010), 'R' to Color(0xFFE838
 
 /** The game's own art where there is some (the bag's item icons, the Pokémon that would FLY), pixel art otherwise. */
 @Composable
-private fun QuickIcon(action: QuickAction, s: SnapshotView, actions: QuickActions, size: Dp) {
+internal fun QuickIcon(action: QuickAction, s: SnapshotView, actions: QuickActions, size: Dp, tint: Color = ink.text) {
     @Composable
     fun item(ids: List<Int>) = ItemIcon(spriteAsset("items", KeyItems.firstIn(s.items, ids) ?: ids.first()), size)
     when (action) {
@@ -890,11 +937,11 @@ private fun QuickIcon(action: QuickAction, s: SnapshotView, actions: QuickAction
         QuickAction.FLASH -> PixelArt(FLASH_ICON, FLASH_COLORS, Modifier.size(size * 0.8f))
         QuickAction.SAVE_STATE -> PixelArt(SAVE_STATE_ICON, STATE_COLORS, Modifier.size(size * 0.8f))
         QuickAction.LOAD_STATE -> PixelArt(LOAD_STATE_ICON, STATE_COLORS, Modifier.size(size * 0.8f))
-        QuickAction.FF -> PixelIcon(FF_ICON, ink.text, Modifier.size(size * 0.8f))
-        QuickAction.TURBO -> PixelIcon(TURBO_ICON, ink.text, Modifier.size(size * 0.8f))
+        QuickAction.FF -> PixelIcon(FF_ICON, tint, Modifier.size(size * 0.8f))
+        QuickAction.TURBO -> PixelIcon(TURBO_ICON, tint, Modifier.size(size * 0.8f))
         QuickAction.TOUCH_SCREEN -> PixelArt(TOUCH_ICON, TOUCH_COLORS, Modifier.size(size * 0.8f))
-        QuickAction.COMPANION -> PixelIcon(COMPANION_ICON, ink.text, Modifier.size(size * 0.6f))
-        QuickAction.SOFT_RESET -> PixelIcon(SOFT_RESET_ICON, ink.text, Modifier.size(size * 0.8f))
+        QuickAction.COMPANION -> PixelIcon(COMPANION_ICON, tint, Modifier.size(size * 0.6f))
+        QuickAction.SOFT_RESET -> PixelIcon(SOFT_RESET_ICON, tint, Modifier.size(size * 0.8f))
     }
 }
 
@@ -937,7 +984,7 @@ fun quickMenuRows(
 
 /** [action]'s icon on its SHOW row: the tile's own pixel art, a stand-in where the tile shows the game's (SettingIcons.kt);
  * the plain glyphs in the row's text colour. */
-private fun quickRowIcon(action: QuickAction): @Composable () -> Unit = {
+internal fun quickRowIcon(action: QuickAction): @Composable () -> Unit = {
     val fill = Modifier.fillMaxSize()
     val text = OptionColors.label
     when (action) {
@@ -970,7 +1017,7 @@ const val FLASH_MOVE = 148
 
 /** FLASH: a burst of light, K outline, Y its glow, W the white middle. */
 /** HEAL: a heart in the POKéMON CENTER's pink, a highlight on its left lobe. */
-private val HEAL_ICON = listOf(
+internal val HEAL_ICON = listOf(
     "............",
     "..KKK..KKK..",
     ".KHHPKKPPPK.",
@@ -985,7 +1032,7 @@ private val HEAL_ICON = listOf(
     "............",
 )
 
-private val HEAL_COLORS = mapOf(
+internal val HEAL_COLORS = mapOf(
     'K' to Color(0xFF602030), 'P' to Color(0xFFE8687C), 'H' to Color(0xFFF8A8B8), 'W' to Color(0xFFFFFFFF),
 )
 

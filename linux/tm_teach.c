@@ -6,6 +6,7 @@
 #include "field_items.h"
 #include <mgba-util/crc32.h>
 #include <mgba/core/core.h>
+#include "../shared/src/commonMain/cpp/pk_rom_touch.h"
 
 #define GBA_ROM 0x08000000u
 
@@ -13,6 +14,7 @@ static bool crc_ok(const uint8_t *rom, size_t len, uint32_t fn, uint32_t crc) {
   uint32_t addr = fn & ~1u;
   if (addr < GBA_ROM || addr - GBA_ROM > len || len - (addr - GBA_ROM) < 32)
     return false;
+  pk_rom_touch(rom + (addr - GBA_ROM), 32);
   return doCrc32(rom + (addr - GBA_ROM), 32) == crc;
 }
 

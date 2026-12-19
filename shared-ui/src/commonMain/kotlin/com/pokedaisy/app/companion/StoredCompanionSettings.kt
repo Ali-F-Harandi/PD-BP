@@ -48,8 +48,13 @@ interface StoredCompanionSettings {
     fun setLowHpBeep(on: Boolean) {}
     val otherVersion: Boolean get() = false
     fun setOtherVersion(on: Boolean) {}
+    val alwaysCatch: Boolean get() = false
+    fun setAlwaysCatch(on: Boolean) {}
     val fieldPoison: Boolean get() = true
     fun setFieldPoison(on: Boolean) {}
+    /** EASY FISHING - see [com.pokedaisy.app.Prefs.easyFishing]. Off by default. */
+    val easyFishing: Boolean get() = false
+    fun setEasyFishing(on: Boolean) {}
     /** RUNNING SHOES (a Game Boy game): B held while walking moves at the bike's speed. Off by default. */
     val runningShoes: Boolean get() = false
     fun setRunningShoes(on: Boolean) {}
@@ -126,6 +131,9 @@ interface StoredCompanionSettings {
     /** ONE-TAP MOVES - see [Prefs.oneTapMoves]. */
     val oneTapMoves: Boolean get() = false
     fun setOneTapMoves(on: Boolean) {}
+    /** HINTS ON GAME - see [Prefs.hintsOnGame]; null = the running game has no move list it knows (no row). */
+    val hintsOnGame: Boolean? get() = null
+    fun setHintsOnGame(on: Boolean) {}
     /** BATTLE COACH - see [Prefs.battleCoach]. */
     val battleCoach: Boolean get() = false
     fun setBattleCoach(on: Boolean) {}
@@ -154,6 +162,12 @@ interface StoredCompanionSettings {
     /** Shows the FPS / CPU readout over the game. */
     val showPerformance: Boolean get() = false
     fun setShowPerformance(on: Boolean) {}
+    /** DISPLAY OPTIONS > CAMERA NOTCH: AVOID keeps the game clear of the front camera. */
+    val avoidNotch: Boolean get() = false
+    fun setAvoidNotch(on: Boolean) {}
+    /** SPEED ON SCREEN: the game's speed in its corner while it isn't 1x. */
+    val showSpeed: Boolean get() = false
+    fun setShowSpeed(on: Boolean) {}
     /** SOUND > GAME VOLUME, in percent of the device's volume (100 = the device's) - see [Prefs.gameVolume]. */
     val gameVolume: Int get() = 100
     fun setGameVolume(percent: Int) {}
@@ -197,7 +211,7 @@ interface StoredCompanionSettings {
     /** SETTINGS > HOME TAB: the HOME tab's cards, in order (ids, [HomeCard]) - see [com.pokedaisy.app.Prefs.homeCards]. */
     val homeCards: List<String> get() = HomeTab.DEFAULT_CARDS
     fun setHomeCards(cards: List<String>) {}
-    /** Its six shortcut places (tab ids, "" = empty) - see [com.pokedaisy.app.Prefs.homeShortcuts]. */
+    /** Its shortcut places (tabs or QUICK MENU actions, "" = empty) - see [com.pokedaisy.app.Prefs.homeShortcuts]. */
     val homeShortcuts: List<String> get() = HomeTab.DEFAULT_SHORTCUTS
     fun setHomeShortcuts(places: List<String>) {}
     /** Whether the GUIDE's "written with AI help" notice was accepted for [game]

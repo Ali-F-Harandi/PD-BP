@@ -19,7 +19,7 @@ static unsigned char paeth(int a, int b, int c) {
 }
 
 /* The file's pixels as 0xAARRGGBB, w * h of them (malloc'd), or NULL. */
-static uint32_t *decode(const char *path, int *outW, int *outH) {
+uint32_t *cover_png_read(const char *path, int *outW, int *outH) {
   FILE *f = fopen(path, "rb");
   if (!f)
     return NULL;
@@ -136,7 +136,7 @@ static uint32_t *decode(const char *path, int *outW, int *outH) {
 
 bool cover_png_square(const char *path, int size, uint32_t *out, bool fit) {
   int w, h;
-  uint32_t *px = decode(path, &w, &h);
+  uint32_t *px = cover_png_read(path, &w, &h);
   if (!px)
     return false;
   // The middle square (the box's sides cut evenly), area-averaged down (or sampled up) to size x size.

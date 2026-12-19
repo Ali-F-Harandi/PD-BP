@@ -28,7 +28,7 @@ static int gcd(int a, int b) {
     return a;
 }
 
-static bool layout_with(int pw, int ph, int fw, int fh, int G, int v, struct pd_wings_layout* o) {
+static bool layout_with(int pw, int ph, int fw, int fh, int G, int v, int m, int least, struct pd_wings_layout* o) {
     const int u = gcd(G, v);
     const int W = pw / u, H = ph / u;
     if (W > PD_WINGS_MAX_W || H > PD_WINGS_MAX_H) return false;
@@ -43,9 +43,9 @@ static bool layout_with(int pw, int ph, int fw, int fh, int G, int v, struct pd_
     L.gameH = fh * L.gameScale;
     L.gameX = (W - L.gameW) / 2;
     L.gameY = (H - L.gameH) / 2;
-    const int s = L.scale, m = PD_WINGS_MARGIN;
+    const int s = L.scale;
     L.sideW = L.gameX / s - 2 * m;
-    if (L.sideW < PD_WINGS_MIN) return false;
+    if (L.sideW < least) return false;
     L.sideH = H / s - 2 * m;
     L.leftX = (L.gameX - L.sideW * s) / 2;
     L.rightX = L.gameX + L.gameW + (W - L.gameX - L.gameW - L.sideW * s) / 2;
@@ -77,9 +77,14 @@ bool pd_wings_layout(int pw, int ph, int fw, int fh, struct pd_wings_layout* o) 
         int vmax = wing / (PD_WINGS_MIN + 2 * PD_WINGS_MARGIN);
         if (vmax > comp) vmax = comp;
         for (int v = vmax; v >= vmin; v--)
-            if (layout_with(pw, ph, fw, fh, G, v, o)) return true;
+            if (layout_with(pw, ph, fw, fh, G, v, PD_WINGS_MARGIN, PD_WINGS_MIN, o)) return true;
     }
     return false;
+}
+
+bool pd_wings_layout_3ds(int fw, int fh, struct pd_wings_layout* o) {
+    // A margin of one pixel: a GBA game at 1x leaves 80 a side.
+    return layout_with(400, 240, fw, fh, 1, 1, 1, 78, o);
 }
 
 int pd_wings_hit(const struct pd_wings_hits* h, int x, int y) {
@@ -119,10 +124,10 @@ static void card(struct pd_canvas* c, int x, int y, int w, int h, uint32_t accen
 
 // An empty party place's Poke Ball, drawn as an outline (12 x 12).
 static void empty_ball(struct pd_canvas* c, int x, int y, uint32_t ink, uint32_t back) {
-    pd_round_rect(c, x, y, 12, 12, 6, ink);
-    pd_round_rect(c, x + 1, y + 1, 10, 10, 5, back);
+    pd_soft_rect(c, x, y, 12, 12, 6, ink);
+    pd_soft_rect(c, x + 1, y + 1, 10, 10, 5, back);
     pd_fill(c, x + 1, y + 5, 10, 2, ink);
-    pd_round_rect(c, x + 4, y + 4, 4, 4, 2, ink);
+    pd_soft_rect(c, x + 4, y + 4, 4, 4, 2, ink);
     pd_fill(c, x + 5, y + 5, 2, 2, back);
 }
 
@@ -139,6 +144,20 @@ static void tick(struct pd_canvas* c, int x, int y, uint32_t ink) {
     for (int i = 0; i < 5; i++) pd_fill(c, x + 3 + i, y + 4 - i, 2, 1, ink);
 }
 
+// The 3DS's wings (238 tall): no headings the eye doesn't need, so six party places, the area's kinds and the moves fit.
+static bool is_short(const struct pd_canvas* c) { return c->h < PD_WINGS_SHORT; }
+
+// An HP bar without its HP tag, for a narrow wing: the frame and the fill, 6 tall.
+void ui_wing_bar(struct pd_canvas* c, int x, int y, int w, int hp, int maxHp) {
+    pd_round_rect(c, x, y, w, 6, 2, pd_cur->frameDark);
+    pd_round_rect(c, x + 1, y + 1, w - 2, 4, 1, 0x506858);
+    int fill = maxHp > 0 ? hp * (w - 2) / maxHp : 0;
+    if (!fill && hp > 0) fill = 1;
+    if (fill > w - 2) fill = w - 2;
+    const uint32_t ink = maxHp > 0 && hp * 5 <= maxHp ? 0xF85838 : maxHp > 0 && hp * 2 <= maxHp ? 0xF8C030 : 0x58D080;
+    if (fill > 0) pd_round_rect(c, x + 1, y + 1, fill, 4, 1, ink);
+}
+
 /* ---- the party wing ---- */
 
 void pd_wings_party(struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, struct pd_wings_hits* hits) {
@@ -147,15 +166,18 @@ void pd_wings_party(struct pd_canvas* c, const struct pd_game* g, const struct p
     const int x = f + PAD, w = c->w - 2 * (f + PAD), bottom = c->h - f - PAD;
     int y = f + 3;
     add_hit(hits, 0, 0, c->w, c->h, PD_WINGS_HIT_PARTY);
-    heading(c, x, y, w, "PARTY", NULL);
-    y += LINE + 3;
+    const bool tight = is_short(c), narrow = c->w < PD_WINGS_NARROW;
+    if (!tight) {
+        heading(c, x, y, w, "PARTY", NULL);
+        y += LINE + 3;
+    }
     if (!s->valid || s->partyCount <= 0) {
         pd_text_wrap(c, x, y, w, LINE, 2, pd_tr("NO PARTY YET"), PD_MUTED, PD_MUTED_SHADOW);
         return;
     }
     // A card a place, the six sharing the wing's height (at least the icon's): the icon, the name, then the level with
     // the HP numbers and the bar under them; a short card puts the level before the bar and leaves the numbers out.
-    const int gap = 4, rowMin = PD_ICON + 4;
+    const int gap = tight ? 2 : 4, rowMin = PD_ICON + (tight ? 2 : 4);
     int rowH = (bottom - y + gap) / PD_PARTY_SIZE;
     if (rowH < rowMin + gap) rowH = rowMin + gap;
     if (rowH > 2 * PD_ICON + 8) rowH = 2 * PD_ICON + 8;
@@ -185,6 +207,19 @@ void pd_wings_party(struct pd_canvas* c, const struct pd_game* g, const struct p
         pd_unclip(c);
         int tx = iconX + PD_ICON + 2;
         const int right = x + w - 5;
+        if (narrow) { // no room for a name worth reading: the level, the bar and a status beside the icon
+            if (egg) continue;
+            char lv[12];
+            snprintf(lv, sizeof(lv), "%d", m->level);
+            tx = iconX + PD_ICON - 3;
+            const char* status = pd_status_label(m->status);
+            const int top = y + (cardH - LINE - 8 - (*status ? LINE : 0)) / 2;
+            const int lx = tx + pd_text(c, tx, top, pd_tr("Lv"), PD_MUTED, PD_MUTED_SHADOW);
+            pd_text(c, lx, top, lv, m->shiny ? 0xF8C830 : PD_LABEL, PD_LABEL_SHADOW);
+            ui_wing_bar(c, tx, top + LINE + 1, right + 2 - tx, m->hp, m->maxHp);
+            if (*status) ui_status_badge(c, tx, top + LINE + 9, m->status);
+            continue;
+        }
         const char* name = m->nickname[0] || !g ? m->nickname : pd_species_name(g, m->species, buf, sizeof(buf));
         const int starW = m->shiny ? pd_text_width("*") + 2 : 0;
         if (pd_text_width(name) + starW > right - tx) tx = iconX + PD_ICON - 4; // a long name takes the icon's clear edge
@@ -341,6 +376,51 @@ static void button(struct pd_canvas* c, int x, int y, int w, int h, const char* 
                 lit ? 0xFFFFFF : PD_LABEL, lit ? 0x802018 : PD_LABEL_SHADOW);
 }
 
+// A count's row: its label, the number at the right.
+static void count_row(struct pd_canvas* c, int x, int y, int w, const char* label, int n, bool lit) {
+    char v[16];
+    snprintf(v, sizeof(v), "%d", n);
+    pd_text_fit(c, x, y, w - pd_text_width(v) - 4, pd_tr(label), lit ? PD_VALUE : PD_LABEL, lit ? PD_VALUE_SHADOW : PD_LABEL_SHADOW);
+    pd_text_right(c, x + w, y, v, lit ? PD_VALUE : PD_LABEL, lit ? PD_VALUE_SHADOW : PD_LABEL_SHADOW);
+}
+
+// The field wing's lower half on a short wing: this area's kinds as icons (a caught one whole, the rest faded), then the
+// balls, a working Repel's steps and the hunt's count.
+static void field_short(struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, const struct pd_wings_info* info,
+                        int x, int y, int w, int bottom) {
+    const bool repel = info && info->repelSteps > 0, hunting = info && info->huntCount >= 0;
+    const int foot = (s->bagOk + repel + hunting) * LINE;
+    struct wild_row rows[WILD_MAX];
+    int here = 0, kinds = wild_rows(g, s, rows, &here);
+    enum { CELL = 24 }; // an icon's drawing is in its lower 24 rows
+    const int cols = w / PD_ICON > 0 ? w / PD_ICON : 1, colW = w / cols;
+    if (kinds > 0 && y + LINE + CELL <= bottom - foot) {
+        char line[24];
+        snprintf(line, sizeof(line), "%d/%d", here, kinds);
+        heading(c, x, y, w, "HERE", line);
+        y += LINE + 1;
+        const int fit = (bottom - foot - y) / CELL * cols;
+        for (int i = 0; i < kinds && i < fit; i++) {
+            const int cx = x + i % cols * colW + (colW - PD_ICON) / 2, cy = y + i / cols * CELL;
+            pd_clip(c, cx, cy, PD_ICON, CELL);
+            pd_draw_mon_icon(c, g, rows[i].species, cx, cy + CELL - PD_ICON + 1, !rows[i].caught);
+            pd_unclip(c);
+        }
+    }
+    y = bottom - foot;
+    if (s->bagOk) {
+        int balls, heal, repels;
+        quick_bag(g, s, &balls, &heal, &repels);
+        count_row(c, x, y, w, "BALLS", balls, false);
+        y += LINE;
+    }
+    if (repel) {
+        count_row(c, x, y, w, "REPEL", info->repelSteps, true);
+        y += LINE;
+    }
+    if (hunting) count_row(c, x, y, w, "HUNT", info->huntCount, true);
+}
+
 void pd_wings_field(struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, const struct pd_wings_info* info,
                     struct pd_wings_hits* hits) {
     ui_game = g;
@@ -395,6 +475,7 @@ void pd_wings_field(struct pd_canvas* c, const struct pd_game* g, const struct p
         // The label, its numbers beside it where they fit, else under it.
         snprintf(line, sizeof(line), "%d/%d", caught, seen);
         const char* label = pd_tr("CAUGHT / SEEN");
+        if (is_short(c) && pd_text_width(label) + 6 + pd_text_width(line) > w) label = pd_tr("DEX");
         if (pd_text_width(label) + 6 + pd_text_width(line) <= w) {
             heading(c, x, y, w, label, line);
         } else {
@@ -405,7 +486,12 @@ void pd_wings_field(struct pd_canvas* c, const struct pd_game* g, const struct p
         y += LINE + 4;
     }
     // QUICK BAG under HERE: its room is kept first.
-    const int bagH = s->bagOk ? 4 * BAG_ROW + (info && info->repelSteps > 0 ? BAG_ROW : 0) + 4 : 0;
+    const bool hunting = info && info->huntCount >= 0;
+    if (is_short(c)) {
+        field_short(c, g, s, info, x, y, w, bottom);
+        return;
+    }
+    const int bagH = s->bagOk ? 4 * BAG_ROW + (info && info->repelSteps > 0 ? BAG_ROW : 0) + (hunting ? BAG_ROW : 0) + 4 : 0;
     struct wild_row rows[WILD_MAX];
     int here = 0, kinds = wild_rows(g, s, rows, &here);
     if (kinds > 0 && y + LINE + HERE_ROW <= bottom - bagH) {
@@ -447,6 +533,13 @@ void pd_wings_field(struct pd_canvas* c, const struct pd_game* g, const struct p
             char r[16];
             snprintf(r, sizeof(r), "%d", info->repelSteps);
             pd_text_fit(c, x + 4, y, w - pd_text_width(r) - 10, pd_tr("REPEL STEPS"), PD_VALUE, PD_VALUE_SHADOW);
+            pd_text_right(c, x + w, y, r, PD_VALUE, PD_VALUE_SHADOW);
+            y += BAG_ROW;
+        }
+        if (hunting) { // HudStatus' hunt count, as the app's WINGS shows it under the bag
+            char r[16];
+            snprintf(r, sizeof(r), "%d", info->huntCount);
+            pd_text_fit(c, x + 4, y, w - pd_text_width(r) - 10, pd_tr("SHINY HUNT"), PD_VALUE, PD_VALUE_SHADOW);
             pd_text_right(c, x + w, y, r, PD_VALUE, PD_VALUE_SHADOW);
         }
     }
@@ -500,6 +593,8 @@ static void bar(struct pd_canvas* c, const char* left, const char* const* middle
     const int f = window(c);
     const int y = pd_text_y(0, c->h), x = f + 6, r = c->w - f - 6;
     int lw = left && *left ? pd_text_width(left) : 0, rw = right && *right ? pd_text_width(right) : 0;
+    // Less than two thirds of the left text: none rather than a stub (the 3DS's bars).
+    if (lw && (r - x - (rw ? rw + 12 : 0)) * 3 < lw * 2) lw = 0;
     if (lw) lw = pd_text_fit(c, x, y, r - x - (rw ? rw + 12 : 0), left, PD_LABEL, PD_LABEL_SHADOW);
     if (rw && x + lw + 12 + rw <= r) pd_text_right(c, r, y, right, PD_LABEL, PD_LABEL_SHADOW);
     else rw = 0;

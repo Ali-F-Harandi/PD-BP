@@ -47,21 +47,32 @@ static int have_hw(void) {
 
 #define ROL(x, n) ((uint32_t) ((x) << (n) | (x) >> (32 - (n))))
 
+// Unrolled, the message schedule in a ring of 16 words: the plain loop took an Old 3DS 7 s for a 32 MB game.
+#define W(i) (w[(i) & 15] = ROL(w[((i) + 13) & 15] ^ w[((i) + 8) & 15] ^ w[((i) + 2) & 15] ^ w[(i) & 15], 1))
+#define CH(b, c, d) ((((c) ^ (d)) & (b)) ^ (d))
+#define PAR(b, c, d) ((b) ^ (c) ^ (d))
+#define MAJ(b, c, d) (((b) & (c)) + ((d) & ((b) ^ (c))))
+#define STEP(f, k, x, a, b, c, d, e) (e += ROL(a, 5) + f(b, c, d) + (k) + (x), b = ROL(b, 30))
+#define FIVE(f, k, X, i) \
+    STEP(f, k, X(i), a, b, c, d, e), STEP(f, k, X((i) + 1), e, a, b, c, d), STEP(f, k, X((i) + 2), d, e, a, b, c), \
+    STEP(f, k, X((i) + 3), c, d, e, a, b), STEP(f, k, X((i) + 4), b, c, d, e, a)
+#define M(i) (w[i])
+
 static void block(struct pd_sha1* s, const uint8_t* p) {
-    uint32_t w[80];
-    for (int i = 0; i < 16; i++)
-        w[i] = (uint32_t) p[i * 4] << 24 | (uint32_t) p[i * 4 + 1] << 16 | (uint32_t) p[i * 4 + 2] << 8 | p[i * 4 + 3];
-    for (int i = 16; i < 80; i++) w[i] = ROL(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
-    uint32_t a = s->h[0], b = s->h[1], c = s->h[2], d = s->h[3], e = s->h[4];
-    for (int i = 0; i < 80; i++) {
-        uint32_t f, k;
-        if (i < 20) f = (b & c) | (~b & d), k = 0x5A827999;
-        else if (i < 40) f = b ^ c ^ d, k = 0x6ED9EBA1;
-        else if (i < 60) f = (b & c) | (b & d) | (c & d), k = 0x8F1BBCDC;
-        else f = b ^ c ^ d, k = 0xCA62C1D6;
-        uint32_t t = ROL(a, 5) + f + e + k + w[i];
-        e = d, d = c, c = ROL(b, 30), b = a, a = t;
+    uint32_t w[16];
+    for (int i = 0; i < 16; i++) {
+        uint32_t v;
+        memcpy(&v, p + i * 4, 4);
+        w[i] = __builtin_bswap32(v); // every host is little-endian
     }
+    uint32_t a = s->h[0], b = s->h[1], c = s->h[2], d = s->h[3], e = s->h[4];
+    FIVE(CH, 0x5A827999u, M, 0), FIVE(CH, 0x5A827999u, M, 5), FIVE(CH, 0x5A827999u, M, 10);
+    STEP(CH, 0x5A827999u, M(15), a, b, c, d, e), STEP(CH, 0x5A827999u, W(16), e, a, b, c, d);
+    STEP(CH, 0x5A827999u, W(17), d, e, a, b, c), STEP(CH, 0x5A827999u, W(18), c, d, e, a, b);
+    STEP(CH, 0x5A827999u, W(19), b, c, d, e, a);
+    FIVE(PAR, 0x6ED9EBA1u, W, 20), FIVE(PAR, 0x6ED9EBA1u, W, 25), FIVE(PAR, 0x6ED9EBA1u, W, 30), FIVE(PAR, 0x6ED9EBA1u, W, 35);
+    FIVE(MAJ, 0x8F1BBCDCu, W, 40), FIVE(MAJ, 0x8F1BBCDCu, W, 45), FIVE(MAJ, 0x8F1BBCDCu, W, 50), FIVE(MAJ, 0x8F1BBCDCu, W, 55);
+    FIVE(PAR, 0xCA62C1D6u, W, 60), FIVE(PAR, 0xCA62C1D6u, W, 65), FIVE(PAR, 0xCA62C1D6u, W, 70), FIVE(PAR, 0xCA62C1D6u, W, 75);
     s->h[0] += a, s->h[1] += b, s->h[2] += c, s->h[3] += d, s->h[4] += e;
 }
 

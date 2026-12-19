@@ -169,4 +169,19 @@ $table
         assertSame(k.boundless, GameKitRegistry.forRom(null, "0123abcd", 512L shl 20, "IMWE", 0)!!.boundless)
         assertNull(GameKitRegistry.forRom(null, "0123abcd", 512L shl 20, "IREO", 0))
     }
+
+    /** The official kit (kits/official/boundless-black2/kit.toml) carries v1.0.10 for a 1.7.1 that doesn't know it yet:
+     * its build must be the app's own, field for field, and be found by the cart's CRC32. */
+    @Test
+    fun theOfficialKitsV1_0_10IsTheAppsOwn() {
+        val file = listOf(java.io.File("../kits/official/boundless-black2/kit.toml"), java.io.File("kits/official/boundless-black2/kit.toml"))
+            .first { it.isFile }
+        val k = GameKits.read(file.readText(), official = true)
+        val b = k.builds.single { it.game.gameVersion == "v1.0.10" }
+        assertEquals(BoundlessBlack2.V1_0_10.fields(), b.boundless!!.fields())
+        assertEquals(setOf(BoundlessBlack2.V1_0_10_SHA1), b.game.sha1s)
+        GameKitRegistry.enabled = true
+        GameKitRegistry.kits = listOf(k)
+        assertEquals(BoundlessBlack2.V1_0_10.arm9Crc, GameKitRegistry.forRom(null, "244b8704", 512L shl 20, "IMWE", 0)!!.boundless!!.arm9Crc)
+    }
 }

@@ -2,6 +2,7 @@ package com.pokedaisy.app.companion.ui
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -50,7 +51,8 @@ fun BatteryIndicator(
         PixelArt(
             art,
             mapOf('o' to ink, 'f' to fill, 's' to shadow),
-            Modifier.size(cell * art[0].length, cell * art.size),
+            // The capitals sit a font pixel below their line's middle.
+            Modifier.offset(y = cell).size(cell * art[0].length, cell * art.size),
         )
         Spacer(Modifier.width(cell * 3))
         GbaText("${b.percent}%", ink, shadow, m)

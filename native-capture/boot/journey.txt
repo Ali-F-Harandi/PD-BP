@@ -1,0 +1,14 @@
+# Journey (v1.0.3): pokeemerald-expansion 1.17.2's FireRed build. Its "PRET x RHH" splash, the title and the intro take
+# three STARTs; on its save the game first says the newest save copy is corrupted and loads the previous one (headless
+# only, as Super Dark Worship), then the title's CONTINUE takes two A's: on the field on ROUTE 1 by frame ~1200.
+wait 300
+press START
+wait 120
+press START
+wait 120
+press START
+wait 150
+press A
+wait 120
+press A
+wait 400

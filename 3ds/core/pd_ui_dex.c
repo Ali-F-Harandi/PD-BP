@@ -93,9 +93,10 @@ static int dex_initial(const struct pd_game* g, int species) {
 enum dex_filter { DEX_ALL, DEX_CAUGHT, DEX_SEEN, DEX_UNSEEN, DEX_FILTERS };
 static const struct pd_game* dexGame; // the game ui_dex_tab last drew (the filters' TYPE names)
 
-static int filter_of(const struct pd_snapshot* s,int national){
+// SPOILERS on HIDE: seen also means read by the companion or shown (pd_spoilers.h); off, the save's marks alone.
+static int filter_of(const struct pd_game* g,const struct pd_snapshot* s,int national){
     if(pd_dex_caught(s,national))return DEX_CAUGHT;
-    return pd_dex_seen(s,national)?DEX_SEEN:DEX_UNSEEN;
+    return pd_spoil_seen_national(g,s,national)?DEX_SEEN:DEX_UNSEEN;
 }
 
 int pd_ui_dex_filters(struct pd_ui* ui, struct pd_canvas* c, const int counts[4],
@@ -116,6 +117,17 @@ int pd_ui_dex_filters(struct pd_ui* ui, struct pd_canvas* c, const int counts[4]
     // leave it room; ALL and CAUGHT still say the counts).
     if (extra && y + TITLE_H + gap + headingH + gap + 2 * lf + 2 + (DEX_FILTERS + 2) * rowH + (region ? gap + buttonH : 0) > c->h - MARGIN)
         headingH = 0;
+    // SEEN and OWN share a line: their words move closer to three-digit counts, or (a longer language) go.
+    char seenText[12], ownText[12];
+    snprintf(seenText, sizeof seenText, "%d", counts[DEX_CAUGHT] + counts[DEX_SEEN]);
+    snprintf(ownText, sizeof ownText, "%d", counts[DEX_CAUGHT]);
+    int closer = 0;
+    if (extra) {
+        const int need = pd_text_width(pd_tr("SEEN ")) + pd_text_width(seenText) + pd_text_width(pd_tr("OWN ")) + pd_text_width(ownText) + 4;
+        const int over = need - (w - 2 * lf - 7);
+        closer = over > 0 ? (over + 1) / 2 : 0;
+        if (closer > 4) headingH = 0;
+    }
     pd_text(c, x + f + 5, pd_text_y(y, TITLE_H), pd_tr("POKéDEX"), PD_HEADER_TEXT, PD_HEADER_SHADOW);
     const int countsY = y + TITLE_H + gap;
     f = headingH ? pd_list_box(c, x, countsY, w, headingH) : lf;
@@ -124,12 +136,10 @@ int pd_ui_dex_filters(struct pd_ui* ui, struct pd_canvas* c, const int counts[4]
     char text[24];
     if (extra && headingH) {
         const int line = pd_text_y(countsY + f + 1, rowH);
-        int tx = innerX + 3 + pd_text(c, innerX + 3, line, pd_tr("SEEN "), PD_LABEL, PD_LABEL_SHADOW);
-        snprintf(text, sizeof text, "%d", counts[DEX_CAUGHT] + counts[DEX_SEEN]);
-        pd_text(c, tx, line, text, PD_VALUE, PD_VALUE_SHADOW);
-        snprintf(text, sizeof text, "%d", counts[DEX_CAUGHT]);
-        pd_text_right(c, right, line, text, PD_VALUE, PD_VALUE_SHADOW);
-        pd_text_right(c, right - pd_text_width(text), line, pd_tr("OWN "), PD_LABEL, PD_LABEL_SHADOW);
+        const int tx = innerX + 3 + pd_text(c, innerX + 3, line, pd_tr("SEEN "), PD_LABEL, PD_LABEL_SHADOW);
+        pd_text(c, tx - closer, line, seenText, PD_VALUE, PD_VALUE_SHADOW);
+        pd_text_right(c, right, line, ownText, PD_VALUE, PD_VALUE_SHADOW);
+        pd_text_right(c, right - pd_text_width(ownText) + closer, line, pd_tr("OWN "), PD_LABEL, PD_LABEL_SHADOW);
     }
     for (int i = 0; headingH && !extra && i < 2; i++) {
         const int line = extra ? pd_text_y(countsY + f + 1 + i * rowH, rowH) : countsY + f + 1 + i * lineStep;
@@ -245,7 +255,7 @@ static void list_view(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
         int ry = iy + i * DEX_ROW - ui->dexScroll;
         if (ry >= iy + ih) break;
         int nat = ui->dexSource?ui->dexSource->national(ui->dexSource->ctx,i):list[i];
-        bool seen = ui->dexSource?ui->dexSource->seen(ui->dexSource->ctx,nat):pd_dex_seen(s,nat);
+        bool seen = ui->dexSource?ui->dexSource->seen(ui->dexSource->ctx,nat):pd_spoil_seen_national(g,s,nat);
         bool caught = ui->dexSource?ui->dexSource->caught(ui->dexSource->ctx,nat):pd_dex_caught(s,nat);
         if (sidebar && caught) seen = true;
         const int number = shown_number(g, national, nat);
@@ -268,7 +278,7 @@ static void list_view(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
         }
         int top = ry < iy ? iy : ry;
         int bottom = ry + DEX_ROW > iy + ih ? iy + ih : ry + DEX_ROW;
-        const bool canOpen = !ui->dexSource && (!g->cfg->gb || pd_gb_dex_pages(g) || ui->handheldDex) && (!ui->handheldDex || seen);
+        const bool canOpen = !ui->dexSource && (!g->cfg->gb || pd_gb_dex_pages(g) || ui->handheldDex) && (!ui->handheldDex || seen || pd_spoil_hiding());
         if (canOpen || sidebar) {
             const int id = (canOpen ? HIT_DEX_ROW : HIT_DEX_READ_ONLY) + nat;
             ui_add_scroll_hit(ui, ix, top, iw, bottom - top, id);
@@ -520,6 +530,7 @@ void pd_ui_dex_links(struct pd_canvas* c, struct pd_dex_pane pane, const struct 
 
 struct cartridge_links {
     const struct pd_game* game;
+    const struct pd_snapshot* snap; // SPOILERS: an unseen family member is ???
     int species;
     struct pd_dex_evolution links[24];
 };
@@ -529,8 +540,9 @@ static void cartridge_link_row(const void* data, int index, struct pd_dex_link_r
     const struct pd_dex_evolution link = source->links[index];
     const bool incoming = link.to == source->species;
     char scratch[48];
+    const int other = incoming ? link.from : link.to;
     snprintf(row->name, sizeof row->name, "%s  %s", pd_tr(incoming ? "FROM|evolution" : "TO|evolution"),
-             pd_species_name(source->game, incoming ? link.from : link.to, scratch, sizeof scratch));
+             pd_spoil_hides(source->game, source->snap, other) ? "???" : pd_species_name(source->game, other, scratch, sizeof scratch));
     static const char* const special[] = {
         [1]="Level up with friendship", [2]="Friendship by day", [3]="Friendship by night",
         [5]="Trade", [15]="Level up with beauty",
@@ -553,6 +565,7 @@ static void cartridge_link_row(const void* data, int index, struct pd_dex_link_r
 
 struct cartridge_moves {
     const struct pd_game* game;
+    int species; // SPOILERS: the level-up moves still to come are ???
     struct pd_level_move levels[100];
     struct pd_machine_move machines[400];
 };
@@ -568,10 +581,33 @@ static void cartridge_move_row(const void* context, bool machine, int index, str
         const struct pd_level_move m = source->levels[index];
         move = m.move;
         out->number = m.level;
+        if (pd_spoil_move_ahead(source->species, m.level, m.move)) {
+            snprintf(out->name, sizeof out->name, "???");
+            return;
+        }
     }
     char scratch[48];
     snprintf(out->name, sizeof out->name, "%s", pd_move_name(source->game, move, scratch, sizeof scratch));
     snprintf(out->type, sizeof out->type, "%s", pd_type_name(source->game, pd_move_type(source->game, move)));
+}
+
+// SPOILERS on HIDE: an entry the game hasn't shown stays shut, with SHOW IT (the app's DEX page when it isn't known).
+static void shut_entry(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, bool national, int nat) {
+    ui->dexPages = 1u << PD_DEX_INFO;
+    ui->dexPage = PD_DEX_INFO;
+    const int x = 4, y = 4, w = c->w - 8, h = c->h - 32;
+    const int f = pd_title_box(c, x, y, w, h, PD_TITLE_FILL);
+    char num[16];
+    snprintf(num, sizeof num, "No.%03d", shown_number(g, national, nat));
+    const int tx = x + f + 8;
+    int ty = y + f + 6;
+    const int nw = pd_text(c, tx, ty, num, PD_MUTED, PD_MUTED_SHADOW);
+    pd_text(c, tx + nw + 8, ty, "-----", PD_LABEL, PD_LABEL_SHADOW);
+    ty += pd_lh(16) + 6;
+    ty += pd_lh(16) * pd_text_wrap(c, tx, ty, w - 2 * (f + 8), pd_lh(16), 3, pd_tr("You haven't seen this POKéMON yet."),
+                                   PD_LABEL, PD_LABEL_SHADOW) + 8;
+    ui_button(ui, c, tx, ty, 110, 24, "SHOW IT", HIT_SPOIL_REVEAL);
+    ui->startId = HIT_SPOIL_REVEAL;
 }
 
 static void entry_view(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s) {
@@ -604,8 +640,15 @@ static void entry_view(struct pd_ui* ui, struct pd_canvas* c, const struct pd_ga
         loadedRom = pd_rom_id(g);
     }
     moves.game = g;
+    moves.species = e.species;
     links.game = g;
+    links.snap = s;
     bool national = lastNational;
+    ui->dexRevealMove = 0;
+    if (ui->handheldDex && pd_spoil_hides_national(g, s, ui->dexOpen)) {
+        shut_entry(ui, c, g, national, ui->dexOpen);
+        return;
+    }
     char buf[64], buf2[40];
     if (ui->handheldDex) {
         const bool hasLevels = moveCount >= 0;
@@ -640,6 +683,14 @@ static void entry_view(struct pd_ui* ui, struct pd_canvas* c, const struct pd_ga
             .caught = pd_dex_caught(s, e.national), .pages = ui->dexPages, .page = ui->dexPage,
         };
         const struct pd_dex_pane pane = pd_ui_dex_card(ui, c, &view);
+        if (ui->dexPage == PD_DEX_MOVES && ui->dexDetailRow > 0 && ui->dexDetailRow < pd_ui_dex_machine_row(ui->dexLevelCount)) {
+            const struct pd_level_move m = moves.levels[ui->dexDetailRow - 1];
+            if (pd_spoil_move_ahead(e.species, m.level, m.move)) {
+                ui->dexRevealSpecies = e.species;
+                ui->dexRevealLevel = m.level;
+                ui->dexRevealMove = m.move;
+            }
+        }
         if (ui->dexPage == PD_DEX_MOVES) {
             const struct pd_dex_moves_source list = {&moves, ui->dexLevelCount, ui->dexMachineCount, hasLevels, machines, cartridge_move_row};
             pd_ui_dex_moves(c, pane.x, pane.y, pane.w, pane.h, &list, ui->dexDetailRow);
@@ -743,7 +794,7 @@ void ui_dex_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, 
     {
         int matching=0;
         for(int i=0;i<lastCount;i++){
-            const int id=lastList[i],filter=filter_of(s,id);
+            const int id=lastList[i],filter=filter_of(g,s,id);
             counts[filter]++;
             // Opened from the list (Linux's handheld page), an unseen entry has nothing to show; the 3DS's page does.
             const bool status = ui->dexFilter==DEX_ALL || filter==ui->dexFilter;
@@ -779,7 +830,7 @@ static void pick_values(const struct pd_ui* ui) {
         bool has[64] = { false };
         const struct pd_snapshot* s = ui->drawn;
         for (int i = 0; i < allCount; i++) {
-            if (!s || !pd_dex_seen(s, allList[i])) continue;
+            if (!s || !pd_spoil_seen_national(g, s, allList[i])) continue;
             int t1 = -1, t2 = -1;
             pd_species_type_pair(g, pd_dex_species(g, allList[i]), &t1, &t2);
             if (t1 >= 0 && t1 < 64) has[t1] = true;
@@ -889,6 +940,10 @@ bool ui_dex_act(struct pd_ui* ui, int id) {
         // Flip from what shows now (the save's default until something was picked).
         ui->dexNational = !lastNational;
         ui->dexScroll = 0;
+        return true;
+    }
+    if (id == HIT_SPOIL_REVEAL && ui->dexOpen && ui->drawnGame) {
+        pd_spoil_reveal_mon(pd_dex_species(ui->drawnGame, ui->dexOpen));
         return true;
     }
     if (id >= HIT_DEX_ROW && id <= HIT_DEX_ROW + PD_DEX_BYTES * 8) {

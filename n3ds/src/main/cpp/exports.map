@@ -1,0 +1,9 @@
+/* libpk_n3ds.so / libpk_n3ds_rf.so: only the bind function by name (pk_n3ds_jni.cpp's PK_N3DS_BIND: bindAzahar in
+   one, bindAzaharRf in the other; a pattern, since lld refuses a listed name the library doesn't define), so two cores
+   loaded in one process never answer for each other's JNI names. */
+{
+    global:
+        Java_com_pokedaisy_app_n3ds_N3dsNative_bind*;
+    local:
+        *;
+};

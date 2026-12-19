@@ -37,6 +37,7 @@ import platform.darwin.dispatch_async
 import platform.darwin.dispatch_queue_create
 import platform.darwin.dispatch_sync
 import platform.posix.memcpy
+import kotlin.concurrent.Volatile
 
 /**
  * Asynchronous clip preparation and sample-ordered intro and loop playback on the same engine as the game.
@@ -64,6 +65,7 @@ internal class SteadyClipPlayback(
     private val stateLock = SynchronizedObject()
     private var requestedClip: SteadyMusicClip? = null
     private var failedClip: SteadyMusicClip? = null
+    @Volatile private var hasMusicCached = false
     private val generation = atomic(0L)
     private val closed = atomic(false)
     private val decodeOpens = atomic(0)
@@ -80,9 +82,7 @@ internal class SteadyClipPlayback(
         ) { _ -> clearCache() }
 
     val hasMusic: Boolean
-        get() = synchronized(stateLock) {
-            !closed.value && requestedClip.let { it != null && it != failedClip }
-        }
+        get() = hasMusicCached
 
     internal val decodeOpenCount: Int get() = decodeOpens.value
 
@@ -96,6 +96,7 @@ internal class SteadyClipPlayback(
             if (closed.value || requestedClip == clip) return
             requestedClip = clip
             failedClip = null
+            hasMusicCached = clip != null
             generation.incrementAndGet()
         }
         dispatch_async(nodeQueue) {
@@ -149,6 +150,7 @@ internal class SteadyClipPlayback(
                 generation.incrementAndGet()
                 requestedClip = null
                 failedClip = null
+                hasMusicCached = false
                 true
             }
         }
@@ -166,6 +168,7 @@ internal class SteadyClipPlayback(
         val active = synchronized(stateLock) {
             if (closed.value || generation.value != gen) false else {
                 failedClip = clip
+                hasMusicCached = false
                 true
             }
         }

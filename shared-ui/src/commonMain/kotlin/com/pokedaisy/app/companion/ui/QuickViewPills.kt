@@ -32,7 +32,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -189,22 +189,19 @@ private fun QuickViewPill(
             .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
             .drawBehind {
                 val px = u.toPx()
-                val r = PILL_RADIUS * px
+                // A type's tag in the GBA games: one flat colour with soft corners, a light line along its top and a dark
+                // one along its bottom. The open view's is that; the others are its outline round the windows' paper.
+                // (library.c's draw_pills is the desktop's.)
+                fun part(color: Color, side: Float, top: Float, bottom: Float, radius: Float) = drawSoftPixelRect(
+                    color, Offset(side * px, top * px), Size(size.width - 2 * side * px, size.height - (top + bottom) * px), radius * px, px,
+                )
+                part(if (on) lerp(look.back, look.shadow, 0.59f) else look.back, 0f, 0f, 0f, PILL_RADIUS.toFloat())
                 if (on) {
-                    // CategoryArt's backdrop: two shades in diagonal stripes, a cell of 2 GBA pixels.
-                    drawPixelRoundRect(look.back, radius = r)
-                    clipPath(pixelRoundRectPath(size, r, px)) {
-                        val cell = 2 * px
-                        val cols = kotlin.math.ceil(size.width / cell).toInt()
-                        val rows = kotlin.math.ceil(size.height / cell).toInt()
-                        for (y in 0 until rows) for (x in 0 until cols) {
-                            if ((x + y) % 4 < 1) drawRect(look.stripe, Offset(x * cell, y * cell), Size(cell, cell))
-                        }
-                    }
-                    drawPixelRoundFrame(look.shadow, Offset.Zero, size, r, 2 * px)
+                    part(lerp(look.back, Color.White, 0.35f), 1f, 1f, 1f, PILL_RADIUS - 1f)
+                    part(lerp(look.back, look.shadow, 0.27f), 1f, 2f, 1f, PILL_RADIUS - 1f)
+                    part(look.back, 1f, 2f, 3f, PILL_RADIUS - 1f)
                 } else {
-                    drawPixelRoundRect(fill, radius = r)
-                    drawPixelRoundFrame(look.back, Offset.Zero, size, r, 3 * px)
+                    part(fill, 2f, 2f, 2f, PILL_RADIUS - 2f)
                 }
             }
             // Lower and narrower on a short screen (the RG DS), where every row of height counts.
@@ -240,7 +237,7 @@ fun quickViewLabel(view: LibraryView): String = when (view) {
 }
 
 /** A pill's corner, in GBA pixels: a rounded box rather than a full pill. */
-private const val PILL_RADIUS = 5
+private const val PILL_RADIUS = 7
 
 /** Each quick view's colours: [CategoryLook]s, the consoles' being [CategoryLooks]' own. */
 object QuickViewLooks {
@@ -282,7 +279,7 @@ private fun ModernQuickViewPill(
                 val r = size.height / 2f
                 CompanionSkins.MODERN.dropShadow?.let { drawSoftShadow(it, r) }
                 if (on) drawRoundRect(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(look.back, Color.White, 0.18f), look.back)),
+                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(lerp(look.back, Color.White, 0.18f), look.back)),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
                 ) else {
                     drawRoundRect(OptionColors.titleFill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r))
@@ -301,7 +298,7 @@ private fun ModernQuickViewPill(
             LibraryView.RANDOMIZED -> ModernGlyph.RANDOM
             else -> null
         }
-        val mark = if (on) Color.White else look.back.let { if (dark) androidx.compose.ui.graphics.lerp(it, Color.White, 0.25f) else it }
+        val mark = if (on) Color.White else look.back.let { if (dark) lerp(it, Color.White, 0.25f) else it }
         if (glyph != null) ModernIcon(glyph, mark, Modifier.size(small.lineHeight * 1.1f))
         else androidx.compose.foundation.Canvas(Modifier.size(small.lineHeight * 0.55f)) { drawCircle(mark) }
         Spacer(Modifier.width(u * 4))

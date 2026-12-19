@@ -43,11 +43,13 @@ void pd_binput_init(struct pd_binput* b, const struct pd_game* g, pd_read_fn rea
 }
 
 bool pd_binput_available(const struct pd_binput* b) {
+    if (b->driver) return true;
     if (b->gb) return true;
     return b->cfg && b->cfg->battlerControllerFuncs && b->cfg->handleInputChooseAction && b->cfg->handleInputChooseMove;
 }
 
 bool pd_binput_can_switch(const struct pd_binput* b) {
+    if (b->driver) return b->driver->canSwitch(b->driver->ctx);
     if (b->gb) return true;
     return pd_binput_available(b) && b->cfg->partyMenu && b->cfg->waitForMonSelection;
 }
@@ -84,6 +86,7 @@ bool pd_binput_exclusive(const struct pd_binput* b) {
 }
 
 bool pd_binput_busy(const struct pd_binput* b) {
+    if (b->driver) return b->driver->busy(b->driver->ctx);
     return b->field.result == PD_FIELD_RUNNING || exclusive(b) || b->pendingMove >= 0 || b->awaitingTarget;
 }
 
@@ -575,6 +578,10 @@ static void action_pick(struct pd_binput* b, enum pd_battle_action action) {
 }
 
 void pd_binput_action(struct pd_binput* b, enum pd_battle_action action) {
+    if (b->driver) {
+        b->driver->action(b->driver->ctx, action);
+        return;
+    }
     if (b->field.result == PD_FIELD_RUNNING) return;
     b->pendingMove = -1;
     action_pick(b, action);
@@ -587,6 +594,10 @@ void pd_binput_action(struct pd_binput* b, enum pd_battle_action action) {
 }
 
 void pd_binput_move(struct pd_binput* b, int index) {
+    if (b->driver) {
+        b->driver->move(b->driver->ctx, index);
+        return;
+    }
     if (b->field.result == PD_FIELD_RUNNING) return;
     if (b->state == PD_BATTLE_ACTION) {
         b->pendingMove = index;
@@ -602,6 +613,10 @@ void pd_binput_move(struct pd_binput* b, int index) {
 }
 
 void pd_binput_switch(struct pd_binput* b, uint32_t personality) {
+    if (b->driver) {
+        b->driver->switchTo(b->driver->ctx, personality);
+        return;
+    }
     if (b->field.result == PD_FIELD_RUNNING) return;
     if (!pd_binput_can_switch(b) || !personality) return;
     if (b->gb && gb_refused(b, personality)) return;
@@ -617,6 +632,10 @@ void pd_binput_switch(struct pd_binput* b, uint32_t personality) {
 }
 
 void pd_binput_back(struct pd_binput* b) {
+    if (b->driver) {
+        b->driver->back(b->driver->ctx);
+        return;
+    }
     if (b->field.result == PD_FIELD_RUNNING) return;
     b->pendingMove = -1;
     if (b->gb) press_gb(b, PD_KEY_B);

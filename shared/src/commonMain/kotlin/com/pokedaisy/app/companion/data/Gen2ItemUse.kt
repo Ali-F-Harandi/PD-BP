@@ -111,6 +111,10 @@ class Gen2ItemCalls(
 
     fun picksMon(itemId: Int) = usable(itemId) && itemId !in REPELS && !onTheSpot(itemId) && !inGame(itemId) && !fieldEffect(itemId)
 
+    /** ReanchorMap from the overworld loop: the BG map put back at the screen (SCX / SCY 0, the anchor at the map's corner),
+     * as the START menu leaves it. false = the loop didn't come by. */
+    fun reanchor(g: GameCalls): Boolean = (0 until SETTLE_TRIES).any { g.gbCallAt(at, reanchorMap, 0, 0, 0) }
+
     /** The BICYCLE and the rods: the game's own field effect, which queues a script of its own. */
     fun onTheSpot(itemId: Int) = itemId == BICYCLE || itemId in RODS
     /** A one-move PP item's move, or a TM's move to forget (only offered for a Pokémon with four: [PartyTarget.moves]). */
@@ -320,15 +324,154 @@ class Gen2ItemCalls(
     }
 
     /** One [itemId] out of the bag by the game's TossItem: false = it didn't go (not on the field, or the bag didn't change).
-     * [settle] is the next call set up from the loop (a do-nothing one unless the caller has its own). */
-    private fun toss(g: GameCalls, cfg: Gen2Config, itemId: Int, before: Int,
-                     settle: () -> Boolean = { g.gbCallAt(at, SETTLE, 0, 0, 0) }): Boolean {
+     * [settle] is the caller's own next call from the loop, which must be set up too (null = a do-nothing one). */
+    private fun toss(g: GameCalls, cfg: Gen2Config, itemId: Int, before: Int, settle: (() -> Boolean)? = null): Boolean {
         if (!g.gbCallAt(at, tossItem, 0, 0, (cfg.numItems and 0xFFFF).toInt())) return false
         g.write(curItem, byteArrayOf(itemId.toByte()))
         g.write(quantityChange, byteArrayOf(1))
-        // The loop coming by again means TossItem has returned.
-        if (!(0 until SETTLE_TRIES).any { settle() }) return false
+        // The loop coming by again means TossItem has returned. If it didn't (a battle or a script came first) TossItem still
+        // ran: the bag says so, so an item that's gone is always used.
+        val came = (0 until SETTLE_TRIES).any { settle?.invoke() ?: g.gbCallAt(at, SETTLE, 0, 0, 0) }
+        if (!came && settle != null) return false
         return quantity(g, cfg, itemId) == before - 1
+    }
+
+    /** AUTO REFILL: one more Repel tossed by the game's TossItem, its steps added to the 1..[RepelRefill.REFILL_AT] left
+     * (UseRepel itself refuses while one works). */
+    fun topUpRepel(g: GameCalls, cfg: Gen2Config, itemId: Int): ItemUseOutcome {
+        val steps = REPELS[itemId] ?: return ItemUseOutcome(ItemUseResult.FAILED)
+        if ((g.read(repelEffect, 1)[0].toInt() and 0xFF) !in 1..RepelRefill.REFILL_AT) return ItemUseOutcome(ItemUseResult.NOT_NOW)
+        val before = quantity(g, cfg, itemId)
+        if (before == 0) return ItemUseOutcome(ItemUseResult.NONE_LEFT)
+        if (!toss(g, cfg, itemId, before)) return ItemUseOutcome(ItemUseResult.FAILED)
+        val left = g.read(repelEffect, 1)[0].toInt() and 0xFF
+        g.write(repelEffect, byteArrayOf(minOf(0xFF, left + steps).toByte()))
+        return ItemUseOutcome(ItemUseResult.USED, steps)
+    }
+
+    /** The POKéMON CENTER's HEAL and FORGET on [cfg]'s party (GbCenter.kt). */
+    fun center(cfg: Gen2Config) = GbCenter.gen2(cfg.partyCount, cfg.partyMons, ::maxPp)
+
+    /** ReceiveItem (home): right after TossItem in every build (home/item.asm). */
+    val receiveItem: Int get() = tossItem + RECEIVE_AFTER_TOSS
+
+    /** GIVE / TAKE's own code: ReceiveItem's start (`push bc; ldh a, [hROMBank]; push af; ld a, BANK(_ReceiveItem); rst
+     * Bankswitch; push hl; push de`, the bank byte Crystal's FF9D or Gold / Silver's FF9F) on top of [codeMatches]. */
+    fun giveMatches(rom: (Long, Int) -> ByteArray?): Boolean {
+        val got = rom(receiveItem.toLong(), 9) ?: return false
+        val want = "c5f0??f53e03d7e5d5".chunked(2)
+        return want.indices.all { want[it] == "??" || got[it] == want[it].toInt(16).toByte() } &&
+            (got[2].toInt() and 0xFF) in setOf(0x9D, 0x9F)
+    }
+
+    /** An item the bag's GIVE can hand over: not Mail (the game would open its mail writer), not a TM or HM. The pocket is
+     * checked when it's given (ITEMS or BALLS: key items can't be held, as the game's GiveItem says). */
+    fun givable(itemId: Int) = itemId !in MAIL && itemId !in TM_ITEMS && itemId in 1..0xFE
+
+    /** How many [itemId] the pockets a held item can go back to hold together: ITEMS and BALLS, and the TM and key
+     * item pockets (a Pokémon traded up from Gen 1 holds its catch rate as an item, which is a TM for a few species). */
+    private fun heldPocketsQuantity(g: GameCalls, cfg: Gen2Config, itemId: Int): Int {
+        fun sum(addr: Long, max: Int): Int {
+            val raw = g.read(addr, 2 + 2 * max)
+            val n = u8(raw, 0).coerceAtMost(max)
+            return (0 until n).filter { u8(raw, 1 + 2 * it) == itemId }.sumOf { u8(raw, 2 + 2 * it) }
+        }
+        val tm = TM_ITEMS.indexOf(itemId)
+        val keys = g.read(cfg.numKeyItems, 1 + cfg.keyItemsMax)
+        val key = (0 until u8(keys, 0).coerceAtMost(cfg.keyItemsMax)).count { u8(keys, 1 + it) == itemId }
+        return sum(cfg.numItems, cfg.itemsMax) + sum(cfg.numBalls, cfg.ballsMax) + key + if (tm >= 0) tmCount(g, cfg, tm) else 0
+    }
+
+    /** One [itemId] into ([receive]) or out of the bag by the game's ReceiveItem / TossItem, hl = wNumItems so the game picks
+     * the pocket (_ReceiveItem / _TossItem: CheckItemPocket); false = the bag didn't change by one. */
+    private fun bagStep(g: GameCalls, cfg: Gen2Config, itemId: Int, receive: Boolean): Boolean {
+        val before = heldPocketsQuantity(g, cfg, itemId)
+        if (!receive && before == 0) return false
+        if (!g.gbCallAt(at, if (receive) receiveItem else tossItem, 0, 0, (cfg.numItems and 0xFFFF).toInt())) return false
+        g.write(curItem, byteArrayOf(itemId.toByte()))
+        g.write(quantityChange, byteArrayOf(1))
+        // The loop coming by again means it has returned. If it didn't (a battle or a script came first), the call still ran: the
+        // bag says so, and the caller finishes or undoes by it.
+        (0 until SETTLE_TRIES).any { g.gbCallAt(at, SETTLE, 0, 0, 0) }
+        return heldPocketsQuantity(g, cfg, itemId) == before + if (receive) 1 else -1
+    }
+
+    /** GIVE's party pick: an Egg can't hold anything, a Pokémon with Mail keeps it ("Please remove the MAIL"). */
+    fun giveTargets(g: GameCalls, cfg: Gen2Config, itemId: Int): PartyTargets {
+        if (!givable(itemId)) return PartyTargets(ItemUseResult.FAILED)
+        val p = party(g, cfg)
+        return PartyTargets(ItemUseResult.USED, (0 until p.count).map { slot ->
+            val held = u8(p.mons, slot * MON_SIZE + HELD_ITEM)
+            val verdict = when {
+                u8(p.species, slot) == EGG -> SlotVerdict.EGG
+                held in MAIL -> SlotVerdict.HOLDS_MAIL
+                held == itemId -> SlotVerdict.HOLDS_IT
+                else -> SlotVerdict.OK
+            }
+            PartyTarget(slot, gen2MonKey(p.mons, slot * MON_SIZE), held, verdict)
+        })
+    }
+
+    /**
+     * GIVE [itemId] to [target], as the party menu's GIVE does (engine/pokemon/mon_menu.asm's TryGiveItemToPartymon): one out
+     * of the ITEMS or BALLS pocket (GiveItemToPokemon's TossItem), what it held back into the bag (ReceiveItemFromPokemon);
+     * with no room for that the new one goes back and nothing changes (ItemStorageFullText). Then the record's item byte.
+     */
+    fun give(g: GameCalls, cfg: Gen2Config, itemId: Int, target: PartyTarget): ItemUseOutcome {
+        if (!givable(itemId)) return ItemUseOutcome(ItemUseResult.FAILED)
+        val p = party(g, cfg)
+        val slot = target.slot
+        if (slot !in 0 until p.count || gen2MonKey(p.mons, slot * MON_SIZE) != target.personality) return ItemUseOutcome(ItemUseResult.PARTY_CHANGED)
+        if (u8(p.species, slot) == EGG) return ItemUseOutcome(ItemUseResult.NO_EFFECT)
+        val old = u8(p.mons, slot * MON_SIZE + HELD_ITEM)
+        if (old in MAIL) return ItemUseOutcome(ItemUseResult.FAILED)
+        if (old == itemId) return ItemUseOutcome(ItemUseResult.NO_EFFECT)
+        if (heldPocketsQuantity(g, cfg, itemId) == 0) return ItemUseOutcome(ItemUseResult.NONE_LEFT)
+        if (!bagStep(g, cfg, itemId, receive = false)) return ItemUseOutcome(ItemUseResult.FAILED)
+        if (old != 0 && !bagStep(g, cfg, old, receive = true)) {
+            bagStep(g, cfg, itemId, receive = true)
+            return ItemUseOutcome(ItemUseResult.BAG_FULL)
+        }
+        val at = cfg.partyMons + slot * MON_SIZE + HELD_ITEM
+        g.write(at, byteArrayOf(itemId.toByte()))
+        if (u8(g.read(at, 1), 0) == itemId) return ItemUseOutcome(ItemUseResult.GIVEN, swapped = old)
+        // Back as it was: the old one out of the bag again, the new one back in.
+        if (old != 0) bagStep(g, cfg, old, receive = false)
+        bagStep(g, cfg, itemId, receive = true)
+        return ItemUseOutcome(ItemUseResult.FAILED)
+    }
+
+    /** What each party Pokémon holds, for TAKE: OK where it can go into the bag, NO_EFFECT where there's nothing, HOLDS_MAIL
+     * (the party menu's MAIL takes that, into the PC's mailbox), EGG. Whether the bag has room is TAKE's to find out. */
+    fun heldItems(g: GameCalls, cfg: Gen2Config): PartyTargets {
+        val p = party(g, cfg)
+        return PartyTargets(ItemUseResult.USED, (0 until p.count).map { slot ->
+            val held = u8(p.mons, slot * MON_SIZE + HELD_ITEM)
+            val verdict = when {
+                u8(p.species, slot) == EGG -> SlotVerdict.EGG
+                held == 0 -> SlotVerdict.NO_EFFECT
+                held in MAIL -> SlotVerdict.HOLDS_MAIL
+                else -> SlotVerdict.OK
+            }
+            PartyTarget(slot, gen2MonKey(p.mons, slot * MON_SIZE), held, verdict)
+        })
+    }
+
+    /** TAKE: the held item into the bag by ReceiveItem (TakePartyItem), then the record's item byte cleared; no room leaves it
+     * held (BAG_FULL), a byte that didn't take puts the bag back. [ItemUseOutcome.swapped] is the item. */
+    fun take(g: GameCalls, cfg: Gen2Config, target: PartyTarget): ItemUseOutcome {
+        val p = party(g, cfg)
+        val slot = target.slot
+        if (slot !in 0 until p.count || gen2MonKey(p.mons, slot * MON_SIZE) != target.personality) return ItemUseOutcome(ItemUseResult.PARTY_CHANGED)
+        val held = u8(p.mons, slot * MON_SIZE + HELD_ITEM)
+        if (held == 0 || u8(p.species, slot) == EGG) return ItemUseOutcome(ItemUseResult.NO_EFFECT)
+        if (held in MAIL) return ItemUseOutcome(ItemUseResult.FAILED)
+        if (!bagStep(g, cfg, held, receive = true)) return ItemUseOutcome(ItemUseResult.BAG_FULL, swapped = held)
+        val at = cfg.partyMons + slot * MON_SIZE + HELD_ITEM
+        g.write(at, byteArrayOf(0))
+        if (u8(g.read(at, 1), 0) == 0) return ItemUseOutcome(ItemUseResult.TAKEN, swapped = held)
+        bagStep(g, cfg, held, receive = false)
+        return ItemUseOutcome(ItemUseResult.FAILED)
     }
 
     /** USE of a Repel on the spot. */
@@ -352,7 +495,7 @@ class Gen2ItemCalls(
      */
     fun onTheSpot(g: GameCalls, itemId: Int): Pair<Int, Int>? {
         val fn = if (itemId == BICYCLE) bikeFunction else oldRodEffect + 4 * (RODS.indexOf(itemId).takeIf { it >= 0 } ?: return null)
-        if (!(0 until SETTLE_TRIES).any { g.gbCallAt(at, reanchorMap, 0, 0, 0) }) return null
+        if (!reanchor(g)) return null
         if (!(0 until REANCHOR_TRIES).any { g.gbCallAt(at, FARCALL, FIELD_BANK, 0, fn) }) return null
         g.write(fieldMoveSucceeded, byteArrayOf(0xFF.toByte()))
         g.write(usingItemWithSelect, byteArrayOf(if (itemId == BICYCLE) 1 else 0))
@@ -540,6 +683,9 @@ class Gen2ItemCalls(
         private const val FIELD_BANK = 0x03
         const val FULL_RESTORE = 0x0E
         const val REVIVE = 0x27
+        /** FLOWER_MAIL and SURF_MAIL ... MIRAGE_MAIL (data/items/mail_items.asm's MailItems). */
+        val MAIL = setOf(0x9E) + (0xB5..0xBD)
+        private const val RECEIVE_AFTER_TOSS = 0x13
         val REVIVES = setOf(REVIVE, 0x28)
         /** RestoreHPEffect's items (HealingHPAmounts, without ENERGYPOWDER / ENERGY ROOT and FULL RESTORE). */
         val HP_ITEMS = setOf(0x0F, 0x10, 0x11, 0x12, 0x2E, 0x2F, 0x30, 0x48, 0xAD, 0xAE, 0x72, 0x8B)

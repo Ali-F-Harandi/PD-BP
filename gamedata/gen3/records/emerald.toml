@@ -1363,3 +1363,97 @@ musicDefault = 0x08053FA4
 musSurf = 365
 waterOk = [0x10, 0x11, 0x12, 0x14, 0x15]
 surfCrcs = [0xA2F19420, 0xAC4D17B2, 0x8E87CFC0, 0x80944D00, 0xB152F5BA]
+
+# The TM screen (TmTeach.kt) and FLASH (Flash.kt) in Modern Emerald v3.6: its tag's build (Release3.6) is the map, the
+# release's RAM equal to the build's; functions found in the release by their bytes (ItemUseCB_TMHM by its first 16, CB2_InitPartyMenu
+# as the one InitPartyMenu's pool names, SetUpFieldMove_Flash and its two callbacks by FieldCallback_Flash's place and the
+# function's own pool). FLASH's badge is retail's (FLAG_BADGE02_GET), FLAG_SYS_USE_FLASH 0x888, gMapHeader.cave +0x15;
+# MON_DATA_MOVE1 / IS_EGG one later than retail's (FIELD_ITEMS_MODERN_EMERALD).
+[record.TM_MODERN_EMERALD]
+schema = 'gen3_tm'
+specialVarItemId = 0x0200C2F0
+itemUseCb = 0x03003788
+itemUseCbTmhm = 0x0816E880
+showPartyMenuForItemUse = 0x0816D92C
+partyMenu = 0x0201D7BC
+partyMenuSlotOff = 9
+initPartyMenu = 0x08166918
+mainCallback2 = 0x03001578
+setMainCallback2 = 0x080005A8
+returnToField = 0x08161C30
+cleanupOverworld = 0x08161374
+fadeScreen = 0x0811B06C
+lockControls = 0x081D9358
+unlockControls = 0x081D9364
+codeCrcs = [0x4D29227F, 0x08D14DBD, 0xE9CBB80A, 0x39434944, 0x3E50E636, 0xD12A94F2, 0x082D8068, 0x94F36DE4, 0x2B080C5A]
+
+[record.FLASH_MODERN_EMERALD]
+schema = 'gen3_flash'
+flagGet = 0x080EE244
+badgeFlag = 0x868 # FLAG_BADGE02_GET
+litFlag = 0x888 # FLAG_SYS_USE_FLASH
+setUpFieldMoveFlash = 0x081207AC
+menuFieldCallback = 0x03003778
+postMenuFieldCallback = 0x0201D7E0
+fieldCallbacks = [0x08120818, 0x080B9470] # FieldCallback_Flash, SetUpPuzzleEffectRegisteel
+partyMenuSlotId = 0x0201D7C5
+mapHeader = 0x0200C22C
+codeCrcs = [0xF7861D9E, 0x292B6EB2, 0xDF95532D, 0x9F8B8CDB]
+monMoveField = 14
+monEggField = 46
+
+# FREE FLIGHT for Modern Emerald v3.6 (resetes12's pokeemerald fork, a gcc `make modern` build): retail Emerald's flight
+# with its own addresses. RAM from a build of its tag (Release3.6; the release's RAM is the build's), functions found in
+# the release by their bytes (calls and literals masked) or beside their neighbours, the bird's template through the
+# game's own gFieldEffectObjectTemplatePointers (entry 26), map groups by their callers' pools. It keeps
+# pokeemerald-expansion's ObjectEvent (spriteId +0x23), loads object palettes on the fly (CreateFlyBirdSprite's
+# LoadObjectEventPalette: Brendan's tag, the bird's colours in both heroes' palettes) and has following Pokemon
+# (RemoveFollowingPokemon / UpdateFollowingPokemon). MUS_SURF is 337 in its song table. Flown headless on a new game.
+[record.FLIGHT_MODERN_EMERALD]
+schema = 'gen3_flight'
+base = 'FLIGHT_EMERALD'
+objectEvents = 0x0200682C
+playerAvatar = 0x02006A6C
+sprites = 0x0203D86C
+vmap = 0x030024F4
+connectionFlags = 0x0200C254
+saveBlock1Ptr = 0x030036F0
+saveBlock2Ptr = 0x030036F4
+main = 0x03001574
+cb2Overworld = 0x08161908
+lockByte = 0x03003B78
+paletteFade = 0x0201D398
+lockControls = 0x081D9358
+unlockControls = 0x081D9364
+createSprite = 0x080038D4
+destroySprite = 0x08003C9C
+startSpriteAnim = 0x08004F20
+birdTemplate = 0x08814E1C
+behaviorAt = 0x0811EB9C
+collisionAt = 0x0811EAA8
+elevationAt = 0x0811EA3C
+objectAt = 0x080EE808
+playSe = 0x081E8B64
+spriteOffset = 0x0203EDF8
+mapHeader = 0x0200C22C
+drawMetatileAt = 0x08104F80
+mapGroups = 0x08CDEC28
+mapGroupSizes = [57, 5, 6, 7, 8, 9, 10, 8, 8, 15, 9, 18, 11, 24, 14, 16, 17, 2, 2, 2, 3, 1, 1, 1, 126, 61, 94, 2, 1, 13, 1, 1, 3, 1]
+healLocations = 0x088981E8
+drawView = 0x08104D04
+riderTemplate = 0x080EF4D8
+riderGfx = 0x08110C74
+spriteDummy = 0x0800400D
+birdPalette = 0x080F1C88
+birdPaletteTag = 0x1100
+objSpriteId = 0x23
+followerRemove = 0x080F045C
+followerUpdate = 0x080F015C
+codeCrcs = [0x94F36DE4, 0x2B080C5A, 0x01285591, 0xED199C78, 0xC10D31AB, 0x5386DEDA, 0xD7BF0F8C, 0xA18755F9, 0x340A500A, 0xB18C40C2, 0xB064262A, 0x202CFFFB, 0x6D1B668A, 0x0DB7E95B, 0x0FD6C822, 0x0E21B16D, 0xD4576DF2]
+setAvatarTransition = 0x0810FCE4
+flagGet = 0x080EE244
+partyHasSurf = 0x08110CFC
+musicChangeTo = 0x08160E18
+musicDefault = 0x08160DF8
+musSurf = 337
+surfCrcs = [0x9B635AFC, 0xF7861D9E, 0x4F5DD672, 0xF5F5DD93, 0xD222688B]

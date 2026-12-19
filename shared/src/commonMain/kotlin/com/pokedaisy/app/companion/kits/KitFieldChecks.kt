@@ -27,6 +27,36 @@ object KitFieldChecks {
         fns.party?.let { party(it, "$where.party") }
         fns.pc?.let { pc(it, "$where.pc") }
         fns.fly?.let { fly(it, "$where.fly") }
+        fns.tm?.let { t ->
+            crcs(t.functions, t.codeCrcs, "$where.tm")
+            rom(t.functions, "$where.tm's functions")
+            for ((n, a) in listOf("specialVarItemId" to t.specialVarItemId, "itemUseCb" to t.itemUseCb, "partyMenu" to t.partyMenu, "mainCallback2" to t.mainCallback2))
+                inRange(a, EWRAM, "$where.tm.$n", IWRAM)
+            if (t.itemUseType != 0L) inRange(t.itemUseType, EWRAM, "$where.tm.itemUseType", IWRAM)
+            rom(listOf(t.bagReturn, t.overworld).filter { it != 0L }, "$where.tm")
+            if (t.partyMenuSlotOff !in 0..255) throw KitError("`$where.tm.partyMenuSlotOff` is 0 to 255")
+            if (t.firstTm !in 1..4095 || t.lastHm !in t.firstTm..t.firstTm + 255) throw KitError("`$where.tm`: firstTm to lastHm is at most 256 items")
+            if (fns.party == null) throw KitError("`$where.tm` needs [$where.party] (the party it teaches)")
+        }
+        fns.flash?.let { f ->
+            crcs(f.functions, f.codeCrcs, "$where.flash")
+            rom(f.functions, "$where.flash's functions")
+            for ((n, a) in listOf("menuFieldCallback" to f.menuFieldCallback, "postMenuFieldCallback" to f.postMenuFieldCallback, "partyMenuSlotId" to f.partyMenuSlotId, "mapHeader" to f.mapHeader))
+                inRange(a, EWRAM, "$where.flash.$n", IWRAM)
+            rom(listOf(f.badgeCheck, f.badgeFn).filter { it != 0L }, "$where.flash")
+            // A badge rule of the kit's would be a call nothing checks: the app finds it itself (flashBadgeRule).
+            if (f.badgeFn != 0L) throw KitError("`$where.flash.badgeFn` is the app's to find (give badgeCheck and its CRC)")
+            if (f.fieldCallbacks.isEmpty() || f.fieldCallbacks.size > 4) throw KitError("`$where.flash.fieldCallbacks` has 1 to 4 functions")
+            if (f.caveOff !in 0..255) throw KitError("`$where.flash.caveOff` is 0 to 255")
+            if (fns.party == null) throw KitError("`$where.flash` needs [$where.party] (who knows the move)")
+        }
+        fns.tradeEvo?.let { t ->
+            crcs(t.functions, t.codeCrcs, "$where.tradeEvo")
+            rom(t.functions, "$where.tradeEvo's functions")
+            inRange(t.afterEvolution, IWRAM, "$where.tradeEvo.afterEvolution", EWRAM)
+            // Asking "would it evolve?" puts the Pokémon's bytes back after (TradeEvolution.kt's MON_SIZE).
+            if (fns.party?.monStride != 100) throw KitError("`$where.tradeEvo` needs [$where.party] with 100-byte Pokémon")
+        }
         fns.flight?.let { f ->
             crcs(f.functions, f.codeCrcs, "$where.flight")
             rom(f.functions, "$where.flight's functions")
@@ -67,7 +97,7 @@ object KitFieldChecks {
 
     private fun crcs(functions: List<Long>, crcs: List<Long>, where: String) {
         if (functions.size != crcs.size) throw KitError(
-            "`$where.codeCrcs` has ${crcs.size} CRCs for ${functions.size} functions: one each, in order (kit_check.py --place prints them)")
+            "`$where.codeCrcs` has ${crcs.size} CRCs for ${functions.size} functions: one each, in order (kit_check.py --crcs prints them)")
         crcs.firstOrNull { it !in 0L..0xFFFFFFFFL }?.let { throw KitError("`$where.codeCrcs` holds a number that isn't a CRC32") }
     }
 

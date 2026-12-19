@@ -51,6 +51,7 @@ RESOLUTION ORIGINAL, one at a time, and say which one brings the picture back.
   own messages (mGBA's log callback, melonDS `Platform::Log`) land in the same file. The ~108 `Log.i("pokedaisy", ...)`
   calls move over; `BuildConfig.DEBUG` gates stay for the chatty ones, with a LOG DETAIL setting (NORMAL / DETAILED)
   that a player turns on when we ask (DETAILED = what debug builds log today).
+  **Built 2026-12-17 as DETAILED LOG** (ON / OFF, on by itself in a beta): `diag/Trail.kt`, CLAUDE.md's "Bug reports".
 - **What, always** (release builds too):
   - Session header: app version + build, device model / SoC / Android / RAM, GPU and GL / GLES version, every display
     with its size, density and refresh modes, the input devices, whether the 3D / GL caps checks passed (`GlCaps`).

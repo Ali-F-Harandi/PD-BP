@@ -158,4 +158,19 @@ class GameQuickActionsTest {
             assertFalse(shared.offered(QuickAction.BIKE)); assertFalse(shared.offered(QuickAction.ROD))
         } finally { activeGame = previous }
     }
+
+    /** HOME's shortcuts: the same actions, their lists and notices on HOME instead of over the game. */
+    @Test fun theSameActionsRunFromAnotherMenu() {
+        val home = QuickMenuState(single = true)
+        val said = mutableListOf<String>()
+        val there = actions.on(home) { said += it }
+        assertTrue(there.offered(QuickAction.PC)); assertFalse(there.offered(QuickAction.BIKE))
+        there.run(QuickAction.PC); assertEquals(1, openedPc)
+        there.run(QuickAction.WILD); assertEquals(0, prefs.wildEncounters)
+        assertEquals(1, said.size); assertTrue(notices.isEmpty())
+        there.run(QuickAction.FLY)
+        val targets = FlyTargets(FlyResult.OK, listOf(3), 0, 12)
+        destinations.single()(targets)
+        assertNull(menu.fly)
+    }
 }

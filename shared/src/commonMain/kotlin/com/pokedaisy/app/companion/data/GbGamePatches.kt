@@ -32,6 +32,14 @@ package com.pokedaisy.app.companion.data
  *   .next_mon`, the HP check) jumps to a trampoline 130 bytes before the battle bank's end that also skips a Pokémon at the
  *   cap, and the `ld d, MAX_LEVEL` before CalcExperience / CalcExpAtLevel (Gen 2's AnimateExpBar's too) takes the cap: one
  *   under it stops at the cap's EXP. Not in Japanese Green (no padding there).
+ * - ALWAYS CATCH ([Found.catchAll], 2026-12-14): the ball routine's Master Ball test (Gen 1's ItemUseBall, Gen 2's
+ *   PokeBallEffect: `cp MASTER_BALL; jp z`) made a `jp`, so every ball takes the sure catch's way. What the game refuses
+ *   comes first and stays: a trainer's Pokemon, a full box, Gen 1's ghosts. Played headless on Red, Yellow, Gold and
+ *   Crystal (a Lv 70 legend at full HP, one plain ball: missed / broke free without, caught with).
+ * - EASY FISHING ([Found.fish], 2026-12-14): the rods' bite rolls. Gen 1: the Good Rod's coin toss (ItemUseGoodRod's
+ *   `srl a; jr c`) and the Super Rod's (Red / Blue's ReadSuperRodData `ret c`, Yellow's `call Random; and 1`); the Old Rod
+ *   always bit. Gen 2: Fish's `cp [hl]; jr nc, .no_bite` against the fish group's bite chance. The game still decides
+ *   whether there's water and fish at all. Called headless: 16 of 16 bites with it, about half without.
  * - NO HMS NEEDED ([Found.hm], the other languages' carts: the English ones take [HmFreeGb]'s generated patch first): a
  *   field move with the badge alone. Gen 1's DisplayFieldMoveMonMenu calls GetMonFieldMoves through a trampoline that,
  *   after the Pokémon's own field moves, lists each HM whose badge is in (CUT Cascade, FLY Thunder, SURF Soul, STRENGTH
@@ -51,7 +59,11 @@ object GbGamePatches {
 
     class Found(val tms: List<ReusableTms.Site>, val text: InstantText.Patch?, val beep: InstantText.Patch?, val poison: InstantText.Patch? = null,
                 val exp: ExpShare.Found? = null, val run: InstantText.Patch? = null, val cap: LevelCap.Found? = null,
-                val hm: HmFree.Patch? = null)
+                val hm: HmFree.Patch? = null,
+                /** ALWAYS CATCH: the ball routine's Master Ball test made to pass for every ball ([catchPatch]). */
+                val catchAll: InstantText.Patch? = null,
+                /** EASY FISHING: the rods' bite rolls made bites ([fishPatch]). */
+                val fish: InstantText.Patch? = null)
 
     private const val ANY = -1
     private val TEXT = sig("fa????cb??c0fa????cb??c8")
@@ -176,7 +188,7 @@ object GbGamePatches {
         // NO HMS NEEDED only on the carts it was tried in: the hacks on this code (PureRed / PureBlue, Yellow Legacy, Crystal
         // Legacy, the Gen II Graphics builds) match its pieces too, but nobody has played them with it.
         val hm = if (sha1(rom).hex() in HM_CARTS) hmGen1(rom, ::one) ?: hmGen2(rom, ::one) else null
-        return Found(tms, text, beep, poisonPatch, exp, runPatch(rom, ::one), levelCap(rom), hm)
+        return Found(tms, text, beep, poisonPatch, exp, runPatch(rom, ::one), levelCap(rom), hm, catchPatch(rom, ::one), fishPatch(rom, ::one))
     }
 
     /** The carts [Found.hm] is built for: the German, French, Italian and Spanish Red, Blue, Yellow, Gold, Silver and Crystal
@@ -411,6 +423,52 @@ object GbGamePatches {
         }
     }
 
+    // ALWAYS CATCH. Gen 1's ItemUseBall.loop (pokered / pokeyellow): `call Random; ld b, a; ld hl, wCurItem; ld a, [hl];
+    // cp MASTER_BALL; jp z, .captured; cp POKE_BALL; jr z`. The ghost (Pokemon Tower's, the Marowak) and the old man's
+    // tutorial are decided before the loop, trainers' Pokemon and a full box before that.
+    private val CATCH1 = sig("cd????4721????7efe01ca????fe0428")
+    private const val CATCH1_JP = 10
+    // Gen 2's PokeBallEffect (pokegold / pokecrystal), after its trainer / full box checks: `ld a, [wBattleType];
+    // cp BATTLETYPE_TUTORIAL; jp z, .catch_without_fail; ld a, [wCurItem]; cp MASTER_BALL; jp z, .catch_without_fail;
+    // ld a, [wCurItem]; ld c, a; ld hl, BallMultiplierFunctionTable`.
+    private val CATCH2 = sig("fa????fe??ca????fa????fe01ca????fa????4f21")
+    private const val CATCH2_JP = 13
+    // EASY FISHING. Gen 1's ItemUseGoodRod.RandomLoop: `call Random; srl a; jr c, .SetBite` (carry = no bite); `and %11;
+    // cp 2; jr nc, .RandomLoop`.
+    private val ROD_GOOD1 = sig("cd????cb3f38??e603fe0230")
+    // Red / Blue's ReadSuperRodData: `ld e, 0; .RandomLoop: call Random; srl a; ret c` (50% no bite); `and %11; cp b; jr nc`.
+    private val ROD_SUPER_RED = sig("1e00cd????cb3fd8e603b830")
+    // Yellow's ItemUseSuperRod: `ld a, 1; ld [wRodResponse], a; call Random; and 1; jr nz, RodResponse; xor a;
+    // ld [wRodResponse], a` (half the casts no bite; the 1 left in a is RodResponse's bite).
+    private val ROD_SUPER_YELLOW = sig("3e01ea????cd????e60120??afea????")
+    // Gen 2's Fish.Fish: `call Random; cp [hl]; jr nc, .no_bite` (the fish group's bite chance), then the rod's table:
+    // `inc hl; ld e, b; ld d, 0; add hl, de; add hl, de; ld a, [hli]; ld h, [hl]; ld l, a`.
+    private val FISH2 = sig("cd????be30??2358160019192a666f")
+
+    /** ALWAYS CATCH: the Master Ball's `jp z` made a `jp`, so every ball takes the sure catch's way (its own shakes, text,
+     * Pokedex entry and nickname); null where the cart doesn't hold exactly one of the shapes. */
+    private fun catchPatch(rom: ByteArray, one: (IntArray) -> Int?): InstantText.Patch? {
+        val at = one(CATCH1)?.let { it + CATCH1_JP } ?: one(CATCH2)?.let { a ->
+            // Both jumps go to .catch_without_fail.
+            if (rom[a + 6] != rom[a + CATCH2_JP + 1] || rom[a + 7] != rom[a + CATCH2_JP + 2]) null else a + CATCH2_JP
+        } ?: return null
+        return InstantText.Patch(listOf(InstantText.Write(TAG + at, rom.copyOfRange(at, at + 3), byteArrayOf(0xC3.toByte()))))
+    }
+
+    /** EASY FISHING: every cast where the map has fish bites. Gen 1: the Good Rod's coin toss and the Super Rod's (the Old
+     * Rod always bites); Gen 2: Fish's bite chance (the map's fish group decides whether there's anything, as before). The
+     * games have no rounds of dots to cut. All of a cart's rolls or none. */
+    private fun fishPatch(rom: ByteArray, one: (IntArray) -> Int?): InstantText.Patch? {
+        fun nop(at: Int, n: Int) = InstantText.Write(TAG + at, rom.copyOfRange(at, at + n), ByteArray(n))
+        one(FISH2)?.let { return InstantText.Patch(listOf(nop(it + 4, 2))) }
+        val good = one(ROD_GOOD1) ?: return null
+        val sup = one(ROD_SUPER_RED)?.let { nop(it + 7, 1) }
+            // Yellow: its `call Random` made `ld a, 1; nop`, so `and 1` leaves 1 (a bite) for RodResponse.
+            ?: one(ROD_SUPER_YELLOW)?.let { at -> InstantText.Write(TAG + at + 5, rom.copyOfRange(at + 5, at + 8), byteArrayOf(0x3E, 0x01, 0x00)) }
+            ?: return null
+        return InstantText.Patch(listOf(nop(good + 5, 2), sup))
+    }
+
     /**
      * RUNNING SHOES ([Found.run]): the hook and its trampoline, or null. The trampoline sits at the end of the hook's bank,
      * in a run of the cart's padding (one byte, 00 or FF, to the bank's end) longer than itself: its write expects that
@@ -482,7 +540,7 @@ object GbGamePatches {
 
     /** A Game Boy cart file: its header's logo check (0x104) and size. */
     fun find(path: okio.Path): Found? = runCatching {
-        val bytes = okio.FileSystem.SYSTEM.read(path) { readByteArray() }
+        val bytes = path.readBytes()
         if (!isGameBoyRom(bytes)) null else find(bytes)
     }.getOrNull()
 

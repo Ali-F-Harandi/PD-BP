@@ -21,6 +21,9 @@ import kotlin.test.assertTrue
  * - DS options sync (`ndsCpuBoost`, `dsWildOff`, `dsExpShareMode` + `dsExpShareMask`)
  */
 class IosDsGameplayTest {
+    // These tests draw by hand through the view's delegate, so no display link may tick the game meanwhile.
+    init { gameDisplayLinks = false }
+
     @Test
     fun dsExpandWiresCameraEnableWindowDrawZoomLookAroundAndFallbackCleanly() {
         val gvc = GameViewController("/Documents/roms/HeartGold.nds", null)
@@ -411,6 +414,34 @@ class IosDsGameplayTest {
         freshOn.tick(read, write)
         assertContentEquals(originalTextBytes, ram.copyOfRange(textOff + 2, textOff + 6))
         assertContentEquals(originalTmsBytes, ram.copyOfRange(tmsOff + 2, tmsOff + 4))
+    }
+
+    @Test
+    fun syncDsOptionsPushesBattleZoomOncePerChange() {
+        val gvc = GameViewController("/Documents/roms/Black.nds", null)
+        try {
+            val zooms = mutableListOf<Int>()
+            gvc.setNdsActiveForTest(true)
+            gvc.ndsCpuBoostSink = {}
+            gvc.ndsWildOffSink = {}
+            gvc.ndsExpShareSink = { _, _ -> }
+            gvc.ndsHmFreeSink = {}
+            gvc.ndsHmOwnedSink = {}
+            gvc.ndsCodeReadSource = { _, len -> ByteArray(len) }
+            gvc.ndsCodeWriteSink = { _, _ -> true }
+            gvc.ndsBattleZoomSink = { zooms += it }
+
+            // The first frame sends the game's own view (a game before may have left a zoom on), then only changes.
+            gvc.syncDsOptionsOnEmuThread()
+            gvc.syncDsOptionsOnEmuThread()
+            assertEquals(listOf(100), zooms)
+            gvc.ndsBattleZoom = 150
+            gvc.syncDsOptionsOnEmuThread()
+            gvc.syncDsOptionsOnEmuThread()
+            assertEquals(listOf(100, 150), zooms)
+        } finally {
+            gvc.close()
+        }
     }
 
     @Test

@@ -220,6 +220,180 @@ index b5eb9b829..510efceb5 100644
  
      constexpr std::array memory_areas = {
          std::make_pair(VRAM_PADDR, VRAM_SIZE),
+diff --git a/src/video_core/gpu.cpp b/src/video_core/gpu.cpp
+index 40f29fea0..a530375d5 100644
+--- a/src/video_core/gpu.cpp
++++ b/src/video_core/gpu.cpp
+@@ -11,6 +11,7 @@
+ #include "core/hle/service/plgldr/plgldr.h"
+ #include "core/loader/loader.h"
+ #include "video_core/debug_utils/debug_utils.h"
++#include "video_core/pk_wide.h"
+ #include "video_core/gpu.h"
+ #include "video_core/gpu_debugger.h"
+ #include "video_core/gpu_impl.h"
+@@ -493,6 +494,9 @@ void GPU::VBlankCallback(std::uintptr_t user_data, s64 cycles_late) {
+     // Present renderered frame.
+     impl->renderer->SwapBuffers();
+ 
++    // PokeDaisy: BATTLE ZOOM eases a step a frame (video_core/pk_wide.h).
++    PkWide::Tick();
++
+     // Reschedule recurrent event
+     impl->timing.ScheduleEvent(FRAME_TICKS - cycles_late, impl->vblank_event);
+ }
+diff --git a/src/video_core/pk_wide.h b/src/video_core/pk_wide.h
+new file mode 100644
+index 000000000..8db9749c0
+--- /dev/null
++++ b/src/video_core/pk_wide.h
+@@ -0,0 +1,119 @@
++// PokeDaisy: EXPAND and BATTLE ZOOM for 3DS games (docs/plans/3ds-expand-battle-zoom.md).
++//
++// The top screen's draws are moved in clip space just before the host clips them, by the draw's kind:
++//  - a 3D draw (clip w not 1: a perspective projection) along the screen's width by 1 / (widen * zoom) and along its height
++//    by 1 / zoom, so what lay past the screen's sides comes in and, with a zoom, the scene stands further back;
++//  - a 2D draw (clip w 1: an orthographic projection, the game's boxes and text) along the width by 1 / widen only, so it
++//    keeps its size and place in the middle; one of its corners on the screen's very edge stays there (fades, backdrops
++//    that fill the screen fill the wide one).
++// The app then shows the top screen `widen` times wider than 5:3. The top screen's colour buffer is upright on the 3DS
++// (240 wide, 400 tall), so the screen's width is clip y. Nothing else is touched: the bottom screen and any other
++// target (shadow maps, the game's own captures) draw as before.
++#pragma once
++
++#include <algorithm>
++#include <atomic>
++#include <cmath>
++#include <cstdio>
++#include <mutex>
++#include <set>
++#include <utility>
++
++#include "common/common_types.h"
++#include "video_core/pica_types.h"
++
++namespace VideoCore::PkWide {
++
++struct Scales {
++    float persp_x = 1.f; // a 3D draw's clip x (the screen's height)
++    float persp_y = 1.f; // a 3D draw's clip y (the screen's width)
++    float ortho_y = 1.f; // a 2D draw's clip y
++    float keep_edges = 0.f; // 1: a 2D corner on the screen's edge stays there
++
++    bool Identity() const {
++        return persp_x == 1.f && persp_y == 1.f && ortho_y == 1.f;
++    }
++};
++
++namespace Detail {
++inline std::atomic<float> widen{1.f};       // the app's: the top screen shown this many times wider than 5:3
++inline std::atomic<float> zoom_target{1.f}; // the app's: how far back battles stand (1 = the game's own)
++inline std::atomic<float> zoom_shown{1.f};  // eased toward zoom_target each frame (Tick)
++} // namespace Detail
++
++/// Set from the host (any thread): the top screen's widening (1 = off) and the zoom wanted now (1 = the game's).
++inline void Set(float widen, float zoom) {
++    Detail::widen.store(std::clamp(widen, 1.f, 2.5f), std::memory_order_relaxed);
++    Detail::zoom_target.store(std::clamp(zoom, 1.f, 2.f), std::memory_order_relaxed);
++}
++
++/// Once a frame (the GPU's VBlank): the zoom eases toward the wanted one over about a quarter of a second.
++inline void Tick() {
++    const float want = Detail::zoom_target.load(std::memory_order_relaxed);
++    float shown = Detail::zoom_shown.load(std::memory_order_relaxed);
++    constexpr float step = 0.035f;
++    shown = std::fabs(want - shown) <= step ? want : shown + (want > shown ? step : -step);
++    Detail::zoom_shown.store(shown, std::memory_order_relaxed);
++}
++
++/// The zoom as it is now (what the next draws use).
++inline float Zoom() {
++    return Detail::zoom_shown.load(std::memory_order_relaxed);
++}
++
++/// The viewport's half size as the PICA keeps it (float24 bits) to whole pixels across.
++inline u32 ViewportPixels(u32 half_f24) {
++    const float half = Pica::f24::FromRaw(half_f24).ToFloat32();
++    return half > 0.f ? static_cast<u32>(half * 2.f + 0.5f) : 0;
++}
++
++/// A draw onto the top screen: a viewport of 240 x 400, or a whole multiple of it (the games draw into a larger
++/// buffer, Pokemon X into 256 x 512, so the buffer's size doesn't tell).
++inline bool IsTopScreen(u32 width, u32 height) {
++    return width != 0 && height != 0 && width * 400 == height * 240;
++}
++
++/// Headless runs (native-capture/n3ds_dump's `pktargets`): each viewport size drawn through, printed once.
++inline std::atomic<bool> log_targets{false};
++
++inline void NoteTarget(u32 width, u32 height) {
++    static std::mutex m;
++    static std::set<std::pair<u32, u32>> seen;
++    std::scoped_lock lock{m};
++    if (seen.emplace(width, height).second) {
++        std::fprintf(stderr, "pkwide: viewport %ux%u%s\n", width, height,
++                     IsTopScreen(width, height) ? " (top screen)" : "");
++    }
++}
++
++/// The scales for a draw through a viewport of these half sizes (the PICA's float24 registers).
++inline Scales For(u32 half_x_f24, u32 half_y_f24) {
++    const u32 width = ViewportPixels(half_x_f24);
++    const u32 height = ViewportPixels(half_y_f24);
++    if (log_targets.load(std::memory_order_relaxed)) {
++        NoteTarget(width, height);
++    }
++    Scales s;
++    if (!IsTopScreen(width, height)) {
++        return s;
++    }
++    const float widen = Detail::widen.load(std::memory_order_relaxed);
++    const float zoom = Zoom();
++    s.persp_x = 1.f / zoom;
++    s.persp_y = 1.f / (widen * zoom);
++    s.ortho_y = 1.f / widen;
++    s.keep_edges = widen > 1.f ? 1.f : 0.f;
++    return s;
++}
++
++/// The same move on the CPU (the software renderer): clip-space x, y and w of one vertex.
++inline void Apply(const Scales& s, float& x, float& y, float w) {
++    if (std::fabs(w - 1.f) > 0.0001f) {
++        x *= s.persp_x;
++        y *= s.persp_y;
++    } else if (s.keep_edges == 0.f || std::fabs(y) < 0.999f * std::fabs(w)) {
++        y *= s.ortho_y;
++    }
++}
++
++} // namespace VideoCore::PkWide
+diff --git a/src/video_core/rasterizer_accelerated.cpp b/src/video_core/rasterizer_accelerated.cpp
+index d094b6719..35b37e337 100644
+--- a/src/video_core/rasterizer_accelerated.cpp
++++ b/src/video_core/rasterizer_accelerated.cpp
+@@ -7,6 +7,7 @@
+ #include "core/memory.h"
+ #include "video_core/pica/pica_core.h"
+ #include "video_core/rasterizer_accelerated.h"
++#include "video_core/pk_wide.h"
+ 
+ namespace VideoCore {
+ 
+@@ -150,6 +151,14 @@ void RasterizerAccelerated::SyncDrawUniforms() {
+     const bool prev_flipped = std::exchange(vs_data.flip_viewport, is_flipped);
+     vs_data_dirty = is_flipped != prev_flipped;
+ 
++    // PokeDaisy: EXPAND and BATTLE ZOOM's scales for this colour buffer (video_core/pk_wide.h).
++    const auto pk = PkWide::For(regs.rasterizer.viewport_size_x, regs.rasterizer.viewport_size_y);
++    const Common::Vec4f pk_wide{pk.persp_x, pk.persp_y, pk.ortho_y, pk.keep_edges};
++    if (pk_wide != vs_data.pk_wide) {
++        vs_data.pk_wide = pk_wide;
++        vs_data_dirty = true;
++    }
++
+     // Sync clip plane uniforms
+     if (dirty.CheckClipping()) {
+         const auto raw_clip_coef = regs.rasterizer.GetClipCoef();
 diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
 index d90c63821..2f4ee3f7d 100644
 --- a/src/video_core/rasterizer_cache/rasterizer_cache.h
@@ -283,10 +457,38 @@ index e5bab2260..e695ef2fb 100644
  
  } // namespace VideoCore
 diff --git a/src/video_core/renderer_software/sw_rasterizer.cpp b/src/video_core/renderer_software/sw_rasterizer.cpp
-index a64c9513e..36989f3c6 100644
+index a64c9513e..7d69870c9 100644
 --- a/src/video_core/renderer_software/sw_rasterizer.cpp
 +++ b/src/video_core/renderer_software/sw_rasterizer.cpp
-@@ -561,6 +561,16 @@ std::array<Common::Vec4<u8>, 4> RasterizerSoftware::TextureColor(
+@@ -14,6 +14,7 @@
+ #include "video_core/renderer_software/sw_lighting.h"
+ #include "video_core/renderer_software/sw_proctex.h"
+ #include "video_core/renderer_software/sw_rasterizer.h"
++#include "video_core/pk_wide.h"
+ #include "video_core/renderer_software/sw_texturing.h"
+ #include "video_core/texture/texture_decode.h"
+ 
+@@ -118,6 +119,19 @@ void RasterizerSoftware::AddTriangle(const Pica::OutputVertex& v0, const Pica::O
+     boost::container::static_vector<Vertex, MAX_VERTICES> buffer_a = {v0, v1, v2};
+     boost::container::static_vector<Vertex, MAX_VERTICES> buffer_b;
+ 
++    // PokeDaisy: EXPAND and BATTLE ZOOM (video_core/pk_wide.h), as the hardware path's vertex shader does.
++    const auto pk = VideoCore::PkWide::For(regs.rasterizer.viewport_size_x,
++                                           regs.rasterizer.viewport_size_y);
++    if (!pk.Identity()) {
++        for (auto& v : buffer_a) {
++            float x = v.pos.x.ToFloat32();
++            float y = v.pos.y.ToFloat32();
++            VideoCore::PkWide::Apply(pk, x, y, v.pos.w.ToFloat32());
++            v.pos.x = f24::FromFloat32(x);
++            v.pos.y = f24::FromFloat32(y);
++        }
++    }
++
+     FlipQuaternionIfOpposite(buffer_a[1].quat, buffer_a[0].quat);
+     FlipQuaternionIfOpposite(buffer_a[2].quat, buffer_a[0].quat);
+ 
+@@ -561,6 +575,16 @@ std::array<Common::Vec4<u8>, 4> RasterizerSoftware::TextureColor(
              const u8* texture_data = memory.GetPhysicalPointer(texture_address);
              const auto info = TextureInfo::FromPicaRegister(texture.config, texture.format);
  
@@ -612,10 +814,127 @@ index 0e5ec6d97..5c12f87ae 100644
          free_queue.push_back(fence);
          free_cv.notify_all();
 diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
-index 53ffcc4f5..5ce3dce8b 100644
+index 53ffcc4f5..3374f9699 100644
 --- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
 +++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
-@@ -374,6 +374,10 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
+@@ -6,6 +6,7 @@
+ 
+ #include "common/common_paths.h"
+ #include "common/file_util.h"
++#include "common/hash.h"
+ #include "common/logging/log.h"
+ #include "common/microprofile.h"
+ #include "common/scope_exit.h"
+@@ -187,6 +188,24 @@ void PipelineCache::SwitchCache(u64 title_id, const std::atomic_bool& stop_loadi
+     SwitchDiskCache(title_id, stop_loading, callback);
+ }
+ 
++namespace {
++
++// PokeDaisy: what ends a file of the driver's cache, so one cut short (the app ended while it was written) never
++// reaches the driver: Mali's reads past its end and takes the app down, at every start from then on.
++struct DriverCacheEnd {
++    std::array<char, 8> magic;
++    u64 size;
++    u64 hash;
++};
++constexpr std::array<char, 8> DRIVER_CACHE_END{'P', 'K', 'D', 'R', 'V', 'C', 'H', '1'};
++
++// Beside the file while the driver takes it in: still there at the next start, it never finished.
++std::string DriverCacheMark(const std::string& path) {
++    return path + ".loading";
++}
++
++} // namespace
++
+ void PipelineCache::LoadDriverPipelineDiskCache(
+     const std::atomic_bool& stop_loading, const VideoCore::DiskResourceLoadCallback& callback) {
+     vk::PipelineCacheCreateInfo cache_info{};
+@@ -232,6 +251,12 @@ void PipelineCache::LoadDriverPipelineDiskCache(
+     const auto cache_file_path =
+         fmt::format("{}{:016X}-{:X}{:X}.bin", cache_dir, program_id, vendor_id, device_id);
+ 
++    if (FileUtil::Exists(DriverCacheMark(cache_file_path))) {
++        LOG_WARNING(Render_Vulkan, "The driver didn't get through its pipeline cache, removing");
++        FileUtil::Delete(cache_file_path);
++        FileUtil::Delete(DriverCacheMark(cache_file_path));
++    }
++
+     std::vector<u8> cache_data;
+     FileUtil::IOFile cache_file{cache_file_path, "rb"};
+ 
+@@ -250,7 +275,17 @@ void PipelineCache::LoadDriverPipelineDiskCache(
+         return;
+     }
+ 
+-    if (!IsCacheValid(cache_data)) {
++    // The end read and taken off; a file without one (an older version's, or cut short) isn't used.
++    DriverCacheEnd end{};
++    bool whole = cache_data.size() > sizeof(end);
++    if (whole) {
++        std::memcpy(&end, cache_data.data() + cache_data.size() - sizeof(end), sizeof(end));
++        cache_data.resize(cache_data.size() - sizeof(end));
++        whole = end.magic == DRIVER_CACHE_END && end.size == cache_data.size() &&
++                end.hash == Common::ComputeHash64(cache_data.data(), cache_data.size());
++    }
++
++    if (!whole || !IsCacheValid(cache_data)) {
+         LOG_WARNING(Render_Vulkan, "Pipeline cache invalid, removing");
+         cache_file.Close();
+         FileUtil::Delete(cache_file_path);
+@@ -261,9 +296,11 @@ void PipelineCache::LoadDriverPipelineDiskCache(
+     LOG_INFO(Render_Vulkan, "Loading pipeline cache for title_id={:016X} with size {} KB",
+              program_id, cache_file_size / 1024);
+ 
+-    cache_info.initialDataSize = cache_file_size;
++    cache_info.initialDataSize = cache_data.size();
+     cache_info.pInitialData = cache_data.data();
++    FileUtil::CreateEmptyFile(DriverCacheMark(cache_file_path));
+     load_cache(true);
++    FileUtil::Delete(DriverCacheMark(cache_file_path));
+ }
+ 
+ void PipelineCache::SaveDriverPipelineDiskCache() {
+@@ -281,18 +318,29 @@ void PipelineCache::SaveDriverPipelineDiskCache() {
+     const auto cache_file_path =
+         fmt::format("{}{:016X}-{:X}{:X}.bin", cache_dir, program_id, vendor_id, device_id);
+ 
+-    FileUtil::IOFile cache_file{cache_file_path, "wb"};
+-    if (!cache_file.IsOpen()) {
+-        LOG_ERROR(Render_Vulkan, "Unable to open pipeline cache for writing");
+-        return;
+-    }
+-
+     const vk::Device device = instance.GetDevice();
+     const auto cache_data = device.getPipelineCacheData(*driver_pipeline_cache);
+-    if (cache_file.WriteBytes(cache_data.data(), cache_data.size()) != cache_data.size()) {
+-        LOG_ERROR(Render_Vulkan, "Error during pipeline cache write");
+-        return;
++    const DriverCacheEnd end{DRIVER_CACHE_END, cache_data.size(),
++                             Common::ComputeHash64(cache_data.data(), cache_data.size())};
++
++    // Written beside the file and put in its place once whole.
++    const auto new_file_path = cache_file_path + ".new";
++    {
++        FileUtil::IOFile cache_file{new_file_path, "wb"};
++        if (!cache_file.IsOpen()) {
++            LOG_ERROR(Render_Vulkan, "Unable to open pipeline cache for writing");
++            return;
++        }
++        if (cache_file.WriteBytes(cache_data.data(), cache_data.size()) != cache_data.size() ||
++            cache_file.WriteBytes(&end, sizeof(end)) != sizeof(end) || !cache_file.Flush()) {
++            LOG_ERROR(Render_Vulkan, "Error during pipeline cache write");
++            cache_file.Close();
++            FileUtil::Delete(new_file_path);
++            return;
++        }
+     }
++    FileUtil::Delete(cache_file_path);
++    FileUtil::Rename(new_file_path, cache_file_path);
+ }
+ 
+ void PipelineCache::LoadDiskCache(const std::atomic_bool& stop_loading,
+@@ -374,6 +422,10 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
      if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built)) {
          return false;
      }
@@ -626,7 +945,7 @@ index 53ffcc4f5..5ce3dce8b 100644
  
      const bool is_dirty = scheduler.IsStateDirty(StateFlags::Pipeline);
      const bool pipeline_dirty = (current_pipeline != pipeline) || is_dirty;
-@@ -482,7 +486,10 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
+@@ -482,7 +534,10 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
              if (!pipeline->IsDone()) {
                  pipeline->WaitDone();
              }
@@ -639,7 +958,7 @@ index 53ffcc4f5..5ce3dce8b 100644
  
          cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *pipeline_layout, 0,
 diff --git a/src/video_core/renderer_vulkan/vk_present_window.cpp b/src/video_core/renderer_vulkan/vk_present_window.cpp
-index 91ceba7d6..42b21f6c9 100644
+index 91ceba7d6..59dc6b91e 100644
 --- a/src/video_core/renderer_vulkan/vk_present_window.cpp
 +++ b/src/video_core/renderer_vulkan/vk_present_window.cpp
 @@ -6,6 +6,7 @@
@@ -650,7 +969,33 @@ index 91ceba7d6..42b21f6c9 100644
  #include "video_core/renderer_vulkan/vk_instance.h"
  #include "video_core/renderer_vulkan/vk_platform.h"
  #include "video_core/renderer_vulkan/vk_present_window.h"
-@@ -259,7 +260,15 @@ Frame* PresentWindow::GetRenderFrame() {
+@@ -154,6 +155,25 @@ PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& i
+ 
+ PresentWindow::~PresentWindow() {
+     scheduler.Finish();
++    // The present thread ends before what it draws with goes (it was joined only after, with the members): a game's end
++    // or its soft reset could meet it in the middle of a frame, or waiting for a surface that never comes.
++    if (present_thread.joinable()) {
++        {
++            std::scoped_lock lock{recreate_surface_mutex};
++            closing = true;
++        }
++        recreate_surface_cv.notify_all();
++        present_thread.request_stop();
++        present_thread.join();
++        if (!DeviceLost()) {
++            std::scoped_lock submit_lock{scheduler.submit_mutex};
++            try {
++                graphics_queue.waitIdle();
++            } catch (const vk::SystemError&) {
++                SetDeviceLost("present window end");
++            }
++        }
++    }
+     const vk::Device device = instance.GetDevice();
+     // If the window is destroyed before the next_surface is
+     // consumed, make sure to destroy it here to prevent a
+@@ -259,7 +279,15 @@ Frame* PresentWindow::GetRenderFrame() {
      vk::Result result{};
  
      const auto wait = [&]() {
@@ -667,7 +1012,7 @@ index 91ceba7d6..42b21f6c9 100644
          return result;
      };
  
-@@ -278,7 +287,9 @@ Frame* PresentWindow::GetRenderFrame() {
+@@ -278,7 +306,9 @@ Frame* PresentWindow::GetRenderFrame() {
          }
      }
  
@@ -678,7 +1023,23 @@ index 91ceba7d6..42b21f6c9 100644
      return frame;
  }
  
-@@ -371,6 +382,9 @@ void PresentWindow::NotifySurfaceChanged() {
+@@ -335,7 +365,14 @@ void PresentWindow::PresentThread(std::stop_token token) {
+         // lock in WaitPresent is guaranteed to occur after here.
+         std::exchange(lock, std::unique_lock{swapchain_mutex});
+ 
+-        CopyToSwapchain(frame);
++        // What it throws besides a lost device (no memory for a new swapchain, a window already in
++        // use) has nobody to catch it on this thread: the whole app closed (42 crashes, 9 players).
++        try {
++            CopyToSwapchain(frame);
++        } catch (const std::exception& err) {
++            LOG_CRITICAL(Render_Vulkan, "Presenting a frame failed: {}", err.what());
++            SetDeviceLost("present thread");
++        }
+ 
+         // Free the frame for reuse
+         std::scoped_lock fl{free_mutex};
+@@ -371,17 +408,36 @@ void PresentWindow::NotifySurfaceChanged() {
  }
  
  void PresentWindow::CopyToSwapchain(Frame* frame) {
@@ -688,7 +1049,22 @@ index 91ceba7d6..42b21f6c9 100644
      const auto recreate_swapchain = [&] {
  #ifdef ANDROID
          {
-@@ -380,8 +394,12 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
+             std::unique_lock lock{recreate_surface_mutex};
+-            recreate_surface_cv.wait(lock, [this]() { return surface != next_surface; });
++            // A surface of the app's that went away is followed by a new one. One that stayed (a soft reset makes a new
++            // swapchain on the same view) never is, and waiting for it left a black screen for good: made again on the
++            // surface there is, after a moment.
++            while (!closing && surface == next_surface) {
++                if (recreate_surface_cv.wait_for(lock, std::chrono::milliseconds(250)) ==
++                        std::cv_status::timeout &&
++                    emu_window.GetWindowInfo().render_surface == last_render_surface) {
++                    break;
++                }
++            }
++            if (closing) {
++                return;
++            }
+             surface = next_surface;
          }
  #endif
          std::scoped_lock submit_lock{scheduler.submit_mutex};
@@ -703,11 +1079,11 @@ index 91ceba7d6..42b21f6c9 100644
      };
  
  #ifndef ANDROID
-@@ -396,8 +414,14 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
+@@ -396,8 +452,14 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
  #endif
  
      while (!swapchain.AcquireNextImage()) {
-+        if (DeviceLost()) {
++        if (DeviceLost() || closing) {
 +            return;
 +        }
          recreate_swapchain();
@@ -718,7 +1094,7 @@ index 91ceba7d6..42b21f6c9 100644
  
      const vk::Image swapchain_image = swapchain.Image();
  
-@@ -506,7 +530,8 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
+@@ -506,7 +568,8 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
          graphics_queue.submit(submit_info, frame->present_done);
      } catch (vk::DeviceLostError& err) {
          LOG_CRITICAL(Render_Vulkan, "Device lost during present submit: {}", err.what());
@@ -728,11 +1104,90 @@ index 91ceba7d6..42b21f6c9 100644
      }
  
      swapchain.Present();
+diff --git a/src/video_core/renderer_vulkan/vk_present_window.h b/src/video_core/renderer_vulkan/vk_present_window.h
+index 3773d377b..7d5d3b487 100644
+--- a/src/video_core/renderer_vulkan/vk_present_window.h
++++ b/src/video_core/renderer_vulkan/vk_present_window.h
+@@ -95,6 +95,7 @@ private:
+     std::mutex recreate_surface_mutex;
+     std::mutex queue_mutex;
+     std::mutex free_mutex;
++    std::atomic_bool closing{}; ///< The window is ending: the present thread waits for no surface
+     std::jthread present_thread;
+     bool vsync_enabled{};
+     bool blit_supported;
 diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
-index 96fe552d4..67c82b2ad 100644
+index 96fe552d4..3d2c0f667 100644
 --- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
 +++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
-@@ -605,9 +605,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+@@ -12,6 +12,7 @@
+ #include "core/loader/loader.h"
+ #include "core/memory.h"
+ #include "video_core/pica/pica_core.h"
++#include "video_core/pk_wide.h"
+ #include "video_core/renderer_vulkan/renderer_vulkan.h"
+ #include "video_core/renderer_vulkan/vk_instance.h"
+ #include "video_core/renderer_vulkan/vk_rasterizer.h"
+@@ -142,6 +143,40 @@ RasterizerVulkan::~RasterizerVulkan() = default;
+ void RasterizerVulkan::TickFrame() {
+     scheduler.WaitWorker();
+     res_cache.TickFrame();
++    ++frame_count;
++    if (target_use.size() > 1024) {
++        std::erase_if(target_use,
++                      [this](const auto& use) { return frame_count - use.second.last > 600; });
++    }
++}
++
++void RasterizerVulkan::NoteTargetUse() {
++    const PAddr addr = regs.framebuffer.framebuffer.GetColorBufferPhysicalAddress();
++    if (addr == target_use_addr && target_use_frame == frame_count) {
++        return;
++    }
++    target_use_addr = addr;
++    target_use_frame = frame_count;
++    TargetUse& use = target_use[addr];
++    // (A game at 20 frames a second draws every third)
++    if (use.last == 0 || frame_count - use.last > 4) {
++        use.since = frame_count;
++    }
++    use.last = frame_count;
++    target_redrawn = frame_count - use.since >= 30;
++}
++
++bool RasterizerVulkan::DrawsPictureOnce() const {
++    if (target_redrawn) {
++        return false;
++    }
++    // The screens, at any scale and either way round, come again with the next frame. A new scene's
++    // first frame is full of draws onto them whose pipelines are new: waiting for those would stall.
++    const u32 width = VideoCore::PkWide::ViewportPixels(regs.rasterizer.viewport_size_x);
++    const u32 height = VideoCore::PkWide::ViewportPixels(regs.rasterizer.viewport_size_y);
++    const u32 narrow = std::min(width, height);
++    const u32 wide = std::max(width, height);
++    return narrow * 400 != wide * 240 && narrow * 320 != wide * 240;
+ }
+ 
+ void RasterizerVulkan::LoadDefaultDiskResources(
+@@ -467,7 +502,8 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
+         SetupIndexArray();
+     }
+ 
+-    const bool wait_built = !async_shaders || regs.pipeline.num_vertices <= 6;
++    const bool wait_built =
++        !async_shaders || regs.pipeline.num_vertices <= 6 || DrawsPictureOnce();
+     if (!pipeline_cache.BindPipeline(pipeline_info, wait_built)) {
+         return true;
+     }
+@@ -541,6 +577,7 @@ void RasterizerVulkan::DrawTriangles() {
+ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+     MICROPROFILE_SCOPE(Vulkan_Drawing);
+     SyncDrawState();
++    NoteTargetUse();
+ 
+     const bool shadow_rendering = regs.framebuffer.IsShadowRendering();
+     const bool has_stencil = regs.framebuffer.HasStencil();
+@@ -605,9 +642,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
      bool succeeded = true;
      if (accelerate) {
          succeeded = AccelerateDrawBatchInternal(is_indexed);
@@ -744,7 +1199,7 @@ index 96fe552d4..67c82b2ad 100644
          const u32 vertex_count = static_cast<u32>(vertex_batch.size());
          const u32 vertex_size = vertex_count * sizeof(HardwareVertex);
          const auto [buffer, offset, _] = stream_buffer.Map(vertex_size, sizeof(HardwareVertex));
-@@ -643,14 +642,16 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer) {
+@@ -643,14 +679,16 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer) {
              case TextureType::TextureCube:
              case TextureType::ShadowCube: {
                  Surface& null_surface = res_cache.GetSurface(VideoCore::NULL_SURFACE_CUBE_ID);
@@ -763,8 +1218,56 @@ index 96fe552d4..67c82b2ad 100644
                  update_queue.AddImageSampler(texture_set, texture_index, 0,
                                               null_surface.ImageView(), null_sampler.Handle());
                  break;
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.h b/src/video_core/renderer_vulkan/vk_rasterizer.h
+index 0fe71d866..a03516c33 100644
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.h
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.h
+@@ -4,6 +4,8 @@
+ 
+ #pragma once
+ 
++#include <unordered_map>
++
+ #include "video_core/rasterizer_accelerated.h"
+ #include "video_core/renderer_vulkan/vk_descriptor_update_queue.h"
+ #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
+@@ -95,6 +97,15 @@ private:
+     /// Internal implementation for AccelerateDrawBatch
+     bool AccelerateDrawBatchInternal(bool is_indexed);
+ 
++    /// PokeDaisy: notes the frame the draw's colour buffer is drawn to in (DrawsPictureOnce)
++    void NoteTargetUse();
++
++    /// PokeDaisy: whether the draw makes a picture the game keeps, not the screen it draws anew each
++    /// frame. Left out while its pipeline is built, nothing would bring it back: Pokemon Omega Ruby /
++    /// Alpha Sapphire write a battle's names once into a 512x128 picture, and a name left out stayed
++    /// away for the whole battle; Sun / Moon draw the CONTINUE screen's portrait within two frames.
++    bool DrawsPictureOnce() const;
++
+     /// Setup index array for AccelerateDrawBatch
+     void SetupIndexArray();
+ 
+@@ -141,6 +152,18 @@ private:
+     u32 uniform_size_aligned_vs;
+     u32 uniform_size_aligned_fs;
+     bool async_shaders{false};
++
++    /// PokeDaisy: per colour buffer, the last frame it was drawn to in, and since when it has been
++    /// drawn to without a pause
++    struct TargetUse {
++        u64 last{};
++        u64 since{};
++    };
++    std::unordered_map<PAddr, TargetUse> target_use;
++    u64 frame_count{1};
++    u64 target_use_frame{};
++    PAddr target_use_addr{};
++    bool target_redrawn{};
+ };
+ 
+ } // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
-index 14b9a5783..762dc6e54 100644
+index 14b9a5783..794324d17 100644
 --- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
 +++ b/src/video_core/renderer_vulkan/vk_swapchain.cpp
 @@ -7,6 +7,7 @@
@@ -775,7 +1278,31 @@ index 14b9a5783..762dc6e54 100644
  #include "video_core/renderer_vulkan/vk_instance.h"
  #include "video_core/renderer_vulkan/vk_swapchain.h"
  
-@@ -109,6 +110,9 @@ bool Swapchain::AcquireNextImage() {
+@@ -88,6 +89,7 @@ void Swapchain::Create(u32 width_, u32 height_, vk::SurfaceKHR surface_, bool lo
+ 
+     SetupImages();
+     RefreshSemaphores();
++    fresh = true;
+ }
+ 
+ bool Swapchain::AcquireNextImage() {
+@@ -103,16 +105,29 @@ bool Swapchain::AcquireNextImage() {
+ 
+     switch (result) {
+     case vk::Result::eSuccess:
++        fresh = false;
+         break;
+     case vk::Result::eSuboptimalKHR:
++#ifdef ANDROID
++        // The image is there and can be shown. A swapchain just made that already says this says it every time it's
++        // made again: shown as it is rather than never.
++        if (fresh) {
++            break;
++        }
++#endif
++        needs_recreation = true;
++        break;
+     case vk::Result::eErrorSurfaceLostKHR:
      case vk::Result::eErrorOutOfDateKHR:
          needs_recreation = true;
          break;
@@ -784,8 +1311,14 @@ index 14b9a5783..762dc6e54 100644
 +        return false;
      default:
          LOG_CRITICAL(Render_Vulkan, "Swapchain acquire returned unknown result {}", result);
-         UNREACHABLE();
-@@ -136,6 +140,10 @@ void Swapchain::Present() {
+-        UNREACHABLE();
+-        break;
++        SetDeviceLost("swapchain acquire");
++        return false;
+     }
+ 
+     return !needs_recreation;
+@@ -136,9 +151,14 @@ void Swapchain::Present() {
      } catch (vk::SurfaceLostKHRError&) {
          needs_recreation = true;
          return;
@@ -795,4 +1328,105 @@ index 14b9a5783..762dc6e54 100644
 +        return;
      } catch (const vk::SystemError& err) {
          LOG_CRITICAL(Render_Vulkan, "Swapchain presentation failed {}", err.what());
-         UNREACHABLE();
+-        UNREACHABLE();
++        SetDeviceLost("present");
++        return;
+     }
+ 
+     frame_index = (frame_index + 1) % image_count;
+@@ -264,9 +284,12 @@ void Swapchain::Destroy() {
+         device.destroySwapchainKHR(swapchain);
+         swapchain = VK_NULL_HANDLE;
+     }
+-    for (u32 i = 0; i < image_count; i++) {
+-        device.destroySemaphore(image_acquired[i]);
+-        device.destroySemaphore(present_ready[i]);
++    // (Their own sizes: a swapchain that couldn't be made leaves none.)
++    for (const vk::Semaphore semaphore : image_acquired) {
++        device.destroySemaphore(semaphore);
++    }
++    for (const vk::Semaphore semaphore : present_ready) {
++        device.destroySemaphore(semaphore);
+     }
+     image_acquired.clear();
+     present_ready.clear();
+diff --git a/src/video_core/renderer_vulkan/vk_swapchain.h b/src/video_core/renderer_vulkan/vk_swapchain.h
+index f274995c2..da19fd081 100644
+--- a/src/video_core/renderer_vulkan/vk_swapchain.h
++++ b/src/video_core/renderer_vulkan/vk_swapchain.h
+@@ -106,6 +106,7 @@ private:
+     u32 image_index = 0;
+     u32 frame_index = 0;
+     bool needs_recreation = true;
++    bool fresh = false; ///< Made, and no image of it acquired yet without a complaint
+     bool low_refresh_rate;
+ };
+ 
+diff --git a/src/video_core/shader/generator/glsl_shader_gen.cpp b/src/video_core/shader/generator/glsl_shader_gen.cpp
+index 6de5f96b9..8663b5643 100644
+--- a/src/video_core/shader/generator/glsl_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_shader_gen.cpp
+@@ -35,8 +35,21 @@ layout (binding = 1, std140) uniform vs_data {
+     bool enable_clip1;
+     bool flip_viewport;
+     vec4 clip_coef;
++    vec4 pk_wide;
+ };
+ 
++// PokeDaisy: EXPAND and BATTLE ZOOM (video_core/pk_wide.h): a 3D draw (w not 1) scaled by .x / .y, a 2D one's y by .z
++// unless .w is set and the vertex sits on the screen's edge.
++vec4 PkWide(vec4 p) {
++    if (abs(p.w - 1.0) > 0.0001) {
++        p.x *= pk_wide.x;
++        p.y *= pk_wide.y;
++    } else if (pk_wide.w == 0.0 || abs(p.y) < 0.999 * abs(p.w)) {
++        p.y *= pk_wide.z;
++    }
++    return p;
++}
++
+ const vec2 EPSILON_Z = vec2(0.000001f, -1.00001f);
+ 
+ vec4 SanitizeVertex(vec4 vtx_pos) {
+@@ -123,7 +136,7 @@ void main() {
+     if (flip_viewport) {
+         vtx_pos.y = -vtx_pos.y;
+     }
+-    gl_Position = vec4(vtx_pos.x, vtx_pos.y, -vtx_pos.z, vtx_pos.w);
++    gl_Position = PkWide(vec4(vtx_pos.x, vtx_pos.y, -vtx_pos.z, vtx_pos.w));
+ )";
+     if (use_clip_planes) {
+         out += R"(
+@@ -245,7 +258,7 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
+         out += "    if (flip_viewport) {\n";
+         out += "        vtx_pos.y = -vtx_pos.y;\n";
+         out += "    }\n";
+-        out += "    gl_Position = vec4(vtx_pos.x, vtx_pos.y, -vtx_pos.z, vtx_pos.w);\n";
++        out += "    gl_Position = PkWide(vec4(vtx_pos.x, vtx_pos.y, -vtx_pos.z, vtx_pos.w));\n";
+         if (extra.use_clip_planes) {
+             out += "    gl_ClipDistance[0] = -vtx_pos.z;\n"; // fixed PICA clipping plane z <= 0
+             out += "    if (enable_clip1) {\n";
+@@ -347,7 +360,7 @@ struct Vertex {
+     out += "    if (flip_viewport) {\n";
+     out += "        vtx_pos.y = -vtx_pos.y;\n";
+     out += "    }\n";
+-    out += "    gl_Position = vec4(vtx_pos.x, vtx_pos.y, -vtx_pos.z, vtx_pos.w);\n";
++    out += "    gl_Position = PkWide(vec4(vtx_pos.x, vtx_pos.y, -vtx_pos.z, vtx_pos.w));\n";
+     if (extra.use_clip_planes) {
+         out += "    gl_ClipDistance[0] = -vtx_pos.z;\n"; // fixed PICA clipping plane z <= 0
+         out += "    if (enable_clip1) {\n";
+diff --git a/src/video_core/shader/generator/shader_uniforms.h b/src/video_core/shader/generator/shader_uniforms.h
+index 3487e2a8f..af1d050d8 100644
+--- a/src/video_core/shader/generator/shader_uniforms.h
++++ b/src/video_core/shader/generator/shader_uniforms.h
+@@ -72,8 +72,9 @@ struct VSUniformData {
+     u32 enable_clip1;
+     u32 flip_viewport;
+     alignas(16) Common::Vec4f clip_coef;
++    alignas(16) Common::Vec4f pk_wide{1.f, 1.f, 1.f, 0.f}; // PokeDaisy: video_core/pk_wide.h's scales
+ };
+-static_assert(sizeof(VSUniformData) == 32,
++static_assert(sizeof(VSUniformData) == 48,
+               "The size of the VSUniformData does not match the structure in the shader");
+ static_assert(sizeof(VSUniformData) < 16384,
+               "VSUniformData structure must be less than 16kb as per the OpenGL spec");

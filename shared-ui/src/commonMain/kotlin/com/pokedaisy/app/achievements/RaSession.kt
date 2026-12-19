@@ -143,6 +143,7 @@ class RaSession(
     /** SHINY ODDS is raised on a game it works in (ShinyOdds.kt): paused the same way, since sets reward catching a shiny. */
     @Volatile private var shinyOddsActive = false
     @Volatile private var expShareActive = false
+    @Volatile private var alwaysCatchActive = false
     /** FLIGHT AREA is ANYWHERE and the player took off with it (companion.data.FlightArea): flying past the story could
      * reach a set's places early, so paused the same way until it's VISITED again. */
     @Volatile private var flightActive = false
@@ -371,7 +372,7 @@ class RaSession(
             resumeProgress?.let { native.raDeserializeProgress(it) }
             resumeProgress = null
         }
-        if (achievementsIdle(cheatsActive || flightActive || expShareActive || levelUpActive || otherVersionActive, shinyOddsActive, coopBattle, wildPinActive)) native.raIdle() else native.raDoFrame()
+        if (achievementsIdle(cheatsActive || flightActive || expShareActive || alwaysCatchActive || levelUpActive || otherVersionActive, shinyOddsActive, coopBattle, wildPinActive)) native.raIdle() else native.raDoFrame()
         gameFrames++
         // Debug builds: what rc_client sees, every ~10 s of emulated time.
         if (debug && ++debugFrames >= 600) {
@@ -409,6 +410,17 @@ class RaSession(
         _state.update { it.copy(expSharePaused = active) }
         if (!ready || !coreAttached) return
         if ((_state.value.game?.total ?: 0) > 0) emitPopup(expSharePopup(active))
+    }
+
+    /** ALWAYS CATCH in: achievements idle, like EXP SHARE ([setExpShareActive]). */
+    fun setAlwaysCatchActive(active: Boolean) {
+        if (active == alwaysCatchActive) return
+        alwaysCatchActive = active
+        _state.update { it.copy(alwaysCatchPaused = active) }
+        if (!ready || !coreAttached) return
+        if ((_state.value.game?.total ?: 0) > 0) emitPopup(
+            if (active) AchievementPopup(AchievementPopup.Kind.NOTICE, tr("ALWAYS CATCH") + ": " + tr("ON"), tr("Achievements are paused while ALWAYS CATCH is on."))
+            else AchievementPopup(AchievementPopup.Kind.NOTICE, tr("ALWAYS CATCH") + ": " + tr("OFF"), tr("Achievements are back on.")))
     }
 
     private fun expSharePopup(active: Boolean) =

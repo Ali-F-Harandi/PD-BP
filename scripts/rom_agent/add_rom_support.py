@@ -409,6 +409,12 @@ def changed_files(wt: Path) -> list[str]:
     return files
 
 
+def committed_size(wt: Path, name: str) -> int:
+    """The file's size in HEAD, 0 when it's new."""
+    r = run(["git", "cat-file", "-s", f"HEAD:{name}"], cwd=wt, check=False)
+    return int(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip().isdigit() else 0
+
+
 def guard(wt: Path, rom: dict, save: dict | None) -> list[str]:
     """Reasons the change can't be committed: ROMs, saves, secrets, absolute home paths, huge files."""
     problems, home = [], str(Path.home())
@@ -421,7 +427,8 @@ def guard(wt: Path, rom: dict, save: dict | None) -> list[str]:
             problems.append(f"{name}: a ROM / save / archive / patch / key file must never be committed")
             continue
         size = p.stat().st_size
-        if size > MAX_FILE_BYTES:
+        if size > MAX_FILE_BYTES and committed_size(wt, name) <= MAX_FILE_BYTES:
+            # A file already that big in HEAD is a generated table (3ds/core/pd_text_gen.c), not a dump: one more row is fine.
             problems.append(f"{name}: {size} bytes, over the {MAX_FILE_BYTES} limit")
             continue
         data = p.read_bytes()

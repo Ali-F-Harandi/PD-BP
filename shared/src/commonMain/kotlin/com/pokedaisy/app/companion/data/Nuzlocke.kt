@@ -126,7 +126,7 @@ data class NuzlockeSample(
         fun of(s: SnapshotView): NuzlockeSample {
             // A foe the game's tables can't name, or at no real level, is a battle read wrong (Celia's battlers, a
             // scripted battle's Lv0 foe): no foe, so no encounter, rather than one with a made-up Pokémon.
-            val foe = s.battleOpponent.firstOrNull { it.species != 0 && it.level in 1..100 && activeSpeciesNames[it.species] != null }
+            val foe = s.battleOpponent.firstOrNull { it.species != 0 && it.level in 1..100 && speciesKnown(it.species) }
             return NuzlockeSample(
                 inBattle = s.inBattle,
                 trainer = s.isTrainerBattle,
@@ -140,14 +140,18 @@ data class NuzlockeSample(
                     NuzlockePartyMon(nuzlockeId(it.personality), it.species, it.shownName, it.level, it.hp, it.maxHp, it.isEgg,
                         dex = s.pokedex?.let { d -> PokedexSource.nationalOf(d.tables, it.species) } ?: it.species)
                 },
-                caught = s.pokedex?.caught,
-                menuUp = s.battleInputState == BATTLE_INPUT_ACTION_SELECT || s.battleInputState == BATTLE_INPUT_MOVE_SELECT ||
-                    s.battleInputState == BATTLE_INPUT_BAG_OPEN || s.battleInputState == BATTLE_INPUT_PARTY_OPEN,
+                caught = s.pokedex?.caught ?: s.ownCaught,
+                menuUp = battleMenuUp(s),
                 foeDex = foe?.species?.let { species -> s.pokedex?.let { PokedexSource.nationalOf(it.tables, species) } } ?: foe?.species ?: 0,
             )
         }
     }
 }
+
+/** The battle's own menu is up in [s], so the foe read is this battle's: as a battle opens, its memory still holds the last one's. */
+fun battleMenuUp(s: SnapshotView): Boolean =
+    s.battleInputState == BATTLE_INPUT_ACTION_SELECT || s.battleInputState == BATTLE_INPUT_MOVE_SELECT ||
+        s.battleInputState == BATTLE_INPUT_BAG_OPEN || s.battleInputState == BATTLE_INPUT_PARTY_OPEN
 
 /** A party Pokémon's id in the run: its personality's 32 bits. The GBA and DS personalities are those; the Game Boy's stand-in
  * (gbMonKey) carries the species above them, which an evolution changes - its trainer ID and DVs are what stay. */

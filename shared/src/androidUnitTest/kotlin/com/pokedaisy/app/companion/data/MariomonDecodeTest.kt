@@ -7,15 +7,17 @@ import org.junit.Test
 
 /**
  * NATIVE_MARIOMON_*: every release, each from headless captures of the user's v1.5.1 save (cut
- * to v1.3's SaveBlock1 for v1.3 / v1.2.2 / v1.2.1, see the fixtures' READMEs): the field in
+ * to v1.3's SaveBlock1 for v1.4.2 / v1.3 / v1.2.2 / v1.2.1, see the fixtures' READMEs): the field in
  * WORLD 1-1 and a scripted wild GOOMBA at the action menu.
  */
 class MariomonDecodeTest {
-    private class Release(val key: String, val cfg: NativeConfig, val v13: Boolean)
+    /** [v13]: v1.3's bag (no Medicine pocket) and RAM; [v14]: v1.4.2's mix of the two table sets. */
+    private class Release(val key: String, val cfg: NativeConfig, val v13: Boolean, val v14: Boolean = false)
 
     private val releases = listOf(
         Release("mariomon_v1_5_2", NATIVE_MARIOMON_V1_5_2, false),
         Release("mariomon_v1_5_1", NATIVE_MARIOMON_V1_5_1, false),
+        Release("mariomon_v1_4_2", NATIVE_MARIOMON_V1_4_2, true, v14 = true),
         Release("mariomon_v1_3", NATIVE_MARIOMON_V1_3, true),
         Release("mariomon_v1_2_2", NATIVE_MARIOMON_V1_2_2, true),
         Release("mariomon_v1_2_1", NATIVE_MARIOMON_V1_2_1, true),
@@ -23,7 +25,8 @@ class MariomonDecodeTest {
 
     private fun use(r: Release) {
         activeGame = GameKind.MARIOMON
-        mariomonV13 = r.v13
+        mariomonV13 = r.v13 && !r.v14
+        mariomonV14 = r.v14
     }
 
     @Test
@@ -122,5 +125,17 @@ class MariomonDecodeTest {
         assertEquals(0, singleTypeMultiplierPct(16, 18)) // Dragon vs Fairy
         assertEquals(200, singleTypeMultiplierPct(10, 12)) // Fire vs Grass
         assertEquals(SpeciesTypes(12, 12), activeSpeciesTypeData[906]) // PIRANHA P.
+    }
+
+    /** v1.4.2: v1.5's species with five types of its own, v1.3's moves and map sections, items to MUSIC PLAYER. */
+    @Test
+    fun `v1_4_2 mixes the two table sets`() {
+        use(releases.first { it.v14 })
+        assertEquals("TIPTRON", activeSpeciesNames[1060]) // v1.3 has FUZZYSWARM there
+        assertEquals(SpeciesTypes(5, 8), activeSpeciesTypeData[955]) // its own (v1.5: Steel)
+        assertEquals(SpeciesTypes(10, 10), activeSpeciesTypeData[912]) // BOB-OMB as everywhere
+        assertEquals(moveDataMariomonV13, activeMoveData)
+        assertEquals(mapSecDataMariomonV13, activeMapSecData)
+        assertEquals("Music Player", activeItemNames[821])
     }
 }

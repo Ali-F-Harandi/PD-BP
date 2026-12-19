@@ -3,9 +3,9 @@
 
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
 
-    <!-- The n3ds and wii modules (3DS / Wii games, each built in only with its flag) need Android 10: the app runs on 8
+    <!-- The n3ds, n3dsrf and wii modules (3DS games on either core / Wii games, each built in only with its flag) need Android 10: the app runs on 8
          and loads them only on 10+ (FeatureFlags.n3ds / FeatureFlags.wii). -->
-    <uses-sdk tools:overrideLibrary="com.pokedaisy.n3ds, com.pokedaisy.wii" />
+    <uses-sdk tools:overrideLibrary="com.pokedaisy.n3ds, com.pokedaisy.n3dsrf, com.pokedaisy.wii" />
 
     <!-- Only requested/used when the user picks a custom game-saves folder in
          Settings > Folders > Change folder (see SettingsActivity). Save files are
@@ -62,6 +62,7 @@
     <application
         android:name=".PokeDaisyApp"
         android:allowBackup="false"
+        android:largeHeap="true"
         android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

@@ -1,5 +1,7 @@
 package com.pokedaisy.app.companion.data
 
+import kotlin.concurrent.Volatile
+
 /**
  * The GUIDE tab's content: a few short pages per game (how the game works,
  * where the useful things are, what to do when stuck) plus pages built live
@@ -112,6 +114,9 @@ interface GuideWorld {
     /** Map [num]'s wild Pokémon in each of its sets (times of day, seasons): the set's time as the AREA page's bit
      * (0 MORNING, 1 DAY, 2 EVENING, 3 NIGHT; -1 = not a time of day) and its Pokémon. */
     fun encounterSets(num: Int): List<Pair<Int, MapEncounters>> = emptyList()
+    /** The place map [num] (a [wildMaps] number) counts under on the AREA page where [areaSection] doesn't know the game's
+     * maps (the Crystal engine's landmarks); null = [areaSection]'s. */
+    fun areaOf(num: Int): Int? = null
 }
 
 /** Something the save can show the player already has. */
@@ -155,6 +160,8 @@ data class Boss(
     /** When beating it isn't a single flag (Heart and Soul's Elite Four count
      * up a var during a League run); null = [done]. */
     val doneIf: ((SaveProgress) -> Boolean)? = null,
+    /** The level cap its game sets for it, in place of its team's highest level (a game kit's); null = the team's. */
+    val level: Int? = null,
     val trainer: (SaveProgress) -> Int,
 ) {
     fun isDone(p: SaveProgress): Boolean = doneIf?.invoke(p) ?: p.flag(done)
@@ -180,8 +187,16 @@ enum class GuideId {
     RECHARGED_YELLOW, RECHARGED_YELLOW_V180, RECHARGED_YELLOW_V190, RECHARGED_YELLOW_V194,
     MARIOMON,
     ULTRA_VIOLET, SWORD_SHIELD, ROCKET_EDITION, ASH_GRAY, GHOST_GREY, ELITE_REDUX, TEAM_ROCKET, WISHES, DREAMSTONE, MONOMYTH,
+    // Pokémon Emerald Ex: HERE only.
+    EMERALD_EX,
     // Monomyth v1.2: v1.0's guide, its own area data.
     MONOMYTH_V1_2,
+    // Pokémon Light Platinum+ (Ruby rev 0 edited in place): HERE only.
+    LIGHT_PLATINUM,
+    // Its second build: NEXT BOSS too.
+    LIGHT_PLATINUM_B,
+    // Royal Sapphire: Sapphire's guide with its own League order.
+    ROYAL_SAPPHIRE,
     // Let's Go Pikachu and Eevee share their text and maps, not their wild Pokémon.
     LETS_GO,
     // Pokémon FireRed & LeafGreen+: FireRed's bosses, its own maps.
@@ -195,18 +210,43 @@ enum class GuideId {
     ELYSIUM,
     RECHARGED_EMERALD,
     EMERALD_LEGACY,
+    MODERN_EMERALD,
     EPSILON_EMERALD,
     POLISHED_CRYSTAL,
     // The DS games: HeartGold and SoulSilver share their text, not their wild Pokémon.
     PLATINUM, HEARTGOLD, SOULSILVER,
     // The Game Boy games: Yellow (all five languages), Red, Blue, retail Crystal, the Legacy hacks, Green (translated).
     YELLOW, RED, BLUE, CRYSTAL, YELLOW_LEGACY, CRYSTAL_LEGACY, GREEN,
+    // Gold and Silver (USA / Europe): one guide text, their own wild Pokémon.
+    GOLD, SILVER,
     // Gen 5 (Gen5World, from the cart).
     BLACK, WHITE, BLACK2, WHITE2,
+    // A game kit's own guide ([ownGuide]): no area data, its bosses and pages from the kit.
+    KIT,
 }
 
+/** A game kit's guide ([com.pokedaisy.app.companion.kits.KitGuide]): [pages] its maker wrote and the [bosses] NEXT BOSS and
+ * LEVEL CAP walk through; [keep] = on top of the guide of the game it's read as, else in its place. */
+class OwnGuide(val pages: List<GuidePage>, val bosses: List<Boss>, val keep: Boolean) {
+    /** [base] with these pages (one of the same title in its place, the rest after) and, when the kit has any, its bosses. */
+    fun over(base: GameGuide?): GameGuide {
+        if (base == null || !keep) return GameGuide(pages, verified = false, bosses = bosses)
+        val mine = pages.associateBy { it.title }
+        return base.copy(
+            pages = base.pages.map { mine[it.title] ?: it } + pages.filter { p -> base.pages.none { it.title == p.title } },
+            bosses = bosses.ifEmpty { base.bosses }, bossesFor = base.bossesFor.takeIf { bosses.isEmpty() },
+        )
+    }
+}
+
+/** The running game's kit's guide, set by the Poller each sample; null = none. */
+@Volatile var ownGuide: OwnGuide? = null
+
 /** [live]'s guide; else by [game] (a config whose tables didn't check out has no live tables). */
-fun guideId(game: GameKind?, live: GuideTables?): GuideId? = live?.guide ?: when (game) {
+fun guideId(game: GameKind?, live: GuideTables?): GuideId? =
+    if (ownGuide?.keep == false) GuideId.KIT else builtInGuideId(game, live)
+
+private fun builtInGuideId(game: GameKind?, live: GuideTables?): GuideId? = live?.guide ?: when (game) {
     GameKind.FIRERED -> GuideId.FIRERED
     // Epsilon Emerald runs as EMERALD, but its story, trainers and wild Pokémon are the remakes': no guide.
     GameKind.EMERALD -> if (runningEmeraldHack === hackTextEpsilonEmerald) null else GuideId.EMERALD
@@ -220,32 +260,41 @@ fun guideId(game: GameKind?, live: GuideTables?): GuideId? = live?.guide ?: when
     GameKind.CRYSTAL -> GuideId.CRYSTAL
     GameKind.YELLOW_LEGACY -> GuideId.YELLOW_LEGACY
     GameKind.CRYSTAL_LEGACY -> GuideId.CRYSTAL_LEGACY
+    // The English carts (their RAM is pret/pokegold's; the European ones keep their flags elsewhere): no guide on the others.
+    GameKind.GOLD -> if (activeGen2 === GEN2_GOLD) GuideId.GOLD else null
+    GameKind.SILVER -> if (activeGen2 === GEN2_SILVER) GuideId.SILVER else null
     // A DS game: its guide carries its own tables too (Gen4World).
     // Renegade Platinum runs as PLATINUM, but its wild Pokémon and trainers are its own: no guide.
     // Diamond / Pearl run as PLATINUM too, in a world of their own: no guide yet.
-    GameKind.PLATINUM -> if (renegadePlatinum || diamondPearl) null else GuideId.PLATINUM
+    // The Fairy Type build of Following Platinum is read Renegade's way but plays in Platinum's world: its guide stays.
+    GameKind.PLATINUM -> if (renegadePlatinum && !RenegadePlatinum.platinumWorld || diamondPearl) null else GuideId.PLATINUM
     // Origin HeartGold runs as HEARTGOLD, but its world isn't HeartGold's (its own wild Pokémon, trainers, story): no guide.
-    // So does Heartfelt Gold (hg-engine over the US cart: its own wild Pokémon and trainers).
+    // So do Heartfelt Gold and HG Reloaded (hg-engine over the US cart: its own wild Pokémon and trainers).
     // So do Sacred Gold / Storm Silver (Drayano's: their own wild Pokémon and trainers).
-    GameKind.HEARTGOLD -> if (originHeartGold || heartfeltGold || sacredGold) null else GuideId.HEARTGOLD
+    GameKind.HEARTGOLD -> if (originHeartGold || heartfeltGold || hgReloaded || sacredGold) null else GuideId.HEARTGOLD
     GameKind.SOULSILVER -> if (sacredGold) null else GuideId.SOULSILVER
-    GameKind.BLACK -> GuideId.BLACK
-    GameKind.WHITE -> GuideId.WHITE
+    // Blaze Black / Volt White run as BLACK / WHITE, but their wild Pokémon and trainers are their own: no guide.
+    GameKind.BLACK -> if (blazeBlack) null else GuideId.BLACK
+    GameKind.WHITE -> if (blazeBlack) null else GuideId.WHITE
     // Blaze Black 2 / Volt White 2 Redux run as BLACK2 / WHITE2, but their wild Pokémon and trainers are their own: no guide.
     // Nor has Boundless Black 2 (its own, and regions of its own).
-    GameKind.BLACK2 -> if (black2Redux || boundlessBlack2) null else GuideId.BLACK2
+    // So has Black 2 251 Edition (its wild areas and trainers' teams are the first two generations').
+    GameKind.BLACK2 -> if (black2Redux || boundlessBlack2 || black2Edition251) null else GuideId.BLACK2
     GameKind.WHITE2 -> if (black2Redux) null else GuideId.WHITE2
     else -> null
 }
 
 /** The hand-written guide [id] has, if one has been written, as it reads on a game that is ([randomized]: the running
  * one by default, [gameRandomized]) or isn't randomized; null = every line, whichever ([Randomized]). */
-fun gameGuide(id: GuideId?, randomized: Boolean? = gameRandomized): GameGuide? = wholeGuide(id)?.let {
-    when (randomized) {
-        null -> it
-        true -> it.randomizedView
-        false -> it.plain
+fun gameGuide(id: GuideId?, randomized: Boolean? = gameRandomized): GameGuide? {
+    val built = wholeGuide(id)?.let {
+        when (randomized) {
+            null -> it
+            true -> it.randomizedView
+            false -> it.plain
+        }
     }
+    return ownGuide?.over(built) ?: built
 }
 
 private fun wholeGuide(id: GuideId?): GameGuide? = when (id) {
@@ -254,6 +303,7 @@ private fun wholeGuide(id: GuideId?): GameGuide? = when (id) {
     GuideId.EMERALD -> GUIDE_EMERALD
     GuideId.RUBY -> GUIDE_RUBY
     GuideId.SAPPHIRE -> GUIDE_SAPPHIRE
+    GuideId.ROYAL_SAPPHIRE -> GUIDE_ROYAL_SAPPHIRE
     GuideId.HEART_AND_SOUL -> GUIDE_HEART_AND_SOUL
     GuideId.UNBOUND -> GUIDE_UNBOUND
     GuideId.RADICAL_RED -> GUIDE_RADICAL_RED
@@ -278,10 +328,13 @@ private fun wholeGuide(id: GuideId?): GameGuide? = when (id) {
     GuideId.ELITE_REDUX -> GUIDE_ELITE_REDUX
     GuideId.TEAM_ROCKET -> GUIDE_TEAM_ROCKET
     GuideId.WISHES -> GUIDE_WISHES
+    GuideId.LIGHT_PLATINUM -> GUIDE_LIGHT_PLATINUM
+    GuideId.LIGHT_PLATINUM_B -> GUIDE_LIGHT_PLATINUM_B
     GuideId.CLOVER -> GUIDE_CLOVER
     GuideId.FRLG_PLUS -> GUIDE_FRLG_PLUS
     GuideId.ELYSIUM -> GUIDE_ELYSIUM
     GuideId.DREAMSTONE -> GUIDE_DREAMSTONE
+    GuideId.EMERALD_EX -> GUIDE_EMERALD_EX
     GuideId.MONOMYTH, GuideId.MONOMYTH_V1_2 -> GUIDE_MONOMYTH
     GuideId.EPSILON_EMERALD -> GUIDE_EPSILON_EMERALD
     GuideId.SWORD_SHIELD -> GUIDE_SWORD_SHIELD
@@ -291,6 +344,7 @@ private fun wholeGuide(id: GuideId?): GameGuide? = when (id) {
     GuideId.MARIOMON -> GUIDE_MARIOMON
     GuideId.RECHARGED_EMERALD -> GUIDE_RECHARGED_EMERALD
     GuideId.EMERALD_LEGACY -> GUIDE_EMERALD_LEGACY
+    GuideId.MODERN_EMERALD -> GUIDE_MODERN_EMERALD
     GuideId.POLISHED_CRYSTAL -> GUIDE_POLISHED_CRYSTAL
     GuideId.PLATINUM -> GUIDE_PLATINUM
     GuideId.HEARTGOLD -> GUIDE_HEARTGOLD
@@ -306,6 +360,9 @@ private fun wholeGuide(id: GuideId?): GameGuide? = when (id) {
     GuideId.CRYSTAL -> GUIDE_CRYSTAL
     GuideId.YELLOW_LEGACY -> GUIDE_YELLOW_LEGACY
     GuideId.CRYSTAL_LEGACY -> GUIDE_CRYSTAL_LEGACY
+    GuideId.GOLD -> GUIDE_GOLD
+    GuideId.SILVER -> GUIDE_SILVER
+    GuideId.KIT -> null
     null -> null
 }
 

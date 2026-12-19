@@ -64,9 +64,21 @@ open class CrystalEngineWorld(
     /** The trainer key NEXT BOSS uses for boss [name]. */
     fun trainer(name: String): Int = bosses.trainer(name)
 
-    override fun encounters(group: Int, num: Int, progress: SaveProgress?): MapEncounters {
-        val key = group shl 8 or num
-        val tod = progress.crystalTimeOfDay()
+    override fun encounters(group: Int, num: Int, progress: SaveProgress?): MapEncounters =
+        at(group shl 8 or num, progress.crystalTimeOfDay())
+
+    /** Every map with wild Pokémon (grass, water, rods, trees, rocks), by group << 8 | number (the DEX's AREA). */
+    override fun wildMaps(): Collection<Int> =
+        (wild.grass.keys + wild.water.keys + wild.fishMaps.keys + wild.treeMaps.keys + wild.rockMaps.keys).sorted()
+
+    /** A map's Pokémon by morning, day and night (the AREA page's bits 0, 1 and 3). */
+    override fun encounterSets(num: Int): List<Pair<Int, MapEncounters>> =
+        listOf(CR_MORN to 0, CR_DAY to 1, CR_NITE to 3).map { (tod, bit) -> bit to at(num, tod) }
+
+    /** The map's landmark, as HERE's area data goes (the running cart's [Gen2Config.landmarks]); none for a SPECIAL one. */
+    override fun areaOf(num: Int): Int? = activeGen2.landmarks[num]?.takeIf { it > 0 }
+
+    private fun at(key: Int, tod: Int): MapEncounters {
         fun merge(rows: List<Triple<Int, IntRange, Double>>) = wild.merge(rows)
         fun one(s: Gen2WildTables.Slot, odds: Double) = Triple(s.species, s.level..s.level, odds)
         // A RANDOMIZE cart: the same slots and levels, its species (it never changes the rods', trees' or rocks').
@@ -147,7 +159,8 @@ private val BOSSES_CRYSTAL = listOf(
     crBoss("RED", "MT. SILVER", 0, "RED") { p -> p.flag(CR_EVENT_BEAT_ELITE_FOUR) && p.flag(CR_EVENT_RED_IN_MT_SILVER) },
 )
 
-private val CRYSTAL_TIPS = page(
+/** Crystal's TIPS, Gold and Silver's too (the same clock and headbutt trees). */
+internal val CRYSTAL_TIPS = page(
     "TIPS",
     section(
         "WILD POKéMON",

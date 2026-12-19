@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The melonDS submodule holds nothing but our ordered patch set.
 
-The build applies third_party/patches/melonds-pokedaisy.patch, melonds-pokedaisy-mmap.patch, and
-melonds-pokedaisy-metal.patch to the submodule's working tree (apply_melonds_patch.cmake), so .gitmodules sets
+The build applies third_party/patches/melonds-pokedaisy.patch, melonds-pokedaisy-mmap.patch,
+melonds-pokedaisy-metal.patch, and melonds-pokedaisy-jit.patch to the submodule's working tree (apply_melonds_patch.cmake), so .gitmodules sets
 `ignore = dirty` for it and `git status` stays quiet. That would also hide an edit inside melonDS that never reached
 the patches, so this check (part of `make check`) verifies the ordered patch set applies cleanly to HEAD and passes
 only a submodule that is clean or matches the exact combined patch set by `git patch-id`.
@@ -23,6 +23,7 @@ PATCHES = [
     ROOT / "third_party" / "patches" / "melonds-pokedaisy.patch",
     ROOT / "third_party" / "patches" / "melonds-pokedaisy-mmap.patch",
     ROOT / "third_party" / "patches" / "melonds-pokedaisy-metal.patch",
+    ROOT / "third_party" / "patches" / "melonds-pokedaisy-jit.patch",
 ]
 FIX = "update third_party/patches/melonds-pokedaisy*.patch to match third_party/melonds"
 

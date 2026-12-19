@@ -81,7 +81,7 @@ class KitNode internal constructor(
         val v = get(name) ?: return def
         from(name, v)?.let { return (it as? Long ?: fail(name, "from: that field isn't a number")) as T }
         named(name, v, refs)?.let { return it as T }
-        if (KitValueRules.isCrc(name)) return KitValueRules.crc(num(name, v)) { fail(name, it) } as T
+        if (KitValueRules.isCrc(name) || name in KitValueRules.WORDS) return KitValueRules.crc(num(name, v)) { fail(name, it) } as T
         return KitValueRules.long(num(name, v)) { fail(name, it) } as T
     }
 
@@ -249,6 +249,40 @@ class KitNode internal constructor(
         return (refs ?: fail(name, "can't name a value")).invoke(n)
     }
 
+    /** `bagPocketOrder`: named like [ref], or since 1.7.2 a list of the bag's pockets in the game's order, by name
+     * (`['ITEMS', 'MEDICINE', 'POKE_BALLS', 'TM_HM', 'BERRIES', 'KEY_ITEMS']`, [POCKET_NAMES]). */
+    fun pocketOrder(name: String, def: List<Int>, refs: ((String) -> List<Int>)?): List<Int> {
+        val items = (table.entries[name] as? KitValue.Arr)?.items ?: return ref(name, def, false, refs)
+        read += name
+        if (items.size !in 1..16) fail(name, "has 1 to 16 pockets")
+        return items.map {
+            val n = (it as? KitValue.Str)?.value ?: fail(name, "lists pockets by name")
+            POCKET_NAMES.indexOf(n).takeIf { i -> i >= 0 } ?: fail(name, "has no pocket $n (${POCKET_NAMES.joinToString()})")
+        }
+    }
+
+    /**
+     * An [EvoLayout] (a Pokedex record's `evoLayout`): named like [ref], `'none'`, or since 1.7.2 written out as an inline
+     * table, `{ scheme = 'EXPANSION', table = 0x08..., perMon = 10 }` (scheme one of [EvoScheme]'s; the rest default as the
+     * class does: record 8, conditionsEnd 39, probeLevel 16). The table must be in the ROM; the sizes stay small.
+     */
+    fun evoLayout(name: String, def: EvoLayout?, refs: ((String) -> EvoLayout?)?): EvoLayout? {
+        val v = get(name) ?: return def
+        if (v == NONE) return null
+        val t = v as? KitValue.Inline ?: return ref(name, def, true, refs)
+        val allowed = setOf("scheme", "table", "perMon", "record", "conditionsEnd", "probeLevel")
+        t.entries.keys.firstOrNull { it !in allowed }?.let { fail(name, "has no $it (${allowed.joinToString()})") }
+        val scheme = (t.entries["scheme"] as? KitValue.Str)?.value ?: fail(name, "needs a scheme (${EvoScheme.entries.joinToString { it.name }})")
+        val s = EvoScheme.entries.firstOrNull { it.name == scheme } ?: fail(name, "has no scheme $scheme (${EvoScheme.entries.joinToString { it.name }})")
+        fun n(k: String, d: Long, range: LongRange): Long = when (val x = t.entries[k]) {
+            null -> d
+            else -> num(name, x).also { if (it !in range) fail(name, "$k is ${range.first} to ${range.last}") }
+        }
+        val table = n("table", 0, 0L..0x09FFFFFFL).also { if (it != 0L && it < 0x08000000L) fail(name, "table isn't in the ROM") }
+        return EvoLayout(s, table = table, perMon = n("perMon", 5, 1L..32L).toInt(), record = n("record", 8, 4L..64L).toInt(),
+            conditionsEnd = n("conditionsEnd", 39, 0L..255L).toInt(), probeLevel = n("probeLevel", 16, 1L..100L).toInt())
+    }
+
     /** A record: named like [ref], or spelled out as the table under this one (`[config.pokedex]`). */
     fun <T> record(name: String, def: T, nullable: Boolean, refs: ((String) -> T)?, build: (KitNode, String?, T?) -> T): T {
         val sub = doc.table("${table.name}.$name")
@@ -297,5 +331,11 @@ object KitValueRules {
     inline fun crc(v: Long, fail: (String) -> Nothing): Long =
         if (v in 0L..0xFFFFFFFFL) v else fail("isn't a CRC32 (${v.toString(16)})")
 
+    /** Fields that are a whole u32 of their own: a mask's bits, a record's magic number. */
+    val WORDS = setOf("statusMask", "magic")
+
     fun isCrc(name: String) = name.endsWith("Crc") || name.endsWith("Crcs")
 }
+
+/** The bag's pockets by the name a kit gives them, each at its POCKET_* id (Telemetry.kt). */
+internal val POCKET_NAMES = listOf("ITEMS", "POKE_BALLS", "TM_HM", "BERRIES", "KEY_ITEMS", "MEDICINE", "MAIL", "BATTLE_ITEMS", "MEGA_STONES")

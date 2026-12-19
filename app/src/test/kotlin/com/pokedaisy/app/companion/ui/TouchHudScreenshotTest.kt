@@ -100,6 +100,24 @@ class TouchHud169ScreenshotTest {
     @Test fun classic() = paparazzi.snapshot { TouchHudScene(TouchControlsStyle()) }
 
     @Test fun raisedLarge() = paparazzi.snapshot { TouchHudScene(TouchControlsStyle(preset = TouchPreset.RAISED, size = TouchSize.LARGE)) }
+
+    /** LARGE + SMALL with a controller: the HUD in the empty corner over the touch screen, at each SIZE. */
+    @Test fun dsRoom() { for (size in com.pokedaisy.app.companion.FieldHudSize.entries) paparazzi.snapshot(size.name.lowercase()) { DsRoomScene(FieldHudStyle(size = size)) } }
+}
+
+/** A DS game's LARGE + SMALL at the screen's own size, no touch controls. */
+@Composable
+internal fun DsRoomScene(hud: FieldHudStyle) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF20242C))) {
+        val a = com.pokedaisy.app.companion.DsLayouts.arrange(com.pokedaisy.app.companion.DsLayout.LARGE_SMALL, constraints.maxWidth, constraints.maxHeight, fill = false)
+        fun rect(b: com.pokedaisy.app.companion.DsBox) = Rect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            drawRect(Color(0xFF58A848), rect(a.top).topLeft, rect(a.top).size)
+            drawRect(Color(0xFF3050A0), rect(a.touch!!).topLeft, rect(a.touch!!).size)
+        }
+        FieldHud(FieldHudScreenshotTest.snapshot, shown = true, hud, wild = FieldHudScreenshotTest.wild, onOpenCompanion = {}, onTouchScreen = null,
+            frame = rect(a.top), dsCorner = true, dsRoom = a.room?.let(::rect))
+    }
 }
 
 /** EXPAND across the screen, the HUD (CORNERS) and the controls over it, the HUD kept to the game's middle columns

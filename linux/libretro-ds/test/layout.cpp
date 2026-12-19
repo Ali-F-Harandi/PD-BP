@@ -5,6 +5,13 @@
 #include <cassert>
 #include <vector>
 #include <cstdio>
+#include <string>
+#include <cstdlib>
+#include <sys/stat.h>
+#include <unistd.h>
+extern "C" {
+#include "../../side_bars.h"
+}
 int main(){
   const int field=PK_NDS_FIELD_KNOWN|PK_NDS_FIELD_SCREEN;
   DsScenePolicy s;
@@ -49,6 +56,31 @@ int main(){
   assert(large.top.w>large.touch.w&&large.top.x+large.top.w==large.touch.x);
   assert(pip.touch.x>256&&pip.touch.y>192);
   assert(!ds_pen(side,10,100).valid && !ds_pen(side,300,40).valid);
+  // On a window's own canvas: the app's sizes (DsLayouts.arrange). 16:9 gives LARGE + SMALL's touch screen a third of the
+  // game's width and the whole height to the game; 4:3 a quarter, as the stage's table.
+  {
+    const auto whole=[](const DsRect& r,int w,int h){return r.x>=0&&r.y>=0&&r.x+r.w<=w&&r.y+r.h<=h;};
+    const auto sized=[](const DsRect& r,int w,int h){return r.w==w&&r.h==h;};
+    auto w=ds_arrange_window(DS_LARGE_SMALL,1920,1080);
+    assert(sized(w.top,1440,1080)&&sized(w.touch,480,360)&&w.touch.x==1440&&w.touch.y==720);
+    w=ds_arrange_window(DS_LARGE_SMALL,512,384);
+    assert(sized(w.top,410,308)&&w.touch.x==w.top.w&&w.touch.y+w.touch.h==w.top.y+w.top.h);
+    w=ds_arrange_window(DS_LARGE_SMALL,2560,1080); // at most half the large one, the pair centred
+    assert(sized(w.top,1440,1080)&&w.touch.w==720&&w.top.x==200);
+    w=ds_arrange_window(DS_SIDE,1920,1080);assert(sized(w.top,960,720)&&w.touch.x==960&&w.top.y==180&&w.touch.y==180);
+    w=ds_arrange_window(DS_STACKED,1920,1080);assert(sized(w.top,720,540)&&w.top.x==600&&w.touch.y==540);
+    w=ds_arrange_window(DS_PIP,1920,1080);
+    assert(sized(w.top,1440,1080)&&w.top.x==240&&w.touch.w==461&&1920-w.touch.x-w.touch.w==32&&1080-w.touch.y-w.touch.h==32);
+    const auto raised=ds_arrange_window(DS_PIP,1920,1080,0.19);
+    assert(raised.touch.w==w.touch.w&&w.touch.y-raised.touch.y==205);
+    assert(ds_arrange_window(DS_ONE,1920,1080).top.w==0&&ds_arrange_window(DS_SIDE,0,0).top.w==0);
+    const int screens[][2]={{1280,800},{1240,1080},{640,480},{720,720},{480,800},{3440,1440}};
+    for(const auto& s2:screens)for(int mode:{DS_SIDE,DS_STACKED,DS_LARGE_SMALL,DS_PIP}){
+      w=ds_arrange_window(mode,s2[0],s2[1]);
+      assert(w.top.w>0&&w.touch.w>0&&whole(w.top,s2[0],s2[1])&&whole(w.touch,s2[0],s2[1]));
+      assert(std::abs(w.top.w*3-w.top.h*4)<=6&&std::abs(w.touch.w*3-w.touch.h*4)<=6);
+    }
+  }
   auto p=ds_pen(side,256,96);assert(p.valid&&p.x==0&&p.y==0);
   p=ds_pen(side,511,287);assert(p.x==255&&p.y==191);
   assert(!ds_pen(side,512,287).valid);
@@ -122,5 +154,33 @@ int main(){
     }
     assert(reused>10);
   }
-  std::puts("PASS upstream scene timing, fade timeout, HUD gates, layouts, pointer bounds and unclipped source corners");
+  // SIDE BARS: side by side leaves room above and below the screens. DEFAULT blurs the top screen into it, BLACK clears
+  // it, MY PICTURES fills it from look/bar-left.png (one picture: both sides), the screens untouched.
+  {
+    std::vector<uint32_t> greenTop(256*192,0x00ff00),blueBottom(256*192,0x0000ff),bars(512*384);
+    const DsArrangement sbs{{0,96,256,192},{256,96,256,192}};
+    ds_side_bars(0);
+    ds_compose(bars.data(),sbs,greenTop.data(),blueBottom.data());
+    assert(bars[10*512+10]!=0&&bars[200*512+100]==0x00ff00);
+    ds_side_bars(1);
+    ds_compose(bars.data(),sbs,greenTop.data(),blueBottom.data());
+    assert(bars[10*512+10]==0&&bars[380*512+500]==0&&bars[200*512+100]==0x00ff00&&bars[200*512+400]==0x0000ff);
+    char dir[]="/tmp/pd-side-bars-XXXXXX";
+    assert(mkdtemp(dir));
+    const std::string look=std::string(dir)+"/look";
+    mkdir(look.c_str(),0755);
+    static const unsigned char RED[]={0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0x00,0x00,0x00,0x0d,0x49,0x48,0x44,0x52,0x00,0x00,0x00,0x04,0x00,0x00,0x00,0x04,0x08,0x02,0x00,0x00,0x00,0x26,0x93,0x09,0x29,0x00,0x00,0x00,0x10,0x49,0x44,0x41,0x54,0x78,0x9c,0x63,0xf8,0xcf,0xc0,0x00,0x47,0x0c,0xc4,0x71,0x00,0xae,0x93,0x0f,0xf1,0xd0,0x5f,0x23,0x9e,0x00,0x00,0x00,0x00,0x49,0x45,0x4e,0x44,0xae,0x42,0x60,0x82};
+    FILE* f=std::fopen((look+"/bar-left.png").c_str(),"wb");
+    assert(f&&std::fwrite(RED,1,sizeof RED,f)==sizeof RED);
+    std::fclose(f);
+    assert(side_bars_load(dir));
+    ds_side_bars(2);
+    ds_compose(bars.data(),sbs,greenTop.data(),blueBottom.data());
+    assert(bars[10*512+10]==0xff0000&&bars[380*512+500]==0xff0000&&bars[200*512+100]==0x00ff00&&bars[200*512+400]==0x0000ff);
+    std::remove((look+"/bar-left.png").c_str());
+    rmdir(look.c_str());
+    rmdir(dir);
+    ds_side_bars(0);
+  }
+  std::puts("PASS upstream scene timing, fade timeout, HUD gates, layouts, pointer bounds, unclipped source corners and SIDE BARS");
 }

@@ -341,4 +341,24 @@ class BattleInputControllerGbTest {
             CoreKey.RIGHT to "RIGHT", CoreKey.UP to "UP", CoreKey.DOWN to "DOWN",
         )
     }
+
+    /** Ambrosia's 2 x 3 party grid: every slot reached from every other without a step onto an empty place (3 or 5 Pokemon). */
+    @Test
+    fun `the party grid's cursor never steps where there is no mon`() {
+        val c = controller(Game(2, 6))
+        for (count in 1..6) for (from in 0 until count) for (want in 0 until count) {
+            var slot = from
+            var steps = 0
+            while (slot != want) {
+                slot += when (c.cursorKey(true, slot, want, count)) {
+                    CoreKey.RIGHT -> 1
+                    CoreKey.LEFT -> -1
+                    CoreKey.DOWN -> 2
+                    else -> -2
+                }
+                assertTrue(slot in 0 until count, "$count mons, $from to $want: stepped to $slot")
+                assertTrue(++steps <= 4, "$count mons, $from to $want: never got there")
+            }
+        }
+    }
 }

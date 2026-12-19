@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -39,6 +40,7 @@ import kotlin.math.roundToInt
  * shadow and the drawn cursor) and [lineHeight] one line of text. Shared by
  * the Items tab (the bag screen) and the Settings tab (the OPTION screen).
  */
+@Immutable
 class GbaTextMetrics(
     val px: Int,
     val u: Dp,
@@ -131,6 +133,20 @@ fun rememberGbaTextMetrics(textScale: Float = 1.25f, wholePixels: Boolean = true
             var perPixel = if (wholePixels) (base * sizeFactor).roundToInt().coerceAtLeast(1).toFloat() else base * sizeFactor
             // FONT SIZE SMALL never takes text below 1x (the 1x secondary text stayed legible; it'd drop to 2 screen px).
             if (sizeFactor < 1f && wholePixels) perPixel = maxOf(perPixel, minOf(base.roundToInt().toFloat(), k.toFloat()))
+            // MODERN's smooth font needs no whole font pixels: sizes in dp, after Apple's and Google's (16 for a list, 13 for a
+            // line under it, never below 11), where the pixel font's steps made every label a heading (the user's call, 2026-12-17).
+            if (com.pokedaisy.app.companion.ui.theme.AppFonts.current == com.pokedaisy.app.companion.ui.theme.AppFont.MODERN) {
+                val dp = when {
+                    textScale < 0.9f -> 11f
+                    textScale <= 1.05f -> 13f
+                    textScale < 1.2f -> 13f
+                    textScale < 1.4f -> if (step < 0) 15f else 16f
+                    textScale < 1.8f -> 20f
+                    else -> 24f
+                } * sizeFactor
+                val px = dp.dp.toPx() / com.pokedaisy.app.companion.ui.theme.AppFont.MODERN.sizeScale
+                return@with GbaTextMetrics(k, k.toDp(), px.toSp(), px / 16f, px.toDp(), (px * 1.25f).toDp())
+            }
             val fontPx = if (wholePixels) 16f * perPixel else (16f * perPixel).roundToInt().toFloat()
             GbaTextMetrics(k, k.toDp(), fontPx.toSp(), fontPx / 16f, fontPx.toDp(), (fontPx * 1.25f).toDp())
         }
@@ -149,6 +165,40 @@ fun gbaTextStyle(
     lineHeight = m.fontSize,
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
 )
+
+/**
+ * Text drawn in two colours (a shadow or an outline under it) gets a layout for each, made in that colour, instead of one drawn
+ * in both. On for iOS: there a layout drawn in a colour it wasn't made with came out in another copy's colour when a word was on
+ * screen more than once (TOOLS all shadow, OFF all text, others each launch). Android recolours fine and keeps the one layout,
+ * which is cheaper.
+ */
+object GbaShadowLayout {
+    var apart = false
+}
+
+/** This text laid out again in [color] (and [drawStyle]) where [GbaShadowLayout] asks for it, else this very layout. */
+internal fun androidx.compose.ui.text.TextLayoutResult.ownColor(
+    color: Color, drawStyle: androidx.compose.ui.graphics.drawscope.DrawStyle? = null,
+): androidx.compose.ui.text.TextLayoutResult {
+    if (!GbaShadowLayout.apart) return this
+    val i = layoutInput
+    // No cache: a measurer's own takes the same word in another colour for the same layout.
+    return androidx.compose.ui.text.TextMeasurer(i.fontFamilyResolver, i.density, i.layoutDirection, cacheSize = 0).measure(
+        i.text, i.style.copy(color = color, drawStyle = drawStyle), i.overflow, i.softWrap, i.maxLines, i.placeholders, i.constraints,
+    )
+}
+
+/** [ownColor] for something drawn again and again: kept until the text's layout or the colour changes. Not Compose state: the draw's own. */
+internal class OwnColorLayout(private val drawStyle: androidx.compose.ui.graphics.drawscope.DrawStyle? = null) {
+    private var of: androidx.compose.ui.text.TextLayoutResult? = null
+    private var color = Color.Unspecified
+    private var own: androidx.compose.ui.text.TextLayoutResult? = null
+
+    fun of(text: androidx.compose.ui.text.TextLayoutResult, color: Color): androidx.compose.ui.text.TextLayoutResult {
+        own?.let { if (of === text && this.color == color) return it }
+        return text.ownColor(color, drawStyle).also { of = text; this.color = color; own = it }
+    }
+}
 
 /**
  * GBA-style text: the game draws its shadow one pixel right, down AND
@@ -178,9 +228,21 @@ fun GbaText(
     val scaleX = scaleX ?: gameFontScaleX(m)
     val appFont: com.pokedaisy.app.companion.ui.theme.FontChoice = font ?: com.pokedaisy.app.companion.ui.theme.AppFonts.current
     val pixel = appFont.pixel
+    val fontFamily = if (font != null) font.family() else pixelFontFamily()
+    val fontScale = CompanionSkins.current.fontScale
     // Bold in a smooth font (VIEW MODERN's Nunito, SETTINGS > FONT TYPE's) is its bold weight, not a second copy.
-    val style = gbaTextStyle(if (font != null) font.family() else pixelFontFamily(), m, scaleX, appFont).let {
-        if (bold && !pixel) it.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) else it
+    // VIEW MODERN's is its semibold (the user's call, 2026-12-17: extra bold headings shouted), its buttons' labels medium.
+    val weight = when {
+        pixel -> null
+        LocalButtonText.current -> androidx.compose.ui.text.font.FontWeight.Medium
+        !bold -> null
+        appFont == com.pokedaisy.app.companion.ui.theme.AppFont.MODERN -> androidx.compose.ui.text.font.FontWeight.SemiBold
+        else -> androidx.compose.ui.text.font.FontWeight.Bold
+    }
+    val style = remember(appFont, fontFamily, m, scaleX, weight, fontScale) {
+        gbaTextStyle(fontFamily, m, scaleX, appFont).let {
+            if (weight != null) it.copy(fontWeight = weight) else it
+        }
     }
     // The GBA's shadow is a whole font pixel; under a smooth font (SETTINGS > FONT) half of one, so it stays a shadow.
     val k = if (pixel) m.fontPixel.roundToInt() else (m.fontPixel * 0.5f).roundToInt().coerceAtLeast(1)
@@ -191,6 +253,8 @@ fun GbaText(
     val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 0)
     // Plain storage, not Compose state: it's written in layout and read in the draw right after, nothing to observe.
     val laid = remember { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(1) }
+    // The shadow's own layout ([GbaShadowLayout]), measured again when the text's is.
+    val shade = remember { OwnColorLayout() }
     Box(modifier) {
         Text(
             text, color = color, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
@@ -202,12 +266,20 @@ fun GbaText(
                     text, style, overflow = TextOverflow.Ellipsis, maxLines = maxLines,
                     constraints = androidx.compose.ui.unit.Constraints(maxWidth = size.width.roundToInt().coerceAtLeast(0)),
                 ).also { laid[0] = it }
-                if (shadow.alpha > 0f) when (CompanionSkins.current.shadow) {
-                    SkinShadow.PIXEL -> for ((dx, dy) in listOf(k to 0, 0 to k, k to k)) {
-                        drawText(layout, color = shadow, topLeft = Offset((dx + b).toFloat(), dy.toFloat()))
+                val skinShadow = CompanionSkins.current.shadow
+                val shadeColor = if (skinShadow == SkinShadow.SOFT) shadow.copy(alpha = shadow.alpha * 0.6f) else shadow
+                val under = if (shadow.alpha > 0f && skinShadow != SkinShadow.NONE) shade.of(layout, shadeColor) else layout
+                if (shadow.alpha > 0f) when (skinShadow) {
+                    SkinShadow.PIXEL -> {
+                        val x0 = b.toFloat()
+                        val x1 = (k + b).toFloat()
+                        val y1 = k.toFloat()
+                        drawText(under, color = shadeColor, topLeft = Offset(x1, 0f))
+                        drawText(under, color = shadeColor, topLeft = Offset(x0, y1))
+                        drawText(under, color = shadeColor, topLeft = Offset(x1, y1))
                     }
                     // A skin's soft shadow: one copy, half a font pixel down-right.
-                    SkinShadow.SOFT -> drawText(layout, color = shadow.copy(alpha = shadow.alpha * 0.6f), topLeft = Offset(k / 2f + b, k / 2f))
+                    SkinShadow.SOFT -> drawText(under, color = shadeColor, topLeft = Offset(k / 2f + b, k / 2f))
                     SkinShadow.NONE -> Unit
                 }
                 if (b > 0) drawText(layout, color = color, topLeft = Offset(b.toFloat(), 0f))
@@ -227,7 +299,13 @@ fun GbaRichText(
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
 ) {
-    val style = gbaTextStyle(pixelFontFamily(), m, gameFontScaleX(m))
+    val appFont = com.pokedaisy.app.companion.ui.theme.AppFonts.current
+    val fontFamily = pixelFontFamily()
+    val scaleX = gameFontScaleX(m)
+    val fontScale = CompanionSkins.current.fontScale
+    val style = remember(appFont, fontFamily, m, scaleX, fontScale) {
+        gbaTextStyle(fontFamily, m, scaleX, appFont)
+    }
     val k = m.fontPixel.roundToInt()
     fun build(shadow: Boolean) = androidx.compose.ui.text.buildAnnotatedString {
         for ((text, color, shade) in parts) {
@@ -239,8 +317,10 @@ fun GbaRichText(
     val shadow = remember(parts) { build(true) }
     val main = remember(parts) { build(false) }
     Box(modifier) {
-        if (CompanionSkins.current.shadow == SkinShadow.PIXEL) for ((dx, dy) in listOf(k to 0, 0 to k, k to k)) {
-            Text(shadow, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.offset { IntOffset(dx, dy) })
+        if (CompanionSkins.current.shadow == SkinShadow.PIXEL) {
+            Text(shadow, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.offset { IntOffset(k, 0) })
+            Text(shadow, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.offset { IntOffset(0, k) })
+            Text(shadow, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.offset { IntOffset(k, k) })
         }
         Text(main, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
@@ -384,25 +464,39 @@ fun DrawScope.drawTwoTone(top: Color, low: Color, line: Float, paint: DrawScope.
 /**
  * A one-line label wider than its room drawn narrower instead of cut short: its letters lose whole font pixels of width
  * (4 wide -> 3 -> 2 -> 1, the height kept, like [FittedGbaText]), centred. A plain layout, so a row measuring its
- * children's intrinsic sizes (the tab bar) can hold it.
+ * children's intrinsic sizes (the tab bar) can hold it. [start]: at the start of its room instead (a name beside an icon).
  */
-internal fun Modifier.narrowToFit(m: GbaTextMetrics): Modifier = layout { measurable, constraints ->
+internal fun Modifier.narrowToFit(m: GbaTextMetrics, start: Boolean = false): Modifier = layout { measurable, constraints ->
     val p = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
     val room = constraints.maxWidth
     val scale = if (p.width <= room) 1f else {
-        val steps = (m.fontPixel.toInt() - 1 downTo 1).map { it / m.fontPixel }
-        steps.firstOrNull { p.width * it <= room } ?: (room.toFloat() / p.width)
+        var found = room.toFloat() / p.width
+        // Whole steps are the pixel font's; a smooth one takes just what it needs.
+        if (com.pokedaisy.app.companion.ui.theme.AppFonts.current.pixel) for (step in m.fontPixel.toInt() - 1 downTo 1) {
+            val s = step / m.fontPixel
+            if (p.width * s <= room) { found = s; break }
+        }
+        found
     }
+    // A smooth font gets smaller as a whole first (to SMOOTH_SHRINK), then narrower: squeezed alone its letters went thin.
+    val tall = if (com.pokedaisy.app.companion.ui.theme.AppFonts.current.pixel) 1f else maxOf(scale, SMOOTH_SHRINK)
     val w = minOf(p.width, room).coerceAtLeast(constraints.minWidth)
     layout(w, p.height) {
-        p.placeWithLayer((w - p.width) / 2, 0) { scaleX = scale }
+        p.placeWithLayer(if (start) 0 else (w - p.width) / 2, 0) {
+            if (start) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+            scaleX = scale
+            scaleY = tall
+        }
     }
 }
 
-/** Labels inside keep their capitals in VIEW MODERN: the top level (page titles, section bands, group tabs, the tab bar,
- * the library's nav and pills, tags). Everything else reads as a sentence there ([com.pokedaisy.app.companion.i18n.ModernCase]). */
+private const val SMOOTH_SHRINK = 0.75f
+
+/** Labels inside keep their capitals: the top level (page titles, section bands, group tabs, the tab bar,
+ * the library's nav and pills, tags) - in RETRO. VIEW MODERN reads everything as a sentence, those too (the user's call,
+ * 2026-12-17) ([com.pokedaisy.app.companion.i18n.ModernCase]). */
 val LocalKeepCaps = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable
 fun KeepCaps(content: @Composable () -> Unit) =
-    androidx.compose.runtime.CompositionLocalProvider(LocalKeepCaps provides true, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(LocalKeepCaps provides !modernView, content = content)

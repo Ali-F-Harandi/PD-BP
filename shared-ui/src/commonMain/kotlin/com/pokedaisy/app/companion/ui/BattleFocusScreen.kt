@@ -307,14 +307,19 @@ private fun FocusHeader(mon: MonView, pill: String, dexTables: PokedexTables?, m
     val item = if (hidden) "???" else mon.heldItem?.ifEmpty { tr("NONE") }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(u * 36).clip(PixelRoundedShape(u * 4)).background(OptionColors.listFill),
+            // A tap opens its DEX entry ([LocalDexLink]); a foe whose facts SPOILERS keeps back keeps its entry back too.
+            Modifier.dexLink(if (hidden) 0 else mon.species, mon.name, PixelRoundedShape(u * 4))
+                .size(u * 36).clip(PixelRoundedShape(u * 4)).background(OptionColors.listFill),
             contentAlignment = Alignment.Center,
         ) { MonIcon(mon, size = u * 32, fit = true) }
         Spacer(Modifier.width(u * 5))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(u * 3)) {
             Row(Modifier.heightIn(min = m.lineHeight), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1.4f), verticalAlignment = Alignment.CenterVertically) {
-                    GbaText(mon.name, OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(1f, fill = false), maxLines = 1)
+                    GbaText(
+                        mon.name, OptionColors.label, OptionColors.labelShadow, m,
+                        Modifier.weight(1f, fill = false).dexNameLink(if (hidden) 0 else mon.species, mon.name), maxLines = 1,
+                    )
                     GenderMark(mon.genderSymbol, m, Modifier.padding(start = u * 2))
                     if (mon.status.isNotEmpty()) StatusBadge(mon.status, Modifier.padding(start = u * 4))
                 }

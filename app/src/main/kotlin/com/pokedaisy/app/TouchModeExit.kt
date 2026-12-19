@@ -5,3 +5,9 @@ package com.pokedaisy.app
 fun leaveTouchMode(activity: androidx.activity.ComponentActivity) {
     activity.window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0)?.requestFocusFromTouch()
 }
+
+/** Runs [act] once Android has left touch mode and focused something, each time [wanted] holds as it leaves. */
+fun onTouchModeLeft(activity: androidx.activity.ComponentActivity, wanted: () -> Boolean, act: () -> Unit) {
+    val root = activity.window.decorView
+    root.viewTreeObserver.addOnTouchModeChangeListener { touch -> if (!touch && wanted()) root.post { act() } }
+}

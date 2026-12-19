@@ -57,8 +57,8 @@ fun pixelCornersPath(
     // Row j of a corner (from the outer edge) is inset insets[j] steps: a
     // quarter circle of radius n, sampled at each row's outer edge.
     class Corner(radius: Float) {
-        val n = floor(radius.coerceAtMost(minOf(w, h) / 2f).coerceAtLeast(0f) / step).toInt()
-        private val insets = IntArray(n) { j -> n - floor(sqrt((n * n - (n - j) * (n - j)).toFloat())).toInt() }
+        private val insets = staircase(radius, minOf(w, h) / 2f, step)
+        val n = insets.size
         fun inset(j: Int) = if (j < n) insets[j] * step else 0f
     }
     val tl = Corner(topLeft)
@@ -200,11 +200,10 @@ private class Stairs(size: Size, topLeft: Float, topRight: Float, bottomRight: F
     val w = size.width
     val h = size.height
     private val limit = minOf(w, h) / 2f
-    private fun steps(radius: Float) = floor(radius.coerceAtMost(limit).coerceAtLeast(0f) / step).toInt()
-    private val tl = staircase(steps(topLeft))
-    private val tr = staircase(steps(topRight))
-    private val br = staircase(steps(bottomRight))
-    private val bl = staircase(steps(bottomLeft))
+    private val tl = staircase(topLeft, limit, step)
+    private val tr = staircase(topRight, limit, step)
+    private val br = staircase(bottomRight, limit, step)
+    private val bl = staircase(bottomLeft, limit, step)
 
     /** The left / right edge of the row through [y] (both from the shape's own top left). */
     fun left(y: Float): Float = inset(y, tl, bl) * step
@@ -226,8 +225,58 @@ private class Stairs(size: Size, topLeft: Float, topRight: Float, bottomRight: F
     }
 }
 
-/** Row j of a corner of [n] steps (from the outer edge) is inset this many steps: a quarter circle of radius n, sampled at each row's outer edge. */
-private fun staircase(n: Int) = IntArray(n) { j -> n - floor(sqrt((n * n - (n - j) * (n - j)).toFloat())).toInt() }
+/**
+ * How many [step]s each row of a corner is inset, from the outer edge. A window's corner is a quarter circle sampled at
+ * each row's outer edge. One that takes the whole side ([limit]: a pill's, a round button's) is sampled at the rows'
+ * middles, as a circle is drawn pixel by pixel: the other way left a point at its top, bottom and sides.
+ */
+private fun staircase(radius: Float, limit: Float, step: Float): IntArray {
+    val n = floor(radius.coerceAtMost(limit).coerceAtLeast(0f) / step).toInt()
+    if (n > 1 && radius >= limit) return IntArray(n) { j -> (n - 0.5f - j).let { y -> n - sqrt(n * n - y * y).roundToInt() } }
+    return IntArray(n) { j -> n - floor(sqrt((n * n - (n - j) * (n - j)).toFloat())).toInt() }
+}
+
+/** How much of the pixel ([i], [j]) from a corner's outer edges a circle of [r] covers: 0 none, 1 half, 2 all (4 x 4 samples; pd_canvas.c's corner_cover). */
+private fun cornerCover(r: Int, i: Int, j: Int): Int {
+    var within = 0
+    for (a in 1..7 step 2) for (b in 1..7 step 2) {
+        val dx = 8 * (r - i) - a
+        val dy = 8 * (r - j) - b
+        if (dx * dx + dy * dy <= 64 * r * r) within++
+    }
+    return if (within >= 12) 2 else if (within >= 5) 1 else 0
+}
+
+/**
+ * A rounded rect as the GBA games draw their type tags and round buttons: whole GBA pixels, the corner's partly covered
+ * ones at half strength, so a small circle reads round instead of notched. pd_canvas.c's pd_soft_rect, for a pill or a
+ * round button; windows keep [drawPixelRoundRect]'s hard corners. A smooth skin draws true arcs.
+ */
+fun DrawScope.drawSoftPixelRect(color: Color, topLeft: Offset = Offset.Zero, size: Size = this.size, radius: Float, step: Float = gbaPixelPx()) {
+    if (size.width <= 0f || size.height <= 0f) return
+    if (CompanionSkins.current.smooth) {
+        drawPath(pixelRoundRectPath(size, radius, step, topLeft), color)
+        return
+    }
+    val n = floor(radius.coerceAtMost(minOf(size.width, size.height) / 2f).coerceAtLeast(0f) / step).toInt()
+    val half = color.copy(alpha = color.alpha / 2)
+    for (j in 0 until n) {
+        val ys = floatArrayOf(topLeft.y + j * step, topLeft.y + size.height - (j + 1) * step)
+        var i = 0
+        while (i < n) {
+            val cover = cornerCover(n, i, j)
+            if (cover == 2) break
+            if (cover == 1) for (y in ys) {
+                drawRect(half, Offset(topLeft.x + i * step, y), Size(step, step))
+                drawRect(half, Offset(topLeft.x + size.width - (i + 1) * step, y), Size(step, step))
+            }
+            i++
+        }
+        val w = size.width - 2 * i * step
+        if (w > 0f) for (y in ys) drawRect(color, Offset(topLeft.x + i * step, y), Size(w, step))
+    }
+    drawRect(color, Offset(topLeft.x, topLeft.y + n * step), Size(size.width, size.height - 2 * n * step))
+}
 
 /** A growable float array, so a draw makes no boxed Floats. */
 private class FloatList {

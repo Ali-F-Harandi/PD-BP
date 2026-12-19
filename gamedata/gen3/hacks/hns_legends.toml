@@ -8,8 +8,10 @@
 # gPlayerParty 0x020002D8 [5/5] with gPlayerPartyCount 0x020210B8 [2/2] (one SHIINOTIC, as the game shows), gMain 0x03003650
 # [19/19], gSaveBlock1Ptr / 2Ptr 0x030035C8 / 0x030035C4 [30], the key SB2+0xAC and money SB1+0x494 (3000; SB1's position +4,
 # as HnS's), gObjectEvents 0x020009A8 [19/19], gMapHeader 0x0201FBD0 (mapsec 0x40, Cherrygrove), gBagPockets 0x02020F8C (HnS's
-# six pockets, their capacities byte for byte). Battle isn't read yet: no battle could be captured (its script command table
-# isn't where the other expansion builds keep it), so the battle addresses are left off.
+# six pockets, their capacities byte for byte). Battle isn't read: its battles (wild and trainer, scripted headless through
+# ScriptContext_SetupScript 0x082B44FC) run on an engine of its own on the field (gMain.callback2 stays the overworld's, gMain.
+# inBattle is never set, gBattleMons / gBattleTypeFlags / the controller funcs stay zero), so the battle addresses are left
+# off. Its state is the struct at 0x0201FDB4 (ROM_FEATURES' note 69).
 # Icons: gSpeciesInfo 0x088A3834 (0x10C-byte entries, HnS's: iconSprite +0x6C, iconPalIndex +0x8E), gMonIconPaletteTable
 # 0x0886F8F4 (the GF header's), gItemsInfo 0x08899918 (0x2C, icon +0x24). Names / types / moves / chart / map sections:
 # scripts/gen_expansion_tables.py hns_legends.

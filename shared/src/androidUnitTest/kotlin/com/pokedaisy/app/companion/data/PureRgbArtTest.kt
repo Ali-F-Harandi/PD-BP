@@ -11,7 +11,7 @@ import java.io.File
 import okio.Path.Companion.toOkioPath
 
 /**
- * PureRed's and PureBlue's art and dex pages, rebuilt from the player's own ROMs (skipped without them): PureRGB's own
+ * PureRed's, PureBlue's and PureGreen's art and dex pages, rebuilt from the player's own ROMs (skipped without them): PureRGB's own
  * party icons (8 tiles each, frame 2 beside frame 1), its fixed-size dex records with the category apart, MEW in the main
  * base data, the pic's bank from its base data. The art lands in app/build/gen1-art-pure to look at.
  */
@@ -19,6 +19,7 @@ class PureRgbArtTest {
     private val gbc = File(RETAIL_ROM_DIR).parentFile!!.let { File(it, "gbc") }
     private val pureRed = File(gbc, "Pokemon PureRed (v2.7.6).gb")
     private val pureBlue = File(gbc, "Pokemon PureBlue (v2.7.6).gb")
+    private val pureGreen = File(gbc, "Pokemon PureGreen (v2.7.6).gb")
 
     private fun rom(f: File): ByteArray {
         assumeTrue("$f not on this machine", f.isFile)
@@ -45,6 +46,12 @@ class PureRgbArtTest {
         val b = Gen1Art.icons(rom(pureBlue), Gen1Art.PURE_BLUE)
         assertEquals(151, r.size)
         for (dex in 1..151) assertEquals("$dex", r.getValue(dex).argb.map { it != 0 }, b.getValue(dex).argb.map { it != 0 })
+        val green = Gen1Art.extractTo(rom(pureGreen), out.toOkioPath())
+        assertTrue("regionmap/pure_green.png" in green && "regionmap/player_pure_green.png" in green && "gen1/pure_green/pokemon/25.png" in green)
+        val g = Gen1Art.icons(rom(pureGreen), Gen1Art.PURE_GREEN)
+        for (dex in 1..151) assertEquals("$dex", r.getValue(dex).argb.map { it != 0 }, g.getValue(dex).argb.map { it != 0 })
+        assertEquals(Gen1Art.PURE_GREEN.iconColors.toSet(), g.getValue(1).argb.filter { it != 0 }.toSet())
+        assertEquals(Gen1Art.PURE_GREEN.townMapColors.toSet(), Gen1Art.townMap(rom(pureGreen), Gen1Art.PURE_GREEN).argb.toSet())
         assertEquals(Gen1Art.PURE_RED.iconColors.toSet(), r.getValue(1).argb.filter { it != 0 }.toSet())
         // Two frames that differ (BULBASAUR bobs).
         val bulba = r.getValue(1).argb
@@ -86,7 +93,8 @@ class PureRgbArtTest {
      * is the `18 FE` the render core spins on. */
     @Test
     fun `the songs STEADY renders are the cart's music`() {
-        for ((file, sha1) in listOf(pureRed to TelemetrySampler.PURE_RED_V2_7_6_SHA1, pureBlue to TelemetrySampler.PURE_BLUE_V2_7_6_SHA1)) {
+        for ((file, sha1) in listOf(pureRed to TelemetrySampler.PURE_RED_V2_7_6_SHA1, pureBlue to TelemetrySampler.PURE_BLUE_V2_7_6_SHA1,
+            pureGreen to TelemetrySampler.PURE_GREEN_V2_7_6_SHA1)) {
             val rom = rom(file)
             val t = Gen1Music.forSha1(sha1)!!
             assertEquals(0x18 to 0xFE, (rom[t.spin].toInt() and 0xFF) to (rom[t.spin + 1].toInt() and 0xFF))

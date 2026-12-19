@@ -110,6 +110,15 @@ class DsTransitionHoldTest {
         assertTrue(hold.step(0x0202, 0, inFlow = true, on = true))
     }
 
+    @Test fun aTouchScreenKeptDarkIsNotALoad() {
+        // Heartfelt Gold after a battle: engine B all the way down, the top screen lit (PD-Q6KLJH). Let go after a second.
+        val hold = DsTransitionHold()
+        var frames = 0
+        while (hold.step(0x1000, 0, inFlow = true, on = true)) frames++
+        assertEquals(DsTransitionHold.DARK_FRAMES, frames)
+        repeat(100) { assertFalse(hold.step(0x1000, 0, inFlow = true, on = true)) }
+    }
+
     @Test fun neverLongerThanTheCap() {
         val hold = DsTransitionHold()
         val black = MgbaCore.FIELD_DARK_TOP or MgbaCore.FIELD_DARK_BOTTOM

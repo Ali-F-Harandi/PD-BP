@@ -246,11 +246,16 @@ bool pd_zip_close(struct pd_zip *z) {
 #define PD_PLATFORM "windows"
 #else
 #include <execinfo.h>
+#include <poll.h>
 #include <spawn.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#define PD_PLATFORM "macos"
+#else
 #define PD_PLATFORM "linux"
+#endif
 extern char **environ;
 #endif
 
@@ -480,8 +485,11 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
     }
     close(fd);
   }
-  // Then the signal does what it did before: the handler was set SA_RESETHAND, so a fault returns into its own default
-  // action; an abort is raised again.
+  poll(NULL, 0, 150); // the log's thread still has the last lines to write
+  // Then the signal does what it did before: a fault returns into its default action, an abort is raised again. Set it
+  // here and not only by SA_RESETHAND: a core's own handler (the 3DS core's recompiler, for its fast memory) may be the
+  // one installed and pass an unhandled fault on to this one, and it would then fault again forever.
+  signal(sig, SIG_DFL);
   if (sig == SIGABRT) {
     signal(SIGABRT, SIG_DFL);
     raise(SIGABRT);
@@ -539,6 +547,7 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
       w_module(f, frames[i]);
     CloseHandle(f);
   }
+  Sleep(150); // the log's thread still has the last lines to write
   return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -590,6 +599,13 @@ void pd_bug_init(const char *dir, const char *saves, const char *version, int bu
   fprintf(stderr, "PokeDaisy %s (build %d, %s), started %s\n", appVersion, appBuild, PD_PLATFORM, when);
   if (crashPending)
     fprintf(stderr, "[bug] the last session crashed (%s/crash.txt)\n", prevSession);
+}
+
+void pd_bug_before_exec(void) {
+#ifndef _WIN32
+  if (consoleFd >= 0)
+    dup2(consoleFd, 2);
+#endif
 }
 
 bool pd_bug_available(void) { return started; }

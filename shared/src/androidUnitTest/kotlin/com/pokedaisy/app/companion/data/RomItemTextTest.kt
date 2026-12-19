@@ -33,6 +33,8 @@ class RomItemTextTest {
         Case("Pokemon - Sapphire Version (USA, Europe) (Rev 2).gba", GameKind.EMERALD, NATIVE_SAPPHIRE, mapOf(13 to "20 points")),
         // Royal Sapphire: retail Sapphire's gItems rewritten in place, at retail's address.
         Case("Pokemon Royal Sapphire (v1.7).gba", GameKind.EMERALD, NATIVE_ROYAL_SAPPHIRE, mapOf(13 to "20 points")),
+        // Light Platinum+: retail Ruby rev 0's gItems rewritten in place, at retail's address.
+        Case("Pokemon Light Platinum (Light Platinum+).gba", GameKind.EMERALD, NATIVE_LIGHT_PLATINUM, mapOf(13 to "20 points")),
         // With no config (a table that isn't where its config says): gItems is found by its shape.
         Case("Pokemon - FireRed Version (USA, Europe) (Rev 1).gba", GameKind.FIRERED, null, mapOf(13 to "20 points", 289 to "executed last")),
         Case("Pokemon - Emerald Version (USA, Europe).gba", GameKind.EMERALD, null, mapOf(13 to "20 points")),
@@ -64,6 +66,9 @@ class RomItemTextTest {
         // Rogue's own items (827+) are in a second table.
         Case("Pokemon Emerald Rogue (v2.2.1-EX).gba", GameKind.EMERALD_ROGUE, NATIVE_EMERALD_ROGUE,
             mapOf(39 to "by 20 points", 827 to "species of Pokémon evolve")),
+        // Its Vanilla build: Potion is 14 (ROGUE BALL took 13), its own items from 377.
+        Case("Pokemon Emerald Rogue (v2.2.1-Vanilla).gba", GameKind.EMERALD_ROGUE, NATIVE_EMERALD_ROGUE_VANILLA,
+            mapOf(14 to "by 20 points", 377 to "species of Pokémon evolve")),
         Case("Pokemon Emerald Seaglass (v3.0).gba", GameKind.EMERALD_SEAGLASS, NATIVE_EMERALD_SEAGLASS, mapOf(28 to "by 20 points")),
         Case("Pokemon Glazed (v9.2.0).gba", GameKind.GLAZED, NATIVE_GLAZED, mapOf(168 to "donut")),
         Case("Pokemon Emerald Imperium (v1.3.1).gba", GameKind.IMPERIUM, NATIVE_IMPERIUM, mapOf(28 to "by 20 points")),
@@ -77,6 +82,8 @@ class RomItemTextTest {
         Case("Moemon Quetzal (Alpha 0.8.4 Hotfix) (English).gba", GameKind.QUETZAL, NATIVE_QUETZAL_MOEMON_V084, mapOf(28 to "by 20 points")),
         Case("Moemon Quetzal (Alpha 0.8.4 Hotfix) (Spanish).gba", GameKind.QUETZAL, NATIVE_QUETZAL_MOEMON_V084_ES, mapOf(28 to "Restaura 20 PS")),
         Case("Pokemon Unbound (v2.1.1.1) (French).gba", GameKind.UNBOUND, NATIVE_UNBOUND_FR, mapOf(13 to "Rend 20 PV")),
+        Case("Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba", GameKind.UNBOUND, NATIVE_UNBOUND_ES_ZA, mapOf(13 to "restaura 20 PS", 729 to "Dragonite")),
+        Case("Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba", GameKind.UNBOUND, NATIVE_UNBOUND_ZA, mapOf(13 to "by 20 points", 729 to "Dragonite")),
         Case("Pokemon Orange Islands.gba", GameKind.ORANGE_ISLANDS, NATIVE_ORANGE_ISLANDS, mapOf(13 to "20 points")),
         Case("Pokemon Ultra Violet (v1.22).gba", GameKind.FIRERED, NATIVE_ULTRA_VIOLET, mapOf(13 to "20 points")),
         Case("Pokemon FireRed Rocket Edition.gba", GameKind.FIRERED, NATIVE_ROCKET_EDITION, mapOf(13 to "20 points")),
@@ -85,10 +92,12 @@ class RomItemTextTest {
         Case("Pokemon Elysium (v2.5.0) (Part B).gba", GameKind.FIRERED, NATIVE_ELYSIUM_B, mapOf(13 to "20 points")),
         Case("Pokemon Rhythm (v1.4.0).gba", GameKind.RHYTHM, NATIVE_RHYTHM, mapOf(13 to "20 points")),
         Case("Pokemon Rhythm (v1.6.0).gba", GameKind.RHYTHM, NATIVE_RHYTHM_V1_6_0, mapOf(13 to "20 points")),
+        Case("Pokemon Rhythm (v1.7.1).gba", GameKind.RHYTHM, NATIVE_RHYTHM_V1_7_1, mapOf(13 to "20 points")),
         Case("Pokemon Oops All Eevees (v1.3.2).gba", GameKind.OOPS_ALL_EEVEES, NATIVE_OOPS_ALL_EEVEES, mapOf(13 to "20 points")),
         Case("Pokemon FireRed & LeafGreen+ (v1.5.1).gba", GameKind.FIRERED, NATIVE_FRLG_PLUS, mapOf(13 to "wound medicine")),
         Case("Pokemon Pisces (v1.5.4).gba", GameKind.PISCES, NATIVE_PISCES, mapOf(28 to "treating wounds")),
         Case("Pokemon Azoth (Beta 33) (English).gba", GameKind.AZOTH, NATIVE_AZOTH, mapOf(13 to "20")),
+        Case("Pokemon Azoth (Beta 32) (English).gba", GameKind.AZOTH, NATIVE_AZOTH, mapOf(13 to "20")),
         Case("Pokemon Super Dark Worship (v2.0.3) (English).gba", GameKind.SUPER_DARK_WORSHIP, NATIVE_SUPER_DARK_WORSHIP, mapOf(13 to "wound medicine")),
         Case("Pokemon Ash Gray (v4.5.3).gba", GameKind.FIRERED, NATIVE_ASH_GRAY, mapOf(13 to "20 points")),
         // Ghost Grey's RAGECANDYBAR in FireRed's POTION slot.
@@ -109,6 +118,7 @@ class RomItemTextTest {
         // Its MUSHROOM (POTION) and PLUMBER CAP (POKé BALL); v1.5 added the VS. RECORDER (823).
         Case("Super Mariomon (v1.5.2 Anniversary).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_5_2, mapOf(28 to "fun fungus", 1 to "Gadd Science")),
         Case("Super Mariomon (v1.5.1 Anniversary).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_5_1, mapOf(28 to "by 20 points", 802 to "wooden")),
+        Case("Super Mariomon (v1.4.2).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_4_2, mapOf(28 to "by 20 points", 802 to "wooden")),
         Case("Super Mariomon (v1.3).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_3, mapOf(28 to "by 20 points", 802 to "wooden")),
         Case("Super Mariomon (v1.2.2).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_2_2, mapOf(28 to "by 20 points")),
         Case("Super Mariomon (v1.2.1).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_2_1, mapOf(28 to "by 20 points")),
@@ -116,18 +126,29 @@ class RomItemTextTest {
         Case("Pokemon Team Rocket Dragonsden Version.gba", GameKind.TEAM_ROCKET, NATIVE_TEAM_ROCKET, mapOf(121 to "a cave or a dungeon")),
         // Wishes of Tomorrow's POTION, as its bag screen prints it.
         Case("Pokemon Wishes of Tomorrow (v1.2.6).gba", GameKind.WISHES, NATIVE_WISHES, mapOf(28 to "by 20 points")),
+        Case("Pokemon Wishes of Tomorrow (v1.3.2).gba", GameKind.WISHES, NATIVE_WISHES_V1_3_2, mapOf(28 to "by 20 points")),
+        Case("Pokemon Wishes of Tomorrow (v1.3.0).gba", GameKind.WISHES, NATIVE_WISHES_V1_3_0, mapOf(28 to "by 20 points")),
         Case("Pokemon Ceruleum (v1.1.1).gba", GameKind.CERULEUM, NATIVE_CERULEUM, mapOf(28 to "20 points")),
         Case("Pokemon Ceruleum (v1.1.1) (Alt 1).gba", GameKind.CERULEUM, NATIVE_CERULEUM_ALT, mapOf(28 to "20 points")),
         Case("Pokemon RecordKeepers (v1.2.1).gba", GameKind.RECORDKEEPERS, NATIVE_RECORDKEEPERS, mapOf(28 to "20 points")),
         Case("Pokemon Generation 3 Evolved (v1.0.22).gba", GameKind.GEN3_EVOLVED, NATIVE_GEN3_EVOLVED, mapOf(28 to "20 points")),
         Case("Pokemon Generation 3 Evolved (v1.0.17).gba", GameKind.GEN3_EVOLVED, NATIVE_GEN3_EVOLVED_V1_0_17, mapOf(28 to "20 points")),
         Case("Pokemon Generation 3 Evolved (v1.0.26).gba", GameKind.GEN3_EVOLVED, NATIVE_GEN3_EVOLVED_V1_0_26, mapOf(28 to "20 points")),
+        Case("Pokemon Generation 3 Evolved (v1.1.6).gba", GameKind.GEN3_EVOLVED, NATIVE_GEN3_EVOLVED_V1_1_6, mapOf(28 to "20 points")),
+        Case("Pokemon Generation 3 Evolved (v1.1.7).gba", GameKind.GEN3_EVOLVED, NATIVE_GEN3_EVOLVED_V1_1_7, mapOf(28 to "20 points")),
+        Case("Pokemon Journey (v1.0.3).gba", GameKind.JOURNEY, NATIVE_JOURNEY, mapOf(1 to "catching wild")),
+        Case("Pokemon Journey (v1.0.4).gba", GameKind.JOURNEY, NATIVE_JOURNEY_V1_0_4, mapOf(1 to "catching wild")),
+        // Petalburg Dynasty v1.9.1's POTION, as its bag shows it.
+        Case("Pokemon Petalburg Dynasty (v1.9.1).gba", GameKind.PETALBURG_DYNASTY, NATIVE_PETALBURG_DYNASTY_V1_9_1, mapOf(1 to "catching wild", 28 to "20 points")),
+        Case("Pokemon RougeRogue (v1.0.2).gba", GameKind.ROUGEROGUE, NATIVE_ROUGEROGUE, mapOf(1 to "catching wild", 28 to "Restores 20 HP")),
         // Monomyth's REPEL and ANTIDOTE, as its bag screen prints them (its own item ids, 32-byte gItems).
         Case("Pokemon Monomyth (v1.0).gba", GameKind.MONOMYTH, NATIVE_MONOMYTH, mapOf(93 to "for 100 steps", 33 to "poisoned")),
         Case("Pokemon Monomyth (v1.1).gba", GameKind.MONOMYTH, NATIVE_MONOMYTH_V1_1, mapOf(93 to "for 100 steps", 33 to "poisoned")),
         Case("Pokemon Monomyth (v1.2).gba", GameKind.MONOMYTH, NATIVE_MONOMYTH_V1_2, mapOf(93 to "for 100 steps", 33 to "poisoned")),
         // Dreamstone Mysteries' REPEL, as its bag shows it, and its own LAB PACKAGE ("Just a bunch of notes and things.").
         Case("Pokemon Dreamstone Mysteries.gba", GameKind.DREAMSTONE, NATIVE_DREAMSTONE, mapOf(114 to "for 100 steps", 829 to "notes and things")),
+        // Emerald Ex's REPEL and MACH BIKE (expansion 1.8.2's gItemsInfo, 0x3C-byte entries).
+        Case("Pokemon Emerald Ex (v1.0.5).gba", GameKind.EMERALD_EX, NATIVE_EMERALD_EX, mapOf(114 to "for 100 steps", 707 to "folding bicycle")),
     )
 
     /** What the Poller does on detecting [cfg]'s game: its table, or the vanilla one found by shape. */

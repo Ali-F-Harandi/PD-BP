@@ -73,6 +73,8 @@ class Gen2BoxSwapTest {
         /** The loop stops coming by after this many more calls (null: never). */
         var callsLeft: Int? = null
 
+        init { (if (cfg === GEN2_GOLD) GbField.Gold else GbField.Crystal).standOnMap(this) }
+
         private fun at(addr: Long): Pair<ByteArray, Int> = when {
             addr >= cartRam(1, 0xA000) && (addr and 0xFFFF) < 0xA010 -> sramTop to (addr and 0xFFFF).toInt() - 0xA000
             addr >= cartRam(1, 0xA000) -> sram to (addr and 0xFFFF).toInt() - (calls.box and 0xFFFF).toInt()

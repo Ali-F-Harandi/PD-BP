@@ -1,0 +1,48 @@
+# Pokémon Blaze Black / Volt White v3.1 as a game kit (docs/game-kits/README.md): Drayano's hacks of Black and White, edited in
+# place on retail's header, which the app reads by itself since 1.7.2 (BlazeBlack.kt: it tells them by their header's maker
+# code). As a kit they're named by their carts' CRC32s and [cart] ownTables says what they are: a hack of a cart the app
+# reads, run on that cart's own reader and native tables, with its own species' types, moves, machines and wild rates read
+# from the cart. The app's helpers that patch or call the game's code go by what the cart's code proves, as for any hack on a
+# retail header. KitExamplesTest checks the kit matches the four carts.
+format = 1
+
+[kit]
+id = 'example.blaze-black'
+name = 'Blaze Black / Volt White v3.1'
+author = 'PokeDaisy'
+version = 1
+
+[game]
+title = 'Blaze Black'
+engine = 'black'
+code = 'IRBO'
+revision = 0
+
+[cart]
+ownTables = true
+
+[build.blaze-black-clean]
+version = 'v3.1 Clean'
+crc32 = 'f03d5785'
+size = 209715200
+
+[build.blaze-black-full]
+version = 'v3.1 Full'
+crc32 = '9884ae94'
+size = 209715200
+
+[build.volt-white-clean]
+title = 'Volt White'
+version = 'v3.1 Clean'
+kind = 'WHITE'
+code = 'IRAO'
+crc32 = '95b377b9'
+size = 268435456
+
+[build.volt-white-full]
+title = 'Volt White'
+version = 'v3.1 Full'
+kind = 'WHITE'
+code = 'IRAO'
+crc32 = '98b5222f'
+size = 268435456

@@ -41,6 +41,32 @@ class PureRgbDecodeTest {
         }
     }
 
+    /** PureGreen on the same converted save (the puregreen* fixtures, captured fresh on this Mac): the same party, money, bag
+     * and place, and a wild PIDGEY against the lead. */
+    @Test
+    fun `PureGreen - party, money, bag, location and a wild battle`() {
+        activeGame = GameKind.PURE_GREEN
+        val t = readGen1Telemetry(pure("puregreen"), GEN1_PURE_GREEN)
+        assertFalse(t.inBattle)
+        assertEquals(listOf("PIKACHU", "SANDSLASH", "SNORLAX", "LAPRAS", "PIDGEOT", "RATICATE"), t.party.map { speciesName(it.species) })
+        assertEquals(listOf(182, 274, 450, 382, 300, 236), t.party.map { it.hp })
+        assertTrue(t.party.all { it.level == 100 && it.hp == it.maxHp })
+        assertEquals(listOf("THUNDERBOLT", "THUNDER", "FILTHY SLAM", "LIGHT SCREEN"), t.party[0].moves.map { lookupMove(it).name })
+        assertEquals(999999L, t.money)
+        assertEquals(16, t.items.size)
+        assertEquals("HELIX FOSSIL", itemName(t.items[0].itemId))
+        assertEquals("VERMILION CITY", lookupLocation(t.regionMapSectionId).mapSecName)
+        assertEquals(10 to 106, t.pokedex!!.caught.size to t.pokedex!!.seen.size)
+
+        val b = readGen1Telemetry(pure("puregreen_battle"), GEN1_PURE_GREEN)
+        assertTrue(b.inBattle)
+        val me = b.battleMons[BATTLE_POS_PLAYER_LEFT]
+        assertEquals(Triple("PIKACHU", 100, 182), Triple(speciesName(me.species), me.level, me.hp))
+        val foe = b.battleMons[BATTLE_POS_OPPONENT_LEFT]
+        assertEquals("PIDGEY" to 5, speciesName(foe.species) to foe.level)
+        assertEquals(BATTLE_INPUT_ACTION_SELECT to 0, readGen1BattleInput(pure("puregreen_battle"), GEN1_PURE_GREEN))
+    }
+
     @Test
     fun `its own tables - types, moves, items, places`() {
         activeGame = GameKind.PURE_RED

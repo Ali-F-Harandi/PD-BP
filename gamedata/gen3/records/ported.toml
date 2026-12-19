@@ -856,6 +856,16 @@ guide = 'GuideId.AMETHYST_V141'
 mapGroups = 0x083526A8
 altTrainers = [0x08A1861C, 0x08A02384, 0x08A0FD08]
 
+# Amethyst v1.4.3: v1.4.1's but its trainer tables moved and its own area data (AMETHYST_V143).
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_AMETHYST_V1_4_3]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_AMETHYST_V1_4_1'
+kotlin = false
+trainers = 0x08A27824
+guide = 'GuideId.AMETHYST_V143'
+altTrainers = [0x08A1A42C, 0x08A04194, 0x08A11B18]
+
 #
 # Pokémon Ultra Violet: retail FireRed rev 0's gTrainers (FireRed's gyms and League, one
 # trainer added at 530) and gLevelUpLearnsets, its own gWildMonHeaders (0x087339C0, all 14
@@ -925,7 +935,7 @@ trainerSizeOff = 0x20
 trainerPartyOff = 4
 trainerMon = 'GUIDE_TABLES_DREAMSTONE_TRAINER_MON'
 altTrainers = [0x085837E4]
-wildLayout = { kotlin = 'WildLayout(stride = 24)' }
+wildLayout = { kotlin = 'WildLayout(stride = 24, fishing = 4)' }
 mapGroups = 0x09186E6C
 
 #
@@ -967,6 +977,18 @@ kotlin = false
 trainers = 0x089A9DC0
 wildHeaders = 0x08FC13D4
 mapGroups = 0x0917995C
+
+# 2.65.5.2b's: its trainers are 0x3C bytes (4 more at the end), the rest the same shapes at its own addresses.
+#
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_ELITE_REDUX_V2_65_5_2B]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_ELITE_REDUX_V2_65_4_1B'
+kotlin = false
+trainers = 0x089C2084
+trainerStride = 0x3C
+wildHeaders = 0x08FE57C4
+mapGroups = 0x0920BB94
 
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
 [record.GUIDE_TABLES_EMERALD_DE]
@@ -1208,7 +1230,7 @@ trainerNameLen = 11
 trainerSizeOff = 0x20
 trainerPartyOff = 4
 trainerMon = 'GUIDE_TABLES_IMPERIUM_TRAINER_MON'
-wildLayout = { kotlin = 'WildLayout(stride = 24)' }
+wildLayout = { kotlin = 'WildLayout(stride = 24, fishing = 4)' }
 mapGroups = 0x08FC2F74
 
 # The four below from their release ROMs (expansion 1.9.4 / 1.9.2 / 1.12.3 / 1.15.2 per their RHHEXP
@@ -1299,6 +1321,16 @@ wildHeaders = 0x087AF0E4
 mapGroups = 0x086801D4
 
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_MARIOMON_V1_4_2]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_MARIOMON_V1_5_1'
+kotlin = false
+trainers = 0x08409F88
+learnsets = 0x08465DCC
+wildHeaders = 0x087B3B08
+mapGroups = 0x0868438C
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
 [record.GUIDE_TABLES_MARIOMON_V1_3]
 schema = 'gen3_guide'
 base = 'GUIDE_TABLES_MARIOMON_V1_5_1'
@@ -1382,7 +1414,7 @@ trainerSizeOff = 0x1F
 trainerPartyOff = 4
 trainerMon = 'GUIDE_TABLES_QUETZAL_TRAINER_MON'
 altTrainers = [0x09985F94, 0x099914E8]
-wildLayout = { kotlin = 'WildLayout(stride = 28, rockSmash = 3, fishing = 4)' }
+wildLayout = { kotlin = 'WildLayout(stride = 28, rockSmash = 3, fishing = 4, sand = 2, odds = WildOdds.QUETZAL)' }
 flagBanks = { kotlin = 'listOf(SaveBank(firstId = 0x1000, sb1Off = 0x2F2C, count = 0x2000))' }
 varBanks = { kotlin = 'listOf(SaveBank(firstId = 0x5000, sb1Off = 0x332C, count = 0x100))' }
 mapGroups = 0x089286BC
@@ -1858,6 +1890,14 @@ mapGroupsXor = 0x00B749DE
 # Unbound v2.1.1.1 FR: English's tables, its trainers renamed in place (MIRSKLE is Sylvain).
 #
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+# Unbound's ZA Megas builds: the learnsets moved with the added forms.
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_UNBOUND_ZA]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_UNBOUND'
+kotlin = false
+learnsets = 0x09FF10A4
+
 [record.GUIDE_TABLES_UNBOUND_FR]
 schema = 'gen3_guide'
 base = 'GUIDE_TABLES_UNBOUND'
@@ -2126,6 +2166,13 @@ evoLayout = { kotlin = 'EvoLayout(EvoScheme.CFRU, table = 0x09BD4F3CL, perMon = 
 # Amethyst v1.4.1: the same dex (entries byte for byte), its tables moved; 26 more species.
 #
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_AMETHYST_V1_4_3]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_AMETHYST_V1_4_1'
+kotlin = false
+abilityNames = 0x0894F410
+
 [record.POKEDEX_AMETHYST_V1_4_1]
 schema = 'gen3_pokedex'
 base = 'POKEDEX_AMETHYST'
@@ -2262,6 +2309,20 @@ palettes = 0x0857D07C
 speciesInfo = 0x08BF5B84
 speciesToNational = 0x08BF2C4E
 abilityNames = 0x08FC6DE4
+
+# 2.65.5.2b: the same shapes at its own addresses (each found from 2.65.4.1b's by its code's words and its contents).
+#
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_ELITE_REDUX_V2_65_5_2B]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_ELITE_REDUX_V2_65_4_1B'
+kotlin = false
+entries = 0x08B4B580
+frontPics = 0x0896CC0C
+palettes = 0x085841CC
+speciesInfo = 0x08C0FEDC
+speciesToNational = 0x08C0CFA6
+abilityNames = 0x08FEB49C
 
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
 [record.POKEDEX_EMERALD_DE]
@@ -2771,6 +2832,22 @@ nationalMagic = 0xDA
 
 # v1.3 / v1.2.x: one species fewer (no TIPTRON: NUM_SPECIES 1401), 153 dex numbers, 151 in the WORLD list.
 #
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_MARIOMON_V1_4_2]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_MARIOMON_V1_5_1'
+kotlin = false
+entries = 0x087D1A78
+frontPics = 0x083F9BCC
+palettes = 0x083E6E2C
+speciesInfo = 0x0842BA9C
+speciesToNational = 0x0842911A
+abilityNames = 0x0841F6BA
+regionalOrder = 0x08429C0C
+evoLayout = { kotlin = 'EvoLayout(EvoScheme.EXPANSION, table = 0x0844A7ACL, perMon = 10)' }
+levelUpLearnsets = 0x08465DCC
+nationalCount = 154
+
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
 [record.POKEDEX_MARIOMON_V1_3]
 schema = 'gen3_pokedex'
@@ -3550,6 +3627,31 @@ categorySuffix = ''
 metric = true
 probeCategory = 'Semilla'
 
+# Unbound's ZA Megas builds (Spanish v1.25's and English's patch): the base stats, pictures, palettes and
+# species-to-National list moved for the 43 added forms.
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_UNBOUND_ES_ZA]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_UNBOUND_ES'
+kotlin = false
+speciesInfo = 0x0963BC90
+frontPics = 0x09FE6C64
+palettes = 0x09FEBE84
+speciesToNational = 0x09FF7C70
+speciesCount = 1314
+notDexEntries = [254, 276]
+
+[record.POKEDEX_UNBOUND_ZA]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_UNBOUND'
+kotlin = false
+speciesInfo = 0x0963BC90
+frontPics = 0x09FE6C64
+palettes = 0x09FEBE84
+speciesToNational = 0x09FF7C70
+speciesCount = 1314
+notDexEntries = [254, 276]
+
 # Unbound v2.1.1.1 IT: English's tables, the dex text translated in place, metric with a decimal comma (the game's
 # own page: "Alt." / "Peso ... kg"). BULBASAUR's category stayed English's "Seed".
 [record.POKEDEX_UNBOUND_IT]
@@ -3958,3 +4060,137 @@ flagGet = 0x08069344
 setUpFieldMoveFlash = 0x0810CBB4
 fieldCallbacks = [0x0810CBFC]
 codeCrcs = [0xAC4D17B2, 0x19F9C4F9, 0xA460DEAE]
+
+# Team Rocket Edition 2026 (Spanish v3.0.9 / v3.1, expansion 1.14.4): its gSpeciesInfo page, National to 1062.
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_TEAM_ROCKET_V3_FLAGS]
+schema = 'gen3_dexflags'
+kotlin = false
+block = 'DexFlagBlock.SAVE_BLOCK_1'
+seen = 0x3740
+caught = 0x37C5
+bytes = 133
+
+[record.POKEDEX_TEAM_ROCKET_V3]
+schema = 'gen3_pokedex'
+kotlin = false
+entries = 0
+frontPics = 0
+palettes = 0
+speciesInfo = 0x08970CE8
+speciesToNational = 0
+abilityNames = 0x08E60C48
+footprints = 0
+abilityNameLength = 17
+abilityNameStride = 0x1C
+categoryPrefix = 'Pokémon'
+categorySuffix = ''
+metric = true
+probeCategory = 'Semilla'
+speciesCount = 1698
+nationalCount = 1062
+evoLayout = { kotlin = 'EvoLayout(EvoScheme.EXPANSION_PARAMS, record = 12, conditionsEnd = 39)' }
+flags = 'POKEDEX_TEAM_ROCKET_V3_FLAGS'
+nationalMagicOff = -1
+
+[record.POKEDEX_TEAM_ROCKET_V3.expansion]
+stride = 0xA8
+paletteOff = 0x60
+levelUpOff = 0x90
+teachableOff = 0x94
+evolutionsOff = 0x9C
+
+[record.POKEDEX_TEAM_ROCKET_V3_1]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_TEAM_ROCKET_V3'
+kotlin = false
+speciesInfo = 0x089758C0
+abilityNames = 0x08E65B68
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_TEAM_ROCKET_V3]
+schema = 'gen3_guide'
+kotlin = false
+trainers = 0x0850E288
+learnsets = 0x08970D78  # gSpeciesInfo[0].levelUpLearnset
+learnsetStride = 0xA8
+learnsetPairs = true
+wildHeaders = 0x090990D4
+sb1FlagsOff = 0x1DB0
+sb1VarsOff = 0x217E
+flagBytes = 0x3CE
+probeTrainer = 415
+probeName = 'BROCK'
+guide = 'GuideId.TEAM_ROCKET'
+trainerStride = 0x30
+trainerNameOff = 0x17
+trainerNameLen = 11
+trainerSizeOff = 0x24
+trainerPartyOff = 8
+trainerMon = 'GUIDE_TABLES_WISHES_TRAINER_MON'
+wildSets = 4
+wildSet = 0
+mapSecWide = true
+
+[record.GUIDE_TABLES_TEAM_ROCKET_V3_1]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_TEAM_ROCKET_V3'
+kotlin = false
+trainers = 0x0850F568
+learnsets = 0x08975950
+wildHeaders = 0x0909E11C
+
+# Elysium v2.5.0 (Parts A and B) and Clover v1.3.3: Ultra Violet's Pokédex tables, Part B's species tables repointed,
+# Clover's ability names moved and its category words its own.
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_ELYSIUM_A]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_ULTRA_VIOLET'
+kotlin = false
+
+[record.POKEDEX_ELYSIUM_B]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_ULTRA_VIOLET'
+kotlin = false
+entries = 0x08A3ADDC
+frontPics = 0x089EE2A0
+palettes = 0x089F05A0
+speciesInfo = 0x089EA560
+speciesToNational = 0x08A2F200
+footprints = 0x08A3A51C
+evolutions = 0x08A31070
+tmhmLearnsets = 0x08A2FAC8
+
+[record.POKEDEX_CLOVER]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_ULTRA_VIOLET'
+kotlin = false
+abilityNames = 0x0893A1C0
+categorySuffix = 'Pokémon'
+probeCategory = 'Anal Plant'
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_ELYSIUM_A]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_ULTRA_VIOLET'
+kotlin = false
+wildHeaders = 0x08AAB86C
+guide = 'GuideId.ELYSIUM'
+mapGroups = 0x083526A8
+probeName = 'HUNTER'
+
+[record.GUIDE_TABLES_ELYSIUM_B]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_ELYSIUM_A'
+kotlin = false
+learnsets = 0x089DBF60
+wildHeaders = 0x08A89E1C
+
+[record.GUIDE_TABLES_CLOVER]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_ULTRA_VIOLET'
+kotlin = false
+wildHeaders = 0x082CD614
+guide = 'GuideId.CLOVER'
+mapGroups = 0x083526A8
+probeName = 'Terry'

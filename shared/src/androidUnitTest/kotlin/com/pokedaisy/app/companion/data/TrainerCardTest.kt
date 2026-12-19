@@ -125,6 +125,98 @@ class TrainerCardTest {
         assertEquals(EM_FRONT to EM_BACK, front to back)
     }
 
+    /** A save made headless in Sapphire rev 1 (the game beaten): what its own card shows, front and back. */
+    private val rsCard = TrainerCardInfo(
+        style = CardStyle.RUBY_SAPPHIRE, name = TrainerCardArt.enc("CHRIS"), female = false, trainerId = 47042, hours = 41,
+        minutes = 30, money = 124069, dexCaught = 78, badges = 0xFF, stars = 1, hofDebut = (41 shl 16) or (15 shl 8) or 47,
+    )
+
+    @Test fun `Ruby and Sapphire - the card's save offsets`() {
+        // SaveBlock2 at 0x02024EA4, SaveBlock1 at 0x02025734 (static, no encryption key): every value the card reads poked in.
+        val ram = ByteArray(0x40000)
+        fun put(addr: Long, vararg b: Int) = b.forEachIndexed { i, v -> ram[(addr - 0x02000000L).toInt() + i] = v.toByte() }
+        fun u16(addr: Long, v: Int) = put(addr, v and 0xFF, v shr 8)
+        fun u32(addr: Long, v: Int) = put(addr, v and 0xFF, (v shr 8) and 0xFF, (v shr 16) and 0xFF, v ushr 24)
+        val sb2 = 0x02024EA4L
+        val sb1 = 0x02025734L
+        put(sb2, *TrainerCardArt.enc("MAY").toIntArray(), 0xFF)
+        put(sb2 + 8, 1) // female
+        u16(sb2 + 0x0A, 12345)
+        u16(sb2 + 0x0E, 12); put(sb2 + 0x10, 34)
+        u16(sb2 + 0x570, 120); u16(sb2 + 0x572, 56) // Battle Tower wins, best streak (past 49: a star)
+        u32(sb1 + 0x490, 4321)
+        fun flag(n: Int) { put(sb1 + 0x1220 + n / 8, (ram[(sb1 + 0x1220 + n / 8 - 0x02000000L).toInt()].toInt() or (1 shl (n % 8)))) }
+        flag(0x801); flag(0x807); flag(0x809)
+        u32(sb1 + 0x1540 + 4 * 10, 1); u32(sb1 + 0x1540 + 4 * 1, (20 shl 16) or (5 shl 8) or 6)
+        u32(sb1 + 0x1540 + 4 * 21, 7); u32(sb1 + 0x1540 + 4 * 23, 3); u32(sb1 + 0x1540 + 4 * 24, 2)
+        u32(sb1 + 0x1540 + 4 * 34, 9); u32(sb1 + 0x1540 + 4 * 35, 4)
+        for (i in 0 until 5) u16(sb1 + 0x2EFC + 32 * i + 8, 25) // the museum's five paintings: a star
+        // TREECKO (277) caught: owned and seen in SaveBlock2's dex and both seen copies in SaveBlock1.
+        for (at in listOf(sb2 + 0x28, sb2 + 0x5C, sb1 + 0x938, sb1 + 0x3A8C)) put(at + 276 / 8, 1 shl (276 % 8))
+        val c = readTrainerCard(object : MemoryReader {
+            override fun readCoreMemory(addr: Long, size: Int) = ram.copyOfRange((addr - 0x02000000L).toInt(), (addr - 0x02000000L).toInt() + size)
+        }, NATIVE_SAPPHIRE)!!
+        assertEquals(CardStyle.RUBY_SAPPHIRE, c.style)
+        assertEquals("MAY", c.nameText)
+        assertEquals(true, c.female)
+        assertEquals(12345, c.trainerId)
+        assertEquals(12 to 34, c.hours to c.minutes)
+        assertEquals(4321L, c.money)
+        assertEquals(1, c.dexCaught)
+        assertEquals(0b101, c.badges)
+        assertEquals((20 shl 16) or (5 shl 8) or 6, c.hofDebut)
+        assertEquals(3, c.stars) // the Hall of Fame, the streak, the paintings
+        assertEquals(listOf(7, 3, 2, 9, 4), listOf(c.trades, c.linkWins, c.linkLosses, c.linkPokeblocks, c.linkContests))
+        assertEquals(120 to 56, c.battleTowerWins to c.battleTowerStreak)
+        // English rev 0 has rev 0's font; a hack gets the card only once checked.
+        assertEquals(CardStyle.RUBY_SAPPHIRE_REV0, RETAIL_PORTS.getValue("AXVE0")().trainerCard?.style)
+        assertEquals(CardStyle.RUBY_SAPPHIRE_REV0, RETAIL_PORTS.getValue("AXPE0")().trainerCard?.style)
+        assertEquals(CardStyle.ROYAL_SAPPHIRE, NATIVE_ROYAL_SAPPHIRE.trainerCard?.style)
+        assertNull(NATIVE_LIGHT_PLATINUM.trainerCard)
+    }
+
+    @Test fun `Ruby and Sapphire card - drawn like the game`() {
+        // Each matched pixel for pixel against headless screenshots of the game's own card for that save, front and back.
+        val sapphire = art(RETAIL_ROM_DIR + "Pokemon - Sapphire Version (USA, Europe) (Rev 1).gba", CardStyle.RUBY_SAPPHIRE)
+        val got = mutableListOf(rendered(sapphire, rsCard, false, "sapphire_front"), rendered(sapphire, rsCard, true, "sapphire_back"))
+        // The same save poked: her card, no POKéDEX, every back line, three stars (a streak past 49, the paintings).
+        val more = rsCard.copy(
+            female = true, stars = 3, dexCaught = null, trades = 12, linkWins = 3, linkLosses = 1,
+            linkContests = 2, linkPokeblocks = 5, battleTowerWins = 140, battleTowerStreak = 56,
+        )
+        got += rendered(sapphire, more, false, "sapphire_more_front")
+        got += rendered(sapphire, more, true, "sapphire_more_back")
+        // English rev 0's font, on a Ruby save (her card, three badges; that screenshot caught the colon blinked off).
+        val rev0 = art(RETAIL_ROM_DIR + "Pokemon - Ruby Version (USA, Europe).gba", CardStyle.RUBY_SAPPHIRE_REV0)
+        val viola = TrainerCardInfo(
+            style = CardStyle.RUBY_SAPPHIRE_REV0, name = TrainerCardArt.enc("VIOLA"), female = true, trainerId = 44286, hours = 11,
+            minutes = 3, money = 42570, dexCaught = 31, badges = 0x7, stars = 0, hofDebut = 0,
+        )
+        got += rendered(rev0, viola, false, "ruby_rev0_front", colon = false)
+        got += rendered(rev0, viola, true, "ruby_rev0_back")
+        assertEquals(listOf(RS_FRONT, RS_BACK, RS_MORE_FRONT, RS_MORE_BACK, RS0_FRONT, RS0_BACK), got)
+        // Every English rev 1 / 2 cart draws it the same, from its own bytes.
+        for (rom in listOf("Ruby Version (USA, Europe) (Rev 1)", "Ruby Version (USA, Europe) (Rev 2)", "Sapphire Version (USA, Europe) (Rev 2)")) {
+            val a = art(RETAIL_ROM_DIR + "Pokemon - $rom.gba", CardStyle.RUBY_SAPPHIRE)
+            assertEquals(rom, RS_FRONT to RS_BACK, crc(TrainerCardArt.render(a, rsCard, false)) to crc(TrainerCardArt.render(a, rsCard, true)))
+        }
+    }
+
+    @Test fun `Royal Sapphire card - Sapphire's card, its own front pics`() {
+        // Its save's card (headless, the colon blinked off), and the same with the gender byte poked to hers.
+        val art = art(RETAIL_ROM_DIR + "Pokemon Royal Sapphire (v1.7).gba", CardStyle.ROYAL_SAPPHIRE)
+        val sam = TrainerCardInfo(
+            style = CardStyle.ROYAL_SAPPHIRE, name = TrainerCardArt.enc("SAM"), female = false, trainerId = 8199, hours = 54,
+            minutes = 31, money = 107884, dexCaught = 240, badges = 0xFF, stars = 1, hofDebut = (41 shl 16) or (14 shl 8) or 21,
+        )
+        val got = listOf(
+            rendered(art, sam, false, "royal_front", colon = false), rendered(art, sam, true, "royal_back"),
+            rendered(art, sam.copy(female = true), false, "royal_female_front", colon = false),
+            rendered(art, sam.copy(female = true), true, "royal_female_back"),
+        )
+        assertEquals(listOf(RSR_FRONT, RSR_BACK, RSR_FEMALE_FRONT, RSR_FEMALE_BACK), got)
+    }
+
     @Test fun `Unbound card - FireRed's in Unbound's colours`() {
         val art = art(RomFileReader.UNBOUND_PATH, CardStyle.UNBOUND)
         val c = card("unbound", NATIVE_UNBOUND_WITH_DEX)
@@ -144,6 +236,14 @@ class TrainerCardTest {
             rendered(art, five, false, "legacy_stars_front", colon = false), rendered(art, five, true, "legacy_stars_back"),
         )
         assertEquals(listOf(LG_FRONT, LG_BACK, LG_STARS_FRONT, LG_STARS_BACK), got)
+    }
+
+    @Test fun `Modern Emerald card - retail's card over its own save`() {
+        val art = art(RETAIL_ROM_DIR + "Pokemon Modern Emerald (v3.6).gba", CardStyle.MODERN_EMERALD)
+        val c = card("modern_emerald_modern", NATIVE_MODERN_EMERALD)
+        // Matched against headless screenshots of its own card for this save, front and back (the colon blinked off).
+        val got = rendered(art, c, false, "modern_emerald_front", colon = false) to rendered(art, c, true, "modern_emerald_back")
+        assertEquals(ME_FRONT to ME_BACK, got)
     }
 
     @Test fun `Lazarus - its own save offsets and star rules`() {
@@ -274,6 +374,16 @@ class TrainerCardTest {
         // screenshot of the game's own card for this save pixel for pixel.
         const val FR_FRONT = "d62339db"
         const val FR_BACK = "045996a2"
+        const val RS_FRONT = "57e3ba2c"
+        const val RS_BACK = "d4fdd549"
+        const val RS_MORE_FRONT = "0162d497"
+        const val RS_MORE_BACK = "668417b2"
+        const val RS0_FRONT = "9407e08d"
+        const val RS0_BACK = "7dc756cf"
+        const val RSR_FRONT = "54dc4248"
+        const val RSR_BACK = "9b226d06"
+        const val RSR_FEMALE_FRONT = "a7c50834"
+        const val RSR_FEMALE_BACK = "385bfb63"
         const val EM_FRONT = "f3e14960"
         const val EM_BACK = "74484c21"
         // Not a copy of a game screen: recorded once it looked right.
@@ -285,6 +395,8 @@ class TrainerCardTest {
         const val LG_BACK = "74484c21"
         const val LG_STARS_FRONT = "19efdadd"
         const val LG_STARS_BACK = "90074f39"
+        const val ME_FRONT = "2debcf9a"
+        const val ME_BACK = "b6ff7005"
         const val LZ_FRONT = "4daa6af1"
         const val LZ_BACK = "4c5a1651"
         const val LZ_FEMALE_FRONT = "cfef77a8"

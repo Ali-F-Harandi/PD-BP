@@ -20,6 +20,13 @@ int pk_call_safe(struct mCore* core);
 void pk_call_set_cap(long steps);
 /** Learns the main loop's depth: once after every frame the host runs (GBA only). */
 void pk_rest_note(struct mCore* core);
+
+/** Whether the GBA game has crashed: it runs on, but where no memory is. After every frame [pk_crash_note]; a new game
+ * or a state load starts over ([pk_crash_reset]). [pk_crash_state]: 0 = no, 1 = yes, 2 = yes, and within seconds of
+ * that start (a state taken of a crashed game). */
+void pk_crash_note(struct mCore* core);
+void pk_crash_reset(void);
+int pk_crash_state(void);
 /** Forgets it: a new game. */
 void pk_rest_reset(void);
 

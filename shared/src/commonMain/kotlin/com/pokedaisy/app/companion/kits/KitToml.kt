@@ -174,14 +174,16 @@ object KitToml {
         private fun checked(v: String): String {
             if (v.length > KitLimits.STRING_CHARS) fail("a string is too long")
             for (ch in v) {
-                val code = ch.code
-                if (code < 0x20 && ch != '\t' || code == 0x7F || code in 0x80..0x9F || code in 0x200B..0x200F ||
-                    code in 0x202A..0x202E || code in 0x2066..0x2069 || code == 0xFEFF) fail("a string holds a hidden character")
+                if (ch.isHiddenInAKit()) fail("a string holds a hidden character")
             }
             return v
         }
     }
 }
+
+/** A control or text-direction character: never in a kit's text. */
+internal fun Char.isHiddenInAKit(): Boolean = code < 0x20 && this != '\t' || code == 0x7F || code in 0x80..0x9F || code in 0x200B..0x200F ||
+    code in 0x202A..0x202E || code in 0x2066..0x2069 || code == 0xFEFF
 
 /** What a kit may be, in all: the caps every reader goes by (the user's rule for added files: checked, size-capped). */
 object KitLimits {
@@ -193,11 +195,13 @@ object KitLimits {
     const val TOML_CHARS = 256 * 1024
     const val TOML_LINES = 6000
     const val LINE_CHARS = 4000
-    const val TABLES = 64
+    const val TABLES = 400
     const val KEYS_PER_TABLE = 400
     const val NESTING = 4
     const val LIST_ITEMS = 4096
     const val STRING_CHARS = 512
+    /** Its guide.txt ([KitGuideText]). */
+    const val GUIDE_BYTES = 256 * 1024
     /** A name, author or title shown in the app. */
     const val LABEL_CHARS = 64
     /** One of the kit's own pictures (PNG). */

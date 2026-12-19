@@ -34,7 +34,9 @@ object Gen3SaveReader {
         val code = rom.gameCode()
         // Full-size hacks under a retail header (or Ultra Violet's own) can move save offsets or change Pokémon records;
         // past 16 MB only the hacks the editor knows ([HACKS]) open.
-        if (length >= MAX_ROM_SIZE && (code == "BPEE" || code == "BPRE" || code == "PUVV")) {
+        // Light Platinum+ is retail Ruby rev 0 edited in place at retail's size (its own species and moves in Ruby's
+        // ids): hashed too, so its saves aren't read or traded as retail Ruby's.
+        if (length >= MAX_ROM_SIZE && (code == "BPEE" || code == "BPRE" || code == "PUVV" || code == "AXVE")) {
             val sha = if (key == null) rom.sha1() else synchronized(shaCacheLock) { shaCache.getOrPut(key) { rom.sha1() } }
             // A hack the editor knows: its own layout, its rules read from the ROM (once). Behind [SaveEditorHacks].
             if (sha != null) HACKS[sha]?.let { hack -> return hack.format.takeIf { SaveEditorHacks.enabled && loadRules(hack, rom, sha) } }
@@ -235,7 +237,7 @@ object Gen3SaveReader {
     private val NOT_RETAIL_SAVES = with(com.pokedaisy.app.companion.data.TelemetrySampler) {
         setOf(
             RECHARGED_YELLOW_V1_8_0_SHA1, RECHARGED_YELLOW_V1_9_0_SHA1, RECHARGED_YELLOW_V1_9_4_SHA1, RECHARGED_YELLOW_V1_9_7_SHA1,
-            FIRERED_LEAFGREEN_PLUS_V1_5_1_SHA1,
+            FIRERED_LEAFGREEN_PLUS_V1_5_1_SHA1, LIGHT_PLATINUM_PLUS_UNVERSIONED_SHA1, LIGHT_PLATINUM_PLUS_B_UNVERSIONED_SHA1,
         )
     }
 

@@ -50,6 +50,12 @@ The app shows every license below in full under Settings > LICENSES.
   West Software's (MIT-style notice in the files); its libretro layer links
   RetroArch's libretro-common (MIT). third_party/patches/gpsp-pokedaisy.patch (the
   cartridge in the host's buffer) and the glue (3ds/emu/pd_gpsp*.c) are ours.
+- PS Vita build only (vita/): libvita2d (third_party/libvita2d), Copyright (c) 2015
+  Sergi Granell (xerpi), MIT License - https://github.com/xerpi/libvita2d (source:
+  the submodule's pinned commit), built into the .vpk with the port's GXM drawing;
+  the .vpk also links VitaSDK's runtime and system-module stubs (https://vitasdk.org:
+  newlib, vita-headers' MIT stubs, libgcc). The .vpk ships every licence's text as
+  licenses.txt (vita/CMakeLists.txt, vita/licenses/).
 - rcheevos (third_party/rcheevos), Copyright (c) 2018 RetroAchievements.org,
   MIT License - https://github.com/RetroAchievements/rcheevos
 - The libretro GBA core over armGBA (libretro/armgba):
@@ -98,6 +104,10 @@ The app shows every license below in full under Settings > LICENSES.
   runtime's libwinpthread-1.dll, MIT / BSD-style license; GCC's
   libgcc_s_seh-1.dll, GNU GPL 3.0 with the GCC Runtime Library Exception 3.1;
   and zlib1.dll (zlib, above). The zip's licenses/ folder has every text.
+- The macOS app (PokeDaisy-<version>-macos.zip, never the APK) carries, beside
+  the program and its cores: SDL2 (libSDL2-2.0.0.dylib, built from source for
+  Apple silicon and Intel), Copyright (C) 1997-2025 Sam Lantinga, zlib license -
+  https://libsdl.org. The app's Contents/Resources/licenses folder has every text.
 - The Nintendo Switch homebrew program (pokedaisy.nro, never the APK) links in,
   beside the program, mGBA and the app's melonDS engine (above): devkitPro's
   libnx, Copyright 2017-2018 libnx Authors, ISC license -
@@ -125,6 +135,11 @@ The app shows every license below in full under Settings > LICENSES.
   BananaDS pins, with BananaDS's patches and PokeDaisy's
   app/src/main/cpp/bananads/melonds-expand.patch applied to a build copy (the
   same bundled libraries as below).
+- melonadeDS, NeytotheNey's fork of melonDS Android, GNU GPL 3.0 -
+  https://github.com/NeytotheNey/melonadeDS (its core: melonDS-android-lib,
+  branch melonade). DS 60 FPS (shared/src/commonMain/cpp/nds/pk_nds_smooth.cpp)
+  is a port of its GPU3D_HalfCamera.cpp's halfway camera, onto PokeDaisy's own
+  hooks in melonDS.
 - melonDS (third_party/melonds), Copyright (c) melonDS team, GNU GPL 3.0 -
   https://github.com/melonDS-emu/melonDS (source: the submodule's pinned commit,
   with PokeDaisy's changes in third_party/patches/melonds-pokedaisy.patch). Built
@@ -153,27 +168,33 @@ The app shows every license below in full under Settings > LICENSES.
 - Atkinson Hyperlegible (app/src/main/assets/fonts, website/public/fonts: the manual's
   reading text), Copyright 2020 Braille Institute of America, Inc., SIL Open Font
   License 1.1 (app/src/main/assets/fonts/LICENSE-AtkinsonHyperlegible.txt).
-- Nunito (app/src/main/assets/fonts/Nunito-SemiBold.ttf, Nunito-ExtraBold.ttf: the MODERN view's text),
+- Nunito (app/src/main/assets/fonts/Nunito-Medium.ttf, Nunito-SemiBold.ttf, Nunito-ExtraBold.ttf: the MODERN view's text),
   Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito), SIL Open Font License 1.1
-  (app/src/main/assets/fonts/LICENSE-Nunito.txt); the variable font's 600 and 800 weights, cut to Latin.
+  (app/src/main/assets/fonts/LICENSE-Nunito.txt); the variable font's 600 and 800 weights, cut to Latin;
+  the 500 one worked out from those two by scripts/gen_nunito_medium.py.
 - PixelMplus10 (app/src/main/assets/fonts/PixelMplusJP.ttf; website/public/fonts/PixelMplusJP-site.ttf:
   the website's Japanese), by itouhiro, M+ FONT LICENSE (app/src/main/assets/fonts/LICENSE-PixelMplus.txt);
   cut to Japanese and rescaled by scripts/gen_jp_font.py, cut again to the site's characters by
-  website/scripts/gen_site_jp_font.py.
+  website/scripts/gen_site_jp_font.py. Its kana the menus use are drawn into bitmaps for the 3DS, desktop and
+  Switch builds by 3ds/tools/gen_font_cjk.py (3ds/core/pd_font_cjk_gen.c).
 - Galmuri9 (app/src/main/assets/fonts/GalmuriKO.ttf and GalmuriCYR.ttf: the app's Korean and Cyrillic;
   website/public/fonts/GalmuriKO-site.ttf: the website's Korean), Copyright (c) 2019-2025 Lee Minseo
   (https://github.com/quiple/galmuri), SIL Open Font License 1.1 (app/src/main/assets/fonts/LICENSE-Galmuri.txt);
   cut to Hangul and rescaled by scripts/gen_ko_font.py, cut to the Cyrillic block and rescaled by
   scripts/gen_cyrillic_font.py (renamed PokeDaisy Galmuri KO / CYR), Hangul cut again to the site's characters by
-  website/scripts/gen_site_ko_font.py.
+  website/scripts/gen_site_ko_font.py. Its Hangul the menus use are drawn into bitmaps for the 3DS, desktop
+  and Switch builds by 3ds/tools/gen_font_cjk.py (3ds/core/pd_font_cjk_gen.c).
 - Fusion Pixel Font 12px zh_hans (app/src/main/assets/fonts/PixelCJK.ttf: the app's Simplified Chinese), Copyright
   (c) 2022 TakWolf (https://github.com/TakWolf/fusion-pixel-font), SIL Open Font License 1.1
   (app/src/main/assets/fonts/LICENSE-PixelCJK.txt); cut to GB2312's characters and put on Pixel Operator's pixel
-  grid, renamed PokeDaisy Pixel CJK.
+  grid, renamed PokeDaisy Pixel CJK. Its characters the menus use are drawn into bitmaps for the 3DS, desktop and
+  Switch builds by 3ds/tools/gen_font_cjk.py (3ds/core/pd_font_cjk_gen.c).
 - Rubik Medium (website/public/fonts/Rubik-Medium.woff2: the website's buttons), Copyright 2015 The Rubik
   Project Authors (https://github.com/googlefonts/rubik), SIL Open Font License 1.1
   (website/public/fonts/LICENSE-Rubik.txt); the weight 500 instance, cut to Latin with fontTools.
-- PokeAPI (https://pokeapi.co), BSD 3-Clause: the National Dex species list
+- PokeAPI (https://pokeapi.co), BSD 3-Clause: the National Dex species list, and the Simplified Chinese
+  names (Pokemon, moves, items, abilities, types, places, Pokedex categories) gathered by kc4401cn
+  (shared/src/commonMain/kotlin/com/pokedaisy/app/companion/i18n/GameNamesZh.kt)
   (third_party/licenses/PokeAPI-BSD-3-Clause.txt).
 - AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines and Apache Commons
   Compress (with Commons IO, Codec and Lang), Apache License 2.0
@@ -195,6 +216,14 @@ The app shows every license below in full under Settings > LICENSES.
   Google Play services' play-services-basement and play-services-tasks, under
   the Android Software Development Kit License
   (https://developer.android.com/studio/terms).
+- Firebase Crashlytics for iOS (firebase-ios-sdk: Core, Crashlytics, Installations,
+  Sessions; with GoogleDataTransport, GoogleUtilities and Promises), Copyright
+  Google LLC, Apache License 2.0 (third_party/licenses/Apache-2.0.txt); nanopb,
+  Copyright (c) 2011 Petteri Aimonen, zlib License
+  (third_party/licenses/nanopb-zlib.txt); a file of libunwind's
+  (third_party/licenses/Firebase-Crashlytics-libunwind.txt) - in the iPhone and
+  iPad app's official builds only, and not started until the player turns CRASH
+  REPORTS on.
 - AndroidX Credential Manager (credentials, credentials-play-services-auth) and
   Google Identity's googleid library, Apache License 2.0 - CLOUD SYNC's SIGN IN
   WITH GOOGLE (Android's account picker). They pull in Google Play services'
@@ -211,7 +240,16 @@ The app shows every license below in full under Settings > LICENSES.
   Copyright Citra Emulator Project and Azahar Emulator Project, GNU GPL 2.0 or later (used here under the
   GPL 3.0) - https://github.com/azahar-emu/azahar, with third_party/patches/azahar-pokedaisy.patch; its
   built-in console key blob is forced off (n3ds/src/main/cpp/CMakeLists.txt). Its externals that the build
-  links keep their own licenses, each on the LICENSES page.
+  links keep their own licenses, each on the LICENSES page. The desktop hosts' 3DS core
+  (pokedaisy_3ds_libretro, libretro/n3ds) is Azahar's own libretro core over the same patch, the key blob
+  forced off the same way; the macOS app carries every external's license text in its licenses folder.
+- MoltenVK (the macOS app's libMoltenVK.dylib, Vulkan for the 3DS core), Copyright The Brenwill Workshop Ltd.
+  and the Khronos Group, Apache License 2.0 - https://github.com/KhronosGroup/MoltenVK.
+- linux/libretro_vulkan.h, libretro's Vulkan interface header, Copyright The RetroArch team, MIT license.
+- Azahar RF (third_party/azahar-rf, the second 3DS core since 1.7.2, the n3dsrf module, libpk_n3ds_rf.so),
+  rfandango's experimental fork of Azahar for Adreno GPUs, GNU GPL 3.0 - https://github.com/rfandango/azahar-rf,
+  with third_party/patches/azahar-rf-pokedaisy.patch; its key blob is forced off the same way
+  (n3dsrf/src/main/cpp/CMakeLists.txt). Its dynarmic is its own fork (0BSD); its other externals are Azahar's.
 - Builds made with a flag only, in no release so far: Dolphin (third_party/dolphin, Wii
   games, the wii module), Copyright Dolphin Emulator Project, GNU GPL 2.0 or later (used here under the GPL 3.0;
   its Externals under their own licenses, listed in its LICENSES folder) - https://github.com/dolphin-emu/dolphin,

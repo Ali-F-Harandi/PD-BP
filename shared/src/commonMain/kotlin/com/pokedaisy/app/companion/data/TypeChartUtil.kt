@@ -1,5 +1,11 @@
 package com.pokedaisy.app.companion.data
 
+import androidx.compose.runtime.Immutable
+import com.pokedaisy.app.companion.i18n.GameNamesZh
+import kotlin.concurrent.Volatile
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+
 val typeNames = mapOf(
     0 to "Normal", 1 to "Fighting", 2 to "Flying", 3 to "Poison", 4 to "Ground",
     5 to "Rock", 6 to "Bug", 7 to "Ghost", 8 to "Steel", 9 to "???",
@@ -45,19 +51,67 @@ internal fun reversedPct(pct: Int): Int = when (pct) {
  * each defending type's matchup multiplied, turned around first against a REVERSE-type defender ([reversedPct]).
  */
 fun typeMultiplierPct(atkType: Int, defType1: Int, defType2: Int, defType3: Int = TYPE_NONE): Int {
-    val defs = defendingTypes(defType1, defType2, defType3)
-    val reverse = reversed(defs)
-    var pct = 100
-    for (def in defs) {
-        val single = singleTypeMultiplierPct(atkType, def)
-        pct = pct * (if (reverse) reversedPct(single) else single) / 100
+    val has2 = defType2 != TYPE_NONE && defType2 != defType1
+    val has3 = defType3 != TYPE_NONE && defType3 != defType1 && defType3 != defType2
+    val rev = activeReverseType
+    val reverse = rev != TYPE_NONE && (defType1 == rev || (has2 && defType2 == rev) || (has3 && defType3 == rev))
+    val s1 = singleTypeMultiplierPct(atkType, defType1)
+    var pct = if (reverse) reversedPct(s1) else s1
+    if (has2) {
+        val s2 = singleTypeMultiplierPct(atkType, defType2)
+        pct = pct * (if (reverse) reversedPct(s2) else s2) / 100
+    }
+    if (has3) {
+        val s3 = singleTypeMultiplierPct(atkType, defType3)
+        pct = pct * (if (reverse) reversedPct(s3) else s3) / 100
     }
     return pct
 }
 
+private val MOVE_KEY_LATIN = CharArray(0x250) { code ->
+    val c = code.toChar()
+    val idx = ACCENTED.indexOf(c)
+    val un = if (idx < 0) c else UNACCENTED[idx]
+    val up = un.uppercaseChar()
+    if (up in 'A'..'Z') up else '\u0000'
+}
+private val moveKeyCache = LockedLru<String, String>(1024)
+
 /** A move's name with its case, accents and punctuation gone, for [moveMultiplierPct]'s lists. */
-internal fun moveKey(name: String): String =
-    name.map { c -> ACCENTED.indexOf(c).let { if (it < 0) c else UNACCENTED[it] } }.joinToString("").uppercase().filter { it in 'A'..'Z' }
+internal fun moveKey(name: String): String {
+    var allUpperAscii = true
+    for (i in 0 until name.length) {
+        if (name[i] !in 'A'..'Z') {
+            allUpperAscii = false
+            break
+        }
+    }
+    if (allUpperAscii) return name
+    moveKeyCache[name]?.let { return it }
+    val sb = StringBuilder(name.length)
+    for (i in 0 until name.length) {
+        val c = name[i]
+        when {
+            c in 'A'..'Z' -> sb.append(c)
+            c in 'a'..'z' -> sb.append((c.code - 32).toChar())
+            c.code < 128 -> {}
+            c == 'ß' -> sb.append("SS")
+            c == 'ŉ' -> sb.append('N')
+            c.code < 0x250 -> {
+                val mapped = MOVE_KEY_LATIN[c.code]
+                if (mapped != '\u0000') sb.append(mapped)
+            }
+            else -> {
+                val up = c.uppercase()
+                for (j in 0 until up.length) {
+                    val uc = up[j]
+                    if (uc in 'A'..'Z') sb.append(uc)
+                }
+            }
+        }
+    }
+    return sb.toString().also { moveKeyCache[name] = it }
+}
 
 /** The Latin letters (U+00C0..U+024F) that are a plain letter plus accents, and that letter: what Unicode's NFD
  * decomposition keeps of them once the accents are dropped. */
@@ -121,7 +175,7 @@ fun moveMultiplierPct(moveName: String, atkType: Int, defType1: Int, defType2: I
 }
 
 /** [typeName]'s inverse: the running game's type id for a displayed name, or TYPE_NONE. */
-fun typeIdOf(name: String): Int = activeTypeNames.entries.firstOrNull { it.value == name }?.key ?: TYPE_NONE
+fun typeIdOf(name: String): Int = firstTypeIdByName()[name] ?: TYPE_NONE
 
 fun monTypes(type1: Int, type2: Int, type3: Int = TYPE_NONE): List<String> {
     val names = mutableListOf(typeName(type1))
@@ -130,6 +184,7 @@ fun monTypes(type1: Int, type2: Int, type3: Int = TYPE_NONE): List<String> {
     return names
 }
 
+@Immutable
 data class TypeMatchup(val type: String, val label: String, val pct: Int)
 
 data class TypeMatchups(
@@ -138,21 +193,51 @@ data class TypeMatchups(
     val immunities: List<TypeMatchup>,
 )
 
+private val typeCacheLock = SynchronizedObject()
+@Volatile
+private var typeIdByNameCache: Pair<Map<Int, String>, Map<String, Int>>? = null
+private var firstTypeIdCache: Pair<Map<Int, String>, Map<String, Int>>? = null
+private var matchupChartNames: Map<Int, String>? = null
+private var matchupChartEff: Map<Int, Int>? = null
+private var matchupChartReverse: Int = TYPE_NONE
+private var matchupSortedKeys: IntArray? = null
+private val matchupCache = HashMap<Long, TypeMatchups>(128)
+
 /** Buckets every real attacking type into weaknesses (>1x), resistances (<1x but >0), immunities (0x). */
 fun typeMatchups(defType1: Int, defType2: Int, defType3: Int = TYPE_NONE): TypeMatchups {
+    val names = activeTypeNames
+    val eff = activeTypeEffectiveness
+    val rev = activeReverseType
+    val key = ((defType1.toLong() and 0xFFFFFL) shl 40) or
+        ((defType2.toLong() and 0xFFFFFL) shl 20) or
+        (defType3.toLong() and 0xFFFFFL)
+    val sortedKeys: IntArray = synchronized(typeCacheLock) {
+        if (matchupChartNames !== names || matchupChartEff !== eff || matchupChartReverse != rev) {
+            matchupCache.clear()
+            matchupChartNames = names
+            matchupChartEff = eff
+            matchupChartReverse = rev
+            val ks = names.keys.sorted()
+            IntArray(ks.size) { ks[it] }.also { matchupSortedKeys = it }
+        } else {
+            matchupCache[key]?.let { return it }
+            matchupSortedKeys!!
+        }
+    }
     val weaknesses = mutableListOf<TypeMatchup>()
     val resistances = mutableListOf<TypeMatchup>()
     val immunities = mutableListOf<TypeMatchup>()
     val named = HashSet<String>()
-    for (atk in activeTypeNames.keys.sorted()) {
+    for (atk in sortedKeys) {
+        val atkName = names[atk]
         // TYPE_MYSTERY - no real move uses it. Matched by name, not id 9:
         // expansion-numbered hacks put Steel at 9 (Too Many Types 2).
-        if (activeTypeNames[atk] == "???") continue
+        if (atkName == "???") continue
         // A second type under a name already listed (PureRGB's BONEMERANG, which it calls GROUND): its one move is
         // shown as it is, the list keeps the real type.
-        if (!named.add(activeTypeNames[atk].orEmpty())) continue
+        if (!named.add(atkName.orEmpty())) continue
         val pct = typeMultiplierPct(atk, defType1, defType2, defType3)
-        val m = TypeMatchup(typeName(atk), formatMultiplier(pct), pct)
+        val m = TypeMatchup(atkName ?: "Type#$atk", formatMultiplier(pct), pct)
         when {
             pct == 100 -> {} // normal effectiveness, not worth listing
             pct == 0 -> immunities.add(m)
@@ -160,18 +245,40 @@ fun typeMatchups(defType1: Int, defType2: Int, defType3: Int = TYPE_NONE): TypeM
             else -> resistances.add(m)
         }
     }
-    return TypeMatchups(weaknesses, resistances, immunities)
+    val result = TypeMatchups(weaknesses, resistances, immunities)
+    synchronized(typeCacheLock) {
+        if (matchupChartNames === names && matchupChartEff === eff && matchupChartReverse == rev && matchupCache.size < 4096) {
+            matchupCache[key] = result
+        }
+    }
+    return result
 }
 
-private var typeIdByNameCache: Pair<Map<Int, String>, Map<String, Int>>? = null
-
-/** Name -> id for the active game's type table (cached per table instance). */
+/** Name -> id for the active game's type table (cached per table instance). A name two types share (PureRed /
+ * PureBlue's two GROUNDs) gives the last id, as SUGGESTIONS always read it; [typeIdOf] takes the first. */
 fun activeTypeIdByName(): Map<String, Int> {
     val names = activeTypeNames
     typeIdByNameCache?.let { (src, m) -> if (src === names) return m }
-    val m = names.entries.associate { (id, name) -> name to id }
-    typeIdByNameCache = names to m
-    return m
+    return synchronized(typeCacheLock) {
+        typeIdByNameCache?.let { (src, m) -> if (src === names) return m }
+        val m = HashMap<String, Int>(names.size * 2)
+        for ((id, name) in names) m[name] = id
+        typeIdByNameCache = names to m
+        m
+    }
+}
+
+/** [activeTypeIdByName] with the first id for a shared name: [typeIdOf]'s rule. */
+private fun firstTypeIdByName(): Map<String, Int> {
+    val names = activeTypeNames
+    firstTypeIdCache?.let { (src, m) -> if (src === names) return m }
+    return synchronized(typeCacheLock) {
+        firstTypeIdCache?.let { (src, m) -> if (src === names) return m }
+        val m = HashMap<String, Int>(names.size * 2)
+        for ((id, name) in names) if (name !in m) m[name] = id
+        firstTypeIdCache = names to m
+        m
+    }
 }
 
 /** [pct] / 100 to two significant digits, as `%.2g` printed it (1.5, 3.0, 0.13, 16). */
@@ -210,12 +317,28 @@ fun statusLabel(status: Long): String = when {
     else -> ""
 }
 
+/** A running game's own species names by National Dex number, for a game the shared tables don't cover (a 3DS cart:
+ * the session sets it from the cart's text while its game runs, and takes it away after); null = [activeSpeciesNames]. */
+@Volatile var ownSpeciesNames: ((Int) -> String?)? = null
+
+/** [id] has a name in the running game's tables ([ownSpeciesNames] first): a species the game really has. */
+fun speciesKnown(id: Int): Boolean = id != 0 && (ownSpeciesNames?.invoke(id) ?: activeSpeciesNames[id]) != null
+
 fun speciesName(id: Int): String {
     if (id == 0) return "-"
-    return activeSpeciesNames[id]?.let(::gameCase) ?: "Species#$id"
+    // The cart's own words, already in the game's language and casing.
+    ownSpeciesNames?.invoke(id)?.takeIf { it.isNotEmpty() }?.let { return GameNamesZh.species(it) ?: it }
+    val name = activeSpeciesNames[id] ?: return "Species#$id"
+    // A Chinese screen: the official name, found by the game's English one (GameNamesZh, null on any other language).
+    return GameNamesZh.species(name) ?: gameCase(name)
 }
 
-fun itemName(id: Int): String = activeItemNames[id]?.let(::gameCase) ?: "Item#$id"
+fun itemName(id: Int): String {
+    val name = activeItemNames[id] ?: return "Item#$id"
+    return GameNamesZh.item(name) ?: gameCase(name)
+}
+
+private val gameCaseCache = LockedLru<String, String>(2048)
 
 /**
  * [name] as the running game prints it. The shared vanilla tables are
@@ -224,15 +347,30 @@ fun itemName(id: Int): String = activeItemNames[id]?.let(::gameCase) ?: "Item#$i
  * é stays small). Tables extracted from a hack's own ROM already carry that
  * game's casing, so everything else is left alone.
  */
-fun gameCase(name: String): String = when {
+fun gameCase(name: String): String {
     // A localized game's names come from its ROM, already in its casing.
-    localText != null -> name
+    if (localText != null) return name
     // A mixed-case hack (Rocket Edition, Recharged Emerald): its own tables, already in the game's casing.
-    runningFireRedHack?.ownCase == true || runningEmeraldHack?.ownCase == true -> name
-    activeGame == GameKind.FIRERED || activeGame == GameKind.EMERALD -> buildString(name.length) {
-        for (c in name) append(if (c == 'é') c else c.uppercaseChar())
+    if (runningFireRedHack?.ownCase == true || runningEmeraldHack?.ownCase == true) return name
+    if (activeGame != GameKind.FIRERED && activeGame != GameKind.EMERALD) return name
+    var needsUpper = false
+    for (i in 0 until name.length) {
+        val c = name[i]
+        if (c in 'a'..'z' || (c.code >= 128 && c != 'é' && c.uppercaseChar() != c)) {
+            needsUpper = true
+            break
+        }
     }
-    else -> name
+    if (!needsUpper) return name
+    gameCaseCache[name]?.let { return it }
+    val out = buildString(name.length) {
+        for (i in 0 until name.length) {
+            val c = name[i]
+            append(if (c == 'é') c else c.uppercaseChar())
+        }
+    }
+    gameCaseCache[name] = out
+    return out
 }
 
 /**
@@ -246,7 +384,7 @@ fun itemDescription(id: Int): String = when (activeGame) {
     GameKind.YELLOW, GameKind.RED, GameKind.BLUE, GameKind.GREEN_JP -> if (romLanguage != 'E') "" else itemDescriptionsYellow[id] ?: tmDescriptionsYellow[id] ?: ""
     // PureRGB renamed, replaced and added items: Yellow's text only where the item is still Yellow's (same id, same name);
     // its own TMs teach other moves (tmDescriptionsPureRgb).
-    GameKind.PURE_RED, GameKind.PURE_BLUE -> tmDescriptionsPureRgb[id]
+    GameKind.PURE_RED, GameKind.PURE_BLUE, GameKind.PURE_GREEN -> tmDescriptionsPureRgb[id]
         ?: itemDescriptionsYellow[id]?.takeIf { itemNamesPureRgb[id] == itemNamesYellow[id] } ?: ""
     // Yellow Legacy kept Yellow's items; its TMs teach its own moves.
     GameKind.YELLOW_LEGACY -> tmDescriptionsYellowLegacy[id] ?: itemDescriptionsYellow[id] ?: ""
@@ -256,7 +394,7 @@ fun itemDescription(id: Int): String = when (activeGame) {
     // Crystal's own text, from the cart (a TM's: its move's), like the GBA games'.
     // (Prism's are compressed: none.)
     GameKind.CRYSTAL, GameKind.CRYSTAL_CLEAR, GameKind.PRISM, GameKind.GOLD, GameKind.SILVER, GameKind.POLISHED_CRYSTAL,
-    GameKind.CRYSTAL_LEGACY -> activeGen2.pokedex?.gen2?.let { Gen2Dex.itemDescription(it, id) }.orEmpty()
+    GameKind.CRYSTAL_LEGACY, GameKind.AMBROSIA -> activeGen2.pokedex?.gen2?.let { Gen2Dex.itemDescription(it, id) }.orEmpty()
     // Mystery Dungeon: the cart's own words, read once and cached (PmdArt.loadItemText).
     GameKind.PMD_RED, GameKind.PMD_SKY, GameKind.PMD_TIME, GameKind.PMD_DARKNESS -> PmdArt.itemDescription(id)
     // The DS games': the cart's own bag text, read with its names (NdsArt.Names.itemText; a TM's is its move's). Until
@@ -268,9 +406,17 @@ fun itemDescription(id: Int): String = when (activeGame) {
 // the in-game bag's own tab order.
 val pocketOrder: List<Int> = listOf(POCKET_ITEMS, POCKET_POKE_BALLS, POCKET_TM_HM, POCKET_BERRIES, POCKET_KEY_ITEMS)
 
+/** A game kit's own bag tabs, set by the Poller each sample: its pocket order where it names more pockets than the five
+ * every game has (Medicine, Battle Items...), so each gets its tab. Null = the game's as below. */
+@kotlin.concurrent.Volatile
+var kitPocketOrder: List<Int>? = null
+
+/** [order] as a kit's bag tabs ([kitPocketOrder]), or null when the usual five do. */
+fun kitPocketTabs(order: List<Int>): List<Int>? = order.distinct().takeIf { o -> o.any { it >= POCKET_MEDICINE } }
+
 /** The running game's bag tabs: [pocketOrder], or a game's own pockets where its bag shows more of them apart (Team Rocket
  * Edition 2026's eight, in its gBagPockets' order: [TEAM_ROCKET_V3_BAG_POCKET_ORDER]). */
-val activePocketOrder: List<Int> get() = when {
+val activePocketOrder: List<Int> get() = kitPocketOrder ?: when {
     activeGame == GameKind.TEAM_ROCKET && teamRocketV3 -> TEAM_ROCKET_V3_BAG_POCKET_ORDER
     // The DS games' pockets as their bags show them (HeartGold / SoulSilver draw their own eight: HgssBagBody), so
     // their Medicine, Mail and Battle Items get a tab rather than showing under ALL alone.
@@ -304,8 +450,10 @@ data class MoveInfoLookup(val name: String, val type: Int, val power: Int = 0)
 
 fun lookupMove(id: Int): MoveInfoLookup {
     if (id == 0) return MoveInfoLookup("-", TYPE_NONE)
+    // A 3DS game: the cart's own moves, set by its session.
+    if (activeGame.isN3ds) ownMoveFacts?.info?.invoke(id)?.let { return MoveInfoLookup(it.name, it.type, it.power) }
     val info = activeMoveData[id] ?: return MoveInfoLookup("Move#$id", TYPE_NONE)
-    return MoveInfoLookup(gameCase(info.name), info.type, info.power)
+    return MoveInfoLookup(GameNamesZh.move(info.name) ?: gameCase(info.name), info.type, info.power)
 }
 
 val directionNames = mapOf(

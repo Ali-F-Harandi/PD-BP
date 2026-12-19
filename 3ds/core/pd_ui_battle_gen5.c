@@ -96,6 +96,7 @@ static const struct label_colors RUN_COLORS = { 0xA2DBFB, 0x28BAF3 };
 static const struct label_colors MON_COLORS = { 0x71FB51, 0x51CB28 };
 static const struct label_colors INFO_COLORS = { 0xE3CBFB, 0xB28AF3 };
 static const struct label_colors SUGGEST_COLORS = { 0xFBEB8A, 0xFBC330 };
+static const struct label_colors UNDO_COLORS = { 0xD8CCF2, 0x8C78C0 }; // UNDO TURN's plate, its button's purple
 
 // ---- Geometry ---------------------------------------------------------------------------------------------------------
 
@@ -674,6 +675,11 @@ static void info_plates(struct pd_ui* ui, struct pd_canvas* c, const struct g5* 
     small_plate(ui, c, g, m, m, gx(g, 70.f), h, pd_tr("INFO"), INFO_COLORS, HIT_BATTLE_INFO);
     int sw = gx(g, 110.f);
     small_plate(ui, c, g, c->w - m - sw, m, sw, h, pd_tr("SUGGESTIONS"), SUGGEST_COLORS, HIT_BATTLE_SUGGEST);
+    // UNDO TURN: a small UNDO plate between them, once a turn can be taken back.
+    if (ui->undoTurns > 0) {
+        int left = m + gx(g, 70.f), right = c->w - m - sw, uw = gx(g, 56.f);
+        if (right - left > uw) small_plate(ui, c, g, left + (right - left - uw) / 2, m, uw, h, pd_tr("UNDO"), UNDO_COLORS, HIT_BATTLE_UNDO);
+    }
 }
 
 // The party's balls in a row of six: a ball per member (greyed once fainted), a dot per empty slot - yours from the left
@@ -714,7 +720,7 @@ static void party_balls(struct pd_canvas* c, const struct g5* g, const struct pd
 // One move plate (the game's hexagon): its type's colour round the charcoal, then the name, the type and PP, then (ours)
 // the power and, with BATTLE HINTS, the verdict.
 static void move_plate(struct pd_ui* ui, struct pd_canvas* c, const struct g5* g, int x, int y, int w, int h, int move, int pp,
-                       const struct pd_battle_mon* foe, int index, bool busy, bool hints) {
+                       const struct pd_battle_mon* foe, int index, bool busy, bool hints, enum pd_bn_outcome outcome) {
     const int d = g->d, id = HIT_BATTLE_MOVE + index;
     bool usable = move && pp > 0;
     int type = move ? pd_move_type(ui_game, move) : 0;
@@ -739,34 +745,50 @@ static void move_plate(struct pd_ui* ui, struct pd_canvas* c, const struct g5* g
     // Three lines centred, closer together on a short plate.
     char buf[40], ppText[12], pwr[16];
     int pitch = h >= 62 ? 18 : 15, ty = y + (h - 2 * pitch - 14) / 2 - 2, iw = w - w / 5;
+    // BATTLE COACH's strip leaves a plate ~41 game pixels, too short for three rows: the name, then PP and the turn's result
+    // (else the matchup); the rim carries the type.
+    const bool shortPlate = h < 46 * d;
+    if (shortPlate) ty = y + (h - pitch - 14) / 2 - 2;
     pd_move_name(ui_game, move, buf, sizeof(buf));
     int nw = pd_text_width(buf);
     if (nw > iw) nw = iw;
     pd_text_fit(c, x + (w - nw) / 2, ty, iw, buf, PLATE_TEXT, PLATE_TEXT_SHADOW);
     snprintf(ppText, sizeof(ppText), "PP %d", pp);
+    int power = pd_move_power(ui_game, move);
+    int pct = hints && foe && foe->species && power > 0 ? pd_type_multiplier_pct(ui_game, type, foe->type1, foe->type2) : -1;
+    // The turn's result takes the matchup's place (the share of HP already carries it).
+    int outW = outcome ? ui_coach_tag(NULL, 0, 0, outcome) : 0;
+    if (shortPlate) {
+        int ppW = pd_text_width(ppText), sideW = outW ? outW : pct >= 0 ? ui_mult_chip(NULL, 0, 0, pct) : 0;
+        int lx = x + (w - ppW - (sideW ? sideW + 4 : 0)) / 2;
+        pd_text(c, lx, ty + pitch, ppText, PLATE_TEXT, PLATE_TEXT_SHADOW);
+        if (outW) ui_coach_tag(c, lx + ppW + 4, ty + pitch + 2, outcome);
+        else if (pct >= 0) ui_mult_chip(c, lx + ppW + 4, ty + pitch + 2, pct);
+        if (fade) ui_fade_rect(c, before, x, y, w, h, 128);
+        return;
+    }
     int ppW = pd_text_width(ppText), tagW = ui_type_badge(NULL, 0, 0, type), lineW = tagW + 4 + ppW;
     int lx = x + (w - lineW) / 2;
     ui_type_badge(c, lx, ty + pitch + 2, type);
     pd_text(c, lx + tagW + 4, ty + pitch, ppText, PLATE_TEXT, PLATE_TEXT_SHADOW);
-    int power = pd_move_power(ui_game, move);
     if (power > 0) snprintf(pwr, sizeof(pwr), pd_tr("PWR %d"), power);
     else snprintf(pwr, sizeof(pwr), "%s", pd_tr("PWR -"));
-    int pct = hints && foe && foe->species && power > 0 ? pd_type_multiplier_pct(ui_game, type, foe->type1, foe->type2) : -1;
-    int chipW = pct >= 0 ? ui_mult_chip(NULL, 0, 0, pct) + 3 : 0, pw = pd_text_width(pwr);
+    int chipW = outW ? outW + 3 : pct >= 0 ? ui_mult_chip(NULL, 0, 0, pct) + 3 : 0, pw = pd_text_width(pwr);
     int px = x + (w - pw - chipW) / 2;
     pd_text(c, px, ty + 2 * pitch, pwr, PLATE_MUTED, PLATE_TEXT_SHADOW);
-    if (pct >= 0) ui_mult_chip(c, px + pw + 3, ty + 2 * pitch + 2, pct);
+    if (outW) ui_coach_tag(c, px + pw + 3, ty + 2 * pitch + 2, outcome);
+    else if (pct >= 0) ui_mult_chip(c, px + pw + 3, ty + 2 * pitch + 2, pct);
     if (fade) ui_fade_rect(c, before, x, y, w, h, 128);
 }
 
 static void move_plates(struct pd_ui* ui, struct pd_canvas* c, const struct g5* g, const struct pd_snapshot* s, float top,
-                        float height, bool busy, bool hints) {
+                        float height, bool busy, bool hints, const struct ui_coach* coach) {
     const struct pd_battle_mon* you = &s->battlers[PD_POS_PLAYER_LEFT];
     int gap = glen(g, 1.5f), plateW = (c->w - 3 * gap) / 2, rowH = (gy(g, top + height) - gy(g, top)) / 2;
     for (int i = 0; i < PD_NUM_MOVES; i++) {
         int l = snap(g, (float) (gap + (i % 2) * (plateW + gap))), t = snap(g, (float) (gy(g, top) + (i / 2) * rowH));
         move_plate(ui, c, g, l, t, snap(g, (float) plateW), snap(g, (float) rowH), you->moves[i], you->pp[i],
-                   &s->battlers[PD_POS_OPPONENT_LEFT], i, busy, hints);
+                   &s->battlers[PD_POS_OPPONENT_LEFT], i, busy, hints, coach->out[i]);
     }
 }
 
@@ -889,10 +911,16 @@ void ui_battle_gen5(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game*
         party_picker5(ui, c, g, game, s, busy, hints);
         return;
     }
+    // BATTLE COACH: its line, and the strip (who moves first, the foe's hardest hit) over the plates, which move down for it.
+    struct ui_coach coach;
+    ui_coach_numbers(ui, game, s, &coach);
+    const bool strip = ui_coach_strip_shown(&coach);
+    const int bandL = glen(g, 8.f), bandR = c->w - glen(g, 8.f);
     bool moves = st == PD_BATTLE_MOVE || (st == PD_BATTLE_ACTION && ui->battleChoosingMove);
     if (moves) {
         ball_screen(c, g, true, false);
-        move_plates(ui, c, g, s, 5.f, 112.f, busy, hints);
+        if (strip) ui_coach_band_strip(c, bandL, bandR, gy(g, 10.f), &coach, MSG_SHADOW);
+        move_plates(ui, c, g, s, strip ? 19.f : 5.f, strip ? 98.f : 112.f, busy, hints, &coach);
         party_balls(c, g, s->party, s->partyCount, 126.f, false);
         back_disc(ui, c, g, !busy, 38.f, 154.f);
         return;
@@ -901,11 +929,16 @@ void ui_battle_gen5(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game*
         bool enabled = !busy;
         if (oneTap) {
             ball_screen(c, g, true, false);
-            move_plates(ui, c, g, s, 3.f, 96.f, busy, hints);
-            party_balls(c, g, s->party, s->partyCount, 108.f, false);
+            if (strip) ui_coach_band_strip(c, bandL, bandR, gy(g, 9.f), &coach, MSG_SHADOW);
+            move_plates(ui, c, g, s, strip ? 17.f : 3.f, strip ? 82.f : 96.f, busy, hints, &coach);
+            // The coach's line in the party balls' place (it names the better switch-in when there is one).
+            if (coach.line[0]) ui_coach_band_line(c, bandL, bandR, gy(g, 108.f), coach.line, MSG_SHADOW);
+            else party_balls(c, g, s->party, s->partyCount, 108.f, false);
         } else {
             ball_screen(c, g, false, pressed(ui, HIT_BATTLE_FIGHT));
-            if (s->isTrainer && s->foeCount > 0) party_balls(c, g, s->foes, s->foeCount, 31.f, true);
+            // BATTLE COACH: its line on the red half, between the foe's balls and FIGHT!'s lens.
+            if (s->isTrainer && s->foeCount > 0) party_balls(c, g, s->foes, s->foeCount, coach.line[0] ? 24.f : 31.f, true);
+            if (coach.line[0]) ui_coach_band_line(c, bandL, bandR, gy(g, 36.f), coach.line, MSG_SHADOW);
             // FIGHT!: the lens itself is the button.
             int lx = gx(g, 48.f), top = snap(g, g->bandY - lens_half(.5f) * g->sy), bot = snap(g, g->bandY + lens_half(.5f) * g->sy);
             if (enabled) ui_add_hit(ui, lx, top, c->w - 2 * lx, bot - top, HIT_BATTLE_FIGHT);

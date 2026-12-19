@@ -10,8 +10,9 @@ class FieldTradeSupport(private val read: (Long, Int) -> ByteArray) {
     fun get(snapshot: SnapshotView, code: String?, revision: Int): TradeEvoFns? {
         if (code == null || !snapshot.hasData) return null
         val hack = runningFireRedHack != null || runningEmeraldHack != null || emeraldLegacy || romGameCode == KAIZO_TEXT
-        val functions = tradeEvoFor(snapshot.game, code, revision, hack) ?: return null
-        val key = "$code/$revision/${snapshot.game}/$romGameCode"
+        val own = activeNativeConfig?.fieldItems?.tradeEvo
+        val functions = own ?: tradeEvoFor(snapshot.game, code, revision, hack) ?: return null
+        val key = "$code/$revision/${snapshot.game}/$romGameCode/${own?.hashCode()}"
         cached?.let { if (it.first == key) return it.second }
         val found = runCatching { functions.takeIf { tradeEvoCodeMatches(it, read) } }.getOrElse { return null }
         cached = key to found

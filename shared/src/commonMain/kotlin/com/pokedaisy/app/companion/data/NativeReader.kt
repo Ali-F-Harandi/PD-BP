@@ -35,6 +35,9 @@ data class NativeConfig(
     val encryptionKeyOff: Long,
     /** Mercury's CFRU bag keeps a u16 capacity per pocket. */
     val bagCapacity16: Boolean = false,
+    /** Bytes per gBagPockets record: vanilla's { ItemSlot *, capacity } is 8; Super Emerald's (expansion 1.18.0) 12, a second
+     * pointer before a u16 of capacity:10 and its pocket id:6 (the capacity in the record's last four bytes). */
+    val bagPocketStride: Int = 8,
     // bagPocketOrder[p] is the stable POCKET_* id (see Telemetry.kt) that
     // native gBagPockets[p] holds for THIS game's engine - the array's
     // index-to-pocket assignment is compiled-in per game and FireRed/Emerald
@@ -277,6 +280,13 @@ val ROGUE_BAG_POCKET_ORDER = listOf(
     POCKET_TM_HM, POCKET_BERRIES, POCKET_ITEMS, POCKET_KEY_ITEMS,
 )
 
+// The game's notes: [config.emerald_rogue_vanilla] in gamedata/gen3/hacks/emerald_rogue.toml (vanilla's 8 pockets:
+// Items, Held, Medicine, Balls, TM/HM, Berries, Pokeblock, Key).
+val ROGUE_VANILLA_BAG_POCKET_ORDER = listOf(
+    POCKET_ITEMS, POCKET_ITEMS, POCKET_ITEMS, POCKET_POKE_BALLS,
+    POCKET_TM_HM, POCKET_BERRIES, POCKET_ITEMS, POCKET_KEY_ITEMS,
+)
+
 /** SaveBlock2.pokemonHubName: Rogue prints it for its hub (mapsec 0), which has no name of its own. */
 const val ROGUE_HUB_NAME_OFF = 0xEE4L
 
@@ -405,7 +415,7 @@ const val MARIOMON_EGG = 1402
 /** Every Super Mariomon release's config, newest first. Lazy: the configs live in NativeConfigsGen.kt,
  * whose vals read this file's (the bag pocket orders), so a plain val here could see them still null. */
 val NATIVE_MARIOMON_ALL by lazy {
-    listOf(NATIVE_MARIOMON_V1_5_2, NATIVE_MARIOMON_V1_5_1, NATIVE_MARIOMON_V1_3, NATIVE_MARIOMON_V1_2_2, NATIVE_MARIOMON_V1_2_1)
+    listOf(NATIVE_MARIOMON_V1_5_2, NATIVE_MARIOMON_V1_5_1, NATIVE_MARIOMON_V1_4_2, NATIVE_MARIOMON_V1_3, NATIVE_MARIOMON_V1_2_2, NATIVE_MARIOMON_V1_2_1)
 }
 
 private const val MAP_HEADER_REGION_MAPSEC_OFF = 0x14L
@@ -419,6 +429,20 @@ private const val BATTLE_TYPE_LINK = 0x0002
 private const val BAG_POCKET_STRIDE = 8
 private const val BAG_POCKET_SLOTS = 255 // a pocket's u8 capacity (SoulGold's Items pocket holds 150)
 private const val BAG_MAX_ITEMS = 300
+
+/** Where the player stands: their map and tile, as SaveBlock1 keeps it. */
+data class PlayerPosition(val mapGroup: Int, val mapNum: Int, val x: Int, val y: Int)
+
+/**
+ * The player's map and tile alone (SaveBlock1's pointer and 6 bytes): what a sample reads for its location, cheap enough
+ * for the companion's maps to follow the player between samples (LivePosition). Null when SaveBlock1 isn't set up yet.
+ */
+fun readNativePosition(client: MemoryReader, cfg: NativeConfig): PlayerPosition? = runCatching {
+    val sb1 = saveBlock1(client, cfg)
+    if (sb1 !in 0x02000000L until 0x04000000L) return@runCatching null
+    val b = client.readCoreMemory(sb1 + cfg.saveBlock1PosOff, 6)
+    PlayerPosition(b[4].toInt() and 0xFF, b[5].toInt() and 0xFF, u16le(b, 0), u16le(b, 2))
+}.getOrNull()
 
 /** SaveBlock1's address: read through gSaveBlock1Ptr, or fixed (Ruby/Sapphire). */
 internal fun saveBlock1(c: MemoryReader, cfg: NativeConfig): Long =
@@ -490,13 +514,22 @@ private const val MAX_MAP_SIDE = 1024
 private var bagTick = 0
 private var lastBag: List<Item> = emptyList()
 private var bagValid = false
+/** This battle's battlers have matched the parties once ([freshBattlers]); false again out of battle. */
+private var battlersFresh = false
 
 /** Forget the cached bag: it's process-wide, so a newly launched game (or the
  * next game's test) would otherwise show the previous game's bag until the
  * next throttled refresh. */
 fun resetNativeBagCache() {
     bagTick = 0; lastBag = emptyList(); bagValid = false
-    synchronized(pcBoxesLock) { lastStorageRaw = null; lastStorage = null }
+    battlersFresh = false
+    resetGbStaleBattlers()
+    synchronized(pcBoxesLock) {
+        lastStorageRaw = null
+        lastStorage = null
+        pcReadScratch = null
+    }
+    resetPokedexStateCache()
 }
 
 // struct PokemonSummaryScreenData (pokemon_summary_screen.c): monList / callback / markings / the 100-byte currentMon
@@ -553,6 +586,22 @@ internal fun teraTyped(client: MemoryReader, cfg: NativeConfig, battler: Int, po
         val tera = (client.readCoreMemory(party + slot.toLong() * cfg.monStride + cfg.teraTypeOff, 1)[0].toInt() and 0xFF) - 1
         if (tera == TERA_STELLAR || tera == TERA_UNSET || tera !in activeTypeNames) mon else mon.copy(type1 = tera, type2 = tera, type3 = TYPE_NONE)
     }.getOrDefault(mon)
+}
+
+/**
+ * Whether the battlers read are this battle's: every foe battler is one of gEnemyParty's Pokémon and the player's first
+ * battler one of the party's (species and level). Not the player's right one: in a multi battle (Steven, the Frontier's
+ * partners, co-op) it's the partner's, kept in party slots 3-5 past gPlayerPartyCount, which the party read leaves out.
+ * A side with nothing to compare against (no party read) doesn't count against it.
+ */
+internal fun freshBattlers(battleMons: List<BattleMon>, party: List<Mon>, foes: List<Mon>): Boolean {
+    fun fits(pos: Int, side: List<Mon>): Boolean {
+        val b = battleMons[pos]
+        return b.species == 0 || side.isEmpty() || side.any { it.species == b.species && it.level == b.level }
+    }
+    if (battleMons.all { it.species == 0 }) return false
+    return fits(BATTLE_POS_OPPONENT_LEFT, foes) && fits(BATTLE_POS_OPPONENT_RIGHT, foes) &&
+        fits(BATTLE_POS_PLAYER_LEFT, party)
 }
 
 fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: MoveLearningWatch? = null): Telemetry {
@@ -646,13 +695,7 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
 
     // --- location ---
     var x = 0; var y = 0; var mapGroup = 0; var mapNum = 0
-    runCatching {
-        val sb1 = saveBlock1(client, cfg)
-        if (sb1 in 0x02000000L until 0x04000000L) {
-            val b = client.readCoreMemory(sb1 + cfg.saveBlock1PosOff, 6)
-            x = u16le(b, 0); y = u16le(b, 2); mapGroup = b[4].toInt() and 0xFF; mapNum = b[5].toInt() and 0xFF
-        }
-    }
+    readNativePosition(client, cfg)?.let { x = it.x; y = it.y; mapGroup = it.mapGroup; mapNum = it.mapNum }
     val regionMapSectionId = runCatching {
         val b = client.readCoreMemory(cfg.mapHeader + MAP_HEADER_REGION_MAPSEC_OFF, 2)
         val id = if (cfg.mapSecWide) u16le(b, 0) else b[0].toInt() and 0xFF
@@ -671,7 +714,7 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
 
     val battleInput = if (inBattle) readNativeBattleInputFast(client, cfg) else null
 
-    val pokedex = cfg.pokedex?.let { runCatching { readPokedexState(client, cfg, it) }.getOrNull() }
+    val pokedex = cfg.pokedex?.let { runCatching { readPokedexState(client, cfg, ModernEmerald.dexFor(it)) }.getOrNull() }
     val progress = cfg.guideTables?.let { runCatching { readSaveProgress(client, cfg, it) }.getOrNull() }
     // MISSIONS: the game's own mission log (Unbound's), its words left in the ROM.
     val missions = cfg.missions?.takeIf { MissionLogs.enabled }?.let { t ->
@@ -682,7 +725,7 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
         }.getOrNull()
     }
     // A save that plays randomized wild Pokémon (Wishes of Tomorrow's randomizer): the GUIDE swaps them the same way.
-    GuideRandomizer.update(cfg.guideTables, progress)
+    GuideRandomizer.update(cfg.guideTables, progress, cfg.pokedex)
     // gEnemyParty: a trainer's whole party (the FOE TEAM strip), or the wild
     // one(s) - read in every battle for the foes' IVs.
     // Keep each foe's slot too: with two trainers the second team starts at slot 3, even if the first has a gap.
@@ -701,6 +744,16 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
             if (mon.shiny) battleMons[pos] = b.copy(shiny = true)
         }
     }
+    if (!inBattle) battlersFresh = false
+    // The battle menu waiting for the player: the game has loaded both sides by then (and a game whose party read
+    // doesn't match its battlers - a hack masking species another way - still gets its battlers there).
+    else if (!battlersFresh) battlersFresh = freshBattlers(battleMons, party, battleFoes) ||
+        battleMenuWaits(battleInput?.second ?: BATTLE_INPUT_NONE)
+    // The first frames of a battle: the game has set inBattle and built gEnemyParty, but gBattleMons still hold the last
+    // battle's Pokémon until the intro copies the new ones in. Show no battlers until they match the parties once (after
+    // that a Transform may change a battler's species, so it isn't checked again). A trainer's "wants to battle!" waits as
+    // long as the player likes, so there's no time limit.
+    if (inBattle && !battlersFresh) { for (i in battleMons.indices) battleMons[i] = emptyBattleMon(); catchRead = null }
     val enemyParty = if (isTrainer) battleFoes else emptyList()
     // The foe (left) that's out, and the one it's about to send in.
     var enemyActive = -1
@@ -851,7 +904,7 @@ data class PcStorageLayout(
 }
 
 /** gSpeciesInfo for packed expansion boxes, where the full Pokédex layout is unavailable. */
-data class PcSpeciesInfo(val base: Long, val stride: Int, val count: Int)
+data class PcSpeciesInfo(val table: Long, val stride: Int, val count: Int)
 
 /**
  * CFRU's PC (Complete-Fire-Red-Upgrade's src/pokemon_storage_system.c): 25 boxes of 58-byte CompressedPokemon. Boxes
@@ -941,14 +994,14 @@ internal val pcBoxesLock = SynchronizedObject()
 private var lastStorageRaw: ByteArray? = null
 private var lastStorage: PcBoxes? = null
 private var lastStorageArceus = false   // the boxes' stats depend on Hasep's ARCEUS FORMULAS too
+private var pcReadScratch: ByteArray? = null
+private val pcPtrScratch = ByteArray(4)
 
-private fun MemoryReader.readInto(at: Long, raw: ByteArray, off: Int, len: Int) {
-    var o = 0
-    while (o < len) {
-        val n = minOf(4096, len - o)
-        readCoreMemory(at + o, n).copyInto(raw, off + o)
-        o += n
+internal fun bytesEqual(a: ByteArray, b: ByteArray, len: Int): Boolean {
+    for (i in 0 until len) {
+        if (a[i] != b[i]) return false
     }
+    return true
 }
 
 /**
@@ -960,29 +1013,47 @@ internal fun readPcBoxes(c: MemoryReader, cfg: NativeConfig): PcBoxes? = runCatc
     val layout = cfg.pcStorage
     val cfru = layout.cfru
     val rec = layout.recordSize
-    val at = if (layout.direct) cfg.pokemonStoragePtr else u32le(c.readCoreMemory(cfg.pokemonStoragePtr, 4), 0)
     val expansion = layout.expansionSpecies
     val ramEnd = if (expansion == null) 0x04000000L else 0x02040000L
-    if (at !in 0x02000000L until ramEnd - layout.size) return null
-    if (cfru != null && at != cfru.storage) return null
     // The struct, then (CFRU) its boxes kept elsewhere, one after another.
     val boxBytes = PC_BOX_SLOTS * rec
-    val raw = ByteArray(layout.size + (cfru?.extraBoxes?.size ?: 0) * boxBytes)
-    c.readInto(at, raw, 0, layout.size)
-    if (layout.magic != 0L && u32le(raw, 0) != layout.magic) return null
-    cfru?.extraBoxes?.forEachIndexed { i, a -> c.readInto(a, raw, layout.size + i * boxBytes, boxBytes) }
-    // With Hasep's ARCEUS FORMULAS on, the game's stats aren't the classic ones (hasepArceusStats).
-    val arceus = runningHasep?.let { hasepArceusFormulasOn(it, c::readCoreMemory) } == true
-    val statsFormula = if (arceus) ::hasepArceusStats else ::gen3Stats
-    synchronized(pcBoxesLock) {
-        if (raw.contentEquals(lastStorageRaw) && arceus == lastStorageArceus) lastStorage?.let { return it }
+    val extraBoxes = cfru?.extraBoxes
+    val totalLen = layout.size + (extraBoxes?.size ?: 0) * boxBytes
+    var arceus = false
+    val raw: ByteArray = synchronized(pcBoxesLock) {
+        val at = if (layout.direct) cfg.pokemonStoragePtr else {
+            if (!c.readInto(cfg.pokemonStoragePtr, pcPtrScratch, 0, 4)) return null
+            u32le(pcPtrScratch, 0)
+        }
+        if (at !in 0x02000000L until ramEnd - layout.size) return null
+        if (cfru != null && at != cfru.storage) return null
+        var scratch = pcReadScratch
+        if (scratch == null || scratch.size < totalLen) {
+            scratch = ByteArray(totalLen)
+            pcReadScratch = scratch
+        }
+        if (!c.readInto(at, scratch, 0, layout.size)) return null
+        if (layout.magic != 0L && u32le(scratch, 0) != layout.magic) return null
+        if (extraBoxes != null) {
+            for (i in extraBoxes.indices) {
+                if (!c.readInto(extraBoxes[i], scratch, layout.size + i * boxBytes, boxBytes)) return null
+            }
+        }
+        // With Hasep's ARCEUS FORMULAS on, the game's stats aren't the classic ones (hasepArceusStats).
+        arceus = runningHasep?.let { hasepArceusFormulasOn(it, c::readCoreMemory) } == true
+        val prev = lastStorageRaw
+        if (arceus == lastStorageArceus && prev != null && prev.size == totalLen && bytesEqual(scratch, prev, totalLen)) {
+            lastStorage?.let { return it }
+        }
+        scratch.copyOf(totalLen)
     }
-    val dex = cfg.pokedex
+    val statsFormula = if (arceus) ::hasepArceusStats else ::gen3Stats
+    val dex = cfg.pokedex?.let(ModernEmerald::dexFor)
     val records = HashMap<Int, ByteArray?>()
     fun expansionRecord(species: Int): ByteArray? = expansion
         ?.takeIf { species in 1 until it.count }
         ?.let { table -> records.getOrPut(species) {
-            runCatching { c.readCoreMemory(table.base + species.toLong() * table.stride, 0x16) }
+            runCatching { c.readCoreMemory(table.table + species.toLong() * table.stride, 0x16) }
                 .getOrNull()?.takeIf { it.size == 0x16 && (it[0].toInt() and 0xFF) in 1..255 }
         } }
     val base = { species: Int ->
@@ -1212,14 +1283,19 @@ private fun readNativeBag(c: MemoryReader, cfg: NativeConfig): List<Item> {
         }
     }
     cfg.packedBag?.let { return readPackedBag(c, cfg, it, key) }
-    val pockets = c.readCoreMemory(cfg.bagPockets, cfg.bagPocketCount * BAG_POCKET_STRIDE)
+    val stride = cfg.bagPocketStride
+    val pockets = c.readCoreMemory(cfg.bagPockets, cfg.bagPocketCount * stride)
     val slotLimit = if (cfg.bagCapacity16) 512 else BAG_POCKET_SLOTS
     val itemLimit = if (cfg.bagCapacity16) cfg.bagPocketCount * slotLimit else BAG_MAX_ITEMS
     val out = mutableListOf<Item>()
     for (p in 0 until cfg.bagPocketCount) {
-        val entry = p * BAG_POCKET_STRIDE
+        val entry = p * stride
         val slotsPtr = u32le(pockets, entry)
-        val capacity = if (cfg.bagCapacity16) u16le(pockets, entry + 4) else pockets[entry + 4].toInt() and 0xFF
+        val capacity = when {
+            stride != BAG_POCKET_STRIDE -> u16le(pockets, entry + stride - 4) and 0x3FF   // capacity:10, id:6
+            cfg.bagCapacity16 -> u16le(pockets, entry + 4)
+            else -> pockets[entry + 4].toInt() and 0xFF
+        }
         if (slotsPtr < 0x02000000L || slotsPtr >= 0x04000000L || capacity == 0) continue
         val readSlots = minOf(capacity, slotLimit)
         val raw = c.readCoreMemory(slotsPtr, readSlots * 4)
@@ -1275,9 +1351,9 @@ private fun Mon.withNativeGender(raw: ByteArray, off: Int, layout: PartyMonLayou
         GameKind.PISCES -> genderRatiosPisces
         GameKind.AZOTH -> genderRatiosAzoth
         GameKind.MARIOMON -> if (mariomonV13) genderRatiosMariomonV13 else genderRatiosMariomon
-        GameKind.ELITE_REDUX -> genderRatiosEliteRedux
+        GameKind.ELITE_REDUX -> if (eliteRedux265_5) genderRatiosEliteRedux265_5 else genderRatiosEliteRedux
         GameKind.TEAM_ROCKET -> if (teamRocketV3) genderRatiosTeamRocketV3 else genderRatiosTeamRocket
-        GameKind.WISHES -> genderRatiosWishes
+        GameKind.WISHES -> if (wishesV13) genderRatiosWishesV13 else genderRatiosWishes
         GameKind.CERULEUM -> genderRatiosCeruleum
         GameKind.GEN3_EVOLVED -> genderRatiosGen3Evolved
         GameKind.PLATINUM_EMERALD -> genderRatiosPlatinumEmerald
@@ -1285,7 +1361,8 @@ private fun Mon.withNativeGender(raw: ByteArray, off: Int, layout: PartyMonLayou
         GameKind.RECORDKEEPERS -> genderRatiosRecordKeepers
         GameKind.MONOMYTH -> genderRatiosMonomyth
         GameKind.DREAMSTONE -> genderRatiosDreamstone
-        GameKind.CRESTFALL, GameKind.PETALBURG_DYNASTY, GameKind.EXPANSION -> mappedExpansionText?.genderRatios ?: return this
+        GameKind.EMERALD_EX -> genderRatiosEmeraldEx
+        GameKind.CRESTFALL, GameKind.PETALBURG_DYNASTY, GameKind.EXPANSION, GameKind.JOURNEY, GameKind.HOMESTEAD, GameKind.SUPER_EMERALD, GameKind.ROUGEROGUE -> mappedExpansionText?.genderRatios ?: return this
         else -> return this
     }
     // BoxPokemon +0x13 flags byte (isBadEgg:1, hasSpecies:1, isEgg:1): an egg

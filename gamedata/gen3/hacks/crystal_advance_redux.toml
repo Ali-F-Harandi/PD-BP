@@ -8,6 +8,7 @@
 # No DEX or GUIDE yet: its Pokédex keeps 753 species past FireRed's flag bytes, not mapped.
 [config.crystal_advance_redux]
 base = 'ultra_violet'
+partyMonLayout = 'SHEEN_NATURE_PARTY_MON'  # a changed nature in the sheen byte (its GetNature)
 monIconTable = 0x0948F6A0
 monIconPaletteIndices = 0x08B204E8
 itemIconTable = 0x09E31D00

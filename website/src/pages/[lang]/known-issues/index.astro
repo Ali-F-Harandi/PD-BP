@@ -1,0 +1,10 @@
+---
+// src/views/KnownIssues.astro in each language but English (src/i18n).
+import KnownIssues from '../../../views/KnownIssues.astro';
+import { PREFIXED } from '../../../i18n/index.js';
+
+export function getStaticPaths() {
+  return PREFIXED.map((lang) => ({ params: { lang } }));
+}
+---
+<KnownIssues />

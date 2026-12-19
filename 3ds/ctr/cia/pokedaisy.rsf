@@ -30,7 +30,9 @@ AccessControlInfo:
   FileSystemAccess:
     - DirectSdmc
   MemoryType                    : Application
-  SystemMode                    : 80MB  # as DaedalusX64-3DS
+  # An Old 3DS's own normal mode: asking for 80 MB rebooted its system on every launch (23 s from HOME, 9 s without). A 32 MB
+  # game is read on demand there (ctr/rom_pager.c, README's "The Old 3DS's memory"). A New 3DS goes by SystemModeExt.
+  SystemMode                    : 64MB
   IdealProcessor                : 0
   AffinityMask                  : 1
   Priority                      : 16

@@ -1,0 +1,667 @@
+diff --git a/CMakeModules/GenerateBuildInfo.cmake b/CMakeModules/GenerateBuildInfo.cmake
+index a0f5a9266..b5b2a90b4 100644
+--- a/CMakeModules/GenerateBuildInfo.cmake
++++ b/CMakeModules/GenerateBuildInfo.cmake
+@@ -8,16 +8,21 @@ macro(generate_build_info)
+     endfunction()
+     get_timestamp(BUILD_DATE)
+ 
+-    list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/externals/cmake-modules")
++    list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/externals/cmake-modules")
+ 
+-    if (EXISTS "${CMAKE_SOURCE_DIR}/GIT-COMMIT" AND EXISTS "${CMAKE_SOURCE_DIR}/GIT-TAG")
+-        file(READ "${CMAKE_SOURCE_DIR}/GIT-COMMIT" GIT_REV_RAW LIMIT 64)
++    if (DEFINED PK_AZAHAR_REV)
++        # PokeDaisy: the submodule's commit, read by the parent build (a submodule's .git is a file, not a folder).
++        set(GIT_REV "${PK_AZAHAR_REV}")
++        string(SUBSTRING "${PK_AZAHAR_REV}" 0 9 GIT_DESC)
++        set(GIT_BRANCH "HEAD")
++    elseif (EXISTS "${PROJECT_SOURCE_DIR}/GIT-COMMIT" AND EXISTS "${PROJECT_SOURCE_DIR}/GIT-TAG")
++        file(READ "${PROJECT_SOURCE_DIR}/GIT-COMMIT" GIT_REV_RAW LIMIT 64)
+         string(STRIP "${GIT_REV_RAW}" GIT_REV)
+         string(SUBSTRING "${GIT_REV_RAW}" 0 9 GIT_DESC)
+         set(GIT_BRANCH "HEAD")
+     # A linked worktree has a .git file pointing at the real gitdir, not a .git directory, so
+     # testing for objects/ inside it silently downgrades every worktree build to "UNKNOWN".
+-    elseif (EXISTS "${CMAKE_SOURCE_DIR}/.git")
++    elseif (EXISTS "${PROJECT_SOURCE_DIR}/.git")
+         # Find the package here with the known path so that the GetGit commands can find it as well
+         find_package(Git QUIET PATHS "${GIT_EXECUTABLE}")
+ 
+@@ -28,7 +33,7 @@ macro(generate_build_info)
+         # not, so the lookup above finds no hash. Ask git, which knows where to look.
+         if (NOT GIT_REV MATCHES "^[0-9a-f]+$")
+             execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+-                            WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
++                            WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+                             OUTPUT_VARIABLE GIT_REV
+                             OUTPUT_STRIP_TRAILING_WHITESPACE
+                             ERROR_QUIET)
+@@ -55,8 +60,8 @@ macro(generate_build_info)
+             if ($ENV{GITHUB_REF_TYPE} STREQUAL "tag")
+                 set(GIT_TAG $ENV{GITHUB_REF_NAME})
+             endif()
+-        elseif (EXISTS "${CMAKE_SOURCE_DIR}/GIT-COMMIT" AND EXISTS "${CMAKE_SOURCE_DIR}/GIT-TAG")
+-            file(READ "${CMAKE_SOURCE_DIR}/GIT-TAG" GIT_TAG)
++        elseif (EXISTS "${PROJECT_SOURCE_DIR}/GIT-COMMIT" AND EXISTS "${PROJECT_SOURCE_DIR}/GIT-TAG")
++            file(READ "${PROJECT_SOURCE_DIR}/GIT-TAG" GIT_TAG)
+             string(STRIP ${GIT_TAG} GIT_TAG)
+         endif()
+     endif()
+diff --git a/CMakeModules/GenerateSCMRev.cmake b/CMakeModules/GenerateSCMRev.cmake
+index b9a936495..0d9cbb6b6 100644
+--- a/CMakeModules/GenerateSCMRev.cmake
++++ b/CMakeModules/GenerateSCMRev.cmake
+@@ -1,10 +1,10 @@
+-list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/CMakeModules")
++list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/CMakeModules")
+ 
+ include(GenerateBuildInfo)
+ generate_build_info()
+ 
+ # The variable SRC_DIR must be passed into the script (since it uses the current build directory for all values of CMAKE_*_DIR)
+-set(VIDEO_CORE "${CMAKE_SOURCE_DIR}/src/video_core")
++set(VIDEO_CORE "${PROJECT_SOURCE_DIR}/src/video_core")
+ set(HASH_FILES
+     "${VIDEO_CORE}/renderer_opengl/gl_shader_disk_cache.cpp"
+     "${VIDEO_CORE}/renderer_opengl/gl_shader_disk_cache.h"
+@@ -58,8 +58,8 @@ string(MD5 SHADER_CACHE_VERSION "${COMBINED}")
+ # of the recompiler's sources and of how it is set up: it then outlives the builds that leave
+ # them alone, and no others.
+ file(GLOB_RECURSE RECOMPILER_FILES CONFIGURE_DEPENDS
+-    "${CMAKE_SOURCE_DIR}/externals/dynarmic/src/dynarmic/*"
+-    "${CMAKE_SOURCE_DIR}/src/core/arm/dynarmic/*"
++    "${PROJECT_SOURCE_DIR}/externals/dynarmic/src/dynarmic/*"
++    "${PROJECT_SOURCE_DIR}/src/core/arm/dynarmic/*"
+ )
+ list(SORT RECOMPILER_FILES)
+ set(COMBINED "")
+@@ -72,7 +72,7 @@ set(RECOMPILER_STORE_SUM_jit_code_cache.h "014b5cd2fb3d16c3fc87a2e5dad67118")
+ # Nor does what translates ahead, of which nothing is kept.
+ list(FILTER RECOMPILER_FILES EXCLUDE REGEX "/(ahead_translation|a32_translated_ahead|translated_ahead)\\.(h|cpp)$")
+ foreach (F IN LISTS RECOMPILER_FILES)
+-    file(RELATIVE_PATH NAME "${CMAKE_SOURCE_DIR}" "${F}")
++    file(RELATIVE_PATH NAME "${PROJECT_SOURCE_DIR}" "${F}")
+     get_filename_component(BASENAME "${F}" NAME)
+     if (NAME MATCHES "^src/core/arm/dynarmic/" AND DEFINED RECOMPILER_STORE_SUM_${BASENAME})
+         set(TMP "${RECOMPILER_STORE_SUM_${BASENAME}}")
+@@ -93,4 +93,4 @@ string(MD5 RECOMPILER_CACHE_VERSION "${COMBINED}")
+ # that about
+ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${RECOMPILER_FILES})
+ 
+-configure_file("${CMAKE_SOURCE_DIR}/src/common/scm_rev.cpp.in" "scm_rev.cpp" @ONLY)
++configure_file("${PROJECT_SOURCE_DIR}/src/common/scm_rev.cpp.in" "scm_rev.cpp" @ONLY)
+diff --git a/externals/CMakeLists.txt b/externals/CMakeLists.txt
+index cfb63c3d4..800931c33 100644
+--- a/externals/CMakeLists.txt
++++ b/externals/CMakeLists.txt
+@@ -26,15 +26,15 @@ if (USE_SYSTEM_BOOST)
+     set(Boost_NO_SYSTEM_PATHS OFF CACHE BOOL "" FORCE)
+ else()
+     message(STATUS "Including vendored Boost library")
+-    set(BOOST_ROOT "${CMAKE_SOURCE_DIR}/externals/boost" CACHE STRING "")
+-    set(Boost_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/externals/boost" CACHE STRING "")
++    set(BOOST_ROOT "${PROJECT_SOURCE_DIR}/externals/boost" CACHE STRING "")
++    set(Boost_INCLUDE_DIR "${PROJECT_SOURCE_DIR}/externals/boost" CACHE STRING "")
+     set(Boost_NO_SYSTEM_PATHS ON CACHE BOOL "")
+     add_library(boost INTERFACE)
+     target_include_directories(boost INTERFACE ${Boost_INCLUDE_DIR})
+     target_disable_warnings(boost)
+ 
+     # Boost::serialization
+-    file(GLOB boost_serialization_SRC "${CMAKE_SOURCE_DIR}/externals/boost/libs/serialization/src/*.cpp")
++    file(GLOB boost_serialization_SRC "${PROJECT_SOURCE_DIR}/externals/boost/libs/serialization/src/*.cpp")
+     add_library(boost_serialization STATIC ${boost_serialization_SRC})
+     target_link_libraries(boost_serialization PUBLIC boost)
+ 
+@@ -42,8 +42,8 @@ else()
+     add_library(
+         boost_iostreams
+         STATIC
+-        ${CMAKE_SOURCE_DIR}/externals/boost/libs/iostreams/src/file_descriptor.cpp
+-        ${CMAKE_SOURCE_DIR}/externals/boost/libs/iostreams/src/mapped_file.cpp
++        ${PROJECT_SOURCE_DIR}/externals/boost/libs/iostreams/src/file_descriptor.cpp
++        ${PROJECT_SOURCE_DIR}/externals/boost/libs/iostreams/src/mapped_file.cpp
+     )
+     target_link_libraries(boost_iostreams PUBLIC boost)
+     # Add additional boost libs here; remember to ALIAS them in the root CMakeLists!
+@@ -234,8 +234,8 @@ else()
+     add_subdirectory(zstd/build/cmake EXCLUDE_FROM_ALL)
+ 
+     target_include_directories(libzstd_static INTERFACE
+-        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/externals/zstd/lib>
+-        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/externals/zstd/lib/common>
++        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/externals/zstd/lib>
++        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/externals/zstd/lib/common>
+     )
+ 
+     add_library(zstd_seekable STATIC
+@@ -443,7 +443,7 @@ if (ENABLE_VULKAN)
+             set(SPIRV-Headers_SOURCE_DIR "${SPIRV-Headers_SOURCE_DIR}/../") # Not sure why this is necessary
+         endif()
+     else()
+-        set(SPIRV-Headers_SOURCE_DIR "${CMAKE_SOURCE_DIR}/externals/spirv-headers")
++        set(SPIRV-Headers_SOURCE_DIR "${PROJECT_SOURCE_DIR}/externals/spirv-headers")
+         add_subdirectory(spirv-headers EXCLUDE_FROM_ALL)
+     endif()
+ 
+diff --git a/externals/cmake-modules/GetGitRevisionDescription.cmake b/externals/cmake-modules/GetGitRevisionDescription.cmake
+index 087f5deea..b129af09c 100644
+--- a/externals/cmake-modules/GetGitRevisionDescription.cmake
++++ b/externals/cmake-modules/GetGitRevisionDescription.cmake
+@@ -94,7 +94,7 @@ function(git_branch_name _var)
+ 		"${GIT_EXECUTABLE}"
+ 		rev-parse --abbrev-ref HEAD
+ 		WORKING_DIRECTORY
+-		"${CMAKE_SOURCE_DIR}"
++		"${PROJECT_SOURCE_DIR}"
+ 		RESULT_VARIABLE
+ 		res
+ 		OUTPUT_VARIABLE
+@@ -138,7 +138,7 @@ function(git_describe _var)
+ 		${hash}
+ 		${ARGN}
+ 		WORKING_DIRECTORY
+-		"${CMAKE_SOURCE_DIR}"
++		"${PROJECT_SOURCE_DIR}"
+ 		RESULT_VARIABLE
+ 		res
+ 		OUTPUT_VARIABLE
+diff --git a/src/common/CMakeLists.txt b/src/common/CMakeLists.txt
+index 13ca627b7..c68c3489c 100644
+--- a/src/common/CMakeLists.txt
++++ b/src/common/CMakeLists.txt
+@@ -120,7 +120,7 @@ add_library(citra_common STATIC EXCLUDE_FROM_ALL
+     zstd_compression.h
+   )
+ 
+-target_include_directories(citra_common PUBLIC ${CMAKE_BINARY_DIR}/src)
++target_include_directories(citra_common PUBLIC ${PROJECT_BINARY_DIR}/src)
+ 
+ if (UNIX AND NOT APPLE)
+   target_sources(citra_common PRIVATE
+diff --git a/src/core/memory.cpp b/src/core/memory.cpp
+index fb437ffbb..e03d1f268 100644
+--- a/src/core/memory.cpp
++++ b/src/core/memory.cpp
+@@ -2329,6 +2329,10 @@ T MemorySystem::Read(const std::shared_ptr<PageTable>& page_table, const VAddr v
+     }
+ }
+ 
++// PokeDaisy: a write to a watched page (RegisterWatchpoint) also goes here when set: the headless runner's `watchw`
++// (native-capture/n3ds_dump) logs which game code writes a value. Never set in the app.
++void (*pk_watch_write)(VAddr vaddr, u32 size, u64 value) = nullptr;
++
+ template <typename T>
+ void MemorySystem::Write(const std::shared_ptr<PageTable>& page_table, const VAddr vaddr,
+                          const T data) {
+@@ -2383,6 +2387,11 @@ void MemorySystem::Write(const std::shared_ptr<PageTable>& page_table, const VAd
+ #ifdef CITRA_ENABLE_TRACE_MARKERS
+         impl->NoteWatchedWrite(vaddr, static_cast<u32>(data));
+ #endif
++        if (pk_watch_write) {
++            u64 v = 0;
++            std::memcpy(&v, &data, sizeof(T) < 8 ? sizeof(T) : 8);
++            pk_watch_write(vaddr, sizeof(T), v);
++        }
+ 
+ #ifdef ENABLE_GDBSTUB
+         if (GDBStub::CheckBreakpoint(vaddr, sizeof(T), GDBStub::BreakpointType::Write)) {
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+index 212ba3f0e..47a347142 100644
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -32,6 +32,7 @@
+ #include "video_core/frame_state_dump.h"
+ #include "video_core/pica/output_vertex.h"
+ #include "video_core/pica/pica_core.h"
++#include "video_core/pk_zoom.h"
+ #include "video_core/pica/used_of_light.h"
+ #include "video_core/pica/vertex_loader.h"
+ #include "video_core/rasterizer_interface.h"
+@@ -2093,7 +2094,9 @@ void WidenShaded(const PicaCore::WideScales& scales, OutputVertex& vertex) {
+ PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
+     WideScales scales;
+     const f32 factor = wide_factor.load(std::memory_order_relaxed);
+-    draws_wide = factor != 1.f && wide_enabled;
++    // PokeDaisy: BATTLE ZOOM (video_core/pk_zoom.h) scales too, with the top screen at its own shape as well.
++    const f32 zoom = VideoCore::PkZoom::Zoom();
++    draws_wide = (factor != 1.f || zoom != 1.f) && wide_enabled;
+     if (!draws_wide) {
+         return scales;
+     }
+@@ -2123,6 +2126,12 @@ PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
+     } else if (wide_axis == 1) {
+         scales.y = factor;
+     }
++    // PokeDaisy: the zoom, only onto the top screen (a viewport of its shape: Pokemon X draws into 256 x 512) and only
++    // what has perspective (ApplyWide leaves flat draws to scales.flat), so shadow maps and captures stay as they are.
++    if (zoom != 1.f && std::abs(half_width * 400.f - half_height * 240.f) < 1.f) {
++        scales.x /= zoom;
++        scales.y /= zoom;
++    }
+ 
+     const bool whole_top_screen = half_width == 120.f && half_height == 200.f &&
+                                   rasterizer.viewport_corner.x == 0 &&
+@@ -2136,17 +2145,39 @@ PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
+         // screen; squeezed, the copies were taken from the wrong places (the blur came in
+         // bands) and the last draw left the screen's sides unblurred. The HUD's pictures are
+         // the game's own.
++        //
++        // PokeDaisy: but a game also draws its HUD's own pictures on the GPU, once, and those are
++        // squeezed with the rest of the HUD: left as they were, Pokemon Omega Ruby / Alpha
++        // Sapphire's names stood off from their HP boxes and covered the level beside them. A
++        // picture of the screen has the screen's shape (240 x 400 in 256 x 512, or a part of
++        // that). A strip is never one (those names: 512 x 128), and a square is taken for one
++        // only where it goes over more than a small part of the view (not Sun / Moon's portrait
++        // on the CONTINUE screen: 128 x 128).
+         const auto textures = regs.internal.texturing.GetTextures();
+-        const bool takes_gpu_picture = std::ranges::any_of(textures, [this](const auto& texture) {
++        bool takes_gpu_picture = false;
++        bool takes_square_only = true;
++        for (const auto& texture : textures) {
+             using Format = TexturingRegs::TextureFormat;
+             if (!texture.enabled || texture.format >= Format::ETC1) {
+-                return false;
++                continue;
+             }
+-            const u32 size = texture.config.width * texture.config.height *
+-                             TexturingRegs::NibblesPerPixel(texture.format) / 2;
+-            return size != 0 &&
+-                   this->rasterizer->HoldsNewer(texture.config.GetPhysicalAddress(), size);
+-        });
++            const u32 width = texture.config.width;
++            const u32 height = texture.config.height;
++            const u32 size = width * height * TexturingRegs::NibblesPerPixel(texture.format) / 2;
++            if (size == 0 || std::max(width, height) > 2 * std::min(width, height) ||
++                !this->rasterizer->HoldsNewer(texture.config.GetPhysicalAddress(), size)) {
++                continue;
++            }
++            takes_gpu_picture = true;
++            takes_square_only &= width == height;
++        }
++        if (takes_gpu_picture && takes_square_only &&
++            regs.internal.pipeline.num_vertices <= 6) {
++            constexpr f32 HUD_SHARE = 0.05f;
++            const WideScales before = std::exchange(wide_scales, WideScales{});
++            takes_gpu_picture = SmallDrawViewportShare(is_indexed) >= HUD_SHARE;
++            wide_scales = before;
++        }
+         if (takes_gpu_picture) {
+             scales.flat = 1.f;
+             wide_counts[5]++;
+diff --git a/src/video_core/pk_zoom.h b/src/video_core/pk_zoom.h
+new file mode 100644
+index 000000000..1ac18b1a7
+--- /dev/null
++++ b/src/video_core/pk_zoom.h
+@@ -0,0 +1,38 @@
++// PokeDaisy: BATTLE ZOOM for 3DS games on Azahar RF (docs/plans/3ds-expand-battle-zoom.md).
++//
++// Azahar RF widens the top screen by itself (Settings::values.wide_top_screen, PicaCore::DecideWideScales); this adds
++// only the zoom: a draw onto the top screen with perspective has its clip x and y scaled by 1 / zoom on top of the
++// widening, so the scene stands further back. Flat draws (the game's boxes and text) keep their size.
++#pragma once
++
++#include <algorithm>
++#include <atomic>
++#include <cmath>
++
++namespace VideoCore::PkZoom {
++
++namespace Detail {
++inline std::atomic<float> target{1.f}; // the app's: how far back battles stand (1 = the game's own)
++inline std::atomic<float> shown{1.f};  // eased toward target once a frame (Tick)
++} // namespace Detail
++
++/// Set from the host (any thread): the zoom wanted now (1 = the game's own).
++inline void Set(float zoom) {
++    Detail::target.store(std::clamp(zoom, 1.f, 2.f), std::memory_order_relaxed);
++}
++
++/// Once a frame: the zoom eases toward the wanted one over about a quarter of a second.
++inline void Tick() {
++    const float want = Detail::target.load(std::memory_order_relaxed);
++    float shown = Detail::shown.load(std::memory_order_relaxed);
++    constexpr float step = 0.035f;
++    shown = std::fabs(want - shown) <= step ? want : shown + (want > shown ? step : -step);
++    Detail::shown.store(shown, std::memory_order_relaxed);
++}
++
++/// The zoom as it is now (what the next draws use).
++inline float Zoom() {
++    return Detail::shown.load(std::memory_order_relaxed);
++}
++
++} // namespace VideoCore::PkZoom
+diff --git a/src/video_core/renderer_software/sw_rasterizer.cpp b/src/video_core/renderer_software/sw_rasterizer.cpp
+index 1e82f8766..5fb02fc49 100644
+--- a/src/video_core/renderer_software/sw_rasterizer.cpp
++++ b/src/video_core/renderer_software/sw_rasterizer.cpp
+@@ -561,6 +561,16 @@ std::array<Common::Vec4<u8>, 4> RasterizerSoftware::TextureColor(
+             const u8* texture_data = memory.GetPhysicalPointer(texture_address);
+             const auto info = TextureInfo::FromPicaRegister(texture.config, texture.format);
+ 
++            // PokeDaisy: a texture whose end lies outside the console's memory reads nothing (Pokemon's battles and
++            // Sun / Moon's field crashed the host here, reading past the mapped memory).
++            const u64 texture_bytes = static_cast<u64>(info.stride) * ((info.height + 7) / 8);
++            if (texture_data == nullptr || texture_bytes == 0 ||
++                !memory.IsValidPhysicalAddress(static_cast<PAddr>(texture_address + texture_bytes - 1)) ||
++                memory.GetPhysicalPointer(static_cast<PAddr>(texture_address + texture_bytes - 1)) !=
++                    texture_data + texture_bytes - 1) {
++                texture_color[i] = Common::MakeVec<u8>(0, 0, 0, 0);
++                continue;
++            }
+             // TODO: Apply the min and mag filters to the texture
+             texture_color[i] = LookupTexture(texture_data, s, t, info);
+         }
+diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.cpp b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+index f22cfdda3..f570fab36 100644
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -19,6 +19,7 @@
+ #include "video_core/pica/pica_core.h"
+ #include "video_core/post_processing.h"
+ #include "video_core/renderer_vulkan/renderer_vulkan.h"
++#include "video_core/pk_zoom.h"
+ #include "video_core/renderer_vulkan/vk_memory_util.h"
+ #include "video_core/renderer_vulkan/vk_shader_util.h"
+ 
+@@ -1916,6 +1917,8 @@ void RendererVulkan::UpdateWideFactor(const Layout::FramebufferLayout& main_layo
+         }
+     }
+     rasterizer.SetWideFactor(wide_factor);
++    // PokeDaisy: BATTLE ZOOM eases a step a frame (video_core/pk_zoom.h).
++    VideoCore::PkZoom::Tick();
+     if (wide_factor != last_wide_factor) {
+         last_wide_factor = wide_factor;
+         const Layout::FramebufferLayout& where = shown ? *shown : main_layout;
+diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+index 2c1209188..e6239947d 100644
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+@@ -748,11 +748,8 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+         instance.IsPipelineCreationCacheControlSupported()) {
+         vk::GraphicsPipelineCreateInfo whole_info = pipeline_info;
+         whole_info.flags |= vk::PipelineCreateFlagBits::eFailOnPipelineCompileRequiredEXT;
+-        auto whole = instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, whole_info);
+-        if (whole.result == vk::Result::eSuccess) {
+-            pipeline = std::move(whole.value);
+-            found_whole = true;
+-        }
++        // (PokeDaisy: through CreatePipeline, which never throws)
++        found_whole = CreatePipeline(pipeline_cache, whole_info, pipeline) == vk::Result::eSuccess;
+     }
+     if (found_whole) {
+         // Nothing left to do
+@@ -771,6 +768,7 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+         using Subset = vk::GraphicsPipelineLibraryFlagBitsEXT;
+         using States = boost::container::static_vector<vk::DynamicState, 8>;
+ 
++        bool part_refused = false; // PokeDaisy: the driver refused a part (not a compile-required)
+         // Returns the part, built here unless it is there already; nothing if it would have
+         // to be compiled, or is being compiled by another thread, and that is not wanted
+         const auto get_part = [&](u64 key, Subset subset, vk::GraphicsPipelineCreateInfo part_info,
+@@ -823,14 +821,18 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+                         part_cache = vk::PipelineCache{own};
+                     }
+                 }
+-                auto part_result =
+-                    instance.GetDevice().createGraphicsPipelineUnique(part_cache, part_info);
+-                if (part_result.result == vk::Result::eErrorPipelineCompileRequiredEXT) {
++                // PokeDaisy: a part the driver refuses marks the pipeline failed (its draws are
++                // skipped) instead of aborting the app.
++                vk::UniquePipeline made;
++                const vk::Result part_result = CreatePipeline(part_cache, part_info, made);
++                if (part_result == vk::Result::eErrorPipelineCompileRequiredEXT) {
++                    return nullptr;
++                }
++                if (part_result != vk::Result::eSuccess) {
++                    part_refused = true;
+                     return nullptr;
+                 }
+-                ASSERT_MSG(part_result.result == vk::Result::eSuccess,
+-                           "Pipeline part creation failed!");
+-                part.pipeline = std::move(part_result.value);
++                part.pipeline = std::move(made);
+                 part.is_built.store(true, std::memory_order_release);
+             }
+             spent_ms += ShaderTiming::MsSince(part_start);
+@@ -923,6 +925,12 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+                          .renderPass = pipeline_info.renderPass,
+                      },
+                      blend_states, layout_ms);
++        if (part_refused && !fail_on_compile_required) {
++            LOG_ERROR(Render_Vulkan, "Pipeline part creation failed: its draws are skipped");
++            failed.store(true, std::memory_order::release);
++            MarkDone();
++            return true;
++        }
+         if (std::ranges::any_of(libraries, [](vk::Pipeline part) { return !part; })) {
+             return false;
+         }
+@@ -940,26 +948,45 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+         if (fail_on_compile_required) {
+             linked_info.flags |= vk::PipelineCreateFlagBits::eFailOnPipelineCompileRequiredEXT;
+         }
+-        auto result =
+-            instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, linked_info);
+-        if (result.result == vk::Result::eErrorPipelineCompileRequiredEXT) {
++        const vk::Result linked = CreatePipeline(pipeline_cache, linked_info, pipeline);
++        if (linked == vk::Result::eErrorPipelineCompileRequiredEXT ||
++            (linked != vk::Result::eSuccess && fail_on_compile_required)) {
+             return false;
+         }
+-        ASSERT_MSG(result.result == vk::Result::eSuccess, "Putting a pipeline together failed!");
+-        pipeline = std::move(result.value);
++        if (linked != vk::Result::eSuccess) {
++            LOG_ERROR(Render_Vulkan, "Putting a pipeline together failed ({}): its draws are skipped",
++                      vk::to_string(linked));
++            failed.store(true, std::memory_order::release);
++            MarkDone();
++            return true;
++        }
+         // In the places the log has for what the driver says of a pipeline built in one piece
+         whole_feedback.duration = static_cast<u64>(ShaderTiming::MsSince(create_start) * 1e6);
+         stage_feedbacks[0].duration = static_cast<u64>(vertex_ms * 1e6);
+         stage_feedbacks[1].duration = static_cast<u64>(fragment_ms * 1e6);
+     } else {
+-        auto result =
+-            instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, pipeline_info);
+-        if (result.result == vk::Result::eSuccess) {
+-            (optimize ? optimized : pipeline) = std::move(result.value);
+-        } else if (result.result == vk::Result::eErrorPipelineCompileRequiredEXT) {
++        // PokeDaisy: a pipeline the driver refuses used to throw out of the worker thread
++        // (Vulkan-Hpp's error check) and abort the app (Crashlytics, Adreno phones and
++        // handhelds). It's tried once more without the pipeline cache, in case that's what the
++        // driver chokes on, then marked failed: its draws are skipped (PipelineCache) instead.
++        vk::UniquePipeline& target = optimize ? optimized : pipeline;
++        vk::Result result = CreatePipeline(pipeline_cache, pipeline_info, target);
++        if (result == vk::Result::eErrorPipelineCompileRequiredEXT ||
++            (result != vk::Result::eSuccess && fail_on_compile_required)) {
+             return false;
+-        } else {
+-            UNREACHABLE_MSG("Graphics pipeline creation failed!");
++        }
++        if (result != vk::Result::eSuccess && pipeline_cache) {
++            result = CreatePipeline(vk::PipelineCache{}, pipeline_info, target);
++        }
++        if (result != vk::Result::eSuccess) {
++            LOG_ERROR(Render_Vulkan, "Graphics pipeline creation failed ({}): its draws are skipped",
++                      vk::to_string(result));
++            if (optimize) {
++                return true; // the pipeline from parts stays in use
++            }
++            failed.store(true, std::memory_order::release);
++            MarkDone();
++            return true;
+         }
+     }
+     current.store(optimize ? *optimized : *pipeline, std::memory_order_release);
+@@ -1008,4 +1035,22 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+     return true;
+ }
+ 
++vk::Result GraphicsPipeline::CreatePipeline(vk::PipelineCache cache,
++                                            const vk::GraphicsPipelineCreateInfo& create_info,
++                                            vk::UniquePipeline& out) {
++    try {
++        auto result = instance.GetDevice().createGraphicsPipelineUnique(cache, create_info);
++        if (result.result == vk::Result::eSuccess) {
++            out = std::move(result.value);
++        }
++        return result.result;
++    } catch (const vk::SystemError& err) {
++        LOG_ERROR(Render_Vulkan, "createGraphicsPipeline: {}", err.what());
++        return static_cast<vk::Result>(err.code().value());
++    } catch (const std::exception& err) {
++        LOG_ERROR(Render_Vulkan, "createGraphicsPipeline: {}", err.what());
++        return vk::Result::eErrorUnknown;
++    }
++}
++
+ } // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+index 2784407d9..91d4dffeb 100644
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+@@ -471,7 +471,16 @@ public:
+         return vk::Pipeline{current.load(std::memory_order_acquire)};
+     }
+ 
++    /// The driver refused this pipeline (PokeDaisy): its draws are skipped rather than the app aborted.
++    [[nodiscard]] bool Failed() const noexcept {
++        return failed.load(std::memory_order::acquire);
++    }
++
+ private:
++    /// createGraphicsPipelineUnique without throwing: the result, or the error a throw carried.
++    vk::Result CreatePipeline(vk::PipelineCache cache, const vk::GraphicsPipelineCreateInfo& info,
++                              vk::UniquePipeline& out);
++
+     const Instance& instance;
+     RenderManager& renderpass_cache;
+     Common::ThreadWorker* worker;
+@@ -502,6 +511,7 @@ private:
+     std::chrono::steady_clock::time_point first_asked{};
+     std::chrono::steady_clock::time_point queued{};
+     std::atomic<u32> draws_left_out{};
++    std::atomic_bool failed{false};
+ };
+ 
+ } // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+index f58679754..7496cadee 100644
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -855,6 +855,10 @@ GraphicsPipeline* PipelineCache::FindPipeline(PipelineInfo& info, bool wait_buil
+     if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built, for_draw)) {
+         return nullptr;
+     }
++    // PokeDaisy: a pipeline the driver refused (GraphicsPipeline::Build) skips its draws.
++    if (pipeline->IsDone() && pipeline->Failed()) {
++        return nullptr;
++    }
+     return pipeline;
+ }
+ 
+@@ -1007,7 +1011,10 @@ void PipelineCache::BindFound(GraphicsPipeline* pipeline, const PipelineInfo& in
+                              built_here ? "built on the render thread" : "a worker had it");
+                 }
+             }
+-            cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());
++            // PokeDaisy: one refused after this draw was recorded has no handle to bind.
++            if (!pipeline->Failed()) {
++                cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());
++            }
+         }
+ 
+         cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *pipeline_layout, 0,
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+index 74e853dbd..f964cab4d 100644
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -1259,7 +1259,7 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
+         // pipeline to ask for yet: left out for now like a draw whose pipeline is not built,
+         // or, if it would be missed, shown with its vertices shaded on the CPU (the caller does
+         // that when this fails)
+-        if (vertices > 6 || !SmallDrawMustShow(is_indexed)) {
++        if (!DrawMustShow(is_indexed)) {
+             if (StandInOnCpu(vertices)) {
+                 LogWaitingDraw("its vertex source", "shaded on the CPU, not waited for");
+                 waiting_cpu_batch = true;
+@@ -1296,7 +1296,7 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
+         }
+     }
+     if (!pipeline) {
+-        if (vertices > 6 || !SmallDrawMustShow(is_indexed)) {
++        if (!DrawMustShow(is_indexed)) {
+             // (The stand-in's pipeline was not there either: its vertex stage is not built. The
+             // draw was counted as left out for that, and is counted again where it is drawn.)
+             if (StandInOnCpu(vertices)) {
+@@ -1835,6 +1835,20 @@ bool RasterizerVulkan::SmallDrawMustShow(bool is_indexed) {
+     return false;
+ }
+ 
++bool RasterizerVulkan::DrawsPictureOnce() const {
++    if (target_settled) {
++        return false;
++    }
++    // The screens, at any scale and either way round, come again with the next frame. A new scene's
++    // first frame is full of draws onto them whose pipelines are new: waiting for those would stall.
++    const float width = Pica::f24::FromRaw(regs.rasterizer.viewport_size_x).ToFloat32();
++    const float height = Pica::f24::FromRaw(regs.rasterizer.viewport_size_y).ToFloat32();
++    const float narrow = std::min(width, height);
++    const float wide = std::max(width, height);
++    return std::abs(narrow * 400.f - wide * 240.f) >= 1.f &&
++           std::abs(narrow * 320.f - wide * 240.f) >= 1.f;
++}
++
+ Common::Rectangle<u32> RasterizerVulkan::WrittenBy(bool accelerate, bool is_indexed,
+                                                    const Common::Rectangle<u32>& draw_rect,
+                                                    const VideoCore::ViewportInfo& viewport,
+@@ -2337,9 +2351,13 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+     if (!same_target || target_use_frame != frame_count) {
+         TargetUse& use = target_use[target.color_addr != 0 ? target.color_addr : target.depth_addr];
+         if (use.last != frame_count) {
++            if (use.last == 0 || frame_count - use.last > 4) {
++                use.since = frame_count;
++            }
+             use.before = use.last;
+             use.last = frame_count;
+         }
++        target_settled = frame_count - use.since >= 30;
+         // Drawn to a few frames ago too: a game at 20 frames a second draws every third
+         target_redrawn = use.before != 0 && frame_count - use.before <= 4;
+         target_use_frame = frame_count;
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.h b/src/video_core/renderer_vulkan/vk_rasterizer.h
+index c9936ff40..203a6be02 100644
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.h
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.h
+@@ -562,15 +562,26 @@ private:
+     struct TargetUse {
+         u64 last{};
+         u64 before{};
++        u64 since{}; // PokeDaisy: the frame from which on it was drawn to without a pause
+     };
+     std::unordered_map<PAddr, TargetUse> target_use;
+     u64 frame_count{1};
+     u64 target_use_frame{};
+     bool target_redrawn{};
++    bool target_settled{}; // PokeDaisy: drawn to for half a second without a pause
+ 
+     /// Whether a draw of two triangles at the most has to wait for its pipeline: leaving
+     /// it out until the pipeline is built would show, or last
+     bool SmallDrawMustShow(bool is_indexed);
++    /// PokeDaisy: the same for any larger draw: whether it makes a picture the game keeps, not the
++    /// screen it draws anew each frame. Pokemon Omega Ruby / Alpha Sapphire write a battle's names
++    /// once into a 512x128 picture, and a name left out stayed away for the whole battle; Sun /
++    /// Moon draw the CONTINUE screen's portrait within two frames.
++    bool DrawsPictureOnce() const;
++    /// PokeDaisy: one of the two, by the draw's size
++    bool DrawMustShow(bool is_indexed) {
++        return regs.pipeline.num_vertices > 6 ? DrawsPictureOnce() : SmallDrawMustShow(is_indexed);
++    }
+     /// The rectangle of its target, in the target's pixels, that the draw about to be made
+     /// can write to: the box around its triangles where they are few, with a console pixel to
+     /// spare, and the rectangle the draw is confined to otherwise

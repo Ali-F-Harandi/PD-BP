@@ -21,9 +21,9 @@ You'll find it in two places:
 
 ## Built-in cheats
 
-Some cheats need no code at all. In a GBA game whose battles and money the companion reads, the companion's `SETTINGS` > `CHEATS` starts with a `BUILT IN` group, above your own codes:
+Some cheats need no code at all. In a GBA game whose battles and money the companion reads, and in the English Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2 on the DS (and Boundless Black 2's version 1.0.9, 1.1.0 and Definitive Edition), the companion's `SETTINGS` > `CHEATS` starts with a `BUILT IN` group, above your own codes:
 
-- `INFINITE HP`: your Pokémon's HP stays full in battle. A single hit bigger than its whole HP can still knock it out.
+- `INFINITE HP`: your Pokémon's HP stays full in battle (in a double or triple battle, each of yours that's out). A single hit bigger than its whole HP can still knock it out, and so can the hit it takes back from its own move. In Platinum, HeartGold and SoulSilver the HP bar on screen can still show the last hit until your Pokémon's HP changes again; it's at full all the same.
 - `INFINITE PP`: your moves never run out of PP in battle.
 - `MAX MONEY`: your money stays at the most the game allows. Your save keeps it once you save in the game.
 
@@ -48,7 +48,7 @@ A code you type in starts switched on, so it's ready the next time the game runs
 
 ### DS games
 
-A DS game takes Action Replay DS codes: every line is two groups of eight digits and letters, like `94000130 FCFF0000`. There's no `TYPE` row for a DS game, since that's the only kind. Paste the whole code, every line of it, as one cheat. This works on Android, iPhone and iPad (on iPhone and iPad, open `SETTINGS` > `CHEATS` while the DS game is running to add, import or toggle codes).
+A DS game takes Action Replay DS codes: every line is two groups of eight digits and letters, like `94000130 FCFF0000`. There's no `TYPE` row for a DS game, since that's the only kind. Paste the whole code, every line of it, as one cheat. This works on Android, iPhone and iPad (on iPhone and iPad, open `SETTINGS` > `CHEATS` while the DS game is running to add, import or toggle codes), and on the Linux, Steam Deck and Windows versions with the melonDS DS core: add the codes from the game list's `CHEATS` page (see [Linux](linux.md)) and turn on the companion's `CHEATS` in the game.
 
 ## Import a cheat file
 
@@ -57,7 +57,7 @@ If you have cheat files from another emulator, there's no need to type anything.
 - a RetroArch `.cht` file, or
 - an mGBA `.cheats` file.
 
-For a DS game, a RetroArch `.cht` for its DS core works the same way. Empty files and files larger than 1 MiB are not imported.
+For a DS game, a RetroArch `.cht` for its DS core works the same way, and so does a list with each cheat's name in square brackets over its codes, like `[cave lit]`. Empty files and files larger than 1 MiB are not imported.
 
 PokeDaisy tells you how many cheats came in. Imported cheats start switched off, since a file often holds dozens you won't want all at once. Tap the ones you want to turn them on.
 
@@ -81,6 +81,17 @@ If the list says `NO CHEATS FOR THIS GAME`, add some on the top screen first.
 On the top screen's `CHEATS` page you can flip them the same way, and `REMOVE` lets you delete cheats you don't need any more (tap `DONE` when you're finished).
 
 ![The top screen's CHEATS page: the master switch, the GAME row, a CODES list with each cheat ON or OFF, and ADD CODE and IMPORT FILE buttons](shots/settings-cheats.png)
+
+## Cheats on the 3DS
+
+The 3DS version has no page for typing codes, so you write them on a computer:
+
+1. Make a text file named after your game, ending in `.cheats`. For `mygame.gba` that's `mygame.cheats`.
+2. Start each cheat with a line that has a `#` and its name, like `# Lots of money`. Put its codes on the lines below, one per line.
+3. Put the file next to the game in `sdmc:/pokedaisy/roms/`, or in `sdmc:/pokedaisy/cheats/`.
+4. Start the game, open the companion's `SETTINGS` and set `CHEATS` to `ON`. While there's no file for the game, the row says `N/A`.
+
+`CHEATS` turns the whole file on or off. To leave one cheat out, put `!disabled` on a line of its own right under its name. Game Boy games don't take cheats on the 3DS.
 
 ## Cheats belong to one game
 

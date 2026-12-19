@@ -65,6 +65,8 @@ fun touchControlsRows(
     feel: (Int) -> Unit = {},
     buttons: Set<TouchButton> = TouchButton.entries.toSet(),
     xyBadge: String? = null,
+    /** 3DS GAMES' row: this host runs 3DS games (the top screen), or the game open is one (the companion). */
+    n3dsRow: Boolean = false,
 ): List<SettingRow> {
     fun onOff(b: Boolean) = if (b) tk("ON") else tk("OFF")
     fun <T> List<T>.after(t: T): T = this[(indexOf(t) + 1) % size]
@@ -119,6 +121,13 @@ fun touchControlsRows(
         SettingRow(tk("D-PAD"), if (style.eightWay) tk("8-WAY") else tk("4-WAY"), subtitle = "4-WAY: one direction at a time") {
             set(style.copy(eightWay = !style.eightWay))
         },
+        // What the left thumb gets in a 3DS game: the circle pad (Sun / Moon walk with nothing else), the D-pad, or both.
+        SettingRow(
+            tk("3DS GAMES"), style.n3dsPad.label, enabled = !skinned, subtitle = if (skinned) skinNote else "The stick, the D-pad or both on the left",
+            labelBadge = NewFeatures.badge(NewFeatures.TOUCH_STICK),
+        ) {
+            if (!skinned) set(style.copy(n3dsPad = com.pokedaisy.app.companion.N3dsPad.entries.after(style.n3dsPad)))
+        }.takeIf { n3dsRow },
         SettingRow(tk("FADE WHEN IDLE"), onOff(style.fadeIdle), subtitle = "Fade out when not in use") {
             set(style.copy(fadeIdle = !style.fadeIdle))
         },
@@ -237,7 +246,7 @@ private fun extraSubtitle(b: TouchButton): String? = when (b) {
     TouchButton.SAVE_STATE -> "Saves a state to the current slot"
     TouchButton.LOAD_STATE -> "Loads the current slot's state"
     TouchButton.ZOOM -> "EXPAND's zoom. Shows while EXPAND is on"
-    TouchButton.REWIND -> "Rewinds while held, once REWIND is on"
+    TouchButton.REWIND -> "GBA and Game Boy: rewinds while held, once REWIND is on"
     else -> null
 }
 

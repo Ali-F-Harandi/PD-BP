@@ -31,7 +31,7 @@ PokeDaisy looks for a game's save in this order, and uses the first place that h
 
 If none of them has a save yet, the game's first save goes into the saves folder (or its own folder, if it has one). Only the folders themselves are looked in, never the folders inside them.
 
-A DS game looks in one more place first: the folder its ROM is in, where melonDS and other DS emulators keep a game's save. A `.sav` next to the ROM wins over the saves folder, and a DS game's first save goes next to its ROM too, when PokeDaisy can write there. So if you move a DS game's save into the saves folder, move it rather than copy it: a copy left next to the ROM is the one the game keeps playing and saving. The game's `INFO` in the library shows which save file it uses.
+A DS game looks in one more place first: the folder its ROM is in, where melonDS and other DS emulators keep a game's save. A `.sav` next to the ROM wins over the saves folder. A DS game with no save yet starts one in the saves folder you picked; if you haven't picked one, it goes next to the ROM, when PokeDaisy can write there. So if you move a DS game's save into the saves folder, move it rather than copy it: a copy left next to the ROM is the one the game keeps playing and saving. The game's `INFO` in the library shows which save file it uses.
 
 ### Change the saves folder
 
@@ -42,6 +42,8 @@ Open Settings > `FOLDERS` > `GAME SAVES`. You'll see the current folder and the 
 - `COPY PATH` copies the folder's path, handy for a file manager.
 
 Changing the folder doesn't move any saves. Copy them over yourself if you want them in the new place.
+
+If the game screen says `Can't write the save to` and a folder's name as a game starts, Android lets PokeDaisy read that save but not change it, so nothing you save in the game is kept. Close the game, then give PokeDaisy access to all files in Android's settings, or pick another folder.
 
 On a few devices Android never makes PokeDaisy's own folder. PokeDaisy then keeps its saves, states and covers inside the app itself, where a file manager can't reach them. To have your saves where you can see them, pick a folder of your own with `CHANGE FOLDER`.
 
@@ -65,6 +67,8 @@ If you sync your saves between devices (with Syncthing, say), it's fine to point
 Sometimes only one game should use another folder, such as a hack you play in another emulator. Long-press it in the library, tap `SAVE FOLDER` and pick the folder.
 
 If that folder has no save for the game yet, your current save is copied there (copied, not moved: the old file stays where it was). From then on, the game reads and writes its save in that folder. `DEFAULT SAVE FOLDER` in the same menu sends it back to the usual folders.
+
+A 3DS game is different: its save stays in PokeDaisy's own folder, and the folder you pick gets a copy of it you can edit (see [3DS games](3ds-games.md#a-copy-you-can-edit)).
 
 ## Backups and RESTORE BACKUP
 
@@ -121,7 +125,7 @@ Turn it off if you'd rather every launch start at the title screen and load your
 
 Putting your device to sleep mid-game is safe too. The game holds still on the exact frame and carries on from it the moment you wake the device, with nothing to reload. If Android closes the app while the device sleeps, that counts as closing the game: with `RESUME GAMES` on, you pick up from the moment it went to sleep.
 
-`AUTO STATE` (Settings > `LIBRARY`, under `RESUME GAMES`) also takes that snapshot while you play, every 1, 5 or 10 minutes of play, so the app closing on its own or a flat battery loses at most those few minutes. It's off unless you pick a time, and it needs `RESUME GAMES` on. A DS game can pause for a moment while its snapshot is written, since it's bigger than a GBA game's. It never replaces your last good snapshot until the new one is complete.
+`AUTO STATE` (Settings > `LIBRARY`, under `RESUME GAMES`) also takes that snapshot while you play, every 1, 5 or 10 minutes of play, so the app closing on its own or a flat battery loses at most those few minutes. It's off unless you pick a time, and it needs `RESUME GAMES` on. A DS or 3DS game can pause for a moment while its snapshot is written, since it's bigger than a GBA game's. It never replaces your last good snapshot until the new one is complete.
 
 > [!WARNING]
 > With `RESUME GAMES` off, closing a game loses anything since your last in-game save. `CLOSE GAME` and `RESTART GAME` in the companion's `SETTINGS` remind you.

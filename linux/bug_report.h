@@ -29,7 +29,11 @@ static inline enum pd_bug_state pd_bug_take(char *code, size_t len) {
 }
 static inline const char *pd_bug_last_code(void) { return ""; }
 static inline bool pd_bug_sending(void) { return false; }
+static inline void pd_bug_before_exec(void) {}
 #else
+/* Before the program replaces itself (SETTINGS FILE): stderr back to where it went before the log's pipe, whose
+ * reader goes with this process. */
+void pd_bug_before_exec(void);
 /* Once, as the host starts (DATA and the saves folder known): the session's folder, the log, the crash handlers. */
 void pd_bug_init(const char *dataDir, const char *savesDir, const char *version, int build);
 /* SEND A BUG REPORT is offered (this build can send one). */

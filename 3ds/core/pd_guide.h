@@ -132,19 +132,19 @@ struct pd_gb2_wild {
 struct pd_gb2_fish { int group; uint8_t rows[3][4][3]; uint8_t count[3]; };
 // A headbutt / rock set: its common rows (rock smash, headbutt) and its rare trees' (percent, species, level).
 struct pd_gb2_rocks { int set, count; uint8_t rows[6][3]; int rareCount; uint8_t rare[6][3]; };
-extern const struct pd_gb2_wild pd_gb_wild_crystal[], pd_gb_wild_crystal_legacy[];
-extern const struct pd_gb2_fish pd_gb_fish_crystal[], pd_gb_fish_crystal_legacy[];
-extern const struct pd_gb2_rocks pd_gb_rocks_crystal[], pd_gb_rocks_crystal_legacy[];
-extern const uint8_t pd_gb_time_fish_crystal[][4], pd_gb_time_fish_crystal_legacy[][4];
-extern const int pd_gb_time_fish_crystal_count, pd_gb_time_fish_crystal_legacy_count;
+extern const struct pd_gb2_wild pd_gb_wild_crystal[], pd_gb_wild_crystal_legacy[], pd_gb_wild_gold[], pd_gb_wild_silver[];
+extern const struct pd_gb2_fish pd_gb_fish_crystal[], pd_gb_fish_crystal_legacy[], pd_gb_fish_gold[], pd_gb_fish_silver[];
+extern const struct pd_gb2_rocks pd_gb_rocks_crystal[], pd_gb_rocks_crystal_legacy[], pd_gb_rocks_gold[], pd_gb_rocks_silver[];
+extern const uint8_t pd_gb_time_fish_crystal[][4], pd_gb_time_fish_crystal_legacy[][4], pd_gb_time_fish_gold[][4], pd_gb_time_fish_silver[][4];
+extern const int pd_gb_time_fish_crystal_count, pd_gb_time_fish_crystal_legacy_count, pd_gb_time_fish_gold_count, pd_gb_time_fish_silver_count;
 extern const uint16_t pd_gb_landmarks_crystal[][2];
 extern const int pd_gb_landmarks_crystal_count;
-extern const struct pd_gb_team pd_gb_teams_crystal[], pd_gb_teams_crystal_legacy[];
+extern const struct pd_gb_team pd_gb_teams_crystal[], pd_gb_teams_crystal_legacy[], pd_gb_teams_gold[];
 
 // The app's gen1Area: the first wCurMap with the same town map name (a town's houses count with the town).
 extern const uint8_t pd_gb_gen1_area[256];
 extern const struct pd_guide pd_guide_gb_yellow, pd_guide_gb_red, pd_guide_gb_blue, pd_guide_gb_crystal, pd_guide_gb_polished,
-    pd_guide_gb_yellow_legacy, pd_guide_gb_crystal_legacy;
+    pd_guide_gb_yellow_legacy, pd_guide_gb_crystal_legacy, pd_guide_gb_gold;
 
 extern const struct pd_guide pd_guide_firered, pd_guide_leafgreen, pd_guide_emerald, pd_guide_ruby, pd_guide_sapphire,
     pd_guide_emerald_legacy,
@@ -167,20 +167,20 @@ struct pd_area_thing {
 extern const struct pd_area_thing pd_areas_firered[], pd_areas_leafgreen[], pd_areas_emerald[], pd_areas_ruby_sapphire[],
     pd_areas_emerald_legacy[], pd_areas_rocket_edition[], pd_areas_ash_gray[], pd_areas_gs_chronicles[], pd_areas_radical_red[], pd_areas_orange_islands[],
     pd_areas_odyssey[], pd_areas_sword_shield[], pd_areas_unbound[], pd_areas_gaia[], pd_areas_ghost_grey[], pd_areas_celia[],
-    pd_areas_amethyst[], pd_areas_recharged_yellow[], pd_areas_heart_and_soul[], pd_areas_ultra_violet[], pd_areas_lets_go[], pd_areas_amethyst_v141[], pd_areas_recharged_yellow_v180[], pd_areas_recharged_yellow_v190[], pd_areas_recharged_yellow_v194[], pd_areas_monomyth_v1_2[];
+    pd_areas_amethyst[], pd_areas_recharged_yellow[], pd_areas_heart_and_soul[], pd_areas_ultra_violet[], pd_areas_lets_go[], pd_areas_amethyst_v141[], pd_areas_amethyst_v143[], pd_areas_recharged_yellow_v180[], pd_areas_recharged_yellow_v190[], pd_areas_recharged_yellow_v194[], pd_areas_monomyth_v1_2[];
 extern const int pd_areas_firered_count, pd_areas_leafgreen_count, pd_areas_emerald_count, pd_areas_ruby_sapphire_count,
     pd_areas_emerald_legacy_count, pd_areas_rocket_edition_count, pd_areas_ash_gray_count, pd_areas_gs_chronicles_count, pd_areas_radical_red_count, pd_areas_orange_islands_count,
     pd_areas_odyssey_count, pd_areas_sword_shield_count, pd_areas_unbound_count, pd_areas_gaia_count, pd_areas_ghost_grey_count, pd_areas_celia_count,
-    pd_areas_amethyst_count, pd_areas_recharged_yellow_count, pd_areas_heart_and_soul_count, pd_areas_ultra_violet_count, pd_areas_lets_go_count, pd_areas_amethyst_v141_count, pd_areas_recharged_yellow_v180_count, pd_areas_recharged_yellow_v190_count, pd_areas_recharged_yellow_v194_count, pd_areas_monomyth_v1_2_count;
+    pd_areas_amethyst_count, pd_areas_recharged_yellow_count, pd_areas_heart_and_soul_count, pd_areas_ultra_violet_count, pd_areas_lets_go_count, pd_areas_amethyst_v141_count, pd_areas_amethyst_v143_count, pd_areas_recharged_yellow_v180_count, pd_areas_recharged_yellow_v190_count, pd_areas_recharged_yellow_v194_count, pd_areas_monomyth_v1_2_count;
 
 // Quetzal's campaigns: a map group's region (34-35 Johto, 36-39 Kanto / Sevii, else Hoenn) and each region's order.
 int pd_quetzal_region(int mapGroup);
 extern const uint8_t pd_quetzal_order[3][3];
 
 extern const struct pd_area_thing pd_areas_gb_yellow[], pd_areas_gb_red[], pd_areas_gb_blue[], pd_areas_gb_yellow_legacy[],
-    pd_areas_gb_crystal_legacy[];
+    pd_areas_gb_crystal_legacy[], pd_areas_gb_gold[];
 extern const int pd_areas_gb_yellow_count, pd_areas_gb_red_count, pd_areas_gb_blue_count, pd_areas_gb_yellow_legacy_count,
-    pd_areas_gb_crystal_legacy_count;
+    pd_areas_gb_crystal_legacy_count, pd_areas_gb_gold_count;
 extern const struct pd_area_thing pd_areas_gb_crystal[];
 extern const int pd_areas_gb_crystal_count;
 
@@ -211,12 +211,16 @@ struct pd_team_mon {
 // The boss's trainer id for this save, and its team from the ROM.
 int pd_boss_trainer(const struct pd_guide* gd, const struct pd_boss* b, const struct pd_snapshot* s);
 int pd_trainer_team(const struct pd_game* g, int trainer, struct pd_team_mon* out);
+// LEVEL CAP (the app's LevelCap.next): the top level of the first boss NEXT BOSS has ahead (a boss whose team the save
+// can't settle counts its highest; the League's run, its members fought one after another, counts all of it), 0 = none
+// (no bosses, every one beaten, a team not read, or 100). title: that boss's name. A GBA game's ROM teams only.
+int pd_level_cap(const struct pd_game* g, const struct pd_snapshot* s, const char** title);
 // The species' types from the ROM's base stats.
 void pd_species_types(const struct pd_game* g, int species, int* t1, int* t2);
 
 // The wild POKéMON of the player's map, merged per species (the app's
 // merge(): min of mins, max of maxes, odds summed), highest odds first.
-#define PD_WILD_METHODS 8 // grass / cave, surfing, rock smash, old / good / super rod, headbutt, its rare trees
+#define PD_WILD_METHODS 9 // grass / cave, surfing, rock smash, old / good / super rod, headbutt, its rare trees, sand
 #define PD_WILD_MAX 12
 struct pd_wild {
     int species, minLv, maxLv, pct;
@@ -227,5 +231,14 @@ struct pd_wild_set {
 };
 bool pd_wild_here(const struct pd_game* g, const struct pd_snapshot* s, struct pd_wild_set* out);
 const char* pd_wild_method_name(int method);
+
+// WILD PIN (the app's WildPin.Method): the slot array a HERE method's rows pin - 0 land (grass / cave), 1 water
+// (surfing), 2 rock smash, 3 fishing (the three rods' 10 slots, so any rod catches it) - or -1 (headbutt: no PIN).
+int pd_wild_pin_method(int hereMethod);
+// The pin method's slot count (12, 5, 5, 10).
+int pd_wild_pin_slots(int pinMethod);
+// Where map [group].[num]'s slot array for [pinMethod] is in the ROM (its WildPokemonInfo's wildPokemon, 4 bytes a slot:
+// min, max, u16 species), vanilla's one-set 20-byte headers only (the app's GuideRomSource.pinSlots). 0 = none.
+uint32_t pd_wild_pin_addr(const struct pd_game* g, int group, int num, int pinMethod);
 
 #endif

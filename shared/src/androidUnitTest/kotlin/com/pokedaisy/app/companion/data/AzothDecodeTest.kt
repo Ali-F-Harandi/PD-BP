@@ -6,12 +6,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Pokémon Azoth English Beta 33: Johto and Kanto on CFRU, FireRed rev 0's RAM, its own names
- * (gen_cfru_tables.py azoth). A new game played headless (the fixtures' READMEs say how). */
+ * (gen_cfru_tables.py azoth). A new game played headless (the fixtures' READMEs say how). Beta 32 runs on the same
+ * config (its code and tables are Beta 33's): `azoth_beta_32*` are Beta 33's save booted in it. */
 class AzothDecodeTest {
     @Test
     fun `the save - party, bag, money, place`() {
+        save("azoth")
+    }
+
+    @Test
+    fun `Beta 32 - Beta 33's save`() {
+        save("azoth_beta_32")
+    }
+
+    @Test
+    fun `a wild battle`() {
+        battle("azoth_battle")
+    }
+
+    @Test
+    fun `Beta 32 - a wild battle`() {
+        battle("azoth_beta_32_battle")
+    }
+
+    private fun save(fixture: String) {
         activeGame = GameKind.AZOTH
-        val t = decodeNative("azoth", NATIVE_AZOTH)
+        val t = decodeNative(fixture, NATIVE_AZOTH)
         // Given by the game's own givemon: PIKACHU Lv10, CLEFAIRY Lv12 (FAIRY here: CFRU's 23), TURTWIG Lv8 (past FireRed's 386).
         assertEquals(listOf("Pikachu" to 10, "Clefairy" to 12, "Turtwig" to 8), t.party.map { speciesName(it.species) to it.level })
         t.party.forEach { assertEquals(it.maxHp, it.hp) }
@@ -24,11 +44,10 @@ class AzothDecodeTest {
         assertPocketsInRange(t)
     }
 
-    @Test
-    fun `a wild battle`() {
+    private fun battle(fixture: String) {
         activeGame = GameKind.AZOTH
-        val ram = FixtureMemoryReader.load("azoth_battle")
-        val t = decodeNative("azoth_battle", NATIVE_AZOTH)
+        val ram = FixtureMemoryReader.load(fixture)
+        val t = decodeNative(fixture, NATIVE_AZOTH)
         assertTrue(t.inBattle)
         val me = t.battleMons[BATTLE_POS_PLAYER_LEFT]
         val foe = t.battleMons[BATTLE_POS_OPPONENT_LEFT]

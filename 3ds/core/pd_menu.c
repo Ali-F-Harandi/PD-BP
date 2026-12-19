@@ -4,6 +4,8 @@
 #include "pd_tr.h"
 
 #include <stddef.h>
+#include <stdio.h>
+#include <string.h>
 
 #define MARGIN 4
 #define TITLE_H 24
@@ -74,8 +76,20 @@ void pd_menu_draw(struct pd_menu* m, struct pd_canvas* c) {
         bool cursor = i == m->selected || i == m->pressed;
         if (cursor) pd_fill(c, x, y + r * ROW_H, iw, ROW_H, PD_ROW_SELECTED);
         // A row that is a key of the menus' table is drawn in the player's language (a ROM's name isn't one: as it is).
-        pd_text_fit(c, x + 6, pd_text_y(y + r * ROW_H, ROW_H), iw - 12, pd_tr(m->items[i]),
-                    cursor ? PD_VALUE : PD_LABEL, cursor ? PD_VALUE_SHADOW : PD_LABEL_SHADOW);
+        if (cursor) pd_cursor(c, x + 5, y + r * ROW_H, ROW_H, PD_LABEL, PD_LABEL_SHADOW);
+        // "LABEL\tVALUE": the value at the row's right end, as the SETTINGS rows have theirs.
+        const char* item = m->items[i];
+        const char* tab = strchr(item, '\t');
+        char label[64];
+        int room = iw - 12 - PD_CURSOR_W, ty = pd_text_y(y + r * ROW_H, ROW_H);
+        if (tab) {
+            snprintf(label, sizeof label, "%.*s", (int) (tab - item), item);
+            item = label;
+            pd_text_right(c, x + iw - 8, ty, tab + 1, PD_VALUE, PD_VALUE_SHADOW);
+            room -= pd_text_width(tab + 1) + 10;
+        }
+        pd_text_fit(c, x + 6 + PD_CURSOR_W, ty, room, pd_tr(item), cursor && !tab ? PD_VALUE : PD_LABEL,
+                    cursor && !tab ? PD_VALUE_SHADOW : PD_LABEL_SHADOW);
     }
     // A scroll bar when the list runs past the window.
     if (m->count > rows && body > 0) {

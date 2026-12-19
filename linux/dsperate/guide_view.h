@@ -27,10 +27,13 @@ int ds_guide_page_count(DsGame);
 struct GuideRow {
   std::string title, detail, hint, answer;
   bool done=false,heading=false;
+  bool wild=false; // a wild POKéMON of HERE (NOT CAUGHT)
 };
 DsGuideHere ds_guide_here(DsGame,int map,int hour,int month,bool soulSilver=false);
 DsGuideHere ds_guide_here(const DsCompanion&,bool soulSilver=false);
 std::vector<DsGuideSpot> ds_guide_spots(DsGame,int species,bool soulSilver=false);
 const char* ds_guide_method(int method);
 std::vector<GuideRow> ds_guide_rows(const DsCompanion&,GuidePage,bool soulSilver=false);
+// LEVEL CAP: the top level of the first boss NEXT BOSS has ahead (the League's whole run), 0 = none left / not read yet.
+int ds_level_cap(const DsCompanion&);
 void ds_guide_view(pd_ui*,pd_canvas*,const DsCompanion&,const std::vector<GuideRow>&,bool soulSilver);

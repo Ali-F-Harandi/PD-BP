@@ -1,0 +1,28 @@
+---
+// The roadmap (/roadmap/): what players asked for most, then what's planned, being built, coming in the next version and
+// shipped lately, as the maintainer published them from the project hub (src/lib/board.js, src/components/Board.astro).
+import Base from '../layouts/Base.astro';
+import Board from '../components/Board.astro';
+import { trFor } from '../i18n/index.js';
+
+const tr = trFor(Astro.url);
+---
+<Base
+  title={tr('Roadmap · PokeDaisy')}
+  description={tr('What players ask PokeDaisy for most, and what is planned, being built, coming in the next version and just shipped.')}
+>
+  <section class="block container board-page">
+    <div class="section-head">
+      <span class="eyebrow">{tr('ROADMAP')}</span>
+      <h1 class="heading">{tr('What\'s coming to PokeDaisy')}</h1>
+      <p class="lead small" set:html={tr('What players ask for most, and what\'s planned, being built and on its way. Want something that isn\'t here? <a href="{ask}">Ask for it</a>. Bugs are on <a href="{issues}">the known issues</a>, and the games players want most on <a href="{games}">the game requests</a>.', { ask: tr.path('/feedback/#feature'), issues: tr.path('/known-issues/'), games: tr.path('/game-requests/') })} />
+      {tr.lang !== 'en' && <p class="small muted">{tr('The entries are listed in English.')}</p>}
+    </div>
+    <Board page="roadmap" />
+  </section>
+</Base>
+
+<style>
+  .board-page { max-width: 1240px; }
+  .lead :global(a) { color: var(--blue); }
+</style>

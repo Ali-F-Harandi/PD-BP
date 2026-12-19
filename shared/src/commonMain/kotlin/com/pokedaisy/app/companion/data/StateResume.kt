@@ -4,7 +4,8 @@ import okio.Path
 
 /** Automatic resume, unless the core finds the battery save changed since the state was made. Called between frames.
  * [matchesSave]: 1 = the state's save is the file's, -1 = the state carries no save (nothing of it to write over the
- * file: it loads, as it always has), 0 = the save changed, 2 = another DS core's state. */
+ * file: it loads, as it always has), 0 = the save changed, 2 = another DS core's state.
+ * [crashed]: the game has crashed (0 = no, 1 = yes, 2 = yes, right after the state it resumed from). */
 class StateResume(
     private val files: StateFiles,
     private val write: (Path) -> Boolean,
@@ -14,9 +15,16 @@ class StateResume(
     private val snapshot: () -> ByteArray? = { null },
     private val loaded: (Path) -> Unit = {},
     private val rejected: ((Path, Int) -> Unit)? = null,
+    private val crashed: () -> Int = { 0 },
 ) {
     fun save(): Boolean = runCatching {
         if (!enabled()) { startFresh(); return@runCatching true }
+        // A crashed game isn't a moment to come back to: every start after it opened on the same crash (a bug report,
+        // 1.7.0). The last good one stays; a state that was the crash already goes, and the game boots from its save.
+        when (crashed()) {
+            1 -> return@runCatching false
+            2 -> { startFresh(); return@runCatching false }
+        }
         val ok = files.writeState(files.resumeFile, write, snapshot = snapshot())
         if (ok) files.freshBootFile.delete()
         ok

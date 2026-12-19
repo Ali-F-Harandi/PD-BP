@@ -18,7 +18,7 @@ export MON_ICONS
 .DEFAULT_GOAL := help
 
 .PHONY: help docs-shots docs-check submodules apk install run test clean shots preview menu-shots capture-image \
-        check gamedata stress test-roms test-quick version bump release-apk symbols release release-local switch device-check \
+        check gamedata stress test-roms test-quick version bump release-apk symbols release release-local switch vita device-check \
         rom-support rom-identify rom-checklist
 
 # versionName / versionCode, read from app/build.gradle.kts.
@@ -74,19 +74,28 @@ test-quick: gen-check ## Everyday unit tests: no Paparazzi renders or BestEffort
 # stamp showed only on main's Linux run, an extra commit and CI wait each on release day. A second or two; CI's
 # "Generated files" job runs it on every PR. gen_gamedata.py (~20 s) stays in `check` and CI's unit test job.
 gen-check: ## The generators' --check, all but gen_gamedata.py (fast; test-quick and CI run it)
+	python3 scripts/desktop_version.py --check
 	python3 scripts/gen_nds_ports.py --check
+	python3 scripts/gen_dp_pc_script.py --check
 	python3 scripts/kits_catalog.py --check
+	python3 scripts/test_kit_update.py
 	python3 scripts/gen_area_maps.py --check
 	python3 scripts/gen_invented_art.py --check
+	python3 scripts/gen_nunito_medium.py --check
+	python3 3ds/tools/gen_area_maps.py --check
 	python3 3ds/tools/gen_tr.py --check
 	python3 3ds/tools/gen_stats.py --check
 	python3 3ds/tools/gen_experience.py --check
 	python3 3ds/tools/gen_save_tables.py --check
+	python3 3ds/tools/gen_engine_sites.py --check
 	python3 libretro/gen_flight.py --check
 	python3 linux/dsperate/gen_data.py --check
+	python3 linux/n3ds/gen_icon_tables.py --check
 	python3 scripts/check_melonds_patch.py
 	python3 scripts/check_azahar_patch.py
 	python3 scripts/check_dolphin_patch.py
+	python3 scripts/check_vita_copies.py
+	python3 vita/tools/gen_flight_ports.py --check
 
 test: ## All JVM unit tests, Paparazzi renders included (CLAUDE.md: agents ask first)
 	./gradlew $(UNIT_TESTS)
@@ -102,7 +111,7 @@ check: ## Everything a PR must pass: unit tests, translations, game data, ui-pre
 	python3 scripts/gen_gamedata.py --check
 	$(MAKE) --no-print-directory gen-check
 	@if python3 -c 'import PIL' 2>/dev/null; then python3 scripts/gen_small_font.py --check; else echo "gen_small_font.py --check skipped: this python3 has no Pillow (pip install pillow)"; fi
-	$(MAKE) -C 3ds test-configs-gen
+	$(MAKE) -C 3ds test-configs-gen test-blocked
 	./gradlew $(UNIT_TESTS) :app:assembleDebug :shared:compileKotlinIosArm64
 	./gradlew -p ui-preview stress
 	./gradlew -p ui-preview docsSearchCheck
@@ -129,11 +138,12 @@ test-roms: ## Unit tests with real ROMs too: ROM_DIR=<folder of your own dumps> 
 version: ## Print the app's versionName / versionCode
 	@echo "$(VERSION) (code $(VERSION_CODE))"
 
-bump: ## Set versionName to V=<x.y.z> and versionCode + 1
+bump: ## Set versionName to V=<x.y.z> (the desktop builds' too) and versionCode + 1
 	@test -n "$(V)" || { echo "usage: make bump V=1.2.0"; exit 1; }
 	sed -i.bak -e 's/^\( *versionName = \)".*"/\1"$(V)"/' \
 	    -e 's/^\( *versionCode = \)[0-9]*/\1$(shell echo $$(($(VERSION_CODE) + 1)))/' app/build.gradle.kts
 	rm -f app/build.gradle.kts.bak
+	python3 scripts/desktop_version.py
 	@$(MAKE) --no-print-directory version
 
 release-apk: ## Signed release APK (arm64 + 32-bit ARM) -> dist/PokeDaisy-<version>.apk (needs keystore.properties)
@@ -161,6 +171,12 @@ switch: ## The Switch homebrew build -> build/switch/pokedaisy.nro, in devkitPro
 	g="$$(git rev-parse --path-format=absolute --git-common-dir)"; \
 	docker run --rm --platform linux/arm64 -v "$(CURDIR)":"$(CURDIR)" -v "$$g":"$$g" -w "$(CURDIR)" $(SWITCH_IMAGE) \
 	    sh -c 'git config --global --add safe.directory "*" && scripts/ci/switch.sh'
+
+vita: ## The PS Vita homebrew build -> build/vita/pokedaisy.vpk, with the pinned VitaSDK in an amd64 Ubuntu (Docker)
+	git -c protocol.file.allow=always submodule update --init third_party/mgba third_party/libvita2d
+	g="$$(git rev-parse --path-format=absolute --git-common-dir)"; \
+	docker run --rm --platform linux/amd64 -v "$(CURDIR)":"$(CURDIR)" -v "$$g":"$$g" -w "$(CURDIR)" ubuntu:24.04 \
+	    sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates cmake make git python3 curl bzip2 xz-utils unzip >/dev/null && git config --global --add safe.directory "*" && scripts/ci/vita.sh'
 
 release: ## Tag v<version> on an up-to-date main and push it: the tag's GitLab pipeline tests and builds it, PUBLISH puts it out (SWITCH=0: no Switch .nro)
 	@test "$$(git rev-parse --abbrev-ref HEAD)" = main || { echo "release from main"; exit 1; }

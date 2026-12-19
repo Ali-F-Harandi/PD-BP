@@ -49,4 +49,4 @@ reads SHOW.
 
 - The MAP's PLACES and the DEX's AREA: only places visited (the games' town maps name all, so kept for now).
 - NEXT BOSS's level line, GUIDE's WHERE IS for places not reached yet.
-- The 3DS / Linux / iOS companions.
+- The 3DS / iOS companions. (Linux / Windows / Switch's GBA and Game Boy core: done 2026-12-13, docs/plans/desktop-parity.md.)

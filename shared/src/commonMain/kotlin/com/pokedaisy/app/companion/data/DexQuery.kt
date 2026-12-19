@@ -79,31 +79,81 @@ fun sortDex(nationals: List<Int>, sort: DexSort, statsOf: (Int) -> List<Int>?): 
 private const val HANGUL_FIRST = 0xAC00
 private const val HANGUL_LAST = 0xD7A3
 
+private val foldLatinTable: Array<String> by lazy {
+    Array(0x250) { code ->
+        val c = code.toChar()
+        if (c.isWhitespace()) "" else stripAccents(c.toString()).uppercase()
+    }
+}
+private val foldNameCache = LockedLru<String, String>(2048)
+
 /**
  * [name] as NAME search compares it: capitals, accents dropped (é -> E) and spaces gone, so the letter grid's A-Z find
  * every Latin name ("Poké" and "POKE" match). Other characters (♀, ♂, '.', '-', digits, kana, Hangul syllables) stay
  * whole.
  */
-fun foldDexName(name: String): String = buildString(name.length) {
-    for (c in name) {
-        if (c.isWhitespace()) continue
-        // stripAccents splits a Hangul syllable into its letters: a key of the grid is the whole syllable.
-        if (c.code in HANGUL_FIRST..HANGUL_LAST) append(c) else append(stripAccents(c.toString()).uppercase())
+fun foldDexName(name: String): String {
+    var alreadyFolded = true
+    for (i in 0 until name.length) {
+        val c = name[i]
+        if (c.code >= 128 || c in 'a'..'z' || c.isWhitespace()) {
+            alreadyFolded = false
+            break
+        }
     }
+    if (alreadyFolded) return name
+    foldNameCache[name]?.let { return it }
+    val folded = buildString(name.length) {
+        for (i in 0 until name.length) {
+            val c = name[i]
+            val code = c.code
+            when {
+                c in 'A'..'Z' || c in '0'..'9' -> append(c)
+                c in 'a'..'z' -> append((code - 32).toChar())
+                c.isWhitespace() -> {}
+                code < 128 -> append(c)
+                code in HANGUL_FIRST..HANGUL_LAST -> append(c)
+                code < 0x250 -> append(foldLatinTable[code])
+                else -> append(stripAccents(c.toString()).uppercase())
+            }
+        }
+    }
+    foldNameCache[name] = folded
+    return folded
 }
 
 /** [nationals] through NAME search: the entries whose name contains [query] (folded, [foldDexName]). An empty [query] keeps everything. */
 fun filterDexByName(nationals: List<Int>, query: String, nameOf: (Int) -> String?): List<Int> {
     val q = foldDexName(query)
     if (q.isEmpty()) return nationals
-    return nationals.filter { n -> nameOf(n)?.let { foldDexName(it).contains(q) } == true }
+    val out = ArrayList<Int>(nationals.size / 4)
+    for (i in nationals.indices) {
+        val n = nationals[i]
+        val name = nameOf(n) ?: continue
+        if (foldDexName(name).contains(q)) out.add(n)
+    }
+    return out
 }
 
 /** The letter grid's keys: A-Z where a name uses Latin letters, then any other character the [names] have (♀, ♂, '.', kana, ...), in code order. */
 fun dexNameKeys(names: Collection<String>): List<Char> {
-    val used = names.flatMap { foldDexName(it).toList() }.toSet()
-    val letters = if (used.any { it in 'A'..'Z' }) ('A'..'Z').toList() else emptyList()
-    return letters + used.filter { it !in 'A'..'Z' }.sorted()
+    val used = HashSet<Char>()
+    var hasAsciiLetter = false
+    for (name in names) {
+        val f = foldDexName(name)
+        for (i in 0 until f.length) {
+            val c = f[i]
+            if (c in 'A'..'Z') hasAsciiLetter = true else used.add(c)
+        }
+    }
+    val out = ArrayList<Char>((if (hasAsciiLetter) 26 else 0) + used.size)
+    if (hasAsciiLetter) for (c in 'A'..'Z') out.add(c)
+    if (used.isNotEmpty()) {
+        val extra = used.toMutableList()
+        extra.sort()
+        out.addAll(extra)
+    }
+    return out
 }
 
 /** Latin letters (A-Z with their accents, Æ, Ø ...) end here; past it are kana, Hangul and the rest. */
@@ -126,10 +176,14 @@ fun dexNameNextKeys(names: Collection<String>, query: String): Set<Char> {
     val next = HashSet<Char>()
     for (name in names) {
         val f = foldDexName(name)
-        var at = f.indexOf(q)
-        while (at >= 0 && at + q.length < f.length) {
-            next += f[at + q.length]
-            at = f.indexOf(q, at + 1)
+        if (q.isEmpty()) {
+            for (i in 0 until f.length) next += f[i]
+        } else {
+            var at = f.indexOf(q)
+            while (at >= 0 && at + q.length < f.length) {
+                next += f[at + q.length]
+                at = f.indexOf(q, at + 1)
+            }
         }
     }
     return next

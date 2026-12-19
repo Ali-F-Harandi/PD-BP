@@ -5,8 +5,8 @@
 #include <string.h>
 
 static const char* const NAMES[PD_LANGS] = { "ENGLISH", "FRANÇAIS", "DEUTSCH", "ITALIANO", "ESPAÑOL", "PORTUGUÊS (BR)",
-                                             "PORTUGUÊS (PT)" };
-static const char* const CODES[PD_LANGS] = { "EN", "FR", "DE", "IT", "ES", "BR", "PT" };
+                                             "PORTUGUÊS (PT)", "日本語", "한국어", "中文" };
+static const char* const CODES[PD_LANGS] = { "EN", "FR", "DE", "IT", "ES", "BR", "PT", "JA", "KO", "ZH" };
 
 static int current = PD_LANG_EN, autoLang = PD_LANG_EN, systemLang = PD_LANG_EN, forced = -1;
 
@@ -37,7 +37,26 @@ int pd_lang_of_letter(char letter) {
     case 'D': return PD_LANG_DE;
     case 'I': return PD_LANG_IT;
     case 'S': return PD_LANG_ES;
+    case 'J': return PD_LANG_JA;
+    case 'K': return PD_LANG_KO;
+    case 'C': return PD_LANG_ZH;
     default: return -1;
+    }
+}
+
+int pd_lang_of_libretro(unsigned l) {
+    switch (l) { // libretro.h's enum retro_language
+    case 1: return PD_LANG_JA;
+    case 2: return PD_LANG_FR;
+    case 3: return PD_LANG_ES;
+    case 4: return PD_LANG_DE;
+    case 5: return PD_LANG_IT;
+    case 7: return PD_LANG_BR;
+    case 8: return PD_LANG_PT;
+    case 10: return PD_LANG_KO;
+    case 11: // Chinese, traditional and simplified: the menus' Chinese is simplified (the app's)
+    case 12: return PD_LANG_ZH;
+    default: return PD_LANG_EN;
     }
 }
 
@@ -48,10 +67,11 @@ void pd_tr_set_system(int lang) { systemLang = lang >= 0 && lang < PD_LANGS ? la
 
 void pd_tr_apply(int setting, char gameLetter) {
     // As the app's L10n.apply: the game's language, else the system's; no game is in Portuguese, so a Portuguese
-    // system's wins over an English game too. A Japanese / Korean game (no glyphs here yet) falls back to the system's.
+    // system's wins over an English game too, and so does a Chinese one (its players play English carts and fan
+    // translations: the app's overEnglishGames).
     int game = gameLetter ? pd_lang_of_letter(gameLetter) : -1;
-    bool portuguese = systemLang == PD_LANG_BR || systemLang == PD_LANG_PT;
-    autoLang = game >= 0 && !(game == PD_LANG_EN && portuguese) ? game : systemLang;
+    bool overEnglish = systemLang == PD_LANG_BR || systemLang == PD_LANG_PT || systemLang == PD_LANG_ZH;
+    autoLang = game >= 0 && !(game == PD_LANG_EN && overEnglish) ? game : systemLang;
     current = forced >= 0 ? forced : setting >= 0 && setting < PD_LANGS ? setting : autoLang;
 }
 

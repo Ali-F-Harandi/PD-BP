@@ -60,6 +60,8 @@ private fun rememberTypeTags(): androidx.compose.ui.graphics.ImageBitmap? {
     val game = com.pokedaisy.app.companion.data.activeGame
     val path = when {
         com.pokedaisy.app.companion.data.romLanguage != 'E' -> null
+        // A Chinese screen draws the tag with the Chinese word (GameNamesZh): the ROM's tags are English.
+        com.pokedaisy.app.companion.i18n.L10n.language == com.pokedaisy.app.companion.i18n.AppLanguage.ZH -> null
         com.pokedaisy.app.companion.data.runningFireRedHack != null || com.pokedaisy.app.companion.data.runningEmeraldHack != null -> null
         game == com.pokedaisy.app.companion.data.GameKind.FIRERED -> com.pokedaisy.app.companion.data.RomArt.TYPE_TAGS_FIRERED
         game == com.pokedaisy.app.companion.data.GameKind.EMERALD -> com.pokedaisy.app.companion.data.RomArt.TYPE_TAGS_EMERALD
@@ -72,7 +74,7 @@ private fun rememberTypeTags(): androidx.compose.ui.graphics.ImageBitmap? {
 }
 
 @Composable
-fun TypeBadge(type: String, modifier: Modifier = Modifier, fontSize: TextUnit = 12.sp) {
+fun TypeBadge(type: String, modifier: Modifier = Modifier, fontSize: TextUnit = 12.sp, grow: Float = 1f) {
     // VIEW MODERN: always the drawn tag (rounded there), never the ROM's pixel one.
     val tags = if (modernView) null else rememberTypeTags()
     val tile = TYPE_TAG_TILES[type]
@@ -89,7 +91,7 @@ fun TypeBadge(type: String, modifier: Modifier = Modifier, fontSize: TextUnit = 
         }
         return
     }
-    GameTag(com.pokedaisy.app.companion.data.typeLabel(type), AppColors.typeColors[type] ?: AppColors.muted, modifier, fontSize, minWidth = TYPE_TAG_W)
+    GameTag(com.pokedaisy.app.companion.data.typeLabel(type), AppColors.typeColors[type] ?: AppColors.muted, modifier, fontSize, minWidth = TYPE_TAG_W, grow = grow)
 }
 
 /**
@@ -103,22 +105,23 @@ fun TypeBadge(type: String, modifier: Modifier = Modifier, fontSize: TextUnit = 
 @Composable
 internal fun GameTag(
     text: String, color: Color, modifier: Modifier = Modifier, fontSize: TextUnit = 12.sp, textColor: Color = Color.White,
-    minWidth: Int = 0,
+    minWidth: Int = 0, grow: Float = 1f,
 ) { KeepCaps {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scale = (fontSize.value / TYPE_TAG_SP).toInt().coerceAtLeast(1)
     val k = with(density) { kotlin.math.round(20.dp.toPx() / 16f).toInt().coerceAtLeast(2) } * scale
-    GameTagBox(text, color, k, modifier, textColor, minWidth = minWidth)
+    GameTagBox(text, color, k, modifier, textColor, minWidth = minWidth, grow = grow)
 }}
 
 /**
  * [GameTag] at [k] screen pixels a tag pixel: the app's other tags (a settings row's NEW, the library's NEW / BLOCKED / NOT
- * SUPPORTED, BETA, WHAT'S NEW's version) at their row's GBA pixel ([OptionBadge]).
+ * SUPPORTED, BETA, WHAT'S NEW's version) at their row's GBA pixel ([OptionBadge]). [grow]: VIEW MODERN's smooth tag, this much
+ * larger (RETRO's keeps whole pixels).
  */
 @Composable
 internal fun GameTagBox(
     text: String, color: Color, k: Int, modifier: Modifier = Modifier, textColor: Color = Color.White, minWidth: Int = 0,
-    shadow: Color = TAG_SHADOW,
+    shadow: Color = TAG_SHADOW, grow: Float = 1f,
 ) { KeepCaps {
     val density = androidx.compose.ui.platform.LocalDensity.current
     // The nearest whole font pixel to 7/9 of a GBA pixel that still fits the capitals and their shadow (10 font pixels) in the
@@ -127,12 +130,13 @@ internal fun GameTagBox(
     // which came out bigger than the game's own tags beside them and pushed the summary's matchups off the bottom.
     val short = LocalShortCompanion.current
     val f = (if (short) (7 * k) / 9 else kotlin.math.round(7f * k / 9f).toInt()).coerceAtMost((12 * k - 2) / 10).coerceAtLeast(1)
-    val m = androidx.compose.runtime.remember(k, f, density) {
-        with(density) { GbaTextMetrics(k, k.toDp(), (16f * f).toSp(), f.toFloat(), (16f * f).toDp(), (20f * f).toDp()) }
+    val g = if (modernView) grow else 1f
+    val m = androidx.compose.runtime.remember(k, f, g, density) {
+        with(density) { GbaTextMetrics(k, k.toDp(), (16f * f * g).toSp(), f * g, (16f * f * g).toDp(), (20f * f * g).toDp()) }
     }
-    val u = with(density) { k.toDp() }
+    val u = with(density) { k.toDp() } * g
     // The game's tag height, 12 GBA pixels, the capitals and their shadow centred in it (as the ROM tags beside it are drawn).
-    val height = with(density) { (if (short) 10 * f + 3 * k else 12 * k).toDp() }
+    val height = with(density) { (if (short) 10 * f + 3 * k else 12 * k).toDp() } * g
     Box(
         modifier = modifier
             .height(height)

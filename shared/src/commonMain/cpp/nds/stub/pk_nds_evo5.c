@@ -78,8 +78,10 @@ INLINE u32 event(volatile PkNdsEvo5* s, u32 ev, volatile u32* seq)
         child(s, ev, call(s->startField, gs, 0, 0));
         break;
     case 4:
-        // the map is a new one now: its field map read again
-        child(s, ev, ((Fn7) s->fadeIn)(gs, rd(gs + s->offFieldMap), 0, 0, 0, 0, 0));
+        // The map is a new one now: its field map read again. The fifth argument is 1 wherever the games come back to
+        // the field from a screen of their own (the bag's evolution too). With 0 the field looked fine, but the next
+        // text - talking to anyone, the PC, the X menu's - was a data abort, the game frozen (a report on White, 1.7.0).
+        child(s, ev, ((Fn7) s->fadeIn)(gs, rd(gs + s->offFieldMap), 0, 0, 1, 0, 0));
         break;
     default:
         return 1;

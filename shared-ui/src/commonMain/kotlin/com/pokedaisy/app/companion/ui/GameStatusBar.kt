@@ -3,6 +3,7 @@ package com.pokedaisy.app.companion.ui
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +27,7 @@ fun RunningGameStatusBar(gameName: String, snapshot: SnapshotView, clockText: (L
             delay(60_000L - now.mod(60_000L))
         }
     }
-    GameStatusBar(gameName, snapshot.location.mapSecName.takeIf { snapshot.connected },
+    GameStatusBar(gameName, placeText(snapshot.location.mapSecName).takeIf { snapshot.connected },
         snapshot.money.takeIf { snapshot.connected }, time)
 }
 
@@ -76,7 +77,7 @@ fun GameStatusBar(
                 PixelArt(
                     MAP_PIN,
                     if (filled) mapOf('o' to text, 's' to shadow) else mapOf('o' to OptionColors.value, 's' to OptionColors.valueShadow),
-                    Modifier.size(cell * MAP_PIN[0].length, cell * MAP_PIN.size),
+                    Modifier.offset(y = cell).size(cell * MAP_PIN[0].length, cell * MAP_PIN.size),
                 )
                 Spacer(Modifier.width(cell * 2))
                 GbaText(gameCaps(location), if (filled) text else OptionColors.label, if (filled) shadow else OptionColors.labelShadow, m)
@@ -87,7 +88,7 @@ fun GameStatusBar(
             PixelArt(
                 POKE_DOLLAR,
                 mapOf('o' to text, 's' to shadow),
-                Modifier.size(cell * POKE_DOLLAR[0].length, cell * POKE_DOLLAR.size),
+                Modifier.offset(y = cell).size(cell * POKE_DOLLAR[0].length, cell * POKE_DOLLAR.size),
             )
             Spacer(Modifier.width(cell))
             StatusText(com.pokedaisy.app.companion.i18n.groupedNumber(money.toLong()), m, filled)

@@ -331,9 +331,21 @@ static bool gbf_spriteMask(const struct GB* gb, int x0, int y0, uint8_t mask[GBF
     return player;
 }
 
+// A renderer colour as XBGR: the libretro build keeps 16-bit ones (5-6-5, red high), rounded as its frame conversion is
+// (pk_wide_gb.c's gbPaletteRaw); the app's are XBGR already. The frame handed in is XBGR either way.
+static inline uint32_t gbf_native(color_t c) {
+#ifdef COLOR_16_BIT
+    uint32_t r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
+    g |= g >> 5;
+    return ((b << 3 | b >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (r << 3 | r >> 2);
+#else
+    return (uint32_t) c;
+#endif
+}
+
 static inline uint32_t gbf_liveColor(const struct GB* gb, int i) {
     const struct GBVideoSoftwareRenderer* r = (const struct GBVideoSoftwareRenderer*) gb->video.renderer;
-    return (uint32_t) r->palette[r->lookup[i]];
+    return gbf_native(r->palette[r->lookup[i]]);
 }
 
 static bool gbf_hidden(const char* why) {
@@ -421,7 +433,7 @@ void pk_gb_follow_frame(struct mCore* core, uint32_t* video, int w, int h, int s
                     p >>= 6 - ((x / 4) & 0x6);
                     p = (p & 3) << 2;
                 }
-                uint32_t dc = (uint32_t) sr->palette[p | sr->lookup[0x20 + shade[j * GBF_W + (flip ? GBF_W - 1 - i : i)]]];
+                uint32_t dc = gbf_native(sr->palette[p | sr->lookup[0x20 + shade[j * GBF_W + (flip ? GBF_W - 1 - i : i)]]]);
                 video[y * stride + x] = dc | 0xFF000000u;
                 continue;
             }

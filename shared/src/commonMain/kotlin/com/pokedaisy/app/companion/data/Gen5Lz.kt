@@ -61,10 +61,15 @@ object Gen5Lz {
 
     fun arm9(f: FileHandle, header: ByteArray): Arm9? {
         val off = u32(header, 0x20)
-        val ram = u32(header, 0x28)
         val size = u32(header, 0x2C).toInt()
         if (size <= 0 || size > (4 shl 20)) return null
-        val raw = f.readFully(off, size)
+        return arm9(f.readFully(off, size), header)
+    }
+
+    /** [arm9] from the binary as the cart stores it ([raw]). */
+    fun arm9(raw: ByteArray, header: ByteArray): Arm9? {
+        val ram = u32(header, 0x28)
+        val size = raw.size
         // The module parameters sit 0x1C before the nitro code's magic (0xDEC00621, 0x2106C0DE); +0x14 is where the
         // packed part ends in RAM (0: not packed).
         var params = -1

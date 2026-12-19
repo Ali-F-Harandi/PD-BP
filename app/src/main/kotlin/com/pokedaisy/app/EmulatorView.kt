@@ -405,8 +405,19 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
         private var buffer: ByteBuffer? = null
         /** The core's WIDE frame buffer ([MgbaCore.pkWideBuffer]), read only by [publish]; null without WIDE. */
         private var wideBuffer: ByteBuffer? = null
-        /** The last finished frame, copied out of [buffer] or [wideBuffer]; what the GL thread uploads. */
+        /** The last finished frame, copied out of [buffer] or [wideBuffer]; swapped with [writeBuf] / [uploadBuf] under
+         * [frameLock]. Three buffers: [publish] fills [writeBuf] and the GL thread uploads [uploadBuf], neither under the
+         * lock, and each only ever touches its own. */
         private var ready: ByteBuffer? = null
+        private var writeBuf: ByteBuffer? = null
+        /** GL thread's: the last frame it uploaded, [lastW] x [lastH] (with [lastWin]), kept for a new texture with no
+         * new frame (a new GL context after SWAP SCREENS / CLOSE COMPANION's move, while the game is held or paused). */
+        private var uploadBuf: ByteBuffer? = null
+        private var lastW = 0
+        private var lastH = 0
+        private var lastWin: WideCamera.Window? = null
+        /** [uploadBuf] holds the picture last shown (false after a [bind], and while a DS GPU frame is up). */
+        private var lastValid = false
         /** [ready] holds a frame the texture doesn't have yet. */
         private var fresh = false
         /** The core's frame size, and [ready]'s (a WIDE window's, with [readyWin]). Under [frameLock]. */
@@ -466,11 +477,23 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
         private var oesTex = 0
         private var oesProgram: Program? = null
         private var gpuTarget = RenderTarget()
+        private val stMatrix = FloatArray(16)
         /** [ready] stands for a frame in [gpuTexture] (under [frameLock]). */
         private var readyGpu = false
-        /** The texture shown is [gpuTarget]'s (its texels finer than [texW] x [texH], the frame's DS pixels). */
+        /** The texture shown is [gpuTarget]'s or [oesTex] directly (its texels finer than [texW] x [texH]). */
         private var gpuShown = false
+        /** True when the last DS GPU frame skipped [gpuTarget] FBO copy and samples [oesTex] directly to FBO 0. */
+        private var gpuDirect = false
         private val gpuInfo = IntArray(6)
+
+        /** Cached post-processing output so repeated draws (e.g. 120 Hz) skip redundant offscreen shader passes. */
+        private var shaderDirty = true
+        private var cachedInput = 0
+        private var cachedLast: Program? = null
+        private var cachedSmooth = false
+        private var cachedSmoothed = false
+        private var cachedQuadW = 0f
+        private var cachedQuadH = 0f
 
         @Volatile var framesShown = 0L
         @Volatile var lateFrames = 0L
@@ -512,8 +535,11 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
             synchronized(frameLock) {
                 buffer = buf.also { it.order(ByteOrder.nativeOrder()) }
                 wideBuffer = wide?.also { it.order(ByteOrder.nativeOrder()) }
-                // A new one each time: a restarted core mustn't show the last game's frame first.
-                ready = ByteBuffer.allocateDirect(maxOf(buf.capacity(), wide?.capacity() ?: 0)).order(ByteOrder.nativeOrder())
+                // Triple-buffered direct copies so emu publish and GL upload never contend on frameLock.
+                val cap = maxOf(buf.capacity(), wide?.capacity() ?: 0)
+                ready = ByteBuffer.allocateDirect(cap).order(ByteOrder.nativeOrder())
+                writeBuf = ByteBuffer.allocateDirect(cap).order(ByteOrder.nativeOrder())
+                uploadBuf = ByteBuffer.allocateDirect(cap).order(ByteOrder.nativeOrder())
                 fresh = false
                 frameW = w
                 frameH = h
@@ -521,14 +547,18 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
                 readyH = h
                 readyWin = null
             }
+            lastValid = false
             shownWin = null
             texW = w
             texH = h
             // A DS core lets go of the window it was handed when it ends (pk_nds_gl_end): a new one (RESTART GAME, which
             // keeps this GL context) gets it again, else its frames - EXPAND's, ZOOM's - had nowhere to go.
             gpuRehand = true
+            gpuDirect = false
             texAllocated = false
             dirtyGeometry = true
+            shaderDirty = true
+            cachedInput = 0
         }
 
         /** Emu thread: the frame the core just put into [gpuTexture] (with [win], EXPAND's window) is the next to show. */
@@ -541,25 +571,38 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
         }
 
         /** Emu thread, between frames (so [buffer] is whole): copies it - or, with [win], the WIDE window
-         * [wideW] x [wideH] - into [ready]. */
-        fun publish(wideW: Int, wideH: Int, win: WideCamera.Window?) = synchronized(frameLock) {
-            readyGpu = false
-            val wideSrc = wideBuffer?.takeIf { wideW > 0 && wideH > 0 && win != null }
-            val src = wideSrc ?: buffer ?: return
-            val dst = ready ?: return
-            val w = if (wideSrc != null) wideW else frameW
-            val h = if (wideSrc != null) wideH else frameH
+         * [wideW] x [wideH] - into [writeBuf] outside [frameLock], then swaps pointers under [frameLock] in O(1). */
+        fun publish(wideW: Int, wideH: Int, win: WideCamera.Window?) {
+            val wideSrc: ByteBuffer?
+            val src: ByteBuffer
+            val dst: ByteBuffer
+            val w: Int
+            val h: Int
+            synchronized(frameLock) {
+                wideSrc = wideBuffer?.takeIf { wideW > 0 && wideH > 0 && win != null }
+                src = wideSrc ?: buffer ?: return
+                dst = writeBuf ?: return
+                w = if (wideSrc != null) wideW else frameW
+                h = if (wideSrc != null) wideH else frameH
+            }
             src.position(0)
             src.limit(minOf(src.capacity(), dst.capacity(), w * h * 4))
             dst.position(0)
             dst.put(src)
             src.limit(src.capacity())
-            readyW = w
-            readyH = h
-            readyWin = if (wideSrc != null) win else null
-            if (fresh) unshownFrames++
-            fresh = true
-            (frameLock as Object).notifyAll()
+            synchronized(frameLock) {
+                // If unbind() ran meanwhile, drop this frame.
+                if (buffer == null || ready == null) return
+                writeBuf = ready
+                ready = dst
+                readyGpu = false
+                readyW = w
+                readyH = h
+                readyWin = if (wideSrc != null) win else null
+                if (fresh) unshownFrames++
+                fresh = true
+                (frameLock as Object).notifyAll()
+            }
         }
 
         /** GL thread: the frame this refresh started is on its way - wait for it (at most [nanos]), so it
@@ -577,22 +620,24 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
         fun setStretch(on: Boolean) = synchronized(lock) {
             stretch = on
             dirtyGeometry = true
+            shaderDirty = true
         }
 
-        fun setGbaColors(on: Boolean) = synchronized(lock) { gbaColors = on }
+        fun setGbaColors(on: Boolean) = synchronized(lock) { gbaColors = on; shaderDirty = true }
 
-        fun setUnlit(on: Boolean) = synchronized(lock) { unlit = on }
+        fun setUnlit(on: Boolean) = synchronized(lock) { unlit = on; shaderDirty = true }
 
-        fun setEffect(e: ScreenShaders.Effect?) = synchronized(lock) { effect = e }
+        fun setEffect(e: ScreenShaders.Effect?) = synchronized(lock) { effect = e; shaderDirty = true }
 
-        fun setGrid(x: Float, y: Float) = synchronized(lock) { gridX = x; gridY = y }
+        fun setGrid(x: Float, y: Float) = synchronized(lock) { gridX = x; gridY = y; shaderDirty = true }
 
-        fun setSmoothing(passes: List<LoadedPass>?) = synchronized(lock) { smoothPasses = passes }
+        fun setSmoothing(passes: List<LoadedPass>?) = synchronized(lock) { smoothPasses = passes; shaderDirty = true }
 
         fun setOverlay(img: OverlayImage?) = synchronized(lock) {
             overlay = img
             overlayUploaded = false
             dirtyGeometry = true
+            shaderDirty = true
         }
 
         /** Drops the buffer references; [onDrawFrame] just clears until the next [bind]. */
@@ -644,6 +689,9 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
             gpuTarget = RenderTarget()
             dropGpuTexture()
             gpuShown = false
+            gpuDirect = false
+            shaderDirty = true
+            cachedInput = 0
         }
 
         /** GL thread: a SurfaceTexture on this context for the core's frames, its Surface handed to the core. */
@@ -669,9 +717,9 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
             gpuTexture = null
         }
 
-        /** GL thread: the newest frame in [gpuTexture] into [gpuTarget] (top row first, like an upload); its DS
-         * window size into [texW] x [texH]. False when there's none to take. */
-        private fun takeGpuFrame(): Boolean {
+        /** GL thread: the newest frame in [gpuTexture]; when [copyToFbo] is true copies into [gpuTarget] (top row first),
+         * else leaves it in [oesTex] for direct draw to FBO 0. Sets [texW] x [texH]. False when there's none to take. */
+        private fun takeGpuFrame(copyToFbo: Boolean): Boolean {
             val st = gpuTexture ?: return false
             try {
                 st.updateTexImage()
@@ -683,27 +731,33 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
             val w = gpuInfo[2]
             val h = gpuInfo[3]
             if (w <= 0 || h <= 0 || gpuInfo[4] <= 0 || gpuInfo[5] <= 0) return false
-            if (!gpuTarget.ensure(gpuInfo[4], gpuInfo[5])) return false
-            val program = oesProgram ?: Program(OES_COPY).also { oesProgram = it }
-            val matrix = FloatArray(16)
-            st.getTransformMatrix(matrix)
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, gpuTarget.fbo)
-            GLES20.glViewport(0, 0, gpuTarget.w, gpuTarget.h)
-            GLES20.glUseProgram(program.id)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
-            GLES20.glUniform1i(program.uTex, 0)
-            GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program.id, "uSt"), 1, false, matrix, 0)
-            GLES20.glEnableVertexAttribArray(program.aPos)
-            GLES20.glVertexAttribPointer(program.aPos, 2, GLES20.GL_FLOAT, false, 0, fullQuad)
-            GLES20.glEnableVertexAttribArray(program.aUv)
-            GLES20.glVertexAttribPointer(program.aUv, 2, GLES20.GL_FLOAT, false, 0, passUv)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-            GLES20.glDisableVertexAttribArray(program.aPos)
-            GLES20.glDisableVertexAttribArray(program.aUv)
-            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-            GLES20.glViewport(0, 0, surfaceW, surfaceH)
+            st.getTransformMatrix(stMatrix)
+            if (copyToFbo) {
+                if (!gpuTarget.ensure(gpuInfo[4], gpuInfo[5])) return false
+                val program = oesProgram ?: Program(OES_COPY).also { oesProgram = it }
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, gpuTarget.fbo)
+                GLES20.glViewport(0, 0, gpuTarget.w, gpuTarget.h)
+                GLES20.glUseProgram(program.id)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
+                GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+                GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+                GLES20.glUniform1i(program.uTex, 0)
+                GLES20.glUniformMatrix4fv(program.uSt, 1, false, stMatrix, 0)
+                GLES20.glEnableVertexAttribArray(program.aPos)
+                GLES20.glVertexAttribPointer(program.aPos, 2, GLES20.GL_FLOAT, false, 0, fullQuad)
+                GLES20.glEnableVertexAttribArray(program.aUv)
+                GLES20.glVertexAttribPointer(program.aUv, 2, GLES20.GL_FLOAT, false, 0, passUv)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                GLES20.glDisableVertexAttribArray(program.aPos)
+                GLES20.glDisableVertexAttribArray(program.aUv)
+                GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                GLES20.glViewport(0, 0, surfaceW, surfaceH)
+                gpuDirect = false
+            } else {
+                gpuDirect = true
+            }
             if (w != texW || h != texH) {
                 texW = w
                 texH = h
@@ -712,10 +766,30 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
             return true
         }
 
+        private fun drawOesToScreen(quad: FloatBuffer) {
+            val program = oesProgram ?: Program(OES_COPY).also { oesProgram = it }
+            GLES20.glUseProgram(program.id)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glUniform1i(program.uTex, 0)
+            GLES20.glUniformMatrix4fv(program.uSt, 1, false, stMatrix, 0)
+            GLES20.glEnableVertexAttribArray(program.aPos)
+            GLES20.glVertexAttribPointer(program.aPos, 2, GLES20.GL_FLOAT, false, 0, quad)
+            GLES20.glEnableVertexAttribArray(program.aUv)
+            GLES20.glVertexAttribPointer(program.aUv, 2, GLES20.GL_FLOAT, false, 0, viewUv)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            GLES20.glDisableVertexAttribArray(program.aPos)
+            GLES20.glDisableVertexAttribArray(program.aUv)
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
+        }
+
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) = synchronized(lock) {
             surfaceW = width
             surfaceH = height
             dirtyGeometry = true
+            shaderDirty = true
         }
 
         override fun onDrawFrame(gl: GL10?) {
@@ -739,53 +813,89 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
             val plain = plain ?: return
             if (texW == 0 || surfaceW == 0) return
 
-            // glTex(Sub)Image2D has taken the pixels by the time it returns, so frameLock
-            // is held only for the copy into GL, not the passes below.
+            // The newest frame is taken under frameLock (a swap of [ready] and [uploadBuf]), uploaded / taken from the
+            // GPU outside it, so the emu thread's publish() never waits on the GL driver.
+            val held = holdFrame()
+            var takeGpu = false
+            var upload: ByteBuffer? = null
+            var uploadW = 0
+            var uploadH = 0
+            var nextWin: WideCamera.Window? = null
+            // [upload] is a new frame (not the last one put back into a new texture).
+            var uploadNew = false
+            var newFrame = false
             synchronized(frameLock) {
                 val buf = ready ?: return  // set with buffer by bind
                 if (!fresh) repeatedDraws++
-                if (readyGpu) {
-                    // A held frame keeps what's up, as below; without one taken yet the last upload stays.
-                    if (fresh && !holdFrame() && takeGpuFrame()) {
-                        fresh = false
-                        shownWin = readyWin
-                        framesShown++
-                        gpuShown = true
-                        texAllocated = false   // a frame uploaded after this is a texture of its own size again
-                    }
-                    return@synchronized
+                if (fresh && !held && readyGpu) {
+                    takeGpu = true
+                    nextWin = readyWin
+                    fresh = false   // given back below if the take fails: tried again on the next refresh
+                } else if (fresh && !readyGpu && (!held || (!texAllocated && !lastValid))) {
+                    // A new frame (held, only when this texture has nothing to keep up: the newest is all there is).
+                    ready = uploadBuf ?: return
+                    uploadBuf = buf
+                    upload = buf
+                    uploadW = readyW
+                    uploadH = readyH
+                    nextWin = readyWin
+                    uploadNew = true
+                    fresh = false
+                } else if (!texAllocated && lastValid) {
+                    // A new texture (a new GL context) with no new frame for it: the last one shown, at its own size.
+                    upload = uploadBuf
+                    uploadW = lastW
+                    uploadH = lastH
+                    nextWin = lastWin
                 }
+            }
+            val fx = effectProgram()
+            if (takeGpu) {
+                val needsPostPass = gbaColors || fx != null
+                if (takeGpuFrame(copyToFbo = needsPostPass)) {
+                    shownWin = nextWin
+                    framesShown++
+                    gpuShown = true
+                    lastValid = false
+                    texAllocated = false   // a frame uploaded after this is a texture of its own size again
+                    newFrame = true
+                } else synchronized(frameLock) {
+                    // Not taken (updateTexImage threw, or its frame info missed): still the next to show, as on dev.
+                    if (readyGpu) fresh = true
+                }
+            }
+            val buf = upload
+            if (buf != null && uploadW > 0 && uploadH > 0) {
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-                if (fresh && !holdFrame() && (gpuShown || readyW != texW || readyH != texH)) {
+                if (gpuShown || uploadW != texW || uploadH != texH) {
                     // WIDE came on or off, or ZOOM / the look-around changed the window's size: a texture of the new size.
-                    texW = readyW
-                    texH = readyH
+                    texW = uploadW
+                    texH = uploadH
                     texAllocated = false
                 }
+                buf.position(0)
                 if (!texAllocated) {
-                    // The last frame published (a new GL context after SWAP SCREENS has none yet).
-                    buf.position(0)
                     GLES20.glTexImage2D(
                         GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, texW, texH, 0,
                         GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf,
                     )
                     texAllocated = true
-                    fresh = false
-                    shownWin = readyWin
-                    framesShown += 1
-                    gpuShown = false
-                } else if (fresh && !holdFrame()) {
-                    // A held frame keeps the texture as is: the last frame shown stays up.
-                    buf.position(0)
+                } else {
                     GLES20.glTexSubImage2D(
                         GLES20.GL_TEXTURE_2D, 0, 0, 0, texW, texH,
                         GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf,
                     )
-                    fresh = false
-                    shownWin = readyWin
-                    framesShown++
                 }
+                shownWin = nextWin
+                gpuShown = false
+                gpuDirect = false
+                lastW = uploadW
+                lastH = uploadH
+                lastWin = nextWin
+                lastValid = true
+                if (uploadNew) framesShown++
+                newFrame = true
             }
             if (dirtyGeometry) {
                 recomputeQuad()
@@ -803,62 +913,110 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
             // No window: the overlay is a background, under the game. A WIDE window has none (it fills the view).
             if (!overlayOnTop && win == null) drawOverlay()
 
-            // A DS frame from the GPU: its texels finer than the DS's pixels, read smoothly from here on (SMOOTHING and
-            // UNLIT SCREEN work on the game's own pixels: not on these).
-            val gpu = gpuShown
-            var input = if (gpu) gpuTarget.tex else texId
-            var last = plain
-            var smooth = gpu
-            val color = colorProgram
-            if (gbaColors && color != null &&
-                (if (gpu) colorTarget.ensure(gpuTarget.w, gpuTarget.h) else colorTarget.ensure(texW, texH))) {
-                pass(color, input, colorTarget, sample = gpu)
-                input = colorTarget.tex
-            }
-            // The largest whole multiple of the game that fits, per axis (STRETCH scales them apart).
-            val fx = effectProgram()
-            val prescaled = fx != null && effect?.prescale == true
-            val sizes = com.pokedaisy.app.game.picturePassSizes(texW, texH, quadW, quadH, prescaled)
-            val kx = sizes.kx
-            val ky = sizes.ky
-            // SMOOTHING: upscales the game; FILTER then draws over its picture (`uSmoothed`).
-            val smoothed = if (gpu) 0 else runSmoothing(input, prescaled)
-            if (smoothed != 0) {
-                input = smoothed
-                smooth = true
-            }
-            // UNLIT SCREEN: at the size the next pass reads (FILTER's whole multiple, else the view's own pixels),
-            // since its shadow falls between GBA pixels; that pass then reads it where it is, like SMOOTHING's.
-            val shade = unlitProgram
-            var unlitDrawn = false
-            if (unlit && shade != null && !gpu) {
-                val (w, h) = sizes.unlitW to sizes.unlitH
-                if (unlitTarget.ensure(w, h)) {
-                    // Read smoothly: the shadow's taps sit between pixels; its own pixel is read at its centre.
-                    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, unlitTarget.fbo)
-                    GLES20.glViewport(0, 0, w, h)
-                    drawQuad(shade, input, passUv, fullQuad, smooth = true, smoothed = smoothed != 0)
-                    input = unlitTarget.tex
-                    smooth = true
-                    unlitDrawn = true
+            // Direct DS GPU path (no post-passes): draw oesTex directly onto FBO 0 without an intermediate FBO copy.
+            if (gpuShown && gpuDirect) {
+                if (!gbaColors && fx == null) {
+                    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                    GLES20.glViewport(0, 0, surfaceW, surfaceH)
+                    drawOesToScreen(pos)
+                    if (overlayOnTop && win == null) drawOverlay()
+                    return
+                }
+                // User enabled gbaColors or a screen effect while holding a direct GPU frame: materialize gpuTarget once.
+                if (gpuInfo[4] > 0 && gpuInfo[5] > 0 && gpuTarget.ensure(gpuInfo[4], gpuInfo[5])) {
+                    val program = oesProgram ?: Program(OES_COPY).also { oesProgram = it }
+                    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, gpuTarget.fbo)
+                    GLES20.glViewport(0, 0, gpuTarget.w, gpuTarget.h)
+                    GLES20.glUseProgram(program.id)
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                    GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
+                    GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+                    GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+                    GLES20.glUniform1i(program.uTex, 0)
+                    GLES20.glUniformMatrix4fv(program.uSt, 1, false, stMatrix, 0)
+                    GLES20.glEnableVertexAttribArray(program.aPos)
+                    GLES20.glVertexAttribPointer(program.aPos, 2, GLES20.GL_FLOAT, false, 0, fullQuad)
+                    GLES20.glEnableVertexAttribArray(program.aUv)
+                    GLES20.glVertexAttribPointer(program.aUv, 2, GLES20.GL_FLOAT, false, 0, passUv)
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                    GLES20.glDisableVertexAttribArray(program.aPos)
+                    GLES20.glDisableVertexAttribArray(program.aUv)
+                    GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
+                    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                    GLES20.glViewport(0, 0, surfaceW, surfaceH)
+                    gpuDirect = false
+                    shaderDirty = true
                 }
             }
-            val readsPicture = smoothed != 0 || unlitDrawn || gpu
-            if (prescaled) {
-                if (effectTarget.ensure(texW * kx, texH * ky)) {
-                    pass(fx!!, input, effectTarget, sample = readsPicture)
-                    input = effectTarget.tex
+
+            if (quadW != cachedQuadW || quadH != cachedQuadH) {
+                cachedQuadW = quadW
+                cachedQuadH = quadH
+                shaderDirty = true
+            }
+            // Skip redundant offscreen shader passes on repeated refreshes (e.g. 120 Hz) when neither frame nor shader state changed.
+            if (newFrame || shaderDirty || cachedInput == 0) {
+                // A DS frame from the GPU: its texels finer than the DS's pixels, read smoothly from here on (SMOOTHING and
+                // UNLIT SCREEN work on the game's own pixels: not on these).
+                val gpu = gpuShown
+                var input = if (gpu) gpuTarget.tex else texId
+                var last = plain
+                var smooth = gpu
+                val color = colorProgram
+                if (gbaColors && color != null &&
+                    (if (gpu) colorTarget.ensure(gpuTarget.w, gpuTarget.h) else colorTarget.ensure(texW, texH))) {
+                    pass(color, input, colorTarget, sample = gpu)
+                    input = colorTarget.tex
+                }
+                // The largest whole multiple of the game that fits, per axis (STRETCH scales them apart).
+                val prescaled = fx != null && effect?.prescale == true
+                val sizes = com.pokedaisy.app.game.picturePassSizes(texW, texH, quadW, quadH, prescaled)
+                val kx = sizes.kx
+                val ky = sizes.ky
+                // SMOOTHING: upscales the game; FILTER then draws over its picture (`uSmoothed`).
+                val smoothed = if (gpu) 0 else runSmoothing(input, sizes)
+                if (smoothed != 0) {
+                    input = smoothed
                     smooth = true
                 }
-            } else if (fx != null) {
-                last = fx
+                // UNLIT SCREEN: at the size the next pass reads (FILTER's whole multiple, else the view's own pixels),
+                // since its shadow falls between GBA pixels; that pass then reads it where it is, like SMOOTHING's.
+                val shade = unlitProgram
+                var unlitDrawn = false
+                if (unlit && shade != null && !gpu) {
+                    val w = sizes.unlitW
+                    val h = sizes.unlitH
+                    if (unlitTarget.ensure(w, h)) {
+                        // Read smoothly: the shadow's taps sit between pixels; its own pixel is read at its centre.
+                        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, unlitTarget.fbo)
+                        GLES20.glViewport(0, 0, w, h)
+                        drawQuad(shade, input, passUv, fullQuad, smooth = true, smoothed = smoothed != 0)
+                        input = unlitTarget.tex
+                        smooth = true
+                        unlitDrawn = true
+                    }
+                }
+                val readsPicture = smoothed != 0 || unlitDrawn || gpu
+                if (prescaled) {
+                    if (effectTarget.ensure(texW * kx, texH * ky)) {
+                        pass(fx!!, input, effectTarget, sample = readsPicture)
+                        input = effectTarget.tex
+                        smooth = true
+                    }
+                } else if (fx != null) {
+                    last = fx
+                }
+                if (last === plain && !smooth) pixels?.let { last = it }
+                cachedInput = input
+                cachedLast = last
+                cachedSmooth = smooth
+                cachedSmoothed = readsPicture && !prescaled
+                shaderDirty = false
             }
 
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             GLES20.glViewport(0, 0, surfaceW, surfaceH)
-            // The game's own pixels straight onto the view: each read at its centre (ScreenShaders.PIXELS).
-            if (last === plain && !smooth) pixels?.let { last = it }
-            drawQuad(last, input, viewUv, pos, smooth, smoothed = readsPicture && !prescaled)
+            drawQuad(cachedLast ?: plain, cachedInput, viewUv, pos, cachedSmooth, smoothed = cachedSmoothed)
             if (overlayOnTop && win == null) drawOverlay()
         }
 
@@ -891,32 +1049,28 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
          * or 0 with none (off, or failed here). Each pass reads the one before at its own size (and
          * PassPrevN the one N back; one before the first is [input]), drawn as RetroArch draws a pass.
          */
-        private fun runSmoothing(input: Int, prescaled: Boolean): Int {
+        private fun runSmoothing(input: Int, sizes: com.pokedaisy.app.game.PicturePassSizes): Int {
             val programs = smoothPrograms() ?: return 0
             val passes = smoothBuiltFor ?: return 0
             var src = input
             var srcW = texW
             var srcH = texH
-            for ((i, program) in programs.withIndex()) {
-                val sizes = com.pokedaisy.app.game.picturePassSizes(texW, texH, quadW, quadH, prescaled)
-                val (w, h) = com.pokedaisy.app.game.picturePassSize(passes[i].pass.size, srcW, srcH, sizes)
+            for (i in programs.indices) {
+                val program = programs[i]
+                val passSpec = passes[i].pass
+                val dim = com.pokedaisy.app.game.picturePassSize(passSpec.size, srcW, srcH, sizes)
+                val w = dim.first
+                val h = dim.second
                 while (smoothTargets.size <= i) smoothTargets += RenderTarget()
                 val target = smoothTargets[i]
-                if (!target.ensure(w, h, half = passes[i].pass.float)) {
-                    Log.w("pokedaisy", "smoothing: no ${if (passes[i].pass.float) "half-float " else ""}framebuffer, off")
+                if (!target.ensure(w, h, half = passSpec.float)) {
+                    Log.w("pokedaisy", "smoothing: no ${if (passSpec.float) "half-float " else ""}framebuffer, off")
                     smoothFailed = true
                     return 0
                 }
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target.fbo)
                 GLES20.glViewport(0, 0, w, h)
-                program.draw(src, srcW, srcH, w, h) { n ->
-                    // PassPrevN: N passes back; one before the first pass is the input.
-                    when (val k = i - n) {
-                        -1 -> Triple(input, texW, texH)
-                        in 0 until i -> smoothTargets[k].let { Triple(it.tex, it.w, it.h) }
-                        else -> null
-                    }
-                }
+                program.draw(src, srcW, srcH, w, h, i, input, texW, texH, smoothTargets)
                 src = target.tex
                 srcW = w
                 srcH = h
@@ -1047,6 +1201,7 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
             val uTexSize = GLES20.glGetUniformLocation(id, "uTexSize")
             val uGrid = GLES20.glGetUniformLocation(id, "uGrid")
             val uSmoothed = GLES20.glGetUniformLocation(id, "uSmoothed")
+            val uSt = GLES20.glGetUniformLocation(id, "uSt")
         }
 
         /**
@@ -1077,8 +1232,11 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
                 if (t < 0) null else n to intArrayOf(t, u("PassPrev${n}TextureSize"), u("PassPrev${n}InputSize"))
             }
 
-            /** Draws [src] ([srcW] x [srcH]) into the bound [outW] x [outH] target; [prevOf] gives PassPrevN. */
-            fun draw(src: Int, srcW: Int, srcH: Int, outW: Int, outH: Int, prevOf: (Int) -> Triple<Int, Int, Int>?) {
+            /** Draws [src] ([srcW] x [srcH]) into the bound [outW] x [outH] target without per-frame allocations. */
+            fun draw(
+                src: Int, srcW: Int, srcH: Int, outW: Int, outH: Int,
+                passIndex: Int, baseInput: Int, baseW: Int, baseH: Int, targets: List<RenderTarget>,
+            ) {
                 GLES20.glUseProgram(id)
                 GLES20.glUniformMatrix4fv(mvp, 1, false, MVP, 0)
                 GLES20.glUniform1i(frameDirection, 1)
@@ -1088,13 +1246,24 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
                 GLES20.glUniform2f(inputSize, srcW.toFloat(), srcH.toFloat())
                 bindNearest(0, src)
                 GLES20.glUniform1i(texture, 0)
-                for ((i, entry) in prev.withIndex()) {
-                    val (n, loc) = entry
-                    val (tex, w, h) = prevOf(n) ?: continue
-                    bindNearest(1 + i, tex)
+                for (i in prev.indices) {
+                    val entry = prev[i]
+                    val n = entry.first
+                    val loc = entry.second
+                    val k = passIndex - n
+                    val pTex: Int
+                    val pW: Int
+                    val pH: Int
+                    if (k == -1) {
+                        pTex = baseInput; pW = baseW; pH = baseH
+                    } else if (k in 0 until passIndex) {
+                        val t = targets[k]
+                        pTex = t.tex; pW = t.w; pH = t.h
+                    } else continue
+                    bindNearest(1 + i, pTex)
                     GLES20.glUniform1i(loc[0], 1 + i)
-                    GLES20.glUniform2f(loc[1], w.toFloat(), h.toFloat())
-                    GLES20.glUniform2f(loc[2], w.toFloat(), h.toFloat())
+                    GLES20.glUniform2f(loc[1], pW.toFloat(), pH.toFloat())
+                    GLES20.glUniform2f(loc[2], pW.toFloat(), pH.toFloat())
                 }
                 GLES20.glEnableVertexAttribArray(0)
                 GLES20.glVertexAttribPointer(0, 4, GLES20.GL_FLOAT, false, 0, VERTEX_COORDS)

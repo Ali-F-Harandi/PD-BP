@@ -20,9 +20,8 @@
 # + A opened the party menu, a written move 1 + A spent QUICK ATTACK's PP), gBattleMons 0x02000564 (expansion's 0x60
 # bytes, EXPANSION_BATTLE_MON), monToSwitchIntoId at gBattleStruct + 0x5B (1.11.2's offsetof; [1] = 1 at "is about
 # to send out SENTRET"). gBattlerControllerFuncs 0x03003C48: action / move / bag / party menus 0x080561FD /
-# 0x08055329 / 0x080543CD / 0x0805432D read live; HandleInputChooseTarget 0x080546FD by code (the one handler
-# before the move menu's that it points at: gMultiUsePlayerCursor, back to the move menu on B). gPartyMenu
-# 0x02031E04 (slotId +9; a two-column grid: RIGHT 0 -> 1, DOWN 0 -> 2).
+# 0x08055329 / 0x080543CD / 0x0805432D read live, HandleInputChooseTarget 0x08053E31 too (a scripted wild double: EMBER,
+# then the target arrow; B goes back to the move menu's). gPartyMenu 0x02031E04 (slotId +9; a two-column grid: RIGHT 0 -> 1, DOWN 0 -> 2).
 # - Icons: gSpeciesInfo 0x087B0160 (0x104-byte entries, Imperium's offsets: iconSprite +0x68, iconPalIndex +0x8A),
 # gMonIconPaletteTable 0x08E6A420 (tags 0xDAC0..); gItemsInfo 0x0872F6B8 (0x50-byte entries, icon + LZ77 palette
 # at +0x48 / +0x4C). Names / types / moves / chart / map sections: gen_expansion_tables.py dreamstone.
@@ -64,7 +63,7 @@ handleInputChooseAction = 0x080561FD
 handleInputChooseMove = 0x08055329
 completeWhenChoseItem = 0x080543CD
 waitForMonSelection = 0x0805432D
-handleInputChooseTarget = 0x080546FD
+handleInputChooseTarget = 0x08053E31
 partyMenu = 0x02031E04
 eggSpecies = 1524
 monIconTable = 0x087B01C8  # gSpeciesInfo[0].iconSprite

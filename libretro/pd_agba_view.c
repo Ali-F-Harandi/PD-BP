@@ -41,10 +41,57 @@ static void noVram(struct PdRenderer *r, uint32_t a) {
     gba->renderer.vramChanged[((a & 0x1FFFF) >= SIZE_VRAM ? a & 0x17FFF : a & 0x1FFFF) >> 11] = 1;
 }
 static void noOam(struct PdRenderer *r, uint32_t a) { (void)r; (void)a; if (gba) gba->renderer.memoryChanged |= RENDER_OAM; }
+/* mGBA's renderer keeps a palette of its own, which pk_wide.c writes for the frame it draws (FOLLOWER's and RIDE ON's
+ * sprite colours, DAY AND NIGHT's tint) and puts back after the last line. armGBA's draws from palette RAM itself, so
+ * such a write goes into palette RAM, the game's own colour kept, and after the frame's last line every colour still
+ * the one written here gets the game's back (one the game wrote meanwhile stays the game's). PALETTE_NOTE is the view's
+ * own "palette RAM changed", passed through pk_wide.c's hook as mGBA's renderer hears the game's writes. */
+#define PALETTE_NOTE 0xFFFFFFFFu
+static uint16_t palGame[SIZE_PALETTE / 2], palOurs[SIZE_PALETTE / 2];
+/* The game's own colours, which the view shows pk_wide.c as palette RAM (mGBA's): what it tints, puts back and draws
+ * EXPAND's margins from, never the colours held here. */
+static uint16_t palShadow[SIZE_PALETTE / 2];
+static uint8_t palHeld[SIZE_PALETTE / 2];
+static bool palAny;
+
 static void noPalette(struct PdRenderer *r, uint32_t a, uint16_t v) {
-  (void)r; (void)a; (void)v;
-  if (gba)
-    gba->renderer.memoryChanged |= RENDER_PALETTE;
+  (void)r;
+  if (!gba)
+    return;
+  gba->renderer.memoryChanged |= RENDER_PALETTE;
+  if (a == PALETTE_NOTE)
+    return;
+  uint16_t *pal = (uint16_t *)gba->palette;
+  const int i = (int)((a & (SIZE_PALETTE - 1)) >> 1);
+  if (!palHeld[i]) {
+    if (pal[i] == v)
+      return; // the game's own colour written back: nothing to hold
+    palGame[i] = pal[i];
+    palHeld[i] = 1;
+    palAny = true;
+  }
+  pal[i] = palOurs[i] = v;
+}
+
+static void shadowSync(void) {
+  const uint16_t *pal = (const uint16_t *)gba->palette;
+  for (int i = 0; i < SIZE_PALETTE / 2; i++)
+    palShadow[i] = palHeld[i] && pal[i] == palOurs[i] ? palGame[i] : pal[i];
+}
+
+static void palettesBack(void) {
+  if (!palAny || !gba)
+    return;
+  uint16_t *pal = (uint16_t *)gba->palette;
+  for (int i = 0; i < SIZE_PALETTE / 2; i++)
+    if (palHeld[i]) {
+      if (pal[i] == palOurs[i])
+        pal[i] = palGame[i];
+      palHeld[i] = 0;
+    }
+  palAny = false;
+  gba->renderer.memoryChanged |= RENDER_PALETTE;
+  memcpy(palShadow, gba->palette, sizeof palShadow);
 }
 
 static void vramChanged(struct GBA *g) {
@@ -69,12 +116,21 @@ static void line(struct GBA *g, int y, bool thread) {
   unhooked += renderer.drawScanline == realDraw;
 #endif
   uint8_t changed = g->renderer.memoryChanged;
-  if (changed & RENDER_PALETTE)
-    renderer.writePalette(&renderer, 0, 0);
+  // A state load puts other colours in palette RAM without the renderer hearing of it, and a game that writes the same
+  // ones every frame never says so after: the shadow kept the colours from before the load (a game resumed as it started:
+  // the boot's white, all round the game's picture). So each frame starts from what palette RAM holds.
+  if (y == 0 && memcmp(palShadow, g->palette, sizeof palShadow))
+    changed |= RENDER_PALETTE;
+  if (changed & RENDER_PALETTE) {
+    shadowSync();
+    renderer.writePalette(&renderer, PALETTE_NOTE, 0);
+  }
   if (changed & RENDER_OAM)
     renderer.writeOAM(&renderer, 0);
   vramChanged(g);
   renderer.drawScanline(&renderer, y);
+  if (y == 159)
+    palettesBack(); // the frame drawn: the game's own colours back in palette RAM
 }
 
 /* video.c's calls, renamed (see the CMake project). */
@@ -99,7 +155,10 @@ void pd_agba_attach(void) {
   view.memory.rom = (uint8_t *)gba->rom;
   view.memory.romSize = gba->romSize;
   view.memory.io = gba->io;
-  view.video.palette = (uint16_t *)gba->palette;
+  memset(palHeld, 0, sizeof palHeld);
+  palAny = false;
+  memcpy(palShadow, gba->palette, sizeof palShadow);
+  view.video.palette = palShadow;
   view.video.vram = (uint16_t *)gba->vram;
   view.video.oam.raw = (uint16_t *)gba->oam;
   renderer = (struct PdRenderer){realDraw, noVram, noOam, noPalette};
@@ -108,6 +167,7 @@ void pd_agba_attach(void) {
 }
 
 void pd_agba_detach(void) {
+  palettesBack();
 #ifdef PD_WIDECHECK
   fprintf(stderr, "pokedaisy: lines through the hook %u, straight %u\n", hooked, unhooked);
 #endif

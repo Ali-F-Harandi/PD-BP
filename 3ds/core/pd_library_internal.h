@@ -6,9 +6,16 @@
 #include "pd_library.h"
 #include "pd_style.h"
 
-#define LIB_W 320
-#define LIB_H 240
-#define RAIL_W 44
+// The touch screen and the rail; the desktop draws the save tools in its own window instead (lib_embed): no rail, and the two
+// screens as panes the size the window has.
+extern int lib_w, lib_h, lib_rail_w, lib_top_w, lib_top_h;
+extern bool lib_embedded;
+extern const char* lib_hint; // embedded: the keys' line the page would have along its bottom, for the host to show
+void lib_embed(int w, int h, int topW, int topH);
+#define LIB_W lib_w
+#define LIB_H lib_h
+#define RAIL_W lib_rail_w
+#define TOP_W lib_top_w
 #define LIB_M 4 // the touch screen's margin: beside the rail, at the right, top and bottom, and between windows
 #define PAGE_X (RAIL_W + LIB_M)
 #define PAGE_W (LIB_W - PAGE_X - LIB_M)
@@ -32,8 +39,8 @@ enum {
     HIT_YES, HIT_NO, HIT_DIGIT_UP = 4200, HIT_DIGIT_DOWN = 4300, HIT_OK, HIT_MESSAGE,
     HIT_SCROLL = 5000, // a list's scroll bar: dragged, not tapped
     // The save editor's tabs, pockets, its buttons, the rows of its lists (+ index) and their ◀ / ▶.
-    HIT_TAB = 5100, HIT_POCKET = 5200, HIT_BUTTON = 5300, HIT_EDIT_ROW = 6000, HIT_EDIT_DEC = 6500, HIT_EDIT_INC = 7000,
-    HIT_CHOICE = 7500,
+    HIT_TAB = 5100, HIT_POCKET = 5200, HIT_BUTTON = 5300, HIT_EDIT_ROW = 6000, HIT_EDIT_DEC = 6700, HIT_EDIT_INC = 7200,
+    HIT_CHOICE = 7700,
 };
 
 // A list's scroll bar (the one on the page now): its track, drawn and dragged. [scroll] is the list's.
@@ -102,6 +109,12 @@ struct lib_list* lib_saves_list(struct pd_library* l);
 int* lib_saves_scroll(struct pd_library* l);
 // An open save with changes not written yet (START asks before closing the app over them), and that question.
 bool lib_saves_unsaved(const struct pd_library* l);
+// A name the host typed after edit_text said "not yet" (the desktop's own field): the edit again, edit_text now having it.
+void lib_saves_typed(struct pd_library* l);
+// A window of the save tools' own is open over the page.
+bool lib_saves_dialog(const struct pd_library* l);
+// The wheel over the page (embedded): its list [pixels] down.
+void lib_saves_wheel(struct pd_library* l, int pixels);
 void lib_saves_ask_quit(struct pd_library* l);
 
 // A DS game's page (pd_library_ds.c): opened by A on a DS game that has a Pokémon save to read; false = none (play it).
@@ -137,7 +150,10 @@ const struct pd_game_entry* lib_entry(const struct pd_library_game* g);
 #define TOP_TITLE_Y TOP_M
 #define TOP_TITLE_H 32
 #define TOP_BODY_Y (TOP_TITLE_Y + TOP_TITLE_H + 6)
-#define TOP_BODY_END (240 - 22 - TOP_M) // above the help bar
+#define TOP_BODY_END (lib_embedded ? lib_top_h - TOP_M : 240 - 22 - TOP_M) // above the help bar
+// The top screen's two windows: side by side (236 wide, then the rest), or in a tall pane one over the other; [b].w 0 = no room.
+struct lib_area { int x, y, w, h; };
+void lib_top_split(struct lib_area* a, struct lib_area* b);
 int lib_top_title(struct pd_canvas* c, int icon, const char* title, const char* right);
 // The top screen's help bar along its bottom.
 void lib_hint_bar(struct pd_canvas* c, const char* text);

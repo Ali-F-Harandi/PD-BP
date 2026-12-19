@@ -12,9 +12,9 @@ struct RootView: View {
         Group {
             if let rom = playing {
                 ViewControllerView(make: {
-                    PokeDaisyHost.shared.gameScreenViewController(romPath: rom, onFailed: {
+                    HingeContainerViewController(child: PokeDaisyHost.shared.gameScreenViewController(romPath: rom, onFailed: {
                         DispatchQueue.main.async { failed = rom; stop() }
-                    })
+                    }))
                 }).id("\(rom)#\(restarts)")
                 // A game owns the whole screen: iOS waits on a touch near an edge to see whether it's a swipe for the
                 // home bar or Control Center, which made the pad's buttons near the edges late or missed. Like

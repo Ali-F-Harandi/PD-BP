@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,8 @@ fun DsTouchPane(
     onReleaseTouch: () -> Unit = {},
 ) {
     var on by remember { mutableStateOf(showCompanion) }
+    // The game's own turn at the display (a battle's bag, a menu only the touch screen shows) and back.
+    LaunchedEffect(showCompanion) { on = showCompanion }
     val m = rememberGbaTextMetrics()
     BoxWithConstraints(Modifier.fillMaxSize().then(if (on && switchShown) Modifier else Modifier.background(Color.Black))) {
         // The switch's bar; the touch screen at full width, centred on the pane's middle (level with the game beside it)

@@ -6,7 +6,8 @@
 #include <vector>
 #include <string>
 
-enum class DsGame { Unsupported, Platinum, Johto, Black, White, Black2, White2 };
+// N3ds: a 3DS game, whose names and tables come from external.h.
+enum class DsGame { Unsupported, Platinum, Johto, Black, White, Black2, White2, N3ds };
 bool ds_unova(DsGame game);
 bool ds_unova_sequel(DsGame game);
 DsGame ds_companion_game(const char* sha1);
@@ -47,6 +48,7 @@ struct DsCompanion {
   int mapX=-1,mapY=-1,mapSkin=0,mapUnlock=0,playerGender=0;
   uint64_t arrivals=0;
   int repelSteps=0, money=0, badges=0, map=0;
+  int hours=-1, minutes=0; // the play time, where the reader has it (a 3DS game's); -1 = not read
   std::string trainer;
   std::vector<DsMon> party;
   std::vector<DsItem> bag;

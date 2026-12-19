@@ -9,3 +9,5 @@ mGBA's bundled libraries do: `third_party/mgba`, `third_party/rcheevos`). `app/b
   (SHADERS > SMOOTHING; xBRZ's own part is GPL 3.0, like the app).
 - `PokeAPI-BSD-3-Clause.txt`: PokeAPI's data (the National Dex species list).
 - `XZ-Java-0BSD.txt`: XZ for Java (.7z archives).
+- `nanopb-zlib.txt`, `Firebase-Crashlytics-libunwind.txt`: what Firebase Crashlytics brings into the iPhone and iPad app
+  (`iosApp/firebase.yml`, official builds only), with `Apache-2.0.txt` for Firebase itself.

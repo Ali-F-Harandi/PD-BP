@@ -120,9 +120,11 @@ val GEN1_DEX_SHIN_RED = GEN1_DEX_RED.copy(
 )
 
 /** Pokémon Yellow Gen II Graphics V1.1: pic's bank from byte 27 of base stats, CGB palettes in bank 0x42. Its
- * EvosMovesPointerTable moved to 0E:721C (the learnsets themselves are Yellow's, all 190, read from the cart); its
- * TechnicalMachines and BaseStats' moves / TM bits are Yellow's, at Yellow's addresses. */
+ * PokedexEntryPointers moved to 10:450E (the pages themselves are Yellow's) and its EvosMovesPointerTable to 0E:721C
+ * (the learnsets themselves are Yellow's, all 190, read from the cart); its TechnicalMachines and BaseStats' moves / TM
+ * bits are Yellow's, at Yellow's addresses. */
 val GEN1_DEX_YELLOW_GEN2_GRAPHICS = GEN1_DEX_YELLOW.copy(
+    dexEntryPointers = 0x10 to 0x450E,
     evosMoves = 0x0E to 0x721C,
     monsterPalettes = 0x1C to 0x6995,
     cgbPalettes = 0x42 to 0x4000,
@@ -265,9 +267,10 @@ val POKEDEX_YELLOW_LEGACY = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_YELLOW_LEGACY)
 val POKEDEX_BROWN = POKEDEX_YELLOW.copy(speciesCount = 253, nationalCount = 252, regionalCount = 252, gen1 = GEN1_DEX_BROWN)
 val POKEDEX_BROWN_V601 = POKEDEX_YELLOW.copy(speciesCount = 253, nationalCount = 252, regionalCount = 252,
     gen1 = GEN1_DEX_BROWN.copy())
-/** PureRed's and PureBlue's, likewise. */
+/** PureRed's, PureBlue's and PureGreen's, likewise. */
 val POKEDEX_PURE_RED = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_PURE_RED)
 val POKEDEX_PURE_BLUE = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_PURE_RED.copy())
+val POKEDEX_PURE_GREEN = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_PURE_RED.copy())
 
 fun readGen1PokedexState(r: MemoryReader, t: Gen1DexTables, tables: PokedexTables): PokedexState {
     val owned = r.readCoreMemory(t.owned, t.flagBytes)

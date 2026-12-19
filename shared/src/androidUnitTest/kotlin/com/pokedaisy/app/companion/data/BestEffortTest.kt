@@ -22,7 +22,8 @@ class BestEffortTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private class Game(val rom: String, val fixture: String, val code: String, val id: String?)
+    /** [id]: the config it's sure of (null: never sure, the player picks); [first]: the one offered first then. */
+    private class Game(val rom: String, val fixture: String, val code: String, val id: String?, val first: String? = id)
 
     private val games = listOf(
         Game("Pokemon - FireRed Version (USA, Europe) (Rev 1).gba", "firered_vanilla", "BPRE", "FIRERED_REV1"),
@@ -70,14 +71,36 @@ class BestEffortTest {
         Game("Pokemon GS Chronicles (v2.7.6).gba", "gs_chronicles", "BPRE", "GS_CHRONICLES"),
         Game("Super Mariomon (v1.5.1 Anniversary).gba", "mariomon_v1_5_1", "BPEE", "MARIOMON_V1_5_1"),
         Game("Pokemon Elite Redux (2.65.4.1b).gba", "elite_redux", "BPEE", "ELITE_REDUX_V2_65_4_1B"),
+        Game("Pokemon Elite Redux (2.65.5.2b).gba", "elite_redux_v2655", "BPEE", "ELITE_REDUX_V2_65_5_2B"),
         Game("Pokemon Team Rocket Dragonsden Version.gba", "team_rocket", "BPEE", "TEAM_ROCKET"),
         Game("Pokemon Wishes of Tomorrow (v1.2.6).gba", "wishes", "BPEE", "WISHES"),
         Game("Pokemon Dreamstone Mysteries.gba", "dreamstone", "BPEE", "DREAMSTONE"),
         Game("Super Mariomon (v1.3).gba", "mariomon_v1_3", "BPEE", "MARIOMON_V1_3"),
         Game("Pokemon Generation 3 Evolved (v1.0.22).gba", "gen3_evolved", "BPRE", "GEN3_EVOLVED"),
+        Game("Pokemon Generation 3 Evolved (v1.1.6).gba", "gen3_evolved_v1_1_6", "BPRE", "GEN3_EVOLVED_V1_1_6"),
+        Game("Pokemon Generation 3 Evolved (v1.1.7).gba", "gen3_evolved_v1_1_7", "BPRE", "GEN3_EVOLVED_V1_1_7"),
         Game("Pokemon Ceruleum (v1.1.1).gba", "ceruleum", "BPEE", "CERULEUM"),
         Game("Pokemon RecordKeepers (v1.2.1).gba", "recordkeepers", "BPEE", "RECORDKEEPERS"),
         Game("Pokemon Heart and Soul Legends (M9.16).gba", "heart_and_soul_legends", "BPEE", "HNS_LEGENDS"),
+        // The rows below used to be missing from WHICH GAME IS THIS? (a player's report, 2026-12-07: a newer Crystal Advance
+        // Redux or Rhythm wasn't offered its own older build). Quetzal Alpha 0.8.4 is left out: its capture is an Alpha 9
+        // save, whose bag that build misreads.
+        Game("Pokemon Amethyst (v1.4.3).gba", "amethyst_v143", "BPRE", "AMETHYST_V1_4_3"),
+        Game("Pokemon Crystal Advance Redux (22-11-25).gba", "crystal_advance_redux", "BPRE", null, first = "CRYSTAL_ADVANCE_REDUX"),
+        Game("Pokemon Elysium (v2.5.0) (Part A).gba", "elysium_a", "BPRE", null, first = "ELYSIUM_A"),
+        Game("Pokemon Let's Go Pikachu.gba", "lets_go_pikachu", "BPRE", null, first = "LETS_GO_PIKACHU"),
+        Game("Pokemon Rhythm (v1.4.0).gba", "rhythm", "BPRE", "RHYTHM"),
+        Game("Pokemon Rhythm (v1.6.0).gba", "rhythm_v1_6_0", "BPRE", "RHYTHM_V1_6_0"),
+        Game("Pokemon Oops All Eevees (v1.3.2).gba", "oops_all_eevees", "BPRE", "OOPS_ALL_EEVEES"),
+        Game("Pokemon Clover (v1.3.3).gba", "clover", "BPEE", null, first = "CLOVER"),
+        Game("Pokemon Emerald Kaizo (v2.0).gba", "emerald_kaizo", "BPEE", "EMERALD_KAIZO"),
+        Game("Pokemon Emerald Legacy (v1.1.4).gba", "emerald_legacy", "BPEE", "EMERALD_LEGACY"),
+        Game("Pokemon Epsilon Emerald (v1.0.3).gba", "epsilon_emerald_v1_0_3", "BPEE", "EPSILON_EMERALD_V1_0_3"),
+        Game("Pokemon Quetzal (Alpha 9v1) (English).gba", "quetzal_v1", "BPEE", "QUETZAL_V1"),
+        Game("Pokemon Team Rocket Edition 2026 (v3.1) (Spanish).gba", "team_rocket_v3_1", "BPEE", "TEAM_ROCKET_V3_1"),
+        Game("Pokemon Monomyth (v1.1).gba", "monomyth_v1_1", "BPEE", "MONOMYTH_V1_1"),
+        Game("Pokemon Monomyth (v1.2).gba", "monomyth_v1_2", "BPEE", "MONOMYTH_V1_2"),
+        Game("Pokemon Light Platinum (Light Platinum+) (2026-07-25).gba", "light_platinum_b", "AXVE", null, first = "LIGHT_PLATINUM_B"),
     )
 
     /**
@@ -104,29 +127,40 @@ class BestEffortTest {
     /** One at a time: 26 ROMs of up to 32 MB don't all fit in the test JVM. */
     private fun load(g: Game): Loaded? {
         val f = File(RETAIL_ROM_DIR + g.rom).takeIf { it.isFile } ?: return null
+        // A capture missing here leaves its game out: its "assumption" used to skip the whole test, failures and all.
+        val ram = try { FixtureMemoryReader.load(g.fixture) } catch (e: org.junit.AssumptionViolatedException) { return null }
         val bytes = f.readBytes()
-        val r = RomFileReader(bytes).withRam(FixtureMemoryReader.load(g.fixture))
+        val r = RomFileReader(bytes).withRam(ram)
         return Loaded(r, bytes.size.toLong(), BestEffort.romText(r, g.code, bytes.size.toLong()))
     }
 
     private fun each(check: (Game, Loaded) -> Unit) {
         var ran = 0
+        val failed = ArrayList<String>()   // every game is checked: one change here often moves several
         for (g in games) {
             val l = load(g) ?: continue
-            check(g, l)
+            runCatching { check(g, l) }.onFailure { failed += "\n" + (it.message ?: it.toString()) }
             ran++
         }
         assumeTrue("no ROMs on this machine", ran > 0)
+        assertTrue(failed.joinToString(""), failed.isEmpty())
     }
 
     @Test fun eachGameIsSureOfItsOwnConfig() = each { g, l ->
         val v = BestEffort.evaluate(l.reader, g.code, l.size, l.text)
         if (g.id == null) {
             assertNull("${g.fixture}: ${v.fits.first()}", v.sure)
+            if (g.first != null) assertEquals("${g.fixture}: ${v.fits.take(3)}", g.first, v.fits.first().candidate.id)
         } else {
             assertEquals("${g.fixture}: ${v.fits.take(3)}", g.id, v.sure?.candidate?.id)
             assertEquals(g.fixture, g.id, v.fits.first().candidate.id)
         }
+    }
+
+    /** Recharged Emerald is a blocked game: none of its builds' tables may be offered for a build the list doesn't know. */
+    @Test fun rechargedEmeraldIsNeverOffered() {
+        val its = setOf(NATIVE_RECHARGED_EMERALD_V2_2_5, NATIVE_RECHARGED_EMERALD_V2_2_8, NATIVE_RECHARGED_EMERALD_REBALANCED_V2_2_8)
+        assertTrue(BestEffort.candidates.none { it.cfg in its })
     }
 
     /** Each Recharged Yellow release: its own config first in the picker, with nothing off. */

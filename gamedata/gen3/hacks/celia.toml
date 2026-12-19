@@ -23,8 +23,8 @@
 # most-referenced global there, gActiveBattler (955 refs), lines up with
 # Celia's 0x02023BD8 (1001), and battleTypeFlags/battlersCount/
 # battlerPositions/battleMons each match at the same +0x14 with similar
-# ref counts (305->374, 154->180, 30->31, 380->513). NOT live-verified in
-# a battle, and struct BattlePokemon's layout is assumed vanilla.
+# ref counts (305->374, 154->180, 30->31, 380->513). Since checked on a
+# battle's dump: struct BattlePokemon is its own ([CELIA_BATTLE_MON]).
 # - Icons (ROM): vanilla icon bytes for Bulbasaur/Mewtwo found in Celia's
 # ROM, then the pointers to them - both give gMonIconTable 0x08C12A48
 # once you use THIS hack's species ids (Bulbasaur=2, Mewtwo=151; an
@@ -41,6 +41,7 @@ itemDescs = { preset = 'vanilla', base = 0x08C1D0BC }  # relocated (15 reference
 playerParty = 0x0202433C
 playerPartyCount = 0x020240E1
 battleMons = 0x02023BF8
+battleMonLayout = 'CELIA_BATTLE_MON'
 battlerPositions = 0x02023BEA
 battlersCount = 0x02023BE0
 battleTypeFlags = 0x02022B60

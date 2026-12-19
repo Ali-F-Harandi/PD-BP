@@ -120,18 +120,18 @@ object N3dsCompanionData {
     }
 
     /** A battler ([Gen6Reader.battleMon]) as the battle strip and BATTLE take it: its types and its moves with their
-     * PP, types and power from the cart ([Gen6Moves], [Gen6Personal]); each damaging move's multiplier on [foe] when
-     * one is given (the strip's verdicts: BATTLE HINTS decides whether they show). */
+     * PP, types and power from the cart ([Gen6Moves], [Gen6Personal]); each damaging move's multiplier on each of [foes]
+     * (the strip's verdicts: BATTLE HINTS decides whether they show). */
     fun battleMon(
         mon: Gen6Reader.BattleMon, text: Gen6Text?, moves: List<Gen6Moves.Move>?, personal: List<IntArray>?,
-        foe: Gen6Reader.BattleMon? = null, layout: N3dsLayout = N3dsLayout.XY,
+        foes: List<Gen6Reader.BattleMon> = emptyList(), layout: N3dsLayout = N3dsLayout.XY,
         /** The player's party, for the player's own battler: its record there fills what the battle's isn't read for. */
         party: List<MonView> = emptyList(),
-        /** The foe's personal record when it's a form with its own ([Gen6Personal.index]); null = its species'. */
-        foeRecord: Int? = null,
+        /** Each foe's personal record when it's a form with its own ([Gen6Personal.index]); null = its species'. */
+        foeRecords: List<Int?> = emptyList(),
     ): MonView {
         val own = party.getOrNull(partyIndexOf(mon, party))
-        if (own != null) return battleMon(mon, text, moves, personal, foe, layout, foeRecord = foeRecord).copy(
+        if (own != null) return battleMon(mon, text, moves, personal, foes, layout, foeRecords = foeRecords).copy(
             // Its HP is the battle's (the party's follows it); a fainted one says so.
             status = if (mon.hp == 0) "FNT" else own.status.takeIf { it != "FNT" }.orEmpty(),
             types = own.types.ifEmpty { personal?.getOrNull(mon.species)?.distinct()?.mapNotNull { Gen6Moves.TYPES.getOrNull(it) }.orEmpty() },
@@ -141,8 +141,9 @@ object N3dsCompanionData {
             weaknesses = own.weaknesses, resistances = own.resistances, immunities = own.immunities,
         )
         val types = personal?.getOrNull(mon.species)
-        val foeTypes = foe?.let { personal?.getOrNull(foeRecord ?: it.species) }
-        val foeName = foe?.let { text?.species?.getOrNull(it.species) ?: "#${it.species}" }.orEmpty()
+        val targets = foes.mapIndexedNotNull { i, f ->
+            personal?.getOrNull(foeRecords.getOrNull(i) ?: f.species)?.let { (text?.species?.getOrNull(f.species) ?: "#${f.species}") to it }
+        }
         return MonView(
             species = mon.species,
             name = text?.species?.getOrNull(mon.species) ?: "#${mon.species}",
@@ -152,12 +153,15 @@ object N3dsCompanionData {
             status = if (mon.hp == 0) "FNT" else "",
             types = types?.distinct()?.mapNotNull { Gen6Moves.TYPES.getOrNull(it) }.orEmpty(),
             iconAsset = layout.iconIndex(mon.species, 0, false)?.let(layout::iconAsset),
+            battleStats = mon.stats,
+            statStages = mon.stages,
             moves = mon.moves.map { m ->
                 val data = moves?.getOrNull(m.id)
-                // A status move (category 2, no power) has no multiplier, as on the other games' cards.
-                val vs = if (data == null || foeTypes == null || data.category == 2 || data.power == 0) emptyList() else {
-                    val pct = Gen6Types.multiplierPct(data.type, foeTypes[0], foeTypes[1])
-                    listOf(com.pokedaisy.app.companion.data.MoveVsFoe(foeName, com.pokedaisy.app.companion.data.formatMultiplier(pct), pct))
+                // A status move (category 0, no power) has no multiplier, as on the other games' cards. (2 is special: it
+                // was left out here until 2026-12-15, so no special move had its mark: X on the RP6, Ember.)
+                val vs = if (data == null || data.category == 0 || data.power == 0) emptyList() else targets.map { (name, types) ->
+                    val pct = Gen6Types.multiplierPct(data.type, types[0], types[1])
+                    com.pokedaisy.app.companion.data.MoveVsFoe(name, com.pokedaisy.app.companion.data.formatMultiplier(pct), pct)
                 }
                 com.pokedaisy.app.companion.data.MoveView(
                     name = text?.moves?.getOrNull(m.id) ?: "#${m.id}",
@@ -169,6 +173,28 @@ object N3dsCompanionData {
                     maxPp = m.maxPp,
                 )
             },
+        )
+    }
+
+    /** [team] with its member at [active] given [foe]'s HP as the battle has it now (FNT at 0); as it is otherwise. */
+    fun withActiveHp(team: List<MonView>, active: Int, foe: Gen6Reader.BattleMon?): List<MonView> {
+        val m = team.getOrNull(active) ?: return team
+        if (foe == null || foe.species != m.species || foe.maxHp != m.maxHp) return team
+        val status = if (foe.hp == 0) "FNT" else m.status.takeIf { it != "FNT" }.orEmpty()
+        return team.toMutableList().also { it[active] = m.copy(hp = foe.hp, status = status) }
+    }
+
+    /**
+     * The player's [party] with what the battle has of its Pokémon ([own], by their place in it): HP, level, PP and FNT. The
+     * game writes the party only when the battle ends, so the PARTY tab and the battle's lists kept the HP it began with.
+     * A Pokémon the battle set to a lower level (a facility's 50) or that doesn't match stays as it is, as on Black / White.
+     */
+    fun withBattle(party: List<MonView>, own: Map<Int, Gen6Reader.BattleMon>): List<MonView> = if (own.isEmpty()) party else party.mapIndexed { i, m ->
+        val b = own[i]?.takeIf { !m.isEgg && it.species == m.species && it.maxHp > 0 && it.level >= m.level } ?: return@mapIndexed m
+        m.copy(
+            level = b.level, hp = b.hp, maxHp = b.maxHp,
+            status = if (b.hp == 0) "FNT" else m.status.takeIf { it != "FNT" }.orEmpty(),
+            moves = m.moves.map { mv -> b.moves.firstOrNull { it.id == mv.id }?.let { mv.copy(pp = it.pp) } ?: mv },
         )
     }
 
@@ -237,6 +263,12 @@ object N3dsCompanionData {
             }
         },
         stats = { id -> moves.getOrNull(id)?.takeIf { id > 0 }?.let { com.pokedaisy.app.companion.data.MoveStats("", it.accuracy, it.pp, 0, it.priority) } },
+        info = { id ->
+            moves.getOrNull(id)?.takeIf { id > 0 }?.let { mv ->
+                val name = text?.moves?.getOrNull(id)?.takeIf { it.isNotEmpty() } ?: return@let null
+                com.pokedaisy.app.companion.data.MoveInfo(name, mv.type, mv.power)
+            }
+        },
     )
 
     /** GUIDE > NEXT BOSS: the trainers [ahead] ([Gen6Trainers.Game.ahead]) with their teams in the game's words. */
@@ -315,6 +347,9 @@ object N3dsCompanionData {
             abilities = listOfNotNull(ability(record.abilities[0]), ability(record.abilities[1]).takeIf { record.abilities[1] != record.abilities[0] }),
             hiddenAbility = ability(record.abilities[2]).takeIf { record.abilities[2] != record.abilities[0] },
             evolutions = steps,
+            eggGroups = record.eggGroups.filter { it > 0 }.distinct().mapNotNull { com.pokedaisy.app.companion.data.eggGroupName(it) },
+            genderRatio = if (record.eggGroups.isEmpty()) -1 else record.genderRatio,
+            catchRate = if (record.eggGroups.isEmpty()) -1 else record.catchRate,
             height = record.heightCm.takeIf { it > 0 }?.let { cm ->
                 if (metric) "${cm / 100}.${cm % 100 / 10} m" else com.pokedaisy.app.companion.data.formatDexHeight((cm + 5) / 10)
             },

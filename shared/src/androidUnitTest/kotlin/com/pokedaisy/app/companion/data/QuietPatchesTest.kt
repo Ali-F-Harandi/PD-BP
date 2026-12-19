@@ -39,13 +39,16 @@ class QuietPatchesTest {
         assertEquals("0020c046", w.value.joinToString("") { "%02x".format(it) })
     }
 
-    /** The same gcc shape in Dreamstone Mysteries and Platinum Emerald v0.52.1, each walked headless with a poisoned lead
+    /** The same gcc shape in Dreamstone Mysteries and Platinum Emerald v0.52.1 / v0.54.8, each walked headless with a poisoned lead
      * (docs/ROM_FEATURES.md's FIELD POISON line): one place each. */
     @Test
     fun dreamstoneAndPlatinumEmerald() {
         for ((name, at) in listOf(
             "Pokemon Dreamstone Mysteries.gba" to "08125E4C",
             "Pokemon Platinum Emerald (v0.52.1).gba" to "081058CC",
+            "Pokemon Platinum Emerald (v0.54.8).gba" to "0810704C",
+            // Not inlined there: the `bl` itself, `subs r0, #2` after it.
+            "Pokemon Modern Emerald (v3.6).gba" to "08106506",
         )) {
             val rom = File(RETAIL_ROM_DIR + name).takeIf { it.isFile } ?: continue
             val w = QuietPatches.find(rom.toOkioPath())!!.poison!!.writes.single()

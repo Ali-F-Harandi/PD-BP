@@ -506,9 +506,14 @@ object Cloud {
     /**
      * The game's save was just finished: closed, put to sleep, or a copy while it's played ([stillOpen]). Sends it if it
      * changed; never downloads here. [achievements]: the game's RetroAchievements as they stand, sent beside it when
-     * they changed (CLOUD SYNC > ACHIEVEMENTS).
+     * they changed (CLOUD SYNC > ACHIEVEMENTS). [guide]: its GUIDE for the website ([CloudGuides]), sent when it changed.
+     * [logs]: its NUZLOCKE run and SHINY HUNT log for the website ([CloudLogs]), the same. [look]: its TRAINER CARD, badges
+     * and map head for the website ([CloudLooks]), drawn here and sent when the picture changed. [map]: its region map
+     * and where the player is on it ([CloudMaps]), the same. [items]: its item icons ([CloudItems]), once.
      */
-    fun afterPlay(context: Context, rom: File, stillOpen: Boolean, snapshot: ByteArray? = null, achievements: RaSnapshot? = null) {
+    fun afterPlay(context: Context, rom: File, stillOpen: Boolean, snapshot: ByteArray? = null, achievements: RaSnapshot? = null,
+                  guide: CloudGuides.Built? = null, logs: CloudLogs.Logs? = null, look: CloudLooks.Seen? = null,
+                  map: CloudMaps.Built? = null, items: CloudItems.Built? = null) {
         if (!stillOpen && openRom == rom.absolutePath) openRom = null
         if (!allowedNow(context)) return
         if (!stillOpen) leaseBeat?.let(main::removeCallbacks)
@@ -522,10 +527,21 @@ object Cloud {
             val out = runCatching { e.afterPlay(g) }.getOrNull()
             copy?.delete()
             if (achievements != null && Prefs(context).cloudAchievements) sendAchievements(e.api, real.gameKey, achievements)
+            if (guide != null && out !is CloudSync.Outcome.Failed) runCatching { CloudGuides.send(e.api, real.gameKey, guide) }
+                .onFailure { Log.i(TAG, "guide not sent: ${it.message}") }
+            if (logs != null && out !is CloudSync.Outcome.Failed) runCatching { CloudLogs.send(e.api, real.gameKey, logs) }
+                .onFailure { Log.i(TAG, "logs not sent: ${it.message}") }
+            if (look != null && out !is CloudSync.Outcome.Failed) runCatching { CloudLooks.send(e.api, real.gameKey, look) }
+                .onFailure { Log.i(TAG, "card picture not sent: ${it.message}") }
+            if (map != null && out !is CloudSync.Outcome.Failed) runCatching { CloudMaps.send(e.api, real.gameKey, map) }
+                .onFailure { Log.i(TAG, "map not sent: ${it.message}") }
+            if (items != null && out !is CloudSync.Outcome.Failed) runCatching { CloudItems.send(e.api, real.gameKey, items) }
+                .onFailure { Log.i(TAG, "item icons not sent: ${it.message}") }
             if (!stillOpen) {
                 if (openGame == real.gameKey) openGame = null
                 if (openRom == rom.absolutePath) openRom = null
                 runCatching { e.api.dropLease(g.gameKey) }
+                CloudLive.ended(e.api, real.gameKey)
             }
             out?.let { tagLater(rom, tagFor(e, real, it)) }
         }
@@ -539,6 +555,10 @@ object Cloud {
             .onSuccess { sentAchievements[gameKey] = print; main.post { generation++ } }
             .onFailure { Log.i("pokedaisy/cloud", "achievements not sent: ${it.message}") }
     }
+
+    /** LIVE VIEW's send ([CloudLive], its own thread): false when there's no session or the server said too soon. */
+    internal fun sendLive(gameKey: String, fields: Map<String, Any?>, ended: Boolean): Boolean =
+        engine()?.api?.setLive(gameKey, fields, ended) ?: false
 
     /** Whether the cloud moved on past this device's copy of [rom] while it was asleep (CLOSE AND LOAD?). */
     fun movedSince(context: Context, rom: File, done: (CloudHead?) -> Unit) {

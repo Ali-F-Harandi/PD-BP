@@ -201,12 +201,14 @@ internal object IosDiagnostics {
         )
         game = rows
         Logs.i("game: " + rows.joinToString(" | ") { (k, v) -> "$k=$v" }, tag = TAG)
+        IosCrashReports.gameStarted(rows)
     }
 
     fun gameIdentified(kind: String, how: String?) {
         val value = if (how.isNullOrEmpty()) kind else "$kind ($how)"
         Logs.i("game identified: $value", tag = TAG)
         game = game.filterNot { it.first == "read as" } + ("read as" to value)
+        IosCrashReports.gameIdentified(value)
     }
 
     /** Keeps the latest watchdog lines for the report's Watchdog section. */

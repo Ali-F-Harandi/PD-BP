@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(pokedaisy C CXX)
 
+# Release / benchmark builds override Gradle's -O2 with -O3 for tighter emulation & wrapper codegen.
+add_compile_options("$<$<CONFIG:Release,RelWithDebInfo>:-O3>")
+
 # ---------------------------------------------------------------------------
 # mGBA and the plain C API over it (pk_api.h, the portable pk_*.c): pk_api.cmake,
 # shared with the other hosts (the iPad app, the host test).
@@ -44,8 +47,8 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
             -DANDROID_STL=${ANDROID_STL}
             -DCMAKE_BUILD_TYPE=Release
             -DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}
-            "-DCMAKE_C_FLAGS=-O2"
-            "-DCMAKE_CXX_FLAGS=-O2"
+            "-DCMAKE_C_FLAGS=-O3"
+            "-DCMAKE_CXX_FLAGS=-O3"
         BUILD_ALWAYS ON
         INSTALL_COMMAND ""
         BUILD_BYPRODUCTS "${PKB_LIB}")

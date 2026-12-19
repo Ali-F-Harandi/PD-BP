@@ -51,6 +51,14 @@ class RomArtTest {
         assertTrue("regionmap/hoenn.png" !in images)
     }
 
+    /** Light Platinum+ (retail Ruby rev 0 edited in place) drew its own region map, Zhery and Lauren on one screen: its
+     * tiles and tilemap repointed, its palette rewritten in place, so none of Ruby's region map fingerprints match. */
+    @Test fun lightPlatinumSuppliesItsRegionMap() {
+        val images = composed(System.getProperty("user.home") + "/Downloads/Game ROMs & Emulation/gba/Pokemon Light Platinum (Light Platinum+).gba")
+        assertEquals("aafc290d", pixels(images.getValue("regionmap/light_platinum.png")))
+        assertTrue("regionmap/hoenn.png" !in images)
+    }
+
     /** Imperium's region map: Emerald's with markers for its new places, on Emerald's palette. */
     @Test fun imperiumSuppliesItsRegionMap() {
         val images = composed(System.getProperty("user.home") + "/Downloads/Game ROMs & Emulation/gba/Pokemon Emerald Imperium (v1.3.1).gba")
@@ -78,6 +86,12 @@ class RomArtTest {
         val images = composed(System.getProperty("user.home") + "/Downloads/Game ROMs & Emulation/gba/Pokemon Wishes of Tomorrow (v1.2.6).gba")
         assertEquals("f4215285", pixels(images.getValue("regionmap/wishes.png")))
         assertTrue("regionmap/player_brendan.png" in images && "regionmap/player_may.png" in images)
+        // 1.3.2 / 1.3.0 kept the map's art byte for byte (moved), so the same picture.
+        for (v in listOf("1.3.2", "1.3.0")) {
+            val file = System.getProperty("user.home") + "/Downloads/Game ROMs & Emulation/gba/Pokemon Wishes of Tomorrow (v$v).gba"
+            if (!java.io.File(file).isFile) continue
+            assertEquals(v, "f4215285", pixels(composed(file).getValue("regionmap/wishes.png")))
+        }
     }
 
     /** Monomyth's ATHANTO MAP (MMY_REGION_*: its PokeNav's, a text screen of its own) and the one head its map code
@@ -92,7 +106,7 @@ class RomArtTest {
 
     /** Super Mariomon's world map (MM_REGION_*, the same bytes in every release) and MARIO's head for it. */
     @Test fun mariomonSuppliesItsRegionMap() {
-        for (v in listOf("v1.2.1", "v1.2.2", "v1.3", "v1.5.1 Anniversary", "v1.5.2 Anniversary")) {
+        for (v in listOf("v1.2.1", "v1.2.2", "v1.3", "v1.4.2", "v1.5.1 Anniversary", "v1.5.2 Anniversary")) {
             val path = System.getProperty("user.home") + "/Downloads/Game ROMs & Emulation/gba/Super Mariomon ($v).gba"
             if (!File(path).isFile) continue
             val images = RomArt.compose(RomArt.find(File(path).readBytes()))

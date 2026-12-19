@@ -1,6 +1,7 @@
 // pd_gpsp.h's `struct mCore`: mGBA's own struct (mGBA's headers), its members filled in over gpSP through pd_gpsp.h's
 // plain-C half - pd_armgba_core.c's shape. See pd_gpsp.h for what is and isn't there.
 #include "pd_gpsp.h"
+#include "../../shared/src/commonMain/cpp/pk_rom_touch.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -144,7 +145,10 @@ static inline uint32_t c_read8_at(uint32_t a) {
     case 0x3: return gpMem.iwram[off & (SIZE_WORKING_IRAM - 1)];
     case 0x8: case 0x9: {
         uint32_t r = a - 0x08000000;
-        if (r < gpMem.romSize) return gpMem.rom[r];
+        if (r < gpMem.romSize) {
+            pk_rom_touch(gpMem.rom + r, 1);
+            return gpMem.rom[r];
+        }
         break;
     }
     default: break;

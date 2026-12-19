@@ -75,8 +75,11 @@ object MgbaCore {
     external fun pkFinishSave(maxFrames: Int): Int
     /** The game is writing its save now (a DS game: always true). Emulator thread, between frames. */
     external fun pkSaveDirty(): Boolean
-    /** The save file opened read-only: the game's saves won't reach it (GBA / Game Boy; false for a DS game). */
+    /** Nothing the game saves reaches its file: it opened read-only, or none can be made there. Emulator thread. */
     external fun pkSaveReadOnly(): Boolean
+    /** The GBA game has crashed and runs on where no memory is: 0 = no, 1 = yes, 2 = yes, right after the start or a state
+     * load (the state's own crash). Emulator thread, between frames. */
+    external fun pkGameCrashed(): Int
 
     /** WIDE ([WideScreen]): draw the game whose ROM has this CRC32 ([WideScreen.gameFor]; 0 = off). Emu thread. */
     external fun pkWideConfigure(crc: Int)
@@ -280,17 +283,25 @@ object MgbaCore {
     /** DS LAYOUT floats the X menu (one screen): it comes back after a menu screen left by touch, as after B (the game
      * closes it then: HeartGold / SoulSilver's menuInputState). Emu thread. */
     external fun pkNdsKeepStartMenu(on: Boolean)
-    /** EXP SHARE on the DS (Gen 4, melonDS: pk_nds.cpp's expShareTick): [mode] 0 off / 1 SPLIT / 2 FULL EXP, [mask] the
+    /** EXP SHARE on the DS (pk_nds_field.cpp's pk_nds_exp_share_tick, every DS core): [mode] 0 off / 1 SPLIT / 2 FULL EXP, [mask] the
      * party slots that aren't eggs. Emu thread. */
     external fun pkNdsExpShare(mode: Int, mask: Int)
     /** LEVEL CAP on the DS (pk_nds_field.cpp's pk_nds_level_cap_tick): 1..99, 0 = none. Emu thread. */
     external fun pkNdsLevelCap(level: Int)
+    /** ALWAYS CATCH on the DS (pk_nds_field.cpp's pk_nds_always_catch_tick: Platinum, HeartGold / SoulSilver, Black / White / Black 2 / White 2). Emu thread. */
+    external fun pkNdsAlwaysCatch(on: Boolean)
+    /** LOW HP BEEP off on the DS (pk_nds_field.cpp's pk_nds_low_hp_quiet_tick: Platinum, HeartGold / SoulSilver, Black / White / Black 2 / White 2). Emu thread. */
+    external fun pkNdsLowHpQuiet(on: Boolean)
+    /** EASY FISHING on the DS (pk_nds_field.cpp's pk_nds_easy_fishing_tick: Platinum, HeartGold / SoulSilver, Black / White / Black 2 / White 2). Emu thread. */
+    external fun pkNdsEasyFishing(on: Boolean)
+    /** FIELD POISON off on the DS (pk_nds_field.cpp's pk_nds_field_poison_quiet_tick: Platinum, HeartGold / SoulSilver). Emu thread. */
+    external fun pkNdsFieldPoisonQuiet(on: Boolean)
 
     /** Code of ours into a DS game ([com.pokedaisy.app.companion.data.DsInstantText]): main RAM or the spare ITCM, the JIT
-     * told. False on DSperate. Emu thread. */
+     * told (every DS core). Emu thread. */
     external fun pkNdsCodeWrite(addr: Long, bytes: ByteArray): Boolean
 
-    /** NO HMS NEEDED on Platinum / HeartGold / SoulSilver (melonDS): the party move checks' hooks in or out. Emu thread. */
+    /** NO HMS NEEDED on Platinum / HeartGold / SoulSilver (every DS core): the party move checks' hooks in or out. Emu thread. */
     external fun pkNdsHmFree(on: Boolean)
     /** NO HMS NEEDED in Gen 5: the HMs the bag holds ([com.pokedaisy.app.companion.data.DsHmFree.ownedMask]). */
     external fun pkNdsHmOwned(mask: Int)
@@ -301,6 +312,11 @@ object MgbaCore {
 
     /** DS CPU BOOST: the emulated ARM9 at twice the DS's clock - a game's own slow frames (HeartGold walking) go. Emu thread. */
     external fun pkNdsCpuBoost(on: Boolean)
+
+    /** DS 60 FPS: the 30 fps 3D's in-between scenes (nds/pk_nds_smooth.cpp; melonDS only, EXPAND's margins too). Emu thread. */
+    external fun pkNdsSmooth(on: Boolean)
+    /** BATTLE ZOOM: a Gen 5 battle's 3D [percent] / 100 times further back (melonDS's GPU3D::PkZoom, eased). Emu thread. */
+    external fun pkNdsBattleZoom(percent: Int)
 
     /** DS CORE (companion.DsCore): the DS core the next [pkInit] of a DS cart starts, companion.DsCore.CORE_*. Emu thread. */
     external fun pkNdsSetCore(core: Int)
@@ -343,6 +359,8 @@ object MgbaCore {
     external fun pkNdsGpuSupported(): Int
     /** The GPU path waits on the GPU every frame: the game keeps capturing the 3D (melonDS only). Emu thread. */
     external fun pkNdsGpuWaits(): Boolean
+    /** What the GPU path's picture was made of, for the watchdog's line ("" off it). Emu thread, after a frame. */
+    external fun pkNdsDescribePicture(): String
     /** The game screen's SurfaceTexture's Surface (an android.view.Surface; null: none) for the GPU path's frames. Any
      * thread. */
     external fun pkNdsGlSetWindow(surface: Any?)
@@ -364,14 +382,23 @@ object MgbaCore {
      *  empty = off. Emu thread, once the DS core is up. */
     external fun pkNdsOtherVersion(quads: IntArray)
 
+    /** WILD PIN on a DS game (every core): Gen 5 [zone, first slot, species, min, max, the cart's slot words...] (each
+     *  species | min << 16 | max << 24); Gen 4 [map, -1, species, min, max, (offset | width << 16 | check << 24, orig,
+     *  value) triples...]; or an empty array to take it out. Emu thread. */
+    external fun pkNdsWildPin(pin: IntArray)
+
+    /** The DS pin's state: 0 none, 1 waiting for its zone, 2 in, 3 ended by its wild battle, 4 refused. Emu thread. */
+    external fun pkNdsWildPinState(): Int
+
     /** A game kit's DS cart (docs/plans/game-kits.md): its port row for the native side's field read and calls, before
      *  the game starts ([base] 0 clears it; com.pokedaisy.app.companion.data.NdsPortBase.native / nativeWords). False =
      *  refused. */
     external fun pkNdsKitPort(base: Int, code: String?, revision: Int, words: IntArray?): Boolean
 
-    /** A game kit's Boundless Black 2 build ([com.pokedaisy.app.companion.kits.GameKit.boundless]): its header's ARM9 size,
-     *  so the native side runs it on Black 2's table like the builds it knows. 0 clears it. Before the game starts. */
-    external fun pkNdsKitArm9(size: Int)
+    /** The running Boundless Black 2 build ([com.pokedaisy.app.companion.data.BoundlessBlack2.buildOf]: the app's, a kit's or
+     *  one read off the cart): its header's ARM9 size and offset, so the native side runs it on Black 2's table like the
+     *  builds it knows. 0 clears it. Before the game starts. */
+    external fun pkNdsKitArm9(size: Int, offset: Int)
 
     /** STEADY FF music for a DS game (nds/pk_nds_music.h): the song the game plays (its BGM id; 0 = none or fading to the
      * next, -1 = this cart's sound system isn't mapped), a copy of the game that plays on from now at 1x by itself, one

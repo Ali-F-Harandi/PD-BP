@@ -98,6 +98,47 @@ class GameRuntimeTest {
         }
     }
 
+    /** A 3DS game: no shared sampler runs, the session feeds the runtime ([GameRuntime.startExternal] /
+     * [GameRuntime.observeExternal]); its species past Gen 3's names come from the cart ([ownSpeciesNames]) and its
+     * caught marks from the snapshot ([SnapshotView.ownCaught]). */
+    @Test fun externalGameFeedsNuzlockeWithItsOwnSpeciesNames() = preservingTelemetryGame {
+        val prefs = Prefs(PrefsCompanionSettingsTest.Store())
+        val key = "0004000000055d00"
+        prefs.setNuzlockeFor(key, true)
+        val telemetry = TelemetryStore()
+        val names = mapOf(25 to "Pikachu", 700 to "Sylveon")
+        ownSpeciesNames = { names[it] }
+        try {
+            withPlayback(telemetry = telemetry, prefs = prefs) { runtime, _, _ ->
+                runtime.startExternal(key)
+                assertTrue(Nuzlocke.on)
+                val lead = MonView(species = 25, name = "Pikachu", level = 20, hp = 40, maxHp = 40,
+                    status = "", types = emptyList(), iconAsset = null, personality = 0x1234L)
+                val foe = MonView(species = 700, name = "Sylveon", level = 18, hp = 50, maxHp = 50,
+                    status = "", types = emptyList(), iconAsset = null)
+                val field = SnapshotView(connected = true, game = GameKind.POKEMON_X, party = listOf(lead),
+                    regionMapSectionId = 12, location = LocationView("Route 7", null, 0, 0, 0, 0), ownCaught = setOf(25))
+                val battle = field.copy(inBattle = true, isTrainerBattle = false, battleOpponent = listOf(foe))
+                val notices = mutableListOf<String>()
+                // The foe counts once the battle has had a few samples (its first ones can hold the last battle's foe).
+                for (s in listOf(field) + List(6) { battle }) {
+                    telemetry.publish(s)
+                    runtime.observeExternal(s, reads = true, odds = 4096, onShinyFound = {}, onHuntShiny = {}, onNuzlockeNotices = { notices += it })
+                }
+                assertTrue(runtime.nuzlockeSupported)
+                val met = Nuzlocke.run.encounterAt(12)
+                assertNotNull(met, "The first wild battle on Route 7 is its encounter")
+                assertEquals(700, met.species)
+                assertTrue(notices.any { "Sylveon" in it }, "Named by the cart: $notices")
+                assertEquals("Sylveon", speciesName(700))
+                assertTrue(speciesKnown(700))
+            }
+        } finally {
+            ownSpeciesNames = null
+        }
+        assertFalse(speciesKnown(9999))
+    }
+
     @Test fun blockedRomDoesNotStartANuzlockeRun() = preservingTelemetryGame {
         val prefs = Prefs(PrefsCompanionSettingsTest.Store())
         val blocked = BlockedGames.GHOST_GREY

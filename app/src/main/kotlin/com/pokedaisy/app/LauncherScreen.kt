@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -73,10 +74,11 @@ import com.pokedaisy.app.companion.ui.OptionColors
 import com.pokedaisy.app.companion.ui.OptionLine
 import com.pokedaisy.app.companion.ui.OptionListWindow
 import com.pokedaisy.app.companion.ui.OptionTitleWindow
-import com.pokedaisy.app.companion.ui.PixelPillShape
 import com.pokedaisy.app.companion.ui.PixelRoundedShape
 import com.pokedaisy.app.companion.ui.drawLayeredFrame
 import com.pokedaisy.app.companion.ui.drawPixelRoundRect
+import com.pokedaisy.app.companion.ui.drawSoftPixelRect
+import com.pokedaisy.app.companion.ui.gbaPixelPx
 import com.pokedaisy.app.companion.ui.inPx
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -841,7 +843,14 @@ private fun FaceButton(letter: String, m: GbaTextMetrics, size: Dp) {
         else -> OptionColors.muted
     }
     Box(
-        Modifier.size(size).clip(PixelPillShape).background(fill),
+        // A dark edge and a light rim along the top, as the companion's other round buttons and the desktop's legend.
+        Modifier.size(size).drawBehind {
+            val px = gbaPixelPx()
+            val d = this.size.height
+            drawSoftPixelRect(lerp(fill, Color.Black, 0.4f), radius = d / 2, step = px)
+            drawSoftPixelRect(lerp(fill, Color.White, 0.35f), Offset(px, px), Size(d - 2 * px, d - 2 * px), d / 2 - px, px)
+            drawSoftPixelRect(fill, Offset(px, 2 * px), Size(d - 2 * px, d - 3 * px), d / 2 - 1.5f * px, px)
+        },
         contentAlignment = Alignment.Center,
     ) {
         GbaText(letter, Color.White, Color(0x80000000), m)

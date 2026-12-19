@@ -16,7 +16,7 @@ Along the bottom of the companion is a row of tabs, with `MORE` (a grid of nine 
 
 | Tab | What it shows |
 | --- | --- |
-| `HOME` (the house) | Your party, the map, your money, the clock and the battery in one place, with shortcuts to other tabs. See [HOME](#home) below. |
+| `HOME` (the house) | Your party, the map, your money, the clock and the battery in one place, with shortcuts to the PC, the wild encounters switch, fast-forward and your other tabs. See [HOME](#home) below. |
 | `PARTY` | Your team, and a full summary for each Pokémon. See [Party and summaries](party.md). |
 | `DEX` | Your Pokédex with seen and caught marks. See [Pokédex](dex.md). |
 | `MAP` | The region map with you on it. See [Map](map.md). |
@@ -36,18 +36,21 @@ While the game is still on its title screen, its intro or the CONTINUE menu, `HO
 
 Along its top runs a status bar like the one over the game: your game's name, your money, the time the way your device shows it, and how much battery is left. While `STATUS BAR` already shows that bar over the companion, HOME leaves its own out. Under it come cards:
 
-- **Your party**: each Pokémon's icon, level and HP bar, with its status. Tap one for its summary.
+- **Your party**, one Pokémon to a row: its name, level, HP bar and HP numbers, its status when it has one, and the item it's holding. Tap one for its summary.
 - **The map** around you, with your place's name under it. Tap it to open `MAP`.
 - **Trainer**: your play time, badges and how many Pokémon your Pokédex has caught and seen. Tap it to open `CARD` (or `DEX` in a game without a card).
-- **Shortcuts** along the bottom: up to six tabs one tap away. Out of the box they're `BOXES`, `NUZLOCKE`, `CHEEVOS`, `STATES`, `CARD` and `GUIDE`, each only where your game has it (`NUZLOCKE` only while the tracker is on).
+- **Shortcuts** along the bottom, up to eight of them. A shortcut either does something in the game or opens a tab. Out of the box they're `PC`, `WILD` (wild encounters on or off), `FF` (fast-forward on or off), `BOXES`, `NUZLOCKE`, `CHEEVOS`, `STATES` and `GUIDE`, each only where your game has it (`NUZLOCKE` only while the tracker is on).
+- **`EDIT`**, the pencil at the end of the shortcuts: opens the page where you choose all of this. BACK or `DONE` there brings you back to HOME.
 
-HOME fits itself to your screen. On a small one (the RG DS, a phone held upright) the party becomes a column of icons and the shortcuts show icons alone; on a wide one the map gets a column of its own. Nothing scrolls: a card that doesn't fit your screen is left out there.
+The shortcuts that do something are the [quick menu](controls.md#the-quick-menu)'s own actions, and work the same way: `WILD`, `FF` and `TURBO A` say whether they're on, `FLY` and the keep-away spray ask where to or which one, and one your game can't do right now (the PC in a battle, say) is dimmed. Tap a dimmed one and it tells you why.
+
+HOME fits itself to your screen. The party is always six rows. On a small screen (the RG DS, a phone held upright) a row keeps the name, the HP and the status and leaves out the rest, and the shortcuts show icons alone, with a green or grey dot for on and off. Where not every shortcut fits, the first ones show. Nothing scrolls: a card that doesn't fit your screen is left out there.
 
 When you open a tab from HOME, BACK takes you back to HOME.
 
-![The HOME tab: the status bar along the top, the party on the left, the map and the trainer card on the right, shortcuts along the bottom](shots/companion-home.png "HOME")
+![The HOME tab: the status bar along the top, the party in six rows on the left, the map and the trainer card on the right, shortcuts and EDIT along the bottom](shots/companion-home.png "HOME")
 
-To choose what HOME shows, open SETTINGS and tap `HOME TAB` in the COMPANION group. Under CARDS, tap a card to show or hide it, or to move it up or down: the cards are placed in that order. Under SHORTCUTS, tap a place to pick the tab it opens, or `EMPTY`. `RESET TO DEFAULTS` puts everything back. Like the tab bar, your choice is shared by every game.
+To choose what HOME shows, tap `EDIT` on it, or open SETTINGS and tap `HOME TAB` in the COMPANION group. Under CARDS, tap a card to show or hide it, or to move it up or down: the cards are placed in that order. Under SHORTCUTS, tap one of the eight places to pick what it does: any of the quick menu's actions your game has, a tab, or `EMPTY`. `RESET TO DEFAULTS` puts everything back. Like the tab bar, your choice is shared by every game.
 
 ![The HOME TAB page in the companion's SETTINGS](shots/companion-settings-home.png "SETTINGS > HOME TAB")
 
@@ -84,7 +87,7 @@ The device's BACK button works for the companion, from either screen:
 - **Tap BACK** to go back one step in the companion: close a summary, a pick-list, a pop-up window or a sub-page of SETTINGS, or return from a tab you opened from `MORE`.
 - **Hold BACK** to leave the game.
 
-On a controller, the HOME or guide button does the same as a BACK tap unless you've bound it to something else.
+On a controller, the HOME or guide button does the same as a BACK tap unless you've bound it to something else. Put it in a hotkey with another button and that hotkey never opens the companion, whichever button you let go of first.
 
 ## Button sounds
 
@@ -98,18 +101,18 @@ The gear opens the companion's SETTINGS, laid out like FireRed's OPTION screen. 
 
 The first two rows change how this list looks, on both screens: `DESCRIPTIONS` hides the grey line under each setting, and `GROUP TABS` hides the group buttons beside the list, for a wider one. Both are `SHOWN` until you hide them.
 
-The options come in groups, the ones you change while playing first. With `GROUP TABS` on, some groups share a tab: `GAMEPLAY`'s covers `GAME SCREEN` too, `SCREENS`' covers `ON THE GAME` and `DS`, `COMPANION`'s covers `ACHIEVEMENTS`.
+The options come in groups, the ones you change while playing first. With `GROUP TABS` on, some groups share a tab: `GAMEPLAY`'s covers `GAME SCREEN` too, `SCREENS`' covers `ON THE GAME` and `DS`, `COMPANION`'s covers `ACHIEVEMENTS`. `L2` and `R2` step through these tabs. On a two-screen device, touch the companion first: the triggers are then for its `SETTINGS` until you press another button, move the stick or touch the game, and go back to `SPEED CYCLE` and `FF HOLD` after that.
 
 - **MAKEOVER**: `PLAYER LOOK`, `RIVAL LOOK`, `TEXT LOOK`, `FOLLOWER`, `FLY ON`, `RIDE ON` and `DAY AND NIGHT`, fresh looks for your game. It sits at the top, and only shows in a game it works in. See [MAKEOVER](#makeover) below.
 - **FF / SPEED**: `FF`, `FF SPEED`, `GAME SPEED`, `REWIND` and `SPEED OPTIONS` (a page with `SCENE SPEEDS`, `FF MODE` and `FF MUSIC`). See [Fast-forward](fast-forward.md).
 - **SOUND**: `GAME VOLUME`, `MUTE GAME` and `AUDIO EFFECTS`. See [Fast-forward](fast-forward.md#game-volume-and-mute-sound).
-- **GAMEPLAY**: `QUALITY OF LIFE`, `FLY STYLE`, `FLIGHT AREA`, `NUZLOCKE` and `CHEATS`. `QUALITY OF LIFE` opens a page of the helpers that save you time, its row saying how many you've changed from the game's own way: `WILD ENCOUNTERS`, `INSTANT TEXT`, `AUTO-RUN`, `RUN INDOORS`, `AUTO REFILL`, `REUSABLE TMS`, `NO HMS NEEDED`, `EXP SHARE`, `LEVEL CAP`, `LEVEL UP ALL`, `TRADE EVOS`, `QUICK HATCH`, `WILD PIN`, `SHINY ODDS`, `SHINY ALERT`, `BOSS RETRY`, `UNDO TURN`, `LOW HP BEEP`, `FIELD POISON`, `GAME CLOCK` and `SEASON`. See [Controls](controls.md), [Party](party.md#trade-evolutions), [Bag](bag.md), [Guide](guide.md#pin-your-next-wild-encounter), [Nuzlocke](nuzlocke.md) and [Cheats](cheats.md).
-- **GAME SCREEN**: `ASPECT`, `ZOOM`, the `AUTO ZOOM` rows (`AUTO ZOOM IN` in a DS game), `EXPAND MENUS`, `LOOK AROUND`, `DISPLAY OPTIONS` (a page with `STATUS BAR`, `SHADERS`, `OVERLAY` and `LIGHT COMPANION`) and `FPS / CPU`. See [Screen and display](screen.md).
+- **GAMEPLAY**: `QUALITY OF LIFE`, `FLY STYLE`, `FLIGHT AREA`, `NUZLOCKE` and `CHEATS`. `QUALITY OF LIFE` opens a page of the helpers that save you time, its row saying how many you've changed from the game's own way: `WILD ENCOUNTERS`, `INSTANT TEXT`, `AUTO-RUN`, `RUN INDOORS`, `AUTO REFILL`, `REUSABLE TMS`, `NO HMS NEEDED`, `EXP SHARE`, `LEVEL CAP`, `LEVEL UP ALL`, `TRADE EVOS`, `QUICK HATCH`, `WILD PIN`, `SHINY ODDS`, `SHINY ALERT`, `UNCAUGHT ALERT`, `ALWAYS CATCH`, `EASY FISHING`, `BOSS RETRY`, `UNDO TURN`, `LOW HP BEEP`, `FIELD POISON`, `GAME CLOCK` and `SEASON`. See [Controls](controls.md), [Party](party.md#trade-evolutions), [Bag](bag.md), [Guide](guide.md#pin-your-next-wild-encounter), [Nuzlocke](nuzlocke.md) and [Cheats](cheats.md).
+- **GAME SCREEN**: `ASPECT`, `ZOOM`, the `AUTO ZOOM` rows (`AUTO ZOOM IN` in a DS game), `EXPAND MENUS`, `LOOK AROUND`, `DISPLAY OPTIONS` (a page with `STATUS BAR`, `SHADERS`, `OVERLAY`, `CAMERA NOTCH` and `LIGHT COMPANION`), `FPS / CPU` and `SPEED ON SCREEN`. See [Screen and display](screen.md).
 - **ON THE GAME**: `HUD` and, depending on your device, `BATTLE BUTTONS` or `HIDE BATTLE MENU`. See [HUD](hud.md) and [Battle](battle.md).
-- **SCREENS**: depending on your device, `COMPANION VIEW`, `COMPANION BUTTON`, `SWAP SCREENS`, `SINGLE SCREEN`, `FOLD LAYOUT` and `TABLETOP CONTROLS`. See [Devices](devices.md).
-- **DS**: while a DS game runs, `DS LAYOUT` or `DS TOUCH SCREEN`, `DS RESOLUTION`, `DS CPU BOOST` and `DS CORE`. While a 3DS game runs, `3DS RESOLUTION`. See [Devices](devices.md) and [Screen and display](screen.md).
+- **SCREENS**: depending on your device, `COMPANION VIEW`, `COMPANION BUTTON`, `SWAP SCREENS`, `SINGLE SCREEN`, `ROTATION`, `FOLD LAYOUT` and `TABLETOP CONTROLS`. See [Devices](devices.md).
+- **DS**: while a DS game runs, `DS LAYOUT` or `DS TOUCH SCREEN`, `DS RESOLUTION`, `DS CPU BOOST`, `DS 60 FPS`, `BATTLE ZOOM` and `DS CORE`. While a 3DS game runs, `3DS RESOLUTION`, `3DS CORE` and `BATTLE ZOOM`. See [Devices](devices.md) and [Screen and display](screen.md).
 - **LOOK**: `VIEW`, `THEME`, `IN GAME`, `DARK MODE`, `FONT TYPE`, `FONT SIZE` and, once you've added a picture under the top screen's `MY LOOK`, `COMPANION BACKGROUND`. See [Screen and display](screen.md).
-- **COMPANION**: `BATTLE` (a page with `BATTLE INFO`, `BATTLE HINTS`, `BATTLE VIEW`, `BATTLE STYLE`, `ONE-TAP MOVES`, `BATTLE COACH`, `LAST BALL`, `FOE IVS` and `BATTLE FOCUS`; see [Battle](battle.md)), `SPOILERS` (see [Playing without spoilers](spoilers.md)), `TAB BAR`, `CLICK SOUND`, `POKéMON PICTURES` (Crystal), `ITEM POPUPS` and `TWEAKS`.
+- **COMPANION**: `BATTLE` (a page with `BATTLE INFO`, `BATTLE HINTS`, `BATTLE VIEW`, `BATTLE STYLE`, `ONE-TAP MOVES`, `BATTLE COACH`, `HINTS ON GAME`, `LAST BALL`, `FOE IVS` and `BATTLE FOCUS`; see [Battle](battle.md)), `SPOILERS` (see [Playing without spoilers](spoilers.md)), `GUIDE HINTS` (see [Guide](guide.md#hints-first-answers-second)), `TAB BAR`, `CLICK SOUND`, `POKéMON PICTURES` (Crystal), `ITEM POPUPS` and `TWEAKS`.
 - **ACHIEVEMENTS**: `CHALLENGE ICONS`, `ACHIEVEMENT POPUPS` and `PROGRESS POPUPS`. See [Achievements](achievements.md).
 - **CONTROLS**: `GAME BUTTONS`, `HOTKEYS`, `QUICK MENU` and `TOUCH CONTROLS`. See [Controls](controls.md).
 - **APP**: `TIPS`, `LANGUAGE` and `HELP` (this manual).
@@ -125,9 +128,11 @@ At the top of the companion's SETTINGS, in the `GAME` group, `SETTINGS FOR` says
 - `ALL GAMES` (the default): what you change is for every game, as always.
 - `THIS GAME`: the list shows only the settings a game can have its own value of, and what you change is for this game alone. The other games keep theirs.
 
-The settings a game can have its own value of: the fast-forward and speed ones (`FF SPEED`, `REWIND`, `SCENE SPEEDS`, `FF MODE`, `FF MUSIC`), the screen ones (`ASPECT`, `AUTO ZOOM IN`, `LOOK AROUND`, `OVERLAY` and the `SHADERS`), everything in `QUALITY OF LIFE`, `FLY STYLE`, `FLIGHT AREA` and the `MAKEOVER` looks, the DS ones (`DS CORE`, `DS RESOLUTION`, `DS CPU BOOST`, `DS LAYOUT`) and the battle ones (`BATTLE STYLE`, `ONE-TAP MOVES`, `BATTLE COACH`, `HIDE BATTLE MENU`, `BATTLE BUTTONS`). Everything else, game volume included, is always for every game. `GAME SPEED`, `ZOOM`, `PLAYER LOOK`, `TEXT LOOK`, `NUZLOCKE` and cheats were already kept for each game, and still are, so `THIS GAME` lists them too.
+The settings a game can have its own value of: the fast-forward and speed ones (`FF SPEED`, `REWIND`, `SCENE SPEEDS`, `FF MODE`, `FF MUSIC`), the screen ones (`ASPECT`, `AUTO ZOOM IN`, `LOOK AROUND`, `OVERLAY` and the `SHADERS`), everything in `QUALITY OF LIFE`, `FLY STYLE`, `FLIGHT AREA` and the `MAKEOVER` looks, the DS ones (`DS CORE`, `DS RESOLUTION`, `DS CPU BOOST`, `DS 60 FPS`, `BATTLE ZOOM`, `DS LAYOUT`) and the battle ones (`BATTLE STYLE`, `ONE-TAP MOVES`, `BATTLE COACH`, `HINTS ON GAME`, `HIDE BATTLE MENU`, `BATTLE BUTTONS`). Everything else, game volume included, is always for every game. `GAME SPEED`, `ZOOM`, `PLAYER LOOK`, `TEXT LOOK`, `NUZLOCKE` and cheats were already kept for each game, and still are, so `THIS GAME` lists them too.
 
 A setting this game has its own value of says `Set for this game only` under its name, whichever way `SETTINGS FOR` is set, and changing it changes this game's value. `RESET THIS GAME` (under `SETTINGS FOR`, once the game has any) puts every one of them back to the settings every game uses.
+
+On a computer and the Switch, `SETTINGS FOR` and `RESET THIS GAME` are in every game's `SETTINGS` too, the DS games' included, in the `GAME` group. A setting this game has its own value of has a small diamond before its name there instead of the line under it.
 
 A game's own settings are only made in that game: the top screen's Settings always shows and changes the ones every game uses. They go into your [settings file](install.md#move-your-settings-to-another-device) with the rest.
 
@@ -163,6 +168,8 @@ Your save stays exactly as it was. The change only lives in the game's memory wh
 
 You can also walk around as one of your own Pokémon. With a game whose Pokémon follow you (Heart and Soul, R.O.W.E., Recharged Yellow or Emerald Seaglass) played here or in your library, the tiles also show the Pokémon in your party, walking as they follow you in that game. With more than one of those games, each Pokémon comes from one of them only, and its tile says which. Pick one and it takes your place on the map (walking, running, on a bike and surfing), on the trainer card and with its back to you in battle. Only the first 386 can be picked, and a few of the very biggest aren't among them. You keep your current look while the costume is getting ready. If it can't be put on or the Pokémon leaves your party, your own hero returns.
 
+In the [Linux, Windows and Switch version](linux.md) it's in `MAKEOVER` for the same games on the Switch, Linux, the Steam Deck and Windows: a pick-list of the heroes you can wear, each with the game it comes from, taken from a copy of that game you've played there or one in your ROMs folder. The MAP and the HUD's map show the hero you wear. Your party's Pokémon are in the list too once a game whose Pokémon follow you has been played there or sits in your ROMs folder.
+
 ### RIVAL LOOK
 
 In Ruby, Sapphire and Emerald your rival is the game's other hero. With `RIVAL LOOK` on (it starts on), they dress up too, as the other hero of the game you picked: wear FireRed's boy and your rival turns up as its girl, on the map and in battle. Turn it `OFF` and your rival keeps their own look while you wear another. It shows `N/A` until you pick a `PLAYER LOOK`, and FireRed and LeafGreen don't have it (their rival isn't one of the heroes).
@@ -173,6 +180,8 @@ In Ruby, Sapphire and Emerald your rival is the game's other hero. With `RIVAL L
 
 Like the heroes, the box and the letters come from your own copy of the other game, so the row shows once you've played it here or it's in your library. Tap it to switch between your game's own look (`OFF`) and the other game's. Your save isn't touched.
 
+In the [Linux, Windows and Switch version](linux.md) it's in `MAKEOVER` for the Game Boy Advance games on the Switch, Linux, the Steam Deck and Windows, the other game's look taken from a copy of it you've played there or one in your ROMs folder.
+
 > [!NOTE]
 > The letters only change between games in the same language (an English FireRed's in an English Emerald, say), since each language has letters of its own. The boxes work in every language. Emerald Imperium keeps its own box but takes the letters.
 
@@ -182,6 +191,8 @@ With `FOLLOWER` on, the first Pokémon in your party walks a step behind you on 
 
 Its sprite comes from a game whose Pokémon follow you (Heart and Soul, R.O.W.E., Recharged Yellow or Emerald Seaglass), like the Pokémon you can wear with `PLAYER LOOK`, so the row shows `N/A` until one of those has been played here or is in your library. It's off to start with, and games whose Pokémon already follow you don't have it.
 
+In the [Linux, Windows and Switch version](linux.md) it's in `MAKEOVER` for Red, Blue, Gold, Silver and Crystal everywhere, and for the Game Boy Advance games on the Switch, Linux, the Steam Deck and Windows, their sprite from one of those games played there or sitting in your ROMs folder.
+
 In Red, Blue, Green (Translated), Gold, Silver and Crystal it needs nothing else: your first Pokémon follows you as its little party picture, taken from your own cartridge. It hides its feet in tall grass, steps behind other people when they stand in front of it, and goes away during battles and while you surf.
 
 
@@ -190,6 +201,8 @@ In Red, Blue, Green (Translated), Gold, Silver and Crystal it needs nothing else
 `RIDE ON` swaps your bike for a `MOTORCYCLE` or a `SCOOTER`. Get on your bike as usual and you ride the one you picked instead, seen from the side, from the front and from behind like the game's own bike, and you stop pedalling. A little smoke puffs out of the exhaust behind you, more of it while you ride. `BIKE` is the game's own.
 
 It works in FireRed, LeafGreen, Ruby, Sapphire and Emerald (both of Emerald's bikes), and in the hacks where `PLAYER LOOK` works. It keeps its own colours whoever rides it, and it goes along with `PLAYER LOOK`: another game's hero rides it too. Your game and your save don't change, and your pick is the same in every game.
+
+In the [Linux, Windows and Switch version](linux.md) it's in `MAKEOVER` for the same games on the Switch, ridden by the hero you wear with `PLAYER LOOK`. The Game Boy Advance core the computer versions play with can't draw the vehicle yet, so the row isn't there.
 
 ### FLY ON
 
@@ -202,13 +215,17 @@ With `DAY AND NIGHT` on, the map follows your device's clock: a soft pink at daw
 
 It works in every GBA game except those that already change with the time of day themselves (Unbound, Heart and Soul, Elite Redux). It's off to start with. Your game and your save don't change: only the picture does.
 
+In the [Linux, Windows and Switch version](linux.md) it's in `MAKEOVER` for the Game Boy Advance games everywhere.
+
 ### TIPS
 
 PokeDaisy does a lot, and some of it is easy to miss. Once you've played for about half an hour, a small card with the PokeDaisy flower now and then shows you a feature you haven't tried yet, like the zoom and look around with `EXPAND`, the `QUICK MENU`, `AUTO-RUN` or the PC from anywhere. With two screens it shows on the companion, so the game stays clear; on one screen it sits at the top of the game.
 
+The cards show in 3DS games too, for what works there: the zoom (in a 3DS game it pulls the game's camera back, and the card also shows that the right stick turns and tilts the camera), `EXPAND`, the `QUICK MENU` and the field HUD.
+
 Most cards come up when the feature would help right then: `AUTO-RUN` after you've held B to run for a while, `WILD ENCOUNTERS` after a few wild battles in a row, `REUSABLE TMS` right after a TM gets used up.
 
-One card doesn't wait the half hour: the first time you play a DS game on a one-screen device, a card a few seconds in shows what your triggers do there (`L2` brings in the touch screen, `R2` moves to the next `DS LAYOUT`). It goes for good once you answer it or press either trigger yourself.
+One card doesn't wait the half hour: the first time you play a DS or 3DS game on a one-screen device, a card a few seconds in shows what your triggers do there (`L2` brings in the touch screen, `R2` moves to the next `DS LAYOUT`). It goes for good once you answer it or press either trigger yourself.
 
 - **TRY IT** (its button says what it does, like `TURN ON` or `SHOW ME`) does the thing at once.
 - **`NO THANKS`** means that card never comes back.
@@ -223,6 +240,8 @@ The app's own text comes in English, Japanese, Korean, Simplified Chinese, Frenc
 No game came out in Portuguese, so on a phone or handheld set to Portuguese, `AUTO` shows Portuguese over an English game too. Chinese (`中文`) works the same way: on a device set to Chinese, `AUTO` shows Chinese over an English game, and a game in Chinese picks it by itself. A Korean DS game picks Korean by itself; on a device set to Korean, the library and settings are in Korean too. The GUIDE's written pages stay in English in Portuguese, Korean and Chinese, and so do those of the app's own words that aren't in Chinese yet.
 
 This only changes PokeDaisy's words (buttons, labels, hints). Pokémon, move and item names stay as your game has them, so a French game shows its French names whatever you pick, and an English game keeps its English ones.
+
+Chinese is the one exception: in Chinese the companion also shows Pokémon, move, item, ability, type and place names in Chinese, and the Pokédex's categories, the way the official Chinese games write them. That covers the Pokémon, moves and places of the first three generations of games; anything newer, or a ROM hack's own, keeps the game's name. Item descriptions and the Pokédex's text stay as your game has them. A Pokémon you never gave a nickname shows its Chinese name too.
 
 Some European DS games carry several languages and show the one the console is set to. PokeDaisy sets the DS to the language `LANGUAGE` shows (English for Portuguese and Korean), so such a game comes up in it when it starts. A game resumed from where you left it keeps the language it started in: use `RESTART GAME` once to switch.
 

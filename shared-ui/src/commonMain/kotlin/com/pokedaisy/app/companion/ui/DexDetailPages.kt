@@ -91,16 +91,20 @@ internal fun DexSectionChips(sections: List<DexSection>, selected: DexSection, s
                     // Shared out by the words' lengths: EVOLVE got INFO's room and was cut off on a narrow screen (the RG DS).
                     .weight(tr(s.label).length + 2f)
                     // The D-pad's focus (the companion's window), flush inside the chip's 3u corner, like the tab bar's.
-                    .gbaFocusRing(focused, PixelRoundedShape(u * 3))
+                    .gbaFocusRing(focused, if (modernButtons) androidx.compose.foundation.shape.RoundedCornerShape(BUTTON_CORNER) else PixelRoundedShape(u * 3))
                     .drawBehind {
+                        if (modernButtons) { modernButton(ModernButtons.accent.takeIf { on }); return@drawBehind }
                         val px = u.toPx()
                         drawLayeredBox(OptionColors.chipLayers.inPx(px), if (on) OptionColors.tabSelectedFill else OptionColors.tabIdleFill, radius = 3 * px, twoTone = true)
                     }
                     .soundClickable(interactionSource = noRipple, indication = null) { onPick(s) }
-                    .padding(vertical = u * 4, horizontal = u * 2),
+                    .padding(vertical = u * 4, horizontal = u * 2)
+                    .then(if (modernButtons) Modifier.padding(bottom = ModernButtons.lift) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                GbaText(
+                if (modernButtons) androidx.compose.runtime.CompositionLocalProvider(LocalButtonText provides true) {
+                    GbaText(tr(s.label), if (on) Color.White else ModernButtons.text, Color.Transparent, small)
+                } else GbaText(
                     tr(s.label),
                     if (on) OptionColors.value else OptionColors.label,
                     if (on) OptionColors.valueShadow else OptionColors.labelShadow,
@@ -119,14 +123,14 @@ private class FamilyRow(val link: EvoLink, val fromNo: Int, val toNo: Int)
  * The family, grouped by the Pokémon that evolves: its name, then a line per
  * evolution ("→ [icon] TO") over how (method + parameter). The open species
  * is in the value red; a tap on another opens its page ([onOpen], with its
- * dex number).
+ * dex number and species id: a regional form's family is its own).
  */
 @Composable
 internal fun DexEvolveSection(
     t: PokedexTables, species: Int, m: GbaTextMetrics, small: GbaTextMetrics,
     /** SPOILERS: whether a family member (dex number, species) has been seen; an unseen one is ??? while hiding. */
     known: (Int, Int) -> Boolean = { _, _ -> true },
-    onOpen: (Int) -> Unit,
+    onOpen: (Int, Int) -> Unit,
 ) {
     val rows by produceKeyedState(DexDetails.cachedFamily(t, species)?.let { rowsOf(t, it) }, t, species) {
         if (value == null && species > 0) value = withContext(Dispatchers.IO) {
@@ -165,7 +169,7 @@ private fun rowsOf(t: PokedexTables, links: List<EvoLink>) =
 
 @Composable
 private fun FamilyMon(
-    species: Int, national: Int, current: Int, m: GbaTextMetrics, onOpen: (Int) -> Unit, modifier: Modifier,
+    species: Int, national: Int, current: Int, m: GbaTextMetrics, onOpen: (Int, Int) -> Unit, modifier: Modifier,
     known: (Int, Int) -> Boolean = { _, _ -> true },
 ) {
     val here = species == current
@@ -183,7 +187,7 @@ private fun FamilyMon(
     Row(
         // The D-pad's cursor (the companion's window): the white row.
         modifier.background(if (focused) OptionColors.rowSelected else Color.Transparent)
-            .soundClickable(interactionSource = noRipple, indication = null, enabled = !here && national > 0) { onOpen(national) },
+            .soundClickable(interactionSource = noRipple, indication = null, enabled = !here && national > 0) { onOpen(national, species) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SpeciesPicture(species, spriteAsset("pokemon", species), size = m.lineHeight * 1.5f, fit = true)
@@ -270,7 +274,7 @@ private fun regionName(id: Int): String =
 /** A region map section's name, as the MAP tab has it ("MAP 3.43" for a map with no section table). */
 private fun placeName(mapsec: Int): String =
     if (mapsec < 0) tr("MAP {0}", "${(-1 - mapsec) shr 8}.${(-1 - mapsec) and 0xFF}")
-    else lookupLocation(mapsec).mapSecName.ifBlank { tr("AREA {0}", mapsec) }
+    else placeText(lookupLocation(mapsec).mapSecName).ifBlank { tr("AREA {0}", mapsec) }
 
 // ---- AREA --------------------------------------------------------------------
 
@@ -359,6 +363,8 @@ private fun methodLabel(m: WildMethod): String = when (m) {
     WildMethod.GOOD_ROD -> tr("GOOD ROD")
     WildMethod.SUPER_ROD -> tr("SUPER ROD")
     WildMethod.SAND -> tr("SAND")
+    WildMethod.HEADBUTT -> tr("HEADBUTT")
+    WildMethod.HEADBUTT_RARE -> tr("HEADBUTT (RARE TREES)")
 }
 
 // ---- MOVES -------------------------------------------------------------------

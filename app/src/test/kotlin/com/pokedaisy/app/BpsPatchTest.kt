@@ -142,6 +142,12 @@ class BpsPatchTest {
         assertEquals(RomPatcher.Platform.GB, RomPatcher.platformOf(gb))
         assertEquals(RomPatcher.Platform.GBC, RomPatcher.platformOf(gb.copyOf().also { it[0x143] = 0xC0.toByte() }))
         assertEquals(RomPatcher.Platform.GBA, RomPatcher.platformOf(ByteArray(0x200)))
+        // A DS cart from its first 0x200 bytes alone, all that's read of a file: a patched one was named .gba.
+        val nds = ByteArray(0x200).also { it[0x15C] = 0x56; it[0x15D] = 0xCF.toByte() }
+        assertEquals(RomPatcher.Platform.NDS, RomPatcher.platformOf(nds))
+        val file = File.createTempFile("game", ".nds").also { it.deleteOnExit(); it.writeBytes(nds + ByteArray(0x4000)) }
+        assertEquals(RomPatcher.Platform.NDS, RomPatcher.platformOf(file))
+        assertEquals("nds", RomPatcher.extensionFor(file, RomPatcher.platformOf(file)))
     }
 
     /** The player's FireRed QoL patch on retail FireRed rev 1 gives the QoL build beside them, byte for byte. */
@@ -160,4 +166,25 @@ class BpsPatchTest {
     }
 
     private fun Result<*>.reasonOf(): BpsPatch.Reason? = (exceptionOrNull() as? BpsPatch.Error)?.reason
+
+    /** The ROM picked instead of its patch: turned away by its first bytes, never read whole (128 MB of a DS cart). */
+    @Test
+    fun aFileThatIsntAPatchIsntReadWhole() {
+        var asked = 0L
+        val rom = object : okio.Source {
+            override fun read(sink: okio.Buffer, byteCount: Long): Long {
+                asked += byteCount
+                sink.write(ByteArray(byteCount.toInt()))
+                return byteCount
+            }
+            override fun timeout() = okio.Timeout.NONE
+            override fun close() {}
+        }
+        val why = runCatching { RomPatchFiles.readPatch(rom) }.exceptionOrNull()
+        assertEquals(BpsPatch.Reason.NOT_BPS, (why as BpsPatch.Error).reason)
+        assertTrue("$asked bytes read", asked <= 4)
+        assertEquals(BpsPatch.Reason.NOT_BPS, (runCatching { RomPatchFiles.readPatch(okio.Buffer()) }.exceptionOrNull() as BpsPatch.Error).reason)
+        val patch = "BPS1 and the rest".toByteArray()
+        assertArrayEquals(patch, RomPatchFiles.readPatch(okio.Buffer().write(patch)))
+    }
 }

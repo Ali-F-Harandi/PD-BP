@@ -33,6 +33,11 @@ void ds_battle_set_base_pp(std::vector<uint8_t> table);
 DsBattleView ds_read_battle(const PkNdsFieldGame*,uint32_t (*read32)(uint32_t),int scene);
 void ds_read_battle_companion(const PkNdsFieldGame*,uint32_t (*read32)(uint32_t),
                               const uint8_t* ram,size_t ramSize,const DsCompanion&,pd_snapshot&);
+// The battle's own HP and level (and, in Gen 4, status) into the save's party: the save is written when it ends.
+void ds_battle_party(DsCompanion&,const pd_snapshot& battle);
+// The running battle's BattleSystem (Gen 4) and proc (Gen 5), 0 outside one.
+uint32_t ds_gen4_battle(const PkNdsFieldGame*,uint32_t (*read32)(uint32_t));
+uint32_t ds_gen5_battle(const PkNdsFieldGame*,uint32_t (*read32)(uint32_t));
 // Fills the view's ball rows from the battle (see DsBattleView::balls); the foe's row only against a trainer.
 void ds_read_battle_balls(const PkNdsFieldGame*,uint32_t (*read32)(uint32_t),
                           const uint8_t* ram,size_t ramSize,const DsCompanion&,DsBattleView&);
@@ -46,6 +51,12 @@ struct DsBattleStrip {
   int moveCommitFrames=0;
   bool cancelingMove=false;
   DsBattleTap tap{};
+  // Whose move [moveFocus] is: the moves open on the one last picked while the same Pokemon stays out, as the game's own
+  // cursor does (the app's DsBattleMenuState.openMoves). A new battle starts on the first (battle_over).
+  bool moveKept=false;
+  int moveSpecies=0,movePartySlot=-1;
+  uint32_t movePersonality=0;
+  void battle_over(){moveKept=false;}
   void select(const DsBattleView&,int dx,int dy,bool accept,bool back);
   DsBattleTap tick();
 };

@@ -1,0 +1,194 @@
+# Gen 3 records (Platinum Emerald v0.52.1 / v0.54.8: pokeemerald-expansion 1.17.1, gcc, no source): PC anywhere and FLY
+# (FieldItems.kt's FieldItemFns), named by its configs' `fieldItems` (gamedata/gen3/hacks/platinum_emerald.toml).
+# The format and the commands: gamedata/README.md.
+#
+# Every function found in v0.52.1 through the game's own callers, then in v0.54.8 by the same code (one place each):
+# gScriptCmdTable (ScriptContext_SetupScript's pool) gives `special`'s gSpecials ([62] ShowPokemonStorageSystemPC) and
+# `fadescreen`'s FadeScreen; the field-lock trio over 0x030018F8 / 0x03001990 + 4; gFieldMoveInfo FLY's
+# SetUpFieldMove_Fly (CheckFollowerNPCFlag and the map type: read only) and its unlock, HasBadgeForFieldMove(5): Hoenn's
+# FlagGet(0x86C), another region's own flag from a table by the player's map (so `flagGet` is it and `badgeFlag` the
+# field move); the Fly map's CB_ExitFlyMap its SetFlyDestination (Emerald's way: the heal location, else the map warp;
+# sections 15 / 58 / 73 to heal locations 11 / 22 / 21, Littleroot 12 / 13 by gender) and ReturnToFieldFromFlyMapSelect.
+# MON_DATA as 1.17: MOVE1 20, IS_EGG 54.
+#
+# Its party menu offers Fly to a Pokemon that knows it, and with its HM option on (SaveBlock2 +0x17 bit 2, on by
+# default) to any Pokemon that isn't an egg once 0x0816E76C(5) says so (the option, the HM in the bag, the badge):
+# `fieldMove` 5, `wholeParty`. Its Fly map shows the player's region and those the save has opened (L / R:
+# Hoenn, Kanto and its island maps): GetRegionOfMapsec (Hoenn 3, Kanto 1 with the islands, its own sections past 0x100
+# 2 / 4) and 0x08181528(region) - `regionOf`, `regionOpen`. sMapHealLocations rows 0x00-0x95 (Hoenn, Kanto, the
+# islands); the sections past 0x100 fly to spots of their own (a list per region, by the cursor) and are left out.
+#
+# Checked headless on both builds with the save the fixtures use (a new game, flags and Fly given by the game's own
+# FlagSet / SetMonData / AddBagItem): the PC's menu and boxes, the field free after backing out; the game's party menu
+# (FLY by the move, then by the HM option alone) and Fly map (from Pallet Town: Kanto and the islands, Hoenn not opened;
+# from Littleroot: Hoenn, then Kanto by R); the gates as the game's (indoors, no badge: Kanto's own flag); FLY's steps
+# called by hand landed in Pallet Town from Route 1 and outside Oldale's Pokemon Center from Littleroot with the
+# controls free; saved in game at Oldale and rebooted from the .sav there.
+
+[record.FIELD_ITEMS_PLATINUM_EMERALD]
+schema = 'gen3_field_items'
+varGet = 0
+varSet = 0
+checkBagHasItem = 0
+removeBagItem = 0
+fieldControlsLocked = 0x081DD3F0
+repelVar = 0
+items = 0
+codeCrcs = [0x4BF59B3D]
+party = 'PARTY_ITEMS_PLATINUM_EMERALD'
+fly = 'FLY_PLATINUM_EMERALD'
+pc = 'PC_PLATINUM_EMERALD'
+bagActions = false
+repelItems = []
+
+[record.PARTY_ITEMS_PLATINUM_EMERALD]
+schema = 'gen3_party_items'
+getMonData = 0x0819E0C0
+setMonData = 0x0819BDDC
+itemNoEffect = 'none'
+itemEffect = 0
+addBagItem = 0
+party = 0x02039418
+partyCount = 0x02039D78
+scratch = 0x0203FFF0
+itemCount = 0
+unholdablePockets = []
+codeCrcs = [0xED3E3DAE, 0x03E020DF]
+
+[record.PC_PLATINUM_EMERALD]
+schema = 'gen3_pc'
+setupScript = 0x081DD4D0
+special = 62
+specials = 0x0825ACC0
+pcFn = 0x081B3B25
+codeCrcs = [0x734AAA4C, 0x9C9D2DA7]
+requireFreeScratch = true
+
+[record.FLY_PLATINUM_EMERALD]
+schema = 'gen3_fly'
+flagGet = 0x0810F63C
+badgeFlag = 5
+setUpFieldMoveFly = 0x08169ED4
+mapHeader = 0
+getMapsecType = 0x081CDA7C
+fadeScreen = 0x0811C8D4
+lockControls = 0x081DD3D0
+unlockControls = 0x081DD3E4
+setFlyWarpDestination = 0
+partyMenuSlotId = 0x020359A1
+destinations = 0x08BA6E34
+firstMapsec = 0
+count = 150
+codeCrcs = [0xCAD8C1C1, 0xD4B054B6, 0x6BB019CF, 0x3B964C82, 0x736693AA, 0x5F4C0893, 0x6F9C5514, 0xC3C8AAD9, 0x639B0938, 0xA26647E2, 0x617BFABB]
+flyTypes = [2, 4]
+extraMapsecs = []
+monMoveField = 20
+monEggField = 54
+healWarp = 'HEAL_WARP_PLATINUM_EMERALD'
+withoutMove = 'FLY_WITHOUT_MOVE_PLATINUM_EMERALD'
+regionOf = 0x081CD470
+regionOpen = 0x08181528
+
+[record.HEAL_WARP_PLATINUM_EMERALD]
+schema = 'gen3_heal_warp'
+toHealLocation = 0x0815F858
+toMapWarp = 0x0815F794
+returnToField = 0x0810BDCC
+saveBlock2Ptr = 0x0300529C
+special = [[15, 11], [58, 22], [73, 21]]
+genderMapsec = 0
+maleHeal = 12
+femaleHeal = 13
+
+[record.FLY_WITHOUT_MOVE_PLATINUM_EMERALD]
+schema = 'gen3_fly_without_move'
+flags = []
+hmItem = 683
+canLearn = 0x0816E76C
+canLearnCrc = 0x4F53F538
+fieldMove = 5
+wholeParty = true
+
+[record.FIELD_ITEMS_PLATINUM_EMERALD_V0_54_8]
+schema = 'gen3_field_items'
+varGet = 0
+varSet = 0
+checkBagHasItem = 0
+removeBagItem = 0
+fieldControlsLocked = 0x081E0E58
+repelVar = 0
+items = 0
+codeCrcs = [0xE867E80B]
+party = 'PARTY_ITEMS_PLATINUM_EMERALD_V0_54_8'
+fly = 'FLY_PLATINUM_EMERALD_V0_54_8'
+pc = 'PC_PLATINUM_EMERALD_V0_54_8'
+bagActions = false
+repelItems = []
+
+[record.PARTY_ITEMS_PLATINUM_EMERALD_V0_54_8]
+schema = 'gen3_party_items'
+getMonData = 0x081A19FC
+setMonData = 0x0819F718
+itemNoEffect = 'none'
+itemEffect = 0
+addBagItem = 0
+party = 0x020395C8
+partyCount = 0x02039F28
+scratch = 0x0203FFF0
+itemCount = 0
+unholdablePockets = []
+codeCrcs = [0xED3E3DAE, 0x03E020DF]
+
+[record.PC_PLATINUM_EMERALD_V0_54_8]
+schema = 'gen3_pc'
+setupScript = 0x081E0F38
+special = 62
+specials = 0x0825EB78
+pcFn = 0x081B752D
+codeCrcs = [0x734AAA4C, 0x445A68E0]
+requireFreeScratch = true
+
+[record.FLY_PLATINUM_EMERALD_V0_54_8]
+schema = 'gen3_fly'
+flagGet = 0x08111228
+badgeFlag = 5
+setUpFieldMoveFly = 0x0816BE9C
+mapHeader = 0
+getMapsecType = 0x081D1490
+fadeScreen = 0x0811E5B4
+lockControls = 0x081E0E38
+unlockControls = 0x081E0E4C
+setFlyWarpDestination = 0
+partyMenuSlotId = 0x02035935
+destinations = 0x08B9B908
+firstMapsec = 0
+count = 150
+codeCrcs = [0xCAD8C1C1, 0x5CD3F78F, 0x39FBC2B4, 0x3B964C82, 0xA597E309, 0x21E81F00, 0x22EA0BFF, 0x312C0B2B, 0x5CC8F2AA, 0xA26647E2, 0x617BFABB]
+flyTypes = [2, 4]
+extraMapsecs = []
+monMoveField = 20
+monEggField = 54
+healWarp = 'HEAL_WARP_PLATINUM_EMERALD_V0_54_8'
+withoutMove = 'FLY_WITHOUT_MOVE_PLATINUM_EMERALD_V0_54_8'
+regionOf = 0x081D0E84
+regionOpen = 0x081843F4
+
+[record.HEAL_WARP_PLATINUM_EMERALD_V0_54_8]
+schema = 'gen3_heal_warp'
+toHealLocation = 0x08161800
+toMapWarp = 0x08161790
+returnToField = 0x0810D820
+saveBlock2Ptr = 0x03005334
+special = [[15, 11], [58, 22], [73, 21]]
+genderMapsec = 0
+maleHeal = 12
+femaleHeal = 13
+
+[record.FLY_WITHOUT_MOVE_PLATINUM_EMERALD_V0_54_8]
+schema = 'gen3_fly_without_move'
+flags = []
+hmItem = 683
+canLearn = 0x08170748
+canLearnCrc = 0x4F53F538
+fieldMove = 5
+wholeParty = true

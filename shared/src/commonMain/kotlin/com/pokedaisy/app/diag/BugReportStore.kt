@@ -238,6 +238,13 @@ object BugReportSettings {
     /** Preferences written as the app runs, not settings the player picks. */
     val NOISY_PREFS = setOf("play_millis", "recent_roms", "recent", "resume", "rom_last_played")
 
+    /** Counts the app keeps as a game runs, under a key a game each: in a report's table of settings (as they are then), not
+     * a line of the log each time (a hunt and the tips' clock alone were one every 3 seconds, pushing the rest out). */
+    private val COUNTER_PREFIXES = listOf("hunts_", "shiny_hunt_", "spoiler_seen_", "played_", "tip_field_ms", "tip_records")
+
+    /** Whether a change of [key] is worth a line in the log: something the player picked. */
+    fun logsChange(key: String): Boolean = key !in NOISY_PREFS && COUNTER_PREFIXES.none { key.startsWith(it) }
+
     fun clip(v: Any?): String {
         val s = v?.toString() ?: "null"
         return if (s.length > 160) s.take(160) + "... (${s.length} chars)" else s

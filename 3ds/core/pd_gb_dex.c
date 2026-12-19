@@ -392,6 +392,8 @@ const struct pd_gb_dex* pd_gb2_dex(const struct pd_game* g) {
 int pd_gb2_dex_species(const struct pd_game* g, int dex) {
     const struct pd_gb_dex* d = pd_gb2_dex(g);
     if (!d || dex < 1) return 0;
+    const struct pd_gb_own_dex* own = g->cfg->gb->ownDex;
+    if (own && dex >= own->gapFrom && dex <= own->gapTo) return 0;
     if (d->dexOrder) return dex <= d->dexOrderCount ? d->dexOrder[dex - 1] : 0;
     return dex <= d->count ? dex : 0;
 }
@@ -414,6 +416,7 @@ int pd_gb2_dex_number(const struct pd_game* g, int species) {
 }
 
 static int internal_of(const struct pd_gb_config* c, int dex) {
+    if (c->ownDex && dex == c->ownDex->last) return c->ownDex->lastInternal;
     for (int i = 0, n = pd_gb_internal_count(c); i < n; i++)
         if (c->internalToDex[i] == dex) return i;
     return -1;
@@ -424,9 +427,14 @@ static uint32_t gen1_stats(const struct pd_gb_dex* d, int dex) {
     return d->baseData + (uint32_t) d->baseDataSize * (uint32_t) (dex - 1);
 }
 
+// A number with a page: Gen 1's 151, or a hack's own list (its gap has none).
+static bool gen1_listed(const struct pd_game* g, int dex) {
+    return dex >= 1 && dex <= (g->cfg->gb->ownDex ? g->cfg->gb->dexCount : 151) && pd_gb2_dex_species(g, dex) > 0;
+}
+
 static bool gen1_entry(const struct pd_game* g, int dex, struct pd_dex_entry* e) {
     const struct pd_gb_dex* d = pd_gb2_dex(g);
-    if (dex < 1 || dex > 151) return false;
+    if (!gen1_listed(g, dex)) return false;
     uint32_t o;
     if (d->dexEntryData) {
         // PureRGB: the record by Dex number, the category by its index among DexCategoryStrings.
@@ -692,9 +700,11 @@ static uint32_t gen1_channel(int v) {
 
 static bool gen1_sprite(const struct pd_game* g, int dex, uint32_t* out) {
     const struct pd_gb_dex* d = pd_gb2_dex(g);
-    if (dex < 1 || dex > 151) return false;
+    if (!gen1_listed(g, dex)) return false;
     uint32_t s = gen1_stats(d, dex);
     int ptr = u16(g, s + 11), bank;
+    const struct pd_gb_own_dex* own = g->cfg->gb->ownDex;
+    const int raw = own ? u8(g, s + (uint32_t) own->rawPicBank) : 0;
     if (d->picBankOffset >= 0) {
         bank = u8(g, s + (uint32_t) d->picBankOffset);
     } else {
@@ -708,7 +718,16 @@ static bool gen1_sprite(const struct pd_game* g, int dex, uint32_t* out) {
         }
     }
     static struct pic p;
-    if (!pic_decompress(&p, g, off(bank, ptr))) return false;
+    if (raw) {
+        // Brown's plain pictures: 49 2bpp tiles, down each column of the box in turn (Gen1Dex.rawPic).
+        const uint32_t from = off(raw, ptr);
+        if (from + 0x310 > g->romSize) return false;
+        p.w = p.h = 7;
+        for (int i = 0; i < 7 * 56; i++) {
+            p.buf[0][i] = (uint8_t) u8(g, from + 2u * (uint32_t) i);
+            p.buf[1][i] = (uint8_t) u8(g, from + 2u * (uint32_t) i + 1);
+        }
+    } else if (!pic_decompress(&p, g, off(bank, ptr))) return false;
     uint32_t pal = d->colors + 8u * (uint32_t) u8(g, d->palettes + (uint32_t) dex);
     uint32_t colors[4];
     for (int i = 0; i < 4; i++) {

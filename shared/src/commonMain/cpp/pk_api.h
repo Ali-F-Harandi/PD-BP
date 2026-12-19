@@ -206,6 +206,9 @@ bool pk_api_save_dirty(void);
 /** The save file could only be opened read-only (another app's file without All files access, a read-only folder): the
  *  game plays, but what it saves never reaches the file. */
 bool pk_api_save_read_only(void);
+/** The game has crashed (pk_call.h's pk_crash_state; a DS game: pk_nds_game_crashed): 0 = no, 1 = yes, 2 = yes, right after a state load or the
+ *  start. A resume point isn't made of it. Game thread, between frames. */
+int pk_api_game_crashed(void);
 
 /** mGBA extended state with battery save, RTC and metadata. Game thread, between frames; false on failure.
  * Saving truncates [path]: hosts should write a temporary file and atomically replace the destination.

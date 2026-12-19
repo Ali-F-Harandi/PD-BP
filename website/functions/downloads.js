@@ -21,7 +21,7 @@ export const filesOrigin = (now = Date.now(), fallback = FALLBACK) => (fallback.
 const TAG = /^v\d{1,3}(\.\d{1,3}){2,3}(-[a-z]{1,10}\.\d{1,3})?$/;
 const FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 /** What counts as a download: the app's builds and the source, never a picture (the 3DS QR code) or source.json. */
-const DOWNLOAD = /\.(apk|ipa|zip|3dsx|cia|nro|tar\.gz)$/i;
+const DOWNLOAD = /\.(apk|ipa|zip|3dsx|cia|nro|vpk|tar\.gz)$/i;
 /** The app's downloadable cores (NativePacks.kt: the 3DS core, the PC games' core): counted on their own, in a shard's
  *  `packs`, never in `total` (the site's download count is the app's, and a core is fetched by an app already counted). */
 const PACK = /\.so\.gz$/i;

@@ -44,6 +44,13 @@ class ModernCaseTest {
         assertEquals("Pidgey is", en("PIDGEY IS"))
     }
 
+    @Test fun tagsWithAMultiplierReadAlike() {
+        for (t in listOf("WATER 2x" to "Water 2x", "ROCK 2x" to "Rock 2x", "ICE ½x" to "Ice ½x", "BUG ¼x" to "Bug ¼x", "FIRE ½x" to "Fire ½x")) assertEquals(t.second, en(t.first))
+        assertEquals("Sp. Atk", en("SP. ATK"))
+        assertEquals("KO first", en("KO FIRST"))
+        assertEquals("PAR", en("PAR"))
+    }
+
     @Test fun someoneElsesWordsAreLeftAlone() {
         assertEquals("Pokemon Unbound", en("Pokemon Unbound"))
         assertEquals("The grey line under each setting", en("The grey line under each setting"))

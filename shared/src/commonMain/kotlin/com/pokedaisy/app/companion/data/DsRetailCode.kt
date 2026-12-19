@@ -91,16 +91,19 @@ object DsRetailCode {
     }
 
     /** ARM9 overlay [id]: where it loads and its bytes unpacked (the overlay table at the header's 0x50, its file in the FAT, 0x48). */
-    private fun overlay(f: FileHandle, header: ByteArray, id: Int): Pair<Long, ByteArray>? {
+    internal fun overlay(f: FileHandle, header: ByteArray, id: Int): Pair<Long, ByteArray>? = overlay({ off, len -> f.readFully(off, len) }, header, id)
+
+    /** [overlay] through [read] (cart offset, length): a cart in the core's memory as well as a file. */
+    internal fun overlay(read: (Long, Int) -> ByteArray?, header: ByteArray, id: Int): Pair<Long, ByteArray>? {
         val table = u32le(header, 0x50)
         if (id * 32L + 32 > u32le(header, 0x54)) return null
-        val entry = f.readFully(table + id * 32L, 32)
+        val entry = read(table + id * 32L, 32)?.takeIf { it.size == 32 } ?: return null
         val packed = (entry[0x1F].toInt() and 1) != 0
-        val fat = f.readFully(u32le(header, 0x48) + u32le(entry, 0x18) * 8, 8)
+        val fat = read(u32le(header, 0x48) + u32le(entry, 0x18) * 8, 8)?.takeIf { it.size == 8 } ?: return null
         val start = u32le(fat, 0)
         val end = u32le(fat, 4)
         if (end <= start || end - start > (4L shl 20)) return null
-        val raw = f.readFully(start, (end - start).toInt())
+        val raw = read(start, (end - start).toInt())?.takeIf { it.size == (end - start).toInt() } ?: return null
         return (if (packed) Gen5Lz.blz(raw) else raw)?.let { u32le(entry, 0x04) to it }
     }
 }

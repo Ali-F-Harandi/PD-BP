@@ -159,6 +159,45 @@ class DreamstoneDecodeTest {
     }
 
     @Test
+    fun `DEX - the forms that share a number, each with its own page`() {
+        val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Dreamstone Mysteries.gba") ?: return
+        PokedexSource.romChanged()
+        PokedexSource.reader = rom
+        val t = POKEDEX_DREAMSTONE
+        // RATICATE: its own and the Alolan one, which stands for its Totem form (larger, with one ability) too.
+        val raticate = PokedexSource.formsOf(t, 20)
+        assertEquals(listOf(20, 957), raticate.species)
+        assertEquals(957, raticate.shown(1476))
+        assertEquals(listOf(105, 973), PokedexSource.formsOf(t, 105).species)   // MAROWAK the same
+        // The Totem's own page still opens; GRENINJA's other ability alone keeps a form apart.
+        assertEquals(1476, PokedexSource.entry(t, 20, 1476)!!.species)
+        assertTrue(1112 in PokedexSource.formsOf(t, 658).species)
+        val own = PokedexSource.entry(t, 20)!!
+        val alolan = PokedexSource.entry(t, 20, 957)!!
+        assertEquals(20 to 20, own.national to own.species)
+        assertEquals(20 to 957, alolan.national to alolan.species)
+        assertEquals(listOf("Normal"), own.types)
+        assertEquals(listOf("Dark", "Normal"), alolan.types)
+        assertEquals(listOf(75, 71, 70, 40, 80, 77), alolan.baseStats)
+        // The default page is untouched by a form's, and a species of another number isn't a form.
+        assertEquals(own, PokedexSource.cachedEntry(t, 20))
+        assertEquals(alolan, PokedexSource.cachedEntry(t, 20, 957))
+        assertEquals(own, PokedexSource.entry(t, 20, 25))
+        // A number past the game's dex, or a species id past its table: no page of their own, as before.
+        assertEquals(null, PokedexSource.entry(t, t.nationalCount + 1, 957))
+        assertEquals(emptyList<Int>(), PokedexSource.formsOf(t, t.nationalCount + 1).species)
+        assertEquals(own, PokedexSource.entry(t, 20, t.speciesCount + 5))
+        // One form; and SCATTERBUG's twenty, all the same page.
+        assertEquals(listOf(152), PokedexSource.formsOf(t, 152).species)
+        val scatterbug = PokedexSource.formsOf(t, 664)
+        assertEquals(listOf(PokedexSource.speciesFor(t, 664)), scatterbug.species)
+        val other = (1 until t.speciesCount).last { PokedexSource.nationalOf(t, it) == 664 }
+        assertEquals(scatterbug.species.single(), scatterbug.shown(other))
+        // SPRIGATITO's raw palette starts with LZ77's own 0x10: still drawn.
+        assertNotNull(PokedexSource.frontSprite(t, 1289))
+    }
+
+    @Test
     fun `its own types, moves, items and map`() {
         assertEquals("Fairy", activeTypeNames[19])
         assertEquals(SpeciesTypes(11, 11), activeSpeciesTypeData[255])

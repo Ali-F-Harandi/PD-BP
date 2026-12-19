@@ -28,6 +28,8 @@ extern const int repel_kinds[REPEL_KINDS][2];
 bool field_items_supported(const struct pd_config *cfg, const uint8_t *rom, size_t len);
 /* ... and the PC's: ScriptContext_SetupScript, gSpecials' entry. */
 bool pc_supported(const struct pd_config *cfg, const uint8_t *rom, size_t len);
+/* HEAL THE PARTY (the app's PokemonCenter heal): where PC anywhere works and gSpecials' entry 0 is HealPlayerParty's code. */
+bool heal_supported(const struct pd_config *cfg, const uint8_t *rom, size_t len);
 /* BIKE: a layout the SELECT register is known in (SaveBlock1.registeredItem = money + 6: FireRed's / Emerald's). */
 bool bike_supported(const struct pd_config *cfg);
 
@@ -54,6 +56,10 @@ enum item_result pc_open(struct mCore *core, const struct pd_config *cfg, const 
                          bool battle);
 /* BIKE's first step: [item] into the SELECT register; [old] gets the player's own registered item (put back with
  * bike_restore once the game took SELECT). The host then presses SELECT for the game. */
+/* The nurse's heal, the app's own script: lockall; special HealPlayerParty; playfanfare MUS_HEAL; waitfanfare;
+ * releaseall; end - written to the Pokemon Center's script address (0x0203FFD8, before PC anywhere's) and run the same way. */
+enum item_result heal_party(struct mCore *core, const struct pd_config *cfg, const uint8_t *rom, size_t len, bool busy,
+                            bool battle);
 enum item_result bike_register(struct mCore *core, const struct pd_config *cfg, const uint8_t *rom, size_t len,
                                int item, bool busy, bool battle, uint16_t *old);
 void bike_restore(struct mCore *core, const struct pd_config *cfg, int item, uint16_t old);

@@ -137,7 +137,7 @@ object Gen3WebSheet {
     }
 
     /** A small JSON writer (commonMain has no JSON library): commas and escapes, nothing else. */
-    private class Json {
+    internal class Json {
         private val sb = StringBuilder()
         private val first = ArrayList<Boolean>()
         /** Right after a key: its value takes no comma. */

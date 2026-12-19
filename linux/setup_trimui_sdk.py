@@ -33,20 +33,27 @@ def writable(member, path):
         if member.mode is not None:
             member.mode |= 0o700
     return member
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as f:  # file_digest needs Python 3.11; ubuntu-22.04 has 3.10
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
 for name, repo, asset, sha, dest in archives:
     archive = root / name
+    if archive.exists() and sha256(archive) != sha:
+        # A damaged CI cache leaves half an archive (and half of what was unpacked from it): start that one over.
+        print(f'{name} in {root} is damaged: downloading it again', file=sys.stderr)
+        archive.unlink()
+        shutil.rmtree(root / dest, ignore_errors=True)
     if not archive.exists():
         temporary = archive.with_suffix('.download')
         subprocess.run(['curl', '-fLsS', '--retry', '3', '-H', 'Accept: application/octet-stream',
                         f'https://api.github.com/repos/{repo}/releases/assets/{asset}', '-o', str(temporary)], check=True)
+        if sha256(temporary) != sha:
+            temporary.unlink()
+            raise SystemExit(f'Archive checksum mismatch: {name}')
         temporary.rename(archive)
-    digest = hashlib.sha256()
-    with archive.open('rb') as f:  # file_digest needs Python 3.11; ubuntu-22.04 has 3.10
-        for chunk in iter(lambda: f.read(1 << 20), b''):
-            digest.update(chunk)
-    actual = digest.hexdigest()
-    if actual != sha:
-        raise SystemExit(f'Archive checksum mismatch: {name}')
     with tarfile.open(archive) as t:
         t.extractall(root / dest, filter=writable)
 toolchain = root / 'cross/x86_64-aarch64-nextui-linux-gnu'

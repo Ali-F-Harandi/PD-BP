@@ -16,9 +16,16 @@ object RomIdentity {
      * zipped or 7z game each answer opened the archive, a 7z building its decoder too. */
     fun isNds(rom: File): Boolean {
         val key = "${rom.absolutePath}:${rom.length()}:${rom.lastModified()}"
-        return ndsSeen[key] ?: reader(rom).isNds().also { ndsSeen[key] = it }
+        synchronized(ndsSeen) { ndsSeen[key]?.let { return it } }
+        val res = reader(rom).isNds()
+        synchronized(ndsSeen) { ndsSeen[key] = res }
+        return res
     }
-    private val ndsSeen = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    /** At most [NDS_SEEN_MAX] answers, the least recently asked going first. */
+    private val ndsSeen = object : LinkedHashMap<String, Boolean>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > NDS_SEEN_MAX
+    }
+    private const val NDS_SEEN_MAX = 1024
     fun ndsGameCode(rom: File) = reader(rom).ndsGameCode()
     fun ndsRevision(rom: File) = reader(rom).ndsRevision()
     fun looksLikeRom(rom: File) = reader(rom).looksLikeRom()

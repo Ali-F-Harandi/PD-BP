@@ -39,12 +39,17 @@ class HyperEmeraldKitTest {
     @Test
     fun theKitReadsWithItsBuilds() {
         val kit = GameKits.read(kitFile.readText(), official = true)
-        assertEquals(listOf("bugfix-2", "en-qol", "en-qol-2"), kit.matchable().map { it.buildName })
+        assertEquals(listOf("original", "bugfix-2", "en-qol", "en-qol-2"), kit.matchable().map { it.buildName })
         GameKitRegistry.enabled = true
         GameKitRegistry.kits = listOf(kit)
         try {
             val m = GameKitRegistry.forRom("f785bed9d9e82e8da13ea4a5ad747e3ea4ec7ba9", null, 33554432, "BPEE")
             assertEquals("bugfix-2", m?.buildName)
+            // The first 5.7 release: bugfix 2's tables and RAM.
+            val first = GameKitRegistry.forRom("f82238b71fe9ee27fd40dda727057b59d3b6578e", null, 33554432, "BPEE")
+            assertEquals("original", first?.buildName)
+            assertEquals(m?.names?.species, first?.names?.species)
+            assertEquals(m?.config?.monIconTable, first?.config?.monIconTable)
             assertEquals("en-qol", GameKitRegistry.forRom(null, "e86b3224", 33554432, "BPEE")?.buildName)
             val v2 = GameKitRegistry.forRom("fb949e029125f05960bbf14cd244165f56830d6a", null, 33554432, "BPEE")
             assertEquals("en-qol-2", v2?.buildName)
@@ -67,7 +72,7 @@ class HyperEmeraldKitTest {
         assumeTrue("Hyper Emerald ROM not found", rom != null)
         val ram = runCatching { FixtureMemoryReader.load("hyper_emerald") }.getOrNull()
         assumeTrue("hyper_emerald fixture not found", ram != null)
-        val kit = GameKits.read(kitFile.readText(), official = true).matchable().first()
+        val kit = GameKits.read(kitFile.readText(), official = true).matchable().first { it.buildName == "bugfix-2" }
         val reader = rom!!.withRam(ram!!)
         activeGame = GameKind.EMERALD
         PokedexSource.reader = reader
@@ -99,6 +104,21 @@ class HyperEmeraldKitTest {
         val kit = KitPackage.read(files, "1.7.0")
         assertTrue(kit.official)
         assertEquals(listOf("bugfix-2", "en-qol", "en-qol-2"), kit.matchable().map { it.buildName })
+    }
+
+    /** The first 5.7 release's names, read from its own ROM through its build (no save of its own: bugfix 2's RAM, word for word). */
+    @Test
+    fun theOriginalBuildsNamesReadFromItsRom() {
+        val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Hyper Emerald Lost Artifacts (v5.7).gba")
+        assumeTrue("Hyper Emerald v5.7 ROM not found", rom != null)
+        val kit = GameKits.read(kitFile.readText(), official = true).matchable().first { it.buildName == "original" }
+        activeGame = GameKind.EMERALD
+        emeraldHack = KitText.read(rom!!, kit.names!!)
+        assertEquals(listOf("Pikachu", "Riolu", "Keldeo"), listOf(25, 500, 700).map { speciesName(it) })
+        assertEquals(1, activeSpeciesTypeData.getValue(500).type1)                                // RIOLU FIGHTING
+        assertEquals(11 to 1, activeSpeciesTypeData.getValue(700).let { it.type1 to it.type2 })   // KELDEO WATER / FIGHTING
+        assertEquals("Pound" to 40, lookupMove(1).let { it.name to it.power })
+        assertEquals("Potion", itemName(13))
     }
 
     /** EN+QoL v2.0's tables, read from its ROM through its build (no save of its own: its RAM is bugfix 2's, word for word). */

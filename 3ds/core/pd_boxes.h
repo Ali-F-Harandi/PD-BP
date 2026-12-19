@@ -11,7 +11,7 @@
 
 #define PD_BOX_SLOTS 30
 #define PD_BOX_COLUMNS 6
-#define PD_MAX_BOXES 25
+#define PD_MAX_BOXES 32 // Sun / Moon's
 
 enum pd_box_format { PD_BOX_ENCRYPTED, PD_BOX_PLAIN, PD_BOX_CFRU };
 

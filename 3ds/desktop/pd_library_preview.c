@@ -16,6 +16,7 @@
 #include "../core/pd_game.h"
 #include "../core/pd_library.h"
 #include "../core/pd_library_internal.h"
+#include "../core/pd_library_saves_ds.h"
 #include "../core/pd_save.h"
 #include "../core/pd_settings.h"
 #include "../core/pd_snapshot.h"
@@ -23,6 +24,9 @@
 #include "../core/pd_ui.h"
 #include "pd_png.h"
 
+// The library is drawn at its own size (a console's top screen).
+#undef TOP_W
+#undef TOP_H
 #define TOP_W 400
 #define TOP_H 240
 
@@ -48,11 +52,16 @@ static const char* const REAL[][2] = {
 // PD_DS_ROM / PD_DS_SAVE / PD_DS_OUT: a DS cart and its save, read in place, and where the DS page's PNGs go (they hold the
 // cart's art and the save, so keep it outside the repo). dsMode: 0 as is, 1 no save, 2 a save that won't read, 3 no cart art.
 #define DS_FILE "Pokemon - HeartGold Version (USA).nds"
+#define DS_FILE2 "Pokemon - SoulSilver Version (USA).nds" // TRADE SAVES' second DS save: PD_DS_ROM2 / PD_DSED_SAVE2
 static int dsMode;
 
 static void rom_path(const char* file, char* out, size_t len) {
     if (!strcmp(file, DS_FILE) && getenv("PD_DS_ROM")) {
         snprintf(out, len, "%s", getenv("PD_DS_ROM"));
+        return;
+    }
+    if (!strcmp(file, DS_FILE2) && getenv("PD_DS_ROM2")) {
+        snprintf(out, len, "%s", getenv("PD_DS_ROM2"));
         return;
     }
     const char* real = file;
@@ -74,8 +83,17 @@ static long read_rom(void* ctx, const char* file, long offset, void* buf, long l
     return n;
 }
 
+static bool dsedMode; // the desktop's SAVE EDITOR on a DS save: read_save hands PD_DSED_SAVE over for the DS game
+
 static long read_save(void* ctx, const char* file, uint8_t* buf, long max) {
     (void) ctx;
+    if (dsedMode && (!strcmp(file, DS_FILE) || !strcmp(file, DS_FILE2))) {
+        FILE* f = fopen(getenv(!strcmp(file, DS_FILE) ? "PD_DSED_SAVE" : "PD_DSED_SAVE2"), "rb");
+        if (!f) return -1;
+        long n = (long) fread(buf, 1, (size_t) max, f);
+        fclose(f);
+        return n;
+    }
     char base[512], path[1024];
     snprintf(base, sizeof base, "%s", file);
     char* dot = strrchr(base, '.');
@@ -342,6 +360,212 @@ static void ds_shots(const struct pd_library_host* host) {
     lib_ds_close(&lib);
 }
 
+// SAVE EDITOR on a DS save, the desktop's way (dsSaves): PD_DS_ROM the cart, PD_DSED_SAVE its save, PD_DSED_OUT the
+// shots and the written save. The party, a box, a Pokémon moved into the party and one into the box, one released,
+// the money changed, SAVE.
+// TRADE SAVES between two DS saves (PD_DS_ROM2 / PD_DSED_SAVE2 the second): the leads traded, then saved.
+static void dsed_trade_shots(void) {
+    const char* out = getenv("PD_DSED_OUT");
+    if (!getenv("PD_DS_ROM") || !getenv("PD_DSED_SAVE") || !getenv("PD_DS_ROM2") || !getenv("PD_DSED_SAVE2") || !out) {
+        printf("DS trade: skipped (PD_DS_ROM2 / PD_DSED_SAVE2 not set)\n");
+        return;
+    }
+    outDir = out;
+    dsMode = 0;
+    dsedMode = true;
+    static const struct pd_library_host host = {
+        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "desktop", NULL, edit_text, NULL, true, NULL,
+    };
+    pd_settings_defaults(&lib_settings);
+    pd_library_init(&lib, &lib_settings, &host);
+    lib.batteryPct = 82;
+    lib.games[lib.count++].file = DS_FILE;
+    lib.games[lib.count++].file = DS_FILE2;
+    pd_library_refresh(&lib);
+    for (int i = 0; i < 8; i++) pd_library_tick(&lib);
+    tap_at(20, 3 + 2 * 45 + 20); // TRADE SAVES on the rail
+    shot("dsed-trade-pick");
+    keys(PD_LIB_A);
+    shot("dsed-trade-pick-second");
+    keys(PD_LIB_A);
+    lib_dsed_use(0);
+    for (int i = 0, n = lib_dsed_current_box(); i <= n; i++) keys(PD_LIB_L); // side A's party
+    keys(PD_LIB_A);                                                          // its lead
+    keys(PD_LIB_X);                                                          // the other side
+    lib_dsed_use(1);
+    for (int i = 0, n = lib_dsed_current_box(); i <= n; i++) keys(PD_LIB_L);
+    keys(PD_LIB_A);
+    shot("dsed-trade");
+    keys(PD_LIB_Y);
+    shot("dsed-trade-done");
+    keys(PD_LIB_SELECT);
+    keys(PD_LIB_A);
+    shot("dsed-trade-saved");
+    keys(PD_LIB_A);
+    // TRADE AND BACK: BOX 1's fifth Pokémon picked alone (a save where it evolves by trading: the first save's).
+    keys(PD_LIB_X); // the first side
+    keys(PD_LIB_R); // BOX 1
+    for (int i = 0; i < 4; i++) keys(PD_LIB_RIGHT);
+    keys(PD_LIB_A);
+    shot("dsed-trade-back-pick");
+    keys(PD_LIB_Y);
+    shot("dsed-trade-back-ask");
+    keys(PD_LIB_A);
+    shot("dsed-trade-back-done");
+    keys(PD_LIB_B); // leave without saving
+    keys(PD_LIB_A);
+    // MISSING on the first save, the second read for what fills it.
+    for (int i = 0; i < 8; i++) pd_library_tick(&lib);
+    tap_at(20, 3 + 45 + 20); // SAVE EDITOR
+    keys(PD_LIB_A);
+    keys(PD_LIB_SELECT);
+    keys(PD_LIB_SELECT); // TRAINER
+    for (int i = 0; i < 4; i++) keys(PD_LIB_DOWN); // MISSING
+    keys(PD_LIB_A);
+    shot("dsed-missing");
+    for (int i = 0; i < 61; i++) keys(PD_LIB_DOWN); // No.065: the first save's own KADABRA, there and back
+    shot("dsed-missing-row");
+}
+
+static void dsed_shots(void) {
+    const char* out = getenv("PD_DSED_OUT");
+    if (!getenv("PD_DS_ROM") || !getenv("PD_DSED_SAVE") || !out) {
+        printf("DS save editor: skipped (PD_DS_ROM / PD_DSED_SAVE / PD_DSED_OUT not set)\n");
+        return;
+    }
+    outDir = out;
+    dsMode = 0;
+    dsedMode = true;
+    static const struct pd_library_host host = {
+        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "desktop", NULL, edit_text, NULL, true, NULL,
+    };
+    pd_settings_defaults(&lib_settings);
+    pd_library_init(&lib, &lib_settings, &host);
+    lib.batteryPct = 82;
+    lib.games[lib.count++].file = DS_FILE;
+    pd_library_refresh(&lib);
+    for (int i = 0; i < 8; i++) pd_library_tick(&lib);
+    tap_at(20, 3 + 45 + 20); // SAVE EDITOR on the rail
+    shot("dsed-pick");
+    keys(PD_LIB_A);
+    shot("dsed-box");
+    for (int i = 0, n = lib_dsed_current_box(); i <= n; i++) keys(PD_LIB_L); // back to the party
+    shot("dsed-party");
+    keys(PD_LIB_Y); // the lead's page
+    shot("dsed-page");
+    keys(PD_LIB_RIGHT); // a level up
+    keys(PD_LIB_DOWN); // NATURE
+    keys(PD_LIB_A);
+    shot("dsed-page-nature");
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_A);
+    shot("dsed-page-natured");
+    keys(PD_LIB_DOWN); // GENDER
+    keys(PD_LIB_DOWN); // SHINY
+    keys(PD_LIB_A);
+    shot("dsed-page-shiny");
+    keys(PD_LIB_DOWN); // ABILITY
+    keys(PD_LIB_A);
+    shot("dsed-page-ability");
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_DOWN); // NICKNAME
+    keys(PD_LIB_A); // typed DAISY
+    shot("dsed-page-named");
+    keys(PD_LIB_DOWN); // ITEM
+    keys(PD_LIB_A);
+    shot("dsed-page-item");
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_A); // the first item in the bag
+    shot("dsed-page-given");
+    keys(PD_LIB_DOWN); // HP's IV
+    keys(PD_LIB_A);
+    shot("dsed-page-number");
+    keys(PD_LIB_UP);
+    keys(PD_LIB_A);
+    shot("dsed-page-done");
+    for (int i = 0; i < 12; i++) keys(PD_LIB_DOWN); // past the IVs and EVs to MOVE 1
+    keys(PD_LIB_A);
+    shot("dsed-page-move");
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_A);
+    shot("dsed-page-moved");
+    keys(PD_LIB_B);
+    keys(PD_LIB_A); // pick up the lead
+    keys(PD_LIB_R);
+    shot("dsed-moving");
+    keys(PD_LIB_A); // into BOX 1's first place
+    shot("dsed-deposited");
+    keys(PD_LIB_RIGHT);
+    keys(PD_LIB_A); // the next box Pokémon ...
+    keys(PD_LIB_L); // ... to the party's end
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_RIGHT);
+    keys(PD_LIB_A);
+    shot("dsed-withdrawn");
+    keys(PD_LIB_R);
+    tap_at(75, 75); // BOX 1's first Pokémon picked up ...
+    keys(PD_LIB_B); // ... and put back: the cursor stays on it
+    tap_at(92, 225); // RELEASE
+    shot("dsed-release");
+    keys(PD_LIB_B); // no
+    tap_at(190, 225); // BOX
+    shot("dsed-box-menu");
+    keys(PD_LIB_A); // RENAME THE BOX: "DAISY"
+    tap_at(190, 225);
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_A); // SORT BY LEVEL
+    shot("dsed-box-sorted");
+    keys(PD_LIB_SELECT);
+    shot("dsed-bag");
+    keys(PD_LIB_R); // MEDICINE
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_A);
+    shot("dsed-bag-number");
+    keys(PD_LIB_B);
+    keys(PD_LIB_Y); // ADD AN ITEM in MEDICINE
+    shot("dsed-bag-add");
+    keys(PD_LIB_A); // the first
+    keys(PD_LIB_UP);
+    keys(PD_LIB_A);
+    shot("dsed-bag-added");
+    keys(PD_LIB_R);
+    keys(PD_LIB_R); // TMs & HMs
+    keys(PD_LIB_Y);
+    shot("dsed-bag-add-tm");
+    keys(PD_LIB_B);
+    keys(PD_LIB_L);
+    keys(PD_LIB_L);
+    for (int i = 0; i < 6; i++) keys(PD_LIB_R); // KEY ITEMS
+    keys(PD_LIB_A);
+    shot("dsed-bag-key");
+    keys(PD_LIB_A);
+    keys(PD_LIB_SELECT);
+    shot("dsed-trainer");
+    keys(PD_LIB_A);
+    keys(PD_LIB_UP); // the first digit up: +100,000 where there's room
+    shot("dsed-money");
+    keys(PD_LIB_A);
+    keys(PD_LIB_DOWN); // REGISTER
+    keys(PD_LIB_A);
+    shot("dsed-register");
+    keys(PD_LIB_A); // yes
+    shot("dsed-registered");
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_DOWN); // ALL CAUGHT
+    keys(PD_LIB_A);
+    shot("dsed-all-caught");
+    keys(PD_LIB_A); // yes
+    shot("dsed-all-caught-done");
+    keys(PD_LIB_X);
+    shot("dsed-save");
+    keys(PD_LIB_A);
+    shot("dsed-saved");
+    dsedMode = false;
+}
+
 int main(int argc, char** argv) {
     if (getenv("PD_PREVIEW_LANG")) pd_tr_force(pd_lang_of_code(getenv("PD_PREVIEW_LANG"))); // DE, FR, IT, ES, BR, PT
     if (argc != 4 && argc != 6) {
@@ -355,7 +579,7 @@ int main(int argc, char** argv) {
     static struct pd_settings settings;
     pd_settings_defaults(&settings);
     static const struct pd_library_host host = {
-        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "1.6.0 (3DS)", NULL, edit_text, read_ds_save,
+        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "1.6.0 (3DS)", NULL, edit_text, read_ds_save, false, NULL,
     };
     pd_library_init(&lib, &settings, &host);
     lib.batteryPct = 82;   // the 3DS host reads the console's
@@ -547,5 +771,7 @@ int main(int argc, char** argv) {
     keys(PD_LIB_A);
     printf("%d saves written to %s\n", writes, outDir);
     ds_shots(&host);
+    dsed_shots();
+    dsed_trade_shots();
     return 0;
 }

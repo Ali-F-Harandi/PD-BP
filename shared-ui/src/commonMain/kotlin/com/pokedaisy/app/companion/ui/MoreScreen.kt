@@ -106,11 +106,10 @@ internal fun MoreScreen(
     }
 }
 
-/** One app on the MORE grid (and HOME's shortcuts): its coloured icon over its name ([label] false: the icon alone), in a
- * tab chip's frame. */
+/** One app on the MORE grid: its coloured icon over its name, in a tab chip's frame. */
 @Composable
 internal fun AppTile(
-    id: String, m: GbaTextMetrics, enabled: Boolean, modifier: Modifier = Modifier, label: Boolean = true, tag: String = "more",
+    id: String, m: GbaTextMetrics, enabled: Boolean, modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val u = m.u
@@ -124,6 +123,7 @@ internal fun AppTile(
             .gbaFocusRing(focused, PixelRoundedShape(u * 3))
             .drawBehind {
                 val px = u.toPx()
+                if (modernView) { drawLayeredBox(OptionColors.listLayers.inPx(px), if (focused) OptionColors.rowSelected else OptionColors.listFill, radius = 3 * px); return@drawBehind }
                 val fill = if (focused) OptionColors.tabSelectedFill else lerp(OptionColors.tabIdleFill, OptionColors.titleFill, TILE_LIGHTEN)
                 // The lower half half as far toward slate as a button's: a light tile, still two-tone.
                 val low = lerp(fill, twoToneLow(fill), TILE_LOW)
@@ -131,30 +131,25 @@ internal fun AppTile(
             }
             .soundClickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
             .semantics { contentDescription = name }
-            .testTag("$tag-$id")
+            .testTag("more-$id")
             .padding(u * 4),
     ) {
         // The icon takes what the square leaves under it for the name, in whole screen pixels per icon pixel (crisp),
         // three GBA pixels per icon pixel at most.
         val density = LocalDensity.current
         val iconPx = with(density) {
-            val room = minOf(maxWidth.toPx(), maxHeight.toPx() - if (label) m.lineHeight.toPx() + (u * 4).toPx() else 0f)
+            val room = minOf(maxWidth.toPx(), maxHeight.toPx() - m.lineHeight.toPx() - (u * 4).toPx())
             val perPixel = minOf(floor(room / TabIcons.SIZE), floor((u * 3).toPx())).coerceAtLeast(1f)
             perPixel * TabIcons.SIZE
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             // MODERN: the tab's app-icon tile, as large as the pixel one would be.
-            // HOME's shortcuts: the tab bar's own icons, the glyph in its colours (the user's call, 2026-11-29); MORE keeps
-            // its app tiles.
-            if (modernView) ModernGlyph.forTab(id)?.let { g ->
-                if (tag == "home") ModernColorIcon(g, Modifier.size(with(density) { iconPx.toDp() }))
-                else ModernTile(g, Modifier.size(with(density) { iconPx.toDp() }))
-            } else TabIcons.forTab(id)?.let { icon ->
+            if (modernView) ModernGlyph.forTab(id)?.let { g -> ModernTile(g, Modifier.size(with(density) { iconPx.toDp() })) } else TabIcons.forTab(id)?.let { icon ->
                 PixelArt(icon.bitmap, icon.palette, Modifier.size(with(density) { iconPx.toDp() }))
             }
             // Narrowed letters rather than cut short: NUZLOCKE is the longest name.
-            if (label) Spacer(Modifier.height(u * 4))
-            if (label) GbaText(name, OptionColors.label, OptionColors.labelShadow, m, bold = gameBoldLabels() || modernView, maxLines = 1, modifier = Modifier.narrowToFit(m))
+            Spacer(Modifier.height(u * 4))
+            GbaText(name, OptionColors.label, OptionColors.labelShadow, m, bold = gameBoldLabels() || modernView, maxLines = 1, modifier = Modifier.narrowToFit(m))
         }
     }
 }

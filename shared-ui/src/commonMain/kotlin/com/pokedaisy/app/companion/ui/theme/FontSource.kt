@@ -20,7 +20,7 @@ interface FontSource {
     /** Atkinson Hyperlegible (regular, bold, italic): the manual's paragraphs. */
     fun smooth(bold: Boolean): FontFamily = reading()
 
-    /** Nunito SemiBold (normal) and ExtraBold (bold): SETTINGS > FONT's MODERN, VIEW MODERN's font. */
+    /** Nunito SemiBold (normal), ExtraBold (bold) and Medium (a button's label): SETTINGS > FONT's MODERN, VIEW MODERN's font. */
     fun modern(): FontFamily = smooth(true)
 
     fun reading(): FontFamily

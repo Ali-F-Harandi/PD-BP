@@ -40,6 +40,27 @@ class RomFilesTest {
         }
     }
 
+    @Test fun `the windowed reader keeps its places in a file bigger than what it keeps`() {
+        val big = Random(12).nextBytes(9_000_003)
+        val f = File.createTempFile("romfiles", ".bin")
+        try {
+            f.writeBytes(big)
+            withRomFile(f.toOkioPath()) { h ->
+                val file = FileLittleEndian(h)
+                val mem = LittleEndianBytes(big)
+                val r = Random(6)
+                repeat(40_000) {
+                    // Half of them across the pages' edges.
+                    val o = if (r.nextBoolean()) r.nextInt(big.size - 8) else (1 + r.nextInt(548)) * 0x4000 - 1 - r.nextInt(8)
+                    assertEquals(mem.getShort(o), file.getShort(o))
+                    assertEquals(mem.getInt(o), file.getInt(o))
+                    assertEquals(mem.getLong(o), file.getLong(o))
+                    assertEquals(mem.get(o), file.get(o))
+                }
+            }
+        } finally { f.delete() }
+    }
+
     @Test fun `reads at an offset`() = withFile { f ->
         withRomFile(f.toOkioPath()) { h ->
             assertArrayEquals(bytes.copyOfRange(1000, 1100), h.readFully(1000, 100))

@@ -105,23 +105,58 @@ class RegionMapModel(
     /**
      * The places the PLACES list offers: every named section that's on a
      * map, once per name (FireRed names some twice), in three groups.
+     * [flyTowns] (every town FLY lands in, visited or not, in the game's order) come first among the towns and cities
+     * (a route among them stays with the routes). Elsewhere a name ending in town, city, village, island or plateau is a
+     * town, except on the part of a map FLY's towns cover ([flyCovers]): there a place FLY doesn't land in (Emerald's
+     * Mirage Island) goes with the other places. So a game whose FLY knows one of its regions (Quetzal's Hoenn, Glazed's
+     * Tunod) keeps its other regions' towns.
      */
-    fun places(): List<Pair<String, List<Int>>> {
+    fun places(flyTowns: List<Int> = emptyList()): List<Pair<String, List<Int>>> {
         val seen = HashSet<String>()
         val towns = ArrayList<Int>()
         val routes = ArrayList<Int>()
         val other = ArrayList<Int>()
+        fun usable(id: Int): Boolean {
+            val s = sections[id] ?: return false
+            return s.name.isNotBlank() && tilesOf(id).isNotEmpty() && seen.add(s.name.lowercase())
+        }
+        for (id in flyTowns) if (!isRoute(sections[id]?.name ?: "") && usable(id)) towns += id
+        val cover = flyCover(flyTowns)
         for ((id, s) in sections.entries.sortedBy { it.key }) {
-            if (s.name.isBlank() || tilesOf(id).isEmpty() || !seen.add(s.name.lowercase())) continue
+            if (id in towns || !usable(id)) continue
             when {
                 isRoute(s.name) -> routes += id
-                isTown(s.name) -> towns += id
+                isTown(s.name) && !flyCovers(cover, id) -> towns += id
                 else -> other += id
             }
         }
         routes.sortWith(compareBy({ routeNumber(sections.getValue(it).name) }, { sections.getValue(it).name }))
         other.sortBy { sections.getValue(it).name.lowercase() }
         return listOf("TOWNS & CITIES" to towns, "ROUTES" to routes, "OTHER PLACES" to other).filter { it.second.isNotEmpty() }
+    }
+
+    /** Per image, the tile box FLY's towns ([flyTowns], routes left out) span on it: the part of the map FLY knows. */
+    private fun flyCover(flyTowns: List<Int>): Map<Int, MapTiles> {
+        val out = HashMap<Int, MapTiles>()
+        for (id in flyTowns) {
+            val s = sections[id] ?: continue
+            if (isRoute(s.name)) continue
+            for (t in tilesOf(id)) {
+                val b = out[s.region]
+                out[s.region] = if (b == null) t else {
+                    val x = minOf(b.x, t.x)
+                    val y = minOf(b.y, t.y)
+                    MapTiles(x, y, maxOf(b.x + b.w, t.x + t.w) - x, maxOf(b.y + b.h, t.y + t.h) - y)
+                }
+            }
+        }
+        return out
+    }
+
+    /** Whether section [id] lies on the part of its map FLY's towns cover ([flyCover]): one of its tiles in that box. */
+    private fun flyCovers(cover: Map<Int, MapTiles>, id: Int): Boolean {
+        val box = cover[sections[id]?.region ?: return false] ?: return false
+        return tilesOf(id).any { t -> t.x < box.x + box.w && box.x < t.x + t.w && t.y < box.y + box.h && box.y < t.y + t.h }
     }
 
     private fun isRoute(name: String) = name.startsWith("route ", ignoreCase = true)
@@ -148,16 +183,22 @@ fun activeRegionMap(): RegionMapModel? {
     if (activeGame == GameKind.WHITE2) return white2TownMap
     if (activeGame == GameKind.PLATINUM) return platinumTownMap
     if (activeGame.isHgss) return PokegearMap.model()
-    val rom = if (readsRomRegionMap) RomRegionMap.current else null
+    val rom = romMap
     if (rom != null) return RegionMapModel(rom.images, rom.sections, rom.layouts)
     if (activeGame == GameKind.ODYSSEY) return null // see lookupLocation
     val images = activeRegionMapImages
     if (images.isEmpty()) return null
+    KitRegionMaps.current?.let { k -> return RegionMapModel(images, activeMapSecData, listOf(k.layout)) }
     val layouts = when (activeGame) {
         // Recharged Yellow keeps FireRed's region map screens and cursor grids.
         GameKind.FIRERED, GameKind.RECHARGED_YELLOW -> regionLayoutsFireRed
-        GameKind.EMERALD, GameKind.EMERALD_SEAGLASS, GameKind.TMT2, GameKind.ELITE_REDUX -> regionLayoutsEmerald
-        GameKind.EMERALD_ROGUE -> regionLayoutsRogue
+        GameKind.EMERALD -> when {
+            runningLightPlatinumB -> regionLayoutsLightPlatinumB
+            runningLightPlatinum -> regionLayoutsLightPlatinum
+            else -> regionLayoutsEmerald
+        }
+        GameKind.EMERALD_SEAGLASS, GameKind.TMT2, GameKind.ELITE_REDUX -> regionLayoutsEmerald
+        GameKind.EMERALD_ROGUE -> if (rogueVanilla) regionLayoutsRogueVanilla else regionLayoutsRogue
         GameKind.LAZARUS -> regionLayoutsLazarus
         GameKind.SOULGOLD -> regionLayoutsSoulGold
         GameKind.GLAZED -> regionLayoutsGlazed
@@ -165,12 +206,13 @@ fun activeRegionMap(): RegionMapModel? {
         GameKind.HNS_LEGENDS -> regionLayoutsHnsLegends
         GameKind.IMPERIUM -> regionLayoutsImperium
         GameKind.DREAMSTONE -> regionLayoutsDreamstone
-        GameKind.WISHES -> regionLayoutsWishes
+        GameKind.EMERALD_EX -> regionLayoutsEmeraldEx
+        GameKind.WISHES -> if (wishesV13) regionLayoutsWishesV13 else regionLayoutsWishes
         GameKind.TEAM_ROCKET -> if (teamRocketV3) regionLayoutsTeamRocketV3 else emptyList()
         GameKind.MONOMYTH -> regionLayoutsMonomyth
         GameKind.QUETZAL -> if (quetzalV084) regionLayoutsEmerald else regionLayoutsQuetzal
         GameKind.ROWE -> regionLayoutsRowe
-        GameKind.MARIOMON -> if (mariomonV13) regionLayoutsMariomonV13 else regionLayoutsMariomon
+        GameKind.MARIOMON -> if (mariomonV13 || mariomonV14) regionLayoutsMariomonV13 else regionLayoutsMariomon
         else -> emptyList()
     }
     return RegionMapModel(images, activeMapSecData, layouts)

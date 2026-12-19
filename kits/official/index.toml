@@ -1,4 +1,15 @@
-# The official kits' list settings (kits/official/README.md). Nothing published yet.
+# The official kits' list settings (kits/official/README.md).
 revoked = []
 
+[minApp]
+# Each kit's lowest app version (1.7.0 when it isn't listed). A 1.7.1 beta counts as 1.7.1.
+# Boundless Black 2's builds need [boundless] (1.7.1); Super Mariomon needs Mariomon v1.5.1's Pokedex and GUIDE tables as a
+# record's base (1.7.0 takes only retail ones there).
+'official.boundless-black2' = '1.7.1'
+'official.super-mariomon' = '1.7.1'
+
 [retired]
+# Each kit's game is built in from the release after 1.7.1 (merged into dev during 1.7.1's betas).
+'official.journey' = '1.7.2'
+'official.boundless-black2' = '1.7.2'
+'official.super-mariomon' = '1.7.2'

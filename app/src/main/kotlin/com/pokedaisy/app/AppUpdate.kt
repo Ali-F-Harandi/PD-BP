@@ -68,7 +68,7 @@ class AppUpdateFlow(private val activity: ComponentActivity) {
                     error = null
                     release = found
                 } else if (manual) {
-                    Toast.makeText(activity, tr("PokéDaisy {0} is the newest version", BuildConfig.VERSION_NAME), Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, tr("PokéDaisy {0} is the newest version", BuildConfig.VERSION_NAME))
                 }
             }
         }, "pokedaisy-update-check").apply { isDaemon = true; start() }

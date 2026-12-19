@@ -35,6 +35,8 @@ class GameQuickActions(
     private val healed: ((List<com.pokedaisy.app.companion.data.MonView>) -> Unit)? = null,
     private val registeredItems: () -> RegisteredItemUse? = { null },
     private val flash: () -> FieldFlashAction? = { null },
+    /** The companion's window over the game goes away ([QuickActions.toGame]). */
+    private val leave: () -> Unit = {},
 ) : QuickActions {
     init {
         menu.onRun = ::run
@@ -124,4 +126,10 @@ class GameQuickActions(
     override fun flying() = extra.flying()
     override fun flashDark() = flash()?.dark()
     override fun turbo() = extra.turbo()
+    override fun fastForward() = settings.ffToggled
+    override fun toGame() = leave()
+
+    override fun on(menu: QuickMenuState, notice: (String) -> Unit): QuickActions = GameQuickActions(
+        menu, prefs, settings, snapshot, items, fly, hotkey, notice, active, extra, healed, registeredItems, flash, leave,
+    )
 }

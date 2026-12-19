@@ -68,8 +68,8 @@ if(NOT EXISTS ${PD_ZCONF})
 endif()
 configure_file(${PD_ZCONF} ${PD_ZLIB_GEN}/zconf.h COPYONLY)
 target_include_directories(pd_inflate PUBLIC ${PD_ZLIB_GEN} ../third_party/zlib)
-# SETTINGS > VERSION and the exe's version resource (pokedaisy.rc's VERSIONINFO): the desktop build's own version
-# (linux/pd_version.h). An unsigned exe with no name or version reads as suspicious to Defender's machine-learning
+# SETTINGS > VERSION and the exe's version resource (pokedaisy.rc's VERSIONINFO): the app's version, from
+# linux/pd_version.h. An unsigned exe with no name or version reads as suspicious to Defender's machine-learning
 # check (1.7.0 beta 1 was flagged Trojan:Win32/Sprisky.U!cl).
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../linux/pd_version.h PD_DESKTOP_VERSION_LINE REGEX "#define PD_DESKTOP_VERSION ")
 string(REGEX MATCH "\"([^\"]+)\"" PD_DESKTOP_VERSION_MATCH "${PD_DESKTOP_VERSION_LINE}")
@@ -95,7 +95,15 @@ configure_file(pokedaisy_version.h.in ${CMAKE_CURRENT_BINARY_DIR}/pokedaisy_vers
 # The resource script embeds the manifest (per-monitor DPI awareness): rebuild it when the manifest changes.
 set_source_files_properties(pokedaisy.rc PROPERTIES OBJECT_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/pokedaisy.manifest;${CMAKE_CURRENT_BINARY_DIR}/pokedaisy_version.h")
-add_executable(PokeDaisy ../linux/main.c ../linux/library.c ../linux/licenses.c ../linux/test_runs.c ../linux/status_bar.c ../linux/web.c ../linux/bug_report.c ../linux/cover_png.c ../linux/rom_zip.c ../linux/shared_save.c ../linux/ra.c ../3ds/desktop/pd_png.c ${PD_CORE} pokedaisy.rc)
+add_executable(PokeDaisy ../linux/main.c ../linux/library.c ../linux/licenses.c ../linux/test_runs.c ../linux/status_bar.c ../linux/web.c ../linux/bug_report.c ../linux/cover_png.c ../linux/side_bars.c ../linux/rom_zip.c ../linux/texture_pack.c ../linux/shared_save.c ../linux/settings_file.c ../linux/ra.c ../linux/discord.c ../linux/pick.c ../linux/screenscraper.c ../linux/pc_json.c ../3ds/desktop/pd_png.c ${PD_CORE} pokedaisy.rc)
+include(../linux/screenscraper.cmake)
+pd_screenscraper(PokeDaisy)
+# DISCORD STATUS (linux/discord.h), as linux/CMakeLists.txt.
+set(POCKET_DISCORD_APP_ID "" CACHE STRING "PokeDaisy's Discord application id (discord.h's default when empty)")
+target_compile_definitions(PokeDaisy PRIVATE POCKET_DISCORD)
+if(POCKET_DISCORD_APP_ID)
+  target_compile_definitions(PokeDaisy PRIVATE "PD_DISCORD_APP_ID=\"${POCKET_DISCORD_APP_ID}\"")
+endif()
 target_include_directories(PokeDaisy PRIVATE
   ${CMAKE_CURRENT_BINARY_DIR} # pokedaisy_version.h, for pokedaisy.rc
   ../3ds/core
@@ -110,6 +118,16 @@ if(POCKET_BUILD)
   target_compile_definitions(PokeDaisy PRIVATE POCKET_BUILD=${POCKET_BUILD})
 endif()
 target_compile_options(PokeDaisy PRIVATE -Wall -Wextra)
+# A Vulkan context for the 3DS core (linux/hw_vk.c, as on Linux and the Mac): vulkan-1.dll is loaded when a 3DS game
+# starts, so only Vulkan's headers are needed here (Azahar's copy, else the toolchain's).
+find_path(PD_VULKAN_INCLUDE vulkan/vulkan.h HINTS ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/azahar/externals/vulkan-headers/include)
+option(POCKET_VULKAN "A Vulkan context for the 3DS core (linux/hw_vk.c)" ON)
+if(POCKET_VULKAN AND PD_VULKAN_INCLUDE)
+  target_sources(PokeDaisy PRIVATE ../linux/hw_vk.c)
+  target_include_directories(PokeDaisy PRIVATE ${PD_VULKAN_INCLUDE})
+  target_compile_definitions(PokeDaisy PRIVATE POCKET_VULKAN=1)
+  message(STATUS "Vulkan for the 3DS core: ${PD_VULKAN_INCLUDE}")
+endif()
 if(MINGW)
   # The host's library uses the same POSIX odds and ends as the cores (mkdir's mode, localtime_r, ...).
   target_include_directories(PokeDaisy PRIVATE ../windows/include)
@@ -126,7 +144,7 @@ set(POCKET_CLOUD_API_KEY "" CACHE STRING "The project's Firebase Web API key (a 
 set(POCKET_CLOUD_PROJECT "" CACHE STRING "The Firebase project id")
 set(POCKET_CLOUD_BUCKET "" CACHE STRING "The Firebase Storage bucket")
 if(POCKET_CLOUD)
-  target_sources(PokeDaisy PRIVATE ../linux/cloud.c ../linux/cloud_http.c ../linux/cloud_plan.c ../linux/cloud_host.c ../linux/pc_json.c)
+  target_sources(PokeDaisy PRIVATE ../linux/cloud.c ../linux/cloud_http.c ../linux/cloud_plan.c ../linux/cloud_host.c)
   target_compile_definitions(PokeDaisy PRIVATE POCKET_CLOUD)
   foreach(k POCKET_CLOUD_API_KEY POCKET_CLOUD_PROJECT POCKET_CLOUD_BUCKET)
     if(${k})

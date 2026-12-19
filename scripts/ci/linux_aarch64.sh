@@ -16,6 +16,9 @@ cmake -S linux -B linux/build-arm -DCMAKE_TOOLCHAIN_FILE=trimui-toolchain.cmake 
 cmake --build linux/build-arm -j4
 ctest --test-dir linux/build-arm --output-on-failure
 
+# A toolchain without the kernel's DRM headers builds the second panel (ArmadaOS's Game Mode) out without a word.
+grep -q wp_drm_lease_device_v1 linux/build-arm/pokedaisy-linux || { echo 'second_panel.c was built without its panel'; exit 1; }
+
 # mGBA and DSperate on the TrimUI toolchain; armGBA needs a newer GCC than its 8.3.
 cmake -S libretro -B build/gbc-arm -DCMAKE_TOOLCHAIN_FILE="$PWD/linux/trimui-toolchain.cmake" -DCMAKE_BUILD_TYPE=Release
 cmake --build build/gbc-arm -j4 --target pokedaisy_gbc_libretro

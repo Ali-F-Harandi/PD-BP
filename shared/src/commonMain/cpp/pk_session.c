@@ -75,6 +75,8 @@ pthread_rwlock_t pk_coreLock = PTHREAD_RWLOCK_INITIALIZER;
 // (pk_api_run_frame, pk_api_finish_save, pk_api_write). Lock ordering: always pk_coreLock before pk_ndsMemLock.
 static pthread_mutex_t pk_ndsMemLock = PTHREAD_MUTEX_INITIALIZER;
 #define PK_NDS_ROM_WINDOW 0x08000000u
+static void pkNdsMemLock(void) { pthread_mutex_lock(&pk_ndsMemLock); }
+static void pkNdsMemUnlock(void) { pthread_mutex_unlock(&pk_ndsMemLock); }
 #endif
 
 #define PK_REWIND_INTERVAL 2
@@ -202,6 +204,7 @@ void pk_api_set_rewinding(bool on) {
 void pk_api_deinit(void) {
     pthread_rwlock_wrlock(&pk_coreLock);
 #ifdef PK_NDS_ENABLED
+    pk_nds_set_mem_lock(NULL, NULL);
     pk_nds_deinit();
 #endif
     pkRewindOff();
@@ -242,6 +245,7 @@ void pk_api_deinit(void) {
     pk_flight_configure(NULL, 0);   // FREE FLIGHT: the next game configures its own
     g.wideCrc = 0;
     g.wideW = 0;
+    g.wideSkipNext = false;
     g.wideProbed = false;
     free(g.wide);
     g.wide = NULL;
@@ -281,8 +285,10 @@ bool pk_api_init(const char* romPath, const char* savePath) {
         pthread_rwlock_wrlock(&pk_coreLock);
         bool ok = pk_nds_init(romPath, savePath, PK_SAMPLE_RATE);
         if (ok) {
+            pk_nds_set_mem_lock(pkNdsMemLock, pkNdsMemUnlock);
             g.wide = calloc((size_t) PK_WIDE_MAX_VIEW_W * PK_WIDE_MAX_VIEW_H, sizeof(uint32_t));
             g.audioAvail = 0;
+            g.wideSkipNext = false;
             g.wideW = g.wideH = 0;
             g.wideCrc = 0;
             g.wideSkipped = false;
@@ -345,7 +351,7 @@ bool pk_api_init(const char* romPath, const char* savePath) {
         saveVf = VFileOpen(savePath, O_RDWR | O_CREAT);
         if (!saveVf) {
             saveVf = VFileOpen(savePath, O_RDONLY);
-            g.saveReadOnly = saveVf != NULL;
+            g.saveReadOnly = true; // no file at all (a folder it can't make one in) keeps nothing either
             if (saveVf) {
                 LOGI("save opened read-only (new saves won't persist): %s", savePath);
             }
@@ -365,6 +371,7 @@ bool pk_api_init(const char* romPath, const char* savePath) {
     pk_idle_detect(core, perf);   // the game's wait for VBlank skipped, not run (pk_perf.h)
     pk_heal_rtc(core);
     pk_rest_reset();   // a new game: its own main loop depth
+    pk_crash_reset();
 #ifdef PK_WIDE_CACHE
     // EXPAND's margins kept between frames, only what changed drawn: the same pixels as drawing them all (mode 2: every
     // animated cell redrawn at once), about 0.6 ms less a frame on an A510 core (pk_wide_cache).
@@ -396,6 +403,7 @@ bool pk_api_init(const char* romPath, const char* savePath) {
     g.vh = h;
     g.saveVf = saveVf;
     g.audioAvail = 0;
+    g.wideSkipNext = false;   // a game left in fast-forward mustn't keep the next one's EXPAND undrawn
     pk_gb_audio_attach(&g.gbAudio, core, PK_SAMPLE_RATE);
     // EXPAND's window: the GBA's, and a Game Boy game's (pk_wide_gb.c: Yellow so far).
     g.wide = calloc((size_t) PK_WIDE_MAX_VIEW_W * PK_WIDE_MAX_VIEW_H, sizeof(uint32_t));
@@ -579,6 +587,7 @@ int pk_api_field_state(void) {
     }
     pthread_rwlock_unlock(&pk_coreLock);
 #endif
+    // The write lock: pk_field_observe keeps state of its own between calls.
     pthread_rwlock_wrlock(&pk_coreLock);
     int state = g.core && pk_is_gba(g.core) ? pk_field_observe(g.core) : 0;
     pthread_rwlock_unlock(&pk_coreLock);
@@ -819,6 +828,13 @@ bool pk_api_save_dirty(void) {
     return g.core && pk_save_dirty(g.core);
 }
 
+int pk_api_game_crashed(void) {
+#ifdef PK_NDS_ENABLED
+    if (pk_nds_active()) return pk_nds_game_crashed();
+#endif
+    return g.core ? pk_crash_state() : 0;
+}
+
 bool pk_api_save_read_only(void) {
     return g.core && g.saveReadOnly;
 }
@@ -865,11 +881,16 @@ void pk_api_run_frame(void) {
         }
     }
     g.core->runFrame(g.core);
-    if (pk_is_gba(g.core)) pk_rest_note(g.core);
+    if (pk_is_gba(g.core)) {
+        pk_rest_note(g.core);
+        pk_crash_note(g.core);
+    }
     if (pk_is_gba(g.core)) {   // coop-lock (plan 5 Task 5): RAM only, under the read lock (an uninstall takes the write lock)
-        pthread_rwlock_rdlock(&pk_coreLock);
-        if (g.core) pk_coop_lock_tick(g.core);
-        pthread_rwlock_unlock(&pk_coreLock);
+        if (pk_coop_lock_installed()) {
+            pthread_rwlock_rdlock(&pk_coreLock);
+            if (g.core) pk_coop_lock_tick(g.core);
+            pthread_rwlock_unlock(&pk_coreLock);
+        }
         pk_flight_tick(g.core);   // FREE FLIGHT's next step (nothing until a game configures it)
         // Its shadow, clouds and bird; with EXPAND drawing its picture next, the clouds go over that (pk_flight_draw_wide).
         bool wideNext = g.wide && g.wideCrc && g.viewW > 0 && g.viewH > 0 && g.viewW <= PK_WIDE_MAX_VIEW_W &&
@@ -988,6 +1009,32 @@ static bool pk_read_rom_file(uint32_t addr, uint8_t* dst, int len) {
     return true;
 }
 
+// Direct memcpy fast-path for contiguous GBA EWRAM (0x02000000..0x02040000) and IWRAM (0x03000000..0x03008000),
+// avoiding 73,728 virtual busRead32() calls per 288 KB RamSnapshot capture and skipping ROM-only pk_cheats_overlay().
+static bool pk_gba_read_ram(struct mCore* core, uint32_t addr, uint8_t* dst, int len) {
+#if !defined(__BIG_ENDIAN__) && (!defined(__BYTE_ORDER__) || __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+    if (!pk_is_gba(core) || len <= 0) {
+        return false;
+    }
+    struct GBA* gba = core->board;
+    uint64_t end = (uint64_t) addr + (uint32_t) len;
+    if (addr >= 0x02000000u && end <= 0x02040000u && gba->memory.wram) {
+        memcpy(dst, (const uint8_t*) gba->memory.wram + (addr - 0x02000000u), (size_t) len);
+        return true;
+    }
+    if (addr >= 0x03000000u && end <= 0x03008000u && gba->memory.iwram) {
+        memcpy(dst, (const uint8_t*) gba->memory.iwram + (addr - 0x03000000u), (size_t) len);
+        return true;
+    }
+#else
+    (void) core;
+    (void) addr;
+    (void) dst;
+    (void) len;
+#endif
+    return false;
+}
+
 bool pk_api_read(uint32_t addr, uint8_t* dst, int len) {
     if (len <= 0 || !dst) {
         return false;
@@ -1010,6 +1057,8 @@ bool pk_api_read(uint32_t addr, uint8_t* dst, int len) {
         ok = true;
         if (pk_gb_read_banked(g.core, addr, dst, len)) {
             // a Color cart's WRAM bank, read by bank
+        } else if (pk_gba_read_ram(g.core, addr, dst, len)) {
+            // GBA EWRAM / IWRAM directly
         } else if (pk_read_rom_file(addr, dst, len)) {
             // the ROM, from the file
         } else {

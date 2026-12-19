@@ -73,6 +73,8 @@ class FixtureMemoryReader private constructor(
         /** [key] must match a directory under test-fixtures/resources/fixtures/
          * (and a line in scripts/roms.conf - that's where it came from); the test skips when it isn't there. */
         fun load(key: String): FixtureMemoryReader {
+            // Each fixture is a game of its own: the Game Boy readers' last battle (StaleBattlers) mustn't carry over.
+            resetGbStaleBattlers()
             fun stream(name: String) = FixtureMemoryReader::class.java.classLoader.getResourceAsStream("fixtures/$key/$name")
             // The RAM dumps are not in the repo (they come from commercial ROMs): without them the test skips.
             // Capture your own with scripts/capture_fixture.sh <key>; see test-fixtures/README.md.

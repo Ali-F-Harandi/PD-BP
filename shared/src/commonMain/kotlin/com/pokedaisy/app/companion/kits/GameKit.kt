@@ -1,12 +1,14 @@
 package com.pokedaisy.app.companion.kits
 
 import com.pokedaisy.app.companion.data.BestEffort
+import com.pokedaisy.app.companion.data.BlazeBlack
 import com.pokedaisy.app.companion.data.BoundlessBlack2
 import com.pokedaisy.app.companion.data.GameKind
 import com.pokedaisy.app.companion.data.KitNode
 import com.pokedaisy.app.companion.data.NativeConfig
 import com.pokedaisy.app.companion.data.NdsPort
 import com.pokedaisy.app.companion.data.NdsPortBase
+import com.pokedaisy.app.companion.data.OwnGuide
 import com.pokedaisy.app.companion.data.TelemetrySampler
 import com.pokedaisy.app.companion.data.kitBaseConfig
 import com.pokedaisy.app.companion.data.kitBuildNativeConfig
@@ -92,10 +94,23 @@ data class GameKit(
     val names: KitNames? = null,
     /** Its QoL features switched off or pointed at ([KitFeatures]); null = the app's own search for each. */
     val features: KitFeatures? = null,
+    /** Its own region map, drawn from the ROM ([KitMap], since 1.7.2); null = its base game's. */
+    val map: KitMap? = null,
+    /** The same in FireRed's screens ([KitScreensMap]): a kit has one or the other. */
+    val screens: KitScreensMap? = null,
+    /** Its `[battle]` ([KitBattle], since 1.7.2); null = as the game it reads as. */
+    val battle: KitBattle? = null,
+    /** Its own GUIDE ([KitGuide], [KitGuideText], since 1.7.2); null = its base game's. */
+    val guide: OwnGuide? = null,
+    /** The kit itself gives `partyMenu`, rather than inheriting its base game's. */
+    val namesPartyMenu: Boolean = false,
     /** A DS kit's cart ([KitDs]); null for a GBA one, or a Boundless Black 2 build ([boundless]). */
     val ds: KitDs? = null,
     /** A DS kit's Boundless Black 2 build (`[boundless]`, [KitBoundless]): a cart the app reads, at a build's offsets. */
     val boundless: BoundlessBlack2.Build? = null,
+    /** A DS kit's `[cart] ownTables` (since 1.7.2): a Black / White cart the app reads, edited in place by a hack (Blaze
+     * Black's kind), read with its own species' types, moves, machines and wild rates from the cart ([BlazeBlack.kitCart]). */
+    val ownTables: Boolean = false,
     /** Its other builds (`[build.<name>]`): each a whole kit for one build, its config / wide / names the kit's with the
      * build's own on top. Empty for a one-build kit. */
     val builds: List<GameKit> = emptyList(),
@@ -149,11 +164,23 @@ object GameKits {
         tablesUsed += node.tablesRead()
         // Its own PC / FLY / bag USE tables (one it spelled out or named that its base doesn't have): checked whole.
         config.fieldItems?.takeIf { it !== base?.fieldItems }?.let { KitFieldChecks.check(it, "config.fieldItems") }
+        KitLayoutChecks.check(config, base, "config")
         val engineKind = if (game.engine == KitEngine.FIRERED) GameKind.FIRERED else GameKind.EMERALD
         val kind = kindName?.let(::kindOf) ?: BestEffort.candidates.firstOrNull { it.cfg === base }?.kind ?: engineKind
         val wide = doc.table("wide")?.let { tablesUsed += "wide"; KitWide.read(it) }
         val names = doc.table("names")?.let { tablesUsed += "names"; KitNames.read(it, "names") }
         val features = doc.table("features")?.let { tablesUsed += "features"; KitFeatures.read(it, "features") }
+        val mapTable = doc.table("map")?.also { tablesUsed += "map" }
+        val map = mapTable?.takeUnless(KitScreensMap::isFireRed)?.let { KitMap.read(it, "map") }
+        val screens = mapTable?.takeIf(KitScreensMap::isFireRed)?.let { KitScreensMap.read(it, "map") }
+        val battle = doc.table("battle")?.let { tablesUsed += "battle"; KitBattle.read(it, "battle") }
+        fun guideAt(root: String, c: NativeConfig): OwnGuide? = KitGuide.read(doc, root)?.also {
+            tablesUsed += doc.tables.keys.filter { t -> KitGuide.isTable(t, root) }
+            if (it.bosses.isNotEmpty() && c.guideTables == null) throw KitError("[$root]'s bosses need [config.guideTables] (the save's flags, the trainers)")
+        }
+        val guide = guideAt("guide", config)
+        fun partyMenuIn(t: KitTomlTable?) = t != null && "partyMenu" in t.entries
+        checkShiny(config, "config")
 
         // [build.<name>]: another build of the game, matched by its own hashes, with its own [build.<name>.config] (and
         // .wide / .names) on top of the kit's.
@@ -171,20 +198,30 @@ object GameKits {
                     tablesUsed += bn.tablesRead()
                     it.fieldItems?.takeIf { f -> f !== config.fieldItems && f !== base?.fieldItems }
                         ?.let { f -> KitFieldChecks.check(f, "build.$b.config.fieldItems") }
+                    checkShiny(it, "build.$b.config")
+                    KitLayoutChecks.check(it, config, "build.$b.config")
                 }
             } ?: config
+            val ownMap = doc.table("build.$b.map")?.also { tablesUsed += "build.$b.map" }
             GameKit(
                 info, bg, bconfig, baseKey, official, bk?.let(::kindOf) ?: kind,
                 wide = doc.table("build.$b.wide")?.let { tablesUsed += "build.$b.wide"; KitWide.read(it) } ?: wide,
                 names = doc.table("build.$b.names")?.let { tablesUsed += "build.$b.names"; KitNames.read(it, "build.$b.names") } ?: names,
                 features = doc.table("build.$b.features")?.let { tablesUsed += "build.$b.features"; KitFeatures.read(it, "build.$b.features") } ?: features,
+                map = if (ownMap != null) ownMap.takeUnless(KitScreensMap::isFireRed)?.let { KitMap.read(it, "build.$b.map") } else map,
+                screens = if (ownMap != null) ownMap.takeIf(KitScreensMap::isFireRed)?.let { KitScreensMap.read(it, "build.$b.map") } else screens,
+                battle = doc.table("build.$b.battle")?.let { tablesUsed += "build.$b.battle"; KitBattle.read(it, "build.$b.battle") } ?: battle,
+                guide = guideAt("build.$b.guide", bconfig) ?: guide,
+                namesPartyMenu = partyMenuIn(cfgTable) || partyMenuIn(doc.table("build.$b.config")),
                 buildName = b,
             )
         }
         if (builds.size > MAX_BUILDS) throw KitError("A kit has $MAX_BUILDS builds at most")
         if (game.sha1s.isEmpty() && game.crc32s.isEmpty() && builds.isEmpty()) throw KitError("The kit names its game by sha1 or crc32")
         doc.tables.keys.firstOrNull { it !in tablesUsed }?.let { throw KitError("A kit has no [$it] table") }
-        return GameKit(info, game, config, baseKey, official, kind, wide = wide, names = names, features = features, builds = builds)
+        if (map != null && names?.hasMapSections != true) throw KitError("A [map] takes its places from [names]' mapSections")
+        return GameKit(info, game, config, baseKey, official, kind, wide = wide, names = names, features = features, map = map, screens = screens,
+            battle = battle, guide = guide, namesPartyMenu = partyMenuIn(cfgTable), builds = builds)
     }
 
     /**
@@ -198,11 +235,14 @@ object GameKits {
         fun kind(name: String?): GameKind = if (name == null) base.kinds.first()
             else base.kinds.firstOrNull { it.name == name } ?: throw KitError(
                 "A ${base.id} cart's kind is ${base.kinds.joinToString(" or ") { it.name }}, not $name")
-        val tablesUsed = hashSetOf("", "kit", "game", "ds", "boundless")
+        val tablesUsed = hashSetOf("", "kit", "game", "ds", "boundless", "cart")
         val isBoundless = doc.table("boundless") != null || doc.tables.keys.any { BUILD_BOUNDLESS.matches(it) }
+        val ownTables = doc.table("cart")?.let { readCart(it) } == true
+        if (ownTables && (isBoundless || doc.tables.keys.any { it == "ds" || it.endsWith(".ds") }))
+            throw KitError("A kit with [cart] ownTables has no [ds] or [boundless] (its cart's words are the app's own)")
         if (isBoundless && doc.tables.keys.any { it == "ds" || it.endsWith(".ds") })
             throw KitError("A Boundless Black 2 kit has [boundless], not [ds] (its cart's words are Black 2's)")
-        val ds = if (isBoundless) null else KitDs.read(doc.table("ds"), "ds", base, null)
+        val ds = if (isBoundless || ownTables) null else KitDs.read(doc.table("ds"), "ds", base, null)
         val boundlessTop = if (isBoundless) KitBoundless.fields(doc.table("boundless"), "boundless", emptyMap()) else emptyMap()
         fun check(gm: KitGame, where: String) {
             if (gm.code == null || gm.revision == null) throw KitError("$where names its cart's code and revision (a DS cart's header)")
@@ -211,6 +251,11 @@ object GameKits {
             if (isBoundless) {
                 if (gm.engine != KitEngine.BLACK2 || gm.code != BoundlessBlack2.CODE || gm.revision != BoundlessBlack2.REV)
                     throw KitError("$where: [boundless] is for Boundless Black 2 (engine black2, code ${BoundlessBlack2.CODE}, revision ${BoundlessBlack2.REV})")
+            } else if (ownTables) {
+                if (gm.engine != KitEngine.BLACK || (gm.code != BlazeBlack.CODE_BLACK && gm.code != BlazeBlack.CODE_WHITE) ||
+                    gm.revision != BlazeBlack.REV)
+                    throw KitError("$where: [cart] ownTables is for a hack of Black or White (engine black, code " +
+                        "${BlazeBlack.CODE_BLACK} or ${BlazeBlack.CODE_WHITE}, revision ${BlazeBlack.REV})")
             } else if (TelemetrySampler.ndsSupported(gm.code, gm.revision))
                 throw KitError("PokéDaisy already reads ${gm.code} revision ${gm.revision}: a kit can't change that cart " +
                     "(but for a Boundless Black 2 build, with [boundless])")
@@ -223,25 +268,40 @@ object GameKits {
             if (bg.engine != game.engine) throw KitError("[build.$b]'s engine is the kit's (${game.engine.id})")
             if (bg.sha1s.isEmpty() && bg.crc32s.isEmpty()) throw KitError("[build.$b] names its ROM by sha1 or crc32")
             check(bg, "[build.$b]")
-            val bds = if (isBoundless) null
+            if (ownTables && doc.table("build.$b.ds") != null) throw KitError("A kit with [cart] ownTables has no [build.$b.ds]")
+            val bds = if (isBoundless || ownTables) null
                 else doc.table("build.$b.ds")?.let { tablesUsed += "build.$b.ds"; KitDs.read(it, "build.$b.ds", base, ds) } ?: ds
             val bb = if (!isBoundless) null else {
                 tablesUsed += "build.$b.boundless"
                 KitBoundless.build(KitBoundless.fields(doc.table("build.$b.boundless"), "build.$b.boundless", boundlessTop),
                     "build.$b.boundless", bg, b)
             }
-            GameKit(info, bg, null, null, official, kind(bk ?: kindName), ds = bds, boundless = bb, buildName = b)
+            GameKit(info, bg, null, null, official, kind(bk ?: kindName), ds = bds, boundless = bb, ownTables = ownTables, buildName = b)
         }
         if (builds.size > MAX_BUILDS) throw KitError("A kit has $MAX_BUILDS builds at most")
         val named = game.sha1s.isNotEmpty() || game.crc32s.isNotEmpty()
         if (!named && builds.isEmpty()) throw KitError("The kit names its game by sha1 or crc32")
         if (named) check(game, "[game]")
         doc.tables.keys.firstOrNull { it !in tablesUsed }?.let {
-            throw KitError(if (it == "config" || it == "wide" || it == "names" || it == "features") "A DS kit has no [$it] table (only [ds])"
+            throw KitError(if (it == "config" || it == "wide" || it == "names" || it == "features" || it == "battle" || it == "guide") "A DS kit has no [$it] table (only [ds])"
                 else "A kit has no [$it] table")
         }
         val boundless = if (isBoundless && named) KitBoundless.build(boundlessTop, "boundless", game, null) else null
-        return GameKit(info, game, null, null, official, kind(kindName), ds = ds, boundless = boundless, builds = builds)
+        return GameKit(info, game, null, null, official, kind(kindName), ds = ds, boundless = boundless, ownTables = ownTables,
+            builds = builds)
+    }
+
+    /** A DS kit's `[cart]`: `ownTables = true`, its one key so far. */
+    private fun readCart(t: KitTomlTable): Boolean {
+        t.entries.keys.firstOrNull { it != "ownTables" }?.let { throw KitError("Line ${t.lines[it] ?: t.line}: `cart.$it` isn't something [cart] has (ownTables)") }
+        val v = t.entries["ownTables"] as? KitValue.Bool ?: throw KitError("Line ${t.line}: [cart] sets ownTables = true")
+        if (!v.value) throw KitError("Line ${t.lines["ownTables"] ?: t.line}: `cart.ownTables` is true (leave [cart] out otherwise)")
+        return true
+    }
+
+    /** A config's `shinyBelow`: 0 (no shiny marks, no SHINY ODDS) or the game's own check, vanilla's 8 to 1 in 16. */
+    private fun checkShiny(c: NativeConfig, where: String) {
+        if (c.shinyBelow != 0 && c.shinyBelow !in 8..4096) throw KitError("`$where.shinyBelow` is 8 (the old games' 1 in 8192) to 4096, or 0")
     }
 
     private const val MAX_BUILDS = 32
@@ -288,7 +348,7 @@ object GameKits {
         GameKind.QUETZAL, GameKind.ORANGE_ISLANDS, GameKind.RECHARGED_YELLOW, GameKind.MARIOMON, GameKind.SWORD_SHIELD,
         GameKind.GS_CHRONICLES, GameKind.ELITE_REDUX, GameKind.TEAM_ROCKET, GameKind.WISHES, GameKind.DREAMSTONE,
         GameKind.MONOMYTH, GameKind.RHYTHM, GameKind.OOPS_ALL_EEVEES, GameKind.SUPER_DARK_WORSHIP, GameKind.CERULEUM, GameKind.RECORDKEEPERS,
-        GameKind.GEN3_EVOLVED, GameKind.HNS_LEGENDS, GameKind.PISCES, GameKind.AZOTH, GameKind.PLATINUM_EMERALD,
+        GameKind.GEN3_EVOLVED, GameKind.HNS_LEGENDS, GameKind.PISCES, GameKind.AZOTH, GameKind.PLATINUM_EMERALD, GameKind.EMERALD_EX,
     )
 
     /** One of a kit's plain tables ([kit], [game], the file's top): known keys only, each read once. */
@@ -348,9 +408,11 @@ object KitPackage {
     const val KIT = "kit.toml"
     const val MANIFEST = "manifest.toml"
     const val SIGNATURE = "signature"
+    /** The pages its maker wrote for the GUIDE ([KitGuideText], since 1.7.2). */
+    const val GUIDE = "guide.txt"
     private val PICTURE = Regex("[a-z0-9_-]{1,32}\\.png")
 
-    fun allowedName(name: String) = name == KIT || name == MANIFEST || name == SIGNATURE || PICTURE.matches(name)
+    fun allowedName(name: String) = name == KIT || name == GUIDE || name == MANIFEST || name == SIGNATURE || PICTURE.matches(name)
 
     fun read(files: Map<String, ByteArray>, appVersion: String?, keys: List<KitKeys.Key> = KitKeys.ALL): GameKit {
         if (files.size > KitLimits.PACKAGE_ENTRIES) throw KitError("The kit has too many files")
@@ -372,13 +434,19 @@ object KitPackage {
         val kit = GameKits.read(text, official = signed != null)
         if (signed != null && (kit.info.id != signed.id || kit.info.version != signed.version))
             throw KitError("The kit's signature is for another kit")
-        return kit.copy(pictures = pictures, minApp = signed?.minApp)
+        val pages = files[GUIDE]?.let {
+            if (it.size > KitLimits.GUIDE_BYTES) throw KitError("The kit's $GUIDE is too big")
+            KitGuideText.read(decode(it, GUIDE))
+        }
+        // Its pages go with every build's bosses. A DS kit's are added to its base cart's guide, which has the wild Pokémon.
+        fun GameKit.withPages() = if (pages == null) this else copy(guide = OwnGuide(pages, guide?.bosses.orEmpty(), guide?.keep ?: game.engine.ds))
+        return kit.withPages().let { k -> k.copy(pictures = pictures, minApp = signed?.minApp, builds = k.builds.map { it.withPages() }) }
     }
 
-    internal fun decode(b: ByteArray): String = try {
+    internal fun decode(b: ByteArray, file: String = KIT): String = try {
         b.decodeToString(throwOnInvalidSequence = true)
     } catch (_: CharacterCodingException) {
-        throw KitError("The kit's $KIT isn't UTF-8 text")
+        throw KitError("The kit's $file isn't UTF-8 text")
     }
 
     private class Manifest(val id: String, val version: Int, val minApp: String?)

@@ -137,6 +137,7 @@ val LEGACY_NATIVE_UNBOUND_WITH_DEX = LEGACY_NATIVE_UNBOUND.copy(
     itemDescs = vanillaItems(0x08876200L),
     pokedex = POKEDEX_UNBOUND, guideTables = GUIDE_TABLES_UNBOUND, trainerCard = TRAINER_CARD_UNBOUND,
     pokemonStoragePtr = 0x03005010L, pcStorage = UNBOUND_PC_STORAGE, missions = MISSIONS_UNBOUND,
+    enemyParty = 0x0202402CL, battlerPartyIndexes = 0x02023BCEL, battleStructPtr = 0x02023FE8L, monToSwitchIntoOff = 0x5C,
 )
 
 // Pokémon Unbound v2.1.1.1 FR - a French fan translation of the same release (32 MB, sha1
@@ -279,6 +280,7 @@ val LEGACY_NATIVE_RADICAL_RED_V4_1 = LEGACY_NATIVE_FIRERED_REV0.copy(
 // tables were (find a still-byte-identical helper function, read its literal
 // pool) rather than guessing again.
 val LEGACY_NATIVE_ODYSSEY = LEGACY_NATIVE_FIRERED_REV0.copy(
+    partyMonLayout = SHEEN_NATURE_PARTY_MON,
     enemyParty = 0x0202402CL,
     pokemonStoragePtr = 0x03005010L, pcStorage = PLAIN_PC_STORAGE,
     pokedex = POKEDEX_ODYSSEY, guideTables = GUIDE_TABLES_ODYSSEY, itemDescs = vanillaItems(0x083DB028L),
@@ -466,6 +468,7 @@ val LEGACY_NATIVE_LEAFGREEN_REV1 = LEGACY_NATIVE_FIRERED_REV1.copy(
 // the same in both games and in rev 2's ROMs, byte for byte); the POKéMON
 // switch isn't: R/S's party menu keeps its cursor in a sprite, not gPartyMenu.
 val LEGACY_NATIVE_RUBY = NativeConfig(
+    trainerCard = TRAINER_CARD_RUBY,
     pokemonStoragePtr = 0x020300A0L, pcStorage = STATIC_PC_STORAGE,
     itemDescs = vanillaItems(0x083C5580L, RUBY_SAPPHIRE_ITEMS),
     playerParty = 0x03004360L,
@@ -1066,6 +1069,7 @@ val LEGACY_NATIVE_CELIA = LEGACY_NATIVE_FIRERED_REV0.copy(
     playerParty = 0x0202433CL,
     playerPartyCount = 0x020240E1L,
     battleMons = 0x02023BF8L,
+    battleMonLayout = CELIA_BATTLE_MON,
     battlerPositions = 0x02023BEAL,
     battlersCount = 0x02023BE0L,
     battleTypeFlags = 0x02022B60L,

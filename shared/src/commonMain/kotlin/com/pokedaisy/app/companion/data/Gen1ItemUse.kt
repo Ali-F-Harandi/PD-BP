@@ -204,8 +204,9 @@ class Gen1ItemCalls(
         if (!g.gbCallAt(at, removeItem, 0, 0, (numBagItems and 0xFFFF).toInt())) return false
         g.write(whichPokemon, byteArrayOf(slot.toByte()))
         g.write(itemQuantity, byteArrayOf(1))
-        // The loop coming by again means RemoveItemFromInventory has returned.
-        if (!settle(g)) return false
+        // The loop coming by again means RemoveItemFromInventory has returned. If it didn't (a battle or a script came first) it
+        // still ran: the bag says so, so an item that's gone is always used.
+        settle(g)
         return quantity(g, itemId) == before - 1
     }
 
@@ -306,6 +307,27 @@ class Gen1ItemCalls(
         if (bagSlot(g, itemId) < 0) return ItemUseOutcome(ItemUseResult.NONE_LEFT)
         if (!remove(g, itemId)) return ItemUseOutcome(ItemUseResult.FAILED)
         g.write(repelSteps, byteArrayOf(steps.toByte()))
+        return ItemUseOutcome(ItemUseResult.USED, steps)
+    }
+
+    override val repels get() = REPELS
+    override val repelStepsAddr: Long get() = repelSteps
+    // Yellow's starter comes back behind the player when it's revived, as after USE's REVIVE.
+    override val center: GbCenter by lazy {
+        GbCenter.gen1(partyCount, revived = { g, slots ->
+            pikachu?.let { p -> if (slots.any { p.isStarter(g, partyMons + it * MON_SIZE, partyOt + it * NAME_LENGTH) }) p.respawn(g) }
+        }, maxPp = ::maxPp)
+    }
+
+    /** AUTO REFILL: one more Repel out of the bag by the game's RemoveItemFromInventory, its steps added to what's left. */
+    override fun topUpRepel(g: GameCalls, itemId: Int): ItemUseOutcome {
+        val steps = REPELS[itemId] ?: return ItemUseOutcome(ItemUseResult.FAILED)
+        if (u8(g.read(repelSteps, 1), 0) !in 1..RepelRefill.REFILL_AT) return ItemUseOutcome(ItemUseResult.NOT_NOW)
+        if (bagSlot(g, itemId) < 0) return ItemUseOutcome(ItemUseResult.NONE_LEFT)
+        if (!remove(g, itemId)) return ItemUseOutcome(ItemUseResult.FAILED)
+        // The removal ran the loop a few frames: the count read again.
+        val left = u8(g.read(repelSteps, 1), 0)
+        g.write(repelSteps, byteArrayOf(minOf(0xFF, left + steps).toByte()))
         return ItemUseOutcome(ItemUseResult.USED, steps)
     }
 
@@ -417,6 +439,8 @@ class Gen1ItemCalls(
         }
         /** The items the game's own UseItem runs from the start menu's way in ([Gen1GameUse]): ESCAPE ROPE, OLD / GOOD / SUPER ROD. */
         val IN_GAME = setOf(0x1D, 0x4C, 0x4D, 0x4E)
+        /** SUPER ROD, GOOD ROD, OLD ROD: the best first (the QUICK MENU's ROD), used the [IN_GAME] way. */
+        val RODS = listOf(0x4E, 0x4D, 0x4C)
         const val RARE_CANDY = 0x28
         /** HP UP, PROTEIN, IRON, CARBOS, CALCIUM: their stat experience in that order. */
         val VITAMINS = 0x23..0x27

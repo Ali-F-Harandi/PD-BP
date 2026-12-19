@@ -27,7 +27,20 @@ typedef bool (*pd_write_fn)(void* ctx, uint32_t addr, const void* data, size_t l
 
 struct pd_gb_config;
 
+// A game whose picks aren't played on the GBA's keys (a DS battle's touch buttons): the host answers for the controls below,
+// which then only pass the picks on. [busy]: a pick is still being pressed.
+struct pd_binput_driver {
+    void* ctx;
+    bool (*canSwitch)(void* ctx);
+    bool (*busy)(void* ctx);
+    void (*action)(void* ctx, enum pd_battle_action action);
+    void (*move)(void* ctx, int index);
+    void (*switchTo)(void* ctx, uint32_t personality);
+    void (*back)(void* ctx);
+};
+
 struct pd_binput {
+    const struct pd_binput_driver* driver; // NULL = the keys
     const struct pd_game* game;
     struct pd_field_input field;
     const struct pd_config* cfg;

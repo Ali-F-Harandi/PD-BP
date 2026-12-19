@@ -124,6 +124,9 @@ DsBattleView read_gen5(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t)) 
 }
 }
 
+uint32_t ds_gen4_battle(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t)){return gen4_battle_system(game,read32);}
+uint32_t ds_gen5_battle(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t)){return gen5_battle_proc(game,read32);}
+
 void ds_battle_set_base_pp(std::vector<uint8_t> table){basePp=std::move(table);}
 
 DsBattleView ds_read_battle(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t),int scene) {
@@ -147,7 +150,8 @@ void ds_read_battle_companion(const PkNdsFieldGame* game,uint32_t (*read32)(uint
   auto u16=[](const uint8_t* b){return unsigned(b[0]) | (unsigned(b[1])<<8);};
   const bool gen5=game->gen==5;
   uint32_t foeParty=0,foePersonality=0;
-  std::array<uint32_t,2> identities{},mons{};
+  // Yours left, the foe's left, then a double's right ones; which of yours the game is asking (BATTLE INFO's side).
+  std::array<uint32_t,4> identities{},mons{};
   if(gen5){
     // Gen5Reader.Gen5Battle: setup and the battle module's two client parties.
     const auto proc=gen5_battle_proc(game,read32);
@@ -155,24 +159,32 @@ void ds_read_battle_companion(const PkNdsFieldGame* game,uint32_t (*read32)(uint
     const auto setup=read32(proc+0x10),main=read32(proc+game->offProcWork);
     if(!in_ram(setup,0x28) || !in_ram(main,0xe8))return;
     const auto rule=read32(setup+4);
-    if(rule!=0)return; // Suggestions target one foe at a time.
+    // 1 a double, 2 a triple (its middle ones): a second Pokemon a side; 3 a rotation, one out at a time.
+    out.isDouble=rule!=0;
     out.isTrainer=read32(setup)!=0;
     foeParty=read32(setup+0x28);
-    mons={read32(main+0xcc),read32(main+0xe8)};
+    const bool second=rule==1 || rule==2;
+    mons={read32(main+0xcc),read32(main+0xe8),second?read32(main+0xd0):0,second?read32(main+0xec):0};
+    const auto client=read32(main+game->offClient);
+    out.asksRight=second && in_ram(client,0x54) && mons[2] && read32(client+0x08)==mons[2];
   }else{
     // Gen4Reader.Gen4Battle: BattleSystem.parties and BattleContext.battleMons.
     const auto system=gen4_battle_system(game,read32);
     if(!in_ram(system,std::max<unsigned>(game->offBattleContext,0x6c)))return;
     const auto ctx=read32(system+game->offBattleContext);
-    if(!in_ram(ctx,battle_offBattleMons+2*0xc0))return;
+    if(!in_ram(ctx,battle_offBattleMons+4*0xc0))return;
     const auto type=read32(system+battle_offBattleType);
-    if(type&2)return;
+    out.isDouble=(type&2)!=0;
     out.isTrainer=(type&1)!=0;
+    // BattleContext.curCommandState, a byte a battler: the second is asked once the first has picked.
+    const auto step=read32(ctx);
+    const auto picking=[&](int i){const unsigned n=(step>>(8*i))&0xff;return n>=1 && n<=10;};
+    out.asksRight=out.isDouble && !picking(0) && picking(2);
     foeParty=read32(system+0x6c);
-    for(unsigned i=0;i<mons.size();++i)mons[i]=ctx+battle_offBattleMons+i*0xc0;
+    for(unsigned i=0;i<(out.isDouble?4u:2u);++i)mons[i]=ctx+battle_offBattleMons+i*0xc0;
   }
   for(unsigned i=0;i<mons.size();++i){
-    const auto* b=at(mons[i],gen5?0x140:0xc0);
+    const auto* b=mons[i]?at(mons[i],gen5?0x140:0xc0):nullptr;
     if(!b)continue;
     auto& m=out.battlers[i];
     const int speciesId=u16(b+(gen5?0x0c:0));
@@ -195,35 +207,80 @@ void ds_read_battle_companion(const PkNdsFieldGame* game,uint32_t (*read32)(uint
       m.moves[k]=u16(b+(gen5?0x104+k*14:0x0c+k*2));
       m.pp[k]=b[gen5?0x106+k*14:0x2c+k];
     }
+    // The battle's own stats and stages (decodeGen4BattleMon / decodeGen5BattleMon), in the shared order: Attack, Defense,
+    // Speed, Sp. Atk, Sp. Def; Gen 5 keeps Speed last.
+    static constexpr int GEN5_ORDER[5]={0,1,4,2,3};
+    for(int k=0;k<5;++k){
+      const int from=gen5?GEN5_ORDER[k]:k;
+      m.stats[k]=u16(b+(gen5?0xee:2)+2*from);
+      m.stages[k+1]=static_cast<signed char>(std::clamp<int>(b[(gen5?0xfc:0x19)+from],0,12)-6);
+    }
+    for(int k=5;k<7;++k)m.stages[k+1]=static_cast<signed char>(std::clamp<int>(b[(gen5?0xfc:0x19)+k],0,12)-6);
+    m.heldItem=u16(b+(gen5?0x12:0x78));
+    m.ability=gen5?int(u16(b+0x16)):int(b[0x27]);
+    m.hasFacts=m.stats[0]>0 && m.stats[1]>0;
     identities[i]=gen5?b[0x19]:read32(mons[i]+0x68);
     if(i==PD_POS_OPPONENT_LEFT){
       if(gen5)out.foeActive=identities[i]%6;
       else foePersonality=identities[i];
     }
   }
-  if(!out.battlers[PD_POS_PLAYER_LEFT].species || !out.battlers[PD_POS_OPPONENT_LEFT].species)return;
+  if(!out.battlers[PD_POS_PLAYER_LEFT].species && !out.battlers[2].species)return;
+  if(!out.battlers[PD_POS_OPPONENT_LEFT].species && !out.battlers[3].species)return;
   out.valid=out.inBattle=true;
   auto copy=[](pd_mon& dst,const DsMon& src){
     dst.species=src.species;dst.level=src.level;dst.hp=src.hp;dst.maxHp=src.maxHp;
     dst.status=src.status;dst.personality=src.personality;dst.egg=src.egg;dst.shiny=src.shiny;
     std::copy(src.moves.begin(),src.moves.end(),dst.moves);
     std::copy(src.pp.begin(),src.pp.end(),dst.pp);
+    dst.heldItem=src.heldItem;
+    dst.stats.valid=src.stats[1]>0; // the party fields (pd_bn_from_party)
+    for(int k=0;k<6;++k)dst.stats.values[k]=src.stats[k];
   };
   for(const auto& mon:save.party){
     if(out.partyCount==PD_PARTY_SIZE)break;
     copy(out.party[out.partyCount++],mon);
   }
-  // The active slot's save record can lag HP and PP during a turn.
-  const auto& live=out.battlers[PD_POS_PLAYER_LEFT];
-  for(int i=0;i<out.partyCount;++i){
-    auto& mon=out.party[i];
-    const auto id=identities[PD_POS_PLAYER_LEFT];
-    const bool same=gen5?id==unsigned(i):id==mon.personality;
-    if(!same || live.species!=mon.species)continue;
-    mon.hp=live.hp;mon.maxHp=live.maxHp;mon.status=live.status;
-    std::copy(std::begin(live.moves),std::end(live.moves),mon.moves);
-    std::copy(std::begin(live.pp),std::end(live.pp),mon.pp);
-    break;
+  // The benched ones as the battle has them: the save's party is only written when it ends, so a Pokemon fainted or
+  // levelled up in it read as before until then (Gen5Reader's withBattle). Not where the battle set the level lower (a
+  // facility's level 50).
+  if(gen5){
+    const auto proc=gen5_battle_proc(game,read32);
+    const auto main=proc?read32(proc+game->offProcWork):0;
+    for(int i=0;in_ram(main,0xe4) && i<PD_PARTY_SIZE;++i){
+      const auto addr=read32(main+0xcc+4*i);
+      const auto* b=addr?at(addr,0x140):nullptr;
+      const int slot=b?b[0x19]:PD_PARTY_SIZE;
+      if(slot>=out.partyCount || int(u16(b+0x0c))!=out.party[slot].species || b[0x18]<out.party[slot].level)continue;
+      const int most=u16(b+0x0e);
+      if(most<=0 || most>999)continue;
+      auto& mon=out.party[slot];
+      mon.level=b[0x18];mon.maxHp=most;mon.hp=std::min<int>(u16(b+0x10),most);
+    }
+  }else{
+    const auto system=gen4_battle_system(game,read32);
+    const auto party=in_ram(system,0x6c)?read32(system+0x68):0;
+    if(in_ram(party,8) && int(read32(party+4))==out.partyCount)for(int i=0;i<out.partyCount;++i){
+      const auto* record=at(party+8+i*monSize,monSize);
+      DsMon mon;
+      if(!record || !ds_decode_mon(record,monSize,mon,save.game) || mon.personality!=out.party[i].personality ||
+         mon.species!=out.party[i].species || mon.level<out.party[i].level)continue;
+      out.party[i].level=mon.level;out.party[i].hp=mon.hp;out.party[i].maxHp=mon.maxHp;out.party[i].status=mon.status;
+    }
+  }
+  // The active slots' records can lag HP and PP during a turn.
+  for(int pos=0;pos<4;pos+=2){
+    const auto& live=out.battlers[pos];
+    if(!live.species)continue;
+    for(int i=0;i<out.partyCount;++i){
+      auto& mon=out.party[i];
+      const bool same=gen5?identities[pos]==unsigned(i):identities[pos]==mon.personality;
+      if(!same || live.species!=mon.species)continue;
+      mon.hp=live.hp;mon.maxHp=live.maxHp;if(!gen5)mon.status=live.status;
+      std::copy(std::begin(live.moves),std::end(live.moves),mon.moves);
+      std::copy(std::begin(live.pp),std::end(live.pp),mon.pp);
+      break;
+    }
   }
   // The foe's party record names its shininess even in a wild battle (both games keep the wild foe in the same
   // party structure the trainers' is read from), which SHINY ALERT counts on. The list below is a trainer's team.
@@ -257,6 +314,18 @@ void ds_read_battle_companion(const PkNdsFieldGame* game,uint32_t (*read32)(uint
   if(out.foeActive>=out.foeCount)out.foeActive=-1;
 }
 
+void ds_battle_party(DsCompanion& save,const pd_snapshot& battle){
+  if(!battle.valid || !battle.inBattle)return;
+  for(int i=0;i<battle.partyCount && size_t(i)<save.party.size();++i){
+    const auto& from=battle.party[i];
+    auto& mon=save.party[i];
+    if(mon.egg || mon.species!=from.species || mon.personality!=from.personality)continue;
+    mon.level=from.level;mon.hp=from.hp;mon.maxHp=from.maxHp;mon.status=from.status;
+    std::copy(std::begin(from.moves),std::end(from.moves),mon.moves.begin());
+    std::copy(std::begin(from.pp),std::end(from.pp),mon.pp.begin());
+  }
+}
+
 // The ball rows are the companion's battle read, a ball to a slot. Gen 4 fights on its own copy of the party
 // (BattleSystem.parties[0], beside the foe's at +0x6c) and writes it back afterwards, so a benched Pokemon's faint or
 // status is only there until the battle ends.
@@ -266,7 +335,7 @@ void ds_read_battle_balls(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t
   view.partyBalls={};view.foeBalls={};
   pd_snapshot info;
   ds_read_battle_companion(game,read32,ram,ramSize,save,info);
-  if(!info.valid)return;
+  if(!info.valid || info.isDouble)return;
   auto state=[](int species,int hp,uint32_t status)->uint8_t {return !species?0:hp<=0?3:status?2:1;};
   for(int i=0;i<info.partyCount;++i)
     view.partyBalls[i]=state(info.party[i].species,info.party[i].egg?1:info.party[i].hp,info.party[i].status);
@@ -318,7 +387,9 @@ const char* ds_battle_species(const DsBattleView& view){
 
 void DsBattleStrip::select(const DsBattleView& view,int dx,int dy,bool accept,bool back) {
   if(view.panel!=panel && view.panel==DsBattlePanel::Moves){
-    moveFocus=0;
+    if(!moveKept||moveSpecies!=view.species||movePersonality!=view.personality||movePartySlot!=view.partySlot||
+       !view.moves[moveFocus])moveFocus=0;
+    moveKept=true;moveSpecies=view.species;movePersonality=view.personality;movePartySlot=view.partySlot;
     moveReadyFrames=0;
     while(moveFocus<3 && !view.enabled(moveFocus))++moveFocus;
   }

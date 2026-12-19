@@ -160,6 +160,12 @@ class Gen1World(wildRaw: List<String>, bossRaw: List<String>, private val random
         )
     }
 
+    /** Every map with grass, water or SUPER ROD Pokémon, by wCurMap (the DEX's AREA, regrouped by [gen1Area]). */
+    override fun wildMaps(): Collection<Int> = (grass.keys + water.keys + superRod.keys).sorted()
+
+    /** One set a map: Gen 1 has no clock. */
+    override fun encounterSets(num: Int): List<Pair<Int, MapEncounters>> = listOf(-1 to encounters(0, num, null))
+
     override fun party(trainer: Int, progress: SaveProgress?): List<TrainerMon> {
         val own = lines.getOrNull(trainer)?.mons.orEmpty()
         val sh = shuffle ?: return own

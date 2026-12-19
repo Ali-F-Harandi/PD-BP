@@ -31,6 +31,16 @@ rewardText = 0x08E9809D
 questBitsOff = 0xF44
 subBitsOff = 0xF58
 
+# Super Mariomon (v1.4.2).gba: 30 quests.
+[record.MISSIONS_MARIOMON_V1_4_2]
+schema = 'gen3_missions'
+table = 0x08E7CF58
+maxCount = 30
+layout = 1
+rewardText = 0x08E7C979
+questBitsOff = 0xF44
+subBitsOff = 0xF58
+
 # Super Mariomon (v1.3).gba: 30 quests.
 [record.MISSIONS_MARIOMON_V1_3]
 schema = 'gen3_missions'

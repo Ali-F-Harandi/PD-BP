@@ -30,6 +30,8 @@
 # Names / types / moves / chart / map sections: scripts/gen_expansion_tables.py gen3_evolved.
 [config.gen3_evolved]
 base = 'emerald'
+# PC anywhere and FLY (gamedata/gen3/records/gen3_evolved.toml).
+fieldItems = 'FIELD_ITEMS_GEN3_EVOLVED'
 # gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
 movesInfoBase = 0x087A7850
 movesInfoStride = 0x48
@@ -64,6 +66,7 @@ moveCursor = 0x0200035C
 battlerControllerFuncs = 0x03002514
 handleInputChooseAction = 0x08064589
 handleInputChooseMove = 0x0806358D
+handleInputChooseTarget = 0x08063129  # read live: a scripted wild double, EMBER, the target arrow up
 completeWhenChoseItem = 0x08061FDD
 waitForMonSelection = 0x08062021
 partyMenu = 0x020335C0
@@ -87,6 +90,7 @@ itemPalCompressed = false
 # a written cell + A behaved as in v1.0.22.
 [config.gen3_evolved_v1_0_17]
 base = 'gen3_evolved'
+fieldItems = 'FIELD_ITEMS_GEN3_EVOLVED_V1_0_17'
 # gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
 movesInfoBase = 0x087A7368
 movesInfoStride = 0x48
@@ -97,6 +101,7 @@ monIconPaletteTable = 0x08D7D8F0
 itemIconTable = 0x08778A58  # gItemsInfo[0].iconPic
 handleInputChooseAction = 0x080644E9
 handleInputChooseMove = 0x080634ED
+handleInputChooseTarget = 0x08063089  # read live: a scripted wild double, EMBER, the target arrow up
 completeWhenChoseItem = 0x08061F3D
 waitForMonSelection = 0x08061F81
 
@@ -108,6 +113,7 @@ waitForMonSelection = 0x08061F81
 # written cell + A and the POKéMON switch behaved as in v1.0.22.
 [config.gen3_evolved_v1_0_26]
 base = 'gen3_evolved'
+fieldItems = 'FIELD_ITEMS_GEN3_EVOLVED_V1_0_26'
 # gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
 movesInfoBase = 0x087A7C90
 movesInfoStride = 0x48
@@ -118,8 +124,92 @@ monIconPaletteTable = 0x08D7E450
 itemIconTable = 0x08779380  # gItemsInfo[0].iconPic
 handleInputChooseAction = 0x0806466D
 handleInputChooseMove = 0x080636AD
+handleInputChooseTarget = 0x08063281  # read live: a scripted wild double, EMBER, the target arrow up
 completeWhenChoseItem = 0x0806217D
 waitForMonSelection = 0x080621C1
+
+# Generation 3 Evolved v1.1.6 (sha1 118206ee…): the same game rebuilt, still expansion 1.16.3 (its RHHEXP block), with a GAME
+# MODE / RANDOMIZATION screen in the new game's intro. Its RAM moved: no v1.0.x save was on hand, so it was mapped on a new
+# game played headless in it (`gen3_evolved_v1_1_6`: GAME MODE Normal, RANDOMIZATION off; the party / bag given through its
+# own createmon / additem / setflag, run by its ScriptContext_SetupScript 0x08216D69, saved in game in the bedroom). Every RAM
+# global below is the one `EngineSites` finds in its code (every site agreeing), each read in the captures:
+# - gPlayerParty 0x02034AB4 (+0x1450 from v1.0.22's), its count 0x02034AA4, the foe's 600 bytes on; gSaveBlock1Ptr /
+#   2Ptr 0x03005324 / 0x03005320 (SaveBlock2's gender +0x0D, key +0xB0 and the money SB1+0x490 as before: 3000); gMain
+#   0x03006820; gMapHeader 0x02001BC4 (mapsec 0x59), gObjectEvents 0x02001660, gBagPockets 0x02006CB0 (the same seven).
+# - Battle (`gen3_evolved_v1_1_6_battle`, a scripted wild PIDGEY): gBattleMons 0x02000500 (the same 0x8C layout),
+#   gBattleTypeFlags 0x020000D0, gBattlersCount 0x02000178, gBattlerPositions 0x0200017C, gBattlerPartyIndexes 0x02000164,
+#   gBattleStruct 0x020000D4 (monToSwitchIntoId at +0x15B), the cursors 0x02000360 / 0x02000364 (a written action cell + A opened the bag and the party,
+#   a written move cell + A spent that move's PP), gBattlerControllerFuncs 0x03002558: action / move / bag / party read live
+#   (0x08068035 / 0x08066D51 / 0x08064BCD / 0x08064C11). gPartyMenu 0x020349C0 (FireRed's list; the switch sent slot 1 in).
+# - ROM tables from its GF header: gSpeciesInfo 0x088213D0, gItemsInfo 0x087C6FAC, gMovesInfo 0x087FD9E4, the icon
+#   palettes 0x08D3754C. Names: gen_expansion_tables.py gen3_evolved_v1_1_6 (v1.0.22's tables but 2 items and 8 moves,
+#   Gen3EvolvedV1_1_6Gen.kt).
+[config.gen3_evolved_v1_1_6]
+base = 'gen3_evolved'
+# Its functions moved and no v1.1.6 ROM was on hand to find them: no PC anywhere or FLY (FieldItems.kt by kind gives none).
+fieldItems = 'none'
+movesInfoBase = 0x087FD9E4
+movesInfoStride = 0x48
+itemDescs = { base = 0x087C6FC0, stride = 0x30, descOff = -8 }
+playerParty = 0x02034AB4
+playerPartyCount = 0x02034AA4
+enemyParty = 0x02034D0C
+gMain = 0x03006820
+saveBlock1Ptr = 0x03005324
+saveBlock2Ptr = 0x03005320
+objectEvents = 0x02001660
+mapHeader = 0x02001BC4
+bagPockets = 0x02006CB0
+battleTypeFlags = 0x020000D0
+battlersCount = 0x02000178
+battlerPartyIndexes = 0x02000164
+battlerPositions = 0x0200017C
+battleMons = 0x02000500
+battleStructPtr = 0x020000D4
+# monToSwitchIntoId moved with the struct: +0x15B went from PARTY_SIZE to 1 as the switch to slot 1 was picked.
+monToSwitchIntoOff = 0x15B
+actionCursor = 0x02000360
+moveCursor = 0x02000364
+battlerControllerFuncs = 0x03002558
+handleInputChooseAction = 0x08068035
+handleInputChooseMove = 0x08066D51
+handleInputChooseTarget = 0x0806689D  # read live: a scripted wild double, EMBER, the target arrow up (else v1.0.22's, inherited)
+completeWhenChoseItem = 0x08064BCD
+waitForMonSelection = 0x08064C11
+partyMenu = 0x020349C0
+monIconTable = 0x08821438  # gSpeciesInfo[0].iconSprite
+monIconPaletteIndices = 0x0882145A  # gSpeciesInfo[0].iconPalIndex
+monIconPaletteTable = 0x08D3754C
+itemIconTable = 0x087C6FD0  # gItemsInfo[0].iconPic
+
+# Generation 3 Evolved v1.1.7 (sha1 3ea196b3…): v1.1.6 rebuilt again, still expansion 1.16.3. v1.0.22's save loads in it
+# (the party, the bag, the bedroom: `gen3_evolved_v1_1_7`), so it was mapped on that. `EngineSites` finds every RAM global
+# in its code by full votes, each read in the captures: the battle globals, the cursors, gMapHeader and gObjectEvents are
+# v1.1.6's; gPlayerParty and what sits by it (its count, the foe's, gPartyMenu, gBagPockets) 0xC higher, IWRAM's save
+# pointers, gMain and gBattlerControllerFuncs 8 higher. In its scripted wild battle (`gen3_evolved_v1_1_7_battle`) the
+# handlers read live are v1.1.6's (the target one in a scripted wild double, EMBER), a written action cell + A opened the
+# bag and the party, the POKéMON switch sent slot 1 in (monToSwitchIntoId +0x15B: PARTY_SIZE, then 1), a written move
+# cell + A spent EMBER's PP. ROM tables from its GF header, each 0x320-0x328 past v1.1.6's (gen_expansion_tables.py
+# gen3_evolved_v1_1_7: its names, types, moves and chart come out as v1.1.6's, so it runs on those).
+[config.gen3_evolved_v1_1_7]
+base = 'gen3_evolved_v1_1_6'
+# PC anywhere and FLY (gamedata/gen3/records/gen3_evolved.toml).
+fieldItems = 'FIELD_ITEMS_GEN3_EVOLVED_V1_1_7'
+movesInfoBase = 0x087FDD04
+itemDescs = { base = 0x087C72E0, stride = 0x30, descOff = -8 }
+playerParty = 0x02034AC0
+playerPartyCount = 0x02034AB0
+enemyParty = 0x02034D18
+gMain = 0x03006828
+saveBlock1Ptr = 0x0300532C
+saveBlock2Ptr = 0x03005328
+bagPockets = 0x02006CBC
+battlerControllerFuncs = 0x03002560
+partyMenu = 0x020349CC
+monIconTable = 0x08821758  # gSpeciesInfo[0].iconSprite
+monIconPaletteIndices = 0x0882177A  # gSpeciesInfo[0].iconPalIndex
+monIconPaletteTable = 0x08D37874
+itemIconTable = 0x087C72F0  # gItemsInfo[0].iconPic
 
 # Generation 3 Evolved v1.0.0 (CRC32 33D4DB7B) uses a separate RAM layout.
 # Live field, movement and menu captures verified the party, gMain counters,
@@ -127,6 +217,8 @@ waitForMonSelection = 0x080621C1
 # the same IDs for available species, items, moves and map sections.
 [config.gen3_evolved_v1_0_0]
 base = 'gen3_evolved'
+# The PC alone, by kind (FieldItems.kt's FIELD_ITEMS_GEN3_EVOLVED_V1_0_0_PC).
+fieldItems = 'none'
 playerParty = 0x02000234
 playerPartyCount = 0x02020C40
 gMain = 0x03002560
@@ -158,6 +250,7 @@ moveCursor = 0
 battlerControllerFuncs = 0
 handleInputChooseAction = 0
 handleInputChooseMove = 0
+handleInputChooseTarget = 0
 completeWhenChoseItem = 0
 waitForMonSelection = 0
 partyMenu = 0

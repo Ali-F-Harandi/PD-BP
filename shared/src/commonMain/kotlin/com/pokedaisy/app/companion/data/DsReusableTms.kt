@@ -52,10 +52,11 @@ object DsReusableTms {
     private fun isBl(b: ByteArray, at: Int) =
         (b[at + 1].toInt() and 0xF8) == 0xF0 && (b[at + 3].toInt() and 0xF8) == 0xF8
 
-    /** On: the `b` where it's still the game's `bne`; off: the `bne` back where it's ours. Emu thread. */
+    /** On: the `b` where it's still the game's `bne`; off: the `bne` back where it's ours, never in a game whose own file has
+     * the `b` (HG Reloaded: [ReusableTms.builtIn]). Emu thread. */
     fun sync(f: Found, on: Boolean, read: (Long, Int) -> ByteArray, write: (Long, ByteArray) -> Boolean) {
         val now = runCatching { read(f.site, 2) }.getOrNull() ?: return
         if (on && now.contentEquals(f.original)) write(f.site, f.patched)
-        else if (!on && now.contentEquals(f.patched)) write(f.site, f.original)
+        else if (!on && !ReusableTms.builtIn && now.contentEquals(f.patched)) write(f.site, f.original)
     }
 }

@@ -15,10 +15,11 @@ class StateResumeTest {
     private var failWrite = false
     private var failRead = false
     private var enabled = true
+    private var crashed = 0
     private val resume = StateResume(files,
         write = { p -> if (failWrite) false else { p.writeText(game.toString()); true } },
         read = { p -> reads++; if (failRead) false else { game = p.readText().toInt(); true } },
-        matchesSave = { matches }, enabled = { enabled }, snapshot = { game.toString().encodeToByteArray() })
+        matchesSave = { matches }, enabled = { enabled }, snapshot = { game.toString().encodeToByteArray() }, crashed = { crashed })
     @After fun clean() = root.deleteRecursively()
 
     @Test fun aMatchingSaveResumesTheGameAndKeepsItsCompanionData() {
@@ -67,6 +68,16 @@ class StateResumeTest {
         assertTrue(files.saveSlot(7, { it.writeText("7"); true }))
         assertFalse(resume.restore()); assertTrue(files.exists(7))
         failRead = false; assertTrue(resume.restore()); assertEquals(7, game)
+    }
+
+    /** A crashed game's last good resume point stays; one that was the crash already goes, and the game boots fresh. */
+    @Test fun aCrashedGameIsNeverTheResumePoint() {
+        assertTrue(resume.save()); game = 9; crashed = 1
+        assertFalse(resume.save()); assertTrue(resume.restore()); assertEquals(3, game)
+        crashed = 2; game = 9
+        assertFalse(resume.save()); assertFalse(files.resumeFile.isFile); assertFalse(resume.restore()); assertEquals(9, game)
+        crashed = 0
+        assertTrue(resume.save()); assertTrue(resume.restore())
     }
 
     /** A states folder that can't be made (under a file here; on the RG Rotate Android never made the app's folder):

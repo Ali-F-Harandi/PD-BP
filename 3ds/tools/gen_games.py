@@ -3,6 +3,7 @@
 
     cd ui-preview && gradle gameExport -PgameExport -Proms=<ROMs folder> -Pout=<dir>
     python3 3ds/tools/gen_games.py <dir>
+    python3 3ds/tools/gen_games.py --looks <dir>    # the themes and the Game Boy windows alone (one ROM's export will do)
 
 The export (ui-preview/src/render/GameExport.kt) runs each ROM through the app's own detection and writes what it
 picked. The configs, names and guides the 3DS / Linux companion reads are gamedata's (gamedata/targets/3ds.toml ->
@@ -129,7 +130,72 @@ def c_field(name, v, none=None):
     return None
 
 
+def col(v):
+    """A colour: 0xRRGGBB, or no shadow for a clear one."""
+    v = int(v)
+    if v == -1:
+        return "PD_SLOT_TEXT_OWN"
+    return "PD_NO_SHADOW" if (v >> 24) & 0xFF == 0 else f"0x{v & 0xFFFFFF:06X}"
+
+
+def layers(a, n):
+    a = a[:n]
+    return "{ " + ", ".join(f"{{ {col(c)}, {w} }}" for c, w in a) + " }", len(a)
+
+
+def look_c(l):
+    def lay(name, n):
+        return layers(l[name], n)
+    t, tn = lay("titleLayers", 4)
+    li, ln = lay("listLayers", 6)
+    ch, cn = lay("chipLayers", 4)
+    fm, fn = lay("fieldMoveLayers", 3)
+    names = ("titleFill", "titleText", "titleShadow", "listFill", "rowSelected", "label", "labelShadow", "value", "valueShadow", "success",
+             "fieldMove", "fieldMoveShadow", "featureFill", "featureText", "featureShadow", "muted", "mutedShadow", "frameDark", "frameLight",
+             "onBackdrop", "onBackdropShadow", "tabSelectedFill", "tabIdleFill")
+    tail = ("groupTitleText", "groupTitleShadow", "divider", "badgeText", "newBadge", "favorite", "imageWell", "hintBar", "hintShadow")
+    fill = l["groupTitleFill"]
+    return ("{ " + f"{t}, {li}, {ch}, {fm}, {tn}, {ln}, {cn}, {fn}, " + ", ".join(col(l[k]) for k in names)
+            + f", {col(fill) if fill != -1 else 'PD_NO_SHADOW'}, " + ", ".join(col(l[k]) for k in tail) + f", {round(l['scrim'] * 255)} }}")
+
+
+# The themes and the Game Boy games' windows, from the export's looks.json.
+def looks_c(src):
+    out = []
+    looks = json.load(open(os.path.join(src, "looks.json")))
+    # A theme is its own colours: 1.7.1's table had one game's in all of them.
+    colours = {}
+    for t in looks["themes"]:
+        same = colours.setdefault(look_c(t["light"]), t)
+        assert same is t or t["wash"] == same["wash"], f"{t['label']} has {same['label']}'s colours (GameExport.kt's exportLooks)"
+    out.append("const struct pd_theme pd_themes[] = {")
+    # POKéDAISY first: it's what the app starts in.
+    for t in sorted(looks["themes"], key=lambda t: (t["id"] != 8, t["seasonal"], t["id"])):
+        wash = t["wash"]
+        wash = "0xFFFFFF" if wash == -1 else f"0x{int(wash) & 0xFFFFFF:06X}"
+        out.append(f"    {{ {t['id']}, {c_str(t['label'])}, {wash}, {'true' if t['rainbow'] else 'false'}, {'true' if t['seasonal'] else 'false'},")
+        out.append(f"      {{ {look_c(t['light'])},\n        {look_c(t['dark'])} }} }},")
+    out += ["};", f"const int pd_theme_count = {len(looks['themes'])};", ""]
+    out.append("const struct pd_look pd_gb_looks[PD_GB_LOOK_COUNT][2] = {")
+    for k in ("YELLOW", "RED", "PURE_RED", "CRYSTAL"):
+        g2 = looks["gb"][k]
+        out.append(f"    {{ {look_c(g2['light'])},\n      {look_c(g2['dark'])} }},")
+    out += ["};", ""]
+    return out
+
+
+# Only those, in the table as it stands: a theme changed or added needs an export of any one ROM, not of the whole folder.
+def looks_only(src):
+    text = open(OUT, encoding="utf-8").read()
+    a = text.index("const struct pd_theme pd_themes[] = {")
+    b = text.index("const struct pd_party_palette* const pd_party_default[2]")
+    open(OUT, "w", encoding="utf-8").write(text[:a] + "\n".join(looks_c(src)) + "\n" + text[b:])
+    print(f"wrote {os.path.relpath(OUT, ROOT)}'s themes and Game Boy windows")
+
+
 def main():
+    if sys.argv[1] == "--looks":
+        return looks_only(sys.argv[2])
     src = sys.argv[1]
     games = json.load(open(os.path.join(src, "games.json")))
     target = tomllib.load(open(TARGET, "rb"))
@@ -344,13 +410,6 @@ def main():
         text = "{ " + ", ".join(a) + " }"
         return "&" + emit("dex_", [f"static const struct pd_gb_dex @ = {text};", ""], ("dex", text))
 
-    def col(v):
-        """A colour: 0xRRGGBB, or no shadow for a clear one."""
-        v = int(v)
-        if v == -1:
-            return "PD_SLOT_TEXT_OWN"
-        return "PD_NO_SHADOW" if (v >> 24) & 0xFF == 0 else f"0x{v & 0xFFFFFF:06X}"
-
     def slot(a):
         return "{ " + ", ".join(col(x) for x in a[:5]) + f", {col(a[5])}, {col(a[6])} }}"
 
@@ -368,10 +427,6 @@ def main():
                 + ", { " + ", ".join(col(ball[k]) for k in "KRHW") + f" }}, {round(p['emptyAlpha'] * 255)} }}")
         return emit("pp_", [f"static const struct pd_party_palette @ = {text};", ""], ("pp", text))
 
-    def layers(a, n):
-        a = a[:n]
-        return "{ " + ", ".join(f"{{ {col(c)}, {w} }}" for c, w in a) + " }", len(a)
-
     def bag_palette(b):
         panel, n = layers(b["panelLayers"], 6)
         desc, nd = layers(b["descLayers"], 4)
@@ -381,21 +436,6 @@ def main():
                 + f", {'true' if b['divider'] is not None else 'false'}, {'true' if back else 'false'}, "
                 + (f"{col(back[0])}, {col(back[1])}" if back else "0, 0") + " }")
         return emit("bp_", [f"static const struct pd_bag_palette @ = {text};", ""], ("bp", text))
-
-    def look_c(l):
-        def lay(name, n):
-            return layers(l[name], n)
-        t, tn = lay("titleLayers", 4)
-        li, ln = lay("listLayers", 6)
-        ch, cn = lay("chipLayers", 4)
-        fm, fn = lay("fieldMoveLayers", 3)
-        names = ("titleFill", "titleText", "titleShadow", "listFill", "rowSelected", "label", "labelShadow", "value", "valueShadow", "success",
-                 "fieldMove", "fieldMoveShadow", "featureFill", "featureText", "featureShadow", "muted", "mutedShadow", "frameDark", "frameLight",
-                 "onBackdrop", "onBackdropShadow", "tabSelectedFill", "tabIdleFill")
-        tail = ("groupTitleText", "groupTitleShadow", "divider", "badgeText", "newBadge", "favorite", "imageWell", "hintBar", "hintShadow")
-        fill = l["groupTitleFill"]
-        return ("{ " + f"{t}, {li}, {ch}, {fm}, {tn}, {ln}, {cn}, {fn}, " + ", ".join(col(l[k]) for k in names)
-                + f", {col(fill) if fill != -1 else 'PD_NO_SHADOW'}, " + ", ".join(col(l[k]) for k in tail) + f", {round(l['scrim'] * 255)} }}")
 
     patches = {}
     entries = []
@@ -411,9 +451,17 @@ def main():
             # gamedata's empty fields (its FLY / PC / Repel, USE / GIVE / TAKE, a bag of its own).
             items = g.get("fieldItems")
             lines = []
-            for part in (["fly"] if items and items.get("fly") else []) + (["field"] if items else []):
+            fly = (items or {}).get("fly") or {}
+            # The C side reads FlagGet and the move the way retail does, and gItems' records as itemNameLen + 30 bytes:
+            # a FLY read from the save block or by a bit (Monomyth's) and a bag of other records (Epsilon Emerald's
+            # 36 bytes) stay the app's alone.
+            own_fly = fly.get("flagsPtr") or (fly.get("moveBitField", -1) >= 0)
+            own_items = items and items.get("itemStride") is not None
+            for part in (["fly"] if fly and not own_fly else []) + (["field"] if items else []):
                 for field, spec in parts[part].items():
                     path, none = (spec["path"], spec.get("none")) if isinstance(spec, dict) else (spec, None)
+                    if own_items and field in ("gItems", "repelItems"):
+                        continue
                     v = walk(cfg, items, path)
                     if isinstance(v, dict):
                         continue
@@ -530,20 +578,7 @@ def main():
         seen1.add(sha1)
         out.append(line)
     out += ["};", f"const int pd_game_entry_count = {len(seen1)};", ""]
-    looks = json.load(open(os.path.join(sys.argv[1], "looks.json")))
-    out.append("const struct pd_theme pd_themes[] = {")
-    # POKéDAISY first: it's what the app starts in.
-    for t in sorted(looks["themes"], key=lambda t: (t["id"] != 8, t["seasonal"], t["id"])):
-        wash = t["wash"]
-        wash = "0xFFFFFF" if wash == -1 else f"0x{int(wash) & 0xFFFFFF:06X}"
-        out.append(f"    {{ {t['id']}, {c_str(t['label'])}, {wash}, {'true' if t['rainbow'] else 'false'}, {'true' if t['seasonal'] else 'false'},")
-        out.append(f"      {{ {look_c(t['light'])},\n        {look_c(t['dark'])} }} }},")
-    out += ["};", f"const int pd_theme_count = {len(looks['themes'])};", ""]
-    out.append("const struct pd_look pd_gb_looks[PD_GB_LOOK_COUNT][2] = {")
-    for k in ("YELLOW", "RED", "PURE_RED", "CRYSTAL"):
-        g2 = looks["gb"][k]
-        out.append(f"    {{ {look_c(g2['light'])},\n      {look_c(g2['dark'])} }},")
-    out += ["};", ""]
+    out += looks_c(sys.argv[1])
     fr = next(g for g in games if g["code"] == "BPRE" and g["rev"] == 1 and g["config"])
     a = party_palette(fr["party-light"]), party_palette(fr["party-dark"]), bag_palette(fr["bag-light"]), bag_palette(fr["bag-dark"])
     idx = next(i for i, l in enumerate(out) if l.startswith("const struct pd_game_entry pd_game_entries"))

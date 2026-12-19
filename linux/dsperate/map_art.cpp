@@ -1,6 +1,9 @@
 // GPL-3.0. Container/tile decoding adapted from upstream NdsArt.kt.
 #include "map_art.h"
+#include "battle_moves.h"
+#include <strings.h>
 #include "data_gen.h"
+#include "external.h"
 #include <algorithm>
 #include <stdexcept>
 #include <string>
@@ -386,6 +389,7 @@ std::vector<DsDexEvolution> ds_dex_evolutions(const DsDexArt& art,int species){
 }
 
 std::vector<DsDexMove> ds_level_moves(const DsDexArt& art,DsGame game,int species){
+  if(const auto* x=ds_external_for(game))return x->level_moves(species);
   std::vector<DsDexMove> moves;
   const bool unova=ds_unova(game);
   if(species<=0 || species>(unova?649:493))return moves;
@@ -403,6 +407,7 @@ std::vector<DsDexMove> ds_level_moves(const DsDexArt& art,DsGame game,int specie
 }
 
 DsDexPage ds_dex_page(const DsDexArt& art,DsGame game,int species){
+  if(const auto* x=ds_external_for(game))return x->dex_page(species);
   DsDexPage page;
   const bool unova=ds_unova(game);
   if(species<=0 || species>(unova?649:493))return page;
@@ -517,6 +522,47 @@ std::vector<std::vector<uint32_t>> ds_hud_item_icons(const std::vector<uint8_t>&
     }
     return icons;
   }catch(const std::exception& e){std::fprintf(stderr,"DS HUD item art: %s\n",e.what());return {};}
+}
+
+// DsMoveRecord's fields in the cart's move records: Gen 4's 16 bytes (the effect's u16, the kind, power, type, accuracy, PP,
+// ... priority at 10), Gen 5's 36 (type, quality, kind, power, accuracy, PP, priority, hit count, ... the effect's u16 at 16,
+// recoil / drain at 18), checked as ds_move_base_pp's.
+std::vector<DsMoveRecord> ds_move_records(const std::vector<uint8_t>& rom,DsGame game){
+ try{
+  const bool unova=ds_unova(game);
+  const auto narc=file(rom,unova?"/a/0/2/1":game==DsGame::Platinum?"/poketool/waza/pl_waza_tbl.narc":"/a/0/1/1");
+  const unsigned count=u16(narc,u16(narc,12)+8);
+  std::vector<DsMoveRecord> out(count);
+  for(unsigned id=1;id<count;++id){
+   const auto m=member(narc,id);
+   if(m.size()<(unova?19u:11u))continue;
+   auto& r=out[id];
+   // The portable chart keeps the Gen 4 gap at 9.
+   r.type=unova?(m[0]>=9?m[0]+1:m[0]):m[4];
+   if(unova)r.category=m[2]==1?1:m[2]==2?2:0;
+   else r.category=m[2]==0?1:m[2]==1?2:0;
+   r.power=m[3];
+   r.accuracy=m[unova?4:5];
+   if(r.accuracy>100)r.accuracy=0; // Gen 5's 101: it never misses
+   r.pp=m[unova?5:6];
+   r.priority=int8_t(m[unova?6:10]);
+   r.effect=u16(m,unova?16:0);
+   if(unova){r.hits=m[7];r.drain=int8_t(m[18]);}
+  }
+  if(count<=33 || out[1].pp!=35 || out[33].pp!=35)return {};
+  return out;
+ }catch(const std::exception&){return {};}
+}
+// The cart's ability names by id (NdsArt's NameBanks). A language port numbers its text banks its own way: the first
+// ability is asked for, and none of them shown where it isn't the one every game starts with.
+std::vector<std::string> ds_ability_names(const std::vector<uint8_t>& rom,DsGame game){
+ try{
+  const bool unova=ds_unova(game),johto=game==DsGame::Johto;
+  const int bank=ds_unova_sequel(game)?374:unova?182:johto?720:610;
+  auto names=dex_text(member(file(rom,unova?"/a/0/0/2":johto?"/a/0/2/7":"/msgdata/pl_msg.narc"),bank),unova,unova?164:123);
+  if(names.size()<=123 || strcasecmp(names[1].c_str(),"Stench"))return {};
+  return names;
+ }catch(const std::exception&){return {};}
 }
 
 // Each move's base PP, from the cart's own move table (Platinum's pl_waza_tbl.narc, HeartGold / SoulSilver's a/0/1/1,

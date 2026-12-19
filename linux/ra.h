@@ -90,6 +90,8 @@ bool pd_ra_prompt_submit(void);
 void pd_ra_prompt_cancel(void);
 
 // A save state's achievement progress, beside it as <state>.ra.
+// The game was started again (RESTART GAME): the achievements in progress count from nothing.
+void pd_ra_reset(void);
 void pd_ra_save_progress(const char *statePath);
 void pd_ra_load_progress(const char *statePath);
 

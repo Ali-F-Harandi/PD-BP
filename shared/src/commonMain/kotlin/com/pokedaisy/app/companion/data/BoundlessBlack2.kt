@@ -22,15 +22,15 @@ import okio.Path
  *   National Dex number, its top 2 the party icon's palette (retail's species keep retail's byte table);
  * - [Build.itemIconGaps]: the item ids past retail's last (638) with no icon of their own, sorted; the others' icons follow
  *   retail's in `/a/0/2/5` as (graphics, palette) pairs from member [NEW_ITEM_ICONS], after two for items 534 and 535;
- * - [Build.newMachines]: [Build.machineCount] records (item u16, move u16, then the machine's numbers: two bytes, v1.1.0's
- *   two u16s, [Build.machineStride]) for the machines past TM95.
+ * - [Build.newMachines]: [Build.machineCount] records (item u16, move u16, then the machine's compatibility bit and its
+ *   number, [Build.machineStride]: [Machine.read]) for the machines past TM95.
  * Its DEX is a National Dex of 1,025 (the added species 650 .. 1025: [speciesOf] / [nationalOf]), their pages from the
  * cart ([categoryLine] & co.) and their seen / caught bits from a block of its own ([Build.dexData]); its Town Map one
  * map 512 wide, Unova and Johto ([TOWN_MAP_PICTURE]). Its save is 1 MB (Black 2's is 512 KB) and a retail Black 2 save is
- * erased as corrupted: it needs a new game (v1.0's save loads in v1.0.8). Another build fails [matches] and is not
- * supported: [buildOf] checks the ARM9 the header points at by its CRC32 ([Build.arm9Crc]), so a build whose code moved
- * is never read with another's offsets (its chart, species and machines read from the wrong place, its ITCM bytes put
- * back wrong after every job), while one that changed only the game's data, ARM9 untouched, still is.
+ * erased as corrupted: it needs a new game (v1.0's save loads in v1.0.8). [buildOf] checks the
+ * ARM9 the header points at by its CRC32 ([Build.arm9Crc]), so a build whose code moved is never read with another's offsets (its chart, species and machines read from the wrong place, its ITCM bytes put
+ * back wrong after every job), while one that changed only the game's data, ARM9 untouched, still is. A build that isn't
+ * one of [BUILDS] or a kit's is looked for in the cart itself ([BoundlessFinder]), all of it or nothing.
  */
 object BoundlessBlack2 {
     const val CODE = "IMWE"
@@ -58,6 +58,8 @@ object BoundlessBlack2 {
     const val SIG_ARM9_OFFSET = 0x1D0DA000L
     const val SIG_ARM9_SIZE = 0x900A4L
     private const val TITLE = "POKEMON B2"
+    /** An ARM9 size a build may have (the native check's own range, pk_nds_field_set_kit_arm9). */
+    private val ARM9_SIZES = 0x80000L..0x200000L
 
     const val CHART_TYPES = 18
     const val FIRST_NEW_SPECIES = 710
@@ -68,6 +70,43 @@ object BoundlessBlack2 {
     /** `/a/0/2/5`'s first added member (retail's archive has 1025). */
     const val NEW_ITEM_ICONS = 0x401
     const val NEW_MACHINE_COUNT = 25
+    /** The first added machine's item id (TM96); [Build.ownedMachines] counts from it. */
+    const val FIRST_MACHINE_ITEM = 1024
+
+    /**
+     * One machine past TM95 ([Build.newMachines]): the item, the move it teaches, its number (TM96, ... HM07: as the bag's
+     * TM pocket shows it) and [bit], its compatibility bit (the game's own rule: 0 .. 100 are retail's TM / HM bits in the
+     * personal record, past those a row of the cart's [MACHINE_FITS] file, row bit - 101).
+     */
+    class Machine(val item: Int, val move: Int, val number: Int, val hm: Boolean, val bit: Int) {
+        val label: String get() = (if (hm) "HM" else "TM") + number.pad(2)
+
+        companion object {
+            /** Record [i] of a build's table: v1.0's 6 bytes (the bit, then the number, its top bit = HM), v1.1.0's 8 (the number
+             * as a u16, its top bit = HM, then the bit as a u16). */
+            fun read(arm9: ByteArray, build: Build, i: Int): Machine {
+                val o = build.newMachines + i * build.machineStride
+                val item = u16le(arm9, o)
+                val move = u16le(arm9, o + 2)
+                return if (build.machineStride >= 8) {
+                    val n = u16le(arm9, o + 4)
+                    Machine(item, move, n and 0x7FFF, n and 0x8000 != 0, u16le(arm9, o + 6))
+                } else {
+                    val n = arm9[o + 5].toInt() and 0xFF
+                    Machine(item, move, n and 0x7F, n and 0x80 != 0, arm9[o + 4].toInt() and 0xFF)
+                }
+            }
+        }
+    }
+
+    /**
+     * The added machines' compatibility: `/a/0/2/5`'s member that starts "TML1" (its last but one: 1535 on v1.0.9, 1687 on
+     * v1.1.0), then a u16 count of personal records (1547) and a u16 row size (194 bytes), then a row a machine bit past
+     * retail's 101, a bit per personal record low bit first. Read by the added code's check (headless, on all four builds:
+     * `"TML1"`, row = bit - 101, byte = 8 + row x size + id / 8).
+     */
+    const val MACHINE_FITS = "TML1"
+    const val FIRST_FITS_BIT = 101
 
     /**
      * One build's code: its ARM9 by CRC32 ([arm9Crc]: the [arm9Size] bytes at [arm9Offset]), where its added
@@ -99,7 +138,19 @@ object BoundlessBlack2 {
         /** How many [newMachines] records there are and each one's size: 25 of 6 bytes until v1.1.0's 100 of 8. */
         val machineCount: Int = NEW_MACHINE_COUNT,
         val machineStride: Int = 6,
+        /** Whether PC anywhere and FLY's jobs may run: false only for a build found by itself ([BoundlessFinder]) whose
+         * code at the functions they call isn't Black 2's. */
+        val calls: Boolean = true,
+        /**
+         * Whether the Gen 5 helpers that act on Black 2's own code or RAM at Black 2's addresses were tried headless on this
+         * build ([gen5QolProven]; each helper's gate says what it proved): [V1_0_9], [DEFINITIVE] and [V1_1_0] so far, as
+         * another build's code may have moved under the same header.
+         */
+        val gen5Qol: Boolean = false,
     ) {
+        /** Which added machines the player has: a bit per item from 1024 ([FIRST_MACHINE_ITEM]), item - 1024 low bit first
+         * (the game's TM pocket lists them from it, a static buffer of its added code: they never go in the save's pocket). */
+        val ownedMachines: Long get() = 0x02207B98L + ramShift
         /** "B2DEXEXT" as the game loaded its block: [dexData] - 0x100 ([Gen5ExtraDex]). Another copy 0x80 before the
          * bits is written only by its save code, so it's missing until the player saves in a session (both builds,
          * headless after CONTINUE): the reader checks this one. */
@@ -138,14 +189,16 @@ object BoundlessBlack2 {
      * ITCM land on a `push` there (10 at v1.0.8's offset). Black 2's SaveControl (0x0209A338) and GameSystem
      * (0x021410F4) are still the code's, and of the six overlays it changed (12, 36, 165, 167, 168, 287) field overlay
      * 12 still has StartMenuEvent, ScriptEvent(Check) and FldSkill_* and overlay 36 FieldEventCheck at Black 2's
-     * addresses, each a `push` (PC and FLY's calls). Its cart's SHA-1 is [DEFINITIVE_SHA1], from its submitter's
+     * addresses, each a `push` (PC and FLY's calls). Its machines are v1.0.9's 25 and six more (items 1048 .. 1053, TM120 ..
+     * TM125), a copy right after v1.0.9's table ([newMachines] 0xB0BFC, 0x022130BC in RAM), which the code's nine references
+     * read, the loops' counts 25 -> 31. Its cart's SHA-1 is [DEFINITIVE_SHA1], from its submitter's
      * patched cart. Played headless on v1.0.9.3 ([DEFINITIVE_V1_0_9_3_SHA1], the same ARM9): the
      * boundless_black2_definitive* fixtures (v1.0's save on the lookout, the rival's battle, PC and FLY, then an overworld
      * Pokemon's battle on Route 1).
      */
     val DEFINITIVE = Build("Definitive Edition v1.0.9", DEFINITIVE_SHA1, 0x4D66F901L, chart = 0xADD26, newSpecies = 0xA3E46,
-        itemIconGaps = 0xB07C4, itemIconGapCount = 287, newMachines = 0xB0B52, itcmInArm9 = 0xBBBB4, ramShift = 0x74,
-        arm9Size = 0x93D90L, crcFrom = 0x4000)
+        itemIconGaps = 0xB07C4, itemIconGapCount = 287, newMachines = 0xB0BFC, itcmInArm9 = 0xBBBB4, ramShift = 0x74,
+        arm9Size = 0x93D90L, crcFrom = 0x4000, machineCount = 31, gen5Qol = true)
     /**
      * The Overworld Encounters add-on (by Background_Border_33, who made [DEFINITIVE]; a BPS over the clean English v1.0.9,
      * CRC32 362B6CC1 in, DE403FEA out): wild Pokemon walking the grass, on v1.0.9's code. Its stored ARM9 is 0x91564
@@ -159,7 +212,7 @@ object BoundlessBlack2 {
         itemIconGaps = 0xB07C4, itemIconGapCount = 287, newMachines = 0xB0B52, itcmInArm9 = 0xBBBB4, ramShift = 0x74,
         arm9Size = 0x91564L)
     val V1_0_9 = Build("v1.0.9", V1_0_9_SHA1, 0xE9603220L, chart = 0xADD26, newSpecies = 0xA3E46, itemIconGaps = 0xB07C4,
-        itemIconGapCount = 287, newMachines = 0xB0B52, itcmInArm9 = 0xBBBB4, ramShift = 0x74, arm9Size = 0x902A4L)
+        itemIconGapCount = 287, newMachines = 0xB0B52, itcmInArm9 = 0xBBBB4, ramShift = 0x74, arm9Size = 0x902A4L, gen5Qol = true)
     /**
      * v1.0.10 (the hack's own xdelta over the clean cart; its site lists the patched SHA-256 0461a6c1...): the added code
      * rebuilt again under the same header, its stored ARM9 0x910A4 bytes ([arm9Size], CRC32 11BBA091), 0xC4DDC unpacked
@@ -194,40 +247,54 @@ object BoundlessBlack2 {
      */
     val V1_1_0 = Build("v1.1.0", V1_1_0_SHA1, 0x33D61749L, chart = 0xAEAAA, newSpecies = 0xA4462, itemIconGaps = 0xB19AC,
         itemIconGapCount = 211, newMachines = 0xB1CBA, itcmInArm9 = 0xBE294, ramShift = 0xD34, arm9Size = 0x920A4L,
-        arm9Offset = 0x1D176000L, machineCount = 100, machineStride = 8)
+        arm9Offset = 0x1D176000L, machineCount = 100, machineStride = 8, gen5Qol = true)
     /**
      * Background_Border_33's Definitive Edition again, now over v1.1.0: v1.1.0's header place for its ARM9 (0x1D176000), 0x96790
      * bytes (CRC32 7685FF09 over all of them); unpacked 0xCB118 bytes, v1.1.0's 0xC62BC with eight more autoload blocks after
      * it (0x02231380 .. 0x02236EC8, past v1.1.0's added code and its buffers). Against v1.1.0's unpacked ARM9: the chart, the
-     * 376 species words, the 211 item ids without an icon and the 100 machines at v1.1.0's offsets byte for byte; the ITCM's
-     * two parts where v1.1.0's are (33 bytes of hooks in its code, 4 of them in [ITCM_KEEP_ADDR]'s window, which is kept from
- * this cart's own image), 31 bytes in retail's
+     * 376 species words and the 211 item ids without an icon at v1.1.0's offsets byte for byte; the ITCM's
+     * two parts where v1.1.0's are (33 bytes of hooks in its code; 21 bytes of [ITCM_KEEP_ADDR]'s 12 KB window differ from
+     * v1.1.0's, which is kept from this cart's own image), 31 bytes in retail's
      * part and 63 in the added code (calls redirected), and the buffers v1.1.0's ([ramShift] 0xD34: the only shift with code
      * words at all four, 29 of them, as in v1.1.0). Of its overlays 12, 36, 140, 165 (0xB40 longer), 167, 168, 186, 207 and
-     * 287 changed, none within 16 bytes of an address the field read, the battle read or PC and FLY's jobs use.
+     * 287 changed, none within 16 bytes of an address the field read, the battle read or PC and FLY's jobs use. The machines
+     * moved: v1.1.0's 100 are still there, but the code's nine references to that table point at a copy the add-on loads at
+     * 0x02236B80 ([newMachines] 0xCACF0) with five more (items 1123 .. 1127: 105 records of 8 bytes), the loops' counts 100 -> 105.
      */
     val DEFINITIVE_V1_1_0 = Build("Definitive Edition v1.1.0", DEFINITIVE_V1_1_0_SHA1, 0x7685FF09L, chart = 0xAEAAA,
-        newSpecies = 0xA4462, itemIconGaps = 0xB19AC, itemIconGapCount = 211, newMachines = 0xB1CBA, itcmInArm9 = 0xBE294,
-        ramShift = 0xD34, arm9Size = 0x96790L, arm9Offset = 0x1D176000L, machineCount = 100, machineStride = 8)
+        newSpecies = 0xA4462, itemIconGaps = 0xB19AC, itemIconGapCount = 211, newMachines = 0xCACF0, itcmInArm9 = 0xBE294,
+        ramShift = 0xD34, arm9Size = 0x96790L, arm9Offset = 0x1D176000L, machineCount = 105, machineStride = 8, gen5Qol = true)
     val BUILDS = listOf(V1_0, V1_0_8, DEFINITIVE, OVERWORLD, V1_0_9, V1_0_10, V1_1_0, DEFINITIVE_V1_1_0)
+
+    /** What [matches] goes by, for a cache of its answers (the library's): the last number goes up with a change to what
+     * [BoundlessFinder] takes. */
+    val SUPPORT_STAMP: String get() = "boundless:${BUILDS.joinToString(",") { it.version }}:search2"
 
     /** Builds the player's game kits describe (a kit's `[boundless]` table, GameKit.kt), looked at before [BUILDS]: a
      * kit naming the cart wins over the app's own row, like any kit for a game the app supports. Set by the activity when a
      * kit for the cart is found, emptied for any other game. */
     @Volatile var kitBuilds: List<Build> = emptyList()
 
-    /** The build [read] (cart offset, length) is, or null for anything else: the header's ARM9 size picks the builds
-     * to try (with the header's ARM9 offset, [Build.arm9Offset]), each its own CRC32 over its own range of that ARM9
-     * ([Build.arm9Size], [Build.crcFrom]). */
-    fun buildOf(read: (Long, Int) -> ByteArray?): Build? {
+    /** Whether the running game is a build PC anywhere and FLY stay off in ([Build.calls]). */
+    val callsOff: Boolean get() = boundlessBlack2 && build?.calls == false
+
+    /** The build [read] (cart offset, length) is, or null for anything else: one the app or a kit knows,
+     * else one whose tables are all found in the cart itself ([BoundlessFinder]: a build newer than the app). */
+    fun buildOf(read: (Long, Int) -> ByteArray?): Build? = buildOf(read, kitBuilds + BUILDS, search = true)
+
+    /** [buildOf] among [known] alone, or with the search too. */
+    fun buildOf(read: (Long, Int) -> ByteArray?, known: List<Build>, search: Boolean): Build? {
         val head = read(0, 0x30)?.takeIf { it.size == 0x30 } ?: return null
         if (asciiString(head, 0x0C, 4) != CODE || (head[0x1E].toInt() and 0xFF) != REV ||
             asciiString(head, 0, TITLE.length) != TITLE) return null
         val offset = u32le(head, SIG_OFFSET.toInt())
         val size = u32le(head, 0x2C)
-        val sized = (kitBuilds + BUILDS).filter { it.arm9Offset == offset && it.arm9Size == size }.ifEmpty { return null }
+        // The header's ARM9 offset and size pick the builds to try, each its own CRC32 over its own range of that ARM9.
+        val sized = known.filter { it.arm9Offset == offset && it.arm9Size == size }
+        if (sized.isEmpty() && !search || size !in ARM9_SIZES) return null
         val arm9 = read(offset, size.toInt())?.takeIf { it.size == size.toInt() } ?: return null
         return sized.firstOrNull { it.crcFrom < arm9.size && crc32(arm9, it.crcFrom) == it.arm9Crc }
+            ?: if (search) BoundlessFinder.cached(read, arm9, offset).build else null
     }
 
     /** Whether [read] is Boundless Black 2 at all, any build: its game code and title. One that isn't one of [BUILDS]
@@ -242,6 +309,15 @@ object BoundlessBlack2 {
     val UNSUPPORTED_BUILD: String get() =
         "this Boundless Black 2 build isn't supported: ${BUILDS.filter { it !== DEFINITIVE && it !== OVERWORLD && it !== DEFINITIVE_V1_1_0 }.joinToString(", ") { it.version }}, " +
             "the Definitive Edition and the Overworld Encounters add-on are (PATCH A ROM makes ${V1_1_0.version} from a clean Black 2)"
+
+    /** Whether [build] is one the Gen 5 helpers were tried headless on ([Build.gen5Qol]). */
+    fun gen5QolProven(build: Build?): Boolean = build?.gen5Qol == true
+
+    /** Whether SHINY ODDS (and so SHINY ALERT) runs on [build]: Black 2's own way in ([ShinyOdds.DsRoller]), whose window
+     * and wild setup the hack keeps; tried headless on [V1_0_9] and [V1_1_0], a grass foe made shiny and drawn in its
+     * shiny colours. Not the Definitive Editions yet: their wild Pokemon walk the grass and their battles are set up as a
+     * trainer's, which the roller leaves alone, and no wild battle of theirs was met headless. */
+    fun shinyOddsProven(build: Build?): Boolean = build === V1_0_9 || build === V1_1_0
 
     /** Whether [read] (cart offset, length) is one of its builds ([buildOf]). */
     fun matches(read: (Long, Int) -> ByteArray?): Boolean = buildOf(read) != null
@@ -283,9 +359,14 @@ object BoundlessBlack2 {
      * hung battle). The ITCM's image is the unpacked ARM9's from [Build.itcmInArm9] (0x01FF8000 there; v1.0: every byte
      * of 0x01FF9400 .. 0x01FFFDA0 checked against the running game's; v1.0.8: all but 12 bytes at 0x01FFFC54, past the
      * window, which the game changes as it runs).
+     * 12 KB since the bag's USE / GIVE / TAKE (its helper at 0x01FFE000, its arguments right after it): the window ends
+     * at 0x01FFF000, under the first bytes the running game changes (0x01FFFC54 on v1.0.9, 0x01FFFE7C on v1.1.0: the
+     * window matched the running game's ITCM byte for byte on the field, in the party and bag screens). Written over
+     * with undefined instructions, 0x01FFC670 .. 0x01FFF000 left the field, its walking and the X menu running (v1.0.9,
+     * v1.1.0); 0x01FFF400 .. 0x01FFF800 (v1.0.9) and 0x01FFF800 .. 0x01FFFC00 (v1.1.0, PK_NDS_ITEM_ARGS) froze it.
      */
     const val ITCM_KEEP_ADDR = 0x01FFC000
-    const val ITCM_KEEP_LEN = 0x2000
+    const val ITCM_KEEP_LEN = 0x3000
 
     /** The flags its Town Map marks places by, in [places]' order: a town's arrival flag (kinds 0, 3, 5), what shows a
      * kind 4 place (below 0xF000: a story flag). [Telemetry.townsVisited]'s bit n is the n-th. */
@@ -338,7 +419,34 @@ object BoundlessBlack2 {
         val flySpots: List<FlySpot> = emptyList(),
         /** Its own ITCM code under our jobs' hook ([ITCM_KEEP_ADDR], [ITCM_KEEP_LEN] bytes); empty if it didn't fit. */
         val itcm: ByteArray = ByteArray(0),
+        /** The machines past TM95 in the table's order ([Machine]). */
+        val machines: List<Machine> = emptyList(),
+        /** The cart's [MACHINE_FITS] file; empty = none read (then no added machine fits anyone). */
+        val machineFits: ByteArray = ByteArray(0),
     ) {
+        private val byItem = machines.associateBy { it.item }
+
+        /** The added machine that is item [item]; null for any other item. */
+        fun machine(item: Int): Machine? = byItem[item]
+
+        /** The added machines where the app lists and teaches them: the builds they were tried on headless ([gen5QolProven]:
+         * the bag's list from [Build.ownedMachines], the labels and moves from [Build.newMachines], [fits]); none elsewhere. */
+        val shownMachines: List<Machine> get() = if (gen5QolProven(build)) machines else emptyList()
+
+        /** [machine] on the builds [shownMachines] has them. */
+        fun shownMachine(item: Int): Machine? = if (gen5QolProven(build)) byItem[item] else null
+
+        /** Whether [m] fits species id [species] ([MACHINE_FITS]; a form's own record isn't looked up: its base species'). */
+        fun fits(m: Machine, species: Int): Boolean {
+            val f = machineFits
+            if (f.size < 8 || species <= 0 || m.bit < FIRST_FITS_BIT || f.decodeToString(0, 4) != MACHINE_FITS) return false
+            val count = u16le(f, 4)
+            val row = u16le(f, 6)
+            if (species >= count || (species ushr 3) >= row) return false
+            val at = 8 + (m.bit - FIRST_FITS_BIT) * row + (species ushr 3)
+            return at < f.size && (f[at].toInt() shr (species and 7)) and 1 != 0
+        }
+
         /** [national] the other way: the species id of each added National Dex number (650 .. 1025). */
         val speciesByNational: Map<Int, Int> = national.entries.associate { (species, n) -> n to species }
     }

@@ -37,7 +37,7 @@ class ShinyHunt {
         private val NONE = Step(false, null)
 
         /** A battler as read: the same species at the same level with the same HP, stats and personality is the same one. */
-        private fun key(m: MonView): Any = listOf(m.species, m.level, m.maxHp, m.personality, m.stats, m.battleStats)
+        internal fun key(m: MonView): Any = listOf(m.species, m.level, m.maxHp, m.personality, m.stats, m.battleStats)
 
         /** Whether [snap]'s battle is a wild one, as far as the reader knows. */
         fun wild(snap: SnapshotView): Boolean = snap.isTrainerBattle?.not() ?: snap.enemyParty.isEmpty()

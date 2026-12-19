@@ -418,6 +418,10 @@ internal class CloudSettingsPages(
                 p.cloudCovers = !p.cloudCovers; changed()
                 if (p.cloudCovers) Cloud.syncLibrary(activity, library())
             },
+            SettingRow(tk("LIVE VIEW"), if (p.cloudLiveView) tk("ON") else tk("OFF"), labelBadge = NewFeatures.badge(NewFeatures.CLOUD_LIVE_VIEW),
+                subtitle = "While you play, your party, where you are and your battles show on the web as they happen") {
+                p.cloudLiveView = !p.cloudLiveView; changed()
+            },
             SettingRow(tk("MOBILE DATA"), if (p.cloudMobileData == 2) tk("OFF") else tk("ON"), subtitle = "Off: saves wait for Wi-Fi") {
                 p.cloudMobileData = if (p.cloudMobileData == 2) 0 else 2; changed()
             },

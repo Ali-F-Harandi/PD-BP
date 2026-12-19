@@ -235,7 +235,7 @@ void ui_nuzlocke_overlay(struct pd_ui* ui, struct pd_canvas* c) {
             bool on = i == ui->nuzValue || ui->pressedId == HIT_NUZ_PICK + i;
             if (on) pd_fill(c, ix - 4, ry, iw + 8, row, PD_ROW_SELECTED);
             pd_text(c, ix + 10, pd_text_y(ry, row), pd_tr(OPTIONS[i]), on ? PD_VALUE : PD_LABEL, on ? PD_VALUE_SHADOW : PD_LABEL_SHADOW);
-            if (i == ui->nuzValue) pd_triangle(c, ix, ry + 4, 5, PD_RIGHT, PD_VALUE);
+            if (i == ui->nuzValue) pd_cursor(c, ix, ry, row, PD_LABEL, PD_LABEL_SHADOW);
             ui_add_hit(ui, ix - 4, ry, iw + 8, row, HIT_NUZ_PICK + i);
             if (i < 2) ui_row_divider(c, ix - 2, ry + row - 1, iw + 4);
             ry += row;

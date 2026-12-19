@@ -197,5 +197,77 @@ bool pd_qol_exp_find(const uint8_t* rom, size_t size, struct pd_qol_exp* out) {
     if (sites != 2) return false;
     out->sent = sent;
     out->count = sites;
+    out->getexp = (uint32_t)c;
+    return true;
+}
+
+bool pd_qol_level_cap_find(const uint8_t* rom, size_t size, uint32_t getexp, struct pd_qol_level_cap* out) {
+    memset(out, 0, sizeof *out);
+    size_t end = (size_t)getexp + 0x900;
+    if (end > size - 10) end = size - 10;
+    int hits = 0;
+    long callee = -1;
+    for (size_t i = getexp; i < end; i += 2) {
+        if (u16(rom + i) != 0x2138 || u16(rom + i + 6) != 0x2864) continue; // movs r1, #0x38 ... cmp r0, #100
+        unsigned cond = rom[i + 9];
+        long t = bl_target(rom, size, i + 2);
+        if (t < 0 || (cond != 0xD0 && cond != 0xD1)) continue;
+        if (hits >= 2 || (hits && t != callee)) return false;
+        callee = t;
+        out->sites[hits] = ROM_BASE + (uint32_t)(i + 6);
+        memcpy(out->expect[hits], rom + i + 6, 4);
+        out->skipsOnEqual[hits] = cond == 0xD0;
+        hits++;
+    }
+    return hits == 2 && out->skipsOnEqual[1]; // the second (before each EXP step) always skips on equal
+}
+
+void pd_qol_level_cap_bytes(const struct pd_qol_level_cap* f, int i, int level, uint8_t out[4]) {
+    memcpy(out, f->expect[i], 4);
+    out[0] = (uint8_t)level;
+    out[3] = f->skipsOnEqual[i] ? 0xD2 : 0xD3; // beq -> bcs (skip at or past the cap); bne -> bcc (on only below it)
+}
+static bool ewram_addr(uint32_t a) { return a >= 0x02000000u && a < 0x02040000u; }
+// The word an `ldr rX, [pc, #n]` at [at] loads; 0 when it isn't one (the app's BattleBall.literal).
+static uint32_t ldr_lit(const uint8_t* rom, size_t size, size_t at) {
+    return at + 2 <= size && (u16(rom + at) & 0xF800) == 0x4800 ? literal(rom, size, at) : 0;
+}
+
+bool pd_qol_ball_find(const uint8_t* rom, size_t size, uint32_t completeWhenChose, uint32_t controllerFuncs,
+                      struct pd_qol_ball* out) {
+    memset(out, 0, sizeof *out);
+    if (!completeWhenChose || !controllerFuncs || completeWhenChose < ROM_BASE) return false;
+    size_t c = (completeWhenChose & ~1u) - ROM_BASE;
+    if (c < 0x3C || c + 0x40 > size) return false;
+    // CompleteWhenChoseItem: push {lr}; ... ldr gPaletteFade at +0x0C; ldr gSpecialVar_ItemId at +0x18; ldrh r1, [r0].
+    if (u16(rom + c) != 0xB500 || u16(rom + c + 0x1A) != 0x8801) return false;
+    uint32_t fade = ldr_lit(rom, size, c + 0x0C), item = ldr_lit(rom, size, c + 0x18);
+    if (!ewram_addr(fade) || !ewram_addr(item)) return false;
+    static const int BEFORE[2] = { 0x3C, 0x38 }; // FireRed / LeafGreen / Emerald, then Ruby / Sapphire
+    long open = -1;
+    for (int k = 0; k < 2 && open < 0; k++) {
+        size_t o = c - (size_t)BEFORE[k];
+        if (u16(rom + o) == 0xB500 && ldr_lit(rom, size, o + 2) == fade && ldr_lit(rom, size, o + 0x0E) == controllerFuncs &&
+            ldr_lit(rom, size, o + 0x18) == ROM_BASE + (uint32_t)c + 1)
+            open = (long)o;
+    }
+    if (open < 0) return false;
+    // PlayerHandleChooseItem: the one pool word OpenBagAndChooseItem | 1; its first call is the fade.
+    uint32_t want = ROM_BASE + (uint32_t)open + 1;
+    long at = -1;
+    for (size_t i = 0; i + 4 <= size; i += 4) {
+        if (u32(rom + i) != want) continue;
+        if (at >= 0) return false;
+        at = (long)i;
+    }
+    if (at < 0) return false;
+    long start = -1;
+    for (long o = at - 2; o >= 0 && o >= at - 0x60; o -= 2)
+        if (u16(rom + o) == 0xB530) { start = o; break; }
+    if (start < 0 || u16(rom + start + 4) != 0x2001 || u16(rom + start + 0x0E) != 0x2310) return false;
+    long call = bl_target(rom, size, (size_t)start + 0x10);
+    if (call < 0) return false;
+    *out = (struct pd_qol_ball) { controllerFuncs, ROM_BASE + (uint32_t)open, ROM_BASE + (uint32_t)c, item, fade,
+                                  ROM_BASE + (uint32_t)call, 7 };
     return true;
 }

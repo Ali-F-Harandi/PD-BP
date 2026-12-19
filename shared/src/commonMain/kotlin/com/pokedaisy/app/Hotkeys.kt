@@ -49,7 +49,9 @@ class Hotkeys private constructor(
         // A DS game on one screen: its touch screen floating over the game (DS LAYOUT), or closed again. L2.
         TOUCH_SCREEN(tk("TOUCH SCREEN")),
         // A DS game on one screen held sideways steps to the next DS LAYOUT (ONE SCREEN, SIDE BY SIDE...). R2.
-        DS_LAYOUT(tk("DS LAYOUT"));
+        DS_LAYOUT(tk("DS LAYOUT")),
+        // No default keys: ASPECT flips between EXPAND and ORIGINAL (a game that has EXPAND).
+        EXPAND(tk("EXPAND"));
 
         /** A DS game's own ([TOUCH_SCREEN], [DS_LAYOUT]): it fires only where it does something ([dsActive]), and there
          * it takes its keys from the other hotkeys on them - L2 / R2, SPEED CYCLE's and FF HOLD's in every other game. */

@@ -40,3 +40,46 @@ itemIconTable = 0x089EBCE0 # gItemsInfo[0].icon
 itemIconStride = 0x30
 itemPalCompressed = false
 itemDescs = { base = 0x089EBCD0, stride = 0x30, descOff = -8, count = 884 }
+
+# Crestfall 2.1.0, BPEE, CRC32 88EEE2C6 (pokeemerald-expansion 1.17.2). 2.0.0 rebuilt: its EWRAM unchanged (every
+# global EngineSites finds in its code is 2.0.0's), IWRAM's gMain and save-block pointers 4 bytes lower, every ROM table
+# 0x1820 later (gSpeciesInfo, gMovesInfo, gItemsInfo, the icon palettes: its GF header). Checked on a new game played
+# headless (the crestfall / crestfall_battle fixtures' READMEs).
+[config.crestfall_v2_1_0]
+playerParty = 0x02000240
+playerPartyCount = 0x020207B0
+battleMons = 0x02000BA0
+battleMonLayout = 'GEN3_EVOLVED_BATTLE_MON'
+battlerPositions = 0x0200007C
+battlerPartyIndexes = 0x020000FC
+enemyParty = 0x02000498
+battlersCount = 0x0200003C
+battleTypeFlags = 0x020000CC
+gMain = 0x030024CC
+saveBlock1Ptr = 0x03002444
+saveBlock2Ptr = 0x03002440
+objectEvents = 0x02000DD0
+mapHeader = 0x020207B4
+mapTypeOff = 0x16
+bagPockets = 0x020207D0
+bagPocketCount = 5
+bagPocketOrder = 'EMERALD_BAG_POCKET_ORDER'
+encryptionKeyOff = 0xB4
+moneyOff = 0x490
+playerGenderOff = 0x10
+speciesMask = 0x7FF
+moveMask = 0x7FF
+ppMask = 0x7F
+heldItemMask = 0x3FF
+partyMonLayout = 'EXPANSION_LONG_NAME_PARTY_MON'
+eggSpecies = 1573
+monIconTable = 0x08A07038 # gSpeciesInfo[0].iconSprite
+monIconStride = 0x108
+monIconPaletteIndices = 0x08A0705A
+monPalIdxStride = 0x108
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x084882FC
+itemIconTable = 0x089ED500 # gItemsInfo[0].icon
+itemIconStride = 0x30
+itemPalCompressed = false
+itemDescs = { base = 0x089ED4F0, stride = 0x30, descOff = -8, count = 884 }

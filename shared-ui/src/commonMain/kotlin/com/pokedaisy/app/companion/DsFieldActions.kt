@@ -1,6 +1,16 @@
 package com.pokedaisy.app.companion
 
+import com.pokedaisy.app.companion.data.BoundlessBlack2
+import com.pokedaisy.app.companion.data.CenterResult
 import com.pokedaisy.app.companion.data.DsBag
+import com.pokedaisy.app.companion.data.DsCenter
+import com.pokedaisy.app.companion.data.DsPartyOrder
+import com.pokedaisy.app.companion.data.DsMoveStats
+import com.pokedaisy.app.companion.data.DsTm
+import com.pokedaisy.app.companion.data.MoveLearning
+import com.pokedaisy.app.companion.data.TmFit
+import com.pokedaisy.app.companion.data.MoveOrderResult
+import com.pokedaisy.app.companion.data.PartySwapResult
 import com.pokedaisy.app.companion.data.DsCartFeatures
 import com.pokedaisy.app.companion.data.DsTradeEvo
 import com.pokedaisy.app.companion.data.DsWildRates
@@ -52,6 +62,12 @@ open class DsFieldActions(
     private val actionResults: (seq: Int) -> IntArray?,
     private val setItemEffect: (heal: Int, healDiv: Int, revive: Int, statusMask: Int, pp: Int, ppAll: Int) -> Unit = { _, _, _, _, _, _ -> },
     private val cancelNative: () -> Unit = {},
+    /** The game is up on any DS core: what the plain RAM writes ([DsCenter]) need ([active] also wants melonDS's job caller). */
+    private val running: () -> Boolean = active,
+    /** NO HMS NEEDED is on: FORGET may take the party's last Surf. */
+    private val hmFree: () -> Boolean = { false },
+    /** REUSABLE TMS is on and works here: a TM taught from the bag stays in it. */
+    private val reusableTms: () -> Boolean = { false },
 ) {
     private val generation = atomic(0)
 
@@ -72,13 +88,13 @@ open class DsFieldActions(
     private fun gen5Spots() = gen5FlySpots(snapshot().game)
 
     /** A DS game whose PC `pk_nds_call` supports (Gen 4 & Gen 5). */
-    fun canPc(): Boolean = active() && snapshot().game.let { gen4ConfigFor(it) != null || gen5ConfigFor(it) != null }
+    fun canPc(): Boolean = active() && !BoundlessBlack2.callsOff && snapshot().game.let { gen4ConfigFor(it) != null || gen5ConfigFor(it) != null }
 
     /** A DS game whose FLY `pk_nds_call` supports (Gen 4 Platinum/HG/SS or Gen 5 B/W/B2/W2). */
     fun canFly(): Boolean = active() && (dsFly() || gen5Fly())
 
     private fun dsFly(): Boolean = active() && dsConfig()?.flySpots?.isNotEmpty() == true
-    private fun gen5Fly(): Boolean = active() && gen5Config() != null && gen5Spots().isNotEmpty()
+    private fun gen5Fly(): Boolean = active() && !BoundlessBlack2.callsOff && gen5Config() != null && gen5Spots().isNotEmpty()
 
     /** A DS game whose Repel steps offset is known (Platinum, HG/SS, B/W/B2/W2). */
     fun canRepel(): Boolean = active() && DsWildRates.repelKnown(snapshot().game)
@@ -130,6 +146,133 @@ open class DsFieldActions(
                 pcUsed()
             }
             done(result)
+        }
+    }
+
+    /** The POKéMON CENTER ([DsCenter]): plain RAM writes, so on every DS core. Only on the carts the bag's jobs were proved on
+     * and the hacks whose code is theirs ([DsCartFeatures.bag]): another engine may keep its records another way. */
+    fun canCenter(): Boolean = running() && cartFeatures().bag && DsCenter.supported(snapshot().game)
+
+    /** HEAL THE PARTY, between frames with the field free. */
+    fun centerHeal(done: (CenterResult) -> Unit) = centerJob(done) { calls -> DsCenter.heal(snapshot().game, calls, fieldState()) }
+
+    /** FORGET A MOVE: [slot] ([personality])'s move [moveIndex], still [move]. */
+    fun centerForget(slot: Int, personality: Long, moveIndex: Int, move: Int, done: (CenterResult) -> Unit) = centerJob(done) { calls ->
+        DsCenter.forget(snapshot().game, calls, fieldState(), slot, personality, moveIndex, move, hmFree())
+    }
+
+    /** TMs / HMs from the bag ([DsTm]): plain RAM writes, so on every DS core; the cart's machines and move stats read. */
+    fun canTeach(itemId: Int): Boolean = canCenter() && snapshot().pokedex?.tables?.gen4 != null && MoveLearning.isTm(itemId)
+
+    private fun hmMoves(t: com.pokedaisy.app.companion.data.PokedexTables): Set<Int> =
+        t.gen4?.let { it.moves.drop(it.tmCount).filter { m -> m > 0 }.toSet() + MoveLearning.boundlessHmMoves(it) }.orEmpty()
+
+    private fun isHm(itemId: Int) = MoveLearning.tmLabel(itemId).startsWith("HM")
+
+    /** Who TM / HM [itemId] can go to: the cart's compatibility, and the move each with four would forget. */
+    fun teachTargets(itemId: Int, done: (PartyTargets) -> Unit) {
+        val snap = snapshot()
+        val t = snap.pokedex?.tables ?: return deliver { done(PartyTargets(ItemUseResult.FAILED)) }
+        if (!canTeach(itemId)) return deliver { done(PartyTargets(ItemUseResult.FAILED)) }
+        if (snap.inBattle) return deliver { done(PartyTargets(ItemUseResult.IN_BATTLE)) }
+        if (snap.items.none { it.itemId == itemId && it.quantity > 0 }) return deliver { done(PartyTargets(ItemUseResult.NONE_LEFT)) }
+        val move = MoveLearning.tmMove(t, itemId) ?: return deliver { done(PartyTargets(ItemUseResult.FAILED)) }
+        val party = snap.party
+        val learners = runCatching {
+            MoveLearning.cachedLearners(t, snap.guideTables, party, itemId) ?: MoveLearning.learners(t, snap.guideTables, party, itemId)
+        }.getOrNull() ?: return deliver { done(PartyTargets(ItemUseResult.FAILED)) }
+        val able = learners.filter { it.fit == TmFit.ABLE }.map { it.index }.toSet()
+        deliver { done(DsTm.targets(party, move, { it in able }, hmMoves(t))) }
+    }
+
+    /** TM / HM [itemId] used on [target], forgetting [moveIndex] when it knows four. */
+    fun teach(itemId: Int, target: PartyTarget, moveIndex: Int, done: (ItemUseOutcome) -> Unit) {
+        val t = snapshot().pokedex?.tables
+        val move = t?.let { MoveLearning.tmMove(it, itemId) }
+        val pp = move?.let { DsMoveStats.stats(it)?.pp } ?: 0
+        val currentSession = session().takeIf { canTeach(itemId) && move != null && pp > 0 }
+            ?: return deliver { done(ItemUseOutcome(ItemUseResult.FAILED)) }
+        if (snapshot().inBattle) return deliver { done(ItemUseOutcome(ItemUseResult.IN_BATTLE)) }
+        val hms = hmMoves(t!!)
+        val hm = isHm(itemId)
+        val forget = moveNow(target.slot, moveIndex)
+        val reusable = reusableTms()
+        val visit = generation.value
+        currentSession.requestField(false) { calls, busy ->
+            if (!isCurrent(visit)) return@requestField
+            val out = if (busy) ItemUseOutcome(ItemUseResult.NOT_NOW) else runCatching {
+                DsTm.use(snapshot().game, calls, fieldState(), itemId, move!!, pp, hm, hms, target.slot, target.personality, moveIndex, forget, reusable)
+            }.getOrElse { Logs.i("DS TM failed: $it"); ItemUseOutcome(ItemUseResult.FAILED) }
+            Logs.i("DS TM: $out")
+            send(visit) { done(out) }
+        }
+    }
+
+    /** Whether RELEARN / a TM may write over [moveId]: not an HM's (the game won't forget one either). */
+    fun forgettable(moveId: Int): Boolean = snapshot().pokedex?.tables?.let { moveId !in hmMoves(it) } ?: true
+
+    /** RELEARN A MOVE ([DsCenter.relearn]): [move] back into [slot] ([personality]), over [forgetIndex] when it knows four. */
+    fun centerRelearn(slot: Int, personality: Long, move: Int, forgetIndex: Int, done: (CenterResult) -> Unit) {
+        val t = snapshot().pokedex?.tables
+        val pp = DsMoveStats.stats(move)?.pp ?: 0
+        if (t == null || pp <= 0) return deliver { done(CenterResult.FAILED) }
+        val hms = hmMoves(t)
+        val forget = moveNow(slot, forgetIndex)
+        centerJob(done) { calls ->
+            DsCenter.relearn(snapshot().game, calls, fieldState(), slot, personality, move, forgetIndex, pp, hms, forget)
+        }
+    }
+
+    /** The move the player sees in [slot]'s place [index] as they pick it to forget (0 = none): the write checks it's still there. */
+    private fun moveNow(slot: Int, index: Int): Int = snapshot().party.getOrNull(slot)?.moves?.getOrNull(index)?.id ?: 0
+
+    /** NICKNAME ([DsCenter.nickname]): [slot] ([personality]) named [name], typed on the companion; [speciesName] its own name. */
+    fun centerNickname(slot: Int, personality: Long, name: String, speciesName: String, done: (CenterResult) -> Unit) =
+        centerJob(done) { calls -> DsCenter.nickname(snapshot().game, calls, fieldState(), slot, personality, name, speciesName) }
+
+    /** The party's order (PARTY's drag, the summary's SWITCH) and a Pokémon's moves' order, in the records in RAM: every DS core. */
+    fun canReorder(): Boolean = canCenter()
+
+    /** Party slots [a] and [b] trade places. */
+    fun reorderParty(a: Int, b: Int, done: (PartySwapResult) -> Unit) {
+        val party = snapshot()
+        if (a !in party.party.indices || b !in party.party.indices) return deliver { done(PartySwapResult.FAILED) }
+        val pa = party.party[a].personality
+        val pb = party.party[b].personality
+        orderJob(PartySwapResult.FAILED, PartySwapResult.IN_BATTLE, PartySwapResult.NOT_NOW, done) { calls ->
+            DsPartyOrder.swap(snapshot().game, calls, fieldState(), a, b, pa, pb)
+        }
+    }
+
+    /** [slot] ([personality])'s move [from] moved to [to]. */
+    fun reorderMoves(slot: Int, personality: Long, from: Int, to: Int, done: (MoveOrderResult) -> Unit) =
+        orderJob(MoveOrderResult.FAILED, MoveOrderResult.IN_BATTLE, MoveOrderResult.NOT_NOW, done) { calls ->
+            DsPartyOrder.reorderMoves(snapshot().game, calls, fieldState(), slot, personality, from, to)
+        }
+
+    private fun <R> orderJob(failed: R, inBattle: R, notNow: R, done: (R) -> Unit, work: (GameCalls) -> R) {
+        val currentSession = session().takeIf { canReorder() } ?: return deliver { done(failed) }
+        if (snapshot().inBattle) return deliver { done(inBattle) }
+        val visit = generation.value
+        currentSession.requestField(false) { calls, busy ->
+            if (!isCurrent(visit)) return@requestField
+            val out = if (busy) notNow else runCatching { work(calls) }.getOrElse { Logs.i("DS order failed: $it"); failed }
+            Logs.i("DS order: $out")
+            send(visit) { done(out) }
+        }
+    }
+
+    private fun centerJob(done: (CenterResult) -> Unit, work: (GameCalls) -> CenterResult) {
+        val currentSession = session().takeIf { canCenter() } ?: return deliver { done(CenterResult.FAILED) }
+        val inBattle = snapshot().inBattle
+        if (inBattle) return deliver { done(CenterResult.IN_BATTLE) }
+        val visit = generation.value
+        currentSession.requestField(false) { calls, busy ->
+            if (!isCurrent(visit)) return@requestField
+            val out = if (busy) CenterResult.NOT_NOW
+                else runCatching { work(calls) }.getOrElse { Logs.i("DS center failed: $it"); CenterResult.FAILED }
+            Logs.i("DS center: $out")
+            send(visit) { done(out) }
         }
     }
 

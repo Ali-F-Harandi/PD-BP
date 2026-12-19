@@ -59,4 +59,17 @@ class SavesLocationTest {
         // A GBA game is unchanged.
         assertEquals(listOf(saves), SavesLocation.dirsFor(rom, false, listOf(saves)))
     }
+
+    @Test fun aDsGamesFirstSaveGoesToThePickedFolder() {
+        val roms = dir("nds")
+        val ds = File(roms, "Platinum.nds")
+        val saves = dir("synced")
+        fun save() = SavesLocation.saveIn(null, SavesLocation.dirsFor(ds, true, listOf(saves)), ds, newIn = saves)
+        assertEquals(File(saves, "Platinum.sav"), save())
+        File(saves, "Platinum.sav").writeText("synced")
+        assertEquals(File(saves, "Platinum.sav"), save())
+        // One beside the ROM is the one the player has been playing: it stays the game's.
+        File(roms, "Platinum.sav").writeText("melonDS")
+        assertEquals(File(roms, "Platinum.sav"), save())
+    }
 }

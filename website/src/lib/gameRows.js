@@ -1,5 +1,5 @@
 // The games table's rows (README.md's "Supported games", exported into compat.json) told apart two ways: the system a
-// game runs on, from the brackets README ends its name with ("(GB)", "(GBC)", "(DS)", "(3DS, Android only)"; none =
+// game runs on, from the brackets README ends its name with ("(GB)", "(GBC)", "(DS)", "(3DS, Android + computers)"; none =
 // a GBA game), and whether it's one of Nintendo's own games or a ROM hack. Matrix.astro's chips and the ROM check
 // page's versions cards both go by it.
 
@@ -21,13 +21,13 @@ export const OFFICIAL = [
   'Red / Blue', 'Yellow', 'Gold / Silver', 'Crystal',
   'FireRed', 'LeafGreen', 'Emerald', 'Ruby', 'Sapphire', "Emerald, MWisBest's RTC + RNG fix", 'FireRed / Emerald, randomized',
   'Diamond / Pearl', 'Platinum', 'HeartGold', 'SoulSilver', 'Black', 'White', 'Black 2', 'White 2',
-  'X / Y', 'Omega Ruby / Alpha Sapphire', 'Sun / Moon',
+  'X / Y', 'Omega Ruby / Alpha Sapphire', 'Sun / Moon', 'Ultra Sun / Ultra Moon',
 ];
 const OFFICIAL_PREFIXES = ['Mystery Dungeon: '];
 
 /**
  * A README game name taken apart: `name` without the system bracket, `system` (GB / GBC / GBA / DS / 3DS), `chip`
- * (its SYSTEMS key), `note` (the rest of the bracket: "Android only"), `official`.
+ * (its SYSTEMS key), `note` (the rest of the bracket: "Android + computers"), `official`.
  */
 export function classify(game) {
   let name = game;

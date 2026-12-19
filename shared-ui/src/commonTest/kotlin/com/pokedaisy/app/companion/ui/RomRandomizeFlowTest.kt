@@ -47,7 +47,7 @@ class RomRandomizeFlowTest {
     }
 
     @Test
-    fun `CLASSIC keeps the leaders' types and the rival's starter, and READY says so`() {
+    fun `CLASSIC keeps the leaders' types and the rival's starter and READY says so`() {
         val classic = RomRandomizeFlow.optionsOf(RomRandomizeFlow.Style.CLASSIC)
         assertEquals(com.pokedaisy.app.companion.data.RomRandomizer.BossTypes.OWN, classic.bossTypes)
         assertTrue(classic.rivalStarter)
@@ -62,7 +62,7 @@ class RomRandomizeFlowTest {
     }
 
     @Test
-    fun `each style changes something, and READY says what`() {
+    fun `each style changes something and READY says what`() {
         val red = RomRandomizeFlow.Base("red.gb", "Pokémon Red", "Red", gb = true)
         for (s in listOf(RomRandomizeFlow.Style.CLASSIC, RomRandomizeFlow.Style.WILD_ONLY, RomRandomizeFlow.Style.CHAOS)) {
             val o = RomRandomizeFlow.optionsOf(s)

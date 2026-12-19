@@ -180,7 +180,7 @@ private class WingFact(val text: String, val accent: Boolean = false)
 @Composable
 private fun topBarItems(p: HudParts, clockText: ((Long) -> String)?): List<WingFact> {
     val s = p.snapshot
-    val place = s.location.mapSecName.takeIf { s.connected }.orEmpty()
+    val place = placeText(s.location.mapSecName).takeIf { s.connected }.orEmpty()
     val time = rememberWingClock(clockText)
     val battery by DeviceBattery.status.collectAsState()
     val cap = rememberNextCap(s)

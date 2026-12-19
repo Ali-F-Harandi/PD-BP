@@ -1,18 +1,22 @@
 package com.pokedaisy.app.companion.data
 
+import com.pokedaisy.app.companion.i18n.GameNamesZh
+
 /**
  * A type's name as the running game shows it (GitHub #40: a French game's companion said FIRE). The
  * English name stays the key everywhere else - the type chart, the badge colours ([activeTypeNames]) -
  * and is only turned into the game's language ([romLanguage]) where it's drawn, in the localized
  * games' own words. Gen 3 spells them in capitals; Japanese in its kana, like the rest of its text.
+ * A Chinese screen has the official Chinese word ([GameNamesZh]) wherever the game's type has one.
  */
 fun typeLabel(type: String): String {
+    GameNamesZh.type(type)?.let { return it }
     val en = type.uppercase()
     return localTypeNames()?.get(en) ?: en
 }
 
 /** [type] inside a sentence ("knows a Fire move"): the game's word, or English's own casing. */
-fun typeInText(type: String): String = localTypeNames()?.get(type.uppercase()) ?: type
+fun typeInText(type: String): String = GameNamesZh.type(type) ?: localTypeNames()?.get(type.uppercase()) ?: type
 
 /** A cart's own type words where they differ from its language's Gen 3 ones (Kristall's DRACHEN), else the language's. */
 private fun localTypeNames(): Map<String, String>? = GAME_TYPE_NAMES[romGameCode] ?: LOCAL_TYPE_NAMES[romLanguage]

@@ -204,7 +204,7 @@ internal class AndroidRomPatches(activity: ComponentActivity, onAdded: (File) ->
         )
     }
 
-    private fun readBase(base: File): ByteArray = RomArchive.open(base).use { it.readBytes() }
+    private fun readBase(base: File): ByteArray = RomArchive.readAll(base)
 
     /** A .ups patch: like a BPS one, its base found by its CRC32 among the library's ROMs. */
     private fun ups(uri: Uri, fileName: String): RomPatchFlow.Other {

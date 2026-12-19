@@ -61,6 +61,7 @@ object RetroAchievements : CompanionAchievements by androidRa {
     fun setCheatsActive(active: Boolean) = androidRa.setCheatsActive(active)
     fun setShinyOddsActive(active: Boolean) = androidRa.setShinyOddsActive(active)
     fun setExpShareActive(active: Boolean) = androidRa.setExpShareActive(active)
+    fun setAlwaysCatchActive(active: Boolean) = androidRa.setAlwaysCatchActive(active)
     fun setFlightAnywhere(active: Boolean) = androidRa.setFlightAnywhere(active)
     fun setLevelUpUsed(active: Boolean) = androidRa.setLevelUpUsed(active)
     fun setWildPinActive(active: Boolean) = androidRa.setWildPinActive(active)

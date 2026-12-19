@@ -84,3 +84,66 @@ completeWhenChoseItem = 0
 waitForMonSelection = 0
 handleInputChooseTarget = 0
 pokedex = 'POKEDEX_EMERALD_ROGUE'
+
+# Emerald Rogue v2.2.1-Vanilla ("Vanilla v2.2.1a" on its title screen): the same game built without
+# pokeemerald-expansion (Pokabbie/pokeemerald-rogue, `vanilla` branch; it doesn't build byte for byte here,
+# so its source gives the layouts and the ROM plus headless dumps the addresses). Retail Emerald's species
+# and move ids (Rogue's own moves 355-375 after them), vanilla's 0x58-byte BattlePokemon, its own items
+# (ITEM_ROGUE_BALL at 13: every retail item from 13 on is one higher). No save existed: a new game played
+# headless (`emerald_rogue_vanilla` fixture README).
+# - ROM: its Game Freak header (0x08000100) names gMonIconTable 0x08976368, gMonIconPaletteIndices
+# 0x08976A48, gMonIconPaletteTable 0x08976C00, gSpeciesNames, gMoveNames, gBaseStats, gItems 0x0893D7AC
+# (0x30-byte struct Item, description at +0x18, 0..376); gRogueItems 0x08941E5C right after it
+# (0x30-byte, description +0x10, icon pair +0x28, ids 377..577); gItemIconTable 0x08944410.
+# - gRogueAssistantHeader (0x08994190) names gSaveBlock1Ptr / 2Ptr 0x030035FC / 0x03003600; SaveBlock1
+# as EX's (party +0x238, money +0x4A8: 12345 given by the game's addmoney read back, bag +0x578),
+# SaveBlock2's key +0x4C and pokemonHubName +0xEE4 too.
+# - gPlayerParty 0x02039CA8 (88 code references to its count 0x02039CA5), gEnemyParty 0x02039F18,
+# gObjectEvents 0x02023D44 (currentCoords = SaveBlock1 pos + 7), gMapHeader 0x020297B0, gMain 0x030014B4
+# (inBattle bit at +0x439 set in the battle dump, vblankCounter1 +0x20 = the frames between dumps).
+# - gBagPockets 0x02029820: 8 vanilla pockets {ptr, count} over the one sorted bag (Items, Held,
+# Medicine, Balls, TM/HM, Berries, Pokeblock, Key; the Poke Balls and Rogue Balls in Balls).
+# - Battle (a scripted wild battle, Pikachu vs Poochyena): gBattleTypeFlags 0x0201E6D0, gBattlersCount
+# 0x0201F750, gBattlerPartyIndexes 0x0201F754, gBattlerPositions 0x0201F75C, gBattleMons 0x0201F76C
+# (species 25 / 286 at 0x58 apart), gBattleStruct pointer 0x0201FB8C (monToSwitchIntoId +0x5C, offsetof
+# from its battle.h). Touch battle input stays off, as on EX.
+[config.emerald_rogue_vanilla]
+base = 'emerald'
+itemDescs = { base = 0x0893D7AC, stride = 0x30, descOff = 0x18, count = 377, next = { base = 0x08941E5C, stride = 0x30, descOff = 0x10, first = 377, count = 201 } }
+playerParty = 0x02039CA8
+playerPartyCount = 0x02039CA5
+monStride = 104
+hubNameOff = { ref = 'ROGUE_HUB_NAME_OFF' }
+battleTypeFlags = 0x0201E6D0
+battlersCount = 0x0201F750
+battlerPartyIndexes = 0x0201F754
+battlerPositions = 0x0201F75C
+battleMons = 0x0201F76C
+battleStructPtr = 0x0201FB8C
+monToSwitchIntoOff = 0x5C
+enemyParty = 0x02039F18
+gMain = 0x030014B4
+saveBlock1Ptr = 0x030035FC
+saveBlock2Ptr = 0x03003600
+encryptionKeyOff = 0x4C
+moneyOff = 0x4A8
+objectEvents = 0x02023D44
+mapHeader = 0x020297B0
+bagPockets = 0x02029820
+bagPocketCount = 8
+bagPocketOrder = 'ROGUE_VANILLA_BAG_POCKET_ORDER'
+monIconTable = 0x08976368
+monIconPaletteIndices = 0x08976A48
+monIconPaletteTable = 0x08976C00
+itemIconTable = 0x08944410
+extraItemIconTable = 0x08941E84  # gRogueItems[0].iconImage (= 0x08941E5C + 0x28)
+extraItemFirst = 377
+extraItemCount = 201
+extraItemStride = 0x30
+battlerControllerFuncs = 0
+handleInputChooseAction = 0
+handleInputChooseMove = 0
+completeWhenChoseItem = 0
+waitForMonSelection = 0
+handleInputChooseTarget = 0
+pokedex = 'POKEDEX_EMERALD_ROGUE_VANILLA'

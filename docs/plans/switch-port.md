@@ -118,8 +118,8 @@ homebrew program:
    Homebrew Menu's loader (`pd_switch_relaunch`, as RetroArch does: the linked core's statics never carry over), and
    saves written through `pd_rename`'s Switch way (the old file steps aside as `.old` until the new one is in;
    `pd_rename_recover` brings it back after a power cut).
-5. [x] CI: `switch` (the devkitA64 image pinned by digest) and `linux-static-core` (the test above), on `ci/*`, a web
-   run and `dev` when their files change; since it ships, also on a tag, its `.nro` staged into the release (`stage_files.sh`).
+5. [x] CI: `switch` (the devkitA64 image pinned by digest) and `linux-static-core` (the test above), on `ci/*` and a web
+   run (off `dev` since 2026-12-16, which has a quick suite); since it ships, also on a tag, its `.nro` staged into the release (`stage_files.sh`).
 6. [x] DS (2026-11-30): first DSperate without its recompiler, then the app's melonDS engine with melonDS's ARM64
    recompiler and its build without one as the fallback (`POCKET_STATIC_DS_FALLBACK`), the start marker, L to choose
    the fallback, the CPU boost. Linux checks (the same three objects linked into one program): each keeps only its

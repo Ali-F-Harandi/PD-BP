@@ -28,7 +28,7 @@ object RomPatcher {
         rom.size > 0x150 && (rom[0x104].toInt() and 0xFF) == 0xCE && (rom[0x105].toInt() and 0xFF) == 0xED &&
             rom[0x106].toInt() == 0x66 && rom[0x107].toInt() == 0x66 ->
             if (rom[0x143].toInt() and 0x80 != 0) Platform.GBC else Platform.GB
-        rom.size > 0x200 && (rom[0x15C].toInt() and 0xFF) == 0x56 && (rom[0x15D].toInt() and 0xFF) == 0xCF -> Platform.NDS
+        rom.size >= 0x200 && (rom[0x15C].toInt() and 0xFF) == 0x56 && (rom[0x15D].toInt() and 0xFF) == 0xCF -> Platform.NDS
         else -> Platform.GBA
     }
 

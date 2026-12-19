@@ -8,6 +8,7 @@
 
 #include "../../shared/src/commonMain/cpp/pk_call.h"
 #include "../core/pd_games.h"
+#include "../../shared/src/commonMain/cpp/pk_rom_touch.h"
 
 #define MON_SIZE 100
 #define MON_DATA_PERSONALITY 0
@@ -28,7 +29,9 @@ static bool in_list(const uint16_t* list, int n, int item) {
 
 static bool code_ok(const uint8_t* rom, size_t size, uint32_t fn, uint32_t crc) {
     uint32_t off = (fn & ~1u) - 0x08000000;
-    return off + 32 <= size && doCrc32(rom + off, 32) == crc;
+    if (off + 32 > size) return false;
+    pk_rom_touch(rom + off, 32);
+    return doCrc32(rom + off, 32) == crc;
 }
 
 bool pd_items_setup(const struct pd_config* cfg, const uint8_t* rom, size_t romSize) {
@@ -48,6 +51,7 @@ bool pd_items_setup(const struct pd_config* cfg, const uint8_t* rom, size_t romS
     const uint8_t* items = rom + (cfg->gItems - 0x08000000);
     int count = p->itemCount < MAX_ITEMS ? p->itemCount : MAX_ITEMS;
     if (cfg->gItems - 0x08000000 + (size_t) count * (size_t) size > romSize) return false;
+    pk_rom_touch(items, (size_t) count * (size_t) size);
     for (int id = 1; id < count; id++) {
         const uint8_t* it = items + id * size;
         bool unholdable = p->unholdablePockets >> it[pocket] & 1;

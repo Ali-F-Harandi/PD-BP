@@ -20,6 +20,7 @@ class TelemetrySampler {
     private val moveWatch = MoveLearningWatch()
 
     init {
+        activePositionReader = null
         resetNativeBagCache()
         RomItemText.use(null)
         RomMissionText.clear()
@@ -28,6 +29,15 @@ class TelemetrySampler {
     }
 
     private var kind: GameKind? = null
+
+    /** What [activePositionReader] reads with for this game: the config or WRAM its sample reads the location from. */
+    private fun positionReader(): ((MemoryReader) -> PlayerPosition?)? {
+        val k = kind ?: return null
+        gen1Cfg?.takeIf { k.isGen1 }?.let { c -> return { r -> readGen1Position(r, c) } }
+        gen2Cfg?.takeIf { k.isGen2 }?.let { c -> return { r -> readGen2Position(r, c) } }
+        val cfg = if (k == GameKind.UNBOUND) nativeCfg ?: unboundCfg else nativeCfg
+        return cfg?.let { c -> { r -> readNativePosition(r, c) } }
+    }
     private var nativeCfg: NativeConfig? = null
         set(v) {
             // A hack gets the shiny marks, shiny icons and SHINY ODDS only by its hash, at its own shiny check (measured
@@ -46,7 +56,11 @@ class TelemetrySampler {
 
     /** [c] with its hack's own shiny check when the ROM's hash is a verified hack's (ShinyOdds.HACK_SHINY_BELOW). */
     private fun shinyMarked(c: NativeConfig): NativeConfig =
-        ShinyOdds.HACK_SHINY_BELOW[romSha1]?.takeIf { c.shinyBelow == 0 }?.let { c.copy(shinyBelow = it) } ?: c
+        if (c === NATIVE_MODERN_EMERALD) c.copy(shinyBelow = modernEmeraldShinyBelow)
+        else ShinyOdds.HACK_SHINY_BELOW[romSha1]?.takeIf { c.shinyBelow == 0 }?.let { c.copy(shinyBelow = it) } ?: c
+
+    /** Modern Emerald's shiny check follows the save's SHINY CHANCE ([ModernEmerald.Settings.shinyBelow], read each sample). */
+    private var modernEmeraldShinyBelow = 8
 
     // English Unbound reads through a fallback config (nativeCfg stays null): that one marked too.
     private val unboundCfg: NativeConfig get() = shinyMarked(NATIVE_UNBOUND_WITH_DEX)
@@ -81,10 +95,13 @@ class TelemetrySampler {
     private var dsOrigin = false
     /** The DS cart is Renegade Platinum's ([RenegadePlatinum]: the retail Platinum header, its own tables). */
     private var dsRenegade = false
+    private var dsFairy = false
     /** The DS cart is English Diamond / Pearl's ([GEN4_DIAMOND_US], run as PLATINUM). */
     private var dsDiamondPearl = false
     /** The DS cart is Heartfelt Gold's ([HeartfeltGold]: the US HeartGold's header, its own tables). */
     private var dsHeartfelt = false
+    /** The DS cart is HG Reloaded's ([HgReloaded]: the US HeartGold's header too, Heartfelt Gold's ARM9 size). */
+    private var dsHgReloaded = false
     /** The DS cart is Sacred Gold / Storm Silver ([SacredGold]: the retail HeartGold's / SoulSilver's header, their own tables). */
     private var dsSacredGold = false
     /** The Game Boy cart is Pokémon Brown 6.0.1 ([brownV601]). */
@@ -94,6 +111,8 @@ class TelemetrySampler {
     /** The Game Boy cart is Shin Pokémon Red ([gen1Shin]). */
     private var gbShin = false
     private var dsRedux = false
+    private var dsBlaze = false
+    private var ds251 = false
     private var dsBoundless = false
     /** The DS cart's language letter before its text is read: its header's, but English for Origin HeartGold. */
     private val dsLanguage: Char? get() = if (dsOrigin) 'E' else dsGameCode.getOrNull(3)
@@ -279,6 +298,10 @@ class TelemetrySampler {
     // The game kit the game is read with (useKit), and what the companion says of it.
     private var kitInUse: com.pokedaisy.app.companion.kits.GameKit? = null
     private var kitText: HackText? = null
+    private var kitMap: KitRegionMap? = null
+    private var kitScreens: RomRegionMap.Data? = null
+    // The kit's battle cursors are in the ROM's code where it says ([KitProof.cursors]).
+    private var kitCursors = false
 
     /** A kit for this ROM ([com.pokedaisy.app.companion.kits.GameKitRegistry]): read with its config, as BEST EFFORT reads
      * a match (its base config as [baseCfg], so the base game's own tables come with it). GBA only. */
@@ -310,7 +333,12 @@ class TelemetrySampler {
         mappedText = null
         kitInUse = kit
         // Its own names (Hyper Emerald's 1,200 species): read from the ROM once, laid over the base game's every sample.
-        kitText = kit.names?.let { n -> runCatching { KitText.read(reader, n) }.getOrNull() }
+        kitCursors = runCatching { com.pokedaisy.app.companion.kits.KitProof.cursors(reader, size, kit.config) }.getOrDefault(false)
+        if (!kitCursors) Logs.i("kit ${kit.info.id}: its battle cursors aren't in the ROM's code, the menus are walked")
+        kitText = kit.names?.let { n -> runCatching { KitText.read(reader, n, kit.map) }.getOrNull() }
+        // Its own region map ([map], since 1.7.2): drawn into rom-art once, its cursor grid read every start.
+        kitScreens = kit.screens?.let { m -> runCatching { KitRegionMaps.buildScreens(reader, size.toInt(), m, sha1 ?: registry.romCrc ?: "rom") }.getOrNull() }
+        kitMap = kit.map?.let { m -> runCatching { KitRegionMaps.build(reader, m, sha1 ?: registry.romCrc ?: "rom") }.getOrNull() }
         registry.active = kit
         itemTextChosen = false
         moveSplitChosen = false
@@ -335,6 +363,8 @@ class TelemetrySampler {
     private fun useBestEffort(m: BestEffort.Match) {
         leaveExpansionAuto()
         kind = m.candidate.kind
+        // Clover is FireRed's engine under an Emerald header (the hash check sets the same).
+        fireRedEngine = fireRedEngine || m.candidate.cfg === NATIVE_CLOVER
         nativeCfg = m.config
         baseCfg = m.candidate.cfg
         unsupportedHackLabel = null
@@ -547,16 +577,25 @@ class TelemetrySampler {
             soulGoldV12 = base === NATIVE_SOULGOLD_V1_2 || base === NATIVE_SOULGOLD_V1_2B || base === NATIVE_SOULGOLD_V1_2C ||
                 base === NATIVE_SOULGOLD_V1_2_1 || base === NATIVE_SOULGOLD_V1_2_DE_ALPHA1
             amethystV141 = base === NATIVE_AMETHYST_V1_4_1 || base === NATIVE_AMETHYST_V1_4_3
-            rhythmV160 = base === NATIVE_RHYTHM_V1_6_0
+            rhythmV160 = base === NATIVE_RHYTHM_V1_6_0 || base === NATIVE_RHYTHM_V1_7_1
+            rhythmV171 = base === NATIVE_RHYTHM_V1_7_1
             eliteRedux265_3 = base === NATIVE_ELITE_REDUX_V2_65_3B
+            eliteRedux265_5 = base === NATIVE_ELITE_REDUX_V2_65_5_2B
             monomythV1_2 = base === NATIVE_MONOMYTH_V1_2
+            gen3EvolvedV1_1_6 = base === NATIVE_GEN3_EVOLVED_V1_1_6 || base === NATIVE_GEN3_EVOLVED_V1_1_7
+            rogueVanilla = base === NATIVE_EMERALD_ROGUE_VANILLA
             teamRocketV3 = base === NATIVE_TEAM_ROCKET_V3 || base === NATIVE_TEAM_ROCKET_V3_1
+            wishesV13 = base === NATIVE_WISHES_V1_3_2 || base === NATIVE_WISHES_V1_3_0
             originHeartGold = dsOrigin
             renegadePlatinum = dsRenegade
+            RenegadePlatinum.platinumWorld = dsRenegade && dsFairy
             diamondPearl = dsDiamondPearl
             heartfeltGold = dsHeartfelt
+            hgReloaded = dsHgReloaded
             sacredGold = dsSacredGold
             black2Redux = dsRedux
+            blazeBlack = dsBlaze
+            black2Edition251 = ds251
             boundlessBlack2 = dsBoundless
             fireRedHack = if (kind == GameKind.MERCURY) {
                 mappedText ?: readMercuryRomText(reader).also { mappedText = it }
@@ -564,14 +603,31 @@ class TelemetrySampler {
             // Modern Emerald's tables follow the save's settings (a few bytes a sample).
             emeraldHack = when {
                 kind.usesMappedExpansion -> mappedText
-                base === NATIVE_MODERN_EMERALD ->
-                    ModernEmerald.text(runCatching { ModernEmerald.read(reader, base) }.getOrDefault(ModernEmerald.Settings()))
+                base === NATIVE_MODERN_EMERALD -> ModernEmerald.text(
+                    runCatching { ModernEmerald.read(reader, base) }.getOrDefault(ModernEmerald.Settings()).also {
+                        ModernEmerald.current = it
+                        // Its shiny marks and SHINY ODDS at the save's SHINY CHANCE: the config marked again when it moves.
+                        if (it.shinyBelow != modernEmeraldShinyBelow) {
+                            modernEmeraldShinyBelow = it.shinyBelow
+                            if (unmarkedCfg === NATIVE_MODERN_EMERALD) nativeCfg = unmarkedCfg
+                        }
+                    },
+                )
                 else -> emeraldHackFor(base)
             }
-            // A kit's own names ([kitText]) in place of the base game's hack text.
-            kitText?.let { if (fireRedEngine) fireRedHack = it else emeraldHack = it }
+            // A kit's own names ([kitText]): in place of the base game's hack text on FireRed / Emerald, over the kind's own
+            // tables on a game that has them (kitOverlay, since 1.7.2: before, names on such a kind did nothing).
+            val plainKind = kind == GameKind.FIRERED || kind == GameKind.EMERALD
+            kitText?.let { if (!plainKind) Unit else if (fireRedEngine) fireRedHack = it else emeraldHack = it }
+            kitOverlay = kitText?.takeIf { !plainKind }
+            KitRegionMaps.current = kitMap
+            KitRegionMaps.screens = kitScreens
+            kitPocketOrder = kitInUse?.config?.let { kitPocketTabs(it.bagPocketOrder) }
+            // A kit's own GUIDE (since 1.7.2); a DS kit's build the app reads by itself has no [kitInUse].
+            ownGuide = (kitInUse ?: com.pokedaisy.app.companion.kits.GameKitRegistry.active.takeIf { gen4Cfg != null || gen5Cfg != null })?.guide
             randomizedRetail = randomizedText
             mariomonV13 = base === NATIVE_MARIOMON_V1_3 || base === NATIVE_MARIOMON_V1_2_2 || base === NATIVE_MARIOMON_V1_2_1
+            mariomonV14 = base === NATIVE_MARIOMON_V1_4_2
             quetzalV084 = base?.quetzalV084 == true
             brownV601 = gbBrownV601
             gen1Gen2Graphics = gbGen2Graphics
@@ -583,10 +639,14 @@ class TelemetrySampler {
             romGameCode = nativeCfg?.gameCode ?: gen1Cfg?.gameCode ?: gen2Cfg?.gameCode ?: dsGameCode
             if (kind.usesMappedExpansion && mappedText == null) {
                 val text = when (kind) {
-                    GameKind.CRESTFALL -> CRESTFALL_ROM_TEXT
+                    GameKind.CRESTFALL -> if (nativeCfg === NATIVE_CRESTFALL_V2_1_0) CRESTFALL_V2_1_0_ROM_TEXT else CRESTFALL_ROM_TEXT
+                    GameKind.JOURNEY -> if (nativeCfg === NATIVE_JOURNEY_V1_0_4) JOURNEY_V1_0_4_ROM_TEXT else JOURNEY_ROM_TEXT
+                    GameKind.HOMESTEAD -> HOMESTEAD_ROM_TEXT
+                    GameKind.SUPER_EMERALD -> SUPER_EMERALD_ROM_TEXT
+                    GameKind.ROUGEROGUE -> ROUGEROGUE_ROM_TEXT
                     GameKind.HEART_AND_SOUL -> HEART_AND_SOUL_DE_ROM_TEXT
                     GameKind.EXPANSION -> auto?.rom?.text()
-                    else -> PETALBURG_DYNASTY_ROM_TEXT
+                    else -> if (nativeCfg === NATIVE_PETALBURG_DYNASTY_V1_9_1) PETALBURG_DYNASTY_V1_9_1_ROM_TEXT else PETALBURG_DYNASTY_ROM_TEXT
                 }
                 mappedText = text?.read(reader)?.also { emeraldHack = it }
             }
@@ -613,15 +673,16 @@ class TelemetrySampler {
                 )
             }
 
+            activePositionReader = positionReader()
             val telemetry = when (kind) {
                 // English Unbound leaves nativeCfg null (see detect()); its French translation sets its own.
                 GameKind.UNBOUND -> readNativeTelemetry(reader, nativeCfg ?: unboundCfg, moveWatch)
-                GameKind.YELLOW, GameKind.RED, GameKind.BLUE, GameKind.PURE_RED, GameKind.PURE_BLUE, GameKind.YELLOW_LEGACY,
+                GameKind.YELLOW, GameKind.RED, GameKind.BLUE, GameKind.PURE_RED, GameKind.PURE_BLUE, GameKind.PURE_GREEN, GameKind.YELLOW_LEGACY,
                 GameKind.BROWN, GameKind.GREEN_JP ->
-                    readGen1Telemetry(reader, gen1Cfg ?: GEN1_YELLOW)
+                    readGen1Telemetry(reader, gen1Cfg ?: GEN1_YELLOW).withGbRepel(reader, kind)
                 GameKind.CRYSTAL, GameKind.CRYSTAL_CLEAR, GameKind.PRISM, GameKind.GOLD, GameKind.SILVER, GameKind.POLISHED_CRYSTAL,
-                GameKind.CRYSTAL_LEGACY ->
-                    readGen2Telemetry(reader, gen2Cfg ?: GEN2_CRYSTAL)
+                GameKind.CRYSTAL_LEGACY, GameKind.AMBROSIA ->
+                    readGen2Telemetry(reader, gen2Cfg ?: GEN2_CRYSTAL).withGbRepel(reader, kind)
                 GameKind.PLATINUM, GameKind.HEARTGOLD, GameKind.SOULSILVER -> readGen4Telemetry(reader, gen4Cfg ?: GEN4_PLATINUM_US)
                 GameKind.BLACK, GameKind.WHITE, GameKind.BLACK2, GameKind.WHITE2 -> readGen5Telemetry(reader, gen5Cfg ?: GEN5_BLACK)
                 GameKind.PMD_SKY -> readPmdSkyTelemetry(reader)
@@ -638,7 +699,8 @@ class TelemetrySampler {
             }
             lastError = null
             if (autoOn) checkExpansionAuto(telemetry)
-            val locationName = mappedText?.mapSecs?.get(telemetry.regionMapSectionId)?.takeIf { telemetry.mapWidth > 0 }
+            // RougeRogue's battles all stand on one map (LITTLEROOT TOWN's section), a place the game never names: none shown.
+            val locationName = mappedText?.mapSecs?.get(telemetry.regionMapSectionId)?.takeIf { telemetry.mapWidth > 0 && activeGame != GameKind.ROUGEROGUE }
             return buildSnapshotView(if (locationName == null) telemetry else telemetry.copy(mapSecName = locationName))
         } catch (e: TelemetryDecodeException) {
             lastError = e.message
@@ -647,6 +709,10 @@ class TelemetrySampler {
             return SnapshotView(connected = false, error = e.message ?: e.toString())
         }
     }
+
+    /** A Game Boy cart's Repel steps where its bag USE is mapped ([gbRepelSteps]): the HUD's REPEL and AUTO REFILL. */
+    private fun Telemetry.withGbRepel(reader: MemoryReader, game: GameKind?): Telemetry =
+        runCatching { gbRepelSteps(reader, game) }.getOrNull()?.let { copy(repelSteps = it) } ?: this
 
     private var itemTextChosen = false
     private var moveSplitChosen = false
@@ -683,17 +749,17 @@ class TelemetrySampler {
             val rev = runCatching { reader.readCoreMemory(0x080000BCL, 1)[0].toInt() and 0xFF }.getOrDefault(-1)
             val cfg = otherRetailConfig(code, rev)
             kind = if (code.startsWith("BPR") || code.startsWith("BPG")) GameKind.FIRERED else GameKind.EMERALD
-            // A Ruby / Sapphire hack edited in place keeps retail's header but outgrows retail's 16 MB, so it is
-            // looked up by its hash before the size turns it away (Royal Sapphire). Only such a ROM is hashed here:
-            // a retail-sized one goes down the retail path below, which hashes it itself.
-            val inPlace = if (size > 0x1000000L) {
-                rubySapphireHackConfig(runCatching { romHash(reader, size) }.getOrNull())
-            } else null
+            // A Ruby / Sapphire hack edited in place keeps retail's header, and may outgrow retail's 16 MB (Royal
+            // Sapphire) or not (Light Platinum+), so it is looked up by its hash before the size or the retail path
+            // takes it. The retail path below hashes the ROM anyway: one hash for both.
+            val hash = runCatching { romHash(reader, size) }.getOrNull()
+            val inPlace = rubySapphireHackConfig(hash)
             when {
                 inPlace != null -> {
                     // Its RAM, save and battle code are retail's, so the battle cursors and the POKéMON switch go
                     // out as for a hash-matched hack (`ramVerified`), and its PC storage stays (every box record's
-                    // checksum held on the user's save). `shinyBelow` is its own, raised threshold.
+                    // checksum held on the save each was checked on). `shinyBelow` is the config's: Royal Sapphire's raised
+                    // threshold, Light Platinum+'s retail one.
                     nativeCfg = withCheckedTables(reader, inPlace)
                     ramVerified = true
                 }
@@ -703,7 +769,6 @@ class TelemetrySampler {
                 else -> {
                     // The shiny marks, shiny icons and SHINY ODDS: only on a ROM whose hash is retail's (ShinyOdds.RETAIL_SHA1S).
                     // BOXES too: the configs' storage was checked on retail captures only (every box record's checksum held).
-                    val hash = runCatching { romHash(reader, size) }.getOrNull()
                     // A cart the library's RANDOMIZE made from retail counts as retail: it changes data only, never code or RAM.
                     val made = if (size == 0x1000000L && hash !in ShinyOdds.RETAIL_SHA1S) runCatching {
                         readRom(reader, size.toInt()).let { b ->
@@ -834,6 +899,8 @@ class TelemetrySampler {
                 UNBOUND_V2_1_1_1_FR_SHA1 -> { kind = GameKind.UNBOUND; nativeCfg = NATIVE_UNBOUND_FR }
                 UNBOUND_V2_1_1_1_IT_SHA1 -> { kind = GameKind.UNBOUND; nativeCfg = NATIVE_UNBOUND_IT }
                 UNBOUND_V2_1_1_1_ES_SHA1 -> { kind = GameKind.UNBOUND; nativeCfg = NATIVE_UNBOUND_ES }
+                UNBOUND_V2_1_1_1_ES_ZA_SHA1 -> { kind = GameKind.UNBOUND; nativeCfg = NATIVE_UNBOUND_ES_ZA }
+                UNBOUND_V2_1_1_1_ZA_SHA1 -> { kind = GameKind.UNBOUND; nativeCfg = NATIVE_UNBOUND_ZA }
                 GAIA_V3_2_SHA1 -> { kind = GameKind.GAIA; nativeCfg = NATIVE_GAIA_V3_2 }
                 RADICAL_RED_V4_1_SHA1 -> { kind = GameKind.RADICAL_RED; nativeCfg = NATIVE_RADICAL_RED_V4_1 }
                 ODYSSEY_V4_1_1_SHA1 -> { kind = GameKind.ODYSSEY; nativeCfg = NATIVE_ODYSSEY }
@@ -848,13 +915,19 @@ class TelemetrySampler {
                 GS_CHRONICLES_V2_7_6_SHA1 -> { kind = GameKind.GS_CHRONICLES; nativeCfg = NATIVE_GS_CHRONICLES }
                 RHYTHM_V1_4_0_SHA1 -> { kind = GameKind.RHYTHM; nativeCfg = NATIVE_RHYTHM; ramVerified = true }
                 RHYTHM_V1_6_0_SHA1 -> { kind = GameKind.RHYTHM; nativeCfg = NATIVE_RHYTHM_V1_6_0; ramVerified = true }
+                RHYTHM_V1_7_1_SHA1 -> { kind = GameKind.RHYTHM; nativeCfg = NATIVE_RHYTHM_V1_7_1; ramVerified = true }
                 OOPS_ALL_EEVEES_V1_3_2_SHA1 -> { kind = GameKind.OOPS_ALL_EEVEES; nativeCfg = NATIVE_OOPS_ALL_EEVEES; ramVerified = true }
                 SUPER_DARK_WORSHIP_V2_0_3_EN_SHA1 -> { kind = GameKind.SUPER_DARK_WORSHIP; nativeCfg = NATIVE_SUPER_DARK_WORSHIP; ramVerified = true }
-                AZOTH_BETA_33_EN_SHA1 -> { kind = GameKind.AZOTH; nativeCfg = NATIVE_AZOTH; ramVerified = true }
+                // Beta 32: Beta 33's code and every table the config reads at the same place (gen_cfru_tables.py azoth_beta_32).
+                AZOTH_BETA_33_EN_SHA1, AZOTH_BETA_32_EN_SHA1 -> { kind = GameKind.AZOTH; nativeCfg = NATIVE_AZOTH; ramVerified = true }
                 GEN3_EVOLVED_V1_0_0_SHA1 -> { kind = GameKind.GEN3_EVOLVED; nativeCfg = NATIVE_GEN3_EVOLVED_V1_0_0; ramVerified = true }
                 GEN3_EVOLVED_V1_0_22_SHA1 -> { kind = GameKind.GEN3_EVOLVED; nativeCfg = NATIVE_GEN3_EVOLVED; ramVerified = true }
                 GEN3_EVOLVED_V1_0_17_SHA1 -> { kind = GameKind.GEN3_EVOLVED; nativeCfg = NATIVE_GEN3_EVOLVED_V1_0_17; ramVerified = true }
                 GEN3_EVOLVED_V1_0_26_SHA1 -> { kind = GameKind.GEN3_EVOLVED; nativeCfg = NATIVE_GEN3_EVOLVED_V1_0_26; ramVerified = true }
+                GEN3_EVOLVED_V1_1_6_SHA1 -> { kind = GameKind.GEN3_EVOLVED; nativeCfg = NATIVE_GEN3_EVOLVED_V1_1_6; ramVerified = true }
+                GEN3_EVOLVED_V1_1_7_SHA1 -> { kind = GameKind.GEN3_EVOLVED; nativeCfg = NATIVE_GEN3_EVOLVED_V1_1_7; ramVerified = true }
+                JOURNEY_V1_0_3_SHA1 -> { kind = GameKind.JOURNEY; nativeCfg = NATIVE_JOURNEY; ramVerified = true }
+                JOURNEY_V1_0_4_SHA1 -> { kind = GameKind.JOURNEY; nativeCfg = NATIVE_JOURNEY_V1_0_4; ramVerified = true }
                 else -> {
                     kind = GameKind.FIRERED
                     unsupportedRom(reader, code, size, hash, "unrecognized FireRed-based ROM hack " +
@@ -896,6 +969,7 @@ class TelemetrySampler {
                 LAZARUS_V2_0_SHA1 -> { kind = GameKind.LAZARUS; nativeCfg = NATIVE_LAZARUS }
                 ROWE_V2_1_9_1_SHA1 -> { kind = GameKind.ROWE; nativeCfg = NATIVE_ROWE }
                 EMERALD_ROGUE_V2_2_1_EX_SHA1 -> { kind = GameKind.EMERALD_ROGUE; nativeCfg = NATIVE_EMERALD_ROGUE }
+                EMERALD_ROGUE_V2_2_1_Vanilla_SHA1 -> { kind = GameKind.EMERALD_ROGUE; nativeCfg = NATIVE_EMERALD_ROGUE_VANILLA }
                 TMT2_V1_5_2_SHA1 -> { kind = GameKind.TMT2; nativeCfg = NATIVE_TMT2 }
                 SOULGOLD_V1_1_4_SHA1 -> { kind = GameKind.SOULGOLD; nativeCfg = NATIVE_SOULGOLD }
                 SOULGOLD_V1_2_SHA1 -> { kind = GameKind.SOULGOLD; nativeCfg = NATIVE_SOULGOLD_V1_2 }
@@ -917,18 +991,29 @@ class TelemetrySampler {
                 MARIOMON_V1_5_2_Anniversary_SHA1 -> { kind = GameKind.MARIOMON; nativeCfg = NATIVE_MARIOMON_V1_5_2 }
                 PISCES_V1_5_4_SHA1 -> { kind = GameKind.PISCES; nativeCfg = NATIVE_PISCES; ramVerified = true }
                 PLATINUM_EMERALD_V0_52_1_SHA1 -> { kind = GameKind.PLATINUM_EMERALD; nativeCfg = NATIVE_PLATINUM_EMERALD; ramVerified = true }
+                PLATINUM_EMERALD_V0_54_8_SHA1 -> { kind = GameKind.PLATINUM_EMERALD; nativeCfg = NATIVE_PLATINUM_EMERALD_V0_54_8; ramVerified = true }
                 MARIOMON_V1_5_1_Anniversary_SHA1 -> { kind = GameKind.MARIOMON; nativeCfg = NATIVE_MARIOMON_V1_5_1 }
+                MARIOMON_V1_4_2_SHA1 -> { kind = GameKind.MARIOMON; nativeCfg = NATIVE_MARIOMON_V1_4_2 }
                 MARIOMON_V1_3_SHA1 -> { kind = GameKind.MARIOMON; nativeCfg = NATIVE_MARIOMON_V1_3 }
                 MARIOMON_V1_2_2_SHA1 -> { kind = GameKind.MARIOMON; nativeCfg = NATIVE_MARIOMON_V1_2_2 }
                 MARIOMON_V1_2_1_SHA1 -> { kind = GameKind.MARIOMON; nativeCfg = NATIVE_MARIOMON_V1_2_1 }
                 ELITE_REDUX_V2_65_3B_SHA1 -> { kind = GameKind.ELITE_REDUX; nativeCfg = NATIVE_ELITE_REDUX_V2_65_3B }
                 ELITE_REDUX_V2_65_4_1B_SHA1 -> { kind = GameKind.ELITE_REDUX; nativeCfg = NATIVE_ELITE_REDUX_V2_65_4_1B }
+                ELITE_REDUX_V2_65_5_2B_SHA1 -> { kind = GameKind.ELITE_REDUX; nativeCfg = NATIVE_ELITE_REDUX_V2_65_5_2B }
                 TEAM_ROCKET_DRAGONSDEN_V1_5_SHA1 -> { kind = GameKind.TEAM_ROCKET; nativeCfg = NATIVE_TEAM_ROCKET }
                 TEAM_ROCKET_2026_V3_0_9_ES_SHA1 -> { kind = GameKind.TEAM_ROCKET; nativeCfg = NATIVE_TEAM_ROCKET_V3 }
                 TEAM_ROCKET_2026_V3_1_ES_SHA1 -> { kind = GameKind.TEAM_ROCKET; nativeCfg = NATIVE_TEAM_ROCKET_V3_1 }
                 CRESTFALL_V2_0_0_SHA1 -> { kind = GameKind.CRESTFALL; nativeCfg = NATIVE_CRESTFALL }
+                CRESTFALL_V2_1_0_SHA1 -> { kind = GameKind.CRESTFALL; nativeCfg = NATIVE_CRESTFALL_V2_1_0 }
+                HOMESTEAD_V1_0_1_SHA1 -> { kind = GameKind.HOMESTEAD; nativeCfg = NATIVE_HOMESTEAD }
+                SUPER_EMERALD_V1_8_SHA1 -> { kind = GameKind.SUPER_EMERALD; nativeCfg = NATIVE_SUPER_EMERALD }
+                // Its battle cursors: a written cell + A checked headless (gamedata/gen3/hacks/rougerogue.toml).
+                ROUGEROGUE_V1_0_2_SHA1 -> { kind = GameKind.ROUGEROGUE; nativeCfg = NATIVE_ROUGEROGUE; ramVerified = true }
                 PETALBURG_DYNASTY_V1_11_1_SHA1 -> { kind = GameKind.PETALBURG_DYNASTY; nativeCfg = NATIVE_PETALBURG_DYNASTY }
+                PETALBURG_DYNASTY_V1_9_1_SHA1 -> { kind = GameKind.PETALBURG_DYNASTY; nativeCfg = NATIVE_PETALBURG_DYNASTY_V1_9_1 }
                 WISHES_OF_TOMORROW_V1_2_6_SHA1 -> { kind = GameKind.WISHES; nativeCfg = NATIVE_WISHES }
+                WISHES_OF_TOMORROW_V1_3_2_SHA1 -> { kind = GameKind.WISHES; nativeCfg = NATIVE_WISHES_V1_3_2 }
+                WISHES_OF_TOMORROW_V1_3_0_SHA1 -> { kind = GameKind.WISHES; nativeCfg = NATIVE_WISHES_V1_3_0 }
                 HNS_LEGENDS_M9_16_UNVERSIONED_SHA1 -> { kind = GameKind.HNS_LEGENDS; nativeCfg = NATIVE_HNS_LEGENDS }
                 HNS_LEGENDS_M8_1B_SHA1 -> { kind = GameKind.HNS_LEGENDS; nativeCfg = NATIVE_HNS_LEGENDS_M8_1B }
                 HNS_LEGENDS_M9_17F_SHA1 -> { kind = GameKind.HNS_LEGENDS; nativeCfg = NATIVE_HNS_LEGENDS_M9_17F }
@@ -936,6 +1021,7 @@ class TelemetrySampler {
                 CERULEUM_V1_1_1_ALT_SHA1 -> { kind = GameKind.CERULEUM; nativeCfg = NATIVE_CERULEUM_ALT; ramVerified = true }
                 RECORDKEEPERS_V1_2_1_SHA1 -> { kind = GameKind.RECORDKEEPERS; nativeCfg = NATIVE_RECORDKEEPERS }
                 DREAMSTONE_MYSTERIES_UNVERSIONED_SHA1 -> { kind = GameKind.DREAMSTONE; nativeCfg = NATIVE_DREAMSTONE }
+                EMERALD_EX_V1_0_5_SHA1 -> { kind = GameKind.EMERALD_EX; nativeCfg = NATIVE_EMERALD_EX }
                 MONOMYTH_V1_1_SHA1 -> { kind = GameKind.MONOMYTH; nativeCfg = NATIVE_MONOMYTH_V1_1 }
                 MONOMYTH_V1_2_SHA1 -> { kind = GameKind.MONOMYTH; nativeCfg = NATIVE_MONOMYTH_V1_2 }
                 // Modern Emerald: a gcc build of pokeemerald on Emerald's ids, run as Emerald with its own RAM and tables
@@ -946,6 +1032,7 @@ class TelemetrySampler {
                 EpsilonEmerald.V1_0_3_SHA1 -> { kind = GameKind.EMERALD; nativeCfg = NATIVE_EPSILON_EMERALD_V1_0_3 }
                 EpsilonEmerald.V1_0_4_SHA1 -> { kind = GameKind.EMERALD; nativeCfg = NATIVE_EPSILON_EMERALD_V1_0_4 }
                 EpsilonEmerald.V1_0_5_SHA1 -> { kind = GameKind.EMERALD; nativeCfg = NATIVE_EPSILON_EMERALD_V1_0_5 }
+                EpsilonEmerald.V1_0_6_SHA1 -> { kind = GameKind.EMERALD; nativeCfg = NATIVE_EPSILON_EMERALD_V1_0_6 }
                 else -> {
                     kind = GameKind.EMERALD
                     unsupportedRom(reader, code, size, hash, "unrecognized Emerald-based ROM hack " +
@@ -1106,11 +1193,19 @@ class TelemetrySampler {
         dsOrigin = code == OriginHeartGold.CODE && OriginHeartGold.matches { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
         dsDiamondPearl = code == "ADAE" || code == "APAE"
         dsRenegade = code == RenegadePlatinum.CODE && RenegadePlatinum.matches { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
+        dsFairy = dsRenegade && RenegadePlatinum.fairyType { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
         dsHeartfelt = code == HeartfeltGold.CODE && HeartfeltGold.matches { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
+        dsHgReloaded = code == HgReloaded.CODE && HgReloaded.matches { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
         dsSacredGold = (code == SacredGold.CODE_SACRED_GOLD || code == SacredGold.CODE_STORM_SILVER) &&
             SacredGold.matches { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
         dsRedux = (code == Black2Redux.CODE_BLACK2 || code == Black2Redux.CODE_WHITE2) &&
             Black2Redux.matches { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
+        dsBlaze = (code == BlazeBlack.CODE_BLACK || code == BlazeBlack.CODE_WHITE) &&
+            BlazeBlack.ownTables { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
+        ds251 = code == Black2Edition251.CODE && rev == Black2Edition251.REV && !dsRedux &&
+            Black2Edition251.matches { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
+        // A game kit's hack of Black / White ([BlazeBlack.kitCart]): INFO names the kit.
+        if (dsBlaze && BlazeBlack.kitCart) kitInUse = com.pokedaisy.app.companion.kits.GameKitRegistry.active
         val boundlessBuild = if (code == BoundlessBlack2.CODE) {
             BoundlessBlack2.buildOf { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
         } else null
@@ -1135,7 +1230,7 @@ class TelemetrySampler {
                 gen5Cfg = DsPorts.gen5Config(port)
             }
             ndsSupported(code, rev) -> when (code) {
-                "IPKE" -> { kind = GameKind.HEARTGOLD; gen4Cfg = if (dsHeartfelt) GEN4_HEARTFELT_GOLD else GEN4_HEARTGOLD_US }
+                "IPKE" -> { kind = GameKind.HEARTGOLD; gen4Cfg = if (dsHeartfelt) GEN4_HEARTFELT_GOLD else if (dsHgReloaded) GEN4_HG_RELOADED else GEN4_HEARTGOLD_US }
                 "IPKD" -> { kind = GameKind.HEARTGOLD; gen4Cfg = GEN4_HEARTGOLD_DE }
                 "IPKF" -> { kind = GameKind.HEARTGOLD; gen4Cfg = GEN4_HEARTGOLD_FR }
                 "IPGD" -> { kind = GameKind.SOULSILVER; gen4Cfg = GEN4_SOULSILVER_DE }
@@ -1210,11 +1305,14 @@ class TelemetrySampler {
             GAME_BOY_SUPPORT && hash == GREEN_LANDAR_V1_0_SHA1 -> { kind = GameKind.GREEN_JP; gen1Cfg = GEN1_GREEN_LANDAR }
             GAME_BOY_SUPPORT && hash == PURE_RED_V2_7_6_SHA1 -> { kind = GameKind.PURE_RED; gen1Cfg = GEN1_PURE_RED }
             GAME_BOY_SUPPORT && hash == PURE_BLUE_V2_7_6_SHA1 -> { kind = GameKind.PURE_BLUE; gen1Cfg = GEN1_PURE_BLUE }
+            GAME_BOY_SUPPORT && hash == PURE_GREEN_V2_7_6_SHA1 -> { kind = GameKind.PURE_GREEN; gen1Cfg = GEN1_PURE_GREEN }
             GAME_BOY_SUPPORT && hash == YELLOW_LEGACY_V1_0_10_SHA1 -> { kind = GameKind.YELLOW_LEGACY; gen1Cfg = GEN1_YELLOW_LEGACY }
             // Pokémon Brown (Koolboyman's Rijon on Red's engine): Red's RAM, its own tables (GEN1_BROWN; 6.0.1: brownV601).
             GAME_BOY_SUPPORT && hash == BROWN_V6_1_2_SHA1 -> { kind = GameKind.BROWN; gen1Cfg = GEN1_BROWN }
             GAME_BOY_SUPPORT && hash == BROWN_V6_0_1_SHA1 -> { kind = GameKind.BROWN; gen1Cfg = GEN1_BROWN_V601 }
             GAME_BOY_SUPPORT && hash == CRYSTAL_LEGACY_V1_3_1_SHA1 -> { kind = GameKind.CRYSTAL_LEGACY; gen2Cfg = GEN2_CRYSTAL_LEGACY }
+            GAME_BOY_SUPPORT && hash == AMBROSIA_V3_2_1_SHA1 -> { kind = GameKind.AMBROSIA; gen2Cfg = GEN2_AMBROSIA }
+            GAME_BOY_SUPPORT && hash == AMBROSIA_V3_2_0_SHA1 -> { kind = GameKind.AMBROSIA; gen2Cfg = GEN2_AMBROSIA_V3_2_0 }
             GAME_BOY_SUPPORT && gen1ConfigFor(hash) != null -> { kind = GameKind.YELLOW; gen1Cfg = gen1ConfigFor(hash) }
             hash in CRYSTAL_SHA1S && GAME_BOY_SUPPORT -> { kind = GameKind.CRYSTAL; gen2Cfg = GEN2_CRYSTAL }
             GAME_BOY_SUPPORT && hash == CRYSTAL_DE_SHA1 -> { kind = GameKind.CRYSTAL; gen2Cfg = GEN2_CRYSTAL_DE }
@@ -1245,10 +1343,15 @@ class TelemetrySampler {
      * match) - or proven by the ROM's code ([RetailEngine]: a hack that kept retail's engine): a wrong address that
      * happened to hold the cell wanted would confirm the wrong choice. */
     val knownCursorAddrs: Pair<Long, Long>?
-        get() = retailEngineBuild?.let { it.actionCursor to it.moveCursor }
+        get() = kitInUse?.config?.let { c -> if (kitCursors) c.actionCursor to c.moveCursor else null }
+            ?: retailEngineBuild?.let { it.actionCursor to it.moveCursor }
             ?: (if (kind == GameKind.UNBOUND) nativeCfg ?: NATIVE_UNBOUND else nativeCfg)
                 ?.takeIf { ramVerified && beMatch == null && it.actionCursor != 0L && it.moveCursor != 0L }
                 ?.let { it.actionCursor to it.moveCursor }
+
+    /** The game kit the running game is read with ([useKit]), or null. */
+    val readsKit: com.pokedaisy.app.companion.kits.GameKit?
+        get() = kitInUse
 
     /** The detected game's gPartyMenu + gPlayerParty when its config has them (SoulGold), or null. */
     val knownPartyMenu: Pair<Long, Long>?
@@ -1278,8 +1381,11 @@ class TelemetrySampler {
         get() = if (kind.isDsGame) dsShinyTarget
             else if (kind.isGen2) gbShinyTarget
             else (nativeCfg ?: unboundCfg.takeIf { kind == GameKind.UNBOUND })?.takeIf { it.shinyBelow > 0 && beMatch == null }
-                ?.let { ShinyOdds.targetFor(it, fireRedFamily = fireRedEngine, plaintext = romSha1 in ShinyOdds.PLAINTEXT_SHA1S,
-                    national = romSha1 in ShinyOdds.NATIONAL_SHA1S || runningHasep != null, daycare = retailDaycare(it), gifts = retailRom) }
+                ?.let { ShinyOdds.targetFor(it, fireRedFamily = fireRedEngine,
+                    plaintext = romSha1 in ShinyOdds.PLAINTEXT_SHA1S || kitInUse?.let(com.pokedaisy.app.companion.kits.KitProof::plainMons) == true,
+                    national = romSha1 in ShinyOdds.NATIONAL_SHA1S || runningHasep != null ||
+                        kitInUse?.let(com.pokedaisy.app.companion.kits.KitProof::nationalSpecies) == true,
+                    daycare = retailDaycare(it), gifts = retailRom) }
 
     /** Where a retail cart's SaveBlock1 keeps the daycare's Pokémon (SHINY ODDS' starters and gifts tell them from new
      * ones by it): the Western carts only, not a hack (several grew SaveBlock1) nor a Japanese cart (its own layout). */
@@ -1300,11 +1406,14 @@ class TelemetrySampler {
         }
 
     /** A DS cart's SHINY ODDS: one it was checked on ([ShinyOdds.DS_VERIFIED]), the retail engine only (not Origin HeartGold's,
-     * Heartfelt Gold's or Sacred Gold / Storm Silver's - hg-engine and Drayano's, under the US HeartGold / SoulSilver header -
-     * nor Renegade Platinum / the Redux builds, whose shiny rules are their own). */
+     * Heartfelt Gold's, HG Reloaded's or Sacred Gold / Storm Silver's - hg-engine and Drayano's, under the US HeartGold / SoulSilver header -
+     * nor Renegade Platinum / the Redux builds, whose shiny rules are their own), and Boundless Black 2's builds
+     * [BoundlessBlack2.shinyOddsProven] names. */
     private val dsShinyTarget: ShinyOdds.DsTarget?
         get() {
-            if (dsOrigin || dsHeartfelt || dsSacredGold || dsRenegade || dsRedux || dsBoundless || "$dsGameCode$dsRevision" !in ShinyOdds.DS_VERIFIED) return null
+            if (dsOrigin || dsHeartfelt || dsHgReloaded || dsSacredGold || dsRenegade || dsRedux || dsBlaze) return null
+            // Boundless Black 2 (its own header, Black 2's battle setup) on the builds it was tried on; other carts by header.
+            if (if (dsBoundless) !BoundlessBlack2.shinyOddsProven(BoundlessBlack2.build) else "$dsGameCode$dsRevision" !in ShinyOdds.DS_VERIFIED) return null
             // By the game's kind: the other generation's config can be left over from an earlier cart.
             return if (kind.isGen5) gen5Cfg?.battle?.let { ShinyOdds.DsTarget(gen5 = true, systemPtr = it.gameSystemPtr, battleOverlay = it.battleOverlay) }
                 else gen4Cfg?.battle?.let { ShinyOdds.DsTarget(gen5 = false, systemPtr = it.fieldSystemPtr, battleTemplate = it.battleTemplate) }
@@ -1411,6 +1520,10 @@ class TelemetrySampler {
         const val UNBOUND_V2_1_1_1_IT_SHA1 = "8114e0f81eb3581f699c74a5891c7b75a130269d"
         // Its Spanish fan translation v1.25, the "No ZA" build (text in place; the other build moved its data tables).
         const val UNBOUND_V2_1_1_1_ES_SHA1 = "e7573638cd25aa455b933090775de42338a0dcd7"
+        // Its other v1.25 build, with Legends Z-A's Mega Evolutions: the No ZA build's RAM, its species / items tables moved.
+        const val UNBOUND_V2_1_1_1_ES_ZA_SHA1 = "4f9d1c691828f62c227f9678eed92fe9d2c82905"
+        // English v2.1.1.1 with Alphapenguin42's unofficial ZA Megas patch v1.2: English's RAM, the ZA builds' tables.
+        const val UNBOUND_V2_1_1_1_ZA_SHA1 = "5a4354488753896608125d4dbdaa33451b1fbeb7"
         // Pokémon Gaia v3.2 - see NATIVE_GAIA_V3_2 in NativeReader.kt for the
         // verification this address reuse is based on.
         const val GAIA_V3_2_SHA1 = "d5b1e77975fcda831e0e9a7b527906bf3f40ecd0"
@@ -1435,6 +1548,8 @@ class TelemetrySampler {
         // Emerald Rogue v2.2.1-EX - confirmed live on-device 2026-09-22; equals
         // a plain `shasum` on the file (7600af1fe08444c850c3c1227fd7dfd81336ae8e).
         const val EMERALD_ROGUE_V2_2_1_EX_SHA1 = "7600af1fe08444c850c3c1227fd7dfd81336ae8e"
+        // Emerald Rogue v2.2.1-Vanilla ("v2.2.1a" in game): the non-expansion build, retail Emerald's ids (NATIVE_EMERALD_ROGUE_VANILLA).
+        const val EMERALD_ROGUE_V2_2_1_Vanilla_SHA1 = "95a91a0863ed43dd17d6f4a99f70d592725dd6cc"
         // Pokemon Amethyst v1.3.0 - a BPRE (FireRed-based) hack, unlike the
         // other two above - confirmed live on-device 2026-09-22; equals a
         // plain `shasum` on the file (00e70c0384a5f1698588034201fd5b849d3542e2).
@@ -1494,12 +1609,22 @@ class TelemetrySampler {
         private const val ROYAL_SAPPHIRE_V1_7_CRC = 0xfde50ad2.toInt()
         private const val SAPPHIRE_REV1_RETAIL_CRC = 0xbafedae5.toInt()
 
+        // Light Platinum+'s CRC32 and retail Ruby rev 0's: every ROM table WIDE's row names (gMapGroups, the object
+        // graphics / palette tables) is still at rev 0's address, its maps and art rewritten in place. Checked headless
+        // with `wideon 22 f0815ee7` + `widecheck`: a walk round one of its towns with BG0 off is exact on 757 of 758 map
+        // frames (the first after `wideon`), and a scripted wild battle (`layers 0x18`) on all 807 battle frames.
+        private const val LIGHT_PLATINUM_PLUS_CRC = 0x6f3d0145
+        // The second Light Platinum+ build: the same tables at the same addresses, its maps edited in place too.
+        private const val LIGHT_PLATINUM_PLUS_B_CRC = 0x4499ae2f
+        private const val RUBY_REV0_RETAIL_CRC = 0xf0815ee7.toInt()
+
         /** Retail's CRC32 for a ROM that is retail with a patch leaving its code, RAM, maps and sprites alone
-         * ([EMERALD_MWISBEST_V1_0_SHA1], [ROYAL_SAPPHIRE_V1_7_SHA1]), else null - for
+         * ([EMERALD_MWISBEST_V1_0_SHA1], [ROYAL_SAPPHIRE_V1_7_SHA1], [LIGHT_PLATINUM_PLUS_UNVERSIONED_SHA1]), else null - for
          * [com.pokedaisy.app.WideScreen.tablesCrc]. */
         fun retailTablesCrc(crc: Int): Int? = when (crc) {
             EMERALD_MWISBEST_V1_0_CRC -> EMERALD_RETAIL_CRC
             ROYAL_SAPPHIRE_V1_7_CRC -> SAPPHIRE_REV1_RETAIL_CRC
+            LIGHT_PLATINUM_PLUS_CRC, LIGHT_PLATINUM_PLUS_B_CRC -> RUBY_REV0_RETAIL_CRC
             else -> null
         }
         // Pokémon Emerald Legacy v1.1.4 (BPEE, 16 MB) - its source at tag V1.1.4 built with agbcc is this file byte for byte.
@@ -1550,10 +1675,11 @@ class TelemetrySampler {
         const val ASH_GRAY_V4_5_3_SHA1 = "1ee1557db1e4c2e0e94c6306efcc40506bc40cc9"
         const val ASH_GRAY_FORK_BUG_FIX_V1_0_SHA1 = "92ed82145c013069472153391c7aab1cfbf37b75"
 
-        // Pokémon Elite Redux 2.65.3b and 2.65.4.1b (BPEE, 32 MB; a pokeemerald rebuild of its own) - host-side masked
+        // Pokémon Elite Redux 2.65.3b, 2.65.4.1b and 2.65.5.2b (BPEE, 32 MB; a pokeemerald rebuild of its own) - host-side masked
         // hashes (GPIO bytes zero, so a plain `shasum`). Each its own build: RAM and ROM tables moved between them.
         const val ELITE_REDUX_V2_65_3B_SHA1 = "5b38a681b6924ef3e0bb9f6cfbf22426c4c4e523"
         const val ELITE_REDUX_V2_65_4_1B_SHA1 = "2f3e17e55c6afe23da97ec0f96a067eeb142ad15"
+        const val ELITE_REDUX_V2_65_5_2B_SHA1 = "2528d43021b28e71a11736cfbf2ae683100ffbc9"
         // Pokémon Team Rocket Edition: Dragonsden Version 1.5 (its START menu says so; BPEE, 32 MB; DragonsdenTV's own build)
         // - host-side masked hash (GPIO bytes zero, so a plain `shasum`).
         const val TEAM_ROCKET_DRAGONSDEN_V1_5_SHA1 = "40780347d0b4df6bf491eaf12603e5422caee677"
@@ -1565,10 +1691,17 @@ class TelemetrySampler {
         // Pokémon Wishes of Tomorrow v1.2.6 (FlatFoot Labs; BPEE, 32 MB, pokeemerald-expansion 1.15.3) - host-side masked
         // hash (GPIO bytes zero, so a plain `shasum`).
         const val CRESTFALL_V2_0_0_SHA1 = "42ea70a45ab67dd4c4ed5629eff7f13404b7650d"
+        const val CRESTFALL_V2_1_0_SHA1 = "75f4ba9cc8c1a8afd3dceaaa0b20c2984fec7e18"
         const val MERCURY_DE_B28_SHA1 = "f86c0228dd40a8408b5fb98f14dbd8db1cbc4007"
         const val PETALBURG_DYNASTY_V1_11_1_SHA1 = "9c0100b78a76b1e71a14571239ff369cd8a6aeea"
+        // v1.9.1: the same engine built earlier, its RAM and ROM a step from 1.11.1's (gamedata/gen3/hacks/petalburg_dynasty.toml).
+        const val PETALBURG_DYNASTY_V1_9_1_SHA1 = "0d2e71cb8302567d4bade87ffe4e75b67daedbbd"
 
         const val WISHES_OF_TOMORROW_V1_2_6_SHA1 = "60182b934d2e8eb3eef226a9bbc25e5df6becd4f"
+        /** 1.3.2 and 1.3.0: 1.2.6 rebuilt (more species, moves and items), their RAM shared, their ROM moved
+         * (NATIVE_WISHES_V1_3_2 / _V1_3_0, the *WishesV13.kt tables: [wishesV13]). */
+        const val WISHES_OF_TOMORROW_V1_3_2_SHA1 = "4a0eb6afb076aad32deadf8531da8dc8d2929cbf"
+        const val WISHES_OF_TOMORROW_V1_3_0_SHA1 = "0fb19d1d9ed68b550a4c1f562eaf0977d1007dbc"
         // Pokémon Heart and Soul Legends, its M9.16 build (pokeemerald-expansion 1.15.2, BPEE 32 MB; "M" builds aren't
         // plain version numbers, so the site shows none).
         const val HNS_LEGENDS_M9_16_UNVERSIONED_SHA1 = "18624b59e398eb1406d236150bfac2c685e84c45"
@@ -1585,6 +1718,8 @@ class TelemetrySampler {
         // Pokémon Dreamstone Mysteries (BPEE, 32 MB; dsmyst; the game shows no version: its title, START menu and save screen
         // have none) - host-side masked hash (GPIO bytes zero, so a plain `shasum`).
         const val DREAMSTONE_MYSTERIES_UNVERSIONED_SHA1 = "20e91aecb3243eea7cd610659846f37062f5d709"
+        // Pokémon Emerald Ex v1.0.5: pokeemerald-expansion 1.8.2, BPEE, 32 MB (gamedata/gen3/hacks/emerald_ex.toml).
+        const val EMERALD_EX_V1_0_5_SHA1 = "aa5e1310d0f0cb192549f61b5b5b43afbd99971f"
         // Pokémon Ghost Grey v1.0.1, v1.0.2 and v1.0.4 (BPRE rev 0, 32 MB; JoeyZeed) - host-side masked hashes (GPIO
         // bytes zero, so a plain `shasum`).
         const val GHOST_GREY_V1_0_1_SHA1 = "20dfaea1d5317cf95fe0b493208edce7d50b865f"
@@ -1601,6 +1736,12 @@ class TelemetrySampler {
         // own header (AXPE rev 1). The first Ruby / Sapphire hack, so it comes in through OTHER_RETAIL_CODES rather
         // than the BPRE / BPEE hash checks (gamedata/gen3/hacks/royal_sapphire.toml).
         const val ROYAL_SAPPHIRE_V1_7_SHA1 = "c4e74c4adbf161bc1f8584298f0030fe5fa81f1d"
+        // Pokémon Light Platinum+: retail Ruby rev 0 edited in place at retail's 16 MB, under retail's own header (AXVE
+        // rev 0); it holds zeros at 0xC4-0xC9 like retail, so the bus hash is the file's (gamedata/gen3/hacks/light_platinum.toml).
+        const val LIGHT_PLATINUM_PLUS_UNVERSIONED_SHA1 = "06efa7979977e0020f38787b62077d1e4e2a7cfc"
+        // Its second build (a later release of the "+" patch, no version in the game): the first's code, RAM and ROM
+        // tables, its own places and map boxes (NATIVE_LIGHT_PLATINUM_B).
+        const val LIGHT_PLATINUM_PLUS_B_UNVERSIONED_SHA1 = "a4dc4641d54b41bda3a89b6180a3d2cb86b3f24e"
 
         /** The config of a Ruby / Sapphire hack edited in place that runs on retail's RAM (Royal Sapphire), or null.
          * Its ROM is bigger than retail's, so [detect] and [RomSupportClassifier] ask this before turning a
@@ -1612,6 +1753,8 @@ class TelemetrySampler {
          * ([PmdReader.SHA1_RTC]). */
         fun rubySapphireHackConfig(hash: String?): NativeConfig? = when (hash) {
             ROYAL_SAPPHIRE_V1_7_SHA1 -> NATIVE_ROYAL_SAPPHIRE
+            LIGHT_PLATINUM_PLUS_UNVERSIONED_SHA1 -> NATIVE_LIGHT_PLATINUM
+            LIGHT_PLATINUM_PLUS_B_UNVERSIONED_SHA1 -> NATIVE_LIGHT_PLATINUM_B
             else -> null
         }
 
@@ -1636,6 +1779,9 @@ class TelemetrySampler {
         const val RHYTHM_V1_4_0_SHA1 = "b0d6b91356ee4d4c8f8c70020fe0352c391a12e2"
         // v1.6.0: v1.4.0's RAM and most tables (NATIVE_RHYTHM_V1_6_0, rhythmV160).
         const val RHYTHM_V1_6_0_SHA1 = "6df2b5dcf6bcea936c643929146b336246c4a210"
+        // v1.7.1: v1.6.0's RAM and tables but two new items, four renamed map sections and its own quest lists
+        // (NATIVE_RHYTHM_V1_7_1, rhythmV171).
+        const val RHYTHM_V1_7_1_SHA1 = "34d5478fd6d91e3081b7d46bfbbb7b68f47a10a0"
 
         // Pokémon Generation 3 Evolved (the author's BPS over FireRed 1.0): pokeemerald-expansion 1.16.3's FireRed build, 32 MB.
         // v1.0.17 is the same RAM, its ROM tables a little lower (NATIVE_GEN3_EVOLVED_V1_0_17).
@@ -1643,12 +1789,29 @@ class TelemetrySampler {
         const val GEN3_EVOLVED_V1_0_22_SHA1 = "558de0902cc92f67d10f0524724a46a37afbe003"
         const val GEN3_EVOLVED_V1_0_17_SHA1 = "35dd71e1831e39ca6ac5ec1f76a49eaab9812095"
         const val GEN3_EVOLVED_V1_0_26_SHA1 = "26d9feea3e8dde937a6f43ebb24758e515be8a61"
+        // v1.1.6: rebuilt, its RAM and ROM tables moved, v1.0.22's tables but a few items and moves (NATIVE_GEN3_EVOLVED_V1_1_6, gen3EvolvedV1_1_6).
+        const val GEN3_EVOLVED_V1_1_6_SHA1 = "118206eed741488cc99833be235dd5fdc51a9b3d"
+        // v1.1.7: rebuilt again, its RAM and ROM tables moved, v1.1.6's tables (NATIVE_GEN3_EVOLVED_V1_1_7, gen3EvolvedV1_1_6).
+        const val GEN3_EVOLVED_V1_1_7_SHA1 = "3ea196b323a062dc61d9ae6880110299b20596c0"
+
+        // Pokémon Journey v1.0.3 (Strey; the author's patch over FireRed 1.0): pokeemerald-expansion 1.17.2's FireRed build, 32 MB.
+        const val JOURNEY_V1_0_3_SHA1 = "ad473f849b952efe224a8b968e523b49a8afad65"
+        // v1.0.4: 1.0.3 rebuilt, every address moved (gamedata/gen3/hacks/journey.toml).
+        const val JOURNEY_V1_0_4_SHA1 = "9367bb24f02149fa6107fc3dab5b78763a001ffd"
+        // Pokémon Homestead v1.0.1: pokeemerald-expansion 1.16.3, 32 MB BPEE.
+        const val HOMESTEAD_V1_0_1_SHA1 = "3d2693078b404c5e73468f38b80224d33b244c7c"
+        // Pokémon Super Emerald v1.8 (the author's BPS over Emerald): pokeemerald-expansion 1.18.0, 32 MB BPEE.
+        const val SUPER_EMERALD_V1_8_SHA1 = "9c0715a0958de697bcb12a052bc6adb244fccf39"
+        // Pokémon RougeRogue v1.0.2 (DigiThorn; the xdelta over Emerald): pokeemerald-expansion 1.16.4, 32 MB BPEE.
+        const val ROUGEROGUE_V1_0_2_SHA1 = "1b9d105a039b942d99a9ee0012d830f6fd425b89"
 
         // Pokémon Oops All Eevees! v1.3.2 Alpha (the author's BPS over FireRed 1.0): Kanto on CFRU, 32 MB.
         const val OOPS_ALL_EEVEES_V1_3_2_SHA1 = "4234507f92101a322aa5c0518a6aa1f1fe807832"
         const val SUPER_DARK_WORSHIP_V2_0_3_EN_SHA1 = "dcbeb6ca23a566b8ebff7979acfbe49fc2182355"
         // Pokémon Azoth English Beta 33 (sum-light's Johto and Kanto on CFRU, the BPS over FireRed 1.0): a plain shasum.
         const val AZOTH_BETA_33_EN_SHA1 = "bc9abacb849d622ef7d7692c55bcc2b08140a0ad"
+        // Beta 32 (the English translation team's BPS over FireRed 1.0): a plain shasum of the patch's output.
+        const val AZOTH_BETA_32_EN_SHA1 = "52aeda81ffe21d0e130d706d5ac5381d8d922425"
         // Pokémon FireRed & LeafGreen+ v1.5.1 (Deokishisu's pokefirered fork, 16 MB BPRE rev 0, its GPIO bytes zero).
         const val FRLG_PLUS_V1_5_1_SHA1 = "c34a4401f2fe86c515fc6d9a6d231224a98f55d5"
 
@@ -1706,6 +1869,8 @@ class TelemetrySampler {
         const val EPSILON_EMERALD_V1_0_4_SHA1 = "879133929202eb7adf6bd130e0dcf233c89c85f9"
         // v1.0.5 (the author's BPS over retail Emerald): NATIVE_EPSILON_EMERALD_V1_0_5.
         const val EPSILON_EMERALD_V1_0_5_SHA1 = "1ee631faecf8aad1c7c12fe12cdb96d6e308a21b"
+        // v1.0.6 (the author's BPS over retail Emerald, the build pokeepsilon.net's patcher serves): NATIVE_EPSILON_EMERALD_V1_0_6.
+        const val EPSILON_EMERALD_V1_0_6_SHA1 = "5efff35296f6510b56400861514a03d5887e8fa7"
 
         /** Recharged Emerald's config for a build's hash; null for any other ROM. */
         fun rechargedEmeraldConfig(hash: String?): NativeConfig? = when (hash) {
@@ -1720,6 +1885,8 @@ class TelemetrySampler {
         const val MARIOMON_V1_2_1_SHA1 = "43dd208b23eade69aa3384301e934ecafbf6c2b3"
         const val MARIOMON_V1_2_2_SHA1 = "08d1c275c0ba4d559b33427292702d61ad49fb5c"
         const val MARIOMON_V1_3_SHA1 = "043512c2497871c018df606fb90ffbd4c81430f4"
+        // v1.4.2: its BPS over English Emerald (archive.org's copies of the release; the patched ROM is the same bytes).
+        const val MARIOMON_V1_4_2_SHA1 = "c2ee8cc6b0a80bde0f4fb0d4a2e1fb984bccec77"
         const val MARIOMON_V1_5_1_Anniversary_SHA1 = "831fe0f97301f17b24a9cd4a64ef0520835c4dde"
         const val MARIOMON_V1_5_2_Anniversary_SHA1 = "06e79d12afa578db97c23c1f7ba771fe2f8fe905"
         // Pokémon Pisces v1.5.4 (Pebbler Platoon; BPEE, 32 MB, an older pokeemerald-expansion on agbcc, Mariomon's shape):
@@ -1728,6 +1895,9 @@ class TelemetrySampler {
         // Pokémon Platinum Emerald v0.52.1 (BPEE, 32 MB, pokeemerald-expansion 1.17.1, built by its own patcher from four carts):
         // NATIVE_PLATINUM_EMERALD. A plain shasum (its GPIO bytes are zero).
         const val PLATINUM_EMERALD_V0_52_1_SHA1 = "d3361269f980993e7765e1e52b6f7be7009b3e9c"
+        // v0.54.8, the build its patcher makes now (the same four carts): NATIVE_PLATINUM_EMERALD_V0_54_8, v0.52.1's tables at
+        // its own addresses. A plain shasum too.
+        const val PLATINUM_EMERALD_V0_54_8_SHA1 = "5cb695eecae1c7edcacb9d299edd9fe542e00db9"
 
         // Pokémon Yellow (USA, Europe) - the Game Boy cart (pret/pokeyellow builds it byte for byte).
         const val YELLOW_SHA1 = "cc7d03262ebfaf2f06772c1a480c7d9d5f4a38e1"
@@ -1759,7 +1929,8 @@ class TelemetrySampler {
         const val RED_ES_SHA1 = "fc17c5b904d551b1b908054ccd1c493f755f832a"
         const val BLUE_ES_SHA1 = "7715e7b133e8634df48918b9138374110212a108"
 
-        // PureRed / PureBlue v2.7.6 (Vortyne/pureRGB): its source at tag v2.7.6 builds both byte for byte.
+        // PureRed / PureBlue / PureGreen v2.7.6 (Vortyne/pureRGB): its source at tag v2.7.6 builds the three byte for byte
+        // (PureGreen is a BPS over retail Blue, the same file).
         const val PURE_RED_V2_7_6_SHA1 = "2e94d09c1e16a57eb079404c030f26fdeeac949d"
         // Pokémon Brown (Koolboyman's; 2 MB Game Boy carts, a hack of Red): GEN1_BROWN.
         const val BROWN_V6_1_2_SHA1 = "24eeda80ee78fa214a6f4a85164a2492d2b017ad"
@@ -1770,7 +1941,12 @@ class TelemetrySampler {
         // for each retail revision, make the same ROM) = `make` at their tags (rgbds 0.6.1 / 0.5.2).
         const val YELLOW_LEGACY_V1_0_10_SHA1 = "2ac87de42afc70ef6016805acb3b206644417f97"
         const val CRYSTAL_LEGACY_V1_3_1_SHA1 = "74a6727e4406c35bc2d4f81347a5c5fdb8970663"
+        // Ambrosia v3.2.1 (AndrewC101/PokemonAmbrosia): the release IPS over either retail Crystal revision makes the same ROM.
+        const val AMBROSIA_V3_2_1_SHA1 = "44a9b6063f2a18197d4aea662da3eab0612f3981"
+        // Ambrosia v3.2.0: the same, the release before (its tag v3.2.0 builds it byte for byte).
+        const val AMBROSIA_V3_2_0_SHA1 = "d4bec2e218b5f215e8be0cc026a730bc6dca56ba"
         const val PURE_BLUE_V2_7_6_SHA1 = "d419fe244fa17196f7df46ddab47c840e7573652"
+        const val PURE_GREEN_V2_7_6_SHA1 = "fe4c63a67c8b28770916cc7b1788f9eeb04ccf02"
 
         /** A Yellow cart's config by its hash, or null for any other Game Boy game. */
         fun gen1ConfigFor(hash: String?): Gen1Config? = when (hash) {
@@ -1876,7 +2052,7 @@ class TelemetrySampler {
         val SUPPORTED_GB_SHA1S = setOf(YELLOW_SHA1, YELLOW_GEN2_GRAPHICS_V1_1_SHA1, YELLOW_DE_SHA1, YELLOW_FR_SHA1, YELLOW_IT_SHA1, YELLOW_ES_SHA1, RED_SHA1, RED_GEN2_GRAPHICS_V2_0_SHA1, SHIN_RED_V1_25_0_SHA1, SHIN_BLUE_V1_25_0_SHA1, BLUE_SHA1,
             RED_DE_SHA1, BLUE_DE_SHA1, RED_FR_SHA1, BLUE_FR_SHA1, RED_IT_SHA1, BLUE_IT_SHA1, RED_ES_SHA1, BLUE_ES_SHA1) +
             CRYSTAL_SHA1S + CRYSTAL_DE_SHA1 + CRYSTAL_CLEAR_SHA1S + PRISM_V0_95_254_SHA1 + GOLD_SHA1 + SILVER_SHA1 + GOLD_DE_SHA1 + SILVER_DE_SHA1 + GEN2_EUROPE_SHA1S + POLISHED_CRYSTAL_SHA1S +
-            PURE_RED_V2_7_6_SHA1 + PURE_BLUE_V2_7_6_SHA1 + YELLOW_LEGACY_V1_0_10_SHA1 + CRYSTAL_LEGACY_V1_3_1_SHA1 +
+            PURE_RED_V2_7_6_SHA1 + PURE_BLUE_V2_7_6_SHA1 + PURE_GREEN_V2_7_6_SHA1 + YELLOW_LEGACY_V1_0_10_SHA1 + CRYSTAL_LEGACY_V1_3_1_SHA1 + AMBROSIA_V3_2_1_SHA1 + AMBROSIA_V3_2_0_SHA1 +
             BROWN_V6_1_2_SHA1 + BROWN_V6_0_1_SHA1 + GREEN_LANDAR_V1_0_SHA1
 
         /**
@@ -1916,27 +2092,27 @@ class TelemetrySampler {
         val SUPPORTED_HACK_SHA1S = setOf(
             UNBOUND_V2_1_1_1_SHA1, GAIA_V3_2_SHA1, RADICAL_RED_V4_1_SHA1, ODYSSEY_V4_1_1_SHA1,
             AMETHYST_V1_3_0_SHA1, AMETHYST_V1_4_1_SHA1, AMETHYST_V1_4_3_SHA1, CELIA_V1_1_4_SHA1, HEART_AND_SOUL_V2_0_6_SHA1, LAZARUS_V2_0_SHA1,
-            ROWE_V2_1_9_1_SHA1, EMERALD_ROGUE_V2_2_1_EX_SHA1, TMT2_V1_5_2_SHA1, EMERALD_SEAGLASS_V3_0_SHA1, EMERALD_KAIZO_V2_0_SHA1, EMERALD_LEGACY_V1_1_4_SHA1,
+            ROWE_V2_1_9_1_SHA1, EMERALD_ROGUE_V2_2_1_EX_SHA1, EMERALD_ROGUE_V2_2_1_Vanilla_SHA1, TMT2_V1_5_2_SHA1, EMERALD_SEAGLASS_V3_0_SHA1, EMERALD_KAIZO_V2_0_SHA1, EMERALD_LEGACY_V1_1_4_SHA1,
             EMERALD_MWISBEST_V1_0_SHA1,
             SOULGOLD_V1_1_4_SHA1, SOULGOLD_V1_2_SHA1, SOULGOLD_V1_2B_SHA1, SOULGOLD_V1_2C_SHA1, GLAZED_V9_2_0_SHA1, IMPERIUM_V1_3_1_SHA1,
             SOULGOLD_V1_2_1_SHA1, SOULGOLD_V1_2_1B_SHA1, SOULGOLD_V1_2_DE_ALPHA1_SHA1,
-            QUETZAL_V9_0_ALPHA_SHA1, QUETZAL_V9_0_ALPHA_ES_SHA1, QUETZAL_V9_1_ALPHA_SHA1, QUETZAL_V9_1_ALPHA_ES_SHA1, UNBOUND_V2_1_1_1_FR_SHA1, UNBOUND_V2_1_1_1_IT_SHA1, UNBOUND_V2_1_1_1_ES_SHA1,
+            QUETZAL_V9_0_ALPHA_SHA1, QUETZAL_V9_0_ALPHA_ES_SHA1, QUETZAL_V9_1_ALPHA_SHA1, QUETZAL_V9_1_ALPHA_ES_SHA1, UNBOUND_V2_1_1_1_FR_SHA1, UNBOUND_V2_1_1_1_IT_SHA1, UNBOUND_V2_1_1_1_ES_SHA1, UNBOUND_V2_1_1_1_ES_ZA_SHA1, UNBOUND_V2_1_1_1_ZA_SHA1,
             QUETZAL_V9_1_ALPHA_DE_V017_SHA1, QUETZAL_V0_8_4_ALPHA_SHA1, QUETZAL_V0_8_4_ALPHA_ES_SHA1, MOEMON_QUETZAL_V0_8_4_ALPHA_Hotfix_SHA1,
             MOEMON_QUETZAL_V0_8_4_ALPHA_ES_Hotfix_SHA1,
             ORANGE_ISLANDS_V5_7_BETA_SHA1, ORANGE_ISLANDS_UNVERSIONED_SHA1,
             FIRERED_ROCKET_EDITION_UNVERSIONED_SHA1, ASH_GRAY_V4_5_3_SHA1, ASH_GRAY_FORK_BUG_FIX_V1_0_SHA1,
             GHOST_GREY_V1_0_1_SHA1, GHOST_GREY_V1_0_2_SHA1, GHOST_GREY_V1_0_4_SHA1,
             LETS_GO_PIKACHU_UNVERSIONED_SHA1, LETS_GO_PIKACHU_TRANSLATION_ONLY_UNVERSIONED_SHA1, CLOVER_V1_3_3_SHA1,
-            ELYSIUM_V2_5_0_A_SHA1, ELYSIUM_V2_5_0_B_SHA1, CRYSTAL_ADVANCE_REDUX_22_11_25_UNVERSIONED_SHA1, RHYTHM_V1_4_0_SHA1, RHYTHM_V1_6_0_SHA1, OOPS_ALL_EEVEES_V1_3_2_SHA1, SUPER_DARK_WORSHIP_V2_0_3_EN_SHA1,
-            FRLG_PLUS_V1_5_1_SHA1, AZOTH_BETA_33_EN_SHA1,
-            GEN3_EVOLVED_V1_0_0_SHA1, GEN3_EVOLVED_V1_0_22_SHA1, GEN3_EVOLVED_V1_0_17_SHA1, GEN3_EVOLVED_V1_0_26_SHA1,
+            ELYSIUM_V2_5_0_A_SHA1, ELYSIUM_V2_5_0_B_SHA1, CRYSTAL_ADVANCE_REDUX_22_11_25_UNVERSIONED_SHA1, RHYTHM_V1_4_0_SHA1, RHYTHM_V1_6_0_SHA1, RHYTHM_V1_7_1_SHA1, OOPS_ALL_EEVEES_V1_3_2_SHA1, SUPER_DARK_WORSHIP_V2_0_3_EN_SHA1,
+            FRLG_PLUS_V1_5_1_SHA1, AZOTH_BETA_33_EN_SHA1, AZOTH_BETA_32_EN_SHA1,
+            GEN3_EVOLVED_V1_0_0_SHA1, GEN3_EVOLVED_V1_0_22_SHA1, GEN3_EVOLVED_V1_0_17_SHA1, GEN3_EVOLVED_V1_0_26_SHA1, GEN3_EVOLVED_V1_1_6_SHA1, GEN3_EVOLVED_V1_1_7_SHA1, JOURNEY_V1_0_3_SHA1, JOURNEY_V1_0_4_SHA1, HOMESTEAD_V1_0_1_SHA1, SUPER_EMERALD_V1_8_SHA1, ROUGEROGUE_V1_0_2_SHA1,
             LETS_GO_EEVEE_UNVERSIONED_SHA1, LETS_GO_EEVEE_TRANSLATION_ONLY_UNVERSIONED_SHA1,
-            ELITE_REDUX_V2_65_3B_SHA1, ELITE_REDUX_V2_65_4_1B_SHA1, TEAM_ROCKET_DRAGONSDEN_V1_5_SHA1,
+            ELITE_REDUX_V2_65_3B_SHA1, ELITE_REDUX_V2_65_4_1B_SHA1, ELITE_REDUX_V2_65_5_2B_SHA1, TEAM_ROCKET_DRAGONSDEN_V1_5_SHA1,
             TEAM_ROCKET_2026_V3_0_9_ES_SHA1, TEAM_ROCKET_2026_V3_1_ES_SHA1,
-            CRESTFALL_V2_0_0_SHA1, PETALBURG_DYNASTY_V1_11_1_SHA1, MERCURY_DE_B28_SHA1,
+            CRESTFALL_V2_0_0_SHA1, CRESTFALL_V2_1_0_SHA1, PETALBURG_DYNASTY_V1_11_1_SHA1, PETALBURG_DYNASTY_V1_9_1_SHA1, MERCURY_DE_B28_SHA1,
             HEART_AND_SOUL_DE_SHA1, HNS_LEGENDS_M8_1B_SHA1, HNS_LEGENDS_M9_17F_SHA1,
-            WISHES_OF_TOMORROW_V1_2_6_SHA1, HNS_LEGENDS_M9_16_UNVERSIONED_SHA1, CERULEUM_V1_1_1_SHA1, CERULEUM_V1_1_1_ALT_SHA1, RECORDKEEPERS_V1_2_1_SHA1,
-            DREAMSTONE_MYSTERIES_UNVERSIONED_SHA1, MONOMYTH_V1_0_SHA1, MONOMYTH_V1_1_SHA1, MONOMYTH_V1_2_SHA1,
+            WISHES_OF_TOMORROW_V1_2_6_SHA1, WISHES_OF_TOMORROW_V1_3_2_SHA1, WISHES_OF_TOMORROW_V1_3_0_SHA1, HNS_LEGENDS_M9_16_UNVERSIONED_SHA1, CERULEUM_V1_1_1_SHA1, CERULEUM_V1_1_1_ALT_SHA1, RECORDKEEPERS_V1_2_1_SHA1,
+            DREAMSTONE_MYSTERIES_UNVERSIONED_SHA1, EMERALD_EX_V1_0_5_SHA1, MONOMYTH_V1_0_SHA1, MONOMYTH_V1_1_SHA1, MONOMYTH_V1_2_SHA1,
             ULTRA_VIOLET_V1_22_SHA1, SWORD_SHIELD_ULTIMATE_PLUS_V1_2_1_2_SHA1, SWORD_SHIELD_ULTIMATE_PLUS_V1_2_1_2_CASUAL_SHA1,
             SWORD_SHIELD_ULTIMATE_PLUS_V1_2_1_2_PERFORMANCE_SHA1, SWORD_SHIELD_ULTIMATE_PLUS_V1_2_1_2_CASUAL_PERFORMANCE_SHA1,
             RECHARGED_YELLOW_V1_8_0_SHA1, RECHARGED_YELLOW_V1_9_0_SHA1, RECHARGED_YELLOW_V1_9_4_SHA1,
@@ -1944,9 +2120,12 @@ class TelemetrySampler {
             RECHARGED_EMERALD_V2_2_5_SHA1, RECHARGED_EMERALD_V2_2_8_SHA1, RECHARGED_EMERALD_REBALANCED_V2_2_8_SHA1,
             ModernEmerald.V3_6_SHA1,
             EpsilonEmerald.V1_0_0_SHA1, EpsilonEmerald.V1_0_3_SHA1, EpsilonEmerald.V1_0_4_SHA1, EpsilonEmerald.V1_0_5_SHA1,
-            MARIOMON_V1_2_1_SHA1, MARIOMON_V1_2_2_SHA1, MARIOMON_V1_3_SHA1, MARIOMON_V1_5_1_Anniversary_SHA1,
+            EpsilonEmerald.V1_0_6_SHA1,
+            MARIOMON_V1_2_1_SHA1, MARIOMON_V1_2_2_SHA1, MARIOMON_V1_3_SHA1, MARIOMON_V1_4_2_SHA1, MARIOMON_V1_5_1_Anniversary_SHA1,
             MARIOMON_V1_5_2_Anniversary_SHA1, PISCES_V1_5_4_SHA1, PLATINUM_EMERALD_V0_52_1_SHA1,
-            GS_CHRONICLES_V2_7_6_SHA1, ROYAL_SAPPHIRE_V1_7_SHA1,
+            PLATINUM_EMERALD_V0_54_8_SHA1,
+            GS_CHRONICLES_V2_7_6_SHA1, ROYAL_SAPPHIRE_V1_7_SHA1, LIGHT_PLATINUM_PLUS_UNVERSIONED_SHA1,
+            LIGHT_PLATINUM_PLUS_B_UNVERSIONED_SHA1,
         )
     }
 }

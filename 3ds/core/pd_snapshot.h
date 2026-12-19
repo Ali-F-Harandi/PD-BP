@@ -104,6 +104,7 @@ struct pd_snapshot {
     uint32_t frame;  // gMain's vblank counter
     int partyCount;
     struct pd_mon party[PD_PARTY_SIZE];
+    bool asksRight; // a double: the game is asking for your right Pokemon's command (battlers[2])
     bool inBattle, isDouble, isTrainer;
     enum pd_battle_state battleState;
     struct pd_battle_mon battlers[4]; // by battler position; species 0 = none
@@ -126,6 +127,9 @@ struct pd_snapshot {
     bool posOk;
     int x, y, mapGroup, mapNum;
     int mapW, mapH, mapType;
+    // Gen 2: wBGPals1 (WRAM bank 5), the colours the map is drawn in now (the AREA map's, pd_area_gb_palettes).
+    bool gbBgPalsOk;
+    uint8_t gbBgPals[64];
     int gender; // SaveBlock2.playerGender: 0 boy, 1 girl, -1 unknown
 
     // POKéDEX: by national number - 1, a bit each (the app's
@@ -192,6 +196,9 @@ void pd_gen3_text(const uint8_t* src, size_t maxLen, char* out, size_t outLen);
 bool pd_decode_party_mon(const uint8_t* raw, struct pd_mon* out);
 // ... by a config's layout (struct pd_party_layout; a plaintext box where the checksum fails).
 bool pd_decode_party_mon_l(const uint8_t* raw, const struct pd_party_layout* l, struct pd_mon* out);
+// BEST EFFORT's party check (the app's Fit.party): 1 to 6 Pokémon read through [cfg], each one that could be real
+// (decoded, a species id, a level and HP a Pokémon can have). WHICH GAME IS THIS? tags such configs LIKELY.
+bool pd_party_fits(const struct pd_config* cfg, pd_read_fn read, void* ctx);
 bool pd_decode_party_mon_c(const uint8_t* raw, const struct pd_party_layout* l, const struct pd_config* cfg,
                            struct pd_mon* out);
 // ... by the config's own layout (NULL = retail's).

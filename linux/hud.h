@@ -24,12 +24,21 @@ struct hud_state {
   bool noButtons;  // no PC / BAG / WILD / COMPANION buttons (a 3DS: no touch on the top screen, X opens the companion)
   int repelItem;   // the item the REPEL STEPS icon shows, 0 = the plain Repel (last, so positional initializers leave it 0)
   bool mini;       // the libretro cores' HUD: half-size icons, 3x5 digits, icon-only buttons, the compact layout
+  // SHINY HUNT's count while a hunt goes (FieldHud's HuntCount): [hunting] set by the host, the species hunted (0 = any
+  // shiny: the sparkles), the chance of a shiny by now in % (-1: not shown).
+  bool hunting;
+  bool heal, healArmed; // HEAL can run here; it was pressed once and waits for the press that says yes
+  int huntCount, huntTarget, huntChance;
+  // MAP OPENS ON's AREA map where it shows (pd_ui_area_minimap): the minimap draws the floor around the player instead of
+  // the region map. NULL = the region map.
+  const struct pd_area_minimap *area;
+  bool noCompanion; // no COMPANION button: the companion is on a second screen
 };
 
 /* How wide the compact HUD's minimap is, its frame included. */
 int hud_compact_map_width(void);
 
-/* What a press on the HUD can reach: a party slot, the minimap, the balls, REPEL STEPS, a button. */
+/* What a press on the HUD can reach: a party slot, the minimap, the balls, REPEL STEPS, a button, the hunt's count. */
 enum hud_target {
   HUD_SLOT = 0, // + party slot (0-5)
   HUD_MAP = 6,
@@ -40,6 +49,8 @@ enum hud_target {
   HUD_WILD,
   HUD_MAP_BUTTON, // the compact HUD's MAP (no minimap there)
   HUD_COMPANION,
+  HUD_HEAL, // HEAL: the POKéMON CENTER's heal (hud_state.heal)
+  HUD_HUNT, // SHINY HUNT's count: + on a BY HAND hunt, else the HUNT tab
   HUD_TARGETS
 };
 #define HUD_MAX_HITS 16
@@ -57,6 +68,13 @@ void hud_focus_draw(struct pd_canvas *, const struct hud_hits *, int focus);
  * (nullable): where each target landed. */
 bool hud_draw(struct pd_canvas *c, const struct pd_game *g, const struct pd_snapshot *s, const struct hud_state *h,
               const struct pd_settings *st, struct hud_hits *out);
+/* The HUD for a window's own pixels (a host that draws it, PD_ENV_GET_HUD_ROOM): each HUD pixel [px] of the window's, drawn
+ * on a canvas of w x h with the [compact] parts or the full ones. [crowded] (nullable): a pick whose party doesn't fit
+ * beside the buttons, for hud_draw's that's hud_crowded. */
+struct hud_fit { int px; bool compact; int w, h; };
+typedef bool (*hud_crowded_fn)(void *ctx, const struct hud_fit *);
+struct hud_fit hud_fit_window(int w, int h, int size, hud_crowded_fn crowded, void *ctx);
+bool hud_crowded(const struct pd_game *g, const struct pd_snapshot *s, const struct hud_state *h, const struct pd_settings *st, int w);
 /* DS uses the same HUD widgets with cartridge art and the companion's controller shortcuts. */
 typedef void (*hud_mon_draw_fn)(struct pd_canvas *, void *, const struct pd_mon *, int x, int y, bool faded);
 typedef bool (*hud_item_draw_fn)(struct pd_canvas *, int item, int x, int y);
@@ -68,6 +86,10 @@ void hud_ds_draw(struct pd_canvas *, const struct pd_snapshot *, const struct hu
 
 typedef void (*hud_ds_map_fn)(struct pd_canvas *, int x, int y, int w, int h);
 void hud_ds_minimap(struct pd_canvas *, const struct pd_settings *, const char *name, hud_ds_map_fn draw, struct hud_hits *);
+void hud_ds_minimap_parts(struct pd_canvas *, const struct pd_settings *, const struct hud_state *, const char *name,
+                          hud_ds_map_fn draw, struct hud_hits *); // the parts [hud_state.mini] / [compact] say, not SIZE
+/* hud_crowded for a DS game. */
+bool hud_ds_crowded(const struct pd_snapshot *, const struct hud_state *, const struct pd_settings *, int w);
 
 /* A number that changes whenever what the HUD shows does (so the host redraws it only then). */
 uint32_t hud_key(const struct pd_game *g, const struct pd_snapshot *s, const struct hud_state *h, const struct pd_settings *st);

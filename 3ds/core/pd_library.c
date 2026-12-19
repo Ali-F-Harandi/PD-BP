@@ -11,6 +11,7 @@
 #include "pd_library_internal.h"
 #include "pd_save.h"
 #include "pd_sha1.h"
+#include "pd_blocked.h"
 #include "pd_tr.h"
 #include "pd_ui.h"
 
@@ -53,6 +54,12 @@ static void name_from_entry(struct pd_library_game* g, const struct pd_game_entr
     g->hack = !retail_entry(e);
     g->supported = true;
     g->named = true;
+}
+
+const struct pd_blocked_game* pd_library_blocked(const struct pd_library_game* g) {
+    if (g->sha1[0]) return pd_blocked_sha1(g->sha1);
+    const struct pd_game_entry* e = g->console == PD_CONSOLE_GBA ? lib_entry(g) : NULL;
+    return e ? pd_blocked_sha1(e->sha1) : NULL;
 }
 
 void pd_library_title(const char* file, char* out, int len, bool* hack, bool* supported) {

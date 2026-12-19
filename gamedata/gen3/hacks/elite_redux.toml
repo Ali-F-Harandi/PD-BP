@@ -79,3 +79,33 @@ itemIconTable = 0x08AE4B0C
 itemDescs = { base = 0x08AB9640, stride = 40, descOff = 0x10, idOff = 4, count = 440 }
 pokedex = 'POKEDEX_ELITE_REDUX_V2_65_3B'
 guideTables = 'GUIDE_TABLES_ELITE_REDUX_V2_65_3B'
+
+# Pokémon Elite Redux 2.65.5.2b (sha1 2528d430…): 2.65.4.1b's layout again. The save above loads in it. IWRAM, the save
+# block pointers and the battle globals up to gBattlerPartyIndexes didn't move; the party globals sit 0x18 higher, the
+# rest of EWRAM 0x14 (each found by how many of the code's words point at it, the same count as 2.65.4.1b's, then read in
+# the dumps); the battle handlers are 8 bytes later, every ROM table moved. It adds moves 1032-1040 and items 440-441
+# (gen_elite_redux_tables.py), and its trainers are 0x3C bytes (4 more at the end).
+[config.elite_redux_v2_65_5_2b]
+base = 'elite_redux_v2_65_4_1b'
+playerParty = 0x02039928
+playerPartyCount = 0x02039925
+enemyParty = 0x02039AF0
+battleMons = 0x0201C528
+battleStructPtr = 0x0201CB24
+actionCursor = 0x0201CB34
+moveCursor = 0x0201CB38
+handleInputChooseAction = 0x0805BE95
+handleInputChooseMove = 0x0805CA09
+handleInputChooseTarget = 0x0805C30D
+waitForMonSelection = 0x0805E41D
+partyMenu = 0x02039620
+objectEvents = 0x02021DD8
+mapHeader = 0x020277D4
+itemFlagsBag = { kotlin = 'ItemFlagsBag(0x40AL, 442, itemPocketsEliteRedux265_5)' }
+monIconTable = 0x08E4382C
+monIconPaletteIndices = 0x08E492DC
+monIconPaletteTable = 0x08E4A0D4
+itemIconTable = 0x08AFE780
+itemDescs = { base = 0x08AD32B0, stride = 40, descOff = 0x10, idOff = 4, count = 442 }
+pokedex = 'POKEDEX_ELITE_REDUX_V2_65_5_2B'
+guideTables = 'GUIDE_TABLES_ELITE_REDUX_V2_65_5_2B'

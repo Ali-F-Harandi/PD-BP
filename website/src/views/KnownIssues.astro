@@ -1,0 +1,28 @@
+---
+// The known issues (/known-issues/): the bugs the maintainer published from the project hub, by the version they were
+// seen in, each with its way around it, then the ones fixed lately (src/lib/board.js, src/components/Board.astro).
+import Base from '../layouts/Base.astro';
+import Board from '../components/Board.astro';
+import { trFor } from '../i18n/index.js';
+
+const tr = trFor(Astro.url);
+---
+<Base
+  title={tr('Known issues · PokeDaisy')}
+  description={tr('The PokeDaisy bugs we know about, with a way around them where there is one, and the ones fixed lately.')}
+>
+  <section class="block container board-page">
+    <div class="section-head">
+      <span class="eyebrow">{tr('KNOWN ISSUES')}</span>
+      <h1 class="heading">{tr('Known issues')}</h1>
+      <p class="lead small" set:html={tr('The bugs we know about, with a way around them where there is one. Hit one that isn\'t here? <a href="{report}">Report it</a>. See what\'s being built on <a href="{roadmap}">the roadmap</a>.', { report: tr.path('/feedback/#bug'), roadmap: tr.path('/roadmap/') })} />
+      {tr.lang !== 'en' && <p class="small muted">{tr('The issues are listed in English.')}</p>}
+    </div>
+    <Board page="known_issues" />
+  </section>
+</Base>
+
+<style>
+  .board-page { max-width: 900px; }
+  .lead :global(a) { color: var(--blue); }
+</style>

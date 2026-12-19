@@ -43,6 +43,9 @@ class KitFeatureFinds(private val rom: Path, private val kit: KitFeatures?) {
 
     fun center(): PokemonCenter.Found? = pick(KitFeature.POKEMON_CENTER, { PokemonCenter.find(rom) }) { r, p -> PokemonCenter.findAt(r, p[0]) }
 
+    /** ALWAYS CATCH: no game kit names its place yet, so always searched. */
+    fun catchAll(): InstantText.Patch? = runCatching { AlwaysCatch.find(rom) }.getOrNull()
+
     fun quiet(): QuietPatches.Found? {
         val beep = pick(KitFeature.LOW_HP_BEEP, { QuietPatches.find(rom)?.beep }) { r, p -> QuietPatches.findAt(r, p[0], NONE)?.beep }
         val poison = pick(KitFeature.FIELD_POISON, { QuietPatches.find(rom)?.poison }) { r, p -> QuietPatches.findAt(r, NONE, p[0])?.poison }

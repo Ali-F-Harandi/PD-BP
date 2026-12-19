@@ -11,9 +11,10 @@ class FieldFlashSupport(private val read: (Long, Int) -> ByteArray) {
         // These player sprites never finish the game's field-move pose, leaving controls locked.
         if (runningFireRedHack === fireRedHackRocketEdition || runningFireRedHack === fireRedHackAshGray) return null
         val rebuild = runningEmeraldHack != null
-        val key = "$code/$revision/${s.game}/$romGameCode/$rebuild"
+        val own = activeNativeConfig?.fieldItems?.flash
+        val key = "$code/$revision/${s.game}/$romGameCode/$rebuild/${own?.hashCode()}"
         cached?.let { if (it.first == key) return it.second }
-        val candidates = flashCandidatesFor(s.game, code, revision, rebuild)
+        val candidates = own?.let(::listOf) ?: flashCandidatesFor(s.game, code, revision, rebuild)
         val found = runCatching {
             candidates.firstOrNull { flashCodeMatches(it, read) }?.let { flashBadgeRule(it, read) }
         }.getOrElse { return null } // Boot/read failures may be retried; a verified mismatch is cached.

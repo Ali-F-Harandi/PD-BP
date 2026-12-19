@@ -13,7 +13,7 @@ export const MAX_BYTES = 2 * 1024 * 1024;
 export const META_MAX = 2048;
 /** The longest string kept from the meta header, in characters. */
 export const TEXT_MAX = 80;
-export const PLATFORMS = ['android', 'linux', 'windows', 'ios', '3ds'];
+export const PLATFORMS = ['android', 'linux', 'windows', 'macos', 'ios', '3ds'];
 export const KINDS = ['picture', 'sound', 'controls', 'crash', 'save', 'other'];
 /** The meta header's string fields beside `platform` and `kind` (all optional). */
 const TEXT_KEYS = ['app', 'device', 'os', 'game', 'core'];

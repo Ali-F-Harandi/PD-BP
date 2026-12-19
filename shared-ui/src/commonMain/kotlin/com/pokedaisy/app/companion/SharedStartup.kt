@@ -58,6 +58,10 @@ object SharedStartup {
         NewFeatures.init(prefs.newFeatureSince, save = { prefs.newFeatureSince = it })
         SettingsLook.descriptions = prefs.settingsDescriptions
         SettingsLook.tabs = prefs.settingsTabs
+        com.pokedaisy.app.companion.ui.GuideHints.on = prefs.guideHints
+        com.pokedaisy.app.companion.ui.GuideHints.onChange = { prefs.guideHints = it }
+        com.pokedaisy.app.companion.ui.WildUncaughtOnly.on = prefs.wildUncaughtOnly
+        com.pokedaisy.app.companion.ui.WildUncaughtOnly.onChange = { prefs.wildUncaughtOnly = it }
         SettingsLook.onChange = { d, t ->
             prefs.settingsDescriptions = d
             prefs.settingsTabs = t

@@ -24,6 +24,7 @@ add_executable(nds_dump
     ../../shared/src/commonMain/cpp/nds/pk_nds_call.cpp
     ../../shared/src/commonMain/cpp/nds/pk_nds_call_melonds.cpp
     ../../shared/src/commonMain/cpp/nds/pk_nds_wide.cpp
+    ../../shared/src/commonMain/cpp/nds/pk_nds_smooth.cpp
     ../../shared/src/commonMain/cpp/nds/pk_nds_music.cpp)
 target_include_directories(nds_dump PRIVATE ../../shared/src/commonMain/cpp/nds)
 target_link_libraries(nds_dump PRIVATE core ZLIB::ZLIB)

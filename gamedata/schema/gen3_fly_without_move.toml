@@ -1,0 +1,73 @@
+# FlyWithoutMove's fields (Fly.kt), checked against it by scripts/gen_gamedata.py.
+# type: long | int | bool | char | string | item_descs | int_range | long_list | int_list | int_set |
+# long_set | int_map | ref (a Kotlin val's name);
+# record names the schema of a value a config may spell out as a sub-table.
+
+version = 1
+kotlin_class = 'FlyWithoutMove'
+kotlin_file = 'Fly.kt'
+
+[field.flags]
+kotlin = 'List<Int>'
+type = 'int_list'
+
+[field.hmItem]
+kotlin = 'Int'
+type = 'int'
+
+[field.canLearn]
+kotlin = 'Long'
+type = 'long'
+
+[field.canLearnCrc]
+kotlin = 'Long'
+type = 'long'
+
+# [canLearn] takes (species, MOVE_FLY) and answers non-zero when it can (expansion's CanLearnTeachableMove, Lazarus),
+# not CFRU's (mon, item, 0) == CAN_LEARN_MOVE. The species is GetMonData's [speciesField].
+[field.bySpecies]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+[field.speciesField]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+# A badge flag this way wants on top of FLY's own (Lazarus: 0x86D, where knowing the move asks for 0x86C); 0 = none.
+[field.badge]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+# CheckBagHasItem when [FieldItemFns.checkBagHasItem] isn't mapped (0 = that one), with the CRC32 of its first 32 bytes.
+[field.checkBagHasItem]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.checkBagHasItemCrc]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# The party menu goes by [hmItem] and the species alone, never by the move known (Generation 3 Evolved: a Pokémon
+# that knows Fly doesn't fly without the HM in the bag), so a knower isn't taken first.
+[field.itemOnly]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+# canLearn is the game's own party-menu check for field move fieldMove (FIELD_MOVE_FLY 5), which looks at the bag itself:
+# (mon, fieldMove) per Pokémon, or (fieldMove) alone for the whole party when wholeParty (Platinum Emerald's HM option:
+# then the first Pokémon that isn't an egg flies). -1 = the checks above.
+[field.fieldMove]
+kotlin = 'Int'
+type = 'int'
+default = -1
+
+[field.wholeParty]
+kotlin = 'Boolean'
+type = 'bool'
+default = false

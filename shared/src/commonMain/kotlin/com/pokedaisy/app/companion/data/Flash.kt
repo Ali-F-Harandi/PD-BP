@@ -143,7 +143,7 @@ fun flashCandidatesFor(kind: GameKind?, gameCode: String, revision: Int, rebuild
     rebuild && (gameCode == "AXVE" || gameCode == "AXPE") ->
         listOfNotNull(flashFnsFor(kind, gameCode, revision, hack = false))
     rebuild -> if (kind == GameKind.EMERALD && gameCode == "BPEE")
-        listOf(FLASH_RECHARGED_EMERALD_V2_2_5, FLASH_RECHARGED_EMERALD_V2_2_8, FLASH_RECHARGED_EMERALD_REBALANCED_V2_2_8) else emptyList()
+        listOf(FLASH_RECHARGED_EMERALD_V2_2_5, FLASH_RECHARGED_EMERALD_V2_2_8, FLASH_RECHARGED_EMERALD_REBALANCED_V2_2_8, FLASH_MODERN_EMERALD) else emptyList()
     kind == GameKind.SOULGOLD -> if (gameCode == "BPEE") listOf(
         FLASH_SOULGOLD, FLASH_SOULGOLD_V1_2, FLASH_SOULGOLD_V1_2B, FLASH_SOULGOLD_V1_2C, FLASH_SOULGOLD_V1_2_1,
     ) else emptyList()

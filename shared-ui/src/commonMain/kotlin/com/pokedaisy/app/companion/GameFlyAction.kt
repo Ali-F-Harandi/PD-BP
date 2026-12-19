@@ -19,6 +19,11 @@ class GameFlyAction(
         if (gb?.available == true) gb.targets(done) else classic.targets(done)
     }
 
+    override fun towns(done: (List<Int>) -> Unit) {
+        val gb = gameBoy()
+        if (gb?.available == true) done(emptyList()) else classic.towns(done)
+    }
+
     override fun fly(mapsec: Int, targets: FlyTargets, done: (FlyResult) -> Unit) {
         val completed: (FlyResult) -> Unit = { result ->
             if (result == FlyResult.OK) flyUsed()

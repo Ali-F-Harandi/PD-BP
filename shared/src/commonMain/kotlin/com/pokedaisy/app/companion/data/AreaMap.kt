@@ -369,6 +369,21 @@ object AreaMap {
      * expansion hacks give some of theirs (Wishes of Tomorrow's towns). */
     private val OUTDOOR = setOf(0, 1, 2, 3, 5, 6)
 
+    /** The map a place ([mapsec]) opens on when picked from the region map, of every map [maps] holds: its outdoor map
+     * (a town, a route), else the one of its maps that a warp from outdoors leads into (a cave's or a building's way in),
+     * else its first. Null = no map of it. */
+    internal fun placeMap(maps: List<MapInfo>, mapsec: Int): MapId? {
+        val its = maps.filter { it.mapsec == mapsec }
+        if (its.isEmpty()) return null
+        its.firstOrNull { it.type in OUTDOOR }?.let { return it.id }
+        val ids = its.map { it.id }.toSet()
+        return maps.firstNotNullOfOrNull { m -> if (m.type in OUTDOOR) m.warps.firstOrNull { it in ids } else null } ?: its.first().id
+    }
+
+    /** Every map of [t]'s table that reads. */
+    internal fun allMaps(t: AreaMapTables, read: (Long, Int) -> ByteArray): List<MapInfo> =
+        t.mapGroupSizes.indices.flatMap { g -> (0 until t.mapGroupSizes[g]).mapNotNull { n -> info(t, MapId(g, n), read) } }
+
     /** The one switch for outdoor AREA maps: off, a town or a route keeps the region map alone, as it did before. */
     const val OUTDOOR_AREAS = true
     private const val DYNAMIC = 0x7F
@@ -461,6 +476,7 @@ object AreaMaps {
                 ok = AreaMap.matches(t, read)
                 checked = t
                 areas.clear()
+                places = null
                 images.clear()
                 minis.clear()
                 markerCache.clear()
@@ -532,9 +548,33 @@ object AreaMaps {
     /** A metatile's pixels in [miniImage]. */
     const val MINI_SCALE = 4
 
+    /** Each place's map ([AreaMap.placeMap]), worked out for the whole table at the first ask (a GBA game's; null =
+     * none for the Game Boy's, whose AREA maps go by their own tables). */
+    @Volatile private var places: Map<Int, AreaMap.MapId?>? = null
+
+    /** The map a place ([mapsec]) opens its AREA map on, or null. Reads every map header once: off the UI thread. */
+    fun placeMap(mapsec: Int): AreaMap.MapId? {
+        val t = tables() ?: return null
+        val known = places ?: run {
+            val maps = AreaMap.allMaps(t, read)
+            maps.map { it.mapsec }.toSet().associateWith { AreaMap.placeMap(maps, it) }.also { places = it }
+        }
+        return known[mapsec]
+    }
+
+    /** Every place ([mapsec]) with a map of its own ([placeMap]); empty = no tables. Off the UI thread. */
+    fun placesWithMaps(): Set<Int> {
+        if (tables() == null) return emptySet()
+        placeMap(-1)
+        return places.orEmpty().filterValues { it != null }.keys
+    }
+
+    /** The AREA map of a place ([mapsec]): [area] of its [placeMap], when worth showing. */
+    fun placeArea(mapsec: Int): AreaMap.Area? = placeMap(mapsec)?.let { area(it) }?.takeIf { it.worthShowing }
+
     /** [PokedexSource.romChanged]. */
     fun romChanged() {
-        synchronized(lock) { checked = null; ok = false; areas.clear(); images.clear(); minis.clear(); markerCache.clear() }
+        synchronized(lock) { checked = null; ok = false; places = null; areas.clear(); images.clear(); minis.clear(); markerCache.clear() }
         Gen2AreaMap.romChanged()
         Gen1AreaMap.romChanged()
     }

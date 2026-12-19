@@ -499,6 +499,33 @@ Sun boots that Moon save too and reads it at every address below (party, bag, My
 - The look: `CompanionSkins.POKEMON_SM` (the X menu's indigo bands round white rows over its cyan), `SmBag`, the party screen and
   the HUD in Sun's orange / Moon's indigo (`XyTint.SUN` / `MOON`).
 
+## Ultra Sun / Ultra Moon (2026-12-13, 1.7.2)
+
+Ultra Sun (`00040000001B5000`) and Ultra Moon (`00040000001B5100`), one title id each for every region: the US and European carts
+(the players' dumps, decrypted) run the same code (Ultra Sun's checked in memory: the code and the static module equal byte for
+byte). `GameKind.POKEMON_ULTRA_SUN` / `POKEMON_ULTRA_MOON` (`isUsum`, counted in `isSm`), `Gen6Reader.POKEMON_USUM`,
+`N3dsLayout.USUM`, the save X's format (0x40000) with a main of 0x6CC00.
+- Headless on the players' saves (`~/Downloads/3ds-saves/usum`: a player's Ultra Sun and Ultra Moon saves, an encounter pack): unlike Sun's
+  own save they boot in n3ds_dump. The static module at 0x008B2000 (`MODULE_ROOTS`), the modules Sun / Moon's names.
+- Fixed: the live party 0x33F7FA44 (Sun / Moon's shape), the bag 0x33011934 (seven pockets: PKHeX's MyItem7USUM, the Roto powers
+  the seventh), MyStatus 0x33012818, the live zone 0x300019CC; the save's other blocks as offsets from the bag (money, play time,
+  Pokédex, event work, the PC and its names). Through chains from Sun / Moon's roots: the X menu's byte [0x300002A0] +0x2A8, +0x239,
+  the hold byte [0x30001ABC] +0x7C, +0x14C (3 with a text box), the camera [0x300002A0] +0x2A8 then +0x378 (pitch / yaw in radians,
+  distance: ZOOM), the player's position [0x3000087C] +0xC (the camera's target, Sun / Moon's way, was empty in one save).
+  The same on Ultra Moon's save (name, zone 282, bag, camera, position, the party's checksums).
+- The battle is Sun / Moon's at their addresses (a Tapu Koko battle: dumps at the command menu 5, the moves 2, the bag 1 / 3, the
+  party 1 / 2, mid-turn 3; the battlers' records with the moves at +0x1FC) and so are the touch screen's places: FIGHT, the
+  return arrow, BAG and POKEMON each opened where `N3dsBattleTaps.SM` taps. `SmBattleDumpTest`'s POKEDAISY_USUM_DUMPS.
+- The cart (`N3dsLayout.USUM`): Sun / Moon's archives and formats, the text files moved (species 60, moves 118, items 40,
+  abilities 101, natures 92, types 112, places 72, item descriptions 39, categories 121, the Pokédex 124 / 125), the icons'
+  table in the code (`UsumIconTable`, scripts/n3ds_icons), the Town Map in `a/2/3/8`. Its zones renumbered (Route 1's grass 3,
+  Route 3 6, Kala'e Bay 8). `UsumCartTest` (the carts from RETAIL_ROM_DIR's `3ds/`).
+- The look: Sun / Moon's skin and bag; the party and the HUD in Ultra Sun's gold / Ultra Moon's azure (`XyTint.ULTRA_SUN` /
+  `ULTRA_MOON`, sampled off each X menu). The one-screen battle corner for all four Alola games is `SmBattleCorner` (the game's
+  plates and its column of move cards; the D-pad by their places, `DsBattleMenuState.sm`).
+- Not done: a trainer battle's FOE TEAM, SHINY ALERT, the foe's facts (as Sun / Moon), a double battle, Ultra Moon's battle
+  (its addresses agree with Ultra Sun's everywhere they were read).
+
 ## More of the companion (2026-12-04)
 
 The gaps against the GBA games and the order of work are in `docs/plans/3ds-ds-parity.md`. What this round added:
@@ -529,6 +556,15 @@ The gaps against the GBA games and the order of work are in `docs/plans/3ds-ds-p
   LEARN, move advice and SPOILERS wait on.
 - **Playing**: fast-forward follows FF SPEED (it was a fixed 300%), SLOWMO HOLD halves the speed; RESTORE BACKUP lists
   `n3ds/backups/<title id>`; a 3DS game's library menu drops SAVE FOLDER, CHEATS, LINK PLAY and SAVE EDITOR.
+- **The bag on the party** (2026-12-15, `N3dsBag` / `Gen6Items`): the item records are 36 bytes, one file an item, in the
+  archive eight after the moves' (X `a/2/2/0`, Omega Ruby `a/1/9/7`, Sun `a/0/1/9`); `Gen6Items`' header has the bytes. A
+  party member is its 0xE8-byte record plus 0x1C bytes of party stats at +0x158, each enciphered from the encryption
+  constant (`Gen6Reader.encrypt`); HP and status sit in the second, the held item and PP in the first, so a heal never
+  touches the checksummed record. Sun / Moon's bag words keep flags above the count (bit 30 = NEW): kept as they are.
+- **The party's order** (2026-12-15, `Gen6Reader.partyOrder`): 0x8C before the first record, six pointers to the slots'
+  objects (each 0x40 before its record), then a byte with how many there are. SWITCH in the game trades two pointers; the
+  records move only when the save is loaded again. Between a slot's record and its stats are heap headers, so `N3dsParty.swap`
+  trades the two blocks' contents, never the 0x1E4 bytes whole.
 - Not tried on a device: any of the above. Renders: `N3dsGamesCompanionScreenshotTest` (xMap, xBoxes with
   POKEDAISY_XY_SAVE, xDex, xDexEntry, xGuide, xCard, xHome).
 

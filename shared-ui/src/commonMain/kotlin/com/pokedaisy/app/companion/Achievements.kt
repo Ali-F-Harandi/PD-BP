@@ -50,6 +50,8 @@ data class AchievementsState(
     val shinyOddsPaused: Boolean = false,
     /** EXP SHARE is on: paused the same way until it's OFF again. */
     val expSharePaused: Boolean = false,
+    /** ALWAYS CATCH is on ([com.pokedaisy.app.companion.data.AlwaysCatch]): achievements idle meanwhile. */
+    val alwaysCatchPaused: Boolean = false,
     /** FLIGHT AREA is ANYWHERE and the player has taken off with it: paused the same way until it's VISITED again. */
     val flightPaused: Boolean = false,
     /** A WILD PIN is on: paused the same way until it ends. */

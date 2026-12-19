@@ -52,5 +52,18 @@ class GameOptionPatchesTest {
         assertEquals(GameOptionPatches.Result(false, false), GameOptionPatches.apply(host, emptyList(), null))
         assertTrue(host.active.isEmpty())
     }
+    @Test fun aGameBoyWildPinIsAGroupOfItsOwn() {
+        fun write(at: Long) = InstantText.Write(at, ByteArray(4), byteArrayOf(1, 2, 3, 4))
+        val pin = InstantText.Patch(listOf(write(0x1002AE02), write(0x1002AE06)))
+        // Refused by the cart: the pin alone goes, the other options stay.
+        val host = Host { at, _ -> at == 0x1002AE06L }
+        val r = GameOptionPatches.apply(host, sites, text, pin = pin)
+        assertEquals(GameOptionPatches.Result(true, true), r)
+        assertFalse(r.pin)
+        assertEquals((sites.map { it.branch } + text.writes.map { it.addr }).toSet(), host.active)
+        val ok = Host()
+        assertTrue(GameOptionPatches.apply(ok, emptyList(), null, pin = pin).pin)
+        assertEquals(pin.writes.map { it.addr }.toSet(), ok.active)
+    }
 
 }

@@ -102,7 +102,12 @@ object Invented {
 
 /** The docs' party icon for [species]: an invented creature's sheet, relative to the render's assets folder. */
 fun creatureIcon(species: Int): String? =
-    System.getProperty("monIcons").orEmpty().takeIf { it.isNotBlank() }?.let { "$it/${Invented.creature(species)}.png" }
+    System.getProperty("monIcons").orEmpty().takeIf { it.isNotBlank() }?.let { "$it/${Invented.creature(species)}.png" }?.also { path ->
+        // The app only reads pictures it made from a ROM: these are handed to it.
+        if (com.pokedaisy.app.companion.ui.GameArt.peek(path) == null) java.io.File(path).takeIf { it.isFile }?.let {
+            com.pokedaisy.app.companion.ui.GameArt.put(path, com.pokedaisy.app.companion.ui.decodeImage(it.readBytes())!!)
+        }
+    }
 
 fun MoveView.disguised() = copy(name = Invented.move(name), vs = vs.map { it.copy(vsName = Invented.renamed(it.vsName)) })
 
@@ -241,7 +246,7 @@ fun docsCompanion(
     val content: @Composable () -> Unit = {
         CompanionScreen(
             sv, FakeSlots(), FakeSettings(true, oneTap = oneTap, style = style), FakeBattleInput(false), initialTab = tab, initialMonIndex = mon,
-            back = back, achievements = achievements, initialPopup = popup,
+            back = back, achievements = achievements, initialPopup = popup, quickActions = PreviewQuick(),
         )
     }
     content

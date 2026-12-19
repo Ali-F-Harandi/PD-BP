@@ -6,7 +6,15 @@ if(APPLE)
     enable_language(OBJC OBJCXX)
 endif()
 
-get_filename_component(AZAHAR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/azahar" ABSOLUTE)
+# -DN3DS_DUMP_RF=ON: the second 3DS core, Azahar RF (third_party/azahar-rf and its own patch), in a build folder of its
+# own (build/rf): the same commands but pkwide / pktargets (Azahar RF widens with its own Vulkan renderer).
+option(N3DS_DUMP_RF "Build against Azahar RF instead of Azahar" OFF)
+if(N3DS_DUMP_RF)
+    get_filename_component(AZAHAR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/azahar-rf" ABSOLUTE)
+    set(PK_AZAHAR_PATCH "${AZAHAR_DIR}/../patches/azahar-rf-pokedaisy.patch")
+else()
+    get_filename_component(AZAHAR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/azahar" ABSOLUTE)
+endif()
 include("${AZAHAR_DIR}/../patches/apply_azahar_patch.cmake")
 # Azahar stamps its states with its git revision and refuses any other; inside a submodule it can't read it, so the
 # submodule's commit is passed in (GenerateBuildInfo.cmake, our patch). States then hold across our builds of one Azahar.
@@ -28,6 +36,11 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
+if(N3DS_DUMP_RF)
+    # Azahar RF's common/memory_view.h uses std::vector without its header, which the Mac's C++ library doesn't bring in
+    # by itself (the Android NDK's does): given to every C++ file of this build, the submodule left as it is.
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -include vector")
+endif()
 add_subdirectory("${AZAHAR_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/azahar" EXCLUDE_FROM_ALL)
 if(ENABLE_BUILTIN_KEYBLOB)
     message(FATAL_ERROR "ENABLE_BUILTIN_KEYBLOB is on: PokeDaisy never ships console keys")
@@ -38,6 +51,9 @@ target_include_directories(n3ds_dump PRIVATE "${AZAHAR_DIR}/src")
 target_link_libraries(n3ds_dump PRIVATE citra_core citra_common audio_core video_core input_common lodepng)
 # Azahar sets its renderer switches for its own directories only (src/CMakeLists.txt); its headers read them.
 target_compile_definitions(n3ds_dump PRIVATE ENABLE_SOFTWARE_RENDERER)
+if(N3DS_DUMP_RF)
+    target_compile_definitions(n3ds_dump PRIVATE PK_N3DS_RF)
+endif()
 if(APPLE)
     # citra_common's macOS bits (CoreFoundation strings, Objective-C calls).
     target_link_libraries(n3ds_dump PRIVATE "-framework CoreFoundation" "-framework Foundation" objc)

@@ -74,9 +74,10 @@ const HERO_SIZES = {
 const ticker = ['GB · GBC · GBA · DS', msg('TWO SCREENS OR ONE'), msg('PARTY'), msg('BAG'), msg('BATTLE'), msg('MAP'), msg('DEX'), msg('GUIDE'), msg('TRAINER CARD'), msg('SAVE STATES'), msg('HUD'), msg('QUICK MENU'), msg('EXPAND'), msg('PC ANYWHERE'), msg('FREE FLIGHT'), msg('FAST-FORWARD'), msg('SHADERS'), msg('ACHIEVEMENTS')]
   .map((t) => tr(t)).concat(tr('{n} GAMES', { n: gameCount }));
 const title = 'POKEDAISY'.split('');
-// The site's name in search results (Google reads it from the home page's WebSite data, else shows the domain).
+// The site's name in search results (Google reads it from the home page's WebSite data, else shows the domain:
+// so the domain isn't among the names here).
 const siteUrl = (Astro.site ?? new URL('https://pokedaisy.com')).href;
-const websiteLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'PokeDaisy', alternateName: ['Poke Daisy', 'pokedaisy.com'], url: siteUrl };
+const websiteLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'PokeDaisy', alternateName: 'Poke Daisy', url: siteUrl };
 ---
 <Base
   title={tr('PokeDaisy: Game Boy Pokémon with a live companion')}

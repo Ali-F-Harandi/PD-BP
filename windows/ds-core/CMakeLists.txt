@@ -26,17 +26,13 @@ get_filename_component(MELONDS_DIR "${ROOT}/third_party/melonds" ABSOLUTE)
 set(APP ${ROOT}/shared/src/commonMain/cpp/nds)
 
 # melonDS's core library alone: no Qt frontend, no GDB stub. Its OpenGL renderer is in (DS RESOLUTION): the context is
-# our own WGL one (pk_nds_gl_win.cpp), not a frontend's.
+# our own WGL, CGL or (the Switch) EGL one (pk_nds_gl_desktop.cpp), not a frontend's.
 set(BUILD_QT_SDL OFF CACHE BOOL "" FORCE)
 set(ENABLE_OGLRENDERER ON CACHE BOOL "" FORCE)
 set(ENABLE_GDBSTUB OFF CACHE BOOL "" FORCE)
 # No LTO across melonDS's core: with the GL renderer in, one LTO partition's assembly ran the toolchain out of memory
 # (a silent as.exe failure), and the DLL is loaded once.
 set(ENABLE_LTO_RELEASE OFF CACHE BOOL "" FORCE)
-if(NINTENDO_SWITCH)
-    # The Switch's static core draws with the software renderer alone (no DS RESOLUTION there yet).
-    set(ENABLE_OGLRENDERER OFF CACHE BOOL "" FORCE)
-endif()
 # PD_DS_JIT OFF: melonDS without its recompiler, nothing of the JIT's memory code compiled in (the Switch's fallback
 # core: linux/static_cores.cmake links both, and the host picks).
 option(PD_DS_JIT "Build melonDS's recompiler where the host has one" ON)
@@ -114,10 +110,15 @@ add_library(pd_ds_presentation STATIC
     ${ROOT}/linux/libretro-ds/companion_ui.cpp
     ${ROOT}/linux/libretro-ds/layout.cpp
     ${ROOT}/linux/libretro-ds/battle_strip.cpp
+    ${ROOT}/linux/libretro-ds/battle_taps.cpp
     ${ROOT}/linux/libretro-ds/battle_style.cpp
+    ${ROOT}/linux/libretro-ds/shiny_odds.cpp
     ${PD_APP_CORE}
     ${ROOT}/linux/hud.c
     ${ROOT}/linux/quick_menu.c
+    ${ROOT}/linux/side_bars.c
+    ${ROOT}/linux/cover_png.c
+    ${ROOT}/third_party/zlib/contrib/puff/puff.c
     ${ROOT}/linux/dsperate/companion.cpp
     ${ROOT}/linux/dsperate/party_view.cpp
     ${ROOT}/linux/dsperate/bag_view.cpp
@@ -125,21 +126,23 @@ add_library(pd_ds_presentation STATIC
     ${ROOT}/linux/dsperate/guide_view.cpp
     ${ROOT}/linux/dsperate/map_view.cpp
     ${ROOT}/linux/dsperate/map_art.cpp
+    ${ROOT}/linux/dsperate/battle_moves.cpp
     ${APP}/pk_nds_field.cpp)
 add_dependencies(pd_ds_presentation ds-app-data)
+# SIDE BARS' pictures (side_bars.c): zlib's puff, as the host's covers, without its warnings.
+set_source_files_properties(${ROOT}/third_party/zlib/contrib/puff/puff.c PROPERTIES COMPILE_OPTIONS -w)
 target_include_directories(pd_ds_presentation PUBLIC
-    ${CMAKE_CURRENT_BINARY_DIR} ${ROOT}/3ds/core ${ROOT}/linux/dsperate ${APP}
+    ${CMAKE_CURRENT_BINARY_DIR} ${ROOT}/3ds/core ${ROOT}/linux/dsperate ${ROOT}/third_party/zlib/contrib/puff ${APP}
     ${ROOT}/third_party/dsperate-lr/include                     # libretro.h
     ${ROOT}/third_party/armgba/libretro/deps/libretro-common/include)
 set_target_properties(pd_ds_presentation PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(PD_DS_GL_SOURCES ${MELONDS_DIR}/src/frontend/glad/glad.c)
-if(WIN32)
-    list(APPEND PD_DS_GL_SOURCES pk_nds_gl_win.cpp)
-elseif(NINTENDO_SWITCH)
-    set(PD_DS_GL_SOURCES pk_nds_gl_stub.cpp)
+if(WIN32 OR APPLE OR NINTENDO_SWITCH)
+    # The Switch's context is EGL on Mesa's driver for its GPU: SDL links Mesa's EGL and glapi into the program already.
+    list(APPEND PD_DS_GL_SOURCES pk_nds_gl_desktop.cpp)
 else()
-    # The Windows WGL context has no meaning here; the Linux host uses the software renderer.
+    # No WGL or CGL here: the Linux core uses the software renderer.
     list(APPEND PD_DS_GL_SOURCES pk_nds_gl_stub.cpp)
 endif()
 
@@ -158,6 +161,7 @@ add_library(pokedaisy_ds_libretro ${PD_CORE_KIND}
     ${APP}/pk_nds_call.cpp
     ${APP}/pk_nds_call_melonds.cpp
     ${APP}/pk_nds_wide.cpp
+    ${APP}/pk_nds_smooth.cpp
     ${APP}/pk_nds_music.cpp)
 
 target_include_directories(pokedaisy_ds_libretro PRIVATE
@@ -173,6 +177,14 @@ target_include_directories(pokedaisy_ds_libretro PRIVATE
 target_link_libraries(pokedaisy_ds_libretro PRIVATE core pd_ds_presentation ZLIB::ZLIB)
 if(WIN32)
     target_link_libraries(pokedaisy_ds_libretro PRIVATE opengl32)
+elseif(APPLE)
+    # CGL's context (pk_nds_gl_desktop.cpp); OpenGL's own calls are loaded by glad.
+    target_link_libraries(pokedaisy_ds_libretro PRIVATE "-framework OpenGL")
+    target_compile_definitions(pokedaisy_ds_libretro PRIVATE GL_SILENCE_DEPRECATION)
+endif()
+if(WIN32 OR APPLE OR NINTENDO_SWITCH)
+    # The engine's own side of DS RESOLUTION (pk_nds.cpp): left out, the row reads N/A whatever the GPU can do.
+    target_compile_definitions(pokedaisy_ds_libretro PRIVATE PK_NDS_GL)
 endif()
 set_target_properties(pokedaisy_ds_libretro PROPERTIES PREFIX "" OUTPUT_NAME "pokedaisy_ds_libretro")
 if(UNIX AND NOT APPLE)

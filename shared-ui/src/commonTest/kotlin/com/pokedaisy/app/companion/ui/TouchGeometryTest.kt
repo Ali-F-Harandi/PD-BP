@@ -42,6 +42,91 @@ class TouchGeometryTest {
         }
     }
 
+    /** A 3DS game's circle pad (3DS GAMES): in the D-pad's place, or over it, fits every preset, size and screen without
+     * overlaps, the stick above the D-pad in BOTH. */
+    @Test fun aThreeDsGamesStickFitsEveryPreset() {
+        for (pad in com.pokedaisy.app.companion.N3dsPad.entries) for ((w, h) in screens) for (preset in TouchPreset.entries) for (size in TouchSize.entries)
+            for (extras in listOf(TouchControlsStyle().extras, allExtras.extras)) for (position in TouchPosition.entries) for (under in listOf(false, true)) {
+            if (w > h && (position != TouchPosition.MIDDLE || under)) continue
+            val style = TouchControlsStyle(preset = preset, size = size, extras = extras, position = position, n3dsPad = pad)
+            val stage = simulateTouchStage(w, h, dp, underGame = under)
+            val p = TouchGeometry.place(style, stage.area.width, stage.area.height, dp, stage.portrait, ds = true, n3ds = true)
+            val what = "$pad $preset $size ${w.toInt()}x${h.toInt()} extras=${extras.size} $position under=$under"
+            val shown = p.items.map { it.button }.toSet()
+            assertEquals(style.shown(false, true, n3ds = true).toSet(), shown, what)
+            assertEquals(pad != com.pokedaisy.app.companion.N3dsPad.DPAD, TouchButton.STICK in shown, what)
+            assertEquals(pad != com.pokedaisy.app.companion.N3dsPad.STICK, TouchButton.DPAD in shown, what)
+            for (item in p.items) {
+                assertTrue(item.left >= -1 && item.top >= -1 && item.right <= p.w + 1 && item.bottom <= p.h + 1, "$what: ${item.button} off the area")
+            }
+            for (i in p.items.indices) for (j in i + 1 until p.items.size) {
+                val a = p.items[i]; val b = p.items[j]
+                assertFalse(overlap(a, b), "$what: ${a.button} overlaps ${b.button}")
+            }
+            if (pad == com.pokedaisy.app.companion.N3dsPad.BOTH) {
+                val stick = p.item(TouchButton.STICK)!!; val dpad = p.item(TouchButton.DPAD)!!
+                assertTrue(stick.cy < dpad.cy, "$what: the stick over the D-pad")
+                assertTrue(kotlin.math.abs(stick.cx - dpad.cx) < 1f, "$what: in one column")
+            }
+        }
+        // Not a 3DS game: no stick, whatever 3DS GAMES says.
+        val gba = TouchGeometry.place(TouchControlsStyle(n3dsPad = com.pokedaisy.app.companion.N3dsPad.BOTH), 2400f, 1080f, dp, false)
+        assertNull(gba.item(TouchButton.STICK))
+        assertNotNull(gba.item(TouchButton.DPAD))
+    }
+
+    /** The stick's push: nothing near its middle, full at [TouchGeometry.STICK_FULL] of its radius and past it, the way the
+     * thumb pushes; a touch on its disc is the stick's alone, past it what else is there wins. */
+    @Test fun theStickPushesTheWayTheThumbDoes() {
+        val r = 100f
+        assertEquals(0f to 0f, TouchGeometry.stickPush(5f, 5f, r))
+        val (x, y) = TouchGeometry.stickPush(r, 0f, r)
+        assertEquals(1f, x, 0.001f); assertEquals(0f, y, 0.001f)
+        val (dx, dy) = TouchGeometry.stickPush(-r * 2, -r * 2, r)
+        assertEquals(1f, kotlin.math.hypot(dx, dy), 0.001f)
+        assertTrue(dx < 0f && dy < 0f)
+        val (hx, _) = TouchGeometry.stickPush(r * 0.45f, 0f, r)
+        assertTrue(hx in 0.3f..0.7f, "halfway: $hx")
+        val style = TouchControlsStyle(n3dsPad = com.pokedaisy.app.companion.N3dsPad.BOTH)
+        val p = TouchGeometry.place(style, 2400f, 1080f, dp, false, ds = true, n3ds = true)
+        val stick = p.item(TouchButton.STICK)!!; val dpad = p.item(TouchButton.DPAD)!!
+        val model = TouchHitModel(p, null, true)
+        fun at(x: Float, y: Float) = touchHits(model, floatArrayOf(x), floatArrayOf(y), 1)
+        val up = at(stick.cx, stick.top + stick.h * 0.1f)
+        assertEquals(1 shl TouchButton.STICK.ordinal, up.held)
+        assertTrue(up.stickY < -0.5f)
+        val down = at(dpad.cx, dpad.bottom - dpad.h * 0.1f)
+        assertEquals(1 shl TouchButton.DPAD.ordinal, down.held, "the D-pad under the stick is the D-pad's")
+        assertEquals(0f, down.stickX); assertEquals(0f, down.stickY)
+        // Off its rim on the open side, the stick keeps pushing.
+        val off = at(stick.left - stick.w * 0.2f, stick.cy)
+        assertTrue(off.stickX < -0.9f)
+    }
+
+    /** A finger that went down on the circle pad keeps it until it lifts: far off it, over another button or over the
+     * HUD, it still pushes that way and presses nothing else. One that went down elsewhere never takes it from afar. */
+    @Test fun aFingerOnTheStickKeepsIt() {
+        val style = TouchControlsStyle(n3dsPad = com.pokedaisy.app.companion.N3dsPad.BOTH)
+        val p = TouchGeometry.place(style, 2400f, 1080f, dp, false, ds = true, n3ds = true)
+        val stick = p.item(TouchButton.STICK)!!; val dpad = p.item(TouchButton.DPAD)!!; val a = p.item(TouchButton.A)!!
+        val model = TouchHitModel(p, null, true, listOf(androidx.compose.ui.unit.IntRect(1000, 0, 1400, 400)))
+        assertTrue(startsOnStick(model, stick.cx, stick.cy))
+        assertTrue(!startsOnStick(model, dpad.cx, dpad.bottom - dpad.h * 0.1f))
+        assertTrue(!startsOnStick(model, a.cx, a.cy))
+        fun held(x: Float, y: Float) = touchHits(model, floatArrayOf(x), floatArrayOf(y), 1, booleanArrayOf(true))
+        for ((x, y) in listOf(a.cx to a.cy, 1200f to 200f, stick.cx + stick.w * 4 to stick.cy, dpad.cx to dpad.bottom - dpad.h * 0.1f)) {
+            val t = held(x, y)
+            assertEquals(1 shl TouchButton.STICK.ordinal, t.held, "$x, $y")
+            assertEquals(0, t.dpad)
+            assertEquals(1f, kotlin.math.hypot(t.stickX, t.stickY), 0.001f, "$x, $y")
+        }
+        assertEquals(0f, touchHits(model, floatArrayOf(stick.cx + stick.w * 4), floatArrayOf(stick.cy), 1).stickX)
+        // The other thumb's A meanwhile.
+        val both = touchHits(model, floatArrayOf(stick.cx + stick.w * 3, a.cx), floatArrayOf(stick.cy, a.cy), 2, booleanArrayOf(true, false))
+        assertEquals((1 shl TouchButton.STICK.ordinal) or (1 shl TouchButton.A.ordinal), both.held)
+        assertTrue(both.stickX > 0.9f)
+    }
+
     @Test fun sidesKeepsOffThePictureOnWidePhones() {
         for (w in listOf(2400f, 2340f)) {
             val stage = simulateTouchStage(w, 1080f, dp)
@@ -137,6 +222,53 @@ class TouchGeometryTest {
         // Nothing in the way: their corners.
         assertEquals(listOf(androidx.compose.ui.geometry.Rect(800f, 400f, 1000f, 500f), androidx.compose.ui.geometry.Rect(800f, 0f, 1000f, 100f)),
             hudCornerPlaces(items, box, emptyList(), gap = 4f))
+    }
+
+    /** Touch controls in a separate half of the screen (foldable tabletop with controls below) must not constrain the HUD. */
+    @Test fun hudTouchInsetsIgnoresNonOverlappingControls() {
+        val hud = androidx.compose.ui.geometry.Rect(0f, 0f, 1024f, 493f)
+        val buttons = listOf(androidx.compose.ui.geometry.Rect(20f, 20f, 180f, 180f))
+        val cols = 187f to 837f
+
+        // Controls in the bottom half (touching or below the hinge): no clearance, no middle-column frame, no avoidance.
+        assertEquals(
+            HudTouchInsets(),
+            hudTouchInsets(androidx.compose.ui.geometry.Rect(0f, 493f, 1024f, 926f), hud, 60, 80, cols, buttons),
+        )
+        assertEquals(
+            HudTouchInsets(),
+            hudTouchInsets(androidx.compose.ui.geometry.Rect(0f, 500f, 1024f, 987f), hud, 60, 80, cols, buttons),
+        )
+        // Unlaid-out bounds: ignored.
+        assertEquals(
+            HudTouchInsets(),
+            hudTouchInsets(androidx.compose.ui.geometry.Rect(0f, 0f, 0f, 0f), hud, 60, 80, cols, buttons),
+        )
+        assertEquals(
+            HudTouchInsets(),
+            hudTouchInsets(androidx.compose.ui.geometry.Rect(0f, 0f, 1024f, 493f), androidx.compose.ui.geometry.Rect.Zero, 60, 80, cols, buttons),
+        )
+        // Overlapping (controls over the game, with a 48 px status bar above the HUD): translated into HUD coordinates.
+        val over = hudTouchInsets(
+            androidx.compose.ui.geometry.Rect(0f, 0f, 2460f, 1080f),
+            androidx.compose.ui.geometry.Rect(0f, 48f, 2460f, 1080f),
+            clearTop = 90, clearBottom = 110, columns = 420f to 2040f, buttons = buttons,
+        )
+        assertEquals(90, over.clearTop)
+        assertEquals(110, over.clearBottom)
+        assertEquals(androidx.compose.ui.geometry.Rect(420f, 0f, 2040f, Float.MAX_VALUE), over.frame)
+        assertEquals(listOf(androidx.compose.ui.geometry.Rect(20f, -28f, 180f, 132f)), over.avoid)
+
+        // Foldable tabletop frames from gameScreenFrames: BOTTOM SIDES leaves the wide top HUD unconstrained, ON GAME constrains it.
+        val below = gameScreenFrames(1024, 987, 682, 0, SidePanelState(),
+            PortraitPanelState(enabled = true, hinge = 493..500, controlsBelowHinge = true))
+        assertEquals(HudTouchInsets(), hudTouchInsets(below.controls, below.game, 60, 80, cols, buttons))
+        val onGame = gameScreenFrames(1024, 987, 682, 0, SidePanelState(),
+            PortraitPanelState(enabled = true, hinge = 493..500, controlsBelowHinge = false))
+        assertEquals(
+            HudTouchInsets(60, 80, androidx.compose.ui.geometry.Rect(187f, 0f, 837f, Float.MAX_VALUE), buttons),
+            hudTouchInsets(onGame.controls, onGame.game, 60, 80, cols, buttons),
+        )
     }
 
     @Test fun positionMovesTheBlockUpright() {

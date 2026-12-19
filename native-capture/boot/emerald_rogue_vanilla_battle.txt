@@ -1,0 +1,15 @@
+# Pokémon Emerald Rogue v2.2.1-Vanilla: boot as emerald_rogue_vanilla.txt, then a scripted wild POOCHYENA (setwildbattle 286 7 0
+# + its shiny byte 0 / dowildbattle / end, poked into free EWRAM and run through ScriptContext_SetupScript, 0x081CA208); the game
+# scales it to Lv8. Dumped at the action menu ("What will PIKACHU do?").
+wait 600
+hold A 8
+wait 300
+hold A 8
+wait 600
+poke32 0x0203ff00 0x07011eb6
+poke32 0x0203ff04 0xb7000000
+poke32 0x0203ff08 0x00000002
+call 0x081ca208 0x0203ff00
+wait 600
+hold A 8
+wait 150

@@ -38,7 +38,7 @@ data class FlyFns(
     val firstMapsec: Int,
     val count: Int,
     /** CRC32 of each function's first 32 bytes: flagGet, setUpFieldMoveFly, getMapsecType, fadeScreen,
-     * lockControls, unlockControls, setFlyWarpDestination. */
+     * lockControls, unlockControls, setFlyWarpDestination ([flagGet] left out with [flagsPtr]). */
     val codeCrcs: List<Long>,
     /** The GetMapsecType answers the Fly map takes (FireRed: VISITED; Emerald: CITY_CANFLY, BATTLE_FRONTIER). */
     val flyTypes: Set<Int> = setOf(2),
@@ -60,9 +60,36 @@ data class FlyFns(
     val regionMap: RegionMapPin? = null,
     /** A game whose party menu offers Fly to Pokémon that don't know it (Unbound's CFRU field moves). */
     val withoutMove: FlyWithoutMove? = null,
+    /** A game with no FlagGet to call (Monomyth reads its flags in place everywhere): [flagGet] 0, and FLY's flag checks
+     * read the bit themselves from the block the pointer [flagsPtr] holds, its flags from [flagsOff]. 0 = call [flagGet]. */
+    val flagsPtr: Long = 0,
+    val flagsOff: Int = 0,
+    /** A game whose party menu offers Fly by a bit of a GetMonData field, not by the move (Monomyth: the field-move bits
+     * of field 89, Fly's bit 4, which its HM gives a Pokémon); -1 = by the move. */
+    val moveBitField: Int = -1,
+    val moveBit: Int = 0,
+    /** A byte the game's [getMapsecType] reads that leaves out the towns of regions other than the player's (Super
+     * Emerald: its Fly map sets it outside Hoenn, so Hoenn's map lists Hoenn and Kanto's Kanto): set to 1 around FLY's
+     * [getMapsecType] calls and put back. 0 = none. */
+    val regionOnly: Long = 0,
+    /** The game's own region of a map section and whether its Fly map can show a region now (Platinum Emerald's:
+     * Hoenn, Kanto with its islands and two more, the player's own region always, another once the save has opened
+     * it, which its L / R go through): FLY offers only map sections [regionOpen]([regionOf](section)) answers non-zero
+     * for. 0 = every region. Their CRC32s end [codeCrcs]. */
+    val regionOf: Long = 0,
+    val regionOpen: Long = 0,
 ) {
-    val functions get() = listOf(flagGet, setUpFieldMoveFly, getMapsecType, fadeScreen, lockControls, unlockControls) +
-        (healWarp?.let { listOf(it.toHealLocation, it.toMapWarp, it.returnToField) } ?: listOf(setFlyWarpDestination))
+    val functions get() = listOf(flagGet, setUpFieldMoveFly, getMapsecType, fadeScreen, lockControls, unlockControls).filter {
+        it != 0L || flagsPtr == 0L
+    } + (healWarp?.let { listOf(it.toHealLocation, it.toMapWarp, it.returnToField) } ?: listOf(setFlyWarpDestination)) +
+        listOf(regionOf, regionOpen).filter { it != 0L }
+}
+
+/** FlagGet(flag) the way [fly]'s game answers it: its own function, or the bit read from its save block ([FlyFns.flagsPtr]). */
+fun flyFlag(fly: FlyFns, flag: Int, g: GameCalls): Long {
+    if (fly.flagsPtr == 0L) return g.call(fly.flagGet, flag)
+    val block = g.read(fly.flagsPtr, 4).let { b -> (0..3).fold(0L) { v, i -> v or ((b[i].toLong() and 0xFF) shl (8 * i)) } }
+    return ((g.read(block + fly.flagsOff + flag / 8, 1)[0].toInt() shr (flag % 8)) and 1).toLong()
 }
 
 /**
@@ -81,6 +108,14 @@ data class FlyWithoutMove(
     /** CheckBagHasItem when [FieldItemFns.checkBagHasItem] isn't mapped (0 = that one), with the CRC32 of its first 32 bytes. */
     val checkBagHasItem: Long = 0,
     val checkBagHasItemCrc: Long = 0,
+    /** The party menu goes by [hmItem] and the species alone, never by the move known (Generation 3 Evolved: a Pokémon
+     * that knows Fly doesn't fly without the HM in the bag), so a knower isn't taken first. */
+    val itemOnly: Boolean = false,
+    /** [canLearn] is the game's own party-menu check for field move [fieldMove] (FIELD_MOVE_FLY 5), which looks at the
+     * bag itself: (mon, [fieldMove]) per Pokémon, or ([fieldMove]) alone for the whole party when [wholeParty] (Platinum
+     * Emerald's HM option: then the first Pokémon that isn't an egg flies). -1 = the checks above. */
+    val fieldMove: Int = -1,
+    val wholeParty: Boolean = false,
 )
 
 /** The running game's FLY can go without the move ([FlyFns.withoutMove], its code found): the companion's FLY / FREE
@@ -164,6 +199,19 @@ val FLY_RUBY = FlyFns(
     ),
 )
 
+/**
+ * The second Light Platinum+ build: retail Ruby rev 0's FLY (FIELD_ITEMS_PORTS' AXVE0) but for two things it rewrote.
+ * GetMapsecType keeps its interface (a map section in, NONE / ROUTE / VISITED / NOT_VISITED out) but reads a u16 flag per
+ * section from its own table (0x08EEA500: Ruby's 16 town flags, then flags of its own for the Lauren towns; 0xFFFF a route),
+ * so its code has its own CRC. And the Fly map's exit (sub_80FC69C, retail's code) loads its towns' heal locations from
+ * 0x08EEA750 (its pool word moved), 56 sections long (Ruby's 50, then its Lauren towns'). Its special cases are retail's.
+ */
+val FLY_LIGHT_PLATINUM_B: FlyFns by lazy {
+    FIELD_ITEMS_PORTS.getValue("AXVE0").fly!!.copy(
+        getMapsecTypeAltCrc = 0x677261EDL, destinations = 0x08EEA750L, count = 56, extraMapsecs = emptyList(),
+    )
+}
+
 /** Retail Sapphire rev 1 / rev 2: Ruby's code a few bytes on (mapped from Ruby's by scripts/port_field_items.py). */
 val FLY_SAPPHIRE = FLY_RUBY.copy(
     flagGet = 0x08069364L, setUpFieldMoveFly = 0x08054248L, lockControls = 0x08065554L, unlockControls = 0x08065560L,
@@ -206,9 +254,40 @@ private fun flySections(fly: FlyFns, g: GameCalls): List<Int> {
 /** The map sections FLY could ever offer (visited or not): FLIGHT AREA's towns ([FlightArea]). */
 fun flyTownSections(fly: FlyFns, g: GameCalls): List<Int> = flySections(fly, g)
 
+/**
+ * The map sections FLY lands in (visited or not): the table's rows with a heal location (routes have a row too, with
+ * none) and [FlyFns.extraMapsecs]; a game of fly spots, every spot's section. The MAP's towns and its greyed FLY.
+ */
+fun flyLandingSections(fly: FlyFns, g: GameCalls): List<Int> {
+    if (fly.spots != null) return flySections(fly, g)
+    val landing = flyLandingRows(g.read(fly.destinations, fly.count * 3), fly.count).map { fly.firstMapsec + it }
+    return if (landing.isEmpty()) flySections(fly, g) else landing + fly.extraMapsecs
+}
+
+/**
+ * The rows of a {map group, map num, heal location} FLY table ([table], [count] rows) that land somewhere: those with a
+ * heal location. The heal byte alone decides: a route's row names its map with heal location 0, and a town's map can be
+ * group 0 num 0 (Petalburg City in Emerald, Ruby and Sapphire), so the map bytes say nothing.
+ */
+internal fun flyLandingRows(table: ByteArray, count: Int): List<Int> =
+    (0 until minOf(count, table.size / 3)).filter { table[it * 3 + 2].toInt() and 0xFF != 0 }
+
 /** The towns the game's own Fly map would list now ([FlyFns.flyTypes]), with no party or badge gate: FLIGHT AREA's start. */
-fun flyVisitedTowns(fly: FlyFns, g: GameCalls): List<Int> =
-    flySections(fly, g).filter { g.call(fly.getMapsecType, it).toInt() in fly.flyTypes }
+fun flyVisitedTowns(fly: FlyFns, g: GameCalls): List<Int> = flyable(fly, flySections(fly, g), g)
+
+/** Those of [sections] the game's Fly map offers now: [FlyFns.flyTypes] by its GetMapsecType, in the regions it can
+ * show where the game keeps to some ([FlyFns.regionOnly], [FlyFns.regionOf]). */
+private fun flyable(fly: FlyFns, sections: List<Int>, g: GameCalls): List<Int> {
+    val old = if (fly.regionOnly != 0L) g.read(fly.regionOnly, 1).also { g.write(fly.regionOnly, byteArrayOf(1)) } else null
+    try {
+        return sections.filter { sec ->
+            (fly.regionOf == 0L || g.call(fly.regionOpen, g.call(fly.regionOf, sec).toInt()) != 0L) &&
+                g.call(fly.getMapsecType, sec).toInt() in fly.flyTypes
+        }
+    } finally {
+        if (old != null) g.write(fly.regionOnly, old)
+    }
+}
 
 /** Whether the running ROM has [fly]'s functions where they're expected. */
 fun flyCodeMatches(fly: FlyFns, read: (addr: Long, len: Int) -> ByteArray): Boolean =
@@ -248,8 +327,8 @@ data class FlyTargets(
 private const val GET_MON_PERSONALITY = 0
 
 /** The first party Pokémon that knows Fly (not an egg): its slot and personality, or null. Else the one the game's own
- * party menu would offer Fly to without the move ([FlyFns.withoutMove]), and with NO HMS NEEDED ([HmFree.active]) the
- * first that isn't an egg: the game's own Fly checks no move after the menu. */
+ * party menu would offer Fly to without the move ([FlyFns.withoutMove]; only that one with [FlyWithoutMove.itemOnly]),
+ * and with NO HMS NEEDED ([HmFree.active]) the first that isn't an egg: the game's own Fly checks no move after the menu. */
 private fun flyer(fns: FieldItemFns, fly: FlyFns, g: GameCalls): Pair<Int, Long>? {
     val p = fns.party ?: return null
     val count = (g.read(p.partyCount, 1)[0].toInt() and 0xFF).coerceAtMost(6)
@@ -258,7 +337,12 @@ private fun flyer(fns: FieldItemFns, fly: FlyFns, g: GameCalls): Pair<Int, Long>
         val mon = (p.party + slot * p.monStride).toInt()
         if (g.call(p.getMonData, mon, fly.monEggField) != 0L) continue
         mons += slot
-        if ((0 until 4).any { g.call(p.getMonData, mon, fly.monMoveField + it) == fly.flyMove.toLong() }) {
+        val flies = when {
+            fly.withoutMove?.itemOnly == true -> false
+            fly.moveBitField >= 0 -> (g.call(p.getMonData, mon, fly.moveBitField) shr fly.moveBit) and 1L == 1L
+            else -> (0 until 4).any { g.call(p.getMonData, mon, fly.monMoveField + it) == fly.flyMove.toLong() }
+        }
+        if (flies) {
             return slot to g.call(p.getMonData, mon, GET_MON_PERSONALITY)
         }
     }
@@ -271,8 +355,12 @@ private fun flyer(fns: FieldItemFns, fly: FlyFns, g: GameCalls): Pair<Int, Long>
 private fun withoutMoveFlyer(fns: FieldItemFns, w: FlyWithoutMove, slots: List<Int>, g: GameCalls): Int? {
     val p = fns.party ?: return null
     val fly = fns.fly!!
-    if (w.flags.any { g.call(fly.flagGet, it) != 0L }) return slots.firstOrNull()
-    if (w.badge != 0 && g.call(fly.flagGet, w.badge) != 1L) return null
+    if (w.flags.any { flyFlag(fly, it, g) != 0L }) return slots.firstOrNull()
+    if (w.badge != 0 && flyFlag(fly, w.badge, g) != 1L) return null
+    if (w.fieldMove >= 0) {
+        if (w.wholeParty) return slots.firstOrNull()?.takeIf { g.call(w.canLearn, w.fieldMove) != 0L }
+        return slots.firstOrNull { g.call(w.canLearn, (p.party + it * p.monStride).toInt(), w.fieldMove) != 0L }
+    }
     val bag = if (w.checkBagHasItem != 0L) w.checkBagHasItem else fns.checkBagHasItem
     if (bag == 0L || g.call(bag, w.hmItem, 1) == 0L) return null
     return slots.firstOrNull {
@@ -286,7 +374,7 @@ private fun withoutMoveFlyer(fns: FieldItemFns, w: FlyWithoutMove, slots: List<I
 private fun flyGate(fns: FieldItemFns, fly: FlyFns, busy: Boolean, g: GameCalls): FlyResult? = when {
     !fieldItemCodeMatches(fns, g::read) || !flyCodeMatches(fly, g::read) -> FlyResult.FAILED
     busy || g.call(fns.fieldControlsLocked) != 0L -> FlyResult.NOT_NOW
-    g.call(fly.flagGet, fly.badgeFlag) != 1L -> FlyResult.NO_BADGE
+    flyFlag(fly, fly.badgeFlag, g) != 1L -> FlyResult.NO_BADGE
     mayFlyHere(fly, g) != 1L -> FlyResult.CANT_FLY_HERE
     else -> null
 }
@@ -311,8 +399,7 @@ fun flyTargets(fns: FieldItemFns, busy: Boolean, g: GameCalls): FlyTargets {
     return runCatching {
         flyGate(fns, fly, busy, g)?.let { return FlyTargets(it) }
         val (slot, personality) = flyer(fns, fly, g) ?: return FlyTargets(FlyResult.NO_FLYER)
-        val towns = flySections(fly, g).filter { g.call(fly.getMapsecType, it).toInt() in fly.flyTypes }
-        FlyTargets(FlyResult.OK, towns, slot, personality)
+        FlyTargets(FlyResult.OK, flyable(fly, flySections(fly, g), g), slot, personality)
     }.getOrElse { FlyTargets(FlyResult.FAILED) }
 }
 
@@ -327,7 +414,7 @@ fun flyStart(fns: FieldItemFns, mapsec: Int, target: FlyTargets, busy: Boolean, 
         flyGate(fns, fly, busy, g)?.let { return it }
         val known = if (fly.spots != null) mapsec in flySections(fly, g)
         else mapsec - fly.firstMapsec in 0 until fly.count || mapsec in fly.extraMapsecs
-        if (!known || g.call(fly.getMapsecType, mapsec).toInt() !in fly.flyTypes) return FlyResult.FAILED
+        if (!known || flyable(fly, listOf(mapsec), g).isEmpty()) return FlyResult.FAILED
         val (slot, personality) = flyer(fns, fly, g) ?: return FlyResult.NO_FLYER
         if (slot != target.flyerSlot || personality != target.flyerPersonality) return FlyResult.NO_FLYER
         g.call(fly.lockControls)

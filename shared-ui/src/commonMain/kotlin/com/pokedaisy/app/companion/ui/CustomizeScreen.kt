@@ -381,6 +381,7 @@ private fun TileArt(art: WizardArt, m: GbaTextMetrics) {
             val pixel = if (!modernView) TabIcons.forTab(art.id) else null
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
+                    com.pokedaisy.app.companion.HomeTab.actionOf(art.id) != null -> ShortcutIcon(art.id, Modifier.fillMaxHeight().aspectRatio(1f))
                     glyph != null -> ModernTile(glyph, Modifier.fillMaxHeight().aspectRatio(1f))
                     pixel != null -> PixelArt(pixel.bitmap, pixel.palette, Modifier.fillMaxHeight().aspectRatio(1f))
                     art.id == com.pokedaisy.app.companion.HomeTab.ID -> PixelIcon(PixelIcons.home, color = ink, modifier = Modifier.fillMaxHeight().aspectRatio(1f))

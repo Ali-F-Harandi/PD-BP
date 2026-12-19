@@ -5,7 +5,7 @@
     python3 scripts/sign_kit.py --new-key <n>      # make official-<n>.pem (once; then put its public key in KitKeys)
     python3 scripts/sign_kit.py --public <n>       # print key n's public key (hex)
 
-<kit dir> holds kit.toml and its pictures (*.png). The script writes manifest.toml (the kit's id, version, the lowest
+<kit dir> holds kit.toml, its pictures (*.png) and its guide.txt. The script writes manifest.toml (the kit's id, version, the lowest
 app version and every file's SHA-256), signs it with Ed25519 and zips the lot. The keys are the owner's alone:
 ~/.config/pokedaisy/kit-signing/official-<n>.pem (KIT_SIGNING_DIR moves it; never in the repo or CI). It refuses a kit
 whose id doesn't start with "official.", and one for a blocked game (BlockedGames.kt): an official kit is our own
@@ -65,7 +65,7 @@ def blocked_hashes():
 
 def sign(kit_dir, key, min_app, out):
     names = sorted(os.listdir(kit_dir))
-    files = [n for n in names if n == "kit.toml" or PICTURE.fullmatch(n)]
+    files = [n for n in names if n in ("kit.toml", "guide.txt") or PICTURE.fullmatch(n)]
     extra = [n for n in names if n not in files and not n.startswith(".") and n not in ("manifest.toml", "signature")]
     if extra:
         sys.exit(f"sign_kit: a kit can't hold {', '.join(extra)}")

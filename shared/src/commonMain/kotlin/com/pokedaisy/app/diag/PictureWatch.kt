@@ -1,5 +1,7 @@
 package com.pokedaisy.app.diag
 
+import com.pokedaisy.app.companion.data.GameField
+
 /**
  * The bug reports' watchdog for the picture (docs/plans/bug-reports.md): the game keeps running but what's on screen
  * doesn't follow - the DS white screen's shape (hub feedback 7T1zQMWzngTzDvH6gG6B: the companion read the game, the
@@ -81,6 +83,11 @@ class PictureWatch(
     companion object {
         const val STUCK_MILLIS = 5_000L
         const val FLAT_MILLIS = 15_000L
+
+        /** A DS game's menu page, or a screen before the overworld (HeartGold's main menu), with its touch screen lit
+         * ([state] = the field read): a top screen all one colour there is the page's own. */
+        fun plainTopPage(state: Int): Boolean = state and GameField.DARK_BOTTOM == 0 && (state and GameField.MENU != 0 ||
+            state and GameField.TOUCH != 0 && state and (GameField.SCREEN or GameField.BATTLE) == 0)
 
         /**
          * The picture's colour when it's all one: [pixels] (RGBA bytes, as the cores' frame buffers hold them) sampled on

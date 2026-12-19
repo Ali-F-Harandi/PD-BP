@@ -46,4 +46,22 @@ class UnboundDecodeTest {
         assertTrue(t.party[0].isEgg)
         assertEquals(GENDER_SYMBOL_NONE, t.party[0].genderSymbol)
     }
+
+    // RENEE's three (trainer 9 in its gTrainers), headless: PANPOUR out, then fainted with FINNEON picked to come in.
+    @Test
+    fun `a trainer battle - the FOE TEAM and the next foe, in every build`() {
+        activeGame = GameKind.UNBOUND
+        val builds = listOf(NATIVE_UNBOUND_WITH_DEX, NATIVE_UNBOUND_FR, NATIVE_UNBOUND_IT, NATIVE_UNBOUND_ES, NATIVE_UNBOUND_ES_ZA, NATIVE_UNBOUND_ZA)
+        for (cfg in builds) {
+            val t = decodeNative("unbound_trainer", cfg)
+            assertEquals(listOf(568, 509, 764), t.enemyParty.map { it.species })
+            assertEquals(listOf(15, 15, 15), t.enemyParty.map { it.level })
+            assertEquals(0, t.enemyActive)
+            assertEquals(-1, t.enemyNext)
+            val next = decodeNative("unbound_trainer_next", cfg)
+            assertEquals(0, next.enemyParty[0].hp)
+            assertEquals(0, next.enemyActive)
+            assertEquals(1, next.enemyNext)
+        }
+    }
 }

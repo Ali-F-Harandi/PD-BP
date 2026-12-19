@@ -282,12 +282,17 @@ void pd_switch_ds_running(void) {
 }
 
 /* ---- the CPU boost while a DS game runs ----
- * The processor at 1785 MHz (the speed the console itself boosts to while a game loads) and the memory at 1600 MHz (the
- * docked speed), through the clock service: one short session per change, closed at once (the service has few, and the
+ * The processor at 1785 MHz (the speed the console itself boosts to while a game loads), the memory at 1600 MHz (the
+ * docked speed) and the GPU at 460.8 MHz (the handheld's own top speed; docked it's faster already: DS RESOLUTION draws the
+ * 3D there), through the clock service: one short session per change, closed at once (the service has few, and the
  * console stops when they run out). The speeds before are put back when the game ends or the program leaves. No change
  * where the clocks are already that fast, or on a system older than 8.0.0 (no clkrst). */
-static u32 cpuBefore, memBefore;
+static u32 cpuBefore, memBefore, gpuBefore;
 static bool boosted;
+
+static const char *pd_clock_name(PcvModuleId module) {
+  return module == PcvModuleId_CpuBus ? "processor" : module == PcvModuleId_GPU ? "GPU" : "memory";
+}
 
 static void clock_set(PcvModuleId module, u32 fast, u32 *before, bool on) {
   ClkrstSession s;
@@ -297,12 +302,12 @@ static void clock_set(PcvModuleId module, u32 fast, u32 *before, bool on) {
     u32 cur = 0;
     if (R_SUCCEEDED(clkrstGetClockRate(&s, &cur)) && cur && cur < fast && R_SUCCEEDED(clkrstSetClockRate(&s, fast))) {
       *before = cur;
-      fprintf(stderr, "boost: %s %u -> %u MHz\n", module == PcvModuleId_CpuBus ? "processor" : "memory", cur / 1000000,
+      fprintf(stderr, "boost: %s %u -> %u MHz\n", pd_clock_name(module), cur / 1000000,
               fast / 1000000);
     }
   } else if (*before) {
     clkrstSetClockRate(&s, *before);
-    fprintf(stderr, "boost: %s back to %u MHz\n", module == PcvModuleId_CpuBus ? "processor" : "memory",
+    fprintf(stderr, "boost: %s back to %u MHz\n", pd_clock_name(module),
             *before / 1000000);
     *before = 0;
   }
@@ -320,7 +325,7 @@ static void clock_check(PcvModuleId module, u32 fast, u32 *before) {
   if (R_SUCCEEDED(clkrstGetClockRate(&s, &cur)) && cur && cur < fast && R_SUCCEEDED(clkrstSetClockRate(&s, fast))) {
     *before = cur;
     fprintf(stderr, "boost: %s changed by the system to %u MHz, back to %u\n",
-            module == PcvModuleId_CpuBus ? "processor" : "memory", cur / 1000000, fast / 1000000);
+            pd_clock_name(module), cur / 1000000, fast / 1000000);
   }
   clkrstCloseSession(&s);
 }
@@ -330,6 +335,7 @@ void pd_switch_boost_check(void) {
     return;
   clock_check(PcvModuleId_CpuBus, 1785000000u, &cpuBefore);
   clock_check(PcvModuleId_EMC, 1600000000u, &memBefore);
+  clock_check(PcvModuleId_GPU, 460800000u, &gpuBefore);
   clkrstExit();
 }
 
@@ -339,6 +345,7 @@ void pd_switch_boost(bool on) {
   boosted = on;
   clock_set(PcvModuleId_CpuBus, 1785000000u, &cpuBefore, on);
   clock_set(PcvModuleId_EMC, 1600000000u, &memBefore, on);
+  clock_set(PcvModuleId_GPU, 460800000u, &gpuBefore, on);
   clkrstExit();
 }
 

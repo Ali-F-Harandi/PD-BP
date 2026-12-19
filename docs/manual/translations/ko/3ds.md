@@ -31,12 +31,12 @@ PokeDaisy는 닌텐도 3DS에서도 홈브루 앱으로 실행돼요. 위 화면
 `sdmc:/`는 3DS가 SD 카드의 맨 위를 부르는 이름이에요. 컴퓨터에서 보면 `sdmc:/3ds/`는 그냥 카드의 `3ds` 폴더예요.
 
 > [!TIP]
-> HOME 메뉴에서 PokeDaisy를 실행하고 싶다면, 릴리스마다 `pokedaisy.cia`도 있어요. 3DS에서 FBI를 열고(커스텀 펌웨어를 설치할 때 함께 들어가요) **Remote Install**을 고르고 **Scan QR Code**를 고른 뒤 릴리스 페이지의 QR 코드를 찍으세요. 아니면 `pokedaisy.cia`를 SD 카드에 복사하고 FBI의 **SD** 목록에서 설치해요. 아래 단계는 똑같고, PokeDaisy는 HOME 메뉴의 아이콘으로 시작해요.
+> HOME 메뉴에서 PokeDaisy를 실행하고 싶다면, 릴리스마다 `pokedaisy.cia`도 있어요. 3DS에서 FBI를 열고(커스텀 펌웨어를 설치할 때 함께 들어가요) **Remote Install**을 고르고 **Scan QR Code**를 고른 뒤 [릴리스 페이지](https://pokedaisy.com/releases/latest#3ds)의 QR 코드를 찍으세요. 아니면 `pokedaisy.cia`를 SD 카드에 복사하고 FBI의 **SD** 목록에서 설치해요. 아래 단계는 똑같고, PokeDaisy는 HOME 메뉴의 아이콘으로 시작해요.
 
 ## 3단계: 게임과 세이브 데이터 넣기
 
 1. 카드 맨 위에 `pokedaisy` 폴더를 만들고, 그 안에 `roms` 폴더를 만들어요: `sdmc:/pokedaisy/roms/`. (PokeDaisy를 먼저 한 번 실행하면 둘 다 자동으로 만들어져요.)
-2. 게임을 `roms`에 복사해요. 게임마다 폴더를 따로 만들지 말고 바로 그 폴더 안에 넣고, 압축 파일은 먼저 풀어 주세요. 3DS의 PokeDaisy는 압축하지 않은 `.gba`, `.gb`, `.gbc` 파일만 읽어요. DS 게임은 다른 곳에 넣어요. 아래의 DS 게임 부분을 보세요.
+2. 게임을 `roms`에 복사해요. 그 안에 폴더를 만들어 나눠도 괜찮아요(예: `roms/gba/`). 압축 파일은 먼저 풀어 주세요. 3DS의 PokeDaisy는 압축하지 않은 `.gba`, `.gb`, `.gbc` 파일만 읽어요. DS 게임은 다른 곳에 넣어요. 아래의 DS 게임 부분을 보세요.
 3. 다른 에뮬레이터의 세이브 데이터를 가져온다면, 게임과 같은 이름에 끝을 `.sav`로 해서 `roms` 안의 게임 옆에 두세요: `Pokemon Emerald.gba`는 `Pokemon Emerald.sav`를 읽어요. RetroArch 세이브는 `.srm`으로 끝나니까 `.sav`로 이름을 바꿔 주세요. 혹시 모르니 컴퓨터에도 세이브 데이터 사본을 남겨 두세요.
 
 세이브 데이터가 없으면 게임은 처음부터 시작하고, 게임에서 처음 저장할 때 PokeDaisy가 같은 폴더에 `.sav`를 만들어요.
@@ -84,9 +84,15 @@ PokeDaisy는 닌텐도 3DS에서도 홈브루 앱으로 실행돼요. 위 화면
 
 게임을 끝낼 때는 컴패니언의 `SETTINGS` 맨 아래에 있는 `CLOSE GAME`을 써요. **HOME** 버튼이나 본체를 닫아도 돼요.
 
-메뉴는 영어, 프랑스어, 독일어, 이탈리아어, 스페인어, 포르투갈어로 볼 수 있어요. 라이브러리의 `SETTINGS`(그리고 컴패니언의 `SETTINGS` 맨 아래)에 있는 `LANGUAGE`에서 고르고, `AUTO`는 게임의 언어를, 없으면 3DS의 언어를 따라가요.
+메뉴는 영어, 프랑스어, 독일어, 이탈리아어, 스페인어, 포르투갈어, 일본어, 한국어, 중국어로 볼 수 있어요. 라이브러리의 `SETTINGS`(그리고 컴패니언의 `SETTINGS` 맨 아래)에 있는 `LANGUAGE`에서 고르고, `AUTO`는 게임의 언어를, 없으면 3DS의 언어를 따라가요.
 
 ![3DS 라이브러리의 SETTINGS 페이지: VIEW, SORT, THEME, DARK MODE, SCREEN, ASPECT와 소리 설정](shots/3ds-settings.png "라이브러리의 SETTINGS: 모든 게임에 쓰이는 모양과 화면 설정")
+
+## 게임 옆
+
+`VIEW`의 크기에 따라 게임 옆에 자리가 남아요. `SETTINGS` > `SIDE BARS`에서 그 자리에 무엇을 보여 줄지 골라요. `DEFAULT`(게임보이 게임과 GBA 게임의 기본 색), `BLACK`, `WHITE`, `GRAY`, `THEME`(테마의 색), `FLOWERS`(라이브러리의 배경), `GAME, BLURRED`(게임 화면 그림)이 있어요.
+
+그 자리를 쓰려면 `HUD` > `LAYOUT`을 `WINGS`로 바꾸세요. 내 포켓몬, 지도, 그 지역의 야생 포켓몬, 배틀 중에는 상성이 게임 둘레에 나와요. [Wings](hud.md#wings)를 보세요.
 
 ## 플레이할 수 있는 게임
 
@@ -134,10 +140,10 @@ Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2, White 2�
 
 - **소리가 안 나요:** `sdmc:/3ds/dspfirm.cdc`가 없어요. 4단계를 해 주세요.
 - **Homebrew Launcher에 PokeDaisy가 없어요:** 파일이 `sdmc:/3ds/`에 있고 이름이 `.3dsx`로 끝나야 해요.
-- **게임이 목록에 없어요:** `sdmc:/pokedaisy/roms/` 안에 바로 있어야 하고, 그 안의 폴더에 넣거나 압축한 채로 두면 안 돼요.
+- **게임이 목록에 없어요:** `sdmc:/pokedaisy/roms/`나 그 안의 폴더에 있어야 하고, 압축한 채로 두면 안 돼요. 서로 다른 폴더에 이름이 같은 파일이 있으면 하나만 나와요.
 - **세이브 데이터를 안 읽어요:** 세이브는 게임과 정확히 같은 이름에 끝이 `.sav`여야 해요. 실행할 때마다 세이브가 먼저 `sdmc:/pokedaisy/roms/pokedaisy-backups/`에 복사되니까, 예전 사본이 필요하면 거기 있어요.
-- **느려요:** 닌텐도 3DS와 2DS는 New 모델보다 느려요. 라이브러리의 `SETTINGS`에서 `VIEW`를 가장 가벼운 화면인 `SHARP 1.5x`로 두세요. `EXPAND` 화면은 지도를 더 넓게 그려서 기기에 부담이 더 커요. CIA로 설치했다면 GBA 게임은 `GBA CORE`의 `AUTO`가 이 모델에서 더 빠른 실험적인 코어 `GPSP`를 써요. 게임이 이상하면 라이브러리에서 `X`를 눌러 `ARMGBA` 같은 다른 코어를 고를 수 있어요.
-- **CIA를 설치하라고 나와요:** Homebrew Launcher에서 실행하면 닌텐도 3DS와 2DS에는 16MB까지의 게임만 들어가고 `GPSP`도 쓸 수 없어요. `pokedaisy.cia`를 설치하고(위 참고) HOME 메뉴에서 실행하면 더 큰 게임과 `GPSP`를 쓸 수 있어요.
+- **느려요:** 닌텐도 3DS와 2DS는 New 모델보다 느려요. 라이브러리의 `SETTINGS`에서 `VIEW`를 가장 가벼운 화면인 `SHARP 1.5x`로 두세요. `EXPAND` 화면은 지도를 더 넓게 그려서 기기에 부담이 더 커요. GBA 게임은 `GBA CORE`의 `AUTO`가 이 모델에서 더 빠른 실험적인 코어 `GPSP`를 써요.
+- **gpSP로만 할 수 있다고 나와요:** 닌텐도 3DS와 2DS에는 큰 게임이 통째로 들어가지 않아서, PokeDaisy가 플레이하는 동안 SD 카드에서 읽어요. 이건 `GPSP`만 할 수 있어요. 다른 코어는 이 모델에서 16MB까지의 게임만 실행해요. 라이브러리에서 게임을 고르고 `X`를 눌러 `GBA CORE`를 `AUTO`로 바꾸세요. 게임 안에서 한 저장은 그대로 이어져요. 다른 코어로 만든 상태 저장은 SD 카드에 남지만 `GPSP`에서는 불러올 수 없어요.
 - **게임이 시작되지 않아요:** 위 화면에 이유와 3DS의 메모리 정보가 나와요. 알려 주실 때 메시지 전체를 찍은 사진이나 `sdmc:/pokedaisy/log.txt`를 함께 보내 주세요.
 
 그래도 안 되면 `sdmc:/pokedaisy/log.txt`를 첨부해서 [알려 주세요](https://pokedaisy.com/ko/feedback/#bug).

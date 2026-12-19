@@ -30,6 +30,11 @@ object N3dsCart {
     const val POKEMON_SUN_USA = 0x0004000000164800L
     const val POKEMON_MOON_USA = 0x0004000000175E00L
 
+    /** Pokemon Ultra Sun / Ultra Moon: one title id each for the US and Europe carts (CTR-P-A2AA / A2BA), every language
+     * on both. Sun / Moon's engine at its own addresses (docs/3DS_GAMES_PLAN.md "Ultra Sun / Ultra Moon"). */
+    const val POKEMON_ULTRA_SUN = 0x00040000001B5000L
+    const val POKEMON_ULTRA_MOON = 0x00040000001B5100L
+
     /**
      * X Legacy / Y Legacy v1.0: hacks of X / Y built by PATCH A ROM ([XyLegacyPatch]) under title ids of their own,
      * so each keeps its own save. X's update 1.5 code with the hack's changes: their own addresses.
@@ -47,6 +52,8 @@ object N3dsCart {
         POKEMON_AS_USA to com.pokedaisy.app.companion.data.GameKind.POKEMON_ALPHA_SAPPHIRE,
         POKEMON_SUN_USA to com.pokedaisy.app.companion.data.GameKind.POKEMON_SUN,
         POKEMON_MOON_USA to com.pokedaisy.app.companion.data.GameKind.POKEMON_MOON,
+        POKEMON_ULTRA_SUN to com.pokedaisy.app.companion.data.GameKind.POKEMON_ULTRA_SUN,
+        POKEMON_ULTRA_MOON to com.pokedaisy.app.companion.data.GameKind.POKEMON_ULTRA_MOON,
     )
 
     val SUPPORTED: Set<Long> get() = KINDS.keys

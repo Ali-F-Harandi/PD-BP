@@ -3,6 +3,7 @@ package com.pokedaisy.app
 import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -11,9 +12,11 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import java.io.File
 
 /**
  * A game being started (or switched, or closed) covers the game's screen with its name and a spinner until its first
@@ -30,10 +33,38 @@ class GameStartCover(private val activity: Activity) {
     private var firstFrames = -1L
     private var frames: () -> Long = { 0L }
 
-    /** Shows the cover with [name] (null: no name line); it goes once [frameCount] has risen [FRAMES] past where it was
+    /** The game's art behind the name ([LoadingArt]), and the shade over it. */
+    private var picture: ImageView? = null
+    private var shade: View? = null
+    private var hasArt = false
+    private var artRom: File? = null
+
+    /** Puts [rom]'s art behind the cover: at once when the library has just shown it, else faded in as it's read. */
+    private fun art(rom: File) {
+        if (artRom == rom) return
+        artRom = rom
+        picture?.setImageDrawable(null)
+        val kept = LoadingArt.kept(rom)
+        hasArt = kept != null || LoadingArt.file(activity, rom) != null
+        picture?.animate()?.cancel()
+        if (kept != null) { picture?.setImageBitmap(kept); picture?.alpha = 1f; return }
+        if (!hasArt) return
+        kotlin.concurrent.thread(name = "pokedaisy-loading-art", isDaemon = true) {
+            val read = LoadingArt.read(activity, rom) ?: return@thread
+            handler.post {
+                if (artRom != rom || !showing) return@post
+                picture?.alpha = 0f
+                picture?.setImageBitmap(read)
+                picture?.animate()?.alpha(1f)?.setDuration(FADE_MS)?.start()
+            }
+        }
+    }
+
+    /** Shows the cover with [name] (null: no name line), [rom]'s art behind it where it has one (null: what it had); it goes once [frameCount] has risen [FRAMES] past where it was
      * when first polled, or after [TIMEOUT_MS] at the most. */
-    fun show(name: String?, frameCount: () -> Long) {
+    fun show(name: String?, rom: File? = null, frameCount: () -> Long) {
         val v = view ?: build().also { view = it }
+        rom?.let { art(it) }
         paint()
         label?.text = name.orEmpty()
         label?.visibility = if (name.isNullOrBlank()) View.GONE else View.VISIBLE
@@ -53,8 +84,17 @@ class GameStartCover(private val activity: Activity) {
         handler.removeCallbacks(poll)
         val v = view ?: return
         if (v.visibility != View.VISIBLE) return
-        if (fade) v.animate().alpha(0f).setDuration(FADE_MS).withEndAction { v.visibility = View.GONE }.start()
-        else v.visibility = View.GONE
+        if (fade) v.animate().alpha(0f).setDuration(FADE_MS).withEndAction { gone(v) }.start()
+        else gone(v)
+    }
+
+    private fun gone(v: View) {
+        v.visibility = View.GONE
+        // Megabytes the game can use.
+        picture?.setImageDrawable(null)
+        artRom = null
+        hasArt = false
+        LoadingArt.drop()
     }
 
     val showing: Boolean get() = view?.visibility == View.VISIBLE
@@ -69,6 +109,16 @@ class GameStartCover(private val activity: Activity) {
         runCatching { com.pokedaisy.app.companion.ui.theme.AppViews.load() }
         val uiMode = activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
         com.pokedaisy.app.companion.ui.theme.DarkMode.systemDark = uiMode == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        picture?.visibility = if (hasArt) View.VISIBLE else View.GONE
+        shade?.visibility = if (hasArt) View.VISIBLE else View.GONE
+        label?.setShadowLayer(if (hasArt) 6f * activity.resources.displayMetrics.density else 0f, 0f, 0f, Color.argb(0xC0, 0, 0, 0))
+        if (hasArt) {
+            // Over the game's art, whatever the THEME: dark while it's being read, white on it.
+            view?.setBackgroundColor(Color.rgb(0x10, 0x13, 0x18))
+            spinner?.indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
+            label?.setTextColor(Color.WHITE)
+            return
+        }
         val c = runCatching { com.pokedaisy.app.companion.ui.LoadingCoverColors.of() }.getOrNull() ?: return
         view?.setBackgroundColor(Color.argb(0xF0, Color.red(c.page), Color.green(c.page), Color.blue(c.page)))
         spinner?.indeterminateTintList = ColorStateList.valueOf(c.accent)
@@ -92,6 +142,13 @@ class GameStartCover(private val activity: Activity) {
             isClickable = true // taps don't reach the game meanwhile
             isFocusable = false
         }
+        val fill = { FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
+        picture = ImageView(activity).apply { scaleType = ImageView.ScaleType.CENTER_CROP }.also { cover.addView(it, fill()) }
+        // [com.pokedaisy.app.companion.ui.GameLoadingCover]'s shade, so the library's cover runs on into this one.
+        shade = View(activity).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                com.pokedaisy.app.companion.ui.LOADING_ART_SHADE.map { Color.argb((it * 255).toInt(), 0, 0, 0) }.toIntArray())
+        }.also { cover.addView(it, fill()) }
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL

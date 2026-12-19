@@ -216,7 +216,12 @@ static void make_page(uint32_t* px, int w, int h, bool night) {
     }
 }
 
+void pd_page_backdrop(struct pd_canvas* c) {
+    lib_page_backdrop(c);
+}
+
 void lib_page_backdrop(struct pd_canvas* c) {
+    if (lib_embedded) return; // the host's page is behind it
     bool top = c->w == 400;
     uint32_t* page = top ? pageTop : pageBottom;
     int* key = top ? &pageTopKey : &pageBottomKey;
@@ -265,10 +270,10 @@ int lib_title(struct pd_canvas* c, const char* title, const char* right, bool lo
 }
 
 void lib_button(struct pd_canvas* c, int x, int y, int w, int h, const char* label, bool on, int hit) {
-    pd_layered_two_tone(c, x, y, w, h, 3, pd_cur->chip, pd_cur->chipCount, on ? pd_cur->tabSelectedFill : pd_cur->tabIdleFill, 0);
+    pd_chip_face(c, x, y, w, h, on);
     int tw = pd_text_width(pd_tr(label));
-    pd_text_fit(c, x + (w - tw > 8 ? (w - tw) / 2 : 4), pd_text_y(y, h), w - 8, pd_tr(label), on ? PD_VALUE : PD_LABEL,
-                on ? PD_VALUE_SHADOW : PD_LABEL_SHADOW);
+    pd_text_fit(c, x + (w - tw > 8 ? (w - tw) / 2 : 4), pd_text_y(y, h), w - 8, pd_tr(label), pd_chip_text(on),
+                pd_chip_shadow(on));
     if (hit) lib_hit(x, y, w, h, hit);
 }
 
@@ -343,7 +348,7 @@ static int lead_slot(struct pd_library* l, int game) {
     leads[oldest].used = ++leadClock;
     leads[oldest].has = false;
     const struct pd_library_host* h = l->host;
-    if (h && h->read_card && h->read_card(h->ctx, l->games[game].file, &card) && card.magic == PD_CARD_MAGIC) {
+    if (!pd_library_blocked(&l->games[game]) && h && h->read_card && h->read_card(h->ctx, l->games[game].file, &card) && card.magic == PD_CARD_MAGIC) {
         leads[oldest].hours = card.playHours;
         leads[oldest].minutes = card.playMinutes;
         if (card.partyCount > 0) {
@@ -387,7 +392,7 @@ const char* lib_console_tag(const struct pd_library_game* g) {
 static int tag(struct pd_canvas* c, int x, int y, const char* text, uint32_t color) {
     text = pd_tr(text);
     int w = pd_text_width(text) + 6;
-    pd_round_rect(c, x, y, w, 13, 2, color);
+    pd_soft_rect(c, x, y, w, 13, 4, color);
     pd_text(c, x + 3, y - 2, text, 0xFFFFFF, PD_NO_SHADOW);
     return w;
 }
@@ -456,6 +461,7 @@ static void row(struct pd_library* l, struct pd_canvas* c, const struct pd_libra
     int ty = y + 16;
     tx += tag(c, tx, ty, lib_console_tag(g), console_color(g)) + 3;
     if (g->hack) tx += tag(c, tx, ty, "HACK", 0xD83838) + 3;
+    if (pd_library_blocked(g)) tx += tag(c, tx, ty, "BLOCKED", 0x202020) + 3;
     if (!g->named && g->console == PD_CONSOLE_GBA) tx += tag(c, tx, ty, "...", 0x909098) + 3;
     int i = lead_slot(l, game);
     if (leads[i].hours >= 0) {
@@ -478,7 +484,9 @@ static void tile(struct pd_library* l, struct pd_canvas* c, const struct pd_libr
     if (lead) draw_icon(c, lead, x + (w - 32) / 2, y + f + 2);
     else lib_cartridge(c, x + (w - 32) / 2, y + f + 4, 2, g->console, g->hack);
     tag(c, x + f + 2, y + f + 2, lib_console_tag(g), console_color(g));
-    if (g->hack) tag(c, x + w - f - 2 - pd_text_width(pd_tr("HACK")) - 6, y + f + 2, "HACK", 0xD83838);
+    const bool blocked = pd_library_blocked(g) != NULL; // BLOCKED in HACK's corner: the tile is narrow
+    const char* corner = blocked ? "BLOCKED" : g->hack ? "HACK" : NULL;
+    if (corner) tag(c, x + w - f - 2 - pd_text_width(pd_tr(corner)) - 6, y + f + 2, corner, blocked ? 0x202020 : 0xD83838);
     // The name without the "Pokémon" every game shares (the tile is narrow).
     const char* title = !strncmp(g->title, "Pokémon ", strlen("Pokémon ")) ? g->title + strlen("Pokémon ") : g->title;
     int tw = pd_text_width(title);
@@ -623,7 +631,7 @@ void lib_settings_draw(struct pd_library* l, struct pd_canvas* c) {
         pd_text_fit(c, vx, pd_text_y(ry, rowH), lx + lw - vx - (choices ? 8 : 0), pd_tr(value ? value : ""), info ? PD_MUTED : PD_VALUE,
                     info ? PD_MUTED_SHADOW : PD_VALUE_SHADOW);
         // A pick-list's row: a chevron at its end (the app's opensPage arrow).
-        if (choices) pd_triangle(c, lx + lw - 5, pd_text_y(ry, rowH) + 6, 4, PD_RIGHT, PD_VALUE);
+        if (choices) pd_triangle(c, lx + lw - 5, pd_text_y(ry, rowH) + 5, 4, PD_RIGHT, PD_VALUE);
         // A line under it, unless a group title follows.
         if (r + 1 < rows) {
             const char* nv;

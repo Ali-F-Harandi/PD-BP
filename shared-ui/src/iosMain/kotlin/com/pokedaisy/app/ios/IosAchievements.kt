@@ -35,6 +35,7 @@ internal object IosAchievements {
         session.onCoreStopped()
         session.setCheatsActive(false)
         session.setExpShareActive(false)
+        session.setAlwaysCatchActive(false)
         session.setShinyOddsActive(false)
         session.setFlightAnywhere(false)
     }

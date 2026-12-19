@@ -53,8 +53,8 @@ string(REGEX MATCH "\"[^\"]+\"" POCKET_VERSION "${POCKET_VERSION_LINE}")
 string(REPLACE "\"" "" PD_VERSION_TEXT "${POCKET_VERSION}")
 
 # No web.c: the web companion is a server, and this build opens no socket (web_off.c answers "off").
-add_executable(pokedaisy ../linux/main.c ../linux/library.c ../linux/test_runs.c ../linux/cover_png.c ../linux/rom_zip.c
-  ../linux/shared_save.c ../linux/status_bar.c ../linux/web_off.c ../linux/static_cores.c ../linux/switch_host.c ../3ds/desktop/pd_png.c
+add_executable(pokedaisy ../linux/main.c ../linux/library.c ../linux/test_runs.c ../linux/cover_png.c ../linux/side_bars.c ../linux/rom_zip.c ../linux/texture_pack.c
+  ../linux/shared_save.c ../linux/settings_file.c ../linux/pick.c ../linux/screenscraper.c ../linux/pc_json.c ../linux/status_bar.c ../linux/battery.c ../linux/web_off.c ../linux/static_cores.c ../linux/switch_host.c ../3ds/desktop/pd_png.c
   rename.c ${PD_CORE})
 target_include_directories(pokedaisy PRIVATE ../3ds/core ../linux ../third_party/mgba/src/platform/libretro)
 target_compile_definitions(pokedaisy PRIVATE PD_SWITCH POCKET_STATIC_CORES POCKET_STATIC_DS POCKET_STATIC_DS_FALLBACK
@@ -84,7 +84,10 @@ pd_embed_licenses(pokedaisy
   "zlib license (SDL2 for Switch)" ${CMAKE_CURRENT_SOURCE_DIR}/licenses/SDL2.txt
   "MIT license (Mesa: EGL, glapi)" ${CMAKE_CURRENT_SOURCE_DIR}/licenses/mesa.txt
   "MIT license (libdrm_nouveau)" ${CMAKE_CURRENT_SOURCE_DIR}/licenses/libdrm.txt
-  "newlib's licences (the C library)" ${CMAKE_CURRENT_SOURCE_DIR}/licenses/newlib.txt)
+  "newlib's licences (the C library)" ${CMAKE_CURRENT_SOURCE_DIR}/licenses/newlib.txt
+  "M+ FONT LICENSE (PixelMplus10: the Japanese menus)" ${CMAKE_CURRENT_SOURCE_DIR}/../app/src/main/assets/fonts/LICENSE-PixelMplus.txt
+  "SIL Open Font License 1.1 (Galmuri9: the Korean menus)" ${CMAKE_CURRENT_SOURCE_DIR}/../app/src/main/assets/fonts/LICENSE-Galmuri.txt
+  "SIL Open Font License 1.1 (Fusion Pixel Font: the Chinese menus)" ${CMAKE_CURRENT_SOURCE_DIR}/../app/src/main/assets/fonts/LICENSE-PixelCJK.txt)
 
 # The Homebrew Menu's entry: our name, our icon (switch/make_icon.py), the version. Nothing of Nintendo's.
 nx_generate_nacp(pokedaisy.nacp NAME "PokeDaisy" AUTHOR "PokeDaisy" VERSION "${PD_VERSION_TEXT}")

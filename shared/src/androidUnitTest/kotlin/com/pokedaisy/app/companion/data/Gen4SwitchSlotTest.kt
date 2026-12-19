@@ -38,6 +38,23 @@ class Gen4SwitchSlotTest {
         assertNull(gen4SwitchSlot(r, b, 0x55555555L))
     }
 
+    /** Three Pokémon with a personality of 0 (the player's Black, 2026-12-15): the place in the party says which. */
+    @Test fun onePersonalityTwice() {
+        val raw = ByteArray(6 * 0xEC)
+        raw[0xEC] = 7
+        assertEquals(0, partyIndex(raw, 6, 0xEC, 0, -1))
+        assertEquals(3, partyIndex(raw, 6, 0xEC, 0, 3))
+        assertEquals(1, partyIndex(raw, 6, 0xEC, 7, 4))   // the place holds another one by now: the personality wins
+        assertNull(partyIndex(raw, 3, 0xEC, 9, 0))
+    }
+
+    @Test fun notWhenTheOrderIsntTheParty() {
+        battle(listOf(0, 1, 1, 3, 4, 5))
+        assertNull(gen4SwitchSlot(r, b, pids[1]))
+        battle(listOf(0, 9, 2, 3, 4, 5))
+        assertNull(gen4SwitchSlot(r, b, pids[2]))
+    }
+
     @Test fun notInADouble() {
         battle(listOf(0, 1, 2, 3, 4, 5), type = 0x2)
         assertNull(gen4SwitchSlot(r, b, pids[2]))

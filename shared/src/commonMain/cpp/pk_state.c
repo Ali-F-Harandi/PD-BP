@@ -1,6 +1,7 @@
 // Save states behind the shared C API. Android keeps only the DS dispatch in JNI.
 #include "pk_host.h"
 #include "pk_wide.h"
+#include "pk_call.h"
 #include "pk_gb_follow.h"
 #include <mgba/core/serialize.h>
 #include <mgba-util/vfs.h>
@@ -111,6 +112,7 @@ bool pk_api_load_state(const char* path) {
             g.audioAvail = 0;
             pkRewindReset();
             pk_gb_follow_lost();
+            pk_crash_reset();
         }
         pk_wide_reset();
     }
