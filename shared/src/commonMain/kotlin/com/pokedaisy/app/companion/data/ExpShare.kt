@@ -63,12 +63,18 @@ object ExpShare {
     /**
      * The DS games EXP SHARE knows: Gen 4's US carts (Platinum rev 1, HeartGold, SoulSilver: pret's BtlCmd_CalcExpGain)
      * and Gen 5's (Black, White, Black 2, White 2: their battle overlay's EXP routine), at the addresses pk_nds_field.cpp
-     * patches, checked headless; on melonDS only - DSperate's recompiler wouldn't see a code patch. [hack]: a hack that
+     * patches, checked headless; on every DS core (each one's glue tells its recompiler of the write). [hack]: a hack that
      * keeps retail's header and whose battle EXP code isn't proven the retail cart's ([DsWildRates.expShareUnproven]:
      * Heartfelt Gold's is hg-engine's; Renegade Platinum, Sacred Gold / Storm Silver and the Redux builds prove it).
+     * Boundless Black 2 ([boundless], its own code IMWE; the builds [BoundlessBlack2.gen5QolProven]) replaced Black 2's EXP
+     * routine in overlay 167 with its own (byte for byte the same in every build tried): each standing party Pokémon that
+     * isn't an egg gets a win's EXP, the ones on the foe's who-fought-it list the whole, the rest half, with no division by
+     * their count. So FULL's patch has nothing to change there ([Found.gameDivides]: OFF / ON); ON marks the whole party as
+     * having fought (the native side's Gen 5 marking, Black 2's BTL_POKEPARAM lists), and all of it get the whole EXP.
      */
-    fun dsFind(code: String, rev: Int, dsperate: Boolean, hack: Boolean): Found? = when {
-        dsperate || hack -> null
+    fun dsFind(code: String, rev: Int, hack: Boolean, boundless: BoundlessBlack2.Build? = null): Found? = when {
+        code == BoundlessBlack2.CODE -> if (BoundlessBlack2.gen5QolProven(boundless)) Found(0, emptyList(), ds = true, gameDivides = true) else null
+        hack -> null
         code == "CPUE" && rev == 1 || rev == 0 && code in setOf("IPKE", "IPGE", "IRBO", "IRAO", "IREO", "IRDO") -> Found(0, emptyList(), ds = true)
         (code to rev) in GEN4_OTHER_CARTS -> Found(0, emptyList(), ds = true)
         else -> null

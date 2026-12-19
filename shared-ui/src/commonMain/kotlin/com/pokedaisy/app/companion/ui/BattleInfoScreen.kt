@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.ui
 
+import com.pokedaisy.app.companion.data.moveStats
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -132,8 +133,8 @@ fun BattleInfoScreen(
     val order = infoTurnOrder(player, opponent, showHints)
     // Room under the scrolling foe column for the floating button, so nothing ends up behind it.
     val buttonRoom = if (onToggleFoeDetails != null) m.rowHeight + m.u * 4 else 0.dp
-    SummaryFrame(
-        m, onBack, modifier,
+    AbilityNoticeHost(m, modifier) { SummaryFrame(
+        m, onBack,
         buttons = {
             TextNavButton(tr("SUGGESTIONS"), SuggestGold, SuggestGoldDark, onClick = onShowSuggestions)
             if (onShowStats != null) TextNavButton(tr("STATS"), StatsPurple, StatsPurpleDark, onClick = onShowStats)
@@ -187,7 +188,7 @@ fun BattleInfoScreen(
                 FoeDetailsToggle(foeDetails, m, onToggleFoeDetails, Modifier.align(Alignment.BottomEnd))
             }
         }
-    }
+    } }
 }
 
 /**
@@ -301,7 +302,8 @@ private fun PlayerStripSprites(
             Column(horizontalAlignment = Alignment.Start) {
                 if (i == 0) SideLabel(tk("YOU"), nameLine, small, sideColor, sideShadow)
                 Box(
-                    Modifier.size(u * icon).clip(PixelRoundedShape(u * 4)).background(OptionColors.listFill),
+                    Modifier.dexLink(mon.species, mon.name, PixelRoundedShape(u * 4))
+                        .size(u * icon).clip(PixelRoundedShape(u * 4)).background(OptionColors.listFill),
                     contentAlignment = Alignment.Center,
                 ) { MonIcon(mon, size = u * (icon - 4), fit = true) }
             }
@@ -356,6 +358,8 @@ internal fun FoeFacts(
 ) {
     val u = m.u
     val ability = rememberFoeAbility(foe, dexTables).takeIf { abilityAndItem }
+    // A tap says what it does ([abilityTap]).
+    val abilityTap = Modifier.abilityTap(rememberAbilityTexts(listOfNotNull(ability?.let { it to foe.abilityId }), dexTables))
     // Attack, Defense, Speed, Sp. Atk, Sp. Def - the battle's, else the party struct's.
     val stats = foe.battleStats ?: foe.stats?.stats?.drop(1)
     // SETTINGS > FOE IVS ([LocalFoeIvs]): each stat's IV (DV) beside it, HP's and the nature on a line of their own when
@@ -374,11 +378,11 @@ internal fun FoeFacts(
         }
         if (abilityAndItem) {
             if (wide) Row(verticalAlignment = Alignment.CenterVertically) {
-                ability?.let { FactPair(tr("ABILITY"), it, small, Modifier.weight(1f)) }
+                ability?.let { FactPair(tr("ABILITY"), it, small, Modifier.weight(1f).then(abilityTap)) }
                 nature?.let { FactPair(tr("NATURE"), it, small, Modifier.weight(1f)) }
                 item?.let { FactPair(tr("HELD ITEM"), it, small, Modifier.weight(1f)) }
             } else {
-                ability?.let { FactPair(tr("ABILITY"), it, small, Modifier.fillMaxWidth()) }
+                ability?.let { FactPair(tr("ABILITY"), it, small, Modifier.fillMaxWidth().then(abilityTap)) }
                 nature?.let { FactPair(tr("NATURE"), it, small, Modifier.fillMaxWidth()) }
                 item?.let { FactPair(tr("HELD ITEM"), it, small, Modifier.fillMaxWidth()) }
             }
@@ -431,13 +435,13 @@ internal fun evYieldText(yields: List<Int>): String? =
     listOf("HP", "ATTACK", "DEFENSE", "SPEED", "SP. ATK", "SP. DEF").zip(yields).filter { it.second > 0 }
         .joinToString(", ") { (stat, n) -> "$n ${tr(stat)}" }.ifEmpty { null }
 
-/** The ability's name, read from the ROM if the battle didn't give one. */
+/** The ability's name, read from the ROM if the battle didn't give one; a Chinese screen's own ([abilityText]). */
 @Composable
 internal fun rememberFoeAbility(foe: MonView, dexTables: PokedexTables?): String? = rememberLoaded(
     foe.abilityName, dexTables, foe.abilityId,
     cached = { foe.abilityName ?: dexTables?.let { PokedexSource.cachedAbilityName(it, foe.abilityId) } },
     load = { dexTables?.let { PokedexSource.abilityName(it, foe.abilityId) } },
-)
+)?.let { com.pokedaisy.app.companion.data.abilityText(it, foe.abilityId) }
 
 @Composable
 private fun FactPair(label: String, value: String, small: GbaTextMetrics, modifier: Modifier) {
@@ -517,7 +521,12 @@ internal fun BattlerCard(
         // At least the icon's width; wider when the side's word is (GEGNER, ENEMIGO).
         Column(Modifier.widthIn(min = u * icon)) {
             if (side != null) SideLabel(side, nameLine, small, sideColor, sideShadow)
-            Box(Modifier.monIconBox(u * icon, u, mon.shiny, OptionColors.listFill), contentAlignment = Alignment.Center) {
+            // A tap opens its DEX entry ([LocalDexLink]).
+            Box(
+                Modifier.dexLink(if (mon.isEgg) 0 else mon.species, mon.name, PixelRoundedShape(u * 4))
+                    .monIconBox(u * icon, u, mon.shiny, OptionColors.listFill),
+                contentAlignment = Alignment.Center,
+            ) {
                 MonIcon(mon, size = u * (icon - 4), fit = true)
             }
         }
@@ -526,7 +535,10 @@ internal fun BattlerCard(
             Row(Modifier.heightIn(min = nameLine), verticalAlignment = Alignment.CenterVertically) {
                 // The name takes what the state pill leaves.
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    GbaText(mon.name, OptionColors.label, OptionColors.labelShadow, if (compact) small else m, modifier = Modifier.weight(1f, fill = false))
+                    GbaText(
+                        mon.name, OptionColors.label, OptionColors.labelShadow, if (compact) small else m,
+                        modifier = Modifier.weight(1f, fill = false).dexNameLink(if (mon.isEgg) 0 else mon.species, mon.name),
+                    )
                     GenderMark(mon.genderSymbol, if (compact) small else m, Modifier.padding(start = u * 2))
                     if (mon.shiny) ShinySparkle(if (compact) small else m, Modifier.padding(start = u * 3))
                     if (caught) PixelArt(PixelIcons.pokeBall, caughtBall, Modifier.padding(start = u * 3).size(u * 9))
@@ -820,7 +832,8 @@ internal fun MoveVerdict(mv: MoveView, foeCount: Int, short: Boolean = false, th
     fun color(pct: Int) = if (threat) threatColor(pct) else verdictColor(pct)
     when {
         mv.pp == 0 -> VerdictPill(tr("NO PP"), VerdictGrey)
-        mv.power == 0 -> if (!short) VerdictPill(tr("STATUS"), VerdictGrey)   // short: its "PWR -" says it
+        // A status move says what it does where its effect is known (the original games' moves), else STATUS.
+        mv.power == 0 -> if (!short) VerdictPill(moveStats(mv.id)?.let { statusMoveTag(it.effect) } ?: tr("STATUS"), VerdictGrey)   // short: its "PWR -" says it
         mv.vs.isEmpty() -> {}
         foeCount > 1 || mv.vs.size > 1 -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             mv.vs.forEach { v -> VerdictPill("${v.vsName} ${v.label}", color(v.pct)) }
@@ -837,6 +850,35 @@ internal fun MoveVerdict(mv: MoveView, foeCount: Int, short: Boolean = false, th
             VerdictPill(words, color(v.pct))
         }
     }
+}
+
+/** A status move's effect in a few words for its verdict pill (the move page says it in full: [moveEffectWords]); null for
+ * effects without a short word. The user's own stats with +, the foe's with -. */
+internal fun statusMoveTag(effect: String): String? = when (effect) {
+    "SLEEP" -> tr("SLEEP")
+    "POISON" -> tr("POISON")
+    "TOXIC" -> tr("BAD POISON")
+    "PARALYZE" -> tr("PARALYZE")
+    "CONFUSE" -> tr("CONFUSE")
+    "ATTACK_UP" -> tr("ATK +1")
+    "ATTACK_UP_2" -> tr("ATK +2")
+    "DEFENSE_UP" -> tr("DEF +1")
+    "DEFENSE_UP_2" -> tr("DEF +2")
+    "SPEED_UP" -> tr("SPD +1")
+    "SPEED_UP_2" -> tr("SPD +2")
+    "SPECIAL_ATTACK_UP" -> tr("SP. ATK +1")
+    "SPECIAL_ATTACK_UP_2" -> tr("SP. ATK +2")
+    "SPECIAL_DEFENSE_UP" -> tr("SP. DEF +1")
+    "SPECIAL_DEFENSE_UP_2" -> tr("SP. DEF +2")
+    "EVASION_UP" -> tr("EVASION +1")
+    "ATTACK_DOWN" -> tr("FOE ATK -1")
+    "DEFENSE_DOWN" -> tr("FOE DEF -1")
+    "SPEED_DOWN" -> tr("FOE SPD -1")
+    "ACCURACY_DOWN" -> tr("FOE ACC -1")
+    "RESTORE_HP" -> tr("HEAL 1/2")
+    "REST" -> tr("SLEEP, FULL HP")
+    "PROTECT" -> tr("PROTECT")
+    else -> null
 }
 
 @Composable
@@ -1096,7 +1138,8 @@ internal fun FoeTeamStrip(
         val cell = minOf(NavButtonSize, (maxWidth - 4.dp * (team.size - 1)) / team.size)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             team.forEachIndexed { i, mon ->
-                FoeSlot(mon, i in seen || i == shown, i == shown, small, cell, { onSelect(i) })
+                // (One that fainted was out, even if nobody had the companion open then.)
+                FoeSlot(mon, i in seen || i == shown || (mon.hp == 0 && mon.maxHp > 0), i == shown, small, cell, { onSelect(i) })
             }
         }
     }

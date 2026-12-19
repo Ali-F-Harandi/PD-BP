@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert r.returncode == 0 and "PD-TEST23" in r.stdout, (r.returncode, r.stdout, r.stderr[-2000:])
     assert received.get("type") == "application/zip", received.get("type")
     meta = received["meta"]
-    assert meta["v"] == 1 and meta["platform"] == "linux" and meta["kind"] == "crash", meta
+    assert meta["v"] == 1 and meta["platform"] == ("macos" if sys.platform == "darwin" else "linux") and meta["kind"] == "crash", meta
     body = received["body"]
     assert body[:4] == b"PK\x03\x04" and len(body) < 2 * 1024 * 1024, len(body)
     z = zipfile.ZipFile(io.BytesIO(body))
@@ -102,3 +102,30 @@ with tempfile.TemporaryDirectory() as tmp:
     assert home.encode() not in everything, "the home folder's path is in the report"
     assert os.path.isfile(os.path.join(logs, "reports.txt")) and "PD-TEST23" in open(os.path.join(logs, "reports.txt")).read()
     print("bug report: ok,", len(body), "bytes,", len(names), "files")
+
+    # 3. CRASH REPORTS: a game list that opens after a crash asks (nothing goes out by itself), sends at once on ALWAYS,
+    # and says nothing on OFF; each crash once.
+    os.makedirs(os.path.join(data, "roms"), exist_ok=True)
+    with open(os.path.join(data, "roms", "Emberpup (USA).gba"), "wb") as f:
+        f.write(bytes(4096))
+    server = http.server.HTTPServer(("127.0.0.1", 0), Endpoint)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}/api/bug-reports/v1"
+    for setting, sent in ((0, False), (1, True), (2, False)):
+        time.sleep(1.1)
+        assert run({"POCKET_TEST_CRASH": "1", "HOME": home}, data).returncode != 0
+        with open(os.path.join(data, "library.txt"), "w") as f:
+            f.write(f"setup=1\ncrash_reports={setting}\n")
+        for again in (False, True):
+            time.sleep(1.1)
+            received.clear()
+            env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", HOME=home, POCKET_BUG_URL=url,
+                       POCKET_NO_SETUP="1", POCKET_NO_SEASONAL="1")
+            if setting == 0 and not again:
+                env["POCKET_KEYS"] = "60:b:2"  # NOT NOW
+            subprocess.run([host, "--data", data, "--frames", "150"], env=env, capture_output=True, timeout=60)
+            assert bool(received) == (sent and not again), (setting, again, received.get("meta"))
+            if received:
+                assert received["meta"]["kind"] == "crash"
+    server.shutdown()
+    print("crash reports setting: ok")

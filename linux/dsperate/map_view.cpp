@@ -2,6 +2,7 @@
 #include "map_view.h"
 #include "data_gen.h"
 #include "companion_style.h"
+#include "external.h"
 #include <string_view>
 #include <algorithm>
 extern "C" {
@@ -17,11 +18,18 @@ struct MapHead {
   int size=0;
 };
 MapHead head(const DsCompanion& s,const DsMapArt& art){
+  if(ds_external_for(s.game)){ // the cart's own pin, whatever its size (Sun / Moon's isn't a picture: none)
+    const size_t i=s.playerGender==1&&art.heads.size()>1?1:0;
+    if(i>=art.heads.size()||art.heads[i].empty())return {};
+    int side=1;while(size_t(side)*side<art.heads[i].size())++side;
+    return {&art.heads[i],side};
+  }
   const bool unova=ds_unova(s.game);
   const unsigned index=unova?0:s.playerGender==1?1:0;
   return index<art.heads.size()?MapHead{&art.heads[index],unova?48:16}:MapHead{};
 }
 const char* map_label(const DsCompanion& s,int x,int y){
+  if(const auto* x3=ds_external_for(s.game))return x3->map_label(x,y);
   using namespace pd_ds_data;
   if(s.game==DsGame::Platinum)return ds_map_name(ds_map_section(x,y));
   if(s.game==DsGame::Johto&&x>=0&&x<47&&y>=0&&y<20){
@@ -47,12 +55,14 @@ void map_head(pd_canvas* c,const DsCompanion& s,const DsMapArt& art,int x,int y)
 }
 
 DsMapPosition ds_map_cursor_max(DsGame game){
+  if(const auto* x3=ds_external_for(game))return x3->map_max();
   if(game==DsGame::Johto)return {46,19};
   if(ds_unova(game))return {31,20};
   return {29,29};
 }
 
 std::vector<DsMapPlace> ds_map_places(const DsCompanion& s){
+  if(const auto* x3=ds_external_for(s.game))return x3->map_places();
   std::vector<DsMapPlace> places;
   const auto bounds=ds_map_cursor_max(s.game);
   for(int y=0;y<=bounds.y;++y)for(int x=0;x<=bounds.x;++x){
@@ -68,6 +78,7 @@ std::vector<DsMapPlace> ds_map_places(const DsCompanion& s){
 }
 
 DsMapPosition ds_map_position(const DsCompanion& s){
+  if(const auto* x3=ds_external_for(s.game))return x3->map_position(s);
   using namespace pd_ds_data;
   if(s.mapX<0||s.mapY<0)return {};
   if(s.game==DsGame::Platinum)return {int(mapOriginX)+s.mapX*int(mapTile)+3,int(mapOriginY)+s.mapY*int(mapTile)+3};
@@ -121,7 +132,16 @@ pd_map_viewport ds_map_view(pd_canvas* c,const DsCompanion& s,const DsMapArt& ar
   const int tile=platinum?pd_ds_data::mapTile:8;
   const int x=mapX<0?-1:mapX*tile+(platinum?int(pd_ds_data::mapOriginX):0);
   const int y=mapY<0?-1:mapY*tile+(platinum?int(pd_ds_data::mapOriginY):0);
-  if(!art.cursor.empty()&&x>=0&&y>=0){
+  if(ds_external_look(s.game)>=0&&x>=0&&y>=0){ // a 3DS game's: the companion's own, four white corners round the cell
+    const bool me=mapX==s.mapX&&mapY==s.mapY&&player.x>=0;
+    const int cx=me?player.x:x+tile/2,cy=me?player.y:y+tile/2,half=me?13:8;
+    for(int pass=0;pass<2;++pass)for(int sy=-1;sy<=1;sy+=2)for(int sx=-1;sx<=1;sx+=2){
+      const int px=cx+sx*half,py=cy+sy*half,grow=pass?0:1;
+      const uint32_t ink=pass?0xFFFFFF:0x303030;
+      pd_fill(&page,std::min(px,px-sx*4)-grow,py-grow,5+2*grow,2+2*grow,ink);
+      pd_fill(&page,px-grow,std::min(py,py-sy*4)-grow,2+2*grow,5+2*grow,ink);
+    }
+  }else if(!art.cursor.empty()&&x>=0&&y>=0){
     const int side=ds_unova(s.game)?32:16;
     const int cx=mapX==s.mapX&&mapY==s.mapY&&player.x>=0?player.x:x+tile/2;
     const int cy=mapX==s.mapX&&mapY==s.mapY&&player.y>=0?player.y:y+tile/2;

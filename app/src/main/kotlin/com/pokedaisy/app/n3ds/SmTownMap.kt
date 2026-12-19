@@ -103,9 +103,13 @@ object SmTownMap {
         return true
     }
 
+    /** The Town Map's archive in this cart: Sun / Moon's a/2/3/4, Ultra Sun / Ultra Moon's a/2/3/8 ([N3dsLayout.townMapPath]). */
+    private fun townMapPath(cart: File): String =
+        N3dsCart.header(cart)?.let { N3dsLayout.forTitle(it.titleId).townMapPath } ?: N3dsLayout.SM.townMapPath
+
     /** The islands' pictures (for tests too). */
     internal fun readPictures(cart: File): Map<Int, RomArt.Image> = RomFs(cart).use { fs ->
-        val arc = fs.read("a/2/3/4")?.let { Gen6Text.garcFiles(it).firstOrNull() }?.let(Gen6Text::unlz) ?: return@use emptyMap()
+        val arc = fs.read(townMapPath(cart))?.let { Gen6Text.garcFiles(it).firstOrNull() }?.let(Gen6Text::unlz) ?: return@use emptyMap()
         val files = sarc(arc)
         (1..ISLANDS).mapNotNull { isl ->
             val f = files["timg/land_0$isl.bflim"] ?: return@mapNotNull null

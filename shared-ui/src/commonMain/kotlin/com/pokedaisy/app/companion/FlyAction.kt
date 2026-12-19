@@ -13,6 +13,10 @@ interface FlyAction {
     /** Where FLY can go now, or why it can't. */
     fun targets(done: (FlyTargets) -> Unit)
 
+    /** Every town FLY could ever take the player to here (the game's Fly table, visited or not), in its order; empty =
+     * unknown. No party or badge gate: the MAP's PLACES and its pick card group and grey towns by it. */
+    fun towns(done: (List<Int>) -> Unit) = done(emptyList())
+
     /** Flies to [mapsec] (one of [targets]' destinations): [done] with OK once the game has taken over. */
     fun fly(mapsec: Int, targets: FlyTargets, done: (FlyResult) -> Unit)
 

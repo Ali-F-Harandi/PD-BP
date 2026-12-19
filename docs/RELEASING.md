@@ -10,7 +10,8 @@ sections further down are kept for if the account comes back; nothing runs them 
 | --- | --- | --- |
 | **Fast checks** | every push to `main` (and everywhere CI runs) | translations, game data and every generator's check, the core's C API, the manual and the website (tests + build): a few minutes. `main` gets only these (the owner's call, 2026-11-26): it's merged into just before a release, and the tag runs everything |
 | **CI** | every push to `ci/<name>` (push a branch there to test it before merging), every `v*` tag, a run started from GitLab's Pipelines page | the fast checks, all JVM unit tests, the debug APK, ui-preview's `stress` / docs search / keyed state, the iPad builds (advisory), and every platform below |
-| **Platforms** | also a push to `dev` that changed their files | the Linux x86_64 and AArch64 zips (TrimUI toolchain, QEMU tests), the libretro cores, Windows, 3DS (`.3dsx`, CIA), the Switch's `pokedaisy.nro` and its Linux twin's test (`linux-static-core`), the co-op relay's tests, the DS-on-Linux experiment (advisory) |
+| **dev's quick suite** | every push to `dev` | a few minutes on the Mac (the owner's call, 2026-12-16: the platform builds had grown to an hour and a half): every generator's check, the app's quick unit tests (`make test-quick`'s) and the desktop app with its GB / GBA / DS cores, built and tested natively (`scripts/ci/dev_native.sh`, about a minute) |
+| **Platforms** | with CI and a release only, not on `dev`: before a beta, push `dev` to a `ci/` branch or start a run from the Pipelines page, so a break only one platform has (Windows, the Switch) shows before the tag | the Linux x86_64 and AArch64 zips (TrimUI toolchain, QEMU tests), the libretro cores, Windows, 3DS (`.3dsx`, CIA), the Switch's `pokedaisy.nro` and its Linux twin's test (`linux-static-core`), the co-op relay's tests, the DS-on-Linux experiment (advisory) |
 | **Release** | a `v<versionName>` tag on `main` | checks the tag (on main, = versionName, its notes and the site's latest links in), the ROM-backed tests, the signed APK (arm64 + 32-bit ARM, the key's certificate checked, symbols to Crashlytics), every platform's files, the iOS IPA + AltStore `source.json`, and the source archive, gathered into the **draft**: `stage-files`' artifacts. **PUBLISH** (a manual job, yours) puts it out |
 
 There's no nightly pipeline (the owner's call, 2026-11-26), and merge requests get none of their own: a collaborator's
@@ -23,9 +24,10 @@ branch isn't protected, so no runner takes it (see "The runners"). Look at their
 
 ```bash
 git checkout main && git pull
-make bump V=1.2.0          # versionName 1.2.0, versionCode + 1
+make bump V=1.2.0          # versionName 1.2.0, versionCode + 1, linux/pd_version.h (what Windows / Linux / Switch show)
 # + the version's WHAT'S NEW in app/.../companion/WhatsNew.kt (a few lines; WhatsNewTest fails without them)
-# + its notes at the top of website/src/data/releases.json ("prerelease": true for a beta), and for a release
+# + its notes at the top of website/src/data/releases.json ("prerelease": true for a beta), with a "## Desktop" part
+#   when Linux / Windows / Switch files ship (what reached the desktop this version), and for a release
 #   website/firebase.json's /downloads/latest/ and /releases/latest redirects moved to v1.2.0
 git commit -am "Version 1.2.0" && git push
 make release               # tags v1.2.0 on main and pushes the tag (SWITCH=0: a release without the Switch build)
@@ -35,9 +37,9 @@ Then follow the tag's pipeline on GitLab (**Build > Pipelines**). Everything run
 a while (about an hour: CI, the ROM tests, every platform). When it's green, the release is a **draft**: the
 `stage-files` job's artifacts (**Browse**) hold `website/release-files/v1.2.0/` with every file
 (`PokeDaisy-1.2.0.apk`, since 1.7.0 the 3DS games' core it downloads, `libpk_n3ds-arm64-<hash>.so.gz`, which must sit beside
-it under this exact tag and name or no 3DS game starts, the six Linux zips, the Windows zip, the 3DS app, CIA and QR code, the Switch's `pokedaisy.nro` (left out by `make release SWITCH=0`: the tag goes up
+it under this exact tag and name or no 3DS game starts, since 1.7.2 the second 3DS core, `libpk_n3ds_rf-arm64-<hash>.so.gz`, the same way, the six Linux zips, the Windows zip, the 3DS app, CIA and QR code, the Switch's `pokedaisy.nro` (left out by `make release SWITCH=0`: the tag goes up
 with `-o ci.variable="SHIP_SWITCH=false"`, so the `switch` job doesn't run and `stage_files.sh` skips it; the site's
-SWITCH card keeps the newest release that has one), the source archive, the iOS IPA and AltStore `source.json`) and the `release-files.json` that lists them. Nothing is public yet. Look at them,
+SWITCH card keeps the newest release that has one), the PS Vita's `pokedaisy.vpk` (a preview: when its job fails the release goes without it, so check it's there), the source archive, the iOS IPA and AltStore `source.json`) and the `release-files.json` that lists them. Nothing is public yet. Look at them,
 then press **PUBLISH** (the `publish` job's play button). It:
 
 1. uploads the files to the R2 bucket `pokedaisy-downloads` (dl.pokedaisy.com, through the Mac's `wrangler` login),
@@ -70,7 +72,7 @@ deploy would show this one without them.
 > What the files and pages are:
 > 1. Every file sits in `website/release-files/v<x.y.z>/` (gitignored, never committed): the APK, the Linux,
 >    PortMaster, NXRedux and libretro zips, the Windows zip, `pokedaisy.nro` (the Switch: `make switch`, which runs
->    `scripts/ci/switch.sh` in the job's devkitA64 image, the legal rules' link check included), `pokedaisy.3dsx`, `pokedaisy.cia` and its QR code
+>    `scripts/ci/switch.sh` in the job's devkitA64 image, the legal rules' link check included), `pokedaisy.vpk` (the PS Vita: `make vita`, `scripts/ci/vita.sh`), `pokedaisy.3dsx`, `pokedaisy.cia` and its QR code
 >    (`qrencode -s 8 -m 3 -o pokedaisy-cia-qr.png http://dl.pokedaisy.com/v<x.y.z>/pokedaisy.cia`: plain http, since the 3DS can't check Cloudflare's ECDSA certificate), and the source
 >    archive `pokedaisy-<x.y.z>-source.tar.gz` (the tracked files, submodules listed in its `SUBMODULES.txt`). Then
 >    `cd website && node scripts/release-files.mjs v<x.y.z> --upload`: it puts them in the R2 bucket `pokedaisy-downloads`
@@ -81,7 +83,8 @@ deploy would show this one without them.
 >    `website/firebase.json`'s `redirects` point at the newest release. Each release gets its own page, `/releases/<tag>/` (notes and
 >    files, `src/views/ReleasePage.astro`); GitHub's URL shapes (`/releases/tag/<tag>`, `/releases/download/<tag>/<file>`)
 >    redirect to it and to the counter.
-> 3. `cd website && npm test && npm run build`, look at it in the emulators (`firebase emulators:start --only
+> 3. `cd website && npm test && ../scripts/ci/build_site.sh` (not a plain `npm run build` while a beta is out: the script
+>    builds with the public release's game tables and tags the beta's games BETA), look at it in the emulators (`firebase emulators:start --only
 >    hosting,functions,firestore --project demo-pokedaisy`, http://localhost:5055), then `firebase deploy --only
 >    hosting,functions:downloads`. The app's updater reads `/api/releases/v1/releases.json` (GitHub's release JSON shape),
 >    built from the same list. Every download link is `/dl/<tag>/<file>`, the counter (`website/functions/downloads.js`):
@@ -116,9 +119,12 @@ run `scripts/gitlab_setup.sh runners` again, which adds the third.
    `POKEDAISY_ROM_DIR` in the shell runner's environment (`~/Downloads/Game ROMs & Emulation/gba`).
 4. The release's secrets stay on the Mac, never in GitLab: `~/.config/pokedaisy/release/` (`POKEDAISY_RELEASE_SECRETS`)
    holds `keystore.properties` (`storeFile` an absolute path to `~/.android/pokedaisey-release.jks`; the passwords in
-   it or in the Keychain, as `app/build.gradle.kts` says), `google-services.json` (crash reports) and
-   `build-secrets.properties` (`screenscraper.devId` / `screenscraper.devPassword`, `coop.relayUrl`, `firebase.apiKey`,
-   `firebase.bucket`, `google.webClientId`: added to the release build's `local.properties`). PUBLISH uses the Mac's
+   it or in the Keychain, as `app/build.gradle.kts` says), `google-services.json` and
+   `GoogleService-Info.plist` (crash reports, Android's and iOS's) and `build-secrets.properties`
+   (`screenscraper.devId` / `screenscraper.devPassword`, `coop.relayUrl`, `firebase.apiKey`, `firebase.bucket`,
+   `google.webClientId`: added to the release build's `local.properties`). The Linux and Windows jobs run
+   in containers that can't read it, so ScreenScraper's row is missing there unless they're built by hand with
+   `SCREENSCRAPER_DEV_ID` / `SCREENSCRAPER_DEV_PASSWORD` passed in (`docker run -e`). PUBLISH uses the Mac's
    `wrangler` and `firebase` logins and `~/.config/pokedaisy/cloudflare.env`. The release key's certificate is pinned
    in `scripts/ci/android_release.sh`: a release signed with any other key fails instead of stranding players.
 
@@ -299,6 +305,24 @@ git zip`: the workflow's build step, then `windows/package.sh build/win out`.
 The install guide is the manual's `windows-install.md`. A real Windows PC is the only full check: Wine runs the host
 but not the DS core's JIT. Never ship a DS core built with its JIT off (a Wine-only test build).
 
+## macOS
+
+The tag's `macos` job (`.gitlab-ci.yml`, on the `pokedaisy-mac` runner) runs `scripts/ci/macos.sh macos-out`:
+`macos/package.sh` builds SDL2 2.32 from source, then the host and its three cores for arm64 and x86_64 apart (armGBA's
+recompiler off: Apple silicon refuses its memory), joins them with `lipo`, packs `PokeDaisy.app` (the cores and SDL2 in
+`Contents/Frameworks`), signs it ad hoc and zips it with `ditto`. On a tag it then plays the real games through the packed
+app (`macos/test_games.py`: FireRed, Emerald, Crystal, Yellow, Platinum, Black from the Mac's ROM folder and saves).
+Locally, the same: `scripts/ci/macos.sh macos-out` (`MACOS_ARCHS=arm64` for a quick one; `SDL2_SRC=<an SDL 2.32 checkout>`
+to skip the clone).
+
+| File | For |
+| --- | --- |
+| `PokeDaisy-<version>-macos.zip` | macOS 11+, Apple silicon and Intel: `PokeDaisy.app` (the program, its three cores' `.dylib`s, SDL2, `LICENSE`, `NOTICE`, `licenses/`, `SOURCE.txt` in its Resources) |
+
+Signed ad hoc, so players open it once with right click > Open (docs/manual/macos-install.md). With a Developer ID,
+`~/.config/pokedaisy/macos/notary.env` (`MACOS_SIGN_IDENTITY`, `MACOS_NOTARY_PROFILE`) makes package.sh sign with the
+hardened runtime and `macos/PokeDaisy.entitlements` (JIT for melonDS) and notarize it. docs/plans/macos-port.md.
+
 ## One APK for arm64 and 32-bit ARM
 
 The release APK carries the native code for both arm64 (the Thor, the Retroid Pocket, phones) and 32-bit ARM
@@ -473,6 +497,13 @@ This setup keeps that narrow:
   uploads the native symbols.
 - **Without it** (forks, PR builds), the app builds the same, with crash reports
   unavailable: the Settings row and the one-time ask don't show.
+- **iOS:** the same with `GoogleService-Info.plist` (the Firebase project's iOS app) at
+  `iosApp/GoogleService-Info.plist`, or in `~/.config/pokedaisy/release/`, where
+  `scripts/ci/ios_release.sh` finds it. `scripts/ios_project.sh` then adds Firebase to the
+  Xcode project (`iosApp/firebase.yml`), and the release script sends the app's symbols. Without
+  it Firebase isn't in the app at all. With it, Firebase starts only after the player's yes.
+- **Linux, Windows and the Mac** have no Crashlytics: the app keeps a note of its crash and asks at
+  the next start whether to send a bug report (`docs/plans/desktop-bug-reports.md`).
 - **Collection is off by default.** The manifest turns it off, and only the player's yes
   turns it on: Settings > CRASH REPORTS, or the one-time ask in the Library on the
   third app open, at least 48 h after install. Turning it off drops any report not yet

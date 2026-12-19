@@ -237,6 +237,82 @@ static bool testFolderWithoutNewFiles(const fs::path& folder)
     return true;
 }
 
+// The async path (pk_nds.cpp's runFrame / pk_ndsm_flush_save): a write that finishes only settles the save when it
+// wrote the bytes staged now. A state load's save (update) or a newer stage while it ran must still reach the file.
+static bool testAsyncResultOnlySettlesItsOwnBytes(const fs::path& folder)
+{
+    using pk::nds::AsyncBatteryFlusher;
+    BatterySave save;
+    save.path = (folder / "async.sav").string();
+    CHECK(writeBaseline(save.path));
+    AsyncBatteryFlusher flusher;
+    auto settle = [&] { for (int i = 0; i < 30; ++i) save.frameElapsed(); };
+    auto harvest = [&] {
+        flusher.waitIdle();
+        bool ok = false;
+        if (flusher.pollResult(ok)) save.noteAsyncResult(ok);
+    };
+
+    // The game writes A; it settles and goes to the flusher.
+    save.markDirty();
+    settle();
+    CHECK(save.frameElapsed() && save.dirty());
+    CHECK(save.stage(newBattery.data(), newBattery.size()));
+    std::string path;
+    std::vector<uint8_t> bytes;
+    CHECK(save.takeForAsyncFlush(path, bytes) && save.inFlight());
+    CHECK(!save.takeForAsyncFlush(path, bytes));   // one write at a time
+    CHECK(!save.flush());                          // never beside one in flight
+    flusher.enqueue(path, bytes);
+    // While it runs a state is loaded: its save (B) is staged by update().
+    std::vector<uint8_t> stateBattery(512 * 1024, 0x77);
+    save.update(stateBattery.data(), stateBattery.size());
+    // pk_ndsm_flush_save: the old write's success must not drop B.
+    harvest();
+    CHECK(!save.inFlight() && save.pending() && !save.failed());
+    CHECK(readBattery(save.path) == newBattery);
+    CHECK(save.flush() && !save.pending());
+    CHECK(readBattery(save.path) == stateBattery);
+
+    // A write that matches what's staged settles it.
+    save.markDirty();
+    settle();
+    CHECK(save.frameElapsed());
+    CHECK(save.stage(oldBattery.data(), oldBattery.size()));
+    CHECK(save.takeForAsyncFlush(path, bytes));
+    flusher.enqueue(path, bytes);
+    // The game writes again meanwhile: dirty, so still pending after the old write lands.
+    save.markDirty();
+    harvest();
+    CHECK(save.pending() && save.dirty());
+    CHECK(readBattery(save.path) == oldBattery);
+    settle();
+    CHECK(save.frameElapsed());
+    CHECK(save.stage(newBattery.data(), newBattery.size()));
+    CHECK(save.takeForAsyncFlush(path, bytes));
+    flusher.enqueue(path, bytes);
+    harvest();
+    CHECK(!save.pending() && !save.inFlight() && !save.failed());
+    CHECK(readBattery(save.path) == newBattery);
+
+    // A failed write keeps the bytes and retries them after the back-off.
+    save.update(stateBattery.data(), stateBattery.size());
+    settle();
+    CHECK(save.frameElapsed());
+    CHECK(save.takeForAsyncFlush(path, bytes));
+    flusher.enqueue(save.path + "/not-a-folder/x.sav", bytes);
+    harvest();
+    CHECK(save.pending() && save.failed() && !save.inFlight());
+    for (int i = 0; i < 119; ++i) CHECK(!save.frameElapsed());
+    CHECK(save.frameElapsed() && save.takeForAsyncFlush(path, bytes));
+    flusher.enqueue(path, bytes);
+    harvest();
+    CHECK(!save.pending() && !save.failed());
+    CHECK(readBattery(save.path) == stateBattery);
+    flusher.shutdown();
+    return true;
+}
+
 int main()
 {
     std::string pattern = (fs::temp_directory_path() / "pk-nds-save-test-XXXXXX").string();
@@ -244,7 +320,7 @@ int main()
     const fs::path folder = pattern;
     const bool passed = testFaults(folder) && testDisabledAndEmptyWrites(folder) &&
         testNewSaveAndDistinctTemporaryFiles(folder) && testLinkedSavePreservesFileMode(folder) &&
-        testFolderWithoutNewFiles(folder);
+        testFolderWithoutNewFiles(folder) && testAsyncResultOnlySettlesItsOwnBytes(folder);
     fs::remove_all(folder);
     if (passed) puts("pk_nds_save: all passed");
     return passed ? 0 : 1;

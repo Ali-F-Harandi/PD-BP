@@ -4,5 +4,13 @@ Allow: /
 Disallow: /link/
 Disallow: /cloud/
 Disallow: /admin/
+# Cloudflare's own paths, no pages.
+Disallow: /cdn-cgi/
+# Files to download (a crawler's visit would count as a download), and addresses that only take a vote or a report:
+# opened like a page they answer 405, which Search Console lists as an error.
+Disallow: /dl/
+Disallow: /downloads/
+Disallow: /api/game-requests/v1/vote
+Disallow: /api/bug-reports/
 
 Sitemap: https://pokedaisy.com/sitemap.xml

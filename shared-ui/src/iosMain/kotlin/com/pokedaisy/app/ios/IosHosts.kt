@@ -57,11 +57,13 @@ object IosHosts {
         BestEffortStore.dir = filesDir
         IosBestEffortShare.flush(filesDir)
         SharedStartup.installLookAndPrefs(filesDir, iosPreferences, freshInstall)
+        com.pokedaisy.app.companion.DetailedLog.load(iosPreferences, beta = '-' in IosDiagnostics.appVersion)
         val docs = com.pokedaisy.app.DocsCache.at(filesDir / "docs",
             NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "dev")
         DocsSources.current = com.pokedaisy.app.CachedDocsSource(docs, SkiaPictures::decode)
         docs.prefetch()
         FontSource.current = BundleFonts
+        com.pokedaisy.app.companion.ui.GbaShadowLayout.apart = true
         PictureCodec.current = SkiaPictures
         com.pokedaisy.app.companion.ui.SkinImages.decode = IosSkinImages::decode
         DeviceDates.current = FoundationDates
@@ -121,7 +123,9 @@ private object BundleFonts : FontSource {
     // VIEW MODERN's font: Nunito SemiBold (normal) and ExtraBold (bold).
     private val modern by lazy {
         listOfNotNull(
+            font("Nunito-Medium", FontWeight.Medium),
             font("Nunito-SemiBold", FontWeight.Normal),
+            font("Nunito-SemiBold", FontWeight.SemiBold),
             font("Nunito-ExtraBold", FontWeight.Bold),
         ).let { if (it.isEmpty()) smooth(true) else FontFamily(it) }
     }

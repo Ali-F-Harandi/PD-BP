@@ -279,15 +279,15 @@ void ui_row_split(struct pd_canvas* c, int x, int y, int w, const char* label, c
 #define BALL_SEEN 0xA8A8B0
 
 void ui_ball(struct pd_canvas* c, int x, int y, bool caught) {
-    pd_round_rect(c, x, y, 10, 10, 5, caught ? BALL_DARK : BALL_SEEN);
+    pd_soft_rect(c, x, y, 10, 10, 5, caught ? BALL_DARK : BALL_SEEN);
     if (caught) {
-        pd_round_rect(c, x + 1, y + 1, 8, 8, 4, 0xFFFFFF);
+        pd_soft_rect(c, x + 1, y + 1, 8, 8, 4, 0xFFFFFF);
         pd_fill(c, x + 2, y + 1, 6, 1, BALL_RED);
         pd_fill(c, x + 1, y + 2, 8, 3, BALL_RED);
         pd_fill(c, x + 1, y + 5, 8, 1, BALL_DARK);
         pd_fill(c, x + 4, y + 4, 2, 3, 0xFFFFFF);
     } else {
-        pd_round_rect(c, x + 2, y + 2, 6, 6, 3, 0xE0E0E8);
+        pd_soft_rect(c, x + 2, y + 2, 6, 6, 3, 0xE0E0E8);
     }
 }
 

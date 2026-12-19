@@ -4,45 +4,89 @@ import android.util.Log
 import android.view.Surface
 import com.pokedaisy.app.FeatureFlags
 import com.pokedaisy.app.NativePacks
+import com.pokedaisy.app.Prefs
+import com.pokedaisy.app.companion.N3dsCore
 
 /**
- * The 3DS core (Azahar) through libpk_n3ds.so (n3ds/src/main/cpp/pk_n3ds_jni.cpp), which the n3ds module builds. A
- * release build leaves the library out of the APK and downloads it on the first 3DS game ([NativePacks.N3DS]); a debug
- * build keeps it in. Every use checks [available] first.
+ * The 3DS core (Azahar) through libpk_n3ds.so (n3ds/src/main/cpp/pk_n3ds_jni.cpp), which the n3ds module builds, or the
+ * second core, Azahar RF, through libpk_n3ds_rf.so (the n3dsrf module: the same front end against the fork; 3DS CORE,
+ * [N3dsCore]). A release build leaves both out of the APK and downloads the one a game needs on its first start
+ * ([NativePacks.N3DS] / [NativePacks.N3DS_RF]); a debug build keeps them in. Every use checks [available] first.
+ *
+ * Both libraries can be loaded in one process, each with its own Azahar, but only one runs a game at a time. Neither
+ * exports its JNI functions by name: [use] binds this object's natives to a core's library (its bindAzahar /
+ * bindAzaharRf registers them), and the session calls it on its game thread once the game before has shut down.
  */
 object N3dsNative {
     @Volatile private var appContext: android.content.Context? = null
-    @Volatile private var loaded = false
-    private var failed: String? = null
+    private val loaded = mutableSetOf<N3dsCore>()
+    private val failed = mutableMapOf<N3dsCore, String?>()
+    /** The core this object's natives go to now; null before the first [use]. */
+    @Volatile var bound: N3dsCore? = null
+        private set
 
-    /** PokeDaisyApp's context, to find a downloaded library. */
+    /** PokeDaisyApp's context, to find a downloaded library and the chosen core. */
     fun attach(context: android.content.Context) { appContext = context.applicationContext }
 
-    /** The download this build still needs before 3DS games run (the library isn't in the APK and isn't here yet). */
-    fun missingPack(context: android.content.Context): NativePacks.Pack? {
+    /** A Snapdragon, so an Adreno GPU: the only GPU Azahar RF is made for (its README). */
+    fun adrenoGpu(): Boolean {
+        val soc = if (android.os.Build.VERSION.SDK_INT >= 31) android.os.Build.SOC_MANUFACTURER else ""
+        return soc.equals("QTI", ignoreCase = true) || soc.equals("Qualcomm", ignoreCase = true) ||
+            android.os.Build.HARDWARE.equals("qcom", ignoreCase = true)
+    }
+
+    /** The core the next 3DS game runs on: 3DS CORE where it can run, else Azahar. */
+    fun chosen(context: android.content.Context): N3dsCore = Prefs(context).n3dsCore.runs()
+
+    private fun packId(core: N3dsCore) = if (core == N3dsCore.AZAHAR_RF) NativePacks.N3DS_RF else NativePacks.N3DS
+    private fun libName(core: N3dsCore) = if (core == N3dsCore.AZAHAR_RF) "pk_n3ds_rf" else "pk_n3ds"
+
+    /** The download this build still needs before 3DS games run on the chosen core (its library isn't in the APK and
+     * isn't here yet). */
+    fun missingPack(context: android.content.Context, core: N3dsCore = chosen(context)): NativePacks.Pack? {
         if (!FeatureFlags.n3ds()) return null
-        val pack = NativePacks.pack(context, NativePacks.N3DS) ?: return null
+        val pack = NativePacks.pack(context, packId(core)) ?: return null
         return pack.takeUnless { NativePacks.ready(context, it) }
     }
 
-    /** Whether the library is here and loaded (loaded once it is: after a download too). */
-    val available: Boolean get() = loaded || load()
+    /** Whether the chosen core's library is here and loaded (loaded once it is: after a download too). */
+    val available: Boolean get() = appContext?.let { load(chosen(it)) } ?: load(N3dsCore.AZAHAR)
 
-    @Synchronized private fun load(): Boolean {
-        if (loaded) return true
-        if (!FeatureFlags.n3ds()) return false
+    @Synchronized private fun load(core: N3dsCore): Boolean {
+        if (core in loaded) return true
+        if (!FeatureFlags.n3ds() || (core == N3dsCore.AZAHAR_RF && !FeatureFlags.n3dsRf())) return false
         val ctx = appContext
-        val pack = ctx?.let { NativePacks.pack(it, NativePacks.N3DS) }
+        val pack = ctx?.let { NativePacks.pack(it, packId(core)) }
         val path = when {
             pack == null -> null // in the APK
             NativePacks.ready(ctx, pack) -> NativePacks.file(ctx, pack).absolutePath
             else -> return false // not downloaded yet
         }
-        if (failed != null && failed == path) return false
-        loaded = runCatching { if (path == null) System.loadLibrary("pk_n3ds") else System.load(path) }
-            .onFailure { failed = path; Log.w("pokedaisy/n3ds", "libpk_n3ds didn't load", it) }.isSuccess
-        return loaded
+        if (core in failed && failed[core] == path) return false
+        val ok = runCatching { if (path == null) System.loadLibrary(libName(core)) else System.load(path) }
+            .onFailure { failed[core] = path; Log.w("pokedaisy/n3ds", "lib${libName(core)} didn't load", it) }.isSuccess
+        if (ok) loaded += core
+        return ok
     }
+
+    /**
+     * Binds the natives to [core]'s library, loading it first; false when it can't (not downloaded, didn't load). Only
+     * with no game running: the session calls it on its game thread after the game before has shut down.
+     */
+    @Synchronized fun use(core: N3dsCore): Boolean {
+        if (bound == core) return true
+        if (!load(core)) return false
+        val ok = runCatching { if (core == N3dsCore.AZAHAR_RF) bindAzaharRf() else bindAzahar() }
+            .onFailure { Log.w("pokedaisy/n3ds", "${core.label} didn't bind", it) }.getOrDefault(false)
+        if (ok) {
+            bound = core
+            Log.i("pokedaisy/n3ds", "3DS core: ${core.label}")
+        }
+        return ok
+    }
+
+    @JvmStatic private external fun bindAzahar(): Boolean
+    @JvmStatic private external fun bindAzaharRf(): Boolean
 
     /** What [probeCart] read off a cart. [status] is Azahar's Loader::ResultStatus: 0 read, 8 encrypted. */
     data class Probe(val status: Int, val programId: Long?, val title: String) {
@@ -52,6 +96,7 @@ object N3dsNative {
     /** The cart at [path], read without booting it; null when it isn't a 3DS file Azahar knows, or no core. */
     fun probeCart(path: String): Probe? {
         if (!available) return null
+        if (bound == null && !use(appContext?.let(::chosen) ?: N3dsCore.AZAHAR)) return null
         val parts = probe(path)?.split('\t') ?: return null
         return Probe(
             status = parts.getOrNull(0)?.toIntOrNull() ?: return null,
@@ -116,6 +161,12 @@ object N3dsNative {
     @JvmStatic external fun loadState(path: String): Boolean
     /** The 3D picture at [factor] x the 3DS's own resolution (0 = the window's size); from the next boot. */
     @JvmStatic external fun setResolution(factor: Int)
+    /** EXPAND: the top screen widened to the main surface's shape while that surface shows it alone (the 3D drawn wider,
+     * the 2D kept in the middle: Azahar's video_core/pk_wide.h); BATTLE ZOOM's [zoom] wanted now (1 = the game's own).
+     * Any thread, before or during a game. */
+    @JvmStatic external fun setWide(expand: Boolean, zoom: Float)
+    /** How much wider than 5:3 the top screen is shown now (1 = not widened). */
+    @JvmStatic external fun wideFactor(): Float
     /** Whether the next boot swaps in the game's texture pack ([N3dsTexturePack]). */
     @JvmStatic external fun setCustomTextures(on: Boolean)
         /** The game's memory: [ranges] as (address, length) pairs, copied one after another between two frames; null without

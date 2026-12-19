@@ -569,6 +569,8 @@ enum class CenterResult {
     LAST_MOVE,
     /** FORGET: the party's last Surf. */
     LAST_SURFER,
+    /** FORGET: an HM's move, which Red / Blue / Yellow never let go (GbCenter.kt) while NO HMS NEEDED is off. */
+    HM_MOVE,
     /** The party isn't what the summary showed any more. */
     PARTY_CHANGED,
     FAILED,

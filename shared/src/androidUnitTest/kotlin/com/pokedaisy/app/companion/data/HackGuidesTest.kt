@@ -165,6 +165,7 @@ class HackGuidesTest {
     private val mariomon = listOf(
         Game("Super Mariomon (v1.5.2 Anniversary).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_5_2, "mariomon_v1_5_2"),
         Game("Super Mariomon (v1.5.1 Anniversary).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_5_1, "mariomon_v1_5_1"),
+        Game("Super Mariomon (v1.4.2).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_4_2, "mariomon_v1_4_2"),
         Game("Super Mariomon (v1.3).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_3, "mariomon_v1_3"),
         Game("Super Mariomon (v1.2.2).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_2_2, "mariomon_v1_2_2"),
         Game("Super Mariomon (v1.2.1).gba", GameKind.MARIOMON, NATIVE_MARIOMON_V1_2_1, "mariomon_v1_2_1"),
@@ -174,7 +175,8 @@ class HackGuidesTest {
         val progress = readSaveProgress(FixtureMemoryReader.load(g.fixture), g.cfg, g.t)!!
         assertEquals("STAR 1 PEACH", GUIDE_MARIOMON.bosses.first { !it.isDone(progress) }.title)
         val rom = load(g) ?: return@forEach
-        mariomonV13 = g.cfg.guideTables !== GUIDE_TABLES_MARIOMON_V1_5_1 && g.cfg.guideTables !== GUIDE_TABLES_MARIOMON_V1_5_2
+        mariomonV14 = g.cfg === NATIVE_MARIOMON_V1_4_2
+        mariomonV13 = g.cfg.guideTables !== GUIDE_TABLES_MARIOMON_V1_5_1 && g.cfg.guideTables !== GUIDE_TABLES_MARIOMON_V1_5_2 && !mariomonV14
         assertTrue(g.rom, guideTablesMatchRom(rom, g.t))
         val levels = GUIDE_MARIOMON.bosses.map { boss ->
             val team = GuideRomSource.party(g.t, boss.trainer(noProgress))!!
@@ -196,6 +198,8 @@ class HackGuidesTest {
     private val unboundFr = Game("Pokemon Unbound (v2.1.1.1) (French).gba", GameKind.UNBOUND, NATIVE_UNBOUND_FR, "unbound_fr")
     private val unboundIt = Game("Pokemon Unbound (v2.1.1.1) (Italian v7).gba", GameKind.UNBOUND, NATIVE_UNBOUND_IT, "unbound_it")
     private val unboundEs = Game("Pokemon Unbound (v2.1.1.1) (Spanish v1.25) (No ZA).gba", GameKind.UNBOUND, NATIVE_UNBOUND_ES, "unbound_es")
+    private val unboundEsZa = Game("Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba", GameKind.UNBOUND, NATIVE_UNBOUND_ES_ZA, "unbound_es_za")
+    private val unboundZa = Game("Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba", GameKind.UNBOUND, NATIVE_UNBOUND_ZA, "unbound_za")
 
     /** Orange Islands: its four gym leaders and DRAKE (trainers 1-5), the next one on the save, HERE and WHERE IS. */
     @Test fun `orange islands`() {
@@ -420,9 +424,23 @@ class HackGuidesTest {
             assertTrue(guideTablesMatchRom(rom, unboundIt.t))
             assertEquals(listOf(15, 16), GuideRomSource.party(unboundIt.t, 719)!!.map { it.level })
         }
+        var noZa: List<TrainerMon>? = null
         load(unboundEs)?.let { rom ->
             assertTrue(guideTablesMatchRom(rom, unboundEs.t))
             assertEquals(listOf(15, 16), GuideRomSource.party(unboundEs.t, 719)!!.map { it.level })
+            noZa = GuideRomSource.party(unboundEs.t, 719)
+        }
+        // The ZA build: its learnsets moved, the trainers and wild headers where the others keep them; the same teams.
+        load(unboundEsZa)?.let { rom ->
+            assertTrue(guideTablesMatchRom(rom, unboundEsZa.t))
+            assertEquals(listOf(15, 16), GuideRomSource.party(unboundEsZa.t, 719)!!.map { it.level })
+            noZa?.let { assertEquals(it, GuideRomSource.party(unboundEsZa.t, 719)) }
+        }
+        // English's ZA Megas patch: the same moved learnsets, the same teams.
+        load(unboundZa)?.let { rom ->
+            assertTrue(guideTablesMatchRom(rom, unboundZa.t))
+            assertEquals(listOf(15, 16), GuideRomSource.party(unboundZa.t, 719)!!.map { it.level })
+            noZa?.let { assertEquals(it, GuideRomSource.party(unboundZa.t, 719)) }
         }
     }
 

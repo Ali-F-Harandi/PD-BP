@@ -1,0 +1,11 @@
+# Crestfall (v2.1.0): pokeemerald-expansion 1.17.2. Its intro, the title's PRESS START, then the main menu's CONTINUE:
+# on the field in MINSI CITY by frame ~1350.
+wait 500
+press START
+wait 150
+press A
+wait 150
+press A
+wait 150
+press A
+wait 400

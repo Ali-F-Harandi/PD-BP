@@ -15,10 +15,14 @@
 # GitLab: the release jobs read the key and the Firebase / Cloudflare logins from the Mac.
 #
 # What runs when (as on GitHub):
-#   - a push to ci/<anything> (push a branch there to test it before merging), and every v* tag: everything.
+#   - a push to ci/<anything> (push a branch there to test it before merging), every v* tag, and a pipeline started by
+#     hand: everything.
 #   - a push to main: the fast checks only (translations, game data and generators, the core's C API, the manual and
 #     the website): main is merged into just before a release, and the tag runs everything again (the owner's call).
-#   - a push to dev: the platform jobs whose files changed (Linux, Windows, 3DS, libretro, the co-op relay).
+#   - a push to dev: the quick suite, a few minutes on the Mac (the owner's call, 2026-12-16: the platform builds had
+#     grown to an hour and a half): the generators' checks, the app's quick unit tests (make test-quick) and the desktop
+#     app with its GB / GBA / DS cores (scripts/ci/dev_native.sh). The platforms are the full run's: push dev to a ci/
+#     branch, or start a pipeline from GitLab's Pipelines page, before a beta.
 #   - a v* tag: also the ROM-backed tests, the signed APK and every platform's files, then a manual PUBLISH job (the
 #     owner's click: R2, the website, the GitLab release). There is no nightly pipeline (the owner's call, 2026-11-26).
 # Merge requests get no pipeline of their own: their branches aren't protected, so no runner would take them.
@@ -35,7 +39,7 @@ workflow:
 stages: [check, build, release, publish]
 
 variables:
-  GIT_SUBMODULE_STRATEGY: none # each job fetches the submodules it needs (azahar, the largest, never)
+  GIT_SUBMODULE_STRATEGY: none # each job checks out the ones it needs, clean: scripts/ci/submodules.sh
   GIT_DEPTH: "50"
   NDK_VERSION: "28.2.13676358"
 
@@ -50,6 +54,9 @@ default:
 
 .fast: &fast # the full set's places, and main (a few minutes: main is tagged right after, and the tag runs everything)
   - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
+
+.dev: &dev
+  - if: $CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE != "web"
 
 .tag_only: &tag_only
   - if: $CI_COMMIT_TAG =~ /^v[0-9]/
@@ -71,7 +78,7 @@ default:
 
 .mac_submodules: &mac_submodules
   # Every submodule, Azahar too (n3ds is on since 1.7.0).
-  - git submodule update --init --recursive
+  - scripts/ci/submodules.sh --recursive
 
 .docker:
   tags: [pokedaisy-docker]
@@ -90,6 +97,37 @@ default:
   - apt-get update -qq && apt-get install -y -qq --no-install-recommends git ca-certificates curl unzip python3 cmake make g++ pkg-config file patch xz-utils zip >/dev/null
 
 # ---------------------------------------------------------------------------------------------------------------------
+# dev's quick suite, with `generated` below. The build folders stay between runs (git clean leaves them), so a run builds and
+# tests what changed; the full jobs start clean as ever.
+
+dev-native:
+  stage: check
+  extends: .mac
+  rules: *dev
+  timeout: 15m
+  variables: { GIT_CLEAN_FLAGS: "-ffdx -e build/ -e .gradle/ -e .kotlin/" }
+  script:
+    - scripts/ci/submodules.sh third_party/mgba third_party/armgba third_party/zlib third_party/melonds third_party/rcheevos
+    - rm -rf build/dev-native # the submodules come fresh anyway
+    - scripts/ci/dev_native.sh
+
+dev-tests:
+  stage: check
+  extends: .mac
+  rules: *dev
+  timeout: 30m
+  variables: { GIT_CLEAN_FLAGS: "-ffdx -e build/ -e .gradle/ -e .kotlin/" }
+  script:
+    # make test-quick's tests: no renders, no BestEffortTest. The licences page needs every submodule and no test reads it.
+    # POKEDAISY_NO_ROMS: the ROM-backed ones skip. They look in ~/Downloads, which macOS can hold a background service's
+    # read of for good (2026-12-16: both dev jobs hung until their time ran out).
+    - POKEDAISY_NO_ROMS=1 ./gradlew :app:testDebugUnitTest :shared:testDebugUnitTest -Pquick -x :app:licensesAsset --max-workers=4
+  artifacts:
+    when: on_failure
+    expire_in: 7 days
+    paths: [app/build/reports/tests/, shared/build/reports/tests/]
+
+# ---------------------------------------------------------------------------------------------------------------------
 # CI (.github/workflows/ci.yml)
 
 app:
@@ -101,9 +139,9 @@ app:
     - *mac_submodules
     - python3 scripts/check_translations.py
     - python3 scripts/gen_gamedata.py --check && python3 scripts/gen_nds_ports.py --check && python3 scripts/kits_catalog.py --check && python3 scripts/gen_area_maps.py --check
-    # ROM-backed tests skip here (POKEDAISY_ROM_DIR unset): they're the release's rom-tests job.
+    # ROM-backed tests skip here (POKEDAISY_NO_ROMS): they're the release's rom-tests job.
     # Two workers: the Mac runs Docker jobs and other builds beside it (a test JVM was killed at 4, exit 137).
-    - env -u POKEDAISY_ROM_DIR ./gradlew :app:testDebugUnitTest :shared:testDebugUnitTest :shared-ui:testDebugUnitTest --max-workers=2 --stacktrace
+    - POKEDAISY_NO_ROMS=1 ./gradlew :app:testDebugUnitTest :shared:testDebugUnitTest :shared-ui:testDebugUnitTest --max-workers=2 --stacktrace
     - ./gradlew :app:assembleDebug --stacktrace
   artifacts:
     when: on_failure
@@ -127,7 +165,7 @@ core-api:
   script:
     - *apt_base
     - apt-get install -y -qq --no-install-recommends zlib1g-dev >/dev/null # pk_nds.cmake links zlib off Android / iOS
-    - git submodule update --init third_party/mgba third_party/rcheevos
+    - scripts/ci/submodules.sh third_party/mgba third_party/rcheevos third_party/melonds # melonDS: the DS field test
     - cmake -S shared/src/commonTest/cpp -B /tmp/pk_api -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
     - cmake --build /tmp/pk_api -j4
     - ctest --test-dir /tmp/pk_api --output-on-failure
@@ -135,9 +173,11 @@ core-api:
 generated:
   stage: check
   extends: .mac
-  rules: *fast
+  rules: # *fast, and dev
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
   timeout: 15m
   script:
+    - scripts/ci/submodules.sh third_party/melonds # gen-check: our patches still apply to it
     - python3 scripts/check_translations.py
     - python3 scripts/gen_gamedata.py --check && python3 scripts/gen_nds_ports.py --check && python3 scripts/kits_catalog.py --check && python3 scripts/gen_area_maps.py --check
     - make gen-check
@@ -158,7 +198,7 @@ ios-shared:
   allow_failure: true # advisory, as on GitHub (the iPad plan)
   timeout: 60m
   script:
-    - git submodule update --init third_party/mgba third_party/rcheevos third_party/melonds
+    - scripts/ci/submodules.sh third_party/mgba third_party/rcheevos third_party/melonds
     - ./gradlew :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64 --stacktrace
     - ./gradlew :shared:iosSimulatorArm64Test :shared-ui:iosSimulatorArm64Test --stacktrace
 
@@ -169,9 +209,9 @@ ios-app:
   allow_failure: true
   timeout: 60m
   script:
-    - git submodule update --init third_party/mgba third_party/rcheevos third_party/melonds
+    - scripts/ci/submodules.sh third_party/mgba third_party/rcheevos third_party/melonds
     - ./gradlew :shared-ui:compileKotlinIosArm64 --stacktrace
-    - XCODEGEN="$(scripts/ci/xcodegen.sh)" && (cd iosApp && "$XCODEGEN")
+    - scripts/ios_project.sh
     - >-
       xcodebuild -project iosApp/PokeDaisy.xcodeproj -scheme PokeDaisy -configuration Debug
       -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
@@ -196,45 +236,25 @@ ios-launch: # the app ios-app built, opened on a fresh simulator: fails if it ex
     paths: [ios-launch/]
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Platforms (linux.yml, windows.yml, 3ds.yml, libretro.yml, linux-ds-experiment.yml, coop-relay.yml): on main, ci/* and
-# tags always, on dev when their files changed.
-
-.linux_changes: &linux_changes
-  - linux/**/*
-  - 3ds/**/*
-  - shared/src/commonMain/cpp/pk_savevf.*
-  - shared/src/commonMain/kotlin/com/pokedaisy/app/companion/i18n/Tr*.kt
-  - libretro/**/*
-  - third_party/mgba
-  - third_party/armgba
-  - third_party/zlib
-  - third_party/dsperate-lr
-  - shared/src/commonMain/cpp/nds/**/*
-  - windows/ds-core/**/*
-  - third_party/melonds
-  - third_party/patches/**/*
-  - gamedata/**/*
-  - .gitlab-ci.yml
-
-.linux_rules: &linux_rules
-  - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
-  - if: $CI_COMMIT_BRANCH == "dev"
-    changes: *linux_changes
+# Platforms (linux.yml, windows.yml, 3ds.yml, libretro.yml, linux-ds-experiment.yml, coop-relay.yml): on ci/*, tags and
+# pipelines started by hand. Not on dev, which has the quick suite.
 
 linux-x86_64:
   stage: build
   extends: .ubuntu22 # glibc 2.35: SteamOS
-  rules: *linux_rules
+  rules: *full
   needs: []
-  timeout: 40m
+  timeout: 150m # the 3DS core (Azahar) is most of it
   variables:
     # Rosetta's x86_64 never returns from linux/test_bug_report.py's deliberate crash: that one test is skipped here.
     PD_SKIP_ROSETTA_CRASH: "x86_64 under Rosetta on the Mac runner"
+    # The 3DS core wants CMake 3.25 and GCC 12; 22.04's libstdc++ is GCC 12's, so SteamOS still runs it.
+    PD_N3DS_CMAKE_ARGS: "-DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12"
   script:
     - *apt_base
-    - apt-get install -y -qq --no-install-recommends libsdl2-dev libpng-dev zlib1g-dev binutils >/dev/null
-    - git submodule update --init third_party/mgba third_party/armgba third_party/zlib
-    - git submodule update --init --recursive third_party/dsperate-lr
+    - apt-get install -y -qq --no-install-recommends libsdl2-dev libpng-dev zlib1g-dev binutils gcc-12 g++-12 ninja-build python3-pip >/dev/null
+    - pip3 install -q "cmake>=3.25,<4" && hash -r
+    - scripts/ci/submodules.sh third_party/mgba third_party/armgba third_party/zlib third_party/rcheevos --recursive third_party/dsperate-lr third_party/azahar # the 3DS core (libretro/n3ds)
     - scripts/ci/linux_x86_64.sh "$CI_PROJECT_DIR/linux-artifacts"
   artifacts:
     expire_in: 14 days
@@ -243,7 +263,7 @@ linux-x86_64:
 linux-aarch64:
   stage: build
   extends: .ubuntu22
-  rules: *linux_rules
+  rules: *full
   needs: []
   timeout: 60m
   variables:
@@ -251,12 +271,11 @@ linux-aarch64:
     PD_SKIP_QEMU_DS_BOOT: "QEMU under Rosetta on the Mac runner"
   cache:
     key: trimui-sdk-v1
-    paths: [.cache/trimui-sdk/]
+    paths: [.cache/trimui-sdk/toolchain.tar.xz, .cache/trimui-sdk/sdk.tgz] # checked against their SHA-256 and unpacked each time
   script:
     - *apt_base
     - apt-get install -y -qq --no-install-recommends qemu-user-static gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu libc6-dev-arm64-cross >/dev/null
-    - git submodule update --init third_party/mgba third_party/armgba third_party/zlib third_party/rcheevos
-    - git submodule update --init --recursive third_party/dsperate-lr third_party/melonds
+    - scripts/ci/submodules.sh third_party/mgba third_party/armgba third_party/zlib third_party/rcheevos --recursive third_party/dsperate-lr third_party/melonds
     - scripts/ci/linux_aarch64.sh "$CI_PROJECT_DIR/.cache/trimui-sdk" "$CI_PROJECT_DIR/linux-artifacts"
   artifacts:
     expire_in: 14 days
@@ -265,17 +284,14 @@ linux-aarch64:
 linux-ds-experiment:
   stage: build
   extends: .ubuntu24
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
-    - if: $CI_COMMIT_BRANCH == "dev"
-      changes: [linux/dsperate/**/*, third_party/dsperate, .gitlab-ci.yml]
+  rules: *full
   needs: []
   allow_failure: true
   timeout: 30m
   script:
     - *apt_base
     - apt-get install -y -qq --no-install-recommends libsdl2-dev >/dev/null
-    - git submodule update --init third_party/mgba third_party/dsperate third_party/armgba third_party/zlib
+    - scripts/ci/submodules.sh third_party/mgba third_party/dsperate third_party/armgba third_party/zlib third_party/rcheevos
     - cmake -S linux -B linux/build-ds -DCMAKE_BUILD_TYPE=Release -DBUILD_LTO=OFF -DPOCKET_DSPERATE=ON
     - cmake --build linux/build-ds -j4
     - ctest --test-dir linux/build-ds --output-on-failure
@@ -283,31 +299,25 @@ linux-ds-experiment:
 libretro:
   stage: build
   extends: .ubuntu22
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
-    - if: $CI_COMMIT_BRANCH == "dev"
-      changes: [libretro/**/*, linux/**/*, 3ds/**/*, third_party/mgba, third_party/armgba, third_party/zlib, gamedata/**/*, .gitlab-ci.yml]
+  rules: *full
   needs: []
   timeout: 40m
   script:
     - *apt_base
     - apt-get install -y -qq --no-install-recommends gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu libc6-dev-arm64-cross libsdl2-dev libpng-dev zlib1g-dev >/dev/null
-    - git submodule update --init --depth 1 third_party/mgba third_party/armgba third_party/zlib
+    - scripts/ci/submodules.sh --depth 1 third_party/mgba third_party/armgba third_party/zlib
     - scripts/ci/libretro.sh
 
 libretro-previews: # libretro.yml's previews job: Ubuntu 24.04 (its Python has tomllib, 22.04's 3.10 doesn't)
   stage: build
   extends: .ubuntu24
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
-    - if: $CI_COMMIT_BRANCH == "dev"
-      changes: [libretro/**/*, 3ds/**/*, gamedata/**/*, .gitlab-ci.yml]
+  rules: *full
   needs: []
   timeout: 30m
   script:
     - *apt_base
     - apt-get install -y -qq --no-install-recommends libsdl2-dev libpng-dev zlib1g-dev >/dev/null
-    - git submodule update --init --depth 1 third_party/mgba third_party/armgba third_party/gpsp
+    - scripts/ci/submodules.sh --depth 1 third_party/mgba third_party/armgba third_party/gpsp
     - python3 libretro/gen_flight.py --check
     - make -C 3ds preview
 
@@ -315,45 +325,53 @@ windows:
   stage: build
   extends: .docker
   image: { name: "fedora:41@sha256:f1a3fab47bcb3c3ddf3135d5ee7ba8b7b25f2e809a47440936212a3a50957f3d", docker: { platform: linux/amd64 } }
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
-    - if: $CI_COMMIT_BRANCH == "dev"
-      changes: [windows/**/*, linux/**/*, libretro/**/*, 3ds/core/**/*, 3ds/desktop/pd_png.*, app/src/main/cpp/**/*, shared/src/commonMain/cpp/**/*, third_party/mgba, third_party/armgba, third_party/melonds, third_party/zlib, third_party/dsperate-lr, third_party/patches/**/*, .gitlab-ci.yml]
+  rules: *full
   needs: []
-  timeout: 90m
+  timeout: 150m # the 3DS core (Azahar) is most of it
   script:
     - dnf install -y -q mingw64-gcc mingw64-gcc-c++ mingw64-SDL2 mingw64-zlib mingw64-zlib-static mingw64-winpthreads-static cmake make ninja-build python3 git zip && dnf clean all
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
-    - git submodule update --init third_party/mgba third_party/armgba third_party/zlib third_party/melonds third_party/dsperate-lr
+    - scripts/ci/submodules.sh third_party/mgba third_party/armgba third_party/zlib third_party/melonds third_party/dsperate-lr third_party/rcheevos --recursive third_party/azahar # the 3DS core (libretro/n3ds)
     - scripts/ci/windows.sh build/win windows-out
   artifacts:
     expire_in: 14 days
     paths: [windows-out/*.zip]
 
+# The Mac app (macos/package.sh, docs/plans/macos-port.md): one universal PokeDaisy.app, Apple silicon + Intel.
+macos:
+  stage: build
+  extends: .mac
+  rules: *full
+  needs: []
+  timeout: 150m # Azahar (the 3DS core) twice, one per CPU
+  script:
+    - scripts/ci/submodules.sh third_party/mgba third_party/armgba third_party/zlib third_party/melonds third_party/rcheevos --recursive third_party/azahar # the 3DS core (libretro/n3ds)
+    - scripts/ci/macos.sh macos-out
+  artifacts:
+    expire_in: 14 days
+    paths: [macos-out/*.zip]
+
 3ds-test:
   stage: check
   extends: .ubuntu24
-  rules: &threeds_rules
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
-    - if: $CI_COMMIT_BRANCH == "dev"
-      changes: [3ds/**/*, gamedata/**/*, shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/**/*, third_party/mgba, third_party/armgba, third_party/gpsp, .gitlab-ci.yml]
+  rules: *full
   timeout: 30m
   script:
     - *apt_base
     - apt-get install -y -qq --no-install-recommends libsdl2-dev libpng-dev zlib1g-dev >/dev/null
-    - git submodule update --init --depth 1 third_party/mgba third_party/armgba third_party/gpsp
+    - scripts/ci/submodules.sh --depth 1 third_party/mgba third_party/armgba third_party/gpsp
     - make -C 3ds test-old3ds
 
 3ds:
   stage: build
   extends: .docker
   image: { name: "devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5", docker: { platform: linux/amd64 } }
-  rules: *threeds_rules
+  rules: *full
   needs: []
   timeout: 60m
   script:
     - git config --global --add safe.directory '*'
-    - git submodule update --init --depth 1 third_party/mgba third_party/armgba third_party/gpsp
+    - scripts/ci/submodules.sh --depth 1 third_party/mgba third_party/armgba third_party/gpsp
     - scripts/ci/threeds.sh 3ds-out
   artifacts:
     expire_in: 14 days
@@ -362,7 +380,7 @@ windows:
 3ds-cia: # makerom needs glibc 2.38, past the devkitARM image's
   stage: build
   extends: .ubuntu24
-  rules: *threeds_rules
+  rules: *full
   needs: [3ds]
   timeout: 20m
   variables:
@@ -378,10 +396,6 @@ windows:
 
 # The Switch homebrew build (switch/, docs/plans/switch-port.md): pokedaisy.nro, staged into the release like the 3DS app.
 # Its tests are the Linux build of the same path (the static-host test in linux-static-core), never a Switch emulator.
-.switch_rules: &switch_rules
-  - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
-  - if: $CI_COMMIT_BRANCH == "dev"
-    changes: [switch/**/*, linux/**/*, libretro/**/*, windows/ds-core/**/*, 3ds/core/**/*, shared/src/commonMain/cpp/**/*, shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/**/*, third_party/mgba, third_party/zlib, third_party/melonds, third_party/patches/melonds-*, third_party/dsperate-lr, .gitlab-ci.yml]
 
 switch:
   stage: build
@@ -392,28 +406,45 @@ switch:
     - if: $CI_COMMIT_TAG =~ /^v[0-9]/ && $SHIP_SWITCH == "false"
       when: never
     - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
-    - if: $CI_COMMIT_BRANCH == "dev"
-      changes: [switch/**/*, linux/**/*, libretro/**/*, windows/ds-core/**/*, 3ds/core/**/*, shared/src/commonMain/cpp/**/*, shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/**/*, third_party/mgba, third_party/zlib, third_party/melonds, third_party/patches/melonds-*, third_party/dsperate-lr, .gitlab-ci.yml]
   needs: []
   timeout: 30m
   script:
     - git config --global --add safe.directory '*'
-    - git submodule update --init --depth 1 third_party/mgba third_party/zlib third_party/melonds third_party/armgba third_party/dsperate-lr
+    - scripts/ci/submodules.sh --depth 1 third_party/mgba third_party/zlib third_party/melonds third_party/armgba third_party/dsperate-lr
     - JOBS=4 scripts/ci/switch.sh
   artifacts:
     expire_in: 14 days
     paths: [build/switch/pokedaisy.nro]
 
+# The PS Vita homebrew (vita/, vita/README.md): pokedaisy.vpk (with licenses.txt inside), built with VitaSDK's own
+# toolchain, pinned in scripts/ci/vita.sh. Its x86_64 Linux build, so an amd64 image. stage_files.sh puts the .vpk in a release (a preview, since 1.7.2-beta.2).
+vita:
+  stage: build
+  extends: .ubuntu24
+  rules: *full
+  needs: []
+  allow_failure: true # a preview: a broken Vita build doesn't hold the others back (the release goes without it)
+  timeout: 30m
+  script:
+    - *apt_base
+    - apt-get install -y -qq --no-install-recommends curl bzip2 xz-utils unzip >/dev/null
+    - git config --global --add safe.directory '*'
+    - scripts/ci/submodules.sh --depth 1 third_party/mgba third_party/libvita2d
+    - JOBS=4 scripts/ci/vita.sh
+  artifacts:
+    expire_in: 14 days
+    paths: [build/vita/pokedaisy.vpk, build/vita/pokedaisy.elf] # the .elf: the symbols a crash dump is read with
+
 linux-static-core:
   stage: build
   extends: .ubuntu22
-  rules: *switch_rules
+  rules: *full
   needs: []
   timeout: 30m
   script:
     - *apt_base
     - apt-get install -y -qq --no-install-recommends libsdl2-dev zlib1g-dev >/dev/null
-    - git submodule update --init --depth 1 third_party/mgba third_party/zlib third_party/melonds third_party/armgba third_party/dsperate-lr third_party/rcheevos
+    - scripts/ci/submodules.sh --depth 1 third_party/mgba third_party/zlib third_party/melonds third_party/armgba third_party/dsperate-lr third_party/rcheevos
     - cmake -S linux -B build/linux-static -DCMAKE_BUILD_TYPE=Release -DPOCKET_STATIC_CORES=ON -DPOCKET_STATIC_DS=ON -DPOCKET_STATIC_DS_FALLBACK=ON
     - cmake --build build/linux-static -j4
     - ctest --test-dir build/linux-static -R "diagnostic|static-host" --output-on-failure
@@ -424,7 +455,7 @@ coop-relay-test:
   rules:
     - if: $CI_COMMIT_TAG =~ /^v[0-9]/ || $CI_COMMIT_BRANCH =~ /^ci\// || $CI_PIPELINE_SOURCE == "web"
     - if: $CI_COMMIT_BRANCH == "dev"
-      changes: [server/coop-relay/**/*, .gitlab-ci.yml]
+      changes: [server/coop-relay/**/*]
   timeout: 20m
   script:
     - ./gradlew --no-daemon -p server/coop-relay test
@@ -500,9 +531,10 @@ ios-release:
   allow_failure: true
   timeout: 90m
   script:
-    - git submodule update --init third_party/mgba third_party/rcheevos third_party/melonds
-    - XCODEGEN="$(scripts/ci/xcodegen.sh)" && (cd iosApp && "$XCODEGEN")
+    - scripts/ci/submodules.sh third_party/mgba third_party/rcheevos third_party/melonds
     - scripts/ci/ios_release.sh "${CI_COMMIT_TAG#v}" "$CI_PIPELINE_IID" ios-out
+  after_script:
+    - rm -f iosApp/GoogleService-Info.plist
   artifacts:
     expire_in: 30 days
     paths: [ios-out/]
@@ -529,8 +561,10 @@ stage-files:
     - linux-x86_64
     - linux-aarch64
     - windows
+    - macos
     - 3ds-cia
     - { job: switch, optional: true } # not in a SHIP_SWITCH=false tag's pipeline; stage_files.sh checks the rest
+    - { job: vita, optional: true } # a preview: staged when it built
     - source-archive
     - { job: ios-release, optional: true }
   interruptible: false

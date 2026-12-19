@@ -82,7 +82,9 @@ object AndroidGameInfo {
             val backups = GameSaves.backups(savesDir.toOkioPath(), save.nameWithoutExtension)
             GameInfoDetails.save(save.toOkioPath(), backups, ::dateLabel, ::sizeLabel)
         }
-        val states = crc?.let { SaveStates.of(context, it, prefs).files.directory }
+        // A 3DS game's states are kept under its title id (PokeDaisyActivity.load3ds), not its file's CRC32: INFO said 0 of 10
+        // with slots full (a Discord report, 1.7.1).
+        val states = (n3dsTitle?.let { "%016x".format(it) } ?: crc)?.let { SaveStates.of(context, it, prefs).files.directory }
 
         return GameInfo(
             name,

@@ -120,6 +120,10 @@ object FeatureFlags {
      */
     fun n3ds(): Boolean = BuildConfig.FEATURE_N3DS && android.os.Build.VERSION.SDK_INT >= 29
 
+    /** The second 3DS core (Azahar RF, the n3dsrf module, docs/plans/azahar-rf-core.md): built in with [n3ds] unless
+     * `-Ppokedaisy.n3dsRf=false`. Offered only on an Adreno GPU ([com.pokedaisy.app.companion.N3dsCore.rfRuns]). */
+    fun n3dsRf(): Boolean = n3ds() && BuildConfig.FEATURE_N3DS_RF
+
     /**
      * Wii games (Dolphin, the wii module; docs/plans/battle-revolution.md): built in only with `-Ppokedaisy.wii=true` /
      * local.properties, like [n3ds], so no marker file. Android 10+ only.

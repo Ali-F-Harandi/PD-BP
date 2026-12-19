@@ -1,0 +1,25 @@
+# RougeRogue (v1.0.2): pokeemerald-expansion 1.16.4, a battle-only roguelike (no overworld: waves of battles with a reward
+# screen between them). Its "PRET x RHH" splash and title (START, then A), then the main menu's CONTINUE, whose first A only
+# moves the menu's highlight, so A twice: the saved run picks up at its next wave, a trainer battle on the save in
+# ~/Documents/RetroArch/saves/mGBA/, and six A's through its intro reach "What will Phantump do?" by frame ~1900.
+wait 600
+press START
+wait 120
+press A
+wait 200
+press A
+wait 60
+press A
+wait 500
+press A
+wait 70
+press A
+wait 70
+press A
+wait 70
+press A
+wait 70
+press A
+wait 70
+press A
+wait 70

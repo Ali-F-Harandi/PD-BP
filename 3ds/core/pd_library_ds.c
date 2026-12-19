@@ -225,10 +225,10 @@ static void tab_bar(struct pd_library* c0, struct pd_canvas* c) {
         int w = i == TABS - 1 ? PAGE_X + room - x + (TABS - 1) * gap : tw + extra;
         if (room <= text) w = room / TABS;
         bool on = st->tab == i;
-        pd_layered_two_tone(c, x, y, w, TITLE_H, 3, pd_cur->chip, pd_cur->chipCount, on ? pd_cur->tabSelectedFill : pd_cur->tabIdleFill, 0);
-        pd_text_fit(c, x + (w - tw > 4 ? (w - tw) / 2 : 2), pd_text_y(y, TITLE_H), w - 4, pd_tr(NAMES[i]), on ? PD_VALUE : PD_LABEL,
-                    on ? PD_VALUE_SHADOW : PD_LABEL_SHADOW);
-        if (on) pd_fill(c, x + 4, y + TITLE_H - 5, w - 8, 2, PD_VALUE);
+        pd_chip_face(c, x, y, w, TITLE_H, on);
+        pd_text_fit(c, x + (w - tw > 4 ? (w - tw) / 2 : 2), pd_text_y(y, TITLE_H), w - 4, pd_tr(NAMES[i]), pd_chip_text(on),
+                    pd_chip_shadow(on));
+        if (on && !pd_style) pd_fill(c, x + 4, y + TITLE_H - 5, w - 8, 2, PD_VALUE);
         lib_hit(x, y, w, TITLE_H, HIT_TAB + i);
         x += w + gap;
     }
@@ -318,8 +318,8 @@ static void party_tab(struct pd_library* l, struct pd_canvas* c) {
 static void pips(struct pd_canvas* c, int x, int y, unsigned bits) {
     for (int i = 0; i < 8; i++) {
         bool has = bits >> i & 1;
-        pd_round_rect(c, x + i * 15, y, 12, 12, 6, pd_dark ? 0x101218 : 0x585860);
-        pd_round_rect(c, x + i * 15 + 1, y + 1, 10, 10, 5, has ? 0xF8C830 : (pd_dark ? 0x3A3E48 : 0xC8C8D0));
+        pd_soft_rect(c, x + i * 15, y, 12, 12, 6, pd_dark ? 0x101218 : 0x585860);
+        pd_soft_rect(c, x + i * 15 + 1, y + 1, 10, 10, 5, has ? 0xF8C830 : (pd_dark ? 0x3A3E48 : 0xC8C8D0));
         if (has) pd_fill(c, x + i * 15 + 3, y + 3, 3, 2, 0xFFF0A0);
     }
 }
@@ -474,14 +474,14 @@ static void bag_tab(struct pd_library* l, struct pd_canvas* c) {
 // A Poke Ball for a caught entry, a ring for a seen one.
 static void dex_mark(struct pd_canvas* c, int x, int y, bool caught) {
     uint32_t ink = pd_dark ? 0x101218 : 0x404048;
-    pd_round_rect(c, x, y, 10, 10, 5, ink);
+    pd_soft_rect(c, x, y, 10, 10, 5, ink);
     if (caught) {
-        pd_round_rect(c, x + 1, y + 1, 8, 8, 4, 0xF8F8F8);
+        pd_soft_rect(c, x + 1, y + 1, 8, 8, 4, 0xF8F8F8);
         pd_fill(c, x + 2, y + 1, 6, 4, 0xE03838);
         pd_fill(c, x + 1, y + 2, 8, 3, 0xE03838);
         pd_fill(c, x + 1, y + 5, 8, 1, ink);
     } else {
-        pd_round_rect(c, x + 2, y + 2, 6, 6, 3, pd_dark ? 0x3A3E48 : 0xE0E0E8);
+        pd_soft_rect(c, x + 2, y + 2, 6, 6, 3, pd_dark ? 0x3A3E48 : 0xE0E0E8);
     }
 }
 
@@ -577,7 +577,6 @@ void lib_ds_draw(struct pd_library* l, struct pd_canvas* c) {
 
 // --- the top screen ---
 
-#define TOP_W 400
 
 static void mon_top(struct pd_canvas* c, const struct pd_ds_mon* m) {
     int x = TOP_M, w = TOP_W - 2 * TOP_M, h = TOP_BODY_END - TOP_BODY_Y;
@@ -690,7 +689,7 @@ static void play_top(struct pd_library* l, struct pd_canvas* c) {
         const struct pd_ds_mon* m = party_mon(i);
         int cx = lx + i * cell, cy = y;
         if (!m) {
-            pd_round_rect(c, cx + (cell - 16) / 2, cy + 12, 16, 16, 8, pd_dark ? 0x2A2E36 : 0xE0E0E8);
+            pd_soft_rect(c, cx + (cell - 16) / 2, cy + 12, 16, 16, 8, pd_dark ? 0x2A2E36 : 0xE0E0E8);
             continue;
         }
         draw_mon(c, i, m, cx + (cell - 32) / 2, cy, 1);

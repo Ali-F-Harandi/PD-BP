@@ -49,16 +49,16 @@ static void home_slot(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
     const char* label = mon_name(g, m, name, sizeof name);
     int tw = pd_text_width(label);
     if (tw > w - 4) tw = w - 4;
-    pd_text_fit(c, x + (w - tw) / 2, y + 13, tw, label, PD_LABEL, PD_LABEL_SHADOW);
+    pd_text_fit(c, x + (w - tw) / 2, y + 12, tw, label, PD_LABEL, PD_LABEL_SHADOW);
     if (!egg) {
         char hp[24];
         snprintf(hp, sizeof hp, "%d/%d", m->hp, m->maxHp);
         const int barW = w - 26; // ui_hp_bar adds the 16 px HP tag and its frame
-        if (barW > 4) ui_hp_bar(c, x + 5, y + 26, barW, m->hp, m->maxHp);
+        if (barW > 4) ui_hp_bar(c, x + 5, y + 27, barW, m->hp, m->maxHp);
         if (h >= 48) {
             int hw = pd_text_width(hp);
             if (hw > w - 4) hw = w - 4;
-            pd_text_fit(c, x + (w - hw) / 2, y + 34, hw, hp, PD_LABEL, PD_LABEL_SHADOW);
+            pd_text_fit(c, x + (w - hw) / 2, y + 35, hw, hp, PD_LABEL, PD_LABEL_SHADOW);
         }
     }
     pd_unclip(c);
@@ -100,7 +100,7 @@ static void home_device(struct pd_canvas* c, const struct pd_host_info* host, in
     time_t now = time(NULL);
     struct tm* tm = localtime(&now);
     snprintf(buf, sizeof buf, "%02d:%02d", tm ? tm->tm_hour : 0, tm ? tm->tm_min : 0);
-    const int ty = y + (h - 10) / 2;
+    const int ty = y + (h - 14) / 2; // the line box, its first rows empty
     const bool battery = host && host->batteryPct >= 0;
     // The clock is centred when there is no battery beside it (the desktop cores have none, so its 0% never shows).
     const int tx = battery ? x + HF : x + (w - pd_text_width(buf)) / 2;

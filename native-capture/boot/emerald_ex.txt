@@ -1,0 +1,13 @@
+# Pokemon Emerald Ex v1.0.5: its RHH splash, then CONTINUE into the save (the player's house in Littleroot,
+# six Pokemon given by the game's own givemon: host_roms.conf's emerald_ex).
+wait 300
+press START
+wait 60
+press START
+wait 90
+press START
+wait 90
+press A
+wait 120
+press A
+wait 400

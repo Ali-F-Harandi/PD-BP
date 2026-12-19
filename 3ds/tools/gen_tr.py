@@ -3,9 +3,10 @@
 
 The app's companion/i18n/Tr*.kt are the source of truth; 3ds/tools/tr_3ds.txt adds the lines only the 3DS / Linux
 menus have, in the same `"ENGLISH" to Tr(ja = ..., ..., ko = ...)` form (so a line can move into the app's tables as
-is). Only keys the 3DS / Linux code has as a C string literal are written. Japanese and Korean are left out until
-their glyphs are in the 3DS's fonts (pd_font_gen.c): every other translation must draw with those fonts, else this
-fails and names the letters.
+is). Only keys the 3DS / Linux code has as a C string literal are written. Japanese, Korean and Chinese are optional (an
+entry without one shows the English): their letters are gen_font_cjk.py's tables (pd_font_cjk_gen.c: run it first).
+Every other translation must draw with Pixel Operator (pd_font_gen.c), and every one with the fonts, else this fails and
+names the letters.
 
     python3 3ds/tools/gen_tr.py            write pd_tr_gen.c
     python3 3ds/tools/gen_tr.py --check    fail if pd_tr_gen.c is stale
@@ -22,11 +23,14 @@ OUT = os.path.join(ROOT, "3ds/core/pd_tr_gen.c")
 FONT = os.path.join(ROOT, "3ds/tools/gen_font.py")
 # Where the menus' code is (a key counts when one of these files has it as a literal): the C, and the desktop DS
 # companion's C++ (its SETTINGS rows go through pd_tr too).
-CODE_DIRS = ["3ds/core", "3ds/ctr", "3ds/desktop", "linux", "libretro", "linux/dsperate", "linux/libretro-ds"]
+CODE_DIRS = ["3ds/core", "3ds/ctr", "3ds/desktop", "linux", "libretro", "linux/dsperate", "linux/libretro-ds", "linux/n3ds",
+             "libretro/n3ds"]
 # The menus proper, for --missing (the rest of the code has literals that aren't drawn).
 MENU_FILES = re.compile(r"3ds/core/pd_(ui|library|settings|menu|tr)[\w]*\.c$|3ds/ctr/main\.c$|3ds/desktop/pd_preview\.c$")
 
 LANGS = ["fr", "de", "it", "es", "br", "pt"]  # pd_tr.h's enum pd_lang after EN
+CJK_LANGS = ["ja", "ko", "zh"]  # then these, each optional (gen_font_cjk.py draws their letters)
+CJK_FONT = os.path.join(ROOT, "3ds/core/pd_font_cjk_gen.c")
 STR = r'"((?:[^"\\]|\\.)*)"'
 # `"KEY" to Tr(ja = "...", fr = "...", ...)`: the app's lines name all eight; tr_3ds.txt may leave ja / ko out.
 ENTRY = re.compile(STR + r'\s+to\s+Tr\(((?:\s*\w+\s*=\s*' + STR + r'\s*,?)+)\s*\)')
@@ -52,6 +56,7 @@ def entries(path):
         if missing:
             sys.exit(f"{os.path.relpath(path, ROOT)}: {key!r} has no {', '.join(missing)}")
         out[key] = {lang: args[lang] for lang in LANGS}
+        out[key].update({lang: args[lang] for lang in CJK_LANGS if lang in args})
     return out
 
 
@@ -77,7 +82,8 @@ def c_literals():
         if not os.path.isdir(base):
             continue
         for name in sorted(os.listdir(base)):
-            if not name.endswith((".c", ".cpp")) or name.endswith("_gen.c") or name.endswith("_gen.h"):
+            # pd_blocked_gen.c's lines are menu text (the reasons a removed game's page shows); no other table's are.
+            if not name.endswith((".c", ".cpp")) or (name.endswith("_gen.c") and name != "pd_blocked_gen.c") or name.endswith("_gen.h"):
                 continue
             rel = f"{d}/{name}"
             with open(os.path.join(base, name), encoding="utf-8", errors="replace") as f:
@@ -107,6 +113,24 @@ def font_chars():
     return set(chr(c) for c in range(32, 127)) | set(extra) | set(drawn)
 
 
+def cjk_chars():
+    """Each optional language's letters in pd_font_cjk_gen.c (by its tables' names)."""
+    out = {lang: set() for lang in CJK_LANGS}
+    if not os.path.exists(CJK_FONT):
+        return out
+    lang = None
+    with open(CJK_FONT, encoding="utf-8") as f:
+        for line in f:
+            m = re.match(r"static const struct pd_glyph (\w+)\[", line)
+            if m:
+                lang = m.group(1)
+                continue
+            m = re.match(r"\s*\{ 0x([0-9A-F]{4}),", line)
+            if m and lang in out and int(m.group(1), 16):
+                out[lang].add(chr(int(m.group(1), 16)))
+    return out
+
+
 def c_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
@@ -116,20 +140,24 @@ def build():
     lits = c_literals()
     used = sorted({s for ls in lits.values() for s, _ in ls if s in table})
     chars = font_chars()
+    cjk = cjk_chars()
     errors = []
     for key in used:
         want = sorted(PH.findall(key))
-        for lang in LANGS:
-            s = table[key][lang]
+        for lang in LANGS + CJK_LANGS:
+            s = table[key].get(lang)
+            if s is None and lang in CJK_LANGS:
+                continue
             if not s.strip():
                 errors.append(f"{key!r}: empty {lang}")
             if sorted(PH.findall(s)) != want:
                 errors.append(f"{key!r}: {lang} placeholders {PH.findall(s)} != {want}")
             if FMT.findall(s) != FMT.findall(key):
                 errors.append(f"{key!r}: {lang} {s!r} changes the format's conversions {FMT.findall(key)}")
-            bad = sorted(set(ch for ch in s if ch not in chars))
+            bad = sorted(set(ch for ch in s if ch not in chars and ch not in cjk.get(lang, ()) and ch != "\n"))
             if bad:
-                errors.append(f"{key!r}: {lang} {s!r} has letters the 3DS fonts lack: {''.join(bad)!r} (gen_font.py's EXTRA)")
+                where = "run gen_font_cjk.py" if lang in CJK_LANGS else "gen_font.py's EXTRA"
+                errors.append(f"{key!r}: {lang} {s!r} has letters the 3DS fonts lack: {''.join(bad)!r} ({where})")
     if errors:
         sys.exit("\n".join(errors))
     keys = sorted(used, key=lambda k: k.encode("utf-8"))  # strcmp order
@@ -142,7 +170,7 @@ def build():
     ]
     for key in keys:
         en = key.split("|", 1)[0]
-        texts = [en] + [table[key][lang] for lang in LANGS]
+        texts = [en] + [table[key][lang] for lang in LANGS] + [table[key].get(lang) or en for lang in CJK_LANGS]
         # A translation equal to the English (AUTO, OK) is NULL: the English is drawn.
         parts = [c_str(texts[0])] + ["NULL" if t == en else c_str(t) for t in texts[1:]]
         out.append(f"    {{ {c_str(key)}, {{ {', '.join(parts)} }} }},")

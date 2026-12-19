@@ -15,6 +15,9 @@ object KeyItems {
      * Dreamstone Mysteries' RANGER BIKE, ACRO BIKE and BICYCLE (expansion's MACH / ACRO BIKE and BICYCLE slots). */
     val BIKES: List<Int> get() = when {
         activeGame.isDsGame -> GEN4_BIKES
+        // The Game Boy games' BICYCLE, used through their bag USE (Gen1ItemUse.kt / Gen2ItemUse.kt), not a register.
+        activeGame.isGen1 -> listOf(Gen1ItemCalls.BICYCLE)
+        activeGame.isGen2 -> listOf(Gen2ItemCalls.BICYCLE)
         selectWheel -> listOf(709, 710)
         activeGame == GameKind.DREAMSTONE -> listOf(707, 708, 706)
         else -> listOf(360, 259, 272)
@@ -23,6 +26,8 @@ object KeyItems {
     /** SUPER, GOOD, OLD ROD: the best first (Dreamstone Mysteries: TROLLING, CASTING, OLD ROD). */
     val RODS: List<Int> get() = when {
         activeGame.isDsGame -> GEN4_RODS
+        activeGame.isGen1 -> Gen1ItemCalls.RODS
+        activeGame.isGen2 -> Gen2ItemCalls.RODS.reversed()
         selectWheel -> listOf(713, 712, 711)
         activeGame == GameKind.DREAMSTONE -> listOf(711, 710, 709)
         else -> listOf(264, 263, 262)
@@ -57,6 +62,12 @@ object KeyItems {
  * null when none (Game Boy, an unrecognised ROM). */
 @Volatile
 var activeNativeConfig: NativeConfig? = null
+
+/** How the running game's sample reads the player's map and tile, for LivePosition to read between samples: a GBA game's
+ * config (English Unbound's too, which the Poller reads through without handing it out), a Game Boy game's WRAM. Null
+ * where it isn't known (the DS games). */
+@Volatile
+var activePositionReader: ((MemoryReader) -> PlayerPosition?)? = null
 
 /** [activeNativeConfig] as detect() picked it, before the Poller marked a hack's shiny check by its hash (a copy): what
  * goes by a config's identity (QUICK HATCH's games) asks this one. */

@@ -2,15 +2,72 @@
   "format": 1,
   "kits": [
     {
-      "id": "official.hyper-emerald",
+      "id": "official.boundless-black2",
       "version": 2,
-      "file": "official.hyper-emerald-2.pdkit",
+      "file": "official.boundless-black2-2.pdkit",
+      "name": "Boundless Black 2 builds",
+      "author": "PokeDaisy",
+      "title": "Boundless Black 2",
+      "platform": "nds",
+      "code": "IMWE",
+      "builds": [
+        {
+          "name": "definitive",
+          "version": "Definitive Edition v1.0.9",
+          "sha1": [
+            "ce5afaf57b246da29e7279cde92ec11bd1e94017",
+            "986b5dc338a483ee19a4d2d3a91eeb82bd1c9c10"
+          ],
+          "crc32": [
+            "ac6506fc",
+            "477667dd"
+          ]
+        },
+        {
+          "name": "overworld",
+          "version": "Overworld Encounters v1.0.9",
+          "sha1": [
+            "bae2a16b27cb1c2ca1451403aed379163ecb6e35"
+          ],
+          "crc32": [
+            "de403fea"
+          ]
+        },
+        {
+          "name": "v1010",
+          "version": "v1.0.10",
+          "sha1": [
+            "816de7f31deb7a487a78c0584fdab5cf836a00af"
+          ],
+          "crc32": [
+            "244b8704"
+          ]
+        }
+      ],
+      "parts": [],
+      "minApp": "1.7.1",
+      "retiredIn": "1.7.2"
+    },
+    {
+      "id": "official.hyper-emerald",
+      "version": 3,
+      "file": "official.hyper-emerald-3.pdkit",
       "name": "Hyper Emerald",
       "author": "PokeDaisy",
       "title": "Hyper Emerald",
       "platform": "gba",
       "code": "BPEE",
       "builds": [
+        {
+          "name": "original",
+          "version": "5.7 Lost Artifacts",
+          "sha1": [
+            "f82238b71fe9ee27fd40dda727057b59d3b6578e"
+          ],
+          "crc32": [
+            "81121270"
+          ]
+        },
         {
           "name": "bugfix-2",
           "version": "5.7 Lost Artifacts bugfix 2",
@@ -47,6 +104,60 @@
         "guide"
       ],
       "minApp": "1.7.0"
+    },
+    {
+      "id": "official.journey",
+      "version": 1,
+      "file": "official.journey-1.pdkit",
+      "name": "Journey",
+      "author": "PokeDaisy",
+      "title": "Journey",
+      "platform": "gba",
+      "code": "BPRE",
+      "builds": [
+        {
+          "name": "v1-0-3",
+          "version": "1.0.3",
+          "sha1": [
+            "ad473f849b952efe224a8b968e523b49a8afad65"
+          ],
+          "crc32": [
+            "7c93b454"
+          ]
+        }
+      ],
+      "parts": [],
+      "minApp": "1.7.0",
+      "retiredIn": "1.7.2"
+    },
+    {
+      "id": "official.super-mariomon",
+      "version": 1,
+      "file": "official.super-mariomon-1.pdkit",
+      "name": "Super Mariomon",
+      "author": "PokeDaisy",
+      "title": "Super Mariomon",
+      "platform": "gba",
+      "code": "BPEE",
+      "builds": [
+        {
+          "name": "v1-4-2",
+          "version": "1.4.2",
+          "sha1": [
+            "c2ee8cc6b0a80bde0f4fb0d4a2e1fb984bccec77"
+          ],
+          "crc32": [
+            "4dc11401"
+          ]
+        }
+      ],
+      "parts": [
+        "dex",
+        "guide",
+        "expand"
+      ],
+      "minApp": "1.7.1",
+      "retiredIn": "1.7.2"
     }
   ]
 }

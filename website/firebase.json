@@ -157,6 +157,13 @@
         }
       },
       {
+        "source": "/api/game-requests/v1/**",
+        "function": {
+          "functionId": "gameRequests",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/api/bug-reports/v1",
         "function": {
           "functionId": "bugReports",

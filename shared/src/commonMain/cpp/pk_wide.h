@@ -74,7 +74,8 @@ enum {
     PK_WIDE_LAYOUT_VERSIONED,  // not an address: 1 = MapLayout's byte 0x18 is a version, and a 0 (an Emerald layout) keeps
                                // the engine's primary split instead of PRIMARY_OVERRIDE (Heart and Soul); 2 = the same, and a
                                // FireRed layout (non-zero) also has FireRed's tilesets - u32 attributes, 640 tiles, 7 palettes
-                               // - and its border's size at +0x19 / +0x1A (Generation 3 Evolved)
+                               // - and its border's size at +0x19 / +0x1A (Generation 3 Evolved); 3 = as 2, but only a 1 is
+                               // FireRed's kind: Journey's 2 keeps the engine's tilesets and 2x2 border, at PRIMARY_OVERRIDE
     PK_WIDE_OBJ_GFX_COUNT,     // not an address: the graphics table's length - an id past it (a follower, another table's
                                // data) isn't drawn; 0 = the table ends 16 past OBJ_GFX_VAR_FROM
     PK_WIDE_TEMPLATE_KIND_AT,  // not an address: a hack's own template layout - its kind byte, 1 (Rogue: graphicsId a u16 at
@@ -200,6 +201,8 @@ void pk_wide_lines(int on);
 /** EXPAND MENUS: [on] 0 (the default 1 = bars) keeps menu screens wide, their back layer carried on past the frame;
  * 1 puts plain black beside them. GBA games (a Game Boy game's menus have their own bars). */
 void pk_wide_menu_bars(int on);
+/** EXPAND MENUS on: a menu screen is widened (the GBA's back layer carried out, a Game Boy menu's own layout); 0: bars. */
+int pk_wide_menus_wide(void);
 /** FREE FLIGHT (pk_flight.c): [on] while a flight is up, [tiles] the OAM tile numbers of the bird; EXPAND then glides the
  * window over the game's tile steps and moves the bird with it (pk_wide.c's flyBegin): the view at the velocity the
  * flight means ([vx], [vy]: px a frame, east / south +), pulled toward the real camera. */

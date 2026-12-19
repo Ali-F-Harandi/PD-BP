@@ -67,13 +67,13 @@ object AndroidRomRandomize {
             progress(++done / total.toFloat())
         }
         for (f in gbCarts) {
-            val bytes = runCatching { RomArchive.open(f).use { it.readBytes() } }.getOrNull()
+            val bytes = runCatching { RomArchive.readAll(f) }.getOrNull()
             val game = bytes?.let { b -> GbRandomizer.GAMES.firstOrNull { GbRandomizer.sha1(b) == it.retailSha1 } }
             if (game != null) found += RomRandomizeFlow.Base(f.absolutePath, label(f), game.title, gb = true)
             progress(++done / total.toFloat())
         }
         for (f in files) {
-            val bytes = runCatching { RomArchive.open(f).use { it.readBytes() } }.getOrNull()
+            val bytes = runCatching { RomArchive.readAll(f) }.getOrNull()
             // Only the player's own carts: copies already randomized (by this tool or another) are left out.
             val game = bytes?.let { b -> runCatching { RomRandomizer.gameOf(b)?.takeIf { RomRandomizer.sha1(b) == it.retailSha1 } }.getOrNull() }
             if (game != null) found += RomRandomizeFlow.Base(f.absolutePath, label(f), game.title)
@@ -91,7 +91,7 @@ object AndroidRomRandomize {
         val file = when {
             b.ds -> makeDs(prefs, importedDir, source, b, opts, seed, progress)
             b.gb -> {
-                val bytes = RomArchive.open(source).use { it.readBytes() }
+                val bytes = RomArchive.readAll(source)
                 val out = GbRandomizer.randomize(bytes, opts, seed) ?: throw RomRandomizeFlow.NotTheCart()
                 val platform = RomPatcher.platformOf(out)
                 val ext = RomPatcher.extensionFor(source, platform)
@@ -99,7 +99,7 @@ object AndroidRomRandomize {
                 write(out, dir, RomUris.sanitizeFileName(RomRandomizeFlow.outputName(b.game, seed, ext)))
             }
             else -> {
-                val bytes = RomArchive.open(source).use { it.readBytes() }
+                val bytes = RomArchive.readAll(source)
                 val out = RomRandomizer.randomize(bytes, opts, seed) ?: throw RomRandomizeFlow.NotTheCart()
                 val dir = RomPatcher.outputDir(RomPatcher.Platform.GBA, source, prefs.romsFolders, importedDir)
                 write(out, dir, RomUris.sanitizeFileName(RomRandomizeFlow.outputName(b.game, seed, "gba")))

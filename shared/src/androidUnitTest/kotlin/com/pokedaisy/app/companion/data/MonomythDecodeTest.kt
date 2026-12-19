@@ -194,13 +194,24 @@ class MonomythDecodeTest {
     }
 
     @Test
-    fun `PC anywhere - its table matches the ROM, no FLY or bag USE`() {
+    fun `PC anywhere and FLY - its table matches the ROM, no bag USE`() {
         val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Monomyth (v1.0).gba") ?: return
         assertEquals(FIELD_ITEMS_MONOMYTH, cfg.fieldItems)
         val support = fieldItemSupport(FIELD_ITEMS_MONOMYTH) { a, n -> rom.readCoreMemory(a, n) }!!
         assertTrue(support.canPc)
-        assertFalse(support.canFly)
+        assertTrue(support.canFly)
         assertFalse(support.canUse(93))   // its Repel: not from the bag
+        val fly = FIELD_ITEMS_MONOMYTH.fly!!
+        // Its party menu's field-move table: Fly (move 19) needs badge flag 0x88C and bit 4 of field 89, and runs
+        // SetUpFieldMove_Fly; ReturnToFieldFromFlyMapSelect sets FieldCallback_UseFly.
+        val rec = rom.readCoreMemory(0x08AB1B2CL + 12, 12)
+        assertEquals(19, u16le(rec, 0))
+        assertEquals(fly.badgeFlag, u16le(rec, 2))
+        assertEquals(fly.moveBit, rec[4].toInt())
+        assertEquals(fly.setUpFieldMoveFly or 1, u32le(rec, 8))
+        // Every town the Fly map lists has a heal location (97 sections, the visited ones answering 2).
+        assertEquals(listOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0x36, 0x5E, 0x5F, 0x60),
+            flyLandingRows(rom.readCoreMemory(fly.destinations, fly.count * 3), fly.count))
     }
 
     @Test
@@ -263,12 +274,12 @@ class MonomythDecodeTest {
     }
 
     @Test
-    fun `v1_1 - PC anywhere matches the ROM, v1_0's table doesn't`() {
+    fun `v1_1 - PC anywhere and FLY match the ROM, v1_0's table doesn't`() {
         val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Monomyth (v1.1).gba") ?: return
         assertEquals(FIELD_ITEMS_MONOMYTH_V1_1, v11.fieldItems)
         val support = fieldItemSupport(FIELD_ITEMS_MONOMYTH_V1_1) { a, n -> rom.readCoreMemory(a, n) }!!
         assertTrue(support.canPc)
-        assertFalse(support.canFly)
+        assertTrue(support.canFly)
         assertNull(fieldItemSupport(FIELD_ITEMS_MONOMYTH) { a, n -> rom.readCoreMemory(a, n) })
     }
 
@@ -342,12 +353,12 @@ class MonomythDecodeTest {
     }
 
     @Test
-    fun `v1_2 - PC anywhere matches the ROM, v1_1's table doesn't`() {
+    fun `v1_2 - PC anywhere and FLY match the ROM, v1_1's table doesn't`() {
         val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Monomyth (v1.2).gba") ?: return
         assertEquals(FIELD_ITEMS_MONOMYTH_V1_2, v12.fieldItems)
         val support = fieldItemSupport(FIELD_ITEMS_MONOMYTH_V1_2) { a, n -> rom.readCoreMemory(a, n) }!!
         assertTrue(support.canPc)
-        assertFalse(support.canFly)
+        assertTrue(support.canFly)
         assertNull(fieldItemSupport(FIELD_ITEMS_MONOMYTH_V1_1) { a, n -> rom.readCoreMemory(a, n) })
     }
 }

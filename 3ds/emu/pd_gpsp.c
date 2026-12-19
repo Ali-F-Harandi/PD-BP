@@ -21,6 +21,9 @@
 
 // gpSP's own (gba_memory.c, the patch's arena hook; libretro.c).
 extern u8* (*gpsp_host_rom_arena)(size_t size);
+extern u32 gpsp_rom_lazy;
+extern void (*gpsp_rom_page)(u32 page, int mapped);
+extern void (*gpsp_rom_touch)(const void* at, size_t len);
 extern u8* gamepak_buffers[32];
 extern const unsigned gamepak_buffer_blocksize;
 u32 gpsp_backup_size(void);
@@ -241,6 +244,19 @@ static int16_t input_state(unsigned port, unsigned device, unsigned index, unsig
 
 static uint32_t crc_table[256];
 
+// The host's buffer read on demand (romLazy): bytes about to be read or written outside gpSP's map.
+static void rom_touch(const void* at, size_t len, int write) {
+    if (gpsp_rom_lazy) G.host.romTouch(at, len, write);
+}
+
+static void rom_touch_read(const void* at, size_t len) {
+    rom_touch(at, len, 0);
+}
+
+static void rom_page(u32 page, int mapped) {
+    G.host.romPage(page, mapped);
+}
+
 static uint32_t crc32_of(const uint8_t* p, size_t n) {
     if (!crc_table[1])
         for (uint32_t i = 0; i < 256; i++) {
@@ -249,7 +265,14 @@ static uint32_t crc32_of(const uint8_t* p, size_t n) {
             crc_table[i] = c;
         }
     uint32_t c = 0xFFFFFFFFu;
-    while (n--) c = crc_table[(c ^ *p++) & 0xFF] ^ (c >> 8);
+    while (n) {
+        // A piece at a time: the ROM may be read on demand.
+        size_t take = 0x8000 - ((uintptr_t) p & 0x7FFF);
+        if (take > n) take = n;
+        rom_touch(p, take, 0);
+        n -= take;
+        while (take--) c = crc_table[(c ^ *p++) & 0xFF] ^ (c >> 8);
+    }
     return ~c;
 }
 
@@ -423,9 +446,24 @@ bool pd_gpsp_open(const char* romPath, const char* savePath, const struct pd_gps
     snprintf(G.savePath, sizeof(G.savePath), "%s", savePath);
     // Acquire the contiguous cartridge BEFORE retro_init(). Otherwise gpSP
     // silently falls back to separate 1 MiB allocations and ROM scans crash.
-    G.romArena = host->romBuffer ? host->romBuffer(GPSP_ROM_ARENA_SIZE) : own_arena(GPSP_ROM_ARENA_SIZE);
+    G.romArena = NULL;
+    gpsp_rom_lazy = 0;
+    bool unread = false; // the file is there, but the on-demand reader couldn't open it
+    if (host->romLazy && host->romPages && host->romPage && host->romTouch) {
+        FILE* f = fopen(romPath, "rb");
+        long size = -1;
+        if (f && !fseek(f, 0, SEEK_END)) size = ftell(f);
+        if (f) fclose(f);
+        if (size > 0) G.romArena = host->romLazy(romPath, (size_t) size);
+        unread = size > 0 && size <= GPSP_ROM_ARENA_SIZE && !G.romArena;
+        gpsp_rom_lazy = G.romArena ? host->romPages() : 0;
+        gpsp_rom_page = rom_page;
+        gpsp_rom_touch = rom_touch_read;
+        if (gpsp_rom_lazy) emu_log("gpSP: the game read on demand (%ld KiB)", size >> 10);
+    }
+    if (!G.romArena) G.romArena = host->romBuffer ? host->romBuffer(GPSP_ROM_ARENA_SIZE) : own_arena(GPSP_ROM_ARENA_SIZE);
     if (!G.romArena) {
-        snprintf(error, errorLen, "gpSP needs a contiguous 32 MiB ROM buffer");
+        snprintf(error, errorLen, unread ? "the game's file couldn't be opened from the SD card" : "gpSP needs a contiguous 32 MiB ROM buffer");
         emu_log("gpSP: no contiguous 32 MiB ROM buffer; core not started");
         return false;
     }
@@ -471,7 +509,7 @@ bool pd_gpsp_open(const char* romPath, const char* savePath, const struct pd_gps
             emu_log("gpSP render worker FAILED: %s (stage %d); see thread-create Results", stages[stage], err);
         }
     }
-    G.crc = host->knownCrc ? host->knownCrc : crc32_of(gamepak_buffers[0], gamepak_size);
+    G.crc = host->knownCrc; // 0: worked out when it's first asked for (pd_gpsp_crc), or told (pd_gpsp_set_crc)
     read_save();
     hblank_find();
     emu_log("gpSP: %s, %s, %u KiB game", pd_gpsp_recompiling() ? "recompiler" : "interpreter",
@@ -604,7 +642,12 @@ void pd_gpsp_skip_video(bool skip) {
 }
 
 uint32_t pd_gpsp_crc(void) {
+    if (!G.crc && G.loaded) G.crc = crc32_of(gamepak_buffers[0], gamepak_size);
     return G.crc;
+}
+
+void pd_gpsp_set_crc(uint32_t crc) {
+    if (!G.crc) G.crc = crc;
 }
 
 uint32_t pd_gpsp_read8(uint32_t address) {
@@ -665,7 +708,9 @@ bool pd_gpsp_rom_write(uint32_t addr, const void* data, size_t len) {
     if (addr < 0x08000000u || off >= gamepak_size || len > gamepak_size - off) return false;
     if (!len) return true;
     if (!data) return false;
+    rom_touch(gamepak_buffers[0] + off, len, 0);
     if (!memcmp(gamepak_buffers[0] + off, data, len)) return true;
+    rom_touch(gamepak_buffers[0] + off, len, 1);
     memcpy(gamepak_buffers[0] + off, data, len);
 #ifdef HAVE_DYNAREC
     flush_translation_cache_rom();
@@ -830,6 +875,7 @@ static void hblank_find(void) {
     const uint8_t* rom = gamepak_buffers[0];
     size_t size = gamepak_size < 0x400000 ? gamepak_size : 0x400000; // it sits near the start
     for (size_t at = 0; rom && at + 48 <= size; at += 4) {
+        if (!(at & 0x7FFF)) rom_touch(rom + at, size - at < 0x8030 ? size - at : 0x8030, 0);
         if (rom[at] != 0x10 || rom[at + 1] != 0xB5 || memcmp(rom + at, HBLANK_INTR, HBLANK_INTR_BL) ||
             memcmp(rom + at + HBLANK_INTR_BL + 4, HBLANK_INTR + HBLANK_INTR_BL + 4, sizeof(HBLANK_INTR) - HBLANK_INTR_BL - 4))
             continue;
@@ -892,7 +938,7 @@ bool pd_gpsp_save_state(const char* path) {
     size_t size = retro_serialize_size();
     uint8_t* buf = malloc(size + 12);
     if (!buf) return false;
-    uint32_t head[3] = { STATE_MAGIC, STATE_VERSION, G.crc };
+    uint32_t head[3] = { STATE_MAGIC, STATE_VERSION, pd_gpsp_crc() };
     memcpy(buf, head, sizeof(head));
     bool ok = retro_serialize(buf + 12, size);
     if (ok) pd_writer_write(path, buf, size + 12, NULL);
@@ -909,7 +955,7 @@ enum pd_gpsp_state pd_gpsp_load_state(const char* path) {
     if (size >= 12) memcpy(head, buf, sizeof(head));
     enum pd_gpsp_state r = PD_GPSP_STATE_OK;
     if (size < 12 || head[0] != STATE_MAGIC) r = PD_GPSP_STATE_FOREIGN;
-    else if (head[2] != G.crc) r = PD_GPSP_STATE_OTHER_GAME;
+    else if (head[2] != pd_gpsp_crc()) r = PD_GPSP_STATE_OTHER_GAME;
     else if (head[1] != STATE_VERSION || size - 12 != retro_serialize_size()) r = PD_GPSP_STATE_BAD;
     if (r == PD_GPSP_STATE_OK) {
         // The save memory stays as it is now: a state never puts an old save back.

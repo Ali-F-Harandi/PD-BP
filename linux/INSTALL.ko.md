@@ -83,11 +83,11 @@ PortMaster가 PokeDaisy에 기기의 버튼을 알려 주니까 따로 설정하
 
 ## RetroArch와 다른 프론트엔드
 
-1. `pokedaisy-libretro-x86_64.zip`(PC) 또는 `pokedaisy-libretro-aarch64.zip`(ARM 휴대용 게임기)의 압축을 풀어요. 폴더에는 코어 세 개, 그 라이선스, `SOURCE.txt`가 있어요:
+1. `pokedaisy-libretro-x86_64.zip`(PC) 또는 `pokedaisy-libretro-aarch64.zip`(ARM 휴대용 게임기)의 압축을 풀어요. 폴더에는 코어 세 개, `info` 폴더, 그 라이선스, `SOURCE.txt`가 있어요:
    - `pokedaisy_gba_libretro.so`는 게임보이 어드밴스 게임을 실행해요.
    - `pokedaisy_gbc_libretro.so`는 게임보이와 게임보이 컬러 게임을 실행해요(게임보이 어드밴스 게임도 돼요).
    - `pokedaisy_ds_libretro.so`는 DS 게임을 실행해요.
-2. 코어를 프론트엔드의 코어 폴더에 복사해요. RetroArch에서는 **Settings** > **Directory** > **Cores**에서 그 위치를 볼 수 있어요.
+2. 코어를 프론트엔드의 코어 폴더에 복사해요. RetroArch에서는 **Settings** > **Directory** > **Cores**에서 그 위치를 볼 수 있어요. RetroArch에서는 `info` 안의 파일도 **Settings** > **Directory** > **Core Info**에 나오는 폴더에 복사해 주세요. 그러면 어느 코어가 어느 게임을 실행하는지 알 수 있어요.
 3. PokeDaisy 코어로 게임을 불러와요(DS 코어는 PokeDaisy DS로 나와요).
 
 세이브 데이터, 세이브 스테이트, 빨리 감기는 다른 코어와 똑같이 프론트엔드가 관리해요. 컴패니언 설정은 프론트엔드의 세이브 폴더에 저장돼요: 게임보이와 게임보이 어드밴스 코어는 `pokedaisy/settings.ini`, DS 코어는 `pokedaisy-ds/settings.ini`예요. 코어를 다른 사람에게 줄 때는 라이선스도 함께 주세요.
@@ -112,7 +112,7 @@ RetroArch, NXRedux, 다른 프론트엔드에서는 세이브 데이터가 프�
 
 - **실행할 때 Permission denied가 나와요:** 압축을 풀면서 프로그램의 실행 권한이 사라졌어요. 그 폴더에서 `chmod +x pokedaisy-linux`를 실행하세요.
 - **`GLIBC_2.35`나 `libSDL2`가 들어간 오류가 나와요:** PokeDaisy에 필요한 것보다 Linux가 오래됐거나 SDL2가 설치되지 않았어요. 배포판에서 SDL2를 설치하거나(Ubuntu라면 `sudo apt install libsdl2-2.0-0`), 더 새로운 시스템에서 해 보세요.
-- **게임이 목록에 없어요:** `roms` 안에 바로 있어야 하고(그 안의 폴더에 넣으면 안 돼요), 이름이 `.gba`, `.gb`, `.gbc`, `.nds`로 끝나거나 게임이 든 `.zip`이어야 해요. `.7z` 파일은 압축을 풀어야 해요.
+- **게임이 목록에 없어요:** `roms`나 그 안의 폴더에 있어야 하고, 이름이 `.gba`, `.gb`, `.gbc`, `.nds`로 끝나거나 게임이 든 `.zip`이어야 해요. `.7z` 파일은 압축을 풀어야 해요.
 - **A와 B가 반대예요:** 메뉴를 열고(START와 SELECT를 함께, 또는 Guide나 Menu 버튼) `SETTINGS`에서 `A/B BUTTONS`를 `SWAPPED`로 바꾸세요.
 - **세이브 데이터를 안 읽어요:** 세이브 데이터는 `saves` 안에, ROM 파일 이름 전체에 `.sav`를 붙인 이름이어야 해요. 예전 사본은 `saves/pokedaisy-backups`에서 찾아보세요.
 - **컨트롤러가 반응하지 않아요:** SDL이 아직 그 컨트롤러를 몰라요. 그 매핑이 들어 있는 `gamecontrollerdb.txt`를 데이터 폴더(`roms` 옆)에 넣어 주세요.

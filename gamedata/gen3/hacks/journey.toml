@@ -1,0 +1,118 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon Journey v1.0.3 (Strey; BPRE rev 0, 32 MB, sha1 ad473f84…): pokeemerald-expansion 1.17.2's FireRed build (its
+# RHHEXP block: 863 moves, 1573 species, 984 items), gcc, no source. Generation 3 Evolved's save reads as erased in it, so
+# `journey` is a new game played headless (its Features rules left as they come, Red, the starter, a Hoppip caught on
+# Route 1, saved in game there). Every RAM address below the battle cursors is a global the engine sites name in its code
+# (scripts/gen_engine_sites.py's fingerprints, and Generation 3 Evolved's code sites paired into it word for word where they
+# match: the party, gSaveBlock1Ptr, gBattlerControllerFuncs, gBattleStruct), each then read in its captures:
+# - gPlayerParty 0x02005564 (gEnemyParty 600 bytes on) with gPlayerPartyCount 0x02000058: vanilla's 100-byte encrypted mons
+#   with expansion's packing and 12-letter nicknames; the egg is species 1573 (gSpeciesInfo's last entry).
+# - gSaveBlock1Ptr / 2Ptr 0x03002780 / 0x0300277C; SaveBlock2 keeps vanilla's 7-letter name (playerGender +0x08, the key
+#   +0xAC); money SB1 +0x490 XOR it (5000 on a new game, its save screen). gMain 0x03002A90.
+# - gMapHeader 0x02000070 (mapsec 0x65 Route 1), gObjectEvents 0x02003278.
+# - The bag is one list of 180 {item, quantity XOR the key} slots at SB1 +0x560 (the starter's curries, an Exp. Share, the
+#   Poké Balls, in the order received), the first of gBagPockets' entries (0x020239F4: {slots*, capacity:10, id:6}); the
+#   other four point inside it, and the bag screen sorts the list into its own pockets by each item's data. Read as one
+#   pocket.
+# - Battle (`journey_battle`: a wild Hoppip met in Route 1's grass, its wild Pokémon walking there): gBattleTypeFlags
+#   0x02005F08, gBattlersCount 0x02000044, gBattlerPartyIndexes 0x02005F18, gBattlerPositions 0x02000094, gBattleMons
+#   0x02000848 ([GEN3_EVOLVED_BATTLE_MON]: 0x8C bytes, both battlers' species, levels, HP and moves read right). The menus'
+#   cursors 0x020235F8 / 0x02023544 by dump diffs (RIGHT walked the action cursor 0 -> 1, DOWN to 3; RIGHT in the moves 0 -> 1;
+#   a written 1 + A opened the bag, a written 2 + A the party, a written move cell + A used that move).
+#   gBattlerControllerFuncs 0x03003074: action / move / bag / party read live (0x08068EA5 / 0x08067195 / 0x08070985 /
+#   0x0807089D). gPartyMenu 0x02024B28 (slotId +9, FireRed's list: DOWN 0 -> 1, A + SHIFT sent the slot in).
+#   gBattleStruct's monToSwitchIntoId (a trainer's next Pokémon) isn't checked yet: gBattleStruct is left out.
+# - ROM (its GF header and ExpansionAuto's reading): gSpeciesInfo 0x08ABB51C (0x108-byte entries, iconSprite +0x68,
+#   iconPalIndex +0x8A), gMonIconPaletteTable 0x08A8A284, gItemsInfo 0x08AAF85C (0x30-byte entries, icon +0x24), gMovesInfo
+#   0x08B20C4C (0x40-byte entries), gRegionMapEntries 0x08EEBBC0. Names come from the player's ROM (MappedExpansionText).
+[config.journey]
+base = 'emerald'
+movesInfoBase = 0x08B20C4C
+movesInfoStride = 0x40
+itemDescs = { base = 0x08AAF870, stride = 0x30, descOff = -8, count = 984 }
+playerParty = 0x02005564
+playerPartyCount = 0x02000058
+enemyParty = 0x020057BC
+gMain = 0x03002A90
+saveBlock1Ptr = 0x03002780
+saveBlock2Ptr = 0x0300277C
+encryptionKeyOff = 0xAC
+playerGenderOff = 0x08
+moneyOff = 0x490
+objectEvents = 0x02003278
+mapHeader = 0x02000070
+bagPockets = 0x020239F4
+bagPocketCount = 1
+speciesMask = 0x07FF
+moveMask = 0x07FF
+ppMask = 0x7F
+heldItemMask = 0x3FF
+partyMonLayout = 'EXPANSION_LONG_NAME_PARTY_MON'
+battleTypeFlags = 0x02005F08
+battlersCount = 0x02000044
+battlerPartyIndexes = 0x02005F18
+battlerPositions = 0x02000094
+battleMons = 0x02000848
+battleMonLayout = 'GEN3_EVOLVED_BATTLE_MON'
+actionCursor = 0x020235F8
+moveCursor = 0x02023544
+battlerControllerFuncs = 0x03003074
+handleInputChooseAction = 0x08068EA5
+handleInputChooseMove = 0x08067195
+handleInputChooseTarget = 0x08066BED  # read live: a scripted wild double, TACKLE, the target arrow up
+completeWhenChoseItem = 0x08070985
+waitForMonSelection = 0x0807089D
+partyMenu = 0x02024B28
+eggSpecies = 1573
+monIconTable = 0x08ABB584  # gSpeciesInfo[0].iconSprite
+monIconStride = 0x108
+monIconPaletteIndices = 0x08ABB5A6  # gSpeciesInfo[0].iconPalIndex
+monPalIdxStride = 0x108
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x08A8A284
+itemIconTable = 0x08AAF880  # gItemsInfo[0].icon
+itemIconStride = 0x30
+itemPalCompressed = false
+
+# Pokémon Journey v1.0.4 (sha1 9367bb24…, the author's xdelta over FireRed 1.0 from HackDex): a rebuild of 1.0.3 with every
+# address moved, its data the same. v1.0.3's save loads in it as it is (`journey_v1_0_4`: Red on Route 1, BULBASAUR and the
+# Hoppip, 5000 money). Every RAM global below is the engine sites' unanimous answer from its code (scripts/gen_engine_sites.py
+# --rom), each read in its captures; gBagPockets (the same one 180-slot list, its first entry pointing at SB1 +0x560) found
+# by that pointer. The ROM tables are its GF header's words in 1.0.3's slots (gSpeciesInfo 47, gItemsInfo 50, gMovesInfo 51,
+# gMonIconPaletteTable 16), every entry equal to 1.0.3's but its pointers; gRegionMapEntries at 0x08F8BF40 (its 213 places
+# equal). Battle (`journey_v1_0_4_battle`: a wild Togepi walked into on Route 1): the action handler on the menu, RIGHT / DOWN
+# walking the action cursor 0 -> 1 -> 3, a written 1 + A opened the bag, 2 + A the party (slotId 0 -> 1 on DOWN, A + SHIFT
+# sent Hoppip in: gBattlerPartyIndexes[0] 0 -> 1), 0 + A the moves (RIGHT 0 -> 1; a written move cell 1 + A used GROWL,
+# its PP 40 -> 39).
+[config.journey_v1_0_4]
+base = 'journey'
+movesInfoBase = 0x0896F6C0
+itemDescs = { base = 0x088C8538, stride = 0x30, descOff = -8, count = 984 }
+playerParty = 0x02036130
+playerPartyCount = 0x0203611C
+enemyParty = 0x02036388
+gMain = 0x03006A18
+saveBlock1Ptr = 0x030054DC
+saveBlock2Ptr = 0x030054D8
+objectEvents = 0x0200495C
+mapHeader = 0x02005298
+bagPockets = 0x0200A4AC
+battleTypeFlags = 0x02002924
+battlersCount = 0x02002928
+battlerPartyIndexes = 0x02002940
+battlerPositions = 0x02002B4C
+battleMons = 0x02002D4C
+actionCursor = 0x02002B40
+moveCursor = 0x02002B44
+battlerControllerFuncs = 0x03002704
+handleInputChooseAction = 0x0805FC71
+handleInputChooseMove = 0x08061BC5
+handleInputChooseTarget = 0x080617E9  # read live: a scripted wild double, TACKLE, the target arrow up
+completeWhenChoseItem = 0x080605C1
+waitForMonSelection = 0x08060605
+partyMenu = 0x0203C284
+monIconTable = 0x089C52E0  # gSpeciesInfo[0].iconSprite
+monIconPaletteIndices = 0x089C5302  # gSpeciesInfo[0].iconPalIndex
+monIconPaletteTable = 0x08F73624
+itemIconTable = 0x088C8548  # gItemsInfo[0].icon

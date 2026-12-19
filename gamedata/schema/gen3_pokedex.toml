@@ -144,6 +144,13 @@ kotlin = 'Long'
 type = 'long'
 default = 0
 
+# Species ids that carry their base form's dex number but are never its entry (forms in low, once-empty slots: Unbound ES
+# v1.25's Mega Evolutions at 254-276), skipped when a dex number looks for its species.
+[field.notDexEntries]
+kotlin = 'IntRange?'
+type = 'int_range'
+default = 'none'
+
 # [entries] is indexed by species, not by dex number (Celia's hack).
 [field.entriesBySpecies]
 kotlin = 'Boolean'
@@ -284,6 +291,11 @@ default = 'none'
 # A per-species pointer table of {u16 move, u16 level} level-up lists ending at move 0xFFFF, for
 # games whose [GuideTables] has none (Quetzal, R.O.W.E.); 0 = none.
 [field.levelUpLearnsets]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.levelUpVanilla]
 kotlin = 'Long'
 type = 'long'
 default = 0

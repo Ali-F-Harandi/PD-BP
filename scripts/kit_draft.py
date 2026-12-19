@@ -10,8 +10,12 @@ literal pool) sits at the same offset in both ROMs: where the retail ROM holds t
 its own. For each ROM address in the base config (and its Pokedex and GUIDE records), every pool word equal to it in the
 retail ROM is read in the hack: all the same and different = moved; mixed = left for you to check; none = not checked.
 RAM addresses are kept (a hack edited in place keeps the base game's RAM; check it in the game anyway). Writes kit.toml,
-then runs kit_check.py on it. A rebuilt hack (gcc, pokeemerald-expansion, CFRU's own engine...) needs its addresses
-found another way: the guide's "Finding addresses".
+then runs kit_check.py on it.
+
+A rebuilt hack (pokeemerald-expansion, a gcc build of a decompilation) starts from a game the app knows on the same
+engine instead, with that game's ROM (kit_move.py's way: the code they share loads the same things):
+
+    python3 scripts/kit_draft.py --hack <hack ROM> --like <the known game's ROM> --base <its config key> --id ... --title ...
 """
 import argparse
 import os
@@ -22,6 +26,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 import gen_gamedata as g  # noqa: E402
 import kit_check  # noqa: E402
+import kit_rom  # noqa: E402
 
 ROM_LO, ROM_HI = 0x08000000, 0x09FFFFFF
 # The retail games' PC anywhere / FLY / bag USE tables a kit can start from (by the retail ROM's code and revision): an
@@ -104,13 +109,26 @@ def fields_of(values, idx, hack, report, prefix):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--hack", required=True)
-    ap.add_argument("--retail", required=True)
+    ap.add_argument("--retail", help="the retail ROM it was edited from")
+    ap.add_argument("--like", metavar="ROM", help="or, for a rebuilt hack, the ROM of a game the app knows on the same engine")
     ap.add_argument("--base", required=True, help="the base game's config key (gamedata/gen3/), e.g. firered_rev0, emerald")
     ap.add_argument("--id", required=True)
     ap.add_argument("--title", required=True)
     ap.add_argument("--author", default="Me")
     ap.add_argument("--out", default=".")
     a = ap.parse_args()
+    if a.like:
+        import kit_update
+        text, up = kit_update.like(a.base, a.like, a.hack, a.id, a.title, a.author)
+        os.makedirs(a.out, exist_ok=True)
+        path = os.path.join(a.out, "kit.toml")
+        open(path, "w", encoding="utf-8").write(text)
+        print("\n".join(up.report), flush=True)
+        print(f"kit_draft: {sum(1 for r in up.report if '->' in r)} moved, {len(up.missing)} to find by hand -> {path}", flush=True)
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "kit_check.py"), a.out, "--rom", a.hack])
+        return
+    if not a.retail:
+        ap.error("give --retail (a hack edited in place) or --like (a rebuilt one)")
     schema = g.load_schema(g.CONFIG_SCHEMA)
     configs = g.load_configs(schema)
     records = g.load_records()
@@ -149,6 +167,21 @@ def main():
                 f"{k} = " + (f"{new:#010X}".replace("0X", "0x") if k == "base" else
                              f"'{v}'" if isinstance(v, str) else (getattr(v, "raw", None) or str(v)))
                 for k, v in item.items()) + " }"
+    # The battle buttons' addresses, where the hack's own code has them (EngineSites): the app uses
+    # the cursors only when the kit's and the code's agree.
+    found = kit_rom.find_globals(hack)
+    cursors = [found.get(k, (0,))[0] for k in ("actionCursor", "moveCursor")]
+    if all(cursors):
+        for k, at in zip(("actionCursor", "moveCursor"), cursors):
+            if base.get(k) != at:
+                top[k] = at
+        report.append(f"battle cursors {cursors[0]:#010x} / {cursors[1]:#010x}: found in the code")
+        # gPartyMenu (the POKéMON switch), gEnemyParty (the FOE TEAM, SHINY ODDS) and gBattlerPartyIndexes (who's out).
+        for k in ("partyMenu", "enemyParty", "battlerPartyIndexes"):
+            if found.get(k, (0,))[0] not in (0, base.get(k)):
+                top[k] = found[k][0]
+    else:
+        report.append("battle cursors: not found in the code (battle picks walk the menus)")
     # PC anywhere / FLY / bag USE: the retail game's tables, with the ROM tables they read followed into the hack.
     field_subs = []
     fi = FIELD_ITEMS.get((retail[0xAC:0xB0].decode("ascii", "replace"), retail[0xBC]))

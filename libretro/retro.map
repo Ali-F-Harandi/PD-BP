@@ -1,1 +1,1 @@
-{ global: retro_*; local: *; };
+{ global: retro_*; pd_ffm_open*; pd_ffm_close*; pd_ffm_request*; pd_ffm_state*; local: *; };

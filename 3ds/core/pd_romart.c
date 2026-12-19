@@ -6,6 +6,7 @@
 
 #include "pd_smol.h"
 #include "pd_games.h"
+#include "../../shared/src/commonMain/cpp/pk_rom_touch.h"
 
 // --- finding blobs (RomArt.find) ---
 
@@ -30,25 +31,47 @@ static uint64_t head_hash(const uint8_t* p) {
     return fmix(u64le(p) ^ fmix(u64le(p + 8)));
 }
 
+#define PREFILTER 0x9E3779B97F4A7C15ull
+
 static uint16_t prefilter(uint64_t a) {
-    return (uint16_t) ((a * 0x9E3779B97F4A7C15ull) >> 48);
+    return (uint16_t) ((a * PREFILTER) >> 48);
 }
 
-uint32_t pd_crc32(const uint8_t* data, size_t len) {
-    static uint32_t table[256];
-    if (!table[1]) {
+// Four bytes a step (a table for each): a 32 MB game's took an Old 3DS 3 s a byte at a time.
+uint32_t pd_crc32_add(uint32_t crc, const uint8_t* data, size_t len) {
+    static uint32_t table[4][256];
+    static volatile bool ready; // a second thread's first call may build the same tables again, never read half of them
+    if (!ready) {
         for (uint32_t n = 0; n < 256; n++) {
             uint32_t c = n;
             for (int k = 0; k < 8; k++) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-            table[n] = c;
+            table[0][n] = c;
         }
+        for (int t = 1; t < 4; t++)
+            for (uint32_t n = 0; n < 256; n++) table[t][n] = table[0][table[t - 1][n] & 0xFF] ^ (table[t - 1][n] >> 8);
+        __sync_synchronize();
+        ready = true;
     }
-    uint32_t c = 0xFFFFFFFFu;
-    for (size_t i = 0; i < len; i++) c = table[(c ^ data[i]) & 0xFF] ^ (c >> 8);
-    return c ^ 0xFFFFFFFFu;
+    uint32_t c = ~crc;
+    for (; len && ((uintptr_t) data & 3); len--) c = table[0][(c ^ *data++) & 0xFF] ^ (c >> 8);
+    for (; len >= 4; len -= 4, data += 4) {
+        uint32_t v;
+        memcpy(&v, data, 4);
+        c ^= v;
+        c = table[3][c & 0xFF] ^ table[2][c >> 8 & 0xFF] ^ table[1][c >> 16 & 0xFF] ^ table[0][c >> 24];
+    }
+    for (; len; len--) c = table[0][(c ^ *data++) & 0xFF] ^ (c >> 8);
+    return ~c;
+}
+
+uint32_t pd_crc32(const uint8_t* data, size_t len) {
+    return pd_crc32_add(0, data, len);
 }
 
 size_t pd_lz77(const uint8_t* src, size_t srcLen, uint8_t* dst, size_t dstLen) {
+    // The most it can read: a flag byte in nine and the header.
+    const size_t most = dstLen + dstLen / 8 + 64;
+    pk_rom_touch(src, srcLen < most ? srcLen : most);
     if (srcLen < 4 || src[0] != 0x10) return 0;
     size_t size = src[1] | (size_t) src[2] << 8 | (size_t) src[3] << 16;
     if (size != dstLen) return 0;
@@ -75,6 +98,7 @@ size_t pd_lz77(const uint8_t* src, size_t srcLen, uint8_t* dst, size_t dstLen) {
 
 // Decodes the blob that would start at off; true if its CRC matches.
 static bool decode(const uint8_t* rom, size_t romSize, size_t off, const struct pd_blob_sig* sig, uint8_t* out) {
+    pk_rom_touch(rom + off, romSize - off < sig->size ? romSize - off : sig->size);
     if (sig->lz) {
         return pd_lz77(rom + off, romSize - off, out, sig->size) == sig->size && pd_crc32(out, sig->size) == sig->crc;
     }
@@ -88,46 +112,234 @@ static bool decode(const uint8_t* rom, size_t romSize, size_t off, const struct 
     return pd_crc32(out, sig->size) == sig->crc;
 }
 
-// Scans the ROM once for every wanted blob; each found one is decoded into
-// out[i] (malloc'd, sig.size bytes), the rest left NULL; [at] (when given) where each starts, -1 = not found.
-static void find_blobs(const uint8_t* rom, size_t size, const struct pd_blob_sig* const* sigs, int n, uint8_t** out, long* at) {
-    for (int i = 0; at && i < n; i++) at[i] = -1;
-    static uint64_t bits[1024];
-    memset(bits, 0, sizeof(bits));
+static uint32_t u32le(const uint8_t* p) {
+    uint32_t v;
+    memcpy(&v, p, sizeof(v));
+    return v;
+}
+
+#define ART_BLOCK 0x1000u // what's looked at in one go, inside the 3DS's 16 KB data cache
+
+// A search of the ROM for [n] blobs: the first copy of each, its offset in at[] (-1 = none) and, with [out], its decoded
+// bytes (malloc'd). A step takes any stretch of the ROM; the stretches go in order.
+struct pd_art_search {
+    const uint8_t* rom;
+    size_t size;
+    const struct pd_blob_sig* const* sigs;
+    int n, left;
+    bool zeroHead;
+    uint32_t few[256];       // the top 13 bits of the blobs' prefilters: small, so it stays in the cache
+    uint32_t bits[2048];     // all 16
+    uint64_t times[256];     // a byte times the prefilter's factor
+    short first[256], *next; // the blobs by their prefilter's low byte: a chain each, -1 = its end
+    uint16_t hits[ART_BLOCK];
+    uint8_t** out;
+    long* at;
+    uint8_t* scratch; // without [out]: what each is decoded into to check it
+};
+
+static void art_end(struct pd_art_search* s) {
+    if (!s) return;
+    free(s->scratch);
+    free(s->next);
+    free(s);
+}
+
+static struct pd_art_search* art_begin(const uint8_t* rom, size_t size, const struct pd_blob_sig* const* sigs, int n, uint8_t** out, long* at) {
+    struct pd_art_search* s = calloc(1, sizeof(*s));
     for (int i = 0; i < n; i++) {
-        uint16_t p = sigs[i]->pre;
-        bits[p >> 6] |= 1ull << (p & 63);
-        out[i] = NULL;
+        if (out) out[i] = NULL;
+        if (at) at[i] = -1;
     }
-    // A run of zero bytes hashes to 0 and passes the prefilter of a blob whose
-    // window starts with eight zeros (Emerald's girl's card palette): skip
-    // those runs unless a blob's whole window is zeros.
-    bool zeroHead = false;
-    for (int i = 0; i < n; i++) zeroHead |= sigs[i]->head == 0;
-    int left = n;
-    for (size_t i = 0; i + 16 <= size && left > 0; i++) {
-        uint64_t a = u64le(rom + i);
-        uint16_t p = prefilter(a);
-        if (!(bits[p >> 6] >> (p & 63) & 1)) continue;
-        if (!a && !zeroHead && !u64le(rom + i + 8)) continue;
-        uint64_t h = head_hash(rom + i);
-        for (int k = 0; k < n; k++) {
-            const struct pd_blob_sig* sig = sigs[k];
-            if (out[k] || sig->head != h || i < sig->headOff) continue;
-            uint8_t* buf = malloc(sig->size);
-            if (buf && decode(rom, size, i - sig->headOff, sig, buf)) {
-                out[k] = buf;
-                if (at) at[k] = (long) (i - sig->headOff);
-                left--;
-            } else {
-                free(buf);
-            }
+    if (!s) return NULL;
+    s->rom = rom, s->size = size, s->sigs = sigs, s->n = s->left = n, s->out = out, s->at = at;
+    for (int i = 0; i < 256; i++) {
+        s->times[i] = (uint64_t) i * PREFILTER;
+        s->first[i] = -1;
+    }
+    uint32_t biggest = 1;
+    s->next = malloc((size_t) (n > 0 ? n : 1) * sizeof(*s->next));
+    for (int i = 0; s->next && i < n; i++) {
+        uint16_t p = sigs[i]->pre;
+        s->few[p >> 8] |= 1u << (p >> 3 & 31);
+        s->bits[p >> 5] |= 1u << (p & 31);
+        s->next[i] = s->first[p & 0xFF];
+        s->first[p & 0xFF] = (short) i;
+        // A run of zero bytes hashes to 0 and passes the prefilter of a blob whose
+        // window starts with eight zeros (Emerald's girl's card palette): skip
+        // those runs unless a blob's whole window is zeros.
+        s->zeroHead |= sigs[i]->head == 0;
+        if (sigs[i]->size > biggest) biggest = sigs[i]->size;
+    }
+    if (!s->next || (!out && !(s->scratch = malloc(biggest)))) {
+        art_end(s);
+        return NULL;
+    }
+    return s;
+}
+
+// The places in [from, to), at most ART_BLOCK of them, whose eight bytes pass the prefilter: their offsets from [from] into
+// s->hits, the last place first. At least 16 bytes lie past each.
+//
+// This runs over every byte of the ROM, so without the prefilter's 64-bit product for each (13 s of an Old 3DS's first
+// start of a 32 MB game): going backwards, the eight bytes at i are those at i + 1 times 256, plus the byte at i, less what
+// falls out of the 64 bits - and so is their product. A run of one repeated word (a hack's empty space) is looked at once.
+static int art_filter(struct pd_art_search* s, size_t from, size_t to) {
+    const uint8_t* rom = s->rom;
+    const uint32_t *few = s->few, *bits = s->bits;
+    const uint64_t* times = s->times;
+    const bool zeros = !s->zeroHead;
+    int hits = 0, run = -1; // [before] is no word of the ROM yet
+    uint64_t p = u64le(rom + to) * PREFILTER;
+    uint32_t before = 0;
+    size_t i = to;
+#define ART_PLACE(byte, at) do { \
+        p = (p << 8) + times[byte]; \
+        const uint32_t top_ = (uint32_t) (p >> 32); \
+        if ((few[top_ >> 24] >> (top_ >> 19 & 31) & 1) && (bits[top_ >> 21] >> (top_ >> 16 & 31) & 1)) s->hits[hits++] = (uint16_t) ((at) - from); \
+    } while (0)
+    for (; i > from && (i & 3); i--) ART_PLACE(rom[i - 1], i - 1);
+    for (; i >= from + 4; i -= 4) {
+        const uint32_t w = u32le(rom + i - 4);
+        run = w == before ? run + 1 : 0;
+        before = w;
+        // The same word as the four after it: the same four products as the last four places, which were no hits - or
+        // sixteen zeros at each, which no blob starts with.
+        if (run >= 4 && (!w ? zeros : !hits || s->hits[hits - 1] >= i + 4 - from)) continue;
+        ART_PLACE(w >> 24, i - 1);
+        ART_PLACE(w >> 16 & 0xFF, i - 2);
+        ART_PLACE(w >> 8 & 0xFF, i - 3);
+        ART_PLACE(w & 0xFF, i - 4);
+    }
+    for (; i > from; i--) ART_PLACE(rom[i - 1], i - 1);
+#undef ART_PLACE
+    return hits;
+}
+
+static void art_try(struct pd_art_search* s, size_t i) {
+    const uint8_t* at = s->rom + i;
+    const uint64_t a = u64le(at);
+    if (!s->zeroHead && !a && !u64le(at + 8)) return;
+    const uint16_t pre = prefilter(a);
+    uint64_t h = 0;
+    for (int k = s->first[pre & 0xFF]; k >= 0; k = s->next[k]) {
+        const struct pd_blob_sig* sig = s->sigs[k];
+        if (sig->pre != pre || i < sig->headOff || (s->out ? s->out[k] != NULL : s->at[k] >= 0)) continue;
+        if (!h) h = head_hash(at);
+        if (sig->head != h) continue;
+        uint8_t* buf = s->out ? malloc(sig->size) : s->scratch;
+        if (buf && decode(s->rom, s->size, i - sig->headOff, sig, buf)) {
+            if (s->out) s->out[k] = buf;
+            if (s->at) s->at[k] = (long) (i - sig->headOff);
+            s->left--;
+        } else if (s->out) {
+            free(buf);
         }
     }
 }
 
+static void art_step(struct pd_art_search* s, size_t from, size_t to) {
+    if (s->size < 16) return;
+    if (to > s->size - 15) to = s->size - 15;
+    while (from < to && s->left > 0) {
+        const size_t end = to - from < ART_BLOCK ? to : from + ART_BLOCK;
+        for (int n = art_filter(s, from, end); n > 0 && s->left > 0; n--) art_try(s, from + s->hits[n - 1]);
+        from = end;
+    }
+}
+
+// Scans the ROM once for every wanted blob; each found one is decoded into
+// out[i] (malloc'd, sig.size bytes), the rest left NULL; [at] (when given) where each starts, -1 = not found.
+static void find_blobs(const uint8_t* rom, size_t size, const struct pd_blob_sig* const* sigs, int n, uint8_t** out, long* at) {
+    struct pd_art_search* s = art_begin(rom, size, sigs, n, out, at);
+    for (size_t i = 0; s && i < size && s->left > 0; i += PK_ROM_PIECE) {
+        pk_rom_walk(rom, size, i, 64);
+        art_step(s, i, size - i < PK_ROM_PIECE ? size : i + PK_ROM_PIECE);
+    }
+    art_end(s);
+}
+
+// Every blob there is, for a game not known yet (pd_rom_scan.c reads its ROM once for everything): which of them it
+// needs is worked out after, from [everyAt].
+static char everySha1[41];
+static long everyAt[PD_BLOB_COUNT];
+
+struct pd_art_search* pd_romart_every_begin(const uint8_t* rom, size_t size) {
+    static const struct pd_blob_sig* sigs[PD_BLOB_COUNT];
+    for (int i = 0; i < PD_BLOB_COUNT; i++) sigs[i] = &pd_blob_sigs[i];
+    everySha1[0] = 0;
+    return art_begin(rom, size, sigs, PD_BLOB_COUNT, NULL, everyAt);
+}
+
+void pd_romart_every_step(struct pd_art_search* s, size_t from, size_t to) {
+    if (s) art_step(s, from, to);
+}
+
+void pd_romart_every_end(struct pd_art_search* s, const char* sha1) {
+    if (s) snprintf(everySha1, sizeof(everySha1), "%s", sha1);
+    art_end(s);
+}
+
 void pd_romart_find(const struct pd_game* g, const struct pd_blob_sig* const* sigs, int n, uint8_t** out) {
     find_blobs(g->rom, g->romSize, sigs, n, out, NULL);
+}
+
+void pd_romart_find_at(const struct pd_game* g, const struct pd_blob_sig* const* sigs, int n, uint8_t** out, long* at) {
+    find_blobs(g->rom, g->romSize, sigs, n, out, at);
+}
+
+volatile bool pd_romart_stop;
+
+int pd_romart_find_every(const uint8_t* rom, size_t size, const struct pd_blob_sig* sig, long* at, int cap) {
+    int n = 0;
+    uint8_t* buf = malloc(sig->size);
+    if (!buf) return 0;
+    if (sig->headOff < size) pk_rom_touch(rom + sig->headOff, 16);
+    for (size_t i = sig->headOff; i + 16 <= size && n < cap; i++) {
+        pk_rom_walk(rom, size, i, 64);
+        if (!(i & 0xFFFF) && pd_romart_stop) break;
+        const uint64_t a = u64le(rom + i);
+        if (prefilter(a) != sig->pre || head_hash(rom + i) != sig->head) continue;
+        if (decode(rom, size, i - sig->headOff, sig, buf)) at[n++] = (long) (i - sig->headOff);
+    }
+    free(buf);
+    return n;
+}
+
+void pd_romart_find_all(const uint8_t* rom, size_t size, const struct pd_blob_sig* const* sigs, int n, long** at, int* count,
+                        int cap) {
+    for (int k = 0; k < n; k++) count[k] = 0;
+    uint64_t* bits = calloc(1024, sizeof *bits); // its own: a scan on another thread may be running
+    if (!bits) return;
+    uint32_t biggest = 0;
+    for (int k = 0; k < n; k++) {
+        if (!sigs[k]->size) continue;
+        bits[sigs[k]->pre >> 6] |= 1ull << (sigs[k]->pre & 63);
+        if (sigs[k]->size > biggest) biggest = sigs[k]->size;
+    }
+    uint8_t* buf = biggest ? malloc(biggest) : NULL;
+    if (!buf) {
+        free(bits);
+        return;
+    }
+    for (size_t i = 0; i + 16 <= size; i++) {
+        pk_rom_walk(rom, size, i, 64);
+        if (!(i & 0xFFFF) && pd_romart_stop) break;
+        const uint16_t p = prefilter(u64le(rom + i));
+        if (!(bits[p >> 6] >> (p & 63) & 1)) continue;
+        const uint64_t h = head_hash(rom + i);
+        for (int k = 0; k < n; k++) {
+            const struct pd_blob_sig* sig = sigs[k];
+            if (!sig->size || sig->head != h || i < sig->headOff || count[k] >= cap) continue;
+            if (decode(rom, size, i - sig->headOff, sig, buf)) at[k][count[k]++] = (long) (i - sig->headOff);
+        }
+    }
+    free(bits);
+    free(buf);
+}
+
+bool pd_romart_decode(const uint8_t* rom, size_t size, long off, const struct pd_blob_sig* sig, uint8_t* out) {
+    return off >= 0 && (size_t) off < size && decode(rom, size, (size_t) off, sig, out);
 }
 
 // Where a game's blobs sit, kept per ROM (by its SHA-1) once found: the pass over a 32 MB ROM cost a 3DS a second or more on
@@ -177,6 +389,17 @@ void pd_romart_fact_set(const struct pd_game* g, const char* name, uint32_t valu
     if (!f) return;
     fprintf(f, "%08x\n", (unsigned) value);
     fclose(f);
+}
+
+bool pd_romart_kept(const struct pd_game* g) {
+    char path[320];
+    FILE* f = cache_path(g, path, sizeof(path)) ? fopen(path, "r") : NULL;
+    if (!f) return false;
+    int version = 0, count = 0;
+    unsigned key = 0;
+    bool ok = fscanf(f, "romart %d %d %x", &version, &count, &key) == 3 && version == 1 && count == PD_BLOB_COUNT && key == sig_key();
+    fclose(f);
+    return ok;
 }
 
 static bool cache_read(const struct pd_game* g, const struct pd_blob_sig* const* sigs, const int* wanted, int n, uint8_t** out) {
@@ -264,7 +487,18 @@ void pd_romart_scan(const struct pd_game* g) {
     }
     if (!cache_read(g, sigs, wanted, n, decoded)) {
         static long at[PD_BLOB_COUNT];
-        find_blobs(g->rom, g->romSize, sigs, n, decoded, at);
+        if (everySha1[0] && !strcmp(everySha1, g->sha1)) {
+            for (int i = 0; i < n; i++) {
+                at[i] = everyAt[wanted[i]];
+                decoded[i] = at[i] < 0 ? NULL : malloc(sigs[i]->size);
+                if (decoded[i] && !decode(g->rom, g->romSize, (size_t) at[i], sigs[i], decoded[i])) {
+                    free(decoded[i]);
+                    decoded[i] = NULL;
+                }
+            }
+        } else {
+            find_blobs(g->rom, g->romSize, sigs, n, decoded, at);
+        }
         cache_write(g, wanted, n, at);
     }
     for (int i = 0; i < n; i++) found[wanted[i]] = decoded[i];

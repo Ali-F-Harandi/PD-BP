@@ -43,13 +43,19 @@ fun DexNameSearch(
     onQuery: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The title window's word: NAME for the DEX's search; the POKéMON CENTER's NICKNAME names a Pokémon with it. */
+    title: String = tk("NAME"),
+    /** OK's own action (the name taken), where it isn't just [onClose]. */
+    onDone: (() -> Unit)? = null,
+    /** A third button between DEL and OK (NICKNAME's capitals / small letters), when given. */
+    toggle: Pair<String, () -> Unit>? = null,
 ) {
     val u = m.u
     CompanionBackHandler(onBack = onClose)
     // The D-pad starts on the first key that still finds something.
     val first = keys.firstOrNull { it in live }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(u * 4)) {
-        OptionTitleWindow(tk("NAME"), m, onBack = onClose)
+        OptionTitleWindow(title, m, onBack = onClose)
         OptionListWindow(m, Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = u * 8, vertical = u * 4), verticalAlignment = Alignment.CenterVertically) {
                 // The typed name with the naming screen's underscore for where the next letter goes.
@@ -80,7 +86,8 @@ fun DexNameSearch(
                 tk("DEL"), small, onClick = { if (query.isNotEmpty()) onQuery(query.dropLast(1)) },
                 modifier = Modifier.weight(1f), contentDescription = tr("Delete a letter"),
             )
-            OptionButton(tk("OK"), small, onClick = onClose, modifier = Modifier.weight(1f), emphasis = true)
+            toggle?.let { (label, flip) -> OptionButton(label, small, onClick = flip, modifier = Modifier.weight(1f)) }
+            OptionButton(tk("OK"), small, onClick = onDone ?: onClose, modifier = Modifier.weight(1f), emphasis = true)
         }
     }
 }

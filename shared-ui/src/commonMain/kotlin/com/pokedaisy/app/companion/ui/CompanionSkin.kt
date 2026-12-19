@@ -584,7 +584,7 @@ object CompanionSkins {
     fun forGame(game: GameKind?, headerCode: String = romHeaderCode): CompanionSkin = when (game) {
         GameKind.POKEMON_X, GameKind.POKEMON_Y -> POKEMON_XY
         GameKind.POKEMON_OMEGA_RUBY, GameKind.POKEMON_ALPHA_SAPPHIRE -> POKEMON_ORAS
-        GameKind.POKEMON_SUN, GameKind.POKEMON_MOON -> POKEMON_SM
+        GameKind.POKEMON_SUN, GameKind.POKEMON_MOON, GameKind.POKEMON_ULTRA_SUN, GameKind.POKEMON_ULTRA_MOON -> POKEMON_SM
         GameKind.HEARTGOLD, GameKind.SOULSILVER -> HEARTGOLD
         // Battle Revolution runs as PLATINUM (its names and moves) but wears its own Wii menus.
         GameKind.PLATINUM -> if (com.pokedaisy.app.companion.data.battleRevolution) BATTLE_REVOLUTION else PLATINUM
@@ -683,7 +683,7 @@ object CompanionSkins {
         gradientFaces = true,
         radiusScale = 2.2f,
         frameScale = 0.4f,
-        dropShadow = Color(0x2E1B2A55),
+        dropShadow = Color(0x141B2A55),
         colors = SkinColors(
             titleLayers = listOf(Color(0xFFD5DCEA) to 1),
             titleFill = Color(0xFFFFFFFF),
@@ -700,7 +700,7 @@ object CompanionSkins {
             tabIdleFill = Color(0xFFFFFFFF),
             onBackdrop = Color(0xFF232B40),
             onBackdropShadow = Color.Transparent,
-            muted = Color(0xFF7A8399),
+            muted = Color(0xFF5F6980),
             mutedShadow = Color.Transparent,
             divider = Color(0xFFE3E8F1),
             frameDark = Color(0xFFC6CFDF),

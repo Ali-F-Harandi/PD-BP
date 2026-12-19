@@ -48,6 +48,7 @@ object SharedSteamGridDbGames {
         "7dcdc7e280bc4631487e13dd37e6e0cea04adea6" to Game(5505418, "Pokémon Lazarus"),
         "81bd0f4bfa1c04ab2c6faab1bddd10e8a390ea77" to Game(5355865, "Pokémon R.O.W.E."),
         "7600af1fe08444c850c3c1227fd7dfd81336ae8e" to Game(5361485, "Pokémon Emerald Rogue"),
+        "95a91a0863ed43dd17d6f4a99f70d592725dd6cc" to Game(5361485, "Pokémon Emerald Rogue"),
         "b9f4d332d30fc88c379f9e037f9eae3b2755ead4" to Game(5462842, "Pokémon Emerald Seaglass"),
     )
 

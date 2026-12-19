@@ -4,7 +4,7 @@ Many Productions' Mario-themed Emerald hack; no source; nothing is downloaded).
 
     scripts/gen_mariomon_tables.py <rom.gba>... [--out DIR]
 
-Pass every release you have (v1.2.1, v1.2.2, v1.3, v1.5.1-Anniversary,
+Pass every release you have (v1.2.1, v1.2.2, v1.3, v1.4.2, v1.5.1-Anniversary,
 v1.5.2-Anniversary; told apart by SHA1). Writes {SpeciesNames,SpeciesTypes,
 GenderRatios,ItemNames,MoveData,TypeChart,MapSecData}Mariomon.kt (default: the
 app's data package). Item descriptions aren't written: the app reads them from
@@ -13,7 +13,8 @@ the player's ROM (RomItemText, NativeConfig.itemDescs).
 The releases come in two sets with the same tables inside each (the script checks
 that every ROM of a set gives the same names): v1.5.x (`...Mariomon`) and
 v1.2.1-v1.3 (`...MariomonV13`); items, type names and the type chart are the same
-in all five. Every address below is in the ROM's own GF header (0x08000100:
+in all of them. v1.4.2 mixes the two (v1.5's species with five types of its own,
+`speciesTypeDataMariomonV14`; v1.3's moves and map), which the script checks. Every address below is in the ROM's own GF header (0x08000100:
 names, base stats, items, moves) or a literal-pool word of the code that uses it
 (the same code in every release):
   - gSpeciesNames: 11-byte names (title-case vanilla species 1..899 are still
@@ -53,6 +54,9 @@ VERSIONS = {
     "043512c2497871c018df606fb90ffbd4c81430f4": ("v1.3", "V13", dict(
         species=0x0840E148, moves=0x084159AE, stats=0x08427A0C, items=0x087EE1C8, battle=0x084201C0,
         typeNames=0x08419898, chart=0x0841D510, entries=0x08817908, grid=0x08816E5E)),
+    "c2ee8cc6b0a80bde0f4fb0d4a2e1fb984bccec77": ("v1.4.2", "V14", dict(
+        species=0x084121A4, moves=0x08419A20, stats=0x0842BA9C, items=0x087F2E04, battle=0x08424248,
+        typeNames=0x0841D908, chart=0x08421580, entries=0x0881CBC8, grid=0x0881C11E)),
     "831fe0f97301f17b24a9cd4a64ef0520835c4dde": ("v1.5.1-Anniversary", "", dict(
         species=0x0841F5A8, moves=0x08426E24, stats=0x08439060, items=0x0880C8DC, battle=0x08431730,
         typeNames=0x0842ADD4, chart=0x0842EA4C, entries=0x08836BAC, grid=0x088360F6)),
@@ -61,7 +65,7 @@ VERSIONS = {
         typeNames=0x0842B264, chart=0x0842EEDC, entries=0x08837060, grid=0x088365AA)),
 }
 NUM_SPECIES = 1402
-MOVES_COUNT = {"": 840, "V13": 833}
+MOVES_COUNT = {"": 840, "V14": 833, "V13": 833}
 ITEM_LIMIT = 1000
 MAPSEC_COUNT = 0xD5          # MAPSEC_NONE
 GRID_W, GRID_H, GRID_X, GRID_Y = 28, 15, 1, 2
@@ -243,9 +247,18 @@ def main():
             sets[tset] = (label, t)
         print(f"{label}: {len(t['names'])} species, {len(t['moves'])} moves, {len(t['items'])} items, "
               f"{len(t['chart'])} chart pairs, {len(t['mapsecs'])} map sections")
-    if set(sets) != {"", "V13"}:
-        sys.exit("need a ROM of each set (v1.5.x and v1.2.1-v1.3) to write both")
-    new, old = sets[""][1], sets["V13"][1]
+    if set(sets) != {"", "V14", "V13"}:
+        sys.exit("need a ROM of each set (v1.5.x, v1.4.2 and v1.2.1-v1.3) to write them all")
+    new, old, v14 = sets[""][1], sets["V13"][1], sets["V14"][1]
+    # v1.4.2 sits between: v1.5's species (names, gender ratios, growth rates) with five types of its own, v1.3's
+    # moves, map sections and grid, the items to MUSIC PLAYER (821). Nothing but those five types is written for it.
+    for k in ("names", "gender", "growth"):
+        assert v14[k] == new[k], f"v1.4.2's {k} aren't v1.5's"
+    for k in ("moves", "mapsecs", "grid"):
+        assert v14[k] == old[k], f"v1.4.2's {k} aren't v1.3's"
+    assert old["items"].items() <= v14["items"].items() <= new["items"].items() and v14["chart"] == new["chart"]
+    types14 = {i: t for i, t in v14["types"].items() if new["types"].get(i) != t}
+    assert set(v14["types"]) == set(new["types"]) and len(types14) < 20, "v1.4.2's types: more than a few differ"
     # v1.5 added three items at the end (MUSIC PLAYER, RESET BEAN, VS. RECORDER): one table serves both.
     assert old["items"].items() <= new["items"].items() and new["chart"] == old["chart"] and new["tnames"] == old["tnames"]
     sfx = {"": "v1.5.1 / v1.5.2-Anniversary", "V13": "v1.2.1 / v1.2.2 / v1.3"}
@@ -259,7 +272,9 @@ def main():
                lambda t: "".join(f"    {i} to {kstr(n)},\n" for i, n in sorted(t["names"].items())) + ")\n"))
     write("SpeciesTypesMariomon.kt", header("gBaseStats types, ids per typeNamesMariomon.\n") + "\n" +
           both("types", lambda s: f"val speciesTypeDataMariomon{s}: Map<Int, SpeciesTypes> = mapOf(\n",
-               lambda t: "".join(f"    {i} to SpeciesTypes({a}, {b}),\n" for i, (a, b) in sorted(t["types"].items())) + ")\n"))
+               lambda t: "".join(f"    {i} to SpeciesTypes({a}, {b}),\n" for i, (a, b) in sorted(t["types"].items())) + ")\n") +
+          "\n// v1.4.2: v1.5.1's types but these.\nval speciesTypeDataMariomonV14: Map<Int, SpeciesTypes> by lazy { speciesTypeDataMariomon + mapOf(\n" +
+          "".join(f"    {i} to SpeciesTypes({a}, {b}),\n" for i, (a, b) in sorted(types14.items())) + ") }\n")
     write("GenderRatiosMariomon.kt", header("gBaseStats genderRatio by species id (0 always\n"
           "// male, 254 always female, 255 genderless, else female when (personality & 0xFF) < ratio),\n"
           "// and growthRate (+0x15: vanilla's GROWTH_* ids, ExpTables.kt's curves).\n") + "\n" +

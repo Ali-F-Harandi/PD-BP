@@ -26,12 +26,8 @@ object CrashReports {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
         }.getOrDefault(now)
-        return shouldAsk(prefs.appOpenCount, installed, now)
+        return com.pokedaisy.app.companion.CrashAsk.due(prefs, installed, now)
     }
-
-    /** The rule itself, for tests: [ASK_AFTER_OPENS] opens and [ASK_AFTER_MILLIS] since the install. */
-    fun shouldAsk(opens: Int, installedAt: Long, now: Long): Boolean =
-        opens >= ASK_AFTER_OPENS && now - installedAt >= ASK_AFTER_MILLIS
 
     /** The player's answer, from the ask or Settings: saved, then applied to Crashlytics. */
     fun setEnabled(prefs: Prefs, on: Boolean) {
@@ -158,7 +154,4 @@ object CrashReports {
 
     /** [gameStarted]'s launchedFrom for a game opened from the library (the list, the grid, RECENTLY PLAYED, the launcher). */
     const val LAUNCHED_FROM_LIBRARY = "library"
-
-    const val ASK_AFTER_OPENS = 3
-    const val ASK_AFTER_MILLIS = 48L * 60 * 60 * 1000
 }

@@ -1,6 +1,5 @@
 package com.pokedaisy.app.companion.ui
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -80,6 +79,11 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** One of a game's pictures: [image], null while it's still being read ([loading]) or when there is none. */
+class ShowcaseArt(val image: ImageBitmap?, val loading: Boolean) {
+    companion object { val NONE = ShowcaseArt(null, false) }
+}
+
 /**
  * What an immersive library view ([LibraryLayout.immersive]) shows of a host's game [T]: its card facts ([game]), the
  * console it's for ([shape]: a cartridge's shape), its cover and art (loaded by the host, null meanwhile: [backdrop] =
@@ -89,8 +93,10 @@ class LibraryShowcase<T>(
     val game: (T) -> LibraryGame,
     val shape: (T) -> RomCategory?,
     val cover: @Composable (T) -> ImageBitmap?,
-    val backdrop: @Composable (T) -> ImageBitmap? = { null },
-    val logo: @Composable (T) -> ImageBitmap? = { null },
+    val backdrop: @Composable (T) -> ShowcaseArt = { ShowcaseArt.NONE },
+    val logo: @Composable (T) -> ShowcaseArt = { ShowcaseArt.NONE },
+    /** ScreenScraper's picture of the game's own cartridge: CARTRIDGES shows it in place of our drawn one. */
+    val cart: @Composable (T) -> ShowcaseArt = { ShowcaseArt.NONE },
     val facts: (T) -> List<String> = { emptyList() },
     val play: (T) -> Unit,
     /** The game's menu (the list's ⋮), anchored where it's called: open, and how to close it. */
@@ -108,8 +114,8 @@ fun <T> LibraryShowcaseView(
     m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier = Modifier, headerUp: () -> FocusRequester? = { null },
     /** How far above the view (px) its art reaches: behind the pills, up to the header band. */
     artAbove: () -> Float = { 0f },
-    /** Put on the game in front: where D-pad DOWN from the pills lands. */
-    frontFocus: FocusRequester = remember { FocusRequester() },
+    /** Its [LibraryFocus.games] is put on the game in front: where D-pad DOWN from the pills lands. */
+    focus: LibraryFocus = remember { LibraryFocus() },
 ) {
     if (games.isEmpty()) return
     // The game in front, kept by its key while the list changes (a sort, a new cover).
@@ -118,11 +124,16 @@ fun <T> LibraryShowcaseView(
     val select = { i: Int -> selectedKey = key(games[i.coerceIn(0, games.lastIndex)]) }
     val list = rememberLazyListState(selected)
     val nav = remember { ShowcaseNav() }
-    nav.front = frontFocus
+    nav.front = focus.games
     nav.last = games.lastIndex
     nav.headerUp = headerUp
+    GamesFocus(focus, layout) { top -> if (top) { select(0); list.scrollToItem(0) } }
+    // The next games' art read ahead, so it's there as they come to the front.
+    for (i in intArrayOf(selected - 1, selected + 1)) games.getOrNull(i)?.let { g ->
+        androidx.compose.runtime.key(key(g)) { showcase.backdrop(g); showcase.logo(g) }
+    }
     when (layout) {
-        LibraryLayout.CARTRIDGES -> CartridgeRack(games, selected, select, showcase, key, list, m, small, modifier, nav)
+        LibraryLayout.CARTRIDGES -> CartridgeRack(games, selected, select, showcase, key, list, m, small, modifier, nav, artAbove)
         LibraryLayout.CAROUSEL -> CoverCarousel(games, selected, select, showcase, key, list, m, small, modifier, nav, artAbove)
         else -> Spotlight(games, selected, select, showcase, key, list, m, small, modifier, nav, artAbove)
     }
@@ -192,21 +203,25 @@ private fun <T> Modifier.showcaseCard(
 private fun <T> CartridgeRack(
     games: List<T>, selected: Int, select: (Int) -> Unit, showcase: LibraryShowcase<T>, key: (T) -> String,
     list: LazyListState, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier, nav: ShowcaseNav,
+    artAbove: () -> Float,
 ) {
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize().clipAbove(artAbove)) {
         val d = LocalDensity.current
         val fullW = maxWidth
-        // A slot's width and the cartridges' height from the room: about three and a half slots across, the rack in the
-        // lower half (a bit larger than the first five across: the user's call, 2026-11-29). Upright: two and a bit across.
-        val slotW = minOf(fullW / if (maxHeight > fullW) 2.2f else 3.3f, maxHeight * 0.56f)
-        val cartH = slotW * 0.86f
+        // A slot's width and the cartridges' height from the room: two or three slots across, the rack in the lower two
+        // thirds (larger twice: the user's calls, 2026-11-29 and 2026-12-17). Upright: not quite two across.
+        val slotW = minOf(fullW / if (maxHeight > fullW) 1.6f else 2.3f, maxHeight * 0.8f)
+        val cartH = minOf(slotW * 0.82f, maxHeight * 0.5f)
         // A slot: the cart risen out of it at its tallest, and the socket.
-        val rackH = cartH * 1.45f
+        val rackH = cartH * 1.36f
         val itemPx = with(d) { slotW.toPx() }
         CenterOn(list, selected, itemPx)
+        // Behind the rack: the game in front's art, as SPOTLIGHT shows it, darker under the name.
+        ShowcaseBackdrop(showcase, games[selected], blurred = false, drift = true, Modifier.reachAbove(artAbove))
+        Canvas(Modifier.reachAbove(artAbove)) { drawRect(Color.Black.copy(alpha = 0.4f)) }
         Column(Modifier.fillMaxSize()) {
             // The game in front: its name and facts over the rack.
-            ShowcaseTitle(showcase, games[selected], m, small, Modifier.weight(1f).fillMaxWidth().padding(horizontal = libraryMargin), center = true)
+            ShowcaseTitle(showcase, games[selected], m, small, Modifier.weight(1f).fillMaxWidth().padding(horizontal = libraryMargin), center = true, light = true)
             Box(Modifier.fillMaxWidth().height(rackH)) {
                 // The rack's body behind the sockets: one long dark shelf.
                 Canvas(Modifier.fillMaxWidth().height(rackH * SOCKET_SHARE).align(Alignment.BottomCenter)) { drawRack(this, modernView) }
@@ -223,6 +238,8 @@ private fun <T> CartridgeRack(
                         // Out of its socket when it's in front; pushed in (and played) by a tap on it.
                         val lift by animateFloatAsState(if (inserting) -0.12f else if (front) 0.34f else 0f, tween(if (inserting) 160 else 260), label = "cart-lift")
                         val cover = showcase.cover(g)
+                        // A picture of the real cartridge where the player's ScreenScraper has one, else our drawing.
+                        val real = showcase.cart(g)
                         val shape = showcase.shape(g)
                         val category = shape
                         Box(
@@ -236,7 +253,7 @@ private fun <T> CartridgeRack(
                             val boxW = with(d) { slotW.toPx() }
                             val boxH = with(d) { rackH.toPx() }
                             val socketH = boxH * SOCKET_SHARE
-                            val cart = cartSize(shape, boxW * 0.8f, with(d) { cartH.toPx() })
+                            val cart = cartSize(shape, boxW * 0.92f, with(d) { cartH.toPx() }, real.image)
                             val inset = 0.42f - lift
                             val cartRect = Rect(
                                 (boxW - cart.width) / 2f, boxH - socketH - cart.height * (1f - inset),
@@ -247,10 +264,11 @@ private fun <T> CartridgeRack(
                             Canvas(Modifier.fillMaxSize()) {
                                 drawSocket(this, socket, back = true, modern = modernView)
                                 if (front) drawCartShadow(this, cartRect)
-                                drawCartShell(this, shape, cartRect, modernView)
+                                if (real.image != null) drawCartPicture(real.image, cartRect, dim = !front)
+                                else if (!real.loading) drawCartShell(this, shape, cartRect, modernView)
                             }
                             // The label: the game's cover, or its console's tile while it has none.
-                            Box(
+                            if (real.image == null && !real.loading) Box(
                                 Modifier.offset { IntOffset(label.left.roundToInt(), label.top.roundToInt()) }
                                     .size(with(d) { label.width.toDp() }, with(d) { label.height.toDp() })
                                     .background(Color(0xFFE8E8EE)),
@@ -261,8 +279,10 @@ private fun <T> CartridgeRack(
                                 else if (category != null) CategoryArt(category, Modifier.fillMaxSize(0.8f))
                             }
                             Canvas(Modifier.fillMaxSize()) {
-                                drawLabelShine(this, label)
-                                if (!front) drawCartShell(this, shape, cartRect, modernView, shadeOnly = true)
+                                if (real.image == null && !real.loading) {
+                                    drawLabelShine(this, label)
+                                    if (!front) drawCartShell(this, shape, cartRect, modernView, shadeOnly = true)
+                                }
                                 drawSocket(this, socket, back = false, modern = modernView)
                             }
                             showcase.menu(g, menu) { menu = false }
@@ -274,15 +294,23 @@ private fun <T> CartridgeRack(
     }
 }
 
-/** A cartridge's outline for [shape] ([RomCategory]: the console it goes in) fitting [maxW] x [maxH], its own proportions. */
-private fun cartSize(shape: RomCategory?, maxW: Float, maxH: Float): Size {
-    val aspect = when (shape) {
+/** A cartridge's outline for [shape] ([RomCategory]: the console it goes in) fitting [maxW] x [maxH], its own proportions
+ * ([picture]'s where there is one). */
+private fun cartSize(shape: RomCategory?, maxW: Float, maxH: Float, picture: ImageBitmap? = null): Size {
+    val aspect = if (picture != null) (picture.width.toFloat() / picture.height).coerceIn(0.5f, 2.2f) else when (shape) {
         RomCategory.GB, RomCategory.GBC -> 0.88f
         RomCategory.NDS, RomCategory.N3DS -> 1.06f
         else -> 1.63f   // GBA and its hacks
     }
     val h = minOf(maxH, maxW / aspect)
     return Size(h * aspect, h)
+}
+
+/** [image], a cartridge's own picture, filling [at]; [dim]: not the one in front, shaded where the picture has pixels. */
+private fun DrawScope.drawCartPicture(image: ImageBitmap, at: Rect, dim: Boolean) {
+    drawImage(image, dstOffset = IntOffset(at.left.roundToInt(), at.top.roundToInt()),
+        dstSize = IntSize(at.width.roundToInt(), at.height.roundToInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
+        colorFilter = if (dim) androidx.compose.ui.graphics.ColorFilter.tint(Color.Black.copy(alpha = 0.3f), androidx.compose.ui.graphics.BlendMode.SrcAtop) else null)
 }
 
 /** The share of a rack slot's height its socket takes. */
@@ -472,8 +500,9 @@ private fun <T> Spotlight(
                 // The logo / name gives up height first (weight, not filled): a short screen, a tall logo or a larger FONT
                 // SIZE once squeezed the facts and PLAY instead, PLAY cut in half (1080p, a ScreenScraper logo) or a bare
                 // bar (720p).
+                // While a logo is being read its room stays empty: the name in its place for a moment read as a flash.
                 val logo = showcase.logo(front)
-                if (logo != null) Canvas(Modifier.weight(1f, fill = false).width(fullW * 0.36f).heightIn(max = tile * 0.7f).fillMaxHeight()) { drawFitted(logo) }
+                if (logo.image != null || logo.loading) Canvas(Modifier.weight(1f, fill = false).width(fullW * 0.36f).heightIn(max = tile * 0.7f).fillMaxHeight()) { logo.image?.let { drawFitted(it) } }
                 else ShowcaseTitle(showcase, front, rememberGbaTextMetrics(2f), small, Modifier.weight(1f, fill = false).fillMaxWidth(0.6f), center = false, light = true, factsBelow = false)
                 Spacer(Modifier.height(m.u * 4))
                 for (line in showcase.facts(front)) GbaText(line, Color.White, Color.Black.copy(alpha = 0.6f), small)
@@ -490,7 +519,7 @@ private fun <T> Spotlight(
                 }
             }
             LazyRow(
-                state = list, modifier = Modifier.fillMaxWidth().height(tile * 1.25f),
+                state = list, modifier = Modifier.fillMaxWidth().height(tile * 1.28f),
                 contentPadding = PaddingValues(horizontal = (fullW - tile) / 2),
                 horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -500,16 +529,17 @@ private fun <T> Spotlight(
                     val on = i == selected
                     val lift by animateFloatAsState(if (on) 1f else 0f, tween(220), label = "spot-lift")
                     Box(
-                        Modifier.size(tile)
+                        // The one in front is told by its size alone, no ring (the user's call, 2026-12-17).
+                        Modifier.size(tile).zIndex(if (on) 1f else 0f)
                             .graphicsLayer {
-                                val k = 0.86f + 0.14f * lift
+                                val k = 0.84f + 0.28f * lift
                                 scaleX = k; scaleY = k
-                                translationY = -lift * size.height * 0.08f
+                                translationY = -lift * size.height * 0.05f
                                 alpha = 0.7f + 0.3f * lift
                             }
                             .showcaseCard(i, on, g, showcase, select, { menu = true }, nav),
                     ) {
-                        ShowcaseCover(cover, showcase.shape(g), Modifier.fillMaxSize(), ring = on)
+                        ShowcaseCover(cover, showcase.shape(g), Modifier.fillMaxSize())
                         showcase.menu(g, menu) { menu = false }
                     }
                 }
@@ -521,18 +551,17 @@ private fun <T> Spotlight(
 
 /**
  * A game's cover in a frame of its own shape, as big as fits [modifier]'s room (a square cover square, a box's taller):
- * never cut. Its console's tile, square, while it has none. A drop [shadow], a [ring] round the one in front.
+ * never cut. Its console's tile, square, while it has none. A drop [shadow].
  */
 @Composable
-private fun ShowcaseCover(cover: ImageBitmap?, shape: RomCategory?, modifier: Modifier, shadow: Boolean = false, ring: Boolean = false) {
+private fun ShowcaseCover(cover: ImageBitmap?, shape: RomCategory?, modifier: Modifier, shadow: Boolean = false) {
     val ratio = cover?.let { it.width.toFloat() / it.height }?.coerceIn(0.4f, 2.5f) ?: 1f
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(ratio).drawBehind {
             if (shadow) drawRect(Color.Black.copy(alpha = 0.35f), Offset(size.width * 0.03f, size.height * 0.04f), size)
         }.background(Color(0xFFE8E8EE)).drawWithContent {
             drawContent()
-            drawRect(if (ring) com.pokedaisy.app.companion.ui.theme.AppColors.focusRing else Color.White.copy(alpha = 0.5f),
-                style = Stroke(if (ring) maxOf(2f, size.minDimension / 30f) else maxOf(1f, size.minDimension / 120f)))
+            drawRect(Color.White.copy(alpha = 0.5f), style = Stroke(maxOf(1f, size.minDimension / 120f)))
         }, contentAlignment = Alignment.Center) {
             if (cover != null) Canvas(Modifier.fillMaxSize()) { drawWhole(cover) }
             else if (shape != null) CategoryArt(shape, Modifier.fillMaxSize(0.8f))
@@ -560,24 +589,54 @@ private fun DrawScope.drawFitted(image: ImageBitmap) {
         dstSize = IntSize((image.width * k).roundToInt(), (image.height * k).roundToInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
 }
 
-/** The art behind the game in front (its backdrop, else its cover), crossfading as it changes; [drift]: a slow pan. */
+/** A picture laid over the ones before it, fading in ([alpha]); null = the bare dark. */
+private class ArtLayer(val image: ImageBitmap?, val alpha: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>)
+
+/**
+ * The art behind the game in front (its backdrop, else its cover); [drift]: a slow pan. A new game's art fades in over
+ * the last one's, which stays whole under it until it's covered, and stays up while the new one is still being read: two
+ * half-faded pictures let the page behind them through, a pale blink on every move (the user's report, 2026-12-17).
+ */
 @Composable
 private fun <T> ShowcaseBackdrop(showcase: LibraryShowcase<T>, game: T, blurred: Boolean, drift: Boolean, modifier: Modifier) {
-    val art = showcase.backdrop(game) ?: showcase.cover(game)
+    val own = showcase.backdrop(game)
+    val cover = showcase.cover(game)
+    val art = own.image ?: cover.takeIf { !own.loading }
     // 15 steps a second each way.
     val move = rememberLoopPhase(16000, 16 * 15, reverse = true, enabled = drift).value
-    Crossfade(art, modifier, animationSpec = tween(420), label = "showcase-art") { image ->
-        Box(Modifier.fillMaxSize().background(Color(0xFF101318))) {
-            if (image != null) Canvas(
-                Modifier.fillMaxSize()
-                    .then(if (blurred) Modifier.blur(18.dp) else Modifier)
-                    .graphicsLayer {
-                        val k = 1.06f + 0.06f * move
-                        scaleX = k; scaleY = k
-                        translationX = (move - 0.5f) * size.width * 0.04f
-                    },
-            ) {
-                drawCropped(image, scrim = if (blurred) 0.45f else 0.1f)
+    val layers = remember { androidx.compose.runtime.mutableStateListOf<ArtLayer>() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(art, own.loading) {
+        // Nothing yet: perhaps still being read (a cover has no "loading"), perhaps a game without any.
+        if (art == null) { if (layers.isEmpty() || own.loading) return@LaunchedEffect; kotlinx.coroutines.delay(400) }
+        if (layers.lastOrNull()?.image === art) return@LaunchedEffect
+        val layer = ArtLayer(art, androidx.compose.animation.core.Animatable(if (layers.isEmpty()) 1f else 0f))
+        layers += layer
+        scope.launch {
+            layer.alpha.animateTo(1f, tween(420))
+            // Covered: the ones under it go.
+            val at = layers.indexOf(layer)
+            if (at > 0) layers.removeRange(0, at)
+        }
+    }
+    // Under it all: near black, a little of the THEME at the top (all a game without any picture has).
+    val dark = Color(0xFF101318)
+    val bare = Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(OptionColors.style?.titleFill ?: dark, dark, 0.55f), dark))
+    Box(modifier.background(bare)) {
+        for (layer in layers) androidx.compose.runtime.key(layer) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = layer.alpha.value }.background(bare)) {
+                val image = layer.image
+                if (image != null) Canvas(
+                    Modifier.fillMaxSize()
+                        .then(if (blurred) Modifier.blur(18.dp) else Modifier)
+                        .graphicsLayer {
+                            val k = 1.06f + 0.06f * move
+                            scaleX = k; scaleY = k
+                            translationX = (move - 0.5f) * size.width * 0.04f
+                        },
+                ) {
+                    drawCropped(image, scrim = if (blurred) 0.45f else 0.1f)
+                }
             }
         }
     }

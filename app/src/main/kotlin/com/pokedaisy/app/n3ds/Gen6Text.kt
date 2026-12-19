@@ -1,7 +1,6 @@
 package com.pokedaisy.app.n3ds
 
 import java.io.File
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -193,7 +192,7 @@ object Gen6Zones {
 
 /** A decrypted 3DS cart image's RomFS (NCSD, the first NCCH partition, IVFC level 3): files by path. */
 class RomFs(cart: File) : AutoCloseable {
-    private val raf = RandomAccessFile(cart, "r")
+    private val bytes = CartBytes.open(cart)
     private val dirs: ByteArray
     private val files: ByteArray
     private val data: Long
@@ -222,8 +221,7 @@ class RomFs(cart: File) : AutoCloseable {
 
     private fun read(off: Long, len: Int): ByteArray {
         val b = ByteArray(len)
-        raf.seek(off)
-        raf.readFully(b)
+        bytes.read(off, b)
         return b
     }
 
@@ -301,7 +299,7 @@ class RomFs(cart: File) : AutoCloseable {
         return null
     }
 
-    override fun close() = raf.close()
+    override fun close() = bytes.close()
 
     private companion object {
         const val MEDIA_UNIT = 0x200L
@@ -366,6 +364,8 @@ object Gen6Personal {
         val machines: ByteArray = ByteArray(0),
         /** Height in centimetres and weight in tenths of a kilogram (the Pokédex's HT / WT). */
         val heightCm: Int = 0, val weightHg: Int = 0,
+        /** The catch rate (+0x08), gender ratio (+0x12: 0-254 female, 255 none) and two egg groups (+0x16, Gen 3's numbers). */
+        val catchRate: Int = 0, val genderRatio: Int = 255, val eggGroups: IntArray = IntArray(0),
     )
 
     fun load(cart: File, layout: N3dsLayout = N3dsLayout.XY): List<IntArray>? = synchronized(cache) {
@@ -388,6 +388,7 @@ object Gen6Personal {
             formStats = u8(0x1C) or (u8(0x1D) shl 8), formCount = u8(0x20),
             machines = ByteArray(16) { u8(0x28 + it).toByte() },
             heightCm = u8(0x24) or (u8(0x25) shl 8), weightHg = u8(0x26) or (u8(0x27) shl 8),
+            catchRate = u8(0x08), genderRatio = u8(0x12), eggGroups = intArrayOf(u8(0x16), u8(0x17)),
         )
     }
 

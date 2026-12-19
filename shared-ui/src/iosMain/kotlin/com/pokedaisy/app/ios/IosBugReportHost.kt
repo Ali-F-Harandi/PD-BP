@@ -93,7 +93,7 @@ internal class IosBugReportHost(
             createdAt = IosDiagnostics.formatCreatedAt(nowMillis()),
             kind = kind,
             note = note,
-            device = IosDiagnostics.deviceRows(),
+            device = IosDiagnostics.deviceRows() + ("detailed log" to if (com.pokedaisy.app.companion.DetailedLog.on) "on" else "off"),
             game = IosDiagnostics.game,
             settings = IosDiagnostics.settingsRows(),
             logs = logs,

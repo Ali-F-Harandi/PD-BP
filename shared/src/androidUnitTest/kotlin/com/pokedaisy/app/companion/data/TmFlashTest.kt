@@ -361,7 +361,7 @@ class TmFlashTest {
             for (f in flashes) assertEquals("$file ${flashes.indexOf(f)}", f === recs.second, flashCodeMatches(f, read))
             assertSame(recs.second, flashBadgeRule(recs.second, read))   // retail's badge rule, no check address
         }
-        assertEquals(3, tmCandidatesFor(GameKind.EMERALD, "BPEE", 0, rebuild = true).size)
+        assertEquals(4, tmCandidatesFor(GameKind.EMERALD, "BPEE", 0, rebuild = true).size)
         if (!emeraldLegacy) assertEquals(listOf(TM_EMERALD), tmCandidatesFor(GameKind.EMERALD, "BPEE", 0, rebuild = false))
         assertEquals(22, FLASH_RECHARGED_EMERALD_V2_2_8.monMoveField)   // Recharged's MON_DATA ids sit 9 past vanilla's
     }

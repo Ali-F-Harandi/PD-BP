@@ -9,6 +9,7 @@ straight from the ROM the user owns (nothing is downloaded):
     scripts/gen_gen1_tables.py red_fr|blue_fr|red_it|blue_it|red_es|blue_es <rom.gb> <english red|blue.gb>
     scripts/gen_gen1_tables.py purered <PureRed v2.7.6.gb>
     scripts/gen_gen1_tables.py pureblue <PureBlue v2.7.6.gb> <PureRed v2.7.6.gb>
+    scripts/gen_gen1_tables.py puregreen <PureGreen v2.7.6.gb> <PureRed v2.7.6.gb>
     scripts/gen_gen1_tables.py yellow_legacy <Yellow Legacy v1.0.10.gb> <english yellow.gb>
     scripts/gen_gen1_tables.py shin_red <Shin Pokemon Red (v1.25.0).gb> <english yellow.gb>
     scripts/gen_gen1_tables.py shin_blue <Shin Pokemon Blue (v1.25.0).gb> <Shin Pokemon Red (v1.25.0).gb>
@@ -20,9 +21,9 @@ V1.0.10 is the patched cart byte for byte, so its pokeyellow.sym names every tab
 shapes at its own addresses, with its own moves, TMs, chart and growth rates. Its species, types, items and maps are
 Yellow's (checked, `shares`), so only the rest is written.
 
-PureRed / PureBlue v2.7.6 (Vortyne/pureRGB, a pret/pokered fork: its `make red blue` with rgbds 1.0.3 is both
-releases byte for byte, so its pokered.sym names every table) write one set, *PureRgb.kt: PureBlue's tables are
-PureRed's at the same addresses (pureblue checks it and writes nothing). PureRGB changed the tables' shapes: move and
+PureRed / PureBlue / PureGreen v2.7.6 (Vortyne/pureRGB, a pret/pokered fork: its `make red blue green` with rgbds 1.0.3
+or 1.0.4 is the three releases byte for byte, so its pokered.sym names every table) write one set, *PureRgb.kt: PureBlue's
+and PureGreen's tables are PureRed's at the same addresses (pureblue / puregreen check it and write nothing). PureRGB changed the tables' shapes: move and
 item names behind pointer tables, 35-byte base data (MEW in the main table), 5-byte InternalMapEntries, types of its
 own (NONE, CRYSTAL, TRI, FLOATING, MAGMA and BONEMERANG's second GROUND) and forms (FLOATING WEEZING, the spirits:
 internal species carrying a base species' Dex number, its NonDexPokemonSpecies - left out of the names, which go by
@@ -100,9 +101,9 @@ GAMES = {
     # PureRed / PureBlue v2.7.6 (Vortyne/pureRGB at tag v2.7.6: pokered.sym / pokeblue.sym put every table here at the
     # same address in both builds).
     **{v: dict(
-        suffix="PureRgb", charset="PURE", growth_rates=True, town_map="regionmap/pure_red.png / pure_blue.png",
+        suffix="PureRgb", charset="PURE", growth_rates=True, town_map="regionmap/pure_red.png / pure_blue.png / pure_green.png",
         label=f"Pokemon Pure{v[4:].title()} v2.7.6",
-        sha1=sha1, **({"same_as": "purered"} if v == "pureblue" else {}),
+        sha1=sha1, **({"same_as": "purered"} if v != "purered" else {}),
         monster_names=(0x33, 0x55C6), name_len=10, internal_count=0xBE, non_dex=(0x2C, 0x5465),
         pokedex_order=(0x10, 0x5155),
         base_stats=(0x2C, 0x6445), base_stats_size=35, dex_count=151,
@@ -119,7 +120,8 @@ GAMES = {
                     items={1: "MASTER BALL", 4: "POKé BALL", 5: "HYPER BALL", 20: "POTION", 0xC9: "TM01", 0xC4: "HM01"},
                     maps={0: "PALLET TOWN", 7: "SAFFRON CITY", 8: "FUCHSIA CITY", 0x0C: "ROUTE 1"}),
     ) for v, sha1 in (("purered", "2e94d09c1e16a57eb079404c030f26fdeeac949d"),
-                      ("pureblue", "d419fe244fa17196f7df46ddab47c840e7573652"))},
+                      ("pureblue", "d419fe244fa17196f7df46ddab47c840e7573652"),
+                      ("puregreen", "fe4c63a67c8b28770916cc7b1788f9eeb04ccf02"))},
     # Yellow Legacy v1.0.10: every address from its own pokeyellow.sym.
     "yellow_legacy": dict(
         suffix="YellowLegacy", growth_rates=True, shares=("SpeciesNames", "SpeciesTypes", "ItemNames", "MapSecData"),

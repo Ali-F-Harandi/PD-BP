@@ -88,7 +88,7 @@ def frame_cost(pkg, rom, save, keys, first, last, work):
     if save:
         shutil.copy(save, w / 'data/saves' / 'game.sav')
     script = ('cd /pkg/pokedaisy; export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software POCKET_WINDOW=640x480\n'
-              f'export POCKET_KEYS="{keys}"\n'
+              f'export POCKET_KEYS="{keys}" POCKET_NO_SETUP=1\n'
               f'for n in {first} {last}; do t=/tmp/run$n; cp -r /w/data $t\n'
               f'  valgrind --tool=callgrind --smc-check=all --callgrind-out-file=/w/cg.$n ./pokedaisy-linux --data $t '
               f'--frames $n /w/game{Path(rom).suffix} > /w/run$n.log 2>&1 &\n'

@@ -94,7 +94,11 @@ data class PerfReading(
  * text straight over the game (no box: the user's call); another tap closes it.
  */
 @Composable
-fun PerformanceOverlay(reading: PerfReading, modifier: Modifier = Modifier, initiallyOpen: Boolean = false) {
+fun PerformanceOverlay(
+    reading: PerfReading, modifier: Modifier = Modifier, initiallyOpen: Boolean = false,
+    /** Right under the closed readout, inside its touch area (SPEED ON SCREEN's chip); the open panel has GAME SPEED. */
+    under: @Composable () -> Unit = {},
+) {
     var open by remember { mutableStateOf(initiallyOpen) }
     val m = rememberGbaTextMetrics(1f)
     val u = m.u
@@ -103,10 +107,13 @@ fun PerformanceOverlay(reading: PerfReading, modifier: Modifier = Modifier, init
     if (!open) {
         // The dark box hugs the text; the padding outside it is the touch area (clear, so the game shows).
         Box(modifier.then(tap).padding(end = TOUCH_REACH, bottom = TOUCH_REACH)) {
-            Line(
-                "${reading.fps.f1()} FPS  CPU ${pct(reading.cpu)}", m,
-                Modifier.background(Color(0xB0000000)).padding(horizontal = u * 3, vertical = u * 1),
-            )
+            Column {
+                Line(
+                    "${reading.fps.f1()} FPS  CPU ${pct(reading.cpu)}", m,
+                    Modifier.background(Color(0xB0000000)).padding(horizontal = u * 3, vertical = u * 1),
+                )
+                under()
+            }
         }
         return
     }
@@ -143,6 +150,26 @@ fun PerformanceOverlay(reading: PerfReading, modifier: Modifier = Modifier, init
         }
     }
 }
+
+/**
+ * SETTINGS > SPEED ON SCREEN: the game's speed in the game's top-left corner while it isn't 1x, on FPS / CPU's dark box
+ * (under it when that's on). [fastForward]: FF is on, its speed in gold ("FF" alone when uncapped). Nothing at 1x.
+ */
+@Composable
+fun SpeedChip(speed: Float, fastForward: Boolean, modifier: Modifier = Modifier) {
+    if (!fastForward && speed == 1f) return
+    val m = rememberGbaTextMetrics(1f)
+    val u = m.u
+    val text = when {
+        !fastForward -> "${trimFloat(speed)}x"
+        speed.isInfinite() -> "FF"
+        else -> "FF ${trimFloat(speed)}x"
+    }
+    Line(text, m, modifier.background(Color(0xB0000000)).padding(horizontal = u * 3, vertical = u * 1), color = if (fastForward) SPEED_FF else Color.White)
+}
+
+/** SPEED ON SCREEN's colour while FF is on: the HUD's gold. */
+private val SPEED_FF = Color(0xFFF8C848)
 
 @Composable
 private fun Line(text: String, m: GbaTextMetrics, modifier: Modifier = Modifier, color: Color = Color.White) =

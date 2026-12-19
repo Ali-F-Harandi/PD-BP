@@ -17,6 +17,11 @@ class GameBoyFieldActionsTest {
         var field: GbField? = GB_FIELD_YELLOW
         operator fun set(address: Long, value: Int) { memory[address] = value.toByte() }
         operator fun get(address: Long) = memory[address]?.toInt()?.and(255) ?: 0
+        // The player stands on a map: all zeros is the title screen, where the field isn't free.
+        init {
+            this[0xD367] = 1; this[0xD368] = 1 // Yellow's map height / width (its tileset, 0xD366, stays 0)
+            this[0x1D432] = 2 // Crystal's wMapStatus: the overworld loop runs the map
+        }
         val calls = object : GameCalls {
             override fun call(fn: Long, a0: Int, a1: Int, a2: Int, a3: Int): Long = error("GB used a GBA call")
             override fun read(addr: Long, len: Int) = ByteArray(len) { memory[addr + it] ?: 0 }

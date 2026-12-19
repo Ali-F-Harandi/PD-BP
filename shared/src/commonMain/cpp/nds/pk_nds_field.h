@@ -127,9 +127,10 @@ extern "C" {
 /** The port number a kit's cart gets in its base's callSet range (100 / 300 / 200 + it). */
 #define PK_NDS_KIT_PORT 90
 int pk_nds_field_set_kit(int base, const char code[4], int revision, const uint32_t* words, int count);
-/** A game kit's Boundless Black 2 build (its [boundless] table, docs/game-kits/README.md): one more ARM9 size the header
- *  check below takes; 0 clears it. Before the game starts. */
-void pk_nds_field_set_kit_arm9(uint32_t size);
+/** A Boundless Black 2 build beside the ones below (a game kit's [boundless] table, docs/game-kits/README.md, or one the app
+ *  read off the cart, BoundlessFinder.kt): the header's ARM9 [size] and [offset] the check below takes too; size 0 clears
+ *  it. Before the game starts. */
+void pk_nds_field_set_kit_arm9(uint32_t size, uint32_t offset);
 struct PkNdsPort4;
 struct PkNdsPort4P;
 struct PkNdsPort5;
@@ -169,6 +170,61 @@ bool pk_nds_exp_share_tick(const PkNdsFieldGame* game, int mode, uint32_t mask, 
  */
 int pk_nds_level_cap_tick(const PkNdsFieldGame* game, int cap, int written, uint32_t (*read32)(uint32_t),
                           void (*write16)(uint32_t, uint16_t));
+
+/**
+ * ALWAYS CATCH on the DS (Platinum US rev 1, HeartGold / SoulSilver US, Black / White / Black 2 / White 2 US / Europe),
+ * after every frame: the battle's catch routine gives every ball the Master Ball's catch while [on] and its code is
+ * loaded, the game's own rule again when off. Returns whether the patch is in.
+ */
+bool pk_nds_always_catch_tick(const PkNdsFieldGame* game, bool on, uint32_t (*read32)(uint32_t),
+                              void (*write16)(uint32_t, uint16_t));
+
+/**
+ * LOW HP BEEP off on the DS (Platinum US rev 1, HeartGold / SoulSilver US; Black / White / Black 2 / White 2 US / Europe),
+ * after every frame: while [quiet] and the
+ * battle's code is loaded, its low-HP sound never starts (and one playing goes back to the battle's song). Returns
+ * whether the patch is in.
+ */
+bool pk_nds_low_hp_quiet_tick(const PkNdsFieldGame* game, bool quiet, uint32_t (*read32)(uint32_t),
+                              void (*write16)(uint32_t, uint16_t));
+
+/**
+ * EASY FISHING on the DS (Platinum US rev 1, HeartGold / SoulSilver US, Black / White / Black 2 / White 2 US / Europe),
+ * after every frame: while [on] and the field's
+ * code is loaded, every cast where something can be fished gets a bite. Returns whether the patch is in.
+ */
+bool pk_nds_easy_fishing_tick(const PkNdsFieldGame* game, bool on, uint32_t (*read32)(uint32_t),
+                              void (*write16)(uint32_t, uint16_t));
+
+/**
+ * FIELD POISON off on the DS (Platinum US rev 1, HeartGold / SoulSilver US), after every frame: while [quiet] and the
+ * field's code is loaded, a poisoned party loses no HP while walking (no flash, no fainting on the way). Returns whether
+ * the patch is in.
+ */
+bool pk_nds_field_poison_quiet_tick(const PkNdsFieldGame* game, bool quiet, uint32_t (*read32)(uint32_t),
+                                    void (*write16)(uint32_t, uint16_t));
+
+/** What the code-patch helpers above are set to, and what they hold now, for one running game: every DS core keeps one. */
+typedef struct PkNdsHelpers {
+    int expShare;            /* EXP SHARE: 0 off, 1 SPLIT, 2 FULL EXP */
+    uint32_t expMask;        /* the party slots that aren't eggs */
+    bool expPatched;         /* FULL EXP's patch is ours (pk_nds_exp_share_tick's answer) */
+    int levelCap;            /* LEVEL CAP: 1..99, 0 = none */
+    int levelCapIn;          /* the cap the battle's checks hold now (0 = the game's own) */
+    bool alwaysCatch;        /* ALWAYS CATCH */
+    bool lowHpQuiet;         /* LOW HP BEEP off */
+    bool easyFishing;        /* EASY FISHING */
+    bool fieldPoisonQuiet;   /* FIELD POISON off */
+} PkNdsHelpers;
+
+/**
+ * Every helper above after a frame, in this order: EXP SHARE, LEVEL CAP, ALWAYS CATCH, LOW HP BEEP, EASY FISHING, FIELD
+ * POISON. The same on every DS core: only [write16] is the core's, and it must drop the core's compiled copy of the code it
+ * changes (melonDS's and BananaDS's JIT.CheckAndInvalidate, DSperate's mem::store_code). [write32] writes data (the battle's
+ * EXP masks). Nothing without a [game].
+ */
+void pk_nds_helpers_tick(const PkNdsFieldGame* game, PkNdsHelpers* helpers, uint32_t (*read32)(uint32_t),
+                         void (*write32)(uint32_t, uint32_t), void (*write16)(uint32_t, uint16_t));
 
 /** The running battle's BattleContext (Gen 4's battle engine: Platinum, HeartGold / SoulSilver), or 0: no battle, or not that engine. */
 uint32_t pk_nds_battle_context(const PkNdsFieldGame* game, uint32_t (*read32)(uint32_t addr));
@@ -221,6 +277,21 @@ void pk_nds_field_set_rates(const int32_t* triples, int n);
  * Gen4World.otherVersionSlots; 0 = off). While on, every ~2 s on the free field each such slot of the loaded wild table
  * gets one version's species or the other's at random, so wild Pokémon can be either game's. Emu thread. */
 void pk_nds_field_set_other_version(const int32_t* quads, int n);
+
+/** WILD PIN (Gen 5): zone [zone]'s encounter table slots [first] .. [first] + [count] (at most 12; the cart's own
+ * {species, min, max} words in [orig], species without its form) held as [species] at [min]..[max] on the free field
+ * until a wild battle starts (then out, the pin ended), the player leaves the zone, or a call with [zone] -1 takes it out.
+ * Emu thread. */
+void pk_nds_field_set_wild_pin(int zone, int first, int count, const uint32_t* orig, int species, int min, int max);
+/** WILD PIN (Gen 4): map header [map]'s loaded encounter table (Platinum's WildEncounters, HG / SS's EncounterData, at
+ * MapHeaderData + 0x920) rewritten while the pin is in, [n] writes of three words each: offset in the table | width (1, 2,
+ * 4) << 16 | 1 << 24 when the value now must be [orig] (the cart's, else the pin is refused), [orig], [value]. Same
+ * rules as Gen 5's: in on the free field, out as a wild battle starts (the pin ended), a trainer's keeps it; the other
+ * call's [zone] -1 takes it out. Emu thread. */
+void pk_nds_field_set_wild_pin_writes(int map, const uint32_t* triples, int n);
+/** The pin now: 0 none, 1 waiting for its zone, 2 in, 3 ended by its wild battle, 4 refused (the table wasn't the
+ * cart's). Emu thread. */
+int pk_nds_field_wild_pin_state(void);
 
 /** Forget the previous RAM image's held rates after reset or state load. Emu thread. */
 void pk_nds_field_reset_wild(void);

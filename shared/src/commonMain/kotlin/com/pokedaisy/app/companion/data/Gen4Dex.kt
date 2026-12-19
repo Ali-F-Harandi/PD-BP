@@ -26,7 +26,7 @@ class Gen4DexTables(
     val origin: Boolean = false,
     /** The machines' moves read from the cart when they aren't fixed ([OriginHeartGold]); null = [tmMoves]. */
     val machineMoves: (() -> IntArray)? = null,
-    /** Heartfelt Gold's: HeartGold's methods, hg-engine's newer numbering from 27 ([Gen4Dex.heartfeltEvoReqs]). */
+    /** Heartfelt Gold's and HG Reloaded's: HeartGold's methods, hg-engine's newer numbering from 27 ([Gen4Dex.heartfeltEvoReqs]). */
     val heartfelt: Boolean = false,
     /** A Dex number's species id and back, where they differ ([HeartfeltGold.speciesOf]); null = the same. The pages'
      * rows, evolutions, moves and pictures go by species id, the entries by Dex number. */
@@ -92,6 +92,15 @@ val POKEDEX_HEARTFELT = POKEDEX_HEARTGOLD.copy(
     speciesCount = HeartfeltGold.LAST_NATIONAL_SPECIES + 1, nationalCount = HeartfeltGold.LAST_NATIONAL, gen4 = GEN4_DEX_HEARTFELT,
 )
 
+/** HG Reloaded's dex ([HgReloaded]): Heartfelt Gold's numbering, its own pages, HeartGold's machines (its personal records
+ * keep their bits). */
+val GEN4_DEX_HG_RELOADED = Gen4DexTables(
+    NdsArt.HG_RELOADED_DEX, NdsArt.HG_RELOADED_FRONT, tmMovesHeartGold, lastSpecies = HeartfeltGold.LAST_NATIONAL,
+    heartfelt = true, speciesOf = HgReloaded::speciesOf, dexOf = HgReloaded::nationalOf,
+)
+
+val POKEDEX_HG_RELOADED = POKEDEX_HEARTFELT.copy(gen4 = GEN4_DEX_HG_RELOADED)
+
 /** A dex read from the cart (a Game Boy's bytes, a DS game's files), not a GBA ROM's tables. */
 val PokedexTables.cartDex: Boolean get() = gameBoy || gen4 != null
 
@@ -123,13 +132,19 @@ object Gen4Dex {
 
     fun levelUp(t: Gen4DexTables, species: Int): List<LevelMove>? = load(t)?.levelUp?.get(species)
 
-    /** [species]' TMs and HMs ("TM06", the move), from the cart's bits and the bag's machine list. */
+    /** [species]' TMs and HMs ("TM06", the move), from the cart's bits and the bag's machine list; on Boundless Black 2
+     * also the machines it added past TM95 that fit ([BoundlessBlack2.Data.fits], their own labels: "TM96", "HM07"). */
     fun machines(t: Gen4DexTables, species: Int): List<TeachMove>? {
         val bits = load(t)?.machines?.get(species) ?: return null
         val moves = t.moves
-        return moves.indices.filter { i -> i / 8 < bits.size && (bits[i / 8].toInt() shr (i % 8)) and 1 != 0 }.map { i ->
+        val retail = moves.indices.filter { i -> i / 8 < bits.size && (bits[i / 8].toInt() shr (i % 8)) and 1 != 0 }.map { i ->
             TeachMove(if (i < t.tmCount) "TM${(i + 1).pad(2)}" else "HM${(i - t.tmCount + 1).pad(2)}", moves[i])
         }
+        val added = if (t.boundless) BoundlessBlack2.data?.let { d ->
+            d.shownMachines.filter { d.fits(it, species) }.sortedWith(compareBy({ it.hm }, { it.number })).map { TeachMove(it.label, it.move) }
+        }.orEmpty() else emptyList()
+        if (added.isEmpty()) return retail
+        return (retail + added).sortedWith(compareBy({ it.label.startsWith("HM") }, { it.label.drop(2).toIntOrNull() ?: 0 }))
     }
 
     private fun pathOf(t: Gen4DexTables): String? = NdsArt.dir?.let { (it / t.pages).toString() }
@@ -241,7 +256,7 @@ object Gen4Dex {
         }
     }
 
-    /** Heartfelt Gold's methods (hg-engine's newer numbering, checked against its own guide's list of evolutions): HeartGold's
+    /** Heartfelt Gold's and HG Reloaded's methods (hg-engine's newer numbering, checked against Heartfelt Gold's own guide's list of evolutions): HeartGold's
      * 1 - 26 as they are, then 27 / 28 a level by day / night, 29 a level at dusk, 30 a level in the rain, 31 a move of type
      * [p], 32 a level with a Dark Pokémon along, 36 [p] critical hits in a battle; 34 / 35 (TOXEL's natures), 37 (YAMASK's
      * damage), 47 (a form counter) and the rest a special condition. */

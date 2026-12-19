@@ -1,0 +1,65 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon Super Emerald v1.8 (BPEE, 32 MB, sha1 9c0715a0…; the author's BPS over Emerald): pokeemerald-expansion 1.18.0 (its
+# RHHEXP block), gcc, no source. Retail Emerald's save loads in it as it is (CONTINUE; retail's species and item ids read as
+# the hack's own), and was saved in game from its START menu: `super_emerald` (Route 114). Every address read in its captures:
+# - Every RAM global from its own code (EngineSites, scripts/gen_engine_sites.py --rom), each then read in the dumps: the
+#   party the game's party screen shows, money SB1 +0x490 XOR the key at SB2 +0xAC, gMapHeader's section (ROUTE 114, 0x1D).
+# - gBagPockets 0x02006C34 (21 code references): five 12-byte records, a second pointer before a u16 of capacity:10 and the
+#   pocket's id:6 (`bagPocketStride`); Emerald's order. Its ITEMS pocket (SB1 +0x3B58, 80 slots) holds what the game's bag
+#   showed, quantities XOR the key.
+# - Battle (a scripted wild PIDGEY, `super_emerald_battle`, through its ScriptContext_SetupScript 0x0821084D): gBattleMons
+#   Generation 3 Evolved's 0x8C-byte BattlePokemon (the foe at +0x8C); gBattlerControllerFuncs 0x03002384 read in each menu
+#   (action, moves, bag, party); gActionSelectionCursor 0x0200026C (RIGHT 0 -> 1, DOWN -> 3, LEFT -> 2) and
+#   gMoveSelectionCursor 0x02000270: a written move cell 2 + A used DISABLE (its PP 20 -> 19), a written action cell 2 + A
+#   opened the party. gPartyMenu 0x0203300C: its slotId (+9) walked 0 -> 1 -> 2 with DOWN and back with UP (a list); A, SHIFT
+#   sent slot 1 in, and gBattlerPartyIndexes 0x02000378 went 0 -> 1.
+# - ROM: its GF ROM header's gSpeciesInfo (0x108-byte records: the icon at +0x68, its palette index at +0x8A), gItemsInfo
+#   (0x30 bytes) and gMonIconPaletteTable; names through SUPER_EMERALD_ROM_TEXT.
+[config.super_emerald]
+# PC anywhere and FLY (gamedata/gen3/records/super_emerald.toml).
+fieldItems = 'FIELD_ITEMS_SUPER_EMERALD'
+playerParty = 0x020330CC
+playerPartyCount = 0x020330C4
+battleMons = 0x0200050C
+battleMonLayout = 'GEN3_EVOLVED_BATTLE_MON'
+battlerPositions = 0x020002AC
+battlerPartyIndexes = 0x02000378
+enemyParty = 0x02033324
+battlersCount = 0x020000D8
+battleTypeFlags = 0x020000D4
+actionCursor = 0x0200026C
+moveCursor = 0x02000270
+battlerControllerFuncs = 0x03002384
+handleInputChooseAction = 0x08059F85
+handleInputChooseMove = 0x08059331
+completeWhenChoseItem = 0x080580E9
+waitForMonSelection = 0x0805812D
+partyMenu = 0x0203300C
+gMain = 0x03006658
+saveBlock1Ptr = 0x0300515C
+saveBlock2Ptr = 0x03005158
+objectEvents = 0x0200169C
+mapHeader = 0x02001BB0
+bagPockets = 0x02006C34
+bagPocketCount = 5
+bagPocketStride = 12
+bagPocketOrder = 'EMERALD_BAG_POCKET_ORDER'
+encryptionKeyOff = 0xAC
+moneyOff = 0x490
+playerGenderOff = 0x08
+speciesMask = 0x7FF
+moveMask = 0x7FF
+ppMask = 0x7F
+heldItemMask = 0x3FF
+eggSpecies = 1573
+monIconTable = 0x08993958 # gSpeciesInfo[0].iconSprite
+monIconStride = 0x108
+monIconPaletteIndices = 0x0899397A
+monPalIdxStride = 0x108
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x08F4C2EC
+itemIconTable = 0x0893CEFC # gItemsInfo[0].icon
+itemIconStride = 0x30
+itemPalCompressed = false
+itemDescs = { base = 0x0893CEEC, stride = 0x30, descOff = -8, count = 887 }

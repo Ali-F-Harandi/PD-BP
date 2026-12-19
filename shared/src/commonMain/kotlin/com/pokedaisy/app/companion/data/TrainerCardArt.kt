@@ -174,7 +174,7 @@ object TrainerCardArt {
 
     private fun blobs(style: CardStyle) = when (style) {
         CardStyle.KANTO -> KANTO
-        CardStyle.HOENN -> HOENN
+        CardStyle.HOENN, CardStyle.MODERN_EMERALD -> HOENN
         CardStyle.UNBOUND -> UNBOUND
         CardStyle.GLAZED -> GLAZED
         CardStyle.IMPERIUM -> IMPERIUM
@@ -192,20 +192,43 @@ object TrainerCardArt {
         CardStyle.HOENN_FR -> HOENN_FR
         CardStyle.HOENN_IT -> HOENN_IT
         CardStyle.HOENN_ES -> HOENN_ES
+        CardStyle.RUBY_SAPPHIRE, CardStyle.RUBY_SAPPHIRE_REV0, CardStyle.ROYAL_SAPPHIRE -> error("Ruby / Sapphire's card is drawn by renderRubySapphire")
         CardStyle.CRYSTAL, CardStyle.GOLD_SILVER -> error("the Game Boy cards are Gen2TrainerCard's")
         CardStyle.RED_BLUE, CardStyle.RED_BLUE_DE, CardStyle.RED_BLUE_FR, CardStyle.RED_BLUE_IT,
         CardStyle.RED_BLUE_ES, CardStyle.YELLOW, CardStyle.YELLOW_DE -> error("the Game Boy cards are Gen1TrainerCard's")
     }
 
+    private val RS_STYLES = setOf(CardStyle.RUBY_SAPPHIRE, CardStyle.RUBY_SAPPHIRE_REV0, CardStyle.ROYAL_SAPPHIRE)
+
+    /** The card's front pics and palettes: Brendan's, Brendan's palette, May's, May's palette. */
+    private fun rsPics(style: CardStyle) =
+        if (style == CardStyle.ROYAL_SAPPHIRE) listOf(RomBlob.RS_PIC_BRENDAN, RomBlob.RSR_PIC_BRENDAN_PAL, RomBlob.RSR_PIC_MAY, RomBlob.RSR_PIC_MAY_PAL)
+        else listOf(RomBlob.RS_PIC_BRENDAN, RomBlob.RS_PIC_BRENDAN_PAL, RomBlob.RS_PIC_MAY, RomBlob.RS_PIC_MAY_PAL)
+
+    /**
+     * Ruby / Sapphire's card (pokeruby's src/trainer_card.c): its own tiles, tilemaps, badges, text palettes and front pics
+     * (Emerald redrew them), Emerald's star-count / female / badge palettes (the same bytes), and the
+     * old text engine's font 3 (rev 0's before rev 1 redrew six glyphs).
+     */
+    private fun rubySapphireBlobs(style: CardStyle) = listOf(
+        RomBlob.RS_CARD_GFX, RomBlob.RS_CARD_FRONT, RomBlob.RS_CARD_BACK,
+        RomBlob.EM_CARD_PAL0, RomBlob.EM_CARD_PAL1, RomBlob.EM_CARD_PAL2, RomBlob.EM_CARD_PAL3, RomBlob.EM_CARD_PAL4,
+        RomBlob.EM_CARD_FEMALE_PAL, RomBlob.EM_CARD_BADGES_PAL, RomBlob.RS_CARD_STAR_PAL, RomBlob.RS_CARD_STAT_PAL,
+        RomBlob.RS_CARD_BADGES_GFX, RomBlob.RS_CARD_BADGES_MAP, RomBlob.RS_FONT_PAL,
+    ) + rsPics(style) + if (style == CardStyle.RUBY_SAPPHIRE_REV0) listOf(RomBlob.RS0_FONT3, RomBlob.RS0_FONT3_WIDTHS)
+        else listOf(RomBlob.RS_FONT3, RomBlob.RS_FONT3_WIDTHS)
+
+    private fun allBlobs(style: CardStyle) = if (style in RS_STYLES) rubySapphireBlobs(style) else blobs(style).all
+
     /** Every blob a card needs, every style. */
-    val BLOBS: List<RomBlob> = CardStyle.entries.filter { it !in Gen2TrainerCard.STYLES && it !in Gen1TrainerCard.STYLES }.flatMap { blobs(it).all }.distinct()
+    val BLOBS: List<RomBlob> = CardStyle.entries.filter { it !in Gen2TrainerCard.STYLES && it !in Gen1TrainerCard.STYLES }.flatMap { allBlobs(it) }.distinct()
 
     /** One style's decoded blobs. */
     class Art internal constructor(override val style: CardStyle, internal val d: Map<RomBlob, ByteArray>) : CardArt
 
     /** [style]'s card from [get], or null unless every blob is there. */
     fun art(style: CardStyle, get: (RomBlob) -> ByteArray?): Art? {
-        val d = blobs(style).all.associateWith { get(it) ?: return null }
+        val d = allBlobs(style).associateWith { get(it) ?: return null }
         return Art(style, d)
     }
 
@@ -274,6 +297,12 @@ object TrainerCardArt {
             link = "Link Battles", trades = "Pokémon Trades", blocks = "S W/Friends", contests = "Won Contests W/Friends",
             points = "Battle Points Won", moneyDigits = 7, dexDigits = 4, white = true,
         )
+        // Modern Emerald's strings.c and trainer_card.c (money in 7 digits).
+        CardStyle.MODERN_EMERALD -> Words(
+            name = "Name: ", money = "Money", dex = "Pokédex", time = "Time", cardOf = "'s Trainer Card", hof = "Hall of Fame Debut  ",
+            link = "Link Battles", trades = "Pokémon Trades", blocks = "s w/Friends", contests = "Won Contests w/Friends",
+            points = "Battle Points Won", moneyDigits = 7,
+        )
         else -> Words()
     }
 
@@ -285,6 +314,7 @@ object TrainerCardArt {
      */
     fun render(art: Art, card: TrainerCardInfo, back: Boolean, colon: Boolean = true, backdrop: Boolean = true,
                pic: Pair<ByteArray, ByteArray>? = null): RomArt.Image {
+        if (art.style in RS_STYLES) return renderRubySapphire(art, card, back, colon, backdrop, pic)
         val b = blobs(art.style)
         val kanto = !art.style.hoenn
         val ry = art.style == CardStyle.RECHARGED_YELLOW || art.style == CardStyle.RECHARGED_YELLOW_V1_9
@@ -365,6 +395,164 @@ object TrainerCardArt {
             else -> hoennText(t, card, back, colon, art.style)
         }
         return img
+    }
+
+    /**
+     * Ruby / Sapphire's card, as pokeruby's src/trainer_card.c lays it out: BG3 the backdrop (one tile, 18 in palette 1, in
+     * every cell: drawn here, its tilemap too plain to find in the ROM), BG2 the card's front or back, BG1 the stars (tile
+     * 0x8F, palette 4, row 6 from column 15), the badges (rows 15-16, from column 4, three apart, by gTrainerCardBadgesMap
+     * in palette 3) and the trainer pic (tiles 0xC4.., palette 5, tile 19,5), BG0 the text. BG0-2 sit 4 px lower (their
+     * VOFS -4), BG3 doesn't. Palettes: the card's three by star count at 0-2, the female ones over 1, badges 3, the star 4,
+     * the pic 5, the stats' red 14, the window's 15.
+     */
+    private fun renderRubySapphire(art: Art, card: TrainerCardInfo, back: Boolean, colon: Boolean, backdrop: Boolean,
+                                   pic: Pair<ByteArray, ByteArray>?): RomArt.Image {
+        fun d(r: RomBlob) = art.d.getValue(r)
+        val rev0 = art.style == CardStyle.RUBY_SAPPHIRE_REV0
+        val pals = listOf(RomBlob.EM_CARD_PAL0, RomBlob.EM_CARD_PAL1, RomBlob.EM_CARD_PAL2, RomBlob.EM_CARD_PAL3, RomBlob.EM_CARD_PAL4)
+        val pal = IntArray(256)
+        RomArt.palette(d(pals[card.stars.coerceIn(0, 4)])).copyInto(pal, 0)
+        if (card.female) RomArt.palette(d(RomBlob.EM_CARD_FEMALE_PAL)).copyInto(pal, 16)
+        RomArt.palette(d(RomBlob.EM_CARD_BADGES_PAL)).copyInto(pal, 48)
+        RomArt.palette(d(RomBlob.RS_CARD_STAR_PAL)).copyInto(pal, 64)
+        val pics = rsPics(art.style)
+        val picPal = pic?.second ?: d(if (card.female) pics[3] else pics[1])
+        RomArt.palette(picPal).copyInto(pal, 80)
+        RomArt.palette(d(RomBlob.RS_CARD_STAT_PAL)).copyInto(pal, 224)
+        RomArt.palette(d(RomBlob.RS_FONT_PAL)).copyInto(pal, 240)
+        // VRAM's first charblock: the card's tiles, the badges' at 0x1480, the pic's at 0x1880 (tile 0xC4).
+        val vram = ByteArray(0x4000)
+        d(RomBlob.RS_CARD_GFX).copyInto(vram)
+        d(RomBlob.RS_CARD_BADGES_GFX).copyInto(vram, 0x1480)
+        (pic?.first ?: d(if (card.female) pics[2] else pics[0])).let { it.copyInto(vram, 0x1880, 0, minOf(it.size, 0x800)) }
+        val img = RomArt.Image(240, 160)
+        if (backdrop) {
+            img.argb.fill(pal[0])
+            for (ty in 0 until 20) for (tx in 0 until 30) tile(img, vram, pal, 0x1012, tx, ty)
+        }
+        // A 32-wide tilemap drawn [dy] px lower, the rows above wrapping round from its bottom (empty).
+        fun layer(map: IntArray, dy: Int) {
+            for (ty in 0 until 20) for (tx in 0 until 30) {
+                val e = map[ty * 32 + tx]
+                if (e != 0) tileAt(img, vram, pal, e, tx * 8, ty * 8 + dy)
+            }
+        }
+        val bg2 = d(if (back) RomBlob.RS_CARD_BACK else RomBlob.RS_CARD_FRONT).let { m -> IntArray(32 * 20) { u16(m, it) } }
+        // TrainerCard_ClearPokedexLabel: no POKéDEX yet, its label's cells (rows 10-11, columns 3-16) go blank (tile 1).
+        if (!back && card.dexCaught == null) for (ty in 10..11) for (tx in 3..16) bg2[ty * 32 + tx] = 1
+        layer(bg2, 4)
+        if (!back) {
+            val bg1 = IntArray(32 * 20)
+            var t = 0xC4
+            for (ty in 5..12) for (tx in 19..26) bg1[ty * 32 + tx] = t++ or 0x5000
+            for (i in 0 until card.stars.coerceIn(0, 4)) bg1[6 * 32 + 15 + i] = 0x408F
+            val badges = d(RomBlob.RS_CARD_BADGES_MAP)
+            for (i in 0 until 8) if (card.badges and (1 shl i) != 0) {
+                val x = 4 + 3 * i
+                bg1[15 * 32 + x] = u16(badges, i * 4) or 0x3000
+                bg1[15 * 32 + x + 1] = u16(badges, i * 4 + 1) or 0x3000
+                bg1[16 * 32 + x] = u16(badges, i * 4 + 2) or 0x3000
+                bg1[16 * 32 + x + 1] = u16(badges, i * 4 + 3) or 0x3000
+            }
+            layer(bg1, 4)
+        }
+        val t = Font3(img, d(if (rev0) RomBlob.RS0_FONT3 else RomBlob.RS_FONT3), d(if (rev0) RomBlob.RS0_FONT3_WIDTHS else RomBlob.RS_FONT3_WIDTHS), pal)
+        rubySapphireText(t, card, back, colon)
+        return img
+    }
+
+    /** What TrainerCard_Front_PrintTexts / TrainerCard_Back_PrintTexts print (English rev 0 / 1 / 2: the same strings). */
+    private fun rubySapphireText(t: Font3, c: TrainerCardInfo, back: Boolean, colon: Boolean) {
+        val label = 15
+        val red = 14
+        // MenuPrint_RightAligned: the string's right end at tile [right].
+        fun right(s: List<Int>, right: Int, top: Int, p: Int = label) = t.print(right * 8 - t.width(s), top * 8, s, p)
+        if (!back) {
+            t.print(7 * 8, 5 * 8, c.name, label)
+            t.print(20 * 8, 2 * 8, digits(c.trainerId, 5, LEADING_ZEROS, 0), label)
+            right(enc("¥") + digits(c.money.toInt(), 10, LEFT, 0), 16, 8)
+            c.dexCaught?.let { right(digits(it, 3, LEFT, 0), 16, 10) }
+            // FormatPlayTime (the colon blinks to a space), right-aligned in 48 px from tile 10.
+            val time = digits(c.hours, 10, LEFT, 0) + listOf(0x00, if (colon) 0xF0 else 0x00, 0x00) + digits(c.minutes, 2, LEADING_ZEROS, 0)
+            t.print(10 * 8 + maxOf(0, 48 - t.width(time)), 12 * 8, time, label)
+            return
+        }
+        right(c.name + enc("'s TRAINER CARD"), 28, 2)
+        val sep = listOf(0x00, 0xF0, 0x00)
+        if (c.hofDebut != 0) {
+            t.print(3 * 8, 5 * 8, enc("FIRST HALL OF FAME"), label)
+            val hof = digits(c.hofDebut ushr 16, 3, RIGHT, 0) + sep + digits((c.hofDebut shr 8) and 0xFF, 2, LEADING_ZEROS, 0) + sep +
+                digits(c.hofDebut and 0xFF, 2, LEADING_ZEROS, 0)
+            right(hof, 28, 5, red)
+        }
+        if (c.linkWins != 0 || c.linkLosses != 0) {
+            t.print(3 * 8, 7 * 8, enc("LINK CABLE BATTLES  W/            L/"), label)
+            right(digits(c.linkWins, 10, LEFT, 0), 22, 7, red)
+            right(digits(c.linkLosses, 10, LEFT, 0), 28, 7, red)
+        }
+        if (c.battleTowerWins != 0 || c.battleTowerStreak != 0) {
+            // "BATTLE TOWER W/{CLEAR_TO 0x72}&{CLEAR_TO 0x98}STRAIGHT", its numbers right-aligned in 24 px at x 112 / 149.
+            t.print(3 * 8, 15 * 8, enc("BATTLE TOWER W/"), label)
+            t.print(3 * 8 + 0x72, 15 * 8, enc("&"), label)
+            t.print(3 * 8 + 0x98, 15 * 8, enc("STRAIGHT"), label)
+            for ((n, x) in listOf(c.battleTowerWins to 112, c.battleTowerStreak to 149)) {
+                val s = digits(n, 10, LEFT, 0)
+                t.print(x + maxOf(0, 24 - t.width(s)), 120, s, red)
+            }
+        }
+        if (c.linkContests != 0) {
+            t.print(3 * 8, 13 * 8, enc("CONTESTS W/FRIENDS W/"), label)
+            right(digits(c.linkContests, 3, RIGHT, 0), 28, 13, red)
+        }
+        if (c.linkPokeblocks != 0) {
+            t.print(3 * 8, 11 * 8, listOf(0x55, 0x56, 0x57, 0x58, 0x59) + enc("S W/FRIENDS"), label)
+            right(digits(c.linkPokeblocks, 5, RIGHT, 0), 28, 11, red)
+        }
+        if (c.trades != 0) {
+            t.print(3 * 8, 9 * 8, enc("POKéMON TRADES"), label)
+            right(digits(c.trades, 5, RIGHT, 0), 28, 9, red)
+        }
+    }
+
+    /** [tile] at any pixel ([x], [y]), clipped to the screen. */
+    private fun tileAt(img: RomArt.Image, tiles: ByteArray, pal: IntArray, e: Int, x0: Int, y0: Int) {
+        val t = e and 0x3FF
+        val pn = e shr 12
+        for (y in 0 until 8) for (x in 0 until 8) {
+            val px = x0 + x
+            val py = y0 + y
+            if (px !in 0 until 240 || py !in 0 until 160) continue
+            val sx = if (e and 0x400 != 0) 7 - x else x
+            val sy = if (e and 0x800 != 0) 7 - y else y
+            val byte = tiles.getOrElse(t * 32 + sy * 4 + sx / 2) { 0 }.toInt()
+            val v = if (sx and 1 != 0) (byte shr 4) and 15 else byte and 15
+            if (v != 0) img.argb[py * 240 + px] = pal[pn * 16 + v]
+        }
+    }
+
+    /**
+     * Ruby / Sapphire's font 3 (text mode 2) on BG0, which sits 4 px lower: 8x16 4bpp glyphs (top tile, then bottom),
+     * drawn to their width; 0xF is the text colour (1), 0xE its shadow (8), 0 see-through, in the BG palette given.
+     */
+    private class Font3(val img: RomArt.Image, val font: ByteArray, val widths: ByteArray, val pal: IntArray) {
+        fun width(s: List<Int>) = s.sumOf { widths[it].toInt() and 0xFF }
+
+        fun print(x0: Int, y0: Int, s: List<Int>, palette: Int) {
+            var x = x0
+            for (g in s) {
+                val w = widths[g].toInt() and 0xFF
+                for (y in 0 until 16) for (px in 0 until minOf(w, 8)) {
+                    val base = g * 64 + (y / 8) * 32 + (y % 8) * 4 + px / 2
+                    val b = font.getOrElse(base) { 0 }.toInt()
+                    val v = if (px and 1 != 0) (b shr 4) and 15 else b and 15
+                    val c = when (v) { 0 -> continue; 0xE -> 8; 0xF -> 1; else -> v }
+                    val sx = x + px
+                    val sy = y0 + y + 4
+                    if (sx in 0 until 240 && sy in 0 until 160) img.argb[sy * 240 + sx] = pal[palette * 16 + c]
+                }
+                x += w
+            }
+        }
     }
 
     /**

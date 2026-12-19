@@ -29,12 +29,29 @@ bool overlay_menu_open();
 bool overlay_touch_screen();
 // This frame's field read says a battle runs: the core lets EXPAND carry the battle into the wide margins.
 bool overlay_battle();
+// BATTLE BUTTONS (the DSperate core's strip, linux/libretro-ds/battle_strip.h): once a frame after overlay_keys, the battle
+// read, the strip's D-pad / A / B ([pressed] / [held], libretro ids) and Platinum's art off [bottomXrgb] (the touch screen,
+// XRGB, may be null). [peek]: the touch screen is on show by hand (R2, the stylus cursor), so no strip. Returns the keys the
+// game must not see. While overlay_strip_active the battle's command and move screens don't float in.
+unsigned overlay_strip_frame(int fieldBits, unsigned pressed, unsigned held, bool peek, const uint32_t* bottomXrgb);
+bool overlay_strip_active();
+// The strip's tap on the game's touch screen this frame (DS pixels), false when it has none.
+bool overlay_strip_tap(bool& down, int& x, int& y);
+// The strip over [topXrgb] (the 256x192 top screen) at twice its size in [stage] (512x384), and the first stage row it
+// drew on (even); -1 when no strip shows this frame.
+int overlay_strip_draw(std::vector<uint32_t>& stage, const uint32_t* topXrgb);
 // The companion's SCREENS rows: SINGLE SCREEN (one screen only), SWAP SCREENS (top and touch trade places), DS TOUCH
 // SCREEN (the peeked touch screen fills the picture) and OVERLAY (0 none, 1 DAISY, 2 PIXEL).
 bool overlay_single_screen();
 bool overlay_swap_screens();
 bool overlay_touch_stretch();
 int overlay_style();
+int overlay_side_bars(); // SIDE BARS: the companion's row (0 DEFAULT, 1 BLACK, 2 MY PICTURES)
+// SHINY HUNT: a load or restart waits while a shiny is out ([held]); after one, a RESETS try is counted ([loaded]). [close]
+// writes the hunts and lets go of the game's names and icons (unload).
+bool overlay_hunt_load_held();
+void overlay_hunt_loaded();
+void overlay_hunt_close();
 // The companion's ASPECT / ZOOM (its SETTINGS, the app's SCREEN group): the core lays the wide picture out for them.
 // ZOOM is the app's list step, 0 = 1x (EXPAND as it was).
 bool overlay_wide();
@@ -64,7 +81,12 @@ void overlay_view(int topX, int topY, bool topShown);
 void overlay_hud_box(int x, int y, int w, int h);
 // A host that draws the HUD itself (PD_ENV_SET_HUD): draw_hud keeps it out of the frame then, and overlay_hud_native hands
 // it the picture at its own resolution, so a ZOOM step's canvas scaling never resamples it.
-void overlay_hud_host(bool host);
+// [environment]: the core's, asked for the HUD's room in the window (PD_ENV_GET_HUD_ROOM): a host that knows it gets the HUD
+// drawn at the window's own pixels with the app's full-size parts (overlay_hud_windowed), not the 256x192 picture.
+void overlay_hud_host(bool host, bool (*environment)(unsigned, void*));
+bool overlay_hud_windowed(void);
+// How much of the height the HUD's bottom right corner takes: PICTURE IN PICTURE's touch screen sits above it.
+double overlay_hud_clear(void);
 // The companion as a window over the running game (PD_ENV_SET_COMPANION): [host] the frontend shows one; [panelW] x
 // [panelH] its window. Set before overlay_compose each frame; the window is used where pd_companion_size gives one.
 void overlay_companion_window(bool host, int panelW, int panelH);
@@ -87,10 +109,16 @@ void overlay_web(bool on);
 bool overlay_web_panel(std::vector<uint32_t>& pixels, int& w, int& h);
 // A tap from the page in that 341 x 256 panel: the companion's own touch, never the game's.
 void overlay_web_touch(int x, int y, bool down);
+// Dual-screen Linux / desktop host (PD_ENV_DUAL_SCREEN / PD_ENV_SET_SECOND_SCREEN):
+void overlay_second_ask(int& single, int& swap); // what SINGLE SCREEN / SWAP SCREENS were set to (-1 nothing)
+void overlay_second(bool has, bool on, bool single, bool swap); // the host's answer
+bool overlay_dual_panel(std::vector<uint32_t>& pixels, int w, int h);
+void overlay_close_companion();
 // A pointer press on the picture (the overlay's own size while it shows, canvas pixels): true when the companion, the
 // HUD or the quick menu takes it, so the game's touch screen doesn't. A click on a HUD part runs it; on a quick menu
-// tile, runs the tile; on the companion, its tab, row, button or gear.
-bool overlay_pointer(int x, int y, bool down);
+// tile, runs the tile; on the companion, its tab, row, button or gear. [hudX], [hudY]: the same press on the HUD as the
+// host places it (PD_ENV_GET_HUD_POINTER): canvas pixels, or 0..0xFFFE over the HUD itself when it's overlay_hud_windowed.
+bool overlay_pointer(int x, int y, bool down, int hudX, int hudY);
 // The wheel, in notches (>0 down): the companion's open list moves as UP / DOWN would. True when the overlay took it.
 bool overlay_wheel(int notches);
 // When the overlay shows, [frame] (the game's composed picture, [w] x [h]) becomes the overlay's at twice the size, and
@@ -111,7 +139,11 @@ bool overlay_set_fast_forward(bool on);
 // few times a second while the game shows. [msg] is filled and true returned; the DS core sends it to the host.
 bool overlay_status(struct pd_status_bar* msg);
 // FF AUDIO: the game's sound under fast-forward. False silences the audio batch while the host fast-forwards.
+// FF MUSIC: whether the game's own sound is heard sped up under fast-forward, and STEADY (the song at its real speed
+// from a copy of the game's sound side, pk_nds_music.h; offered where the host plays real-speed sound under FF).
 bool overlay_ff_audio();
+bool overlay_ff_steady();
+void overlay_ff_steady_host(bool host);
 // The companion / screen buttons the settings name, in libretro ids: the game never sees them, and the screen one toggles
 // the bottom screen alone (screen_id is -1 for NONE).
 unsigned overlay_companion_button();

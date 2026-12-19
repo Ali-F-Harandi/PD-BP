@@ -74,7 +74,24 @@ string(REGEX MATCH "\"[^\"]+\"" POCKET_VERSION "${POCKET_VERSION_LINE}")
 # Bug reports' build number: the app's versionCode.
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../app/build.gradle.kts POCKET_BUILD_LINE REGEX "versionCode = [0-9]+")
 string(REGEX MATCH "[0-9]+" POCKET_BUILD "${POCKET_BUILD_LINE}")
-add_executable(pokedaisy-linux main.c library.c licenses.c test_runs.c bug_report.c cover_png.c rom_zip.c shared_save.c status_bar.c web.c ra.c)
+add_executable(pokedaisy-linux main.c battery.c library.c licenses.c test_runs.c bug_report.c cover_png.c side_bars.c rom_zip.c texture_pack.c shared_save.c status_bar.c web.c ra.c settings_file.c
+  discord.c pick.c screenscraper.c second_panel.c)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  include(CheckIncludeFile)
+  check_include_file(drm/drm_mode.h HAVE_DRM_HEADERS) # the kernel's
+  check_include_file(libdrm/drm_mode.h HAVE_LIBDRM_HEADERS) # Debian has them in libdrm-dev alone
+  if(NOT HAVE_DRM_HEADERS AND NOT HAVE_LIBDRM_HEADERS)
+    message(WARNING "No DRM headers (linux-libc-dev, libdrm-dev): built without the second panel of ArmadaOS's Game Mode")
+  endif()
+endif()
+include(screenscraper.cmake)
+pd_screenscraper(pokedaisy-linux)
+# DISCORD STATUS (discord.h): the application id in Discord's developer portal; without one the setting isn't shown.
+set(POCKET_DISCORD_APP_ID "" CACHE STRING "PokeDaisy's Discord application id (discord.h's default when empty)")
+target_compile_definitions(pokedaisy-linux PRIVATE POCKET_DISCORD)
+if(POCKET_DISCORD_APP_ID)
+  target_compile_definitions(pokedaisy-linux PRIVATE "PD_DISCORD_APP_ID=\"${POCKET_DISCORD_APP_ID}\"")
+endif()
 if(POCKET_VERSION)
   target_compile_definitions(pokedaisy-linux PRIVATE POCKET_VERSION=${POCKET_VERSION})
 endif()
@@ -89,9 +106,21 @@ target_include_directories(pokedaisy-linux PRIVATE
 target_compile_definitions(pokedaisy-linux PRIVATE PD_RETROACHIEVEMENTS=1 PD_HW_RENDER=1)
 target_compile_options(pokedaisy-linux PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(pokedaisy-linux PRIVATE pd_host_ui pd_puff pd_inflate pd_rcheevos ${SDL2_LIBRARY} m Threads::Threads ${CMAKE_DL_LIBS})
+# POCKET_VULKAN: a Vulkan context for a core that asks for one (the 3DS core, Azahar's: hw_vk.c), its frames read back.
+# The Vulkan library is loaded when a 3DS game starts (MoltenVK beside the app on a Mac), so only the headers are needed
+# here: Azahar's copy, else the system's. On by default where they are found.
+find_path(PD_VULKAN_INCLUDE vulkan/vulkan.h HINTS ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/azahar/externals/vulkan-headers/include)
+option(POCKET_VULKAN "A Vulkan context for the 3DS core (hw_vk.c)" ON)
+if(POCKET_VULKAN AND PD_VULKAN_INCLUDE)
+  target_sources(pokedaisy-linux PRIVATE hw_vk.c)
+  target_include_directories(pokedaisy-linux PRIVATE ${PD_VULKAN_INCLUDE})
+  target_compile_definitions(pokedaisy-linux PRIVATE POCKET_VULKAN=1)
+  message(STATUS "Vulkan for the 3DS core: ${PD_VULKAN_INCLUDE}")
+endif()
 # A small JSON reader: the PC games' companion snapshot and CLOUD SYNC's answers.
 add_library(pd_json STATIC pc_json.c)
 target_compile_options(pd_json PRIVATE -Wall -Wextra)
+target_link_libraries(pokedaisy-linux PRIVATE pd_json) # screenscraper.c
 # CLOUD SYNC (cloud.c, cloud_host.c): the app's cloud saves on this host. Off by default, like the app's
 # FeatureFlags.cloudSync; a build with it on and without the project's keys has no CLOUD SYNC row (the keys are build
 # secrets, never committed: pass them on the command line, as the release scripts do).
@@ -164,8 +193,11 @@ if(POCKET_PC_GAMES)
   target_sources(pokedaisy-linux PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/pc_preloads.h)
   target_include_directories(pokedaisy-linux PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 endif()
+if(APPLE)
+  target_link_libraries(pokedaisy-linux PRIVATE objc) # pick.c: the open panel
+endif()
 if(WIN32)
-  target_link_libraries(pokedaisy-linux PRIVATE comdlg32)
+  target_link_libraries(pokedaisy-linux PRIVATE comdlg32 ole32 uuid shell32)
 endif()
 include(CTest)
 option(POCKET_DSPERATE "Optional DSperate Linux backend" OFF)
@@ -178,15 +210,27 @@ endif()
 if(BUILD_TESTING)
   add_executable(linux-io-test test_host_io.c)
   add_executable(linux-wild-test test_wild.c)
-  foreach(test linux-io-test linux-wild-test)
+  add_executable(linux-hud-names-test test_hud_names.c)
+  foreach(test linux-io-test linux-wild-test linux-hud-names-test)
     target_compile_options(${test} PRIVATE -UNDEBUG -Wall -Wextra -Werror)
     target_link_libraries(${test} PRIVATE pd_linux_common)
     add_test(NAME ${test} COMMAND ${test})
   endforeach()
+  if(APPLE)
+    target_compile_definitions(linux-io-test PRIVATE _DARWIN_C_SOURCE) # mkdtemp, which _POSIX_C_SOURCE alone hides there
+  endif()
+  # Game kits (the cores' kit_files.c): the .pdkit files a player downloads, good, damaged and wrong ones.
+  add_executable(linux-kit-files-test kit_files_test.c kit_files.c)
+  target_compile_options(linux-kit-files-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+  target_link_libraries(linux-kit-files-test PRIVATE pd_host_ui pd_puff m)
   add_executable(linux-rom-zip-test test_rom_zip.c rom_zip.c shared_save.c)
   target_compile_options(linux-rom-zip-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
   target_compile_definitions(linux-rom-zip-test PRIVATE _GNU_SOURCE)
   target_link_libraries(linux-rom-zip-test PRIVATE pd_inflate)
+  add_executable(linux-texture-pack-test test_texture_pack.c texture_pack.c)
+  target_compile_options(linux-texture-pack-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+  target_compile_definitions(linux-texture-pack-test PRIVATE _GNU_SOURCE)
+  target_link_libraries(linux-texture-pack-test PRIVATE pd_inflate)
   # CLOUD SYNC's rule, case for case with the app's SyncPlannerTest; and its client from a command line, for the end-to-end
   # test against the Firebase emulators (the private cloud repo's test/e2e/pc-client.test.js, PD_CLOUD_CLI=<its path>).
   add_executable(linux-cloud-test test_cloud.c cloud_plan.c)
@@ -197,11 +241,26 @@ if(BUILD_TESTING)
   target_compile_options(pokedaisy-cloud-cli PRIVATE -Wall -Wextra -Werror)
   target_link_libraries(pokedaisy-cloud-cli PRIVATE pd_host_ui pd_json m Threads::Threads)
   pocket_cloud_keys(pokedaisy-cloud-cli)
+  # SETTINGS FILE (settings_file.c): export, import, the backup, refusals, in a folder of the build's.
+  add_executable(linux-settings-file-test test_settings_file.c settings_file.c)
+  target_compile_options(linux-settings-file-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+  target_compile_definitions(linux-settings-file-test PRIVATE _GNU_SOURCE)
+  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/settings-file-test)
+  add_test(NAME settings-file COMMAND linux-settings-file-test ${CMAKE_CURRENT_BINARY_DIR}/settings-file-test)
   add_executable(linux-shared-save-test test_shared_save.c shared_save.c)
   target_compile_options(linux-shared-save-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
   target_compile_definitions(linux-shared-save-test PRIVATE _GNU_SOURCE)
   add_test(NAME shared-save COMMAND linux-shared-save-test)
   # SEND A BUG REPORT's pure parts (its zip, redaction, meta, code): bug_report.c without SDL.
+  add_executable(linux-screenscraper-test test_screenscraper.c screenscraper.c)
+  target_compile_options(linux-screenscraper-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+  target_link_libraries(linux-screenscraper-test PRIVATE pd_json)
+  add_test(NAME screenscraper COMMAND linux-screenscraper-test)
+  if(NOT WIN32)
+    add_executable(linux-battery-test test_battery.c battery.c)
+    target_compile_options(linux-battery-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+    add_test(NAME battery COMMAND linux-battery-test ${CMAKE_CURRENT_BINARY_DIR}/battery-test)
+  endif()
   add_executable(linux-bug-report-test test_bug_report.c bug_report.c)
   target_compile_options(linux-bug-report-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
   target_compile_definitions(linux-bug-report-test PRIVATE PD_BUG_PURE)
@@ -211,10 +270,17 @@ if(BUILD_TESTING)
     # The host itself: a crash's note, then a report sent to a stand-in for the endpoint (skipped without curl).
     add_test(NAME bug-report-host COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_bug_report.py $<TARGET_FILE:pokedaisy-linux>)
     set_tests_properties(bug-report-host PROPERTIES SKIP_RETURN_CODE 77)
+    # SCREENSCRAPER's sign-in and fetching, over a stand-in for its API (skipped without curl or the developer login).
+    add_test(NAME screenscraper-host COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_screenscraper.py $<TARGET_FILE:pokedaisy-linux>)
+    set_tests_properties(screenscraper-host PROPERTIES SKIP_RETURN_CODE 77)
   endif()
   # A cross build runs the tool through its emulator: from Python it's not started the way CTest starts a test's binary.
+  add_test(NAME texture-pack COMMAND linux-texture-pack-test)
   add_test(NAME rom-zip COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_rom_zip.py $<TARGET_FILE:linux-rom-zip-test>
     ${CMAKE_CROSSCOMPILING_EMULATOR})
+  if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME kit-files COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_kit_files.py $<TARGET_FILE:linux-kit-files-test>)
+  endif()
   add_test(NAME package-smoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_package.py $<TARGET_FILE:pokedaisy-linux> ${ds_package_args})
   # No SDL call past 2.0.10 (the old ArkOS's SDL): reads the ELF, so cross builds run it too. Not for the static-core
   # build, which only tests the Switch's path and is never packaged for a handheld (it calls SDL 2.0.12's scale mode).
@@ -246,6 +312,24 @@ if(BUILD_TESTING)
     add_test(NAME linux-host-test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_host.py
       $<TARGET_FILE:pokedaisy-linux> ${POCKET_TEST_CORES} ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(linux-host-test PROPERTIES FIXTURES_REQUIRED diagnostics TIMEOUT 120)
+    # DISCORD STATUS against a stand-in socket: a game the library doesn't know by hash never sends its file name.
+    if(UNIX)
+      add_test(NAME discord-status COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_discord.py
+        $<TARGET_FILE:pokedaisy-linux> ${POCKET_TEST_CORES} ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.gb --unnamed)
+      set_tests_properties(discord-status PROPERTIES FIXTURES_REQUIRED diagnostics TIMEOUT 180)
+    endif()
+    add_test(NAME linux-dual-screen-test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_dual_screen.py
+      $<TARGET_FILE:pokedaisy-linux> ${POCKET_TEST_CORES} ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(linux-dual-screen-test PROPERTIES FIXTURES_REQUIRED diagnostics TIMEOUT 120)
+    # The second screen on a panel gamescope lends (second_panel.c), against a stand-in gamescope and kernel.
+    if(HAVE_DRM_HEADERS OR HAVE_LIBDRM_HEADERS)
+      add_library(test_panel_shim MODULE test_panel_shim.c)
+      target_compile_options(test_panel_shim PRIVATE -Wall -Wextra -Werror)
+      target_link_libraries(test_panel_shim PRIVATE ${CMAKE_DL_LIBS})
+      add_test(NAME linux-second-panel-test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_second_panel.py
+        $<TARGET_FILE:pokedaisy-linux> ${POCKET_TEST_CORES} ${CMAKE_CURRENT_BINARY_DIR} $<TARGET_FILE:test_panel_shim>)
+      set_tests_properties(linux-second-panel-test PROPERTIES FIXTURES_REQUIRED diagnostics TIMEOUT 300)
+    endif()
   endif()
   if(CMAKE_CROSSCOMPILING)
     set(headless offscreen)
@@ -254,5 +338,6 @@ if(BUILD_TESTING)
   endif()
   if(POCKET_TEST_CORES AND NOT CMAKE_CROSSCOMPILING)
     set_tests_properties(linux-host-test PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=${headless};SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
+    set_tests_properties(linux-dual-screen-test PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=${headless};SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
 endif()

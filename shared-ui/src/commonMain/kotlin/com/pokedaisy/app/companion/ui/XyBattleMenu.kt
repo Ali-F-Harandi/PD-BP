@@ -135,7 +135,7 @@ fun XyBattleCorner(
             // BAG, RUN, POKéMON left to right, RUN a little lower (the game's arc).
             for ((i, x, y) in listOf(Triple(1, 0f, 60f), Triple(3, 43f, 62f), Triple(2, 86f, 60f))) {
                 Place(x, y, 38f, 38f) {
-                    XyRound(i, state.actionCursor == i, state.actionEnabled(i) && !idle, p, pulse) {
+                    if (i == 3 && state.second) XyBackButton(!idle, p) { state.back() } else XyRound(i, state.actionCursor == i, state.actionEnabled(i) && !idle, p, pulse) {
                         state.actionCursor = i; state.pickAction(i)
                     }
                 }
@@ -267,9 +267,9 @@ private fun XyMoveCard(move: MoveView?, on: Boolean, enabled: Boolean, p: Float,
             }
         }
         // The multiplier on the foe (BATTLE HINTS): a pill on the card's top-right rim, clear of the name.
-        move.vs.firstOrNull()?.let { v ->
-            Box(
-                Modifier.align(Alignment.TopEnd).offset(x = dp(3f), y = -dp(5.5f))
+        androidx.compose.foundation.layout.Row(Modifier.align(Alignment.TopEnd).offset(x = dp(3f), y = -dp(5.5f))) {
+            for (v in foeMarks(move.vs)) Box(
+                Modifier
                     .drawBehind {
                         val r = CornerRadius(size.height / 2)
                         drawRoundRect(XY_EDGE, cornerRadius = r)
@@ -283,6 +283,11 @@ private fun XyMoveCard(move: MoveView?, on: Boolean, enabled: Boolean, p: Float,
         }
     }
 }
+
+/** A move card's marks for the foes out: one each in the order they stand on the screen, left to right (the second of two
+ * stands on the left, in the Gen 6 games and in Sun / Moon), or a single one where it's the same for both. */
+internal fun foeMarks(vs: List<com.pokedaisy.app.companion.data.MoveVsFoe>): List<com.pokedaisy.app.companion.data.MoveVsFoe> =
+    if (vs.size > 1 && vs.all { it.pct == vs[0].pct }) vs.take(1) else vs.reversed()
 
 /** The way back: the touch screen's round blue button in its silver rim, the white return arrow. */
 @Composable
@@ -427,6 +432,8 @@ internal fun DrawScope.insetRect(by: Float) = Rect(by, by, size.width - by, size
 internal fun XyText(
     text: String, size: Float, fill: Color, outline: Color, edge: Float, modifier: Modifier = Modifier,
     weight: FontWeight = FontWeight.Bold, spacing: Float = 0f,
+    /** Sun / Moon's battle words lean ([SmBattleCorner]). */
+    italic: Boolean = false,
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -437,20 +444,23 @@ internal fun XyText(
         val family = remember(appFont, com.pokedaisy.app.companion.ui.theme.AppFonts.custom) { if (appFont.pixel) FontFamily.SansSerif else appFont.family() }
         fun style(px: Float) = TextStyle(
             fontSize = with(density) { px.toSp() }, fontFamily = family, fontWeight = weight, letterSpacing = spacing.em,
+            fontStyle = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
         )
-        val layout = remember(text, size, weight, spacing, max) {
+        val layout = remember(text, size, weight, spacing, max, italic) {
             val first = measurer.measure(text, style(size), maxLines = 1, softWrap = false)
             if (first.size.width <= max || first.size.width == 0) first
             else measurer.measure(text, style(size * max / first.size.width * 0.98f), maxLines = 1, softWrap = false)
         }
+        val under = remember(layout, outline, edge) { layout.ownColor(outline, Stroke(2 * edge, join = StrokeJoin.Round)) }
+        val over = remember(layout, fill) { layout.ownColor(fill, androidx.compose.ui.graphics.drawscope.Fill) }
         Spacer(
             Modifier.size(with(density) { (layout.size.width + 2 * edge).toDp() }, with(density) { (layout.size.height + 2 * edge).toDp() })
                 .drawBehind {
                     if (edge > 0f && outline.alpha > 0f) {
-                        drawText(layout, outline, Offset(edge, edge), drawStyle = Stroke(2 * edge, join = StrokeJoin.Round))
+                        drawText(under, outline, Offset(edge, edge), drawStyle = Stroke(2 * edge, join = StrokeJoin.Round))
                     }
                     // (Fill said outright: the stroke pass's style stays on the layout's paint otherwise.)
-                    drawText(layout, fill, Offset(edge, edge), drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
+                    drawText(over, fill, Offset(edge, edge), drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
                 },
         )
     }

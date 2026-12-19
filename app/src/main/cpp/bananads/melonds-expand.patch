@@ -323,7 +323,53 @@ diff --git a/src/GPU3D_Soft.cpp b/src/GPU3D_Soft.cpp
              {
                  u32 pixeladdr = FirstPixelOffset + y + x;
                  ColorBuffer[pixeladdr] = color;
-@@ -1813,7 +1883,7 @@
+@@ -1739,22 +1809,44 @@
+ 
+ void SoftRenderer3D::FinishRendering()
+ {
++    if (SkippedFrame) return;   // PokeDaisy: no render was started
+     if (RenderThreadRunning.load(std::memory_order_relaxed) && !GPU3D.AbortFrame)
+         Platform::Semaphore_Wait(Sema_RenderDone);
+ }
+ 
+ void SoftRenderer3D::RenderFrame()
+ {
++    // PokeDaisy: a frame nobody will see (GPU::SkippingFrame) isn't rendered; the next one renders whole whatever
++    // RenderFrameIdentical says (it compares with the frame skipped, not with what's in the buffers). The VRAM dirty
++    // state is left as it is: the next render picks up both frames' changes.
++    SkippedFrame = GPU.SkippingFrame;
++    if (SkippedFrame)
++    {
++        RenderAnyway = true;
++        return;
++    }
+     auto textureDirty = GPU.VRAMDirty_Texture.DeriveState(GPU.VRAMMap_Texture, GPU);
+     auto texPalDirty = GPU.VRAMDirty_TexPal.DeriveState(GPU.VRAMMap_TexPal, GPU);
+ 
+     bool textureChanged = GPU.MakeVRAMFlat_TextureCoherent(textureDirty);
+     bool texPalChanged = GPU.MakeVRAMFlat_TexPalCoherent(texPalDirty);
+ 
+-    FrameIdentical = !(textureChanged || texPalChanged) && GPU3D.RenderFrameIdentical;
++    FrameIdentical = !(textureChanged || texPalChanged) && GPU3D.RenderFrameIdentical && !RenderAnyway;
++    RenderAnyway = false;
+ 
+     if (RenderThreadRunning.load(std::memory_order_relaxed))
+     {
++        // PokeDaisy: the frame before has taken every line it was given by now (its 2D lines are drawn) and waited for its
++        // render; a signal still here came from a render nobody waited for, and would let this frame's 2D read 3D lines the
++        // thread hasn't drawn yet. EnableRenderThread no longer starts one on a skipped frame; this catches any other way.
++        if (!RenderThreadRendering)
++        {
++            int lines = 0, done = 0;
++            while (Platform::Semaphore_TryWait(Sema_ScanlineCount, 0)) lines++;
++            while (Platform::Semaphore_TryWait(Sema_RenderDone, 0)) done++;
++            if (lines || done)
++                Platform::Log(Platform::LogLevel::Warn, "3D: dropped %d stale line and %d done signals\n", lines, done);
++        }
+         // "Render thread, you're up! Get moving."
+         Platform::Semaphore_Post(Sema_RenderStart);
+     }
+@@ -1813,7 +1905,7 @@
          return ScrolledLine;
      }
  
@@ -369,7 +415,17 @@ diff --git a/src/GPU3D_Soft.h b/src/GPU3D_Soft.h
 diff --git a/src/GPU.cpp b/src/GPU.cpp
 --- a/src/GPU.cpp
 +++ b/src/GPU.cpp
-@@ -1279,6 +1279,10 @@
+@@ -1171,6 +1171,9 @@
+     }
+     else if (VCount == 215)
+     {
++        // PokeDaisy: the next frame's 3D follows SkipDrawNext (not while a display capture reads the picture back).
++        // Only the 3D: BananaDS's 2D runs its own jobs and threads, and draws every line.
++        SkippingFrame = SkipDrawNext && !(CaptureCnt & (1u << 31));
+         Rend->Start3DRendering();
+     }
+     else if (VCount == 262)
+@@ -1279,6 +1282,10 @@
      }
      else if (VCount == 192)
      {
@@ -383,19 +439,17 @@ diff --git a/src/GPU.cpp b/src/GPU.cpp
 diff --git a/src/GPU.h b/src/GPU.h
 --- a/src/GPU.h
 +++ b/src/GPU.h
-@@ -993,6 +993,23 @@
+@@ -993,6 +993,21 @@
  
      bool RunFIFO = false;
  
-+    // PokeDaisy: fast-forward's frame skip. Before each frame the host says whether it and the next one will be seen
-+    // (SkipDraw / SkipDrawNext). A frame runs lines 0-262: its 2D lines 0-191 draw what's on screen now, its line 215
-+    // starts the next frame's 3D and line 262 the next frame's first sprites - so those follow SkipDrawNext, decided at
-+    // 215 (SkippingFrame, which the 3D renderer reads and which holds through the next frame), and a frame's 2D lines
-+    // are left out only when its 3D was too (the threaded renderer's line count stays in step). Engine A's display
-+    // capture on (the game reads the picture back) draws whatever. Not hardware state: never saved, and nothing the
-+    // game reads depends on it (BG reference points and mosaic restart at every VBlank).
++    // PokeDaisy: fast-forward's frame skip, the 3D only. Before each frame the host says whether the next one will be
++    // seen (SkipDrawNext): a frame's line 215 starts the next frame's 3D, so it follows SkipDrawNext, decided at 215
++    // (SkippingFrame, which the 3D renderer reads and which holds through the next frame: no render, no waits, the
++    // lines its 2D asks for are the last ones drawn). BananaDS's 2D runs its own jobs and threads and draws every line.
++    // Engine A's display capture on (the game reads the picture back) draws whatever. Not hardware state: never saved,
++    // and nothing the game reads depends on it.
 +public:
-+    bool SkipDraw = false;
 +    bool SkipDrawNext = false;
 +    bool SkippingFrame = false;
 +    // PokeDaisy (pk_nds_wide.cpp): called as line 192 starts, before VBlank's IRQ and DMAs - the game's VBlank handler
@@ -478,3 +532,42 @@ diff --git a/src/SPU.h b/src/SPU.h
  
      u8 Read8(u32 addr);
      u16 Read16(u32 addr);
+diff --git a/src/ARMJIT.cpp b/src/ARMJIT.cpp
+index 2ed9eb6..f2413c1 100644
+--- a/src/ARMJIT.cpp
++++ b/src/ARMJIT.cpp
+@@ -1344,6 +1344,9 @@ void ARMJIT::CompileBlock(ARM* cpu) noexcept
+             if (!translatedAddr)
+             {
+                 Log(LogLevel::Warn,"literal in non executable memory?\n");
++                // PokeDaisy: it has no code region to watch (CodeMemRegions is null there): read it at run time
++                if (InvalidLiterals.Find(0) == -1)
++                    InvalidLiterals.Add(0);
+             }
+             if (InvalidLiterals.Find(translatedAddr) == -1)
+             {
+@@ -1465,7 +1468,10 @@ void ARMJIT::CompileBlock(ARM* cpu) noexcept
+             if (startHot ? (nextLocal & ~15u) != (startLocal & ~15u) : IsHotSmc(nextLocal))
+                 break;
+         }
+-    } while(!instrs[i - 1].Info.EndBlock && i < MaxBlockSize && !cpu->Halted && (!cpu->IRQ || (cpu->CPSR & 0x80)));
++    } while(!instrs[i - 1].Info.EndBlock && i < MaxBlockSize && !cpu->Halted && (!cpu->IRQ || (cpu->CPSR & 0x80))
++        // PokeDaisy: a crashed game branches or runs on into memory that can't hold code. The block ends there (the
++        // region's table is null), and Execute finds the PC "in non executable region" as for any other such jump.
++        && LocaliseCodeAddress(cpu->Num, nextInstrAddr[0]));
+ 
+     if (numLiterals)
+     {
+diff --git a/src/ARMJIT_A64/ARMJIT_LoadStore.cpp b/src/ARMJIT_A64/ARMJIT_LoadStore.cpp
+--- a/src/ARMJIT_A64/ARMJIT_LoadStore.cpp
++++ b/src/ARMJIT_A64/ARMJIT_LoadStore.cpp
+@@ -120,7 +120,8 @@ void Compiler::Comp_MemAccess(int rd, int rn, Op2 offset, int size, int flags)
+ 
+     if (NDS.JIT.LiteralOptimizationsEnabled() && rn == 15 && rd != 15 && offset.IsImm && !(flags & (memop_Post|memop_Store|memop_Writeback)))
+     {
+-        u32 addr = R15 + offset.Imm * ((flags & memop_SubtractOffset) ? -1 : 1);
++        // A Thumb load from PC reads from PC aligned down to a word (pokedaisy: Sacred Gold Reforged froze on picking a move).
++        u32 addr = (Thumb ? (R15 & ~0x2) : R15) + offset.Imm * ((flags & memop_SubtractOffset) ? -1 : 1);
+         
+         if (Comp_MemLoadLiteral(size, flags & memop_SignExtend, rd, addr))
+             return;

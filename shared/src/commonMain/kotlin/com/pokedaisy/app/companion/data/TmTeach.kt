@@ -95,7 +95,7 @@ fun tmCandidatesFor(kind: GameKind?, gameCode: String, revision: Int, rebuild: B
     rebuild && (gameCode == "AXVE" || gameCode == "AXPE") ->
         listOfNotNull(tmFnsFor(kind, gameCode, revision, hack = false))
     rebuild -> if (kind == GameKind.EMERALD && gameCode == "BPEE")
-        listOf(TM_RECHARGED_EMERALD_V2_2_5, TM_RECHARGED_EMERALD_V2_2_8, TM_RECHARGED_EMERALD_REBALANCED_V2_2_8) else emptyList()
+        listOf(TM_RECHARGED_EMERALD_V2_2_5, TM_RECHARGED_EMERALD_V2_2_8, TM_RECHARGED_EMERALD_REBALANCED_V2_2_8, TM_MODERN_EMERALD) else emptyList()
     else -> listOfNotNull(tmFnsFor(kind, gameCode, revision, hack = false))
 }
 

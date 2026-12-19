@@ -34,6 +34,8 @@ enum class ModernGlyph(val top: Color, val low: Color) {
     GAMES(Color(0xFF6A9BF4), Color(0xFF3463D6)),
     TOOLS(Color(0xFFFFAE5C), Color(0xFFEE6A1E)),
     SETTINGS(Color(0xFF97A3BC), Color(0xFF5C6780)),
+    /** The library's CLOUD. */
+    CLOUD(Color(0xFF7CC8FF), Color(0xFF2F86E0)),
     PATCH(Color(0xFF5ED49A), Color(0xFF1F9E62)),
     LINK(Color(0xFFB08AF5), Color(0xFF7246D6)),
     EDIT(Color(0xFF5CCBF8), Color(0xFF1E7FE0)),
@@ -63,6 +65,22 @@ enum class ModernGlyph(val top: Color, val low: Color) {
     DUNGEON(Color(0xFFE0A468), Color(0xFF9C5A24)),
     JOBS(Color(0xFF7FC8FF), Color(0xFF2E7FD8)),
     MORE(Color(0xFF97A3BC), Color(0xFF5C6780)),
+    /** The QUICK MENU's actions on HOME. */
+    PC(Color(0xFF8E9CFF), Color(0xFF4652D6)),
+    HEAL(Color(0xFFFF8FA8), Color(0xFFDD3566)),
+    TAKE_OFF(Color(0xFF7CC8FF), Color(0xFF2F86E0)),
+    LAND(Color(0xFF7CC8FF), Color(0xFF2F86E0)),
+    FLASH(Color(0xFFFFD866), Color(0xFFE09C14)),
+    GRASS(Color(0xFF7ADB86), Color(0xFF2F8A3E)),
+    STATE_SAVE(Color(0xFFCB96F4), Color(0xFF8A48D6)),
+    STATE_LOAD(Color(0xFFCB96F4), Color(0xFF8A48D6)),
+    FAST(Color(0xFFFFAE5C), Color(0xFFEE6A1E)),
+    TURBO(Color(0xFFFF8A6B), Color(0xFFD23A2A)),
+    TOUCH(Color(0xFF52D6C8), Color(0xFF00897B)),
+    COMPANION(Color(0xFF7FB2FF), Color(0xFF3D6FE0)),
+    RESET(Color(0xFF97A3BC), Color(0xFF5C6780)),
+    /** HOME's EDIT. */
+    PENCIL(Color.Unspecified, Color.Unspecified),
     SORT(Color.Unspecified, Color.Unspecified),
     SEARCH(Color.Unspecified, Color.Unspecified),
     GRID(Color.Unspecified, Color.Unspecified),
@@ -213,6 +231,11 @@ fun DrawScope.drawGlyph(glyph: ModernGlyph, c: Color) {
             circle(12f, 12f, 6.4f, fill = false, sw = 3.2f)
             circle(12f, 12f, 1.7f)
         }
+        ModernGlyph.CLOUD -> {
+            // A cloud: two puffs over a flat base, an arrow up into it.
+            path { m(7f, 19f); q(2.5f, 19f, 2.5f, 15f); q(2.5f, 11f, 6.8f, 11f); q(7.8f, 5f, 12.8f, 5f); q(17.6f, 5f, 18.4f, 10f); q(21.5f, 10.5f, 21.5f, 14.5f); q(21.5f, 19f, 17f, 19f); l(7f, 19f) }
+            line(12f, 16.5f, 12f, 10.5f); path { m(9.4f, 13f); l(12f, 10.4f); l(14.6f, 13f) }
+        }
         ModernGlyph.PATCH -> {
             // A bandage across, its dotted pad.
             rotate(-40f, p(12f, 12f)) {
@@ -234,6 +257,70 @@ fun DrawScope.drawGlyph(glyph: ModernGlyph, c: Color) {
             path { m(10f, 20f); l(5f, 20f); q(4f, 20f, 4f, 19f); l(4f, 5f); q(4f, 4f, 5f, 4f) }
             rrect(7f, 4f, 7f, 4.5f, 0.8f)
             path { m(13f, 21f); l(13.6f, 18.2f); l(19.5f, 12.3f); l(21.7f, 14.5f); l(15.8f, 20.4f); l(13f, 21f) }
+        }
+        ModernGlyph.PC -> {
+            // A monitor on its stand, a line of text on it.
+            rrect(3f, 4f, 18f, 12.5f, 2.5f, fill = false)
+            line(7f, 8.5f, 13f, 8.5f); line(7f, 12f, 10f, 12f)
+            line(12f, 17f, 12f, 20f); line(8f, 20.5f, 16f, 20.5f)
+        }
+        ModernGlyph.HEAL -> {
+            // A heart with a cross in it.
+            path { m(12f, 20.5f); l(4.6f, 13f); q(1.6f, 9.4f, 4.3f, 6f); q(8f, 2.6f, 12f, 6.8f); q(16f, 2.6f, 19.7f, 6f); q(22.4f, 9.4f, 19.4f, 13f); l(12f, 20.5f) }
+            line(12f, 9f, 12f, 15f); line(9f, 12f, 15f, 12f)
+        }
+        ModernGlyph.TAKE_OFF, ModernGlyph.LAND -> {
+            // Two wings, an arrow up (or down) between them.
+            path { m(8f, 18f); q(2f, 17f, 2f, 8f); q(6f, 11f, 8.5f, 11f) }
+            path { m(16f, 18f); q(22f, 17f, 22f, 8f); q(18f, 11f, 15.5f, 11f) }
+            line(12f, 5f, 12f, 19f)
+            if (glyph == ModernGlyph.TAKE_OFF) path { m(9f, 8f); l(12f, 5f); l(15f, 8f) } else path { m(9f, 16f); l(12f, 19f); l(15f, 16f) }
+        }
+        ModernGlyph.FLASH -> {
+            // A light with its rays.
+            circle(12f, 12f, 4f, fill = false)
+            for (i in 0 until 8) rotate(i * 45f, p(12f, 12f)) { line(12f, 2.5f, 12f, 5f) }
+        }
+        ModernGlyph.GRASS -> {
+            // Three blades.
+            path { m(9.5f, 20f); q(9f, 11f, 3.5f, 8f); q(3.5f, 16f, 6.5f, 20f) }
+            path { m(9.5f, 20f); q(9.5f, 10f, 12f, 4f); q(14.5f, 10f, 14.5f, 20f) }
+            path { m(14.5f, 20f); q(15f, 11f, 20.5f, 8f); q(20.5f, 16f, 17.5f, 20f); l(6.5f, 20f) }
+        }
+        ModernGlyph.STATE_SAVE, ModernGlyph.STATE_LOAD -> {
+            // A tray, an arrow into it (or out of it).
+            path { m(4f, 14f); l(4f, 18f); q(4f, 20f, 6f, 20f); l(18f, 20f); q(20f, 20f, 20f, 18f); l(20f, 14f) }
+            line(12f, 4f, 12f, 15f)
+            if (glyph == ModernGlyph.STATE_SAVE) path { m(8f, 11f); l(12f, 15f); l(16f, 11f) } else path { m(8f, 8f); l(12f, 4f); l(16f, 8f) }
+        }
+        ModernGlyph.FAST -> {
+            // Two arrowheads to the right.
+            path(fill = true) { m(4f, 6f); l(12f, 12f); l(4f, 18f); close() }
+            path(fill = true) { m(12f, 6f); l(20f, 12f); l(12f, 18f); close() }
+        }
+        ModernGlyph.TURBO -> {
+            // A round button, its presses at both sides.
+            circle(12f, 12f, 4.5f)
+            path { m(5.5f, 6.5f); q(2f, 12f, 5.5f, 17.5f) }; path { m(18.5f, 6.5f); q(22f, 12f, 18.5f, 17.5f) }
+        }
+        ModernGlyph.TOUCH -> {
+            // A screen, a fingertip's ring on it.
+            rrect(3f, 5f, 18f, 14f, 2.5f, fill = false)
+            circle(12f, 12f, 1.5f); circle(12f, 12f, 4.2f, fill = false, sw = 1.5f)
+        }
+        ModernGlyph.COMPANION -> {
+            // The game's screen with the companion's panel at its side.
+            rrect(3f, 5f, 18f, 14f, 2.5f, fill = false)
+            rrect(13f, 8f, 5f, 8f, 1f)
+        }
+        ModernGlyph.RESET -> {
+            // An arrow round, a power line on top.
+            path { m(8f, 6f); q(3.5f, 8.5f, 4.2f, 13.5f); q(5.5f, 20f, 12f, 20f); q(18.5f, 20f, 19.8f, 13.5f); q(20.5f, 8.5f, 16f, 6f) }
+            line(12f, 3f, 12f, 11f)
+        }
+        ModernGlyph.PENCIL -> {
+            path { m(4f, 20f); l(5f, 15.5f); l(16f, 4.5f); l(19.5f, 8f); l(8.5f, 19f); l(4f, 20f) }
+            line(13.5f, 7f, 17f, 10.5f)
         }
         ModernGlyph.TRADE -> {
             // Two arrows the other way round.

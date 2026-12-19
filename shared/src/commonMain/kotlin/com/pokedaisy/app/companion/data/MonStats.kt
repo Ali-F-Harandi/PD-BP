@@ -1,5 +1,7 @@
 package com.pokedaisy.app.companion.data
 
+import androidx.compose.runtime.Immutable
+
 /**
  * A Pokémon's IVs, EVs and nature - the summary's STATS page. Read from the
  * decrypted BoxPokemon (EVs substruct, Misc substruct's IV word), so only the
@@ -10,6 +12,7 @@ package com.pokedaisy.app.companion.data
  * computed stats (max HP first) - the game only recomputes them on a level-up
  * (or a Rare Candy / evolution), so EVs gained since then don't show there yet.
  */
+@Immutable
 data class MonStats(
     val ivs: List<Int>,
     val evs: List<Int>,
@@ -75,9 +78,12 @@ fun abilitySlotReadable(tables: PokedexTables, game: GameKind = activeGame): Boo
     (game == GameKind.FIRERED || game == GameKind.EMERALD) && tables.hiddenAbilityOff < 0 && tables.expansion == null
 
 /** The species' ability for [slot] (the game's rule: slot 1 with no second ability is the first). */
-fun abilityForSlot(abilities: List<String>, slot: Int): String? {
-    val names = abilities.filter { it.isNotBlank() }
-    return names.getOrNull(slot) ?: names.firstOrNull()
+fun abilityForSlot(abilities: List<String>, slot: Int): String? = abilitySlotIndex(abilities, slot)?.let(abilities::get)
+
+/** Where in [abilities] [abilityForSlot]'s ability is, for its id beside it ([DexEntry.abilityIds]); null = none. */
+fun abilitySlotIndex(abilities: List<String>, slot: Int): Int? {
+    val named = abilities.indices.filter { abilities[it].isNotBlank() }
+    return named.getOrNull(slot) ?: named.firstOrNull()
 }
 
 const val STAT_HP = 0
@@ -159,5 +165,6 @@ fun hiddenPowerType(ivs: List<Int>): String {
  * expansion hacks use Gen 6's flat 60); null where it isn't known.
  */
 fun hiddenPowerPower(ivs: List<Int>): Int? =
-    if (activeGame == GameKind.FIRERED || activeGame == GameKind.EMERALD || activeGame == GameKind.ORANGE_ISLANDS || retailDsGame)
+    if (activeUnmarkedNativeConfig === NATIVE_EPSILON_EMERALD_V1_0_6) null   // Epsilon v1.0.6: a flat 60 in its move table now
+    else if (activeGame == GameKind.FIRERED || activeGame == GameKind.EMERALD || activeGame == GameKind.ORANGE_ISLANDS || retailDsGame)
         ivBits(ivs, 1) * 40 / 63 + 30 else null

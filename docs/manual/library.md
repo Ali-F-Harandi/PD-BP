@@ -31,15 +31,15 @@ The view button in the header opens `LIBRARY VIEW`:
 
 - `LIST`: one game per row, with its cover, its name and where its file is.
 - `GRID`: covers side by side, the name under each. A name too long for its tile scrolls once the cursor rests on it.
-- `CARTRIDGES`: each game a cartridge standing in a rack, the game's cover as its label, the cartridge shaped for its console (a Game Boy cart, an Advance cart, a DS card). The one you pick rises out of its slot with its name and facts above the rack; tap it again (or press A) and it slides into its slot and the game starts.
+- `CARTRIDGES`: each game a cartridge standing in a rack, the game's cover as its label, the cartridge shaped for its console (a Game Boy cart, an Advance cart, a DS card). Signed in to [ScreenScraper](#game-media-from-screenscraper), an original game shows a picture of its own cartridge instead. The one you pick rises out of its slot with its name and facts above the rack; tap it again (or press A) and it slides into its slot and the game starts.
 - `CAROUSEL`: the covers in a row turned like you're flipping through them, the one in front big and the others angled away, with its art blurred behind and its name under it.
 - `SPOTLIGHT`: the game you pick across the whole view (its art slowly drifting, its logo or name, its facts, `PLAY` and its menu), the others in a row along the bottom.
 
-In `CARTRIDGES`, `CAROUSEL` and `SPOTLIGHT` one game is in front: tap another (or move the D-pad onto it) to bring it forward, tap the one in front to play it, and long-press any of them for its menu. With a controller the D-pad moves between the games only: A plays the one in front, Y opens its menu, and B goes up to the tabs over the games. The art behind is the game's background picture and logo from [ScreenScraper](#game-media-from-screenscraper) when you're signed in, else its cover. On the dual-screen launcher these three show as the grid, since the second screen already shows the game.
+In `CARTRIDGES`, `CAROUSEL` and `SPOTLIGHT` one game is in front: tap another (or move the D-pad onto it) to bring it forward, tap the one in front to play it, and long-press any of them for its menu. With a controller the D-pad moves between the games only: A plays the one in front, Y opens its menu, and B goes up to the tabs over the games. In every view the D-pad starts on the games when you open the library, and after you pick another view, sort them or refresh. The art behind is the game's background picture and logo from [ScreenScraper](#game-media-from-screenscraper) when you're signed in, else its cover. On the dual-screen launcher these three show as the grid, since the second screen already shows the game.
 
 Press R3 (click the right stick) to change the size of what the view shows. In `LIST` it makes the rows bigger, then smaller, then back. In `GRID` and `SPOTLIGHT` it shows one more game across, then two more, then one fewer, then back to the start (5 across on the AYN Thor, more or fewer on other screens to suit their size). Each view keeps the size you left it at.
 
-While a game starts (or you switch to another one), its name and a spinner cover the screen in your THEME's colours until its first picture is up. 3DS and Wii games can take a few seconds there.
+While a game starts (or you switch to another one), its name and a spinner cover the screen in your THEME's colours until its first picture is up. A game with a background picture from [ScreenScraper](#game-media-from-screenscraper) shows it there. 3DS and Wii games can take a few seconds there.
 
 ## Games, tools and settings
 

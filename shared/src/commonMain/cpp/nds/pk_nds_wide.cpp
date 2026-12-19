@@ -115,6 +115,14 @@ struct Slice {
     // drawn and shown with [image] / [shown]
     std::vector<u32> hi, hiShown;
     bool hiValid = false, hiShownValid = false;
+    // DS 60 FPS (pk_nds_smooth.cpp): the in-between scene's polygons, replayed at the swap (pk_nds_wide_mid_begin / _end),
+    // and whether the drawing under way draws them (the main renderer draws that scene next) instead of [render]
+    std::vector<Vertex> midVerts;
+    std::vector<melonDS::Polygon> midPolys;
+    u32 midNumVerts = 0, midNumPolys = 0, midNumOpaque = 0;
+    std::array<melonDS::Polygon*, MAX_POLYS> midRender {};
+    u32 midRenderNum = 0;
+    bool drawMid = false;
 };
 
 // A renderer of its own and its scratch: one per helper thread.
@@ -192,6 +200,15 @@ struct Wide {
     u16 fill[2][H3D / 8];
     u32 groundLit = 0xFFFFFFFF; // the lit colour of the last repeating unbound material (unboundGround)
     bool fillReady = false;
+    // DS 60 FPS: the in-between scene's submissions go into the mid lists ([midCollect]: Slice::mid*, GPU mode's gpuMid*),
+    // and the renderer is about to draw that scene ([midShow]: the slices draw the mid lists, gpuList is gpuMidList)
+    bool midCollect = false, midShow = false, midReady = false;
+    std::vector<Vertex> gpuMidVerts;
+    std::vector<melonDS::Polygon> gpuMidPolys;
+    u32 gpuMidNumVerts = 0, gpuMidNumPolys = 0, gpuMidNumOpaque = 0;
+    bool gpuMidComplete = true;
+    std::vector<melonDS::Polygon*> gpuMidRender;
+    WidePolygonList gpuRealList, gpuMidList;   // what gpuList is a copy of (publishGpu)
 };
 
 constexpr u16 NO_FILL = 0xFFFF;
@@ -284,7 +301,8 @@ void updateCrop();
 
 void addPolygon(GPU3D& g, Slice& s, Vertex* cv, int nverts, bool facingview, int polytype)
 {
-    if (s.numPolys >= MAX_POLYS || s.numVerts + (u32) nverts > MAX_VERTS) return;
+    if (wide.midCollect ? s.midNumPolys >= MAX_POLYS || s.midNumVerts + (u32) nverts > MAX_VERTS
+                        : s.numPolys >= MAX_POLYS || s.numVerts + (u32) nverts > MAX_VERTS) return;
 
     // compute screen coordinates
     for (int i = 0; i < nverts; i++) {
@@ -316,6 +334,12 @@ void addPolygon(GPU3D& g, Slice& s, Vertex* cv, int nverts, bool facingview, int
             vtx->HiresPosition[0] = posX & 0x1FFF;
             vtx->HiresPosition[1] = posY & 0xFFF;
         }
+    }
+    if (wide.midCollect) {
+        storePolygon(g, Store {s.midVerts.data(), s.midPolys.data(), s.midNumVerts, s.midNumPolys, s.midNumOpaque, H3D, false,
+            s.sx * (W3D - OVERLAP), s.sy * (H3D - OVERLAP)},
+            cv, nverts, facingview, polytype);
+        return;
     }
     storePolygon(g, Store {s.verts[s.bank].data(), s.polys[s.bank].data(), s.numVerts, s.numPolys, s.numOpaque, H3D, false,
         s.sx * (W3D - OVERLAP), s.sy * (H3D - OVERLAP)},
@@ -486,10 +510,11 @@ void storePolygon(GPU3D& g, const Store& st, Vertex* cv, int nverts, bool facing
 // once, and placed in the view's own pixels (no 9-bit wrap: the view is wider than the DS's 512).
 void submitGpu(GPU3D& g, const Vertex* in, int nverts, bool facingview, int polytype)
 {
-    if (!wide.gpuBuilding || !wide.gpuComplete) return;
+    bool& complete = wide.midCollect ? wide.gpuMidComplete : wide.gpuComplete;
+    if (!wide.gpuBuilding || !complete) return;
     // A viewport that isn't the whole screen (a picture in a corner): the list can't hold it - the game's own is drawn.
     if (g.Viewport[0] != 0 || g.Viewport[4] != 256 || g.Viewport[3] != 0 || g.Viewport[5] != 192) {
-        wide.gpuComplete = false;
+        complete = false;
         return;
     }
     s64 l = wide.gpuL, r = wide.gpuR, t = wide.gpuT, b = wide.gpuB;
@@ -515,8 +540,10 @@ void submitGpu(GPU3D& g, const Vertex* in, int nverts, bool facingview, int poly
     if (allL || allR || allT || allB) return;
     int n = g.ClipPolygonForHook(cv, nverts);
     if (n <= 0) return;
-    if (wide.gpuNumPolys >= GPU_MAX_POLYS || wide.gpuNumVerts + (u32) n > GPU_MAX_VERTS) {
-        wide.gpuComplete = false;
+    u32& numPolys = wide.midCollect ? wide.gpuMidNumPolys : wide.gpuNumPolys;
+    u32& numVerts = wide.midCollect ? wide.gpuMidNumVerts : wide.gpuNumVerts;
+    if (numPolys >= GPU_MAX_POLYS || numVerts + (u32) n > GPU_MAX_VERTS) {
+        complete = false;
         return;
     }
     for (int i = 0; i < n; i++) {
@@ -532,8 +559,12 @@ void submitGpu(GPU3D& g, const Vertex* in, int nverts, bool facingview, int poly
         vtx->FinalPosition[0] = vtx->HiresPosition[0] >> 4;
         vtx->FinalPosition[1] = vtx->HiresPosition[1] >> 4;
     }
-    storePolygon(g, Store {wide.gpuVerts[wide.gpuBank].data(), wide.gpuPolys[wide.gpuBank].data(), wide.gpuNumVerts,
-        wide.gpuNumPolys, wide.gpuNumOpaque, (int) vh, true, -wide.gpuL, -wide.gpuT}, cv, n, facingview, polytype);
+    if (wide.midCollect)
+        storePolygon(g, Store {wide.gpuMidVerts.data(), wide.gpuMidPolys.data(), wide.gpuMidNumVerts, wide.gpuMidNumPolys,
+            wide.gpuMidNumOpaque, (int) vh, true, -wide.gpuL, -wide.gpuT}, cv, n, facingview, polytype);
+    else
+        storePolygon(g, Store {wide.gpuVerts[wide.gpuBank].data(), wide.gpuPolys[wide.gpuBank].data(), wide.gpuNumVerts,
+            wide.gpuNumPolys, wide.gpuNumOpaque, (int) vh, true, -wide.gpuL, -wide.gpuT}, cv, n, facingview, polytype);
 }
 
 // A material that wanted a texture the game didn't load: no format, no address (NNS fills them when it binds the
@@ -660,12 +691,20 @@ void updateCrop()
     list.Scale = gpuViewScale(list.CropW, list.CropH, list.ViewW, list.ViewH);
 }
 
+// GPU mode: what the renderer draws next, the game's scene's list or (DS 60 FPS) the in-between scene's, cropped for the
+// window now.
+void publishGpu()
+{
+    wide.gpuList = wide.midShow && wide.gpuMidList.Active ? wide.gpuMidList : wide.gpuRealList;
+    updateCrop();
+}
+
 // GPU mode's swap: the list built over this flush becomes what the renderer draws (if it holds every polygon), and the
 // next flush's is set up for the margins the window needs now.
 void swapGpu(GPU3D& g, bool rendering)
 {
     if (rendering) {
-        WidePolygonList& list = wide.gpuList;
+        WidePolygonList& list = wide.gpuRealList;
         list.Active = wide.gpuBuilding && wide.gpuComplete;
         if (list.Active) {
             melonDS::Polygon* polys = wide.gpuPolys[wide.gpuBank].data();
@@ -685,15 +724,15 @@ void swapGpu(GPU3D& g, bool rendering)
             list.ViewH = H3D + wide.gpuT + wide.gpuB;
             list.OffX = wide.gpuL;
             list.OffY = wide.gpuT;
-            updateCrop();
         }
     } else {
         // The game's lists don't move on (rendering off): its own is drawn, ours is about to be written over.
-        wide.gpuList.Active = false;
+        wide.gpuRealList.Active = false;
     }
+    publishGpu();
     if (getenv("PK_WIDE_DEBUG"))
         fprintf(stderr, "swapGpu: rendering %d want %d building %d complete %d polys %u verts %u -> active %d\n", rendering,
-            wide.gpuWant, wide.gpuBuilding, wide.gpuComplete, wide.gpuNumPolys, wide.gpuNumVerts, wide.gpuList.Active);
+            wide.gpuWant, wide.gpuBuilding, wide.gpuComplete, wide.gpuNumPolys, wide.gpuNumVerts, wide.gpuRealList.Active);
     wide.gpuBank ^= 1;
     wide.gpuNumVerts = wide.gpuNumPolys = wide.gpuNumOpaque = 0;
     wide.gpuComplete = true;
@@ -832,11 +871,20 @@ struct Compose {
     };
     Layer layers[3];
     int count = 0;
+    // The field's weather when it's sprites (rain, Platinum's and HG / SS's): the screen's sprites over the 3D, pictured
+    // as one sheet and tiled into the margins as the screen repeats (the GBA's EXPAND repeats its weather sprites 256 px
+    // the same way). Gen 4's people are 3D, so the field's sprites over it are weather; only taken when they spread
+    // across the screen (setupWeather), never in a battle (pk_nds_wide_in_battle).
+    bool weather = false;
+    u16 weatherSheet[256 * 192] = {};
     u8 bright[64] = {};   // a channel through the master brightness, widened to 8 bits (shade's, per channel)
     u32 finish(u32 c) const { return 0xFF000000u | bright[c & 0x3F] | bright[(c >> 8) & 0x3F] << 8 | bright[(c >> 16) & 0x3F] << 16; }
 };
 
 Compose compose;
+bool weatherField = false;   // pk_nds_wide_frame: this frame is the field's (no battle), so its sprites may be weather
+bool wideInBattle = false;   // pk_nds_wide_in_battle: the field read's battle bit this frame
+
 
 bool isOverlay(const Compose& k, int bg)
 {
@@ -867,6 +915,63 @@ bool sheetLayer(NDS* nds, const Shown2D& u, int bg)
     return true;
 }
 
+u32 objPixel(NDS* nds, u16 a0, u16 a1, u16 a2, int w, int h, int px, int py);
+constexpr u32 OBJ_UNREAD_FWD = 0x10000;   // objPixel's OBJ_UNREAD
+
+// The OBJ sizes by shape (square, wide, tall) and size: GPU2D's table.
+const u8 OBJ_SIZE[3][4][2] = {{{8, 8}, {16, 16}, {32, 32}, {64, 64}},
+                              {{16, 8}, {32, 8}, {32, 16}, {64, 32}},
+                              {{8, 16}, {8, 32}, {16, 32}, {32, 64}}};
+
+// The field's weather sprites into k.weatherSheet (see Compose::weather): the normal sprites drawn over the 3D, at
+// least WEATHER_MIN of them, in three of the screen's four columns.
+constexpr int WEATHER_MIN = 6;
+void setupWeather(Compose& k, NDS* nds, const Shown2D& u)
+{
+    if (!(u.DispCnt & 0x1000)) return;   // sprites off
+    const int base = u.BGCnt[0] & 3;
+    int n = 0, columns = 0;
+    for (int i = 0; i < 128; i++) {
+        const u8* o = &u.OAM[i * 8];
+        u16 a0 = (u16) (o[0] | o[1] << 8), a1 = (u16) (o[2] | o[3] << 8), a2 = (u16) (o[4] | o[5] << 8);
+        if ((a0 & 0x300) == 0x200 || (a0 & 0x100)) continue;   // hidden, affine
+        int mode = (a0 >> 10) & 3, shape = a0 >> 14;
+        if (mode >= 2 || shape == 3 || (int) ((a2 >> 10) & 3) > base) continue;   // a window / bitmap sprite, or under the 3D
+        int w = OBJ_SIZE[shape][a1 >> 14][0], h = OBJ_SIZE[shape][a1 >> 14][1];
+        int x = a1 & 0x1FF, y = a0 & 0xFF;
+        if (x >= 256) x -= 512;
+        if (y >= 192) y -= 256;
+        if (x + w <= 0 || x >= W3D || y + h <= 0 || y >= H3D) continue;
+        n++;
+        columns |= 1 << std::clamp((x + w / 2) * 4 / W3D, 0, 3);
+    }
+    int spread = (columns & 1) + ((columns >> 1) & 1) + ((columns >> 2) & 1) + ((columns >> 3) & 1);
+    if (n < WEATHER_MIN || spread < 3) return;
+    std::memset(k.weatherSheet, 0, sizeof k.weatherSheet);
+    for (int i = 0; i < 128; i++) {   // the lower OAM slot wins, as the 2D engine draws them
+        const u8* o = &u.OAM[i * 8];
+        u16 a0 = (u16) (o[0] | o[1] << 8), a1 = (u16) (o[2] | o[3] << 8), a2 = (u16) (o[4] | o[5] << 8);
+        if ((a0 & 0x300) == 0x200 || (a0 & 0x100)) continue;
+        int mode = (a0 >> 10) & 3, shape = a0 >> 14;
+        if (mode >= 2 || shape == 3 || (int) ((a2 >> 10) & 3) > base) continue;
+        int w = OBJ_SIZE[shape][a1 >> 14][0], h = OBJ_SIZE[shape][a1 >> 14][1];
+        int x0 = a1 & 0x1FF, y0 = a0 & 0xFF;
+        if (x0 >= 256) x0 -= 512;
+        if (y0 >= 192) y0 -= 256;
+        for (int py = 0; py < h; py++) {
+            int y = y0 + py;
+            if (y < 0 || y >= H3D) continue;
+            for (int px = 0; px < w; px++) {
+                int x = x0 + px;
+                if (x < 0 || x >= W3D || k.weatherSheet[y * W3D + x]) continue;
+                u32 c = objPixel(nds, a0, a1, a2, w, h, px, py);
+                if (c && c != OBJ_UNREAD_FWD) k.weatherSheet[y * W3D + x] = (u16) c;
+            }
+        }
+    }
+    k.weather = true;
+}
+
 // [k] for the frame on screen now; [threeD]: the 3D is what the margins show (no layers over it otherwise).
 void setupCompose(Compose& k, NDS* nds, bool threeD)
 {
@@ -893,7 +998,9 @@ void setupCompose(Compose& k, NDS* nds, bool threeD)
     // A layer over the 3D that isn't blended onto it is carried on only when it's a sheet (sheetLayer): drawn over the
     // margins as it tiles, not its edge pixels streaked across them (a Discord report on 1.7.0 beta 3: Route 217's
     // snow stopped at the screen's sides, white lines across them).
+    k.weather = false;
     if (!threeD) return;
+    if (weatherField) setupWeather(k, nds, u);
     bool alpha = ((k.blendCnt >> 6) & 3) == 1 && (k.blendCnt & 0x100);
     int mode = (int) (u.DispCnt & 7), basePrio = u.BGCnt[0] & 3;
     int order[3], n = 0;
@@ -975,6 +1082,13 @@ void decodeRow(NDS* nds, const Compose::Layer& l, int by, u16* out)
 inline u16 overlayPixel(Compose& k, int x, int y, bool* blend = nullptr)
 {
     bool inX = x >= 0 && x < W3D, inY = y >= 0 && y < H3D;
+    if (k.weather && !(inX && inY)) {
+        u16 c = k.weatherSheet[(((y % H3D) + H3D) % H3D) * W3D + ((x % W3D) + W3D) % W3D];
+        if (c) {
+            if (blend) *blend = false;
+            return c;
+        }
+    }
     for (int i = 0; i < k.count; i++) {
         Compose::Layer& l = k.layers[i];
         u16 c = 0;
@@ -1096,7 +1210,7 @@ inline u32 composed(Compose& k, int x, int y, u32 c)
     bool has3D = c != NONE && (c >> 24);
     u32 under = has3D ? c & 0x3F3F3F : k.backdrop, out = under;
     bool blend = true;
-    u16 o = k.count ? overlayPixel(k, x, y, &blend) : 0;
+    u16 o = k.count || k.weather ? overlayPixel(k, x, y, &blend) : 0;
     if (o) {
         bool target2 = blend && (k.blendCnt & (has3D ? 0x100 : 0x2000)) != 0;
         out = target2 ? blend4(widen(o), under, k.eva, k.evb) : widen(o);
@@ -1162,8 +1276,9 @@ void drawSlice(Slice& s, Drawer& d)
     r.RowMax = std::clamp(y1 - oy, 0, H3D);
     // Polygons wholly outside those cost their per-line set-up all the same: left out (the order kept).
     d.visible.clear();
-    for (u32 i = 0; i < s.renderNum; i++) {
-        melonDS::Polygon* p = s.render[i];
+    const u32 num = s.drawMid ? s.midRenderNum : s.renderNum;
+    for (u32 i = 0; i < num; i++) {
+        melonDS::Polygon* p = s.drawMid ? s.midRender[i] : s.render[i];
         if (p->YBottom < r.RowMin || p->YTop >= r.RowMax) continue;
         s32 lo = 512, hi = -1;
         for (u32 v = 0; v < p->NumVertices; v++) {
@@ -1281,8 +1396,9 @@ void pk_nds_wide_set(NDS* nds, bool on)
     shown2D.valid = false;
     wide.nds = nds;
     wide.on = nds && on;
-    wide.gpuList = WidePolygonList();
+    wide.gpuList = wide.gpuRealList = wide.gpuMidList = WidePolygonList();
     wide.gpuBuilding = false;
+    wide.midCollect = wide.midShow = wide.midReady = false;
     wide.plan = PkNdsWidePlan();
     for (int i = 0; i < 15; i++) {
         wide.slices[i] = Slice();
@@ -1323,13 +1439,14 @@ void pk_nds_wide_gpu(bool on, int scale, int maxTexture)
     wide.gpuMaxTexture = std::max(256, maxTexture);
     if (on == wide.gpu) return;
     wide.gpu = on;
-    wide.gpuList = WidePolygonList();
+    wide.gpuList = wide.gpuRealList = wide.gpuMidList = WidePolygonList();
+    wide.midReady = false;
     wide.gpuBuilding = false;
     wide.gpuNumVerts = wide.gpuNumPolys = wide.gpuNumOpaque = 0;
     wide.plan = PkNdsWidePlan();
     for (Slice& s : wide.slices) {
         s.image.valid = s.shown.valid = false;
-        s.renderNum = 0;
+        s.renderNum = s.midRenderNum = 0;
     }
     applyNeed();
 }
@@ -1382,6 +1499,80 @@ static void applyNeed()
             s.shown.px.assign(W3D * H3D, 0);
         }
     }
+}
+
+void pk_nds_wide_mid_begin()
+{
+    if (!wide.on) return;
+    waitSlices();   // drawings of the last in-between scene read these lists
+    wide.midCollect = true;
+    wide.midReady = false;
+    for (Slice& s : wide.slices) {
+        if (s.active && s.midVerts.empty()) {
+            s.midVerts.resize(MAX_VERTS);
+            s.midPolys.resize(MAX_POLYS);
+        }
+        s.midNumVerts = s.midNumPolys = s.midNumOpaque = 0;
+        s.midRenderNum = 0;
+    }
+    if (wide.gpu && wide.gpuBuilding && wide.gpuMidVerts.empty()) {
+        wide.gpuMidVerts.resize(GPU_MAX_VERTS);
+        wide.gpuMidPolys.resize(GPU_MAX_POLYS);
+    }
+    wide.gpuMidNumVerts = wide.gpuMidNumPolys = wide.gpuMidNumOpaque = 0;
+    wide.gpuMidComplete = true;
+    wide.gpuMidList.Active = false;
+}
+
+bool pk_nds_wide_mid_end(uint32_t flushAttributes)
+{
+    if (!wide.on || !wide.midCollect) return true;
+    wide.midCollect = false;
+    // GPU3D::VBlank's steps, as onSwap / swapGpu take them: translucent polygons after the opaque ones, then Y-sorting
+    auto order = [&](melonDS::Polygon* polys, u32 num, u32 numOpaque, melonDS::Polygon** out) {
+        u32 io = 0, it = numOpaque;
+        for (u32 i = 0; i < num; i++) {
+            melonDS::Polygon* poly = &polys[i];
+            if (poly->Translucent) out[it++] = poly;
+            else out[io++] = poly;
+        }
+        std::stable_sort(out, out + ((flushAttributes & 0x1) ? numOpaque : num),
+            [](melonDS::Polygon* a, melonDS::Polygon* b) { return a->SortKey < b->SortKey; });
+    };
+    if (wide.gpu) {
+        // No list being built (no margins): the renderer draws the game's list, the in-between one then. One it
+        // couldn't take whole would leave the margins without their 3D for a frame: not shown
+        if (!wide.gpuBuilding) {
+            wide.midReady = true;
+            return true;
+        }
+        if (!wide.gpuMidComplete) return false;
+        wide.gpuMidRender.resize(wide.gpuMidNumPolys);
+        order(wide.gpuMidPolys.data(), wide.gpuMidNumPolys, wide.gpuMidNumOpaque, wide.gpuMidRender.data());
+        WidePolygonList& list = wide.gpuMidList;
+        list.Active = true;
+        list.Polygons = wide.gpuMidRender.data();
+        list.NumPolygons = (int) wide.gpuMidNumPolys;
+        list.ViewW = W3D + wide.gpuL + wide.gpuR;
+        list.ViewH = H3D + wide.gpuT + wide.gpuB;
+        list.OffX = wide.gpuL;
+        list.OffY = wide.gpuT;
+    } else {
+        for (Slice& s : wide.slices) {
+            if (s.midVerts.empty()) continue;
+            order(s.midPolys.data(), s.midNumPolys, s.midNumOpaque, s.midRender.data());
+            s.midRenderNum = s.midNumPolys;
+        }
+    }
+    wide.midReady = true;
+    return true;
+}
+
+void pk_nds_wide_mid_show(bool on)
+{
+    if (wide.midShow == on) return;
+    wide.midShow = on;
+    if (wide.on && wide.gpu) publishGpu();
 }
 
 namespace {
@@ -1452,7 +1643,9 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
     // screen's edge pixel.
     bool blackL[H3D] = {}, blackR[H3D] = {};
     // A layer blended over the 3D is drawn on into the margins instead (setupCompose).
+    weatherField = !battle && !wideInBattle;
     setupCompose(compose, nds, threeDOnTop);
+    weatherField = false;
     if (aOnTop && (threeDOnTop || battleBg)) {
         int mode = (int) (unitA.DispCnt & 7);
         int base = battleBg ? 3 : 0;
@@ -1775,7 +1968,7 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
                 }
                 if (threeDOnTop && planning) {
                     bool blend = true;
-                    u16 o = compose.count ? overlayPixel(compose, x, y, &blend) : 0;
+                    u16 o = compose.count || compose.weather ? overlayPixel(compose, x, y, &blend) : 0;
                     // (A sheet drawn over the 3D as it is: its colour through the master brightness, as composed() puts it.)
                     row[x] = !o ? PK_NDS_PLAN_3D << 24
                         : blend ? PK_NDS_PLAN_3D_OVER << 24 | widen(o)
@@ -1856,6 +2049,7 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
         std::swap(s.hi, s.hiShown);
         s.hiShownValid = s.hiValid;
         s.hiValid = false;
+        s.drawMid = wide.midShow && wide.midReady;
         if (drawNext && s.active) wide.pool.jobs.push_back(&s);
     }
     drawSlices();
@@ -1880,6 +2074,8 @@ static void edgeReport(NDS* nds)
     for (int x = 0; x < W3D; x++) { test(0, -1, x, 0, topRow); test(0, 1, x, H3D - 1, bottomRow); }
     fprintf(stderr, "edges off: left %d right %d top %d bottom %d\n", left, right, topRow, bottomRow);
 }
+
+void pk_nds_wide_in_battle(bool inBattle) { wideInBattle = inBattle; }
 
 void pk_nds_wide_check(NDS* nds, const uint32_t* top, int* compared, int* differ, int* far)
 {

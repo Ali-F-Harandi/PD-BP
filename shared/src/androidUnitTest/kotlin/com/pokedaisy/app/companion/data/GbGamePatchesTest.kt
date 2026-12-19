@@ -162,7 +162,7 @@ class GbGamePatchesTest {
                 }
                 n++
             } else assertNull(file.name, f.hm)   // the hacks: their code matches, but nobody has tried it there
-            if ("PureRed" in file.name || "PureBlue" in file.name) assertNull(file.name, f.text)   // three look-alikes
+            if ("PureRed" in file.name || "PureBlue" in file.name || "PureGreen" in file.name) assertNull(file.name, f.text)   // three look-alikes
         }
         assertTrue("checked $n", n >= 12)
     }
@@ -214,5 +214,49 @@ class GbGamePatchesTest {
         }
         // Japanese Green keeps no padding at that bank's end: no LEVEL CAP.
         rom("Pocket Monsters - Green Version (Japan) (En) (v1.0) (LandaR).gb")?.let { assertNull(GbGamePatches.find(it)!!.cap) }
+    }
+
+    /** A cart by any of its names, in gbc/ or gb/ beside the GBA folder. */
+    private fun anyRom(vararg names: String) = names.firstNotNullOfOrNull { n ->
+        listOf("gbc", "gb").firstNotNullOfOrNull { d -> File(File(RETAIL_ROM_DIR).parentFile, "$d/$n").takeIf { it.isFile }?.readBytes() }
+    }
+    private val red = arrayOf("Pokemon - Red Version (USA, Europe) (SGB Enhanced).gb")
+    private val blue = arrayOf("Pokemon - Blue Version (USA, Europe) (SGB Enhanced).gb")
+    private val yellow = arrayOf("Pokemon - Yellow Version - Special Pikachu Edition (USA, Europe) (GBC,SGB Enhanced).gb",
+        "Pokemon - Yellow Version - Special Pikachu Edition (USA, Europe) (CGB+SGB Enhanced).gb")
+    private val gold = arrayOf("Pokemon - Gold Version (USA, Europe) (SGB Enhanced).gbc", "Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible).gbc")
+    private val silver = arrayOf("Pokemon - Silver Version (USA, Europe) (SGB Enhanced).gbc", "Pokemon - Silver Version (USA, Europe) (SGB Enhanced) (GB Compatible).gbc")
+    private val crystal = arrayOf("Pokemon - Crystal Version (USA, Europe) (Rev A).gbc", "Pokemon - Crystal Version (USA, Europe) (Rev 1).gbc")
+
+    @Test
+    fun `ALWAYS CATCH - the Master Ball's jp z made a jp`() {
+        var seen = 0
+        for ((names, at) in listOf(red to 0xD704, blue to 0xD704, yellow to 0xD44D, gold to 0xE96C, silver to 0xE96A, crystal to 0xE8E8)) {
+            val r = anyRom(*names) ?: continue
+            seen++
+            val w = GbGamePatches.find(r)!!.catchAll!!.writes.single()
+            assertEquals(names[0], tag + at, w.addr)
+            assertEquals(0xCA.toByte(), w.expect[0])
+            assertArrayEquals(byteArrayOf(0xC3.toByte()), w.value)
+        }
+        assumeTrue(seen > 0)
+    }
+
+    @Test
+    fun `EASY FISHING - the rods' bite rolls made bites`() {
+        var seen = 0
+        // (cart offset, the bytes there, what goes in): Gen 1's Good Rod `jr c` and Super Rod toss, Gen 2's `jr nc, .no_bite`.
+        val redRods = listOf(Triple(0xE264, "3812", "0000"), Triple(0xE908, "d8", "00"))
+        val gen2 = listOf(Triple(0x92996, "301f", "0000"))
+        for ((names, want) in listOf(red to redRods, blue to redRods,
+                yellow to listOf(Triple(0xE111, "3812", "0000"), Triple(0xE14E, "cd6d3e", "3e0100")),
+                gold to gen2, silver to gen2, crystal to listOf(Triple(0x9241E, "301f", "0000")))) {
+            val r = anyRom(*names) ?: continue
+            seen++
+            val w = GbGamePatches.find(r)!!.fish!!.writes
+            fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+            assertEquals(names[0], want.map { Triple(tag + it.first, it.second, it.third) }, w.map { Triple(it.addr, hex(it.expect), hex(it.value)) })
+        }
+        assumeTrue(seen > 0)
     }
 }

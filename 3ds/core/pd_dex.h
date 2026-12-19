@@ -30,6 +30,8 @@ struct pd_dex_entry {
 // Whether g's ROM has this port's POKéDEX tables (the app's probe: entry 1
 // is SEED, 7 dm, 69 hg; species 1 is national 1).
 bool pd_dex_available(const struct pd_game* g);
+// Whether the config's DEX tables are where it says in this ROM, cache untouched (BEST EFFORT's DEX part): -1 none, 0 / 1.
+int pd_dex_rom_check(const struct pd_game* g);
 // An ability's name from the ROM ("" where the game's table isn't known).
 void pd_dex_ability_name(const struct pd_game* g, int id, char* out, size_t outLen);
 // The species for a national number (0 = none), and back.

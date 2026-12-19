@@ -155,6 +155,15 @@ class Gen5TextTest {
         assertTrue("no Black / White cart was read", gen5 > 0)
     }
 
+    /** A file whose section offset reads past 2 GB (a hack's, PD-TVGJHU) has no lines; it used to throw. */
+    @Test
+    fun sectionPastTheFileHasNoLines() {
+        val file = ByteArray(0x20)
+        file[2] = 3
+        file[0x0C] = 0xAB.toByte(); file[0x0D] = 0xCD.toByte(); file[0x0E] = 0xCF.toByte(); file[0x0F] = 0xE2.toByte()
+        assertEquals(emptyList<String>(), Gen5Text.lines(file))
+    }
+
     /** [russian] as the cart spells it: its А / С / О (а / с / о) are the Latin letters that look the same. */
     private fun cart(russian: String) = russian.map { c -> "АСОасо".indexOf(c).let { if (it < 0) c else "ACOaco"[it] } }.joinToString("")
 }

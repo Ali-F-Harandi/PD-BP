@@ -53,7 +53,7 @@ const guide = (p: { guide: string; localGuide?: boolean }) => (p.localGuide && l
           <h2 class="pf small">{tr('DOWNLOADS')} <span class="count">{groups.reduce((n, p) => n + p.files.length, 0) + (source ? 1 : 0)}</span></h2>
           <div class="table">
             {groups.map((p) => (
-              <div class="group">
+              <div class="group" id={p.id}>
                 <div class="g-head">
                   <span class="g-name pf"><Pixel name={p.icon} scale={0.334} /> {p.name}</span>
                   <a class="g-guide" href={guide(p)}><Pixel name="guide" scale={0.5} /> {tr('HOW TO INSTALL')}</a>
@@ -132,6 +132,7 @@ const guide = (p: { guide: string; localGuide?: boolean }) => (p.localGuide && l
   .assets h2 { display: flex; align-items: center; gap: 8px; }
   .count { font-family: var(--font-read); font-size: var(--r-xs); background: var(--surface); border-radius: 999px; padding: 0 8px; }
   .table { border: 1px solid var(--line); }
+  .group { scroll-margin-top: 80px; }
   .group + .group { border-top: 1px solid var(--line); }
   .g-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 6px 10px; background: var(--surface); }
   .g-name { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-xs); }

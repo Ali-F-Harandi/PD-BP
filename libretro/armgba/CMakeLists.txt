@@ -44,6 +44,12 @@ if(WIN32)
   # with it crashes on the first block. Never build it there, whatever generator names the processor.
   set(ARMGBA_JIT OFF CACHE BOOL "Build the recompiler, where there is a backend for the CPU" FORCE)
 endif()
+if(APPLE)
+  # The recompiler asks for one read-write-execute block (cpu/jit.c), which macOS refuses on Apple silicon without
+  # MAP_JIT: no ROM loads. The interpreter takes 1-2 ms of a frame on an M4 (docs/plans/macos-port.md), so the Mac's
+  # cores, Intel's too, are built without it.
+  set(ARMGBA_JIT OFF CACHE BOOL "Build the recompiler, where there is a backend for the CPU" FORCE)
+endif()
 add_subdirectory(${ARMGBA} armgba EXCLUDE_FROM_ALL)
 # CMake's MinGW Makefiles generator leaves CMAKE_SYSTEM_PROCESSOR empty, so armGBA's own CMake finds no CPU and builds
 # its exact CPU without the x86 renderer. The compiler still targets x86_64: put that renderer back in the target
@@ -81,8 +87,10 @@ set(PD ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(APP ${PD}/../shared/src/commonMain/cpp)
 file(GLOB PD_CORE CONFIGURE_DEPENDS ${PD}/../3ds/core/*.c)
 add_library(pokedaisy_gba_libretro SHARED ${AG_GLUE}
-  ${PD}/pd_libretro.c ${PD}/pd_flight_area.c ${PD}/../3ds/host/pd_rom_options.c ${PD}/../3ds/host/pd_items.c ${PD}/pd_lr_mem_agba.c ${PD}/pd_agba_view.c ${PD}/pd_agba_call.c ${PD}/pd_agba_cheats.c ${APP}/pk_wide.c ${APP}/pk_flight.c ${PD}/../linux/fly.c ${PD}/../linux/flight.c ${PD}/../linux/flash.c ${PD}/../linux/field_items.c ${PD}/pd_agba_gb_stub.c ${PD}/pd_agba_stubs.c ${PD_CORE}
-  ${PD}/../linux/hud.c ${PD}/../linux/quick_menu.c ${PD}/../linux/wild.c)
+  ${PD}/pd_libretro.c ${PD}/pd_flight_area.c ${PD}/pd_ffmusic_common.c ${PD}/../3ds/host/pd_rom_options.c ${PD}/../3ds/host/pd_items.c ${PD}/pd_lr_mem_agba.c ${PD}/pd_agba_view.c ${PD}/pd_agba_call.c ${PD}/pd_agba_cheats.c ${APP}/pk_wide.c ${APP}/pk_flight.c ${PD}/../linux/fly.c ${PD}/../linux/flight.c ${PD}/../linux/flash.c ${PD}/../linux/field_items.c ${PD}/pd_agba_gb_stub.c ${PD}/pd_agba_stubs.c ${PD_CORE}
+  ${PD}/../linux/hud.c ${PD}/../linux/quick_menu.c ${PD}/../linux/wild.c
+  ${PD}/../linux/side_bars.c ${PD}/../linux/kit_files.c ${PD}/../linux/cover_png.c ${PD}/../third_party/zlib/contrib/puff/puff.c)
+set_source_files_properties(${PD}/../third_party/zlib/contrib/puff/puff.c PROPERTIES COMPILE_OPTIONS -w)
 set_source_files_properties(${PD}/pd_libretro.c PROPERTIES COMPILE_OPTIONS "-Wno-unused-function")
 # pk_wide.c is the app's own file, written against mGBA's headers: shim/ gives it the view's types under mGBA's names.
 set_source_files_properties(${APP}/pk_wide.c ${APP}/pk_flight.c ${PD}/../linux/fly.c ${PD}/../linux/flight.c ${PD}/../linux/flash.c ${PD}/../linux/field_items.c ${PD}/../3ds/host/pd_items.c PROPERTIES
@@ -92,9 +100,9 @@ set_target_properties(pokedaisy_gba_libretro PROPERTIES PREFIX ""
   COMPILE_DEFINITIONS "PD_ARMGBA=1;_GNU_SOURCE")
 target_include_directories(pokedaisy_gba_libretro PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/shim ${ARMGBA}/libretro ${ARMGBA}/src ${ARMGBA}/libretro/deps/libretro-common/include
-  ${PD} ${PD}/../3ds/core ${PD}/../linux ${APP})
+  ${PD} ${PD}/../3ds/core ${PD}/../linux ${PD}/../third_party/zlib/contrib/puff ${APP})
 find_package(Threads REQUIRED)
-target_link_libraries(pokedaisy_gba_libretro PRIVATE armgba retro-archive Threads::Threads ${PD_ZLIB} m)
+target_link_libraries(pokedaisy_gba_libretro PRIVATE armgba retro-archive Threads::Threads ${PD_ZLIB} m ${CMAKE_DL_LIBS})
 if(WIN32)
   target_include_directories(pokedaisy_gba_libretro PRIVATE ${PD_WIN_COMPAT})
   target_compile_options(pokedaisy_gba_libretro PRIVATE -include ${PD_WIN_COMPAT}/pd_win_compat.h)

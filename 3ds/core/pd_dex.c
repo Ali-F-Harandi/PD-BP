@@ -169,6 +169,31 @@ static bool same_text(const char* a, const char* b) {
     return *a == *b;
 }
 
+// The tables' probe (the app's BestEffort.dexHolds / pokedexMatchesRom), without building anything: -1 = the config has no
+// DEX tables, 0 = they aren't where it says in this ROM, 1 = they are.
+int pd_dex_rom_check(const struct pd_game* g) {
+    const struct pd_config* cfg = g->cfg;
+    if (!cfg || cfg->gb || (!cfg->dexEntries && !cfg->expansion)) return -1;
+    if (!g->rom) return 0;
+    if (cfg->expansion) {
+        const struct pd_dex_x* x = cfg->expansion;
+        const uint8_t* one = pd_rom_at(g, cfg->speciesInfo + (uint32_t) x->stride, (size_t) x->natDexOff + 6);
+        return one && u16(one + x->natDexOff) == 1 && u16(one + x->natDexOff + 2) == 7 && u16(one + x->natDexOff + 4) == 69;
+    }
+    int speciesCount = species_count(cfg);
+    size_t eLen = (size_t) cfg->entryHeightOff + 4;
+    if (eLen < 0x10) eLen = 0x10;
+    const uint8_t* e1 = pd_rom_at(g, cfg->dexEntries + cfg->dexEntryStride, eLen);
+    const uint8_t* nat = speciesCount >= 2 ? pd_rom_at(g, cfg->speciesToNational, (size_t) (speciesCount - 1) * 2) : NULL;
+    const uint8_t* pic = pd_rom_at(g, cfg->frontPics + 8u * (uint32_t) cfg->probeSpecies + 6, 2);
+    if (!e1 || !nat || !pic || cfg->probeSpecies < 1) return 0;
+    char category[24];
+    entry_category(g, e1, category, sizeof(category));
+    return same_text(category, cfg->probeCategory) && u16(e1 + cfg->entryHeightOff) == cfg->probeHeight &&
+           u16(e1 + cfg->entryHeightOff + 2) == cfg->probeWeight && u16(nat + (cfg->probeSpecies - 1) * 2) == 1 &&
+           u16(pic) == cfg->probeSpecies;
+}
+
 static void build(const struct pd_game* g) {
     if (tablesRom == pd_rom_id(g)) return;
     tablesRom = pd_rom_id(g);
@@ -225,8 +250,9 @@ static void build(const struct pd_game* g) {
         for (int s = 1; s < speciesCount; s++) {
             int n = u16(nat + (s - 1) * 2);
             toNational[s] = (uint16_t) n;
-            // The lowest species id wins (the app's inverse).
-            if (n >= 1 && n <= nationalCount && !toSpecies[n]) toSpecies[n] = (uint16_t) s;
+            // The lowest species id wins (the app's inverse), but for forms that only carry their base's number.
+            bool notEntry = s >= cfg->notDexFirst && s <= cfg->notDexLast && cfg->notDexLast > 0;
+            if (n >= 1 && n <= nationalCount && !toSpecies[n] && !notEntry) toSpecies[n] = (uint16_t) s;
         }
     }
     available = true;
@@ -269,6 +295,10 @@ static void ability_name(const struct pd_game* g, int id, char* out, size_t outL
 void pd_dex_ability_name(const struct pd_game* g, int id, char* out, size_t outLen) {
     if (outLen) out[0] = 0;
     if (g && g->cfg) ability_name(g, id, out, outLen);
+    else if (pd_own_types && pd_own_types->abilityName) {
+        const char* own = pd_own_types->abilityName(id);
+        if (own) snprintf(out, outLen, "%s", own);
+    }
 }
 
 static void ability_name(const struct pd_game* g, int id, char* out, size_t outLen) {

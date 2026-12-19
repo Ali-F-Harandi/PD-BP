@@ -23,7 +23,13 @@ class GameInput internal constructor(
     )
 
     constructor() : this(
-        { GCController.controllers().mapNotNull { (it as? GCController)?.extendedGamepad } }, IosGameInputBindings::load)
+        {
+            val raw = GCController.controllers()
+            if (raw.isEmpty()) emptyList()
+            else raw.mapNotNull { (it as? GCController)?.extendedGamepad }
+        },
+        IosGameInputBindings::load,
+    )
     var touchKeys = 0
     var touchTurbo = 0
     /** Latched turbo buttons (QUICK MENU > TURBO A): holding a latched button mashes it until toggled off. */
@@ -48,6 +54,14 @@ class GameInput internal constructor(
     private val frame = atomic(0L)
     private val pressBits = atomic(0)
     private val published = atomic(Snapshot())
+    private var lastSnapMask = 0
+    private var lastSnapTurbo = 0
+    private var lastSnapCameraX = 0f
+    private var lastSnapCameraY = 0f
+    private val controllerScratch = HashSet<Int>()
+    private val combinedScratch = HashSet<Int>()
+    private val heldScratch = HashSet<Int>()
+    private val hwScratch = Hardware(controllerScratch, combinedScratch)
     private val buttons = PolledGameKeys()
     // A second view of the same bindings handles only QUICK MENU while it owns manual input.
     // Reusing PolledGameKeys preserves chord quarantine and reentrant ownership changes.
@@ -177,12 +191,16 @@ class GameInput internal constructor(
         } else {
             battleMaskQuarantine
         }
-        published.value = Snapshot(
-            mask = buttons.input.mask and suppress.inv(),
-            turboMask = buttons.input.turboMask and suppress.inv(),
-            cameraX = cameraX,
-            cameraY = cameraY,
-        )
+        val mask = buttons.input.mask and suppress.inv()
+        val turboMask = buttons.input.turboMask and suppress.inv()
+        val cx = cameraX
+        val cy = cameraY
+        if (mask == lastSnapMask && turboMask == lastSnapTurbo && cx == lastSnapCameraX && cy == lastSnapCameraY) return
+        lastSnapMask = mask
+        lastSnapTurbo = turboMask
+        lastSnapCameraX = cx
+        lastSnapCameraY = cy
+        published.value = Snapshot(mask = mask, turboMask = turboMask, cameraX = cx, cameraY = cy)
     }
 
     fun controllerKeys(): Int = controllerKeys(hardware())
@@ -216,7 +234,15 @@ class GameInput internal constructor(
         buttons.input.setAxes(if (battleMenuBefore) 0 else axes)
         if ((!battleMenuBefore && axes != 0) || allowed != 0) buttons.letThrough()
         // Resolve hotkeys/shortcuts first over the full held key set so chords using D-pad or A/B still fire.
-        fun held() = (if (keyboardCaptured && !capture.active) h.controllers else h.keys) + touchButtonKeys
+        fun held(): Set<Int> {
+            val base = if (keyboardCaptured && !capture.active) h.controllers else h.keys
+            val touchBtns = touchButtonKeys
+            if (touchBtns.isEmpty()) return base
+            heldScratch.clear()
+            heldScratch.addAll(base)
+            heldScratch.addAll(touchBtns)
+            return heldScratch
+        }
         buttons.poll(held(), touchGate.blocked)
         // A state/hotkey callback can release the initiating on-screen key during this same poll.
         if (touchButtonKeys != beforeButtons) buttons.poll(held(), touchGate.blocked)
@@ -248,17 +274,32 @@ class GameInput internal constructor(
     /** Library settings need capture polling without starting the emulator. */
     fun pollCapture() = buttons.poll(hardware().keys, blocked = true)
 
-    private data class Hardware(val controllers: Set<Int>, val keys: Set<Int>, val axes: Int,
-        val dpad: Int, val stickX: Float, val stickY: Float, val neutral: Boolean,
-        val lookX: Float, val lookY: Float) {
+    private class Hardware(
+        val controllers: Set<Int>,
+        val keys: Set<Int>,
+        var axes: Int = 0,
+        var dpad: Int = 0,
+        var stickX: Float = 0f,
+        var stickY: Float = 0f,
+        var neutral: Boolean = true,
+        var lookX: Float = 0f,
+        var lookY: Float = 0f,
+    ) {
         val lookHeld get() = if (kotlin.math.abs(lookX) >= .2f || kotlin.math.abs(lookY) >= .2f) 1 else 0
     }
+
     private fun hardware(): Hardware {
         val pads = pads()
-        val controllers = pads.flatMap { it.canonicalKeys() }.toSet()
-        val keyboard = buildSet {
-            val keyboard = GCKeyboard.coalescedKeyboard()?.keyboardInput ?: return@buildSet
-            for ((native, canonical) in KEYBOARD) if (keyboard.buttonForKeyCode(native)?.pressed == true) add(canonical)
+        controllerScratch.clear()
+        for (pad in pads) pad.collectCanonicalKeys(controllerScratch)
+        combinedScratch.clear()
+        combinedScratch.addAll(controllerScratch)
+        // The keyboard is polled like the pads (as before): GCKeyboardInput's keyChangedHandler is one slot that
+        // every GameInput (game, library settings, link play) would share, and a key-up missed there sticks.
+        GCKeyboard.coalescedKeyboard()?.keyboardInput?.let { keyboard ->
+            for ((native, canonical) in KEYBOARD) {
+                if (keyboard.buttonForKeyCode(native)?.pressed == true) combinedScratch.add(canonical)
+            }
         }
         var axes = 0; var dpad = 0; var x = 0f; var y = 0f; var neutral = true
         var lookX = 0f; var lookY = 0f
@@ -276,7 +317,14 @@ class GameInput internal constructor(
                 neutral = neutral && sx * sx + sy * sy < .25f && hat == 0
             }
         }
-        return Hardware(controllers, controllers + keyboard, axes, dpad, x, y, neutral, lookX, lookY)
+        hwScratch.axes = axes
+        hwScratch.dpad = dpad
+        hwScratch.stickX = x
+        hwScratch.stickY = y
+        hwScratch.neutral = neutral
+        hwScratch.lookX = lookX
+        hwScratch.lookY = lookY
+        return hwScratch
     }
 
     private companion object {
@@ -304,20 +352,22 @@ class GameInput internal constructor(
     }
 }
 
-internal fun GCExtendedGamepad.canonicalKeys(): Set<Int> = buildSet {
-    if (buttonA.pressed) add(KeyCodes.BUTTON_A)
-    if (buttonB.pressed) add(KeyCodes.BUTTON_B)
-    if (buttonX.pressed) add(KeyCodes.BUTTON_X)
-    if (buttonY.pressed) add(KeyCodes.BUTTON_Y)
-    if (buttonMenu.pressed) add(KeyCodes.BUTTON_START)
-    if (buttonOptions?.pressed == true) add(KeyCodes.BUTTON_SELECT)
-    if (leftShoulder.pressed) add(KeyCodes.BUTTON_L1)
-    if (rightShoulder.pressed) add(KeyCodes.BUTTON_R1)
-    if (leftTrigger.pressed) add(KeyCodes.BUTTON_L2)
-    if (rightTrigger.pressed) add(KeyCodes.BUTTON_R2)
-    if (leftThumbstickButton?.pressed == true) add(KeyCodes.BUTTON_THUMBL)
-    if (rightThumbstickButton?.pressed == true) add(KeyCodes.BUTTON_THUMBR)
+internal fun GCExtendedGamepad.collectCanonicalKeys(out: MutableSet<Int>) {
+    if (buttonA.pressed) out.add(KeyCodes.BUTTON_A)
+    if (buttonB.pressed) out.add(KeyCodes.BUTTON_B)
+    if (buttonX.pressed) out.add(KeyCodes.BUTTON_X)
+    if (buttonY.pressed) out.add(KeyCodes.BUTTON_Y)
+    if (buttonMenu.pressed) out.add(KeyCodes.BUTTON_START)
+    if (buttonOptions?.pressed == true) out.add(KeyCodes.BUTTON_SELECT)
+    if (leftShoulder.pressed) out.add(KeyCodes.BUTTON_L1)
+    if (rightShoulder.pressed) out.add(KeyCodes.BUTTON_R1)
+    if (leftTrigger.pressed) out.add(KeyCodes.BUTTON_L2)
+    if (rightTrigger.pressed) out.add(KeyCodes.BUTTON_R2)
+    if (leftThumbstickButton?.pressed == true) out.add(KeyCodes.BUTTON_THUMBL)
+    if (rightThumbstickButton?.pressed == true) out.add(KeyCodes.BUTTON_THUMBR)
 }
+
+internal fun GCExtendedGamepad.canonicalKeys(): Set<Int> = HashSet<Int>().also { collectCanonicalKeys(it) }
 
 internal fun GCExtendedGamepad.canonicalAxes(): Int =
     GbaInput.axisBits(leftThumbstick.xAxis.value, -leftThumbstick.yAxis.value, dpad.xAxis.value, -dpad.yAxis.value)

@@ -17,6 +17,15 @@ class FakeCloud(var now: Long = 1_800_000_000_000L) {
     val gameArt = mutableMapOf<String, GameArt>()
     val rules = mutableMapOf<String, ByteArray>()
     val gameRules = mutableMapOf<String, String>()
+    val guides = mutableMapOf<String, ByteArray>()
+    val gameGuide = mutableMapOf<String, Pair<String, Map<String, Any?>>>()
+    val looks = mutableMapOf<String, ByteArray>()
+    val maps = mutableMapOf<String, ByteArray>()
+    val gameMap = mutableMapOf<String, Pair<String, Map<String, Any?>?>>()
+    val gameLook = mutableMapOf<String, Pair<String, Map<String, List<Int>>>>()
+    @Volatile var live: Map<String, Any?>? = null
+    val gameItems = mutableMapOf<String, Pair<String, Int>>()
+    val gameLogs = mutableMapOf<String, Pair<String?, String?>>()
     /** Covers the account holds (the server's cover/{sha256} + its access records) and which one each game shows (cover, source). */
     val covers = mutableMapOf<String, ByteArray>()
     val gameCovers = mutableMapOf<String, Pair<String, String>>()
@@ -203,6 +212,28 @@ class FakeCloud(var now: Long = 1_800_000_000_000L) {
             if (SpriteSheet.sha256(gz) == sha256 && gz.size <= CloudLimits.MAX_RULES) rules[sha256] = gz
         }
         override fun setGameRules(gameKey: String, sheet: String) { gate(); gameRules[gameKey] = sheet }
+        override fun hasGuide(sha256: String): Boolean { gate(); return sha256 in guides }
+        override fun uploadGuide(sha256: String, gz: ByteArray) {
+            gate()
+            if (SpriteSheet.sha256(gz) == sha256 && gz.size <= CloudLimits.MAX_GUIDE) guides[sha256] = gz
+        }
+        override fun setGameGuide(gameKey: String, sheet: String, progress: Map<String, Any?>) { gate(); gameGuide[gameKey] = sheet to progress }
+        override fun hasMap(sha256: String): Boolean { gate(); return sha256 in maps }
+        override fun uploadMap(sha256: String, gz: ByteArray) { gate(); maps[sha256] = gz }
+        override fun setGameMap(gameKey: String, sheet: String, where: Map<String, Any?>?) { gate(); gameMap[gameKey] = sheet to where }
+        override fun setLive(gameKey: String, fields: Map<String, Any?>, ended: Boolean): Boolean {
+            gate(); live = fields + mapOf("game" to gameKey, "state" to if (ended) "ended" else "playing"); return true
+        }
+        override fun setGameItems(gameKey: String, sheet: String, count: Int) { gate(); gameItems[gameKey] = sheet to count }
+        override fun hasLook(sha256: String): Boolean { gate(); return sha256 in looks }
+        override fun uploadLook(sha256: String, png: ByteArray) { gate(); looks[sha256] = png }
+        override fun setGameLook(gameKey: String, sheet: String?, parts: Map<String, List<Int>>, badges: Int, stars: Int, badgeSheet: String?) {
+            gate(); if (sheet == null) gameLook.remove(gameKey) else gameLook[gameKey] = sheet to parts
+        }
+        override fun setGameLogs(gameKey: String, nuzlocke: String?, hunts: String?) {
+            gate()
+            if (nuzlocke == null && hunts == null) gameLogs.remove(gameKey) else gameLogs[gameKey] = nuzlocke to hunts
+        }
         override fun hasCover(sha256: String): Boolean {
             gate()
             coversChecking.remove(sha256)?.let { covers[sha256] = it; return false }

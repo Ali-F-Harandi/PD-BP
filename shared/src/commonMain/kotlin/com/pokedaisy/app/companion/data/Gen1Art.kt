@@ -31,9 +31,14 @@ object Gen1Art {
     const val RED_BLUE_TOWN_MAP_NAME = "red_blue"
     const val RED_BLUE_TOWN_MAP = "regionmap/$RED_BLUE_TOWN_MAP_NAME.png"
     const val RED_BLUE_PLAYER = "regionmap/player_red_blue.png"
-    /** PureRed / PureBlue: one font, the icons, town map and player in each one's colours ("pure_red" / "pure_blue"). */
+    /** PureRed / PureBlue / PureGreen: one font, the icons, town map and player in each one's colours ("pure_red" / "pure_blue" /
+     * "pure_green"). */
     const val PURE_FONT = "gen1/pure-font.ttf"
-    fun pureTownMapName(game: GameKind?): String = if (game == GameKind.PURE_BLUE) "pure_blue" else "pure_red"
+    fun pureTownMapName(game: GameKind?): String = when (game) {
+        GameKind.PURE_BLUE -> "pure_blue"
+        GameKind.PURE_GREEN -> "pure_green"
+        else -> "pure_red"
+    }
     fun pureIcons(game: GameKind?): String = "gen1/${pureTownMapName(game)}/pokemon"
     /** Yellow Legacy: its font (two tiles redrawn), icons and town map ("yellow_legacy"), Yellow's colours. */
     const val YELLOW_LEGACY_FONT = "gen1/yellow-legacy-font.ttf"
@@ -251,6 +256,10 @@ object Gen1Art {
         intArrayOf(0xFFFFFFFF.toInt(), 0xFFFF8484.toInt(), 0xFF943939.toInt(), 0xFF000000.toInt()))
     val PURE_BLUE = pure(TelemetrySampler.PURE_BLUE_V2_7_6_SHA1, "pure_blue", 0xFFFF8484.toInt(),
         intArrayOf(0xFFFFFFFF.toInt(), 0xFF63A5FF.toInt(), 0xFF0000FF.toInt(), 0xFF000000.toInt()))
+    /** PureGreen (the same addresses again, pokegreen.sym): white / light green / dark green / black with light blue sprites
+     * (its field, battle and party screens, headless). */
+    val PURE_GREEN = pure(TelemetrySampler.PURE_GREEN_V2_7_6_SHA1, "pure_green", 0xFF63A5FF.toInt(),
+        intArrayOf(0xFFFFFFFF.toInt(), 0xFF7BFF31.toInt(), 0xFF008400.toInt(), 0xFF000000.toInt()))
 
     /**
      * Yellow Legacy v1.0.10 (its pokeyellow.sym; a Color cart, its screens Yellow's colours, sampled headless). Its party
@@ -324,7 +333,7 @@ object Gen1Art {
         charset = Gen1Charset.GREEN_EN,
     )
 
-    private val GAMES = listOf(YELLOW, YELLOW_GEN2_GRAPHICS, YELLOW_DE, YELLOW_FR, YELLOW_IT, YELLOW_ES, RED, RED_GEN2_GRAPHICS, SHIN_RED, SHIN_BLUE, BLUE, RED_DE, BLUE_DE, RED_FR, BLUE_FR, RED_IT, BLUE_IT, RED_ES, BLUE_ES, PURE_RED, PURE_BLUE, YELLOW_LEGACY,
+    private val GAMES = listOf(YELLOW, YELLOW_GEN2_GRAPHICS, YELLOW_DE, YELLOW_FR, YELLOW_IT, YELLOW_ES, RED, RED_GEN2_GRAPHICS, SHIN_RED, SHIN_BLUE, BLUE, RED_DE, BLUE_DE, RED_FR, BLUE_FR, RED_IT, BLUE_IT, RED_ES, BLUE_ES, PURE_RED, PURE_BLUE, PURE_GREEN, YELLOW_LEGACY,
         BROWN, BROWN_V601, GREEN)
 
     private fun off(bank: Int, addr: Int) = if (bank == 0) addr else bank * 0x4000 + (addr - 0x4000)

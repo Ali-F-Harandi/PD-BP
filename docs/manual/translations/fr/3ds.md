@@ -31,12 +31,12 @@ PokeDaisy fonctionne aussi sur Nintendo 3DS, comme application homebrew : votre 
 `sdmc:/` est le nom que la 3DS donne à la racine de la carte SD : sur votre ordinateur, `sdmc:/3ds/` est simplement le dossier `3ds` de la carte.
 
 > [!TIP]
-> Vous préférez lancer PokeDaisy depuis le menu HOME ? Chaque version propose aussi `pokedaisy.cia`. Ouvrez FBI sur la 3DS (l'installation du firmware personnalisé l'a ajouté), choisissez **Remote Install**, puis **Scan QR Code**, et scannez le code sur la page de la version. Ou copiez `pokedaisy.cia` sur la carte SD et installez-le depuis la liste **SD** de FBI. Les étapes suivantes ne changent pas, et vous lancez PokeDaisy depuis son icône du menu HOME.
+> Vous préférez lancer PokeDaisy depuis le menu HOME ? Chaque version propose aussi `pokedaisy.cia`. Ouvrez FBI sur la 3DS (l'installation du firmware personnalisé l'a ajouté), choisissez **Remote Install**, puis **Scan QR Code**, et scannez le code sur la [page de la version](https://pokedaisy.com/releases/latest#3ds). Ou copiez `pokedaisy.cia` sur la carte SD et installez-le depuis la liste **SD** de FBI. Les étapes suivantes ne changent pas, et vous lancez PokeDaisy depuis son icône du menu HOME.
 
 ## Étape 3 : ajouter vos jeux et vos sauvegardes
 
 1. À la racine de la carte, créez un dossier `pokedaisy`, et dedans un dossier `roms` : `sdmc:/pokedaisy/roms/`. (PokeDaisy crée les deux la première fois qu'il démarre, si vous préférez le lancer une fois d'abord.)
-2. Copiez vos jeux dans `roms`. Mettez-les directement dans le dossier, pas dans des sous-dossiers, et décompressez-les d'abord : sur 3DS, PokeDaisy ne lit que des fichiers `.gba`, `.gb` et `.gbc` non compressés. Les jeux DS vont ailleurs : voir la section sur les jeux DS plus bas.
+2. Copiez vos jeux dans `roms`. Les sous-dossiers conviennent aussi (`roms/gba/`, par exemple). Décompressez d'abord les jeux : sur 3DS, PokeDaisy ne lit que des fichiers `.gba`, `.gb` et `.gbc` non compressés. Les jeux DS vont ailleurs : voir la section sur les jeux DS plus bas.
 3. Vous reprenez une sauvegarde d'un autre émulateur ? Placez-la dans `roms` à côté de son jeu, avec le même nom et `.sav` à la fin : `Pokemon Emerald.gba` lit `Pokemon Emerald.sav`. Une sauvegarde RetroArch se termine par `.srm` : renommez-la en `.sav`. Gardez aussi une copie de la sauvegarde sur votre ordinateur, au cas où.
 
 Sans sauvegarde, le jeu commence une nouvelle partie et PokeDaisy crée son `.sav` dans le même dossier la première fois que vous sauvegardez dans le jeu.
@@ -84,9 +84,15 @@ Pendant l'avance rapide, vous entendez toujours le jeu, accéléré : la musique
 
 Pour quitter un jeu, utilisez `CLOSE GAME` tout en bas des `SETTINGS` du compagnon. Le bouton **HOME** et la fermeture de la console marchent aussi.
 
-Les menus existent en anglais, français, allemand, italien, espagnol et portugais. `LANGUAGE` dans les `SETTINGS` de la bibliothèque (et tout en bas de celles du compagnon) en choisit une ; `AUTO` suit la langue du jeu, sinon celle de votre 3DS.
+Les menus existent en anglais, français, allemand, italien, espagnol, portugais, japonais, coréen et chinois. `LANGUAGE` dans les `SETTINGS` de la bibliothèque (et tout en bas de celles du compagnon) en choisit une ; `AUTO` suit la langue du jeu, sinon celle de votre 3DS.
 
 ![La page SETTINGS de la bibliothèque sur 3DS : VIEW, SORT, THEME, DARK MODE, SCREEN, ASPECT et le son](shots/3ds-settings.png "Les SETTINGS de la bibliothèque : l'apparence et l'écran pour tous les jeux")
+
+## À côté du jeu
+
+La plupart des tailles de `VIEW` laissent un peu de place à côté du jeu. `SETTINGS` > `SIDE BARS` choisit ce qui la remplit : `DEFAULT` (blanc à côté d'un jeu Game Boy, noir à côté d'un jeu GBA), `BLACK`, `WHITE`, `GRAY`, `THEME` (la couleur de votre thème), `FLOWERS` (la page de la bibliothèque) ou `GAME, BLURRED` (l'image du jeu, floutée et assombrie).
+
+Pour profiter de cette place, mettez `HUD` > `LAYOUT` sur `WINGS` : votre équipe, une carte et les Pokémon sauvages du coin, ou les infos du combat, s'affichent autour du jeu. Voir [Wings](hud.md#wings).
 
 ## Les jeux qui marchent
 
@@ -134,10 +140,10 @@ Téléchargez le nouveau `pokedaisy.3dsx` et copiez-le par-dessus l'ancien dans 
 
 - **Pas de son :** `sdmc:/3ds/dspfirm.cdc` manque. Faites l'étape 4.
 - **PokeDaisy n'apparaît pas dans le Homebrew Launcher :** le fichier doit être dans `sdmc:/3ds/` et se terminer par `.3dsx`.
-- **Un jeu n'est pas dans la liste :** il doit être directement dans `sdmc:/pokedaisy/roms/`, pas dans un dossier à l'intérieur, et pas compressé.
+- **Un jeu n'est pas dans la liste :** il doit être dans `sdmc:/pokedaisy/roms/` ou dans un dossier à l'intérieur, et pas compressé. Deux fichiers du même nom dans des dossiers différents n'apparaissent qu'une fois.
 - **Ma sauvegarde n'a pas été chargée :** elle doit porter exactement le nom du jeu avec `.sav` à la fin. À chaque lancement, la sauvegarde est d'abord copiée dans `sdmc:/pokedaisy/roms/pokedaisy-backups/` : une copie plus ancienne vous y attend si besoin.
-- **C'est lent :** une 3DS ou une 2DS d'origine est plus lente que les modèles New. Dans les `SETTINGS` de la bibliothèque, laissez `VIEW` sur `SHARP 1.5x`, la vue la plus légère : les vues `EXPAND` dessinent plus de carte et demandent plus à la console. Pour un jeu GBA, `GBA CORE` sur `AUTO` utilise déjà `GPSP` sur ces modèles, un cœur expérimental plus rapide, si vous avez installé le CIA. Appuyez sur `X` dans la bibliothèque pour en choisir un autre, par exemple `ARMGBA` si un jeu pose problème.
-- **Un jeu demande d'installer le CIA :** lancé depuis le Homebrew Launcher, une 3DS ou 2DS d'origine n'a de place que pour les jeux de 16 Mo au plus, et aucune pour le cœur `GPSP`. Installez `pokedaisy.cia` (voir plus haut) et lancez PokeDaisy depuis le menu HOME pour jouer à des jeux plus gros ou utiliser `GPSP`.
+- **C'est lent :** une 3DS ou une 2DS d'origine est plus lente que les modèles New. Dans les `SETTINGS` de la bibliothèque, laissez `VIEW` sur `SHARP 1.5x`, la vue la plus légère : les vues `EXPAND` dessinent plus de carte et demandent plus à la console. Pour un jeu GBA, `GBA CORE` sur `AUTO` utilise déjà `GPSP` sur ces modèles, un cœur expérimental plus rapide.
+- **Un jeu dit que seul gpSP peut le lancer :** une 3DS ou 2DS d'origine n'a pas la place pour un gros jeu entier, alors PokeDaisy le lit sur la carte SD pendant que vous jouez. Seul `GPSP` sait le faire. Les autres cœurs y lancent les jeux de 16 Mo au plus. Appuyez sur `X` sur le jeu dans la bibliothèque et mettez `GBA CORE` sur `AUTO`. Votre sauvegarde dans le jeu est conservée. Les sauvegardes d'état faites avec un autre cœur restent sur la carte SD, mais `GPSP` ne peut pas les charger.
 - **Le jeu ne démarre pas :** l'écran du haut indique pourquoi, suivi de la mémoire de votre 3DS. Quand vous nous écrivez, prenez en photo tout le message ou joignez `sdmc:/pokedaisy/log.txt`.
 
 Toujours bloqué ? [Dites-le-nous](https://pokedaisy.com/fr/feedback/#bug) en joignant `sdmc:/pokedaisy/log.txt`.

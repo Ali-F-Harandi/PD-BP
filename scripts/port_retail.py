@@ -696,7 +696,11 @@ def toml_config(p):
     # LeafGreen have their own back): English's save offsets, each cart's art and words. Japanese has none yet.
     eu = {"D": "DE", "F": "FR", "I": "IT", "S": "ES"}.get(lang)
     game = "LEAFGREEN" if p["code"][:3] == "BPG" and lang in "IS" else "FIRERED"
-    out.append(f"trainerCard = 'TRAINER_CARD_{game}_{eu}'" if eu and p["family"] == "FR" else "trainerCard = 'none'")
+    # English Ruby / Sapphire rev 0: rev 1's card with the font before rev 1 redrew six of its glyphs.
+    if p["key"] in ("AXVE0", "AXPE0"):
+        out.append("trainerCard = 'TRAINER_CARD_RUBY_REV0'")
+    else:
+        out.append(f"trainerCard = 'TRAINER_CARD_{game}_{eu}'" if eu and p["family"] == "FR" else "trainerCard = 'none'")
     # MOVE ADVICE's sMonSummaryScreen is English FireRed rev 1's own (leafgreen_rev1 clears it itself): not mapped into a port.
     if config_key(p["native"]) == "firered_rev1":
         out.append("summaryScreen = 0")

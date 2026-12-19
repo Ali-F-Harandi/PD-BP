@@ -70,14 +70,15 @@ class ExpansionAutoSamplerTest {
     }
 
     /**
-     * A game nothing mapped, against its own party screen: Homestead v1.0.1 (expansion 1.16.3), a new game played headless
+     * A game nothing mapped, against its own party screen: Homestead v1.0.1 (expansion 1.16.3; mapped since, so a byte of its
+     * padding changed as for Wishes above), a new game played headless
      * with three Pokémon put into its party (the `homestead_party` fixture's README). The game's party screen lists
      * Cyndaquil Lv12, Pikachu Lv10, Charizard Lv36 and Buneary Lv7; so must the companion, by the ROM's names.
      */
     @Test fun aGameNothingMappedReadsAsItsOwnPartyScreenShows() {
         val f = File(RETAIL_ROM_DIR + "Pokemon Homestead (v1.0.1).gba")
         assumeTrue("Homestead isn't here", f.isFile)
-        val s = sample(f.readBytes(), "homestead_party")
+        val s = sample(unknown(f.readBytes()), "homestead_party")
         assertFalse(s.unsupported)
         assertEquals(GameKind.EXPANSION, s.game)
         assertEquals(listOf("Cyndaquil" to 12, "Pikachu" to 10, "Charizard" to 36, "Buneary" to 7), s.party.map { it.name to it.level })

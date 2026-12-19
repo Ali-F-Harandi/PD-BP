@@ -41,6 +41,7 @@ const nav = [
   [msg('DOCS'), '/docs/'],
   [msg('ROM CHECK'), '/compatibility/'],
   [msg('GAME KITS'), '/kits/'],
+  // The roadmap and the known issues are linked from the footer and the feedback page: a seventh link here didn't fit one row.
   [msg('SUPPORT'), '/#support'],
 ];
 // Petals drifting behind the page: [left %, top %, size, delay s, duration s].
@@ -224,7 +225,11 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
       </div>
     </header>
 
+    <!-- Cloudflare leaves email addresses between these alone: it turned each into a /cdn-cgi/l/email-protection link,
+         unreadable without scripts and a 404 for search engines. -->
+    <Fragment set:html="<!--email_off-->" />
     <main><slot /></main>
+    <Fragment set:html="<!--/email_off-->" />
     <DownloadModal />
     <BetaModal />
 
@@ -243,6 +248,9 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
           <a href={tr.path('/compatibility/')}>{tr('ROM CHECK')}</a>
           <a href={tr.path('/kits/')}>{tr('GAME KITS')}</a>
           <a href={tr.path('/releases/')}>{tr('RELEASES')}</a>
+          <a href={tr.path('/roadmap/')}>{tr('ROADMAP')}</a>
+          <a href={tr.path('/game-requests/')}>{tr('GAME REQUESTS')}</a>
+          <a href={tr.path('/known-issues/')}>{tr('KNOWN ISSUES')}</a>
           <a href={tr.path('/feedback/#bug')}>{tr('REPORT A BUG')}</a>
           <a href="/contact/">{tr('CONTACT')}</a>
           <a href="/docs/legal/">{tr('LEGAL')}</a>
@@ -388,8 +396,9 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
     --line: rgba(29, 27, 38, 0.12);
   }
   /* Between the two-row layout and a wide window, a tighter nav: the longest language's labels (German, Spanish),
-     GitLab, the light switch, the coffee button and the language picker then fit in one row from 1100px up. */
-  @media (min-width: 1101px) and (max-width: 1260px) {
+     GitLab, the light switch, the coffee button and the language picker then fit in one row from 1140px up (French's
+     FEUILLE DE ROUTE is the widest since ROADMAP joined: about 1090px of links and buttons, and a scrollbar). */
+  @media (min-width: 1141px) and (max-width: 1260px) {
     .topbar .bar { gap: 14px; }
     .topbar .links { font-size: var(--t-xs); gap: 0; }
     .topbar .links a { padding: 6px 7px; }
@@ -512,7 +521,7 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
   .lang-cur { position: absolute; left: 4px; display: inline-flex; }
   /* One height for both: their icons are a sprite pixel apart. */
   .topbar .btn.coffee-nav, .topbar .btn.dl-nav { white-space: nowrap; font-size: 14px; height: calc(var(--px) * 14.5); padding: 0 calc(var(--px) * 2.5); gap: 6px; }
-  @media (max-width: 1100px) {
+  @media (max-width: 1140px) {
     .bar { flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; }
     .links { order: 3; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: none; justify-content: space-between; }
     .links a { white-space: nowrap; }

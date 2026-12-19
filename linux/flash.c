@@ -7,6 +7,7 @@
 #include <mgba-util/crc32.h>
 #include <mgba/core/core.h>
 #include <string.h>
+#include "../shared/src/commonMain/cpp/pk_rom_touch.h"
 
 #define FLASH_MOVE 148
 #define GBA_ROM 0x08000000u
@@ -14,6 +15,7 @@
 static const uint8_t *rom_at(const uint8_t *rom, size_t len, uint32_t addr, size_t n) {
   if (addr < GBA_ROM || addr - GBA_ROM > len || len - (addr - GBA_ROM) < n)
     return NULL;
+  pk_rom_touch(rom + (addr - GBA_ROM), n);
   return rom + (addr - GBA_ROM);
 }
 

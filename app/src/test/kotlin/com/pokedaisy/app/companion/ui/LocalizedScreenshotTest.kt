@@ -56,6 +56,7 @@ class LocalizedScreenshotTest(private val lang: AppLanguage) {
     }
 
     @Test fun settings() = tab("SETTINGS")
+    @Test fun home() = withHomeTab { tab("HOME") }
     @Test fun party() = tab("PARTY")
     @Test fun items() = tab("ITEMS")
     @Test fun dex() = tab("DEX")

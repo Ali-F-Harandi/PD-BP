@@ -85,3 +85,43 @@ bagReturn = 0x080A5B40
 overworld = 0x080543A8
 codeCrcs = [0xD38FC57E, 0x2A0A6EBD, 0x9F85C0F2, 0x37AB1053, 0x88079914, 0xF9959006, 0xA003C21A, 0x9807B468]
 
+
+# TRAINER CARD (TrainerCard.kt / TrainerCardArt.kt's Ruby / Sapphire card): pret's pokeruby (rev 1 = rev 2 = Sapphire) built
+# clean, offsets by its include/global.h. SaveBlock1: flags +0x1220, vars +0x1340, gameStats +0x1540, museumPortraits +0x2EFC;
+# SaveBlock2: the dex's nationalMagic +0x1A, battleTower's totalBattleTowerWins +0x570 (its best streak, over 49 a star, +0x572).
+# FLAG_SYS_POKEDEX_GET 0x801, FLAG_BADGE01_GET 0x807, FLAG_SYS_NATIONAL_DEX 0x836, VAR_NATIONAL_DEX 0x4046.
+[record.TRAINER_CARD_RUBY]
+schema = 'gen3_card'
+style = 'CardStyle.RUBY_SAPPHIRE'
+gameStatsOff = 0x1540
+flagsOff = 0x1220
+varsOff = 0x1340
+badgeFlag = 0x807
+pokedexFlag = 0x801
+nationalMagicOff = 0x1A  # 0x18 + 2
+nationalMagic = 0xDA
+nationalVar = 0x4046
+nationalVarValue = 0x302
+nationalFlag = 0x836
+dexFlags = 'RUBY_DEX_FLAGS'
+regionalDex = 'HOENN_TO_NATIONAL'
+museumWinnersOff = 0x2EFC
+battleTowerOff = 0x570
+
+# FireRed's struct Pokedex in SaveBlock2; SaveBlock1's copies of seen sit at Ruby / Sapphire's own places.
+[record.RUBY_DEX_FLAGS]
+schema = 'gen3_dexflags'
+base = 'FIRERED_DEX_FLAGS'
+seenCopies = [0x938, 0x3A8C]
+
+# English rev 0: the same save, the font before rev 1 redrew six glyphs.
+[record.TRAINER_CARD_RUBY_REV0]
+schema = 'gen3_card'
+base = 'TRAINER_CARD_RUBY'
+style = 'CardStyle.RUBY_SAPPHIRE_REV0'
+
+# Royal Sapphire: Sapphire rev 1's save and card, its own front pics.
+[record.TRAINER_CARD_ROYAL_SAPPHIRE]
+schema = 'gen3_card'
+base = 'TRAINER_CARD_RUBY'
+style = 'CardStyle.ROYAL_SAPPHIRE'

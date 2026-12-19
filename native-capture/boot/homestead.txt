@@ -1,0 +1,9 @@
+# Homestead (v1.0.1): pokeemerald-expansion 1.16.3. Its intro (START skips it), the title (A), then the journal's
+# CONTINUE (A): in the player's bedroom by frame ~950.
+wait 400
+press START
+wait 120
+press A
+wait 120
+press A
+wait 300

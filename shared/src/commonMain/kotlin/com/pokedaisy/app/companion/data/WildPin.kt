@@ -73,10 +73,16 @@ object WildPin {
     class Pin internal constructor(
         val species: Int, val group: Int, val num: Int, val set: Int,
         val slotSets: List<Slots>, val minLevel: Int, val maxLevel: Int,
+        /** A Game Boy game's pin ([GbWildPin]): no GBA blocks then ([slotSets] empty). */
+        val gb: GbWildPin.Plan? = null,
+        val method: Method = slotSets.first().method,
+        /** A Gen 5 DS game's pin ([dsPin]): no ROM blocks, the zone's encounter table in RAM instead. */
+        val ds: DsSlots? = null,
+        /** A Gen 4 DS game's pin ([gen4Pin]): the map's loaded table in RAM, value by value. */
+        val dsWrites: Gen4Writes? = null,
     ) {
-        /** The primary slot array (first of [slotSets]; the only one on single-set games). */
+        /** The primary slot array (first of [slotSets]; the only one on single-set games; none on a DS or Game Boy pin). */
         val slots: Slots get() = slotSets.first()
-        val method: Method get() = slots.method
 
         /** The blocks that put it in: each active table's slots rewritten, guarded by its file bytes' CRC32. */
         val blocks: List<RomBlock> = slotSets.map { s ->
@@ -88,12 +94,81 @@ object WildPin {
 
         fun onMap(group: Int, num: Int): Boolean = group == this.group && num == this.num
 
+        /** A DS pin as `pk_nds_set_wild_pin` takes it ([com.pokedaisy.app.MgbaCore.pkNdsWildPin]): zone, first slot,
+         * species, levels, then the cart's slot words (Gen 5), or map, -1, species, levels, then the writes' triples
+         * (Gen 4, `pk_nds_set_wild_pin_writes`); empty for a GBA pin. */
+        fun toNative(): IntArray {
+            dsWrites?.let { w -> return intArrayOf(w.map, -1, species, minLevel, maxLevel) + w.triples }
+            val d = ds ?: return IntArray(0)
+            return intArrayOf(d.zone, d.first, species, minLevel, maxLevel) + d.words
+        }
+
         /** mgba_dump's `romblocks` lines (headless checks of exactly what the app puts in). */
         fun toText(): String = blocks.joinToString("") { b ->
             "block ${hex8(b.addr)} ${hex8(b.crc)} " +
                 b.data.joinToString("") { (it.toInt() and 0xFF).toString(16).uppercase().padStart(2, '0') } + "\n"
         }
     }
+
+    /** A Gen 5 zone's slots for one way, as the cart has them: [first] = the first slot's place in the zone's encounter table
+     * (56 slots after its 8 rate bytes), [words] = each slot's species | min << 16 | max << 24 (the species without a form). */
+    class DsSlots(val zone: Int, val first: Int, words: IntArray) {
+        private val raw = words.copyOf()
+        val words: IntArray get() = raw.copyOf()
+    }
+
+    /** Gen 5's ways HERE pins, in the encounter table's order (grass 12 from 0, dark grass, rustling grass, surf 5 from 36,
+     * rippling surf, fishing 5 from 46, rippling fishing): the way's index ([Gen5World.pinSlots]) and its first slot. */
+    fun gen5Way(method: Method): Pair<Int, Int>? = when (method) {
+        Method.LAND -> 0 to 0
+        Method.WATER -> 3 to 36
+        Method.FISHING -> 5 to 46
+        Method.ROCK_SMASH -> null
+    }
+
+    /** [species] pinned in Gen 5 zone [zone] from [slots] ([gen5Way]'s), or null when they don't hold it. Its levels are its
+     * own slots' range; the native side writes it over those slots in RAM while the field is free ([Pin.toNative]). */
+    fun dsPin(species: Int, zone: Int, method: Method, slots: DsSlots): Pin? {
+        val words = slots.words
+        val count = gen5Way(method)?.let { if (method == Method.LAND) 12 else 5 } ?: return null
+        if (species !in 1..0x7FF || words.size != count) return null
+        val mine = words.filter { w -> w and 0x7FF == species && (w shr 16 and 0xFF) in 1..100 && (w ushr 24) in (w shr 16 and 0xFF)..100 }
+        if (mine.isEmpty()) return null
+        return Pin(
+            species, 0, zone, 0, emptyList(), mine.minOf { it shr 16 and 0xFF }, mine.maxOf { it ushr 24 }, method = method, ds = slots,
+        )
+    }
+
+    /** A Gen 4 map's pin as [Gen4World.pinWrites] works it out: map header [map], the pinned species' levels
+     * [minLevel]..[maxLevel], and [triples] (offset | width << 16 | check << 24, the cart's value, the pin's) over the map's
+     * loaded encounter table. */
+    class Gen4Writes(val map: Int, val minLevel: Int, val maxLevel: Int, triples: IntArray) {
+        private val raw = triples.copyOf()
+        val triples: IntArray get() = raw.copyOf()
+    }
+
+    /** [species] pinned on Gen 4 map [writes]'s map for [method] ([Gen4World.pinWrites]), or null when the writes don't
+     * hold a whole table's worth. The native side writes them over the loaded table in RAM while the field is free. */
+    fun gen4Pin(species: Int, method: Method, writes: Gen4Writes): Pin? {
+        val t = writes.triples
+        if (species !in 1..0x3FF || t.isEmpty() || t.size % 3 != 0 || t.size / 3 > GEN4_MAX_WRITES) return null
+        if (writes.minLevel !in 1..100 || writes.maxLevel !in writes.minLevel..100) return null
+        return Pin(species, 0, writes.map, 0, emptyList(), writes.minLevel, writes.maxLevel, method = method, dsWrites = writes)
+    }
+
+    /** At most this many writes in a Gen 4 pin (pk_nds_field.cpp's PIN_WRITES). */
+    const val GEN4_MAX_WRITES = 96
+
+    /** The DS carts WILD PIN works in (code + revision): the English Black, White, Black 2 and White 2 (US / Europe),
+     * Platinum (USA, rev 1), HeartGold and SoulSilver (USA), each played headless (the pinned species met in the map's
+     * next wild battle, the cart's slots back after). On every DS core: it writes the game's data, not its code, through
+     * the field read they all run. Not on a DS hack's header ([hack]). */
+    val DS_CARTS = setOf("IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0, "CPUE" to 1, "IPKE" to 0, "IPGE" to 0)
+
+    /** The Gen 4 ones of [DS_CARTS] ([gen4Pin]; the rest are Gen 5's [dsPin]). */
+    fun dsGen4(code: String): Boolean = code == "CPUE" || code == "IPKE" || code == "IPGE"
+
+    fun dsOffered(code: String, rev: Int, hack: Boolean): Boolean = !hack && (code to rev) in DS_CARTS
 
     /** Whether slot [index] in [bytes] is a real encounter entry (non-zero species, 1 <= min <= max <= 100). */
     fun isValidSlot(bytes: ByteArray, index: Int): Boolean =
@@ -122,6 +197,10 @@ object WildPin {
         return out
     }
 
+    /** A Game Boy game's pin of [species] (its Dex number) by [method] on map [group].[num], put in by [plan]. */
+    fun gbPin(species: Int, group: Int, num: Int, method: Method, plan: GbWildPin.Plan): Pin =
+        Pin(species, group, num, 0, emptyList(), 0, 0, gb = plan, method = method)
+
     /** [species] pinned on map [group].[num] from its [slots] (one method's), or null when they don't hold it. */
     fun pin(species: Int, group: Int, num: Int, set: Int, slots: Slots): Pin? =
         pin(species, group, num, set, listOf(slots))
@@ -149,7 +228,9 @@ object WildPin {
     }
 
     /** The games so far: retail English FireRed rev 1, LeafGreen rev 0 / 1, Emerald and Ruby / Sapphire rev 1 / 2, Royal
-     * Sapphire (retail Sapphire's code, its own moved table), Monomyth v1.0 / v1.1 (vanilla's 20-byte wild headers and 12
+     * Sapphire (retail Sapphire's code, its own moved table), Light Platinum+'s later release (retail Ruby rev 0's code,
+     * its own moved table of vanilla's shape: played headless), Modern Emerald v3.6 (vanilla's headers, the one its ENCOUNTERS
+     * var picks: [GuideTables.wildSetOf]), Monomyth v1.0 / v1.1 (vanilla's 20-byte wild headers and 12
      * land slots), and `pokeemerald-expansion` ROMs with standard multi-time-of-day tables
      * (`wildSets > 1`, `wildLayout == null`, `wildHeaders != 0`), by their GUIDE tables (the Poller drops them where
      * the ROM doesn't match). */
@@ -157,7 +238,8 @@ object WildPin {
         t.wildSets > 1 ||
             t === GUIDE_TABLES_FIRERED_REV1 || t === GUIDE_TABLES_LEAFGREEN_REV0 || t === GUIDE_TABLES_LEAFGREEN_REV1 ||
             t === GUIDE_TABLES_EMERALD || t === GUIDE_TABLES_MONOMYTH || t === GUIDE_TABLES_MONOMYTH_V1_1 ||
-            t === GUIDE_TABLES_RUBY || t === GUIDE_TABLES_SAPPHIRE || t === GUIDE_TABLES_ROYAL_SAPPHIRE
+            t === GUIDE_TABLES_RUBY || t === GUIDE_TABLES_SAPPHIRE || t === GUIDE_TABLES_ROYAL_SAPPHIRE ||
+            t === GUIDE_TABLES_MODERN_EMERALD || t === GUIDE_TABLES_LIGHT_PLATINUM_B
         )
 
     /** Why PIN can't be tapped now, or null: the NUZLOCKE tracker on, co-op on, or a battle up. An English key (tr() draws it). */

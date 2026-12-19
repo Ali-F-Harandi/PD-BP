@@ -66,4 +66,13 @@ class PlaybackPolicyTest {
             listOf(1f, 1.5f, 2f, 3f, 4f, .5f, .25f, 9f).map(PlaybackPolicy::cycleSpeed))
     }
 
+
+    @Test fun aSpeedSaysWhatItLeavesOfTheSound() {
+        assertEquals(null, PlaybackPolicy.soundNote(1f, FfMusicMode.STEADY))
+        assertEquals("Music only, no game sounds", PlaybackPolicy.soundNote(1.5f, FfMusicMode.STEADY))
+        assertEquals("Music only, no game sounds", PlaybackPolicy.soundNote(Float.POSITIVE_INFINITY, FfMusicMode.STEADY))
+        assertEquals(null, PlaybackPolicy.soundNote(1.5f, FfMusicMode.SPED_UP))
+        assertEquals("No sound at this speed", PlaybackPolicy.soundNote(2f, FfMusicMode.OFF))
+        assertEquals("No sound at this speed", PlaybackPolicy.soundNote(.5f, FfMusicMode.SPED_UP))
+    }
 }

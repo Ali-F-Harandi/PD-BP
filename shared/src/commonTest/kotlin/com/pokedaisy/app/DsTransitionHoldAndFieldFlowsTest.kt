@@ -115,6 +115,26 @@ class DsTransitionHoldAndFieldFlowsTest {
         assertFalse(tracker.dsWideScene.value)
     }
 
+    /** HeartGold's phrase picker (Primo, PD-ERKNB5): its top screen stays plain yellow, its touch screen waits for a tap. */
+    @Test
+    fun aMenuScreenWithAPlainTopIsCoveredOnlyForAMoment() {
+        val tracker = DsFieldStateTracker()
+        val page = GameField.MENU or GameField.LOCKED or GameField.TOUCH or GameField.DARK_TOP
+        tracker.observeField(GameField.DARK_TOP or GameField.DARK_BOTTOM, battleMenuFloats = false)
+        tracker.observeField(page, battleMenuFloats = false)
+        assertTrue(tracker.dsMenuScreen.value)
+        repeat(DsFieldStateTracker.PLAIN_TOP_FRAMES - 1) {
+            tracker.observeField(page, battleMenuFloats = false)
+            assertTrue(tracker.dsDark.value)
+        }
+        tracker.observeField(page, battleMenuFloats = false)
+        assertFalse(tracker.dsDark.value)
+        assertTrue(tracker.dsMenuScreen.value)
+        // The black on the way out is a wait again.
+        tracker.observeField(GameField.DARK_TOP or GameField.DARK_BOTTOM, battleMenuFloats = false)
+        assertTrue(tracker.dsDark.value)
+    }
+
     @Test
     fun fieldTrackerHandlesTouchOnlyTopOnlyAndBattleFadeRules() {
         val tracker = DsFieldStateTracker()

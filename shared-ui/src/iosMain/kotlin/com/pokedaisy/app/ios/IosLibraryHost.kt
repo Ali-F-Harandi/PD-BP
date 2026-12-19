@@ -87,6 +87,8 @@ internal class IosLibraryHost(
     private var savedGames by mutableStateOf<Set<String>>(emptySet())
     private var dsSaveMenuGames by mutableStateOf<Set<String>>(emptySet())
     private data class RomStamp(val path: String, val size: Long, val mtime: Long)
+    /** A kit whose game didn't get going last time ([IosGameKits.takeSuspect]): asked whether to turn it off. */
+    private var suspectKit by mutableStateOf<String?>(null)
     private var supportCache: Map<RomStamp, LibrarySupport> = emptyMap()
     private var supportByPath by mutableStateOf<Map<String, LibrarySupport>>(emptyMap())
     private var saveRefresh by mutableIntStateOf(0)
@@ -242,6 +244,7 @@ internal class IosLibraryHost(
             defaults.setObject(appVersion, "ios_last_app_version")
         }
         intros.checkStartup(appVersion, updated)
+        intros.crashAsk = setup == null && IosCrashReports.askDue(iosPreferences)
 
         host = ComposeUIViewController(configure = {
             configureHost()
@@ -267,7 +270,10 @@ internal class IosLibraryHost(
                         val okioPath = path.toPath()
                         val meta = FileSystem.SYSTEM.metadataOrNull(okioPath)
                         val stamp = RomStamp(path, meta?.size ?: -1L, meta?.lastModifiedAtMillis ?: -1L)
-                        val status = prev[stamp] ?: when (RomSupportClassifier.classify(okioPath)) {
+                        // A game kit naming this exact ROM reads it, before the app's own support (the Poller's useKit).
+                        val status = prev[stamp] ?: runCatching { IosGameKits.forRom(okioPath) }.getOrNull()?.let { kit ->
+                            if (kit.official) LibrarySupport.OFFICIAL_KIT else LibrarySupport.KIT
+                        } ?: when (RomSupportClassifier.classify(okioPath)) {
                             RomSupportClassifier.Status.FULL -> LibrarySupport.FULL
                             RomSupportClassifier.Status.PARTIAL -> LibrarySupport.PARTIAL
                             RomSupportClassifier.Status.UNSUPPORTED -> LibrarySupport.UNSUPPORTED
@@ -280,7 +286,10 @@ internal class IosLibraryHost(
                 supportByPath = next.entries.associate { (stamp, status) -> stamp.path to status }
             }
             DisposableEffect(Unit) { onDispose { closeCustomize(); saveImports.close(); patches.close(); gameKits.close(); setup?.close() } }
-            LaunchedEffect(Unit) { IosGameKits.syncIfDue(::onGameKitsChanged) }
+            LaunchedEffect(Unit) {
+                IosGameKits.takeSuspect()?.let { suspectKit = it }
+                IosGameKits.syncIfDue(::onGameKitsChanged)
+            }
             val coopInvite by IosCoopHost.invite.collectAsState()
             val availableForInvite = setup == null && customizeWizard == null && link == null && tradeRequest == null &&
                 palParkRequest == null && pokeTransferRequest == null &&
@@ -756,6 +765,11 @@ internal class IosLibraryHost(
                             settingsFileMessage = null
                             settingsSubPage = SettingsSubPage.SETTINGS_FILE
                         },
+                        // Opt-in crash reports; only in builds that can send them.
+                        SettingRow(tk("CRASH REPORTS"), if (IosCrashReports.on) tk("ON") else tk("OFF"),
+                            labelBadge = NewFeatures.badge(NewFeatures.IOS_CRASH_REPORTS)) {
+                            IosCrashReports.setEnabled(iosPreferences, !IosCrashReports.on)
+                        }.takeIf { IosCrashReports.available },
                     ),
                 )
             }
@@ -899,7 +913,12 @@ internal class IosLibraryHost(
                         OptionConfirm(tr("INFO"), "…", tr("CLOSE"), m,
                             onConfirm = { infoPath = null }, onDismiss = { infoPath = null }, cancelLabel = null)
                     } else {
-                        GameInfoDialog(current, m, small, { infoPath = null }, onOpenUrl = ::openUrl)
+                        GameInfoDialog(current, m, small, { infoPath = null }, onOpenUrl = ::openUrl, onGetKit = { id ->
+                            infoPath = null
+                            library.selectSection(LibrarySection.SETTINGS)
+                            settingsSubPage = SettingsSubPage.GAME_KITS
+                            gameKits.showOfficial(id)
+                        })
                     }
                 }
                 renaming?.let { game ->
@@ -1018,6 +1037,19 @@ internal class IosLibraryHost(
                 }
                 PatchWindow(patches, m, small, onPlay = { playGame(it.toString()) }, describePath = ::patchDisplayPath)
                 gameKits.Dialogs(m)
+                suspectKit?.let { id ->
+                    OptionConfirm(
+                        title = tk("A GAME KIT STOPPED ITS GAME"),
+                        message = tr("The game didn't keep running with the kit {0} last time. Turn the kit off? Its game then reads without it.", id),
+                        confirmLabel = tk("TURN IT OFF"), cancelLabel = tk("KEEP IT"), m = m,
+                        onDismiss = { suspectKit = null },
+                        onConfirm = {
+                            suspectKit = null
+                            IosGameKits.setOff(id, true)
+                            onGameKitsChanged()
+                        },
+                    )
+                }
                 if (choosingSaveGame && paths.isNotEmpty()) OptionSelector(tr("LOAD SAVE"), paths, paths.first(), ::label, m,
                     onPick = { choosingSaveGame = false; pickSave(it) }, onDismiss = { choosingSaveGame = false })
                 exportChoices?.let { games ->
@@ -1091,6 +1123,7 @@ internal class IosLibraryHost(
                     small = small,
                     onOpenUrl = ::openUrl,
                     onCustomize = ::openCustomize,
+                    onCrashReports = { IosCrashReports.setEnabled(iosPreferences, true) },
                 )
                 notice?.let { (title, message) ->
                     OptionConfirm(title, message, tr("OK"), m, onConfirm = { notice = null }, onDismiss = { notice = null }, cancelLabel = null)

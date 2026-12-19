@@ -30,6 +30,22 @@ class DsReusableTmsTest {
         assertArrayEquals(f.original, read(f.site, 2))
     }
 
+    /** HG Reloaded's own file has the `b`: the option off never puts retail's `bne` there. */
+    @Test fun aHacksOwnBStays() {
+        learnMoveToSlot(0x020825A0)
+        mem[0x020825A7] = 0xE0.toByte()
+        val f = DsReusableTms.find(read)!!
+        activeGame = GameKind.HEARTGOLD
+        hgReloaded = true
+        try {
+            DsReusableTms.sync(f, false, read, write)
+            assertArrayEquals(f.patched, read(f.site, 2))
+        } finally {
+            hgReloaded = false
+            activeGame = GameKind.FIRERED
+        }
+    }
+
     @Test fun noneOrTwoFindNothing() {
         assertNull(DsReusableTms.find(read))
         learnMoveToSlot(0x020825A0); learnMoveToSlot(0x020865E4)

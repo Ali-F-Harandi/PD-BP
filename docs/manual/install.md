@@ -146,5 +146,6 @@ Before a version goes out to everyone, it comes out as a beta (and then a releas
 
 - A beta can have bugs the full version won't. Your saves are kept the same way, but it's a good idea to keep a backup of the games you care about.
 - Tell us what you find in the PokeDaisy Discord: pick the beta tester role to see the beta channels. Turning on `CRASH REPORTS` helps a lot too.
+- If something goes wrong, Settings > `SEND A BUG REPORT` right after helps the most: in a beta the [detailed log](troubleshooting.md#the-detailed-log) is on, so the report shows what led up to it.
 - Turning `BETA UPDATES` off doesn't take you back. You stay on the beta you have until the full version comes out, and then you get that as usual.
 - If you install a beta by hand, `BETA UPDATES` is on for you until you turn it off.

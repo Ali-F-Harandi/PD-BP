@@ -170,14 +170,16 @@ fun atkinsonFamily(context: Context, bold: Boolean): FontFamily {
     }
 }
 
-/** VIEW MODERN's font: Nunito SemiBold as the normal weight, ExtraBold as bold (Latin only; the rest falls to the device's
+/** VIEW MODERN's font: Nunito SemiBold as the normal weight, ExtraBold as bold, Medium for its buttons' labels (Latin only; the rest falls to the device's
  * sans-serif glyph by glyph). */
 fun nunitoFamily(context: Context): FontFamily {
     nunito?.let { return it }
     return synchronized(fontLock) {
         val assets = context.applicationContext.assets
         nunito ?: FontFamily(
+            ComposeFont("fonts/Nunito-Medium.ttf", assets, androidx.compose.ui.text.font.FontWeight.Medium),
             ComposeFont("fonts/Nunito-SemiBold.ttf", assets, androidx.compose.ui.text.font.FontWeight.Normal),
+            ComposeFont("fonts/Nunito-SemiBold.ttf", assets, androidx.compose.ui.text.font.FontWeight.SemiBold),
             ComposeFont("fonts/Nunito-ExtraBold.ttf", assets, androidx.compose.ui.text.font.FontWeight.Bold),
         ).also { nunito = it }
     }

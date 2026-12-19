@@ -37,6 +37,12 @@ struct pd_wings_layout {
 // The layout for a panelW x panelH screen and an fw x fh game: false when the wings don't fit beside the game at a size
 // worth reading (a 4:3 screen, a small one): the normal HUD then. The game keeps at least 55% of the screen's height.
 bool pd_wings_layout(int panelW, int panelH, int fw, int fh, struct pd_wings_layout* out);
+// The 3DS's top screen (400 x 240): the game pixel for pixel, 118 a side beside a Game Boy game, 78 beside a GBA one, where
+// the wings draw their narrow selves (PD_WINGS_NARROW).
+bool pd_wings_layout_3ds(int fw, int fh, struct pd_wings_layout* out);
+#define PD_WINGS_NARROW 96 // a wing under this drops what doesn't fit
+#define PD_WINGS_SHORT 260 // one this low keeps to what matters most
+void ui_wing_bar(struct pd_canvas* c, int x, int y, int w, int hp, int maxHp);
 
 // What a tap on a wing does (the core opens the companion there, or presses the button).
 enum {
@@ -63,6 +69,7 @@ struct pd_wings_info {
     bool closeButton; // CLOSE GAME (a host that takes RETRO_ENVIRONMENT_SHUTDOWN)
     bool closeArmed;  // CLOSE GAME pressed once: it asks for a second press
     int repelSteps;   // a Repel's steps left, 0 none, -1 unknown
+    int huntCount;    // SHINY HUNT's count while a hunt goes (and the HUD shows it), -1 none
 };
 
 // The left wing: PARTY, a card a slot (icon, name, level, HP bar and numbers), an empty place's Poke Ball outline.

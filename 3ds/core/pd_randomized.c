@@ -5,6 +5,7 @@
 #include "pd_game.h"
 #include "pd_guide.h"
 #include "pd_sha1.h"
+#include "../../shared/src/commonMain/cpp/pk_rom_touch.h"
 
 #define SPECIES 412     // gBaseStats' rows (internal ids 0..411)
 #define MOVES 355       // gBattleMoves' (0..354)
@@ -26,6 +27,7 @@ const struct pd_randomized* pd_randomized_match(const struct pd_game* g) {
         pd_sha1_init(&s);
         for (uint32_t off = 0; off < r->end; off += sizeof chunk) {
             uint32_t len = r->end - off < sizeof chunk ? r->end - off : (uint32_t) sizeof chunk;
+            pk_rom_touch(g->rom + off, len);
             memcpy(chunk, g->rom + off, len);
             for (int k = 0; k < r->foldCount; k++) {
                 uint32_t a = r->fold[k][0] > off ? r->fold[k][0] : off, z = r->fold[k][1] < off + len ? r->fold[k][1] : off + len;

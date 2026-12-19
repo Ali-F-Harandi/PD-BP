@@ -124,6 +124,8 @@ class GbaInput : Hotkeys.GameKeys, ScriptInput {
         hatBits = 0
         touchBits = 0
         touchTurboBits = 0
+        touchStickX = 0f
+        touchStickY = 0f
         recompute()
     }
 
@@ -132,6 +134,18 @@ class GbaInput : Hotkeys.GameKeys, ScriptInput {
     val turboMask: Int get() = if (scriptExclusive) 0 else turboBits or touchTurboBits or latchedHeld
 
     @Volatile private var touchTurboBits = 0
+
+    /** The touch controls' circle pad (a 3DS game's [com.pokedaisy.app.companion.TouchButton.STICK]): -1..1 a side, y
+     * down; 0 / 0 let go. The 3DS game's input reads it beside a controller's stick. */
+    @Volatile var touchStickX = 0f
+        private set
+    @Volatile var touchStickY = 0f
+        private set
+
+    fun setTouchStick(x: Float, y: Float) {
+        touchStickX = x
+        touchStickY = y
+    }
 
     /** The touch controls' GBA buttons held ([bits]) and their TURBO A / B ([turbo], pulsed like [turboMask]). */
     fun setTouchBits(bits: Int, turbo: Int = 0) {

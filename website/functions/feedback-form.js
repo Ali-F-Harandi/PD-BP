@@ -1,7 +1,8 @@
 // The website's feedback form (src/pages/feedback.astro) for players without a GitHub account: a game
 // request, a bug report or a feature idea. One definition, shared by the page (fields, checks, the
-// Firestore write) and the Cloud Function (index.js) that posts a submission on GitHub - a game request or
-// an idea as a discussion in its `category`, a bug as an issue - so they can't drift apart. Field ids and
+// Firestore write) and the Cloud Function (index.js) that checks a submission, so they can't drift apart.
+// `toPost` (a GitHub post's layout: a game request or an idea as a discussion in its `category`, a bug as an
+// issue) isn't used while nothing is posted; it stays for a GitHub App to post with later. Field ids and
 // labels mirror .github/DISCUSSION_TEMPLATE/*.yml and .github/ISSUE_TEMPLATE/bug_report.yml, and the limits
 // here are firestore.rules' limits: change the three together.
 

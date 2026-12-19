@@ -118,12 +118,17 @@ private fun MoveListRow(
     val m = rememberGbaTextMetrics(1f)
     val small = rememberGbaTextMetrics(0.75f)
     val u = m.u
+    // VIEW MODERN's light button takes the menus' letters.
+    val text = if (modernButtons) OptionColors.label else AppColors.text
+    val muted = if (modernButtons) OptionColors.muted else AppColors.muted
+    val shadow = if (modernButtons) Color.Transparent else MoveTextShadow
     val enabled = mv != null && mv.pp > 0 && (battleInput != null || onPick != null) && !busy
     PlatinumButton(
         fill = if (mv == null) AppColors.slotFillDark else MoveCardFill,
         // The callback's cursor row: a gold frame (the party list's cursor is its selected colours).
         frame = if (cursor && mv != null) SuggestGold else mv?.let { AppColors.typeColors[it.type] } ?: AppColors.slotFrame,
         modifier = modifier, enabled = enabled, pressesGame = onPick == null,
+        wash = if (mv == null) null else if (cursor) SuggestGold else AppColors.typeColors[mv.type] ?: AppColors.slotFrame,
         // Clear of the bevel's side bands; top and bottom, the frame's own layers are the margin.
         contentPadding = PaddingValues(start = u * 9, end = u * 4 + edge),
         onClick = { if (onPick != null) onPick(index) else battleInput?.selectMove(index) },
@@ -134,15 +139,15 @@ private fun MoveListRow(
         }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                GbaText(mv.name, AppColors.text, MoveTextShadow, m, Modifier.weight(1f), bold = true)
+                GbaText(mv.name, text, shadow, m, Modifier.weight(1f), bold = true)
                 if (best) { ListPill(tr("BEST"), SuggestGold, small); Spacer(Modifier.width(u * 3)) }
-                GbaText(tr("PP {0}", mv.pp), AppColors.text, MoveTextShadow, small)
+                GbaText(tr("PP {0}", mv.pp), text, shadow, small)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3)) {
                 ListPill(com.pokedaisy.app.companion.data.typeLabel(mv.type), AppColors.typeColors[mv.type] ?: AppColors.muted, small)
                 // With a damage range, the share of the foe's HP (and the hits to faint it) says more than the power.
-                if (damage != null) GbaText(damageWords(damage), AppColors.text, Color.Transparent, small, Modifier.weight(1f), maxLines = 1)
-                else GbaText(tr("PWR {0}", powerLabel(mv.power)), AppColors.muted, Color.Transparent, small, Modifier.weight(1f))
+                if (damage != null) GbaText(damageWords(damage), text, Color.Transparent, small, Modifier.weight(1f), maxLines = 1)
+                else GbaText(tr("PWR {0}", powerLabel(mv.power)), muted, Color.Transparent, small, Modifier.weight(1f))
                 val v = mv.vs.firstOrNull()
                 if (showHints && v != null) {
                     val words = when {
@@ -185,14 +190,18 @@ private fun TurnOrderRow(foe: MonView, order: TurnOrder?, threat: String?, h: Dp
     val m = rememberGbaTextMetrics(1f)
     val small = rememberGbaTextMetrics(0.75f)
     val u = m.u
+    val shadow = if (gen5) Gen5RowShadow else if (modernButtons) Color.Transparent else MoveTextShadow
     Row(
         // GEN 5: dark like its move plates; else the move cards' pale card.
-        Modifier.fillMaxWidth().height(h).background(if (gen5) Gen5RowFill else MoveCardFill, NotchedShape(u)).padding(start = u * 6, end = u * 4 + edge),
+        Modifier.fillMaxWidth().height(h).then(
+            if (modernButtons && !gen5) Modifier.background(OptionColors.listFill, androidx.compose.foundation.shape.RoundedCornerShape(topStart = u * 8, bottomStart = u * 8))
+            else Modifier.background(if (gen5) Gen5RowFill else MoveCardFill, NotchedShape(u)),
+        ).padding(start = u * 6, end = u * 4 + edge),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GbaText(foe.shownName, if (gen5) Color.White else AppColors.text, if (gen5) Gen5RowShadow else MoveTextShadow, small, Modifier.weight(1f), maxLines = 1)
+        GbaText(foe.shownName, if (gen5) Color.White else if (modernButtons) OptionColors.label else AppColors.text, shadow, small, Modifier.weight(1f), maxLines = 1)
         threat?.let {
-            GbaText(tr("HITS YOU {0}", it), if (gen5) Gen5Threat else MoveThreat, if (gen5) Gen5RowShadow else MoveTextShadow, small,
+            GbaText(tr("HITS YOU {0}", it), if (gen5) Gen5Threat else MoveThreat, shadow, small,
                 Modifier.padding(end = u * 3), maxLines = 1)
         }
         order?.let { val (words, color) = turnOrderTag(it); ListPill(words, color, small) }
@@ -212,7 +221,7 @@ internal const val TURN_ORDER_ROW = 0.55f
 @Composable
 private fun ListPill(text: String, color: Color, m: GbaTextMetrics) {
     // The games' tag look (GameTag): notched corners, the #424242 shadow.
-    Box(Modifier.background(color, NotchedShape(m.u)).padding(horizontal = m.u * 2)) {
+    Box(Modifier.background(color, if (modernView) androidx.compose.foundation.shape.RoundedCornerShape(m.u * 3) else NotchedShape(m.u)).padding(horizontal = m.u * if (modernView) 4 else 2)) {
         GbaText(text, Color.White, TAG_SHADOW, m)
     }
 }
@@ -260,7 +269,7 @@ internal fun BattlePartyList(
             Box(
                 Modifier.focusStart(i == cursor).fillMaxWidth().height(rowH)
                     .holdRow(canPreview && canSendIn(mon, active), i, held)
-                    .slotClickable(sound = callback, enabled = pick) { if (onPick != null) onPick(i) else battleInput?.switchTo(mon.personality) },
+                    .slotClickable(sound = callback, enabled = pick) { if (onPick != null) onPick(i) else battleInput?.switchTo(mon.personality, i) },
             ) {
                 if (gen5) Gen5PartyRow(mon, selected = i == cursor, u, edge, tag)
                 else PartyListRow(palette, mon, selected = i == cursor, u, edge, tag)

@@ -115,4 +115,14 @@ class GameScreenStateTest {
             }
         }
     }
+
+    /** What decides whether the achievements' pop-ups show in the companion or over the game: folded away by its grip, it's
+     * not shown, but for a DS game's touch screen, which can't be. */
+    @Test fun aFoldedUprightCompanionIsNotShown() {
+        val open = PortraitPanelState(enabled = true)
+        assertTrue(open.shown)
+        assertFalse(open.copy(hidden = true).shown)
+        assertTrue(open.copy(hidden = true, canHide = false).shown)
+        assertFalse(PortraitPanelState(enabled = false).shown)
+    }
 }

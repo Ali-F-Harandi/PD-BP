@@ -39,6 +39,9 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSThread
 import platform.Metal.MTLClearColor
+import platform.Metal.MTLLoadActionClear
+import platform.Metal.MTLRenderPassDescriptor
+import platform.Metal.MTLStoreActionStore
 import platform.Metal.MTLPixelFormatBGRA8Unorm
 import platform.Metal.MTLTextureDescriptor
 import platform.Metal.MTLTextureProtocol
@@ -46,6 +49,7 @@ import platform.Metal.MTLTextureUsageShaderRead
 import platform.MetalKit.MTKView
 import platform.MetalKit.MTKViewDelegateProtocol
 import platform.QuartzCore.CACurrentMediaTime
+import platform.QuartzCore.CAMetalLayer
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationWillResignActiveNotification
 import platform.UIKit.UIViewController
@@ -76,9 +80,10 @@ interface GamePerformanceObserver {
  * controllers, a keyboard or [touchKeys] ([GameInput]).
  *
  * Emulation runs on one dedicated background thread ([IosEmulatorLoop], matching Android's `EmulatorEngine` and
- * `pk_api.h`'s single-emu-thread ownership). [MTKViewDelegateProtocol.drawInMTKView] runs on main purely to poll
- * [GameInput], signal display vsync timestamps to the emulator thread, upload any newly staged frame from
- * [IosFrameBuffer] into Metal, and present the drawable.
+ * `pk_api.h`'s single-emu-thread ownership). A render thread of its own ([DisplayLinkThread]) signals the display's
+ * vsync timestamps to the emulator thread, uploads any newly staged frame from [IosFrameBuffer] into Metal and
+ * presents it into the view's layer, so nothing on main (Compose, layout) can hold a game frame back; main only polls
+ * [GameInput] from a display link of its own ([MainDisplayLink]).
  */
 class GameViewController(
     private val romPath: String,
@@ -138,6 +143,8 @@ class GameViewController(
         }
     /** DS CPU BOOST (2x ARM9 clock, `PkApiCore.ndsCpuBoost`). */
     @Volatile var ndsCpuBoost: Boolean = true
+    /** BATTLE ZOOM, percent (`PkApiCore.ndsBattleZoom`): 100 = the game's own view. */
+    @Volatile var ndsBattleZoom: Int = 100
     /** DS RESOLUTION (1 = 1x software 3D, 2-8 = ANGLE Metal GPU 3D). */
     @Volatile var ndsScale: Int = 1
     /** Invoked on the emulator thread right after a frame confirms `PkApiCore.ndsScale <= 1` (software 3D active). */
@@ -168,6 +175,7 @@ class GameViewController(
     internal var ndsWideDrawSink: (IntArray, Int, Int, Int, Int) -> Boolean = PkApiCore::ndsWideDraw
     internal var ndsWideSceneSource: () -> Int = { PkApiCore.ndsWideScene }
     internal var ndsCpuBoostSink: (Boolean) -> Unit = PkApiCore::ndsCpuBoost
+    internal var ndsBattleZoomSink: (Int) -> Unit = PkApiCore::ndsBattleZoom
     internal var ndsWildOffSink: (Boolean) -> Unit = PkApiCore::ndsSetWildOff
     internal var ndsExpShareSink: (Int, Int) -> Unit = PkApiCore::ndsExpShare
     internal var ndsHmFreeSink: (Boolean) -> Unit = PkApiCore::ndsHmFree
@@ -177,6 +185,7 @@ class GameViewController(
 
     private var keepStartMenuApplied: Boolean? = null
     private var cpuBoostApplied: Boolean? = null
+    private var battleZoomApplied: Int = -1
     private var ndsScaleApplied: Int = 1
     private var dsSoftwareModePending: Boolean = false
     private var wildOffApplied: Boolean? = null
@@ -187,7 +196,7 @@ class GameViewController(
     private var ndsPendingWindow: WideCamera.Window? = null
     private var ndsWidePixels: IntArray = IntArray(0)
     private val ndsGpuInfo = IntArray(6)
-    private val iosurfaceTextures = HashMap<Long, MTLTextureProtocol>()
+    private val iosurfaceTextures = LinkedHashMap<Long, MTLTextureProtocol>()
 
     /** Applies DS per-frame options (keep-start-menu, CPU boost, DS RESOLUTION, wild-off, EXP share, Instant Text / Reusable TMs). */
     internal fun syncDsOptionsOnEmuThread() {
@@ -200,6 +209,11 @@ class GameViewController(
         if (boost != cpuBoostApplied) {
             ndsCpuBoostSink(boost)
             cpuBoostApplied = boost
+        }
+        val battleZoom = ndsBattleZoom
+        if (battleZoom != battleZoomApplied) {
+            ndsBattleZoomSink(battleZoom)
+            battleZoomApplied = battleZoom
         }
         val scale = ndsScale.coerceIn(1, 8)
         if (scale != ndsScaleApplied) {
@@ -310,9 +324,19 @@ class GameViewController(
     private fun wrapIosurfaceTexture(surface: COpaquePointer, width: Int, height: Int): MTLTextureProtocol? {
         val dev = renderer?.device ?: return null
         val key = surface.rawValue.toLong()
-        val cached = iosurfaceTextures[key]
-        if (cached != null && cached.width.toInt() == width && cached.height.toInt() == height) return cached
-        if (iosurfaceTextures.size >= 4) iosurfaceTextures.clear()
+        val cached = iosurfaceTextures.remove(key)
+        if (cached != null && cached.width.toInt() == width && cached.height.toInt() == height) {
+            iosurfaceTextures[key] = cached
+            return cached
+        }
+        // A new size means DS RESOLUTION (or the wide window) changed: the native side's three slots are all new
+        // IOSurfaces, so textures of another size only keep old surfaces alive. Dropping a cache entry is safe:
+        // a frame-buffer slot or a command buffer still drawing it holds its own reference.
+        iosurfaceTextures.values.removeAll { it.width.toInt() != width || it.height.toInt() != height }
+        while (iosurfaceTextures.size >= IOSURFACE_CACHE_MAX) {
+            val oldest = iosurfaceTextures.keys.firstOrNull() ?: break
+            iosurfaceTextures.remove(oldest)
+        }
         val desc = MTLTextureDescriptor.texture2DDescriptorWithPixelFormat(
             MTLPixelFormatBGRA8Unorm, width.toULong(), height.toULong(), false,
         )
@@ -341,6 +365,7 @@ class GameViewController(
                             val gpuWindow = if (activeWindow != null && activeWindow.w == lw && activeWindow.h == lh) activeWindow else null
                             staged = frameBuffer.publishExternalTexture(
                                 tex, logicalW = lw, logicalH = lh, texelW = tw, texelH = th, window = gpuWindow,
+                                waitEvent = acquired.sharedEvent, waitValue = acquired.signalValue,
                                 onRelease = { PkApiCore.ndsIosurfaceRelease(acquired.token) },
                             )
                             if (staged) {
@@ -402,7 +427,12 @@ class GameViewController(
     }
 
     internal fun publishDrawableSizeForTest(width: Int, height: Int) = publishDrawableSize(width, height)
+    /** Main thread. A new callback gets the current value with the next draw. */
     var onGamePixel: ((Float) -> Unit)? = null
+        set(value) {
+            field = value
+            lastGamePixel = Float.NaN
+        }
     private val effectsScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var effectsJob: Job? = null
     var pictureEffects = PictureEffects()
@@ -466,14 +496,17 @@ class GameViewController(
     }
 
     // Emu-thread-only state.
-    private val pacer = FramePacer()
+    private val pacer = FramePacer(lockToRefresh = true)
     private val dsDraw = NdsDrawController()
     private var wideApplied = 0L
     private var rewindFramesEnabled = false
     private var rewindingApplied = false
     private var audioSpeed = -1.0
+    private var appliedAudioRate = -1.0
     private var lastAudioFromDsMusic = false
     private var pictureWindow: com.pokedaisy.app.WideCamera.Window? = null
+    @Volatile private var continueUncappedFf = false
+    @Volatile private var lastVsyncWallTime = 0.0
 
     private val loop = IosEmulatorLoop(
         onStart = ::startCoreOnEmuThread,
@@ -481,6 +514,10 @@ class GameViewController(
         onTick = ::runTickOnEmuThread,
         onResumed = ::handleResumedOnEmuThread,
         onStop = ::stopCoreOnEmuThread,
+        shouldContinue = {
+            continueUncappedFf && active && !uiPaused && !stateChanging &&
+                (CACurrentMediaTime() - lastVsyncWallTime) < UNCAPPED_FF_VSYNC_LEASE_SECONDS
+        },
     )
 
     /** Only the shared ROM verifier's table CRC (or [NDS_WIDE_TABLES] for DS) may enable EXPAND. Safe from emu or main thread. */
@@ -547,6 +584,21 @@ class GameViewController(
 
     /** Holds A + B + SELECT + START for a few frames so the game resets itself cleanly. */
     fun softReset() { softResetFrames = SOFT_RESET_FRAMES }
+
+    /** SHINY HUNT: whether the game's own soft reset buttons wait (a shiny is out). Asked on the emulator thread. */
+    @Volatile var resetHeld: () -> Boolean = { false }
+    /** Those buttons were pressed and held back: once a press, emulator thread. */
+    @Volatile var onResetHeld: () -> Unit = {}
+    private var resetHeldSaid = false
+
+    /** [keys] without START and SELECT while the game's own soft reset buttons are held over a shiny. */
+    private fun withoutHeldReset(keys: Int): Int {
+        val reset = if (ndsActive) DS_SOFT_RESET_KEYS else SOFT_RESET_KEYS
+        if (keys and reset != reset) { resetHeldSaid = false; return keys }
+        if (!resetHeld()) return keys
+        if (!resetHeldSaid) { resetHeldSaid = true; onResetHeld() }
+        return keys and (com.pokedaisy.app.companion.data.CoreKey.START or com.pokedaisy.app.companion.data.CoreKey.SELECT).inv()
+    }
 
     var touchButtonKeys: Set<Int>
         get() = input.touchButtonKeys
@@ -709,6 +761,9 @@ class GameViewController(
     @Volatile var beforeStateChange: () -> Unit = {}
     /** Releases core-owned scripted/field actions on the emulator thread at the start of a state transaction. */
     @Volatile var beforeStateTransaction: () -> Unit = {}
+    /** Initial open only (emulator thread, before the core opens the ROM): what the native side must know first (a game
+     * kit's DS cart), and the slow looks at the file that shouldn't hold the screen (its CRC32). */
+    @Volatile var beforeCoreStart: () -> Unit = {}
     /** Initial open only (emulator thread, before the first frame); foreground returns keep the paused core. */
     @Volatile var onCoreStarted: () -> Unit = {}
     /** Runs on the emulator thread right before [PkApiCore.finishSave] and [PkApiCore.stop]. */
@@ -773,18 +828,55 @@ class GameViewController(
         loop.awaitVsync(seq, timeoutMs)
     internal fun awaitStopped(timeoutMs: Long = IosEmulatorLoop.DEFAULT_WAIT_MS): Boolean = loop.stopAndJoin(timeoutMs)
 
-    // Kept by the controller: MTKView holds its delegate weakly.
+    // Kept by the controller: MTKView holds its delegate weakly. The view never draws by itself (paused): the game is
+    // ticked and drawn by [renderThread]'s display link, input polled by [inputLink] on main. The delegate's draw is
+    // the same two steps at once on the caller's thread, for the unit tests (which turn the display links off).
     private val drawer = object : NSObject(), MTKViewDelegateProtocol {
-        override fun drawInMTKView(view: MTKView) = present(view)
+        override fun drawInMTKView(view: MTKView) {
+            pollInputOnMain()
+            view.drawableSize.useContents { publishDrawableSize(width.toInt(), height.toInt()) }
+            renderFrame(CACurrentMediaTime())
+        }
 
         override fun mtkView(view: MTKView, drawableSizeWillChange: CValue<CGSize>) {
             drawableSizeWillChange.useContents { publishDrawableSize(width.toInt(), height.toInt()) }
         }
     }
 
+    /** Ticks the emulator and draws, off the main thread, on the display's own vsync timestamps. */
+    private val renderThread: DisplayLinkThread? = if (gameDisplayLinks) DisplayLinkThread("pokedaisy-render") { renderFrame(it.timestamp) } else null
+    private val inputLink: MainDisplayLink? = if (gameDisplayLinks) MainDisplayLink { pollInputOnMain() } else null
+    /** One draw at a time (the render thread, or a test's draw on main) over the renderer and its Metal objects. */
+    private val renderLock = SynchronizedObject()
+    /** The view's layer, read by the render thread without touching the UIView. */
+    @Volatile private var metalLayer: CAMetalLayer? = null
+    @Volatile private var lastGamePixel = Float.NaN
+    /** Reused every draw, under [renderLock]: clears to the game's backdrop colour, then keeps what's drawn. */
+    private val renderPass = MTLRenderPassDescriptor.renderPassDescriptor().also {
+        it.colorAttachments.objectAtIndexedSubscript(0u).apply {
+            loadAction = MTLLoadActionClear
+            storeAction = MTLStoreActionStore
+            clearColor = cValue<MTLClearColor> {
+                red = GameRenderer.CLEAR_RED
+                green = GameRenderer.CLEAR_GREEN
+                blue = GameRenderer.CLEAR_BLUE
+                alpha = 1.0
+            }
+        }
+    }
+
+    /** Whether the game is being ticked and drawn (false while paused, in the background or closed). Main thread. */
+    internal var displayRunning: Boolean = false
+        private set(value) {
+            field = value
+            renderThread?.running = value
+            inputLink?.running = value
+        }
+
     override fun loadView() {
         val v = MTKView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), device = renderer?.device)
-        v.preferredFramesPerSecond = 60
+        v.paused = true
+        v.enableSetNeedsDisplay = false
         v.clearColor = cValue<MTLClearColor> {
             red = GameRenderer.CLEAR_RED
             green = GameRenderer.CLEAR_GREEN
@@ -792,6 +884,8 @@ class GameViewController(
             alpha = 1.0
         }
         v.delegate = drawer
+        metalLayer = v.layer as? CAMetalLayer
+        if (metalLayer == null) NSLog("PokeDaisy: the game view has no Metal layer, the game won't show")
         gameView = v
         view = v
     }
@@ -804,6 +898,9 @@ class GameViewController(
             uiPauseParked = loop.park(parkTimeoutMs)
         }
         audio.start()
+        renderThread?.start()
+        // While a modal editor holds the game ([uiPaused]) the links keep running and each tick returns at once.
+        displayRunning = true
         val center = NSNotificationCenter.defaultCenter
         observers += center.addObserverForName(UIApplicationWillResignActiveNotification, null, NSOperationQueue.mainQueue) { _ ->
             pause()
@@ -815,6 +912,7 @@ class GameViewController(
     }
 
     private fun startCoreOnEmuThread(): Boolean {
+        beforeCoreStart()
         if (!PkApiCore.start(romPath, savePath)) {
             NSLog("PokeDaisy: the game didn't open: %s", romPath)
             return false
@@ -914,13 +1012,14 @@ class GameViewController(
         }
         dispatch_async(dispatch_get_main_queue()) {
             active = false
-            if (this::gameView.isInitialized) gameView.paused = true
+            displayRunning = false
             audio.stop()
             if (closed) audio.release() else onFailed?.invoke()
         }
     }
 
     private fun handleResumedOnEmuThread() {
+        continueUncappedFf = false
         pacer.reset()
         dsDraw.reset()
         audioSpeed = -1.0
@@ -986,7 +1085,7 @@ class GameViewController(
     /** Stops running (the app went to the background, or the shell asks); the game stays open on the parked emu thread. */
     fun pause(): Boolean {
         if (!loop.isRunning || !active) return true
-        if (this::gameView.isInitialized) gameView.paused = true
+        displayRunning = false
         input.capture.cancel()
         input.backgroundCaptured(true)
         if (ndsActive) ndsTouch(false, 0, 0)
@@ -1012,7 +1111,7 @@ class GameViewController(
             pauseParked = false
             loop.unpark()
         }
-        if (this::gameView.isInitialized) gameView.paused = false
+        if (this::gameView.isInitialized) displayRunning = true
     }
 
     /** Serializes [operation] on the emulator thread between frames; no frames or queued sound cross a state operation. */
@@ -1077,6 +1176,7 @@ class GameViewController(
     fun close() {
         if (closed) return
         closed = true
+        displayRunning = false
         effectsScope.cancel()
         observers.forEach { NSNotificationCenter.defaultCenter.removeObserver(it) }
         observers.clear()
@@ -1089,14 +1189,19 @@ class GameViewController(
             audio.release()
             frameBuffer.clearReady()
         }
-        frameBuffer.clearPresented()
+        // The render thread finishes its tick and ends before the renderer it draws with is cleared.
+        if (renderThread?.close() == false) NSLog("PokeDaisy: the render thread didn't stop in time")
+        inputLink?.close()
+        synchronized(renderLock) {
+            frameBuffer.clearPresented()
+            renderer?.clearFrame()
+        }
         synchronized(ndsTouchLock) { dsField.reset() }
         ndsTaps.setHeld(false)
         ndsTaps.cancel()
         ndsFieldState = 0
         keepStartMenuApplied = null
         ndsBottomBuffer.clear()
-        renderer?.clearFrame()
         pauseParked = false
         uiPauseParked = false
         active = false
@@ -1121,6 +1226,7 @@ class GameViewController(
         performanceObserver = null
         beforeStateChange = {}
         beforeStateTransaction = {}
+        beforeCoreStart = {}
         onCoreStarted = {}
         if (joined) {
             beforeCoreStop = {}
@@ -1131,23 +1237,56 @@ class GameViewController(
     }
 
     /**
-     * Pure main-thread presentation + input polling + vsync signaling.
-     * Never runs emulator frames or touches `PkApiCore` directly.
+     * Main thread, once per display refresh: input polling (GameController and the key capture touch UIKit).
+     * Capture stays responsive at low speeds, and FF batches avoid repeated GameController queries. A controller action
+     * can close / restart the game or open the editor here. The emulator thread reads it through [GameInput.snapshot].
      */
-    private fun present(view: MTKView) {
+    private fun pollInputOnMain() {
         if (!loop.isRunning || !active || uiPaused) return
-        // Poll once per display refresh on main: capture stays responsive at low speeds, and FF batches avoid
-        // repeated GameController queries. A controller action can close/restart the game or open the editor here.
         input.poll()
         if (!loop.isRunning || !active || uiPaused) return
         if (rewindHold.active && !canRewind) revokeRewind()
-        view.drawableSize.useContents {
-            publishDrawableSize(width.toInt(), height.toInt())
+    }
+
+    /**
+     * The render thread (a test's draw: main), once per display refresh: vsync signaling, then the newest staged frame
+     * uploaded and drawn into the view's layer (skipped when nothing changed). Never runs emulator frames or touches
+     * `PkApiCore` directly, and never waits for the main thread. [vsyncTime] is the display link's own timestamp, so a
+     * busy main thread can't skew [FramePacer].
+     */
+    private fun renderFrame(vsyncTime: Double): Unit = synchronized(renderLock) {
+        if (!loop.isRunning || !active || uiPaused || closed) return@synchronized
+        if (renderThread?.running == false) return@synchronized
+        val layer = metalLayer
+        var drawableW = 0.0
+        var drawableH = 0.0
+        layer?.drawableSize?.useContents {
+            drawableW = width
+            drawableH = height
         }
-        lastVsyncSeq = loop.signalVsync(CACurrentMediaTime())
-        val newPicture = renderer?.let { frameBuffer.presentInto(it) } == true
-        val submitted = draw(view)
+        if (drawableW > 0.0 && drawableH > 0.0) publishDrawableSize(drawableW.toInt(), drawableH.toInt())
+        // The uncapped FF lease runs on the wall clock: the link's timestamp is the last vsync, already behind.
+        lastVsyncWallTime = CACurrentMediaTime()
+        lastVsyncSeq = loop.signalVsync(vsyncTime)
+        val r = renderer
+        val newPicture = r?.let { frameBuffer.presentInto(it) } == true
+        val submitted = if (layer != null && r != null && (newPicture || r.needsDraw(drawableW, drawableH))) {
+            draw(layer, r)
+        } else {
+            false
+        }
         performanceObserver?.refresh(newPicture && submitted)
+    }
+
+    /** Hands a changed game pixel size to [onGamePixel] on main (it feeds Compose state). */
+    private fun publishGamePixel(value: Float) {
+        if (value == lastGamePixel) return
+        lastGamePixel = value
+        if (NSThread.isMainThread) {
+            onGamePixel?.invoke(value)
+        } else {
+            dispatch_async(dispatch_get_main_queue()) { if (!closed) onGamePixel?.invoke(value) }
+        }
     }
 
     /** Emulator thread: runs the frames due for one display refresh and stages the final completed frame. */
@@ -1171,6 +1310,17 @@ class GameViewController(
             audioSpeed = rate
         }
         val frames = if (rate == 0.0) 64 else pacer.framesAt(now, rate)
+        if (rate == 1.0) {
+            // 1x runs a frame per display frame (FramePacer's lock): its sound is stretched to last exactly that long.
+            val frameHz = pacer.lockedFrameHz
+            val audioRate = if (frameHz > 0.0) {
+                AudioRateControl.rate(PkApiCore.SAMPLE_RATE.toDouble(), pacer.fps, frameHz, audio.ring.available, AUDIO_TARGET_FRAMES)
+            } else PkApiCore.SAMPLE_RATE.toDouble()
+            if (audioRate != appliedAudioRate) {
+                PkApiCore.setAudioRate(audioRate)
+                appliedAudioRate = audioRate
+            }
+        } else appliedAudioRate = -1.0
         val tickStarted = CACurrentMediaTime()
         val performance = performanceObserver
         var ran = false
@@ -1207,7 +1357,7 @@ class GameViewController(
                 0
             } else {
                 val reset = if (softResetFrames > 0) { softResetFrames--; if (ndsActive) DS_SOFT_RESET_KEYS else SOFT_RESET_KEYS } else 0
-                frameKeys(held) or reset
+                if (reset != 0) frameKeys(held) or reset else withoutHeldReset(frameKeys(held))
             }
             if (shouldYield() || !active || uiPaused) break
             val window = computeWideWindowOnEmuThread(
@@ -1284,6 +1434,7 @@ class GameViewController(
         if (ran && (!ndsActive || drewNdsFrame) && (rewindingApplied || (!holdPicture() && (!ndsActive || !dsField.dsHeld)))) {
             stageFrameOnEmuThread()
         }
+        continueUncappedFf = ran && rate == 0.0 && effectiveSpeed() == 0.0 && !shouldYield() && active && !uiPaused && !stateChanging
     }
 
     private fun stageFrameOnEmuThread() {
@@ -1312,34 +1463,44 @@ class GameViewController(
         return if (ndsActive && raw > 0.0 && raw < MIN_DS_SPEED) MIN_DS_SPEED else raw
     }
 
-    private fun draw(view: MTKView): Boolean {
-        val renderer = renderer ?: return false
-        val pass = view.currentRenderPassDescriptor ?: return false
-        val drawable = view.currentDrawable ?: return false
+    private fun draw(layer: CAMetalLayer, renderer: GameRenderer): Boolean {
         val buffer = queue?.commandBuffer() ?: return false
+        val drawable = layer.nextDrawable() ?: return false
+        // QuartzCore only forward-declares Metal's texture protocol; the object is the real one.
+        val target = (drawable.texture as Any) as MTLTextureProtocol
+        val width = target.width.toDouble()
+        val height = target.height.toDouble()
+        val pass = renderPass
+        val attachment = pass.colorAttachments.objectAtIndexedSubscript(0u)
+        attachment.texture = target
         val releaseDraw = renderer.retainExternalForDraw()
-        view.drawableSize.useContents {
-            renderer.prepare(buffer, width, height)
-            onGamePixel?.invoke(renderer.gamePixelHeight(width, height))
-        }
+        renderer.encodeExternalWait(buffer)
+        renderer.prepare(buffer, width, height)
+        publishGamePixel(renderer.gamePixelHeight(width, height))
         val encoder = buffer.renderCommandEncoderWithDescriptor(pass)
+        // The descriptor is kept for the next draw, but not the drawable's texture (it goes back to the layer's pool).
+        attachment.texture = null
         if (encoder == null) {
             releaseDraw?.invoke()
             return false
         }
-        view.drawableSize.useContents { renderer.encode(encoder, width, height) }
+        renderer.encode(encoder, width, height)
         encoder.endEncoding()
         buffer.presentDrawable(drawable)
         if (releaseDraw != null) {
             buffer.addCompletedHandler { _ -> releaseDraw() }
         }
         buffer.commit()
+        renderer.markInFlight(buffer)
         return true
     }
 }
 
 /** Minimum slow-motion speed for DS: melonDS's 2048-frame SPU buffer caps clean resampling at 96 kHz (0.5x). */
 internal const val MIN_DS_SPEED = 0.5
+
+/** Stereo frames the 1x sound keeps queued (~33 ms): two game frames' worth, over the device's 10 ms reads. */
+private const val AUDIO_TARGET_FRAMES = 1600
 
 /**
  * Decides DS frame-skip draw hints per frame and feeds native [PkApiCore.ndsFrameDrawn] timings back to [DsFrameSkip].
@@ -1455,6 +1616,8 @@ internal class DsCodePatches {
     }
 }
 
+private const val IOSURFACE_CACHE_MAX = 4
+private const val UNCAPPED_FF_VSYNC_LEASE_SECONDS = 0.05
 private const val SOFT_RESET_FRAMES = 8
 private const val SOFT_RESET_KEYS =
     com.pokedaisy.app.companion.data.CoreKey.A or

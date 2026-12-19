@@ -222,6 +222,58 @@ static int crystal_de(const char* fixtures) {
     return bad;
 }
 
+// Gold and Silver (the app's GoldSilverGuideTest): HERE on ROUTE 29 by the clock, each version's own wild Pokemon, NEXT BOSS from
+// FALKNER (Lv7 and Lv9) on their fixtures, ELM's three gifts. The German carts have no guide, as in the app.
+static int gold_silver(const char* fixtures) {
+    int bad = 0;
+    static const struct { const char* fixture; const struct pd_config* cfg; enum pd_guide_id guide; } G[] = {
+        { "gold", &PD_GB_CONFIG_GOLD, PD_GUIDE_GB_GOLD }, { "silver", &PD_GB_CONFIG_SILVER, PD_GUIDE_GB_SILVER } };
+    for (int i = 0; i < 2; i++) {
+        static struct pd_snapshot s;
+        if (!crystal_fixture(fixtures, G[i].fixture, G[i].cfg, &s)) { printf("skip %s: no fixture\n", G[i].fixture); continue; }
+        CHECK(s.posOk && s.flagsOk && s.hour >= 0 && s.hour <= 2, "%s: the guide's RAM not read", G[i].fixture);
+        struct pd_game g;
+        memset(&g, 0, sizeof g);
+        g.cfg = G[i].cfg;
+        g.guide = G[i].guide;
+        const struct pd_guide* gd = pd_guide_for(&g);
+        const struct pd_boss* next = gd ? next_boss(gd, &s) : NULL;
+        struct pd_team_mon t[PD_TEAM_MAX];
+        CHECK(next && !strcmp(next->title, "LEADER FALKNER"), "%s: next boss %s", G[i].fixture, next ? next->title : "none");
+        CHECK(next && team_of(&g, gd, next, &s, t) == 2 && t[0].level == 7 && t[1].level == 9, "%s: FALKNER's team", G[i].fixture);
+        struct pd_wild_set w;
+        s.mapGroup = 24;
+        s.mapNum = 3;
+        s.hour = 1;
+        static const int DAY[3][2] = { { 16, 55 }, { 161, 40 }, { 19, 5 } };
+        const bool here = pd_wild_here(&g, &s, &w) && w.count[0] == 3;
+        for (int k = 0; here && k < 3; k++)
+            CHECK(w.mons[0][k].species == DAY[k][0] && w.mons[0][k].pct == DAY[k][1], "%s ROUTE 29: species %d %d %%", G[i].fixture,
+                  w.mons[0][k].species, w.mons[0][k].pct);
+        CHECK(here, "%s ROUTE 29: %d grass", G[i].fixture, w.count[0]);
+        // GROWLITHE is Gold's, VULPIX Silver's
+        bool own = false, other = false;
+        for (const struct pd_gb2_wild* m = pd_gb_wild_crystal; m->key >= 0; m++) {
+            s.mapGroup = m->key >> 8;
+            s.mapNum = m->key & 0xFF;
+            if (!pd_wild_here(&g, &s, &w)) continue;
+            for (int k = 0; k < w.count[0]; k++) {
+                own |= w.mons[0][k].species == (i ? 37 : 58);
+                other |= w.mons[0][k].species == (i ? 58 : 37);
+            }
+        }
+        CHECK(own && !other, "%s: the other version's wild Pokemon", G[i].fixture);
+        int gifts = 0;
+        for (int k = 0; k < pd_areas_gb_gold_count; k++) {
+            const struct pd_area_thing* a = &pd_areas_gb_gold[k];
+            gifts += a->mapsec == 1 && a->kind == PD_AREA_MON && a->flag && (a->id == 152 || a->id == 155 || a->id == 158);
+        }
+        CHECK(gifts == 3, "%s: %d of ELM's gifts", G[i].fixture, gifts);
+        if (!bad) printf("  %s ok (next boss %s)\n", G[i].fixture, next->title);
+    }
+    return bad;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     game(argv[1], "yellow", &PD_GB_CONFIG_YELLOW, &pd_guide_gb_yellow, 74, 10, 12, 1, 3, 135, 134, 1, false);
@@ -230,6 +282,7 @@ int main(int argc, char** argv) {
     bad += here_route1();
     bad += crystal();
     bad += crystal_de(argv[1]);
+    bad += gold_silver(argv[1]);
     printf("%s\n", bad ? "FAILED" : "PASS gb guide");
     return bad != 0;
 }

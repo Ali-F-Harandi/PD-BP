@@ -33,6 +33,17 @@ class HackPokedexTest {
         assertEquals(setOf(744), dex.caught)
     }
 
+    /** Emerald Rogue's Vanilla build: EX's rule over 52-byte arrays - PIKACHU and TREECKO caught by the game's givemon. */
+    @Test
+    fun `Emerald Rogue Vanilla - species-indexed 2-bit state`() {
+        val rom = RomFileReader.load("$ROM_DIR/Pokemon Emerald Rogue (v2.2.1-Vanilla).gba")
+        assumeTrue(rom != null)
+        PokedexSource.reader = rom!!
+        val dex = state("emerald_rogue_vanilla", NATIVE_EMERALD_ROGUE_VANILLA)
+        assertEquals(setOf(25, 252), dex.caught) // dex numbers: TREECKO is species 277
+        assertTrue(dex.seen.containsAll(dex.caught))
+    }
+
     /** Quetzal: 3-bit seen levels (6 species), caught per region (CHARMANDER, Kanto) - its dex said SEEN 6 / OWN 1. */
     @Test
     fun `Quetzal - seen levels and caught per region`() {
@@ -152,7 +163,7 @@ class HackPokedexTest {
     /** Super Mariomon: SaveBlock1 dexSeen / dexCaught by dex number - its TATTLEDEX said SEEN 2 / OWN 1. */
     @Test
     fun `Super Mariomon - PIRANHA P seen, BOB-OMB owned`() {
-        for ((key, cfg) in listOf("mariomon_v1_5_1" to NATIVE_MARIOMON_V1_5_1, "mariomon_v1_3" to NATIVE_MARIOMON_V1_3)) {
+        for ((key, cfg) in listOf("mariomon_v1_5_1" to NATIVE_MARIOMON_V1_5_1, "mariomon_v1_4_2" to NATIVE_MARIOMON_V1_4_2, "mariomon_v1_3" to NATIVE_MARIOMON_V1_3)) {
             val dex = state(key, cfg)
             assertEquals(setOf(1, 7), dex.seen)
             assertEquals(setOf(7), dex.caught)
@@ -297,6 +308,15 @@ class HackPokedexTest {
         assertEquals(443, chimchar.species)
         assertEquals("Chimp", chimchar.category)
         assertFalse(t.hasRegional)
+        // Its female HIPPOWDON (907) has a name and a picture but no stats: a link to it opens the usual page.
+        assertEquals(PokedexSource.entry(t, 450), PokedexSource.entry(t, 450, 907))
+    }
+
+    @Test
+    fun `Unbound entries and forms`() = roms("Pokemon Unbound (v2.1.1.1).gba", GameKind.UNBOUND, POKEDEX_UNBOUND) { t ->
+        assertEquals(26, PokedexSource.formsOf(t, 201).species.size)
+        // UNOWN's last two have no name here: a link to one opens the usual page, not an untitled one.
+        assertEquals(PokedexSource.entry(t, 201), PokedexSource.entry(t, 201, 438))
     }
 
     @Test
@@ -407,6 +427,12 @@ class HackPokedexTest {
     }
 
     @Test
+    fun `Emerald Rogue Vanilla entries`() = roms("Pokemon Emerald Rogue (v2.2.1-Vanilla).gba", GameKind.EMERALD_ROGUE, POKEDEX_EMERALD_ROGUE_VANILLA) { t ->
+        assertEquals("SEED", PokedexSource.entry(t, 1)!!.category)
+        assertEquals(277, PokedexSource.speciesFor(t, 252)) // TREECKO: retail Emerald's internal ids
+    }
+
+    @Test
     fun `Quetzal entries`() = roms("Pokemon Quetzal (Alpha 9.0) (English).gba", GameKind.QUETZAL, POKEDEX_QUETZAL) { t ->
         val charmander = PokedexSource.entry(t, 4)!!
         assertEquals("Lizard" to (6 to 85), charmander.category to (charmander.heightDm to charmander.weightHg))
@@ -448,6 +474,50 @@ class HackPokedexTest {
         val charmander = PokedexSource.entry(t, 4)!!
         assertEquals("Lézard" to (6 to 85), charmander.category to (charmander.heightDm to charmander.weightHg))
         assertEquals(listOf("Brasier"), charmander.abilities)
+    }
+
+    /** Unbound ES v1.25 with Legends Z-A's Mega Evolutions: its base stats, pictures and species-to-National list moved (43
+     * forms added), its entries where the No ZA build keeps them: every National number reads the same in both. */
+    @Test
+    fun `Unbound ES entries - the ZA build's moved tables read as the No ZA build's`() {
+        val noZa = HashMap<Int, List<Any?>>()
+        roms("Pokemon Unbound (v2.1.1.1) (Spanish v1.25) (No ZA).gba", GameKind.UNBOUND, POKEDEX_UNBOUND_ES) { t ->
+            assertTrue(pokedexMatchesRom(PokedexSource.reader!!, t))
+            for (n in 1..t.nationalCount) PokedexSource.entry(t, n)?.let {
+                noZa[n] = listOf(it.species, it.category, it.heightDm, it.weightHg, it.abilities)
+            }
+        }
+        roms("Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba", GameKind.UNBOUND, POKEDEX_UNBOUND_ES_ZA) { t ->
+            assertTrue(pokedexMatchesRom(PokedexSource.reader!!, t))
+            val za = HashMap<Int, List<Any?>>()
+            for (n in 1..t.nationalCount) PokedexSource.entry(t, n)?.let {
+                za[n] = listOf(it.species, it.category, it.heightDm, it.weightHg, it.abilities)
+            }
+            assertEquals(905, za.size)
+            assertEquals(noZa, za)
+        }
+    }
+
+    /** English's ZA Megas patch: the same moved tables, read as English Unbound's dex (but for what the patch changed). */
+    @Test
+    fun `Unbound ZA Megas entries - read as English Unbound's`() {
+        val en = HashMap<Int, List<Any?>>()
+        roms("Pokemon Unbound (v2.1.1.1).gba", GameKind.UNBOUND, POKEDEX_UNBOUND) { t ->
+            for (n in 1..t.nationalCount) PokedexSource.entry(t, n)?.let {
+                en[n] = listOf(it.species, it.category, it.heightDm, it.weightHg, it.abilities)
+            }
+        }
+        roms("Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba", GameKind.UNBOUND, POKEDEX_UNBOUND_ZA) { t ->
+            assertTrue(pokedexMatchesRom(PokedexSource.reader!!, t))
+            val za = HashMap<Int, List<Any?>>()
+            for (n in 1..t.nationalCount) PokedexSource.entry(t, n)?.let {
+                za[n] = listOf(it.species, it.category, it.heightDm, it.weightHg, it.abilities)
+            }
+            assertEquals(905, za.size)
+            // Every entry as English's but GALLADE's (No. 475): the patch changed its last ability (byte 23: 0x76 -> 0x81).
+            if (en.isNotEmpty()) assertEquals(listOf(475), (en.keys + za.keys).filter { en[it] != za[it] })
+            assertEquals(listOf("Steadfast", "Strong Jaw"), za[475]!![4])
+        }
     }
 
     @Test
@@ -521,7 +591,8 @@ class HackPokedexTest {
     @Test
     fun `Elite Redux entries - by dex number, its fakemon past Gen 9`() {
         for ((file, tables) in listOf("Pokemon Elite Redux (2.65.4.1b).gba" to POKEDEX_ELITE_REDUX_V2_65_4_1B,
-                "Pokemon Elite Redux (2.65.3b).gba" to POKEDEX_ELITE_REDUX_V2_65_3B)) {
+                "Pokemon Elite Redux (2.65.3b).gba" to POKEDEX_ELITE_REDUX_V2_65_3B,
+                "Pokemon Elite Redux (2.65.5.2b).gba" to POKEDEX_ELITE_REDUX_V2_65_5_2B)) {
             roms(file, GameKind.ELITE_REDUX, tables) { t ->
                 val lucineon = PokedexSource.entry(t, 1072)!!
                 assertEquals(1071 to "Bioluminescent", lucineon.species to lucineon.category)
@@ -596,6 +667,19 @@ class HackPokedexTest {
         assertEquals(listOf("Blaze"), charmander.abilities)
     }
 
+    /** Emerald Ex (expansion 1.8.2): its own regional list (479, the Hoenn starters first), 1.8.2's gSpeciesInfo offsets. */
+    @Test
+    fun `Emerald Ex entries and its regional order`() = roms("Pokemon Emerald Ex (v1.0.5).gba", GameKind.EMERALD_EX, POKEDEX_EMERALD_EX) { t ->
+        val order = PokedexSource.regionalOrder(t)!!
+        assertEquals(479, order.size)
+        assertEquals(252, order.first())
+        assertEquals(151, order.last())
+        val pikachu = PokedexSource.entry(t, 25)!!
+        assertEquals("Mouse" to (4 to 60), pikachu.category to (pikachu.heightDm to pikachu.weightHg))
+        assertEquals("Static", pikachu.abilities.first())
+        assertEquals(listOf(256), DexDetails.evolutions(t)!!.getValue(255).map { it.to })   // TORCHIC -> COMBUSKEN
+    }
+
     /** Wishes of Tomorrow (expansion 1.15.3): expansion's Hoenn list (u32 national numbers), every National entry readable. */
     @Test
     fun `Wishes of Tomorrow entries and the Hoenn order`() = roms("Pokemon Wishes of Tomorrow (v1.2.6).gba", GameKind.WISHES, POKEDEX_WISHES) { t ->
@@ -603,6 +687,19 @@ class HackPokedexTest {
         val pikachu = PokedexSource.entry(t, 25)!!
         assertEquals("Mouse" to (4 to 60), pikachu.category to (pikachu.heightDm to pikachu.weightHg))
         assertEquals(listOf("Static"), pikachu.abilities)
+    }
+
+    /** Wishes of Tomorrow 1.3.2 / 1.3.0: the same Hoenn list, moved with its gSpeciesInfo. */
+    @Test
+    fun `Wishes of Tomorrow 1_3 entries and the Hoenn order`() {
+        for ((rom, cfg) in listOf("Pokemon Wishes of Tomorrow (v1.3.2).gba" to NATIVE_WISHES_V1_3_2, "Pokemon Wishes of Tomorrow (v1.3.0).gba" to NATIVE_WISHES_V1_3_0)) {
+            roms(rom, GameKind.WISHES, cfg.pokedex!!) { t ->
+                assertEquals(252, PokedexSource.regionalOrder(t)!!.first())
+                val pikachu = PokedexSource.entry(t, 25)!!
+                assertEquals("Mouse" to (4 to 60), pikachu.category to (pikachu.heightDm to pikachu.weightHg))
+                assertEquals(listOf("Static"), pikachu.abilities)
+            }
+        }
     }
 
     @Test
@@ -628,10 +725,11 @@ class HackPokedexTest {
     }
 
     @Test
-    fun `Super Mariomon v1_3, v1_2_2, v1_2_1, v1_5_2 entries`() {
-        for ((file, t) in listOf("Super Mariomon (v1.3).gba" to POKEDEX_MARIOMON_V1_3, "Super Mariomon (v1.2.2).gba" to POKEDEX_MARIOMON_V1_2_2,
+    fun `Super Mariomon v1_4_2, v1_3, v1_2_2, v1_2_1, v1_5_2 entries`() {
+        for ((file, t) in listOf("Super Mariomon (v1.4.2).gba" to POKEDEX_MARIOMON_V1_4_2, "Super Mariomon (v1.3).gba" to POKEDEX_MARIOMON_V1_3, "Super Mariomon (v1.2.2).gba" to POKEDEX_MARIOMON_V1_2_2,
                 "Super Mariomon (v1.2.1).gba" to POKEDEX_MARIOMON_V1_2_1, "Super Mariomon (v1.5.2 Anniversary).gba" to POKEDEX_MARIOMON_V1_5_2)) {
-            mariomonV13 = t !== POKEDEX_MARIOMON_V1_5_2
+            mariomonV14 = t === POKEDEX_MARIOMON_V1_4_2
+            mariomonV13 = t !== POKEDEX_MARIOMON_V1_5_2 && !mariomonV14
             roms(file, GameKind.MARIOMON, t) {
                 assertTrue(file, pokedexMatchesRom(PokedexSource.reader, t))
                 assertEquals("Explosive", PokedexSource.entry(t, 7)!!.category)
@@ -656,6 +754,23 @@ class HackPokedexTest {
             val order = PokedexSource.regionalOrder(t)!!
             assertEquals(t.regionalCount, order.size)
             assertTrue("regional entries are national numbers", order.all { it in listed })
+        }
+        // Forms: each number's own species first, every other one a species of that number with a page and a picture.
+        for (n in listed) {
+            val forms = PokedexSource.formsOf(t, n).species
+            assertEquals(PokedexSource.speciesFor(t, n), forms.first())
+            for (s in forms.drop(1)) {
+                assertEquals(n, PokedexSource.nationalOf(t, s))
+                assertEquals(n to s, PokedexSource.entry(t, n, s)!!.let { it.national to it.species })
+                assertNotNull("$file: No.$n form $s (${speciesName(s)}) has no picture", PokedexSource.frontSprite(t, s))
+            }
+        }
+        // A link's species id opens a page the forms' icons know, or the number's usual one: never an empty slot's.
+        for (s in 1 until t.speciesCount) {
+            val n = PokedexSource.nationalOf(t, s)
+            if (n !in listed) continue
+            val forms = PokedexSource.formsOf(t, n)
+            assertTrue("$file: No.$n, species $s", forms.shown(PokedexSource.entry(t, n, s)!!.species) in forms.species)
         }
         for (n in listed) {
             val e = PokedexSource.entry(t, n)

@@ -83,11 +83,11 @@ PortMasterが機器のボタンをPokeDaisyに伝えるので、設定しなく�
 
 ## RetroArchとほかのフロントエンド
 
-1. `pokedaisy-libretro-x86_64.zip`（パソコン）または `pokedaisy-libretro-aarch64.zip`（ARM携帯機）を展開します。フォルダには3つのコア、そのライセンス、`SOURCE.txt` が入っています：
+1. `pokedaisy-libretro-x86_64.zip`（パソコン）または `pokedaisy-libretro-aarch64.zip`（ARM携帯機）を展開します。フォルダには3つのコア、`info` フォルダ、そのライセンス、`SOURCE.txt` が入っています：
    - `pokedaisy_gba_libretro.so` はゲームボーイアドバンスのゲームを動かします。
    - `pokedaisy_gbc_libretro.so` はゲームボーイとゲームボーイカラーのゲーム（とゲームボーイアドバンスも）を動かします。
    - `pokedaisy_ds_libretro.so` はDSのゲームを動かします。
-2. コアをフロントエンドのコアフォルダにコピーします。RetroArchでは、その場所が **設定** > **ディレクトリ** > **コア** に出ています。
+2. コアをフロントエンドのコアフォルダにコピーします。RetroArchでは、その場所が **設定** > **ディレクトリ** > **コア** に出ています。RetroArchでは、`info` の中のファイルも **設定** > **ディレクトリ** > **コア情報** のフォルダにコピーしてください。どのコアがどのゲームを動かすかがわかるようになります。
 3. PokeDaisyのコアでゲームを読み込みます（DSのコアはPokeDaisy DSと表示されます）。
 
 セーブデータ、ステート、はやおくりは、ほかのコアと同じくフロントエンドが管理します。コンパニオンの設定はフロントエンドのセーブフォルダに入ります：ゲームボーイとゲームボーイアドバンスのコアは `pokedaisy/settings.ini`、DSのコアは `pokedaisy-ds/settings.ini` です。コアを人に渡すときは、ライセンスも一緒に渡してください。
@@ -112,7 +112,7 @@ RetroArch、NXRedux、ほかのフロントエンドでは、セーブデータ�
 
 - **起動すると Permission denied と出る：** 展開したときに、プログラムの実行の許可が消えています。フォルダの中で `chmod +x pokedaisy-linux` を実行してください。
 - **`GLIBC_2.35` や `libSDL2` という名前の出るエラー：** LinuxがPokeDaisyに必要なものより古いか、SDL2が入っていません。ディストリビューションからSDL2を入れるか（Ubuntuなら `sudo apt install libsdl2-2.0-0`）、新しいシステムで試してください。
-- **ゲームが一覧に出ない：** `roms` の中に直接（中のフォルダではなく）置き、名前が `.gba`、`.gb`、`.gbc`、`.nds` で終わるか、ゲームの入った `.zip` である必要があります。`.7z` ファイルは展開してください。
+- **ゲームが一覧に出ない：** `roms` か、その中のフォルダに置き、名前が `.gba`、`.gb`、`.gbc`、`.nds` で終わるか、ゲームの入った `.zip` である必要があります。`.7z` ファイルは展開してください。
 - **AとBが逆になっている：** メニューを開き（STARTとSELECTを一緒に押すか、GuideボタンかMenuボタン）、`SETTINGS` を選んで `A/B BUTTONS` を `SWAPPED` にしてください。
 - **セーブデータが読まれない：** セーブデータは `saves` の中に、ROMのファイル名全体に `.sav` をつけた名前で置く必要があります。古いコピーは `saves/pokedaisy-backups` を見てください。
 - **コントローラーが反応しない：** SDLがまだそのコントローラーを知りません。そのマッピングの入った `gamecontrollerdb.txt` をデータフォルダ（`roms` の隣）に置いてください。

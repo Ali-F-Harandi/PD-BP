@@ -17,10 +17,10 @@ import java.nio.ByteOrder
  * Sun / Moon's battle, read by [Gen6Reader.POKEMON_SM_USA] out of whole-memory dumps of real battles (n3ds_dump's
  * `dump`, one `<base>.bin` a region): the chained menu bytes and the battlers' records, as N3dsSession reads them.
  * Opt-in: POKEDAISY_SM_DUMPS names a folder of dump folders, each named `<state>-<anything>` (action, moves, bag, party,
- * turn); the players' saves' battles, never committed.
+ * turn); the players' saves' battles, never committed. POKEDAISY_USUM_DUMPS the same for Ultra Sun / Ultra Moon
+ * ([Gen6Reader.POKEMON_USUM]).
  */
 class SmBattleDumpTest {
-    private val c = Gen6Reader.POKEMON_SM_USA
 
     private class Dump(dir: File) {
         private val regions = dir.listFiles { f -> f.name.endsWith(".bin") }.orEmpty()
@@ -39,19 +39,23 @@ class SmBattleDumpTest {
         fun word(addr: Int): Int? = read(addr, 4)?.let { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).getInt(0) }
     }
 
-    private fun input(d: Dump): Int {
+    private fun input(d: Dump, c: Gen6Reader.Config): Int {
         val menu = Gen6Reader.chained(c.battleMenu, c.battleMenuPath, d::word) ?: return -1
         val sub = Gen6Reader.chained(c.battleSubmenu, c.battleSubmenuPath, d::word) ?: return -1
         return Gen6Reader.battleInputSm(d.read(menu, 1)!![0].toInt() and 0xFF, d.read(sub, 1)!![0].toInt() and 0xFF)
     }
 
-    private fun mon(d: Dump, at: Int): Gen6Reader.BattleMon? {
+    private fun mon(d: Dump, at: Int, c: Gen6Reader.Config): Gen6Reader.BattleMon? {
         val rec = d.word(at)?.takeIf(Gen6Reader::inHeap) ?: return null
-        return Gen6Reader.battleMon(d.read(rec, Gen6Reader.battleMonBytes(c)), c.battleMovesAt)
+        return Gen6Reader.battleMon(d.read(rec, Gen6Reader.battleMonBytes(c)), c)
     }
 
-    @Test fun readsEveryDumpedBattle() {
-        val root = System.getenv("POKEDAISY_SM_DUMPS")?.let(::File)
+    @Test fun readsEveryDumpedBattle() = readsDumps("POKEDAISY_SM_DUMPS", Gen6Reader.POKEMON_SM_USA)
+
+    @Test fun readsEveryDumpedUltraBattle() = readsDumps("POKEDAISY_USUM_DUMPS", Gen6Reader.POKEMON_USUM)
+
+    private fun readsDumps(env: String, c: Gen6Reader.Config) {
+        val root = System.getenv(env)?.let(::File)
         assumeTrue(root != null && root.isDirectory)
         val want = mapOf(
             "action" to BATTLE_INPUT_ACTION_SELECT, "moves" to BATTLE_INPUT_MOVE_SELECT, "bag" to BATTLE_INPUT_BAG_OPEN,
@@ -62,9 +66,9 @@ class SmBattleDumpTest {
         for (dir in dirs) {
             val state = dir.name.substringBefore('-')
             val d = Dump(dir)
-            assertEquals(dir.name, want.getValue(state), input(d))
-            val player = mon(d, c.battlerPlayer)
-            val foe = mon(d, c.battlerFoe)
+            assertEquals(dir.name, want.getValue(state), input(d, c))
+            val player = mon(d, c.battlerPlayer, c)
+            val foe = mon(d, c.battlerFoe, c)
             assertNotNull(dir.name, player)
             assertNotNull(dir.name, foe)
             println("${dir.name}: player ${player!!.species} Lv${player.level} ${player.hp}/${player.maxHp} ${player.moves.map { it.id }}, " +

@@ -20,7 +20,9 @@ import com.pokedaisy.app.companion.PokemonPicturesSwitch
 import com.pokedaisy.app.companion.data.PokedexTables
 import com.pokedaisy.app.companion.data.SnapshotView
 import com.pokedaisy.app.companion.data.hasData
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Resolves the active GB/GBC front-sprite tables for [LocalPokemonPictures] on [FieldHud]. */
 fun fieldHudPokemonPictures(snapshot: SnapshotView, prefs: Prefs): PokedexTables? =
@@ -80,10 +82,13 @@ fun GameOverlayAlerts(
             Modifier.padding(top = clearTop + 8.dp),
             overGame = true,
         )
-        val companionSeen by produceState(true) {
+        val companionSeen by produceState(AchievementPopupRoute.companionSeen()) {
+            // A host added / removed or the panel shown / hidden by the app comes at once ([AchievementPopupRoute.seenState]);
+            // a host's view hidden by the platform alone (a DS touch screen over the companion, the Presentation) sends no
+            // event, so it's also checked twice a second. An unchanged value recomposes nothing.
             while (true) {
                 value = AchievementPopupRoute.companionSeen()
-                delay(500)
+                withTimeoutOrNull(500) { AchievementPopupRoute.seenState.drop(1).first() }
             }
         }
         if (itemPopupsOn) {

@@ -23,6 +23,8 @@ enum {
   LIB_DOWN = 1 << 7, LIB_LEFT = 1 << 8, LIB_RIGHT = 1 << 9, LIB_START = 1 << 10, LIB_SELECT = 1 << 11, LIB_MENU = 1 << 12,
 };
 
+enum { LIB_PICK_SAVE, LIB_PICK_PICTURE, LIB_PICK_ZIP, LIB_PICK_BPS, LIB_PICK_ROM, LIB_PICK_FOLDER };
+
 /* What the host adds to SETTINGS: its own rows (FF SPEED, REWIND, ...), each a label, its value now and a step. */
 struct lib_host {
   int settings; // how many rows
@@ -33,6 +35,23 @@ struct lib_host {
   /* A save to import (.sav / .dsv / .srm), by native file dialog; NULL when cancelled or no dialog is available. */
   const char *(*pickSave)(const char *title);
   const char *version;
+  /* A PNG picture for REPLACE COVER, the same way; NULL when there's no dialog. */
+  const char *(*pickCover)(const char *title);
+  /* SAVE FOLDER: the host's folder browser for the game at romPath (its pick kept by pd_set_game_save_folder). */
+  void (*pickSaveFolder)(const char *romPath);
+  /* SETTINGS FILE's IMPORT wrote the files back: the host reads its own again and starts over (true: the game list
+   * closes for it); false where it can't start itself again, and the player is told to. NULL = the same. */
+  bool (*settingsImported)(void);
+  /* A texture pack's .zip for a 3DS game, by native file dialog; NULL member = no dialog here (TEXTURE PACK isn't offered). */
+  const char *(*pickPack)(const char *title);
+  /* A file or a folder picked in the computer's own window (LIB_PICK_*; [start] = the folder to open at, or NULL), NULL =
+   * cancelled; hasPickers says whether this computer has such a window at all. Both may be NULL (a console). */
+  const char *(*pickAny)(const char *title, int kind, const char *start);
+  bool (*hasPickers)(void);
+  /* A file was made in the games' folder: the list is read again. */
+  void (*rescan)(void);
+  /* Something long is running: [text] (in the player's language) shown along the list's bottom, drawn at once. */
+  void (*busy)(const char *text);
 };
 
 /* A cover's place this frame: canvas pixels, the clip it's drawn within, its square of pixels (size x size). */
@@ -49,13 +68,19 @@ struct lib_cover {
  * for its covers, favorites and last played. */
 void library_open(char *const *paths, int count, const char *dataDir, const char *savesDir, const struct lib_host *host);
 void library_keys(unsigned down);
-/* A pointer press or wheel notch on the canvas library_draw gets: (x, y) canvas pixels, click = a left press, wheel > 0 = up. */
+/* A pointer press or the wheel on the canvas library_draw gets: (x, y) canvas pixels, click = a left press, wheel = how far
+ * it turned in canvas pixels, > 0 = up. */
 void library_pointer(int x, int y, bool click, int wheel);
+/* The mouse moved to (x, y): a window's, SETTINGS' or a tool's row under it takes the cursor. */
+void library_hover(int x, int y);
 /* SEARCH (the header's magnifier, SELECT, or / on a keyboard: library_search_shortcut): while its field is open the host
  * turns text input on (Steam's on-screen keyboard in Game Mode), gives it what's typed, and its Backspace / Enter (done,
  * the list stays filtered) / Escape (cleared). CHEATS' ADD / EDIT form takes the keyboard the same way: library_searching
  * says so too, Tab / Up / Down are LIB_SEARCH_FIELD (name <-> code) and Shift+Enter LIB_SEARCH_NEWLINE (a code's next line). */
 bool library_searching(void);
+/* RENAME (a game's menu) takes the keyboard the same way (library_searching is true): its text so far, or NULL when the
+ * field isn't open; Enter keeps the name, Escape cancels; library_search_set gives it a whole name (the Switch). */
+const char *library_renaming(void);
 void library_text(const char *utf8);
 enum { LIB_SEARCH_BACKSPACE, LIB_SEARCH_DONE, LIB_SEARCH_CANCEL, LIB_SEARCH_NEWLINE, LIB_SEARCH_FIELD };
 void library_search_key(int key);
@@ -73,19 +98,26 @@ void library_cheat_typed(const char *utf8);
 void library_menu_at(int x, int y);
 /* This program's own path, for ADD TO DESKTOP's shortcuts (a Linux desktop only). */
 void library_set_exe(const char *path);
+/* A line in the list's own notice. */
+void library_say(const char *text);
+/* SETTINGS is the page shown; show it (a list opened again after a folder was picked there). */
+bool library_settings_open(void);
+void library_show_settings(void);
 void library_tick(void);
 void library_draw(struct pd_canvas *c);
 int library_covers(struct lib_cover *out, int max);
 void library_draw_top(struct pd_canvas *c, uint32_t clear);
+/* Second-screen showcase for dual-screen Linux hosts: draws the selected game's art/details or the PokéDaisy banner.
+ * When the selected game has a decoded cover ready, fills [coverOut] and sets [*hasCover] = true. */
+void library_draw_second(struct pd_canvas *c, struct lib_cover *coverOut, bool *hasCover);
 /* A menu or a question is up: the host darkens the covers too before library_draw_top. */
 bool library_dimmed(void);
-/* The 3DS save tools are on screen: the host reserves the whole window for their two screens. */
-bool library_tools_open(void);
 
 /* The RETROACHIEVEMENTS page opened from SETTINGS, and its text prompt. NULL / false when it is closed. */
 struct pd_menu *library_ra_page(void);
 bool library_ra_prompt(void);
-void library_ra_pointer(int x, int y, bool click);
+/* A click at (x, y) of the prompt's page, drawn w x h. */
+void library_ra_pointer(int x, int y, int w, int h, bool click);
 void library_ra_key(int key);
 void library_ra_text(const char *utf8);
 void library_ra_paste(void);
@@ -102,6 +134,9 @@ bool library_quit(void);
 void library_pause(bool paused);
 /* Back from a game: it's the last played, the cursor on it, its save looked for again. */
 void library_played(const char *path);
+/* The name DISCORD STATUS may show for a game: the list's own when it knows the game (or the player named it), NULL for a
+ * file it only has a file name for. */
+const char *library_status_name(const char *path);
 /* SHARED SAVES changed: every game's save is looked for again. */
 void library_saves(void);
 void library_close(void);

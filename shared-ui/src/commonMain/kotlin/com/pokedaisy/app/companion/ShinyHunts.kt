@@ -9,6 +9,7 @@ import com.pokedaisy.app.companion.data.HuntLog
 import com.pokedaisy.app.companion.data.HuntMethod
 import com.pokedaisy.app.companion.data.HuntShiny
 import com.pokedaisy.app.companion.data.HuntStatus
+import com.pokedaisy.app.companion.data.MonView
 import com.pokedaisy.app.companion.data.ShinyHunt
 import com.pokedaisy.app.companion.data.SnapshotView
 import com.pokedaisy.app.companion.data.isGameBoyGame
@@ -36,6 +37,8 @@ object ShinyHunts {
     /** LOAD STATE waits until then (epoch ms) and while [shinyBattle] lasts. */
     private var holdUntil = 0L
     private var shinyBattle = false
+    /** The last sample's wild foe is the shiny the last hunt ended with: resets wait, a state can be loaded ([resetHeld]). */
+    private var shinyFoe = false
 
     const val NOTICE_MILLIS = 8000L
     /** How long LOAD STATE / RESTART stay held after a shiny shows (and after its battle). */
@@ -90,6 +93,7 @@ object ShinyHunts {
         lastFrames = 0L
         holdUntil = 0L
         shinyBattle = false
+        shinyFoe = false
     }
 
     private fun now() = Clock.System.now().toEpochMilliseconds()
@@ -100,6 +104,8 @@ object ShinyHunts {
      */
     fun onSample(game: Int, s: SnapshotView, reads: Boolean, now: Long = now()): Found? = synchronized(lock) {
         if (!s.inBattle) shinyBattle = false
+        // The hunt ends as its shiny shows, so from then on the battle is looked at by itself ([resetHeld]).
+        shinyFoe = game == generation && reads && s.connected && s.inBattle && ShinyHunt.wild(s) && foundAgain(s.battleOpponent)
         val h = logState.value.active
         if (game != generation || h == null || !s.connected || s.unsupported || !supports(s.game)) {
             lastSampleAt = 0L
@@ -127,9 +133,17 @@ object ShinyHunts {
                 Found(mon.shownName, next.count, phase = true)
             }
         }
+        // A state loaded in front of a shiny already logged: not logged twice, but held as before.
+        if (counter.sameShinyStays && s.inBattle) shinyBattle = true
         if (step.repeat && found == null) found = Found((s.battleOpponent.firstOrNull() ?: s.party.lastOrNull())?.shownName.orEmpty(), next.count, phase = false, repeat = true)
         if (next != h) store(logState.value.with(next))
         found
+    }
+
+    /** The last hunt is over and the shiny it ended with is what [foes] are. A hunt put ON HOLD holds nothing. */
+    private fun foundAgain(foes: List<MonView>): Boolean {
+        val last = logState.value.hunts.firstOrNull()?.takeIf { it.status == HuntStatus.FOUND }?.found ?: return false
+        return foes.any { it.shiny && it.species == last.species }
     }
 
     /** A state was loaded or the game restarted: the battle and party start over, and a RESETS hunt waits for its next try. */
@@ -140,10 +154,20 @@ object ShinyHunts {
         logState.value.active?.takeIf { settled > 0 }?.let { store(logState.value.with(it.copy(count = it.count + settled))) }
         lastFrames = 0L
         shinyBattle = false
+        shinyFoe = false
     }
 
     /** Whether LOAD STATE / RESTART GAME should wait: a shiny is on screen (its battle, or a few seconds after it showed). */
     fun loadHeld(now: Long = now()): Boolean = synchronized(lock) { FlaggedFeatures.shinyHunt && (shinyBattle || now < holdUntil) }
+
+    /**
+     * Whether a soft reset (SOFT RESET or the game's own buttons) / RESTART GAME should wait: as [loadHeld], and over the
+     * shiny the last hunt found even when the game was opened again on it or a state with it was loaded, which let go of
+     * [loadHeld]'s hold. LOAD STATE doesn't look at that one: a state saved in front of the shiny is how a catch is tried again.
+     */
+    fun resetHeld(now: Long = now()): Boolean = synchronized(lock) {
+        FlaggedFeatures.shinyHunt && (shinyBattle || shinyFoe || now < holdUntil)
+    }
 
     /** SHINY ALERT's shiny (no hunt going): held all the same. */
     fun shinyShown(inBattle: Boolean, now: Long = now()) = synchronized(lock) {

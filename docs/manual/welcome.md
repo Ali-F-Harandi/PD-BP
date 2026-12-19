@@ -31,6 +31,7 @@ PokeDaisy runs on more than Android:
 - **iPhone and iPad**, iOS 16 or newer: [Install on iPhone and iPad](ios-install.md).
 - **Linux**, the Steam Deck and Linux handhelds: [Install on Linux, Steam Deck and handhelds](linux-install.md).
 - **Windows** 10 or 11: [Install on Windows](windows-install.md).
+- **A Mac** on macOS 12 or newer: [Install on a Mac](macos-install.md).
 - **The New Nintendo 3DS**, an early preview with the companion on the touch screen: [Install on a Nintendo 3DS](3ds.md).
 - **A Nintendo Switch that runs homebrew**, an early preview: [Nintendo Switch (homebrew)](switch.md).
 

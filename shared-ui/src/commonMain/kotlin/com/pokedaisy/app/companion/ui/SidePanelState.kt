@@ -17,8 +17,12 @@ data class SidePanelState(
     val fullScreen: Boolean = false,
     val book: IntRange? = null,
     val widthFraction: Float = SIDE_PANEL_DEFAULT_WIDTH,
+    /** Forces window mode without overwriting the saved [window] preference (e.g. iPhone Duo closed cover screen). */
+    val windowOverride: Boolean = false,
+    /** Places touch controls in the gap below the top-aligned game when enough vertical room exists (e.g. tall Book page / Closed portrait). */
+    val controlsBelowGame: Boolean = false,
 ) {
-    val isWindow: Boolean get() = (window || fullScreen) && book == null
+    val isWindow: Boolean get() = (window || fullScreen || windowOverride) && book == null
     val isDocked: Boolean get() = docked || book != null
     val shown: Boolean get() = enabled && open
     val sideShown: Boolean get() = shown && !isWindow
@@ -47,6 +51,12 @@ data class SidePanelState(
     fun withFullScreen(on: Boolean): SidePanelState {
         if (fullScreen == on) return this
         val next = copy(fullScreen = on)
+        return if (enabled) next.copy(open = next.initiallyOpen) else next
+    }
+
+    fun withWindowOverride(on: Boolean): SidePanelState {
+        if (windowOverride == on) return this
+        val next = copy(windowOverride = on)
         return if (enabled) next.copy(open = next.initiallyOpen) else next
     }
 

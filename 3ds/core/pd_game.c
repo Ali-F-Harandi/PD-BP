@@ -9,6 +9,7 @@
 #include "pd_games.h"
 #include "pd_randomized.h"
 #include "pd_sha1.h"
+#include "../../shared/src/commonMain/cpp/pk_rom_touch.h"
 
 // The configs come from gamedata/ (gamedata/targets/3ds.toml picks the fields
 // this port reads), generated with the app's: `make gamedata`.
@@ -16,6 +17,12 @@ const struct pd_party_layout pd_party_layout_vanilla = {
     .size = 100, .status = 0x50, .level = 0x54, .hp = 0x56, .maxHp = 0x58, .flags = 0x13, .eggMask = 0x04,
     .plainBox = 0x20, .plainSpeciesMask = 0xFFFF, .plainItemMask = 0xFFFF, .hpBits = 16, .statusMask = 0xFFFFFFFFu,
     .hasStats = true, .natureModifier = true, .nicknameOff = 0x08, .nicknameLen = 10,
+};
+// Odyssey's and Crystal Advance Redux's: a changed nature in the sheen byte (SHEEN_NATURE_PARTY_MON).
+const struct pd_party_layout pd_party_layout_sheen_nature = {
+    .size = 100, .status = 0x50, .level = 0x54, .hp = 0x56, .maxHp = 0x58, .flags = 0x13, .eggMask = 0x04,
+    .plainBox = 0x20, .plainSpeciesMask = 0xFFFF, .plainItemMask = 0xFFFF, .hpBits = 16, .statusMask = 0xFFFFFFFFu,
+    .hasStats = true, .natureModifier = true, .natureInSheen = true, .nicknameOff = 0x08, .nicknameLen = 10,
 };
 // struct BattlePokemon layouts (Gen3Mon.kt): retail's / CFRU's, pokeemerald-expansion's and the hacks' variants of it.
 const struct pd_battle_layout pd_battle_layout_vanilla = {
@@ -54,6 +61,12 @@ const struct pd_battle_layout pd_battle_layout_recordkeepers = {
     .size = 108, .species = 0, .moves = 12, .type1 = 34, .type2 = 35, .pp = 37, .hp = 42, .level = 44,
     .maxHp = 46, .status = 80, .speciesMask = 0xFFFF, .personality = 0x4C, .otId = 0x58,
     .ability = 0x20, .abilityU16 = true, .item = 0x30, .stats = 0x02, .stages = 0x18, .facts = true,
+};
+// Celia's Stupid Romhack's (CELIA_BATTLE_MON): a byte of its own before the stat stages, the ability a byte after them.
+const struct pd_battle_layout pd_battle_layout_celia = {
+    .size = 96, .species = 0, .moves = 12, .type1 = 34, .type2 = 35, .pp = 37, .hp = 42, .level = 44,
+    .maxHp = 46, .status = 80, .speciesMask = 0xFFFF, .personality = 0x4C, .otId = 0x58,
+    .ability = 0x21, .item = 0x30, .stats = 0x02, .stages = 0x19, .facts = true,
 };
 const struct pd_battle_layout pd_battle_layout_wishes = {
     .size = 136, .species = 0, .moves = 12, .type1 = 34, .type2 = 35, .pp = 37, .hp = 42, .level = 44,
@@ -135,6 +148,8 @@ const struct pd_party_layout pd_party_layout_rowe = {
     .shinyBelow = 1, .shinyBits = 0x29, .shinyBitsMask = 0x80,
 };
 #include "pd_configs_gen.h"
+#include "pd_kit_fields_gen.h"
+#include "pd_blocked.h"
 
 bool pd_shiny_supported(const struct pd_game* g) {
     if (!g || !g->cfg) return false;
@@ -146,6 +161,11 @@ const uint8_t* pd_rom_at(const struct pd_game* g, uint32_t addr, size_t len) {
     if (!g->rom || addr < 0x08000000) return NULL;
     size_t off = addr - 0x08000000;
     if (off > g->romSize || len > g->romSize - off) return NULL;
+    if (g->shadow && addr >= g->shadowAddr && addr - g->shadowAddr < g->shadowLen) {
+        if (len > g->shadowLen - (addr - g->shadowAddr)) return NULL; // a read across its end: none reads one
+        return g->shadow + (addr - g->shadowAddr);
+    }
+    pk_rom_touch(g->rom + off, len);
     return g->rom + off;
 }
 
@@ -227,6 +247,7 @@ void pd_game_detect(struct pd_game* g, const uint8_t* header, size_t romSize) {
     static unsigned loads;
     memset(g, 0, sizeof(*g));
     g->loadId = ++loads ? loads : ++loads;
+    pk_rom_touch(header, 0xC0); // the library hands the ROM itself over
     memcpy(g->code, header + 0xAC, 4);
     g->code[4] = 0;
     g->language = (char) header[0xAF];
@@ -254,6 +275,7 @@ void pd_game_detect(struct pd_game* g, const uint8_t* header, size_t romSize) {
             g->cfg = NULL;
             g->title = ruby ? "Ruby ROM hack" : "Sapphire ROM hack";
             g->unsupported = "Not a version the companion knows";
+            g->pickable = true;
         }
         return;
     } else if (!strcmp(g->code, "BPEE")) {
@@ -269,10 +291,12 @@ void pd_game_detect(struct pd_game* g, const uint8_t* header, size_t romSize) {
             g->guide = port_guide(r->code);
             g->cfg = romSize > 0x1000000 ? NULL : r->cfg;
             if (!g->cfg) g->unsupported = "Not a version the companion knows";
+            g->pickable = !g->cfg;
             return;
         }
         g->title = "Unknown game";
         g->unsupported = "Not a game the companion knows yet";
+        g->pickable = !strncmp(g->code, "PUV", 3); // Ultra Violet's own code, FireRed underneath
         return;
     }
     if (g->revision > 1) {
@@ -284,13 +308,14 @@ void pd_game_detect(struct pd_game* g, const uint8_t* header, size_t romSize) {
         g->cfg = NULL;
         g->title = g->kind == PD_GAME_FIRERED ? "FireRed ROM hack" : "Emerald ROM hack";
         g->unsupported = "Not a version the companion knows";
+        g->pickable = true;
     }
 }
 
 
 // Game Boy games: a config with the Gen 3 fields empty, the reader's addresses (pd_gb.c) and the game's own names.
 extern const struct pd_text pd_text_gb_yellow, pd_text_gb_yellow_de, pd_text_gb_yellow_fr, pd_text_gb_yellow_it,
-    pd_text_gb_yellow_es, pd_text_gb_yellow_legacy, pd_text_gb_pure_rgb, pd_text_gb_crystal, pd_text_gb_gold_silver, pd_text_gb_crystal_de, pd_text_gb_gold_silver_de,
+    pd_text_gb_yellow_es, pd_text_gb_yellow_legacy, pd_text_gb_brown, pd_text_gb_brown_v601, pd_text_gb_shin_red, pd_text_gb_pure_rgb, pd_text_gb_crystal, pd_text_gb_gold_silver, pd_text_gb_crystal_de, pd_text_gb_gold_silver_de,
     pd_text_gb_crystal_clear, pd_text_gb_prism, pd_text_gb_polished, pd_text_gb_polished_faithful;
 #define PD_GB_BAG { PD_POCKET_ITEMS, PD_POCKET_BALLS, PD_POCKET_TMHM, PD_POCKET_BERRIES, PD_POCKET_KEY }
 #define PD_GB_CONFIG(NAME, GB, TEXT) \
@@ -303,8 +328,16 @@ PD_GB_CONFIG(YELLOW_FR, pd_gb_yellow_fr, gb_yellow_fr)
 PD_GB_CONFIG(YELLOW_IT, pd_gb_yellow_it, gb_yellow_it)
 PD_GB_CONFIG(YELLOW_ES, pd_gb_yellow_es, gb_yellow_es)
 PD_GB_CONFIG(YELLOW_LEGACY, pd_gb_yellow_legacy, gb_yellow_legacy)
+PD_GB_CONFIG(BROWN, pd_gb_brown, gb_brown)
+PD_GB_CONFIG(BROWN_V601, pd_gb_brown, gb_brown_v601)
 PD_GB_CONFIG(PURE_RED, pd_gb_pure_red, gb_pure_rgb)
 PD_GB_CONFIG(PURE_BLUE, pd_gb_pure_red, gb_pure_rgb)
+PD_GB_CONFIG(PURE_GREEN, pd_gb_pure_red, gb_pure_rgb)
+// Red's and Yellow's RAM and names; their pictures, pages and art are their own (the game table's entries).
+PD_GB_CONFIG(RED_GEN2_GRAPHICS, pd_gb_red, gb_yellow)
+PD_GB_CONFIG(YELLOW_GEN2_GRAPHICS, pd_gb_yellow, gb_yellow)
+PD_GB_CONFIG(SHIN_RED, pd_gb_shin, gb_shin_red)
+PD_GB_CONFIG(SHIN_BLUE, pd_gb_shin, gb_shin_red)
 PD_GB_CONFIG(CRYSTAL, pd_gb_crystal, gb_crystal)
 PD_GB_CONFIG(GOLD, pd_gb_gold, gb_gold_silver)
 PD_GB_CONFIG(SILVER, pd_gb_gold, gb_gold_silver)
@@ -357,6 +390,13 @@ static const struct gb_rom GB_ROMS[] = {
     {"05bb8e99f24d498613930949730afa8024e77d08", &PD_GB_CONFIG_YELLOW_IT, "Pokémon Versione Gialla"},
     {"1dc242039218fba50928d1afb66b70565b6b9daf", &PD_GB_CONFIG_YELLOW_ES, "Pokémon Edición Amarilla"},
     {"2ac87de42afc70ef6016805acb3b206644417f97", &PD_GB_CONFIG_YELLOW_LEGACY, "Pokémon Yellow Legacy"},
+    {"24eeda80ee78fa214a6f4a85164a2492d2b017ad", &PD_GB_CONFIG_BROWN, "Pokémon Brown"},
+    {"2d6d1f1a6010f578d67045802611a288ebd8748b", &PD_GB_CONFIG_BROWN_V601, "Pokémon Brown"},
+    {"ad1adc824456f593f5bdb4cbfeb0ec12b24abb6d", &PD_GB_CONFIG_RED_GEN2_GRAPHICS, "Pokémon Red (Gen II Graphics)"},
+    {"8e3d5a2b508ad832b86ae1dea72dd6d646b634c0", &PD_GB_CONFIG_YELLOW_GEN2_GRAPHICS, "Pokémon Yellow (Gen II Graphics)"},
+    {"0785d2831939eda071648440b98581d2b7690567", &PD_GB_CONFIG_SHIN_RED, "Shin Pokémon Red"},
+    {"b3f063e50d6f6c5daaa71c7ed759d9236f02740a", &PD_GB_CONFIG_SHIN_BLUE, "Shin Pokémon Blue"},
+    {"fe4c63a67c8b28770916cc7b1788f9eeb04ccf02", &PD_GB_CONFIG_PURE_GREEN, "Pokémon PureGreen"},
     {"2e94d09c1e16a57eb079404c030f26fdeeac949d", &PD_GB_CONFIG_PURE_RED, "Pokémon PureRed"},
     {"d419fe244fa17196f7df46ddab47c840e7573652", &PD_GB_CONFIG_PURE_BLUE, "Pokémon PureBlue"},
     {"f4cd194bdee0d04ca4eac29e09b8e4e9d818c133", &PD_GB_CONFIG_CRYSTAL, "Pokémon Crystal"},
@@ -510,6 +550,9 @@ static const struct known_rom KNOWN_ROMS[] = {
      PD_GUIDE_ORANGE_ISLANDS},
     {"d2e3800e69e44c9649c3d9a15dc1cd12c1d90501", &PD_CONFIG_ORANGE_ISLANDS, PD_GAME_FIRERED, "Pokémon Orange Islands",
      PD_GUIDE_ORANGE_ISLANDS},
+    {"7eca3ef1580e21b96027b721ecd3ba1aa36a6ea2", &PD_CONFIG_CLOVER, PD_GAME_FIRERED, "Pokémon Clover", PD_GUIDE_NONE},
+    {"d2440fd6bae5a12dfc3cecc129b9bbff22d74b2e", &PD_CONFIG_ELYSIUM_A, PD_GAME_FIRERED, "Pokémon Elysium (Part A)", PD_GUIDE_NONE},
+    {"71bf40178a1f5c69dc1c22099623434ba1e74318", &PD_CONFIG_ELYSIUM_B, PD_GAME_FIRERED, "Pokémon Elysium (Part B)", PD_GUIDE_NONE},
     {"3b6c51d8fb6b513bdd01b7bda3ed8965bc985d58", &PD_CONFIG_ULTRA_VIOLET, PD_GAME_FIRERED, "Pokémon Ultra Violet",
      PD_GUIDE_ULTRA_VIOLET},
     {"033d05374ae34eb84fae62c693ca8f3da23dd1bd", &PD_CONFIG_ROCKET_EDITION, PD_GAME_FIRERED, "Pokémon FireRed Rocket Edition",
@@ -526,8 +569,16 @@ static const struct known_rom KNOWN_ROMS[] = {
      PD_GUIDE_AMETHYST},
     {"91291aade04b4b111cd03ae7b6e2ff460e1edd8a", &PD_CONFIG_AMETHYST_V1_4_1, PD_GAME_FIRERED, "Pokémon Amethyst",
      PD_GUIDE_AMETHYST_V141},
+    {"b43db8fec159324f8eef63d779a19d618d30d3c1", &PD_CONFIG_AMETHYST_V1_4_3, PD_GAME_FIRERED, "Pokémon Amethyst",
+     PD_GUIDE_AMETHYST_V143},
     {"25f8840ecb58e584edf18ffde35f845e94f3f17c", &PD_CONFIG_GS_CHRONICLES, PD_GAME_FIRERED, "Pokémon GS Chronicles",
      PD_GUIDE_GS_CHRONICLES},
+    {"dcbeb6ca23a566b8ebff7979acfbe49fc2182355", &PD_CONFIG_SUPER_DARK_WORSHIP, PD_GAME_FIRERED, "Pokémon Super Dark Worship",
+     PD_GUIDE_NONE},
+    {"bc9abacb849d622ef7d7692c55bcc2b08140a0ad", &PD_CONFIG_AZOTH, PD_GAME_FIRERED, "Pokémon Azoth", PD_GUIDE_NONE},
+    {"52aeda81ffe21d0e130d706d5ac5381d8d922425", &PD_CONFIG_AZOTH, PD_GAME_FIRERED, "Pokémon Azoth", PD_GUIDE_NONE}, // Beta 32
+    {"b0d6b91356ee4d4c8f8c70020fe0352c391a12e2", &PD_CONFIG_RHYTHM, PD_GAME_FIRERED, "Pokémon Rhythm", PD_GUIDE_NONE},
+    {"6df2b5dcf6bcea936c643929146b336246c4a210", &PD_CONFIG_RHYTHM_V1_6_0, PD_GAME_FIRERED, "Pokémon Rhythm", PD_GUIDE_NONE},
     {"20dfaea1d5317cf95fe0b493208edce7d50b865f", &PD_CONFIG_GHOST_GREY, PD_GAME_FIRERED, "Pokémon Ghost Grey",
      PD_GUIDE_GHOST_GREY},
     {"74337272566a74625d6dedefe47d2d153eb48ec1", &PD_CONFIG_GHOST_GREY, PD_GAME_FIRERED, "Pokémon Ghost Grey",
@@ -551,6 +602,10 @@ static const struct known_rom KNOWN_ROMS[] = {
     {"8114e0f81eb3581f699c74a5891c7b75a130269d", &PD_CONFIG_UNBOUND_IT, PD_GAME_FIRERED, "Pokémon Unbound",
      PD_GUIDE_UNBOUND},
     {"e7573638cd25aa455b933090775de42338a0dcd7", &PD_CONFIG_UNBOUND_ES, PD_GAME_FIRERED, "Pokémon Unbound",
+     PD_GUIDE_UNBOUND},
+    {"4f9d1c691828f62c227f9678eed92fe9d2c82905", &PD_CONFIG_UNBOUND_ES_ZA, PD_GAME_FIRERED, "Pokémon Unbound",
+     PD_GUIDE_UNBOUND},
+    {"5a4354488753896608125d4dbdaa33451b1fbeb7", &PD_CONFIG_UNBOUND_ZA, PD_GAME_FIRERED, "Pokémon Unbound",
      PD_GUIDE_UNBOUND},
     {"1d20091c4d936f5eb122db8780554dd0829ffb63", &PD_CONFIG_IMPERIUM, PD_GAME_EMERALD, "Pokémon Emerald Imperium",
      PD_GUIDE_IMPERIUM},
@@ -576,7 +631,7 @@ static const struct known_rom KNOWN_ROMS[] = {
      PD_GUIDE_MARIOMON},
     {"831fe0f97301f17b24a9cd4a64ef0520835c4dde", &PD_CONFIG_MARIOMON_V1_5_1, PD_GAME_EMERALD, "Super Mariomon",
      PD_GUIDE_MARIOMON},
-    {"c2ee8cc6b0a80bde0f4fb0d4a2e1fb984bccec77", &PD_CONFIG_MARIOMON_V1_5_1, PD_GAME_EMERALD, "Super Mariomon (unverified)",
+    {"c2ee8cc6b0a80bde0f4fb0d4a2e1fb984bccec77", &PD_CONFIG_MARIOMON_V1_4_2, PD_GAME_EMERALD, "Super Mariomon",
      PD_GUIDE_MARIOMON},
     {"043512c2497871c018df606fb90ffbd4c81430f4", &PD_CONFIG_MARIOMON_V1_3, PD_GAME_EMERALD, "Super Mariomon",
      PD_GUIDE_MARIOMON},
@@ -588,6 +643,10 @@ static const struct known_rom KNOWN_ROMS[] = {
      PD_GUIDE_NONE},
     {"40780347d0b4df6bf491eaf12603e5422caee677", &PD_CONFIG_TEAM_ROCKET, PD_GAME_EMERALD, "Pokémon Team Rocket Edition",
      PD_GUIDE_TEAM_ROCKET},
+    {"0d8bdaeeca0856175037a75679c1a2b73ad2b68a", &PD_CONFIG_TEAM_ROCKET_V3, PD_GAME_EMERALD,
+     "Pokémon Team Rocket Edition 2026", PD_GUIDE_TEAM_ROCKET},
+    {"32d9e438ab791a0477fffe9f1cca750cab5a4a80", &PD_CONFIG_TEAM_ROCKET_V3_1, PD_GAME_EMERALD,
+     "Pokémon Team Rocket Edition 2026", PD_GUIDE_TEAM_ROCKET},
     {"20e91aecb3243eea7cd610659846f37062f5d709", &PD_CONFIG_DREAMSTONE, PD_GAME_EMERALD, "Pokémon Dreamstone Mysteries",
      PD_GUIDE_DREAMSTONE},
     {"ea5d369cc8a31cbf1cfacb7c9470ea670f08957b", &PD_CONFIG_SOULGOLD, PD_GAME_EMERALD, "Pokémon SoulGold",
@@ -628,6 +687,13 @@ static const struct known_rom KNOWN_ROMS[] = {
      PD_GUIDE_NONE},
     {"6dae8b08bc7b50f294a6e5823bf7d01f636e3354", &PD_CONFIG_HNS_LEGENDS_M8_1B, PD_GAME_EMERALD, "Pokémon Heart and Soul Legends",
      PD_GUIDE_NONE},
+    {"60eeefa2f55c689b5004b95ee8959279ee78f183", &PD_CONFIG_HNS_LEGENDS_M9_17F, PD_GAME_EMERALD, "Pokémon Heart and Soul Legends",
+     PD_GUIDE_NONE},
+    {"31ba55bedc00addf7104debf0e47ca29a6483fd7", &PD_CONFIG_PISCES, PD_GAME_EMERALD, "Pokémon Pisces", PD_GUIDE_NONE},
+    {"d3361269f980993e7765e1e52b6f7be7009b3e9c", &PD_CONFIG_PLATINUM_EMERALD, PD_GAME_EMERALD, "Pokémon Platinum Emerald",
+     PD_GUIDE_NONE},
+    {"5cb695eecae1c7edcacb9d299edd9fe542e00db9", &PD_CONFIG_PLATINUM_EMERALD_V0_54_8, PD_GAME_EMERALD, "Pokémon Platinum Emerald",
+     PD_GUIDE_NONE},
     {"2b0b608666cc2d553ce08d88fa76dce1fa577e51", &PD_CONFIG_CERULEUM, PD_GAME_EMERALD, "Pokémon Ceruleum", PD_GUIDE_NONE},
     {"1e27af00f8969375428a4393faccc87eebb93dca", &PD_CONFIG_CERULEUM_ALT, PD_GAME_EMERALD, "Pokémon Ceruleum", PD_GUIDE_NONE},
     {"8df1c9720842c668448d5ad880e9c48bb29d7200", &PD_CONFIG_RECORDKEEPERS, PD_GAME_EMERALD, "Pokémon RecordKeepers", PD_GUIDE_NONE},
@@ -663,11 +729,11 @@ static const struct known_rom KNOWN_ROMS[] = {
      "Pokémon Elite Redux", PD_GUIDE_ELITE_REDUX},
     {"5b38a681b6924ef3e0bb9f6cfbf22426c4c4e523", &PD_CONFIG_ELITE_REDUX_V2_65_3B, PD_GAME_EMERALD,
      "Pokémon Elite Redux", PD_GUIDE_ELITE_REDUX},
+    {"2528d43021b28e71a11736cfbf2ae683100ffbc9", &PD_CONFIG_ELITE_REDUX_V2_65_5_2B, PD_GAME_EMERALD,
+     "Pokémon Elite Redux", PD_GUIDE_ELITE_REDUX},
     // Guessed: builds the app doesn't list, matched to the neighbour whose addresses they most plausibly share.
     {"411e9023cefae108e6cc28be493e3fd91e9aba6e", &PD_CONFIG_AMETHYST_V1_4_1, PD_GAME_FIRERED,
      "Pokémon Amethyst 1.4.3 (unverified)", PD_GUIDE_AMETHYST_V141},
-    {"95a91a0863ed43dd17d6f4a99f70d592725dd6cc", &PD_CONFIG_EMERALD_ROGUE, PD_GAME_EMERALD,
-     "Pokémon Emerald Rogue 2.2.1 Vanilla (unverified)", PD_GUIDE_NONE},
     {"5b93702f0e464df37b01500d4716d59f05c0425e", &PD_CONFIG_QUETZAL_V9_1, PD_GAME_EMERALD,
      "Moemon Quetzal 0.9.1 (unverified)", PD_GUIDE_QUETZAL},
     {NULL, NULL, PD_GAME_NONE, NULL, PD_GUIDE_NONE},
@@ -683,6 +749,7 @@ static bool retail_dump(const struct pd_game* g) {
         pd_sha1_init(&s);
         for (uint32_t off = 0; off < d->end; off += sizeof chunk) {
             uint32_t len = d->end - off < sizeof chunk ? d->end - off : sizeof chunk;
+            pk_rom_touch(g->rom + off, len);
             memcpy(chunk, g->rom + off, len);
             for (int r = 0; r < 6 && d->ranges[r][1]; r++) {
                 uint32_t a = d->ranges[r][0] > off ? d->ranges[r][0] : off;
@@ -704,6 +771,7 @@ static void identify(struct pd_game* g) {
     if (!g->rom) return;
     // A Game Boy cart (the Nintendo logo at 0x104, and no GBA header's 0x96 at 0xB2): which one waits for its hash.
     // The logo is past the 0xC0 header pd_game_detect gets, so it is tested here, with the whole ROM.
+    pk_rom_touch(g->rom, g->romSize < 0x150 ? g->romSize : 0x150);
     if (g->romSize >= 0x150 && g->rom[0xB2] != 0x96 && g->rom[0x104] == 0xCE && g->rom[0x105] == 0xED &&
         g->rom[0x106] == 0x66) {
         g->kind = PD_GAME_GB;
@@ -718,14 +786,24 @@ static void identify(struct pd_game* g) {
     if (!known) {
         struct pd_sha1 s;
         pd_sha1_init(&s);
-        pd_sha1_update(&s, g->rom, g->romSize);
+        for (size_t off = 0, n; off < g->romSize; off += n) {
+            n = g->romSize - off < PK_ROM_PIECE ? g->romSize - off : PK_ROM_PIECE;
+            pk_rom_touch(g->rom + off, n);
+            pd_sha1_update(&s, g->rom + off, n);
+        }
         pd_sha1_hex(&s, g->sha1);
     }
     g->shinyBelow = 0;
+    g->shinyPlaintext = g->shinyNational = g->shinyRetail = false;
     g->retail = false;
     g->guessed = false;
     for (const struct pd_shiny_rom* r = pd_shiny_roms; r->sha1; r++)
-        if (!strcmp(r->sha1, g->sha1)) g->shinyBelow = r->below;
+        if (!strcmp(r->sha1, g->sha1)) {
+            g->shinyBelow = r->below;
+            g->shinyPlaintext = r->plaintext;
+            g->shinyNational = r->national;
+            g->shinyRetail = r->retail;
+        }
 
     for (const struct unsupported_rom* u = UNSUPPORTED_ROMS; u->sha1; u++) {
         if (strcmp(u->sha1, g->sha1)) continue;
@@ -733,6 +811,7 @@ static void identify(struct pd_game* g) {
         g->guide = PD_GUIDE_NONE;
         g->title = u->title;
         g->unsupported = u->why;
+        g->pickable = false; // a game PokeDaisy turns away (blocked, or known not to read) gets no picker
         return;
     }
     if (g->kind == PD_GAME_GB) {
@@ -740,12 +819,14 @@ static void identify(struct pd_game* g) {
             if (strcmp(r->sha1, g->sha1)) continue;
             g->cfg = r->cfg;
             g->title = r->title;
-            g->guide = r->cfg == &PD_GB_CONFIG_RED ? PD_GUIDE_GB_RED : r->cfg == &PD_GB_CONFIG_BLUE ? PD_GUIDE_GB_BLUE :
-                       r->cfg == &PD_GB_CONFIG_YELLOW || r->cfg == &PD_GB_CONFIG_YELLOW_DE || r->cfg == &PD_GB_CONFIG_YELLOW_FR ||
+            g->guide = r->cfg == &PD_GB_CONFIG_RED || r->cfg == &PD_GB_CONFIG_RED_GEN2_GRAPHICS ? PD_GUIDE_GB_RED :
+                       r->cfg == &PD_GB_CONFIG_BLUE ? PD_GUIDE_GB_BLUE :
+                       r->cfg == &PD_GB_CONFIG_YELLOW_GEN2_GRAPHICS || r->cfg == &PD_GB_CONFIG_YELLOW || r->cfg == &PD_GB_CONFIG_YELLOW_DE || r->cfg == &PD_GB_CONFIG_YELLOW_FR ||
                        r->cfg == &PD_GB_CONFIG_YELLOW_IT || r->cfg == &PD_GB_CONFIG_YELLOW_ES ? PD_GUIDE_GB_YELLOW : r->cfg == &PD_GB_CONFIG_CRYSTAL || r->cfg == &PD_GB_CONFIG_CRYSTAL_DE ? PD_GUIDE_GB_CRYSTAL :
                        r->cfg == &PD_GB_CONFIG_POLISHED || r->cfg == &PD_GB_CONFIG_POLISHED_FAITHFUL ? PD_GUIDE_GB_POLISHED :
                        r->cfg == &PD_GB_CONFIG_YELLOW_LEGACY ? PD_GUIDE_GB_YELLOW_LEGACY :
-                       r->cfg == &PD_GB_CONFIG_CRYSTAL_LEGACY ? PD_GUIDE_GB_CRYSTAL_LEGACY : PD_GUIDE_NONE;
+                       r->cfg == &PD_GB_CONFIG_CRYSTAL_LEGACY ? PD_GUIDE_GB_CRYSTAL_LEGACY :
+                       r->cfg == &PD_GB_CONFIG_GOLD ? PD_GUIDE_GB_GOLD : r->cfg == &PD_GB_CONFIG_SILVER ? PD_GUIDE_GB_SILVER : PD_GUIDE_NONE;
             g->language = r->cfg->gb->language ? r->cfg->gb->language : 'E';
             g->hackMaps = true;
             g->unsupported = NULL;
@@ -763,6 +844,7 @@ static void identify(struct pd_game* g) {
         g->hackMaps = false; // its names: pd_text.mapsecs / mapsecsRom, else its engine's retail ones (the app's activeMapSecData)
         g->unsupported = NULL;
         g->guessed = strstr(k->title, "(unverified)") != NULL;
+        g->pickable = false;
         return;
     }
     if (!g->kind || !g->cfg) return; // detect's verdict (a revision past 1, a big hack) stands
@@ -786,6 +868,7 @@ static void identify(struct pd_game* g) {
     g->guide = PD_GUIDE_NONE;
     g->title = g->kind == PD_GAME_FIRERED ? "FireRed ROM hack" : "Emerald ROM hack";
     g->unsupported = "Not a version the companion knows";
+    g->pickable = true;
 }
 
 const struct pd_game_entry* pd_game_entry_for(const char* sha1);
@@ -848,10 +931,214 @@ static void overlay(struct pd_game* g, const struct pd_config* add) {
     g->cfg = &merged;
 }
 
+// BEST EFFORT's configs, the app's BestEffort.candidates by the same ids and order (keep the two in step; Ghost Grey is
+// left out, a blocked game, and a config the 3DS / desktop companion doesn't have yet isn't listed).
+static const struct pd_candidate CANDIDATES[] = {
+    {"FIRERED_REV1", "FIRERED", "BPR BPG", "Pokémon FireRed", &PD_CONFIG_FIRERED_REV1, PD_GUIDE_FIRERED},
+    {"FIRERED_REV0", "FIRERED", "BPR BPG", "Pokémon FireRed (rev 0)", &PD_CONFIG_FIRERED_REV0, PD_GUIDE_FIRERED},
+    {"LEAFGREEN_REV1", "FIRERED", "BPR BPG", "Pokémon LeafGreen", &PD_CONFIG_LEAFGREEN_REV1, PD_GUIDE_LEAFGREEN},
+    {"LEAFGREEN_REV0", "FIRERED", "BPR BPG", "Pokémon LeafGreen (rev 0)", &PD_CONFIG_LEAFGREEN_REV0, PD_GUIDE_LEAFGREEN},
+    {"UNBOUND", "UNBOUND", "BPR BPG", "Pokémon Unbound", &PD_CONFIG_UNBOUND, PD_GUIDE_NONE},
+    {"UNBOUND_FR", "UNBOUND", "BPR BPG", "Pokémon Unbound (FR)", &PD_CONFIG_UNBOUND_FR, PD_GUIDE_NONE},
+    {"UNBOUND_IT", "UNBOUND", "BPR BPG", "Pokémon Unbound (IT)", &PD_CONFIG_UNBOUND_IT, PD_GUIDE_NONE},
+    {"UNBOUND_ES", "UNBOUND", "BPR BPG", "Pokémon Unbound (ES)", &PD_CONFIG_UNBOUND_ES, PD_GUIDE_NONE},
+    {"UNBOUND_ES_ZA", "UNBOUND", "BPR BPG", "Pokémon Unbound (ES, ZA Megas)", &PD_CONFIG_UNBOUND_ES_ZA, PD_GUIDE_NONE},
+    {"UNBOUND_ZA", "UNBOUND", "BPR BPG", "Pokémon Unbound (ZA Megas)", &PD_CONFIG_UNBOUND_ZA, PD_GUIDE_NONE},
+    {"GAIA_V3_2", "GAIA", "BPR BPG", "Pokémon Gaia", &PD_CONFIG_GAIA, PD_GUIDE_NONE},
+    {"RADICAL_RED_V4_1", "RADICAL_RED", "BPR BPG", "Pokémon Radical Red", &PD_CONFIG_RADICAL_RED, PD_GUIDE_NONE},
+    {"ODYSSEY", "ODYSSEY", "BPR BPG", "Pokémon Odyssey", &PD_CONFIG_ODYSSEY, PD_GUIDE_NONE},
+    {"AMETHYST", "AMETHYST", "BPR BPG", "Pokémon Amethyst v1.3", &PD_CONFIG_AMETHYST, PD_GUIDE_NONE},
+    {"AMETHYST_V1_4_1", "AMETHYST", "BPR BPG", "Pokémon Amethyst v1.4.1", &PD_CONFIG_AMETHYST_V1_4_1, PD_GUIDE_NONE},
+    {"AMETHYST_V1_4_3", "AMETHYST", "BPR BPG", "Pokémon Amethyst v1.4.3", &PD_CONFIG_AMETHYST_V1_4_3, PD_GUIDE_NONE},
+    {"CELIA", "CELIA", "BPR BPG", "Celia's Stupid Romhack", &PD_CONFIG_CELIA, PD_GUIDE_NONE},
+    {"ORANGE_ISLANDS", "ORANGE_ISLANDS", "BPR BPG", "Pokémon Orange Islands", &PD_CONFIG_ORANGE_ISLANDS, PD_GUIDE_NONE},
+    {"ULTRA_VIOLET", "FIRERED", "PUV", "Pokémon Ultra Violet", &PD_CONFIG_ULTRA_VIOLET, PD_GUIDE_NONE},
+    {"ELYSIUM_A", "FIRERED", "BPR BPG", "Pokémon Elysium (Part A)", &PD_CONFIG_ELYSIUM_A, PD_GUIDE_NONE},
+    {"ELYSIUM_B", "FIRERED", "BPR BPG", "Pokémon Elysium (Part B)", &PD_CONFIG_ELYSIUM_B, PD_GUIDE_NONE},
+    {"ROCKET_EDITION", "FIRERED", "BPR BPG", "Pokémon FireRed Rocket Edition", &PD_CONFIG_ROCKET_EDITION, PD_GUIDE_NONE},
+    {"ASH_GRAY", "FIRERED", "BPR BPG", "Pokémon Ash Gray", &PD_CONFIG_ASH_GRAY, PD_GUIDE_NONE},
+    {"SWORD_SHIELD", "SWORD_SHIELD", "BPR BPG", "Sword and Shield Ultimate Plus", &PD_CONFIG_SWORD_SHIELD, PD_GUIDE_NONE},
+    {"GS_CHRONICLES", "GS_CHRONICLES", "BPR BPG", "Pokémon GS Chronicles", &PD_CONFIG_GS_CHRONICLES, PD_GUIDE_NONE},
+    {"RHYTHM", "RHYTHM", "BPR BPG", "Pokémon Rhythm v1.4.0", &PD_CONFIG_RHYTHM, PD_GUIDE_NONE},
+    {"SUPER_DARK_WORSHIP", "SUPER_DARK_WORSHIP", "BPR BPG", "Pokémon Super Dark Worship", &PD_CONFIG_SUPER_DARK_WORSHIP, PD_GUIDE_NONE},
+    {"AZOTH", "AZOTH", "BPR BPG", "Pokémon Azoth", &PD_CONFIG_AZOTH, PD_GUIDE_NONE},
+    {"RHYTHM_V1_6_0", "RHYTHM", "BPR BPG", "Pokémon Rhythm v1.6.0", &PD_CONFIG_RHYTHM_V1_6_0, PD_GUIDE_NONE},
+    {"RECHARGED_YELLOW_V1_8_0", "RECHARGED_YELLOW", "BPR BPG", "Pokémon Recharged Yellow v1.8", &PD_CONFIG_RECHARGED_YELLOW_V1_8_0, PD_GUIDE_NONE},
+    {"RECHARGED_YELLOW_V1_9_0", "RECHARGED_YELLOW", "BPR BPG", "Pokémon Recharged Yellow v1.9.0", &PD_CONFIG_RECHARGED_YELLOW_V1_9_0, PD_GUIDE_NONE},
+    {"RECHARGED_YELLOW_V1_9_4", "RECHARGED_YELLOW", "BPR BPG", "Pokémon Recharged Yellow v1.9.4", &PD_CONFIG_RECHARGED_YELLOW_V1_9_4, PD_GUIDE_NONE},
+    {"RECHARGED_YELLOW_V1_9_7", "RECHARGED_YELLOW", "BPR BPG", "Pokémon Recharged Yellow v1.9.7", &PD_CONFIG_RECHARGED_YELLOW_V1_9_7, PD_GUIDE_NONE},
+    {"GEN3_EVOLVED", "GEN3_EVOLVED", "BPR BPG", "Pokémon Generation 3 Evolved v1.0.22", &PD_CONFIG_GEN3_EVOLVED, PD_GUIDE_NONE},
+    {"GEN3_EVOLVED_V1_0_17", "GEN3_EVOLVED", "BPR BPG", "Pokémon Generation 3 Evolved v1.0.17", &PD_CONFIG_GEN3_EVOLVED_V1_0_17, PD_GUIDE_NONE},
+    {"GEN3_EVOLVED_V1_0_26", "GEN3_EVOLVED", "BPR BPG", "Pokémon Generation 3 Evolved v1.0.26", &PD_CONFIG_GEN3_EVOLVED_V1_0_26, PD_GUIDE_NONE},
+    {"GEN3_EVOLVED_V1_0_0", "GEN3_EVOLVED", "BPR BPG", "Pokémon Generation 3 Evolved v1.0.0", &PD_CONFIG_GEN3_EVOLVED_V1_0_0, PD_GUIDE_NONE},
+    {"EMERALD", "EMERALD", "BPE", "Pokémon Emerald", &PD_CONFIG_EMERALD, PD_GUIDE_EMERALD},
+    {"CLOVER", "FIRERED", "BPE", "Pokémon Clover", &PD_CONFIG_CLOVER, PD_GUIDE_NONE},
+    {"EMERALD_ES", "EMERALD", "BPE", "Pokémon Esmeralda", &PD_CONFIG_EMERALD_ES, PD_GUIDE_NONE},
+    {"EMERALD_DE", "EMERALD", "BPE", "Pokémon Smaragd", &PD_CONFIG_EMERALD_DE, PD_GUIDE_NONE},
+    {"EMERALD_FR", "EMERALD", "BPE", "Pokémon Émeraude", &PD_CONFIG_EMERALD_FR, PD_GUIDE_NONE},
+    {"EMERALD_IT", "EMERALD", "BPE", "Pokémon Smeraldo", &PD_CONFIG_EMERALD_IT, PD_GUIDE_NONE},
+    {"EMERALD_JA", "EMERALD", "BPE", "Pocket Monsters Emerald", &PD_CONFIG_EMERALD_JA, PD_GUIDE_NONE},
+    {"HEART_AND_SOUL", "HEART_AND_SOUL", "BPE", "Pokémon Heart and Soul", &PD_CONFIG_HEART_AND_SOUL, PD_GUIDE_NONE},
+    {"LAZARUS", "LAZARUS", "BPE", "Pokémon Lazarus", &PD_CONFIG_LAZARUS, PD_GUIDE_NONE},
+    {"SOULGOLD", "SOULGOLD", "BPE", "Pokémon SoulGold v1.1", &PD_CONFIG_SOULGOLD, PD_GUIDE_NONE},
+    {"SOULGOLD_V1_2", "SOULGOLD", "BPE", "Pokémon SoulGold v1.2", &PD_CONFIG_SOULGOLD_V1_2, PD_GUIDE_NONE},
+    {"SOULGOLD_V1_2B", "SOULGOLD", "BPE", "Pokémon SoulGold v1.2", &PD_CONFIG_SOULGOLD_V1_2B, PD_GUIDE_NONE},
+    {"SOULGOLD_V1_2C", "SOULGOLD", "BPE", "Pokémon SoulGold v1.2", &PD_CONFIG_SOULGOLD_V1_2C, PD_GUIDE_NONE},
+    {"SOULGOLD_V1_2_1", "SOULGOLD", "BPE", "Pokémon SoulGold v1.2.1", &PD_CONFIG_SOULGOLD_V1_2_1, PD_GUIDE_NONE},
+    {"ROWE", "ROWE", "BPE", "Pokémon R.O.W.E.", &PD_CONFIG_ROWE, PD_GUIDE_NONE},
+    {"EMERALD_ROGUE", "EMERALD_ROGUE", "BPE", "Emerald Rogue", &PD_CONFIG_EMERALD_ROGUE, PD_GUIDE_NONE},
+    {"EMERALD_SEAGLASS", "EMERALD_SEAGLASS", "BPE", "Emerald Seaglass", &PD_CONFIG_SEAGLASS, PD_GUIDE_NONE},
+    {"TMT2", "TMT2", "BPE", "Too Many Types 2", &PD_CONFIG_TMT2, PD_GUIDE_NONE},
+    {"GLAZED", "GLAZED", "BPE", "Pokémon Glazed", &PD_CONFIG_GLAZED, PD_GUIDE_NONE},
+    {"IMPERIUM", "IMPERIUM", "BPE", "Emerald Imperium", &PD_CONFIG_IMPERIUM, PD_GUIDE_NONE},
+    {"QUETZAL", "QUETZAL", "BPE", "Pokémon Quetzal", &PD_CONFIG_QUETZAL_V9_0, PD_GUIDE_NONE},
+    {"QUETZAL_ES", "QUETZAL", "BPE", "Pokémon Quetzal (ES)", &PD_CONFIG_QUETZAL_V9_0_ES, PD_GUIDE_NONE},
+    {"ELITE_REDUX_V2_65_4_1B", "ELITE_REDUX", "BPE", "Pokémon Elite Redux 2.65.4.1b", &PD_CONFIG_ELITE_REDUX_V2_65_4_1B, PD_GUIDE_NONE},
+    {"ELITE_REDUX_V2_65_3B", "ELITE_REDUX", "BPE", "Pokémon Elite Redux 2.65.3b", &PD_CONFIG_ELITE_REDUX_V2_65_3B, PD_GUIDE_NONE},
+    {"ELITE_REDUX_V2_65_5_2B", "ELITE_REDUX", "BPE", "Pokémon Elite Redux 2.65.5.2b", &PD_CONFIG_ELITE_REDUX_V2_65_5_2B, PD_GUIDE_NONE},
+    {"TEAM_ROCKET", "TEAM_ROCKET", "BPE", "Pokémon Team Rocket Edition: Dragonsden", &PD_CONFIG_TEAM_ROCKET, PD_GUIDE_NONE},
+    {"TEAM_ROCKET_V3", "TEAM_ROCKET", "BPE", "Pokémon Team Rocket Edition 2026 v3.0.9", &PD_CONFIG_TEAM_ROCKET_V3, PD_GUIDE_NONE},
+    {"TEAM_ROCKET_V3_1", "TEAM_ROCKET", "BPE", "Pokémon Team Rocket Edition 2026 v3.1", &PD_CONFIG_TEAM_ROCKET_V3_1, PD_GUIDE_NONE},
+    {"WISHES", "WISHES", "BPE", "Pokémon Wishes of Tomorrow", &PD_CONFIG_WISHES, PD_GUIDE_NONE},
+    {"DREAMSTONE", "DREAMSTONE", "BPE", "Pokémon Dreamstone Mysteries", &PD_CONFIG_DREAMSTONE, PD_GUIDE_NONE},
+    {"MARIOMON_V1_5_2", "MARIOMON", "BPE", "Super Mariomon v1.5.2", &PD_CONFIG_MARIOMON_V1_5_2, PD_GUIDE_NONE},
+    {"MARIOMON_V1_5_1", "MARIOMON", "BPE", "Super Mariomon v1.5.1", &PD_CONFIG_MARIOMON_V1_5_1, PD_GUIDE_NONE},
+    {"MARIOMON_V1_4_2", "MARIOMON", "BPE", "Super Mariomon v1.4.2", &PD_CONFIG_MARIOMON_V1_4_2, PD_GUIDE_NONE},
+    {"MARIOMON_V1_3", "MARIOMON", "BPE", "Super Mariomon v1.3", &PD_CONFIG_MARIOMON_V1_3, PD_GUIDE_NONE},
+    {"MARIOMON_V1_2_2", "MARIOMON", "BPE", "Super Mariomon v1.2.2", &PD_CONFIG_MARIOMON_V1_2_2, PD_GUIDE_NONE},
+    {"MARIOMON_V1_2_1", "MARIOMON", "BPE", "Super Mariomon v1.2.1", &PD_CONFIG_MARIOMON_V1_2_1, PD_GUIDE_NONE},
+    {"HNS_LEGENDS", "HNS_LEGENDS", "BPE", "Pokémon Heart and Soul Legends M9", &PD_CONFIG_HNS_LEGENDS, PD_GUIDE_NONE},
+    {"HNS_LEGENDS_M8_1B", "HNS_LEGENDS", "BPE", "Pokémon Heart and Soul Legends M8", &PD_CONFIG_HNS_LEGENDS_M8_1B, PD_GUIDE_NONE},
+    {"HNS_LEGENDS_M9_17F", "HNS_LEGENDS", "BPE", "Pokémon Heart and Soul Legends M9.17f", &PD_CONFIG_HNS_LEGENDS_M9_17F, PD_GUIDE_NONE},
+    {"PISCES", "PISCES", "BPE", "Pokémon Pisces", &PD_CONFIG_PISCES, PD_GUIDE_NONE},
+    {"PLATINUM_EMERALD", "PLATINUM_EMERALD", "BPE", "Pokémon Platinum Emerald", &PD_CONFIG_PLATINUM_EMERALD, PD_GUIDE_NONE},
+    {"PLATINUM_EMERALD_V0_54_8", "PLATINUM_EMERALD", "BPE", "Pokémon Platinum Emerald v0.54.8", &PD_CONFIG_PLATINUM_EMERALD_V0_54_8, PD_GUIDE_NONE},
+    {"CERULEUM", "CERULEUM", "BPE", "Pokémon Ceruleum", &PD_CONFIG_CERULEUM, PD_GUIDE_NONE},
+    {"CERULEUM_ALT", "CERULEUM", "BPE", "Pokémon Ceruleum", &PD_CONFIG_CERULEUM_ALT, PD_GUIDE_NONE},
+    {"RECORDKEEPERS", "RECORDKEEPERS", "BPE", "Pokémon RecordKeepers", &PD_CONFIG_RECORDKEEPERS, PD_GUIDE_NONE},
+    {"RUBY", "EMERALD", "AXV AXP", "Pokémon Ruby", &PD_CONFIG_RUBY, PD_GUIDE_RUBY},
+    {"SAPPHIRE", "EMERALD", "AXV AXP", "Pokémon Sapphire", &PD_CONFIG_SAPPHIRE, PD_GUIDE_SAPPHIRE},
+};
+#define CANDIDATE_COUNT ((int) (sizeof CANDIDATES / sizeof CANDIDATES[0]))
+
+static bool candidate_for(const struct pd_candidate* k, const char* code) {
+    for (const char* f = k->families; *f; f += f[3] ? 4 : 3)
+        if (!strncmp(f, code, 3)) return true;
+    return false;
+}
+
+int pd_game_candidates(const struct pd_game* g, const struct pd_candidate** out, int max) {
+    if (!g->pickable) return 0;
+    int n = 0;
+    for (int i = 0; i < CANDIDATE_COUNT && n < max; i++)
+        if (candidate_for(&CANDIDATES[i], g->code)) out[n++] = &CANDIDATES[i];
+    return n;
+}
+
+const struct pd_candidate* pd_candidate_by_id(const char* id) {
+    for (int i = 0; id && i < CANDIDATE_COUNT; i++)
+        if (!strcmp(CANDIDATES[i].id, id)) return &CANDIDATES[i];
+    return NULL;
+}
+
+// The look of [cfg]'s known build (party slots, bag, region map), but not its field items or PC moves: another build's code
+// and data sit elsewhere (twin_entry's rule).
+static void look_of(struct pd_game* g, const struct pd_config* cfg) {
+    static struct pd_game_entry entry;
+    g->entry = NULL;
+    for (const struct known_rom* r = KNOWN_ROMS; r->sha1; r++) {
+        if (r->cfg != cfg) continue;
+        if (g->guide == PD_GUIDE_NONE) g->guide = r->guide;
+        const struct pd_game_entry* e = pd_game_entry_for(r->sha1);
+        if (e) {
+            entry = *e;
+            entry.sha1 = g->sha1;
+            entry.fieldCfg = NULL;
+            entry.boxSwap = NULL;
+            g->entry = &entry;
+            if (entry.language) g->language = entry.language;
+        }
+        break;
+    }
+}
+
+void pd_game_use(struct pd_game* g, const struct pd_candidate* k) {
+    pd_game_use_moved(g, k, NULL);
+}
+
+void pd_game_use_moved(struct pd_game* g, const struct pd_candidate* k, const struct pd_config* moved) {
+    if (!g->pickable || !k || !candidate_for(k, g->code)) return;
+    g->cfg = moved ? moved : k->cfg;
+    g->kind = candidate_for(k, "BPR") || candidate_for(k, "PUV") ? PD_GAME_FIRERED : PD_GAME_EMERALD;
+    g->title = k->title;
+    g->guide = k->guide;
+    g->unsupported = NULL;
+    g->guessed = true; // read with a neighbour's tables: the ROM-side parts check themselves (icons, GUIDE's probe)
+    g->hackMaps = false;
+    g->picked = k;
+    look_of(g, k->cfg);
+    pd_look_apply(g, NULL);
+}
+
+void pd_game_use_kit(struct pd_game* g, struct pd_kit* k) {
+    // A bag of its base game's own kind (Elite Redux's owned bits, Quetzal's BAG3), which the app has in the base's config.
+    for (const struct known_rom* r = KNOWN_ROMS; k->base && r->sha1; r++) {
+        if (r->cfg != k->base) continue;
+        const struct pd_game_entry* e = pd_game_entry_for(r->sha1);
+        const struct pd_config* from = e ? e->fieldCfg : NULL;
+        if (from) {
+            k->cfg.itemFlagsOff = from->itemFlagsOff;
+            k->cfg.itemFlagsCount = from->itemFlagsCount;
+            k->cfg.itemPockets = from->itemPockets;
+            k->cfg.itemPocketCount = from->itemPocketCount;
+            k->cfg.bag3Off = from->bag3Off;
+            k->cfg.bag3TailOff = from->bag3TailOff;
+            k->cfg.bag3SplitAt = from->bag3SplitAt;
+            k->cfg.bag3KeyBit = from->bag3KeyBit;
+        }
+        break;
+    }
+    g->cfg = &k->cfg;
+    g->kind = k->firered ? PD_GAME_FIRERED : PD_GAME_EMERALD;
+    g->title = k->title;
+    g->unsupported = NULL;
+    g->pickable = false;
+    g->picked = NULL;
+    g->guessed = true; // the ROM-side parts check themselves
+    g->hackMaps = false;
+    g->randomized = NULL;
+    g->retail = false;
+    g->kitMap = k->hasMap ? &k->map : NULL;
+    // Its base game's pages (HERE, NEXT BOSS over the kit's tables), but not over a GUIDE its maker wrote, which only the app reads.
+    g->guide = PD_GUIDE_NONE;
+    if (!strcmp(k->baseKey, "emerald")) g->guide = PD_GUIDE_EMERALD;
+    else if (!strncmp(k->baseKey, "firered_", 8)) g->guide = PD_GUIDE_FIRERED;
+    else if (!strncmp(k->baseKey, "leafgreen_", 10)) g->guide = PD_GUIDE_LEAFGREEN;
+    look_of(g, k->base);
+    if (k->ownGuide) g->guide = PD_GUIDE_NONE;
+    if (k->shinyBelow >= 0) g->shinyBelow = k->shinyBelow;
+    if (k->plainMons >= 0) g->shinyPlaintext = k->plainMons;
+    if (k->nationalSpecies >= 0) g->shinyNational = k->nationalSpecies;
+    pd_look_apply(g, NULL);
+}
 void pd_game_identify(struct pd_game* g) {
     g->entry = NULL;
+    g->blocked = NULL;
     identify(g);
     if (!g->rom || !g->sha1[0]) {
+        pd_look_apply(g, NULL);
+        return;
+    }
+    g->blocked = pd_blocked_sha1(g->sha1);
+    if (g->blocked) { // its maker asked: the game alone, whatever knows it (the app's Poller.block)
+        g->cfg = NULL;
+        g->guide = PD_GUIDE_NONE;
+        g->title = g->blocked->title;
+        g->unsupported = g->blocked->reason;
+        g->pickable = g->guessed = g->retail = false;
+        g->shinyBelow = 0;
+        g->shinyPlaintext = g->shinyNational = g->shinyRetail = false;
+        g->randomized = NULL;
         pd_look_apply(g, NULL);
         return;
     }

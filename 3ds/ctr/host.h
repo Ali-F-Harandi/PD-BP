@@ -26,6 +26,9 @@ bool host_old_3ds_stand_in(void);
 #define HOST_CORE1_PERCENT 80
 bool host_core1_take(unsigned percent);
 // Core 1's time as the app asked for it and as the system has it, into the log (taken before the log opens).
+// An Old 3DS's core 1 given back (30%) while a game starts, its SD card reads up to 6x faster; false = the share asked
+// for again. Nothing on a New 3DS.
+void host_core1_quiet(bool quiet);
 void host_core1_log(void);
 // Why a thread [who] couldn't start on [core]: the system's own answer to the same request, into the log.
 void host_log_thread_failure(const char* who, int core, size_t stack);
@@ -37,6 +40,10 @@ bool host_rom_arena_init(void);
 void* host_rom_arena(size_t size);
 // What host_rom_arena_init got: 32 MB, 16 MB where the app's memory has no room for 32 (an Old 3DS's .3dsx), or 0.
 size_t host_rom_arena_size(void);
+// An Old 3DS's 64 MB mode (rom_pager.h): the game at sdmc:path read on demand into the arena; NULL otherwise.
+void* host_rom_lazy(const char* path, size_t size);
+// The biggest game armGBA / mGBA can have (they read it in whole): the arena, or the pager's budget.
+size_t host_rom_resident_max(void);
 bool host_rom_arena_ready(void);
 // A New 3DS CIA launch given less than the 124 MB mode it asks for.
 bool host_cia_short_of_memory(void);

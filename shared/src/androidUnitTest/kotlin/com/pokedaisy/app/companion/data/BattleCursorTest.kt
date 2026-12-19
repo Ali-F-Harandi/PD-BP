@@ -19,6 +19,8 @@ class BattleCursorTest {
 
     @Test
     fun `the hacks checked headless sit on FIGHT at their action menus`() {
+        val here = FixtureMemoryReader.keys().toSet()
+        org.junit.Assume.assumeTrue("no battle fixtures", "unbound_battle" in here)
         // Unbound keeps FireRed's cursors (CFRU's EWRAM is FireRed's); SoulGold's are its own, the same in every build.
         listOf("unbound_battle" to NATIVE_UNBOUND, "soulgold_battle" to NATIVE_SOULGOLD, "soulgold_v12_battle" to NATIVE_SOULGOLD_V1_2,
             "soulgold_v12b_battle" to NATIVE_SOULGOLD_V1_2B, "soulgold_v12c_battle" to NATIVE_SOULGOLD_V1_2C,
@@ -33,13 +35,15 @@ class BattleCursorTest {
             "lets_go_pikachu_battle" to NATIVE_LETS_GO_PIKACHU, "lets_go_eevee_battle" to NATIVE_LETS_GO_EEVEE,
             "clover_battle" to NATIVE_CLOVER, "elysium_a_battle" to NATIVE_ELYSIUM_A, "elysium_b_battle" to NATIVE_ELYSIUM_B,
             "rhythm_battle" to NATIVE_RHYTHM, "rhythm_v1_6_0_battle" to NATIVE_RHYTHM_V1_6_0,
+            "rhythm_v1_7_1_battle" to NATIVE_RHYTHM_V1_7_1,
             "oops_all_eevees_battle" to NATIVE_OOPS_ALL_EEVEES,
             "super_dark_worship_battle" to NATIVE_SUPER_DARK_WORSHIP, "frlg_plus_battle" to NATIVE_FRLG_PLUS,
-            "pisces_battle" to NATIVE_PISCES, "azoth_battle" to NATIVE_AZOTH,
-            "platinum_emerald_battle" to NATIVE_PLATINUM_EMERALD,
+            "pisces_battle" to NATIVE_PISCES, "azoth_battle" to NATIVE_AZOTH, "azoth_beta_32_battle" to NATIVE_AZOTH,
+            "platinum_emerald_battle" to NATIVE_PLATINUM_EMERALD, "platinum_emerald_v0_54_8_battle" to NATIVE_PLATINUM_EMERALD_V0_54_8,
+            "emerald_ex_battle" to NATIVE_EMERALD_EX,
             "recharged_yellow_v180_battle" to NATIVE_RECHARGED_YELLOW_V1_8_0, "recharged_yellow_v190_battle" to NATIVE_RECHARGED_YELLOW_V1_9_0,
             "recharged_yellow_v194_battle" to NATIVE_RECHARGED_YELLOW_V1_9_4, "recharged_yellow_battle" to NATIVE_RECHARGED_YELLOW_V1_9_7,
-            "mariomon_v1_5_1_battle" to NATIVE_MARIOMON_V1_5_1, "mariomon_v1_5_2_battle" to NATIVE_MARIOMON_V1_5_2, "mariomon_v1_3_battle" to NATIVE_MARIOMON_V1_3,
+            "mariomon_v1_5_1_battle" to NATIVE_MARIOMON_V1_5_1, "mariomon_v1_5_2_battle" to NATIVE_MARIOMON_V1_5_2, "mariomon_v1_4_2_battle" to NATIVE_MARIOMON_V1_4_2, "mariomon_v1_3_battle" to NATIVE_MARIOMON_V1_3,
             "mariomon_v1_2_2_battle" to NATIVE_MARIOMON_V1_2_2, "mariomon_v1_2_1_battle" to NATIVE_MARIOMON_V1_2_1,
             "quetzal_battle" to NATIVE_QUETZAL, "quetzal_es_battle" to NATIVE_QUETZAL_ES,
             "quetzal_v1_battle" to NATIVE_QUETZAL_V1, "quetzal_es_v1_battle" to NATIVE_QUETZAL_ES_V1, "imperium_battle" to NATIVE_IMPERIUM, "rowe_battle" to NATIVE_ROWE,
@@ -51,12 +55,23 @@ class BattleCursorTest {
             "sapphire_rev1_battle" to NATIVE_SAPPHIRE,
             // Elite Redux's own menu: 0 is FIGHT there too.
             "elite_redux_battle" to NATIVE_ELITE_REDUX_V2_65_4_1B, "elite_redux_v2653_battle" to NATIVE_ELITE_REDUX_V2_65_3B,
+            "elite_redux_v2655_battle" to NATIVE_ELITE_REDUX_V2_65_5_2B,
             "team_rocket_battle" to NATIVE_TEAM_ROCKET, "team_rocket_trainer" to NATIVE_TEAM_ROCKET,
             "wishes_battle" to NATIVE_WISHES, "wishes_trainer" to NATIVE_WISHES,
+            "wishes_v1_3_2_battle" to NATIVE_WISHES_V1_3_2, "wishes_v1_3_2_trainer" to NATIVE_WISHES_V1_3_2,
+            "wishes_v1_3_0_battle" to NATIVE_WISHES_V1_3_0, "wishes_v1_3_0_trainer" to NATIVE_WISHES_V1_3_0,
             "ceruleum_battle" to NATIVE_CERULEUM, "ceruleum_alt_battle" to NATIVE_CERULEUM_ALT,
             "gen3_evolved_battle" to NATIVE_GEN3_EVOLVED,
             "gen3_evolved_v1_0_17_battle" to NATIVE_GEN3_EVOLVED_V1_0_17,
             "gen3_evolved_v1_0_26_battle" to NATIVE_GEN3_EVOLVED_V1_0_26,
+            "gen3_evolved_v1_1_6_battle" to NATIVE_GEN3_EVOLVED_V1_1_6,
+            "gen3_evolved_v1_1_7_battle" to NATIVE_GEN3_EVOLVED_V1_1_7,
+            "journey_battle" to NATIVE_JOURNEY,
+            "journey_v1_0_4_battle" to NATIVE_JOURNEY_V1_0_4,
+            // Super Emerald: RIGHT / DOWN / LEFT walk 0 -> 1 -> 3 -> 2, a written 2 + A opens the party, a written move 2 + A
+            // spent that move's PP (headless, 2026-12-18).
+            "super_emerald_battle" to NATIVE_SUPER_EMERALD,
+            "rougerogue_battle" to NATIVE_ROUGEROGUE, "rougerogue_trainer" to NATIVE_ROUGEROGUE,
             "dreamstone_battle" to NATIVE_DREAMSTONE, "dreamstone_trainer" to NATIVE_DREAMSTONE,
             "monomyth_battle" to NATIVE_MONOMYTH, "monomyth_trainer" to NATIVE_MONOMYTH,
             "monomyth_v1_1_battle" to NATIVE_MONOMYTH_V1_1, "monomyth_v1_1_trainer" to NATIVE_MONOMYTH_V1_1,
@@ -70,7 +85,8 @@ class BattleCursorTest {
             "epsilon_emerald_v1_0_3_battle" to NATIVE_EPSILON_EMERALD_V1_0_3,
             "epsilon_emerald_v1_0_4_battle" to NATIVE_EPSILON_EMERALD_V1_0_4,
             "epsilon_emerald_v1_0_5_battle" to NATIVE_EPSILON_EMERALD_V1_0_5,
-        ).forEach { (fixture, cfg) ->
+            "epsilon_emerald_v1_0_6_battle" to NATIVE_EPSILON_EMERALD_V1_0_6,
+        ).filter { (fixture) -> fixture in here }.forEach { (fixture, cfg) ->   // (one not on this machine skips only itself)
             val ram = FixtureMemoryReader.load(fixture)
             assertEquals(fixture, 0, ram.readCoreMemory(cfg.actionCursor, 1)[0].toInt())
             assertTrue(fixture, (ram.readCoreMemory(cfg.moveCursor, 1)[0].toInt() and 0xFF) in 0..3)

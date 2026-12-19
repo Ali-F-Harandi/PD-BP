@@ -173,6 +173,34 @@ val POKEDEX_CRYSTAL = PokedexTables(
 
 val POKEDEX_CRYSTAL_LEGACY = POKEDEX_CRYSTAL.copy(gen2 = GEN2_DEX_CRYSTAL_LEGACY)
 
+/**
+ * Ambrosia v3.2.1 (its tag's pokecrystal.sym; every table here is the release's byte for byte): Crystal's formats, its 253
+ * species by their own ids, numbered by them as the game's OLD order lists them ([dexOrder]: 1..253). TM01 is item 0xC1.
+ */
+val GEN2_DEX_AMBROSIA = Gen2DexTables(
+    baseData = 0x14 to 0x4EBE,
+    dexEntryPointers = 0x35 to 0x42B9,
+    dexEntryBanks = 0x35 to 0x421D,
+    picPointers = 0x48 to 0x4000,
+    unownPicPointers = 0x49 to 0x4000,
+    picsBanks = 0x14 to 0x4D70,
+    palettes = 0x02 to 0x6DF2,
+    itemDescriptions = 0x72 to 0x49A8,
+    tmHmMoves = 0x04 to 0x56D2,
+    moveDescriptions = 0x0B to 0x4F67,
+    firstTm = 0xC1,
+    tmItems = gen2TmItemsAmbrosia,
+    dexOrder = IntArray(253) { it + 1 },
+    evosAttacks = 0x10 to 0x4BAF,
+)
+
+/** Ambrosia's one dex of 253, by its species ids. */
+val POKEDEX_AMBROSIA = POKEDEX_CRYSTAL.copy(speciesCount = 255, nationalCount = 253, regionalCount = 253, gen2 = GEN2_DEX_AMBROSIA)
+
+/** Ambrosia v3.2.0 (its tag's .sym, its build the release byte for byte): 3.2.1's tables but EvosAttacksPointers, 8 bytes earlier. */
+val GEN2_DEX_AMBROSIA_V3_2_0 = GEN2_DEX_AMBROSIA.copy(evosAttacks = 0x10 to 0x4BA7)
+val POKEDEX_AMBROSIA_V3_2_0 = POKEDEX_AMBROSIA.copy(gen2 = GEN2_DEX_AMBROSIA_V3_2_0)
+
 /** German Crystal (Kristall): Crystal's tables moved, its pages metric with no "POKéMON" after the category. */
 val GEN2_DEX_CRYSTAL_DE = Gen2DexTables(
     baseData = 0x14 to 0x540E,

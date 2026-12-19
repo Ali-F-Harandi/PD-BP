@@ -76,9 +76,9 @@ class GameRuntime(
         return owner
     }
 
-    fun bindShiny(core: GameCalls, debug: Boolean, changed: () -> Unit = {}): GameShinyOdds {
+    fun bindShiny(core: GameCalls, changed: () -> Unit = {}): GameShinyOdds {
         shinyOwner.value?.let { return it }
-        val owner = GameShinyOdds(prefs, core, debug,
+        val owner = GameShinyOdds(prefs, core,
             { !closed.value && optionsAllowed() && !blocked && telemetry.snapshot.value.blocked == null }, changed)
         if (!shinyOwner.compareAndSet(null, owner)) { owner.close(); return shinyOwner.value!! }
         if (closed.value) owner.close()
@@ -167,6 +167,7 @@ class GameRuntime(
 
     val autoRefill = GameAutoRefill(prefs, session)
     val shinyAlert = GameShinyAlert(prefs)
+    val uncaughtAlert = GameUncaughtAlert(prefs)
 
     val battleRetry = GameBattleRetry(prefs)
     val battleUndo = GameBattleUndo(prefs).also { undo ->
@@ -240,6 +241,7 @@ class GameRuntime(
                       onShinyFound: (GameShinyAlert.Alert) -> Unit = {},
                       onHuntShiny: (ShinyHunts.Found) -> Unit = {},
                       onNuzlockeNotices: (List<String>) -> Unit = {},
+                      onUncaughtFound: (GameUncaughtAlert.Alert) -> Unit = {},
                       deliver: CoroutineDispatcher = game) {
         if (closed.value) return
         check(sampler == null) { "Sampling is already configured for this game" }
@@ -249,15 +251,7 @@ class GameRuntime(
                 sampled()
                 battle.sampled()
                 val reads = shinyAlertSupported(snapshot.game)
-                if (huntGame != null) ShinyHunts.gameOdds = HuntOdds.forGame(shiny?.takeIf { it.active }?.odds)
-                // An active hunt has its own notice; SHINY ALERT's stays for the games without one going.
-                val hunted = huntGame?.let { ShinyHunts.onSample(it, snapshot, reads) }
-                hunted?.let(onHuntShiny)
-                spoilerGame?.let { Spoilers.onSample(it, snapshot) }
-                shinyAlert.observe(snapshot, reads)?.let { alert ->
-                    if (huntGame != null) ShinyHunts.shinyShown(snapshot.inBattle)
-                    if (hunted == null && ShinyHunts.active == null) onShinyFound(alert)
-                }
+                observeTrackers(snapshot, reads, HuntOdds.forGame(shiny?.takeIf { it.active }?.odds), onShinyFound, onHuntShiny, onUncaughtFound)
                 after(snapshot)
                 val notices = observeNuzlocke(snapshot)
                 if (notices.isNotEmpty()) onNuzlockeNotices(notices)
@@ -265,8 +259,69 @@ class GameRuntime(
         battle.changed = ::sample
     }
 
+    /** SHINY HUNT, SPOILERS, SHINY ALERT and UNCAUGHT ALERT on a fresh [snapshot]; [reads] = the game's shinies are read. */
+    private fun observeTrackers(snapshot: SnapshotView, reads: Boolean, odds: Int,
+                                onShinyFound: (GameShinyAlert.Alert) -> Unit, onHuntShiny: (ShinyHunts.Found) -> Unit,
+                                onUncaughtFound: (GameUncaughtAlert.Alert) -> Unit) {
+        if (huntGame != null) ShinyHunts.gameOdds = odds
+        // An active hunt has its own notice; SHINY ALERT's stays for the games without one going.
+        val hunted = huntGame?.let { ShinyHunts.onSample(it, snapshot, reads) }
+        hunted?.let(onHuntShiny)
+        spoilerGame?.let { Spoilers.onSample(it, snapshot) }
+        val shown = shinyAlert.observe(snapshot, reads)?.let { alert ->
+            if (huntGame != null) ShinyHunts.shinyShown(snapshot.inBattle)
+            if (hunted == null && ShinyHunts.active == null) onShinyFound(alert)
+        } != null
+        // A shiny's own line says enough: an uncaught one that's also shiny isn't announced twice.
+        val uncaught = if (!blocked && snapshot.blocked == null) uncaughtAlert.observe(snapshot) else null
+        if (uncaught != null && !shown && hunted?.shiny != true) onUncaughtFound(uncaught)
+    }
+
+    /**
+     * A game the shared sampler doesn't read (a 3DS game: its own session samples it and no core of this runtime runs):
+     * SHINY ALERT's count, NUZLOCKE, SHINY HUNT and SPOILERS kept under [romKey] (the title id), fed by [observeExternal],
+     * closed by the next [startExternal] / [start] or [close].
+     */
+    fun startExternal(romKey: String) {
+        if (closed.value) return
+        blocked = false
+        battleRetry.reset()
+        shinyAlert.start(romKey)
+        uncaughtAlert.start()
+        nuzlockeGame?.let(Nuzlocke::close)
+        nuzlockeGame = Nuzlocke.start(prefs, romKey)
+        huntGame?.let(ShinyHunts::close)
+        huntGame = if (FlaggedFeatures.shinyHunt) ShinyHunts.start(prefs, romKey) else null
+        spoilerGame?.let(Spoilers::close)
+        spoilerGame = if (FlaggedFeatures.spoilerFree) Spoilers.start(prefs, romKey) else null
+    }
+
+    /**
+     * [startExternal]'s game sampled ([snapshot], on any one thread): what [startSampling]'s samples get. [reads] = its
+     * shinies are read (a foe's record); [odds] = its own shiny odds (1 in [odds]). The callbacks come on this thread.
+     */
+    fun observeExternal(snapshot: SnapshotView, reads: Boolean, odds: Int,
+                        onShinyFound: (GameShinyAlert.Alert) -> Unit, onHuntShiny: (ShinyHunts.Found) -> Unit,
+                        onNuzlockeNotices: (List<String>) -> Unit, onUncaughtFound: (GameUncaughtAlert.Alert) -> Unit = {}) {
+        if (closed.value) return
+        observeTrackers(snapshot, reads, odds, onShinyFound, onHuntShiny, onUncaughtFound)
+        val notices = observeNuzlocke(snapshot)
+        if (notices.isNotEmpty()) onNuzlockeNotices(notices)
+    }
+
+    /** [startExternal]'s game: a state was loaded or the game restarted (SHINY HUNT's RESETS count it, BOSS RETRY starts over). */
+    fun externalStateLoaded() {
+        if (closed.value) return
+        huntGame?.let(ShinyHunts::stateLoaded)
+        battleRetry.reset()
+    }
+
     internal fun observeNuzlocke(snapshot: SnapshotView): List<String> =
         nuzlockeGame?.let { Nuzlocke.onSample(it, snapshot) }.orEmpty()
+
+    /** UNCAUGHT ALERT works here: the game's Pokédex flags are read, and it isn't blocked. */
+    fun uncaughtAlertSupported(snapshot: SnapshotView): Boolean =
+        !closed.value && !blocked && snapshot.blocked == null && GameUncaughtAlert.reads(snapshot)
 
     fun shinyAlertSupported(kind: GameKind?): Boolean =
         !closed.value && !blocked && telemetry.snapshot.value.blocked == null &&
@@ -283,6 +338,19 @@ class GameRuntime(
 
     /** LOAD STATE / RESTART wait while a shiny is on screen (SHINY HUNT's guard). */
     fun loadHeldForShiny(): Boolean = huntGame != null && ShinyHunts.loadHeld()
+
+    /** SHINY HUNT: whether SOFT RESET, the game's own reset buttons and RESTART GAME wait ([ShinyHunts.resetHeld]). */
+    fun resetHeldForShiny(): Boolean = huntGame != null && ShinyHunts.resetHeld()
+
+    /**
+     * The game's soft reset buttons went down (SOFT RESET or the player's own), on the emu thread: SHINY HUNT's RESETS
+     * wait for the next try. Black / White and their sequels keep the saved play time still between saves, so the frame
+     * counter's drop never showed them (Discord, 1.7.1: a hunt counted one reset, then none).
+     */
+    fun gameResetPressed() {
+        if (closed.value) return
+        huntGame?.let(ShinyHunts::stateLoaded)
+    }
 
     /** Stop producers before native host teardown; safe before or after sampling was configured. */
     fun quiesce() {
@@ -343,6 +411,7 @@ class GameRuntime(
         settledOnField = false
         val romKey = crc.toString(16).padStart(8, '0')
         shinyAlert.start(romKey)
+        uncaughtAlert.start()
         blocked = BlockedGames.forCrc(romKey) != null
         nuzlockeGame?.let(Nuzlocke::close)
         nuzlockeGame = if (!blocked) Nuzlocke.start(prefs, romKey) else null
@@ -350,7 +419,7 @@ class GameRuntime(
         huntGame = if (!blocked && FlaggedFeatures.shinyHunt) ShinyHunts.start(prefs, romKey) else null
         spoilerGame?.let(Spoilers::close)
         spoilerGame = if (!blocked && FlaggedFeatures.spoilerFree) Spoilers.start(prefs, romKey) else null
-        if (gba && !blocked) battle.ball?.start(romPath, romKey)
+        if ((gba || battle.ball?.thrower != null) && !blocked) battle.ball?.start(romPath, romKey)
         activeAreaMapCrc = if (gba && !blocked) areaMapCrc else 0L
         AreaMaps.romChanged()
         val learned = prefs.ffMenuCallbacks(romKey)
@@ -378,7 +447,11 @@ class GameRuntime(
         }
         if (snapshot.connected) shiny?.observe(telemetry.knownShinyTarget())
         options.observe(snapshot)
-        if (!gba) return
+        if (!gba) {
+            // A DS game's LAST BALL is pressed on its battle bag (GameLastBall.thrower).
+            battle.ball?.takeIf { it.thrower != null }?.observe(snapshot, null)
+            return
+        }
         battle.ball?.observe(snapshot, activeNativeConfig)
         desiredTint = DayNight.desired(prefs.dayNight, dayNightSupported, snapshot.mapType)
         telemetry.knownGMain()?.let { (addr, offset) -> FfMenuWatch.useKnownGMain(addr, offset) }
@@ -409,7 +482,12 @@ class GameRuntime(
         val unblocked = !blocked && telemetry.snapshot.value.blocked == null
         val readable = gba && unblocked
         val dsReadable = nds && unblocked
-        session.observeScreens(readable, dsMenu = dsReadable && dsFieldBits and GameField.MENU != 0, reader = reader)
+        session.observeScreens(
+            readable,
+            dsMenu = dsReadable && dsFieldBits and GameField.MENU != 0,
+            reader = reader,
+            pollInterval = if (fastForward) 4 else 1,
+        )
         val onFieldScreen = when {
             readable -> FfMenuWatch.onField && !map
             dsReadable -> dsFieldBits and GameField.SCREEN != 0 && dsFieldBits and GameField.TEXT == 0

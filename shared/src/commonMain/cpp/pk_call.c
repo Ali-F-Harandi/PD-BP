@@ -47,6 +47,35 @@ void pk_rest_note(struct mCore* core) {
     pkRestCount[low] = 1;
 }
 
+// A game that crashed keeps running: it jumped where no memory is (past the cartridge), what it reads there is no
+// instruction, and the BIOS's handler for one sends it straight back - so frame after frame ends out there or in the
+// processor's undefined mode, which a working game never uses. Counted up and down, so one stray look doesn't decide.
+#define PK_CRASH_FRAMES 60
+#define PK_CRASH_AT_ONCE 600   // a game dead this soon after a state load was dead in the state
+static int pkCrashBad;
+static uint32_t pkCrashFrames, pkCrashFirst;
+
+void pk_crash_reset(void) {
+    pkCrashBad = 0;
+    pkCrashFrames = pkCrashFirst = 0;
+}
+
+void pk_crash_note(struct mCore* core) {
+    const struct ARMCore* cpu = (const struct ARMCore*) core->cpu;
+    if (pkCrashFrames < UINT32_MAX) pkCrashFrames++;
+    if (cpu->privilegeMode == MODE_UNDEFINED || (uint32_t) cpu->gprs[ARM_PC] >= 0x10000000u) {
+        if (pkCrashBad == 0) pkCrashFirst = pkCrashFrames;
+        if (pkCrashBad < 2 * PK_CRASH_FRAMES) pkCrashBad++;
+    } else if (pkCrashBad > 0) {
+        pkCrashBad--;
+    }
+}
+
+int pk_crash_state(void) {
+    if (pkCrashBad < PK_CRASH_FRAMES) return 0;
+    return pkCrashFirst <= PK_CRASH_AT_ONCE ? 2 : 1;
+}
+
 /** The main loop's waiting depth, or 0 until enough frames have ended (about a second's worth). */
 static uint32_t pk_rest_sp(void) {
     int best = 0;

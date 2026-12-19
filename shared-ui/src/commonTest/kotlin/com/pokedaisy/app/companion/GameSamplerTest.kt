@@ -233,6 +233,27 @@ class GameSamplerTest {
         assertEquals(newerSnap, telemetry.snapshot.value)
     }
 
+    @Test fun aSampleWhoseOnlyChangeIsTheFrameCounterStillReachesTheCompanion() {
+        // STATES re-lists its thumbnails and Mystery Dungeon's PLAY TIME ticks on it; only LIGHT COMPANION drops it.
+        val mode = LightCompanion.mode
+        LightCompanion.mode = LightCompanionMode.OFF
+        try {
+            val telemetry = TelemetryStore()
+            val empty = object : MemoryReader {
+                override fun readCoreMemory(addr: Long, size: Int): ByteArray = ByteArray(0)
+            }
+            fun publish(frames: Long) {
+                val decoded = assertNotNull(telemetry.deferredDecode(empty)())
+                telemetry.commit(TelemetryStore.PendingRefresh(decoded.gen, decoded.seq,
+                    SnapshotView(connected = true, frameCounter = frames)))
+            }
+            publish(60)
+            assertEquals(60L, telemetry.snapshot.value.frameCounter)
+            publish(120)
+            assertEquals(120L, telemetry.snapshot.value.frameCounter)
+        } finally { LightCompanion.mode = mode }
+    }
+
     @Test fun forCapturePublishesToTelemetryStoreOnlyOnDeliverAndDropsStaleSampleAfterReset() {
         val telemetry = TelemetryStore()
         val emu = Queue(); val worker = Queue(); val main = Queue()

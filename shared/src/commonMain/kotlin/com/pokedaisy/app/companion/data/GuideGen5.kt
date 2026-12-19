@@ -163,6 +163,21 @@ class Gen5World(wildRaw: List<String>, bossesRaw: List<String>, private val code
         )
     }
 
+    /**
+     * WILD PIN ([WildPin.dsPin]): zone [zone]'s slots for way [way] (0 grass, 3 surf, 5 fishing: the block's order) now, as
+     * the zone's encounter table in RAM holds them - species (a RANDOMIZE cart's own) | min << 16 | max << 24 each - or
+     * null for a zone with none that way.
+     */
+    fun pinSlots(zone: Int, progress: SaveProgress?, way: Int): IntArray? {
+        val set = set(zone, progress) ?: return null
+        if (way !in 0 until METHODS || set.rates[way] == 0) return null
+        val place = Place(wild.zones.getValue(zone), season(progress))
+        return set.slots[way].mapIndexed { i, s ->
+            val sp = if (s.species == 0) 0 else cartSpecies(place, way, i, s.species)
+            (sp and 0xFFFF) or (s.min and 0xFF shl 16) or (s.max and 0xFF shl 24)
+        }.toIntArray()
+    }
+
     /** Whether zone [zone]'s wild Pokémon change with the seasons. */
     fun seasonal(zone: Int): Boolean = wild.zones[zone]?.let { wild.sets[it] }?.let { s -> s.distinct().size > 1 } == true
 
@@ -199,6 +214,15 @@ val BLACK_WORLD = Gen5World(BLACK_WILD_RAW, BLACK_BOSSES_RAW, "IRBO")
 val WHITE_WORLD = Gen5World(WHITE_WILD_RAW, WHITE_BOSSES_RAW, "IRAO")
 val BLACK2_WORLD = Gen5World(BLACK2_WILD_RAW, BLACK2_BOSSES_RAW, "IREO")
 val WHITE2_WORLD = Gen5World(WHITE2_WILD_RAW, WHITE2_BOSSES_RAW, "IRDO")
+
+/** The retail Gen 5 cart's world by its header code ([Gen5World]), or null. */
+fun gen5World(code: String): Gen5World? = when (code) {
+    "IRBO" -> BLACK_WORLD
+    "IRAO" -> WHITE_WORLD
+    "IREO" -> BLACK2_WORLD
+    "IRDO" -> WHITE2_WORLD
+    else -> null
+}
 
 /** A boss NEXT BOSS shows: done once [done] is set, or by [doneIf]; its team is [world]'s for boss [key]. */
 internal fun gen5Boss(world: Gen5World, title: String, where: String, key: String, done: Int, doneIf: ((SaveProgress) -> Boolean)? = null): Boss =

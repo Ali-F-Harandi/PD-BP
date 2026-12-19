@@ -99,12 +99,35 @@ void pd_romart_fact_set(const struct pd_game* g, const char* name, uint32_t valu
 // ROM doesn't have it.
 const uint8_t* pd_romart_blob(const struct pd_game* g, enum pd_blob b);
 
+// Whether an earlier start's offsets are kept for g's ROM (its SHA-1 known), so pd_romart_scan needs no pass.
+bool pd_romart_kept(const struct pd_game* g);
+// The same pass a stretch at a time, beside the others a first start makes (pd_rom_scan.c): the stretches in order, from 0
+// to the ROM's end, each in memory with 16 bytes past it. pd_romart_scan then takes what it found for the ROM hashing to
+// [sha1]. NULL (no memory for it) is fine to pass on: pd_romart_scan makes its own pass then.
+struct pd_art_search* pd_romart_every_begin(const uint8_t* rom, size_t size);
+void pd_romart_every_step(struct pd_art_search* s, size_t from, size_t to);
+void pd_romart_every_end(struct pd_art_search* s, const char* sha1);
+
 // One pass over g's ROM for [sigs]: out[i] = the decoded blob (malloc'd, sigs[i]->size bytes) or NULL.
 void pd_romart_find(const struct pd_game* g, const struct pd_blob_sig* const* sigs, int n, uint8_t** out);
+// The same, and where each starts in the ROM ([at], -1 = not found).
+void pd_romart_find_at(const struct pd_game* g, const struct pd_blob_sig* const* sigs, int n, uint8_t** out, long* at);
+// Every copy of one blob in [rom] (FireRed keeps its font four times): where each starts, at most [cap]; how many.
+int pd_romart_find_every(const uint8_t* rom, size_t size, const struct pd_blob_sig* sig, long* at, int cap);
+// Set while a game closes: a scan on another thread (PLAYER LOOK's, over every ROM in the folder) ends where it is, with
+// what it has found so far, rather than keep the player waiting. Its caller drops that ROM's result and clears this.
+extern volatile bool pd_romart_stop;
+// Every copy of each of [n] blobs (size 0 = none) in one pass: at[k] gets up to [cap] offsets, count[k] how many.
+void pd_romart_find_all(const uint8_t* rom, size_t size, const struct pd_blob_sig* const* sigs, int n, long** at, int* count,
+                        int cap);
+// The blob decoded at [off] into [out] (sig.size bytes): true when its CRC matches.
+bool pd_romart_decode(const uint8_t* rom, size_t size, long off, const struct pd_blob_sig* sig, uint8_t* out);
 
 
 // GBA BIOS LZ77 (type 0x10); returns the decoded size or 0.
 size_t pd_lz77(const uint8_t* src, size_t srcLen, uint8_t* dst, size_t dstLen);
 uint32_t pd_crc32(const uint8_t* data, size_t len);
+// The CRC32 of what [crc] covers (0 = nothing yet) with [data] after it.
+uint32_t pd_crc32_add(uint32_t crc, const uint8_t* data, size_t len);
 
 #endif

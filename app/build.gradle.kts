@@ -61,6 +61,15 @@ fun buildSecret(prop: String, env: String): String =
 fun featureFlag(name: String, default: Boolean = false): Boolean =
     (findProperty("pokedaisy.$name") ?: localProps?.getProperty("pokedaisy.$name"))?.toString()?.trim()?.toBoolean() ?: default
 
+/**
+ * The second 3DS core's feature: the module is in this build when both flags are on (settings.gradle.kts), or,
+ * [PD-BP] with `-Ppokedaisy.n3dsPack=true`, the games stay on without the module: both cores download on first use
+ * from the official release's packs (the committed assets/native-packs/n3ds.properties and n3ds-rf.properties).
+ */
+val n3dsRfBuilt = (featureFlag("n3ds", default = true) || featureFlag("n3dsPack")) && featureFlag("n3dsRf", default = true)
+/** The n3dsrf module is only in the build on the two flags, the same condition settings.gradle.kts includes it on. */
+val n3dsRfModuleBuilt = featureFlag("n3ds", default = true) && featureFlag("n3dsRf", default = true)
+
 // The ABIs every native library is built for: arm64 always, x86_64 too for the emulator
 // (`-Ppokedaisy.x86_64=true`), 32-bit ARM for a device running a 32-bit Android (`-Ppokedaisy.armv7=true`).
 val nativeAbis = listOf("arm64-v8a") +
@@ -78,8 +87,8 @@ android {
         targetSdk = 34
         // Bump both for every GitHub release: the updater compares versionName
         // against the release tag (v<versionName>), Android needs versionCode to grow.
-        versionCode = 41
-        versionName = "1.7.1-bp2"
+        versionCode = 42
+        versionName = "1.7.2-beta.3-bp1"
         // Whether this build can send crash reports at all (CrashReports.available).
         buildConfigField("boolean", "CRASHLYTICS", crashlytics.toString())
         buildConfigField("String", "SCREENSCRAPER_DEV_ID", "\"${buildSecret("screenscraper.devId", "SCREENSCRAPER_DEV_ID")}\"")
@@ -127,6 +136,9 @@ android {
         // and SHA-256 in the committed assets/native-packs/n3ds.properties), so a build never needs Azahar's tree.
         buildConfigField("boolean", "FEATURE_N3DS",
             (featureFlag("n3ds", default = true) || featureFlag("n3dsPack")).toString())
+        // The second 3DS core (Azahar RF, the n3dsrf module, 1.7.2): with n3ds, unless `-Ppokedaisy.n3dsRf=false`.
+        // [PD-BP] n3dsPack keeps it on without the module the same way (the committed n3ds-rf.properties).
+        buildConfigField("boolean", "FEATURE_N3DS_RF", n3dsRfBuilt.toString())
         // Wii games (Dolphin, the wii module): only built in with the flag (settings.gradle.kts), off until they ship
         // (FeatureFlags.wii).
         buildConfigField("boolean", "FEATURE_WII", featureFlag("wii").toString())
@@ -315,6 +327,19 @@ val licensesAsset by tasks.registering {
             )
             else -> emptyList()
         },
+    ).plus(
+        // The second 3DS core (n3dsrf/, 1.7.2): Azahar RF and its own dynarmic; its other externals are Azahar's above.
+        // [PD-BP] a pack build reads the same texts, at the pinned submodule commit, from one committed file.
+        when {
+            rootProject.file("third_party/azahar-rf/LICENSE.txt").isFile -> listOf(
+                "Azahar RF (the second 3DS core) - GNU GPL 3.0" to "third_party/azahar-rf/LICENSE.txt",
+                "dynarmic, Azahar RF's fork - 0BSD" to "third_party/azahar-rf/externals/dynarmic/LICENSE.txt",
+            )
+            n3dsRfBuilt -> listOf(
+                "Azahar RF (the second 3DS core's downloadable core) and its dynarmic - GNU GPL 3.0 and 0BSD" to "third_party/licenses/azahar-rf-pack.txt",
+            )
+            else -> emptyList()
+        },
     ).map { (name, path) -> name to rootProject.file(path) }
     inputs.files(parts.map { it.second })
     val out = layout.buildDirectory.file("generated/licenses/licenses.txt")
@@ -342,24 +367,32 @@ tasks.named("preBuild") { dependsOn(pcPreloadsAsset) }
 // copies it into dist/) and is fetched through the site's counter, pokedaisy.com/dl/v<versionName>/<file>. Debug builds
 // keep it in. `-Ppokedaisy.n3dsDownload=false` keeps it in every build; `pokedaisy.packBaseUrl` points the download
 // elsewhere (a local server while testing).
+// The second 3DS core (Azahar RF, libpk_n3ds_rf.so) is packed the same way beside it: n3ds-rf.properties and
+// libpk_n3ds_rf-arm64-<sha>.so.gz (NativePacks.N3DS_RF), downloaded the first time a game starts on it.
 abstract class N3dsPackTask : DefaultTask() {
     @get:InputFile abstract val library: RegularFileProperty
+    /** The second core's library, when this build has it. */
+    @get:InputFile @get:Optional abstract val rfLibrary: RegularFileProperty
     @get:Input abstract val baseUrl: Property<String>
     @get:OutputDirectory abstract val assetsDir: DirectoryProperty
     @get:OutputDirectory abstract val packDir: DirectoryProperty
 
     @TaskAction fun write() {
-        val lib = library.get().asFile
-        val bytes = lib.readBytes()
-        val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        val name = "libpk_n3ds-arm64-${sha.take(12)}.so.gz"
         val out = packDir.get().asFile.apply { deleteRecursively(); mkdirs() }
-        val gz = File(out, name)
-        GZIPOutputStream(gz.outputStream()).use { it.write(bytes) } // no name or time in the header
         val assets = File(assetsDir.get().asFile, "native-packs").apply { deleteRecursively(); mkdirs() }
-        File(assets, "n3ds.properties").writeText(
-            "file=libpk_n3ds.so\nurl=${baseUrl.get()}/$name\nsha256=$sha\nsize=${bytes.size}\ngzipSize=${gz.length()}\n",
-        )
+        fun pack(lib: File, id: String) {
+            val bytes = lib.readBytes()
+            val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            val base = lib.name.removeSuffix(".so")
+            val name = "$base-arm64-${sha.take(12)}.so.gz"
+            val gz = File(out, name)
+            GZIPOutputStream(gz.outputStream()).use { it.write(bytes) } // no name or time in the header
+            File(assets, "$id.properties").writeText(
+                "file=${lib.name}\nurl=${baseUrl.get()}/$name\nsha256=$sha\nsize=${bytes.size}\ngzipSize=${gz.length()}\n",
+            )
+        }
+        pack(library.get().asFile, "n3ds")
+        rfLibrary.orNull?.asFile?.let { pack(it, "n3ds-rf") }
     }
 }
 val n3dsDownload = featureFlag("n3ds", default = true) && featureFlag("n3dsDownload", default = true)
@@ -367,6 +400,11 @@ val n3dsPack = tasks.register<N3dsPackTask>("n3dsPack") {
     dependsOn(":n3ds:stripReleaseDebugSymbols")
     library.set(rootProject.layout.projectDirectory.file(
         "n3ds/build/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/arm64-v8a/libpk_n3ds.so"))
+    if (n3dsRfBuilt) {
+        dependsOn(":n3dsrf:stripReleaseDebugSymbols")
+        rfLibrary.set(rootProject.layout.projectDirectory.file(
+            "n3dsrf/build/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/arm64-v8a/libpk_n3ds_rf.so"))
+    }
     val version = android.defaultConfig.versionName
     baseUrl.set(((findProperty("pokedaisy.packBaseUrl") ?: localProps?.getProperty("pokedaisy.packBaseUrl"))?.toString()
         ?: "https://pokedaisy.com/dl") + "/v$version")
@@ -377,6 +415,7 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         if (!n3dsDownload || variant.buildType !in setOf("release", "benchmark")) return@onVariants
         variant.packaging.jniLibs.excludes.add("**/libpk_n3ds.so")
+        variant.packaging.jniLibs.excludes.add("**/libpk_n3ds_rf.so")
         variant.sources.assets?.addGeneratedSourceDirectory(n3dsPack, N3dsPackTask::assetsDir)
     }
 }
@@ -391,6 +430,11 @@ tasks.withType<Test> {
     // Tests that read real ROMs skip without them (Assume). Point them at a folder of
     // the player's own dumps with POKEDAISY_ROM_DIR (the release workflow's runner does).
     System.getenv("POKEDAISY_ROM_DIR")?.takeIf { it.isNotBlank() }?.let { systemProperty("romDir", it) }
+    // dev's CI: no player's files at all. Some tests look in ~/Downloads by name, which macOS can block for good.
+    if (System.getenv("POKEDAISY_NO_ROMS") == "1") {
+        systemProperty("romDir", "${layout.buildDirectory.get().asFile}/no-roms")
+        systemProperty("user.home", "${layout.buildDirectory.get().asFile}/no-roms")
+    }
     // `make test-quick` (-Pquick): the everyday run. The Paparazzi renders assert nothing and were 86% of the
     // full run's time; BestEffortTest scans 26 whole ROMs. The forks run side by side (still one class each).
     if (project.hasProperty("quick")) {
@@ -435,6 +479,8 @@ dependencies {
     implementation(project(":shared-ui"))
     // 3DS games' native library (libpk_n3ds.so), only with the n3ds flag: see settings.gradle.kts.
     if (featureFlag("n3ds", default = true)) implementation(project(":n3ds"))
+    // The second 3DS core (libpk_n3ds_rf.so, Azahar RF): see settings.gradle.kts.
+    if (n3dsRfModuleBuilt) implementation(project(":n3dsrf"))
     // Wii games' native library (libpk_wii.so) and Dolphin's Sys data, only with the wii flag: see settings.gradle.kts.
     if (featureFlag("wii")) implementation(project(":wii"))
     implementation("androidx.core:core-ktx:1.13.1")

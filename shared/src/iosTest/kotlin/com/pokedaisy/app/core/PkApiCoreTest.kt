@@ -680,6 +680,21 @@ class PkApiCoreTest {
                 PkApiCore.runFrame()
                 val held2 = assertNotNull(PkApiCore.ndsIosurfaceAcquire(info))
                 assertNotEquals(held1.token, held2.token, "Producer must not overwrite a held IOSurface slot")
+                // When ANGLE exposes EGL_ANGLE_metal_shared_event_sync, consecutive frames share one MTLSharedEvent
+                // with strictly increasing signal values (otherwise both are null / 0 via glFinish fallback).
+                if (held1.sharedEvent != null) {
+                    assertTrue(held1.signalValue > 0uL, "Shared event sync must carry a non-zero signal value")
+                    assertNotNull(held2.sharedEvent, "Consecutive GPU frames must keep using shared event sync")
+                    assertEquals(held1.sharedEvent, held2.sharedEvent, "Consecutive GPU frames must reuse one MTLSharedEvent")
+                    assertEquals(
+                        held1.signalValue + 1uL,
+                        held2.signalValue,
+                        "Shared event signal value must increment monotonically (${held1.signalValue} -> ${held2.signalValue})",
+                    )
+                } else {
+                    assertEquals(0uL, held1.signalValue)
+                    assertEquals(0uL, held2.signalValue)
+                }
                 // Hold slot 3 as well: all 3 slots busy -> full-ring backpressure drops GPU frame without disabling GPU.
                 PkApiCore.runFrame()
                 val held3 = assertNotNull(PkApiCore.ndsIosurfaceAcquire(info))
@@ -702,11 +717,26 @@ class PkApiCoreTest {
                 desc.usage = platform.Metal.MTLTextureUsageShaderRead
                 val tex = assertNotNull(renderer.device.newTextureWithDescriptor(desc, held2.surface.reinterpret(), 0u))
                 var released = false
-                assertTrue(renderer.setExternalTexture(tex, logicalW = info[2], logicalH = info[3], texelW = info[4], texelH = info[5]) {
-                    PkApiCore.ndsIosurfaceRelease(held2.token)
-                    released = true
-                })
+                assertTrue(
+                    renderer.setExternalTexture(
+                        tex, logicalW = info[2], logicalH = info[3], texelW = info[4], texelH = info[5],
+                        waitEvent = held2.sharedEvent, waitValue = held2.signalValue,
+                    ) {
+                        PkApiCore.ndsIosurfaceRelease(held2.token)
+                        released = true
+                    },
+                )
                 val drawToken = assertNotNull(renderer.retainExternalForDraw())
+                assertEquals(held2.signalValue, renderer.externalSyncValue)
+                if (held2.sharedEvent != null) {
+                    // Verify Metal can wait on ANGLE's signaled shared event and complete cleanly without hanging.
+                    val queue = assertNotNull(renderer.device.newCommandQueue())
+                    val cmd = assertNotNull(queue.commandBuffer())
+                    assertTrue(renderer.encodeExternalWait(cmd))
+                    cmd.commit()
+                    cmd.waitUntilCompleted()
+                    assertEquals(platform.Metal.MTLCommandBufferStatusCompleted, cmd.status)
+                }
                 assertTrue(renderer.isHiRes)
                 assertEquals(256, renderer.logicalWidth)
                 assertEquals(192, renderer.logicalHeight)
@@ -717,6 +747,8 @@ class PkApiCoreTest {
                 drawToken()
                 assertTrue(released, "Slot must release once both renderer and command buffer finish")
                 val staleToken = held1.token
+                val savedEventAcrossStop = held1.sharedEvent
+                val savedSignalAcrossStop = held1.signalValue
                 PkApiCore.ndsIosurfaceRelease(held1.token)
                 // Persistent disable latch must block re-enabling GPU until next game.
                 PkApiCore.ndsGpuDisable()
@@ -726,8 +758,15 @@ class PkApiCoreTest {
                 PkApiCore.runFrame()
                 assertEquals(1, PkApiCore.ndsScale, "ndsGpuDisable latch must block subsequent scale=2")
                 assertEquals(0, PkApiCore.ndsGpuSupported)
-                // Close and reopen: releasing a stale previous-session token must be a safe no-op.
+                // Close and reopen: releasing a stale previous-session token must be a safe no-op, and any
+                // Kotlin-retained MTLSharedEvent from before pk_nds_gl_end must remain valid (no use-after-free).
                 PkApiCore.stop()
+                if (savedEventAcrossStop != null) {
+                    assertTrue(
+                        savedEventAcrossStop.signaledValue >= savedSignalAcrossStop,
+                        "Retained MTLSharedEvent must stay valid and signaled after pk_nds_gl_end",
+                    )
+                }
                 assertTrue(PkApiCore.start(romPath, null))
                 PkApiCore.ndsSetScale(2)
                 PkApiCore.runFrame()

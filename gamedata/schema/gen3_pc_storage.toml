@@ -1,0 +1,64 @@
+# PcStorageLayout's fields (NativeReader.kt), checked against it by scripts/gen_gamedata.py.
+# type: long | int | bool | char | string | item_descs | int_range | long_list | int_list | int_set |
+# long_set | int_map | ref (a Kotlin val's name);
+# record names the schema of a value a config may spell out as a sub-table.
+
+version = 1
+kotlin_class = 'PcStorageLayout'
+kotlin_file = 'NativeReader.kt'
+
+[field.boxes]
+kotlin = 'Int'
+type = 'int'
+default = { kotlin = 'PC_BOXES' }
+
+[field.recordSize]
+kotlin = 'Int'
+type = 'int'
+default = { kotlin = 'BOX_MON_SIZE' }
+
+[field.format]
+kotlin = 'BoxRecordFormat'
+type = 'ref'
+default = 'BoxRecordFormat.ENCRYPTED'
+
+[field.cfru]
+kotlin = 'CfruStorage?'
+type = 'ref'
+record = 'gen3_pc_cfru'
+default = 'none'
+
+[field.direct]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+[field.expansionSpecies]
+kotlin = 'PcSpeciesInfo?'
+type = 'ref'
+record = 'gen3_pc_species'
+default = 'none'
+
+# Where the records start (after the current box, or a header of the game's own) and the current box's byte (-1:
+# none known, box 1 first).
+[field.monsOff]
+kotlin = 'Int'
+type = 'int'
+default = { kotlin = 'PC_STORAGE_MONS_OFF' }
+
+[field.currentBoxOff]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+# The struct's first word when it has a header of its own (0 = none): anything else isn't this layout's storage.
+[field.magic]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# A [BoxRecordFormat.PLAIN] record's IV word, from its growth substruct.
+[field.plainIvs]
+kotlin = 'Int'
+type = 'int'
+default = { kotlin = 'PLAIN_BOX_IVS' }

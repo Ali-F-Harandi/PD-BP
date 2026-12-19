@@ -3,8 +3,13 @@
 // pk_nds_cores.h. With no DS up every call goes to melonDS's, which does nothing then (as it always did).
 
 #include "pk_nds_cores.h"
+#include "pk_nds_music_watch.h"
 
 #include <atomic>
+#include <cstdio>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 
 namespace {
 
@@ -35,6 +40,25 @@ extern "C" void pk_nds_set_language(int lang)
     pk_ndsd_set_language(lang);
     pk_ndsb_set_language(lang);
 #endif
+}
+
+namespace {
+
+PkNdsMusicWatch musicWatch;   // emu thread
+
+} // namespace
+
+extern "C" int pk_nds_music_play(int16_t* out, int maxFrames)
+{
+    const int got = pk_nds_music_read(out, maxFrames);
+    if (!musicWatch.dead(out, got, pk_nds_bgm(), pk_nds_bgm_state())) return got;
+    const bool ok = pk_nds_music_start();
+#ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_INFO, "pokedaisy/nds", "the music copy of song %d played nothing: copied again%s", pk_nds_bgm(), ok ? "" : ", FAILED");
+#else
+    fprintf(stderr, "pokedaisy/nds: the music copy of song %d played nothing: copied again%s\n", pk_nds_bgm(), ok ? "" : ", FAILED");
+#endif
+    return got;
 }
 
 #ifdef PK_NDS_MULTI_CORE
@@ -84,6 +108,8 @@ bool pk_nds_active(void) { return pk_ndsd_active() || pk_ndsb_active() || pk_nds
 
 void pk_nds_set_clock_offset(int64_t seconds) { pk_ndsm_set_clock_offset(seconds); }
 
+int pk_nds_game_crashed(void) { return pk_ndsm_game_crashed(); }
+
 #define PK_NDS_DISPATCH(ret, name, params, args) \
     ret pk_nds_##name params \
     { \
@@ -119,6 +145,8 @@ void pk_nds_deinit(void) { pk_ndsm_deinit(); }
 bool pk_nds_active(void) { return pk_ndsm_active(); }
 
 void pk_nds_set_clock_offset(int64_t seconds) { pk_ndsm_set_clock_offset(seconds); }
+
+int pk_nds_game_crashed(void) { return pk_ndsm_game_crashed(); }
 
 #define PK_NDS_DISPATCH(ret, name, params, args) \
     ret pk_nds_##name params \

@@ -13,6 +13,7 @@ class FireRedEngineFoeTeamTest {
         listOf(
             "gaia_battle" to NATIVE_GAIA_V3_2, "odyssey_battle" to NATIVE_ODYSSEY, "oops_all_eevees_battle" to NATIVE_OOPS_ALL_EEVEES,
             "radical_red_battle" to NATIVE_RADICAL_RED_V4_1, "rhythm_battle" to NATIVE_RHYTHM, "rhythm_v1_6_0_battle" to NATIVE_RHYTHM_V1_6_0,
+            "rhythm_v1_7_1_battle" to NATIVE_RHYTHM_V1_7_1,
             "firered_randomized_rev0_battle" to NATIVE_FIRERED_REV0_RETAIL,
         ).forEach { (fixture, cfg) ->
             val t = readNativeTelemetry(FixtureMemoryReader.load(fixture), cfg)

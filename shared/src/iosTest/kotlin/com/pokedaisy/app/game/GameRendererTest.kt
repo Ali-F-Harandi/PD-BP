@@ -19,6 +19,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -184,6 +186,64 @@ class GameRendererTest {
         val window = com.pokedaisy.app.WideCamera.Window(0, 0, 2, 2, 0f, 0f, 3f)
         assertTrue(renderer.setExternalTexture(ext, logicalW = 2, logicalH = 2, texelW = 4, texelH = 4, expanded = window))
         assertEquals(3.0f, renderer.gamePixelHeight(10.0, 10.0))
+    }
+
+    @Test
+    fun externalTextureSyncMetadataFlowsThroughFrameBufferAndEncodesMetalWait() {
+        val renderer = GameRenderer.create() ?: return
+        val device = renderer.device
+        val sharedEvent = assertNotNull(device.newSharedEvent(), "Metal device should create MTLSharedEvent")
+        val desc = MTLTextureDescriptor.texture2DDescriptorWithPixelFormat(
+            MTLPixelFormatRGBA8Unorm, 4u, 4u, mipmapped = false,
+        )
+        desc.usage = MTLTextureUsageShaderRead
+        desc.storageMode = MTLStorageModeShared
+        val ext = assertNotNull(device.newTextureWithDescriptor(desc))
+
+        val staging = IosFrameBuffer()
+        assertTrue(
+            staging.publishExternalTexture(
+                ext, logicalW = 2, logicalH = 2, texelW = 4, texelH = 4,
+                waitEvent = sharedEvent, waitValue = 7uL,
+            ),
+        )
+        assertTrue(staging.presentInto(renderer))
+        assertSame(sharedEvent, renderer.externalSyncEvent)
+        assertEquals(7uL, renderer.externalSyncValue)
+
+        // Encode a real wait on a Metal command buffer and verify it completes once the shared event signals.
+        val queue = assertNotNull(device.newCommandQueue())
+        val cmd = assertNotNull(queue.commandBuffer())
+        assertTrue(renderer.encodeExternalWait(cmd))
+        cmd.commit()
+        sharedEvent.signaledValue = 7uL
+        cmd.waitUntilCompleted()
+        assertEquals(MTLCommandBufferStatusCompleted, cmd.status)
+
+        // Zero signal value or null event clears sync metadata; encodeExternalWait becomes a safe no-op.
+        assertTrue(staging.publishExternalTexture(ext, logicalW = 2, logicalH = 2, texelW = 4, texelH = 4, waitEvent = sharedEvent, waitValue = 0uL))
+        assertTrue(staging.presentInto(renderer))
+        assertNull(renderer.externalSyncEvent)
+        assertEquals(0uL, renderer.externalSyncValue)
+        val noWaitCmd = assertNotNull(queue.commandBuffer())
+        assertFalse(renderer.encodeExternalWait(noWaitCmd))
+
+        // Publishing a CPU frame also clears external sync metadata.
+        assertTrue(staging.publishExternalTexture(ext, logicalW = 2, logicalH = 2, texelW = 4, texelH = 4, waitEvent = sharedEvent, waitValue = 9uL))
+        assertTrue(staging.presentInto(renderer))
+        assertEquals(9uL, renderer.externalSyncValue)
+        val cpuPixels = ByteArray(2 * 2 * 4) { 0x44 }
+        assertTrue(staging.publishCpuBytes(cpuPixels, logicalW = 2, logicalH = 2))
+        assertTrue(staging.presentInto(renderer))
+        assertNull(renderer.externalSyncEvent)
+        assertEquals(0uL, renderer.externalSyncValue)
+
+        // clearFrame() clears external sync metadata as well.
+        assertTrue(renderer.setExternalTexture(ext, logicalW = 2, logicalH = 2, texelW = 4, texelH = 4, waitEvent = sharedEvent, waitValue = 11uL))
+        assertEquals(11uL, renderer.externalSyncValue)
+        renderer.clearFrame()
+        assertNull(renderer.externalSyncEvent)
+        assertEquals(0uL, renderer.externalSyncValue)
     }
 
     private fun renderPixels(renderer: GameRenderer, w: Int, h: Int): ByteArray {

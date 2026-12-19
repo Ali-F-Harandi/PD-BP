@@ -43,4 +43,38 @@ class TouchInputWindowsTest {
             assertTrue("${item.button}", windows.any { cx >= it.left && cx < it.right && cy >= it.top && cy < it.bottom })
         }
     }
+
+    /** The HUD covers START while a finger holds A: the windows after START in the list are the next buttons' then, and A's
+     * own must stay A's (it went to the next one, so the finger pressed a button nobody touched: FireRed's HELP by itself). */
+    @Test fun aWindowWithAFingerInItNeverBecomesAnotherButtons() {
+        val have = listOf("L", "R", "FF", "A", "B", "START")
+        val match = TouchInputWindows.matchPads(have, listOf(false, false, false, true, false, false), listOf("L", "FF", "A", "B", "START"))
+        assertEquals(2, match.to[3])   // A's window on A
+        assertEquals(TouchInputWindows.MATCH_REMOVE, match.to[1])
+        assertEquals(listOf(0, TouchInputWindows.MATCH_REMOVE, 1, 2, 3, 4), match.to.toList())
+        assertTrue(match.add.isEmpty())
+        assertFalse(match.waiting)
+    }
+
+    /** The button itself moved under the finger: its window waits for the finger to lift, the new place gets one meanwhile. */
+    @Test fun aHeldWindowWaitsForItsFingerToLift() {
+        val have = listOf("L", "A", "B")
+        val held = TouchInputWindows.matchPads(have, listOf(false, true, false), listOf("L", "A moved", "B"))
+        assertEquals(listOf(0, TouchInputWindows.MATCH_KEEP, 2), held.to.toList())
+        assertEquals(listOf(1), held.add)
+        assertTrue(held.waiting)
+        // Moving on (a DS battle's strip, every few frames): the same two windows serve, none added each time.
+        val next = TouchInputWindows.matchPads(have + "A moved", listOf(false, true, false, false), listOf("L", "A moved again", "B"))
+        assertEquals(listOf(0, TouchInputWindows.MATCH_KEEP, 2, 1), next.to.toList())
+        assertTrue(next.add.isEmpty())
+        val lifted = TouchInputWindows.matchPads(have + "A moved", List(4) { false }, listOf("L", "A moved", "B"))
+        assertEquals(listOf(0, TouchInputWindows.MATCH_REMOVE, 2, 1), lifted.to.toList())
+        assertFalse(lifted.waiting)
+    }
+
+    @Test fun windowsWithNoFingerAreMovedNotRemade() {
+        val match = TouchInputWindows.matchPads(listOf("a", "b"), listOf(false, false), listOf("c", "d", "e"))
+        assertEquals(listOf(0, 1), match.to.toList())
+        assertEquals(listOf(2), match.add)
+    }
 }

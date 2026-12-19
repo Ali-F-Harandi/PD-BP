@@ -12,6 +12,12 @@ object CloudLimits {
     const val MAX_ART = 2_097_152
     /** A ROM hack's rules sheet, gzipped (functions/art.js' RULES_MAX_BYTES, storage.rules). */
     const val MAX_RULES = 2_097_152
+    /** A game's GUIDE sheet, gzipped (functions/art.js' GUIDE_MAX_BYTES, storage.rules). */
+    const val MAX_GUIDE = 524_288
+    /** A game's card picture (CardWebLook, functions/art.js' LOOK_MAX_BYTES). */
+    const val MAX_LOOK = 262_144
+    /** A game's region map sheet, gzipped JSON with its picture inside (RegionWebMap, functions/art.js' MAP_MAX_BYTES). */
+    const val MAX_MAP = 1_048_576
     /** A game's cover at most, and its pixels a side (functions/art.js' COVER_MAX_BYTES / COVER_MAX_SIDE, storage.rules). */
     const val MAX_COVER = 1_048_576
     const val MAX_COVER_SIDE = 2048
@@ -36,6 +42,8 @@ object CloudLimits {
     /** "Open on <device>": a heartbeat this often while a game is up, stale after [LEASE_STALE_MS]. */
     const val LEASE_BEAT_MS = 120_000L
     const val LEASE_STALE_MS = 360_000L
+    /** LIVE VIEW: a changed game goes up at most this often (the rules refuse a write under 4 s after the last). */
+    const val LIVE_EVERY_MS = 5_000L
     /** A copy of a game's save is sent this often while it's played (when it changed and isn't being written). */
     const val PLAYING_UPLOAD_MS = 600_000L
 

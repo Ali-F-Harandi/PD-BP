@@ -5,7 +5,7 @@ gamedata/gen3/records/missions_flag_quests.toml from the player's ROMs - address
 
 - Odyssey v4.1.1: 16-byte records (name, text, unlock flag, done flag, the person shown), found by the first one
   ("Talk to me!"). Its first page lists the open ones, SELECT's red page the done ones (the odyssey_quests fixture).
-- Rhythm v1.4.0 / v1.6.0: three lists of 20-byte records (unlock flag, done flag, a third flag, name, text, 0), found
+- Rhythm v1.4.0 / v1.6.0 / v1.7.1: three lists of 20-byte records (unlock flag, done flag, a third flag, name, text, 0), found
   through the table of the three lists' addresses that the first one's (Crimescene's) record starts; their headings are
   the game's own "Main Quests" / "Daily Quests" / "Raid Quests" (a pointer list). Checked headless on the user's save:
   Main lists Crimescene, Daily Pokemart Lottery and A Mysterious Man, Raid ten Team up! (unlock flag set, done not).
@@ -94,6 +94,7 @@ GAMES = [
     ("MISSIONS_ODYSSEY", "Pokemon Odyssey (v4.1.1).gba", odyssey),
     ("MISSIONS_RHYTHM", "Pokemon Rhythm (v1.4.0).gba", rhythm),
     ("MISSIONS_RHYTHM", "Pokemon Rhythm (v1.6.0).gba", rhythm),  # the same tables: checked equal, written once
+    ("MISSIONS_RHYTHM_V1_7_1", "Pokemon Rhythm (v1.7.1).gba", rhythm),  # two more daily quests, the raid list moved and grown
 ]
 
 

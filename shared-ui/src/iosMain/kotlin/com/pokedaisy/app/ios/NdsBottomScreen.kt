@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -15,17 +15,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.pokedaisy.app.core.PkApiCore
 import com.pokedaisy.app.game.IosNdsBottomBuffer
 import kotlinx.coroutines.flow.collectLatest
+import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
-import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import kotlin.math.roundToInt
 
@@ -176,30 +175,46 @@ internal fun NdsBottomScreen(
     modifier: Modifier = Modifier,
     stretch: Boolean = false,
     centerVertically: Boolean = false,
+    active: Boolean = true,
     inputEnabled: Boolean = true,
     isInputEnabled: () -> Boolean = { inputEnabled },
     onTouch: (down: Boolean, x: Int, y: Int) -> Unit = PkApiCore::ndsTouch,
 ) {
     val scratch = remember(buffer) { ByteArray(IosNdsBottomBuffer.BYTE_COUNT) }
-    var bitmap by remember(buffer) { mutableStateOf<ImageBitmap?>(null) }
+    val skiaBitmap = remember(buffer) { Bitmap().apply { allocPixels(NDS_BOTTOM_IMAGE_INFO) } }
+    val imageBitmap = remember(skiaBitmap) { skiaBitmap.asComposeImageBitmap() }
+    val drawnFrame = remember(buffer) { mutableLongStateOf(0L) }
     val currentEnabled by rememberUpdatedState(inputEnabled)
     val currentIsEnabled by rememberUpdatedState(isInputEnabled)
     val currentOnTouch by rememberUpdatedState(onTouch)
 
-    LaunchedEffect(buffer) {
+    DisposableEffect(skiaBitmap) {
+        onDispose { skiaBitmap.close() }
+    }
+
+    LaunchedEffect(buffer, active) {
+        if (!active) {
+            // Hidden: nothing is copied meanwhile, so the bitmap goes stale. Draw nothing until a fresh copy.
+            drawnFrame.longValue = 0L
+            return@LaunchedEffect
+        }
+        val shownSeq = buffer.frameSequence.value
+        if (shownSeq > 0L && buffer.copyLatestInto(scratch)) {
+            skiaBitmap.installPixels(NDS_BOTTOM_IMAGE_INFO, scratch, IosNdsBottomBuffer.ROW_BYTES)
+            skiaBitmap.notifyPixelsChanged()
+            drawnFrame.longValue = shownSeq
+        }
         buffer.frameSequence.collectLatest { seq ->
             if (seq > 0L) {
                 withFrameNanos {
                     if (buffer.copyLatestInto(scratch)) {
-                        bitmap = Image.makeRaster(
-                            NDS_BOTTOM_IMAGE_INFO,
-                            scratch,
-                            IosNdsBottomBuffer.ROW_BYTES,
-                        ).toComposeImageBitmap()
+                        skiaBitmap.installPixels(NDS_BOTTOM_IMAGE_INFO, scratch, IosNdsBottomBuffer.ROW_BYTES)
+                        skiaBitmap.notifyPixelsChanged()
+                        drawnFrame.longValue = seq
                     }
                 }
             } else {
-                bitmap = null
+                drawnFrame.longValue = 0L
             }
         }
     }
@@ -248,11 +263,11 @@ internal fun NdsBottomScreen(
                 }
             },
     ) {
-        val frame = bitmap ?: return@Canvas
+        if (drawnFrame.longValue <= 0L) return@Canvas
         val dst = dsBottomRect(size.width, size.height, stretch, centerVertically)
         if (dst.width <= 0f || dst.height <= 0f) return@Canvas
         drawImage(
-            image = frame,
+            image = imageBitmap,
             dstOffset = IntOffset(dst.left.roundToInt(), dst.top.roundToInt()),
             dstSize = IntSize(dst.width.roundToInt(), dst.height.roundToInt()),
             filterQuality = FilterQuality.None,

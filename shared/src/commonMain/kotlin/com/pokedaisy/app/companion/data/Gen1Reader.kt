@@ -291,6 +291,8 @@ val GEN1_PURE_RED = GEN1_RED.copy(
 )
 /** PureBlue: PureRed's addresses (its own dex tables object, so a cache never mixes the two carts' pages). */
 val GEN1_PURE_BLUE = GEN1_PURE_RED.copy(pokedex = POKEDEX_PURE_BLUE)
+/** PureGreen: PureRed's addresses too (pokegreen.sym's RAM and tables are pokered.sym's), its own dex tables object. */
+val GEN1_PURE_GREEN = GEN1_PURE_RED.copy(pokedex = POKEDEX_PURE_GREEN)
 
 /**
  * Yellow Legacy v1.0.10 (cRz-Shadows/Pokemon_Yellow_Legacy, a pret/pokeyellow fork: `make` with rgbds 0.6.1 at tag V1.0.10 is
@@ -329,7 +331,7 @@ val GameKind?.isGen1: Boolean get() = this == GameKind.YELLOW || isRedBlue || is
 val GameKind?.isRedBlue: Boolean get() = this == GameKind.RED || this == GameKind.BLUE
 
 /** PureRed or PureBlue: Gen 1's reader over their own RAM ([GEN1_PURE_RED]), tables, art and dex pages. */
-val GameKind?.isPureRgb: Boolean get() = this == GameKind.PURE_RED || this == GameKind.PURE_BLUE
+val GameKind?.isPureRgb: Boolean get() = this == GameKind.PURE_RED || this == GameKind.PURE_BLUE || this == GameKind.PURE_GREEN
 
 const val GEN1_PARTY_MON_SIZE = 44
 const val GEN1_BATTLE_MON_SIZE = 29
@@ -484,7 +486,13 @@ fun readGen1BattleInput(r: MemoryReader, cfg: Gen1Config): Pair<Int, Int> {
 /** Three BCD bytes (wPlayerMoney 99 99 99 = ¥999999). */
 fun bcd(b: ByteArray): Long = b.fold(0L) { acc, x -> acc * 100 + ((x.toInt() shr 4) and 0xF) * 10 + (x.toInt() and 0xF) }
 
+internal val gen1StaleBattlers = StaleBattlers()
 private val EMPTY_BATTLE_MON = BattleMon(0, 0, 0, 0, 0, 0, 0, IntArray(4), IntArray(4))
+
+/** The player's map and tile alone, as [readGen1Telemetry] reads them (LivePosition, between samples): group 0, wCurMap. */
+fun readGen1Position(r: MemoryReader, cfg: Gen1Config): PlayerPosition? = runCatching {
+    PlayerPosition(0, u8(r.readCoreMemory(cfg.curMap, 1), 0), u8(r.readCoreMemory(cfg.xCoord, 1), 0), u8(r.readCoreMemory(cfg.yCoord, 1), 0))
+}.getOrNull()
 
 fun readGen1Telemetry(r: MemoryReader, cfg: Gen1Config): Telemetry {
     val count = u8(r.readCoreMemory(cfg.partyCount, 1), 0).coerceAtMost(PARTY_SIZE)
@@ -533,11 +541,21 @@ fun readGen1Telemetry(r: MemoryReader, cfg: Gen1Config): Telemetry {
     val frames = if (cfg.playTime == 0L) 0L else r.readCoreMemory(cfg.playTime, 5).let { t ->
         (((u8(t, 0) * 60L + u8(t, 2)) * 60L + u8(t, 3)) * 60L + u8(t, 4))
     }
+    // The first moments of a battle still hold the last battle's Pokémon (StaleBattlers): none shown until the new ones are in.
+    val battleInput = if (inBattle) readGen1BattleInput(r, cfg).first else BATTLE_INPUT_NONE
+    val trainerParty = if (battle == 2) enemyParty else null
+    if (!gen1StaleBattlers.fresh(inBattle, frames, battleMons, party, trainerParty, battleMenuWaits(battleInput))) {
+        for (i in battleMons.indices) battleMons[i] = EMPTY_BATTLE_MON
+        if (battle == 1) battleFoes = emptyList()
+    }
+    // wBattleType, three bytes after wIsInBattle: 1 = the old man's catching lesson, 3 = Yellow's PIKACHU caught by OAK -
+    // somebody else's battles, neither the player's wild one nor a trainer's.
+    val tutorial = battle == 1 && u8(r.readCoreMemory(cfg.isInBattle + 3, 1), 0).let { it == 1 || it == 3 }
     return Telemetry(
         frameCounter = frames,
         inBattle = inBattle,
         // wIsInBattle: 1 wild, 2 trainer (BOSS RETRY, SHINY ALERT's count, NUZLOCKE).
-        isTrainerBattle = if (inBattle) battle == 2 else null,
+        isTrainerBattle = if (inBattle && !tutorial) battle == 2 else null,
         isDoubleBattle = false,
         mapGroup = 0,
         mapNum = map,
@@ -548,7 +566,7 @@ fun readGen1Telemetry(r: MemoryReader, cfg: Gen1Config): Telemetry {
         partyCount = party.size,
         party = party,
         battleMons = battleMons,
-        battleInputState = if (inBattle) readGen1BattleInput(r, cfg).first else BATTLE_INPUT_NONE,
+        battleInputState = battleInput,
         itemCount = items.size,
         items = items,
         enemyParty = enemyParty,

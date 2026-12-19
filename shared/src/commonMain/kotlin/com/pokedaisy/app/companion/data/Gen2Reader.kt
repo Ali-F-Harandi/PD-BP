@@ -28,6 +28,9 @@ data class Gen2Config(
     val coords: Long = -1,      // wYCoord, wXCoord when they aren't right after wMapNumber (Crystal Clear moved the map ids)
     val backupMapGroup: Long,   // wBackupMapGroup, wBackupMapNumber: where a SPECIAL landmark's map is (the town map's rule)
     val battleMode: Long,       // wBattleMode: 0 none, 1 wild, 2 trainer
+    /** wBattleType from [battleMode] on (wTempWildMonSpecies and wOtherTrainerClass between them), 3 = the catching
+     * lesson; -1 = not checked in this game. */
+    val battleTypeOff: Int = 3,
     val battleMon: Long,        // wBattleMon: battle_struct (32 bytes)
     val enemyMon: Long,         // wEnemyMon
     val otPartyCount: Long,     // wOTPartyCount, then wOTPartySpecies
@@ -54,6 +57,8 @@ data class Gen2Config(
     val pokedex: PokedexTables? = null,
     /** The highest species id (Crystal's 251 Dex numbers; Prism's own 254 ids - 253 is EGG there too). */
     val speciesCount: Int = 251,
+    /** EGG's id in wPartySpecies (Crystal's and its hacks' 0xFD; Ambrosia's 0xFE, past its 253 species). */
+    val egg: Int = 0xFD,
     /** The pockets' sizes: wNumItems' and wNumBalls' {item, quantity} pairs, wNumKeyItems' ids. */
     val itemsMax: Int = 20,
     val ballsMax: Int = 12,
@@ -86,11 +91,41 @@ data class Gen2Config(
     /** The left column of BattleMenu and of BattleMonMenu (SWITCH / STATS / CANCEL). */
     val battleMenuLeft: Int = 0x09,
     val switchMenuLeft: Int = 0x0C,
+    /** BattleMonMenu's top row and its items (Crystal: SWITCH / STATS / CANCEL from row 12; Ambrosia: + MOVES, from row 10). */
+    val switchMenuTop: Int = 0x0C,
+    val switchMenuRows: Int = 3,
+    /**
+     * The party menu is a 2 x 3 grid with no CANCEL row and no cursor tile (Ambrosia): wMenuCursorY still counts the slots,
+     * DOWN / UP move it two, RIGHT / LEFT one; told by its first tiles (0x00, 0x01 top left, its frame 0x6F at row 4).
+     */
+    val partyGrid: Boolean = false,
     /** wEnemyStats: the foe's five stats before any stat stage (wEnemyMon's carry them: a LEER cuts its Defense to 66%
      * there); a bus address in C000-CFFF. Crystal and its hacks' C6C1, Gold / Silver's CB9F (each `*_battle` fixture).
      * -1 = the battle struct's own: Polished Crystal keeps stages out of it (its LEER left the Defense as it was). */
     val enemyStats: Long = 0xC6C1L,
+    /** How the game reads a shiny one and a gender off the DVs. */
+    val dvRules: Gen2DvRules = Gen2DvRules.CRYSTAL,
 )
+
+/** The DV pair's (Attack << 4 | Defense, Speed << 4 | Special) two rules, CheckShininess and GetGender. */
+enum class Gen2DvRules {
+    CRYSTAL,
+    /** Ambrosia's own (its cart's 02:4A10 and 14:4827). */
+    AMBROSIA;
+
+    fun shiny(dv0: Int, dv1: Int): Boolean = when (this) {
+        CRYSTAL -> gen2Shiny(dv0, dv1)
+        // Defense 12 or 13, Speed 15, Attack 2, 3, 6, 7, 10, 11, 14 or 15; Special isn't looked at.
+        AMBROSIA -> dv0 and 0x20 != 0 && dv0 and 0x0F in 12..13 && dv1 shr 4 == 15
+    }
+
+    /** The byte the species' ratio is held against (female at or under it). */
+    fun genderByte(dv0: Int, dv1: Int): Int = when (this) {
+        CRYSTAL -> (dv0 and 0xF0) or (dv1 shr 4)
+        // The lowest bits: Special's (turned over) 0x80, Defense's 0x40, Attack's (turned over) 0x20.
+        AMBROSIA -> ((dv1.inv() and 1) shl 7) or ((dv0 and 1) shl 6) or ((dv0.inv() and 0x10) shl 1)
+    }
+}
 
 /** Crystal's Mail (FLOWER_MAIL 0x9E, SURF_MAIL 0xB5 .. MIRAGE_MAIL 0xBD): the party menu marks a mon holding one with Mail's icon. */
 val GEN2_MAIL_ITEMS = setOf(0x9E) + (0xB5..0xBD)
@@ -100,6 +135,9 @@ val GEN2_MAIL_ITEMS = setOf(0x9E) + (0xB5..0xBD)
 fun wramx(bank: Int, addr: Int): Long = (bank.toLong() shl 16) or addr.toLong()
 
 /** Retail English Crystal: rev 0, rev 1 (USA, Europe) and Australia share every address here. */
+/** wBattleType: BATTLETYPE_TUTORIAL. */
+private const val GEN2_BATTLE_TUTORIAL = 3
+
 val GEN2_CRYSTAL = Gen2Config(
     partyCount = wramx(1, 0xDCD7),
     partyMons = wramx(1, 0xDCDF),
@@ -277,6 +315,7 @@ val GEN2_CRYSTAL_CLEAR_V2_5_11 = GEN2_CRYSTAL_CLEAR_V2_6_0.copy(pokedex = POKEDE
  * descriptions are packed by its own text engine ([POKEDEX_PRISM], [Gen2PackedText]).
  */
 val GEN2_PRISM = GEN2_CRYSTAL.copy(
+    battleTypeOff = -1,
     numPcItems = -1,
     numItems = wramx(1, 0xD866),
     numKeyItems = wramx(1, 0xD8B8),
@@ -295,6 +334,57 @@ val GEN2_PRISM = GEN2_CRYSTAL.copy(
 )
 
 /**
+ * Ambrosia v3.2.1 (AndrewC101/PokemonAmbrosia, a pret/pokecrystal fork on rgbds 1.0.0). Its tag's build isn't the release
+ * byte for byte (the battle engine, trainer parties and followers moved), but bank 0 and WRAM are: every address here is
+ * the tag's pokecrystal.sym, checked on headless dumps of a new game (the `ambrosia*` fixtures). Crystal's structs; most of
+ * WRAM bank 1 sits 11 bytes later, as in Crystal Legacy, and the bag is its own: ITEMS 40, KEY ITEMS 30, the PC's 40. Its 253
+ * species are ids of its own (EGG 0xFE), named, typed and grown by its own tables ([growthRates]: Gen 2's numbering).
+ */
+val GEN2_AMBROSIA = GEN2_CRYSTAL.copy(
+    partyCount = wramx(1, 0xDCE2),
+    partyMons = wramx(1, 0xDCEA),
+    numItems = wramx(1, 0xD884),
+    numKeyItems = wramx(1, 0xD8D6),
+    numBalls = wramx(1, 0xD8F6),
+    numPcItems = wramx(1, 0xD910),
+    tmsHms = wramx(1, 0xD84B),
+    money = wramx(1, 0xD840),
+    mapGroup = wramx(1, 0xDCC0),
+    backupMapGroup = wramx(1, 0xDCB8),
+    battleMode = wramx(1, 0xD238),
+    enemyMon = wramx(1, 0xD211),
+    otPartyCount = wramx(1, 0xD28B),
+    otPartyMons = wramx(1, 0xD293),
+    playerGender = wramx(1, 0xD47D),
+    gameTime = wramx(1, 0xD4CF),
+    dexCaught = wramx(1, 0xDEA4),
+    dexSeen = wramx(1, 0xDEC4),
+    moveMenuType = wramx(1, 0xD240),
+    partyMenuAction = wramx(1, 0xD14C),
+    curBattleMon = wramx(1, 0xD0DF),
+    landmarks = mapLandmarksAmbrosia,
+    genderRatios = gen2GenderRatiosAmbrosia,
+    tmItems = gen2TmItemsAmbrosia,
+    pokedex = POKEDEX_AMBROSIA,
+    speciesCount = 253,
+    egg = 0xFE,
+    itemsMax = 40,
+    keyItemsMax = 30,
+    pcItemsMax = 40,
+    growthRates = gen2GrowthRatesAmbrosia,
+    switchMenuTop = 0x0A,
+    switchMenuRows = 4,
+    partyGrid = true,
+    dvRules = Gen2DvRules.AMBROSIA,
+)
+
+/**
+ * Ambrosia v3.2.0, the release before: its tag builds it byte for byte, and its pokecrystal.sym has every WRAM and bank 0
+ * address of 3.2.1's tag (only ROMX moved), so this is [GEN2_AMBROSIA] with its own dex tables ([GEN2_DEX_AMBROSIA_V3_2_0]).
+ */
+val GEN2_AMBROSIA_V3_2_0 = GEN2_AMBROSIA.copy(pokedex = POKEDEX_AMBROSIA_V3_2_0)
+
+/**
  * Polished Crystal 3.2.0-3.2.3, the normal and the faithful builds (Rangi42's open-source Crystal hack): every RAM address
  * here is the same in all eight (their release .sym files agree), taken from them. Crystal's engine with its own data:
  * a 48-byte party_struct with three DV bytes, a personality and a form byte (gender bit 7, egg bit 6, the species'
@@ -302,6 +392,7 @@ val GEN2_PRISM = GEN2_CRYSTAL.copy(
  * key items (their own ids, a 0-terminated list), TMs / HMs (a bit each). Its tables: gen_polished_crystal_tables.py.
  */
 val GEN2_POLISHED_CRYSTAL = GEN2_CRYSTAL.copy(
+    battleTypeOff = -1,
     numPcItems = -1,
     enemyStats = -1,
     partyCount = wramx(1, 0xDCCE),
@@ -432,7 +523,6 @@ var activeGen2: Gen2Config = GEN2_CRYSTAL
 
 const val GEN2_PARTY_MON_SIZE = 48
 const val GEN2_BATTLE_MON_SIZE = 32
-private const val GEN2_EGG = 0xFD
 internal const val GEN2_TMS_HMS = 57
 /** wPartyMonNicknames' 11-byte names, right after wPartyMonOT (6 x 11): see [readGen2Telemetry]. */
 private const val GEN2_NAME_LEN = 11
@@ -443,15 +533,15 @@ private fun u8(b: ByteArray, o: Int) = b[o].toInt() and 0xFF
 
 /**
  * The party menu's gender (GetGender): genderless at ratio 255, all male at 0, all female at 254,
- * else female while (Attack DV << 4 | Speed DV) is at most the ratio.
+ * else female while (Attack DV << 4 | Speed DV) is at most the ratio ([Gen2DvRules.genderByte]: Ambrosia's is its own).
  */
-fun gen2Gender(species: Int, dvs0: Int, dvs1: Int, ratios: IntArray): Int {
+fun gen2Gender(species: Int, dvs0: Int, dvs1: Int, ratios: IntArray, rules: Gen2DvRules = Gen2DvRules.CRYSTAL): Int {
     val r = ratios.getOrNull(species) ?: return GENDER_SYMBOL_UNKNOWN
     return when (r) {
         255 -> GENDER_SYMBOL_NONE
         0 -> GENDER_SYMBOL_MALE
         254 -> GENDER_SYMBOL_FEMALE
-        else -> if (r < ((dvs0 and 0xF0) or (dvs1 shr 4))) GENDER_SYMBOL_MALE else GENDER_SYMBOL_FEMALE
+        else -> if (r < rules.genderByte(dvs0, dvs1)) GENDER_SYMBOL_MALE else GENDER_SYMBOL_FEMALE
     }
 }
 
@@ -468,19 +558,19 @@ fun decodeGen2PartyMon(raw: ByteArray, off: Int, cfg: Gen2Config, egg: Boolean =
     val exp = ((u8(raw, off + 8).toLong() shl 16) or (u8(raw, off + 9).toLong() shl 8) or u8(raw, off + 10).toLong())
     return Mon(
         // An egg: Gen 2 keeps its species in the struct (EGG is only in wPartySpecies) - shown as the egg (Gen2Art's 253).
-        species = if (egg) GEN2_EGG else species,
+        species = if (egg) cfg.egg else species,
         level = level,
         hp = be16(raw, off + 34),
         maxHp = be16(raw, off + 36),
         status = u8(raw, off + 32).toLong(),   // Gen 3's bits: sleep 0-2, PSN, BRN, FRZ, PAR
         moves = IntArray(4) { u8(raw, off + 2 + it) },
         pp = IntArray(4) { u8(raw, off + 23 + it) and 0x3F },   // top 2 bits: PP Ups
-        genderSymbol = if (egg) GENDER_SYMBOL_NONE else gen2Gender(species, u8(raw, off + 21), u8(raw, off + 22), cfg.genderRatios),
+        genderSymbol = if (egg) GENDER_SYMBOL_NONE else gen2Gender(species, u8(raw, off + 21), u8(raw, off + 22), cfg.genderRatios, cfg.dvRules),
         exp = exp,
         isEgg = egg,
         heldItem = u8(raw, off + 1),
         personality = gen2MonKey(raw, off),   // no personality in Gen 2: the switch's key (GbPartySwitch)
-        shiny = !egg && gen2Shiny(u8(raw, off + 21), u8(raw, off + 22)),
+        shiny = !egg && cfg.dvRules.shiny(u8(raw, off + 21), u8(raw, off + 22)),
         stats = if (egg) null else gen2Stats(raw, off + 21, statExp = List(5) { be16(raw, off + 11 + 2 * it) }, hpStats = off + 36),
     )
 }
@@ -499,7 +589,7 @@ private fun gen2Stats(raw: ByteArray, dvs: Int, statExp: List<Int>, hpStats: Int
  * Crystal's personality +9) and stats; a wild Pokémon has no stat experience / EVs. [Mon.stats] for battle INFO's STATS.
  */
 fun gen2WildFoe(raw: ByteArray, cfg: Gen2Config, unmodified: ByteArray? = null): Mon? {
-    val b = (if (cfg.polished) decodePolishedBattleMon(raw) else decodeGen2BattleMon(raw, cfg.speciesCount)) ?: return null
+    val b = (if (cfg.polished) decodePolishedBattleMon(raw) else decodeGen2BattleMon(raw, cfg.speciesCount, cfg.dvRules)) ?: return null
     // Max HP from the battle struct (no stage touches it), the other five from [unmodified] (wEnemyStats) when there is one.
     fun stats(maxHp: Int, at: Int): List<Int> =
         listOf(be16(raw, maxHp)) + List(5) { if (unmodified != null) be16(unmodified, 2 * it) else be16(raw, at + 2 * it) }
@@ -539,7 +629,7 @@ internal fun gen2Nickname(raw: ByteArray, off: Int, polished: Boolean): String? 
 }
 
 /** A battle_struct (wBattleMon / wEnemyMon); its types are the battler's current ones. */
-fun decodeGen2BattleMon(raw: ByteArray, speciesCount: Int = 251): BattleMon? {
+fun decodeGen2BattleMon(raw: ByteArray, speciesCount: Int = 251, rules: Gen2DvRules = Gen2DvRules.CRYSTAL): BattleMon? {
     val species = u8(raw, 0)
     if (species !in 1..speciesCount) return null
     return BattleMon(
@@ -555,7 +645,7 @@ fun decodeGen2BattleMon(raw: ByteArray, speciesCount: Int = 251): BattleMon? {
         item = u8(raw, 1),
         // Attack, Defense, Speed, Sp. Atk, Sp. Def - BattleMon's order is Gen 3's.
         stats = IntArray(5) { be16(raw, 20 + 2 * it) },
-        shiny = gen2Shiny(u8(raw, 6), u8(raw, 7)),
+        shiny = rules.shiny(u8(raw, 6), u8(raw, 7)),
     )
 }
 
@@ -604,6 +694,7 @@ fun gen2Landmark(cfg: Gen2Config, group: Int, num: Int, backupGroup: Int, backup
     return if (lm == 0) cfg.landmarks[backupGroup * 256 + backupNum] ?: 0 else lm
 }
 
+internal val gen2StaleBattlers = StaleBattlers()
 private val EMPTY_BATTLE_MON = BattleMon(0, 0, 0, 0, 0, 0, 0, IntArray(4), IntArray(4))
 
 /** The PC's item storage (wNumPCItems), in its own order; null where it isn't mapped or isn't well formed (no save loaded).
@@ -669,6 +760,16 @@ fun readGen2PokedexState(r: MemoryReader, cfg: Gen2Config, tables: PokedexTables
     return PokedexState(tables, bits(r.readCoreMemory(cfg.dexSeen, bytes)) + caught, caught, national = true)
 }
 
+/** wMapGroup, wMapNumber, wYCoord, wXCoord. */
+private fun gen2MapBytes(r: MemoryReader, cfg: Gen2Config): ByteArray =
+    if (cfg.coords < 0) r.readCoreMemory(cfg.mapGroup, 4) else r.readCoreMemory(cfg.mapGroup, 2) + r.readCoreMemory(cfg.coords, 2)
+
+/** The player's map and tile alone, as [readGen2Telemetry] reads them (LivePosition, between samples). */
+fun readGen2Position(r: MemoryReader, cfg: Gen2Config): PlayerPosition? = runCatching {
+    val b = gen2MapBytes(r, cfg)
+    PlayerPosition(u8(b, 0), u8(b, 1), u8(b, 3), u8(b, 2))
+}.getOrNull()
+
 fun readGen2Telemetry(r: MemoryReader, cfg: Gen2Config): Telemetry {
     val countRaw = r.readCoreMemory(cfg.partyCount, 1 + PARTY_SIZE)
     // wPartySpecies ends in 0xFF after the count: anything else is WRAM before a save is loaded.
@@ -679,7 +780,7 @@ fun readGen2Telemetry(r: MemoryReader, cfg: Gen2Config): Telemetry {
     val nicknames = r.readCoreMemory(cfg.partyMons + GEN2_NICKNAMES_AFTER_MONS, PARTY_SIZE * GEN2_NAME_LEN)
     val party = (0 until count).mapIndexedNotNull { i, _ ->
         val mon = if (cfg.polished) decodePolishedPartyMon(partyRaw, i * GEN2_PARTY_MON_SIZE, cfg)
-        else decodeGen2PartyMon(partyRaw, i * GEN2_PARTY_MON_SIZE, cfg, egg = u8(countRaw, 1 + i) == GEN2_EGG)
+        else decodeGen2PartyMon(partyRaw, i * GEN2_PARTY_MON_SIZE, cfg, egg = u8(countRaw, 1 + i) == cfg.egg)
         mon?.copy(nickname = gen2Nickname(nicknames, i * GEN2_NAME_LEN, cfg.polished))
     }
 
@@ -693,7 +794,7 @@ fun readGen2Telemetry(r: MemoryReader, cfg: Gen2Config): Telemetry {
     var battleFoes = emptyList<Mon>()
     if (inBattle) {
         val size = if (cfg.polished) POLISHED_BATTLE_MON_SIZE else GEN2_BATTLE_MON_SIZE
-        fun battler(raw: ByteArray) = if (cfg.polished) decodePolishedBattleMon(raw) else decodeGen2BattleMon(raw, cfg.speciesCount)
+        fun battler(raw: ByteArray) = if (cfg.polished) decodePolishedBattleMon(raw) else decodeGen2BattleMon(raw, cfg.speciesCount, cfg.dvRules)
         battler(r.readCoreMemory(cfg.battleMon, size))?.let { battleMons[BATTLE_POS_PLAYER_LEFT] = it }
         val enemyRaw = r.readCoreMemory(cfg.enemyMon, size)
         battler(enemyRaw)?.let { battleMons[BATTLE_POS_OPPONENT_LEFT] = it }
@@ -710,19 +811,28 @@ fun readGen2Telemetry(r: MemoryReader, cfg: Gen2Config): Telemetry {
         }
     }
 
-    val map = if (cfg.coords < 0) r.readCoreMemory(cfg.mapGroup, 4)
-        else r.readCoreMemory(cfg.mapGroup, 2) + r.readCoreMemory(cfg.coords, 2)
+    val map = gen2MapBytes(r, cfg)
     val backup = r.readCoreMemory(cfg.backupMapGroup, 2)
     val group = u8(map, 0)
     val num = u8(map, 1)
     val t = r.readCoreMemory(cfg.gameTime, 5)
     val frames = (((be16(t, 0) * 60L + u8(t, 2)) * 60L + u8(t, 3)) * 60L + u8(t, 4))
+    // The first moments of a battle still hold the last battle's Pokémon (StaleBattlers): none shown until the new ones are in.
+    val battleInput = if (inBattle) readGen2BattleInput(r, cfg).first else BATTLE_INPUT_NONE
+    val trainerParty = if (battle == 2) enemyParty else null
+    if (!gen2StaleBattlers.fresh(inBattle, frames, battleMons, party, trainerParty, battleMenuWaits(battleInput))) {
+        for (i in battleMons.indices) battleMons[i] = EMPTY_BATTLE_MON
+        if (battle == 1) battleFoes = emptyList()
+    }
     val m = r.readCoreMemory(cfg.money, 3)
+    // The catching lesson (DUDE's, on Route 30) is fought by somebody else: neither the player's wild battle nor a trainer's.
+    val tutorial = battle == 1 && cfg.battleTypeOff >= 0 &&
+        u8(r.readCoreMemory(cfg.battleMode + cfg.battleTypeOff, 1), 0) == GEN2_BATTLE_TUTORIAL
     return Telemetry(
         frameCounter = frames,
         inBattle = inBattle,
         // wBattleMode: 1 wild, 2 trainer (BOSS RETRY, SHINY ALERT's count, NUZLOCKE).
-        isTrainerBattle = if (inBattle) battle == 2 else null,
+        isTrainerBattle = if (inBattle && !tutorial) battle == 2 else null,
         isDoubleBattle = false,
         mapGroup = group,
         mapNum = num,
@@ -733,7 +843,7 @@ fun readGen2Telemetry(r: MemoryReader, cfg: Gen2Config): Telemetry {
         partyCount = party.size,
         party = party,
         battleMons = battleMons,
-        battleInputState = if (inBattle) readGen2BattleInput(r, cfg).first else BATTLE_INPUT_NONE,
+        battleInputState = battleInput,
         itemCount = items.size,
         items = items,
         enemyParty = enemyParty,
@@ -751,6 +861,7 @@ fun readGen2Telemetry(r: MemoryReader, cfg: Gen2Config): Telemetry {
             cfg.polished -> runCatching { readPolishedProgress(r) }.getOrNull()
             cfg === GEN2_CRYSTAL || cfg in GEN2_CRYSTAL_EU -> runCatching { readCrystalProgress(r) }.getOrNull()
             cfg === GEN2_CRYSTAL_LEGACY -> runCatching { readCrystalProgress(r, CRYSTAL_LEGACY_GUIDE_RAM) }.getOrNull()
+            cfg === GEN2_GOLD || cfg === GEN2_SILVER -> runCatching { readCrystalProgress(r, GOLD_SILVER_GUIDE_RAM) }.getOrNull()
             else -> null
         },
         // The CARD tab: Crystal's and Gold / Silver's own two pages (Gen2TrainerCard), on the carts whose card is mapped.
@@ -763,11 +874,20 @@ val GameKind?.isGameBoyGame: Boolean get() = isGen1 || isGen2
 
 /** Crystal or a hack of it (Crystal Clear, Prism, Polished Crystal). */
 val GameKind?.isCrystalFamily: Boolean get() = this == GameKind.CRYSTAL || this == GameKind.CRYSTAL_CLEAR || this == GameKind.PRISM ||
-    this == GameKind.POLISHED_CRYSTAL || this == GameKind.CRYSTAL_LEGACY
+    this == GameKind.POLISHED_CRYSTAL || this == GameKind.CRYSTAL_LEGACY || this == GameKind.AMBROSIA
 
 /** Gold, Silver: retail Gen 2 before Crystal, one RAM layout and one look ([GEN2_GOLD]). */
 val GameKind?.isGoldSilver: Boolean get() = this == GameKind.GOLD || this == GameKind.SILVER
 
 /** A Gen 2 game (Gold, Silver, the Crystal family): Gen 2's reader ([readGen2Telemetry]), PACK, POKéGEAR maps and battle menus. */
 val GameKind?.isGen2: Boolean get() = isCrystalFamily || isGoldSilver
+
+/**
+ * HINTS ON GAME's games (GameMoveHints.kt): the move list is MoveSelectionScreen's box from tile (4, 12) to (19, 17), a move
+ * a row from (6, 13), in every Western cart of these - each checked headless on its own move list. The Japanese carts lay
+ * it out another way (Gen1Config.moveMenuRowStep 2), and the hacks are left out until checked.
+ */
+fun gbMoveHintsGame(kind: GameKind?, language: Char): Boolean = language != 'J' && kind in setOf(
+    GameKind.CRYSTAL, GameKind.GOLD, GameKind.SILVER, GameKind.YELLOW, GameKind.RED, GameKind.BLUE,
+)
 

@@ -6,7 +6,7 @@ order: 4
 keywords: [legal, copyright, dmca, takedown, notice, counter notice, infringement, trademark, nintendo, affiliated, terms, license, gpl, rights holder, report content]
 ---
 
-PokeDaisy is a free, open source fan project. It isn't affiliated with or endorsed by Nintendo, Game Freak, Creatures Inc. or The Pokémon Company. Pokémon and all related names are trademarks of their owners; Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, Nintendo 3DS and Nintendo Switch are trademarks of Nintendo; iPhone and iPad are trademarks of Apple. ROM hacks belong to their creators.
+PokeDaisy is a free, open source fan project. It isn't affiliated with or endorsed by Nintendo, Game Freak, Creatures Inc. or The Pokémon Company. Pokémon and all related names are trademarks of their owners; Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, Nintendo 3DS and Nintendo Switch are trademarks of Nintendo; PlayStation and PS Vita are trademarks of Sony Interactive Entertainment; iPhone and iPad are trademarks of Apple. ROM hacks belong to their creators.
 
 ## No games included
 
@@ -14,15 +14,19 @@ PokeDaisy comes with no games, no BIOS files, no console keys and no game art. I
 
 DS games run on the emulator's own built-in stand-ins for the DS's system files, unless you put dumps of your own console's in PokeDaisy's folder. No DS BIOS or firmware comes with PokeDaisy or is linked from it, on any platform.
 
+The pictures the companion shows from a game (the party menu's art, the region map, the trainer card, the heroes for `MAKEOVER`) are rebuilt on your device from your own copy of that game, and stay there. PokeDaisy only knows where to find them; it carries none of them.
+
+PokeDaisy is never sold, and nothing in it is locked behind a payment. Supporting it on Ko-fi, Patreon or Buy Me a Coffee is optional and unlocks nothing in the app.
+
 ## The Nintendo Switch version
 
 The Nintendo Switch version comes with no Switch firmware, keys or patches, and doesn't help you modify a console: no guide, no link to one. It is a plain homebrew program (a `.nro`) that plays Game Boy, Game Boy Color, Game Boy Advance and DS games from your own files. It never opens a Switch game, never reads the console's keys or system files, has no account and doesn't go online.
 
 It uses only two of the console's services beyond the basics every homebrew program has: making its own memory runnable, which the DS games' fast way of running needs (as every emulator on the console does), and the console's own boost speed while a DS game runs, put back when the game ends. [Nintendo Switch (homebrew)](switch.md) has the rest, and the risks of using a modified console.
 
-The pictures the companion shows from a game (the party menu's art, the region map, the trainer card, the heroes for `MAKEOVER`) are rebuilt on your device from your own copy of that game, and stay there. PokeDaisy only knows where to find them; it carries none of them.
+## The PS Vita version
 
-PokeDaisy is never sold, and nothing in it is locked behind a payment. Supporting it on Ko-fi, Patreon or Buy Me a Coffee is optional and unlocks nothing in the app.
+The PS Vita version comes with no console firmware, keys or patches, and doesn't help you modify a console: no guide, no link to one. It is a plain homebrew program (a `.vpk`) that plays Game Boy, Game Boy Color and Game Boy Advance games from your own files. It never opens a Vita, PSP or PlayStation game, keeps to its own folder, has no account and doesn't go online. [PS Vita (homebrew)](vita.md) has the rest, and the risks of using a modified console.
 
 ## Where we host anything
 

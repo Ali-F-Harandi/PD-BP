@@ -1,12 +1,16 @@
 #pragma once
 
+#include <atomic>
 #include <cerrno>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <mutex>
 #include <sys/stat.h>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
@@ -133,31 +137,81 @@ public:
     std::string path;
     bool readOnly = false;
 
+    void markDirty()
+    {
+        quietFrames_ = 0;
+        if (path.empty() || readOnly) return;
+        dirty_ = true;
+    }
+
+    bool stage(const uint8_t* data, size_t length)
+    {
+        if (!data || length == 0 || path.empty() || readOnly) return false;
+        bytes_.assign(data, data + length);
+        ++generation_;
+        dirty_ = false;
+        pending_ = true;
+        return true;
+    }
+
     void update(const uint8_t* data, size_t length)
     {
         if (!data || length == 0) return;
         quietFrames_ = 0;
         if (path.empty() || readOnly) return;
         bytes_.assign(data, data + length);
+        ++generation_;
+        dirty_ = false;
         pending_ = true;
     }
 
-    bool pending() const { return pending_; }
+    bool dirty() const { return dirty_; }
+    bool pending() const { return pending_ || dirty_; }
     bool failed() const { return failed_; }
+    bool inFlight() const { return inFlight_; }
     bool settling() const { return quietFrames_ < QUIET_FRAMES; }
 
     // Called once after each emulated frame. A failed commit gets another attempt only after backoff.
     bool frameElapsed()
     {
         if (settling()) ++quietFrames_;
-        if (!pending_) return false;
+        if (!pending_ && !dirty_) return false;
+        if (inFlight_) return false;
         if (retryFrames_ > 0) --retryFrames_;
         return !settling() && retryFrames_ == 0;
     }
 
+    bool takeForAsyncFlush(std::string& outPath, std::vector<uint8_t>& outBytes)
+    {
+        if (!pending_ || inFlight_) return false;
+        outPath = path;
+        outBytes = bytes_;
+        inFlight_ = true;
+        inFlightGeneration_ = generation_;
+        return true;
+    }
+
+    // The result of the write takeForAsyncFlush handed out. It settles the save only if those were the bytes staged
+    // now: a state load (update) or a new stage since then left newer bytes that still have to reach the file.
+    void noteAsyncResult(bool ok)
+    {
+        if (!inFlight_) return;
+        inFlight_ = false;
+        if (ok) {
+            if (!dirty_ && generation_ == inFlightGeneration_) pending_ = false;
+            failed_ = false;
+            retryFrames_ = 0;
+        } else {
+            failed_ = true;
+            retryFrames_ = RETRY_FRAMES;
+        }
+    }
+
+    // Writes the staged bytes now. The caller makes sure no async write is still running (AsyncBatteryFlusher::waitIdle
+    // and its result taken), else that older write could land after this one.
     bool flush()
     {
-        if (!pending_) return false;
+        if (!pending_ || inFlight_) return false;
         if (!replaceBatteryFile(path, bytes_.data(), bytes_.size())) {
             failed_ = true;
             retryFrames_ = RETRY_FRAMES;
@@ -173,10 +227,107 @@ private:
     static constexpr int QUIET_FRAMES = 30;
     static constexpr int RETRY_FRAMES = 120;
     std::vector<uint8_t> bytes_;
+    bool dirty_ = false;
     bool pending_ = false;
     bool failed_ = false;
+    bool inFlight_ = false;
+    uint64_t generation_ = 0;   // bumped whenever bytes_ changes
+    uint64_t inFlightGeneration_ = 0;
     int quietFrames_ = QUIET_FRAMES;
     int retryFrames_ = 0;
+};
+
+class AsyncBatteryFlusher {
+public:
+    AsyncBatteryFlusher() = default;
+    ~AsyncBatteryFlusher() { shutdown(); }
+
+    AsyncBatteryFlusher(const AsyncBatteryFlusher&) = delete;
+    AsyncBatteryFlusher& operator=(const AsyncBatteryFlusher&) = delete;
+
+    void enqueue(std::string path, std::vector<uint8_t> bytes)
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!started_) {
+            started_ = true;
+            stop_ = false;
+            worker_ = std::thread(&AsyncBatteryFlusher::run, this);
+        }
+        jobPath_ = std::move(path);
+        jobBytes_ = std::move(bytes);
+        hasJob_ = true;
+        cv_.notify_one();
+    }
+
+    bool pollResult(bool& okOut)
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!hasResult_) return false;
+        okOut = lastOk_;
+        hasResult_ = false;
+        return true;
+    }
+
+    void waitIdle()
+    {
+        std::unique_lock<std::mutex> lock(mu_);
+        if (!started_) return;
+        doneCv_.wait(lock, [this] { return !busy_ && !hasJob_; });
+    }
+
+    void shutdown()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            if (!started_) return;
+            stop_ = true;
+            cv_.notify_one();
+        }
+        if (worker_.joinable()) worker_.join();
+        std::lock_guard<std::mutex> lock(mu_);
+        started_ = false;
+        busy_ = false;
+        hasJob_ = false;
+    }
+
+private:
+    void run()
+    {
+        while (true) {
+            std::string path;
+            std::vector<uint8_t> bytes;
+            {
+                std::unique_lock<std::mutex> lock(mu_);
+                cv_.wait(lock, [this] { return stop_ || hasJob_; });
+                if (stop_ && !hasJob_) break;
+                path = std::move(jobPath_);
+                bytes = std::move(jobBytes_);
+                hasJob_ = false;
+                busy_ = true;
+            }
+            const bool ok = replaceBatteryFile(path, bytes.data(), bytes.size());
+            {
+                std::lock_guard<std::mutex> lock(mu_);
+                busy_ = false;
+                lastOk_ = ok;
+                hasResult_ = true;
+                if (!hasJob_) doneCv_.notify_all();
+            }
+        }
+    }
+
+    std::mutex mu_;
+    std::condition_variable cv_;
+    std::condition_variable doneCv_;
+    std::thread worker_;
+    bool started_ = false;
+    bool stop_ = false;
+    bool busy_ = false;
+    bool hasJob_ = false;
+    bool hasResult_ = false;
+    bool lastOk_ = false;
+    std::string jobPath_;
+    std::vector<uint8_t> jobBytes_;
 };
 
 } // namespace pk::nds

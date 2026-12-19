@@ -48,6 +48,7 @@ data class AchievementsState(
     val trackers: List<LeaderboardTracker> = emptyList(),
     /** The game's leaderboards (none for most sets). */
     val leaderboards: List<Leaderboard> = emptyList(),
+
 )
 
 data class Leaderboard(

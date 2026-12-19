@@ -13,6 +13,7 @@
 # the same in both games and in rev 2's ROMs, byte for byte); the POKéMON
 # switch isn't: R/S's party menu keeps its cursor in a sprite, not gPartyMenu.
 [config.ruby]
+trainerCard = 'TRAINER_CARD_RUBY'
 itemDescs = { preset = 'vanilla', base = 0x083C5580, count = { ref = 'RUBY_SAPPHIRE_ITEMS' } }
 playerParty = 0x03004360
 playerPartyCount = 0x03004350

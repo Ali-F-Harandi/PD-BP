@@ -7,6 +7,10 @@ extension CoopCryptoKit: IosCoopPrimitives {}
 @main
 struct PokeDaisyApp: App {
     init() {
+        // First, so a crash in the rest of the start is caught too (once the player has turned reports on).
+        #if canImport(FirebaseCrashlytics)
+        PokeDaisyHost.shared.installCrashReporter(reporter: FirebaseCrashReporter())
+        #endif
         PokeDaisyHost.shared.installCoopCrypto(primitives: CoopCryptoKit())
         PokeDaisyHost.shared.installCoopNetwork(tcp: CoopTcp(), discovery: CoopBonjour())
         PokeDaisyHost.shared.start()

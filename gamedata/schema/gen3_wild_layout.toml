@@ -1,0 +1,43 @@
+# WildLayout's fields (GuideRom.kt), checked against it by scripts/gen_gamedata.py.
+# type: long | int | bool | char | string | item_descs | int_range | long_list | int_list | int_set |
+# long_set | int_map | ref (a Kotlin val's name);
+# record names the schema of a value a config may spell out as a sub-table.
+
+version = 1
+kotlin_class = 'WildLayout'
+kotlin_file = 'GuideRom.kt'
+
+[field.stride]
+kotlin = 'Int'
+type = 'int'
+
+[field.land]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+[field.water]
+kotlin = 'Int'
+type = 'int'
+default = 1
+
+[field.rockSmash]
+kotlin = 'Int'
+type = 'int'
+default = 2
+
+[field.fishing]
+kotlin = 'Int'
+type = 'int'
+default = 3
+
+[field.sand]
+kotlin = 'Int'
+type = 'int'
+default = -1
+
+[field.odds]
+kotlin = 'WildOdds'
+type = 'ref'
+record = 'gen3_wild_odds'
+default = 'WildOdds.GEN3'

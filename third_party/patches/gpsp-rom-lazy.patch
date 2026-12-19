@@ -1,0 +1,111 @@
+--- a/gba_memory.c
++++ b/gba_memory.c
+@@ -2618,6 +2618,52 @@
+   }                                                                           \
+ 
+ 
++/* PokeDaisy: the host's arena reads the game itself, on demand (the 3DS
++ * port's Old 3DS 64 MB mode, ctr/rom_pager.c): the loader reads nothing in
++ * and leaves the cartridge unmapped, and load_gamepak_page asks the host for
++ * a 32KB page, at its own place in the arena. At most gpsp_rom_lazy pages
++ * (0 = off) are mapped at once; the oldest is unmapped first, so the host may
++ * drop it. gpsp_rom_page(page, 1): real memory, kept until (page, 0).
++ * gpsp_rom_touch: bytes of the arena about to be read outside the map. */
++u32 gpsp_rom_lazy = 0;
++void (*gpsp_rom_page)(u32 page, int mapped) = NULL;
++void (*gpsp_rom_touch)(const void *at, size_t len) = NULL;
++static u16 lazy_pages[1024];
++static u32 lazy_head, lazy_count;
++static u8 lazy_listed[1024];
++
++static u8 *load_lazy_page(u32 physical_index)
++{
++  u8 *at = &gamepak_buffers[physical_index / 32][32 * 1024 * (physical_index % 32)];
++  u32 tries = lazy_count;
++  while (lazy_count >= gpsp_rom_lazy && tries--)
++  {
++    u32 old = lazy_pages[lazy_head];
++    lazy_head = (lazy_head + 1) & 1023;
++    lazy_count--;
++    /* Page 0 holds the GPIO registers the game writes; a sticky page is the
++     * interpreter's code. */
++    if (old == 0 || gamepak_sb_test(old))
++    {
++      lazy_pages[(lazy_head + lazy_count++) & 1023] = old;
++      continue;
++    }
++    map_rom_entry(read, old, NULL, gamepak_size >> 15);
++    lazy_listed[old] = 0;
++    gpsp_rom_page(old, 0);
++  }
++  if (!lazy_listed[physical_index])
++  {
++    gpsp_rom_page(physical_index, 1);
++    lazy_listed[physical_index] = 1;
++    lazy_pages[(lazy_head + lazy_count++) & 1023] = physical_index;
++  }
++  map_rom_entry(read, physical_index, at, gamepak_size >> 15);
++  if (physical_index == 0)
++    update_gpio_romregs();
++  return at;
++}
++
+ static u32 evict_gamepak_page(void)
+ {
+   u32 ret;
+@@ -2657,6 +2703,9 @@
+   if (physical_index >= rom_blocks)
+     physical_index %= rom_blocks;
+ 
++  if (gpsp_rom_lazy)
++    return load_lazy_page(physical_index);
++
+   u32 entry = evict_gamepak_page();
+   u32 block_idx = entry / 32;
+   u32 block_off = entry % 32;
+@@ -2732,6 +2781,8 @@
+ 
+ bool gamepak_must_swap(void)
+ {
++  if (gpsp_rom_lazy)
++    return true;
+   if (gamepak_mini_materialized)
+     return false;
+ 
+@@ -3136,12 +3187,16 @@
+     }
+     gamepak_lru_head = 0;
+     gamepak_lru_tail = 32 * gamepak_buffer_count - 1;
++    lazy_head = lazy_count = 0;
++    memset(lazy_listed, 0, sizeof(lazy_listed));
+     memset(gamepak_sticky_bit, 0, sizeof(gamepak_sticky_bit));
+ 
+     // Proceed to read the whole ROM or as much as possible.
+     for (i = 0; i < ldblks; i++)
+     {
+       // Load 1MB chunk and map it
++      if (gpsp_rom_lazy)
++        continue;
+       {
+         u32 read_len = (u32)filestream_read(gamepak_file_large, gamepak_buffers[i], gamepak_buffer_blocksize);
+         if (read_len < gamepak_buffer_blocksize)
+@@ -3208,6 +3263,8 @@
+ 
+     for (i = 0; i < chunk_size - 10; i += 4)
+     {
++      if (gpsp_rom_lazy && !(i & 0x7FFF))
++        gpsp_rom_touch(&chunk[i], chunk_size - i < 0x8010 ? chunk_size - i : 0x8010);
+       if (chunk[i] == 'E' && !(found & ROM_SIG_EEPROM) && memcmp(&chunk[i], sig_eeprom, 8) == 0) found |= ROM_SIG_EEPROM;
+       else if (chunk[i] == 'S' && !(found & ROM_SIG_SRAM) && memcmp(&chunk[i], sig_sram, 6) == 0) found |= ROM_SIG_SRAM;
+       else if (chunk[i] == 'F' && !(found & ROM_SIG_FLASH1M) && memcmp(&chunk[i], sig_flash1m, 9) == 0) found |= ROM_SIG_FLASH1M;
+@@ -3340,6 +3397,10 @@
+    if (load_gamepak_raw(name))
+       return -1;
+ 
++   /* The header and the first 1MB's signatures, read below. */
++   if (gpsp_rom_lazy)
++      gpsp_rom_touch(gamepak_buffers[0], gamepak_size < gamepak_buffer_blocksize ? gamepak_size : gamepak_buffer_blocksize);
++
+    gamepak_header_nonstandard =
+       (gamepak_buffers[0][3] != 0xEA) || (gamepak_buffers[0][0xB2] != 0x96);
+ 

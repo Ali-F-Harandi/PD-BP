@@ -112,11 +112,14 @@ enum class TouchButton(val label: String, val gba: Int, val extra: Boolean = fal
     /** EXPAND's next zoom step (the ZOOM hotkey): a phone has no R3. Drawn only while EXPAND is on. */
     ZOOM(tk("ZOOM"), 0, extra = true),
     /** REWIND while held (REWIND HOLD), in a GBA / Game Boy game (with REWIND off, a press says where to turn it on). */
-    REWIND(tk("REWIND"), 0, extra = true);
+    REWIND(tk("REWIND"), 0, extra = true),
+    /** A 3DS game's circle pad: dragged any way, as far as its rim ([TouchControlsStyle.n3dsPad] puts it in the D-pad's
+     * place, or over the D-pad). Last, so the others keep their bits. */
+    STICK(tk("STICK"), 0);
 
     /** The short word drawn on the button. */
     val face: String get() = when (this) {
-        DPAD -> ""
+        DPAD, STICK -> ""
         QUICK_MENU -> tk("MENU")
         // Two lines in a round button: "TURBO" over the letter.
         TURBO_A -> tk("TURBO") + "\nA"
@@ -130,6 +133,17 @@ enum class TouchButton(val label: String, val gba: Int, val extra: Boolean = fal
     companion object {
         val extras get() = entries.filter { it.extra }
     }
+}
+
+/** 3DS GAMES: what the left thumb gets in a 3DS game. The circle pad walks in every one of them (Sun / Moon walk with
+ * nothing else) and moves every menu's cursor; the D-pad walks X / Y and Omega Ruby / Alpha Sapphire a square at a time. */
+enum class N3dsPad(val label: String) {
+    /** The circle pad in the D-pad's place. The default. */
+    STICK(tk("STICK")),
+    /** The D-pad, as in the other games. */
+    DPAD(tk("D-PAD")),
+    /** The circle pad over the D-pad, as on the console. */
+    BOTH(tk("BOTH")),
 }
 
 /** SIZE: every control's scale (the player's own per-control size multiplies it). */
@@ -244,6 +258,8 @@ data class TouchControlsStyle(
     val position: TouchPosition = TouchPosition.MIDDLE,
     /** Off = the D-pad presses one direction at a time (no diagonals). */
     val eightWay: Boolean = true,
+    /** 3DS GAMES: the circle pad, the D-pad or both on the left. */
+    val n3dsPad: N3dsPad = N3dsPad.STICK,
     /** The controls fade to a trace after a few seconds without a touch, and come back on the next one. */
     val fadeIdle: Boolean = false,
     /** VIBRATION: a buzz on each press (off to start with), at [vibrationStrength]. */
@@ -321,9 +337,11 @@ data class TouchControlsStyle(
     /** What a control-by-control layout is built from: the GBA buttons and the extras switched on. */
     /** The buttons on screen for a game: [unavailable] are extras switched on that do nothing in it now (ZOOM without
      * EXPAND, REWIND with REWIND off), left off rather than drawn dead. */
-    fun shown(gameBoy: Boolean, ds: Boolean = false, unavailable: Set<TouchButton> = emptySet()): List<TouchButton> = TouchButton.entries.filter { b ->
+    fun shown(gameBoy: Boolean, ds: Boolean = false, unavailable: Set<TouchButton> = emptySet(), n3ds: Boolean = false): List<TouchButton> = TouchButton.entries.filter { b ->
         when {
             b.extra -> b in extras && b !in unavailable
+            b == TouchButton.STICK -> n3ds && n3dsPad != N3dsPad.DPAD
+            b == TouchButton.DPAD -> !n3ds || n3dsPad != N3dsPad.STICK
             gameBoy && (b == TouchButton.L || b == TouchButton.R) -> false
             !ds && !xyButtons && (b == TouchButton.X || b == TouchButton.Y) -> false
             else -> true
@@ -360,6 +378,8 @@ data class TouchStage(
     val gameBoy: Boolean = false,
     /** A DS game: X and Y join A and B. */
     val ds: Boolean = false,
+    /** A 3DS game: the circle pad too ([TouchControlsStyle.n3dsPad]). */
+    val n3ds: Boolean = false,
 )
 
 /** One of the player's touch layouts (TOUCH CONTROLS > LAYOUT): its name and its places upright and sideways. [preset]:

@@ -42,6 +42,7 @@
 #include "../../../shared/src/commonMain/cpp/pk_cheats.h"
 #include "../../../shared/src/commonMain/cpp/pk_host.h"
 #include "../../../shared/src/commonMain/cpp/pk_wide.h"
+#include "../../core/pd_library.h"
 #include "../../core/pd_games.h"
 #include "../../core/pd_romart.h"
 #include "../../core/pd_settings.h"
@@ -49,6 +50,8 @@
 #include "../../core/pd_gb.h"
 #include "../../host/pd_session.h"
 #include "../pd_png.h"
+#include "../../ctr/rom_pager.h"
+#include <dlfcn.h>
 
 #define GBA_W 240
 #define GBA_H 160
@@ -66,6 +69,31 @@ static void noopLog(struct mLogger* log, int category, enum mLogLevel level, con
     (void) log; (void) category; (void) level; (void) format; (void) args;
 }
 static struct mLogger silentLogger = { .log = noopLog, .filter = NULL };
+
+// PD_SIM_PAGER_MB=N (with PD_SIM_CORE=gpsp): the game read on demand as an Old 3DS's 64 MB mode does, N MB of it in
+// memory at most (ctr/rom_pager.c's own code over mmap). A read nothing asked for first (pk_rom_touch.h) is printed with
+// where it came from: on the console those must not happen.
+static void* sim_rom_lazy(const char* path, size_t size) {
+    return pager_open(path, (uint32_t) size) ? pager_window() : NULL;
+}
+
+static void pager_report(const char* when) {
+    if (!pager_active()) return;
+    static uint32_t shown;
+    struct pager_stats st;
+    pager_get_stats(&st);
+    printf("pager %s: %u pieces read, %u dropped, %u kept for good, %u reads nobody asked for\n", when, st.reads, st.evictions,
+           st.pinned, st.faults);
+    for (; shown < st.faults && shown < PAGER_FAULTS_KEPT; shown++) {
+        Dl_info at = { 0 }, from = { 0 };
+        dladdr((void*) st.at[shown].pc, &at);
+        dladdr((void*) st.at[shown].lr, &from);
+        printf("pager: ROM 0x%07X not asked for, in %s+0x%lX called from %s+0x%lX (%p)\n", st.at[shown].offset,
+               at.dli_sname ? at.dli_sname : "?", (unsigned long) (st.at[shown].pc - (uintptr_t) at.dli_saddr),
+               from.dli_sname ? from.dli_sname : "?", (unsigned long) (st.at[shown].lr - (uintptr_t) from.dli_saddr),
+               (void*) (st.at[shown].pc - (uintptr_t) at.dli_fbase + 0x100000000));
+    }
+}
 
 static void frames(int n, uint32_t keys) {
     static uint32_t last;
@@ -162,6 +190,12 @@ static void shot(const char* name) {
     redraw();
     static uint32_t out[400 * 480];
     memset(out, 0, sizeof(out));
+    const bool gameBoy = pd_session_game_boy(&session), wings = pd_session_wings(&session);
+    if (settings.sideBars == PD_BARS_PATTERN) {
+        struct pd_canvas top;
+        pd_canvas_init(&top, 400, 240, out);
+        pd_page_backdrop(&top);
+    } else for (int i = 0; i < 400 * 240; i++) out[i] = pd_bars_color(&settings, gameBoy);
     // SHARP 1.5x (or EXPAND's window) in nearest steps: where the game sits, not how sharp it looks.
     bool wide = session.wideReady;
     const uint32_t* src = wide ? pd_session_wide(&session) : video;
@@ -177,11 +211,11 @@ static void shot(const char* name) {
     unsigned coreW = GBA_W, coreH = GBA_H;
     session.core->desiredVideoDimensions(session.core, &coreW, &coreH);
     int sw = wide ? session.wideW : (int) coreW, sh = wide ? session.wideH : (int) coreH, stride = wide ? session.wideW : STRIDE;
-    int outW = sw * 240 / sh, x0 = (400 - outW) / 2;
-    for (int y = 0; y < 240; y++) {
+    int outH = wings ? sh : 240, outW = sw * outH / sh, x0 = (400 - outW) / 2, y0 = (240 - outH) / 2;
+    for (int y = 0; y < outH; y++) {
         for (int x = 0; x < outW; x++) {
-            uint32_t p = src[(y * sh / 240) * stride + x * sw / outW];
-            out[y * 400 + x0 + x] = 0xFF000000 | (p & 0xFF) << 16 | (p & 0xFF00) | (p >> 16 & 0xFF);
+            uint32_t p = src[(y * sh / outH) * stride + x * sw / outW];
+            out[(y0 + y) * 400 + x0 + x] = 0xFF000000 | (p & 0xFF) << 16 | (p & 0xFF00) | (p >> 16 & 0xFF);
         }
     }
     const uint32_t* overlay = pd_session_overlay(&session);
@@ -311,6 +345,11 @@ static void command(char* line) {
         printf("cache hits %d\n", pk_wide_cache_hits());
     } else if (!strcmp(cmd, "aspect")) {
         settings.aspect = atoi(args);
+    } else if (!strcmp(cmd, "wings")) { // HUD > LAYOUT's WINGS
+        settings.hud = true;
+        settings.hudLayout = atoi(args) ? PD_HUD_WINGS : PD_HUD_CORNERS;
+    } else if (!strcmp(cmd, "bars")) { // SIDE BARS (enum pd_bars_style)
+        settings.sideBars = atoi(args);
     } else if (!strcmp(cmd, "dark")) {
         settings.darkMode = atoi(args) != 0;
         pd_look_apply(&session.game, &settings);
@@ -757,6 +796,14 @@ int main(int argc, char** argv) {
     if (pd_armgba_wants(romBytes, romLen) && coreName && !strcmp(coreName, "gpsp")) {
         // PD_SIM_THREADED_VIDEO=1: gpSP's renderer on a thread of its own, as on the console.
         struct pd_gpsp_host host = { .threaded = getenv("PD_SIM_THREADED_VIDEO") != NULL, .renderCore = -1 };
+        if (getenv("PD_SIM_PAGER_MB")) {
+            pager_setup((uint32_t) atoi(getenv("PD_SIM_PAGER_MB")) << 20);
+            pager_thread_init();
+            host.romLazy = sim_rom_lazy;
+            host.romPages = pager_core_pages;
+            host.romPage = pager_core_page;
+            host.romTouch = pager_touch;
+        }
         char error[128] = "";
         core = pd_gpsp_load(argv[1], savePath, &host, error, sizeof(error));
         if (!core) {
@@ -805,11 +852,13 @@ int main(int argc, char** argv) {
     }
     pk_heal_rtc(core);
     struct pd_session_host files = { .statePath = state_path, .backupSave = no_backup, .flightAreaPath = flight_area_path, .nuzlockePath = nuzlocke_path,
-                                     .clock = sim_clock };
+                                     .clock = sim_clock, .romAhead = pager_active() ? pager_ahead : NULL };
     session.host.batteryPct = 76;
     // PD_ROMART_DIR: keep / read the ROM art's offsets there, as the 3DS does (pd_romart_cache_dir).
     if (getenv("PD_ROMART_DIR")) pd_romart_cache_dir(getenv("PD_ROMART_DIR"));
+    pager_report("loaded");
     pd_session_start(&session, core, video, &settings, &files);
+    pager_report("started");
     printf("%s (%s rev %d): %s\n", session.game.title, session.game.code, session.game.revision,
            session.game.cfg ? "supported" : session.game.unsupported);
 
@@ -818,6 +867,7 @@ int main(int argc, char** argv) {
     char line[256];
     while (fgets(line, sizeof(line), script)) {
         command(line);
+        pager_report(strtok(line, "\n"));
         // Audio isn't played: keep the core's buffers from filling.
         fflush(stdout);
     }

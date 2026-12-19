@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "games": [
+    { "id": "emberpup-quest", "name": "Emberpup Quest", "system": "gba", "counts": { "votes": 42, "form": 180, "discord": 61, "github": 4, "gitlab": 1, "reddit": 12 }, "total": 300, "plannedIn": "1.7.2", "links": {} },
+    { "id": "tidal-legends", "name": "Tidal Legends", "system": "nds", "counts": { "votes": 18, "form": 77, "discord": 20 }, "total": 115, "plannedIn": null, "links": {} },
+    { "id": "mossback-redux", "name": "Mossback Redux", "system": "gba", "counts": { "votes": 9, "form": 31, "reddit": 3 }, "total": 43, "plannedIn": null, "links": {} },
+    { "id": "sky-tower-3d", "name": "Sky Tower 3D", "system": "3ds", "counts": { "votes": 3, "form": 12 }, "total": 15, "plannedIn": null, "links": {} },
+    { "id": "dewdrop-fan-game", "name": "Dewdrop Fan Game", "system": "pc", "counts": { "discord": 7 }, "total": 7, "plannedIn": null, "links": {} },
+    { "id": "pokemon-unbound", "name": "Pokemon Unbound", "system": "gba", "counts": { "votes": 20, "form": 90, "discord": 30 }, "total": 140, "plannedIn": "1.2.0", "links": { "game": "Pokémon Unbound", "page": "unbound" } },
+    { "id": "hyper-emerald", "name": "Hyper Emerald", "system": "gba", "counts": { "form": 25, "discord": 5 }, "total": 30, "plannedIn": null, "links": { "kit": "official.hyper-emerald" } }
+  ]
+}

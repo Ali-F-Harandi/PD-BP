@@ -10,9 +10,14 @@
  * SAVESTATE_SAVEDATA, and loading a state with it writes the state's copy of the
  * save over the save file - every rewound frame would rewrite it. Here the save
  * file only ever changes when the game itself saves (CLAUDE.md: save files are
- * sacred). Single-threaded (the emu thread), so no diffing thread.
+ * sacred). The states are taken and put back on the emu thread; the diff between
+ * the last two runs on one worker thread (pk_rewind_append hands it over, every
+ * other call waits for it first), with a third buffer to take the next state into
+ * meanwhile. Only the first context made gets the worker; others diff inline.
  */
 #include "pk_rewind.h"
+
+#include <pthread.h>
 
 #include <mgba/core/core.h>
 #include <mgba/core/serialize.h>
@@ -52,17 +57,128 @@ static void pk_rewindDiff(struct mCoreRewindContext* context) {
 	context->currentState->unmap(context->currentState, next, size);
 }
 
+struct pk_rewind_worker {
+	pthread_mutex_t mu;
+	pthread_cond_t workCv;
+	pthread_cond_t doneCv;
+	pthread_t thread;
+	struct mCoreRewindContext* ctx;
+	struct VFile* stagingState;
+	bool started;
+	bool stop;
+	bool diffBusy;
+};
+
+static struct pk_rewind_worker sRewindWorker;
+
+static void* pk_rewindWorkerLoop(void* arg) {
+	struct pk_rewind_worker* w = (struct pk_rewind_worker*) arg;
+	for (;;) {
+		pthread_mutex_lock(&w->mu);
+		while (!w->stop && !w->diffBusy) {
+			pthread_cond_wait(&w->workCv, &w->mu);
+		}
+		if (w->stop && !w->diffBusy) {
+			pthread_mutex_unlock(&w->mu);
+			return NULL;
+		}
+		struct mCoreRewindContext* ctx = w->ctx;
+		pthread_mutex_unlock(&w->mu);
+
+		pk_rewindDiff(ctx);
+
+		pthread_mutex_lock(&w->mu);
+		w->diffBusy = false;
+		pthread_cond_broadcast(&w->doneCv);
+		pthread_mutex_unlock(&w->mu);
+	}
+}
+
+static void pk_rewindSync(struct mCoreRewindContext* context) {
+	struct pk_rewind_worker* w = &sRewindWorker;
+	if (!w->started || w->ctx != context) {
+		return;
+	}
+	pthread_mutex_lock(&w->mu);
+	while (w->diffBusy) {
+		pthread_cond_wait(&w->doneCv, &w->mu);
+	}
+	pthread_mutex_unlock(&w->mu);
+}
+
 void pk_rewind_init(struct mCoreRewindContext* context, size_t entries) {
 	mCoreRewindContextInit(context, entries, false);
 	context->current = 0;
+
+	struct pk_rewind_worker* w = &sRewindWorker;
+	if (!w->started) {
+		w->stagingState = VFileMemChunk(NULL, 0);
+		if (w->stagingState) {
+			pthread_mutex_init(&w->mu, NULL);
+			pthread_cond_init(&w->workCv, NULL);
+			pthread_cond_init(&w->doneCv, NULL);
+			w->ctx = context;
+			w->stop = false;
+			w->diffBusy = false;
+			if (pthread_create(&w->thread, NULL, pk_rewindWorkerLoop, w) == 0) {
+				w->started = true;
+			} else {
+				pthread_cond_destroy(&w->doneCv);
+				pthread_cond_destroy(&w->workCv);
+				pthread_mutex_destroy(&w->mu);
+				w->stagingState->close(w->stagingState);
+				w->stagingState = NULL;
+				w->ctx = NULL;
+			}
+		}
+	}
 }
 
 void pk_rewind_deinit(struct mCoreRewindContext* context) {
+	struct pk_rewind_worker* w = &sRewindWorker;
+	if (w->started && w->ctx == context) {
+		pthread_mutex_lock(&w->mu);
+		while (w->diffBusy) {
+			pthread_cond_wait(&w->doneCv, &w->mu);
+		}
+		w->stop = true;
+		pthread_cond_signal(&w->workCv);
+		pthread_mutex_unlock(&w->mu);
+		pthread_join(w->thread, NULL);
+		pthread_cond_destroy(&w->doneCv);
+		pthread_cond_destroy(&w->workCv);
+		pthread_mutex_destroy(&w->mu);
+		w->started = false;
+		w->ctx = NULL;
+		// The staging buffer is the owner's: another context's deinit must leave it alone (the owner may be
+		// serializing into it right now).
+		if (w->stagingState) {
+			w->stagingState->close(w->stagingState);
+			w->stagingState = NULL;
+		}
+	}
 	mCoreRewindContextDeinit(context);
 }
 
 void pk_rewind_append(struct mCoreRewindContext* context, struct mCore* core) {
 	if (!context->currentState) {
+		return;
+	}
+	struct pk_rewind_worker* w = &sRewindWorker;
+	if (w->started && w->stagingState && w->ctx == context) {
+		// Serialize into the staging buffer while any previous diff finishes on the worker thread.
+		mCoreSaveStateNamed(core, w->stagingState, PK_REWIND_FLAGS);
+		pthread_mutex_lock(&w->mu);
+		while (w->diffBusy) {
+			pthread_cond_wait(&w->doneCv, &w->mu);
+		}
+		struct VFile* oldPrev = context->previousState;
+		context->previousState = context->currentState;
+		context->currentState = w->stagingState;
+		w->stagingState = oldPrev;
+		w->diffBusy = true;
+		pthread_cond_signal(&w->workCv);
+		pthread_mutex_unlock(&w->mu);
 		return;
 	}
 	struct VFile* nextState = context->previousState;
@@ -73,6 +189,7 @@ void pk_rewind_append(struct mCoreRewindContext* context, struct mCore* core) {
 }
 
 bool pk_rewind_restore(struct mCoreRewindContext* context, struct mCore* core) {
+	pk_rewindSync(context);
 	if (!context->currentState || !context->size) {
 		return false;
 	}

@@ -429,6 +429,18 @@ class ScenicFlyTest {
         assertTrue("$reached", reached.size >= 10)
     }
 
+    @Test
+    fun lightPlatinumSecondBuildFliesZhery() {
+        // Its own save stands in Yellow Town (map 0.9) at 10,10. Retail Ruby rev 0's flight with its heal locations where it
+        // moved them, over its own world; its FLY's towns from its own table (0x08EEA750, 56 sections).
+        val read = hack("Pokemon Light Platinum (Light Platinum+) (2026-07-25).gba")
+        assumeTrue(read != null)
+        assertTrue(flyCodeMatches(FLY_LIGHT_PLATINUM_B, read!!))
+        // The towns joined to Yellow Town by land (its other towns lie past water or are reached the game's way).
+        val reached = flies(FLIGHT_LIGHT_PLATINUM_B, FLY_LIGHT_PLATINUM_B, read, ScenicFly.MapId(0, 9), 10, 10, (0..15).toList())
+        assertTrue("$reached", reached.containsAll(listOf(0, 1, 2, 3, 8, 10)))
+    }
+
     private val SOULGOLD_FLIGHTS = listOf(
         "Pokemon SoulGold (v1.1.4).gba" to FLIGHT_SOULGOLD,
         "Pokemon SoulGold (v1.2).gba" to FLIGHT_SOULGOLD_V1_2,

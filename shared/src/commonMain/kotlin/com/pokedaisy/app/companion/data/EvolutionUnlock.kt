@@ -1,8 +1,6 @@
 package com.pokedaisy.app.companion.data
 
-import okio.FileSystem
 import okio.Path
-import okio.SYSTEM
 
 /**
  * FireRed and LeafGreen stop every evolution into a Pokémon past the first 151 until the National Dex (pret's
@@ -28,7 +26,7 @@ object EvolutionUnlock {
 
     /** The writes for [path] when it's a FireRed / LeafGreen RANDOMIZE made, else null. */
     fun find(path: Path): HmFree.Patch? = runCatching {
-        val rom = FileSystem.SYSTEM.read(path) { readByteArray() }
+        val rom = path.readBytes()
         find(rom)
     }.getOrNull()
 

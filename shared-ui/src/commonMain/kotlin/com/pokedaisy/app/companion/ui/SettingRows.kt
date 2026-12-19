@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.ui
 
+import androidx.compose.ui.layout.onPlaced
 import com.pokedaisy.app.companion.SharedSetting
 
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -126,7 +127,7 @@ val FLAGGED_SETTING_KEYWORDS: Map<String, String> = mapOf(
     "RELAY ONLY" to "co-op coop privacy hide ip address relay only",
     "PLAY TOGETHER ONLY" to "co-op coop lock together story wait partner both players new game only",
     // CLOUD SYNC (FeatureFlags.cloudSync): to SETTING_KEYWORDS with docs/manual-drafts/cloud-sync.md when the flag goes.
-    "CLOUD SYNC" to "cloud sync backup online saves another device phone google account login sign in drive friends trade settings retroachievements achievements trophies",
+    "CLOUD SYNC" to "cloud sync backup online saves another device phone google account login sign in drive friends trade settings retroachievements achievements trophies live view watch stream",
 )
 
 /**
@@ -145,6 +146,7 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "DELETE LAYOUT" to "remove layout forget layout reset layout custom",
     "HELP" to "manual docs documentation guide how to faq instructions",
     "SEND A BUG REPORT" to "bug report log logs logcat diagnostics problem issue crash freeze white screen black screen send support code",
+    "DETAILED LOG" to "detailed log logs verbose debug logging diagnostics bug report trail more beta",
     "DISCORD" to "discord server community chat support help contact report bug feedback ideas suggestions developers dev",
     "FF" to "fast forward turbo speed up",
     "DUAL-SCREEN LAUNCHER" to "frontend launcher two screens dual screen media game list swap",
@@ -152,7 +154,7 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "FF MODE" to "smart fast forward menus battles normal",
     "FF MUSIC" to "fast forward audio sound music steady sped up mute",
     "REWIND" to "rewind undo go back time",
-    "TOUCH CONTROLS" to "touch controls on screen controls virtual gamepad overlay touch buttons layout edit move resize size scale opacity transparency see through haptic haptics vibration vibrate turbo dpad d-pad fade hide phone look colors colours style theme skin skins deltaskin delta left handed lefty mirrored",
+    "TOUCH CONTROLS" to "touch controls on screen controls virtual gamepad overlay touch buttons layout edit move resize size scale opacity transparency see through haptic haptics vibration vibrate turbo dpad d-pad stick analog analogue joystick thumbstick circle pad slide pad 3ds fade hide phone look colors colours style theme skin skins deltaskin delta left handed lefty mirrored",
     "LOOK" to "style appearance glass solid outline console window touch controls buttons hud",
     "COLORS" to "touch controls buttons colours color theme dark light indigo glacier spice kiwi fuchsia retro primary",
     "GBA SKIN" to "touch controls skin skins deltaskin delta controller picture",
@@ -172,9 +174,13 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "AUTO ZOOM: BATTLES" to "auto zoom in expand wide battle battles fight transition pull in keep zoom no expand original automatic",
     "AUTO ZOOM: TITLE / OTHER" to "auto zoom in expand wide title screen other screens pull in keep zoom no expand original automatic",
     "EXPAND MENUS" to "expand wide menu menus bag pokedex trainer card black bars stripes edges glitch",
-    "DS TOUCH SCREEN" to "bottom screen touch screen stretch fill full fullscreen bar black bar companion button game screen dual screen thor nintendo ds",
+    "ROTATION" to "rotation rotate turn orientation portrait landscape upright sideways lock auto rotate screen direction vertical horizontal",
+    "DS TOUCH SCREEN" to "bottom screen touch screen middle centre center centred top move position stretch fill full fullscreen bar black bar companion button game screen dual screen thor nintendo ds",
     "DS CORE" to "emulator core engine melonds dsperate bananads banana bananaos weak slow slower old cheap low end budget performance speed faster lag laggy stutter 32-bit 32bit armv7 tablet retroid pocket duo lite anbernic rg ds nintendo ds heartgold soulsilver platinum black white",
     "DS CPU BOOST" to "overclock cpu clock speed boost faster lag slowdown slow stutter stuttering smooth smoother frame rate fps 30fps 60fps choppy laggy nintendo ds heartgold soulsilver platinum black white",
+    "DS 60 FPS" to "60fps 60 fps smooth smoother 3d frame rate framerate fps 30fps choppy stutter judder frame interpolation interpolate in-between motion overworld walking camera nintendo ds heartgold soulsilver platinum black white",
+    "BATTLE ZOOM" to "battle zoom zoom out zoomed further back camera distance field of view fov wider view see more pokemon smaller battle camera 3d nintendo ds 3ds black white x y omega ruby alpha sapphire sun moon",
+    "3DS CORE" to "emulator core engine azahar rf azahar-rf rfandango fork adreno snapdragon qualcomm turnip faster speed performance lag slow nintendo 3ds citra x y omega ruby alpha sapphire sun moon",
     "3DS RESOLUTION" to "internal resolution upscale upscaling scale scaling hd sharp sharper crisp blurry jaggies slow lag performance speed 2x 3x 4x 5x nintendo 3ds citra azahar x y omega ruby alpha sapphire sun moon",
     "DS RESOLUTION" to "internal resolution upscale upscaling scale scaling hd high definition sharp sharper crisp 3d render renderer gpu opengl 2x 4x 6x 8x jaggies jagged blurry nintendo ds platinum heartgold soulsilver",
     "DS LAYOUT" to "screen layout screens dual screen two screens bottom screen touch screen touchscreen side by side stacked vertical hybrid picture in picture pip large small single screen one screen floating window popup nintendo ds heartgold soulsilver",
@@ -195,6 +201,8 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "DISPLAY OPTIONS" to "status bar shaders filter overlay border frame companion position portrait",
     "THEME" to "colors colours look background skin style themes cherry rainbow ocean mint lavender sunset forest lemon navigator nav orange holiday seasonal christmas halloween easter valentine lunar new year limited",
     "FPS / CPU" to "fps frame rate framerate cpu usage performance speed overlay counter 60",
+    "CAMERA NOTCH" to "notch cutout punch hole camera island front camera covered hidden cut off safe area",
+    "SPEED ON SCREEN" to "speed indicator multiplier fast forward ff turbo game speed chip corner overlay 2x 4x slow",
     "DARK MODE" to "dark night black theme light colors appearance auto system",
     "FONT TYPE" to "font text letters typeface readable reading pixel smooth bold system small legible modern",
     "FONT SIZE" to "font size text size bigger smaller larger small medium large zoom readable scale letters more sizes custom percent slider tiny huge",
@@ -221,11 +229,13 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "SAVE STATES" to "states folder screenshots pictures thumbnails by game slots resume move sd card",
     "3DS DATA" to "3ds folder saves azahar citra sd card sdmc nand main file share move pkforge storage android data",
     "TAB BAR" to "tabs layout bar order",
-    "HOME TAB" to "home dashboard overview shortcuts cards widgets start page",
+    "HOME TAB" to "home dashboard overview shortcuts cards widgets start page edit customize pc wild encounters fast forward quick actions party rows",
     "BATTLE HINTS" to "suggestions recommendations best move tips",
+    "GUIDE HINTS" to "guide hint answer answers spoiler reveal tap twice straight away show answer walkthrough",
     "MAP OPENS ON" to "area map region map town map cave map building map default start first",
     "MAP ITEMS" to "item ball hidden item marker area map dots spoiler",
     "ONE-TAP MOVES" to "one tap moves one-tap onetap fast moves quick moves battle cockpit skip fight",
+    "HINTS ON GAME" to "effectiveness super effective verdict move list top screen game screen next to moves",
     "BATTLE COACH" to "coach advice plan who moves first speed threat damage turn result ko first switch foe card battle cockpit",
     "BATTLE STYLE" to "battle screen look theme gen 4 gen 5 platinum black white buttons design",
     "BATTLE INFO" to "hide battle info suggestions ratings effectiveness buttons only clean",
@@ -275,14 +285,17 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "UNDO TURN" to "undo turn take back rewind redo misclick mistake wrong move go back previous turn battle",
     "LOW HP BEEP" to "low hp beep beeping alarm sound health red annoying noise mute silence",
     "FIELD POISON" to "field poison overworld walking damage poisoned steps faint hurt outside battle",
+    "ALWAYS CATCH" to "always catch never miss poke ball pokeball catch rate capture guaranteed sure catch break free",
     "GAME CLOCK" to "clock time day night morning rtc time of day evolution berries hour change time",
     "SEASON" to "season spring summer autumn fall winter month deerling sawsbuck",
+    "EASY FISHING" to "fishing rod bite always bites nibble firered style fish easier hooked one round",
     "DESCRIPTIONS" to "descriptions subtitles explanations help text grey line under setting compact clean shorter list",
     "GROUP TABS" to "group tabs side buttons rail categories left column sections hide tabs wider list",
     "LEVEL CAP" to "level cap max level limit hard mode harder overlevel over leveled gym leader boss ace stop exp",
     "NO HMS NEEDED" to "hm hms hidden machine machines free slave field moves cut surf strength rock smash waterfall dive fly flash without teaching badge only any pokemon",
     "QUICK HATCH" to "quick hatch egg eggs hatching hatch now instant fast faster breed breeding daycare day care steps walk",
     "REUSABLE TMS" to "reusable tm tms technical machine machines reuse infinite unlimited keep tm single use consumed used up teach moves",
+    "UNCAUGHT ALERT" to "uncaught alert new pokemon not caught missing dex pokedex notify notification warn complete fill living dex catch them all",
     "SHINY ALERT" to "shiny alert hunt hunting counter encounters count chain notify notification warn sparkle stop fast forward found",
     "OTHER VERSION" to "other version exclusive exclusives heartgold soulsilver both versions wild encounters trade only missing",
     "WILD PIN" to "wild pin pinned unpin pick choose target hunt hunting rare slot next encounter guaranteed grass cave surf surfing water rock smash fishing fish rod here wild list chain",
@@ -306,15 +319,15 @@ val SETTINGS_GROUPS: List<Pair<String, List<String>>> = listOf(
     "FF / SPEED" to emptyList(),
     "SOUND" to emptyList(),
     "GAMEPLAY" to listOf(QOL_PAGE, "FLY STYLE", "FLIGHT AREA", "NUZLOCKE", "CHEATS"),
-    "GAME SCREEN" to listOf("ASPECT", "SIDE BARS", "ZOOM", "AUTO ZOOM IN", "AUTO ZOOM: TEXT / SIGNS", "AUTO ZOOM: FULL MENUS", "AUTO ZOOM: BATTLES", "AUTO ZOOM: TITLE / OTHER", "EXPAND MENUS", "LOOK AROUND", "DISPLAY OPTIONS", "FPS / CPU"),
+    "GAME SCREEN" to listOf("ASPECT", "SIDE BARS", "ZOOM", "AUTO ZOOM IN", "AUTO ZOOM: TEXT / SIGNS", "AUTO ZOOM: FULL MENUS", "AUTO ZOOM: BATTLES", "AUTO ZOOM: TITLE / OTHER", "EXPAND MENUS", "LOOK AROUND", "DISPLAY OPTIONS", "FPS / CPU", "SPEED ON SCREEN"),
     "ON THE GAME" to listOf("HUD", "BATTLE BUTTONS", "HIDE BATTLE MENU"),
-    "SCREENS" to listOf("COMPANION VIEW", "COMPANION BUTTON", "SWAP SCREENS", "SINGLE SCREEN", "FOLD LAYOUT", "TABLETOP CONTROLS"),
-    "DS" to listOf("DS LAYOUT", "DS TOUCH SCREEN", "DS RESOLUTION", "3DS RESOLUTION", "DS CPU BOOST", "DS CORE"),
+    "SCREENS" to listOf("COMPANION VIEW", "COMPANION BUTTON", "SWAP SCREENS", "SINGLE SCREEN", "ROTATION", "FOLD LAYOUT", "TABLETOP CONTROLS"),
+    "DS" to listOf("DS LAYOUT", "DS TOUCH SCREEN", "DS RESOLUTION", "3DS RESOLUTION", "DS CPU BOOST", "DS 60 FPS", "BATTLE ZOOM", "DS CORE", "3DS CORE"),
     "LOOK" to listOf("CUSTOMIZE", "VIEW", "THEME", "IN GAME", "DARK MODE", "FONT TYPE", "FONT SIZE", "MY LOOK", "MENU BAR", "MENU BAR SIZE", "COMPANION BACKGROUND"),
     "BATTLE" to listOf(
-        "BATTLE INFO", "BATTLE HINTS", "BATTLE VIEW", "BATTLE STYLE", "ONE-TAP MOVES", "BATTLE COACH", "LAST BALL", "FOE IVS", "BATTLE FOCUS",
+        "BATTLE INFO", "BATTLE HINTS", "BATTLE VIEW", "BATTLE STYLE", "ONE-TAP MOVES", "BATTLE COACH", "HINTS ON GAME", "LAST BALL", "FOE IVS", "BATTLE FOCUS",
     ),
-    "COMPANION" to listOf(BATTLE_PAGE, "SPOILERS", "TAB BAR", "HOME TAB", "MAP OPENS ON", "MAP ITEMS", "CLICK SOUND", "POKéMON PICTURES", "ITEM POPUPS", "TWEAKS"),
+    "COMPANION" to listOf(BATTLE_PAGE, "SPOILERS", "GUIDE HINTS", "TAB BAR", "HOME TAB", "MAP OPENS ON", "MAP ITEMS", "CLICK SOUND", "POKéMON PICTURES", "ITEM POPUPS", "TWEAKS"),
     "ACHIEVEMENTS" to listOf("RetroAchievements", "CHALLENGE ICONS", "ACHIEVEMENT POPUPS", "PROGRESS POPUPS", "RAOfflineProxy"),
     "LIBRARY" to emptyList(),
     "CONTROLS" to emptyList(),
@@ -327,13 +340,13 @@ const val BATTLE_PAGE = "BATTLE"
 const val QOL_PAGE = "QUALITY OF LIFE"
 val SETTINGS_PAGES: Map<String, List<String>> = mapOf(
     BATTLE_PAGE to listOf(
-        "BATTLE INFO", "BATTLE HINTS", "BATTLE VIEW", "BATTLE STYLE", "ONE-TAP MOVES", "BATTLE COACH", "LAST BALL", "FOE IVS", "BATTLE FOCUS",
+        "BATTLE INFO", "BATTLE HINTS", "BATTLE VIEW", "BATTLE STYLE", "ONE-TAP MOVES", "BATTLE COACH", "HINTS ON GAME", "LAST BALL", "FOE IVS", "BATTLE FOCUS",
     ),
     // GAMEPLAY's helpers (the user's call, 2026-11-22: a page of their own, not a long run of switches on HOME). A new
     // helper of that kind goes here.
     QOL_PAGE to listOf(
         "WILD ENCOUNTERS", "INSTANT TEXT", "AUTO-RUN", "RUN INDOORS", "AUTO REFILL", "REUSABLE TMS", "NO HMS NEEDED",
-        "EXP SHARE", "LEVEL CAP", "LEVEL UP ALL", "TRADE EVOS", "QUICK HATCH", "WILD PIN", "OTHER VERSION", "SHINY ODDS", "SHINY ALERT", "BOSS RETRY", "UNDO TURN", "LOW HP BEEP",
+        "EXP SHARE", "LEVEL CAP", "LEVEL UP ALL", "TRADE EVOS", "QUICK HATCH", "WILD PIN", "OTHER VERSION", "SHINY ODDS", "SHINY ALERT", "UNCAUGHT ALERT", "ALWAYS CATCH", "EASY FISHING", "BOSS RETRY", "UNDO TURN", "LOW HP BEEP",
         "FIELD POISON", "GAME CLOCK", "SEASON",
     ),
 )
@@ -655,8 +668,25 @@ fun TabRail(
     // A MENU STYLE: folder tabs on the window's left side, touching, the open one running into the window (MODERN: its own
     // smooth folder tabs, square where they meet the window, a hair apart).
     val folder = outside && OptionColors.joined
-    val gap = if (folder) (if (modernView) m.u * 1.5f else 0.dp) else m.u * if (fill != null) 3 else 2
-    val tabMin = fill?.let { ((it - gap * (labels.size - 1)) / labels.size.coerceAtLeast(1)) } ?: 0.dp
+    val buttons = modernButtons
+    val gap = if (buttons) 5.dp else if (folder) 0.dp else m.u * if (fill != null) 3 else 2
+    // MODERN's tabs are buttons apart from the window, with room for the last one's shadow.
+    val foot = if (buttons) 2.dp else 0.dp
+    val tabMin = fill?.let { ((it - foot - gap * (labels.size - 1)) / labels.size.coerceAtLeast(1)) } ?: 0.dp
+    // The open tab stays in sight where the rail scrolls: L2 / R2 and the list's own scrolling reach tabs past its end.
+    val railScroll = rememberScrollState()
+    var view by remember { mutableStateOf(0) }
+    val spans = remember(labels.size) { arrayOfNulls<androidx.compose.ui.geometry.Rect>(labels.size) }
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) { (gap + foot).toPx() }
+    LaunchedEffect(selected, railScroll.maxValue, view) {
+        val tab = spans.getOrNull(selected) ?: return@LaunchedEffect
+        if (view <= 0 || railScroll.maxValue == 0) return@LaunchedEffect
+        // With a piece of the next tab, so it shows there is one.
+        val top = tab.top - tab.height / 2 - room
+        val bottom = tab.bottom + tab.height / 2 + room - view
+        val to = if (railScroll.value > top) top else if (railScroll.value < bottom) bottom else return@LaunchedEffect
+        railScroll.animateScrollTo(to.toInt().coerceIn(0, railScroll.maxValue))
+    }
     androidx.compose.foundation.layout.Column(
         Modifier
             .then(if (folder) Modifier.zIndex(1f) else Modifier)
@@ -672,18 +702,26 @@ fun TabRail(
                     y += 4 * px
                 }
             }
-            .verticalScroll(rememberScrollState())
+            .onSizeChanged { view = it.height }
+            .verticalScroll(railScroll)
             .then(
-                if (folder) Modifier
+                if (buttons && outside) Modifier.padding(end = 8.dp, bottom = foot)
+                else if (buttons) Modifier.padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                else if (folder) Modifier
                 else if (outside) Modifier.padding(end = m.u * 4)
                 else Modifier.padding(start = m.u * 4, end = m.u * 6, top = m.u * 4, bottom = m.u * 4),
             ),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(gap),
     ) {
         labels.forEachIndexed { i, label ->
-            if (folder && modernView) ModernGroupTab(label, i == selected, small, tabMin, focusable) { onSelect(i) }
-            else if (folder) FolderTab(label, i == selected, small, tabMin, focusable) { onSelect(i) }
-            else GroupTab(label, i == selected, small, tabMin) { onSelect(i) }
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().onPlaced { at ->
+                val y = at.positionInParent().y
+                spans[i] = androidx.compose.ui.geometry.Rect(0f, y, at.size.width.toFloat(), y + at.size.height)
+            }) {
+                if (buttons) ModernGroupTab(label, i == selected, small, tabMin, focusable) { onSelect(i) }
+                else if (folder) FolderTab(label, i == selected, small, tabMin, focusable) { onSelect(i) }
+                else GroupTab(label, i == selected, small, tabMin) { onSelect(i) }
+            }
         }
     }
 }}
@@ -748,8 +786,7 @@ private fun FolderTab(
     }
 }}
 
-/** VIEW MODERN's [TabRail] tab: a folder tab on the window's side ([drawModernFolderTab]), the open one the window's paper
- * with blue words, the others a pale blue with the list's. */
+/** VIEW MODERN's [TabRail] tab: a button beside the window, the open one solid, the others light. */
 @Composable
 private fun ModernGroupTab(
     label: String, selected: Boolean, m: GbaTextMetrics, minHeight: androidx.compose.ui.unit.Dp, focusable: Boolean, onClick: () -> Unit,
@@ -758,24 +795,21 @@ private fun ModernGroupTab(
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     LaunchedEffect(focused) { if (focused && !selected && focusable) onClick() }
-    val style = OptionColors.style
-    // Idle tabs a pale wash of the section colour; the open one solid in the header's (the user's call), white words.
-    val idle = androidx.compose.ui.graphics.lerp(OptionColors.listFill, style?.let { OptionColors.tint(it.sectionFill) } ?: OptionColors.tabIdleFill, 0.16f)
-    val solid = OptionColors.headerFill
+    val corner = 14.dp
     androidx.compose.foundation.layout.Box(
         contentAlignment = androidx.compose.ui.Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
-            .gbaFocusRing(focused, androidx.compose.foundation.shape.RoundedCornerShape(topStart = u * 6, bottomStart = u * 6))
-            .drawBehind {
-                drawModernFolderTab(false, OptionColors.listFill, if (selected) solid else idle, OptionColors.listLayers.first().first, u.toPx() * 6, 3.dp.toPx())
-            }
+            .gbaFocusRing(focused, androidx.compose.foundation.shape.RoundedCornerShape(corner))
+            .drawBehind { modernButton(ModernButtons.accent.takeIf { selected }, corner = corner) }
             .focusProperties { canFocus = focusable }
             .soundClickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(start = u * 7, end = u * 6, top = u * 4, bottom = u * 4),
+            .padding(start = 12.dp, end = 12.dp, top = u * 4, bottom = u * 4 + ModernButtons.lift),
     ) {
-        GbaText(label, if (selected) OptionColors.headerText else OptionColors.label, Color.Transparent, m, bold = true)
+        androidx.compose.runtime.CompositionLocalProvider(LocalButtonText provides true) {
+            GbaText(label, if (selected) Color.White else ModernButtons.text, Color.Transparent, m.forButton())
+        }
     }
 }
 
@@ -940,6 +974,11 @@ internal fun StyledGroupTitle(
     val u = m.u
     val fill = OptionColors.tint(style.sectionFill)
     val small = rememberGbaTextMetrics(1f)
+    if (modernView) {
+        GbaText(tr(label), OptionColors.muted, Color.Transparent, small, bold = true,
+            modifier = modifier.padding(start = u * 8, end = u * 2, top = u * (if (first) 4 else 10), bottom = u * 2).fillMaxWidth())
+        return@KeepCaps
+    }
     val text = @Composable { mod: Modifier -> GbaText(tr(label), style.sectionText, style.sectionShadow, small, modifier = mod) }
     val top = u * (if (first) 1 else 6)
     // The summary pages' section band, the list's width.
@@ -1046,6 +1085,26 @@ fun mapItemsRow(changed: () -> Unit): SettingRow = SettingRow(
     tk("MAP ITEMS"), if (AreaMapChoice.items) tk("ON") else tk("OFF"), subtitle = "Item balls and hidden items on the AREA map",
     labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.MAP_ITEMS),
 ) { AreaMapChoice.pickItems(!AreaMapChoice.items); changed() }
+
+/** COMPANION > GUIDE HINTS, on both screens ([GuideHints]): OFF, a GUIDE entry's first tap shows its answer. */
+fun guideHintsRow(changed: () -> Unit): SettingRow = SettingRow(
+    tk("GUIDE HINTS"), if (GuideHints.on) tk("ON") else tk("OFF"), subtitle = "A hint first, the answer on the next tap",
+    labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.GUIDE_HINTS),
+) { GuideHints.set(!GuideHints.on); changed() }
+
+/**
+ * GUIDE HINTS (com.pokedaisy.app.Prefs.guideHints, 1.7.2, a player's ask): ON = hints first, a GUIDE entry's first tap its
+ * hint and the next its answer (GuideUiState.tap); OFF = the first tap opens the answer (with the hint), the next closes it.
+ * Compose state, loaded at start (SharedStartup) like [SettingsLook].
+ */
+object GuideHints {
+    var on by mutableStateOf(true)
+    var onChange: ((Boolean) -> Unit)? = null
+    fun set(on: Boolean) {
+        this.on = on
+        onChange?.invoke(on)
+    }
+}
 
 /** APP > TIPS, on both screens ([com.pokedaisy.app.companion.FeatureTips]): now and then a card about a feature the
  *  player hasn't found yet. */
@@ -1180,6 +1239,23 @@ fun fontSubtitle(): String =
     if (OptionColors.gen1 && com.pokedaisy.app.companion.ui.theme.AppFonts.current.pixel)
         "This game draws the pixel fonts in its own letters"
     else "Pixel letters or smooth ones"
+
+/** DISPLAY OPTIONS > CAMERA NOTCH, on both screens (only where the screen has a camera cutout): IGNORE lets the game
+ * run under the front camera, AVOID keeps it clear (black margins where the camera is). Flips on a tap. */
+fun cameraNotchRow(avoid: Boolean, set: (Boolean) -> Unit): SettingRow = SettingRow(
+    tk("CAMERA NOTCH"), if (avoid) tk("AVOID") else tk("IGNORE"), subtitle = "Keep the game clear of the front camera",
+    labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.CAMERA_NOTCH),
+) { set(!avoid) }
+
+/** SETTINGS > DETAILED LOG, under SEND A BUG REPORT on both screens ([com.pokedaisy.app.companion.DetailedLog]). */
+fun detailedLogRow(): SettingRow {
+    val log = com.pokedaisy.app.companion.DetailedLog
+    return SettingRow(
+        tk("DETAILED LOG"), if (log.on) tk("ON") else tk("OFF"), subtitle = "Notes more of what you do, for bug reports",
+        labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.DETAILED_LOG),
+        setting = com.pokedaisy.app.companion.SharedSetting.DETAILED_LOG,
+    ) { log.set(!log.on) }
+}
 
 /**
  * DISPLAY OPTIONS > LIGHT COMPANION, on both screens ([com.pokedaisy.app.companion.LightCompanion]): AUTO / ON / OFF

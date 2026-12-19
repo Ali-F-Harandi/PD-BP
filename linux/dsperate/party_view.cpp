@@ -1,6 +1,8 @@
 // GPL-3.0. DS data adapter for the established portable companion renderer.
 #include "party_view.h"
+#include "battle_moves.h"
 #include "companion_style.h"
+#include "external.h"
 #include "map_art.h"
 #include <algorithm>
 #include <cstdio>
@@ -56,6 +58,17 @@ constexpr pd_party_source_palette unova{
   0,0x0C415D,dsGreen,dsYellow,dsRed,{0x202020,0x202020},
   0x00EBFB,0x006961,0xE33838,0x712030
 };
+// A 3DS game's (XyParty.kt's XyTint round its pale slots), by DsExternal::look.
+#define N3DS_PARTY(outline,rim) { \
+  {outline,rim,0xEEF0E8,0xD6D8CF,0xFFFFFF,0}, {0xE8423C,rim,0xFFFFFF,0xE4E8DC,0xFFFFFF,0}, \
+  {0x6E2A2A,0xE0A8A0,0xE6CFCB,0xCFB0AC,0xF0DEDA,0}, {0xE8423C,0xE0A8A0,0xF4DEDA,0xDCBEBA,0xFFEFEC,0}, {}, \
+  0x202020,0xC6C8C0,0x222222,0xF4F4F4,0xFFD652,0xFFB542,{0x4A4A63,0xD03030,0xE85048,0xF4F4F4},false,true, \
+  89,0,{0x00F200,0x00A300},{0xF8D800,0xC09000},{0xF84040,0xB01818},{0x404040,0x585858},0x2E8CF0,0xC0D8F0,0xF04848,0xF4CCCC}
+constexpr pd_party_source_palette n3dsParties[8]{
+  N3DS_PARTY(0x2B8E26,0x8ED46A), N3DS_PARTY(0x2B8E26,0x8ED46A), N3DS_PARTY(0x8E1B22,0xDE6E74), N3DS_PARTY(0x1E4FA0,0x7AA8E2),
+  N3DS_PARTY(0xB2560A,0xF8B464), N3DS_PARTY(0x2A3B90,0x808EEC), N3DS_PARTY(0x9C6A08,0xF0CE5E), N3DS_PARTY(0x1E58B8,0x7EC8F0),
+};
+#undef N3DS_PARTY
 void party_summary(pd_canvas* c,const DsCompanion& s,const std::vector<std::vector<uint32_t>>& icons,int selected,
                    int page,const DsDexArt* art,int learnRow,int* learnLast,pd_ui* ui=nullptr){
   const auto& mon=s.party[selected];
@@ -100,7 +113,15 @@ void party_summary(pd_canvas* c,const DsCompanion& s,const std::vector<std::vect
   stats.hiddenPowerPower = pd_hidden_power_power(&stats);
   shared.stats = &stats;
   for (int i = 0; i < 4; i++) if (int move = mon.moves[i])
+{
     shared.moves[i] = {ds_move(move, s.game), ds_move_type(move, s.game), ds_move_power(move, s.game), mon.pp[i]};
+    if (s.game == DsGame::N3ds || ds_move_record(move)) { // its cart's own numbers (pd_own_types)
+      shared.moves[i].accuracy = pd_move_accuracy(nullptr, move);
+      shared.moves[i].priority = pd_move_priority(nullptr, move);
+      shared.moves[i].category = pd_move_category(nullptr, move);
+      shared.moves[i].maxPp = pd_move_max_pp(nullptr, move);
+    }
+  }
   const auto moves = page == PD_SUMMARY_LEARN && art ? ds_level_moves(*art, s.game, mon.species) : std::vector<DsDexMove>{};
   if (learnLast) *learnLast = pd_ui_summary_learn_last(c->h, int(moves.size()));
   struct LearnContext {const std::vector<DsDexMove>& moves; DsGame game;};
@@ -111,7 +132,30 @@ void party_summary(pd_canvas* c,const DsCompanion& s,const std::vector<std::vect
     return pd_summary_learn_row{move.level, ds_move(move.move, context.game)};
   }, int(moves.size()), learnRow};
   shared.learn = &learn;
+  if (const auto* x3 = ds_external_for(s.game); (x3 || art) && page == PD_SUMMARY_LEARN && !mon.egg) {
+    // The next moves still to come, with the app's verdict on each (xyUpcomingMoves: four at most, each once).
+    std::vector<int> told;
+    const auto add = [&](int level, const std::string& machine, int move, bool worthIt) {
+      if (shared.adviceCount == 4 || std::find(told.begin(), told.end(), move) != told.end()) return;
+      int forget = 0;
+      const int verdict = x3 ? x3->advice(mon, move, &forget) : ds_advice(mon, move, &forget);
+      if (!verdict || (worthIt && verdict == 3)) return;
+      told.push_back(move);
+      auto& out = shared.advice[shared.adviceCount++];
+      out.level = level;
+      std::snprintf(out.machine, sizeof out.machine, "%s", machine.c_str());
+      out.move = ds_move(move, s.game);
+      out.color = verdict == 3 ? 0x7C848C : 0x3C9848;
+      if (verdict == 2) PD_TRF1(out.verdict, "FORGET {0}", ds_move(forget, s.game));
+      else std::snprintf(out.verdict, sizeof out.verdict, "%s", pd_tr(verdict == 1 ? "FREE SLOT" : "SKIP"));
+    };
+    for (const auto& m : moves) if (m.level >= mon.level) add(m.level, "", m.move, false);
+    // The room left goes to the bag's machines that would do it good.
+    for (const auto& m : x3 ? x3->bag_machines(s, mon) : ds_bag_machines(s, *art, mon)) add(0, m.first, m.second, true);
+  }
   if(ui && ui->boxMoves){shared.extra=pd_tr("DEPOSIT");shared.extraHit=HIT_SUMMARY_PC;}
+  // TRADE EVOS: EVOLVE (START) in DEPOSIT's place while this Pokemon evolves by trading now.
+  if(ui && ui->summaryEvolve){shared.extra=pd_tr("START EVOLVE");shared.extraHit=HIT_SUMMARY_EVOLVE;}
   pd_ui_summary_page(c, &shared, static_cast<pd_summary_page>(page));
   pd_ui_summary_footer(ui, c, &shared, false);
   if(ui && *ui->boxMessage)ui_box_message(ui,c);
@@ -119,6 +163,7 @@ void party_summary(pd_canvas* c,const DsCompanion& s,const std::vector<std::vect
 
 }
 const pd_party_source_palette& ds_party_palette(DsGame game) {
+  if(const auto* x3=ds_external_for(game))return n3dsParties[x3->look()];
   return ds_unova(game)?unova:game==DsGame::Johto?johto:platinum;
 }
 

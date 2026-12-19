@@ -32,5 +32,7 @@
 # moves read EARTH POWER where retail has FISSURE.
 [config.royal_sapphire]
 base = 'sapphire'
+# Its TRAINER CARD: retail's card and save, its own front pics (checked headless, front and back).
+trainerCard = 'TRAINER_CARD_ROYAL_SAPPHIRE'
 guideTables = 'GUIDE_TABLES_ROYAL_SAPPHIRE'
 shinyBelow = 33

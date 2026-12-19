@@ -71,6 +71,21 @@ service cloud.firestore {
     match /bugReportLimits/{limit} {
       allow read, write: if false;
     }
+    // The most requested games (functions/game-requests.js): the games, the votes' markers (a device's hash, an
+    // address's HMAC) and the hourly limits. Only the `gameRequests` function and the owner's script write them; the
+    // page reads the list through the function. No client reads or writes any of them.
+    match /gameRequests/{game} {
+      allow read, write: if false;
+    }
+    match /gameRequestVotes/{vote} {
+      allow read, write: if false;
+    }
+    match /gameRequestIpVotes/{vote} {
+      allow read, write: if false;
+    }
+    match /gameRequestLimits/{limit} {
+      allow read, write: if false;
+    }
     // @cloud-rules: CLOUD SYNC's rules go here (the private cloud repo's rules/cloud.rules, deployed from there).
     match /{document=**} {
       allow read, write: if false;

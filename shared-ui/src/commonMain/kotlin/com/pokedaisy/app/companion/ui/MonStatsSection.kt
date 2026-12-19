@@ -61,8 +61,9 @@ private val NatureDown = Color(0xFF3984F7)
 /** Gen 1's summary: one SPECIAL (kept in the SP. ATK slot). */
 private val GEN1_STAT_ORDER = listOf(STAT_HP, STAT_ATK, STAT_DEF, STAT_SPATK, STAT_SPEED)
 
-/** A perfect (31) IV's bar. */
-private val IvPerfect = Color(0xFFE8B830)
+/** A perfect IV's (31, a DV's 15) bar and star: a sky blue none of the HP colours come near (a gold one read as their
+ * yellow, a player's report), lighter than the nature's down arrow. */
+private val IvPerfect = Color(0xFF30C0F0)
 
 /**
  * The summary's STATS page: per stat (the game's summary order) its value,
@@ -77,8 +78,9 @@ internal fun MonStatsSection(
     stats: MonStats,
     m: GbaTextMetrics,
     modifier: Modifier = Modifier,
-    /** The individual's ability, when the summary read the data for it; null = no row. */
-    ability: String? = null,
+    /** The individual's ability and what it does (null when the game's text isn't read), when the summary read the data
+     * for it; null = no row. */
+    ability: Pair<String, String?>? = null,
 ) {
     val u = m.u
     // A table sized to its lines: the game font at its own size, not set larger (Gen 1's 9/7 crushed the DV bars), like battle INFO.
@@ -124,18 +126,12 @@ internal fun MonStatsSection(
         StatTable(rows, gap = u * 4)
         val hiddenPower = hasHiddenPower(stats)
         if (stats.nature != NO_NATURE || ability != null || hiddenPower) Separator(m, Modifier.fillMaxWidth())
-        // NATURE / HIDDEN POWER: labels as wide as the longer one, the values after them.
+        // NATURE / HIDDEN POWER / ABILITY: labels as wide as the longer one, the values after them.
         val info = buildList<List<@Composable RowScope.() -> Unit>> {
             if (stats.nature != NO_NATURE) add(listOf(
                 { GbaText(tr("NATURE"), optionLook.label, optionLook.labelShadow, small) },
                 { GbaText(natureName(stats.nature), optionLook.value, optionLook.valueShadow, small) },
             ))
-            ability?.let { a ->
-                add(listOf(
-                    { GbaText(tr("ABILITY"), optionLook.label, optionLook.labelShadow, small) },
-                    { GbaText(a, optionLook.value, optionLook.valueShadow, small) },
-                ))
-            }
             if (hiddenPower) add(listOf(
                 { GbaText(tr("HIDDEN POWER"), optionLook.label, optionLook.labelShadow, small) },
                 {
@@ -145,17 +141,31 @@ internal fun MonStatsSection(
                         ?.let { Spacer(Modifier.width(u * 4)); Stat(tr("PWR"), "$it", small) }
                 },
             ))
+            // Last, so what it does follows it under the table.
+            ability?.let { a ->
+                add(listOf(
+                    { GbaText(tr("ABILITY"), optionLook.label, optionLook.labelShadow, small) },
+                    { GbaText(a.first, optionLook.value, optionLook.valueShadow, small) },
+                ))
+            }
         }
         if (info.isNotEmpty()) CellTable(info, flex = 1, endAligned = emptySet(), header = false, gap = u * 4)
+        // What the ability does, the game's own words under the table.
+        ability?.second?.let { GbaText(it, optionLook.label, optionLook.labelShadow, small, maxLines = 3) }
     }
 }
 
-/** An IV's bar and number (or the IV total's, out of 186; a DV's out of 15): the bar takes what the number leaves. */
+/** An IV's bar and number (or the IV total's, out of 186; a DV's out of 15): the bar takes what the number leaves, a
+ * perfect one gets a star before its number. Every row keeps the star's room, so the numbers stay lined up. */
 @Composable
 private fun RowScope.IvCell(value: Int, max: Int, small: GbaTextMetrics) {
     val u = small.u
     IvBar(value, max, small, Modifier.weight(1f))
-    GbaText("$value", optionLook.value, optionLook.valueShadow, small, modifier = Modifier.padding(start = u * 3).width(small.lineHeight * 1.6f))
+    val starSize = small.lineHeight * 0.6f
+    Box(Modifier.padding(start = u * 2).size(starSize), contentAlignment = Alignment.Center) {
+        if (value >= max) PixelIcon(PixelIcons.star, IvPerfect, Modifier.size(starSize))
+    }
+    GbaText("$value", optionLook.value, optionLook.valueShadow, small, modifier = Modifier.padding(start = u * 2).width(small.lineHeight * 1.6f))
 }
 
 /** One row of the STATS table: its label, stat, IV (bar + number) and EV cells. */
@@ -228,7 +238,7 @@ private fun CellTable(rows: List<List<@Composable RowScope.() -> Unit>>, flex: I
 private fun Muted(text: String, small: GbaTextMetrics, modifier: Modifier = Modifier) =
     GbaText(text, optionLook.muted, optionLook.mutedShadow, small, modifier = modifier)
 
-/** An IV (or DV) out of [max], in the HP bar's frame: gold when perfect, else the HP colours by share. */
+/** An IV (or DV) out of [max], in the HP bar's frame: blue when perfect, else the HP colours by share. */
 @Composable
 private fun IvBar(iv: Int, max: Int, small: GbaTextMetrics, modifier: Modifier) {
     val u = small.u

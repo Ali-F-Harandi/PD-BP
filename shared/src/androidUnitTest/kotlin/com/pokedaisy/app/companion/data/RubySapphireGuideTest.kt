@@ -71,6 +71,39 @@ class RubySapphireGuideTest {
         }
     }
 
+    /** Royal Sapphire: PHOEBE in the League's first room (its flag the first one), SIDNEY in the second, each with the team of
+     * the trainer named so, whether the hack swapped their records or not. The rest is Sapphire's. */
+    @Test fun royalSapphiresLeagueOrder() {
+        val t = NATIVE_ROYAL_SAPPHIRE.guideTables!!
+        val bosses = gameGuide(t.guide)!!.bosses
+        val sapphire = gameGuide(GuideId.SAPPHIRE)!!.bosses
+        assertEquals(sapphire.size, bosses.size)
+        assertEquals(sapphire.map { it.done }, bosses.map { it.done })
+        assertEquals(listOf("ELITE FOUR PHOEBE", "ELITE FOUR SIDNEY", "ELITE FOUR GLACIA"), bosses.subList(8, 11).map { it.title })
+        assertEquals(areaThings(GuideId.SAPPHIRE, 10), areaThings(GuideId.ROYAL_SAPPHIRE, 10))
+        val found = rom(SAPPHIRE_ROM)
+        assumeTrue(found != null)
+        val rom = found!!
+        val none = SaveProgress(ByteArray(0x120), ByteArray(0x200))
+        GuideRomSource.romChanged()
+        val sidney = GuideRomSource.party(GUIDE_TABLES_SAPPHIRE, 261)!!
+        val phoebe = GuideRomSource.party(GUIDE_TABLES_SAPPHIRE, 262)!!
+        assertEquals(phoebe, GuideRomSource.party(t, bosses[8].trainer(none)))
+        assertEquals(sidney, GuideRomSource.party(t, bosses[9].trainer(none)))
+        // Their records swapped in the ROM.
+        val a = t.trainers + 261L * t.trainerStride
+        val swapped = object : MemoryReader by rom {
+            override fun readCoreMemory(addr: Long, count: Int): ByteArray = rom.readCoreMemory(
+                if (addr in a until a + t.trainerStride) addr + t.trainerStride
+                else if (addr in a + t.trainerStride until a + 2 * t.trainerStride) addr - t.trainerStride else addr, count)
+        }
+        PokedexSource.reader = swapped
+        GuideRomSource.romChanged()
+        assertEquals(phoebe, GuideRomSource.party(t, bosses[8].trainer(none)))
+        assertEquals(sidney, GuideRomSource.party(t, bosses[9].trainer(none)))
+        GuideRomSource.romChanged()
+    }
+
     /** Both saves are post-game: every badge, and the HALL OF FAME. */
     @Test fun `next boss from the real saves`() {
         for ((fixture, cfg) in listOf("ruby_rev1" to NATIVE_RUBY, "sapphire_rev1" to NATIVE_SAPPHIRE)) {

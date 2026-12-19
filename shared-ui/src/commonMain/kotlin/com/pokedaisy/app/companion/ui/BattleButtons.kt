@@ -338,7 +338,7 @@ private fun ActionButton(
         fill = fill, frame = frame, modifier = Modifier.fillMaxWidth().height(h),
         enabled = enabled, pressesGame = pressesGame,
         // Clear of the bevel's side bands.
-        contentPadding = PaddingValues(start = u * 3, end = u * 3 + edge, top = u * 2, bottom = u * 2), onClick = onClick,
+        contentPadding = PaddingValues(start = u * if (modernButtons) 6 else 3, end = u * 3 + edge, top = u * 2, bottom = u * 2), onClick = onClick,
     ) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
             // Squeezed between the touch controls' rows (a wide phone): the word alone, not a word cut in half.
@@ -406,15 +406,19 @@ internal fun FittedGbaText(text: String, color: Color, shadow: Color, m: GbaText
     val measurer = rememberTextMeasurer()
     val font = com.pokedaisy.app.companion.ui.theme.pixelFontFamily()
     val game = gameFontScaleX(m)
+    // Measured as it's drawn: VIEW MODERN's small letters are narrower than the capitals.
+    val shown = if (modernView) com.pokedaisy.app.companion.i18n.ModernCase.of(text) else text
     BoxWithConstraints(modifier) {
         val width = constraints.maxWidth
-        fun widths(mm: GbaTextMetrics) = listOf(mm.fontPixel, mm.fontPixel - 1f, 1.5f, 1f).filter { it in 1f..mm.fontPixel }.distinct().sortedDescending()
+        // A smooth font's letters take any width: a tenth at a time.
+        val pixel = com.pokedaisy.app.companion.ui.theme.AppFonts.current.pixel
+        fun widths(mm: GbaTextMetrics) = if (!pixel) (10 downTo 6).map { mm.fontPixel * it / 10f } else listOf(mm.fontPixel, mm.fontPixel - 1f, 1.5f, 1f).filter { it in 1f..mm.fontPixel }.distinct().sortedDescending()
         val candidates = listOf(m, small).flatMap { mm -> widths(mm).map { w -> mm to (w / mm.fontPixel) * game } }
         // Both ways: layoutlib's measurer leaves scaleX out of the width, a device's rounds glyphs its own way - and
         // a font pixel spare, or the device's layout cuts it with "...".
         val (metrics, scaleX) = candidates.firstOrNull { (mm, sx) ->
-            val plain = measurer.measure(text, gbaTextStyle(font, mm), maxLines = 1, softWrap = false).size.width * sx
-            val scaled = measurer.measure(text, gbaTextStyle(font, mm, sx), maxLines = 1, softWrap = false).size.width.toFloat()
+            val plain = measurer.measure(shown, gbaTextStyle(font, mm), maxLines = 1, softWrap = false).size.width * sx
+            val scaled = measurer.measure(shown, gbaTextStyle(font, mm, sx), maxLines = 1, softWrap = false).size.width.toFloat()
             maxOf(plain, scaled) + mm.fontPixel <= width
         } ?: candidates.last()
         GbaText(text, color, shadow, metrics, scaleX = scaleX, bold = bold)

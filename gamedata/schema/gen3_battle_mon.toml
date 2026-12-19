@@ -1,0 +1,103 @@
+# BattleMonLayout's fields (Gen3Mon.kt), checked against it by scripts/gen_gamedata.py.
+# type: long | int | bool | char | string | item_descs | int_range | long_list | int_list | int_set |
+# long_set | int_map | ref (a Kotlin val's name);
+# record names the schema of a value a config may spell out as a sub-table.
+
+version = 1
+kotlin_class = 'BattleMonLayout'
+kotlin_file = 'Gen3Mon.kt'
+
+[field.size]
+kotlin = 'Int'
+type = 'int'
+
+[field.moves]
+kotlin = 'Int'
+type = 'int'
+
+[field.type1]
+kotlin = 'Int'
+type = 'int'
+
+[field.type2]
+kotlin = 'Int'
+type = 'int'
+
+[field.pp]
+kotlin = 'Int'
+type = 'int'
+
+[field.hp]
+kotlin = 'Int'
+type = 'int'
+
+[field.level]
+kotlin = 'Int'
+type = 'int'
+
+[field.maxHp]
+kotlin = 'Int'
+type = 'int'
+
+[field.status1]
+kotlin = 'Int'
+type = 'int'
+
+# Species bits: R.O.W.E. keeps a 5-bit formId above its 11.
+[field.speciesMask]
+kotlin = 'Int'
+type = 'int'
+default = 0xFFFF
+
+# The ability, a byte (vanilla, CFRU) or a u16 ([abilityU16], expansion).
+[field.ability]
+kotlin = 'Int'
+type = 'int'
+default = 0x20
+
+[field.abilityU16]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+# The held item (u16).
+[field.item]
+kotlin = 'Int'
+type = 'int'
+default = 0x2E
+
+# The species (u16): every layout but Elite Redux's keeps it first.
+[field.species]
+kotlin = 'Int'
+type = 'int'
+default = 0x00
+
+# Attack, Defense, Speed, Sp. Atk, Sp. Def (u16 each).
+[field.stats]
+kotlin = 'Int'
+type = 'int'
+default = 0x02
+
+# statStages[8] (HP, Atk, Def, Speed, Sp. Atk, Sp. Def, accuracy, evasion; 6 = unchanged).
+[field.statStages]
+kotlin = 'Int'
+type = 'int'
+default = 0x18
+
+# personality and otId (u32 each), for the SHINY marks; -1 = not mapped.
+[field.personality]
+kotlin = 'Int'
+type = 'int'
+default = -1
+
+[field.otId]
+kotlin = 'Int'
+type = 'int'
+default = -1
+
+# A third species type (Too Many Types 2's types[3]); -1 = the game has none. [decodeBattleMon] keeps it only when
+# [activeTypeNames] names it, so the running game (`activeGame`) must be set first: a test that skips that reads none.
+[field.type3]
+kotlin = 'Int'
+type = 'int'
+default = -1

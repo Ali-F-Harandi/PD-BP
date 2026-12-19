@@ -47,15 +47,23 @@ bool pk_nds_gl_window(int x, int y, int w, int h, int outW, int outH, uint32_t* 
 void pk_nds_gl_capture(bool on);
 const uint32_t* pk_nds_gl_captured(int* w, int* h);
 
+/** For a bug report, when the picture has stayed one colour: what the GPU picture was made of, as one line of text into
+ * [out] - the DS's own display control, brightness and polygons, GL's error, and five points of the 3D picture and of the
+ * 2D lines, which tell a black 3D from a black composition. Emu thread, after a frame. */
+void pk_nds_gl_describe(melonDS::NDS* nds, char* out, int cap);
+
 /** The frame presented at [timestamp] (the SurfaceTexture's): its window x, y, w, h in DS pixels and its size in
  * texels into out[6]: an unknown timestamp gets the newest frame's. False before any frame. Any thread. */
 bool pk_nds_gl_frame_info(int64_t timestamp, int32_t out[6]);
 
 #ifdef __APPLE__
 /** iOS (ANGLE Metal): retains and returns the latest composited IOSurfaceRef (owned by pk_nds_gl until resize or
- * pk_nds_gl_end), writing window x, y, w, h in DS pixels and texel size ow, oh into out[6] and a generation-qualified
- * lease token into *outToken. Caller MUST pair every non-null return with pk_nds_gl_iosurface_release(token). Emu thread. */
-void* pk_nds_gl_iosurface_acquire(int32_t out[6], int64_t* outToken);
+ * pk_nds_gl_end), writing window x, y, w, h in DS pixels and texel size ow, oh into out[6], a generation-qualified
+ * lease token into *outToken, and (when EGL_ANGLE_metal_shared_event_sync is active) a +1 retained id<MTLSharedEvent>
+ * into *outSharedEvent (caller releases via CFBridgingRelease/CFRelease) and its monotonic wait value into
+ * *outSignalValue (otherwise null / 0, meaning glFinish already completed). Caller MUST pair every non-null return
+ * with pk_nds_gl_iosurface_release(token). Emu thread. */
+void* pk_nds_gl_iosurface_acquire(int32_t out[6], int64_t* outToken, void** outSharedEvent, uint64_t* outSignalValue);
 /** Releases a lease token retained by pk_nds_gl_iosurface_acquire (safe from any thread; stale generations are ignored). */
 void pk_nds_gl_iosurface_release(int64_t token);
 /** Disables the GPU path after a persistent Metal/IOSurface interop failure, falling back to 1x software 3D. Emu thread. */

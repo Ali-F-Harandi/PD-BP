@@ -67,9 +67,9 @@ with tempfile.TemporaryDirectory(prefix='pd-static-') as d:
     lib=d/'library';(lib/'roms'/'gb').mkdir(parents=True)
     shutil.copy(diag/'diagnostic.gb',lib/'roms'/'gb'/'listed.gb')
     (lib/'library.txt').write_text('view=0\nsort=0\ngrid=0\n')
-    env['POCKET_KEYS']='10:a,160:menu,170:up,180:a,190:down,200:a';env['POCKET_NO_SEASONAL']='1' # no holiday theme's ask over the list
+    env['POCKET_KEYS']='10:a,160:menu,170:up,180:a,190:down,200:a';env['POCKET_NO_SEASONAL']='1';env['POCKET_NO_SETUP']='1' # no holiday theme's ask or first-time setup over the list
     r=subprocess.run([str(binary),'--data',str(lib),'--frames','30'],env=env,capture_output=True,text=True,timeout=60)
-    del env['POCKET_KEYS'],env['POCKET_NO_SEASONAL']
+    del env['POCKET_KEYS'],env['POCKET_NO_SEASONAL'],env['POCKET_NO_SETUP']
     assert 'game: listed.gb' in r.stderr,('a game in roms/gb did not start from the game list',r.stderr[-1500:],
         sorted(str(p.relative_to(lib)) for p in lib.rglob('*') if p.is_file()))
     packed=d/'roms'/'Packed.zip'

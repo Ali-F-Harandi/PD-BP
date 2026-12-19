@@ -41,7 +41,7 @@ object CompanionSupport {
         val e = BestEffortStore.load(RomIdentity.sha1(rom))
             // An expansion hack the app reads by itself (ExpansionAuto): PARTIALLY SUPPORTED, no picker needed.
             ?: return if (com.pokedaisy.app.companion.data.ExpansionAuto.reads(
-                    RomArchive.romSize(rom), { off, len -> RomArchive.readAt(rom, off, len) }, { RomArchive.open(rom).use { it.readBytes() } },
+                    RomArchive.romSize(rom), { off, len -> RomArchive.readAt(rom, off, len) }, { RomArchive.readAll(rom) },
                 )) Verdict.PARTIAL else Verdict.TRYABLE
         return if (e.full) Verdict.MATCHED else Verdict.PARTIAL
     }
@@ -71,7 +71,7 @@ object CompanionSupport {
         // An archive with no GBA / Game Boy / DS ROM in it (a zipped N64 Pokemon Snap) is nothing the app plays, whatever
         // its name: it was listed under GBA, NOT SUPPORTED.
         if (RomArchive.isArchive(rom) && RomArchive.romEntry(rom) == null) return false
-        if (POKEMON_NAME.containsMatchIn(rom.name)) return true
+        if (namedPokemon(rom)) return true
         // A 3DS cart: by its header's title id, readable even in an encrypted dump (which the app can't play: listed, so
         // the library can say why; such carts went missing from linked folders when their file name didn't say Pokemon).
         if (rom.extension.lowercase() in com.pokedaisy.app.n3ds.N3dsCart.EXTENSIONS)
@@ -84,6 +84,9 @@ object CompanionSupport {
         return POKEMON_TITLES.any { title.startsWith(it) }
     }
 
+    /** Its file name says it's a Pokémon game: all there is to go by for a file that can't be read. */
+    fun namedPokemon(rom: File): Boolean = POKEMON_NAME.containsMatchIn(rom.name)
+
     private val POKEMON_NAME = Regex("pok[eé]mon|pocket monsters", RegexOption.IGNORE_CASE)
 
     /** Header titles of Pokémon carts: the main games and their hacks (POKEMON ..., Crystal's PM_CRYSTAL), the card games
@@ -93,22 +96,8 @@ object CompanionSupport {
     /** The game kit [rom] would be read with ([com.pokedaisy.app.companion.kits.GameKitRegistry]): a GBA game, or a DS cart
      * a kit's `[ds]` / `[boundless]` describes; hashed only when a kit could be one of its size. Blocking. */
     fun kitFor(rom: File, crc32: String? = null): com.pokedaisy.app.companion.kits.GameKit? {
-        val reg = com.pokedaisy.app.companion.kits.GameKitRegistry
-        if (!reg.enabled || reg.kits.isEmpty() || RomIdentity.isGameBoy(rom)) return null
-        // A DS cart: by its header and its CRC32 alone (a 512 MB cart isn't hashed with SHA-1 as it starts: GameKits'
-        // DS kits name theirs by crc32). [crc32]: known already (RomCrcs, as a game starts).
-        if (RomIdentity.isNds(rom)) {
-            val code = RomIdentity.ndsGameCode(rom) ?: return null
-            val size = RomArchive.romSize(rom)
-            if (!reg.mayMatch(size, code)) return null
-            val crc = crc32 ?: runCatching { SaveStates.crc32(rom) }.getOrNull() ?: return null
-            return reg.forRom(null, crc, size, code, RomIdentity.ndsRevision(rom))?.takeIf { it.ds != null || it.boundless != null }
-        }
-        val code = RomIdentity.gameCode(rom) ?: return null
-        val size = RomArchive.romSize(rom)
-        if (!reg.mayMatch(size, code)) return null
-        val crc = if (reg.kits.any { it.game.crc32s.isNotEmpty() }) runCatching { SaveStates.crc32(rom) }.getOrNull() else null
-        return reg.forRom(RomIdentity.sha1(rom), crc, size, code)
+        if (!com.pokedaisy.app.companion.kits.GameKitRegistry.enabled) return null
+        return com.pokedaisy.app.companion.kits.KitMatch.forRom(RomIdentity.reader(rom), RomArchive.romSize(rom)) { crc32 ?: SaveStates.crc32(rom) }
     }
 
     /** [rom] is a game its makers asked PokéDaisy not to read ([com.pokedaisy.app.companion.data.BlockedGames]), by its

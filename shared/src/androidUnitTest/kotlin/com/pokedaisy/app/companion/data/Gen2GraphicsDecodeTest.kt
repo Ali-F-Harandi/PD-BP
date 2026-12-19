@@ -47,6 +47,32 @@ class Gen2GraphicsDecodeTest {
     fun `Yellow Gen II Graphics reads as retail Yellow`() =
         sameAsRetail(GameKind.YELLOW, "yellow" to GEN1_YELLOW, "yellow_gen2_graphics" to GEN1_YELLOW_GEN2_GRAPHICS)
 
+    /** The patches redraw the pictures and leave the pages alone, though Yellow's pointer table moved. */
+    @Test
+    fun `the dex pages are the plain carts'`() {
+        val names = listOf(
+            "Pokemon - Yellow Version - Special Pikachu Edition (USA, Europe) (CGB+SGB Enhanced).gb" to "Pokemon Yellow Gen II Graphics (v1.1).gb",
+            "Pokemon - Red Version (USA, Europe) (SGB Enhanced).gb" to "Pokemon Red Gen II Graphics (v2.0).gb",
+        )
+        val tables = listOf(POKEDEX_YELLOW to POKEDEX_YELLOW_GEN2_GRAPHICS, POKEDEX_RED to POKEDEX_RED_GEN2_GRAPHICS)
+        assumeTrue("the ROMs aren't on this machine", names.all { (a, b) -> File(gbc, a).isFile && File(gbc, b).isFile })
+        fun pages(rom: String, t: PokedexTables): List<DexEntry?> {
+            Gen1Dex.rom = File(gbc, rom).readBytes()
+            return (1..151).map { Gen1Dex.entry(t.gen1!!, it) }
+        }
+        try {
+            for ((i, n) in names.withIndex()) {
+                val plain = pages(n.first, tables[i].first)
+                val hack = pages(n.second, tables[i].second)
+                assertTrue(plain.all { it != null && it.description.isNotEmpty() })
+                assertEquals(plain.map { listOf(it!!.category, it.description, it.heightIn, it.weightLbs10) },
+                    hack.map { listOf(it?.category, it?.description, it?.heightIn, it?.weightLbs10) })
+            }
+        } finally {
+            Gen1Dex.rom = null
+        }
+    }
+
     /** STEADY music: Yellow's patch moved bank 0's code from 0x1400 on 0x12 earlier, so PlayMusic and the park did too. */
     @Test
     fun `the music addresses are the carts' own`() {

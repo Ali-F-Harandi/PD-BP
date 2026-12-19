@@ -53,6 +53,9 @@ add_subdirectory("${MGBA_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/mgba" EXCLUDE_FROM_A
 set_source_files_properties("${MGBA_DIR}/src/gba/audio.c" DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mgba"
     PROPERTIES COMPILE_DEFINITIONS "blip_add_delta=pd_blip_delta")
 
+# The Game Boy core's speed-ups (pd_sm83.c, pd_gb_sound.c): without them an Old 3DS ran Crystal at about two thirds speed.
+include("${CMAKE_CURRENT_SOURCE_DIR}/../emu/pd_gb_core.cmake")
+
 # mGBA's 3DS frontend draws 16-bit colour; the app's EXPAND reads the renderer's 32-bit pixels (each carries its layer
 # in the top byte), so this build keeps them, like the Android and Linux ones.
 get_target_property(MGBA_DEFS mgba COMPILE_DEFINITIONS)
@@ -86,9 +89,9 @@ target_compile_options(pd_gpsp_objs PRIVATE -march=armv6k -mtune=mpcore -mfloat-
 file(GLOB CORE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../core/*.c")
 
 file(GLOB HOST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../host/*.c")
-add_executable(pokedaisy.elf main.c gpu.c devlink.c host.c twl.c dsbench_dev.c ${CORE_SOURCES} ${HOST_SOURCES} ${PD_ARMGBA_GLUE} ${PD_GPSP_GLUE}
+add_executable(pokedaisy.elf main.c gpu.c devlink.c rom_pager.c host.c twl.c dsbench_dev.c ${CORE_SOURCES} ${HOST_SOURCES} ${PD_ARMGBA_GLUE} ${PD_GPSP_GLUE}
     ../../shared/src/commonMain/cpp/pk_host.c ../../shared/src/commonMain/cpp/pk_call.c ../../shared/src/commonMain/cpp/pk_wide.c
-    ../../shared/src/commonMain/cpp/pk_gb_audio.c ../../shared/src/commonMain/cpp/pk_cheats.c ../../shared/src/commonMain/cpp/pk_gb_field.c
+    ${PD_GB_GLUE} ../../shared/src/commonMain/cpp/pk_cheats.c ../../shared/src/commonMain/cpp/pk_gb_field.c
     ../../shared/src/commonMain/cpp/pk_wide_gb.c ../../linux/fly.c ../../linux/flash.c ../../linux/flight.c ../../shared/src/commonMain/cpp/pk_flight.c ../../linux/tm_teach.c ../../linux/field_items.c ../../linux/gb_field.c ../../linux/wild.c ../../linux/hud.c
     ../../linux/quick_menu.c)
 target_include_directories(pokedaisy.elf PRIVATE
@@ -99,7 +102,7 @@ target_include_directories(pokedaisy.elf PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/../../linux"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/src/commonMain/cpp")
 # mGBA's headers size its structs by these, so ours must match the library's (see the colour note above).
-target_compile_definitions(pokedaisy.elf PRIVATE M_CORE_GBA M_CORE_GB BUILD_STATIC PK_WIDE_NO_GUARD PK_WIDE_CACHE FIXED_ROM_BUFFER)
+target_compile_definitions(pokedaisy.elf PRIVATE M_CORE_GBA M_CORE_GB BUILD_STATIC PK_WIDE_NO_GUARD PK_WIDE_CACHE FIXED_ROM_BUFFER PK_ROM_TOUCH)
 # EXPAND's buffers at the top screen's size (pk_wide.h's default is 800 x 800, ~10 MB of static memory): with that,
 # 1.6.0's static memory left the 80 MB mode under 32 MB of heap and no game started. pd_session.c checks its window fits.
 target_compile_definitions(pokedaisy.elf PRIVATE PK_WIDE_MAX_VIEW_W=400 PK_WIDE_MAX_VIEW_H=240)
@@ -139,7 +142,7 @@ find_program(3DSXTOOL_BIN 3dsxtool HINTS "$ENV{DEVKITPRO}/tools/bin" /opt/devkit
 
 add_custom_command(
     OUTPUT pokedaisy.smdh
-    COMMAND ${SMDHTOOL} --create "${PD_TITLE}" "Gen 3 Pokemon companion" "PokeDaisy"
+    COMMAND ${SMDHTOOL} --create "${PD_TITLE}" "Pokemon companion" "PokeDaisy"
             "${CMAKE_CURRENT_SOURCE_DIR}/icon.png" pokedaisy.smdh
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icon.png")
 

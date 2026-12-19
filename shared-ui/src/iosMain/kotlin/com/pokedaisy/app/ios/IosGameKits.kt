@@ -1,9 +1,13 @@
 package com.pokedaisy.app.ios
 
 import com.pokedaisy.app.Prefs
+import com.pokedaisy.app.companion.kits.KitMatch
+import com.pokedaisy.app.companion.data.RomIdentityReader
+import com.pokedaisy.app.companion.data.romCrc32
 import com.pokedaisy.app.companion.kits.GameKit
 import com.pokedaisy.app.companion.kits.GameKitStore
 import com.pokedaisy.app.companion.kits.KitError
+import com.pokedaisy.app.companion.kits.OfficialKitCatalogs
 import com.pokedaisy.app.companion.kits.OfficialKitUpdater
 import com.pokedaisy.app.companion.ui.GameKitsHost
 import com.pokedaisy.app.companion.ui.GameKitsPage
@@ -20,6 +24,8 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import okio.FileSystem
+import okio.SYSTEM
 import okio.Path
 import platform.Foundation.NSBundle
 import platform.Foundation.NSDate
@@ -48,6 +54,21 @@ internal object IosGameKits {
             )
         }
     }
+
+    /** The kit the ROM file at [rom] is read with, or null ([KitMatch.forRom]); [crc32] when it's known already. Blocking. */
+    fun forRom(rom: Path, crc32: String? = null): GameKit? =
+        KitMatch.forRom(RomIdentityReader.forPath(rom), FileSystem.SYSTEM.metadataOrNull(rom)?.size ?: -1L) {
+            crc32 ?: romCrc32(rom).toString(16).padStart(8, '0')
+        }
+
+    /** The official kit (and its version) that fits a ROM with these hashes, from the catalog. Blocking (the network, once). */
+    fun officialFor(sha1: String?, crc32: String?) = OfficialKitCatalogs.load(nowMillis(), ::fetchBytes).match(sha1, crc32, appVersion)
+
+    // A kit's game that doesn't keep running: noted as it starts, forgotten once it has played a while or closed; found at
+    // the next launch, the library asks whether to turn the kit off.
+    fun gameStarting(id: String) { GameKitStore.gameStarting(dir(), id) }
+    fun gameSettled() { GameKitStore.gameSettled(dir()) }
+    fun takeSuspect(): String? = GameKitStore.takeSuspect(dir())
 
     fun list(filesDir: Path = appFilesDir()): List<GameKitStore.Stored> =
         GameKitStore.list(dir(filesDir), iosPreferences.gameKitsOff, appVersion)

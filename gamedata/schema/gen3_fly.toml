@@ -65,7 +65,7 @@ kotlin = 'Int'
 type = 'int'
 
 # CRC32 of each function's first 32 bytes: flagGet, setUpFieldMoveFly, getMapsecType, fadeScreen,
-# lockControls, unlockControls, setFlyWarpDestination.
+# lockControls, unlockControls, setFlyWarpDestination (flagGet left out with flagsPtr).
 [field.codeCrcs]
 kotlin = 'List<Long>'
 type = 'long_list'
@@ -133,4 +133,49 @@ default = 'none'
 [field.withoutMove]
 kotlin = 'FlyWithoutMove?'
 type = 'ref'
+record = 'gen3_fly_without_move'
 default = 'none'
+
+# A game with no FlagGet to call (Monomyth reads its flags in place everywhere): flagGet 0, and FLY's flag checks read
+# the bit themselves from the block the pointer flagsPtr holds, its flags from flagsOff. 0 = call flagGet.
+[field.flagsPtr]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.flagsOff]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+# A game whose party menu offers Fly by a bit of a GetMonData field, not by the move (Monomyth: the field-move bits of
+# field 89, Fly's bit 4, which its HM gives a Pokémon); -1 = by the move.
+[field.moveBitField]
+kotlin = 'Int'
+type = 'int'
+default = -1
+
+[field.moveBit]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+# A byte the game's getMapsecType reads that leaves out the towns of regions other than the player's (Super Emerald: its
+# Fly map sets it outside Hoenn): set to 1 around FLY's getMapsecType calls and put back. 0 = none.
+[field.regionOnly]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# The game's own region of a map section and whether its Fly map can show a region now (Platinum Emerald's: the player's
+# own region always, another once the save has opened it): FLY offers only map sections regionOpen(regionOf(section))
+# answers non-zero for. 0 = every region. Their CRC32s end codeCrcs.
+[field.regionOf]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.regionOpen]
+kotlin = 'Long'
+type = 'long'
+default = 0

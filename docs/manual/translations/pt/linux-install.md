@@ -79,11 +79,11 @@ O NXRedux trata dos seus jogos guardados, estados guardados, avanço rápido, sh
 
 ## RetroArch e outros frontends
 
-1. Extraia `pokedaisy-libretro-x86_64.zip` (PC) ou `pokedaisy-libretro-aarch64.zip` (consola portátil ARM). A pasta tem os três núcleos, as suas licenças e `SOURCE.txt`:
+1. Extraia `pokedaisy-libretro-x86_64.zip` (PC) ou `pokedaisy-libretro-aarch64.zip` (consola portátil ARM). A pasta tem os três núcleos, uma pasta `info`, as suas licenças e `SOURCE.txt`:
    - `pokedaisy_gba_libretro.so` corre jogos de Game Boy Advance.
    - `pokedaisy_gbc_libretro.so` corre jogos de Game Boy e Game Boy Color (e também de Game Boy Advance).
    - `pokedaisy_ds_libretro.so` corre jogos de DS.
-2. Copie os núcleos para a pasta de núcleos do seu frontend. O RetroArch mostra onde fica em **Settings** > **Directory** > **Cores**.
+2. Copie os núcleos para a pasta de núcleos do seu frontend. O RetroArch mostra onde fica em **Settings** > **Directory** > **Cores**. No RetroArch, copie também os ficheiros de `info` para a pasta que aparece em **Settings** > **Directory** > **Core Info**, para ele saber que jogos corre cada núcleo.
 3. Carregue o seu jogo com o núcleo PokeDaisy (o núcleo de DS aparece como PokeDaisy DS).
 
 O seu frontend trata do jogo guardado, dos estados e do avanço rápido como faz com qualquer núcleo. As definições do companheiro ficam na pasta de jogos guardados do frontend: `pokedaisy/settings.ini` para os núcleos de Game Boy e Game Boy Advance, `pokedaisy-ds/settings.ini` para o núcleo de DS. Mantenha as licenças junto dos núcleos se os passar a alguém.
@@ -108,7 +108,7 @@ Transfira o zip mais recente e extraia-o por cima da pasta antiga (no NXRedux, o
 
 - **Permission denied ao iniciar:** o extrator perdeu a permissão de execução do programa. Na pasta, execute `chmod +x pokedaisy-linux`.
 - **Um erro que menciona `GLIBC_2.35` ou `libSDL2`:** o seu Linux é mais antigo do que o PokeDaisy precisa, ou o SDL2 não está instalado. Instale o SDL2 a partir da sua distribuição (no Ubuntu, `sudo apt install libsdl2-2.0-0`) ou experimente um sistema mais recente.
-- **Um jogo não aparece na lista:** tem de estar diretamente em `roms` (não numa pasta lá dentro) e terminar em `.gba`, `.gb`, `.gbc` ou `.nds`, ou ser um `.zip` com um jogo lá dentro. Os ficheiros `.7z` têm de ser descomprimidos.
+- **Um jogo não aparece na lista:** tem de estar em `roms` ou numa pasta lá dentro e terminar em `.gba`, `.gb`, `.gbc` ou `.nds`, ou ser um `.zip` com um jogo lá dentro. Os ficheiros `.7z` têm de ser descomprimidos.
 - **A e B estão trocados:** abra o menu (START e SELECT em conjunto, ou o botão Guide ou Menu), escolha `SETTINGS` e mude `A/B BUTTONS` para `SWAPPED`.
 - **O meu jogo guardado não carregou:** precisa de ter o nome completo do ficheiro da ROM com `.sav` no fim, em `saves`. Procure uma cópia mais antiga em `saves/pokedaisy-backups`.
 - **O comando não faz nada:** o SDL ainda não o conhece. Ponha um `gamecontrollerdb.txt` com o mapeamento dele na pasta de dados (ao lado de `roms`).

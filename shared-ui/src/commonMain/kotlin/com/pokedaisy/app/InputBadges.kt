@@ -10,6 +10,7 @@ val Hotkeys.Action.badge: String? get() = when (this) {
     Hotkeys.Action.MUTE -> NewFeatures.badge(NewFeatures.GAME_VOLUME)
     Hotkeys.Action.FREE_FLIGHT -> NewFeatures.badge(NewFeatures.FREE_FLIGHT)
     Hotkeys.Action.TOUCH_SCREEN, Hotkeys.Action.DS_LAYOUT -> NewFeatures.badge(NewFeatures.DS_LAYOUT)
+    Hotkeys.Action.EXPAND -> NewFeatures.badge(NewFeatures.EXPAND_HOTKEY)
     else -> null
 }
 

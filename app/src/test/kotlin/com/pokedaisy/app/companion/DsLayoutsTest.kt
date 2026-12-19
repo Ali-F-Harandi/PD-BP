@@ -52,6 +52,10 @@ class DsLayoutsTest {
         assertEquals(a.top.right, t.left)
         assertEquals(a.top.bottom, t.bottom)
         assertEquals(480, t.width)
+        // The corner over the touch screen is empty: the HUD's. The other layouts have none.
+        assertEquals(DsBox(1440, 0, 1920, 720), a.room)
+        for (l in DsLayout.entries.filter { it != DsLayout.LARGE_SMALL })
+            assertEquals(null, DsLayouts.arrange(l, 1920, 1080, fill = false).room)
     }
 
     @Test
@@ -75,5 +79,7 @@ class DsLayoutsTest {
         }
         // German HeartGold / SoulSilver are followed since their menu functions were found (2026-11-07).
         for (code in listOf("IPKD", "IPGD")) assertTrue(code, DsLayout.followed(code))
+        // Diamond / Pearl (USA) since their touch rules were mapped (headless, 2026-12-18).
+        for (code in listOf("ADAE", "APAE")) assertTrue(code, DsLayout.followed(code))
     }
 }

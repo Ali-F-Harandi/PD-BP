@@ -4,9 +4,16 @@ import com.pokedaisy.app.companion.data.FIELD_ITEMS_EMERALD
 import com.pokedaisy.app.companion.data.FIELD_ITEMS_EPSILON_EMERALD_V1_0_5
 import com.pokedaisy.app.companion.data.FIELD_ITEMS_FIRERED_REV1
 import com.pokedaisy.app.companion.data.FIELD_ITEMS_PORTS
+import com.pokedaisy.app.companion.data.FLASH_EMERALD
+import com.pokedaisy.app.companion.data.FLASH_PORTS
 import com.pokedaisy.app.companion.data.FieldItemFns
 import com.pokedaisy.app.companion.data.KIT_BASE_KEYS
 import com.pokedaisy.app.companion.data.PC_EMERALD
+import com.pokedaisy.app.companion.data.TM_EMERALD
+import com.pokedaisy.app.companion.data.TM_EMERALD_LEGACY
+import com.pokedaisy.app.companion.data.TM_PORTS
+import com.pokedaisy.app.companion.data.TRADE_EVO_EMERALD
+import com.pokedaisy.app.companion.data.TRADE_EVO_PORTS
 import com.pokedaisy.app.companion.data.fieldItemsFor
 import com.pokedaisy.app.companion.data.kitBaseConfig
 import org.junit.Assert.assertEquals
@@ -51,6 +58,10 @@ class KitFieldItemsTest {
         for ((code, rev) in listOf("BPRE" to 1, "BPGE" to 0, "BPGE" to 1, "BPEE" to 0, "AXVE" to 1, "AXPE" to 1))
             fieldItemsFor(code, rev)?.let { tables["$code$rev"] = it }
         FIELD_ITEMS_PORTS.forEach { (k, v) -> tables["port $k"] = v }
+        // The TM screen's, FLASH's and TRADE EVOS': a kit's game has them beside the bag's (the app's own are picked by game).
+        TM_PORTS.forEach { (k, v) -> tables["TM $k"] = FIELD_ITEMS_EMERALD.copy(tm = v) }
+        FLASH_PORTS.forEach { (k, v) -> tables["FLASH $k"] = FIELD_ITEMS_EMERALD.copy(flash = v) }
+        TRADE_EVO_PORTS.forEach { (k, v) -> tables["TRADE EVOS $k"] = FIELD_ITEMS_EMERALD.copy(tradeEvo = v) }
         val failures = tables.mapNotNull { (name, t) ->
             runCatching { KitFieldChecks.check(t, "fieldItems") }.exceptionOrNull()?.let { "$name: ${it.message}" }
         }
@@ -86,12 +97,18 @@ class KitFieldItemsTest {
             base = 'FIELD_ITEMS_EPSILON_EMERALD'
             varGet = 0x088CC360
             varSet = 0x088CC398
+            checkBagHasItem = 0x089112A4
+            removeBagItem = 0x08911AC8
             fieldControlsLocked = 0x088C6BA0
+            items = 0x08FF56C0
 
             [config.fieldItems.party]
             getMonData = 0x0888CDE8
             setMonData = 0x0888D8D0
-            codeCrcs = [0xDC02AE53, 0x6596E572]
+            itemEffect = 0x0888F294
+            addBagItem = 0x089115E0
+            codeCrcs = [0xDC02AE53, 0x6596E572, 0xEADAC6C9, 0x2504D6DB]
+            useFuncs = [0x0893F9A8, 0x0893FA34, 0x0893FA50, 0x0893FBFC]
 
             [config.fieldItems.pc]
             setupScript = 0x088C6C2C
@@ -117,6 +134,45 @@ class KitFieldItemsTest {
             returnToField = 0x088E8B28
         """), official = false)
         assertEquals(FIELD_ITEMS_EPSILON_EMERALD_V1_0_5, k.config!!.fieldItems)
+    }
+
+    @Test
+    fun theTmScreenFlashAndTradeEvosAreAKitsToo() {
+        val base = "[config]\nbase = 'emerald'\n\n[config.fieldItems]\nbase = 'FIELD_ITEMS_EMERALD'\n\n"
+        val plain = GameKits.read(kit(base), official = false).config!!.fieldItems!!
+        assertEquals(listOf(null, null, null), listOf(plain.tm, plain.flash, plain.tradeEvo))
+        // Named, or spelled out over one the app has (Emerald Legacy's TM screen, written from retail's).
+        val l = TM_EMERALD_LEGACY
+        fun hex(v: Long) = "0x" + v.toString(16)
+        val named = GameKits.read(kit(base.trimEnd() + "\nflash = 'FLASH_EMERALD'\ntradeEvo = 'TRADE_EVO_EMERALD'\n\n" + """
+            [config.fieldItems.tm]
+            base = 'TM_EMERALD'
+            specialVarItemId = ${hex(l.specialVarItemId)}
+            itemUseCb = ${hex(l.itemUseCb)}
+            itemUseCbTmhm = ${hex(l.itemUseCbTmhm)}
+            showPartyMenuForItemUse = ${hex(l.showPartyMenuForItemUse)}
+            partyMenu = ${hex(l.partyMenu)}
+            initPartyMenu = ${hex(l.initPartyMenu)}
+            mainCallback2 = ${hex(l.mainCallback2)}
+            setMainCallback2 = ${hex(l.setMainCallback2)}
+            returnToField = ${hex(l.returnToField)}
+            cleanupOverworld = ${hex(l.cleanupOverworld)}
+            fadeScreen = ${hex(l.fadeScreen)}
+            lockControls = ${hex(l.lockControls)}
+            unlockControls = ${hex(l.unlockControls)}
+            codeCrcs = [${l.codeCrcs.joinToString { hex(it) }}]
+        """.trimIndent()), official = false).config!!.fieldItems!!
+        assertEquals(TM_EMERALD_LEGACY, named.tm)
+        assertEquals(FLASH_EMERALD, named.flash)
+        assertEquals(TRADE_EVO_EMERALD, named.tradeEvo)
+        assertEquals(TM_EMERALD, GameKits.read(kit(base + "[config.fieldItems.tm]\nbase = 'TM_EMERALD'"), official = false).config!!.fieldItems!!.tm)
+
+        refused(base + "[config.fieldItems.tm]\nbase = 'TM_EMERALD'\npartyMenu = 0x08000000", "partyMenu")
+        refused(base + "[config.fieldItems.tm]\nbase = 'TM_EMERALD'\nlastHm = 4000", "256 items")
+        refused(base + "[config.fieldItems.flash]\nbase = 'FLASH_EMERALD'\nfieldCallbacks = []\ncodeCrcs = [1, 2]", "fieldCallbacks")
+        refused(base + "[config.fieldItems.flash]\nbase = 'FLASH_EMERALD'\nbadgeFn = 0x08001000", "badgeFn")
+        refused(base + "[config.fieldItems.tradeEvo]\nbase = 'TRADE_EVO_EMERALD'\nafterEvolution = 0x08001000", "afterEvolution")
+        refused(base + "[config.fieldItems.tradeEvo]\nbase = 'TRADE_EVO_EMERALD'\ncodeCrcs = [1, 2]", "codeCrcs")
     }
 
     @Test

@@ -49,6 +49,70 @@ object RenegadePlatinum {
     /** The chart's second word (its first triples: NORMAL on ROCK x0.5, NORMAL on STEEL ...), the website's check too. */
     const val FOLLOWING_SIG_OFFSET = FOLLOWING_TYPE_CHART_OFFSET + 4
     const val FOLLOWING_SIG = 0x02000A01L
+    /**
+     * Following Platinum v1.1.2's Fairy Type build: Following Platinum (retail's world, species and moves) with Gen 6's types,
+     * its species' types and its moves in its own data files and Gen 6's chart in a shape of its own where retail keeps its
+     * chart in battle overlay 16 ([FAIRY_CHART_OFFSET]): the type pairs, two bytes each (FE FE before the ones Foresight
+     * skips, FF FF at the end), then a nibble a pair, high first, the multiplier x2 ([packedChart]). Following Renegade's
+     * overlay holds the same packed chart (equal to its chart file), so it's checked first. Read on Renegade's path, but its
+     * world is Platinum's: the GUIDE stays ([platinumWorld]).
+     */
+    const val FOLLOWING_FAIRY_V1_1_2_SHA1 = "0ae2e5d4ef2ce847ed614d0dd67530a267556ee9"
+    const val FAIRY_CHART_OFFSET = 0x210194L
+    /** Its first two pairs (NORMAL on ROCK, NORMAL on STEEL), where retail's first triple and a half sit: the website's check too. */
+    const val FAIRY_SIG = 0x08000500L
+
+    /**
+     * Platinum Redux v4.0 (its standard, HC and TC6 builds): US Platinum rev 0 with its data files rewritten (219 species
+     * retyped, 358 moves changed, its own machines, trainers and wild Pokémon) and the type chart kept in retail's format and
+     * place in battle overlay 16 ([REDUX_CHART_OFFSET], 13 matchups of its own; TC6 Gen 6's without Fairy; HC every immunity
+     * a resistance). No Fairy type. Its ARM9 is retail's layout, uncompressed at 0x4000, so every table below is where
+     * Renegade's is. Told apart by its machines: TM01 and TM02 ([REDUX_SIG], at [TM_MOVES_OFFSET]) are its own in all three.
+     */
+    const val PLATINUM_REDUX_V4_0_SHA1 = "0f073925b258e071b4ed2e5451f908a33e3df04b"
+    const val PLATINUM_REDUX_V4_0_HC_SHA1 = "aca028376ebec8952c57522564ef37e49b40c6f1"
+    const val PLATINUM_REDUX_V4_0_TC6_SHA1 = "f9d832a5b1c477229f6fc617a5de62ce8aa1b3b7"
+    val PLATINUM_REDUX_SHA1S = listOf(PLATINUM_REDUX_V4_0_SHA1, PLATINUM_REDUX_V4_0_HC_SHA1, PLATINUM_REDUX_V4_0_TC6_SHA1)
+    /** Overlay 16 (cart 0x209400 in all three builds) + 0x33B94: retail's { attacker, defender, x10 } triples. */
+    const val REDUX_CHART_OFFSET = 0x23CF94L
+    /** TM01 and TM02's moves (34 and 416; retail's 264 and 337), the website's check too. */
+    const val REDUX_SIG = 0x01A00022L
+
+    /** Whether [read] is Platinum Redux's cart. */
+    fun platinumRedux(read: (Long, Int) -> ByteArray?): Boolean = typeChartOffset(read) == REDUX_CHART_OFFSET
+
+    /** The packed chart [FAIRY_CHART_OFFSET] holds, as [Data.typeChart] keys it (atk * 100 + def -> percent, 1x left out), or
+     * null if [c] isn't one. */
+    fun packedChart(c: ByteArray): Map<Int, Int>? {
+        fun at(i: Int) = c.getOrNull(i)?.toInt()?.and(0xFF) ?: -1
+        val pairs = ArrayList<Pair<Int, Int>>()
+        var i = 0
+        while (!(at(i) == 0xFF && at(i + 1) == 0xFF)) {
+            if (at(i) < 0) return null
+            pairs += at(i) to at(i + 1)
+            i += 2
+        }
+        i += 2
+        while (at(i) == 0) i++
+        if (at(i) != 0xFF || at(i + 1) != 0xFF) return null
+        i += 2
+        val out = HashMap<Int, Int>()
+        for ((n, p) in pairs.withIndex()) {
+            val b = at(i + n / 2).takeIf { it >= 0 } ?: return null
+            val nibble = if (n % 2 == 0) b shr 4 else b and 0x0F
+            if (p.first == 0xFE) continue
+            val pct = nibble * 50
+            if (pct != 100) out[p.first * 100 + p.second] = pct
+        }
+        return out
+    }
+
+    /** The Fairy Type build is running: Renegade's reading over Platinum's world (set with [renegadePlatinum]). */
+    @Volatile var platinumWorld = false
+
+    /** Whether [read] is the Fairy Type build's cart. */
+    fun fairyType(read: (Long, Int) -> ByteArray?): Boolean = typeChartOffset(read) == FAIRY_CHART_OFFSET
+
     /** The chart's first 12 bytes in every build. */
     private val CHART_HEAD = byteArrayOf(0, 0, 0x0A, 0, 1, 0x0A, 0, 2, 0x0A, 0, 3, 0x0A)
 
@@ -72,7 +136,8 @@ object RenegadePlatinum {
     /** Whether [read] (cart offset, length) is this build's cart. */
     fun matches(read: (Long, Int) -> ByteArray?): Boolean = typeChartOffset(read) != null
 
-    /** Where this build's type chart sits on the cart ([TYPE_CHART_OFFSET], Following's [FOLLOWING_TYPE_CHART_OFFSET]), or
+    /** Where this build's type chart sits on the cart ([TYPE_CHART_OFFSET], Following Renegade's [FOLLOWING_TYPE_CHART_OFFSET],
+     * the Fairy Type build's packed one at [FAIRY_CHART_OFFSET], Platinum Redux's at [REDUX_CHART_OFFSET]), or
      * null for any other cart. */
     fun typeChartOffset(read: (Long, Int) -> ByteArray?): Long? {
         val code = read(0x0C, 4)?.takeIf { it.size == 4 } ?: return null
@@ -80,6 +145,8 @@ object RenegadePlatinum {
         return when (read(0x1E, 1)?.firstOrNull()?.toInt()) {
             REV -> TYPE_CHART_OFFSET.takeIf { read(SIG_OFFSET, 4)?.takeIf { it.size == 4 }?.let { u32le(it, 0) } == SIG }
             FOLLOWING_REV -> FOLLOWING_TYPE_CHART_OFFSET.takeIf { read(FOLLOWING_TYPE_CHART_OFFSET, 12)?.contentEquals(CHART_HEAD) == true }
+                ?: FAIRY_CHART_OFFSET.takeIf { read(FAIRY_CHART_OFFSET, 4)?.takeIf { it.size == 4 }?.let { u32le(it, 0) } == FAIRY_SIG }
+                ?: REDUX_CHART_OFFSET.takeIf { read(TM_MOVES_OFFSET, 4)?.takeIf { it.size == 4 }?.let { u32le(it, 0) } == REDUX_SIG }
             else -> null
         }
     }

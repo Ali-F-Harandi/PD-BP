@@ -52,3 +52,29 @@ if(PK_GPSP_THREAD_PATCHED EQUAL -1)
         message(FATAL_ERROR "gpSP thread patch failed: ${PK_GPSP_THREAD_OUT}${PK_GPSP_THREAD_ERR}")
     endif()
 endif()
+
+# The Old 3DS's 64 MB mode reads the game on demand (3ds/ctr/rom_pager.c): gpsp_rom_lazy keeps the loader from reading
+# the file into the host's arena. Its own file, so a tree that has the patches above takes it without a reset.
+file(READ "${GPSP_DIR}/gba_memory.c" PK_GPSP_LAZY_SOURCE)
+string(FIND "${PK_GPSP_LAZY_SOURCE}" "load_lazy_page" PK_GPSP_LAZY_PATCHED)
+if(PK_GPSP_LAZY_PATCHED EQUAL -1)
+    execute_process(COMMAND patch -p1 -N -i "${CMAKE_CURRENT_LIST_DIR}/gpsp-rom-lazy.patch"
+        WORKING_DIRECTORY "${GPSP_DIR}" RESULT_VARIABLE PK_GPSP_LAZY_APPLY
+        OUTPUT_VARIABLE PK_GPSP_LAZY_OUT ERROR_VARIABLE PK_GPSP_LAZY_ERR)
+    if(NOT PK_GPSP_LAZY_APPLY EQUAL 0)
+        message(FATAL_ERROR "gpSP on-demand patch failed: ${PK_GPSP_LAZY_OUT}${PK_GPSP_LAZY_ERR}")
+    endif()
+endif()
+
+# The header read again after the save type's search of the whole file (Ultra Violet's code isn't one gpSP knows), in memory
+# first: its own file too, for a tree that has the one above.
+file(READ "${GPSP_DIR}/gba_memory.c" PK_GPSP_LAZY_SOURCE)
+string(FIND "${PK_GPSP_LAZY_SOURCE}" "the header's page dropped for a" PK_GPSP_HEADER_PATCHED)
+if(PK_GPSP_HEADER_PATCHED EQUAL -1)
+    execute_process(COMMAND patch -p1 -N -i "${CMAKE_CURRENT_LIST_DIR}/gpsp-rom-lazy-header.patch"
+        WORKING_DIRECTORY "${GPSP_DIR}" RESULT_VARIABLE PK_GPSP_HEADER_APPLY
+        OUTPUT_VARIABLE PK_GPSP_HEADER_OUT ERROR_VARIABLE PK_GPSP_HEADER_ERR)
+    if(NOT PK_GPSP_HEADER_APPLY EQUAL 0)
+        message(FATAL_ERROR "gpSP on-demand header patch failed: ${PK_GPSP_HEADER_OUT}${PK_GPSP_HEADER_ERR}")
+    endif()
+endif()

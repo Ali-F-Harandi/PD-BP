@@ -27,6 +27,17 @@ mkdir -p "$dest/licenses" "$out"
 cp "$build/host/PokeDaisy.exe" "$build/host/SDL2.dll" \
    "$build/gba/pokedaisy_gba_libretro.dll" "$build/gbc/pokedaisy_gbc_libretro.dll" "$build/ds/pokedaisy_ds_libretro.dll" \
    "$dest/"
+# The cores in RetroArch: the files for its info folder (its GET_STATUS command crashes on a core with none).
+mkdir -p "$dest/info"
+cp "$root"/libretro/info/*.info "$dest/info/"
+# The 3DS core (libretro/n3ds), when it was built: Azahar's tree for its licenses ($AZAHAR_DIR, else the submodule).
+azahar=${AZAHAR_DIR:-$root/third_party/azahar}
+n3ds=0
+if [ -f "$build/n3ds/pokedaisy_3ds_libretro.dll" ]; then
+  cp "$build/n3ds/pokedaisy_3ds_libretro.dll" "$dest/"
+  x86_64-w64-mingw32-strip "$dest/pokedaisy_3ds_libretro.dll" # its symbol table: 89 MB to 35
+  n3ds=1
+fi
 
 # The MinGW runtime: whatever the exe and the cores import from it (libgcc's unwinder, winpthreads, zlib so far).
 # (objdump's output read whole first: `grep -q` stopping early would SIGPIPE it, which pipefail counts as a failure.)
@@ -48,6 +59,16 @@ cp "$licenses/mingw64-winpthreads/COPYING" "$l/winpthreads.txt"
 cp "$licenses/mingw64-libgcc/COPYING3" "$l/libgcc-GPL-3.0.txt"
 cp "$licenses/mingw64-libgcc/COPYING.RUNTIME" "$l/libgcc-runtime-exception.txt"
 echo 'Pixel Operator by Jayvee Enaguas. CC0. See NOTICE.' > "$l/PixelOperator.txt"
+if [ "$n3ds" = 1 ]; then
+  cp "$azahar/license.txt" "$l/Azahar-GPL.txt"
+  sed -n '1,/\*\//p' "$root/linux/libretro_vulkan.h" > "$l/libretro_vulkan-MIT.txt"
+  mkdir -p "$l/azahar-externals"
+  for d in "$azahar"/externals/*/; do
+    for f in "$d"LICENSE* "$d"COPYING* "$d"LICENCE* "$d"license.*; do
+      [ -f "$f" ] && cp "$f" "$l/azahar-externals/$(basename "$d")-$(basename "$f")"
+    done
+  done
+fi
 printf 'Source: https://gitlab.com/pokedaisy/pokedaisy\nVersion: %s\nCommit: %s\nBuild: windows/CMakeLists.txt at this commit (MinGW-w64)\n' \
   "$version" "$commit" > "$dest/SOURCE.txt"
 

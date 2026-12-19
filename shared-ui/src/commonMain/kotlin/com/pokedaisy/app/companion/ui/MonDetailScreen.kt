@@ -69,7 +69,7 @@ import com.pokedaisy.app.companion.data.isN3ds
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_FEMALE
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_MALE
 import com.pokedaisy.app.companion.data.MonStats
-import com.pokedaisy.app.companion.data.abilityForSlot
+import com.pokedaisy.app.companion.data.abilitySlotIndex
 import com.pokedaisy.app.companion.data.abilitySlotReadable
 import com.pokedaisy.app.companion.data.MonView
 import com.pokedaisy.app.companion.data.MoveView
@@ -110,6 +110,8 @@ fun MonDetailScreen(
     initialShowStats: Boolean = false,
     /** The move advice's game data; null = no LEARN page. */
     learn: LearnContext? = null,
+    /** BATTLE HINTS: a 3DS game's LEARN page draws its verdicts ([learn] carries the other games'). */
+    hintsOn: Boolean = true,
     /** Open on the LEARN page with this option (a move id) picked (screenshot tests). */
     initialLearnPick: Int? = null,
     /** Open on this move's page (screenshot tests, which can't tap). */
@@ -190,15 +192,22 @@ fun MonDetailScreen(
     var centerMenu by remember { mutableStateOf(initialCenterMenu) }
     var forgetPick by remember { mutableStateOf(false) }
     var forgetAsk by remember { mutableStateOf<Int?>(null) }
+    // RELEARN picked on the companion (the DS games): the move, then the one it replaces when it knows four, then the question.
+    var relearnPick by remember { mutableStateOf(false) }
+    var relearnMove by remember { mutableStateOf<Int?>(null) }
+    var relearnAsk by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    // NICKNAME typed on the companion (the DS games): the name so far, null = not naming; small = the small letters' keys.
+    var naming by remember { mutableStateOf<String?>(null) }
+    var namingSmall by remember { mutableStateOf(false) }
     val centerMon = party.getOrNull(index)?.takeIf { !it.isEgg && it.personality != 0L }
     // What the Move Tutor would list for it (its level-up moves so far it doesn't know); null = not known here.
     val relearnable by androidx.compose.runtime.produceState<List<Int>?>(null, centerMon?.species, centerMon?.level, centerMon?.moves, learn) {
         val mon = centerMon
         val l = learn
-        value = if (mon == null || l == null || center?.relearn != true) null
+        value = if (mon == null || center?.relearn != true) null
         else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
-                com.pokedaisy.app.companion.data.relearnableMoves(l.tables, l.guide, mon.species, mon.level, mon.moves.map { it.id })
+                itemUse?.relearnable(mon) ?: if (l == null) null else com.pokedaisy.app.companion.data.relearnableMoves(l.tables, l.guide, mon.species, mon.level, mon.moves.map { it.id })
             }.getOrNull()
         }
     }
@@ -225,6 +234,29 @@ fun MonDetailScreen(
                 OptionButton(tr("CANCEL"), m, onClick = { switching = false })
             }
         }
+        return
+    }
+    val namingMon = party.getOrNull(index)
+    val typed = naming
+    if (typed != null && itemUse != null && namingMon != null) {
+        val keys = remember(namingSmall) { nicknameKeys(namingSmall) }
+        DexNameSearch(
+            typed, keys, if (typed.length < itemUse.nicknameMax) keys.toSet() else emptySet(), m, small,
+            onQuery = { naming = it.take(itemUse.nicknameMax) },
+            onClose = { naming = null },
+            modifier = modifier.fillMaxSize(),
+            title = tk("NICKNAME"),
+            onDone = {
+                // OK on an empty name keeps the one it has, as the game's naming screen does.
+                naming = null
+                val name = typed.ifEmpty { null }
+                if (name != null) itemUse.centerNicknameTo(index, namingMon.personality, name, namingMon.name) { r ->
+                    centerDone(r, tr("{0} is now {1}.", namingMon.shownName, name))
+                }
+            },
+            // The keys themselves, in no language.
+            toggle = (if (namingSmall) "ABC" else "abc") to { namingSmall = !namingSmall },
+        )
         return
     }
     // QUICK HATCH: an Egg's summary gets HATCH; the question, then what it did.
@@ -258,9 +290,12 @@ fun MonDetailScreen(
                     if (moveOpen != null) MoveDetailPage(mon, moveOpen, { openMove = it }, m, small)
                     else Row(Modifier.fillMaxSize()) {
                         if (showLearn && xyLearn) {
-                            MovesSection(mon, m, small, Modifier.weight(0.5f).fillMaxHeight().padding(end = gap), forget = 0)
+                            val options = rememberXyLearnOptions(mon)
+                            val forget = options?.firstOrNull { it.move == learnPick }?.advice?.forget?.takeIf { hintsOn } ?: 0
+                            MovesSection(mon, m, small, Modifier.weight(0.5f).fillMaxHeight().padding(end = gap), forget = forget)
                             Separator(m, Modifier.fillMaxHeight(), vertical = true)
-                            XyLearnSection(mon.species, mon.level, mon.moves.map { it.name }, m, small, Modifier.weight(0.5f).fillMaxHeight().padding(start = gap))
+                            CanLearnSection(options, learnPick, { learnPick = it }, hintsOn, m, small,
+                                Modifier.weight(0.5f).fillMaxHeight().padding(start = gap), species = mon.species, level = mon.level)
                         } else if (showLearn && canLearn) {
                             val options = rememberLearnOptions(learn!!, mon)
                             val pick = options?.firstOrNull { it.move == learnPick }
@@ -293,8 +328,9 @@ fun MonDetailScreen(
                             val stats = mon.stats
                             if (showStats && stats != null) {
                                 if (cells != null) HeadedBlock(tr("STATS"), small, side, minBody = u * SUMMARY_STATS_MIN) { headed ->
-                                    MonStatsSection(stats, m, Modifier.fillMaxWidth().weight(1f).headedBody(headed, u), ability = individualAbility(mon, stats, dexTables))
-                                } else MonStatsSection(stats, m, side, ability = individualAbility(mon, stats, dexTables))
+                                    MonStatsSection(stats, m, Modifier.fillMaxWidth().weight(1f).headedBody(headed, u), ability = individualAbility(mon, stats, dexTables)
+                                        .let { a -> a?.let { it.first to rememberAbilityDescription(it.second, dexTables) } })
+                                } else MonStatsSection(stats, m, side, ability = individualAbility(mon, stats, dexTables).let { a -> a?.let { it.first to rememberAbilityDescription(it.second, dexTables) } })
                             } else MovesSection(
                                 mon, m, small, side, onMoveClick = { openMove = it },
                                 // Not an egg's: the game's summary doesn't move those either.
@@ -324,18 +360,22 @@ fun MonDetailScreen(
         val evolve = evolves != null && evoTarget != null && !showLearn
         val centers = center != null && centerMon != null && !showLearn
         val hatch = hatches != null && party.getOrNull(index)?.isEgg == true && !showLearn
-        if (stats || learns || evolve || hatch || centers || reorders != null || onDeposit != null || onWithdraw != null || onMove != null) {
+        // Its DEX entry (also a tap on it in the party column): last, so a full row puts it under MORE first.
+        val dexes = onOpenDex != null && party.getOrNull(index)?.isEgg == false && !showLearn
+        if (stats || learns || evolve || hatch || centers || dexes || reorders != null || onDeposit != null || onWithdraw != null || onMove != null) {
             val actions = buildList {
                 if (stats) add(SummaryAction(if (showStats) tr("MOVES") else tr("STATS"), StatsPurple, StatsPurpleDark) { showStats = !showStats })
                 if (learns) add(SummaryAction(if (showLearn) tr("MOVES") else tr("LEARN"), SuggestGold, SuggestGoldDark) { showLearn = !showLearn; learnPick = 0 })
                 if (evolve) add(SummaryAction(tr("EVOLVE"), EvolveBlue, EvolveBlueDark, badge = itemUse?.evolveBadge) { evolveResult = null; evolveAsk = true })
                 if (hatch) add(SummaryAction(tr("HATCH"), HatchOrange, HatchOrangeDark) { hatchResult = null; hatchAsk = true })
                 if (reorders != null) add(SummaryAction(tr("SWITCH"), RunBlue, RunBlueDark, badge = partyBadge) { switching = true })
-                if (centers) add(SummaryAction(tr("CENTER"), CenterPink, CenterPinkDark) { centerMenu = true })
+                if (centers) add(SummaryAction(tr("CENTER"), CenterPink, CenterPinkDark, badge = itemUse?.centerButtonBadge) { centerMenu = true })
                 if (onDeposit != null) add(SummaryAction(tr("DEPOSIT"), PcGreen, PcGreenDark, partyBadge, onDeposit))
                 if (onWithdraw != null) add(SummaryAction(tr("WITHDRAW"), PcGreen, PcGreenDark, partyBadge, onWithdraw))
                 if (onMove != null) add(SummaryAction(tr("MOVE"), PcGreen, PcGreenDark,
                     com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.BOX_TO_BOX), onMove))
+                if (dexes) add(SummaryAction(tr("DEX"), DexRed, DexRedDark,
+                    com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.SUMMARY_DEX)) { onOpenDex?.invoke(index) })
             }
             SummaryButtons(actions, SummaryButtonSize, m, Modifier.fillMaxWidth().height(SummaryButtonSize))
         }
@@ -405,16 +445,19 @@ fun MonDetailScreen(
                 m = m,
                 badge = { option -> when (option) {
                     tk("RELEARN A MOVE") -> itemUse.relearnBadge
-                    tk("NICKNAME"), tk("FORGET A MOVE") -> itemUse.centerBadge
+                    tk("NICKNAME") -> itemUse.nicknameBadge
+                    tk("FORGET A MOVE") -> itemUse.centerBadge
                     else -> null
                 } },
                 onPick = { o ->
                     centerMenu = false
                     when (o) {
                         "HEAL THE PARTY" -> itemUse.centerHeal { r -> centerDone(r, tr("Your POKéMON are fully healed.")) }
-                        "RELEARN A MOVE" -> itemUse.centerRelearn(i, cm.personality) { r -> centerDone(r, null) }
+                        "RELEARN A MOVE" -> if (itemUse.relearnsHere()) relearnPick = true
+                            else itemUse.centerRelearn(i, cm.personality) { r -> centerDone(r, null) }
                         "FORGET A MOVE" -> forgetPick = true
-                        "NICKNAME" -> itemUse.centerNickname(i, cm.personality) { r -> centerDone(r, null) }
+                        "NICKNAME" -> if (itemUse.nicknamesHere()) { naming = ""; namingSmall = false }
+                            else itemUse.centerNickname(i, cm.personality) { r -> centerDone(r, null) }
                     }
                 },
                 onDismiss = { centerMenu = false },
@@ -429,6 +472,53 @@ fun MonDetailScreen(
                 m = m,
                 onPick = { forgetPick = false; forgetAsk = it },
                 onDismiss = { forgetPick = false },
+            )
+        }
+        val relearnList = relearnable.orEmpty()
+        if (relearnPick && relearnList.isNotEmpty()) {
+            OptionSelector(
+                title = tr("Relearn which move?"),
+                options = relearnList,
+                selected = -1,
+                label = { com.pokedaisy.app.companion.data.lookupMove(it).name },
+                m = m,
+                onPick = { move ->
+                    relearnPick = false
+                    // A free move slot takes it; with four, the one it replaces is asked for.
+                    if (moves.size < 4) {
+                        val learnsName = com.pokedaisy.app.companion.data.lookupMove(move).name
+                        itemUse.centerRelearnMove(i, cm.personality, move, -1) { r -> centerDone(r, tr("{0} learned {1}.", cm.name, learnsName)) }
+                    } else relearnMove = move
+                },
+                onDismiss = { relearnPick = false },
+            )
+        }
+        relearnMove?.let { learns ->
+            val replaceable = moves.filter { itemUse.forgettable(it.id) }
+            OptionSelector(
+                title = tr("Forget which move?"),
+                options = replaceable.indices.toList(),
+                selected = -1,
+                label = { replaceable[it].name },
+                m = m,
+                onPick = { relearnMove = null; relearnAsk = learns to cm.moves.indexOf(replaceable[it]) },
+                onDismiss = { relearnMove = null },
+            )
+        }
+        relearnAsk?.let { (learns, k) ->
+            val learnsName = com.pokedaisy.app.companion.data.lookupMove(learns).name
+            val forgets = cm.moves.getOrNull(k)?.name
+            if (forgets == null) relearnAsk = null
+            else OptionConfirm(
+                title = tr("FORGET {0}", forgets),
+                message = tr("{0} will forget {1} for good to learn {2}.", cm.name, forgets, learnsName),
+                confirmLabel = tk("FORGET"),
+                m = m,
+                onConfirm = {
+                    relearnAsk = null
+                    itemUse.centerRelearnMove(i, cm.personality, learns, k) { r -> centerDone(r, tr("{0} learned {1}.", cm.name, learnsName)) }
+                },
+                onDismiss = { relearnAsk = null },
             )
         }
         forgetAsk?.let { k ->
@@ -572,20 +662,23 @@ internal fun NavButton(
     ) { PixelIcon(icon, buttonContent, Modifier.size(size * 26 / 60)) }
 }
 
-/** [mon]'s own ability: Gen 3's aptitude bit picks one of its species' two, read from the dex tables off the UI thread. */
+/** [mon]'s own ability, its name as drawn and its id: Gen 3's aptitude bit picks one of its species' two, read from the
+ * dex tables off the UI thread. */
 @Composable
-private fun individualAbility(mon: MonView, stats: MonStats, tables: PokedexTables?): String? {
+private fun individualAbility(mon: MonView, stats: MonStats, tables: PokedexTables?): Pair<String, Int>? {
     if (tables == null || mon.isEgg) return null
     // Formats that don't read the bit (Elite Redux, R.O.W.E.) leave it null, and games with hidden abilities keep the
     // slot elsewhere: say nothing rather than guess.
     val slot = stats.abilityNum ?: return null
     if (!abilitySlotReadable(tables)) return null
     return rememberLoaded(
-        tables, mon.species, slot,
+        // The language too: a Chinese screen's name for it (DexEntry.abilitiesShown).
+        tables, mon.species, slot, com.pokedaisy.app.companion.i18n.L10n.language,
         cached = { null },
         load = {
             val national = PokedexSource.nationalOf(tables, mon.species)
-            if (national > 0) PokedexSource.entry(tables, national)?.abilities?.let { abilityForSlot(it, slot) } else null
+            val entry = if (national > 0) PokedexSource.entry(tables, national) else null
+            entry?.let { e -> abilitySlotIndex(e.abilities, slot)?.let { e.abilitiesShown()[it] to e.abilityIds.getOrElse(it) { 0 } } }
         },
     )
 }
@@ -605,6 +698,63 @@ internal fun rememberDexNumber(mon: MonView?, tables: PokedexTables?): String? {
         else -> null
     }
     return number?.takeIf { it > 0 }?.toString()?.padStart(3, '0')
+}
+
+/** What ability [id] does, in the game's own words ([PokedexSource.abilityDescription]); null where the ROM's table isn't read. */
+@Composable
+private fun rememberAbilityDescription(id: Int, tables: PokedexTables?): String? {
+    tables ?: return null
+    return rememberLoaded(tables, id, cached = { null }, load = { PokedexSource.abilityDescription(tables, id) })
+}
+
+/** Opens [AbilityNoticeHost]'s notice with these abilities (name, what it does); null where no screen hosts one. */
+internal val LocalAbilityNotice = androidx.compose.runtime.staticCompositionLocalOf<((List<Pair<String, String>>) -> Unit)?> { null }
+
+/**
+ * Where a tapped ability's text shows ([abilityTap]): the one-button notice ([OptionConfirm]) over [content], its
+ * title the ability's name (ABILITY for several), what each does under it in the game's own words.
+ */
+@Composable
+internal fun AbilityNoticeHost(m: GbaTextMetrics, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    var shown by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    Box(modifier) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAbilityNotice provides { shown = it }) { content() }
+        shown?.let { list ->
+            val close = { shown = null }
+            OptionConfirm(
+                list.singleOrNull()?.first ?: tk("ABILITY"),
+                list.singleOrNull()?.second ?: list.joinToString("\n\n") { (name, text) -> "$name\n$text" },
+                tk("OK"), m, onConfirm = close, onDismiss = close, cancelLabel = null,
+            )
+        }
+    }
+}
+
+/**
+ * What [abilities] (name as drawn, id) do, for [abilityTap]: the ones whose text the game has
+ * ([PokedexSource.abilityDescription], read off the UI thread), as (name, text). Empty where none is read or no screen
+ * hosts the notice.
+ */
+@Composable
+internal fun rememberAbilityTexts(abilities: List<Pair<String, Int>>, tables: PokedexTables?): List<Pair<String, String>> {
+    if (LocalAbilityNotice.current == null || tables == null) return emptyList()
+    val ids = abilities.map { it.second }
+    val texts = rememberLoaded(tables, ids, cached = { null }, load = { ids.map { PokedexSource.abilityDescription(tables, it) } })
+    return texts?.let { t -> abilities.zip(t).mapNotNull { (a, text) -> text?.let { a.first to it } } }.orEmpty()
+}
+
+/**
+ * A row tappable for what its abilities ([rememberAbilityTexts]) do, in [AbilityNoticeHost]'s notice: a D-pad stop,
+ * white while the D-pad is on it like a list row. Plain (no stop) with nothing [found].
+ */
+@Composable
+internal fun Modifier.abilityTap(found: List<Pair<String, String>>): Modifier {
+    val open = LocalAbilityNotice.current ?: return this
+    if (found.isEmpty()) return this
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    return background(if (focused) OptionColors.rowSelected else androidx.compose.ui.graphics.Color.Transparent)
+        .soundClickable(interactionSource = source, indication = null) { open(found) }
 }
 
 /** The party as a column of slots on the right, like battle INFO's foe team: the one shown framed in red, a tap on
@@ -746,6 +896,9 @@ private val EvolveBlue = Color(0xFF5878E8)
 private val EvolveBlueDark = Color(0xFF3152CD)
 
 /** The POKéMON CENTER's button: its roof's pink. */
+/** The DEX button: the Pokédex's red. */
+private val DexRed = Color(0xFFD84838)
+private val DexRedDark = Color(0xFF982818)
 private val CenterPink = Color(0xFFE8687C)
 private val CenterPinkDark = Color(0xFFB03850)
 
@@ -757,9 +910,15 @@ fun centerMessage(r: com.pokedaisy.app.companion.data.CenterResult, mon: String)
     com.pokedaisy.app.companion.data.CenterResult.TRADED -> tr("Only the trainer who caught {0} can rename it.", mon)
     com.pokedaisy.app.companion.data.CenterResult.LAST_MOVE -> tr("{0} knows only one move.", mon)
     com.pokedaisy.app.companion.data.CenterResult.LAST_SURFER -> tr("{0} is the only one in your party that knows SURF.", mon)
+    com.pokedaisy.app.companion.data.CenterResult.HM_MOVE -> tr("{0} can't forget an HM move.", mon)
     com.pokedaisy.app.companion.data.CenterResult.PARTY_CHANGED -> tr("The party has changed. Try again.")
     else -> tr("It can't be used here.")
 }
+/** NICKNAME's keys: the letters in one case, the digits and the marks both DS games' text has. */
+private fun nicknameKeys(small: Boolean): List<Char> =
+    (if (small) ('a'..'z') else ('A'..'Z')).toList() + ('0'..'9') + listOf('.', ',', '!', '?', '-', '\'', '♂', '♀')
+        .filter { com.pokedaisy.app.companion.data.Gen4Text.encode(it.toString()) != null }
+
 /** QUICK HATCH's HATCH button: a warm shell orange. */
 private val HatchOrange = Color(0xFFE88A48)
 private val HatchOrangeDark = Color(0xFFC0602A)

@@ -2,6 +2,7 @@
 // and every boss the NEXT BOSS page lists has a team of 1-6 real Pokemon with levels 1-100 and moves, read from the
 // ROM. Usage: pd_guide_test <dir with the ROMs>; a game without its ROM is skipped, a ROM whose tables are not where
 // the config says (another build than the config's) is reported and skipped, not failed.
+#include "../core/pd_blocked.h"
 #include "../core/pd_game.c" // for the static PD_CONFIG_* tables
 #include "../core/pd_guide.h"
 #include <stdio.h>
@@ -49,7 +50,7 @@ struct next { const char* fixture; const struct pd_config* cfg; enum pd_guide_id
 static const struct next NEXT[] = {
     N("glazed", GLAZED, GLAZED, "LEADER SPARKY"),
     N("mariomon_v1_5_2", MARIOMON_V1_5_2, MARIOMON, "STAR 1 PEACH"), N("mariomon_v1_5_1", MARIOMON_V1_5_1, MARIOMON, "STAR 1 PEACH"),
-    N("mariomon_v1_3", MARIOMON_V1_3, MARIOMON, "STAR 1 PEACH"), N("mariomon_v1_2_2", MARIOMON_V1_2_2, MARIOMON, "STAR 1 PEACH"),
+    N("mariomon_v1_4_2", MARIOMON_V1_4_2, MARIOMON, "STAR 1 PEACH"), N("mariomon_v1_3", MARIOMON_V1_3, MARIOMON, "STAR 1 PEACH"), N("mariomon_v1_2_2", MARIOMON_V1_2_2, MARIOMON, "STAR 1 PEACH"),
     N("mariomon_v1_2_1", MARIOMON_V1_2_1, MARIOMON, "STAR 1 PEACH"),
     N("quetzal_084", QUETZAL_V0_8_4, QUETZAL_V084, "LEADERS TATE AND LIZA"),
     N("quetzal_es_084", QUETZAL_V0_8_4_ES, QUETZAL_V084, "LEADERS TATE AND LIZA"),
@@ -140,6 +141,7 @@ static int next_bosses(const char* dir) {
 }
 
 int main(int argc, char** argv) {
+    pd_blocked_enforced = false; // the removed games' own reading is still checked here
     int bad = 0, games = 0, teams = 0;
     if (argc < 2) return 2;
     static char paths[1024][1024];

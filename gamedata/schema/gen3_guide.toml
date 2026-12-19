@@ -169,6 +169,7 @@ default = []
 [field.wildLayout]
 kotlin = 'WildLayout?'
 type = 'ref'
+record = 'gen3_wild_layout'
 default = 'none'
 
 # Flags / vars past the main arrays that live elsewhere in SaveBlock1 (Quetzal's 0x1000+ flags, 0x5000+ vars).
@@ -221,6 +222,12 @@ default = -1
 kotlin = 'Map<Int, Int>'
 type = 'ref'
 default = { kotlin = 'emptyMap()' }
+
+# One var picks every map's header from its run (WildSetVar: Modern Emerald's VAR_ENCOUNTER_TABLE).
+[field.wildSetVar]
+kotlin = 'WildSetVar?'
+type = 'ref'
+default = 'none'
 
 # A map's second wild header, right after its first, is its night set, picked by the game's clock (Lazarus).
 [field.nightWild]

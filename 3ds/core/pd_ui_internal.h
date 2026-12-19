@@ -8,6 +8,9 @@
 #include "pd_icons_gen.h"
 #include "pd_style.h"
 #include "pd_tr.h"
+#include "pd_battle_numbers.h"
+#include "pd_hunt.h"
+#include "pd_spoilers.h"
 #include "pd_ui.h"
 
 // Where a tab's content starts: the tab bar is along the bottom, like the app's
@@ -24,7 +27,7 @@
 extern const struct pd_game* ui_game;
 
 enum {
-    HIT_TAB = 100,         // + tab
+    HIT_TAB = 140,         // + tab (past HIT_HOME: 100 + a tab ran into HIT_FF, MORE's TAB BAR and the scroll bar)
     HIT_FF = 110,
     HIT_SCROLL_BAR = 113,  // a list's bar: dragged, not tapped
     HIT_SHOULDER_L = 114,  // the L / R keys at the tab bar's ends while the buttons are the companion's
@@ -65,6 +68,7 @@ enum {
     HIT_SUMMARY_SWITCH = 6184,
     HIT_SWITCH_CANCEL = 6185,
     HIT_SUMMARY_EVOLVE = 6186,
+    HIT_SUMMARY_HATCH = 6187,
     HIT_YES = 800,
     HIT_NO = 801,
     HIT_SCRIM = 802,
@@ -74,6 +78,9 @@ enum {
     HIT_MAP_PLACES = 903,
     HIT_MAP_FLY = 904,
     HIT_MAP_TAKE_OFF = 905,
+    HIT_MAP_AREA = 906,     // the region map's AREA MAP
+    HIT_MAP_ZOOM = 907,     // the AREA map's ZOOM / FIT
+    HIT_MAP_FLOOR = 910,    // + an AREA map floor (PD_AREA_MAX_FLOORS)
     HIT_FLY_TOWN = 1300,   // + town
     HIT_PLACE = 1000,      // + PLACES row
     HIT_DEX_LIST = 1400,
@@ -83,6 +90,27 @@ enum {
     HIT_NUZ_LIST = 40990,  // its list (a drag scrolls it)
     HIT_NUZ_PICK = 40991,  // + 0..2: CAUGHT / MISSED / NOT USED
     HIT_NUZ_ON = 40995,    // the TURN ON button
+    HIT_HUNT_ROW = 42000,  // + a HUNT list row (OPTIONS, a pick, EARLIER HUNTS)
+    HIT_HUNT_LIST = 42290, // its list (a drag scrolls it)
+    HIT_HUNT_START = 42291,
+    HIT_HUNT_PLUS = 42292,
+    HIT_HUNT_MINUS = 42293,
+    HIT_HUNT_FOUND = 42294,
+    HIT_HUNT_OPTIONS = 42295,
+    HIT_HUNT_LOAD = 42296,
+    HIT_HUNT_RESTART = 42297,
+    HIT_HUNT_TARGET = 42298,
+    HIT_HUNT_YES = 42299,
+    HIT_HUNT_NO = 42300,
+    HIT_MISSION_ROW = 43000,  // + a MISSIONS list row (the story -1 = the filter's next id below)
+    HIT_MISSION_LIST = 43290, // its list (a drag scrolls it)
+    HIT_MISSION_FILTER = 43291,
+    HIT_GAME_OPTION = 44000, // + a WHICH GAME IS THIS? row (PD_GAME_OPTIONS_MAX)
+    HIT_GAME_NONE = 44100,   // its NONE OF THESE
+    HIT_BLOCKED_LINK = 44101, // a removed game's page: its one link
+    HIT_GAME_LIST = 44101,   // its list (a drag scrolls it)
+    HIT_GAME_KEEP = 44102,   // WRONG GAME?'s KEEP
+    HIT_GAME_AGAIN = 44103,  // WRONG GAME?'s PICK AGAIN
     HIT_ACH_ROW = 41000,   // + a filtered ACHIEVEMENTS row
     HIT_ACH_LIST = 41090,  // its list (a drag scrolls it)
     HIT_ACH_FILTER = 41091, // the ALL / LOCKED / UNLOCKED filter
@@ -98,9 +126,14 @@ enum {
     HIT_DEX_PICK = 1950,   // + a TYPE / NAME choice (ALL first)
     HIT_GUIDE_PAGE = 2000, // + page
     HIT_GUIDE_ROW = 2100,  // + entry
+    HIT_GUIDE_PIN = 2300,  // + entry: its PIN (WILD PIN)
+    HIT_GUIDE_PIN_OFF = 2899, // a greyed PIN: swallows the tap
     HIT_GUIDE_LIST = 2900,
     HIT_NOTICE_OK = 2901,
     HIT_NOTICE_BACK = 2902,
+    HIT_SPOIL_HIDE = 2903,   // the SPOILERS question's NO SPOILERS
+    HIT_SPOIL_SHOW = 2904,   // its SHOW EVERYTHING
+    HIT_SPOIL_REVEAL = 2905, // an unseen DEX entry's SHOW IT
     HIT_BATTLE_SUGGEST = 3000,
     HIT_BATTLE_INFO = 3001,
     HIT_FOE_SLOT = 3010,   // + foe party index
@@ -113,6 +146,8 @@ enum {
     HIT_BATTLE_POKEMON = 3033,
     HIT_BATTLE_CANCEL = 3034,
     HIT_BATTLE_MOVE = 3035, // + move
+    HIT_BATTLE_UNDO = 3040, // UNDO TURN
+    HIT_BATTLE_BALL = 3041, // LAST BALL
     HIT_STATE_SLOT = 3050, // + slot
     HIT_STATE_SAVE = 3070,
     HIT_STATE_LOAD = 3071,
@@ -189,9 +224,19 @@ enum setting_row {
     SETTING_RUNNING_SHOES,
     SETTING_HIDE_BATTLE_MENU,
     SETTING_LAST_BALL,
+    SETTING_GUIDE_HINTS,
     SETTING_TURBO_A,
     SETTING_TURBO_B,
     SETTING_TRADE_EVOS,
+    SETTING_QUICK_HATCH,
+    SETTING_UNDO_TURN,
+    SETTING_WILD_PIN,
+    SETTING_DAY_NIGHT,
+    SETTING_FOLLOWER,
+    SETTING_RIDE_ON,
+    SETTING_TEXT_LOOK,
+    SETTING_PLAYER_LOOK,
+    SETTING_RIVAL_LOOK,
     SETTING_NUZLOCKE,
     SETTING_LANGUAGE,   // LANGUAGE: a pick-list, AUTO first
     SETTING_RESUME,     // RESUME GAMES: ON / OFF (the host's own resume state)
@@ -200,6 +245,19 @@ enum setting_row {
     SETTING_BUG_REPORT, // opens the feedback page
     SETTING_HELP,       // opens the manual
     SETTING_FONT_TYPE,  // hosts with hasFontType: PIXEL SMALL / PIXEL
+    SETTING_GAME_CLOCK, // hosts with gameClockSupported: a pick-list, REAL first
+    SETTING_EXPAND_MENUS, // hosts with expandMenusSupported, while EXPAND is on: ON / OFF
+    SETTING_SIDE_BARS,    // hosts with sideBarsSupported: DEFAULT / BLACK / MY PICTURES (a pick-list)
+    SETTING_SPOILERS,   // hosts with spoilersSupported: SHOW / HIDE (pd_spoil.choice)
+    SETTING_BATTLE_COACH, // hosts with battleCoachSupported: ON / OFF, under ONE-TAP MOVES
+    SETTING_ALWAYS_CATCH, // hosts with alwaysCatchSupported: ON / OFF (OFF IN A NUZLOCKE RUN while one runs)
+    SETTING_EASY_FISHING, // hosts with easyFishingSupported: ON / OFF
+    SETTING_PLAYS_AS,     // hosts with gameOptions: the game an unknown build is read as (WHICH GAME IS THIS?)
+    SETTING_MAP_OPENS_ON, // hosts with areaMapSupported: AUTO / AREA MAP / REGION MAP (a pick-list)
+    SETTING_MAP_ITEMS,    // hosts with areaMapSupported: ON / OFF
+    SETTING_SETTINGS_FOR, // hosts with perGameSettings: ALL GAMES / THIS GAME, flips in place
+    SETTING_RESET_GAME,   // ... RESET THIS GAME, once the game has its own values
+    SETTING_STATUS_BAR,   // hosts with hasStatusBar: flips in place
     // ZOOM must stay out of SETTING_SCENE's block: its rows are SETTING_SCENE + i, so a setting sat inside it read
     // as a scene row (ZOOM's tap opened a scene's pick-list instead and the step never changed).
     SETTING_FRONT,      // + i: the frontend's own rows (pd_host_info.front*), 8 of them at most
@@ -213,12 +271,18 @@ int ui_settings_follow(int scroll, int y, int height);
 void ui_settings_group(struct pd_ui* ui, int i);
 
 // The tabs TAB BAR offers, in the bar's order.
-#define UI_BAR_CHOICES 10
+#define UI_BAR_CHOICES 12
 extern const enum pd_tab UI_BAR_CHOICE[UI_BAR_CHOICES];
 const char* ui_tab_label(enum pd_tab t);
 
 // The tab's coloured tile, its game's word on the chip ("BAG"), and whether this game has it.
 const struct pd_art* ui_tab_art(enum pd_tab t);
+// The HUD page's part rows: SHINY HUNT's only where the host keeps hunts.
+static inline int ui_hud_parts(const struct pd_ui* ui) { return PD_HUD_HUNT + ui->huntAvailable + ui->healAvailable; }
+// The part on the page's [row]th part row: the ones every host has, then SHINY HUNT and HEAL where they're offered.
+static inline int ui_hud_part(const struct pd_ui* ui, int row) {
+    return row < PD_HUD_HUNT ? row : row == PD_HUD_HUNT && ui->huntAvailable ? PD_HUD_HUNT : PD_HUD_HEAL;
+}
 bool ui_tab_available(const struct pd_ui* ui, const struct pd_game* g, enum pd_tab t);
 // The tabs off the bar: MORE's page.
 void ui_more_page(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g);
@@ -244,6 +308,12 @@ void ui_hp_bar(struct pd_canvas* c, int x, int y, int barW, int hp, int maxHp);
 void ui_status_badge(struct pd_canvas* c, int x, int y, uint32_t status);
 // A message in a list window across the content area.
 void ui_notice(struct pd_canvas* c, const char* title, const char* line1, const char* line2);
+// WHICH GAME IS THIS? (pd_ui_picker.c): the tab area's page, or [overlay] over the companion; its taps.
+void ui_blocked(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_host_info* host);
+void ui_game_picker(struct pd_ui* ui, struct pd_canvas* c, const struct pd_host_info* host, bool overlay);
+bool ui_game_picker_act(struct pd_ui* ui, int id, int count);
+void ui_wrong_game(struct pd_ui* ui, struct pd_canvas* c, const struct pd_host_info* host);
+bool ui_wrong_game_act(struct pd_ui* ui, int id);
 // A LABEL  VALUE row, the value from ~42% across (OptionLine).
 void ui_row(struct pd_canvas* c, int x, int y, int w, const char* label, const char* value, bool selected);
 // ui_row with the value column at [valuePct] of the width (the app's labelWeight).
@@ -288,6 +358,35 @@ int ui_bar_count(const struct pd_ui* ui);
 void ui_places_overlay(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g);
 void ui_fly_overlay(struct pd_ui* ui, struct pd_canvas* c);
 void ui_guide_notice(struct pd_ui* ui, struct pd_canvas* c);
+void ui_spoil_ask(struct pd_ui* ui, struct pd_canvas* c); // pd_ui_spoilers.c
+// BATTLE COACH (pd_ui_coach.c): its numbers for the battle on screen, the advice line, the card over the moves, a move's tag.
+struct ui_coach {
+    bool on;            // a single foe, both sides' stats read, the row on
+    enum pd_bn_order order;
+    char threat[48];    // the foe's hardest hit on you ("40-47% 3HKO"), "" none
+    char line[256];     // the advice, "" none
+    enum pd_bn_outcome out[4];
+    int switchSlot;     // a party slot that does better than staying in, -1 none
+    bool speeds;
+    long yours, its;
+    const struct pd_battle_mon* foe;
+};
+void ui_coach_numbers(const struct pd_ui* ui, const struct pd_game* g, const struct pd_snapshot* s, struct ui_coach* out);
+int ui_coach_line(struct pd_canvas* c, int x, int y, int w, const char* text);
+bool ui_coach_strip_shown(const struct ui_coach* n);
+int ui_coach_strip(struct pd_canvas* c, const struct pd_game* g, int x, int y, int w, const struct ui_coach* n, bool compact);
+int ui_coach_tag(struct pd_canvas* c, int x, int y, enum pd_bn_outcome o);
+void ui_coach_band_line(struct pd_canvas* c, int left, int right, int midY, const char* text, uint32_t shadow);
+void ui_coach_band_strip(struct pd_canvas* c, int left, int right, int midY, const struct ui_coach* n, uint32_t shadow);
+// SHINY HUNT (pd_ui_hunt.c): the tab, a tap on it, BACK through its pages.
+void ui_hunt_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
+                 const struct pd_host_info* host);
+bool ui_hunt_act(struct pd_ui* ui, int id);
+bool ui_hunt_back(struct pd_ui* ui);
+// MISSIONS (pd_ui_missions.c): the tab and a tap on it.
+void ui_missions_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g);
+bool ui_missions_act(struct pd_ui* ui, int id);
+bool ui_spoil_act(struct pd_ui* ui, int id);
 void ui_dex_pick_overlay(struct pd_ui* ui, struct pd_canvas* c);
 // NUZLOCKE (pd_ui_nuzlocke.c): the tab, its pick / confirm, a tap on them.
 void ui_nuzlocke_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_host_info* host);
@@ -335,7 +434,11 @@ void ui_platinum(struct pd_ui* ui, struct pd_canvas* c, int x, int y, int w, int
 // A PlatinumButton's label / back arrow, centred: white on its colour, the window's ink on a Game Boy game's plain box.
 void ui_platinum_label(struct pd_canvas* c, int x, int y, int w, int h, const char* text);
 void ui_platinum_back(struct pd_canvas* c, int x, int y, int w, int h);
+// UNDO TURN's square (ui->undoTurns in its corner), HIT_BATTLE_UNDO.
+void ui_undo_button(struct pd_ui* ui, struct pd_canvas* c, int x, int y, int size, bool enabled);
 // Blends what was just drawn in a rectangle over [before] (w x h pixels saved first): alpha 0-255.
+// Keeps what's under [x, y, w, h] for ui_fade_rect (one rectangle at a time).
+const uint32_t* ui_save_rect(const struct pd_canvas* c, int x, int y, int w, int h);
 void ui_fade_rect(struct pd_canvas* c, const uint32_t* before, int x, int y, int w, int h, int alpha);
 // A type's colour (AppColors.typeColors), and its badge: returns the width.
 uint32_t ui_type_color(int type);

@@ -13,7 +13,9 @@
 #include <stddef.h>
 
 // The languages, in the app's AppLanguage order less Japanese / Korean (their glyphs aren't in the 3DS's fonts yet).
-enum pd_lang { PD_LANG_EN, PD_LANG_FR, PD_LANG_DE, PD_LANG_IT, PD_LANG_ES, PD_LANG_BR, PD_LANG_PT, PD_LANGS };
+// Japanese, Korean and Chinese last: their letters are pd_font_cjk_gen.c's (gen_font_cjk.py), only those the menus use.
+enum pd_lang { PD_LANG_EN, PD_LANG_FR, PD_LANG_DE, PD_LANG_IT, PD_LANG_ES, PD_LANG_BR, PD_LANG_PT,
+               PD_LANG_JA, PD_LANG_KO, PD_LANG_ZH, PD_LANGS };
 
 // LANGUAGE's setting: PD_LANG_AUTO, else an enum pd_lang.
 #define PD_LANG_AUTO (-1)
@@ -34,6 +36,9 @@ int pd_tr_auto(void);
 void pd_tr_apply(int setting, char gameLetter);
 // The console's / desktop's language (an enum pd_lang), set once by the host at start. Default English.
 void pd_tr_set_system(int lang);
+// A libretro frontend's language (RETRO_ENVIRONMENT_GET_LANGUAGE's enum retro_language: its numbers are the libretro
+// ABI's) as an enum pd_lang, English for one the menus don't have.
+int pd_lang_of_libretro(unsigned retroLanguage);
 // The language for a header letter ('F' French, 'D' German, 'I' Italian, 'S' Spanish, 'E' English), -1 = none of these.
 int pd_lang_of_letter(char letter);
 

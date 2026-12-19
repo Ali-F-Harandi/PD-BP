@@ -9,6 +9,7 @@
 #   make tables    regenerate core/*_gen.c (the app's Kotlin tables + font) and ctr/icon.png
 
 REPO := $(abspath ..)
+, := ,
 FIXTURES := $(REPO)/test-fixtures/resources/fixtures
 # The RAM fixtures are not in the repo (they come from commercial ROMs; see test-fixtures/README.md): the targets
 # CI runs (preview, test-scroll) skip without them. The other fixture targets (test-gbdex, test-shiny, ...) need them.
@@ -19,7 +20,7 @@ CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Werror
 CORE_SRC := $(wildcard core/*.c)
 DEVKITARM_IMAGE := devkitpro/devkitarm:latest
 
-.PHONY: test-old3ds
+.PHONY: test-old3ds test-blocked test-best-effort test-area-gb test-ride test-text-look test-player-look
 # Portable scheduling, pixel conversion, worker fallback and log-buffer tests.
 # The separate rom_memory_test executable optionally accepts a user's own ROM.
 test-old3ds:
@@ -27,11 +28,11 @@ test-old3ds:
 	cmake --build $(BUILD)/old3ds-tests -j4
 	ctest --test-dir $(BUILD)/old3ds-tests --output-on-failure
 
-.PHONY: ds-bench-host preview library-preview docs-shots test-scroll test-save test-lib-saves 3ds-dev cia test-shiny test-roms test-gbguide test-gbdex test-dex test-font test-card-scale test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
+.PHONY: ds-bench-host preview library-preview docs-shots test-scroll test-save test-missions test-lib-saves 3ds-dev cia test-shiny test-shiny-odds test-roms test-gbguide test-gbdex test-dex test-font test-card-scale test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
 
-$(BUILD)/pd_font_test: core/pd_canvas.c core/pd_canvas.h core/pd_font.h core/pd_font_gen.c test/font_test.c
+$(BUILD)/pd_font_test: core/pd_canvas.c core/pd_canvas.h core/pd_font.h core/pd_font_gen.c core/pd_font_cjk_gen.c core/pd_tr.c core/pd_tr_gen.c test/font_test.c
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ core/pd_canvas.c core/pd_font_gen.c test/font_test.c -lm
+	$(CC) $(CFLAGS) -o $@ core/pd_canvas.c core/pd_font_gen.c core/pd_font_cjk_gen.c core/pd_tr.c core/pd_tr_gen.c test/font_test.c -lm
 
 test-font: $(BUILD)/pd_font_test
 	$(BUILD)/pd_font_test
@@ -80,9 +81,130 @@ $(BUILD)/pd_rom_ids_test: $(CORE_SRC) $(wildcard core/*.h) test/rom_ids_test.c
 test-roms: $(BUILD)/pd_rom_ids_test
 	$(BUILD)/pd_rom_ids_test $(ROMS)
 
+$(BUILD)/pd_missions_test: $(CORE_SRC) $(wildcard core/*.h) test/missions_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/missions_test.c -lm
+
+$(BUILD)/pd_mon_art_test: $(CORE_SRC) $(wildcard core/*.h) test/mon_art_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -D_DEFAULT_SOURCE -o $@ $(CORE_SRC) test/mon_art_test.c -lm
+
+# make test-mon-art [ROM_DIR=<dir>]: FOLLOWER's sprites from Heart and Soul, R.O.W.E., Recharged Yellow and Seaglass (the
+# app's MonArt): as many species as the app keeps from each (a ROM that isn't there is skipped).
+test-mon-art: $(BUILD)/pd_mon_art_test
+	$(BUILD)/pd_mon_art_test "$(ROM_DIR)"
+
+$(BUILD)/pd_expansion_auto_test: $(CORE_SRC) $(wildcard core/*.h) test/expansion_auto_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/expansion_auto_test.c -lm
+
+# make test-expansion-auto [ROM_DIR=<dir>]: expansion games read by themselves (pd_expansion_auto.c) vs the app's
+# ExpansionAutoTest: Wishes / Generation 3 Evolved against their own configs on their fixtures, Homestead / Crestfall /
+# Journey's tables, retail and older shapes left alone (a ROM or fixture that isn't there is skipped).
+test-expansion-auto: $(BUILD)/pd_expansion_auto_test
+	$(BUILD)/pd_expansion_auto_test "$(ROM_DIR)" "$(FIXTURES)"
+
+$(BUILD)/pd_kit_test: $(CORE_SRC) $(wildcard core/*.h) test/kit_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(if $(SAN),-fsanitize=address$(,)undefined) -o $@ $(CORE_SRC) test/kit_test.c -lm
+
+# make test-kit [ROM_DIR=<dir>] [SAN=1]: game kits in this core (pd_kit.c) on the example and official kits, with each one's
+# ROM and fixture where they're there.
+test-kit: $(BUILD)/pd_kit_test
+	$(BUILD)/pd_kit_test "$(REPO)" "$(ROM_DIR)" "$(FIXTURES)"
+
+$(BUILD)/pd_blocked_test: $(CORE_SRC) $(wildcard core/*.h) test/blocked_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(if $(SAN),-fsanitize=address$(,)undefined) -o $@ $(CORE_SRC) test/blocked_test.c -lm
+
+# make test-blocked: games removed at their makers' request aren't read (pd_blocked.h), and their page fits.
+test-blocked: $(BUILD)/pd_blocked_test
+	$(BUILD)/pd_blocked_test
+
+$(BUILD)/pd_settings_game_test: $(CORE_SRC) $(wildcard core/*.h) test/settings_game_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/settings_game_test.c -lm
+
+# make test-settings-game: per-game settings (pd_settings_save_game: SETTINGS FOR's files).
+test-settings-game: $(BUILD)/pd_settings_game_test
+	$(BUILD)/pd_settings_game_test
+
+$(BUILD)/pd_area_map_test: $(CORE_SRC) $(wildcard core/*.h) test/area_map_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/area_map_test.c -lm
+
+# make test-area-map [ROM_DIR=<dir>]: AREA maps (pd_area_map.c) vs the app's AreaMapTest on English FireRed rev 1, Emerald
+# and Unbound (a ROM that isn't there is skipped); gen_area_maps.py --check first.
+test-area-map: $(BUILD)/pd_area_map_test
+	python3 tools/gen_area_maps.py --check
+	ROM_DIR="$(ROM_DIR)" $(BUILD)/pd_area_map_test
+
+$(BUILD)/pd_area_gb_test: $(CORE_SRC) $(wildcard core/*.h) test/area_gb_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/area_gb_test.c -lm
+
+$(BUILD)/pd_ride_test: $(CORE_SRC) $(wildcard core/*.h) test/ride_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/ride_test.c -lm
+
+$(BUILD)/pd_text_look_test: $(CORE_SRC) $(wildcard core/*.h) test/text_look_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/text_look_test.c -lm
+
+$(BUILD)/pd_player_look_test: $(CORE_SRC) $(wildcard core/*.h) test/player_look_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/player_look_test.c -lm
+
+# make test-player-look [ROM_DIR=<dir>] [APP=<the app's app/build/player-look>]: PLAYER LOOK (pd_player_look.c) on the
+# retail carts and the hacks the app dresses, PlayerLookTest.everyHeroInEveryGame; with APP each patch is compared with
+# the app's own (run that test first). gen_player_look.py --check first.
+test-player-look: $(BUILD)/pd_player_look_test
+	python3 tools/gen_player_look.py --check
+	$(BUILD)/pd_player_look_test "$(ROM_DIR)" $(APP)
+
+# make test-text-look [ROM_DIR=<dir>] [OUT=<dir>]: TEXT LOOK (pd_text_look.c) on English FireRed, LeafGreen and Emerald,
+# the app's PlayerLookTest.textLooks; OUT gets each patch as romblocks text. gen_text_look.py --check first.
+test-text-look: $(BUILD)/pd_text_look_test
+	python3 tools/gen_text_look.py --check
+	$(BUILD)/pd_text_look_test "$(ROM_DIR)" $(OUT)
+
+# make test-ride [ROM_DIR=<dir>]: RIDE ON (pd_ride.c) on English FireRed, LeafGreen, Emerald, Ruby and Sapphire, the app's
+# RideOnTest's checks; gen_ride.py --check first.
+test-ride: $(BUILD)/pd_ride_test
+	python3 tools/gen_ride.py --check
+	$(BUILD)/pd_ride_test "$(ROM_DIR)"
+
+# make test-area-gb [GB_ROM_DIR=<dir>]: the Game Boy games' AREA maps (pd_area_gb.c) vs the app's Gen1AreaMapTest /
+# Gen2AreaMapTest on English Red, Blue, Yellow, Crystal rev 1 and Gold (a cart that isn't there is skipped).
+test-area-gb: $(BUILD)/pd_area_gb_test
+	$(BUILD)/pd_area_gb_test "$(GB_ROM_DIR)"
+
+# make test-missions ROMS=<dir with the ROMs>: MISSIONS (pd_missions.c) vs the app's MissionsTest / QuestMenuMissionsTest on
+# the same saves (Unbound, Lazarus, Super Mariomon, Odyssey; a ROM that isn't there is skipped). FIXTURES may list several
+# folders, ':' between them.
+test-missions: $(BUILD)/pd_missions_test
+	$(BUILD)/pd_missions_test "$(FIXTURES)" "$(ROMS)"
+
+# make test-best-effort ROMS=<dir with the ROMs>: BEST EFFORT's automatic match on the app's BestEffortTest games (a ROM or
+# save that isn't there is skipped). FIXTURES may list several folders, ':' between them.
+test-best-effort: $(BUILD)/pd_best_effort_test
+	$(BUILD)/pd_best_effort_test "$(FIXTURES)" "$(ROMS)"
+
+$(BUILD)/pd_best_effort_test: $(CORE_SRC) $(wildcard core/*.h) test/best_effort_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/best_effort_test.c -lm
+
 $(BUILD)/pd_shiny_test: $(CORE_SRC) $(wildcard core/*.h) test/shiny_test.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/shiny_test.c -lm
+
+$(BUILD)/pd_shiny_odds_test: $(CORE_SRC) $(wildcard core/*.h) test/shiny_odds_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/shiny_odds_test.c -lm
+
+# make test-shiny-odds: SHINY ODDS' roller (pd_shiny_odds.c) over a GBA memory of its own; no ROM or fixture needed.
+test-shiny-odds: $(BUILD)/pd_shiny_odds_test
+	$(BUILD)/pd_shiny_odds_test
 
 # make test-shiny ROMS=<dir with the ROMs>: retail Emerald's shiny marks and icons on the emerald_shiny_battle fixture.
 test-shiny: $(BUILD)/pd_shiny_test
@@ -210,10 +332,13 @@ tables:
 	python3 tools/gen_gb_world.py
 	python3 tools/gen_randomized.py
 	python3 tools/gen_font.py
+	python3 tools/gen_font_cjk.py
 	python3 tools/gen_tr.py
 	python3 tools/gen_icon.py
 	python3 tools/gen_icons.py
 	python3 tools/gen_save_tables.py
+	python3 tools/gen_ds_items.py
+	python3 tools/gen_area_maps.py
 
 # The repo is mounted whole: the build needs third_party/mgba next to 3ds/.
 3ds:
@@ -273,6 +398,15 @@ sim-test: sim
 # The Game Boy games' script on English Yellow (its ROM in GB_ROM_DIR, its save copied first).
 GB_ROM_DIR ?= $(HOME)/Downloads/Game ROMs & Emulation/gbc
 YELLOW_NAME := Pokemon - Yellow Version - Special Pikachu Edition (USA, Europe) (CGB+SGB Enhanced)
+# The Game Boy core's speed-ups (emu/pd_sm83.c, pd_gb_sound.inc) against mGBA's own, frame by frame, on every Game Boy ROM
+# of GB_ROM_DIR with its save (read, never written): plain, with states on the way, and with frames skipped.
+GB_FRAMES ?= 6000
+.PHONY: test-gb-core
+test-gb-core:
+	cmake -S test/gb_core -B $(BUILD)/gb-core -DCMAKE_BUILD_TYPE=Release
+	cmake --build $(BUILD)/gb-core --target pd_gb_core_test -j8
+	@for r in "$(GB_ROM_DIR)"/*.gb*; do n="$$(basename "$$r")"; s="$(SAVE_DIR)/$${n%.*}.sav"; \
+		for seed in 1 2 3; do $(BUILD)/gb-core/pd_gb_core_test "$$r" "$$s" $(GB_FRAMES) $$seed || exit 1; done; done
 # Every Game Boy cart's dex pages, pictures and wild lists against the app's own reading: EXPORT is a gameExport's folder.
 .PHONY: gb-check
 gb-check:
@@ -368,9 +502,9 @@ $(BUILD)/pd_ds_save_test: core/pd_save_ds.c core/pd_save_ds.h test/ds_save_test.
 test-ds-save: $(BUILD)/pd_ds_save_test
 	$(BUILD)/pd_ds_save_test
 
-$(BUILD)/pd_ds_art_test: core/pd_ds_art.c core/pd_ds_art.h core/pd_ds_art_tables.h core/pd_nds.c core/pd_nds.h core/pd_save_ds.c core/pd_save_ds.h core/pd_experience.c core/pd_experience_gen.c core/pd_experience.h desktop/pd_png.c test/ds_art_test.c
+$(BUILD)/pd_ds_art_test: core/pd_ds_art.c core/pd_ds_art.h core/pd_ds_art_tables.h core/pd_nds.c core/pd_nds.h core/pd_save_ds.c core/pd_save_ds.h core/pd_experience.c core/pd_experience_gen.c core/pd_experience.h core/pd_ds_items_gen.c core/pd_ds_items_gen.h desktop/pd_png.c test/ds_art_test.c
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -o $@ core/pd_ds_art.c core/pd_nds.c core/pd_save_ds.c core/pd_experience.c core/pd_experience_gen.c desktop/pd_png.c test/ds_art_test.c
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -o $@ core/pd_ds_art.c core/pd_nds.c core/pd_save_ds.c core/pd_experience.c core/pd_experience_gen.c core/pd_ds_items_gen.c desktop/pd_png.c test/ds_art_test.c
 
 .PHONY: test-ds-art
 test-ds-art: $(BUILD)/pd_ds_art_test
@@ -392,6 +526,7 @@ $(BUILD)/pd_ds_tools_test: $(CORE_SRC) $(wildcard core/*.h) test/ds_tools_test.c
 
 .PHONY: test-ds-tools
 test-ds-tools: $(BUILD)/pd_ds_tools_test
+	python3 tools/gen_ds_items.py --check
 	$(BUILD)/pd_ds_tools_test
 
 $(BUILD)/pd_host_display_test: $(CORE_SRC) $(wildcard core/*.h) test/host_display_test.c

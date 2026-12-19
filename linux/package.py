@@ -114,6 +114,17 @@ if ds_dsperate:
             dest_notice=licenses/'dsperate-lr'/f.relative_to(tree)
             dest_notice.parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(f,dest_notice)
+if any(c.name=='pokedaisy_3ds_libretro.so' for c in a.core):
+    # The 3DS core: Azahar (GPL 2.0 or later) and every external of its tree that carries a license.
+    tree=Path(os.environ.get('AZAHAR_DIR',repo/'third_party/azahar'))
+    if not (tree/'license.txt').is_file():p.error(f'{tree}: Azahar\'s tree is needed for the 3DS core\'s licenses (AZAHAR_DIR)')
+    shutil.copy2(tree/'license.txt',licenses/'Azahar-GPL.txt')
+    for d in sorted((tree/'externals').iterdir()):
+        for f in sorted(d.glob('*')) if d.is_dir() else []:
+            if f.is_file() and f.name.lower().startswith(('license','copying','licence')) and not f.name.endswith('.cfg'):
+                (licenses/'azahar-externals').mkdir(exist_ok=True)
+                shutil.copy2(f,licenses/'azahar-externals'/f'{d.name}-{f.name}')
+    head=(repo/'linux/libretro_vulkan.h').read_text();(licenses/'libretro_vulkan-MIT.txt').write_text(head[:head.index('*/')+2]+'\n')
 if ds_melon:
     # The app-engine core: melonDS (GPL 3.0) and the Teakra DSP (MIT) it links.
     shutil.copy2(repo/'third_party/melonds/LICENSE',licenses/'melonDS-GPL-3.0.txt')
@@ -142,6 +153,11 @@ if ds_dsperate:
     ds_commit=subprocess.check_output(['git','rev-parse','HEAD:third_party/dsperate-lr'],cwd=repo,text=True).strip()
     with (dest/'SOURCE.txt').open('a') as f:
         f.write(f'DSperate libretro: https://github.com/thwonp/dsperate-lr ({ds_commit})\n')
+if any(c.name=='pokedaisy_3ds_libretro.so' for c in a.core):
+    tree=Path(os.environ.get('AZAHAR_DIR',repo/'third_party/azahar'))
+    az=subprocess.check_output(['git','rev-parse','HEAD'],cwd=tree,text=True).strip()
+    with (dest/'SOURCE.txt').open('a') as f:
+        f.write(f'Azahar: https://github.com/azahar-emu/azahar ({az}) + third_party/patches/azahar-pokedaisy.patch\n')
 if ds_melon:
     melon_commit=subprocess.check_output(['git','rev-parse','HEAD:third_party/melonds'],cwd=repo,text=True).strip()
     with (dest/'SOURCE.txt').open('a') as f:

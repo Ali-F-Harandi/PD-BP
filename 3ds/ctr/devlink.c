@@ -14,7 +14,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <malloc.h>
+#include "rom_pager.h"
 #include <netinet/in.h>
+#include <poll.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -204,9 +206,24 @@ void devlink_after_frame(void) {
 
 // --- the connection ---
 
+// The socket ready for events, a second at a time up to CLIENT_QUIET of them: a connection the Wi-Fi dropped says nothing
+// more, and a recv() or send() left waiting on it kept the link from ever serving another until the app was restarted
+// (2026-12-15).
+#define CLIENT_QUIET 45
+static bool wait_for(int fd, short events) {
+    for (int i = 0; i < CLIENT_QUIET && !stopping; i++) {
+        struct pollfd p = { .fd = fd, .events = events };
+        int n = poll(&p, 1, 1000);
+        if (n < 0) return false;
+        if (n > 0) return (p.revents & events) != 0;
+    }
+    return false;
+}
+
 static bool send_all(int fd, const void* data, size_t len) {
     const char* p = data;
     while (len > 0) {
+        if (!wait_for(fd, POLLOUT)) return false;
         ssize_t n = send(fd, p, len > 0x4000 ? 0x4000 : len, 0);
         if (n <= 0) return false;
         p += n;
@@ -215,9 +232,13 @@ static bool send_all(int fd, const void* data, size_t len) {
     return true;
 }
 
+// The connection being served, so devlink_stop can wake a recv() blocked on it (-1 = none).
+static volatile int clientFd = -1;
+
 static bool recv_all(int fd, void* data, size_t len) {
     char* p = data;
     while (len > 0) {
+        if (!wait_for(fd, POLLIN)) return false;
         ssize_t n = recv(fd, p, len, 0);
         if (n <= 0) return false;
         p += n;
@@ -230,7 +251,7 @@ static bool recv_line(int fd, char* line, size_t size) {
     size_t n = 0;
     while (n + 1 < size) {
         char c;
-        if (recv(fd, &c, 1, 0) <= 0) return false;
+        if (!wait_for(fd, POLLIN) || recv(fd, &c, 1, 0) <= 0) return false;
         if (c == '\n') break;
         line[n++] = c;
     }
@@ -549,6 +570,34 @@ static bool serve(int fd, char* line) {
     if (sscanf(line, "get %255[^\n]", name) == 1) return cmd_get(fd, name);
     if (sscanf(line, "cia %255[^\n]", name) == 1) return cmd_cia(fd, name);
     if (sscanf(line, "ls %255[^\n]", name) == 1) return cmd_ls(fd, name);
+    unsigned with = 0;
+    if (sscanf(line, "pagerstress %31s %u %u", name, &a, &with) >= 2) {
+        u32 done = 0;
+        u64 t0 = osGetTime();
+        u32 wrong = pager_stress(!strcmp(name, "faults"), with, a, &done);
+        char text[160];
+        int n = snprintf(text, sizeof text, "%s: %lu pieces in %llu ms, %lu words wrong\n", name, (unsigned long) done,
+                         (unsigned long long) (osGetTime() - t0), (unsigned long) wrong);
+        return reply(fd, text, (size_t) n);
+    }
+    if (sscanf(line, "pagercap %u", &a) == 1) {
+        pager_cap(a << 10); // KiB, 0 = all of it; from the next game on
+        return reply(fd, NULL, 0);
+    }
+    if (!strcmp(line, "pager")) {
+        struct pager_stats st;
+        pager_get_stats(&st);
+        char text[256 + PAGER_FAULTS_KEPT * 40];
+        int n = snprintf(text, sizeof text, "pager %s: budget %lu KiB, resident %lu KiB, faults %lu, reads %lu (%llu us each), "
+                         "evictions %lu, pinned %lu\n", pager_active() ? "on" : "off", (unsigned long) st.budget * 32,
+                         (unsigned long) st.resident * 32, (unsigned long) st.faults, (unsigned long) st.reads,
+                         st.reads ? st.readUs / st.reads : 0ull, (unsigned long) st.evictions, (unsigned long) st.pinned);
+        // Where the reads nobody asked for came from (addr2line on the build's elf).
+        for (u32 i = 0; i < st.faults && i < PAGER_FAULTS_KEPT; i++)
+            n += snprintf(text + n, sizeof text - (size_t) n, "  fault pc %08lX lr %08lX rom %07lX\n", (unsigned long) st.at[i].pc,
+                          (unsigned long) st.at[i].lr, (unsigned long) st.at[i].offset);
+        return reply(fd, text, (size_t) n);
+    }
     if (!strcmp(line, "ls")) return cmd_ls(fd, "");
     if (sscanf(line, "rm %255[^\n]", name) == 1) {
         char path[320];
@@ -619,8 +668,10 @@ static void link_thread(void* arg) {
             continue;
         }
         fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) & ~O_NONBLOCK);
+        clientFd = fd;
         char line[320];
         while (!stopping && recv_line(fd, line, sizeof(line)) && serve(fd, line)) {}
+        clientFd = -1;
         close(fd);
     }
     if (udp >= 0) close(udp);
@@ -635,6 +686,7 @@ void devlink_start(void) {
     if (!socBuffer || socInit(socBuffer, SOC_BUFFER_SIZE)) {
         free(socBuffer);
         socBuffer = NULL;
+        host_log("devlink: no socket service");
         return;
     }
     // The New 3DS's third core; else the system core, which needs its time limit raised.
@@ -645,15 +697,24 @@ void devlink_start(void) {
         host_core1_take(30); // the most anyone asked for stays (the draw thread's 80 on an Old 3DS)
         thread = threadCreate(link_thread, NULL, THREAD_STACK, priority + 1, 1, false);
     }
+    // A CIA whose exheader allows core 0 alone (an Old 3DS's AffinityMask 1): the link shares the game's core.
+    if (!thread) thread = threadCreate(link_thread, NULL, THREAD_STACK, priority + 1, 0, false);
+    host_log("devlink: %s", thread ? "listening" : "no thread");
 }
 
 void devlink_stop(void) {
     stopping = true;
     aptUnhook(&aptCookie);
-    if (thread) {
-        threadJoin(thread, 2000000000LL);
-        threadFree(thread);
+    // A transfer in progress blocks the thread in recv(): shutting its connection down wakes it.
+    int fd = clientFd;
+    if (fd >= 0) shutdown(fd, SHUT_RDWR);
+    if (thread && R_FAILED(threadJoin(thread, 2000000000LL))) {
+        // Still inside a socket call: taking the socket service away under it crashed the app (a data abort in
+        // recv() when the app closed mid-"put"). It's left running; the process is ending anyway.
+        thread = NULL;
+        return;
     }
+    if (thread) threadFree(thread);
     if (socBuffer) {
         socExit();
         free(socBuffer);
@@ -662,6 +723,11 @@ void devlink_stop(void) {
 }
 
 bool devlink_chainload(void) {
+    // An installed dev build (the CIA) starts itself again: the one just installed over the link, if any.
+    if (!envIsHomebrew()) {
+        aptSetChainloaderToSelf();
+        return true;
+    }
     Handle ldr;
     if (R_FAILED(svcConnectToPort(&ldr, "hb:ldr"))) return false;
     static const char path[] = DEVLINK_SELF;

@@ -137,6 +137,22 @@ test('DS: Renegade Platinum by its code word, retail Platinum by its header', ()
   assert.deepEqual(check(cart(0)), { status: 'supported', title: 'Pokémon Platinum', family: 'Nintendo DS' });
 });
 
+test('DS: HG Reloaded by its mark, Heartfelt Gold by the ARM9 size they share', () => {
+  const find = (title) => data.dsHacks.find((h) => h.title === title);
+  const [marked, sized] = [find('Pokémon HG Reloaded'), find('Pokémon Heartfelt Gold')];
+  const cart = (mark) => {
+    const b = new Uint8Array(marked.offset + 4);
+    b.set(nds('IPKE', 0));
+    const v = new DataView(b.buffer);
+    v.setUint32(sized.offset, sized.word, true);
+    v.setUint32(marked.offset, mark, true);
+    return b;
+  };
+  const hackOf = (bytes) => dsHackOf(data, readHeader(bytes), bytes)?.title;
+  assert.equal(hackOf(cart(marked.word)), 'Pokémon HG Reloaded');
+  assert.equal(hackOf(cart(0)), 'Pokémon Heartfelt Gold');
+});
+
 test('DS: Blaze Black 2 / Volt White 2 Redux by their code word, retail Black 2 / White 2 by the header', () => {
   for (const [code, title, retail] of [['IREO', 'Pokémon Blaze Black 2 Redux', 'Pokémon Black 2'], ['IRDO', 'Pokémon Volt White 2 Redux', 'Pokémon White 2']]) {
     const hack = data.dsHacks.find((h) => h.code === code);

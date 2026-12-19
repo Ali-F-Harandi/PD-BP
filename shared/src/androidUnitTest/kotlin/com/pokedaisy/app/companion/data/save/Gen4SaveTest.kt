@@ -544,6 +544,37 @@ class Gen4SaveTest {
         assertEquals(d.partyMons.map { it.mon.species }, after.partyMons.map { it.mon.species })
     }
 
+    /**
+     * The first US print (rev 0) opens a Platinum save as rev 1 does. PLATINUM_EDIT_OUT=<file> writes an edited copy for
+     * booting on rev 0 in dsp_dump; PLATINUM_READBACK=<file>: that copy after the game saved over it.
+     */
+    @Test
+    fun aRealPlatinumSaveOnTheFirstPrint() {
+        val rom = File(nds, "Pokemon - Platinum Version (USA).nds")
+        val sav = File(System.getProperty("user.home"), "Documents/RetroArch/saves/mGBA/Pokemon - Platinum Version (USA) (Rev 1).sav")
+        assumeTrue(rom.isFile && sav.isFile)
+        val g = NdsArt.readSaveTables(rom.toOkioPath())!!
+        assertEquals(Gen4Layout.PLATINUM, g.layout)
+        val s = parse(sav.readBytes())
+        val ed = Gen4SaveEditor(s, g)
+        assertNull(ed.data.mismatch())
+        val before = ed.data
+        ed.setMoney(123_456)
+        ed.addItem(PocketKind.MEDICINE, 17, 5)       // POTION x5
+        val built = ed.build()
+        System.getenv("PLATINUM_EDIT_OUT")?.let { File(it).writeBytes(built) }
+        val out = parse(built)
+        fun check(f: Gen4SaveFile) {
+            val after = Gen4SaveData(g, f.general, f.pc, f.layout)
+            assertNull(after.mismatch())
+            assertEquals(123_456L, after.money)
+            assertEquals(before.partyMons.map { it.mon.personality }, after.partyMons.map { it.mon.personality })
+            assertEquals((0 until 18).map { before.boxName(it) }, (0 until 18).map { after.boxName(it) })
+        }
+        check(out)
+        System.getenv("PLATINUM_READBACK")?.let { check(parse(File(it).readBytes())) }
+    }
+
     // ---- Diamond / Pearl: a new game played headless to the player's room and saved (no party yet) ----
 
     private val diamondRom = File(nds, "Pokemon - Diamond Version (USA) (Rev 5).nds")

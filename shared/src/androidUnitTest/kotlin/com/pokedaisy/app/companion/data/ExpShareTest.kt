@@ -64,11 +64,16 @@ class ExpShareTest {
         var ran = 0
         for ((name, want, battle) in listOf(
             Triple("Pokemon Wishes of Tomorrow (v1.2.6).gba", "020003FC", "wishes_battle"),
+            Triple("Pokemon Wishes of Tomorrow (v1.3.2).gba", "02000400", "wishes_v1_3_2_battle"),
+            Triple("Pokemon Wishes of Tomorrow (v1.3.0).gba", "02000400", "wishes_v1_3_0_battle"),
             Triple("Pokemon Generation 3 Evolved (v1.0.26).gba", "020003A8", "gen3_evolved_v1_0_26_battle"),
+            Triple("Pokemon Generation 3 Evolved (v1.1.6).gba", "020003B0", "gen3_evolved_v1_1_6_battle"),
+            Triple("Pokemon Generation 3 Evolved (v1.1.7).gba", "020003B0", "gen3_evolved_v1_1_7_battle"),
             Triple("Pokemon Lazarus (v2.0).gba", "0200077C", "lazarus_battle"),
             Triple("Pokemon Emerald Imperium (v1.3.1).gba", "02000780", "imperium_battle"),
             Triple("Pokemon SoulGold (v1.2.1).gba", "02001EA0", "soulgold_v121_battle"),
             Triple("Pokemon Emerald Seaglass (v3.0).gba", "02000774", null),
+            Triple("Pokemon Emerald Ex (v1.0.5).gba", "02000768", "emerald_ex_battle"),
             Triple("Pokemon Heart and Soul (v2.0.6).gba", "020003FC", null),
             Triple("Pokemon Dreamstone Mysteries.gba", "02000490", "dreamstone_battle"),
             Triple("Pokemon Too Many Types 2 (v1.5.2).gba", "02000478", "tmt2_battle"),
@@ -77,6 +82,7 @@ class ExpShareTest {
             Triple("Pokemon RecordKeepers (v1.2.1).gba", "020005C0", "recordkeepers_battle"),
             Triple("Pokemon Ceruleum (v1.1.1).gba", "02000428", "ceruleum_battle"),
             Triple("Pokemon Elite Redux (2.65.4.1b).gba", "0201CA2C", "elite_redux_battle"),
+            Triple("Pokemon Elite Redux (2.65.5.2b).gba", "0201CA40", "elite_redux_v2655_battle"),
             Triple("Pokemon Homestead (v1.0.1).gba", "02000394", null),
         )) {
             val rom = File(RETAIL_ROM_DIR + name).takeIf { it.isFile } ?: continue

@@ -3,7 +3,7 @@
 A homebrew port of PokeDaisy: the game runs on the top screen and the companion lives on the touch screen. GBA games
 run on **armGBA** (`third_party/armgba`: a GBA core with a recompiler for the 3DS's ARM11, at ratherDashing's
 `3ds-v1.0.1`, armGBA 2.0's core) on a New 3DS and on **gpSP** (`third_party/gpsp`, bheppe's gpSP 3D at v0.1.7, EXPERIMENTAL) on an
-Old 3DS with the CIA (GBA CORE AUTO; the .3dsx keeps armGBA there), Game Boy and Game Boy Color games on **libmgba** (the
+Old 3DS (GBA CORE AUTO, reading the game on demand: "The Old 3DS's memory"), Game Boy and Game Boy Color games on **libmgba** (the
 same mGBA 0.10.5 submodule the Android app uses). A GBA game can be put on any of the three by its GBA CORE in the library. It is a rewrite, not a recompile - the Android app is Kotlin
 and Jetpack Compose, which the 3DS can't run - so this folder holds a small,
 portable C core that re-implements the companion's reading and drawing, plus a
@@ -23,7 +23,7 @@ Target the **New 3DS / New 3DS XL / New 2DS XL** first; the original 3DS / 3DS X
 
 ## What works
 
-- Game list (`sdmc:/pokedaisy/roms/`: `.gba`, `.gb`, `.gbc`), D-pad or stylus.
+- Game list (`sdmc:/pokedaisy/roms/` and the folders in it: `.gba`, `.gb`, `.gbc`), D-pad or stylus.
 - The game on the top screen, with sound (ndsp), picked in SETTINGS > SCREEN > **VIEW** (SCREEN and ASPECT as one
   pick-list, `pd_view_*`): **SHARP 1.5x** (fills the height) and **STRETCH** (fills the screen), then where
   the game can EXPAND **EXPAND 1.5x** (the default in 1.6.0 only: since 1.6.1 games start at SHARP 1.5x, and 1.6.1 moves everyone off EXPAND once, `expandoff=` in settings.ini), **EXPAND 1.25x** and **EXPAND 1x (EXPERIMENTAL)** (ASPECT's old ZOOM OUT: the whole screen, a
@@ -140,7 +140,7 @@ Target the **New 3DS / New 3DS XL / New 2DS XL** first; the original 3DS / 3DS X
     trades and items (a ball = done). BOSS is the next unbeaten gym leader /
     Elite Four / champion with their team from the ROM. A game with no WHERE IS
     of its own gets one built from its area data: HMs, key items, gift POKéMON.
-    Red, Blue, Yellow in five languages, Yellow Legacy, Crystal (English and German) and Crystal Legacy
+    Red, Blue, Yellow in five languages, Yellow Legacy, the Gen II Graphics builds, English Gold and Silver, Crystal (English and German) and Crystal Legacy
     have it from the app's generated guide tables (`core/pd_guide_gen.c`,
     `tools/gen_guide.py`), Polished Crystal from its own world (`core/pd_gb_world_gen.c`,
     `tools/gen_gb_world.py`): HERE follows the game's clock and, on Polished Crystal,
@@ -164,7 +164,7 @@ Target the **New 3DS / New 3DS XL / New 2DS XL** first; the original 3DS / 3DS X
     Portuguese, AUTO = the game's language, else the console's; `pd_tr("EN")` (`pd_tr.c`) looks the English up in `pd_tr_gen.c`, which
     `tools/gen_tr.py` writes from the app's `Tr*.kt` plus `tools/tr_3ds.txt` (`make tables`; `make test-tr` fails while stale).
     Game data, guide prose and bag pocket names stay as they are; Japanese / Korean wait for their glyphs.
-  - **TRAINER CARD** (the button in SETTINGS' title, like the app's TOOLS): the
+  - **TRAINER CARD** (the CARD tab, under MORE unless it's on the tab bar): the
     game's own card, drawn from your ROM's art pixel for pixel - name, ID,
     money, POKéDEX, play time with its blinking colon, badges, stars, the
     trainer pic; a tap flips it to the back (Hall of Fame debut, link battles,
@@ -175,7 +175,8 @@ Target the **New 3DS / New 3DS XL / New 2DS XL** first; the original 3DS / 3DS X
   language, collection dumps of retail, retail FireRed / Emerald as Universal Pokemon Randomizer ZX leaves them (any
   seed: `core/pd_randomized.c`, what the randomizer changed read from the ROM), the GBA hacks, and the Game Boy games
   (Red, Blue, Yellow in five languages, Yellow Legacy, Gold, Silver and Crystal in English and German, Crystal Clear, Crystal Legacy, Prism,
-  Polished Crystal, PureRed / PureBlue). Per game: its names, moves, types and type chart, party and bag palettes,
+  Polished Crystal, PureRed / PureBlue / PureGreen, Brown, Shin Red / Blue, the Gen II Graphics builds of Red and Yellow). A game removed at its maker's request isn't read (`core/pd_blocked.h`, the app's
+  list): it plays on its own and the companion says why. Per game: its names, moves, types and type chart, party and bag palettes,
   backdrop, and the companion's windows in the Game Boy games' black on white. No DS: the 3DS can't run melonDS.
 - **Library**: a rail of pages down the touch screen, an icon each (the app's tool icons): GAMES, SAVE EDITOR, TRADE SAVES and
   SETTINGS (SELECT steps through them), each page's title with the battery and its percentage. GAMES lists the games as rows or tiles (SETTINGS > VIEW) in the companion's look,
@@ -186,7 +187,7 @@ Target the **New 3DS / New 3DS XL / New 2DS XL** first; the original 3DS / 3DS X
   the save editor reads it, the rest from `cards/<game>.card`, what the game looked like when it was last left). SETTINGS
   holds the settings that aren't a game's: the library's LAYOUT (LIST / GRID) and SORT, THEME, DARK MODE, VIEW, the sound, the
   battle buttons, HUD and FLY STYLE. X on a GBA game picks its **GBA CORE** (AUTO / ARMGBA / MGBA / GPSP, `enum pd_game_core`,
-  the pick-list SETTINGS uses): AUTO is armGBA on a New 3DS and gpSP on an Old 3DS with room for a 32 MB game (the CIA; the .3dsx keeps armGBA there); MGBA is slower but the one to try when a game misbehaves on armGBA; GPSP
+  the pick-list SETTINGS uses): AUTO is armGBA on a New 3DS and gpSP on an Old 3DS, where the other two only fit games up to 16 MB; MGBA is slower but the one to try when a game misbehaves on armGBA; GPSP
   (EXPERIMENTAL, "Sound and speed"). Kept per
   file as `library.tsv`'s sixth column (only when picked); the top screen's hint says the pick (X: MGBA).
 - **SAVE EDITOR** (`core/pd_library_saves.c` over `core/pd_save.c`, the app's `Gen3SaveFile` / `Gen3SaveEditor` ported, round two
@@ -240,7 +241,8 @@ Target the **New 3DS / New 3DS XL / New 2DS XL** first; the original 3DS / 3DS X
   In a view without EXPAND (SHARP 1.5x, STRETCH) the D-pad flies one way at a time, the newer of two held
   (`flight_one_way`): a diagonal there was the game camera's staircase, which only EXPAND's glide smooths.
 - **EXPAND / ZOOM OUT** on the games the app has it for, Game Boy too, and the **HUD** (party, minimap, balls,
-  Repel steps; during a FREE FLIGHT the minimap alone), kept to the game's picture without EXPAND, in the app's battle HP box look: every window with its
+  Repel steps; during a FREE FLIGHT the minimap alone; LAYOUT's `WINGS` is `host/pd_top_wings.c`: the game at 1x with the team,
+  the area and the battle round it, each wing drawn again only when it changed), kept to the game's picture without EXPAND, in the app's battle HP box look: every window with its
   shadow down and right, the party as sprite and HP bar (status tags in a row of their own), the QUICK MENU's tiles
   two-tone glass with the party screen's orange on the picked one.
 - **BOXES**: the PC's boxes live, in FireRed's and Emerald's colours and wallpapers; encrypted, plain and CFRU
@@ -283,7 +285,7 @@ frame, the eighth reaching its battle menu a frame sooner (`PD_SIM_HBLANK=0` rai
 party menu 60 FPS (30), fast-forward 152 FPS at ORIGINAL and 141 with EXPAND (111). Gambatte, which armGBA runs Game Boy
 games on, is GPL-2.0-only and can't be distributed with this GPL-3.0 code: `emu/gb_none.c` stands in for it. The cartridge
 buffer is one 32 MB block reserved at start (`host_rom_arena`): a block per game left the heap too broken up for a 32 MB
-game after another had run. **The memory budget** (the CIA's 80 MB mode, `ctr/cia/pokedaisy.rsf`): the app's image (code,
+game after another had run. **The memory budget** where the buffer is whole (a New 3DS; an Old one has its own, below): the app's image (code,
 static data), 12 MB of linear memory, and the heap gets the rest, which has to hold that 32 MB block and, for armGBA's
 recompiler, ~10 MB more (`jitmem.c`'s HEAP_CODE_MIN + reserve; less and it runs its interpreter). 1.6.0's static data reached
 31 MB (gpSP's arrays on top of EXPAND's buffers at Android's 800 x 800) and left the heap under 32 MB: no game started on any
@@ -301,8 +303,27 @@ for a quiet measurement read the running totals (`tot_loops`, `tot_late` split b
 `tot_gaps`, the sound queue's `queue_min`) twice, a stretch of play apart. The sim runs armGBA's interpreter (a desktop recompiler would need its own executable
 memory); `PD_SIM_CORE=mgba` puts a GBA game on mGBA there too.
 
+**The Old 3DS's memory** (`ctr/rom_pager.c`, `rom_pager.h`; 2026-12-16): the CIA asks an Old 3DS for its normal 64 MB mode
+(`ctr/cia/pokedaisy.rsf`'s SystemMode; a New 3DS goes by SystemModeExt, 124 MB, as before). The 80 MB mode it asked for until
+then reboots the console's system at every launch: 23 s from HOME to the library, 9 s without. In
+64 MB there's no room for a 32 MB game, so gpSP's cartridge is a 32 MB window of which only the 32 KB pieces in use are
+real memory (17 MB of them in the release build, 13.4 in the bigger dev one), read off the SD card as they're asked for and the oldest dropped when they run out.
+- **Whoever reads the ROM through a pointer asks for the bytes first** (`pk_rom_touch.h`: `pk_rom_touch`, `pk_rom_walk` for a
+  scan; nothing at all on every other platform). `pd_rom_at` / `pd_rom_read`, `pd_lz77` and `pd_smol` do it themselves. A read
+  nobody asked for is caught as a data abort and served, but never rely on it: the 3DS's kernel crashes when a
+  higher-priority thread interrupts one being handed over (an Old 3DS, within 5,000 of them; 120,000 plain calls were fine).
+- **After touching code that reads the ROM**: the sim with `PD_SIM_CORE=gpsp PD_SIM_PAGER_MB=13` runs the same pager and prints
+  every "read nobody asked for" with where it came from: it has to be 0. On the console the dev link's `pager` counts them
+  (`faults`), and `pagercap KIB` gives the next game a smaller pool, so pieces come and go within a minute.
+- **A game's first start** finds everything it needs of the whole ROM in one pass (`host/pd_rom_scan.c`: SHA-1, CRC32, the art, the
+  mixer, WILD ENCOUNTERS' switch, REUSABLE TMS, a hack's self-test), each search a step over 4 KB at a time, while a thread reads
+  the next pieces from the card (`pager_ahead`). Unbound on an Old 3DS: 68 s before, 15 s now, under 2 s from the second start on (what
+  was found is kept, `rom-art/<sha1>.*`). A new search of the whole ROM at a start goes in that pass, never one of its own.
+  `test/rom_scan_test.c` (in `make test-old3ds`) holds the searches' shortcuts to the plain way.
+- armGBA and mGBA read a GBA game whole, so there they only fit one up to the pool's size (16 MB games in the release build); the app says so and names the fix.
+
 **gpSP** (GBA CORE: GPSP, EXPERIMENTAL; `emu/pd_gpsp.c`, `emu/pd_gpsp_core.c`, `emu/gpsp.cmake`): bheppe's gpSP 3D
-(GPL-2.0-or-later), AUTO's core on an Old 3DS with the CIA: in the dev build's Old 3DS mode on a New 3DS (2026-11-20, LeafGreen in Oak's lab)
+(GPL-2.0-or-later), AUTO's core on an Old 3DS: in the dev build's Old 3DS mode on a New 3DS (2026-11-20, LeafGreen in Oak's lab)
 armGBA ran 36-42 FPS with 11-17 sound gaps a second, gpSP drawn with the game 52-55 FPS with 0-2. On a New 3DS
 (2026-11-17, FireRed on Route 21 with the companion): 60 FPS, the game's own work 5.1 ms a frame against armGBA's 6.5-6.7, CPU 37%
 against 46%; PC anywhere, FLY (scenic), WILD ENCOUNTERS, the battle buttons, states and the native mixer all worked there. Its
@@ -348,7 +369,23 @@ FireRed's GEN 5 battle on gpSP, reading the keys every other frame there, never 
 CodeBreaker RAM write, a set behind a master code and a GameShark ROM patch apply, and the ROM patch comes out again.
 Not run on a console yet.
 
-**mGBA** (Game Boy games, and the comparison above): half of a frame on a New 3DS is the game's own sound mixer, the m4a
+**Game Boy games** run on mGBA's core with three of its parts replaced, the submodule untouched (`emu/pd_gb_core.cmake` makes
+patched copies in the build folder and fails the configure when a text it swaps has moved). Stock, an Old 3DS played Crystal at
+36 to 45 FPS with about 14 sound gaps a second (2026-12-15, `pdlink stat`), a new refresh's work taking 14 to 26 ms.
+`emu/pd_sm83.c` is the CPU: whole instructions at a time while nothing is due, everything near an event (and HALT, EI, DMA)
+left to mGBA's own tick. `emu/pd_gb_sound.*` is the sound: a channel is worked out only where its output changes, and the
+high-pass filter runs at the DSP's rate; the app takes the samples itself (`pd_gb_sound_read`), so **both** entries of
+`gb/audio.c` in mGBA's source list have to be the copy (`gba/CMakeLists.txt` lists it a second time): with one left stock the
+linker took that one and every Game Boy game was silent. `emu/pd_gb_draw.inc` draws the background a tile at a time. An Old
+3DS also skips pictures to keep the game's speed, as it does for the GBA cores (`catchUpMax`). `make test-gb-core` runs them
+beside stock mGBA on every Game Boy ROM in `GB_ROM_DIR`: registers, clock, memory, channels and picture equal every frame, the
+sound compared in dB. It isn't a check that the 3DS app plays sound: listen on the console after touching the build.
+
+**The screens' job** ends in `C3D_FrameEnd(0)`, which cleans the cache over the whole 8 MB of linear memory. Leaving that out
+(`GX_CMDLIST_FLUSH`) hung an Old 3DS's GPU on the first frame, and cleaning citro3d's and citro2d's own blocks alone saved nothing
+(4.5 ms against 4.7), so it stays.
+
+**mGBA on GBA games** (the comparison above): half of a frame on a New 3DS is the game's own sound mixer, the m4a
 engine's `SoundMainRAM`. `host/pd_mixer.c` runs it natively:
 a BKPT over its first instruction in IWRAM hands it to C, on every ROM that carries the stock routine (106 of the 136 GBA ROMs the app
 knows, found by its CRC, and only once the copy in IWRAM is that code). Every sim run does both on the same state and compares every

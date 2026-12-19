@@ -12,6 +12,7 @@ internal val IOS_PREF_DEFAULTS = Prefs.Defaults(
     companionWindow = false,
     battleStyleNames = true,
     ffMusicMode = FfMusicMode.SPED_UP,
+    tabletopControlsBottom = true,
 )
 
 internal val iosBasePreferenceStore = DefaultsPreferenceStore(NSUserDefaults.standardUserDefaults)

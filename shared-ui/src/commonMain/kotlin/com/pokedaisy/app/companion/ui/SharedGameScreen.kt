@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -47,6 +48,9 @@ fun GameScreen(
     val portrait = state.portrait
     val reveal by animateFloatAsState(if (side.shown) 1f else 0f,
         tween(if (side.isWindow) 120 else 160), label = "companionVisibility")
+    // Hidden upright too (its grip tapped shut, as on a square screen): the achievements, item and tip pop-ups then go over
+    // the game rather than to a companion nobody sees (an RG Rotate report).
+    val companionVisible = portrait.shown || !portrait.enabled && (side.shown || reveal > 0f)
     val sideTabs = !portrait.enabled && side.enabled && !side.isWindow && side.book == null && (side.open || reveal > 0f)
     val minimum = LocalViewConfiguration.current.minimumTouchTargetSize
     val reserved = remember { arrayOf(emptyList<Rect>()) }
@@ -65,7 +69,11 @@ fun GameScreen(
         Box(Modifier.clipToBounds(), propagateMinConstraints = true) { controls() }
         Box(propagateMinConstraints = true) { gameOverlay() }
         Box(Modifier.clipToBounds().alpha(if (!portrait.enabled && side.isWindow) reveal else 1f), propagateMinConstraints = true) {
-            if (side.enabled || portrait.enabled) companion()
+            if (side.enabled || portrait.enabled) {
+                CompositionLocalProvider(LocalCompanionVisible provides companionVisible) {
+                    companion()
+                }
+            }
         }
         Box(chromeModifier) {
             if (portrait.enabled && portrait.hinge == null) {
@@ -100,7 +108,7 @@ fun GameScreen(
         val handle = items[5].measure(loose)
         val close = items[6].measure(loose)
         val open = items[7].measure(loose)
-        val gh = gameHeight(w)
+        val gh = gameHeight(if (portrait.enabled) w else (w - side.arrange(w).gameRightMargin).coerceAtLeast(0))
         // Upright, everything starts under the camera cutout and the screen's rounded top corners ([GameScreenState.topSafe]).
         val top = if (portrait.enabled && portrait.hinge == null) state.topSafe.coerceIn(0, h / 4) else 0
         state.width = w; state.height = h - top; state.gameHeight = gh; state.gripHeight = grip.height
@@ -117,8 +125,10 @@ fun GameScreen(
         val capture = measured(10, picture)
         // Window chrome computes its own density. Retain its composition with finite dimensions even during a
         // zero-size host transition; the outer screen clips it and no zero-size companion is ever placed.
-        val panel = items[3].measure(Constraints.fixed(frames.companion.width.roundToInt().coerceAtLeast(64),
-            frames.companion.height.roundToInt().coerceAtLeast(64)))
+        // Skip measuring the companion entirely while closed and not animating.
+        val showPanel = w > 0 && h > 0 && (frames.companionShown || !portrait.enabled && side.enabled && reveal > 0f)
+        val panel = if (showPanel) items[3].measure(Constraints.fixed(frames.companion.width.roundToInt().coerceAtLeast(64),
+            frames.companion.height.roundToInt().coerceAtLeast(64))) else null
         val overlayTop = screenOverlayTop().coerceIn(0, h)
         val overlay = measured(8, Rect(0f, overlayTop.toFloat(), full.right, full.bottom))
         val gap = (12 * density).roundToInt()
@@ -140,8 +150,12 @@ fun GameScreen(
             surface.place(frames.game.left.roundToInt(), frames.game.top.roundToInt())
             underlay.place(frames.game.left.roundToInt(), frames.game.top.roundToInt())
             // Placed later = drawn and hit above: the controls over the HUD only, still under the companion and pop-ups.
+            // In Tabletop BOTTOM SIDES, the companion / DS touch screen sits between the left/right thumb controls on
+            // the same half, so place panel under pad (with passMisses) so controls are never hidden by it.
             val padX = frames.controls.left.roundToInt()
             val padY = frames.controls.top.roundToInt()
+            val panelUnderControls = portrait.enabled && portrait.hinge != null && portrait.controlsBelowHinge
+            if (panelUnderControls) panel?.place(panelLeft, frames.companion.top.roundToInt())
             if (controlsOnTop()) {
                 hud.place(picture.left.roundToInt(), picture.top.roundToInt())
                 pad.place(padX, padY)
@@ -149,7 +163,7 @@ fun GameScreen(
                 pad.place(padX, padY)
                 hud.place(picture.left.roundToInt(), picture.top.roundToInt())
             }
-            if (w > 0 && h > 0 && (frames.companionShown || !portrait.enabled && side.enabled && reveal > 0f)) panel.place(panelLeft, frames.companion.top.roundToInt())
+            if (!panelUnderControls) panel?.place(panelLeft, frames.companion.top.roundToInt())
             grip.place(gripRect.left.roundToInt(), gripRect.top.roundToInt())
             handle.place(handleRect.left.roundToInt(), handleRect.top.roundToInt())
             close.place(closeRect.left.roundToInt(), closeRect.top.roundToInt())

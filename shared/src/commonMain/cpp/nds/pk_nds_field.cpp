@@ -4,6 +4,7 @@
 // (linux/dsperate/); the one read of melonDS itself, pk_nds_bg3_tiles, is in pk_nds_field_gpu.cpp.
 
 #include "pk_nds_field.h"
+#include "pk_nds_code_settle.h"
 #include "pk_nds_ports_gen.h"
 
 #include <stddef.h>
@@ -51,6 +52,32 @@ static const PkNdsFieldGame PLATINUM_FR = {
     8,
     0x30,
     0x08,
+};
+
+// Diamond / Pearl (USA, rev 5: ADAE / APAE, SHA-1 a46233d8… / 99083bf1…): Platinum's ancestor, with nothing built to take a
+// .xMAP from. Each word is pret/pokediamond's asm (its labels carry their addresses) checked in dumps of the headless
+// Diamond save (DEVELOPMENT.md's "Diamond / Pearl"): sFieldSystem the one static that points at the FieldSystem whose
+// saveData (+0xC) is sSaveDataPtr's and that the ARM9's code loads (0x02037300 ...); FieldSystem (field_system.h) has the
+// process manager at 0, the task manager 0x10, the map's events 0x14 (sub_02034A60: their wild encounters at 0x920, the
+// encounter file's layout, Platinum's: the surf rate 0xCC on), the Location 0x1C, the PlayerAvatar 0x38 (its state at
+// 0x18) and the field map's running word 0x64 (ov05_021D767C ends the map once it's 0). The battle starts from
+// UNK_020F2D94 (sub_0203780C: init 0x020377F1, overlay 11); the field map's main is ov05_021D767C. Pearl's code is
+// Diamond's at every one of these addresses (the same save, the same reads). No STEADY music words yet.
+static const PkNdsFieldGame DIAMOND_PEARL_US = {
+    "Diamond / Pearl (USA, rev 5)",
+    0x021C5A08,   // sFieldSystem
+    0x020F2D94,   // the battle's OverlayManagerTemplate (UNK_020F2D94)
+    0x00, 0x10, 0x38, 0x64,
+    0x18,
+    0x14, 0x920, 0x920 + 0xCC,
+    0x1C,
+    0x021D767D,   // ov05_021D767C: the field map's main
+    0,
+    0,
+    0,
+    11,
+    0x30,         // BattleSystem's BattleContext
+    0x08,         // BattleContext.command
 };
 
 // HeartGold / SoulSilver (USA): pret/pokeheartgold's .xMAP (the same in both games' builds, compared) and field_system.h, checked on
@@ -386,6 +413,15 @@ static void rollOtherVersion(uint32_t (*read32)(uint32_t), void (*write32)(uint3
     }
 }
 
+// The loaded table's slots back to this game's own species (a pin going in checks them against the cart's: [pinField4]).
+static void ownVersionBack(uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t), uint32_t table, uint32_t map)
+{
+    auto it = otherSlots.find(map);
+    if (it == otherSlots.end()) return;
+    for (const OtherSlot& s : it->second)
+        if (read16(read32, table + s.offset) == s.other) write16(read32, write32, table + s.offset, s.own);
+}
+
 void pk_nds_field_set_rates(const int32_t* triples, int n)
 {
     cartRates.clear();
@@ -415,14 +451,15 @@ int pk_nds_origin_heartgold(const uint8_t* rom, uint32_t romLen)
 // runs on Black 2's table. Told by the header's title, ARM9 offset and size (v1.0 / v1.0.8 0x900A4, v1.0.9 0x902A4, the
 // Definitive Edition 0x93D90 - its field overlays edited in place, StartMenuEvent, ScriptEvent, FldSkill_* and
 // FieldEventCheck at Black 2's addresses - the Overworld Encounters add-on 0x91564 (v1.0.9's code but three calls in
-// overlay 36), v1.0.10 0x910A4 or a game kit's build: pk_nds_field_set_kit_arm9): another size gets no table. v1.1.0
-// stored its ARM9 at 0x1D176000, 0x920A4 bytes, the Definitive Edition over it 0x96790 there (its overlays changed, none at
-// an address the tables here or pk_nds_call use); a kit's size is taken at either offset (KitBoundless's arm9Offset).
-static uint32_t kitArm9Size;
+// overlay 36), v1.0.10 0x910A4 or a build the app read off the cart or a game kit: pk_nds_field_set_kit_arm9, its size and
+// offset): another gets no table. v1.1.0 stored its ARM9 at 0x1D176000, 0x920A4 bytes, the Definitive Edition over it 0x96790 there (its overlays changed, none at
+// an address the tables here or pk_nds_call use).
+static uint32_t kitArm9Size, kitArm9Offset;
 
-void pk_nds_field_set_kit_arm9(uint32_t size)
+void pk_nds_field_set_kit_arm9(uint32_t size, uint32_t offset)
 {
-    kitArm9Size = size >= 0x80000u && size <= 0x200000u ? size : 0;
+    kitArm9Size = size >= 0x80000u && size <= 0x200000u && offset >= 0x4000u ? size : 0;
+    kitArm9Offset = kitArm9Size ? offset : 0;
 }
 
 int pk_nds_boundless_black2(const uint8_t* rom, uint32_t romLen)
@@ -433,9 +470,10 @@ int pk_nds_boundless_black2(const uint8_t* rom, uint32_t romLen)
     const uint8_t* z = rom + 0x2C;
     uint32_t size = (uint32_t) (z[0] | z[1] << 8 | z[2] << 16 | (uint32_t) z[3] << 24);
     uint32_t offset = (uint32_t) (o[0] | o[1] << 8 | o[2] << 16 | (uint32_t) o[3] << 24);
-    if (offset == 0x1D176000u) return size == 0x920A4u || size == 0x96790u || (kitArm9Size != 0 && size == kitArm9Size);
+    if (kitArm9Size && size == kitArm9Size && offset == kitArm9Offset) return 1;
+    if (offset == 0x1D176000u) return size == 0x920A4u || size == 0x96790u;
     return offset == 0x1D0DA000u &&
-        (size == 0x900A4u || size == 0x902A4u || size == 0x93D90u || size == 0x91564u || size == 0x910A4u || (kitArm9Size != 0 && size == kitArm9Size));
+        (size == 0x900A4u || size == 0x902A4u || size == 0x93D90u || size == 0x91564u || size == 0x910A4u);
 }
 
 const PkNdsFieldGame* pk_nds_field_game_rom(const uint8_t* rom, uint32_t romLen)
@@ -452,6 +490,7 @@ const PkNdsFieldGame* pk_nds_field_game(const char code[4], int revision)
 {
     if (memcmp(code, "CPUE", 4) == 0 && revision == 1) return &PLATINUM_US_REV1;
     if (memcmp(code, "CPUF", 4) == 0 && revision == 0) return &PLATINUM_FR;
+    if ((memcmp(code, "ADAE", 4) == 0 || memcmp(code, "APAE", 4) == 0) && revision == 5) return &DIAMOND_PEARL_US;
     if ((memcmp(code, "IPKE", 4) == 0 || memcmp(code, "IPGE", 4) == 0) && revision == 0) return &HEARTGOLD_US;
     if ((memcmp(code, "IPKD", 4) == 0 || memcmp(code, "IPGD", 4) == 0) && revision == 0) return &HEARTGOLD_DE;
     if ((memcmp(code, "IPKF", 4) == 0 || memcmp(code, "IPGF", 4) == 0) && revision == 0) return &HEARTGOLD_FR;
@@ -541,6 +580,14 @@ static const PkNdsTouchRules TOUCH_RULES[] = {
     { &PLATINUM_FR, 0, 0x19C, 0x4D0, {}, 0, {
         { 0x0207E159, 0 },   // the party
         { 0x021D0F61, 0, OPTIONS_OVERLAY_PLATINUM },   // the options
+    } },
+    // Diamond / Pearl (headless on the Diamond save, Pearl's the same): Platinum's way, its X menu on the top screen, the
+    // battle's touch panels Platinum's (BattleInput at BattleSystem +0x19C, whose first word is the BattleSystem) but the
+    // panel's first text pointer at +0x4CC (Platinum's struct has a word more before it). The party and the options
+    // (overlay 60) are top-screen pages; the bag's pockets are on the touch screen.
+    { &DIAMOND_PEARL_US, 0, 0x19C, 0x4CC, {}, 0, {
+        { 0x0206F3FD, 0 },       // the party
+        { 0x021D74E1, 0, 60 },   // the options
     } },
 };
 
@@ -1081,9 +1128,313 @@ static int gen5BattleTouch(const PkNdsFieldGame* g, const PkNdsGen5Touch* t, uin
 static uint32_t heldTable, heldZone5, heldRates[2];
 static int holding5;
 
+// WILD PIN on Gen 5 (WildPin.kt's DS pin): the zone's encounter table in RAM (the event data's, rates first: 8 bytes, then
+// 56 slots of {u16 species | form << 11, u8 min, u8 max}: 12 grass, 12 dark grass, 12 rustling grass, 5 surf, 5 rippling
+// surf, 5 fishing, 5 rippling fishing), one way's slots ([first], [count]) rewritten on the free field as the pinned
+// species at its own slots' level range (its form from its own slot), so the next encounter that way is it. Only over the
+// cart's own slots (their species and levels, [orig], as the app read them from the cart), or over a pin already there (a
+// state taken with one in): anything else is refused. Out again as a battle starts: a wild one ends the pin (its
+// encounter is made by then), a trainer's keeps it for the field. A zone change loads the zone's own table.
+namespace {
+enum { PIN_NONE = 0, PIN_WAITING = 1, PIN_IN = 2, PIN_ENDED = 3, PIN_REFUSED = 4 };
+constexpr int PIN_MAX = 12, PIN_TABLE_SLOTS = 56;
+struct WildPinReq { int zone = -1, first = 0, count = 0; uint32_t orig[PIN_MAX] = {}; uint16_t species = 0; uint8_t min = 0, max = 0; };
+WildPinReq pinReq;
+int pinState = PIN_NONE, pinApplied = 0;
+uint32_t pinTable = 0, pinSaved[PIN_MAX] = {}, pinWord = 0;
+// A pin that was in when another was asked for: its slots go back on the next field frame, before the new one goes in.
+// (Forgetting it left the old species in the zone's table, and the new pin, finding neither the cart's slots nor its
+// own there, was refused.)
+struct PinOld { int pending = 0, first = 0, count = 0; uint32_t table = 0, word = 0, saved[PIN_MAX] = {}; };
+PinOld pinOld;
+// The last pins put in, with the game's own slots: a state or a REWIND entry made while one was in brings its slots back,
+// and with no pin on they'd stay (achievements running) until the zone loads again. [pinHeal] puts the game's own back.
+struct PinPast { int zone = -1, first = 0, count = 0; uint32_t word = 0, saved[PIN_MAX] = {}; };
+constexpr int PIN_PAST = 8;
+PinPast pinPast[PIN_PAST];
+int pinPastNext = 0;
+
+// Gen 4's pin (pk_nds_field_set_wild_pin_writes): the map's loaded table rewritten value by value, [first] -1 in the
+// request. Each write: its offset in the table, its width (1, 2 or 4), whether its value now must be the cart's ([check]:
+// the slots HERE read; the swarm / radar / radio / dual-slot words that may stand in for them are taken whatever they hold).
+struct PinWrite { uint16_t off = 0; uint8_t width = 0, check = 0; uint32_t orig = 0, value = 0; };
+constexpr int PIN_WRITES = 96;
+// Platinum's WildEncounters (0x1A8 bytes) is the larger of the two tables.
+constexpr uint32_t PIN_GEN4_TABLE_BYTES = 0x1A8;
+PinWrite pinWrites[PIN_WRITES];
+int pinWriteCount = 0;
+uint32_t pinWriteSaved[PIN_WRITES] = {};
+// A pin replaced while it was in: its writes, taken out on the next field frame before the new one goes in.
+PinWrite undoWrites[PIN_WRITES];
+uint32_t undoSaved[PIN_WRITES] = {}, undoTable = 0;
+int undoCount = 0;
+// The last Gen 4 pins put in, with the game's own values ([pinPast]'s twin): a state or a REWIND entry made while one was in
+// brings its values back, and [pinHeal4] puts the game's own back on that map's next field frame with no pin of ours in.
+struct PinPast4 { int map = -1, count = 0; PinWrite writes[PIN_WRITES]; uint32_t saved[PIN_WRITES] = {}; };
+constexpr int PIN_PAST4 = 4;
+PinPast4 pinPast4[PIN_PAST4];
+int pinPast4Next = 0;
+
+uint32_t pinGet(uint32_t (*read32)(uint32_t), uint32_t a, int width)
+{
+    const uint32_t w = read32(a & ~3u);
+    const int shift = (int) (a & 3) * 8;
+    return width == 4 ? w : (w >> shift) & (width == 2 ? 0xFFFFu : 0xFFu);
+}
+
+void pinPut(uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t), uint32_t a, int width, uint32_t v)
+{
+    if (width == 4) { write32(a, v); return; }
+    const int shift = (int) (a & 3) * 8;
+    const uint32_t mask = (width == 2 ? 0xFFFFu : 0xFFu) << shift;
+    const uint32_t w = read32(a & ~3u);
+    write32(a & ~3u, (w & ~mask) | ((v << shift) & mask));
+}
+
+bool pinWritesIn(uint32_t (*read32)(uint32_t), uint32_t table)
+{
+    for (int i = 0; i < pinWriteCount; i++)
+        if (pinGet(read32, table + pinWrites[i].off, pinWrites[i].width) != pinWrites[i].value) return false;
+    return true;
+}
+
+uint32_t pinSlotWord(uint32_t species, uint32_t min, uint32_t max) { return (species & 0xFFFF) | (min & 0xFF) << 16 | (max & 0xFF) << 24; }
+// The slot's species and levels, its form left out (the app's tables have none).
+uint32_t pinMasked(uint32_t w) { return w & 0xFFFF07FFu; }
+
+bool pinIsPinned(uint32_t (*read32)(uint32_t), uint32_t slots)
+{
+    for (int i = 0; i < pinReq.count; i++)
+        if (pinMasked(read32(slots + 4 * i)) != pinSlotWord(pinReq.species, pinReq.min, pinReq.max)) return false;
+    return true;
+}
+
+void pinRestore(uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t))
+{
+    if (pinApplied && inMainRam(pinTable) && pinReq.first < 0) {
+        // Gen 4: each value we wrote that's still there goes back.
+        for (int i = 0; i < pinWriteCount; i++) {
+            const PinWrite& w = pinWrites[i];
+            if (pinGet(read32, pinTable + w.off, w.width) == w.value) pinPut(read32, write32, pinTable + w.off, w.width, pinWriteSaved[i]);
+        }
+    } else if (pinApplied && inMainRam(pinTable)) {
+        const uint32_t slots = pinTable + 8 + 4 * pinReq.first;
+        // Only what we wrote goes back (the game may have loaded another table there since).
+        for (int i = 0; i < pinReq.count; i++)
+            if (read32(slots + 4 * i) == pinWord) write32(slots + 4 * i, pinSaved[i]);
+    }
+    pinApplied = 0;
+}
+
+void pinRestoreOld(uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t))
+{
+    if (pinOld.pending && inMainRam(pinOld.table)) {
+        const uint32_t slots = pinOld.table + 8 + 4 * pinOld.first;
+        for (int i = 0; i < pinOld.count; i++)
+            if (read32(slots + 4 * i) == pinOld.word) write32(slots + 4 * i, pinOld.saved[i]);
+    }
+    pinOld.pending = 0;
+}
+
+void pinHeal(uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t), uint32_t table, uint32_t zone)
+{
+    for (const PinPast& p : pinPast) {
+        if (p.zone < 0 || (uint32_t) p.zone != zone) continue;
+        const uint32_t slots = table + 8 + 4 * p.first;
+        bool ours = true;
+        for (int i = 0; i < p.count && ours; i++) ours = read32(slots + 4 * i) == p.word;
+        for (int i = 0; i < p.count && ours; i++) write32(slots + 4 * i, p.saved[i]);
+    }
+}
+
+// The free field: in on the pinned zone, out (or forgotten) elsewhere.
+void pinField(uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t), uint32_t table, uint32_t zone)
+{
+    pinRestoreOld(read32, write32);
+    if (pinReq.zone < 0) pinRestore(read32, write32);
+    if (!pinApplied) pinHeal(read32, write32, table, zone);
+    if (pinReq.zone < 0) return;
+    if (zone != (uint32_t) pinReq.zone) { pinApplied = 0; return; }   // another zone's table: nothing of ours in it
+    const uint32_t slots = table + 8 + 4 * pinReq.first;
+    if (pinApplied && table == pinTable && pinIsPinned(read32, slots)) { pinState = PIN_IN; return; }
+    pinApplied = 0;
+    bool own = true;
+    for (int i = 0; i < pinReq.count && own; i++) own = pinMasked(read32(slots + 4 * i)) == pinReq.orig[i];
+    const bool stale = !own && pinIsPinned(read32, slots);
+    if (!own && !stale) {
+        pinState = PIN_REFUSED;
+        return;
+    }
+    uint32_t form = 0;
+    for (int i = 0; i < pinReq.count; i++) {
+        const uint32_t w = read32(slots + 4 * i);
+        pinSaved[i] = own ? w : pinReq.orig[i];
+        if (own && (w & 0x7FF) == pinReq.species && !form) form = w & 0xF800;
+    }
+    pinWord = pinSlotWord(pinReq.species | form, pinReq.min, pinReq.max);
+    for (int i = 0; i < pinReq.count; i++) write32(slots + 4 * i, pinWord);
+    pinTable = table;
+    pinApplied = 1;
+    int at = pinPastNext;
+    for (int i = 0; i < PIN_PAST; i++)
+        if (pinPast[i].zone == pinReq.zone && pinPast[i].first == pinReq.first && pinPast[i].word == pinWord) at = i;
+    if (at == pinPastNext) pinPastNext = (pinPastNext + 1) % PIN_PAST;
+    PinPast& past = pinPast[at];
+    past.zone = pinReq.zone;
+    past.first = pinReq.first;
+    past.count = pinReq.count;
+    past.word = pinWord;
+    for (int i = 0; i < pinReq.count; i++) past.saved[i] = pinSaved[i];
+    pinState = PIN_IN;
+}
+
+void pinHeal4(uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t), uint32_t table, uint32_t map)
+{
+    for (const PinPast4& p : pinPast4) {
+        if (p.map < 0 || (uint32_t) p.map != map) continue;
+        bool ours = true;
+        for (int i = 0; i < p.count && ours; i++) ours = pinGet(read32, table + p.writes[i].off, p.writes[i].width) == p.writes[i].value;
+        for (int i = 0; i < p.count && ours; i++) pinPut(read32, write32, table + p.writes[i].off, p.writes[i].width, p.saved[i]);
+    }
+}
+
+// Gen 4's free field: the map's table [table] (its MapHeaderData's WildEncounters / EncounterData) for map header [map].
+void pinField4(uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t), uint32_t table, uint32_t map)
+{
+    if (undoCount) {
+        for (int i = 0; i < undoCount && inMainRam(undoTable); i++) {
+            const PinWrite& w = undoWrites[i];
+            if (pinGet(read32, undoTable + w.off, w.width) == w.value) pinPut(read32, write32, undoTable + w.off, w.width, undoSaved[i]);
+        }
+        undoCount = 0;
+    }
+    if (pinReq.zone < 0) pinRestore(read32, write32);
+    if (!pinApplied) pinHeal4(read32, write32, table, map);
+    if (pinReq.zone < 0) return;
+    if (pinReq.first >= 0) return;                                      // a Gen 5 pin: not this game's
+    if (map != (uint32_t) pinReq.zone) { pinApplied = 0; return; }      // another map's table: nothing of ours in it
+    if (pinApplied && table == pinTable && pinWritesIn(read32, table)) { pinState = PIN_IN; return; }
+    pinApplied = 0;
+    // OTHER VERSION may have the other game's species in some of the slots: they're the cart's own again first.
+    if (!pinWritesIn(read32, table)) ownVersionBack(read32, write32, table, map);
+    bool own = true;
+    for (int i = 0; i < pinWriteCount && own; i++)
+        own = !pinWrites[i].check || pinGet(read32, table + pinWrites[i].off, pinWrites[i].width) == pinWrites[i].orig;
+    const bool stale = !own && pinWritesIn(read32, table);
+    if (!own && !stale) {
+        pinState = PIN_REFUSED;
+        return;
+    }
+    for (int i = 0; i < pinWriteCount; i++) {
+        const PinWrite& w = pinWrites[i];
+        // A stale pin (a state taken with one in): the checked values go back as the cart's, the others as the pin's own
+        // (what they held before isn't known; the next map load brings the cart's back anyway).
+        pinWriteSaved[i] = own ? pinGet(read32, table + w.off, w.width) : w.check ? w.orig : w.value;
+    }
+    for (int i = 0; i < pinWriteCount; i++) pinPut(read32, write32, table + pinWrites[i].off, pinWrites[i].width, pinWrites[i].value);
+    pinTable = table;
+    pinApplied = 1;
+    int at = pinPast4Next;
+    for (int i = 0; i < PIN_PAST4; i++) {
+        const PinPast4& p = pinPast4[i];
+        bool same = p.map == pinReq.zone && p.count == pinWriteCount;
+        for (int j = 0; same && j < p.count; j++) same = p.writes[j].off == pinWrites[j].off && p.writes[j].value == pinWrites[j].value;
+        if (same) at = i;
+    }
+    if (at == pinPast4Next) pinPast4Next = (pinPast4Next + 1) % PIN_PAST4;
+    PinPast4& past = pinPast4[at];
+    past.map = pinReq.zone;
+    past.count = pinWriteCount;
+    for (int i = 0; i < pinWriteCount; i++) { past.writes[i] = pinWrites[i]; past.saved[i] = pinWriteSaved[i]; }
+    pinState = PIN_IN;
+}
+
+// A battle's first frames: [competitor] 0 a wild Pokémon, else a trainer's (-1 unreadable yet: wait).
+void pinBattle(uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t), int competitor)
+{
+    if (!pinApplied || competitor < 0) return;
+    pinRestore(read32, write32);
+    if (competitor == 0) {
+        pinReq.zone = -1;
+        pinState = PIN_ENDED;
+    }
+}
+}
+
+void pk_nds_field_set_wild_pin(int zone, int first, int count, const uint32_t* orig, int species, int min, int max)
+{
+    if (zone < 0 || first < 0 || count < 1 || count > PIN_MAX || first + count > PIN_TABLE_SLOTS || !orig
+        || species <= 0 || species > 0x7FF || min < 1 || max < min || max > 100) {
+        pinReq.zone = -1;   // out on the next field frame
+        if (pinState != PIN_ENDED) pinState = PIN_NONE;
+        return;
+    }
+    if (pinApplied && (zone != pinReq.zone || first != pinReq.first || count != pinReq.count || species != pinReq.species
+                       || min != pinReq.min || max != pinReq.max)) {
+        pinOld.pending = 1;
+        pinOld.table = pinTable;
+        pinOld.first = pinReq.first;
+        pinOld.count = pinReq.count;
+        pinOld.word = pinWord;
+        for (int i = 0; i < pinReq.count; i++) pinOld.saved[i] = pinSaved[i];
+        pinApplied = 0;
+    }
+    pinReq.zone = zone;
+    pinReq.first = first;
+    pinReq.count = count;
+    for (int i = 0; i < count; i++) pinReq.orig[i] = pinMasked(orig[i]);
+    pinReq.species = (uint16_t) species;
+    pinReq.min = (uint8_t) min;
+    pinReq.max = (uint8_t) max;
+    pinState = PIN_WAITING;
+}
+
+void pk_nds_field_set_wild_pin_writes(int map, const uint32_t* triples, int n)
+{
+    bool ok = map >= 0 && triples && n >= 1 && n <= PIN_WRITES;
+    for (int i = 0; ok && i < n; i++) {
+        const uint32_t off = triples[3 * i] & 0xFFFF, width = triples[3 * i] >> 16 & 0xFF;
+        ok = (width == 1 || width == 2 || width == 4) && off % width == 0 && off + width <= PIN_GEN4_TABLE_BYTES;
+    }
+    if (!ok) {
+        pinReq.zone = -1;   // out on the next field frame
+        if (pinState != PIN_ENDED) pinState = PIN_NONE;
+        return;
+    }
+    bool same = pinApplied && pinReq.first < 0 && map == pinReq.zone && n == pinWriteCount;
+    for (int i = 0; same && i < n; i++) same = pinWrites[i].off == (triples[3 * i] & 0xFFFF) && pinWrites[i].value == triples[3 * i + 2];
+    if (pinApplied && !same && pinReq.first < 0) {
+        // The pin in now comes out on the next field frame (pinField4), before this one goes in.
+        for (int i = 0; i < pinWriteCount; i++) { undoWrites[i] = pinWrites[i]; undoSaved[i] = pinWriteSaved[i]; }
+        undoCount = pinWriteCount;
+        undoTable = pinTable;
+    }
+    if (!same) pinApplied = 0;
+    pinReq.zone = map;
+    pinReq.first = -1;
+    pinReq.count = 0;
+    pinWriteCount = n;
+    for (int i = 0; i < n; i++) {
+        pinWrites[i].off = (uint16_t) (triples[3 * i] & 0xFFFF);
+        pinWrites[i].width = (uint8_t) (triples[3 * i] >> 16 & 0xFF);
+        pinWrites[i].check = (uint8_t) (triples[3 * i] >> 24 & 1);
+        pinWrites[i].orig = triples[3 * i + 1];
+        pinWrites[i].value = triples[3 * i + 2];
+    }
+    pinState = PIN_WAITING;
+}
+
+int pk_nds_field_wild_pin_state(void)
+{
+    return pinState;
+}
+
 void pk_nds_field_reset_wild(void)
 {
     holding = holding5 = checked = 0;
+    pinApplied = 0;   // a new RAM image: the pin goes in again (or is found there) on the field
+    pinOld.pending = 0;
+    undoCount = 0;
     checkedData = checkedMap = 0;
     heldData = heldMap = heldTable = heldZone5 = 0;
     gen5SwitchAsked = gen5ForgetAsked = 0;
@@ -1113,6 +1464,11 @@ static int gen5FieldState(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t),
     uint32_t event = read32(gs + g->offEvent);
     if (overlay == g->battleOverlay) {
         gen5SinceBattle = 0;
+        // WILD PIN: BATTLE_SETUP_PARAM (the proc's param) competitor, 0 a wild Pokémon (ShinyOdds.DsRoller's read).
+        if (pinApplied && write32) {
+            const uint32_t param = read32(proc + 0x10);
+            pinBattle(read32, write32, inMainRam(param) ? (int) read32(param) : -1);
+        }
         return bits | PK_NDS_FIELD_BATTLE | PK_NDS_FIELD_LOCKED | (touch ? gen5BattleTouch(g, touch, read32, proc) : 0);
     }
     gen5SwitchAsked = gen5ForgetAsked = 0;
@@ -1159,6 +1515,7 @@ static void gen5Wild(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), void
     if (!inMainRam(ev)) return;
     uint32_t table = ev + g->offEncounterRates;
     uint32_t zone = read32(gd + g->offZone) & 0xFFFF;
+    pinField(read32, write32, table, zone);
     uint32_t w0 = read32(table), w1 = read32(table + 4);
     if (holding5 && (table != heldTable || zone != heldZone5)) holding5 = 0;   // a new zone loaded its own table
     if (wildOff) {
@@ -1333,7 +1690,9 @@ bool pk_nds_exp_share_tick(const PkNdsFieldGame* g, int mode, uint32_t mask, boo
         ours &= now == e->sites[k].patched;
     }
     (void) patched;
-    if (mode == 2 && orig) {
+    const uint32_t first = e->sites[0].addr, length = e->sites[e->n - 1].addr + 2 - first;
+    if (mode != 2 || !orig) pk_nds_settle::forget(first);
+    if (mode == 2 && orig && pk_nds_settle::settled(first, length, read32)) {
         for (int k = 0; k < e->n; k++) write16(e->sites[k].addr, e->sites[k].patched);
         ours = true;
     } else if (mode != 2 && ours) {
@@ -1400,7 +1759,14 @@ int pk_nds_level_cap_tick(const PkNdsFieldGame* g, int cap, int written, uint32_
             if (e->sites[k].arm9 && r16(e->sites[k].addr) != (c ? capValue(e->sites[k], c) : e->sites[k].orig)) return false;
         return true;
     };
-    if (cap && (orig || (ours && written != cap)) && (arm9Ok(0) || (written && arm9Ok(written)))) {
+    // The game's own code there: only once it's unpacked (pk_nds_code_settle.h), every place of it.
+    bool ready = true;
+    for (int k = 0; k < e->n; k++) {
+        if (e->sites[k].arm9) continue;
+        if (cap && orig) ready &= pk_nds_settle::settled(e->sites[k].addr, 2, read32);
+        else pk_nds_settle::forget(e->sites[k].addr);
+    }
+    if (cap && ((orig && ready) || (ours && written != cap)) && (arm9Ok(0) || (written && arm9Ok(written)))) {
         for (int k = 0; k < e->n; k++) write16(e->sites[k].addr, capValue(e->sites[k], cap));
         return cap;
     }
@@ -1411,6 +1777,208 @@ int pk_nds_level_cap_tick(const PkNdsFieldGame* g, int cap, int written, uint32_
         if (arm9Ok(written)) for (int k = 0; k < e->n; k++) if (e->sites[k].arm9) write16(e->sites[k].addr, e->sites[k].orig);
     }
     return 0;
+}
+
+// ALWAYS CATCH on the DS. Gen 4 (pret's pokeplatinum BattleScript_CalcCatchShakes / pokeheartgold
+// BattleSystem_CalculateBallShakes, the ball throw's command in the battle overlay: Platinum's 16, HeartGold / SoulSilver's
+// 12): after the shake loop `if (itemTemp == ITEM_MASTER_BALL) shakes = BALL_3_SHAKES_SUCCESS` - `ldr r0, [ctx, #0x128];
+// cmp r0, #1; bne +0; movs r5, #4` - its bne made a nop, so every ball that reaches the formula gets the four shakes (one at a full catch rate
+// already does). HeartGold and SoulSilver share the code and its address (callSet 2).
+// Gen 5 (no decomp: Black 2's overlay 167 read by hand, the others found by its code). The battle server's catch routine
+// (the foe, the ball, out: the shakes and whether it's caught) opens with the Master Ball's own rule:
+// `cmp r0, #1; bne <the formula>; movs r0, #3; strb r0, [shakes]; ... return 1`. With that bne a nop every ball gets three
+// shakes and the catch. Its caller turns trainer battles away before it (Gen 4's too). The routine is in the battle's
+// overlay (Black / White 93, Black 2 / White 2 167), loaded only in a battle, so the patch goes in whenever the code there
+// is the game's (the overlay loaded again) and comes out when turned off; the bytes around it say it's that routine, not
+// another overlay at the same address. Played headless on Black 2: a Lv 4 PURRLOIN at full HP broke out of a POKé BALL,
+// and with the patch the same throw caught it; on Platinum, HeartGold and SoulSilver a Lv 70 MEWTWO the same way.
+namespace {
+struct CatchGame {
+    int callSet;
+    uint32_t bne;
+    uint16_t bneOrig;
+    int guardOff; uint16_t guard;   // a third word of the routine's, this far from the bne
+    uint16_t movs;                  // the bne's next instruction: the Master Ball's shakes
+};
+const CatchGame CATCH_GAMES[] = {
+    {1, 0x0224A94A, 0xD100, -4, 0x5820, 0x2504},   // Platinum (USA, rev 1; overlay 16)
+    {2, 0x02247614, 0xD100, -4, 0x5820, 0x2504},   // HeartGold / SoulSilver (USA; overlay 12)
+    {3, 0x021CBB4C, 0xD104, -0x18, 0xB5F8, 0x2003},   // Black (overlay 93)
+    {4, 0x021CBB6C, 0xD104, -0x18, 0xB5F8, 0x2003},   // White
+    {5, 0x021AF6C8, 0xD104, -0x18, 0xB5F8, 0x2003},   // Black 2 (overlay 167)
+    {6, 0x021AF708, 0xD104, -0x18, 0xB5F8, 0x2003},   // White 2
+};
+constexpr uint16_t CATCH_CMP = 0x2801;
+}
+
+bool pk_nds_always_catch_tick(const PkNdsFieldGame* g, bool on, uint32_t (*read32)(uint32_t), void (*write16)(uint32_t, uint16_t))
+{
+    if (!g) return false;
+    const CatchGame* e = nullptr;
+    for (const CatchGame& x : CATCH_GAMES) if (x.callSet == g->callSet) e = &x;
+    if (!e) return false;
+    auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
+    if (r16(e->bne + e->guardOff) != e->guard || r16(e->bne - 2) != CATCH_CMP || r16(e->bne + 2) != e->movs) return false;
+    const uint16_t now = r16(e->bne);
+    if (!on || now != e->bneOrig) pk_nds_settle::forget(e->bne);
+    else if (!pk_nds_settle::settled(e->bne, 2, read32)) return false;
+    if (on && now == e->bneOrig) write16(e->bne, THUMB_NOP);
+    else if (!on && now == THUMB_NOP) write16(e->bne, e->bneOrig);
+    return on && (now == e->bneOrig || now == THUMB_NOP);
+}
+
+// LOW HP BEEP off on the DS (Gen 4 below; Gen 5, no decomp: Black 2's battle sound manager read by hand, found in the others by its
+// code). Every frame the battle walks its eight battlers and asks the HP gauge's colour (hp, max): one at 2 (red) asks for
+// the low-HP sound, none for the battle's song back (`bl <gauge>; cmp r0, #2; bne; movs r7, #1`). With the compare made
+// `cmp r0, #0xFF`, a colour the gauge never gives, no battler counts as low: the sound never starts and one already going
+// is switched back. Found by the sound handle that starts only with the lead's HP in the red (Black 2, nds_dump's watch);
+// played headless on each cart: 5 / 356 HP into a wild battle, the low-HP handle started without the patch, not with it.
+namespace {
+struct QuietGame { int callSet; uint32_t cmp; };
+const QuietGame QUIET_GAMES[] = {
+    {3, 0x02208AB6},   // Black
+    {4, 0x02208AD6},   // White
+    {5, 0x021F1966},   // Black 2
+    {6, 0x021F19A6},   // White 2
+};
+constexpr uint16_t QUIET_CMP = 0x2802, QUIET_OURS = 0x28FF, QUIET_LDR = 0x6800, QUIET_BNE = 0xD100, QUIET_MOVS = 0x2701,
+                   QUIET_CMP4 = 0x2804;
+
+// Gen 4 (2026-12-13): SysTask_UpdateRedHPSound (pokeplatinum's battle_main.c, pokeheartgold's overlay 12) asks each battler's
+// gauge the same way, red being 1 there (`movs r2, #0x30; bl HealthBar_Color; cmp r0, #1; bne; adds r0, r4, #0; bl
+// FlagIndex`). Read in each cart's battle overlay headless (a wild battle, the lead at 5 HP): Platinum's 16, HeartGold /
+// SoulSilver's 12 (the same address in both).
+struct QuietGen4 { int callSet; uint32_t cmp; };
+const QuietGen4 QUIET_GEN4[] = {
+    {1, 0x0223D02A},   // Platinum (USA, rev 1)
+    {2, 0x022398F2},   // HeartGold / SoulSilver (USA)
+};
+constexpr uint16_t QUIET4_CMP = 0x2801, QUIET4_MOVS = 0x2230, QUIET4_LSRS = 0x0C09, QUIET4_BNE = 0xD103, QUIET4_ADDS = 0x1C20;
+}
+
+bool pk_nds_low_hp_quiet_tick(const PkNdsFieldGame* g, bool quiet, uint32_t (*read32)(uint32_t), void (*write16)(uint32_t, uint16_t))
+{
+    if (!g) return false;
+    const QuietGame* e = nullptr;
+    for (const QuietGame& x : QUIET_GAMES) if (x.callSet == g->callSet) e = &x;
+    auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
+    if (!e && g->gen != 5) {
+        for (const QuietGen4& x : QUIET_GEN4) {
+            if (x.callSet != g->callSet) continue;
+            if (r16(x.cmp - 6) != QUIET4_MOVS || r16(x.cmp - 8) != QUIET4_LSRS || r16(x.cmp + 2) != QUIET4_BNE
+                || r16(x.cmp + 4) != QUIET4_ADDS) return false;
+            const uint16_t now = r16(x.cmp);
+            if (!quiet || now != QUIET4_CMP) pk_nds_settle::forget(x.cmp);
+            else if (!pk_nds_settle::settled(x.cmp, 2, read32)) return false;
+            if (quiet && now == QUIET4_CMP) write16(x.cmp, QUIET_OURS);
+            else if (!quiet && now == QUIET_OURS) write16(x.cmp, QUIET4_CMP);
+            return quiet && (now == QUIET4_CMP || now == QUIET_OURS);
+        }
+    }
+    if (!e) return false;
+    if (r16(e->cmp - 0x14) != QUIET_CMP4 || r16(e->cmp - 0x08) != QUIET_LDR || r16(e->cmp + 2) != QUIET_BNE
+        || r16(e->cmp + 4) != QUIET_MOVS) return false;
+    const uint16_t now = r16(e->cmp);
+    if (!quiet || now != QUIET_CMP) pk_nds_settle::forget(e->cmp);
+    else if (!pk_nds_settle::settled(e->cmp, 2, read32)) return false;
+    if (quiet && now == QUIET_CMP) write16(e->cmp, QUIET_OURS);
+    else if (!quiet && now == QUIET_OURS) write16(e->cmp, QUIET_CMP);
+    return quiet && (now == QUIET_CMP || now == QUIET_OURS);
+}
+
+// EASY FISHING on the DS. Gen 5 (no decomp: Black 2's field code read by hand, found in the others by its code). As the
+// rod is cast the field asks whether something bites: no fishing rate here (the zone's rate byte, 5 / 6 for a rippling
+// spot) = nothing; a rippling spot always bites; else the rate (doubled by the lead's ability, `bl <rate>`) against a
+// random 0..99 (`cmp r0, r4; bls <bite>`, then the "not even a nibble" return 0). With that `bls` made a `b`, every cast
+// where something lives gets its bite; the wait, the window for A and "reeled it in too quickly" stay the game's. Found
+// by the reads of the zone's fishing rate byte as the rod went out (Black 2, nds_dump's watch); played headless on each
+// cart's save with 20 random seeds: 10 of 20 casts bit without the patch, 20 of 20 with, and A on the bite started the
+// battle.
+// Gen 4 (pret's pokeplatinum WildEncounters_TryFishingEncounter, overlay 6; pokeheartgold
+// FieldSystem_PerformFishEncounterCheck, the field's encounter code): as the rod goes out, no rate for this rod on the
+// map = nothing; else the rate (Suction Cups / Sticky Hold doubling it, HG / SS's walking Pokemon's friendship adding to
+// it) against LCRNG_RandMod(100) / LCRandRange(100), `cmp <rand>, <rate>; blt <bite>`, then the "not even a nibble"
+// return FALSE. That `blt` made a `b`: every cast on a map with fish bites, the game still picking which one. The wait
+// (one to four seconds), the window for A (the rod's: 45 / 30 / 15 frames), "reeled it in too quickly" and "the Pokemon
+// got away" stay the game's. Found by their code in each cart's field overlay (the fishing check's ability call with
+// TRUE, the safari flag after it); HeartGold and SoulSilver share the address.
+namespace {
+struct FishGuard { int off; uint16_t value; };
+struct FishGame { int callSet; uint32_t branch; uint16_t orig, ours; FishGuard guards[4]; };
+const FishGame FISH_GAMES[] = {
+    // Platinum (USA, rev 1): cmp r5, r6; blt; add sp, #0x94; movs r0, #0 (the cmp r5, #100 of the assert before it)
+    {1, 0x022410DA, 0xDB02, 0xE002, {{-2, 0x42B5}, {2, 0xB025}, {4, 0x2000}, {-10, 0x2D64}}},
+    // HeartGold / SoulSilver (USA): cmp r0, r4; blt; add sp, #0xa0; movs r0, #0 (the lsls r0, r1, #16 before it)
+    {2, 0x02246FD2, 0xDB02, 0xE002, {{-2, 0x42A0}, {2, 0xB028}, {4, 0x2000}, {-6, 0x0408}}},
+    // Black / White / Black 2 / White 2: cmp r0, r4; bls; add sp, #0x58; movs r0, #0; pop; add r6, sp, #0x30
+    {3, 0x021AA1E6, 0xD902, 0xE002, {{-2, 0x42A0}, {2, 0xB016}, {4, 0x2000}, {6, 0xBDF8}}},
+    {4, 0x021AA206, 0xD902, 0xE002, {{-2, 0x42A0}, {2, 0xB016}, {4, 0x2000}, {6, 0xBDF8}}},
+    {5, 0x021A1A5C, 0xD902, 0xE002, {{-2, 0x42A0}, {2, 0xB016}, {4, 0x2000}, {6, 0xBDF8}}},
+    {6, 0x021A1A9C, 0xD902, 0xE002, {{-2, 0x42A0}, {2, 0xB016}, {4, 0x2000}, {6, 0xBDF8}}},
+};
+constexpr uint16_t FISH_ADD_R6 = 0xAE0C;   // Gen 5's fifth guard word, +8
+}
+
+bool pk_nds_easy_fishing_tick(const PkNdsFieldGame* g, bool on, uint32_t (*read32)(uint32_t), void (*write16)(uint32_t, uint16_t))
+{
+    if (!g) return false;
+    const FishGame* e = nullptr;
+    for (const FishGame& x : FISH_GAMES) if (x.callSet == g->callSet) e = &x;
+    if (!e) return false;
+    auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
+    for (const FishGuard& k : e->guards) if (r16(e->branch + k.off) != k.value) return false;
+    if (g->gen == 5 && r16(e->branch + 8) != FISH_ADD_R6) return false;
+    const uint16_t now = r16(e->branch);
+    if (!on || now != e->orig) pk_nds_settle::forget(e->branch);
+    else if (!pk_nds_settle::settled(e->branch, 2, read32)) return false;
+    if (on && now == e->orig) write16(e->branch, e->ours);
+    else if (!on && now == e->ours) write16(e->branch, e->orig);
+    return on && (now == e->orig || now == e->ours);
+}
+
+// FIELD POISON off on the DS (Gen 4; Gen 5 hurts no poisoned Pokémon on the field). Every step the field's
+// Field_UpdatePoison (pokeplatinum's overlay005/field_control.c, pokeheartgold's FieldSystem_UpdatePoison: the field
+// overlay, 5 / 1) counts the save's poison steps modulo 4 and on 0 calls Pokemon_DoPoisonDamage on the party
+// (`ands r1, r2; strh; ldrh r0, [r0]; cmp r0, #0; beq; movs r0, #0; pop`). With that `beq` a `nop`, every step returns
+// FALSE before the damage: no HP lost, no flash, no fainting on the way; the counter keeps counting. Found by the party
+// record's HP write in a poisoned walk (nds_dump's watch, its callers), played headless on each cart's save.
+namespace {
+struct PoisonGame { int callSet; uint32_t beq; };
+const PoisonGame POISON_GAMES[] = {
+    {1, 0x021D2BBC},   // Platinum (USA, rev 1), overlay 5
+    {2, 0x021E7974},   // HeartGold / SoulSilver (USA), overlay 1
+};
+constexpr uint16_t POISON_BEQ = 0xD001, POISON_CMP = 0x2800, POISON_MOVS = 0x2000, POISON_POP = 0xBD38, POISON_ANDS = 0x4011;
+}
+
+bool pk_nds_field_poison_quiet_tick(const PkNdsFieldGame* g, bool quiet, uint32_t (*read32)(uint32_t),
+                                    void (*write16)(uint32_t, uint16_t))
+{
+    if (!g || g->gen == 5) return false;
+    const PoisonGame* e = nullptr;
+    for (const PoisonGame& x : POISON_GAMES) if (x.callSet == g->callSet) e = &x;
+    if (!e) return false;
+    auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
+    if (r16(e->beq - 2) != POISON_CMP || r16(e->beq + 2) != POISON_MOVS || r16(e->beq + 4) != POISON_POP
+        || r16(e->beq - 8) != POISON_ANDS) return false;
+    const uint16_t now = r16(e->beq);
+    if (!quiet || now != POISON_BEQ) pk_nds_settle::forget(e->beq);
+    else if (!pk_nds_settle::settled(e->beq, 2, read32)) return false;
+    if (quiet && now == POISON_BEQ) write16(e->beq, THUMB_NOP);
+    else if (!quiet && now == THUMB_NOP) write16(e->beq, POISON_BEQ);
+    return quiet && (now == POISON_BEQ || now == THUMB_NOP);
+}
+
+void pk_nds_helpers_tick(const PkNdsFieldGame* g, PkNdsHelpers* h, uint32_t (*read32)(uint32_t),
+                         void (*write32)(uint32_t, uint32_t), void (*write16)(uint32_t, uint16_t))
+{
+    if (!g || !h) return;
+    h->expPatched = pk_nds_exp_share_tick(g, h->expShare, h->expMask, h->expPatched, read32, write32, write16);
+    h->levelCapIn = pk_nds_level_cap_tick(g, h->levelCap, h->levelCapIn, read32, write16);
+    pk_nds_always_catch_tick(g, h->alwaysCatch, read32, write16);
+    pk_nds_low_hp_quiet_tick(g, h->lowHpQuiet, read32, write16);
+    pk_nds_easy_fishing_tick(g, h->easyFishing, read32, write16);
+    pk_nds_field_poison_quiet_tick(g, h->fieldPoisonQuiet, read32, write16);
 }
 
 /** The battle's app is past its battle and on to evolution: its state (OverlayManager +0x14) is 13 or 14 - Platinum's
@@ -1478,6 +2046,12 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
     if (inMainRam(child)) {
         // The battle's child process starts from gBattleApplicationTemplate (its template is copied in whole).
         int battle = read32(child) == read32(g->battleTemplate) && !battleEvolving(read32, child);
+        // WILD PIN: the battle's setup (the child's param, ShinyOdds.DsRoller's read) says wild or a trainer's
+        // (BATTLE_TYPE_TRAINER, bit 0): a wild one ends the pin, its foe made by then.
+        if (battle && pinApplied && write32 && pinReq.first < 0) {
+            const uint32_t setup = read32(child + 0x18);
+            pinBattle(read32, write32, inMainRam(setup) ? (int) (read32(setup) & 1) : -1);
+        }
         bits |= battle ? PK_NDS_FIELD_BATTLE : PK_NDS_FIELD_MENU;
         // (A top-screen page wants no touch screen: the game alone, not side by side.)
         if (touch) bits |= battle ? battleTouch(g, touch, read32, child)
@@ -1534,9 +2108,11 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
                 checkedMap = map;
             }
         }
+        // WILD PIN (Gen 4): the pinned species over the map's slots that way (pk_nds_field_set_wild_pin_writes).
+        pinField4(read32, write32, data + g->offGrassRate, map);
         if (holding) bits |= PK_NDS_FIELD_WILD_HELD;
         // OTHER VERSION: the loaded table (HeartGold / SoulSilver's EncounterData, its walking rate first).
-        else if (g->rateBytes) rollOtherVersion(read32, write32, data + g->offGrassRate, map);
+        else if (g->rateBytes && !pinApplied) rollOtherVersion(read32, write32, data + g->offGrassRate, map);
     }
     uint32_t avatar = read32(fs + g->offPlayerAvatar);
     if (inMainRam(avatar)) {
@@ -1641,7 +2217,8 @@ void pk_nds_field_foreign_props(const PkNdsFieldGame* g, uint32_t (*read32)(uint
         foreign.numHidden = 0;
         return;
     }
-    if (!g || !write32 || g->gen != 0) return;  // Gen 4's field: HeartGold / SoulSilver, Platinum
+    // Gen 4's field: HeartGold / SoulSilver, Platinum (Diamond / Pearl's map headers and load manager aren't mapped)
+    if (!g || !write32 || g->gen != 0 || g == &DIAMOND_PEARL_US) return;
     const bool platinum = !g->rateBytes;
     const PropLayout& L = platinum ? PLATINUM_PROPS : HGSS_PROPS;
     if (foreign.game != g) {

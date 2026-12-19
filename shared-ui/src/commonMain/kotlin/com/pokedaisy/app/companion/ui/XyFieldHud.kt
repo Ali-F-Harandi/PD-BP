@@ -299,6 +299,19 @@ fun XyFieldHud(
                 }
             }
         }
+        // The keep-away spray's steps left, over the party (REPEL STEPS).
+        val steps = if (shows(com.pokedaisy.app.companion.FieldHudPart.REPEL)) snapshot.repelSteps ?: 0 else 0
+        // What a full one lasted, for the bar: the kind whose steps cover what's left, kept while it counts down.
+        var full by remember { mutableIntStateOf(0) }
+        if (steps <= 0) full = 0
+        else if (steps > full) full = com.pokedaisy.app.companion.data.GEN4_REPEL_KINDS.sortedBy { it.second }.firstOrNull { it.second >= steps }?.second ?: steps
+        if (steps > 0 && bottom > 0f) {
+            val above = if (party.isEmpty()) 0f else pad * 2 + slotH + 3f * p
+            Box(
+                Modifier.offset { IntOffset((frame.left + margin).toInt(), (frame.bottom - margin - above - STEPS_HEIGHT * p).toInt()) }
+                    .graphicsLayer { this.alpha = bottom },
+            ) { XyRepelSteps(steps, full, p, tint) }
+        }
         // The minimap, top right: the Town Map round the player's place, the pin on it; a tap opens the whole map.
         // It steps away with the bottom row while the game holds the player: X / Y's speech bubbles come up at the top
         // too, and it sat over their text (a 1.7.0 beta 1 report, X / Y Legacy).
@@ -345,6 +358,32 @@ fun XyFieldHud(
 
 /** How wide (top-screen pixels) the bottom row needs: the margins, six party cells and their gaps, a gap, four buttons. */
 private const val HUD_ROW_WIDTH = 5f + (4f + 6 * 25f + 5 * 0.5f) + 6f + 3 * 32f + 5f
+
+/** [XyRepelSteps]' height, in top-screen pixels. */
+private const val STEPS_HEIGHT = 18f
+
+/** The steps left on the keep-away spray working: its icon from the cart, the count with "steps" (orange for the last 20)
+ * and a bar draining as it runs out, in a wild row's pill. */
+@Composable
+private fun XyRepelSteps(steps: Int, full: Int, p: Float, tint: XyTint) {
+    val density = LocalDensity.current
+    fun dp(px: Float) = with(density) { px.toDp() }
+    val icon = rememberXyArt(com.pokedaisy.app.companion.data.spriteAsset("items", com.pokedaisy.app.companion.data.GEN4_REPEL_KINDS.first().first))
+    val color = if (steps <= 20) Color(0xFFD05010) else XyColors.name
+    Row(
+        Modifier.height(dp(STEPS_HEIGHT * p)).drawBehind { drawXyRowPill(p, tint) }.padding(start = dp(if (icon != null) 4f * p else 8f * p), end = dp(8f * p)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon?.let {
+            Canvas(Modifier.size(dp(15f * p))) { drawImage(it, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())) }
+            Spacer(Modifier.width(dp(2f * p)))
+        }
+        Column(Modifier.width(dp(42f * p)), verticalArrangement = Arrangement.spacedBy(dp(0.8f * p))) {
+            XyText(tr("{0} steps", steps), 7f * p, color, Color.Transparent, 0f, weight = FontWeight.Medium)
+            Canvas(Modifier.fillMaxWidth().height(dp(3.5f * p))) { drawXyMiniHp(Rect(Offset.Zero, size), steps, full) }
+        }
+    }
+}
 
 /** The party panel's background: see-through, the sprites over it solid. */
 private const val PARTY_PANEL_ALPHA = 0.65f

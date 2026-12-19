@@ -27,7 +27,7 @@ The window beside the box shows one Pokémon's picture, its name, its kind, its 
 
 ## A Pokémon's summary
 
-Tap a Pokémon to show it in the window beside the box, and tap it again to open its summary, the same one the [PARTY tab](party.md#the-summary) shows: its level, types, moves, matchups, and `STATS` with its IVs, EVs, nature and ability. The column down the right side holds the Pokémon in the same box, six at a time, so you can step through the whole box. BACK returns to the box.
+Tap a Pokémon to show it in the window beside the box, and tap it again to open its summary, the same one the [PARTY tab](party.md#the-summary) shows: its level, types, moves, matchups, and `STATS` with its IVs, EVs, nature and ability. The column down the right side holds the Pokémon in the same box, six at a time, so you can step through the whole box. Its red `DEX` button opens the Pokémon's Pokédex entry (so does tapping it again in the column), and BACK there comes back to this summary. BACK returns to the box.
 
 To move a Pokémon to another slot in the same box, keep your finger or the mouse button down on it and drag it there. The slot it would land in gets a red outline; let go over that slot. If the slot already holds a Pokémon, the two trade places. The move happens in your game right away, and a message says it went through. **Save in the game** to keep it.
 
@@ -75,7 +75,7 @@ The tab shows your boxes in:
 - **Red and Blue** in English, German, French, Italian and Spanish, **Yellow** in English and German, and **Green (Translated)**.
 - **Gold, Silver and Crystal** in English and German.
 - **DS games**: Platinum (USA, revision 1), HeartGold and SoulSilver, Black, White, Black 2 and White 2. In the Android app they are read from the game's save memory while you play: they show their boxes but can't move Pokémon yet. The Linux and Windows builds read the US and German versions the DS companion knows.
-- **X, Y, Omega Ruby, Alpha Sapphire, Sun and Moon** (Android only), the same way: look, but move Pokémon in the game.
+- **X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun and Ultra Moon** (Android and computers), the same way: look, but move Pokémon in the game.
 
 Unbound, Radical Red, Amethyst, Sword and Shield Ultimate Plus and GS Chronicles have 25 boxes and SoulGold 15, and the tab shows them all. Platinum and HeartGold and SoulSilver have 18 boxes; Black, White, Black 2 and White 2 have 24. Gold, Silver and Crystal have 14 boxes of 20 Pokémon each, read from the game's save memory: they're there as soon as the game is running, and the box you're on follows every deposit and withdrawal at once. Red, Blue and Yellow have 12 boxes of 20, with no names of their own (`BOX1` to `BOX12`), and Green (Translated) 8 boxes of 30 (`BOX1` to `BOX8`); until you change boxes for the first time, the others are empty.
 

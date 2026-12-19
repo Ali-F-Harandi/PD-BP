@@ -64,7 +64,9 @@ class PreviewFonts(private val context: android.content.Context) : com.pokedaisy
     override fun pixelSmall(): FontFamily = pixelSmallFontFamily(context)
     override fun smooth(bold: Boolean): FontFamily = atkinsonFamily(context, bold)
     override fun modern(): FontFamily = nunito ?: FontFamily(
+        Font("fonts/Nunito-Medium.ttf", context.assets, androidx.compose.ui.text.font.FontWeight.Medium),
         Font("fonts/Nunito-SemiBold.ttf", context.assets, androidx.compose.ui.text.font.FontWeight.Normal),
+        Font("fonts/Nunito-SemiBold.ttf", context.assets, androidx.compose.ui.text.font.FontWeight.SemiBold),
         Font("fonts/Nunito-ExtraBold.ttf", context.assets, androidx.compose.ui.text.font.FontWeight.Bold),
     ).also { nunito = it }
     override fun reading(): FontFamily = readingFontFamily(context)

@@ -1,0 +1,227 @@
+---
+// The most requested games (/game-requests/, website/README.md's "Game requests"): the games players asked PokeDaisy
+// to support, counted on every platform (this page's upvotes, the request form, Discord, GitHub, GitLab, Reddit), with
+// an UPVOTE that needs no account. Drawn at build time from the live list (gameRequestsFetch.js), then read again in the
+// browser for fresh counts. Which games are supported: this build's compat.json and the newest beta's, and the live
+// kits catalog (src/lib/gameRequests.js' statusOf).
+import Base from '../layouts/Base.astro';
+import catalog from '../data/kits.json';
+import compat from '../data/compat.json';
+import { getGameRequests } from '../lib/gameRequestsFetch.js';
+import { getBeta } from '../lib/betaRelease.js';
+import { GAME_REQUESTS_TEXT, LIST_PATH, VOTE_PATH, listHtml, listSignature, supportedTitles } from '../lib/gameRequests.js';
+import { KITS_API } from '../lib/kits.js';
+import { trFor } from '../i18n/index.js';
+
+const tr = trFor(Astro.url);
+const t = Object.fromEntries(GAME_REQUESTS_TEXT.map((k) => [k, tr(k)]));
+const beta = await getBeta();
+const titles = supportedTitles(compat, beta?.add ? { ...beta.add, version: beta.version } : null);
+const kits = new Set((catalog.kits ?? []).map((k) => k.id));
+const links = { kits: tr.path('/kits/'), compat: tr.path('/compatibility/'), page: tr.path('/g/') };
+const pageOf = (slug) => `${links.page}${slug}/`;
+const { list, live, blocked } = await getGameRequests();
+const html = listHtml(list, t, { titles, kits }, { ...links, page: pageOf });
+---
+<Base
+  title={tr('Game requests · PokeDaisy')}
+  description={tr('The games players ask PokeDaisy to support most. Upvote the ones you want, no account needed.')}
+>
+  <section class="block container gr-page">
+    <div class="section-head">
+      <span class="eyebrow">{tr('GAME REQUESTS')}</span>
+      <h1 class="heading">{tr('The games you want next')}</h1>
+      <p class="lead small" set:html={tr('The games players ask for most, counted here, on the request form, Discord, GitHub, GitLab and Reddit. Upvote the ones you want: no account needed, one vote per game. Not on the list? <a href="{ask}">Ask for it</a>.', { ask: tr.path('/feedback/#game') })} />
+    </div>
+
+    <div class="gr-tools">
+      <label class="gr-search">
+        <span class="sr">{tr('Find a game')}</span>
+        <input type="search" class="f-btn h-btnHot" placeholder={tr('Find a game')} data-gr-search autocomplete="off" />
+      </label>
+      <p class="gr-msg small" role="status" aria-live="polite" data-gr-msg></p>
+    </div>
+
+    <div
+      class="gr"
+      data-gr
+      data-api={live ? LIST_PATH : undefined}
+      data-vote={VOTE_PATH}
+      data-kits={KITS_API}
+      data-sig={listSignature(list)}
+      data-list={JSON.stringify(list ?? { games: [] })}
+      data-t={JSON.stringify(t)}
+      data-titles={JSON.stringify([...titles])}
+      data-kit-ids={JSON.stringify([...kits])}
+      data-blocked={JSON.stringify(blocked)}
+      data-links={JSON.stringify(links)}
+      set:html={html}
+    />
+    <p class="small muted gr-how">{tr('A vote is kept for this browser. Each address can vote a few times per game, so a family sharing one connection can still vote. What we keep: a scrambled code for your browser and for your address, never the address itself.')}</p>
+  </section>
+</Base>
+
+<script>
+  import {
+    VOTER_KEY, VOTES_KEY, isBlocked, listHtml, listSignature, normalizeList, normalizeName, voteMessage,
+  } from '../lib/gameRequests.js';
+  import { loadKits } from '../lib/kits.js';
+  import { track } from '../lib/analytics.js';
+
+  const root = document.querySelector<HTMLElement>('[data-gr]');
+  const search = document.querySelector<HTMLInputElement>('[data-gr-search]');
+  const msgEl = document.querySelector<HTMLElement>('[data-gr-msg]');
+  if (root) {
+    const t = JSON.parse(root.dataset.t ?? '{}');
+    const titles = new Map<string, string | null>(JSON.parse(root.dataset.titles ?? '[]'));
+    let kits = new Set<string>(JSON.parse(root.dataset.kitIds ?? '[]'));
+    const blocked: string[] = JSON.parse(root.dataset.blocked ?? '[]');
+    const raw = JSON.parse(root.dataset.links ?? '{}');
+    const links = { ...raw, page: (slug: string) => `${raw.page}${slug}/` };
+
+    // The visitor's device id (made once) and the games this browser voted for.
+    const store = {
+      get(key: string) { try { return localStorage.getItem(key); } catch { return null; } },
+      set(key: string, value: string) { try { localStorage.setItem(key, value); } catch {} },
+    };
+    const voter = () => {
+      let id = store.get(VOTER_KEY);
+      if (!id || !/^[A-Za-z0-9-]{16,64}$/.test(id)) {
+        id = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+        store.set(VOTER_KEY, id);
+      }
+      return id;
+    };
+    const voted = new Set<string>(((): string[] => { try { return JSON.parse(store.get(VOTES_KEY) ?? '[]'); } catch { return []; } })());
+    const keepVotes = () => store.set(VOTES_KEY, JSON.stringify([...voted]));
+
+    const paint = () => {
+      for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-vote]')) {
+        const on = voted.has(btn.dataset.vote ?? '');
+        btn.setAttribute('aria-pressed', String(on));
+        btn.setAttribute('aria-label', (on ? btn.dataset.on : btn.dataset.off) ?? '');
+        const label = btn.querySelector<HTMLElement>('.gr-label');
+        if (label) label.textContent = (on ? label.dataset.on : label.dataset.off) ?? '';
+      }
+      filter();
+    };
+    const filter = () => {
+      const q = normalizeName(search?.value ?? '');
+      let shown = 0;
+      for (const row of root.querySelectorAll<HTMLElement>('[data-name]')) {
+        const hit = !q || (row.dataset.name ?? '').includes(q);
+        row.hidden = !hit;
+        if (hit && row.matches('.gr-row')) shown++;
+      }
+      const none = root.querySelector<HTMLElement>('[data-none]');
+      if (none) none.hidden = !q || shown > 0;
+    };
+    let current = normalizeList(JSON.parse(root.dataset.list ?? '{}'));
+    const draw = (list: ReturnType<typeof normalizeList>) => {
+      current = list;
+      const clean = list && { ...list, games: list.games.filter((g) => !isBlocked(g.name, blocked)) };
+      root.innerHTML = listHtml(clean, t, { titles, kits }, links);
+      root.dataset.sig = listSignature(clean);
+      paint();
+    };
+    search?.addEventListener('input', filter);
+
+    // Fresh counts and kits: redrawn when anything changed.
+    const api = root.dataset.api;
+    if (api) {
+      Promise.all([
+        fetch(api, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then(normalizeList).catch(() => null),
+        loadKits({ kits: [...kits].map((id) => ({ id })) }).catch(() => null),
+      ]).then(([list, live]) => {
+        const liveKits = new Set<string>((live?.kits ?? []).map((k: { id: string }) => k.id));
+        const kitsChanged = liveKits.size !== kits.size || [...liveKits].some((k) => !kits.has(k));
+        if (live) kits = liveKits;
+        if (list && (listSignature(list) !== root.dataset.sig || kitsChanged)) draw(list);
+      });
+    }
+
+    let toast: ReturnType<typeof setTimeout> | undefined;
+    root.addEventListener('click', async (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-vote]');
+      if (!btn || btn.disabled) return;
+      const game = btn.dataset.vote ?? '';
+      const undo = voted.has(game);
+      btn.disabled = true;
+      let status = 0;
+      let body: any = null;
+      try {
+        const res = await fetch(root.dataset.vote ?? '', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game, device: voter(), undo }),
+        });
+        status = res.status;
+        body = await res.json().catch(() => null);
+      } catch {}
+      btn.disabled = false;
+      if (msgEl) {
+        msgEl.textContent = voteMessage(status, body, undo, t);
+        clearTimeout(toast);
+        toast = setTimeout(() => { msgEl.textContent = ''; }, 4000);
+      }
+      track('game_vote', { action: undo ? 'undo' : 'vote', ok: status === 200 ? 'yes' : 'no' });
+      if (status === 200 && body?.ok) {
+        if (body.voted) voted.add(game); else voted.delete(game);
+        keepVotes();
+        // The game's count at once (the list is cached a minute): redrawn, so it moves up if it passed another.
+        const g = current?.games.find((x) => x.id === game);
+        if (g && Number.isSafeInteger(body.votes)) {
+          g.total += body.votes - g.counts.votes;
+          g.counts.votes = body.votes;
+          draw(normalizeList(current));
+          document.getElementById(`g-${game}`)?.querySelector<HTMLButtonElement>('[data-vote]')?.focus();
+        } else paint();
+      }
+    });
+    paint();
+  }
+</script>
+
+<style is:global>
+  .gr-page { max-width: 980px; }
+  .gr-page .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .gr-page .lead :global(a) { color: var(--blue); }
+  .gr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 22px; }
+  .gr-search input { min-width: min(320px, 100%); font: inherit; font-family: var(--font-read); font-size: var(--r-s); padding: 8px 12px; }
+  /* The vote's answer: a toast along the bottom while it has something to say. */
+  .gr-msg { margin: 0; }
+  .gr-msg:not(:empty) { position: fixed; z-index: 50; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: min(90vw, 520px);
+    background: var(--card, var(--surface)); color: var(--ink); padding: 10px 16px; filter: var(--hard-shadow); border: var(--px) solid var(--line); }
+  .gr { display: grid; gap: 32px; }
+  .gr-h { font-size: var(--t-m); font-weight: 700; letter-spacing: 0.0625em; margin-bottom: 14px; }
+  .gr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .gr-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: calc(var(--px) * 4) calc(var(--px) * 5); filter: var(--hard-shadow); scroll-margin-top: 90px; }
+  .gr-row:target { outline: var(--px) dashed var(--red); outline-offset: calc(var(--px) * 2); }
+  .gr-rank { font-size: var(--t-l); color: var(--red); font-weight: 700; min-width: 2ch; text-align: right; }
+  .gr-body { display: grid; gap: 8px; min-width: 0; }
+  .gr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .gr-name { font-family: var(--font-read); font-size: var(--r-m); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; margin: 0; }
+  .gr-sys { font-size: var(--t-xs); color: var(--muted); }
+  .gr-pill { font-size: var(--t-xs); }
+  .gr-bar { height: calc(var(--px) * 2); background: var(--surface); }
+  .gr-bar span { display: block; height: 100%; background: var(--red); }
+  .gr-from { color: var(--muted); margin: 0; display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; }
+  .gr-from b { color: var(--ink-2); }
+  .gr-total { color: var(--ink); font-weight: 700; }
+  .gr-vote { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .gr-vote[aria-pressed="true"] { color: var(--green); }
+  .gr-vote:disabled { opacity: 0.6; cursor: wait; }
+  /* A pixel arrow up, in whole pixels like the site's icons. */
+  .gr-arrow { width: calc(var(--px) * 5); height: calc(var(--px) * 4); background: currentColor;
+    clip-path: polygon(50% 0, 100% 60%, 70% 60%, 70% 100%, 30% 100%, 30% 60%, 0 60%); }
+  .gr-done { list-style: none; margin: 0; padding: 0; filter: var(--hard-shadow); }
+  .gr-done-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 10px 14px; scroll-margin-top: 90px; }
+  .gr-done-row + .gr-done-row { border-top: 1px solid var(--line); }
+  .gr-done-name { font-family: var(--font-read); font-size: var(--r-s); overflow-wrap: anywhere; }
+  .gr-done-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .gr-done-meta a { color: var(--blue); text-decoration: none; font-weight: 700; }
+  .gr-empty { padding: calc(var(--px) * 8); font-size: var(--r-l); }
+  .gr-how { margin-top: 28px; max-width: 70ch; }
+  @media (max-width: 600px) {
+    .gr-row { grid-template-columns: auto minmax(0, 1fr); }
+    .gr-vote { grid-column: 2; justify-self: start; }
+  }
+</style>

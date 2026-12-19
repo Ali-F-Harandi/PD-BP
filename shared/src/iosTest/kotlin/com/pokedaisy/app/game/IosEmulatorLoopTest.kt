@@ -121,6 +121,43 @@ class IosEmulatorLoopTest {
         }
     }
 
+    @Test fun postedJobsRunWhileTicksOutlastTheRefresh() {
+        // Each tick takes longer than a refresh, so another vsync is always pending: posted jobs must still run.
+        val ticking = atomic(true)
+        val ticks = atomic(0)
+        val posted = atomic(0)
+        lateinit var loop: IosEmulatorLoop
+        loop = IosEmulatorLoop(
+            name = "test-emu-starve",
+            acquireCoreLock = false,
+            onStart = { true },
+            onTick = { _, _ ->
+                ticks.incrementAndGet()
+                NSThread.sleepForTimeInterval(0.004)
+            },
+        )
+        try {
+            assertTrue(loop.start())
+            assertTrue(loop.awaitStarted())
+            val vsyncs = NSThread(block = {
+                while (ticking.value) {
+                    loop.signalVsync(CACurrentMediaTime())
+                    NSThread.sleepForTimeInterval(0.001)
+                }
+            })
+            vsyncs.start()
+            val waitTicks = CACurrentMediaTime() + 2.0
+            while (ticks.value < 3 && CACurrentMediaTime() < waitTicks) NSThread.sleepForTimeInterval(0.001)
+            repeat(5) { assertTrue(loop.post { posted.incrementAndGet() }) }
+            val waitJobs = CACurrentMediaTime() + 2.0
+            while (posted.value < 5 && CACurrentMediaTime() < waitJobs) NSThread.sleepForTimeInterval(0.001)
+            assertEquals(5, posted.value, "posted jobs starved behind back-to-back vsync ticks")
+        } finally {
+            ticking.value = false
+            assertTrue(loop.stopAndJoin())
+        }
+    }
+
     @Test fun failedStartupStopsCleanlyAndRejectsTransactions() {
         val failed = atomic(false)
         val loop = IosEmulatorLoop(

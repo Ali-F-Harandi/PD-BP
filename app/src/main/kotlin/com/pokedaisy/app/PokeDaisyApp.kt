@@ -34,15 +34,25 @@ class PokeDaisyApp : Application() {
         GpuClocks.init(this)
         // The 3DS core may be a download (NativePacks): where to look for it.
         com.pokedaisy.app.n3ds.N3dsNative.attach(this)
+        // 3DS CORE's AZAHAR RF: built in, and a Snapdragon (its Adreno GPU), the only GPU the fork is made for.
+        com.pokedaisy.app.companion.N3dsCore.rfRuns = FeatureFlags.n3dsRf() && com.pokedaisy.app.n3ds.N3dsNative.adrenoGpu()
         // Before anything reads the settings the next release's batches change.
         FeatureFlags.applyBatches(this)
         // The data code reads the emulator through MgbaCore (companion/data/EmulatorCore.kt).
         com.pokedaisy.app.companion.data.EmulatorCore.current = MgbaEmulatorCore
         // The data code's log lines (companion/data/Logs.kt) go to Android's log.
         com.pokedaisy.app.companion.data.Logs.sink = com.pokedaisy.app.companion.data.Logs.Sink { tag, warning, message, error ->
-            if (warning) android.util.Log.w(tag, message, error) else android.util.Log.i(tag, message)
+            // The shared code's diagnostic lines (the DS party SWITCH's): kept in a bug report even where the firmware
+            // drops the app's info lines.
+            if (tag == Diagnostics.TAG && error == null) Diagnostics.note(if (warning) android.util.Log.WARN else android.util.Log.INFO, tag, message)
+            else if (warning) android.util.Log.w(tag, message, error) else android.util.Log.i(tag, message)
         }
         val prefs = Prefs(this)
+        // SETTINGS > DETAILED LOG: what led up to a bug, in the log Diagnostics keeps.
+        com.pokedaisy.app.diag.Trail.sink = { Diagnostics.note(android.util.Log.INFO, com.pokedaisy.app.diag.Trail.TAG, it) }
+        com.pokedaisy.app.companion.DetailedLog.load(prefs, beta = BuildConfig.DEBUG || '-' in BuildConfig.VERSION_NAME)
+        registerActivityLifecycleCallbacks(TrailLifecycle)
+        registerComponentCallbacks(TrailLifecycle)
         // The look a player starts on, decided once: a new install on VIEW MODERN, an update keeps its view and is asked about
         // CUSTOMIZE on the Library (FirstLook). Before anything reads the look.
         val freshInstall = runCatching {

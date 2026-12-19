@@ -35,6 +35,9 @@ extern void (*pk_watch_write)(VAddr vaddr, u32 size, u64 value); // our Azahar p
 #include "input_common/keyboard.h"
 #include "input_common/main.h"
 #include "video_core/gpu.h"
+#ifndef PK_N3DS_RF
+#include "video_core/pk_wide.h" // our Azahar patch only (Azahar RF widens with its own Vulkan renderer)
+#endif
 #include "video_core/renderer_software/renderer_software.h"
 
 namespace fs = std::filesystem;
@@ -127,6 +130,28 @@ bool writeShot(const std::string& file) {
     return lodepng::encode(file, out, 400, 480) == 0;
 }
 
+// EXPAND's view: the top screen stretched `widen` times wider (as the app shows it), linear across, as a PNG.
+float pkWiden = 1.f;
+bool writeWideShot(const std::string& file) {
+    auto* renderer = dynamic_cast<SwRenderer::RendererSoftware*>(&Core::System::GetInstance().GPU().Renderer());
+    if (!renderer) return false;
+    const auto& s = renderer->Screen(VideoCore::ScreenId::TopLeft);
+    const u32 w = s.height, h = s.width;
+    const u32 ow = static_cast<u32>(w * pkWiden + 0.5f);
+    std::vector<u8> out(ow * h * 4, 255);
+    for (u32 y = 0; y < h; y++)
+        for (u32 x = 0; x < ow; x++) {
+            const float fx = std::clamp((x + 0.5f) / pkWiden - 0.5f, 0.f, static_cast<float>(w - 1));
+            const u32 x0 = static_cast<u32>(fx), x1 = std::min(x0 + 1, w - 1);
+            const float t = fx - x0;
+            for (int c = 0; c < 3; c++) {
+                const float v = s.pixels[(y * w + x0) * 4 + c] * (1 - t) + s.pixels[(y * w + x1) * 4 + c] * t;
+                out[(y * ow + x) * 4 + c] = static_cast<u8>(v + 0.5f);
+            }
+        }
+    return lodepng::encode(file, out, ow, h) == 0;
+}
+
 std::shared_ptr<Kernel::Process> process() {
     return Core::System::GetInstance().Kernel().GetCurrentProcess();
 }
@@ -167,6 +192,8 @@ constexpr SaveFormat SAVE_FORMATS[] = {
     {0x000400000011C500, 0x40000, 1, 1, 1}, // Pokemon Alpha Sapphire (USA): Omega Ruby's
     {0x0004000000164800, 0x40000, 1, 1, 1}, // Pokemon Sun (USA), seen when it formats a new save
     {0x0004000000175E00, 0x40000, 1, 1, 1}, // Pokemon Moon (USA): Sun's
+    {0x00040000001B5000, 0x40000, 1, 1, 1}, // Pokemon Ultra Sun (USA / Europe), seen when it formats a new save
+    {0x00040000001B5100, 0x40000, 1, 1, 1}, // Pokemon Ultra Moon: Ultra Sun's
 };
 
 // Each game's static module (CRS) header, where `modules` starts (found with `findcrs`).
@@ -181,6 +208,8 @@ constexpr ModuleRoot MODULE_ROOTS[] = {
     {0x000400000011C500, 0x01307000}, // Alpha Sapphire
     {0x0004000000164800, 0x00869000}, // Sun
     {0x0004000000175E00, 0x00869000}, // Moon
+    {0x00040000001B5000, 0x008B2000}, // Ultra Sun
+    {0x00040000001B5100, 0x008B2000}, // Ultra Moon
 };
 
 // The static module's (CRS) header, where the loaded modules' chain starts: Pokemon X / Y's by default, `modroot`
@@ -432,6 +461,18 @@ int main(int argc, char** argv) {
                     std::printf("findcrs %08x next=%08x:%s\n", a0, mem.Read32(a0 + 0x88), moduleNames(mem, a0).c_str());
                 }
             }
+#ifndef PK_N3DS_RF
+        } else if (cmd == "pkwide") {
+            // pkwide WIDEN ZOOM: EXPAND's widening and BATTLE ZOOM's zoom (video_core/pk_wide.h), as the app sets them.
+            pkWiden = std::stof(a.at(0));
+            VideoCore::PkWide::Set(pkWiden, a.size() > 1 ? std::stof(a[1]) : 1.f);
+            std::printf("pkwide %.3f %.3f\n", pkWiden, a.size() > 1 ? std::stof(a[1]) : 1.f);
+        } else if (cmd == "pktargets") {
+            // pktargets: every colour buffer size drawn into from now on, printed once each (stderr).
+            VideoCore::PkWide::log_targets = true;
+#endif
+        } else if (cmd == "wshot") {
+            std::printf("wshot %s %s\n", a.at(0).c_str(), writeWideShot(a[0]) ? "ok" : "FAILED");
         } else if (cmd == "frames") {
             std::printf("frames %llu\n", static_cast<unsigned long long>(emuWindow.frames));
         } else if (cmd == "echo") {

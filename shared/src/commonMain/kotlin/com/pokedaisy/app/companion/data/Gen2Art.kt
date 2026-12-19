@@ -38,6 +38,13 @@ object Gen2Art {
     const val CRYSTAL_LEGACY_HOLD_ICONS = "gen2/crystal_legacy/hold_icons.png"
     val CRYSTAL_LEGACY_TOWN_MAPS = arrayOf("crystal_legacy_johto", "crystal_legacy_kanto")
 
+    const val AMBROSIA_FONT = "gen2/ambrosia-font.ttf"
+    const val AMBROSIA_ICONS = "gen2/ambrosia/pokemon"
+    const val AMBROSIA_HOLD_ICONS = "gen2/ambrosia/hold_icons.png"
+    val AMBROSIA_TOWN_MAPS = arrayOf("ambrosia_johto", "ambrosia_kanto")
+    const val AMBROSIA_PLAYER = "player_ambrosia"
+    const val AMBROSIA_PLAYER_F = "player_ambrosia_f"
+
     const val GOLD_SILVER_FONT = "gen2/gold-silver-font.ttf"
     const val GOLD_SILVER_ICONS = "gen2/gold_silver/pokemon"
     const val GOLD_SILVER_HOLD_ICONS = "gen2/gold_silver/hold_icons.png"
@@ -140,6 +147,12 @@ object Gen2Art {
         // (MonMenuIconPals, a byte from species 1: normal high, shiny low).
         val iconBankSplit: Triple<Int, Int, Int>? = null,
         val iconPalNibbles: Pair<Int, Int>? = null,
+        // Ambrosia's icons are its followers' sprites: FollowerSpritePointers ([followerIcons]: {bank, address, a flag} by
+        // species from 1), uncompressed, the menu taking each one's first 8 tiles (GetSharedMonSprite); the egg's 8 tiles
+        // at [eggIconAt], keyed by [eggId] (its EGG, 0xFE). Each in [partyMenuObPals]' palette its [iconPalNibbles] byte names.
+        val followerIcons: Pair<Int, Int>? = null,
+        val eggIconAt: Pair<Int, Int>? = null,
+        val eggId: Int = EGG,
         // The thrown ball (Crystal's battle animations): its graphics (AnimObjGFX's POKE_BALL entry, LZ: the left half's top
         // and bottom tiles first, drawn mirrored for the right half), BallColors (item id, OBJ palette; -1 ends it with
         // the colour of any other ball) and BattleObjectPals (OBJ palettes 2-7, the battlers' 0-1 before them).
@@ -236,6 +249,43 @@ object Gen2Art {
         playerPaths = listOf("regionmap/$CRYSTAL_PLAYER.png", "regionmap/$CRYSTAL_PLAYER_F.png"),
         iconBankSplit = Triple(0x75, 0x76, 0x81),
         iconPalNibbles = 0x23 to 0x6D53,
+    )
+
+    /**
+     * Ambrosia v3.2.1 (its tag's pokecrystal.sym, each table checked equal in the release; FollowerSpritePointers is the
+     * release's, two bytes before the tag's): its own font, followers' sprites as party icons, redrawn POKéGEAR maps, players.
+     */
+    val AMBROSIA = ambrosiaArt(TelemetrySampler.AMBROSIA_V3_2_1_SHA1, followers = 0x79 to 0x43E5)
+
+    /** Ambrosia v3.2.0 (its tag's .sym, its build the release byte for byte): 3.2.1's art at the same places but its
+     * FollowerSpritePointers (the tag's, 79:43E7), the same paths ([extractTo] rebuilds them when the other build starts). */
+    val AMBROSIA_V3_2_0 = ambrosiaArt(TelemetrySampler.AMBROSIA_V3_2_0_SHA1, followers = 0x79 to 0x43E7)
+
+    private fun ambrosiaArt(sha1: String, followers: Pair<Int, Int>) = Gen2ArtTables(
+        name = "ambrosia",
+        sha1s = setOf(sha1),
+        font = 0x3E to 0x4200,
+        fontPath = AMBROSIA_FONT,
+        icons = followers,           // unused: [followerIcons]
+        monMenuIcons = null,
+        eggIcon = 0,                 // unused: [eggIconAt]
+        heldItemIcons = 0x23 to 0x715C,
+        partyMenuObPals = 0x02 to 0x7E55,
+        iconsDir = AMBROSIA_ICONS,
+        holdIconsPath = AMBROSIA_HOLD_ICONS,
+        townMapGfx = 0x3E to 0x4BA0,
+        townMaps = listOf(0x24 to 0x61E9, 0x24 to 0x64BB),
+        townMapPalMap = 0x24 to 0x6111,
+        pokegearPals = 0x02 to 0x7ECD,
+        townMapPaths = AMBROSIA_TOWN_MAPS.map { "regionmap/$it.png" },
+        playerSprites = listOf(0x30 to 0x4000, 0x31 to 0x7A00),
+        objectPals = 0x02 to 0x7B7D,
+        playerPaths = listOf("regionmap/$AMBROSIA_PLAYER.png", "regionmap/$AMBROSIA_PLAYER_F.png"),
+        iconPalNibbles = 0x23 to 0x7241,
+        followerIcons = followers,
+        eggIconAt = 0x13 to 0x7F76,
+        eggId = 0xFE,
+        speciesCount = 253,
     )
 
     /**
@@ -457,7 +507,7 @@ object Gen2Art {
     }
 
     private val GAMES = listOf(CRYSTAL, CRYSTAL_DE, CRYSTAL_FR, CRYSTAL_IT, CRYSTAL_ES, GOLD, SILVER, GOLD_DE, SILVER_DE,
-        GOLD_FR, SILVER_FR, GOLD_IT, SILVER_IT, GOLD_ES, SILVER_ES, CRYSTAL_CLEAR_V2_6_0, CRYSTAL_CLEAR_V2_5_11, PRISM, CRYSTAL_LEGACY) + POLISHED_CRYSTAL
+        GOLD_FR, SILVER_FR, GOLD_IT, SILVER_IT, GOLD_ES, SILVER_ES, CRYSTAL_CLEAR_V2_6_0, CRYSTAL_CLEAR_V2_5_11, PRISM, CRYSTAL_LEGACY, AMBROSIA, AMBROSIA_V3_2_0) + POLISHED_CRYSTAL
 
     /** [CHARS] or [POLISHED_CHARS] (a French / Italian / Spanish cart's by [romLanguage]): the game's text characters for its font tiles 0x80-0xFF. */
     internal fun chars(polished: Boolean): Map<Int, Char> = when {
@@ -559,6 +609,21 @@ object Gen2Art {
                 else lz(if (dex < 0x80) banks.first else banks.second, t.icons, dex)
                 tiles?.let { out[dex] = draw(it, 0, pal(dex)) }
             }
+            return out
+        }
+        val followers = t.followerIcons
+        if (followers != null) {
+            // Ambrosia: by species id, the follower's first 8 tiles, each in its species' palette (the egg's after them).
+            val pals = off(t.iconPalNibbles!!.first, t.iconPalNibbles.second)
+            fun pal(i: Int) = palette(rom, t.partyMenuObPals, u8(rom, pals + i) shr 4 and 7)
+            val out = HashMap<Int, RomArt.Image>()
+            for (species in 1..t.speciesCount) {
+                val e = off(followers.first, followers.second) + 4 * (species - 1)
+                val at = off(u8(rom, e), u16(rom, e + 1))
+                if (at + 128 > rom.size) continue
+                out[species] = draw(rom, at, pal(species - 1))
+            }
+            t.eggIconAt?.let { out[t.eggId] = draw(rom, off(it.first, it.second), pal(t.eggId - 1)) }
             return out
         }
         val split = t.iconBankSplit

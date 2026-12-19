@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
@@ -70,7 +71,10 @@ import com.pokedaisy.app.companion.data.MonView
 import com.pokedaisy.app.companion.data.MoveView
 import com.pokedaisy.app.companion.ui.theme.AppColors
 import com.pokedaisy.app.companion.ui.theme.pixelFontFamily
+import com.pokedaisy.app.companion.data.activeGame
+import com.pokedaisy.app.companion.data.isDsGame
 import com.pokedaisy.app.companion.data.isGen2
+import com.pokedaisy.app.companion.data.isN3ds
 import com.pokedaisy.app.companion.data.isGen1
 import com.pokedaisy.app.companion.data.DamageRange
 import com.pokedaisy.app.companion.data.TurnOutcome
@@ -695,7 +699,7 @@ internal fun PartyPicker(
         Box(Modifier.fillMaxWidth().weight(1f)) {
         PartyGrid(
             party, selected = cursor, sound = false,
-            onSlotClick = { mon -> if (enabled && canSendIn(mon, active)) battleInput?.switchTo(mon.personality) },
+            onSlotClick = { mon -> if (enabled && canSendIn(mon, active)) battleInput?.sendIn(mon, party) },
             modifier = Modifier.fillMaxSize(),
             slotModifier = { i -> Modifier.holdRow(canPreview && party.getOrNull(i)?.let { canSendIn(it, active) } == true, i, held) },
         ) { mon ->
@@ -719,9 +723,13 @@ internal fun PartyPicker(
     }
 }
 
-/** Whether [mon] can be sent in: not fainted, not an egg, not already out (and a real mon to find). */
+/** Whether [mon] can be sent in: not fainted, not an egg, not already out (and a real mon to find: a personality of 0 is an
+ * unread one, but on a DS / 3DS game, whose party a Pokémon is found in by its place too, [sendIn]). */
 internal fun canSendIn(mon: MonView, active: List<MonView>): Boolean =
-    !mon.isEgg && mon.hp > 0 && !isOut(mon, active) && mon.personality != 0L
+    !mon.isEgg && mon.hp > 0 && !isOut(mon, active) && (mon.personality != 0L || activeGame.isDsGame || activeGame.isN3ds)
+
+/** Sends [mon], one of [party] (the same object: two can be equal), in through the game's party screen. */
+internal fun BattleInput.sendIn(mon: MonView, party: List<MonView>) = switchTo(mon.personality, party.indexOfFirst { it === mon })
 
 @Composable
 private fun BackOnlyButton(battleInput: BattleInput?, busy: Boolean) {
@@ -769,10 +777,15 @@ internal fun MoveCard(
         modifier = modifier,
         enabled = enabled,
         battleButton = true, highlighted = highlighted,
-        contentPadding = if (LocalShortCompanion.current) PaddingValues(horizontal = 4.dp, vertical = 0.dp) else PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+        contentPadding = if (modernButtons) PaddingValues(start = MODERN_CARD_EDGE, end = MODERN_CARD_EDGE, top = MODERN_CARD_EDGE, bottom = MODERN_CARD_EDGE + ModernButtons.lift)
+            else if (LocalShortCompanion.current) PaddingValues(horizontal = 4.dp, vertical = 0.dp) else PaddingValues(horizontal = 9.dp, vertical = 4.dp),
         pressesGame = true, onClick = { battleInput?.selectMove(moveIndex) },
     ) {
-        Box(Modifier.fillMaxSize().hgMovePanel(lerp(frame, Color.White, 0.4f)).padding(horizontal = 6.dp)) {
+        // VIEW MODERN: a round panel in the button's own shape, in the menus' colours.
+        val text = if (modernButtons) OptionColors.label else AppColors.text
+        val muted = if (modernButtons) lerp(OptionColors.muted, OptionColors.label, 0.45f) else AppColors.muted
+        val name = if (modernButtons) com.pokedaisy.app.companion.i18n.ModernCase.of(mv.name) else mv.name
+        Box(Modifier.fillMaxSize().then(if (modernButtons) Modifier.modernMovePanel(frame) else Modifier.hgMovePanel(lerp(frame, Color.White, 0.4f)).padding(horizontal = 6.dp))) {
             // Name on its own line (the game's own casing, full width), the
             // type under it, then power + per-foe multipliers bottom-left and
             // PP bottom-right. Tight line heights: the three rows have to fit
@@ -780,35 +793,48 @@ internal fun MoveCard(
             // Bold, with a darker-cream drop shadow like the game's move labels.
             val shadowPx = with(LocalDensity.current) { 2.dp.toPx() }
             val tight = TextStyle(
-                fontFamily = pixelFontFamily(), lineHeight = 1.em, fontWeight = FontWeight.Bold,
-                shadow = Shadow(MoveTextShadow, Offset(shadowPx, shadowPx), 0f),
+                fontFamily = pixelFontFamily(), lineHeight = 1.em, fontWeight = if (modernButtons) FontWeight.SemiBold else FontWeight.Bold,
+                shadow = if (modernButtons) null else Shadow(MoveTextShadow, Offset(shadowPx, shadowPx), 0f),
+                // The letters in the middle of their line, the same on every platform (the default shares the room out unevenly).
+                lineHeightStyle = if (modernButtons) androidx.compose.ui.text.style.LineHeightStyle(
+                    androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
+                ) else null,
             )
             // A short screen (the RG DS): the two lines, smaller - its cards are too short for three.
             val short = LocalShortCompanion.current
             val k = (if (short) SHORT_MOVE_TEXT else 1f) * moveTextScale()
+            // VIEW MODERN: a smaller name, about 20 sp, and a larger type tag (the user's call); a short screen's fit as they are.
+            val nameK = if (modernButtons && !short) 0.8f else 1f
+            // (The pixel fonts' tag keeps whole pixels, and never jumps to RETRO's double size.)
+            val tagK = if (modernButtons && !short && !com.pokedaisy.app.companion.ui.theme.AppFonts.current.pixel) 1.2f else 1f
             if (compact || short) Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                 // Name and PP, then type, power and the multipliers.
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = if (modernButtons) Alignment.CenterVertically else Alignment.Bottom, modifier = Modifier.fillMaxWidth().then(if (modernButtons) Modifier.weight(1f) else Modifier)) {
                     // A long name (METAL CLAW) steps its size down to fit beside PP rather than being cut.
-                    FittedText(mv.name, AppColors.text, tight, maxSize = (32 * k).toInt(), minSize = (20 * k).toInt(), modifier = Modifier.weight(1f).padding(end = 10.dp * k))
+                    FittedText(name, text, tight, maxSize = (32 * k * nameK).toInt(), minSize = (20 * k * nameK).toInt(), modifier = Modifier.weight(1f).padding(end = 10.dp * k))
                     if (best) { BestMoveTag(); Spacer(Modifier.width(6.dp * k)) }
                     if (outcome != null) { OutcomeTag(outcome); Spacer(Modifier.width(6.dp * k)) }
-                    Text(tr("PP {0}", mv.pp), color = AppColors.text, fontSize = 20.sp * k, style = tight, maxLines = 1)
+                    Text(tr("PP {0}", mv.pp), color = text, fontSize = 20.sp * k, style = tight, maxLines = 1)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp * k)) {
-                    TypeBadge(mv.type, fontSize = 16.sp * k)
-                    if (damage != null) FittedText(damageWords(damage), AppColors.text, tight, maxSize = (22 * k).toInt(), minSize = (12 * k).toInt(), modifier = Modifier.weight(1f, fill = false))
-                    else Text(tr("PWR {0}", powerLabel(mv.power)), color = AppColors.muted, fontSize = 22.sp * k, style = tight, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = if (modernButtons) Modifier.weight(1f) else Modifier, horizontalArrangement = Arrangement.spacedBy(6.dp * k)) {
+                    TypeBadge(mv.type, fontSize = if (modernButtons) 12.sp else 16.sp * k, grow = tagK)
+                    if (damage != null) FittedText(damageWords(damage), text, tight, maxSize = (22 * k).toInt(), minSize = (12 * k).toInt(), modifier = Modifier.weight(1f, fill = false))
+                    else Text(tr("PWR {0}", powerLabel(mv.power)), color = muted, fontSize = 22.sp * k, style = tight, maxLines = 1)
                     if (showHints) mv.vs.forEach { v -> MultiplierChip(v.label, v.pct, fontSize = 16.sp * k) }
                 }
             } else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             // A card shorter than its text was sized for (BATTLE COACH's strip over the moves) steps the text down with it:
             // the name ran out of the white half and the type tag's second scale climbed into the name.
             val k = k * (maxHeight / FULL_MOVE_CARD_HEIGHT).coerceAtMost(1f)
+            // VIEW MODERN's halves are equal, either side of the band between them.
+            val band = if (modernButtons) modernBand(maxHeight) else 0.dp
+            val upper = if (modernButtons) 0.5f else 0.47f
+            // Nunito's capitals sit a hair above their line's middle.
+            val nudge = if (modernButtons) 0.5.dp else 0.dp
             Column(modifier = Modifier.fillMaxSize()) {
                 // HeartGold's halves: the name on the white, then type, power and PP on the beige; the verdict by the name.
-                Row(Modifier.fillMaxWidth().weight(0.47f), verticalAlignment = Alignment.CenterVertically) {
-                    FittedText(mv.name, AppColors.text, tight, maxSize = (32 * k).toInt(), minSize = (20 * k).toInt(), modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().weight(upper).padding(bottom = band), verticalAlignment = Alignment.CenterVertically) {
+                    FittedText(name, text, tight, maxSize = (32 * k * nameK).toInt(), minSize = (20 * k * nameK).toInt(), modifier = Modifier.weight(1f).offset(y = nudge * 2))
                     damage?.hitsLabel?.let { VerdictPill(it, VerdictGrey); Spacer(Modifier.width(4.dp)) }
                     if (best) { BestMoveTag(); Spacer(Modifier.width(4.dp)) }
                     // BATTLE COACH: how the turn ends with this move.
@@ -817,23 +843,46 @@ internal fun MoveCard(
                         mv.vs.forEach { v -> MultiplierChip(v.label, v.pct, fontSize = 16.sp * k) }
                     }
                 }
-                Row(Modifier.fillMaxWidth().weight(0.53f), verticalAlignment = Alignment.CenterVertically) {
-                    TypeBadge(mv.type, fontSize = 16.sp * k)
+                Row(Modifier.fillMaxWidth().weight(1f - upper).padding(top = band), verticalAlignment = Alignment.CenterVertically) {
+                    TypeBadge(mv.type, fontSize = if (modernButtons) 12.sp else 16.sp * k, grow = tagK)
                     // The numbers step their size down to fit between the type and PP rather than lose the hit count.
                     // The share of the foe's HP in PWR's place (its hit count is a tag up by the name).
-                    if (damage != null) Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                        FittedText(damage.label, AppColors.text, tight, maxSize = (20 * k).toInt(), minSize = (12 * k).toInt())
+                    if (damage != null) Box(Modifier.weight(1f).offset(y = nudge).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                        FittedText(damage.label, text, tight, maxSize = (20 * k).toInt(), minSize = (12 * k).toInt())
                     } else Text(
-                        tr("PWR {0}", powerLabel(mv.power)), color = AppColors.muted, fontSize = 20.sp * k, style = tight, maxLines = 1,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
+                        tr("PWR {0}", powerLabel(mv.power)), color = muted, fontSize = 20.sp * k, style = tight, maxLines = 1,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f).offset(y = nudge),
                     )
-                    Text(tr("PP {0}", mv.pp), color = AppColors.text, fontSize = 20.sp * k, style = tight, maxLines = 1)
+                    Text(tr("PP {0}", mv.pp), color = text, fontSize = 20.sp * k, style = tight, maxLines = 1, modifier = Modifier.offset(y = nudge))
                 }
             }
             }
         }
     }
 }
+
+/** VIEW MODERN's move card's inside: the menus' window, its lower half washed with the move's type. */
+private fun Modifier.modernMovePanel(type: Color): Modifier = drawBehind {
+    val r = androidx.compose.ui.geometry.CornerRadius(minOf(size.minDimension / 2f, (BUTTON_CORNER - MODERN_CARD_EDGE).toPx()))
+    val top = OptionColors.listFill
+    // Strong enough to tell from the white half; a pale type (Steel, Ice) takes more.
+    val wash = if (OptionColors.dark) 0.3f else (0.42f + (type.luminance() - 0.3f) * 0.8f).coerceIn(0.42f, 0.55f)
+    val low = lerp(top, type, wash)
+    val between = lerp(top, low, 0.68f)
+    // The halves meet over a thin band of a colour between them, nearer the lower one, its edges just softened (the user's pick of six joins).
+    val band = modernBand(size.height.toDp()).toPx()
+    fun at(share: Float) = (0.5f + share * band / size.height).coerceIn(0f, 1f)
+    drawRoundRect(
+        androidx.compose.ui.graphics.Brush.verticalGradient(0f to top, at(-1f) to top, at(-0.62f) to between, at(0.62f) to between, at(1f) to low, 1f to low),
+        cornerRadius = r,
+    )
+}.padding(horizontal = 12.dp)
+
+/** Half that band's height on a panel [h] tall: the text keeps to the halves past it. */
+private fun modernBand(h: Dp): Dp = minOf(4.dp, h * 0.055f)
+
+/** How much of the type's colour shows round that panel. */
+private val MODERN_CARD_EDGE = 5.dp
 
 /** HeartGold's move card's inside (sampled, drawn here): a thin [rim], white over beige with a step between them. */
 private fun Modifier.hgMovePanel(rim: Color): Modifier =
@@ -900,6 +949,8 @@ internal fun PlatinumButton(
     interactionSource: MutableInteractionSource? = null,
     /** False: the caller draws the cursor (FIGHT's panel). */
     ownCursor: Boolean = true,
+    /** VIEW MODERN: a light button washed with this colour, for dark words ([fill] is RETRO's pale face then). */
+    wash: Color? = null,
     contentPadding: PaddingValues = PaddingValues(8.dp),
     onClick: () -> Unit,
     content: @Composable () -> Unit,
@@ -931,20 +982,11 @@ internal fun PlatinumButton(
                 if (pbr) Modifier.drawBehind {
                     drawPbrGlass(androidx.compose.ui.geometry.Rect(Offset.Zero, size), 0.9.dp.toPx(), ownCursor && (focused || highlighted), pressed = false)
                 }
-                // VIEW MODERN: a soft shadow, the colour top to bottom, a light rim along its top, a thin darker edge.
+                // VIEW MODERN: its own buttons, in this one's colour.
                 else if (modernView && !gen1Buttons) Modifier.drawBehind {
-                    val r = androidx.compose.ui.geometry.CornerRadius(minOf(16.dp.toPx(), size.minDimension / 2f))
-                    CompanionSkins.MODERN.dropShadow?.let { drawSoftShadow(it, r.x) }
-                    drawRoundRect(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(fill, Color.White, 0.2f), fill, androidx.compose.ui.graphics.lerp(fill, frame, 0.55f))),
-                        cornerRadius = r,
-                    )
-                    drawRoundRect(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent), endY = size.height * 0.45f),
-                        cornerRadius = r, size = Size(size.width, size.height * 0.45f),
-                    )
-                    drawRoundRect(androidx.compose.ui.graphics.lerp(frame, Color.Black, 0.15f).copy(alpha = 0.5f), cornerRadius = r,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    modernButton(if (wash != null) null else androidx.compose.ui.graphics.lerp(fill, frame, 0.1f), battle = true, wash = wash,
+                        // A list's rows run off the screen's edge: their right corners stay past it.
+                        corner = if (wash != null) 12.dp else BUTTON_CORNER)
                 }
                 // Gen 1 (Yellow): a button is its text box - white inside the double line.
                 else if (gen1Buttons) Modifier.drawBehind {
@@ -996,11 +1038,14 @@ internal fun ButtonLabel(
         textGeometricTransform = if (scaleX == 1f) null else androidx.compose.ui.text.style.TextGeometricTransform(scaleX = scaleX),
     )
     val weight = if (bold && !gen1Buttons) FontWeight.Bold else FontWeight.Normal
-    // VIEW MODERN: white bold letters with a soft shadow, never HeartGold's outline.
+    // VIEW MODERN: plain white letters, never HeartGold's outline.
     if (modernView && !gen1Buttons) {
         Text(
-            text, color = Color.White, fontSize = fontSize * (if (text.length > 5) 0.66f else 0.8f), maxLines = 1, fontWeight = FontWeight.Bold,
-            style = style.copy(textGeometricTransform = if (narrow == 1f) null else androidx.compose.ui.text.style.TextGeometricTransform(scaleX = narrow), shadow = Shadow(Color(0x55000000), Offset(0f, shadow), shadow * 2.5f)),
+            com.pokedaisy.app.companion.i18n.ModernCase.of(text), color = Color.White,
+            // Three sizes, whatever room the button has; a small button's own when that's less.
+            fontSize = minOf(if (fontSize.value > 48f) 28f else if (fontSize.value >= 28f) 20f else 16f, fontSize.value * 0.8f).sp,
+            maxLines = 1, fontWeight = FontWeight.SemiBold,
+            style = style.copy(textGeometricTransform = if (narrow == 1f) null else androidx.compose.ui.text.style.TextGeometricTransform(scaleX = narrow), shadow = null),
         )
         return
     }

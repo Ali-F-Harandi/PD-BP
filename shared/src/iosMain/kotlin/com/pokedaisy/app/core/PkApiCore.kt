@@ -25,6 +25,7 @@ import com.pokedaisy.app.core.pkapi.pk_api_nds_code_write
 import com.pokedaisy.app.core.pkapi.pk_api_gb_call_at
 import com.pokedaisy.app.core.pkapi.pk_api_save_state
 import com.pokedaisy.app.core.pkapi.pk_api_load_state
+import com.pokedaisy.app.core.pkapi.pk_api_game_crashed
 import com.pokedaisy.app.core.pkapi.pk_api_state_matches_save
 import com.pokedaisy.app.core.pkapi.pk_api_rom_patch
 import com.pokedaisy.app.core.pkapi.pk_api_rom_unpatch
@@ -102,7 +103,7 @@ import com.pokedaisy.app.core.pkapi.pk_nds_iosurface_release
 import com.pokedaisy.app.core.pkapi.pk_nds_is_rom
 import com.pokedaisy.app.core.pkapi.pk_nds_item5_effect
 import com.pokedaisy.app.core.pkapi.pk_nds_music_fade_out
-import com.pokedaisy.app.core.pkapi.pk_nds_music_read
+import com.pokedaisy.app.core.pkapi.pk_nds_music_play
 import com.pokedaisy.app.core.pkapi.pk_nds_music_start
 import com.pokedaisy.app.core.pkapi.pk_nds_music_stop
 import com.pokedaisy.app.core.pkapi.pk_nds_presented
@@ -111,10 +112,12 @@ import com.pokedaisy.app.core.pkapi.pk_nds_rom_revision
 import com.pokedaisy.app.core.pkapi.pk_nds_scale
 import com.pokedaisy.app.core.pkapi.pk_nds_set_cheats
 import com.pokedaisy.app.core.pkapi.pk_nds_set_cpu_boost
+import com.pokedaisy.app.core.pkapi.pk_nds_set_battle_zoom
 import com.pokedaisy.app.core.pkapi.pk_nds_set_draw
 import com.pokedaisy.app.core.pkapi.pk_nds_set_exp_share
 import com.pokedaisy.app.core.pkapi.pk_nds_set_hm_free
 import com.pokedaisy.app.core.pkapi.pk_nds_set_hm_owned
+import com.pokedaisy.app.core.pkapi.pk_nds_set_kit_arm9
 import com.pokedaisy.app.core.pkapi.pk_nds_set_keep_start_menu
 import com.pokedaisy.app.core.pkapi.pk_nds_set_scale
 import com.pokedaisy.app.core.pkapi.pk_nds_set_wild_off
@@ -125,21 +128,30 @@ import com.pokedaisy.app.core.pkapi.pk_nds_wide_draw
 import com.pokedaisy.app.core.pkapi.pk_nds_wide_enable
 import com.pokedaisy.app.core.pkapi.pk_nds_wide_scene
 import com.pokedaisy.app.core.pkapi.pk_nds_wide_window
+import com.pokedaisy.app.core.pkapi.pk_nds_set_kit_port
+import com.pokedaisy.app.core.pkapi.pk_api_wide_row
+import com.pokedaisy.app.core.pkapi.pk_api_wide_addr_count
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
+import kotlinx.cinterop.COpaquePointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.cstr
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.LongVar
+import kotlinx.cinterop.ULongVar
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
+import platform.Foundation.CFBridgingRelease
+import platform.Metal.MTLSharedEventProtocol
+import platform.posix.memcpy
 
 /**
  * The iPad's emulator core: a GBA or Game Boy game on mGBA through the plain C API in shared/src/commonMain/cpp/pk_api.h (built
@@ -232,8 +244,16 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
         val count = alloc<IntVar>()
         val samples = pk_api_audio(count.ptr) ?: return 0
         val n = minOf(count.value, dst.size)
-        for (i in 0 until n) dst[i] = samples[i]
+        if (n > 0) {
+            dst.usePinned { memcpy(it.addressOf(0), samples, (n * 2).toULong()) }
+        }
         n
+    }
+
+    /** Drains the native audio FIFO without copying samples (used while muted or fast-forwarding). */
+    fun discardAudio(): Int = memScoped {
+        val count = alloc<IntVar>()
+        if (pk_api_audio(count.ptr) == null) 0 else count.value
     }
 
     fun setAudioRate(rate: Double) = pk_api_set_audio_rate(rate)
@@ -343,6 +363,13 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
         if (crc !in 0L..0xFFFFFFFFL || baseCrc !in 0L..0xFFFFFFFFL || row.isEmpty()) return false
         return row.usePinned { pk_api_wide_add_derived(crc.toUInt(), baseCrc.toUInt(), it.addressOf(0), row.size) }
     }
+    /** A built-in EXPAND row's addresses (a game kit's EXPAND starts from one, KitMatch.addWide); null = no such row. */
+    fun wideRow(crc: Long): IntArray? {
+        val n = pk_api_wide_addr_count()
+        if (crc !in 0L..0xFFFFFFFFL || n !in 1..64) return null
+        val row = IntArray(n)
+        return row.takeIf { row.usePinned { pk_api_wide_row(crc.toUInt(), it.addressOf(0), n) } }
+    }
     fun configureWide(crc: Long): Boolean = crc in 0L..0xFFFFFFFFL && pk_api_wide_configure(crc.toUInt())
     fun setWideView(x: Int, y: Int, width: Int, height: Int) = pk_api_wide_set_view(x, y, width, height)
     fun wideVideo(): COpaquePointer? = pk_api_wide_video()
@@ -365,6 +392,8 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
     fun loadState(path: String): Boolean = pk_api_load_state(path)
     /** 1 = matches the battery file, 0 = changed, -1 = absent/unreadable; only 1 permits automatic resume. */
     fun stateMatchesSave(path: String): Int = pk_api_state_matches_save(path)
+    /** The GBA game has crashed: 0 = no, 1 = yes, 2 = yes, right after the start or a state load. Between frames. */
+    fun gameCrashed(): Int = pk_api_game_crashed()
 
     override fun readBytes(addr: Long, len: Int): ByteArray? {
         if (len <= 0 || len > MAX_READ) return null
@@ -423,6 +452,11 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
         if (pk_nds_active()) pk_nds_set_cpu_boost(on)
     }
 
+    /** BATTLE ZOOM, percent: a Gen 5 battle's 3D further back (melonDS's GPU3D::PkZoom, eased by the core). Emu thread. */
+    fun ndsBattleZoom(percent: Int) {
+        if (pk_nds_active()) pk_nds_set_battle_zoom(percent)
+    }
+
     /** Action Replay DS cheat codes; returns count loaded or -1 when no DS game is up. Emu thread. */
     fun ndsCheats(words: IntArray, lengths: IntArray): Int {
         if (!pk_nds_active()) return -1
@@ -440,7 +474,7 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
         if (pk_nds_active()) pk_nds_set_exp_share(mode, mask.toUInt())
     }
 
-    /** DS NO HMS NEEDED hooks (melonDS). Emu thread. */
+    /** DS NO HMS NEEDED hooks (every DS core). Emu thread. */
     fun ndsHmFree(on: Boolean) {
         if (pk_nds_active()) pk_nds_set_hm_free(on)
     }
@@ -483,6 +517,18 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
         if (triples.isEmpty()) pk_nds_set_wild_rates(null, 0)
         else triples.usePinned { pk_nds_set_wild_rates(it.addressOf(0), triples.size / 3) }
     }
+
+    /** A game kit's DS cart (KitMatch.useDs): its base (0 clears it), header code and revision, its port words; false =
+     * refused. Android's MgbaCore.pkNdsKitPort. Before the game starts. */
+    fun ndsKitPort(base: Int, code: String?, revision: Int, words: IntArray?): Boolean {
+        if (base == 0 || code == null || words == null || words.isEmpty()) return pk_nds_set_kit_port(0, null, 0, null, 0) != 0
+        if (code.length != 4) return false
+        return words.usePinned { pk_nds_set_kit_port(base, code.cstr, revision, it.addressOf(0).reinterpret(), words.size) } != 0
+    }
+
+    /** The running Boundless Black 2 build's ARM9 size and offset for the native header check (BoundlessBlack2.buildOf: one
+     * read off the cart has no row there); 0 clears it. Android's MgbaCore.pkNdsKitArm9. Before the game starts. */
+    fun ndsKitArm9(size: Int, offset: Int) = pk_nds_set_kit_arm9(size.toUInt(), offset.toUInt())
 
     /** A hack's own ITCM code under the PC / FLY jobs' hook (DsWildRates.itcmKeep: Boundless Black 2's), put back by the
      * core after every job and over a loaded state; empty [bytes] = none. Android's MgbaCore.pkNdsKeepItcm. Emu thread. */
@@ -538,8 +584,17 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
     val ndsGpuSupported: Int get() = pk_nds_gpu_supported()
     val ndsPresented: Boolean get() = pk_nds_active() && pk_nds_presented()
 
-    /** Acquired GPU-composited IOSurfaceRef + generation-qualified lease token; must be paired with [ndsIosurfaceRelease]. */
-    data class NdsIosurface(val surface: COpaquePointer, val token: Long)
+    /**
+     * Acquired GPU-composited IOSurfaceRef + generation-qualified lease token; must be paired with [ndsIosurfaceRelease].
+     * When ANGLE supports `EGL_ANGLE_metal_shared_event_sync`, [sharedEvent] and [signalValue] (> 0) carry the GPU fence
+     * that Metal waits on before sampling the wrapped IOSurface; otherwise null / 0 (native `glFinish` completed).
+     */
+    data class NdsIosurface(
+        val surface: COpaquePointer,
+        val token: Long,
+        val sharedEvent: MTLSharedEventProtocol? = null,
+        val signalValue: ULong = 0uL,
+    )
 
     /**
      * Retains and returns the latest GPU-composited IOSurfaceRef for the DS top screen (+ EXPAND window), writing
@@ -549,12 +604,17 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
     fun ndsIosurfaceAcquire(info: IntArray? = null): NdsIosurface? = memScoped {
         if (!pk_nds_active()) return@memScoped null
         val token = alloc<LongVar>()
+        val eventPtr = alloc<COpaquePointerVar>()
+        val signalVal = alloc<ULongVar>()
         val surf = if (info != null && info.size >= 6) {
-            info.usePinned { pk_nds_iosurface_acquire(it.addressOf(0), token.ptr) }
+            info.usePinned { pk_nds_iosurface_acquire(it.addressOf(0), token.ptr, eventPtr.ptr, signalVal.ptr) }
         } else {
-            pk_nds_iosurface_acquire(null, token.ptr)
+            pk_nds_iosurface_acquire(null, token.ptr, eventPtr.ptr, signalVal.ptr)
         } ?: return@memScoped null
-        NdsIosurface(surf, token.value)
+        val rawEvent = eventPtr.value
+        val sharedEvent = rawEvent?.let { CFBridgingRelease(it.reinterpret()) as? MTLSharedEventProtocol }
+        val waitValue = if (sharedEvent != null) signalVal.value else 0uL
+        NdsIosurface(surf, token.value, sharedEvent, waitValue)
     }
 
     /** Releases a lease token retained by [ndsIosurfaceAcquire]. Safe from any thread; stale generations are ignored. */
@@ -578,7 +638,7 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
     /** Fills [dst] (interleaved stereo shorts) with one frame of the music copy's audio; returns shorts written. */
     fun ndsMusicRead(dst: ShortArray): Int {
         if (!pk_nds_active() || dst.size < 2) return 0
-        val frames = dst.usePinned { pk_nds_music_read(it.addressOf(0), dst.size / 2) }
+        val frames = dst.usePinned { pk_nds_music_play(it.addressOf(0), dst.size / 2) }
         return if (frames > 0) frames * 2 else 0
     }
     fun ndsMusicFadeOut(frames: Int) {

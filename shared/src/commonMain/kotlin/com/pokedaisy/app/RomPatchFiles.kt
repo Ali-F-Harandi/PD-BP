@@ -55,8 +55,12 @@ object RomPatchFiles {
         return "${base.ifEmpty { "patched" }}.$extension"
     }
 
+    /** The patch in [source], its first bytes checked before the rest is read: picking the 128 MB ROM itself instead of its
+     * patch read the whole of it, and ran the app out of memory (Crashlytics, 1.7.0). */
     fun readPatch(source: Source): ByteArray = source.use {
         val bytes = Buffer()
+        while (bytes.size < 4) if (it.read(bytes, 4 - bytes.size) == -1L) break
+        if (!BpsPatch.looksLikeBps(bytes.snapshot().toByteArray())) throw BpsPatch.Error(BpsPatch.Reason.NOT_BPS)
         while (bytes.size <= BpsPatch.MAX_BYTES) {
             val count = it.read(bytes, minOf(65536, BpsPatch.MAX_BYTES + 1 - bytes.size))
             if (count == -1L) return bytes.readByteArray()

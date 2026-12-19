@@ -10,6 +10,14 @@ enum class CardStyle(val hoenn: Boolean, val lang: Char = 'E') { KANTO(false), H
     /** Italian / Spanish LeafGreen: their own back tilemap. */
     LEAFGREEN_IT(false, 'I'), LEAFGREEN_ES(false, 'S'),
     HOENN_DE(true, 'D'), HOENN_FR(true, 'F'), HOENN_IT(true, 'I'), HOENN_ES(true, 'S'),
+    /** Modern Emerald's: retail's card and art, its own mixed-case words and 7 money digits. */
+    MODERN_EMERALD(true),
+    /** Ruby / Sapphire's (English rev 1 / 2): its own card, drawn with the old text engine's font ([TrainerCardArt]). */
+    RUBY_SAPPHIRE(true),
+    /** English Ruby / Sapphire rev 0: the same card, the font before rev 1 redrew six glyphs. */
+    RUBY_SAPPHIRE_REV0(true),
+    /** Royal Sapphire's: Sapphire rev 1's card with its redrawn front pics. */
+    ROYAL_SAPPHIRE(true),
     /** Pokémon Crystal's (and German Kristall's): a Game Boy card of two pages, [Gen2TrainerCard]. */
     CRYSTAL(false),
     /** Gold / Silver's (English and German): Crystal's card with the boy alone, [Gen2TrainerCard]. */
@@ -54,6 +62,8 @@ data class TrainerCardSave(
     val museumWinnersOff: Long = -1,
     /** SaveBlock2.frontier.cardBattlePoints (Emerald). */
     val frontierBpOff: Long = -1,
+    /** Ruby / Sapphire's SaveBlock2.battleTower.totalBattleTowerWins, its best win streak the u16 after it (past 49 a star). */
+    val battleTowerOff: Long = -1,
     /** VAR_HOF_BRAG_STATE, the egg and link-win ones right after (FireRed's stickers). */
     val stickerVar: Int = -1,
     /** A flag worth one more star (Emerald Legacy's FLAG_CAUGHT_MEW: its fifth, on a black card); -1 = none. */
@@ -194,6 +204,42 @@ val TRAINER_CARD_EMERALD_LEGACY = TRAINER_CARD_EMERALD.copy(
     museumWinnersOff = 0x3008 + 8 * 32,
     frontierBpOff = 0xECE,
     extraStarFlag = 0x1CA,
+)
+
+/** Modern Emerald v3.6's sHoennToNationalOrder (ROM 0x088E2174): its Hoenn dex of 215, the National numbers past 386 its
+ * Sinnoh evolutions and later additions. */
+val MODERN_EMERALD_HOENN_TO_NATIONAL = intArrayOf(
+    252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271,
+    272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 399, 283, 284, 285, 286, 287, 288, 289, 63,
+    64, 65, 290, 291, 292, 293, 294, 295, 296, 297, 118, 119, 129, 130, 298, 183, 184, 74, 75, 76,
+    299, 408, 300, 301, 41, 42, 169, 72, 73, 302, 303, 304, 305, 306, 66, 67, 68, 307, 308, 309,
+    310, 311, 312, 81, 82, 404, 100, 101, 313, 314, 43, 44, 45, 182, 84, 85, 393, 315, 394, 316,
+    317, 318, 319, 320, 321, 322, 323, 218, 219, 324, 88, 89, 109, 110, 325, 326, 27, 28, 327, 227,
+    328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347,
+    348, 174, 39, 40, 349, 350, 351, 120, 121, 352, 353, 354, 355, 356, 395, 357, 392, 358, 359, 37,
+    38, 172, 25, 26, 54, 55, 360, 202, 177, 178, 203, 418, 231, 232, 127, 214, 111, 112, 409, 361,
+    362, 398, 363, 364, 365, 366, 367, 368, 369, 222, 170, 171, 370, 116, 117, 230, 371, 372, 373, 374,
+    375, 376, 377, 378, 379, 420, 421, 422, 380, 381, 382, 383, 384, 385, 386,
+)
+
+/**
+ * Modern Emerald v3.6: retail's card code (trainer_card.c and the dex counts as retail's, but HasAllHoennMons counts its
+ * whole Hoenn dex, JIRACHI and DEOXYS too) over its own save: SaveBlock1's flags +0x1364, vars +0x1490, gameStats
+ * +0x1690, contestWinners +0x2F84 (a 90-slot ITEMS pocket and more before them), SaveBlock2's struct Pokedex at +0x1C
+ * (58-byte arrays for its 432 National numbers: nationalMagic +0x1E) and cardBattlePoints +0xECA; the system flags,
+ * VAR_NATIONAL_DEX and the stats' numbers retail's. Offsets by `offsetof` compiled with the release's flags (gcc,
+ * `-mabi=apcs-gnu`) against its tag's headers, the flags, vars and seen copies matching what the save holds.
+ */
+val TRAINER_CARD_MODERN_EMERALD = TRAINER_CARD_EMERALD.copy(
+    style = CardStyle.MODERN_EMERALD,
+    gameStatsOff = 0x1690, flagsOff = 0x1364, varsOff = 0x1490,
+    nationalMagicOff = 0x1C + 2,
+    dexFlags = POKEDEX_MODERN_EMERALD.flags,
+    nationalCount = 432,
+    regionalDex = MODERN_EMERALD_HOENN_TO_NATIONAL,
+    allRegionalDrop = 0,
+    museumWinnersOff = 0x2F84 + 8 * 32,
+    frontierBpOff = 0xECA,
 )
 
 /**
@@ -416,6 +462,9 @@ data class TrainerCardInfo(
     val linkContests: Int = 0,
     val linkPokeblocks: Int = 0,
     val battlePoints: Int = 0,
+    /** Ruby / Sapphire's BATTLE TOWER line: wins and the best straight win streak (both capped at 9999). */
+    val battleTowerWins: Int = 0,
+    val battleTowerStreak: Int = 0,
     /** FireRed's Sticker Man stickers (VAR_HOF / EGG / LINK_WIN_BRAG_STATE): a level 1-4 each, 0 = none. */
     val stickers: List<Int> = emptyList(),
     /** The stars drawn, where a game counts them its own way ([TrainerCardSave.drawnStarFlags]); [stars] picks the colour. */
@@ -478,6 +527,8 @@ fun readTrainerCard(c: MemoryReader, cfg: NativeConfig): TrainerCardInfo? = runC
         val records = c.readCoreMemory(sb2 + first, (s.frontierRecordOffs.max() - first + 2).toInt())
         if (s.frontierRecordOffs.any { u16le(records, (it - first).toInt()) > 49 }) stars++
     }
+    val tower = if (s.battleTowerOff >= 0) c.readCoreMemory(sb2 + s.battleTowerOff, 4) else null
+    if (tower != null && minOf(u16le(tower, 2), 9999) > 49) stars++
     s.allCaughtStar?.let { all -> if (all.all { caught(it) }) stars++ }
     if (s.achievementBitsOff >= 0 && (s.achievementMagicOff < 0 || u16le(c.readCoreMemory(sb1 + s.achievementMagicOff, 2), 0) == 0xACE1)) {
         val bits = c.readCoreMemory(sb1 + s.achievementBitsOff, (s.achievementIds.max() / 8) + 1)
@@ -506,6 +557,8 @@ fun readTrainerCard(c: MemoryReader, cfg: NativeConfig): TrainerCardInfo? = runC
         linkContests = if (s.style.hoenn) capped(STAT_WON_LINK_CONTEST, 999) else 0,
         linkPokeblocks = if (s.style.hoenn) capped(STAT_POKEBLOCKS_WITH_FRIENDS, 0xFFFF) else 0,
         battlePoints = if (s.frontierBpOff >= 0) u16le(c.readCoreMemory(sb2 + s.frontierBpOff, 2), 0) else 0,
+        battleTowerWins = tower?.let { minOf(u16le(it, 0), 9999) } ?: 0,
+        battleTowerStreak = tower?.let { minOf(u16le(it, 2), 9999) } ?: 0,
         stickers = if (s.stickerVar >= 0) (0 until 3).map { variable(s.stickerVar + it) } else emptyList(),
         drawnStars = drawn,
         backIcons = if (s.iconVar >= 0) (0 until 6).map { cardIcon(c, s, variable(s.iconVar + it), variable(s.tintVar)) } else emptyList(),

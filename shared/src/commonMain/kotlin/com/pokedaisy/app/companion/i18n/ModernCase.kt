@@ -13,7 +13,7 @@ package com.pokedaisy.app.companion.i18n
 object ModernCase {
     /** Short forms with a vowel (the rule below keeps ones without: FF, PC, HP, DS, GBC, TM...). */
     private val KEEP = setOf(
-        "HUD", "GBA", "EXP", "IV", "EV", "RA", "CPU", "FPS", "OK", "ID", "ROM", "BIOS", "USB", "UI",
+        "HUD", "GBA", "EXP", "IV", "EV", "RA", "CPU", "FPS", "OK", "KO", "ID", "ROM", "BIOS", "USB", "UI",
         "QR", "USA", "EU", "JPEG", "PNG", "GIF", "TTF", "OTF", "AI", "OT", "VS", "NPC", "IP", "DNS", "API", "AM", "PM",
         "PKMN", "BGM", "SHA", "IPS", "UPS", "BPS", "TV", "LED", "OLED", "GPU", "SOC",
     )
@@ -32,7 +32,7 @@ object ModernCase {
         "CODEBREAKER" to "CodeBreaker", "XBRZ" to "xBRZ", "XBR" to "xBR", "SCALEFX" to "ScaleFX", "GITHUB" to "GitHub",
         "GOOGLE" to "Google", "KO-FI" to "Ko-fi", "PATREON" to "Patreon", "FIRERED" to "FireRed", "LEAFGREEN" to "LeafGreen",
         "HEARTGOLD" to "HeartGold", "SOULSILVER" to "SoulSilver", "THOR" to "Thor", "BLUETOOTH" to "Bluetooth",
-        "WI-FI" to "Wi-Fi", "NUZLOCKE" to "Nuzlocke", "RAOFFLINEPROXY" to "RAOfflineProxy", "DELTA" to "Delta", "NR" to "Nr",
+        "WI-FI" to "Wi-Fi", "NUZLOCKE" to "Nuzlocke", "RAOFFLINEPROXY" to "RAOfflineProxy", "DELTA" to "Delta", "NR" to "Nr", "SP" to "Sp",
     )
 
     /** German words that stay small inside a label (everything else keeps its capital: nouns can't be told apart). */
@@ -115,7 +115,8 @@ object ModernCase {
         if (language == AppLanguage.JA || language == AppLanguage.KO || language == AppLanguage.ZH) return text
         // Only a label in capitals: text mostly in small letters is someone's own words (a game's names, a description). A
         // label may carry a few small-letter words ("e.g.", "2x"), which stay as written.
-        val small = text.count { it.isLowerCase() && it != 'é' }
+        // (a multiplier's x, "ROCK 2x" / "ICE ½x", is a number's, not a word's).
+        val small = text.indices.count { i -> text[i].isLowerCase() && text[i] != 'é' && !(text[i] == 'x' && i > 0 && (text[i - 1].isDigit() || text[i - 1] in "½¼")) }
         val big = text.count { it.isUpperCase() }
         if (big < 2 || small * 4 >= big) return text
         val title = forceTitle || !forceLabel && text !in labelsOf(language)
@@ -158,7 +159,7 @@ object ModernCase {
         // POKéDEX'S, POKéMON-LIKE: the name part, then the rest small.
         NAMES.entries.firstOrNull { (k, _) -> w.length > k.length && w.startsWith(k) && !w[k.length].isLetter() }
             ?.let { (k, v) -> return v + w.substring(k.length).lowercase() }
-        if (keeps(w, previous, atEnd) || language == AppLanguage.DE && w in GERMAN_KEEP) return w
+        if (keeps(w, previous, atEnd) || language == AppLanguage.DE && w in GERMAN_KEEP || language == AppLanguage.EN && w == "PAR") return w
         val small = w.lowercase()
         return when {
             first -> capital(small)

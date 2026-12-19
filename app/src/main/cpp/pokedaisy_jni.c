@@ -142,14 +142,21 @@ Java_com_pokedaisy_app_MgbaCore_pkFinishSave(JNIEnv* env, jobject thiz, jint max
     return pk_api_finish_save(maxFrames);
 }
 
-/** CLOUD SYNC's copy while a game runs: only a save the game isn't writing.
- * DS saves sync when the game closes or sleeps. */
+/** The game has crashed (pk_api_game_crashed; a DS game: pk_nds_game_crashed). */
+JNIEXPORT jint JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkGameCrashed(JNIEnv* env, jobject thiz) {
+    return pk_nds_active() ? pk_nds_game_crashed() : pk_api_game_crashed();
+}
+
+/** Nothing the game saves reaches its file: it opened read-only, or none can be made there. */
 JNIEXPORT jboolean JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkSaveReadOnly(JNIEnv* env, jobject thiz) {
-    if (pk_nds_active()) return JNI_FALSE;
+    if (pk_nds_active()) return pk_nds_save_read_only() ? JNI_TRUE : JNI_FALSE;
     return pk_api_save_read_only() ? JNI_TRUE : JNI_FALSE;
 }
 
+/** CLOUD SYNC's copy while a game runs: only a save the game isn't writing.
+ * DS saves sync when the game closes or sleeps. */
 JNIEXPORT jboolean JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkSaveDirty(JNIEnv* env, jobject thiz) {
     if (pk_nds_active()) return JNI_TRUE;
@@ -710,19 +717,54 @@ static bool pk_read_any(uint32_t addr, uint8_t* dst, int len) {
     return ok;
 }
 
+// pkReadInto's staging buffer: kept and grown, never freed (a DS RamSnapshot is 4 MB a sample: a malloc / free of that
+// each time faulted ~1000 fresh pages in). One caller at a time holds it; another meanwhile mallocs its own.
+static pthread_mutex_t pk_readIntoLock = PTHREAD_MUTEX_INITIALIZER;
+static uint8_t* pk_readIntoBuf = NULL;
+static size_t pk_readIntoCap = 0;
+
 // [dst]'s length of bytes at [addr], into [dst] (no new array: RamSnapshot copies the game's RAM with it each sample).
+// Never calls pk_read_any (which acquires pk_coreLock) inside GetPrimitiveArrayCritical: blocking inside a JNI
+// critical section violates the JNI spec and can stall ART GC or deadlock. Read into a staging buffer, then copied in.
 JNIEXPORT jboolean JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkReadInto(JNIEnv* env, jobject thiz, jlong addr, jbyteArray dst) {
     jsize len = (*env)->GetArrayLength(env, dst);
     if (len <= 0 || len > (1 << 24)) {
         return JNI_FALSE;
     }
-    uint8_t* p = (*env)->GetPrimitiveArrayCritical(env, dst, NULL);
-    if (!p) {
+    uint8_t stackBuf[4096];
+    uint8_t* tmp = NULL;
+    bool kept = false;
+    if (len <= (jsize) sizeof(stackBuf)) {
+        tmp = stackBuf;
+    } else if (pthread_mutex_trylock(&pk_readIntoLock) == 0) {
+        if (pk_readIntoCap < (size_t) len) {
+            uint8_t* grown = (uint8_t*) realloc(pk_readIntoBuf, (size_t) len);
+            if (grown) {
+                pk_readIntoBuf = grown;
+                pk_readIntoCap = (size_t) len;
+            }
+        }
+        if (pk_readIntoCap >= (size_t) len) {
+            tmp = pk_readIntoBuf;
+            kept = true;
+        } else {
+            pthread_mutex_unlock(&pk_readIntoLock);
+        }
+    }
+    if (!tmp) tmp = (uint8_t*) malloc((size_t) len);
+    if (!tmp) {
         return JNI_FALSE;
     }
-    bool ok = pk_read_any((uint32_t) addr, p, len);
-    (*env)->ReleasePrimitiveArrayCritical(env, dst, p, 0);
+    bool ok = pk_read_any((uint32_t) addr, tmp, len);
+    if (ok) {
+        (*env)->SetByteArrayRegion(env, dst, 0, len, (const jbyte*) tmp);
+    }
+    if (kept) {
+        pthread_mutex_unlock(&pk_readIntoLock);
+    } else if (tmp != stackBuf) {
+        free(tmp);
+    }
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -1222,6 +1264,25 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsWildRates(JNIEnv* env, jobject thiz, jintAr
     (*env)->ReleaseIntArrayElements(env, triples, t, JNI_ABORT);
 }
 
+// WILD PIN on a DS game: Gen 5 [zone, first, species, min, max, orig slot words...]; Gen 4 [map, -1, species, min, max,
+// (offset | width << 16 | check << 24, orig, value) triples...] (empty: out). Emu thread.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsWildPin(JNIEnv* env, jobject thiz, jintArray pin) {
+    if (!pk_nds_active() || !pin) return;
+    jsize len = (*env)->GetArrayLength(env, pin);
+    if (len < 6) { pk_nds_set_wild_pin(-1, 0, 0, NULL, 0, 0, 0); return; }
+    jint* p = (*env)->GetIntArrayElements(env, pin, NULL);
+    if (p[1] == -1) pk_nds_set_wild_pin_writes(p[0], (const uint32_t*) (p + 5), (len - 5) / 3);
+    else pk_nds_set_wild_pin(p[0], p[1], len - 5, (const uint32_t*) (p + 5), p[2], p[3], p[4]);
+    (*env)->ReleaseIntArrayElements(env, pin, p, JNI_ABORT);
+}
+
+// WILD PIN's state on a DS game (pk_nds_wild_pin_state; 0 with none). Emu thread.
+JNIEXPORT jint JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsWildPinState(JNIEnv* env, jobject thiz) {
+    return pk_nds_active() ? pk_nds_wild_pin_state() : 0;
+}
+
 // OTHER VERSION: [map, offset, own, other] quads (empty: off). Emu thread.
 JNIEXPORT void JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkNdsOtherVersion(JNIEnv* env, jobject thiz, jintArray quads) {
@@ -1252,11 +1313,12 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsKitPort(JNIEnv* env, jobject thiz, jint bas
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
-// A game kit's Boundless Black 2 build: its header's ARM9 size for the native header check (0 clears it). Before the game
+// A Boundless Black 2 build of a game kit's, or read off the cart: its header's ARM9 size and offset for the native header
+// check (size 0 clears it). Before the game
 // starts.
 JNIEXPORT void JNICALL
-Java_com_pokedaisy_app_MgbaCore_pkNdsKitArm9(JNIEnv* env, jobject thiz, jint size) {
-    pk_nds_set_kit_arm9((uint32_t) size);
+Java_com_pokedaisy_app_MgbaCore_pkNdsKitArm9(JNIEnv* env, jobject thiz, jint size, jint offset) {
+    pk_nds_set_kit_arm9((uint32_t) size, (uint32_t) offset);
 }
 
 JNIEXPORT void JNICALL
@@ -1268,6 +1330,18 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsSetDraw(JNIEnv* env, jobject thiz, jboolean
 JNIEXPORT void JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkNdsCpuBoost(JNIEnv* env, jobject thiz, jboolean on) {
     if (pk_nds_active()) pk_nds_set_cpu_boost(on == JNI_TRUE);
+}
+
+// DS 60 FPS: the DS games' 30 fps 3D with in-between scenes (melonDS). Emu thread, between frames.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsSmooth(JNIEnv* env, jobject thiz, jboolean on) {
+    if (pk_nds_active()) pk_nds_set_smooth(on == JNI_TRUE);
+}
+
+// BATTLE ZOOM: a Gen 5 battle's 3D drawn [percent] / 100 times further back (melonDS). Emu thread, between frames.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsBattleZoom(JNIEnv* env, jobject thiz, jint percent) {
+    if (pk_nds_active()) pk_nds_set_battle_zoom(percent);
 }
 
 // DS CORE: which DS core the next pkInit of a DS cart starts (companion.DsCore.CORE_*: 0 melonDS, 1 DSperate, 2 BananaDS). Emu thread.
@@ -1314,6 +1388,30 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsLevelCap(JNIEnv* env, jobject thiz, jint le
     if (pk_nds_active()) pk_nds_set_level_cap((int) level);
 }
 
+// ALWAYS CATCH on the DS (pk_nds_field.cpp's pk_nds_always_catch_tick). Emu thread.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsAlwaysCatch(JNIEnv* env, jobject thiz, jboolean on) {
+    if (pk_nds_active()) pk_nds_set_always_catch(on != JNI_FALSE);
+}
+
+// LOW HP BEEP off on the DS (pk_nds_field.cpp's pk_nds_low_hp_quiet_tick). Emu thread.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsLowHpQuiet(JNIEnv* env, jobject thiz, jboolean on) {
+    if (pk_nds_active()) pk_nds_set_low_hp_quiet(on != JNI_FALSE);
+}
+
+// EASY FISHING on the DS (pk_nds_field.cpp's pk_nds_easy_fishing_tick). Emu thread.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsEasyFishing(JNIEnv* env, jobject thiz, jboolean on) {
+    if (pk_nds_active()) pk_nds_set_easy_fishing(on != JNI_FALSE);
+}
+
+// FIELD POISON off on the DS (pk_nds.cpp's fieldPoisonQuietTick). Emu thread.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsFieldPoisonQuiet(JNIEnv* env, jobject thiz, jboolean on) {
+    if (pk_nds_active()) pk_nds_set_field_poison_quiet(on != JNI_FALSE);
+}
+
 // INSTANT TEXT on the DS: our code into the game (pk_nds_code_write). Emu thread.
 JNIEXPORT jboolean JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkNdsCodeWrite(JNIEnv* env, jobject thiz, jlong addr, jbyteArray bytes) {
@@ -1331,7 +1429,7 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsKeepStartMenu(JNIEnv* env, jobject thiz, jb
     if (pk_nds_active()) pk_nds_set_keep_start_menu(on == JNI_TRUE);
 }
 
-// NO HMS NEEDED on Platinum / HeartGold / SoulSilver (melonDS): the party move checks' hooks, from the next frame. Emu thread.
+// NO HMS NEEDED on Platinum / HeartGold / SoulSilver (every DS core): the party move checks' hooks, from the next frame. Emu thread.
 JNIEXPORT void JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkNdsHmFree(JNIEnv* env, jobject thiz, jboolean on) {
     if (pk_nds_active()) pk_nds_set_hm_free(on == JNI_TRUE);
@@ -1359,6 +1457,14 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsSetScale(JNIEnv* env, jobject thiz, jint sc
 JNIEXPORT jboolean JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkNdsGpuWaits(JNIEnv* env, jobject thiz) {
     return pk_nds_active() && pk_nds_gpu_waits() ? JNI_TRUE : JNI_FALSE;
+}
+
+// What the GPU path's picture was made of, for the watchdog's line ("" off it). Emu thread, after a frame.
+JNIEXPORT jstring JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsDescribePicture(JNIEnv* env, jobject thiz) {
+    char line[512] = "";
+    if (pk_nds_active()) pk_nds_describe_picture(line, sizeof(line));
+    return (*env)->NewStringUTF(env, line);
 }
 
 // The scale in effect (1: software), and whether the GPU path can run here (-1 not tried yet, 0 no, 1 yes).
@@ -1417,7 +1523,7 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsMusicRead(JNIEnv* env, jobject thiz, jshort
     if (!pk_nds_active()) return 0;
     jsize len = (*env)->GetArrayLength(env, out);
     jshort* buf = (*env)->GetShortArrayElements(env, out, NULL);
-    int n = pk_nds_music_read(buf, len / 2);
+    int n = pk_nds_music_play(buf, len / 2);
     (*env)->ReleaseShortArrayElements(env, out, buf, 0);
     return 2 * n;
 }

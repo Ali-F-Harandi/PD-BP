@@ -40,6 +40,8 @@ Everything below works as the rest of this manual describes, in the same games:
 - **DS games**: both screens in every `DS LAYOUT`, the touch screen floating in when the game wants it, the stylus by
   touch, and the DS's `BATTLE BUTTONS`.
 - **Tips**: the feature tips show over the game, once the field is calm.
+- **Crash reports**: off until you turn `CRASH REPORTS` on in the library's `SETTINGS`. The app asks once, after a few
+  days (see [what PokeDaisy sends](troubleshooting.md#what-does-pokedaisy-send-over-the-internet)).
 
 A game whose code PokeDaisy doesn't recognise shows `N/A` on the rows that need it, as on Android. Some rows show
 `N/A` for a moment while a game opens and its code is checked.

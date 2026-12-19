@@ -405,6 +405,24 @@ static const char* const zoomOutRows[] = {
 };
 const struct pd_mono PD_ICON_ZOOM_OUT = { 16, 16, zoomOutRows };
 
+static const char* const bulbRows[] = {
+    "000011110000",
+    "001111111100",
+    "011111111110",
+    "111111111111",
+    "111111111111",
+    "111111111111",
+    "011111111110",
+    "001111111100",
+    "000111111000",
+    "000111111000",
+    "000000000000",
+    "000111111000",
+    "000000000000",
+    "000011110000",
+};
+const struct pd_mono PD_ICON_BULB = { 12, 14, bulbRows };
+
 static const char* const tab_party[] = {
     ".....kkkkkk.....",
     "...kkrrrrrrkk...",
@@ -544,6 +562,46 @@ static const char* const tab_grave[] = {
 };
 static const uint32_t tab_grave_colors[] = { 0x303038, 0xE0E0E8, 0xA8A8B8, 0x686878, 0x58B848, 0x388830 };
 
+static const char* const tab_sparkles[] = {
+    "................",
+    "......k.........",
+    ".....kyk........",
+    ".....kyk........",
+    "....kyWyk.....k.",
+    "..kkyWWWykk..kpk",
+    ".kyyWWWWWyyk.kpk",
+    "..kkyWWWykk.kpWpk",
+    "....kyWyk....kpk",
+    ".....kyk.....kpk",
+    ".....kyk......k.",
+    "......k...k.....",
+    ".........kbk....",
+    "........kbWbk...",
+    ".........kbk....",
+    "..........k.....",
+};
+static const uint32_t tab_sparkles_colors[] = { 0x303038, 0xF8C830, 0xFFF4C0, 0xF070A8, 0x58A8F0 };
+
+static const char* const tab_missions[] = {
+    "................",
+    ".....kkkkkk.....",
+    "..kkkkSSSSkkkk..",
+    ".kBBkSSSSSSkBBk.",
+    ".kBWkkkkkkkkWBk.",
+    ".kBWWWWWWWWWWBk.",
+    ".kBWllllWWWWWBk.",
+    ".kBWWWWWWWWWgBk.",
+    ".kBWlllllWWgWBk.",
+    ".kBWWWWWgWgWWBk.",
+    ".kBWllllWgWWWBk.",
+    ".kBWWWWWWWWWWBk.",
+    ".kBWllllllWWWBk.",
+    ".kBWWWWWWWWWWBk.",
+    ".kBBBBBBBBBBBBk.",
+    "..kkkkkkkkkkkk..",
+};
+static const uint32_t tab_missions_colors[] = { 0x303038, 0xB07840, 0xF8F8F0, 0xC0C8D0, 0x8890A0, 0x38B048 };
+
 static const char* const tab_card[] = {
     ".kkkkkkkkkkkkkk.",
     "khhhhhhhhhhhhhhk",
@@ -605,6 +663,8 @@ const struct pd_art PD_TAB_ART[] = {
     { 16, 16, tab_boxes, "kwsgrby", tab_boxes_colors },
     { 16, 15, tab_guide, "kdbywsr", tab_guide_colors },
     { 16, 16, tab_grave, "kwsdgG", tab_grave_colors },
+    { 16, 16, tab_sparkles, "kyWpb", tab_sparkles_colors },
+    { 16, 16, tab_missions, "kBWSlg", tab_missions_colors },
     { 16, 12, tab_card, "khcasply", tab_card_colors },
     { 16, 14, tab_states, "kbsdwl", tab_states_colors },
     { 16, 15, tab_achievements, "kyhod", tab_achievements_colors },

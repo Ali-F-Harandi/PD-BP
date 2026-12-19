@@ -58,7 +58,7 @@ object GameTitles {
     internal fun randomizedTitle(rom: File, code: String?): String? {
         if (RomIdentity.isGameBoy(rom)) {
             if (RomArchive.romSize(rom) > 0x200000) return null
-            val game = runCatching { com.pokedaisy.app.companion.data.GbRandomizer.recognise(RomArchive.open(rom).use { it.readBytes() }) }.getOrNull()
+            val game = runCatching { com.pokedaisy.app.companion.data.GbRandomizer.recognise(RomArchive.readAll(rom)) }.getOrNull()
             return game?.let { GameTitleCatalog.randomizedTitle(it.retailSha1, it.title) }
         }
         if (RomIdentity.isNds(rom)) {
@@ -73,7 +73,7 @@ object GameTitles {
         }
         // The library's own RANDOMIZE output: LeafGreen, Ruby, Sapphire (FireRed / Emerald's pass UPR's check above).
         if (code in setOf("BPGE", "AXVE", "AXPE") && size == 0x1000000L) {
-            val game = runCatching { com.pokedaisy.app.companion.data.RomRandomizer.recognise(RomArchive.open(rom).use { it.readBytes() }) }.getOrNull()
+            val game = runCatching { com.pokedaisy.app.companion.data.RomRandomizer.recognise(RomArchive.readAll(rom)) }.getOrNull()
             return game?.let { GameTitleCatalog.randomizedTitle(it.retailSha1, it.title) }
         }
         return null

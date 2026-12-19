@@ -31,6 +31,7 @@ class ReusableTmsTest {
         "Pokemon Ultra Violet (v1.22).gba" to 3,
         "Pokemon Celia's Stupid Romhack (v1.1.4).gba" to 3,
         "Pokemon Royal Sapphire (v1.7).gba" to 1,
+        "Pokemon Light Platinum (Light Platinum+).gba" to 1,
         // One of FireRed's three left: none, it would still use TMs up elsewhere.
         "Pokemon Ash Gray (v4.5.3).gba" to 0,
         "Pokemon Ghost Grey (v1.0.4).gba" to 0,
@@ -39,6 +40,8 @@ class ReusableTmsTest {
         // Their own TM code: Radical Red / Unbound / SoulGold's TMs never run out ([ReusableTms.BUILT_IN]).
         "Pokemon Radical Red (v4.1).gba" to 0,
         "Pokemon Unbound (v2.1.1.1).gba" to 0,
+        "Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba" to 0,
+        "Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba" to 0,
         "Pokemon SoulGold (v1.1.4).gba" to 0,
         "Pokemon SoulGold (v1.2) (Alt 2).gba" to 0,
         "Pokemon SoulGold (v1.2.1).gba" to 0,
@@ -102,7 +105,11 @@ class ReusableTmsTest {
         // name -> a TM's byte and the HMs', or null = built with reusable TMs.
         val cases = listOf(
             "Pokemon Wishes of Tomorrow (v1.2.6).gba" to (0x10 to 0x11),
+            // 1.3.x: its TMs carry the HMs' byte already (built reusable).
+            "Pokemon Wishes of Tomorrow (v1.3.2).gba" to null,
+            "Pokemon Wishes of Tomorrow (v1.3.0).gba" to null,
             "Pokemon Homestead (v1.0.1).gba" to (0x10 to 0x11),
+            "Pokemon Emerald Ex (v1.0.5).gba" to (0x00 to 0x01),
             "Pokemon Heart and Soul (v2.0.6).gba" to (0x18 to 0x19),
             "Pokemon Heart and Soul Legends (M9.16).gba" to (0x18 to 0x19),
             "Pokemon Emerald Seaglass (v3.0).gba" to (0x00 to 0x01),
@@ -110,6 +117,8 @@ class ReusableTmsTest {
             "Pokemon Emerald Imperium (v1.3.1).gba" to null,
             "Pokemon Too Many Types 2 (v1.5.2).gba" to null,
             "Pokemon Generation 3 Evolved (v1.0.26).gba" to null,
+            "Pokemon Generation 3 Evolved (v1.1.6).gba" to null,
+            "Pokemon Generation 3 Evolved (v1.1.7).gba" to null,
             "Pokemon Ceruleum (v1.1.1).gba" to null,
             "Pokemon Crestfall (v2.1.0).gba" to null,
             "Pokemon SoulGold (v1.2.1).gba" to null,

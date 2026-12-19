@@ -81,6 +81,7 @@ class RomArchiveTest {
         }
 
     private fun assertReadsAsTheRom(archive: File) {
+        assertArrayEquals(rom, RomArchive.readAll(archive))
         val gba = plain()
         assertTrue(RomArchive.isArchive(archive))
         assertEquals(rom.size.toLong(), RomArchive.romSize(archive))

@@ -9,6 +9,7 @@ import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import platform.Metal.MTLSharedEventProtocol
 import platform.Metal.MTLTextureProtocol
 import platform.posix.memcpy
 
@@ -16,7 +17,7 @@ import platform.posix.memcpy
  * Lock-minimized frame handoff from the dedicated emulator thread to the Metal presentation thread.
  *
  * CPU frames rotate across three slots (write / ready / present) so neither [memcpy] on the
- * emulator thread nor [MTLTextureProtocol.replaceRegion] on the main thread holds [lock].
+ * emulator thread nor [MTLTextureProtocol.replaceRegion] on the render thread holds [lock].
  * External GPU textures (future ANGLE IOSurface 2x-8x DS frames) swap a texture handle under the
  * same short mutex with independent logical vs. texel dimensions and zero CPU copy.
  */
@@ -32,6 +33,8 @@ class IosFrameBuffer {
         var texelH = 0
         var window: WideCamera.Window? = null
         var externalTexture: MTLTextureProtocol? = null
+        var externalWaitEvent: MTLSharedEventProtocol? = null
+        var externalWaitValue: ULong = 0uL
         var externalRelease: (() -> Unit)? = null
 
         fun ensureCapacity(bytes: Int) {
@@ -51,6 +54,8 @@ class IosFrameBuffer {
             texelH = 0
             window = null
             externalTexture = null
+            externalWaitEvent = null
+            externalWaitValue = 0uL
             return takeRelease()
         }
     }
@@ -63,7 +68,8 @@ class IosFrameBuffer {
     private var hasReadyCpu = false
     private var hasPresentCpu = false
     private var generation = 0L
-    private var fallbackCpuPixels = ByteArray(0)
+    private var fallbackWritePixels = ByteArray(0)
+    private var fallbackReadyPixels = ByteArray(0)
     private var fallbackCpuW = 0
     private var fallbackCpuH = 0
 
@@ -145,6 +151,8 @@ class IosFrameBuffer {
         dst.texelH = texelH
         dst.window = window
         dst.externalTexture = null
+        dst.externalWaitEvent = null
+        dst.externalWaitValue = 0uL
         val staleWriteRelease = dst.takeRelease()
         val staleReadyRelease = synchronized(lock) {
             val prev = readySlot
@@ -169,6 +177,8 @@ class IosFrameBuffer {
         texelW: Int = texture.width.toInt(),
         texelH: Int = texture.height.toInt(),
         window: WideCamera.Window? = null,
+        waitEvent: MTLSharedEventProtocol? = null,
+        waitValue: ULong = 0uL,
         onRelease: (() -> Unit)? = null,
     ): Boolean {
         if (logicalW <= 0 || logicalH <= 0 || texelW <= 0 || texelH <= 0) return false
@@ -181,6 +191,8 @@ class IosFrameBuffer {
         dst.texelH = texelH
         dst.window = window
         dst.externalTexture = texture
+        dst.externalWaitEvent = if (waitEvent != null && waitValue != 0uL) waitEvent else null
+        dst.externalWaitValue = if (waitEvent != null && waitValue != 0uL) waitValue else 0uL
         dst.externalRelease = onRelease
         val staleReadyRelease = synchronized(lock) {
             val prev = readySlot
@@ -197,17 +209,24 @@ class IosFrameBuffer {
         return true
     }
 
-    /** Emu thread: records a 1x CPU RGBA8888 copy alongside an external GPU texture (for [DsShotBackdrop]). */
+    /**
+     * Emu thread: records a 1x CPU RGBA8888 copy alongside an external GPU texture (for [DsShotBackdrop],
+     * the frozen picture behind menus and bug reports), every frame so a snapshot is never older than the
+     * newest staged frame; the [memcpy] goes into a back buffer outside [lock], only the swap is locked.
+     */
     fun recordCpuSnapshot(src: COpaquePointer, width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
         val byteCount = width.toLong() * height.toLong() * 4L
         if (byteCount <= 0L || byteCount > Int.MAX_VALUE) return
         val bytes = byteCount.toInt()
+        if (fallbackWritePixels.size < bytes) fallbackWritePixels = ByteArray(bytes)
+        fallbackWritePixels.usePinned { pinned ->
+            memcpy(pinned.addressOf(0), src, bytes.toULong())
+        }
         synchronized(lock) {
-            if (fallbackCpuPixels.size < bytes) fallbackCpuPixels = ByteArray(bytes)
-            fallbackCpuPixels.usePinned { pinned ->
-                memcpy(pinned.addressOf(0), src, bytes.toULong())
-            }
+            val prev = fallbackReadyPixels
+            fallbackReadyPixels = fallbackWritePixels
+            fallbackWritePixels = prev
             fallbackCpuW = width
             fallbackCpuH = height
         }
@@ -217,28 +236,30 @@ class IosFrameBuffer {
      * Thread-safe copy of the most recently staged (or presented) CPU RGBA8888 frame.
      * Used by iOS [IosDsShots] for `DsShotBackdrop` without requiring Android's `PixelCopy`.
      */
-    fun snapshotLatestCpuFrame(): CpuFrameSnapshot? = synchronized(lock) {
-        val slot = when {
-            dirty && hasReadyCpu && readySlot.externalTexture == null -> readySlot
-            hasPresentCpu && presentSlot.externalTexture == null -> presentSlot
-            hasReadyCpu && readySlot.externalTexture == null -> readySlot
-            else -> null
-        }
-        if (slot != null) {
-            val w = slot.texelW
-            val h = slot.texelH
-            val byteCount = w.toLong() * h.toLong() * 4L
-            if (w > 0 && h > 0 && byteCount > 0L && byteCount <= slot.pixels.size.toLong()) {
-                return@synchronized CpuFrameSnapshot(slot.pixels.copyOf(byteCount.toInt()), w, h)
+    fun snapshotLatestCpuFrame(): CpuFrameSnapshot? {
+        return synchronized(lock) {
+            val slot = when {
+                dirty && hasReadyCpu && readySlot.externalTexture == null -> readySlot
+                hasPresentCpu && presentSlot.externalTexture == null -> presentSlot
+                hasReadyCpu && readySlot.externalTexture == null -> readySlot
+                else -> null
             }
+            if (slot != null) {
+                val w = slot.texelW
+                val h = slot.texelH
+                val byteCount = w.toLong() * h.toLong() * 4L
+                if (w > 0 && h > 0 && byteCount > 0L && byteCount <= slot.pixels.size.toLong()) {
+                    return@synchronized CpuFrameSnapshot(slot.pixels.copyOf(byteCount.toInt()), w, h)
+                }
+            }
+            val fw = fallbackCpuW
+            val fh = fallbackCpuH
+            val fBytes = fw.toLong() * fh.toLong() * 4L
+            if (fw > 0 && fh > 0 && fBytes > 0L && fBytes <= fallbackReadyPixels.size.toLong()) {
+                return@synchronized CpuFrameSnapshot(fallbackReadyPixels.copyOf(fBytes.toInt()), fw, fh)
+            }
+            null
         }
-        val fw = fallbackCpuW
-        val fh = fallbackCpuH
-        val fBytes = fw.toLong() * fh.toLong() * 4L
-        if (fw > 0 && fh > 0 && fBytes > 0L && fBytes <= fallbackCpuPixels.size.toLong()) {
-            return@synchronized CpuFrameSnapshot(fallbackCpuPixels.copyOf(fBytes.toInt()), fw, fh)
-        }
-        null
     }
 
     /**
@@ -250,7 +271,8 @@ class IosFrameBuffer {
         if (external != null) {
             val release = slot.takeRelease()
             val ok = renderer.setExternalTexture(
-                external, slot.logicalW, slot.logicalH, slot.texelW, slot.texelH, slot.window, release,
+                external, slot.logicalW, slot.logicalH, slot.texelW, slot.texelH, slot.window,
+                waitEvent = slot.externalWaitEvent, waitValue = slot.externalWaitValue, onRelease = release,
             )
             if (!ok) release?.invoke()
             ok
@@ -295,7 +317,8 @@ class IosFrameBuffer {
             hasReadyCpu = false
             fallbackCpuW = 0
             fallbackCpuH = 0
-            fallbackCpuPixels = ByteArray(0)
+            fallbackReadyPixels = ByteArray(0)
+            fallbackWritePixels = ByteArray(0)
             readySlot.resetMetadata() to writeSlot.resetMetadata()
         }
         r1?.invoke()

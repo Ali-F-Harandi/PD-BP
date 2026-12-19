@@ -8,7 +8,7 @@ mkdir -p "$out"
 tmp="$(mktemp -d)"
 {
     echo "PokeDaisy $version's submodules (not included: fetch them with git submodule update --init):"
-    git submodule status | sed 's/^[-+ ]//' | while read -r sha path _; do
+    git submodule status --cached | sed 's/^[-+ ]//' | while read -r sha path _; do
         echo "$path $(git config -f .gitmodules "submodule.$path.url") $sha"
     done
 } > "$tmp/SUBMODULES.txt"

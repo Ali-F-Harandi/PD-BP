@@ -31,6 +31,7 @@ class IosEmulatorLoop(
     private val onTick: (nowSeconds: Double, shouldYield: () -> Boolean) -> Unit,
     private val onResumed: () -> Unit = {},
     private val onStop: () -> Unit = {},
+    private val shouldContinue: () -> Boolean = { false },
     private val nowSeconds: () -> Double = { CACurrentMediaTime() },
 ) {
     private enum class State { IDLE, STARTING, RUNNING, STOPPING, STOPPED }
@@ -57,7 +58,8 @@ class IosEmulatorLoop(
     private var vsyncPending = false
     private var vsyncTime = 0.0
     private var vsyncRequestedSeq = 0L
-    private var vsyncProcessedSeq = 0L
+    private val vsyncProcessedSeq = atomic(0L)
+    private val vsyncWaiters = atomic(0)
     private val transactions = ArrayDeque<Transaction<*>>()
     private val postedJobs = ArrayDeque<() -> Unit>()
 
@@ -180,7 +182,6 @@ class IosEmulatorLoop(
         try {
             if (state == State.STOPPING || state == State.STOPPED) return false
             parkCount++
-            vsyncPending = false
             updateYieldFlagLocked()
             condition.broadcast()
             if (state == State.IDLE) return true
@@ -205,7 +206,6 @@ class IosEmulatorLoop(
     private fun rollbackParkLocked() {
         if (parkCount > 0) parkCount--
         if (parkCount == 0) {
-            vsyncPending = false
             needsResumeReset = true
         }
         updateYieldFlagLocked()
@@ -278,14 +278,16 @@ class IosEmulatorLoop(
     internal fun awaitVsync(seq: Long, timeoutMs: Long = DEFAULT_WAIT_MS): Boolean {
         val deadline = CACurrentMediaTime() + timeoutMs / 1000.0
         condition.lock()
+        vsyncWaiters.incrementAndGet()
         try {
-            while (vsyncProcessedSeq < seq && (state == State.STARTING || state == State.RUNNING)) {
+            while (vsyncProcessedSeq.value < seq && (state == State.STARTING || state == State.RUNNING)) {
                 val left = deadline - CACurrentMediaTime()
                 if (left <= 0.0) return false
                 condition.waitUntilDate(NSDate.dateWithTimeIntervalSinceNow(left))
             }
-            return vsyncProcessedSeq >= seq
+            return vsyncProcessedSeq.value >= seq
         } finally {
+            vsyncWaiters.decrementAndGet()
             condition.unlock()
         }
     }
@@ -354,12 +356,17 @@ class IosEmulatorLoop(
                     condition.unlock()
                 }
 
+                // A tick (vsync or continuous) goes before a posted job, but the next pick after a tick goes to
+                // the posted jobs: when a tick takes longer than a refresh another vsync is always pending, and
+                // posted work (telemetry samples, co-op, cancels) must not starve behind it.
+                var jobsTurn = false
                 while (true) {
                     var shouldExit = false
                     autoreleasepool {
                         var txToRun: Transaction<*>? = null
                         var postedToRun: (() -> Unit)? = null
                         var runVsync = false
+                        var runContinuous = false
                         var tickTime = 0.0
                         var tickSeq = 0L
                         var didResume = false
@@ -389,6 +396,7 @@ class IosEmulatorLoop(
                                     continue
                                 }
                                 if (parkCount > 0) {
+                                    vsyncPending = false
                                     if (!parked) {
                                         parked = true
                                         condition.broadcast()
@@ -404,8 +412,9 @@ class IosEmulatorLoop(
                                     needsResumeReset = false
                                     didResume = true
                                 }
-                                if (postedJobs.isNotEmpty()) {
+                                if (postedJobs.isNotEmpty() && (jobsTurn || !vsyncPending)) {
                                     postedToRun = postedJobs.removeFirst()
+                                    jobsTurn = false
                                     break
                                 }
                                 if (vsyncPending) {
@@ -413,6 +422,11 @@ class IosEmulatorLoop(
                                     runVsync = true
                                     tickTime = vsyncTime
                                     tickSeq = vsyncRequestedSeq
+                                    break
+                                }
+                                if (shouldContinue()) {
+                                    runContinuous = true
+                                    tickTime = nowSeconds()
                                     break
                                 }
                                 condition.wait()
@@ -434,14 +448,19 @@ class IosEmulatorLoop(
                             runCatching { postedToRun.invoke() }
                             return@autoreleasepool
                         }
-                        if (runVsync) {
+                        if (runVsync || runContinuous) {
                             runCatching { onTick(tickTime, ::shouldYield) }
-                            condition.lock()
-                            try {
-                                vsyncProcessedSeq = tickSeq
-                                condition.broadcast()
-                            } finally {
-                                condition.unlock()
+                            jobsTurn = true
+                            if (runVsync) {
+                                vsyncProcessedSeq.value = tickSeq
+                                if (vsyncWaiters.value > 0) {
+                                    condition.lock()
+                                    try {
+                                        condition.broadcast()
+                                    } finally {
+                                        condition.unlock()
+                                    }
+                                }
                             }
                         }
                     }

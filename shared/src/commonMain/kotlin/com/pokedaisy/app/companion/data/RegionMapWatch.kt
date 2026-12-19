@@ -31,6 +31,8 @@ object RegionMapWatch {
 
     private val lock = SynchronizedObject()
     private var generation = 0
+    private val readLock = SynchronizedObject()
+    private val word4 = ByteArray(4)
 
     /** Scans [rom] in the background for its map pointers. */
     fun load(rom: Path?) {
@@ -59,11 +61,10 @@ object RegionMapWatch {
         return false
     }
 
-    private fun read32(reader: MemoryReader, addr: Long): Long? {
-        val b = runCatching { reader.readCoreMemory(addr, 4) }.getOrNull() ?: return null
-        if (b.size < 4) return null
-        return (b[0].toLong() and 0xFF) or ((b[1].toLong() and 0xFF) shl 8) or
-            ((b[2].toLong() and 0xFF) shl 16) or ((b[3].toLong() and 0xFF) shl 24)
+    private fun read32(reader: MemoryReader, addr: Long): Long? = synchronized(readLock) {
+        if (!reader.readInto(addr, word4)) return null
+        (word4[0].toLong() and 0xFF) or ((word4[1].toLong() and 0xFF) shl 8) or
+            ((word4[2].toLong() and 0xFF) shl 16) or ((word4[3].toLong() and 0xFF) shl 24)
     }
 
     private val EWRAM = 0x02000000L until 0x02040000L

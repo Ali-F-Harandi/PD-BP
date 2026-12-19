@@ -72,6 +72,9 @@ __pycache__/
 *.cia
 *.smdh
 
+# PS Vita build output (vita/README.md)
+build-vita*/
+
 # ROM lists for make rom-support LIST=... (scripts/rom_agent/): local paths, never committed
 roms-to-add*.txt
 

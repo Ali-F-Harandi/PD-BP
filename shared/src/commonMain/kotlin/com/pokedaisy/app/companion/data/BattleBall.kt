@@ -238,11 +238,16 @@ object BattleBall {
         return false
     }
 
-    /** The bag's balls, in its order (the POKé BALLS pocket, any held). */
-    fun balls(items: List<ItemView>): List<ItemView> = items.filter { it.pocket == POCKET_POKE_BALLS && it.quantity > 0 }
+    /** The bag's balls, in its order (the POKé BALLS pocket, any held; Black / White's and their sequels' are among the Items:
+     * [isGen5Ball]). */
+    fun balls(items: List<ItemView>): List<ItemView> =
+        items.filter { (it.pocket == POCKET_POKE_BALLS || isGen5Ball(it.itemId)) && it.quantity > 0 }
 
-    /** The ball the button throws: [last] if the bag has it, else the bag's first ball; null = none. */
-    fun pick(items: List<ItemView>, last: Int?): ItemView? = balls(items).let { b -> b.firstOrNull { it.itemId == last } ?: b.firstOrNull() }
+    /** The ball the button throws: [last] if the bag has it, else the bag's first ball; null = none. Never a Master Ball
+     * the player didn't throw last themselves: there's one, and a tap would spend it. */
+    fun pick(items: List<ItemView>, last: Int?): ItemView? = balls(items).let { b ->
+        b.firstOrNull { it.itemId == last } ?: b.firstOrNull { !isMasterBall(it.itemId) }
+    }
 
     /** The ball a battle's sample shows thrown: one whose count dropped since [before] (null = none). */
     fun thrown(before: List<ItemView>, now: List<ItemView>): Int? {

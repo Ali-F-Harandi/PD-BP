@@ -65,3 +65,48 @@ bool pd_lr_write_memory(void *ctx, uint32_t a, const void *in, size_t n) {
   memcpy(base + off, in, n);
   return true;
 }
+
+/* PLAYER LOOK's palettes already loaded (pk_cheats_repalette on mGBA): wherever one of [from] (n of them back to back)
+ * sits in EWRAM (the game's palette buffers) or in the OBJ half of palette RAM, [to] goes in its place. A [from] of
+ * fewer than three colours is skipped: a black or blank palette's bytes are every empty run of EWRAM. */
+static bool palette_real(const uint8_t *pal) {
+  uint16_t seen[3];
+  int distinct = 0;
+  for (int i = 0; i < 16 && distinct < 3; i++) {
+    const uint16_t c = (uint16_t)(pal[i * 2] | pal[i * 2 + 1] << 8);
+    bool dup = false;
+    for (int j = 0; j < distinct; j++)
+      dup |= seen[j] == c;
+    if (!dup)
+      seen[distinct++] = c;
+  }
+  return distinct >= 3;
+}
+
+int pd_agba_repalette(const uint8_t *from, int n, const uint8_t *to) {
+  if (!gba || n < 1)
+    return 0;
+  int swapped = 0;
+  uint8_t *ewram = gba->ewram;
+  for (int o = 0; o + 32 <= SIZE_EWRAM; o += 2)
+    for (int i = 0; i < n; i++) {
+      if (!palette_real(from + i * 32) || memcmp(ewram + o, from + i * 32, 32))
+        continue;
+      memcpy(ewram + o, to, 32);
+      swapped++;
+      o += 30;
+      break;
+    }
+  for (int slot = 16; slot < 32; slot++) {
+    const uint8_t *live = (const uint8_t *)gba->palette + slot * 32;
+    for (int i = 0; i < n; i++) {
+      if (!palette_real(from + i * 32) || memcmp(live, from + i * 32, 32))
+        continue;
+      for (int c = 0; c < 16; c++)
+        memoryStore16(gba, 0x05000000u + (uint32_t)(slot * 32 + c * 2), (uint16_t)(to[c * 2] | to[c * 2 + 1] << 8), NULL);
+      swapped++;
+      break;
+    }
+  }
+  return swapped;
+}

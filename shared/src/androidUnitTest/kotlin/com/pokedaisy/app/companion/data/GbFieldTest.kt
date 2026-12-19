@@ -123,7 +123,7 @@ class GbFieldTest {
 
     @Test
     fun `Yellow - the PC tile's routine through Bankswitch, from the overworld loop`() {
-        val m = Memory()
+        val m = Memory().also { GB_FIELD_YELLOW.standOnMap(it) }
         assertEquals(ItemUseResult.USED, GB_FIELD_YELLOW.openPc(m))
         assertEquals(listOf(0x0248, 0x3E84, 0, 0x18, 0x66F4), m.calledAt)
         m.calledAt = null
@@ -134,7 +134,7 @@ class GbFieldTest {
 
     @Test
     fun `Yellow - FLY lists the visited towns and sets the fly warp, withdrawn if the loop never takes it`() {
-        val m = Memory()
+        val m = Memory().also { GB_FIELD_YELLOW.standOnMap(it) }
         assertEquals(FlyResult.NO_BADGE, GB_FIELD_YELLOW.flyTargets(m).result)
         m[0xD355] = 0x04                                   // the Thunder Badge
         assertEquals(FlyResult.NO_FLYER, GB_FIELD_YELLOW.flyTargets(m).result)
@@ -165,7 +165,7 @@ class GbFieldTest {
 
     @Test
     fun `Red and Blue - FLY with no Pikachu to hide`() {
-        val m = Memory()
+        val m = Memory().also { GB_FIELD_RED_BLUE.standOnMap(it) }
         m[0xD356] = 0x04
         m[0xD163] = 1
         m[0xD173 + 2] = 19
@@ -179,7 +179,7 @@ class GbFieldTest {
 
     @Test
     fun `Brown - its own Fly list and outside check, SENECA CAVERNS flying to map 0x21`() {
-        val m = Memory()
+        val m = Memory().also { GB_FIELD_BROWN.standOnMap(it) }
         m[0xD356] = 0x04
         m[0xD163] = 2
         m[0xD173 + 44 + 3] = 19                            // the second Pokémon knows FLY
@@ -205,7 +205,7 @@ class GbFieldTest {
      * FLY to Pallet Town, Route 1's rate (25) held at 0 for 100 steps with every tile counted as grass. */
     @Test
     fun `Green (translated) - the PC, FLY and wild rates at the Japanese RAM`() {
-        val m = Memory()
+        val m = Memory().also { GB_FIELD_GREEN_LANDAR.standOnMap(it) }
         assertEquals(ItemUseResult.USED, GB_FIELD_GREEN_LANDAR.openPc(m))
         assertEquals(listOf(0x1E22, 0x3620, 0, 0x18, 0x7FC2), m.calledAt)
         m[0xCD66] = 0xFF                                   // a script holds the buttons
@@ -221,7 +221,7 @@ class GbFieldTest {
         assertEquals(listOf(0, 0x08, 0x80), listOf(m[0xD699], m[0xD6B1], m[0xD6B2]))
         val rom = File(dir, "Pokemon Green Translated (v1.0) (LandaR).gb").takeIf { it.isFile }?.readBytes()
             ?: return
-        val w = Memory(rom)
+        val w = Memory(rom).also { GB_FIELD_GREEN_LANDAR.standOnMap(it) }
         w[0xD2DD] = 0x0C                                   // Route 1
         w[0xD806] = 25
         GB_FIELD_GREEN_LANDAR.holdWild(w)
@@ -237,7 +237,7 @@ class GbFieldTest {
         rom[ptrs + 2 * 12] = 0x00; rom[ptrs + 2 * 12 + 1] = 0x60   // map 12's data at 03:6000
         val data = 0x03 * 0x4000 + 0x2000
         rom[data] = 25; rom[data + 21] = 7                         // grass rate, 20 bytes of mons, water rate
-        val m = Memory(rom)
+        val m = Memory(rom).also { GB_FIELD_YELLOW.standOnMap(it) }
         m[0xD35D] = 12
         m[0xD886] = 25
         GB_FIELD_YELLOW.holdWild(m)
@@ -250,10 +250,11 @@ class GbFieldTest {
     }
 
     @Test
-    fun `PureRed and PureBlue - the same code, their own banks, WRAM bank 1`() {
+    fun `PureRed, PureBlue and PureGreen - the same code, their own banks, WRAM bank 1`() {
         assertTrue(GB_FIELD_PURE_RGB.matches(romOf("Pokemon PureBlue (v2.7.6).gb")))
+        assertTrue(GB_FIELD_PURE_RGB.matches(romOf("Pokemon PureGreen (v2.7.6).gb")))
         val rom = romOf("Pokemon PureRed (v2.7.6).gb")
-        val m = Memory(rom.copyOf(0x200000))
+        val m = Memory(rom.copyOf(0x200000)).also { GB_FIELD_PURE_RGB.standOnMap(it) }
         assertEquals(ItemUseResult.USED, GB_FIELD_PURE_RGB.openPc(m))
         assertEquals(listOf(0x03D7, 0x3297, 0, 0x33, 0x46B5), m.calledAt)
         m[wramx(1, 0xD35E)] = 0x04
@@ -281,7 +282,7 @@ class GbFieldTest {
             listOf(GB_FIELD_GREEN_LANDAR, 0xD123L, 0xD034L, 0xCFACL, 6))) {
             field as GbField; count as Long; battle as Long; walk as Long; n as Int
             assertTrue(field.swapsParty)
-            val m = Memory()
+            val m = Memory().also { field.standOnMap(it) }
             m[count] = 3
             val mons = count + 8
             val ots = mons + 6 * 44
@@ -325,7 +326,7 @@ class GbFieldTest {
         // NEW BARK (landmark 1, spawn 14), CHERRYGROVE (3, 15), ... then Kanto from the 13th: PALLET (47, 2).
         val points = (0 until 12).flatMap { listOf(1 + 2 * it, 14 + it) } + listOf(47, 2, 85, 13, 0xFF)
         points.forEachIndexed { i, v -> rom[flypoints + i] = v.toByte() }
-        val m = Memory(rom)
+        val m = Memory(rom).also { GbField.Crystal.standOnMap(it) }
         assertEquals(ItemUseResult.USED, GbField.Crystal.openPc(m))
         assertEquals(listOf(1, 0x2F, 0xA9, 0x41), (0..3).map { m[wramx(1, 0xD45C + it)] })
         assertEquals(ItemUseResult.NOT_NOW, GbField.Crystal.openPc(m))   // one at a time

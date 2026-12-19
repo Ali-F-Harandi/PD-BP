@@ -233,6 +233,7 @@ const char *quick_label(enum quick_action a) {
   case QUICK_FLASH: return "FLASH";
   case QUICK_FLIGHT: return "TAKE OFF";
   case QUICK_LAND: return "LAND";
+  case QUICK_HEAL: return "HEAL";
   case QUICK_REPEL: return "REPEL";
   case QUICK_BIKE: return "BIKE";
   case QUICK_WILD: return "WILD";
@@ -262,7 +263,19 @@ static const char *const LAND[] = {
     "...KK..KK...", "............", ".....GG.....", "...G.GG.G...", "....GGGG....", ".....GG.....", NULL,
 };
 
+// HEAL (QuickMenu.kt's HEAL_ICON): a heart in the POKéMON CENTER's pink, a highlight on its left lobe.
+const char *const quick_icon_heal[] = {
+    "............", "..KKK..KKK..", ".KHHPKKPPPK.", "KHWHPPPPPPPK", "KHHPPPPPPPPK", "KPPPPPPPPPPK",
+    ".KPPPPPPPPK.", "..KPPPPPPK..", "...KPPPPK...", "....KPPK....", ".....KK.....", "............", NULL,
+};
+
+uint32_t quick_heal_color(char ch) {
+  return ch == 'K' ? 0x602030 : ch == 'P' ? 0xE8687C : ch == 'H' ? 0xF8A8B8 : 0xFFFFFF;
+}
+
 static uint32_t icon_color(enum quick_action a, char ch, uint32_t text) {
+  if (a == QUICK_HEAL)
+    return quick_heal_color(ch);
   if (a == QUICK_FLIGHT || a == QUICK_LAND)
     return ch == 'K' ? 0x202850 : ch == 'B' ? 0x5068C8 : ch == 'W' ? 0xB8C8F8 : 0x58C858;
   if (a == QUICK_FLASH)
@@ -284,7 +297,7 @@ static void icon(struct pd_canvas *c, enum quick_action a, int cx, int cy, int s
   const char *const *rows = a == QUICK_PC ? quick_icon_pc : a == QUICK_WILD ? quick_icon_grass : a == QUICK_SAVE_STATE ? SAVE_STATE
                           : a == QUICK_LOAD_STATE ? LOAD_STATE : a == QUICK_FF ? FF : a == QUICK_REPEL ? quick_icon_repel
                           : a == QUICK_BIKE ? BIKE : a == QUICK_FLY ? WING : a == QUICK_FLASH ? FLASH
-                          : a == QUICK_FLIGHT ? TAKE_OFF : a == QUICK_LAND ? LAND
+                          : a == QUICK_FLIGHT ? TAKE_OFF : a == QUICK_LAND ? LAND : a == QUICK_HEAL ? quick_icon_heal
                           : a == QUICK_HUD ? quick_icon_hud : quick_icon_companion;
   int h = 0, w = (int)strlen(rows[0]);
   while (rows[h])

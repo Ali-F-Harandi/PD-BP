@@ -171,6 +171,10 @@ data class Gen4Battle(
     val battleMonSize: Int = 0xC0,
     /** BattleSystem.battleInput (the touch screen's panels), 0 = its states aren't read ([readGen4BattleInput]). */
     val offBattleInput: Int = 0,
+    /** FieldSystem.bagCursor (the bag's remembered places, its battle part read by [gen4BallCursor]); 0 = not mapped. */
+    val offBagCursor: Int = 0,
+    /** The Poke Balls pocket opens on the cursor's page (checked headless); false = only a pocket of one page is tapped into. */
+    val bagPageKnown: Boolean = false,
     /** BattleInput's text objects' first pointer: set while a panel is drawn, NULL while the turn plays (headless dumps). */
     val offPanelShown: Int = 0x4D0,
     /** BattleContext.command (CONTROLLER_COMMAND_*: 5 = the player chooses) and battler 0's selection step (u8 at 0). */
@@ -179,6 +183,18 @@ data class Gen4Battle(
      * swaps two). pokeplatinum's `partyOrder`, pokeheartgold's `unk_312C`: the same place in both, found headless on HeartGold
      * (a SHIFT to slot 2 turned battler 0's 0 1 2 3 4 5 into 1 0 2 3 4 5). */
     val offPartyOrder: Int = 0x312C,
+    /** Whose ball throw the battle runs, null = the CATCH line isn't offered (a hack whose throw isn't checked). */
+    val catchFamily: CatchFamily? = null,
+    /** BattleContext.totalTurns and .safariCatchStage (the Timer / Quick Balls', the Safari Ball's). */
+    val offTotalTurns: Int = 0x150,
+    val offSafariStage: Int = 0x311C,
+    /** BattleSystem.terrain, .time and .safariBalls, at the same places in both games (headless wild battles in each:
+     * Platinum's bedroom battle reads terrain 9, BUILDING). */
+    val offTerrain: Int = 0x2400,
+    val offTimeOfDay: Int = 0x2410,
+    val offSafariBalls: Int = 0x2414,
+    /** HeartGold's BattleSystem word whose bit 3 says the battle came from a rod; -1 = none (Platinum has no Lure Ball). */
+    val offFishing: Int = -1,
 )
 
 /**
@@ -186,9 +202,9 @@ data class Gen4Battle(
  * its overlay 14's init, which makes a manager ([managerPtr]: 0x274 bytes) holding a battle object per Pokémon (0x414 bytes,
  * its battle copy: the party record it came from, HP, item, level, stats, types, stages, moves with PP, ability) in two
  * groups - the player's six from [offPlayerObjs], the foe's from [offFoeObjs] ([offFoeCount] of them) - each in battle
- * order: the Pokémon out first (a switch reorders them: headless, SHIFT to SYLVEON put its object first). [offActive]
- * points at the active slots ({ first, second or 0xFF }); in a double the second can read 0xFF all battle (a trainer's double,
- * headless), and then the two out on each side are the first two objects. The BattleSetup it got ([offSetup]) starts
+ * order: the Pokémon out first (a switch reorders them: headless, SHIFT to SYLVEON put its object first), in a double the
+ * two out on each side as the first two. Only the battle type says it's a double: the pointer at +0x58 is the weather
+ * ({ id or 0xFF, turns, ... }), which looks like a pair of slots. The BattleSetup it got ([offSetup]) starts
  * with the battle type; the parties ([offParties]: the player's, the foe's) are the save's Party struct. Found headless on
  * Origin HeartGold (wild battles against PIDGEY and AZUMARILL, a trainer's BIDOOF): Leer took the foe's Defense stage
  * 6 -> 5, Agility the user's Speed 6 -> 8, a Tackle its HP and PP.
@@ -198,7 +214,6 @@ data class Gen4ManagedBattle(
     val battleTemplate: Long,
     val managerPtr: Long,
     val offSetup: Int = 0x10,
-    val offActive: Int = 0x58,
     val offPlayerObjs: Int = 0x60,
     val offFoeObjs: Int = 0x7C,
     val offFoeCount: Int = 0x94,
@@ -227,6 +242,22 @@ data class Gen4ManagedBattle(
     val offPanelFn: Int = 0x57C,
     /** The panel's Pokemon: the battle object of the one whose command the game is asking for (a double's second on its turn). */
     val offPanelMon: Int = 0x584,
+    /** Whose ball throw this battle runs ([OriginCatchRules]); null = no CATCH line. */
+    val catchFamily: CatchFamily? = null,
+    /** The turns gone by in the battle (a u32: the Timer and Quick Balls read it through the routine at 0x02230A18). */
+    val turnCounter: Long = 0,
+    /** The second set of battle objects the capture routine reads (the thrower in the player's slot, the foe's first): a
+     * copy of [offPlayerObjs] / [offFoeObjs]'s, which a poke to the first set doesn't reach (headless, a thrown ball). */
+    val offCatchPlayerObjs: Int = 0x150,
+    val offCatchFoeObjs: Int = 0x16C,
+    /** The BattleSetup's trainer profile pointer, whose badge bytes ([profileBadges]) the throw counts. */
+    val offSetupProfile: Int = 0xF8,
+    val profileBadges: IntArray = intArrayOf(0x1C, 0x1F),
+    /** A battle object's condition slots: five u32s 8 bytes apart, the first with any of its low 3 bits set is the one. */
+    val objConditions: Int = 0x44,
+    val objBaseSpeed: Int = 0x26,
+    val objGender: Int = 0x239,
+    val objWeight: Int = 0x29C,
 )
 
 /** One of FLY's spots: the town's map header and the tile FLY lands on (its x / z, as GetSpawnIdByMapAndCoords finds it).
@@ -318,7 +349,11 @@ val GEN4_PLATINUM_US = Gen4Config(
     flySpots = flySpotsPlatinum,
     // battleInput: BattleSystem.battleSubscreen, HeartGold's place (its first font OAM at 0x4D0 too: headless, set at the
     // commands and the moves, NULL while the turn plays; battler 0's steps 1 / 4 / 8 / 10 at the commands, moves, bag, party).
-    battle = Gen4Battle(fieldSystemPtr = 0x021C07DC, battleTemplate = 0x020EA358, offBattleInput = 0x19C),
+    battle = Gen4Battle(
+        fieldSystemPtr = 0x021C07DC, battleTemplate = 0x020EA358, offBattleInput = 0x19C, catchFamily = CatchFamily.PLATINUM,
+        // FieldSystem.bagCursor (field_system.h; headless, 2026-12-15: page / slot / last used item read back after throws).
+        offBagCursor = 0x98, bagPageKnown = true,
+    ),
     townMap = Gen4TownMap(
         fieldSystemPtr = 0x021C07DC,
         mainMatrixHeaders = mainMatrixHeadersPlatinum,
@@ -341,8 +376,11 @@ val GEN4_PLATINUM_FR = GEN4_PLATINUM_US.copy(
  * save file's general block, in a dump of the headless save on the field), and the save file's own offsets for the rest
  * ([com.pokedaisy.app.companion.data.save.Gen4Layout.DP]: trainer 0x64, party 0x90, bag 0x624); its Location at 0x1238
  * (the player's room, map 415, moved x / y as the player walked). Its 559 map headers are its own ([mapPlaceIdsDiamond],
- * from pokediamond's map_header.c); species, moves and items are Platinum's first ids. No DEX, GUIDE, FLY, Town Map or
- * battle reads yet.
+ * from pokediamond's map_header.c); species, moves and items are Platinum's first ids. No DEX, GUIDE or Town Map
+ * yet. Its battle is Platinum's engine (headless wild battles in Diamond and Pearl): sFieldSystem 0x021C5A08, the battle's
+ * template UNK_020F2D94, BattleSystem / BattleContext / BattleMon at Platinum's offsets (the battlers at context +0x2D40,
+ * 0xC0 each, read field by field), the touch panels at +0x19C with the panel's first text pointer at +0x4CC (Platinum's
+ * +0x4D0) and battler 0's steps 1 / 4 / 7 / 9 at the commands, moves, bag and party. Its ball throw isn't checked.
  */
 val GEN4_DIAMOND_US = Gen4Config(
     saveDataPtr = 0x021C59C8,
@@ -355,6 +393,9 @@ val GEN4_DIAMOND_US = Gen4Config(
     mapPlaces = mapPlacesDiamond,
     mapPlaceIds = mapPlaceIdsDiamond,
     itemPockets = itemPocketsPlatinum,
+    battle = Gen4Battle(fieldSystemPtr = 0x021C5A08, battleTemplate = 0x020F2D94, offBattleInput = 0x19C, offPanelShown = 0x4CC),
+    // FLY: the game's own check and fly flags answer per spot, as Platinum's (pk_nds_call.cpp's DIAMOND_PEARL)
+    flySpots = flySpotsDiamond,
 )
 
 /** Pokémon Pearl (USA, rev 5): Diamond's code at the same addresses (the headless Diamond save reads the same there). */
@@ -365,7 +406,11 @@ val GEN4_PEARL_US = GEN4_DIAMOND_US
  * place, Pokédex and a wild battle read headless on a new game, also after an in-game save and a reboot). Only its DEX
  * differs: its pages, pictures and machines from its own cart ([POKEDEX_RENEGADE]).
  */
-val GEN4_RENEGADE_PLATINUM = GEN4_PLATINUM_US.copy(pokedexTables = POKEDEX_RENEGADE)
+val GEN4_RENEGADE_PLATINUM = GEN4_PLATINUM_US.copy(
+    pokedexTables = POKEDEX_RENEGADE,
+    // Its throw isn't checked against the retail one.
+    battle = GEN4_PLATINUM_US.battle?.copy(catchFamily = null),
+)
 
 /**
  * Pokémon HeartGold / SoulSilver (USA; pret/pokeheartgold builds both byte for byte, sha1 4fcded0e… / f8dc38ea…). The save
@@ -407,7 +452,12 @@ internal fun gen4HeartGoldFamily(
     pokegearWordOff = 0xBAE4,
     // gOverlayTemplate_Battle; BattleSystem / BattleContext laid out as Platinum's (battleMons at 0x2D40, 0xC0 each:
     // headless dumps of a wild battle), its touch panels behind BattleSystem.battleInput (0x19C).
-    battle = Gen4Battle(fieldSystemPtr = fieldSystemPtr, battleTemplate = battleTemplate, offBattleInput = 0x19C),
+    battle = Gen4Battle(
+        fieldSystemPtr = fieldSystemPtr, battleTemplate = battleTemplate, offBattleInput = 0x19C,
+        catchFamily = CatchFamily.HEARTGOLD, offFishing = 0x2474,
+        // FieldSystem.bagCursor (field_system.h; headless on HeartGold, 2026-12-15: the battle part as Platinum's after a throw).
+        offBagCursor = 0x94,
+    ),
     pokegear = Gen4Pokegear(
         fieldSystemPtr = fieldSystemPtr,   // sFieldSysPtr
         mainMatrixHeaders = mainMatrixHeadersHeartGold,
@@ -449,7 +499,10 @@ val GEN4_ORIGIN_HEARTGOLD = gen4HeartGoldFamily(saveDataPtr = 0x021D11B4, fieldS
     varsFlagsOff = 0xEAC,
     pokegearWordOff = 0xBC84 + 4,
     battle = null,
-    managedBattle = Gen4ManagedBattle(fieldSystemPtr = 0x021D31F4, battleTemplate = 0x020F70B8, managerPtr = 0x02255BAC),
+    managedBattle = Gen4ManagedBattle(
+        fieldSystemPtr = 0x021D31F4, battleTemplate = 0x020F70B8, managerPtr = 0x02255BAC,
+        catchFamily = CatchFamily.ORIGIN, turnCounter = 0x02255F40,
+    ),
     maxSpecies = OriginHeartGold.LAST_SPECIES,
     formSpecies = { species, form -> OriginHeartGold.data?.formSpecies(species, form) ?: species },
 )
@@ -478,6 +531,19 @@ val GEN4_HEARTFELT_GOLD = gen4HeartGoldFamily(saveDataPtr = HEARTGOLD_SAVE_DATA_
     varsFlagsOff = 0xFD4,
     pokegearWordOff = 0xC458 + 4,
     maxSpecies = HeartfeltGold.LAST_SPECIES,
+    // hg-engine throws by its own rules.
+    battle = gen4HeartGoldFamily(saveDataPtr = HEARTGOLD_SAVE_DATA_PTR).battle?.copy(catchFamily = null),
+)
+
+/**
+ * HG Reloaded ([HgReloaded]): Heartfelt Gold's save layout in the US HeartGold's RAM (its SaveData's own table, read live, is
+ * Heartfelt Gold's entry for entry; its bag pockets' sizes too, read off its code), its own DEX, and its forms by species
+ * ids of their own.
+ */
+val GEN4_HG_RELOADED = GEN4_HEARTFELT_GOLD.copy(
+    pokedexTables = POKEDEX_HG_RELOADED,
+    maxSpecies = HgReloaded.LAST_SPECIES,
+    formSpecies = { species, form -> HgReloaded.data?.formSpecies(species, form) ?: species },
 )
 
 /** German SoulSilver rev 0 shares HeartGold's globals and save layout (IPGD, SHA-1 576cdb7e…). */
@@ -494,7 +560,7 @@ val GameKind?.isDsGame: Boolean get() = this == GameKind.PLATINUM || isHgss || i
 /** A retail DS cart running (Gen 4 / 5 kept Gen 3's Hidden Power rule, [hiddenPowerPower]): not Origin HeartGold, Renegade
  * Platinum or the Redux builds, whose engines may use Gen 6's flat 60. */
 internal val retailDsGame: Boolean
-    get() = activeGame.isDsGame && !originHeartGold && !renegadePlatinum && !black2Redux && !boundlessBlack2
+    get() = activeGame.isDsGame && !originHeartGold && !renegadePlatinum && !black2Redux && !boundlessBlack2 && !blazeBlack && !hgReloaded
 
 /** Gen 5 (Black, White, Black 2, White 2): [readGen5Telemetry], their own tables (Black's for the species and moves of
  * all four; the sequels' places, items and Town Map their own: [isBw2]). */
@@ -517,6 +583,7 @@ fun gen4ConfigFor(kind: GameKind?, code: String = romGameCode): Gen4Config? = wh
     GameKind.HEARTGOLD -> when {
         originHeartGold -> GEN4_ORIGIN_HEARTGOLD
         heartfeltGold -> GEN4_HEARTFELT_GOLD
+        hgReloaded -> GEN4_HG_RELOADED
         code == "IPKD" -> GEN4_HEARTGOLD_DE
         code == "IPKF" -> GEN4_HEARTGOLD_FR
         else -> DsPorts.byCode(code)?.let(DsPorts::gen4Config) ?: GEN4_HEARTGOLD_US
@@ -538,18 +605,18 @@ private fun u32(b: ByteArray, o: Int) = u32le(b, o)
 private val EMPTY_BATTLE_MON = BattleMon(0, 0, 0, 0, 0, 0, 0, IntArray(4), IntArray(4))
 
 internal const val GEN4_MON_SIZE = 0xEC
-private const val GEN4_BOX_SIZE = 0x88
+internal const val GEN4_BOX_SIZE = 0x88
 private const val MAIN_RAM = 0x02000000L
 private const val MAIN_RAM_END = 0x02400000L
 
 /** The shuffled order of the four 32-byte blocks (A growth, B moves, C contest, D misc) for (personality >> 13) % 24. */
-private val GEN4_BLOCK_ORDERS = arrayOf(
+internal val GEN4_BLOCK_ORDERS = arrayOf(
     "ABCD", "ABDC", "ACBD", "ACDB", "ADBC", "ADCB", "BACD", "BADC", "BCAD", "BCDA", "BDAC", "BDCA",
     "CABD", "CADB", "CBAD", "CBDA", "CDAB", "CDBA", "DABC", "DACB", "DBAC", "DBCA", "DCAB", "DCBA",
 )
 
 /** XORs [len] bytes from [off] with the games' LCG stream from [seed] (one u16 per step), into a new array. */
-private fun gen4Crypt(raw: ByteArray, off: Int, len: Int, seed: Long): ByteArray {
+internal fun gen4Crypt(raw: ByteArray, off: Int, len: Int, seed: Long): ByteArray {
     val out = ByteArray(len)
     var s = seed and 0xFFFFFFFFL
     var i = 0
@@ -711,6 +778,29 @@ fun gen4WithPersonality(record: ByteArray, newPersonality: Long): ByteArray? {
     return out
 }
 
+/**
+ * [record] (a whole Gen 4 / 5 record, encrypted) with its friendship (block A +0x0C, an Egg's cycles left) set to [value]:
+ * the blocks' checksum worked out again and the blocks encrypted with it, the party fields as they were. Null where
+ * [gen4RecordFacts] would be.
+ */
+fun gen4WithFriendship(record: ByteArray, value: Int): ByteArray? {
+    val (blocks, order) = gen4Blocks(record) ?: return null
+    blocks[order.indexOf('A') * 32 + 0x0C] = value.toByte()
+    var sum = 0
+    for (i in 0 until 0x80 step 2) sum += u16(blocks, i)
+    val out = record.copyOf()
+    out[6] = sum.toByte()
+    out[7] = (sum shr 8).toByte()
+    gen4Crypt(blocks, 0, 0x80, (sum and 0xFFFF).toLong()).copyInto(out, 8)
+    return out
+}
+
+/** [record]'s friendship (an Egg's cycles left), or null where [gen4RecordFacts] would be. */
+fun gen4Friendship(record: ByteArray): Int? {
+    val (blocks, order) = gen4Blocks(record) ?: return null
+    return u8(blocks, order.indexOf('A') * 32 + 0x0C)
+}
+
 /** A nickname's characters in the record (POKEMON_NAME_LENGTH + 1). */
 private const val NICKNAME_CHARS = 11
 
@@ -722,15 +812,17 @@ private fun inMain(p: Long) = p in MAIN_RAM until MAIN_RAM_END
 /** BATTLE_TYPE_TRAINER / BATTLE_TYPE_DOUBLES (constants/battle.h). */
 private const val GEN4_BATTLE_TRAINER = 1L
 private const val GEN4_BATTLE_DOUBLES = 2L
+private const val GEN4_BATTLE_TUTORIAL = 0x400L   // pret: BATTLE_TYPE_CATCH_TUTORIAL
 
 /** One BattleMon (battle/battle_mon.h, plaintext): what the battle screens show, with its stats and stages. [maxSpecies]
  * the game's ([Gen4Config.maxSpecies]): Heartfelt Gold's Pokemon past ARCEUS were dropped at 493, and with them their moves
- * on the battle buttons (Discord, 2026-12-04). */
-private fun decodeGen4BattleMon(b: ByteArray, o: Int, maxSpecies: Int): BattleMon {
+ * on the battle buttons (Discord, 2026-12-04). [formSpecies] ([Gen4Config.formSpecies]): its form's own id (the low five
+ * bits of +0x26), where the game has ids for them. */
+private fun decodeGen4BattleMon(b: ByteArray, o: Int, maxSpecies: Int, formSpecies: ((Int, Int) -> Int)?): BattleMon {
     val species = u16(b, o)
     if (species !in 1..maxSpecies) return EMPTY_BATTLE_MON
     return BattleMon(
-        species = species,
+        species = formSpecies?.invoke(species, u8(b, o + 0x26) and 0x1F) ?: species,
         level = u8(b, o + 0x34),
         type1 = u8(b, o + 0x24),
         type2 = u8(b, o + 0x25),
@@ -758,7 +850,24 @@ internal class Gen4BattleRead(
     val mons: List<BattleMon>, val personalities: List<Long>, val foes: List<Mon>, val trainer: Boolean, val doubles: Boolean,
     /** The player's battler the game is asking about, where the engine says ([BATTLE_POS_PLAYER_LEFT] / [BATTLE_POS_PLAYER_RIGHT]). */
     val asking: Int? = null,
+    /** What the ball throw reads beside the battlers, where [Gen4Battle.catchFamily] is set. */
+    val throwState: Gen4ThrowState? = null,
+    /** The catching lesson: somebody else's battle. */
+    val tutorial: Boolean = false,
 )
+
+/** The BattleSystem / BattleContext numbers a Gen 4 ball throw reads ([CatchRead]'s DS fields). */
+internal class Gen4ThrowState(
+    val family: CatchFamily, val battleType: Int, val totalTurns: Int, val safariStage: Int, val terrain: Int,
+    val timeOfDay: Int, val safariBalls: Int, val fishing: Boolean?,
+    /** Origin HeartGold's battle objects say these themselves ([Gen4ManagedBattle]); -1 = read from the cart's pages. */
+    val foeGender: Int = -1, val playerGender: Int = -1, val baseSpeed: Int = -1, val weightHg: Int = -1,
+    val statusSlot: Int = -1, val badges: Int = -1,
+    /** The objects the capture routine reads, where they aren't the battlers the companion shows. */
+    val foe: Gen4ThrowMon? = null, val player: Gen4ThrowMon? = null,
+)
+
+internal class Gen4ThrowMon(val species: Int, val level: Int, val hp: Int, val maxHp: Int, val type1: Int, val type2: Int)
 
 /**
  * The battle's input state for BATTLE BUTTONS ([BATTLE_INPUT_*]), where [Gen4Battle.offBattleInput] is known: while the
@@ -829,9 +938,11 @@ const val ORIGIN_PARTY_FN = 0x0220270DL
  * POKéMON on a DS battle's touch screen: where its party screen shows the Pokémon with [personality] (0 top left, 1 top
  * right, then down), or null - no battle, a double (its screen has two sides), a personality not in the battle's party, or
  * the one already out (place 0). The battle's own party (BattleSystem.parties[0], the save's order) gives its index,
- * BattleContext.partyOrder[0] where that index sits now.
+ * BattleContext.partyOrder[0] where that index sits now. [slot]: its place in the companion's
+ * party (the save's order, which the battle's party keeps), which tells Pokémon with one personality apart (0, on ones made
+ * outside the game); -1 = the first with it.
  */
-fun gen4SwitchSlot(r: MemoryReader, b: Gen4Battle, personality: Long): Int? {
+fun gen4SwitchSlot(r: MemoryReader, b: Gen4Battle, personality: Long, slot: Int = -1): Int? {
     val bs = gen4BattleSystem(r, b) ?: return null
     val head = r.readCoreMemory(bs + b.offBattleType, b.offParties + 16 - b.offBattleType)
     if (u32(head, 0) and GEN4_BATTLE_DOUBLES != 0L) return null
@@ -840,17 +951,51 @@ fun gen4SwitchSlot(r: MemoryReader, b: Gen4Battle, personality: Long): Int? {
     if (!inMain(ctx) || !inMain(party)) return null
     val count = u32(r.readCoreMemory(party + 4, 4), 0).toInt().coerceIn(0, PARTY_SIZE)
     val raw = r.readCoreMemory(party + 8, PARTY_SIZE * GEN4_MON_SIZE)
-    val index = (0 until count).firstOrNull { u32(raw, it * GEN4_MON_SIZE) == personality } ?: return null
+    val index = partyIndex(raw, count, GEN4_MON_SIZE, personality, slot) ?: return null
     val order = r.readCoreMemory(ctx + b.offPartyOrder, PARTY_SIZE)
+    // The battle's order is the party shuffled: anything else (a hack whose BattleContext moved) would tap a wrong panel.
+    if ((0 until count).map { order[it].toInt() }.sorted() != (0 until count).toList()) return null
     val place = (0 until PARTY_SIZE).firstOrNull { order[it].toInt() == index } ?: return null
     return place.takeIf { it > 0 }
 }
+
+/** The Pokémon with [personality] among [raw]'s [count] records of [size] bytes: the one at [slot] if it has it, else the first. */
+internal fun partyIndex(raw: ByteArray, count: Int, size: Int, personality: Long, slot: Int): Int? =
+    (0 until count).filter { u32(raw, it * size) == personality }.let { same -> slot.takeIf { it in same } ?: same.firstOrNull() }
+
+/** The battle bag's memory of its Poke Balls pocket ([gen4BallCursor]): the page it opens on and the last item a battle used
+ * from the bag, with that item's pocket (2 = Poke Balls). */
+data class Gen4BallCursor(val page: Int, val lastUsedItem: Int, val lastUsedPocket: Int, val pageKnown: Boolean = true)
+
+/**
+ * The bag's BagCursor (bag.h): the field's part (scroll[8], index[8], pocket, padding: 0x14 bytes), then the battle bag's
+ * scroll[5] (its pages, the Poke Balls pocket's third), index[5], lastUsedItemID, lastUsedCategory. The battle bag reads it as it
+ * opens and writes it back as it closes. Null where it isn't mapped ([Gen4Battle.offBagCursor]) or doesn't read right.
+ */
+fun gen4BallCursor(r: MemoryReader, b: Gen4Battle): Gen4BallCursor? {
+    if (b.offBagCursor == 0) return null
+    val fs = u32(r.readCoreMemory(b.fieldSystemPtr, 4), 0)
+    if (!inMain(fs)) return null
+    val cursor = u32(r.readCoreMemory(fs + b.offBagCursor, 4), 0)
+    if (!inMain(cursor)) return null
+    val raw = r.readCoreMemory(cursor + BAG_CURSOR_BATTLE, 0x0E)
+    if (raw.size < 0x0E) return null
+    val pocket = u16(raw, 0x0C)
+    if (pocket > BATTLE_POCKET_LAST) return null
+    return Gen4BallCursor(page = raw[BATTLE_POCKET_BALLS].toInt() and 0xFF, lastUsedItem = u16(raw, 0x0A), lastUsedPocket = pocket,
+        pageKnown = b.bagPageKnown)
+}
+
+private const val BAG_CURSOR_BATTLE = 0x14
+/** The battle bag's pockets: HP / PP, status, Poke Balls, battle items. */
+const val BATTLE_POCKET_BALLS = 2
+private const val BATTLE_POCKET_LAST = 3
 
 /** CONTROLLER_COMMAND_SELECTION_SCREEN_INPUT. */
 private const val GEN4_COMMAND_SELECTING = 5L
 
 /** The running battle's BattleSystem (the field's child process's data), or null. */
-private fun gen4BattleSystem(r: MemoryReader, b: Gen4Battle): Long? {
+internal fun gen4BattleSystem(r: MemoryReader, b: Gen4Battle): Long? {
     val fs = u32(r.readCoreMemory(b.fieldSystemPtr, 4), 0)
     if (!inMain(fs)) return null
     val pm = u32(r.readCoreMemory(fs, 4), 0)
@@ -869,23 +1014,46 @@ private fun gen4BattleEvolving(r: MemoryReader, child: Long): Boolean =
     u32(r.readCoreMemory(child + 0x14, 4), 0).let { it == 13L || it == 14L }
 
 /** Null when there's no battle (the field, a menu, the moments before its BattleSystem exists). */
-private fun readGen4Battle(r: MemoryReader, b: Gen4Battle, maxSpecies: Int): Gen4BattleRead? {
+private fun readGen4Battle(r: MemoryReader, b: Gen4Battle, maxSpecies: Int, formSpecies: ((Int, Int) -> Int)?): Gen4BattleRead? {
     val bs = gen4BattleSystem(r, b) ?: return null
     val head = r.readCoreMemory(bs + b.offBattleType, b.offParties + 16 - b.offBattleType)
     val type = u32(head, 0)
     val ctx = u32(head, b.offBattleCtx - b.offBattleType)
     if (!inMain(ctx)) return null
     val raw = r.readCoreMemory(ctx + b.offBattleMons, 4 * b.battleMonSize)
-    val mons = List(4) { decodeGen4BattleMon(raw, it * b.battleMonSize, maxSpecies) }
+    val mons = List(4) { decodeGen4BattleMon(raw, it * b.battleMonSize, maxSpecies, formSpecies) }
     val personalities = List(4) { u32(raw, it * b.battleMonSize + 0x68) }
     // parties[1]: the foe's side (a wild Pokémon's too), the same Party struct as the save's
     val foeParty = u32(head, b.offParties + 4 - b.offBattleType)
     val foes = if (inMain(foeParty)) {
         val count = u32(r.readCoreMemory(foeParty + 4, 4), 0).toInt().coerceIn(0, PARTY_SIZE)
         val foeRaw = r.readCoreMemory(foeParty + 8, PARTY_SIZE * GEN4_MON_SIZE)
-        (0 until count).mapNotNull { decodeGen4PartyMon(foeRaw, it * GEN4_MON_SIZE, maxSpecies) }
+        (0 until count).mapNotNull { decodeGen4PartyMon(foeRaw, it * GEN4_MON_SIZE, maxSpecies, formSpecies = formSpecies) }
     } else emptyList()
-    return Gen4BattleRead(mons, personalities, foes, type and GEN4_BATTLE_TRAINER != 0L, type and GEN4_BATTLE_DOUBLES != 0L)
+    val throwState = b.catchFamily?.takeIf { DsCatchCode.proven(r, it) }?.let { family -> readThrowState(r, b, family, bs, ctx, type) }
+    return Gen4BattleRead(
+        mons, personalities, foes, type and GEN4_BATTLE_TRAINER != 0L, type and GEN4_BATTLE_DOUBLES != 0L, tutorial = type and GEN4_BATTLE_TUTORIAL != 0L, throwState = throwState,
+    )
+}
+
+/**
+ * What the retail throw reads beside the battlers, or null when a number is outside what the games use (the line is left
+ * out rather than guessed): the terrain (TERRAIN_MAX 24 in both), the time of day (0..4), the turn count and, in a Safari
+ * battle, the foe's stage (0..12) and the balls left (the zones hand out 30). Outside the Safari Zone those two aren't used.
+ */
+private fun readThrowState(r: MemoryReader, b: Gen4Battle, family: CatchFamily, bs: Long, ctx: Long, type: Long): Gen4ThrowState? {
+    val sys = r.readCoreMemory(bs + b.offTerrain, b.offSafariBalls + 4 - b.offTerrain)
+    val terrain = u32(sys, 0).takeIf { it < 24 } ?: return null
+    val time = u32(sys, b.offTimeOfDay - b.offTerrain).takeIf { it <= 4 } ?: return null
+    val turns = u32(r.readCoreMemory(ctx + b.offTotalTurns, 4), 0).takeIf { it <= 0xFFFF } ?: return null
+    val safari = type and Gen4CatchRules.BATTLE_TYPE_SAFARI.toLong() != 0L
+    val stage = if (safari) u8(r.readCoreMemory(ctx + b.offSafariStage, 1), 0).takeIf { it <= 12 } ?: return null else -1
+    val balls = if (safari) u32(sys, b.offSafariBalls - b.offTerrain).takeIf { it <= 30 } ?: return null else -1L
+    val fishing = if (b.offFishing >= 0) (u32(r.readCoreMemory(bs + b.offFishing, 4), 0) and 0x8L) != 0L else null
+    return Gen4ThrowState(
+        family, type.toInt(), totalTurns = turns.toInt(), safariStage = stage, terrain = terrain.toInt(), timeOfDay = time.toInt(),
+        safariBalls = balls.toInt(), fishing = fishing,
+    )
 }
 
 /** A [Gen4ManagedBattle]'s battle now, or null outside one. */
@@ -900,7 +1068,6 @@ internal fun readManagedBattle(r: MemoryReader, b: Gen4ManagedBattle, cfg: Gen4C
     val head = r.readCoreMemory(mgr, b.offParties + 8)
     val setup = u32(head, b.offSetup)
     val type = if (inMain(setup)) u32(r.readCoreMemory(setup, 4), 0) else 0L
-    val active = u32(head, b.offActive).let { if (inMain(it)) r.readCoreMemory(it, 2) else byteArrayOf(0, -1) }
     fun obj(base: Int, slot: Int): Pair<BattleMon, Long>? {
         if (slot !in 0 until PARTY_SIZE) return null
         val p = u32(head, base + slot * 4)
@@ -930,14 +1097,12 @@ internal fun readManagedBattle(r: MemoryReader, b: Gen4ManagedBattle, cfg: Gen4C
         ) to (mon?.personality ?: 0L)
     }
     val doubles = type and GEN4_BATTLE_DOUBLES != 0L
-    val first = u8(active, 0)
-    val second = u8(active, 1).takeIf { it != 0xFF } ?: (if (doubles) (if (first == 0) 1 else 0) else null)
     val foes = u8(head, b.offFoeCount).coerceIn(0, PARTY_SIZE)
     val battlers = listOf(
-        obj(b.offPlayerObjs, first),
+        obj(b.offPlayerObjs, 0),
         obj(b.offFoeObjs, 0),
-        second?.let { obj(b.offPlayerObjs, it) },
-        if (second != null && foes > 1) obj(b.offFoeObjs, 1) else null,
+        if (doubles) obj(b.offPlayerObjs, 1) else null,
+        if (doubles && foes > 1) obj(b.offFoeObjs, 1) else null,
     )
     val foeParty = u32(head, b.offParties + 4)
     val foeMons = if (inMain(foeParty)) {
@@ -947,14 +1112,45 @@ internal fun readManagedBattle(r: MemoryReader, b: Gen4ManagedBattle, cfg: Gen4C
     } else emptyList()
     // Whose command the panel is for: its Pokemon's battle object against the second's.
     val panels = u32(r.readCoreMemory(mgr + b.offPanels, 4), 0)
-    val panelMon = if (second != null && inMain(panels)) u32(r.readCoreMemory(panels + b.offPanelMon, 4), 0) else 0L
-    val asking = if (inMain(panelMon) && panelMon == u32(head, b.offPlayerObjs + second!! * 4)) BATTLE_POS_PLAYER_RIGHT
+    val panelMon = if (doubles && inMain(panels)) u32(r.readCoreMemory(panels + b.offPanelMon, 4), 0) else 0L
+    val asking = if (inMain(panelMon) && panelMon == u32(head, b.offPlayerObjs + 4)) BATTLE_POS_PLAYER_RIGHT
         else BATTLE_POS_PLAYER_LEFT
+    val throwState = b.catchFamily?.let { family -> managedThrowState(r, b, family, setup, type) }
     return Gen4BattleRead(
         battlers.map { it?.first ?: EMPTY_BATTLE_MON }, battlers.map { it?.second ?: 0L }, foeMons,
-        // A double by its battle type too: the second battler's slot can read empty (a player's Origin HeartGold report:
-        // the one-screen strip stayed up in a double, the first Pokemon's moves offered twice).
-        type and GEN4_BATTLE_TRAINER != 0L, second != null || doubles, asking,
+        type and GEN4_BATTLE_TRAINER != 0L, doubles, asking, throwState,
+    )
+}
+
+/** What Origin HeartGold's throw reads beside the battlers: the foe's and the thrower's objects, the turns and the badges. */
+private fun managedThrowState(
+    r: MemoryReader, b: Gen4ManagedBattle, family: CatchFamily, setup: Long, type: Long,
+): Gen4ThrowState? {
+    val mgr = u32(r.readCoreMemory(b.managerPtr, 4), 0)
+    val sets = r.readCoreMemory(mgr + b.offCatchPlayerObjs, b.offCatchFoeObjs + 4 - b.offCatchPlayerObjs)
+    val foe = u32(sets, b.offCatchFoeObjs - b.offCatchPlayerObjs)
+    val mine = u32(sets, 0)
+    if (!inMain(foe) || !inMain(mine) || !inMain(setup)) return null
+    val o = r.readCoreMemory(foe, b.objSize)
+    val m = r.readCoreMemory(mine, b.objSize)
+    val slot = (1..5).firstOrNull { u32(o, b.objConditions + (it - 1) * 8) and 7L != 0L } ?: 0
+    val profile = u32(r.readCoreMemory(setup + b.offSetupProfile, 4), 0)
+    val badges = if (inMain(profile)) {
+        val p = r.readCoreMemory(profile, 0x20)
+        b.profileBadges.sumOf { u8(p, it).countOneBits() }
+    } else -1
+    return Gen4ThrowState(
+        family, type.toInt(),
+        totalTurns = u32(r.readCoreMemory(b.turnCounter, 4), 0).toInt(),
+        safariStage = -1, terrain = -1, timeOfDay = -1, safariBalls = -1, fishing = null,
+        foeGender = u8(o, b.objGender),
+        playerGender = u8(m, b.objGender),
+        baseSpeed = u8(o, b.objBaseSpeed),
+        weightHg = u16(o, b.objWeight),
+        statusSlot = slot,
+        badges = badges,
+        foe = Gen4ThrowMon(u16(o, b.objSpecies), u8(o, b.objLevel), u16(o, b.objHp), u16(o, b.objMaxHp), u8(o, b.objTypes), u8(o, b.objTypes + 1)),
+        player = Gen4ThrowMon(u16(m, b.objSpecies), u8(m, b.objLevel), u16(m, b.objHp), u16(m, b.objMaxHp), u8(m, b.objTypes), u8(m, b.objTypes + 1)),
     )
 }
 
@@ -1049,8 +1245,9 @@ fun readGen4Telemetry(r: MemoryReader, cfg: Gen4Config): Telemetry {
         val off = slot * GEN4_MON_SIZE
         val personality = u32(partyRaw, off)
         val steady = (off until off + GEN4_MON_SIZE).all { partyRaw[it] == again[it] }
-        (if (steady) decodeGen4PartyMon(partyRaw, off, cfg.maxSpecies, formSpecies = cfg.formSpecies) else null)?.also { lastGoodParty[slot] = it }
-            ?: lastGoodParty[slot]?.takeIf { it.personality == personality }
+        val mon = if (steady) decodeGen4PartyMon(partyRaw, off, cfg.maxSpecies, formSpecies = cfg.formSpecies) else null
+        if (steady) DsPartyWatch.sample(slot, partyRaw, off, GEN4_MON_SIZE, mon != null, gen5 = false)
+        mon?.also { lastGoodParty[slot] = it } ?: lastGoodParty[slot]?.takeIf { it.personality == personality }
     }
     val items = readGen4Bag(r, cfg, body)
     val trainer = r.readCoreMemory(body + cfg.trainerOff, 0x28)
@@ -1059,7 +1256,7 @@ fun readGen4Telemetry(r: MemoryReader, cfg: Gen4Config): Telemetry {
     // The live map and position where the field has them (the save's Location only moves on a warp or a save).
     // (FieldSystem.location is the save's own Location, so its map id is live too; its x / z move only on a warp.)
     val mapHeader = map?.live?.first ?: u32(location, 0).toInt()
-    val battle = cfg.battle?.let { readGen4Battle(r, it, cfg.maxSpecies) } ?: cfg.managedBattle?.let { readManagedBattle(r, it, cfg) }
+    val battle = cfg.battle?.let { readGen4Battle(r, it, cfg.maxSpecies, cfg.formSpecies) } ?: cfg.managedBattle?.let { readManagedBattle(r, it, cfg) }
     // HeartGold / SoulSilver: the Pokégear map - the player's cell (their block two rows down), its place, the flypoint
     // flags and the Pokégear's skin / unlock level ([PokegearMap]).
     val pgCell = if (cfg.pokegear != null) gen4PokegearBlock({ a, n -> r.readCoreMemory(a, n) }, cfg)?.let { (x, y) -> x to y + 2 } else null
@@ -1083,8 +1280,8 @@ fun readGen4Telemetry(r: MemoryReader, cfg: Gen4Config): Telemetry {
     return Telemetry(
         frameCounter = dsPlayFrames(trainer, GEN4_PLAY_TIME),
         inBattle = battle != null,
-        // The battle type's trainer bit (BOSS RETRY, SHINY ALERT's count, NUZLOCKE).
-        isTrainerBattle = battle?.trainer,
+        // The battle type's trainer bit (BOSS RETRY, SHINY ALERT's count, NUZLOCKE); the catching lesson is neither kind.
+        isTrainerBattle = battle?.takeIf { !it.tutorial }?.trainer,
         isDoubleBattle = battle?.doubles == true,
         battleActiveBattler = gen4Input?.first ?: battle?.asking ?: BATTLE_POS_PLAYER_LEFT,
         battleInputState = if (battle != null) gen4Input?.second
@@ -1118,6 +1315,60 @@ fun readGen4Telemetry(r: MemoryReader, cfg: Gen4Config): Telemetry {
         progress = readGen4Progress(r, cfg, body),
         pcBoxes = DsBoxes.gen4Boxes(r, body),
         trainerGlance = gen4TrainerGlance(trainer, cfg.pokegear != null),
+        catchRead = battle?.let { gen4CatchRead(cfg, it) },
+    )
+}
+
+/**
+ * What the game's throw reads at the foe on the left ([Gen4CatchRules]), or null where the line isn't offered or the cart's
+ * pages (the catch rate, base Speed, weight, gender ratio) aren't in yet. The species ids here are National Dex numbers.
+ */
+internal fun gen4CatchRead(cfg: Gen4Config, battle: Gen4BattleRead): CatchRead? {
+    val state = battle.throwState ?: return null
+    val tables = cfg.pokedexTables?.gen4 ?: return null
+    val foe = battle.mons.getOrNull(BATTLE_POS_OPPONENT_LEFT)?.takeIf { it.species > 0 } ?: return null
+    // The throw's own foe object (Origin HeartGold's) must be the battler shown: both are the objects' raw species ids.
+    if (state.foe != null && state.foe.species != foe.species) return null
+    val page = Gen4Dex.entry(tables, foe.species) ?: return null
+    val mine = battle.mons.getOrNull(BATTLE_POS_PLAYER_LEFT)?.takeIf { it.species > 0 }
+    fun gender(species: Int, personality: Long): Int {
+        val ratio = (if (species == foe.species) page else Gen4Dex.entry(tables, species))?.genderRatio ?: return -1
+        return when (ratio) {
+            0 -> 0
+            254 -> 1
+            255 -> 2
+            else -> if ((personality and 0xFF) < ratio) 1 else 0
+        }
+    }
+    return CatchRead(
+        battleTypeFlags = state.battleType,
+        refused = Gen4CatchRules.REFUSED,
+        species = foe.species,
+        level = state.foe?.level ?: foe.level,
+        hp = state.foe?.hp ?: foe.hp,
+        maxHp = state.foe?.maxHp ?: foe.maxHp,
+        status1 = foe.status1.toInt(),
+        type1 = state.foe?.type1 ?: foe.type1,
+        type2 = state.foe?.type2 ?: foe.type2,
+        catchRate = page.catchRate,
+        turnCounter = state.totalTurns,
+        family = state.family,
+        terrain = state.terrain,
+        timeOfDay = state.timeOfDay,
+        safariStage = state.safariStage,
+        safariBalls = state.safariBalls,
+        fishing = state.fishing,
+        gender = state.foeGender.takeIf { it >= 0 } ?: gender(foe.species, battle.personalities.getOrElse(BATTLE_POS_OPPONENT_LEFT) { 0L }),
+        playerSpecies = state.player?.species ?: mine?.species ?: 0,
+        playerLevel = state.player?.level ?: mine?.level ?: 0,
+        playerGender = state.playerGender.takeIf { it >= 0 }
+            ?: mine?.let { gender(it.species, battle.personalities.getOrElse(BATTLE_POS_PLAYER_LEFT) { 0L }) } ?: -1,
+        // The page's order: HP, Attack, Defense, Sp. Atk, Sp. Def, Speed.
+        baseSpeed = state.baseSpeed.takeIf { it >= 0 } ?: page.baseStats.getOrElse(5) { -1 },
+        weightHg = state.weightHg.takeIf { it >= 0 } ?: page.weightHg,
+        statusSlot = state.statusSlot,
+        ability = foe.ability,
+        badges = state.badges,
     )
 }
 
@@ -1215,3 +1466,29 @@ private fun emptyTelemetry() = Telemetry(
     x = 0, y = 0, facingDirection = 0, partyCount = 0, party = emptyList(), battleMons = List(4) { EMPTY_BATTLE_MON },
     itemCount = 0, items = emptyList(),
 )
+
+/** How LAST BALL throws a ball from a DS battle bag ([dsBallThrow]). */
+sealed class DsBallThrow {
+    /** The bag's LAST USED ITEM button: straight to the ball's USE screen. */
+    data object LastUsed : DsBallThrow()
+    /** The Poke Balls pocket, then the ball's panel [slot] (0-5: left to right, then down) on the page it opens on. */
+    data class Slot(val slot: Int) : DsBallThrow()
+}
+
+/**
+ * The taps that throw [item] ([balls]: the bag's balls in its order, the battle pocket's own) given the bag's [cursor]: the
+ * game's LAST USED ITEM when that's this ball, else its panel when it's on the page the pocket opens on (the remembered one,
+ * kept to the pocket's pages; where that isn't checked, [Gen4BallCursor.pageKnown], only a pocket of one page). Null on any other page: the first page arrow tapped on a pocket that opens past its first page
+ * is lost (headless on Platinum, 2026-12-15), so turning pages can't be counted on.
+ */
+fun dsBallThrow(balls: List<ItemView>, item: Int, cursor: Gen4BallCursor): DsBallThrow? {
+    val index = balls.indexOfFirst { it.itemId == item }
+    if (index < 0) return null
+    if (cursor.lastUsedItem == item && cursor.lastUsedPocket == BATTLE_POCKET_BALLS) return DsBallThrow.LastUsed
+    val pages = (balls.size + DS_BAG_PAGE - 1) / DS_BAG_PAGE
+    if (pages > 1 && !cursor.pageKnown) return null
+    val opens = cursor.page.coerceAtMost(pages - 1)
+    return if (index / DS_BAG_PAGE == opens) DsBallThrow.Slot(index % DS_BAG_PAGE) else null
+}
+
+private const val DS_BAG_PAGE = 6

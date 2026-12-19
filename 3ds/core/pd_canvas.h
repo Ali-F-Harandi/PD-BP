@@ -39,6 +39,10 @@ void pd_canvas_unlimit(struct pd_canvas* c);
 void pd_fill(struct pd_canvas* c, int x, int y, int w, int h, uint32_t color);
 // A filled rectangle whose corners step like the app's PixelRoundedShape(r).
 void pd_round_rect(struct pd_canvas* c, int x, int y, int w, int h, int r, uint32_t color);
+// A pill's or a round button's shape, as the GBA games draw theirs (a type's tag): corners of a true pixel circle of
+// radius [r], the pixels its edge only half covers drawn half strong over what's under them, so the curve reads smooth.
+// The app's PixelShapes.kt (softCorners) has the same rule.
+void pd_soft_rect(struct pd_canvas* c, int x, int y, int w, int h, int r, uint32_t color);
 // Nested rounded rects, outermost first, then the fill - the OPTION screen's
 // window frames (the app's drawLayeredBox). Returns the frame's total width.
 int pd_layered_box(struct pd_canvas* c, int x, int y, int w, int h, int r,
@@ -102,6 +106,10 @@ void pd_dim(struct pd_canvas* c, int alpha);
 // (PD_LEFT / PD_RIGHT / PD_UP / PD_DOWN) - drawn cursors, since the font has none.
 enum pd_dir { PD_LEFT, PD_RIGHT, PD_UP, PD_DOWN };
 void pd_triangle(struct pd_canvas* c, int x, int y, int size, enum pd_dir dir, uint32_t color);
+// The list cursor in front of a row's text (FireRed's: the text's own colour and shadow), centred on the capitals of a line
+// drawn at pd_text_y([y], [h]). PD_CURSOR_W wide with the gap after it.
+#define PD_CURSOR_W 9
+void pd_cursor(struct pd_canvas* c, int x, int y, int h, uint32_t color, uint32_t shadow);
 // A 1-bit icon: rows[i] bit j (bit 0 = left) is pixel (j, i).
 void pd_bitmap(struct pd_canvas* c, int x, int y, const uint16_t* rows, int h, uint32_t color);
 

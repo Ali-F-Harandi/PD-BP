@@ -77,16 +77,18 @@ const soon = platforms.filter((p) => p.soon);
 
 <style>
   .dl { display: grid; gap: 20px; }
-  /* The five small cards (one or two files each) in two rows on six columns: Android, iOS and Windows a third of the
-     width each, the 3DS and the Switch half each. Linux under them across the width (six files, three a row). Between
-     that and a phone: two a row, Windows across the width. */
+  /* The seven small cards (one or two files each) in three rows on six columns: Android and iOS half the width each,
+     Windows and the Mac half each, the three consoles a third each. Linux under them across the width (six files,
+     three a row). Between that and a phone: two a row, the Vita across the width. */
   .dl-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; align-items: stretch; }
-  .dl-card { grid-column: span 2; }
-  #download-android { order: -5; }
-  #download-ios { order: -4; }
-  #download-windows { order: -3; }
-  #download-3ds { order: -2; grid-column: span 3; }
-  #download-switch { order: -1; grid-column: span 3; }
+  .dl-card { grid-column: span 3; }
+  #download-android { order: -7; }
+  #download-ios { order: -6; }
+  #download-windows { order: -5; }
+  #download-macos { order: -4; }
+  #download-3ds { order: -3; grid-column: span 2; }
+  #download-switch { order: -2; grid-column: span 2; }
+  #download-vita { order: -1; grid-column: span 2; }
   #download-linux { grid-column: 1 / -1; order: 1; }
   #download-linux .dl-files { grid-template-columns: repeat(3, 1fr); }
   .dl-card { display: grid; gap: 12px; grid-template-rows: auto 1fr auto; align-content: start; padding: calc(var(--px) * 5); filter: var(--hard-shadow); }
@@ -112,13 +114,13 @@ const soon = platforms.filter((p) => p.soon);
   @media (max-width: 1080px) {
     .dl-grid { grid-template-columns: repeat(2, 1fr); }
     .dl-card, #download-3ds, #download-switch { grid-column: auto; }
-    #download-windows { grid-column: 1 / -1; }
+    #download-vita { grid-column: 1 / -1; }
     #download-linux .dl-files { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 720px) {
     .dl { gap: 16px; }
     .dl-grid, #download-linux .dl-files { grid-template-columns: 1fr; }
-    #download-windows { grid-column: auto; }
+    #download-vita { grid-column: auto; }
     .dl-grid { gap: 14px; }
     .dl-card { padding: calc(var(--px) * 4); gap: 10px; }
   }

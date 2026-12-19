@@ -27,16 +27,16 @@ class GameShinyOddsTest {
         return Gen3BoxMon.read(fields, 0).withPersonality(0x12345678)
     }
 
-    @Test fun productionRejectsDebugOddsAndSelectionSurvivesReopening() {
-        val prefs = Prefs(PrefsCompanionSettingsTest.Store()).also { it.shinyOdds = 1 }
+    @Test fun listedOddsAreKeptAndSelectionSurvivesReopening() {
+        val prefs = Prefs(PrefsCompanionSettingsTest.Store()).also { it.shinyOdds = 50 }
         val memory = Memory()
-        val owner = GameShinyOdds(prefs, memory, false, { true })
-        assertEquals(ShinyOdds.NORMAL, owner.odds)
-        assertFalse(1 in owner.choices)
-        owner.setOdds(128); assertEquals(128, prefs.shinyOdds)
-        owner.setOdds(1); assertEquals(128, owner.odds); assertEquals(128, prefs.shinyOdds)
-        assertEquals(128, GameShinyOdds(prefs, memory, false, { true }).odds)
-        owner.close(); owner.setOdds(512); assertEquals(128, prefs.shinyOdds)
+        val owner = GameShinyOdds(prefs, memory, { true })
+        assertEquals(ShinyOdds.NORMAL, owner.odds, "Odds off the list read as NORMAL")
+        assertTrue(1 in owner.choices && 32 in owner.choices)
+        owner.setOdds(32); assertEquals(32, prefs.shinyOdds)
+        owner.setOdds(50); assertEquals(32, owner.odds); assertEquals(32, prefs.shinyOdds)
+        assertEquals(32, GameShinyOdds(prefs, memory, { true }).odds)
+        owner.close(); owner.setOdds(512); assertEquals(32, prefs.shinyOdds)
         assertEquals(0, memory.reads); assertTrue(memory.writes.isEmpty())
     }
 
@@ -49,7 +49,7 @@ class GameShinyOddsTest {
         assertTrue(before.checksumOk)
         assertTrue(shinyValue(before.personality, before.otId) >= 8)
         var notices = 0
-        val owner = GameShinyOdds(prefs, memory, true, { true }) { notices++ }
+        val owner = GameShinyOdds(prefs, memory, { true }) { notices++ }
         owner.observe(target); owner.setOdds(1)
         assertTrue(owner.supported); assertTrue(owner.active)
         assertEquals(0, owner.tick(), "A half-created foe must settle first")
@@ -75,7 +75,7 @@ class GameShinyOddsTest {
         val prefs = Prefs(PrefsCompanionSettingsTest.Store()).also { it.shinyOdds = 1 }
         val memory = Memory()
         var allowed = false
-        val owner = GameShinyOdds(prefs, memory, true, { allowed })
+        val owner = GameShinyOdds(prefs, memory, { allowed })
         owner.observe(target); assertFalse(owner.supported); assertEquals(0, owner.tick())
         allowed = true; owner.observe(null); assertFalse(owner.supported); assertEquals(0, owner.tick())
         owner.observe(target); assertTrue(owner.active)

@@ -57,6 +57,20 @@ class CheatsTest {
     }
 
     @Test
+    fun `a DS list with its names in brackets is read cheat by cheat`() {
+        val text = "[always catch]\r\n521AF850 7820D203\r\n121AF850 000046C0\r\nD2000000 00000000\r\n\r\n[cave lit]+\r\n5217E764 20011C05\r\nD2000000 00000000\r\n"
+        val cheats = CheatFiles.parse(text, "fallback")
+        assertEquals(
+            listOf(
+                Cheat("always catch", listOf("521AF850 7820D203", "121AF850 000046C0", "D2000000 00000000"), "", false),
+                Cheat("cave lit", listOf("5217E764 20011C05", "D2000000 00000000"), "", true),
+            ),
+            cheats,
+        )
+        assertEquals(emptyList<String>(), cheats.flatMap { CheatCheck.checkDs(it).bad })
+    }
+
+    @Test
     fun `bare codes are one cheat named after the file`() {
         val cheats = CheatFiles.parse("82025838 FFFF\n82025840:01\n", "Money")
         assertEquals(listOf(Cheat("Money", listOf("82025838 FFFF", "82025840:01"), "", true)), cheats)

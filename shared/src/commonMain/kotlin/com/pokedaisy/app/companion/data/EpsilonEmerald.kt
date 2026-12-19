@@ -15,6 +15,8 @@ object EpsilonEmerald {
     const val V1_0_4_SHA1 = TelemetrySampler.EPSILON_EMERALD_V1_0_4_SHA1
     /** v1.0.5: v1.0.4's RAM and tables, its ROM moved, one more map section ([NATIVE_EPSILON_EMERALD_V1_0_5]). */
     const val V1_0_5_SHA1 = TelemetrySampler.EPSILON_EMERALD_V1_0_5_SHA1
+    /** v1.0.6: v1.0.5's RAM and tables, its ROM moved ([NATIVE_EPSILON_EMERALD_V1_0_6]). */
+    const val V1_0_6_SHA1 = TelemetrySampler.EPSILON_EMERALD_V1_0_6_SHA1
 }
 
 /** Its bag ([PackedBagLayout]): 6-byte pocket entries, the TM pocket (index 2) a bit per machine. */

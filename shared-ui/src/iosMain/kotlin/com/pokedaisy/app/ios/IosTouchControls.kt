@@ -91,7 +91,7 @@ internal class IosTouchControls(
     }
 
     @Composable
-    fun Controls(gameBoy: Boolean, portrait: Boolean, ds: Boolean = false, passMisses: Boolean = false) {
+    fun Controls(gameBoy: Boolean, portrait: Boolean, ds: Boolean = false, passMisses: Boolean = false, bottomAligned: Boolean = false, sideMarginPx: Float = 0f) {
         val input = remember {
             TouchInput(
                 onKeys = { keys, turbo ->
@@ -108,9 +108,12 @@ internal class IosTouchControls(
             if (ds) add(TouchButton.REWIND)
         }
         // Changing ownership cancels existing fingers; only a new DOWN may play after a modal closes.
+        val style = IosTouchPreferences.drawingStyle.let {
+            if (bottomAligned) it.copy(position = com.pokedaisy.app.companion.TouchPosition.BOTTOM) else it
+        }
         key(inputEpoch) {
             TouchControls(
-                IosTouchPreferences.drawingStyle.forButtons(IosTouchPreferences.buttons - unavailable),
+                style.forButtons(IosTouchPreferences.buttons - unavailable),
                 portrait,
                 input,
                 Modifier.fillMaxSize().onGloballyPositioned { controlsBoundsInWindow = it.boundsInWindow() },
@@ -123,6 +126,7 @@ internal class IosTouchControls(
                 unavailable = unavailable,
                 covered = covered,
                 passMisses = passMisses,
+                sideMarginPx = sideMarginPx,
             )
         }
     }

@@ -18,6 +18,7 @@
 #include "pk_nds_field.h"
 #include "pk_nds_call.h"
 #include "pk_nds_wide.h"
+#include "pk_nds_smooth.h"
 #include "pk_nds_music.h"
 #include "pk_nds_language.h"
 #ifdef NDS_DUMP_GL
@@ -126,6 +127,15 @@ static uint32_t expShareMask = 0;
 static bool expSharePatched = false;
 static int levelCap = 0;         // levelcap N: LEVEL CAP as the app runs it (pk_nds_level_cap_tick), every frame
 static int levelCapIn = 0;       // the cap the battle's checks hold now (0 = the game's own)
+static int alwaysCatch = 0;      // alwayscatch 1: ALWAYS CATCH as the app runs it (pk_nds_always_catch_tick), every frame
+static bool alwaysCatchIn = false;   // the patch is in now
+static int lowHpQuiet = 0;       // lowhpquiet 1: LOW HP BEEP off as the app runs it (pk_nds_low_hp_quiet_tick), every frame
+static bool lowHpQuietIn = false;   // the patch is in now
+static int easyFishing = 0;      // easyfishing 1: EASY FISHING as the app runs it (pk_nds_easy_fishing_tick), every frame
+static bool easyFishingIn = false;   // the patch is in now
+static int fieldPoisonQuiet = 0;   // fieldpoisonquiet 1: FIELD POISON off as the app runs it (pk_nds_field_poison_quiet_tick), every frame
+static bool fieldPoisonQuietIn = false;   // the patch is in now
+static int wildPinState = 0;      // wildpin: the pin's state as last printed (pk_nds_field_wild_pin_state)
 
 static void onSave(PkNdsHost*, const uint8_t* data, uint32_t len, uint32_t, uint32_t)
 {
@@ -319,6 +329,21 @@ static void runFrames(int n, u32 keys)
                 const int capIn = pk_nds_level_cap_tick(g, levelCap, levelCapIn, read32, write16);
                 if (capIn != levelCapIn) printf("levelcap: %d in (frame %llu)\n", capIn, (unsigned long long) frameCount);
                 levelCapIn = capIn;
+                const bool catchIn = pk_nds_always_catch_tick(g, alwaysCatch != 0, read32, write16);
+                if (catchIn != alwaysCatchIn) printf("alwayscatch: %s (frame %llu)\n", catchIn ? "in" : "out", (unsigned long long) frameCount);
+                alwaysCatchIn = catchIn;
+                const bool quietIn = pk_nds_low_hp_quiet_tick(g, lowHpQuiet != 0, read32, write16);
+                if (quietIn != lowHpQuietIn) printf("lowhpquiet: %s (frame %llu)\n", quietIn ? "in" : "out", (unsigned long long) frameCount);
+                lowHpQuietIn = quietIn;
+                const bool fishIn = pk_nds_easy_fishing_tick(g, easyFishing != 0, read32, write16);
+                if (fishIn != easyFishingIn) printf("easyfishing: %s (frame %llu)\n", fishIn ? "in" : "out", (unsigned long long) frameCount);
+                easyFishingIn = fishIn;
+                const bool poisonIn = pk_nds_field_poison_quiet_tick(g, fieldPoisonQuiet != 0, read32, write16);
+                if (poisonIn != fieldPoisonQuietIn) printf("fieldpoisonquiet: %s (frame %llu)\n", poisonIn ? "in" : "out", (unsigned long long) frameCount);
+                fieldPoisonQuietIn = poisonIn;
+                const int pinNow = pk_nds_field_wild_pin_state();
+                if (pinNow != wildPinState) printf("wildpin: state %d (frame %llu)\n", pinNow, (unsigned long long) frameCount);
+                wildPinState = pinNow;
                 pk_nds_call_frame(nds, g);
                 pk_nds_call_hm_free_frame(nds, g, hmFree != 0);
                 battle = (bits & PK_NDS_FIELD_BATTLE) != 0;
@@ -332,6 +357,7 @@ static void runFrames(int n, u32 keys)
         // As the app: a battle's margins are its background and its 3D, everything else the overworld's 3D.
         if (wideMargin) {
             pk_nds_wide_gpu_want(true);
+            pk_nds_wide_in_battle(inBattle);
             wideDrawn = pk_nds_wide_frame(nds, gpuOn ? gpuTopArgb.data() : nds->GPU.Framebuffer[nds->GPU.FrontBuffer][0].get(),
                 draw, (!battle && !inBattle) || battle3d, appPerTick > 0 ? drawNext : true, battle) || wideDrawn;
         }
@@ -607,6 +633,25 @@ int main(int argc, char** argv)
             runFrames(n > 3 ? (int) num(c) : 2, heldKeys);
             touching = false;
             runFrames(1, heldKeys);
+        } else if (!strcmp(cmd, "smooth")) {
+            // smooth 1/0: SMOOTH 3D's in-between scenes (pk_nds_smooth.cpp) on or off
+            pk_nds_smooth_set(nds, num(a) != 0);
+        } else if (!strcmp(cmd, "zoom3d")) {
+            // zoom3d PERCENT: BATTLE ZOOM's view (GPU3D::PkZoom) from now on, as the app sets it in a Gen 5 battle:
+            // the 3D drawn PERCENT / 100 times further back (100 = the game's own)
+            const int pct = std::max(100, (int) num(a));
+            nds->GPU.GPU3D.PkZoom = (0x1000 * 100 + pct / 2) / pct;
+            printf("zoom3d %d (0x%X)\n", pct, (unsigned) nds->GPU.GPU3D.PkZoom);
+            fflush(stdout);
+        } else if (!strcmp(cmd, "smoothcounts")) {
+            // smoothcounts: what SMOOTH 3D did since the last time asked
+            int c[PK_SMOOTH_COUNT];
+            pk_nds_smooth_counts(c);
+            printf("smooth scenes=%d shown=%d nolock=%d capture=%d stream=%d share=%d far=%d still=%d empty=%d full=%d "
+                   "paired=%d unpaired=%d\n", c[PK_SMOOTH_SCENES], c[PK_SMOOTH_SHOWN], c[PK_SMOOTH_NOT_LOCKED],
+                   c[PK_SMOOTH_CAPTURE], c[PK_SMOOTH_STREAM], c[PK_SMOOTH_SHARE], c[PK_SMOOTH_FAR], c[PK_SMOOTH_STILL],
+                   c[PK_SMOOTH_EMPTY], c[PK_SMOOTH_FULL], c[PK_SMOOTH_PAIRED], c[PK_SMOOTH_UNPAIRED]);
+            fflush(stdout);
         } else if (!strcmp(cmd, "shot")) {
             shot(a);
         } else if (!strcmp(cmd, "shots")) {
@@ -842,6 +887,35 @@ int main(int argc, char** argv)
             // levelcap N: LEVEL CAP from now on (1..99, 0 = none), as the app runs it; a line each time the cap goes in or out
             levelCap = (int) num(a);
             printf("levelcap: cap %d\n", levelCap);
+        } else if (!strcmp(cmd, "alwayscatch")) {
+            // alwayscatch 1 / 0: ALWAYS CATCH from now on, as the app runs it; a line each time the patch goes in or out
+            alwaysCatch = (int) num(a);
+            printf("alwayscatch: %s\n", alwaysCatch ? "on" : "off");
+        } else if (!strcmp(cmd, "fieldpoisonquiet")) {
+            // fieldpoisonquiet 1 / 0: FIELD POISON off from now on, as the app runs it; a line each time the patch goes in or out
+            fieldPoisonQuiet = (int) num(a);
+            printf("fieldpoisonquiet: %s\n", fieldPoisonQuiet ? "on" : "off");
+        } else if (!strcmp(cmd, "lowhpquiet")) {
+            // lowhpquiet 1 / 0: LOW HP BEEP off from now on, as the app runs it; a line each time the patch goes in or out
+            lowHpQuiet = (int) num(a);
+            printf("lowhpquiet: %s\n", lowHpQuiet ? "on" : "off");
+        } else if (!strcmp(cmd, "easyfishing")) {
+            // easyfishing 1 / 0: EASY FISHING from now on, as the app runs it; a line each time the patch goes in or out
+            easyFishing = (int) num(a);
+            printf("easyfishing: %s\n", easyFishing ? "on" : "off");
+        } else if (!strcmp(cmd, "wildpin")) {
+            // wildpin FILE: WILD PIN (Gen 5, or Gen 4 with first -1) as the app hands it over - [zone first species min max] then the cart's slot
+            // words (species | min << 16 | max << 24), whitespace apart; wildpin off takes it out. A line per state change.
+            std::vector<int64_t> t;
+            if (strcmp(a, "off")) if (FILE* f = fopen(a, "r")) { long long v; while (fscanf(f, "%lli", &v) == 1) t.push_back(v); fclose(f); }
+            std::vector<uint32_t> orig;
+            for (size_t i = 5; i < t.size(); i++) orig.push_back((uint32_t) t[i]);
+            if (t.size() < 6) pk_nds_field_set_wild_pin(-1, 0, 0, nullptr, 0, 0, 0);
+            // Gen 4: first -1, then (offset | width << 16 | check << 24, orig, value) triples (WildPin.Pin.toNative's).
+            else if ((int32_t) t[1] == -1) pk_nds_field_set_wild_pin_writes((int) t[0], orig.data(), (int) orig.size() / 3);
+            else pk_nds_field_set_wild_pin((int) t[0], (int) t[1], (int) orig.size(), orig.data(), (int) t[2], (int) t[3], (int) t[4]);
+            printf("wildpin: %s\n", t.size() < 6 ? "off" : "set");
+            fflush(stdout);
         } else if (!strcmp(cmd, "wildoff")) {
             // wildoff 1 / 0: WILD ENCOUNTERS OFF / back on; battles counts the battles started since
             wildOff = (int) num(a);
@@ -1086,6 +1160,12 @@ int main(int argc, char** argv)
             }
             pk_nds_call_keep_itcm(num(b), bytes.data(), (uint32_t) bytes.size());
             printf("itcmkeep %u bytes\n", (unsigned) bytes.size());
+            fflush(stdout);
+        } else if (!strcmp(cmd, "kitarm9")) {
+            // kitarm9 SIZE OFFSET: a Boundless Black 2 build with no row in pk_nds_boundless_black2, its header's ARM9 size and
+            // offset, as the app hands over one a kit names or it read off the cart (pk_nds_field_set_kit_arm9); 0 0 forgets it.
+            pk_nds_field_set_kit_arm9(num(a), num(b));
+            printf("kitarm9 %x at %x\n", num(a), num(b));
             fflush(stdout);
         } else if (!strcmp(cmd, "fieldinfo")) {
             fieldInfo();

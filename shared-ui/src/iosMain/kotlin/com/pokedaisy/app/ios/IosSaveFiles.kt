@@ -186,7 +186,7 @@ internal fun expectedGen4Layout(reader: RomIdentityReader): Gen4Layout? {
     val code = reader.ndsGameCode() ?: return null
     return when {
         code.take(3) in setOf("IPK", "IPG") -> Gen4Layout.HGSS
-        code == "CPUE" && reader.ndsRevision() == 1 -> Gen4Layout.PLATINUM
+        reader.ndsPlatinumSave() -> Gen4Layout.PLATINUM
         code == "ADAE" || code == "APAE" -> Gen4Layout.DP
         else -> null
     }
@@ -204,7 +204,7 @@ internal fun expectedGen5Layout(reader: RomIdentityReader): Gen5Layout? {
 
 /**
  * Matches Android SaveFileEdits.isDsEditable: HeartGold / SoulSilver in any language (IPK / IPG),
- * Platinum USA rev 1 (CPUE, including Renegade Platinum), and English Diamond / Pearl (ADAE / APAE).
+ * every Platinum the app plays (including Renegade Platinum), and English Diamond / Pearl (ADAE / APAE).
  */
 internal fun isIosGen4Editable(rom: Path, reader: RomIdentityReader = RomIdentityReader.forPath(rom)): Boolean =
     expectedGen4Layout(reader) != null

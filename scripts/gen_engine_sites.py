@@ -27,7 +27,8 @@ reference build is skipped with a note, and the table then knows less: rerun wit
     python3 scripts/gen_engine_sites.py --rom <file.gba> [<gba ROM dir>]   what the table finds in one ROM
 
 The dir (default ~/Downloads/Game ROMs & Emulation/gba) holds the ROMs of the games in gamedata/gen3: a ROM is a
-config's when it loads (nearly) all of that config's RAM addresses. Rerun after mapping a new game or build.
+config's when it loads (nearly) all of that config's RAM addresses. Rerun after mapping a new game or build, then
+3ds/tools/gen_engine_sites.py (the desktop core's copy, pd_engine_sites_gen.h).
 """
 import array
 import collections
@@ -267,6 +268,8 @@ def main():
         mode, args = "loo", args[1:]
     elif args and args[0] == "--rom":
         mode, rom, args = "rom", args[1], args[2:]
+    if args and args[0].startswith("-"):
+        sys.exit(__doc__)
     rom_dir = os.path.expanduser(args[0] if args else DEFAULT_ROMS)
     configs = load_configs()
     learned = learn(rom_dir, configs)

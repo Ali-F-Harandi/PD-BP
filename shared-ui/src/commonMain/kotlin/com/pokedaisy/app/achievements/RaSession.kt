@@ -459,6 +459,9 @@ class RaSession(
     /** [PD-BP] no-op: upstream paused achievements while EXP SHARE was on. */
     fun setExpShareActive(active: Boolean) {}
 
+    /** [PD-BP] no-op: upstream paused achievements while ALWAYS CATCH was on (1.7.2). */
+    fun setAlwaysCatchActive(active: Boolean) {}
+
     /** [PD-BP] no-op: upstream paused achievements while FLIGHT AREA was ANYWHERE. */
     fun setFlightAnywhere(active: Boolean) {}
 

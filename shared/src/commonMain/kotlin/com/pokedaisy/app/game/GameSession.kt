@@ -30,6 +30,8 @@ class GameSession(
     @Volatile var onField = false
         private set
     private var fieldFrames = 0
+    private var screenPollTick = 0
+    private var menuPollFrames = 0
 
     fun post(job: () -> Unit) = enqueue(PostedJob(false, job))
 
@@ -91,10 +93,30 @@ class GameSession(
 
     private fun requeue(job: FieldJob) = synchronized(lock) { if (open) fields.addLast(job) }
 
-    /** GBA watcher policy, including shops staying fast; the DS host supplies its existing menu read. */
-    fun observeScreens(gba: Boolean, dsMenu: Boolean = false, reader: MemoryReader = InProcessReader) {
-        mapOpen = gba && RegionMapWatch.isOpen(reader)
-        menuOpen = gba && FfMenuWatch.tick(reader) && !ShopWatch.isOpen(reader) || dsMenu
+    /** GBA watcher policy, including shops staying fast; the DS host supplies its existing menu read.
+     * [pollInterval] throttles GBA callback polling (e.g., during fast-forward) once gMain is settled;
+     * [RegionMapWatch] is always throttled to [MAP_POLL_INTERVAL] frames to reduce per-frame FFI traffic. */
+    fun observeScreens(
+        gba: Boolean,
+        dsMenu: Boolean = false,
+        reader: MemoryReader = InProcessReader,
+        pollInterval: Int = 1,
+    ) {
+        if (!gba) {
+            mapOpen = false
+            menuOpen = dsMenu
+            return
+        }
+        val tick = screenPollTick++
+        if (tick % MAP_POLL_INTERVAL == 0) {
+            mapOpen = RegionMapWatch.isOpen(reader)
+        }
+        val interval = if (FfMenuWatch.settled) pollInterval.coerceAtLeast(1) else 1
+        // The frames since the last poll go with it: FfMenuWatch learns the battle and re-checks gMain by frames.
+        if (++menuPollFrames >= interval) {
+            menuOpen = FfMenuWatch.tick(reader, menuPollFrames) && !ShopWatch.isOpen(reader) || dsMenu
+            menuPollFrames = 0
+        }
     }
 
     /**
@@ -119,12 +141,13 @@ class GameSession(
 
     fun close() {
         synchronized(lock) { open = false; posted.clear(); fields.clear() }
-        mapOpen = false; menuOpen = false; onField = false; fieldFrames = 0
+        mapOpen = false; menuOpen = false; onField = false; fieldFrames = 0; screenPollTick = 0; menuPollFrames = 0
     }
 
     companion object {
         private const val CALL_WAIT_FRAMES = 120
         private const val FIELD_SETTLE_FRAMES = 20
+        private const val MAP_POLL_INTERVAL = 3
         private const val SCENE_FIELD = 0
         private const val SCENE_TEXT = 1
         private const val SCENE_OVERLAY = 2

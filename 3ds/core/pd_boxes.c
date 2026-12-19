@@ -36,7 +36,8 @@ const struct pd_pc_storage pd_pc_soulgold = { .format = PD_BOX_PLAIN, .boxes = 1
 const struct pd_pc_storage pd_pc_soulgold_v121 = { .format = PD_BOX_PLAIN, .boxes = 21, .record = 0x44, .monsOff = 0x194,
     .magic = 0x31325842u, .plainIvs = 0x40 };
 const struct pd_pc_storage pd_pc_unbound = CFRU_PC(0x08A769AFu), pd_pc_radical_red = CFRU_PC(0x091521D0u),
-    pd_pc_amethyst = CFRU_PC(0x089B6358u), pd_pc_amethyst_v141 = CFRU_PC(0x089FFCA8u), pd_pc_sword_shield = CFRU_PC(0x094BFA7Cu),
+    pd_pc_amethyst = CFRU_PC(0x089B6358u), pd_pc_amethyst_v141 = CFRU_PC(0x089FFCA8u),
+    pd_pc_amethyst_v143 = CFRU_PC(0x08A01AB8u), pd_pc_sword_shield = CFRU_PC(0x094BFA7Cu),
     pd_pc_gs_chronicles = CFRU_PC(0x09D10BE3u);
 
 bool pd_boxes_supported(const struct pd_game* g) {

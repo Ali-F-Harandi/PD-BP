@@ -76,6 +76,7 @@ class TelemetryStore {
      * itself). */
     fun publish(v: SnapshotView) {
         synchronized(refreshLock) {
+            if (com.pokedaisy.app.diag.Trail.on) trail(v)
             cached = null
             // The per-game look reads activeGame; a GBA game's icon tables would draw this game's species wrong.
             v.game?.let { game ->
@@ -174,7 +175,24 @@ class TelemetryStore {
         return { decode()?.let(::commit) }
     }
 
+    private var trailed = ""
+
+    /** The detailed log's line for what the companion reads, when it changes: a game it loses, a battle it doesn't see. */
+    private fun trail(s: SnapshotView) {
+        val line = "reads ${s.game ?: "no game"}" + (if (s.connected) "" else " (not connected)") +
+            (s.error?.let { " error=$it" } ?: "") + (if (s.unsupported) " unsupported" else "") +
+            (s.bestEffort?.let { " best effort" } ?: "") + (s.kit?.let { " kit" } ?: "") +
+            " party=${s.party.size} map=${s.mapGroup}.${s.mapNum} ${s.location.mapSecName}" +
+            if (!s.inBattle) "" else " battle" + (if (s.isDoubleBattle) " double" else "") +
+                (s.isTrainerBattle?.let { if (it) " trainer" else " wild" } ?: "") +
+                " ours=${s.battlePlayer.size} foes=${s.battleOpponent.size} menu=${s.battleInputState}"
+        if (line == trailed) return
+        trailed = line
+        com.pokedaisy.app.diag.Trail.write(line)
+    }
+
     private fun publishLocked(s: SnapshotView, seq: Long): SnapshotView {
+        if (com.pokedaisy.app.diag.Trail.on) trail(s)
         val c = cached
         if (c != null) {
             // Live replaces the saved copy once it has data (or won't get any); until then the copy stays.
@@ -188,6 +206,9 @@ class TelemetryStore {
                 return s
             }
         }
+        // Outside LIGHT COMPANION a sample whose only change is the frame counter still goes out (about once a
+        // second): STATES re-lists its thumbnails on it, the item toasts tell a load by it and Mystery Dungeon's
+        // PLAY TIME is it. An equal sample changes nothing anyway (the StateFlow drops it).
         if (LightCompanion.on && !lightPublishes(s)) return s
         publishedSeq = seq
         _snapshot.value = s
@@ -224,6 +245,9 @@ class TelemetryStore {
 
     /** The detected game's own gMain + inBattle offset, when it has a native config. */
     fun knownGMain(): Pair<Long, Long>? = sampler.knownGMain
+
+    /** The game kit the running game is read with, or null. */
+    fun readsKit(): com.pokedaisy.app.companion.kits.GameKit? = sampler.readsKit
 
     /** The detected game's gPartyMenu + gPlayerParty, when its config has them. */
     fun knownPartyMenu(): Pair<Long, Long>? = sampler.knownPartyMenu

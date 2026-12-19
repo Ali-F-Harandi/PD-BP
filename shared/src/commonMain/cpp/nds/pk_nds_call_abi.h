@@ -101,6 +101,10 @@ typedef struct PkNdsItem {
  * INSTANT TEXT's routine, its PkNdsItem5 at PK_NDS_ITEM_ARGS like Gen 4's (a game runs one or the other). */
 #define PK_NDS_ITEM5_ADDR 0x01FFE000u
 #define PK_NDS_ITEM5_KEEP 24
+/** Its PkNdsItem5 where a hack's own code fills the ITCM (Boundless Black 2, pk_nds_call_keep_itcm): right after the code,
+ * still under INSTANT TEXT's place, so the whole job sits in the kept window (PK_NDS_ITEM_ARGS is the hack's live code
+ * there: the field froze with it written over, headless). */
+#define PK_NDS_ITEM5_ARGS_KEPT 0x01FFEF00u
 /** An amount meaning "all the way" (HP to its maximum, PP to the move's). */
 #define PK_NDS_ITEM5_FULL 0xFFFFu
 
@@ -244,6 +248,7 @@ PK_NDS_ABI_ASSERT(PK_NDS_HELPER_ADDR >= PK_NDS_EVO_ARGS + sizeof(PkNdsEvo5) && P
                   "Gen 5's field-skill helper is out of place");
 PK_NDS_ABI_ASSERT(PK_NDS_SKILL_ADDR + sizeof(PkNdsSkill) <= PK_NDS_ITEM5_ADDR, "the field-skill arguments run into Gen 5's bag helper");
 PK_NDS_ABI_ASSERT(PK_NDS_ITEM5_ADDR < PK_NDS_INSTANT_TEXT_ADDR, "Gen 5's bag helper starts past INSTANT TEXT");
+PK_NDS_ABI_ASSERT(PK_NDS_ITEM5_ARGS_KEPT + sizeof(PkNdsItem5) <= PK_NDS_INSTANT_TEXT_ADDR, "Gen 5's bag arguments in a hack's ITCM run into INSTANT TEXT");
 PK_NDS_ABI_ASSERT(PK_NDS_INSTANT_TEXT_ADDR + PK_NDS_INSTANT_TEXT_MAX <= PK_NDS_ITEM_ADDR, "INSTANT TEXT runs into Gen 4's bag helper");
 PK_NDS_ABI_ASSERT(PK_NDS_ITEM_ADDR < PK_NDS_ITEM_ARGS, "Gen 4's bag helper starts past its arguments");
 PK_NDS_ABI_ASSERT(PK_NDS_ITEM_ARGS + PK_NDS_ABI_MAX(sizeof(PkNdsItem), sizeof(PkNdsItem5)) <= PK_NDS_HM_ADDR,

@@ -2,6 +2,7 @@
 // vanilla's shiny check, the emerald_shiny_battle fixture's wild PIKACHU (made shiny by SHINY ODDS, headless) reads shiny
 // and the lead doesn't, and the shiny icon is drawn in other colours (the shiny battle palette's) than the normal one.
 // Usage: pd_shiny_test <fixtures dir> <dir with the ROMs>; skipped without the ROM.
+#include "../core/pd_blocked.h"
 #include "../core/pd_canvas.h"
 #include "../core/pd_game.h"
 #include "../core/pd_icon.h"
@@ -33,6 +34,7 @@ static uint32_t icon_crc(const struct pd_game* g, int species, bool shiny) {
 }
 
 int main(int argc, char** argv) {
+    pd_blocked_enforced = false; // the removed games' own reading is still checked here
     if (argc < 3) return 2;
     char p[1024];
     snprintf(p, sizeof p, "%s/Pokemon - Emerald Version (USA, Europe).gba", argv[2]);

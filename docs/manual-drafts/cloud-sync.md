@@ -20,7 +20,8 @@ stored.
 
 ## Signing in
 
-On the top screen open Settings, then `CLOUD SYNC`. There are two ways in:
+In the game list open `CLOUD`, between `TOOLS` and `SETTINGS` on the side bar (along the bottom on a phone held upright).
+There are two ways in:
 
 - `SIGN IN WITH GOOGLE` opens Android's account picker. One tap and you're in.
 - `USE A CODE` shows a QR code and a short code. Scan it with your phone, or open pokedaisy.com/link there, and sign in.
@@ -122,7 +123,7 @@ in the cloud for you to download, and new ones wait on your devices until you mo
 The saves on your devices always stay.
 
 You can also see your saves on the web at pokedaisy.com/cloud: download one, restore an older one, or upload a save file
-from another emulator. For FireRed, LeafGreen, Ruby, Sapphire, Emerald and the DS games (Diamond, Pearl, Platinum, HeartGold, SoulSilver,
+from another emulator. For Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Ruby, Sapphire, Emerald and the DS games (Diamond, Pearl, Platinum, HeartGold, SoulSilver,
 Black, White, Black 2 and White 2) it also shows what's in the save: your trainer
 card, your party (tap one for its stats, moves and where you met it), every PC box, your bag and your Pokédex. `Showing`
 switches to an older save, and `Open a save file` reads one from your computer without sending it anywhere.
@@ -136,7 +137,8 @@ a move's type and Hidden Power show only where the hack keeps them the way the o
 `Edit` changes a FireRed, LeafGreen, Ruby, Sapphire or Emerald save right there, and a ROM hack's from that list: your
 money and coins, how many of an item you carry, and a Pokémon's IVs, EVs and nickname. Only what the game itself could
 hold is allowed (a hack's own limits, like its bigger stacks), and eggs and key items
-stay as they are. `Save to cloud` makes your changes the newest save, which your devices get the next time they sync; the
+stay as they are. A Red, Blue, Yellow, Gold, Silver or Crystal save gets `Edit` too: money, coins, items, and a Pokémon's
+nickname, DVs (0 to 15) and stat experience, its stats worked out again as the game would. `Save to cloud` makes your changes the newest save, which your devices get the next time they sync; the
 save it replaces stays in its history, so you can always go back. `Download file` gives you the changed save instead. Each
 Pokémon shows with its own picture once the app has synced that game: the pictures come from your own copy of the game.
 
@@ -166,6 +168,75 @@ The cloud keeps one copy of a file that several players sent, and lets each of t
 same bytes themselves. A friend sees your game's cover only when their own library sent the same file. A cover can be
 taken down on its owner's request, like anything else in the cloud.
 
+## A guide for each game
+
+A game with a `GUIDE` tab in the companion gets a `Guide` tab on the web too, once you've played it with cloud sync on.
+`Bosses` lists the leaders and other big fights in order, how high their strongest Pokémon is, and which ones your save
+has beaten; the next one shows its team, and the ones further ahead keep theirs hidden until you tap `Show their team`.
+`Areas` lists every place with its wild Pokémon by how you meet them (grass, surfing, each rod), marks the ones your
+Pokédex has caught, and shows the items and gifts around it, the ones you already got marked; the place you're in comes
+first, and the search box finds a place, a Pokémon or an item. `Tips` has the guide's own pages.
+
+`Coach` puts the next boss's team against your party: for each of yours against each of theirs, your best move, how
+much of their health it takes and in how many hits, their best move back and who goes first. `Bring these` picks the six
+from your party and your boxes that answer their team best, and `Only Lv N or under` keeps to the boss's top level for a
+level cap run. Under it, tips with a reason each: a Pokémon of theirs nobody in your party hurts much, a move of theirs
+that hits most of your party hard, who's hurt in your save, a better pick waiting in a box, a TM in your bag that would
+help. Pick another boss from the list to plan ahead (its team shows once you ask). `Damage calc` does the same sums for
+any two Pokémon: yours, from your boxes or a boss's. The numbers are the games' own formula without critical hits, held
+items, abilities or weather, and a boss's stats are a close guess, so read them as about right.
+
+It comes from what the companion's guide reads from your game while you play, sent beside the save. The cloud keeps one
+copy that several players sent and shows it only to the ones who sent it themselves, like covers.
+
+## Your journey
+
+A game's `Journey` tab tells its story from the saves the cloud keeps: day by day, when you played, on which device, the
+badges you earned and the Pokédex milestones you passed. `Read each save for more` opens every kept save to add who
+joined your team, who evolved and who levelled up. A day you earned a badge has `Share card`, the share card of that
+save. The cloud keeps your newest saves (as many as the app's `BACKUPS PER GAME` says); pin one in `Save history` to keep it in your
+journey for good.
+
+## Your collection
+
+`Collection` in the side menu puts every Pokémon of every save you keep in the cloud in one place. `Living dex` shows
+one cell per species, filled where any of your saves holds one; tap a cell to see which save and box it's in, or where
+to get one. `All Pokémon` lists them all with a search, a game, `Shiny only` and an order. `Missing from a game` picks
+one of your saves and lists what its Pokédex hasn't caught, each with the ways in: one waiting in another of your saves
+(a trade, or Pal Park and Poké Transfer once that game has its National Pokédex), a friend whose shown party has one, or
+the places your games' guides list it. The page only says where: make the trade in the app, or a Gen 3 trade under
+`Friends`.
+
+## Your Nuzlocke run and shiny hunts
+
+With the companion's Nuzlocke tracker on, a game's page gets a `Nuzlocke` tab: the team still standing, the graveyard
+with who fell where, and every area of the run with how it went. A game with hunts in the companion's `HUNT` tab gets
+`Shiny hunts`: each hunt's count, odds, the chance of a shiny by now, encounters an hour and the shinies found. Both come
+from the app with your save and only show here: change them in the app.
+
+## The map
+
+A game's page has `Map` once the app has sent it: your game's own region map, drawn from your copy of the game, with your
+player's head where your newest save stands. Tap a place for its name; where the guide knows it, `What's found here`
+opens that place's wild Pokémon and items under `Guide`. `Find a place` picks one by name, and a game with more than one
+map has a button for each.
+
+## Watching a game live
+
+While you play, the game's card on the web says `Live`, it moves to the top of your games, a `Live` link to it shows on the
+side bar, and its page gets a `Live` tab: where you are, on the game's own
+region map when it has one (tap the map to open the `Map` tab), your party as cards with HP, experience, moves and what
+each one holds as they change, and in a battle the Pokémon you face with the move your coach would pick against it. It catches up within
+a few seconds of the game, and once you close the game it shows how you left it. Only your account sees it. `LIVE VIEW` on
+the `CLOUD SYNC` page turns it off.
+
+## Your trainer card
+
+For the games the companion has a `CARD` tab, the app draws your trainer card from your own copy of the game each time it
+syncs, and a game's `Overview` on the web shows it small inside the trainer card, as the game does. Tap it for the back. Your games list shows the game's
+badges on each card, the ones you have lit, with your player's head from the map. The card carries your name and money,
+so only your account sees it, never your friends.
+
 ## A card to share
 
 A game's `Overview` on the web has `Share card`: your trainer, badges, play time, Pokédex count and party as a picture,
@@ -181,6 +252,14 @@ starts again. Sign-ins and keys never go, and each device keeps its own cloud se
 On a new device both buttons are on the first sync page too, so you can take your settings before deciding about your
 saves.
 
+## Trading between your own saves
+
+`Trade` on the web's side bar swaps Pokémon between two of your own saves: pick two games, then a Pokémon from each one's PC.
+The games' own rules apply, so what wouldn't trade over a link cable won't here either, and a Pokémon that evolves by trading
+evolves as it arrives. Pick only one Pokémon that evolves in the other game and `Trade and back` sends it over and brings it
+home evolved. Both saves change together or neither does, and your devices get them the next time they sync. Close both games
+on your devices and let them sync first: a game that's open somewhere can't trade.
+
 ## Friends
 
 On the web, `Friends` has your friend code. Give it to someone you know; they type it under `Add a friend`, and you're
@@ -188,8 +267,11 @@ friends on both sides. Nobody can find you any other way: there's no search and 
 old one (friends you have stay), and `Friends see you as` is the name they see.
 
 A game's `Overview` has `Show to friends`. Your friends then see that game's trainer, badges, play time, Pokédex count,
-party and how many achievements you have, and nothing else of the save. It follows your newest save by itself. A friend's page shows the games they chose to
-show you; their Pokémon show with pictures from your own copy of the same game, when you have it.
+party, how many achievements you have and which Pokémon its Pokédex has caught, and nothing else of the save. It follows
+your newest save by itself. A friend's page shows the games they chose to show you; their Pokémon show with pictures from
+your own copy of the same game, when you have it. `Compare with mine` there puts their Pokédex beside every game of yours:
+what only they have caught, what only you have, and how many you share. One you haven't seen in any of your games shows
+as its number with a `?`, so nothing is spoiled.
 
 `Remove` ends a friendship on both sides. `Report` tells PokeDaisy and removes them too.
 

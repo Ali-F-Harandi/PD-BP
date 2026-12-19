@@ -450,7 +450,7 @@ class LevelUpOffer(
 /** The next unbeaten boss and the level of the strongest Pokémon on its team, over every team it may bring; null = none left. */
 fun nextBossLevel(bosses: List<Boss>, progress: SaveProgress, party: (trainer: Int) -> List<TrainerMon>): Pair<Boss, Int>? {
     val boss = bosses.firstOrNull { !it.isDone(progress) } ?: return null
-    val level = boss.trainers(progress).flatMap(party).maxOfOrNull { it.level } ?: return null
+    val level = boss.level ?: boss.trainers(progress).flatMap(party).maxOfOrNull { it.level } ?: return null
     return boss to level
 }
 

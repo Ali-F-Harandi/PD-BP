@@ -152,8 +152,7 @@ class OriginHeartGoldTest {
         assertEquals(true, t.isTrainerBattle)
     }
 
-    // In a double the manager's active slots read { 0, 0xFF } all battle, so only one of each side was read: the companion
-    // showed one foe and never the player's second Pokemon (a player's report from the Thor, Vermilion City).
+    // The companion once showed one foe and never the player's second Pokemon (a player's report from the Thor, Vermilion City).
     @Test
     fun `battle - a double, both sides and the one asked`() {
         // Game RAM is never committed: these dumps stay on the machine that made them (the next test builds the same read).
@@ -170,20 +169,34 @@ class OriginHeartGoldTest {
         assertEquals(BATTLE_POS_PLAYER_RIGHT, second.battleActiveBattler)
     }
 
-    // The same read over a manager built word by word (the fixtures stay on the machine that made them).
+    // Weather was read as the battlers' slots: a single battle in the rain became a double of benched Pokemon, and stayed
+    // one after the rain stopped (a player's report from the Thor, Route 12).
+    @Test
+    fun `battle - a single in the rain, and after it`() {
+        val fixtures = listOf("origin_heartgold_rain", "origin_heartgold_rain_over")
+        assumeTrue("no origin_heartgold_rain fixtures", fixtures.all { it in FixtureMemoryReader.keys() })
+        for (t in fixtures.map(::battle)) {
+            assertFalse(t.isDoubleBattle)
+            assertEquals(listOf(700, 396, 0, 0), t.battleMons.map { it.species })    // SYLVEON against STARLY
+            assertEquals(BATTLE_POS_PLAYER_LEFT, t.battleActiveBattler)
+        }
+    }
+
+    // The same reads over a manager built word by word (the fixtures stay on the machine that made them).
     @Test
     fun `battle - a double's second battler and its turn, from the manager`() {
         val b = GEN4_ORIGIN_HEARTGOLD.managedBattle!!
         val mgr = 0x022C0F78L; val setup = 0x022C2000L; val active = 0x02309E5CL; val panels = 0x0230F860L
         val objs = listOf(0x02309FF4L, 0x0230A408L, 0x0230AC30L, 0x0230B044L)   // player 0, 1, foe 0, 1
         val fs = 0x021E0000L; val pm = 0x021E1000L; val child = 0x021E2000L
-        fun read(asked: Long): Gen4BattleRead {
+        // The word at +0x58's pointer is the weather: id, turns, param, turns gone by.
+        fun read(asked: Long, type: Long = 3L, weather: Long = 0xFF00L): Gen4BattleRead {
             val words = HashMap<Long, Long>()
             words[b.fieldSystemPtr] = fs; words[fs] = pm; words[pm + 4] = child
             words[b.battleTemplate] = 0x02012345L; words[child] = 0x02012345L
             words[b.managerPtr] = mgr
-            words[mgr + b.offSetup] = setup; words[setup] = 3L                     // TRAINER | DOUBLES
-            words[mgr + b.offActive] = active; words[active] = 0xFF00L              // { 0, 0xFF }
+            words[mgr + b.offSetup] = setup; words[setup] = type
+            words[mgr + 0x58] = active; words[active] = weather
             words[mgr + b.offPlayerObjs] = objs[0]; words[mgr + b.offPlayerObjs + 4] = objs[1]
             words[mgr + b.offFoeObjs] = objs[2]; words[mgr + b.offFoeObjs + 4] = objs[3]
             words[mgr + b.offFoeCount] = 2L
@@ -206,6 +219,14 @@ class OriginHeartGoldTest {
         assertEquals(listOf(155, 396, 700, 19), first.mons.map { it.species })
         assertEquals(BATTLE_POS_PLAYER_LEFT, first.asking)
         assertEquals(BATTLE_POS_PLAYER_RIGHT, read(objs[1]).asking)
+        // None yet, rain for five turns, and after it ran out.
+        for (weather in listOf(0xFF00L, 0x0100_0501L, 0L)) {
+            val single = read(objs[0], type = 1L, weather = weather)
+            assertFalse("$weather", single.doubles)
+            assertEquals("$weather", listOf(155, 396, 0, 0), single.mons.map { it.species })
+            assertEquals("$weather", listOf(155, 396, 700, 19), read(objs[0], weather = weather).mons.map { it.species })
+            assertEquals("$weather", BATTLE_POS_PLAYER_RIGHT, read(objs[1], weather = weather).asking)
+        }
     }
 
     @Test

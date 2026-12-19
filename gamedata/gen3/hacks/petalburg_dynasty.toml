@@ -37,3 +37,29 @@ itemIconTable = 0x086F91AC # gItemsInfo[0].icon
 itemIconStride = 0x30
 itemPalCompressed = false
 itemDescs = { base = 0x086F919C, stride = 0x30, descOff = -8, count = 1018 }
+
+# Petalburg Dynasty v1.9.1 (sha1 0d2e71cb…, the author's BPS over Emerald; CRC32 0B5E0B28): the same engine (expansion
+# 1.16.4's RHHEXP block, 1574 species, 849 moves) built a little earlier, so every RAM global sits a fixed step from 1.11.1's:
+# the battle globals, gObjectEvents and gMapHeader 0x14 lower, the party, gEnemyParty and gBagPockets 0x88 lower, the save
+# pointers and gMain unchanged. Each is the engine sites' unanimous answer from its own code (scripts/gen_engine_sites.py
+# --rom), read in a new game played headless (`petalburg_dynasty_v1_9_1`: Igglybuff Lv5 25/25, the bag's six items and the
+# Rule Book, 3750 money, as the game's own screens show) and a scripted wild battle (`petalburg_dynasty_v1_9_1_battle`:
+# Igglybuff against a Pidgey Lv5, both 0x8C-byte BattlePokemon, gBattleTypeFlags 0x04). Its tables are its GF ROM header's
+# (gSpeciesInfo 0x08741EEC, gItemsInfo 0x086EF56C, gMovesInfo 0x0872135C, gMonIconPaletteTable 0x08CEEEB8).
+[config.petalburg_dynasty_v1_9_1]
+base = 'petalburg_dynasty'
+playerParty = 0x02036DC4
+playerPartyCount = 0x02036DB8
+battleMons = 0x020004E8
+battlerPositions = 0x0200026C
+battlersCount = 0x020000D0
+battleTypeFlags = 0x020000CC
+enemyParty = 0x0203701C
+objectEvents = 0x02001694
+mapHeader = 0x02001BA8
+bagPockets = 0x0200B818
+monIconTable = 0x08741F54 # gSpeciesInfo[0].iconSprite
+monIconPaletteIndices = 0x08741F76
+monIconPaletteTable = 0x08CEEEB8
+itemIconTable = 0x086EF590 # gItemsInfo[0].icon
+itemDescs = { base = 0x086EF580, stride = 0x30, descOff = -8, count = 1017 }

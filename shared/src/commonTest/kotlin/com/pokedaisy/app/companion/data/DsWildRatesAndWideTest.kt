@@ -28,6 +28,12 @@ class DsWildRatesAndWideTest {
             assertTrue(WideTables.ndsKnows(code, 0), "$code rev 0 should support DS EXPAND")
         }
 
+        // Diamond / Pearl (USA): rev 5 only (pk_nds_field.cpp's DIAMOND_PEARL_US).
+        for (code in listOf("ADAE", "APAE")) {
+            assertTrue(WideTables.ndsKnows(code, 5), "$code rev 5 should support DS EXPAND")
+            assertFalse(WideTables.ndsKnows(code, 0), "$code rev 0 isn't mapped")
+        }
+
         // Every DsPorts entry is recognized at its declared revision.
         val samplePort = DsPorts.byCode("CPUJ") ?: DsPorts.byCode("IPKJ") ?: DsPorts.byCode("IRBJ")
         assertNotNull(samplePort, "Expected at least one DsPorts entry")
@@ -51,13 +57,20 @@ class DsWildRatesAndWideTest {
         }
 
         // Retail wild-rate tables return non-empty [map, grass, surf] triples via both eager resolve() and lazy resolver().
-        for (code in listOf("CPUE", "CPUF", "IPKE", "IPKD", "IPKF", "IPGE", "IPGD", "IPGF", "IRBO", "IRBF", "IRAO", "IRAF", "IREO", "IRDO")) {
+        for (code in listOf("CPUE", "CPUF", "ADAE", "APAE", "IPKE", "IPKD", "IPKF", "IPGE", "IPGD", "IPGF", "IRBO", "IRBF", "IRAO", "IRAF", "IREO", "IRDO")) {
             val lazy = assertNotNull(DsWildRates.resolver(path = null, code = code), "$code lazy resolver missing")
             val rates = assertNotNull(DsWildRates.retailRatesForCode(code), "$code wild rates missing")
             assertTrue(rates.isNotEmpty(), "$code wild rates should not be empty")
             assertTrue(rates.size % 3 == 0, "$code wild rates must be triples")
             assertContentEquals(rates, lazy())
             assertContentEquals(rates, DsWildRates.resolve(path = null, code = code))
+        }
+
+        // Route 201 walks at 30 in both (headless: the rate the loaded map holds), and the Pearl table is Pearl's own.
+        for (code in listOf("ADAE", "APAE")) {
+            val r = DsWildRates.retailRatesForCode(code)!!
+            val i = (r.indices step 3).first { r[it] == 342 }
+            assertContentEquals(intArrayOf(342, 30, 0), r.copyOfRange(i, i + 3))
         }
 
         // Language ports fall through DsPorts to their game kind's wild rates.

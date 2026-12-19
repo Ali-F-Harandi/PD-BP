@@ -1,6 +1,7 @@
 package com.pokedaisy.app.companion.data
 
 import com.pokedaisy.app.companion.data.save.Gen3Gender
+import com.pokedaisy.app.companion.data.save.Gen4BoxMon
 import com.pokedaisy.app.companion.data.save.Gen4GameData
 import com.pokedaisy.app.companion.data.save.Gen4SaveData
 import com.pokedaisy.app.companion.data.save.Gen5GameData
@@ -89,10 +90,12 @@ object DsBoxes {
         val level = m.level.coerceIn(1, 100)
         val ivs = m.ivs.toList()
         val evs = m.evs.toList()
-        val base = m.game.baseStats(m.species)
-        val stats = if (base.size >= 6 && base.any { it > 0 }) gen3Stats(m.species, base, ivs, evs, m.nature, level) else null
+        // A form with an id of its own (HG Reloaded): its picture, types and base stats are that id's.
+        val species = (m as? Gen4BoxMon)?.let { it.game.formSpecies?.invoke(it.species, it.form) } ?: m.species
+        val base = m.game.baseStats(species)
+        val stats = if (base.size >= 6 && base.any { it > 0 }) gen3Stats(species, base, ivs, evs, m.nature, level) else null
         return Mon(
-            species = m.species,
+            species = species,
             level = level,
             hp = stats?.get(STAT_HP) ?: 0,
             maxHp = stats?.get(STAT_HP) ?: 0,

@@ -90,6 +90,29 @@ private val UNBOUND_ES by lazy {
         englishMapSecs = { mapSecDataUnbound }, englishMoves = { moveDataUnbound })
 }
 
+// Its other v1.25 build, with Legends Z-A's Mega Evolutions: the same names, its added forms and Mega Stones too
+// (gen_unbound_fr_tables.py; species and gItems moved), the forms' types in [speciesTypesUnboundEsZa].
+const val UNBOUND_ES_ZA_TEXT = "UNBOUND_ES_ZA"
+private val UNBOUND_ES_ZA by lazy {
+    GameText({ speciesNamesUnboundEsZa }, { moveNamesUnboundEsZa }, { itemNamesUnboundEsZa },
+        natureNamesUnboundEsZa, { mapSecNamesUnboundEsZa }, { IntArray(0) },
+        englishMapSecs = { mapSecDataUnbound }, englishMoves = { moveDataUnbound })
+}
+
+/** Unbound's Spanish v1.25 build with the Mega Evolutions is running ([UNBOUND_ES_ZA_TEXT]): its own tables' places. */
+val unboundEsZa: Boolean get() = romGameCode == UNBOUND_ES_ZA_TEXT
+
+// English Unbound with Alphapenguin42's unofficial "ZA Megas" patch v1.2: the same forms and Mega Stones at the Spanish ZA
+// build's addresses, in English. Not a GameText (English Unbound's names are the bundled tables): its game code only
+// marks the build, and [speciesNamesUnboundZa] / [itemNamesUnboundZa] go over the English names.
+const val UNBOUND_ZA_CODE = "UNBOUND_ZA"
+
+/** English Unbound with the ZA Megas patch is running ([UNBOUND_ZA_CODE]). */
+val unboundEnZa: Boolean get() = romGameCode == UNBOUND_ZA_CODE
+
+/** A build with the ZA Mega Evolutions (Spanish v1.25's or English's patch): the forms' and Mega Stones' tables moved. */
+val unboundZa: Boolean get() = unboundEsZa || unboundEnZa
+
 // Pokémon Emerald Kaizo v2.0 (gen_emerald_lang_tables.py kaizo): English Emerald edited in place - its own moves (29
 // replaced, 217 rebalanced: names, types and powers from its gBattleMoves) under English's names for the rest. Not a
 // game code: the hack keeps retail's header (BPEE), so NATIVE_EMERALD_KAIZO names it.
@@ -125,6 +148,7 @@ fun gameText(code: String): GameText? = when (code) {
     UNBOUND_FR_TEXT -> UNBOUND_FR
     UNBOUND_IT_TEXT -> UNBOUND_IT
     UNBOUND_ES_TEXT -> UNBOUND_ES
+    UNBOUND_ES_ZA_TEXT -> UNBOUND_ES_ZA
     KAIZO_TEXT -> EMERALD_KAIZO
     "APSD" -> YELLOW_DE_TEXT
     "APAD", "APED" -> RED_BLUE_DE_TEXT

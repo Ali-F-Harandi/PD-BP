@@ -6,6 +6,7 @@
 // code area (0x08FFE000-0x08FFEFFF) must be free of other blocks, then the code + table block and the head patch (two
 // 4-byte pk_cheats_patch: the function's first 8 bytes -> `ldr r3, [pc, #0]; bx r3; .word <our code>`) go in.
 
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -52,7 +53,7 @@ _Static_assert(COOP_LK_CODE_ADDR >= LOCK_CODE_AREA && COOP_LK_CODE_ADDR + sizeof
 _Static_assert(COOP_LK_ENTRY_SETUP >= COOP_LK_CODE_ADDR && COOP_LK_ENTRY_SETUP < COOP_LK_TABLE_ADDR, "the entry is outside the code");
 
 static pk_coop_call_fn sLockCall;
-static int sLockInstalled;
+static _Atomic int sLockInstalled;
 static int sLockPatchesIn;   // 0, 1 or 2: how many of the two head patches went in
 static const char* sLockRefused = "";
 static char sLockRefusedBuf[32];
@@ -199,7 +200,7 @@ const char* pk_coop_lock_refused(void) {
 }
 
 int pk_coop_lock_installed(void) {
-    return sLockInstalled;
+    return atomic_load_explicit(&sLockInstalled, memory_order_acquire);
 }
 
 void pk_coop_lock_reset(void) {

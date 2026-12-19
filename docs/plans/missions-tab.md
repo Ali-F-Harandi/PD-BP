@@ -27,8 +27,9 @@ only from that code) and can't be opened. No tab.
 **Rhythm** v1.4.0 / v1.6.0 (same day, same layout): its Quest Menu (a key item) has three lists, Main / Daily / Raid
 Quests, behind a table of their addresses (0x087F3700): 20-byte records (unlock flag, done flag, a third flag, name,
 text, 0), 37 + 35 + 10. Checked headless on the user's save: Main shows Crimescene, Daily Pokemart Lottery and A
-Mysterious Man, Raid ten Team up!, exactly those with the unlock flag set and the done one not. Flags 0x900+ at
-0x0203B174 (GetFlagPointer). `LAYOUT_FLAG_QUESTS` took the record's shape and the extra lists as fields, the headings
+Mysterious Man, Raid ten Team up!, exactly those with the unlock flag set and the done one not. v1.7.1 (2026-12-18):
+37 + 37 + 12, its raid list moved (0x08E47F4C), `MISSIONS_RHYTHM_V1_7_1`; its menu showed the same quests on the same
+save, twelve raids (0/12). Flags 0x900+ at 0x0203B174 (GetFlagPointer). `LAYOUT_FLAG_QUESTS` took the record's shape and the extra lists as fields, the headings
 as the game's own words; `scripts/gen_flag_quest_missions.py` replaced the Odyssey-only generator.
 
 Still not done:

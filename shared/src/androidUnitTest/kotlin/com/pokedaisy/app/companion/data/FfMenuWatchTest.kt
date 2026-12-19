@@ -64,6 +64,20 @@ class FfMenuWatchTest {
         assertFalse(run(1))
     }
 
+    @Test fun aWatchPolledEveryFewFramesLearnsTheBattleByFramesNotPolls() {
+        // Fast-forward polls every 4 frames once gMain is found: 160 frames are 40 polls, past the battle's 120 frames
+        // only when each poll counts the frames it stands for.
+        val g = FakeGame()
+        FfMenuWatch.load("BPEE", FIELD, 0L)
+        repeat(200) { g.frame(); FfMenuWatch.tick(g) }
+        g.inBattle = true
+        g.cb2 = BATTLE
+        repeat(40) { repeat(4) { g.frame() }; FfMenuWatch.tick(g, 4) }
+        g.cb2 = BAG
+        g.frame()
+        assertTrue(FfMenuWatch.tick(g, 1))
+    }
+
     @Test fun rememberedCallbacksWorkFromTheFirstFrame() {
         val g = FakeGame()
         FfMenuWatch.load("BPEE", FIELD, BATTLE)

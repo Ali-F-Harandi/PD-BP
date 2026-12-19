@@ -1,0 +1,18 @@
+# Pokemon Platinum Emerald v0.54.8, from v0.52.1's save (a new game played headless in v0.52.1:
+# ~/Documents/RetroArch/saves/mGBA/Pokemon Platinum Emerald (v0.52.1).sav). A presses past the title to CONTINUE: the
+# player's bedroom in Pallet Town (the last A reads the NES in front of the player: B closes it).
+wait 600
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 150
+hold A 6
+wait 400
+hold B 6
+wait 150
+hold B 6
+wait 200

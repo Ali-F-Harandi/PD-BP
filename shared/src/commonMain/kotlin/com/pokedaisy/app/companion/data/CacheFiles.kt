@@ -4,6 +4,7 @@ import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
 import okio.SYSTEM
+import okio.use
 
 /*
  * The files the data code keeps under filesDir (ROM art, caches, small stores), through okio (Kotlin
@@ -23,7 +24,13 @@ val Path.lastModified: Long get() = FileSystem.SYSTEM.metadataOrNull(this)?.last
 /** The size in bytes, 0 when it isn't there, as File.length(). */
 val Path.length: Long get() = FileSystem.SYSTEM.metadataOrNull(this)?.size ?: 0L
 
-fun Path.readBytes(): ByteArray = FileSystem.SYSTEM.read(this) { readByteArray() }
+/** The whole file, into an array of its own size: a source's readByteArray gathers it in segments first and copies
+ * them out after, two 32 MB copies of a ROM at once (a 128 MB phone ran out on one, a bug report on 1.7.1-beta). */
+fun Path.readBytes(): ByteArray = FileSystem.SYSTEM.openReadOnly(this).use { f ->
+    val size = f.size()
+    if (size > Int.MAX_VALUE) throw okio.IOException("$this is too big to read whole: $size bytes")
+    f.readUpTo(0L, size.toInt())
+}
 
 fun Path.readText(): String = FileSystem.SYSTEM.read(this) { readUtf8() }
 

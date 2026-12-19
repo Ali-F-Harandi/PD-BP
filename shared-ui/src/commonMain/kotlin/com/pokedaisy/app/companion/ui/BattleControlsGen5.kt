@@ -1027,7 +1027,7 @@ private fun Gen5PartyPicker(
         val t = g.snap(gap + (i / 2) * (slotH + gap))
         PartySlot(g, Rect(l, t, l + slotW, t + slotH), party.getOrNull(i), i == cursor, best, active, enabled,
             hold = Modifier.holdRow(canPreview && party.getOrNull(i)?.let { canSendIn(it, active) } == true, i, held)) { mon ->
-            battleInput?.switchTo(mon.personality)
+            battleInput?.switchTo(mon.personality, i)
         }
     }
     // The card over the half of the six places away from the held one, clear of "Choose a POKéMON." below.
@@ -1215,6 +1215,8 @@ private fun Gen5Label(
             }
             pick!!
         }
+        val under = remember(layout, outline) { layout.ownColor(outline) }
+        val over = remember(layout, top) { layout.ownColor(top) }
         val kf = k.toFloat()
         val w = layout.size.width + 3 * kf
         val hgt = layout.size.height + 2 * kf
@@ -1225,15 +1227,15 @@ private fun Gen5Label(
               scale(sx, 1f, pivot = Offset.Zero) {
                 for (dx in -1..2) for (dy in -1..1) {
                     if (dx in 0..1 && dy == 0) continue
-                    drawText(layout, outline, Offset(kf + dx * kf, kf + dy * kf))
+                    drawText(under, outline, Offset(kf + dx * kf, kf + dy * kf))
                 }
                 // The capitals' middle: Pixel Operator's caps stand 9 font pixels over the baseline.
                 val baseline = layout.firstBaseline + kf
                 val mid = baseline - 4.5f * kf
                 val brush = if (top == bottom) androidx.compose.ui.graphics.SolidColor(top)
                 else Brush.verticalGradient(0f to top, 0.5f to top, 0.5f to bottom, 1f to bottom, startY = mid - 4.5f * kf, endY = mid + 4.5f * kf)
-                drawText(layout, brush, Offset(kf, kf))
-                drawText(layout, brush, Offset(2 * kf, kf))
+                drawText(over, brush, Offset(kf, kf))
+                drawText(over, brush, Offset(2 * kf, kf))
               }
             },
         )

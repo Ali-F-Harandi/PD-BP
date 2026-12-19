@@ -15,7 +15,8 @@ bannertool=${BANNERTOOL:-bannertool}
 makerom=${MAKEROM:-makerom}
 
 "$bannertool" makebanner -i "$here/ctr/cia/banner.png" -a "$here/ctr/cia/banner.wav" -o "$work/banner.bnr"
-"$bannertool" makesmdh -s "PokeDaisy" -l "Gen 3 Pokemon companion" -p "PokeDaisy" -i "$here/ctr/icon.png" -o "$work/icon.icn"
+# The HOME Menu names an app by its long title (-l), so that's the name too.
+"$bannertool" makesmdh -s "PokeDaisy" -l "PokeDaisy" -p "PokeDaisy" -i "$here/ctr/icon.png" -o "$work/icon.icn"
 
 # The title's version: major 0-63, minor 0-63, micro 0-15 (a fourth part, a hotfix's, is left out).
 major=$(echo "$version" | cut -d. -f1)

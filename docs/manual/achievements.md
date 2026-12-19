@@ -109,8 +109,8 @@ If you're offline when a game starts, you stay signed in. A notice says the achi
 
 [RAOfflineProxy](https://raofflineproxy.com) is a free app that lets you earn achievements without a connection. It runs a small helper on your device that keeps a copy of each game's achievements, so the set still loads when you're offline, and it holds on to what you unlock until you're back online, then sends it to RetroAchievements for you. It's softcore only, like PokeDaisy.
 
-1. Install RAOfflineProxy. For now it only starts its proxy when an emulator it already knows is installed too, such as RetroArch: if you don't have one, install RetroArch as well (you don't have to use it).
-2. Open RAOfflineProxy and tap Start proxy.
+1. Install RAOfflineProxy 3.3.0 or newer. Older versions only start their proxy when another emulator they know, such as RetroArch, is installed too.
+2. Open RAOfflineProxy and tap Start proxy. PokeDaisy shows in its list of emulators. If it asks you to log in, you can tap Start without: it picks up your sign-in the first time you play online.
 3. Open PokeDaisy, signed in to RetroAchievements. The first time it sees the proxy running, it asks whether to use it. Tap `USE IT`.
 4. Play a game once while you're online, so RAOfflineProxy keeps a copy of its achievements and your sign-in. After that, the game's achievements work offline too.
 

@@ -1295,6 +1295,11 @@ void pd_ra_pump(void) {
         ra_pump();
 }
 
+void pd_ra_reset(void) {
+    if (ra_client && rc_client_is_game_loaded(ra_client))
+        rc_client_reset(ra_client);
+}
+
 void pd_ra_save_progress(const char *statePath) {
     if (!ra_client || !statePath || !rc_client_is_game_loaded(ra_client))
         return;

@@ -1,4 +1,5 @@
 #include "pd_smol.h"
+#include "../../shared/src/commonMain/cpp/pk_rom_touch.h"
 
 #include <string.h>
 
@@ -95,6 +96,7 @@ size_t pd_smol(const uint8_t* src, size_t avail, uint8_t* out, size_t outCap) {
     static uint8_t lo[LO_MAX];
     static uint16_t sym[SYM_MAX];
     bool ok = true;
+    pk_rom_touch(src, avail < 8 ? avail : 8);
     uint32_t h0 = rd32(src, avail, 0, &ok), h1 = rd32(src, avail, 4, &ok);
     if (!ok) return 0;
     int mode = (int) (h0 & 0xF);
@@ -102,6 +104,8 @@ size_t pd_smol(const uint8_t* src, size_t avail, uint8_t* out, size_t outCap) {
     size_t bitstreamSize = h1 >> 6 & 0x1FFF, loSize = h1 >> 19 & 0x1FFF;
     size_t outBytes = imageSize * 4;
     if (mode < 1 || mode > 6 || !loSize || !symSize || loSize > LO_MAX || outBytes > outCap) return 0;
+    const size_t most = 8 + 2 * 12 + bitstreamSize * 4 + symSize * 2 + loSize + 16; // every part at its largest
+    pk_rom_touch(src, avail < most ? avail : most);
 
     const size_t data = 8;
     bool loEncoded = mode >= 4, symEncoded = mode == 2 || mode == 3 || mode >= 5, symDelta = mode == 3 || mode == 6;
@@ -165,12 +169,14 @@ size_t pd_smol_tilemap(const uint8_t* src, size_t avail, uint8_t* out, size_t ou
     static uint8_t lo[LO_MAX];
     static uint16_t sym[SYM_MAX];
     bool ok = true;
+    pk_rom_touch(src, avail < 8 ? avail : 8);
     uint32_t h0 = rd32(src, avail, 0, &ok), h1 = rd32(src, avail, 4, &ok);
     if (!ok || (h0 & 0xF) != 8) return 0;
     size_t size = h0 >> 4 & 0x3FFF, symSize = h0 >> 18 & 0x3FFF, loSize = h1;
     if (!symSize || !loSize || loSize > LO_MAX || symSize > SYM_MAX || size > 8192 || size > outCap) return 0;
     size_t loAt = 8 + symSize * 2 + 2 * (symSize % 2);
     if (loAt + loSize > avail) return 0;
+    pk_rom_touch(src, loAt + loSize);
     for (size_t i = 0; i < symSize; i++) sym[i] = (uint16_t) (src[8 + 2 * i] | src[9 + 2 * i] << 8);
     memcpy(lo, src + loAt, loSize);
     size_t n = instructions(lo, loSize, sym, symSize, size);

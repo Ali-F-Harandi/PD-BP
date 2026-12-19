@@ -5,7 +5,8 @@ companion, HUD and quick menu with the C code it shares with the 3DS (`3ds/core/
 `pd_settings.c`). Android is the reference: every screen a player sees there should look and work the same here, at
 every screen size below. **Decision (2026-11-23, the user's): the desktop UI stays in that C engine** (one UI for
 Windows, the Deck, the handhelds and the 3DS); Compose Desktop (`ui-preview`) was the alternative, left aside because it
-can't run on the handhelds or the 3DS.
+can't run on the handhelds or the 3DS. The features the desktop lacks (not how its screens look) are in
+[desktop-parity.md](desktop-parity.md).
 
 ## Screen sizes
 
@@ -83,7 +84,8 @@ The 3DS's own 320x240 (`make -C 3ds preview`) must stay as it is: the code is sh
         no smaller than 320x240
   - [ ] Hover, file pickers (Windows' own, the desktop portal / zenity on
         Linux), `%APPDATA%` or portable, Deck touch, button legends per controller
-- [ ] **6. Optional**: the companion in a second window on a second monitor
+- [ ] **6.** The companion in a second window on a second monitor: moved to [desktop-parity.md](desktop-parity.md)'s
+      phase 1 (GitLab #14: dual-screen handhelds on Linux)
 
 ## Found so far
 

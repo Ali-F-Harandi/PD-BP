@@ -2,11 +2,10 @@ package com.pokedaisy.app.n3ds
 
 import java.io.Closeable
 import java.io.File
-import java.io.RandomAccessFile
 import java.security.MessageDigest
 
 /**
- * A decrypted 3DS cart image (`.3ds` / `.cci`) opened part by part: the NCSD header, its first partition's NCCH
+ * A decrypted 3DS cart image (`.3ds` / `.cci`, or a compressed `.zcci`: [CartBytes]) opened part by part: the NCSD header, its first partition's NCCH
  * header and extended header, the logo and plain regions, the ExeFS's files and the RomFS's file list. What
  * [N3dsImageWriter] needs to put a changed game back together ([XyLegacyPatch]); playing a cart is Azahar's own
  * loader's work. File work only (no Android): `N3dsImageTest`.
@@ -14,7 +13,7 @@ import java.security.MessageDigest
 class N3dsImage(val file: File) : Closeable {
     class NotACart(message: String) : Exception(message)
 
-    private val raf = RandomAccessFile(file, "r")
+    private val bytes = CartBytes.open(file)
 
     /** Everything before the first partition: the NCSD header and the card info. */
     val ncsd: ByteArray
@@ -49,7 +48,7 @@ class N3dsImage(val file: File) : Closeable {
     init {
         try {
             val head = ByteArray(0x200)
-            raf.readFully(head)
+            bytes.read(0, head)
             // A `.cxi`: the game's NCCH alone, from the file's start (no NCSD before it: [ncsd] empty).
             val bare = String(head, 0x100, 4, Charsets.US_ASCII) == "NCCH"
             if (!bare && String(head, 0x100, 4, Charsets.US_ASCII) != "NCSD") throw NotACart("no NCSD header")
@@ -87,7 +86,7 @@ class N3dsImage(val file: File) : Closeable {
                 romByPath = romFiles.associateBy { it.path }
             }
         } catch (e: Exception) {
-            raf.close()
+            bytes.close()
             throw if (e is NotACart) e else NotACart(e.toString())
         }
     }
@@ -133,8 +132,7 @@ class N3dsImage(val file: File) : Closeable {
     @Synchronized
     fun readRom(file: RomFile, offset: Long, into: ByteArray, at: Int = 0, count: Int = into.size - at) {
         if (offset < 0 || offset + count > file.size) throw NotACart("read past ${file.path}")
-        raf.seek(fileDataAt + file.dataOffset + offset)
-        raf.readFully(into, at, count)
+        bytes.read(fileDataAt + file.dataOffset + offset, into, at, count)
     }
 
     fun readRom(file: RomFile): ByteArray = ByteArray(checked(file.size)).also { readRom(file, 0, it) }
@@ -142,9 +140,9 @@ class N3dsImage(val file: File) : Closeable {
     fun readExe(name: String): ByteArray? = exeFiles.firstOrNull { it.name == name }?.let { read(it.at, it.size) }
 
     @Synchronized
-    private fun read(at: Long, count: Int): ByteArray = ByteArray(count).also { raf.seek(at); raf.readFully(it) }
+    private fun read(at: Long, count: Int): ByteArray = ByteArray(count).also { bytes.read(at, it) }
 
-    override fun close() = raf.close()
+    override fun close() = bytes.close()
 
     companion object {
         /** NCSD / NCCH sizes and offsets count these. */

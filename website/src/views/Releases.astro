@@ -3,7 +3,7 @@
 // the release's card beside it (its name, LATEST / PRE-RELEASE, the notes) and its files under DOWNLOADS, folded.
 import Base from '../layouts/Base.astro';
 import Pixel from '../components/Pixel.astro';
-import { formatDate, getReleasePages, markdown } from '../lib/releases.js';
+import { FILES_ORIGIN, formatDate, getReleasePages, markdown } from '../lib/releases.js';
 import { formatSize } from '../lib/downloads.js';
 import { trFor } from '../i18n/index.js';
 
@@ -25,9 +25,10 @@ const tr = trFor(Astro.url);
 
     <ol class="rel-list">
       {releases.map((r) => {
-        // Not the source (listed last), the QR code, or a beta's data files the site reads (compat.json, ROM_FEATURES.md).
+        // Not the source (listed last), the QR code (under the list), or a beta's data files the site reads (compat.json, ROM_FEATURES.md).
         const files = r.assets.filter((a) => !a.name.endsWith('-source.tar.gz') && a.name !== 'pokedaisy-cia-qr.png' && !/\.(json|md)$/.test(a.name));
         const source = r.assets.find((a) => a.name.endsWith('-source.tar.gz'));
+        const qr = r.assets.find((a) => a.name === 'pokedaisy-cia-qr.png');
         return (
           <li class="rel-row" id={r.tag}>
             <aside class="rel-meta">
@@ -52,6 +53,13 @@ const tr = trFor(Astro.url);
                       <li><a href={source.url} download><Pixel name="download" scale={0.5} /> <span class="name">{tr('SOURCE CODE')} (tar.gz)</span></a><span class="size tiny muted">{formatSize(source.size)}</span></li>
                     )}
                   </ul>
+                  {qr && (
+                    <figure class="qr">
+                      {/* As on the release's own page (ReleasePage.astro): half size, whole device pixels a module. */}
+                      <img srcset={`${FILES_ORIGIN}/${r.tag}/${qr.name}?v=${(qr.sha256 ?? '').slice(0, 8)} 2x`} alt="QR code of pokedaisy.cia" loading="lazy" />
+                      <figcaption class="tiny muted"><span class="pf">NINTENDO 3DS</span> {tr('Scan it in FBI (Remote Install > Scan QR Code) to install the .cia on the HOME Menu.')}</figcaption>
+                    </figure>
+                  )}
                 </details>
               )}
             </article>
@@ -85,6 +93,9 @@ const tr = trFor(Astro.url);
   .assets ul { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--line); }
   .assets li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; }
   .assets li + li { border-top: 1px solid var(--line); }
+  .qr { display: flex; align-items: center; gap: 12px; margin: 0; padding: 10px; border: 1px solid var(--line); border-top: 0; }
+  .qr img { image-rendering: pixelated; background: #fff; min-width: 140px; min-height: 140px; }
+  .qr .pf { display: block; color: var(--ink); margin-bottom: 4px; }
   .assets a { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--r-s); text-decoration: none; color: var(--blue); }
   .assets a:hover .name { text-decoration: underline; }
   .name { overflow-wrap: anywhere; }

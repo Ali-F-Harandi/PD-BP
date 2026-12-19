@@ -118,6 +118,124 @@ class Gen4World(
         return out.toIntArray()
     }
 
+    /**
+     * WILD PIN ([WildPin.gen4Pin]): [species] over map header [map]'s slots for [method] as the game's loaded table holds
+     * them (Platinum's WildEncounters, HG / SS's EncounterData, MapHeaderData + 0x920: the layouts [DsRandomizer] reads),
+     * or null when that way's slots don't have it. Each write is (offset | width << 16 | check << 24, the cart's value,
+     * the pin's): the slots HERE lists are checked (their species, a RANDOMIZE cart's own, and levels), the words that can
+     * stand in for them on a step (Platinum's day / night pair, swarm, Poké Radar and dual-slot species; HG / SS's radio
+     * sounds, swarms and night fish) are taken as they are. Grass slots carry one level each, so the pin's slots take the
+     * levels the species has on this map's grass in turn; a water / rock / rod slot takes its whole range.
+     */
+    fun pinWrites(map: Int, progress: SaveProgress?, method: WildPin.Method, species: Int): WildPin.Gen4Writes? {
+        val setId = wild.maps[map] ?: return null
+        val set = wild.sets[setId] ?: return null
+        if (species !in 1..0x3FF) return null
+        val time = timeOfDay(progress)
+        val out = ArrayList<Int>()
+        fun put(off: Int, width: Int, check: Boolean, orig: Int, value: Int) {
+            out += off or (width shl 16) or ((if (check) 1 else 0) shl 24)
+            out += orig
+            out += value
+        }
+        // A list of {min, max, species}: the slots one way gives on a step now.
+        class Now(val min: Int, val max: Int, val species: Int)
+        return when (method) {
+            WildPin.Method.LAND -> {
+                if (set.grassRate == 0 || set.grass.size != 12) return null
+                // The species each slot gives at each time of day (Platinum: slots 2 / 3 take the day / night pair).
+                fun at(i: Int, t: Int): Int {
+                    val s = set.grass[i]
+                    return when {
+                        heartGold -> cartAt(setId, DsRandomizer.hgGrassOffset(t.coerceIn(0, 2), i), s.species.getOrElse(t) { s.species.first() })
+                        (i == 2 || i == 3) && t == DAY -> cartAt(setId, DsRandomizer.dayOffset(i - 2), set.day.getOrElse(i - 2) { s.species[0] })
+                        (i == 2 || i == 3) && t == NIGHT -> cartAt(setId, DsRandomizer.nightOffset(i - 2), set.night.getOrElse(i - 2) { s.species[0] })
+                        else -> cartAt(setId, DsRandomizer.grassOffset(i), s.species[0])
+                    }
+                }
+                val levels = (0 until 12).filter { at(it, time) == species }.map { set.grass[it].min }.ifEmpty {
+                    (0 until 12).filter { i -> (0..2).any { t -> at(i, t) == species } }.map { set.grass[it].min }
+                }.sorted()
+                if (levels.isEmpty() || levels.any { it !in 1..100 }) return null
+                for (i in 0 until 12) {
+                    val level = levels[i % levels.size]
+                    if (heartGold) {
+                        put(0x08 + i, 1, true, set.grass[i].min, level)
+                        for (t in 0..2) put(0x14 + t * 0x18 + i * 2, 2, true, at(i, t), species)
+                    } else {
+                        put(4 + i * 8, 1, true, set.grass[i].min, level)
+                        put(8 + i * 8, 4, true, at(i, MORNING), species)
+                    }
+                }
+                if (heartGold) {
+                    for (off in listOf(0x5C, 0x5E, 0x60, 0x62, 0xBC)) put(off, 2, false, 0, species)
+                } else {
+                    for (i in 0..1) put(DsRandomizer.dayOffset(i), 4, true, at(2 + i, DAY), species)
+                    for (i in 0..1) put(DsRandomizer.nightOffset(i), 4, true, at(2 + i, NIGHT), species)
+                    // Swarm (100, 104), Poké Radar (124 ..), dual slots (164 ..): as they are.
+                    for (off in listOf(100, 104) + (0 until 4).map { 124 + it * 4 } + (0 until 10).map { 164 + it * 4 }) put(off, 4, false, 0, species)
+                }
+                WildPin.Gen4Writes(map, levels.first(), levels.last(), out.toIntArray())
+            }
+            else -> {
+                // One table of water slots: Platinum {s8 max, s8 min, pad, u32 species} from [base] + 4, HG / SS {u8 min,
+                // u8 max, u16 species} from [base].
+                class Table(val base: Int, val rate: Int, val slots: List<Slot>, val offset: (Int) -> Int?, val night: Int = -1)
+                fun rod(r: Int) = if (heartGold) DsRandomizer.hgRodOffset(r, 0) - 2 else DsRandomizer.rodOffset(r, 0) - 8
+                val tables = when (method) {
+                    WildPin.Method.WATER -> listOf(Table(
+                        if (heartGold) 0x64 else 204, set.surfRate, set.surf,
+                        { if (heartGold) DsRandomizer.hgSurfOffset(it) else DsRandomizer.surfOffset(it) },
+                    ))
+                    WildPin.Method.ROCK_SMASH -> if (!heartGold) return null else listOf(Table(0x78, set.rockRate, set.rock, { DsRandomizer.hgRockOffset(it) }))
+                    else -> set.rods.mapIndexed { r, (rate, slots) ->
+                        Table(rod(r), rate, slots, { if (heartGold) DsRandomizer.hgRodOffset(r, it) else DsRandomizer.rodOffset(r, it) },
+                            night = if (heartGold) listOf(-1, 3, 1)[r] else -1)
+                    }
+                }.filter { it.rate != 0 && it.slots.isNotEmpty() }
+                fun now(t: Table): List<Now> = t.slots.mapIndexed { i, s ->
+                    val sp = if (i == t.night && set.nightFish != 0 && time == NIGHT) cartAt(setId, DsRandomizer.HG_NIGHT_FISH_OFFSET, set.nightFish)
+                    else t.offset(i)?.let { cartAt(setId, it, s.species[0]) } ?: s.species[0]
+                    Now(s.min, s.max, sp)
+                }
+                val all = tables.flatMap { now(it) }.filter { it.species == species }
+                if (all.isEmpty() || all.any { it.min !in 1..100 || it.max !in it.min..100 }) return null
+                var lo = 100
+                var hi = 1
+                for (t in tables) {
+                    val mine = now(t).filter { it.species == species }.ifEmpty { all }
+                    val min = mine.minOf { it.min }
+                    val max = mine.maxOf { it.max }
+                    lo = minOf(lo, min)
+                    hi = maxOf(hi, max)
+                    t.slots.forEachIndexed { i, s ->
+                        val cart = t.offset(i)?.let { cartAt(setId, it, s.species[0]) } ?: s.species[0]
+                        if (heartGold) {
+                            put(t.base + i * 4, 1, true, s.min, min)
+                            put(t.base + i * 4 + 1, 1, true, s.max, max)
+                            put(t.base + i * 4 + 2, 2, true, cart, species)
+                        } else {
+                            put(t.base + 4 + i * 8, 1, true, s.max, max)
+                            put(t.base + 5 + i * 8, 1, true, s.min, min)
+                            put(t.base + 8 + i * 8, 4, true, cart, species)
+                        }
+                    }
+                }
+                if (tables.isEmpty()) return null
+                if (heartGold) when (method) {
+                    WildPin.Method.WATER -> put(0xBE, 2, false, 0, species)
+                    WildPin.Method.FISHING -> { put(0xC0, 2, false, 0, species); put(0xC2, 2, false, 0, species) }
+                    else -> {}
+                }
+                WildPin.Gen4Writes(map, lo, hi, out.toIntArray())
+            }
+        }
+    }
+
+    /** Set [setId]'s species at [offset] in a RANDOMIZE copy of this cart, else [was]. */
+    private fun cartAt(setId: Int, offset: Int, was: Int): Int =
+        DsRandomizer.shuffle?.takeIf { code.isNotEmpty() && it.game.code == code }?.speciesAt(setId, offset) ?: was
+
     /** NEXT BOSS's trainer id for boss [key] (the generator's: ROARK, WILL, ...). */
     fun trainer(key: String): Int = bosses.second[key] ?: error("no boss $key")
 
@@ -206,6 +324,14 @@ class Gen4World(
 val PLATINUM_WORLD = Gen4World(PT_WILD_RAW, PT_BOSSES_RAW + PT_REMATCH_RAW, heartGold = false, code = "CPUE")
 val HEARTGOLD_WORLD = Gen4World(HG_WILD_RAW, HG_BOSSES_RAW + HG_REMATCH_RAW, heartGold = true, code = "IPKE")
 val SOULSILVER_WORLD = Gen4World(SS_WILD_RAW, HG_BOSSES_RAW + HG_REMATCH_RAW, heartGold = true, code = "IPGE")
+
+/** The retail Gen 4 cart's world WILD PIN reads, by its header code ([Gen4World]), or null. */
+fun gen4World(code: String): Gen4World? = when (code) {
+    "CPUE" -> PLATINUM_WORLD
+    "IPKE" -> HEARTGOLD_WORLD
+    "IPGE" -> SOULSILVER_WORLD
+    else -> null
+}
 
 /** A boss NEXT BOSS shows: done once [done] is set, or by [doneIf]; its team is [world]'s for boss [key]. */
 internal fun gen4Boss(world: Gen4World, title: String, where: String, key: String, done: Int, doneIf: ((SaveProgress) -> Boolean)? = null): Boss =

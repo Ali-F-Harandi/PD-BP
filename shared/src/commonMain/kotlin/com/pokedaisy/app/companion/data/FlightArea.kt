@@ -231,7 +231,7 @@ object FlightArea {
                 val towns = flyTownSections(fly, g).mapNotNull(::town).toSet()
                 val visited = flyVisitedTowns(fly, g).mapNotNull(::town).toSet()
                 val beaten: (Int) -> Boolean =
-                    if (trainerFlags) { t -> g.call(fly.flagGet, TRAINER_FLAGS_START + t) and 0xFF != 0L } else { _ -> false }
+                    if (trainerFlags) { t -> flyFlag(fly, TRAINER_FLAGS_START + t, g) and 0xFF != 0L } else { _ -> false }
                 s.addAll(seed(m, towns, visited, beaten, f.noFly.toSet(), s.maps))
                 s.seeded = true
             }

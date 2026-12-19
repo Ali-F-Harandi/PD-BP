@@ -6,6 +6,7 @@
 #include <mgba-util/crc32.h>
 #include <mgba/core/core.h>
 #include <string.h>
+#include "../shared/src/commonMain/cpp/pk_rom_touch.h"
 
 #define GBA_ROM 0x08000000u
 
@@ -16,6 +17,7 @@ static const int BIKES[] = {360, 259, 272};
 static const uint8_t *rom_at(const uint8_t *rom, size_t len, uint32_t addr, size_t n) {
   if (addr < GBA_ROM || addr - GBA_ROM > len || len - (addr - GBA_ROM) < n)
     return NULL;
+  pk_rom_touch(rom + (addr - GBA_ROM), n);
   return rom + (addr - GBA_ROM);
 }
 
@@ -42,6 +44,21 @@ bool pc_supported(const struct pd_config *cfg, const uint8_t *rom, size_t len) {
   uint32_t fn = entry ? (uint32_t)entry[0] | entry[1] << 8 | entry[2] << 16 | (uint32_t)entry[3] << 24 : 0;
   return fn == cfg->pcFn && crc_is(rom, len, cfg->pcSetupScript, cfg->pcCrcs[0]) &&
          crc_is(rom, len, cfg->pcFn, cfg->pcCrcs[1]);
+}
+
+/* HealPlayerParty's first bytes in every agbcc build (the app's PokemonCenter.HEAL). */
+static const uint8_t HEAL_CODE[] = {0xf0, 0xb5, 0x57, 0x46, 0x4e, 0x46, 0x45, 0x46, 0xe0, 0xb4, 0x81, 0xb0, 0x00, 0x20,
+                                    0x80, 0x46, 0x2a, 0x48, 0x00, 0x78, 0x80, 0x45, 0x49, 0xd2, 0x29, 0x49, 0x8a, 0x46,
+                                    0x6e, 0x46, 0x64, 0x20, 0x44, 0x46, 0x44, 0x43, 0x54, 0x44, 0x20, 0x1c};
+bool heal_supported(const struct pd_config *cfg, const uint8_t *rom, size_t len) {
+  if (!pc_supported(cfg, rom, len) || !cfg->pcSpecials)
+    return false;
+  const uint8_t *entry = rom_at(rom, len, cfg->pcSpecials, 4);
+  uint32_t fn = entry ? (uint32_t)entry[0] | entry[1] << 8 | entry[2] << 16 | (uint32_t)entry[3] << 24 : 0;
+  if ((fn & 1) == 0 || fn < 0x08000000u)
+    return false;
+  const uint8_t *code = rom_at(rom, len, fn & ~1u, sizeof HEAL_CODE);
+  return code && !memcmp(code, HEAL_CODE, sizeof HEAL_CODE);
 }
 
 bool bike_supported(const struct pd_config *cfg) {
@@ -203,6 +220,27 @@ enum item_result pc_open(struct mCore *core, const struct pd_config *cfg, const 
     if (core->busRead8(core, cfg->pcScript + (uint32_t)i) != script[i])
       return ITEM_FAILED;
   return call(core, cfg->pcSetupScript, cfg->pcScript, 0, NULL) ? ITEM_USED : ITEM_FAILED;
+}
+
+enum item_result heal_party(struct mCore *core, const struct pd_config *cfg, const uint8_t *rom, size_t len, bool busy,
+                            bool battle) {
+  if (!heal_supported(cfg, rom, len))
+    return ITEM_FAILED;
+  enum item_result r = gate(core, cfg, rom, len, busy, battle);
+  if (r != ITEM_USED)
+    return r;
+  // MUS_HEAL: FireRed's (and LeafGreen's, Ultra Violet's) 256, Emerald's, Ruby's and Sapphire's 368.
+  const uint8_t *code = rom_at(rom, len, 0x080000AC, 3);
+  const bool kanto = code && (!memcmp(code, "BPR", 3) || !memcmp(code, "BPG", 3) || !memcmp(code, "PUV", 3));
+  const unsigned song = kanto ? 256 : 368;
+  const uint32_t at = 0x0203FFD8u;
+  const uint8_t script[11] = {0x69, 0x25, 0x00, 0x00, 0x31, (uint8_t)song, (uint8_t)(song >> 8), 0x32, 0x6B, 0x02, 0x00};
+  for (int i = 0; i < 10; i++)
+    core->busWrite8(core, at + (uint32_t)i, script[i]);
+  for (int i = 0; i < 10; i++)
+    if (core->busRead8(core, at + (uint32_t)i) != script[i])
+      return ITEM_FAILED;
+  return call(core, cfg->pcSetupScript, at, 0, NULL) ? ITEM_USED : ITEM_FAILED;
 }
 
 enum item_result bike_register(struct mCore *core, const struct pd_config *cfg, const uint8_t *rom, size_t len,

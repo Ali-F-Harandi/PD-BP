@@ -1,5 +1,6 @@
 // Around a core's save and clock, for every host: pk_host.h. GPL-3.0 (see NOTICE).
 #include "pk_host.h"
+#include "pk_rom_touch.h"
 
 #include <stdbool.h>
 #include <string.h>
@@ -45,6 +46,7 @@ int pk_finish_save(struct mCore* core, int maxFrames, void (*afterFrame)(void)) 
 static bool renamedPokemonHack(const struct GBA* gba) {
     const char* rom = (const char*) gba->memory.rom;
     if (!rom || gba->memory.romSize < 0x120) return false;
+    pk_rom_touch(rom, 0x120);
     const char* code = rom + 0xAC;
     if (strncmp(code, "BPR", 3) && strncmp(code, "BPG", 3) && strncmp(code, "BPE", 3)) return false;
     const char* title = rom + 0x108;

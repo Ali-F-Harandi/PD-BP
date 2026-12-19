@@ -22,7 +22,9 @@ object Gen5Text {
     fun lines(file: ByteArray, russian: Boolean = false): List<String> {
         if (file.size < 0x10) return emptyList()
         val count = u16(file, 2)
-        val section = u32(file, 0x0C).toInt()
+        // A hack's message file that isn't one (Volt White's on White's header: a section offset past 2 GB, read as
+        // negative) has no lines, never an index out of the file (PD-TVGJHU, 1.7.2-beta.1).
+        val section = u32(file, 0x0C).takeIf { it < file.size }?.toInt() ?: return emptyList()
         val decoded = (0 until count).map { i ->
             val e = section + 4 + i * 8
             if (e + 8 > file.size) return@map ""

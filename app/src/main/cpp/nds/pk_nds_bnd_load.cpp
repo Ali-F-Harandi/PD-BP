@@ -26,9 +26,10 @@ struct Fns {
     bool (*active)(void) = nullptr;
     void (*set_wild_rates)(const int32_t*, int) = nullptr;
     void (*set_kit_port)(int, const char*, int, const uint32_t*, int) = nullptr;
-    void (*set_kit_arm9)(uint32_t) = nullptr;
+    void (*set_kit_arm9)(uint32_t, uint32_t) = nullptr;
     void (*set_window)(ANativeWindow*) = nullptr;
     void (*set_language)(int) = nullptr;
+    void (*set_hm_owned)(uint32_t) = nullptr;
 };
 
 Fns fns;
@@ -39,8 +40,9 @@ std::vector<int32_t> rates;
 bool ratesSet = false;
 struct KitPort { int base = 0; char code[4] = {}; int revision = 0; std::vector<uint32_t> words; };
 KitPort kitPort;
-uint32_t kitArm9 = 0;   // a game kit's Boundless Black 2 build (pk_ndsb_set_kit_arm9)
+uint32_t kitArm9 = 0, kitArm9Offset = 0;   // a Boundless Black 2 build of a kit's or read off the cart (pk_ndsb_set_kit_arm9)
 int language = -1;      // the console's language (pk_ndsb_set_language)
+uint32_t hmOwned = 0xFFFFFFFFu;   // the HMs the bag holds (pk_ndsb_set_hm_owned)
 ANativeWindow* window = nullptr;
 bool windowSet = false;
 
@@ -71,9 +73,10 @@ bool load()
     fns.active = (bool (*)(void)) sym("pk_ndsb_active");
     fns.set_wild_rates = (void (*)(const int32_t*, int)) sym("pk_ndsb_set_wild_rates");
     fns.set_kit_port = (void (*)(int, const char*, int, const uint32_t*, int)) sym("pk_ndsb_set_kit_port");
-    fns.set_kit_arm9 = (void (*)(uint32_t)) sym("pk_ndsb_set_kit_arm9");
+    fns.set_kit_arm9 = (void (*)(uint32_t, uint32_t)) sym("pk_ndsb_set_kit_arm9");
     fns.set_window = (void (*)(ANativeWindow*)) sym("pk_ndsb_set_window");
     fns.set_language = (void (*)(int)) sym("pk_ndsb_set_language");
+    fns.set_hm_owned = (void (*)(uint32_t)) sym("pk_ndsb_set_hm_owned");
     if (!ok) {
         dlclose(h);
         fns = Fns {};
@@ -82,8 +85,9 @@ bool load()
     loaded = true;
     if (ratesSet) fns.set_wild_rates(rates.data(), (int) rates.size() / 3);
     if (kitPort.base) fns.set_kit_port(kitPort.base, kitPort.code, kitPort.revision, kitPort.words.data(), (int) kitPort.words.size());
-    if (kitArm9) fns.set_kit_arm9(kitArm9);
+    if (kitArm9) fns.set_kit_arm9(kitArm9, kitArm9Offset);
     fns.set_language(language);
+    fns.set_hm_owned(hmOwned);
     if (windowSet) fns.set_window(window);   // (its reference goes with it)
     window = nullptr;
     windowSet = false;
@@ -131,14 +135,15 @@ void pk_ndsb_set_kit_port(int base, const char* code, int revision, const uint32
     fns.set_kit_port(base, code, revision, words, count);
 }
 
-void pk_ndsb_set_kit_arm9(uint32_t size)
+void pk_ndsb_set_kit_arm9(uint32_t size, uint32_t offset)
 {
     {
         std::lock_guard<std::mutex> l(lock);
         kitArm9 = size;
+        kitArm9Offset = offset;
         if (!loaded) return;
     }
-    fns.set_kit_arm9(size);
+    fns.set_kit_arm9(size, offset);
 }
 
 void pk_ndsb_set_language(int lang)
@@ -149,6 +154,16 @@ void pk_ndsb_set_language(int lang)
         if (!loaded) return;
     }
     fns.set_language(lang);
+}
+
+void pk_ndsb_set_hm_owned(uint32_t mask)
+{
+    {
+        std::lock_guard<std::mutex> l(lock);
+        hmOwned = mask;
+        if (!loaded) return;
+    }
+    fns.set_hm_owned(mask);
 }
 
 void pk_ndsb_set_window(ANativeWindow* w)

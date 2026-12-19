@@ -39,6 +39,7 @@ static inline bool pk_nds_abi_translated(void)
     X(int, read_audio, (int16_t* out, int maxFrames), (out, maxFrames)) \
     X(void, set_audio_rate, (double rate), (rate)) \
     X(bool, flush_save, (void), ()) \
+    X(bool, save_read_only, (void), ()) \
     X(int, finish_save, (int maxFrames), (maxFrames)) \
     X(bool, save_state, (const char* path), (path)) \
     X(bool, load_state, (const char* path), (path)) \
@@ -56,8 +57,17 @@ static inline bool pk_nds_abi_translated(void)
     X(void, set_keep_start_menu, (bool on), (on)) \
     X(void, set_exp_share, (int mode, uint32_t mask), (mode, mask)) \
     X(void, set_level_cap, (int level), (level)) \
+    X(void, set_always_catch, (bool on), (on)) \
+    X(void, set_low_hp_quiet, (bool on), (on)) \
+    X(void, set_easy_fishing, (bool on), (on)) \
+    X(void, set_field_poison_quiet, (bool on), (on)) \
     X(void, set_hm_free, (bool on), (on)) \
+    X(void, set_wild_pin, (int zone, int first, int count, const uint32_t* orig, int species, int min, int max), (zone, first, count, orig, species, min, max)) \
+    X(void, set_wild_pin_writes, (int map, const uint32_t* triples, int n), (map, triples, n)) \
+    X(int, wild_pin_state, (void), ()) \
     X(void, set_cpu_boost, (bool on), (on)) \
+    X(void, set_smooth, (bool on), (on)) \
+    X(void, set_battle_zoom, (int percent), (percent)) \
     X(int, set_cheats, (const uint32_t* words, int nWords, const int32_t* lengths, int nCheats), (words, nWords, lengths, nCheats)) \
     X(int, bgm, (void), ()) \
     X(int, bgm_state, (void), ()) \
@@ -107,6 +117,8 @@ void pk_ndsm_deinit(void);
 bool pk_ndsm_active(void);
 // GAME CLOCK: melonDS's alone (pk_nds_set_clock_offset); DSperate and BananaDS keep the device's time.
 void pk_ndsm_set_clock_offset(int64_t seconds);
+// The game's own code has crashed (pk_nds_game_crashed).
+int pk_ndsm_game_crashed(void);
 // melonDS: the console language its firmware boots the next game with (pk_nds_set_language).
 void pk_ndsm_set_language(int language);
 // DSperate's and BananaDS's: the same, in their own generated firmware (a game that reads the chip, not the RAM copy:
@@ -131,10 +143,14 @@ void pk_ndsb_deinit(void);
 bool pk_ndsb_active(void);
 // BananaDS keeps its own copy of the field read (its library's): WILD ENCOUNTERS' rates go to it too.
 void pk_ndsb_set_wild_rates(const int32_t* triples, int n);
+// ... and the HMs the bag holds, for its own NO HMS NEEDED (pk_nds_set_hm_owned).
+void pk_ndsb_set_hm_owned(uint32_t mask);
+// The HMs the bag holds as pk_nds_set_hm_owned last said (DSperate's NO HMS NEEDED, in libpokedaisy with melonDS's).
+uint32_t pk_nds_hm_owned(void);
 // ... and a game kit's DS cart (pk_nds_field_set_kit).
 void pk_ndsb_set_kit_port(int base, const char* code, int revision, const uint32_t* words, int count);
 // ... and a game kit's Boundless Black 2 build (pk_nds_field_set_kit_arm9).
-void pk_ndsb_set_kit_arm9(uint32_t size);
+void pk_ndsb_set_kit_arm9(uint32_t size, uint32_t offset);
 // DS RESOLUTION's window goes to BananaDS too (it puts its hires frames there itself); takes the reference.
 struct ANativeWindow;
 void pk_ndsb_set_window(struct ANativeWindow* window);

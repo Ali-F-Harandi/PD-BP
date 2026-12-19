@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import com.pokedaisy.app.companion.coop.CoopIpHelloClient
 import com.pokedaisy.app.companion.coop.CoopIpHelloServer
@@ -92,7 +91,7 @@ private class AndroidCoopPairingHost(
 
     override fun copyLink(link: String) {
         (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("invite", link))
-        Toast.makeText(activity, tr("Link copied"), Toast.LENGTH_SHORT).show()
+        AppToast.show(activity, tr("Link copied"))
     }
 
     override fun shareLink(link: String) {

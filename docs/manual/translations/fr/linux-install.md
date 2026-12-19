@@ -79,11 +79,11 @@ NXRedux gère vos sauvegardes, vos sauvegardes d'état, l'avance rapide, les sha
 
 ## RetroArch et autres frontends
 
-1. Extrayez `pokedaisy-libretro-x86_64.zip` (PC) ou `pokedaisy-libretro-aarch64.zip` (console portable ARM). Son dossier contient les trois cœurs, leurs licences et `SOURCE.txt` :
+1. Extrayez `pokedaisy-libretro-x86_64.zip` (PC) ou `pokedaisy-libretro-aarch64.zip` (console portable ARM). Son dossier contient les trois cœurs, un dossier `info`, leurs licences et `SOURCE.txt` :
    - `pokedaisy_gba_libretro.so` lance les jeux Game Boy Advance.
    - `pokedaisy_gbc_libretro.so` lance les jeux Game Boy et Game Boy Color (et aussi Game Boy Advance).
    - `pokedaisy_ds_libretro.so` lance les jeux DS.
-2. Copiez les cœurs dans le dossier des cœurs de votre frontend. RetroArch indique où il se trouve dans **Settings** > **Directory** > **Cores**.
+2. Copiez les cœurs dans le dossier des cœurs de votre frontend. RetroArch indique où il se trouve dans **Settings** > **Directory** > **Cores**. Dans RetroArch, copiez aussi les fichiers de `info` dans le dossier indiqué dans **Settings** > **Directory** > **Core Info**, pour qu'il sache quels jeux chaque cœur fait tourner.
 3. Chargez votre jeu avec le cœur PokeDaisy (le cœur DS s'affiche sous le nom PokeDaisy DS).
 
 Votre frontend gère la sauvegarde, les états et l'avance rapide comme pour n'importe quel cœur. Les réglages du compagnon vont dans le dossier de sauvegardes du frontend : `pokedaisy/settings.ini` pour les cœurs Game Boy et Game Boy Advance, `pokedaisy-ds/settings.ini` pour le cœur DS. Gardez les licences avec les cœurs si vous les partagez.
@@ -108,7 +108,7 @@ Téléchargez le nouveau zip et extrayez-le par-dessus l'ancien dossier (sur NXR
 
 - **Permission refusée (permission denied) au lancement :** l'outil d'extraction a perdu le droit d'exécution du programme. Dans le dossier, lancez `chmod +x pokedaisy-linux`.
 - **Une erreur qui mentionne `GLIBC_2.35` ou `libSDL2` :** votre Linux est plus ancien que ce dont PokeDaisy a besoin, ou SDL2 n'est pas installé. Installez SDL2 depuis votre distribution (sur Ubuntu, `sudo apt install libsdl2-2.0-0`), ou essayez un système plus récent.
-- **Un jeu n'est pas dans la liste :** il doit être directement dans `roms` (pas dans un dossier à l'intérieur) et se terminer par `.gba`, `.gb`, `.gbc` ou `.nds`, ou être un `.zip` qui contient un jeu. Les fichiers `.7z` doivent être décompressés.
+- **Un jeu n'est pas dans la liste :** il doit être dans `roms` ou dans un dossier à l'intérieur et se terminer par `.gba`, `.gb`, `.gbc` ou `.nds`, ou être un `.zip` qui contient un jeu. Les fichiers `.7z` doivent être décompressés.
 - **A et B sont inversés :** ouvrez le menu (START et SELECT ensemble, ou le bouton Guide ou Menu), choisissez `SETTINGS` et mettez `A/B BUTTONS` sur `SWAPPED`.
 - **Ma sauvegarde n'a pas été chargée :** la sauvegarde doit porter le nom complet du fichier de la ROM avec `.sav` ajouté, dans `saves`. Cherchez une copie plus ancienne dans `saves/pokedaisy-backups`.
 - **La manette ne fait rien :** SDL ne la connaît pas encore. Mettez un `gamecontrollerdb.txt` avec sa configuration dans le dossier de données (à côté de `roms`).

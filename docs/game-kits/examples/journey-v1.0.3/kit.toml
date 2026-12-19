@@ -1,0 +1,106 @@
+# Pokémon Journey v1.0.3 as a game kit with its own names (docs/game-kits/README.md): the official kit's config
+# (kits/official/journey/, for 1.7.0 and 1.7.1) plus a [names] table those releases can't read, in expansion's shapes:
+# gSpeciesInfo's 0x108-byte records (the name at 0x2C, types +6 / +7, gender +0x12, growth +0x15), gMovesInfo's 0x40-byte
+# records (a name pointer first, type and power packed in the u16 at 0x0A), gItemsInfo's 0x30-byte records (a name pointer
+# at 0x14) and gRegionMapEntries' 213 places. The app reads Journey by itself since 1.7.2 (JOURNEY_ROM_TEXT, the same
+# tables); KitExamplesTest checks the kit's names are those.
+format = 1
+
+[kit]
+id = 'example.journey'
+name = 'Journey'
+author = 'PokeDaisy'
+version = 1
+
+[game]
+title = 'Journey'
+engine = 'firered'
+kind = 'GEN3_EVOLVED'
+code = 'BPRE'
+size = 33554432
+
+[build.v1-0-3]
+version = '1.0.3'
+sha1 = 'ad473f849b952efe224a8b968e523b49a8afad65'
+crc32 = '7c93b454'
+
+[config]
+base = 'gen3_evolved'
+itemDescs = { base = 0x08AAF870, stride = 0x30, descOff = -8, count = 984 }
+playerParty = 0x02005564
+playerPartyCount = 0x02000058
+enemyParty = 0x020057BC
+gMain = 0x03002A90
+saveBlock1Ptr = 0x03002780
+saveBlock2Ptr = 0x0300277C
+encryptionKeyOff = 0xAC
+playerGenderOff = 0x08
+moneyOff = 0x490
+objectEvents = 0x02003278
+mapHeader = 0x02000070
+bagPockets = 0x020239F4
+bagPocketCount = 1
+# Not Generation 3 Evolved's: one list (shown as one pocket), and no gBattleStruct mapped yet.
+bagPocketOrder = 'EMERALD_BAG_POCKET_ORDER'
+battleStructPtr = 0
+monToSwitchIntoOff = 0
+speciesMask = 0x07FF
+moveMask = 0x07FF
+ppMask = 0x7F
+heldItemMask = 0x3FF
+partyMonLayout = 'EXPANSION_LONG_NAME_PARTY_MON'
+battleTypeFlags = 0x02005F08
+battlersCount = 0x02000044
+battlerPartyIndexes = 0x02005F18
+battlerPositions = 0x02000094
+battleMons = 0x02000848
+battleMonLayout = 'GEN3_EVOLVED_BATTLE_MON'
+actionCursor = 0x020235F8
+moveCursor = 0x02023544
+battlerControllerFuncs = 0x03003074
+handleInputChooseAction = 0x08068EA5
+handleInputChooseMove = 0x08067195
+handleInputChooseTarget = 0x08066BED
+completeWhenChoseItem = 0x08070985
+waitForMonSelection = 0x0807089D
+partyMenu = 0x02024B28
+eggSpecies = 1573
+monIconTable = 0x08ABB584  # gSpeciesInfo[0].iconSprite
+monIconStride = 0x108
+monIconPaletteIndices = 0x08ABB5A6  # gSpeciesInfo[0].iconPalIndex
+monPalIdxStride = 0x108
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x08A8A284
+itemIconTable = 0x08AAF880  # gItemsInfo[0].icon
+itemIconStride = 0x30
+itemPalCompressed = false
+
+[names]
+species = 0x08ABB51C
+speciesCount = 1573
+speciesStride = 0x108
+speciesNameAt = 0x2C
+speciesNameLength = 13
+baseStats = 0x08ABB51C
+baseStatsStride = 0x108
+typesAt = 6
+genderAt = 0x12
+growthAt = 0x15
+moves = 0x08B20C4C
+moveCount = 863
+moveStride = 0x40
+movePointers = true
+moveNameLength = 24
+battleMoves = 0x08B20C4C
+battleMovesStride = 0x40
+movePacked = true
+typeAt = 0x0A
+items = 0x08AAF85C
+itemCount = 984
+itemStride = 0x30
+itemNameAt = 0x14
+itemNamePointer = true
+itemNameLength = 24
+mapSections = 0x08EEBBC0
+mapSectionCount = 213
+mixedCase = true

@@ -1,6 +1,13 @@
 package com.pokedaisy.app.companion.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.pokedaisy.app.companion.data.DexSort
+import com.pokedaisy.app.companion.data.LearnOption
+import com.pokedaisy.app.companion.data.MonView
+import com.pokedaisy.app.companion.data.MoveAdvisor
+import com.pokedaisy.app.companion.data.isOras
+import com.pokedaisy.app.companion.data.isSm
 import com.pokedaisy.app.companion.data.typeLabel
 import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
@@ -67,6 +79,9 @@ data class XyDexDetail(
     val machines: List<XyDexMachine> = emptyList(),
     /** The Pokédex's HT and WT as the game prints them (null = not read). */
     val height: String? = null, val weight: String? = null,
+    /** Its egg groups (the shared names, "WATER 1"), gender ratio (0-254 female, 255 none; -1 = not read) and catch rate
+     * (-1 = not read), from its personal record. */
+    val eggGroups: List<String> = emptyList(), val genderRatio: Int = -1, val catchRate: Int = -1,
 )
 
 /** The running 3DS game's Pokédex now (the 3DS session sets it; empty = not read, no DEX tab). */
@@ -102,6 +117,8 @@ class XyDexUiState {
     var sort by mutableStateOf(DexSort.NUMBER)
     /** NAME: only entries seen whose name starts with this letter; null = all. */
     var letter by mutableStateOf<Char?>(null)
+    /** The entry page's section (INFO, EVOLVE, AREA, MOVES): kept while stepping through entries, as in the other games. */
+    var section by mutableStateOf(DexSection.INFO)
 }
 
 /**
@@ -148,14 +165,13 @@ fun XyDexTab(ui: XyDexUiState, modifier: Modifier = Modifier, /** The species in
     val all = XyDexNow.rows
     val rows = remember(all, ui.filter, ui.type, ui.sort, held, ui.letter) { xyDexList(all, ui.filter, ui.type, ui.sort, held, ui.letter) }
     var pickingName by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
     var pickingType by remember { mutableStateOf(false) }
     var pickingSort by remember { mutableStateOf(false) }
     val sorts = remember(all) { xyDexSorts(all) }
     val open = ui.open?.let { s -> all.firstOrNull { it.species == s } }
     if (open != null) {
         CompanionBackHandler { ui.open = null }
-        XyDexEntry(open, onBack = { ui.open = null }, modifier)
+        XyDexEntry(open, ui, rows, onBack = { ui.open = null }, modifier)
         return
     }
     val m = rememberGbaTextMetrics()
@@ -169,45 +185,54 @@ fun XyDexTab(ui: XyDexUiState, modifier: Modifier = Modifier, /** The species in
         val now = listOf(ui.filter, ui.type, ui.sort, ui.letter)
         if (shownFilter != now) { shownFilter = now; list.scrollToItem(0) }
     }
-    Column(modifier.testTag("xy-dex"), verticalArrangement = Arrangement.spacedBy(u * 2)) {
-        OptionTitleWindow(tr("POKéDEX"), m, trailing = "${all.count { it.caught }} / ${all.count { it.seen }}")
-        // Four buttons can be wider than a narrow companion: the row scrolls sideways rather than squeeze them.
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(u * 2, Alignment.End)) {
-            OptionButton(tr("SHOW") + ": " + tr((ui.filter.takeIf { it != XyDexFilter.HELD || held != null } ?: XyDexFilter.ALL).label), small, onClick = { picking = true })
-            OptionButton(tr("TYPE") + ": " + (ui.type?.let(::typeLabel) ?: tr("ALL")), small, onClick = { pickingType = true })
-            OptionButton(tr("NAME") + ": " + (ui.letter?.toString() ?: tr("ALL")), small, onClick = { pickingName = true })
-            if (sorts.size > 1) OptionButton(tr("SORT") + ": " + tr(ui.sort.label), small, onClick = { pickingSort = true })
+    val seen = all.count { it.seen }
+    val caught = all.count { it.caught }
+    // PARTY + PC only where the boxes are read; a pick kept from before reads as ALL.
+    val filters = XyDexFilter.entries.filter { it != XyDexFilter.HELD || held != null }
+    val filter = ui.filter.takeIf { it in filters } ?: XyDexFilter.ALL
+    val counts = mapOf(
+        XyDexFilter.ALL to all.size, XyDexFilter.CAUGHT to caught, XyDexFilter.HELD to all.count { held != null && it.species in held },
+        XyDexFilter.SEEN_ONLY to seen - caught, XyDexFilter.NOT_SEEN to all.size - seen,
+    )
+    // The other games' DEX's layout: the counts and the filters in a column, the list beside it.
+    Row(modifier.fillMaxSize().testTag("xy-dex"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxHeight().weight(0.36f), verticalArrangement = Arrangement.spacedBy(u * 4)) {
+            OptionTitleWindow(tk("POKéDEX"), m)
+            OptionListWindow(m, Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = u * 8, vertical = u * 4), verticalArrangement = Arrangement.spacedBy(u * 3)) {
+                    CountLine(tr("SEEN"), seen, small)
+                    CountLine(tr("OWNED"), caught, small)
+                }
+            }
+            OptionListWindow(m, Modifier.fillMaxWidth().weight(1f)) {
+                // TYPE, NAME and SORT are rows of the same list, which scrolls, as in the other games' DEX.
+                OptionRows(
+                    filters.map { f -> Triple<String, String?, () -> Unit>(f.label, "${counts[f]}", { ui.filter = f; ui.firstRow = 0 }) } + listOfNotNull(
+                        Triple(tr("TYPE") + ": " + (ui.type?.let(::typeLabel) ?: tr("ALL")), null, { pickingType = true }),
+                        Triple(tr("NAME") + ": " + (ui.letter?.toString() ?: tr("ALL")), null, { pickingName = true }),
+                        if (sorts.size > 1) Triple<String, String?, () -> Unit>(tr("SORT") + ": " + tr(ui.sort.label), null, { pickingSort = true }) else null,
+                    ),
+                    small, Modifier.fillMaxSize(),
+                    selected = filters.indexOf(filter),
+                    labelWeight = 0.72f,
+                )
+            }
         }
-        OptionListWindow(m, Modifier.fillMaxWidth().weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize(), state = list) {
-                itemsIndexed(rows, key = { _, r -> r.species }) { i, r ->
-                    val line = Modifier.fillMaxWidth().height(m.rowHeight)
-                        .background(if (i % 2 == 1) OptionColors.rowSelected.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent)
-                    // As in the games: a Pokémon never seen is a number alone.
-                    Row(
-                        if (r.seen) line.soundClickable { ui.open = r.species } else line,
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3),
-                    ) {
-                        Spacer(Modifier.width(u))
-                        GbaText(r.number.toString().padStart(3, '0'), OptionColors.label, OptionColors.labelShadow, small)
-                        Box(Modifier.width(m.rowHeight), contentAlignment = Alignment.Center) {
-                            if (r.seen) SpeciesIcon(r.iconAsset, m.rowHeight)
-                        }
-                        GbaText(if (r.seen) r.name else "-----", OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(1f))
-                        if (r.seen) r.types.forEach { TypeBadge(it) }
-                        // A stat SORT: the number the list is in order of.
-                        ui.sort.stat?.let { st -> r.stats.getOrNull(st)?.let { GbaText(it.toString(), OptionColors.value, OptionColors.valueShadow, small) } }
-                        if (r.caught) PixelIcon(PixelIcons.itemAction, OptionColors.value, Modifier.width(u * 7).height(u * 7))
-                        Spacer(Modifier.width(u))
+        OptionListWindow(m, Modifier.fillMaxHeight().weight(0.64f)) {
+            if (rows.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                GbaText(tr("NONE"), OptionColors.muted, OptionColors.mutedShadow, m)
+            } else DenseText {
+                // The list a font pixel smaller where there's room (the Thor): more entries on screen.
+                val m = rememberGbaTextMetrics()
+                val top = rows.getOrNull(list.firstVisibleItemIndex)?.species
+                LazyColumn(Modifier.fillMaxSize(), state = list) {
+                    itemsIndexed(rows, key = { _, r -> r.species }) { _, r ->
+                        XyDexListRow(r, m, small, start = r.species == top, stat = ui.sort.stat?.let { r.stats.getOrNull(it) }) { ui.open = r.species }
                     }
                 }
             }
         }
     }
-    if (picking) OptionSelector(
-        tk("SHOW"), XyDexFilter.entries.filter { it != XyDexFilter.HELD || held != null }, ui.filter.takeIf { it != XyDexFilter.HELD || held != null } ?: XyDexFilter.ALL, { it.label }, m,
-        onPick = { picking = false; ui.filter = it; ui.firstRow = 0 }, onDismiss = { picking = false },
-    )
     if (pickingType) OptionSelector(
         tr("TYPE"), listOf<String?>(null) + xyDexTypes(all), ui.type, { it?.let(::typeLabel) ?: tr("ALL") }, m,
         onPick = { pickingType = false; ui.type = it; ui.firstRow = 0 }, onDismiss = { pickingType = false },
@@ -222,76 +247,185 @@ fun XyDexTab(ui: XyDexUiState, modifier: Modifier = Modifier, /** The species in
     )
 }
 
+/** "● [icon] No.025 Pikachu", the other games' DEX row; a Pokémon never seen is its number alone, as in the games. */
 @Composable
-private fun XyDexEntry(row: XyDexRow, onBack: () -> Unit, modifier: Modifier) {
+private fun XyDexListRow(r: XyDexRow, m: GbaTextMetrics, small: GbaTextMetrics, start: Boolean, stat: Int?, onClick: () -> Unit) {
+    val u = m.u
+    val noRipple = remember { MutableInteractionSource() }
+    // The D-pad's row (the companion's window) turns white, the OPTION lists' cursor.
+    val focused by noRipple.collectIsFocusedAsState()
+    val line = Modifier.focusStart(start).fillMaxWidth().height(u * 34)
+        .background(if (focused) OptionColors.rowSelected else androidx.compose.ui.graphics.Color.Transparent)
+        .drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 4 * u.toPx()) }
+    Row(
+        (if (r.seen) line.soundClickable(interactionSource = noRipple, indication = null, onClick = onClick) else line).padding(horizontal = u * 4),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DexMark(r.caught, r.seen, Modifier.size(u * 12))
+        Spacer(Modifier.width(u * 4))
+        Box(Modifier.size(u * 32), contentAlignment = Alignment.Center) { if (r.seen) SpeciesIcon(r.iconAsset, u * 32) }
+        Spacer(Modifier.width(u * 6))
+        GbaText("No." + r.number.toString().padStart(3, '0'), OptionColors.muted, OptionColors.mutedShadow, small)
+        Spacer(Modifier.width(u * 8))
+        GbaText(
+            if (r.seen) r.name else "-----",
+            if (r.seen) OptionColors.label else OptionColors.muted, if (r.seen) OptionColors.labelShadow else OptionColors.mutedShadow,
+            m, Modifier.weight(1f),
+        )
+        // A stat SORT: the number the list is in order of.
+        stat?.let {
+            Spacer(Modifier.width(u * 6))
+            GbaText("$it", OptionColors.value, OptionColors.valueShadow, m)
+        }
+    }
+}
+
+/** The sections an entry's page has data for, INFO always. */
+internal fun xyDexSections(d: XyDexDetail?): List<DexSection> = buildList {
+    add(DexSection.INFO)
+    if (d == null) return@buildList
+    if (d.evolutions.isNotEmpty()) add(DexSection.EVOLVE)
+    if (d.areas.isNotEmpty()) add(DexSection.AREA)
+    if (d.moves.isNotEmpty() || d.machines.isNotEmpty()) add(DexSection.MOVES)
+}
+
+/**
+ * One entry, the other games' DEX page: the number and name, the game's icon large, the category, types and HT / WT on
+ * the left; INFO (the Pokédex text, base stats, abilities), EVOLVE, AREA and MOVES on the right. Up / down step through
+ * the entries seen in the list as it's filtered now ([shown]); back returns to it.
+ */
+@Composable
+private fun XyDexEntry(row: XyDexRow, ui: XyDexUiState, shown: List<XyDexRow>, onBack: () -> Unit, modifier: Modifier) {
     val m = rememberGbaTextMetrics()
     val small = rememberGbaTextMetrics(1f)
     val u = m.u
     val marks = XyDexNow.rows.associateBy { it.species }
-    val detail by produceState(XyDexNow.cached(row.species), row.species) {
-        if (value == null) value = withContext(Dispatchers.Default) { XyDexNow.load(row.species) }
+    val steps = remember(shown) { shown.filter { it.seen } }
+    val index = steps.indexOfFirst { it.species == row.species }
+    val step = { d: Int ->
+        if (steps.isNotEmpty()) {
+            val next = steps[if (index < 0) 0 else (index + d + steps.size) % steps.size]
+            ui.open = next.species
+            // Back to the list on the entry looked at last.
+            ui.firstRow = (shown.indexOf(next) - 3).coerceAtLeast(0)
+        }
     }
-    Column(modifier.testTag("xy-dex-entry"), verticalArrangement = Arrangement.spacedBy(u * 2)) {
-        OptionTitleWindow("${row.number.toString().padStart(3, '0')}  ${row.name}", m, onBack = onBack)
-        OptionListWindow(m, Modifier.fillMaxWidth().weight(1f)) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = u * 3), verticalArrangement = Arrangement.spacedBy(u * 2)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3)) {
-                    SpeciesIcon(row.iconAsset, m.rowHeight * 2)
-                    row.types.forEach { TypeBadge(it) }
+    val detail by produceState(XyDexNow.cached(row.species), row.species) {
+        value = XyDexNow.cached(row.species) ?: withContext(Dispatchers.Default) { XyDexNow.load(row.species) }
+    }
+    SummaryFrame(
+        m, onBack = onBack, modifier = modifier.testTag("xy-dex-entry"),
+        buttons = {
+            NavButton(PixelIcons.arrowUp, tr("Previous entry"), MonGreen, MonGreenDark, steps.size > 1) { step(-1) }
+            NavButton(PixelIcons.arrowDown, tr("Next entry"), MonGreen, MonGreenDark, steps.size > 1) { step(1) }
+            if (index >= 0) {
+                Spacer(Modifier.width(8.dp))
+                BackdropText("${index + 1} / ${steps.size}", small)
+            }
+        },
+    ) {
+        val gap = u * 3
+        val d = detail
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(0.42f).fillMaxHeight().padding(end = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                val style = OptionColors.style
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    // A MENU STYLE: the number and name on the style's section strip, like the summary's name bar.
+                    modifier = if (style == null) Modifier else Modifier.fillMaxWidth()
+                        .background(OptionColors.tint(style.sectionFill), PixelRoundedShape(u * 3))
+                        .padding(horizontal = u * 4, vertical = u * 2),
+                ) {
+                    val text = style?.sectionText ?: OptionColors.label
+                    val shadow = style?.sectionShadow ?: OptionColors.labelShadow
+                    GbaText("No." + row.number.toString().padStart(3, '0'), style?.sectionText ?: OptionColors.value, style?.sectionShadow ?: OptionColors.valueShadow, small)
+                    Spacer(Modifier.width(u * 6))
+                    GbaText(row.name, text, shadow, m, Modifier.weight(1f))
+                    DexMark(row.caught, row.seen, Modifier.size(u * 12))
                 }
-                val d = detail ?: return@Column
-                d.category?.let { GbaText(it, OptionColors.value, OptionColors.valueShadow, small) }
-                if (d.height != null || d.weight != null) Row(horizontalArrangement = Arrangement.spacedBy(u * 8)) {
-                    d.height?.let { GbaText(tr("HT") + " " + it, OptionColors.label, OptionColors.labelShadow, small) }
-                    d.weight?.let { GbaText(tr("WT") + " " + it, OptionColors.label, OptionColors.labelShadow, small) }
+                // The game's icon in the picture's place (a 3DS game draws its Pokémon as models: no front picture in the
+                // cart), as large as the room left by the lines under it.
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    Modifier.fillMaxWidth().weight(1f).clip(PixelRoundedShape(u * 4)).background(OptionColors.well),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SpeciesIcon(row.iconAsset, minOf(maxWidth, maxHeight * 1.25f) * 0.9f)
                 }
-                d.text?.let { GbaText(it, OptionColors.label, OptionColors.labelShadow, small, Modifier.fillMaxWidth(), maxLines = 6) }
-                Heading(tr("ABILITY"), small)
-                d.abilities.forEach { Fact(it, null, m) }
-                d.hiddenAbility?.let { Fact(it, tr("HIDDEN|ability"), m) }
-                Heading(tr("STATS"), small)
-                val names = listOf(tr("HP"), tr("ATTACK"), tr("DEFENSE"), tr("SP. ATK"), tr("SP. DEF"), tr("SPEED"))
-                d.stats.forEachIndexed { i, v -> Fact(names[i], v.toString(), m) }
-                Fact(tr("TOTAL"), d.stats.sum().toString(), m)
-                if (d.evolutions.isNotEmpty()) {
-                    Heading(tr("EVOLVE"), small)
-                    // SPOILERS: a family member not met yet is ???, and so is how to get it.
-                    d.evolutions.forEach {
-                        val to = xyKnown(it.toSpecies, marks)
-                        Fact("${if (xyKnown(it.fromSpecies, marks)) it.from else "???"} > ${if (to) it.to else "???"}", if (to) it.how else "???", m)
-                    }
+                GbaText(d?.category ?: "", OptionColors.label, OptionColors.labelShadow, small, maxLines = 2)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { row.types.forEach { TypeBadge(it) } }
+                val height = @Composable { Stat(tr("HT"), d?.height ?: "", small) }
+                val weight = @Composable { Stat(tr("WT"), d?.weight ?: "", small) }
+                // A short screen: HT over WT, as the other games' page.
+                if (LocalShortCompanion.current) { height(); weight() }
+                else Row(verticalAlignment = Alignment.CenterVertically) { height(); Spacer(Modifier.width(u * 10)); weight() }
+            }
+            Separator(m, Modifier.fillMaxHeight(), vertical = true)
+            val sections = xyDexSections(d)
+            val section = ui.section.takeIf { it in sections } ?: DexSection.INFO
+            Column(Modifier.weight(0.58f).fillMaxHeight().padding(start = gap + u * 2)) { DenseText {
+                val m = rememberGbaTextMetrics()
+                if (sections.size > 1) {
+                    DexSectionChips(sections, section, small) { ui.section = it }
+                    Spacer(Modifier.height(u * 3))
                 }
-                if (d.areas.isNotEmpty()) {
-                    Heading(tr("AREA"), small)
-                    d.areas.forEach { Fact(it, null, m) }
-                }
-                if (d.moves.isNotEmpty()) {
-                    Heading(tr("MOVES"), small)
-                    val knownLevel = Spoilers.knownLevel(row.species)
-                    d.moves.forEach { mv ->
-                        if (Spoilers.moveAhead(row.species, mv.level, mv.move, knownLevel)) {
-                            HiddenMove(mv.level, Spoilers.moveKey(row.species, mv.level, mv.move), m, small)
-                        } else Row(Modifier.fillMaxWidth().height(m.rowHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3)) {
-                            GbaText(if (mv.level <= 1) "-" else tr("LV {0}", mv.level), OptionColors.value, OptionColors.valueShadow, small, Modifier.width(u * 26))
-                            GbaText(mv.name, OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(1f))
-                            TypeBadge(mv.type)
+                val scroll = rememberScrollState()
+                // A new section or entry starts at its top.
+                androidx.compose.runtime.LaunchedEffect(section, row.species) { scroll.scrollTo(0) }
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(u * 2)) {
+                    if (d == null) return@Column
+                    when (section) {
+                        DexSection.EVOLVE -> d.evolutions.forEach {
+                            // SPOILERS: a family member not met yet is ???, and so is how to get it.
+                            val to = xyKnown(it.toSpecies, marks)
+                            Fact("${if (xyKnown(it.fromSpecies, marks)) it.from else "???"} > ${if (to) it.to else "???"}", if (to) it.how else "???", m)
+                        }
+                        DexSection.AREA -> d.areas.forEach { Fact(it, null, m) }
+                        DexSection.MOVES -> {
+                            val knownLevel = Spoilers.knownLevel(row.species)
+                            if (d.moves.isNotEmpty()) SectionTitle(tk("LEVEL UP"), m, small)
+                            d.moves.forEach { mv ->
+                                if (Spoilers.moveAhead(row.species, mv.level, mv.move, knownLevel)) {
+                                    HiddenMove(mv.level, Spoilers.moveKey(row.species, mv.level, mv.move), m, small)
+                                } else Row(Modifier.fillMaxWidth().height(m.rowHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3)) {
+                                    GbaText(if (mv.level <= 1) "-" else tr("LV {0}", mv.level), OptionColors.value, OptionColors.valueShadow, small, Modifier.width(u * 32))
+                                    GbaText(mv.name, OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(1f))
+                                    TypeBadge(mv.type)
+                                }
+                            }
+                            if (d.machines.isNotEmpty()) SectionTitle(tk("TM / HM"), m, small)
+                            d.machines.forEach { mc -> MachineRow(mc, m, small, look = false) }
+                        }
+                        else -> {
+                            d.text?.let { GbaText(it, OptionColors.label, OptionColors.labelShadow, small, Modifier.fillMaxWidth(), maxLines = 6) }
+                            SectionTitle(tk("STATS"), m, small)
+                            if (d.stats.size >= 6) BaseStats(d.stats, small)
+                            SectionTitle(tk("PROFILE"), m, small)
+                            if (d.abilities.isNotEmpty()) InfoLine(tr("ABILITY"), d.abilities.joinToString(" / "), small, maxLines = 2)
+                            d.hiddenAbility?.let { InfoLine(tr("HIDDEN|ability"), it, small) }
+                            if (d.eggGroups.isNotEmpty()) InfoLine(tr("EGG GROUP"), d.eggGroups.joinToString(" / ") { dexCase(it) }, small)
+                            if (d.genderRatio >= 0) InfoLine(tr("GENDER"), genderLabel(d.genderRatio), small)
+                            if (d.catchRate >= 0) InfoLine(tr("CATCH RATE"), "${d.catchRate}", small)
                         }
                     }
                 }
-                if (d.machines.isNotEmpty()) {
-                    Heading(tr("TM / HM"), small)
-                    d.machines.forEach { mc -> MachineRow(mc, m, small, look = false) }
-                }
-            }
+            } }
         }
     }
+}
+
+/** A section's title on the page: the style's band, or a line where there's no style (the other games' INFO). */
+@Composable
+private fun SectionTitle(label: String, m: GbaTextMetrics, small: GbaTextMetrics) {
+    val style = OptionColors.style
+    if (style != null) StyledGroupTitle(label, small, first = false, style = style, modifier = Modifier)
+    else { Separator(m, Modifier.fillMaxWidth()); GbaText(tr(label), OptionColors.value, OptionColors.valueShadow, small) }
 }
 
 @Composable
 private fun MachineRow(mc: XyDexMachine, m: GbaTextMetrics, small: GbaTextMetrics, look: Boolean) {
     val u = m.u
     Row(Modifier.fillMaxWidth().height(m.rowHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3)) {
-        GbaText(mc.label, if (look) optionLook.value else OptionColors.value, if (look) optionLook.valueShadow else OptionColors.valueShadow, small, Modifier.width(u * (if (look) 32 else 26)))
+        GbaText(mc.label, if (look) optionLook.value else OptionColors.value, if (look) optionLook.valueShadow else OptionColors.valueShadow, small, Modifier.width(u * 32))
         GbaText(mc.name, if (look) optionLook.label else OptionColors.label, if (look) optionLook.labelShadow else OptionColors.labelShadow, m, Modifier.weight(1f))
         TypeBadge(mc.type)
     }
@@ -331,7 +465,7 @@ private fun HiddenMove(level: Int, key: String, m: GbaTextMetrics, small: GbaTex
         Modifier.fillMaxWidth().height(m.rowHeight).soundClickable { Spoilers.reveal(key) },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3),
     ) {
-        GbaText(tr("LV {0}", level), if (look) optionLook.value else OptionColors.value, if (look) optionLook.valueShadow else OptionColors.valueShadow, small, Modifier.width(u * (if (look) 32 else 26)))
+        GbaText(tr("LV {0}", level), if (look) optionLook.value else OptionColors.value, if (look) optionLook.valueShadow else OptionColors.valueShadow, small, Modifier.width(u * 32))
         // The other games' words: the summary says A NEW MOVE, the DEX ???.
         GbaText(if (look) tr("A NEW MOVE") else "???", if (look) optionLook.label else OptionColors.label, if (look) optionLook.labelShadow else OptionColors.labelShadow, m, Modifier.weight(1f))
     }
@@ -354,6 +488,12 @@ private fun Fact(label: String, value: String?, m: GbaTextMetrics) {
 /** The running 3DS game's GUIDE now: the wild Pokémon of the place the player is in (the HUD's WILD list), set by the
  * 3DS session as the zone changes. [ready] once the cart's wild tables are read: the tab is there from then on, a place
  * without wild Pokémon says so. */
+/** What a 3DS game's session reads of its battles. [foeRead]: the foe's own record and whether the battle is a trainer's
+ * (X / Y, Omega Ruby / Alpha Sapphire so far), which NUZLOCKE's encounters need: its tab shows only then. */
+object XyBattleNow {
+    var foeRead by mutableStateOf(false)
+}
+
 object XyGuideNow {
     var ready by mutableStateOf(false)
     var wild by mutableStateOf<List<XyWildRow>>(emptyList())
@@ -471,36 +611,39 @@ fun XyGuideTab(
 }
 
 /**
- * The summary's LEARN page on a 3DS game: the next few level-up moves the Pokémon doesn't know yet (its own level's
- * too), from the cart's level-up list ([XyDexNow.load]), then the bag's TMs and HMs it can use. The lists alone: no verdicts.
+ * The summary's LEARN page on a 3DS game ([CanLearnSection]): the next few level-up moves the Pokémon doesn't know yet (its
+ * own level's too), from the cart's level-up list ([XyDexNow.load]), then the bag's TMs and HMs it can use, each with the
+ * move advice's verdict ([xyLearnOptions]). Null while the species' entry loads.
  */
 @Composable
-internal fun XyLearnSection(species: Int, level: Int, known: List<String>, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier = Modifier) {
-    val u = m.u
-    val detail by produceState(XyDexNow.cached(species), species) {
-        if (value == null) value = withContext(Dispatchers.Default) { XyDexNow.load(species) }
+internal fun rememberXyLearnOptions(mon: MonView): List<LearnOption>? {
+    val bag = XyDexNow.bagItems
+    // A species seen before: at once (the advice over a few moves is quick); else its entry is read off the UI thread.
+    val options by produceState(XyDexNow.cached(mon.species)?.let { xyLearnOptions(it, mon, bag) }, mon, bag) {
+        if (value == null) value = withContext(Dispatchers.Default) { XyDexNow.load(mon.species)?.let { xyLearnOptions(it, mon, bag) } }
     }
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(u * 3)) {
-        val d = detail
-        if (d == null) { GbaText(tr("LOADING"), optionLook.muted, optionLook.mutedShadow, small); return@Column }
-        val next = xyUpcomingMoves(d.moves, level, known)
-        val machines = xyBagMachines(d, XyDexNow.bagItems, known)
-        if (next.isEmpty() && machines.isEmpty()) { GbaText(tr("NOTHING TO LEARN FOR NOW"), optionLook.muted, optionLook.mutedShadow, small, maxLines = 2); return@Column }
-        if (next.isNotEmpty()) GbaText(tr("NEXT LEVELS"), optionLook.value, optionLook.valueShadow, small)
-        next.forEach { mv ->
-            if (Spoilers.moveAhead(species, mv.level, mv.move, level)) {
-                HiddenMove(mv.level, Spoilers.moveKey(species, mv.level, mv.move), m, small, look = true)
-            } else Row(Modifier.fillMaxWidth().height(m.rowHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3)) {
-                GbaText(tr("LV {0}", mv.level), optionLook.value, optionLook.valueShadow, small, Modifier.width(u * 32))
-                GbaText(mv.name, optionLook.label, optionLook.labelShadow, m, Modifier.weight(1f))
-                TypeBadge(mv.type)
-            }
-        }
-        if (machines.isNotEmpty()) {
-            GbaText(tr("TMs IN THE BAG"), optionLook.value, optionLook.valueShadow, small)
-            machines.forEach { MachineRow(it, m, small, look = true) }
-        }
-    }
+    return options
+}
+
+/** [mon]'s LEARN rows from its species' entry [d] and the bag's items [bag]: the moves still to come and the machines it can
+ * use, the game's HMs never forgotten ([n3dsHms]). */
+fun xyLearnOptions(d: XyDexDetail, mon: MonView, bag: Set<Int>): List<LearnOption> {
+    val known = mon.moves.map { it.name }
+    val am = com.pokedaisy.app.companion.data.MoveLearning.adviceMon(mon)
+    val hms = n3dsHms()
+    val next = xyUpcomingMoves(d.moves, mon.level, known).filter { it.move > 0 }
+        .map { LearnOption(it.move, it.level, "", MoveAdvisor.advise(am, it.move, hms)) }
+    val machines = xyBagMachines(d, bag, known).filter { it.move > 0 }
+        .map { LearnOption(it.move, 0, it.label, MoveAdvisor.advise(am, it.move, hms)) }
+    return next + machines
+}
+
+/** The running 3DS game's HMs, which it won't let a Pokémon forget: X / Y's five, Omega Ruby / Alpha Sapphire's six (DIVE too);
+ * Sun / Moon have none. */
+internal fun n3dsHms(): Set<Int> = when {
+    com.pokedaisy.app.companion.data.activeGame.isSm -> emptySet()
+    com.pokedaisy.app.companion.data.activeGame.isOras -> setOf(15, 19, 57, 70, 127, 291)
+    else -> setOf(15, 19, 57, 70, 127)
 }
 
 /** The level-up moves still to come at [level] (its own too) that aren't among [known], each once, four at most. */

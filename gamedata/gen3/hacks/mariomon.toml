@@ -33,7 +33,8 @@
 # same literal-pool route, the same checks) and v1.2.1 / v1.2.2 the same code addresses. Their
 # save is v1.5's minus the Medicine pocket (SaveBlock1 0x3E28 bytes, not 0x3F08): the
 # fixtures boot the v1.5.1 save cut to that size, which they load as their own.
-# Tables: scripts/gen_mariomon_tables.py (two sets: v1.5.x and v1.2.1-v1.3).
+# v1.4.2 sits between: v1.3's RAM and bag, v1.5's species (its own config below).
+# Tables: scripts/gen_mariomon_tables.py (two sets: v1.5.x and v1.2.1-v1.3; v1.4.2 mixes them).
 #
 [config.mariomon_v1_5_1]
 base = 'emerald'
@@ -97,6 +98,29 @@ pokedex = 'POKEDEX_MARIOMON_V1_5_2'
 guideTables = 'GUIDE_TABLES_MARIOMON_V1_5_2'
 # MISSIONS: the quest menu (gamedata/gen3/records/missions_quest_menu.toml, scripts/gen_quest_menu_missions.py).
 missions = 'MISSIONS_MARIOMON_V1_5_2'
+
+# v1.4.2 (MARIOMON 1.4 in the header): v1.3's RAM word for word (every RAM global the same count of code references
+# as v1.3's) and its 5-pocket bag (ITEMS_COUNT 822: + MUSIC PLAYER), but v1.5's species (TIPTRON, the egg 1402, its
+# icons), 154 dex pages and a 152-entry WORLD list. Its ROM sits a little later than v1.3's (the battle handlers
+# 0x174 earlier, the tables +0x4000..+0x5000): every address paired with v1.3's by the code around it, the icon tables
+# from its GF header. The v1.3 save cut to SaveBlock1 0x3E28 loads in it (`mariomon_v1_4_2*`).
+[config.mariomon_v1_4_2]
+base = 'mariomon_v1_3'
+eggSpecies = { ref = 'MARIOMON_EGG' }
+itemDescs = { base = 0x087F2E04, stride = 0x28, descOff = 0x14, count = 822 }
+handleInputChooseAction = 0x0807A8A5
+handleInputChooseMove = 0x0807B3CD
+completeWhenChoseItem = 0x0807CFF1
+waitForMonSelection = 0x0807CF39
+handleInputChooseTarget = 0x0807AC59
+monIconTable = 0x087E2C68
+monIconPaletteIndices = 0x087E5840
+monIconPaletteTable = 0x087E61A8
+itemIconTable = 0x088ADE1C
+pokedex = 'POKEDEX_MARIOMON_V1_4_2'
+guideTables = 'GUIDE_TABLES_MARIOMON_V1_4_2'
+# MISSIONS: the quest menu (gamedata/gen3/records/missions_quest_menu.toml, scripts/gen_quest_menu_missions.py).
+missions = 'MISSIONS_MARIOMON_V1_4_2'
 
 # v1.3: the older RAM layout (no Medicine pocket: Emerald's 5 pockets, ITEMS_COUNT 821).
 [config.mariomon_v1_3]

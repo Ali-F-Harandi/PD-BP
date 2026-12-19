@@ -6,7 +6,8 @@
 #include "pd_game.h"
 #include <stdbool.h>
 
-enum quick_action { QUICK_PC, QUICK_FLY, QUICK_REPEL, QUICK_BIKE, QUICK_WILD, QUICK_SAVE_STATE, QUICK_LOAD_STATE, QUICK_FF, QUICK_COMPANION, QUICK_HUD, QUICK_FLASH, QUICK_FLIGHT, QUICK_LAND, QUICK_COUNT };
+enum quick_action { QUICK_PC, QUICK_FLY, QUICK_REPEL, QUICK_BIKE, QUICK_WILD, QUICK_SAVE_STATE, QUICK_LOAD_STATE, QUICK_FF, QUICK_COMPANION, QUICK_HUD, QUICK_FLASH, QUICK_FLIGHT, QUICK_LAND, QUICK_HEAL, QUICK_COUNT };
+/* QUICK_HEAL: HEAL THE PARTY's tile (the app's QuickAction.HEAL), shown after PC. */
 /* QUICK_HUD: the HUD cursor (the libretro core, which has no hotkey of its own to reach it). */
 
 struct quick_item {
@@ -39,6 +40,8 @@ const char *quick_label(enum quick_action a);
 /* Pixel art shared with the HUD's buttons, a character a pixel ('.' clear), NULL-terminated. */
 extern const char *const quick_icon_pc[], *const quick_icon_grass[], *const quick_icon_companion[];
 extern const char *const quick_icon_repel[];
+extern const char *const quick_icon_heal[]; // 12 x 12, its colours quick_heal_color's
+uint32_t quick_heal_color(char ch);
 /* After drawing: every pixel opaque but the clear ones and the glass's own alpha. */
 void quick_finish(struct pd_canvas *c);
 #endif

@@ -133,7 +133,7 @@ private fun ToolCard(tool: LibraryTool, m: GbaTextMetrics, small: GbaTextMetrics
 typealias LibrarySection = com.pokedaisy.app.companion.LibrarySection
 
 /**
- * GAMES / TOOLS / SETTINGS as a rail down the left of a wide screen ([vertical]) or a bar along the bottom of a tall one
+ * GAMES / TOOLS / (CLOUD) / SETTINGS as a rail down the left of a wide screen ([vertical]) or a bar along the bottom of a tall one
  * (the players' pick in a Discord poll, 2026-11-02, over a TOOLS button by the quick views): each item its icon over its
  * name, the open one a white block with a red label. Docked to the screen's edge (the user's call, 2026-11-03): the
  * window's frame only on the side facing the page, its other sides run off the screen. [top] puts the rail's first item
@@ -157,7 +157,7 @@ fun LibraryNav(
     // the games get the width.
     val short = com.pokedaisy.app.companion.ui.theme.CustomLook.menuBarSize.compact(LocalShortScreen.current)
     val items = @Composable { weighted: Modifier ->
-        for (s in LibrarySection.entries) {
+        for (s in LibrarySection.shown) {
             NavItem(s, s == open, m, small, badge = toolsBadge && s == LibrarySection.TOOLS, weighted, cursor = s == cursor) { onPick(s) }
         }
     }
@@ -247,6 +247,7 @@ private fun NavItem(
             val icon = when (section) {
                 LibrarySection.GAMES -> ToolIcons.games
                 LibrarySection.TOOLS -> ToolIcons.toolbox
+                LibrarySection.CLOUD -> ToolIcons.cloud
                 LibrarySection.SETTINGS -> ToolIcons.settings
             }
             // Finer than the label's GBA pixel (PixelArt keeps whole screen pixels per icon pixel): a 32-pixel drawing, not a
@@ -288,6 +289,7 @@ private fun ModernNavItem(
             val glyph = when (section) {
                 LibrarySection.GAMES -> ModernGlyph.GAMES
                 LibrarySection.TOOLS -> ModernGlyph.TOOLS
+                LibrarySection.CLOUD -> ModernGlyph.CLOUD
                 LibrarySection.SETTINGS -> ModernGlyph.SETTINGS
             }
             Box(
@@ -799,6 +801,45 @@ internal object ToolIcons {
             "................................",
         ),
         mapOf('k' to OUTLINE, 'g' to Color(0xFFA8A8B8), 'G' to Color(0xFFD0D0DC), 'r' to Color(0xFFE04040), 'h' to Color(0xFFFF9080), 'd' to Color(0xFFA02828), 'y' to Color(0xFFF8D030), 'Y' to Color(0xFFF8E890)),
+    )
+
+    /** CLOUD (the rail / bar): a white cloud with a blue arrow up into it. */
+    val cloud = TabIcons.TabIcon(
+        listOf(
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+            "...............kkkkkk...........",
+            ".............kkhhhhhhkk.........",
+            "............khhhhhhhhhhk........",
+            "...........khhhwwwwwwhhhk.......",
+            "...........khwwwwwwwwwwhk.......",
+            "........kkkhhwwwwwwwwwwwhk......",
+            ".......khhhhwwwwwwwwwwwwhk......",
+            "......khhhhwwwbbbbwwwwwwwhk.....",
+            ".....khhwwwwwbbbbbbwwwwwwhhk....",
+            "....khhwwwwwbbbbbbbbwwwwwwhhk...",
+            "....khwwwwwbbbbbbbbbbwwwwwwhhk..",
+            "....khwwwwwwwwwbbwwwwwwwwwwwhk..",
+            "....khwwwwwwwwwbbwwwwwwwwwwwwhk.",
+            "....khwwwwwwwwwbbwwwwwwwwwwwwhk.",
+            "....khwwwwwwwwwbbwwwwwwwwwwwwwk.",
+            "....khwwwwwwwwwbbwwwwwwwwwwwwwk.",
+            "....khwwwwwwwwwbbwwwwwwwwwwwwwk.",
+            "....ksssssssssssssssssssssssssk.",
+            "....ksssssssssssssssssssssssssk.",
+            ".....kkkkkkkkkkkkkkkkkkkkkkkkk..",
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+        ),
+        mapOf('k' to OUTLINE, 'h' to Color(0xFFFFFFFF), 'w' to Color(0xFFE4EEFA), 's' to Color(0xFFA8BCD8), 'b' to Color(0xFF3878E0)),
     )
 
     /** SETTINGS (the rail / bar): a steel gear, lit from the top left. */

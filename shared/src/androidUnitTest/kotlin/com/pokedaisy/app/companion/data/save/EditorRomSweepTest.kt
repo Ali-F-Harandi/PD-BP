@@ -37,6 +37,9 @@ class EditorRomSweepTest {
             if (rom.name.startsWith("Pokemon Elysium")) assertEquals(Gen3SaveFormat.ELYSIUM, format, rom.name)
             // Its bag isn't FireRed's: turned away (Gen3SaveReader.NOT_RETAIL_SAVES) until its layout is mapped.
             if (rom.name.startsWith("Pokemon FireRed & LeafGreen+")) assertNull(format, rom.name)
+            // Retail Ruby rev 0 edited in place with its own species and moves: turned away rather than read (and traded) as Ruby.
+            if (rom.name.startsWith("Pokemon Light Platinum")) assertNull(format, rom.name)
+            if (rom.name == "Pokemon - Ruby Version (USA, Europe).gba") assertEquals(Gen3SaveFormat.forGameCode("AXVE"), format, rom.name)
             format ?: continue
             val rules = Gen3SaveReader.rulesFor(reader, format, rom.path)
             // Each game's own pocket numbers: a Poké Ball in BALLS, TM01 in the TM pocket (FireRed numbers them otherwise).
@@ -86,11 +89,27 @@ class EditorRomSweepTest {
                     assertEquals(Gen4Layout.ORIGIN, g4?.layout, n)
                     assertEquals(1025, g4?.dexIds?.size, n)
                 }
+                // Its record shapes for the editor aren't checked: turned away.
+                n.startsWith("Pokemon HG Reloaded") -> assertNull(g4, n)
+                // Under the first US print's header with tables of their own: turned away.
+                n.startsWith("Pokemon Platinum Redux") || n.startsWith("Pokemon Following Renegade") || n.contains("(Fairy Type)") ->
+                    assertNull(g4, n)
+                // Every print of the retail game.
+                Regex("Pokemon - .*(Platinum|Platino|Platine).*").matches(n) -> {
+                    assertEquals(RETAIL, g4?.family, n)
+                    assertEquals(Gen4Layout.PLATINUM, g4?.layout, n)
+                    assertEquals(264, g4?.tmMove(328), "$n: TM01")
+                    assertTrue(com.pokedaisy.app.companion.data.RomIdentityReader.forPath(p).ndsPlatinumSave(), n)
+                }
                 n.startsWith("Pokemon Renegade Platinum") -> assertEquals("renegade-platinum", g4?.family, n)
                 n.startsWith("Pokemon Sacred Gold") || n.startsWith("Pokemon Storm Silver") -> assertEquals("sacred-gold", g4?.family, n)
                 n.contains("2 Redux") -> {
                     assertEquals("redux", g5?.family, n)
                     assertEquals(202, g5?.tmMove(346), "$n: its TM19 is Giga Drain")
+                }
+                n.startsWith("Pokemon Blaze Black (") || n.startsWith("Pokemon Volt White (") -> {
+                    assertEquals("blaze-black", g5?.family, n)
+                    assertEquals(477, g5?.tmMove(346), "$n: its machines are Black's")
                 }
                 g4 != null -> assertEquals(RETAIL, g4.family, n)
                 g5 != null -> { assertEquals(RETAIL, g5.family, n); assertEquals(477, g5.tmMove(346), "$n: TM19 Telekinesis") }

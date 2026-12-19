@@ -292,7 +292,7 @@ bool pd_decode_party_mon_c(const uint8_t* raw, const struct pd_party_layout* l, 
     int species = u16(growth) & speciesMask & (sum == stored && stored != 0 ? 0xFFFF : l->plainSpeciesMask);
     if (species == 0 || species > 4000) return false;
     m->species = (uint16_t) species;
-    m->heldItem = u16(growth + 2) & (sum == stored && stored != 0 ? 0xFFFF : l->plainItemMask);
+    m->heldItem = u16(growth + 2) & (sum == stored && stored != 0 ? (cfg && cfg->heldItemMask ? (unsigned) cfg->heldItemMask : 0xFFFFu) : l->plainItemMask);
     m->hasHeldItem = true;
     if (l->hasStats) {
         int nature = l->monomythKey ? PD_MONOMYTH_NATURE_BASE + monomyth_nature(personality) : (int) (personality % 25);
@@ -300,6 +300,7 @@ bool pd_decode_party_mon_c(const uint8_t* raw, const struct pd_party_layout* l, 
             int n = nature ^ (raw[0x12] >> 3);
             if (n < 25) nature = n;
         }
+        if (l->natureInSheen && evs[11] >= 1 && evs[11] < 25) nature = evs[11];
         for (int i = 0; i < 6; i++) {
             m->stats.ivs[i] = (ivWord >> (5 * i)) & 31;
             m->stats.evs[i] = evs[i];
@@ -340,7 +341,16 @@ bool pd_decode_party_mon_c(const uint8_t* raw, const struct pd_party_layout* l, 
     // The flags byte (isBadEgg, hasSpecies, isEgg): an egg shows as SPECIES_EGG, like the party menu.
     m->egg = l->eggInIvWord ? (ivWord >> 30) & 1 : (raw[l->flags] & l->eggMask) != 0;
     if (m->egg) m->species = PD_SPECIES_EGG;
-    decode_name(raw + l->nicknameOff, l->nicknameLen, m->nickname, sizeof(m->nickname));
+    if (cfg && cfg->longNicknames && sum == stored && stored != 0) {
+        // Expansion 1.17's 12-letter nicknames: the last two letters in the growth substruct's spare bits (Gen3Mon.kt's
+        // nicknameTail: experience's top byte, and the byte above the friendship word's low 22 bits).
+        uint8_t name[12];
+        memcpy(name, raw + l->nicknameOff, 10);
+        name[10] = (uint8_t) (u32(growth + 4) >> 21);
+        name[11] = (uint8_t) (u32(growth + 8) >> 22);
+        decode_name(name, sizeof name, m->nickname, sizeof(m->nickname));
+    } else
+        decode_name(raw + l->nicknameOff, l->nicknameLen, m->nickname, sizeof(m->nickname));
     m->gender = gender_of(cfg, m, personality);
     m->shiny = mon_shiny(raw, l);
     return true;
@@ -485,6 +495,24 @@ enum pd_battle_state pd_battle_state_read(const struct pd_config* cfg, pd_read_f
     return PD_BATTLE_BUSY;
 }
 
+bool pd_party_fits(const struct pd_config* cfg, pd_read_fn read, void* ctx) {
+    if (!cfg || cfg->gb || !cfg->playerParty || !cfg->playerPartyCount) return false;
+    uint8_t count = 0;
+    if (!read(ctx, cfg->playerPartyCount, &count, 1) || count < 1 || count > PD_PARTY_SIZE) return false;
+    const struct pd_party_layout* lay = cfg->partyLayout ? cfg->partyLayout : &pd_party_layout_vanilla;
+    if (lay->size > MON_SIZE_MAX) return false;
+    uint8_t raw[PD_PARTY_SIZE * MON_SIZE_MAX];
+    if (!read(ctx, cfg->playerParty, raw, (size_t) count * lay->size)) return false;
+    for (int i = 0; i < count; i++) {
+        struct pd_mon m;
+        if (!pd_decode_party_mon_c(raw + i * lay->size, lay, cfg, &m)) return false;
+        if (m.egg || m.species == PD_SPECIES_EGG) continue;
+        if (m.species < 1 || m.species > 4095) return false; // above every species id the configs know (BestEffort.MAX_SPECIES)
+        if (lay->hasStats && (m.level < 1 || m.level > 100 || m.maxHp < 1 || m.maxHp > 999 || m.hp > m.maxHp)) return false;
+    }
+    return true;
+}
+
 void pd_snapshot_read(struct pd_snapshot* s, const struct pd_game* g, pd_read_fn read, void* ctx) {
     memset(s, 0, sizeof(*s));
     s->cfg = g->cfg;
@@ -564,7 +592,7 @@ void pd_snapshot_read(struct pd_snapshot* s, const struct pd_game* g, pd_read_fn
     // --- money: SaveBlock1.money XOR SaveBlock2.encryptionKey ---
     uint32_t sb1 = 0, sb2 = 0, money = 0, key = 0;
     bool haveKey = save_block(cfg, read, ctx, cfg->saveBlock2Ptr, &sb2) && save_key(cfg, read, ctx, sb2, &key);
-    if (haveKey && save_block(cfg, read, ctx, cfg->saveBlock1Ptr, &sb1) &&
+    if (haveKey && save_block(cfg, read, ctx, cfg->saveBlock1Ptr, &sb1) && !cfg->moneyUnknown &&
         read_u32(read, ctx, sb1 + cfg->moneyOff, &money)) {
         uint32_t v = money ^ key;
         if (v <= (cfg->maxMoney ? cfg->maxMoney : MAX_MONEY)) s->money = (long) v;
@@ -807,6 +835,8 @@ static const char* item_entry(const char* const* t, int n, int item) {
 }
 
 const char* pd_item_name(const struct pd_game* g, int item) {
+    const char* own = !g->cfg && pd_own_types && pd_own_types->itemName ? pd_own_types->itemName(item) : NULL;
+    if (own && *own) return own;
     if (g->cfg && g->cfg->text && g->cfg->text->items) return item_entry(g->cfg->text->items, g->cfg->text->itemsCount, item);
     if (g->kind == PD_GAME_EMERALD) return item_entry(pd_item_names_emerald, pd_item_names_emerald_count, item);
     return item_entry(pd_item_names_firered, pd_item_names_firered_count, item);

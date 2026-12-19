@@ -24,6 +24,9 @@ import platform.posix.unlink
 import kotlin.test.*
 
 class GameViewControllerTest {
+    // These tests draw by hand through the view's delegate, so no display link may tick the game meanwhile.
+    init { gameDisplayLinks = false }
+
     @Test fun nativeFramesResumeAfterHoldPauseAndRewindOnDedicatedEmuThread() {
         val dir = assertNotNull(getenv("PK_DIAGNOSTIC_DIR")?.toKString()).trimEnd('/')
         val path = "$dir/view-controller-resume.ss"
@@ -119,7 +122,7 @@ class GameViewControllerTest {
             assertEquals(0, runningFrames.value)
 
             assertTrue(controller.pause())
-            assertTrue(view.paused)
+            assertFalse(controller.displayRunning)
             assertEquals(1, suspends.value)
             delegate.drawInMTKView(view)
             assertEquals(3, snapshotPasses().size)
@@ -133,7 +136,7 @@ class GameViewControllerTest {
             held.value = false
             controller.speed = 1.0
             controller.resume()
-            assertFalse(view.paused)
+            assertTrue(controller.displayRunning)
             refreshAndWait()
             assertEquals(FrameWork.ADVANCING, snapshotPasses().last())
             assertEquals(listOf("held callback", "foreground", "forward patch"), snapshotEvents())

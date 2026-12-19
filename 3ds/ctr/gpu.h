@@ -29,6 +29,9 @@ uint32_t* gpu_game_buffer(void);
 void gpu_double_game(bool on);
 // The colour beside the game's picture (0 = black): a Game Boy game's is white.
 void gpu_set_bars(uint32_t rgb);
+// What fills them instead of a colour: the 400 x 240 picture last given to gpu_set_top, or the game's own picture blurred.
+enum gpu_bars { GPU_BARS_COLOR, GPU_BARS_PICTURE, GPU_BARS_BLUR };
+void gpu_set_bars_fill(enum gpu_bars fill);
 // A frame is whole and is what's shown next; the buffer the next one goes in.
 uint32_t* gpu_frame_done(void);
 // The core's picture size: 240 x 160, a Game Boy's 160 x 144.
@@ -66,4 +69,9 @@ void gpu_draw(bool game, int screenMode);
 // Frames drawn since the start, whichever thread drew them.
 unsigned gpu_frames_shown(void);
 
+#ifdef PD_DEV
+// The draw thread lent to a dev test (from the library), and the wait for it to finish.
+bool gpu_borrow_draw_thread(void (*work)(void*), void* arg);
+void gpu_borrow_wait(void);
+#endif
 #endif

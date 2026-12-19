@@ -1,0 +1,11 @@
+# Pokémon Emerald Rogue v2.2.1-Vanilla: boot as emerald_rogue_vanilla.txt, then the game's own addmoney 12345 (script command
+# 0x90 + a u32 + a byte / end) run through ScriptContext_SetupScript (0x081CA208), for MoneyTest's encrypted money.
+wait 600
+hold A 8
+wait 300
+hold A 8
+wait 600
+poke32 0x0203ff00 0x00303990
+poke32 0x0203ff04 0x00020000
+call 0x081ca208 0x0203ff00
+wait 120

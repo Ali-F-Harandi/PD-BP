@@ -59,6 +59,15 @@ class RomFolderTest {
 
     /** A 1.5.x scan cache (no #blocked line) after the update: its games stay listed, only a file the size of a blocked
      * game is checked again. 1.6.0 dropped the whole cache and the library stood empty until a full rescan finished. */
+    /** Every kind of game whose support an update can add changes the cache's stamp, so its NOT SUPPORTED answer is read again. */
+    @Test fun theStampNamesTheGamesOfEveryKind() {
+        val games = RomFolder.SUPPORTED_GAMES
+        for (id in com.pokedaisy.app.n3ds.N3dsCart.SUPPORTED) assertTrue("n3ds:$id" in games)
+        for (id in com.pokedaisy.app.wii.WiiDisc.SUPPORTED) assertTrue("wii:$id" in games)
+        assertTrue(games.any { it.startsWith("hasep:") })
+        assertEquals(games.size, games.distinct().size)
+    }
+
     @Test fun anUpdateKeepsTheScanCache() {
         val oldCache = listOf(
             "#supported\t0",
@@ -94,5 +103,51 @@ class RomFolderTest {
             "/storage/emulated/0/ROMs/gba/Other.gba\t1234\t1700000000000\tU",
         ))
         assertEquals(setOf("/storage/emulated/0/ROMs/gba/Blocked.gba", "/storage/emulated/0/ROMs/gba/Blocked Debug.gba"), listed)
+    }
+
+    /** One game's best effort match changing has the others read again, but never takes them out of the library meanwhile (a
+     * Discord report: every game not fully supported gone after a game, until the app was started again). */
+    @Test fun gamesStayListedWhileTheyAreReadAgain() {
+        val dir = "/storage/emulated/0/ROMs/gba"
+        val before = listOf("Retail.gba" to "1", "Match.gba" to "M", "Partial.gba" to "P", "Hack.gba" to "T", "Other.gba" to "N", "Not a game.gba" to "U")
+            .map { (name, code) -> "$dir/$name\t1234\t1700000000000\t$code" }
+        val after = RomFolder.linesAfterMatchChange(before)
+        assertEquals(RomFolder.listedPaths(before), RomFolder.listedPaths(after))
+        assertEquals(setOf("$dir/Retail.gba"), RomFolder.cachedPaths(after).filterTo(HashSet()) { it.endsWith("Retail.gba") })
+        assertEquals(listOf("1", "M?", "P?", "T?", "N?", "U?"), after.map { it.substringAfterLast('\t') })
+        // Read once more from the file they're still waiting, not settled.
+        assertEquals(after, RomFolder.linesAfterMatchChange(after))
+    }
+
+    /** An app update that reads more games (another #supported line) has the rest read again; they stay in the library. */
+    @Test fun anUpdateKeepsTheLibrary() {
+        val lines = listOf("#supported\told", "/r/Hack.gba\t1234\t1700000000000\tT", "/r/Retail.gba\t1234\t1700000000000\t1")
+        assertEquals(setOf("/r/Hack.gba", "/r/Retail.gba"), RomFolder.listedPathsAsWritten(lines))
+        assertEquals(setOf("/r/Retail.gba"), RomFolder.cachedPaths(lines + "#blocked\t" + com.pokedaisy.app.companion.data.BlockedGames.stamp))
+    }
+
+    /** A file that couldn't be read is read again by the next scan, and keeps the place it had. */
+    @Test fun aGameThatCouldNotBeReadIsAskedAgain() {
+        val p = "/r/Game.nds"
+        assertEquals("$p\t10\t20\t1?", RomFolder.unreadLine("$p\t10\t20\t1", p, 10, 20, named = false))
+        assertEquals("$p\t10\t20\tN?", RomFolder.unreadLine(null, p, 10, 20, named = true))
+        assertEquals("$p\t10\t20\tU?", RomFolder.unreadLine(null, p, 10, 20, named = false))
+        // Another file since (its size changed): the old answer isn't its.
+        assertEquals("$p\t11\t20\tU?", RomFolder.unreadLine("$p\t10\t20\t1", p, 11, 20, named = false))
+        assertEquals(emptySet<String>(), RomFolder.cachedPaths(listOf("$p\t10\t20\tU?")))
+    }
+
+    @Test fun theLogsSummaryCountsByTypeWithoutNames() {
+        assertEquals("3ds 2: 2x1, nds 3: 1x1 2xU?", RomFolder.summary(listOf("/r/a.nds" to "U?", "/r/b.3ds" to "1", "/r/c.NDS" to "1", "/r/d.3ds" to "1", "/r/e.nds" to "U?")))
+    }
+
+    /** DELETE is for the app's own copies: a frontend's game, or one whose folder was just unlinked, is the player's file. */
+    @Test
+    fun onlyTheAppsOwnCopiesCanBeDeleted() {
+        val own = "/data/app/files/roms"
+        assertTrue(RomFolder.heldByApp("$own/Emerald.gba", own, listOf("/sd/gba")))
+        assertFalse(RomFolder.heldByApp("/sd/gba/Emerald.gba", own, listOf("/sd/gba")))
+        assertFalse(RomFolder.heldByApp("/sd/gba/Emerald.gba", own, emptyList()))
+        assertFalse(RomFolder.heldByApp("$own/Emerald.gba", own, listOf(own)))
     }
 }

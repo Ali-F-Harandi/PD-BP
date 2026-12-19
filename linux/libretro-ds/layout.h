@@ -4,7 +4,7 @@
 #include "pk_nds_field.h"
 struct DsScenePolicy {
   bool touch=false,menu=false,app=false,wide=false,dark=false,bottomBlank=false,hud=false;
-  bool darkBefore=false,fadeSeen=false,fadeOpened=false,fadeClosed=false;
+  bool darkBefore=false,fadeSeen=false,fadeOpened=false,fadeClosed=false,fadesBefore=false;
   int touchFrames=0,menuFrames=0,appFrames=0,wideFrames=0,fadeFrames=0,fieldFrames=0;
   int dualScreenLitFrames=0;
   void reset(){*this=DsScenePolicy{};}
@@ -33,6 +33,11 @@ struct DsArrangement {
 };
 struct DsPen {bool valid=false;int x=0,y=0;};
 DsArrangement ds_arrange(int mode,const DsScenePolicy&,bool followed,bool manual=false);
+// DS LAYOUT's two-screen layouts on a window's own canvas, sized as the app sizes them (DsLayouts.arrange, shared-ui's
+// DsLayoutSettings.kt: keep in step): SIDE BY SIDE and STACKED edge to edge, LARGE + SMALL's game at the full height with
+// the touch screen in what is left beside it, PICTURE IN PICTURE's game at its own shape and the inset in the window's
+// corner, [clearBottom] of the height above its bottom edge (a HUD whose buttons sit there). Another mode: empty.
+DsArrangement ds_arrange_window(int mode,int w,int h,double clearBottom=0);
 DsArrangement ds_arrange_one_screen(DsArrangement normal,const DsScenePolicy&,int bits,
                                     bool topBlank,bool fieldCached,bool fieldMenuFlow);
 DsPen ds_pen(const DsArrangement&,int x,int y);
@@ -44,6 +49,9 @@ struct DsBackdrop { bool held=false; DsArrangement a; unsigned field=0; };
 // The canvas is outW x outH (the DS's own 512x384 by default); the arrangement's rectangles are in its pixels. An
 // arrangement laid out on the 512x384 stage fills a window-shaped canvas by scaling its rectangles first (the DS core's
 // fit_arrangement). Sources are unmodified native 256x192 framebuffers.
+// SIDE BARS (the app's): what fills the canvas beside the screens where the game's picture isn't behind them: 0 DEFAULT
+// (the game blurred), 1 BLACK, 2 MY PICTURES (side_bars.h, black where there are none).
+void ds_side_bars(int mode);
 void ds_compose(uint32_t* out,const DsArrangement&,const uint32_t* top,const uint32_t* bottom,const uint32_t* field=nullptr,
                 void (*overlay)(uint32_t*)=nullptr,DsBackdrop* kept=nullptr,unsigned fieldRevision=0,
                 int outW=512,int outH=384);

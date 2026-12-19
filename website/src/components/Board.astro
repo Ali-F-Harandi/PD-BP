@@ -1,0 +1,110 @@
+---
+// The public board on a page (/known-issues/ or /roadmap/: src/lib/board.js). Drawn at build time from the board the
+// build read (boardFetch.js), then read again in the browser and drawn anew when it changed, with the same functions.
+// A failed fetch keeps what's there; the board turned off (404) shows the empty state.
+import { getBoard } from '../lib/boardFetch.js';
+import { BOARD_TEXT, BOARD_URL, boardSignature, knownIssuesHtml, roadmapHtml } from '../lib/board.js';
+import { trFor } from '../i18n/index.js';
+
+interface Props { page: 'known_issues' | 'roadmap' }
+const { page } = Astro.props;
+const tr = trFor(Astro.url);
+const t = Object.fromEntries(BOARD_TEXT.map((k) => [k, tr(k)]));
+const links = { feedback: tr.path(page === 'roadmap' ? '/feedback/#feature' : '/feedback/#bug') };
+const { board, live } = await getBoard();
+const draw = page === 'roadmap' ? roadmapHtml : knownIssuesHtml;
+const html = draw(board, t, { locale: tr.locale, links });
+---
+<div
+  class="board"
+  data-board={page}
+  data-api={live ? BOARD_URL : undefined}
+  data-sig={boardSignature(board)}
+  data-built={Date.now()}
+  data-t={JSON.stringify(t)}
+  data-locale={tr.locale}
+  data-links={JSON.stringify(links)}
+  aria-live="polite"
+  set:html={html}
+/>
+
+<script>
+  import { boardSignature, knownIssuesHtml, normalizeBoard, roadmapHtml } from '../lib/board.js';
+
+  for (const el of document.querySelectorAll<HTMLElement>('[data-board]')) {
+    const api = el.dataset.api;
+    if (!api) continue;
+    const draw = el.dataset.board === 'roadmap' ? roadmapHtml : knownIssuesHtml;
+    const opts = { locale: el.dataset.locale, links: JSON.parse(el.dataset.links ?? '{}') };
+    const t = JSON.parse(el.dataset.t ?? '{}');
+    fetch(api, { cache: 'no-cache' })
+      .then(async (res) => {
+        if (res.status === 404) return { board: null };
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return { board: normalizeBoard(await res.json()) ?? undefined };
+      })
+      .then(({ board }) => {
+        if (board === undefined) return;
+        const sig = boardSignature(board);
+        // Redrawn when the board changed, or when the page is a day older than its build ("recent" entries age out).
+        if (sig === el.dataset.sig && Date.now() - Number(el.dataset.built) < 864e5) return;
+        el.innerHTML = draw(board, t, opts);
+        el.dataset.sig = sig;
+        // A link to an entry (#e-<id>) that only the fresh board has.
+        if (location.hash.startsWith('#e-')) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      })
+      .catch(() => {});
+  }
+</script>
+
+<style is:global>
+  .board { display: grid; gap: 36px; }
+  .board > * { min-width: 0; }
+  .board .b-head { font-size: var(--t-m); font-weight: 700; letter-spacing: 0.0625em; display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .board .b-count { font-family: var(--font-read); font-size: var(--r-xs); background: var(--surface); border-radius: 999px; padding: 0 8px; text-shadow: none; letter-spacing: 0; color: var(--ink-2); }
+  .board .b-list { display: grid; gap: 16px; }
+  .board .b-entry { filter: var(--hard-shadow); display: grid; gap: 8px; padding: calc(var(--px) * 4) calc(var(--px) * 5); min-width: 0; scroll-margin-top: 90px; }
+  .board .b-entry:target, .board li:target { outline: var(--px) dashed var(--red); outline-offset: calc(var(--px) * 2); }
+  .board .b-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+  .board .chip { font-size: var(--t-xs); }
+  .board .b-type.b-bug { color: var(--red-ink); }
+  .board .b-type.b-game { color: var(--green); }
+  .board .b-type.b-feature, .board .b-type.b-request { color: var(--blue); }
+  .board .b-title { font-family: var(--font-read); font-size: var(--r-m); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+  .board .b-note { color: var(--ink-2); line-height: 1.5; }
+  .board .b-workaround { line-height: 1.5; color: var(--ink-2); background: color-mix(in srgb, var(--yellow) 18%, transparent); border-left: calc(var(--px) * 2) solid var(--yellow); padding: 6px 10px; }
+  .board .b-workaround strong { color: var(--ink); }
+  .board .b-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+  .board .b-people { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+  /* A pixel heart, drawn in whole pixels like the site's icons. */
+  .board .b-heart { width: calc(var(--px) * 5); height: calc(var(--px) * 4); background: var(--red);
+    clip-path: polygon(0 20%, 20% 0, 40% 0, 50% 25%, 60% 0, 80% 0, 100% 20%, 100% 50%, 50% 100%, 0 50%); }
+  .board .b-discuss { color: var(--blue); text-decoration: none; font-weight: 700; }
+  .board .b-discuss:hover { text-decoration: underline; }
+  .board .b-empty { filter: var(--hard-shadow); padding: calc(var(--px) * 8); display: grid; gap: 10px; justify-items: start; }
+  .board .b-empty p { font-size: var(--r-l); }
+  .board .b-empty a, .board .b-ask a { color: var(--blue); }
+  /* Known issues: recently fixed, a compact list. */
+  .board .b-fixed-list { list-style: none; margin: 0; padding: 0; filter: var(--hard-shadow); }
+  .board .b-fixed-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 10px 14px; scroll-margin-top: 90px; }
+  .board .b-fixed-list li + li { border-top: 1px solid var(--line); }
+  .board .b-fixed-title { font-size: var(--r-s); overflow-wrap: anywhere; }
+  .board .b-fixed-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  /* Roadmap: the most requested strip, then four columns (one under the other on a phone). */
+  .board .b-strip { list-style: none; margin: 0; padding: 4px 4px 12px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 260px); gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; }
+  .board .b-req { filter: var(--hard-shadow); display: flex; gap: 12px; align-items: flex-start; padding: calc(var(--px) * 4); scroll-snap-align: start; min-width: 0; }
+  .board .b-req-n { font-size: var(--t-l); color: var(--red); font-weight: 700; line-height: 1; min-width: 1.5ch; }
+  .board .b-req-body { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+  .board .b-req-title { font-size: var(--r-s); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+  .board .b-columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  .board .b-col .b-head { font-size: var(--t-s); padding-bottom: 8px; border-bottom: calc(var(--px) * 2) solid var(--line); }
+  .board .b-col-in_progress .b-head { border-color: var(--blue); }
+  .board .b-col-coming .b-head { border-color: var(--yellow); }
+  .board .b-col-released .b-head { border-color: var(--green); }
+  .board .b-col-planned .b-head { border-color: var(--muted); }
+  .board .b-none { padding: 4px 2px; }
+  .board .b-wont summary { cursor: pointer; color: var(--muted); margin-bottom: 14px; }
+  .board .b-wont .b-list { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  @media (max-width: 1000px) { .board .b-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .board .b-columns { grid-template-columns: 1fr; } }
+</style>

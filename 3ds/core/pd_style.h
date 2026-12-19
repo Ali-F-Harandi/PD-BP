@@ -58,6 +58,9 @@ bool pd_theme_available(const struct pd_theme* t, time_t now);
 int pd_theme_season_key(const struct pd_theme* t, time_t now);
 // The theme a settings file wears: an out-of-season theme falls back to POKéDAISY until its window comes round again.
 const struct pd_theme* pd_theme_current(const struct pd_settings* s);
+// SIDE BARS' colour on the 3DS: DEFAULT is a Game Boy game's white, black beside a GBA one; THEME a deeper shade of the
+// theme's wash. FLOWERS (pd_page_backdrop) and GAME, BLURRED are the host's to draw over it.
+uint32_t pd_bars_color(const struct pd_settings* s, bool gameBoy);
 // What the screens are drawn in: [g] may be NULL (the library).
 void pd_look_apply(const struct pd_game* g, const struct pd_settings* s);
 

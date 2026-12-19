@@ -5,10 +5,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.delay
+
+/** Whether the companion UI hosting step/blink animations is currently visible on screen. */
+val LocalCompanionVisible = compositionLocalOf { true }
 
 /**
  * Steps of [stepMs] counted from 0, for the companion's never-ending step animations (blinks, ticking clocks, pixel pulses,
@@ -21,17 +25,21 @@ import kotlinx.coroutines.delay
 @Composable
 fun rememberSteps(stepMs: Int, enabled: Boolean = true): State<Long> {
     val step = remember { mutableLongStateOf(0L) }
-    if (enabled && stepMs > 0) {
+    // When the count started, kept while the companion is hidden: shown again, it goes on where the time puts it
+    // rather than from 0 (Long.MIN_VALUE = not started).
+    val started = remember(stepMs) { longArrayOf(Long.MIN_VALUE) }
+    val visible = LocalCompanionVisible.current
+    if (enabled && visible && stepMs > 0) {
         LaunchedEffect(stepMs) {
             val len = stepMs * 1_000_000L
-            val start = withInfiniteAnimationFrameNanos { it }
+            val start = withInfiniteAnimationFrameNanos { t -> if (started[0] == Long.MIN_VALUE) started[0] = t; started[0] }
             while (true) {
                 val now = withInfiniteAnimationFrameNanos { t -> step.longValue = (t - start) / len; t }
                 delay((len - (now - start) % len) / 1_000_000L + 1)
             }
         }
-    } else {
-        SideEffect { step.longValue = 0L }
+    } else if (!enabled || stepMs <= 0) {
+        SideEffect { step.longValue = 0L; started[0] = Long.MIN_VALUE }
     }
     return step
 }

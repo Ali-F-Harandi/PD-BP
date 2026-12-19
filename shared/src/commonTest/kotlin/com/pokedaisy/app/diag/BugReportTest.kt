@@ -182,6 +182,13 @@ class BugReportTest {
         assertTrue(rows[1].second.endsWith("... (200 chars)"))
     }
 
+    @Test fun theLogSkipsTheCountsKeptAsAGameRuns() {
+        for (key in listOf("hunts_1f1c08fb", "tip_field_ms", "spoiler_seen_1f1c08fb", "shiny_hunt_1f1c08fb", "play_millis"))
+            assertFalse(BugReportSettings.logsChange(key), key)
+        for (key in listOf("ds_layout", "app_theme", "game.1f1c08fb.ds_layout", "spoilers_1f1c08fb"))
+            assertTrue(BugReportSettings.logsChange(key), key)
+    }
+
     @Test fun queueEnqueuePruneAndFlush() {
         val root = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "pokedaisy-bug-queue-${Random.nextInt(100000, 999999)}"
         try {

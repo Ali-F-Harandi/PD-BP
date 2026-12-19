@@ -159,14 +159,27 @@ open class EpsilonEmeraldDecodeTest {
     }
 
     @Test
-    fun `PC anywhere and FLY - its table matches the ROM, no bag USE`() {
+    fun `the bag, PC anywhere and FLY - its table matches the ROM`() {
         assertEquals(fieldItems, cfg.fieldItems)
         val rom = RomFileReader.load(RETAIL_ROM_DIR + romFile) ?: return
         val read = { a: Long, n: Int -> rom.readCoreMemory(a, n) }
         val support = fieldItemSupport(fieldItems, read)!!
         assertTrue(support.canPc)
         assertTrue(support.canFly)
-        assertFalse(support.canUse(86))   // a Repel: not from the bag
+        // gItems' 36-byte records: the Repels' steps, the medicine's own field-use routine.
+        listOf(86 to 100, 83 to 200, 84 to 250).forEach { (id, steps) ->
+            assertEquals(steps, read(fieldItems.items + id * 36L + 0x13, 1)[0].toInt() and 0xFF)
+            assertTrue(support.canUse(id))
+        }
+        listOf(13, 19, 24, 34, 36, 69, 139).forEach { assertTrue("$it", support.picksMon(it)) }
+        assertTrue(support.picksMove(34))
+        assertFalse(support.canUse(64))   // Protein: its EV items can be turned off by an option of its own
+        assertFalse(support.canUse(68))   // Rare Candy: the party menu's level-up, not the effect alone
+        assertTrue(support.canGive(139))  // Oran Berry
+        assertTrue(support.canGive(190))
+        assertFalse(support.canGive(121)) // Mail
+        assertFalse(support.canGive(289)) // a TM
+        assertFalse(support.canGive(259)) // a key item
         // Its sMapHealLocations: Littleroot {0, 9, heal 1}, Rustboro heal 6, Route 101 {0, 16, heal 23}, its last row 0xEE.
         val rows = read(fieldItems.fly!!.destinations, 0xEF * 3)
         fun row(i: Int) = (0..2).map { rows[i * 3 + it].toInt() and 0xFF }
@@ -202,4 +215,13 @@ class EpsilonEmeraldV105DecodeTest : EpsilonEmeraldDecodeTest() {
     override val romFile = "Pokemon Epsilon Emerald (v1.0.5).gba"
     override val pokedex = POKEDEX_EPSILON_EMERALD_V1_0_5
     override val fieldItems = FIELD_ITEMS_EPSILON_EMERALD_V1_0_5
+}
+
+/** v1.0.6: the same checks (retail Emerald's save; v1.0.5's RAM, its ROM moved, Hidden Power a flat 60). */
+class EpsilonEmeraldV106DecodeTest : EpsilonEmeraldDecodeTest() {
+    override val cfg = NATIVE_EPSILON_EMERALD_V1_0_6
+    override val fixture = "epsilon_emerald_v1_0_6"
+    override val romFile = "Pokemon Epsilon Emerald (v1.0.6).gba"
+    override val pokedex = POKEDEX_EPSILON_EMERALD_V1_0_6
+    override val fieldItems = FIELD_ITEMS_EPSILON_EMERALD_V1_0_6
 }

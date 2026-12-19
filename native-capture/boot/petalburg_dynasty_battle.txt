@@ -1,0 +1,41 @@
+# Petalburg Dynasty (v1.9.1): a scripted wild battle. The petalburg_dynasty boot, then setwildbattle SPECIES_PIDGEY 16, 5
+# (expansion's: a second mon's fields zero), dowildbattle, end poked into free EWRAM at 0x0203F000 and run through
+# ScriptContext_SetupScript (0x08216DB4: Homestead's function, found in this ROM by its code with pool loads and calls
+# masked); A past "You encountered a wild Pidgey!" and "Go! ...!" to the action menu.
+wait 300
+press START
+wait 120
+press START
+wait 120
+press A
+wait 120
+press A
+wait 120
+press A
+wait 300
+poke8 0x203f000 0xb6
+poke8 0x203f001 0x10
+poke8 0x203f002 0x0
+poke8 0x203f003 0x5
+poke8 0x203f004 0x0
+poke8 0x203f005 0x0
+poke8 0x203f006 0x0
+poke8 0x203f007 0x0
+poke8 0x203f008 0x0
+poke8 0x203f009 0x0
+poke8 0x203f00a 0x0
+poke8 0x203f00b 0x0
+poke8 0x203f00c 0x0
+poke8 0x203f00d 0x0
+poke8 0x203f00e 0x0
+poke8 0x203f00f 0x0
+poke8 0x203f010 0xb7
+poke8 0x203f011 0x2
+call 0x08216DB5 0x0203F000
+wait 420
+press A
+wait 330
+press A
+wait 200
+press A
+wait 200

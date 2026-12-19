@@ -318,19 +318,24 @@ int main(int argc, char** argv) {
         if (getenv("PD_PREVIEW_THEME")) settings.theme = atoi(getenv("PD_PREVIEW_THEME"));
         pd_look_apply(&game, &settings);
     }
-    // PD_PREVIEW_WINGS=WxH: HUD > LAYOUT's WINGS as the desktop cores draw it on a W x H screen (pd_wings.h): the canvas
+    // PD_PREVIEW_WINGS=WxH (or 3ds, the 3DS's top screen): HUD > LAYOUT's WINGS as the desktop cores draw it on a W x H screen (pd_wings.h): the canvas
     // with the game's place in grey, the wings and bars round it, shown at the screen's size. One shot, then done.
     const char* wingsAt = getenv("PD_PREVIEW_WINGS");
     if (wingsAt) {
         int sw = 0, sh = 0;
         struct pd_wings_layout L;
         const int fw = gbFixture ? 160 : 240, fh = gbFixture ? 144 : 160;
-        if (sscanf(wingsAt, "%dx%d", &sw, &sh) != 2 || !pd_wings_layout(sw, sh, fw, fh, &L)) {
+        const bool console = !strcmp(wingsAt, "3ds"); // the 3DS's own top screen
+        if (console ? !pd_wings_layout_3ds(fw, fh, &L) : sscanf(wingsAt, "%dx%d", &sw, &sh) != 2 || !pd_wings_layout(sw, sh, fw, fh, &L)) {
             printf("wings %s: no room, the normal HUD\n", wingsAt);
             return 0;
         }
         pd_style_enable(true);
         pd_look_apply(&game, &settings);
+        if (console) { // as the session draws them: the app's small font, whatever the game's own
+            pd_font_set(NULL, 0);
+            pd_font_size_set(1);
+        }
         static uint32_t screen[3840 * 2160], pic[PD_WINGS_MAX_W * PD_WINGS_MAX_H];
         if ((long) L.w * L.unit > 3840 || (long) L.h * L.unit > 2160) return 1;
         const int W = L.w * L.unit, H = L.h * L.unit;
@@ -340,7 +345,7 @@ int main(int argc, char** argv) {
                 screen[(size_t) (L.gameY * L.unit + y) * W + L.gameX * L.unit + x] =
                     ((x / (8 * L.gameScale * L.unit)) + (y / (8 * L.gameScale * L.unit))) & 1 ? 0x606870 : 0x707880;
         struct pd_wings_hits hits;
-        struct pd_wings_info info = { true, true, getenv("PD_PREVIEW_WINGS_ARMED") != NULL, 37 };
+        struct pd_wings_info info = { !console, !console, getenv("PD_PREVIEW_WINGS_ARMED") != NULL, 37, -1 };
         for (int part = 0; part < 4; part++) {
             const bool bar = part >= 2;
             if (bar && !L.barH) continue;
@@ -750,12 +755,11 @@ dex_only:
         if (pd_card_render(&game, &front, false, true, true, img)) card_png(out, name, "card-front-full", img);
         if (pd_card_render(&game, &card, true, true, true, img)) card_png(out, name, "card-back-full", img);
 
-        // The CARD tab, from SETTINGS: the card, its colon blinked off, a flip
+        // The CARD tab (under MORE unless it's on the bar): the card, its colon blinked off, a flip
         // (squashing, then opening on the back) and the back.
         ui.overlay = PD_OVERLAY_NONE;
-        tap(&p, HIT_TAB + PD_TAB_SETTINGS, 0);
-        shot(out, name, "card-settings", px);
-        tap(&p, HIT_OPEN_CARD, 0);
+        ui_card_act(&ui, HIT_OPEN_CARD);
+        draw(&p);
         shot(out, name, "card", px);
         pd_ui_tick(&ui, 1000);
         draw(&p);

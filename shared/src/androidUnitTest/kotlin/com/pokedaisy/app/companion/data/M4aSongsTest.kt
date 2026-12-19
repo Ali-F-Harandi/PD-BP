@@ -46,6 +46,14 @@ class M4aSongsTest {
         assertEquals(0x08087824L, s.idleLoop)
     }
 
+    @Test fun emeraldRogueVanillaGccBuild() {
+        // Its Vanilla build: the same gcc m4aSongNumStart, at its own addresses.
+        val s = songs(File(File(RomFileReader.FIRERED_REV1_PATH).parentFile, "Pokemon Emerald Rogue (v2.2.1-Vanilla).gba").path)
+        assertEquals(0x080099FDL, s.songNumStart)
+        assertEquals(0x08B9D570L, s.songTable)
+        assertEquals(0x0807C3D2L, s.idleLoop)
+    }
+
     @Test fun rechargedYellowGccBuild() {
         // Its gcc m4aSongNumStart; headless, Viridian City's BGM was song 526's header, and `call 0x08000B69 300`
         // switched the BGM player to song 300's. Its song ids follow Emerald's table: sFanfares[0] is 367.

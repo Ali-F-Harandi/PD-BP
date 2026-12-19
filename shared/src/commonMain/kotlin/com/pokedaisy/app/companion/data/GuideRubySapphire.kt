@@ -53,8 +53,25 @@ private val BOSSES_RUBY_SAPPHIRE = listOf(
     Boss("CHAMPION STEVEN", "POKéMON LEAGUE", FLAG_SYS_GAME_CLEAR) { 335 },
 )
 
+/**
+ * Royal Sapphire has PHOEBE in the League's first room and SIDNEY in its second. The flags stay the rooms', as the game's
+ * ResetEliteFour script numbers them: beating PHOEBE sets the first room's (a player's screenshots, 2026-12-16). The teams go
+ * by the trainers' own names in the ROM ([GuideRomSource.party]).
+ */
+internal val BOSSES_ROYAL_SAPPHIRE = BOSSES_RUBY_SAPPHIRE.flatMap {
+    when (it.title) {
+        "ELITE FOUR SIDNEY" -> listOf(
+            Boss("ELITE FOUR PHOEBE", "POKéMON LEAGUE", FLAG_DEFEATED_ELITE_4_SIDNEY) { 262 },
+            Boss("ELITE FOUR SIDNEY", "POKéMON LEAGUE", FLAG_DEFEATED_ELITE_4_SIDNEY + 1) { 261 },
+        )
+        "ELITE FOUR PHOEBE" -> emptyList()
+        else -> listOf(it)
+    }
+}
+
 internal val GUIDE_RUBY = rubySapphireGuide(ruby = true)
 internal val GUIDE_SAPPHIRE = rubySapphireGuide(ruby = false)
+internal val GUIDE_ROYAL_SAPPHIRE = rubySapphireGuide(ruby = false).copy(bosses = BOSSES_ROYAL_SAPPHIRE)
 
 private fun rubySapphireGuide(ruby: Boolean): GameGuide {
     val team = if (ruby) "TEAM MAGMA" else "TEAM AQUA"

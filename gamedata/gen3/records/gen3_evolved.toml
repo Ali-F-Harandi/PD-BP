@@ -1,0 +1,270 @@
+# Gen 3 records (Generation 3 Evolved: pokeemerald-expansion 1.16.3's FireRed build, gcc, no source): PC anywhere and FLY
+# (FieldItems.kt's FieldItemFns), named by its configs' `fieldItems` (gamedata/gen3/hacks/gen3_evolved.toml).
+# The format and the commands: gamedata/README.md.
+#
+# Every function found in v1.0.22 by its first instructions against a plain FireRed build of the 1.16.3 tag (calls and
+# literal-pool words masked), else through its callers: gScriptCmdTable (ScriptContext_SetupScript's pool) gives `special`'s
+# gSpecials ([69] ShowPokemonStorageSystemPC) and `fadescreen`'s FadeScreen; gFieldMoveInfo's FLY entry its
+# IsFieldMoveUnlocked_Fly (Kanto's map sections FLAG_BADGE03_GET 0x822, else 0x314) and SetUpFieldMove_Fly; the Fly map's
+# CB_ExitFlyMap its SetFlyDestination (Emerald's way: the heal location, else the map warp; sections 0 / 15 / 58 / 74 to
+# heal locations 10 / 9 / 19 / 18) and ReturnToFieldFromFlyMapSelect; the field-lock trio over 0x03001788 + 4. Then each
+# one matched code for code into v1.0.17 and v1.0.26 (one place each), and their gSpecials / sMapHealLocations from the
+# same pools.
+#
+# The game's own SetUpFieldMove_Fly isn't called: it also clears 0x0300156C and lets one spot fly whatever the map type,
+# so the gate is the check it makes, Overworld_MapTypeAllowsTeleportAndFly(gMapHeader.mapType) (that spot refused).
+# Its party menu offers Fly by the HM alone: HM02 (683) in the bag and CanLearnTeachableMove(species, MOVE_FLY), never
+# by the move known (0x081A8654: only Flash and the fourteenth field move look at the moves) - `itemOnly`.
+# sMapHealLocations is indexed by map section from 0 to Kanto's last (0xC0); the rows past it aren't a table. The Fly
+# map takes GetMapsecType's 2 and 4 (CB_HandleFlyMapInput). MON_DATA as 1.16: MOVE1 20, IS_EGG 54, SPECIES_OR_EGG 72.
+#
+# Checked headless on all three builds with the user's save (v1.0.22's, which loads in each): the PC's menu over the
+# bedroom, its boxes, and the field free after backing out; FLY's steps called by hand (lock, fade, the slot, the heal
+# location, the return) after the gates answered as the game's own (indoors, no badge, no HM, a species that can't learn
+# it, an unvisited town: each refused), the cut-in with the lead, landed outside Viridian's Pokemon Center with the
+# controls free, saved in game and rebooted from the .srm there.
+[record.FIELD_ITEMS_GEN3_EVOLVED]
+schema = 'gen3_field_items'
+varGet = 0
+varSet = 0
+checkBagHasItem = 0
+removeBagItem = 0
+fieldControlsLocked = 0x0820B0B8
+repelVar = 0
+items = 0
+codeCrcs = [0x66C47B06]
+party = 'PARTY_ITEMS_GEN3_EVOLVED'
+fly = 'FLY_GEN3_EVOLVED'
+pc = 'PC_GEN3_EVOLVED'
+bagActions = false
+repelItems = []
+
+[record.PARTY_ITEMS_GEN3_EVOLVED]
+schema = 'gen3_party_items'
+getMonData = 0x081C5ABC
+setMonData = 0x081C6B08
+itemNoEffect = 'none'
+itemEffect = 0
+addBagItem = 0
+party = 0x02033664
+partyCount = 0x02033654
+scratch = 0x0203FFF0
+itemCount = 0
+unholdablePockets = []
+codeCrcs = [0x701E1676, 0xF9725112]
+
+[record.PC_GEN3_EVOLVED]
+schema = 'gen3_pc'
+setupScript = 0x0820B154
+special = 69
+specials = 0x0828C1A0
+pcFn = 0x081E115D
+codeCrcs = [0xB41D4149, 0x711C2458]
+requireFreeScratch = true
+
+[record.FLY_GEN3_EVOLVED]
+schema = 'gen3_fly'
+# IsFieldMoveUnlocked_Fly: it picks the badge flag itself (badgeFlag 0 isn't read).
+flagGet = 0x08149744
+badgeFlag = 0
+setUpFieldMoveFly = 0x081A28FC
+mapHeader = 0x02001B88
+getMapsecType = 0x081FB374
+fadeScreen = 0x081564A4
+lockControls = 0x0820B098
+unlockControls = 0x0820B0AC
+setFlyWarpDestination = 0
+partyMenuSlotId = 0x020335C9
+destinations = 0x08D9050C
+firstMapsec = 0
+count = 193
+codeCrcs = [0x9F8CFEAF, 0xE2F42AA9, 0xBC14B8C4, 0x5B99A1A3, 0x25BFBB4A, 0xD0C96C35, 0xA7615D66, 0x88BD5151, 0x94F81DEA]
+flyTypes = [2, 4]
+monMoveField = 20
+monEggField = 54
+healWarp = 'HEAL_WARP_GEN3_EVOLVED'
+withoutMove = 'FLY_WITHOUT_MOVE_GEN3_EVOLVED'
+
+[record.HEAL_WARP_GEN3_EVOLVED]
+schema = 'gen3_heal_warp'
+toHealLocation = 0x081A1288
+toMapWarp = 0x081A1204
+returnToField = 0x08146024
+saveBlock2Ptr = 0x030052DC
+special = [[0, 10], [15, 9], [58, 19], [74, 18]]
+genderMapsec = -1
+maleHeal = 0
+femaleHeal = 0
+
+[record.FLY_WITHOUT_MOVE_GEN3_EVOLVED]
+schema = 'gen3_fly_without_move'
+flags = []
+hmItem = 683
+canLearn = 0x081CCB28
+canLearnCrc = 0x1EE2C95C
+bySpecies = true
+speciesField = 72
+checkBagHasItem = 0x0816FEB0
+checkBagHasItemCrc = 0x775D4A6A
+itemOnly = true
+
+# v1.0.17: the same RAM (gPartyMenu and the party sit below 0x02034900), the functions lower.
+[record.FIELD_ITEMS_GEN3_EVOLVED_V1_0_17]
+schema = 'gen3_field_items'
+base = 'FIELD_ITEMS_GEN3_EVOLVED'
+fieldControlsLocked = 0x0820AE08
+party = 'PARTY_ITEMS_GEN3_EVOLVED_V1_0_17'
+fly = 'FLY_GEN3_EVOLVED_V1_0_17'
+pc = 'PC_GEN3_EVOLVED_V1_0_17'
+
+[record.PARTY_ITEMS_GEN3_EVOLVED_V1_0_17]
+schema = 'gen3_party_items'
+base = 'PARTY_ITEMS_GEN3_EVOLVED'
+getMonData = 0x081C58DC
+setMonData = 0x081C6928
+
+[record.PC_GEN3_EVOLVED_V1_0_17]
+schema = 'gen3_pc'
+base = 'PC_GEN3_EVOLVED'
+setupScript = 0x0820AEA4
+specials = 0x0828BEF0
+pcFn = 0x081E0F01
+codeCrcs = [0xB41D4149, 0x8950353A]
+
+[record.FLY_GEN3_EVOLVED_V1_0_17]
+schema = 'gen3_fly'
+base = 'FLY_GEN3_EVOLVED'
+flagGet = 0x0814967C
+setUpFieldMoveFly = 0x081A271C
+getMapsecType = 0x081FB090
+fadeScreen = 0x08156370
+lockControls = 0x0820ADE8
+unlockControls = 0x0820ADFC
+destinations = 0x08D90014
+codeCrcs = [0xCB81B3EA, 0xE2F42AA9, 0xE2928CA1, 0x5B99A1A3, 0xB2637F27, 0xD0C96C35, 0x1C269AAF, 0x88BD5151, 0x63661645]
+healWarp = 'HEAL_WARP_GEN3_EVOLVED_V1_0_17'
+withoutMove = 'FLY_WITHOUT_MOVE_GEN3_EVOLVED_V1_0_17'
+
+[record.HEAL_WARP_GEN3_EVOLVED_V1_0_17]
+schema = 'gen3_heal_warp'
+base = 'HEAL_WARP_GEN3_EVOLVED'
+toHealLocation = 0x081A10A8
+toMapWarp = 0x081A1024
+returnToField = 0x08145F5C
+
+[record.FLY_WITHOUT_MOVE_GEN3_EVOLVED_V1_0_17]
+schema = 'gen3_fly_without_move'
+base = 'FLY_WITHOUT_MOVE_GEN3_EVOLVED'
+canLearn = 0x081CC930
+checkBagHasItem = 0x0816FD7C
+
+# v1.0.26: v1.0.22's RAM word for word, the functions higher.
+[record.FIELD_ITEMS_GEN3_EVOLVED_V1_0_26]
+schema = 'gen3_field_items'
+base = 'FIELD_ITEMS_GEN3_EVOLVED'
+fieldControlsLocked = 0x0820B4B8
+party = 'PARTY_ITEMS_GEN3_EVOLVED_V1_0_26'
+fly = 'FLY_GEN3_EVOLVED_V1_0_26'
+pc = 'PC_GEN3_EVOLVED_V1_0_26'
+
+[record.PARTY_ITEMS_GEN3_EVOLVED_V1_0_26]
+schema = 'gen3_party_items'
+base = 'PARTY_ITEMS_GEN3_EVOLVED'
+getMonData = 0x081C5DFC
+setMonData = 0x081C6E48
+
+[record.PC_GEN3_EVOLVED_V1_0_26]
+schema = 'gen3_pc'
+base = 'PC_GEN3_EVOLVED'
+setupScript = 0x0820B554
+specials = 0x0828C600
+pcFn = 0x081E1495
+codeCrcs = [0xB41D4149, 0xEA1DC0E5]
+
+[record.FLY_GEN3_EVOLVED_V1_0_26]
+schema = 'gen3_fly'
+base = 'FLY_GEN3_EVOLVED'
+flagGet = 0x08149B40
+setUpFieldMoveFly = 0x081A2CF8
+getMapsecType = 0x081FB6F4
+fadeScreen = 0x081568A0
+lockControls = 0x0820B498
+unlockControls = 0x0820B4AC
+destinations = 0x08D90B74
+codeCrcs = [0x35EB0985, 0xE2F42AA9, 0x39D9EBB9, 0x5B99A1A3, 0xCF651F48, 0xD0C96C35, 0xDAA816E4, 0x88BD5151, 0xD51A151D]
+healWarp = 'HEAL_WARP_GEN3_EVOLVED_V1_0_26'
+withoutMove = 'FLY_WITHOUT_MOVE_GEN3_EVOLVED_V1_0_26'
+
+[record.HEAL_WARP_GEN3_EVOLVED_V1_0_26]
+schema = 'gen3_heal_warp'
+base = 'HEAL_WARP_GEN3_EVOLVED'
+toHealLocation = 0x081A1684
+toMapWarp = 0x081A1600
+returnToField = 0x08146420
+
+[record.FLY_WITHOUT_MOVE_GEN3_EVOLVED_V1_0_26]
+schema = 'gen3_fly_without_move'
+base = 'FLY_WITHOUT_MOVE_GEN3_EVOLVED'
+canLearn = 0x081CCE6C
+checkBagHasItem = 0x08170304
+
+# v1.1.7 (a rebuild: its RAM and code moved), every function found again the same ways and checked headless on v1.0.22's
+# save, which loads in it. Its ShowPokemonStorageSystemPC (still special 69) locks the field, fades and opens the boxes
+# without the PC's menu, as the game's own PCs do there. Its SetUpFieldMove_Fly also lets one map fly whatever its type
+# (SaveBlock1's location 0x3418, read by 0x081A8FB0 before the map type): that check is the gate here, taking no argument.
+[record.FIELD_ITEMS_GEN3_EVOLVED_V1_1_7]
+schema = 'gen3_field_items'
+base = 'FIELD_ITEMS_GEN3_EVOLVED'
+fieldControlsLocked = 0x08217034
+codeCrcs = [0x9BA38440]
+party = 'PARTY_ITEMS_GEN3_EVOLVED_V1_1_7'
+fly = 'FLY_GEN3_EVOLVED_V1_1_7'
+pc = 'PC_GEN3_EVOLVED_V1_1_7'
+
+[record.PARTY_ITEMS_GEN3_EVOLVED_V1_1_7]
+schema = 'gen3_party_items'
+base = 'PARTY_ITEMS_GEN3_EVOLVED'
+getMonData = 0x081CE1BC
+setMonData = 0x081CF208
+party = 0x02034AC0
+partyCount = 0x02034AB0
+codeCrcs = [0x8D4EA3CE, 0xF9725112]
+
+[record.PC_GEN3_EVOLVED_V1_1_7]
+schema = 'gen3_pc'
+base = 'PC_GEN3_EVOLVED'
+setupScript = 0x082170D0
+specials = 0x08299D30
+pcFn = 0x081EA80D
+codeCrcs = [0xB41D4149, 0x9149177F]
+
+[record.FLY_GEN3_EVOLVED_V1_1_7]
+schema = 'gen3_fly'
+base = 'FLY_GEN3_EVOLVED'
+flagGet = 0x0814A350
+setUpFieldMoveFly = 0x081A8FB0
+mapHeader = 0
+getMapsecType = 0x08205248
+fadeScreen = 0x0815749C
+lockControls = 0x08217014
+unlockControls = 0x08217028
+partyMenuSlotId = 0x020349D5
+destinations = 0x08D49FF0
+codeCrcs = [0x60330CBC, 0xF72F8879, 0x632CA73C, 0x100A9934, 0xC853E681, 0x5509549A, 0xEBC095A7, 0xF2569416, 0xD1FD634A]
+healWarp = 'HEAL_WARP_GEN3_EVOLVED_V1_1_7'
+withoutMove = 'FLY_WITHOUT_MOVE_GEN3_EVOLVED_V1_1_7'
+
+[record.HEAL_WARP_GEN3_EVOLVED_V1_1_7]
+schema = 'gen3_heal_warp'
+base = 'HEAL_WARP_GEN3_EVOLVED'
+toHealLocation = 0x081A7920
+toMapWarp = 0x081A789C
+returnToField = 0x081464D0
+saveBlock2Ptr = 0x03005328
+
+[record.FLY_WITHOUT_MOVE_GEN3_EVOLVED_V1_1_7]
+schema = 'gen3_fly_without_move'
+base = 'FLY_WITHOUT_MOVE_GEN3_EVOLVED'
+canLearn = 0x081D55C0
+canLearnCrc = 0xE2AE5E97
+checkBagHasItem = 0x081720DC

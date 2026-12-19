@@ -3,6 +3,8 @@ package com.pokedaisy.app
 import com.pokedaisy.app.companion.data.Gen1Music
 import com.pokedaisy.app.companion.data.Gen1MusicTables
 import kotlin.concurrent.Volatile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import okio.Path
 
 /**
@@ -23,6 +25,7 @@ class Gen1MusicRenderer(
     private val queue = SongRenderQueue()
     private val requested = SeenSongs()
     @Volatile private var stopped = false
+    private val held = MutableStateFlow(false)
 
     override fun start() = host.start("pokedaisy-gbmusic-render", onFailure = {
         host.log("GB FF music renderer failed", it)
@@ -35,8 +38,11 @@ class Gen1MusicRenderer(
 
     override fun stop() {
         stopped = true
+        held.value = false
         queue.offerFirst(STOP)
     }
+
+    override fun hold(on: Boolean) { held.value = on && !stopped }
 
     // Songs heard live that got no clip: STEADY plays them SPED-UP (see SongRenderer.willRender).
     private val noClip = SeenSongs()
@@ -48,13 +54,18 @@ class Gen1MusicRenderer(
     private suspend fun run() {
         val background = if (cache.prefetched) emptyList() else tables.songs.map { (b, id) -> Background(Gen1Music.key(b, id)) }
         background.forEach { queue.offerLast(it) }
-        host.prepareCache(cache) { stopped || queue.peekFirst() is String }
+        host.prepareCache(cache) { stopped || held.value || queue.peekFirst() is String }
         var left = background.size
         var allOk = true
         var backgroundFull = false
         var core: Core? = null
         try {
             while (!stopped) {
+                if (held.value) {
+                    core?.close(); core = null
+                    held.first { !it }
+                    continue
+                }
                 val job = queue.poll(IDLE_SECONDS * 1000L) ?: run {
                     core?.close(); core = null
                     queue.take()
@@ -67,6 +78,7 @@ class Gen1MusicRenderer(
                 // A background song that failed on earlier launches too is left alone (FfMusicRenderer's rule).
                 val outcome = if (cache.complete(key) || (bg && cache.has(key)) || (bg && cache.failures(key) >= 2)) Outcome.CACHED
                 else (core ?: Core().also { core = it }).record(key, bg)
+                if (!bg && outcome == Outcome.DEFERRED) { queue.offerFirst(key); continue }   // held halfway: again once back
                 if (!bg && !cache.complete(key) && (outcome == Outcome.FAILED || outcome == Outcome.ENDED)) noClip.add(key)
                 if (bg) {
                     if (outcome == Outcome.DEFERRED) { queue.offerLast(job); continue }
@@ -113,7 +125,7 @@ class Gen1MusicRenderer(
                 var frames = 0
                 var stopAt = buf.size
                 var ended = false
-                while (pos < stopAt && frames < WATCHDOG_FRAMES && !stopped) {
+                while (pos < stopAt && frames < WATCHDOG_FRAMES && !stopped && !held.value) {
                     if (background && liveRequestWaiting(key)) return Outcome.DEFERRED
                     frameStart[frames++] = pos
                     render.frame()
@@ -128,7 +140,7 @@ class Gen1MusicRenderer(
                     if (loop.found && stopAt == buf.size) stopAt = minOf(buf.size, pos + sampleRate * 2 * LOOP_TAIL_SECONDS)
                 }
                 frameStart[frames] = pos
-                if (stopped) return Outcome.DEFERRED
+                if (stopped || held.value) return Outcome.DEFERRED
                 if (ended) return Outcome.ENDED.also { host.log("GB FF music: $key ends by itself - no clip") }
                 if (pos < 0) return@repeat
                 if (loop.found && loop.endFrame <= frames) {

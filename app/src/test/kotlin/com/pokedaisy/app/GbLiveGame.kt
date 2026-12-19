@@ -31,7 +31,7 @@ class GbLiveGame(rom: File, save: File?, private val log: (String) -> Unit = {})
         val repo = repoRoot()
         val build = ProcessBuilder("docker", "run", "--rm", "-v", "${repo.path}:/repo", "-v", "${dir.path}:/work", "-w",
             "/repo/native-capture", "pokedaisy-capture", "-c",
-            "gcc -O2 -Wall -o /work/mgba_dump mgba_dump.c -I/usr/include -L/usr/lib/aarch64-linux-gnu -lmgba -lm")
+            "gcc -O2 -Wall -o /work/mgba_dump mgba_dump.c -I/usr/include -L/usr/lib/aarch64-linux-gnu -L/usr/lib/x86_64-linux-gnu -lmgba -lm")
             .redirectErrorStream(true).start()
         val built = build.inputStream.bufferedReader().readText()
         check(build.waitFor() == 0) { "mgba_dump didn't build: $built" }

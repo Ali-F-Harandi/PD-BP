@@ -152,6 +152,7 @@ class DexDetailsTest {
             Triple(NATIVE_EMERALD_SEAGLASS, GameKind.EMERALD_SEAGLASS, "Pokemon Emerald Seaglass (v3.0).gba"),
             Triple(NATIVE_LAZARUS, GameKind.LAZARUS, "Pokemon Lazarus (v2.0).gba"),
             Triple(NATIVE_EMERALD_ROGUE, GameKind.EMERALD_ROGUE, "Pokemon Emerald Rogue (v2.2.1-EX).gba"),
+            Triple(NATIVE_EMERALD_ROGUE_VANILLA, GameKind.EMERALD_ROGUE, "Pokemon Emerald Rogue (v2.2.1-Vanilla).gba"),
             Triple(NATIVE_TMT2, GameKind.TMT2, "Pokemon Too Many Types 2 (v1.5.2).gba"),
             Triple(NATIVE_RADICAL_RED_V4_1, GameKind.RADICAL_RED, "Pokemon Radical Red (v4.1).gba"),
             Triple(NATIVE_AMETHYST, GameKind.AMETHYST, "Pokemon Amethyst (v1.3.0).gba"),
@@ -183,6 +184,10 @@ class DexDetailsTest {
         assertTrue(links(t, "Venusaur").isEmpty())
         assertEquals(listOf(LevelMove(1, 33), LevelMove(1, 45)), DexDetails.levelUp(t, GUIDE_TABLES_UNBOUND, 1)!!.take(2))
         assertNull(DexDetails.teachable(t, GUIDE_TABLES_UNBOUND, 1))
+        // GUIDE's EVOLUTIONS: no vanilla table, so the page comes from these links (GuideScreen's linkWays).
+        assertEquals(0L, t.evolutions)
+        assertTrue(hasEvolutions(t))
+        assertTrue(DexDetails.cachedEvolutions(t).orEmpty().size > 100)
     }
 
     /** Super Mariomon: an old expansion's 10-row evolution table and {move, level} learnsets (its TATTLEDEX's EVO

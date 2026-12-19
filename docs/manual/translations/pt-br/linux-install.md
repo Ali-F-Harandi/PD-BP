@@ -79,11 +79,11 @@ O NXRedux cuida dos seus saves, estados salvos, avanço rápido, shaders e da re
 
 ## RetroArch e outros frontends
 
-1. Extraia `pokedaisy-libretro-x86_64.zip` (PC) ou `pokedaisy-libretro-aarch64.zip` (portátil ARM). A pasta traz os três núcleos, as licenças deles e `SOURCE.txt`:
+1. Extraia `pokedaisy-libretro-x86_64.zip` (PC) ou `pokedaisy-libretro-aarch64.zip` (portátil ARM). A pasta traz os três núcleos, uma pasta `info`, as licenças deles e `SOURCE.txt`:
    - `pokedaisy_gba_libretro.so` roda jogos de Game Boy Advance.
    - `pokedaisy_gbc_libretro.so` roda jogos de Game Boy e Game Boy Color (e de Game Boy Advance também).
    - `pokedaisy_ds_libretro.so` roda jogos de DS.
-2. Copie os núcleos para a pasta de núcleos do seu frontend. O RetroArch mostra onde ela fica em **Settings** > **Directory** > **Cores**.
+2. Copie os núcleos para a pasta de núcleos do seu frontend. O RetroArch mostra onde ela fica em **Settings** > **Directory** > **Cores**. No RetroArch, copie também os arquivos de `info` para a pasta que aparece em **Settings** > **Directory** > **Core Info**, para ele saber quais jogos cada núcleo roda.
 3. Carregue seu jogo com o núcleo PokeDaisy (o núcleo de DS aparece como PokeDaisy DS).
 
 Seu frontend cuida do save, dos estados e do avanço rápido como faz com qualquer núcleo. As configurações do companheiro ficam na pasta de saves do frontend: `pokedaisy/settings.ini` para os núcleos de Game Boy e Game Boy Advance, `pokedaisy-ds/settings.ini` para o núcleo de DS. Mantenha as licenças junto dos núcleos se for repassar para alguém.
@@ -108,7 +108,7 @@ Baixe o zip mais novo e extraia por cima da pasta antiga (no NXRedux, na raiz do
 
 - **Permission denied ao iniciar:** o extrator perdeu a permissão de execução do programa. Na pasta, rode `chmod +x pokedaisy-linux`.
 - **Um erro citando `GLIBC_2.35` ou `libSDL2`:** seu Linux é mais antigo do que o PokeDaisy precisa, ou o SDL2 não está instalado. Instale o SDL2 pela sua distribuição (no Ubuntu, `sudo apt install libsdl2-2.0-0`) ou experimente um sistema mais novo.
-- **Um jogo não aparece na lista:** ele precisa estar direto em `roms` (não em uma pasta dentro dela) e terminar em `.gba`, `.gb`, `.gbc` ou `.nds`, ou ser um `.zip` com um jogo dentro. Arquivos `.7z` precisam ser descompactados.
+- **Um jogo não aparece na lista:** ele precisa estar em `roms` ou em uma pasta dentro dela e terminar em `.gba`, `.gb`, `.gbc` ou `.nds`, ou ser um `.zip` com um jogo dentro. Arquivos `.7z` precisam ser descompactados.
 - **A e B estão trocados:** abra o menu (START e SELECT juntos, ou o botão Guide ou Menu), escolha `SETTINGS` e mude `A/B BUTTONS` para `SWAPPED`.
 - **Meu save não carregou:** o save precisa ter o nome completo do arquivo da ROM com `.sav` no final, em `saves`. Procure uma cópia mais antiga em `saves/pokedaisy-backups`.
 - **O controle não faz nada:** o SDL ainda não conhece ele. Coloque um `gamecontrollerdb.txt` com o mapeamento dele na pasta de dados (ao lado de `roms`).

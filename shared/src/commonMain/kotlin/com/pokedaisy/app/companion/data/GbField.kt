@@ -77,6 +77,26 @@ sealed class GbField {
     /** Where the bag's PC could open: a PC move or a box change only then. */
     protected open fun pcFree(g: GameCalls): Boolean = false
 
+    /** Writes the map state the free-field check wants, as the overworld leaves it (tests' RAM). */
+    internal abstract fun standOnMap(g: GameCalls)
+
+    /** QUICK HATCH here ([hatchSoon]): Gen 2's egg step counter is mapped. */
+    open val quickHatch: Boolean get() = false
+
+    /** The bag's GIVE / TAKE here (Gen 2's held items), their code checked in the cart ([Gen2ItemCalls.giveMatches]). */
+    open fun givesItems(rom: (Long, Int) -> ByteArray?): Boolean = false
+    open fun givable(itemId: Int): Boolean = false
+    open fun giveTargets(g: GameCalls, itemId: Int): PartyTargets = PartyTargets(ItemUseResult.FAILED)
+    open fun giveItem(g: GameCalls, itemId: Int, target: PartyTarget): ItemUseOutcome = ItemUseOutcome(ItemUseResult.FAILED)
+    open fun heldItems(g: GameCalls): PartyTargets = PartyTargets(ItemUseResult.FAILED)
+    open fun takeItem(g: GameCalls, target: PartyTarget): ItemUseOutcome = ItemUseOutcome(ItemUseResult.FAILED)
+
+    /** [hatchSoon]'s step counter is the one this cart's own step code counts (searched in the cart, once per game). */
+    open fun hatchMatches(rom: (Long, Int) -> ByteArray?): Boolean = false
+
+    /** Makes party slot [slot] (its key [key]), an Egg, hatch on the player's next step, the game's own way. */
+    open fun hatchSoon(g: GameCalls, slot: Int, key: Long): HatchResult = HatchResult.FAILED
+
     /** USE on the ITEMS tab (Gen1ItemUse.kt, Gen2ItemUse.kt), where it's mapped: null otherwise. */
     open val bagUse: GbBagUse? get() = null
 
@@ -99,6 +119,24 @@ sealed class GbField {
     open fun useItem(g: GameCalls, itemId: Int, target: PartyTarget?, moveIndex: Int): ItemUseOutcome {
         val use = bagUse ?: return ItemUseOutcome(ItemUseResult.FAILED)
         return if (!pcFree(g)) ItemUseOutcome(ItemUseResult.NOT_NOW) else use.use(g, itemId, target, moveIndex)
+    }
+
+    /** The POKéMON CENTER's HEAL ([GbBagUse.center]) where the bag's PC could open: NOT_NOW otherwise. */
+    fun centerHeal(g: GameCalls): CenterResult {
+        val center = bagUse?.center ?: return CenterResult.FAILED
+        return if (!pcFree(g)) CenterResult.NOT_NOW else center.heal(g)
+    }
+
+    /** The POKéMON CENTER's FORGET ([GbCenter.forget]) where the bag's PC could open: NOT_NOW otherwise. */
+    fun centerForget(g: GameCalls, slot: Int, key: Long, moveIndex: Int, move: Int, hmFree: Boolean): CenterResult {
+        val center = bagUse?.center ?: return CenterResult.FAILED
+        return if (!pcFree(g)) CenterResult.NOT_NOW else center.forget(g, slot, key, moveIndex, move, hmFree)
+    }
+
+    /** AUTO REFILL's Repel ([GbBagUse.topUpRepel]) where the bag's PC could open: NOT_NOW otherwise. */
+    fun refillRepel(g: GameCalls, itemId: Int): ItemUseOutcome {
+        val use = bagUse ?: return ItemUseOutcome(ItemUseResult.FAILED)
+        return if (!pcFree(g)) ItemUseOutcome(ItemUseResult.NOT_NOW) else use.topUpRepel(g, itemId)
     }
 
     /** A PC move on [pcBox] where the bag's PC could open: NOT_NOW otherwise. */
@@ -157,13 +195,14 @@ sealed class GbField {
                 'S' -> GB_FIELD_RED_BLUE_ES
                 else -> null
             }
-            game == GameKind.PURE_RED || game == GameKind.PURE_BLUE -> GB_FIELD_PURE_RGB
+            game.isPureRgb -> GB_FIELD_PURE_RGB
             game == GameKind.BROWN -> GB_FIELD_BROWN
             game == GameKind.GREEN_JP -> GB_FIELD_GREEN_LANDAR
             game == GameKind.YELLOW_LEGACY -> GB_FIELD_YELLOW_LEGACY
             game == GameKind.CRYSTAL && activeGen2 === GEN2_CRYSTAL -> Crystal
             game == GameKind.CRYSTAL && activeGen2 === GEN2_CRYSTAL_DE -> CrystalDe
             game == GameKind.CRYSTAL_LEGACY -> CrystalLegacy
+            game == GameKind.AMBROSIA -> Ambrosia
             game == GameKind.GOLD && activeGen2 === GEN2_GOLD -> Gold
             game == GameKind.SILVER && activeGen2 === GEN2_SILVER -> Silver
             game == GameKind.GOLD && activeGen2 === GEN2_GOLD_DE -> GoldDe
@@ -283,13 +322,20 @@ sealed class GbField {
         override val pcItems: GbPcItems? by lazy { itemCalls?.let { Gen1PcItems(it, it.numBagItems + 0x21D) } }
         override fun pcFree(g: GameCalls) = free(g)
 
+        override fun standOnMap(g: GameCalls) { put(g, tileset, u8(g, tileset) and 0x7F, 1, 1) }
+
         // wFontLoaded (right before wWalkCounter in every cart) bit 0: a text box is up. The games without an EXPAND
         // scene (the European Yellows, Red / Blue) have only these to go by.
+        // The title's main menu and its CONTINUE window pass all of those: the map is the field's only once its header
+        // is loaded. Init clears WRAM (the title screen: no map, height and width 0), LoadSAV brings the save's
+        // wCurMapTileset with bit 7 (BIT_NO_PREVIOUS_MAP) set, and LoadMapHeader clears it as the overworld takes the map.
         private fun free(g: GameCalls): Boolean {
             val walk = u8(g, walkCounter); val font = u8(g, walkCounter - 1); val joy = u8(g, joyIgnore)
             val f5 = u8(g, flags5); val battle = u8(g, inBattle); val f6 = u8(g, flags6)
-            return walk == 0 && font and 1 == 0 && joy == 0 && f5 and 0xA0 == 0 && battle == 0 && f6 and 0x1C == 0 ||
-                refused("gb field busy: walk $walk font ${font.toString(16)} joy ${joy.toString(16)} flags5 ${f5.toString(16)} battle $battle flags6 ${f6.toString(16)}")
+            val map = g.read(tileset, 3).map { it.toInt() and 0xFF }   // wCurMapTileset, wCurMapHeight, wCurMapWidth
+            val onMap = map[0] and 0x80 == 0 && map[1] != 0 && map[2] != 0
+            return onMap && walk == 0 && font and 1 == 0 && joy == 0 && f5 and 0xA0 == 0 && battle == 0 && f6 and 0x1C == 0 ||
+                refused("gb field busy: map ${map.joinToString(" ") { it.toString(16) }} walk $walk font ${font.toString(16)} joy ${joy.toString(16)} flags5 ${f5.toString(16)} battle $battle flags6 ${f6.toString(16)}")
         }
 
         override fun openPc(g: GameCalls): ItemUseResult {
@@ -350,6 +396,26 @@ sealed class GbField {
             if (u8(g, inBattle) != 0) return
             if (u8(g, grassRate) != 0) put(g, grassRate, 0)
             if (u8(g, waterRate) != 0) put(g, waterRate, 0)
+        }
+
+        /** WILD PIN ([GbWildPin.gen1]): wCurMap and wIsInBattle. */
+        val curMapAt: Long get() = curMap
+        val inBattleAt: Long get() = inBattle
+
+        /** Map [map]'s grass (or [water]) slots as LoadWildData copies them: their WRAM address (wGrassMons / wWaterMons)
+         * and the ROM's 20 bytes; null where the map has none. */
+        fun wildSlots(rom: (Long, Int) -> ByteArray?, map: Int, water: Boolean): Pair<Long, ByteArray>? {
+            val p = rom(wildBank * 0x4000L + (wildDataPointers - 0x4000) + 2 * map, 2) ?: return null
+            val ptr = (p[0].toInt() and 0xFF) or ((p[1].toInt() and 0xFF) shl 8)
+            if (ptr !in 0x4000..0x7FFF) return null
+            val data = rom(wildBank * 0x4000L + (ptr - 0x4000), 42) ?: return null
+            val grass = data[0].toInt() and 0xFF
+            val w = if (grass != 0) 21 else 1
+            return if (!water) {
+                if (grass == 0) null else (grassRate + 1) to data.copyOfRange(1, 21)
+            } else {
+                if (data[w].toInt() and 0xFF == 0 || w + 21 > data.size) null else (waterRate + 1) to data.copyOfRange(w + 1, w + 21)
+            }
         }
 
         /** LoadWildData's rates for the current map, unless the game has some there already. */
@@ -428,20 +494,40 @@ sealed class GbField {
         private val LINK_MODE: Long? = null,
         /** TRADE EVOLUTIONS' addresses; null = none in this game. */
         override val tradeEvo: GbTradeEvo.Gen2? = null,
+        /**
+         * wCurPartyMon: the party menu leaves the flyer there, and the Fly script's animation draws that Pokémon's icon
+         * (FlyFunction_InitGFX). Queued from the field it held whatever was last picked: a garbled sprite all flight.
+         * Null = not mapped (the flight keeps the game's last pick).
+         */
+        private val CUR_PARTY_MON: Long? = wramx(1, 0xD109),
+        /** wStepCount, which CountStep raises a step at a time ([hatchSoon]); null = QUICK HATCH isn't mapped here. */
+        private val STEP_COUNT: Long? = null,
     ) : GbField() {
         private val BATTLE_MODE = cfg.battleMode
         private val PARTY_COUNT = cfg.partyCount          // then wPartySpecies
         private val FLY_SCRIPT_BANK = 0x03
         private val PARTY_MON_SIZE = 0x30
-        private val EGG = 0xFD
+        private val EGG = cfg.egg
+        /** party_struct's MON_HAPPINESS: an Egg's cycles left. */
+        private val HAPPINESS = 0x1B
+        /** The wStepCount DoEggStep runs on. */
+        private val EGG_STEP = 0x80
+        private val COUNT_STEP_BANK = 0x25
         private val KANTO_FLYPOINT = 12
         private val SPAWN_INDIGO = 13
+        private val MAPSTATUS_HANDLE = 2
 
+        override fun standOnMap(g: GameCalls) { put(g, MAP_EVENT_STATUS - 1, MAPSTATUS_HANDLE) }
+
+        // wMapStatus (right before wMapEventStatus in pokecrystal's and pokegold's WRAM) is MAPSTATUS_HANDLE (2) only while
+        // the overworld loop runs the map: the title, the main menu and the CONTINUE window leave it 0 (or WRAM's
+        // fill), a map being entered has START / ENTER. The others pass on those screens too.
         private fun free(g: GameCalls): Boolean {
             val script = u8(g, SCRIPT_RUNNING); val event = u8(g, MAP_EVENT_STATUS); val battle = u8(g, BATTLE_MODE)
             val queue = u8(g, QUEUE); val status2 = STATUS_FLAGS2?.let { u8(g, it) } ?: 0; val link = LINK_MODE?.let { u8(g, it) } ?: 0
-            return script == 0 && event == 0 && battle == 0 && queue == 0 && status2 and 0x04 == 0 && link == 0 ||
-                refused("gb field busy: script $script event $event battle $battle queue $queue status2 ${status2.toString(16)} link $link")
+            val map = u8(g, MAP_EVENT_STATUS - 1)
+            return map == MAPSTATUS_HANDLE && script == 0 && event == 0 && battle == 0 && queue == 0 && status2 and 0x04 == 0 && link == 0 ||
+                refused("gb field busy: map $map script $script event $event battle $battle queue $queue status2 ${status2.toString(16)} link $link")
         }
 
         private fun queue(g: GameCalls, bank: Int, addr: Int) {
@@ -504,6 +590,24 @@ sealed class GbField {
             return if (target == null) calls.useRepel(g, cfg, itemId) else calls.useOn(g, cfg, itemId, target, moveIndex)
         }
 
+        override fun givesItems(rom: (Long, Int) -> ByteArray?) = itemCalls?.let { it.codeMatches(rom) && it.giveMatches(rom) } == true
+        override fun givable(itemId: Int) = itemCalls?.givable(itemId) == true
+
+        /** GIVE / TAKE's party pick and moves ([itemCalls]) where the bag's PC could open: NOT_NOW otherwise. */
+        override fun giveTargets(g: GameCalls, itemId: Int): PartyTargets {
+            val calls = itemCalls ?: return PartyTargets(ItemUseResult.FAILED)
+            return if (!free(g)) PartyTargets(ItemUseResult.NOT_NOW) else calls.giveTargets(g, cfg, itemId)
+        }
+        override fun giveItem(g: GameCalls, itemId: Int, target: PartyTarget): ItemUseOutcome {
+            val calls = itemCalls ?: return ItemUseOutcome(ItemUseResult.FAILED)
+            return if (!free(g)) ItemUseOutcome(ItemUseResult.NOT_NOW) else calls.give(g, cfg, itemId, target)
+        }
+        override fun heldItems(g: GameCalls): PartyTargets = itemCalls?.heldItems(g, cfg) ?: PartyTargets(ItemUseResult.FAILED)
+        override fun takeItem(g: GameCalls, target: PartyTarget): ItemUseOutcome {
+            val calls = itemCalls ?: return ItemUseOutcome(ItemUseResult.FAILED)
+            return if (!free(g)) ItemUseOutcome(ItemUseResult.NOT_NOW) else calls.take(g, cfg, target)
+        }
+
         override fun taken(g: GameCalls): Boolean {
             if (u8(g, QUEUE) == 0) return true
             put(g, QUEUE, 0)
@@ -549,6 +653,11 @@ sealed class GbField {
             if (now.result != FlyResult.OK) return now.result
             val spawn = shownPoints(g).firstOrNull { it.first == mapsec && visited(g, it.second) }?.second ?: return FlyResult.FAILED
             put(g, DEFAULT_SPAWN, spawn)
+            CUR_PARTY_MON?.let { put(g, it, now.flyerSlot) }
+            // The Fly script's reloadmappart redraws the screen at the BG map's anchor: after a few steps on the field that
+            // is still where the last menu left it, so the picture jumped by the steps walked with a blank strip at its
+            // edge. The party menu's way in reanchors first; so do we (ReanchorMap, as SELECT's item use does).
+            itemCalls?.reanchor(g)
             queue(g, FLY_SCRIPT_BANK, FLY_SCRIPT)
             return FlyResult.OK
         }
@@ -570,6 +679,52 @@ sealed class GbField {
         override fun holdWild(g: GameCalls) {
             if (u8(g, COOLDOWN) < 3) put(g, COOLDOWN, 5)
         }
+
+        override val quickHatch get() = STEP_COUNT != null
+
+        /** CountStep's `ld hl, wStepCount; inc [hl]` and, a farcall later, `ld a, [wStepCount]; cp $80; jr nz` somewhere in the
+         * cart: every language's build of this engine that keeps wStepCount where [STEP_COUNT] says. */
+        override fun hatchMatches(rom: (Long, Int) -> ByteArray?): Boolean {
+            val steps = STEP_COUNT ?: return false
+            val lo = (steps and 0xFF).toByte(); val hi = (steps shr 8 and 0xFF).toByte()
+            val inc = byteArrayOf(0x21, lo, hi, 0x34)
+            val check = byteArrayOf(0xFA.toByte(), lo, hi, 0xFE.toByte(), EGG_STEP.toByte(), 0x20)
+            // CountStep's bank in every retail cart (engine/overworld/events.asm): one bank read, not the whole cart on the UI thread.
+            rom(COUNT_STEP_BANK * 0x4000L, 0x4000)?.let { b ->
+                for (i in 0 until b.size - 32) {
+                    if (!inc.indices.all { b[i + it] == inc[it] }) continue
+                    if ((i + 4 until i + 20).any { j -> check.indices.all { b[j + it] == check[it] } }) return true
+                }
+            }
+            return false
+        }
+
+        /**
+         * QUICK HATCH. CountStep (engine/overworld/events.asm) runs on each step the player takes and, the step wStepCount
+         * reaches 0x80, calls DoEggStep (engine/pokemon/breeding.asm): it walks the party in order and takes one off each
+         * Egg's cycles (its happiness byte), stopping at the first that reaches 0; then OverworldHatchEgg / HatchEggs hatch
+         * every Egg at 0, with the game's own scene and nickname question. So the Egg's cycles go to 1 and wStepCount to
+         * 0x7F: the next counted step hatches it. The Eggs ahead of it lose their cycle early, those after it keep theirs.
+         * An Egg ahead at 1 would reach 0 first and stop the walk (this one would wait 256 steps), and one at 0 would wrap
+         * to 255: HATCH refuses then ([HatchResult.EGG_AHEAD]).
+         */
+        override fun hatchSoon(g: GameCalls, slot: Int, key: Long): HatchResult {
+            val steps = STEP_COUNT ?: return HatchResult.FAILED
+            if (!free(g)) return HatchResult.NOT_NOW
+            val count = u8(g, PARTY_COUNT).coerceAtMost(6)
+            if (slot !in 0 until count) return HatchResult.MOVED
+            val mons = PARTY_COUNT + 8
+            val record = mons + slot * PARTY_MON_SIZE
+            if (gen2MonKey(g.read(record, PARTY_MON_SIZE), 0) != key) return HatchResult.MOVED
+            val species = g.read(PARTY_COUNT + 1, 6)
+            if ((species[slot].toInt() and 0xFF) != EGG) return HatchResult.NOT_EGG
+            for (i in 0 until slot) {
+                if ((species[i].toInt() and 0xFF) == EGG && u8(g, mons + i * PARTY_MON_SIZE + HAPPINESS) <= 1) return HatchResult.EGG_AHEAD
+            }
+            put(g, record + HAPPINESS, 1)
+            put(g, steps, EGG_STEP - 1)
+            return if (u8(g, record + HAPPINESS) == 1 && u8(g, steps) == EGG_STEP - 1) HatchResult.HATCHING else HatchResult.FAILED
+        }
     }
 
     /** Pokémon Crystal (rev 0, rev 1, Australia: one set of addresses): pret/pokecrystal's symbols. */
@@ -577,7 +732,7 @@ sealed class GbField {
         cfg = GEN2_CRYSTAL,
         QUEUE = wramx(1, 0xD45C), PC_SCRIPT = 0x41A9, FLY_SCRIPT = 0x4AA3, SCRIPT_RUNNING = wramx(1, 0xD438),
         MAP_EVENT_STATUS = wramx(1, 0xD433), VISITED_SPAWNS = wramx(1, 0xDCA5), JOHTO_BADGES = wramx(1, 0xD857),
-        ENVIRONMENT = wramx(1, 0xD19A), PARTY_MON1_MOVES = wramx(1, 0xDCE1), COOLDOWN = wramx(1, 0xD452),
+        ENVIRONMENT = wramx(1, 0xD19A), PARTY_MON1_MOVES = wramx(1, 0xDCE1), COOLDOWN = wramx(1, 0xD452), STEP_COUNT = wramx(1, 0xDC73),
         FLYPOINTS = 0x24 * 0x4000L + (0x5C5E - 0x4000),
         signatures = listOf(
             0x25 * 0x4000L + (0x7C30 - 0x4000) to "fa5cd4a7c8215ed42a666ffa5dd4cd1f", // RunMemScript
@@ -597,7 +752,7 @@ sealed class GbField {
         cfg = GEN2_CRYSTAL_DE,
         QUEUE = wramx(1, 0xD45C), PC_SCRIPT = 0x41A9, FLY_SCRIPT = 0x4AA3, SCRIPT_RUNNING = wramx(1, 0xD438),
         MAP_EVENT_STATUS = wramx(1, 0xD433), VISITED_SPAWNS = wramx(1, 0xDCA5), JOHTO_BADGES = wramx(1, 0xD857),
-        ENVIRONMENT = wramx(1, 0xD19A), PARTY_MON1_MOVES = wramx(1, 0xDCE1), COOLDOWN = wramx(1, 0xD452),
+        ENVIRONMENT = wramx(1, 0xD19A), PARTY_MON1_MOVES = wramx(1, 0xDCE1), COOLDOWN = wramx(1, 0xD452), STEP_COUNT = wramx(1, 0xDC73),
         FLYPOINTS = 0x24 * 0x4000L + (0x5C7C - 0x4000),
         signatures = listOf(
             0x25 * 0x4000L + (0x7C31 - 0x4000) to "fa5cd4a7c8215ed42a666ffa5dd4cd09", // RunMemScript
@@ -625,7 +780,7 @@ sealed class GbField {
         cfg = cfg,
         QUEUE = wramx(1, 0xD183), PC_SCRIPT = 0x4145, FLY_SCRIPT = flyScript, SCRIPT_RUNNING = wramx(1, 0xD15F),
         MAP_EVENT_STATUS = wramx(1, 0xD15A), VISITED_SPAWNS = wramx(1, 0xD9EE), JOHTO_BADGES = wramx(1, 0xD57C),
-        ENVIRONMENT = wramx(1, 0xD083), PARTY_MON1_MOVES = wramx(1, 0xDA2C), COOLDOWN = wramx(1, 0xD179),
+        ENVIRONMENT = wramx(1, 0xD083), PARTY_MON1_MOVES = wramx(1, 0xDA2C), COOLDOWN = wramx(1, 0xD179), STEP_COUNT = wramx(1, 0xD9BD),
         FLYPOINTS = 0x24 * 0x4000L + (flypoints - 0x4000),
         signatures = listOf(
             0x25 * 0x4000L + (runMemScript - 0x4000) to "fa83d1a7c82185d12a666ffa84d1cd$runMemScriptCall", // RunMemScript
@@ -636,6 +791,7 @@ sealed class GbField {
         ),
         DEFAULT_SPAWN = 0xCEEC, PC_SCRIPT_BANK = 0x40, KANTO_LANDMARK = 46, boxCalls = boxCalls, itemCalls = itemCalls,
         STATUS_FLAGS2 = wramx(1, 0xD572), LINK_MODE = wramx(1, 0xD042), tradeEvo = tradeEvo,
+        CUR_PARTY_MON = wramx(1, 0xD005),
     )
 
     object Gold : GoldSilver(GEN2_GOLD, 0x4AC2, boxCalls = GEN2_BOX_CALLS_GOLD, itemCalls = GEN2_ITEM_CALLS_GOLD,
@@ -656,7 +812,7 @@ sealed class GbField {
         cfg = GEN2_CRYSTAL_FR,
         QUEUE = wramx(1, 0xD45C), PC_SCRIPT = 0x41A9, FLY_SCRIPT = 0x4A72, SCRIPT_RUNNING = wramx(1, 0xD438),
         MAP_EVENT_STATUS = wramx(1, 0xD433), VISITED_SPAWNS = wramx(1, 0xDCA5), JOHTO_BADGES = wramx(1, 0xD857),
-        ENVIRONMENT = wramx(1, 0xD19A), PARTY_MON1_MOVES = wramx(1, 0xDCE1), COOLDOWN = wramx(1, 0xD452),
+        ENVIRONMENT = wramx(1, 0xD19A), PARTY_MON1_MOVES = wramx(1, 0xDCE1), COOLDOWN = wramx(1, 0xD452), STEP_COUNT = wramx(1, 0xDC73),
         FLYPOINTS = 0x24 * 0x4000L + (0x5C75 - 0x4000),
         signatures = listOf(
             0x25 * 0x4000L + (0x7C31 - 0x4000) to "fa5cd4a7c8215ed42a666ffa5dd4cd00", // RunMemScript
@@ -673,7 +829,7 @@ sealed class GbField {
         cfg = GEN2_CRYSTAL_IT,
         QUEUE = wramx(1, 0xD45C), PC_SCRIPT = 0x41A9, FLY_SCRIPT = 0x4AA4, SCRIPT_RUNNING = wramx(1, 0xD438),
         MAP_EVENT_STATUS = wramx(1, 0xD433), VISITED_SPAWNS = wramx(1, 0xDCA5), JOHTO_BADGES = wramx(1, 0xD857),
-        ENVIRONMENT = wramx(1, 0xD19A), PARTY_MON1_MOVES = wramx(1, 0xDCE1), COOLDOWN = wramx(1, 0xD452),
+        ENVIRONMENT = wramx(1, 0xD19A), PARTY_MON1_MOVES = wramx(1, 0xDCE1), COOLDOWN = wramx(1, 0xD452), STEP_COUNT = wramx(1, 0xDC73),
         FLYPOINTS = 0x24 * 0x4000L + (0x5C70 - 0x4000),
         signatures = listOf(
             0x25 * 0x4000L + (0x7C2F - 0x4000) to "fa5cd4a7c8215ed42a666ffa5dd4cd01", // RunMemScript
@@ -690,7 +846,7 @@ sealed class GbField {
         cfg = GEN2_CRYSTAL_ES,
         QUEUE = wramx(1, 0xD45C), PC_SCRIPT = 0x41A9, FLY_SCRIPT = 0x4A71, SCRIPT_RUNNING = wramx(1, 0xD438),
         MAP_EVENT_STATUS = wramx(1, 0xD433), VISITED_SPAWNS = wramx(1, 0xDCA5), JOHTO_BADGES = wramx(1, 0xD857),
-        ENVIRONMENT = wramx(1, 0xD19A), PARTY_MON1_MOVES = wramx(1, 0xDCE1), COOLDOWN = wramx(1, 0xD452),
+        ENVIRONMENT = wramx(1, 0xD19A), PARTY_MON1_MOVES = wramx(1, 0xDCE1), COOLDOWN = wramx(1, 0xD452), STEP_COUNT = wramx(1, 0xDC73),
         FLYPOINTS = 0x24 * 0x4000L + (0x5C86 - 0x4000),
         signatures = listOf(
             0x25 * 0x4000L + (0x7C29 - 0x4000) to "fa5cd4a7c8215ed42a666ffa5dd4cdfd", // RunMemScript
@@ -730,6 +886,29 @@ sealed class GbField {
             0x25 * 0x4000L + (0x68D9 - 0x4000) to "215dd47ea7c835c837c9",           // CheckWildEncounterCooldown
             0x24 * 0x4000L + (0x5D18 - 0x4000) to "010e030f",                         // Flypoints: NEW BARK, CHERRYGROVE
         ),
+        CUR_PARTY_MON = null,
+    )
+
+    /** Ambrosia v3.2.1 (its tag's pokecrystal.sym; each script and table here is the release's byte for byte): Crystal's
+     * scripts and rules at its own addresses, Kanto's landmarks from 0x35. */
+    object Ambrosia : CrystalEngine(
+        cfg = GEN2_AMBROSIA,
+        QUEUE = wramx(1, 0xD467), PC_SCRIPT = 0x41DF, FLY_SCRIPT = 0x4CB0, SCRIPT_RUNNING = wramx(1, 0xD443),
+        MAP_EVENT_STATUS = wramx(1, 0xD43E), VISITED_SPAWNS = wramx(1, 0xDCB0), JOHTO_BADGES = wramx(1, 0xD849),
+        ENVIRONMENT = wramx(1, 0xD1A5), PARTY_MON1_MOVES = wramx(1, 0xDCEC), COOLDOWN = wramx(1, 0xD45D),
+        FLYPOINTS = 0x24 * 0x4000L + (0x5D64 - 0x4000),
+        signatures = listOf(
+            0x25 * 0x4000L + (0x654B - 0x4000) to "fa67d4a7c82169d42a66",           // RunMemScript
+            0x2F * 0x4000L + (0x41DF - 0x4000) to "470f1c00499185",                  // opentext, special, closetext, end
+            0x03 * 0x4000L + (0x4CB0 - 0x4000) to "7c0f35000e103d47",                // the Fly script's first commands
+            0x25 * 0x4000L + (0x50DD - 0x4000) to "215dd47ea7c835c837c9",           // CheckWildEncounterCooldown
+            0x24 * 0x4000L + (0x5D64 - 0x4000) to "010e030f",                         // Flypoints: NEW BARK, CHERRYGROVE
+        ),
+        KANTO_LANDMARK = 0x35,
+        STATUS_FLAGS2 = wramx(1, 0xD83F),
+        LINK_MODE = 0xC2DCL,
+        CUR_PARTY_MON = wramx(1, 0xD114),
+        STEP_COUNT = wramx(1, 0xDC7E),
     )
 }
 
@@ -1043,6 +1222,18 @@ interface GbBagUse {
     fun picksMove(itemId: Int): Boolean
     fun targets(g: GameCalls, itemId: Int): PartyTargets
     fun use(g: GameCalls, itemId: Int, target: PartyTarget?, moveIndex: Int): ItemUseOutcome
+
+    /** The Repels the bag takes (item id to steps), weakest first: the QUICK MENU's REPEL and AUTO REFILL. */
+    val repels: Map<Int, Int> get() = emptyMap()
+
+    /** The byte that holds a working Repel's steps (wRepelRemainingSteps, wRepelEffect): the HUD's REPEL, AUTO REFILL. */
+    val repelStepsAddr: Long? get() = null
+
+    /** AUTO REFILL: one more [itemId] out of the bag, its steps added to the 1..[RepelRefill.REFILL_AT] left (255 at most). */
+    fun topUpRepel(g: GameCalls, itemId: Int): ItemUseOutcome = ItemUseOutcome(ItemUseResult.FAILED)
+
+    /** The POKéMON CENTER's HEAL and FORGET on the party's records (GbCenter.kt). */
+    val center: GbCenter? get() = null
 }
 
 /** Crystal's [Gen2ItemCalls] as [GbBagUse], with the cart's config (its [GbField.CrystalEngine.useItem] runs the uses). */
@@ -1055,4 +1246,12 @@ class Gen2BagUse(private val calls: Gen2ItemCalls, private val cfg: Gen2Config) 
     override fun targets(g: GameCalls, itemId: Int) = calls.targets(g, cfg, itemId)
     override fun use(g: GameCalls, itemId: Int, target: PartyTarget?, moveIndex: Int) =
         if (target == null) calls.useRepel(g, cfg, itemId) else calls.useOn(g, cfg, itemId, target, moveIndex)
+    override val repels get() = Gen2ItemCalls.REPELS
+    override val repelStepsAddr: Long get() = calls.repelEffect
+    override fun topUpRepel(g: GameCalls, itemId: Int) = calls.topUpRepel(g, cfg, itemId)
+    override val center: GbCenter by lazy { calls.center(cfg) }
 }
+
+/** A working Repel's steps on a Game Boy cart whose bag USE is mapped ([GbBagUse.repelStepsAddr]); null = not known here. */
+fun gbRepelSteps(r: MemoryReader, game: GameKind?): Int? =
+    GbField.forGame(game)?.bagUse?.repelStepsAddr?.let { r.readCoreMemory(it, 1)[0].toInt() and 0xFF }

@@ -2,11 +2,14 @@
 #pragma once
 
 #include "companion.h"
+#include <algorithm>
 #include <cmath>
 extern "C" {
 #include "pd_style.h"
 #include "pd_ui.h"
 }
+
+int ds_external_look(DsGame game); // companion.cpp: a 3DS game's colours (DsExternal::look), -1 for a DS game's
 
 inline uint32_t ds_type_color(int type){
   // The type IDs and colors already used by the DS battle strip.
@@ -28,6 +31,25 @@ inline uint32_t ds_backdrop_color(uint32_t rgb){
 
 inline void ds_companion_backdrop(pd_canvas* c,DsGame game,pd_tab tab,int pocket=0){
   auto fill=[&](int x,int y,int w,int h,uint32_t color){pd_fill(c,x,y,w,h,ds_backdrop_color(color));};
+  if(const int look=ds_external_look(game);look>=0 && tab!=PD_TAB_BATTLE){
+    // A 3DS game's (XyParty.kt's XyTint and XyBackdrop): its colour from light to deep, thin diagonal stripes over it.
+    constexpr uint32_t colors[8][3]={ // top, bottom, stripe
+      {0xB2D6A4,0x8DBC96,0x7FA77A},{0xB2D6A4,0x8DBC96,0x7FA77A},{0xE9CBCB,0xCB9DA1,0xB07C82},{0xC6DBF0,0x97B9DB,0x7C9CC2},
+      {0xB9F0F2,0x6CC4E4,0x4FA9CC},{0xB9F0F2,0x6CC4E4,0x4FA9CC},{0xFFF6C0,0xEFDC70,0xE0C72A},{0xD2F6FC,0x82DCF5,0x6CC7F0}};
+    const auto& tint=colors[look];
+    auto mix=[](uint32_t a,uint32_t b,int part,int whole){
+      uint32_t out=0;
+      for(int shift=0;shift<=16;shift+=8)
+        out|=uint32_t((int(a>>shift&255)*(whole-part)+int(b>>shift&255)*part)/std::max(1,whole))<<shift;
+      return out;
+    };
+    for(int y=0;y<c->h;++y){
+      const uint32_t row=mix(tint[0],tint[1],y*16/std::max(1,c->h),16),line=mix(row,tint[2],35,100);
+      fill(0,y,c->w,1,row);
+      for(int x=-(y%6);x<c->w;x+=6)fill(x,y,2,1,line);
+    }
+    return;
+  }
   if(tab==PD_TAB_BAG){
     if(game==DsGame::Johto){
       // ItemsScreen.kt's HGSS_POCKET_COLORS, keyed by the reader's pocket IDs

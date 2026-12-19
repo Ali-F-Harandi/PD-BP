@@ -116,6 +116,10 @@ interface CompanionSettings : StoredCompanionSettings {
     /** Battles read a foe's shininess here (the games SHINY ODDS works in). */
     val shinyAlertSupported: Boolean get() = false
     val shinyAlertBadge: String? get() = null
+    /** UNCAUGHT ALERT - see [com.pokedaisy.app.Prefs.uncaughtAlert]; [uncaughtAlertSupported]: the game's Pokédex flags are read. */
+    val uncaughtAlert: Boolean get() = false
+    fun setUncaughtAlert(on: Boolean) {}
+    val uncaughtAlertSupported: Boolean get() = false
     /** LOW HP BEEP / FIELD POISON - see [com.pokedaisy.app.Prefs.lowHpBeep]; supported = the ROM's code is known
      * ([com.pokedaisy.app.companion.data.QuietPatches]). */
     val lowHpBeepSupported: Boolean get() = false
@@ -123,6 +127,8 @@ interface CompanionSettings : StoredCompanionSettings {
     val otherVersionSupported: Boolean get() = false
     val lowHpBeepBadge: String? get() = null
     val fieldPoisonSupported: Boolean get() = false
+    /** ALWAYS CATCH - see [com.pokedaisy.app.Prefs.alwaysCatch]; supported = the ROM's catching code is known. */
+    val alwaysCatchSupported: Boolean get() = false
     /** GAMEPLAY > GAME CLOCK (companion.data.GameClock), this game's: the time of day it starts at ([GameClock.Time] id). */
     val gameClock: Int get() = 0
     fun setGameClock(id: Int) {}
@@ -136,6 +142,8 @@ interface CompanionSettings : StoredCompanionSettings {
     /** The game has seasons (Black / White and their sequels): the SEASON row. */
     val gameSeasons: Boolean get() = false
     val fieldPoisonBadge: String? get() = null
+    /** EASY FISHING - supported = the ROM's code is known ([com.pokedaisy.app.companion.data.EasyFishing]). */
+    val easyFishingSupported: Boolean get() = false
     val runningShoesSupported: Boolean get() = false
     /** AUTO REFILL - see [com.pokedaisy.app.Prefs.repelRefill]; [repelRefillSupported]: the game can take a REPEL from the
      * companion (the quick menu's REPEL). */
@@ -165,6 +173,12 @@ interface CompanionSettings : StoredCompanionSettings {
     val n3dsResolution: Int? get() = null
     fun setN3dsResolution(scale: Int) {}
 
+    /** 3DS CORE ([com.pokedaisy.app.Prefs.n3dsCore]): null when the game isn't a 3DS one or there's no choice here (no
+     * row); taken at the game's next start. [n3dsCoreRunning]: the core the game runs on now. */
+    val n3dsCore: N3dsCore? get() = null
+    fun setN3dsCore(core: N3dsCore) {}
+    val n3dsCoreRunning: N3dsCore get() = N3dsCore.AZAHAR
+
     /** DS CORE ([com.pokedaisy.app.Prefs.dsCore]): null when the game isn't a DS one (no row); taken at the game's next
      * start. [dsMelonDs]: the game runs on melonDS - on DSperate DS RESOLUTION and DS CPU BOOST are greyed out. */
     val dsCore: DsCore? get() = null
@@ -178,9 +192,21 @@ interface CompanionSettings : StoredCompanionSettings {
     val dsCpuBoostBadge: String? get() = null
     fun setDsCpuBoost(on: Boolean) {}
 
-    /** DS TOUCH SCREEN ([com.pokedaisy.app.Prefs.dsTouchFill]): null when there's no row (not a DS game on two screens). */
-    val dsTouchFill: Boolean? get() = null
-    fun setDsTouchFill(on: Boolean) {}
+    /** DS 60 FPS ([com.pokedaisy.app.Prefs.dsSmooth]): null when the game isn't a DS one (no row). */
+    val dsSmooth: Boolean? get() = null
+    fun setDsSmooth(on: Boolean) {}
+
+    /** BATTLE ZOOM ([com.pokedaisy.app.Prefs.battleZoom], percent): null when the game isn't a DS or 3DS one (no row).
+     * [battleZoomWhy]: why it does nothing in this game (the row greyed with it), null when it works. */
+    val battleZoom: Int? get() = null
+    val battleZoomWhy: String? get() = null
+    /** The row's NEW tag where it's not [NewFeatures.BATTLE_ZOOM]'s (iOS: its own date). */
+    val battleZoomBadge: String? get() = null
+    fun setBattleZoom(percent: Int) {}
+
+    /** DS TOUCH SCREEN ([com.pokedaisy.app.Prefs.dsTouchPlace]): null when there's no row (not a DS game on two screens). */
+    val dsTouchPlace: DsTouchPlace? get() = null
+    fun setDsTouchPlace(place: DsTouchPlace) {}
 
     /** Host override for a specific hotkey action's NEW badge (e.g. iOS DS layout/touch hotkeys). */
     fun hotkeyBadge(action: Hotkeys.Action): String? = null
@@ -201,7 +227,7 @@ interface CompanionSettings : StoredCompanionSettings {
     val nuzlocke: Boolean get() = false
     fun setNuzlocke(on: Boolean) {}
     /** SHINY ODDS: a wild foe is shiny 1 in [shinyOdds] - see [com.pokedaisy.app.Prefs.shinyOdds]; [shinyOddsChoices] the
-     * pick-list's (a debug build's has 1 in 4 and 1 in 1); [shinyOddsSupported]: a version the Poller knows by
+     * pick-list's; [shinyOddsSupported]: a version the Poller knows by
      * its hash ([com.pokedaisy.app.companion.data.ShinyOdds.targetFor]). */
     val shinyOdds: Int get() = com.pokedaisy.app.companion.data.ShinyOdds.NORMAL
     fun setShinyOdds(odds: Int) {}
@@ -437,6 +463,10 @@ interface CompanionSettings : StoredCompanionSettings {
 
 
     val performanceBadge: String? get() = null
+    /** The screen has a camera cutout the game can keep clear of (CAMERA NOTCH shows only then). */
+    val hasNotch: Boolean get() = false
+    /** The host draws SPEED ON SCREEN's chip on its game screen (the row shows only then). */
+    val hasSpeedChip: Boolean get() = false
 
     /** The RAOfflineProxy row ([com.pokedaisy.app.companion.RaProxy.Choice]): null = no row (its app isn't installed, the
      * flag is off, or no host has it). Read from Compose state the host refreshes off the UI thread: never a provider call. */
@@ -447,6 +477,9 @@ interface CompanionSettings : StoredCompanionSettings {
     /** Whether WIDE knows the running game (WideScreen.gameFor); it shows as ORIGINAL otherwise. */
     val wideSupported: Boolean get() = false
     val pictureBadge: String? get() = null
+    /** EXPAND's own rows (ZOOM, AUTO ZOOM, EXPAND MENUS, LOOK AROUND) go with it; false where EXPAND is only the wider
+     * picture (a 3DS game: its ZOOM is the hotkey's, its right stick the camera's). */
+    val expandExtras: Boolean get() = true
 
     /** EXPAND's LOOK AROUND - see [com.pokedaisy.app.Prefs.lookAround]. */
     val lookAround: Boolean get() = true
@@ -540,6 +573,10 @@ interface CompanionSettings : StoredCompanionSettings {
     val singleScreen: Boolean get() = false
     fun setSingleScreen(on: Boolean) {}
 
+    /** ROTATION ([com.pokedaisy.app.Prefs.gameRotation]): null where there's no row (the game on two screens). */
+    val gameRotation: GameRotation? get() = null
+    fun setGameRotation(rotation: GameRotation) {}
+
     /** The companion is on the second screen (there is one, and SINGLE SCREEN is off): SWAP SCREENS shows, the
      * one-screen rows (BATTLE BUTTONS, COMPANION VIEW) don't. */
     val usesSecondScreen: Boolean get() = hasSecondScreen && !singleScreen
@@ -572,10 +609,12 @@ interface CompanionSettings : StoredCompanionSettings {
     val tabletopControlsBottom: Boolean? get() = null
     fun setTabletopControlsBottom(on: Boolean) {}
 
-    /** SETTINGS > COMPANION BUTTON: the edge tab that opens the companion ([com.pokedaisy.app.Prefs.companionTab]). Null
-     * where [companionWindow] is (no row). */
-    val companionTab: Boolean? get() = null
-    fun setCompanionTab(on: Boolean) {}
+    /** SETTINGS > COMPANION BUTTON ([com.pokedaisy.app.Prefs.companionButton]). Null where nothing it hides is on screen
+     * (no row). */
+    val companionButton: CompanionButton? get() = null
+    /** The values the row offers: BOTTOM SCREEN ONLY only while a DS / 3DS game has its switch to keep. */
+    val companionButtonChoices: List<CompanionButton> get() = CompanionButton.entries
+    fun setCompanionButton(value: CompanionButton) {}
 
     /** The game on the second screen and the companion on the main one - see [Prefs.swapScreens]. */
     val swapScreens: Boolean get() = false
@@ -671,7 +710,7 @@ enum class FfMode(val label: String) {
 
 
 /** SCENE SPEEDS' choices, SAME (0: GAME SPEED's) first. */
-val FF_SPEEDS = listOf(0f, 1.5f, 2f, 3f, 4f, 5f, 6f, 8f, 10f)
+val FF_SPEEDS = listOf(0f, 1.25f, 1.5f, 2f, 3f, 4f, 5f, 6f, 8f, 10f)
 
 val SCENE_SPEEDS = listOf(0f, 1f, 1.5f, 2f, 3f, 4f)
 

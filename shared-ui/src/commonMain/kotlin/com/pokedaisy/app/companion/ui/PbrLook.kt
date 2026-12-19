@@ -194,11 +194,13 @@ internal fun PbrText(
             if (first.size.width <= max || first.size.width == 0) first
             else measurer.measure(text, style(px * max / first.size.width * 0.98f), maxLines = 1, softWrap = false)
         }
+        val under = remember(layout, e) { layout.ownColor(PbrColors.TextEdge, Stroke(2 * e, join = StrokeJoin.Round)) }
+        val over = remember(layout, fill) { layout.ownColor(fill, androidx.compose.ui.graphics.drawscope.Fill) }
         Spacer(
             Modifier.size(with(density) { (layout.size.width + 2 * e).toDp() }, with(density) { (layout.size.height + 2 * e).toDp() })
                 .drawBehind {
-                    if (e > 0f) drawText(layout, PbrColors.TextEdge, Offset(e, e), drawStyle = Stroke(2 * e, join = StrokeJoin.Round))
-                    drawText(layout, fill, Offset(e, e), drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
+                    if (e > 0f) drawText(under, PbrColors.TextEdge, Offset(e, e), drawStyle = Stroke(2 * e, join = StrokeJoin.Round))
+                    drawText(over, fill, Offset(e, e), drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
                 },
         )
     }
@@ -237,7 +239,7 @@ private fun PbrMessage(text: String, unit: Float, modifier: Modifier = Modifier)
     Box(
         modifier.fillMaxWidth().height(with(d) { (30f * unit).toDp() }).drawBehind { drawRect(PbrColors.Message) },
         contentAlignment = Alignment.Center,
-    ) { PbrText(text, with(d) { (17f * unit).toDp() }, weight = FontWeight.SemiBold, edge = 0.dp) }
+    ) { PbrText(text, with(d) { (17f * unit).toDp() }, weight = FontWeight.Bold, edge = 0.dp) }
 }
 
 /** A type's tag on a move card: a glossy pill in the type's colour, a pale rim, its word white. */

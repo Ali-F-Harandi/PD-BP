@@ -6,7 +6,7 @@ set -euxo pipefail
 # pipes ("write jobserver: Bad file descriptor"), so its builds run without -j (GCC splits the link work itself).
 out="$1"
 tmp="$(mktemp -d)"
-make -C 3ds test-host-display test-configs-gen test-tr test-lib-saves preview test-scroll
+make -C 3ds test-host-display test-shiny-odds test-configs-gen test-blocked test-tr test-lib-saves test-settings-game preview test-scroll
 
 cmake -S linux -B linux/build -DCMAKE_BUILD_TYPE=Release -DBUILD_LTO=OFF
 cmake --build linux/build -j4
@@ -32,16 +32,31 @@ cmake --build "$tmp/pd-gba" --target pokedaisy_gba_libretro
 sh libretro/test/check_exports.sh "$tmp/pd-gba/pokedaisy_gba_libretro.so"
 PD_LEGACY_FF=1 "$tmp/pd-core-test" "$tmp/pd-gba/pokedaisy_gba_libretro.so" "$tmp/diagnostic.gba" "$tmp/pd-saves"
 
+# The 3DS core (Azahar's libretro core, libretro/n3ds), when the Azahar submodule is there: it needs CMake 3.25 and
+# GCC 12 (the job's image installs both). Drawn with Vulkan by the host (linux/hw_vk.c).
+n3ds_core=()
+azahar="${AZAHAR_DIR:-$PWD/third_party/azahar}"
+if [ -f "$azahar/externals/dynarmic/CMakeLists.txt" ]; then
+    cmake -G Ninja -S libretro/n3ds -B "$tmp/pd-3ds" -DCMAKE_BUILD_TYPE=Release -DAZAHAR_DIR="$azahar" ${PD_N3DS_CMAKE_ARGS:-}
+    cmake --build "$tmp/pd-3ds" --target pokedaisy_3ds_libretro
+    sh libretro/test/check_exports.sh "$tmp/pd-3ds/pokedaisy_3ds_libretro.so"
+    n3ds_core=(--core "$tmp/cores/pokedaisy_3ds_libretro.so")
+fi
+
 # The executable over the cores it ships with.
 mkdir -p "$tmp/cores"
 cp "$tmp/pd-gb/pokedaisy_gbc_libretro.so" "$tmp/pd-gba/pokedaisy_gba_libretro.so" "$tmp/pd-ds/pokedaisy_ds_libretro.so" "$tmp/cores/"
+if [ ${#n3ds_core[@]} -gt 0 ]; then
+    cp "$tmp/pd-3ds/pokedaisy_3ds_libretro.so" "$tmp/cores/"
+    strip --strip-unneeded "$tmp/cores/pokedaisy_3ds_libretro.so" # its symbol table: 47 MB to 31
+fi
 cmake -S linux -B linux/build -DPOCKET_TEST_CORES="$tmp/cores"
 ctest --test-dir linux/build -R linux-host-test --output-on-failure
 
 mkdir -p "$out"
 python3 linux/package.py linux/build/pokedaisy-linux "$out" \
     --core "$tmp/cores/pokedaisy_gba_libretro.so" --core "$tmp/cores/pokedaisy_gbc_libretro.so" \
-    --core "$tmp/cores/pokedaisy_ds_libretro.so"
+    --core "$tmp/cores/pokedaisy_ds_libretro.so" ${n3ds_core[@]+"${n3ds_core[@]}"}
 python3 linux/libretro-unified/package.py --cores-only --strip strip --source-ref "$(git rev-parse HEAD)" \
     "$tmp/cores/pokedaisy_gbc_libretro.so" "$tmp/cores/pokedaisy_gba_libretro.so" \
     "$tmp/pd-ds/pokedaisy_ds_libretro.so" "$out/pokedaisy-libretro-x86_64.zip"

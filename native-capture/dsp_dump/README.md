@@ -3,7 +3,7 @@
 `nds_dump`'s twin for the app's second DS core (docs/DEVELOPMENT.md's "DSperate, the second DS core"). It builds DSperate's
 core as the app does (`app/src/main/cpp/nds/dsperate.cmake`) and drives the app's own wrapper (`nds/pk_nds_dsp.cpp`, its
 `pk_ndsd_*` calls) with nds_dump's script commands, so one script runs on both cores and their outputs compare. DSperate's
-recompilers and fast memory are Linux / Android only: build it in an arm64 Linux container (or on an arm64 Linux box).
+recompilers and fast memory are Linux / Android only: build it in an arm64 Linux container (or on an arm64 Linux box). On an x86_64 Linux PC it builds as is with DSperate's interpreter (no recompiler: slower, but the field reads and `wildpin` run the same).
 
 ```bash
 docker run --rm -v "$PWD":/src -w /src debian:bookworm bash -c '
@@ -21,14 +21,21 @@ Like nds_dump it **writes every save the game makes back to `SAVE.sav`**: give i
 
 As nds_dump's: `wait N`, `keys K`, `press K`, `hold K N`, `touch X Y [N]`, `shot FILE` (both screens, 256x384 PNG),
 `dump DIR` (`mainram.bin`, `dtcm.bin`), `savestate FILE` / `loadstate FILE` (the app's DSperate states), `fieldinfo`,
-`trace N`, `peek32 ADDR`, `ards W W ...` (one Action Replay cheat; `ards` alone takes it out), `bench N`. Its own:
+`trace N`, `peek32 ADDR`, `echo TEXT`, `ards W W ...` (one Action Replay cheat; `ards` alone takes it out), `bench N`. Its own:
 
 | Command | What it does |
 | --- | --- |
+| `wildpin FILE` / `wildpin off` | WILD PIN as nds_dump's `wildpin` takes it, held by DSperate's field read (run every frame from then on, as the app does); a `wildpin: state N` line as it changes. |
 | `matches FILE` | `pk_nds_state_matches_save` on FILE: 1 the save matches, 0 it doesn't, -1 can't tell, 2 another core's state. |
+| `poke8` / `poke16` / `poke32 ADDR V` | A plain write into the game's RAM (`pk_ndsd_write`). |
+| `codewrite ADDR HEX` | Bytes into the game's code as the app's INSTANT TEXT / REUSABLE TMS write them (`pk_ndsd_code_write`: main RAM, or the ITCM from 0x01FFD000; the JIT told); prints 1 / 0. |
+| `scriptgo FILE` | Runs FILE's field script bytecode through `pk_nds_call`'s script job (nds_dump's command; Gen 4), e.g. a wild battle. |
+| `alwayscatch 1/0`, `lowhpquiet 1/0`, `fieldpoisonquiet 1/0`, `easyfishing 1/0`, `levelcap N`, `expshare MODE MASK` | The code helpers as the app hands them over (`pk_ndsd_set_*`), run by the glue after every frame (`pk_nds_helpers_tick`). |
+| `hmfree 1/0`, `hmowned MASK` | NO HMS NEEDED's hooks (`pk_nds_call_hm_free`, after every frame) and the HMs the bag holds (Gen 5's gate). |
 | `flush` | Writes a pending save now (1 if one was pending). |
 | `finishsave N` | Runs up to N frames until the game's save writes are done. |
 | `skip 1` / `skip 0` | Frames not drawn (fast-forward's) from here on / drawn again. |
+| `ff G N` | N groups of G frames with only each group's last one drawn, as fast-forward runs them. |
 | `steady G FILE` / `steady off` | STEADY music as EmulatorEngine runs it (nds_dump's command): the song read every frame, the copy begun and begun again as the song changes, a copy frame every G game frames, its audio into FILE (a WAV) at `steady off` with the copy's CPU time a frame. `steady 0 FILE`: the game's own audio. |
 
 `bench N` prints wall and process CPU time per frame and the audio frames made a frame (48 kHz: ~802). nds_dump's `bench`

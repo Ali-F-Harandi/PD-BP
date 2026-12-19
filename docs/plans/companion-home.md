@@ -1,5 +1,15 @@
 # The companion's HOME tab: plan
 
+**Round two** (2026-12-17, the user's calls), where it differs from the plan below:
+
+- **The party is always six rows**, one Pokémon each, at every size (it was a grid, or a column of icons on a short companion).
+  `HomeLayouts.Row` says how much a row tells: THREE (the item by name), TWO (name, level and status over the HP bar and numbers), LINE (all
+  on one line, the TALL shape), SLIM (name and HP over a thin bar). The level goes first where there's no room, then the most HP beside a status.
+- **Shortcuts run the QUICK MENU's actions too** (phase 2's action shortcuts): `QUICK.<name>` beside the tab ids, eight places, PC / WILD / FF
+  first by default. They're the menu's own `QuickActions`, so a tile and the menu never disagree. An older build leaves such a place empty.
+- **EDIT** ends the strip: it opens SETTINGS > HOME TAB, and BACK / DONE there return to HOME. Editing on HOME itself (phase 3) is still open.
+- TALL also takes the about-square side panel; the lowest phone companion puts the strip under the map, beside a full-height party.
+
 Status: phase 1 built (2026-11-24) for 1.7.0, no feature flag (the user's call), with the 1.7.0 UI batches (`settingsPlus`, `modernLook`) turned on by default so it is built on the look that ships. The user's idea: a first tab that puts the useful things in one place - the map,
 the party, money, the clock, the battery and more - instead of hopping between tabs, with a little room to make it your own
 (shortcuts to BOXES, NUZLOCKE, ACHIEVEMENTS, ...). It has to work on every companion size, from the RG DS's 640x480 to the Thor and the
@@ -163,4 +173,4 @@ each row, `-Pview=MODERN`, `-Pdark=true`. Each class is run alone (one class is 
 1. HOME: the first tab for everyone, an icon chip counted in the five, hideable in TAB BAR.
 2. No feature flag: it ships in 1.7.0, with the `settingsPlus` / `modernLook` batches, now on by default.
 3. The Retroid Pocket Duo's bottom screen is 1280x960.
-4. Shortcuts open tabs in phase 1; the QUICK MENU's actions come in phase 2.
+4. Shortcuts open tabs in phase 1; the QUICK MENU's actions come in phase 2 (done 2026-12-17).

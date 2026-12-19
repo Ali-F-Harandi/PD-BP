@@ -12,11 +12,13 @@ const ROM_REASONS = ['unknown-hack', 'retail-hack', 'revision', 'other-game', 'g
 
 // event -> parameter -> the values it may take (a list, or a pattern the whole value must match).
 export const EVENTS = {
-  download_apk: { where: ['hero', 'latest', 'releases', 'nav', 'footer', 'page', 'downloads', 'modal', 'beta'], version: /^\d{1,3}(\.\d{1,3}){2,3}$/, platform: ['android', 'linux', 'windows', '3ds', 'ios', 'switch'] },
+  download_apk: { where: ['hero', 'latest', 'releases', 'nav', 'footer', 'page', 'downloads', 'modal', 'beta'], version: /^\d{1,3}(\.\d{1,3}){2,3}$/, platform: ['android', 'linux', 'windows', '3ds', 'ios', 'switch', 'vita'] },
   rom_check: { verdict: ['supported', 'kit', 'in-progress', 'unsupported', 'error'], reason: ROM_REASONS },
   feedback_sent: { kind: ['game', 'bug', 'feature'], ok: ['yes', 'no'] },
   // An official game kit's DOWNLOAD (/dl/kits/<id>-<version>.pdkit): which kit (official ids are public) and where.
   kit_download: { kit: /^official\.[a-z0-9._-]{1,60}$/, where: ['kits', 'home', 'check', 'page', 'nav', 'footer'] },
+  // An UPVOTE on /game-requests/ (or taking one back): never which game.
+  game_vote: { action: ['vote', 'undo'], ok: ['yes', 'no'] },
   link_click: { to: ['gitlab', 'reddit', 'discord', 'kofi', 'patreon', 'coffee'], where: ['hero', 'latest', 'releases', 'nav', 'footer', 'page'] },
 };
 
@@ -65,9 +67,9 @@ export function linkEvent(href, where) {
   // A release's file on this site (/dl/v<version>/<file>, the counter, or /downloads/..., the file), or an APK anywhere.
   if (LIVE_HOSTS.includes(u.hostname) && /^\/(dl|downloads)\//i.test(path) || path.endsWith('.apk')) {
     const version = path.match(/\/(?:dl|downloads)\/v([\d.]+)\//)?.[1];
-    // Which platform's file (the DOWNLOAD cards): the APK, a Windows or Linux package, the 3DS app, the IPA or the .nro.
+    // Which platform's file (the DOWNLOAD cards): the APK, a Windows or Linux package, the 3DS app, the IPA, the .nro or the .vpk.
     const platform = path.endsWith('.apk') ? 'android' : path.endsWith('.3dsx') || path.endsWith('.cia') ? '3ds'
-      : path.endsWith('.ipa') ? 'ios' : path.endsWith('.nro') ? 'switch'
+      : path.endsWith('.ipa') ? 'ios' : path.endsWith('.nro') ? 'switch' : path.endsWith('.vpk') ? 'vita'
       : /windows/i.test(path) && path.endsWith('.zip') ? 'windows' : path.endsWith('.zip') ? 'linux' : null;
     return { name: 'download_apk', params: { where, ...(version && { version }), ...(platform && { platform }) } };
   }

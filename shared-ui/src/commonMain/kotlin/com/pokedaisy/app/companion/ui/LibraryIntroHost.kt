@@ -24,9 +24,10 @@ import com.pokedaisy.app.companion.ui.theme.windowOn
  * 1. [AppViewIntro] (RETRO / MODERN look)
  * 2. [WhatsNewWindow] (release highlights after an update)
  * 3. [SupportWindow] (support ask after 5h of play)
- * 4. [SeasonalThemeWindow] (limited-time holiday theme)
- * 5. [ExpandIntro] (widescreen GBA)
- * 6. [BattleStyleIntro] (Gen 4 / Gen 5 battle screen)
+ * 4. CRASH REPORTS? ([com.pokedaisy.app.companion.CrashAsk])
+ * 5. [SeasonalThemeWindow] (limited-time holiday theme)
+ * 6. [ExpandIntro] (widescreen GBA)
+ * 7. [BattleStyleIntro] (Gen 4 / Gen 5 battle screen)
  *
  * Only one window shows at a time, and none show while [blocked] is true (e.g. setup or update offer).
  */
@@ -35,6 +36,8 @@ class LibraryIntroState(private val prefs: Prefs) {
     var appViewIntro by mutableStateOf(false)
     var whatsNew by mutableStateOf<WhatsNew.Notes?>(null)
     var supportAsk by mutableStateOf(false)
+    /** The host sets it: only it knows whether this build can send reports, and when it was installed. */
+    var crashAsk by mutableStateOf(false)
     var seasonalTheme by mutableStateOf<ThemeSpec?>(null)
     var expandIntro by mutableStateOf(false)
     var battleStyleIntro by mutableStateOf(false)
@@ -62,7 +65,7 @@ class LibraryIntroState(private val prefs: Prefs) {
     }
 
     val anyActive: Boolean
-        get() = customizeIntro || appViewIntro || whatsNew != null || supportAsk || seasonalTheme != null || expandIntro || battleStyleIntro
+        get() = customizeIntro || appViewIntro || whatsNew != null || supportAsk || crashAsk || seasonalTheme != null || expandIntro || battleStyleIntro
 }
 
 /**
@@ -78,15 +81,17 @@ fun LibraryIntroModals(
     onOpenUrl: (String) -> Unit,
     releasesPageBase: String = "https://pokedaisy.com/releases/",
     onCustomize: (() -> Unit)? = null,
+    onCrashReports: () -> Unit = {},
 ) {
     if (blocked) return
     val customizeShown = state.customizeIntro && onCustomize != null
     val appViewShown = state.appViewIntro && !customizeShown
     val whatsNewShown = state.whatsNew != null && !customizeShown && !appViewShown
     val supportShown = state.supportAsk && !customizeShown && !whatsNewShown && !appViewShown
-    val seasonalShown = state.seasonalTheme != null && !customizeShown && !appViewShown && !whatsNewShown && !supportShown
-    val expandShown = state.expandIntro && !customizeShown && !appViewShown && !whatsNewShown && !supportShown && !seasonalShown
-    val battleStyleShown = state.battleStyleIntro && !customizeShown && !appViewShown && !whatsNewShown && !supportShown && !seasonalShown && !expandShown
+    val crashShown = state.crashAsk && !customizeShown && !appViewShown && !whatsNewShown && !supportShown
+    val seasonalShown = state.seasonalTheme != null && !customizeShown && !appViewShown && !whatsNewShown && !supportShown && !crashShown
+    val expandShown = state.expandIntro && !customizeShown && !appViewShown && !whatsNewShown && !supportShown && !crashShown && !seasonalShown
+    val battleStyleShown = state.battleStyleIntro && !customizeShown && !appViewShown && !whatsNewShown && !supportShown && !crashShown && !seasonalShown && !expandShown
 
     if (customizeShown) {
         val later = prefs.customizeAsk == com.pokedaisy.app.companion.FirstLook.ASK_LATER
@@ -127,6 +132,20 @@ fun LibraryIntroModals(
             onLater = { prefs.supportAskAt = SupportAsk.remindAt(prefs.playMillis); state.supportAsk = false },
             onNoThanks = { prefs.supportAskAt = SupportAsk.noThanksAt(prefs.playMillis); state.supportAsk = false },
             onSupporter = { prefs.supportAskSupporter = true; state.supportAsk = false },
+        )
+    } else if (crashShown) {
+        // Shown = asked, whatever the answer (or none, if the app goes away): only once.
+        LaunchedEffect(Unit) { prefs.crashReportsAsked = true }
+        OptionConfirm(
+            title = com.pokedaisy.app.companion.i18n.tr("CRASH REPORTS?"),
+            message = com.pokedaisy.app.companion.i18n.tr(
+                "When PokéDaisy crashes, it can send a report so the bug gets fixed sooner: the device model, iOS version and where the app crashed. Never your ROMs, saves or anything personal. You can change this any time in Settings.",
+            ),
+            confirmLabel = com.pokedaisy.app.companion.i18n.tr("SEND REPORTS"),
+            cancelLabel = com.pokedaisy.app.companion.i18n.tk("NO THANKS"),
+            m = m,
+            onDismiss = { state.crashAsk = false },
+            onConfirm = { state.crashAsk = false; onCrashReports() },
         )
     } else if (seasonalShown) {
         val theme = state.seasonalTheme ?: return

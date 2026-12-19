@@ -33,7 +33,9 @@ struct want { const char* fixture; const struct pd_config* cfg; int dexCount; co
 static const int POLISHED_CAUGHT[] = { 16, 155, 0 }, POLISHED_SEEN[] = { 16, 152, 155, 0 };
 #define W(f, C, n) { f, &PD_GB_CONFIG_##C, n, NULL, NULL }
 static const struct want WANT[] = {
-    W("red", RED, 151), W("blue", BLUE, 151), W("yellow", YELLOW, 151), W("purered", PURE_RED, 151),
+    W("red", RED, 151), W("blue", BLUE, 151), W("yellow", YELLOW, 151), W("purered", PURE_RED, 151), W("brown", BROWN, 252), W("brown_v601", BROWN_V601, 252),
+    W("red_gen2_graphics", RED_GEN2_GRAPHICS, 151), W("yellow_gen2_graphics", YELLOW_GEN2_GRAPHICS, 151), W("shin_red", SHIN_RED, 151),
+    W("shin_blue", SHIN_BLUE, 151), W("puregreen", PURE_GREEN, 151),
     W("crystal", CRYSTAL, 251), W("gold", GOLD, 251), W("silver", GOLD, 251), W("crystal_clear", CRYSTAL_CLEAR, 251),
     W("crystal_de", CRYSTAL_DE, 251), W("gold_de", GOLD_DE, 251), W("silver_de", SILVER_DE, 251),
     { "polished_crystal", &PD_GB_CONFIG_POLISHED, 0x123, POLISHED_CAUGHT, POLISHED_SEEN },
@@ -127,6 +129,32 @@ int main(int argc, char** argv) {
                 break;
             }
         }
+        pages++;
+    }
+    // Brown: 1-230 and No.252 (its flags No.231's, its page internal index 0xED's), pictures of two kinds, the rest unused.
+    static const char* const BROWN[] = {"Pokemon Brown (v6.1.2).gb", "Pokemon Brown (v6.0.1).gb"};
+    for (size_t k = 0; argc > 2 && k < 2; k++) {
+        char p[2048];
+        snprintf(p, sizeof p, "%s/%s", argv[2], BROWN[k]);
+        FILE* f = fopen(p, "rb");
+        if (!f) { printf("skip %s pages (no ROM)\n", BROWN[k]); continue; }
+        static uint8_t rom[2 << 20];
+        size_t n = fread(rom, 1, sizeof rom, f);
+        fclose(f);
+        static struct pd_game g;
+        memset(&g, 0, sizeof g);
+        pd_game_detect(&g, rom, n);
+        g.rom = rom; g.romSize = n; g.loadId = (unsigned) k + 200;
+        pd_game_identify(&g);
+        struct pd_dex_entry e;
+        static uint32_t sprite[PD_SPRITE * PD_SPRITE];
+        for (int d = 1; d <= 253; d++) {
+            const bool listed = d <= 230 || d == 252;
+            const bool page = pd_dex_entry(&g, d, &e) && e.category[0] && e.description[0] && pd_dex_sprite(&g, d, sprite);
+            if (page != listed || (pd_dex_species(&g, d) > 0) != listed) { printf("FAIL %s No.%d\n", BROWN[k], d); bad++; break; }
+        }
+        if (!pd_dex_entry(&g, 1, &e) || strcmp(e.category, "SEED") || e.heightIn != 28 || e.weightLbs10 != 150) { printf("FAIL %s No.1\n", BROWN[k]); bad++; }
+        if (!pd_dex_entry(&g, 252, &e) || strcmp(e.category, "GLITCHBIRD")) { printf("FAIL %s No.252\n", BROWN[k]); bad++; }
         pages++;
     }
     if (argc > 2) printf("gb dex pages: %d carts\n", pages);

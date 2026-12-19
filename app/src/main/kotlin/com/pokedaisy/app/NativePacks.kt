@@ -14,6 +14,8 @@ import java.util.zip.GZIPInputStream
  *    file's name, size and SHA-256 in `assets/native-packs/n3ds.properties` (app/build.gradle.kts writes it from the
  *    library it leaves out) and the file sits beside the release's other files (dl.pokedaisy.com/<tag>/). A build that
  *    keeps the library in the APK (debug) has no such asset and loads it as before.
+ *  - [N3DS_RF]: the second 3DS core (libpk_n3ds_rf.so, Azahar RF, 3DS CORE), packed the same way beside it
+ *    (`assets/native-packs/n3ds-rf.properties`), downloaded the first time a game starts on it.
  *  - [PC_CORE]: the PC fan games' core (mkxp-z's libretro core, scripts/build_pc_core.sh): the same file across app
  *    versions until the core changes, so its name, size and hash are written here.
  * A download is a gzip, unpacked as it arrives, its SHA-256 checked before the file takes its place; nothing that
@@ -26,6 +28,7 @@ object NativePacks {
     class Pack(val id: String, val fileName: String, val url: String, val sha256: String, val size: Long, val gzipSize: Long)
 
     const val N3DS = "n3ds"
+    const val N3DS_RF = "n3ds-rf"
     const val PC_CORE = "pc-core"
 
     /** The PC core's hosted build (scripts/build_pc_core.sh; replace all four together when the core is rebuilt). */
@@ -39,10 +42,10 @@ object NativePacks {
 
     /** The pack [id] this build downloads, or null when it needs none (the code is in the APK, or none is hosted). */
     fun pack(context: Context, id: String): Pack? = when (id) {
-        N3DS -> runCatching {
+        N3DS, N3DS_RF -> runCatching {
             val p = java.util.Properties()
-            context.assets.open("native-packs/n3ds.properties").use { p.load(it) }
-            Pack(N3DS, p.getProperty("file"), p.getProperty("url"), p.getProperty("sha256"),
+            context.assets.open("native-packs/$id.properties").use { p.load(it) }
+            Pack(id, p.getProperty("file"), p.getProperty("url"), p.getProperty("sha256"),
                 p.getProperty("size").toLong(), p.getProperty("gzipSize").toLong())
         }.getOrNull()
         PC_CORE -> if (PC_CORE_URL.isEmpty()) null

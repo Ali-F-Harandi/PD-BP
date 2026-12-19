@@ -43,6 +43,7 @@ class DsTransitionHold {
     private var halfLit = 0
     private var lastFade = 0
     private var stillFrames = 0
+    private var darkFrames = 0
     // Released without the game coming back (a shade that stayed, the cap): not again until the screens are lit.
     private var blocked = false
 
@@ -71,14 +72,19 @@ class DsTransitionHold {
             halfLit = 0
             lastFade = fade
             stillFrames = 0
+            darkFrames = 0
             return true
         }
         frames++
         if (topGoing) fast = true
         // A shade that holds still part way down (a page's own, not a fade on its way): not a transition.
         stillFrames = if (fading && fade == lastFade && partial(fade)) stillFrames + 1 else 0
+        // One screen kept all the way down while the other is lit and steady: a game that leaves its touch screen dark on
+        // the field (Heartfelt Gold and Boundless Black 2 after a battle, engine B at 16), not a load. Before, only the cap
+        // let go: the picture stood still 10 s while the game ran (PD-Q6KLJH, PD-G4GZ3M, 1.7.1 / 1.7.2-beta.1).
+        darkFrames = if (fade == lastFade && oneScreenDown(fade, darkTop, darkBottom)) darkFrames + 1 else 0
         lastFade = fade
-        if (stillFrames >= STILL_FRAMES || frames >= MAX_FRAMES) {
+        if (stillFrames >= STILL_FRAMES || darkFrames >= DARK_FRAMES || frames >= MAX_FRAMES) {
             blocked = true
             return release()
         }
@@ -100,6 +106,13 @@ class DsTransitionHold {
 
     private fun partial(fade: Int): Boolean = (fade and 0xFF) in 1..15 || (fade shr 8 and 0xFF) in 1..15
 
+    /** One engine's brightness all the way down (16), the other screen untouched and not dark. */
+    private fun oneScreenDown(fade: Int, darkTop: Boolean, darkBottom: Boolean): Boolean {
+        val a = fade and 0xFF
+        val b = fade shr 8 and 0xFF
+        return a == 0 && !darkTop && b >= 16 || b == 0 && !darkBottom && a >= 16
+    }
+
     companion object {
         /** Frames the touch screen must be lit (and no fade running) before the hold lets go: HeartGold's party slides its
          * rows in for ~12 after its first lit frame. */
@@ -110,6 +123,10 @@ class DsTransitionHold {
 
         /** Frames a fade may stay at one step part way before it counts as a page's shade, not a fade. */
         const val STILL_FRAMES = 20
+
+        /** Frames one screen may stay all the way down, the other lit, before that counts as the game's own look (a second:
+         * HeartGold's party darkens its touch screen ~11 frames before the top one, a load ~32 with both down). */
+        const val DARK_FRAMES = 60
 
         /** The most a hold runs (~10 s of game time). */
         const val MAX_FRAMES = 600

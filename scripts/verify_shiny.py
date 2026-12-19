@@ -138,6 +138,10 @@ TEAM_ROCKET = (GBA + "/Pokemon Team Rocket Dragonsden Version.gba",
 QZ_EN_SAV = os.path.expanduser("~/Documents/RetroArch/saves/mGBA/Pokemon Quetzal (Alpha 9.0) (English).sav")
 QZ_ES_SAV = os.path.expanduser("~/Documents/RetroArch/saves/mGBA/Pokemon Quetzal (Alpha 9.0) (Spanish).sav")
 LAZARUS_BOOT = open(os.path.join(CAPTURE, "boot", "default.txt")).read() + "press B\nwait 20\n" * 3
+# Modern Emerald v3.6: its save's field (modern_emerald_battle.txt before its battle), then its SHINY CHANCE set in the save
+# (SaveBlock1 + 0x3DA4, bits 4-7: 0 = 1 in 8192, 2 = 1 in 2048), which its own shiny check reads every time.
+ME_FIELD = boot_text("modern_emerald_battle.txt", "BPEE", True)
+ME_CHANCE2 = ME_FIELD + "poke8p 0x030036F0 0x3DA4 0x20\n"
 IMPERIUM_GRASS = ["hold DOWN 40"] + ["hold LEFT 17", "hold RIGHT 17"] * 30 + ["wait 30"]
 
 HACKS = [
@@ -182,6 +186,7 @@ HACKS = [
     ("TMT2", "BPEE", 0, "tmt2", ("tmt2_battle.txt", True), 0x081DC369, 0x0203FF00, EXPANSION_WHOLE),
     ("MARIOMON_V1_5_2", "BPEE", 0, "mariomon_v1_5_2", ("mariomon_battle.txt", True), 0x080BEE71, 0x0203FF00, MARIOMON_WHOLE),
     ("MARIOMON_V1_5_1", "BPEE", 0, "mariomon_v1_5_1", ("mariomon_battle.txt", True), 0x080BED91, 0x0203FF00, MARIOMON_WHOLE),
+    ("MARIOMON_V1_4_2", "BPEE", 0, "mariomon_v1_4_2", ("mariomon_battle.txt", True), 0x080BCD99, 0x0203FF00, MARIOMON_WHOLE),
     ("MARIOMON_V1_3", "BPEE", 0, "mariomon_v1_3", ("mariomon_battle.txt", True), 0x080BCF15, 0x0203FF00, MARIOMON_WHOLE),
     ("MARIOMON_V1_2_2", "BPEE", 0, "mariomon_v1_2_2", ("mariomon_battle.txt", True), 0x080BCF95, 0x0203FF00, MARIOMON_WHOLE),
     ("MARIOMON_V1_2_1", "BPEE", 0, "mariomon_v1_2_1", ("mariomon_battle.txt", True), 0x080BCF95, 0x0203FF00, MARIOMON_WHOLE),
@@ -209,6 +214,8 @@ HACKS = [
     ("TEAM_ROCKET", "BPEE", 0, TEAM_ROCKET, ("team_rocket_battle.txt", True), 0x080CEDC5, 0x0203F800, EXPANSION_WHOLE),
     # No ScriptContext_SetupScript found: walked encounters (imperium_battle's Route 101 grass).
     ("IMPERIUM", "BPEE", 0, "imperium", ("rhh_splash.txt", False), ("walk", None, 0x02037850, IMPERIUM_GRASS), 0x0203FF00),
+    ("MODERN_EMERALD", "BPEE", 0, "modern_emerald_modern", (ME_FIELD, False), 0x081D940D, 0x0203FD00),
+    ("MODERN_EMERALD_SC2", "BPEE", 0, "modern_emerald_modern", (ME_CHANCE2, False), 0x081D940D, 0x0203FD00),
     ("GS_CHRONICLES", "BPRE", 0, "gs_chronicles", ("gs_chronicles.txt", False), 0x08069AE5, 0x0203F400),
 ]
 

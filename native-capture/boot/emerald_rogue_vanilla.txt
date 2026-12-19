@@ -1,0 +1,6 @@
+# Pokémon Emerald Rogue v2.2.1-Vanilla from its save: CONTINUE, then the hub (its menus drop presses shorter than ~8 frames).
+wait 600
+hold A 8
+wait 300
+hold A 8
+wait 600

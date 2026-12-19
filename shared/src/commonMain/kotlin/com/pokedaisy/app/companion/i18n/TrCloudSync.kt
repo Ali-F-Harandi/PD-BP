@@ -7,6 +7,8 @@ package com.pokedaisy.app.companion.i18n
  */
 internal val trCloudSync: Map<String, Tr> = mapOf(
     // The row and the page titles.
+    // The library's rail / bar: CLOUD SYNC's place.
+    "CLOUD" to Tr(ja = "クラウド", fr = "CLOUD", de = "CLOUD", it = "CLOUD", es = "NUBE", br = "NUVEM", pt = "NUVEM", ko = "클라우드", zh = "云端"),
     "CLOUD SYNC" to Tr(ja = "クラウドどうき", fr = "SYNCHRO CLOUD", de = "CLOUD-SYNC", it = "SYNC CLOUD", es = "SINCRO EN LA NUBE", br = "SINCRONIA NA NUVEM", pt = "SINCRONIZAÇÃO NA NUVEM", ko = "클라우드 동기화"),
     "CLOUD SAVES" to Tr(ja = "クラウドの セーブ", fr = "SAUVEGARDES CLOUD", de = "CLOUDSPIELSTÄNDE", it = "SALVATAGGI CLOUD", es = "PARTIDAS EN LA NUBE", br = "SAVES NA NUVEM", pt = "GRAVAÇÕES NA NUVEM", ko = "클라우드 세이브"),
     "DEVICES" to Tr(ja = "デバイス", fr = "APPAREILS", de = "GERÄTE", it = "DISPOSITIVI", es = "DISPOSITIVOS", br = "DISPOSITIVOS", pt = "DISPOSITIVOS", ko = "기기"),
@@ -103,6 +105,7 @@ internal val trCloudSync: Map<String, Tr> = mapOf(
     "SYNC SAVES" to Tr(ja = "セーブを どうき", fr = "SYNCHRO DES SAUVEGARDES", de = "SPIELSTÄNDE SYNCEN", it = "SINCRONIZZA SALVATAGGI", es = "SINCRONIZAR PARTIDAS", br = "SINCRONIZAR SAVES", pt = "SINCRONIZAR GRAVAÇÕES", ko = "세이브 동기화"),
     "BACKUPS PER GAME" to Tr(ja = "ゲームごとの バックアップ", fr = "COPIES PAR JEU", de = "BACKUPS PRO SPIEL", it = "BACKUP PER GIOCO", es = "COPIAS POR JUEGO", br = "BACKUPS POR JOGO", pt = "CÓPIAS POR JOGO", ko = "게임별 백업"),
     "COVERS" to Tr(ja = "カバー", fr = "JAQUETTES", de = "COVER", it = "COPERTINE", es = "PORTADAS", br = "CAPAS", pt = "CAPAS", ko = "커버"),
+    "LIVE VIEW" to Tr(ja = "ライブビュー", fr = "EN DIRECT", de = "LIVE-ANSICHT", it = "VISTA LIVE", es = "EN DIRECTO", br = "AO VIVO", pt = "EM DIRETO", ko = "실시간 보기"),
     "MOBILE DATA" to Tr(ja = "モバイルデータ", fr = "DONNÉES MOBILES", de = "MOBILE DATEN", it = "DATI MOBILI", es = "DATOS MÓVILES", br = "DADOS MÓVEIS", pt = "DADOS MÓVEIS", ko = "모바일 데이터"),
     "NOTHING" to Tr(ja = "なし", fr = "RIEN", de = "NICHTS", it = "NIENTE", es = "NADA", br = "NADA", pt = "NADA", ko = "없음"),
     "DELETE CLOUD DATA" to Tr(ja = "クラウドの データを けす", fr = "SUPPRIMER LES DONNÉES CLOUD", de = "CLOUDDATEN LÖSCHEN", it = "ELIMINA DATI CLOUD", es = "BORRAR DATOS DE LA NUBE", br = "EXCLUIR DADOS DA NUVEM", pt = "ELIMINAR DADOS DA NUVEM", ko = "클라우드 데이터 삭제"),

@@ -8,6 +8,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.view.MotionEvent
+import com.pokedaisy.app.companion.data.BATTLE_INPUT_BAG_OPEN
+import com.pokedaisy.app.companion.data.BATTLE_INPUT_PARTY_OPEN
+import com.pokedaisy.app.companion.data.GameField
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
@@ -47,13 +50,23 @@ object NdsBottomFrame {
     const val H = 192
 
     private val lock = Any()
-    private val pixels: ByteBuffer = ByteBuffer.allocateDirect(W * H * 4)
-    private val pixelWords: LongBuffer = pixels.duplicate().asLongBuffer()
+    private val uiLock = Any()
+    // Triple-buffered direct pixel buffers: emu thread writes into writePixels outside lock, swaps with
+    // readyPixels under lock in O(1); UI thread swaps readyPixels with uiPixels under lock in O(1) and runs
+    // bitmap.copyPixelsFromBuffer(uiPixels) outside lock so emu and UI never contend.
+    private var writePixels: ByteBuffer = ByteBuffer.allocateDirect(W * H * 4)
+    private var readyPixels: ByteBuffer = ByteBuffer.allocateDirect(W * H * 4)
+    private var uiPixels: ByteBuffer = ByteBuffer.allocateDirect(W * H * 4)
+    private var readyDirty = false
     /** The core's bottom-screen buffer while a DS core runs ([bind] / [unbind]). */
     private var source: ByteBuffer? = null
     private var sourceWords: LongBuffer? = null
-    /** The frame in [pixels] is the one the views last drew (or were told to draw): set again only by a frame that differs. */
+    /** The frame last published is the one the views last drew (or were told to draw): set again only by a frame that
+     * differs, told by [lastHash1] / [lastHash2] (a 128-bit hash of it, emu thread only). A frame stays for the views
+     * across [unbind] / [bind], as before (the next game's first frame replaces it). */
     private var fresh = false
+    private var lastHash1 = 0L
+    private var lastHash2 = 0L
     private val views = CopyOnWriteArrayList<NdsTouchScreenView>()
 
     /** Emu thread, once the DS core is up. */
@@ -76,24 +89,33 @@ object NdsBottomFrame {
      * quarter of a core on a Galaxy S9). */
     fun publish() {
         if (held) return
-        synchronized(lock) {
-            val src = source ?: return
-            if (fresh && sameAsShown()) return
-            fresh = true
-            src.rewind()
-            pixels.clear()
-            pixels.put(src)
-            blank = isOneColour()
+        val src = source ?: return
+        val words = sourceWords ?: return
+        var h1 = -3750763034362895579L
+        var h2 = 0x9E3779B97F4A7C15UL.toLong()
+        val cap = words.capacity()
+        for (i in 0 until cap) {
+            val v = words.get(i)
+            h1 = (h1 xor v) * 1099511628211L
+            h2 = java.lang.Long.rotateLeft(h2 xor v, 13) * 0xBF58476D1CE4E5B9UL.toLong()
         }
+        if (fresh && h1 == lastHash1 && h2 == lastHash2) return
+        val dst = writePixels
+        src.rewind()
+        dst.clear()
+        dst.put(src)
+        val isBlank = isOneColour(dst)
+        synchronized(lock) {
+            if (source == null) return
+            writePixels = readyPixels
+            readyPixels = dst
+            readyDirty = true
+        }
+        fresh = true
+        lastHash1 = h1
+        lastHash2 = h2
+        blank = isBlank
         for (v in views) v.postInvalidateOnAnimation()
-    }
-
-    // ~24,600 words: a few hundredths of a millisecond, against a copy, an upload and a draw on two threads.
-    private fun sameAsShown(): Boolean {
-        val a = sourceWords ?: return false
-        val b = pixelWords
-        for (i in 0 until b.capacity()) if (a.get(i) != b.get(i)) return false
-        return true
     }
 
     /** The last frame is one colour (a fade, an evolution's blank touch screen): nothing there to touch. */
@@ -101,12 +123,12 @@ object NdsBottomFrame {
         private set
 
     // A 16 x 12 grid of the frame's pixels all alike.
-    private fun isOneColour(): Boolean {
-        val first = pixels.getInt(0)
+    private fun isOneColour(buf: ByteBuffer): Boolean {
+        val first = buf.getInt(0)
         for (gy in 0 until 12) for (gx in 0 until 16) {
             val x = gx * W / 16 + W / 32
             val y = gy * H / 12 + H / 24
-            if (pixels.getInt((y * W + x) * 4) != first) return false
+            if (buf.getInt((y * W + x) * 4) != first) return false
         }
         return true
     }
@@ -114,9 +136,18 @@ object NdsBottomFrame {
     /** A copy of the frame shown now (the held one while [held]). */
     fun snapshot(): Bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888).also { copyInto(it) }
 
-    internal fun copyInto(bitmap: Bitmap) = synchronized(lock) {
-        pixels.rewind()
-        bitmap.copyPixelsFromBuffer(pixels)
+    internal fun copyInto(bitmap: Bitmap) = synchronized(uiLock) {
+        val buf = synchronized(lock) {
+            if (readyDirty) {
+                val tmp = uiPixels
+                uiPixels = readyPixels
+                readyPixels = tmp
+                readyDirty = false
+            }
+            uiPixels
+        }
+        buf.rewind()
+        bitmap.copyPixelsFromBuffer(buf)
     }
 
     internal fun attach(v: NdsTouchScreenView) = views.add(v)
@@ -134,11 +165,13 @@ object NdsBottomFrame {
  * pick, Prefs.dsBottomCompanion). One button switches them, in the same place for both: centred in the bar the touch
  * screen's 4:3 leaves under it (COMPANION, or GAME SCREEN back), the companion taking the touch screen's area above it.
  * BACK with nothing left to go back from also returns to the touch screen (PokeDaisyActivity.companionBackTap).
- * DS TOUCH SCREEN > FILL ([fill], Prefs.dsTouchFill): the touch screen stretched over the whole display, the companion
+ * DS TOUCH SCREEN ([place], Prefs.dsTouchPlace, DsTouchPlace): TOP is the above; MIDDLE centres the touch screen, the bar
+ * in the room under it (a bar that needs more takes it from the gap above); BOTTOM puts the bar over it. STRETCH: the
+ * touch screen stretched over the whole display, the companion
  * too, and the switch a small see-through tab on the right edge halfway down - DS touch screens keep their buttons in
  * the corners and along the bottom, and a tab running off the edge is the side panel's way of opening the companion.
- * COMPANION BUTTON off ([switchShown], Prefs.companionTab) hides the switch, bar and tab alike: the touch screen then has
- * the display, and the COMPANION hotkey / BACK still switch.
+ * COMPANION BUTTON OFF ([switchShown], Prefs.companionSwitch) hides the switch, bar and tab alike: the touch screen then sits
+ * where its place says on black (MIDDLE: centred), and the COMPANION hotkey / BACK still switch.
  */
 @SuppressLint("ViewConstructor")
 class NdsBottomHost(
@@ -147,7 +180,7 @@ class NdsBottomHost(
     showCompanion: Boolean,
     /** The player switched: true = the companion now. */
     private val onSwitch: (Boolean) -> Unit,
-    fill: Boolean = false,
+    place: com.pokedaisy.app.companion.DsTouchPlace = com.pokedaisy.app.companion.DsTouchPlace.TOP,
     /** SETTINGS > COMPANION BUTTON: the switch shown at all. */
     switchShown: Boolean = true,
     /** A 3DS game's touch screen (its own SurfaceView, drawn by Azahar at its 4:3) in place of the DS picture. It stays
@@ -164,7 +197,7 @@ class NdsBottomHost(
     }
     private val companionView = companion()
     private var label by mutableStateOf(showCompanion)
-    private var tabbed by mutableStateOf(fill)
+    private var tabbed by mutableStateOf(place == com.pokedaisy.app.companion.DsTouchPlace.STRETCH)
     private var switchOn by mutableStateOf(switchShown)
     private val button = CompanionColors.track(ComposeView(context)).apply {
         setContent {
@@ -184,15 +217,16 @@ class NdsBottomHost(
     var showingCompanion = showCompanion
         private set
 
-    /** DS TOUCH SCREEN > FILL: the touch screen and the companion over the whole display, the switch a tab. */
-    var fill = fill
+    /** DS TOUCH SCREEN: where the touch screen goes; STRETCH = it and the companion over the whole display, the switch a tab. */
+    var place = place
         set(v) {
             if (field == v) return
             field = v
-            tabbed = v
-            touchView?.stretch = v
+            tabbed = fill
+            touchView?.stretch = fill
             relayout(width, height)
         }
+    private val fill get() = place == com.pokedaisy.app.companion.DsTouchPlace.STRETCH
 
     /** SETTINGS > COMPANION BUTTON: off, no switch and no bar for it. */
     var switchShown = switchShown
@@ -206,7 +240,7 @@ class NdsBottomHost(
 
     init {
         setBackgroundColor(Color.BLACK)
-        touchView?.stretch = fill
+        touchView?.stretch = place == com.pokedaisy.app.companion.DsTouchPlace.STRETCH
         addView(touch, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(companionView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.TOP))
         addView(button, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
@@ -228,8 +262,8 @@ class NdsBottomHost(
                 else minOf(h, (minOf(w.toFloat() / NdsBottomFrame.W, h.toFloat() / NdsBottomFrame.H) * NdsBottomFrame.H).toInt())
             }
             if (fill) {
-                touch.layoutParams = (touch.layoutParams as LayoutParams).apply { height = LayoutParams.MATCH_PARENT }
-                companionView.layoutParams = (companionView.layoutParams as LayoutParams).apply { height = LayoutParams.MATCH_PARENT }
+                touch.layoutParams = (touch.layoutParams as LayoutParams).apply { height = LayoutParams.MATCH_PARENT; topMargin = 0; gravity = Gravity.TOP }
+                companionView.layoutParams = (companionView.layoutParams as LayoutParams).apply { height = LayoutParams.MATCH_PARENT; gravity = Gravity.TOP }
                 button.layoutParams = (button.layoutParams as LayoutParams).apply {
                     width = LayoutParams.WRAP_CONTENT
                     height = LayoutParams.WRAP_CONTENT
@@ -242,13 +276,17 @@ class NdsBottomHost(
                 val screenH = minOf(h, (minOf(w.toFloat() / NdsBottomFrame.W, h.toFloat() / NdsBottomFrame.H) * NdsBottomFrame.H).toInt())
                 // With the switch hidden (COMPANION BUTTON off) there's no bar to keep: the touch screen as large as fits.
                 val minBar = if (switchShown) (resources.displayMetrics.density * 56).toInt() else 0
-                val bar = maxOf(h - screenH, minBar)
-                touch.layoutParams = (touch.layoutParams as LayoutParams).apply { height = h - bar; gravity = Gravity.TOP }
-                companionView.layoutParams = (companionView.layoutParams as LayoutParams).apply { height = h - bar }
+                val a = com.pokedaisy.app.companion.DsTouchPlace.arrange(place, h, screenH, minBar)
+                touch.layoutParams = (touch.layoutParams as LayoutParams).apply { height = a.touchH; topMargin = a.top; gravity = Gravity.TOP }
+                // The companion takes everything but the bar.
+                companionView.layoutParams = (companionView.layoutParams as LayoutParams).apply {
+                    height = h - a.bar
+                    gravity = if (a.barOnTop) Gravity.BOTTOM else Gravity.TOP
+                }
                 button.layoutParams = (button.layoutParams as LayoutParams).apply {
                     width = LayoutParams.MATCH_PARENT
-                    height = bar
-                    gravity = Gravity.BOTTOM
+                    height = a.bar.coerceAtLeast(1)
+                    gravity = if (a.barOnTop) Gravity.TOP else Gravity.BOTTOM
                 }
             }
             requestLayout()
@@ -383,6 +421,37 @@ fun DsTouchPane(showCompanion: Boolean, onSwitch: (Boolean) -> Unit, switchShown
 class DsBottomBattle {
     private var up = false
     private var tookIt = false
+    private var lastPromptMs = Long.MIN_VALUE / 2
+    private var aloneSinceMs = -1L
+    private var starting = false
+
+    /**
+     * Whether the touch screen is the only one with something to see, from the field read's bits, outside battles:
+     * before the overworld exists (HeartGold's main menu, black above; the new game's questions and naming screen), or a
+     * page that leaves the top screen one colour (its phrase picker). Not before it has been so for [ALONE_MS]: a menu's
+     * fade leaves the top blank for a quarter of a second. Once the touch screen has come up before the overworld it
+     * stays until there is one: what's asked there goes on between the two, and the companion has nothing to show yet.
+     */
+    fun onlyOnTouchScreen(fieldState: Int, nowMs: Long): Boolean {
+        val start = fieldState and SCREEN_BITS.inv() == GameField.KNOWN
+        val alone = fieldState and GameField.TOUCH != 0 &&
+            fieldState and (GameField.BATTLE or GameField.SCREEN or GameField.DARK_BOTTOM) == 0 &&
+            (start || fieldState and GameField.DARK_TOP != 0)
+        if (!alone) aloneSinceMs = -1L else if (aloneSinceMs < 0) aloneSinceMs = nowMs
+        val now = alone && nowMs - aloneSinceMs >= ALONE_MS
+        starting = start && (starting || now)
+        return now || starting
+    }
+
+    /**
+     * Whether the display should show the touch screen: the bag / party ([screenUp]) or a prompt the game puts on it
+     * ([prompt], see [asksOnTouchScreen]). A prompt is held for [PROMPT_HOLD_MS] after it last read, because a
+     * move-learning flow drops the touch screen for about a second between "Make it forget another move?" and the list.
+     */
+    fun wantsTouchScreen(screenUp: Boolean, prompt: Boolean, nowMs: Long): Boolean {
+        if (prompt) lastPromptMs = nowMs
+        return screenUp || nowMs - lastPromptMs < PROMPT_HOLD_MS
+    }
 
     /** [screenUp]: the game's bag / party is up now; [showingCompanion]: what the display shows. The companion's
      * new visibility for [NdsBottomHost.showForNow], or null to leave it. */
@@ -394,5 +463,25 @@ class DsBottomBattle {
             !screenUp && tookIt -> { tookIt = false; true.takeIf { !showingCompanion } }
             else -> null
         }
+    }
+
+    companion object {
+        const val PROMPT_HOLD_MS = 2000L
+
+        /** [onlyOnTouchScreen]: how long it has to be so (DsFieldStateTracker.PLAIN_TOP_FRAMES' 45 frames). */
+        const val ALONE_MS = 750L
+
+        /** The bits the screens' own pictures add (pk_nds_field_screen_bits): without them, KNOWN alone = no overworld yet. */
+        private const val SCREEN_BITS = GameField.TOUCH or GameField.DARK_TOP or GameField.DARK_BOTTOM
+
+        /**
+         * A battle prompt only the game's touch screen can answer (a YES / NO such as "Make it forget another move?",
+         * the forget-a-move list, "Use next Pokémon?"), from the field read's bits. A bag or party already counts through
+         * the battle input state, and the commands / moves are the battle buttons' own.
+         */
+        fun asksOnTouchScreen(fieldState: Int, input: Int): Boolean =
+            fieldState and GameField.BATTLE != 0 && fieldState and GameField.TOUCH != 0 &&
+                fieldState and GameField.TOUCH_BATTLE_MENU == 0 &&
+                input != BATTLE_INPUT_BAG_OPEN && input != BATTLE_INPUT_PARTY_OPEN
     }
 }

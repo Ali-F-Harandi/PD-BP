@@ -34,13 +34,20 @@ source archive is made from its tag.
 out and carries its name, size and SHA-256 (`assets/native-packs/n3ds.properties`, app/build.gradle.kts' `n3dsPack`); the library's
 first 3DS game downloads it (`PackDownloadWindow`) from `pokedaisy.com/dl/v<versionName>/libpk_n3ds-arm64-<hash>.so.gz`, so every
 release must stage that file beside its APK (`scripts/ci/android_release.sh` / `stage_files.sh` check). Debug builds keep it inside. The
+second 3DS core (1.7.2, 3DS CORE `AZAHAR RF`, Adreno only: `N3dsCore`, the `n3dsrf` module over `third_party/azahar-rf` + `azahar-rf-pokedaisy.patch`,
+docs/plans/azahar-rf-core.md) is a pack of its own the same way (`NativePacks.N3DS_RF`, `libpk_n3ds_rf-arm64-<hash>.so.gz`). Both libraries
+export only their bind function (`n3ds/src/main/cpp/exports.map`): `N3dsNative.use(core)` registers the natives to one, on the game thread. The
 PC games' core is the same kind of pack (`NativePacks.PC_CORE`, built by `scripts/build_pc_core.sh`, its URL / hash in the code once
 hosted). The site's counter counts `.so.gz` downloads apart from its public total (`packs` in `/api/downloads/v1/count.json`).
 **Blocked games** (`companion/data/BlockedGames.kt`, 2026-11-12; Ghost Grey, at its developer's request): a list by SHA-1 and CRC32,
 each with its reason and an optional link button. In a release a listed game plays as a plain game: the companion shows `BlockedView`
 (no picker, no BEST EFFORT, no ASK FOR SUPPORT), the activity turns off EXPAND, the field reads, the game-option patches, the makeover
 and the field items (`romBlocked`), the library tags it BLOCKED (black) and INFO says why; the site leaves it out. The support code stays.
-A new entry: its hashes, CRCs, sizes, reason (+ its
+The 3DS app and the Linux / Windows / Mac / Switch cores keep the same list: `3ds/core/pd_blocked_gen.c`, which `make gamedata` writes from
+`BlockedGames.kt` (`make gen-check` fails while it's stale). `pd_game.blocked` there turns the game's reading, EXPAND, the HUD, the quick menu,
+the makeover and the option patches off, `ui_blocked` draws the page; a new game feature in `pd_libretro.c` / `pd_session.c` that doesn't go by
+`game.cfg` checks it (`make -C 3ds test-blocked`).
+A new entry: `make gamedata` after it, its hashes, CRCs, sizes, reason (+ its
 eight translations in TrCompanion), the manual's "Games removed at their makers' request" and ROM_FEATURES' row.
 **Never announce a removed / blocked game** (the user's rule, 2026-12-03): no line about a game losing support or being removed
 or blocked in WHAT'S NEW, release notes (`releases.json`, a beta's notes too), posts, replies or any other messaging. The app's
@@ -116,6 +123,11 @@ Two of a 3DS game's tables are in its code, not an archive, and are found there 
 picture of the item archive an item draws. What the shared screens ask by id goes through hooks the session sets and clears: `OwnItemNames.lookup`,
 `itemIconLookup` (a held item's picture), `ownMoveFacts` (category, accuracy, PP, priority, the cart's description), `OwnTypeChart` (Gen 6's types and chart:
 without it the shared type lists fall back to the old games' chart, and a 3DS label like "ELECTRIC" finds no type at all).
+USE / GIVE / TAKE in a 3DS game (`N3dsBag`, pure; `N3dsSession.bagJob` runs it off the UI thread) write the party's encrypted records and the bag on the
+free field only; what an item does comes from the cart (`Gen6Items`), never a list of ours. `N3dsParty` is the CENTER, TMs and both orders the same way; a
+party slot is a place in the game's own list (`Gen6Reader.partyOrder`, changed by its SWITCH), never the record's place in memory. WILD ENCOUNTERS
+(`N3dsWild`) is a table in the field module's data, kept by the scene loop since the module is loaded again with its own bytes: check the bytes before any such write. A new write there: plan it in `N3dsBag` with a test, then headless with
+a save in the game and a reboot before a device.
 A worktree needs `local.properties` (the SDK; `pokedaisy.n3ds=false` without the Azahar submodule), the submodules (`git -c protocol.file.allow=always
 submodule update --init` clones them from the main checkout) and `test-fixtures/resources` linked from the main checkout, or the fixture tests skip quietly.
 
@@ -362,6 +374,20 @@ is one file, so the game list's SETTINGS > LICENSES carries NOTICE and every lic
 (`linux/licenses.cmake`, devkitPro's libraries' texts in `switch/licenses/`): a library added to its link adds its text
 there and its line to NOTICE.
 
+## PS Vita port (`vita/`)
+
+A homebrew `.vpk` (`vita/README.md`) on the 3DS port's portable C (`3ds/core`, `3ds/host`, `linux/*.c`,
+`shared/src/commonMain/cpp/pk_*.c`), mGBA only, drawn with libvita2d (submodule). **It changes nothing under `3ds/`:**
+the six shared files it needs changed are copies in `vita/core/` (`pd_library*.c`) and `vita/host/` (`pd_session.c/.h`),
+built instead of the originals; no shared header is changed, the Vita's additions are in `vita/core/pd_one_screen.h`.
+A change to one of those six originals is synced into its copy by hand (`diff 3ds/core/X vita/core/X`), then
+`python3 scripts/check_vita_copies.py --synced`: `make gen-check` / CI fail until it is. Its own
+settings rows are frontend rows (`pd_host_info.front*`), kept in `ux0:data/pokedaisy/vita.ini`. Check UI changes in
+`vita/desktop/` (`pd_vita_sim`: the port over fake Sony / vita2d calls, scripted input, PNG shots). CI: the `vita` job
+(`scripts/ci/vita.sh`, VitaSDK pinned there; `make vita`). Public from 1.7.2-beta.2 as an early preview (the user's call, 2026-12-17):
+`docs/manual/vita.md`, `legal.md`'s "The PS Vita version", the site's PS VITA card; everything said about it keeps to the Switch
+section's legal rules (no modding guide, link or exploit name anywhere, no Sony keys, firmware or art).
+
 ## Testing: quick by default, full runs only with the user's OK
 
 The user runs several agents at once and runs the full suites about once a day, so (the user's rule, 2026-11-01):
@@ -437,12 +463,17 @@ HELP and narrows its buttons when they'd cut POKéDAISY short (`compactActions`)
 `theme/AppView.kt`, `Prefs.appView`, NEW tag `APP_VIEW`; a new install starts on MODERN and an update keeps RETRO, decided once at app start by `FirstLook` (the
 user's call, 2026-11-28), which also makes the Library ask about CUSTOMIZE once after the update, `CustomizeIntro`, in VIEW's old pick's place): RETRO is everything below. MODERN (after X / Y and later games) is `UiStyle.MODERN`'s palette under
 `CompanionSkins.MODERN`, everywhere (a 3DS game's own smooth skin still wins in game on GAME COLORS; in RETRO it gives way to the pixel menus in its colour, and on MY THEME its backdrop and party colours go too, `CompanionSkins.n3dsOwnLook`, 2026-11-29): smooth corners `radiusScale`d, hairline frames
-(`frameScale` in `inPx`), soft drop shadows (`drawSoftShadow`), gradient keys, no text shadows, `AppFont.MODERN` (Nunito 600 / 800, OFL,
+(`frameScale` in `inPx`), soft drop shadows (`drawSoftShadow`), no text shadows, `AppFont.MODERN` (Nunito 500 / 600 / 800, OFL,
 cut to Latin; put on with the view, RETRO's font kept in `Prefs.appFontRetro`), bold = the font's weight. Its own pieces where a screen
-draws its own: `ModernLook.kt` (`modernView`, `ModernBackdrop`, `ModernPartySlot`, HP bar, status chip; the party after Sword / Shield's screen, 2026-11-20: `PartyGrid` in MODERN lays the six out as a column of pills on the accent's slanted band (a short companion or a narrow one: two columns of three, no stage, each pill's level beside its HP bar), `drawModernPartyWindow`, the cursor's pill dark with a chevron, and `ModernPartyStage` beside them - the cursor's front picture from `LocalPartyDex`, its types - past `MODERN_STAGE_ASPECT`; tags on a pill's top edge, `modernBadgeRoom`), `ModernIcons.kt` (`ModernGlyph`:
+draws its own: `ModernLook.kt` (`modernView`, `ModernBackdrop` - its light page about 88% light in the theme's / game's hue, so white cards stand out: the user's call, 2026-12-17 -, `ModernPartySlot`, HP bar, status chip; the party after Sword / Shield's screen, 2026-11-20: `PartyGrid` in MODERN lays the six out as a column of pills on the accent's slanted band (a short companion or a narrow one: two columns of three, no stage, each pill's level beside its HP bar), `drawModernPartyWindow`, the cursor's pill dark with a chevron, and `ModernPartyStage` beside them - the cursor's front picture from `LocalPartyDex`, its types - past `MODERN_STAGE_ASPECT`; tags on a pill's top edge, `modernBadgeRoom`), `ModernIcons.kt` (`ModernGlyph`:
 our own drawings, a glyph or a gradient tile; `forPixel` swaps `PixelIcon` / `ShadowedPixelIcon`'s one-colour drawings), the library's
 pills, rail, header icons, covers (`CategoryArt`), tags (`GameTagBox`), `PlatinumButton` / `ButtonLabel`, the bag (`ModernBag`). The game's
-own art stays (region map, card, icons). Both views: the top screen's header is a band along the screen's top edge (`LibraryHeaderBar`,
+own art stays (region map, card, icons). **MODERN's buttons** (`ModernButtons.kt`, 2026-12-17, the user's design over many rounds, after the 3DS games' capsules): a thin
+white rim, a line in a darker shade of the button's own colour, the face, a slight shadow; the usual light button is a pale wash of the
+accent with a pale line. `modernButton(base)` draws every one of them (`OptionButton`, `PlatinumButton`, SETTINGS' / GUIDE's / the bag's / the DEX's
+tabs, the open tab), `modernBar` the tab bar; a 3DS game in its own look adds a pattern at 13% (`ModernButtons.Look`). Labels are Nunito Medium at 0.9
+(`LocalButtonText`, `forButton()`; the weight made by `scripts/gen_nunito_medium.py`), words on a battle button 28 / 20 / 16 sp. Dark words on one: pass
+`wash`, never a pale `fill` (faces are darkened for white letters). Battle Revolution keeps its glass (`modernButtons` false). Both views: the top screen's header is a band along the screen's top edge (`LibraryHeaderBar`,
 `AppPageTitle(docked)`); every library list's games are cards apart, in both views (2026-11-29, the user's call: RETRO's one window of rows went; `LocalListSegment` is left for other lists). A new screen
 that draws its own look: check `modernView`. ui-preview `-Pview=MODERN`, `modern-icons`, `library-view-intro*`.
 **The look settings apply everywhere** (2026-11-20, the user's call after VIEW IN GAME / COMPANION LOOK confused players): VIEW, THEME,
@@ -656,10 +687,14 @@ and a done flag, their shape on the record; Rhythm's three lists under the game'
 `gen_gamedata.py --new-schema gen3_missions`, set its three list fields back to long_list / int_list (it writes ref). Elite Redux has the quest menu's code but no way to open it: no tab. Another game: a `MissionTable` layout of its own.
 **HOME tab** (2026-11-24, 1.7.0, `docs/plans/companion-home.md`; NEW tag `HOME_TAB`): the first tab for everyone, a house icon chip
 counted in the bar's five (`Prefs.companionTabs` puts it first on an older pick once, the last tab going under MORE; hideable in TAB BAR);
-the companion opens on the bar's first tab (`initialTab` ""). A status bar along its top (`GameStatusBar`: the game, money, the clock, the battery; left out while STATUS BAR is on COMPANION), cards (`HomeCard`: PARTY, MAP, TRAINER) and six shortcuts (tab ids)
-from SETTINGS > HOME TAB (`Prefs.homeCards` / `homeShortcuts`, shared by every game). `HomeLayouts` (pure, `HomeLayoutTest` over every
+the companion opens on the bar's first tab (`initialTab` ""). A status bar along its top (`GameStatusBar`: the game, money, the clock, the battery; left out while STATUS BAR is on COMPANION), cards (`HomeCard`: PARTY, MAP, TRAINER) and eight shortcuts
+from SETTINGS > HOME TAB, which EDIT at the strip's end opens (`Prefs.homeCards` / `homeShortcuts`, shared by every game). `HomeLayouts` (pure, `HomeLayoutTest` over every
 companion size) picks COMPACT / STANDARD / WIDE / TALL from the tab's room in GBA pixels and drops a card that doesn't fit rather than
 scroll; `HomeScreen` draws it from the menus' pieces, the map through the HUD's `MiniMapPicture`. BACK from a tab HOME opened returns to HOME.
+**Round two** (2026-12-17, the user's calls; NEW tag `HOME_ACTIONS`): the party is always six rows, one Pokémon each (`HomeLayouts.Row`: THREE / TWO / LINE / SLIM, the least
+important left out first, never a squeezed name; in MODERN a card each with a gap, in RETRO one ruled window); a shortcut is a tab id or a QUICK MENU action (`HomeTab.idOf`: `QUICK.PC`), run by the menu's own
+`QuickActions` on HOME's notices (`HomeShortcuts.kt`, `QuickActions.on`), never a second copy of one; PC, WILD and FF come first by default, and a
+player still on the old default gets the new one (`HomeTab.savedShortcuts`). In MODERN an action has a `ModernGlyph` (a new `QuickAction`: one there too).
 A new card: its `HomeCard`, its heights in `HomeLayouts.cardHeight`, its content in `HomeScreen`, the manual's HOME section.
 **Tab bar + GUIDE**: at most 5 tabs sit next to the SETTINGS gear (`MAX_BAR_TABS`); the
 player picks them in SETTINGS > TAB BAR (`Prefs.companionTabs`, shared by every game — only
@@ -763,7 +798,9 @@ ui-preview rebuilds the art from the decomp builds (or `-PartRoms` / `-Prom`), P
 LeafGreen / Emerald only (`NativeConfig.trainerCard`; the hacks copy the retail
 configs, so it is set on the retail ones alone; the German / French / Italian / Spanish carts, 2026-11-18, have their own
 `CardStyle.KANTO_DE` ... `HOENN_ES`: their tiles, font and widths as `*_CARD_*` blobs, their words read from the cart as a
-`*_CARD_TEXT` blob - never typed into the app - and FireRed's moved lines in `TrainerCardArt.EURO_KANTO`). `TrainerCard.kt` reads what `SetPlayerCardData` gathers (name, ID, play time, money, caught
+`*_CARD_TEXT` blob - never typed into the app - and FireRed's moved lines in `TrainerCardArt.EURO_KANTO`; English Ruby / Sapphire,
+2026-12-16, `CardStyle.RUBY_SAPPHIRE` / `_REV0`: their own card through `renderRubySapphire`, the old text engine's font 3, Emerald's
+palettes, its backdrop drawn in code, the Battle Tower line from `battleTowerOff`; ROM_FEATURES' note 118). `TrainerCard.kt` reads what `SetPlayerCardData` gathers (name, ID, play time, money, caught
 count regional until the National Dex, badge flags, stars, game stats XOR the encryption key, FireRed's
 Sticker Man vars); `TrainerCardArt.kt` draws the game's own card from ROM blobs `RomArt` caches raw
 (`rom-art/trainercard/*.bin`: card tiles, tilemaps, a palette per star count, badges, trainer pics,
@@ -977,12 +1014,20 @@ growth rates, one-byte text words `Gen1Charset.PURE`), its own icon sheet and de
 `Gen1DexTables.dexEntryData`), BATTLE_PARTY_MENU 1, a 30-item bag, GbField with its own banks. Its look is its default COLORS = OG:
 the Color's two-tone palettes (sampled headless), the DEX in its SGB palettes. No save of its own: the retail Red save converts
 through the game's updater on CONTINUE (`native-capture/boot/purergb.txt`: "Original Game", START, wCurMapTileset bit 7 cleared,
-NO to its Pallet warp, which froze headless). No EXPAND. PureGreen (a .bps the user has) isn't added. docs/DEVELOPMENT.md.
+NO to its Pallet warp, which froze headless). No EXPAND. PureGreen (`.PURE_GREEN`, 2026-12-13): `make green`, PureRed's RAM and
+tables, its own colours. docs/DEVELOPMENT.md.
 **Yellow Legacy v1.0.10 / Crystal Legacy v1.3.1 (2026-11-04)**: `GameKind.YELLOW_LEGACY` / `.CRYSTAL_LEGACY` (`isGen1` / `isCrystalFamily`), cRz-Shadows' pret forks; their
 builds (`$DECOMPS/pokeyellowlegacy` rgbds 0.6.1, `pokecrystallegacy` rgbds 0.5.2) are the patched carts byte for byte, so their .sym gives every address. Only what changed
 is generated (`shares`; moves, chart, TMs, items). Retail saves don't read right in either: `scripts/convert_save_legacy.py`, and a converted Yellow save must be walked in,
 not just looked at (a stale collision pointer turns the player without moving him). Yellow Legacy's status moves are the old BIRD slot, printed NORMAL (`typeless`); SLAM really
 is DRAGON. Crystal Legacy scales Chuck / Jasmine / Pryce by badges (`clScaledBoss`) and Red's done flag is EVENT_DEFEATED_RED. docs/DEVELOPMENT.md.
+**Ambrosia v3.2.1 (2026-12-15)**: `GameKind.AMBROSIA` (`isCrystalFamily`), AndrewC101's pokecrystal fork, an IPS over either Crystal. Its tag doesn't build
+the release, but bank 0, WRAM and every table read sit at the tag's .sym addresses but FollowerSpritePointers (79:43E5) and TrainerGroups: check a
+new address in the release's bytes. Its own 253 species (dex number = id, EGG 0xFE: `Gen2Config.egg`), its followers' sprites as party icons,
+256 metatiles in EXPAND (`gbBlocks256`: its LoadMetatiles fixed the 128 wrap), TMs reusable, a 2 x 3 battle party grid with no
+CANCEL or cursor tile (`Gen2Config.partyGrid`, `GbPartySwitch.grid`) and a four-item SWITCH menu. No GUIDE, BOXES or bag USE (renumbered items).
+v3.2.0 (`GEN2_AMBROSIA_V3_2_0`): its tag builds it byte for byte and shares 3.2.1's WRAM and bank 0, so a new build is mostly ROMX
+moves: diff the two tags' .sym, then check each table the companion reads (`gen_gen2_tables.py ambrosia_v3_2_0 --base`). docs/DEVELOPMENT.md.
 **Gold / Silver (2026-10-15)**: `GameKind.GOLD` / `.SILVER` (`isGoldSilver`, both in `isGen2` with the Crystal family),
 `GEN2_GOLD` / `GEN2_SILVER` - pret/pokegold's RAM (wBattleMon / wCurOTMon / wCurBattleMon in bank 0), Crystal's structs, menus and
 look (the party menu and PACK are Crystal's colours, sampled headless), one table set (`gen_gen2_tables.py gold_silver`). Dex pages
@@ -1036,8 +1081,12 @@ HG / SS clears the leaders' trainer flags for rematches; `readGen4Progress` adds
 where `DevicePerformance.looksWeak` or a 32-bit process: `companion/DsCoreSettings.kt`). `nds/pk_nds_core.cpp` hands pk_nds.h's
 calls to `pk_nds.cpp` (`pk_ndsm_*`) or `pk_nds_dsp.cpp` (`pk_ndsd_*`); a new pk_nds call goes in `pk_nds_cores.h`'s list and
 both cores. `nds/dsperate.cmake` makes the NDK fixes in the build directory, never in the submodule (the Linux port builds it
-unmodified; a moved line fails the configure). On DSperate EXPAND, DS RESOLUTION, PC / FLY calls and DS CPU BOOST are
-off and greyed out (`PokeDaisyActivity.dsperate`). States never cross cores (`pk_nds_state_matches_save` 2; the other core's
+unmodified; a moved line fails the configure). On DSperate EXPAND, DS RESOLUTION, PC / FLY / TRADE EVOS calls (pk_nds_call's job caller) and DS CPU
+BOOST are off and greyed out (`PokeDaisyActivity.dsperate`). The code helpers (EXP SHARE, LEVEL CAP, ALWAYS CATCH, LOW HP BEEP,
+FIELD POISON, EASY FISHING, NO HMS NEEDED, INSTANT TEXT, REUSABLE TMS) run on every core: `pk_nds_helpers_tick` +
+`pk_nds_call_hm_free` after each frame, writes through a write16 that tells that core's recompiler (DSperate's `ds::mem::store_code`,
+melonDS / BananaDS's `JIT.CheckAndInvalidate`); a new code helper goes there, never in one core's glue alone. **It writes only once the game has unpacked that code** (`pk_nds_code_settle.h`: a hook
+put in mid-unpack gets copied into other functions; White died on a white screen, 2026-12-17). States never cross cores (`pk_nds_state_matches_save` 2; the other core's
 resume is parked, `SaveStates.parkedResume`). Headless: `native-capture/dsp_dump` (nds_dump's commands, arm64 Linux only), which
 can't show 32-bit ARM's alignment faults: a byte buffer cast to `u16*` / `u32*` in DSperate's NEON code faulted on a Galaxy Tab A
 (fixed in the build copy, docs/DEVELOPMENT.md); try a new DSperate on a 32-bit device. HeartGold there: DSperate 60 fps, melonDS 16.
@@ -1050,8 +1099,8 @@ of DraStic's reverse-engineered 3D routines (its README's Provenance), so it isn
 trees can't share one; only `pk_ndsb_*` are exported (`exports.map`, `-Bsymbolic`), and it's built with native ELF TLS (melonDS
 reads a thread-local constantly), so libpokedaisy `dlopen`s it (`nds/pk_nds_bnd_load.cpp`): Android 10+ and AArch64 only,
 DS CORE offers BANANADS only there (`DsCore.bananaRuns`, set at app start; a saved BANANADS runs melonDS elsewhere). `bananads/pk_nds_bnd.cpp` is pk_nds.cpp's melonDS glue at DSperate's feature level plus
-DS CPU BOOST and EXPAND (`pk_nds_wide.cpp` built a second time, `PK_NDS_BANANADS`); no DS RESOLUTION, PC / FLY calls, STEADY or
-INSTANT TEXT / REUSABLE TMS's code writes (`pk_ndsb_code_write` says no). Its hires paths stay in the glue, never taken (scale 1). Its settings were measured on the Thor
+DS CPU BOOST and EXPAND (`pk_nds_wide.cpp` built a second time, `PK_NDS_BANANADS`); no DS RESOLUTION, PC / FLY / TRADE EVOS calls or STEADY;
+the code helpers and `pk_ndsb_code_write` as on the other cores (untried on a device). Its hires paths stay in the glue, never taken (scale 1). Its settings were measured on the Thor
 (uncapped FF on Black's Route 2): the 2D on its own thread at every scale, lazy frame ends, the adaptive scheduler slice
 (`slice_idle` 512, only for carts the field read knows: Golden Sun: Dark Dawn broke with it on BananaOS), at most 240 frames a
 second read back in uncapped FF and the sound mixed a quarter as often between them.
@@ -1102,13 +1151,17 @@ No GUIDE. Fixtures `origin_heartgold(_battle, _trainer)`; docs/DEVELOPMENT.md's 
 the US RAM and battle system, so the native side (EXPAND, FLY, PC, WILD, battle buttons) runs it as HeartGold unchanged. Its species ids are
 the Dex numbers to ARCEUS, then Dex + 50 (`HeartfeltGold.speciesOf` / `nationalOf`, `Gen4DexTables.speciesOf` / `dexOf`): anything keyed by
 Dex number goes through them. Its Pokédex's seen bits sit at +0x400 (`dexSeenOff`), its icons' palettes in `/a/0/2/8` member 9. docs/DEVELOPMENT.md.
+**HG Reloaded v0.9.6.4 (2026-12-17)**: its sibling (`hgReloaded`, `GEN4_HG_RELOADED`), with **the same ARM9 size**: ask `HgReloaded.matches` (the
+"HGRL" mark) before anything that knows Heartfelt by size. Its forms are species ids of their own (1076+, `formSpecies`). Retail code can be
+there and never run (its text printer), or be changed the way a helper would change it (its TMs): try a helper in the game before turning it on.
 **Renegade Platinum v1.3.0 (2026-11-06)**: Drayano's hack, US Platinum rev 1 edited in place (header, RAM, save and ARM9 retail's,
 but the shiny odds' word), so it runs as `GameKind.PLATINUM` everywhere the header decides (native side included).
 `RenegadePlatinum.matches` (overlay 16's pointer to its moved type chart, cart 0x221060) sets `renegadePlatinum` (ActiveTables, by
 the Poller): its types (Fairy = 9), moves, chart, TMs, icon palettes and wild rates are read from the cart (`NdsArt.readRenegade`,
 never bundled), names from its text as every DS cart's, its art under `nds/renegade/`; no GUIDE (`Guide.kt`). Its Classic patch
 differs only in `pl_personal.narc` and matches the same check. Fixtures `renegade_platinum(_battle)`; docs/DEVELOPMENT.md's
-"Renegade Platinum".
+"Renegade Platinum". Following Platinum's Fairy Type build rides the same path (its chart packed in overlay 16,
+`RenegadePlatinum.packedChart`) but keeps Platinum's GUIDE: `renegadePlatinum` alone doesn't mean Renegade's world (`platinumWorld`).
 **Blaze Black 2 / Volt White 2 Redux v1.4.1 (2026-11-12)**: the same path on Black 2 / White 2 (`Black2Redux`, `black2Redux`,
 `GEN5_*2_REDUX`, `NdsArt.readRedux`, art under `nds/redux/`, eight builds: + Classic / EVless / Classic EVless). Told apart by
 battle overlay 167's load address in the overlay table (cart 0xA02E4); its chart opens that overlay (Fairy = Gen 5's 17, which
@@ -1116,15 +1169,15 @@ battle overlay 167's load address in the overlay table (cart 0xA02E4); its chart
 **Boundless Black 2 v1.0 / v1.0.8 / v1.0.9 (2026-11-29 / 12-01 / 12-06)**: Black 2 edited in place under its own game code **IMWE** (`BoundlessBlack2`, `boundlessBlack2`,
 `GEN5_BLACK2_BOUNDLESS`, `NdsArt.readBoundless`, art under `nds/boundless/`), on Black 2's reader and native table (`pk_nds_boundless_black2`:
 the header's title, ARM9 offset and size). **Its code is on no per-cart list on purpose** (`DsBag`, `DsHmFree`, `ExpShare`...):
-add it to one only after trying that feature headless (WILD ENCOUNTERS and FLY were, 2026-11-29). Flags past 3,064 live in RAM banks of
+add it to one only after trying that feature headless (WILD ENCOUNTERS and FLY were, 2026-11-29; the `gen5Qol` builds' bag, TRADE EVOS, POKéMON CENTER, TMs and party / move order go by `DsWildRates.boundlessFeatures`, each tried on all four). Flags past 3,064 live in RAM banks of
 its own (`Build.flagBanks`: Johto's arrivals). **Every build moves its added code under the same header**: a `BoundlessBlack2.Build`
-each (told by its ARM9's CRC32, `buildOf`; offsets and RAM buffers its own, `gen5BoundlessConfig`); a new build gets its own row, never v1.0's offsets (and its header's ARM9 size and offset can change: v1.0.9's size 0x902A4, v1.1.0's offset 0x1D176000, `Build.arm9Size` / `arm9Offset`, the native check takes each). 1,085 species ids (the added ones 710+, National
+each (told by its ARM9's CRC32, `buildOf`; offsets and RAM buffers its own, `gen5BoundlessConfig`); a new build gets its own row, never v1.0's offsets (and its header's ARM9 size and offset can change: v1.0.9's size 0x902A4, v1.1.0's offset 0x1D176000, `Build.arm9Size` / `arm9Offset`, the native check takes each). **A build with no row is looked up in the cart** (`BoundlessFinder`, from 1.7.2: every table found once and agreeing, else not supported; PC / FLY off unless the code they call is Black 2's, `Build.calls`); `scripts/boundless_kit.py` is the same search in Python, writing a kit for 1.7.1 (`--play` runs it headless): change the two together. 1,085 species ids (the added ones 710+, National
 650 .. 1025 by its table: `speciesOf` / `nationalOf`), tables in the code it added (offsets in `BoundlessBlack2`); its DEX keeps the added
 species' bits in a buffer of its own (`Gen5ExtraDex`, bit = species id), its Town Map is one 512-wide map (Unova + Johto, places and FLY's towns read
-from the cart at start, marks on bits of their own: `markFlags`); no GUIDE; a 1 MB save melonDS picks by itself (never force Black 2's size); the
+from the cart at start, marks on bits of their own: `markFlags`); its machines past TM95 are its own (`BoundlessBlack2.Machine`: owned as a bit each at `Build.ownedMachines`, never in the save's TM pocket, fitting by the cart's `/a/0/2/5` "TML1" rows; each build's count its own, the Definitive Edition over v1.0.9's table moved too); no GUIDE; a 1 MB save melonDS picks by itself (never force Black 2's size); the
 patch needs the clean Black 2 dump (CRC32 D4427FD1), the `[b]` one builds a game that crashes at its first battle. Its own code fills the ITCM to 0x01FFFDA0,
-under `pk_nds_call`'s hook: the core puts the cart's bytes back after every job (`pk_nds_call_keep_itcm`, `BoundlessBlack2.ITCM_KEEP_*`, 8 KB
-from 0x01FFC000; left written over, its battle BAG / POKéMON hung), so a job writing past 0x01FFE000 needs that range widened first. docs/DEVELOPMENT.md's "Boundless Black 2".
+under `pk_nds_call`'s hook: the core puts the cart's bytes back after every job (`pk_nds_call_keep_itcm`, `BoundlessBlack2.ITCM_KEEP_*`, 12 KB
+from 0x01FFC000; left written over, its battle BAG / POKéMON hung; the Gen 5 bag job's arguments sit at 0x01FFEF00 there, `PK_NDS_ITEM5_ARGS_KEPT`), so a job writing past 0x01FFF000 needs that range widened first. docs/DEVELOPMENT.md's "Boundless Black 2".
 **DS LAYOUT (one screen held sideways, 2026-11-01; SETTINGS > SCREEN on both screens, `Prefs.dsLayout`, NEW tag)**: ONE SCREEN
 (default) / SIDE BY SIDE / LARGE + SMALL / PICTURE IN PICTURE / STACKED, picked from drawn miniatures (`DsLayoutPicker`); the
 stage places the screens (`GameStageLayout.dsArrange`, `DsLayouts.arrange`, edge to edge) over the game's own picture (`DsShots`:
@@ -1351,6 +1404,10 @@ refused in co-op like any load).
 DoPoisonFieldEffect call made `movs r0, #0`. Found by agbcc's code; FIELD POISON also by gcc's (`QuietPatches.poisonNewer`: the map type
 `cmp #9` test, then a call whose answer is checked `cmp r0, #2`: Heart and Soul, Dreamstone Mysteries, Platinum Emerald,
 each walked headless with a poisoned lead); N/A elsewhere.
+**ALWAYS CATCH** (2026-12-09, GAMEPLAY > QUALITY OF LIFE, `Prefs.alwaysCatch` OFF, NEW tag; `AlwaysCatch.kt`): a game-option patch, the
+Master Ball test's `bne` in Cmd_handleballthrow made a `nop` (agbcc's and Modern Emerald's gcc shape), only where that function is a loaded
+command table's entry 0xEF (CFRU's Unbound / Amethyst run their own: N/A). Pauses RetroAchievements (`setAlwaysCatchActive`); left out
+during a Nuzlocke run (`GameOptions.wanted`, the row says OFF IN A NUZLOCKE RUN).
 **POKéMON CENTER anywhere** (2026-11-14; the summary's pink CENTER button + the QUICK MENU's HEAL, NEW tag `POKEMON_CENTER`; `PokemonCenter.kt`):
 HEAL THE PARTY / RELEARN A MOVE / FORGET A MOVE / NICKNAME, each the game's own special (HealPlayerParty, the Move Tutor's screen,
 MoveDeleterForgetMove, ChangePokemonNickname) on the summary's Pokémon (gSpecialVar_0x8004), run as a short script at 0x0203FFD8 like PC
@@ -1358,7 +1415,10 @@ anywhere's; found in gSpecials by masked code (HealPlayerParty = entry 0, the re
 games' rules kept (eggs, the last move, IsMonOTIDNotPlayers for traded ones, the party's last Surf unless NO HMS NEEDED). RELEARN opens in
 two steps like the TM screen (`centerRelearnStart` / `Finish`: fade, then cleanup + gFieldCallback + SetMainCallback2) and, on FireRed,
 LoadStdWindowFrameGfx first: the relearner never loads the message box palette (15), which a loaded save's recap leaves dark (black word
-boxes). Ruby / Sapphire (no TM screen table): the Fallarbor tutor's own script, `special DisplayMoveTutorMenu` (`centerRelearnScript`). Offered only when `relearnableMoves` (DexDetails.levelUp) has some.
+boxes). Ruby / Sapphire (no TM screen table): the Fallarbor tutor's own script, `special DisplayMoveTutorMenu` (`centerRelearnScript`). Offered only when `relearnableMoves` (DexDetails.levelUp) has some. The DS games
+(Platinum, HG / SS, B / W, B2 / W2: the carts `DsCartFeatures.bag` proves, and the hacks whose code is theirs) get all four, and party / move order and
+TMs from the bag (`DsPartyOrder.kt`, `DsTm.kt`), as RAM writes to the party's records (`DsCenter.kt`, every DS core): a record goes back in the form it was found in, since HG / SS keep one slot's blocks decrypted between frames with the flags clear and encrypt it again in place later. RELEARN's move and NICKNAME's letters are picked on the companion (the game's screens
+are overlays the field can't open). HG / SS's walking Pokémon follows a new lead only after the next game menu or door.
 **PLAYER LOOK** (2026-10-22, the companion's MAKEOVER group - first, a plain group title since 2026-11-23, only in a game it works in; per ROM: `Prefs.playerLookFor`, NEW tag; `PlayerLook.kt`,
 `PlayerLookSession.kt`, docs/DEVELOPMENT.md's "PLAYER LOOK"): play retail FireRed / LeafGreen / Ruby / Sapphire / Emerald (and Kaizo, Legacy, Imperium, Ultra
 Violet: `PlayerLook.HACKS`) as another game's hero, picked from tiles of the heroes walking (`PlayerLookPicker`),
@@ -1439,6 +1499,10 @@ is found by shape in the first 16 MB), plus gifts / trades from the area data. M
 `GuideTables.learnsets` / `SpeciesInfoDex.levelUpOff` / `PokedexTables.levelUpLearnsets`, then TM / HM
 (`tmhmLearnsets` + `tmhmMoves`, retail only, checked on BULBASAUR) or expansion's `teachableOff` list; CFRU / Gaia /
 Glazed / Odyssey say level-up only. Celia has no evolutions or learnsets located; Rogue no learnsets (its baked profiles).
+**DEX forms**: species ids that share a dex number (regional forms, Megas) share an entry, an icon each under the picture (`FormStrip`;
+`DexUiState.openForm(national, species)`, which every link uses; setting `open` goes back to the number's own species). They come from the
+game's own tables (`PokedexSource.formsOf`, no list per game): a slot with no name, stats or picture isn't a form (its links open the usual
+page), one that differs from an earlier one only in size (a Totem) shares its icon. `entry(t, national)` stays the number's own page.
 **DEX list filters**: under the seen / caught rows (`DexFilter`; PARTY + PC = `dexHoldings`, only where the boxes are read) the
 list has TYPE (a seen type, then `TypeRelation` IS / HITS {0} HARD / RESISTS {0} over the running game's chart), NAME (`DexNameSearch`:
 a letter grid in the left column, contains, keys that would find nothing dimmed; names that aren't Latin - kana, Hangul, `dexNameKeysFitGrid` -
@@ -1965,7 +2029,7 @@ sends rcheevos' requests to `http://127.0.0.1:<port>` while it runs (`RaProxy.ro
 device; `network_security_config.xml` allows plain HTTP to 127.0.0.1 alone). The player's choice is pinned to the proxy app's package
 and signing certificate (`Prefs.raProxyPin`). Row: Settings > RetroAchievements > OFFLINE and the companion's ACHIEVEMENTS group
 (`RaProxy.Choice`, Compose state `RaOfflineProxy.choice`, never a provider call in composition); the Library asks once (`raProxyAsk`).
-Their proxy starts only with an emulator it knows installed: the manual says to install RetroArch too until their release takes our PR.
+Their proxy starts with PokeDaisy alone from RAOfflineProxy 3.3.0 (our PR misantronic/RAOfflineProxy#301: a read-only PokeDaisy row in its emulator list); older versions need an emulator they know installed, so the manual asks for 3.3.0 or newer.
 
 **Button clicks, no haptics**: companion buttons play the game's own menu click (SE_SELECT = song 5
 in every Gen 3 song table), rendered once per ROM by `FfMusicRenderer` (after MUS_DUMMY silences the
@@ -2194,6 +2258,7 @@ it HERE / the HUD's WILD / the DEX's AREA silently find nothing. A hack with its
 `tmCandidatesFor` / `flashCandidatesFor`, whose rebuild branch knew only BPEE - an AXVE / AXPE header got an empty list, so the TM
 screen and FLASH were off until that branch learned those codes. EXPAND and the field reads take retail Sapphire rev 1's row
 through `retailTablesCrc` (no `gen_wide_tables.py` row). docs/DEVELOPMENT.md's "Royal Sapphire", ROM_FEATURES' note 99.
+**Light Platinum+ (2026-12-10)** is the same kind of hack at retail Ruby rev 0's own 16 MB (`NATIVE_LIGHT_PLATINUM` over `port_axve0`), so that branch hashes every AXVE / AXPE ROM now, whatever its size; its own map / boxes / grid go by `runningLightPlatinum`, and the save editor turns its saves away (`NOT_RETAIL_SAVES`: its species aren't Ruby's). ROM_FEATURES' note 104.
 **Emerald Kaizo v2.0 (2026-10-11)**: retail Emerald edited in place (16 MB, 95% byte for byte): retail's code, RAM and
 save, so `NATIVE_EMERALD_KAIZO` is `NATIVE_EMERALD_RETAIL` + its moves and its wild table. It replaced 29 moves and
 rebalanced 217 (names, types and powers from its gBattleMoves) - a `GameText` (`KAIZO_TEXT`, `gen_emerald_lang_tables.py
@@ -2214,6 +2279,8 @@ whose moves are a column (`BattleInputController.MenuCells.ELITE_REDUX`, picked 
 (`GuideTables.trainerNamePtr`). Its gym leaders have several teams levelled to the level cap: no NEXT BOSS, HERE only. Emerald's
 party slots (names in its mixed case), backdrop, bag and Hoenn map (RomArt finds them in its ROM). The builds differ: EWRAM past
 the battle globals +8 in 2.65.4.1b, every ROM table moved (`eliteRedux265_3`: 2.65.3b's few name / type / move differences).
+2.65.5.2b (2026-12-10, `eliteRedux265_5`, its added moves / items as differences too): each RAM global found by how many of the
+code's words point at it (the same count as 2.65.4.1b's, a shift apart), then read in dumps; do the next build that way.
 EXPAND / field reads / WILD ENCOUNTERS (2026-10-16): its own WIDE rows on the EX family (R.O.W.E.'s 12-bit metatiles / 2048
 primaries, object gfx ids 271+ from vars, no sprite palette tag list: SPRITE_PAL_TAGS 0 like Rogue), exact on both builds; its
 wild switch 0x0203D214 / 0x0203D21C (2.65.4.1b reads the player's coordinates before the header lookup: gccRead's call window is
@@ -2283,9 +2350,10 @@ categories, smol front pictures, packed egg groups: `BaseStatsLayout.eggGroupsPa
 PokeNav's ATHANTO MAP (RomArt's `MMY_REGION_*`, a mode-0 text screen of its own; one head for either gender). EXPAND and
 field reads have a WIDE family of its own (`PK_WIDE_FAMILY_MM`: inBattle at -0x17 from callback1, `CAMERA_WIDE` s16 camera
 offsets, `MAX_SPRITES` 80; it doesn't rewrite DISPCNT each frame, so mgba_dump's `layers` goes before the boot); PC
-anywhere is special 57 (`FIELD_ITEMS_MONOMYTH`, PC only); STEADY needed `M4aSongs`' flipped-header signature. Its StandardWildEncounter has no switch (no WILD ENCOUNTERS),
-and a look-alike gcc shape there taught `WildEncounters.gccRead` to want the HEADER_NONE compare. No FLY, bag USE, card or
-far-off characters in EXPAND.
+anywhere is special 57 (`FIELD_ITEMS_MONOMYTH`); STEADY needed `M4aSongs`' flipped-header signature. Its StandardWildEncounter has no switch (no WILD ENCOUNTERS),
+and a look-alike gcc shape there taught `WildEncounters.gccRead` to want the HEADER_NONE compare. FLY (2026-12-18, `FLY_MONOMYTH*`) is
+Emerald's heal warp, but it has no FlagGet (flags read from SaveBlock1 + 0x18C4: `FlyFns.flagsPtr`) and its party menu offers Fly
+by bit 4 of GetMonData(mon, 89), not by the move (`moveBitField` / `moveBit`). No bag USE, card or far-off characters in EXPAND.
 **Monomyth v1.1 (2026-11-04)** (`NATIVE_MONOMYTH_V1_1`, still `GameKind.MONOMYTH`): v1.0 rebuilt, the RAM and save unchanged (every pool word
 pointing at RAM reads the same; v1.0's save is its fixtures'), the ROM moved, one table set for both (`gen_monomyth_tables.py` with both ROMs
 checks it). Its header's game code is **BPEE**, so it's found by hash with the big BPEE hacks, and anything going by game code sees Emerald:
@@ -2309,7 +2377,9 @@ comes from `RomRegionMap`; FireRed's party art over its cream stripes; no CARD (
 FR** is English Unbound's code and RAM with French text: `NATIVE_UNBOUND_FR` (the Poller sets `nativeCfg` for it; English
 Unbound still leaves it null), names via a `GameText` keyed `UNBOUND_FR_TEXT` over Unbound's own moves / map sections
 (`GameText(englishMoves = ...)`), `gen_unbound_fr_tables.py`; its header's revision byte is 0x9E, so `RomRegionMap` turns
-away only rev 1 now. **Quetzal Spanish** (`NATIVE_QUETZAL_ES`) is English's RAM with every ROM address moved (mapped
+away only rev 1 now. Its Spanish v1.25 build with the Mega Evolutions (`NATIVE_UNBOUND_ES_ZA`) moved its species / item
+tables but still carries the old ones, so a table probe passes there for either build: it goes by hash, and `unboundEsZa`
+(its `romGameCode`) moves UnboundIconSource's and the bag's tables. **Quetzal Spanish** (`NATIVE_QUETZAL_ES`) is English's RAM with every ROM address moved (mapped
 through English's literal pools). Both Quetzal releases carry English / Spanish / Latin American / Portuguese names and
 pick them per kind from the save's IDIOMA options: `readQuetzalNames` -> `quetzalNames` (set by the Poller every sample),
 overlays in `QuetzalNamesGen.kt` (`gen_quetzal_tables.py --languages`; Portuguese not generated). Quetzal's money passes
@@ -2420,11 +2490,12 @@ Rebalanced has 4 more bytes in front of both save blocks (`saveBlock1PosOff`, `p
 game-clear flag moved to 0x863. Its art is recompressed and partly redrawn, so it has its own RomArt fingerprints (`RE_*`: `partyre/`, its backdrop, its Hoenn
 map and map heads, found by matching VRAM against the ROM's LZ77 streams). FIELD items come from its config
 (`NativeConfig.fieldItems`, see USE on a Pokémon below). No EXPAND (its overworld sprites load tiles at run time), FLY or CARD.
-**Super Mariomon (2026-10-11)**: five releases (`NATIVE_MARIOMON_*`, `GameKind.MARIOMON`), an old pokeemerald-expansion
+**Super Mariomon (2026-10-11)**: six releases (`NATIVE_MARIOMON_*`, `GameKind.MARIOMON`), an old pokeemerald-expansion
 built with agbcc - retail Emerald's code word for word where the expansion left it, so its RAM came from retail's literal
 pools (`pref`-style: the bytes before each pool word matched in the ROM) and was then checked in captures. Two RAM layouts
-(v1.5.x; v1.2.1-v1.3, most EWRAM 0x100-0xA00 lower) and two table sets (`mariomonV13`, set by the Poller like
-`amethystV141`; `gen_mariomon_tables.py`). Gotchas: its saves use 4084-byte sectors and v1.5 grew SaveBlock1 (a Medicine
+(v1.5.x; v1.2.1-v1.4.2, most EWRAM 0x100-0xA00 lower) and two table sets (`mariomonV13`, set by the Poller like
+`amethystV141`; `gen_mariomon_tables.py`); v1.4.2 (2026-12-10) mixes them (`mariomonV14`: v1.5's species and icons,
+five types of its own, v1.3's moves and map), so a table choice keyed on `mariomonV13` alone must ask it too. Gotchas: its saves use 4084-byte sectors and v1.5 grew SaveBlock1 (a Medicine
 pocket at its end), so v1.3 / v1.2.x call the v1.5.1 save corrupt - `scripts/trim_save_block1.py` cuts it to 0x3E28 and
 they load it with the same party (their fixtures). Species names 387-905 are blank (the Mario species start at 906: dex
 No. != species id); gTypeEffectiveness is u32 uq4.12 (not u16); struct Item has no itemId (0x28 bytes); struct Trainer is
@@ -2885,12 +2956,19 @@ bytes), POSTs it to `https://pokedaisy.com/api/bug-reports/v1/` (`website/functi
 beside the `fps=` one (where each window's frames went between the core and the screen) and `PictureWatch` writes a `!!`
 dump when the picture stops following a running game (the DS white screen's shape). New diagnostics: log them with tag
 `pokedaisy/diag` and keep anything private out of the line.
+**DETAILED LOG** (under it on both screens, NEW tag; 2026-12-17, `companion/DetailedLog.kt`, `Prefs.detailedLog`: on by itself in a beta / rc /
+debug build, off in a full version, until the player picks) adds `pokedaisy/trail` lines (`diag/Trail.kt`): tabs, pages, lists, questions, hotkeys, quick
+menu, messages over the game, the activities' comings and goings, what the companion reads when it changes, and the errors the app catches
+and goes on from. Those come from each package's own `runCatching` (`HiddenErrors.kt` in `com.pokedaisy.app` (app/), `companion` and
+`companion.data`: a package's function wins over Kotlin's), so a swallowed error there needs no line of its own; another package's `runCatching` is
+Kotlin's and says nothing. A new screen or action a bug could start from: `Trail.note { }`, never once a frame, never a player's own words.
 **CI / releases** (docs/RELEASING.md; on GitLab since 2026-11-26, gitlab.com/pokedaisy/pokedaisy, the GitHub account
 suspended): `.gitlab-ci.yml` runs every job on the owner's Mac, on two **protected** runners (`pokedaisy-mac`, the shell
 executor: Android, ui-preview, iOS, the ROM tests, releases; `pokedaisy-docker`: Linux / Windows / 3DS in x86_64 images),
 each refusing all but the owner's jobs on protected refs (`scripts/gitlab_runner_check.sh` as its pre_build_script). Full CI on
 `ci/*` and tags (push a branch to `ci/<name>` to test it), only the fast checks on `main` (the tag runs everything), the
-platform jobs on `dev` when their files change, no nightly (the owner's call), no merge request pipelines. A `v<versionName>` tag from `make release` builds
+quick suite on `dev` (the owner's call, 2026-12-16: a few minutes - the generators' checks, `make test-quick`'s tests, the desktop app and its
+GB / GBA / DS cores by `scripts/ci/dev_native.sh`; never put a platform build back on `dev`), no nightly (the owner's call), no merge request pipelines. A `v<versionName>` tag from `make release` builds
 everything into the draft (`stage-files`' artifacts) and waits for the manual **PUBLISH** job (`scripts/ci/publish.sh`: R2,
 the website, the GitLab release linking to dl.pokedaisy.com); the files stay on the website, never GitLab. Job steps live in
 `scripts/ci/*.sh` (runnable by hand). No secret is stored in GitLab: the release key, `google-services.json`, build secrets
@@ -2926,13 +3004,14 @@ drop to 0). Rerun the generator after touching retail's rows in pk_wide_games.h;
 headless. `RetailEngineTest` rebuilds every in-place hack's hand-made row and refuses the rebuilds. docs/DEVELOPMENT.md's "Retail engine".
 **Engine sites and self-read expansion hacks (2026-12-02)** (docs/DEVELOPMENT.md's "Engine sites" and "Expansion hacks read by
 themselves"): `EngineSites.kt` finds a ROM's RAM globals from its own code (fingerprints of where the mapped games load each one:
-`EngineSitesGen.kt` from `scripts/gen_engine_sites.py`, `--loo` to measure; **rerun it after mapping a game or build**). BEST EFFORT
+`EngineSitesGen.kt` from `scripts/gen_engine_sites.py`, `--loo` to measure; **rerun it after mapping a game or build**, then
+`3ds/tools/gen_engine_sites.py` for the desktop core's copy). BEST EFFORT
 tries each candidate moved onto them (`NativeConfig.movedTo`, `Match.moved`, best-effort.tsv's 7th column): used unasked only for the
 same game (`MOVED_IN_ROM_MIN` / `MOVED_COVERS_MIN`), and a config that reads the ROM as it is always wins. An expansion hack with no
 kept match is read with no config at all (`ExpansionAuto.kt`, `GameKind.EXPANSION`: tables from the RHHEXP block and the Game Freak
 header, names through `MappedExpansionText`, the save key / bag pockets / battle record settled from the running game; the bag and
 money stay hidden until the key is known), tagged PARTIALLY SUPPORTED in the library. A kit, a blocked game and the player's pick
-come first. `EngineSitesTest`, `MovedBuildTest`, `ExpansionAutoTest`, `ExpansionAutoSamplerTest` (Homestead: nothing mapped, checked
+come first. `EngineSitesTest`, `MovedBuildTest`, `ExpansionAutoTest`, `ExpansionAutoSamplerTest` (Homestead with a byte changed so no hash knows it, checked
 against its own screens), and `BestEffortTest` after any change there. The website's ROM check doesn't know them yet.
 **Unsupported ROMs**: `CompanionSupport.isSupported(file)` (FireRed/Emerald game code, ≤16 MB,
 retail LeafGreen rev 0/1 / Ruby / Sapphire rev 1/2 — `TelemetrySampler.OTHER_RETAIL_CODES`,
@@ -2995,8 +3074,8 @@ default 22.1 can't build it: use `~/.nvm/versions/node/v22.23.5/bin`).
 - **Future tense until it ships.** A fix that isn't released yet must never read as if it's out: "will show under GBC
   starting with v1.3.1", never "now shows under GBC" or "is fixed".
 - **Name the next version** ("v1.3.1": `versionName` in `app/build.gradle.kts` once it's bumped; ask if it isn't).
-- **No follow-up promises.** Never "I'll post here when it's out": the user doesn't go back to closed issues. Point to
-  the site instead: "New releases are posted on https://pokedaisy.com" (releases left GitHub on 2026-11-26).
+- **No follow-up promises.** Never "I'll post here when it's out": the user doesn't go back to closed issues. No
+  closing line about where releases are posted either (the user's call, 2026-12-15): name the version and stop.
 - **Their words, their game names.** Call a game what the reporter called it (no added "Pokemon"); thank anyone who
   added useful details in the thread by @name.
 - **No "é", ever.** Pokemon, PokeDaisy, Pokedex, Poke Ball: anything with "Poke" in it is written without the accent in
@@ -3174,8 +3253,10 @@ the device's region (`ofLocale`); no ROM is in Portuguese (`romLetter` null), so
 English game too. Both use the Brazilian games' terms (MOCHILA, GOLPES, PS, MT); PT only swaps everyday words (ECRÃ,
 GUARDAR, FICHEIRO, DEFINIÇÕES). **Korean** (KO, 2026-11-09): rom letter K, so the Korean DS carts pick it; the Korean games'
 terms (가방, 도감, 기술), labels as nouns, sentences in 해요체, no particle right after a `{0}`; GUIDE text stays English
-(`Tr.ko` optional there, like BR / PT). **Simplified Chinese** (ZH, 2026-12-03, kc4401cn's fork): the app's UI text
-only (no Chinese game names, Pokédex text or GUIDE pages); `Tr.zh` is optional everywhere (an entry without it shows the
+(`Tr.ko` optional there, like BR / PT). **Simplified Chinese** (ZH, 2026-12-03, kc4401cn's fork): the app's UI text,
+and on a Chinese screen only its game names (`GameNamesZh`, 2026-12-09: species / moves / items / abilities / types / places /
+dex categories, looked up by the game's English name, never by id; no Pokédex text, item descriptions or GUIDE pages;
+docs/DEVELOPMENT.md's "Chinese names"); `Tr.zh` is optional everywhere (an entry without it shows the
 English; check_translations.py / `TranslationsTest` still check one that's there, `--zh` lists the gaps); rom letter C, and a
 Chinese device's AUTO wins over an English game like Portuguese (`overEnglishGames`: its players play English carts and
 fan translations); the official Chinese games' words, no spaces, full-width punctuation. Japanese is kana only, like Gen 3's;

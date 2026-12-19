@@ -50,7 +50,11 @@ abstract class XyFieldHudShots(w: Int, h: Int, density: Density = Density.XHIGH)
     /** The game holds the player (a text box): the party, the buttons and the minimap step away. */
     @Test fun hudHeld() = shot(GameKind.POKEMON_X, held = true)
 
-    private fun shot(game: GameKind, openWild: Boolean = false, held: Boolean = false) = paparazzi.snapshot {
+    /** The keep-away spray's steps left over the party, and alone with PARTY off. */
+    @Test fun hudSteps() = shot(GameKind.POKEMON_X, steps = 180)
+    @Test fun hudStepsLow() = shot(GameKind.POKEMON_OMEGA_RUBY, steps = 12, party = false)
+
+    private fun shot(game: GameKind, openWild: Boolean = false, held: Boolean = false, steps: Int = 0, party: Boolean = true) = paparazzi.snapshot {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
             val w = constraints.maxWidth.toFloat()
             val h = constraints.maxHeight.toFloat()
@@ -61,7 +65,8 @@ abstract class XyFieldHudShots(w: Int, h: Int, density: Density = Density.XHIGH)
             Box(Modifier.fillMaxSize()) {
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(Color(0xFF5E8A54), frame.topLeft, frame.size) }
                 XyFieldHud(
-                    snap(game), true, frame, openWild = openWild, bottomHidden = held,
+                    snap(game).copy(repelSteps = steps), true, frame, openWild = openWild, bottomHidden = held,
+                    shows = { party || it != com.pokedaisy.app.companion.FieldHudPart.PARTY },
                     wild = listOf(XyWildRow("GRASS / CAVE", "Pidgey", null, 2, 3, 40)),
                     map = XyMapSpot("missing.png", null, 320, 210, 212f, 145f, 15f, 8f),
                     onTouchScreen = {}, onOpenCompanion = {},

@@ -29,6 +29,7 @@ GAMES = [
     ("MISSIONS_LAZARUS", "Pokemon Lazarus (v2.0).gba", 0x03003668, "Find Pokédex"),
     ("MISSIONS_MARIOMON_V1_5_2", "Super Mariomon (v1.5.2 Anniversary).gba", 0x03004BD0, "TOADETTE's Battle School"),
     ("MISSIONS_MARIOMON_V1_5_1", "Super Mariomon (v1.5.1 Anniversary).gba", 0x03004BD0, "TOADETTE's Battle School"),
+    ("MISSIONS_MARIOMON_V1_4_2", "Super Mariomon (v1.4.2).gba", 0x03004BD0, "TOADETTE's Battle School"),
     ("MISSIONS_MARIOMON_V1_3", "Super Mariomon (v1.3).gba", 0x03004BD0, "TOADETTE's Battle School"),
     ("MISSIONS_MARIOMON_V1_2_2", "Super Mariomon (v1.2.2).gba", 0x03004BD0, "TOADETTE's Battle School"),
     ("MISSIONS_MARIOMON_V1_2_1", "Super Mariomon (v1.2.1).gba", 0x03004BD0, "TOADETTE's Battle School"),

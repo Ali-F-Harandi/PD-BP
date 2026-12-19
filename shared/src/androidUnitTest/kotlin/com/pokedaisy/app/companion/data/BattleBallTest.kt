@@ -163,6 +163,43 @@ class BattleBallTest {
         assertNull(BattleBall.thrown(bag, bag))
     }
 
+    /** A Master Ball only when the player threw one last: the first other ball else, and none when it's all there is. */
+    @Test
+    fun neverAMasterBallByItself() {
+        val game = activeGame
+        try {
+            activeGame = GameKind.FIRERED
+            val bag = listOf(ball(1, 1), ball(4, 10))
+            assertEquals(4, BattleBall.pick(bag, last = null)?.itemId)
+            assertEquals(4, BattleBall.pick(bag, last = 2)?.itemId)
+            assertEquals(1, BattleBall.pick(bag, last = 1)?.itemId)
+            assertNull(BattleBall.pick(listOf(ball(1, 1)), last = 4))
+            // The newer expansion's hacks: the Poke Ball is item 1, the Master Ball 4.
+            activeGame = GameKind.HEART_AND_SOUL
+            assertEquals(1, BattleBall.pick(listOf(ball(4, 1), ball(1, 5)), last = null)?.itemId)
+            assertNull(BattleBall.pick(listOf(ball(4, 1)), last = null))
+        } finally { activeGame = game }
+    }
+
+    /** Black / White and their sequels keep the balls among the Items (the player's Black on the RP6, 2026-12-15: the button
+     * never showed). The same ids in another game's Items pocket are other things. */
+    @Test
+    fun blacksBallsAreAmongTheItems() {
+        fun item(id: Int, n: Int) = ItemView(id, "I$id", n, null)
+        val bag = listOf(item(17, 3), item(2, 5), item(14, 1), item(6, 0), item(13, 4), item(851, 2), item(576, 1))
+        val game = activeGame
+        try {
+            for (kind in listOf(GameKind.BLACK, GameKind.WHITE, GameKind.BLACK2, GameKind.WHITE2)) {
+                activeGame = kind
+                assertEquals(listOf(2, 14, 13, 576), BattleBall.balls(bag).map { it.itemId })
+                assertEquals(13, BattleBall.pick(bag, last = 13)?.itemId)
+                assertEquals(DsBallThrow.Slot(2), dsBallThrow(BattleBall.balls(bag), 13, Gen4BallCursor(0, 0, 0)))
+            }
+            activeGame = GameKind.EMERALD
+            assertEquals(emptyList<Int>(), BattleBall.balls(bag).map { it.itemId })
+        } finally { activeGame = game }
+    }
+
     @Test
     fun onlyWhereTheGameWouldLetYou() {
         val mon = MonView(species = 25, name = "A", level = 5, hp = 10, maxHp = 10, status = "", types = emptyList(), iconAsset = null)

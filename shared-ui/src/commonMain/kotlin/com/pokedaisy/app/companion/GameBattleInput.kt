@@ -64,8 +64,9 @@ class GameBattleInput(
         }
     }
 
-    fun keys(held: Int): Int {
-        if (frames++ % 4 == 0) poll()
+    /** [pollNow]: the host's schedule says check the battle now (iOS: [TelemetryCadence]); else every 4th frame. */
+    fun keys(held: Int, pollNow: Boolean = frames++ % 4 == 0): Int {
+        if (pollNow) poll()
         controller.tick()
         return if (exclusive) script else held or script
     }

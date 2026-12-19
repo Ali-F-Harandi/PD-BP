@@ -24,7 +24,7 @@ enum class AppFont(override val label: String, val capHeight: Float) : FontChoic
     /** The Linux / 3DS HUD's small pixel font (assets/fonts/PixelSmall.ttf, scripts/gen_small_font.py): capitals 8 tall
      * on Pixel Operator's grid, letters 5 wide; what it lacks comes from Pixel Operator. */
     PIXEL_SMALL("PIXEL SMALL", 0.5f),
-    /** Nunito (OFL; its 600 / 800 weights, Latin only: the device's sans-serif for the rest): VIEW MODERN's rounded
+    /** Nunito (OFL; its 500 / 600 / 800 weights, Latin only: the device's sans-serif for the rest): VIEW MODERN's rounded
      * letters, after the X / Y menus'. */
     MODERN("MODERN", 0.705f),
     /** A font the player added (SETTINGS > MY LOOK, [CustomLook.fonts]): the one worn is [AppFonts.custom]. */

@@ -101,6 +101,72 @@ static inline const char *pd_base_name(const char *path) {
   return slash ? slash + 1 : path;
 }
 
+/* SAVE FOLDER (a game's menu, Android's Prefs.romSaveDir): a game whose saves are kept in a folder of its own, listed in
+ * <saves>/pokedaisy/save-folders.txt as "<ROM file name><tab><folder>" lines, by the name its saves go by (the ROM's
+ * file name; a zipped ROM's own, rom_save_name). Every save path
+ * goes through pd_save_path_named, which looks there first. false = the game's saves are in [savesDir]. */
+static inline bool pd_game_save_folder(const char *savesDir, const char *romFile, char *out, size_t size) {
+  char list[4200];
+  snprintf(list, sizeof list, "%s/pokedaisy/save-folders.txt", savesDir);
+  FILE *f = fopen(list, "r");
+  if (!f)
+    return false;
+  char line[8400];
+  const size_t n = strlen(romFile);
+  bool found = false;
+  while (!found && fgets(line, sizeof line, f)) {
+    line[strcspn(line, "\r\n")] = 0;
+    if (n && !strncmp(line, romFile, n) && line[n] == '\t' && line[n + 1]) {
+      snprintf(out, size, "%s", line + n + 1);
+      found = true;
+    }
+  }
+  fclose(f);
+  return found;
+}
+/* SAVE FOLDER set ([folder]) or back to the save folder (NULL) for the ROM file [romFile]. false = not written. */
+static inline bool pd_set_game_save_folder(const char *savesDir, const char *romFile, const char *folder) {
+  char list[4200], tmp[4210];
+  snprintf(list, sizeof list, "%s/pokedaisy", savesDir);
+  pd_mkdir(list);
+  snprintf(list, sizeof list, "%s/pokedaisy/save-folders.txt", savesDir);
+  snprintf(tmp, sizeof tmp, "%s.tmp", list);
+  FILE *in = fopen(list, "r"), *out = fopen(tmp, "w");
+  if (!out) {
+    if (in)
+      fclose(in);
+    return false;
+  }
+  char line[8400];
+  const size_t n = strlen(romFile);
+  int kept = 0;
+  bool ok = true;
+  while (in && fgets(line, sizeof line, in)) {
+    line[strcspn(line, "\r\n")] = 0;
+    if (!line[0] || (!strncmp(line, romFile, n) && line[n] == '\t'))
+      continue; // the game's old line (or a blank one)
+    ok = fprintf(out, "%s\n", line) > 0 && ok;
+    kept++;
+  }
+  if (in)
+    fclose(in);
+  if (folder && *folder) {
+    ok = fprintf(out, "%s\t%s\n", romFile, folder) > 0 && ok;
+    kept++;
+  }
+  ok = fclose(out) == 0 && ok;
+  if (!ok) {
+    remove(tmp);
+    return false;
+  }
+  if (!kept) {
+    remove(tmp);
+    remove(list);
+    return true;
+  }
+  return pd_rename(tmp, list) == 0;
+}
+
 /* The battery save in DIR for the ROM at romPath, named the way Android's PokeDaisy, the 3DS port and other emulators
  * name it: DIR/<base>.sav, the ROM's name without its extension (FireRed.gba -> FireRed.sav), so one save syncs between
  * them unrenamed. Up to 1.6.2 this host wrote DIR/<name>.sav (FireRed.gba.sav), which is still read: when only that one
@@ -109,6 +175,9 @@ static inline const char *pd_base_name(const char *path) {
  * whole name: <base>.sav could be either's. [out] may name a file that doesn't exist yet: the name this host writes.
  * romName: romPath's own, or the name a zipped ROM's saves go by (rom_save_name in rom_zip.h). */
 static inline void pd_save_path_named(const char *dir, const char *romPath, const char *romName, char *out, size_t size) {
+  char own[4096];
+  if (pd_game_save_folder(dir, romName, own, sizeof own))
+    dir = own; // SAVE FOLDER: the game's own folder
   snprintf(out, size, "%s/%s.sav", dir, romName);
 #ifdef PD_SWITCH
   pd_rename_recover(out); // a write the console's power cut between its two renames

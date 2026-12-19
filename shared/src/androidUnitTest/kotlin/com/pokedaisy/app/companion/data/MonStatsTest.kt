@@ -70,11 +70,19 @@ class MonStatsTest {
         assertFalse(abilitySlotReadable(POKEDEX_RADICAL_RED, GameKind.RADICAL_RED))
         assertFalse(abilitySlotReadable(POKEDEX_IMPERIUM, GameKind.IMPERIUM))
         assertFalse(abilitySlotReadable(POKEDEX_EMERALD, GameKind.LAZARUS))
-        // The game's rule: slot 1 with no second ability is the first.
+    }
+
+    @Test
+    fun `the ability for a slot - the game's rule`() {
+        // Slot 1 with no second ability is the first.
         assertEquals("B", abilityForSlot(listOf("A", "B"), 1))
         assertEquals("A", abilityForSlot(listOf("A"), 1))
         assertEquals("A", abilityForSlot(listOf("A", ""), 1))
         assertNull(abilityForSlot(emptyList(), 0))
+        // Its place in the list, for the id beside it: past a blank first name too.
+        assertEquals(1, abilitySlotIndex(listOf("", "B"), 0))
+        assertEquals(0, abilitySlotIndex(listOf("A", ""), 1))
+        assertNull(abilitySlotIndex(listOf("", ""), 0))
     }
 
     @Test

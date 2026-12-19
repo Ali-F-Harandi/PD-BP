@@ -20,6 +20,30 @@ import okio.Path
  * Dreamstone Mysteries, Platinum Emerald).
  */
 object QuietPatches {
+    /** The DS carts LOW HP BEEP OFF was played on (code to revision): Platinum (USA, rev 1), HeartGold and SoulSilver
+     * (USA), Black, White, Black 2 and White 2 (USA / Europe), whose battle's red-gauge check pk_nds_field.cpp's
+     * pk_nds_low_hp_quiet_tick patches while it's loaded. Gen 5 has no field poison damage, so FIELD POISON has nothing to
+     * turn off there. */
+    val DS_BEEP_CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0, "IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0)
+
+    /** Whether a DS game has LOW HP BEEP OFF: one of [DS_BEEP_CARTS] (on every DS core), and not a hack on a retail header
+     * ([hack]: its battle code isn't proven the retail cart's). Boundless Black 2 ([boundless], its own code IMWE): the
+     * builds Black 2's helpers were tried on ([BoundlessBlack2.gen5QolProven]), whose battle overlay 168 keeps the sound
+     * manager byte for byte at Black 2's address; played headless on v1.0.9, v1.1.0 and the Definitive Edition
+     * (2026-12-13): the lead at 3 / 24 HP into a wild battle, the low-HP sound player started without the patch, not with
+     * it, nor at full HP. */
+    fun dsBeepFind(code: String, rev: Int, hack: Boolean, boundless: BoundlessBlack2.Build? = null): Boolean =
+        !hack && (code to rev) in DS_BEEP_CARTS || code == BoundlessBlack2.CODE && BoundlessBlack2.gen5QolProven(boundless)
+
+    /** The DS carts FIELD POISON OFF was played on (code to revision): Platinum (USA, rev 1), HeartGold and SoulSilver
+     * (USA), whose field step pk_nds_field.cpp's pk_nds_field_poison_quiet_tick keeps from the poison damage while the field's
+     * code is loaded. */
+    val DS_POISON_CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0)
+
+    /** Whether a DS game has FIELD POISON OFF: one of [DS_POISON_CARTS] (on every DS core), and not a hack on a retail header. */
+    fun dsPoisonFind(code: String, rev: Int, hack: Boolean): Boolean =
+        !hack && (code to rev) in DS_POISON_CARTS
+
     class Found(val beep: InstantText.Patch?, val poison: InstantText.Patch?)
 
     private const val ROM_BASE = 0x08000000L
@@ -114,6 +138,8 @@ object QuietPatches {
      * becomes `movs r0, #0` like agbcc's: no HP lost, no flash, no faint. Exactly one in the ROM, else nothing. Heart and
      * Soul v2.0.6: 0x08137890 (its source's field_control_avatar.c; walked headless with a poisoned party, docs/ROM_FEATURES.md);
      * Dreamstone Mysteries 0x08125E4C and Platinum Emerald v0.52.1 0x081058CC (each walked headless the same way).
+     * Not inlined (Modern Emerald v3.6, `make modern`): `cmp rA, #9; bne`, the `% 4`, then the `bl` in place followed by
+     * `subs r0, #FLDPSN_FNT; negs; adcs` (r0 == 2); 0x08106506 there, walked headless the same way.
      */
     private fun poisonNewer(rom: LittleEndianReader): InstantText.Patch? {
         var at = -1
@@ -124,13 +150,19 @@ object QuietPatches {
             // ldrb rA, [rA, #0x17]; cmp rA, #9; beq
             val ra = h and 7
             if (h and 0xFFC0 == 0x7DC0 && (h shr 3) and 7 == ra && half(rom, i + 2) == (0x2809 or (ra shl 8)) &&
-                (half(rom, i + 4) and 0xFF00) == 0xD000
+                (half(rom, i + 4) and 0xFE00) == 0xD000
             ) {
                 var mod4 = false
                 for (o in i + 6 until i + 0x30 step 2) {
                     val x = half(rom, o)
                     if (x and 0xF8FF == 0x2003) mod4 = true
                     if (!mod4) continue
+                    // The call in place: `bl DoPoisonFieldEffect; subs r0, #2; negs rB, r0` (gcc's r0 == FLDPSN_FNT).
+                    if (blTarget(rom, o) != null && half(rom, o + 4) == 0x3802 && (half(rom, o + 6) and 0xFFF8) == 0x4240) {
+                        if (at >= 0 && at != o) return null
+                        at = o
+                        break
+                    }
                     val target = when {
                         x and 0xF800 == 0xE000 -> o + 4 + (((x and 0x7FF) xor 0x400) - 0x400) * 2
                         x and 0xF000 == 0xD000 && x and 0x0F00 < 0x0E00 -> o + 4 + (((x and 0xFF) xor 0x80) - 0x80) * 2

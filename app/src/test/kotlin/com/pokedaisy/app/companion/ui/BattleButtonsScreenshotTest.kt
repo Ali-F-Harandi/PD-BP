@@ -170,6 +170,22 @@ class BattleButtonsCloseUpScreenshotTest {
 
     @Test fun partyWindow() = paparazzi.snapshot { Right { BattleScene(window = BattleButtonsWindow.PARTY) } }
 
+    @Test fun modern() = modern { BattleScene() }
+
+    @Test fun modernMoveWindow() = modern { BattleScene(window = BattleButtonsWindow.MOVES) }
+
+    @Test fun modernPartyWindow() = modern { BattleScene(window = BattleButtonsWindow.PARTY) }
+
+    /** VIEW MODERN, in its own font. */
+    private fun modern(content: @Composable () -> Unit) {
+        com.pokedaisy.app.companion.ui.theme.AppViews.override = com.pokedaisy.app.companion.ui.theme.AppView.MODERN
+        com.pokedaisy.app.companion.ui.theme.AppFonts.override = com.pokedaisy.app.companion.ui.theme.AppFont.MODERN
+        try { paparazzi.snapshot { Right(content) } } finally {
+            com.pokedaisy.app.companion.ui.theme.AppViews.override = null
+            com.pokedaisy.app.companion.ui.theme.AppFonts.override = null
+        }
+    }
+
     @Test fun gen5() = paparazzi.snapshot { Right { BattleScene(style = BattleStyle.GEN5) } }
 
     @Test fun undo() = paparazzi.snapshot { Right { BattleScene(input = undoInput) } }

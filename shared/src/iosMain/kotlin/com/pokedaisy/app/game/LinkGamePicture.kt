@@ -31,6 +31,7 @@ internal class LinkGamePicture {
             encoder.endEncoding()
             buffer.presentDrawable(drawable)
             buffer.commit()
+            renderer.markInFlight(buffer)
         }
 
         override fun mtkView(view: MTKView, drawableSizeWillChange: CValue<CGSize>) = view.draw()

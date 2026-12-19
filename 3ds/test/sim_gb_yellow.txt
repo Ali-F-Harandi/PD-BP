@@ -10,13 +10,13 @@ press a
 run 300
 state
 shot party
-hit 101
+hit 141
 run 2
 shot bag
-hit 102
+hit 142
 run 2
 shot map
-hit 100
+hit 140
 run 2
 poke D126 05
 poke D058 24

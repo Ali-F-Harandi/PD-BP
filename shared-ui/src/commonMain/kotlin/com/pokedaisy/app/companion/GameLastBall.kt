@@ -36,6 +36,19 @@ class GameLastBall(
     private var previousItems: List<ItemView>? = null
     private var enabled by mutableStateOf(prefs.lastBallButton)
 
+    /** A game whose throw is pressed on its own screens rather than called (a DS battle bag's taps). */
+    interface Thrower {
+        /** Whether [item] can be thrown that way now (a sample thread: it may read the game's memory). */
+        fun ready(item: ItemView): Boolean
+        /** Throws [item] (the UI thread). */
+        fun throwIt(item: ItemView)
+    }
+
+    /** Set before [start] for a game thrown that way; null = the GBA games' calls ([BattleBall.find]). */
+    @kotlin.concurrent.Volatile var thrower: Thrower? = null
+    /** The ball [thrower] said it can throw at the last sample. */
+    private var readyBall by mutableStateOf<Int?>(null)
+
     fun start(path: Path, romKey: String) = synchronized(lock) {
         version++
         rom = path
@@ -55,7 +68,7 @@ class GameLastBall(
     fun observe(view: SnapshotView, config: NativeConfig?) = synchronized(lock) {
         val path = rom ?: return@synchronized
         if (!view.connected || view.blocked != null) return@synchronized
-        if (config != null && config !== scanFor) {
+        if (thrower == null && config != null && config !== scanFor) {
             scanFor = config
             functions = null
             val current = ++version
@@ -71,6 +84,7 @@ class GameLastBall(
             }
         }
         previousItems = view.items
+        readyBall = thrower?.let { t -> selected(view)?.takeIf(t::ready)?.itemId }
     }
 
     private fun selected(view: SnapshotView): ItemView? =
@@ -78,9 +92,17 @@ class GameLastBall(
             BattleBall.pick(view.items, last) else null
 
     val current: ItemView?
-        get() = selected(snapshot())?.takeIf { functions != null && removeBagItem() != 0L }
+        get() = selected(snapshot())?.takeIf {
+            if (thrower != null) it.itemId == readyBall else functions != null && removeBagItem() != 0L
+        }
 
     fun throwBall() {
+        thrower?.let { t ->
+            val item = current ?: return
+            handOver()
+            t.throwIt(item)
+            return
+        }
         val fns = functions ?: return
         val item = selected(snapshot()) ?: return
         val remove = removeBagItem().takeIf { it != 0L } ?: return
@@ -96,6 +118,7 @@ class GameLastBall(
             rom = null
             functions = null
             previousItems = null
+            readyBall = null
         }
         scope.cancel()
     }

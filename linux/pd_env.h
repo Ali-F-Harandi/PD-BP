@@ -39,6 +39,8 @@ struct pd_hud {
   int x, y, w, h;         /* the HUD's box in the core's canvas (the 1x top screen's place at every ZOOM step) */
   int pct;                /* 100: the picture over the whole box. 50: each quarter at its own corner, a quarter of the box */
   int active;
+  int px;                 /* > 0: drawn for the window (PD_ENV_GET_HUD_ROOM), each HUD pixel this many of the window's, in
+                           * the middle of the box; pct is then unused. 0: the picture stretched over the box */
 };
 
 /* The companion as a window over the running game (the app's COMPANION VIEW > WINDOW on one screen): the core keeps the
@@ -179,6 +181,129 @@ enum pd_sound { PD_SOUND_CLICK = 0, PD_SOUND_BEEP = 1 };
  * look at the cheat file. */
 #define PD_ENV_SET_CHEATS_ACTIVE 0x20014
 
+/* SHINY ODDS: the core says wild Pokémon are made shiny more often than the game's own odds ([data] a bool). Sent when
+ * the game loads and whenever that changes; the host idles RetroAchievements while it's true, as for a cheat (the app's
+ * achievementsIdle: sets reward a shiny). */
+#define PD_ENV_SET_SHINY_ODDS_ACTIVE 0x20019
+
+/* SCENE SPEEDS (the app's SPEED OPTIONS > SCENE SPEEDS): the speed the scene the game is in runs at while fast-forward is
+ * off, in place of GAME SPEED. [data] is an int: an index into PD_GAME_SPEEDS (0 1x .. 4 4x), or -1 = GAME SPEED's. A NULL
+ * [data] is the probe: a host that answers paces it, and the core shows GAME SPEED and the SCENE SPEEDS rows. */
+#define PD_ENV_SET_SCENE_SPEED 0x2001A
+
+/* SIDE BARS (the app's GAME SCREEN > SIDE BARS): what the host draws beside the core's picture where it doesn't fill the
+ * window. [data] is a struct pd_side_bars, sent when the game loads and whenever the row changes; a host that never hears
+ * it keeps its own (black). MY PICTURES: [dir]'s look/bar-left.png and bar-right.png (side_bars.h), each cropped to fill
+ * its side. A NULL [data] is the probe: true = the host draws them. */
+#define PD_ENV_SET_SIDE_BARS 0x2001B
+
+/* FF MUSIC STEADY: what the core sends now is at the song's real speed even under fast-forward (a recorded clip,
+ * libretro/pd_ffmusic.h), so the host plays every sample instead of keeping one in N. [data] is a bool, sent as it
+ * changes; a NULL [data] is the probe: true = the host does this, and the core offers STEADY. */
+#define PD_ENV_SET_AUDIO_REALTIME 0x2001C
+
+/* The host's ROMs folder (a const char ** the host points at it): FOLLOWER's, PLAYER LOOK's and TEXT LOOK's sources are
+ * looked for there too, not only beside the game (the app's library). Unanswered: beside the game only. */
+#define PD_ENV_GET_ROMS_DIR 0x2001D
+
+/* A two-screen console whose frame holds both screens side by side (the 3DS core): where each goes in the window. [w] x [h]
+ * is the core's canvas, the window's pixels under the status bar (pokedaisy_panel's size less pd_status_bar_height); the
+ * HUD's box and the pointer are in it too. The host draws [at] in order, each a part of the frame (0..1 of its width and
+ * height) over its rectangle of the canvas. [data] is a struct pd_screens, sent before the frame it goes with and whenever
+ * the places change; count = 0 withdraws it (the frame alone, centred). The probe: count = PD_ENV_PROBE, which a host that
+ * does this answers with count = 0 and true. */
+#define PD_ENV_SET_SCREENS 0x2001E
+#define PD_SCREENS_MAX 4
+struct pd_screens {
+  int w, h;
+  int count;
+  struct {
+    float sx, sy, sw, sh;
+    int x, y, w, h;
+    int dim;   /* 0..255: black over everything drawn so far, first (a window over the game) */
+    int frame; /* 1: the touch window's frame round it */
+  } at[PD_SCREENS_MAX];
+  int backdrop; /* 1: SIDE BARS DEFAULT, the first part blurred where nothing covers the canvas */
+  int dim;      /* 0..255: black over all of it, under the HUD (the companion's window is up) */
+};
+
+/* The host's own save state from the core's quick menu. [data] is an int: 0 = true while there's one to load, 1 = save it,
+ * 2 = load it (after this frame, with the host's notice). A NULL [data] is the probe. */
+#define PD_ENV_HOST_STATE 0x2001F
+
+/* The mouse / finger over the HUD the host draws (PD_ENV_SET_HUD): where it is on the canvas as that HUD is placed, in
+ * RETRO_DEVICE_POINTER's units (-0x7FFF .. 0x7FFF). Not always where RETRO_DEVICE_POINTER says: under the status bar the
+ * HUD keeps to the window while the game's picture runs past its bottom edge. False: the two are the same place. */
+#define PD_ENV_GET_HUD_POINTER 0x20020
+struct pd_hud_pointer {
+  int x, y;
+};
+/* How many of the window's own pixels a box of the core's canvas gets for the HUD (what the status bar covers and what runs
+ * past the window left out), so a core can draw its HUD for the window, not for the game's few pixels: [data] is a
+ * pd_hud_room, w x h on the canvas in, out_w x out_h back. False: nothing drawn yet, or a host that can't say. */
+#define PD_ENV_GET_HUD_ROOM 0x20021
+struct pd_hud_room {
+  int x, y, w, h;
+  int out_w, out_h;
+};
+enum { PD_SIDE_BARS_DEFAULT, PD_SIDE_BARS_BLACK, PD_SIDE_BARS_PICTURES };
+struct pd_side_bars {
+  int mode;        /* PD_SIDE_BARS_* */
+  const char *dir; /* the companion's folder (its look/ holds the pictures) */
+};
+
+/* Dual-screen Linux / desktop host: the host has a second display dedicated to the companion (GB / GBC / GBA) or to
+ * the DS touch screen and companion (DS). The core calls PD_ENV_DUAL_SCREEN once a frame: the host fills in whether a
+ * second display is present and active, its pixel size, any touch / mouse / wheel input landing on it (0..65535 over
+ * the second-screen picture), and host-side screen settings / toggle triggers. The core can also ask the host to flip
+ * SWAP SCREENS or SINGLE SCREEN when changed from inside the companion's own SETTINGS (set_swap / set_single >= 0). */
+#define PD_ENV_DUAL_SCREEN 0x20022
+struct pd_dual_screen {
+  int has_dual;         /* out: 1 when the host detected a second display (even while SINGLE SCREEN is on) */
+  int enabled;          /* out: 1 when dual-screen output is active now (has_dual && !single_screen) */
+  int screen_w;         /* out: second-screen drawable width in pixels */
+  int screen_h;         /* out: second-screen drawable height in pixels */
+  int ptr_x;            /* out: pointer / touch X over the second-screen picture, 0..65535 */
+  int ptr_y;            /* out: pointer / touch Y over the second-screen picture, 0..65535 */
+  int ptr_down;         /* out: 1 while touch / left button is pressed on the second screen */
+  int ptr_inside;       /* out: 1 while pointer is over the second-screen picture */
+  int ptr_wheel;        /* out: scroll wheel notches over the second screen this frame */
+  int toggle_companion; /* out: 1 once when the player tapped the host's COMPANION / GAME SCREEN control */
+  int single_screen;    /* out: host's SINGLE SCREEN state (0 or 1) */
+  int swap_screens;     /* out: host's SWAP SCREENS state (0 or 1) */
+  int set_single;       /* in: -1 no change, 0 or 1 to change host's SINGLE SCREEN immediately */
+  int set_swap;         /* in: -1 no change, 0 or 1 to change host's SWAP SCREENS immediately */
+};
+
+/* Second-screen picture submitted by the core each frame while PD_ENV_DUAL_SCREEN reports enabled = 1.
+ * [pixels] is XRGB8888 (0xFFRRGGBB), w x h, valid until the core's next frame (NULL keeps the last picture). */
+#define PD_ENV_SET_SECOND_SCREEN 0x20023
+enum pd_second_mode { PD_SECOND_COMPANION = 0, PD_SECOND_DS_TOUCH = 1 };
+struct pd_second_screen {
+  const uint32_t *pixels;
+  int w, h;
+  int active;            /* 1 = show picture, 0 = inactive */
+  int mode;              /* PD_SECOND_COMPANION or PD_SECOND_DS_TOUCH */
+  int companion_focused; /* 1 = controller buttons are currently directed to the bottom-screen companion */
+  int touch_stretch;     /* 1 = DS TOUCH SCREEN is STRETCH (fill screen, compact edge tab instead of bottom bar) */
+  int show_comp_btn;     /* 1 = show the COMPANION / GAME SCREEN bar or edge tab (DS mode) */
+};
+
+/* The companion's canvas for a second screen's sw x sh: a whole scale that keeps 320x240 where that comes close to filling
+ * it (320x240 on 640x480, 341x256 on 1024x768), else the largest canvas-filling scale (the host smooths the part step):
+ * rounding 2.9x down to 2x drew everything small. */
+static inline void pd_second_canvas(int sw, int sh, int maxW, int maxH, int *w, int *h) {
+  *w = 320, *h = 240;
+  if (sw <= 0 || sh <= 0)
+    return;
+  const double fw = sw / 320.0, fh = sh / 240.0, fit = fw < fh ? fw : fh;
+  const int whole = (int)fit;
+  const double k = whole >= 1 && fit - whole <= 0.5 ? whole : fit;
+  *w = (int)(sw / k + 0.001), *h = (int)(sh / k + 0.001);
+  *w = *w < 320 ? 320 : *w > maxW ? maxW : *w;
+  *h = *h < 240 ? 240 : *h > maxH ? maxH : *h;
+}
+
 enum { PD_STATUS_BAR_HEIGHT = 20 };
 static inline int pd_status_bar_scale(int h) {
   const int s = h / 240;
@@ -245,5 +370,9 @@ static inline int pd_companion_size(int ow, int oh, int maxW, int maxH, int *sw,
   *sh = h + pad2;
   return k;
 }
+
+/* The core started its game again by itself (the companion's RESTART GAME): the host's rewind and achievements start over
+ * with it. No [data]. */
+#define PD_ENV_RESTARTED 0x20024
 
 #endif

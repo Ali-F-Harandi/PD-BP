@@ -110,4 +110,21 @@ class StateSlotControllerTest {
         controller.requestLoad(0)
         assertTrue(files.exists(0))
     }
+
+    @Test fun aTurnStateKeepsItsAchievementProgressBesideItAndLeavesNoTemporaryFiles() {
+        val dir = root / "turns"
+        val raFiles = StateFiles(dir, extraSidecars = listOf(StateFiles.ACHIEVEMENT_PROGRESS_SUFFIX))
+        var progress = "turn one"
+        val controller = StateSlotController(raFiles, onCore = { it() },
+            write = { p -> p.writeText("state"); StateFiles.writeAchievementProgress(p) { progress.encodeToByteArray() }; true },
+            read = { true }, beforeLoad = {})
+        assertTrue(controller.captureTurn(0))
+        val turn = raFiles.turnFile(0)
+        assertEquals("turn one", StateFiles.readAchievementProgress(turn)?.decodeToString())
+        // The ring slot written again: its progress is the new turn's, never the older one's.
+        progress = "turn two"
+        assertTrue(controller.captureTurn(0))
+        assertEquals("turn two", StateFiles.readAchievementProgress(turn)?.decodeToString())
+        assertTrue(FileSystem.SYSTEM.list(dir).none { it.name.contains(".tmp") })
+    }
 }

@@ -1,0 +1,10 @@
+# Ambrosia v3.2.1 from its own save (a new game played headless): the intro, the title, then CONTINUE (A) and the summary (A).
+wait 600
+hold START 3
+wait 200
+hold A 3
+wait 200
+hold A 3
+wait 200
+hold A 3
+wait 400

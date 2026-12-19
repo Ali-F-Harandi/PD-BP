@@ -36,6 +36,31 @@ class RenegadePlatinumTest {
         romGameCode = ""
     }
 
+    /** The move advice on the hack: its own move records (accuracy, PP, priority) read from the cart ([NdsArt.readHackMoves]). */
+    @Test
+    fun `move advice - the hack's own move stats`() {
+        assumeTrue(rom.isFile)
+        activeGame = GameKind.PLATINUM
+        renegadePlatinum = true
+        RenegadePlatinum.data = NdsArt.readRenegade(rom.toOkioPath())!!
+        try {
+            assertFalse(DsMoveStats.known())
+            val (stats, effects) = NdsArt.readHackMoves(rom.toOkioPath())!!
+            DsMoveStats.hackStats = stats
+            DsMoveStats.hackEffects = effects
+            assertTrue(DsMoveStats.known() && DsMoveStats.load() && MoveLearning.advises)
+            assertEquals(35, moveStats(33)?.pp)                                // Tackle
+            assertEquals(1, moveStats(98)?.priority)                           // Quick Attack
+            assertEquals(10, moveStats(58)?.pp)                                // Ice Beam
+            // A free slot learns a hit; before, every move here read UNSURE.
+            val mon = AdviceMon(emptyList(), attack = 20, spAttack = 20, level = 20, moves = listOf(33))
+            assertEquals(Verdict.LEARN, MoveAdvisor.advise(mon, 58).verdict)
+        } finally {
+            DsMoveStats.hackStats = null
+            DsMoveStats.hackEffects = null
+        }
+    }
+
     @Test
     fun `party - Platinum's struct, the hack's own learnsets`() {
         val t = read()
@@ -239,6 +264,106 @@ class RenegadePlatinumTest {
         assertArrayEquals(v130.machines, ours.machines)
         assertArrayEquals(v130.iconPalettes, ours.iconPalettes)
         assertEquals(200, ours.typeChart[9 * 100 + 16])                             // Fairy on Dragon
+    }
+
+    /** Following Platinum v1.1.2's Fairy Type build: its header says rev 0, Gen 6's chart packed in battle overlay 16
+     * ([RenegadePlatinum.packedChart]), Platinum's species and moves under its own types. The packed chart is the same
+     * chart Following Renegade keeps in a file of its own, read both ways. */
+    @Test
+    fun `Following Platinum Fairy Type - its own types and Gen 6's packed chart`() {
+        val nds = File(RETAIL_ROM_DIR).parentFile.resolve("nds")
+        val fairy = File(nds, "Pokemon Following Platinum (v1.1.2) (Fairy Type).nds")
+        assumeTrue("no Following Platinum Fairy Type ROM", fairy.isFile)
+        assertEquals(RenegadePlatinum.FOLLOWING_FAIRY_V1_1_2_SHA1, com.pokedaisy.app.RomIdentity.sha1(fairy))
+        assertTrue(RenegadePlatinum.matches(fairy.toOkioPath()))
+        fun cart(f: File) = { off: Long, len: Int ->
+            java.io.RandomAccessFile(f, "r").use { r -> ByteArray(len).also { r.seek(off); r.readFully(it) } }
+        }
+        assertTrue(RenegadePlatinum.fairyType(cart(fairy)))
+        for (name in listOf("Pokemon Following Renegade Platinum (v1.2.0).nds", "Pokemon Renegade Platinum (v1.3.0).nds")) {
+            val other = File(nds, name)
+            if (other.isFile) assertFalse(name, RenegadePlatinum.fairyType(cart(other)))
+        }
+        val data = NdsArt.readRenegade(fairy.toOkioPath())!!
+        assertEquals(SpeciesTypes(9, 9), data.speciesTypes[35])                // CLEFAIRY: Fairy
+        assertEquals(SpeciesTypes(0, 9), data.speciesTypes[39])                // JIGGLYPUFF: Normal / Fairy
+        assertEquals(SpeciesTypes(14, 9), data.speciesTypes[122])              // MR. MIME: Psychic / Fairy
+        assertEquals(SpeciesTypes(7, 7), data.speciesTypes[429])               // MISMAGIUS: as in retail
+        assertEquals(SpeciesTypes(9, 2), data.speciesTypes[468])               // TOGEKISS: Fairy / Flying
+        assertEquals(9, data.moveData.getValue(186).type)                      // Sweet Kiss
+        assertEquals(9, data.moveData.getValue(204).type)                      // Charm
+        assertEquals(7, data.moveData.getValue(174).type)                      // Curse: Ghost, not "???"
+        assertEquals(200, data.typeChart[9 * 100 + 16])                        // Fairy on Dragon
+        assertEquals(0, data.typeChart[16 * 100 + 9])                          // Dragon on Fairy
+        assertEquals(200, data.typeChart[8 * 100 + 9])                         // Steel on Fairy
+        assertEquals(50, data.typeChart[9 * 100 + 8])
+        assertEquals(0, data.typeChart[0 * 100 + 7])                           // the foresight pair
+        assertNull(data.typeChart[7 * 100 + 8])                                // Steel no longer resists Ghost
+        val following = File(nds, "Pokemon Following Renegade Platinum (v1.2.0).nds")
+        if (following.isFile) assertEquals(NdsArt.readRenegade(following.toOkioPath())!!.typeChart, data.typeChart)
+        assertArrayEquals(tmMovesPlatinum, data.machines)
+    }
+
+    @Test
+    fun `Platinum Redux - its three builds, types, moves, machines and charts`() {
+        val nds = File(RETAIL_ROM_DIR).parentFile.resolve("nds")
+        val builds = listOf(
+            "Pokemon Platinum Redux (v4.0).nds" to RenegadePlatinum.PLATINUM_REDUX_V4_0_SHA1,
+            "Pokemon Platinum Redux (v4.0) (HC).nds" to RenegadePlatinum.PLATINUM_REDUX_V4_0_HC_SHA1,
+            "Pokemon Platinum Redux (v4.0) (TC6).nds" to RenegadePlatinum.PLATINUM_REDUX_V4_0_TC6_SHA1,
+        )
+        fun cart(f: File) = { off: Long, len: Int ->
+            java.io.RandomAccessFile(f, "r").use { r -> ByteArray(len).also { r.seek(off); r.readFully(it) } }
+        }
+        // Every other Platinum cart here (retail, Following, Renegade) isn't Platinum Redux.
+        for (name in listOf("Pokemon - Platinum Version (USA).nds", "Pokemon - Platinum Version (USA) (Rev 1).nds",
+                "Pokemon Following Platinum (v1.1.3).nds", "Pokemon Following Platinum (v1.1.2) (Fairy Type).nds",
+                "Pokemon Following Renegade Platinum (v1.2.0).nds", "Pokemon Renegade Platinum (v1.3.0).nds")) {
+            val other = File(nds, name)
+            if (other.isFile) assertFalse(name, RenegadePlatinum.platinumRedux(cart(other)))
+        }
+        var seen = 0
+        for ((name, sha1) in builds) {
+            val f = File(nds, name).takeIf { it.isFile } ?: continue
+            seen++
+            assertEquals(name, sha1, com.pokedaisy.app.RomIdentity.sha1(f))
+            assertTrue(name, RenegadePlatinum.matches(f.toOkioPath()))
+            assertTrue(name, RenegadePlatinum.platinumRedux(cart(f)))
+            assertFalse(name, RenegadePlatinum.fairyType(cart(f)))
+            val data = NdsArt.readRenegade(f.toOkioPath())!!
+            assertEquals(name, SpeciesTypes(13, 2), data.speciesTypes[22])     // FEAROW: Electric / Flying (retail Normal / Flying)
+            assertEquals(name, SpeciesTypes(7, 17), data.speciesTypes[429])    // MISMAGIUS: Ghost / Dark
+            assertEquals(name, SpeciesTypes(12, 11), data.speciesTypes[3])     // VENUSAUR: Grass / Water
+            assertTrue(name, data.speciesTypes.values.none { it.type1 == 9 || it.type2 == 9 })   // no Fairy type
+            assertEquals(name, 17 to 55, data.moveData.getValue(13).let { it.type to it.power })   // its own move 13
+            assertEquals(name, 0, data.moveCategories[13])                     // physical (retail: special)
+            assertEquals(name, listOf(34, 416), data.machines.take(2))         // TM01, TM02
+            assertTrue(name, data.wildRates.size > 100 * 3)
+            if ("HC" !in name) assertEquals(name, 0, data.typeChart[0 * 100 + 7])   // the foresight pair (HC: below)
+            when {
+                "TC6" in name -> {
+                    // Gen 6's chart without Fairy: Steel no longer resists Ghost or Dark, the rest retail's.
+                    assertNull(data.typeChart[7 * 100 + 8])
+                    assertNull(data.typeChart[17 * 100 + 8])
+                    assertEquals(50, data.typeChart[12 * 100 + 8])            // Grass on Steel, as in retail
+                }
+                else -> {
+                    // Its own 13 matchups: Dragon hits Normal hard, Grass no longer halved by Steel, Ghost neutral on Ghost.
+                    assertEquals(200, data.typeChart[16 * 100 + 0])
+                    assertEquals(50, data.typeChart[16 * 100 + 15])
+                    assertNull(data.typeChart[12 * 100 + 8])
+                    assertNull(data.typeChart[7 * 100 + 7])
+                    // HC: every immunity a resistance (Electric on Ground, Normal on Ghost).
+                    if ("HC" in name) {
+                        assertEquals(50, data.typeChart[13 * 100 + 4])
+                        assertEquals(50, data.typeChart[0 * 100 + 7])
+                    } else {
+                        assertEquals(0, data.typeChart[13 * 100 + 4])
+                    }
+                }
+            }
+        }
+        assumeTrue("no Platinum Redux ROM in $nds", seen > 0)
     }
 
     @Test

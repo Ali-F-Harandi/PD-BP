@@ -17,7 +17,11 @@ val tmMovesBlack: IntArray = intArrayOf(
 
 /** Black's DEX pages and front pictures (NdsArt's [NdsArt.BLACK_DEX], [NdsArt.BLACK_FRONT]): 649 species, Gen 5's
  * evolution methods, 95 TMs. */
-val GEN5_DEX_BLACK = Gen4DexTables(NdsArt.BLACK_DEX, NdsArt.BLACK_FRONT, tmMovesBlack, tmCount = 95, lastSpecies = 649, gen5 = true)
+// Blaze Black / Volt White ([BlazeBlack]) teach other moves with a few machines: their cart's, read as the game starts.
+val GEN5_DEX_BLACK = Gen4DexTables(
+    NdsArt.BLACK_DEX, NdsArt.BLACK_FRONT, tmMovesBlack, tmCount = 95, lastSpecies = 649, gen5 = true,
+    machineMoves = { BlazeBlack.data?.machines ?: tmMovesBlack },
+)
 
 /** Black's dex: Unova's 156 (VICTINI first; the cart's order, [Gen4Dex.regionalOrder]) and the National Dex's 649,
  * in feet and pounds as the US game prints its pages. The list numbers its entries from 1, the game from 000. */

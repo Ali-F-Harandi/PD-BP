@@ -125,7 +125,7 @@ class N3dsGamesCompanionScreenshotTest {
     @Test fun sunHome() = home(GameKind.POKEMON_SUN, null)
 
     /** The DEX tab from the X cart (names, types, icons, an entry's page), a few species marked seen / caught. */
-    private fun dex(open: Int?, guideZone: Int? = null, hide: Boolean = false) {
+    private fun dex(open: Int?, guideZone: Int? = null, hide: Boolean = false, section: DexSection = DexSection.INFO) {
         val cart = java.io.File(java.io.File(com.pokedaisy.app.companion.data.RETAIL_ROM_DIR).parentFile, "3ds/Pokemon X (USA) (En,Ja,Fr,De,Es,It,Ko).3ds")
         org.junit.Assume.assumeTrue(cart.isFile)
         val layout = com.pokedaisy.app.n3ds.N3dsLayout.XY
@@ -146,6 +146,8 @@ class N3dsGamesCompanionScreenshotTest {
             )
         }
         XyDexNow.detail = detail
+        // The icons decoded before the shot: Paparazzi draws one frame, before the screen's own loads finish.
+        XyDexNow.rows.forEach { r -> r.iconAsset?.let { GameArt.get(it) } }
         open?.let { XyDexNow.load(it) }
         if (guideZone != null) {
             XyGuideNow.wild = com.pokedaisy.app.n3ds.N3dsCompanionData.wild(com.pokedaisy.app.n3ds.Gen6Wild.load(cart, layout)!![guideZone], text, layout)
@@ -156,13 +158,13 @@ class N3dsGamesCompanionScreenshotTest {
         // SPOILERS on HIDE: what the Pokédex hasn't seen reads ???.
         com.pokedaisy.app.companion.FlaggedFeatures.spoilerFree = hide
         if (hide) com.pokedaisy.app.companion.Spoilers.set(true)
-        try { dexShot(open, guideZone, zones, text) } finally {
+        try { dexShot(open, guideZone, zones, text, section) } finally {
             if (hide) com.pokedaisy.app.companion.Spoilers.set(false)
             com.pokedaisy.app.companion.FlaggedFeatures.spoilerFree = false
         }
     }
 
-    private fun dexShot(open: Int?, guideZone: Int?, zones: IntArray?, text: com.pokedaisy.app.n3ds.Gen6Text?) {
+    private fun dexShot(open: Int?, guideZone: Int?, zones: IntArray?, text: com.pokedaisy.app.n3ds.Gen6Text?, section: DexSection) {
         paparazzi.snapshot {
             activeGame = GameKind.POKEMON_X
             if (guideZone != null) CompanionScreen(
@@ -170,13 +172,33 @@ class N3dsGamesCompanionScreenshotTest {
                 SampleCompanion.Slots, SampleCompanion.Settings(), initialTab = "GUIDE",
             )
             else if (open == null) CompanionScreen(SampleCompanion.snapshot.copy(game = GameKind.POKEMON_X, pokedex = null), SampleCompanion.Slots, SampleCompanion.Settings(), initialTab = "DEX")
-            else XyBackdropped { XyDexTab(remember { XyDexUiState().also { it.open = open } }) }
+            else XyBackdropped { XyDexTab(remember { XyDexUiState().also { it.open = open; it.section = section } }) }
         }
     }
 
     @androidx.compose.runtime.Composable
     private fun XyBackdropped(content: @androidx.compose.runtime.Composable () -> Unit) {
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) { XyBackdrop(); content() }
+    }
+
+    /** The summary's CENTER ([com.pokedaisy.app.n3ds.N3dsParty]): its list, and the buttons a 3DS game's summary gets with it. */
+    @Test fun xCenter() = center(true)
+    @Test fun xCenterButton() = center(false)
+
+    private fun center(open: Boolean) = paparazzi.snapshot {
+        activeGame = GameKind.POKEMON_X
+        val party = SampleCompanion.snapshot.party.mapIndexed { i, m -> m.copy(personality = i + 1L) }
+        XyBackdropped {
+            MonDetailScreen(party, 0, {}, {}, initialCenterMenu = open, itemUse = object : com.pokedaisy.app.companion.ItemUse {
+                override fun canUse(itemId: Int) = false
+                override fun use(itemId: Int, done: (com.pokedaisy.app.companion.data.ItemUseOutcome) -> Unit) {}
+                override fun center() = com.pokedaisy.app.companion.CenterSupport(heal = true, nickname = true, forget = true, relearn = true)
+                override val centerButtonBadge get() = "NEW"
+                override fun canReorderParty() = true
+                override fun canReorderMoves() = true
+                override fun relearnable(mon: com.pokedaisy.app.companion.data.MonView) = listOf(33)
+            })
+        }
     }
 
     /** The summary's LEARN page: the next level-up moves from the X cart, beside the moves it knows. */
@@ -203,9 +225,19 @@ class N3dsGamesCompanionScreenshotTest {
                 com.pokedaisy.app.companion.data.MoveView(name = "Growl", type = "NORMAL", pp = 40, power = 0, id = 45),
             ),
         )
-        paparazzi.snapshot {
-            activeGame = GameKind.POKEMON_X
-            XyBackdropped { MonDetailScreen(listOf(mon), 0, {}, {}, initialLearnPick = 0) }
+        // The move advice's verdicts: the cart's moves and Gen 6's types, as the session sets them.
+        com.pokedaisy.app.companion.data.ownMoveFacts = com.pokedaisy.app.n3ds.N3dsCompanionData.moveFacts(com.pokedaisy.app.n3ds.Gen6Moves.load(cart, layout)!!, text)
+        com.pokedaisy.app.companion.data.OwnTypeChart.names = com.pokedaisy.app.n3ds.Gen6Types.names
+        com.pokedaisy.app.companion.data.OwnTypeChart.chart = com.pokedaisy.app.n3ds.Gen6Types.pairs
+        try {
+            paparazzi.snapshot {
+                activeGame = GameKind.POKEMON_X
+                XyBackdropped { MonDetailScreen(listOf(mon), 0, {}, {}, initialLearnPick = 0) }
+            }
+        } finally {
+            com.pokedaisy.app.companion.data.ownMoveFacts = null
+            com.pokedaisy.app.companion.data.OwnTypeChart.names = emptyMap()
+            com.pokedaisy.app.companion.data.OwnTypeChart.chart = emptyMap()
         }
     }
 
@@ -213,8 +245,12 @@ class N3dsGamesCompanionScreenshotTest {
     @Test fun xBagIcons() = bagIcons(17)
     /** A TM open: who in the party can use it. */
     @Test fun xBagTm() = bagIcons(333)
+    /** USE and GIVE as the cart's own item records allow them ([com.pokedaisy.app.n3ds.N3dsBag]), NEW on both. */
+    @Test fun xBagUse() = bagIcons(17, uses = true)
+    /** GIVE's pick. */
+    @Test fun xBagGive() = bagIcons(17, uses = true, pick = true)
 
-    private fun bagIcons(open: Int) {
+    private fun bagIcons(open: Int, uses: Boolean = false, pick: Boolean = false) {
         val cart = java.io.File(java.io.File(com.pokedaisy.app.companion.data.RETAIL_ROM_DIR).parentFile, "3ds/Pokemon X (USA) (En,Ja,Fr,De,Es,It,Ko).3ds")
         org.junit.Assume.assumeTrue(cart.isFile)
         val layout = com.pokedaisy.app.n3ds.N3dsLayout.XY
@@ -237,9 +273,21 @@ class N3dsGamesCompanionScreenshotTest {
         val items = ids.mapIndexed { i, id ->
             com.pokedaisy.app.companion.data.ItemView(itemId = id, name = text.items[id], quantity = i + 1, iconAsset = layout.itemIconAsset(icons[id]), pocket = SampleCompanion.snapshot.items.first().pocket, description = text.itemDescription(id))
         }
+        val data = com.pokedaisy.app.n3ds.Gen6Items.load(cart, layout)
+        val use = if (!uses) null else object : com.pokedaisy.app.companion.ItemUse {
+            override fun canUse(itemId: Int) = com.pokedaisy.app.n3ds.N3dsBag.canUse(data, itemId) || itemId == 79
+            override fun canGive(itemId: Int) = com.pokedaisy.app.n3ds.N3dsBag.canHold(data, itemId)
+            override fun use(itemId: Int, done: (com.pokedaisy.app.companion.data.ItemUseOutcome) -> Unit) {}
+            override fun useBadge(itemId: Int) = "NEW"
+            override fun giveBadge(itemId: Int) = "NEW"
+        }
+        val targets = party.mapIndexed { i, m ->
+            com.pokedaisy.app.companion.data.PartyTarget(i, m.personality, if (i == 1) 149 else 0, if (i == 2) com.pokedaisy.app.companion.data.SlotVerdict.HOLDS_IT else com.pokedaisy.app.companion.data.SlotVerdict.OK)
+        }
         paparazzi.snapshot {
             activeGame = GameKind.POKEMON_X
-            XyBackdropped { ItemsScreen(items, androidx.compose.ui.Modifier.fillMaxSize(), initialItemId = open, itemExtra = { item, _, _ -> XyTmLearnersRow(party, item, rememberGbaTextMetrics()) }) }
+            if (pick) XyBackdropped { ItemPartyPicker(ItemPick(items[1], true, targets), party, rememberGbaTextMetrics(), itemName = items[1].name, picksMove = false, onCancel = {}, onPick = { _, _ -> }) }
+            else XyBackdropped { ItemsScreen(items, androidx.compose.ui.Modifier.fillMaxSize(), initialItemId = open, itemUse = use, itemExtra = { item, _, _ -> XyTmLearnersRow(party, item, rememberGbaTextMetrics()) }) }
         }
     }
 
@@ -293,6 +341,8 @@ class N3dsGamesCompanionScreenshotTest {
 
     @Test fun xDex() = dex(null)
     @Test fun xDexEntry() = dex(25)
+    @Test fun xDexEntryEvolve() = dex(4, section = DexSection.EVOLVE)
+    @Test fun xDexEntryMoves() = dex(25, section = DexSection.MOVES)
     /** GUIDE > HERE on Route 2 (zone 259). */
     @Test fun xGuide() = dex(null, guideZone = 259)
     @Test fun xGuideSpoilers() = dex(null, guideZone = 259, hide = true)
@@ -328,4 +378,8 @@ class N3dsGamesCompanionScreenshotTest {
     @Test fun sunBag() = tab(GameKind.POKEMON_SUN, "ITEMS")
     @Test fun moonParty() = tab(GameKind.POKEMON_MOON, "PARTY")
     @Test fun moonSettings() = tab(GameKind.POKEMON_MOON, "SETTINGS")
+    @Test fun ultraSunParty() = tab(GameKind.POKEMON_ULTRA_SUN, "PARTY")
+    @Test fun ultraSunBag() = tab(GameKind.POKEMON_ULTRA_SUN, "ITEMS")
+    @Test fun ultraMoonParty() = tab(GameKind.POKEMON_ULTRA_MOON, "PARTY")
+    @Test fun ultraMoonHome() = home(GameKind.POKEMON_ULTRA_MOON, null)
 }

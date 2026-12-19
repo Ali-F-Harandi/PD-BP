@@ -46,6 +46,10 @@ class PrefsCompanionSettings(
     }
     override val oneTapMoves get() = prefs.oneTapMoves
     override fun setOneTapMoves(on: Boolean) { prefs.oneTapMoves = on }
+    override val hintsOnGame get() = if (com.pokedaisy.app.companion.data.gbMoveHintsGame(
+            com.pokedaisy.app.companion.data.activeGame, com.pokedaisy.app.companion.data.romLanguage,
+        )) prefs.hintsOnGame else null
+    override fun setHintsOnGame(on: Boolean) { prefs.hintsOnGame = on }
     override val battleCoach get() = prefs.battleCoach
     override fun setBattleCoach(on: Boolean) { prefs.battleCoach = on }
     override val battleInfoFirst get() = prefs.battleInfoFirst
@@ -72,6 +76,10 @@ class PrefsCompanionSettings(
     private var performanceRevision by mutableIntStateOf(0)
     override val showPerformance get() = performanceRevision.let { prefs.showPerformance }
     override fun setShowPerformance(on: Boolean) { prefs.showPerformance = on; performanceRevision++ }
+    override val avoidNotch get() = performanceRevision.let { prefs.avoidNotch }
+    override fun setAvoidNotch(on: Boolean) { prefs.avoidNotch = on; performanceRevision++ }
+    override val showSpeed get() = performanceRevision.let { prefs.showSpeed }
+    override fun setShowSpeed(on: Boolean) { prefs.showSpeed = on; performanceRevision++ }
     override val gbaColors get() = prefs.gbaColors
     override fun setGbaColors(on: Boolean) { prefs.gbaColors = on; changed(Change.PICTURE) }
     override val companionShaders get() = prefs.companionShaders
@@ -120,8 +128,12 @@ class PrefsCompanionSettings(
     override fun setOtherVersion(on: Boolean) { prefs.otherVersion = on; changed(Change.FIELD_OPTIONS) }
     override val lowHpBeep get() = prefs.lowHpBeep
     override fun setLowHpBeep(on: Boolean) { prefs.lowHpBeep = on; changed(Change.FIELD_OPTIONS) }
+    override val alwaysCatch get() = prefs.alwaysCatch
+    override fun setAlwaysCatch(on: Boolean) { prefs.alwaysCatch = on; changed(Change.FIELD_OPTIONS) }
     override val fieldPoison get() = prefs.fieldPoison
     override fun setFieldPoison(on: Boolean) { prefs.fieldPoison = on; changed(Change.FIELD_OPTIONS) }
+    override val easyFishing get() = prefs.easyFishing
+    override fun setEasyFishing(on: Boolean) { prefs.easyFishing = on; changed(Change.FIELD_OPTIONS) }
     override val runningShoes get() = prefs.runningShoes
     override fun setRunningShoes(on: Boolean) { prefs.runningShoes = on; changed(Change.FIELD_OPTIONS) }
     override val instantText get() = prefs.instantText

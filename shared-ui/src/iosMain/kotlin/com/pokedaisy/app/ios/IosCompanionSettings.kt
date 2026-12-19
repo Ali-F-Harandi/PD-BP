@@ -1,5 +1,7 @@
 package com.pokedaisy.app.ios
 
+import com.pokedaisy.app.companion.data.isDsGame
+import com.pokedaisy.app.companion.data.isGen5
 import com.pokedaisy.app.companion.SharedSetting
 
 import androidx.compose.runtime.getValue
@@ -206,6 +208,8 @@ internal class IosCompanionSettings(
     override val lowHpBeepSupported get() = playback()?.options?.lowHpBeepSupported == true
     override val lowHpBeepBadge get() = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.IOS_LOW_HP_BEEP)
     override val fieldPoisonSupported get() = playback()?.options?.fieldPoisonSupported == true
+    override val alwaysCatchSupported get() = playback()?.options?.alwaysCatchSupported == true
+    override val easyFishingSupported get() = playback()?.options?.easyFishingSupported == true
     override val fieldPoisonBadge get() = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.IOS_FIELD_POISON)
     override val battleRetry get() = prefs.battleRetry
     override val battleRetryAsking get() = playback()?.battleRetry?.asking == true
@@ -227,6 +231,9 @@ internal class IosCompanionSettings(
     override val shinyAlertSupported get() = playback()?.shinyAlertSupported(PokeDaisyHost.telemetry.snapshot.value.game) == true
     override val shinyAlertBadge get() = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.IOS_SHINY_ALERT)
     override fun setShinyAlert(on: Boolean) { playback()?.shinyAlert?.set(on) }
+    override val uncaughtAlert get() = prefs.uncaughtAlert
+    override val uncaughtAlertSupported get() = playback()?.uncaughtAlertSupported(PokeDaisyHost.telemetry.snapshot.value) == true
+    override fun setUncaughtAlert(on: Boolean) { playback()?.uncaughtAlert?.set(on) }
     override val raIcons get() = iosPreferences.raIcons
     override fun setRaIcons(on: Boolean) {
         iosPreferences.raIcons = on
@@ -339,7 +346,8 @@ internal class IosCompanionSettings(
     override val levelCapLevel get() = options()?.levelCapNow?.level
     private fun dsCodeModsSupported(): Boolean =
         nds && playback()?.blocked != true && com.pokedaisy.app.companion.data.DsWildRates.supportsCodeMods(romCode)
-    override val instantTextSupported get() = options()?.instantTextSupported == true || dsCodeModsSupported()
+    override val instantTextSupported get() = options()?.instantTextSupported == true ||
+        dsCodeModsSupported() && !com.pokedaisy.app.companion.data.DsInstantText.ownPrinter
     override val reusableTmsSupported get() = options()?.reusableTmsSupported == true || dsCodeModsSupported()
     override val reusableTmsBuiltIn get() = hasRunningGame && (com.pokedaisy.app.companion.data.ReusableTms.builtIn || options()?.reusableTmsBuiltIn == true)
     override val tradeEvolutionsSupported get() = tradeSupported()
@@ -375,8 +383,18 @@ internal class IosCompanionSettings(
     override val touchBadge get() = touchSkinsBadge ?: touchXyBadge ?: com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.IOS_GAME_SCREEN)
         ?: com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.IPAD_TOUCH)
     override val companionViewBadge get() = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.IOS_GAME_SCREEN)
-    override val companionWindow get() = gameScreen()?.takeUnless { it.portrait }?.window
+    override val companionWindow get() = gameScreen()?.takeUnless { it.portrait || it.state.side.windowOverride }?.window
     override fun setCompanionWindow(on: Boolean) { gameScreen()?.window = on }
+    override val foldMode get() = if (prefs.foldSeen) prefs.foldMode else null
+    override fun setFoldMode(mode: com.pokedaisy.app.companion.FoldMode) {
+        prefs.foldMode = mode
+        gameScreen()?.refreshFold()
+    }
+    override val tabletopControlsBottom get() = if (prefs.foldSeen && prefs.foldLayout) prefs.tabletopControlsBottom else null
+    override fun setTabletopControlsBottom(on: Boolean) {
+        prefs.tabletopControlsBottom = on
+        gameScreen()?.refreshFold()
+    }
     override val touchStage get() = readTouchStage()
     override val touchStageInOtherOrientation get() = touchStage?.let {
         gameScreen()?.previewStage(otherOrientation = true) ?:
@@ -562,6 +580,27 @@ internal class IosCompanionSettings(
         if (!nds) return
         prefs.dsCpuBoost = on
         game?.ndsCpuBoost = on
+    }
+    override val battleZoom: Int? get() = if (nds) prefs.battleZoom else null
+    override val battleZoomBadge get() = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.IOS_BATTLE_ZOOM)
+    // Gen 4's battles are 2D backdrops with 3D Pokemon on top: zooming them alone would lift them off their ground.
+    override val battleZoomWhy: String? get() = com.pokedaisy.app.companion.data.activeGame.let {
+        if (it.isDsGame && !it.isGen5) "Black, White and their sequels only" else null
+    }
+    override fun setBattleZoom(percent: Int) {
+        if (!nds) return
+        prefs.battleZoom = percent
+        game?.ndsBattleZoom = percent
+    }
+
+    /** The ZOOM hotkey in a DS battle BATTLE ZOOM works in: its next step, kept as that setting (and shown). False when this
+     * isn't such a battle: the hotkey is the field's zoom then. */
+    fun battleZoomStep(): Boolean {
+        if (!nds || battleZoomWhy != null || !PokeDaisyHost.telemetry.snapshot.value.inBattle) return false
+        val steps = com.pokedaisy.app.companion.BattleZoom.STEPS
+        val next = steps[(steps.indexOf(prefs.battleZoom).coerceAtLeast(0) + 1) % steps.size]
+        setBattleZoom(next)
+        return true
     }
     override val dsLayout: com.pokedaisy.app.companion.DsLayout? get() = if (nds) prefs.dsLayout else null
     override val dsLayoutBadge get() = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.IOS_DS_LAYOUT)

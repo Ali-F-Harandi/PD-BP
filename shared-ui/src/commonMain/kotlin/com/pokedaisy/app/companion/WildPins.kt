@@ -1,6 +1,8 @@
 package com.pokedaisy.app.companion
 
 import androidx.compose.runtime.mutableStateOf
+import com.pokedaisy.app.companion.data.GbWildPin
+import com.pokedaisy.app.companion.data.isGameBoyGame
 import com.pokedaisy.app.companion.data.SnapshotView
 import com.pokedaisy.app.companion.data.WildPin
 import kotlin.concurrent.Volatile
@@ -22,6 +24,10 @@ object WildPins {
     private var saveOn: (Boolean) -> Unit = {}
 
     @Volatile var host: Host? = null
+
+    /** A Gen 4 / Gen 5 DS game WILD PIN works in ([WildPin.dsOffered]), set by the activity once the game's core is known: its pins
+     * come from the zone's slots in RAM, not the GUIDE tables' ROM. */
+    @Volatile var dsOffered: Boolean = false
 
     /** GAMEPLAY > WILD PIN (ON by default): OFF hides every PIN. */
     val on: Boolean get() = onState.value
@@ -56,13 +62,18 @@ object WildPins {
             return PinControl(method, species, pinned = species == p.pinned && method == p.method, blocked = WildPin.blocked(p.nuzlocke, inBattle = false))
         }
         val h = host
-        if (!on || species <= 0 || h == null || snapshot.unsupported || !WildPin.offered(snapshot.guideTables)) return null
+        if (!on || species <= 0 || h == null || snapshot.unsupported || !(dsOffered || offered(snapshot, method))) return null
         val p = pinned
         return PinControl(
             method, species, pinned = p != null && p.species == species && p.method == method && p.onMap(snapshot.mapGroup, snapshot.mapNum),
             blocked = WildPin.blocked(Nuzlocke.on, snapshot.inBattle, coop = h.coop()),
         )
     }
+
+    /** The GBA's games by their GUIDE tables ([WildPin.offered]); a Game Boy game's grass and surfing ([GbWildPin.offered]). */
+    private fun offered(snapshot: SnapshotView, method: WildPin.Method): Boolean =
+        if (snapshot.game.isGameBoyGame) method in GbWildPin.METHODS && GbWildPin.offered(snapshot.game)
+        else WildPin.offered(snapshot.guideTables)
 
     /** The species pinned on [snapshot]'s map (the HUD's WILD button wears it), or 0. */
     fun pinnedHere(snapshot: SnapshotView): Int {

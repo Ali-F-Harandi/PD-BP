@@ -106,7 +106,7 @@ class GbTradeEvolutionTest {
 
     @Test
     fun `Yellow - KADABRA, GRAVELER, MACHOKE and HAUNTER get EVOLVE, nothing else`() {
-        val m = Memory(romOf(yellowName))
+        val m = Memory(romOf(yellowName)).also { GB_FIELD_YELLOW.standOnMap(it) }
         // KADABRA $26, MANKEY $39, GRAVELER $27, PIKACHU $54, HAUNTER $93, MACHOKE $29.
         listOf(0x26, 0x39, 0x27, 0x54, 0x93, 0x29).forEachIndexed { i, s -> m.gen1Mon(i, s, 30, dvs = 0x1000 + i) }
         m[0xD162L] = 6
@@ -117,7 +117,7 @@ class GbTradeEvolutionTest {
 
     @Test
     fun `Yellow - the helper's bytes, called from the overworld loop`() {
-        val m = Memory(romOf(yellowName))
+        val m = Memory(romOf(yellowName)).also { GB_FIELD_YELLOW.standOnMap(it) }
         m.gen1Mon(0, 0x39, 20); m.gen1Mon(1, 0x26, 20)
         m[0xD162L] = 2
         val key = gen1MonKey(m.read(0xD16AL + 44, 44), 0)
@@ -137,7 +137,7 @@ class GbTradeEvolutionTest {
 
     @Test
     fun `Red - KADABRA gets EVOLVE, and the helper at Red's addresses`() {
-        val m = Memory(romOf(redName))
+        val m = Memory(romOf(redName)).also { GB_FIELD_RED_BLUE.standOnMap(it) }
         // Red's RAM is Yellow's + 1: wPartyCount D163.
         fun mon(slot: Int, internal: Int) {
             val base = 0xD163L + 8 + slot * 44
@@ -157,7 +157,7 @@ class GbTradeEvolutionTest {
 
     @Test
     fun `Gold - METAL COAT ONIX gets EVOLVE, and the queued script`() {
-        val m = Memory(romOf(goldName))
+        val m = Memory(romOf(goldName)).also { GbField.Gold.standOnMap(it) }
         // Gold / Silver's party: wPartyCount DA22, wPartyMon1 DA2A (WRAM bank 1); the struct is Crystal's.
         fun mon(slot: Int, species: Int, item: Int) {
             val base = wramx(1, 0xDA2A) + slot * 0x30
@@ -187,7 +187,7 @@ class GbTradeEvolutionTest {
     private fun crystal(): Memory {
         val rom = crystalNames.firstNotNullOfOrNull { File(dir, it).takeIf { f -> f.isFile } }
         assumeTrue("no Crystal cart on this machine", rom != null)
-        return Memory(rom!!.readBytes())
+        return Memory(rom!!.readBytes()).also { GbField.Crystal.standOnMap(it) }
     }
 
     @Test

@@ -12,7 +12,7 @@ add_subdirectory("${DSPERATE_DIR}" dsperate EXCLUDE_FROM_ALL)
 set_property(TARGET dsperate_core PROPERTY INTERPROCEDURAL_OPTIMIZATION FALSE)
 # The Android app's DS field read (pk_nds_field.cpp) reads RAM through callbacks only, so it builds here unchanged; its
 # one read of melonDS's GPU lives in pk_nds_field_gpu.cpp, which isn't built here.
-add_library(pd_ds_backend STATIC dsperate/frontend.cpp dsperate/companion.cpp dsperate/map_art.cpp ../shared/src/commonMain/cpp/nds/pk_nds_field.cpp)
+add_library(pd_ds_backend STATIC dsperate/frontend.cpp dsperate/companion.cpp dsperate/map_art.cpp dsperate/battle_moves.cpp ../shared/src/commonMain/cpp/nds/pk_nds_field.cpp)
 target_include_directories(pd_ds_backend PRIVATE dsperate ../shared/src/commonMain/cpp/nds ../3ds/desktop)
 target_link_libraries(pd_ds_backend PUBLIC dsperate_core pd_linux_common)
 # The field tables leave each game's unused trailing fields zero on purpose.
@@ -39,5 +39,6 @@ if(BUILD_TESTING)
   add_test(NAME ds-core-companion COMMAND linux-ds-test "${CMAKE_CURRENT_SOURCE_DIR}/../test-fixtures/resources/fixtures/platinum/mainram.bin" "${ds_diagnostic}")
   add_test(NAME ds-frontend COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/dsperate/test_frontend.py" "${ds_diagnostic}" ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:pokedaisy-linux>)
   set_tests_properties(ds-core-companion ds-frontend PROPERTIES FIXTURES_REQUIRED ds_diagnostic TIMEOUT 90)
+  set_tests_properties(ds-core-companion PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME ds-generated-data COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/dsperate/gen_data.py" --check)
 endif()

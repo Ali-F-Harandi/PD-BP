@@ -82,15 +82,17 @@ docker run --rm -v "$CAPTURE_DIR/..:/repo" -v "$work:/work" -w /repo/native-capt
 docker run --rm -v "$work:/work" -w /work "$IMAGE" \
     -c "./mgba_dump rom.gba ${save_arg[*]} < cmds.txt" 2>&1 | tail -5
 
-if [[ ! -f "$work/out/ewram.bin" ]]; then
-    echo "FAILED: no ewram.bin produced - check the boot sequence reached the field (try --verbose in the docker command by hand)." >&2
+# A GBA game dumps ewram.bin + iwram.bin; a Game Boy game wram.bin + hram.bin (+ wramx.bin, all 8 banks, for a Color cart).
+if [[ ! -f "$work/out/ewram.bin" && ! -f "$work/out/wram.bin" ]]; then
+    echo "FAILED: no ewram.bin / wram.bin produced - check the boot sequence reached the field (try --verbose in the docker command by hand)." >&2
     exit 1
 fi
 
 out_dir="$OUT_ROOT/$KEY"
 mkdir -p "$out_dir"
-cp "$work/out/ewram.bin" "$out_dir/ewram.bin"
-cp "$work/out/iwram.bin" "$out_dir/iwram.bin"
+for f in ewram.bin iwram.bin wram.bin hram.bin wramx.bin; do
+    if [[ -f "$work/out/$f" ]]; then cp "$work/out/$f" "$out_dir/$f"; fi
+done
 # The README is committed with the fixture: home paths as ~ (the repo is public).
 tilde() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' "$1" ;; esac; }
 {
@@ -100,4 +102,4 @@ tilde() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' 
     echo "boot script: $(tilde "$BOOT_SCRIPT")"
 } >"$out_dir/README.txt"
 
-echo "Wrote $out_dir/{ewram.bin,iwram.bin,README.txt}"
+echo "Wrote $out_dir/ ($(cd "$out_dir" && ls | tr '\n' ' '))"

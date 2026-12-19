@@ -22,6 +22,7 @@ find_package(ZLIB REQUIRED)
 add_executable(dsp_dump
     dsp_dump.cpp
     ../../app/src/main/cpp/nds/pk_nds_dsp.cpp
-    ../../shared/src/commonMain/cpp/nds/pk_nds_field.cpp)
+    ../../shared/src/commonMain/cpp/nds/pk_nds_field.cpp
+    ../../shared/src/commonMain/cpp/nds/pk_nds_call.cpp)
 target_include_directories(dsp_dump PRIVATE shim ../../app/src/main/cpp/nds ../../shared/src/commonMain/cpp/nds)
 target_link_libraries(dsp_dump PRIVATE dsperate_core ZLIB::ZLIB pthread)

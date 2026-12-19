@@ -9,6 +9,7 @@
 #include "wild.h"
 
 #include <string.h>
+#include "../shared/src/commonMain/cpp/pk_rom_touch.h"
 
 #define FIRERED_SWITCH 0x020386DCu
 enum { LDR = -1, FFFF = -2, B = -3, BL1 = -4, BL2 = -5, END = -99 };
@@ -71,18 +72,45 @@ static bool cfru_read(const uint8_t* r, size_t size, size_t o) {
     return false;
 }
 
-uint32_t pk_wild_switch_find(const uint8_t* rom, size_t size) {
-    bool bpre = size >= 0xB0 && !memcmp(rom + 0xAC, "BPR", 3), cfru = false;
-    for (size_t o = 0; o + 6 <= size; o += 2) {
+void pk_wild_search_begin(struct pk_wild_search* s, const uint8_t* rom, size_t size) {
+    memset(s, 0, sizeof *s);
+    pk_rom_touch(rom, size < 0xB0 ? size : 0xB0);
+    s->bpre = size >= 0xB0 && !memcmp(rom + 0xAC, "BPR", 3);
+}
+
+void pk_wild_search_step(struct pk_wild_search* s, const uint8_t* rom, size_t size, size_t from, size_t to) {
+    const bool bpre = s->bpre;
+    for (size_t o = from; !s->found && o < to && o + 6 <= size; o += 2) {
+        // Two at a time past what is neither (this runs over the whole ROM): the `ldrb`, or an `ldr rX, [pc, #imm]`.
+        uint32_t two;
+        while (o + 4 <= to && o + 8 <= size) {
+            memcpy(&two, rom + o, 4);
+            if ((two & 0xFFFF) == 0x7800 || two >> 16 == 0x7800 || (bpre && ((two & 0xF800) == 0x4800 || two >> 27 == 0x09))) break;
+            o += 4;
+        }
+        if (o >= to || o + 6 > size) break;
+        const unsigned h = u16(rom, o);
         // ldrb r0, [r0]; cmp r0, #1; bne: the switch read in both agbcc shapes.
-        if (u16(rom, o) == 0x7800 && u16(rom, o + 2) == 0x2801 && u16(rom, o + 4) == 0xD100) {
-            uint32_t sw = match_at(rom, size, (long) o - 2 * 8, FIRERED);
-            if (!sw) sw = match_at(rom, size, (long) o - 2 * 11, EMERALD);
-            if (sw) return sw;
+        if (h == 0x7800 && u16(rom, o + 2) == 0x2801 && u16(rom, o + 4) == 0xD100) {
+            s->found = match_at(rom, size, (long) o - 2 * 8, FIRERED);
+            if (!s->found) s->found = match_at(rom, size, (long) o - 2 * 11, EMERALD);
         }
         uint32_t w;
-        if (bpre && !cfru && u16(rom, o) >> 11 == 0x09 && pool(rom, size, o, &w) && w == FIRERED_SWITCH)
-            cfru = cfru_read(rom, size, o);
+        if (bpre && !s->cfru && h >> 11 == 0x09 && pool(rom, size, o, &w) && w == FIRERED_SWITCH)
+            s->cfru = cfru_read(rom, size, o);
     }
-    return cfru ? FIRERED_SWITCH : 0;
+}
+
+uint32_t pk_wild_search_end(const struct pk_wild_search* s) {
+    return s->found ? s->found : s->cfru ? FIRERED_SWITCH : 0;
+}
+
+uint32_t pk_wild_switch_find(const uint8_t* rom, size_t size) {
+    struct pk_wild_search s;
+    pk_wild_search_begin(&s, rom, size);
+    for (size_t o = 0; o < size && !s.found; o += PK_ROM_PIECE) {
+        pk_rom_walk(rom, size, o, PK_WILD_AHEAD);
+        pk_wild_search_step(&s, rom, size, o, size - o < PK_ROM_PIECE ? size : o + PK_ROM_PIECE);
+    }
+    return pk_wild_search_end(&s);
 }

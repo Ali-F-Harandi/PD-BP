@@ -55,6 +55,7 @@ set(PK_NDS_SOURCES
     pk_nds_call.cpp
     pk_nds_call_melonds.cpp
     pk_nds_wide.cpp
+    pk_nds_smooth.cpp
     pk_nds_music.cpp)
 if(PK_NDS_GL)
     list(APPEND PK_NDS_SOURCES pk_nds_gl.cpp)

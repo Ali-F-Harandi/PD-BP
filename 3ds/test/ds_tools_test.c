@@ -1,6 +1,7 @@
 // pd_ds_save.c's PAL PARK / POKé TRANSFER records and the DS companion's live PC moves, against the app's PalPark.kt,
 // PokeTransfer.kt and the PC's rules, on a save image built here (no ROM, no fixture). make test-ds-tools.
 #include "../core/pd_ds_save.h"
+#include "../core/pd_experience.h"
 #include "../core/pd_save.h"
 
 #include <stdio.h>
@@ -349,9 +350,270 @@ static void gen4_data(void) {
     CHECK(m.metLevel == 10, "met at its own level");
 }
 
+// SAVE EDITOR's own moves (the desktop's DS editor): a party reorder, a deposit into a chosen place, a release, money.
+static void editor_moves(void) {
+    static uint8_t image[0x80000];
+    struct pd_ds_save s;
+    hgss(&s, image, PD_DS_HGSS);
+    uint8_t first[136], second[136], third[136];
+    struct pd_box_mon a = gba_mon(25, 0x12345678, 0, "PIKACHU"), b = gba_mon(25, 0x2468ACE0, 0, "SPARKY"),
+                      c = gba_mon(25, 0x11223344, 0, "BOLT");
+    CHECK(!pd_ds_palpark_record_for(&s, &a, 3, first) && !pd_ds_palpark_record_for(&s, &b, 3, second) &&
+              !pd_ds_palpark_record_for(&s, &c, 3, third), "records");
+    uint8_t* count = s.general + s.l.party + 4;
+    uint8_t* flags = s.pc + s.l.modifiedFlags;
+    put_party(&s, 0, first, 20);
+    put_party(&s, 1, second, 15);
+    put_party(&s, 2, third, 0);
+    put32(count, 3);
+    struct pd_ds_mon m;
+    CHECK(pd_ds_party_swap(&s, 0, 2) == NULL, "a reorder");
+    CHECK(pd_ds_party_mon(&s, 0, &m) && m.pid == 0x11223344 && pd_ds_party_mon(&s, 2, &m) && m.pid == 0x12345678, "swapped");
+    // Into box 4's sixth place, not its first free one.
+    put32(flags, 0);
+    CHECK(pd_ds_deposit_at(&s, 1, 3, 5) == NULL, "a deposit into a chosen place");
+    CHECK(u32(count) == 2 && pd_ds_slot_empty(&s, 3, 0) && pd_ds_box_mon(&s, 3, 5, &m) && m.pid == 0x2468ACE0, "at that place");
+    CHECK(u32(flags) == 1u << 3, "its box flagged");
+    CHECK(pd_ds_deposit_at(&s, 0, 3, 5) != NULL, "not onto another Pokémon");
+    // A release: the party moves up; the last one that can fight stays (the fainted lead can't).
+    CHECK(pd_ds_party_release(&s, 1) != NULL && u32(count) == 2, "the last one that can fight stays");
+    CHECK(pd_ds_party_release(&s, 0) == NULL && u32(count) == 1, "a fainted one goes");
+    CHECK(pd_ds_party_mon(&s, 0, &m) && m.pid == 0x12345678, "the party moved up");
+    CHECK(pd_ds_box_release(&s, 3, 5) == NULL && pd_ds_slot_empty(&s, 3, 5), "a box one goes");
+    CHECK(pd_ds_box_release(&s, 3, 5) != NULL, "nothing there");
+    // Money: PlayerProfile + 0x14, up to 999,999.
+    CHECK(pd_ds_set_money(&s, 1000000) != NULL, "past 999,999");
+    CHECK(pd_ds_set_money(&s, 123456) == NULL && pd_ds_money(&s) == 123456 && u32(s.general + s.l.trainer + 0x14) == 123456, "money");
+    char name[24];
+    pd_ds_box_name(&s, 4, name, sizeof name);
+    CHECK(!strcmp(name, "BOX 5"), "a box without a name");
+
+    // The bag: HG / SS's struct Bag at 0x644 (items 165, key items 50, TMs / HMs 101, mail 12, medicine 40, ...).
+    int kinds[8];
+    CHECK(pd_ds_bag_pockets(&s, kinds) == 8 && kinds[0] == PD_DSB_ITEMS && kinds[1] == PD_DSB_MEDICINE && kinds[7] == PD_DSB_KEY,
+          "the bag screen's order");
+    uint8_t* items = s.general + 0x644;
+    uint8_t* medicine = s.general + 0x644 + (165 + 50 + 101 + 12) * 4;
+    uint8_t* key = s.general + 0x644 + 165 * 4;
+    put16(medicine, 17); put16(medicine + 2, 5);   // Potion x5
+    put16(medicine + 4, 23); put16(medicine + 6, 1); // Full Restore x1
+    put16(items, 50); put16(items + 2, 3);
+    put16(key, 445); put16(key + 2, 1);
+    int it[8], n[8];
+    CHECK(pd_ds_bag_stacks(&s, PD_DSB_MEDICINE, it, n, 8) == 2 && it[0] == 17 && n[0] == 5, "medicine's stacks");
+    CHECK(pd_ds_bag_most(&s, PD_DSB_MEDICINE, 17) == 999 && pd_ds_bag_most(&s, PD_DSB_TMHM, 328) == 99 &&
+              pd_ds_bag_most(&s, PD_DSB_TMHM, 420) == 0 && pd_ds_bag_most(&s, PD_DSB_KEY, 445) == 0, "how many a stack holds");
+    CHECK(pd_ds_bag_set(&s, PD_DSB_MEDICINE, 0, 1000) != NULL, "past 999");
+    CHECK(pd_ds_bag_set(&s, PD_DSB_KEY, 0, 0) != NULL && u16(key + 2) == 1, "a key item stays");
+    CHECK(pd_ds_bag_set(&s, PD_DSB_MEDICINE, 0, 42) == NULL && u16(medicine + 2) == 42, "a count");
+    CHECK(pd_ds_bag_set(&s, PD_DSB_MEDICINE, 0, 0) == NULL && u16(medicine) == 23 && u16(medicine + 4) == 0, "out, the next moves up");
+    CHECK(u16(items) == 50 && u16(items + 2) == 3, "the other pockets untouched");
+
+    // ADD AN ITEM: a new stack in the first free slot; Gen 4's TMs kept in item order.
+    uint8_t* tms = s.general + 0x644 + (165 + 50) * 4;
+    put16(tms, 330); put16(tms + 2, 2);
+    CHECK(pd_ds_bag_add(&s, PD_DSB_MEDICINE, 17, 3) == NULL && u16(medicine + 4) == 17 && u16(medicine + 6) == 3, "added");
+    CHECK(pd_ds_bag_add(&s, PD_DSB_MEDICINE, 17, 1) != NULL, "in the bag already");
+    CHECK(pd_ds_bag_add(&s, PD_DSB_MEDICINE, 18, 0) != NULL && pd_ds_bag_add(&s, PD_DSB_MEDICINE, 18, 1000) != NULL, "how many");
+    CHECK(pd_ds_bag_add(&s, PD_DSB_KEY, 450, 1) != NULL && pd_ds_bag_add(&s, PD_DSB_TMHM, 421, 1) != NULL, "no key items or HMs");
+    CHECK(pd_ds_bag_add(&s, PD_DSB_TMHM, 328, 5) == NULL && u16(tms) == 328 && u16(tms + 4) == 330 && u16(tms + 6) == 2, "TMs in order");
+    CHECK(pd_ds_bag_add_most(&s, PD_DSB_TMHM, 328) == 99 && pd_ds_bag_slots(&s, PD_DSB_MEDICINE) == 40, "a stack's most, a pocket's room");
+
+    // A box's name: the games' charset, 1 to 8 characters, 0xFFFF after it.
+    CHECK(pd_ds_rename_box(&s, 2, "DAISY") == NULL, "a box name");
+    pd_ds_box_name(&s, 2, name, sizeof name);
+    CHECK(!strcmp(name, "DAISY") && u16(s.pc + s.l.boxNames + 0x28 * 2 + 10) == 0xFFFF, "read back");
+    CHECK(pd_ds_rename_box(&s, 2, "NINE CHARS") != NULL && pd_ds_rename_box(&s, 2, "   ") != NULL, "too long, blank");
+    // A sort: by Pokédex number, the gaps closed.
+    uint8_t r1[136], r2[136], r3[136];
+    struct pd_box_mon m1 = gba_mon(150, 0x1111, 0, "MEWTWO"), m2 = gba_mon(1, 0x2222, 0, "BULBA"), m3 = gba_mon(25, 0x3333, 0, "ZAP");
+    CHECK(!pd_ds_palpark_record_for(&s, &m1, 3, r1) && !pd_ds_palpark_record_for(&s, &m2, 3, r2) &&
+              !pd_ds_palpark_record_for(&s, &m3, 3, r3), "sort records");
+    pd_ds_put_record(&s, 6, 2, r1);
+    pd_ds_put_record(&s, 6, 7, r2);
+    pd_ds_put_record(&s, 6, 20, r3);
+    pd_ds_sort_box(&s, 6, 0);
+    struct pd_ds_mon sm;
+    CHECK(pd_ds_box_mon(&s, 6, 0, &sm) && sm.species == 1 && pd_ds_box_mon(&s, 6, 1, &sm) && sm.species == 25 &&
+              pd_ds_box_mon(&s, 6, 2, &sm) && sm.species == 150 && pd_ds_slot_empty(&s, 6, 3) && pd_ds_slot_empty(&s, 6, 20),
+          "sorted by number");
+    pd_ds_sort_box(&s, 6, 2);
+    CHECK(pd_ds_box_mon(&s, 6, 0, &sm) && sm.pid == 0x2222 && pd_ds_box_mon(&s, 6, 2, &sm) && sm.pid == 0x3333, "sorted by name");
+
+    // REGISTER: every Pokémon in the party and the PC caught in the Pokédex.
+    int seen, caught, total;
+    memset(s.general + s.l.dex + 0x04, 0, 0x80);
+    pd_ds_dex_counts(&s, &seen, &caught, &total);
+    CHECK(seen == 0 && caught == 0 && total == 493, "an empty Pokédex");
+    CHECK(pd_ds_register_owned(&s) == pd_ds_party_count(&s) + 3, "the party and the box's three registered");
+    pd_ds_dex_counts(&s, &seen, &caught, &total);
+    CHECK(caught >= 3 && seen == caught, "counted");
+    CHECK((s.general[s.l.dex + 0x04] & 1) && (s.general[s.l.dex + 0x04 + 149 / 8] >> (149 % 8) & 1), "BULBASAUR's and MEWTWO's bits");
+
+    // ALL SEEN / ALL CAUGHT: the regional list only until the National Pokédex; a female-only species seen as female.
+    static uint8_t ratio[650], regional[650];
+    for (int sp = 1; sp < 650; sp++) ratio[sp] = 127;
+    ratio[29] = 254;                    // NIDORAN♀
+    regional[29] = regional[172] = 1;   // and PICHU
+    memset(s.general + s.l.dex + 0x04, 0, 0x100);
+    s.general[s.l.dex + 0x337] = 0;     // no National Pokédex
+    pd_ds_mark_all_dex(&s, false, ratio, regional);
+    pd_ds_dex_counts(&s, &seen, &caught, &total);
+    CHECK(seen == 2 && caught == 0, "the regional two seen, none caught");
+    CHECK((s.general[s.l.dex + 0x84 + 28 / 8] >> (28 % 8) & 1) && (s.general[s.l.dex + 0xC4 + 28 / 8] >> (28 % 8) & 1), "seen as female");
+    s.general[s.l.dex + 0x337] = 1;
+    pd_ds_mark_all_dex(&s, true, ratio, regional);
+    pd_ds_dex_counts(&s, &seen, &caught, &total);
+    CHECK(seen == 493 && caught == 493, "with the National Pokédex: all 493");
+
+    // A Pokémon's page: the record rewritten (checksum, block order), a party one's level and stats again.
+    struct pd_ds_species_data sd = { { 50, 60, 70, 80, 90, 100 }, 0 };
+    struct pd_ds_mon pm;
+    int sixes[6] = { 31, 31, 31, 31, 31, 31 }, evsIn[6] = { 252, 0, 0, 252, 6, 0 }, tooMany[6] = { 255, 255, 1, 0, 0, 0 };
+    CHECK(pd_ds_set_ivs(&s, -1, 0, sixes, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && pm.checksumOk && pm.ivs[5] == 31, "IVs");
+    CHECK(pd_ds_set_evs(&s, -1, 0, evsIn, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && pm.evs[3] == 252, "EVs");
+    CHECK(pd_ds_set_evs(&s, -1, 0, tooMany, &sd) != NULL, "past 510");
+    CHECK(pd_ds_set_level(&s, -1, 0, 50, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && pm.level == 50 && pm.exp == pd_experience_tables[0][50],
+          "level 50");
+    CHECK(pd_ds_set_friendship(&s, -1, 0, 200, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && pm.friendship == 200 && pm.level == 50, "friendship");
+    CHECK(pd_ds_set_friendship(&s, -1, 0, 200, NULL) != NULL, "a party one needs its stats");
+    CHECK(pd_ds_set_friendship(&s, 6, 0, 70, NULL) == NULL && pd_ds_box_mon(&s, 6, 0, &pm) && pm.friendship == 70 && pm.checksumOk, "a box one doesn't");
+    // NATURE: Gen 4's personality anew, the gender, shininess and ability slot kept, the party fields re-encrypted.
+    struct pd_ds_mon before;
+    pd_ds_party_mon(&s, 0, &before);
+    int otherNature = (before.nature + 7) % 25;
+    CHECK(pd_ds_set_nature(&s, -1, 0, otherNature, 127, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && pm.checksumOk &&
+              pm.nature == otherNature && pm.pid != before.pid && (pm.pid & 1) == (before.pid & 1) &&
+              ((pm.pid & 0xFF) < 127) == ((before.pid & 0xFF) < 127) && pm.level == 50 && pm.ivs[5] == 31 && pm.species == before.species,
+          "a new nature");
+    // GIVE / TAKE: one out of the bag, what it held back in.
+    pd_ds_set_held_item(&s, -1, 0, 0, 0, PD_DSB_ITEMS, &sd); // nothing held to start
+    int gi[8], gn[8], gk;
+    CHECK(pd_ds_set_held_item(&s, -1, 0, 17, PD_DSB_MEDICINE, 0, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && pm.heldItem == 17, "given");
+    gk = pd_ds_bag_stacks(&s, PD_DSB_MEDICINE, gi, gn, 8);
+    CHECK(gk == 2 && gi[1] == 17 && gn[1] == 2, "one out of the bag");
+    CHECK(pd_ds_set_held_item(&s, -1, 0, 23, PD_DSB_MEDICINE, PD_DSB_MEDICINE, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && pm.heldItem == 23,
+          "swapped");
+    gk = pd_ds_bag_stacks(&s, PD_DSB_MEDICINE, gi, gn, 8);
+    CHECK(gk == 1 && gi[0] == 17 && gn[0] == 3, "the last one's stack gone, the old one back");
+    CHECK(pd_ds_set_held_item(&s, -1, 0, 50, PD_DSB_ITEMS, PD_DSB_MEDICINE, &sd) == NULL, "an item from ITEMS");
+    CHECK(pd_ds_set_held_item(&s, -1, 0, 999, PD_DSB_ITEMS, PD_DSB_ITEMS, &sd) != NULL && pd_ds_party_mon(&s, 0, &pm) && pm.heldItem == 50,
+          "one the bag hasn't: nothing changes");
+    CHECK(pd_ds_set_held_item(&s, -1, 0, 0, 0, PD_DSB_ITEMS, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && pm.heldItem == 0, "taken");
+    CHECK(pd_ds_set_held_item(&s, -1, 0, 420, PD_DSB_TMHM, 0, &sd) != NULL, "an HM isn't held");
+    // NICKNAME: its own trainer's only, the nicknamed bit by the species' own name.
+    pd_ds_party_mon(&s, 0, &pm);
+    CHECK(!pd_ds_is_own(&s, &pm) && pd_ds_set_nickname(&s, -1, 0, "Daisy", "MEGANIUM", &sd) != NULL, "not its trainer's");
+    memcpy(s.general + s.l.trainer, pm.logical + 96, 16); // the save's trainer made its OT
+    for (int i = 0; i < 4; i++) s.general[s.l.trainer + 0x10 + i] = (uint8_t) (pm.otId >> (8 * i));
+    CHECK(pd_ds_is_own(&s, &pm), "its trainer's now");
+    CHECK(pd_ds_set_nickname(&s, -1, 0, "Daisy", "MEGANIUM", &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && pm.checksumOk &&
+              !strcmp(pm.nickname, "Daisy") && (u32(pm.logical + 32 + 0x10) >> 31) == 1 && pm.level == 50,
+          "renamed");
+    CHECK(pd_ds_set_nickname(&s, -1, 0, "MEGANIUM", "MEGANIUM", &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) &&
+              (u32(pm.logical + 32 + 0x10) >> 31) == 0 && !strcmp(pm.nickname, "MEGANIUM"),
+          "its own name clears the bit");
+    CHECK(pd_ds_set_nickname(&s, -1, 0, "ABCDEFGHIJK", "MEGANIUM", &sd) != NULL, "too long");
+    CHECK(pd_ds_set_nickname(&s, -1, 0, "  ", "MEGANIUM", &sd) != NULL, "blank");
+    // MOVES: a kept move keeps its PP and PP Ups, a new one gets the move's PP; one it can't learn is refused.
+    pd_ds_party_mon(&s, 0, &pm);
+    int keepMove = pm.moves[0], keepPp = pm.pp[0], keepUps = pm.ppBonuses & 3;
+    const uint16_t learn[2] = { 89, 15 };
+    const int newMoves[2] = { 89, keepMove }, newPp[2] = { 10, 35 };
+    CHECK(pd_ds_set_moves(&s, -1, 0, newMoves, 2, learn, 2, newPp, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && pm.checksumOk &&
+              pm.moves[0] == 89 && pm.pp[0] == 10 && pm.moves[1] == keepMove && pm.pp[1] == keepPp &&
+              ((pm.ppBonuses >> 2) & 3) == keepUps && !pm.moves[2] && !pm.moves[3] && pm.level == 50,
+          "moves set");
+    const int badMoves[1] = { 57 }, badPp[1] = { 15 };
+    CHECK(pd_ds_set_moves(&s, -1, 0, badMoves, 1, learn, 2, badPp, &sd) != NULL, "one it can't learn");
+    const int twice[2] = { 89, 89 };
+    CHECK(pd_ds_set_moves(&s, -1, 0, twice, 2, learn, 2, newPp, &sd) != NULL, "none twice");
+    // GENDER / SHINY / ABILITY: a new personality keeping the nature and the rest.
+    pd_ds_party_mon(&s, 0, &pm);
+    int nat0 = pm.nature;
+    const int abil[2] = { 65, 0 }; // one ability
+    CHECK(pd_ds_reroll(&s, -1, 0, -1, 1, -1, -1, 127, abil, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && pm.checksumOk &&
+              pd_save_is_shiny(pm.pid, pm.otId) && pm.nature == nat0 && pm.level == 50,
+          "made shiny");
+    int g0 = (pm.pid & 0xFF) < 127;
+    CHECK(pd_ds_reroll(&s, -1, 0, -1, -1, !g0, -1, 127, abil, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) &&
+              ((pm.pid & 0xFF) < 127) == !g0 && pm.gender == !g0 && pd_save_is_shiny(pm.pid, pm.otId) && pm.nature == nat0,
+          "the other gender, still shiny");
+    CHECK(pd_ds_reroll(&s, -1, 0, -1, -1, 1, -1, 0, abil, &sd) != NULL, "a male-only species stays male");
+    const int two[2] = { pm.ability, pm.ability + 1 };
+    CHECK(pd_ds_reroll(&s, -1, 0, -1, -1, -1, 1, 127, two, &sd) == NULL && pd_ds_party_mon(&s, 0, &pm) && (pm.pid & 1) == 1 &&
+              pm.ability == two[1] && pm.nature == nat0,
+          "the second ability");
+}
+
+// A party Pokémon's current / most HP (its party fields, encrypted with its personality).
+static int party_hp(const struct pd_ds_save* s, int slot, bool most) {
+    const uint8_t* p = s->general + s->l.partyMons + slot * 236;
+    uint8_t tail[100];
+    memcpy(tail, p + 136, 100);
+    crypt(tail, 100, u32(p));
+    return u16(tail + (most ? 8 : 6));
+}
+
+// TRADE between two HeartGold saves: a swap of party leads, a send from a box into the other party's end, a trade
+// evolution (its item spent, renamed, registered), and what's refused.
+static void trades(void) {
+    static uint8_t ia[0x80000], ib[0x80000];
+    struct pd_ds_save a, b;
+    hgss(&a, ia, PD_DS_HGSS);
+    hgss(&b, ib, PD_DS_HGSS);
+    uint8_t p1[136], p2[136], p3[136], q1[136];
+    struct pd_box_mon g1 = gba_mon(25, 0x12345678, 0, "PIKACHU"), g2 = gba_mon(25, 0x2468ACE0, 0, "SPARKY"),
+                      g3 = gba_mon(64, 0x11111111, 0, "KADABRA"), g4 = gba_mon(25, 0x13579BDF, 0, "ZAP");
+    CHECK(!pd_ds_palpark_record_for(&a, &g1, 3, p1) && !pd_ds_palpark_record_for(&a, &g2, 3, p2) && !pd_ds_palpark_record_for(&a, &g3, 3, p3) &&
+              !pd_ds_palpark_record_for(&b, &g4, 3, q1),
+          "records");
+    put_party(&a, 0, p1, 30);
+    put_party(&a, 1, p2, 30);
+    put32(a.general + a.l.party + 4, 2);
+    put_party(&b, 0, q1, 25);
+    put32(b.general + b.l.party + 4, 1);
+    CHECK(pd_ds_trade(&a, -1, 0, &b, -1, 0, NULL, NULL) != NULL, "B's last Pokémon stays");
+    CHECK(!pd_ds_put_record(&a, 0, 0, p3), "a KADABRA in A's box");
+    struct pd_ds_arrival evo = { 65, false, 0, 63, "ALAKAZAM", { { 55, 50, 45, 120, 135, 95 }, 3 }, true };
+    CHECK(pd_ds_trade(&a, 0, 0, &b, -1, 1, NULL, &evo) == NULL, "a box Pokémon to the other party's end");
+    struct pd_ds_mon m;
+    CHECK(pd_ds_party_count(&b) == 2 && pd_ds_party_mon(&b, 1, &m) && m.checksumOk && m.species == 65 && !strcmp(m.nickname, "ALAKAZAM") &&
+              party_hp(&b, 1, false) > 0 && party_hp(&b, 1, false) == party_hp(&b, 1, true),
+          "it evolved, renamed, at full HP");
+    CHECK(pd_ds_slot_empty(&a, 0, 0), "its box slot emptied");
+    bool seen, caught;
+    pd_ds_dex_has(&b, 64, &seen, &caught);
+    CHECK(seen && caught, "registered as it came");
+    pd_ds_dex_has(&b, 65, &seen, &caught);
+    CHECK(seen && caught, "and as it evolved");
+    // A swap of party leads: their party fields go with them.
+    struct pd_ds_mon a0, b0;
+    pd_ds_party_mon(&a, 0, &a0);
+    pd_ds_party_mon(&b, 0, &b0);
+    CHECK(pd_ds_trade(&a, -1, 0, &b, -1, 0, NULL, NULL) == NULL, "a swap");
+    CHECK(pd_ds_party_mon(&a, 0, &m) && m.pid == b0.pid && party_hp(&a, 0, false) == 25 && pd_ds_party_mon(&b, 0, &m) && m.pid == a0.pid &&
+              party_hp(&b, 0, false) == 30,
+          "swapped with their HP");
+    // Refused, nothing changed: mail into the PC, both places empty.
+    CHECK(pd_ds_trade(&a, 0, 1, &b, 0, 1, NULL, NULL) != NULL, "nothing to trade");
+    uint8_t before[0x80000];
+    memcpy(before, ib, sizeof before);
+    struct pd_ds_mon mail;
+    pd_ds_party_mon(&b, 1, &mail);
+    put16(mail.logical + 2, 137);
+    uint8_t mailRec[136];
+    encode4(mail.pid, mail.logical, mailRec);
+    memcpy(b.general + b.l.partyMons + 236, mailRec, 136);
+    memcpy(before, ib, sizeof before);
+    CHECK(pd_ds_trade(&a, 0, 2, &b, -1, 1, NULL, NULL) != NULL && !memcmp(before, ib, sizeof before), "mail stays out of the PC");
+}
+
 int main(void) {
+    trades();
     pal_park();
     live_moves();
+    editor_moves();
     pokedex();
     gen4_data();
     if (failures) {

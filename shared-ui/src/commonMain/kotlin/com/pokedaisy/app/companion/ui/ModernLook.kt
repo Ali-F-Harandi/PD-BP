@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.lerp
 import com.pokedaisy.app.companion.ui.theme.AppColors
 import com.pokedaisy.app.companion.ui.theme.AppViews
 import com.pokedaisy.app.companion.ui.theme.DarkMode
+import com.pokedaisy.app.companion.ui.theme.hslColor
 
 /** VIEW MODERN is on ([AppViews]): read where a screen draws its own pieces one way or the other. */
 val modernView: Boolean get() = AppViews.modern
@@ -45,7 +46,8 @@ val modernView: Boolean get() = AppViews.modern
 /**
  * VIEW MODERN's page, behind the Library, Settings, TOOLS and the companion: a soft wash top to bottom with two wide
  * glows (the brand blue up left, a warm one down right) and a faint diagonal weave, after the X / Y menus' backgrounds.
- * A THEME lends the glows its blobs' colours; DARK MODE turns it to deep navy.
+ * A THEME lends the glows its blobs' colours; DARK MODE turns it to deep navy. The light page is a clear step darker than
+ * the white cards on it (the user's call, 2026-12-17: near white, they ran together), in the game's or THEME's hue.
  */
 @Composable
 fun ModernBackdrop(modifier: Modifier = Modifier.fillMaxSize()) {
@@ -54,8 +56,11 @@ fun ModernBackdrop(modifier: Modifier = Modifier.fillMaxSize()) {
     val themed = theme.hue != null && theme.blobs.size >= 2
     val glowA = if (themed) theme.blobs[0] else Color(0xFF5585EE)
     val glowB = if (themed) theme.blobs[1] else Color(0xFFFF9474)
-    val top = if (dark) Color(0xFF151B2B) else Color(0xFFF4F7FD)
-    val low = if (dark) Color(0xFF0E1320) else Color(0xFFE2E9F8)
+    val hue = CompanionSkins.gameHue ?: theme.hue ?: PAGE_HUE
+    // Greens and yellows look stronger than a blue as light as they are: a little calmer.
+    val calm = if (hue in 35f..175f) 0.7f else 1f
+    val top = if (dark) Color(0xFF151B2B) else hslColor(hue, 0.55f * calm, 0.91f)
+    val low = if (dark) Color(0xFF0E1320) else hslColor(hue, 0.5f * calm, 0.85f)
     Canvas(modifier) {
         drawRect(Brush.verticalGradient(listOf(top, low)))
         val big = maxOf(size.width, size.height)
@@ -68,7 +73,7 @@ fun ModernBackdrop(modifier: Modifier = Modifier.fillMaxSize()) {
             big * 0.5f, Offset(size.width * 0.92f, size.height * 0.95f),
         )
         // The weave: thin diagonal lines, a few percent of the ink.
-        val line = lerp(top, if (dark) Color.White else Color(0xFF3D6FE0), if (dark) 0.035f else 0.05f)
+        val line = lerp(top, if (dark) Color.White else hslColor(hue, 0.7f, 0.56f), if (dark) 0.035f else 0.08f)
         val gap = (big / 38f).coerceAtLeast(12f)
         var x = -size.height
         while (x < size.width) {
@@ -77,6 +82,9 @@ fun ModernBackdrop(modifier: Modifier = Modifier.fillMaxSize()) {
         }
     }
 }
+
+/** The page's own hue: the brand blue. */
+private const val PAGE_HUE = 219f
 
 /** An HP bar's colour by what's left: green, yellow under half, red under a fifth (the games' own steps). */
 fun modernHpColor(hp: Int, maxHp: Int): Color {
@@ -248,6 +256,8 @@ fun ModernPartySlot(mon: MonView?, selected: Boolean, onClick: () -> Unit, modif
                             Spacer(Modifier.width(m.u * 3))
                             GbaText(sign, color, Color.Transparent, m, bold = true)
                         }
+                        // A shiny one: battle INFO's gold sparkle after its name.
+                        if (mon.shiny && !mon.isEgg) ShinySparkle(m, Modifier.padding(start = m.u * 3))
                         if (!compact && !mon.isEgg) {
                             if (status.isNotEmpty()) {
                                 Spacer(Modifier.width(m.u * 3))
@@ -320,32 +330,6 @@ fun ModernPartyStage(mon: MonView?, modifier: Modifier = Modifier) {
             Row(horizontalArrangement = Arrangement.spacedBy(m.u * 3)) { mon.types.forEach { TypeBadge(it, fontSize = tag) } }
         }
     }
-}
-
-/**
- * VIEW MODERN's folder tab beside a window (SETTINGS' groups, the bag's pockets): rounded on its left, square on its right
- * where it meets the window. The open one is the window's own paper, its hairline round the left, top and bottom, and runs
- * [reach] px into the window over its left rim so the two read as one; the others are [idle] in the same hairline.
- */
-fun androidx.compose.ui.graphics.drawscope.DrawScope.drawModernFolderTab(
-    open: Boolean, paper: Color, idle: Color, line: Color, radius: Float, reach: Float,
-) {
-    val w = size.width + if (open) reach else 0f
-    val path = androidx.compose.ui.graphics.Path().apply {
-        addRoundRect(androidx.compose.ui.geometry.RoundRect(
-            0f, 0f, w, size.height,
-            topLeftCornerRadius = CornerRadius(radius), bottomLeftCornerRadius = CornerRadius(radius),
-            topRightCornerRadius = CornerRadius.Zero, bottomRightCornerRadius = CornerRadius.Zero,
-        ))
-    }
-    val hair = 1.dp.toPx()
-    if (open) CompanionSkins.MODERN.dropShadow?.let { s ->
-        drawPath(path, s.copy(alpha = s.alpha * 0.5f), style = androidx.compose.ui.graphics.drawscope.Stroke(hair * 3))
-    }
-    drawPath(path, if (open) paper else idle)
-    drawPath(path, line, style = androidx.compose.ui.graphics.drawscope.Stroke(hair))
-    // The open tab's right side is the window's: its paper over the seam.
-    if (open) drawRect(paper, Offset(size.width - hair, hair), Size(reach + hair, size.height - 2 * hair))
 }
 
 /** A party row's tags' room: past the pill's icon and short of its round end, a corner tag standing on the pill's top edge

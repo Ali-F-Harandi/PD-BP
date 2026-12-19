@@ -426,7 +426,7 @@ class IosDsGameplayHostTest {
                 assertFalse(settings.runIndoorsSupported)
 
                 // DS EXP SHARE via ExpShare.dsFind.
-                val dsExp = assertNotNull(ExpShare.dsFind("IPKE", 0, dsperate = false, hack = false))
+                val dsExp = assertNotNull(ExpShare.dsFind("IPKE", 0, hack = false))
                 runtime.options.setExpFound(dsExp)
                 assertTrue(settings.expShareSupported)
 
@@ -559,7 +559,7 @@ class IosDsGameplayHostTest {
             assertEquals(1f, runtime.speed(), "SMART FF must slow to 1x on DS menu")
 
             // EXP SHARE party mask excludes eggs.
-            val expFound = assertNotNull(ExpShare.dsFind("IPKE", 0, dsperate = false, hack = false))
+            val expFound = assertNotNull(ExpShare.dsFind("IPKE", 0, hack = false))
             runtime.options.setExpFound(expFound)
             runtime.options.setExpShare(expFound, ExpShare.Mode.FULL)
             runtime.options.observe(

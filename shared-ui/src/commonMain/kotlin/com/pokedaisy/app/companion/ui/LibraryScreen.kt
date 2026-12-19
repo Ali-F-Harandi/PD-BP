@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -667,29 +668,56 @@ val LocalListSegment = androidx.compose.runtime.compositionLocalOf<ListSegment?>
 fun <T> LibraryCollection(
     games: List<T>, grid: Boolean, m: GbaTextMetrics, key: (T) -> String,
     modifier: Modifier = Modifier, headerUp: () -> FocusRequester? = { null },
+    focus: LibraryFocus = remember { LibraryFocus() },
     item: @Composable (T, () -> FocusRequester?) -> Unit,
 ) {
     val margin = libraryMargin
+    // [LibraryFocus.games] on game [index] while it's the [target]; the one focused is remembered.
+    val card: @Composable (Int, Int, T, @Composable () -> Unit) -> Unit = { index, target, game, content ->
+        Box(Modifier.then(if (index == target) Modifier.focusRequester(focus.games) else Modifier)
+            .onFocusChanged { if (it.hasFocus) focus.lastGame = key(game) }, propagateMinConstraints = true) { content() }
+    }
+    fun targetOf(visible: List<Pair<Int, Any>>): Int =
+        (visible.firstOrNull { it.second == focus.lastGame } ?: visible.firstOrNull())?.first ?: 0
     val padding = PaddingValues(start = margin, end = margin, bottom = margin)
     val gap = Arrangement.spacedBy(m.u * if (LocalShortScreen.current) 3 else 4)
     if (grid) {
         val state = rememberLazyGridState()
+        val target by remember(state) { androidx.compose.runtime.derivedStateOf {
+            targetOf(state.layoutInfo.visibleItemsInfo.filter { it.offset.y >= 0 }.map { it.index to it.key })
+        } }
+        GamesFocus(focus, true) { top ->
+            if (top) focus.lastGame = null
+            val at = if (top) 0 else games.indexOfFirst { key(it) == focus.lastGame }
+            if (top || at >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == at }) state.scrollToItem(at)
+        }
         // As many across as LibrarySizes says (R3 cycles it: 5, 6, 7, 4 on the Thor).
         androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
             val across = com.pokedaisy.app.companion.LibrarySizes.across(maxWidth - margin * 2, com.pokedaisy.app.companion.LibraryLayout.GRID)
             LazyVerticalGrid(GridCells.Fixed(across), state = state, modifier = Modifier.fillMaxSize(),
                 contentPadding = padding, horizontalArrangement = gap, verticalArrangement = gap) {
                 gridItemsIndexed(games, key = { _, game -> key(game) }) { index, game ->
-                    item(game) { headerUp()?.takeIf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.row == 0 } }
+                    card(index, target, game) {
+                        item(game) { headerUp()?.takeIf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.row == 0 } }
+                    }
                 }
             }
         }
     } else {
         // Each game its own card, in both views (the user's call, 2026-11-29: RETRO's one window of rows went).
         val step = com.pokedaisy.app.companion.LibrarySizes.step(com.pokedaisy.app.companion.LibraryLayout.LIST)
-        LazyColumn(modifier.fillMaxWidth(), contentPadding = padding, verticalArrangement = gap) {
+        val state = androidx.compose.foundation.lazy.rememberLazyListState()
+        val target by remember(state) { androidx.compose.runtime.derivedStateOf {
+            targetOf(state.layoutInfo.visibleItemsInfo.filter { it.offset >= 0 }.map { it.index to it.key })
+        } }
+        GamesFocus(focus, false) { top ->
+            if (top) focus.lastGame = null
+            val at = if (top) 0 else games.indexOfFirst { key(it) == focus.lastGame }
+            if (top || at >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == at }) state.scrollToItem(at)
+        }
+        LazyColumn(modifier.fillMaxWidth(), state = state, contentPadding = padding, verticalArrangement = gap) {
             itemsIndexed(games, key = { _, game -> key(game) }) { index, game ->
-                LibraryRowScale(step) { item(game) { headerUp().takeIf { index == 0 } } }
+                LibraryRowScale(step) { card(index, target, game) { item(game) { headerUp().takeIf { index == 0 } } } }
             }
         }
     }
@@ -733,6 +761,47 @@ class LibraryFocus(val header: FocusRequester = FocusRequester(), val views: Foc
     var headerAttached = false
     var viewsAttached = false
     val up get() = views.takeIf { viewsAttached } ?: header.takeIf { headerAttached }
+
+    /** On one of the games: the last one focused while it's on screen, else the first there (an immersive view's game in
+     * front). Where the D-pad starts as the library opens, and after a new view, order or refresh. */
+    val games = FocusRequester()
+    /** Something in the library has the focus. */
+    var inside = false
+        internal set
+    /** Whether the games are up (not TOOLS, not an empty list). */
+    var gamesAttached = false
+        internal set
+    /** The last game focused in the list / grid, by its key. */
+    internal var lastGame by mutableStateOf<String?>(null)
+    internal var top = false
+    internal var asked by androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** The focus goes to the games once they're drawn; [top]: to the first of them (a new order). Nothing before the host
+     * calls this once: a phone with no buttons shows no focus ring. */
+    fun toGames(top: Boolean = false) { if (top) this.top = true; asked++ }
+
+    /** The D-pad was pressed with nothing focused (touch mode drops the focus): onto the games. False = there are none. */
+    fun land(): Boolean = gamesAttached && runCatching { games.requestFocus() }.isSuccess
+}
+
+/** [LibraryFocus.toGames] done: on each ask, and as the games come up another way ([layout], or composed anew).
+ * [prepare] scrolls them (true: to the top). Never under an open window, which has the focus. */
+@Composable
+internal fun GamesFocus(focus: LibraryFocus, layout: Any?, prepare: suspend (Boolean) -> Unit) {
+    val stack = LocalOverlayStack.current
+    DisposableEffect(focus) { focus.gamesAttached = true; onDispose { focus.gamesAttached = false } }
+    LaunchedEffect(focus.asked, layout) {
+        if (focus.asked == 0) return@LaunchedEffect
+        val top = focus.top
+        focus.top = false
+        prepare(top)
+        // Past the pick-list that asked for it, which hands the focus back to its button as it closes.
+        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+        if (stack?.isOpen == true) return@LaunchedEffect
+        FocusJump.target = null
+        FocusJump.from = null
+        runCatching { focus.games.requestFocus() }
+    }
 }
 
 /** One library screen on every platform. Hosts supply data, supported actions, native settings and card callbacks. */
@@ -763,7 +832,7 @@ fun <T> LibraryScreen(
     showcase: LibraryShowcase<T>? = null,
     item: @Composable (T, () -> FocusRequester?) -> Unit,
 ) {
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize().onFocusChanged { focus.inside = it.hasFocus }) {
         val compact = maxWidth < 600.dp
         val short = LocalShortScreen.current
         val margin = libraryMargin
@@ -780,7 +849,8 @@ fun <T> LibraryScreen(
             overlays = overlays,
         ) {
             when (state.section) {
-                LibrarySection.SETTINGS -> settings()
+                // CLOUD without a native host (iOS has no cloud yet): Settings' page stands in.
+                LibrarySection.SETTINGS, LibrarySection.CLOUD -> settings()
                 LibrarySection.TOOLS -> ToolsPage(state.tools, m, small,
                     PaddingValues(start = margin, end = margin, bottom = margin), Modifier.weight(1f))
                 LibrarySection.GAMES -> {
@@ -788,7 +858,6 @@ fun <T> LibraryScreen(
                     // user's call, 2026-12-10): where the games' content starts, and where the view does.
                     val density = LocalDensity.current
                     var contentTop by remember { mutableFloatStateOf(0f) }
-                    val gamesFocus = remember { FocusRequester() }
                     var viewTop by remember { mutableFloatStateOf(0f) }
                     Spacer(Modifier.onGloballyPositioned { contentTop = it.positionInRoot().y })
                     LibrarySearchStrip(state.query, m, actions.search, actions.query, Modifier.zIndex(1f))
@@ -797,7 +866,7 @@ fun <T> LibraryScreen(
                         QuickViewPills(state.views, state.view, state.counts, m, small, actions.view, Modifier.zIndex(1f),
                             contentPadding = PaddingValues(horizontal = margin), focusRequester = focus.views,
                             onReorder = actions.reorderViews.takeIf { com.pokedaisy.app.companion.FlaggedFeatures.modernLook },
-                            downTo = gamesFocus.takeIf { state.layout.immersive && showcase != null && state.games.isNotEmpty() })
+                            downTo = focus.games.takeIf { state.layout.immersive && showcase != null && state.games.isNotEmpty() })
                         DisposableEffect(focus) { focus.viewsAttached = true; onDispose { focus.viewsAttached = false } }
                         Spacer(Modifier.height(m.u * if (short) 3 else 8))
                     }
@@ -813,9 +882,9 @@ fun <T> LibraryScreen(
                             val gapPx = with(density) { headerGap.toPx() }
                             LibraryShowcaseView(state.games, state.layout, showcase, key, m, small,
                                 Modifier.weight(1f).onGloballyPositioned { viewTop = it.positionInRoot().y },
-                                headerUp = { focus.up }, artAbove = { (viewTop - contentTop + gapPx).coerceAtLeast(0f) }, frontFocus = gamesFocus)
+                                headerUp = { focus.up }, artAbove = { (viewTop - contentTop + gapPx).coerceAtLeast(0f) }, focus = focus)
                         } else {
-                            LibraryCollection(state.games, state.grid || state.layout.immersive, m, key, Modifier.weight(1f), headerUp = { focus.up }, item = item)
+                            LibraryCollection(state.games, state.grid || state.layout.immersive, m, key, Modifier.weight(1f), headerUp = { focus.up }, focus = focus, item = item)
                         }
                     }
                 }

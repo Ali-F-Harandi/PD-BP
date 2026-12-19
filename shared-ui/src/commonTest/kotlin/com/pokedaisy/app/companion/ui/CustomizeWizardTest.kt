@@ -191,11 +191,11 @@ class CustomizeWizardTest {
         prefs.homeShortcuts = listOf("BOXES", "", "CARD", "", "", "GUIDE")
         val w = CustomizeWizard(prefs = prefs)
         pick(WizardStep.HOME, "SHORTCUTS", "MAP", w)
-        assertEquals(listOf("BOXES", "MAP", "CARD", "", "", "GUIDE"), prefs.homeShortcuts)
+        assertEquals(listOf("BOXES", "MAP", "CARD", "", "", "GUIDE", "", ""), prefs.homeShortcuts)
         pick(WizardStep.HOME, "SHORTCUTS", "BOXES", w)
-        assertEquals(listOf("", "MAP", "CARD", "", "", "GUIDE"), prefs.homeShortcuts)
+        assertEquals(listOf("", "MAP", "CARD", "", "", "GUIDE", "", ""), prefs.homeShortcuts)
         w.undoAll()
-        assertEquals(listOf("BOXES", "", "CARD", "", "", "GUIDE"), prefs.homeShortcuts)
+        assertEquals(listOf("BOXES", "", "CARD", "", "", "GUIDE", "", ""), prefs.homeShortcuts)
     }
 
     @Test fun inAGameTheLibrarysOwnStepsAreLeftOut() {

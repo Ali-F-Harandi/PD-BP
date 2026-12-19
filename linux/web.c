@@ -652,9 +652,41 @@ static int lan_score(const char *ip) {
   return 1;
 }
 
+/* The address this computer's own traffic leaves from: its Wi-Fi or cable, not a virtual machine's network. A UDP
+ * socket's connect only picks the route, nothing is sent (192.0.2.1 is nobody's: the documentation range). */
+static void route_address(char *out, size_t cap) {
+  out[0] = 0;
+  pd_sock s = socket(AF_INET, SOCK_DGRAM, 0);
+  if (s == PD_INVALID_SOCKET)
+    return;
+  struct sockaddr_in to, me;
+  memset(&to, 0, sizeof to);
+  memset(&me, 0, sizeof me);
+  to.sin_family = AF_INET;
+  to.sin_port = htons(9);
+  to.sin_addr.s_addr = htonl(0xC0000201u);
+  socklen_t n = sizeof me;
+  if (!connect(s, (struct sockaddr *)&to, sizeof to) && !getsockname(s, (struct sockaddr *)&me, &n) &&
+      !inet_ntop(AF_INET, &me.sin_addr, out, (socklen_t)cap))
+    out[0] = 0;
+  pd_close_socket(s);
+}
+#ifndef _WIN32
+/* A virtual machine's or a container's network: a phone can't reach it, so it's only taken with nothing else there. */
+static bool virtual_network(const char *name) {
+  static const char *const NAMES[] = {"bridge", "vmnet", "vboxnet", "docker", "br-", "virbr", "veth", "lxc"};
+  for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES; i++)
+    if (!strncmp(name, NAMES[i], strlen(NAMES[i])))
+      return true;
+  return false;
+}
+#endif
+
 static void lan_address(char *out, size_t cap) {
   out[0] = 0;
   int best = 0;
+  char route[INET_ADDRSTRLEN];
+  route_address(route, sizeof route);
 #ifdef _WIN32
   char host[128];
   if (!gethostname(host, sizeof host)) {
@@ -669,6 +701,9 @@ static void lan_address(char *out, size_t cap) {
         if (!inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof ip))
           continue;
         int score = lan_score(ip);
+        // One step up, not past a home range: with a VPN on, the route is the VPN's.
+        if (score > 0 && !strcmp(ip, route))
+          score++;
         if (score > best) {
           snprintf(out, cap, "%s", ip);
           best = score;
@@ -683,13 +718,15 @@ static void lan_address(char *out, size_t cap) {
     for (struct ifaddrs *i = ifs; i; i = i->ifa_next) {
       if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET)
         continue;
-      if (!(i->ifa_flags & IFF_UP) || (i->ifa_flags & IFF_LOOPBACK))
+      if (!(i->ifa_flags & IFF_UP) || (i->ifa_flags & (IFF_LOOPBACK | IFF_POINTOPOINT))) // a VPN is point to point
         continue;
       char ip[INET_ADDRSTRLEN] = "";
       const struct sockaddr_in *sin = (const struct sockaddr_in *)i->ifa_addr;
       if (!inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof ip))
         continue;
       int score = lan_score(ip);
+      if (score > 0)
+        score = virtual_network(i->ifa_name) ? 1 : score + (!strcmp(ip, route) ? 5 : 1);
       if (score > best) {
         snprintf(out, cap, "%s", ip);
         best = score;

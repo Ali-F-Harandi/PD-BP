@@ -20,6 +20,8 @@ object ShopWatch {
     private val lock = SynchronizedObject()
     private var contexts = LongArray(0)
     private var retryIn = 0
+    private val word4 = ByteArray(4)
+    private val cmd5 = ByteArray(5)
 
     /** A ROM was loaded: find its script contexts again. */
     fun load() {
@@ -44,10 +46,11 @@ object ShopWatch {
 
     /** The scriptPtr of the context at [ctx] (+8) is just past a shop command and its ROM pointer. */
     private fun pastShopCommand(r: MemoryReader, ctx: Long): Boolean {
-        val p = Gfx.u32(r.readCoreMemory(ctx + 8, 4), 0)
+        if (!r.readInto(ctx + 8, word4)) return false
+        val p = Gfx.u32(word4, 0)
         if (!Gfx.inRom(p) && p !in EWRAM) return false
-        val cmd = r.readCoreMemory(p - 5, 5)
-        return (cmd[0].toInt() and 0xFF) in SHOP_COMMANDS && Gfx.inRom(Gfx.u32(cmd, 1))
+        if (!r.readInto(p - 5, cmd5)) return false
+        return (cmd5[0].toInt() and 0xFF) in SHOP_COMMANDS && Gfx.inRom(Gfx.u32(cmd5, 1))
     }
 
     /**

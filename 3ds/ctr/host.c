@@ -4,6 +4,7 @@
 // out (see below).
 #include "host.h"
 #include "../host/pd_log_buffer.h"
+#include "rom_pager.h"
 
 #include <3ds.h>
 
@@ -39,6 +40,15 @@ static size_t heapAtStart; // free before the arena was asked for (host_memory_r
 
 bool host_rom_arena_init(void) {
     heapAtStart = host_heap_free();
+    // An Old 3DS in the 64 MB mode: the game's 32 MB as a window loaded on demand (rom_pager.h). A core that reads the
+    // whole game in itself (armGBA, mGBA) gets real memory up to the pager's budget, as the 16 MB buffer was.
+    if (pager_active()) {
+        romArena = pager_window();
+        romArenaSize = ROM_ARENA_FULL;
+        romBuffer = (uint32_t*) romArena;
+        romBufferSize = pager_pool();
+        return true;
+    }
     romArena = malloc(ROM_ARENA_FULL);
     romArenaSize = romArena ? ROM_ARENA_FULL : 0;
     if (!romArena) {
@@ -57,6 +67,13 @@ size_t host_rom_arena_size(void) {
 static size_t romUsed; // what the last game asked of the arena (host_rom_arena)
 
 void* host_rom_arena(size_t size) {
+    if (pager_active()) {
+        uint8_t* p = pager_commit((uint32_t) size);
+        if (!p) return NULL;
+        memset(p, 0, size);
+        romUsed = size;
+        return p;
+    }
     if (!romArena || size > romArenaSize) return NULL;
     memset(romArena, 0, size);
     romUsed = size;
@@ -66,7 +83,7 @@ void* host_rom_arena(size_t size) {
 // armGBA's code memory from the arena's end, past what the game uses (linked with --wrap=jitHostAllocCode,
 // ctr/CMakeLists.txt; armGBA's jitmem.c is otherwise as it is). Its jitHostFreeCode is inlined into jitDeinit by LTO, so a
 // wrap of it never runs: main.c gives the memory back itself after the core is gone (host_lent_code_release); jitmem.c's
-// own free does nothing to it (its codeProtected and heapCode are its heap's). In the 80 MB mode (every CIA, every
+// own free does nothing to it (its codeProtected and heapCode are its heap's). In the 80 MB mode (every CIA until 2026-12-16, every
 // Old 3DS) the heap past the 32 MB arena couldn't hold the recompiler's code and what it allocates as it compiles: armGBA
 // either didn't start or ran the heap dry mid-game (a memcpy to NULL in compileInStretch, 2026-11-17). A 16 MB game leaves
 // ~16 MB of the arena unused: the code goes there, made read-write-execute as jitmem.c does it, read-write again when the
@@ -85,7 +102,7 @@ void* __wrap_jitHostAllocCode(size_t* size) {
     uintptr_t to = ((uintptr_t) romArena + romArenaSize) & ~(uintptr_t) 0xFFF;
     size_t spare = romArena && romUsed && to > from ? to - from : 0;
     if (spare > *size) spare = *size & ~(size_t) 0xFFF;
-    if (!lentCode && spare >= LENT_CODE_MIN && !isEmulator()) {
+    if (!lentCode && spare >= LENT_CODE_MIN && !isEmulator() && !pager_active()) {
         if (!selfHandle && R_FAILED(svcDuplicateHandle(&selfHandle, CUR_PROCESS_HANDLE))) selfHandle = 0;
         Result rc = selfHandle ? svcControlProcessMemory(selfHandle, (u32) from, 0, spare, MEMOP_PROT,
                                                          MEMPERM_READ | MEMPERM_WRITE | MEMPERM_EXECUTE)
@@ -108,6 +125,24 @@ void host_lent_code_release(void) {
     host_log("jit: the game buffer's end back to read-write: %08lX", (unsigned long) rc);
     lentCode = NULL;
     lentSize = 0;
+}
+
+// The game read on demand from sdmc:path into the arena (an Old 3DS's 64 MB mode, rom_pager.h): nothing is read now.
+// NULL without the pager (the game is read in whole, as before) or when the file doesn't open.
+void* host_rom_lazy(const char* path, size_t size) {
+    if (!pager_active() || size > ROM_ARENA_FULL) return NULL;
+    if (!pager_open(path, (uint32_t) size)) {
+        host_log("game: the on-demand reader couldn't open %s (%lu KiB): system error %08lX", path,
+                 (unsigned long) (size >> 10), (unsigned long) pager_open_error());
+        return NULL;
+    }
+    romUsed = size;
+    return romArena;
+}
+
+// The biggest game a core that reads it in whole can have here (armGBA, mGBA): the arena, or the pager's budget.
+size_t host_rom_resident_max(void) {
+    return pager_active() ? pager_pool() : romArenaSize;
 }
 
 bool host_rom_arena_ready(void) {
@@ -146,8 +181,44 @@ void __wrap_free(void* p) {
 // Keep the real kernel reason in the startup log; allocation failures inside
 // threadCreate produce no SVC line and can be distinguished that way.
 Result __real_svcCreateThread(Handle* thread, ThreadFunc entry, u32 arg, u32* stack, s32 priority, s32 core);
+
+// With the ROM loaded on demand every thread may touch the game, so each starts by taking the pager's exception handler
+// (it's per thread, in its own TLS). The new thread runs this before libctru has set up its C library (newlib's per-thread
+// state comes in _thread_begin, the entry this wraps): nothing here may call into it, so a fixed table rather than malloc
+// (a free() here was the crash at start, 2026-12-14).
+#define THREAD_STARTS 32
+static struct thread_start {
+    ThreadFunc entry;
+    u32 arg;
+    volatile u32 used;
+} threadStarts[THREAD_STARTS];
+
+static void paged_thread(void* p) {
+    struct thread_start* slot = p;
+    ThreadFunc entry = slot->entry;
+    u32 arg = slot->arg;
+    __dmb();
+    slot->used = 0;
+    pager_thread_init();
+    entry((void*) arg);
+}
+
+static struct thread_start* thread_start_slot(void) {
+    for (int i = 0; i < THREAD_STARTS; i++)
+        if (!__atomic_exchange_n(&threadStarts[i].used, 1, __ATOMIC_ACQ_REL)) return &threadStarts[i];
+    return NULL;
+}
+
 Result __wrap_svcCreateThread(Handle* thread, ThreadFunc entry, u32 arg, u32* stack, s32 priority, s32 core) {
+    struct thread_start* start = pager_active() ? thread_start_slot() : NULL;
+    if (start) {
+        start->entry = entry;
+        start->arg = arg;
+        entry = paged_thread;
+        arg = (u32) start;
+    }
     Result rc = __real_svcCreateThread(thread, entry, arg, stack, priority, core);
+    if (R_FAILED(rc) && start) start->used = 0;
     host_log("thread create: core %ld, priority %ld, kernel Result %08lX",
              (long) core, (long) priority, (unsigned long) rc);
     return rc;
@@ -159,9 +230,12 @@ Result __wrap_svcCreateThread(Handle* thread, ThreadFunc entry, u32 arg, u32* st
 // armGBA-3DS's finding on a New 3DS).
 // 8 MB: measured on a New 3DS (2026-11-17, Monomyth with EXPAND, pdlink stat's linear_free), the app uses ~5.3 MB of it, the
 // same in the library and in a game (everything is allocated at start); a Game Boy game adds mGBA's machine (its RAM, under
-// 1 MB). It was 12 MB: in the 80 MB mode (every CIA) that left armGBA too little heap past the 32 MB game buffer to start
+// 1 MB). It was 12 MB: in the 80 MB mode (every CIA then) that left armGBA too little heap past the 32 MB game buffer to start
 // its recompiler, and on the 3DS armGBA doesn't start without it.
 #define LINEAR_WANTED (8u << 20)
+#define PAGED_BELOW (48u << 20) // the 64 MB mode leaves ~33 MB here, the 80 MB mode ~50 MB
+#define HEAP_KEPT (10u << 20)
+#define PAGER_MIN (8u << 20)
 extern char* fake_heap_start;
 extern char* fake_heap_end;
 extern u32 __ctru_heap, __ctru_linear_heap; // libctru's; the sizes are weak there
@@ -180,6 +254,16 @@ void __system_allocateHeaps(void) {
     u32 remaining = (u32) (most - now) & ~0xFFFu;
     u32 area = OS_HEAP_AREA_END - OS_HEAP_AREA_BEGIN;
     u32 heap = remaining > LINEAR_WANTED ? remaining - LINEAR_WANTED : remaining / 2;
+    // An Old 3DS in the 64 MB mode (the .3dsx, and the CIA since it asks for no more: the 80 MB mode reboots the system on
+    // every launch): the game's pieces get what's past the heap the app needs (rom_pager.h). HEAP_KEPT is what the 16 MB
+    // game buffer left the .3dsx (25.8 MB heap less 16 MB): the library, a game's own allocations and armGBA's recompiler fit.
+    if (remaining < PAGED_BELOW && heap > HEAP_KEPT + PAGER_MIN) {
+        u32 pool = heap - HEAP_KEPT;
+        if (pool > PAGER_WINDOW_SIZE) pool = PAGER_WINDOW_SIZE;
+        heap -= pool;
+        remaining -= pool; // left uncommitted: the pieces are mapped from it one by one
+        pager_setup(pool);
+    }
     if (heap > area) heap = area;
     __ctru_heap_size = heap;
     __ctru_linear_heap_size = remaining - heap;
@@ -330,6 +414,7 @@ bool host_old_3ds_stand_in(void) {
 #define CORE1_BACKGROUND 30
 static u32 core1Limit; // what the app asked for, 0 = never
 static aptHookCookie core1Hook;
+static bool core1Quiet; // host_core1_quiet's
 
 static void core1_apt_hook(APT_HookType hook, void* param) {
     (void) param;
@@ -338,7 +423,7 @@ static void core1_apt_hook(APT_HookType hook, void* param) {
         host_log_flush();
         if (core1Limit > CORE1_BACKGROUND) APT_SetAppCpuTimeLimit(CORE1_BACKGROUND);
     } else if (hook == APTHOOK_ONRESTORE) {
-        if (core1Limit > CORE1_BACKGROUND) APT_SetAppCpuTimeLimit(core1Limit);
+        if (core1Limit > CORE1_BACKGROUND && !core1Quiet) APT_SetAppCpuTimeLimit(core1Limit);
     } else if (hook == APTHOOK_ONSLEEP || hook == APTHOOK_ONEXIT) {
         host_log_flush();
     }
@@ -352,6 +437,15 @@ bool host_core1_take(unsigned percent) {
     if (R_FAILED(rc)) return core1Limit > 0;
     core1Limit = percent;
     return true;
+}
+
+// The system's SD card reads wait behind the app's share of core 1: a 32 KB read took 38 ms with 80% of it the app's,
+// 6.3 ms at 30% (an Old 3DS, 2026-12-14). A game's start reads its ROM from the card, whole or piece by piece in the 64 MB
+// mode (rom_pager.c), so the share goes down to 30% for it and back after.
+void host_core1_quiet(bool quiet) {
+    if (core1Limit <= CORE1_BACKGROUND || quiet == core1Quiet) return;
+    core1Quiet = quiet;
+    APT_SetAppCpuTimeLimit(quiet ? CORE1_BACKGROUND : core1Limit);
 }
 
 void host_core1_log(void) {

@@ -38,3 +38,7 @@ The button in the title says which missions the list shows. Tap it to pick `SHOW
 ## Where the words come from
 
 The missions' names and texts are your game's own, read from your ROM while you play, in the game's language. Nothing about them is stored by the app, and the tab only reads your game: it never changes your save.
+
+## On Linux, the Steam Deck, Windows and the Switch
+
+The `MISSIONS` tab is there too, under `MORE`, in Unbound (all four languages), Lazarus, Odyssey, Rhythm and every Super Mariomon version. It works as above.

@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContract
 
 /** onCreate() runs normally; its setContent {} lands in [androidx.activity.compose.Captured]. */
 open class ComponentActivity : Context() {
+    open fun onWindowFocusChanged(hasFocus: Boolean) {}
     companion object { const val RESULT_OK = -1 }
     val intent: Intent = Intent()
     val contentResolver = android.content.ContentResolver()
