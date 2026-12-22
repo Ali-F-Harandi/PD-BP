@@ -3,6 +3,7 @@
 #include "pd_session.h"
 #include "pd_flight_ports.h" // the Vita's
 
+#include "../../3ds/core/pd_expansion_auto.h"
 #include "../../3ds/core/pd_games.h"
 #include "../../3ds/core/pd_tables.h"
 #include "../../linux/gb_field.h"
@@ -124,6 +125,16 @@ bool pd_session_write(void* ctx, uint32_t addr, const void* data, size_t len) {
         return true;
     }
     return false;
+}
+
+// An expansion game nobody mapped (pd_expansion_auto.h): its own config, from its start to the next game's.
+static struct pd_config* xautoCfg;
+static struct pd_xauto xauto;
+
+// What the companion shows, read now; such a game's bag and money once the key hiding them is known.
+static void session_read(struct pd_session* s, struct pd_snapshot* out) {
+    if (xautoCfg && s->game.cfg == xautoCfg) pd_xauto_settle(xautoCfg, &xauto, pd_session_read, s);
+    pd_snapshot_read(out, &s->game, pd_session_read, s);
 }
 
 // A box Pokémon dragged onto another slot: the game's own record moves, nothing goes through the party.
@@ -672,6 +683,10 @@ void pd_session_start(struct pd_session* s, struct mCore* core, const uint32_t* 
         START_MARK("romart");
         if (!s->game.blocked) pd_map_art(&s->game);
         START_MARK("map art");
+        // An expansion game nobody mapped, read from itself (the app's ExpansionAuto, as the desktop cores do).
+        pd_xauto_free(xautoCfg); // the last game's
+        xautoCfg = pd_xauto_setup(&s->game, &xauto);
+        START_MARK("expansion");
         pk_rest_reset();
         // After the SHA-1 above: this changes the ROM in memory (pd_armgba.h).
         if (pd_armgba_is(core)) {
@@ -782,7 +797,7 @@ void pd_session_start(struct pd_session* s, struct mCore* core, const uint32_t* 
 
     START_MARK("items+boxes");
     // What the companion shows: read once now, then on its wall-time schedule.
-    pd_snapshot_read(&s->shown, &s->game, pd_session_read, s);
+    session_read(s, &s->shown);
     START_MARK("snapshot");
 #undef START_MARK
     s->shown.frame = 0;
@@ -1083,7 +1098,7 @@ void pd_session_run_frame(struct pd_session* s, uint32_t playerKeys, bool last) 
         : urgent || s->frame % PD_SNAPSHOT_EVERY == 0;
     bool trackingRead = s->nuzOn && s->nuzSupported && s->frame % PD_SNAPSHOT_EVERY == 0;
     if ((displayRead || trackingRead) && (s->game.kind == PD_GAME_GB || (s->ewram && s->iwram))) {
-        pd_snapshot_read(&s->snap, &s->game, pd_session_read, s);
+        session_read(s, &s->snap);
         if (trackingRead || stateChanged || battleTransition || !s->nuzOn) nuz_feed(s);
         if (!displayRead) {
             if (s->files.clock) s->prof.snap += s->files.clock() - wideEnd;
@@ -1381,7 +1396,7 @@ static void flight_jobs(struct pd_session* s, bool busy, bool battle) {
         }
         bool scenic = s->scenicAsk != 0;
         s->flightAsk = s->scenicAsk = 0;
-        pd_snapshot_read(&s->snap, &s->game, pd_session_read, s);
+        session_read(s, &s->snap);
         enum fly_result gate = flight_check(c, cfg, s->rom, s->romSize, &s->snap, busy, battle);
         if (gate != FLY_OK) {
             pd_session_show(s, fly_reason(gate));
@@ -1478,7 +1493,7 @@ static void field_jobs(struct pd_session* s) {
     if (s->flightCfg) flight_jobs(s, busy, battle);
     if (s->flashCfg && s->flashAsk) {
         if (pk_call_safe(c)) {
-            pd_snapshot_read(&s->snap, &s->game, pd_session_read, s);
+            session_read(s, &s->snap);
             enum flash_result r = flash_use(c, s->flashCfg, s->rom, s->romSize, &s->snap, busy, battle);
             s->flashAsk = 0;
             if (r != FLASH_OK) pd_session_show(s, flash_reason(r));
@@ -1489,7 +1504,7 @@ static void field_jobs(struct pd_session* s) {
     }
     if (s->flyCfg && s->flyAsk && (s->quickOpen || s->flyFromMap)) {
         if (pk_call_safe(c)) {
-            pd_snapshot_read(&s->snap, &s->game, pd_session_read, s);
+            session_read(s, &s->snap);
             fly_targets(c, s->flyCfg, s->rom, s->romSize, &s->snap, busy, battle, &s->flyTargets);
             s->flyAsk = 0;
             if (s->flyTargets.result == FLY_OK && s->flyTargets.count) {
@@ -1519,7 +1534,7 @@ static void field_jobs(struct pd_session* s) {
         }
     }
     if (s->flyCfg && s->flyStage == 1 && pk_call_safe(c)) {
-        pd_snapshot_read(&s->snap, &s->game, pd_session_read, s);
+        session_read(s, &s->snap);
         enum fly_result r = fly_start(c, s->flyCfg, s->rom, s->romSize, &s->snap, s->flyMapsec, &s->flyTargets, busy, battle);
         if (r == FLY_OK) {
             s->flyStage = 2;

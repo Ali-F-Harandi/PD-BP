@@ -245,6 +245,9 @@ fun XyFieldHud(
     /** HUD's parts the player keeps ([com.pokedaisy.app.companion.FieldHudStyle.shows]): PARTY, MINIMAP and WILD off leave
      * theirs out here too (a 1.7.0 report: Pokemon Y's minimap stayed with MINIMAP off). */
     shows: (com.pokedaisy.app.companion.FieldHudPart) -> Boolean = { true },
+    /** The touch controls' buttons (px, in this view): the party, the buttons and the minimap step off them, as the GBA
+     * HUD's corners do ([hudCornerPlaces]); they sat over A, B and Y on a phone. */
+    avoid: List<Rect> = emptyList(),
 ) {
     var panel by remember { mutableStateOf(if (openWild) XyPanel.WILD else if (openMap) XyPanel.MAP else null) }
     var summary by remember { mutableIntStateOf(0) }
@@ -271,11 +274,36 @@ fun XyFieldHud(
         val slotH = 30f * p
         val pad = 2f * p
         val slotGap = 0.5f * p
+        val steps = if (shows(com.pokedaisy.app.companion.FieldHudPart.REPEL)) snapshot.repelSteps ?: 0 else 0
+        // The buttons: WILD, TOUCH, COMPANION (each where there's something for it; the minimap is MAP's).
+        val buttons = listOfNotNull(
+            if (wild.isNotEmpty() && shows(com.pokedaisy.app.companion.FieldHudPart.WILD)) WILD_BUTTON to { open(if (panel == XyPanel.WILD) null else XyPanel.WILD) } else null,
+            onTouchScreen?.let { TOUCH_BUTTON to { onTap(); it() } },
+            onOpenCompanion?.let { COMPANION_BUTTON to { onTap(); it() } },
+        )
+        val buttonSize = 25f * p
+        val label = 6f * p
+        val step = buttonSize + 7f * p
+        val panelW = if (party.isEmpty()) 0f else pad * 2 + party.size * slotW + (party.size - 1) * slotGap
+        val panelH = if (party.isEmpty()) 0f else pad * 2 + slotH
+        // The parts in their corners, off the touch controls: the party with the steps over it bottom left, the buttons bottom
+        // right, the minimap top right.
+        val mapShown = map != null && shows(com.pokedaisy.app.companion.FieldHudPart.MAP)
+        val stepsH = if (steps > 0) STEPS_HEIGHT * p + (if (party.isEmpty()) 0f else 3f * p) else 0f
+        val places = remember(frame, p, party.size, steps > 0, buttons.size, mapShown, avoid) {
+            hudCornerPlaces(
+                listOf(
+                    HudCornerItem(if (steps > 0) maxOf(panelW, STEPS_WIDTH * p) else panelW, panelH + stepsH, right = false, bottom = true),
+                    HudCornerItem(buttons.size * step, if (buttons.isEmpty()) 0f else buttonSize + label, right = true, bottom = true),
+                    HudCornerItem(if (mapShown) MINIMAP_WIDTH * p else 0f, if (mapShown) MINIMAP_HEIGHT * p else 0f, right = true, bottom = false),
+                ),
+                Rect(frame.left + margin, frame.top + margin, frame.right - margin, frame.bottom - margin), avoid, 3f * p,
+            )
+        }
+        val (partyAt, buttonsAt, mapAt) = places
         if (party.isNotEmpty() && bottom > 0f) {
-            val panelW = pad * 2 + party.size * slotW + (party.size - 1) * slotGap
-            val panelH = pad * 2 + slotH
             Box(
-                Modifier.offset { IntOffset((frame.left + margin).toInt(), (frame.bottom - margin - panelH).toInt()) }
+                Modifier.offset { IntOffset(partyAt.left.toInt(), (partyAt.bottom - panelH).toInt()) }
                     .size(dp(panelW), dp(panelH)).graphicsLayer { this.alpha = bottom },
             ) {
                 Canvas(Modifier.fillMaxSize().graphicsLayer { this.alpha = PARTY_PANEL_ALPHA }) { drawXyCell(p, tint) }
@@ -300,44 +328,31 @@ fun XyFieldHud(
             }
         }
         // The keep-away spray's steps left, over the party (REPEL STEPS).
-        val steps = if (shows(com.pokedaisy.app.companion.FieldHudPart.REPEL)) snapshot.repelSteps ?: 0 else 0
         // What a full one lasted, for the bar: the kind whose steps cover what's left, kept while it counts down.
         var full by remember { mutableIntStateOf(0) }
         if (steps <= 0) full = 0
         else if (steps > full) full = com.pokedaisy.app.companion.data.GEN4_REPEL_KINDS.sortedBy { it.second }.firstOrNull { it.second >= steps }?.second ?: steps
         if (steps > 0 && bottom > 0f) {
-            val above = if (party.isEmpty()) 0f else pad * 2 + slotH + 3f * p
             Box(
-                Modifier.offset { IntOffset((frame.left + margin).toInt(), (frame.bottom - margin - above - STEPS_HEIGHT * p).toInt()) }
+                Modifier.offset { IntOffset(partyAt.left.toInt(), partyAt.top.toInt()) }
                     .graphicsLayer { this.alpha = bottom },
             ) { XyRepelSteps(steps, full, p, tint) }
         }
         // The minimap, top right: the Town Map round the player's place, the pin on it; a tap opens the whole map.
         // It steps away with the bottom row while the game holds the player: X / Y's speech bubbles come up at the top
         // too, and it sat over their text (a 1.7.0 beta 1 report, X / Y Legacy).
-        if (map != null && shows(com.pokedaisy.app.companion.FieldHudPart.MAP) && bottom > 0f) Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = bottom }) {
-            XyMinimap(map, frame, p, tint) { if (!bottomHidden) open(if (panel == XyPanel.MAP) null else XyPanel.MAP) }
+        if (map != null && mapShown && bottom > 0f) Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = bottom }) {
+            XyMinimap(map, mapAt.topLeft, p, tint) { if (!bottomHidden) open(if (panel == XyPanel.MAP) null else XyPanel.MAP) }
         }
-        // The buttons, bottom right: WILD, TOUCH, COMPANION (each where there's something for it; the minimap is MAP's).
-        val buttons = listOfNotNull(
-            if (wild.isNotEmpty() && shows(com.pokedaisy.app.companion.FieldHudPart.WILD)) WILD_BUTTON to { open(if (panel == XyPanel.WILD) null else XyPanel.WILD) } else null,
-            onTouchScreen?.let { TOUCH_BUTTON to { onTap(); it() } },
-            onOpenCompanion?.let { COMPANION_BUTTON to { onTap(); it() } },
-        )
-        val size = 25f * p
-        val label = 6f * p
-        val step = size + 7f * p
         buttons.forEachIndexed { i, (a, click) ->
             // (Each label's column is a step wide: the last one's edge, not its button's, keeps the margin.)
-            val x = frame.right - margin - (step - size) / 2f - size - (buttons.size - 1 - i) * step
-            val y = frame.bottom - margin - size - label
             if (bottom > 0f) Column(
-                Modifier.offset { IntOffset((x - (step - size) / 2f).toInt(), y.toInt()) }.width(dp(step))
+                Modifier.offset { IntOffset((buttonsAt.left + i * step).toInt(), buttonsAt.top.toInt()) }.width(dp(step))
                     .graphicsLayer { this.alpha = bottom }
                     .clickable(remember(a) { MutableInteractionSource() }, null, enabled = !bottomHidden, onClick = click),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Canvas(Modifier.size(dp(size))) {
+                Canvas(Modifier.size(dp(buttonSize))) {
                     val face = drawRoundButton(a, p, ring = 1.2f * p, silver = 1.8f * p)
                     drawXyGlyph(a, face, p)
                 }
@@ -345,8 +360,8 @@ fun XyFieldHud(
             }
         }
         when (panel) {
-            XyPanel.WILD -> XyWildPanel(wild, frame, p, margin + size + label + 4f * p, tint) { open(null) }
-            XyPanel.MAP -> map?.let { XyMapPanel(it, snapshot.location?.mapSecName.orEmpty(), frame, p, margin + size + label + 4f * p, tint) { open(null) } }
+            XyPanel.WILD -> XyWildPanel(wild, frame, p, margin + buttonSize + label + 4f * p, tint) { open(null) }
+            XyPanel.MAP -> map?.let { XyMapPanel(it, snapshot.location?.mapSecName.orEmpty(), frame, p, margin + buttonSize + label + 4f * p, tint) { open(null) } }
             XyPanel.SUMMARY -> {
                 val m = rememberGbaTextMetrics(1f)
                 HudSummaryPanel(snapshot, summary, { summary = it }, m, itemUse) { open(null) }
@@ -361,6 +376,12 @@ private const val HUD_ROW_WIDTH = 5f + (4f + 6 * 25f + 5 * 0.5f) + 6f + 3 * 32f 
 
 /** [XyRepelSteps]' height, in top-screen pixels. */
 private const val STEPS_HEIGHT = 18f
+/** And its width with its icon, about (its count is 3 digits at most). */
+private const val STEPS_WIDTH = 71f
+
+/** The minimap's size, in top-screen pixels. */
+private const val MINIMAP_WIDTH = 86f
+private const val MINIMAP_HEIGHT = 54f
 
 /** The steps left on the keep-away spray working: its icon from the cart, the count with "steps" (orange for the last 20)
  * and a bar draining as it runs out, in a wild row's pill. */
@@ -397,16 +418,16 @@ private fun rememberXyArt(path: String?): androidx.compose.ui.graphics.ImageBitm
 
 /** The minimap: a window on the Town Map round the player's place, in the HUD's frame (X's green, Y's red), the pin in the middle. */
 @Composable
-private fun XyMinimap(map: XyMapSpot, frame: Rect, p: Float, tint: XyTint, onClick: () -> Unit) {
+private fun XyMinimap(map: XyMapSpot, at: Offset, p: Float, tint: XyTint, onClick: () -> Unit) {
     val density = LocalDensity.current
     fun dp(px: Float) = with(density) { px.toDp() }
     val picture = rememberXyArt(map.asset)
     val pin = rememberXyArt(map.pin)
-    val w = 86f * p
-    val h = 54f * p
+    val w = MINIMAP_WIDTH * p
+    val h = MINIMAP_HEIGHT * p
     val border = 2.6f * p
     Box(
-        Modifier.offset { IntOffset((frame.right - 5f * p - w).toInt(), (frame.top + 5f * p).toInt()) }.size(dp(w), dp(h))
+        Modifier.offset { IntOffset(at.x.toInt(), at.y.toInt()) }.size(dp(w), dp(h))
             .clickable(remember { MutableInteractionSource() }, null, onClick = onClick),
     ) {
         Canvas(Modifier.fillMaxSize()) {

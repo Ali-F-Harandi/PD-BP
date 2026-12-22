@@ -202,10 +202,21 @@ class XyDexListTest {
         assertEquals(listOf(1, 2, 3, 4), list(held))
     }
 
-    @Test fun nameKeepsTheSeenEntriesStartingWithALetter() {
-        val named = listOf(row(1, seen = true).copy(name = "Bulba"), row(2, seen = true).copy(name = "ivy"), row(3, seen = false).copy(name = "Bird"))
-        assertEquals(listOf('B', 'I'), com.pokedaisy.app.companion.ui.xyDexLetters(named))
-        assertEquals(listOf(1), com.pokedaisy.app.companion.ui.xyDexList(named, com.pokedaisy.app.companion.ui.XyDexFilter.ALL, null, com.pokedaisy.app.companion.data.DexSort.NUMBER, letter = 'B').map { it.number })
+    /** SPOILERS on SHOW names every entry, as in the other games' DEX; on HIDE only those seen. */
+    @Test fun nameFindsWhatTheListNames() {
+        val named = listOf(row(1, seen = true).copy(name = "Bulba"), row(2, seen = true).copy(name = "ivy"), row(3, seen = false).copy(name = "Bird"), row(4, seen = false).copy(name = "Cat"))
+        fun letters() = com.pokedaisy.app.companion.ui.xyDexLetters(named)
+        fun b() = com.pokedaisy.app.companion.ui.xyDexList(named, com.pokedaisy.app.companion.ui.XyDexFilter.ALL, null, com.pokedaisy.app.companion.data.DexSort.NUMBER, letter = 'B').map { it.number }
+        assertEquals(listOf('B', 'C', 'I'), letters())
+        assertEquals(listOf(1, 3), b())
+        val flag = FlaggedFeatures.spoilerFree
+        FlaggedFeatures.spoilerFree = true
+        val game = Spoilers.preview(Spoilers.HIDE)
+        try {
+            assertEquals(listOf('B', 'I'), letters())
+            assertEquals(listOf(1), b())
+            assertFalse(com.pokedaisy.app.companion.ui.xyNamed(named[2]))
+        } finally { Spoilers.close(game); FlaggedFeatures.spoilerFree = flag }
     }
 
     @Test fun sortIsOfferedOnlyWithStats() {

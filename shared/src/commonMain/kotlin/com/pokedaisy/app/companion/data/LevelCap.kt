@@ -43,7 +43,8 @@ object LevelCap {
      * White 2, US / Europe), on every DS core; null = N/A (a hack keeping retail's header, another cart). */
     fun dsFind(code: String, rev: Int, hack: Boolean): Found? = when {
         hack -> null
-        code == "CPUE" && rev == 1 || rev == 0 && code in setOf("IPKE", "IPGE", "IRBO", "IRAO", "IREO", "IRDO") -> Found(emptyList(), ds = true)
+        code == "CPUE" && rev == 1 || rev == 0 && code in setOf("IPKE", "IPGE", "IRBO", "IRAO", "IREO", "IRDO") ||
+            (code to rev) in DsBag.SAME_CODE_BUILDS -> Found(emptyList(), ds = true)
         else -> null
     }
 

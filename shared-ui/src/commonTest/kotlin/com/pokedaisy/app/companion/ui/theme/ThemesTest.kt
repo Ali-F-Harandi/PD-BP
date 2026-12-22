@@ -46,6 +46,11 @@ class ThemesTest {
         assertNull(named("HALLOWEEN").windowOn(d("2026-11-04")))
         assertNull(named("HALLOWEEN").windowOn(d("2026-10-16")))
         assertEquals(listOf("CHRISTMAS"), SEASONAL_THEMES.filter { it.windowOn(d("2026-12-03")) != null }.map { it.label })
+        // Christmas stays through January 3, one window (so one popup) on both sides of the year.
+        assertEquals(d("2026-12-01")..d("2027-01-03"), named("CHRISTMAS").windowOn(d("2026-12-25")))
+        assertEquals(d("2026-12-01")..d("2027-01-03"), named("CHRISTMAS").windowOn(d("2027-01-03")))
+        assertNull(named("CHRISTMAS").windowOn(d("2027-01-04")))
+        assertNull(named("CHRISTMAS").windowOn(d("2026-11-30")))
         // New Year crosses the year: Dec 28 to Jan 4, keyed by its first day.
         assertEquals(d("2026-12-28"), named("NEW YEAR").windowOn(d("2027-01-03"))!!.start)
         assertEquals(d("2026-12-28"), named("NEW YEAR").windowOn(d("2026-12-30"))!!.start)

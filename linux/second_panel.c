@@ -41,6 +41,7 @@ void second_panel_close(void) {}
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -637,7 +638,9 @@ static void touch_open(void) {
   }
   if (d)
     closedir(d);
-  if (!found[0] || (touchFd = open(found, O_RDONLY | O_NONBLOCK | O_CLOEXEC)) < 0) {
+  // Straight to the kernel: under Steam its overlay (preloaded) answers open() with "No such device" for anything
+  // SDL_GAMECONTROLLER_IGNORE_DEVICES names, and Steam names 0x0000/0x0000, the Thor's touch screens' ids.
+  if (!found[0] || (touchFd = (int)syscall(SYS_openat, AT_FDCWD, found, O_RDONLY | O_NONBLOCK | O_CLOEXEC)) < 0) {
     LOG("no touch: %s%s%s\n", found[0] ? found : "its touch screen wasn't found", found[0] ? ": " : "",
         found[0] ? strerror(errno) : "");
     return;

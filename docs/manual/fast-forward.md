@@ -36,7 +36,7 @@ When your device can't keep up with the speed you picked (a DS game at 4x is a l
 
 Fast-forward is great for walking around and terrible for scrolling through a menu, where the cursor flies past what you wanted. `FF MODE` picks how that's handled:
 
-- **`SMART`** (the default) drops to normal speed while a menu screen is open: your party, the bag, a Pokémon's summary, the PC, the Pokédex and the like. It does the same on the game's region map screens (including the one you pick a place to fly to) in FireRed, LeafGreen, Emerald and the hacks built on FireRed, so you can move the cursor. Close it and fast-forward picks up again by itself; you never have to turn it back on.
+- **`SMART`** (the default) drops to normal speed while you use a menu screen: your party, the bag, a Pokémon's summary, the PC, the Pokédex and the like. It counts as in use while you hold a button or touch the screen, and for a moment and a half after you let go. It does the same on the game's region map screens (including the one you pick a place to fly to) in FireRed, LeafGreen, Emerald and the hacks built on FireRed, so you can move the cursor. Close it and fast-forward picks up again by itself; you never have to turn it back on.
 - **`NORMAL`** keeps fast-forward on everywhere.
 
 A few things stay fast in `SMART` on purpose:
@@ -44,6 +44,7 @@ A few things stay fast in `SMART` on purpose:
 - **Battles.** Attacks, messages and the screens between turns stay fast. While the battle waits for you (picking an action, a move or a target, or in its bag and party screens), it drops to normal speed, so the Pokémon and their boxes move at the game's own pace while you decide.
 - **Shops.** The shop's buy and sell screens stay fast, since the clerk's lines are part of them and would crawl at normal speed.
 - **The START menu and talking to people** stay fast too; they aren't menu screens.
+- **Scenes the game plays by itself**, like a Pokémon evolving with a stone or the end credits, stay fast while you leave them be. Press a button and they drop to normal speed like any menu.
 
 ## A pace that sticks: GAME SPEED
 

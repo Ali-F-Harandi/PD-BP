@@ -5,6 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
@@ -115,7 +116,7 @@ class XyDexUiState {
     var type by mutableStateOf<String?>(null)
     /** SORT: the Pokédex's order, or a base stat, highest first. */
     var sort by mutableStateOf(DexSort.NUMBER)
-    /** NAME: only entries seen whose name starts with this letter; null = all. */
+    /** NAME: only entries the list names ([xyNamed]) whose name starts with this letter; null = all. */
     var letter by mutableStateOf<Char?>(null)
     /** The entry page's section (INFO, EVOLVE, AREA, MOVES): kept while stepping through entries, as in the other games. */
     var section by mutableStateOf(DexSection.INFO)
@@ -129,15 +130,15 @@ fun xyDexList(all: List<XyDexRow>, filter: XyDexFilter, type: String?, sort: Dex
     val stat = sort.stat
     // PARTY + PC where the boxes aren't read (or a pick kept from before they were): everything, as the other games' DEX.
     val own = held.takeIf { filter == XyDexFilter.HELD }
-    val shown = all.filter { r -> filter.shows(r) && (own == null || r.species in own) && (type == null || r.seen && type in r.types) && (letter == null || r.seen && xyInitial(r.name) == letter) && (stat == null || r.seen && stat < r.stats.size) }
+    val shown = all.filter { r -> filter.shows(r) && (own == null || r.species in own) && (type == null || r.seen && type in r.types) && (letter == null || xyNamed(r) && xyInitial(r.name) == letter) && (stat == null || r.seen && stat < r.stats.size) }
     return if (stat == null) shown else shown.sortedWith(compareByDescending<XyDexRow> { it.stats[stat] }.thenBy { it.number })
 }
 
 /** A name's first letter as NAME lists it (upper case; null for a name without one). */
 fun xyInitial(name: String): Char? = name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
 
-/** The letters NAME offers: the first letters of the entries seen, in order. */
-fun xyDexLetters(all: List<XyDexRow>): List<Char> = all.filter { it.seen }.mapNotNull { xyInitial(it.name) }.distinct().sorted()
+/** The letters NAME offers: the first letters of the entries the list names ([xyNamed]), in order. */
+fun xyDexLetters(all: List<XyDexRow>): List<Char> = all.filter(::xyNamed).mapNotNull { xyInitial(it.name) }.distinct().sorted()
 
 /** The types TYPE offers: those of the entries seen, in the games' order of first appearance. */
 fun xyDexTypes(all: List<XyDexRow>): List<String> = all.filter { it.seen }.flatMap { it.types }.distinct()
@@ -163,7 +164,7 @@ enum class XyDexFilter(val label: String) {
 @Composable
 fun XyDexTab(ui: XyDexUiState, modifier: Modifier = Modifier, /** The species in the party and PC now; null = boxes not read. */ held: Set<Int>? = null) {
     val all = XyDexNow.rows
-    val rows = remember(all, ui.filter, ui.type, ui.sort, held, ui.letter) { xyDexList(all, ui.filter, ui.type, ui.sort, held, ui.letter) }
+    val rows = remember(all, ui.filter, ui.type, ui.sort, held, ui.letter, Spoilers.hiding) { xyDexList(all, ui.filter, ui.type, ui.sort, held, ui.letter) }
     var pickingName by remember { mutableStateOf(false) }
     var pickingType by remember { mutableStateOf(false) }
     var pickingSort by remember { mutableStateOf(false) }
@@ -247,28 +248,30 @@ fun XyDexTab(ui: XyDexUiState, modifier: Modifier = Modifier, /** The species in
     )
 }
 
-/** "● [icon] No.025 Pikachu", the other games' DEX row; a Pokémon never seen is its number alone, as in the games. */
+/** "● [icon] No.025 Pikachu", the other games' DEX row; one never seen is paler and, with SPOILERS on
+ * HIDE, its number alone, as in the games. */
 @Composable
 private fun XyDexListRow(r: XyDexRow, m: GbaTextMetrics, small: GbaTextMetrics, start: Boolean, stat: Int?, onClick: () -> Unit) {
     val u = m.u
     val noRipple = remember { MutableInteractionSource() }
     // The D-pad's row (the companion's window) turns white, the OPTION lists' cursor.
     val focused by noRipple.collectIsFocusedAsState()
+    val named = xyNamed(r)
     val line = Modifier.focusStart(start).fillMaxWidth().height(u * 34)
         .background(if (focused) OptionColors.rowSelected else androidx.compose.ui.graphics.Color.Transparent)
         .drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 4 * u.toPx()) }
     Row(
-        (if (r.seen) line.soundClickable(interactionSource = noRipple, indication = null, onClick = onClick) else line).padding(horizontal = u * 4),
+        line.soundClickable(interactionSource = noRipple, indication = null, onClick = onClick).padding(horizontal = u * 4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DexMark(r.caught, r.seen, Modifier.size(u * 12))
         Spacer(Modifier.width(u * 4))
-        Box(Modifier.size(u * 32), contentAlignment = Alignment.Center) { if (r.seen) SpeciesIcon(r.iconAsset, u * 32) }
+        Box(Modifier.size(u * 32).alpha(if (r.seen) 1f else 0.45f), contentAlignment = Alignment.Center) { if (named) SpeciesIcon(r.iconAsset, u * 32) }
         Spacer(Modifier.width(u * 6))
         GbaText("No." + r.number.toString().padStart(3, '0'), OptionColors.muted, OptionColors.mutedShadow, small)
         Spacer(Modifier.width(u * 8))
         GbaText(
-            if (r.seen) r.name else "-----",
+            if (named) r.name else "-----",
             if (r.seen) OptionColors.label else OptionColors.muted, if (r.seen) OptionColors.labelShadow else OptionColors.mutedShadow,
             m, Modifier.weight(1f),
         )
@@ -292,7 +295,7 @@ internal fun xyDexSections(d: XyDexDetail?): List<DexSection> = buildList {
 /**
  * One entry, the other games' DEX page: the number and name, the game's icon large, the category, types and HT / WT on
  * the left; INFO (the Pokédex text, base stats, abilities), EVOLVE, AREA and MOVES on the right. Up / down step through
- * the entries seen in the list as it's filtered now ([shown]); back returns to it.
+ * the list as it's filtered now ([shown]); back returns to it. SPOILERS on HIDE: one not met yet stays shut until SHOW IT.
  */
 @Composable
 private fun XyDexEntry(row: XyDexRow, ui: XyDexUiState, shown: List<XyDexRow>, onBack: () -> Unit, modifier: Modifier) {
@@ -300,7 +303,7 @@ private fun XyDexEntry(row: XyDexRow, ui: XyDexUiState, shown: List<XyDexRow>, o
     val small = rememberGbaTextMetrics(1f)
     val u = m.u
     val marks = XyDexNow.rows.associateBy { it.species }
-    val steps = remember(shown) { shown.filter { it.seen } }
+    val steps = shown
     val index = steps.indexOfFirst { it.species == row.species }
     val step = { d: Int ->
         if (steps.isNotEmpty()) {
@@ -326,7 +329,7 @@ private fun XyDexEntry(row: XyDexRow, ui: XyDexUiState, shown: List<XyDexRow>, o
     ) {
         val gap = u * 3
         val d = detail
-        Row(Modifier.fillMaxSize()) {
+        if (!xyNamed(row)) HiddenEntryPage(row.number, row.species, m, small) else Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(0.42f).fillMaxHeight().padding(end = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
                 val style = OptionColors.style
                 Row(
@@ -457,6 +460,9 @@ fun xyBagMachines(d: XyDexDetail, bag: Set<Int>, known: List<String>): List<XyDe
 internal fun xyKnown(species: Int, marks: Map<Int, XyDexRow>): Boolean =
     !Spoilers.hiding || species <= 0 || marks[species]?.seen == true || Spoilers.seenNational(0, species, null)
 
+/** [xyKnown] for the DEX's own entry. */
+internal fun xyNamed(r: XyDexRow): Boolean = r.seen || Spoilers.seenNational(0, r.species, null)
+
 /** A level-up move still hidden by SPOILERS: "???" until tapped. */
 @Composable
 private fun HiddenMove(level: Int, key: String, m: GbaTextMetrics, small: GbaTextMetrics, look: Boolean = false) {
@@ -507,7 +513,7 @@ data class XyBossMon(val species: Int, val name: String, val iconAsset: String?,
 
 /**
  * The GUIDE tab on a 3DS game: HERE, the wild Pokémon of the place you're in by the way you meet them, with how many
- * of them the save has caught. A tap on one the Pokédex has seen opens its DEX entry ([onOpenDex]).
+ * of them the save has caught. A tap on one opens its DEX entry ([onOpenDex]).
  */
 @Composable
 fun XyGuideTab(
@@ -550,7 +556,7 @@ fun XyGuideTab(
                                 Spacer(Modifier.width(u * 7))
                             }
                         } else Row(
-                            if (mark?.seen == true) line.soundClickable { onOpenDex(row.species) } else line,
+                            if (mark != null) line.soundClickable { onOpenDex(row.species) } else line,
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3),
                         ) {
                             Box(Modifier.width(m.rowHeight), contentAlignment = Alignment.Center) { SpeciesIcon(row.iconAsset, m.rowHeight) }

@@ -5,7 +5,8 @@
 #      unpadded ROM bounds validation (ParseROM, SetupDirectBoot, DecryptSecureArea, Checksum, wrapped zero-fill).
 #   3. melonds-pokedaisy-metal.patch: match GL_INT vertex attribute 3 to `in ivec3 vPolygonAttr` for ANGLE Metal.
 #   4. melonds-pokedaisy-jit.patch: a crashed game jumping into memory with no code no longer takes the app with it;
-#      a Thumb load from PC with the literal optimisation reads from PC aligned to a word (melonDS issue 2816).
+#      a Thumb load from PC with the literal optimisation reads from PC aligned to a word (melonDS issue 2816), and on AArch64
+#      has a base of its own once its literal was written to (it read from a register nobody set: games froze).
 # Each patch is checked and applied independently at configure time so clean checkouts, checkouts with only the base
 # or base+mmap patches pre-applied, and already-upgraded checkouts all configure cleanly.
 #   include(.../apply_melonds_patch.cmake) after setting MELONDS_DIR

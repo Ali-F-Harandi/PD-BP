@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 
 @Composable
-fun InfoRows(title: String, rows: List<Pair<String, String>>, first: Boolean, m: GbaTextMetrics, small: GbaTextMetrics) {
+fun InfoRows(title: String, rows: List<Pair<String, String>>, first: Boolean, m: GbaTextMetrics, small: GbaTextMetrics, maxLines: Int = 3, labelWeight: Float = 0.34f, labelLines: Int = 1) {
     GbaText(
         title, OptionColors.value, OptionColors.valueShadow, m,
         Modifier.padding(top = if (first) m.u * 2 else m.u * 8, bottom = m.u * 2),
@@ -25,8 +25,8 @@ fun InfoRows(title: String, rows: List<Pair<String, String>>, first: Boolean, m:
                 .padding(vertical = small.u * 3),
             horizontalArrangement = Arrangement.spacedBy(m.u * 6),
         ) {
-            GbaText(label, OptionColors.muted, OptionColors.mutedShadow, small, Modifier.weight(0.34f))
-            GbaText(value, OptionColors.label, OptionColors.labelShadow, small, Modifier.weight(0.66f), maxLines = 3)
+            GbaText(label, OptionColors.muted, OptionColors.mutedShadow, small, Modifier.weight(labelWeight), maxLines = labelLines)
+            GbaText(value, OptionColors.label, OptionColors.labelShadow, small, Modifier.weight(1f - labelWeight), maxLines = maxLines)
         }
     }
 }

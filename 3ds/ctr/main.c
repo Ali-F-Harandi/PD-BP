@@ -835,6 +835,35 @@ static bool run_game(const char* file) {
     return ok;
 }
 
+// The game read into romBuffer and handed to mGBA. mCorePreloadVF does the same but reads 64 KB at a time until a read gives
+// nothing: that last one asks for 64 KB past the game's end, which in the 64 MB mode isn't memory (the pager's window), and
+// the file system's process handing it to the kernel took the whole console down (Old 3DS, every Game Boy game, 1.7.2-beta.2
+// and beta.3; the dump is fs, R5 = 0x10000). This asks for what's left and no more. Closes rom, but for false.
+static bool preload_rom(struct mCore* core, struct VFile* rom) {
+    extern uint32_t* romBuffer; // host.c's
+    extern size_t romBufferSize;
+    size_t size = (size_t) rom->size(rom), at = 0;
+    if (size > romBufferSize) {
+        if (size - romBufferSize >= romBufferSize / 2) return false;
+        size = romBufferSize; // a hack a little over the cartridge's size, as mGBA cuts it
+    }
+    rom->seek(rom, 0, SEEK_SET);
+    while (at < size) {
+        size_t want = size - at < 0x10000 ? size - at : 0x10000;
+        ssize_t got = rom->read(rom, (uint8_t*) romBuffer + at, want);
+        if (got <= 0) return false;
+        at += (size_t) got;
+    }
+    struct VFile* mem = VFileFromMemory(romBuffer, size);
+    if (!mem) return false;
+    if (!core->loadROM(core, mem)) {
+        mem->close(mem);
+        return false;
+    }
+    rom->close(rom);
+    return true;
+}
+
 static bool run_game_now(const char* file) {
     char romPath[512], savePath[512], base[256];
     snprintf(romPath, sizeof(romPath), ROM_DIR "/%s%s", rom_sub(file), file);
@@ -1011,7 +1040,7 @@ static bool run_game_now(const char* file) {
                  (unsigned long) host_heap_free() >> 10);
         gpu_double_game(true);
     } else {
-        // On mGBA, read into the ROM arena (mCorePreloadVF: the linear memory can't map a game).
+        // On mGBA, read into the ROM arena (preload_rom: the linear memory can't map a game).
         core = mCoreFindVF(rom);
         if (!core || !core->init(core)) {
             rom->close(rom);
@@ -1035,7 +1064,8 @@ static bool run_game_now(const char* file) {
             return true;
         }
         // This closes rom.
-        if (!mCorePreloadVF(core, rom)) {
+        if (!preload_rom(core, rom)) {
+            rom->close(rom);
             core->deinit(core);
             char why[320];
             snprintf(why, sizeof why, "mGBA couldn't read %s into the game buffer (%s)", file,

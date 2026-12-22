@@ -5,6 +5,7 @@
 
 #include "pk_nds_field.h"
 #include "pk_nds_code_settle.h"
+#include "pk_nds_boundless_gen.h"
 #include "pk_nds_ports_gen.h"
 
 #include <stddef.h>
@@ -448,12 +449,9 @@ int pk_nds_origin_heartgold(const uint8_t* rom, uint32_t romLen)
 // Boundless Black 2 (BoundlessBlack2.kt): Black 2 edited in place under the game code IMWE, its ARM9 stored again at
 // the cart's end with 167 KB of added code. Retail's ARM9 with hooks, every overlay and static where Black 2 has it (a
 // new game played headless: the field, a trainer battle's commands, PC anywhere, EXPAND's counts as retail's), so it
-// runs on Black 2's table. Told by the header's title, ARM9 offset and size (v1.0 / v1.0.8 0x900A4, v1.0.9 0x902A4, the
-// Definitive Edition 0x93D90 - its field overlays edited in place, StartMenuEvent, ScriptEvent, FldSkill_* and
-// FieldEventCheck at Black 2's addresses - the Overworld Encounters add-on 0x91564 (v1.0.9's code but three calls in
-// overlay 36), v1.0.10 0x910A4 or a build the app read off the cart or a game kit: pk_nds_field_set_kit_arm9, its size and
-// offset): another gets no table. v1.1.0 stored its ARM9 at 0x1D176000, 0x920A4 bytes, the Definitive Edition over it 0x96790 there (its overlays changed, none at
-// an address the tables here or pk_nds_call use).
+// runs on Black 2's table. Told by the header's title, ARM9 offset and size: a row of gamedata/nds/boundless.toml's, or a
+// build the app read off the cart or a game kit (pk_nds_field_set_kit_arm9); another gets no table. The Definitive
+// Editions and Overworld Encounters change field overlays in place, none at an address the tables here or pk_nds_call use.
 static uint32_t kitArm9Size, kitArm9Offset;
 
 void pk_nds_field_set_kit_arm9(uint32_t size, uint32_t offset)
@@ -471,9 +469,9 @@ int pk_nds_boundless_black2(const uint8_t* rom, uint32_t romLen)
     uint32_t size = (uint32_t) (z[0] | z[1] << 8 | z[2] << 16 | (uint32_t) z[3] << 24);
     uint32_t offset = (uint32_t) (o[0] | o[1] << 8 | o[2] << 16 | (uint32_t) o[3] << 24);
     if (kitArm9Size && size == kitArm9Size && offset == kitArm9Offset) return 1;
-    if (offset == 0x1D176000u) return size == 0x920A4u || size == 0x96790u;
-    return offset == 0x1D0DA000u &&
-        (size == 0x900A4u || size == 0x902A4u || size == 0x93D90u || size == 0x91564u || size == 0x910A4u);
+    for (const PkNdsBoundlessBuild& b : PK_NDS_BOUNDLESS_BUILDS)
+        if (offset == b.arm9Offset && size == b.arm9Size) return 1;
+    return 0;
 }
 
 const PkNdsFieldGame* pk_nds_field_game_rom(const uint8_t* rom, uint32_t romLen)
@@ -1579,6 +1577,23 @@ int pk_nds_bgm_settle(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
     return -1;
 }
 
+// The US cart's call set (1 Platinum's, 2 HeartGold / SoulSilver's) for the builds that are its code whole (DsBag.kt's
+// SAME_CODE_BUILDS: the English carts sold in Europe, rev 10, and US Platinum rev 0): the helpers' tables below are theirs
+// too. Any other cart its own.
+static int usSet(const PkNdsFieldGame* g)
+{
+    const int set = g->callSet;
+    if (set >= 300 && set < 300 + PK_NDS_PORTS4P_COUNT) {
+        const PkNdsPort4P& p = PK_NDS_PORTS4P[set - 300];
+        if (!strcmp(p.code, "CPUE") && (p.revision == 0 || p.revision == 10)) return 1;
+    }
+    if (set >= 100 && set < 100 + PK_NDS_PORTS4_COUNT) {
+        const PkNdsPort4& p = PK_NDS_PORTS4[set - 100];
+        if ((!strcmp(p.code, "IPKE") || !strcmp(p.code, "IPGE")) && p.revision == 10) return 2;
+    }
+    return set;
+}
+
 // EXP SHARE on the DS.
 // Gen 4 (Platinum US rev 1, HeartGold / SoulSilver US; pret's pokeplatinum / pokeheartgold): BtlCmd_CalcExpGain counts the
 // party Pokémon standing with their bit in BattleContext.sideGetExpMask[the foe's side] (+0xA4, two words: set as each one
@@ -1679,7 +1694,7 @@ bool pk_nds_exp_share_tick(const PkNdsFieldGame* g, int mode, uint32_t mask, boo
     const ExpGame* e = nullptr;
     const ExpGame cart = gen4CartExp(g);
     if (cart.n) e = &cart;
-    else for (const ExpGame& x : EXP_GAMES) if (x.callSet == g->callSet) e = &x;
+    else for (const ExpGame& x : EXP_GAMES) if (x.callSet == usSet(g)) e = &x;
     if (!e) return false;
     auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
     // FULL EXP's patch: all of the game's sites the game's (or ours) before anything changes.
@@ -1742,7 +1757,7 @@ int pk_nds_level_cap_tick(const PkNdsFieldGame* g, int cap, int written, uint32_
 {
     if (!g) return 0;
     const CapGame* e = nullptr;
-    for (const CapGame& x : CAP_GAMES) if (x.callSet == g->callSet) e = &x;
+    for (const CapGame& x : CAP_GAMES) if (x.callSet == usSet(g)) e = &x;
     if (!e) return 0;
     if (cap < 1 || cap > 99) cap = 0;
     auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
@@ -1815,7 +1830,7 @@ bool pk_nds_always_catch_tick(const PkNdsFieldGame* g, bool on, uint32_t (*read3
 {
     if (!g) return false;
     const CatchGame* e = nullptr;
-    for (const CatchGame& x : CATCH_GAMES) if (x.callSet == g->callSet) e = &x;
+    for (const CatchGame& x : CATCH_GAMES) if (x.callSet == usSet(g)) e = &x;
     if (!e) return false;
     auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
     if (r16(e->bne + e->guardOff) != e->guard || r16(e->bne - 2) != CATCH_CMP || r16(e->bne + 2) != e->movs) return false;
@@ -1860,11 +1875,11 @@ bool pk_nds_low_hp_quiet_tick(const PkNdsFieldGame* g, bool quiet, uint32_t (*re
 {
     if (!g) return false;
     const QuietGame* e = nullptr;
-    for (const QuietGame& x : QUIET_GAMES) if (x.callSet == g->callSet) e = &x;
+    for (const QuietGame& x : QUIET_GAMES) if (x.callSet == usSet(g)) e = &x;
     auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
     if (!e && g->gen != 5) {
         for (const QuietGen4& x : QUIET_GEN4) {
-            if (x.callSet != g->callSet) continue;
+            if (x.callSet != usSet(g)) continue;
             if (r16(x.cmp - 6) != QUIET4_MOVS || r16(x.cmp - 8) != QUIET4_LSRS || r16(x.cmp + 2) != QUIET4_BNE
                 || r16(x.cmp + 4) != QUIET4_ADDS) return false;
             const uint16_t now = r16(x.cmp);
@@ -1923,7 +1938,7 @@ bool pk_nds_easy_fishing_tick(const PkNdsFieldGame* g, bool on, uint32_t (*read3
 {
     if (!g) return false;
     const FishGame* e = nullptr;
-    for (const FishGame& x : FISH_GAMES) if (x.callSet == g->callSet) e = &x;
+    for (const FishGame& x : FISH_GAMES) if (x.callSet == usSet(g)) e = &x;
     if (!e) return false;
     auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
     for (const FishGuard& k : e->guards) if (r16(e->branch + k.off) != k.value) return false;
@@ -1956,7 +1971,7 @@ bool pk_nds_field_poison_quiet_tick(const PkNdsFieldGame* g, bool quiet, uint32_
 {
     if (!g || g->gen == 5) return false;
     const PoisonGame* e = nullptr;
-    for (const PoisonGame& x : POISON_GAMES) if (x.callSet == g->callSet) e = &x;
+    for (const PoisonGame& x : POISON_GAMES) if (x.callSet == usSet(g)) e = &x;
     if (!e) return false;
     auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
     if (r16(e->beq - 2) != POISON_CMP || r16(e->beq + 2) != POISON_MOVS || r16(e->beq + 4) != POISON_POP
@@ -1969,6 +1984,57 @@ bool pk_nds_field_poison_quiet_tick(const PkNdsFieldGame* g, bool quiet, uint32_
     return quiet && (now == POISON_BEQ || now == THUMB_NOP);
 }
 
+// The Gen 4 games' task queues (pokeheartgold's sys_task.c: the same 20 bytes in Diamond, Pearl, Platinum, HeartGold,
+// SoulSilver, every language, and the hacks on them). SysTaskQueue_InsertTask raises the queue's "inserting" flag, and
+// SysTaskQueue_RunTasks, which the VBlank interrupt calls, skips the whole frame while it's up. A VBlank landing in those
+// few instructions as the field is rebuilt after a battle leaves its ~18 jobs (a model's textures each) waiting, the next
+// frame's ~17 fill the queue's 32 places, and the next SysTask_Create returns NULL: the field's own job, whose NULL the
+// next battle's start hands to SysTask_Destroy - a black screen for good (Heartfelt Gold and Mirror Gold, four players'
+// reports: "ARM9: data abort (0201F96E)"). The flaw is the game's own (the queue overflowed headless at a DS's speed too);
+// DS CPU BOOST only makes the moment likelier. Ours adds the job with the interrupts off instead (IME), in the same 20
+// bytes, so the VBlank waits those instructions out and no frame's jobs are skipped:
+//   push {r4, lr}; ldr r4, =0x04000200; str r4, [r4, #8]; bl InsertTaskCore; movs r1, #1; str r1, [r4, #8]; pop {r4, pc}
+// (r4's bit 0 is clear, so storing it clears IME.)
+namespace {
+struct TaskQueueGame { uint32_t insert, system; };   // InsertTask; the word holding gSystem's address (the API's literal)
+const TaskQueueGame TASK_QUEUE_GAMES[] = {
+    {0x0201F8C0, 0x0200E338},   // HeartGold / SoulSilver (USA, Europe and its languages)
+    {0x0201F574, 0x0200E058},   // HeartGold / SoulSilver (Japan)
+    {0x0201F858, 0x0200E2D0},   // HeartGold / SoulSilver (Korea)
+    {0x02020080, 0x0200DE8C},   // Origin HeartGold
+    {0x0201CE14, 0x0200DA00},   // Platinum (USA, Europe)
+    {0x0201CE84, 0x0200DA70},   // Platinum (French, Spanish)
+    {0x0201B60C, 0x0200CA5C},   // Diamond / Pearl (USA)
+};
+const uint16_t INSERT_TASK[10] = {0xB538, 0x1C04, 0x2501, 0x62A5, 0xF000, 0xF804, 0x2100, 0x62A1, 0xBD38, 0x0000};
+const uint16_t INSERT_TASK_OURS[10] = {0xB510, 0x4C03, 0x60A4, 0xF000, 0xF805, 0x2101, 0x60A1, 0xBD10, 0x0200, 0x0400};
+}
+
+bool pk_nds_task_queue_tick(uint32_t (*read32)(uint32_t), void (*write16)(uint32_t, uint16_t))
+{
+    auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
+    auto holds = [&](uint32_t at, const uint16_t* code) {
+        for (int i = 0; i < 10; i++) if (r16(at + i * 2) != code[i]) return false;
+        return r16(at + 20) == 0xB5F8;   // SysTaskQueue_InsertTaskCore's push, which the bl reaches
+    };
+    for (const TaskQueueGame& g : TASK_QUEUE_GAMES) {
+        const uint16_t first = r16(g.insert);
+        if (first == INSERT_TASK_OURS[0] && holds(g.insert, INSERT_TASK_OURS)) return true;
+        if (first != INSERT_TASK[0] || !holds(g.insert, INSERT_TASK)) continue;
+        if (!pk_nds_settle::settled(g.insert, 20, read32)) return false;
+        // Not while one of the four queues (gSystem +0x18 .. +0x24) is inside the function: its flag would stay up.
+        const uint32_t sys = read32(g.system);
+        if (!inMainRam(sys)) return false;
+        for (uint32_t off = 0x18; off <= 0x24; off += 4) {
+            const uint32_t queue = read32(sys + off);
+            if (inMainRam(queue) && read32(queue + 0x28)) return false;
+        }
+        for (int i = 0; i < 10; i++) write16(g.insert + i * 2, INSERT_TASK_OURS[i]);
+        return true;
+    }
+    return false;
+}
+
 void pk_nds_helpers_tick(const PkNdsFieldGame* g, PkNdsHelpers* h, uint32_t (*read32)(uint32_t),
                          void (*write32)(uint32_t, uint32_t), void (*write16)(uint32_t, uint16_t))
 {
@@ -1979,6 +2045,7 @@ void pk_nds_helpers_tick(const PkNdsFieldGame* g, PkNdsHelpers* h, uint32_t (*re
     pk_nds_low_hp_quiet_tick(g, h->lowHpQuiet, read32, write16);
     pk_nds_easy_fishing_tick(g, h->easyFishing, read32, write16);
     pk_nds_field_poison_quiet_tick(g, h->fieldPoisonQuiet, read32, write16);
+    if (g->gen != 5) pk_nds_task_queue_tick(read32, write16);
 }
 
 /** The battle's app is past its battle and on to evolution: its state (OverlayManager +0x14) is 13 or 14 - Platinum's

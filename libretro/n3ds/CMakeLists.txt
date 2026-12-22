@@ -86,7 +86,7 @@ add_library(pk_n3ds_companion STATIC pk_n3ds_overlay.cpp
     ${PD_APP_CORE} ${PD_ROOT}/linux/hud.c ${PD_ROOT}/linux/quick_menu.c ${PD_ROOT}/linux/side_bars.c
     ${PD_ROOT}/linux/cover_png.c ${PD_ROOT}/third_party/zlib/contrib/puff/puff.c
     ${PD_VIEWS}/companion.cpp ${PD_VIEWS}/party_view.cpp ${PD_VIEWS}/bag_view.cpp ${PD_VIEWS}/dex_view.cpp
-    ${PD_VIEWS}/guide_view.cpp ${PD_VIEWS}/map_view.cpp ${PD_VIEWS}/map_art.cpp ${PD_VIEWS}/battle_moves.cpp
+    ${PD_VIEWS}/guide_view.cpp ${PD_VIEWS}/map_view.cpp ${PD_VIEWS}/map_art.cpp ${PD_VIEWS}/battle_moves.cpp ${PD_VIEWS}/boundless.cpp
     ${PD_ROOT}/shared/src/commonMain/cpp/nds/pk_nds_field.cpp)
 add_dependencies(pk_n3ds_companion pk-n3ds-data)
 set_source_files_properties(${PD_ROOT}/third_party/zlib/contrib/puff/puff.c PROPERTIES COMPILE_OPTIONS -w)

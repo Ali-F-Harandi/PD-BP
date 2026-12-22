@@ -32,7 +32,15 @@ What each button does:
 Elite Redux has no bag in its battle menu, so there the tab shows `RUN` and `POKéMON` side by side under `FIGHT`, with no `BAG`.
 
 > [!NOTE]
-> The touch buttons work in FireRed and Emerald and a growing list of hacks, in single battles. In other games, and in double battles, use your controls as usual: `INFO` and `SUGGESTIONS` still work. The [Supported games](supported-games.md) page lists what each game has.
+> The touch buttons work in FireRed and Emerald and a growing list of hacks, in single battles. In double battles they work in the DS games (see [Double battles](#double-battles)). In other games, and in other games' double battles, use your controls as usual: `INFO` and `SUGGESTIONS` still work. The [Supported games](supported-games.md) page lists what each game has.
+
+### Double battles
+
+In HeartGold, SoulSilver, Platinum, Black, White, Black 2, White 2 and Origin HeartGold the buttons work in a double battle too. They follow the game's turn: first your Pokémon on the left, then the one on the right. On the second one's turn `RUN` becomes `BACK`, which takes you back to the first one's choice, as in the game.
+
+After you pick a move, the tab shows the game's own choice of who to hit: the two foes on top and your two Pokémon below, in the places the game puts them. The ones the move can reach are lit, and each foe shows how hard the move hits it (`2x`, `½x` and so on). Tap one to use the move on it. A move that hits more than one at once lights them all and says `HITS ALL LIT`; tap any of them. `CANCEL` goes back to your moves.
+
+`POKéMON` opens the game's own party screen in a double battle, so pick who comes in there. In Black, White, Black 2 and White 2, triple battles, rotation battles and battles with a partner beside you stay on the game's own menu.
 
 ## Moves and their verdicts
 
@@ -55,7 +63,7 @@ When you move the game's cursor with your buttons, the battle buttons show where
 
 ### BATTLE INFO
 
-Want to work the battle out yourself? Turn off `BATTLE INFO` in SETTINGS (the `BATTLE` page, in the `COMPANION` group). The `BATTLE` tab then has only your battle buttons: no `INFO`, no `SUGGESTIONS` and no ratings on your moves. In a double battle, or in the window over the game, it just reminds you to use the game's own menu.
+Want to work the battle out yourself? Turn off `BATTLE INFO` in SETTINGS (the `BATTLE` page, in the `COMPANION` group). The `BATTLE` tab then has only your battle buttons: no `INFO`, no `SUGGESTIONS` and no ratings on your moves. In a double battle (other than in the games listed under [Double battles](#double-battles)), or in the window over the game, it just reminds you to use the game's own menu.
 
 ### BATTLE VIEW
 
@@ -220,6 +228,8 @@ With the companion on a second screen, its battle buttons do the choosing, so th
 Your game's buttons work on the companion's buttons too. The one the game's cursor is on is lit from the start of your turn, and the D-pad moves it the way the companion lays them out: up to `FIGHT`, down from `FIGHT` to `RUN`, left and right along `BAG`, `RUN` and `POKéMON`. A picks the lit one and B goes back, as in the game. In your moves the D-pad walks the four cards. While the menu is hidden, `FIGHT` and `POKéMON` on the companion open the game's own moves and party screen, so your buttons always work on what you see. The menu comes back by itself where the companion has no buttons for it: in a double battle, in the Safari Zone and in the games' tutorial battles (your very first battle, and the catching lessons). Nothing in the game changes; only the picture does.
 
 This is in FireRed, LeafGreen, Emerald, Ruby and Sapphire in every language, several hacks built on them, and Gold, Silver and Crystal in English, German, French, Italian and Spanish. In those three your moves are a list: up and down walk it. To see the game's menu again, turn off `HIDE BATTLE MENU` in SETTINGS (ON THE GAME group, on either screen). It's on by default, and only there on a device with two screens.
+
+In a DS or 3DS game the menu is on the touch screen, which the companion covers while it's on your bottom screen. Press the D-pad when it's your turn and your buttons move down to the companion's battle buttons, with a ring round the one you're on: the D-pad moves it, A picks and B goes back. Once the turn starts your buttons are the game's again, and they go back down by themselves on your next turn, until you tap the companion or press START. In a double battle that includes picking who a move hits in the DS games ([Double battles](#double-battles)); in a 3DS game use the touch screen.
 
 ## On one screen: BATTLE BUTTONS
 

@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.pokedaisy.app.companion.KeyCapture
-import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.AppBackdrop
 import com.pokedaisy.app.companion.ui.GbaText
@@ -36,7 +35,7 @@ import com.pokedaisy.app.companion.ui.OptionTextField
 import com.pokedaisy.app.companion.ui.OptionTitleWindow
 
 /**
- * First-time setup, on the library's screen: bring a settings file from before (a reinstall, another device), link ROMs folders, pick where saves
+ * First-time setup, on the library's screen: a welcome (with a settings file from before, for a reinstall or another device), link ROMs folders, pick where saves
  * go, check the buttons, sign in to ScreenScraper (game media), add a cover key - each one
  * skippable, each one also in Settings.
  * [LibraryActivity] owns the folder pickers and background work and feeds this.
@@ -45,11 +44,11 @@ internal class SetupState(
     entered: (SetupState, Step) -> Unit = { _, _ -> },
     exited: (SetupState, com.pokedaisy.app.companion.SetupFlow.Exit) -> Unit = { _, _ -> },
 ) {
-    enum class Step { RESTORE, ROMS, SAVES, BUTTONS, MEDIA, COVERS, LOOK }
+    enum class Step { WELCOME, ROMS, SAVES, BUTTONS, MEDIA, COVERS, LOOK }
 
     /** The steps shown: GAME MEDIA only while ScreenScraper is on, MAKE IT YOURS (CUSTOMIZE) only with its batch on. */
     val flow = com.pokedaisy.app.companion.SetupFlow(
-        Step.entries.filter { (it != Step.MEDIA || ScreenScraperClient.enabled) && (it != Step.RESTORE || com.pokedaisy.app.companion.FlaggedFeatures.settingsPlus) &&
+        Step.entries.filter { (it != Step.MEDIA || ScreenScraperClient.enabled) &&
             (it != Step.LOOK || com.pokedaisy.app.companion.FlaggedFeatures.modernLook) },
         entered = { entered(this, it) }, exited = { exited(this, it) })
     var step: Step
@@ -76,6 +75,9 @@ internal class SetupState(
     /** SETTINGS FILE: an import running, and what the last one said when it couldn't (a good one restarts the app). */
     var restoreBusy by mutableStateOf(false)
     var restoreMessage by mutableStateOf<String?>(null)
+
+    /** The welcome's LANGUAGE pick-list is up. */
+    var pickingLanguage by mutableStateOf(false)
 
     /** Null = the app's own saves folder. */
     var savesDir by mutableStateOf<String?>(null)
@@ -117,20 +119,34 @@ internal fun SetupScreen(
     onImportSettings: () -> Unit = {},
     /** MAKE IT YOURS: CUSTOMIZE, setup coming back after it. */
     onCustomize: () -> Unit = {},
+    /** The app's language setting (AUTO: the device's), and a pick on the welcome. */
+    language: String = com.pokedaisy.app.companion.i18n.LANGUAGE_AUTO,
+    onLanguage: (String) -> Unit = {},
 ) {
     val flow = s.flow
-    val skipping = when (s.step) {
-        SetupState.Step.RESTORE -> true
+    val welcome = s.step == SetupState.Step.WELCOME
+    // The numbered step shown: the first one still while its frame gives way to the welcome.
+    val index = flow.index.coerceAtLeast(1)
+    val skipping = when (flow.steps[index]) {
+        SetupState.Step.WELCOME -> false
         SetupState.Step.ROMS -> s.romsFolders.isEmpty()
         SetupState.Step.SAVES, SetupState.Step.BUTTONS -> false
         SetupState.Step.MEDIA -> s.ssLogin.signedInAs == null
         SetupState.Step.COVERS -> !s.keySaved
         SetupState.Step.LOOK -> false   // the last step: DONE, whether or not CUSTOMIZE was opened
     }
-    com.pokedaisy.app.companion.ui.SetupFrame(flow.index, flow.steps.size, flow.canGoBack, flow.busy,
-        last = flow.last, skipping = skipping, m, onBack, onNext) {
-        when (s.step) {
-            SetupState.Step.RESTORE -> RestoreStep(s, m, small, onImportSettings)
+    com.pokedaisy.app.companion.ui.SetupStage(welcome, welcome = {
+        // Only while it's the page: a second tap on GET STARTED would skip the step coming in.
+        com.pokedaisy.app.companion.ui.SetupWelcome(m, small, onStart = { if (welcome) onNext() },
+            onImport = onImportSettings.takeIf { com.pokedaisy.app.companion.FlaggedFeatures.settingsPlus },
+            importing = s.restoreBusy, message = s.restoreMessage, onBack = onBack.takeIf { flow.fromSettings },
+            onLanguage = { if (welcome) s.pickingLanguage = true })
+    }) {
+    // The welcome isn't one of the numbered steps.
+    com.pokedaisy.app.companion.ui.SetupFrame(index - 1, flow.steps.size - 1, canGoBack = true, flow.busy,
+        last = index == flow.steps.lastIndex, skipping = skipping, m, { if (!welcome) onBack() }, { if (!welcome) onNext() }) { page ->
+        when (flow.steps[page + 1]) {
+            SetupState.Step.WELCOME -> {}
             SetupState.Step.ROMS -> com.pokedaisy.app.companion.ui.SetupRomsPage(
                 com.pokedaisy.app.companion.ui.SetupRomsModel(s.romsFolders, s.found, s.scanning, s.checked, s.toCheck, s.hasAccess),
                 m, small, onChooseRoms, onRemoveRoms)
@@ -146,6 +162,9 @@ internal fun SetupScreen(
             SetupState.Step.LOOK -> com.pokedaisy.app.companion.ui.SetupLookPage(m, small, onCustomize)
         }
     }
+    }
+    if (s.pickingLanguage) com.pokedaisy.app.companion.ui.SetupLanguages(language, m,
+        onPick = { s.pickingLanguage = false; onLanguage(it) }, onDismiss = { s.pickingLanguage = false })
 }
 
 @Composable
@@ -161,22 +180,6 @@ private fun Para(text: String, small: GbaTextMetrics, muted: Boolean = false) {
         if (muted) OptionColors.mutedShadow else OptionColors.labelShadow,
         small, maxLines = Int.MAX_VALUE, modifier = Modifier.padding(bottom = small.u * 4),
     )
-}
-
-/** SETTINGS FILE: a file exported before puts every setting back at once (the app then starts again, set up). */
-@Composable
-private fun RestoreStep(s: SetupState, m: GbaTextMetrics, small: GbaTextMetrics, onImport: () -> Unit) {
-    Heading(tr("SETTINGS FILE (OPTIONAL)"), m)
-    Para(tr("Coming from another device, or putting the app back? Import the settings file you exported: every setting comes back and setup is done."), small)
-    Para(tr("No file? Skip this. You can export one any time in SETTINGS > SETTINGS FILE."), small, muted = true)
-    Row {
-        OptionButton(if (s.restoreBusy) tr("IMPORTING…") else tk("IMPORT SETTINGS FILE"), m, emphasis = true,
-            enabled = !s.restoreBusy, onClick = onImport)
-    }
-    s.restoreMessage?.let {
-        Spacer(Modifier.height(m.u * 4))
-        GbaText(it, OptionColors.value, OptionColors.valueShadow, small, maxLines = Int.MAX_VALUE)
-    }
 }
 
 @Composable

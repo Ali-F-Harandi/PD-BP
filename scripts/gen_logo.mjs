@@ -1,6 +1,6 @@
 // The PokeDaisy mark in the app, from the website's own drawing (website/src/lib/pixel.js, daisyBall):
 //  - shared-ui/src/commonMain/kotlin/.../companion/ui/LogoGen.kt: the website's mark as it is - its rows and palette,
-//    for PixelArt (the Library's title, the PokéDaisy theme's backdrop).
+//    for PixelArt (the Library's title, the PokeDaisy theme's backdrop).
 //  - app/src/main/res/mipmap-*/ic_launcher_foreground.png: the launcher icon's foreground - the mark with
 //    the icon's edits (scripts/logo_icon.mjs' iconLogo: every outline 1 px, the top / bottom petals centred,
 //    the 3 and 9 o'clock petal tips rounded), MARK_DP across in the middle of the adaptive icon, as wide as the old one.

@@ -35,6 +35,7 @@ static int texSide;
 // 5-7 ms of every frame, and the game felt it too.
 static C3D_Tex upTex;
 static C3D_RenderTarget* upTarget;
+static int upW, upH; // the picture's size in it, before the 2x
 static C3D_Tex bottomTex, topTex, overlayTex, perfTex;
 
 // A New 3DS draws on its fourth core, an Old 3DS on the system's (core 1, lent at 80%: host_core1_take), so writing the
@@ -148,6 +149,7 @@ bool gpu_init(void) {
     C3D_TexSetWrap(&upTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     upTarget = C3D_RenderTargetCreateFromTex(&upTex, GPU_TEXFACE_2D, 0, -1);
     if (!upTarget) return false;
+    upW = upH = 0;
     if (!(tex_init(&bottomTex, 512, 256, GPU_NEAREST) && tex_init(&topTex, 512, 256, GPU_NEAREST))) return false;
     draw_thread_start(false);
     return true;
@@ -429,6 +431,13 @@ static void run_job(const struct draw_job* j, bool threaded) {
     int srcW = widePx ? wideW : gameW, srcH = widePx ? wideH : gameH;
     C3D_Tex* src = widePx ? &wideTex[texSide] : &gameTex[texSide];
     if (sharp) {
+        // The linear read at the picture's right and bottom edges can take a share of the texel past them (STRETCH on a Game
+        // Boy game: a tenth): black, not a larger picture's leftovers.
+        if (srcW != upW || srcH != upH) {
+            C2D_TargetClear(upTarget, black);
+            upW = srcW;
+            upH = srcH;
+        }
         C2D_SceneBegin(upTarget);
         C2D_DrawImageAt(image(src, &sub, srcW, srcH), 0, 0, 0.5f, NULL, 2.0f, 2.0f);
     }

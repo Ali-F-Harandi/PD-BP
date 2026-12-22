@@ -100,7 +100,20 @@ static const struct { const char *rom, *fixture, *id; } GAMES[] = {
     {"Pokemon Ceruleum (v1.1.1).gba", "ceruleum", "CERULEUM"},
     {"Pokemon RecordKeepers (v1.2.1).gba", "recordkeepers", "RECORDKEEPERS"},
     {"Pokemon Heart and Soul Legends (M9.16).gba", "heart_and_soul_legends", "HNS_LEGENDS"},
+    {"Pokemon Crystal Advance Redux (22-11-25).gba", "crystal_advance_redux", NULL},
+    {"Pokemon Epsilon Emerald (v1.0.3).gba", "epsilon_emerald_v1_0_3", "EPSILON_EMERALD_V1_0_3"},
+    {"Pokemon Epsilon Emerald (v1.0.5).gba", "epsilon_emerald_v1_0_5", "EPSILON_EMERALD_V1_0_5"},
+    {"Pokemon Light Platinum (Light Platinum+).gba", "light_platinum", NULL},
+    {"Pokemon Light Platinum (Light Platinum+) (2026-07-25).gba", "light_platinum_b", NULL},
 };
+
+// Never SURE, so the player picks - with the game's own config the first of the list (BestEffortTest's `first`).
+static const char* first_for(const char* fixture) {
+    static const char* const F[][2] = {{"crystal_advance_redux", "CRYSTAL_ADVANCE_REDUX"}, {"light_platinum_b", "LIGHT_PLATINUM_B"}};
+    for (size_t i = 0; i < sizeof F / sizeof F[0]; i++)
+        if (!strcmp(F[i][0], fixture)) return F[i][1];
+    return NULL;
+}
 
 // BestEffortTest.siblings: games that, without their own configs, really are read right through another one.
 static const char* sibling(const char* fixture) {
@@ -318,12 +331,14 @@ int main(int argc, char** argv) {
         pd_be_evaluate(text, &g, rd, NULL, &v);
         const char* got = v.sure >= 0 ? v.fits[v.sure].k->id : NULL;
         bool ok = GAMES[i].id ? got && !strcmp(got, GAMES[i].id) : !got;
+        const char* first = first_for(GAMES[i].fixture);
+        ok = ok && (!first || (v.count && !strcmp(v.fits[0].k->id, first)));
         ran++;
         if (!ok) bad++;
         printf("%s %-28s sure %-24s first %-24s (%d options, %.0f ms)\n", ok ? "PASS" : "FAIL", GAMES[i].fixture,
                got ? got : "-", v.count ? v.fits[0].k->id : "-", nk, ms);
         if (!ok)
-            for (int j = 0; j < v.count && j < 3; j++)
+            for (int j = 0; j < v.count && j < (getenv("PD_BE_ALL") ? 99 : 3); j++)
                 printf("     %s party=%d off=%d shown=%d/%d names=%d covers=%.2f inRom=%.2f\n", v.fits[j].k->id, v.fits[j].party, v.fits[j].off,
                        v.fits[j].shown, v.fits[j].shownOf, v.fits[j].namesHold, v.fits[j].covers, v.fits[j].inRom);
         // With no party, a guess only when the names say one game, and never another game than its own

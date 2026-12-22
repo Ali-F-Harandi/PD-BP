@@ -20,11 +20,11 @@ const at = (p: { x: number; y: number }) => `left:${p.x * S}px;top:${p.y * S}px`
     <span class="map-head" style={at(PLAYER)}><Pixel name="mapHead" scale={1.5} /></span>
     <span class="map-cursor" data-map-cursor style={at(PLAYER)}><i></i><i></i><i></i><i></i></span>
   </div>
-  <div class="map-label t32" data-map-label>{PLAYER.name}</div>
+  <div class="map-label t26" data-map-label>{PLAYER.name}</div>
   <div class="map-btns">
-    <span class="mbtn f-appBtn t24" data-b="places">PLACES</span>
-    <span class="mbtn f-appBtn t24" data-b="me">ME</span>
-    <span class="mbtn f-appBtnFly t24 fly" data-b="fly">FLY</span>
+    <span class="mbtn f-appBtn t19" data-b="places">PLACES</span>
+    <span class="mbtn f-appBtn t19" data-b="me">ME</span>
+    <span class="mbtn f-appBtnFly t19 fly" data-b="fly">FLY</span>
   </div>
 </div>
 

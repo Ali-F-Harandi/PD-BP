@@ -47,6 +47,7 @@ import com.pokedaisy.app.companion.TouchStage
 import com.pokedaisy.app.companion.data.GameField
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.*
+import com.pokedaisy.app.companion.ui.theme.CustomLook
 import com.pokedaisy.app.core.PkApiCore
 import com.pokedaisy.app.game.GameViewController
 import com.pokedaisy.app.game.IosNdsBottomBuffer
@@ -76,7 +77,17 @@ internal data class DsStagePlan(
     val modalRect: Rect?,
     /** The empty corner over LARGE + SMALL's touch screen, for the HUD ([DsArrangement.room]). */
     val room: Rect? = null,
-)
+) {
+    /** Both screens together, as the top screen's rect: what SIDE BARS leaves free. */
+    val contentRect: Rect? get() {
+        val top = topRect ?: return null
+        val a = arrangement ?: return top
+        val touch = a.touch ?: return top
+        val strip = top.top - a.top.top
+        return Rect(minOf(top.left, touch.left.toFloat()), minOf(top.top, touch.top + strip),
+            maxOf(top.right, touch.right.toFloat()), maxOf(top.bottom, touch.bottom + strip))
+    }
+}
 
 /** Computes landscape DS layout geometry and flags for any container size (iPhone, iPad, Split View, Stage Manager). */
 internal fun computeDsStagePlan(
@@ -740,6 +751,12 @@ internal class IosGameScreen(
                             if (!nds) gameOverlays.Prepare(w, h, IosOverlays.revision)
                             val border = if (!nds && !under && !foldLayout.controlsBelowGame && !expanded && skinViewport(w, h, under) == null)
                                 gameOverlays.placement(w, h, gameBoy, stretched) else null
+                            // SIDE BARS, behind the game (an OVERLAY frame has that room to itself).
+                            val bars = CustomLook.bars
+                            if (bars != null && border == null) SideBarsFill(bars, fittedGamePicture(w.toFloat(), h.toFloat(), aspect,
+                                foldLayout.gameTopAligned, fill = expanded || (!nds && stretched),
+                                viewport = pictureViewport(w, h, under || foldLayout.controlsBelowGame), topStripHeight = barHeight)
+                                .let { it.copy(top = it.top - barHeight) })
                             GamePicture(aspect, foldLayout.gameTopAligned, Modifier.fillMaxSize(), fill = expanded || (!nds && stretched),
                                 viewport = { pw, ph -> pictureViewport(pw, ph, under || foldLayout.controlsBelowGame) }, topStripHeight = barHeight,
                                 topStrip = statusBar?.let { bar -> { Box(chrome) { bar() } } }, content = stableGameContent)
@@ -783,8 +800,7 @@ internal class IosGameScreen(
                 },
                 controls = {
                     val tabletopMargin = if (foldLayout.tabletop && prefs.tabletopControlsBottom) {
-                        val max = (constraints.maxWidth * 0.3f).toInt()
-                        (constraints.maxWidth * 0.22f).toInt().coerceIn(minOf(120, max), max).toFloat()
+                        tabletopSideMargin(constraints.maxWidth).toFloat()
                     } else 0f
                     if (visible) touch.Controls(
                         gameBoy,
@@ -889,7 +905,8 @@ internal class IosGameScreen(
         }
         val area = if (visible) f.controls else Rect(0f, h.toFloat(), w.toFloat(), h.toFloat())
         val companion = f.companion.takeIf { f.companionShown && (state.portrait.enabled || !state.side.isWindow) }
-        return TouchStage(w.toFloat(), h.toFloat(), density, upright, picture, area, companion, aspect, gameBoy, nds)
+        return TouchStage(w.toFloat(), h.toFloat(), density, upright, picture, area, companion, aspect, gameBoy, nds,
+            sideMargin = if (state.portrait.hinge != null && state.portrait.controlsBelowHinge) tabletopSideMargin(w).toFloat() else 0f)
     }
 
     fun hudFrame(): Rect? = if (dsStageOn && dsTopRect != null) {
@@ -929,6 +946,9 @@ internal class IosGameScreen(
             else picture
         }
     }
+
+    /** EXPAND: the view showing the game's frame and its margins, as [coreFrame]; null without EXPAND. */
+    fun wideFrame(): Rect? = if (nds || !expanded) null else frames?.let { pictureFrame(it, lastGameTopAligned) }
 
     private fun hudTouchInsets(): HudTouchInsets {
         val f = frames ?: return HudTouchInsets()
@@ -1097,8 +1117,11 @@ private fun DsLandscapeStage(
         )
         SideEffect { onPlan(plan) }
 
-        // Layer 0: Game backdrop (overworld for menus, else blurred latest top frame).
-        if (menuApp && fieldShot != null) {
+        // Layer 0: SIDE BARS' black or pictures, else the game's backdrop (overworld for menus, else blurred latest top frame).
+        val bars = CustomLook.bars
+        if (bars != null) {
+            SideBarsFill(bars, plan.contentRect)
+        } else if (menuApp && fieldShot != null) {
             DsShotBackdrop(fieldShot, blurred = false, modal = plan.modalRect)
         } else {
             DsShotBackdrop(latestShot, blurred = true, modal = plan.modalRect)

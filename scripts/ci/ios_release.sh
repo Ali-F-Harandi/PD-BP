@@ -3,8 +3,12 @@
 # was ios-release.yml). It generates the Xcode project (scripts/ios_project.sh), with crash reports when the project's
 # Firebase file is on this Mac: GoogleService-Info.plist in $POKEDAISY_RELEASE_SECRETS (default
 # ~/.config/pokedaisy/release), copied in for the build; then the app's symbols go to Crashlytics.
+# First it builds the app for the simulator and opens it and a game there (ios_launch_check.sh): a crash or no picture
+# ends the script with no IPA made, so a release goes without iOS rather than with a broken app (1.7.2's betas went out
+# with a white screen in every game).
 set -euxo pipefail
 version="$1"; build="$2"; out="$3"
+rm -f "$out/PokeDaisy.ipa" "$out/source.json" "$out/beta-source.json" # an earlier run's, never left for this one's
 secrets="${POKEDAISY_RELEASE_SECRETS:-$HOME/.config/pokedaisy/release}"
 firebase=iosApp/GoogleService-Info.plist
 if [ -f "$secrets/GoogleService-Info.plist" ]; then cp "$secrets/GoogleService-Info.plist" "$firebase"; fi
@@ -13,6 +17,12 @@ if [ -f "$secrets/GoogleService-Info.plist" ]; then cp "$secrets/GoogleService-I
 [ -d shared/build/pkcore/angle/libEGL.xcframework ] || sh shared/native/fetch_angle_ios.sh
 scripts/ios_project.sh
 derived="$(mktemp -d)"
+xcodebuild -project iosApp/PokeDaisy.xcodeproj -scheme PokeDaisy \
+    -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath "$derived" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+    MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" build
+LAUNCH_KIND=release scripts/ci/ios_launch_check.sh "$derived/Build/Products/Debug-iphonesimulator/PokeDaisy.app" \
+    || { echo "the app crashed or showed no game picture on the simulator (above): no IPA made" >&2; exit 1; }
 xcodebuild -project iosApp/PokeDaisy.xcodeproj -scheme PokeDaisy \
     -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS' \
     -derivedDataPath "$derived" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \

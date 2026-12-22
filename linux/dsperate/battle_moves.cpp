@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include "boundless.h"
 #include "data_gen.h"
 extern "C" {
 #include "pd_battle_numbers.h"
@@ -36,6 +37,16 @@ bool own_species(int id,int* a,int* b){
 const char* own_item(int id){return id>0?ds_item(id,running):nullptr;}
 const char* own_ability(int id){return id>0 && size_t(id)<abilities.size()?abilities[id].c_str():nullptr;}
 const struct pd_own_types TYPES{nullptr,0,nullptr,own_move,own_name,own_kind,own_species,own_item,own_ability};
+// Boundless Black 2's: the portable names with Fairy after them, and the chart its cart keeps.
+const char* const FAIRY_NAMES[DS_TYPE_FAIRY+1]={"Normal","Fighting","Flying","Poison","Ground","Rock","Bug","Ghost","Steel","???",
+  "Fire","Water","Grass","Electric","Psychic","Ice","Dragon","Dark","Fairy"};
+int fairy_pct(int atk,int def){
+  const auto* b=ds_boundless(running);
+  const auto cart=[](int type){return type==9 || type<0 || type>DS_TYPE_FAIRY?-1:type>9?type-1:type;};
+  const int a=cart(atk),d=cart(def);
+  return !b || a<0 || d<0?100:b->chart[a*18+d]*25;
+}
+const struct pd_own_types FAIRY_TYPES{FAIRY_NAMES,DS_TYPE_FAIRY+1,fairy_pct,own_move,own_name,own_kind,own_species,own_item,own_ability};
 bool own_effect(int id,int* number,int* hits,int* drain){
   const auto* m=ds_move_record(id);
   if(!m)return false;
@@ -131,7 +142,7 @@ struct Advisor {
   // The mean, over the defending types, of the best hit the moves have on each.
   float attacks(const std::vector<int>& moves)const{
     float sum=0;int n=0;
-    for(int def=0;def<=17;++def){
+    for(int def=0;def<pd_type_count(nullptr);++def){
       if(def==9)continue; // the portable chart's gap
       ++n;
       float best=0;
@@ -180,12 +191,12 @@ void ds_use_moves(DsGame game,std::vector<DsMoveRecord> r,std::vector<std::strin
   running=game;records=std::move(r);abilities=std::move(names);
   const bool on=!records.empty() && game!=DsGame::Unsupported && game!=DsGame::N3ds;
   if(!on){
-    if(pd_own_types==&TYPES)pd_own_types=nullptr;
+    if(pd_own_types==&TYPES || pd_own_types==&FAIRY_TYPES)pd_own_types=nullptr;
     if(pd_bn_rules==&rules)pd_bn_rules=nullptr;
     return;
   }
   rules.generation=ds_unova(game)?5:4;
-  pd_own_types=&TYPES;
+  pd_own_types=ds_boundless(game)?&FAIRY_TYPES:&TYPES;
   pd_bn_rules=&rules;
 }
 const DsMoveRecord* ds_move_record(int id){

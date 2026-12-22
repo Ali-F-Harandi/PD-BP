@@ -123,9 +123,6 @@ struct mLogger* __wrap_mCoreThreadLogger(void) {
     return NULL;
 }
 
-/** The GB core's master volume (mGBA's full is 0x100): see pk_gb_config. */
-#define PK_GB_VOLUME 0x80
-
 // Game Boy / Color ROMs run on mGBA's GB core too (M_CORE_GB). Red/Blue/Yellow
 // are SGB-enhanced, so the core would frame them in a 256x224 Super Game Boy
 // border: turn borders off, which keeps every GB game at its 160x144 screen. And half volume (below).

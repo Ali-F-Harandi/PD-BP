@@ -32,7 +32,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * The PokéDaisy theme's backdrop, the website's (website/src/layouts/Base.astro's
+ * The PokeDaisy theme's backdrop, the website's (website/src/layouts/Base.astro's
  * `.backdrop`): its light page colour, three soft blobs of colour (peach, yellow,
  * blue) drifting over 30 s, a faint pixel dot grid, and with [logos] (the Library)
  * the PokeDaisy mark floating up and down and turning in steps, the site's
@@ -141,15 +141,15 @@ private const val NIGHT_LOGO_ALPHA = 0.11f
 /** A blob: centre at [x] vw, [y] vh + [yw] of the longer side; radius [r] of the longer side. */
 private class Blob(val x: Float, val y: Float, val yw: Float, val r: Float, val color: Color, val delay: Float)
 
-// The site's b1 / b2 / b3 (46 / 40 / 50 vw circles), as centres and radii.
+// The site's b1 / b2 / b3 (46 / 40 / 50 vw circles), as centres and radii, in blues (the user's call, 2026-12-20: its peach and
+// yellow were too much of the page).
 private val BLOBS = listOf(
-    Blob(11f, 0f, 9f, 23f, Color(0xFFFFD2CC), 0f),
-    Blob(90f, 18f, 20f, 20f, Color(0xFFFFF0B0), 10f),
-    Blob(45f, 100f, 5f, 25f, Color(0xFFD6E2FF), 20f),
+    Blob(11f, 0f, 9f, 23f, Color(0xFFC6D8FF), 0f),
+    Blob(90f, 18f, 20f, 20f, Color(0xFFD3E9FF), 10f),
+    Blob(45f, 100f, 5f, 25f, Color(0xFFB9CDFF), 20f),
 )
 
-// The same three blobs at night: plum, amber and indigo glows where the peach, yellow and blue are.
-// POKéDAISY's night: navy glows on a navy page (the user's call, 2026-11-29: the plum and amber ones were too colourful).
+// POKEDAISY's night: navy glows on a navy page (the user's call, 2026-11-29: the plum and amber ones were too colourful).
 private val NIGHT_BLOBS = listOf(
     Blob(11f, 0f, 9f, 23f, Color(0xFF1E2F58), 0f),
     Blob(90f, 18f, 20f, 20f, Color(0xFF1A2A4E), 10f),

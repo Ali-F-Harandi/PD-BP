@@ -1,6 +1,6 @@
 # Playbook: ds-port (a supported DS game in another language or revision)
 
-Since 2026-11-07 every DS language cart is a row of `gamedata/nds/ports.toml`, not hand-written code (CLAUDE.md "DS language
+Since 2026-11-07 every DS language cart is a row of `gamedata/nds/ports.toml`, not hand-written code (docs/notes/games-ds.md "DS language
 ports", docs/DEVELOPMENT.md "Language ports", "French carts").
 
 1. **The words**: `python3 scripts/port_nds_fns.py US.nds OTHER.nds --file <the US list>`. The lists are the sections of

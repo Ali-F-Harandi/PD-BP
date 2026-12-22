@@ -37,16 +37,16 @@ const summaries = [
       style={`left:${i % 2 ? 'calc(50% + 8px)' : '16px'};top:${24 + Math.floor(i / 2) * 138}px`}>
       <span class="slot-ball"><Pixel name="partyOrb" scale={1} /></span>
       <span class="slot-icon"><Pixel name={m.icon} scale={m.egg ? 1.5 : 1} /></span>
-      <span class="slot-name t24">{m.name}</span>
+      <span class="slot-name t19">{m.name}</span>
       {!m.egg && (
         <>
-          <span class="slot-lv t24">{m.status ? <span class="spill" style={`--c:${m.status === 'PSN' ? '#a259d9' : '#606060'}`}>{m.status}</span> : `Lv${m.lv}`}</span>
+          <span class="slot-lv t19">{m.status ? <span class="spill" style={`--c:${m.status === 'PSN' ? '#a259d9' : '#606060'}`}>{m.status}</span> : `Lv${m.lv}`}</span>
           <span class="slot-g"><Pixel name={m.g} scale={1} /></span>
           <span class="slot-hp">
-            <span class="hp-tag t16">HP</span>
+            <span class="hp-tag t13">HP</span>
             <span class={`hp-bar ${hpClass(m.hp!)}`} style={`--v:${(m.hp![0] / m.hp![1]) * 100}%`}><i></i></span>
           </span>
-          <span class="slot-num t24">{m.hp![0]}/{m.hp![1]}</span>
+          <span class="slot-num t19">{m.hp![0]}/{m.hp![1]}</span>
         </>
       )}
     </div>
@@ -57,15 +57,15 @@ const summaries = [
   <div class="pane" data-pane={s.key}>
     <div class="win f-appWin sum">
       <div class="sum-l">
-        <span class="t32 nm">{s.name}<Pixel name={s.g} scale={1} />{s.status && <span class="pill" style="--c:#a259d9">{s.status}</span>}</span>
-        <span class="row"><span class="icon-box f-iconBox"><Pixel name={s.icon} scale={1} /></span><span class="t32">Lv <b class="red t48">{s.lv}</b></span></span>
+        <span class="t26 nm">{s.name}<Pixel name={s.g} scale={1} />{s.status && <span class="pill" style="--c:#a259d9">{s.status}</span>}</span>
+        <span class="row"><span class="icon-box f-iconBox"><Pixel name={s.icon} scale={1} /></span><span class="t26">Lv <b class="red t38">{s.lv}</b></span></span>
         <span class="row">{s.types.map((t) => <span class="pill big" style={`--c:${TYPE[t]}`}>{t}</span>)}</span>
         <span class="hp"><span class="red">HP</span><span class:list={['hpbar', s.hp[2]]} style={`--v:${s.hp[0]}`}><i></i></span><span>{s.hp[1]}</span></span>
         <span class="hp"><span class="red">EXP</span><span class="hpbar exp" style={`--v:${s.exp[0]}`}><i></i></span><span>{s.exp[1]}</span></span>
         <span class="sep-h"></span>
-        <span class="t24">WEAK TO</span>
+        <span class="t19">WEAK TO</span>
         <span class="pills">{s.weak.map(([t, x]) => <span class="pill big" style={`--c:${TYPE[t]}`}>{t} {x}</span>)}</span>
-        <span class="t24">{s.immune ? 'IMMUNE TO' : 'RESISTS'}</span>
+        <span class="t19">{s.immune ? 'IMMUNE TO' : 'RESISTS'}</span>
         <span class="pills">{(s.immune ?? s.resists).map(([t, x]) => <span class="pill big" style={`--c:${TYPE[t]}`}>{t} {x}</span>)}</span>
       </div>
       <span class="sep-v"></span>
@@ -74,8 +74,8 @@ const summaries = [
           <>
             {i > 0 && <span class="sep-h"></span>}
             <div class="smv" style={`--t:${TYPE[type]}`}>
-              <span class="t32">{name}</span>
-              <span class="mv-b"><span class="pill big" style={`--c:${TYPE[type]}`}>{type}</span><span class="t24">PWR <b class="red">{pwr}</b> PP <b class="red">{pp}</b></span></span>
+              <span class="t26">{name}</span>
+              <span class="mv-b"><span class="pill big" style={`--c:${TYPE[type]}`}>{type}</span><span class="t19">PWR <b class="red">{pwr}</b> PP <b class="red">{pp}</b></span></span>
             </div>
           </>
         ))}
@@ -121,7 +121,7 @@ const summaries = [
   .app .hp-bar.yellow i { background: #ffe739; box-shadow: inset 0 2px 0 #cead08; }
   .app .hp-bar.red i { background: #ff7331; box-shadow: inset 0 2px 0 #c63900; }
   .app .slot-num { right: 16px; bottom: 6px; }
-  .app .spill { display: inline-block; padding: 0 6px; font-size: 16px; line-height: 20px; background: var(--c); font-weight: 400; text-shadow: none; clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px); }
+  .app .spill { display: inline-block; padding: 0 6px; font-size: 13px; line-height: 20px; background: var(--c); font-weight: 400; text-shadow: none; clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px); }
 
   /* Summary */
   .app .sum { display: grid; grid-template-columns: 1fr 2px 1fr; gap: 12px; }

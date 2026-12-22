@@ -57,6 +57,14 @@ class ModernCaseTest {
         assertEquals("2×", en("2×"))
     }
 
+    @Test fun aSettingsPathInASentenceReadsAsItsLabels() {
+        assertEquals("You can change this later in Settings > Folders.", en("You can change this later in SETTINGS > FOLDERS."))
+        assertEquals("Export one any time in Settings > Settings file.", en("Export one any time in SETTINGS > SETTINGS FILE."))
+        assertEquals("Sign in any time in Settings > ScreenScraper.", en("Sign in any time in SETTINGS > SCREENSCRAPER."))
+        assertEquals("Turn on the HUD in Settings > HUD", en("Turn on the HUD in SETTINGS > HUD"))
+        assertEquals("Puoi cambiarlo più tardi in Opzioni > Cartelle.", ModernCase.of("Puoi cambiarlo più tardi in OPZIONI > CARTELLE.", AppLanguage.IT))
+    }
+
     @Test fun germanKeepsItsNounsCapitalised() {
         assertEquals("Zurück zum Spiel", ModernCase.of("ZURÜCK ZUM SPIEL", AppLanguage.DE))
         assertEquals("ゲーム", ModernCase.of("ゲーム", AppLanguage.JA))
@@ -89,5 +97,11 @@ class ModernCaseTest {
     @org.junit.Test fun namesKeepSmallWordsSmall() {
         org.junit.Assert.assertEquals("Pokémon Heart and Soul", ModernCase.of("POKéMON HEART AND SOUL", AppLanguage.EN))
         org.junit.Assert.assertEquals("Ruins of Alph", ModernCase.of("RUINS OF ALPH", AppLanguage.EN))
+    }
+
+    @Test
+    fun aPluralsEndingInBracketsStaysSmall() {
+        assertEquals("5 state(s) · 1.9 MB", ModernCase.of("5 STATE(S) · 1.9 MB", AppLanguage.EN))
+        assertEquals("2 game(s)", ModernCase.of("2 GAME(S)", AppLanguage.EN))
     }
 }

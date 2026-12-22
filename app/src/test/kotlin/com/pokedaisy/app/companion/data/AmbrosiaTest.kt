@@ -13,7 +13,7 @@ import okio.Path.Companion.toOkioPath
 /**
  * Ambrosia v3.2.1 on its own save, a new game played headless (the ambrosia* fixtures' READMEs): Crystal's reader at its
  * addresses, over its own 253 species ids, moves, items, chart and places. The art, dex and field tests read the cart
- * (skipped without it). Then v3.2.0 on its own save (`ambrosia_v320*`).
+ * (skipped without it). Then v3.2.0 on its own save (`ambrosia_v320*`), and v3.2.2's cart.
  */
 class AmbrosiaTest {
     private fun dump(fixture: String) = FixtureMemoryReader.load(fixture)
@@ -27,6 +27,12 @@ class AmbrosiaTest {
 
     private val ambrosia320: ByteArray get() {
         val f = File(gbc, "Pokemon Ambrosia (v3.2.0).gbc")
+        assumeTrue("${f.name} not on this machine", f.isFile)
+        return f.readBytes()
+    }
+
+    private val ambrosia322: ByteArray get() {
+        val f = File(gbc, "Pokemon Ambrosia (v3.2.2).gbc")
         assumeTrue("${f.name} not on this machine", f.isFile)
         return f.readBytes()
     }
@@ -242,5 +248,57 @@ class AmbrosiaTest {
         assertEquals(listOf(EvoLink(10, 11, listOf(EvoReq.Level(20)))), e[10])
         assertTrue(e.values.flatten().none { EvoReq.Trade in it.reqs })
         assertEquals(1, GbLearnsets.levelUp(POKEDEX_AMBROSIA_V3_2_0, 10, rom)!!.first().level)
+    }
+
+    // Ambrosia v3.2.2: 3.2.1's WRAM, names and tables; its type chart, move descriptions and bank 0 moved.
+
+    @Test
+    fun `3_2_2 - the field calls, the shiny and gender code and the game options are 3_2_1's`() {
+        val rom = ambrosia322
+        activeGame = GameKind.AMBROSIA
+        activeGen2 = GEN2_AMBROSIA_V3_2_2
+        val read = { off: Long, len: Int -> if (off + len <= rom.size) rom.copyOfRange(off.toInt(), (off + len).toInt()) else null }
+        assertTrue(GbField.Ambrosia.codeMatches(read))
+        assertTrue(GbField.Ambrosia.hatchMatches(read))
+        fun at(off: Int, hex: String) = assertEquals(hex, rom.copyOfRange(off, off + hex.length / 2).joinToString("") { "%02x".format(it) })
+        at(0x8A10, "7ee62028142ae60ffe0d2804fe0c20097ee6f0fef0200237c9")
+        at(0x50827, "7e2fe610cb3787472ae6018787b0477e2fe601878787b0cb37")
+        val f = GbGamePatches.find(rom)!!
+        assertTrue(f.text != null && f.beep != null && f.poison != null && f.exp != null && f.fish != null)
+        assertTrue(f.run == null && f.cap == null && f.hm == null && f.catchAll == null)
+        // The music's park (a `jr @`) and PlayMusic, three bytes past 3.2.1's.
+        at(GEN2_MUSIC_AMBROSIA_V3_2_2.spin, "18fe")
+        val old = ambrosia
+        assertEquals(old.copyOfRange(0x3C35, 0x3C55).toList(), rom.copyOfRange(0x3C38, 0x3C58).toList())
+    }
+
+    @Test
+    fun `3_2_2 - art, dex pages, move and item text from the cart`() {
+        val rom = ambrosia322
+        val icons = Gen2Art.icons(rom, Gen2Art.AMBROSIA_V3_2_2)
+        assertEquals(254, icons.size)
+        for ((id, icon) in icons) assertTrue("$id is blank", icon.argb.any { it != 0 })
+        assertEquals(Gen2Art.icons(ambrosia, Gen2Art.AMBROSIA).getValue(4).argb.toList(), icons.getValue(4).argb.toList())
+        val out = File("build/gen2-art-ambrosia-322")
+        out.deleteRecursively()
+        val wrote = Gen2Art.extractTo(rom, out.toOkioPath())
+        for (map in Gen2Art.AMBROSIA_TOWN_MAPS) assertTrue(map, "regionmap/$map.png" in wrote)
+        activeGame = GameKind.AMBROSIA
+        activeGen2 = GEN2_AMBROSIA_V3_2_2
+        // Every page, learnset and text reads as 3.2.1's but the few its notes name.
+        fun texts(t: Gen2DexTables, cart: ByteArray): List<String?> {
+            Gen1Dex.rom = cart
+            return (1..253).map { Gen2Dex.entry(t, it)?.description } + (1..0xFF).map { Gen2Dex.itemDescription(t, it) }
+        }
+        val old = texts(GEN2_DEX_AMBROSIA, ambrosia)
+        val new = texts(GEN2_DEX_AMBROSIA_V3_2_2, rom)
+        val changed = old.indices.filter { old[it] != new[it] }
+        println("ambrosia 3.2.2: texts that changed: " + changed.map { if (it < 253) "dex ${it + 1}" else "item ${it - 252}" })
+        assertTrue("$changed", changed.size < 20)
+        assertTrue(new.take(253).none { it.isNullOrBlank() })
+        for (n in 1..253) assertTrue("front $n", Gen2Dex.frontPixels(GEN2_DEX_AMBROSIA_V3_2_2, n) != null)
+        val e = GbLearnsets.evolutions(POKEDEX_AMBROSIA_V3_2_2, rom)!!
+        assertEquals(listOf(EvoLink(4, 5, listOf(EvoReq.Level(16)))), e[4])
+        assertEquals(1, GbLearnsets.levelUp(POKEDEX_AMBROSIA_V3_2_2, 10, rom)!!.first().level)
     }
 }

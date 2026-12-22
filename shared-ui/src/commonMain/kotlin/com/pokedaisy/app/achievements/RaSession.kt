@@ -628,6 +628,7 @@ class RaSession(
                             badgeUrl,
                         ),
                     )
+
                 }
             }
             // An unknown hash: rc_client still keeps a placeholder game (id 0).

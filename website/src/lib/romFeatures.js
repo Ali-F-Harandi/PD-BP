@@ -47,14 +47,14 @@ export function cellState(text) {
   if (t.startsWith('✅')) return 'yes';
   if (t.startsWith('◐')) return 'part';
   if (t.toLowerCase().startsWith('n/a')) return 'na';
-  if (t.startsWith('—') || t === '-' || t === '') return 'no';
+  if (t.startsWith('—') || t === '-') return 'no';
   throw new Error(`ROM_FEATURES.md: a cell reads "${text}"`);
 }
 
 const split = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
 
 /** The first table: { columns: [doc column names], rows: [{ game, version, blocked, cells: { column: state } }] }. */
-export function parseRomFeatures(md) {
+export function parseRomFeatures(md, strict = false) {
   const lines = md.split('\n');
   const head = lines.findIndex((l) => /^\|\s*Game\s*\|\s*Version\s*\|/.test(l));
   if (head < 0) throw new Error('ROM_FEATURES.md: no "| Game | Version |" table');
@@ -62,27 +62,32 @@ export function parseRomFeatures(md) {
   const rows = [];
   for (let i = head + 2; i < lines.length && lines[i].startsWith('|'); i++) {
     const cells = split(lines[i]);
+    // A row a cell short reads as a "no" for its last feature: refused in this tree's own table ([strict]: the tests). A
+    // released one has nine (1.7.1 and the 1.7.2 betas), and the site is built from those too (build_site.sh).
+    if (strict && cells.length !== columns.length + 2) {
+      throw new Error(`ROM_FEATURES.md:${i + 1}: ${cells[0]} has ${cells.length - 2} cells for ${columns.length} features`);
+    }
     // A game blocked at its maker's request reads "Name (blocked ¹¹)": the site leaves it out (BlockedGames.kt).
     const name = cells[0].replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, '').trim();
     const blocked = /\(blocked\s*\)$/.test(name);
     const game = name.replace(/\s*\(blocked\s*\)$/, '');
     const version = cells[1].replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, '').trim();
-    rows.push({ game, version, blocked, cells: Object.fromEntries(columns.map((c, j) => [c, cellState(cells[j + 2] ?? '')])) });
+    rows.push({ game, version, blocked, cells: Object.fromEntries(columns.map((c, j) => [c, cellState(cells[j + 2] ?? '—')])) });
   }
   return { columns, rows };
 }
 
 /**
- * The doc's rows for a games-table name (compat.json's matrix): the same name, but where the two split games
- * differently. test/romFeatures.test.js checks every game has rows and every row is someone's.
+ * The doc's rows for a games-table name (compat.json's matrix): the same name, since both tables are written from
+ * support/games/. Up to the 1.7.2 betas they were written apart and split some games differently, and the site is
+ * built from a release's own files (build_site.sh): those names, until no release older than 1.7.3 is the newest.
  */
 const ALIASES = {
   Ruby: ['Ruby / Sapphire'],
   Sapphire: ['Ruby / Sapphire'],
   'FireRed / Emerald, randomized': ['FireRed, randomized (UPR ZX 4.6.1)', 'Emerald, randomized (UPR ZX 4.6.1)'],
-  Quetzal: ['Quetzal', 'Quetzal, Moemon Quetzal'],
+  Quetzal: ['Quetzal, Moemon Quetzal'],
   'Moemon Quetzal': ['Quetzal, Moemon Quetzal'],
-  // README names Hasep with what it is, ROM_FEATURES.md keeps it short.
   'Hasep (Heart and Soul fork)': ['Hasep'],
   'Sacred Gold (DS)': ['Sacred Gold (DS), Storm Silver (DS)'],
   'Storm Silver (DS)': ['Sacred Gold (DS), Storm Silver (DS)'],
@@ -90,14 +95,13 @@ const ALIASES = {
   'Elysium (Part B)': ['Elysium (Part A), Elysium (Part B)'],
 };
 /**
- * Rows no games-table game owns: hacks the app proves by their code (never listed by name), and Emerald Kaizo,
- * which README's Supported games table (the site's games table) doesn't list yet. Blocked games' rows are left out
- * by their `blocked` flag instead.
+ * Rows no games-table game owns: hacks the app proves by their code, never listed by name. Blocked games' rows are
+ * left out by their `blocked` flag instead.
  */
-export const UNLISTED = ['Unknown FireRed / Emerald hacks edited in place', 'Emerald Kaizo'];
+export const UNLISTED = ['Unknown FireRed / Emerald hacks edited in place'];
 
 export function rowsFor(table, matrixGame) {
-  const names = ALIASES[matrixGame] ?? [matrixGame];
+  const names = [matrixGame, ...(ALIASES[matrixGame] ?? [])];
   return table.rows.filter((r) => names.includes(r.game));
 }
 

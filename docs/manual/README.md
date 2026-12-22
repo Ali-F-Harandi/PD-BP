@@ -11,6 +11,7 @@ docs/manual/
   sections.yml     the sections, in reading order
   synonyms.yml     search: words people type -> words the pages use
   *.md             one page each (this README isn't one)
+  what-works.md    written by scripts/gen_support.py from support/: never edit it by hand
   shots/*.png      screenshots, rendered by ui-preview (never by hand)
   art/             the invented creatures and island map the screenshots use
 ```

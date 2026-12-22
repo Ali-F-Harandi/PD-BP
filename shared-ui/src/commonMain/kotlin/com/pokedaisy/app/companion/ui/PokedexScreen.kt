@@ -389,7 +389,8 @@ fun PokedexScreen(
                 val back = ui.lastOpened?.takeIf { it in entries }
                 val top = entries.getOrNull(ui.list.firstVisibleItemIndex)
                 LazyColumn(Modifier.fillMaxSize(), state = ui.list) {
-                    items(entries, key = { it }) { n ->
+                    items(entries.size, key = { entries[it] }) { i ->
+                        val n = entries[i]
                         val id = species?.getOrNull(n) ?: 0
                         // SPOILERS on HIDE: an entry the game hasn't shown is "-----" with no picture, as in the game's own dex.
                         val hidden = Spoilers.hiding && !Spoilers.seenNational(n, id, dex)
@@ -397,7 +398,7 @@ fun PokedexScreen(
                             order.number(n), if (hidden) 0 else id, n in dex.caught, n in dex.seen, m, small,
                             start = n == (back ?: top),
                             holding = holdingLabel(species?.getOrNull(n) ?: 0, n in dex.caught, holdings),
-                            stat = list.stats?.get(n)?.let(sort::value),
+                            stat = list.stats?.get(n)?.let(sort::value), stripe = i % 2 == 1,
                         ) { ui.lastOpened = n; ui.open = n }
                     }
                 }
@@ -476,6 +477,8 @@ private fun DexRow(
     holding: String? = null,
     /** The stat the list is sorted by, drawn at the row's end; null = none. */
     stat: Int? = null,
+    /** Every other row of the list, banded. */
+    stripe: Boolean = false,
     onClick: () -> Unit,
 ) {
     val u = m.u
@@ -488,7 +491,7 @@ private fun DexRow(
             .focusStart(start)
             .fillMaxWidth()
             .height(u * 34)
-            .background(if (focused) OptionColors.rowSelected else Color.Transparent)
+            .background(if (focused) OptionColors.rowSelected else if (stripe) OptionColors.rowStripe else Color.Transparent)
             .drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 4 * u.toPx()) }
             .soundClickable(interactionSource = noRipple, indication = null, onClick = onClick)
             .padding(horizontal = u * 4),
@@ -609,7 +612,7 @@ fun PokedexEntryScreen(
 
 /** SPOILERS on HIDE: the page of an entry the game hasn't shown - its number, "-----" and SHOW IT, which opens this one. */
 @Composable
-private fun HiddenEntryPage(shownNo: Int, species: Int, m: GbaTextMetrics, small: GbaTextMetrics) {
+internal fun HiddenEntryPage(shownNo: Int, species: Int, m: GbaTextMetrics, small: GbaTextMetrics) {
     val u = m.u
     Column(
         Modifier.fillMaxSize().padding(u * 6), verticalArrangement = Arrangement.spacedBy(u * 6, Alignment.CenterVertically),
@@ -642,7 +645,7 @@ private fun EntryPage(
                 verticalAlignment = Alignment.CenterVertically,
                 // A MENU STYLE: the number and name on the style's section strip, like the summary's name bar.
                 modifier = if (style == null) Modifier else Modifier.fillMaxWidth()
-                    .background(OptionColors.tint(style.sectionFill), PixelRoundedShape(u * 3))
+                    .sectionBand(OptionColors.tint(style.sectionFill), u)
                     .padding(horizontal = u * 4, vertical = u * 2),
             ) {
                 if (style == null) {

@@ -37,7 +37,7 @@ A few things worth knowing:
 
 - **Battles are wide too.** The battle scenery carries on past the edges, and Pokémon, trainers and health boxes slide in from off screen. Some hacks only draw their battle scenes as wide as the screen; there the scene is mirrored out from its edges so it still flows on. The dark band behind the text and the battle menu runs right across.
 - **Weather and caves work.** Fog, ash and rain reach the screen's edges, and a dark cave stays dark around your light.
-- **Menus** like the bag, the Pokédex and the trainer card get plain black bars beside them, and the map comes back when you return to the field. Like them wide instead? Turn on `EXPAND MENUS`, under the `AUTO ZOOM` rows in the `GAME SCREEN` group: the menu's own background carries on past the screen, which looks right in some menus and repeats oddly in others. On the Linux, Steam Deck, Windows and Switch versions the row is in the companion's `SETTINGS` under `ASPECT` while EXPAND is on, for the Game Boy and Game Boy Advance games. The title screen and the moments between screens glow softly with the colours at the game's edges.
+- **Menus** like the bag, the Pokédex and the trainer card get plain black bars beside them, and the map comes back when you return to the field. Like them wide instead? Turn on `EXPAND MENUS`, under `AUTO ZOOM` in the `GAME SCREEN` group: the menu's own background carries on past the screen, which looks right in some menus and repeats oddly in others. On the Linux, Steam Deck, Windows and Switch versions the row is in the companion's `SETTINGS` under `ASPECT` while EXPAND is on, for the Game Boy and Game Boy Advance games. The title screen and the moments between screens glow softly with the colours at the game's edges.
 - **Supported games:** FireRed, LeafGreen, Emerald, Ruby and Sapphire (every language and revision), plus Unbound, Radical Red, Lazarus, SoulGold, Heart and Soul, Gaia, Odyssey, Amethyst 1.3.0, Glazed, Seaglass, Emerald Imperium, Emerald Legacy, Emerald Rogue, Too Many Types 2, Super Mariomon, Ultra Violet, FireRed Rocket Edition, Ash Gray, Let's Go, Elite Redux, Monomyth, Dreamstone Mysteries, Epsilon Emerald, Sword and Shield Ultimate Plus, GS Chronicles and Celia's hack.
 - **DS games:** Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2, White 2, Origin HeartGold, Heartfelt Gold and HG Reloaded. Their 3D world goes on past the screen, and so do their battles: the whole battle scene of Black, White and their sequels, sky, ground and all, and the others' battle backgrounds with the health boxes carried to the edges. Rain and snow on the field carry on to the edges too.
 - **On the Game Boy:** Red and Blue (the English, German, French, Italian and Spanish carts), Yellow (in every language), Yellow Legacy, Green (Translated), Gold, Silver, Crystal, Crystal Legacy, Ambrosia, Crystal Clear and Polished Crystal (version 3.2.3, the normal build) have it too. The town or route goes on past the small screen, with the people standing in it, and zoom and looking around work the same way. People in the next town or route show up in the strips before you cross over. Text boxes, the start menu and the save prompt keep the map around them, and so does the options screen in Gold, Silver and Crystal. So does the train ride in Gold, Silver and Crystal: the bushes, the rails and the train go on past the screen. The opening films of Red, Blue, Yellow, Gold, Silver and Crystal fill the whole width as well, and so do Gold's and Silver's title screens. Crystal's logo and the version's name on Red's and Blue's title come in from the edges of your screen. The flashes and the sweep to black that start a battle run across the whole width too, in Red, Blue, Yellow, Green, Gold, Silver and Crystal. Once the battle opens, the wild Pokémon and your trainer slide in from the edges of your screen, not from the edges of the small one, and arrive at the same moment as in the game. When your trainer steps aside for your Pokémon, they leave past the edge of your screen too, and so does the other trainer in a trainer battle. In Gold, Silver and Crystal that trainer also comes back in from the edge of your screen once you have won. Battles and the other menu screens aren't widened: the strips there are plain, in the colours along the screen's sides (white in most of them, Yellow's trainer card too; black beside a screen whose top part is black). With `EXPAND MENUS` on, the Pokédex in Gold, Silver and Crystal is wider instead: its case runs to the edges of your screen in its own colour, and its panels reach further out, with the picture in the middle of its wider panel. Crystal's trainer card is wider the same way, with its border moved out, and so is the bag: its pocket strip sits further left, in line with the text box, and its top band runs to both edges. A line or band that crosses the whole small screen, like the one under a Pokémon's name on its stats page, goes on to the edges of yours. In Red, Blue and Yellow, `EXPAND MENUS` spreads the Pokédex list out: the list moves left, the menu beside it moves right, and the lines under the names reach across the gap. The Pokédex entry, the trainer card and the options screen get wider too, with their borders moved out toward the edges of your screen.
@@ -56,7 +56,7 @@ In a game that doesn't support it yet, `EXPAND` shows as `ORIGINAL` and the comp
 
 With `EXPAND` on, the `ZOOM` hotkey steps the view out so you see further around you. It's R3 (clicking the right stick) by default, or `C` on a keyboard; you can move it to any button under `HOTKEYS` (see [Controls](controls.md)). No right stick? Pick the zoom from a list in the companion's Settings: `ZOOM`, in the `GAME SCREEN` group, while a game is running. Each game keeps the zoom you picked: open it again and, once you're back on the field, the view eases out to it. To switch `EXPAND` on and off without opening Settings, give the `EXPAND` hotkey a button under `HOTKEYS`.
 
-Under `ZOOM`, four rows decide what each kind of screen does with your zoom: `AUTO ZOOM: TEXT / SIGNS`, `AUTO ZOOM: FULL MENUS`, `AUTO ZOOM: BATTLES` and `AUTO ZOOM: TITLE / OTHER`. Each is `1x` (pull in to EXPAND's closest step, the default), `KEEP ZOOM` (stay at your chosen step) or `NO EXPAND` (the game's own picture with no map past its edges, like `ORIGINAL`, while the field goes back to EXPAND). At `ZOOM` `1x`, `KEEP ZOOM` does the same as `1x`, so in a game the companion offers it only once you pick a step above `1x`; the top screen's Settings always lists it. Some games draw their START menu over the field, so it follows `TEXT / SIGNS`; a full-screen party or bag screen, in a battle too, follows `FULL MENUS`. In a Game Boy game the title screen counts as a menu and follows `FULL MENUS`. A picture over the field never moves the camera. A DS game on Android has one row instead, `AUTO ZOOM IN`: turn it off to keep your zoom through conversations and signs, while battles and menus still ease in.
+Under `ZOOM`, `AUTO ZOOM` opens a page that decides what each kind of screen does with your zoom: `TEXT / SIGNS`, `FULL MENUS`, `BATTLES` and `TITLE / OTHER`. Each is `1x` (pull in to EXPAND's closest step, the default), `KEEP ZOOM` (stay at your chosen step) or `NO EXPAND` (the game's own picture with no map past its edges, like `ORIGINAL`, while the field goes back to EXPAND). At `ZOOM` `1x`, `KEEP ZOOM` does the same as `1x`, so in a game the companion offers it only once you pick a step above `1x`; the top screen's Settings always lists it. Some games draw their START menu over the field, so it follows `TEXT / SIGNS`; a full-screen party or bag screen, in a battle too, follows `FULL MENUS`. In a Game Boy game the title screen counts as a menu and follows `FULL MENUS`. A picture over the field never moves the camera. A DS game on Android has one row instead, `AUTO ZOOM IN`: turn it off to keep your zoom through conversations and signs, while battles and menus still ease in.
 
 The **right stick** looks around (turn off `LOOK AROUND` in the `GAME SCREEN` group if you'd rather it didn't). Push it and the view moves; let go and it stays put until you walk, then glides back to you. Hold it while you walk and the camera looks ahead in that direction, keeping your character on screen.
 
@@ -297,15 +297,19 @@ Every pick is saved as you make it, like changing the setting itself, so leaving
 
 The first time you open the library after the update, a window offers to walk you through the new look settings with `CUSTOMIZE` (see [Customize: the look, step by step](#customize-the-look-step-by-step)).
 
+In `MODERN`, the thin lines behind the library, Settings and setup drift slowly toward the bottom right corner. They stay still while you play, and everywhere with `LIGHT COMPANION` on.
+
 The game's own art stays as the game draws it in both views: the region map, the trainer card and the Pokémon icons. In `MODERN`, the party, the bag and the type tags are drawn in the modern style instead of the game's: the party as the newer games set it out, a column of rounded bars beside a large picture of the Pokémon under the cursor.
 
 ## Dark mode
 
 `DARK MODE` turns the app's white and grey windows into dark slate ones with light text, on both screens at once. Nice at night or in a dim room. Each tap on the row moves to the next choice, so you see each one right away:
 
-- `OFF`: the light windows (the default).
+- `OFF`: the light windows, whatever your device is on.
 - `ON`: always dark.
-- `AUTO`: follows your device's dark theme setting.
+- `AUTO` (the default): follows your device's dark theme setting.
+
+The first page of setup has the same three choices.
 
 The game's own art stays as it is: party slots, the map, the trainer card and battle buttons keep the game's colours. Backgrounds dim behind them.
 
@@ -331,7 +335,7 @@ For a size in between, or bigger or smaller still, pick `MORE SIZES`: a slider o
 
 `THEME` gives the whole app a colour scheme: the library, Settings, setup and the companion while you play, on both screens at once. It works like `DARK MODE`: the windows take the theme's colour, the values in the lists take its accent, and the backdrop behind them gets its own colours. You can pick it in the top screen's Settings or in the companion's SETTINGS, under `LOOK`, and use it with `DARK MODE` on or off.
 
-- `POKéDAISY` (the default): the classic white and grey windows over the website's light page with soft blobs and floating logos.
+- `POKEDAISY` (the default): the classic white and grey windows over the website's light page with soft blobs and floating logos.
 - `CHERRY`, `RAINBOW`, `OCEAN`, `MINT`, `LAVENDER`, `SUNSET`, `FOREST`, `LEMON` and `NAVIGATOR`: always there. The list shows each theme's colours beside its name, as a little window. `CHERRY` floats blossoms over the library, and `RAINBOW` keeps the usual windows but fills the tabs and buttons with the colours of the rainbow (in `MODERN`, each tab of the companion has its own colour, the open one at full strength). `NAVIGATOR` takes after the handheld map device of the Hoenn remakes: a warm orange page, deep plum title bands, and the companion's tabs as a row of coloured keys on a dark dock, the open one in a gold rim.
 
 ![The companion's SETTINGS in NAVIGATOR: deep plum title bands over an orange frame, the tabs as coloured keys along the bottom](shots/companion-theme-navigator.png "NAVIGATOR")
@@ -340,7 +344,7 @@ The game's own art stays as it is: party slots, the map, the trainer card and ty
 
 ![The library in the CHERRY theme: pink windows over a light pink backdrop with blossoms](shots/library-theme-cherry.png)
 
-![The THEME pick-list in Settings with POKéDAISY selected and the other themes below it](shots/settings-theme.png)
+![The THEME pick-list in Settings with POKEDAISY selected and the other themes below it](shots/settings-theme.png)
 
 ### Holiday themes
 
@@ -348,7 +352,7 @@ A few themes show up only around a holiday, from a few days before it to a few d
 
 When one of them arrives, the library tells you once with a small window. `TRY IT` puts it on right away; `NO THANKS` leaves your theme alone, and the holiday theme stays in the `THEME` list until its dates are over. When they end, the app goes back to the theme you had before.
 
-The dates follow your device's calendar. If two holidays overlap (`LUNAR NEW YEAR` and `VALENTINE'S DAY` sometimes do), you get one window for each.
+The dates follow your device's calendar. `CHRISTMAS` stays through January 3. If two holidays overlap (`CHRISTMAS` and `NEW YEAR` do, `LUNAR NEW YEAR` and `VALENTINE'S DAY` sometimes do), you get one window for each.
 
 ![The window for a holiday theme: its picture, its name, the last day it's available, NO THANKS and TRY IT](shots/library-seasonal-popup.png)
 

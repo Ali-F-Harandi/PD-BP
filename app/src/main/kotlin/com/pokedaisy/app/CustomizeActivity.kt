@@ -80,7 +80,8 @@ class CustomizeActivity : ComponentActivity() {
                 pickPicture.launch(arrayOf("image/*"))
             }
         }
-        setContent { AppTheme { com.pokedaisy.app.companion.ui.SnowOver { com.pokedaisy.app.companion.ui.BackgroundTasksOver { Root() } } } }
+        edgeToEdge()
+        setContent { AppTheme { EdgePage(inside = true) { com.pokedaisy.app.companion.ui.SnowOver { com.pokedaisy.app.companion.ui.BackgroundTasksOver { Root() } } } } }
     }
 
     override fun onResume() {

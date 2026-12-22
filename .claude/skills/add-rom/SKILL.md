@@ -36,9 +36,9 @@ CLAUDE.md stays the authority on every rule. This skill only puts those rules in
 
 Then:
 1. Read `playbooks/<id>.md` (the line it prints).
-2. Read the closest sibling's section in docs/DEVELOPMENT.md ("Supported ROMs" table + its own section) and its CLAUDE.md
-   paragraph. **The sibling is the template: follow its path, don't invent a new one.**
-3. If the file name breaks the naming rule (CLAUDE.md "Local setup"), tell the user. Rename it only with their OK, then
+2. Read the closest sibling's section in docs/DEVELOPMENT.md ("Supported ROMs" table + its own section) and its
+   paragraph in docs/notes/games-*.md (`grep -n "<sibling>" docs/notes/*.md`). **The sibling is the template: follow its path, don't invent a new one.**
+3. If the file name breaks the naming rule (docs/notes/setup-testing.md "Local setup"), tell the user. Rename it only with their OK, then
    grep the old name (tests skip quietly when a ROM isn't found).
 
 | playbook | when |
@@ -64,7 +64,7 @@ In this order (the user's rules, in memory):
    (and its `saves/`, `romhack saves/`).
 2. **A sibling's save booted in it** (identify lists them). Do this for every version before anything else, and say per
    version whether it loaded. A save that doesn't load may only need converting (`convert_save_*.py`, `trim_save_block1.py`).
-3. Only then a new game played headless (CLAUDE.md: Wishes of Tomorrow, Dreamstone, GS Chronicles: the game's own script
+3. Only then a new game played headless (docs/notes/games-*.md: Wishes of Tomorrow, Dreamstone, GS Chronicles: the game's own script
    commands give a party; `savestate` / `loadstate` play it in steps). Save it under the naming convention next to
    RetroArch's saves and tell the user where it is.
 
@@ -73,7 +73,7 @@ In this order (the user's rules, in memory):
 - Add a `scripts/host_roms.conf` line (`key|label|~ rom|~ save`, keys like the siblings').
 - Capture with `scripts/capture_fixture_headless.sh <key>` (`--script native-capture/boot/<x>.txt` when the default boot
   doesn't reach the field). For a DS game use `native-capture/nds_dump` (its README).
-- The rules that bit before (CLAUDE.md "Headless captures"):
+- The rules that bit before (docs/notes/setup-testing.md "Headless captures"):
   - `docker run <image> -c "<full command>"`;
   - never a `.ss` across a rebuilt ROM;
   - a battle comes from `setwildbattle` / `dowildbattle` poked into EWRAM and `call`ed through ScriptContext_SetupScript.
@@ -100,7 +100,7 @@ In this order (the user's rules, in memory):
 
 ## 5. The extras (docs/ROM_FEATURES.md's columns)
 
-Only what you can prove headless, each the way its own CLAUDE.md / DEVELOPMENT.md section says:
+Only what you can prove headless, each the way its own docs/notes / DEVELOPMENT.md section says:
 - **One-press picks**: write the cursor, press A, check the PP spent.
 - **The POKéMON switch**: a `switchAddrsFor` entry, the party menu's grid or list checked.
 - **Field items / PC / FLY**: the call, an in-game save, a reboot, every change kept; FLY: it lands.
@@ -114,21 +114,27 @@ Anything partly right stays off: say what was left out and why.
 
 ## 6. The books (same commit as the support)
 
-- **README.md**: the Supported games row (versions listed).
-- **docs/ROM_FEATURES.md**: its row (CLAUDE.md: a change to a ROM's features updates its row in the same commit), plus a
-  note when a column needs one.
-- **docs/manual/supported-games.md**: the manual's rules apply. Plain, second person, **no em / en dashes or spaced
+- **support/games/*.toml**: its `[[game]]`, or a new version's rows in it (`support/README.md`, "Games"): what the companion reads
+  (`tabs`), what it can do (`features`, every column answered) and the manual's line. Then `python3 scripts/gen_support.py`, which writes
+  README's table, docs/ROM_FEATURES.md's and the manual's list. **Don't edit those three lists by hand.**
+- **docs/ROM_FEATURES.md**: a note under the table when a column needs one, written by hand; the table points at it (`"FLY 34"`).
+- **support/platforms.toml**: a GBA or Game Boy game the C cores don't read yet (`3ds/core/pd_game.c`, so computers,
+  the Switch, the 3DS and the Vita) goes in a `[[limit]]`: `none`, `basic` or `unchecked`. `make gen-check` says when.
+- **support/features.toml**: the features that list their games by name (`games` / `some` / `without`: MISSIONS, SAVE EDITOR, ...):
+  add this one where it has them. Then `python3 scripts/gen_support.py`. No check can tell a missing name here.
+- **The manual's line** (`manual` in its `[[game]]`): the manual's rules apply. Plain, second person, **no em / en dashes or spaced
   hyphens, no real Pokémon / move / item names** (name the game only).
 - **docs/DEVELOPMENT.md**: a "Supported ROMs" row and, if the mapping had surprises, a section in the siblings' style.
-- **CLAUDE.md**: a short paragraph **only** for a gotcha a future change would trip on. It's loaded in every session, so
-  keep it short.
+- **docs/notes/games-*.md** (the game's family): a short paragraph **only** for a gotcha a future change would trip on. Never
+  CLAUDE.md: every session loads it.
 - **NOTICE**: only if something new is bundled. It shouldn't be: no game art, ever.
 
 ## 7. Tests
 
 - While working: the touched tests by name (`make test-quick T='*FooDecodeTest'`; `GameTitlesTest`, `SiteDataExportTest`,
   `GameDataMigrationTest`; `BestEffortTest` by name if detection / BestEffort changed).
-- Before calling it done: `make test-quick`, and `make docs-check` if the manual changed.
+- Before the commit: the same named tests once more if anything changed since, `make gen-check`, and `make docs-check` if the
+  manual changed. The whole `make test-quick` runs once, at the merge (CLAUDE.md "Testing: by stage").
 - **Never** `make test` / `make check` / `make test-roms` / a plain `testDebugUnitTest` / every Paparazzi class / all of
   ui-preview without the user's OK. CI runs them on the PR.
 - A screen you changed: render just that one (one Paparazzi class or `gradle render -Ponly=...`) and Read the PNG.
@@ -165,4 +171,4 @@ When a game teaches something the next one needs, put it where it applies:
 - a new kind of ROM into a new playbook, plus `classify()` in `scripts/rom_identify.py`;
 - a new place a ROM must reach into `scripts/rom_checklist.py`.
 
-Keep CLAUDE.md for rules, not per-game detail.
+CLAUDE.md is for rules only: per-game detail goes in docs/notes/games-*.md.

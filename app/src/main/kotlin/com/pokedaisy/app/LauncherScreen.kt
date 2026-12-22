@@ -1,6 +1,9 @@
 package com.pokedaisy.app
 
 import com.pokedaisy.app.companion.data.LibraryView
+import com.pokedaisy.app.companion.data.RomCategory
+import com.pokedaisy.app.companion.ui.LibraryCover
+import com.pokedaisy.app.companion.ui.menuIn
 import com.pokedaisy.app.companion.ui.produceKeyedState
 import android.graphics.BitmapFactory
 import androidx.compose.animation.Crossfade
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,6 +66,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -180,13 +185,16 @@ class LauncherState {
     fun moveColumn(delta: Int) {
         when {
             headerCursor >= 0 -> headerCursor = (headerCursor + delta).coerceIn(0, (headerCount - 1).coerceAtLeast(0))
-            viewCursor -> views.getOrNull(views.indexOf(view) + delta)?.let(onPickView)
+            viewCursor -> stepView(delta)
             columns > 1 -> if (games.isNotEmpty()) selected = (selected + delta).coerceIn(0, games.lastIndex)
             else -> page(delta)
         }
     }
 
-    /** L / R: [PAGE] rows at a time. */
+    /** L / R: the quick view before / after the open one, wherever the cursor is. */
+    fun stepView(delta: Int) { views.getOrNull(views.indexOf(view) + delta)?.let(onPickView) }
+
+    /** L2 / R2: [PAGE] rows at a time. */
     fun page(delta: Int) {
         if (games.isEmpty() || headerCursor >= 0 || viewCursor) return
         selected = (selected + delta * PAGE * columns).coerceIn(0, games.lastIndex)
@@ -231,7 +239,7 @@ class LauncherState {
     fun mediaChanged() { mediaGeneration++ }
 
     companion object {
-        /** Rows a page (L / R, and LEFT / RIGHT in the list view) moves. */
+        /** Rows a page (L2 / R2, and LEFT / RIGHT in the list view) moves. */
         const val PAGE = 6
         const val SWAP_OUT_MS = 130
         const val SWAP_IN_MS = 210
@@ -309,10 +317,10 @@ class LoadedMedia(
 }
 
 /** The local facts the media screen adds to ScreenScraper's (or shows alone without them). */
-/** [platform]: the console's short name for the box art's place when there's no art ("3DS", "GBC"; null = GBA's). */
+/** [category]: the game's kind, for the list's own coloured cover in the box art's place when there's no art; [randomized]: its die. */
 class LauncherFacts(
     val label: String, val lastPlayed: String?, val hasSave: Boolean, val signedIn: Boolean,
-    val platform: String? = null,
+    val category: RomCategory? = null, val randomized: Boolean = false,
 )
 
 /**
@@ -369,12 +377,16 @@ fun LauncherMediaPane(
     onTool: (File, SaveTool) -> Unit = { _, _ -> },
     /** The player picked this game's cover themselves (it then stands in for ScreenScraper's box art). */
     manualCover: (File) -> Boolean = { false },
+    /** No games in the library at all (rather than none in the open view): the page says how to add some. */
+    noGames: Boolean = false,
+    /** PLAY. */
+    onPlay: (File) -> Unit = {},
 ) {
     val rom = state.current
     Box(modifier.fillMaxSize().background(OptionColors.imageWell)) {
         Crossfade(targetState = rom, animationSpec = tween(180), label = "launcher-media") { game ->
             if (game == null) {
-                Box(Modifier.fillMaxSize()) { AppBackdrop() }
+                NoGamePage(noGames, m, small)
                 return@Crossfade
             }
             val generation = state.mediaGeneration
@@ -389,24 +401,65 @@ fun LauncherMediaPane(
                     }
                 }
             }
-            val facts = remember(game, generation) { factsFor(game) }
+            // Asked each time: the card's facts land on their own (its kind and name, once the file has been looked at).
+            val facts = factsFor(game)
             // The save, read again whenever the media is (a game just played wrote it).
+            var glanceRead by remember(game) { mutableStateOf(false) }
             val glance by androidx.compose.runtime.produceState<SaveGlance?>(null, game, generation) {
                 value = withContext(Dispatchers.IO) { runCatching { glanceFor(game) }.getOrNull() }
+                glanceRead = true
             }
-            MediaPage(media, facts, m, small, video, glance) { onTool(game, it) }
+            MediaPage(media, facts, m, small, video, glance, reading = facts.hasSave && !glanceRead, onPlay = { onPlay(game) }) { onTool(game, it) }
         }
     }
 }
 
+/** No game under the cursor: what this screen is for, and with an empty library how to fill it (the bare backdrop read as a
+ * broken screen: the user's report on the Duo Lite, 2026-12-20). */
+@Composable
+private fun NoGamePage(noGames: Boolean, m: GbaTextMetrics, small: GbaTextMetrics) {
+    Box(Modifier.fillMaxSize()) {
+        AppBackdrop(logos = true)
+        Box(Modifier.fillMaxSize().padding(edgeBelow()).padding(16.dp), contentAlignment = Alignment.Center) {
+            OptionListWindow(m, Modifier.widthIn(max = 360.dp)) {
+                // The linked folders being looked through: that, as on the list's own screen.
+                if (noGames && com.pokedaisy.app.companion.ui.LooksForGames(m, small)) return@OptionListWindow
+                Column(
+                    Modifier.padding(horizontal = m.u * 8, vertical = m.u * 6),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(m.u * 5),
+                ) {
+                    com.pokedaisy.app.companion.ui.AppLogo(Modifier.size(64.dp))
+                    GbaText(tr(if (noGames) "NO GAMES YET" else "NO GAME PICKED"), OptionColors.value, OptionColors.valueShadow, m)
+                    GbaText(
+                        tr(if (noGames) "Tap + on the other screen to add your games. The one you pick shows here." else "The game you pick on the other screen shows here."),
+                        OptionColors.label, OptionColors.labelShadow, small, maxLines = Int.MAX_VALUE, align = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The room Android's bar takes along the screen's bottom ([com.pokedaisy.app.companion.ui.LocalEdgeInsets]). */
+@Composable
+private fun edgeBelow() = com.pokedaisy.app.companion.ui.LocalEdgeInsets.current
+
+/**
+ * A game's page: its name on a band along the screen's top, as the list's own header (its logo over the fanart when it has one), then
+ * what there is. With media or a save: the cover beside its facts and PLAY, over the save's card or the screenshot and the story.
+ * With neither: the cover in the middle, two facts and PLAY ([Poster]) - empty windows filled the page before (the user, 2026-12-20).
+ */
 @Composable
 private fun MediaPage(
     media: LoadedMedia?,
     facts: LauncherFacts,
-    m: GbaTextMetrics,
+    large: GbaTextMetrics,
     small: GbaTextMetrics,
     video: (@Composable (File, Modifier) -> Unit)?,
     glance: SaveGlance? = null,
+    /** The save is still being read: its card's place is kept. */
+    reading: Boolean = false,
+    onPlay: () -> Unit = {},
     onTool: (SaveTool) -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -425,83 +478,135 @@ private fun MediaPage(
         } else {
             AppBackdrop()
         }
-        BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)) {
-            val h = maxHeight
-            val wide = maxWidth / h >= 1.45f
-            val logoHeight = (h * if (wide) 0.2f else 0.17f).coerceAtMost(140.dp)
-            val gap = m.u * 4
-            if (wide) {
-                // A wide screen (the top one): box art down the left, the rest beside it.
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(m.u * 6)) {
-                    BoxArt(media, facts, m, Modifier.fillMaxHeight().weight(0.4f))
-                    Column(Modifier.weight(0.6f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                        Logo(media, facts, m, Modifier.fillMaxWidth().height(logoHeight))
-                        Row(Modifier.fillMaxWidth().weight(if (glance != null) 0.4f else 0.55f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            Screen(media, m, video, Modifier.weight(1f).fillMaxHeight())
-                            FactsWindow(media?.info, facts, m, small, Modifier.weight(1f).fillMaxHeight())
-                        }
-                        // A save it can read: the save's card in the story's place, with more of the room.
-                        if (glance != null) SaveCard(glance, m, small, onTool, Modifier.fillMaxWidth().weight(0.6f))
-                        else Story(media?.info, facts, m, small, Modifier.fillMaxWidth().weight(0.45f))
+        Column(Modifier.fillMaxSize()) {
+            val wheel = media?.wheel
+            if (wheel == null) com.pokedaisy.app.companion.ui.LibraryHeaderBar(facts.label, large, logo = false)
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(edgeBelow()).padding(12.dp)) {
+                val h = maxHeight
+                val w = maxWidth
+                // A small screen (the RG DS's 640 x 480): everything at the small size, or the facts don't fit.
+                val m = if (h < large.lineHeight * 12) small else large
+                val wide = w / h >= 1.6f
+                val gap = m.u * 5
+                val save = glance != null || reading
+                val pictured = media != null && (media.screenshot != null || media.title != null || (media.video != null && video != null))
+                val told = media?.info != null
+                // Its files still being looked at (a moment): the page with nothing yet, not the one for a game without any.
+                if (media == null) return@BoxWithConstraints
+                if (!save && !pictured && !told) {
+                    Poster(media, facts, m, small, onPlay, Modifier.fillMaxSize())
+                    return@BoxWithConstraints
+                }
+                val logo: @Composable () -> Unit = {
+                    if (wheel != null) Image(
+                        wheel, facts.label, Modifier.fillMaxWidth().height((h * 0.16f).coerceAtMost(120.dp)),
+                        contentScale = ContentScale.Fit, filterQuality = FilterQuality.Low,
+                    )
+                }
+                // The facts with PLAY under them: the save's own first, then ScreenScraper's as far as they fit.
+                val side: @Composable (Modifier) -> Unit = { mod ->
+                    Column(mod, verticalArrangement = Arrangement.spacedBy(gap)) {
+                        FactsWindow(media?.info, facts, glance, m, small, Modifier.fillMaxWidth().weight(1f))
+                        PlayButton(m, onPlay, Modifier.fillMaxWidth())
                     }
                 }
-            } else {
-                // Squarer (the Thor's bottom screen): logo, box art beside the facts, the screen beside the story.
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    Logo(media, facts, m, Modifier.fillMaxWidth().height(logoHeight))
-                    // With a save, its card takes more of the screen (the box art and facts less).
-                    Row(Modifier.fillMaxWidth().weight(if (glance != null) 0.4f else 0.56f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        BoxArt(media, facts, m, Modifier.fillMaxHeight().weight(0.42f))
-                        FactsWindow(media?.info, facts, m, small, Modifier.weight(0.58f).fillMaxHeight())
+                val below: @Composable (Modifier) -> Unit = { mod ->
+                    if (glance != null) SaveCard(glance, m, small, onTool, mod)
+                    else if (reading) OptionListWindow(m, mod) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            GbaText(tr("Reading the save…"), OptionColors.muted, OptionColors.mutedShadow, small)
+                        }
                     }
-                    // A save it can read: the save's card across the screen (the trainer, the party, the tools), else the
-                    // screenshot beside the story.
-                    if (glance != null) SaveCard(glance, m, small, onTool, Modifier.fillMaxWidth().weight(0.6f))
-                    else Row(Modifier.fillMaxWidth().weight(0.44f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        Screen(media, m, video, Modifier.fillMaxHeight())
+                    else Row(mod, horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        if (pictured && !wide) Screen(media, m, video, Modifier.fillMaxHeight())
                         Story(media?.info, facts, m, small, Modifier.weight(1f).fillMaxHeight())
                     }
                 }
+                if (wide) {
+                    // A wide screen (the top one): the cover down the left, the rest beside it.
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap * 2), verticalAlignment = Alignment.CenterVertically) {
+                        BoxArt(media, facts, m, Modifier.widthIn(max = w * 0.36f))
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                            logo()
+                            Row(Modifier.fillMaxWidth().weight(if (save) 0.5f else 0.6f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                if (pictured) Screen(media, m, video, Modifier.weight(1f).fillMaxHeight())
+                                side(Modifier.weight(1f).fillMaxHeight())
+                            }
+                            below(Modifier.fillMaxWidth().weight(if (save) 0.5f else 0.4f))
+                        }
+                    }
+                } else {
+                    // Squarer (the Thor's bottom screen): the cover beside the facts, then the save or the screen and the story.
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                        logo()
+                        Row(Modifier.fillMaxWidth().weight(if (save) 0.5f else 0.56f), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                            BoxArt(media, facts, m, Modifier.widthIn(max = w * 0.45f))
+                            side(Modifier.weight(1f).fillMaxHeight())
+                        }
+                        below(Modifier.fillMaxWidth().weight(if (save) 0.5f else 0.44f))
+                    }
+                }
             }
         }
     }
 }
 
-/** The game's wheel logo, else its name in the title window. */
+/** A game with no media and no save to show: its cover in the middle, when it was played and its save, PLAY. */
 @Composable
-private fun Logo(media: LoadedMedia?, facts: LauncherFacts, m: GbaTextMetrics, modifier: Modifier) {
-    val wheel = media?.wheel
-    if (wheel != null) {
-        Image(wheel, facts.label, modifier, contentScale = ContentScale.Fit, filterQuality = FilterQuality.Low)
-    } else {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            OptionTitleWindow(media?.info?.name ?: facts.label, m)
+private fun Poster(media: LoadedMedia?, facts: LauncherFacts, m: GbaTextMetrics, small: GbaTextMetrics, onPlay: () -> Unit, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val column = minOf(maxWidth, 320.dp)
+        // The cover takes what the rest leaves, up to half the page; the hint gives way to it on a small screen.
+        val tall = maxHeight
+        val hint = ScreenScraperClient.enabled && tall >= m.lineHeight * 13
+        Column(
+            Modifier.width(column).fillMaxHeight().align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(m.u * 7, Alignment.CenterVertically),
+        ) {
+            Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) { BoxArt(media, facts, m, Modifier.heightIn(max = tall * 0.5f)) }
+            OptionListWindow(m, Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(vertical = m.u * 3)) {
+                    Stat(tr("LAST PLAYED"), facts.lastPlayed ?: tr("NEVER"), small, Modifier.weight(1f))
+                    Stat(tr("SAVE"), tr(if (facts.hasSave) "YES" else "NONE"), small, Modifier.weight(1f))
+                }
+            }
+            PlayButton(m, onPlay, Modifier.fillMaxWidth())
+            if (hint) GbaText(
+                tr(if (!facts.signedIn) "Sign in to ScreenScraper in SETTINGS for this game's box art, screenshots, video and story." else "ScreenScraper has nothing for this game yet."),
+                OptionColors.onBackdrop, OptionColors.onBackdropShadow, small, maxLines = 3, align = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
     }
 }
 
-/** Box art (or the library cover), whole, in a frame; the console's name in a well without either. */
+/** The page's buttons are for taps: the D-pad is the list's ([LauncherState]), and a focus ring here was a second cursor. */
+private fun Modifier.tapOnly() = focusProperties { canFocus = false }
+
+/** Opens the game, as A or a tap in the list does. */
+@Composable
+private fun PlayButton(m: GbaTextMetrics, onPlay: () -> Unit, modifier: Modifier) =
+    com.pokedaisy.app.companion.ui.OptionButton(tr("PLAY"), m, onPlay, modifier.tapOnly(), emphasis = true, padKey = "A")
+
+/** A fact as a small label over its value, centred: a few of them share a row. */
+@Composable
+private fun Stat(label: String, value: String, small: GbaTextMetrics, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        GbaText(label, OptionColors.muted, OptionColors.mutedShadow, small)
+        GbaText(value, OptionColors.value, OptionColors.valueShadow, small)
+    }
+}
+
+/** Box art (or the library cover), whole, in a frame, as tall as it may be; without either the cover the list shows ([LibraryCover]). */
 @Composable
 private fun BoxArt(media: LoadedMedia?, facts: LauncherFacts, m: GbaTextMetrics, modifier: Modifier) {
     val art = media?.box ?: media?.cover ?: media?.cart
-    Box(modifier, contentAlignment = Alignment.Center) {
-        if (art != null) {
-            val ratio = art.width.toFloat() / art.height.coerceAtLeast(1)
-            Image(
-                art, null,
-                Modifier.aspectRatio(ratio).framed(m),
-                contentScale = ContentScale.Fit,
-                filterQuality = if (art.width <= 256) FilterQuality.None else FilterQuality.Low,
-            )
-        } else {
-            Box(
-                Modifier.fillMaxWidth(0.7f).aspectRatio(1f).framed(m).background(OptionColors.imageWell),
-                contentAlignment = Alignment.Center,
-            ) {
-                GbaText(facts.platform ?: "GBA", OptionColors.muted, OptionColors.mutedShadow, m)
-            }
-        }
-    }
+    if (art != null) Image(
+        art, null,
+        modifier.aspectRatio(art.width.toFloat() / art.height.coerceAtLeast(1), matchHeightConstraintsFirst = true).framed(m),
+        contentScale = ContentScale.Fit,
+        filterQuality = if (art.width <= 256) FilterQuality.None else FilterQuality.Low,
+    )
+    else LibraryCover(null, facts.category, m, modifier.aspectRatio(1f, matchHeightConstraintsFirst = true), facts.randomized)
 }
 
 /** The screenshot (GBA 3:2), the video in its place once a game has been on screen for a moment. */
@@ -530,18 +635,23 @@ private fun Screen(media: LoadedMedia?, m: GbaTextMetrics, video: (@Composable (
 /** A game on screen this long starts its video, so scrolling past games doesn't start each one. */
 private const val VIDEO_DELAY_MS = 1200L
 
-/** RELEASED / DEVELOPER / PUBLISHER / GENRE / PLAYERS / RATING, then the library's own LAST PLAYED and SAVE. */
+/** RELEASED / DEVELOPER / PUBLISHER / GENRE / PLAYERS / RATING, then LAST PLAYED and SAVE; with a save it can read ([glance]) its
+ * own facts and LAST PLAYED come first. What doesn't fit is left out from the end. */
 @Composable
-private fun FactsWindow(info: GameMedia.Info?, facts: LauncherFacts, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier) {
+private fun FactsWindow(info: GameMedia.Info?, facts: LauncherFacts, glance: SaveGlance?, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier) {
     val rows = buildList {
+        val played = tk("LAST PLAYED") to (facts.lastPlayed ?: tr("NEVER"))
+        glance?.let { addAll(it.facts()); add(played) }
         info?.released?.let { add(tk("RELEASED") to it) }
         info?.developer?.let { add(tk("DEVELOPER") to it) }
         info?.publisher?.let { add(tk("PUBLISHER") to it) }
         info?.genre?.let { add(tk("GENRE") to it) }
         info?.players?.let { add(tk("PLAYERS") to it) }
         info?.rating?.let { r -> add(tk("RATING") to (r.toIntOrNull()?.let { "$it / 20" } ?: r)) }
-        add(tk("LAST PLAYED") to (facts.lastPlayed ?: tk("NEVER")))
-        add(tk("SAVE") to if (facts.hasSave) tk("YES") else tk("NONE"))
+        if (glance == null) {
+            add(played)
+            add(tk("SAVE") to tr(if (facts.hasSave) "YES" else "NONE"))
+        }
     }
     OptionListWindow(m, modifier) {
         WholeRows(Modifier.fillMaxSize().padding(horizontal = m.u * 4, vertical = m.u * 2)) {
@@ -555,59 +665,56 @@ private fun FactsWindow(info: GameMedia.Info?, facts: LauncherFacts, m: GbaTextM
     }
 }
 
+/** PLAY TIME / BADGES / POKéDEX / MONEY, those the save has (the last go first where they don't all fit). */
+private fun SaveGlance.facts(): List<Pair<String, String>> = buildList {
+    playTime?.let { add(tk("PLAY TIME") to it) }
+    badges?.let { (won, of) -> add(tk("BADGES") to "$won / $of") }
+    dexCaught?.let { add(tk("POKéDEX") to com.pokedaisy.app.companion.i18n.groupedNumber(it)) }
+    money?.let { add(tk("MONEY") to "₽" + com.pokedaisy.app.companion.i18n.groupedNumber(it)) }
+}
+
 /**
- * The save's card, after the 3DS library's: the trainer and ID, then PLAY TIME / MONEY / BADGES / POKéDEX in two columns,
- * the party's icons with their levels, and a button per save tool (a tap opens it on this save; on the keys, B's SAVE
- * TOOLS). What doesn't fit is left out from the facts' end, never cut in half.
+ * The save's card: the trainer and ID, the party in one row (icons over their levels) as large as fits, and a button per save tool
+ * (a tap opens it on this save; on the keys, B's SAVE TOOLS). Its play time and the rest are in the window above ([FactsWindow]).
  */
 @Composable
 private fun SaveCard(glance: SaveGlance, m: GbaTextMetrics, small: GbaTextMetrics, onTool: (SaveTool) -> Unit, modifier: Modifier) {
     val u = m.u
     OptionListWindow(m, modifier) {
-        Column(Modifier.fillMaxSize().padding(horizontal = u * 4, vertical = u * 2), verticalArrangement = Arrangement.spacedBy(u * 2)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                GbaText(glance.trainer, OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(1f))
-                GbaText(tr("ID No.") + " " + glance.trainerId.toString().padStart(5, '0'), OptionColors.muted, OptionColors.mutedShadow, small)
-            }
-            val facts = buildList {
-                glance.playTime?.let { add(tk("PLAY TIME") to it) }
-                glance.money?.let { add(tk("MONEY") to "₽" + com.pokedaisy.app.companion.i18n.groupedNumber(it)) }
-                glance.badges?.let { (won, of) -> add(tk("BADGES") to "$won / $of") }
-                glance.dexCaught?.let { add(tk("POKéDEX") to com.pokedaisy.app.companion.i18n.groupedNumber(it)) }
-            }
-            // The facts down the left, the party beside them in two rows of three (each icon over its level).
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(u * 6)) {
-                WholeRows(Modifier.weight(0.5f).fillMaxHeight()) {
-                    facts.forEach { (label, value) ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = small.u), verticalAlignment = Alignment.CenterVertically) {
-                            GbaText(tr(label), OptionColors.muted, OptionColors.mutedShadow, small, Modifier.weight(1f))
-                            GbaText(value, OptionColors.value, OptionColors.valueShadow, small)
-                        }
-                    }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = u * 4, vertical = u * 3)) {
+            val line = small.lineHeight
+            val gap = u * 4
+            // The tools give way to the party on a card too short for both (B's menu has them too).
+            val toolsTall = line + u * 12
+            val shown = glance.tools.isNotEmpty() && maxHeight - m.lineHeight - toolsTall - gap * 2 >= u * 16 + line
+            // What's left for the party once the title and the tools have theirs.
+            val mons = maxHeight - m.lineHeight - (if (shown) toolsTall + gap else 0.dp) - gap
+            // Whole multiples of the icons' 32 pixels would jump too far on a small card: whole GBA pixels do.
+            val icon = u * ((minOf(mons - line, maxWidth / 6) / u).toInt().coerceIn(12, 40))
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    GbaText(glance.trainer, OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(1f))
+                    GbaText(tr("ID No.") + " " + glance.trainerId.toString().padStart(5, '0'), OptionColors.muted, OptionColors.mutedShadow, small)
                 }
-                Column(Modifier.weight(0.5f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly) {
-                    glance.party.chunked(3).forEach { three ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            three.forEach { mon -> GlanceIcon(mon, small, u) }
-                            repeat(3 - three.size) { Spacer(Modifier.size(u * 20)) }
-                        }
-                    }
+                Row(Modifier.fillMaxWidth()) {
+                    glance.party.take(6).forEach { mon -> GlanceIcon(mon, small, icon, Modifier.weight(1f)) }
+                    repeat(6 - glance.party.size.coerceAtMost(6)) { Spacer(Modifier.weight(1f)) }
                 }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(u * 3)) {
-                glance.tools.forEach { tool ->
-                    com.pokedaisy.app.companion.ui.OptionButton(tr(tool.label), small, { onTool(tool) }, Modifier.weight(1f))
+                if (shown) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(u * 3)) {
+                    glance.tools.forEach { tool ->
+                        com.pokedaisy.app.companion.ui.OptionButton(tr(tool.label), small, { onTool(tool) }, Modifier.weight(1f).tapOnly())
+                    }
                 }
             }
         }
     }
 }
 
-/** A party Pokémon on the save card: its icon's first frame at whole pixels, its level under it (an egg: none). */
+/** A party Pokémon on the save card: its icon's first frame, its level under it (an egg: none). */
 @Composable
-private fun GlanceIcon(mon: GlanceMon, small: GbaTextMetrics, u: Dp) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(u * 20).drawBehind {
+private fun GlanceIcon(mon: GlanceMon, small: GbaTextMetrics, side: Dp, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(side).drawBehind {
             val icon = mon.icon ?: return@drawBehind
             drawImage(
                 icon, srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
@@ -723,29 +830,31 @@ private fun Modifier.framed(m: GbaTextMetrics): Modifier {
 fun LauncherMenuOverlay(menu: LauncherMenu, m: GbaTextMetrics, onDismiss: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Two columns (down the first, then the second) when one runs past the screen's height.
-        val chrome = m.rowHeight * 2 + m.u * 20 + 32.dp
+        val chrome = m.rowHeight * 2 + m.u * 20 + 32.dp + edgeBelow().calculateBottomPadding()
         // A little room in each entry: taller rows, the words a step smaller (the user's call).
         val rowHeight = m.rowHeight * 1.25f
         val om = com.pokedaisy.app.companion.ui.rememberGbaTextMetrics(1f)
         val rows = if (rowHeight * menu.items.size + chrome <= maxHeight) menu.items.size else (menu.items.size + 1) / 2
         LaunchedEffect(rows) { menu.rows = rows }
         val noRipple = remember { MutableInteractionSource() }
+        val shown = com.pokedaisy.app.companion.ui.rememberMenuIn()
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxSize()
-                .background(MENU_SCRIM)
+                .drawBehind { drawRect(MENU_SCRIM, alpha = shown.value) }
                 .clickable(interactionSource = noRipple, indication = null, onClick = onDismiss)
-                .padding(16.dp),
+                .padding(edgeBelow()).padding(16.dp),
         ) {
             Column(
-                Modifier.width(IntrinsicSize.Max).widthIn(min = 360.dp).clickable(interactionSource = noRipple, indication = null, onClick = {}),
+                Modifier.menuIn(shown).width(IntrinsicSize.Max).widthIn(min = 360.dp).clickable(interactionSource = noRipple, indication = null, onClick = {}),
             ) {
                 OptionTitleWindow(menu.title, m, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(m.u * 4))
                 OptionListWindow(m, Modifier.fillMaxWidth()) {
-                    Row(Modifier.height(IntrinsicSize.Min)) {
+                    // The columns share the window's width: its title or its smallest width can be wider than they are.
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                         menu.items.chunked(rows).forEachIndexed { c, column ->
-                            Column(Modifier.width(IntrinsicSize.Max)) {
+                            Column(Modifier.weight(1f)) {
                                 column.forEachIndexed { r, item ->
                                     val i = c * rows + r
                                     OptionLine(

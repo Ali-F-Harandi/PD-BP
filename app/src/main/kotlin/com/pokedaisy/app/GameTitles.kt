@@ -98,6 +98,19 @@ object GameTitles {
     fun platform(context: Context, rom: File): RomCategory? =
         cache(context)[rom.absolutePath]?.takeIf { it.matches(rom, RomFolder.scannedStat(context, rom.absolutePath)) }?.platform
 
+    /** What a game is most likely to be before [identify] has read it: by its file's extension, else by its
+     * header (an archive's game: [readHeader], off the UI thread; null without). The library's placeholder covers and quick views don't wait for the hashing. */
+    fun likelyPlatform(rom: File, readHeader: Boolean = false): RomCategory? =
+        when (rom.extension.lowercase()) {
+            "gb" -> RomCategory.GB
+            "gbc" -> RomCategory.GBC
+            "nds" -> RomCategory.NDS
+            "gba", "agb" -> RomCategory.GBA
+            in com.pokedaisy.app.n3ds.N3dsCart.EXTENSIONS -> RomCategory.N3DS
+            in com.pokedaisy.app.wii.WiiDisc.EXTENSIONS -> RomCategory.WII
+            else -> if (readHeader) runCatching { platformOf(rom) { null } }.getOrNull() else null
+        }
+
     /** A 3DS cart image (NCSD header), never hashed: they're gigabytes. */
     private fun is3ds(rom: File) =
         rom.extension.lowercase() in com.pokedaisy.app.n3ds.N3dsCart.EXTENSIONS && com.pokedaisy.app.n3ds.N3dsCart.isCart(rom)
@@ -143,6 +156,16 @@ object GameTitles {
         get() = TelemetrySampler.POLISHED_CRYSTAL_SHA1S + TelemetrySampler.GOLD_SHA1 + TelemetrySampler.SILVER_SHA1 +
             TelemetrySampler.GOLD_DE_SHA1 + TelemetrySampler.SILVER_DE_SHA1 + TelemetrySampler.GOLD_SILVER_EU_SHA1S
 
+    /** A ROM no hash knows that is still an original game: a repacked copy of one the app knows, or a Game Boy cart that
+     * isn't one of the main games at all (a spin-off was a hack before). Reads a few parts of the file. */
+    private fun isOriginalCopy(rom: File): Boolean = runCatching {
+        if (RomIdentity.isGameBoy(rom)) {
+            val title = RomArchive.readAt(rom, 0x134L, 11)?.decodeToString().orEmpty()
+            return@runCatching !com.pokedaisy.app.companion.data.RetailCopies.isGameBoyMainGame(title)
+        }
+        com.pokedaisy.app.companion.data.RetailCopies.matches(RomIdentity.gameCode(rom), RomIdentity.revision(rom)) { at, n -> RomArchive.readAt(rom, at, n) }
+    }.getOrDefault(false)
+
     /** [rom]'s [RomCategory] (reads its header; [sha1] when [identify] hashed it). A Pokémon cart hashed but known as
      * neither retail nor a hack is a hack too (an unsupported one); a cart nobody hashes is its platform's. */
     internal fun categoryOf(rom: File, sha1: String?, hashed: Boolean, randomized: Boolean = false): RomCategory = when {
@@ -152,7 +175,7 @@ object GameTitles {
         sha1 != null && GameTitleCatalog.knownHack(sha1) -> RomCategory.HACK
         // A randomized retail cart is still the retail game, on its own console (a RANDOMIZE'd Red is a GB game).
         randomized -> if (RomIdentity.isGameBoy(rom)) gameBoyPlatform(rom) { sha1 } else RomCategory.GBA
-        hashed && sha1 != null && !isRetail(sha1) -> RomCategory.HACK
+        hashed && sha1 != null && !isRetail(sha1) && !isOriginalCopy(rom) -> RomCategory.HACK
         RomIdentity.isGameBoy(rom) -> gameBoyPlatform(rom) { sha1 }
         else -> RomCategory.GBA
     }
@@ -165,14 +188,16 @@ object GameTitles {
      * The hashing (up to 512 MB a DS cart) runs outside the cache's lock, which the UI thread's
      * [label] / [category] / [platform] take: a pass holds it only to copy the cache and to put
      * each answer in. Passes run one at a time ([passLock]), so no file is hashed twice and the
-     * cache file has one writer.
+     * cache file has one writer. [onProgress] gets (done, total, the game it's on) for the ones it has to read.
      */
-    fun identify(context: Context, roms: List<File>): Boolean = synchronized(passLock) {
+    fun identify(context: Context, roms: List<File>, onProgress: (Int, Int, File) -> Unit = { _, _, _ -> }): Boolean = synchronized(passLock) {
         val snapshot = synchronized(this) { HashMap(cache(context)) }
         var changed = false
-        for (rom in roms) {
-            val known = snapshot[rom.absolutePath]?.takeIf { it.matches(rom) && it.category != null }
-            if (!rom.isFile || known?.platform != null) continue
+        fun knownOf(rom: File) = snapshot[rom.absolutePath]?.takeIf { it.matches(rom) && it.category != null }
+        val unnamed = roms.filter { it.isFile && knownOf(it)?.platform == null }
+        for ((i, rom) in unnamed.withIndex()) {
+            onProgress(i, unnamed.size, rom)
+            val known = knownOf(rom)
             // Named before platforms were kept: only the header to read, no hash.
             val entry = if (known != null) {
                 Entry(known.size, known.modified, known.title, known.category, platformOf(rom) { RomIdentity.sha1(rom) })
@@ -239,7 +264,9 @@ object GameTitles {
     private val KNOWN = "#known\t" + Integer.toHexString(BY_SHA1.keys.sorted().hashCode()) + RANDOMIZED_KNOWN + HASEP_KNOWN
 
     /** How [RomCategory] was decided when the cache was written: a cache from before asks every file again. */
-    private const val CATEGORIES = "#categories\t5"
+    private const val CATEGORIES = "#categories\t6"
+    /** Before 6 a repacked original and any unknown Game Boy cart were hacks: only the hacks with no name are asked again. */
+    private const val CATEGORIES_COPIES_STALE = "#categories\t5"
     /** The ones before: only their GB games are asked again (Polished Crystal is GBC since 3, Gold / Silver since 4). */
     private val CATEGORIES_GB_STALE = setOf("#categories\t2", "#categories\t3")
     /** And 3DS carts (their own category since 5: before, read as GBA). */
@@ -254,9 +281,11 @@ object GameTitles {
             var categoriesStale = true
             var gbStale = false
             var n3dsStale = false
+            var copiesStale = false
             f.forEachLine { line ->
                 if (line == KNOWN) stale = false
                 if (line == CATEGORIES) categoriesStale = false
+                if (line == CATEGORIES_COPIES_STALE) { categoriesStale = false; copiesStale = true }
                 if (line in CATEGORIES_GB_STALE) { categoriesStale = false; gbStale = true }
                 if (line == CATEGORIES_3DS_STALE) { categoriesStale = false; n3dsStale = true }
                 val p = line.split('\t')
@@ -272,6 +301,7 @@ object GameTitles {
             }
             // Written before a game was added (an app update): ask the nameless files again.
             if (stale) map.values.removeAll { it.title == null }
+            if (copiesStale || gbStale || n3dsStale) map.values.removeAll { it.title == null && it.category == RomCategory.HACK }
             // Categories decided another way (Yellow was GBC once): every file's is asked again.
             if (categoriesStale) map.replaceAll { _, e -> Entry(e.size, e.modified, e.title, null, null) }
             // A GB game from before these Color games were known: identify() reads it again (a retail one's category

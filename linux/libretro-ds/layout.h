@@ -16,6 +16,17 @@ struct DsRect {
 };
 // Saved settings keep their old IDs: AUTO becomes ONE SCREEN; append new modes.
 enum DsLayout { DS_ONE=0,DS_TOP=1,DS_BOTTOM=2,DS_SIDE=3,DS_STACKED=4,DS_LARGE_SMALL=5,DS_PIP=6,DS_LAYOUTS=7 };
+// A button pressed while a menu over the game had it (the quick menu, the companion, the HUD's cursor) stays the menu's until
+// it's let go: the press that closes a menu lasts a few frames more, and the game would read those as a press of its own. One
+// held since before the menu is the game's again once the menu closes (a direction: the player walks on).
+struct DsMenuKeys {
+  unsigned taken=0;
+  // [pressed]: down since this frame, of [held]; [menus]: what the menus take this frame. What the game doesn't get.
+  unsigned frame(unsigned pressed,unsigned held,unsigned menus){
+    taken=(taken&held)|(pressed&menus);
+    return menus|taken;
+  }
+};
 inline bool ds_auto_run(int field,bool moving,bool aHeld){
   constexpr int ready=PK_NDS_FIELD_KNOWN|PK_NDS_FIELD_SCREEN;
   constexpr int blocked=PK_NDS_FIELD_LOCKED|PK_NDS_FIELD_BATTLE|PK_NDS_FIELD_BIKE|

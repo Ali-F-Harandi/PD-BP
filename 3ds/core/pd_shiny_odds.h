@@ -10,8 +10,13 @@
 #include "pd_binput.h" // pd_write_fn
 #include "pd_snapshot.h"
 
-#define PD_SHINY_ODDS_CHOICES 5
-// The choices (the app's ShinyOdds.CHOICES): the game's own 1 in 8192, then 4096, 1024, 512, 128.
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define PD_SHINY_ODDS_CHOICES 11
+// The choices (the app's ShinyOdds.CHOICES but its 256): the game's own 1 in 8192, then 4096, 1024, 512, 128 and down to
+// every one. Settings files keep the index, so a new choice only ever goes at the end.
 extern const int pd_shiny_odds[PD_SHINY_ODDS_CHOICES];
 
 #define PD_SHINY_SLOTS 2       // a wild battle's foe is slot 0, a double's second slot 1
@@ -59,3 +64,7 @@ int pd_shiny_tick(struct pd_shiny_roller* r, const struct pd_shiny_target* t, in
 double pd_shiny_reroll_chance(int odds, int shinyBelow);
 // A personality shiny for [otId] deciding everything [old] did for [species], picked by [rng]; false if there's none.
 bool pd_shiny_personality(uint32_t old, uint32_t otId, int species, bool national, uint64_t* rng, uint32_t* out);
+
+#ifdef __cplusplus
+}
+#endif

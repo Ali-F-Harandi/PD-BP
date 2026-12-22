@@ -38,7 +38,7 @@ object BuiltInCheats {
 
     /** The Gen 4 carts the built-ins were played on headless, 2026-12-13: Platinum (USA, rev 1), HeartGold and SoulSilver
      * (USA) (a wild battle each with the writes made every frame, money through a save and a reboot). */
-    val GEN4_CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0)
+    val GEN4_CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0) + DsBag.SAME_CODE_BUILDS
 
     /** The most money a Gen 4 game holds (trainer_info.c's MONEY_MAX in both decomps). */
     const val GEN4_MAX_MONEY = 999_999L

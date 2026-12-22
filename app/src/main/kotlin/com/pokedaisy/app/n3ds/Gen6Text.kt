@@ -533,8 +533,14 @@ object Gen6Wild {
             val slots = rates.map { slot(it) }.filterNotNull()
             if (method != null && slots.isNotEmpty()) out += Table(method, slots)
         }
-        // A horde is 5 Pokemon met together; its 60 / 35 / 5 is the horde's (as the rods'), each of its five carries it.
-        val hordes = (0 until HORDES).flatMap { h -> (0 until HORDE_SIZE).mapNotNull { slot(ROD[h]) } }
+        // A horde is 5 Pokemon met together; its 60 / 35 / 5 is the horde's (as the rods'), so each species in it carries
+        // it once (the rates of a species' slots are added up: five of one in a horde read 5 x its rate).
+        val hordes = (0 until HORDES).flatMap { h ->
+            val five = (0 until HORDE_SIZE).mapNotNull { slot(ROD[h]) }
+            five.mapIndexed { i, s ->
+                if (five.indexOfFirst { it.species == s.species } == i) s else Slot(s.species, s.form, s.minLevel, s.maxLevel, 0)
+            }
+        }
         if (hordes.isNotEmpty()) out += Table("HORDES", hordes)
         return out
     }

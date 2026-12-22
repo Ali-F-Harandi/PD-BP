@@ -60,8 +60,8 @@ const html = draw(board, t, { locale: tr.locale, links });
 <style is:global>
   .board { display: grid; gap: 36px; }
   .board > * { min-width: 0; }
-  .board .b-head { font-size: var(--t-m); font-weight: 700; letter-spacing: 0.0625em; display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-  .board .b-count { font-family: var(--font-read); font-size: var(--r-xs); background: var(--surface); border-radius: 999px; padding: 0 8px; text-shadow: none; letter-spacing: 0; color: var(--ink-2); }
+  .board .b-head { font-size: var(--t-m); font-weight: 700; display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .board .b-count { font-family: var(--font-read); font-size: var(--r-xs); background: var(--surface); border-radius: 999px; padding: 0 8px; text-shadow: none; color: var(--ink-2); }
   .board .b-list { display: grid; gap: 16px; }
   .board .b-entry { filter: var(--hard-shadow); display: grid; gap: 8px; padding: calc(var(--px) * 4) calc(var(--px) * 5); min-width: 0; scroll-margin-top: 90px; }
   .board .b-entry:target, .board li:target { outline: var(--px) dashed var(--red); outline-offset: calc(var(--px) * 2); }

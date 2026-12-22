@@ -105,16 +105,22 @@ static void put(vita2d_texture* t, const uint32_t* px, int w, int h, int srcStri
     for (int y = 0; y < h; y++) memcpy(d + (unsigned) y * stride, px + y * srcStride, (size_t) w * 4);
 }
 
-// The same rows at 2x nearest (the sharp bilinear's first half).
+// The same rows at 2x nearest (the sharp bilinear's first half), the last column and row once more past it where the texture
+// is larger: the linear read at the edges takes a share of them, and a larger picture's leftovers drew a line there (the
+// 3DS's, GitLab #4).
 static void put2x(vita2d_texture* t, const uint32_t* px, int w, int h, int srcStride) {
     uint8_t* d = vita2d_texture_get_datap(t);
     unsigned stride = vita2d_texture_get_stride(t);
+    bool more = 2 * w < (int) vita2d_texture_get_width(t);
+    size_t bytes = (size_t) (2 * w + more) * 4;
     for (int y = 0; y < h; y++) {
         uint32_t* row = (uint32_t*) (d + (unsigned) (2 * y) * stride);
         const uint32_t* s = px + y * srcStride;
         for (int x = 0; x < w; x++) row[2 * x] = row[2 * x + 1] = s[x];
-        memcpy(d + (unsigned) (2 * y + 1) * stride, row, (size_t) w * 8);
+        if (more) row[2 * w] = s[w - 1];
+        memcpy(d + (unsigned) (2 * y + 1) * stride, row, bytes);
     }
+    if (2 * h < (int) vita2d_texture_get_height(t)) memcpy(d + (unsigned) (2 * h) * stride, d + (unsigned) (2 * h - 1) * stride, bytes);
 }
 
 static void make_chrome(void) {

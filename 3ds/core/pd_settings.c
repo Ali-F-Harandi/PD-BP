@@ -1,4 +1,5 @@
 #include "pd_settings.h"
+#include "pd_shiny_odds.h"
 #include "pd_style.h"
 #include "pd_tr.h"
 
@@ -75,7 +76,7 @@ void pd_settings_defaults(struct pd_settings* s) {
     s->darkMode = false;
     s->ffNormal = false;
     s->cheats = false;
-    s->theme = 8; // POKéDAISY
+    s->theme = 8; // POKEDAISY
     s->themeBefore = 8;
     s->libraryGrid = false;
     s->libraryRecent = false;
@@ -199,7 +200,7 @@ bool pd_settings_load(struct pd_settings* s, const char* path) {
         else if (!strcmp(key, "flyon")) int_in(value, 0, 3, &s->flightVehicle);
         else if (!strcmp(key, "rideon")) int_in(value, 0, 2, &s->rideVehicle);
         else if (!strcmp(key, "playerlook")) int_in(value, 0, PD_LOOK_MON + 386, &s->playerLook);
-        else if (!strcmp(key, "shinyodds")) int_in(value, 0, 4, &s->shinyOdds); // 0 NORMAL, 1-4: 1 in 4096 .. 128
+        else if (!strcmp(key, "shinyodds")) int_in(value, 0, PD_SHINY_ODDS_CHOICES - 1, &s->shinyOdds); // 0 NORMAL, else pd_shiny_odds[]
         else if (!strncmp(key, "scene", 5) && key[5] >= '0' && key[5] < '0' + PD_SCENES && !key[6])
             int_in(value, 0, PD_SCENE_SPEED_COUNT - 1, &s->sceneSpeed[key[5] - '0']);
         else if (!strcmp(key, "battleview")) {

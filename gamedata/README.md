@@ -29,6 +29,7 @@ gamedata/
   gen3/records/*.toml       named records ([record.POKEDEX_EMERALD]) and lists the configs name
   gen3/area_maps.toml       AREA maps' rows by ROM CRC32 (written by scripts/gen_area_maps.py --scan; not configs)
   nds/ports.toml            the DS carts in other languages (scripts/gen_nds_ports.py: its own header has the format)
+  nds/boundless.toml        Boundless Black 2's builds, for the app and the DS cores (scripts/gen_boundless.py)
   targets/3ds.toml          what the 3DS / Linux companion's C gets, field by field
 ```
 

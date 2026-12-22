@@ -181,10 +181,51 @@ index 13ca627b7..c68c3489c 100644
  if (UNIX AND NOT APPLE)
    target_sources(citra_common PRIVATE
 diff --git a/src/core/memory.cpp b/src/core/memory.cpp
-index fb437ffbb..e03d1f268 100644
+index fb437ffbb..c041f771c 100644
 --- a/src/core/memory.cpp
 +++ b/src/core/memory.cpp
-@@ -2329,6 +2329,10 @@ T MemorySystem::Read(const std::shared_ptr<PageTable>& page_table, const VAddr v
+@@ -7,10 +7,12 @@
+ #include <atomic>
+ #include <bit>
+ #include <csignal>
++#include <cstdlib>
+ #include <cstring>
+ #include <deque>
+ #include <memory>
+ #include <mutex>
++#include <new>
+ #include <unordered_map>
+ #include <vector>
+ #include <boost/serialization/array.hpp>
+@@ -152,7 +154,12 @@ public:
+         if (backing) {
+             pointer = backing->Data() + offset;
+         } else {
+-            own = std::make_unique<u8[]>(size);
++            // PokeDaisy: zeroed by the system page by page as the game first touches it. Filling it
++            // here took the device's memory for all 256 MB, most of which an Old 3DS game never uses.
++            own.reset(static_cast<u8*>(std::calloc(size, 1)));
++            if (!own) {
++                throw std::bad_alloc();
++            }
+             pointer = own.get();
+         }
+     }
+@@ -162,7 +169,12 @@ public:
+     }
+ 
+ private:
+-    std::unique_ptr<u8[]> own;
++    struct Free {
++        void operator()(u8* block) const {
++            std::free(block);
++        }
++    };
++    std::unique_ptr<u8[], Free> own;
+     u8* pointer = nullptr;
+ };
+ 
+@@ -2329,6 +2341,10 @@ T MemorySystem::Read(const std::shared_ptr<PageTable>& page_table, const VAddr v
      }
  }
  
@@ -195,7 +236,7 @@ index fb437ffbb..e03d1f268 100644
  template <typename T>
  void MemorySystem::Write(const std::shared_ptr<PageTable>& page_table, const VAddr vaddr,
                           const T data) {
-@@ -2383,6 +2387,11 @@ void MemorySystem::Write(const std::shared_ptr<PageTable>& page_table, const VAd
+@@ -2383,6 +2399,11 @@ void MemorySystem::Write(const std::shared_ptr<PageTable>& page_table, const VAd
  #ifdef CITRA_ENABLE_TRACE_MARKERS
          impl->NoteWatchedWrite(vaddr, static_cast<u32>(data));
  #endif
@@ -207,8 +248,30 @@ index fb437ffbb..e03d1f268 100644
  
  #ifdef ENABLE_GDBSTUB
          if (GDBStub::CheckBreakpoint(vaddr, sizeof(T), GDBStub::BreakpointType::Write)) {
+diff --git a/src/video_core/gpu.cpp b/src/video_core/gpu.cpp
+index f0c71d88b..453c4c3df 100644
+--- a/src/video_core/gpu.cpp
++++ b/src/video_core/gpu.cpp
+@@ -29,6 +29,7 @@
+ #include "core/movie.h"
+ #include "video_core/debug_utils/debug_utils.h"
+ #include "video_core/frame_liveness.h"
++#include "video_core/pk_frame_skip.h"
+ #include "video_core/frame_state_dump.h"
+ #include "video_core/gpu.h"
+ #include "video_core/gpu_debugger.h"
+@@ -165,6 +166,9 @@ GPU::GPU(Core::System& system, Frontend::EmuWindow& emu_window,
+     work_rules->Add(std::make_unique<TwinPassRule>(
+         [this](const DrawPixelCopy& copy) { CarryOutPixelCopy(copy); }));
+ 
++    // PokeDaisy: pictures left out in fast-forward
++    work_rules->Add(std::make_unique<PkFrameSkip>(*this));
++
+     impl->vblank_event = impl->timing.RegisterEvent(
+         "GPU::VBlankCallback",
+         [this](uintptr_t user_data, s64 cycles_late) { VBlankCallback(user_data, cycles_late); });
 diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
-index 212ba3f0e..47a347142 100644
+index 212ba3f0e..4fa11fc85 100644
 --- a/src/video_core/pica/pica_core.cpp
 +++ b/src/video_core/pica/pica_core.cpp
 @@ -32,6 +32,7 @@
@@ -230,8 +293,21 @@ index 212ba3f0e..47a347142 100644
      if (!draws_wide) {
          return scales;
      }
-@@ -2123,6 +2126,12 @@ PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
-     } else if (wide_axis == 1) {
+@@ -2118,15 +2121,32 @@ PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
+         wide_epoch_seen = vs_setup.uniforms_epoch;
+         wide_axis = FindProjectionAxis(vs_setup.uniforms, wide_ratios);
+     }
++    const bool whole_top_screen = half_width == 120.f && half_height == 200.f &&
++                                  rasterizer.viewport_corner.x == 0 &&
++                                  rasterizer.viewport_corner.y == 0;
+     if (wide_axis == 0) {
+         scales.x = factor;
+-    } else if (wide_axis == 1) {
++    } else if (wide_axis == 1 || whole_top_screen) {
++        // PokeDaisy: onto the whole top screen also without a 5:3 projection among the uniforms. Pokemon's moves have
++        // close-ups with a camera of another shape (Defense Curl in X / Y and Omega Ruby / Alpha Sapphire: 3:2), and
++        // left as they were the whole scene came out stretched over the wider screen. Only what has perspective
++        // takes it (ApplyWide), as Azahar's pk_wide.h has it.
          scales.y = factor;
      }
 +    // PokeDaisy: the zoom, only onto the top screen (a viewport of its shape: Pokemon X draws into 256 x 512) and only
@@ -240,10 +316,21 @@ index 212ba3f0e..47a347142 100644
 +        scales.x /= zoom;
 +        scales.y /= zoom;
 +    }
++
++    // PokeDaisy: a film over the camera (ash, a sandstorm) is made to cover the console's screen and no more:
++    // squeezed with the scene behind it, it ended before the wider screen's sides.
++    if ((scales.x != 1.f || scales.y != 1.f) && IsFilmOverCamera(is_indexed)) {
++        scales.x = 1.f;
++        scales.y = 1.f;
++    }
  
-     const bool whole_top_screen = half_width == 120.f && half_height == 200.f &&
-                                   rasterizer.viewport_corner.x == 0 &&
-@@ -2136,17 +2145,39 @@ PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
+-    const bool whole_top_screen = half_width == 120.f && half_height == 200.f &&
+-                                  rasterizer.viewport_corner.x == 0 &&
+-                                  rasterizer.viewport_corner.y == 0;
+     if (wide_keeps_flat_shape && whole_top_screen) {
+         scales.flat = factor;
+         // A draw that takes a picture the GPU made works on the screen's picture: a blur, a
+@@ -2136,17 +2156,39 @@ PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
          // screen; squeezed, the copies were taken from the wrong places (the blur came in
          // bands) and the last draw left the screen's sides unblurred. The HUD's pictures are
          // the game's own.
@@ -290,6 +377,401 @@ index 212ba3f0e..47a347142 100644
          if (takes_gpu_picture) {
              scales.flat = 1.f;
              wide_counts[5]++;
+@@ -3024,13 +3066,22 @@ void PicaCore::DrawImmediate() {
+     geometry_pipeline.Setup(shader_engine.get());
+     geometry_pipeline.SubmitVertex(output);
+ 
+-    // Flush the immediate triangle. Its vertices are with the rasterizer already, so it is
+-    // carried out in any case.
+-    TellRulesOfImmediateDraw();
+-    sw_batch_open = false;
+-    sw_batch_draws = 0;
+-    rasterizer->DrawTriangles();
++    // The triangle it may have finished is with the rasterizer already. PokeDaisy: it is drawn
++    // with those that follow in the same state (FlushSoftwareBatch), where each was a draw of its
++    // own: Pokemon X's effects over the grass are quads that read the depth buffer they write, and
++    // all of that was converted to a texture again for every triangle.
+     immediate.current_attribute = 0;
++    if (TellRulesOfImmediateDraw()) {
++        rasterizer->DropTriangles();
++        sw_batch_open = false;
++        sw_batch_draws = 0;
++    } else if (debug_context || ++sw_batch_draws >= MAX_BATCHED_DRAWS) {
++        sw_batch_open = false;
++        sw_batch_draws = 0;
++        rasterizer->DrawTriangles();
++    } else {
++        sw_batch_open = true;
++    }
+ 
+     if (debug_context) {
+         debug_context->OnEvent(DebugContext::Event::FinishedPrimitiveBatch, nullptr);
+@@ -3251,11 +3302,12 @@ private:
+     std::array<u64, 2> hash{};
+ };
+ 
+-void PicaCore::TellRulesOfImmediateDraw() {
+-    if (work_rules != nullptr) {
+-        Facts facts{*this, false, true};
+-        work_rules->LeavesOutDraw(facts);
++bool PicaCore::TellRulesOfImmediateDraw() {
++    if (work_rules == nullptr) {
++        return false;
+     }
++    Facts facts{*this, false, true};
++    return work_rules->LeavesOutDraw(facts);
+ }
+ 
+ void PicaCore::DrawArrays(bool is_indexed) {
+@@ -4823,6 +4875,61 @@ ShaderEngine& PicaCore::EngineForFewVertices() {
+     return *few_vertices_engine;
+ }
+ 
++bool PicaCore::IsFilmOverCamera(bool is_indexed) {
++    // Omega Ruby / Alpha Sapphire's weather is 24 or 96 vertices, 1.1 times the screen's size
++    constexpr u32 MAX_VERTICES = 512;
++    const auto& pipeline = regs.internal.pipeline;
++    const auto& output_merger = regs.internal.framebuffer.output_merger;
++    const u32 count = pipeline.num_vertices;
++    if (output_merger.depth_test_enable || pipeline.use_gs != PipelineRegs::UseGS::No ||
++        !primitive_assembler.IsEmpty() || count < 6 || count > MAX_VERTICES) {
++        return false;
++    }
++    const PAddr base_address = pipeline.vertex_attributes.GetPhysicalBaseAddress();
++    const auto& index_info = pipeline.index_array;
++    const bool index_u16 = index_info.format != 0;
++    const u8* index_address_8 =
++        memory.GpuRead(base_address + index_info.offset, count * (index_u16 ? 2 : 1));
++    if (is_indexed && index_address_8 == nullptr) {
++        return false;
++    }
++    const u16* index_address_16 = reinterpret_cast<const u16*>(index_address_8);
++
++    const VertexLoader loader(memory, pipeline);
++    ShaderUnit shader_unit;
++    ShaderEngine& engine = EngineForFewVertices();
++    f32 distance = 0.f;
++    Common::Vec2<f32> low{1.f, 1.f};
++    Common::Vec2<f32> high{-1.f, -1.f};
++    for (u32 index = 0; index < count; ++index) {
++        const u32 vertex = is_indexed
++                               ? (index_u16 ? index_address_16[index] : index_address_8[index])
++                               : (index + pipeline.vertex_offset);
++        AttributeBuffer input;
++        loader.LoadVertex(base_address, index, vertex, input, input_default_attributes);
++        shader_unit.LoadInput(regs.internal.vs, input);
++        engine.Run(vs_setup, shader_unit);
++        AttributeBuffer output;
++        shader_unit.WriteOutput(regs.internal.vs, output);
++        const OutputVertex shaded{regs.internal.rasterizer, output};
++        // Flat draws end here at their first vertex, the scene's at their second
++        const f32 w = shaded.pos.w.ToFloat32();
++        if (index == 0) {
++            distance = w;
++        }
++        if (!(w > 0.f) || std::abs(w - 1.f) < 0.0001f ||
++            std::abs(w - distance) > 0.001f * distance) {
++            return false;
++        }
++        const f32 x = shaded.pos.x.ToFloat32() / w;
++        const f32 y = shaded.pos.y.ToFloat32() / w;
++        low = {std::min(low.x, x), std::min(low.y, y)};
++        high = {std::max(high.x, x), std::max(high.y, y)};
++    }
++    constexpr f32 EDGE = 0.98f;
++    return low.x <= -EDGE && low.y <= -EDGE && high.x >= EDGE && high.y >= EDGE;
++}
++
+ float PicaCore::SmallDrawViewportShare(bool is_indexed) {
+     DrawBox box;
+     if (!SmallDrawBox(is_indexed, box)) {
+diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
+index eebc1bcd6..d0f39107a 100644
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -315,6 +315,10 @@ private:
+     /// them, or the end of the list.
+     void FlushSoftwareBatch();
+ 
++    /// PokeDaisy: whether the draw about to be carried out is a film the game holds in front of its
++    /// camera: triangles at one distance from it, over all there is, that cover the whole
++    /// viewport. Its vertices are shaded here to find out.
++    bool IsFilmOverCamera(bool is_indexed);
+     /// The scales for the draw about to be carried out, see WideScales
+     WideScales DecideWideScales(bool is_indexed);
+     std::atomic<f32> wide_factor{1.f};
+@@ -394,8 +398,9 @@ private:
+                               Common::Vec2<f32>& high);
+     /// Bumped by every write of the lighting tables, for the hash kept of them
+     u32 lighting_lut_writes{};
+-    /// A triangle given vertex by vertex is drawn: the rules are told, none can leave it out
+-    void TellRulesOfImmediateDraw();
++    /// A triangle given vertex by vertex is drawn: the rules are told. Whether it is left out, which
++    /// only a rule that LeavesOutImmediate can have done.
++    bool TellRulesOfImmediateDraw();
+ 
+     /// What makes a draw the same draw as another: a hash over the registers it goes by
+     /// and its vertex shader; for a clear done by drawing only over what the fragments go by
+diff --git a/src/video_core/pk_frame_skip.h b/src/video_core/pk_frame_skip.h
+new file mode 100644
+index 000000000..d3eb42646
+--- /dev/null
++++ b/src/video_core/pk_frame_skip.h
+@@ -0,0 +1,254 @@
++// PokeDaisy: pictures of a 3DS game left out where the GPU can't keep up, in fast-forward above all.
++//
++// At 3x a game draws three pictures in the time of one and the display shows a third of them, but the GPU had to draw them
++// all: on a small one (an Adreno 610 with the game at 4x) that held FF at less than 1x. So while the game is asked to run
++// faster than it did and the GPU still works on the last picture, the next one isn't drawn: no draw into a screen's target,
++// no copy of it into the buffer the display reads, and the picture before it stays up. The game doesn't notice.
++//
++// At the console's speed the same goes for a GPU that is two pictures behind: the game keeps its speed and its sound, and the
++// display misses a picture, where it was all slowed down before.
++//
++// Only targets whose picture goes straight to a screen, drawn anew in each of the last WATCHED pictures: what a game draws
++// once and keeps (a texture, a menu that stands still) is always drawn. Both screens' pictures of a frame go together.
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <utility>
++
++#include "common/settings.h"
++#include "video_core/gpu.h"
++#include "video_core/pica/pica_core.h"
++#include "video_core/renderer_base.h"
++#include "video_core/work_rules.h"
++
++namespace VideoCore {
++
++class PkFrameSkip final : public WorkRule {
++public:
++    explicit PkFrameSkip(GPU& gpu_) : gpu{gpu_} {
++        left_out = {};
++    }
++
++    const char* Name() const override {
++        return "GPU behind";
++    }
++    const char* Why() const override {
++        return "the GPU is still at the pictures before it";
++    }
++    bool LeavesOutImmediate() const override {
++        return true;
++    }
++
++    /// Whether what the display buffer at the address should hold was left out.
++    static bool IsLeftOut(PAddr buffer) {
++        return buffer != 0 && std::any_of(left_out.begin(), left_out.end(), [buffer](const auto& range) {
++                   return range.first <= buffer && buffer < range.second;
++               });
++    }
++
++    /// Whether the pictures being left out keep the GPU from falling behind (no need to wait for it).
++    static bool Bounds() {
++        return bounds;
++    }
++
++    /// Whether the game is asked to run faster than the console did.
++    static bool FastForward() {
++        const double limit = Settings::GetFrameLimit();
++        return limit == 0.0 || limit > 100.0;
++    }
++
++    Vote OnDraw(DrawFacts& facts) override {
++        const auto& buffer = facts.Regs().framebuffer.framebuffer;
++        const PAddr addr = buffer.GetColorBufferPhysicalAddress();
++        if (addr == 0) {
++            return Vote::Carry;
++        }
++        Target& target = TargetAt(addr);
++        target.used = frame;
++        const u32 pixels = buffer.GetWidth() * buffer.GetHeight();
++        target.end =
++            addr + pixels * Pica::FramebufferRegs::BytesPerColorPixel(buffer.color_format);
++        target.depth = buffer.GetDepthBufferPhysicalAddress();
++        target.depth_end =
++            target.depth == 0
++                ? 0
++                : target.depth +
++                      pixels * Pica::FramebufferRegs::BytesPerDepthPixel(buffer.depth_format);
++        return Opened(target) ? Vote::Unseen : Vote::Carry;
++    }
++
++    /// The buffers of a picture that is left out are not cleared either: at 4x that is work too, four
++    /// times a frame.
++    Vote OnFill(const FillFacts& facts) override {
++        const auto within = [&facts](PAddr from, PAddr to) {
++            return from != 0 && from <= facts.start && facts.end <= to && facts.start < facts.end;
++        };
++        Target* found = nullptr;
++        for (Target& target : targets) {
++            if (!within(target.addr, target.end) && !within(target.depth, target.depth_end)) {
++                continue;
++            }
++            if (found != nullptr) {
++                return Vote::Carry; // a depth buffer of two pictures, of which one may be drawn
++            }
++            found = &target;
++        }
++        if (found == nullptr || found->pictures < WATCHED) {
++            return Vote::Carry;
++        }
++        found->used = frame;
++        return Opened(*found) ? Vote::Unseen : Vote::Carry;
++    }
++
++    Vote OnTransfer(const TransferFacts& facts) override {
++        if (!IsScreenBuffer(facts.dest, facts.dest_end)) {
++            return Vote::Carry;
++        }
++        // (The picture may be a part of the buffer: Pokemon X draws both screens into one, each up to its end)
++        const auto found = std::find_if(targets.begin(), targets.end(), [&facts](const Target& target) {
++            return target.addr <= facts.source && facts.source < target.end;
++        });
++        if (found == targets.end() || facts.config.is_texture_copy) {
++            Mark(facts, false);
++            return Vote::Carry;
++        }
++        if (found->drawn) {
++            found->pictures = frame - found->shown <= APART ? std::min(found->pictures + 1, WATCHED) : 0;
++            found->drawn = false;
++        }
++        found->shown = frame;
++        Mark(facts, found->skipped);
++        if (found->skipped) {
++            return Vote::Unseen;
++        }
++        if (drawn_in != frame) {
++            drawn_in = frame;
++            drawn_before = last_drawn;
++        }
++        last_drawn = gpu.Renderer().WorkSent();
++        return Vote::Carry;
++    }
++
++    void OnFrameEnd(const FrameFacts&) override {
++        frame++;
++        // Nothing decided for a while: nothing here keeps the GPU from falling behind
++        bounds = frame - decided <= APART;
++    }
++
++    void OnSettle() override {
++        targets = {};
++        left_out = {};
++        bounds = false;
++    }
++
++private:
++    /// A colour buffer the game draws into
++    struct Target {
++        PAddr addr{};
++        PAddr end{};
++        /// The depth buffer it was last drawn with
++        PAddr depth{};
++        PAddr depth_end{};
++        /// Pictures in a row that were drawn and went to a screen, up to WATCHED
++        u32 pictures{};
++        u64 used{};
++        u64 shown{};
++        u64 opened{};
++        /// Drawn into since its last picture went to a screen, and whether that is left out
++        bool drawn{};
++        bool skipped{};
++    };
++    static constexpr u32 WATCHED = 16;
++    /// Game frames between two pictures of a buffer that is drawn all the time, at most
++    static constexpr u64 APART = 2;
++    /// Frames left out in a row, at most
++    static constexpr u32 MOST = 7;
++    static constexpr u32 MOST_AT_1X = 2;
++
++    Target& TargetAt(PAddr addr) {
++        if (targets[last].addr == addr) {
++            return targets[last];
++        }
++        auto found = std::find_if(targets.begin(), targets.end(), [addr](const Target& t) { return t.addr == addr; });
++        if (found == targets.end()) {
++            found = std::min_element(targets.begin(), targets.end(),
++                                     [](const Target& a, const Target& b) { return a.used < b.used; });
++            *found = Target{.addr = addr};
++        }
++        last = static_cast<std::size_t>(found - targets.begin());
++        return *found;
++    }
++
++    /// Something is done to a picture: cleared, or drawn into; the first time it is decided on. Whether
++    /// it is left out.
++    bool Opened(Target& target) {
++        if (!target.drawn) {
++            target.drawn = true;
++            target.opened = frame;
++            const bool known = target.pictures >= WATCHED;
++            if (known && decided != frame) {
++                Decide();
++            }
++            target.skipped = known && skipping;
++        } else if (target.skipped && frame - target.opened > APART) {
++            // Drawn into and not shown: not the kind of buffer it was taken for
++            target.pictures = 0;
++            target.skipped = false;
++        }
++        return target.skipped;
++    }
++
++    /// Once a game frame, for both screens' pictures.
++    void Decide() {
++        decided = frame;
++        const bool behind = !gpu.Renderer().IsWorkDone(drawn_before);
++        skipping = behind && in_a_row < (FastForward() ? MOST : MOST_AT_1X);
++        if (behind && !skipping) {
++            // As many left out as may be, and still behind: the game waits, as it did without this
++            gpu.Renderer().WaitForWork(drawn_before);
++        }
++        in_a_row = skipping ? in_a_row + 1 : 0;
++    }
++
++    bool IsScreenBuffer(PAddr from, PAddr to) const {
++        for (const auto& screen : gpu.PicaCore().regs.framebuffer_config) {
++            for (const PAddr buffer :
++                 {screen.address_left1, screen.address_left2, screen.address_right1, screen.address_right2}) {
++                if (buffer != 0 && from <= buffer && buffer < to) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    static void Mark(const TransferFacts& facts, bool skipped) {
++        for (auto& range : left_out) {
++            if (range.first < facts.dest_end && facts.dest < range.second) {
++                range = {};
++            }
++        }
++        if (skipped) {
++            *std::min_element(left_out.begin(), left_out.end()) = {facts.dest, facts.dest_end};
++        }
++    }
++
++    GPU& gpu;
++    std::array<Target, 8> targets{};
++    std::size_t last{};
++    u64 frame = 1;
++    u64 decided{};
++    /// The GPU's work up to the last frame that was drawn and the one before (RendererBase::WorkSent)
++    u64 last_drawn{};
++    u64 drawn_before{};
++    u64 drawn_in{};
++    u32 in_a_row{};
++    bool skipping{};
++    static inline std::atomic<bool> bounds{};
++    /// The display buffers whose newest picture was left out
++    static inline std::array<std::pair<PAddr, PAddr>, 8> left_out{};
++};
++
++} // namespace VideoCore
 diff --git a/src/video_core/pk_zoom.h b/src/video_core/pk_zoom.h
 new file mode 100644
 index 000000000..1ac18b1a7
@@ -334,6 +816,278 @@ index 000000000..1ac18b1a7
 +}
 +
 +} // namespace VideoCore::PkZoom
+diff --git a/src/video_core/rasterizer_accelerated.cpp b/src/video_core/rasterizer_accelerated.cpp
+index 0e63e0f9a..3580873cc 100644
+--- a/src/video_core/rasterizer_accelerated.cpp
++++ b/src/video_core/rasterizer_accelerated.cpp
+@@ -273,7 +273,9 @@ void RasterizerAccelerated::SyncDrawUniforms() {
+     // Sync clip plane uniforms
+     if (dirty.CheckClipping()) {
+         const auto raw_clip_coef = regs.rasterizer.GetClipCoef();
+-        vs_data.enable_clip1 = regs.rasterizer.clip_enable != 0;
++        vs_data.clip1 = regs.rasterizer.clip_enable != 0
++                            ? Pica::Shader::Generator::VSUniformData::ClipByPlane
++                            : Pica::Shader::Generator::VSUniformData::NoClip1;
+         vs_data.clip_coef = {raw_clip_coef.x.ToFloat32(), raw_clip_coef.y.ToFloat32(),
+                              raw_clip_coef.z.ToFloat32(), raw_clip_coef.w.ToFloat32()};
+         vs_data_dirty = true;
+diff --git a/src/video_core/rasterizer_accelerated.h b/src/video_core/rasterizer_accelerated.h
+index c0d694ba3..b1affa08f 100644
+--- a/src/video_core/rasterizer_accelerated.h
++++ b/src/video_core/rasterizer_accelerated.h
+@@ -26,6 +26,9 @@ public:
+ 
+     void AddTriangle(const Pica::OutputVertex& v0, const Pica::OutputVertex& v1,
+                      const Pica::OutputVertex& v2) override;
++    void DropTriangles() override {
++        vertex_batch.clear();
++    }
+ 
+     /// The console's shape of the top screen over the shape it is shown at, see
+     /// Pica::PicaCore::WideScales
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
+index 260e58ad8..42c057b92 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -2303,6 +2303,7 @@ bool RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
+                 }
+             }
+         }
++        bool opaque = false;
+         {
+             CITRA_TRACE_SCOPE_FMT("Surface::LoadFromGuestMemory {} {}x{} type {} @{:08X}",
+                                   PixelFormatAsString(surface.pixel_format), params.width,
+@@ -2316,10 +2317,13 @@ bool RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
+             // (The draw or copy this is for has been noted with what it reads)
+             WriteBack(params.addr, params.size);
+             if (!use_custom_textures || !UploadCustomSurface(surface_id, interval)) {
+-                UploadSurface(slot_surfaces[surface_id], interval);
++                opaque = UploadSurface(slot_surfaces[surface_id], interval);
+             }
+         }
+         notify_validated(params.GetInterval());
++        if (opaque) {
++            slot_surfaces[surface_id].opaque_regions.insert(params.GetInterval());
++        }
+     }
+ 
+     // Filtered mipmaps often look really bad. We can achieve better quality by
+@@ -2332,12 +2336,12 @@ bool RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
+ }
+ 
+ template <class T>
+-void RasterizerCache<T>::UploadSurface(Surface& surface, SurfaceInterval interval) {
++bool RasterizerCache<T>::UploadSurface(Surface& surface, SurfaceInterval interval) {
+     // A surface that holds a texture pack's picture takes no guest pixels: its image has the
+     // pack's size and format. (It comes here while the pack's picture for what the game wrote
+     // is still being read, and when that one cannot be used: it keeps the picture it has.)
+     if (surface.IsCustom()) {
+-        return;
++        return false;
+     }
+     MICROPROFILE_SCOPE(RasterizerCache_UploadSurface);
+     CITRA_TRACE_SCOPE("Surface::Upload");
+@@ -2359,7 +2363,7 @@ void RasterizerCache<T>::UploadSurface(Surface& surface, SurfaceInterval interva
+ 
+     MemoryRef source_ptr = memory.GetPhysicalRef(load_info.addr);
+     if (!source_ptr) [[unlikely]] {
+-        return;
++        return false;
+     }
+     // Read when the command is decoded, which may be after the game was told it is done
+     memory.NoteGpuReference(load_info.addr, load_info.end - load_info.addr,
+@@ -2390,6 +2394,7 @@ void RasterizerCache<T>::UploadSurface(Surface& surface, SurfaceInterval interva
+         .texture_level = surface.LevelOf(load_info.addr),
+     };
+     surface.Upload(upload, staging);
++    return IsOpaque(load_info.pixel_format, upload_data);
+ }
+ 
+ template <class T>
+@@ -2916,6 +2921,7 @@ void RasterizerCache<T>::InvalidateRegion(PAddr addr, u32 size, SurfaceId region
+         ASSERT(region_owner.type != SurfaceType::Texture);
+         ASSERT(addr >= region_owner.addr && addr + size <= region_owner.end);
+         ASSERT(region_owner.width == region_owner.stride);
++        region_owner.opaque_regions.erase(invalid_interval);
+         // A draw into what the draw before drew into finds it valid already
+         if (region_owner.IsRegionValid(invalid_interval)) {
+             region_owner.modification_tick++;
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache_base.h b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+index cb9607f71..b67d4bbd6 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+@@ -274,7 +274,8 @@ private:
+                          bool needs_contents = true, bool own_screen = false);
+ 
+     /// Copies pixel data in interval from the guest VRAM to the host GPU surface
+-    void UploadSurface(Surface& surface, SurfaceInterval interval);
++    /// Returns whether the pixels uploaded are known to be opaque
++    bool UploadSurface(Surface& surface, SurfaceInterval interval);
+ 
+     /// Uploads a custom texture identified with hash to the target surface
+     bool UploadCustomSurface(SurfaceId surface_id, SurfaceInterval interval);
+diff --git a/src/video_core/rasterizer_cache/surface_base.h b/src/video_core/rasterizer_cache/surface_base.h
+index 3798adcac..7edd75b4b 100644
+--- a/src/video_core/rasterizer_cache/surface_base.h
++++ b/src/video_core/rasterizer_cache/surface_base.h
+@@ -69,10 +69,16 @@ public:
+     void MarkValid(SurfaceInterval interval) {
+         invalid_regions.erase(interval);
+         given_regions.insert(interval);
++        opaque_regions.erase(interval);
+         modification_tick++;
+         validity_epoch++;
+     }
+ 
++    /// Whether no pixel of the picture is see-through, as far as is known (opaque_regions)
++    bool IsOpaque() const {
++        return !IsCustom() && boost::icl::contains(opaque_regions, GetInterval());
++    }
++
+     void MarkInvalid(SurfaceInterval interval) {
+         invalid_regions.insert(interval);
+         modification_tick++;
+@@ -82,6 +88,7 @@ public:
+     void MarkValid(const SurfaceRegions& regions) {
+         invalid_regions -= regions;
+         given_regions += regions;
++        opaque_regions -= regions;
+         modification_tick++;
+         validity_epoch++;
+     }
+@@ -146,6 +153,9 @@ public:
+     /// read or to draw into like that (see RasterizerCache::ValidateSurface). Whoever takes
+     /// from invalid_regions by hand adds here as well.
+     SurfaceRegions given_regions;
++    /// Of what is valid, what came from guest memory and has no pixel that is see-through: known
++    /// of a texture's data as it is uploaded, and no longer once anything else goes there
++    SurfaceRegions opaque_regions;
+     u32 fill_size = 0;
+     std::array<u8, 4> fill_data{};
+     u64 modification_tick = 1;
+diff --git a/src/video_core/rasterizer_cache/utils.cpp b/src/video_core/rasterizer_cache/utils.cpp
+index bcdbddcd4..296378283 100644
+--- a/src/video_core/rasterizer_cache/utils.cpp
++++ b/src/video_core/rasterizer_cache/utils.cpp
+@@ -72,6 +72,42 @@ void EncodeTexture(const SurfaceParams& surface_info, PAddr start_addr, PAddr en
+     UNIMPLEMENTED();
+ }
+ 
++bool IsOpaque(PixelFormat format, std::span<const u8> data) {
++    // Where a group of bytes holds alpha: all bits of `mask` in each of them set
++    const auto all_set = [data]<typename T>(T mask, std::size_t step, std::size_t count) {
++        for (std::size_t at = 0; at + sizeof(T) * count <= data.size(); at += step) {
++            for (std::size_t n = 0; n < count; n++) {
++                T value;
++                std::memcpy(&value, data.data() + at + n * sizeof(T), sizeof(T));
++                if ((value & mask) != mask) {
++                    return false;
++                }
++            }
++        }
++        return true;
++    };
++    switch (format) {
++    case PixelFormat::RGB8:
++    case PixelFormat::RGB565:
++    case PixelFormat::RG8:
++    case PixelFormat::I8:
++    case PixelFormat::I4:
++    case PixelFormat::ETC1:
++        return true;
++    case PixelFormat::RGBA8:
++        return all_set(u32{0x000000FF}, 4, 1);
++    case PixelFormat::RGB5A1:
++        return all_set(u16{0x0001}, 2, 1);
++    case PixelFormat::RGBA4:
++        return all_set(u16{0x000F}, 2, 1);
++    case PixelFormat::ETC1A4:
++        // The alpha of a block of 4x4 pixels, then its colour
++        return all_set(~u64{0}, 16, 1);
++    default:
++        return false;
++    }
++}
++
+ void DecodeTexture(const SurfaceParams& surface_info, PAddr start_addr, PAddr end_addr,
+                    std::span<u8> source, std::span<u8> dest, bool convert) {
+     const PixelFormat format = surface_info.pixel_format;
+diff --git a/src/video_core/rasterizer_cache/utils.h b/src/video_core/rasterizer_cache/utils.h
+index d36fe2def..ecc403be8 100644
+--- a/src/video_core/rasterizer_cache/utils.h
++++ b/src/video_core/rasterizer_cache/utils.h
+@@ -118,6 +118,12 @@ void EncodeTexture(const SurfaceParams& surface_info, PAddr start_addr, PAddr en
+ void DecodeTexture(const SurfaceParams& surface_info, PAddr start_addr, PAddr end_addr,
+                    std::span<u8> source, std::span<u8> dest, bool convert = false);
+ 
++/**
++ * Whether every pixel in the data of a texture has its alpha whole, going by the data alone: a
++ * format it does not read is said not to.
++ */
++bool IsOpaque(PixelFormat format, std::span<const u8> data);
++
+ /**
+  * Puts tiled ETC1 data into the blocks a GPU decodes (ETC2 RGB8, of which ETC1 is a part), in
+  * rows from the top of the picture (see SurfaceBase::keeps_etc_blocks). Half a byte a pixel.
+diff --git a/src/video_core/rasterizer_interface.h b/src/video_core/rasterizer_interface.h
+index fa41f355d..d6670a209 100644
+--- a/src/video_core/rasterizer_interface.h
++++ b/src/video_core/rasterizer_interface.h
+@@ -56,6 +56,9 @@ public:
+     /// Draw the current batch of triangles
+     virtual void DrawTriangles() = 0;
+ 
++    /// PokeDaisy: forget the batch of triangles instead, nobody gets to see them
++    virtual void DropTriangles() {}
++
+     /// Notify rasterizer that all caches should be flushed to 3DS memory
+     virtual void FlushAll() = 0;
+ 
+diff --git a/src/video_core/renderer_base.cpp b/src/video_core/renderer_base.cpp
+index 492f1f150..f3a874f54 100644
+--- a/src/video_core/renderer_base.cpp
++++ b/src/video_core/renderer_base.cpp
+@@ -123,7 +123,13 @@ Common::ResolutionScale RendererBase::GetBottomResolutionScaleFactor() {
+     // The setting: 0 for the top screen's scale, which dynamic resolution lowers and raises
+     // for both screens; a scale of its own stays as it is set
+     const float own = Settings::values.bottom_resolution_factor.GetValue();
+-    return own >= 1.f ? Common::ResolutionScale::Closest(own) : top;
++    if (own >= 1.f) {
++        return Common::ResolutionScale::Closest(own);
++    }
++    // PokeDaisy: the bottom screen is flat menus, which look the same at 2x as at more, and cost a
++    // small GPU an eighth of its time at 4x
++    const auto twice = Common::ResolutionScale::FromSteps(2 * Common::ResolutionScale::STEPS);
++    return IsShadingBound() && top > twice ? twice : top;
+ }
+ 
+ void RendererBase::GovernResolution() {
+diff --git a/src/video_core/renderer_base.h b/src/video_core/renderer_base.h
+index abcc50785..7a1fd1d89 100644
+--- a/src/video_core/renderer_base.h
++++ b/src/video_core/renderer_base.h
+@@ -146,6 +146,21 @@ public:
+     void RequestScreenshot(void* data, std::function<void(bool)> callback,
+                            const Layout::FramebufferLayout& layout);
+ 
++    /// PokeDaisy (pk_frame_skip.h): a number for what was recorded for the host's GPU so far, and
++    /// whether the GPU is done with all of it. From the thread that records.
++    [[nodiscard]] virtual u64 WorkSent() {
++        return 0;
++    }
++    [[nodiscard]] virtual bool IsWorkDone([[maybe_unused]] u64 work) {
++        return true;
++    }
++    virtual void WaitForWork([[maybe_unused]] u64 work) {}
++
++    /// PokeDaisy: whether the host's GPU is a small one (Vulkan::Instance::IsShadingBound)
++    [[nodiscard]] virtual bool IsShadingBound() const {
++        return false;
++    }
++
+ protected:
+     /// The part of EndFrame that is the GPU's, see ComposeFrame
+     void EndGpuFrame();
 diff --git a/src/video_core/renderer_software/sw_rasterizer.cpp b/src/video_core/renderer_software/sw_rasterizer.cpp
 index 1e82f8766..5fb02fc49 100644
 --- a/src/video_core/renderer_software/sw_rasterizer.cpp
@@ -355,19 +1109,194 @@ index 1e82f8766..5fb02fc49 100644
              // TODO: Apply the min and mag filters to the texture
              texture_color[i] = LookupTexture(texture_data, s, t, info);
          }
+diff --git a/src/video_core/renderer_vulkan/pk_ahead.h b/src/video_core/renderer_vulkan/pk_ahead.h
+new file mode 100644
+index 000000000..04d82c5e4
+--- /dev/null
++++ b/src/video_core/renderer_vulkan/pk_ahead.h
+@@ -0,0 +1,133 @@
++// PokeDaisy: the pipelines a game's shader cache has built ahead, as the game starts.
++//
++// All of them used to be queued at once, hundreds in a second, whatever the process had left: each one costs the driver
++// memory maps, and a process has 65,530 of them (vm.max_map_count). Past that every allocation fails, in the driver's
++// compiler too, and the app was gone a second after a 3DS game started (Crashlytics, the AYN Thor and the Retroid
++// Pocket Duo), at every start. So the rest are left for the draws that need them once the maps run low or the driver
++// says it's out of memory, and a start that never got through its list leaves a mark: the next ones build nothing ahead.
++
++#pragma once
++
++#include <array>
++#include <atomic>
++#include <chrono>
++#include <cstddef>
++#include <memory>
++#include <mutex>
++#include <string>
++#include <utility>
++#ifdef __linux__
++#include <algorithm>
++#include <vector>
++#include <fcntl.h>
++#include <unistd.h>
++#endif
++
++#include "common/file_util.h"
++#include "common/logging/log.h"
++
++namespace Vulkan {
++
++/// The memory maps this process has (0 where that can't be told).
++inline std::size_t MemoryMapCount() {
++    std::size_t count = 0;
++#ifdef __linux__
++    const int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
++    if (fd < 0) {
++        return 0;
++    }
++    static thread_local std::array<char, 32768> buffer;
++    for (ssize_t n; (n = read(fd, buffer.data(), buffer.size())) > 0;) {
++        count += std::count(buffer.data(), buffer.data() + n, '\n');
++    }
++    close(fd);
++#endif
++    return count;
++}
++
++/// One start's builds. Every queued build holds it; with the last one built (or dropped, the game closed) the mark goes.
++class AheadBuilds {
++public:
++    /// Three quarters of Linux's 65,530: the game, its textures and the driver still need room after this.
++    static constexpr std::size_t MAX_MAPS = 49000;
++    /// The starts that build nothing ahead after one that died building.
++    static constexpr char STARTS_LEFT_OUT = 8;
++
++    explicit AheadBuilds(std::string mark_, std::size_t max_maps_ = MAX_MAPS)
++        : mark{std::move(mark_)}, max_maps{max_maps_} {
++        char left = 0;
++        if (FileUtil::Exists(mark)) {
++            FileUtil::IOFile file{mark, "rb"};
++            if (!file.IsOpen() || file.ReadBytes(&left, 1) != 1) {
++                left = STARTS_LEFT_OUT; // an empty one is Azahar RF's own flag, from before this
++            }
++            LOG_WARNING(Render_Vulkan,
++                        "A start ended while its pipelines were built: none ahead this time ({} left)",
++                        static_cast<int>(left));
++            after_crash = left == STARTS_LEFT_OUT;
++            stopped = true;
++            finished = true; // nothing is built ahead, so this start has nothing to take back
++            if (--left <= 0) {
++                FileUtil::Delete(mark);
++                return;
++            }
++        } else {
++            left = STARTS_LEFT_OUT;
++        }
++        FileUtil::IOFile file{mark, "wb"};
++        if (file.IsOpen()) {
++            file.WriteBytes(&left, 1);
++        }
++    }
++
++    ~AheadBuilds() {
++        if (!finished) {
++            FileUtil::Delete(mark);
++        }
++    }
++
++    AheadBuilds(const AheadBuilds&) = delete;
++    AheadBuilds& operator=(const AheadBuilds&) = delete;
++
++    /// The start before this one died building.
++    [[nodiscard]] bool AfterCrash() const {
++        return after_crash;
++    }
++
++    /// The driver is out of memory: no more ahead.
++    void Stop(const char* why) {
++        if (!stopped.exchange(true)) {
++            LOG_WARNING(Render_Vulkan, "No more pipelines ahead ({}): the rest as they're drawn", why);
++        }
++    }
++
++    [[nodiscard]] bool Stopped() {
++        if (stopped) {
++            return true;
++        }
++        // Counting reads a few MB of text once there are tens of thousands: one thread, ten times a second
++        std::unique_lock lock{mutex, std::try_to_lock};
++        const auto now = std::chrono::steady_clock::now();
++        if (lock.owns_lock() && now >= next_count) {
++            if (MemoryMapCount() >= max_maps) {
++                Stop("memory maps");
++            }
++            next_count = std::chrono::steady_clock::now() + std::chrono::milliseconds{100};
++        }
++        return stopped;
++    }
++
++private:
++    const std::string mark;
++    const std::size_t max_maps;
++    std::atomic_bool stopped{false};
++    bool finished{false};
++    bool after_crash{false};
++    std::mutex mutex;
++    std::chrono::steady_clock::time_point next_count{};
++};
++
++/// A pipeline's place in the queue. A build ahead may be left out (AHEAD back to NONE) until a draw asks for it.
++enum class QueuedBuild : int { NONE, AHEAD, NEEDED };
++
++} // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.cpp b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
-index f22cfdda3..f570fab36 100644
+index f22cfdda3..db7842c10 100644
 --- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
 +++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
-@@ -19,6 +19,7 @@
+@@ -19,6 +19,8 @@
  #include "video_core/pica/pica_core.h"
  #include "video_core/post_processing.h"
  #include "video_core/renderer_vulkan/renderer_vulkan.h"
++#include "video_core/pk_frame_skip.h"
 +#include "video_core/pk_zoom.h"
  #include "video_core/renderer_vulkan/vk_memory_util.h"
  #include "video_core/renderer_vulkan/vk_shader_util.h"
  
-@@ -1916,6 +1917,8 @@ void RendererVulkan::UpdateWideFactor(const Layout::FramebufferLayout& main_layo
+@@ -419,7 +421,7 @@ void RendererVulkan::PrepareRendertarget() {
+             ConfigureFramebufferTexture(texture, framebuffer);
+         }
+ 
+-        LoadFBToScreenInfo(framebuffer, screen_infos[i], i == 1);
++        LoadFBToScreenInfo(framebuffer, screen_infos[i], i == 1, shown_from[i]);
+     }
+ }
+ 
+@@ -684,16 +686,23 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
+ }
+ 
+ void RendererVulkan::LoadFBToScreenInfo(const Pica::FramebufferConfig& framebuffer,
+-                                        ScreenInfo& screen_info, bool right_eye) {
++                                        ScreenInfo& screen_info, bool right_eye,
++                                        PAddr& shown) {
+ 
+     if (framebuffer.address_right1 == 0 || framebuffer.address_right2 == 0) {
+         right_eye = false;
+     }
+ 
+-    const PAddr framebuffer_addr =
++    PAddr framebuffer_addr =
+         framebuffer.active_fb == 0
+             ? (right_eye ? framebuffer.address_right1 : framebuffer.address_left1)
+             : (right_eye ? framebuffer.address_right2 : framebuffer.address_left2);
++    // PokeDaisy: a picture that was left out is not there to be shown: the one before it stays
++    if (shown != 0 && VideoCore::PkFrameSkip::IsLeftOut(framebuffer_addr) &&
++        !VideoCore::PkFrameSkip::IsLeftOut(shown)) {
++        framebuffer_addr = shown;
++    }
++    shown = framebuffer_addr;
+ 
+     LOG_TRACE(Render_Vulkan, "0x{:08x} bytes from 0x{:08x}({}x{}), fmt {:x}",
+               framebuffer.stride * framebuffer.height, framebuffer_addr, framebuffer.width.Value(),
+@@ -1916,6 +1925,8 @@ void RendererVulkan::UpdateWideFactor(const Layout::FramebufferLayout& main_layo
          }
      }
      rasterizer.SetWideFactor(wide_factor);
@@ -376,11 +1305,388 @@ index f22cfdda3..f570fab36 100644
      if (wide_factor != last_wide_factor) {
          last_wide_factor = wide_factor;
          const Layout::FramebufferLayout& where = shown ? *shown : main_layout;
+@@ -1956,7 +1967,7 @@ void RendererVulkan::Compose() {
+     // The image of the last VBlank again would be composed and queued a second time for
+     // nothing, and in the queue it gets in the way of the images that differ: it delays the
+     // next one or takes the place of the one before.
+-    const bool present_image = ShouldPresentImage();
++    const bool present_image = ShouldPresentImage() && !HoldsPicture();
+     if (present_image) {
+         PrepareRendertarget();
+         RenderScreenshot();
+@@ -2285,7 +2296,22 @@ std::optional<std::chrono::nanoseconds> RendererVulkan::TakeGpuTime(bool wanted)
+     return wanted ? busy : std::nullopt;
+ }
+ 
++bool RendererVulkan::HoldsPicture() const {
++    const auto left_out = [this](u32 screen) {
++        const auto& config = pica.regs.framebuffer_config[screen];
++        return VideoCore::PkFrameSkip::IsLeftOut(config.active_fb == 0 ? config.address_left1
++                                                                       : config.address_left2);
++    };
++    return shown_from[0] != 0 && shown_from[2] != 0 && left_out(0) && left_out(1);
++}
++
+ void RendererVulkan::LimitFramesAheadOfGpu() {
++    if (VideoCore::PkFrameSkip::Bounds()) {
++        // PokeDaisy: pictures are left out while the GPU is behind, which keeps it from falling
++        // further back than one, and waiting for it here would undo that
++        previous_game_frame_tick = 0;
++        return;
++    }
+     if (previous_game_frame_tick != 0) {
+         scheduler.Wait(previous_game_frame_tick);
+     }
+diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.h b/src/video_core/renderer_vulkan/renderer_vulkan.h
+index 3ae0d3ea7..fb7575fe7 100644
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.h
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.h
+@@ -131,6 +131,19 @@ public:
+     }
+     void TryPresent(int timeout_ms, bool is_secondary) override {}
+ 
++    u64 WorkSent() override {
++        return scheduler.CurrentTick();
++    }
++    bool IsWorkDone(u64 work) override {
++        return work == 0 || scheduler.IsDone(work);
++    }
++    bool IsShadingBound() const override {
++        return instance.IsShadingBound();
++    }
++    void WaitForWork(u64 work) override {
++        scheduler.Wait(work);
++    }
++
+ private:
+     /// The pipeline the screens are drawn with in that 3D mode, where nothing enlarges them
+     u32 PipelineFor(Settings::StereoRenderOption render_3d) const;
+@@ -159,6 +172,8 @@ private:
+     const Frame* drawn_frame{};
+     void PrepareRendertarget();
+     void LimitFramesAheadOfGpu() override;
++    /// PokeDaisy: whether no screen has a picture that was not left out since the last one shown
++    bool HoldsPicture() const;
+     bool AlwaysLimitsFramesAheadOfGpu() const override;
+     std::optional<std::chrono::nanoseconds> TakeGpuTime(bool wanted) override;
+     void RenderScreenshot();
+@@ -209,7 +224,7 @@ private:
+     void RunShaderPresets(const Frame& frame, const Layout::FramebufferLayout& layout);
+ 
+     void LoadFBToScreenInfo(const Pica::FramebufferConfig& framebuffer, ScreenInfo& screen_info,
+-                            bool right_eye);
++                            bool right_eye, PAddr& shown);
+     void FillScreen(Common::Vec3<u8> color, const TextureInfo& texture);
+ 
+ private:
+@@ -260,6 +275,8 @@ private:
+     std::unique_ptr<ShaderPresetRunner> preset_runner;
+ 
+     std::array<ScreenInfo, 3> screen_infos{};
++    /// PokeDaisy: the display buffer each screen was last shown from (pk_frame_skip.h)
++    std::array<PAddr, 3> shown_from{};
+     PresentUniformData draw_info{};
+     vk::ClearColorValue clear_color{};
+ 
+diff --git a/src/video_core/renderer_vulkan/vk_blit_helper.cpp b/src/video_core/renderer_vulkan/vk_blit_helper.cpp
+index 937daa8f4..6ffd0e070 100644
+--- a/src/video_core/renderer_vulkan/vk_blit_helper.cpp
++++ b/src/video_core/renderer_vulkan/vk_blit_helper.cpp
+@@ -521,10 +521,36 @@ std::optional<Common::Vec2i> BlitHelper::CopyStencil(Surface& source) {
+     }
+     const vk::Image image = source.Image();
+     // (A depth and stencil image's copy begins at a multiple of four bytes)
+-    const auto [data, offset, wrapped] = stencil_buffer->Map(static_cast<u32>(size), 4);
+-    stencil_buffer->Commit(static_cast<u32>(size));
++    // PokeDaisy: only the GPU writes this buffer and reads it, so it is the GPU that waits for
++    // what still reads an older copy, once a round. Taken from the buffer's own Map, the emulation
++    // waited for the GPU to get there: at 4x a few pictures of a place with a dozen of these a frame
++    // fill the buffer, and leaving pictures out (PkFrameSkip) came to nothing (Pokemon X's grass).
++    stencil_used = Common::AlignUp<u64>(stencil_used, 4);
++    const bool wrapped = stencil_used + size > stencil_capacity;
++    if (wrapped) {
++        stencil_used = 0;
++    }
++    const u32 offset = static_cast<u32>(stencil_used);
++    stencil_used += size;
+ 
+     renderpass_cache.EndRendering();
++    if (wrapped) {
++        scheduler.Record([buffer = stencil_buffer->Handle()](vk::CommandBuffer cmdbuf) {
++            const vk::BufferMemoryBarrier barrier = {
++                .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
++                .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
++                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .buffer = buffer,
++                .offset = 0,
++                .size = VK_WHOLE_SIZE,
++            };
++            cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer |
++                                       vk::PipelineStageFlagBits::eComputeShader |
++                                       vk::PipelineStageFlagBits::eFragmentShader,
++                                   vk::PipelineStageFlagBits::eTransfer, {}, {}, barrier, {});
++        });
++    }
+     scheduler.Record([image, extent, offset, buffer = stencil_buffer->Handle(),
+                       aspect = source.Aspect(), access = source.AccessFlags(),
+                       stages = source.PipelineStageFlags()](vk::CommandBuffer cmdbuf) {
+diff --git a/src/video_core/renderer_vulkan/vk_blit_helper.h b/src/video_core/renderer_vulkan/vk_blit_helper.h
+index 80f131d02..17b0c5036 100644
+--- a/src/video_core/renderer_vulkan/vk_blit_helper.h
++++ b/src/video_core/renderer_vulkan/vk_blit_helper.h
+@@ -129,6 +129,7 @@ private:
+ 
+     /// Stencil copied for the shaders that read it (CopyStencil), and its view of bytes
+     std::unique_ptr<StreamBuffer> stencil_buffer;
++    u64 stencil_used{}; ///< of stencil_capacity, in this round
+     vk::BufferView stencil_view;
+     u64 stencil_capacity{};
+     /// The shaders that read the stencil from that copy, and their pipelines
 diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
-index 2c1209188..e6239947d 100644
+index 2c1209188..565769bc3 100644
 --- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
 +++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
-@@ -748,11 +748,8 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+@@ -125,6 +125,7 @@ std::atomic_bool background_builds_throttled{false};
+ struct BuildCores {
+     cpu_set_t all;
+     cpu_set_t slowest;
++    cpu_set_t others;
+     bool has_slowest;
+ };
+ 
+@@ -143,6 +144,7 @@ BuildCores FindBuildCores() {
+     BuildCores cores{};
+     CPU_ZERO(&cores.all);
+     CPU_ZERO(&cores.slowest);
++    CPU_ZERO(&cores.others);
+     if (max_freqs.empty()) {
+         return cores;
+     }
+@@ -151,6 +153,8 @@ BuildCores FindBuildCores() {
+         CPU_SET(cpu, &cores.all);
+         if (max_freqs[cpu] == slowest) {
+             CPU_SET(cpu, &cores.slowest);
++        } else {
++            CPU_SET(cpu, &cores.others);
+         }
+     }
+     cores.has_slowest = CPU_COUNT(&cores.slowest) < CPU_COUNT(&cores.all);
+@@ -165,9 +169,13 @@ const BuildCores& Cores() {
+ /// Where a build worker is: as it was made (the workers are made on the emulation thread and so
+ /// came to its cores, the fast ones, where every build then competed with it), on all cores, or
+ /// held back
+-enum class Placement { Unplaced, AsMade, AllCores, HeldBack };
++enum class Placement { Unplaced, AsMade, AllCores, HeldBack, HeldBackFast };
+ thread_local Placement placement = Placement::Unplaced;
+ 
++bool IsHeldBack(Placement where) {
++    return where == Placement::HeldBack || where == Placement::HeldBackFast;
++}
++
+ /// The build workers, each in a place of its own from its first job to its end, so that one a
+ /// draw comes to wait for can be let go by the thread that waits (LetBuilderGo). `held` and the
+ /// scheduling that goes with it change under the mutex, by the worker itself or by who lets it
+@@ -244,6 +252,51 @@ bool Shader::CompileIfUnclaimed() {
+     return true;
+ }
+ 
++namespace {
++/// PokeDaisy: pipelines on the workers' lists whose draws are left out meanwhile, and the workers
++/// on the faster cores for them
++std::atomic<int> missing_pipelines{};
++std::atomic<int> workers_on_fast_cores{};
++std::atomic_bool fast_cores_for_missing{false};
++
++/// For as long as a worker builds one: on the faster cores, where much is missing.
++class MissingPipelineJob {
++public:
++    explicit MissingPipelineJob(bool counted_) : counted{counted_} {
++        // (A few that are missing are small things that come a moment later; more are scenery)
++        constexpr int MUCH = 6;
++        constexpr int WORKERS = 2;
++        if (!fast_cores_for_missing.load(std::memory_order_relaxed) ||
++            missing_pipelines.load(std::memory_order_relaxed) < MUCH) {
++            return;
++        }
++        on_fast = workers_on_fast_cores.fetch_add(1, std::memory_order_relaxed) < WORKERS;
++        if (!on_fast) {
++            workers_on_fast_cores.fetch_sub(1, std::memory_order_relaxed);
++        }
++    }
++    ~MissingPipelineJob() {
++        if (on_fast) {
++            workers_on_fast_cores.fetch_sub(1, std::memory_order_relaxed);
++        }
++        if (counted) {
++            missing_pipelines.fetch_sub(1, std::memory_order_relaxed);
++        }
++    }
++    bool OnFastCores() const {
++        return on_fast;
++    }
++
++private:
++    bool counted;
++    bool on_fast{};
++};
++} // Anonymous namespace
++
++void SetFastCoresForMissingPipelines(bool on) {
++    fast_cores_for_missing.store(on, std::memory_order_relaxed);
++}
++
+ void SetBackgroundBuildsThrottled(bool throttled) {
+     if (background_builds_throttled.exchange(throttled, std::memory_order_relaxed) == throttled) {
+         return;
+@@ -255,7 +308,8 @@ void SetBackgroundBuildsThrottled(bool throttled) {
+ #endif
+ }
+ 
+-void PlaceBuildWorker(bool background, [[maybe_unused]] int normal_nice) {
++void PlaceBuildWorker(bool background, [[maybe_unused]] int normal_nice,
++                      [[maybe_unused]] bool much_missing) {
+ #ifdef __ANDROID__
+     // The niceness of the threads that are given way to
+     constexpr int BELOW_OTHERS = 10;
+@@ -264,11 +318,11 @@ void PlaceBuildWorker(bool background, [[maybe_unused]] int normal_nice) {
+         (Common::TraceMarkers::Experiments5() & Common::TraceMarkers::LegacyBuildPlacement)
+             ? Placement::AsMade
+         : background && place && background_builds_throttled.load(std::memory_order_relaxed)
+-            ? Placement::HeldBack
++            ? (much_missing ? Placement::HeldBackFast : Placement::HeldBack)
+             : Placement::AllCores;
+     static thread_local cpu_set_t made_cores;
+     static thread_local int made_nice = 0;
+-    if (placement == Placement::HeldBack && place &&
++    if (IsHeldBack(placement) && place &&
+         place->let_go.exchange(false, std::memory_order_relaxed)) {
+         // Let go while a draw waited for what it had in hand (LetBuilderGo): it has run as a
+         // worker on all cores since
+@@ -297,7 +351,7 @@ void PlaceBuildWorker(bool background, [[maybe_unused]] int normal_nice) {
+     // back, scheduling and all, or not
+     std::scoped_lock lock{worker_places_mutex};
+     if (place) {
+-        place->held = wanted == Placement::HeldBack;
++        place->held = IsHeldBack(wanted);
+         place->let_go.store(false, std::memory_order_relaxed);
+     }
+ 
+@@ -320,7 +374,10 @@ void PlaceBuildWorker(bool background, [[maybe_unused]] int normal_nice) {
+     if (!on_slowest) {
+         // All cores as far as the system lets the app have them (it leaves out the others), or
+         // the cores the thread was made with
+-        const cpu_set_t& set = wanted == Placement::AsMade ? made_cores : cores.all;
++        const cpu_set_t& set = wanted == Placement::AsMade ? made_cores
++                               : wanted == Placement::HeldBackFast && cores.has_slowest
++                                   ? cores.others
++                                   : cores.all;
+         if (CPU_COUNT(&set) != 0 && sched_setaffinity(0, sizeof(set), &set) != 0) {
+             LOG_WARNING(Render_Vulkan, "Could not place a build worker: {}", errno);
+         }
+@@ -329,13 +386,12 @@ void PlaceBuildWorker(bool background, [[maybe_unused]] int normal_nice) {
+     // wakes up, the emulation thread above all, takes the core from it at once. A lower nice
+     // value alone still shares the core for a while.
+     const sched_param param{};
+-    if (sched_setscheduler(0, wanted == Placement::HeldBack ? SCHED_IDLE : SCHED_OTHER, &param) !=
+-        0) {
++    if (sched_setscheduler(0, IsHeldBack(wanted) ? SCHED_IDLE : SCHED_OTHER, &param) != 0) {
+         LOG_WARNING(Render_Vulkan, "Could not set a build worker's scheduling: {}", errno);
+     }
+-    const int nice = wanted == Placement::AsMade     ? made_nice
+-                     : wanted == Placement::HeldBack ? std::max(normal_nice, BELOW_OTHERS)
+-                                                     : normal_nice;
++    const int nice = wanted == Placement::AsMade ? made_nice
++                     : IsHeldBack(wanted)        ? std::max(normal_nice, BELOW_OTHERS)
++                                                 : normal_nice;
+     if (setpriority(PRIO_PROCESS, static_cast<id_t>(tid), nice) != 0) {
+         LOG_WARNING(Render_Vulkan, "Could not set a build worker's priority: {}", errno);
+     }
+@@ -349,7 +405,7 @@ void LetBuilderGo([[maybe_unused]] int builder) {
+     }
+     // A held-back worker that waits for another is background work itself, unless it was let
+     // go for a waiting draw and is on that draw's errand now
+-    if (placement == Placement::HeldBack &&
++    if (IsHeldBack(placement) &&
+         !(own_worker_place.place &&
+           own_worker_place.place->let_go.load(std::memory_order_relaxed))) {
+         return;
+@@ -378,7 +434,8 @@ void LetBuilderGo([[maybe_unused]] int builder) {
+ #endif
+ }
+ 
+-bool GraphicsPipeline::TryBuild(bool wait_built, bool for_draw) {
++bool GraphicsPipeline::TryBuild(bool wait_built, bool for_draw,
++                                std::shared_ptr<AheadBuilds> ahead) {
+     if (for_draw) {
+         if (first_asked == ShaderTiming::Clock::time_point{}) {
+             first_asked = ShaderTiming::Clock::now();
+@@ -390,8 +447,16 @@ bool GraphicsPipeline::TryBuild(bool wait_built, bool for_draw) {
+ 
+     // The pipeline is currently being compiled. We can either wait for it
+     // or skip the draw.
+-    if (is_pending) {
+-        return wait_built;
++    if (!ahead) {
++        // Queued to be built ahead and now needed: it may no longer be left out. (One look: between two, a worker
++        // may take it, and it would be queued again.)
++        QueuedBuild as = QueuedBuild::AHEAD;
++        if (queued_as.compare_exchange_strong(as, QueuedBuild::NEEDED) ||
++            as == QueuedBuild::NEEDED) {
++            return wait_built;
++        }
++    } else if (ahead->Stopped()) {
++        return false;
+     }
+ 
+     // The shaders may still be on their way through the shader workers. The build is queued
+@@ -425,23 +490,42 @@ bool GraphicsPipeline::TryBuild(bool wait_built, bool for_draw) {
+ 
+     // Fallback to (a)synchronous compilation
+     queued = ShaderTiming::Clock::now();
++    queued_as = ahead ? QueuedBuild::AHEAD : QueuedBuild::NEEDED;
+     // A draw that waits has the render thread stand still until this is built, and when the
+     // scene has just changed the workers have dozens of other pipelines on their lists and
+     // each of them is in the middle of one: such a build goes to workers kept for it, and
+     // starts at once (measured: 5 and 16 ms before a worker was free, with fragment stages
+     // of 14 and 16 ms to build after that)
+     const bool waited_for = wait_built && urgent_worker != worker;
+-    (wait_built ? urgent_worker : worker)->QueueWork([this, waited_for, wait_built] {
++    const bool missing = !wait_built && !ahead;
++    if (missing) {
++        missing_pipelines.fetch_add(1, std::memory_order_relaxed);
++    }
++    (wait_built ? urgent_worker : worker)->QueueWork([this, waited_for, wait_built, missing,
++                                                         ahead = std::move(ahead)] {
++        const MissingPipelineJob job{missing};
++        if (ahead) {
++            QueuedBuild as = QueuedBuild::AHEAD;
++            if (ahead->Stopped()) {
++                if (queued_as.compare_exchange_strong(as, QueuedBuild::NONE)) {
++                    return; // left for the draw that needs it
++                }
++            } else {
++                queued_as.compare_exchange_strong(as, QueuedBuild::NEEDED);
++            }
++        }
+         if (waited_for) {
+             RunAheadOfOtherBuilds();
+         } else {
+-            PlaceBuildWorker(!wait_built);
++            PlaceBuildWorker(!wait_built, 0, job.OnFastCores());
+         }
+         if (!build_claimed.test_and_set()) {
+             Build();
++            if (ahead && out_of_memory) {
++                ahead->Stop("the driver's memory");
++            }
+         }
+     });
+-    is_pending = true;
+     return wait_built;
+ }
+ 
+@@ -748,11 +832,8 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
          instance.IsPipelineCreationCacheControlSupported()) {
          vk::GraphicsPipelineCreateInfo whole_info = pipeline_info;
          whole_info.flags |= vk::PipelineCreateFlagBits::eFailOnPipelineCompileRequiredEXT;
@@ -394,7 +1700,7 @@ index 2c1209188..e6239947d 100644
      }
      if (found_whole) {
          // Nothing left to do
-@@ -771,6 +768,7 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+@@ -771,6 +852,7 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
          using Subset = vk::GraphicsPipelineLibraryFlagBitsEXT;
          using States = boost::container::static_vector<vk::DynamicState, 8>;
  
@@ -402,7 +1708,7 @@ index 2c1209188..e6239947d 100644
          // Returns the part, built here unless it is there already; nothing if it would have
          // to be compiled, or is being compiled by another thread, and that is not wanted
          const auto get_part = [&](u64 key, Subset subset, vk::GraphicsPipelineCreateInfo part_info,
-@@ -823,14 +821,18 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+@@ -823,14 +905,20 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
                          part_cache = vk::PipelineCache{own};
                      }
                  }
@@ -418,6 +1724,8 @@ index 2c1209188..e6239947d 100644
 +                }
 +                if (part_result != vk::Result::eSuccess) {
 +                    part_refused = true;
++                    out_of_memory = part_result == vk::Result::eErrorOutOfHostMemory ||
++                                    part_result == vk::Result::eErrorOutOfDeviceMemory;
                      return nullptr;
                  }
 -                ASSERT_MSG(part_result.result == vk::Result::eSuccess,
@@ -427,7 +1735,7 @@ index 2c1209188..e6239947d 100644
                  part.is_built.store(true, std::memory_order_release);
              }
              spent_ms += ShaderTiming::MsSince(part_start);
-@@ -923,6 +925,12 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+@@ -923,6 +1011,12 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
                           .renderPass = pipeline_info.renderPass,
                       },
                       blend_states, layout_ms);
@@ -440,7 +1748,7 @@ index 2c1209188..e6239947d 100644
          if (std::ranges::any_of(libraries, [](vk::Pipeline part) { return !part; })) {
              return false;
          }
-@@ -940,26 +948,45 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+@@ -940,26 +1034,47 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
          if (fail_on_compile_required) {
              linked_info.flags |= vk::PipelineCreateFlagBits::eFailOnPipelineCompileRequiredEXT;
          }
@@ -487,6 +1795,8 @@ index 2c1209188..e6239947d 100644
 +            result = CreatePipeline(vk::PipelineCache{}, pipeline_info, target);
 +        }
 +        if (result != vk::Result::eSuccess) {
++            out_of_memory = !optimize && (result == vk::Result::eErrorOutOfHostMemory ||
++                                          result == vk::Result::eErrorOutOfDeviceMemory);
 +            LOG_ERROR(Render_Vulkan, "Graphics pipeline creation failed ({}): its draws are skipped",
 +                      vk::to_string(result));
 +            if (optimize) {
@@ -498,34 +1808,65 @@ index 2c1209188..e6239947d 100644
          }
      }
      current.store(optimize ? *optimized : *pipeline, std::memory_order_release);
-@@ -1008,4 +1035,22 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+@@ -1008,4 +1123,20 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
      return true;
  }
  
 +vk::Result GraphicsPipeline::CreatePipeline(vk::PipelineCache cache,
 +                                            const vk::GraphicsPipelineCreateInfo& create_info,
 +                                            vk::UniquePipeline& out) {
-+    try {
-+        auto result = instance.GetDevice().createGraphicsPipelineUnique(cache, create_info);
-+        if (result.result == vk::Result::eSuccess) {
-+            out = std::move(result.value);
-+        }
-+        return result.result;
-+    } catch (const vk::SystemError& err) {
-+        LOG_ERROR(Render_Vulkan, "createGraphicsPipeline: {}", err.what());
-+        return static_cast<vk::Result>(err.code().value());
-+    } catch (const std::exception& err) {
-+        LOG_ERROR(Render_Vulkan, "createGraphicsPipeline: {}", err.what());
-+        return vk::Result::eErrorUnknown;
++    // The call that returns its result: with the process out of memory, making the exception the other one throws
++    // aborts the app before any catch sees it (vk::errorCategory, Crashlytics).
++    const vk::Device device = instance.GetDevice();
++    vk::Pipeline made;
++    const vk::Result result = device.createGraphicsPipelines(cache, 1, &create_info, nullptr, &made);
++    if (result == vk::Result::eSuccess) {
++        out = vk::UniquePipeline{made, {device}};
++    } else if (made) {
++        device.destroyPipeline(made);
 +    }
++    return result;
 +}
 +
  } // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
-index 2784407d9..91d4dffeb 100644
+index 2784407d9..94342f5a0 100644
 --- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
 +++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
-@@ -471,7 +471,16 @@ public:
+@@ -15,6 +15,7 @@
+ #include "video_core/pica/regs_pipeline.h"
+ #include "video_core/pica/regs_rasterizer.h"
+ #include "video_core/rasterizer_cache/pixel_format.h"
++#include "video_core/renderer_vulkan/pk_ahead.h"
+ #include "video_core/renderer_vulkan/vk_common.h"
+ 
+ #define LAYOUT_HASH static_cast<u64>(sizeof(T)), static_cast<u64>(alignof(T))
+@@ -327,7 +328,13 @@ void SetBackgroundBuildsThrottled(bool throttled);
+ /// Called by a build or compile worker at the start of each job: puts the thread where
+ /// SetBackgroundBuildsThrottled says when `background` (nothing waits for the job), on all cores
+ /// otherwise. `normal_nice` is the thread's priority when not held back.
+-void PlaceBuildWorker(bool background, int normal_nice = 0);
++/// With `much_missing` a worker held back has the faster cores, as idle as it is.
++void PlaceBuildWorker(bool background, int normal_nice = 0, bool much_missing = false);
++
++/// PokeDaisy: whether two workers take the faster cores while many pipelines are missing. The
++/// slowest cores of a small device take a second or more over each, and a place seen for the
++/// first time stood there with nothing but its people for twenty (Snapdragon 665).
++void SetFastCoresForMissingPipelines(bool on);
+ 
+ /// The calling thread as build workers are known by (0 where threads are not placed): what a
+ /// shader, a pipeline part and a pipeline note of the thread that is building them
+@@ -456,7 +463,8 @@ public:
+     ~GraphicsPipeline();
+ 
+     /// `for_draw` is false when the pipeline is built ahead of any draw, from the disk cache
+-    bool TryBuild(bool wait_built, bool for_draw = true);
++    /// [ahead]: from the shader cache as the game starts, not for a draw (pk_ahead.h).
++    bool TryBuild(bool wait_built, bool for_draw = true, std::shared_ptr<AheadBuilds> ahead = {});
+ 
+     /// With `optimize` the pipeline, already put together from parts, is built in one piece
+     bool Build(bool fail_on_compile_required = false, bool for_waiting_draw = false,
+@@ -471,7 +479,16 @@ public:
          return vk::Pipeline{current.load(std::memory_order_acquire)};
      }
  
@@ -535,14 +1876,24 @@ index 2784407d9..91d4dffeb 100644
 +    }
 +
  private:
-+    /// createGraphicsPipelineUnique without throwing: the result, or the error a throw carried.
++    /// createGraphicsPipelines without throwing: its result.
 +    vk::Result CreatePipeline(vk::PipelineCache cache, const vk::GraphicsPipelineCreateInfo& info,
 +                              vk::UniquePipeline& out);
 +
      const Instance& instance;
      RenderManager& renderpass_cache;
      Common::ThreadWorker* worker;
-@@ -502,6 +511,7 @@ private:
+@@ -491,7 +508,8 @@ private:
+ 
+     PipelineInfo info;
+     std::array<Shader*, 3> stages;
+-    bool is_pending{};
++    std::atomic<QueuedBuild> queued_as{QueuedBuild::NONE};
++    bool out_of_memory{}; // the build's own thread only
+     /// Set by whoever builds the pipeline after it was queued: a worker, or a thread waiting
+     std::atomic_flag build_claimed;
+     /// The thread that builds it (BuilderId), for LetBuilderGo
+@@ -502,6 +520,7 @@ private:
      std::chrono::steady_clock::time_point first_asked{};
      std::chrono::steady_clock::time_point queued{};
      std::atomic<u32> draws_left_out{};
@@ -550,11 +1901,144 @@ index 2784407d9..91d4dffeb 100644
  };
  
  } // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_instance.cpp b/src/video_core/renderer_vulkan/vk_instance.cpp
+index a51f72167..2582aff6d 100644
+--- a/src/video_core/renderer_vulkan/vk_instance.cpp
++++ b/src/video_core/renderer_vulkan/vk_instance.cpp
+@@ -889,4 +889,15 @@ void Instance::CollectToolingInfo() {
+     }
+ }
+ 
++bool Instance::IsShadingBound() const {
++    // "Adreno (TM) 610", "Turnip Adreno (TM) 610"
++    const std::string_view name = GetModelName();
++    const auto at = name.find("Adreno (TM) ");
++    if (at == std::string_view::npos) {
++        return false;
++    }
++    const u32 model = static_cast<u32>(std::atoi(std::string{name.substr(at + 12)}.c_str()));
++    return model >= 500 && model <= 620;
++}
++
+ } // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_instance.h b/src/video_core/renderer_vulkan/vk_instance.h
+index 7b0704a7c..3760bf937 100644
+--- a/src/video_core/renderer_vulkan/vk_instance.h
++++ b/src/video_core/renderer_vulkan/vk_instance.h
+@@ -311,6 +311,11 @@ public:
+         return properties.deviceName;
+     }
+ 
++    /// A GPU that a scene at a raised resolution keeps busy with fragment shading more than with
++    /// anything else: the smallest Adrenos of the 600 series and what came before them. Their
++    /// shaders are made as short as they can be where nobody sees a difference.
++    bool IsShadingBound() const;
++
+     /// Returns the pipeline cache unique identifier
+     const auto GetPipelineCacheUUID() const {
+         return properties.pipelineCacheUUID;
 diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
-index f58679754..7496cadee 100644
+index f58679754..6a96866ec 100644
 --- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
 +++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
-@@ -855,6 +855,10 @@ GraphicsPipeline* PipelineCache::FindPipeline(PipelineInfo& info, bool wait_buil
+@@ -263,6 +263,7 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
+       wide_trivial_vertex_shader{instance, vk::ShaderStageFlagBits::eVertex,
+                                  GLSL::GenerateTrivialVertexShader(
+                                      instance.IsShaderClipDistanceSupported(), true, true)} {
++    SetFastCoresForMissingPipelines(instance.IsShadingBound());
+     scheduler.RegisterOnDispatch([this] { update_queue.Flush(); });
+     // Nothing waits for what the optimizer builds, so it gives way to everything else. It is
+     // one thread, which this therefore runs on.
+@@ -287,6 +288,8 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
+         .vk_disable_spirv_optimizer = Settings::values.disable_spirv_optimizer.GetValue(),
+         .vk_use_spirv_generator = Settings::values.spirv_shader_gen.GetValue(),
+         .is_vulkan = true,
++        .vk_whole_handed_on = instance.GetDriverID() == vk::DriverIdKHR::eQualcommProprietary,
++        .vk_stages_unrounded = instance.IsShadingBound(),
+     };
+ 
+     const auto& traits = instance.GetAllTraits();
+@@ -457,12 +460,10 @@ void PipelineCache::LoadCache(const std::atomic_bool& stop_loading,
+                               const VideoCore::DiskResourceLoadCallback& callback) {
+     // Loading has all cores; what is still being built when the game starts is held back
+     SetBackgroundBuildsThrottled(false);
+-    const bool flag_set = SetCacheLoadFlag(GetProgramID());
++    ahead = StartAhead(GetProgramID());
+     LoadDriverPipelineDiskCache(stop_loading, callback);
+     LoadDiskCache(stop_loading, callback);
+-    if (flag_set) {
+-        QueueClearCacheLoadFlag(GetProgramID());
+-    }
++    ahead.reset();
+     SetBackgroundBuildsThrottled(true);
+ }
+ 
+@@ -490,7 +491,7 @@ void PipelineCache::SwitchCache(u64 title_id, const std::atomic_bool& stop_loadi
+ 
+     SetBackgroundBuildsThrottled(false);
+     SCOPE_EXIT({ SetBackgroundBuildsThrottled(true); });
+-    const bool flag_set = SetCacheLoadFlag(title_id);
++    ahead = StartAhead(title_id);
+ 
+     // Save current driver cache, if one was loaded, update program ID and load the new driver cache
+     if (curr_disk_cache) {
+@@ -501,39 +502,15 @@ void PipelineCache::SwitchCache(u64 title_id, const std::atomic_bool& stop_loadi
+ 
+     // Switch the disk shader cache after driver cache is switched
+     SwitchDiskCache(title_id, stop_loading, callback);
+-    if (flag_set) {
+-        QueueClearCacheLoadFlag(title_id);
+-    }
++    ahead.reset();
+ }
+ 
+-bool PipelineCache::LoadCacheCrashed(u64 title_id) const {
+-    return Settings::values.use_disk_shader_cache && !load_flag_titles.contains(title_id) &&
+-           FileUtil::Exists(GetLoadFlagPath(title_id));
+-}
+-
+-bool PipelineCache::SetCacheLoadFlag(u64 title_id) {
+-    // Buggy drivers can crash while building the cached pipelines, and the crash would then repeat
+-    // on every load. The flag lets the next load detect it and warn the user.
++std::shared_ptr<AheadBuilds> PipelineCache::StartAhead(u64 title_id) const {
+     if (!Settings::values.use_disk_shader_cache || !EnsureDirectories()) {
+-        return false;
+-    }
+-    load_flag_titles.insert(title_id);
+-    if (!FileUtil::CreateEmptyFile(GetLoadFlagPath(title_id))) {
+-        LOG_ERROR(Render_Vulkan, "Failed to create the load flag of title_id={:016X}", title_id);
+-        return false;
++        return {};
+     }
+-    return true;
+-}
+-
+-void PipelineCache::QueueClearCacheLoadFlag(u64 title_id) {
+-    pipeline_workers.QueueWork([path = GetLoadFlagPath(title_id), disk_cache = curr_disk_cache] {
+-        disk_cache->WaitLoadCachedPipelines();
+-        FileUtil::Delete(path);
+-    });
+-}
+-
+-std::string PipelineCache::GetLoadFlagPath(u64 title_id) const {
+-    return fmt::format("{}{:016X}-loading.flag", GetPipelineCacheDir(), title_id);
++    return std::make_shared<AheadBuilds>(
++        fmt::format("{}{:016X}-loading.flag", GetPipelineCacheDir(), title_id));
+ }
+ 
+ void PipelineCache::LoadDriverPipelineDiskCache(
+@@ -583,6 +560,10 @@ void PipelineCache::LoadDriverPipelineDiskCache(
+     // driver's identity and headed by that identity in full
+     const u64 program_id = GetProgramID();
+     const std::string cache_file_path = GetDriverCachePath(program_id);
++    if (ahead && ahead->AfterCrash()) {
++        // It may have been this file that the driver didn't get through: it's made again
++        FileUtil::Delete(cache_file_path);
++    }
+     const auto read_file = [](const std::string& path, std::vector<u8>& data) {
+         FileUtil::IOFile file{path, "rb"};
+         if (!file.IsOpen()) {
+@@ -855,6 +836,10 @@ GraphicsPipeline* PipelineCache::FindPipeline(PipelineInfo& info, bool wait_buil
      if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built, for_draw)) {
          return nullptr;
      }
@@ -565,7 +2049,7 @@ index f58679754..7496cadee 100644
      return pipeline;
  }
  
-@@ -1007,7 +1011,10 @@ void PipelineCache::BindFound(GraphicsPipeline* pipeline, const PipelineInfo& in
+@@ -1007,8 +992,12 @@ void PipelineCache::BindFound(GraphicsPipeline* pipeline, const PipelineInfo& in
                               built_here ? "built on the render thread" : "a worker had it");
                  }
              }
@@ -575,13 +2059,116 @@ index f58679754..7496cadee 100644
 +                cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());
 +            }
          }
++        bound_to_draw = !pipeline->Failed();
  
          cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *pipeline_layout, 0,
+                                   descriptor_sets, offsets);
+@@ -1101,11 +1090,11 @@ void PipelineCache::UseFragmentShader(const Pica::RegsInternal& regs,
+                                       const Pica::Shader::UserConfig& user,
+                                       bool depth_from_viewport, bool host_scissor,
+                                       bool color_unused, u32 rows_from_top, u32 flat_zero,
+-                                      u32 flat_one, u32 own_pixel) {
++                                      u32 flat_one, u32 own_pixel, bool no_alpha_test) {
+ 
+     auto res = curr_disk_cache->UseFragmentShader(regs, user, depth_from_viewport, host_scissor,
+                                                   color_unused, rows_from_top, flat_zero, flat_one,
+-                                                  own_pixel);
++                                                  own_pixel, no_alpha_test);
+ 
+     if (res.has_value()) {
+         current_shaders[ProgramType::FS] = (*res).second;
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.h b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+index fb589b233..e5d57df09 100644
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+@@ -70,10 +70,13 @@ public:
+     void SwitchCache(u64 title_id, const std::atomic_bool& stop_loading = std::atomic_bool{false},
+                      const VideoCore::DiskResourceLoadCallback& callback = {});
+ 
+-    /// Returns true when the emulator crashed the last time it loaded the caches of the title
+-    bool LoadCacheCrashed(u64 title_id) const;
+-
+     /// Binds a pipeline using the provided information
++    /// For the commands of a draw, as they run: the last BindPipeline's is bound. One the driver refused after its draw
++    /// was recorded isn't, and a draw with none crashed Adreno's driver (PokeDaisy, Crashlytics).
++    [[nodiscard]] bool BoundToDraw() const noexcept {
++        return bound_to_draw;
++    }
++
+     /// `vertices` is for the log only: what a draw that had to wait was
+     bool BindPipeline(PipelineInfo& info, bool wait_built = false, u32 vertices = 0);
+ 
+@@ -150,10 +153,12 @@ public:
+     /// own_pixel: a bit for each texture unit that reads the colour target at the fragment's own
+     /// pixel; the shader reads the framebuffer for those (the pass has to have its colour
+     /// attachment as an input, see RenderManager)
++    /// no_alpha_test: the alpha test is known to drop nothing the rest of the pipeline does not
++    /// (Pica::Shader::WhatAlphaTestDrops), so the shader goes without it
+     void UseFragmentShader(const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user,
+                            bool depth_from_viewport, bool host_scissor, bool color_unused,
+                            u32 rows_from_top, u32 flat_zero = 0, u32 flat_one = 0,
+-                           u32 own_pixel = 0);
++                           u32 own_pixel = 0, bool no_alpha_test = false);
+ 
+     /// Queries which channels need min/max blend emulation in the fragment shader
+     void QueryBlendEmulation(const Pica::RegsInternal& regs, bool& rgb_emulation,
+@@ -204,14 +209,9 @@ private:
+     void SwitchDiskCache(u64 title_id, const std::atomic_bool& stop_loading,
+                          const VideoCore::DiskResourceLoadCallback& callback);
+ 
+-    /// Marks the cache of the title as being loaded. Returns true when the flag was created.
+-    bool SetCacheLoadFlag(u64 title_id);
+-
+-    /// Clears the load flag of the title once the cached pipelines are built
+-    void QueueClearCacheLoadFlag(u64 title_id);
+-
+-    /// Returns the path of the file that marks the caches of the title as being loaded
+-    std::string GetLoadFlagPath(u64 title_id) const;
++    /// Marks the caches of the title as being loaded, until the last of the pipelines queued is built (PokeDaisy:
++    /// pk_ahead.h). A load that crashed ended the game at every start after it, for a question our app doesn't ask.
++    std::shared_ptr<AheadBuilds> StartAhead(u64 title_id) const;
+ 
+     /// Builds the rasterizer pipeline layout
+     void BuildLayout();
+@@ -283,6 +283,7 @@ private:
+     Common::ThreadWorker pipeline_optimizer;
+     PipelineInfo current_info{};
+     GraphicsPipeline* current_pipeline{};
++    bool bound_to_draw{}; // the scheduler's thread only
+     /// The cache current_pipeline is from: it is only good for another draw while that is
+     /// still the one in use
+     const ShaderDiskCache* current_pipeline_cache{};
+@@ -329,7 +330,7 @@ private:
+     std::vector<std::shared_ptr<ShaderDiskCache>> disk_caches;
+     std::shared_ptr<ShaderDiskCache> curr_disk_cache{};
+ 
+-    std::unordered_set<u64> load_flag_titles;
++    std::shared_ptr<AheadBuilds> ahead; // while caches are loaded
+ };
+ 
+ } // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
-index 74e853dbd..f964cab4d 100644
+index 74e853dbd..8eb55b094 100644
 --- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
 +++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
-@@ -1259,7 +1259,7 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
+@@ -734,14 +734,8 @@ void RasterizerVulkan::LoadDefaultDiskResources(
+     }
+ 
+     pipeline_cache.SetAccurateMul(accurate_mul);
+-    if (pipeline_cache.LoadCacheCrashed(program_id)) {
+-        LOG_WARNING(Render_Vulkan,
+-                    "Last load of the shader cache of title_id={:016X} crashed, not loading it",
+-                    program_id);
+-    } else {
+-        pipeline_cache.SetProgramID(program_id);
+-        pipeline_cache.LoadCache(stop_loading, callback);
+-    }
++    pipeline_cache.SetProgramID(program_id);
++    pipeline_cache.LoadCache(stop_loading, callback);
+ 
+     if (callback) {
+         callback(VideoCore::LoadCallbackStage::Complete, 0, 0, "");
+@@ -1259,7 +1253,7 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
          // pipeline to ask for yet: left out for now like a draw whose pipeline is not built,
          // or, if it would be missed, shown with its vertices shaded on the CPU (the caller does
          // that when this fails)
@@ -590,7 +2177,7 @@ index 74e853dbd..f964cab4d 100644
              if (StandInOnCpu(vertices)) {
                  LogWaitingDraw("its vertex source", "shaded on the CPU, not waited for");
                  waiting_cpu_batch = true;
-@@ -1296,7 +1296,7 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
+@@ -1296,7 +1290,7 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
          }
      }
      if (!pipeline) {
@@ -599,7 +2186,35 @@ index 74e853dbd..f964cab4d 100644
              // (The stand-in's pipeline was not there either: its vertex stage is not built. The
              // draw was counted as left out for that, and is counted again where it is drawn.)
              if (StandInOnCpu(vertices)) {
-@@ -1835,6 +1835,20 @@ bool RasterizerVulkan::SmallDrawMustShow(bool is_indexed) {
+@@ -1440,6 +1434,9 @@ RasterizerVulkan::StandInEntry* RasterizerVulkan::StandInEntryOfDraw(u32 rate) {
+             fs.framebuffer.scissor_test_mode == Pica::RasterizerRegs::ScissorMode::Include) {
+             fs.framebuffer.scissor_test_mode.Assign(Pica::RasterizerRegs::ScissorMode::Disabled);
+         }
++        if (stand_in_draw.no_alpha_test) {
++            fs.framebuffer.alpha_test_func.Assign(Pica::FramebufferRegs::CompareFunc::Always);
++        }
+         if (stand_in_draw.color_unused) {
+             fs.KeepDepthOnly();
+         }
+@@ -1716,11 +1713,16 @@ void RasterizerVulkan::RecordHeld(const HeldDraw& draw, bool first) {
+         scheduler.Record([this, offset = draw.stream_offset,
+                           vertex_count = draw.stream_count](vk::CommandBuffer cmdbuf) {
+             cmdbuf.bindVertexBuffers(0, stream_buffer.Handle(), offset);
+-            cmdbuf.draw(vertex_count, 1, 0, 0);
++            if (pipeline_cache.BoundToDraw()) {
++                cmdbuf.draw(vertex_count, 1, 0, 0);
++            }
+         });
+         return;
+     }
+     scheduler.Record([this, params = draw.params, index = draw.index](vk::CommandBuffer cmdbuf) {
++        if (!pipeline_cache.BoundToDraw()) {
++            return;
++        }
+         std::array<vk::DeviceSize, 16> offsets;
+         std::transform(params.bindings.begin(), params.bindings.end(), offsets.begin(),
+                        [](u32 offset) { return static_cast<vk::DeviceSize>(offset); });
+@@ -1835,6 +1837,20 @@ bool RasterizerVulkan::SmallDrawMustShow(bool is_indexed) {
      return false;
  }
  
@@ -620,7 +2235,7 @@ index 74e853dbd..f964cab4d 100644
  Common::Rectangle<u32> RasterizerVulkan::WrittenBy(bool accelerate, bool is_indexed,
                                                     const Common::Rectangle<u32>& draw_rect,
                                                     const VideoCore::ViewportInfo& viewport,
-@@ -2337,9 +2351,13 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+@@ -2337,9 +2353,13 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
      if (!same_target || target_use_frame != frame_count) {
          TargetUse& use = target_use[target.color_addr != 0 ? target.color_addr : target.depth_addr];
          if (use.last != frame_count) {
@@ -634,11 +2249,156 @@ index 74e853dbd..f964cab4d 100644
          // Drawn to a few frames ago too: a game at 20 frames a second draws every third
          target_redrawn = use.before != 0 && frame_count - use.before <= 4;
          target_use_frame = frame_count;
+@@ -2683,9 +2703,32 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+     // for every pixel otherwise (an Adreno 6xx does: 1.9 ms for one mask of 1.2 million pixels
+     // in Luigi's Mansion: Dark Moon at 5x).
+     const auto& alpha_test = regs.framebuffer.output_merger.alpha_test;
++    // An alpha test that drops nothing is left out, and one that drops only what the vertex
++    // colour has no alpha at is done by clipping there: the shader then drops no fragment, and
++    // the GPU tests and writes depth before it runs
++    using VSUniforms = Pica::Shader::Generator::VSUniformData;
++    const bool clips_plane = regs.rasterizer.clip_enable != 0;
++    auto alpha_test_left = Pica::Shader::AlphaTestLeft::All;
++    if (instance.IsShadingBound() && !shadow_rendering) {
++        alpha_test_left = Pica::Shader::WhatAlphaTestDrops(regs, opaque_units & ~own_pixel);
++        if (alpha_test_left == Pica::Shader::AlphaTestLeft::VertexAlpha &&
++            (clips_plane || !instance.IsShaderClipDistanceSupported())) {
++            alpha_test_left = Pica::Shader::AlphaTestLeft::All;
++        }
++    }
++    const bool no_alpha_test = alpha_test_left != Pica::Shader::AlphaTestLeft::All;
++    const u32 clip1 = clips_plane ? VSUniforms::ClipByPlane
++                      : alpha_test_left == Pica::Shader::AlphaTestLeft::VertexAlpha
++                          ? VSUniforms::ClipByAlpha
++                          : VSUniforms::NoClip1;
++    if (vs_data.clip1 != clip1) {
++        vs_data.clip1 = clip1;
++        vs_data_dirty = true;
++    }
+     const bool color_unused =
+         !write_color_fb && !shadow_rendering &&
+-        (alpha_test.enable == 0 || alpha_test.func == Pica::FramebufferRegs::CompareFunc::Always) &&
++        (no_alpha_test || alpha_test.enable == 0 ||
++         alpha_test.func == Pica::FramebufferRegs::CompareFunc::Always) &&
+         (Common::TraceMarkers::Experiments() & Common::TraceMarkers::LegacyColourlessShader) == 0;
+     // The lighting tables first: those that hold 0 or 1 throughout are put in the shader
+     SyncAndUploadLUTsLF();
+@@ -2701,17 +2744,19 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+         .rows_from_top = rows_from_top,
+         .own_pixel = own_pixel,
+         .flat_tables = flat_tables,
++        .no_alpha_test = no_alpha_test,
+     };
+     if (site_matches && site->has_fs && site->fs_depth_from_viewport == depth_range.has_value() &&
+         site->fs_host_scissor == host_scissor && site->fs_color_unused == color_unused &&
+         site->fs_rows_from_top == rows_from_top && site->fs_own_pixel == own_pixel &&
+-        site->fs_flat_tables == flat_tables) {
++        site->fs_flat_tables == flat_tables && site->fs_no_alpha_test == no_alpha_test) {
+         pipeline_cache.RestoreShader(ProgramType::FS, site->fs);
+     } else {
+         pipeline_cache.UseFragmentShader(regs, user_config, depth_range.has_value(), host_scissor,
+                                          color_unused, rows_from_top,
+                                          static_cast<u32>(flat_tables),
+-                                         static_cast<u32>(flat_tables >> 32), own_pixel);
++                                         static_cast<u32>(flat_tables >> 32), own_pixel,
++                                         no_alpha_test);
+         if (site) {
+             site->fs = pipeline_cache.ChosenFor(ProgramType::FS);
+             site->has_fs = true;
+@@ -2721,6 +2766,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+             site->fs_rows_from_top = static_cast<u8>(rows_from_top);
+             site->fs_own_pixel = static_cast<u8>(own_pixel);
+             site->fs_flat_tables = flat_tables;
++            site->fs_no_alpha_test = no_alpha_test;
+         }
+     }
+     pipeline_info.dynamic_info.depth_min = depth_range ? depth_range->min_depth : 0.f;
+@@ -2741,6 +2787,9 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+                 fs.framebuffer.scissor_test_mode.Assign(
+                     Pica::RasterizerRegs::ScissorMode::Disabled);
+             }
++            if (no_alpha_test) {
++                fs.framebuffer.alpha_test_func.Assign(Pica::FramebufferRegs::CompareFunc::Always);
++            }
+             if (color_unused) {
+                 fs.KeepDepthOnly();
+             }
+@@ -3137,6 +3186,7 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer,
+ 
+     const auto pica_textures = regs.texturing.GetTextures();
+     rows_from_top = 0;
++    opaque_units = 0;
+     own_pixel = 0;
+     draw_reads.clear();
+     // (The image a surface is in when the draw samples it; a cube's faces are not gathered)
+@@ -3287,6 +3337,17 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer,
+             bind(texture_index, null_surface.ImageView(), sampler.Handle());
+             continue;
+         }
++        {
++            using Config = Pica::TexturingRegs::TextureConfig;
++            const auto border = [](Config::WrapMode mode) {
++                return mode == Config::ClampToBorder || mode == Config::ClampToBorder2;
++            };
++            if (surface.IsOpaque() && texture.config.type == Config::Texture2D &&
++                ((!border(texture.config.wrap_s) && !border(texture.config.wrap_t)) ||
++                 texture.config.border_color.a == 0xFF)) {
++                opaque_units |= 1u << texture_index;
++            }
++        }
+         if (surface.keeps_etc_blocks) {
+             // Its rows go from the top: the fragment shader chosen for the draw turns t over
+             // for this unit (FSConfig's rows_from_top)
+@@ -4019,10 +4080,6 @@ void RasterizerVulkan::UploadUniforms(bool accelerate_draw) {
+     uniform_buffer.Commit(used_bytes);
+ }
+ 
+-bool RasterizerVulkan::DiskResourcesLoadCrashed(u64 title_id) {
+-    return pipeline_cache.LoadCacheCrashed(title_id);
+-}
+-
+ void RasterizerVulkan::SwitchDiskResources(u64 title_id) {
+     std::atomic_bool stop_loading = false;
+ 
 diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.h b/src/video_core/renderer_vulkan/vk_rasterizer.h
-index c9936ff40..203a6be02 100644
+index c9936ff40..e824422d3 100644
 --- a/src/video_core/renderer_vulkan/vk_rasterizer.h
 +++ b/src/video_core/renderer_vulkan/vk_rasterizer.h
-@@ -562,15 +562,26 @@ private:
+@@ -112,7 +112,6 @@ public:
+     /// Switches the disk resources to the specified title
+     void SwitchDiskResources(u64 title_id) override;
+ 
+-    bool DiskResourcesLoadCrashed(u64 title_id) override;
+ 
+ private:
+     /// Syncs pipeline state from PICA registers
+@@ -135,6 +134,9 @@ private:
+     /// A bit for each texture unit of the draw whose surface has its rows from the top (an ETC1
+     /// texture kept in its blocks), set by SyncTextureUnits for the fragment shader's choice
+     u32 rows_from_top{};
++    /// A bit for each texture unit whose texture, as it was bound for the draw, has no pixel that
++    /// is see-through and gives none that is for a place beside it either
++    u32 opaque_units{};
+     /// A bit for each texture unit of the draw that reads the colour target from the
+     /// framebuffer, set by SyncTextureUnits for the fragment shader's choice
+     u32 own_pixel{};
+@@ -388,6 +390,7 @@ private:
+         u8 fs_own_pixel{};
+         /// The lighting tables that held 0 and 1 throughout (low and high half) when it was chosen
+         u64 fs_flat_tables{};
++        bool fs_no_alpha_test{};
+         /// The lowest and highest index of the draw, good while has_index_range is set and
+         /// InPlaceData::Generation() is index_generation
+         bool has_index_range{};
+@@ -436,6 +439,7 @@ private:
+         u32 rows_from_top{};
+         u32 own_pixel{};
+         u64 flat_tables{};
++        bool no_alpha_test{};
+     };
+     StandInDraw stand_in_draw{};
+     /// The stand-in's configuration for a fragment shader, by that shader's id: worked out
+@@ -562,15 +566,26 @@ private:
      struct TargetUse {
          u64 last{};
          u64 before{};
@@ -665,3 +2425,842 @@ index c9936ff40..203a6be02 100644
      /// The rectangle of its target, in the target's pixels, that the draw about to be made
      /// can write to: the box around its triangles where they are few, with a console pixel to
      /// spare, and the rectangle the draw is confined to otherwise
+diff --git a/src/video_core/renderer_vulkan/vk_scheduler.h b/src/video_core/renderer_vulkan/vk_scheduler.h
+index 45ffead15..904bff9d4 100644
+--- a/src/video_core/renderer_vulkan/vk_scheduler.h
++++ b/src/video_core/renderer_vulkan/vk_scheduler.h
+@@ -242,6 +242,14 @@ public:
+         return recorded_since_submit;
+     }
+ 
++    /// Whether the GPU is done with the submission of the tick
++    [[nodiscard]] bool IsDone(u64 tick) {
++        if (!master_semaphore->IsFree(tick)) {
++            master_semaphore->Refresh();
++        }
++        return master_semaphore->IsFree(tick);
++    }
++
+     /// Whether the GPU is at the last of what it was sent, or done with that too
+     [[nodiscard]] bool IsGpuRunningOut() {
+         master_semaphore->Refresh();
+diff --git a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+index e30b2b55e..002d18001 100644
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -397,7 +397,7 @@ std::vector<u32> RelaxPrecision(const std::vector<u32>& spirv) {
+ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFragmentShader(
+     const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user, bool depth_from_viewport,
+     bool host_scissor, bool color_unused, u32 rows_from_top, u32 flat_zero, u32 flat_one,
+-    u32 own_pixel) {
++    u32 own_pixel, bool no_alpha_test) {
+ 
+     FSConfig fs_config{regs};
+     // Lighting tables that hold 0 or 1 throughout are known only from the tables themselves
+@@ -415,6 +415,9 @@ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFragmentShader(
+         fs_config.framebuffer.scissor_test_mode == Pica::RasterizerRegs::ScissorMode::Include) {
+         fs_config.framebuffer.scissor_test_mode.Assign(Pica::RasterizerRegs::ScissorMode::Disabled);
+     }
++    if (no_alpha_test) {
++        fs_config.framebuffer.alpha_test_func.Assign(Pica::FramebufferRegs::CompareFunc::Always);
++    }
+     if (color_unused) {
+         fs_config.KeepDepthOnly();
+     }
+@@ -631,13 +634,6 @@ u32 ShaderDiskCache::TakeOptimizedPipelines(s64 quiet_ms, u32 many) {
+     return pipeline_parts.optimized_unsaved.exchange(0, std::memory_order_relaxed);
+ }
+ 
+-void ShaderDiskCache::WaitLoadCachedPipelines() {
+-    for (GraphicsPipeline* const pipeline : loaded_cached_pipelines) {
+-        pipeline->WaitDone();
+-    }
+-    loaded_cached_pipelines.clear();
+-}
+-
+ ShaderDiskCache::SourceFileCacheVersionHash ShaderDiskCache::GetSourceFileCacheVersionHash() {
+     SourceFileCacheVersionHash hash{};
+     const std::size_t length = std::min(std::strlen(Common::g_shader_cache_version), hash.size());
+@@ -1808,7 +1804,6 @@ bool ShaderDiskCache::InitPLCache(const std::atomic_bool& stop_loading,
+         parent.urgent_pipeline_workers.WaitForRequests();
+         parent.EndOptimizerWork();
+         graphics_pipelines.clear();
+-        loaded_cached_pipelines.clear();
+     };
+ 
+     LOG_INFO(Render_Vulkan, "Loading PL disk shader cache for title {:016X}", title_id);
+@@ -1977,10 +1972,7 @@ bool ShaderDiskCache::InitPLCache(const std::atomic_bool& stop_loading,
+                 *parent.pipeline_layout, shaders, &parent.pipeline_workers, Parts(),
+                 &parent.urgent_pipeline_workers);
+ 
+-            // The cached shaders are compiled above, so a pipeline that is not built yet was queued
+-            if (!it_pl.value()->TryBuild(false, false)) {
+-                loaded_cached_pipelines.push_back(it_pl.value().get());
+-            }
++            it_pl.value()->TryBuild(false, false, parent.ahead);
+ 
+             LOG_DEBUG(Render_Vulkan, "    built.");
+ 
+diff --git a/src/video_core/renderer_vulkan/vk_shader_disk_cache.h b/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
+index 0d1bce7b1..9c8ff9220 100644
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
+@@ -46,15 +46,12 @@ public:
+     std::optional<std::pair<u64, Shader* const>> UseFragmentShader(
+         const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user,
+         bool depth_from_viewport, bool host_scissor, bool color_unused, u32 rows_from_top,
+-        u32 flat_zero = 0, u32 flat_one = 0, u32 own_pixel = 0);
++        u32 flat_zero = 0, u32 flat_one = 0, u32 own_pixel = 0, bool no_alpha_test = false);
+     std::optional<std::pair<u64, Shader* const>> UseFixedGeometryShader(
+         const Pica::RegsInternal& regs);
+ 
+     GraphicsPipeline* GetPipeline(const PipelineInfo& info);
+ 
+-    /// Waits until the pipelines queued while loading the cache are built
+-    void WaitLoadCachedPipelines();
+-
+     u64 GetProgramID() const {
+         return title_id;
+     }
+@@ -418,8 +415,6 @@ public:
+     /// otherwise. Counted anew after.
+     u32 TakeOptimizedPipelines(s64 quiet_ms, u32 many);
+ 
+-private:
+-    std::vector<GraphicsPipeline*> loaded_cached_pipelines;
+ };
+ 
+ } // namespace Vulkan
+\ No newline at end of file
+diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
+index 024cd37f2..8bcd27ecf 100644
+--- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
++++ b/src/video_core/renderer_vulkan/vk_swapchain.cpp
+@@ -325,6 +325,14 @@ void Swapchain::SetPresentMode() {
+ 
+     const auto frame_limit = Settings::GetFrameLimit();
+ 
++    // PokeDaisy: on a small GPU pictures are left out in fast-forward (PkFrameSkip), so there are
++    // never more than the display can show, and each is worth showing. In mailbox mode one that the
++    // GPU is about to finish is given up for the next that is queued: of 22 a second on an Adreno 610
++    // 13 were seen.
++    if (instance.IsShadingBound() && !low_refresh_rate) {
++        return;
++    }
++
+     // If vsync is enabled attempt to use mailbox mode in case the user wants to speedup/slowdown
+     // the game. If mailbox is not available use immediate and warn about it.
+     if (use_vsync &&
+diff --git a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
+index 64256c25c..58a1de751 100644
+--- a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
++++ b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
+@@ -27,6 +27,7 @@
+ #include "common/literals.h"
+ #include "common/microprofile.h"
+ #include "common/scope_exit.h"
++#include "common/settings.h"
+ #include "common/trace_markers.h"
+ #include "video_core/custom_textures/material.h"
+ #include "video_core/frame_state_dump.h"
+@@ -229,7 +230,11 @@ vk::ImageSubresourceRange MakeSubresourceRange(vk::ImageAspectFlags aspect, u32
+     };
+ }
+ 
+-constexpr u64 UPLOAD_BUFFER_SIZE = 512_MiB;
++/// PokeDaisy: the uploads go round this buffer, so a game ends up using every byte of it: at 512 MB
++/// that alone had Android close the app on a 4 GB phone. A game's own textures (4 MB at most) need
++/// far less; only a texture pack's big pictures keep the old size.
++constexpr u64 UPLOAD_BUFFER_SIZE = 64_MiB;
++constexpr u64 CUSTOM_UPLOAD_BUFFER_SIZE = 512_MiB;
+ constexpr u64 DOWNLOAD_BUFFER_SIZE = 16_MiB;
+ 
+ /// The colour format a plain image of a depth format's size is measured with, see
+@@ -475,7 +480,9 @@ TextureRuntime::TextureRuntime(const Instance& instance, Scheduler& scheduler,
+                                u32 num_swapchain_images_)
+     : instance{instance}, scheduler{scheduler}, renderpass_cache{renderpass_cache},
+       blit_helper{instance, scheduler, renderpass_cache, update_queue},
+-      upload_buffer{instance, scheduler, vk::BufferUsageFlagBits::eTransferSrc, UPLOAD_BUFFER_SIZE,
++      upload_buffer{instance, scheduler, vk::BufferUsageFlagBits::eTransferSrc,
++                    Settings::values.custom_textures.GetValue() ? CUSTOM_UPLOAD_BUFFER_SIZE
++                                                              : UPLOAD_BUFFER_SIZE,
+                     BufferType::Upload},
+       download_buffer{instance, scheduler,
+                       vk::BufferUsageFlagBits::eTransferDst |
+diff --git a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
+index 4579a7002..a38cf6f68 100644
+--- a/src/video_core/shader/generator/glsl_shader_decompiler.cpp
++++ b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <array>
+ #include <map>
+ #include <optional>
+ #include <set>
+@@ -249,6 +250,211 @@ private:
+     }
+ };
+ 
++/// Where a shader may work with an infinity or a NaN: what the instructions that can make one out
++/// of ordinary numbers (RCP, RSQ, EX2, LG2) put out, and what is worked out from that, followed
++/// through the program. A product of two others is an ordinary multiplication and needs no look at
++/// what came out of it (sanitize_mul), which is most of a shader that moves a model's vertices:
++/// Qualcomm's driver takes a second and more over each of those with the looks in it. The vertices
++/// and the uniforms are taken for ordinary numbers.
++class InfinityAnalyzer {
++public:
++    InfinityAnalyzer(const ProgramCode& program_code_, const SwizzleData& swizzle_data_,
++                     u32 main_offset, KnownBools known_bools_)
++        : program_code{program_code_}, swizzle_data{swizzle_data_}, known_bools{known_bools_} {
++        Run(main_offset, PROGRAM_END, 0);
++    }
++
++    /// Whether one of the first two operands of the instruction may hold one, where it is used
++    bool MayBeInfinite(u32 offset) const {
++        const auto iter = reached.find(offset);
++        return iter != reached.end() && ReadsOne({program_code[offset]}, iter->second, 2);
++    }
++
++private:
++    /// Which components may hold one: a bit for each of the 16 temporary registers' four
++    using State = u64;
++
++    static bool IsDot(OpCode::Id opcode) {
++        return opcode == OpCode::Id::DP3 || opcode == OpCode::Id::DP4 ||
++               opcode == OpCode::Id::DPH || opcode == OpCode::Id::DPHI;
++    }
++
++    static bool Holds(State state, const SourceRegister& reg, SwizzlePattern::Selector selector) {
++        return reg.GetRegisterType() == RegisterType::Temporary &&
++               (state >> (reg.GetIndex() * 4 + static_cast<u32>(selector)) & 1) != 0;
++    }
++
++    /// The components (a bit each) of the result that are worked out from one, of `operands` first
++    /// operands
++    u32 ReadsOne(Instruction instr, State state, int operands) const {
++        const auto info = instr.opcode.Value().GetInfo();
++        const OpCode::Id opcode = instr.opcode.Value().EffectiveOpCode();
++        const bool mad = info.type == OpCode::Type::MultiplyAdd;
++        if (!mad && info.type != OpCode::Type::Arithmetic) {
++            return 0;
++        }
++        const bool inverted = mad ? opcode == OpCode::Id::MADI
++                                  : (info.subtype & OpCode::Info::SrcInversed) != 0;
++        const SwizzlePattern swizzle = {
++            swizzle_data[mad ? instr.mad.operand_desc_id : instr.common.operand_desc_id]};
++        const SourceRegister src1 =
++            mad ? instr.mad.GetSrc1(inverted) : instr.common.GetSrc1(inverted);
++        const SourceRegister src2 =
++            mad ? instr.mad.GetSrc2(inverted) : instr.common.GetSrc2(inverted);
++        const bool one_operand = opcode == OpCode::Id::MOV || opcode == OpCode::Id::FLR;
++        u32 components = 0;
++        for (int i = 0; i < 4; i++) {
++            if (Holds(state, src1, swizzle.GetSelectorSrc1(i)) ||
++                (!one_operand && Holds(state, src2, swizzle.GetSelectorSrc2(i))) ||
++                (mad && operands == 3 &&
++                 Holds(state, instr.mad.GetSrc3(inverted), swizzle.GetSelectorSrc3(i)))) {
++                components |= 1u << i;
++            }
++        }
++        if (IsDot(opcode)) {
++            return (components & (opcode == OpCode::Id::DP3 ? 0x7 : 0xF)) != 0 ? 0xF : 0;
++        }
++        return components & WrittenBy(swizzle);
++    }
++
++    static u32 WrittenBy(const SwizzlePattern& swizzle) {
++        u32 components = 0;
++        for (int i = 0; i < 4; i++) {
++            components |= swizzle.DestComponentEnabled(i) ? 1u << i : 0u;
++        }
++        return components;
++    }
++
++    State After(Instruction instr, State state) const {
++        const auto info = instr.opcode.Value().GetInfo();
++        const OpCode::Id opcode = instr.opcode.Value().EffectiveOpCode();
++        const bool mad = info.type == OpCode::Type::MultiplyAdd;
++        if ((!mad && info.type != OpCode::Type::Arithmetic) || opcode == OpCode::Id::CMP ||
++            opcode == OpCode::Id::MOVA) {
++            return state;
++        }
++        const DestRegister dest = mad ? instr.mad.dest.Value() : instr.common.dest.Value();
++        if (dest.GetRegisterType() != RegisterType::Temporary) {
++            return state;
++        }
++        u32 made = 0;
++        switch (opcode) {
++        case OpCode::Id::RCP:
++        case OpCode::Id::RSQ:
++        case OpCode::Id::EX2:
++        case OpCode::Id::LG2:
++            made = 0xF;
++            break;
++        case OpCode::Id::SGE:
++        case OpCode::Id::SGEI:
++        case OpCode::Id::SLT:
++        case OpCode::Id::SLTI:
++            break; // 0 or 1
++        default:
++            made = ReadsOne(instr, state, 3);
++            break;
++        }
++        const u32 written = WrittenBy(
++            {swizzle_data[mad ? instr.mad.operand_desc_id : instr.common.operand_desc_id]});
++        const u32 shift = static_cast<u32>(dest.GetIndex()) * 4;
++        return (state & ~(State{written} << shift)) | (State{made & written} << shift);
++    }
++
++    /// Runs a stretch of the program, and those it calls, from a state; returns the one at its end.
++    State Run(u32 begin, u32 end, State from) {
++        const auto [known, is_new] = ran.try_emplace({begin, end, from}, from);
++        if (!is_new) {
++            return known->second;
++        }
++        State out = 0;
++        std::map<u32, State> states{{begin, from}};
++        std::set<u32> left{begin};
++        while (!left.empty()) {
++            const u32 offset = *left.begin();
++            left.erase(left.begin());
++            State state = states[offset];
++            if (offset >= end || offset >= PROGRAM_END) {
++                out |= state;
++                continue;
++            }
++            reached[offset] |= state;
++            const auto go_on = [&](u32 at, State with) {
++                const auto [iter, first] = states.try_emplace(at, with);
++                if (first || (iter->second | with) != iter->second) {
++                    iter->second |= with;
++                    left.insert(at);
++                }
++            };
++            const Instruction instr = {program_code[offset]};
++            const u32 dest = instr.flow_control.dest_offset;
++            const u32 after_dest = dest + instr.flow_control.num_instructions;
++            const auto test = ResolveBoolTest(instr, known_bools);
++            switch (instr.opcode.Value()) {
++            case OpCode::Id::END:
++                break;
++            case OpCode::Id::JMPC:
++            case OpCode::Id::JMPU:
++                if (!test || *test) {
++                    go_on(dest, state);
++                }
++                if (!test || !*test) {
++                    go_on(offset + 1, state);
++                }
++                break;
++            case OpCode::Id::CALL:
++            case OpCode::Id::CALLC:
++            case OpCode::Id::CALLU: {
++                const bool always = instr.opcode.Value() == OpCode::Id::CALL || (test && *test);
++                State after = always ? 0 : state;
++                if (!test || *test) {
++                    after |= Run(dest, after_dest, state);
++                }
++                go_on(offset + 1, after);
++                break;
++            }
++            case OpCode::Id::IFU:
++            case OpCode::Id::IFC: {
++                State after = 0;
++                if (!test || *test) {
++                    after |= Run(offset + 1, dest, state);
++                }
++                if (!test || !*test) {
++                    after |= dest != after_dest ? Run(dest, after_dest, state) : state;
++                }
++                go_on(after_dest, after);
++                break;
++            }
++            case OpCode::Id::LOOP: {
++                for (State before = ~state; before != state;) {
++                    before = state;
++                    state |= Run(offset + 1, dest + 1, state) | breaks;
++                }
++                go_on(dest + 1, state);
++                break;
++            }
++            case OpCode::Id::BREAK:
++            case OpCode::Id::BREAKC:
++                breaks |= state;
++                go_on(offset + 1, state);
++                break;
++            default:
++                go_on(offset + 1, After(instr, state));
++                break;
++            }
++        }
++        return ran[{begin, end, from}] = out;
++    }
++
++    const ProgramCode& program_code;
++    const SwizzleData& swizzle_data;
++    const KnownBools known_bools;
++    /// What may hold one before each instruction, on any way there
++    std::map<u32, State> reached;
++    std::map<std::tuple<u32, u32, State>, State> ran;
++    /// At any BREAK of the program: every loop may be left with it
++    State breaks{};
++};
++
+ class ShaderWriter {
+ public:
+     // Forwards all arguments directly to libfmt.
+@@ -319,10 +525,11 @@ public:
+     GLSLGenerator(const std::set<Subroutine>& subroutines, const ProgramCode& program_code,
+                   const SwizzleData& swizzle_data, u32 main_offset,
+                   const RegGetter& inputreg_getter, const RegGetter& outputreg_getter,
+-                  bool sanitize_mul, KnownBools known_bools)
++                  bool accurate_mul, KnownBools known_bools)
+         : subroutines(subroutines), program_code(program_code), swizzle_data(swizzle_data),
+           main_offset(main_offset), inputreg_getter(inputreg_getter),
+-          outputreg_getter(outputreg_getter), sanitize_mul(sanitize_mul), known_bools(known_bools) {
++          outputreg_getter(outputreg_getter), accurate_mul(accurate_mul), known_bools(known_bools),
++          infinities(program_code, swizzle_data, main_offset, known_bools) {
+ 
+         Generate();
+     }
+@@ -487,6 +694,9 @@ private:
+ 
+         shader.AddLine("// {}: {}", offset, instr.opcode.Value().GetInfo().name);
+ 
++        // Only where one of the first two operands may be an infinity
++        const bool sanitize_mul = accurate_mul && infinities.MayBeInfinite(offset);
++
+         switch (instr.opcode.Value().GetInfo().type) {
+         case OpCode::Type::Arithmetic: {
+             const bool is_inverted =
+@@ -579,7 +789,7 @@ private:
+             }
+ 
+             case OpCode::Id::RCP: {
+-                if (!sanitize_mul) {
++                if (!accurate_mul) {
+                     // When accurate multiplication is OFF, NaN are not really handled. This is a
+                     // workaround to cheaply avoid NaN. Fixes graphical issues in Ocarina of Time.
+                     shader.AddLine("if ({}.x != 0.0)", src1);
+@@ -589,7 +799,7 @@ private:
+             }
+ 
+             case OpCode::Id::RSQ: {
+-                if (!sanitize_mul) {
++                if (!accurate_mul) {
+                     // When accurate multiplication is OFF, NaN are not really handled. This is a
+                     // workaround to cheaply avoid NaN. Fixes graphical issues in Ocarina of Time.
+                     shader.AddLine("if ({}.x > 0.0)", src1);
+@@ -916,7 +1126,7 @@ private:
+     }
+ 
+     void Generate() {
+-        if (sanitize_mul) {
++        if (accurate_mul) {
+             shader.AddLine("vec4 sanitize_mul(vec4 lhs, vec4 rhs) {{");
+             ++shader.scope;
+             shader.AddLine("vec4 product = lhs * rhs;");
+@@ -1073,8 +1283,9 @@ private:
+     const u32 main_offset;
+     const RegGetter& inputreg_getter;
+     const RegGetter& outputreg_getter;
+-    const bool sanitize_mul;
++    const bool accurate_mul;
+     const KnownBools known_bools;
++    const InfinityAnalyzer infinities;
+ 
+     /// The subroutine being written has its labels laid out without a loop (JumpsGoForward):
+     /// the label of the stretch being written, and how many "if the jump was not taken" blocks
+diff --git a/src/video_core/shader/generator/glsl_shader_gen.cpp b/src/video_core/shader/generator/glsl_shader_gen.cpp
+index 405bf2664..fb55e98f3 100644
+--- a/src/video_core/shader/generator/glsl_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_shader_gen.cpp
+@@ -33,7 +33,7 @@ layout (set = 0, binding = 1, std140) uniform vs_data {
+ #else
+ layout (binding = 1, std140) uniform vs_data {
+ #endif
+-    bool enable_clip1;
++    uint clip1; // VSUniformData::Clip1
+     bool flip_viewport;
+     float depth_scale;
+     float depth_offset;
+@@ -50,6 +50,12 @@ constexpr std::string_view VSUniformBlockTail = R"(};
+ 
+ const vec2 EPSILON_Z = vec2(0.000001f, -1.00001f);
+ 
++// The PICA's own second plane, the alpha of the vertex colour (what would round to nothing is
++// clipped, see AlphaTestLeft), or none
++float SecondClipDistance(vec4 vtx_pos, float alpha) {
++    return clip1 == 1u ? dot(clip_coef, vtx_pos) : clip1 == 2u ? abs(alpha) - 0.5 / 255.0 : 0.0;
++}
++
+ vec4 SanitizeVertex(vec4 vtx_pos) {
+     float ndc_z = vtx_pos.z / vtx_pos.w;
+     if (ndc_z > 0.f && ndc_z < EPSILON_Z[0]) {
+@@ -197,11 +203,7 @@ void main() {
+     if (use_clip_planes) {
+         out += R"(
+         gl_ClipDistance[0] = -vtx_pos.z; // fixed PICA clipping plane z <= 0
+-        if (enable_clip1) {
+-            gl_ClipDistance[1] = dot(clip_coef, vtx_pos);
+-        } else {
+-            gl_ClipDistance[1] = 0.0;
+-        }
++        gl_ClipDistance[1] = SecondClipDistance(vtx_pos, vert_color.a);
+         )";
+     }
+ 
+@@ -320,11 +322,8 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
+         out += PositionOutput(wide);
+         if (extra.use_clip_planes) {
+             out += "    gl_ClipDistance[0] = -vtx_pos.z;\n"; // fixed PICA clipping plane z <= 0
+-            out += "    if (enable_clip1) {\n";
+-            out += "        gl_ClipDistance[1] = dot(clip_coef, vtx_pos);\n";
+-            out += "    } else {\n";
+-            out += "        gl_ClipDistance[1] = 0.0;\n";
+-            out += "    }\n\n";
++            out += "    gl_ClipDistance[1] = SecondClipDistance(vtx_pos, " +
++                   semantic(VSOutputAttributes::COLOR_A) + ");\n\n";
+         }
+ 
+         out += "    normquat = GetVertexQuaternion();\n";
+@@ -423,11 +422,8 @@ struct Vertex {
+     out += PositionOutput(true);
+     if (extra.use_clip_planes) {
+         out += "    gl_ClipDistance[0] = -vtx_pos.z;\n"; // fixed PICA clipping plane z <= 0
+-        out += "    if (enable_clip1) {\n";
+-        out += "        gl_ClipDistance[1] = dot(clip_coef, vtx_pos);\n";
+-        out += "    } else {\n";
+-        out += "        gl_ClipDistance[1] = 0.0;\n";
+-        out += "    }\n\n";
++        out += "    gl_ClipDistance[1] = SecondClipDistance(vtx_pos, " +
++               semantic(VSOutputAttributes::COLOR_A) + ");\n\n";
+     }
+ 
+     out += "    vec4 vtx_quat = GetVertexQuaternion(vtx);\n";
+diff --git a/src/video_core/shader/generator/pica_fs_config.cpp b/src/video_core/shader/generator/pica_fs_config.cpp
+index 2d3dd0614..9877ab526 100644
+--- a/src/video_core/shader/generator/pica_fs_config.cpp
++++ b/src/video_core/shader/generator/pica_fs_config.cpp
+@@ -26,6 +26,90 @@ std::optional<ViewportDepthRange> GetViewportDepthRange(const Pica::RasterizerRe
+     return ViewportDepthRange{min_depth, max_depth};
+ }
+ 
++AlphaTestLeft WhatAlphaTestDrops(const Pica::RegsInternal& regs, u32 opaque_units) {
++    using Func = Pica::FramebufferRegs::CompareFunc;
++    using Stage = Pica::TexturingRegs::TevStageConfig;
++    const auto& test = regs.framebuffer.output_merger.alpha_test;
++    if (test.enable == 0 || test.func == Func::Always) {
++        return AlphaTestLeft::Nothing;
++    }
++    // Only the test for any alpha at all
++    const u32 ref = test.ref;
++    if (!((test.func == Func::GreaterThan && ref == 0) ||
++          (test.func == Func::GreaterThanOrEqual && ref == 1) ||
++          (test.func == Func::NotEqual && ref == 0))) {
++        return AlphaTestLeft::All;
++    }
++
++    // What is known of an alpha: one; nothing where the vertex colour's is and more elsewhere
++    enum class Alpha : u8 { Unknown, One, Vertex };
++    const auto constant = [](u32 value) { return value == 0xFF ? Alpha::One : Alpha::Unknown; };
++    Alpha previous = Alpha::Unknown;
++    Alpha buffer = Alpha::Unknown;
++    Alpha next_buffer = constant(regs.texturing.tev_combiner_buffer_color.a);
++    const auto stages = regs.texturing.GetTevStages();
++    for (u32 index = 0; index < stages.size(); index++) {
++        const Stage& stage = stages[index];
++        const auto input = [&](Stage::Source source, Stage::AlphaModifier modifier) {
++            if (modifier != Stage::AlphaModifier::SourceAlpha) {
++                return Alpha::Unknown;
++            }
++            switch (source) {
++            case Stage::Source::PrimaryColor:
++                return Alpha::Vertex;
++            case Stage::Source::Texture0:
++                return (opaque_units & 1) != 0 ? Alpha::One : Alpha::Unknown;
++            case Stage::Source::Texture1:
++                return (opaque_units & 2) != 0 ? Alpha::One : Alpha::Unknown;
++            case Stage::Source::Texture2:
++                return (opaque_units & 4) != 0 ? Alpha::One : Alpha::Unknown;
++            case Stage::Source::Constant:
++                return constant(stage.const_a);
++            case Stage::Source::PreviousBuffer:
++                return buffer;
++            case Stage::Source::Previous:
++                return previous;
++            default:
++                return Alpha::Unknown;
++            }
++        };
++        const Alpha first = input(stage.alpha_source1, stage.alpha_modifier1);
++        const Alpha second = input(stage.alpha_source2, stage.alpha_modifier2);
++        const Alpha third = input(stage.alpha_source3, stage.alpha_modifier3);
++        Alpha result = Alpha::Unknown;
++        // (A multiplier only makes it more)
++        switch (stage.alpha_op) {
++        case Stage::Operation::Replace:
++            result = first;
++            break;
++        case Stage::Operation::Modulate:
++            result = first == Alpha::One ? second : second == Alpha::One ? first : Alpha::Unknown;
++            break;
++        case Stage::Operation::Add:
++            result = first == Alpha::One || second == Alpha::One ? Alpha::One : Alpha::Unknown;
++            break;
++        case Stage::Operation::MultiplyThenAdd:
++            result = third == Alpha::One ? Alpha::One : Alpha::Unknown;
++            break;
++        default:
++            break;
++        }
++        previous = stage.color_op == Stage::Operation::Dot3_RGBA ? Alpha::Unknown : result;
++        buffer = next_buffer;
++        if (regs.texturing.tev_combiner_buffer_input.TevStageUpdatesCombinerBufferAlpha(index)) {
++            next_buffer = previous;
++        }
++    }
++    switch (previous) {
++    case Alpha::One:
++        return AlphaTestLeft::Nothing;
++    case Alpha::Vertex:
++        return AlphaTestLeft::VertexAlpha;
++    default:
++        return AlphaTestLeft::All;
++    }
++}
++
+ FramebufferConfig::FramebufferConfig(const Pica::RegsInternal& regs) {
+     const auto& output_merger = regs.framebuffer.output_merger;
+     scissor_test_mode.Assign(regs.rasterizer.scissor_test.mode);
+diff --git a/src/video_core/shader/generator/pica_fs_config.h b/src/video_core/shader/generator/pica_fs_config.h
+index cbd0735f3..a7131449a 100644
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -75,6 +75,17 @@ struct ViewportDepthRange {
+ /// return nullopt and keep the per-fragment depth write.
+ std::optional<ViewportDepthRange> GetViewportDepthRange(const Pica::RasterizerRegs& regs);
+ 
++/// What an alpha test can still drop, given the texture units that hold nothing but whole alpha.
++/// Many games leave the test on for all they draw ("more than nothing"), solid walls included,
++/// and a shader that may drop fragments has its depth written late: hidden fragments are shaded
++/// in full (Pokemon X: each pixel of a city 4.8 times, 1.9 times without the test).
++enum class AlphaTestLeft : u8 {
++    All,         ///< It has to be done by the shader
++    VertexAlpha, ///< It drops what the alpha of the vertex colour rounds to nothing at, no more
++    Nothing,     ///< Every fragment passes
++};
++AlphaTestLeft WhatAlphaTestDrops(const Pica::RegsInternal& regs, u32 opaque_units);
++
+ struct FramebufferConfig {
+     explicit FramebufferConfig(const Pica::RegsInternal& regs);
+ 
+diff --git a/src/video_core/shader/generator/profile.h b/src/video_core/shader/generator/profile.h
+index 8f50e1b6a..f89412710 100644
+--- a/src/video_core/shader/generator/profile.h
++++ b/src/video_core/shader/generator/profile.h
+@@ -46,6 +46,15 @@ struct Profile {
+     std::array<VKFormatTraits, 16> vk_format_traits{};
+ 
+     u8 is_vulkan{};
++    /// The driver loses values marked as needing no more than half precision where they are only
++    /// handed on: the result of a function, components picked out or put together
++    /// (Qualcomm's own driver on an Adreno 610: SPIRV::FragmentModule::Marked)
++    u8 vk_whole_handed_on{};
++    /// What a combiner stage puts out is not rounded to the PICA's 256 steps before the next
++    /// stage takes it; the target rounds what comes out at the end. Less than one step of
++    /// difference a stage, for a GPU whose frame is mostly fragment shading: the rounding was a
++    /// sixth of it on an Adreno 610 (Instance::IsShadingBound)
++    u8 vk_stages_unrounded{};
+ 
+     auto operator<=>(const Profile&) const = default;
+ };
+diff --git a/src/video_core/shader/generator/shader_uniforms.h b/src/video_core/shader/generator/shader_uniforms.h
+index 9c28e15af..766a481b4 100644
+--- a/src/video_core/shader/generator/shader_uniforms.h
++++ b/src/video_core/shader/generator/shader_uniforms.h
+@@ -78,7 +78,10 @@ static_assert(sizeof(FSUniformData) < 16384,
+               "UniformData structure must be less than 16kb as per the OpenGL spec");
+ 
+ struct VSUniformData {
+-    u32 enable_clip1;
++    /// What the second clip distance is: the PICA's plane, or the alpha of the vertex colour for
++    /// a draw whose alpha test comes down to that (Pica::Shader::AlphaTestLeft)
++    enum Clip1 : u32 { NoClip1 = 0, ClipByPlane = 1, ClipByAlpha = 2 };
++    u32 clip1;
+     u32 flip_viewport;
+     /// The PICA's depth mapping, for the geometry shader of a draw with W-buffering (see
+     /// ExtraFixedGSConfig). In what was padding before clip_coef: a shader that does not
+diff --git a/src/video_core/shader/generator/spv_fs_shader_gen.cpp b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+index eae7f60a6..0e35394ea 100644
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -897,8 +897,9 @@ void FragmentModule::WriteAlphaTestCondition(FramebufferRegs::CompareFunc func)
+     case CompareFunc::GreaterThanOrEqual: {
+         Id alpha_scaled{
+             OpFMul(f32_id, OpCompositeExtract(f32_id, combiner_output, 3), ConstF32(255.f))};
+-        if (half_combiners) {
+-            // The value of a byte may be a little too small in half precision
++        if (half_combiners || profile.vk_stages_unrounded) {
++            // The value of a byte may be a little too small in half precision, and it is one
++            // only from here on where the stages do not round
+             alpha_scaled = OpRound(f32_id, alpha_scaled);
+         }
+         const Id alpha_int{OpConvertFToS(i32_id, alpha_scaled)};
+@@ -1389,6 +1390,9 @@ Id FragmentModule::ProcTexSampler() {
+ }
+ 
+ Id FragmentModule::Byteround(Id variable_id, u32 size) {
++    if (profile.vk_stages_unrounded) {
++        return variable_id;
++    }
+     if (!legacy_rounding && IsSnapped(variable_id)) {
+         return variable_id;
+     }
+diff --git a/src/video_core/shader/generator/spv_fs_shader_gen.h b/src/video_core/shader/generator/spv_fs_shader_gen.h
+index 6cfb995a2..d9f055b21 100644
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.h
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.h
+@@ -88,12 +88,16 @@ private:
+     // more than half precision, where it is a float. The combiners work with bytes, which half
+     // holds exactly: what comes out of one after the rounding is the same byte or, for a product
+     // in 2 to 5 out of a hundred pairs of bytes, the one next to it.
++    // `handed_on` is for what does no arithmetic: the result of a function, components picked out
++    // or put together. Qualcomm's own driver (512.615.96 on an Adreno 610) loses such values where
++    // they are marked: with six stages in use a picture came out as noise (Pokemon X: the logo,
++    // all of the bottom screen). They stay whole there, the arithmetic keeps its mark.
+     [[nodiscard]] bool IsFloat(Id type) const {
+         return type.value == f32_id.value || type.value == vec_ids.ids[0].value ||
+                type.value == vec_ids.ids[1].value || type.value == vec_ids.ids[2].value;
+     }
+-    Id Marked(Id type, Id result) {
+-        if (relaxed && IsFloat(type)) {
++    Id Marked(Id type, Id result, bool handed_on = false) {
++        if (relaxed && IsFloat(type) && !(handed_on && profile.vk_whole_handed_on)) {
+             Decorate(result, spv::Decoration::RelaxedPrecision);
+         }
+         return result;
+@@ -104,19 +108,19 @@ private:
+     }
+     template <typename... Args>
+     Id OpFunctionCall(Id type, Args... args) {
+-        return Marked(type, Module::OpFunctionCall(type, args...));
++        return Marked(type, Module::OpFunctionCall(type, args...), true);
+     }
+     template <typename... Args>
+     Id OpVectorShuffle(Id type, Id vector_1, Id vector_2, Args... args) {
+-        return Marked(type, Module::OpVectorShuffle(type, vector_1, vector_2, args...));
++        return Marked(type, Module::OpVectorShuffle(type, vector_1, vector_2, args...), true);
+     }
+     template <typename... Args>
+     Id OpCompositeExtract(Id type, Id composite, Args... args) {
+-        return Marked(type, Module::OpCompositeExtract(type, composite, args...));
++        return Marked(type, Module::OpCompositeExtract(type, composite, args...), true);
+     }
+     template <typename... Args>
+     Id OpCompositeConstruct(Id type, Args... args) {
+-        return Marked(type, Module::OpCompositeConstruct(type, args...));
++        return Marked(type, Module::OpCompositeConstruct(type, args...), true);
+     }
+     template <typename... Args>
+     Id OpImageSampleImplicitLod(Id type, Args... args) {
+diff --git a/src/video_core/shader/shader_jit_a64_compiler.cpp b/src/video_core/shader/shader_jit_a64_compiler.cpp
+index bdc0f8541..60173b61a 100644
+--- a/src/video_core/shader/shader_jit_a64_compiler.cpp
++++ b/src/video_core/shader/shader_jit_a64_compiler.cpp
+@@ -682,6 +682,13 @@ void JitShader::Compile_RSQ(Instruction instr) {
+ 
+ void JitShader::Compile_NOP(Instruction instr) {}
+ 
++/// PokeDaisy: what the main routine keeps on the stack below the saved registers. Compile_CALL pushes
++/// into the lower 16 bytes; Compile_Return looks for a return offset 16 bytes up from the stack
++/// pointer, where the main routine needs a value that is none. (With 16 bytes in all, that was the
++/// caller's saved X19: where it held the number of a place a CALL returns to, the shader returned
++/// there and then with the stack 256 bytes off. Ultra Sun's battles crashed on it.)
++constexpr std::size_t MAIN_FRAME = 32;
++
+ void JitShader::Compile_END(Instruction instr) {
+     // Save conditional code
+     STRB(COND0.toW(), STATE, u32(offsetof(ShaderUnit, conditional_code[0])));
+@@ -692,7 +699,7 @@ void JitShader::Compile_END(Instruction instr) {
+         u32(offsetof(ShaderUnit, address_registers)));
+     STR(LOOPCOUNT_REG.toW(), STATE, u32(offsetof(ShaderUnit, address_registers[2])));
+ 
+-    ABI_PopRegisters(*this, ABI_ALL_CALLEE_SAVED, 16);
++    ABI_PopRegisters(*this, ABI_ALL_CALLEE_SAVED, MAIN_FRAME);
+     RET();
+ }
+ 
+@@ -1003,11 +1010,11 @@ void JitShader::Compile(const std::array<u32, MAX_PROGRAM_CODE_LENGTH>* program_
+     FindReturnOffsets();
+ 
+     // The stack pointer is 8 modulo 16 at the entry of a procedure
+-    // We reserve 16 bytes and assign a dummy value to the first 8 bytes, to catch any potential
+-    // return checks (see Compile_Return) that happen in shader main routine.
+-    ABI_PushRegisters(*this, ABI_ALL_CALLEE_SAVED, 16);
++    // We reserve MAIN_FRAME bytes and put a dummy value where Compile_Return looks, to catch any
++    // potential return checks that happen in shader main routine.
++    ABI_PushRegisters(*this, ABI_ALL_CALLEE_SAVED, MAIN_FRAME);
+     MVN(XSCRATCH0, XZR);
+-    STR(XSCRATCH0, SP, 8);
++    STR(XSCRATCH0, SP, 16);
+ 
+     MOV(UNIFORMS, ABI_PARAM1);
+     MOV(STATE, ABI_PARAM2);
+diff --git a/src/video_core/work_rules.cpp b/src/video_core/work_rules.cpp
+index 0c0a0cf33..a9bdab3b1 100644
+--- a/src/video_core/work_rules.cpp
++++ b/src/video_core/work_rules.cpp
+@@ -82,18 +82,22 @@ bool WorkRules::LeavesOutDraw(DrawFacts& facts) {
+     using Clock = std::chrono::steady_clock;
+     const Busy at_work{busy};
+     const Vote vote = AskAll(&Counts::draws, [&](Entry& entry) {
++        const auto ask = [&] {
++            const Vote vote = entry.rule->OnDraw(facts);
++            return facts.IsImmediate() && !entry.rule->LeavesOutImmediate() ? Vote::Carry : vote;
++        };
+         if (!timed) [[likely]] {
+-            return entry.rule->OnDraw(facts);
++            return ask();
+         }
+         const Clock::time_point before = Clock::now();
+-        const Vote answer = entry.rule->OnDraw(facts);
++        const Vote answer = ask();
+         const u64 took = static_cast<u64>(
+             std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - before).count());
+         entry.timed_ns += took > clock_ns ? took - clock_ns : 0;
+         entry.timed_calls++;
+         return answer;
+     });
+-    return vote != Vote::Carry && !facts.IsImmediate();
++    return vote != Vote::Carry;
+ }
+ 
+ bool WorkRules::LeavesOutFill(const FillFacts& facts) {
+diff --git a/src/video_core/work_rules.h b/src/video_core/work_rules.h
+index eeda6088f..168062204 100644
+--- a/src/video_core/work_rules.h
++++ b/src/video_core/work_rules.h
+@@ -117,7 +117,7 @@ public:
+ 
+     virtual const Pica::RegsInternal& Regs() const = 0;
+     /// A triangle given vertex by vertex, which is with the rasterizer already: it is drawn
+-    /// whatever the votes, and what is asked about triangles below is not known of it
++    /// whatever the votes, but for a rule that LeavesOutImmediate, and what is asked about triangles below is not known of it
+     virtual bool IsImmediate() const = 0;
+ 
+     /// By the registers alone: every fragment is written, and nothing of what a pixel held
+@@ -205,6 +205,11 @@ public:
+     /// put after "left out: " in a frame dump
+     virtual const char* Name() const = 0;
+     virtual const char* Why() const = 0;
++    /// PokeDaisy: whether its vote goes for a triangle given vertex by vertex too
++    /// (DrawFacts::IsImmediate)
++    virtual bool LeavesOutImmediate() const {
++        return false;
++    }
+ 
+     virtual Vote OnDraw(DrawFacts& facts) = 0;
+     virtual Vote OnFill([[maybe_unused]] const FillFacts& facts) {

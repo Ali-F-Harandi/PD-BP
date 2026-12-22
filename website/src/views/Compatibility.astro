@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import Matrix from '../components/Matrix.astro';
 import RomCheck from '../components/RomCheck.astro';
+import WhatWorks from '../components/WhatWorks.astro';
 import BetaTag from '../components/BetaTag.astro';
 import release from '../data/compat.json';
 import { getBeta } from '../lib/betaRelease.js';
@@ -23,35 +24,37 @@ import { trFor, msg } from '../i18n/index.js';
 const tr = trFor(Astro.url);
 ---
 <Base
-  title={tr('ROM check · PokeDaisy')}
-  description={tr("Check whether PokeDaisy's companion screen can read your Pokémon ROM. The file is checked in your browser and never uploaded.")}
+  title={tr('What works on your device · PokeDaisy')}
+  description={tr("Pick your device and your Pokémon game and see what PokeDaisy does there, or check your ROM: the file is checked in your browser and never uploaded.")}
 >
-  <section class="block container narrow">
+  <section class="block container compat">
     <div class="section-head">
-      <span class="eyebrow">{tr('ROM CHECK')}</span>
-      <h1 class="heading">{tr('Is your ROM supported?')}</h1>
+      <h1 class="heading">{tr('What works on your device')}</h1>
+      <p class="lead">{tr('Pick your device, your game or both to see what PokeDaisy does there.')}</p>
+    </div>
+    <WhatWorks />
+  </section>
+
+  <section class="block container compat" id="rom-check">
+    <div class="section-head">
+      <h2 class="heading">{tr('Is your ROM supported?')}</h2>
       <p class="lead">{tr('Drop a ROM to see which game and version it is, and whether the companion can read it. The file is checked right here, in your browser. It\'s never uploaded.')}</p>
     </div>
     <RomCheck />
   </section>
 
-  <section class="block container">
-    <div class="section-head">
-      <span class="eyebrow">{tr('SUPPORTED GAMES')}</span>
-      <h2 class="heading">{tr('What works in each game')}</h2>
-    </div>
-    <div data-reveal="fade"><Matrix /></div>
-  </section>
-
-  <section class="block container">
-    <div class="section-head">
-      <span class="eyebrow">{tr('EXACT VERSIONS')}</span>
-      <h2 class="heading">{tr('The builds the companion knows')}</h2>
-      <p class="lead">{tr('ROM hacks are recognised by the whole file\'s SHA-1, so another version of the same hack needs its own support.')}</p>
-    </div>
+  <!-- The long tables, closed until asked for. -->
+  <section class="block container compat folds">
+    <details class="fold f-cardShadow">
+      <summary><h2>{tr('Every game and version')}</h2></summary>
+      <Matrix />
+    </details>
+    <details class="fold f-cardShadow">
+      <summary><h2>{tr('The builds the companion knows')}</h2></summary>
+      <p class="small muted">{tr('ROM hacks are recognised by the whole file\'s SHA-1, so another version of the same hack needs its own support.')}</p>
     <div class="versions">
-      {cards.map((card, i) => (
-        <article class="f-cardShadow vcard" data-reveal style={`--i:${i}`}>
+      {cards.map((card) => (
+        <article class="vcard">
           <h3 class="vtitle">{tr(card.title)}</h3>
           <ul class="vlist">
             {card.games.map((g) => {
@@ -73,14 +76,37 @@ const tr = trFor(Astro.url);
         </article>
       ))}
     </div>
+    </details>
   </section>
 </Base>
 
 <style>
-  .narrow { max-width: 900px; }
-  .versions { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
-  .vcard { display: grid; gap: 12px; padding: calc(var(--px) * 8); }
-  .vtitle { font-size: var(--t-l); color: var(--red); letter-spacing: 0.0625em; font-weight: 700; }
+  /* A reference page: smaller than the site's show pages, so an answer fits a screen. */
+  .compat { padding: 28px 0 0; }
+  .compat:last-of-type { padding-bottom: 48px; }
+  .compat .section-head { margin-bottom: 16px; }
+  .compat .heading { font-size: var(--t-l); }
+  .compat .lead { margin-top: 6px; font-size: var(--r-s); max-width: 84ch; }
+  /* The ROM check as a strip: the flower beside its words. */
+  .compat :global(.romcheck) { gap: 16px; }
+  .compat :global(.drop) { grid-template-columns: auto auto; justify-content: center; align-items: center; justify-items: start; gap: 2px 20px; text-align: left; padding: calc(var(--px) * 8) calc(var(--px) * 6); }
+  .compat :global(.drop-art) { grid-row: 1 / span 3; zoom: 0.5; }
+  .compat :global(.drop-title) { margin: 0; font-size: var(--t-m); }
+  .compat :global(.drop-lock) { margin: 0; }
+  .compat :global(.drop :is(.drop-sub, .drop-lock)) { font-size: var(--r-xs); }
+  .folds { display: grid; gap: 14px; }
+  .fold { padding: calc(var(--px) * 4) calc(var(--px) * 6); }
+  .fold > summary { display: flex; align-items: center; cursor: pointer; list-style: none; font-family: var(--font-pixel); }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::after { content: '+'; margin-left: auto; color: var(--red); font-size: var(--t-m); line-height: 1; }
+  .fold[open] > summary::after { content: '-'; }
+  .fold[open] > summary { margin-bottom: 18px; }
+  .fold > summary h2 { font-size: var(--t-s); font-weight: 700; }
+  .fold > summary:hover h2 { color: var(--red); }
+  .fold > summary:focus-visible { outline: var(--px) dashed var(--red); outline-offset: calc(var(--px) * 2); }
+  .versions { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; margin-top: 16px; }
+  .vcard { display: grid; gap: 12px; min-width: 0; }
+  .vtitle { font-size: var(--t-m); color: var(--red); font-weight: 700; }
   .vlist { list-style: none; margin: 0; padding: 0; font-family: var(--font-pixel); font-size: var(--t-s); }
   /* A game a line: its name and system, then every version it's read in under them. */
   .vlist li {
@@ -94,3 +120,8 @@ const tr = trFor(Astro.url);
   .vval { grid-column: 1 / -1; color: var(--muted); font-family: var(--font-read); font-size: var(--r-xs); }
   @media (max-width: 860px) { .versions { grid-template-columns: 1fr; } }
 </style>
+
+<script>
+  // Drawn while closed, a table's sprites are rounded to whole device pixels once it opens.
+  for (const fold of document.querySelectorAll('.fold')) fold.addEventListener('toggle', () => dispatchEvent(new Event('resize')));
+</script>

@@ -31,7 +31,8 @@ enum class Season {
         ST_PATRICKS -> LocalDate(year, Month.MARCH, 10)..LocalDate(year, Month.MARCH, 18)
         EASTER -> easter(year).let { it.minus(DatePeriod(days = 7))..it.plus(DatePeriod(days = 2)) }
         HALLOWEEN -> LocalDate(year, Month.OCTOBER, 17)..LocalDate(year, Month.NOVEMBER, 3)
-        CHRISTMAS -> LocalDate(year, Month.DECEMBER, 1)..LocalDate(year, Month.DECEMBER, 27)
+        // Through the first days of the next year, over most of NEW_YEAR's window: both are offered then.
+        CHRISTMAS -> LocalDate(year, Month.DECEMBER, 1)..LocalDate(year + 1, Month.JANUARY, 3)
         // New Year's Day of [year]: from the last days of the year before.
         NEW_YEAR -> LocalDate(year - 1, Month.DECEMBER, 28)..LocalDate(year, Month.JANUARY, 4)
     }

@@ -41,9 +41,9 @@ const daisies = [[4, 66], [24, 69], [60, 64], [74, 72], [90, 66], [40, 90], [56,
 </div>
 
 <style is:global>
-  /* The screen's text grows with the handheld (6 units, the page's smallest size at most) so a phone's small
+  /* The screen's text grows with the handheld (5 units, the page's smallest size at most) so a phone's small
      screen isn't all status bar and text box. */
-  .handheld .scene { position: absolute; inset: 0; --hh-text: clamp(9px, calc(var(--u) * 6), var(--t-xs)); }
+  .handheld .scene { position: absolute; inset: 0; --hh-text: clamp(7px, calc(var(--u) * 4.8), var(--t-xs)); }
   .handheld .topscreen { overflow: hidden; background: #8ccaf4; }
   .handheld .sky { position: absolute; inset: 0; background: linear-gradient(#7cc0f0 0 18%, #90ccf4 18% 30%, #a6d8f8 30% 40%, #bce2f8 40% 50%, #d0ecfa 50% 60%); }
   .handheld .cloud { position: absolute; left: 0; animation: cloud 40s steps(160) infinite; }

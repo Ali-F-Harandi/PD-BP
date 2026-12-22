@@ -238,7 +238,7 @@ static void game_top(struct pd_library* l, struct pd_canvas* c) {
     lib_page_backdrop(c);
     // The title window: the logo, the game's name, its tags.
     if (!g) {
-        lib_top_title(c, -1, pd_tr("POKéDAISY"), NULL);
+        lib_top_title(c, -1, pd_tr("POKEDAISY"), NULL);
         int lf = pd_list_box(c, TOP_M, TOP_BODY_Y, TOP_W - 2 * TOP_M, 96);
         pd_text(c, TOP_M + lf + 8, TOP_BODY_Y + lf + 8, l->count ? pd_tr("No games in this view.") : pd_tr("No games yet."), PD_LABEL, PD_LABEL_SHADOW);
         if (!l->count) {
@@ -341,7 +341,7 @@ static void game_top(struct pd_library* l, struct pd_canvas* c) {
 static void settings_top(struct pd_library* l, struct pd_canvas* c) {
     pd_look_apply(NULL, l->settings);
     lib_page_backdrop(c);
-    lib_top_title(c, -1, pd_tr("POKéDAISY"), l->host ? l->host->version : NULL);
+    lib_top_title(c, -1, pd_tr("POKEDAISY"), l->host ? l->host->version : NULL);
     int bh = TOP_BODY_END - TOP_BODY_Y;
     pd_title_box(c, TOP_M, TOP_BODY_Y, 160, bh, PD_TITLE_FILL);
     ui_art_at(c, &PD_LOGO, TOP_M + (160 - 96) / 2, TOP_BODY_Y + (bh - 96) / 2, 3);

@@ -232,6 +232,12 @@ int main(int argc,char** argv){
   assert(bwStyle && bwStyle==ds_battle_style(whiteSha1));
   assert(bw2Style && bw2Style==ds_battle_style(white2Sha1) && bwStyle!=bw2Style);
   assert(!ds_battle_style("unknown"));
+  // A hack no hash knows goes by the game its header and code run as; one without names of its own to read gets no strip.
+  assert(ds_battle_base(game,"CPUE")==DsGame::Platinum);
+  assert(ds_battle_base(pk_nds_field_game("IPKE",0),"IPKE")==DsGame::Johto && ds_battle_base(pk_nds_field_game("IPGE",0),"IPGE")==DsGame::Johto);
+  assert(ds_battle_base(pk_nds_field_game("IRBO",0),"IRBO")==DsGame::Black && ds_battle_base(pk_nds_field_game("IREO",0),"IMWE")==DsGame::Black2);
+  assert(ds_battle_base(pk_nds_field_game("ADAE",5),"ADAE")==DsGame::Unsupported && ds_battle_base(nullptr,"CPUE")==DsGame::Unsupported);
+  assert(!ds_battle_use_cart(std::vector<uint8_t>(1024),game,"CPUE"));
   // The games' own cursor: red brackets on the picked plate, in both Unova styles, which draw differently.
   auto cursorPixels=[&]{return std::count(stage.begin(),stage.end(),0xf80000u);};
   ds_draw_battle_strip(stage.data(),*bwStyle,blackMoves,"Latios",0,true,0);

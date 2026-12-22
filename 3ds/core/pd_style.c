@@ -118,7 +118,7 @@ static const struct retro_palette RETRO[2] = {
       { 0x2E4A8A, 0x1C2333, 0x212A3C, 0x2F55B8, 0xFFFFFF, 0x0E1A40 },
       { 0x7A3A4A, 0x2A1E22, 0x34252A, 0x7E3A4C, 0xFFFFFF, 0x2A0E16 } },
 };
-// Each THEME's hue (Theme.kt's ThemeSpec.hue): the style's blues move to it. POKéDAISY and RAINBOW keep the blues.
+// Each THEME's hue (Theme.kt's ThemeSpec.hue): the style's blues move to it. POKEDAISY and RAINBOW keep the blues.
 static const struct { int id; float hue; } THEME_HUES[] = {
     { 20, 345 }, { 22, 200 }, { 23, 155 }, { 24, 265 }, { 25, 22 }, { 26, 110 }, { 27, 50 },
     { 40, 4 }, { 41, 340 }, { 42, 135 }, { 43, 290 }, { 44, 28 }, { 46, 140 }, { 47, 45 },
@@ -323,8 +323,7 @@ static bool season_window(int season, int y, int m, int d) {
             start = day_number(y, 10, 17); end = day_number(y, 11, 3);
             break;
         case SEASON_CHRISTMAS:
-            if (yy != y) continue;
-            start = day_number(y, 12, 1); end = day_number(y, 12, 27);
+            start = day_number(yy, 12, 1); end = day_number(yy + 1, 1, 3);
             break;
         case SEASON_NEW_YEAR:
             start = day_number(yy - 1, 12, 28); end = day_number(yy, 1, 4);
@@ -350,6 +349,8 @@ int pd_theme_season_key(const struct pd_theme* t, time_t now) {
     int year = local.tm_year + 1900;
     // December's New Year window is the next year's celebration.
     if (season == SEASON_NEW_YEAR && local.tm_mon == 11) year++;
+    // January's Christmas days still belong to the year before.
+    if (season == SEASON_CHRISTMAS && local.tm_mon == 0) year--;
     return year * 10 + season + 1;
 }
 

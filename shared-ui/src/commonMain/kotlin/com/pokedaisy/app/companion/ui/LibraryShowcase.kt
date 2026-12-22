@@ -7,6 +7,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.Box
@@ -35,7 +38,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
@@ -75,6 +80,8 @@ import com.pokedaisy.app.companion.data.RomCategory
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.theme.drawCropped
 import com.pokedaisy.app.companion.ui.theme.drawWhole
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -86,7 +93,7 @@ class ShowcaseArt(val image: ImageBitmap?, val loading: Boolean) {
 
 /**
  * What an immersive library view ([LibraryLayout.immersive]) shows of a host's game [T]: its card facts ([game]), the
- * console it's for ([shape]: a cartridge's shape), its cover and art (loaded by the host, null meanwhile: [backdrop] =
+ * console it's for ([shape]: a cartridge's shape) and what it is ([kind]: a hack too, the picture while it has no cover), its cover and art (loaded by the host, null meanwhile: [backdrop] =
  * ScreenScraper's fanart / screenshot where there's one, [logo] its wheel), a line or two of facts, PLAY and its menu.
  */
 class LibraryShowcase<T>(
@@ -101,12 +108,14 @@ class LibraryShowcase<T>(
     val play: (T) -> Unit,
     /** The game's menu (the list's ⋮), anchored where it's called: open, and how to close it. */
     val menu: @Composable (T, Boolean, () -> Unit) -> Unit,
+    val kind: (T) -> RomCategory? = shape,
 )
 
 /**
  * The immersive library views (the user's call, 2026-11-23: more animated, like other frontends): CARTRIDGES, CAROUSEL
  * and SPOTLIGHT. One game is in front ([selected]: a tap or the D-pad's focus moves it, a tap on it plays, a long press
- * opens its menu); the row scrolls so it's in the middle. UP from the row goes to the header ([headerUp]).
+ * opens its menu); the row scrolls so it's in the middle. Dragged, the game nearest the middle comes to the front as it
+ * passes, and the row stops on one, never between two (the user's call, 2026-12-20). UP from the row goes to the header ([headerUp]).
  */
 @Composable
 fun <T> LibraryShowcaseView(
@@ -127,15 +136,18 @@ fun <T> LibraryShowcaseView(
     nav.front = focus.games
     nav.last = games.lastIndex
     nav.headerUp = headerUp
-    GamesFocus(focus, layout) { top -> if (top) { select(0); list.scrollToItem(0) } }
+    GamesFocus(focus, layout) { top -> if (top) { nav.touched = false; select(0); list.scrollToItem(0) } }
+    // A tap or the D-pad's focus on a card; a drag picks through [FollowDrag].
+    val pick = { i: Int -> nav.touched = false; select(i) }
+    FollowDrag(list, nav, select)
     // The next games' art read ahead, so it's there as they come to the front.
     for (i in intArrayOf(selected - 1, selected + 1)) games.getOrNull(i)?.let { g ->
         androidx.compose.runtime.key(key(g)) { showcase.backdrop(g); showcase.logo(g) }
     }
     when (layout) {
-        LibraryLayout.CARTRIDGES -> CartridgeRack(games, selected, select, showcase, key, list, m, small, modifier, nav, artAbove)
-        LibraryLayout.CAROUSEL -> CoverCarousel(games, selected, select, showcase, key, list, m, small, modifier, nav, artAbove)
-        else -> Spotlight(games, selected, select, showcase, key, list, m, small, modifier, nav, artAbove)
+        LibraryLayout.CARTRIDGES -> CartridgeRack(games, selected, pick, showcase, key, list, m, small, modifier, nav, artAbove)
+        LibraryLayout.CAROUSEL -> CoverCarousel(games, selected, pick, showcase, key, list, m, small, modifier, nav, artAbove)
+        else -> Spotlight(games, selected, pick, showcase, key, list, m, small, modifier, nav, artAbove)
     }
 }
 
@@ -149,14 +161,45 @@ private class ShowcaseNav {
     var headerUp: () -> FocusRequester? = { null }
     /** On the game in front. */
     var front = FocusRequester()
+    /** The row was last moved by a finger: what's in the middle is in front, rather than the other way round. */
+    var touched = false
 }
 
-/** Keeps item [selected] in the middle of the row: the row's padding is half the room beside one item, so an item
- * scrolled to its start is in the middle. */
+/** How far (px) item [index]'s middle is right of the row's; null off screen. */
+private fun LazyListState.offCentre(index: Int): Float? {
+    val info = layoutInfo
+    val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return null
+    return item.offset + item.size / 2f - (info.viewportStartOffset + info.viewportEndOffset) / 2f
+}
+
+/** The item nearest the row's middle. */
+private fun LazyListState.nearest(): Int? = layoutInfo.visibleItemsInfo.minByOrNull { abs(offCentre(it.index) ?: Float.MAX_VALUE) }?.index
+
+/** While a finger moves the row (and as it glides on after), the game nearest the middle is the one in front. */
 @Composable
-private fun CenterOn(list: LazyListState, selected: Int, @Suppress("UNUSED_PARAMETER") itemPx: Float) {
-    LaunchedEffect(selected) {
-        if (list.layoutInfo.viewportSize.width <= 0) list.scrollToItem(selected) else list.animateScrollToItem(selected)
+private fun FollowDrag(list: LazyListState, nav: ShowcaseNav, select: (Int) -> Unit) {
+    val now by rememberUpdatedState(select)
+    LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) nav.touched = true } }
+    LaunchedEffect(list) { snapshotFlow { list.nearest() }.collect { i -> if (i != null && nav.touched) now(i) } }
+}
+
+/** Keeps item [selected] in the middle of the row: glides there when it's picked, and back there should the row come to
+ * rest off it (a cartridge's picture landed and its slot changed width). */
+@Composable
+private fun CenterOn(list: LazyListState, selected: Int, nav: ShowcaseNav) {
+    LaunchedEffect(list, selected) {
+        if (!nav.touched) {
+            if (list.layoutInfo.viewportSize.width <= 0) list.scrollToItem(selected)
+            else {
+                if (list.offCentre(selected) == null) list.animateScrollToItem(selected)
+                list.offCentre(selected)?.let { list.animateScrollBy(it) }
+            }
+        }
+        snapshotFlow { if (list.isScrollInProgress) null else list.offCentre(selected) }.collect { off ->
+            if (off == null || abs(off) < 1.5f || (if (off > 0) !list.canScrollForward else !list.canScrollBackward)) return@collect
+            // Cancelled by a finger taking the row: that's its own scroll, followed again once it rests.
+            try { list.animateScrollBy(off) } catch (e: kotlinx.coroutines.CancellationException) { if (!currentCoroutineContext().isActive) throw e }
+        }
     }
 }
 
@@ -199,6 +242,7 @@ private fun <T> Modifier.showcaseCard(
 
 // ---- CARTRIDGES ---------------------------------------------------------------------------------
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun <T> CartridgeRack(
     games: List<T>, selected: Int, select: (Int) -> Unit, showcase: LibraryShowcase<T>, key: (T) -> String,
@@ -214,8 +258,16 @@ private fun <T> CartridgeRack(
         val cartH = minOf(slotW * 0.82f, maxHeight * 0.5f)
         // A slot: the cart risen out of it at its tallest, and the socket.
         val rackH = cartH * 1.36f
-        val itemPx = with(d) { slotW.toPx() }
-        CenterOn(list, selected, itemPx)
+        // Each slot as wide as its own cartridge and a little room: a Game Boy cart's or a DS card's had half of it empty at
+        // the widest one's width (the user's call, 2026-12-20: closer together).
+        val gutter = slotW * 0.022f
+        fun cartOf(g: T, picture: ImageBitmap?) = with(d) { cartSize(showcase.shape(g), slotW.toPx() * 0.92f, cartH.toPx(), picture) }
+        @Composable fun slotOf(g: T): androidx.compose.ui.unit.Dp {
+            val size = cartOf(g, showcase.cart(g).image)
+            return with(d) { size.width.toDp() } + gutter * 2
+        }
+        val below = LocalEdgeBelow.current
+        CenterOn(list, selected, nav)
         // Behind the rack: the game in front's art, as SPOTLIGHT shows it, darker under the name.
         ShowcaseBackdrop(showcase, games[selected], blurred = false, drift = true, Modifier.reachAbove(artAbove))
         Canvas(Modifier.reachAbove(artAbove)) { drawRect(Color.Black.copy(alpha = 0.4f)) }
@@ -224,10 +276,17 @@ private fun <T> CartridgeRack(
             ShowcaseTitle(showcase, games[selected], m, small, Modifier.weight(1f).fillMaxWidth().padding(horizontal = libraryMargin), center = true, light = true)
             Box(Modifier.fillMaxWidth().height(rackH)) {
                 // The rack's body behind the sockets: one long dark shelf.
-                Canvas(Modifier.fillMaxWidth().height(rackH * SOCKET_SHARE).align(Alignment.BottomCenter)) { drawRack(this, modernView) }
+                Canvas(Modifier.fillMaxWidth().height(rackH * SOCKET_SHARE).align(Alignment.BottomCenter)) {
+                    drawRack(this, modernView)
+                    // Standing on the screen's edge, behind Android's bar too.
+                    if (below > 0.dp) drawRect(RACK_FOOT, Offset(0f, size.height), Size(size.width, below.toPx()))
+                }
                 LazyRow(
-                    state = list, modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = (fullW - slotW) / 2),
+                    // A cartridge ends at its slot's foot, though the view goes on under it.
+                    state = list, modifier = Modifier.fillMaxSize().drawWithContent { clipRect(top = -size.height) { this@drawWithContent.drawContent() } },
+                    // Half the room beside the first and the last, so those reach the middle too.
+                    contentPadding = PaddingValues(start = (fullW - slotOf(games.first())) / 2, end = (fullW - slotOf(games.last())) / 2),
+                    flingBehavior = rememberSnapFlingBehavior(list),
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     itemsIndexed(games, key = { _, g -> key(g) }) { i, g ->
@@ -241,25 +300,27 @@ private fun <T> CartridgeRack(
                         // A picture of the real cartridge where the player's ScreenScraper has one, else our drawing.
                         val real = showcase.cart(g)
                         val shape = showcase.shape(g)
-                        val category = shape
+                        val category = showcase.kind(g)
+                        val cart = cartOf(g, real.image)
+                        val slot = with(d) { cart.width.toDp() } + gutter * 2
                         Box(
-                            Modifier.width(slotW).height(rackH)
+                            Modifier.width(slot).height(rackH)
                                 .showcaseCard(i, front, g, showcase, select, { menu = true }, nav, play = {
                                     inserting = true
                                     scope.launch { kotlinx.coroutines.delay(200); inserting = false; showcase.play(g) }
                                 }),
                         ) {
                             // The cart's box in this slot (px): a share of it inside the socket, less when it's in front.
-                            val boxW = with(d) { slotW.toPx() }
+                            val boxW = with(d) { slot.toPx() }
                             val boxH = with(d) { rackH.toPx() }
                             val socketH = boxH * SOCKET_SHARE
-                            val cart = cartSize(shape, boxW * 0.92f, with(d) { cartH.toPx() }, real.image)
                             val inset = 0.42f - lift
                             val cartRect = Rect(
                                 (boxW - cart.width) / 2f, boxH - socketH - cart.height * (1f - inset),
                                 (boxW + cart.width) / 2f, boxH - socketH + cart.height * inset,
                             )
-                            val socket = Rect(boxW * 0.05f, boxH - socketH, boxW * 0.95f, boxH)
+                            val lip = with(d) { gutter.toPx() } * 0.35f
+                            val socket = Rect(lip, boxH - socketH, boxW - lip, boxH)
                             val label = labelRect(shape, cartRect)
                             Canvas(Modifier.fillMaxSize()) {
                                 drawSocket(this, socket, back = true, modern = modernView)
@@ -401,8 +462,11 @@ private fun drawSocket(s: DrawScope, at: Rect, back: Boolean, modern: Boolean) =
     drawLine(Color(0xFF5C6272), Offset(lip.left + r, lip.top), Offset(lip.right - r, lip.top), maxOf(1f, at.height / 24f))
 }
 
+/** [drawRack]'s colour at its bottom. */
+private val RACK_FOOT = Color(0xFF15171D)
+
 private fun drawRack(s: DrawScope, modern: Boolean) = with(s) {
-    drawRect(Brush.verticalGradient(listOf(Color(0xFF2A2D36), Color(0xFF15171D))))
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF2A2D36), RACK_FOOT)))
     drawLine(Color(0xFF454A58), Offset(0f, 0f), Offset(size.width, 0f), maxOf(1f, size.height / 40f))
     if (!modern) for (x in 0 until size.width.toInt() step maxOf(8, (size.height / 3f).toInt())) {
         drawLine(Color(0x22FFFFFF), Offset(x.toFloat(), size.height * 0.55f), Offset(x.toFloat() + size.height * 0.1f, size.height * 0.55f), 1f)
@@ -411,6 +475,7 @@ private fun drawRack(s: DrawScope, modern: Boolean) = with(s) {
 
 // ---- CAROUSEL -----------------------------------------------------------------------------------
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun <T> CoverCarousel(
     games: List<T>, selected: Int, select: (Int) -> Unit, showcase: LibraryShowcase<T>, key: (T) -> String,
@@ -424,7 +489,7 @@ private fun <T> CoverCarousel(
         val coverW = minOf(maxHeight * 0.56f, fullW * if (maxHeight > fullW) 0.5f else 0.34f)
         val itemW = coverW * 0.78f
         val itemPx = with(d) { itemW.toPx() }
-        CenterOn(list, selected, itemPx)
+        CenterOn(list, selected, nav)
         // Behind: the game in front's art, soft and dim, crossfading as the front changes.
         ShowcaseBackdrop(showcase, games[selected], blurred = true, drift = false, Modifier.reachAbove(artAbove))
         Column(Modifier.fillMaxSize()) {
@@ -433,7 +498,7 @@ private fun <T> CoverCarousel(
                 state = list, modifier = Modifier.fillMaxWidth().height(coverW * 1.08f),
                 // Each item is a whole cover wide (a narrower one cut a square cover's sides off), pulled over its
                 // neighbours so they're [itemW] apart.
-                contentPadding = PaddingValues(horizontal = (fullW - coverW) / 2),
+                contentPadding = PaddingValues(horizontal = (fullW - coverW) / 2), flingBehavior = rememberSnapFlingBehavior(list),
                 horizontalArrangement = Arrangement.spacedBy(itemW - coverW),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -459,7 +524,7 @@ private fun <T> CoverCarousel(
                             .showcaseCard(i, i == selected, g, showcase, select, { menu = true }, nav),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ShowcaseCover(cover, showcase.shape(g), Modifier.fillMaxSize(), shadow = true)
+                        ShowcaseCover(cover, showcase.kind(g), Modifier.fillMaxSize(), shadow = true)
                         showcase.menu(g, menu) { menu = false }
                     }
                 }
@@ -473,6 +538,7 @@ private fun <T> CoverCarousel(
 
 // ---- SPOTLIGHT ----------------------------------------------------------------------------------
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun <T> Spotlight(
     games: List<T>, selected: Int, select: (Int) -> Unit, showcase: LibraryShowcase<T>, key: (T) -> String,
@@ -480,14 +546,12 @@ private fun <T> Spotlight(
     artAbove: () -> Float,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().clipAbove(artAbove)) {
-        val d = LocalDensity.current
         val fullW = maxWidth
         // As many covers across as R3 picked (LibrarySizes: 5, 6, 7, 4 on the Thor), the row's ends peeking half a cover.
         val gap = m.u * 6
         val across = com.pokedaisy.app.companion.LibrarySizes.across(fullW - libraryMargin * 2, LibraryLayout.SPOTLIGHT)
         val tile = minOf(maxHeight * 0.4f, (fullW - gap * across) / (across + 0.5f))
-        val itemPx = with(d) { (tile + gap).toPx() }
-        CenterOn(list, selected, itemPx)
+        CenterOn(list, selected, nav)
         val front = games[selected]
         // The game in front across the whole view, slowly drifting, darker toward the text.
         ShowcaseBackdrop(showcase, front, blurred = false, drift = true, Modifier.reachAbove(artAbove))
@@ -520,7 +584,7 @@ private fun <T> Spotlight(
             }
             LazyRow(
                 state = list, modifier = Modifier.fillMaxWidth().height(tile * 1.28f),
-                contentPadding = PaddingValues(horizontal = (fullW - tile) / 2),
+                contentPadding = PaddingValues(horizontal = (fullW - tile) / 2), flingBehavior = rememberSnapFlingBehavior(list),
                 horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically,
             ) {
                 itemsIndexed(games, key = { _, g -> key(g) }) { i, g ->
@@ -539,7 +603,7 @@ private fun <T> Spotlight(
                             }
                             .showcaseCard(i, on, g, showcase, select, { menu = true }, nav),
                     ) {
-                        ShowcaseCover(cover, showcase.shape(g), Modifier.fillMaxSize())
+                        ShowcaseCover(cover, showcase.kind(g), Modifier.fillMaxSize())
                         showcase.menu(g, menu) { menu = false }
                     }
                 }
@@ -554,7 +618,7 @@ private fun <T> Spotlight(
  * never cut. Its console's tile, square, while it has none. A drop [shadow].
  */
 @Composable
-private fun ShowcaseCover(cover: ImageBitmap?, shape: RomCategory?, modifier: Modifier, shadow: Boolean = false) {
+private fun ShowcaseCover(cover: ImageBitmap?, kind: RomCategory?, modifier: Modifier, shadow: Boolean = false) {
     val ratio = cover?.let { it.width.toFloat() / it.height }?.coerceIn(0.4f, 2.5f) ?: 1f
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(ratio).drawBehind {
@@ -564,20 +628,27 @@ private fun ShowcaseCover(cover: ImageBitmap?, shape: RomCategory?, modifier: Mo
             drawRect(Color.White.copy(alpha = 0.5f), style = Stroke(maxOf(1f, size.minDimension / 120f)))
         }, contentAlignment = Alignment.Center) {
             if (cover != null) Canvas(Modifier.fillMaxSize()) { drawWhole(cover) }
-            else if (shape != null) CategoryArt(shape, Modifier.fillMaxSize(0.8f))
+            else if (kind != null) CategoryArt(kind, Modifier.fillMaxSize(0.8f))
         }
     }
 }
 
-/** Clipped to the view, but [above] px higher: its art behind the pills. */
-private fun Modifier.clipAbove(above: () -> Float) = drawWithContent {
-    clipRect(top = -above()) { this@drawWithContent.drawContent() }
+/** Clipped to the view, but [above] px higher, and down to the screen's edge: its art behind the pills and Android's bar. */
+@Composable
+private fun Modifier.clipAbove(above: () -> Float): Modifier {
+    val below = LocalEdgeBelow.current
+    return drawWithContent {
+        clipRect(top = -above(), bottom = size.height + below.toPx()) { this@drawWithContent.drawContent() }
+    }
 }
 
-/** The whole view and [above] px over it (the view's own room stays the same): the art behind the pills. */
-private fun Modifier.reachAbove(above: () -> Float) = layout { measurable, constraints ->
+/** The whole view, [above] px over it and on down to the screen's edge (the view's own room stays the same): the art behind the pills. */
+@Composable
+private fun Modifier.reachAbove(above: () -> Float): Modifier = reachAbove(above, LocalEdgeBelow.current)
+
+private fun Modifier.reachAbove(above: () -> Float, below: androidx.compose.ui.unit.Dp) = layout { measurable, constraints ->
     val a = above().roundToInt()
-    val h = constraints.maxHeight + a
+    val h = constraints.maxHeight + a + below.roundToPx()
     val p = measurable.measure(constraints.copy(minWidth = constraints.maxWidth, minHeight = h, maxHeight = h))
     layout(constraints.maxWidth, constraints.maxHeight) { p.place(0, -a) }
 }

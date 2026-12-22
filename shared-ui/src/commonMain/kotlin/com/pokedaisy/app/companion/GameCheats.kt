@@ -57,6 +57,8 @@ class GameCheats(
         if (index in before.indices) save(before.mapIndexed { i, c -> if (i == index) c.copy(enabled = on) else c })
     }
     fun add(cheat: Cheat) = save(list + cheat)
+    /** REMOVE ALL: an imported list is often dozens of codes. */
+    fun removeAll() { if (list.isNotEmpty()) save(emptyList()) }
     fun remove(index: Int) { if (index in list.indices) save(list.filterIndexed { i, _ -> i != index }) }
 
     fun import(path: String): CheatStore.Import? = runCatching {

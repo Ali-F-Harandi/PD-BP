@@ -53,7 +53,7 @@ The `SPEED OPTIONS` page:
 | --- | --- | --- | --- |
 | `ASPECT` | **`ORIGINAL`**, `STRETCH`, `EXPAND` | The GBA's 3:2, stretched to fill the screen, or more of the map drawn past the game's edges. Opens a preview to pick from. | [Screen](screen.md) |
 | `SIDE BARS` | **`DEFAULT`**, `BLACK`, `MY PICTURES` | What's beside a game that doesn't fill the screen: your theme's pictures or the app's own (a DS game's picture blurred), black, or your own pictures. | [Screen](screen.md#side-bars) |
-| `AUTO ZOOM: TEXT / SIGNS`, `AUTO ZOOM: FULL MENUS`, `AUTO ZOOM: BATTLES`, `AUTO ZOOM: TITLE / OTHER` | **`1x`**, `KEEP ZOOM`, `NO EXPAND` | Only with `ASPECT` on `EXPAND`: what each kind of screen does with your `ZOOM` step. `1x` pulls in, `KEEP ZOOM` stays out, `NO EXPAND` shows the game's own picture. At `ZOOM` `1x`, `KEEP ZOOM` does what `1x` does. | [Screen](screen.md) |
+| `AUTO ZOOM` | opens a page: `TEXT / SIGNS`, `FULL MENUS`, `BATTLES`, `TITLE / OTHER`, each **`1x`**, `KEEP ZOOM` or `NO EXPAND` | Only with `ASPECT` on `EXPAND`: what each kind of screen does with your `ZOOM` step. `1x` pulls in, `KEEP ZOOM` stays out, `NO EXPAND` shows the game's own picture. At `ZOOM` `1x`, `KEEP ZOOM` does what `1x` does. | [Screen](screen.md) |
 | `LOOK AROUND` | **`ON`**, `OFF` | Only with `ASPECT` on `EXPAND`: the right stick moves the view. | [Screen](screen.md) |
 | `DISPLAY OPTIONS` | a page | `STATUS BAR`, `SHADERS`, `OVERLAY`, `CAMERA NOTCH` (on a screen with a camera in it), `LIGHT COMPANION` and, on a phone, `COMPANION`; see the next table. | [Screen](screen.md) |
 | `FPS / CPU` | `ON`, **`OFF`** | Frames per second and the app's CPU use in the game's corner. Tap it for more. | [Screen](screen.md) |
@@ -107,7 +107,7 @@ The `SHADERS` page:
 | --- | --- | --- | --- |
 | `DS LAYOUT` | **`ONE SCREEN`**, `SIDE BY SIDE`, `LARGE + SMALL`, `PICTURE IN PICTURE`, `STACKED` | Only on a device with one screen (or with `SINGLE SCREEN` on): where a DS game's two screens go when you hold it sideways. Opens a list with a picture of each. | [Devices](devices.md#ds-layout-two-screens-on-one) |
 | `DS TOUCH SCREEN` | **`TOP`**, `MIDDLE`, `BOTTOM`, `STRETCH` | Only on a device with two screens: where a DS game's touch screen sits on the bottom screen at its own shape, with the `COMPANION` bar in the room it leaves, or stretched over the whole bottom screen with a small tab for the switch. | [Devices](devices.md#ds-games) |
-| `DS RESOLUTION` | **`ORIGINAL`**, `2x` to `8x` | The DS games' 3D drawn sharper by your device's graphics chip (OpenGL ES on Android, Metal through ANGLE on iPhone and iPad, OpenGL on Windows and Mac). `N/A` on a device that can't, on Linux and the Switch, or on DSperate or BananaDS. | [Screen](screen.md#ds-resolution-sharper-3d) |
+| `DS RESOLUTION` | **`ORIGINAL`**, `2x` to `8x` | The DS games' 3D drawn sharper by your device's graphics chip (OpenGL ES on Android, Metal through ANGLE on iPhone and iPad, OpenGL on Windows and Mac). `N/A` on a device that can't, on Linux, or on DSperate or BananaDS. On the Switch it's new and still being tried. | [Screen](screen.md#ds-resolution-sharper-3d) |
 | `3DS RESOLUTION` | `ORIGINAL`, `2x`, **`3x`**, `4x`, `5x` | How sharp a 3DS game is drawn: this many times the console's own picture. Starts on `ORIGINAL` on a device with less power. Lower it if a 3DS game runs slow. On a computer it starts on `2x`. | [3DS games](3ds-games.md) |
 | `3DS CORE` | **`AZAHAR`**, `AZAHAR RF` | Which emulator runs 3DS games. `AZAHAR RF` is an experimental version made for Adreno graphics chips, a download of its own the first time a game starts on it. Shown only on a device with an Adreno chip. Android only. | [3DS games](3ds-games.md#two-3ds-cores) |
 | `DS 60 FPS` | **`OFF`**, `ON` | The DS games' 3D world drawn 60 times a second instead of 30, a picture from a halfway camera on every frame the game skipped. `EXPAND`'s extra space moves with it. `N/A` on DSperate and BananaDS. | [Screen](screen.md#ds-60-fps-smoother-3d) |
@@ -121,9 +121,9 @@ The `SHADERS` page:
 | --- | --- | --- | --- |
 | `CUSTOMIZE` | a page | The look's settings one step at a time (`VIEW`, `THEME` and `DARK MODE`, `IN GAME`, `FONT TYPE` and `FONT SIZE`, the companion's tab bar), with a companion that shows each pick. Top screen only. | [Screen](screen.md#customize-the-look-step-by-step) |
 | `VIEW` | `RETRO`, `MODERN` (**`MODERN`** on a new install, **`RETRO`** if you had the app before) | The whole app's look on both screens: pixel art, or smooth and round like the newer games. `MODERN` puts on its own font. | [Screen](screen.md#view-retro-or-modern) |
-| `THEME` | **`POKéDAISY`**, `CHERRY`, `RAINBOW`, `OCEAN`, `MINT`, `LAVENDER`, `SUNSET`, `FOREST`, `LEMON`, a holiday theme around its dates, and the themes you added | Colours of the app and the companion, on both screens. | [Screen](screen.md#theme) |
+| `THEME` | **`POKEDAISY`**, `CHERRY`, `RAINBOW`, `OCEAN`, `MINT`, `LAVENDER`, `SUNSET`, `FOREST`, `LEMON`, a holiday theme around its dates, and the themes you added | Colours of the app and the companion, on both screens. | [Screen](screen.md#theme) |
 | `IN GAME` | **`GAME COLORS`**, `MY THEME` | While you play: the companion in the game's colors and the HUD in its style, or everything in your `THEME` like the library. On `GAME COLORS`, `THEME` is greyed out in the companion while you play. | [Screen](screen.md#in-game-the-games-colors) |
-| `DARK MODE` | **`OFF`**, `ON`, `AUTO` | Dark windows on both screens. `AUTO` follows the device. | [Screen](screen.md) |
+| `DARK MODE` | `OFF`, `ON`, **`AUTO`** | Dark windows on both screens. `AUTO` follows the device. | [Screen](screen.md) |
 | `FONT TYPE` | **`PIXEL SMALL`**, `PIXEL`, `MODERN`, `SMOOTH`, `SMOOTH BOLD`, `SYSTEM`, and the fonts you added | The app's letters on both screens: pixel art or smooth ones. The list shows each in its own letters. | [Screen](screen.md#font) |
 | `FONT SIZE` | `SMALL`, **`MEDIUM`**, `LARGE`, `MORE SIZES` (50% to 200%) | The app's text a size smaller or bigger, on both screens. | [Screen](screen.md#font) |
 | `MENU BAR` | **`AUTO`**, `LEFT`, `RIGHT`, `TOP`, `BOTTOM` | Where the library's and Settings' `GAMES`, `TOOLS` and `SETTINGS` sit. | [Library](library.md#games-tools-and-settings) |
@@ -188,6 +188,8 @@ Some groups share one of the `GROUP TABS`: `GAMEPLAY` also takes you to `GAME SC
 
 `DESCRIPTIONS` and `GROUP TABS` sit at the top, as on the top screen (one switch for both screens).
 
+A greyed out row with `N/A` can't work right now, and its grey line says why: not in this game yet, not on this device yet, nothing for it to do in this game, or what it's waiting for.
+
 ### Game
 
 | Setting | Choices | What it does | More |
@@ -243,7 +245,7 @@ The `SPEED OPTIONS` page:
 | `QUALITY OF LIFE` | how many are on (a page) | The helpers that save you time, on a page of their own (below). | |
 | `FLY STYLE` | `CLASSIC`, **`SCENIC`** | How flying to a town looks: the game's own animation, or flying there over the map. `N/A` where it can't work. | [Map](map.md#the-scenic-way) |
 | `FLIGHT AREA` | **`VISITED`**, `ANYWHERE` | Where `TAKE OFF` and the scenic way may fly: only over places you've already been, or anywhere the game's world goes (achievements pause once you take off). `N/A` where it can't work. | [Map](map.md#where-you-can-fly) |
-| `NUZLOCKE` | `ON`, **`OFF`** | Keeps score of a Nuzlocke run in this game: one catch per area, a faint is final. Adds the `NUZLOCKE` tab. `N/A` in the Game Boy and DS games, and in Emerald Rogue. | [Nuzlocke](nuzlocke.md) |
+| `NUZLOCKE` | `ON`, **`OFF`** | Keeps score of a Nuzlocke run in this game: one catch per area, a faint is final. Adds the `NUZLOCKE` tab. `N/A` in Emerald Rogue, and in a game whose battles the companion doesn't read. | [Nuzlocke](nuzlocke.md) |
 | `RUNNING SHOES` | `ON`, **`OFF`** | A Game Boy game: hold B while you walk to move at the bike's speed. `N/A` where it can't work. | [Controls](controls.md#running-auto-run-and-run-indoors) |
 | `CHEATS` | **`OFF`**, or how many are on (a page) | The master switch, then this game's cheats, each flipped live. Codes are added on the top screen. | [Cheats](cheats.md) |
 
@@ -286,7 +288,7 @@ The `SPEED OPTIONS` page:
 | `ASPECT` | as on the top screen | A pick-list here. `EXPAND` is tagged `NOT YET` in a game that doesn't have it. In a 3DS game, `EXPAND` widens the top screen to yours. | [Screen](screen.md) |
 | `ZOOM` | **`1x`**, then each step out (`1.4x`, `1.7x`...) | Only with `ASPECT` on `EXPAND`: how much of the map you see, the same steps as the `ZOOM` hotkey. Each game keeps its own. | [Screen](screen.md) |
 | `SIDE BARS` | as on the top screen | The pictures are picked on the top screen, under `MY LOOK`. | [Screen](screen.md#side-bars) |
-| `AUTO ZOOM: TEXT / SIGNS`, `AUTO ZOOM: FULL MENUS`, `AUTO ZOOM: BATTLES`, `AUTO ZOOM: TITLE / OTHER` | as on the top screen | Only with `ASPECT` on `EXPAND`. `KEEP ZOOM` shows once a `ZOOM` step above `1x` is picked. This game's own values with `SETTINGS FOR` on `THIS GAME`. | [Screen](screen.md) |
+| `AUTO ZOOM` | opens a page, as on the top screen | Only with `ASPECT` on `EXPAND`. `KEEP ZOOM` shows once a `ZOOM` step above `1x` is picked. This game's own values with `SETTINGS FOR` on `THIS GAME`. | [Screen](screen.md) |
 | `AUTO ZOOM IN` | **`ON`**, `OFF` | A DS game's one row in their place: off, conversations and signs keep your zoom. | [Screen](screen.md) |
 | `LOOK AROUND` | as on the top screen | Only with `ASPECT` on `EXPAND`. | [Screen](screen.md) |
 | `DISPLAY OPTIONS` | a page | As on the top screen. | [Screen](screen.md) |

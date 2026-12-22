@@ -176,6 +176,8 @@ enum { PD_DEX_SB1 = 1, PD_DEX_SB2, PD_DEX_FIXED };
 struct pd_base_stats {
     int stride, abilitiesOff, typesOff;
     bool abilityU16, statsU16; // ability ids are u16; base stats are u16
+    int growthOff;             // the growth rate, the byte before the egg groups; 0 = vanilla's 19
+    int oldStatsOff;           // six more stats there, each read where it isn't 0 (Modern Emerald's `_old` ones); 0 = none
 };
 
 // An expansion game's gSpeciesInfo page (the app's SpeciesInfoDex): the offsets inside one entry; -1 = none.
@@ -190,6 +192,14 @@ struct pd_item_descs {
     uint32_t base;
     int stride, descOff, idOff, first, count;
     const struct pd_item_descs* next;
+};
+// Epsilon Emerald's bag (the app's PackedBagLayout): gBagPockets' {slots pointer, u16 capacity} stride bytes apart; the pocket
+// at index flagPocket is a bit per machine, flagItems in order (flagCount of them); any other pocket shows only the items whose
+// own pocket (itemPockets by id, PD_POCKET_*) is that pocket - its save's ITEMS run on over the slots retail gave other pockets.
+struct pd_packed_bag {
+    int stride, flagPocket, flagCount, itemPocketCount;
+    const uint16_t* flagItems;
+    const uint8_t* itemPockets;
 };
 struct pd_wild_layout {
     int stride, land, water, rockSmash, fishing;
@@ -253,15 +263,21 @@ struct pd_config {
     // shiny Pokemon (its party layout's shinyBelow) recolours the shared ones from its battle palettes: the dex's
     // gMonPaletteTable (dexPalettes), else monPalettes (the app's IconTables.battlePalettes).
     uint32_t monIconPalettes, dexPalettes, monPalettes;
+    // ... in a table of its own (Epsilon Emerald: the battle palettes): its stride where it isn't the icons' (0 = monIconStride)
+    // and how far on the shiny one is (0 = 4).
+    int monIconPalStride;
+    uint32_t monIconShinyOff;
     // Where the ROM keeps the item descriptions (the app's ItemDescTable, RomItemText.kt); NULL = none in this game.
     const struct pd_item_descs* itemDescs;
     // The game's own egg species (0 = retail's 412) and how many species its tables hold (with the egg).
     int eggSpecies, speciesCount;
     // Bits an expansion game packs above the species / move / PP words (0xFFFF / 0xFFFF / 0xFF = none).
     int speciesMask, moveMask, ppMask;
-    // gBagPockets: five {slots pointer, capacity} pairs, 8 bytes apart;
+    // gBagPockets: five {slots pointer, capacity} pairs, 8 bytes apart (bagStride 0 / 8), or expansion 1.18's 12 bytes
+    // apart with the capacity as a u16 at +8;
     // bagOrder[i] is the pocket (PD_POCKET_*) the game keeps at index i.
     uint32_t bagPockets;
+    int bagStride;
     uint8_t bagOrder[PD_BAG_POCKETS_MAX];
     int bagCount; // how many pockets gBagPockets holds (a hack's: up to PD_BAG_POCKETS_MAX); folded into PD_POCKET_*
     // Bags of their own (0 / NULL = gBagPockets): Quetzal's BAG3 bit-stream (bag3Off / bag3TailOff in SaveBlock1, split at
@@ -270,6 +286,8 @@ struct pd_config {
     uint32_t bag3Off, bag3TailOff, itemFlagsOff;
     int bag3SplitAt, bag3KeyBit, itemFlagsCount, itemPocketCount;
     const uint8_t* itemPockets;
+    // Epsilon Emerald's bag (the app's PackedBagLayout); NULL = the pockets above read plainly.
+    const struct pd_packed_bag* packedBag;
 
 
     // The DEX's sections (DexDetails.kt), on vanilla's tables: gEvolutionTable, the TM bitfields, their moves, gMapGroups.
@@ -285,6 +303,7 @@ struct pd_config {
     int monStride;
     uint32_t saveBlock1PosOff, playerGenderOff, frameCounterOff;
     bool mapSecWide;
+    int altMapSecFirst, altMapSecLast; // map groups whose sections are 0x100 + id, a second table (Quetzal's Johto); 0 = none
     bool monIconPacked;       // Monomyth's own tile coder
     bool monIconRecord;       // Unbound's: an entry points at the tiles with their palette behind them (UnboundIconSource)
     bool monIconZaForms;      // Unbound's ZA Megas builds: the added forms' records hold the tiles alone, coloured by
@@ -354,8 +373,9 @@ struct pd_config {
     // HERE's wild headers when they aren't vanilla's 20 bytes (the app's GuideTables): wildSets time-of-day sets of 4
     // pointers + a word each (wildSet = the one read first), or a header of its own shape (wildLayout); a map's
     // back-to-back headers picked by a var (wildSetVars: {group << 8 | num, var} pairs, ~0u-terminated) or by the clock
-    // (nightWild).
-    int wildSets, wildSet;
+    // (nightWild). wildSetVar: one var for every map (Modern Emerald's): 1..4 reads the map's header that many on, 0 = none.
+    uint32_t modernTypeList; // Modern Emerald's sTypeEffectivenessList: its types and chart follow the save (pd_modern_emerald.h)
+    int wildSets, wildSet, wildSetVar;
     const struct pd_wild_layout* wildLayout;
     const uint32_t* wildSetVars;
     const struct pd_night_wild* nightWild;

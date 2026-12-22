@@ -57,13 +57,17 @@ fun KeyBindRow(
     labelBadge: String? = null,
     /** A grey line under the label: what the button does (English; OptionLine translates it). */
     subtitle: String? = null,
+    /** Every other row of the list, banded. */
+    stripe: Boolean = false,
+    /** Its height, before a subtitle's line. */
+    height: androidx.compose.ui.unit.Dp = m.rowHeight * 1.2f,
     request: () -> KeyCapture.Request,
 ) {
     val r = capture.request?.takeIf { capture.isFor(label) }
     OptionLine(
         tr(label), if (r != null) keyCaptureValue(capture, r) else KeyCapture.labels(keys),
-        selected = r != null, m, height = m.rowHeight * 1.2f + (if (subtitle != null) m.lineHeight else 0.dp), labelWeight = labelWeight,
-        divider = divider && r == null, enabled = enabled, labelBadge = labelBadge, subtitle = subtitle,
+        selected = r != null, m, height = height + (if (subtitle != null) m.lineHeight else 0.dp), labelWeight = labelWeight,
+        divider = divider && r == null, enabled = enabled, labelBadge = labelBadge, subtitle = subtitle, stripe = stripe,
     ) { if (r != null) capture.cancel() else capture.start(request()) }
     if (r != null) {
         // A row low in the list: its line scrolls up into view, or CANCEL would open below the fold.

@@ -467,7 +467,7 @@ enum pd_overlay {
     PD_OVERLAY_PICK_MAP_OPENS,   // MAP OPENS ON: AUTO, AREA MAP or REGION MAP
     PD_OVERLAY_SPOILER_ASK,      // SPOILERS: play without spoilers? (pd_spoil.asking)
     PD_OVERLAY_CONFIRM_RETRY,    // BOSS RETRY: a trainer battle lost, try it again from its start?
-    PD_OVERLAY_PICK_SHINY_ODDS,  // SHINY ODDS: NORMAL, then 1 in 4096 .. 128
+    PD_OVERLAY_PICK_SHINY_ODDS,  // SHINY ODDS: NORMAL, then 1 in 4096 .. 1
     PD_OVERLAY_PICK_MISSION_FILTER, // MISSIONS' filter: SHOW ALL, ACTIVE ONLY, REWARD WAITING, DONE ONLY (MissionFilter)
     PD_OVERLAY_PICK_GAME,        // WHICH GAME IS THIS? over the companion (SETTINGS > PLAYS AS)
     PD_OVERLAY_WRONG_GAME,       // WRONG GAME?: the player's pick doesn't hold with the party (KEEP / PICK AGAIN)
@@ -747,6 +747,7 @@ struct pd_ui {
     unsigned bagPocketMask; // bagSource: occupied native pocket IDs plus ALL
     int bagSelected; // the item's row in that tab, -1 = none
     int bagScroll;   // pixels
+    bool bagFree;    // bagSource: a finger scrolled the list, so the picked row may be out of view
     // USE / GIVE on the open item: the host's answer, the pick (itemPicking), a move's pick for that slot (-1 = none).
     int itemId, bagItemShown;
     bool itemGive, itemPicking;

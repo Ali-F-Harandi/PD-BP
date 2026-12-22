@@ -24,7 +24,7 @@ object QuietPatches {
      * (USA), Black, White, Black 2 and White 2 (USA / Europe), whose battle's red-gauge check pk_nds_field.cpp's
      * pk_nds_low_hp_quiet_tick patches while it's loaded. Gen 5 has no field poison damage, so FIELD POISON has nothing to
      * turn off there. */
-    val DS_BEEP_CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0, "IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0)
+    val DS_BEEP_CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0, "IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0) + DsBag.SAME_CODE_BUILDS
 
     /** Whether a DS game has LOW HP BEEP OFF: one of [DS_BEEP_CARTS] (on every DS core), and not a hack on a retail header
      * ([hack]: its battle code isn't proven the retail cart's). Boundless Black 2 ([boundless], its own code IMWE): the
@@ -38,7 +38,7 @@ object QuietPatches {
     /** The DS carts FIELD POISON OFF was played on (code to revision): Platinum (USA, rev 1), HeartGold and SoulSilver
      * (USA), whose field step pk_nds_field.cpp's pk_nds_field_poison_quiet_tick keeps from the poison damage while the field's
      * code is loaded. */
-    val DS_POISON_CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0)
+    val DS_POISON_CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0) + DsBag.SAME_CODE_BUILDS
 
     /** Whether a DS game has FIELD POISON OFF: one of [DS_POISON_CARTS] (on every DS core), and not a hack on a retail header. */
     fun dsPoisonFind(code: String, rev: Int, hack: Boolean): Boolean =

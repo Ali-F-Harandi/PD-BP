@@ -15,8 +15,12 @@ struct DsMoveRecord {
   int effect=0,hits=0,drain=0;
 };
 // The cart's records and ability names, empty when they don't check out (the names below are the rest of the reader's).
-std::vector<DsMoveRecord> ds_move_records(const std::vector<uint8_t>& rom,DsGame game);
+// [hack]: a cart that changed some of them, so told by every record being one a game could have, not by two moves' PP.
+std::vector<DsMoveRecord> ds_move_records(const std::vector<uint8_t>& rom,DsGame game,bool hack=false);
 std::vector<std::string> ds_ability_names(const std::vector<uint8_t>& rom,DsGame game);
+// The cart's species and move names by id, for a hack of [game]: empty when they aren't where that game keeps them.
+struct DsCartNames { std::vector<std::string> species,moves; };
+DsCartNames ds_cart_names(const std::vector<uint8_t>& rom,DsGame game);
 // The running cart's, for everything below and for the shared pages (pd_own_types, pd_bn_rules). Empty records: off.
 void ds_use_moves(DsGame game,std::vector<DsMoveRecord> records,std::vector<std::string> abilities);
 const DsMoveRecord* ds_move_record(int id);

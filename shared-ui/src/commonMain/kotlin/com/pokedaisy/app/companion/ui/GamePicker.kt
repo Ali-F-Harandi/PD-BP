@@ -50,17 +50,17 @@ fun GamePickerPage(
                     when {
                         current != null -> tr("Read as {0}. If that's not the game you're playing, pick it below.", current.title)
                         picker.miss == BestEffort.Miss.NO_MATCH ->
-                            tr("Your party doesn't read clearly as any game PokéDaisy knows. Pick the one you're playing, or NONE OF THESE.")
-                        else -> tr("PokéDaisy doesn't know this build. Pick the game it's a version of - or play on: once you have a POKéMON, it checks by itself.")
+                            tr("Your party doesn't read clearly as any game PokeDaisy knows. Pick the one you're playing, or NONE OF THESE.")
+                        else -> tr("PokeDaisy doesn't know this build. Pick the game it's a version of - or play on: once you have a POKéMON, it checks by itself.")
                     },
                     OptionColors.label, OptionColors.labelShadow, small, maxLines = Int.MAX_VALUE,
                     modifier = Modifier.padding(horizontal = m.u * 8, vertical = m.u * 4),
                 )
-                picker.options.forEach { opt ->
+                picker.options.forEachIndexed { i, opt ->
                     val on = opt.id == picker.current
                     OptionLine(
                         opt.title, null, selected = on, m, marker = on,
-                        labelWeight = 0.85f, divider = true, labelBadge = if (opt.likely) tk("LIKELY") else null,
+                        labelWeight = 0.85f, divider = true, labelBadge = if (opt.likely) tk("LIKELY") else null, stripe = i % 2 == 1,
                     ) { if (!on) actions.pick(opt.id); onBack?.invoke() }
                 }
             }
@@ -188,7 +188,7 @@ private fun BestEffortShareNotice(
                     Spacer(Modifier.height(m.u * 2))
                     GbaText(tr("SHARE THIS MATCH?"), OptionColors.value, OptionColors.valueShadow, m)
                     GbaText(
-                        tr("It helps other players and lets a future release support this ROM properly. Sent once to PokéDaisy's database (Google Firebase): exactly the lines below - no file name, account or device details."),
+                        tr("It helps other players and lets a future release support this ROM properly. Sent once to PokeDaisy's database (Google Firebase): exactly the lines below - no file name, account or device details."),
                         OptionColors.label, OptionColors.labelShadow, small, maxLines = Int.MAX_VALUE,
                         modifier = Modifier.padding(top = m.u * 2, bottom = m.u * 3),
                     )

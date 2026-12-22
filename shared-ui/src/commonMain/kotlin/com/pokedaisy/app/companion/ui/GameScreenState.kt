@@ -145,6 +145,12 @@ fun GameScreenFrames.shiftedDown(dy: Int): GameScreenFrames = if (dy == 0) this 
         companionTop = it.companionTop + dy, gripTop = it.gripTop + dy, padTop = it.padTop + dy, padBottom = it.padBottom + dy) },
 )
 
+/** TABLETOP CONTROLS > BOTTOM SIDES: the thumbs' room (px) on each side of the companion, in a half [width] px wide. */
+fun tabletopSideMargin(width: Int): Int {
+    val max = (width * 0.3f).toInt()
+    return (width * 0.22f).toInt().coerceIn(minOf(120, max), max)
+}
+
 fun gameScreenFrames(width: Int, height: Int, gameHeight: Int, gripHeight: Int,
                      side: SidePanelState, portrait: PortraitPanelState): GameScreenFrames {
     val w = width.coerceAtLeast(0)
@@ -156,8 +162,7 @@ fun gameScreenFrames(width: Int, height: Int, gameHeight: Int, gripHeight: Int,
         portrait.hinge?.let {
             if (portrait.controlsBelowHinge) {
                 // The controls take the half below the fold, the companion its middle (a margin each side for the thumbs).
-                val max = (w * 0.3f).toInt()
-                val margin = (w * 0.22f).toInt().coerceIn(minOf(120, max), max)
+                val margin = tabletopSideMargin(w)
                 return GameScreenFrames(rect(0, it.first), rect(it.last, h), rect(it.last, h, w - margin, margin), true)
             }
             return GameScreenFrames(rect(0, it.first), rect(0, it.first), rect(it.last, h), true)

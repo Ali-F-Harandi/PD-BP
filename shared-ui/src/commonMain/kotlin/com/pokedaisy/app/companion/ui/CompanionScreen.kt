@@ -87,6 +87,7 @@ import com.pokedaisy.app.companion.data.isN3ds
 import com.pokedaisy.app.companion.data.isPcGame
 import com.pokedaisy.app.companion.data.isPmd
 import com.pokedaisy.app.companion.data.SnapshotView
+import com.pokedaisy.app.companion.data.BATTLE_POS_PLAYER_RIGHT
 import com.pokedaisy.app.companion.data.showsBattle
 import com.pokedaisy.app.companion.data.hasData
 import com.pokedaisy.app.companion.AchievementPopup
@@ -228,17 +229,20 @@ private fun CompanionScreenBody(
     // A Game Boy menu read held through a busy one (below): the buttons stay up, but the game may already be playing the
     // pick, so taps meanwhile are dropped (a second one would be steered into the turn's text or the next menu).
     var tapsHeld by remember { mutableStateOf(false) }
+    // A double battle's second Pokémon is choosing: the game's RUN is its way back to the first one's command.
+    val secondChoosing by androidx.compose.runtime.rememberUpdatedState(snapshot.isDoubleBattle && snapshot.battleActiveBattler == BATTLE_POS_PLAYER_RIGHT)
     @Suppress("NAME_SHADOWING")
     val battleInput = remember(battleInput) {
         battleInput?.let { b ->
             object : com.pokedaisy.app.companion.BattleInput by b {
                 override fun selectAction(actionIndex: Int) {
                     if (tapsHeld) return
-                    if (actionIndex == 3) ranAway = true
+                    if (actionIndex == 3 && !secondChoosing) ranAway = true
                     b.selectAction(actionIndex)
                 }
                 override fun selectMove(moveIndex: Int) { if (!tapsHeld) b.selectMove(moveIndex) }
                 override fun back() { if (!tapsHeld) b.back() }
+                override fun selectTarget(box: Int) { if (!tapsHeld) b.selectTarget(box) }
                 override fun throwBall() { if (!tapsHeld) b.throwBall() }
                 override fun switchTo(personality: Long) { if (!tapsHeld) b.switchTo(personality) }
                 override fun switchTo(personality: Long, slot: Int) { if (!tapsHeld) b.switchTo(personality, slot) }
@@ -526,7 +530,7 @@ private fun CompanionScreenBody(
             else -> false
         }
         // The window over the game (one screen): no battle controls, the game's own menu is right there.
-        val canUseControls = battleInput != null && !snapshot.isDoubleBattle && isMyTurn && !LocalCompanionWindow.current
+        val canUseControls = battleInput != null && snapshot.controlsFit(battleInput) && isMyTurn && !LocalCompanionWindow.current
         // RUN's hold ends with the battle, or when the menu is back after the turn (the escape failed).
         var ranWaited by remember { mutableStateOf(false) }
         LaunchedEffect(battle, isMyTurn, ranAway) {
@@ -536,7 +540,7 @@ private fun CompanionScreenBody(
                 ranWaited -> { ranAway = false; ranWaited = false }
             }
         }
-        val holdControls = ranAway && battleInput != null && !snapshot.isDoubleBattle && !LocalCompanionWindow.current
+        val holdControls = ranAway && battleInput != null && snapshot.controlsFit(battleInput) && !LocalCompanionWindow.current
         val hintsOn = settings?.showHints ?: true
         val showHints = hintsOn && battleInfo
         val showFoeIvs = settings?.showFoeIvs ?: false
@@ -654,7 +658,7 @@ private fun CompanionScreenBody(
             // crossfade dimmed both halfway and showed the dark fill between them (a
             // flicker on every BAG visit, plainest on Yellow's white on white).
             if (snapshot.blocked != null) {
-                // A game its makers asked PokéDaisy not to read: plain black, no art of the app's or the game's.
+                // A game its makers asked PokeDaisy not to read: plain black, no art of the app's or the game's.
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
             } else if (game == null) {
                 AppBackdrop()
@@ -779,7 +783,7 @@ private fun CompanionScreenBody(
             // bar sits on a dark dock under them (only while they're up - INFO / SUGGESTIONS keep the usual frame). The margin
             // itself never changes: easing it away resized every other tab sliding in or out with them (the user's report).
             // (The same test as the BATTLE tab's pane picking "CONTROLS" below.)
-            val controlsPane = if (!battleInfo) battleInput != null && !snapshot.isDoubleBattle && !LocalCompanionWindow.current
+            val controlsPane = if (!battleInfo) battleInput != null && snapshot.controlsFit(battleInput) && !LocalCompanionWindow.current
             else !showSuggestions && !showBattleStats && ((canUseControls && battleShowControls) || holdControls)
             val gen5Full = current == "BATTLE" && controlsPane &&
                 settings?.battleStyle == com.pokedaisy.app.companion.BattleStyle.GEN5 && !gen1Buttons
@@ -1019,7 +1023,7 @@ private fun CompanionScreenBody(
                             )
                             if (startBoxSort != null) BoxSortConfirm(boxesUi, startBoxSort)
                             if (startBoxChange != null) BoxChangeConfirm(boxesUi, pcBoxes, startBoxChange)
-                            boxesUi.swapAnim?.let { BoxSwapAnimation(it, snapshot.pokedex?.tables, onDone = { boxesUi.swapAnim = null }) }
+                            BoxSwapOverlay(boxesUi, snapshot.pokedex?.tables)
                             BoxSwapNotice(boxesUi)
                         } else if (tab == "DEX" && dex != null) {
                             val holdings = remember(snapshot.party, pcBoxes, snapshot.boxSpecies) { com.pokedaisy.app.companion.data.dexHoldings(snapshot.party, pcBoxes, snapshot.boxSpecies) }
@@ -1105,7 +1109,7 @@ private fun CompanionScreenBody(
                                 ItemNoticeHost(swapNotice, rememberGbaTextMetrics(), Modifier.padding(top = 12.dp)) { swapNotice = null }
                             }
                             // A DEPOSIT that went through plays over the party, then says so.
-                            boxesUi.swapAnim?.let { BoxSwapAnimation(it, snapshot.pokedex?.tables, onDone = { boxesUi.swapAnim = null }) }
+                            BoxSwapOverlay(boxesUi, snapshot.pokedex?.tables)
                             BoxSwapNotice(boxesUi)
                         } else if (tab == "SETTINGS") {
                             // Draws its own OPTION-screen windows, no cream card behind them.
@@ -1172,7 +1176,7 @@ private fun CompanionScreenBody(
                             val battlePane = when {
                                 // No INFO to fall back on: the buttons, waiting between turns, or - where there are none
                                 // (a double battle, the window over the game) - a word to use the game's own menu.
-                                !battleInfo -> if (battleInput != null && !snapshot.isDoubleBattle && !LocalCompanionWindow.current) "CONTROLS" else "PLAIN"
+                                !battleInfo -> if (battleInput != null && snapshot.controlsFit(battleInput) && !LocalCompanionWindow.current) "CONTROLS" else "PLAIN"
                                 showSuggestions -> "SUGGESTIONS"
                                 showBattleStats -> "STATS"
                                 canUseControls && battleShowControls -> "CONTROLS"
@@ -1190,7 +1194,10 @@ private fun CompanionScreenBody(
                             ) { p ->
                                 when (p) {
                                     "CONTROLS" -> BattleControlsScreen(
-                                        activeMon = snapshot.battlePlayer.getOrNull(0),
+                                        // A double's second Pokémon choosing: its moves, its BACK.
+                                        activeMon = snapshot.battlePlayer.getOrNull(if (secondChoosing) 1 else 0),
+                                        secondChoosing = secondChoosing,
+                                        foesOut = snapshot.battleOpponent,
                                         party = snapshot.party,
                                         battleInput = battleInput,
                                         battleInputState = inputState,
@@ -1463,7 +1470,8 @@ internal val LocalTabBarCompact = androidx.compose.runtime.compositionLocalOf { 
 
 /** The gear and MORE chips' fixed width (narrower on a short screen, which is narrow too: the text tabs keep their words). */
 internal val SETTINGS_CHIP_WIDTH: androidx.compose.ui.unit.Dp
-    @Composable get() = if (LocalShortCompanion.current) 40.dp else 52.dp
+    // The bar is as tall as these are wide: 52.dp was a little too tall (the user's call, 2026-12-20).
+    @Composable get() = if (LocalShortCompanion.current || LocalTabBarCompact.current) 36.dp else 43.dp
 
 /** VIEW MODERN's: the open tab's height inside the white bar, which is twice [MODERN_BAR_PAD] more. */
 private val MODERN_CHIP_WIDTH: androidx.compose.ui.unit.Dp
@@ -1563,28 +1571,7 @@ private fun ShoulderHint(letter: String, shown: Float, onClick: () -> Unit) {
             modifier = Modifier
                 .wrapContentWidth(if (left) Alignment.End else Alignment.Start, unbounded = true)
                 .requiredSize(SHOULDER_HINT_WIDTH, m.lineHeight + u * 6)
-                .drawBehind {
-                    val px = u.toPx()
-                    // As round as the key allows (half its narrower side), like a shoulder button's top.
-                    val big = minOf(size.width, size.height) / 2f
-                    val small = 2 * px
-                    // The chip's own layers, then its idle fill, each a layer's width in.
-                    var inset = 0f
-                    val layers = OptionColors.chipLayers.inPx(px)
-                    for ((color, width) in layers + (OptionColors.tabIdleFill to 0f)) {
-                        val r = { r: Float -> (r - inset).coerceAtLeast(0f) }
-                        drawPath(
-                            pixelCornersPath(
-                                androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
-                                topLeft = r(if (left) big else small), topRight = r(if (left) small else big),
-                                bottomRight = r(small), bottomLeft = r(small),
-                                step = px, offset = androidx.compose.ui.geometry.Offset(inset, inset),
-                            ),
-                            color,
-                        )
-                        inset += width
-                    }
-                },
+                .shoulderKey(left, u),
         ) { GbaText(letter, OptionColors.label, OptionColors.labelShadow, m, bold = gameBoldLabels()) }
     }
 }
@@ -1682,7 +1669,7 @@ private fun IconTabChip(icon: List<String>, description: String, selected: Boole
         PixelIcon(
             icon,
             color = tabTextColor(selected, nav, rainbow),
-            modifier = Modifier.size(if (modernTabs) (if (LocalTabBarCompact.current) 18.dp else 22.dp) else m.u * if (LocalTabBarCompact.current) 15 else 20),
+            modifier = Modifier.size(if (modernTabs) (if (LocalTabBarCompact.current) 18.dp else 22.dp) else m.u * if (LocalTabBarCompact.current) 15 else 17),
         )
     }
 }
@@ -1728,7 +1715,7 @@ private fun TabChipShell(
             .soundClickable(interactionSource = noRipple, indication = null, enabled = enabled, onClick = onClick)
             .padding(horizontal = if (LocalGameFont.current != null) u else u * 2)
             // TAB BAR > SIZE COMPACT: half the room above and below the label.
-            .let { val pad = if (modernTabs) (if (LocalTabBarCompact.current) 1 else 3) else if (LocalTabBarCompact.current) 3 else 6; it.padding(top = u * (pad + sink), bottom = u * (pad + edge - sink)) },
+            .let { val pad = if (modernTabs) (if (LocalTabBarCompact.current) 1 else 3) else if (LocalTabBarCompact.current) 3 else 4; it.padding(top = u * (pad + sink), bottom = u * (pad + edge - sink)) },
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -1760,7 +1747,7 @@ private fun UnsupportedView(
                 Spacer(Modifier.height(m.u * 6))
                 GbaText(
                     if (pickGame == null) tr("SETTINGS (the gear below) still works.")
-                    else tr("You said it's none of the games PokéDaisy knows. If it's a version of one, pick it."),
+                    else tr("You said it's none of the games PokeDaisy knows. If it's a version of one, pick it."),
                     OptionColors.label, OptionColors.labelShadow, if (pickGame == null) m else small, maxLines = 3,
                 )
                 Spacer(Modifier.height(m.u * 6))
@@ -1784,7 +1771,7 @@ private fun UnsupportedView(
     }
 }
 
-/** Every tab but SETTINGS while the running ROM is one its makers asked PokéDaisy not to read
+/** Every tab but SETTINGS while the running ROM is one its makers asked PokeDaisy not to read
  * ([SnapshotView.blocked], [com.pokedaisy.app.companion.data.BlockedGames]): their reason and its one button. */
 @Composable
 private fun BlockedView(
@@ -1975,3 +1962,8 @@ private fun Modifier.squareByHeight(fallback: androidx.compose.ui.unit.Dp): Modi
 
 /** Where BACK on a DEX entry opened from another screen goes: its [tab], and [restore] puts that screen back up. */
 private class DexReturn(val tab: String, val restore: () -> Unit)
+
+/** The battle controls can act here: a single battle, or a double battle where the game's target screen can be picked
+ * from the companion ([BattleInput.doubles]) and the four out are its own ([SnapshotView.unmappedDouble]). */
+private fun SnapshotView.controlsFit(battleInput: com.pokedaisy.app.companion.BattleInput?): Boolean =
+    !isDoubleBattle || battleInput?.doubles == true && !unmappedDouble

@@ -1,6 +1,6 @@
 // The site's English strings that need a translation (src/i18n): every `tr('...')` / `msg('...')` literal in
-// src/, plus the feedback form's words, which live in functions/feedback-form.js (shared with the Cloud
-// Function, which can't import the site). test/i18n.test.js checks each language against these.
+// src/, the "what works" table's words (support.json), plus the feedback form's words, which live in
+// functions/feedback-form.js (shared with the Cloud Function, which can't import the site). test/i18n.test.js checks each language against these.
 //
 //   node scripts/i18n-keys.mjs           every key, one JSON array
 //   node scripts/i18n-keys.mjs fr        the keys fr.json lacks, as a JSON object to fill in ({ english: "" })
@@ -67,10 +67,21 @@ export function formKeys() {
   return keys;
 }
 
+/** The "what works" table's words (src/data/support.json, from support/*.toml), as src/lib/support.js' inLanguage says them. */
+export function supportKeys() {
+  const t = JSON.parse(readFileSync(join(root, 'src/data/support.json'), 'utf8'));
+  const keys = [t.dsCompanion.note, ...t.systems.map((s) => s.name), ...t.groups.map((g) => g.name)];
+  for (const d of t.devices) keys.push(d.name, d.says, d.note);
+  for (const f of t.features) {
+    keys.push(f.label, f.says, ...Object.values(f.on).flatMap((by) => Object.values(by).filter((c) => c.state !== 'no').map((c) => c.note)));
+  }
+  return keys.filter(Boolean);
+}
+
 export function collectKeys() {
   const keys = new Set();
   for (const file of files(join(root, 'src'))) for (const k of keysIn(readFileSync(file, 'utf8'))) keys.add(k);
-  for (const k of formKeys()) keys.add(k);
+  for (const k of [...formKeys(), ...supportKeys()]) keys.add(k);
   return [...keys].sort();
 }
 

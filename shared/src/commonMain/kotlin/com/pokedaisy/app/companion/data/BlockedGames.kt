@@ -3,13 +3,13 @@ package com.pokedaisy.app.companion.data
 import kotlin.concurrent.Volatile
 
 /**
- * Games PokéDaisy won't read, at their makers' request: the companion shows [reason] (and [action], a link) in place of
+ * Games PokeDaisy won't read, at their makers' request: the companion shows [reason] (and [action], a link) in place of
  * every tab but SETTINGS, and no BEST EFFORT guess or game picker is offered. The game itself still plays.
  *
  * A game is listed by the masked SHA-1 the Poller hashes it by ([Poller]'s `romHash`, the same values as
  * [com.pokedaisy.app.GameTitles.BY_SHA1]), so only a ROM detect() hashes can be listed (every hack past 16 MB, the
  * small BPRE / BPEE checks), and by its file's CRC32 ([crc32s]), which the game screen goes by: with a listed CRC
- * none of PokéDaisy's game features run (EXPAND, the field reads, the HUD, the quick menu's game actions, FLY, the
+ * none of PokeDaisy's game features run (EXPAND, the field reads, the HUD, the quick menu's game actions, FLY, the
  * makeover, the game-option patches). The library calls it NOT SUPPORTED and its INFO gives [reason].
  * [reason] and the action's label are English keys `tr()` translates (TrCompanion).
  */
@@ -37,14 +37,14 @@ object BlockedGames {
         ),
         crc32s = setOf("be0375e2", "dcac3f32", "737a7a12"),   // v1.0.1, v1.0.2, v1.0.4 (pk_wide_games.h's rows)
         sizes = setOf(0x2000000L),
-        reason = "Ghost Grey's developer asked for it to be removed from PokéDaisy. If you'd like it supported again, " +
+        reason = "Ghost Grey's developer asked for it to be removed from PokeDaisy. If you'd like it supported again, " +
             "please contact the Ghost Grey developer on their Discord.",
         action = BlockedAction("OPEN DISCORD", "https://discord.com/invite/cvTmRWa98N"),
     )
 
     /** The Recharged games' developer asked for them to be removed (GitHub #1542 and Discord, 2026-11-27); one reason and
      * link for both. Recharged Pink / Crystal, Unova Emerald and Emerald Cross were never supported (no hashes known). */
-    private const val RECHARGED_REASON = "Recharged's developer asked for it to be removed from PokéDaisy. If you'd like it " +
+    private const val RECHARGED_REASON = "Recharged's developer asked for it to be removed from PokeDaisy. If you'd like it " +
         "supported again, please contact the Recharged developer on their Discord."
     private val RECHARGED_DISCORD = BlockedAction("OPEN DISCORD", "https://discord.com/invite/5vGFzj9qKv")
 

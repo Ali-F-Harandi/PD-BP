@@ -20,6 +20,8 @@ android {
                     "-DANDROID_STL=c++_shared",
                     "-DANDROID_ARM_NEON=true",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                    // Measuring on a device (pk_n3ds_profile.h); never in a release.
+                    "-DPK_N3DS_PROFILE=" + if (providers.gradleProperty("pokedaisy.n3dsProfile").orNull == "true") "ON" else "OFF",
                 )
                 targets += "pk_n3ds_rf"
             }

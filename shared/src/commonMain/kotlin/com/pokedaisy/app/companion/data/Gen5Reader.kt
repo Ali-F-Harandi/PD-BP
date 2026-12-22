@@ -56,6 +56,9 @@ data class Gen5Config(
     val zonePlaces: Map<Int, String>,
     val zonePlaceIds: Map<Int, Int> = emptyMap(),
     val battle: Gen5Battle? = null,
+    /** A form's own species id ([BoundlessBlack2.formSpecies]: its picture, types, stats and moves are that id's) from a
+     * record's species and form; null = this game's forms read as their species. */
+    val formSpecies: ((species: Int, form: Int) -> Int)? = null,
     /** The highest species id a party / battle record may hold (a hack's added species past retail's 649). */
     val maxSpecies: Int = 649,
     /** The species the save's own Pokédex block has bits for ([pokedexOff]). */
@@ -165,6 +168,10 @@ data class Gen5Battle(
     /** The client's BTL_POKEPARAM the game is asking for a command ([readGen5BattleInputAt]): member 0, then in a double
      * battle member 1 once the first has picked (White headless, a player's double battle state: Audino, then Patrat). */
     val offAsking: Int = 0x08,
+    /** The client's command a Pokémon of its side (a u32 each, the left one's first): the kind in bits 0-3, the target in 4-6,
+     * the move from bit 7 (16 bits), set as the move is picked and so before a double battle's target screen asks who it
+     * hits ([readGen5TargetScreen]; headless on Black and, 8 bytes on, Black 2, both Pokémon's turns). */
+    val offActions: Int = 0x124,
     val offAdapter: Int = 0x50,
     val offAdapterCommand: Int = 0x0F,
     /** The touch screen ([readGen5BattleInput]): client -> btlv_core -> btlv_scd -> btlv_input (the heap names their source
@@ -202,11 +209,19 @@ fun gen5BallCursor(r: MemoryReader, b: Gen5Battle): Gen4BallCursor? {
     return Gen4BallCursor(page = raw[0].toInt() and 0xFF, lastUsedItem = u16(raw, 0x0C), lastUsedPocket = pocket)
 }
 
+/** A plain double battle: the rule is 1 and the player and the foe have both of their side's Pokémon (in a tag battle
+ * the third and fourth clients have parties of their own). [param] BATTLE_SETUP_PARAM, [main] the battle's main module. */
+internal fun gen5PlainDouble(r: MemoryReader, b: Gen5Battle, param: Long, main: Long): Boolean {
+    if (!inMain(param) || !inMain(main) || u32(r.readCoreMemory(param + b.offRule, 4), 0) != 1L) return false
+    return (2..3).all { client -> u32(r.readCoreMemory(main + b.offParties + client * b.partyStride + PARTY_SIZE * 4, 4), 0) == 0L }
+}
+
 /**
  * The battle's input state for BATTLE BUTTONS ([BATTLE_INPUT_*]), Black / White and their sequels (headless on the player's saves, frame by
  * frame through FIGHT, CANCEL, a move, the bag, the party and a faint): while the adapter's command is the choice's (3),
  * the commands / the moves once their panel has slid in (it takes no touch before), the bag / the party by the screen the panel opened; command 5
- * is a fainted Pokémon's party. Anything else in a battle is BUSY; no battle is NONE.
+ * is a fainted Pokémon's party. A plain double battle's "who does this hit" (panel 3) is the target screen, once it has slid in
+ * ([gen5PlainDouble]: a triple's has six boxes). Anything else in a battle is BUSY; no battle is NONE.
  */
 fun readGen5BattleInput(r: MemoryReader, b: Gen5Battle): Int = readGen5BattleInputAt(r, b).second
 
@@ -258,6 +273,7 @@ private fun readGen5BattleInputState(r: MemoryReader, b: Gen5Battle): Int {
     return when {
         panel == 1 -> if (waiting) BATTLE_INPUT_ACTION_SELECT else BATTLE_INPUT_BUSY
         panel == 2 -> if (waiting) BATTLE_INPUT_MOVE_SELECT else BATTLE_INPUT_BUSY
+        panel == 3 -> if (waiting && gen5PlainDouble(r, b, p(proc + b.offProcParam), main)) BATTLE_INPUT_TARGET_SELECT else BATTLE_INPUT_BUSY
         u8(s, b.offSubscreen - b.offWaiting) == 2 -> BATTLE_INPUT_BAG_OPEN
         u8(s, b.offSubscreen - b.offWaiting) == 3 -> BATTLE_INPUT_PARTY_OPEN
         else -> BATTLE_INPUT_BUSY
@@ -306,7 +322,7 @@ fun readGen5LivePartySlot(read: (Long, Int) -> ByteArray, cfg: Gen5Config, slot:
     if (slot >= count) return null
     val raw = read(img + cfg.partyOff + 8 + slot * GEN5_MON_SIZE, GEN5_MON_SIZE)
     if (raw.size < GEN5_MON_SIZE) return null
-    return decodeGen4PartyMon(raw, 0, cfg.maxSpecies, GEN5_MON_SIZE, nicknameTransform = Gen5Text::nickname)
+    return decodeGen4PartyMon(raw, 0, cfg.maxSpecies, GEN5_MON_SIZE, cfg.formSpecies, nicknameTransform = Gen5Text::nickname)
 }
 
 /** Zone [zone]'s place name in the cart's own words, else the US game's. */
@@ -402,14 +418,14 @@ fun readGen5PokedexState(r: MemoryReader, cfg: Gen5Config, img: Long): PokedexSt
 }
 
 /** One BTL_POKEPARAM (0x224 bytes): what the battle screens show, with its stats and stages, in the app's order. */
-private fun decodeGen5BattleMon(b: ByteArray, o: Int, maxSpecies: Int): BattleMon {
+private fun decodeGen5BattleMon(b: ByteArray, o: Int, maxSpecies: Int, formSpecies: ((Int, Int) -> Int)?): BattleMon {
     val species = u16(b, o + 0x0C)
     if (species !in 1..maxSpecies) return EMPTY_BATTLE_MON
     fun stat(i: Int) = u16(b, o + 0xEE + i * 2)
     // Stats: attack, defense, sp. atk, sp. def, speed; stages the same order then accuracy, evasion (6 = unchanged).
     val stage = IntArray(7) { u8(b, o + 0xFC + it) }
     return BattleMon(
-        species = species,
+        species = formSpecies?.invoke(species, u8(b, o + GEN5_POKE_FORM)) ?: species,
         level = u8(b, o + 0x18),
         type1 = gen5Type(u8(b, o + 0xF8)),
         type2 = gen5Type(u8(b, o + 0xF9)),
@@ -431,19 +447,29 @@ private fun decodeGen5BattleMon(b: ByteArray, o: Int, maxSpecies: Int): BattleMo
  * party only when the battle ends, so a Pokemon fainted or levelled up in it read as before until then. */
 private class Gen5BattleRead(
     val mons: List<BattleMon>, val foes: List<Mon>, val foeActive: Int, val trainer: Boolean, val doubles: Boolean,
-    val own: Map<Int, BattleMon> = emptyMap(),
+    val own: Map<Int, BattleMon> = emptyMap(), val plainDouble: Boolean = false,
 )
 
 /** [party] with the battle's own HP, max HP and level where a slot's species is the battle's (Boundless Black 2's companion
  * showed Pokemon fainted in the battle at full HP: Discord, 2026-12-04). Not where the battle set the level lower: a
  * facility's level 50 (the Battle Subway's) keeps the save's Pokemon, its stats and level together. */
 private fun List<Mon>.withBattle(own: Map<Int, BattleMon>): List<Mon> = mapIndexed { i, m ->
-    own[i]?.takeIf { it.species == m.species && it.maxHp > 0 && it.level >= m.level }?.let { b -> m.copy(level = b.level, hp = b.hp, maxHp = b.maxHp) } ?: m
+    // (In the form it has in the battle: one that changed there is still the same Pokemon.)
+    own[i]?.takeIf { sameSpecies(it.species, m.species) && it.maxHp > 0 && it.level >= m.level }
+        ?.let { b -> m.copy(species = b.species, level = b.level, hp = b.hp, maxHp = b.maxHp) } ?: m
 }
+
+/** Whether two species ids are one species, whatever their forms ([baseSpeciesOf]). */
+private fun sameSpecies(a: Int, b: Int) = a == b || baseSpeciesOf(a) == baseSpeciesOf(b)
 
 /** BTL_POKEPARAM's id: its place in the party it came from, plus 6 for each step to its side (the player's 0-5, the foe's
  * 12-17 in the captures). The battle's own array reorders on a switch; this doesn't. */
 internal const val GEN5_POKE_ID = 0x19
+
+/** BTL_POKEPARAM's form as it is now (a Zen Mode's too; the one it came with is +0x1B's low five bits). Headless on Boundless
+ * Black 2's Definitive Edition, one battle with four forms in turn: the only byte that was each one's number. */
+private const val GEN5_POKE_FORM = 0x141
+private const val GEN5_POKE_READ = 0x142
 
 /**
  * POKéMON on a Gen 5 battle's touch screen: where its party screen shows the Pokémon with [personality] (0 top left, 1 top
@@ -479,7 +505,7 @@ fun gen5SwitchSlot(r: MemoryReader, b: Gen5Battle, personality: Long, slot: Int 
 }
 
 /** Null outside a battle (the field, a menu, the moments before the battle's proc runs). */
-private fun readGen5Battle(r: MemoryReader, b: Gen5Battle, maxSpecies: Int): Gen5BattleRead? {
+private fun readGen5Battle(r: MemoryReader, b: Gen5Battle, maxSpecies: Int, formSpecies: ((Int, Int) -> Int)?): Gen5BattleRead? {
     fun p(a: Long) = u32(r.readCoreMemory(a, 4), 0)
     val gs = p(b.gameSystemPtr)
     if (!inMain(gs)) return null
@@ -495,7 +521,7 @@ private fun readGen5Battle(r: MemoryReader, b: Gen5Battle, maxSpecies: Int): Gen
     val rule = u32(head, b.offRule).toInt()
     val parties = r.readCoreMemory(main + b.offParties, b.partyStride * 2)
     fun member(client: Int, i: Int) = u32(parties, client * b.partyStride + i * 4).takeIf { inMain(it) }
-    fun mon(addr: Long?) = addr?.let { decodeGen5BattleMon(r.readCoreMemory(it, 0x140), 0, maxSpecies) } ?: EMPTY_BATTLE_MON
+    fun mon(addr: Long?) = addr?.let { decodeGen5BattleMon(r.readCoreMemory(it, GEN5_POKE_READ), 0, maxSpecies, formSpecies) } ?: EMPTY_BATTLE_MON
     val foeOut = member(1, 0)?.let { u8(r.readCoreMemory(it + GEN5_POKE_ID, 1), 0) % 6 } ?: -1
     // Anything but a single battle (1 double, 2 triple, 3 rotation): BATTLE BUTTONS' strip is a single battle's panel, so
     // these float the game's own touch screen in (GitHub #833). The second battler shown is a double's or triple's next one;
@@ -508,16 +534,25 @@ private fun readGen5Battle(r: MemoryReader, b: Gen5Battle, maxSpecies: Int): Gen
     val foes = if (inMain(foeParty)) {
         val count = u32(r.readCoreMemory(foeParty + 4, 4), 0).toInt().coerceIn(0, PARTY_SIZE)
         val raw = r.readCoreMemory(foeParty + 8, PARTY_SIZE * GEN5_MON_SIZE)
-        (0 until count).mapNotNull { decodeGen4PartyMon(raw, it * GEN5_MON_SIZE, maxSpecies, GEN5_MON_SIZE, nicknameTransform = Gen5Text::nickname) }
+        (0 until count).mapNotNull { decodeGen4PartyMon(raw, it * GEN5_MON_SIZE, maxSpecies, GEN5_MON_SIZE, formSpecies, nicknameTransform = Gen5Text::nickname) }
+            // A foe out in another form than its party record's (it changed in the battle) is still that one.
+            .toMutableList().also { list ->
+                for (out in listOf(mons[1], mons[3])) {
+                    if (out.species == 0 || list.any { it.species == out.species && it.level == out.level }) continue
+                    val i = list.indexOfFirst { sameSpecies(it.species, out.species) && it.level == out.level }
+                    if (i >= 0) list[i] = list[i].copy(species = out.species)
+                }
+            }
     } else emptyList()
     val own = HashMap<Int, BattleMon>()
     for (i in 0 until PARTY_SIZE) {
         val m = member(0, i) ?: continue
-        val raw = r.readCoreMemory(m, 0x140)
+        val raw = r.readCoreMemory(m, GEN5_POKE_READ)
         val id = u8(raw, GEN5_POKE_ID)
-        if (id < PARTY_SIZE) decodeGen5BattleMon(raw, 0, maxSpecies).takeIf { it.species != 0 }?.let { own[id] = it }
+        if (id < PARTY_SIZE) decodeGen5BattleMon(raw, 0, maxSpecies, formSpecies).takeIf { it.species != 0 }?.let { own[id] = it }
     }
-    return Gen5BattleRead(mons, foes, foeOut.takeIf { it in foes.indices } ?: -1, competitor != 0, doubles, own)
+    return Gen5BattleRead(mons, foes, foeOut.takeIf { it in foes.indices } ?: -1, competitor != 0, doubles, own,
+        plainDouble = rule == 1 && gen5PlainDouble(r, b, param, main))
 }
 
 fun readGen5Telemetry(r: MemoryReader, cfg: Gen5Config): Telemetry {
@@ -534,7 +569,7 @@ fun readGen5Telemetry(r: MemoryReader, cfg: Gen5Config): Telemetry {
         val off = slot * GEN5_MON_SIZE
         val personality = u32(partyRaw, off)
         val steady = (off until off + GEN5_MON_SIZE).all { partyRaw[it] == again[it] }
-        val mon = if (steady) decodeGen4PartyMon(partyRaw, off, cfg.maxSpecies, GEN5_MON_SIZE, nicknameTransform = Gen5Text::nickname) else null
+        val mon = if (steady) decodeGen4PartyMon(partyRaw, off, cfg.maxSpecies, GEN5_MON_SIZE, cfg.formSpecies, nicknameTransform = Gen5Text::nickname) else null
         if (steady) DsPartyWatch.sample(slot, partyRaw, off, GEN5_MON_SIZE, mon != null, gen5 = true)
         mon?.also { lastGoodParty[slot] = it } ?: lastGoodParty[slot]?.takeIf { it.personality == personality }
     }
@@ -546,7 +581,7 @@ fun readGen5Telemetry(r: MemoryReader, cfg: Gen5Config): Telemetry {
         ?.let { u32(r.readCoreMemory(it + cfg.offGameData, 4), 0) }?.takeIf { inMain(it) } else null
     val live = gd?.let { r.readCoreMemory(it + cfg.offZone, 0x10) }
     val zone = live?.let { u16(it, 0) } ?: u16(saved, 4)
-    val battle = cfg.battle?.let { readGen5Battle(r, it, cfg.maxSpecies) }
+    val battle = cfg.battle?.let { readGen5Battle(r, it, cfg.maxSpecies, cfg.formSpecies) }
     val gen5Input = if (battle != null) cfg.battle?.let { readGen5BattleInputAt(r, it) } else null
     val dex = readGen5PokedexState(r, cfg, img)
     val progress = readGen5Progress(r, cfg, img, national = dex?.national == true)
@@ -578,6 +613,7 @@ fun readGen5Telemetry(r: MemoryReader, cfg: Gen5Config): Telemetry {
         frameCounter = dsPlayFrames(trainer, 0x24),
         inBattle = battle != null,
         isDoubleBattle = battle?.doubles == true,
+        unmappedDouble = battle != null && battle.doubles && !battle.plainDouble,
         battleActiveBattler = gen5Input?.first ?: BATTLE_POS_PLAYER_LEFT,
         battleInputState = gen5Input?.second ?: BATTLE_INPUT_NONE,
         mapGroup = 0,
@@ -708,7 +744,7 @@ val GEN5_BLACK2 = GEN5_BLACK.copy(
     zonePlaces = mapPlacesBlack2,
     zonePlaceIds = mapPlaceIdsBlack2,
     // The battle's touch screen: Black's chain, btlv_scd and btlv_input further into their structs (headless).
-    battle = Gen5Battle(gameSystemPtr = 0x021410F4, battleOverlay = 167, offView = 0x54, offScd = 0x1C4, offInput = 0xBC, offSubscreen = 0xA4),
+    battle = Gen5Battle(gameSystemPtr = 0x021410F4, battleOverlay = 167, offView = 0x54, offScd = 0x1C4, offInput = 0xBC, offSubscreen = 0xA4, offActions = 0x12C),
     townMapPlaces = townMapPlacesBlack2,
     townMapZones = townMapZonesBlack2,
     libertyPass = 0,
@@ -724,7 +760,7 @@ val GEN5_WHITE2 = GEN5_BLACK2.copy(
     saveControlPtr = 0x0209A378,
     pokedexTables = POKEDEX_WHITE2,
     gameSystemPtr = 0x02141134,
-    battle = Gen5Battle(gameSystemPtr = 0x02141134, battleOverlay = 167, offView = 0x54, offScd = 0x1C4, offInput = 0xBC, offSubscreen = 0xA4),
+    battle = Gen5Battle(gameSystemPtr = 0x02141134, battleOverlay = 167, offView = 0x54, offScd = 0x1C4, offInput = 0xBC, offSubscreen = 0xA4, offActions = 0x12C),
     townMapPlaces = townMapPlacesWhite2,
     townMapZones = townMapZonesWhite2,
 )
@@ -740,6 +776,7 @@ val GEN5_WHITE2_REDUX = GEN5_WHITE2.copy(pokedexTables = POKEDEX_REDUX)
  * added code's buffers moved between them ([BoundlessBlack2.Build.ramShift]). */
 private fun gen5Boundless(build: BoundlessBlack2.Build) = GEN5_BLACK2.copy(
     pokedexTables = POKEDEX_BOUNDLESS, townMapPlaces = emptyList(), townMapZones = null, maxSpecies = BoundlessBlack2.LAST_SPECIES,
+    formSpecies = BoundlessBlack2::formSpecies,
     extraDex = Gen5ExtraDex(
         build.dexHeader, "B2DEXEXT", build.dexData, BoundlessBlack2.DEX_SET_BYTES,
         BoundlessBlack2.FIRST_NEW_SPECIES..BoundlessBlack2.LAST_SPECIES, BoundlessBlack2::nationalOf,

@@ -197,7 +197,8 @@ def main() -> int:
         elif hits:
             r.add("CHECK", what, f"names {name} but not version {ver}: {hits[0]}")
         else:
-            r.add("MISSING", what, f"{file.relative_to(REPO)} doesn't name {name!r}")
+            how = "" if what == "development" else " (its [[game]] in support/games/, then python3 scripts/gen_support.py)"
+            r.add("MISSING", what, f"{file.relative_to(REPO)} doesn't name {name!r}{how}")
 
     # Fixtures
     rows = [x for x in host_roms() if Path(os.path.expanduser(x["rom"])).name == rom["file_name"]]

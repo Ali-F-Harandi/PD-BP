@@ -30,7 +30,7 @@ const tr = trFor(Astro.url);
   /* Shared by both hero handhelds: their box (for the unit's fallback before the script measures it), the unit
      the drawing and the screens are placed in, and every part placed in units. */
   .hh-box { container-type: inline-size; }
-  .handheld { --u: calc(100cqw / var(--units, 160)); --px: var(--u); position: relative; margin: 0 auto; font-family: 'Pixel Operator', monospace; }
+  .handheld { --u: calc(100cqw / var(--units, 160)); --px: var(--u); position: relative; margin: 0 auto; font-family: 'Pixel Operator Text', monospace; }
   .handheld .hh-part { position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); }
   .handheld .hh-part[style*='--w'] { width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u)); }
   /* The drawing: a small PNG scaled up with hard edges (its pixels are part of the look). */

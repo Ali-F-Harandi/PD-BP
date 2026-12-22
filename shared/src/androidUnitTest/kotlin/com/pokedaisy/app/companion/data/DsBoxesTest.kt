@@ -101,11 +101,13 @@ class DsBoxesTest {
     fun `the trainer in short`() {
         fun bytes(hex: String) = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         val hg = bytes("35015d0150014901ffff00000000000071e56a07620e09000002ff05070300ff00001400243600000000000006000000")
-        val g = gen4TrainerGlance(hg, twoRegions = true)!!
+        val g = gen4TrainerGlance(hg, GEN4_JOHTO_BADGES)!!
         assertEquals(58737, g.trainerId)
         assertEquals(0xFFFF, g.badges)
         assertEquals(20 to 36, g.hours to g.minutes)
-        assertEquals(0xFF, gen4TrainerGlance(hg, twoRegions = false)!!.badges)
+        assertEquals(0xFF, gen4TrainerGlance(hg, GEN4_SINNOH_BADGES)!!.badges)
+        // Origin HeartGold keeps Johto's badges two bytes later (+0x1C, HeartGold's version byte): 0x07 there.
+        assertEquals(0xFF07, gen4TrainerGlance(hg, GEN4_ORIGIN_HEARTGOLD.badges)!!.badges)
         val b2 = bytes("120600004d00690063006800610065006c00ffff0824083e0000000000000217050000000c0038140c85930600000000")
         val t = gen5TrainerGlance(b2, bytes("7f969800ff0000000000000000010000"))!!
         assertEquals(9224, t.trainerId)
@@ -114,7 +116,7 @@ class DsBoxesTest {
         assertEquals(0xFF, t.badges)
         assertEquals(12 to 56, t.hours to t.minutes)
         // Not a save's block: no card.
-        assertEquals(null, gen4TrainerGlance(ByteArray(0x28) { 0xFF.toByte() }, false))
+        assertEquals(null, gen4TrainerGlance(ByteArray(0x28) { 0xFF.toByte() }, GEN4_SINNOH_BADGES))
     }
 
     private data class Quad(val a: String, val b: String, val c: Gen5Config, val d: GameKind)

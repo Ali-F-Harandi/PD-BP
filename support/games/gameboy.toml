@@ -1,0 +1,423 @@
+# Game Boy and Game Boy Color games, official and hacks.
+# support/README.md has the format.
+
+[[game]]
+name = "Red / Blue"
+system = "GB"
+official = true
+manual = [
+  "Pokémon Red and Blue: the USA / Europe releases and the German, French, Italian and Spanish ones (Rote Edition and Blaue Edition, Version Rouge and Version Bleue, Versione Rossa and Versione Blu, Edición Roja and Edición Azul), drawn in the game's own look: the colours they show on a Super Game Boy. A German, French, Italian or Spanish copy shows its own names and Pokédex text.",
+]
+
+  [[game.tabs]]
+  versions = "USA/Europe"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.tabs]]
+  versions = "DE (Rote Edition / Blaue Edition)"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.tabs]]
+  versions = "FR / IT / ES (Version Rouge / Version Bleue, Versione Rossa / Versione Blu, Edición Roja / Edición Azul)"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "USA/Europe"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Trainer card 58", "Wild encounters 13", "PC anywhere 13 73", "Reusable TMs 48", "Area map 36", "Wild pin 110"]
+  part = ["Field items 65 113", "Player look 59"]
+  no = ["TMs from the bag", "FLASH"]
+  na = ["Field reads", "Bike / surf", "Shiny odds"]
+
+  [[game.features]]
+  versions = "DE (Rote Edition / Blaue Edition)"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Trainer card 58", "Wild encounters 13", "PC anywhere 13 73", "Reusable TMs 48", "Area map 36"]
+  part = ["Field items 65 113", "Player look 59", "Wild pin 110"]
+  no = ["TMs from the bag", "FLASH"]
+  na = ["Field reads", "Bike / surf", "Shiny odds"]
+
+  [[game.features]]
+  versions = "FR / IT / ES (Version Rouge / Version Bleue, Versione Rossa / Versione Blu, Edición Roja / Edición Azul)"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Trainer card 58", "Wild encounters 13", "PC anywhere 13 73", "Reusable TMs 48", "Area map 36"]
+  part = ["Field items 65 113", "Player look 59", "Wild pin 110"]
+  no = ["TMs from the bag", "FLASH"]
+  na = ["Field reads", "Bike / surf", "Shiny odds"]
+
+[[game]]
+name = "PureRed / PureBlue / PureGreen"
+system = "GB"
+manual = [
+  "PureRed, PureBlue and PureGreen, the PureRGB hack of Red and Blue: version 2.7.6, drawn in the game's own look (the colours of its default OG setting), with its own types, moves, items, places and Pokédex. A save from the original Red or Blue works too, once the game itself has updated it: pick CONTINUE and answer its questions.",
+]
+
+  [[game.tabs]]
+  versions = "2.7.6"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "2.7.6"
+  yes = ["Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Wild encounters 13", "PC anywhere 13"]
+  no = ["Field items", "Trainer card", "Reusable TMs", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["EXPAND", "Field reads", "Bike / surf", "Player look", "Shiny odds"]
+
+[[game]]
+name = "Yellow"
+system = "GB"
+official = true
+manual = [
+  "Pokémon Yellow: the USA / Europe release and the German, French, Italian and Spanish ones, drawn in the game's own look. A German, French, Italian or Spanish copy shows its own names and Pokédex text. Item descriptions are only shown in the English one, as these games have none of their own.",
+]
+
+  [[game.tabs]]
+  versions = "USA/Europe"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.tabs]]
+  versions = "DE / FR / IT / ES"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "USA/Europe"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Trainer card 58", "Wild encounters 13", "PC anywhere 13 73", "Reusable TMs 48", "Area map 36", "Wild pin 110"]
+  part = ["Field items 65 113"]
+  no = ["TMs from the bag", "FLASH"]
+  na = ["Field reads", "Bike / surf", "Player look", "Shiny odds"]
+
+  [[game.features]]
+  versions = "DE (Gelbe Edition)"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Trainer card 58", "Wild encounters 13", "PC anywhere 13 73", "Reusable TMs 48", "Area map 36"]
+  part = ["Field items 65 113", "Wild pin 110"]
+  no = ["TMs from the bag", "FLASH"]
+  na = ["Field reads", "Bike / surf", "Player look", "Shiny odds"]
+
+  [[game.features]]
+  versions = "FR / IT / ES"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Wild encounters 13", "PC anywhere 13", "Reusable TMs 48"]
+  part = ["Wild pin 110"]
+  no = ["Field items", "Trainer card", "TMs from the bag", "FLASH", "Area map 36"]
+  na = ["Field reads", "Bike / surf", "Player look", "Shiny odds"]
+
+[[game]]
+name = "Yellow Legacy"
+system = "GB"
+manual = [
+  "Pokémon Yellow Legacy: version 1.0.10, drawn in the game's own look, with its own moves, trainers, wild Pokémon, party icons and town map. Make it from your English Yellow with `PATCH A ROM` and the release's patch. Start a new game: a save from the original Yellow doesn't load correctly in it.",
+]
+
+  [[game.tabs]]
+  versions = "1.0.10"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "1.0.10"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Wild encounters 13", "PC anywhere 13", "Reusable TMs 48"]
+  no = ["Field items", "Trainer card", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Field reads", "Bike / surf", "Player look", "Shiny odds"]
+
+[[game]]
+name = "Red Gen II Graphics"
+system = "GB"
+manual = [
+  "Pokémon Red and Yellow with the Gen II Graphics patch: Red's version 2.0 and Yellow's 1.1, the games as they are with the patch's new pictures, which the Pokédex shows too.",
+]
+
+  [[game.tabs]]
+  versions = "2.0"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "2.0"
+  notes = [56]
+  yes = ["EXPAND 56", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 56", "Wild encounters 56", "PC anywhere 56"]
+  part = ["Wild pin 110"]
+  no = ["Field items", "Trainer card", "Reusable TMs", "TMs from the bag", "FLASH", "Area map 36"]
+  na = ["Field reads", "Bike / surf", "Player look", "Shiny odds"]
+
+[[game]]
+name = "Yellow Gen II Graphics"
+system = "GB"
+manual_with = "Red Gen II Graphics"
+
+  [[game.tabs]]
+  versions = "1.1"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "1.1"
+  notes = [56]
+  yes = ["EXPAND 56", "Battle buttons", "One-press picks 1", "POKéMON switch 8"]
+  part = ["Wild pin 110"]
+  no = ["Field items", "FLY", "Trainer card", "Wild encounters", "PC anywhere", "Reusable TMs", "TMs from the bag", "FLASH", "Area map 36"]
+  na = ["Field reads", "Bike / surf", "Player look", "Shiny odds"]
+
+[[game]]
+name = "Shin Pokémon Red"
+system = "GB"
+manual = [
+  "Shin Pokémon Red and Shin Pokémon Blue, version 1.25.0, drawn in the colours Red and Blue show on a Super Game Boy, with its own moves, items, type chart and Pokédex pictures. A save from the original Red or Blue doesn't load correctly in it: start a new game. It has no guide yet.",
+]
+
+  [[game.tabs]]
+  versions = "1.25.0"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "1.25.0"
+  notes = [80]
+  yes = ["EXPAND 95", "Area map"]
+  part = ["Battle buttons 80", "One-press picks 80", "POKéMON switch 80"]
+  no = ["Field items", "FLY", "Trainer card", "Wild encounters", "PC anywhere", "Reusable TMs", "TMs from the bag", "FLASH", "Wild pin"]
+  na = ["Field reads", "Bike / surf", "Player look", "Shiny odds"]
+
+[[game]]
+name = "Shin Pokémon Blue"
+system = "GB"
+manual_with = "Shin Pokémon Red"
+
+  [[game.tabs]]
+  versions = "1.25.0"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "1.25.0"
+  notes = [80]
+  yes = ["EXPAND 95", "Area map"]
+  part = ["Battle buttons 80", "One-press picks 80", "POKéMON switch 80"]
+  no = ["Field items", "FLY", "Trainer card", "Wild encounters", "PC anywhere", "Reusable TMs", "TMs from the bag", "FLASH", "Wild pin"]
+  na = ["Field reads", "Bike / surf", "Player look", "Shiny odds"]
+
+[[game]]
+name = "Brown"
+system = "GB"
+manual = [
+  "Pokémon Brown, Koolboyman's hack of Red set in Rijon: versions 6.0.1 and 6.1.2, with its own Pokémon (252 in its Pokédex), types, moves, items, places, town map and Pokédex pages, drawn in the colours it shows on a Super Game Boy. It has no guide yet.",
+]
+
+  [[game.tabs]]
+  versions = "6.0.1, 6.1.2"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "6.0.1, 6.1.2"
+  yes = ["EXPAND 95", "Battle buttons 38", "One-press picks 38", "POKéMON switch 38", "FLY 38", "Wild encounters 38", "PC anywhere 38", "Reusable TMs 48"]
+  no = ["Field items", "Trainer card", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Field reads", "Bike / surf", "Player look", "Shiny odds"]
+
+[[game]]
+name = "Green (Translated)"
+system = "GB"
+manual = [
+  "Pokémon Green (Translated), the Japanese Green in LandaR's English translation: version 1.0, drawn in the colours Red and Blue show on a Super Game Boy, with the game's own party icons and town map. Its Pokédex shows the text only on the pages the translation has finished; the other pages show the numbers and the picture. Using items from the BAG tab and the trainer card don't work in it yet.",
+]
+
+  [[game.tabs]]
+  versions = "JP v1.0, LandaR"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "JP v1.0, LandaR"
+  yes = ["EXPAND 70", "Battle buttons 70", "One-press picks 70", "POKéMON switch 70", "FLY 70", "Wild encounters 70", "PC anywhere 70", "Reusable TMs 70", "Area map 36"]
+  part = ["Player look 70"]
+  no = ["Field items", "Trainer card", "TMs from the bag", "FLASH", "Wild pin"]
+  na = ["Field reads", "Bike / surf", "Shiny odds"]
+
+[[game]]
+name = "Gold / Silver"
+system = "GBC"
+official = true
+manual = [
+  "Pokémon Gold and Silver: the USA / Europe releases and the German, French, Italian and Spanish ones (Goldene Edition and Silberne Edition, Version Or and Version Argent, Versione Oro and Versione Argento, Edición Oro and Edición Plata), drawn in the game's own look. A German, French, Italian or Spanish copy shows its own names and Pokédex text.",
+]
+
+  [[game.tabs]]
+  versions = "USA/Europe"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.tabs]]
+  versions = "DE (Goldene Edition, Silberne Edition)"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.tabs]]
+  versions = "FR / IT / ES (Version Or / Version Argent, Versione Oro / Versione Argento, Edición Oro / Edición Plata)"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "USA/Europe"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Trainer card 58", "Wild encounters 13", "PC anywhere 13 73", "Reusable TMs 48", "Shiny odds 55", "Area map 36", "Wild pin 110"]
+  part = ["Field items 64 111 112 113", "Player look 59"]
+  no = ["TMs from the bag", "FLASH"]
+  na = ["Field reads", "Bike / surf"]
+
+  [[game.features]]
+  versions = "DE (Goldene Edition, Silberne Edition)"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Trainer card 58", "Wild encounters 13", "PC anywhere 13 73", "Reusable TMs 48", "Shiny odds 55", "Area map 36"]
+  part = ["Field items 64 111 112 113", "Player look 59"]
+  no = ["TMs from the bag", "FLASH", "Wild pin 110"]
+  na = ["Field reads", "Bike / surf"]
+
+  [[game.features]]
+  versions = "FR / IT / ES (Version Or / Version Argent, Versione Oro / Versione Argento, Edición Oro / Edición Plata)"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Trainer card 58", "Wild encounters 13", "PC anywhere 13 73", "Reusable TMs 48", "Shiny odds 55", "Area map 36"]
+  part = ["Field items 64 111 112 113", "Player look 59"]
+  no = ["TMs from the bag", "FLASH", "Wild pin 110"]
+  na = ["Field reads", "Bike / surf"]
+
+[[game]]
+name = "Crystal"
+system = "GBC"
+official = true
+manual = [
+  "Pokémon Crystal: the USA release, the USA / Europe revision 1, the Australian one and the German, French, Italian and Spanish ones (Kristall, Version Cristal, Versione Cristallo, Edición Cristal), drawn in the game's own look. A German, French, Italian or Spanish copy shows its own names and Pokédex text.",
+]
+
+  [[game.tabs]]
+  versions = "USA, USA/Europe rev 1, AU"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.tabs]]
+  versions = "DE (Kristall)"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.tabs]]
+  versions = "FR / IT / ES (Version Cristal, Versione Cristallo, Edición Cristal)"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "USA, USA/Europe rev 1, AU"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Trainer card 58", "Wild encounters 13", "PC anywhere 13 73", "Reusable TMs 48", "Shiny odds 55", "Area map 36", "Wild pin 110"]
+  part = ["Field items 62 111 112 113", "Player look 59"]
+  no = ["TMs from the bag", "FLASH"]
+  na = ["Field reads", "Bike / surf"]
+
+  [[game.features]]
+  versions = "DE (Kristall)"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Trainer card 58", "Wild encounters 13", "PC anywhere 13 73", "Reusable TMs 48", "Shiny odds 55", "Area map 36"]
+  part = ["Field items 62 111 112 113", "Player look 59", "Wild pin 110"]
+  no = ["TMs from the bag", "FLASH"]
+  na = ["Field reads", "Bike / surf"]
+
+  [[game.features]]
+  versions = "FR / IT / ES (Version Cristal, Versione Cristallo, Edición Cristal)"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Trainer card 58", "Wild encounters 13", "PC anywhere 13 73", "Reusable TMs 48", "Shiny odds 55", "Area map 36"]
+  part = ["Field items 62 111 112 113", "Player look 59", "Wild pin 110"]
+  no = ["TMs from the bag", "FLASH"]
+  na = ["Field reads", "Bike / surf"]
+
+[[game]]
+name = "Crystal Legacy"
+system = "GBC"
+manual = [
+  "Pokémon Crystal Legacy: version 1.3.1, drawn in the game's own look, with its own moves, items, trainers, wild Pokémon, coloured party icons and maps. Make it from your Crystal (the USA release or revision 1) with `PATCH A ROM` and the release's matching patch. A save from the original Crystal starts, but its bag comes out wrong, so start a new game.",
+]
+
+  [[game.tabs]]
+  versions = "1.3.1"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "1.3.1"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Wild encounters 13", "PC anywhere 13", "Reusable TMs 48"]
+  no = ["Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Field reads", "Bike / surf", "Player look"]
+
+[[game]]
+name = "Ambrosia"
+system = "GBC"
+manual = [
+  "Pokémon Ambrosia: versions 3.2.0, 3.2.1 and 3.2.2, built on Crystal with 253 Pokémon of its own choosing, drawn in the game's own look, with its own Pokédex, moves, items, types and maps, and its walking Pokémon as the party's icons. Its release is an IPS patch for your Crystal (the USA release or revision 1), which `PATCH A ROM` doesn't read: patch it with another tool first. Start a new game: a save from the original Crystal doesn't load correctly in it. A 3.2.0 save keeps working when you move to 3.2.1.",
+]
+
+  [[game.tabs]]
+  versions = "3.2.0, 3.2.1, 3.2.2"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "3.2.0, 3.2.1, 3.2.2"
+  yes = ["EXPAND 114", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 114", "Wild encounters 114", "PC anywhere 114", "Reusable TMs 16"]
+  no = ["Field items 114", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Field reads", "Bike / surf", "Player look"]
+
+[[game]]
+name = "Crystal Clear"
+system = "GBC"
+manual = [
+  "Pokémon Crystal Clear, the open world hack of Crystal: versions 2.5.11 and 2.6.0, each in its Standard Colors and its Color Filter build, drawn in the game's own look.",
+]
+
+  [[game.tabs]]
+  versions = "2.5.11, 2.6.0 (4 builds)"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "2.5.11, 2.6.0 (4 builds)"
+  yes = ["EXPAND 12", "Battle buttons", "One-press picks 1", "POKéMON switch 8", "Reusable TMs 48"]
+  no = ["Field items", "FLY", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Player look"]
+
+[[game]]
+name = "Prism"
+system = "GBC"
+manual = [
+  "Pokémon Prism, built on Crystal with regions of its own: version 0.95 build 254 (Hotfix 5), drawn in the game's own look, with its own Pokédex.",
+]
+
+  [[game.tabs]]
+  versions = "0.95 build 254"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "0.95 build 254"
+  yes = ["Battle buttons", "One-press picks 1", "POKéMON switch 8", "Reusable TMs 16"]
+  no = ["Field items", "FLY", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["EXPAND", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Player look"]
+
+[[game]]
+name = "Polished Crystal"
+system = "GBC"
+manual = [
+  "Polished Crystal: versions 3.2.0 to 3.2.3, each in its normal and its faithful build (and their debug builds), drawn in the game's own look, with its own Pokédex. The faithful builds keep the original types and moves, and the companion shows them that way.",
+]
+
+  [[game.tabs]]
+  versions = "3.2.0-3.2.3 (16 builds)"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "3.2.0 - 3.2.3 (16 builds)"
+  yes = ["Battle buttons", "One-press picks 1", "POKéMON switch 8", "Reusable TMs 16"]
+  part = ["EXPAND 12"]
+  no = ["Field items", "FLY", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Player look"]

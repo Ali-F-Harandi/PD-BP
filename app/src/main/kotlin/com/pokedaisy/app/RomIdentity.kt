@@ -8,7 +8,18 @@ import okio.source
 object RomIdentity {
     internal fun reader(rom: File) = RomIdentityReader(
         readAtSource = { at, count -> RomArchive.readAt(rom, at, count) },
-        openSource = { RomArchive.open(rom).source() })
+        openSource = { RomArchive.open(rom).source() }).apply { keptSha1 = { hash -> keptSha1(rom, hash) } }
+
+    /** A file's SHA-1, kept by path, size and time while the app runs: a scan asks it of one game up to three times (is it
+     * supported, blocked, its name), and each was the whole file read again off a slow SD card. Never a failed read. */
+    private fun keptSha1(rom: File, hash: () -> String?): String? {
+        val key = "${rom.absolutePath}:${rom.length()}:${rom.lastModified()}"
+        synchronized(sha1s) { sha1s[key]?.let { return it } }
+        return hash()?.also { synchronized(sha1s) { sha1s[key] = it } }
+    }
+    private val sha1s = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > NDS_SEEN_MAX
+    }
     fun gameCode(rom: File) = reader(rom).gameCode()
     fun isGameBoy(rom: File) = reader(rom).isGameBoy()
     fun isGameBoyColor(rom: File) = reader(rom).isGameBoyColor()

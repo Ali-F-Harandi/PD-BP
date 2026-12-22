@@ -5,6 +5,18 @@ import okio.Path.Companion.toOkioPath
 
 /** Process start: counts the app open (for CrashReports' one-time ask) and applies the crash-report choice. */
 class PokeDaisyApp : Application() {
+    /** The marks on what L, R and the like do ([com.pokedaisy.app.companion.ui.PadHints]): while there's a controller, the device's own or not. */
+    private fun watchControllers() {
+        fun look() { com.pokedaisy.app.companion.ui.PadHints.shown = runCatching { Controllers.anyConnected() }.getOrDefault(false) }
+        look()
+        getSystemService(android.hardware.input.InputManager::class.java)?.registerInputDeviceListener(
+            object : android.hardware.input.InputManager.InputDeviceListener {
+                override fun onInputDeviceAdded(id: Int) = look()
+                override fun onInputDeviceRemoved(id: Int) = look()
+                override fun onInputDeviceChanged(id: Int) = look()
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+    }
+
     /**
      * The device's own controller has no L3 / R3 to press ([Hotkeys.noStickClicks]): the Retroid Pocket Classic by name
      * (no sticks, but its controller driver lists the stick buttons anyway), else a gamepad that says it has neither.
@@ -90,6 +102,7 @@ class PokeDaisyApp : Application() {
         com.pokedaisy.app.companion.ui.AreaMapChoice.onItemsChange = { prefs.mapItems = it }
         // No L3 / R3 on the device's controller: QUICK MENU on Y, COMPANION on X (read before any hotkeys file is).
         Hotkeys.noStickClicks = noStickClicks()
+        watchControllers()
         com.pokedaisy.app.companion.SharedStartup.countAppOpen(prefs)
         CrashReports.apply(prefs.crashReportsEnabled)
         // SOUND > GAME VOLUME / MUTE GAME: every player of the game's sound reads it from here.

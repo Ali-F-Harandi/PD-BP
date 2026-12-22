@@ -104,6 +104,15 @@ $(BUILD)/pd_expansion_auto_test: $(CORE_SRC) $(wildcard core/*.h) test/expansion
 test-expansion-auto: $(BUILD)/pd_expansion_auto_test
 	$(BUILD)/pd_expansion_auto_test "$(ROM_DIR)" "$(FIXTURES)"
 
+$(BUILD)/pd_hack_reads_test: $(CORE_SRC) $(wildcard core/*.h) test/hack_reads_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(if $(SAN),-fsanitize=address$(,)undefined) -o $@ $(CORE_SRC) test/hack_reads_test.c -lm
+
+# make test-hack-reads [ROM_DIR=<dir>] [GB_ROM_DIR=<dir>] [FIXTURES=<dir>[:<dir>]] [SAN=1]: hacks read over their own ROM and
+# fixture - party, bag, money, place, a battle - against what the app's decode tests expect (a ROM that isn't there is skipped).
+test-hack-reads: $(BUILD)/pd_hack_reads_test
+	$(BUILD)/pd_hack_reads_test "$(ROM_DIR)" "$(GB_ROM_DIR)" "$(FIXTURES)"
+
 $(BUILD)/pd_kit_test: $(CORE_SRC) $(wildcard core/*.h) test/kit_test.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(if $(SAN),-fsanitize=address$(,)undefined) -o $@ $(CORE_SRC) test/kit_test.c -lm

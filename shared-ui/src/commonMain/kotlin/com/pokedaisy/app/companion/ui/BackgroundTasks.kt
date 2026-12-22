@@ -44,13 +44,17 @@ object BackgroundTasks {
     const val COVERS = "covers"
     /** CLOUD SYNC bringing the library's games in step. */
     const val CLOUD = "cloud"
+    /** The library looking through the linked folders, then naming what it found. */
+    const val GAMES = "games"
+    /** The library's own covers for new games (Settings' run is [COVERS]). */
+    const val NEW_COVERS = "new-covers"
 
     /** A job shorter than this never shows: a quick library sync doesn't flash a window. */
     const val SHOW_AFTER_MS = 1200L
     /** How long a shown job's result stays before the window goes. */
     const val RESULT_MS = 3500L
 
-    class Task internal constructor(val id: String, title: String) {
+    class Task(val id: String, title: String) {
         internal val started = TimeSource.Monotonic.markNow()
         var title by mutableStateOf(title)
         /** What it's on now (a game's name), or null. */
@@ -82,9 +86,14 @@ object BackgroundTasks {
     val tasks = mutableStateListOf<Task>()
 
     /** A new run of [id] (a finished one of the same id goes). */
-    fun start(id: String, title: String): Task {
-        tasks.removeAll { it.id == id }
-        return Task(id, title).also { tasks += it }
+    fun start(id: String, title: String): Task = Task(id, title).also(::show)
+
+    /** [start] for a [Task] made off the main thread; this runs on it. */
+    fun show(task: Task) {
+        // One job following another under the same id takes its window over, rather than closing it for a moment.
+        if (tasks.any { it.id == task.id && it.surfaced && !it.hidden }) task.surfaced = true
+        tasks.removeAll { it.id == task.id }
+        tasks += task
     }
 
     fun running(id: String): Boolean = tasks.any { it.id == id && it.running }
@@ -183,16 +192,26 @@ fun BackgroundTaskWindow(modifier: Modifier = Modifier) {
     }
 }
 
+/** The library's empty page while the linked folders are looked through ([BackgroundTasks.GAMES]): the job's lines in the page's own
+ * window, at once. False when nothing is looking: the page says what it has to say. */
+@Composable
+fun LooksForGames(m: GbaTextMetrics, small: GbaTextMetrics): Boolean {
+    val task = BackgroundTasks.tasks.lastOrNull { it.id == BackgroundTasks.GAMES && it.running } ?: return false
+    ShowsTaskInline(BackgroundTasks.GAMES)
+    Column(Modifier.padding(m.u * 4)) { TaskLines(task, m, small, closes = false) }
+    return true
+}
+
 /** One job: its title and count, what it's on, the bar; its result once it ended. */
 @Composable
-private fun TaskLines(t: BackgroundTasks.Task, m: GbaTextMetrics, small: GbaTextMetrics) {
+private fun TaskLines(t: BackgroundTasks.Task, m: GbaTextMetrics, small: GbaTextMetrics, closes: Boolean = true) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             GbaText(t.title, OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(1f))
             if (t.running && t.total > 0) {
                 GbaText("${t.done} / ${t.total}", OptionColors.value, OptionColors.valueShadow, m)
             }
-            Box(
+            if (closes) Box(
                 Modifier
                     .padding(start = m.u * 4)
                     .focusProperties { canFocus = false }

@@ -199,7 +199,7 @@ block = re.search(r'const struct pd_theme pd_themes\[\] = \{\n(.*?)\n\};', games
 entries = re.split(r'\n(?=    \{ \d+, ")', block)
 by_id = {int(re.match(r'    \{ (\d+),', e).group(1)): e for e in entries}
 HEX = re.compile(r'0x([0-9A-F]{6})')
-# CHERRY's value colour (light, night) up to 1.6.1, and 1.7.0's (every theme's windows are POKéDAISY's gold look there).
+# CHERRY's value colour (light, night) up to 1.6.1, and 1.7.0's (every theme's windows are POKEDAISY's gold look there).
 VALUE_LIGHT, VALUE_NIGHT = (0xC8143C, 0xB3800F), (0xFF6A88, 0xF7C964)
 
 
@@ -209,7 +209,7 @@ def turned(c, hue, scale):
 
 
 def gold(c):
-    # 1.7.0's windows are POKéDAISY's gold for every theme: its golds and creams turn to the theme's hue.
+    # 1.7.0's windows are POKEDAISY's gold for every theme: its golds and creams turn to the theme's hue.
     h, sat, l = hsl(c)
     return 30 <= h <= 60 and sat > 0.15
 

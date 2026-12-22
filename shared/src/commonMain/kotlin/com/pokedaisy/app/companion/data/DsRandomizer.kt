@@ -162,12 +162,13 @@ object DsRandomizer {
         ),
     ) + listOf(
         Triple("IPKE", "HeartGold", "eae1ff0c304d5649a415f6cab09ae525b2a9dd46" to "1597fe20f1748f3fa82d42a702aade71555bb9d4"),
-        Triple("IPGE", "SoulSilver", "c952be7a10f9b8d4ffd299ccc6d0fada08ab5402" to "e362df4f8d369b83ed3d48ae66251ca0802a1700"),
+        Triple("IPGE", "SoulSilver", "7922aae578b4b6a94e9caf7524b34847b393f456" to "e362df4f8d369b83ed3d48ae66251ca0802a1700"),
     ).map { (code, title, hashes) ->
         // pret/pokeheartgold: choose_starter.c's species (ARM9), choose_starter_app.c's sSpecies (overlay 61), msg_0190.
         Game(
             code, 0, title, hashes.first, hashes.second, hgss = true, packedStarters = PackedStarters(0x108514, 61, 0x1A98),
-            encounters = "/a/0/3/7", trainers = "/a/0/5/5", trainerParties = "/a/0/5/6",
+            // Both carts carry both games' wild Pokémon (g_enc_data / s_enc_data): each reads its own.
+            encounters = if (code == "IPGE") "/a/1/3/6" else "/a/0/3/7", trainers = "/a/0/5/5", trainerParties = "/a/0/5/6",
             personal = "/a/0/0/2", evolutions = "/a/0/3/4", learnsets = "/a/0/3/3", moves = "/a/0/1/1", speciesCount = 493,
             text = StarterText("/a/0/2/7", bank = 190, lines = listOf(1, 2, 3), names = 237, inBall = listOf(4, 5, 6), hgss = true),
             balls = Balls("/a/0/1/2", 141, events = "/a/0/3/2"),

@@ -4,6 +4,7 @@ package com.pokedaisy.app.companion.i18n
 internal val trCore: Map<String, Tr> = mapOf(
     // Keeps the English word beside each one, so a player stuck in a language they can't read finds the way back.
     "LANGUAGE" to Tr(ja = "げんご (LANGUAGE)", fr = "LANGUE (LANGUAGE)", de = "SPRACHE (LANGUAGE)", it = "LINGUA (LANGUAGE)", es = "IDIOMA (LANGUAGE)", br = "IDIOMA (LANGUAGE)", pt = "IDIOMA (LANGUAGE)", ko = "언어 (LANGUAGE)", zh = "语言 (LANGUAGE)"),
+    "Your device's. In a game, the game's own" to Tr(ja = "ほんたいの ことば。ゲームちゅうは ゲームの", fr = "Celle de l'appareil. En jeu, celle du jeu", de = "Die deines Geräts. Im Spiel die des Spiels", it = "Quella del dispositivo. In gioco, del gioco", es = "El del dispositivo. En juego, el del juego", br = "O do aparelho. No jogo, o do jogo", pt = "O do dispositivo. No jogo, o do jogo", ko = "기기의 언어. 플레이 중에는 게임의 언어", zh = "设备的语言。游戏中为游戏的语言"),
     "AUTO" to Tr(ja = "オート", fr = "AUTO", de = "AUTO", it = "AUTO", es = "AUTO", br = "AUTO", pt = "AUTO", ko = "자동", zh = "自动"),
     "CANCEL" to Tr(ja = "やめる", fr = "ANNULER", de = "ABBRECHEN", it = "ANNULLA", es = "CANCELAR", br = "CANCELAR", pt = "CANCELAR", ko = "취소", zh = "取消"),
     "ON" to Tr(ja = "オン", fr = "OUI", de = "AN", it = "SÌ", es = "SÍ", br = "SIM", pt = "SIM", ko = "켜짐", zh = "开"),

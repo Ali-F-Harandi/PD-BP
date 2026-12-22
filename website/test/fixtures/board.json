@@ -33,7 +33,7 @@
   ],
   "entries": [
     {
-      "id": "fx10",
+      "id": "fx11",
       "type": "game",
       "title": "Pokemon Starfall Crystal (v1.2)",
       "note": "",
@@ -51,7 +51,7 @@
       "publishedAt": 1795780800000
     },
     {
-      "id": "fx9",
+      "id": "fx10",
       "type": "feature",
       "title": "A save state preview on the library cards",
       "note": "",
@@ -89,10 +89,22 @@
       "createdAt": 1793448000000,
       "updatedAt": 1795953600000,
       "closedAt": null,
-      "publishedAt": 1795780800000
+      "publishedAt": 1795780800000,
+      "about": {
+        "features": [
+          "save-states"
+        ],
+        "systems": [
+          "ds"
+        ],
+        "devices": [
+          "windows",
+          "linux-pc"
+        ]
+      }
     },
     {
-      "id": "fx14",
+      "id": "fx15",
       "type": "game",
       "title": "Pokemon Moonlit Ruby (v3.0)",
       "note": "",
@@ -110,7 +122,7 @@
       "publishedAt": 1795780800000
     },
     {
-      "id": "fx17",
+      "id": "fx18",
       "type": "feature",
       "title": "Online battles with strangers",
       "note": "Co-op stays between friends only.",
@@ -156,7 +168,7 @@
       "publishedAt": 1795780800000
     },
     {
-      "id": "fx13",
+      "id": "fx14",
       "type": "feature",
       "title": "Cloud sync for save states",
       "note": "Saves first, states later.",
@@ -199,7 +211,12 @@
       "createdAt": 1793448000000,
       "updatedAt": 1795953600000,
       "closedAt": 1795694400000,
-      "publishedAt": 1795780800000
+      "publishedAt": 1795780800000,
+      "about": {
+        "devices": [
+          "android"
+        ]
+      }
     },
     {
       "id": "fx2",
@@ -225,7 +242,7 @@
       "publishedAt": 1795780800000
     },
     {
-      "id": "fx15",
+      "id": "fx16",
       "type": "feature",
       "title": "Rebind hotkeys from the companion screen",
       "note": "",
@@ -248,7 +265,7 @@
       "publishedAt": 1795780800000
     },
     {
-      "id": "fx11",
+      "id": "fx12",
       "type": "request",
       "title": "More colour themes for the companion",
       "note": "",
@@ -286,10 +303,18 @@
       "createdAt": 1793448000000,
       "updatedAt": 1795953600000,
       "closedAt": null,
-      "publishedAt": 1795780800000
+      "publishedAt": 1795780800000,
+      "about": {
+        "features": [
+          "hud"
+        ],
+        "games": [
+          "unbound"
+        ]
+      }
     },
     {
-      "id": "fx16",
+      "id": "fx17",
       "type": "other",
       "title": "A Korean translation of the app",
       "note": "",
@@ -314,6 +339,33 @@
     {
       "id": "fx7",
       "type": "bug",
+      "title": "Freezes on the title screen",
+      "note": "",
+      "status": "open",
+      "statusLabel": "Open",
+      "page": "known_issues",
+      "column": "open",
+      "people": 2,
+      "seenIn": null,
+      "fixedIn": null,
+      "discussUrl": null,
+      "createdAt": 1793448000000,
+      "updatedAt": 1795953600000,
+      "closedAt": null,
+      "publishedAt": 1795780800000,
+      "about": {
+        "devices": [
+          "windows",
+          "mac"
+        ],
+        "games": [
+          "unbound"
+        ]
+      }
+    },
+    {
+      "id": "fx8",
+      "type": "bug",
       "title": "Wrong money shown in the status bar",
       "note": "",
       "status": "released",
@@ -335,7 +387,7 @@
       "publishedAt": 1795780800000
     },
     {
-      "id": "fx12",
+      "id": "fx13",
       "type": "question",
       "title": "Does it run on a phone?",
       "note": "",
@@ -368,10 +420,17 @@
       "createdAt": 1793448000000,
       "updatedAt": 1795953600000,
       "closedAt": null,
-      "publishedAt": 1795780800000
+      "publishedAt": 1795780800000,
+      "about": {
+        "devices": [
+          "android",
+          "Not An Id",
+          7
+        ]
+      }
     },
     {
-      "id": "fx8",
+      "id": "fx9",
       "type": "bug",
       "title": "Emulator speed differs from real hardware by a frame",
       "note": "",
@@ -389,7 +448,7 @@
       "publishedAt": 1795780800000
     },
     {
-      "id": "fx18",
+      "id": "fx19",
       "type": "request",
       "title": "A bigger font option for the HUD",
       "note": "",

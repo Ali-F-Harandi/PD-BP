@@ -164,8 +164,8 @@ private fun History(host: BugReportHost, ui: BugReportUi, m: GbaTextMetrics, sma
         Column(Modifier.padding(horizontal = m.u * 4)) {
             Label(tk("YOUR REPORTS"), small)
             if (queued > 0) Note(tr("{0} waiting for a connection", queued), small)
-            for (p in past.take(8)) {
-                OptionLine(p.code, p.at, selected = false, m = small, subtitle = listOf(tr(p.kind.label), p.game).filter { it.isNotBlank() }.joinToString(", ")) {
+            past.take(8).forEachIndexed { i, p ->
+                OptionLine(p.code, p.at, selected = false, m = small, subtitle = listOf(tr(p.kind.label), p.game).filter { it.isNotBlank() }.joinToString(", "), stripe = i % 2 == 1) {
                     host.copy(p.code)
                     ui.message = tr("Copied {0}", p.code)
                 }

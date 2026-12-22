@@ -1,0 +1,204 @@
+# What PokeDaisy runs on. Read by scripts/gen_support.py with features.toml; support/README.md says how.
+#
+# A build is one codebase: what it has, every device that runs it has. A device is what a player owns: the systems it
+# plays and the build that plays each. features.toml's answers are by build, with a device named only where it differs.
+# [since]: the first release with that device or build, for the ones newer than this table's start.
+
+[systems]
+gb = "Game Boy and Game Boy Color"
+gba = "Game Boy Advance"
+ds = "Nintendo DS"
+3ds = "Nintendo 3DS"
+
+# The official games by generation, for features.toml's lists. Names are README's, without the system's bracket.
+[families]
+gen1 = ["Red / Blue", "Yellow"]
+gen2 = ["Gold / Silver", "Crystal"]
+gba = ["FireRed", "LeafGreen", "Emerald", "Ruby", "Sapphire", "FireRed / Emerald, randomized", "Emerald, MWisBest's RTC + RNG fix"]
+gen4 = ["Platinum", "HeartGold", "SoulSilver"]
+gen5 = ["Black", "White", "Black 2", "White 2"]
+3ds = ["X / Y", "Omega Ruby / Alpha Sapphire", "Sun / Moon", "Ultra Sun / Ultra Moon"]
+# The ROM hacks whose saves the save editor reads (Gen3SaveReader's HACKS, NdsArt.readSaveTables; SupportTest compares the GBA ones):
+# save-trade.md's "ROM hacks".
+editor-hacks = [
+  "Unbound", "Radical Red", "Gaia", "Heart and Soul", "Amethyst", "Orange Islands", "Ultra Violet", "FireRed Rocket Edition", "Ash Gray",
+  "Let's Go Pikachu / Eevee", "Clover", "Elysium (Part A)", "Elysium (Part B)", "Sword and Shield Ultimate Plus", "GS Chronicles",
+  "Emerald Kaizo", "Emerald Legacy", "Lazarus", "Emerald Seaglass", "Too Many Types 2", "Glazed", "Dreamstone Mysteries",
+  "Origin HeartGold", "Heartfelt Gold", "Sacred Gold", "Storm Silver", "Renegade Platinum", "Blaze Black", "Volt White",
+  "Blaze Black 2 Redux", "Volt White 2 Redux",
+]
+
+# ---- builds ----------------------------------------------------------------------------------------------------------
+# [source]: the files gen_support.py reads the build's support flags from.
+
+[build.android]
+says = "The Android app"
+systems = ["gb", "gba", "ds", "3ds"]
+source = ["app/src/main/kotlin/com/pokedaisy/app/PokeDaisyActivity.kt"]
+
+[build.ios]
+says = "The iPhone / iPad app"
+systems = ["gb", "gba", "ds"]
+source = ["shared-ui/src/iosMain/kotlin/com/pokedaisy/app/ios/IosCompanionSettings.kt"]
+
+[build.desktop]
+says = "The GBA and Game Boy cores: Linux, Windows, Mac and the Switch"
+systems = ["gb", "gba"]
+source = ["libretro/pd_libretro.c"]
+
+[build.ds-melonds]
+says = "The DS core on melonDS: Linux PCs, Windows, Mac and the Switch"
+systems = ["ds"]
+source = ["windows/ds-core/pd_ds_overlay.cpp"]
+
+[build.ds-dsperate]
+says = "The DS core on DSperate: Linux handhelds"
+systems = ["ds"]
+source = ["linux/libretro-ds/pd_ds_libretro.cpp"]
+
+[build.desktop-3ds]
+since = "1.7.2"
+says = "The 3DS core on computers"
+systems = ["3ds"]
+source = ["libretro/n3ds/pk_n3ds_overlay.cpp"]
+
+[build.homebrew]
+says = "The Nintendo 3DS app"
+systems = ["gb", "gba"]
+source = ["3ds/host/pd_session.c"]
+
+[build.vita]
+says = "The PS Vita app (3ds/'s code, copied)"
+systems = ["gb", "gba"]
+source = ["vita/host/pd_session.c"]
+
+# ---- devices ---------------------------------------------------------------------------------------------------------
+# [download]: its card on the homepage (website/src/lib/downloads.js). [preview]: an early preview, said as the card says it.
+
+[device.android]
+name = "Android"
+says = "Handhelds and phones on Android 8 or newer"
+download = "android"
+guide = "install.md"
+plays = { gb = "android", gba = "android", ds = "android", 3ds = "android" }
+
+[device.ios]
+since = "1.7.0"
+name = "iPhone and iPad"
+says = "iOS 16 or newer"
+download = "ios"
+guide = "ios-install.md"
+plays = { gb = "ios", gba = "ios", ds = "ios" }
+
+[device.linux-pc]
+name = "Linux PC and Steam Deck"
+says = "64-bit PCs"
+download = "linux"
+guide = "linux-install.md"
+plays = { gb = "desktop", gba = "desktop", ds = "ds-melonds", 3ds = "desktop-3ds" }
+
+[device.linux-handheld]
+name = "Linux handheld"
+says = "TrimUI, Anbernic and the rest, on their own system or PortMaster"
+download = "linux"
+guide = "linux-install.md"
+plays = { gb = "desktop", gba = "desktop", ds = "ds-dsperate" }
+note = "DS CORE can switch DS games to melonDS, which does more and runs slower."
+
+[device.windows]
+name = "Windows"
+says = "Windows 10 or 11, 64-bit"
+download = "windows"
+guide = "windows-install.md"
+plays = { gb = "desktop", gba = "desktop", ds = "ds-melonds", 3ds = "desktop-3ds" }
+
+[device.mac]
+since = "1.7.2"
+name = "Mac"
+says = "macOS 12 or newer"
+download = "macos"
+guide = "macos-install.md"
+plays = { gb = "desktop", gba = "desktop", ds = "ds-melonds", 3ds = "desktop-3ds" }
+
+[device.switch]
+since = "1.7.1"
+name = "Nintendo Switch"
+says = "Consoles that run homebrew"
+download = "switch"
+guide = "switch.md"
+preview = true
+plays = { gb = "desktop", gba = "desktop", ds = "ds-melonds" }
+
+[device.3ds]
+name = "Nintendo 3DS"
+says = "Consoles with custom firmware"
+download = "3ds"
+guide = "3ds.md"
+preview = true
+plays = { gb = "homebrew", gba = "homebrew" }
+note = "DS games show in the library with a small page of their own and start through TWiLight Menu++."
+
+[device.vita]
+since = "1.7.2"
+name = "PS Vita"
+says = "Consoles that run homebrew"
+download = "vita"
+guide = "vita.md"
+preview = true
+plays = { gb = "vita", gba = "vita" }
+
+# ---- games a build can't read ----------------------------------------------------------------------------------------
+# Games the Android app's companion reads and another build's doesn't. They still play there. [state]:
+#   none        no companion (features.toml's `needs = "nothing"` ones still work)
+#   basic       read by itself as a game on the newer hack engine: PARTY, BAG, place names and BATTLE, no DEX, GUIDE or map
+#   unchecked   not in that build's list, and its ROM wasn't here to try: an open question for us, never shown to players
+#               as a yes or a no
+# gen_support.py compares [games] with the build's own list (3ds/core/pd_game.c) and fails on a game missing from either.
+# A game is its compat.json title, with "|version" where the versions differ.
+
+[[limit]]
+builds = ["desktop", "homebrew", "vita"]
+state = "basic"
+games = [
+    "Pokémon Crestfall|v2.1.0", "Pokémon Generation 3 Evolved|v1.1.7", "Pokémon Homestead", "Pokémon Journey",
+    "Pokémon Petalburg Dynasty|v1.9.1", "Pokémon RougeRogue", "Pokémon Super Emerald",
+    "Pokémon Wishes of Tomorrow|v1.3.0", "Pokémon Wishes of Tomorrow|v1.3.2",
+]
+
+[[limit]]
+builds = ["desktop", "homebrew", "vita"]
+state = "unchecked"
+games = [
+    "Pokémon Crestfall|v2.0.0", "Pokémon Emerald Ex", "Pokémon Emerald Rogue (Vanilla)",
+    "Pokémon Emerald, MWisBest's RTC + RNG fix", "Pokémon Generation 3 Evolved|v1.1.6",
+    "Pokémon Heart & Soul (Deutsch)", "Pokémon Mercury", "Pokémon Petalburg Dynasty|v1.11.1",
+    "Pokémon Quetzal (Deutsch v0.17)", "Pokémon Royal Sapphire|v1.7", "Pokémon SoulGold (Deutsch Alpha 1)",
+    "Pokémon Green (Translated)", "Pokémon Rote Edition", "Pokémon Blaue Edition", "Pokémon Version Rouge",
+    "Pokémon Version Bleue", "Pokémon Versione Rossa", "Pokémon Versione Blu", "Pokémon Edición Roja",
+    "Pokémon Edición Azul", "Pokémon Version Or", "Pokémon Version Argent", "Pokémon Versione Oro",
+    "Pokémon Versione Argento", "Pokémon Edición Oro", "Pokémon Edición Plata", "Pokémon Version Cristal",
+    "Pokémon Versione Cristallo", "Pokémon Edición Cristal",
+]
+
+# The DS cores read carts by header; these are the ones they know (gen_support.py reads the list from
+# linux/dsperate/companion.cpp and gen_data.py). Every other DS game plays with no companion.
+[ds-companion]
+builds = ["ds-melonds", "ds-dsperate"]
+carts = [
+    "CPUE", "IPKE", "IPGE", "IRBO", "IRAO", "IREO", "IRDO", # English Platinum to White 2
+    "IPKD", "IPGD", "IRBD", "IRAD", "IRED", "IRDD", # German HeartGold to White 2
+]
+hacks = "none"
+# What most hacks keep all the same: it goes by the cart's header and only reads the game.
+keeps = ["battle-buttons", "expand"]
+note = "Most DS hacks still get the battle buttons and the floating menus."
+# The hacks they do read (linux/dsperate/boundless.cpp): [has] is every feature that asks the companion and works in one there,
+# [without] what a build lacks of those. Anything else that needs the companion isn't there yet.
+[ds-companion.reads."Boundless Black 2"]
+since = "1.7.2"
+has = [
+    "party", "bag", "battle-info", "battle-focus", "battle-controls", "battle-switch", "battle-buttons", "last-ball",
+    "nuzlocke", "hunt", "hud", "status-bar", "auto-run", "wild-encounters", "field-items", "pc", "shiny-alert", "game-clock",
+    "low-hp-beep", "boss-retry", "auto-refill", "scene-speeds", "expand", "zoom", "look-around",
+]
+without = { ds-dsperate = ["pc"] }

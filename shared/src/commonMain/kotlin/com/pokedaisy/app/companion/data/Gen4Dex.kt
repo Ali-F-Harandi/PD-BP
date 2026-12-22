@@ -187,9 +187,11 @@ object Gen4Dex {
             if (c.size < 19) continue
             val n = c[0].toIntOrNull() ?: continue
             val national = t?.national(n) ?: n
-            if (national <= 0) continue
+            // One of Boundless Black 2's forms: its moves and machines by its own id, its species' page left alone.
+            val form = t?.boundless == true && BoundlessBlack2.isForm(n)
+            if (national <= 0 && !form) continue
             fun i(k: Int) = c.getOrNull(k)?.toIntOrNull() ?: 0
-            entries[national] = DexEntry(
+            if (!form) entries[national] = DexEntry(
                 national = national,
                 species = n,
                 category = c[1].removeSuffix(" Pokémon").removeSuffix(" POKéMON"),

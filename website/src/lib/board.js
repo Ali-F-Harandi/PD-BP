@@ -47,6 +47,13 @@ const safeUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : n
 const num = (n) => (Number.isFinite(Number(n)) ? Number(n) : 0);
 const time = (n) => (n == null || !Number.isFinite(Number(n)) ? null : Number(n));
 
+const ids = (list) => (Array.isArray(list) ? list.filter((x) => typeof x === 'string' && /^[a-z0-9-]{1,60}$/.test(x)) : []);
+/** What an entry is about, by the ids of the support API (devices, features, systems, games); null when the hub says nothing. */
+function about(a) {
+  const out = { devices: ids(a?.devices), features: ids(a?.features), systems: ids(a?.systems), games: ids(a?.games) };
+  return Object.values(out).some((l) => l.length) ? out : null;
+}
+
 function version(v) {
   if (!v || typeof v !== 'object' || !v.name) return null;
   return { name: String(v.name), released: !!v.released, releasedAt: time(v.releasedAt), url: safeUrl(v.url) };
@@ -92,6 +99,7 @@ export function normalizeBoard(json) {
         updatedAt: time(raw.updatedAt),
         closedAt: time(raw.closedAt),
         publishedAt: time(raw.publishedAt),
+        about: about(raw.about),
       };
       const fallback = fallbackPlace(e);
       e.page = 'page' in raw ? (PAGES.includes(raw.page) ? raw.page : null) : fallback.page;
@@ -163,6 +171,21 @@ export function roadmap(board, now = Date.now(), top = 10) {
     shipped: col('released').filter((e) => recent(e, now)).sort((a, b) => closedOf(b) - closedOf(a)),
     wontDo: col('wont_do'),
   };
+}
+
+/** The open known issues that say what they're about, as the What works page needs them. */
+export const taggedIssues = (board) => (board?.entries ?? [])
+  .filter((e) => e.page === 'known_issues' && e.about && ['open', 'planned', 'in_progress', 'coming'].includes(e.column))
+  .map(({ id, title, about }) => ({ id, title, about }));
+
+/**
+ * The [issues] (taggedIssues) about [feature] (null: about no feature in particular) on [device] in [game]. An issue
+ * that names no device is on all of them, one that names no game or system in all of them. [game] null: only the issues
+ * that name none (no game's picked, so an issue of one game isn't news). What's left out of [at] fits any.
+ */
+export function issuesFor(issues, { feature, ...at }) {
+  const hits = (list, key) => !list.length || !(key in at) || (at[key] != null && list.includes(at[key]));
+  return issues.filter(({ about: a }) => (feature ? a.features.includes(feature) : !a.features.length) && hits(a.devices, 'device') && hits(a.systems, 'system') && hits(a.games, 'game'));
 }
 
 const WORD = /[\p{L}\p{N}]+/gu;

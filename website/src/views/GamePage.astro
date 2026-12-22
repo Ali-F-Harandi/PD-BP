@@ -13,6 +13,7 @@ import CompanionDemo from '../components/CompanionDemo.astro';
 import data from '../data/compat.json';
 import { FEATURES, TOP_SHOTS, COMPANION_SHOTS } from '../lib/gamePages.js';
 import { getReleases } from '../lib/releases.js';
+import { getSupport } from '../lib/supportData.js';
 import { REDDIT_URL, DISCORD_URL } from '../lib/links.js';
 import { trFor } from '../i18n/index.js';
 
@@ -41,6 +42,11 @@ const single = top.filter((s: { id: string }) => s.id !== 'top-original');
 
 const columns: string[] = data.matrix.columns;
 const rows = data.matrix.rows.filter((r: { game: string }) => r.game === page.matrixGame);
+// The devices it plays on (src/lib/support.js), each to what works there.
+const support = await getSupport();
+const known = support.games.find((g: { name: string }) => g.name === page.matrixGame);
+const slug = known?.slug;
+const playsOn = known ? support.devices.filter((d: { plays: Record<string, string> }) => d.plays[known.system]) : [];
 const versions = page.versions?.map((v: string) => tr(v)) ?? [...new Set(data.hacks.filter((h: { title: string }) => h.title === page.hackTitle).map((h: { version: string }) => h.version))];
 const cell = { yes: ['check', 'f-pillGreen', 'YES'], part: ['half', 'f-pillYellow', 'PARTLY'], no: ['cross', 'f-pillGrey', 'NO'] } as Record<string, string[]>;
 const COLUMN: Record<string, string> = { Party: tr('PARTY'), Bag: tr('BAG'), Battle: tr('BATTLE'), Map: tr('MAP'), Dex: tr('DEX'), Guide: tr('GUIDE') };
@@ -55,7 +61,7 @@ const COLUMN: Record<string, string> = { Party: tr('PARTY'), Bag: tr('BAG'), Bat
         <a class="btn f-primary h-primaryHot primary big" href={download} data-download-open>
           <Pixel name="download" scale={1} /> {tr('DOWNLOAD')}{latest && <span class="ver">v{latest.version}</span>}
         </a>
-        <a class="btn f-btn h-btnHot" href={tr.path('/compatibility/')}>{tr('CHECK YOUR ROM')}</a>
+        <a class="btn f-btn h-btnHot" href={tr.path('/compatibility/#rom-check')}>{tr('CHECK YOUR ROM')}</a>
       </div>
       <!-- The community, as on the homepage: the Discord for help and chat, the subreddit. -->
       <div class="cta community">
@@ -179,10 +185,19 @@ const COLUMN: Record<string, string> = { Party: tr('PARTY'), Bag: tr('BAG'), Bat
             {r.cells.map((c, i) => <span class={`chip ${cell[c][1]}`}>{COLUMN[columns[i]] ?? columns[i].toUpperCase()}</span>)}
           </div>
         ))}
+        {playsOn.length > 0 && (
+          <div class="row-cells">
+            <span class="small muted">{tr('PLAYS ON')}</span>
+            {playsOn.map((d: { id: string; name: string; beta: boolean }) => (
+              <a class={`chip ${d.beta ? 'f-pillYellow' : 'f-pillGreen'} plays-on`} href={tr.path(`/compatibility/?on=${d.id}&game=${slug}`)}>{tr(d.name)}{d.beta && ' (BETA)'}</a>
+            ))}
+            <a class="small" href={tr.path(`/compatibility/?game=${slug}`)}>{tr('What each one has')}</a>
+          </div>
+        )}
         <p class="small muted">{page.hackTitle ? tr('Hacks are recognised by their exact file.') : tr('Every official release is recognised by its exact file.')} {tr('Not sure yours is one of these? The ROM check tells you in your browser, without uploading it.')}</p>
         <div class="cta" data-track-where="page">
           <a class="btn f-primary h-primaryHot primary" href={download} data-download-open><Pixel name="download" scale={0.667} /> {tr('DOWNLOAD')}</a>
-          <a class="btn f-btn h-btnHot" href={tr.path('/compatibility/')}>{tr('CHECK YOUR ROM')}</a>
+          <a class="btn f-btn h-btnHot" href={tr.path('/compatibility/#rom-check')}>{tr('CHECK YOUR ROM')}</a>
           <a class="btn f-btn h-btnHot" href={tr.path('/')}>{tr('ALL FEATURES')}</a>
         </div>
         <div class="cta">
@@ -196,8 +211,10 @@ const COLUMN: Record<string, string> = { Party: tr('PARTY'), Bag: tr('BAG'), Bat
 
 <style>
   /* The homepage's hero (index.astro), with the game's headline in place of the logo. */
+  .plays-on { text-decoration: none; }
+  .plays-on:hover { transform: translateY(calc(var(--px) * -1)); }
   .hero { display: grid; grid-template-columns: 1fr 1.05fr; gap: 48px; align-items: center; padding: 64px 0 56px; }
-  .hero-title { margin-top: 14px; font-size: var(--t-xl); line-height: 1.1; letter-spacing: 0.0625em; text-wrap: balance; font-weight: 700; text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 rgba(29, 27, 38, 0.15); }
+  .hero-title { margin-top: 14px; font-size: var(--t-xl); line-height: 1.1; text-wrap: balance; font-weight: 700; text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 rgba(29, 27, 38, 0.15); }
   .hero-lead { margin: 22px 0 30px; max-width: 32em; font-size: calc(var(--r-l) * 1.1); line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
   .cta { display: flex; flex-wrap: wrap; gap: 16px 20px; align-items: center; }
   .ver { opacity: 0.85; font-size: var(--t-m); margin-left: 4px; }
@@ -246,12 +263,12 @@ const COLUMN: Record<string, string> = { Party: tr('PARTY'), Bag: tr('BAG'), Bat
   .shot-frame:hover { transform: translateY(calc(var(--px) * -2)); }
   .shot-frame img { display: block; width: 100%; aspect-ratio: 1240 / 1080; }
   .shot figcaption { display: grid; gap: 4px; }
-  .shot-name { font-family: var(--font-pixel); font-size: var(--t-m); font-weight: 700; letter-spacing: 0.0625em; }
+  .shot-name { font-family: var(--font-pixel); font-size: var(--t-m); font-weight: 700; }
 
   .player-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px 32px; }
   .player-item { display: flex; gap: 20px; align-items: flex-start; }
   .player-icon { display: inline-flex; padding: calc(var(--px) * 3); filter: var(--hard-shadow); }
-  .player-name { font-family: var(--font-pixel); font-size: var(--t-m); margin-bottom: 6px; font-weight: 700; letter-spacing: 0.0625em; }
+  .player-name { font-family: var(--font-pixel); font-size: var(--t-m); margin-bottom: 6px; font-weight: 700; }
   .notes { margin: 40px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
   .notes li { position: relative; padding-left: calc(var(--px) * 7); }
   .notes li::before { content: ''; position: absolute; left: 0; top: 0.6em; width: calc(var(--px) * 3); height: calc(var(--px) * 3); background: var(--red); }

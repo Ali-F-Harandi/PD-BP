@@ -142,7 +142,7 @@ internal fun HeldItemTag(itemId: Int, modifier: Modifier = Modifier) {
             ItemIcon(spriteAsset("items", itemId), size = m.lineHeight)
             Spacer(Modifier.padding(start = u * 3))
         }
-        GbaText(ownNames?.invoke(itemId) ?: bagItemName(itemId), OptionColors.label, OptionColors.labelShadow, m)
+        GbaText(ownNames?.invoke(itemId) ?: bagItemName(itemId), OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(1f, fill = false).narrowToFit(m))
     }
 }
 

@@ -51,6 +51,17 @@ extern const struct pd_move_info pd_moves[];
 extern const int pd_moves_count;
 extern const char* const pd_type_names[];
 extern const int pd_type_names_count;
+// gamedata/targets/3ds.toml's [table.*]: Modern Emerald's types and charts, by species id (pd_modern_emerald.c).
+struct pd_species_types_row {
+    uint16_t species;
+    uint8_t type1, type2;
+};
+extern const struct pd_species_types_row pd_table_modern_types[], pd_table_modern_classic_types[],
+    pd_table_modern_no_fairy_types[], pd_table_modern_new_types[];
+extern const int pd_table_modern_types_count, pd_table_modern_classic_types_count, pd_table_modern_no_fairy_types_count,
+    pd_table_modern_new_types_count;
+extern const struct pd_type_pair pd_table_modern_gen6_chart[], pd_table_modern_chart[];
+extern const int pd_table_modern_gen6_chart_count, pd_table_modern_chart_count;
 extern const struct pd_type_pair pd_type_chart[];
 extern const int pd_type_chart_count;
 extern const char* const pd_mapsec_firered[];

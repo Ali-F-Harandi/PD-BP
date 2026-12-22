@@ -23,7 +23,7 @@ See [Library](library.md) for more on folders and importing.
 
 ## The companion says NOT SUPPORTED
 
-The game plays fine, but the companion doesn't recognise the file. Usually that means it's a version of a game or hack that isn't on the list, or a ROM that's been modified. Run the file through the [ROM check](https://pokedaisy.com/compatibility/) to see why (the ROM stays on your device).
+The game plays fine, but the companion doesn't recognise the file. Usually that means it's a version of a game or hack that isn't on the list, or a ROM that's been modified. Run the file through the [ROM check](https://pokedaisy.com/compatibility/#rom-check) to see why (the ROM stays on your device).
 
 If it's built on one of the original GBA games, PokeDaisy may still read it by best effort, or ask you **WHICH GAME IS THIS?** If you'd like it supported properly, tap `ASK FOR SUPPORT`. All of this is explained in [Supported games](supported-games.md).
 
@@ -200,7 +200,7 @@ It follows the same rules as the rest of the log: it stays on your device until 
 
 ### On Steam Deck, Linux and Windows
 
-The desktop version keeps a log of your last few sessions too, in the `logs` folder inside its data folder. If PokeDaisy closes unexpectedly, it notes where it stopped, and the next time it starts the game list asks `POKéDAISY CLOSED UNEXPECTEDLY` with `SEND A BUG REPORT`, `ALWAYS SEND THEM` and `NOT NOW`. `SETTINGS` > `CRASH REPORTS` holds the answer for every crash: `ASK`, `ALWAYS` or `OFF`. You can also send one any time from the game list's `SETTINGS` > `SEND A BUG REPORT`.
+The desktop version keeps a log of your last few sessions too, in the `logs` folder inside its data folder. If PokeDaisy closes unexpectedly, it notes where it stopped, and the next time it starts the game list asks `POKEDAISY CLOSED UNEXPECTEDLY` with `SEND A BUG REPORT`, `ALWAYS SEND THEM` and `NOT NOW`. `SETTINGS` > `CRASH REPORTS` holds the answer for every crash: `ASK`, `ALWAYS` or `OFF`. You can also send one any time from the game list's `SETTINGS` > `SEND A BUG REPORT`.
 
 The report holds your device's name, the system and its version, the screens and controllers, the program's settings and the log of your last sessions, with your user folder's name hidden. It never holds your saves, your games, your SteamGridDB key or your ScreenScraper account, and it goes out only when you say yes or have `CRASH REPORTS` on `ALWAYS`. Its code is copied for you, ready to paste in Discord or the feedback form, and it stays on the `SEND A BUG REPORT` row until you close PokeDaisy. If it can't be sent (no network, or no `curl` on a Linux system), the report is left as `report.zip` in the `logs` folder and the game list says so: attach that file to your message instead.
 

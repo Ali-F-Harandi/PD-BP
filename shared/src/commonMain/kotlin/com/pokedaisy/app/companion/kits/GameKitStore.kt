@@ -344,7 +344,7 @@ object OfficialKitUpdater {
         val index = readIndex(fetch)
         val e = index.entries.firstOrNull { it.id == id } ?: throw KitError("That kit isn't on the official list any more")
         if ("${e.id}:${e.version}" in index.revoked) throw KitError("That kit was taken off the official list")
-        if (e.minApp?.let { KitPackage.compareVersions(appVersion, it) < 0 } == true) throw KitError("That kit needs a newer PokéDaisy")
+        if (e.minApp?.let { KitPackage.compareVersions(appVersion, it) < 0 } == true) throw KitError("That kit needs a newer PokeDaisy")
         val kit = onAdd(fetchKit(e, VIA_APP, fetch))
         if (!kit.official || kit.info.id != e.id) {
             onDelete(kit.info.id)

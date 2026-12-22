@@ -4,7 +4,7 @@ import PokeDaisyUI
 
 /// Switches between shared application and gameplay controllers. Screen layout belongs to the shared UI.
 struct RootView: View {
-    @State private var playing: String?
+    @State private var playing: String? = RootView.gameToOpen
     @State private var failed: String?
     @State private var restarts = 0
 
@@ -39,6 +39,15 @@ struct RootView: View {
             PokeDaisyHost.shared.onCloseRequested = { stop() }
             PokeDaisyHost.shared.onRestartRequested = { restarts += 1 }
         }
+    }
+
+    /// The release check's way into a game (scripts/ci/ios_launch_check.sh): the file it names, on the simulator only.
+    private static var gameToOpen: String? {
+        #if targetEnvironment(simulator)
+        ProcessInfo.processInfo.environment["POKEDAISY_OPEN_GAME"]
+        #else
+        nil
+        #endif
     }
 
     private func stop() {

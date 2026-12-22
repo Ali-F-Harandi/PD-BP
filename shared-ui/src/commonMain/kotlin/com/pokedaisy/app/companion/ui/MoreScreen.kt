@@ -126,7 +126,7 @@ internal fun AppTile(
                 if (modernView) { drawLayeredBox(OptionColors.listLayers.inPx(px), if (focused) OptionColors.rowSelected else OptionColors.listFill, radius = 3 * px); return@drawBehind }
                 val fill = if (focused) OptionColors.tabSelectedFill else lerp(OptionColors.tabIdleFill, OptionColors.titleFill, TILE_LIGHTEN)
                 // The lower half half as far toward slate as a button's: a light tile, still two-tone.
-                val low = lerp(fill, twoToneLow(fill), TILE_LOW)
+                val low = if (cutBoxes) null else lerp(fill, twoToneLow(fill), TILE_LOW)
                 drawLayeredBox(OptionColors.chipLayers.inPx(px), fill, radius = 3 * px, twoTone = true, low = low)
             }
             .soundClickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)

@@ -69,7 +69,7 @@ const kinds = [
           <fieldset class="fields" data-kind={kind} hidden={kind !== 'game'}>
             <legend class="sr">{tr(FORMS[kind].title)}</legend>
             {kind === 'game' && (
-              <p class="note small"><Pixel name="logo" scale={0.334} /> <Fragment set:html={tr('Support is added per exact version, found by the ROM\'s SHA-1. <a href="{check}">The ROM check</a> fills these in for you.', { check: tr.path('/compatibility/') })} /></p>
+              <p class="note small"><Pixel name="logo" scale={0.334} /> <Fragment set:html={tr('Support is added per exact version, found by the ROM\'s SHA-1. <a href="{check}">The ROM check</a> fills these in for you.', { check: tr.path('/compatibility/#rom-check') })} /></p>
               <p class="note small"><Pixel name="star" scale={0.5} /> <Fragment set:html={tr('Someone may have asked for it already: <a href="{games}">upvote it on the game requests</a>, so we see what players want most.', { games: tr.path('/game-requests/') })} /></p>
             )}
             {FORMS[kind].fields.map((f) => (<>
@@ -137,7 +137,7 @@ const kinds = [
   .sheet { filter: var(--hard-shadow); display: grid; gap: 22px; padding: calc(var(--px) * 8); }
   .fields { display: grid; gap: 22px; border: 0; margin: 0; padding: 0; min-width: 0; }
   .field { display: grid; gap: 6px; }
-  .flabel { font-size: var(--t-s); font-weight: 700; letter-spacing: 0.0625em; }
+  .flabel { font-size: var(--t-s); font-weight: 700; }
   .req { color: var(--red); }
   .field input, .field textarea, .field select {
     font: inherit; font-size: var(--r-m); color: var(--ink); width: 100%;

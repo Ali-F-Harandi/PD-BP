@@ -168,10 +168,42 @@ static uint8_t* rrm_lz(const struct pd_game* g, uint32_t off, size_t min, size_t
     return out;
 }
 
+static bool plain(const uint32_t* px, int x0, int y0, int w, int h, uint32_t colour);
+
+// A row of tiles of the game's help bar: plain, but for a label a hack painted there at most (Elysium's "+MOVE").
+#define BAR_PLAIN_TILES 20
+static bool bar_row(const uint32_t* img, int y, uint32_t backdrop) {
+    int n = 0;
+    for (int x = 0; x < 30; x++) n += plain(img, x * 8, y * 8, 8, 8, backdrop);
+    return n >= BAR_PLAIN_TILES;
+}
+
 // RomRegionMap.backdropCrop's verdict alone: whether the screen has none of the backdrop border.
 static bool rrm_uncut(const uint32_t* img, uint32_t backdrop) {
+    if (bar_row(img, 0, backdrop) && bar_row(img, 1, backdrop)) return false;
     for (int x = 0; x < PD_MAP_W; x++) if (img[x] != backdrop) return true;  // the top row isn't plain
     return false;
+}
+
+static bool same_tile(const uint32_t* a, int ta, const uint32_t* b, int tb) {
+    a += ta / 30 * 8 * PD_MAP_W + ta % 30 * 8;
+    b += tb / 30 * 8 * PD_MAP_W + tb % 30 * 8;
+    for (int y = 0; y < 8; y++)
+        if (memcmp(a + y * PD_MAP_W, b + y * PD_MAP_W, 8 * sizeof *a)) return false;
+    return true;
+}
+// Whether a screen's sea, its most common tile but the bare backdrop, is nowhere on the main one below
+// its help bar: another picture's tile (RomRegionMap.foreignSea).
+static bool rrm_foreign_sea(const uint32_t* img, const uint32_t* mainImg, uint32_t backdrop) {
+    int sea = -1, best = 0;
+    for (int t = 0; t < 30 * 20; t++) {
+        int n = 0;
+        if (plain(img, t % 30 * 8, t / 30 * 8, 8, 8, backdrop)) continue;
+        for (int u = t; u < 30 * 20; u++) n += same_tile(img, t, img, u);
+        if (n > best) best = n, sea = t;
+    }
+    for (int t = 2 * 30; sea >= 0 && t < 30 * 20; t++) if (same_tile(img, sea, mainImg, t)) return false;
+    return sea >= 0;
 }
 
 static bool read_places(const struct pd_game* g, const struct rrm_places* p, struct pd_map_art* art, struct rom_map* rm) {
@@ -245,7 +277,8 @@ static bool read_places(const struct pd_game* g, const struct rrm_places* p, str
             int on = 0, placed = 0;
             for (int m = 0; m < RRM_RECTS; m++)
                 if (rm->rects[m].page == k) { on++; placed += rm->rects[m].w > 0; }
-            if (on == 0 || placed * 4 < on) {
+            // Or one whose sea the hack's tiles turned into stripes (Elysium Part A's third).
+            if (on == 0 || placed * 4 < on || rrm_foreign_sea(art->page[k], art->page[imageOf[0]], pal[0])) {
                 junk[k] = true;
                 for (int m = 0; m < RRM_RECTS; m++)
                     if (rm->rects[m].page == k) rm->rects[m] = (struct pd_mapsec_rect) { (int8_t) imageOf[0], 0, 0, 0, 0 };
@@ -436,6 +469,7 @@ static bool border_line(const uint32_t* px, int x0, int y0, int w, int h) {
 static void find_crop(const uint32_t* px, bool hasBackdrop, uint32_t backdrop, int16_t* out) {
     int left = 0, right = 30, top = 0, bottom = 20;
     if (hasBackdrop) {
+        if (bar_row(px, 0, backdrop) && bar_row(px, 1, backdrop)) top = 2;
         while (top < 5 && plain(px, 0, top * 8, PD_MAP_W, 8, backdrop)) top++;
         while (bottom > 15 && plain(px, 0, bottom * 8 - 8, PD_MAP_W, 8, backdrop)) bottom--;
         while (left < 7 && plain(px, left * 8, top * 8, 8, (bottom - top) * 8, backdrop)) left++;

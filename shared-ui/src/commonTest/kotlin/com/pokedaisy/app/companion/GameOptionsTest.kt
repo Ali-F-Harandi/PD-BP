@@ -12,6 +12,9 @@ import okio.SYSTEM
 import okio.use
 
 class GameOptionsTest {
+    /** The English DS carts sold in Europe and US Platinum rev 0: the US cart's code. */
+    private val SAME_CODE = listOf("CPUE" to 0, "CPUE" to 10, "IPKE" to 10, "IPGE" to 10)
+
     private val sites = listOf(ReusableTms.Site(0x08001000L, ByteArray(16)))
     private val text = InstantText.Patch(listOf(InstantText.Write(0x08002000L, byteArrayOf(1), byteArrayOf(2))))
     private class Core : RomOptionPatcher {
@@ -257,7 +260,8 @@ class GameOptionsTest {
             capLookup = { LevelCap.Cap(24, "boss") }, bossesLookup = { true })
         try {
             assertEquals(null, LevelCap.dsFind("CPUE", 1, hack = true))
-            assertEquals(null, LevelCap.dsFind("CPUE", 0, hack = false))
+            for ((code, rev) in SAME_CODE) assertTrue(LevelCap.dsFind(code, rev, hack = false)?.ds == true)
+            assertEquals(null, LevelCap.dsFind("CPUE", 0, hack = true))
             val ds = LevelCap.dsFind("IPKE", 0, hack = false)!!
             options.setLevelCapFound(ds)
             assertSame(ds, options.discovery.cap)
@@ -278,7 +282,7 @@ class GameOptionsTest {
 
     @Test fun aDsCartsAlwaysCatchIsTheNativeSidesAndLeavesTheRomAlone() {
         assertFalse(AlwaysCatch.dsFind("IREO", 0, hack = true))
-        assertFalse(AlwaysCatch.dsFind("CPUE", 0, hack = false))   // Platinum rev 0: not checked
+        for ((code, rev) in SAME_CODE) assertTrue(AlwaysCatch.dsFind(code, rev, hack = false))
         assertFalse(AlwaysCatch.dsFind("IPKD", 0, hack = false))   // other languages: not yet
         assertTrue(AlwaysCatch.dsFind("CPUE", 1, hack = false))
         for (code in listOf("IPKE", "IPGE", "IRBO", "IRAO", "IREO", "IRDO")) assertTrue(AlwaysCatch.dsFind(code, 0, hack = false))
@@ -305,7 +309,7 @@ class GameOptionsTest {
 
     @Test fun aGen5CartsLowHpBeepOffIsTheNativeSidesAndLeavesTheRomAlone() {
         assertFalse(QuietPatches.dsBeepFind("IREO", 0, hack = true))
-        assertFalse(QuietPatches.dsBeepFind("CPUE", 0, hack = false))   // Platinum rev 0: not tried
+        for ((code, rev) in SAME_CODE) assertTrue(QuietPatches.dsBeepFind(code, rev, hack = false))
         assertTrue(QuietPatches.dsBeepFind("CPUE", 1, hack = false))
         for (code in listOf("IPKE", "IPGE", "IRBO", "IRAO", "IREO", "IRDO")) assertTrue(QuietPatches.dsBeepFind(code, 0, hack = false))
         for (b in listOf(BoundlessBlack2.V1_0_9, BoundlessBlack2.DEFINITIVE, BoundlessBlack2.V1_1_0))
@@ -328,7 +332,7 @@ class GameOptionsTest {
 
     @Test fun aDsCartsEasyFishingIsTheNativeSidesAndLeavesTheRomAlone() {
         assertFalse(EasyFishing.dsFind("IREO", 0, hack = true))
-        assertFalse(EasyFishing.dsFind("CPUE", 0, hack = false))   // Platinum rev 0: not checked
+        for ((code, rev) in SAME_CODE) assertTrue(EasyFishing.dsFind(code, rev, hack = false))
         assertFalse(EasyFishing.dsFind("IPKD", 0, hack = false))   // other languages: not yet
         assertFalse(EasyFishing.dsFind("IPKE", 0, hack = true))
         assertTrue(EasyFishing.dsFind("CPUE", 1, hack = false))
@@ -351,7 +355,7 @@ class GameOptionsTest {
     @Test fun aGen4CartsFieldPoisonOffIsTheNativeSidesAndLeavesTheRomAlone() {
         assertFalse(QuietPatches.dsPoisonFind("IPKE", 0, hack = true))
         assertFalse(QuietPatches.dsPoisonFind("IREO", 0, hack = false))   // Gen 5: no field poison damage
-        assertFalse(QuietPatches.dsPoisonFind("CPUE", 0, hack = false))
+        for ((code, rev) in SAME_CODE) assertTrue(QuietPatches.dsPoisonFind(code, rev, hack = false))
         for ((code, rev) in listOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0)) assertTrue(QuietPatches.dsPoisonFind(code, rev, hack = false))
         val core = Core()
         val options = GameOptions(core, { true })

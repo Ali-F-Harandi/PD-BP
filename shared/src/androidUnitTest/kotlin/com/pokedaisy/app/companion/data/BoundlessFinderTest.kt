@@ -168,4 +168,18 @@ class BoundlessFinderTest {
         BoundlessBlack2.build = build(true)
         assertFalse(BoundlessBlack2.callsOff)
     }
+
+    @Test
+    fun `a soft reset restarts the game in the add-ons, and in a build nobody tried`() {
+        val crash = BoundlessBlack2.BUILDS.filter { BoundlessBlack2.softResetCrashes(it) }
+        assertEquals(setOf(BoundlessBlack2.DEFINITIVE, BoundlessBlack2.OVERWORLD, BoundlessBlack2.DEFINITIVE_V1_1_0), crash.toSet())
+        BoundlessBlack2.build = BoundlessBlack2.DEFINITIVE_V1_1_0
+        assertFalse(BoundlessBlack2.softResetCrashes)                          // another game is running
+        boundlessBlack2 = true
+        assertTrue(BoundlessBlack2.softResetCrashes)
+        BoundlessBlack2.build = BoundlessBlack2.V1_1_0
+        assertFalse(BoundlessBlack2.softResetCrashes)
+        BoundlessBlack2.build = BoundlessBlack2.Build("", "", 0, 0, 0, 0, 0, 0, 0, 0)
+        assertTrue(BoundlessBlack2.softResetCrashes)
+    }
 }

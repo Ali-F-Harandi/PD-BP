@@ -23,9 +23,13 @@ set(ENABLE_BUILTIN_KEYBLOB OFF CACHE BOOL "" FORCE)
 set(ENABLE_CUBEB ON CACHE BOOL "" FORCE)
 foreach(off ENABLE_QT ENABLE_SDL2 ENABLE_TESTS ENABLE_ROOM ENABLE_ROOM_STANDALONE ENABLE_WEB_SERVICE ENABLE_SCRIPTING
         ENABLE_GDBSTUB ENABLE_OPENAL ENABLE_LIBUSB ENABLE_DISCORD_RPC ENABLE_LIBRETRO CITRA_WARNINGS_AS_ERRORS
-        ENABLE_PROFILING ENABLE_DEVELOPER_OPTIONS)
+        ENABLE_DEVELOPER_OPTIONS)
     set(${off} OFF CACHE BOOL "" FORCE)
 endforeach()
+# `-Ppokedaisy.n3dsProfile=true`: Azahar RF's profiling build (frame pointers, trace markers, the hitch tracker's
+# summaries) and our own hooks for measuring on a device (pk_n3ds_profile.h). Never in a release.
+option(PK_N3DS_PROFILE "Measuring build" OFF)
+set(ENABLE_PROFILING ${PK_N3DS_PROFILE} CACHE BOOL "" FORCE)
 set(ENABLE_OPENGL ON CACHE BOOL "" FORCE)
 set(ENABLE_VULKAN ON CACHE BOOL "" FORCE)
 
@@ -39,5 +43,8 @@ add_library(pk_n3ds_rf SHARED "${PK_N3DS_SRC}/pk_n3ds_jni.cpp")
 target_include_directories(pk_n3ds_rf PRIVATE "${AZAHAR_DIR}/src")
 target_link_libraries(pk_n3ds_rf PRIVATE citra_core citra_common audio_core video_core input_common android log mediandk)
 target_compile_definitions(pk_n3ds_rf PRIVATE ENABLE_OPENGL ENABLE_VULKAN PK_N3DS_RF)
+if(PK_N3DS_PROFILE)
+    target_compile_definitions(pk_n3ds_rf PRIVATE PK_N3DS_PROFILE)
+endif()
 target_link_options(pk_n3ds_rf PRIVATE "-Wl,--version-script=${PK_N3DS_SRC}/exports.map" "-Wl,-Bsymbolic")
 set_property(TARGET pk_n3ds_rf APPEND PROPERTY LINK_DEPENDS "${PK_N3DS_SRC}/exports.map")

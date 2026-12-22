@@ -3,6 +3,7 @@
  * mapped by scripts/port_gen1.py; PureRGB 2.7.6 from its pokered.sym). Keep in sync with GbField.kt. */
 #include "gb_field.h"
 #include "pk_gb_field.h"
+#include "pd_gb.h"
 #include "pd_guide.h"
 #include <mgba/core/core.h>
 #include <mgba/internal/gb/gb.h>
@@ -16,6 +17,23 @@ struct sig {
   const char *hex;
 };
 
+/* A Crystal engine's own addresses (GbField.CrystalEngine): its queue, scripts, flags, party, Fly map. */
+struct cr_addrs {
+  uint32_t queue;                     /* wMapReentryScriptQueueFlag, Bank, Address (lo, hi) */
+  uint8_t pcBank, flyBank;
+  uint16_t pcScript, flyScript;
+  uint32_t scriptRunning, mapEventStatus, battleMode, defaultSpawn, visitedSpawns;
+  uint32_t johtoBadges;               /* bit 5: ENGINE_STORMBADGE */
+  uint32_t environment;               /* TOWN 1, ROUTE 2 */
+  uint32_t partyCount;                /* then wPartySpecies */
+  uint32_t partyMoves;
+  uint8_t egg;
+  uint32_t cooldown, mapGroup, backupMapGroup, flypoints;
+  uint8_t kantoLandmark;
+  const uint16_t (*landmarks)[2];
+  const int *landmarkCount;
+};
+
 struct gb_field {
   const char *name;
   bool crystal;
@@ -27,8 +45,29 @@ struct gb_field {
   uint16_t wildDataPointers;
   uint8_t pcBank, wildBank;
   struct sig sigs[8];
-  uint32_t flypoints; /* Crystal: its Flypoints table (0 = CR_FLYPOINTS) */
+  const struct cr_addrs *cr; /* Crystal's engine: its addresses */
 };
+
+/* Crystal (rev 0, rev 1, Australia: one set of addresses) */
+#define CR_CRYSTAL                                                                                                      \
+  .queue = WRAMX(1, 0xD45C), .pcBank = 0x2F, .pcScript = 0x41A9, .flyBank = 0x03, .flyScript = 0x4AA3,                  \
+  .scriptRunning = WRAMX(1, 0xD438), .mapEventStatus = WRAMX(1, 0xD433), .battleMode = WRAMX(1, 0xD22D),                \
+  .defaultSpawn = WRAMX(1, 0xD001), .visitedSpawns = WRAMX(1, 0xDCA5), .johtoBadges = WRAMX(1, 0xD857),                 \
+  .environment = WRAMX(1, 0xD19A), .partyCount = WRAMX(1, 0xDCD7), .partyMoves = WRAMX(1, 0xDCE1), .egg = 0xFD,         \
+  .cooldown = WRAMX(1, 0xD452), .mapGroup = WRAMX(1, 0xDCB5), .backupMapGroup = WRAMX(1, 0xDCAD), .kantoLandmark = 47,  \
+  .landmarks = pd_gb_landmarks_crystal, .landmarkCount = &pd_gb_landmarks_crystal_count
+static const struct cr_addrs CR_ADDRS = {CR_CRYSTAL, .flypoints = 0x24 * 0x4000 + (0x5C5E - 0x4000)};
+/* German Crystal: its Flypoints table 0x1E later */
+static const struct cr_addrs CR_ADDRS_DE = {CR_CRYSTAL, .flypoints = 0x24 * 0x4000 + (0x5C7C - 0x4000)};
+/* Ambrosia v3.2.0, v3.2.1 and v3.2.2 (GbField.Ambrosia): Crystal's scripts and rules at its own addresses, Kanto from 0x35 */
+static const struct cr_addrs CR_ADDRS_AMBROSIA = {
+    .queue = WRAMX(1, 0xD467), .pcBank = 0x2F, .pcScript = 0x41DF, .flyBank = 0x03, .flyScript = 0x4CB0,
+    .scriptRunning = WRAMX(1, 0xD443), .mapEventStatus = WRAMX(1, 0xD43E), .battleMode = WRAMX(1, 0xD238),
+    .defaultSpawn = WRAMX(1, 0xD001), .visitedSpawns = WRAMX(1, 0xDCB0), .johtoBadges = WRAMX(1, 0xD849),
+    .environment = WRAMX(1, 0xD1A5), .partyCount = WRAMX(1, 0xDCE2), .partyMoves = WRAMX(1, 0xDCEC), .egg = 0xFE,
+    .cooldown = WRAMX(1, 0xD45D), .mapGroup = WRAMX(1, 0xDCC0), .backupMapGroup = WRAMX(1, 0xDCB8),
+    .flypoints = 0x24 * 0x4000 + (0x5D64 - 0x4000), .kantoLandmark = 0x35,
+    .landmarks = pd_gb_landmarks_ambrosia, .landmarkCount = &pd_gb_landmarks_ambrosia_count};
 
 /* ---- the carts (GbField.kt's GB_FIELD_* and Crystal) ---- */
 static const struct gb_field GB_FIELDS[] = {
@@ -105,7 +144,8 @@ static const struct gb_field GB_FIELDS[] = {
       {0x2F * 0x4000 + (0x41A9 - 0x4000), "470f1c00499185"},                   // PCScript
       {0x03 * 0x4000 + (0x4AA3 - 0x4000), "7c0e0016300f3500"},                 // FlyScript
       {0x25 * 0x4000 + (0x68C7 - 0x4000), "2152d47ea7c835c837c9"},             // CheckWildEncounterCooldown
-      {0x24 * 0x4000 + (0x5C5E - 0x4000), "010e030f"}}},                        // Flypoints: NEW BARK, CHERRYGROVE
+      {0x24 * 0x4000 + (0x5C5E - 0x4000), "010e030f"}},                        // Flypoints: NEW BARK, CHERRYGROVE
+     &CR_ADDRS},
     /* German Crystal (Kristall, GbField.CrystalDe): Crystal's RAM and scripts, its Flypoints table 0x1E later. */
     {"Crystal DE", true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0,
      {{0x25 * 0x4000 + (0x7C31 - 0x4000), "fa5cd4a7c8215ed42a666ffa5dd4cd09"}, // RunMemScript
@@ -113,31 +153,17 @@ static const struct gb_field GB_FIELDS[] = {
       {0x03 * 0x4000 + (0x4AA3 - 0x4000), "7c0e0000300f3500"},                 // FlyScript
       {0x25 * 0x4000 + (0x68C7 - 0x4000), "2152d47ea7c835c837c9"},             // CheckWildEncounterCooldown
       {0x24 * 0x4000 + (0x5C7C - 0x4000), "010e030f"}},                        // Flypoints: NEUBORKIA, ROSALIA CITY
-     0x24 * 0x4000 + (0x5C7C - 0x4000)},
+     &CR_ADDRS_DE},
+    {"Ambrosia", true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0,
+     {{0x25 * 0x4000 + (0x654B - 0x4000), "fa67d4a7c82169d42a66"}, // RunMemScript
+      {0x2F * 0x4000 + (0x41DF - 0x4000), "470f1c00499185"},       // PCScript
+      {0x03 * 0x4000 + (0x4CB0 - 0x4000), "7c0f35000e103d47"},     // FlyScript
+      {0x25 * 0x4000 + (0x50DD - 0x4000), "215dd47ea7c835c837c9"}, // CheckWildEncounterCooldown
+      {0x24 * 0x4000 + (0x5D64 - 0x4000), "010e030f"}},            // Flypoints: NEW BARK, CHERRYGROVE
+     &CR_ADDRS_AMBROSIA},
 };
 
-/* Crystal (rev 0, rev 1, Australia: one set of addresses) */
-#define CR_QUEUE WRAMX(1, 0xD45C) /* wMapReentryScriptQueueFlag, Bank, Address (lo, hi) */
-#define CR_PC_BANK 0x2F
-#define CR_PC_SCRIPT 0x41A9
-#define CR_FLY_BANK 0x03
-#define CR_FLY_SCRIPT 0x4AA3
-#define CR_SCRIPT_RUNNING WRAMX(1, 0xD438)
-#define CR_MAP_EVENT_STATUS WRAMX(1, 0xD433)
-#define CR_BATTLE_MODE WRAMX(1, 0xD22D)
-#define CR_DEFAULT_SPAWN WRAMX(1, 0xD001)
-#define CR_VISITED_SPAWNS WRAMX(1, 0xDCA5)
-#define CR_JOHTO_BADGES WRAMX(1, 0xD857) /* bit 5: ENGINE_STORMBADGE */
-#define CR_ENVIRONMENT WRAMX(1, 0xD19A)  /* TOWN 1, ROUTE 2 */
-#define CR_PARTY_COUNT WRAMX(1, 0xDCD7)  /* then wPartySpecies */
-#define CR_PARTY_MON1_MOVES WRAMX(1, 0xDCE1)
 #define CR_PARTY_MON_SIZE 0x30
-#define CR_EGG 0xFD
-#define CR_COOLDOWN WRAMX(1, 0xD452)
-#define CR_MAP_GROUP WRAMX(1, 0xDCB5)
-#define CR_BACKUP_MAP_GROUP WRAMX(1, 0xDCAD)
-#define CR_FLYPOINTS (0x24 * 0x4000 + (0x5C5E - 0x4000))
-#define CR_KANTO_LANDMARK 47
 #define CR_KANTO_FLYPOINT 12
 #define CR_SPAWN_INDIGO 13
 
@@ -214,24 +240,24 @@ static uint8_t g1_pika[2];
 static bool g1_pikaSaved;
 
 /* ---- Crystal ---- */
-static bool cr_free(struct mCore *c) {
-  return u8(c, CR_SCRIPT_RUNNING) == 0 && u8(c, CR_MAP_EVENT_STATUS) == 0 && u8(c, CR_BATTLE_MODE) == 0 &&
-         u8(c, CR_QUEUE) == 0;
+static bool cr_free(struct mCore *c, const struct cr_addrs *a) {
+  return u8(c, a->scriptRunning) == 0 && u8(c, a->mapEventStatus) == 0 && u8(c, a->battleMode) == 0 &&
+         u8(c, a->queue) == 0;
 }
-static void cr_queue(struct mCore *c, uint8_t bank, uint16_t addr) {
+static void cr_queue(struct mCore *c, const struct cr_addrs *a, uint8_t bank, uint16_t addr) {
   uint8_t q[3] = {bank, (uint8_t)(addr & 0xFF), (uint8_t)(addr >> 8)};
-  pk_gb_write(c, CR_QUEUE + 1, q, 3);
-  put(c, CR_QUEUE, 1);
+  pk_gb_write(c, a->queue + 1, q, 3);
+  put(c, a->queue, 1);
 }
-static int cr_flyer(struct mCore *c) {
-  int n = u8(c, CR_PARTY_COUNT);
+static int cr_flyer(struct mCore *c, const struct cr_addrs *a) {
+  int n = u8(c, a->partyCount);
   if (n > 6)
     n = 6;
   uint8_t species[6] = {0};
-  rd(c, CR_PARTY_COUNT + 1, species, 6);
+  rd(c, a->partyCount + 1, species, 6);
   for (int i = 0; i < n; i++) {
     uint8_t m[4];
-    if (species[i] == CR_EGG || !rd(c, CR_PARTY_MON1_MOVES + (uint32_t)(i * CR_PARTY_MON_SIZE), m, 4))
+    if (species[i] == a->egg || !rd(c, a->partyMoves + (uint32_t)(i * CR_PARTY_MON_SIZE), m, 4))
       continue;
     for (int k = 0; k < 4; k++)
       if (m[k] == FLY_MOVE_ID)
@@ -239,38 +265,38 @@ static int cr_flyer(struct mCore *c) {
   }
   return -1;
 }
-static bool cr_visited(struct mCore *c, int spawn) { return (u8(c, CR_VISITED_SPAWNS + (uint32_t)(spawn / 8)) >> (spawn % 8)) & 1; }
-static int cr_landmark_of(int group, int num) {
+static bool cr_visited(struct mCore *c, const struct cr_addrs *a, int spawn) { return (u8(c, a->visitedSpawns + (uint32_t)(spawn / 8)) >> (spawn % 8)) & 1; }
+static int cr_landmark_of(const struct cr_addrs *a, int group, int num) {
   int key = group << 8 | num;
-  for (int i = 0; i < pd_gb_landmarks_crystal_count; i++)
-    if (pd_gb_landmarks_crystal[i][0] == key)
-      return pd_gb_landmarks_crystal[i][1];
+  for (int i = 0; i < *a->landmarkCount; i++)
+    if (a->landmarks[i][0] == key)
+      return a->landmarks[i][1];
   return -1;
 }
 /* gen2Landmark: a SPECIAL (0) landmark is the backup map's, as the game's own town map does. */
-static int cr_landmark(struct mCore *c) {
+static int cr_landmark(struct mCore *c, const struct cr_addrs *a) {
   uint8_t m[2], b[2];
-  if (!rd(c, CR_MAP_GROUP, m, 2) || !rd(c, CR_BACKUP_MAP_GROUP, b, 2))
+  if (!rd(c, a->mapGroup, m, 2) || !rd(c, a->backupMapGroup, b, 2))
     return 0;
-  int lm = cr_landmark_of(m[0], m[1]);
+  int lm = cr_landmark_of(a, m[0], m[1]);
   if (lm < 0)
     return 0;
   if (lm == 0) {
-    lm = cr_landmark_of(b[0], b[1]);
+    lm = cr_landmark_of(a, b[0], b[1]);
     return lm < 0 ? 0 : lm;
   }
   return lm;
 }
 /* The Fly map's points as (landmark, spawn), the ROM's own table; FlyMap shows Kanto's from a Kanto landmark once
  * Indigo Plateau is visited, else Johto's. Returns how many, into [lm] / [sp]. */
-static int cr_shown_points(const struct gb_field *f, struct mCore *c, const uint8_t *rom, size_t len, int *lm, int *sp) {
-  const uint8_t *raw = rom_at(rom, len, f->flypoints ? f->flypoints : CR_FLYPOINTS, 64);
+static int cr_shown_points(const struct cr_addrs *a, struct mCore *c, const uint8_t *rom, size_t len, int *lm, int *sp) {
+  const uint8_t *raw = rom_at(rom, len, a->flypoints, 64);
   if (!raw)
     return 0;
   int all = 0;
   while (all < 32 && raw[2 * all] != 0xFF)
     all++;
-  bool kanto = cr_landmark(c) >= CR_KANTO_LANDMARK && cr_visited(c, CR_SPAWN_INDIGO);
+  bool kanto = cr_landmark(c, a) >= a->kantoLandmark && cr_visited(c, a, CR_SPAWN_INDIGO);
   int from = kanto ? CR_KANTO_FLYPOINT : 0, to = kanto ? all : (all < CR_KANTO_FLYPOINT ? all : CR_KANTO_FLYPOINT), n = 0;
   for (int i = from; i < to; i++, n++) {
     lm[n] = raw[2 * i];
@@ -284,9 +310,9 @@ enum item_result gb_field_pc(struct mCore *c, const struct gb_field *f, bool bus
   if (!f)
     return ITEM_FAILED;
   if (f->crystal) {
-    if (busy || !cr_free(c))
-      return u8(c, CR_BATTLE_MODE) ? ITEM_IN_BATTLE : ITEM_NOT_NOW;
-    cr_queue(c, CR_PC_BANK, CR_PC_SCRIPT);
+    if (busy || !cr_free(c, f->cr))
+      return u8(c, f->cr->battleMode) ? ITEM_IN_BATTLE : ITEM_NOT_NOW;
+    cr_queue(c, f->cr, f->cr->pcBank, f->cr->pcScript);
     return ITEM_USED;
   }
   if (u8(c, f->inBattle))
@@ -305,30 +331,30 @@ void gb_field_fly_targets(struct mCore *c, const struct gb_field *f, const uint8
     return;
   }
   if (f->crystal) {
-    if (u8(c, CR_BATTLE_MODE)) {
+    if (u8(c, f->cr->battleMode)) {
       out->result = FLY_IN_BATTLE;
       return;
     }
-    if (busy || !cr_free(c)) {
+    if (busy || !cr_free(c, f->cr)) {
       out->result = FLY_NOT_NOW;
       return;
     }
-    if (!(u8(c, CR_JOHTO_BADGES) & 0x20)) {
+    if (!(u8(c, f->cr->johtoBadges) & 0x20)) {
       out->result = FLY_NO_BADGE;
       return;
     }
-    int env = u8(c, CR_ENVIRONMENT);
+    int env = u8(c, f->cr->environment);
     if (env < 1 || env > 2) {
       out->result = FLY_CANT_FLY_HERE;
       return;
     }
-    if ((out->flyerSlot = cr_flyer(c)) < 0) {
+    if ((out->flyerSlot = cr_flyer(c, f->cr)) < 0) {
       out->result = FLY_NO_FLYER;
       return;
     }
-    int lm[32], sp[32], n = cr_shown_points(f, c, rom, len, lm, sp);
+    int lm[32], sp[32], n = cr_shown_points(f->cr, c, rom, len, lm, sp);
     for (int i = 0; i < n && out->count < FLY_MAX_TOWNS; i++)
-      if (cr_visited(c, sp[i]))
+      if (cr_visited(c, f->cr, sp[i]))
         out->towns[out->count++] = lm[i];
     out->result = FLY_OK;
     return;
@@ -371,14 +397,14 @@ enum fly_result gb_field_fly(struct mCore *c, const struct gb_field *f, const ui
   if (now.result != FLY_OK)
     return now.result;
   if (f->crystal) {
-    int lm[32], sp[32], n = cr_shown_points(f, c, rom, len, lm, sp), spawn = -1;
+    int lm[32], sp[32], n = cr_shown_points(f->cr, c, rom, len, lm, sp), spawn = -1;
     for (int i = 0; i < n && spawn < 0; i++)
-      if (lm[i] == mapsec && cr_visited(c, sp[i]))
+      if (lm[i] == mapsec && cr_visited(c, f->cr, sp[i]))
         spawn = sp[i];
     if (spawn < 0)
       return FLY_FAILED;
-    put(c, CR_DEFAULT_SPAWN, (uint8_t)spawn);
-    cr_queue(c, CR_FLY_BANK, CR_FLY_SCRIPT);
+    put(c, f->cr->defaultSpawn, (uint8_t)spawn);
+    cr_queue(c, f->cr, f->cr->flyBank, f->cr->flyScript);
     return FLY_OK;
   }
   bool listed = false;
@@ -405,9 +431,9 @@ bool gb_field_taken(struct mCore *c, const struct gb_field *f) {
   if (!f)
     return true;
   if (f->crystal) {
-    if (u8(c, CR_QUEUE) == 0)
+    if (u8(c, f->cr->queue) == 0)
       return true;
-    put(c, CR_QUEUE, 0);
+    put(c, f->cr->queue, 0);
     return false;
   }
   int f6 = u8(c, f->flags6);
@@ -430,8 +456,8 @@ void gb_field_hold_wild(struct mCore *c, const struct gb_field *f) {
     return;
   if (f->crystal) {
     // A step meets nothing while the cooldown is still 2 or more when it's counted down.
-    if (u8(c, CR_COOLDOWN) < 3)
-      put(c, CR_COOLDOWN, 5);
+    if (u8(c, f->cr->cooldown) < 3)
+      put(c, f->cr->cooldown, 5);
     return;
   }
   // wGrassRate shares its bytes with a link battle's enemy name: only out of battle.

@@ -1,6 +1,5 @@
 package com.pokedaisy.app
 
-import okio.Path
 
 /**
  * STEADY's clip as last told to the activity's [FfMusicPlayer] ([EmulatorEngine.onFfMusicChanged] fires only when it
@@ -9,10 +8,11 @@ import okio.Path
  * told again - else FF stayed silent after the AYN Thor's lid was opened.
  */
 internal class SteadyClipNotice {
-    private var last: Path? = null
+    private var last: SteadyMusicClip? = null
 
-    /** True when [clip] differs from the one last told, which it now is. */
-    fun changed(clip: Path?): Boolean {
+    /** True when [clip] differs from the one last told, which it now is. A new start in the same song (the game
+     *  started it again, or a state was loaded) counts: the player has to pick up where the game's music is. */
+    fun changed(clip: SteadyMusicClip?): Boolean {
         if (clip == last) return false
         last = clip
         return true

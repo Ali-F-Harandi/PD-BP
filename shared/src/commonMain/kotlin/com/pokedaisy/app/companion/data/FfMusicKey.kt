@@ -1,5 +1,7 @@
 package com.pokedaisy.app.companion.data
 
+import com.pokedaisy.app.SongPlayhead
+
 /**
  * The FF-music cache key: the song the game's background-music player is
  * really playing, read from the m4a sound engine every Gen 3 game and hack
@@ -17,6 +19,9 @@ object FfMusicKey {
     private const val MUSIC_PLAYER_HEAD = 0x24 // SoundInfo.musicPlayerHead
     private const val SONG_HEADER = 0x00       // MusicPlayerInfo.songHeader
     private const val STATUS = 0x04            // MusicPlayerInfo.status: low 16 bits = tracks playing
+    private const val CLOCK = 0x0C             // MusicPlayerInfo.clock: ticks since m4aMPlayStart
+    private const val TEMPO_I = 0x20           // MusicPlayerInfo.tempoI (u16): tempoC gains it each frame, a tick per 150
+    private const val PAUSE = 0x80000000L      // MUSICPLAYER_STATUS_PAUSE: m4aMPlayStop (a fanfare), until m4aMPlayContinue
     private const val NEXT = 0x3C              // MusicPlayerInfo.musicPlayerNext
     private const val MAX_PLAYERS = 12         // BGM, 3 SE, 2 cries in the decomps
 
@@ -27,6 +32,20 @@ object FfMusicKey {
         val header = u32(r, bgm + SONG_HEADER)
         if (!Gfx.inRom(header)) return null
         "song_" + (header - 0x08000000L).hex(7)
+    }.getOrNull()
+
+    /**
+     * Where [r]'s BGM player stands in its song (pokeemerald's m4a_internal.h / m4a_1.s: MPlayMain adds tempoI to
+     * tempoC each frame the player isn't paused and steps a tick, clock + 1, per 150), or null (unreadable).
+     */
+    fun playhead(r: MemoryReader): SongPlayhead? = runCatching {
+        val bgm = bgmPlayer(r) ?: return null
+        val b = r.readCoreMemory(bgm, TEMPO_I + 2)
+        SongPlayhead(
+            paused = Gfx.u32(b, STATUS) and PAUSE != 0L,
+            clock = Gfx.u32(b, CLOCK),
+            tempo = (b[TEMPO_I].toInt() and 0xFF) or ((b[TEMPO_I + 1].toInt() and 0xFF) shl 8),
+        )
     }.getOrNull()
 
     /** The BGM player's MusicPlayerInfo address in [r] (the chain's tail), or null. */

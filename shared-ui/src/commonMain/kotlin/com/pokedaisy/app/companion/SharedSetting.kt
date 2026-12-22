@@ -113,6 +113,7 @@ enum class SharedSetting {
     PROGRESS_POPUPS,
     ITEM_POPUPS,
     TWEAKS,
+    SIDE_BARS,
     DISCORD,
     BUG_REPORT,
     DETAILED_LOG;

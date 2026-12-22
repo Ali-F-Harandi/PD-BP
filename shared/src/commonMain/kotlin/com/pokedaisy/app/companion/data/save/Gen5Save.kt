@@ -261,6 +261,8 @@ class Gen5GameData(
     /** As [Gen4GameData.family]: Blaze Black 2 / Volt White 2 Redux are one ("redux"), Blaze Black / Volt White v3.1 another
      * ("blaze-black"). */
     val family: String = RETAIL,
+    /** As [Gen4GameData.formSpecies]: a form's own species id for the BOXES tab (Boundless Black 2's); null = none. */
+    val formSpecies: ((species: Int, form: Int) -> Int)? = null,
 ) : SaveGameData {
     private fun p(s: Int): ByteArray? = personal.getOrNull(s)?.takeIf { it.size >= 0x1A }
     override fun speciesName(species: Int): String? = this.species.getOrNull(species)?.takeIf { species in 1..LAST_SPECIES && it.isNotBlank() }

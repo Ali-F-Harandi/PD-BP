@@ -124,7 +124,7 @@ Tried with `kwin_wayland --virtual --output-count 2`.
 - `POCKET_SECOND_SCREEN=below|right`: one window across both panels, the game in the first half (BananaOS's SDL on the
   RG DS; its launcher looks for this name in the binary before it trusts a build with both screens, so keep it).
 - `POCKET_DUAL_SCREEN=1|0`, `POCKET_SECOND_DISPLAY=0|1`, `POCKET_SECOND_TOUCH=<part of the /sys path>`: overrides.
-- Tests: `POCKET_SECOND_WINDOW=WxH`, `--shot2 FILE` (the second screen), `POCKET_MOUSE2="TICK:X:Y:c"` (its pixels),
+- Tests: `POCKET_SECOND_WINDOW=WxH`, `--shot2 FILE` (the second screen), `POCKET_MOUSE2="TICK:X:Y:c"` (its pixels; `p` goes down and stays, nothing moves, `r` lets go, `u` / `d` turn the wheel),
   `POCKET_FINGER="TICK:X:Y"` (thousandths of the touch screen). `linux-dual-screen-test` (`test_dual_screen.py`) runs the
   library and a GB, GBA and DS diagnostic on two windows and on one split window.
 

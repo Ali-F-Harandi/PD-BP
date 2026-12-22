@@ -229,147 +229,152 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 <details>
 <summary><strong>The full list, game by game</strong> (✅ works · ◐ partly · — not yet)</summary>
 
-| Game                           | Version                    | Party | Bag | Battle | Map |   Dex   | Guide |
-| ------------------------------ | -------------------------- | :---: | :-: | :----: | :-: | :-----: | :---: |
-| Red / Blue (GB)                | USA/Europe                 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Red / Blue (GB)                | DE (Rote Edition / Blaue Edition) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Red / Blue (GB)                | FR / IT / ES (Version Rouge / Version Bleue, Versione Rossa / Versione Blu, Edición Roja / Edición Azul) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| PureRed / PureBlue / PureGreen (GB) | 2.7.6                 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Yellow (GB)                    | USA/Europe                 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Yellow (GB)                    | DE / FR / IT / ES          |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Yellow Legacy (GB)             | 1.0.10                     |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ✅   |
-| Red Gen II Graphics (GB)       | 2.0                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ✅   |
-| Yellow Gen II Graphics (GB)    | 1.1                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ✅   |
-| Shin Pokémon Red (GB)          | 1.25.0                     |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Shin Pokémon Blue (GB)         | 1.25.0                     |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Brown (GB)                     | 6.0.1, 6.1.2               |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Green (Translated) (GB)        | JP v1.0, LandaR            |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Gold / Silver (GBC)            | USA/Europe                 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Gold / Silver (GBC)            | DE (Goldene Edition, Silberne Edition) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Gold / Silver (GBC)            | FR / IT / ES (Version Or / Version Argent, Versione Oro / Versione Argento, Edición Oro / Edición Plata) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Crystal (GBC)                  | USA, USA/Europe rev 1, AU  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Crystal (GBC)                  | DE (Kristall)              |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Crystal (GBC)                  | FR / IT / ES (Version Cristal, Versione Cristallo, Edición Cristal) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Crystal Legacy (GBC)           | 1.3.1                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ✅   |
-| Ambrosia (GBC)                 | 3.2.0, 3.2.1               |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Crystal Clear (GBC)            | 2.5.11, 2.6.0 (4 builds)   |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Prism (GBC)                    | 0.95 build 254             |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Polished Crystal (GBC)         | 3.2.0-3.2.3 (16 builds)    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| FireRed                        | USA/Europe, rev 0 and 1    |  ✅   | ✅  |   ✅   | ✅  |   ✅    |  ✅   |
-| FireRed                        | ES / DE / FR / IT / JP     |  ✅   | ✅  |   ✅   | ✅  |   ✅    |  ✅   |
-| LeafGreen                      | USA/Europe, rev 0 and 1    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| LeafGreen                      | ES / DE / FR / IT / JP     |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Emerald                        | USA/Europe                 |  ✅   | ✅  |   ✅   | ✅  |   ✅    |  ✅   |
-| Emerald, MWisBest's RTC + RNG fix | 1.0                    |  ✅   | ✅  |   ✅   | ✅  |   ✅    |  ✅   |
-| Emerald                        | ES / DE / FR / IT / JP     |  ✅   | ✅  |   ✅   | ✅  |   ✅    |  ✅   |
-| FireRed / Emerald, randomized  | UPR ZX 4.6.1, USA/Europe   |  ✅   | ✅  |   ✅   | ✅  |   ✅    |   ◐   |
-| Ruby                           | USA, rev 0, 1 and 2        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Ruby                           | ES/DE/FR/IT/JP, rev 0-1    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Sapphire                       | USA, rev 0, 1 and 2        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Sapphire                       | ES/DE/FR/IT/JP, rev 0-1    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Mystery Dungeon: Red Rescue Team | USA, Europe                |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
-| Platinum (DS)                  | USA rev 0 / 1, Europe rev 10, FR/ES/DE rev 0 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Diamond / Pearl (DS)           | USA rev 5                  |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
-| HeartGold (DS)                 | USA, EU, every language    |  ✅   | ✅  |   —    | ✅  |   ✅    |  ✅   |
-| SoulSilver (DS)                | USA, EU, every language    |  ✅   | ✅  |   —    | ✅  |   ✅    |  ✅   |
-| Black (DS)                     | USA/Europe, every language |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| White (DS)                     | USA/Europe, every language |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Black 2 (DS)                   | USA/Europe, every language |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| White 2 (DS)                   | USA/Europe, every language |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Mystery Dungeon: Explorers of Sky (DS) | USA                        |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
-| Mystery Dungeon: Explorers of Time / Darkness (DS) | USA, Europe                |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
-| Origin HeartGold (DS)          | 4.0.3 English 1.0.0        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Heartfelt Gold (DS)            | 1.0.15 (+ Zoomed In)       |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| HG Reloaded (DS)               | 0.9.6.4                    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Sacred Gold (DS)               | 1.05 (+ Classic)           |  ✅   | ✅  |   —    | ✅  |   ✅    |   —   |
-| Storm Silver (DS)              | 1.05                       |  ✅   | ✅  |   —    | ✅  |   ✅    |   —   |
-| Renegade Platinum (DS)         | 1.2.0, 1.3.0 (+ patches)   |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Following Renegade Platinum (DS) | 1.2.0                    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Following Platinum (DS)        | 1.1.3, 1.1.2 Fairy Type    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Platinum Redux (DS)            | 4.0 (+ HC, TC6)            |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Blaze Black (DS)               | 3.1 (Clean, Full)          |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Volt White (DS)                | 3.1 (Clean, Full)          |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Blaze Black 2 Redux (DS)       | 1.4.1 (+ Classic, EVless)  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Volt White 2 Redux (DS)        | 1.4.1 (+ Classic, EVless)  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Black 2 251 Edition (DS)       | 2.1                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| Boundless Black 2 (DS)         | 1.0, 1.0.8, 1.0.9, 1.0.10, 1.1.0, Definitive (1.0.9, 1.1.0), Overworld Encounters |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
-| X / Y (3DS, Android + computers) | USA |  ✅   | ✅  |   ◐    |  ✅ |   ◐    |   ◐   |
-| Omega Ruby / Alpha Sapphire (3DS, Android + computers) | USA rev 2 |  ✅   | ✅  |   ◐    |  ✅ |   ◐    |   ◐   |
-| Sun / Moon (3DS, Android + computers) | USA |  ✅   | ✅  |   ◐    |  ✅ |   ◐    |   ◐   |
-| Ultra Sun / Ultra Moon (3DS, Android + computers) | USA, Europe |  ✅   | ✅  |   ◐    |  ✅ |   ◐    |   ◐   |
-| X Legacy / Y Legacy (3DS, Android + computers) | 1.0 |  ✅   | ✅  |   ◐    |  ✅ |   ◐    |   ◐   |
-| Unbound                        | 2.1.1.1                    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Unbound                        | 2.1.1.1 French             |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Unbound                        | 2.1.1.1 Italian (patch v7) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Unbound                        | 2.1.1.1 Spanish (v1.25, both builds) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Unbound                        | 2.1.1.1 + ZA Megas patch v1.2 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Radical Red                    | 4.1                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Gaia                           | 3.2                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Odyssey                        | 4.1.1                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Heart and Soul                 | 2.0.6                      |  ✅   | ✅  |   ✅   | ✅  |   ✅    |  ✅   |
-| Heart and Soul                 | German patch (CRC32 DCC4406E) |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
-| Hasep (Heart and Soul fork)    | 2.0.6.PLUS.11 and later    |  ✅   | ✅  |   ✅   | ✅  |   ✅    |  ✅   |
-| Heart and Soul Legends         | M9.16, M9.17f              |  ✅   | ✅  |   —    | ✅  |   —     |   —   |
-| Heart and Soul Legends         | M8.1b                      |  ✅   | ✅  |   —    |  ◐  |   —     |   —   |
-| Amethyst                       | 1.3.0, 1.4.1, 1.4.3        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Celia's Stupid Romhack         | 1.1.4                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Orange Islands                 | Beta 5.7, an older beta    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Ultra Violet                   | 1.22                       |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| FireRed Rocket Edition         | the one release            |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Ash Gray                       | 4.5.3, Fork Bug Fix 1.0    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Let's Go Pikachu / Eevee       | English (4 builds)         |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Royal Sapphire                 | 1.7                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Light Platinum                 | Light Platinum+ (2 releases) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Clover                         | 1.3.3                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Elysium (Part A)               | 2.5.0                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Elysium (Part B)               | 2.5.0                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Crystal Advance Redux          | 22-11-25 build             |  ✅   | ✅  |   ◐    | ◐   |   —     |   —   |
-| Sword and Shield Ultimate Plus | 1.2.1.2 + its 3 patches    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| GS Chronicles                  | 2.7.6                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Rhythm                         | 1.4.0, 1.6.0, 1.7.1        |  ✅   | ✅  |   ◐    | ✅  |   —    |   —   |
-| Oops All Eevees!               | 1.3.2                      |  ✅   | ✅  |   ◐    | ✅  |   —    |   —   |
-| Super Dark Worship             | 2.0.3 (English)            |  ✅   | ✅  |   ◐    | ✅  |   —    |   —   |
-| Azoth                          | Beta 32, Beta 33 (English) |  ✅   | ✅  |   ◐    | ✅  |   —    |   —   |
-| FireRed & LeafGreen+           | 1.5.1                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Pisces                         | 1.5.4                      |  ✅   | ✅  |   ◐    | ◐  |   —    |   —   |
-| Platinum Emerald               | 0.52.1, 0.54.8             |  ✅   | ✅  |   ◐    | ◐  |   —    |   —   |
-| Ceruleum                       | 1.1.1 (2 builds)           |  ✅   | ✅  |   ◐    | ◐  |   —    |   —   |
-| RecordKeepers                  | 1.2.1                      |  ✅   | ✅  |   ◐    | ◐  |   —    |   —   |
-| Generation 3 Evolved           | 1.0.17, 1.0.22, 1.0.26, 1.1.6, 1.1.7 |  ✅   | ✅  |   ◐    | ◐  |   —    |   —   |
-| Generation 3 Evolved           | 1.0.0                      |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
-| Journey                        | 1.0.3, 1.0.4               |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
-| Emerald Legacy                 | 1.1.4                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Lazarus                        | 2.0                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Emerald Seaglass               | 3.0                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Too Many Types 2               | 1.5.2                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Glazed                         | 9.2.0                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Emerald Imperium               | 1.3.1                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Quetzal                        | English Alpha 9 v0         |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Quetzal                        | Spanish Alpha 9 v0         |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Quetzal                        | Alpha 9 v1 (EN / ES)       |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Quetzal                        | Alpha 9 v1 (DE v0.17)      |  ✅   | ✅  |   ◐    |  ✅  |   —     |   —   |
-| Quetzal                        | Alpha 0.8.4 (EN / ES)      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Moemon Quetzal                 | Alpha 0.8.4 Hotfix (EN/ES) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Super Mariomon                 | 1.2.1-1.4.2, 1.5.1, 1.5.2  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Modern Emerald                 | 3.6                        |  ✅   | ✅  |   ◐    |  ◐  |   ✅    |  ✅   |
-| Epsilon Emerald                | 1.0.0, 1.0.3-1.0.6         |  ✅   | ✅  |   ◐    |  ◐  |   ✅    |   ◐   |
-| Elite Redux                    | 2.65.3b, 2.65.4.1b, 2.65.5.2b |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Team Rocket Dragonsden         | 1.5                        |  ✅   | ✅  |   ◐    |  ◐  |    —    |   ◐   |
-| Team Rocket Dragonsden         | 2026 3.0.9, 3.1 (Spanish)  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Wishes of Tomorrow             | 1.2.6, 1.3.0, 1.3.2        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Crestfall                      | 2.0.0, 2.1.0               |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
-| Petalburg Dynasty              | 1.9.1, 1.11.1              |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
-| Mercury                        | DE Beta 28                 |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
-| Homestead                      | 1.0.1                      |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
-| Super Emerald                  | 1.8                        |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
-| RougeRogue                     | 1.0.2                      |  ✅   | ✅  |   ◐    |  —  |   —     |   —   |
-| Dreamstone Mysteries           | the one release            |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Emerald Ex                     | 1.0.5                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Monomyth                       | 1.0, 1.1, 1.2              |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Emerald Rogue                  | 2.2.1-EX, 2.2.1-Vanilla    |  ✅   | ✅  |   ✅   | ✅  |   ✅    |   —   |
-| SoulGold                       | 1.1.4, 1.2 (3), 1.2.1 (2)  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| SoulGold                       | v1.2 German Alpha 1        |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
-| R.O.W.E.                       | 2.1.9.1 Experimental       |  ✅   | ✅  |   ◐    | ✅  |    ◐    |   —   |
+<!-- games: scripts/gen_support.py writes this from support/games/, don't edit -->
+
+| Game | Version | Party | Bag | Battle | Map | Dex | Guide |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Red / Blue (GB) | USA/Europe | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Red / Blue (GB) | DE (Rote Edition / Blaue Edition) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Red / Blue (GB) | FR / IT / ES (Version Rouge / Version Bleue, Versione Rossa / Versione Blu, Edición Roja / Edición Azul) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| PureRed / PureBlue / PureGreen (GB) | 2.7.6 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Yellow (GB) | USA/Europe | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Yellow (GB) | DE / FR / IT / ES | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Yellow Legacy (GB) | 1.0.10 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Red Gen II Graphics (GB) | 2.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Yellow Gen II Graphics (GB) | 1.1 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Shin Pokémon Red (GB) | 1.25.0 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Shin Pokémon Blue (GB) | 1.25.0 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Brown (GB) | 6.0.1, 6.1.2 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Green (Translated) (GB) | JP v1.0, LandaR | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Gold / Silver (GBC) | USA/Europe | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Gold / Silver (GBC) | DE (Goldene Edition, Silberne Edition) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Gold / Silver (GBC) | FR / IT / ES (Version Or / Version Argent, Versione Oro / Versione Argento, Edición Oro / Edición Plata) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Crystal (GBC) | USA, USA/Europe rev 1, AU | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Crystal (GBC) | DE (Kristall) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Crystal (GBC) | FR / IT / ES (Version Cristal, Versione Cristallo, Edición Cristal) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Crystal Legacy (GBC) | 1.3.1 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Ambrosia (GBC) | 3.2.0, 3.2.1, 3.2.2 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Crystal Clear (GBC) | 2.5.11, 2.6.0 (4 builds) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Prism (GBC) | 0.95 build 254 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Polished Crystal (GBC) | 3.2.0-3.2.3 (16 builds) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| FireRed | USA/Europe, rev 0 and 1 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| FireRed | ES / DE / FR / IT / JP | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| LeafGreen | USA/Europe, rev 0 and 1 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| LeafGreen | ES / DE / FR / IT / JP | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Emerald | USA/Europe | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Emerald | ES / DE / FR / IT / JP | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Emerald, MWisBest's RTC + RNG fix | 1.0 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| FireRed / Emerald, randomized | UPR ZX 4.6.1, USA/Europe | ✅ | ✅ | ✅ | ✅ | ✅ | ◐ |
+| Ruby | USA, rev 0, 1 and 2 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Ruby | ES/DE/FR/IT/JP, rev 0-1 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Sapphire | USA, rev 0, 1 and 2 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Sapphire | ES/DE/FR/IT/JP, rev 0-1 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Mystery Dungeon: Red Rescue Team | USA, Europe | ✅ | ✅ | — | ◐ | — | — |
+| Platinum (DS) | USA rev 0 / 1, Europe rev 10, FR/ES/DE rev 0 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Diamond / Pearl (DS) | USA rev 5 | ✅ | ✅ | — | ◐ | — | — |
+| HeartGold (DS) | USA, EU, every language | ✅ | ✅ | — | ✅ | ✅ | ✅ |
+| SoulSilver (DS) | USA, EU, every language | ✅ | ✅ | — | ✅ | ✅ | ✅ |
+| Black (DS) | USA/Europe, every language | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| White (DS) | USA/Europe, every language | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Black 2 (DS) | USA/Europe, every language | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| White 2 (DS) | USA/Europe, every language | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Mystery Dungeon: Explorers of Sky (DS) | USA | ✅ | ✅ | — | ◐ | — | — |
+| Mystery Dungeon: Explorers of Time / Darkness (DS) | USA, Europe | ✅ | ✅ | — | ◐ | — | — |
+| Origin HeartGold (DS) | 4.0.3 English 1.0.0 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Heartfelt Gold (DS) | 1.0.15 (+ Zoomed In) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| HG Reloaded (DS) | 0.9.6.4 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Sacred Gold (DS) | 1.05 (+ Classic) | ✅ | ✅ | — | ✅ | ✅ | — |
+| Storm Silver (DS) | 1.05 | ✅ | ✅ | — | ✅ | ✅ | — |
+| Renegade Platinum (DS) | 1.2.0, 1.3.0 (+ patches) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Following Renegade Platinum (DS) | 1.2.0 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Following Platinum (DS) | 1.1.3, 1.1.2 Fairy Type | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Platinum Redux (DS) | 4.0 (+ HC, TC6) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Blaze Black (DS) | 3.1 (Clean, Full) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Volt White (DS) | 3.1 (Clean, Full) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Blaze Black 2 Redux (DS) | 1.4.1 (+ Classic, EVless) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Volt White 2 Redux (DS) | 1.4.1 (+ Classic, EVless) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Black 2 251 Edition (DS) | 2.1 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Boundless Black 2 (DS) | 1.0, 1.0.8, 1.0.9, 1.0.10, 1.1.0, Definitive (1.0.9, 1.1.0), Overworld Encounters | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| X / Y (3DS, Android + computers) | USA | ✅ | ✅ | ◐ | ✅ | ◐ | ◐ |
+| Omega Ruby / Alpha Sapphire (3DS, Android + computers) | USA rev 2 | ✅ | ✅ | ◐ | ✅ | ◐ | ◐ |
+| Sun / Moon (3DS, Android + computers) | USA | ✅ | ✅ | ◐ | ✅ | ◐ | ◐ |
+| Ultra Sun / Ultra Moon (3DS, Android + computers) | USA, Europe | ✅ | ✅ | ◐ | ✅ | ◐ | ◐ |
+| X Legacy / Y Legacy (3DS, Android + computers) | 1.0 | ✅ | ✅ | ◐ | ✅ | ◐ | ◐ |
+| Unbound | 2.1.1.1 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Unbound | 2.1.1.1 French | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Unbound | 2.1.1.1 Italian (patch v7) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Unbound | 2.1.1.1 Spanish (v1.25, both builds) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Unbound | 2.1.1.1 + ZA Megas patch v1.2 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Radical Red | 4.1 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Gaia | 3.2 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Odyssey | 4.1.1 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Heart and Soul | 2.0.6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Heart and Soul | German patch (CRC32 DCC4406E) | ✅ | ✅ | ◐ | ◐ | — | — |
+| Hasep (Heart and Soul fork) | 2.0.6.PLUS.11 and later | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Heart and Soul Legends | M9.16, M9.17f | ✅ | ✅ | — | ✅ | — | — |
+| Heart and Soul Legends | M8.1b | ✅ | ✅ | — | ◐ | — | — |
+| Amethyst | 1.3.0, 1.4.1, 1.4.3 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Celia's Stupid Romhack | 1.1.4 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Orange Islands | Beta 5.7, an older beta | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Ultra Violet | 1.22 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| FireRed Rocket Edition | the one release | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Ash Gray | 4.5.3, Fork Bug Fix 1.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Let's Go Pikachu / Eevee | English (4 builds) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Royal Sapphire | 1.7 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Light Platinum | Light Platinum+ (2 releases) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Clover | 1.3.3 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Elysium (Part A) | 2.5.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Elysium (Part B) | 2.5.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Crystal Advance Redux | 22-11-25 build | ✅ | ✅ | ◐ | ◐ | — | — |
+| Sword and Shield Ultimate Plus | 1.2.1.2 + its 3 patches | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| GS Chronicles | 2.7.6 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Rhythm | 1.4.0, 1.6.0, 1.7.1 | ✅ | ✅ | ◐ | ✅ | — | — |
+| Oops All Eevees! | 1.3.2 | ✅ | ✅ | ◐ | ✅ | — | — |
+| Super Dark Worship | 2.0.3 (English) | ✅ | ✅ | ◐ | ✅ | — | — |
+| Azoth | Beta 32, Beta 33 (English) | ✅ | ✅ | ◐ | ✅ | — | — |
+| FireRed & LeafGreen+ | 1.5.1 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Pisces | 1.5.4 | ✅ | ✅ | ◐ | ◐ | — | — |
+| Platinum Emerald | 0.52.1, 0.54.8 | ✅ | ✅ | ◐ | ◐ | — | — |
+| Ceruleum | 1.1.1 (2 builds) | ✅ | ✅ | ◐ | ◐ | — | — |
+| RecordKeepers | 1.2.1 | ✅ | ✅ | ◐ | ◐ | — | — |
+| Generation 3 Evolved | 1.0.17, 1.0.22, 1.0.26, 1.1.6, 1.1.7 | ✅ | ✅ | ◐ | ◐ | — | — |
+| Generation 3 Evolved | 1.0.0 | ✅ | ✅ | ◐ | ◐ | — | — |
+| Journey | 1.0.3, 1.0.4 | ✅ | ✅ | ◐ | ◐ | — | — |
+| Emerald Kaizo | 2.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Emerald Legacy | 1.1.4 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Lazarus | 2.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Emerald Seaglass | 3.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Too Many Types 2 | 1.5.2 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Glazed | 9.2.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Emerald Imperium | 1.3.1 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Quetzal | English Alpha 9 v0 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Quetzal | Spanish Alpha 9 v0 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Quetzal | Alpha 9 v1 (EN / ES) | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Quetzal | Alpha 9 v1 (DE v0.17) | ✅ | ✅ | ◐ | ✅ | — | — |
+| Quetzal | Alpha 0.8.4 (EN / ES) | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Moemon Quetzal | Alpha 0.8.4 Hotfix (EN/ES) | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Super Mariomon | 1.2.1-1.4.2, 1.5.1, 1.5.2 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Modern Emerald | 3.6 | ✅ | ✅ | ◐ | ◐ | ✅ | ✅ |
+| Epsilon Emerald | 1.0.0, 1.0.3-1.0.6 | ✅ | ✅ | ◐ | ◐ | ✅ | ◐ |
+| Elite Redux | 2.65.3b, 2.65.4.1b, 2.65.5.2b | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Team Rocket Dragonsden | 1.5 | ✅ | ✅ | ◐ | ◐ | — | ◐ |
+| Team Rocket Dragonsden | 2026 3.0.9, 3.1 (Spanish) | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Wishes of Tomorrow | 1.2.6, 1.3.0, 1.3.2 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Crestfall | 2.0.0, 2.1.0 | ✅ | ✅ | ◐ | ◐ | — | — |
+| Petalburg Dynasty | 1.9.1, 1.11.1 | ✅ | ✅ | ◐ | ◐ | — | — |
+| Mercury | DE Beta 28 | ✅ | ✅ | ◐ | ◐ | — | — |
+| Homestead | 1.0.1 | ✅ | ✅ | ◐ | ◐ | — | — |
+| Super Emerald | 1.8 | ✅ | ✅ | ◐ | ◐ | — | — |
+| RougeRogue | 1.0.2 | ✅ | ✅ | ◐ | — | — | — |
+| Dreamstone Mysteries | the one release | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Emerald Ex | 1.0.5 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Monomyth | 1.0, 1.1, 1.2 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Emerald Rogue | 2.2.1-EX, 2.2.1-Vanilla | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| SoulGold | 1.1.4, 1.2 (3), 1.2.1 (2) | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| SoulGold | v1.2 German Alpha 1 | ✅ | ✅ | ◐ | ◐ | — | — |
+| R.O.W.E. | 2.1.9.1 Experimental | ✅ | ✅ | ◐ | ✅ | ◐ | — |
+
+<!-- end of games -->
 
 </details>
 

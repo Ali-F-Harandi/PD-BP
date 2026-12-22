@@ -169,6 +169,33 @@ def check_ds_dual(d, core_dir, label):
     assert is_white(pixel_at(imgsw1, 320, 220)), (label, 'swap_screens did not move DS bottom to display 0')
     assert is_green(pixel_at(imgsw2, 320, 240)), (label, 'swap_screens did not move DS top to display 1')
 
+    # 7. A finger on the companion's SETTINGS (the gear): pulling the rows scrolls the list and presses nothing where it
+    # lifts; pulled to its end, CLOSE GAME asks once ("SURE?") and the second tap leaves the game.
+    touch_dir = d / f'{label}_touch'
+    (touch_dir / 'roms').mkdir(parents=True)
+    os.link(d / 'roms/diagnostic.nds', touch_dir / 'roms/diagnostic.nds')
+    rom, s1t, s2t = str(touch_dir / 'roms/diagnostic.nds'), touch_dir / 'top.png', touch_dir / 'bot.png'
+    opened = '30:320:468:c,40:608:420:c'
+    run(touch_dir, rom, '--frames', '100', '--shot', str(s1t), '--shot2', str(s2t), extra_env={**extra, 'POCKET_MOUSE2': opened})
+    before = png_pixels(s2t)
+    settings = {f: f.read_bytes() for f in touch_dir.rglob('*.ini')}
+    pull = ',50:450:340:p,' + ','.join(f'{52 + 2 * i}:450:{310 - 20 * i}' for i in range(9)) + ',80:450:150:r'
+    run(touch_dir, rom, '--frames', '100', '--shot', str(s1t), '--shot2', str(s2t),
+        extra_env={**extra, 'POCKET_MOUSE2': opened + pull})
+    after = png_pixels(s2t)
+    # The finger went 190 pixels up: so did the rows.
+    def values(img, y0, y1):  # the red words of the rows there
+        return {(x, y - y0) for y in range(y0, y1) for x in range(360, 590)
+                if (lambda p: p[0] > 170 and p[1] < 60 and p[2] < 60)(pixel_at(img, x, y))}
+    was, now = values(before, 322, 385), values(after, 131, 194)  # the picture is smoothed to size: not every pixel
+    assert len(was) > 100 and len(was & now) > 0.7 * len(was), (label, 'a finger did not scroll SETTINGS', len(was), len(was & now))
+    assert {f: f.read_bytes() for f in touch_dir.rglob('*.ini')} == settings, (label, 'scrolling changed a setting')
+    end = ',50:80:366:c,60:450:340:p,64:450:300,70:450:60,74:450:60:r'
+    for taps, closes in ((',90:450:366:c', False), (',90:450:366:c,120:450:366:c', True)):
+        s1t.unlink(missing_ok=True)
+        run(touch_dir, rom, '--frames', '400', '--shot', str(s1t), extra_env={**extra, 'POCKET_MOUSE2': opened + end + taps})
+        assert s1t.exists() != closes, (label, 'CLOSE GAME', 'left the game open' if closes else 'did not ask first')
+
 
 with tempfile.TemporaryDirectory(prefix='pd-dual-') as td:
     d = Path(td)

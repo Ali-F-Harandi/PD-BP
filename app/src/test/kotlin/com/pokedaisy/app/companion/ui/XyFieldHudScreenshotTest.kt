@@ -54,22 +54,33 @@ abstract class XyFieldHudShots(w: Int, h: Int, density: Density = Density.XHIGH)
     @Test fun hudSteps() = shot(GameKind.POKEMON_X, steps = 180)
     @Test fun hudStepsLow() = shot(GameKind.POKEMON_OMEGA_RUBY, steps = 12, party = false)
 
-    private fun shot(game: GameKind, openWild: Boolean = false, held: Boolean = false, steps: Int = 0, party: Boolean = true) = paparazzi.snapshot {
+    /** The touch controls on, the top screen over the whole width (EXPAND): everything steps off the buttons. */
+    @Test fun hudTouchControls() = shot(GameKind.POKEMON_OMEGA_RUBY, steps = 180, touch = true)
+
+    private fun shot(
+        game: GameKind, openWild: Boolean = false, held: Boolean = false, steps: Int = 0, party: Boolean = true, touch: Boolean = false,
+    ) = paparazzi.snapshot {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
             val w = constraints.maxWidth.toFloat()
             val h = constraints.maxHeight.toFloat()
             // The 5:3 top screen, as large as fits, centred.
             val fw = minOf(w, h * 5f / 3f)
             val fh = fw * 3f / 5f
-            val frame = Rect((w - fw) / 2, (h - fh) / 2, (w + fw) / 2, (h + fh) / 2)
+            val frame = if (touch) Rect(0f, 0f, w, h) else Rect((w - fw) / 2, (h - fh) / 2, (w + fw) / 2, (h + fh) / 2)
+            val avoid = if (!touch) emptyList() else TouchGeometry.place(
+                com.pokedaisy.app.companion.TouchControlsStyle(), w, h, androidx.compose.ui.platform.LocalDensity.current.density, false, 5f / 3f, true, n3ds = true,
+            ).items.map { Rect(it.left, it.top, it.right, it.bottom) }
             Box(Modifier.fillMaxSize()) {
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(Color(0xFF5E8A54), frame.topLeft, frame.size) }
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    drawRect(Color(0xFF5E8A54), frame.topLeft, frame.size)
+                    avoid.forEach { drawRect(Color.White.copy(alpha = 0.4f), it.topLeft, it.size) }
+                }
                 XyFieldHud(
                     snap(game).copy(repelSteps = steps), true, frame, openWild = openWild, bottomHidden = held,
                     shows = { party || it != com.pokedaisy.app.companion.FieldHudPart.PARTY },
                     wild = listOf(XyWildRow("GRASS / CAVE", "Pidgey", null, 2, 3, 40)),
                     map = XyMapSpot("missing.png", null, 320, 210, 212f, 145f, 15f, 8f),
-                    onTouchScreen = {}, onOpenCompanion = {},
+                    onTouchScreen = {}, onOpenCompanion = {}, avoid = avoid,
                 )
             }
         }
@@ -77,5 +88,7 @@ abstract class XyFieldHudShots(w: Int, h: Int, density: Density = Density.XHIGH)
 }
 
 class XyFieldHudScreenshotTest : XyFieldHudShots(1920, 1080)
+/** A wide phone (a Galaxy S25+). */
+class XyFieldHudPhoneScreenshotTest : XyFieldHudShots(2340, 1080)
 class XyFieldHud43ScreenshotTest : XyFieldHudShots(1440, 1080)
 class XyFieldHudSmallScreenshotTest : XyFieldHudShots(640, 480, Density.HIGH)

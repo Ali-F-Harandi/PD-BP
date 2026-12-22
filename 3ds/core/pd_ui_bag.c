@@ -214,7 +214,7 @@ static void list(struct pd_ui* ui, struct pd_canvas* c, const struct pd_bag_pale
     // The selected row, and the row a host's D-pad cursor is on, come wholly into view when they change (a row cut at
     // the window's edge); after that the list scrolls freely (the D-pad walks on past the window).
     static int seenSel = -1, seenFocus = -1;
-    if (ui->bagSelected >= 0 && (ui->bagSource || ui->bagSelected != seenSel))
+    if (ui->bagSelected >= 0 && (ui->bagSource ? !ui->bagFree : ui->bagSelected != seenSel))
         ui->bagScroll = ui_scroll_to(ui->bagScroll, ui->bagSelected * BAG_ROW, BAG_ROW, ih);
     if (ui->focusId != seenFocus && ui->focusId >= HIT_BAG_ROW && ui->focusId < HIT_BAG_ROW + v->count)
         ui->bagScroll = ui_scroll_to(ui->bagScroll, (ui->focusId - HIT_BAG_ROW) * BAG_ROW, BAG_ROW, ih);

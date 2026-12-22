@@ -128,7 +128,7 @@ class GameKitsPage(private val host: GameKitsHost) {
                 } catch (x: CancellationException) {
                     throw x
                 } catch (_: Exception) {
-                    tk("THAT KIT CAN'T BE ADDED") to tr("PokéDaisy couldn't reach pokedaisy.com. Try again later.")
+                    tk("THAT KIT CAN'T BE ADDED") to tr("PokeDaisy couldn't reach pokedaisy.com. Try again later.")
                 }
             }
             getting = null
@@ -218,7 +218,7 @@ class GameKitsPage(private val host: GameKitsHost) {
         val own = kits.filter { k -> k.kit?.official != true }
         Column(Modifier.fillMaxWidth()) {
             PageHint(
-                tr("A game kit teaches PokéDaisy a game it doesn't support yet. OFFICIAL KITS are ours: GET one, or let OFFICIAL KITS: AUTO fetch them all. Kits by other players are theirs: add only kits you trust."),
+                tr("A game kit teaches PokeDaisy a game it doesn't support yet. OFFICIAL KITS are ours: GET one, or let OFFICIAL KITS: AUTO fetch them all. Kits by other players are theirs: add only kits you trust."),
                 m, small,
             )
             OptionListWindow(m, Modifier.fillMaxWidth().weight(1f, fill = false)) {
@@ -227,7 +227,7 @@ class GameKitsPage(private val host: GameKitsHost) {
                     if (offered.isEmpty() && keptOfficial.isEmpty()) {
                         val text = when {
                             cat == null && !catalogFailed -> tr("LOADING…")
-                            cat == null -> tr("PokéDaisy couldn't reach pokedaisy.com. Try again later.")
+                            cat == null -> tr("PokeDaisy couldn't reach pokedaisy.com. Try again later.")
                             else -> tr("NO OFFICIAL KITS RIGHT NOW")
                         }
                         GbaText(text, OptionColors.muted, OptionColors.mutedShadow, m,
@@ -237,11 +237,11 @@ class GameKitsPage(private val host: GameKitsHost) {
                         val k = kits.firstOrNull { it.id == e.id }
                         OptionLine(
                             e.title, status(e, k), selected = false, m, labelWeight = 0.66f,
-                            divider = i < offered.lastIndex || keptOfficial.isNotEmpty(),
+                            divider = i < offered.lastIndex || keptOfficial.isNotEmpty(), stripe = i % 2 == 1,
                             subtitle = e.versions.joinToString(" · ").ifEmpty { tr("By {0}", e.author) },
                         ) { openOfficial = e.id }
                     }
-                    keptOfficial.forEachIndexed { i, k -> KitRow(k, m, divider = i < keptOfficial.lastIndex) }
+                    keptOfficial.forEachIndexed { i, k -> KitRow(k, m, divider = i < keptOfficial.lastIndex, stripe = (offered.size + i) % 2 == 1) }
                     GroupTitleLine(tk("YOUR KITS"), m, first = false)
                     if (own.isEmpty()) {
                         GbaText(
@@ -249,7 +249,7 @@ class GameKitsPage(private val host: GameKitsHost) {
                             modifier = Modifier.padding(horizontal = m.u * 8, vertical = m.u * 4),
                         )
                     }
-                    own.forEachIndexed { i, k -> KitRow(k, m, divider = i < own.lastIndex) }
+                    own.forEachIndexed { i, k -> KitRow(k, m, divider = i < own.lastIndex, stripe = i % 2 == 1) }
                 }
             }
             Spacer(Modifier.height(m.u * 4))
@@ -268,7 +268,7 @@ class GameKitsPage(private val host: GameKitsHost) {
 
     /** A kept kit's row: its name, OFFICIAL / ON / OFF / CAN'T READ, its game and author. */
     @Composable
-    private fun KitRow(k: GameKitStore.Stored, m: GbaTextMetrics, divider: Boolean) {
+    private fun KitRow(k: GameKitStore.Stored, m: GbaTextMetrics, divider: Boolean, stripe: Boolean) {
         val kit = k.kit
         OptionLine(
             kit?.info?.name ?: k.id,
@@ -278,7 +278,7 @@ class GameKitsPage(private val host: GameKitsHost) {
                 kit.official -> tk("OFFICIAL")
                 else -> tk("ON")
             },
-            selected = false, m, labelWeight = 0.66f, divider = divider,
+            selected = false, m, labelWeight = 0.66f, divider = divider, stripe = stripe,
             subtitle = kit?.let { tr("{0} by {1}", it.game.title, it.info.author) } ?: k.error,
         ) { open = k.id }
     }
@@ -289,7 +289,7 @@ class GameKitsPage(private val host: GameKitsHost) {
         if (asking) {
             OptionConfirm(
                 title = tk("GAME KITS"),
-                message = tr("Game kits are made by other people. PokéDaisy doesn't make, check, host or support them, and isn't responsible for what they do or hold. Add only kits you trust and have the right to use. A game played with a kit isn't a supported game: report its problems to the kit's author."),
+                message = tr("Game kits are made by other people. PokeDaisy doesn't make, check, host or support them, and isn't responsible for what they do or hold. Add only kits you trust and have the right to use. A game played with a kit isn't a supported game: report its problems to the kit's author."),
                 confirmLabel = tk("I UNDERSTAND"),
                 m = m,
                 onDismiss = { asking = false },
@@ -312,8 +312,8 @@ class GameKitsPage(private val host: GameKitsHost) {
                     e.versions.takeIf { it.isNotEmpty() }?.let { tr("For {0}", it.joinToString(", ")) },
                     tr("By {0}, version {1}", e.author, e.version.toString()),
                     e.size?.let { tr("{0} KB", ((it + 1023) / 1024).toString()) },
-                    if (newer) tr("Needs PokéDaisy {0} or newer.", e.minApp ?: "") else null,
-                    tr("An official kit, signed by PokéDaisy."),
+                    if (newer) tr("Needs PokeDaisy {0} or newer.", e.minApp ?: "") else null,
+                    tr("An official kit, signed by PokeDaisy."),
                 ).joinToString("\n"),
                 confirmLabel = when {
                     update && !newer -> tk("UPDATE")
@@ -343,7 +343,7 @@ class GameKitsPage(private val host: GameKitsHost) {
                 message = if (kit == null) (k.error ?: "") else listOfNotNull(
                     tr("For {0}{1}", kit.game.title, kit.game.gameVersion?.let { " ($it)" } ?: ""),
                     tr("By {0}, version {1}", kit.info.author, kit.info.version.toString()),
-                    if (kit.official) tr("An official kit, signed by PokéDaisy.") else tr("Made by its author, not by PokéDaisy."),
+                    if (kit.official) tr("An official kit, signed by PokeDaisy.") else tr("Made by its author, not by PokeDaisy."),
                 ).joinToString("\n"),
                 confirmLabel = if (kit == null) tk("DELETE") else if (k.off) tk("TURN ON") else tk("TURN OFF"),
                 m = m,
@@ -359,7 +359,7 @@ class GameKitsPage(private val host: GameKitsHost) {
         deleting?.let { id ->
             OptionConfirm(
                 title = tk("DELETE THIS KIT?"),
-                message = tr("Its game goes back to how PokéDaisy reads it without the kit."),
+                message = tr("Its game goes back to how PokeDaisy reads it without the kit."),
                 confirmLabel = tk("DELETE"),
                 m = m,
                 onDismiss = { deleting = null },
@@ -372,9 +372,9 @@ class GameKitsPage(private val host: GameKitsHost) {
                 title = tk("ADD THIS KIT?"),
                 message = listOfNotNull(
                     tr("{0} by {1}, for {2}.", k.info.name, k.info.author, k.game.title),
-                    if (k.official) tr("An official kit, signed by PokéDaisy.") else tr("Made by its author, not by PokéDaisy."),
+                    if (k.official) tr("An official kit, signed by PokeDaisy.") else tr("Made by its author, not by PokeDaisy."),
                     // Opened from a file, the one-time notice is here (the picker showed it before picking).
-                    if (prefs.gameKitsNoticeSeen || k.official) null else tr("Game kits are made by other people. PokéDaisy doesn't make, check, host or support them, and isn't responsible for what they do or hold. Add only kits you trust and have the right to use. A game played with a kit isn't a supported game: report its problems to the kit's author."),
+                    if (prefs.gameKitsNoticeSeen || k.official) null else tr("Game kits are made by other people. PokeDaisy doesn't make, check, host or support them, and isn't responsible for what they do or hold. Add only kits you trust and have the right to use. A game played with a kit isn't a supported game: report its problems to the kit's author."),
                 ).joinToString("\n\n"),
                 confirmLabel = tk("ADD"),
                 m = m,

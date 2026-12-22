@@ -60,7 +60,7 @@ data class ThemeSpec(
     val id: Int,
     /** The theme's name, English (a [tk] key, translated where it's drawn). */
     val label: String,
-    /** The hue (0-360) the windows' greys take; null = FireRed's OPTION greys as they are (POKéDAISY). */
+    /** The hue (0-360) the windows' greys take; null = FireRed's OPTION greys as they are (POKEDAISY). */
     val hue: Float? = null,
     /** How much of [hue] the greys take, 0..1 (mid-greys most, the lightest and darkest less). */
     val wash: Float = 0f,
@@ -100,7 +100,7 @@ data class ThemeSpec(
  */
 enum class TabLook { DEFAULT, NAV }
 
-/** [ThemeSpec.id] of the PokéDaisy theme, the default: FireRed's OPTION windows over the website's backdrop. */
+/** [ThemeSpec.id] of the PokeDaisy theme, the default: FireRed's OPTION windows over the website's backdrop. */
 const val DAISY_THEME_ID = 8
 
 /** The default theme is on (its look is the OPTION screen's own, untinted). */
@@ -112,7 +112,7 @@ fun themeById(id: Int): ThemeSpec = (APP_THEMES + SEASONAL_THEMES + CustomLook.t
 /** The default and the themes that are always there. Ids 0-7 were the old game-named themes (FireRed, LeafGreen,
  * Emerald, Ruby, Sapphire, Platinum, HeartGold, SoulSilver): Prefs reads them as the default now, so never reuse them. */
 val APP_THEMES = listOf(
-    ThemeSpec(DAISY_THEME_ID, "POKéDAISY"),
+    ThemeSpec(DAISY_THEME_ID, "POKEDAISY", page = Color(0xFFF0F5FF)),
     ThemeSpec(
         20, tk("CHERRY"), hue = 345f, wash = 0.5f,
         value = Color(0xFFC8143C), valueNight = Color(0xFFFF6A88),

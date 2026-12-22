@@ -445,6 +445,12 @@ class EmulatorEngine(
     /** A DS game's POKéMON: the party screen's panel at [place] and its SHIFT ([NdsBattleTaps.switchTo]). */
     fun battleDsSwitchTo(place: Int) = ndsTaps.switchTo(place)
 
+    /** A DS double battle's target screen: box [box] ([NdsBattleTaps.selectTarget]). */
+    fun battleDsSelectTarget(box: Int) = ndsTaps.selectTarget(box)
+
+    /** The running DS game's target screen is mapped ([NdsBattleTaps.Layout.targets]). */
+    val dsTargetsMapped: Boolean get() = ndsTaps.layout.targets != null
+
     /** LAST BALL on a DS game: its battle bag's buttons ([NdsBattleTaps.throwBall]). */
     fun battleDsThrowBall(how: com.pokedaisy.app.companion.data.DsBallThrow) = ndsTaps.throwBall(how)
 
@@ -496,6 +502,10 @@ class EmulatorEngine(
     /** The game's own soft reset buttons were pressed over a shiny and held back ([ShinyHunts.resetHeld]); emu thread. */
     var onResetHeld: (() -> Unit)? = null
     private var resetHeldSaid = false
+    /** The game was asked for a soft reset that would crash it ([BoundlessBlack2.softResetCrashes]), by SOFT RESET or its own
+     * buttons: it never gets them, and the game is restarted from its save instead. Once a press; emu thread. */
+    var onResetRestarts: (() -> Unit)? = null
+    private var resetRestartSaid = false
 
     /** SOFT RESET: the games' own reset combo, held for a few frames (Gen 3 and Gen 1 check it every frame and go back to
      * the title screen without saving, wherever they allow it). */
@@ -537,6 +547,8 @@ class EmulatorEngine(
     /** Emu thread: the game's region map / a menu screen is up ([RegionMapWatch], [FfMenuWatch]). */
     private var mapOpen = false
     private var menuOpen = false
+    /** SMART's menu: [menuOpen] while the player is using it (GameSession.menuInUse). */
+    private var menuInUse = false
     private var battleWaiting = false   // a DS battle waits for the player's command (SMART's 1x)
 
     /**
@@ -740,7 +752,7 @@ class EmulatorEngine(
     private fun requestedSpeed(): Float = playback.requestedSpeed(scene)
 
     /** Our own SMART would hold this frame at 1x (a menu, the region map, a battle waiting for the player). */
-    private fun localSmartSlows(): Boolean = smartSlows(battleInput.gameState, menuOpen, mapOpen, battleWaiting)
+    private fun localSmartSlows(): Boolean = smartSlows(battleInput.gameState, menuInUse, mapOpen, battleWaiting)
 
     /**
      * Co-op shared speed, once a loop turn (also while a hold runs no frame): tells [coopSpeed] whether our SMART slows us,
@@ -785,7 +797,7 @@ class EmulatorEngine(
         // 1x while one is up, and FF (still on) picks up again when it closes.
         // A battle runs fast but where it waits for the player (its menus, bag and party).
         // CO-OP: under a shared speed the partner's SMART slowing their game slows ours too (FF MODE NORMAL included).
-        val smart = playback.smartSpeed(s, battleInput.gameState, menuOpen, mapOpen, battleWaiting)
+        val smart = playback.smartSpeed(s, battleInput.gameState, menuInUse, mapOpen, battleWaiting)
         // A fresh D-pad press under FF HOLD in a menu (stepFrames): one step at the game's own speed.
         return if (stepFrames > 0 && smart > gameSpeed) gameSpeed else smart
     }
@@ -836,6 +848,7 @@ class EmulatorEngine(
     }
 
     fun start(rom: File, save: File, resume: File?): Unit = synchronized(coreLock) {
+        input.setPressTicks(PressKeeper.MIN_TICKS, PressKeeper.GAP_TICKS)   // a 3DS game before this one read faster
         if (running) return
         // A loop that outlived stop()'s join (stuck in an audio write, a slow disk)
         // still owns the native core: a second loop's pkInit would free it under it.
@@ -1600,7 +1613,7 @@ class EmulatorEngine(
             }
             // TURBO A / B: pressed 2 frames, released 2, in game frames - so FF mashes faster too.
             val reset = if (softResetFrames > 0) { softResetFrames--; if (nds) DS_SOFT_RESET_KEYS else SOFT_RESET_KEYS } else 0
-            var keys = input.mask or reset or input.tapMask() or (if ((frame++ / 2) % 2 == 0L) input.turboMask else 0)
+            var keys = input.frameMask() or reset or input.tapMask() or (if ((frame++ / 2) % 2 == 0L) input.turboMask else 0)
             // SHINY HUNT: the game's own soft reset buttons wait over a shiny too, like SOFT RESET's.
             val resetKeys = if (nds) DS_SOFT_RESET_KEYS else SOFT_RESET_KEYS
             if (reset == 0 && keys and resetKeys == resetKeys) {
@@ -1609,6 +1622,11 @@ class EmulatorEngine(
                     if (!resetHeldSaid) { resetHeldSaid = true; onResetHeld?.invoke() }
                 }
             } else resetHeldSaid = false
+            if (nds && keys and resetKeys == resetKeys && com.pokedaisy.app.companion.data.BoundlessBlack2.softResetCrashes) {
+                keys = keys and (CoreKey.START or CoreKey.SELECT).inv()
+                softResetFrames = 0
+                if (!resetRestartSaid) { resetRestartSaid = true; onResetRestarts?.invoke() }
+            } else if (input.mask and resetKeys != resetKeys) resetRestartSaid = false
             // SHINY HUNT's RESETS: the reset buttons going down reach the game, a reset (once a press).
             val resetDown = keys and resetKeys == resetKeys
             if (resetDown && !resetDownSent) playback.gameResetPressed()
@@ -1776,9 +1794,11 @@ class EmulatorEngine(
 
         /** The game's screens (menus, the region map, DS touch / menu flows) and the HUD's field. */
         fun watchScreens() {
-            gameSession.observeScreens(gba, nds && fieldState and MgbaCore.FIELD_MENU != 0)
+            gameSession.observeScreens(gba, nds && fieldState and MgbaCore.FIELD_MENU != 0,
+                playerKeys = input.playerMask, nowMs = System.nanoTime() / 1_000_000L)
             mapOpen = gameSession.mapOpen
             menuOpen = gameSession.menuOpen
+            menuInUse = gameSession.menuInUse
             regionMapOpen = mapOpen
             battleWaiting = nds && fieldState and MgbaCore.FIELD_BATTLE_INPUT != 0
             if (nds) {
@@ -2019,10 +2039,11 @@ class EmulatorEngine(
             val ffMusicKey = musicSource?.current(InProcessReader)
             steady.observe(ffMusicKey, mode == FfMusicMode.STEADY, ffWanted,
                 request = { key -> runCatching { onFfMusicWanted?.invoke(key) } },
-                willRender = { key -> ffMusicWillRender?.invoke(key) == true })
+                willRender = { key -> ffMusicWillRender?.invoke(key) == true },
+                playhead = musicSource?.takeIf { ffMusicKey != null }?.playhead(InProcessReader))
             val desired = steady.clip
             val clip = desired?.loop
-            if (ffClipNotice.changed(clip)) onFfMusicChanged?.invoke(desired)
+            if (ffClipNotice.changed(desired)) onFfMusicChanged?.invoke(desired)
             val awaitingClip = steady.awaitingClip
             // A DS game: no clips, the copy (above). Like a clip it follows the FF the player asked for, so it
             // plays straight through SMART's 1x menus. A menu change at 1x runs at the game's own speed with its own

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -208,7 +209,8 @@ class NdsBottomHost(
                 Box(Modifier.alpha(TAB_ALPHA)) { com.pokedaisy.app.companion.ui.DsScreenSwitchTab(label) { show(!showingCompanion) } }
             } else {
                 val m = rememberGbaTextMetrics()
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                // Touch only: the pad never reaches it, so it takes no focus ring.
+                Box(Modifier.fillMaxSize().focusProperties { canFocus = false }, contentAlignment = Alignment.Center) {
                     OptionButton(if (label) tr("GAME SCREEN") else tr("COMPANION"), m, onClick = { show(!showingCompanion) })
                 }
             }
@@ -385,8 +387,12 @@ class NdsTouchScreenView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 val inside = x in 0 until NdsBottomFrame.W && y in 0 until NdsBottomFrame.H
                 MgbaCore.pkNdsTouch(inside, x, y)
+                GbaInput.screenTouched = inside
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> MgbaCore.pkNdsTouch(false, 0, 0)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MgbaCore.pkNdsTouch(false, 0, 0)
+                GbaInput.screenTouched = false
+            }
         }
         return true
     }
@@ -477,11 +483,13 @@ class DsBottomBattle {
         /**
          * A battle prompt only the game's touch screen can answer (a YES / NO such as "Make it forget another move?",
          * the forget-a-move list, "Use next Pokémon?"), from the field read's bits. A bag or party already counts through
-         * the battle input state, and the commands / moves are the battle buttons' own.
+         * the battle input state, and the commands / moves are the battle buttons' own - as a double battle's "who does
+         * this hit" is where the companion picks it ([picksTargets]: BattleInput.doubles).
          */
-        fun asksOnTouchScreen(fieldState: Int, input: Int): Boolean =
+        fun asksOnTouchScreen(fieldState: Int, input: Int, picksTargets: Boolean = false): Boolean =
             fieldState and GameField.BATTLE != 0 && fieldState and GameField.TOUCH != 0 &&
                 fieldState and GameField.TOUCH_BATTLE_MENU == 0 &&
-                input != BATTLE_INPUT_BAG_OPEN && input != BATTLE_INPUT_PARTY_OPEN
+                input != BATTLE_INPUT_BAG_OPEN && input != BATTLE_INPUT_PARTY_OPEN &&
+                !(picksTargets && input == com.pokedaisy.app.companion.data.BATTLE_INPUT_TARGET_SELECT)
     }
 }

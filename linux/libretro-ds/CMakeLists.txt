@@ -74,6 +74,7 @@ add_library(pd_ds_presentation STATIC companion_ui.cpp layout.cpp battle_strip.c
   ${ROOT}/linux/dsperate/guide_view.cpp
   ${ROOT}/linux/dsperate/map_art.cpp
   ${ROOT}/linux/dsperate/battle_moves.cpp
+  ${ROOT}/linux/dsperate/boundless.cpp
   ${ROOT}/linux/dsperate/map_view.cpp
   ${APP}/pk_nds_field.cpp)
 add_dependencies(pd_ds_presentation ds-app-data)
@@ -206,6 +207,13 @@ if(BUILD_TESTING)
   pd_add_fixture_test(ds-settings ds-settings-test ${ROOT}/test-fixtures/resources/fixtures/platinum/mainram.bin ${CMAKE_CURRENT_BINARY_DIR}/validation)
   pd_add_fixture_test(ds-companion-fixture ds-companion-fixture ${ROOT}/test-fixtures/resources/fixtures/platinum/mainram.bin)
   set(DS_FIXTURES ${ROOT}/test-fixtures/resources/fixtures)
+  # Boundless Black 2: the player's carts (the ROM folder) and its captures; what isn't there is left out.
+  set(DS_ROMS "$ENV{HOME}/Downloads/Game ROMs & Emulation/nds" CACHE PATH "Where the DS carts the tests read are")
+  add_executable(ds-boundless-test test/boundless.cpp)
+  target_include_directories(ds-boundless-test PRIVATE .)
+  target_compile_options(ds-boundless-test PRIVATE -UNDEBUG)
+  target_link_libraries(ds-boundless-test PRIVATE pd_ds_presentation)
+  add_test(NAME ds-boundless COMMAND ds-boundless-test ${DS_FIXTURES} ${DS_ROMS})
   pd_add_fixture_test(ds-companion-parity ds-companion-parity
     ${DS_FIXTURES}/heartgold/mainram.bin ${DS_FIXTURES}/soulsilver/mainram.bin ${DS_FIXTURES}/black/mainram.bin
     ${DS_FIXTURES}/white/mainram.bin ${DS_FIXTURES}/black2/mainram.bin ${DS_FIXTURES}/white2/mainram.bin)

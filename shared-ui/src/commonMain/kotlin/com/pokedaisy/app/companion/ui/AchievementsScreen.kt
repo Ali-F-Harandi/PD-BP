@@ -341,6 +341,8 @@ private fun AchievementList(
                     OptionColors.value, OptionColors.valueShadow, m, Modifier.padding(m.u * 6),
                 )
             } else {
+                // Each group's rows banded from its own title.
+                val bandFrom = remember(shown) { HashMap<String, Int>().apply { shown.forEachIndexed { i, a -> getOrPut(a.section) { i } } } }
                 LazyColumn(Modifier.fillMaxSize(), state = listState) {
                     itemsIndexed(shown, key = { _, a -> a.id }) { i, a ->
                         if (i == 0 || shown[i - 1].section != a.section) {
@@ -352,6 +354,7 @@ private fun AchievementList(
                         }
                         AchievementRow(
                             a, m, small, divider = i < shown.lastIndex && shown[i + 1].section == a.section,
+                            stripe = (i - bandFrom.getValue(a.section)) % 2 == 1,
                             selected = a.id == marked?.id,
                             onTap = if (!a.unlocked) ({ onUnlock(a) }) else null,
                         )
@@ -396,7 +399,7 @@ private fun LeaderboardList(
                         modifier = Modifier
                             .fillMaxWidth()
                             // The D-pad's cursor (the companion's window): the white row.
-                            .background(if (focused) OptionColors.rowSelected else Color.Transparent)
+                            .background(if (focused) OptionColors.rowSelected else if (i % 2 == 1) OptionColors.rowStripe else Color.Transparent)
                             .then(
                                 if (i < boards.lastIndex && boards[i + 1].section == b.section) {
                                     Modifier.drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 4 * u.toPx()) }
@@ -445,14 +448,14 @@ private fun LeaderboardPageView(
                             modifier = Modifier.padding(start = m.u * 6, top = m.u * 2, bottom = m.u * 4),
                         )
                     }
-                    itemsIndexed(top) { i, e -> EntryRow(e, m, divider = i < top.lastIndex) }
+                    itemsIndexed(top) { i, e -> EntryRow(e, m, divider = i < top.lastIndex, stripe = i % 2 == 1) }
                     if (near.isNotEmpty()) {
                         // A gap only when the ranks really skip some.
                         if (near.first().rank > (top.lastOrNull()?.rank ?: 0) + 1) item {
                             GbaText("· · ·", OptionColors.muted, OptionColors.mutedShadow, m, Modifier.padding(start = m.u * 12, top = m.u * 2, bottom = m.u * 2))
                         }
                         else item { Spacer(Modifier.fillMaxWidth().height(m.u).drawBehind { drawRowDivider(OptionColors.divider, m.u.toPx(), 4 * m.u.toPx()) }) }
-                        itemsIndexed(near) { i, e -> EntryRow(e, m, divider = i < near.lastIndex) }
+                        itemsIndexed(near) { i, e -> EntryRow(e, m, divider = i < near.lastIndex, stripe = i % 2 == 1) }
                     }
                 }
             }
@@ -462,13 +465,14 @@ private fun LeaderboardPageView(
 
 /** `#RANK  USER        SCORE`; the player's own row is the white cursor row. */
 @Composable
-private fun EntryRow(e: LeaderboardEntry, m: GbaTextMetrics, divider: Boolean) {
+private fun EntryRow(e: LeaderboardEntry, m: GbaTextMetrics, divider: Boolean, stripe: Boolean) {
     val u = m.u
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .height(m.rowHeight)
+            .rowBand(stripe)
             // The player's own row stays white; the D-pad walks (and scrolls) the others (the companion's window).
             .focusRow(selected = e.isMe)
             .then(if (divider) Modifier.drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 4 * u.toPx()) } else Modifier)
@@ -482,7 +486,7 @@ private fun EntryRow(e: LeaderboardEntry, m: GbaTextMetrics, divider: Boolean) {
 
 @Composable
 private fun AchievementRow(
-    a: Achievement, m: GbaTextMetrics, small: GbaTextMetrics, divider: Boolean, selected: Boolean = false,
+    a: Achievement, m: GbaTextMetrics, small: GbaTextMetrics, divider: Boolean, stripe: Boolean, selected: Boolean = false,
     /** [PD-BP] a tap on a locked row (its manual UNLOCK); null on unlocked rows - they don't react. */
     onTap: (() -> Unit)? = null,
 ) {
@@ -491,6 +495,7 @@ private fun AchievementRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .rowBand(stripe)
             // A stop for the D-pad, so the list can be walked and scrolled (the companion's window); white while focused.
             .focusRow(selected)
             .then(if (divider) Modifier.drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 4 * u.toPx()) } else Modifier)

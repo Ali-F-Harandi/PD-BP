@@ -4,6 +4,7 @@ import com.pokedaisy.app.companion.data.BATTLE_INPUT_ACTION_SELECT
 import com.pokedaisy.app.companion.data.CoreKey
 import com.pokedaisy.app.companion.data.GEN2_AMBROSIA
 import com.pokedaisy.app.companion.data.GEN2_AMBROSIA_V3_2_0
+import com.pokedaisy.app.companion.data.GEN2_AMBROSIA_V3_2_2
 import com.pokedaisy.app.companion.data.Gen2Config
 import com.pokedaisy.app.companion.data.Gen2PartySwitch
 import com.pokedaisy.app.companion.data.MemoryReader
@@ -21,7 +22,7 @@ import java.io.File
  * Ambrosia's battle POKéMON switch run through the app's own [BattleInputController] against the running game (mgba_dump
  * headless, [GbLiveGame]): its party menu is a 2 x 3 grid with no CANCEL row and no cursor tile, and its SWITCH menu has
  * four items. Each slot is switched to from the battle menu and read back from wCurBattleMon; FIGHT + a move spends that
- * move's PP, RUN ends the wild battle. Both releases (3.2.0's own save: the `ambrosia_v320` fixtures' README).
+ * move's PP, RUN ends the wild battle. All three releases (3.2.0's own save: the `ambrosia_v320` fixtures' README; it loads in each).
  *
  * Opt-in (Docker, the ROM and a save of it): POKEDAISY_GB_LIVE=1 make test-quick T='*AmbrosiaLiveControlsTest'.
  */
@@ -32,6 +33,7 @@ class AmbrosiaLiveControlsTest {
     }
     private val v321 = Build("3.2.1", GEN2_AMBROSIA)
     private val v320 = Build("3.2.0", GEN2_AMBROSIA_V3_2_0)
+    private val v322 = Build("3.2.2", GEN2_AMBROSIA_V3_2_2)
     private var cfg: Gen2Config = GEN2_AMBROSIA
 
     /** RAM by WRAM bank, through mgba_dump's gbpeek (the bus copy can't tell bank 1 from the others). */
@@ -98,6 +100,9 @@ class AmbrosiaLiveControlsTest {
     @Test fun `3_2_0 - the POKEMON switch to every slot of the grid`() = switches(v320)
     @Test fun `3_2_0 - FIGHT and the second move, its PP goes down`() = fight(v320, 1)
     @Test fun `3_2_0 - RUN gets away`() = run(v320)
+    @Test fun `3_2_2 - the POKEMON switch to every slot of the grid`() = switches(v322)
+    @Test fun `3_2_2 - FIGHT and the second move, its PP goes down`() = fight(v322, 1)
+    @Test fun `3_2_2 - RUN gets away`() = run(v322)
 
     private fun fight(b: Build, move: Int) = game(b).use { g ->
         val r = Ram(g)

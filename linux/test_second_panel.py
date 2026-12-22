@@ -39,6 +39,8 @@ class Gamescope(threading.Thread):
         try:
             self.conn, _ = self.listener.accept()
             self.serve()
+        except (BrokenPipeError, ConnectionResetError):  # the client went while we wrote (a sync's last words): gamescope drops it too
+            pass
         except Exception as e:  # shown by the test that ran it
             self.error = repr(e)
 

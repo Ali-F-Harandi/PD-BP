@@ -73,6 +73,8 @@ class SettingRow(
     val slider: SettingSlider? = null,
     /** More (or less) of the line for the label than the page's default: a long label beside a short value. */
     val labelWeight: Float? = null,
+    /** A label longer than its line goes on under it, the row growing to fit: a cheat's name, which its file wrote. */
+    val labelWraps: Boolean = false,
     val setting: SharedSetting? = null,
     val requiresGameSupport: Boolean = false,
     /** The [subtitle] stays with DESCRIPTIONS hidden: a row that can't be understood without it (MY LOOK's SIDE BARS). */
@@ -81,11 +83,18 @@ class SettingRow(
 ) {
     /** The same row with another [subtitle] (SETTINGS FOR's "Set for this game only"). */
     fun withSubtitle(subtitle: String?) = SettingRow(label, value, badge, header, enabled, labelBadge, labelIcon, iconPixels,
-        subtitle, keywords, opensPage, featured, slider, labelWeight, setting, requiresGameSupport, alwaysSubtitle, onClick)
+        subtitle, keywords, opensPage, featured, slider, labelWeight, labelWraps, setting, requiresGameSupport, alwaysSubtitle, onClick)
     /** The same row with another [labelBadge] (a host's own NEW date: CompanionSettings.rowBadge). */
     fun withLabelBadge(labelBadge: String?) = SettingRow(label, value, badge, header, enabled, labelBadge, labelIcon, iconPixels,
-        subtitle, keywords, opensPage, featured, slider, labelWeight, setting, requiresGameSupport, alwaysSubtitle, onClick)
+        subtitle, keywords, opensPage, featured, slider, labelWeight, labelWraps, setting, requiresGameSupport, alwaysSubtitle, onClick)
 }
+
+/** A cheat's row: its name has the width [value] leaves, and more lines when it needs them. */
+fun cheatRow(name: String, value: String, enabled: Boolean = true, onClick: () -> Unit) =
+    SettingRow(name, value, enabled = enabled, labelWeight = 0.8f, labelWraps = true, onClick = onClick)
+
+/** Why a picture setting is N/A where the device's graphics chip can't do it (no OpenGL ES 3). */
+val NO_GPU = tk("This device's graphics can't run it")
 
 /**
  * Settings' search: the rows whose label, value, subtitle or keywords hold every word of [query]
@@ -169,10 +178,7 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "ASPECT" to "stretch ratio fullscreen full screen size scale 3:2 wide widescreen 16:9 expand zoom",
     "ZOOM" to "expand wide zoom out see further map farther camera distance no right stick r3 touch",
     "AUTO ZOOM IN" to "expand wide zoom close-up closeup dialogue conversation sign menu text box pull in automatic",
-    "AUTO ZOOM: TEXT / SIGNS" to "auto zoom in expand wide close-up closeup dialogue conversation sign text box start menu pull in keep zoom no expand original automatic",
-    "AUTO ZOOM: FULL MENUS" to "auto zoom in expand wide menu menus party bag pokedex trainer card pull in keep zoom no expand original automatic",
-    "AUTO ZOOM: BATTLES" to "auto zoom in expand wide battle battles fight transition pull in keep zoom no expand original automatic",
-    "AUTO ZOOM: TITLE / OTHER" to "auto zoom in expand wide title screen other screens pull in keep zoom no expand original automatic",
+    "AUTO ZOOM" to "auto zoom in expand wide close-up closeup dialogue conversation text signs sign text box start menu full menus party bag pokedex trainer card battle battles fight transition title screen other screens pull in keep zoom no expand original automatic",
     "EXPAND MENUS" to "expand wide menu menus bag pokedex trainer card black bars stripes edges glitch",
     "ROTATION" to "rotation rotate turn orientation portrait landscape upright sideways lock auto rotate screen direction vertical horizontal",
     "DS TOUCH SCREEN" to "bottom screen touch screen middle centre center centred top move position stretch fill full fullscreen bar black bar companion button game screen dual screen thor nintendo ds",
@@ -319,7 +325,7 @@ val SETTINGS_GROUPS: List<Pair<String, List<String>>> = listOf(
     "FF / SPEED" to emptyList(),
     "SOUND" to emptyList(),
     "GAMEPLAY" to listOf(QOL_PAGE, "FLY STYLE", "FLIGHT AREA", "NUZLOCKE", "CHEATS"),
-    "GAME SCREEN" to listOf("ASPECT", "SIDE BARS", "ZOOM", "AUTO ZOOM IN", "AUTO ZOOM: TEXT / SIGNS", "AUTO ZOOM: FULL MENUS", "AUTO ZOOM: BATTLES", "AUTO ZOOM: TITLE / OTHER", "EXPAND MENUS", "LOOK AROUND", "DISPLAY OPTIONS", "FPS / CPU", "SPEED ON SCREEN"),
+    "GAME SCREEN" to listOf("ASPECT", "SIDE BARS", "ZOOM", "AUTO ZOOM IN", "AUTO ZOOM", "EXPAND MENUS", "LOOK AROUND", "DISPLAY OPTIONS", "FPS / CPU", "SPEED ON SCREEN"),
     "ON THE GAME" to listOf("HUD", "BATTLE BUTTONS", "HIDE BATTLE MENU"),
     "SCREENS" to listOf("COMPANION VIEW", "COMPANION BUTTON", "SWAP SCREENS", "SINGLE SCREEN", "ROTATION", "FOLD LAYOUT", "TABLETOP CONTROLS"),
     "DS" to listOf("DS LAYOUT", "DS TOUCH SCREEN", "DS RESOLUTION", "3DS RESOLUTION", "DS CPU BOOST", "DS 60 FPS", "BATTLE ZOOM", "DS CORE", "3DS CORE"),
@@ -334,6 +340,9 @@ val SETTINGS_GROUPS: List<Pair<String, List<String>>> = listOf(
     "CO-OP" to emptyList(),
     "APP" to emptyList(),
 )
+
+/** AUTO ZOOM's grey line, on both screens: it opens a page with a row for each kind of screen. */
+const val AUTO_ZOOM_SAYS = "What text, menus and battles do with your zoom"
 
 /** The pages a HOME row opens instead of rows of its own (the user's call, 2026-11-19), with their rows in order. */
 const val BATTLE_PAGE = "BATTLE"
@@ -479,8 +488,10 @@ fun GroupedRows(
     val groups = if (groupTabs && SettingsLook.tabs) rows.indices.filter { rows[it].header } else emptyList()
     // Inside [RailedWindow] the list draws the window itself, so the group tabs can stay out of it.
     val railed = LocalRailedWindow.current
-    @Composable fun Card(content: @Composable () -> Unit) {
-        if (railed) OptionListWindow(m, Modifier.fillMaxSize(), content = content) else content()
+    @Composable fun Card(tabs: Boolean = false, content: @Composable () -> Unit) {
+        if (railed) androidx.compose.runtime.CompositionLocalProvider(LocalTabsBeside provides tabs) {
+            OptionListWindow(m, Modifier.fillMaxSize(), content = content)
+        } else content()
     }
     // Each row's focus, for a group tab's tap: the next D-pad press lands on the group's first row ([FocusJump]).
     val jump = remember(rows.size) { RowJump(rows.size) }
@@ -516,7 +527,7 @@ fun GroupedRows(
                 FocusJump.target = jump.requesters[first]
             }
             androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxSize()) {
-                Card { GroupedRowsList(rows, m, cursor, onClick, scroll, list, labelWeight, reveal, onRevealed, firstRowFocus, focused, tops.takeIf { list == null }, footer, jump) }
+                Card(tabs = true) { GroupedRowsList(rows, m, cursor, onClick, scroll, list, labelWeight, reveal, onRevealed, firstRowFocus, focused, tops.takeIf { list == null }, footer, jump) }
             }
         }
     }
@@ -620,7 +631,9 @@ private fun GroupTabs(
         holder.step = step
         onDispose { if (holder.step === step) holder.step = null }
     }
-    TabRail(tabs.map { tr(tabOf(it)) }, tabs.indexOf(currentTab), m, outside, height.takeIf { outside }) { pick(it) }
+    // The app's own Settings: a size up, for a finger on a handheld (the user's call on the Retroid Pocket 6, 2026-12-20).
+    val large = outside && !OptionColors.inGame && !LocalShortScreen.current
+    TabRail(tabs.map { tr(tabOf(it)) }, tabs.indexOf(currentTab), m, outside, height.takeIf { outside }, textScale = if (large) 1.25f else 1f) { pick(it) }
 }
 
 /**
@@ -665,14 +678,21 @@ fun TabRail(
     onSelect: (Int) -> Unit,
 ) { KeepCaps {
     val small = rememberGbaTextMetrics(textScale)
-    // A MENU STYLE: folder tabs on the window's left side, touching, the open one running into the window (MODERN: its own
+    // A MENU STYLE: folder tabs on the window's left side, a little apart (the user's call, 2026-12-20), the open one running into the window (MODERN: its own
     // smooth folder tabs, square where they meet the window, a hair apart).
     val folder = outside && OptionColors.joined
     val buttons = modernButtons
-    val gap = if (buttons) 5.dp else if (folder) 0.dp else m.u * if (fill != null) 3 else 2
+    val gap = if (buttons) 5.dp else if (folder) (if (cutBoxes) m.u * 2 else 0.dp) else m.u * if (fill != null) 3 else 2
     // MODERN's tabs are buttons apart from the window, with room for the last one's shadow.
     val foot = if (buttons) 2.dp else 0.dp
-    val tabMin = fill?.let { ((it - foot - gap * (labels.size - 1)) / labels.size.coerceAtLeast(1)) } ?: 0.dp
+    val tabMin = (fill?.let { ((it - foot - gap * (labels.size - 1)) / labels.size.coerceAtLeast(1)) } ?: 0.dp)
+        // A size up ([textScale]): tall enough for a finger, the rail scrolling where they don't all fit.
+        .let { if (buttons && outside && textScale > 1f) maxOf(it, 38.dp) else it }
+        // Whole screen pixels, rounded down: rounded up, the tabs came out a pixel or two taller than the window together,
+        // and the last one lost its bottom line. What's left over goes to the last.
+        .let { with(androidx.compose.ui.platform.LocalDensity.current) { kotlin.math.floor(it.toPx()).toDp() } }
+    val wholeGap = with(androidx.compose.ui.platform.LocalDensity.current) { gap.roundToPx().toDp() }
+    val lastMin = if (fill == null || !folder) tabMin else maxOf(tabMin, fill - foot - (tabMin + wholeGap) * (labels.size - 1))
     // The open tab stays in sight where the rail scrolls: L2 / R2 and the list's own scrolling reach tabs past its end.
     val railScroll = rememberScrollState()
     var view by remember { mutableStateOf(0) }
@@ -703,6 +723,7 @@ fun TabRail(
                 }
             }
             .onSizeChanged { view = it.height }
+            .then(if (outside) Modifier.fadedEnds(railScroll, vertical = true) else Modifier)
             .verticalScroll(railScroll)
             .then(
                 if (buttons && outside) Modifier.padding(end = 8.dp, bottom = foot)
@@ -711,7 +732,7 @@ fun TabRail(
                 else if (outside) Modifier.padding(end = m.u * 4)
                 else Modifier.padding(start = m.u * 4, end = m.u * 6, top = m.u * 4, bottom = m.u * 4),
             ),
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(gap),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(wholeGap),
     ) {
         labels.forEachIndexed { i, label ->
             androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().onPlaced { at ->
@@ -719,7 +740,7 @@ fun TabRail(
                 spans[i] = androidx.compose.ui.geometry.Rect(0f, y, at.size.width.toFloat(), y + at.size.height)
             }) {
                 if (buttons) ModernGroupTab(label, i == selected, small, tabMin, focusable) { onSelect(i) }
-                else if (folder) FolderTab(label, i == selected, small, tabMin, focusable) { onSelect(i) }
+                else if (folder) FolderTab(label, i == selected, small, if (i == labels.lastIndex) lastMin else tabMin, focusable) { onSelect(i) }
                 else GroupTab(label, i == selected, small, tabMin) { onSelect(i) }
             }
         }
@@ -762,6 +783,7 @@ private fun FolderTab(
             .heightIn(min = minHeight)
             .drawBehind {
                 val px = u.toPx()
+                if (cutBoxes) { drawCutPanel(fill, px, openRight = true); return@drawBehind }
                 val reach = if (selected) frame * px else 0f
                 val radius = 3 * px
                 // Run past the right edge (no right-hand frame), cut where the tab meets the window, or past its frame.
@@ -898,7 +920,7 @@ private fun GroupedRowsList(
                 bottomPadding = if (subtitleOf(row) != null) 0.dp else m.u * ONE_LINE_ROW_EXTRA,
                 divider = rows.getOrNull(i + 1)?.header == false, labelBadge = row.labelBadge, labelIcon = row.labelIcon,
                 labelIconSize = if (row.iconPixels > 0) m.u * row.iconPixels else null,
-                valueBadge = row.badge, enabled = row.enabled, subtitle = subtitleOf(row), labelWeight = row.labelWeight ?: labelWeight,
+                valueBadge = row.badge, enabled = row.enabled, subtitle = subtitleOf(row), labelWeight = row.labelWeight ?: labelWeight, labelWraps = row.labelWraps,
                 chevron = row.opensPage, slider = row.slider, cursorArrow = true,
                 // A menu style's bands: every other row of a group.
                 stripe = (i - (rows.subList(0, i).indexOfLast { it.header } + 1)) % 2 == 1,
@@ -975,8 +997,12 @@ internal fun StyledGroupTitle(
     val fill = OptionColors.tint(style.sectionFill)
     val small = rememberGbaTextMetrics(1f)
     if (modernView) {
-        GbaText(tr(label), OptionColors.muted, Color.Transparent, small, bold = true,
-            modifier = modifier.padding(start = u * 8, end = u * 2, top = u * (if (first) 4 else 10), bottom = u * 2).fillMaxWidth())
+        // A solid band of the accent, the list's width, as RETRO's is (the user's call, 2026-12-20: a pale one was too faint).
+        val band = androidx.compose.ui.graphics.lerp(ModernButtons.accent, Color.Black, if (OptionColors.dark) 0.3f else 0f)
+        GbaText(tr(label), Color.White, Color.Transparent, small, bold = true,
+            modifier = modifier.padding(start = u * 2, end = u * 2, top = u * (if (first) 2 else 10), bottom = u * 3).fillMaxWidth()
+                .drawBehind { drawRoundRect(band, cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx())) }
+                .padding(horizontal = u * 6, vertical = u * 3))
         return@KeepCaps
     }
     val text = @Composable { mod: Modifier -> GbaText(tr(label), style.sectionText, style.sectionShadow, small, modifier = mod) }
@@ -984,7 +1010,7 @@ internal fun StyledGroupTitle(
     // The summary pages' section band, the list's width.
     text(
         modifier.padding(start = u * 2, end = u * 2, top = top, bottom = u * 2).fillMaxWidth()
-            .drawBehind { drawPixelRoundRect(fill, radius = u.toPx() * 3, step = u.toPx()) }
+            .sectionBand(fill, u)
             .padding(horizontal = u * 6, vertical = u * 2),
     )
 }}

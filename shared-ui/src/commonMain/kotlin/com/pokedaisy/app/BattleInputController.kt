@@ -797,7 +797,7 @@ class BattleInputController(
         val fade = runCatching { reader.readCoreMemory(f.paletteFade + f.paletteActiveOff, 1)[0].toInt() and 0xFF }.getOrDefault(0)
         val ok = write(f.itemIdVar, byteArrayOf(throwItem.toByte(), (throwItem shr 8).toByte())) &&
             write(f.controllerFuncs + battler * 4, le32bytes((f.completeWhenChose or 1L).toInt())) &&
-            write(f.paletteFade + f.paletteActiveOff, byteArrayOf((fade and 0x7F).toByte()))
+            write(f.paletteFade + f.paletteActiveOff, byteArrayOf((fade and f.paletteActiveMask.inv()).toByte()))
         // A fade from 0 to 0: the palettes as they were before BAG's fade began (its blend colour, on the stack, is
         // never applied at 0).
         if (ok) call(f.beginNormalPaletteFade, -1, 0, 0, 0)

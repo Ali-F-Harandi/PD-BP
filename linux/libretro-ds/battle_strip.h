@@ -10,6 +10,7 @@
 struct DsCompanion;
 struct pd_snapshot;
 
+enum class DsGame;
 enum class DsBattlePanel { Native, Actions, Moves };
 enum class DsBattleLook { Platinum, HeartGold, SoulSilver, Unova, Unova2 };
 struct DsBattleView {
@@ -70,6 +71,15 @@ struct DsBattleStyle {
 };
 extern const DsBattleStyle ds_platinum_battle_style;
 const DsBattleStyle* ds_battle_style(const char* sha1);
+// The strip on a cart no hash knows (a hack): the retail game its header and code run as ([code] = the cart's game code), or
+// Unsupported where there is none.
+DsGame ds_battle_base(const PkNdsFieldGame*,const char* code);
+// Its look, once the cart has given its own species and move names, types and PP (a hack renames and retypes some): NULL
+// where it doesn't, and the touch screen floats in instead. The names go with the next ds_battle_use_retail.
+const DsBattleStyle* ds_battle_use_cart(const std::vector<uint8_t>& rom,const PkNdsFieldGame*,const char* code);
+void ds_battle_use_retail();
+const char* ds_battle_move(const DsBattleView&,int slot);
+int ds_battle_move_type(const DsBattleView&,int slot);
 bool ds_platinum_has_command_art(const uint32_t* lower);
 bool ds_platinum_has_move_art(const uint32_t* lower,const DsBattleView& view);
 inline uint16_t ds_rgb565(uint32_t p) {

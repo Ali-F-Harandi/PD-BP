@@ -542,7 +542,8 @@ object BestEffort {
         if (!inRom(tiles, 512, size) || !inRom(pal, 32, size)) return false
         val p = reader.readCoreMemory(pal, 32)
         if ((0 until 16).any { p[it * 2 + 1].toInt() and 0x80 != 0 }) return false
-        val frame = reader.readCoreMemory(tiles, 512)
+        val raw = reader.readCoreMemory(tiles, 512)
+        val frame = if (FramePackedIcons.isPacked(raw)) monIconTiles(t, tiles, reader::readCoreMemory)?.copyOf(512) ?: return false else raw
         var clear = 0
         for (b in frame) {
             if (b.toInt() and 0x0F == 0) clear++

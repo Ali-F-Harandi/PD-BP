@@ -147,11 +147,19 @@ internal fun decodeMonIcon(t: IconTables, species: Int, shiny: Boolean = false, 
     if (!Gfx.inRom(palDataPtr)) {
         Logs.w("DecompIcon mon $species: palPtr ${palDataPtr.hex(8)} not in ROM (idx=$palIdx)"); return null
     }
-    val tiles = if (t.monIconPacked) MonomythIcons.unpack(rd, tilesPtr) ?: return null else rd(tilesPtr, MON_TILE_BYTES)
+    val tiles = monIconTiles(t, tilesPtr, rd) ?: return null
     var pal = rd(palDataPtr, PAL_BYTES)
     if (shiny && t.monIconPalettes == 0L) pal = shinyIconPalette(t, species, pal, rd) ?: return null
     // 32x64 = 4x8 tiles; UI crops to the first 32x32 frame.
     return Gfx.decode4bpp(tiles, 0, pal, 0, 4, 8)
+}
+
+/** An icon's tiles (both frames) at [ptr]: plain, or unpacked where the game packs them. Null when a packed one doesn't add up. */
+internal fun monIconTiles(t: IconTables, ptr: Long, rd: (Long, Int) -> ByteArray): ByteArray? {
+    if (t.monIconPacked) return MonomythIcons.unpack(rd, ptr)
+    val raw = rd(ptr, MON_TILE_BYTES)
+    if (!FramePackedIcons.isPacked(raw)) return raw
+    return FramePackedIcons.unpack(raw) ?: runCatching { rd(ptr, FramePackedIcons.MAX_BYTES) }.getOrNull()?.let(FramePackedIcons::unpack)
 }
 
 /**

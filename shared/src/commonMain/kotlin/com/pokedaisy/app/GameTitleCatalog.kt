@@ -323,6 +323,7 @@ object GameTitleCatalog {
         "74a6727e4406c35bc2d4f81347a5c5fdb8970663" to "Pokémon Crystal Legacy",
         "44a9b6063f2a18197d4aea662da3eab0612f3981" to "Pokémon Ambrosia",
         "d4bec2e218b5f215e8be0cc026a730bc6dca56ba" to "Pokémon Ambrosia",   // v3.2.0
+        "2b66e7fab2d180f823ffc378bc854b1c51830fee" to "Pokémon Ambrosia",   // v3.2.2
         // Polished Crystal 3.2.0 - 3.2.3: every official release build (normal, faithful, their debug builds).
         "6930b48af5844d373e3c9130f26d6dd1084cf4ed" to "Pokémon Polished Crystal",
         "beb8b38280af59e9ef84be12684a6ecf09021c9b" to "Pokémon Polished Crystal",

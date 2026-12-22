@@ -98,7 +98,7 @@ fun RaAccountScreen(
                 }
                 OptionLine(
                     tk("PROGRESS POPUPS"), onOff(prefs.raProgressPopups), selected = false, m,
-                    height = m.rowHeight * 1.2f + m.lineHeight, enabled = prefs.raPopups,
+                    height = m.rowHeight * 1.2f + m.lineHeight, enabled = prefs.raPopups, stripe = true,
                     subtitle = "A notice when a counting achievement gets closer",
                     labelBadge = NewFeatures.badge(NewFeatures.RA_POPUPS),
                 ) {

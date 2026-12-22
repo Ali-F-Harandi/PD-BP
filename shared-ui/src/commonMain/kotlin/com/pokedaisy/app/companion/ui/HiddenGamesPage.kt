@@ -47,7 +47,7 @@ fun <T> HiddenGamesPage(
                     hidden.forEachIndexed { i, rom ->
                         OptionLine(
                             label(rom), tk("SHOW"), selected = false, m,
-                            height = m.rowHeight * 1.2f, labelWeight = 0.8f, divider = i < hidden.lastIndex,
+                            height = m.rowHeight * 1.2f, labelWeight = 0.8f, divider = i < hidden.lastIndex, stripe = i % 2 == 1,
                         ) {
                             onUnhide(rom)
                         }

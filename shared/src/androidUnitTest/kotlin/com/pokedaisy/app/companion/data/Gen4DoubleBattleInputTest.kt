@@ -53,7 +53,7 @@ class Gen4DoubleBattleInputTest {
     }
 
     @Test fun `the first picking its target stays the one asked`() {
-        assertEquals(BATTLE_POS_PLAYER_LEFT to BATTLE_INPUT_BUSY,
+        assertEquals(BATTLE_POS_PLAYER_LEFT to BATTLE_INPUT_TARGET_SELECT,
             readGen4BattleInputAt(memory(intArrayOf(6, 13, 0, 13)), battle))
     }
 

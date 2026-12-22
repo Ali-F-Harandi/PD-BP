@@ -16,6 +16,12 @@ sealed class SteadyMusicSource {
         is GameBoy -> Gen1Music.current(reader, tables)
     }
 
+    /** Where the game's own music stands in its song, where that can be read (GBA); null counts every frame. */
+    fun playhead(reader: MemoryReader): SongPlayhead? = when (this) {
+        Gba -> FfMusicKey.playhead(reader)
+        is GameBoy -> null
+    }
+
     fun renderer(
         rom: Path,
         crc: String,

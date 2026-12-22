@@ -78,7 +78,7 @@ const games = betaGameCount(beta?.add);
     100% { transform: none; }
   }
   .btm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .btm-title { display: flex; align-items: center; gap: 12px; font-size: var(--t-l); letter-spacing: 0.0625em; font-weight: 700; }
+  .btm-title { display: flex; align-items: center; gap: 12px; font-size: var(--t-l); font-weight: 700; }
   .btm-title .chip { font-size: var(--t-xs); font-weight: 400; text-shadow: none; }
   .btm-close { margin: -8px -8px 0 0; }
   .btm-lead { font-size: var(--r-m); line-height: 1.5; color: var(--ink-2); }
@@ -86,10 +86,10 @@ const games = betaGameCount(beta?.add);
   .btm-steps li { display: grid; grid-template-columns: 32px 1fr; gap: 12px; align-items: start; }
   .btm-n { display: grid; place-items: center; width: 28px; height: 28px; background: var(--red); color: #fff; font-size: var(--t-s); }
   .btm-step { display: grid; gap: 10px; font-size: var(--r-m); line-height: 1.5; }
-  .btm-step b { font-family: var(--font-pixel); font-weight: normal; font-size: 1.05em; letter-spacing: 0.04em; }
+  .btm-step b { font-family: var(--font-pixel); font-weight: normal; }
   .btm-apk { justify-content: center; flex-wrap: wrap; justify-self: start; }
   .btm-ver { font-size: var(--t-s); opacity: 0.85; }
-  .btm-gh { display: inline-flex; align-items: center; gap: 8px; justify-self: center; color: var(--blue); text-decoration: none; letter-spacing: 0.0625em; }
+  .btm-gh { display: inline-flex; align-items: center; gap: 8px; justify-self: center; color: var(--blue); text-decoration: none; }
   .btm-gh:hover { text-decoration: underline; }
   /* GitHub's mark is black: white in dark mode, as in the header. */
   :global(:root[data-scheme='dark']:not([data-theme])) .btm-gh :global(.pixel) { filter: brightness(0) invert(0.95); }

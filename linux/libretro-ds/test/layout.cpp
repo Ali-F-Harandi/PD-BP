@@ -12,7 +12,25 @@
 extern "C" {
 #include "../../side_bars.h"
 }
+// The press that closes a menu is the menu's until it's let go; one held since before it is the game's again.
+void check_menu_keys(){
+  DsMenuKeys k;
+  const unsigned a=1,b=2,down=4,all=~0u;
+  unsigned was=0;
+  const auto game=[&](unsigned held,bool menu){ // what the game gets
+    const unsigned pressed=held&~was;
+    was=held;
+    return held&~k.frame(pressed,held,menu?all:0);
+  };
+  assert(game(a,false)==a && game(0,false)==0);       // no menu: the game's own press
+  assert(game(down,false)==down && game(down,true)==0); // walking, and a menu opens
+  assert(game(down|a,true)==0);                       // A picks a tile, which closes the menu
+  assert(game(down|a,false)==down && game(down|a,false)==down); // the same press, still down
+  assert(game(down,false)==down && game(down|a,false)==(down|a)); // let go, then a press of its own
+  assert(game(0,false)==0 && game(b,true)==0 && game(b,false)==0 && game(0,false)==0 && game(b,false)==b);
+}
 int main(){
+  check_menu_keys();
   const int field=PK_NDS_FIELD_KNOWN|PK_NDS_FIELD_SCREEN;
   DsScenePolicy s;
   for(int i=0;i<19;i++){s.tick(field,false,false,true);assert(!s.hud);}

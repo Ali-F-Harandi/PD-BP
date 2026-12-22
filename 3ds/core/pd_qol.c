@@ -243,6 +243,12 @@ bool pd_qol_ball_find(const uint8_t* rom, size_t size, uint32_t completeWhenChos
     if (u16(rom + c) != 0xB500 || u16(rom + c + 0x1A) != 0x8801) return false;
     uint32_t fade = ldr_lit(rom, size, c + 0x0C), item = ldr_lit(rom, size, c + 0x18);
     if (!ewram_addr(fade) || !ewram_addr(item)) return false;
+    // The fade's `active` as the function tests it, `ldrb r1, [r0, #off]; movs r0, #mask; ands r0, r1`: Epsilon Emerald's
+    // sits at +0x11 bit 0, and clearing retail's bit there left the fade to black running.
+    const uint16_t ldrb = u16(rom + c + 0x0E), movs = u16(rom + c + 0x10);
+    const int mask = movs & 0xFF;
+    if ((ldrb & 0xF83F) != 0x7801 || (movs & 0xFF00) != 0x2000 || u16(rom + c + 0x12) != 0x4008 || !mask || (mask & (mask - 1)))
+        return false;
     static const int BEFORE[2] = { 0x3C, 0x38 }; // FireRed / LeafGreen / Emerald, then Ruby / Sapphire
     long open = -1;
     for (int k = 0; k < 2 && open < 0; k++) {
@@ -268,6 +274,6 @@ bool pd_qol_ball_find(const uint8_t* rom, size_t size, uint32_t completeWhenChos
     long call = bl_target(rom, size, (size_t)start + 0x10);
     if (call < 0) return false;
     *out = (struct pd_qol_ball) { controllerFuncs, ROM_BASE + (uint32_t)open, ROM_BASE + (uint32_t)c, item, fade,
-                                  ROM_BASE + (uint32_t)call, 7 };
+                                  ROM_BASE + (uint32_t)call, (ldrb >> 6) & 0x1F, mask };
     return true;
 }

@@ -227,7 +227,7 @@ class BoundlessBlack2Test {
         assertEquals("Gengarite", names.item(639))
         val d = NdsArt.readBoundless(path)!!
         val t = d.tables
-        assertEquals(BoundlessBlack2.LAST_SPECIES, t.speciesTypes.keys.max())
+        assertEquals(1546, t.speciesTypes.keys.max())                         // the species to 1085, then the forms' records
         assertEquals(SpeciesTypes(9, 9), t.speciesTypes[35])                  // Fairy is the app's 9
         assertEquals(SpeciesTypes(6, 9), t.speciesTypes[721])                 // an added species: Bug / Fairy
         assertEquals(SpeciesTypes(10, 10), t.speciesTypes[498])
@@ -327,7 +327,10 @@ class BoundlessBlack2Test {
         assertFalse("built once", NdsArt.extractTo(rom.toOkioPath(), out.toOkioPath()))
         val icons = File(out, NdsArt.BOUNDLESS_ICONS)
         for (species in listOf(1, 498, 649, 650, 710, 721, 1000, 1085)) assertTrue("$species", File(icons, "$species.png").length() > 100)
-        assertFalse(File(icons, "700.png").exists())                          // between the egg and the added species: none
+        assertFalse(File(icons, "709.png").exists())                          // between the egg and the added species: only forms
+        assertFalse(File(icons, "1221.png").exists())
+        for (form in listOf(685, 708, 1222, 1256, 1546)) assertTrue("$form", File(icons, "$form.png").length() > 100)
+        assertFalse(File(icons, "1256.png").readBytes().contentEquals(File(icons, "38.png").readBytes()))
         val items = File(out, NdsArt.BOUNDLESS_ITEMS)
         for (item in listOf(1, 534, 639, 1024)) assertTrue("$item", File(items, "$item.png").length() > 100)
         assertFalse(File(out, NdsArt.BLACK2_ICONS).exists())                  // nothing of a retail Black 2's written
@@ -336,7 +339,8 @@ class BoundlessBlack2Test {
         assertEquals(512 to 168, map.width to map.height)
         // The DEX: a line per species, retail's and the added ones', their pictures.
         val lines = File(out, NdsArt.BOUNDLESS_DEX).readLines()
-        assertEquals(649 + BoundlessBlack2.NEW_SPECIES_COUNT, lines.size)
+        val forms = NdsArt.readBoundless(rom.toOkioPath())!!.forms
+        assertEquals(649 + BoundlessBlack2.NEW_SPECIES_COUNT + forms.size, lines.size)
         val froakie = lines.first { it.startsWith("710\t") }.split('\t')
         assertEquals("Bubble Frog Pokémon", froakie[1])
         assertTrue(froakie[2], froakie[2].contains("bubbles"))
@@ -347,7 +351,14 @@ class BoundlessBlack2Test {
         val entry = Gen4Dex.entry(GEN5_DEX_BOUNDLESS, 656)!!                  // FROAKIE, No. 656
         assertEquals(710 to "Bubble Frog", entry.species to entry.category)
         assertEquals(11 to 11, entry.type1 to entry.type2)                  // Water
+        // A form's row: its own moves, its species' page left as it was and no evolutions of its own.
+        val page = Gen4Dex.entry(GEN5_DEX_BOUNDLESS, 38)!!
+        assertEquals(Triple(38, 10, 10), Triple(page.species, page.type1, page.type2))     // Fire
+        assertTrue(Gen4Dex.levelUp(GEN5_DEX_BOUNDLESS, 1255)!!.any { it.move == 181 })     // Powder Snow
+        assertTrue(Gen4Dex.levelUp(GEN5_DEX_BOUNDLESS, 37)!!.none { it.move == 181 })
+        assertTrue(Gen4Dex.machines(GEN5_DEX_BOUNDLESS, 1256)!!.map { it.move } != Gen4Dex.machines(GEN5_DEX_BOUNDLESS, 38)!!.map { it.move })
         val evos = Gen4Dex.evolutions(GEN5_DEX_BOUNDLESS)!!
+        assertTrue(evos.keys.none { BoundlessBlack2.isForm(it) })
         assertEquals(listOf(711), evos[710]!!.map { it.to })
         // The hack's own methods: SYLVEON (friendship and a Fairy move), ESPEON (friendship by day).
         assertEquals(listOf(EvoReq.LevelUp, EvoReq.Friendship, EvoReq.KnowsMoveType(9)), evos[133]!!.first { it.to == 923 }.reqs)
@@ -1193,6 +1204,117 @@ class BoundlessBlack2Test {
             val tepig = Gen4Dex.machines(GEN5_DEX_BOUNDLESS, 498)!!
             assertTrue(f.name, tepig.any { it.label == "TM101" && it.move == 231 })
             assertEquals(f.name, tepig.sortedWith(compareBy({ it.label.startsWith("HM") }, { it.label.drop(2).toInt() })), tepig)
+        }
+    }
+
+    @Test
+    fun `the carts - every form's own record and picture, the same on every build`() {
+        val carts = listOf(rom, rom108, rom109, romDefinitive, romOverworld, rom1010, rom110, romDefinitive110).filter { it.isFile }
+        assumeTrue("no Boundless Black 2 ROM in $nds", carts.isNotEmpty())
+        fun key(f: BoundlessBlack2.Form) = listOf(f.id, f.species, f.form, f.icon, f.palette, f.front)
+        val read = carts.parallelStream().map { NdsArt.readBoundless(it.toOkioPath())!! }.toList()
+        read.forEach { assertEquals(it.build.version, read[0].forms.map(::key), it.forms.map(::key)) }
+        val d = read[0]
+        assertEquals(d.forms.size, d.forms.distinctBy { it.id }.size)
+        assertEquals(BoundlessBlack2.FORM_ROWS, d.forms.count { it.icon >= 1127 })              // every row of the table is used
+        assertTrue(d.forms.filter { it.icon < 1127 }.all { it.front == it.icon * 20 })         // retail's own forms: the picture under the icon's number
+        assertEquals((1222..1546).toSet(), d.forms.map { it.id }.filter { it > 708 }.toSet())   // and every added record
+        assertTrue(d.forms.all { BoundlessBlack2.isForm(it.id) && !BoundlessBlack2.isForm(it.species) })
+        activeGame = GameKind.BLACK2
+        boundlessBlack2 = true
+        BoundlessBlack2.data = d
+        NdsArt.names = NdsArt.readNames(carts[0].toOkioPath())
+        fun types(id: Int) = d.tables.speciesTypes[id]!!.let { it.type1 to it.type2 }
+        // NINETALES' other form: Ice / Fairy, under its species' name and number (the game's own summary, headless).
+        assertEquals(1256, d.formSpecies(38, 1))
+        assertEquals(15 to 9, types(1256))
+        assertEquals(10 to 10, types(38))
+        assertEquals("Ninetales", speciesName(1256))
+        assertEquals(38, BoundlessBlack2.nationalOf(1256))
+        assertEquals(38, baseSpeciesOf(1256))
+        assertEquals(38, d.formSpecies(38, 0))
+        assertEquals(38, d.formSpecies(38, 9))                                                  // no such form
+        // Retail's own forms, in retail's records: ROTOM's five, DEOXYS' three, SHAYMIN's.
+        assertEquals((692..696).toList(), (1..5).map { d.formSpecies(479, it) })
+        assertEquals(listOf(10, 11, 15, 2, 12), (1..5).map { types(d.formSpecies(479, it)).second })
+        assertEquals((685..687).toList(), (1..3).map { d.formSpecies(386, it) })
+        assertEquals(12 to 2, types(d.formSpecies(492, 1)))
+        assertEquals("Rotom", speciesName(692))
+        // One that only looks different has no record: its species.
+        assertEquals(201, d.formSpecies(201, 5))
+        // An added species' form, by its species' number.
+        assertEquals(BoundlessBlack2.nationalOf(712), BoundlessBlack2.nationalOf(d.formSpecies(712, 1)))
+        // A hunt for the species takes any form of it, one for a form that form alone.
+        assertTrue(Hunt(0, target = 38).wants(1256))
+        assertFalse(Hunt(0, target = 1256).wants(38))
+        // Another game's ids are its own.
+        boundlessBlack2 = false
+        assertEquals(1256, baseSpeciesOf(1256))
+    }
+
+    @Test
+    fun `a form's table that isn't where it was - its species, never another's picture`() {
+        val arm9 = ByteArray(0xC0000)
+        assertTrue(BoundlessBlack2.formPictures(arm9, BoundlessBlack2.V1_0).isEmpty())
+        assertTrue(BoundlessBlack2.formPictures(ByteArray(16), BoundlessBlack2.V1_0).isEmpty())
+        assertEquals(38, BoundlessBlack2.formSpecies(38, 1))                                    // no cart read
+    }
+
+    /** [base]'s RAM with [bytes] over it at their addresses. */
+    private fun poked(base: MemoryReader, vararg bytes: Pair<Long, ByteArray>) = object : MemoryReader {
+        override fun readCoreMemory(addr: Long, size: Int): ByteArray = base.readCoreMemory(addr, size).also {
+            for ((at, b) in bytes) for (i in b.indices) (at + i - addr).let { o -> if (o in 0 until size) it[o.toInt()] = b[i] }
+        }
+    }
+
+    @Test
+    fun `an Alolan Pokemon - PARTY, BATTLE and BOXES in its own form`() {
+        assumeTrue("no Definitive Edition ROM at $romDefinitive", romDefinitive.isFile)
+        val fixture = "boundless_black2_definitive_form_battle"
+        val base = FixtureMemoryReader.load(fixture)
+        NdsArt.names = NdsArt.readNames(romDefinitive.toOkioPath())
+        BoundlessBlack2.data = NdsArt.readBoundless(romDefinitive.toOkioPath())
+        val t = read(fixture, BoundlessBlack2.DEFINITIVE, base)
+        assertEquals(1256 to 5, t.party[0].species to t.party[0].level)
+        assertEquals(SpeciesTypes(15, 9), activeSpeciesTypeData[t.party[0].species])
+        val me = t.battleMons[BATTLE_POS_PLAYER_LEFT]
+        assertEquals(1256, me.species)
+        assertEquals(15 to 9, me.type1 to me.type2)
+        assertEquals(66, me.ability)
+        assertEquals(501, t.battleMons[BATTLE_POS_OPPONENT_LEFT].species)                       // no form: itself
+        assertTrue(1256 !in t.pokedex!!.seen)
+
+        // The battle's struct in another form (one that changed there), HP down: the party's Pokemon is still that one.
+        val param = 0x022A2EE4L
+        assertEquals(38, base.readCoreMemory(param + 0x0C, 1)[0].toInt())
+        val struct = listOf(0x022A2EE4L, 0x022A332CL)
+        val changed = read(fixture, BoundlessBlack2.DEFINITIVE, poked(base, *struct.flatMap {
+            listOf(it + 0x141 to byteArrayOf(0), it + 0x10 to byteArrayOf(7))
+        }.toTypedArray()))
+        assertEquals(38, changed.battleMons[BATTLE_POS_PLAYER_LEFT].species)
+        assertEquals(38 to 7, changed.party[0].species to changed.party[0].hp)
+
+        // The same record in the PC: the form's picture and base stats (67 / 81 its Attack, 109 its Speed).
+        val cfg = gen5ConfigFor(GameKind.BLACK2)!!
+        val image = gen5Image({ a, n -> base.readCoreMemory(a, n) }, cfg)
+        val record = base.readCoreMemory(image + cfg.partyOff + 8, 0x88)
+        DsBoxes.gen5 = NdsArt.readGen5SaveTables(romDefinitive.toOkioPath())
+        try {
+            val boxes = DsBoxes.gen5Boxes(poked(base, image + 0x400 to record), image)
+            assertNotNull(boxes)
+            val mon = boxes!!.boxes[0].mons[0]!!
+            assertEquals(1256 to 5, mon.species to mon.level)
+            val stats = mon.stats!!
+            val base5 = listOf(73, 67, 75, 109, 81, 100)
+            val expected = base5.indices.map { i ->
+                val n = (2 * base5[i] + stats.ivs[i] + stats.evs[i] / 4) * 5 / 100
+                val up = stats.nature / 5
+                val down = stats.nature % 5
+                if (i == 0) n + 15 else (n + 5) * (if (up == down) 10 else if (i - 1 == up) 11 else if (i - 1 == down) 9 else 10) / 10
+            }
+            assertEquals(expected, stats.stats)
+        } finally {
+            DsBoxes.reset()
         }
     }
 }

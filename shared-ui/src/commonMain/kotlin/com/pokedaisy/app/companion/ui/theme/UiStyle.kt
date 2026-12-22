@@ -113,7 +113,7 @@ internal val MODERN_FAMILY = RETRO_FAMILY
 private val themedPalettes = HashMap<List<Any?>, UiStylePalette?>()
 
 /**
- * [style]'s palette in a THEME's [hue] (null: POKéDAISY, the default): SUMMARY MINT drawn in PokeDaisy's blues
+ * [style]'s palette in a THEME's [hue] (null: POKEDAISY, the default): SUMMARY MINT drawn in PokeDaisy's blues
  * ([retroStylePalette], the user's call 2026-11-22), VIEW MODERN's in its own ([modernStylePalette]), a theme with a hue
  * moving either to it. Cached: OptionColors asks on every colour.
  */
@@ -323,7 +323,7 @@ fun modernStylePalette(dark: Boolean): UiStylePalette = if (!dark) UiStylePalett
     titleLayers = listOf(Color(0xFF3463D2) to 1),
     listFill = Color(0xFFFFFFFF),
     listLayers = listOf(Color(0xFFD5DCEA) to 1),
-    stripe = Color(0xFFF5F7FC), rule = null, selected = Color(0xFFE5EDFF),
+    stripe = Color(0xFFEFF3FB), rule = null, selected = Color(0xFFE5EDFF),
     label = Color(0xFF232B40), labelShadow = Color.Transparent,
     sectionFill = Color(0xFF5A86EA), sectionText = Color(0xFFFFFFFF), sectionShadow = Color.Transparent,
     arrow = Color(0xFF3D6FE0),
@@ -354,7 +354,7 @@ fun modernStylePalette(dark: Boolean): UiStylePalette = if (!dark) UiStylePalett
     titleLayers = listOf(Color(0xFF2A4FB0) to 1),
     listFill = Color(0xFF1C2333),
     listLayers = listOf(Color(0xFF333D55) to 1),
-    stripe = Color(0xFF20283A), rule = null, selected = Color(0xFF2B3A62),
+    stripe = Color(0xFF232C41), rule = null, selected = Color(0xFF2B3A62),
     label = Color(0xFFE8ECF5), labelShadow = Color.Transparent,
     sectionFill = Color(0xFF2F55B8), sectionText = Color(0xFFFFFFFF), sectionShadow = Color.Transparent,
     arrow = Color(0xFF8AAEFF),
@@ -384,7 +384,7 @@ fun modernStylePalette(dark: Boolean): UiStylePalette = if (!dark) UiStylePalett
 
 /**
  * SUMMARY MINT's build (a framed header joined to a framed list, section bands, keys, cells) in PokeDaisy's blues
- * (#3D6FE0, the brand's; the user's call, 2026-11-22: the POKéDAISY theme's look instead of Emerald's teal), the list's
+ * (#3D6FE0, the brand's; the user's call, 2026-11-22: the POKEDAISY theme's look instead of Emerald's teal), the list's
  * frame band 2 GBA pixels. [uiStylePalette]'s SUMMARY MINT keeps the teal it was sampled in, for reference.
  */
 fun retroStylePalette(dark: Boolean): UiStylePalette = if (!dark) UiStylePalette(

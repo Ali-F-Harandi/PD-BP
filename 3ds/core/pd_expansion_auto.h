@@ -40,6 +40,10 @@ int pd_xauto_why(void);
 struct pd_config* pd_xauto_config(const struct pd_xauto* x, const uint32_t sites[], const uint8_t* rom);
 void pd_xauto_free(struct pd_config* c);
 
+// All of it for a game nothing else reads (no config, not blocked), at its start: [g] is read with what's returned until
+// pd_xauto_free, NULL when it isn't such a game. The search of its code is kept per ROM where the host keeps the ROM art.
+struct pd_config* pd_xauto_setup(struct pd_game* g, struct pd_xauto* x);
+
 // [c] fitted to the running game (reads only): the bag and money made readable once the key hiding them is known, and in a
 // battle the BattlePokemon size at which the foe reads as a Pokemon of this game. True once the bag and money are known.
 bool pd_xauto_settle(struct pd_config* c, const struct pd_xauto* x, pd_read_fn read, void* ctx);

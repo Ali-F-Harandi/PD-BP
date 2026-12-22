@@ -316,7 +316,7 @@ void pd_game_detect(struct pd_game* g, const uint8_t* header, size_t romSize) {
 // Game Boy games: a config with the Gen 3 fields empty, the reader's addresses (pd_gb.c) and the game's own names.
 extern const struct pd_text pd_text_gb_yellow, pd_text_gb_yellow_de, pd_text_gb_yellow_fr, pd_text_gb_yellow_it,
     pd_text_gb_yellow_es, pd_text_gb_yellow_legacy, pd_text_gb_brown, pd_text_gb_brown_v601, pd_text_gb_shin_red, pd_text_gb_pure_rgb, pd_text_gb_crystal, pd_text_gb_gold_silver, pd_text_gb_crystal_de, pd_text_gb_gold_silver_de,
-    pd_text_gb_crystal_clear, pd_text_gb_prism, pd_text_gb_polished, pd_text_gb_polished_faithful;
+    pd_text_gb_crystal_clear, pd_text_gb_prism, pd_text_gb_ambrosia, pd_text_gb_polished, pd_text_gb_polished_faithful;
 #define PD_GB_BAG { PD_POCKET_ITEMS, PD_POCKET_BALLS, PD_POCKET_TMHM, PD_POCKET_BERRIES, PD_POCKET_KEY }
 #define PD_GB_CONFIG(NAME, GB, TEXT) \
     static const struct pd_config PD_GB_CONFIG_##NAME = { .text = &pd_text_##TEXT, .gb = &GB, .bagOrder = PD_GB_BAG, .bagCount = 5 };
@@ -348,7 +348,8 @@ PD_GB_CONFIG(CRYSTAL_CLEAR, pd_gb_crystal_clear, gb_crystal_clear)
 PD_GB_CONFIG(PRISM, pd_gb_prism, gb_prism)
 PD_GB_CONFIG(YUME_BLUE, pd_gb_yume_blue, gb_yellow)
 PD_GB_CONFIG(CRYSTAL_LEGACY, pd_gb_crystal_legacy, gb_crystal)
-PD_GB_CONFIG(AMBROSIA, pd_gb_ambrosia, gb_crystal)
+PD_GB_CONFIG(AMBROSIA, pd_gb_ambrosia, gb_ambrosia)
+PD_GB_CONFIG(AMBROSIA_1_9, pd_gb_ambrosia_1_9, gb_crystal)
 PD_GB_CONFIG(POLISHED, pd_gb_polished, gb_polished)
 PD_GB_CONFIG(POLISHED_FAITHFUL, pd_gb_polished, gb_polished_faithful)
 
@@ -381,7 +382,10 @@ struct gb_rom {
 static const struct gb_rom GB_ROMS[] = {
     {"65f409e0677cdb0cfefeb2f981136cc84ba45a1c", &PD_GB_CONFIG_YUME_BLUE, "Pokémon Yume Blue (unverified)"},
     {"74a6727e4406c35bc2d4f81347a5c5fdb8970663", &PD_GB_CONFIG_CRYSTAL_LEGACY, "Pokémon Crystal Legacy (unverified)"},
-    {"0d96cd8447788dd72392e4983df2115bf40e9315", &PD_GB_CONFIG_AMBROSIA, "Pokémon Ambrosia (unverified)"},
+    {"0d96cd8447788dd72392e4983df2115bf40e9315", &PD_GB_CONFIG_AMBROSIA_1_9, "Pokémon Ambrosia (unverified)"},
+    {"44a9b6063f2a18197d4aea662da3eab0612f3981", &PD_GB_CONFIG_AMBROSIA, "Pokémon Ambrosia"}, // v3.2.1
+    {"d4bec2e218b5f215e8be0cc026a730bc6dca56ba", &PD_GB_CONFIG_AMBROSIA, "Pokémon Ambrosia"}, // v3.2.0
+    {"2b66e7fab2d180f823ffc378bc854b1c51830fee", &PD_GB_CONFIG_AMBROSIA, "Pokémon Ambrosia"}, // v3.2.2
     {"ea9bcae617fdf159b045185467ae58b2e4a48b9a", &PD_GB_CONFIG_RED, "Pokémon Red"},
     {"d7037c83e1ae5b39bde3c30787637ba1d4c48ce2", &PD_GB_CONFIG_BLUE, "Pokémon Blue"},
     {"cc7d03262ebfaf2f06772c1a480c7d9d5f4a38e1", &PD_GB_CONFIG_YELLOW, "Pokémon Yellow"},
@@ -579,6 +583,28 @@ static const struct known_rom KNOWN_ROMS[] = {
     {"52aeda81ffe21d0e130d706d5ac5381d8d922425", &PD_CONFIG_AZOTH, PD_GAME_FIRERED, "Pokémon Azoth", PD_GUIDE_NONE}, // Beta 32
     {"b0d6b91356ee4d4c8f8c70020fe0352c391a12e2", &PD_CONFIG_RHYTHM, PD_GAME_FIRERED, "Pokémon Rhythm", PD_GUIDE_NONE},
     {"6df2b5dcf6bcea936c643929146b336246c4a210", &PD_CONFIG_RHYTHM_V1_6_0, PD_GAME_FIRERED, "Pokémon Rhythm", PD_GUIDE_NONE},
+    {"34d5478fd6d91e3081b7d46bfbbb7b68f47a10a0", &PD_CONFIG_RHYTHM_V1_7_1, PD_GAME_FIRERED, "Pokémon Rhythm", PD_GUIDE_NONE},
+    {"9e8256086f1e41ac137ccd895444e93ee3fc4132", &PD_CONFIG_CRYSTAL_ADVANCE_REDUX, PD_GAME_FIRERED,
+     "Pokémon Crystal Advance Redux", PD_GUIDE_NONE},
+    {"c34a4401f2fe86c515fc6d9a6d231224a98f55d5", &PD_CONFIG_FRLG_PLUS, PD_GAME_FIRERED, "Pokémon FireRed & LeafGreen+",
+     PD_GUIDE_NONE},
+    {"ab3bc012598d73dce965450df79893aeff97c834", &PD_CONFIG_MODERN_EMERALD, PD_GAME_EMERALD, "Pokémon Modern Emerald",
+     PD_GUIDE_NONE},
+    {"8decf0571ba3f17d31c76168346e240a14e248ce", &PD_CONFIG_EPSILON_EMERALD, PD_GAME_EMERALD, "Pokémon Epsilon Emerald",
+     PD_GUIDE_NONE},
+    {"fec5d3190cf396fa21d4bed815f088289501a78d", &PD_CONFIG_EPSILON_EMERALD_V1_0_3, PD_GAME_EMERALD, "Pokémon Epsilon Emerald",
+     PD_GUIDE_NONE},
+    {"879133929202eb7adf6bd130e0dcf233c89c85f9", &PD_CONFIG_EPSILON_EMERALD_V1_0_4, PD_GAME_EMERALD, "Pokémon Epsilon Emerald",
+     PD_GUIDE_NONE},
+    {"1ee631faecf8aad1c7c12fe12cdb96d6e308a21b", &PD_CONFIG_EPSILON_EMERALD_V1_0_5, PD_GAME_EMERALD, "Pokémon Epsilon Emerald",
+     PD_GUIDE_NONE},
+    {"5efff35296f6510b56400861514a03d5887e8fa7", &PD_CONFIG_EPSILON_EMERALD_V1_0_6, PD_GAME_EMERALD, "Pokémon Epsilon Emerald",
+     PD_GUIDE_NONE},
+    // Light Platinum+ is Ruby rev 0 edited in place: without these its header reads it as Ruby, with Ruby's names and places.
+    {"06efa7979977e0020f38787b62077d1e4e2a7cfc", &PD_CONFIG_LIGHT_PLATINUM, PD_GAME_EMERALD, "Pokémon Light Platinum",
+     PD_GUIDE_NONE},
+    {"a4dc4641d54b41bda3a89b6180a3d2cb86b3f24e", &PD_CONFIG_LIGHT_PLATINUM_B, PD_GAME_EMERALD, "Pokémon Light Platinum",
+     PD_GUIDE_NONE},
     {"20dfaea1d5317cf95fe0b493208edce7d50b865f", &PD_CONFIG_GHOST_GREY, PD_GAME_FIRERED, "Pokémon Ghost Grey",
      PD_GUIDE_GHOST_GREY},
     {"74337272566a74625d6dedefe47d2d153eb48ec1", &PD_CONFIG_GHOST_GREY, PD_GAME_FIRERED, "Pokémon Ghost Grey",
@@ -959,6 +985,7 @@ static const struct pd_candidate CANDIDATES[] = {
     {"ASH_GRAY", "FIRERED", "BPR BPG", "Pokémon Ash Gray", &PD_CONFIG_ASH_GRAY, PD_GUIDE_NONE},
     {"SWORD_SHIELD", "SWORD_SHIELD", "BPR BPG", "Sword and Shield Ultimate Plus", &PD_CONFIG_SWORD_SHIELD, PD_GUIDE_NONE},
     {"GS_CHRONICLES", "GS_CHRONICLES", "BPR BPG", "Pokémon GS Chronicles", &PD_CONFIG_GS_CHRONICLES, PD_GUIDE_NONE},
+    {"CRYSTAL_ADVANCE_REDUX", "FIRERED", "BPR BPG", "Pokémon Crystal Advance Redux", &PD_CONFIG_CRYSTAL_ADVANCE_REDUX, PD_GUIDE_NONE},
     {"RHYTHM", "RHYTHM", "BPR BPG", "Pokémon Rhythm v1.4.0", &PD_CONFIG_RHYTHM, PD_GUIDE_NONE},
     {"SUPER_DARK_WORSHIP", "SUPER_DARK_WORSHIP", "BPR BPG", "Pokémon Super Dark Worship", &PD_CONFIG_SUPER_DARK_WORSHIP, PD_GUIDE_NONE},
     {"AZOTH", "AZOTH", "BPR BPG", "Pokémon Azoth", &PD_CONFIG_AZOTH, PD_GUIDE_NONE},
@@ -978,6 +1005,8 @@ static const struct pd_candidate CANDIDATES[] = {
     {"EMERALD_FR", "EMERALD", "BPE", "Pokémon Émeraude", &PD_CONFIG_EMERALD_FR, PD_GUIDE_NONE},
     {"EMERALD_IT", "EMERALD", "BPE", "Pokémon Smeraldo", &PD_CONFIG_EMERALD_IT, PD_GUIDE_NONE},
     {"EMERALD_JA", "EMERALD", "BPE", "Pocket Monsters Emerald", &PD_CONFIG_EMERALD_JA, PD_GUIDE_NONE},
+    {"EPSILON_EMERALD_V1_0_3", "EMERALD", "BPE", "Pokémon Epsilon Emerald v1.0.3", &PD_CONFIG_EPSILON_EMERALD_V1_0_3, PD_GUIDE_NONE},
+    {"EPSILON_EMERALD_V1_0_5", "EMERALD", "BPE", "Pokémon Epsilon Emerald v1.0.5", &PD_CONFIG_EPSILON_EMERALD_V1_0_5, PD_GUIDE_NONE},
     {"HEART_AND_SOUL", "HEART_AND_SOUL", "BPE", "Pokémon Heart and Soul", &PD_CONFIG_HEART_AND_SOUL, PD_GUIDE_NONE},
     {"LAZARUS", "LAZARUS", "BPE", "Pokémon Lazarus", &PD_CONFIG_LAZARUS, PD_GUIDE_NONE},
     {"SOULGOLD", "SOULGOLD", "BPE", "Pokémon SoulGold v1.1", &PD_CONFIG_SOULGOLD, PD_GUIDE_NONE},
@@ -1018,6 +1047,8 @@ static const struct pd_candidate CANDIDATES[] = {
     {"RECORDKEEPERS", "RECORDKEEPERS", "BPE", "Pokémon RecordKeepers", &PD_CONFIG_RECORDKEEPERS, PD_GUIDE_NONE},
     {"RUBY", "EMERALD", "AXV AXP", "Pokémon Ruby", &PD_CONFIG_RUBY, PD_GUIDE_RUBY},
     {"SAPPHIRE", "EMERALD", "AXV AXP", "Pokémon Sapphire", &PD_CONFIG_SAPPHIRE, PD_GUIDE_SAPPHIRE},
+    {"LIGHT_PLATINUM", "EMERALD", "AXV AXP", "Pokémon Light Platinum", &PD_CONFIG_LIGHT_PLATINUM, PD_GUIDE_NONE},
+    {"LIGHT_PLATINUM_B", "EMERALD", "AXV AXP", "Pokémon Light Platinum (2026-07-25)", &PD_CONFIG_LIGHT_PLATINUM_B, PD_GUIDE_NONE},
 };
 #define CANDIDATE_COUNT ((int) (sizeof CANDIDATES / sizeof CANDIDATES[0]))
 

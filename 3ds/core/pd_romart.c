@@ -370,26 +370,34 @@ static bool fact_path(const struct pd_game* g, const char* name, char* path, siz
     return true;
 }
 
-bool pd_romart_fact_get(const struct pd_game* g, const char* name, uint32_t* value) {
+bool pd_romart_facts_get(const struct pd_game* g, const char* name, uint32_t* values, int n) {
     char path[320];
     if (!fact_path(g, name, path, sizeof(path))) return false;
     FILE* f = fopen(path, "r");
     if (!f) return false;
-    unsigned v = 0;
-    bool ok = fscanf(f, "%x", &v) == 1;
+    int got = 0;
+    for (unsigned v; got < n && fscanf(f, "%x", &v) == 1; got++) values[got] = v;
     fclose(f);
-    if (ok) *value = v;
-    return ok;
+    return got == n;
 }
 
-void pd_romart_fact_set(const struct pd_game* g, const char* name, uint32_t value) {
+void pd_romart_facts_set(const struct pd_game* g, const char* name, const uint32_t* values, int n) {
     char path[320];
     if (!fact_path(g, name, path, sizeof(path))) return;
     FILE* f = fopen(path, "w");
     if (!f) return;
-    fprintf(f, "%08x\n", (unsigned) value);
+    for (int i = 0; i < n; i++) fprintf(f, "%08x\n", (unsigned) values[i]);
     fclose(f);
 }
+
+bool pd_romart_fact_get(const struct pd_game* g, const char* name, uint32_t* value) {
+    uint32_t v;
+    if (!pd_romart_facts_get(g, name, &v, 1)) return false;
+    *value = v;
+    return true;
+}
+
+void pd_romart_fact_set(const struct pd_game* g, const char* name, uint32_t value) { pd_romart_facts_set(g, name, &value, 1); }
 
 bool pd_romart_kept(const struct pd_game* g) {
     char path[320];

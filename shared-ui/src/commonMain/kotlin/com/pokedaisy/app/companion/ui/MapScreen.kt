@@ -69,6 +69,8 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -114,6 +116,8 @@ fun MapScreen(
     fly: com.pokedaisy.app.companion.FlyAction? = null,
     /** FLY's destinations open first - for screenshot tests, which can't tap. */
     initialFly: com.pokedaisy.app.companion.data.FlyTargets? = null,
+    /** Over the game (the HUD's MAP), VIEW MODERN: the way out, an arrow in the map's own bar ([mapHasBar]). */
+    onClose: (() -> Unit)? = null,
 ) {
     val gen = rememberArtGeneration()
     // RomRegionMap lands a hack's own map in the background and announces it as new art.
@@ -135,9 +139,9 @@ fun MapScreen(
     val other = placeArea
     CompanionBackHandler(enabled = other != null) { placeArea = null }
     if (other != null) {
-        AreaMapPane(other.second, snapshot, onRegion = { placeArea = null }, modifier = modifier, title = other.first)
+        AreaMapPane(other.second, snapshot, onRegion = { placeArea = null }, modifier = modifier, title = other.first, onClose = onClose)
     } else if (area != null && showArea) {
-        AreaMapPane(area, snapshot, onRegion = { AreaMapChoice.showRegion(area) }, modifier = modifier)
+        AreaMapPane(area, snapshot, onRegion = { AreaMapChoice.showRegion(area) }, modifier = modifier, onClose = onClose)
     } else Box(modifier = modifier.fillMaxSize()) {
         val playerRegion = model?.sections?.get(snapshot.regionMapSectionId)?.region?.takeIf { it in model.images.indices }
         var selection by remember(model) { mutableStateOf<MapSelection?>(null) }
@@ -347,6 +351,7 @@ fun MapScreen(
                       dungeon = dungeon?.let(::gameCase),
                       m = m,
                       modifier = Modifier.fillMaxWidth().padding(bottom = m.u * 4),
+                      onClose = onClose,
                   ) { buttons(MapButtonsPlace.TITLE_BAR) }
               }
               BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -675,7 +680,8 @@ private fun RegionMap(
             .drawWithContent {
                 drawContent()
                 val px = (MAP_FRAME / 5).toPx().coerceAtLeast(1f)
-                drawLayeredFrame(
+                if (cutBoxes) drawCutLine(boxCut(gbaPixelPx()), cutLineWidth(gbaPixelPx()), cutLine)
+                else drawLayeredFrame(
                     // The list window's inner white band; dark mode's title window slate.
                     listOf(OptionColors.frameDark to 2 * px, OptionColors.frameLight to px, (if (OptionColors.dark) OptionColors.titleFill else Color.White) to 2 * px),
                     radius = 12.dp.toPx(),
@@ -1044,12 +1050,13 @@ private fun PlacesList(
                                 modifier = Modifier.padding(start = m.u * 8, top = m.u * 8, bottom = m.u * 2),
                             )
                         }
-                        items(ids, key = { it }) { id ->
+                        items(ids.size, key = { ids[it] }) { i ->
+                            val id = ids[i]
                             val s = model.sections.getValue(id)
                             OptionLine(
                                 // Only places off the first map say which one (FireRed's Sevii Islands).
                                 gameCase(placeText(s.name)), if (s.region > 0) regionName(model.images, s.region) else null,
-                                selected = false, m, labelWeight = 0.62f, divider = true,
+                                selected = false, m, labelWeight = 0.62f, divider = true, stripe = i % 2 == 1,
                             ) { onPick(id) }
                         }
                     }
@@ -1074,13 +1081,14 @@ private fun FlyList(model: RegionMapModel?, targets: com.pokedaisy.app.companion
                 if (targets.destinations.isEmpty()) {
                     GbaText(tr("No town to fly to yet."), OptionColors.label, OptionColors.labelShadow, m, modifier = Modifier.padding(m.u * 8))
                 } else LazyColumn(Modifier.fillMaxSize()) {
-                    items(targets.destinations, key = { it }) { mapsec ->
+                    items(targets.destinations.size, key = { targets.destinations[it] }) { i ->
+                        val mapsec = targets.destinations[i]
                         // A DS game's destinations are its fly spots (spawn ids), named by their town.
                         val ds = if (activeGame.isDsGame) com.pokedaisy.app.companion.data.gen4ConfigFor(activeGame)?.flySpotName(mapsec) else null
                         val s = if (ds != null) null else model?.sections?.get(mapsec)
                         OptionLine(
                             gameCase(placeText(ds ?: s?.name ?: "#$mapsec")), s?.takeIf { it.region > 0 && model != null }?.let { regionName(model!!.images, it.region) },
-                            selected = false, m, labelWeight = 0.62f, divider = true,
+                            selected = false, m, labelWeight = 0.62f, divider = true, stripe = i % 2 == 1,
                         ) { onPick(mapsec) }
                     }
                 }
@@ -1351,7 +1359,8 @@ private fun PokegearMapView(
                 .drawWithContent {
                     drawContent()
                     val px = (MAP_FRAME / 5).toPx().coerceAtLeast(1f)
-                    drawLayeredFrame(
+                    if (cutBoxes) drawCutLine(boxCut(gbaPixelPx()), cutLineWidth(gbaPixelPx()), cutLine)
+                    else drawLayeredFrame(
                         listOf(OptionColors.frameDark to 2 * px, OptionColors.frameLight to px, (if (OptionColors.dark) OptionColors.titleFill else Color.White) to 2 * px),
                         radius = 12.dp.toPx(),
                     )
@@ -1449,17 +1458,30 @@ private fun PokegearMapView(
 /** How much nearer the map is zoomed in (ZOOM / X). */
 private fun zoomFactor(zoomed: Boolean) = if (zoomed) 2f else 1f
 
+/** Whether [MapScreen] draws a bar of its own with the place's name over this game's map, so that a window round it needs
+ * no title: VIEW MODERN, but the Pokégear's map (HeartGold / SoulSilver) and a game with no map picture. */
+@Composable
+internal fun mapHasBar(snapshot: SnapshotView, hasPicture: Boolean): Boolean = modernView && hasPicture && !snapshot.game.isHgss
+
 /** VIEW MODERN's bar over the map: the place's name (a dungeon's on a line under it) and the map's buttons right of it.
  * The buttons drop to a line of their own, right-aligned, when they don't fit beside the name (FireRed's region, PLACES,
  * FLY, TAKE OFF and ME beside a long name ran out of room in a title window, which keeps its title whole). */
 @Composable
-private fun MapTitleBar(name: String, dungeon: String?, m: GbaTextMetrics, modifier: Modifier, buttons: @Composable () -> Unit) {
+private fun MapTitleBar(name: String, dungeon: String?, m: GbaTextMetrics, modifier: Modifier, onClose: (() -> Unit)? = null, buttons: @Composable () -> Unit) {
     val u = m.u
+    if (onClose != null) CompanionBackHandler(onBack = onClose)
     Layout(
         content = {
-            Column {
-                GbaText(name, OptionColors.headerText, OptionColors.headerShadow, m, maxLines = 1)
-                if (dungeon != null) GbaText(dungeon, OptionColors.headerText, OptionColors.headerShadow, m, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onClose != null) Box(Modifier.focusProperties { canFocus = false }.soundClickable(onClick = onClose).padding(end = u * 6)) {
+                    Box(Modifier.size(m.lineHeight).semantics { contentDescription = tr("Back") }, contentAlignment = Alignment.Center) {
+                        ShadowedPixelIcon(PixelIcons.arrowBack, OptionColors.headerText, OptionColors.headerShadow, m, cell = with(LocalDensity.current) { m.fontPixel.toDp() })
+                    }
+                }
+                Column {
+                    GbaText(name, OptionColors.headerText, OptionColors.headerShadow, m, maxLines = 1)
+                    if (dungeon != null) GbaText(dungeon, OptionColors.headerText, OptionColors.headerShadow, m, maxLines = 1)
+                }
             }
             Box { buttons() }
         },

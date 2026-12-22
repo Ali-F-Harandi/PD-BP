@@ -133,7 +133,7 @@ class BlackDecodeTest {
         val base = FixtureMemoryReader.load("black_battle")
         val patched = object : MemoryReader {
             override fun readCoreMemory(addr: Long, size: Int): ByteArray = base.readCoreMemory(addr, size).also {
-                if (size == 0x140 && (it[0x0C].toInt() and 0xFF) + ((it[0x0D].toInt() and 0xFF) shl 8) == 381) {
+                if (size in 0x140..0x150 && (it[0x0C].toInt() and 0xFF) + ((it[0x0D].toInt() and 0xFF) shl 8) == 381) {
                     it[0x10] = 0; it[0x11] = 0
                     it[0x18] = 100
                 }

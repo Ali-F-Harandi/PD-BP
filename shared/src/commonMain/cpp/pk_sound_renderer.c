@@ -20,6 +20,7 @@ struct pk_sound_renderer {
     struct pk_gb_audio gbAudio;
     int16_t audio[PK_AUDIO_SCRATCH_SAMPLES * 2];
     int audioAvail;
+    uint32_t spin;  // where pk_api_sound_park_gba parked it; 0 = it isn't
 };
 
 struct pk_sound_renderer* pk_api_sound_open(const char* romPath) {
@@ -119,6 +120,7 @@ bool pk_api_sound_song(struct pk_sound_renderer* render, uint32_t addr, int song
         return false;
     }
     const uint32_t args[4] = {(uint32_t) songId, (uint32_t) alt, 0, 0};
+    if (render->spin && !pk_call_to_park(render->core, render->spin)) return false;
     return pk_call(render->core, addr, args, NULL);
 }
 
@@ -141,6 +143,7 @@ bool pk_api_sound_park_gba(struct pk_sound_renderer* render, uint32_t spin) {
             cpu->gprs[ARM_PC] = (int32_t) (spin & ~1u);
             _ARMSetMode(cpu, MODE_THUMB);
             ThumbWritePC(cpu);
+            render->spin = spin;
             return true;
         }
         core->step(core);

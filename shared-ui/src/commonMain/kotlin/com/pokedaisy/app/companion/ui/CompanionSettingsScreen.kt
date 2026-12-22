@@ -1,6 +1,7 @@
 package com.pokedaisy.app.companion.ui
 
 import com.pokedaisy.app.AutoZoomMode
+import com.pokedaisy.app.companion.data.displayName
 import com.pokedaisy.app.companion.data.isGameBoyGame
 import com.pokedaisy.app.companion.data.isGen2
 import com.pokedaisy.app.companion.data.isN3ds
@@ -73,7 +74,7 @@ val STATUS_BAR_PLACES = listOf(tk("OFF"), tk("GAME"), tk("COMPANION"))
 
 fun statusBarLabel(on: Boolean, onCompanion: Boolean) = STATUS_BAR_PLACES[if (!on) 0 else if (onCompanion) 2 else 1]
 
-internal enum class Page(val title: String) { HOME(tk("SETTINGS")), TABS(tk("TAB BAR")), HOME_TAB(tk("HOME TAB")), BUTTONS(tk("GAME BUTTONS")), HOTKEYS(tk("HOTKEYS")), SHADERS(tk("SHADERS")), FIELD_HUD(tk("HUD")), QUICK_MENU(tk("QUICK MENU")), TOUCH(tk("TOUCH CONTROLS")), SPEED(tk("SPEED OPTIONS")), DISPLAY(tk("DISPLAY OPTIONS")), BATTLE(tk("BATTLE")), QOL(tk("QUALITY OF LIFE")), OVERLAYS(tk("OVERLAY")), CHEATS(tk("CHEATS")), CHEAT_ADD(tk("ADD CODE")), TWEAKS(tk("TWEAKS")), COOP_PARTNERS(tk("PARTNERS")), HELP(tk("HELP")), BUG_REPORT(tk("SEND A BUG REPORT")) }
+internal enum class Page(val title: String) { HOME(tk("SETTINGS")), TABS(tk("TAB BAR")), HOME_TAB(tk("HOME TAB")), BUTTONS(tk("GAME BUTTONS")), HOTKEYS(tk("HOTKEYS")), SHADERS(tk("SHADERS")), FIELD_HUD(tk("HUD")), QUICK_MENU(tk("QUICK MENU")), TOUCH(tk("TOUCH CONTROLS")), SPEED(tk("SPEED OPTIONS")), DISPLAY(tk("DISPLAY OPTIONS")), AUTO_ZOOM(tk("AUTO ZOOM")), BATTLE(tk("BATTLE")), QOL(tk("QUALITY OF LIFE")), OVERLAYS(tk("OVERLAY")), CHEATS(tk("CHEATS")), CHEAT_ADD(tk("ADD CODE")), TWEAKS(tk("TWEAKS")), COOP_PARTNERS(tk("PARTNERS")), HELP(tk("HELP")), BUG_REPORT(tk("SEND A BUG REPORT")) }
 
 /** Where BACK from a page goes: SHADERS opens from DISPLAY OPTIONS, the rest from HOME. */
 internal val Page.parent: Page get() = when (this) {
@@ -238,7 +239,7 @@ fun CompanionSettingsScreen(
                     } ?: kit?.let { k ->
                         // Under its author's name: a player's kit is theirs, never the app's support.
                         listOf(groupTitle(tk("GAME")), SettingRow(tk("GAME KIT"), k.name.uppercase(),
-                            subtitle = if (k.official) tr("An official kit") else tr("Made by {0}, not by PokéDaisy", k.author)) {})
+                            subtitle = if (k.official) tr("An official kit") else tr("Made by {0}, not by PokeDaisy", k.author)) {})
                     }).orEmpty() + homeRows(settings, barCount(settings, availableTabs), { tick++ }, { page = it }, { selector = it },
                         { c -> confirm = Confirm(c.title, c.message, c.confirmLabel, c.onConfirm).also { it.cancelLabel = c.cancelLabel; it.onCancel = c.onCancel } },
                         { startLevelUp(settings) { levelUp = it } })
@@ -413,6 +414,8 @@ fun CompanionSettingsScreen(
                             { startLevelUp(settings) { levelUp = it } }),
                         if (page == Page.BATTLE) BATTLE_PAGE else QOL_PAGE,
                     ) + SettingRow(tk("CANCEL"), null) { page = Page.HOME }
+                    // EXPAND's AUTO ZOOM, a row per kind of screen.
+                    Page.AUTO_ZOOM -> autoZoomRows(settings, { tick++ }, { selector = it }) + SettingRow(tk("CANCEL"), null) { page = Page.HOME }
                     Page.SPEED -> speedRows(settings, { tick++ }, { selector = it })
                         .let { withoutRows(it, settings.notInThisGame) } + SettingRow(tk("CANCEL"), null) { page = Page.HOME }
                     Page.OVERLAYS -> overlayChoiceRows(settings.overlayChoices, settings.overlay, removingOverlays,
@@ -435,6 +438,11 @@ fun CompanionSettingsScreen(
                         onAdd = { page = Page.CHEAT_ADD },
                         onImport = { settings.importCheats { result -> cheatNotice = cheatImportNotice(result); tick++ } },
                         onRemoveMode = { removingCheats = !removingCheats },
+                        onRemoveAll = {
+                            confirm = Confirm(tk("REMOVE ALL CHEATS?"), removeAllCheatsText(settings.cheats.size), tk("REMOVE ALL")) {
+                                settings.removeAllCheats(); removingCheats = false; tick++
+                            }
+                        },
                         onRemove = { index ->
                             settings.cheats.getOrNull(index)?.let { cheat ->
                                 confirm = Confirm(tk("REMOVE CHEAT?"), cheat.name, tk("REMOVE")) {
@@ -464,7 +472,7 @@ fun CompanionSettingsScreen(
             }
             // SETTINGS FOR (GameSettings.kt): the game's own settings, made only here.
             val rows = remember(pageRows, settings, page, tick) {
-                com.pokedaisy.app.companion.ui.flaggedRows(gameScopedRows(settings?.gameSettings, page, pageRows,
+                com.pokedaisy.app.companion.ui.flaggedRows(gameScopedRows(settings?.gameSettings, page, withReasons(pageRows, settings),
                     flip = { settings?.gameSettings?.let { it.setThisGame(!it.thisGame) }; tick++ },
                     reset = {
                         confirm = Confirm(tk("RESET THIS GAME?"),
@@ -519,7 +527,7 @@ fun CompanionSettingsScreen(
                     // SHADERS too: OptionRows shares the window out, so its 4 rows came out taller than SETTINGS'.
                     // TWEAKS: OptionRows has no subtitle line for each tweak's description; CHEATS' master switch has one too;
                     // QUALITY OF LIFE: its helpers' lines (and why one is N/A on this DS core).
-                    if (rows.any { it.header } || page == Page.SHADERS || page == Page.DISPLAY || page == Page.TWEAKS || page == Page.CHEATS || page == Page.QOL) {
+                    if (rows.any { it.header } || page == Page.SHADERS || page == Page.DISPLAY || page == Page.TWEAKS || page == Page.CHEATS || page == Page.QOL || page == Page.AUTO_ZOOM) {
                         // The row the page was opened for (SWAP SCREENS after the swap): the cursor onto it, scrolled to.
                         val reveal = if (page == Page.HOME) ui.revealRow?.let { r -> rows.indexOfFirst { !it.header && it.label == r } } ?: -1 else -1
                         if (reveal >= 0 && homeCursor != reveal) SideEffect { homeCursor = reveal }
@@ -757,10 +765,9 @@ private fun autoZoomRows(
         },
     )
     val modes = AutoZoomMode.entries.filter { it != AutoZoomMode.KEEP || s.zoomLevel > 0 }
-    val badge = s.pictureBadge ?: NewFeatures.badge(NewFeatures.AUTO_ZOOM_SCREENS)
     fun row(label: String, mode: AutoZoomMode, set: (AutoZoomMode) -> Unit): SettingRow {
         val shown = if (mode == AutoZoomMode.KEEP && s.zoomLevel <= 0) AutoZoomMode.PULL_IN else mode
-        return SettingRow(label, autoZoomLabel(shown), setting = SharedSetting.AUTO_ZOOM_IN, labelBadge = badge) {
+        return SettingRow(label, autoZoomLabel(shown), setting = SharedSetting.AUTO_ZOOM_IN) {
             select(Selector(label, modes.map(::autoZoomLabel), autoZoomLabel(shown)) { l ->
                 modes.firstOrNull { autoZoomLabel(it) == l }?.let(set)
                 changed()
@@ -768,10 +775,10 @@ private fun autoZoomRows(
         }
     }
     return listOf(
-        row(tk("AUTO ZOOM: TEXT / SIGNS"), s.autoZoomText, s::setAutoZoomText),
-        row(tk("AUTO ZOOM: FULL MENUS"), s.autoZoomMenu, s::setAutoZoomMenu),
-        row(tk("AUTO ZOOM: BATTLES"), s.autoZoomBattle, s::setAutoZoomBattle),
-        row(tk("AUTO ZOOM: TITLE / OTHER"), s.autoZoomOther, s::setAutoZoomOther),
+        row(tk("TEXT / SIGNS"), s.autoZoomText, s::setAutoZoomText),
+        row(tk("FULL MENUS"), s.autoZoomMenu, s::setAutoZoomMenu),
+        row(tk("BATTLES"), s.autoZoomBattle, s::setAutoZoomBattle),
+        row(tk("TITLE / OTHER"), s.autoZoomOther, s::setAutoZoomOther),
     )
 }
 
@@ -815,7 +822,7 @@ private val blockedSettings = setOf(
     SharedSetting.HUD, SharedSetting.BATTLE_BUTTONS, SharedSetting.QUICK_MENU,
 )
 
-/** HOME for a game its makers asked PokéDaisy not to read: the emulator's settings only (speed, sound, screen, controls,
+/** HOME for a game its makers asked PokeDaisy not to read: the emulator's settings only (speed, sound, screen, controls,
  * the app), none of the game's own features. */
 private fun withoutGameRows(rows: List<SettingRow>): List<SettingRow> {
     var skipping = false
@@ -826,7 +833,7 @@ private fun withoutGameRows(rows: List<SettingRow>): List<SettingRow> {
 }
 
 /** The pages SETTINGS FOR applies to: the ones holding settings a game can have its own value of. */
-private val GAME_SCOPED_PAGES = setOf(Page.HOME, Page.SPEED, Page.DISPLAY, Page.SHADERS, Page.QOL, Page.BATTLE)
+private val GAME_SCOPED_PAGES = setOf(Page.HOME, Page.SPEED, Page.DISPLAY, Page.SHADERS, Page.QOL, Page.BATTLE, Page.AUTO_ZOOM)
 
 /**
  * SETTINGS FOR (GameSettings.kt): on HOME, its switch (ALL GAMES / THIS GAME) and RESET THIS GAME at the top of the GAME
@@ -861,7 +868,19 @@ private fun gameScopedRows(g: GameSettingsControl?, page: Page, rows: List<Setti
     return shown.take(firstGroup) + groupTitle(tk("GAME")) + head + shown.drop(firstGroup)
 }
 
-/** [rows] cut to the settings in [shown], with the titles of the groups that still have one. */
+/** N/A rows whose own line already says why (a core, a look's cart, a clock nobody set). */
+private val OWN_REASONS = setOf(
+    "PLAYER LOOK", "RIVAL LOOK", "FOLLOWER", "DS RESOLUTION", "DS CPU BOOST", "DS 60 FPS", "BATTLE ZOOM", "GAME CLOCK", "SMOOTHING",
+)
+
+/** [rows] with the reason under each N/A one in place of what the setting does ([com.pokedaisy.app.companion.data.Support.whyNot]). */
+internal fun withReasons(rows: List<SettingRow>, s: CompanionSettings?): List<SettingRow> = if (s == null) rows else rows.map { r ->
+    if (r.value != tk("N/A") || r.alwaysSubtitle || r.label in OWN_REASONS) return@map r
+    val game = com.pokedaisy.app.companion.data.activeGame
+    val label = if (r.setting == SharedSetting.SCENE_SPEEDS) "SCENE SPEEDS" else r.label
+    com.pokedaisy.app.companion.data.Support.whyNot(label, game, game?.displayName(), s.supportDevice, GameStart.waiting)?.let(r::withSubtitle) ?: r
+}
+
 /** [rows] without the settings in [hidden] ([CompanionSettings.notInThisGame]), and without a group title left with
  * nothing under it. */
 internal fun withoutRows(rows: List<SettingRow>, hidden: Set<SharedSetting>): List<SettingRow> {
@@ -881,6 +900,7 @@ internal fun withoutRows(rows: List<SettingRow>, hidden: Set<SharedSetting>): Li
     return out
 }
 
+/** [rows] cut to the settings in [shown], with the titles of the groups that still have one. */
 internal fun onlyRows(rows: List<SettingRow>, shown: Set<SharedSetting>): List<SettingRow> {
     val kept = rows.filter { it.header || it.setting in shown }
     return kept.filterIndexed { i, r -> !r.header || kept.getOrNull(i + 1)?.header == false }
@@ -1151,7 +1171,7 @@ private fun homeRows(
                     else -> NewFeatures.QUICK_HATCH
                 },
             ),
-            subtitle = "Hatch an Egg on your next step",
+            subtitle = "Press HATCH on an Egg's page, then take a step",
         ) {
             if (s.quickHatchSupported) { s.setQuickHatch(!s.quickHatch); changed() }
         },
@@ -1346,7 +1366,7 @@ private fun homeRows(
         // SIDE BARS: beside a game that doesn't fill the screen (the pictures are picked on the top screen, MY LOOK).
         com.pokedaisy.app.companion.ui.theme.CustomLook.let { look ->
             val now = look.sideBars
-            SettingRow(tk("SIDE BARS"), tk(now.label), subtitle = "The black bars beside the game when it doesn't fill the screen", alwaysSubtitle = true,
+            SettingRow(tk("SIDE BARS"), tk(now.label), setting = SharedSetting.SIDE_BARS, subtitle = "The black bars beside the game when it doesn't fill the screen", alwaysSubtitle = true,
                 labelBadge = NewFeatures.badge(NewFeatures.SIDE_BARS)) {
                 val choices = com.pokedaisy.app.companion.ui.theme.SideBars.entries
                 select(Selector(tk("SIDE BARS"), choices.map { it.label }, now.label) { l ->
@@ -1356,7 +1376,12 @@ private fun homeRows(
             }
         },
         // EXPAND only: what text boxes, menus, battles and other screens do with the player's ZOOM step.
-        *autoZoomRows(s, changed, select).toTypedArray(),
+        // A page of their own (the user's call, 2026-12-20), but for the one row of a host that can't tell the screens apart.
+        *(if (s.autoZoomScreens) listOfNotNull(
+            SettingRow(tk("AUTO ZOOM"), null, setting = SharedSetting.AUTO_ZOOM_IN, subtitle = AUTO_ZOOM_SAYS, opensPage = true,
+                labelBadge = s.pictureBadge ?: NewFeatures.badge(NewFeatures.AUTO_ZOOM_SCREENS)) { navigate(Page.AUTO_ZOOM) }
+                .takeIf { s.gameAspect == GameAspect.WIDE && s.expandExtras },
+        ) else autoZoomRows(s, changed, select)).toTypedArray(),
         // EXPAND only: the game's menu screens wide too, or (off, the default) plain bars beside them.
         SettingRow(tk("EXPAND MENUS"), onOff(s.expandMenus), subtitle = "Off: plain bars beside the game's menus",
             labelBadge = NewFeatures.badge(NewFeatures.EXPAND_MENUS)) { s.setExpandMenus(!s.expandMenus); changed() }
@@ -1386,7 +1411,7 @@ private fun homeRows(
             SettingRow(
                 tk("DS RESOLUTION"), if (can) dsResolutionLabel(scale) else tk("N/A"), setting = SharedSetting.DS_RESOLUTION, enabled = can,
                 labelBadge = NewFeatures.badge(NewFeatures.DS_RESOLUTION),
-                subtitle = if (!DsCore.hasResolution(s.dsCoreRunning)) DsCore.unavailableOn(s.dsCoreRunning) else null,
+                subtitle = if (!DsCore.hasResolution(s.dsCoreRunning)) DsCore.unavailableOn(s.dsCoreRunning) else if (!can) NO_GPU else null,
             ) {
                 if (!can) return@SettingRow
                 val labels = dsResolutionLabels()
@@ -1838,7 +1863,7 @@ private fun cheatsValue(s: CompanionSettings): String =
  */
 private fun cheatRows(s: CompanionSettings, changed: () -> Unit, removing: Boolean,
                       onAdd: () -> Unit, onImport: () -> Unit, onRemoveMode: () -> Unit,
-                      onRemove: (Int) -> Unit): List<SettingRow> {
+                      onRemoveAll: () -> Unit, onRemove: (Int) -> Unit): List<SettingRow> {
     fun onOff(on: Boolean) = if (on) tk("ON") else tk("OFF")
     val master = s.cheatsEnabled
     val cheats = s.cheats
@@ -1860,11 +1885,12 @@ private fun cheatRows(s: CompanionSettings, changed: () -> Unit, removing: Boole
                 if (!s.cheatsEditable) SettingRow(tk("ADD THEM IN SETTINGS ON THE TOP SCREEN"), null, enabled = false) {} else null,
             )
         } else cheats.mapIndexed { i, c ->
-            if (removing) SettingRow(c.name, tk("REMOVE")) { onRemove(i) }
-            else SettingRow(c.name, onOff(c.enabled), enabled = master) { s.setCheatEnabled(i, !c.enabled); changed() }
+            if (removing) cheatRow(c.name, tk("REMOVE")) { onRemove(i) }
+            else cheatRow(c.name, onOff(c.enabled), enabled = master) { s.setCheatEnabled(i, !c.enabled); changed() }
         }) + if (s.cheatsEditable) listOfNotNull(
             SettingRow(tk("ADD CODE"), null, labelBadge = s.cheatsBadge, opensPage = true, onClick = onAdd),
             SettingRow(tk("IMPORT FILE"), null, onClick = onImport),
+            if (cheats.isNotEmpty() && removing) SettingRow(tk("REMOVE ALL"), null, onClick = onRemoveAll) else null,
             if (cheats.isNotEmpty()) SettingRow(tk(if (removing) "DONE" else "REMOVE"), null, onClick = onRemoveMode) else null,
         ) else emptyList()
 }
@@ -1960,7 +1986,7 @@ private fun shaderRows(s: CompanionSettings, changed: () -> Unit): List<SettingR
             if (s.screenFilter.hasGrid) { s.setGridStrength(s.gridStrength.next()); changed() }
         },
         // OFF / xBRZ / xBR / SCALEFX, cycling too: smooths the game's edges before FILTER (the game only).
-        SettingRow(tk("SMOOTHING"), if (s.smoothingAvailable) s.smoothing.label else tk("N/A"), setting = SharedSetting.SMOOTHING, enabled = s.smoothingAvailable, labelBadge = s.smoothingBadge) {
+        SettingRow(tk("SMOOTHING"), if (s.smoothingAvailable) s.smoothing.label else tk("N/A"), subtitle = if (s.smoothingAvailable) null else NO_GPU, setting = SharedSetting.SMOOTHING, enabled = s.smoothingAvailable, labelBadge = s.smoothingBadge) {
             if (s.smoothingAvailable) {
                 val modes = s.smoothingModes
                 if (modes.isNotEmpty()) s.setSmoothing(modes[(modes.indexOf(s.smoothing) + 1) % modes.size])

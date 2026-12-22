@@ -43,13 +43,14 @@ static void home_slot(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
     pd_clip(c, x + 1, y + 1, w - 2, h - 2);
     char level[16];
     snprintf(level, sizeof level, "Lv%d", m->level);
-    pd_text_right(c, x + w - 3, y + 2, level, PD_VALUE, PD_VALUE_SHADOW);
+    // A line's capitals are rows 4 to 12 of what is passed here (pd_text_y), so each sits a little above where it shows.
+    pd_text_right(c, x + w - 3, y, level, PD_VALUE, PD_VALUE_SHADOW);
     if (m->status) ui_status_badge(c, x + 3, y + 2, m->status);
     char name[40];
     const char* label = mon_name(g, m, name, sizeof name);
     int tw = pd_text_width(label);
     if (tw > w - 4) tw = w - 4;
-    pd_text_fit(c, x + (w - tw) / 2, y + 12, tw, label, PD_LABEL, PD_LABEL_SHADOW);
+    pd_text_fit(c, x + (w - tw) / 2, y + 11, tw, label, PD_LABEL, PD_LABEL_SHADOW);
     if (!egg) {
         char hp[24];
         snprintf(hp, sizeof hp, "%d/%d", m->hp, m->maxHp);
@@ -58,7 +59,7 @@ static void home_slot(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
         if (h >= 48) {
             int hw = pd_text_width(hp);
             if (hw > w - 4) hw = w - 4;
-            pd_text_fit(c, x + (w - hw) / 2, y + 35, hw, hp, PD_LABEL, PD_LABEL_SHADOW);
+            pd_text_fit(c, x + (w - hw) / 2, y + 31, hw, hp, PD_LABEL, PD_LABEL_SHADOW);
         }
     }
     pd_unclip(c);
@@ -88,7 +89,7 @@ static void home_map(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game
         int tagW = tw + 8;
         if (tagW > iw - 6) tagW = iw - 6;
         pd_fill(c, ix + 3, iy + 3, tagW, 14, PD_HEADER_FILL);
-        pd_text_fit(c, ix + 7, iy + 5, tagW - 8, name, PD_HEADER_TEXT, PD_HEADER_SHADOW);
+        pd_text_fit(c, ix + 7, pd_text_y(iy + 3, 14), tagW - 8, name, PD_HEADER_TEXT, PD_HEADER_SHADOW);
     }
     ui_add_hit(ui, x, y, w, h, HIT_HOME_MAP);
 }
@@ -100,7 +101,7 @@ static void home_device(struct pd_canvas* c, const struct pd_host_info* host, in
     time_t now = time(NULL);
     struct tm* tm = localtime(&now);
     snprintf(buf, sizeof buf, "%02d:%02d", tm ? tm->tm_hour : 0, tm ? tm->tm_min : 0);
-    const int ty = y + (h - 14) / 2; // the line box, its first rows empty
+    const int ty = pd_text_y(y, h);
     const bool battery = host && host->batteryPct >= 0;
     // The clock is centred when there is no battery beside it (the desktop cores have none, so its 0% never shows).
     const int tx = battery ? x + HF : x + (w - pd_text_width(buf)) / 2;
@@ -134,7 +135,7 @@ static void home_shortcuts(struct pd_ui* ui, struct pd_canvas* c, const struct p
         const char* label = ui_tab_label(tabs[i]);
         int lw = pd_text_width(label);
         if (lw > tw - 6) lw = tw - 6;
-        pd_text_fit(c, x + (tw - lw) / 2, y + STRIP_H - 15, lw, label, PD_LABEL, PD_LABEL_SHADOW);
+        pd_text_fit(c, x + (tw - lw) / 2, y + STRIP_H - 19, lw, label, PD_LABEL, PD_LABEL_SHADOW);
         ui_add_hit(ui, x, y, tw, STRIP_H, HIT_HOME_SHORTCUT + tabs[i]);
     }
 }

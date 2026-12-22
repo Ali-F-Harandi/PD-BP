@@ -1,12 +1,12 @@
 ---
 name: make-game-kit
-description: Make a PokéDaisy game kit (.pdkit) for a GBA Pokémon ROM hack the app doesn't support yet: identify the ROM and the game it was made from, draft the kit with scripts/kit_draft.py or by hand from the closest game the app knows, check it with scripts/kit_check.py until the app would take it, and zip it. Use when someone says "make a game kit for <ROM>", "PokeDaisy doesn't support my hack, can I add it?", "write a pdkit", or "fix my game kit".
+description: Make a PokeDaisy game kit (.pdkit) for a GBA Pokémon ROM hack the app doesn't support yet: identify the ROM and the game it was made from, draft the kit with scripts/kit_draft.py or by hand from the closest game the app knows, check it with scripts/kit_check.py until the app would take it, and zip it. Use when someone says "make a game kit for <ROM>", "PokeDaisy doesn't support my hack, can I add it?", "write a pdkit", or "fix my game kit".
 ---
 
-# Make a PokéDaisy game kit
+# Make a PokeDaisy game kit
 
-You're helping someone make a game kit: a small file that teaches PokéDaisy where a GBA Pokémon game keeps its party,
-bag, map and so on. The full guide is `docs/game-kits/README.md` in the PokéDaisy repository; read it first. Work in a
+You're helping someone make a game kit: a small file that teaches PokeDaisy where a GBA Pokémon game keeps its party,
+bag, map and so on. The full guide is `docs/game-kits/README.md` in the PokeDaisy repository; read it first. Work in a
 checkout of that repository (the scripts live in `scripts/`, the app's game data in `gamedata/`). Python 3.11+.
 
 ## Rules you never bend
@@ -27,7 +27,7 @@ checkout of that repository (the scripts live in `scripts/`, the app's game data
    cart" (its words from `scripts/port_nds_fns.py`, never guessed), then go to step 6. A hack edited in place on
    retail Black / White's own header: the guide's "A hack of Black or White on its own header". Anything else: a kit can't help
    yet; say so and stop.
-2. **Already supported?** If PokéDaisy already supports it, no kit is needed: check the README's Supported games table,
+2. **Already supported?** If PokeDaisy already supports it, no kit is needed: check the README's Supported games table,
    and `grep -ri <the sha1> shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Poller.kt`.
    A new build of a game that already has a kit: `python3 scripts/kit_update.py <kit folder> --old "<the kit's ROM>"
    --new "<the new ROM>" --version <x>` follows the kit into it; find by hand what it lists with a `?`, then go to step 8.
@@ -41,7 +41,7 @@ checkout of that repository (the scripts live in `scripts/`, the app's game data
    A rebuilt hack (pokeemerald-expansion, a gcc build) starts from a supported game on the same engine instead, with that
    game's ROM: `python3 scripts/kit_draft.py --hack "<ROM>" --like "<that game's ROM>" --base <its key> ...` ("A rebuilt
    hack" in the guide). Then find what its comments list.
-   If the hack is based on another hack PokéDaisy supports (it says "based on Unbound" and the like), start from that
+   If the hack is based on another hack PokeDaisy supports (it says "based on Unbound" and the like), start from that
    game instead: `python3 scripts/export_kit.py <its config key> ...` and change what differs.
 5. **Fill what's missing.** For a hack with public source: build it, compare its SHA-1 with the release, and read
    addresses from its `.map` / `nm`. Without source: guide the person through mGBA's memory search (their first
@@ -62,12 +62,12 @@ checkout of that repository (the scripts live in `scripts/`, the app's game data
    app would take it. A field that names a value must name one the app has: the error says which; pick the closest from
    the games in `gamedata/gen3/`.
 7. **Zip** the folder's files (no folder inside the zip): `cd <folder> && zip -X ../<name>.pdkit kit.toml *.png` (and `guide.txt` if it has one).
-8. **Try it in the game.** The person opens the `.pdkit` with PokéDaisy (game kits are behind a flag before 1.7.0: the
+8. **Try it in the game.** The person opens the `.pdkit` with PokeDaisy (game kits are behind a flag before 1.7.0: the
    guide says how to turn them on), starts the game and looks at PARTY, BAG, MAP, DEX, GUIDE and a battle. Whatever reads
    wrong points at a field: find it, fix it, raise `version`, check and zip again.
 
 ## When you're done
 
 Tell the person what the kit covers, what's still the base game's guess, and what they checked in the game. Remind them:
-they share the kit themselves (PokéDaisy doesn't host it), questions about it come to them, and they should raise
+they share the kit themselves (PokeDaisy doesn't host it), questions about it come to them, and they should raise
 `version` with every new one.

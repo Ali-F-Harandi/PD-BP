@@ -48,6 +48,7 @@ const strings = {
   'ASK FOR SUPPORT': tr('ASK FOR SUPPORT'),
   CHECKING: tr('CHECKING…'),
   AGAIN: tr('DROP ANOTHER ROM'),
+  'WHAT WORKS': tr('WHAT WORKS IN THIS GAME'),
 };
 ---
 <div class="romcheck" data-t={JSON.stringify(strings)} data-feedback={tr.path('/feedback/')} data-kits-page={tr.path('/kits/')} data-beta={JSON.stringify(beta?.add ?? null)}>
@@ -92,7 +93,7 @@ const strings = {
     78% { transform: rotate(-8deg); }
     86% { transform: rotate(0); }
   }
-  .drop-title { font-family: var(--font-pixel); font-size: var(--t-l); margin-top: 8px; font-weight: 700; letter-spacing: 0.0625em; }
+  .drop-title { font-family: var(--font-pixel); font-size: var(--t-l); margin-top: 8px; font-weight: 700; }
   .drop-lock { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--green); }
 
   /* The answer in the game's own window, in its pixel font. */
@@ -102,7 +103,7 @@ const strings = {
   .verdict .stamp { padding: 0 12px; font-weight: 400; text-shadow: none; }
   .rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 24px; margin: 8px 0 16px; font-size: var(--t-m); }
   .rows dt { color: #575656; }
-  .rows dd { margin: 0; color: #cb0707; text-shadow: var(--px) var(--px) 0 #e0a564; overflow-wrap: anywhere; }
+  .rows dd { margin: 0; color: #cb0707; text-shadow: var(--px) var(--px) 0 #f7d9d3; overflow-wrap: anywhere; }
   .rows dd.plain { color: #8c8c94; font-weight: 400; text-shadow: none; }
   .message { color: #3c3b45; font-weight: 400; text-shadow: none; margin-bottom: 8px; }
   [data-actions] { display: flex; flex-wrap: wrap; gap: 16px; }
@@ -117,6 +118,8 @@ const strings = {
   import { withBeta } from '../lib/beta.js';
   import { track } from '../lib/analytics.js';
   import { fill } from '../i18n/fill.js';
+  import { gamesOf } from '../lib/gameRows.js';
+  import { gameOfTitle, slugOf } from '../lib/support.js';
 
   // Which message a verdict gets (its text comes from the page: data-t).
   const message = (v: any) => (v.kit ? 'kit' : v.status === 'unsupported' ? v.reason : v.beta ? 'beta' : v.androidOnly ? 'android-only' : v.version ? 'supported-version' : 'supported');
@@ -128,6 +131,7 @@ const strings = {
   for (const root of document.querySelectorAll<HTMLElement>('.romcheck')) {
     const t: Record<string, string> = JSON.parse(root.dataset.t!);
     const data = withBeta(release, JSON.parse(root.dataset.beta!));
+    const names = new Set(gamesOf(data.matrix.rows).map((g: { name: string }) => g.name));
     // The official game kits (src/lib/kits.js): a ROM the app doesn't read may fit one.
     const kits = loadKits(kitsFallback);
     const drop = root.querySelector<HTMLElement>('[data-drop]')!;
@@ -194,6 +198,18 @@ const strings = {
         messageEl.textContent = fill(t[message(v)], { ...r, ...v });
         // The verdict alone: never the file's name, code or hash.
         track('rom_check', { verdict: v.status, reason: v.reason });
+        // A game the page above can answer for: picked there at once, and a button back up to it.
+        const known = v.status === 'supported' && gameOfTitle(names, { title: v.title, code: r.code, hack: [...data.hacks, ...data.dsHacks].some((h: { title: string }) => h.title === v.title) });
+        if (known) {
+          const hand = (show: boolean) => dispatchEvent(new CustomEvent('pd:game', { detail: { slug: slugOf(known), show } }));
+          hand(false);
+          const what = document.createElement('button');
+          what.type = 'button';
+          what.className = 'btn f-primary h-primaryHot primary small';
+          what.textContent = t['WHAT WORKS'];
+          what.addEventListener('click', () => hand(true));
+          actions.append(what);
+        }
         if (v.kit) {
           const get = document.createElement('a');
           get.className = 'btn f-primary h-primaryHot small';

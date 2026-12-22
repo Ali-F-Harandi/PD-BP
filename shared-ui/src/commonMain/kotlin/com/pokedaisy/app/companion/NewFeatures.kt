@@ -82,6 +82,8 @@ object NewFeatures {
     /** SETTINGS rows iOS shows since they got a SharedSetting id (WILD PIN, LEVEL UP ALL, SPOILERS, HOME TAB,
      * CHALLENGE ICONS, the three POPUPS rows, TWEAKS, DISCORD): their shared ids had run out on iOS. */
     const val IOS_SHOWN_SETTINGS = "ios_shown_settings"
+    /** SIDE BARS, drawn beside the game on iOS too. */
+    const val IOS_SIDE_BARS = "ios_side_bars"
     /** The QUICK MENU's SOFT RESET on iPhone and iPad. */
     const val IOS_QUICK_SOFT_RESET = "ios_quick_soft_reset"
     /** Shared registered-item transactions; BIKE / ROD also available on iOS. */
@@ -581,7 +583,7 @@ object NewFeatures {
         IOS_TRADE_EVOLUTION,
         IOS_GAMEPLAY_MODIFIERS,
         IOS_QUICK_MENU,
-        IOS_SHOWN_SETTINGS,
+        IOS_SHOWN_SETTINGS, IOS_SIDE_BARS,
         IOS_QUICK_SOFT_RESET,
         REGISTERED_ITEMS,
         IOS_FIELD_OPTIONS,

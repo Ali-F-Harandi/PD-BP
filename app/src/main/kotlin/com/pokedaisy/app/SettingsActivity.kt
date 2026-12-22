@@ -120,6 +120,7 @@ import com.pokedaisy.app.companion.ui.OptionTitleWindow
 import com.pokedaisy.app.companion.ui.drawLayeredBox
 import com.pokedaisy.app.companion.ui.inPx
 import com.pokedaisy.app.companion.ui.rememberGbaTextMetrics
+import com.pokedaisy.app.companion.ui.rowBand
 import com.pokedaisy.app.companion.ui.theme.AppColors
 import com.pokedaisy.app.companion.ui.theme.AppTheme
 import java.io.File
@@ -138,7 +139,7 @@ import okio.source
  */
 class SettingsActivity : ComponentActivity() {
 
-    private enum class Screen { HOME, SPEED, DISPLAY, MY_LOOK, THEME_EDIT, HOTKEYS, CONTROLS, SHADERS, FIELD_HUD, QUICK_MENU, TOUCH, OVERLAYS, FOLDERS, ROMS_FOLDERS, SAVES_FOLDER, SAVE_SEARCH, STATES_FOLDER, STATES_GAME, BACKUPS, N3DS_FOLDER, SETTINGS_FILE, COVER_ART, SCREENSCRAPER, HIDDEN, GAME_KITS, ACHIEVEMENTS, CHEATS, CHEAT_ADD, LICENSES, HELP, COOP_PAIR, COOP_JOIN, COOP_PARTNERS, COOP_RELAY, CLOUD, BUG_REPORT }
+    private enum class Screen { HOME, SPEED, DISPLAY, AUTO_ZOOM, MY_LOOK, THEME_EDIT, HOTKEYS, CONTROLS, SHADERS, FIELD_HUD, QUICK_MENU, TOUCH, OVERLAYS, FOLDERS, ROMS_FOLDERS, SAVES_FOLDER, SAVE_SEARCH, STATES_FOLDER, STATES_GAME, BACKUPS, N3DS_FOLDER, SETTINGS_FILE, COVER_ART, SCREENSCRAPER, HIDDEN, GAME_KITS, ACHIEVEMENTS, CHEATS, CHEAT_ADD, LICENSES, HELP, COOP_PAIR, COOP_JOIN, COOP_PARTNERS, COOP_RELAY, CLOUD, BUG_REPORT }
 
     private lateinit var prefs: Prefs
     private var screen by mutableStateOf(Screen.HOME)
@@ -274,7 +275,7 @@ class SettingsActivity : ComponentActivity() {
     /** HOME's search box; kept while a sub-page it led to is open. */
     private var searchQuery by mutableStateOf("")
 
-    /** Opened as the library's SETTINGS tab ([EXTRA_TAB]): the library's rail / bar beside the pages and its POKéDAISY
+    /** Opened as the library's SETTINGS tab ([EXTRA_TAB]): the library's rail / bar beside the pages and its POKEDAISY
      * header over HOME, the library's GAMES / TOOLS handed back to it ([EXTRA_SECTION]). */
     private var tab = false
     /** CLOUD SYNC's first page as the library's CLOUD tab: the docked header, no back arrow (the rail is the way out). */
@@ -325,10 +326,11 @@ class SettingsActivity : ComponentActivity() {
         if (FeatureFlags.coop(this)) {
             intent?.getStringExtra(CoopLinkActivity.EXTRA_COOP_TICKET)?.let(CoopInvite::parse)?.let(::openCoopPair)
         }
+        edgeToEdge()
         setContent {
             // Settings' text a step smaller everywhere (the user's call: the Thor's top screen read it large), not only on
             // small windows (CompactTextOnSmallWindows): a font pixel down, so it stays crisp.
-            AppTheme { com.pokedaisy.app.companion.ui.SnowOver { com.pokedaisy.app.companion.ui.CompactTextOnSmallWindows { com.pokedaisy.app.companion.ui.BackgroundTasksOver {
+            AppTheme { EdgePage { com.pokedaisy.app.companion.ui.SnowOver { com.pokedaisy.app.companion.ui.CompactTextOnSmallWindows { com.pokedaisy.app.companion.ui.BackgroundTasksOver {
                 val libraryStep = com.pokedaisy.app.companion.ui.LocalTextStep.current
                 SideEffect { navTextStep = libraryStep }
                 androidx.compose.runtime.LaunchedEffect(screen) { com.pokedaisy.app.diag.Trail.note { "Settings: ${screen.name}" } }
@@ -337,7 +339,7 @@ class SettingsActivity : ComponentActivity() {
                     com.pokedaisy.app.companion.ui.LocalOverlayStack provides overlays,
                     com.pokedaisy.app.companion.ui.LocalGroupStep provides groupStep,
                 ) { Root() }
-            } } } }
+            } } } } }
         }
     }
 
@@ -391,11 +393,15 @@ class SettingsActivity : ComponentActivity() {
             // for a frame before its bar).
             // MENU BAR: where the library has GAMES / TOOLS / SETTINGS, here too.
             val place = com.pokedaisy.app.companion.ui.theme.CustomLook.menuBarPlace.on(maxWidth >= maxHeight)
+            // Android's bar along the bottom (EdgePage): the rail and the footer run under it, the page stops short of it.
+            val bottomEdge = com.pokedaisy.app.companion.ui.LocalEdgeInsets.current.calculateBottomPadding()
+            val bottomBar = tab && place == MenuBarPlace.BOTTOM
             @androidx.compose.runtime.Composable
             fun menuBar(vertical: Boolean, far: Boolean) = LibraryLook { nm, ns ->
                 com.pokedaisy.app.companion.ui.LibraryNav(
                     if (screen == Screen.CLOUD) com.pokedaisy.app.companion.ui.LibrarySection.CLOUD else com.pokedaisy.app.companion.ui.LibrarySection.SETTINGS, vertical = vertical, nm, ns, toolsBadge = toolsNew,
                     top = if (vertical) com.pokedaisy.app.companion.ui.libraryMargin else 0.dp, far = far, onPick = ::pickSection,
+                    edge = androidx.compose.foundation.layout.PaddingValues(bottom = if (vertical || !far) bottomEdge else 0.dp),
                 )
             }
             Row(Modifier.fillMaxSize()) {
@@ -415,6 +421,7 @@ class SettingsActivity : ComponentActivity() {
                         Screen.HOME -> tk("SETTINGS")
                         Screen.SPEED -> tk("SPEED OPTIONS")
                         Screen.DISPLAY -> tk("DISPLAY OPTIONS")
+                        Screen.AUTO_ZOOM -> tk("AUTO ZOOM")
                         Screen.MY_LOOK -> tk("MY LOOK")
                         Screen.THEME_EDIT -> tk("EDIT THEME")
                         Screen.HOTKEYS -> tk("HOTKEYS")
@@ -456,11 +463,13 @@ class SettingsActivity : ComponentActivity() {
                     docked = true,
                 )
                 }
-            Column(modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            Column(modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp,
+                bottom = 16.dp + if (bottomBar || screen == Screen.HOME) 0.dp else bottomEdge)) {
                 when (screen) {
                     Screen.HOME -> HomeScreen(m)
                     Screen.SPEED -> SubRowsScreen(m) { speedRows() }
                     Screen.DISPLAY -> SubRowsScreen(m) { displayRows() }
+                    Screen.AUTO_ZOOM -> SubRowsScreen(m) { autoZoomRows() }
                     Screen.MY_LOOK -> SubRowsScreen(m) { myLookRows() }
                     Screen.THEME_EDIT -> SubRowsScreen(m) { themeEditRows() }
                     Screen.HOTKEYS -> HotkeysScreen(m, small)
@@ -495,8 +504,9 @@ class SettingsActivity : ComponentActivity() {
                     Screen.BUG_REPORT -> com.pokedaisy.app.companion.ui.BugReportPage(bugReportHost, bugReportUi, m, small)
                 }
             }
-            if (screen == Screen.HOME) com.pokedaisy.app.companion.ui.AppAboutBar(BuildConfig.VERSION_NAME, m, ::openUrl)
-            if (tab && place == MenuBarPlace.BOTTOM) menuBar(vertical = false, far = false)
+            if (screen == Screen.HOME) com.pokedaisy.app.companion.ui.AppAboutBar(BuildConfig.VERSION_NAME, m, ::openUrl,
+                edge = if (bottomBar) 0.dp else bottomEdge)
+            if (bottomBar) menuBar(vertical = false, far = false)
             }
             if (tab && place == MenuBarPlace.RIGHT) menuBar(vertical = true, far = true)
             }
@@ -618,6 +628,12 @@ class SettingsActivity : ComponentActivity() {
                         if (cheatList.isEmpty()) cheatRemoveMode = false
                     },
                 )
+            }
+
+            if (removingAllCheats) com.pokedaisy.app.companion.ui.RemoveAllCheatsConfirm(cheatList.size, m, onDismiss = { removingAllCheats = false }) {
+                removingAllCheats = false
+                saveCheats(emptyList())
+                cheatRemoveMode = false
             }
 
             coop.UnpairConfirm(m)
@@ -771,20 +787,18 @@ class SettingsActivity : ComponentActivity() {
 
     /** EXPAND's AUTO ZOOM IN for every game (the companion's SETTINGS FOR > THIS GAME overrides it). No game here, so
      * KEEP ZOOM is always offered: at ZOOM 1x it does what 1x does (the companion leaves it out there). */
-    private fun companionAutoZoomRows(): List<SettingRow> {
-        if (prefs.gameAspect != com.pokedaisy.app.companion.GameAspect.WIDE) return emptyList()
-        val badge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.AUTO_ZOOM_SCREENS)
-        fun row(label: String, now: AutoZoomMode, set: (AutoZoomMode) -> Unit) = SettingRow(label, autoZoomLabel(now), labelBadge = badge) {
+    private fun autoZoomRows(): List<SettingRow> {
+        fun row(label: String, now: AutoZoomMode, set: (AutoZoomMode) -> Unit) = SettingRow(label, autoZoomLabel(now)) {
             selector = Selector(label, AutoZoomMode.entries.map(::autoZoomLabel), autoZoomLabel(now)) { l ->
                 AutoZoomMode.entries.firstOrNull { autoZoomLabel(it) == l }?.let(set)
                 revision++
             }
         }
         return listOf(
-            row(tk("AUTO ZOOM: TEXT / SIGNS"), prefs.expandZoomText) { prefs.expandZoomText = it },
-            row(tk("AUTO ZOOM: FULL MENUS"), prefs.expandZoomMenu) { prefs.expandZoomMenu = it },
-            row(tk("AUTO ZOOM: BATTLES"), prefs.expandZoomBattle) { prefs.expandZoomBattle = it },
-            row(tk("AUTO ZOOM: TITLE / OTHER"), prefs.expandZoomOther) { prefs.expandZoomOther = it },
+            row(tk("TEXT / SIGNS"), prefs.expandZoomText) { prefs.expandZoomText = it },
+            row(tk("FULL MENUS"), prefs.expandZoomMenu) { prefs.expandZoomMenu = it },
+            row(tk("BATTLES"), prefs.expandZoomBattle) { prefs.expandZoomBattle = it },
+            row(tk("TITLE / OTHER"), prefs.expandZoomOther) { prefs.expandZoomOther = it },
         )
     }
 
@@ -1014,7 +1028,9 @@ class SettingsActivity : ComponentActivity() {
                        badge = tk("BETA").takeIf { prefs.gameAspect == com.pokedaisy.app.companion.GameAspect.WIDE }, subtitle = "Original shape, stretched, or more of the map") { aspectPicker = true },
             sideBarsRow(),
             // EXPAND only: what text boxes, menus, battles and other screens do with the ZOOM step.
-            *companionAutoZoomRows().toTypedArray(),
+            SettingRow(tk("AUTO ZOOM"), null, subtitle = com.pokedaisy.app.companion.ui.AUTO_ZOOM_SAYS, opensPage = true,
+                labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.AUTO_ZOOM_SCREENS)) { screen = Screen.AUTO_ZOOM }
+                .takeIf { prefs.gameAspect == com.pokedaisy.app.companion.GameAspect.WIDE },
             // EXPAND only: the game's menu screens wide too, or (off, the default) plain bars beside them.
             SettingRow(tk("EXPAND MENUS"), onOff(prefs.expandMenus), subtitle = "Off: plain bars beside the game's menus",
                        labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.EXPAND_MENUS)) {
@@ -1045,7 +1061,7 @@ class SettingsActivity : ComponentActivity() {
             (dsGpu && dsResOk).let { gpu ->
                 SettingRow(
                     tk("DS RESOLUTION"), if (gpu) com.pokedaisy.app.companion.ui.dsResolutionLabel(prefs.dsResolution) else tk("N/A"),
-                    enabled = gpu, subtitle = if (!dsResOk) dsUnavailable else null,
+                    enabled = gpu, subtitle = if (!dsResOk) dsUnavailable else if (!gpu) com.pokedaisy.app.companion.ui.NO_GPU else null,
                     labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.DS_RESOLUTION),
                 ) {
                     if (!gpu) return@SettingRow
@@ -1484,7 +1500,8 @@ class SettingsActivity : ComponentActivity() {
                 }
             },
             // OFF / xBRZ / xBR / SCALEFX, cycling too: smooths the game's edges before FILTER (the game only).
-            SettingRow(tk("SMOOTHING"), if (smoothingAvailable) prefs.smoothing.label else tk("N/A"), enabled = smoothingAvailable) {
+            SettingRow(tk("SMOOTHING"), if (smoothingAvailable) prefs.smoothing.label else tk("N/A"), enabled = smoothingAvailable,
+                subtitle = if (smoothingAvailable) null else com.pokedaisy.app.companion.ui.NO_GPU) {
                 if (smoothingAvailable) {
                     prefs.smoothing = prefs.smoothing.next()
                     revision++
@@ -1689,7 +1706,7 @@ class SettingsActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize()) {
             Hint(
                 tr(
-                    "A frame around the game. {0} and {1} are PokéDaisy's own. {2} adds yours: a RetroArch overlay (.cfg with its PNG), a .zip of them, or a PNG with a see-through screen.",
+                    "A frame around the game. {0} and {1} are PokeDaisy's own. {2} adds yours: a RetroArch overlay (.cfg with its PNG), a .zip of them, or a PNG with a see-through screen.",
                     tr("DAISY"), tr("BEZEL"), tr("IMPORT FILE"),
                 ),
                 m, small,
@@ -1824,6 +1841,8 @@ class SettingsActivity : ComponentActivity() {
     private val cheatList get() = cheatSession?.list.orEmpty()
     private var cheatRemoveMode by mutableStateOf(false)
     private var removingCheat by mutableStateOf<Int?>(null)
+    /** REMOVE ALL's confirm is up (CHEATS). */
+    private var removingAllCheats by mutableStateOf(false)
     /** A title + message to show over CHEATS (an import's result, a file that isn't one; internal for ui-preview). */
     internal var cheatNotice by mutableStateOf<Pair<String, String>?>(null)
 
@@ -1878,9 +1897,9 @@ class SettingsActivity : ComponentActivity() {
                 cheatCrc == null -> add(SettingRow(tk("LOADING…"), null, enabled = false) {})
                 cheatList.isEmpty() -> add(SettingRow(tk("NO CHEATS FOR THIS GAME"), null, enabled = false) {})
                 else -> cheatList.forEachIndexed { i, c ->
-                    if (cheatRemoveMode) add(SettingRow(c.name, tk("REMOVE")) { removingCheat = i })
+                    if (cheatRemoveMode) add(com.pokedaisy.app.companion.ui.cheatRow(c.name, tk("REMOVE")) { removingCheat = i })
                     // Greyed out with the master switch off, like HOTKEYS' binds.
-                    else add(SettingRow(c.name, onOff(c.enabled), enabled = master) {
+                    else add(com.pokedaisy.app.companion.ui.cheatRow(c.name, onOff(c.enabled), enabled = master) {
                         saveCheats(cheatList.toMutableList().also { it[i] = c.copy(enabled = !c.enabled) })
                     })
                 }
@@ -1901,6 +1920,7 @@ class SettingsActivity : ComponentActivity() {
                 OptionButton(tk("IMPORT FILE"), m, enabled = ready, onClick = { importFile.launch(arrayOf("*/*")) })
                 Spacer(Modifier.weight(1f))
                 if (cheatList.isNotEmpty()) {
+                    if (cheatRemoveMode) OptionButton(tk("REMOVE ALL"), m, onClick = { removingAllCheats = true })
                     OptionButton(if (cheatRemoveMode) tk("DONE") else tk("REMOVE"), m, onClick = { cheatRemoveMode = !cheatRemoveMode })
                 }
             }
@@ -1973,7 +1993,7 @@ class SettingsActivity : ComponentActivity() {
             }
         }
         Column(modifier = Modifier.fillMaxWidth()) {
-            Hint(tr("PokéDaisy and the software it carries, each under its own license."), m, small)
+            Hint(tr("PokeDaisy and the software it carries, each under its own license."), m, small)
             OptionListWindow(m, Modifier.fillMaxWidth().weight(1f, fill = false)) {
                 androidx.compose.foundation.lazy.LazyColumn(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = m.u * 8, vertical = m.u * 4),
@@ -2055,7 +2075,7 @@ class SettingsActivity : ComponentActivity() {
         @Suppress("UNUSED_EXPRESSION") revision
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Hint(
-                tr("ScreenScraper.fr has box art, screenshots, title screens, logos, videos and each game's story. With your free account, PokéDaisy fetches them once per game and keeps them on the device. Its box art comes first for library covers, and with two screens the launcher shows the game you're on, in full, on the other one."),
+                tr("ScreenScraper.fr has box art, screenshots, title screens, logos, videos and each game's story. With your free account, PokeDaisy fetches them once per game and keeps them on the device. Its box art comes first for library covers, and with two screens the launcher shows the game you're on, in full, on the other one."),
                 m, small,
             )
             OptionListWindow(m, Modifier.fillMaxWidth()) {
@@ -2149,7 +2169,7 @@ class SettingsActivity : ComponentActivity() {
                     Hotkeys.Action.entries.forEachIndexed { i, action ->
                         KeyBindRow(
                             action.title, hotkeys.rawBindings[action], capture, m, small,
-                            divider = i < Hotkeys.Action.entries.lastIndex, enabled = on, labelBadge = action.badge,
+                            divider = i < Hotkeys.Action.entries.lastIndex, enabled = on, labelBadge = action.badge, stripe = i % 2 == 0,
                         ) {
                             com.pokedaisy.app.companion.KeyCapture.Request(
                                 action.title, chord = true,
@@ -2193,7 +2213,7 @@ class SettingsActivity : ComponentActivity() {
                             KeyBindRow(
                                 btn.title, ctrls[btn], capture, m, small,
                                 divider = i < btns.lastIndex,
-                                subtitle = btn.subtitle, labelBadge = btn.badge,
+                                subtitle = btn.subtitle, labelBadge = btn.badge, stripe = i % 2 == 1,
                             ) { controlRequest(btn) }
                         }
                     }
@@ -2305,8 +2325,9 @@ class SettingsActivity : ComponentActivity() {
                             OptionColors.muted, OptionColors.mutedShadow, small, maxLines = Int.MAX_VALUE, modifier = Modifier.padding(top = m.u * 2),
                         )
                     }
-                    folders.forEach { d ->
-                        Row(Modifier.fillMaxWidth().padding(top = m.u * 4), verticalAlignment = Alignment.CenterVertically) {
+                    if (folders.isNotEmpty()) Spacer(Modifier.height(m.u * 4))
+                    folders.forEachIndexed { i, d ->
+                        Row(Modifier.fillMaxWidth().rowBand(i % 2 == 0).padding(horizontal = m.u * 4, vertical = m.u * 3), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 GbaText(shortPath(d), OptionColors.label, OptionColors.labelShadow, small, maxLines = 2)
                                 GbaText(tr("{0} GAME(S)", counts[d] ?: 0), OptionColors.muted, OptionColors.mutedShadow, small)
@@ -2391,7 +2412,7 @@ class SettingsActivity : ComponentActivity() {
                 Column(Modifier.padding(horizontal = m.u * 4)) {
                     GbaText(current.absolutePath, OptionColors.muted, OptionColors.mutedShadow, small, maxLines = 3)
                     GbaText(
-                        tr("Every 3DS game's save, texture packs and the rest of their SD card. Pick Azahar's own folder to play with the same saves there. What's here is copied over, and PokéDaisy starts again."),
+                        tr("Every 3DS game's save, texture packs and the rest of their SD card. Pick Azahar's own folder to play with the same saves there. What's here is copied over, and PokeDaisy starts again."),
                         OptionColors.label, OptionColors.labelShadow, small, maxLines = Int.MAX_VALUE,
                         modifier = Modifier.padding(top = m.u * 4),
                     )
@@ -2413,7 +2434,7 @@ class SettingsActivity : ComponentActivity() {
     private fun N3dsFolderOverlays(m: GbaTextMetrics) {
         val done = n3dsCopied ?: return
         val both = done.savesInBoth.size
-        val message = tr("{0} file(s) copied. PokéDaisy starts again to use the new folder.", done.copied) +
+        val message = tr("{0} file(s) copied. PokeDaisy starts again to use the new folder.", done.copied) +
             (if (both > 0) "\n\n" + tr("{0} game(s) already had a save in the new folder: that save is the one played from now on, and the one from before stays in the old folder.", both) else "")
         val restart = { n3dsCopied = null; SettingsFile.restart(this@SettingsActivity) }
         OptionConfirm(
@@ -2761,8 +2782,9 @@ class SettingsActivity : ComponentActivity() {
                     tr("A game's save found in one of these folders is played and saved right there, so another emulator keeps seeing it. New saves go to the GAME SAVES folder. A game can have its own folder too: SAVE FOLDER in its library menu."),
                     OptionColors.muted, OptionColors.mutedShadow, small, maxLines = Int.MAX_VALUE,
                 )
-                dirs.forEach { d ->
-                    Row(Modifier.fillMaxWidth().padding(top = m.u * 3), verticalAlignment = Alignment.CenterVertically) {
+                if (dirs.isNotEmpty()) Spacer(Modifier.height(m.u * 4))
+                dirs.forEachIndexed { i, d ->
+                    Row(Modifier.fillMaxWidth().rowBand(i % 2 == 0).padding(horizontal = m.u * 4, vertical = m.u * 3), verticalAlignment = Alignment.CenterVertically) {
                         GbaText(d, OptionColors.label, OptionColors.labelShadow, small, Modifier.weight(1f), maxLines = 2)
                         Spacer(Modifier.width(m.u * 4))
                         OptionButton(tk("REMOVE"), small, onClick = { prefs.extraSaveDirs = prefs.extraSaveDirs - d; folderTick++ })
@@ -2826,9 +2848,9 @@ class SettingsActivity : ComponentActivity() {
                 } else if (files.isEmpty()) {
                     GbaText(tr("(EMPTY)"), OptionColors.muted, OptionColors.mutedShadow, small)
                 } else {
-                    files.forEach { (f, size) ->
+                    files.forEachIndexed { i, (f, size) ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = m.u * 2),
+                            modifier = Modifier.fillMaxWidth().rowBand(i % 2 == 0).padding(horizontal = m.u * 4),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             GbaText(f.relativeToOrSelf(dir).path, OptionColors.label, OptionColors.labelShadow, small, Modifier.weight(1f))

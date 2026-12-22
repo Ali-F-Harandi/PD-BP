@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!-- PokeDaisy.exe's manifest (pokedaisy.rc): DPI-aware per monitor, so Windows hands the window real pixels at 125 to
      200% display scaling instead of drawing it small and stretching it (blurred pixel art, a companion laid out for a
-     smaller screen than the one it is on). The host sizes everything from the renderer's output in pixels already. -->
+     smaller screen than the one it is on). The host sizes everything from the renderer's output in pixels already.
+     activeCodePage (Windows 10 1903 and later; older ones ignore it): every file call takes and gives UTF-8, as SDL's do.
+     Without it fopen and the folder lists used the PC's own code page, and a game with an "é" in its name didn't open. -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
       <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
       <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
     </windowsSettings>
   </application>
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">

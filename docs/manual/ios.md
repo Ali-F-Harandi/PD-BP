@@ -19,12 +19,13 @@ touch controls, reading the same games. This page covers what's particular to it
 Everything below works as the rest of this manual describes, in the same games:
 
 - **The companion's tabs**: `PARTY`, `BAG`, `BOXES`, `MAP`, `DEX`, `GUIDE`, `BATTLE`, `NUZLOCKE`, `ACHIEVEMENTS` and the
-  rest, with the battle buttons, `ONE-TAP MOVES`, `BATTLE COACH`, `BATTLE STYLE` and `LAST BALL`.
+  rest, with the battle buttons, `ONE-TAP MOVES`, `BATTLE COACH`, `HINTS ON GAME`, `BATTLE STYLE` and
+  `LAST BALL`.
 - **The game's own services from the companion**: the bag's `USE`, `GIVE` and `TAKE`, the `PC` anywhere, `FLY` from
   the map with the game's own cut-in, `FREE FLIGHT` and the scenic `FLY STYLE`, the box moves (`SWAP`, `DEPOSIT`,
   `WITHDRAW`) and the Pokémon Center's `HEAL THE PARTY`, `NICKNAME`, `FORGET A MOVE` and `RELEARN A MOVE`.
 - **The game screen**: `ASPECT` with `EXPAND` and `ZOOM`, `SHADERS` (`FILTER`, `GRID`, `GBA COLORS`, `UNLIT SCREEN`,
-  `SMOOTHING`), `OVERLAY` with your own borders, the HUD and `BATTLE BUTTONS`.
+  `SMOOTHING`), `OVERLAY` with your own borders, `SIDE BARS`, the HUD and `BATTLE BUTTONS`.
 - **The quick menu**: `PC`, `HEAL`, `FLY`, `TAKE OFF`, `FLASH`, the keep-away spray, `BIKE`, `ROD`, `WILD`, the current
   state's save and load, `FF` and `TURBO A` where the game supports them, and `SOFT RESET` in GBA and Game Boy games
   (it asks first). In a DS game whose touch screen floats over the game, `TOUCH SCREEN` brings it up or closes it.
@@ -34,9 +35,9 @@ Everything below works as the rest of this manual describes, in the same games:
   `EXP SHARE`, `LEVEL CAP`, `TRADE EVOS`, `SHINY ODDS`, `SHINY ALERT`, `BOSS RETRY`, `LOW HP BEEP` and `FIELD POISON`.
 - **Makeover**: `PLAYER LOOK`, `RIVAL LOOK`, `TEXT LOOK`, `FOLLOWER`, `RIDE ON` and `DAY AND NIGHT`. Their pictures come
   from the games in your library, as on Android, so add the game a look comes from first.
-- **The library's tools**: `PATCH A ROM`, `CHEATS` for GBA games (typed in, or a RetroArch `.cht` or mGBA `.cheats` file
-  from Files), `SAVE EDITOR`, `TRADE SAVES`, `COLLECTION` and `MISSING` for the GBA games' saves, a game's `INFO`, and
-  RetroAchievements (in the library's `SETTINGS`).
+- **The library's tools**: `PATCH A ROM`, `CHEATS` for GBA and DS games (typed in, or a RetroArch `.cht` or mGBA `.cheats` file
+  from Files), `SAVE EDITOR`, `TRADE SAVES`, `COLLECTION` and `MISSING` for your GBA and DS saves, `PAL PARK`,
+  `POKé TRANSFER`, `LINK PLAY`, a game's `INFO`, and RetroAchievements (in the library's `SETTINGS`).
 - **DS games**: both screens in every `DS LAYOUT`, the touch screen floating in when the game wants it, the stylus by
   touch, and the DS's `BATTLE BUTTONS`.
 - **Tips**: the feature tips show over the game, once the field is calm.
@@ -111,7 +112,8 @@ Some of Android's features haven't come over yet:
 
 - 3DS games, GameCube and Wii games, and PC fan games.
 - Linking ROMs folders (games are copied in from Files instead) and cover art downloads.
-- Cheats for Game Boy and Game Boy Color games, and the save editor's DS saves.
+- `GAME CLOCK`, `OTHER VERSION`, `HIDE BATTLE MENU`, `DS 60 FPS`, `DS CORE`, `EXPAND MENUS`, `SPEED ON SCREEN`, the
+  built-in cheats and `RANDOMIZE`.
 - `FOLD LAYOUT`, `SWAP SCREENS` and the dual-screen launcher, which need hardware iPhones and iPads don't have.
 - The library's `INFO` doesn't offer `PICK A GAME`. A game PokeDaisy doesn't know still asks `WHICH GAME IS THIS?` in the
   companion, and `PLAYS AS` in the companion's `SETTINGS` changes your answer (see [Supported games](supported-games.md)).

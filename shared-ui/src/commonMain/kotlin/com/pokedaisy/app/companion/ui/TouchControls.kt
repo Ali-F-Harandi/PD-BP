@@ -1062,7 +1062,7 @@ fun TouchControlsPreview(
     val fit = remember(stage, skin) { skinFit(skin, stage.area.width, stage.area.height, stage.portrait) }
     val skinImage by rememberSkinImage(skin, fit)
     val placed = remember(stage, style) {
-        TouchGeometry.place(style, stage.area.width, stage.area.height, stage.dp, stage.portrait, stage.gameAspect, stage.gameBoy, ds = stage.ds, n3ds = stage.n3ds)
+        TouchGeometry.place(style, stage.area.width, stage.area.height, stage.dp, stage.portrait, stage.gameAspect, stage.gameBoy, ds = stage.ds, n3ds = stage.n3ds, sideMarginPx = stage.sideMargin)
     }
     Canvas(modifier) {
         val px = gbaPixelPx()
@@ -1178,7 +1178,7 @@ fun TouchLayoutEditor(
     var dragging by remember { mutableStateOf(false) }
     val editStyle = style.withLayout(portrait, layout)
     val placed = remember(editStyle, stage) {
-        TouchGeometry.place(editStyle, area.width, area.height, stage.dp, portrait, stage.gameAspect, stage.gameBoy, ds = stage.ds, n3ds = stage.n3ds)
+        TouchGeometry.place(editStyle, area.width, area.height, stage.dp, portrait, stage.gameAspect, stage.gameBoy, ds = stage.ds, n3ds = stage.n3ds, sideMarginPx = stage.sideMargin)
     }
     val currentPlaced by rememberUpdatedState(placed)
     // In a DS game its own A, B, X and Y are edited ([TouchLayout.ds]), the rest are every game's.

@@ -5,6 +5,7 @@
 
 #include "pd_dex.h"
 #include "pd_gb.h"
+#include "pd_modern_emerald.h"
 #include "pd_romart.h"
 #include "pd_tables.h"
 
@@ -531,6 +532,12 @@ void pd_snapshot_read(struct pd_snapshot* s, const struct pd_game* g, pd_read_fn
         return;
     }
     s->valid = true;
+    if (cfg->modernTypeList) { // Modern Emerald: its types, chart and shiny odds are the save's choices
+        uint32_t m1 = 0, m2 = 0;
+        save_block(cfg, read, ctx, cfg->saveBlock1Ptr, &m1);
+        save_block(cfg, read, ctx, cfg->saveBlock2Ptr, &m2);
+        gameShinyBelow = battleShinyBelow = pd_modern_emerald_read(g, m1, m2, read, ctx);
+    }
     read_u32(read, ctx, cfg->gMain + (cfg->frameCounterOff ? cfg->frameCounterOff : 0x24), &s->frame);
 
     // --- party ---
@@ -601,21 +608,33 @@ void pd_snapshot_read(struct pd_snapshot* s, const struct pd_game* g, pd_read_fn
     // --- bag: quantities XOR the key's low half (readNativeBag); Quetzal's / Elite Redux's bags of their own ---
     if (in_ram(sb1) && cfg->itemFlagsOff) read_item_flags(s, cfg, read, ctx, sb1);
     if (in_ram(sb1) && in_ram(sb2) && cfg->bag3Off) read_bag3(s, cfg, read, ctx, sb1, sb2);
-    uint8_t pockets[PD_BAG_POCKETS_MAX * 8];
+    const struct pd_packed_bag* packed = cfg->packedBag;
+    const int stride = packed ? packed->stride : cfg->bagStride == 12 ? 12 : 8;
+    uint8_t pockets[PD_BAG_POCKETS_MAX * 12];
     int nPockets = cfg->bagCount > PD_BAG_POCKETS_MAX ? PD_BAG_POCKETS_MAX : cfg->bagCount;
-    if (haveKey && nPockets > 0 && read(ctx, cfg->bagPockets, pockets, (size_t) nPockets * 8)) {
+    if (haveKey && nPockets > 0 && read(ctx, cfg->bagPockets, pockets, (size_t) (nPockets * stride))) {
         s->bagOk = true;
         for (int p = 0; p < nPockets; p++) {
-            uint32_t slots = u32(pockets + p * 8);
-            int capacity = pockets[p * 8 + 4];
+            uint32_t slots = u32(pockets + p * stride);
+            int capacity = packed ? u16(pockets + p * stride + 4) : stride == 8 ? pockets[p * 8 + 4] : u16(pockets + p * 12 + 8) & 0x3FF;
             if (!in_ram(slots) || capacity == 0) continue;
+            if (packed && p == packed->flagPocket) { // a bit per machine, no counts
+                uint8_t bits[PD_POCKET_SLOTS / 8];
+                int n = capacity < packed->flagCount ? capacity : packed->flagCount;
+                if (n > PD_POCKET_SLOTS) n = PD_POCKET_SLOTS;
+                if (!read(ctx, slots, bits, (size_t) (n + 7) / 8)) continue;
+                struct pd_pocket_items* tms = &s->bag[cfg->bagOrder[p]];
+                for (int i = 0; i < n && tms->count < PD_POCKET_SLOTS; i++)
+                    if (bits[i / 8] >> (i % 8) & 1) tms->items[tms->count++] = (struct pd_item){ packed->flagItems[i], 1 };
+                continue;
+            }
             if (capacity > PD_POCKET_SLOTS) capacity = PD_POCKET_SLOTS;
             uint8_t items[PD_POCKET_SLOTS * 4];
             if (!read(ctx, slots, items, (size_t) capacity * 4)) continue;
             struct pd_pocket_items* out = &s->bag[cfg->bagOrder[p]];
             for (int i = 0; i < capacity && out->count < PD_POCKET_SLOTS; i++) {
                 uint16_t id = u16(items + i * 4);
-                if (!id) continue;
+                if (!id || (packed && (id >= packed->itemPocketCount || packed->itemPockets[id] != cfg->bagOrder[p]))) continue;
                 out->items[out->count].id = id;
                 out->items[out->count].quantity = (uint16_t) (u16(items + i * 4 + 2) ^ (key & 0xFFFF));
                 out->count++;
@@ -626,6 +645,7 @@ void pd_snapshot_read(struct pd_snapshot* s, const struct pd_game* g, pd_read_fn
     bool saveOk = haveKey && in_ram(sb1);
     s->gender = -1;
     if (saveOk) read_save_fields(s, g, read, ctx, sb1, sb2);
+    if (cfg->altMapSecFirst && s->posOk && s->mapGroup >= cfg->altMapSecFirst && s->mapGroup <= cfg->altMapSecLast) s->mapsec += 0x100;
 
     // --- the map: gMapHeader's layout size and type ---
     uint32_t layout = 0, w = 0, h = 0;
@@ -695,7 +715,7 @@ static void read_save_fields(struct pd_snapshot* s, const struct pd_game* g, pd_
                              uint32_t sb1, uint32_t sb2) {
     const struct pd_config* cfg = g->cfg;
     uint8_t pos[6];
-    if (read(ctx, sb1, pos, sizeof(pos))) {
+    if (read(ctx, sb1 + cfg->saveBlock1PosOff, pos, sizeof(pos))) { // (a few games keep something before it)
         s->posOk = true;
         s->x = u16(pos);
         s->y = u16(pos + 2);
@@ -703,7 +723,7 @@ static void read_save_fields(struct pd_snapshot* s, const struct pd_game* g, pd_
         s->mapNum = pos[5];
     }
     uint8_t gender = 0xFF;
-    if (read(ctx, sb2 + SAVEBLOCK2_GENDER_OFF, &gender, 1)) s->gender = gender <= 1 ? gender : -1;
+    if (read(ctx, sb2 + (cfg->playerGenderOff ? cfg->playerGenderOff : SAVEBLOCK2_GENDER_OFF), &gender, 1)) s->gender = gender <= 1 ? gender : -1;
 
     // The seen / caught bit arrays (the app's readPokedexState): where there are anti-cheat copies of
     // seen, a bit only counts if every copy agrees, and caught needs seen too. Kept by national number.

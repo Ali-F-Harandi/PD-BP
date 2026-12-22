@@ -6,7 +6,7 @@ which of these it is before writing anything:
 - **A collection / repack dump** (trimmed end padding, a flash-cart save patch, a repack's own bytes in retail's 0xFF
   space): `RetailDumps` (`RetailDumpsGen.kt` from `scripts/gen_retail_dumps.py`). Bytes [0, data end), with the known
   ranges and GPIO zeroed, hash to retail's SHA-1. Run the generator's check against the file. A new kind of patch means a
-  new range in the generator, found by diffing the dump against retail (CLAUDE.md "Collection dumps of retail"; the
+  new range in the generator, found by diffing the dump against retail (docs/notes/detection.md "Collection dumps of retail"; the
   `$DECOMPS` FireRed map is shifted 0x93C, so find FireRed's ranges by bytes).
 - **A Universal Pokemon Randomizer ZX output** (4.6.1, English FireRed rev 0 / 1 or Emerald): `RandomizedRetail`
   (`RandomizedRetailGen.kt` from `scripts/gen_randomized_retail.py`, `UPR_SRC` = a UPR checkout, facts only: UPR is

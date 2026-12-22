@@ -317,6 +317,10 @@ fun statusLabel(status: Long): String = when {
     else -> ""
 }
 
+/** [ownSpeciesNames] for items (the shared UI's OwnItemNames sets it): a 3DS game's ids mean other items in the GBA tables
+ * (its Oran Berry, 155, read QUALOT BERRY on the summary: Discord, Omega Ruby on 1.7.2 beta 3). */
+@kotlin.concurrent.Volatile var ownItemName: ((Int) -> String?)? = null
+
 /** A running game's own species names by National Dex number, for a game the shared tables don't cover (a 3DS cart:
  * the session sets it from the cart's text while its game runs, and takes it away after); null = [activeSpeciesNames]. */
 @Volatile var ownSpeciesNames: ((Int) -> String?)? = null
@@ -334,6 +338,7 @@ fun speciesName(id: Int): String {
 }
 
 fun itemName(id: Int): String {
+    ownItemName?.invoke(id)?.takeIf { it.isNotEmpty() }?.let { return GameNamesZh.item(it) ?: it }
     val name = activeItemNames[id] ?: return "Item#$id"
     return GameNamesZh.item(name) ?: gameCase(name)
 }

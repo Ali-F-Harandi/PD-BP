@@ -29,7 +29,9 @@ object BattleBall {
         val itemIdVar: Long,
         val paletteFade: Long,
         val beginNormalPaletteFade: Long,
+        /** gPaletteFade's `active` bit: its byte, then its bit there (retail's +7, 0x80; Epsilon Emerald's +0x11, 0x01). */
         val paletteActiveOff: Int = 7,
+        val paletteActiveMask: Int = 0x80,
     )
 
     private const val ROM_BASE = 0x08000000L
@@ -69,6 +71,9 @@ object BattleBall {
         val paletteFade = literal(rom, c + 0x0C) ?: return null
         val itemId = literal(rom, c + 0x18) ?: return null
         if (!ewram(paletteFade) || !ewram(itemId)) return null
+        // The fade's `active` as the function tests it: a rebuild can have the shape with another struct (Epsilon Emerald's:
+        // clearing retail's bit there left the fade to black running, and the battle went on in black).
+        val active = activeBit(rom, c + 0x0E) ?: return null
         // OpenBagAndChooseItem: push {lr}; ldr gPaletteFade; ... ldr gBattlerControllerFuncs; ... ldr CompleteWhenChoseItem|1.
         // 0x3C bytes before CompleteWhenChoseItem in FireRed / LeafGreen / Emerald, 0x38 in Ruby / Sapphire.
         val o = OPEN_BAG_BEFORE.map { c - it }.firstOrNull { o ->
@@ -89,7 +94,7 @@ object BattleBall {
         val call = start + 0x10
         if (half(rom, start + 4) != 0x2001 || half(rom, start + 0x0E) != 0x2310) return null
         val fade = blTarget(rom, call) ?: return null
-        return Fns(ctl, ROM_BASE + o, ROM_BASE + c, itemId, paletteFade, ROM_BASE + fade)
+        return Fns(ctl, ROM_BASE + o, ROM_BASE + c, itemId, paletteFade, ROM_BASE + fade, active.first, active.second)
     }
 
     /** arm-none-eabi-gcc shape (pokeemerald-expansion hacks): derives OpenBagAndChooseItem, gPaletteFade,
@@ -98,7 +103,7 @@ object BattleBall {
         // 1. Scan CompleteWhenChoseItem for gPaletteFade (EWRAM -> ldrb [r, #imm]) and gSpecialVar_ItemId (EWRAM -> ldrh [r, #0]).
         val cEnd = fnEnd(rom, c, 0x48)
         var paletteFade: Long? = null
-        var paletteActiveOff = 7
+        var active: Pair<Int, Int>? = null
         var itemId: Long? = null
         var p = c
         while (p < cEnd) {
@@ -111,7 +116,7 @@ object BattleBall {
                     val ni = half(rom, q)
                     if (paletteFade == null && (ni and 0xF800) == 0x7800 && ((ni shr 3) and 7) == reg) {
                         val off = (ni shr 6) and 0x1F
-                        if (off in 4..20) { paletteFade = lit; paletteActiveOff = off; break }
+                        if (off in 4..20) { paletteFade = lit; active = activeBit(rom, q); break }
                     }
                     if (itemId == null && lit != paletteFade && (ni and 0xFFC0) == 0x8800 && ((ni shr 3) and 7) == reg) {
                         itemId = lit; break
@@ -124,6 +129,7 @@ object BattleBall {
         }
         val pf = paletteFade ?: return null
         val item = itemId ?: return null
+        val (activeOff, activeMask) = active ?: return null
 
         // 2. Find OpenBagAndChooseItem: its literal pool holds CompleteWhenChoseItem|1 alongside gPaletteFade and controllerFuncs.
         val cwciPtr = (ROM_BASE + c + 1).toInt()
@@ -161,7 +167,34 @@ object BattleBall {
             if (tgt in 0 until rom.limit() - 0x20 && loadsWord(rom, tgt, pf, 0x40)) tgt else null
         } ?: return null
 
-        return Fns(ctl, ROM_BASE + openBag, ROM_BASE + c, item, pf, ROM_BASE + fadeTarget, paletteActiveOff)
+        return Fns(ctl, ROM_BASE + openBag, ROM_BASE + c, item, pf, ROM_BASE + fadeTarget, activeOff, activeMask)
+    }
+
+    /** The bit the code from [at] (`ldrb rD, [rB, #off]`) tests, as (offset, mask), null if it doesn't test one: `movs rM,
+     * #mask; ands` / `tst`, `lsls rX, rD, #n` with the sign (or, at 31, anything left) asked about, or `cmp rD, #0x7F`
+     * (over it = the top bit). */
+    private fun activeBit(rom: LittleEndianReader, at: Int): Pair<Int, Int>? {
+        val ldrb = half(rom, at)
+        if (ldrb and 0xF800 != 0x7800) return null
+        val off = (ldrb shr 6) and 0x1F
+        val reg = ldrb and 7
+        var mask = -1
+        var maskReg = -1
+        for (o in at + 2..at + 12 step 2) {
+            val ins = half(rom, o)
+            when {
+                ins and 0xF800 == 0x2000 -> { maskReg = (ins shr 8) and 7; mask = ins and 0xFF }   // movs rM, #mask
+                ins and 0xFFC0 == 0x4000 || ins and 0xFFC0 == 0x4200 -> {                           // ands / tst
+                    val pair = setOf(ins and 7, (ins shr 3) and 7)
+                    return if (mask > 0 && mask and (mask - 1) == 0 && pair == setOf(reg, maskReg)) off to mask else null
+                }
+                ins and 0xF800 == 0x0000 && (ins shr 3) and 7 == reg && (ins shr 6) and 0x1F in 24..31 ->   // lsls rX, rD, #n
+                    return off to (1 shl (31 - ((ins shr 6) and 0x1F)))
+                ins == 0x2800 or (reg shl 8) or 0x7F -> return off to 0x80
+                ins and 0xF000 == 0xD000 -> return null
+            }
+        }
+        return null
     }
 
     /** Whether Thumb-1 instruction [ni] writes to low register [reg] (0..7) or clobbers it via `bl`. */

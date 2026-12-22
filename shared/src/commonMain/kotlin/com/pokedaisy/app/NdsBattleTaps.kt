@@ -4,6 +4,7 @@ import com.pokedaisy.app.companion.data.BATTLE_INPUT_ACTION_SELECT
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_BAG_OPEN
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_MOVE_SELECT
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_PARTY_OPEN
+import com.pokedaisy.app.companion.data.BATTLE_INPUT_TARGET_SELECT
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlin.concurrent.Volatile
@@ -32,6 +33,9 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
         val screenBack: Pair<Int, Int>? = null,
         /** The battle bag ([throwBall]); null = LAST BALL doesn't press it here. */
         val bag: BagTaps? = null,
+        /** A double battle's target screen: its four boxes (the foes over the player's two, each row as the battle is seen
+         * from behind the player's side; [selectTarget]), its CANCEL where the move panel has its own; null = not mapped. */
+        val targets: List<Pair<Int, Int>>? = null,
     )
 
     /** Where the battle bag has its buttons (Platinum's battle_bag.c touch rects, their middles). */
@@ -91,6 +95,16 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
         )
     }
 
+    /** A double battle's target screen: box [box] of [Layout.targets] (0 / 1 the foes, 2 / 3 the player's side). Its boxes
+     * slide in after the move's tap and take a touch from 6 frames on (headless on HeartGold, Origin HeartGold and Platinum), so a tap
+     * that quick waits [TARGET_SETTLE] from the screen's report. */
+    fun selectTarget(box: Int) {
+        val t = layout.targets?.getOrNull(box) ?: return
+        val tap = Step.Tap(t.first, t.second)
+        val wait = TARGET_SETTLE - stateFrames
+        queue(if (wait > 0) listOf(Step.Wait(wait), tap) else listOf(tap), screen = BATTLE_INPUT_TARGET_SELECT)
+    }
+
     /**
      * POKéMON, then the party screen's panel at [place] (0 top left, 1 top right, then down: the battle's own order) and the SHIFT
      * it opens - or, with the party screen already up (after a faint), just the panel and SHIFT. The screen fades in for about
@@ -137,6 +151,7 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
         val l = layout
         when (val seen = state) {
             BATTLE_INPUT_MOVE_SELECT -> l.cancel.let { queue(listOf(Step.Tap(it.first, it.second))) }
+            BATTLE_INPUT_TARGET_SELECT -> if (l.targets != null) queue(listOf(Step.Tap(l.cancel.first, l.cancel.second)), screen = seen)
             BATTLE_INPUT_BAG_OPEN, BATTLE_INPUT_PARTY_OPEN -> l.screenBack?.let {
                 val tap = Step.IfStill(seen, listOf(Step.Tap(it.first, it.second)))
                 val wait = l.partySettle - stateFrames
@@ -242,10 +257,14 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
             slots = listOf(64 to 31, 192 to 31, 64 to 79, 192 to 79, 64 to 127, 192 to 127),
             use = 104 to 172,
         )
-        val HEARTGOLD = Layout(GEN4.actions, GEN4.moves, GEN4.cancel, GEN4.partySlots, GEN4.shift, screenBack = 236 to 172, bag = GEN4_BAG)
+        /** A Gen 4 double battle's target screen: the foes' boxes over the player's two (headless on HeartGold, Origin
+         * HeartGold and Platinum). */
+        private val GEN4_TARGETS = listOf(64 to 39, 192 to 39, 64 to 118, 192 to 118)
+        val HEARTGOLD = Layout(GEN4.actions, GEN4.moves, GEN4.cancel, GEN4.partySlots, GEN4.shift, screenBack = 236 to 172, bag = GEN4_BAG,
+            targets = GEN4_TARGETS)
         /** Platinum's: [HEARTGOLD]'s (its own value, so the two can part). */
         val PLATINUM = Layout(HEARTGOLD.actions, HEARTGOLD.moves, HEARTGOLD.cancel, HEARTGOLD.partySlots, HEARTGOLD.shift,
-            screenBack = HEARTGOLD.screenBack, bag = GEN4_BAG)
+            screenBack = HEARTGOLD.screenBack, bag = GEN4_BAG, targets = GEN4_TARGETS)
         /** Black / White's and their sequels' (headless in White and Black 2: FIGHT the big plate up top, BAG / RUN /
          * POKéMON along the bottom, the cards 2 x 2 from y 35, the return arrow bottom right). The party screen's panels and
          * the SHIFT a panel opens are HeartGold's places (headless on Black 2, 2026-11-30: a panel then SHIFT switched). It's
@@ -261,6 +280,9 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
             partySettle = 75,
             // The bag's menu and Poke Balls pocket: Gen 4's places (Black, headless).
             bag = GEN4_BAG,
+            // A double battle's target screen, its way back the moves' arrow (headless on Black and
+            // Black 2: every box, the arrow; they take a tap from the frame the screen is reported).
+            targets = listOf(63 to 45, 191 to 45, 63 to 92, 191 to 92),
         )
 
         /** The panels of the DS game with this header code: Black, White and their sequels' start IR, and Boundless
@@ -285,6 +307,8 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
         /** A panel's page (SHIFT) takes a touch 10 frames after the panel's (headless); a little more. */
         private const val SHIFT_FRAMES = 12
         private const val SWITCH_CHECK_FRAMES = 60
+        /** The target screen's boxes from its report (above), with a margin. */
+        private const val TARGET_SETTLE = 8
         /** A battle bag screen after the tap that opens it, before its panels take a touch (above), with a margin. */
         private const val BAG_SCREEN_FRAMES = 55
     }

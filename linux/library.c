@@ -128,7 +128,7 @@ static int menuHalf; // the game's menu in two columns (a short screen): the fir
 // A seasonal theme's window opened: its one-time "a limited theme is here" notice (once a season, kept in library.txt).
 static bool seasonalAsk;
 static int seasonalTheme;
-static char seasonalShown[24];
+static char seasonalShown[48]; // the last few seasons' keys, newest first ("20277,20266"): two windows can overlap
 static char importSrc[PATH_MAX];
 static int importGame;
 /* SEND A BUG REPORT's question (bug_report.h): asked from SETTINGS, or by itself after a crash ([bugAskCrash]). */
@@ -2462,6 +2462,33 @@ static void state_load(void) {
     fclose(f);
 }
 
+static bool seasonal_was_shown(int key) {
+  for (const char *p = seasonalShown; *p; p += strspn(p, ",")) {
+    char *end;
+    if (strtol(p, &end, 10) == key)
+      return true;
+    if (end == p)
+      break;
+    p = end;
+  }
+  return false;
+}
+
+static void seasonal_mark_shown(int key) {
+  if (!key || seasonal_was_shown(key))
+    return;
+  char before[sizeof seasonalShown];
+  snprintf(before, sizeof before, "%s", seasonalShown);
+  snprintf(seasonalShown, sizeof seasonalShown, before[0] ? "%d,%.30s" : "%d%s", key, before);
+  // Only whole keys are kept: a cut one could read as another season's.
+  int commas = 0;
+  for (char *p = seasonalShown; *p; p++)
+    if (*p == ',' && ++commas == 4) {
+      *p = 0;
+      break;
+    }
+}
+
 // Once a season: the first time its window opens, offer its limited theme. The key is kept in library.txt so the notice is
 // not repeated until the next window (Android's seasonal announcement, desktop's own copy).
 static void seasonal_check(void) {
@@ -2473,9 +2500,7 @@ static void seasonal_check(void) {
     if (!t->seasonal || !pd_theme_available(t, now) || settings.theme == t->id)
       continue;
     const int key = pd_theme_season_key(t, now);
-    char shown[24];
-    snprintf(shown, sizeof shown, "%d", key);
-    if (key && strcmp(seasonalShown, shown)) {
+    if (key && !seasonal_was_shown(key)) {
       seasonalAsk = true;
       seasonalTheme = t->id;
       menuCursor = 0;
@@ -5371,7 +5396,7 @@ static void seasonal_finish(bool wear) {
   const time_t now = time(NULL);
   for (int i = 0; i < pd_theme_count; i++) {
     if (pd_themes[i].id != seasonalTheme) continue;
-    snprintf(seasonalShown, sizeof seasonalShown, "%d", pd_theme_season_key(&pd_themes[i], now));
+    seasonal_mark_shown(pd_theme_season_key(&pd_themes[i], now));
     if (wear) {
       const struct pd_theme *old = pd_theme_current(&settings);
       if (old && !old->seasonal) settings.themeBefore = old->id;
@@ -5851,7 +5876,7 @@ static void ring(struct pd_canvas *c, int x, int y, int w, int h) {
   pd_fill(c, x + w - 3, y + h - 3, 2, 2, FOCUS_RING);
 }
 
-/* The PokéDaisy page (the app's DaisyBackdrop, still): soft blobs and a dot grid; kept per size and light / dark. */
+/* The PokeDaisy page (the app's DaisyBackdrop, still): soft blobs and a dot grid; kept per size and light / dark. */
 static uint32_t *pagePx;
 static int pageW, pageH, pageDark = -1;
 static void backdrop(struct pd_canvas *c) {
@@ -6474,7 +6499,7 @@ void library_draw(struct pd_canvas *c) {
   contentX = x;
   contentW = w;
   if (page == P_GAMES) {
-    draw_header(c, x, w, "POKéDAISY", true, false);
+    draw_header(c, x, w, "POKEDAISY", true, false);
     int py = M + HEADER_H + GAP;
     draw_pills(c, x, py, w);
     contentY = py + PILL_H + GAP;
@@ -6616,7 +6641,7 @@ void library_draw_second(struct pd_canvas *c, struct lib_cover *coverOut, bool *
   }
   int cy = c->h / 2 - 22;
   lib_draw_logo_24(c, (c->w - 24) / 2, cy - 10);
-  const char *brand = "POKéDAISY";
+  const char *brand = "POKEDAISY";
   pd_text(c, (c->w - pd_text_width(brand)) / 2, cy + 20, brand, PD_VALUE, PD_VALUE_SHADOW);
   if (host && host->version && host->version[0]) {
     char ver[48];
@@ -7090,7 +7115,7 @@ void library_draw_top(struct pd_canvas *c, uint32_t clear) {
     const char *rows[2] = {"YES", "NO"};
     int w = 240, h = 2 * 6 + 24 + 2 * 24 + 4;
     int x = (c->w - w) / 2, y = (c->h - h) / 2;
-    int f = window(c, x, y, w, h, pd_tr("CLOSE POKéDAISY?"), rows, 2, menuCursor);
+    int f = window(c, x, y, w, h, pd_tr("CLOSE POKEDAISY?"), rows, 2, menuCursor);
     for (int i = 0; i < 2; i++)
       hit_add(x + f + 2, y + f + 4 + 24 + i * 24, w - 2 * f - 4, 22, LIB_HIT_CLOSE, i);
   }
@@ -7134,7 +7159,7 @@ void library_draw_top(struct pd_canvas *c, uint32_t clear) {
   }
   if (bugAsk) {
     // After a crash: what happened, then the choice; from SETTINGS: the question alone. NO / NOT NOW leaves it be.
-    const char *title = pd_tr(bugAsk == ASK_SS ? "SCREENSCRAPER" : bugAskCrash ? "POKéDAISY CLOSED UNEXPECTEDLY" : "SEND A BUG REPORT?");
+    const char *title = pd_tr(bugAsk == ASK_SS ? "SCREENSCRAPER" : bugAskCrash ? "POKEDAISY CLOSED UNEXPECTEDLY" : "SEND A BUG REPORT?");
     const char *rows[3];
     const int n = ask_rows(rows);
     int w = pd_text_width(title) + 48;

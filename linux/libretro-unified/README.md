@@ -1,4 +1,4 @@
-# PokéDaisy collection for NXRedux
+# PokeDaisy collection for NXRedux
 
 Based on PokeDaisy by Lidor Itzhari - https://pokedaisy.com
 
@@ -47,7 +47,7 @@ action cannot run. The DS core has native viewport layouts and read-only
 companion inventory views. EXPAND and ZOOM OUT are features of supported GB/GBA games.
 
 In One Screen, use Platinum's own X menu to open Bag or Pokémon in the
-overworld. Those native menus open over the field. The separate PokéDaisy
+overworld. Those native menus open over the field. The separate PokeDaisy
 companion opens with L2 and uses L1/R1 to switch tabs. Select + R2 opens the
 manual Pokétch panel. These are the default bindings.
 
@@ -129,7 +129,7 @@ the type badge and current/max PP. Black and White use charcoal plates and
 colored command labels, Black 2 and White 2 striped plates with colored rims;
 their angled move plates show current/max PP, and a move out of PP is greyed.
 
-These themes use PokéDaisy's bitmap font and app-owned move data, and each
+These themes use PokeDaisy's bitmap font and app-owned move data, and each
 move's base PP from the cart. The native move-card artwork remains specific to
 Platinum. The new battle paths need live retail ROM testing.
 
@@ -203,7 +203,7 @@ or while another field menu is open.
 
 On Black 2 USA/Europe rev 0, the overworld Quick Menu also offers **Fly**.
 A party member must know Fly. Pick a visited destination with the D-pad
-and A. PokéDaisy opens the game's Fly map and highlights that destination.
+and A. PokeDaisy opens the game's Fly map and highlights that destination.
 Check it and press A to travel, or press B to cancel. The game checks
 whether you can fly from the current location.
 

@@ -1,0 +1,35 @@
+# Games their makers asked us not to read (BlockedGames.kt). Only docs/ROM_FEATURES.md and the manual's list of them have these: never a release note, a post or the website.
+# support/README.md has the format.
+
+[[game]]
+name = "Ghost Grey"
+manual = [
+  ["Pokémon Ghost Grey", "Its developer asked for it to be removed. Ask them on the Ghost Grey Discord if you'd like it back."],
+]
+
+  [[game.features]]
+  versions = "1.0.1, 1.0.2, 1.0.4"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 11 34", "Field reads 11", "Bike / surf 11", "Wild encounters 11", "PC anywhere 11", "TMs from the bag", "FLASH 33"]
+  no = ["Trainer card", "Reusable TMs", "Player look", "Shiny odds", "Area map 11", "Wild pin"]
+
+[[game]]
+name = "Recharged Emerald"
+manual = [
+  ["Pokémon Recharged Emerald", "Its developer asked for it to be removed. Ask them on the Recharged Discord if you'd like it back."],
+]
+
+  [[game.features]]
+  versions = "2.2.5, 2.2.8, Rebalanced 2.2.8"
+  yes = ["Battle buttons", "One-press picks", "POKéMON switch", "Field items", "Shiny odds 19", "TMs from the bag 33", "FLASH 33", "Area map"]
+  no = ["EXPAND", "FLY", "Trainer card", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs", "Player look", "Wild pin"]
+
+[[game]]
+name = "Recharged Yellow"
+manual = [
+  ["Pokémon Recharged Yellow", "Its developer asked for it to be removed. Ask them on the Recharged Discord if you'd like it back."],
+]
+
+  [[game.features]]
+  versions = "1.8.0, 1.9.0, 1.9.4, 1.9.7"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Trainer card", "Field reads", "Bike / surf", "Wild encounters", "Shiny odds 19", "Area map"]
+  no = ["Field items", "FLY", "PC anywhere", "Reusable TMs", "Player look", "TMs from the bag", "FLASH", "Wild pin"]

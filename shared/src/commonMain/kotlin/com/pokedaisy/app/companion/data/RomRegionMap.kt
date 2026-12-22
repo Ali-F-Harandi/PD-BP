@@ -73,7 +73,7 @@ object RomRegionMap {
     )
 
     /** Bump when the images change, so ROMs read before get new ones. */
-    private const val VERSION = 3 // 2: junk Sevii screens dropped (Odyssey, Sword and Shield Ultimate Plus); 3: and unused ones (GS Chronicles, Gaia)
+    private const val VERSION = 4 // 2: junk Sevii screens dropped (Odyssey, Sword and Shield Ultimate Plus); 3: and unused ones (GS Chronicles, Gaia); 4: and striped ones (Elysium), the help bar's label
 
     // FireRed 1.0's own Sevii tilemaps and region map tiles: a hack that moved the tiles but still points a screen
     // at one of these draws FireRed's islands in its own tiles.
@@ -228,7 +228,9 @@ object RomRegionMap {
             for (i in screens.indices) {
                 if (i == imageOf[0] || i in junk || distinct[i] !in FIRERED_SEVII_TILEMAPS) continue
                 val on = sections.values.filter { it.region == i }
-                if (on.isEmpty() || on.count { it.w > 0 } * 4 < on.size) {
+                // Or one whose sea the hack's tiles turned into stripes: scraps of its own map over them (Elysium Part A's
+                // third). Orange Islands' last two are scraps over a plain sea, with their places where they belong: kept.
+                if (on.isEmpty() || on.count { it.w > 0 } * 4 < on.size || foreignSea(screens[i], screens[imageOf[0]], pal[0])) {
                     junk.add(i)
                     for (e in sections.entries) if (e.value.region == i) e.setValue(MapSecInfo(e.value.name, imageOf[0], 0, 0, 0, 0))
                 }
@@ -257,6 +259,20 @@ object RomRegionMap {
         )
     }
 
+    /** Whether [img]'s sea, its most common tile but the bare [backdrop], is nowhere on [main] below its help bar: another
+     * picture's tile (Elysium's is a letter of its "+MOVE"). */
+    private fun foreignSea(img: RomArt.Image, main: RomArt.Image, backdrop: Int): Boolean {
+        fun tiles(i: RomArt.Image) = (0 until SCREEN_BYTES / 2).map { t ->
+            val at = t / 30 * 8 * 240 + t % 30 * 8
+            List(64) { i.argb[at + it / 8 * 240 + it % 8] }
+        }
+        val sea = tiles(img).filter { t -> t.any { it != backdrop } }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: return false
+        return sea !in tiles(main).drop(2 * 30)
+    }
+
+    /** At least this many of a row's 30 tiles plain: the help bar's, with a short label on it at most. */
+    private const val BAR_PLAIN_TILES = 20
+
     /** A tilemap cut short of the whole 30x20 screen (Unbound's) ends, from its last whole row, in its top-left tile - the border's. */
     private fun fullScreen(map: ByteArray): ByteArray {
         if (map.size >= SCREEN_BYTES) return map
@@ -277,6 +293,9 @@ object RomRegionMap {
         var right = 30
         var top = 0
         var bottom = 20
+        // The two rows the game's help bar covers, plain but for a label a hack painted there (Elysium's "+MOVE").
+        fun bar(y: Int) = (0 until 30).count { plain(it * 8, y * 8, 8, 8) } >= BAR_PLAIN_TILES
+        if (bar(0) && bar(1)) top = 2
         while (top < 5 && plain(0, top * 8, 240, 8)) top++
         while (bottom > 15 && plain(0, bottom * 8 - 8, 240, 8)) bottom--
         while (left < 7 && plain(left * 8, top * 8, 8, (bottom - top) * 8)) left++

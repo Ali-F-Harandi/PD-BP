@@ -5,6 +5,7 @@ import com.pokedaisy.app.companion.data.RETAIL_PORT_TITLES
 import com.pokedaisy.app.companion.data.RomCategory
 import com.pokedaisy.app.companion.data.TelemetrySampler
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -64,6 +65,34 @@ class GameTitlesTest {
             assertTrue(name, GameTitles.randomizedTitle(f, null)?.endsWith("(Randomized)") == true)
             assertTrue(name, CompanionSupport.isSupported(f))
         }
+    }
+
+    /** A collection's copy (saving patched, its own title screen) is the original still; a hack on the same game isn't. */
+    @Test
+    fun `a repacked original is no hack, and a hack is`() {
+        val dir = File(com.pokedaisy.app.companion.data.RETAIL_ROM_DIR)
+        val retail = listOf(
+            "Pokemon - Ruby Version (USA, Europe) (Rev 2).gba", "Pokemon - LeafGreen Version (USA, Europe) (Rev 1).gba",
+            "Pokemon - Emerald Version (USA, Europe).gba", "Pokemon Mystery Dungeon - Red Rescue Team (USA, Australia).gba",
+        ).map { File(dir, it) }.filter { it.isFile }
+        assumeTrue("no GBA carts here", retail.isNotEmpty())
+        fun kind(f: File) = GameTitles.categoryOf(f, com.pokedaisy.app.companion.data.GbRandomizer.sha1(f.readBytes()), hashed = true, randomized = false)
+        for (rom in retail) {
+            val bytes = rom.readBytes()
+            for (i in 0x200 until 0x240) bytes[i] = 0   // a byte of the code changed: no hash knows it
+            val f = File.createTempFile("repacked", ".gba").apply { writeBytes(bytes); deleteOnExit() }
+            assertEquals(rom.name, RomCategory.GBA, kind(f))
+        }
+        val hacks = dir.listFiles().orEmpty().filter { it.name.startsWith("Pokemon ") && !it.name.startsWith("Pokemon - ") && it.extension == "gba" &&
+            "Mystery Dungeon" !in it.name && !GameTitleCatalog.isRetail(com.pokedaisy.app.companion.data.GbRandomizer.sha1(it.readBytes())) }
+        for (f in hacks) assertFalse(f.name, com.pokedaisy.app.companion.data.RetailCopies.matches(RomIdentity.gameCode(f), RomIdentity.revision(f)) { at, n -> RomArchive.readAt(f, at, n) })
+    }
+
+    @Test
+    fun `only a main game's cart can be a Game Boy hack`() {
+        val main = com.pokedaisy.app.companion.data.RetailCopies::isGameBoyMainGame
+        for (t in listOf("POKEMON RED", "POKEMON YEL", "POKEMON_GLD", "PM_CRYSTAL")) assertTrue(t, main(t))
+        for (t in listOf("POKEPINBALL", "POKEMONPC\u0000", "POKECARD\u0000", "TETRIS")) assertFalse(t, main(t))
     }
 
     @Test

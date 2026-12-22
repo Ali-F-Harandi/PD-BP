@@ -475,7 +475,7 @@ void native_move_card(pd_canvas& canvas,Rect dst,const uint32_t* lower,int slot)
 
 // The type names the games print on their move cards: capitals, cut to six (ELECTR, PSYCHC), in type order.
 const char* const cardTypes[]={"NORMAL","FIGHT","FLYING","POISON","GROUND","ROCK","BUG","GHOST","STEEL","???",
-  "FIRE","WATER","GRASS","ELECTR","PSYCHC","ICE","DRAGON","DARK"};
+  "FIRE","WATER","GRASS","ELECTR","PSYCHC","ICE","DRAGON","DARK","FAIRY"};
 const char* card_type(int type){return type>=0 && type<int(std::size(cardTypes))?cardTypes[type]:"???";}
 
 // PP as the cards show it: current / max where the max is known, tinted as it runs low (half, a quarter, none).
@@ -571,8 +571,7 @@ constexpr int nameTop=7,detailsTop=29;
 // HeartGold / SoulSilver's move card (a type-coloured frame, thick at the sides and thin above and below, around a face
 // that is white over beige) and Platinum's (cream) when its own art isn't there yet. A move out of PP keeps its name
 // readable on a greyed card, and its count is red.
-void gen4_move_card(pd_canvas& canvas,Rect r,int move,int pp,int maxPp,bool enabled,DsBattleLook look){
-  const int type=ds_move_type(move,DsGame::Platinum);
+void gen4_move_card(pd_canvas& canvas,Rect r,int move,const char* name,int type,int pp,int maxPp,bool enabled,DsBattleLook look){
   const unsigned tone=enabled?100:78;
   uint32_t frame=move?ds_type_color(type):0x8a8a92;
   if(move && type==0)frame=0x8a79ab;
@@ -594,7 +593,7 @@ void gen4_move_card(pd_canvas& canvas,Rect r,int move,int pp,int maxPp,bool enab
   pd_fill(&canvas,face.x,split,face.w,face.y+face.h-split,shade(faceLow,tone));
   if(!move)return;
   const uint32_t ink=0x403848, shadow=shade(platinum?0xd0c890:0xc8c0b8,tone);
-  caps2_centre(canvas,face.x,face.w,r.y+nameTop,ds_move(move),ink,shadow);
+  caps2_centre(canvas,face.x,face.w,r.y+nameTop,name,ink,shadow);
   details_row(canvas,face.x+3,face.x+face.w-5,r.y+detailsTop,type,pp,maxPp,tone,false,ink,
               shade(platinum?0xc0b070:0xb8a890,tone));
 }
@@ -614,8 +613,7 @@ int hex_cut(DsBattleLook look){return look==DsBattleLook::Unova2?16:12;}
 // Black / White's and their sequels' move plate: a dark dotted hexagon inside a type-coloured rim (Normal's is white).
 // The first games' rim is one soft band; the sequels' is a band that is heavy at the points and a fine line inside it.
 // White lettering; a move out of PP is greyed, its count red.
-void unova_move_card(pd_canvas& canvas,Rect r,int move,int pp,int maxPp,bool enabled,DsBattleLook look){
-  const int type=ds_move_type(move,DsGame::Black);
+void unova_move_card(pd_canvas& canvas,Rect r,int move,const char* name,int type,int pp,int maxPp,bool enabled,DsBattleLook look){
   const unsigned tone=enabled?100:60;
   uint32_t edge=move?ds_type_color(type):0x707070;
   if(move && type==0)edge=0xebebeb;
@@ -637,7 +635,7 @@ void unova_move_card(pd_canvas& canvas,Rect r,int move,int pp,int maxPp,bool ena
   }
   if(!move)return;
   const uint32_t ink=enabled?white:0xb0b0b0, shadow=0x181818;
-  caps2_centre(canvas,r.x,r.w,r.y+nameTop,pd_ds_data::unovaMoves[move],ink,shadow);
+  caps2_centre(canvas,r.x,r.w,r.y+nameTop,name,ink,shadow);
   // The details row is the plate's lower slope: keep it inside the rim at its last row.
   const int in=hex_inset(detailsTop+badgeH,r.h,cut)+(sequel?12:11);
   details_row(canvas,r.x+in,r.x+r.w-in,r.y+detailsTop-1,type,pp,maxPp,tone,true,ink,shadow);
@@ -739,8 +737,8 @@ void ds_draw_battle_strip(uint32_t* stage,const DsBattleStyle& style,const DsBat
     if(moves){
       if(platinum && panelArt && view.moves[i] && move_tile_ready(panelArt,i))
         native_move_card(canvas,card,panelArt,i);
-      else if(unovan)unova_move_card(canvas,card,view.moves[i],view.pp[i],view.maxPp[i],enabled,style.look);
-      else gen4_move_card(canvas,card,view.moves[i],view.pp[i],view.maxPp[i],enabled,style.look);
+      else if(unovan)unova_move_card(canvas,card,view.moves[i],ds_battle_move(view,i),ds_battle_move_type(view,i),view.pp[i],view.maxPp[i],enabled,style.look);
+      else gen4_move_card(canvas,card,view.moves[i],ds_battle_move(view,i),ds_battle_move_type(view,i),view.pp[i],view.maxPp[i],enabled,style.look);
     }
     else if(!platinum || !native_command(canvas,card,panelArt,i,enabled)){
       if(platinum)bevel(canvas,card,style.actions[i],enabled);

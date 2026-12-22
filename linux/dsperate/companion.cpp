@@ -1,6 +1,7 @@
 // GPL-3.0. Gen4Reader.kt and Gen5Reader.kt save layouts and party decoding.
 #include "companion.h"
 #include "external.h"
+#include "boundless.h"
 #include "data_gen.h"
 #include "pk_nds_field.h"
 extern "C" {
@@ -47,7 +48,13 @@ std::string utf16_text(const uint8_t* p,int count){
 }
 }
 bool ds_unova(DsGame game){return game==DsGame::Black||game==DsGame::White||ds_unova_sequel(game);}
-bool ds_unova_sequel(DsGame game){return game==DsGame::Black2||game==DsGame::White2;}
+bool ds_unova_sequel(DsGame game){return game==DsGame::Black2||game==DsGame::White2||game==DsGame::Boundless;}
+int ds_last_species(DsGame game){return game==DsGame::Boundless?DS_BOUNDLESS_LAST_FORM:ds_unova(game)?649:493;}
+bool ds_known_species(int id,DsGame game){
+  return game==DsGame::Boundless?ds_boundless_species(id):id>=1 && id<=ds_last_species(game);
+}
+int ds_form_species(int species,int form,DsGame game){const auto* b=ds_boundless(game);return b?ds_boundless_form(*b,species,form):species;}
+int ds_base_species(int id,DsGame game){const auto* b=ds_boundless(game);return b?ds_boundless_base(*b,id):id;}
 const DsExternal* ds_external=nullptr;
 int ds_external_look(DsGame game){const auto* x3=ds_external_for(game);return x3?x3->look():-1;}
 int ds_egg_icon(DsGame game){if(const auto* x3=ds_external_for(game))return x3->egg_icon();return ds_unova(game)?650:pd_ds_data::iconEgg;}
@@ -95,13 +102,13 @@ bool decode_mon(const uint8_t* raw,size_t size,DsMon& mon,DsGame game) {
   const char* order=pd_ds_data::orders[((pid>>13)&31)%24];
   auto block=[&](char c){return blocks+32*(std::strchr(order,c)-order);};
   const uint8_t *a=block('A'),*b=block('B'),*c=block('C');
-  int species=u16(a);if(species<1 || species>(unova?649:493))return false;
+  int species=u16(a);if(!ds_known_species(species,game))return false;
   uint8_t party[100];static_assert(pd_ds_data::monSize-pd_ds_data::boxSize==sizeof party);
   const size_t partySize=record-pd_ds_data::boxSize;
   std::memcpy(party,raw+pd_ds_data::boxSize,partySize);
   if(flags&1) { if(!sane(party))return false; }
   else {crypt(party,partySize,pid);if(!sane(party)){std::memcpy(party,raw+pd_ds_data::boxSize,partySize);if(!sane(party))return false;} }
-  mon={};mon.species=species;mon.personality=pid;mon.level=party[4];mon.hp=u16(party+6);mon.maxHp=u16(party+8);
+  mon={};mon.species=ds_form_species(species,b[24]>>3,game);mon.personality=pid;mon.level=party[4];mon.hp=u16(party+6);mon.maxHp=u16(party+8);
   mon.status=u32(party);mon.heldItem=u16(a+2);mon.experience=u32(a+8);mon.egg=(u32(b+16)>>30)&1;
   mon.otId=u32(a+0x0c);
   mon.shiny=ds_shiny(mon.personality,mon.otId,mon.egg);
@@ -177,7 +184,7 @@ void read_dex(const Ram& ram,uint32_t address,DsCompanion& out,unsigned national
 uint32_t unova_save(const Ram& ram,DsGame game){
   using namespace pd_ds_data;
   const uint32_t controlPtr=port?port->saveData:game==DsGame::Black?unova_saveControlPtr:
-    game==DsGame::White?0x020a72b8:game==DsGame::Black2?0x0209a338:0x0209a378;
+    game==DsGame::White?0x020a72b8:game==DsGame::White2?0x0209a378:0x0209a338;
   const uint32_t control=ram.word(controlPtr);
   if(!ram.at(control,unova_offBackupSystem+4))return 0;
   const uint32_t backup=ram.word(control+unova_offBackupSystem);
@@ -230,7 +237,7 @@ DsCompanion read_other_companion(const Ram& ram,DsGame game){
     out.trainer=utf16_text(trainer+4,8);out.money=ram.word(save+(sequel?0x21100:unova_moneyOff));
     out.badges=ram.word(save+(sequel?0x21104:unova_badgesOff))&255;
     out.playerGender=trainer[0x21];out.map=ram.word(save+unova_locationOff+4)&0xffff;
-    const char* code=port?port->code:game==DsGame::Black?"IRBO":game==DsGame::White?"IRAO":game==DsGame::Black2?"IREO":"IRDO";
+    const char* code=port?port->code:game==DsGame::Black?"IRBO":game==DsGame::White?"IRAO":game==DsGame::White2?"IRDO":"IREO";
     const auto* field=pk_nds_field_game(code,0);
     if(field){
       const uint32_t system=ram.word(field->fieldSystemPtr);
@@ -240,7 +247,8 @@ DsCompanion read_other_companion(const Ram& ram,DsGame game){
       }
     }
     const auto* zones=sequel?sequelMapZones:unovaMapZones;
-    const size_t zoneCount=sequel?std::size(sequelMapZones):std::size(unovaMapZones);
+    // Boundless Black 2 has zones and a map of its own: no point of Black 2's is its place.
+    const size_t zoneCount=game==DsGame::Boundless?0:sequel?std::size(sequelMapZones):std::size(unovaMapZones);
     if(size_t(out.map)<zoneCount&&zones[out.map]>=0){
       const auto* points=sequel?sequelMapPoints:unovaMapPoints;
       const auto& p=points[zones[out.map]];
@@ -263,7 +271,8 @@ DsCompanion read_other_companion(const Ram& ram,DsGame game){
       out.arrivals|=uint64_t(1)<<62; // Liberty Pass
     }
     if(const auto* steps=ram.at(save+(sequel?0x2192d:unova_repelStepsOff),1))out.repelSteps=*steps;
-    read_dex(ram,save+(sequel?0x21400:unova_pokedexOff),out,0);
+    // Boundless Black 2 keeps its added species' bits in a block of its own: Black 2's alone would count them unseen.
+    if(game!=DsGame::Boundless)read_dex(ram,save+(sequel?0x21400:unova_pokedexOff),out,0);
   }else return out;
   out.valid=true;
   return out;
@@ -313,6 +322,7 @@ DsCompanion ds_read_companion(const uint8_t* ram,size_t size,DsGame game) {
 // one Gen4Reader reads its party from: its image starts at save + bodyOff, and the PC block follows it at
 // the layout's own offset.
 bool ds_read_boxes(const uint8_t* ram,size_t size,DsGame game,DsCompanion& out,const DsDexArt* art){
+  if(game==DsGame::Boundless)return false; // its boxes were never tried here, and a move writes the live save
   using namespace pd_ds_data;
   if(!ram || !size)return false;
   Ram memory{ram,size};
@@ -361,6 +371,7 @@ bool ds_read_boxes(const uint8_t* ram,size_t size,DsGame game,DsCompanion& out,c
 }
 bool ds_box_move(const uint8_t* ram,size_t size,DsGame game,int action,int partySlot,int box,int slot,std::string& error,
                  const DsDexArt* art){
+  if(game==DsGame::Boundless)return false; // its boxes were never tried here, and a move writes the live save
   using namespace pd_ds_data;
   if(!ram || !size)return false;
   Ram memory{ram,size};
@@ -393,6 +404,7 @@ bool ds_box_move(const uint8_t* ram,size_t size,DsGame game,int action,int party
 }
 bool ds_box_move_to(const uint8_t* ram,size_t size,DsGame game,int fromBox,int fromSlot,int toBox,int toSlot,
                     std::string& error){
+  if(game==DsGame::Boundless)return false; // its boxes were never tried here, and a move writes the live save
   using namespace pd_ds_data;
   if(!ram || !size)return false;
   Ram memory{ram,size};
@@ -422,9 +434,16 @@ int ds_unova_month(const uint8_t* ram,size_t size,DsGame game){
   const auto* month=memory.at(save+vars+2,2);
   return month?u16(month):0;
 }
-const char* ds_species(int id,DsGame game){if(const auto* x3=ds_external_for(game))return x3->species(id);return ds_unova(game)?name(pd_ds_data::unovaSpecies,id):name(pd_ds_data::species,id);}
-const char* ds_move(int id,DsGame game){if(const auto* x3=ds_external_for(game))return x3->move(id);return ds_unova(game)?name(pd_ds_data::unovaMoves,id):name(pd_ds_data::moves,id);}
+namespace {
+// The hack's own names, from its cart; "?" past them.
+const char* own_line(const std::vector<std::string>& lines,int id){
+  return id>=0 && size_t(id)<lines.size() && !lines[id].empty()?lines[id].c_str():"?";
+}
+}
+const char* ds_species(int id,DsGame game){if(const auto* b=ds_boundless(game))return own_line(b->species,id);if(const auto* x3=ds_external_for(game))return x3->species(id);return ds_unova(game)?name(pd_ds_data::unovaSpecies,id):name(pd_ds_data::species,id);}
+const char* ds_move(int id,DsGame game){if(const auto* b=ds_boundless(game))return own_line(b->moves,id);if(const auto* x3=ds_external_for(game))return x3->move(id);return ds_unova(game)?name(pd_ds_data::unovaMoves,id):name(pd_ds_data::moves,id);}
 const char* ds_item(int id,DsGame game){
+  if(const auto* b=ds_boundless(game))return own_line(b->items,id);
   if(const auto* x3=ds_external_for(game))return x3->item(id);
   using namespace pd_ds_data;
   if(game==DsGame::Johto)return name(johtoItems,id);
@@ -432,6 +451,7 @@ const char* ds_item(int id,DsGame game){
   return ds_unova(game)?name(unovaItems,id):name(items,id);
 }
 const char* ds_place(int id,DsGame game){
+  if(const auto* b=ds_boundless(game))return own_line(b->places,id);
   if(const auto* x3=ds_external_for(game))return x3->place(id);
   using namespace pd_ds_data;
   if(game==DsGame::Johto)return name(johtoPlaces,id);
@@ -451,12 +471,14 @@ const char* ds_status(const DsMon& m){
 }
 
 int ds_move_type(int id,DsGame game){
+  if(const auto* b=ds_boundless(game))return id>0&&size_t(id)<b->records.size()?b->records[id].type:-1;
   if(const auto* x3=ds_external_for(game))return x3->move_type(id);
   using namespace pd_ds_data;
   if(ds_unova(game))return id>0&&size_t(id)<std::size(unovaTypes)?unovaTypes[id]:-1;
   return id>0&&size_t(id)<std::size(moveMeta)?moveMeta[id][0]:-1;
 }
 int ds_move_power(int id,DsGame game){
+  if(const auto* b=ds_boundless(game))return id>0&&size_t(id)<b->records.size()?b->records[id].power:0;
   if(const auto* x3=ds_external_for(game))return x3->move_power(id);
   using namespace pd_ds_data;
   if(ds_unova(game))return id>0 && size_t(id)<std::size(unovaPower)?unovaPower[id]:0;
@@ -465,6 +487,7 @@ int ds_move_power(int id,DsGame game){
 int ds_species_type(int id,int slot,DsGame game){
   using namespace pd_ds_data;
   if(id<1||slot<0||slot>1)return -1;
+  if(const auto* b=ds_boundless(game))return size_t(id)<b->types.size()?b->types[id][slot]:-1;
   if(const auto* x3=ds_external_for(game))return x3->species_type(id,slot);
   if(ds_unova(game))return size_t(id)<std::size(unovaSpeciesTypes)?unovaSpeciesTypes[id][slot]:-1;
   return size_t(id)<std::size(speciesTypes)?speciesTypes[id][slot]:-1;

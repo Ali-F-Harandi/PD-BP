@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FEATURE_COLUMNS, UNLISTED, cellState, loadRomFeatures, rowsFor, shortVersion } from '../src/lib/romFeatures.js';
+import { FEATURE_COLUMNS, UNLISTED, cellState, loadRomFeatures, parseRomFeatures, rowsFor, shortVersion } from '../src/lib/romFeatures.js';
 
 const data = JSON.parse(readFileSync(new URL('../src/data/compat.json', import.meta.url), 'utf8'));
 const table = loadRomFeatures();
@@ -37,6 +37,15 @@ test('cells read with their footnotes dropped', () => {
   assert.equal(cellState('— ²⁹'), 'no');
   assert.equal(cellState('n/a'), 'na');
   assert.throws(() => cellState('maybe'));
+});
+
+test('a row with a cell missing is refused, not read as a no', () => {
+  const md = (row) => `| Game | Version | EXPAND | FLY |\n| --- | --- | --- | --- |\n${row}`;
+  assert.deepEqual(parseRomFeatures(md('| A | 1.0 | ✅ | — |')).rows[0].cells, { EXPAND: 'yes', FLY: 'no' });
+  assert.throws(() => parseRomFeatures(md('| A | 1.0 | ✅ |'), true), /1 cells for 2 features/);
+  // A released table has such rows, and the site is built from it while a beta is out.
+  assert.equal(Object.values(parseRomFeatures(md('| A | 1.0 | ✅ |')).rows[0].cells).join(), 'yes,no');
+  assert.throws(() => parseRomFeatures(md('| A | 1.0 | ✅ |  |')));
 });
 
 test('versions show languages and regions as two-letter codes', () => {

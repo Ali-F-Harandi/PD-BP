@@ -161,9 +161,9 @@ object WildPin {
 
     /** The DS carts WILD PIN works in (code + revision): the English Black, White, Black 2 and White 2 (US / Europe),
      * Platinum (USA, rev 1), HeartGold and SoulSilver (USA), each played headless (the pinned species met in the map's
-     * next wild battle, the cart's slots back after). On every DS core: it writes the game's data, not its code, through
+     * next wild battle, the cart's slots back after), and the builds with the same code and wild data ([DsBag.SAME_CODE_BUILDS]). On every DS core: it writes the game's data, not its code, through
      * the field read they all run. Not on a DS hack's header ([hack]). */
-    val DS_CARTS = setOf("IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0, "CPUE" to 1, "IPKE" to 0, "IPGE" to 0)
+    val DS_CARTS = setOf("IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0, "CPUE" to 1, "IPKE" to 0, "IPGE" to 0) + DsBag.SAME_CODE_BUILDS
 
     /** The Gen 4 ones of [DS_CARTS] ([gen4Pin]; the rest are Gen 5's [dsPin]). */
     fun dsGen4(code: String): Boolean = code == "CPUE" || code == "IPKE" || code == "IPGE"

@@ -5,6 +5,7 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -73,8 +74,12 @@ class TouchControlsView(context: Context) : FrameLayout(context) {
      * land on a button meanwhile. */
     var passMisses = false
 
+    /** TABLETOP CONTROLS > BOTTOM SIDES: the room (px) on each side of the companion, which this view lies over there. The
+     * buttons keep to it, and a touch on none of them is the companion's. 0 = not that layout. */
+    var sideMargin by mutableIntStateOf(0)
+
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (passMisses && ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+        if ((passMisses || sideMargin > 0) && ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
             // Hidden (a controller in use): nothing of this view's to press, so nothing it takes from what's under it.
             if (visibility != VISIBLE) return false
             // Less the buttons stepped aside for a DS battle's menu ([covered]): they took its taps (RUN, the move cards'
@@ -128,7 +133,7 @@ class TouchControlsView(context: Context) : FrameLayout(context) {
     fun buttonsIn(w: Float, h: Float): List<androidx.compose.ui.geometry.Rect> {
         if (visibility != VISIBLE) return emptyList()
         val p = if (skin != null) placed ?: return emptyList()
-            else TouchGeometry.place(style, w, h, resources.displayMetrics.density, portrait, gameAspect, !shoulders, ds = dsButtons, unavailable = unavailable, n3ds = n3dsButtons)
+            else TouchGeometry.place(style, w, h, resources.displayMetrics.density, portrait, gameAspect, !shoulders, ds = dsButtons, unavailable = unavailable, n3ds = n3dsButtons, sideMarginPx = sideMargin.toFloat())
         return p.items.map { androidx.compose.ui.geometry.Rect(it.left, it.top, it.right, it.bottom) }
     }
 
@@ -237,6 +242,7 @@ class TouchControlsView(context: Context) : FrameLayout(context) {
                     onHitModel = { hitModel = it; syncInputWindows() },
                     unavailable = unavailable,
                     covered = covered,
+                    sideMarginPx = sideMargin.toFloat(),
                 )
             }
         }, LayoutParams(-1, -1))

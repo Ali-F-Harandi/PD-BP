@@ -38,6 +38,7 @@ static const struct want WANT[] = {
     W("shin_blue", SHIN_BLUE, 151), W("puregreen", PURE_GREEN, 151),
     W("crystal", CRYSTAL, 251), W("gold", GOLD, 251), W("silver", GOLD, 251), W("crystal_clear", CRYSTAL_CLEAR, 251),
     W("crystal_de", CRYSTAL_DE, 251), W("gold_de", GOLD_DE, 251), W("silver_de", SILVER_DE, 251),
+    W("ambrosia_v320", AMBROSIA, 253),
     { "polished_crystal", &PD_GB_CONFIG_POLISHED, 0x123, POLISHED_CAUGHT, POLISHED_SEEN },
 };
 

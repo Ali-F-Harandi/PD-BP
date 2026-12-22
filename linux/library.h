@@ -1,4 +1,4 @@
-/* The game list as the app's library (LibraryActivity): GAMES / TOOLS / SETTINGS down a rail on the left, the POKéDAISY
+/* The game list as the app's library (LibraryActivity): GAMES / TOOLS / SETTINGS down a rail on the left, the POKEDAISY
  * header, the quick views as coloured pills with their counts (ALL, FAVORITES, RECENT, the consoles, HACKS), the games
  * as a grid of covers or a list, a game's menu on B and the button legend in the corner. Immediate mode like the
  * companion: the host feeds the keys pressed each frame and draws it into its canvases.
@@ -107,7 +107,7 @@ void library_tick(void);
 void library_draw(struct pd_canvas *c);
 int library_covers(struct lib_cover *out, int max);
 void library_draw_top(struct pd_canvas *c, uint32_t clear);
-/* Second-screen showcase for dual-screen Linux hosts: draws the selected game's art/details or the PokéDaisy banner.
+/* Second-screen showcase for dual-screen Linux hosts: draws the selected game's art/details or the PokeDaisy banner.
  * When the selected game has a decoded cover ready, fills [coverOut] and sets [*hasCover] = true. */
 void library_draw_second(struct pd_canvas *c, struct lib_cover *coverOut, bool *hasCover);
 /* A menu or a question is up: the host darkens the covers too before library_draw_top. */

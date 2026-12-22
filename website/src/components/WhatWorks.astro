@@ -1,0 +1,586 @@
+---
+// What works where: pick a device, a game or both (src/lib/support.js answers, from support/'s table). Nothing picked is
+// the table of which devices play which systems, drawn here; the rest is drawn by the script below from the model the page
+// carries, in the page's language. The picks sit in the address (?on=windows&game=unbound), the device in this browser.
+import Pixel from './Pixel.astro';
+import { trFor, langOfPath } from '../i18n/index.js';
+import { getSupport } from '../lib/supportData.js';
+import { inLanguage } from '../lib/support.js';
+import { BOARD_URL, taggedIssues } from '../lib/board.js';
+import { getBoard } from '../lib/boardFetch.js';
+
+const tr = trFor(Astro.url);
+const lang = langOfPath(Astro.url.pathname);
+const model = inLanguage(await getSupport(), tr);
+// The known issues the hub says are about a device, a feature or a game: from the build, then read again in the browser.
+const { board, live } = await getBoard();
+const systems = model.systems;
+// The short names the chips use, the longer ones in the table.
+const SHORT: Record<string, string> = { gb: tr('GAME BOY'), gba: 'GBA', ds: 'DS', '3ds': '3DS' };
+const optgroups = systems.flatMap((s: { id: string }) => [[true, tr('official games')], [false, tr('ROM hacks')]].map(([official, label]) => ({
+  label: `${SHORT[s.id]}: ${label}`,
+  games: model.games.filter((g: { system: string; official: boolean }) => g.system === s.id && g.official === official),
+}))).filter((g: { games: unknown[] }) => g.games.length);
+const words = {
+  any: tr('Which device plays what'),
+  short: SHORT,
+  known: tr('Known issues'), knownAll: tr('KNOWN ISSUES'),
+  works: tr('WORKS'), partly: tr('WORKS IN PART'), beta: tr('ONLY IN THE BETA'), varies: tr('MAY WORK'),
+  lacks: tr('NOT ON THIS DEVICE YET'), needs: tr('NEEDS THE COMPANION'), never: tr('NOT IN THIS GAME'),
+  variesSay: tr('These work in many games of this kind, not in all of them. The manual says which.'),
+  needsSay: tr('The companion can\'t read this game here, so these have nothing to show or act on.'),
+  neverSay: tr('No device has these in this game.'),
+  on: tr('{game} on {device}'),
+  full: tr('It plays here, with the companion.'),
+  none: tr('It plays here, without the companion for now.'),
+  hack: model.dsNote,
+  unchecked: tr('It plays here. Whether the companion reads it on this device, we can\'t say yet.'),
+  basic: tr('It plays here. The companion shows your party, your bag and your battles, and leaves the rest out for now.'),
+  langs: tr('It plays here in every language. The companion reads the {languages} releases.'),
+  versionsBasic: tr('In {versions} the companion shows only your party, your bag and your battles here.'),
+  versionsUnchecked: tr('For {versions} we can\'t say yet whether the companion reads it on this device.'),
+  no: tr('{system} games don\'t play on this device yet.'),
+  instead: tr('They play on {devices}.'),
+  tell: tr('Tried it? Tell us'),
+  worksOn: tr('Works on {devices}'),
+  inVersions: tr('In {versions}'),
+  forSystems: tr('In {systems} games'),
+  some: tr('Not in every version or language of the game.'),
+  plays: tr('PLAYS'),
+  pickGame: tr('Some of these depend on the game. Pick yours above to see what it has.'),
+  pickDevice: tr('Pick your device above to see it as a list.'),
+  counted: tr('{n} features work.'),
+  preview: tr('PREVIEW'), betaOnly: tr('ONLY IN THE BETA'),
+  betaDevice: tr('This version of PokeDaisy is only in the beta so far.'),
+  betaSystem: tr('{system} games are only in the beta on this device so far.'),
+  getBeta: tr('GET THE BETA'), download: tr('DOWNLOAD'), guide: tr('HOW TO INSTALL'),
+  playsOn: tr('Plays on {devices}.'), notOn: tr('Doesn\'t play on {devices}.'),
+  feature: tr('FEATURE'), nothing: tr('Nothing matches.'),
+  copy: tr('COPY LINK'), copied: tr('COPIED'),
+  state: { y: tr('works'), p: tr('partly'), b: tr('only in the beta'), v: tr('in some games'), n: tr('not yet') },
+  versionsMore: tr('{versions} and more'),
+};
+const plays = (d: { plays: Record<string, string>; beta: boolean }, s: string) => (!d.plays[s] ? 'n' : d.beta || d.plays[s] === 'b' ? 'b' : 'y');
+const CELL: Record<string, [string, string]> = { y: ['yes', tr('works')], n: ['no', tr('not yet')] };
+---
+<div class="works" data-works data-lang={lang} data-home={tr.path('/')} data-feedback={tr.path('/feedback/#bug')} data-find={tr('Find a feature')} data-api={live ? BOARD_URL : undefined}>
+  <form class="picker f-cardShadow" data-picker>
+    <label class="pick">
+      <span class="pick-label">{tr('MY DEVICE')}</span>
+      <span class="pick-list"><select class="f-btn h-btnHot" data-on aria-label={tr('MY DEVICE')}>
+        <option value="">{tr('Any device')}</option>
+        {model.devices.map((d: { id: string; name: string }) => <option value={d.id}>{d.name}</option>)}
+      </select></span>
+    </label>
+    <label class="pick">
+      <span class="pick-label">{tr('MY GAME')}</span>
+      <span class="pick-list"><select class="f-btn h-btnHot" data-game aria-label={tr('MY GAME')}>
+        <option value="">{tr('Any game')}</option>
+        {optgroups.map((g: { label: string; games: { slug: string; name: string }[] }) => (
+          <optgroup label={g.label}>
+            {g.games.map((x) => <option value={x.slug}>{x.name}</option>)}
+          </optgroup>
+        ))}
+      </select></span>
+    </label>
+    <p class="pick-foot small muted">
+      <span>{tr('Not sure which game or version you have?')} <a href="#rom-check">{tr('Check your ROM')}</a></span>
+      <button type="button" class="reset" data-reset hidden>{tr('START OVER')}</button>
+    </p>
+  </form>
+
+  <div data-answer aria-live="polite"></div>
+
+  <!-- Nothing picked: which devices play which games. -->
+  <div class="answer" data-default>
+    <h2 class="answer-title">{words.any}</h2>
+    <div class="scroll f-cardShadow" tabindex="0" role="region" aria-label={words.any}>
+      <table class="grid">
+        <thead><tr><th></th>{systems.map((s: { name: string }) => <th scope="col">{s.name}</th>)}</tr></thead>
+        <tbody>
+          {model.devices.map((d: any) => (
+            <tr>
+              <th scope="row" data-tip-row>
+                <button type="button" class="to" data-to={d.id}>{d.name}</button>{d.preview && <span class="chip f-pillGrey mini">{tr('PREVIEW')}</span>}
+                <button type="button" class="info" data-tip={d.says} aria-label={d.name} aria-describedby="ww-tip">i</button>
+              </th>
+              {systems.map((s: { id: string }) => {
+                const c = plays(d, s.id);
+                return <td>{c === 'b' ? <a class="chip f-pillYellow mini" href={tr.path('/releases/')} title={tr('GET THE BETA')}>BETA</a> : <Pixel name={CELL[c][0]} scale={0.667} label={CELL[c][1]} />}</td>;
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">{tr('Every game of a system plays, known or not. The companion and most of the features need a game it reads.')}</p>
+  </div>
+
+  <template data-icons>
+    <Pixel name="yes" scale={0.667} /><Pixel name="part" scale={0.667} /><Pixel name="no" scale={0.667} />
+  </template>
+  <script type="application/json" data-model set:html={JSON.stringify(model).replace(/</g, '\\u003c')}></script>
+  <script type="application/json" data-issues set:html={JSON.stringify(taggedIssues(board)).replace(/</g, '\\u003c')}></script>
+  <script type="application/json" data-words set:html={JSON.stringify(words).replace(/</g, '\\u003c')}></script>
+</div>
+
+<style is:global>
+  .works { display: grid; gap: 20px; }
+  .works .picker { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px 14px; padding: calc(var(--px) * 5) calc(var(--px) * 6); }
+  .works .pick { display: contents; }
+  .works .pick-list { position: relative; min-width: 0; }
+  /* The pick-lists' arrow, stepped like the rest. */
+  .works .pick-list::after {
+    content: ''; position: absolute; right: calc(var(--px) * 4); top: 50%; margin-top: calc(var(--px) * -1.5); width: calc(var(--px) * 5); height: calc(var(--px) * 3);
+    background: var(--red); clip-path: polygon(0 0, 100% 0, 100% 33%, 80% 33%, 80% 66%, 60% 66%, 60% 100%, 40% 100%, 40% 66%, 20% 66%, 20% 33%, 0 33%); pointer-events: none;
+  }
+  .works .pick-label { font-family: var(--font-pixel); font-size: var(--t-s); font-weight: 700; color: var(--red); white-space: nowrap; }
+  .works select, .works .find {
+    width: 100%; min-width: 0; font: inherit; font-family: var(--font-ui); font-size: var(--r-s); color: var(--ink); background: none; appearance: none;
+    padding: 0 calc(var(--px) * 3); min-height: 40px; outline: none; text-overflow: ellipsis;
+  }
+  .works select { padding-right: calc(var(--px) * 12); cursor: pointer; }
+  .works select option, .works select optgroup { color: #1d1b26; background: #fff; }
+  .works select:focus-visible, .works .find:focus-visible, .works .scroll:focus-visible { outline: var(--px) dashed var(--red); outline-offset: var(--px); }
+  .works .pick-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; font-size: var(--r-xs); }
+  .works :is(.pick-foot, .said) a, .works .reset { color: var(--red-ink); text-decoration: underline; text-underline-offset: 3px; }
+  :root[data-scheme='dark'] .works :is(.pick-foot a, .said a, .reset) { color: var(--red); }
+  .works .reset { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  .works [hidden] { display: none !important; }
+
+  .works .answer { display: grid; gap: 14px; }
+  .works .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+  .works .answer-title { font-family: var(--font-pixel); font-size: var(--t-l); font-weight: 700; line-height: 1.1; text-wrap: balance; }
+  .works .answer-title .chip { vertical-align: middle; font-weight: 400; margin-left: 12px; }
+  .works .mini { font-family: var(--font-pixel); font-size: var(--t-xs); font-weight: 400; padding: 0 6px; margin-left: 8px; color: var(--ink); background: none; vertical-align: 1px; }
+  .works :is(button, a).mini { cursor: pointer; text-decoration: none; }
+  .works :is(td, .kind) .mini { margin-left: 0; }
+  .works .said { max-width: 84ch; display: grid; gap: 2px; font-size: var(--r-s); line-height: 1.5; color: var(--ink-2); }
+  .works .said .first { color: var(--ink); }
+  .works .acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .works .acts .btn { font-size: var(--r-xs); padding: calc(var(--px) * 2) calc(var(--px) * 2.5); }
+  .works .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-family: var(--font-pixel); font-size: var(--t-xs); }
+  .works .chips .chip { font-size: var(--t-xs); padding: 4px 8px; }
+  .works .find { max-width: 280px; min-height: 36px; }
+
+  /* What works: how many of each kind over the features' names, the groups side by side. */
+  .works .panel { padding: calc(var(--px) * 5) calc(var(--px) * 6); display: grid; gap: 14px; }
+  .works .panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; font-family: var(--font-pixel); font-size: var(--t-s); }
+  .works .panel-head .find { margin-left: auto; flex: 1 1 180px; }
+  .works .kind { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+  .works .n { color: var(--muted); font-weight: 400; }
+  .works .cols { columns: 4 220px; column-gap: 26px; }
+  .works .grp { break-inside: avoid; padding-bottom: 14px; }
+  .works .grp-name { list-style: none; display: flex; gap: 8px; font-size: var(--r-s); font-weight: 700; padding-bottom: 4px; margin-bottom: 4px; border-bottom: var(--px) solid var(--line); pointer-events: none; }
+  .works .grp-name::-webkit-details-marker { display: none; }
+  .works .items { list-style: none; margin: 0; padding: 0; }
+  .works .item { display: flex; align-items: center; gap: 7px; min-height: 24px; }
+  .works .item > svg, .works .item > img, .works .item > canvas, .works .item > span:first-child { flex: none; }
+  .works .item a { font-family: var(--font-pixel); font-size: var(--t-s); line-height: 1.1; text-decoration: none; color: var(--ink); overflow-wrap: anywhere; }
+  .works .item a:hover { color: var(--red); text-decoration: underline; text-underline-offset: 3px; }
+  .works .item .mini { margin-left: 2px; }
+  .works .item .gap { width: 17px; }
+  .works .issue { flex: none; text-decoration: none; color: #fff; background: var(--red); cursor: help; }
+  .works .known { display: flex; align-items: baseline; gap: 8px; }
+  .works .known .issue { margin: 0; }
+
+  /* The i beside a name, and the one tip they share (on the body: nothing cuts it off). */
+  .works .info {
+    position: relative; flex: none; width: 14px; height: 14px; padding: 0; border: 0; cursor: help; vertical-align: 1px;
+    font-family: var(--font-pixel); font-size: 13px; line-height: 14px; text-align: center; color: var(--muted); background: var(--line);
+  }
+  .works .info::before { content: ''; position: absolute; inset: -8px -10px; }
+  .works :is(.info:hover, .info:focus-visible, [data-tip-row]:hover .info) { color: #fff; background: var(--red); outline: none; }
+  .works th .info { margin-left: 8px; }
+  .ww-tip { position: fixed; z-index: 60; width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: calc(var(--px) * 3.5) calc(var(--px) * 4); pointer-events: none; font-size: var(--r-xs); line-height: 1.45; color: var(--ink); }
+  .ww-tip p + p { margin-top: 5px; color: var(--ink-2); }
+  .ww-tip[hidden] { display: none; }
+
+  /* What isn't there: a line until it's opened. */
+  .works .part { padding: calc(var(--px) * 4) calc(var(--px) * 6); }
+  .works .part-head { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; font-family: var(--font-pixel); font-size: var(--t-s); }
+  .works .part-head::-webkit-details-marker { display: none; }
+  .works .part-head h3 { font-size: inherit; font-weight: 700; }
+  .works .part-head:hover h3 { color: var(--red); }
+  .works .part-head:focus-visible { outline: var(--px) dashed var(--red); outline-offset: calc(var(--px) * 2); }
+  .works .part-head::after { content: '+'; margin-left: auto; color: var(--red); font-size: var(--t-m); line-height: 1; }
+  .works .part[open] > .part-head::after { content: '-'; }
+  .works .part-body { display: grid; gap: 12px; margin-top: 14px; }
+
+  /* The tables: the first column stays put while the rest scrolls on a phone. */
+  .works .scroll { overflow-x: auto; padding: calc(var(--px) * 2); }
+  .works .grid { border-collapse: separate; border-spacing: 0; width: 100%; }
+  .works .grid th, .works .grid td { border-top: var(--px) solid var(--line); padding: 5px 10px; text-align: center; vertical-align: middle; }
+  .works .grid thead th { border-top: 0; font-size: var(--r-xs); font-weight: 600; line-height: 1.2; vertical-align: bottom; min-width: 76px; }
+  .works .grid tbody th { text-align: left; font-weight: 400; min-width: 220px; }
+  .works .grid .find { font-weight: 400; }
+  .works .grid th:first-child { position: sticky; left: 0; background: var(--card); z-index: 1; }
+  .works .grid .to, .works .grid .f-link { font-family: var(--font-pixel); font-size: var(--t-s); color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: none; line-height: 1.15; }
+  .works .grid :is(.to, .f-link):hover { color: var(--red); text-decoration: underline; text-underline-offset: 3px; }
+  .works .grid :is(.to, .grp-toggle):focus-visible { outline: var(--px) dashed var(--red); outline-offset: var(--px); }
+  .works .grid tbody tr:hover > * { background: var(--hover); }
+  .works .grid .maybe { font-family: var(--font-pixel); font-size: var(--t-m); color: var(--muted); cursor: help; }
+  .works .grp-toggle { width: 100%; font: inherit; font-size: var(--r-s); font-weight: 700; color: var(--ink); background: none; border: 0; padding: 3px 0; cursor: pointer; text-align: left; }
+  .works .grp-toggle::before { content: '+'; display: inline-block; width: 18px; font-family: var(--font-pixel); color: var(--red); }
+  .works .open .grp-toggle::before { content: '-'; }
+  .works .grp-row td { font-family: var(--font-pixel); font-size: var(--t-s); color: var(--muted); white-space: nowrap; }
+  .works .grp-row td.all { color: var(--green); }
+  .works .grp-row .plus { display: block; font-size: var(--t-xs); line-height: 1; }
+  .works .tgrp:not(.open, .finding) .feat { display: none; }
+  .works .feat th { padding-left: 28px; white-space: nowrap; }
+
+  @media (max-width: 640px) {
+    .works .picker { grid-template-columns: auto minmax(0, 1fr); padding: calc(var(--px) * 6); }
+    .works .panel, .works .part { padding: calc(var(--px) * 6); }
+    .works .panel-head { gap: 8px 16px; }
+    .works .find { max-width: none; flex-basis: 100% !important; }
+    .works .cols { columns: auto; }
+    .works .grp { padding-bottom: 0; }
+    .works .grp + .grp { border-top: var(--px) solid var(--line); }
+    .works .panel .grp-name { pointer-events: auto; cursor: pointer; border: 0; margin: 0; padding: 10px 0; }
+    .works .panel .grp-name::after { content: '+'; margin-left: auto; font-family: var(--font-pixel); color: var(--red); }
+    .works .panel .grp[open] > .grp-name::after { content: '-'; }
+    .works .grp[open] .items { padding-bottom: 8px; }
+    .works .item { min-height: 32px; }
+    .works .grid tbody th { min-width: 150px; max-width: 170px; }
+    .works .grid th, .works .grid td { padding: 6px 8px; }
+    .works .grid thead th { min-width: 70px; }
+    .works .feat th { padding-left: 12px; white-space: normal; }
+  }
+</style>
+
+<script>
+  import { answer, onDevice, ofDevice, plays, worksOn } from '../lib/support.js';
+  import { issuesFor, normalizeBoard, taggedIssues } from '../lib/board.js';
+  import { fill } from '../i18n/fill.js';
+
+  const root = document.querySelector<HTMLElement>('[data-works]')!;
+  const read = (name: string) => JSON.parse(root.querySelector(`[data-${name}]`)!.textContent!);
+  const model = read('model'), t = read('words');
+  let issues: any[] = read('issues');
+  const icons = root.querySelector<HTMLTemplateElement>('[data-icons]')!.content.children;
+  const on = root.querySelector<HTMLSelectElement>('[data-on]')!;
+  const game = root.querySelector<HTMLSelectElement>('[data-game]')!;
+  const reset = root.querySelector<HTMLButtonElement>('[data-reset]')!;
+  const out = root.querySelector<HTMLElement>('[data-answer]')!;
+  const first = root.querySelector<HTMLElement>('[data-default]')!;
+  const locale = document.documentElement.lang;
+  const KEY = 'pd-device';
+
+  const list = new Intl.ListFormat(locale, { type: 'conjunction' });
+  const some = new Intl.ListFormat(locale, { type: 'unit' });
+  const language = new Intl.DisplayNames([locale], { type: 'language' });
+  const devices = (ds: any[]) => list.format(ds.map((d) => (d.beta ? `${d.name} (BETA)` : d.name)));
+  const systemName = (id: string) => model.systems.find((s: any) => s.id === id).name;
+  const el = (tag: string, cls = '', ...kids: (Node | string | null | false | undefined)[]) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    e.append(...kids.filter((k): k is Node | string => !!k));
+    return e;
+  };
+  const link = (href: string, cls: string, text: string) => Object.assign(el('a', cls, text), { href }) as HTMLAnchorElement;
+  /** BETA: Android's opens how to get it (BetaModal.astro), another device's goes to the releases, which have its files. */
+  const betaMark = (cls: string, text: string, d?: any) => {
+    if (d && d.id !== 'android') return Object.assign(link(`${root.dataset.home}releases/`, cls, text), { title: t.getBeta });
+    const b = Object.assign(el('button', cls, text), { type: 'button', title: t.getBeta });
+    b.setAttribute('data-beta-open', '');
+    return b;
+  };
+  const icon = (state: string) => {
+    const i = icons['ypn'.indexOf(state)].cloneNode(true) as HTMLElement;
+    i.setAttribute('role', 'img');
+    i.setAttribute('aria-label', t.state[state]);
+    i.title = t.state[state];
+    return i;
+  };
+  /** docs/manual's "map.md#flying" as the page the site serves. */
+  const manual = (m: string) => `/docs/${m.replace(/\.md/, '/')}`;
+  /** Up to six versions by name. */
+  const versions = (v: string[]) => (v.length > 6 ? fill(t.versionsMore, { versions: some.format(v.slice(0, 6)) }) : list.format(v));
+
+  type Item = { f: any; s?: string; where?: string | null; lines?: (string | null | undefined | false)[] };
+  /** What a feature does (and where, and how far) is behind its i: a hover on its name, or a tap. */
+  const info = (f: any, more: (string | null | undefined | false)[] = []) => {
+    const b = Object.assign(el('button', 'info', 'i'), { type: 'button' });
+    b.dataset.tip = [f.says, ...more.filter(Boolean)].join('\n');
+    b.setAttribute('aria-label', f.label);
+    b.setAttribute('aria-describedby', 'ww-tip');
+    return b;
+  };
+  const said = (i: any) => `${t.known}: ${i.title}`;
+  /** A known issue's mark, to its card on the known issues page. */
+  const issueMark = (i: any) => Object.assign(link(`${root.dataset.home}known-issues/#e-${i.id}`, 'chip f-pillRed mini issue', '!'), { title: said(i), ariaLabel: said(i) });
+  /** The issues about no feature in particular, a line each. */
+  const issueLines = (at: any) => issuesFor(issues, at)
+    // No device picked: a device's own troubles aren't this game's; one that's about both says which device.
+    .filter((i: any) => at.device || !i.about.devices.length || i.about.games.length)
+    .map((i: any) => {
+      const on = at.device ? [] : model.devices.filter((d: any) => i.about.devices.includes(d.id)).map((d: any) => d.name);
+      return el('p', 'known', issueMark(i), link(`${root.dataset.home}known-issues/#e-${i.id}`, '', i.title + (on.length ? ` (${on.join(', ')})` : '')));
+    });
+  const name = (f: any, cls = '') => link(manual(f.manual), cls, f.label);
+  const words = (f: any) => `${f.label} ${f.says} ${f.id}`.toLowerCase();
+  const phone = matchMedia('(max-width: 640px)');
+  /** Features by what they're for, the groups side by side. On a phone each group folds ([fold]), the first one open. */
+  const groups = (items: Item[], fold = false, at: any = null) => el('div', 'cols', ...model.groups
+    .map((g: any) => [g, items.filter((i) => i.f.group === g.id)]).filter(([, mine]: any) => mine.length)
+    .map(([g, mine]: any, n: number) => {
+      const box = el('details', 'grp', el('summary', 'grp-name', g.name, el('span', 'n', String(mine.length))), el('ul', 'items', ...mine.map(({ f, s, where, lines = [] }: Item) => {
+        const known = at ? issuesFor(issues, { ...at, feature: f.id }) : [];
+        const li = el('li', 'item', s && (s === 'b' ? el('span', 'gap') : icon(s)), name(f), info(f, [where, ...lines, ...known.map(said)]), s === 'b' && pill('f-pillYellow', 'BETA'), ...known.map(issueMark));
+        li.dataset.q = words(f);
+        li.dataset.tipRow = '';
+        return li;
+      }))) as HTMLDetailsElement;
+      box.open = !fold || !phone.matches || n === 0;
+      return box;
+    }));
+  /** What a device has: one window, how many of each kind over it, the search beside them. */
+  const main = (items: Item[], at: any) => {
+    const known = new Set(items.flatMap((i) => issuesFor(issues, { ...at, feature: i.f.id }))).size;
+    const count = (s: string) => items.filter((i) => i.s === s).length;
+    const [input, none] = find();
+    return el('div', 'panel f-cardShadow', el('div', 'panel-head',
+      ...[['y', t.works], ['p', t.partly], ['b', t.beta]].filter(([s]) => count(s)).map(([s, text]) =>
+        el('span', 'kind', s === 'b' ? pill('f-pillYellow', 'BETA') : icon(s), text, el('span', 'n', String(count(s))))),
+      known > 0 && el('span', 'kind', pill('f-pillRed', '!'), t.knownAll, el('span', 'n', String(known))), input), groups(items, true, at), none);
+  };
+  /** What isn't there: closed until asked for. */
+  const fold = (title: string, items: Item[], say?: string) => (!items.length ? null
+    : el('details', 'part f-cardShadow', el('summary', 'part-head', el('h3', '', title), el('span', 'n', String(items.length))),
+      el('div', 'part-body', say && el('p', 'small muted', say), groups(items))));
+  const pill = (frame: string, text: string) => el('span', `chip ${frame} mini`, text);
+  const acts = (d: any) => [
+    link(d.beta ? `${root.dataset.home}releases/` : `${root.dataset.home}#download-${d.download}`, 'btn f-primary h-primaryHot primary small', d.beta ? t.getBeta : t.download),
+    link(`/docs/${d.guide.replace('.md', '/')}`, 'btn f-btn h-btnHot small', t.guide),
+  ];
+  const copy = () => {
+    const b = Object.assign(el('button', 'btn f-btn h-btnHot small', t.copy), { type: 'button' });
+    b.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(location.href);
+      b.textContent = t.copied;
+      setTimeout(() => { b.textContent = t.copy; }, 1600);
+    });
+    return b;
+  };
+  const find = () => {
+    const i = Object.assign(el('input', 'find f-btn h-btnHot') as HTMLInputElement, { type: 'search', placeholder: root.dataset.find, autocomplete: 'off', spellcheck: false });
+    i.setAttribute('aria-label', root.dataset.find!);
+    const none = Object.assign(el('p', 'muted', t.nothing), { hidden: true });
+    let was: Map<HTMLDetailsElement, boolean> | null = null;
+    i.addEventListener('input', () => {
+      const q = i.value.trim().toLowerCase();
+      const folds = [...out.querySelectorAll<HTMLDetailsElement>('details')];
+      was ??= new Map(folds.map((box) => [box, box.open]));
+      let left = 0;
+      for (const li of out.querySelectorAll<HTMLElement>('[data-q]')) { li.hidden = !li.dataset.q!.includes(q); left += li.hidden ? 0 : 1; }
+      for (const box of out.querySelectorAll<HTMLElement>('.grp, .part, .tgrp')) box.hidden = !box.querySelector('[data-q]:not([hidden])');
+      for (const box of folds) box.open = q ? true : was.get(box)!;
+      for (const box of out.querySelectorAll<HTMLElement>('.tgrp')) box.classList.toggle('finding', !!q);
+      if (!q) was = null;
+      none.hidden = left > 0;
+    });
+    return [i, none] as const;
+  };
+  /** The answer's title, with its buttons at the line's end. */
+  const head = (d: any, text: string, ...marks: (Node | null | false | undefined)[]) =>
+    el('div', 'top', el('h2', 'answer-title', text, ...marks), el('div', 'acts', ...(d ? acts(d) : []), copy()));
+  const betaLine = (d: any, s?: string) => (d.beta ? t.betaDevice : s && d.plays[s] === 'b' ? fill(t.betaSystem, { system: systemName(s) }) : null);
+
+  /** A device alone: what it plays, what it has, what it lacks. */
+  const device = (d: any) => {
+    const { has, lacks } = ofDevice(model, d);
+    const item = ([f, systems, , note]: any): Item => ({ f, where: systems && fill(t.forSystems, { systems: list.format(systems.map((s: string) => t.short[s])) }), lines: [note] });
+    return el('div', 'answer',
+      head(d, d.name, d.preview && pill('f-pillGrey', t.preview), d.beta && betaMark('chip f-pillYellow mini', t.betaOnly, d)),
+      el('div', 'said', el('p', 'first', d.says), betaLine(d) && el('p', '', betaLine(d)), d.note && el('p', '', d.note), ...issueLines({ device: d.id, game: null })),
+      el('div', 'chips', t.plays, ...Object.keys(d.plays).map((s) => el('span', 'chip f-chip', systemName(s), !d.beta && d.plays[s] === 'b' && ' BETA'))),
+      main(has.map((h: any) => ({ ...item(h), s: h[2] })), { device: d.id, game: null }),
+      fold(t.lacks, lacks.map(([f, ds]: any) => ({ f, where: ds.length ? fill(t.worksOn, { devices: devices(ds) }) : null }))),
+      el('p', 'small muted', t.pickGame));
+  };
+
+  /** A game on a device. */
+  const both = (d: any, g: any) => {
+    const state = plays(d, g);
+    const title = head(state === 'no' ? null : d, fill(t.on, { game: g.name, device: d.name }), g.beta && betaMark('chip f-pillYellow mini', t.betaOnly));
+    if (state === 'no') {
+      const others = model.devices.filter((o: any) => o.plays[g.system]);
+      return el('div', 'answer', title, el('div', 'said', el('p', 'first', fill(t.no, { system: systemName(g.system) })), el('p', '', fill(t.instead, { devices: devices(others) })), d.note && el('p', 'muted', d.note)));
+    }
+    const sorted = onDevice(model, d, g);
+    const items = (rows: any[]): Item[] => rows.map(([f, a, others]) => ({
+      f, where: others?.length ? fill(t.worksOn, { devices: devices(others) }) : null,
+      lines: [a.versions?.length ? fill(t.inVersions, { versions: versions(a.versions) }) : a.state === 'p' && !a.note && f.some?.includes(g.name) && t.some, a.note, a.beta && t.beta],
+    }));
+    const l = g.limit;
+    const said = state === 'langs' ? fill(t.langs, { languages: list.format(l.langs.map((c: string) => language.of(c)!)) })
+      : state === 'versions' ? t.full : t[state];
+    const ask = state === 'unchecked' || (state === 'versions' && l.unchecked.length > 0);
+    const works = sorted.y.length + sorted.p.length;
+    return el('div', 'answer', title,
+      el('div', 'said', el('p', 'first', `${said} ${fill(t.counted, { n: works })}`),
+        state === 'none' && l.hack && el('p', '', t.hack),
+        state === 'versions' && l.basic.length > 0 && el('p', '', fill(t.versionsBasic, { versions: versions(l.basic) })),
+        state === 'versions' && l.unchecked.length > 0 && el('p', '', fill(t.versionsUnchecked, { versions: versions(l.unchecked) })),
+        ask && el('p', '', link(root.dataset.feedback!, '', t.tell)),
+        betaLine(d, g.system) && el('p', '', betaLine(d, g.system)), d.note && g.system === 'ds' && el('p', 'muted', d.note), ...issueLines({ device: d.id, game: g.slug, system: g.system })),
+      main(['y', 'p', 'b'].flatMap((s) => items(sorted[s]).map((i) => ({ ...i, s }))), { device: d.id, game: g.slug, system: g.system }),
+      fold(t.varies, items(sorted.v), t.variesSay), fold(t.lacks, items(sorted.device)),
+      fold(t.needs, items(sorted.limit), t.needsSay), fold(t.never, items(sorted.game), t.neverSay));
+  };
+
+  /** A game alone: every device that plays it, feature by feature. */
+  const everywhere = (g: any) => {
+    const ds = model.devices.filter((d: any) => d.plays[g.system]);
+    const not = model.devices.filter((d: any) => !d.plays[g.system]);
+    const rows: any[] = [], never: Item[] = [];
+    for (const f of model.features) {
+      const cells = ds.map((d: any) => answer(model, f, d, { game: g }));
+      if (cells.every((a: any) => a.state === 'a')) continue;
+      if (cells.every((a: any) => a.state === 'n')) never.push({ f });
+      else rows.push([f, cells]);
+    }
+    const [input, none] = find();
+    const names = el('tr', '', el('th', '', input), ...ds.map((d: any) => {
+      const to = Object.assign(el('button', 'to', d.name), { type: 'button' });
+      to.dataset.to = d.id;
+      to.style.cssText = 'font:inherit;text-align:center';
+      return Object.assign(el('th', '', to, d.beta && betaMark('chip f-pillYellow mini', 'BETA', d)), { scope: 'col' });
+    }));
+    // A group is a line with how many of its features each device has; a tap opens them.
+    const bodies = model.groups.map((group: any) => {
+      const mine = rows.filter(([f]) => f.group === group.id);
+      if (!mine.length) return null;
+      const toggle = Object.assign(el('button', 'grp-toggle', group.name), { type: 'button' });
+      const body = el('tbody', 'tgrp', el('tr', 'grp-row', Object.assign(el('th', '', toggle), { scope: 'rowgroup' }),
+        ...ds.map((_: any, i: number) => {
+          const n = (s: string) => mine.filter(([, cells]) => cells[i].state === s).length;
+          const have = n('y') + n('p');
+          const more = [n('b') && `+${n('b')} BETA`, n('v') && `${n('v')} ?`].filter(Boolean).join(', ');
+          const td = el('td', have === mine.length ? 'all' : '', `${have}/${mine.length}`, more && el('span', 'plus', ` ${more}`));
+          if (n('v')) td.title = `?: ${t.state.v}`;
+          return td;
+        })));
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.addEventListener('click', () => toggle.setAttribute('aria-expanded', String(body.classList.toggle('open'))));
+      for (const [f, cells] of mine) {
+        const row = el('tr', 'feat', Object.assign(el('th', '', name(f, 'f-link'), info(f)), { scope: 'row' }),
+          ...cells.map((a: any, i: number) => {
+            const mark = a.state === 'b' ? betaMark('chip f-pillYellow mini', 'BETA', ds[i]) : a.state === 'v' ? Object.assign(el('span', 'maybe', '?'), { title: t.state.v }) : icon(a.state);
+            const known = a.state === 'n' ? [] : issuesFor(issues, { feature: f.id, device: ds[i].id, game: g.slug, system: g.system });
+            const td = el('td', '', mark, ...known.map(issueMark));
+            const why = a.note ?? (a.beta ? t.beta : undefined) ?? (a.versions && fill(t.inVersions, { versions: versions(a.versions) }));
+            if (why && a.state !== 'n') td.title = why;
+            return td;
+          }));
+        row.dataset.q = words(f);
+        row.dataset.tipRow = '';
+        body.append(row);
+      }
+      return body;
+    });
+    const table = el('table', 'grid game-grid', el('thead', '', names), ...bodies);
+    const limited = ds.filter((d: any) => !['full', 'versions'].includes(plays(d, g)));
+    return el('div', 'answer',
+      head(null, g.name, g.beta && betaMark('chip f-pillYellow mini', t.betaOnly)),
+      el('div', 'said', el('p', 'first', fill(t.playsOn, { devices: devices(ds) })), not.length > 0 && el('p', '', fill(t.notOn, { devices: devices(not) })),
+        limited.length > 0 && g.limit.state !== 'all' && el('p', '', `${devices(limited)}: ${g.limit.state === 'langs' ? fill(t.langs, { languages: list.format(g.limit.langs.map((c: string) => language.of(c)!)) }) : t[g.limit.state]}`),
+        ...(g.limit?.state === 'versions' ? [[g.limit.basic, t.versionsBasic], [g.limit.unchecked, t.versionsUnchecked]].filter(([v]) => v.length)
+          .map(([v, text]) => el('p', '', `${devices(ds.filter((d: any) => g.limit.devices.includes(d.id)))}: ${fill(text, { versions: versions(v) })}`)) : []),
+        ...issueLines({ game: g.slug, system: g.system }), el('p', 'muted', t.pickDevice)),
+      Object.assign(el('div', 'scroll f-cardShadow', table), { tabIndex: 0 }), none, fold(t.never, never, t.neverSay));
+  };
+
+  // One tip for every i, over the page (a window's frame would cut it off).
+  const tip = Object.assign(el('div', 'ww-tip f-card'), { id: 'ww-tip', hidden: true });
+  tip.setAttribute('role', 'tooltip');
+  document.body.append(tip);
+  let tipOf: HTMLElement | null = null;
+  let soon = 0;
+  const hideTip = () => { clearTimeout(soon); tip.hidden = true; tipOf = null; };
+  const showTip = (b: HTMLElement) => {
+    clearTimeout(soon);
+    tipOf = b;
+    tip.replaceChildren(...b.dataset.tip!.split('\n').map((line) => el('p', '', line)));
+    tip.hidden = false;
+    const at = b.getBoundingClientRect(), me = tip.getBoundingClientRect(), gap = 8;
+    const room = document.documentElement.clientWidth - me.width - gap;
+    const over = at.top - me.height - gap;
+    tip.style.left = `${Math.round(Math.max(gap, Math.min(room, at.left + at.width / 2 - me.width / 2)))}px`;
+    tip.style.top = `${Math.round(over > 76 ? over : at.bottom + gap)}px`;
+  };
+  const infoAt = (e: Event) => (e.target as HTMLElement).closest?.('[data-tip-row]')?.querySelector<HTMLElement>('[data-tip]') ?? null;
+  root.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const b = infoAt(e);
+    if (b === tipOf && b) return;
+    hideTip();
+    if (b) soon = window.setTimeout(() => showTip(b), 120);
+  });
+  root.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideTip(); });
+  root.addEventListener('focusin', (e) => { const b = e.target as HTMLElement; if (b.matches('[data-tip]:focus-visible')) showTip(b); });
+  root.addEventListener('focusout', hideTip);
+  let wasOpen: HTMLElement | null = null;
+  addEventListener('pointerdown', (e) => { wasOpen = e.pointerType === 'mouse' ? null : tipOf; hideTip(); });
+  root.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+    if (b && b !== wasOpen) showTip(b);
+  });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
+  addEventListener('scroll', hideTip, { passive: true, capture: true });
+
+  const draw = () => {
+    hideTip();
+    const d = model.devices.find((x: any) => x.id === on.value);
+    const g = model.games.find((x: any) => x.slug === game.value);
+    first.hidden = !!(d || g);
+    reset.hidden = !(d || g);
+    out.replaceChildren(...(d && g ? [both(d, g)] : d ? [device(d)] : g ? [everywhere(g)] : []));
+    dispatchEvent(new Event('resize')); // Base.astro's script rounds the new sprites to whole device pixels
+  };
+  const picked = () => {
+    const q = new URLSearchParams(location.search);
+    for (const [k, v] of [['on', on.value], ['game', game.value]]) if (v) q.set(k, v); else q.delete(k);
+    history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash === '#rom-check' ? '' : location.hash}`);
+    try { if (on.value) localStorage.setItem(KEY, on.value); else localStorage.removeItem(KEY); } catch { /* private browsing */ }
+    draw();
+  };
+  const has = (s: HTMLSelectElement, v: string | null) => !!v && [...s.options].some((o) => o.value === v);
+  const q = new URLSearchParams(location.search);
+  let kept: string | null = null;
+  try { kept = localStorage.getItem(KEY); } catch { /* private browsing */ }
+  // A link to a game alone shows it on every device; else the device picked last time.
+  if (has(on, q.get('on'))) on.value = q.get('on')!;
+  else if (!q.has('game') && has(on, kept)) on.value = kept!;
+  if (has(game, q.get('game'))) game.value = q.get('game')!;
+  draw();
+  phone.addEventListener('change', draw);
+  on.addEventListener('change', picked);
+  game.addEventListener('change', picked);
+  root.querySelector('[data-picker]')!.addEventListener('submit', (e) => e.preventDefault());
+  reset.addEventListener('click', () => { on.value = game.value = ''; picked(); on.focus(); });
+  root.addEventListener('click', (e) => {
+    const to = (e.target as HTMLElement).closest<HTMLElement>('[data-to]');
+    if (!to) return;
+    on.value = to.dataset.to!;
+    picked();
+    root.scrollIntoView({ block: 'start' });
+  });
+  // The issues as they are now: one closed in the hub goes without a new build. A failed read keeps the build's.
+  if (root.dataset.api) {
+    fetch(root.dataset.api, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : r.status === 404 ? { entries: [] } : null)).then((json) => {
+      const now = json && taggedIssues(normalizeBoard(json));
+      if (!now || JSON.stringify(now) === JSON.stringify(issues)) return;
+      issues = now;
+      draw();
+    }).catch(() => {});
+  }
+  // The ROM check hands over the game it found; its button also comes back up here ([show]).
+  addEventListener('pd:game', (e) => {
+    const { slug, show } = (e as CustomEvent<{ slug: string; show?: boolean }>).detail;
+    if (!has(game, slug)) return;
+    if (game.value !== slug) { game.value = slug; picked(); }
+    if (show) root.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+</script>

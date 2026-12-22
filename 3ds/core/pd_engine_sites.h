@@ -43,6 +43,8 @@ enum pd_es_global {
 // (a stale pd_engine_sites_gen.h). Reads only; well under a second for 32 MB.
 bool pd_engine_sites_find(const uint8_t* rom, size_t size, uint32_t out[PD_ES_COUNT]);
 const char* pd_engine_sites_name(int global);
+// How many fingerprints the search knows: another number, and what an older one found is searched for again.
+uint32_t pd_engine_sites_version(void);
 
 // [c] rebuilt onto [found] (NativeConfig.movedTo): its layouts and ROM tables, its RAM globals where this ROM's code
 // says. False (and [out] untouched) when nothing moved (the config reads the ROM as it is), when a global it can't read

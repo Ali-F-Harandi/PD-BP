@@ -57,7 +57,7 @@ constexpr pd_bag_palette n3dsBags[6]{
 #undef N3DS_BAG
 }
 DsBagPockets ds_bag_view(pd_canvas* c,const DsCompanion& s,int pocket,int selected,bool details,int sort,int tabKey,
-                         std::vector<ds_touch_hit>* hits){
+                         std::vector<ds_touch_hit>* hits,DsBagScroll* at){
   pd_bag_source source{};source.ctx=const_cast<DsCompanion*>(&s);source.tabs=ds_bag_tabs(s.game);source.count=int(s.bag.size());
   source.pocketName=[](void* data,int tab){
     const auto game=static_cast<DsCompanion*>(data)->game;
@@ -82,7 +82,18 @@ DsBagPockets ds_bag_view(pd_canvas* c,const DsCompanion& s,int pocket,int select
   else ui.bagPalette=pd_dark_look?&platinumNight:&platinum;
   ui.keepBackdrop=true;
   ds_companion_backdrop(c,s.game,PD_TAB_BAG,pocket);
+  if(at){ui.bagScroll=at->scroll;ui.bagFree=at->free;at->w=at->barMax=0;}
   pd_ui_bag_view(&ui,c,&game,&snapshot);
+  if(at){
+    at->scroll=ui.bagScroll;
+    for(int i=0;i<ui.hitCount;++i){
+      const auto& h=ui.hits[i];
+      if(h.id==HIT_BAG_LIST){at->x=h.x;at->y=h.y;at->w=h.w;at->h=h.h;}
+      else if(h.id==HIT_SCROLL_BAR){
+        at->barX=h.x;at->barW=h.w;at->barY=ui.barY;at->barH=ui.barH;at->barThumb=ui.barThumb;at->barMax=ui.barMax;
+      }
+    }
+  }
   if(hits)for(int i=0;i<ui.hitCount;++i){
     const auto& h=ui.hits[i];
     if(h.id>=HIT_BAG_TAB && h.id<HIT_BAG_LIST)ds_touch_add(hits,h.x,h.y,h.w,h.h,DS_HIT_BAG_TAB+(h.id-HIT_BAG_TAB));

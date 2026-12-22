@@ -199,9 +199,10 @@ internal class IosSteadyMusic(
         }
         val pipe = active ?: return
         val key = if (steady) pipe.source.current(InProcessReader) else null
+        val playhead = if (key != null) pipe.source.playhead(InProcessReader) else null
         synchronized(lock) {
             if (closed || active !== pipe) return
-            pipe.owner.observe(key, steady, wantsFf, pipe.worker::request, pipe.worker::willRender)
+            pipe.owner.observe(key, steady, wantsFf, pipe.worker::request, pipe.worker::willRender, playhead)
             game.steadyClip = pipe.owner.clip
             game.steadyAwaiting = pipe.owner.awaitingClip
         }

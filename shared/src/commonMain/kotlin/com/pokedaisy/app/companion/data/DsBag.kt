@@ -26,6 +26,12 @@ object DsBag {
         "IPKD" to 0, "IPGD" to 0, "IPKF" to 0, "IPGF" to 0, "IPKI" to 0, "IPGI" to 0, "IPGS" to 0,
     )
 
+    /** The carts of [US_CODE_BUILDS] that are the US cart's code whole: the English ones sold in Europe (rev 10), the ARM9 and
+     * every overlay byte for byte the US cart's (2026-12-19), and US Platinum rev 0, whose one changed overlay (94) none of
+     * the helpers is in. Every helper of the US cart's runs on them as it is (pk_nds_field.cpp's usSet); their wild data is
+     * the US cart's too. The other languages' battle and field code sits elsewhere: not these. */
+    val SAME_CODE_BUILDS = setOf("CPUE" to 0, "CPUE" to 10, "IPKE" to 10, "IPGE" to 10)
+
     val CARTS = setOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0, "IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0) + US_CODE_BUILDS
 
     /** Gen 5 (Black, White and their sequels): USE by [effect], GIVE / TAKE keep the form items out. */

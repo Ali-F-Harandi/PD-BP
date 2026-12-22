@@ -257,7 +257,7 @@ object GameKits {
                     throw KitError("$where: [cart] ownTables is for a hack of Black or White (engine black, code " +
                         "${BlazeBlack.CODE_BLACK} or ${BlazeBlack.CODE_WHITE}, revision ${BlazeBlack.REV})")
             } else if (TelemetrySampler.ndsSupported(gm.code, gm.revision))
-                throw KitError("PokéDaisy already reads ${gm.code} revision ${gm.revision}: a kit can't change that cart " +
+                throw KitError("PokeDaisy already reads ${gm.code} revision ${gm.revision}: a kit can't change that cart " +
                     "(but for a Boundless Black 2 build, with [boundless])")
         }
         val builds = doc.tables.keys.mapNotNull { BUILD.matchEntire(it)?.groupValues?.get(1) }.map { b ->

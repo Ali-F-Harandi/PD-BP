@@ -1,0 +1,101 @@
+# Nintendo 3DS games.
+# support/README.md has the format.
+
+[[game]]
+name = "X / Y"
+system = "3DS"
+note = "Android + computers"
+official = true
+manual = [
+  "Pokémon X and Pokémon Y: the US carts.",
+]
+
+  [[game.tabs]]
+  versions = "USA"
+  yes = ["Party", "Bag", "Map"]
+  part = ["Battle", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "USA"
+  yes = ["EXPAND 72", "Battle buttons 72", "Field items 72", "Field reads 72", "Wild encounters 72", "TMs from the bag 72"]
+  no = ["FLY", "Trainer card", "PC anywhere", "Shiny odds", "Area map", "Wild pin"]
+  na = ["One-press picks", "POKéMON switch", "Bike / surf", "Reusable TMs", "Player look", "FLASH"]
+
+[[game]]
+name = "Omega Ruby / Alpha Sapphire"
+system = "3DS"
+note = "Android + computers"
+official = true
+manual = [
+  "Pokémon Omega Ruby and Pokémon Alpha Sapphire: the US carts (revision 2).",
+]
+
+  [[game.tabs]]
+  versions = "USA rev 2"
+  yes = ["Party", "Bag", "Map"]
+  part = ["Battle", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "USA rev 2"
+  yes = ["EXPAND 72", "Battle buttons 72", "Field items 72", "Field reads 72", "Wild encounters 72", "TMs from the bag 72"]
+  no = ["FLY", "Trainer card", "PC anywhere", "Shiny odds", "Area map", "Wild pin"]
+  na = ["One-press picks", "POKéMON switch", "Bike / surf", "Reusable TMs", "Player look", "FLASH"]
+
+[[game]]
+name = "Sun / Moon"
+system = "3DS"
+note = "Android + computers"
+official = true
+manual = [
+  "Pokémon Sun and Pokémon Moon: the US carts.",
+]
+
+  [[game.tabs]]
+  versions = "USA"
+  yes = ["Party", "Bag", "Map"]
+  part = ["Battle", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "USA"
+  yes = ["EXPAND 72", "Battle buttons 72", "Field items 72", "Field reads 72", "Wild encounters 72", "TMs from the bag 72"]
+  no = ["FLY", "Trainer card", "PC anywhere", "Shiny odds", "Area map", "Wild pin"]
+  na = ["One-press picks", "POKéMON switch", "Bike / surf", "Reusable TMs", "Player look", "FLASH"]
+
+[[game]]
+name = "Ultra Sun / Ultra Moon"
+system = "3DS"
+note = "Android + computers"
+official = true
+manual = [
+  "Pokémon Ultra Sun and Pokémon Ultra Moon: the US and European carts.",
+]
+
+  [[game.tabs]]
+  versions = "USA, Europe"
+  yes = ["Party", "Bag", "Map"]
+  part = ["Battle", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "USA, Europe"
+  yes = ["EXPAND 72", "Battle buttons 72", "Field items 72", "Field reads 72", "Wild encounters 72", "TMs from the bag 72"]
+  no = ["FLY", "Trainer card", "PC anywhere", "Shiny odds", "Area map", "Wild pin"]
+  na = ["One-press picks", "POKéMON switch", "Bike / surf", "Reusable TMs", "Player look", "FLASH"]
+
+[[game]]
+name = "X Legacy / Y Legacy"
+system = "3DS"
+note = "Android + computers"
+manual = [
+  "X Legacy and Y Legacy, the hacks: version 1.0, made from your own X or Y with `PATCH A ROM`.",
+]
+
+  [[game.tabs]]
+  versions = "1.0"
+  yes = ["Party", "Bag", "Map"]
+  part = ["Battle", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "1.0"
+  yes = ["EXPAND 72", "Battle buttons 72", "Field items 72", "Field reads 72", "Wild encounters 72", "TMs from the bag 72"]
+  no = ["FLY", "Trainer card", "PC anywhere", "Shiny odds", "Area map", "Wild pin"]
+  na = ["One-press picks", "POKéMON switch", "Bike / surf", "Reusable TMs", "Player look", "FLASH"]

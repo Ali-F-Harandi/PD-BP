@@ -97,7 +97,7 @@ Every save state keeps your achievement progress with it. Load a state and the p
 
 While any cheat is loaded, achievements are paused: nothing can unlock, and the ACHIEVEMENTS tab shows `PAUSED: CHEATS ON`. A popup tells you when cheats go on or off. Turn every cheat off and achievements pick up again. See [Cheats](cheats.md).
 
-Raising `SHINY ODDS` pauses them the same way, and the tab shows `PAUSED: SHINY ODDS` until you set it back to `NORMAL`. See [SHINY ODDS](controls.md#shiny-odds). So does `EXP SHARE` while it's on (`PAUSED: EXP SHARE`): see [EXP SHARE](controls.md#exp-share).
+Raising `SHINY ODDS` pauses them the same way, and the tab shows `PAUSED: SHINY ODDS` until you set it back to `NORMAL`. See [SHINY ODDS](controls.md#shiny-odds). So does `EXP SHARE` while it's on (`PAUSED: EXP SHARE`): see [EXP SHARE](controls.md#exp-share). `ALWAYS CATCH` does it too (`PAUSED: ALWAYS CATCH`). Start a game with one of these on and a popup tells you why nothing will unlock.
 
 A wild Pokémon pinned from the GUIDE pauses them too, until the battle with it is over: the tab shows `PAUSED: WILD PIN`. See [Pin your next wild encounter](guide.md#pin-your-next-wild-encounter).
 

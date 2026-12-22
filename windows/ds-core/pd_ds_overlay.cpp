@@ -22,6 +22,7 @@
 #include "pd_canvas.h"
 #include "pd_style.h"
 #include "pd_game.h"
+#include "pd_shiny_odds.h"
 #include "pd_ui.h"
 #include "pk_nds.h"
 #include "pk_nds_call.h"
@@ -31,6 +32,7 @@
 #include "pk_nds_cores.h"
 #include "battle_strip.h"
 #include "battle_moves.h"
+#include "boundless.h"
 #include "shiny_odds.h"
 #include "pk_nds_field.h"
 #include "sha1/sha1.hpp"
@@ -332,6 +334,7 @@ int evoAge = 0;
 bool flyChecking = false;
 const char* flyWhy = nullptr;
 bool flyPicker = false;
+bool tapTaken = false; // a tap the quick menu or the HUD took, until it's let go
 int flySelected = 0, flySlot = -1;
 uint32_t flyPersonality = 0;
 struct FlyDestination { int x, y, header; const char* name; };
@@ -569,7 +572,8 @@ bool has_flyer()
 bool fly_supported()
 {
     // Gen 4 flies to its spawn ids; Gen 5 to the towns the save has arrived in (the map points and their flags).
-    return pk_nds_call_supported(fieldGame) &&
+    // Boundless Black 2's are on a map nothing here reads yet, so there would be no town to pick.
+    return pk_nds_call_supported(fieldGame) && companionGame != DsGame::Boundless &&
            ((fieldGame && fieldGame->gen == 5) || !ds_fly_spots(companionGame).empty());
 }
 
@@ -805,11 +809,10 @@ void update_shiny_odds()
         }
     }
     if (!on || !ram || !fieldGame) return;
-    static const int odds[] = {8192, 4096, 1024, 512, 128};
     const DsShinyTarget target {fieldGame->gen == 5, fieldGame->fieldSystemPtr, fieldGame->battleTemplate,
                                 uint32_t(fieldGame->offProcessManager), uint32_t(fieldGame->battleOverlay)};
     // The emulator's main RAM, written in place as the BOXES tab's moves write it (ds_box_move).
-    ds_shiny_roll(const_cast<uint8_t*>(ram), ramSize, target, odds[std::clamp(shell.shinyOdds, 0, 4)], shinySeen, shinyRandom);
+    ds_shiny_roll(const_cast<uint8_t*>(ram), ramSize, target, pd_shiny_odds[std::clamp(shell.shinyOdds, 0, PD_SHINY_ODDS_CHOICES - 1)], shinySeen, shinyRandom);
 }
 
 // TRADE EVOS: the carts the evolution helper was checked on and the builds with the US cart's code (DsTradeEvo.CARTS,
@@ -1734,7 +1737,7 @@ void overlay_load(const char* romPath, const char* saveDir)
         shell.gameId = hex; // SETTINGS FOR: this cart's own settings file, by the file's SHA-1
         supported = std::strcmp(id, pd_ds_data::sha1) == 0;
         soulSilver = std::strcmp(id, pd_ds_data::soulSilverSha1) == 0;
-        companionGame = ds_companion_game(id);
+        companionGame = ds_companion_cart(id, rom);
         fieldGame = pk_nds_field_game_rom(rom.data(), (uint32_t) rom.size());
         // Boundless Black 2's own code sits where our PC / FLY jobs go: the core puts the cart's bytes back after each one
         // and over a loaded state's (the app's DsWildRates.itcmKeep). A cart that doesn't give them up gets no jobs.
@@ -1743,7 +1746,10 @@ void overlay_load(const char* romPath, const char* saveDir)
             if (itcmKept.empty()) fieldGame = nullptr;
         }
         // BATTLE BUTTONS: the strip in the game's own look, where there is one (as the DSperate core picks it).
-        battleStyle = fieldGame ? ds_battle_style(hex) : nullptr;
+        // By the cart [id] reads as (a language version's is its US game); a hack's from the game it runs as, with its own names.
+        ds_battle_use_retail();
+        battleStyle = fieldGame ? ds_battle_style(id) : nullptr;
+        if (!battleStyle) battleStyle = ds_battle_use_cart(rom, fieldGame, (const char*) rom.data() + 12);
         // PD_DS_OVERLAY: which ROM the companion took, and the digest it read (a dump it doesn't know gets no tabs).
         static const bool log = std::getenv("PD_DS_OVERLAY") != nullptr;
         if (log)
@@ -1757,7 +1763,7 @@ void overlay_load(const char* romPath, const char* saveDir)
             hudItemIcons = ds_hud_item_icons(rom, companionGame);
             ds_item_icon_hook(&hudItemIcons);
             ds_battle_set_base_pp(ds_move_base_pp(rom, companionGame));
-            ds_use_moves(companionGame, ds_move_records(rom, companionGame), ds_ability_names(rom, companionGame));
+            ds_use_moves(companionGame, ds_companion_moves(rom, companionGame), ds_companion_abilities(rom, companionGame));
         }
     }
     pk_nds_keep_itcm(PK_NDS_ITCM_KEEP_ADDR, itcmKept.empty() ? nullptr : itcmKept.data(), (uint32_t) itcmKept.size());
@@ -1769,7 +1775,8 @@ void overlay_load(const char* romPath, const char* saveDir)
     shell.hasCpuBoost = true;
     shell.hasSmooth = shell.hasBattleZoom = true; // DS 60 FPS and BATTLE ZOOM: the engine's (pk_nds_smooth.cpp)
     shell.hasAutoRefill = fieldGame != nullptr;
-    shell.hasExpShare = fieldGame != nullptr;
+    // Boundless Black 2 shares its EXP itself, by code of its own.
+    shell.hasExpShare = fieldGame != nullptr && companionGame != DsGame::Boundless;
     shell.hasBattleStrip = battleStyle != nullptr;
     shell.hasAutoBattles = false;
     shell.isMelonds = true;
@@ -1911,6 +1918,8 @@ void overlay_reset()
 
 bool overlay_open() { return companionShown; }
 
+bool overlay_tap_held() { return tapTaken || compDimHeld; }
+
 bool overlay_menu_open() { return companionShown || quickShown; }
 
 void overlay_web(bool on) { webOn = on; }
@@ -2019,6 +2028,12 @@ bool overlay_pointer(int x, int y, bool down, int hudX, int hudY)
         pointerDown = down;
         return true;
     }
+    // So does the tap that closed the quick menu or opened the PC from the HUD: the game's touch screen may be under it.
+    if (!down) tapTaken = false;
+    if (tapTaken && !quickShown) {
+        pointerDown = down;
+        return true;
+    }
     // The quick menu has the picture and the pointer: a tile runs it, a list row picks it, a click elsewhere closes the
     // menu (as the app's tap anywhere else does).
     if (quickShown) {
@@ -2101,14 +2116,15 @@ bool overlay_pointer(int x, int y, bool down, int hudX, int hudY)
             }
         }
     }
+    if (press && consumed) tapTaken = true;
     pointerDown = down;
     return consumed;
 }
 
-bool overlay_wheel(int notches)
+bool overlay_wheel(int notches, bool second)
 {
     if (!notches) return false;
-    if (companionShown) {
+    if (companionShown || second) {
         shell.wheel(notches);
         return true;
     }
@@ -2200,7 +2216,7 @@ void overlay_tick(int fieldBits)
         uint32_t fought = 0;
         for (size_t i = 0; i < snapshot.party.size() && i < 6; ++i)
             if (snapshot.party[i].species > 0 && !snapshot.party[i].egg && snapshot.party[i].hp > 0) fought |= 1u << i;
-        pk_ndsm_set_exp_share(shell.expShare, fought);
+        pk_ndsm_set_exp_share(shell.hasExpShare ? shell.expShare : 0, fought);
         // NO HMS NEEDED: the engine puts its hooks in or takes them out after each frame (pk_nds_call_hm_free_frame).
         pk_nds_set_hm_owned(hm_owned_mask(snapshot));
         pk_ndsm_set_hm_free(hmOn);
@@ -2577,7 +2593,8 @@ unsigned overlay_strip_frame(int fieldBits, unsigned pressed, unsigned held, boo
                     mon = std::find_if(party.begin(), party.end(),
                                        [&](const DsMon& c) { return c.personality == view.personality; });
                 }
-                if (mon != party.end() && mon->species == view.species && !mon->nickname.empty()) stripName = mon->nickname;
+                if (mon != party.end() && ds_base_species(mon->species, companionGame) == view.species &&
+                    !mon->nickname.empty()) stripName = mon->nickname;
             }
         }
         stripView = view;

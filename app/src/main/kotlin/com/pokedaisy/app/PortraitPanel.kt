@@ -44,6 +44,8 @@ class PortraitPanel(
         // TABLETOP CONTROLS rides with the hinge: read again each time the fold is laid out (a change re-syncs the screen).
         set(v) { state.setPortrait(portrait.copy(hinge = v, controlsBelowHinge = prefs.tabletopControlsBottom)) }
     val tabletop get() = enabled && hinge != null
+    /** TABLETOP CONTROLS > BOTTOM SIDES: the touch controls below the hinge, over the companion's half. */
+    val controlsBesideCompanion get() = tabletop && portrait.controlsBelowHinge
     fun setEnabled(on: Boolean) {
         if (enabled == on) return
         if (!on) panel.disposeComposition()

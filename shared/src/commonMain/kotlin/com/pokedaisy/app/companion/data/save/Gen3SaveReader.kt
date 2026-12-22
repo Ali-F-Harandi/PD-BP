@@ -79,6 +79,9 @@ object Gen3SaveReader {
         val romTables: Gen3RomTables? = null,
     )
 
+    /** Every hack the editor reads, by SHA-1: SupportTest compares them with support/'s answers. */
+    internal val hackSha1s: Set<String> get() = HACKS.keys
+
     private val HACKS: Map<String, Hack> by lazy {
         with(com.pokedaisy.app.companion.data.TelemetrySampler) {
             mapOf(

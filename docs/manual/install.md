@@ -23,17 +23,19 @@ PokeDaisy isn't on the Play Store. You install it from [its website](https://pok
 If you keep your apps in Obtainium, it can install PokeDaisy and keep it up to date instead: see [Install and update with Obtainium](obtainium.md).
 ## First-time setup
 
-The first time you open PokeDaisy with an empty library, it shows `WELCOME TO POKéDAISY`: a few short steps, numbered in the corner (`1 / 7` and on). Every step is optional. The button at the bottom right says `SKIP` until you've chosen something, then `NEXT`, and `DONE` on the last step. `BACK` goes to the previous step.
+The first time you open PokeDaisy with an empty library, it shows `WELCOME TO POKEDAISY`. Tap `GET STARTED` for a few short steps, numbered in the corner (`1 / 6` and on). Every step is optional. The button at the bottom right says `SKIP` until you've chosen something, then `NEXT`, and `DONE` on the last step. `BACK` goes to the previous step. With a controller, L and R go a step back and forward too.
 
 Everything you pick here can be changed later in Settings, so don't overthink it.
 
-### Step 1: a settings file
+PokeDaisy starts in your device's language if it has it, and in English if not. To pick another, use the `LANGUAGE` button on the welcome page. It shows each language by its own name.
 
-Coming from another device, or putting PokeDaisy back after removing it? If you exported your settings before (Settings > `SETTINGS FILE` > `EXPORT`), tap `IMPORT SETTINGS FILE` and pick that file. Every setting comes back at once, setup is done, and the app starts again on your library. See [Move your settings to another device](#move-your-settings-to-another-device).
+The app is light or dark like your device. To pick one yourself, use the `DARK MODE` buttons on the welcome page: `AUTO`, `ON` or `OFF`.
 
-No file? Tap `SKIP`.
+### Had PokeDaisy before?
 
-### Step 2: your ROMs folders
+Coming from another device, or putting PokeDaisy back after removing it? If you exported your settings before (Settings > `SETTINGS FILE` > `EXPORT`), tap `IMPORT SETTINGS FILE` on the welcome page and pick that file. Every setting comes back at once, setup is done, and the app starts again on your library. See [Move your settings to another device](#move-your-settings-to-another-device).
+
+### Step 1: your ROMs folders
 
 If you keep your games in folders (say `ROMs/gba` and `ROMs/nds`), point PokeDaisy at them here. Tap `CHOOSE FOLDER` and pick a folder, then `ADD FOLDER` for each other one. PokeDaisy looks through them (`LOOKING FOR GAMES…`), then lists what it found under `FOUND 3 GAMES` or similar. `REMOVE` beside a folder takes it off again.
 
@@ -45,33 +47,33 @@ Games in these folders are played right where they are: nothing is copied. Every
 
 Skip this step if you'd rather add games one at a time with the `+` button in the library. [Your game library](library.md) explains both ways.
 
-![Setup's ROMs step: YOUR ROMS FOLDERS, with a tip to pick just the folders with your games and a CHOOSE FOLDER button](shots/setup-roms.png "Step 2: link your ROMs folders")
+![Setup's ROMs step: YOUR ROMS FOLDERS, with a tip to pick just the folders with your games and a CHOOSE FOLDER button](shots/setup-roms.png "Step 1: link your ROMs folders")
 
-### Step 3: game saves
+### Step 2: game saves
 
 This decides where your save files go. Your choices:
 
-- `KEEP THEM IN POKéDAISY` (the default): saves go in the app's own folder.
+- `KEEP THEM IN POKEDAISY` (the default): saves go in the app's own folder.
 - **A folder that already has saves in it.** PokeDaisy lists any folder it finds with `.sav` or `.srm` files, with how many saves are in each: your ROMs folders (and a `saves` folder inside each), and RetroArch's save folders (such as `RetroArch/saves/mGBA` or `RetroArch/saves/gpSP`) on the device and an SD card.
 - `CHOOSE ANOTHER FOLDER…` to pick any other folder.
 
 If you already play these games in another emulator, pick its save folder and carry on with the same saves. A game finds its save by the ROM's file name, so `Pokemon Emerald.gba` uses `Pokemon Emerald.sav` (or `.srm`). [Saves, backups and save states](saves.md) has more on sharing saves.
 
-![Setup's saves step: GAME SAVES, with KEEP THEM IN POKéDAISY and a RetroArch save folder offered with its number of saves](shots/setup-saves.png "Step 3: pick where saves go")
+![Setup's saves step: GAME SAVES, with KEEP THEM IN POKEDAISY and a RetroArch save folder offered with its number of saves](shots/setup-saves.png "Step 2: pick where saves go")
 
-### Step 4: game buttons
+### Step 3: game buttons
 
 This page shows which of your device's buttons presses each GBA button. Check A and B first: some devices print them the other way round from what you'd expect. If anything's off, tap that GBA button's row and press the button you want for it, right there on the page. `CANCEL`, or `BACK`, leaves it as it was.
 
-![Setup's buttons step: GAME BUTTONS, listing each GBA button with the device key bound to it](shots/setup-buttons.png "Step 4: check your buttons")
+![Setup's buttons step: GAME BUTTONS, listing each GBA button with the device key bound to it](shots/setup-buttons.png "Step 3: check your buttons")
 
 ![The same step with GBA B waiting for a button: PRESS A BUTTON… on its row and CANCEL under it](shots/setup-buttons-capture.png "Tap a row and press the button you want")
 
-### Step 5: game media
+### Step 4: game media
 
 `GAME MEDIA (OPTIONAL)` signs you in to ScreenScraper.fr, a free site with box art, screenshots, title screens, logos, videos and each game's story. Type your screenscraper.fr username and password and tap `SIGN IN`; `NO ACCOUNT? SIGN UP` opens its site to make one. PokeDaisy then fetches them for your whole library (see [Game media from ScreenScraper](library.md#game-media-from-screenscraper)). Skip it now and sign in any time in Settings > `ScreenScraper`.
 
-### Step 6: cover art
+### Step 5: cover art
 
 The library looks much better with box art. Covers come from two free services, and each needs a key you get from your own free account:
 
@@ -80,13 +82,19 @@ The library looks much better with box art. Covers come from two free services, 
 
 One key is enough. Tap `SAVE` and PokeDaisy fetches covers for your games (`FETCHING…`). Skip it now and add a key any time in Settings > `COVER ART`.
 
-![Setup's cover art step: COVER ART (OPTIONAL), with a key box for RetroAchievements and one for SteamGridDB](shots/setup-covers.png "Step 6: add cover art keys")
+![Setup's cover art step: COVER ART (OPTIONAL), with a key box for RetroAchievements and one for SteamGridDB](shots/setup-covers.png "Step 5: add cover art keys")
 
-### Step 7: make it yours
+### Step 6: make it yours
 
-`MAKE IT YOURS (OPTIONAL)` offers `CUSTOMIZE`, which walks you through how PokeDaisy looks, one question at a time, with a preview of each answer (see [Customize: the look, step by step](screen.md#customize-the-look-step-by-step)). When you're done there, setup is back on this step. Skip it now and find `CUSTOMIZE` any time in Settings, in the `LOOK` group.
+`MAKE IT YOURS (OPTIONAL)` has the simplest choices right there. Tap one and the app changes at once:
 
-![Setup's last step: MAKE IT YOURS (OPTIONAL), with a CUSTOMIZE button](shots/setup-look.png "Step 7: make it yours")
+- `VIEW`: `RETRO` (pixel art) or `MODERN` (smooth and round).
+- `FONT SIZE`: `SMALL`, `MEDIUM` or `LARGE`.
+- `THEME`: the first few color themes. The rest are in Settings, in the `LOOK` group.
+
+`CUSTOMIZE`, beside the title, walks you through everything else about the look, one question at a time, with a preview of each answer (see [Customize: the look, step by step](screen.md#customize-the-look-step-by-step)). When you're done there, setup is back on this step. Happy with it as it is? Tap `DONE`: all of it can be changed later in Settings > `LOOK`.
+
+![Setup's last step: MAKE IT YOURS (OPTIONAL), with RETRO and MODERN, font sizes, colors and a CUSTOMIZE button](shots/setup-look.png "Step 6: make it yours")
 
 ### Move your settings to another device
 

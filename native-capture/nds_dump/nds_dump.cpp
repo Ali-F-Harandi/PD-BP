@@ -135,6 +135,8 @@ static int easyFishing = 0;      // easyfishing 1: EASY FISHING as the app runs 
 static bool easyFishingIn = false;   // the patch is in now
 static int fieldPoisonQuiet = 0;   // fieldpoisonquiet 1: FIELD POISON off as the app runs it (pk_nds_field_poison_quiet_tick), every frame
 static bool fieldPoisonQuietIn = false;   // the patch is in now
+static int taskQueueFix = 1;      // taskqueue 0: Gen 4's task queues as the game has them (pk_nds_task_queue_tick left out; the app always runs it)
+static bool taskQueueIn = false;   // the fix is in now
 static int wildPinState = 0;      // wildpin: the pin's state as last printed (pk_nds_field_wild_pin_state)
 
 static void onSave(PkNdsHost*, const uint8_t* data, uint32_t len, uint32_t, uint32_t)
@@ -341,6 +343,9 @@ static void runFrames(int n, u32 keys)
                 const bool poisonIn = pk_nds_field_poison_quiet_tick(g, fieldPoisonQuiet != 0, read32, write16);
                 if (poisonIn != fieldPoisonQuietIn) printf("fieldpoisonquiet: %s (frame %llu)\n", poisonIn ? "in" : "out", (unsigned long long) frameCount);
                 fieldPoisonQuietIn = poisonIn;
+                const bool tasksIn = taskQueueFix && g && g->gen != 5 && pk_nds_task_queue_tick(read32, write16);
+                if (tasksIn != taskQueueIn) printf("taskqueue: %s (frame %llu)\n", tasksIn ? "in" : "out", (unsigned long long) frameCount);
+                taskQueueIn = tasksIn;
                 const int pinNow = pk_nds_field_wild_pin_state();
                 if (pinNow != wildPinState) printf("wildpin: state %d (frame %llu)\n", pinNow, (unsigned long long) frameCount);
                 wildPinState = pinNow;
@@ -633,6 +638,10 @@ int main(int argc, char** argv)
             runFrames(n > 3 ? (int) num(c) : 2, heldKeys);
             touching = false;
             runFrames(1, heldKeys);
+        } else if (!strcmp(cmd, "pen")) {
+            // pen X Y / pen up: the stylus put down and left there for the commands after it, or lifted
+            touching = strcmp(a, "up") != 0;
+            if (touching) { touchX = (u16) num(a); touchY = (u16) num(b); }
         } else if (!strcmp(cmd, "smooth")) {
             // smooth 1/0: SMOOTH 3D's in-between scenes (pk_nds_smooth.cpp) on or off
             pk_nds_smooth_set(nds, num(a) != 0);
@@ -895,6 +904,10 @@ int main(int argc, char** argv)
             // fieldpoisonquiet 1 / 0: FIELD POISON off from now on, as the app runs it; a line each time the patch goes in or out
             fieldPoisonQuiet = (int) num(a);
             printf("fieldpoisonquiet: %s\n", fieldPoisonQuiet ? "on" : "off");
+        } else if (!strcmp(cmd, "taskqueue")) {
+            // taskqueue 0 / 1: Gen 4's task queue fix, on from the start as in the app (0 before the game's code is up keeps it out)
+            taskQueueFix = (int) num(a);
+            printf("taskqueue: %s\n", taskQueueFix ? "on" : "off");
         } else if (!strcmp(cmd, "lowhpquiet")) {
             // lowhpquiet 1 / 0: LOW HP BEEP off from now on, as the app runs it; a line each time the patch goes in or out
             lowHpQuiet = (int) num(a);

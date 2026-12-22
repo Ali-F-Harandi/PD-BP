@@ -922,7 +922,7 @@ static void test_shiny_odds_pick(void) {
     tap(&ui, HIT_OPTION + 3);
     assert(settings.shinyOdds == 3 && pd_shiny_odds[settings.shinyOdds] == 512 && ui.overlay == PD_OVERLAY_NONE);
     assert(pd_ui_take_action(&ui) == PD_ACTION_SETTINGS_CHANGED);
-    puts("PASS SHINY ODDS: the pick-list's five choices, a pick kept as its index");
+    puts("PASS SHINY ODDS: the pick-list's choices, a pick kept as its index");
 }
 
 // ALWAYS CATCH and EASY FISHING: the desktop cores' QUALITY OF LIFE rows; ALWAYS CATCH greyed in a Nuzlocke run.
@@ -979,7 +979,8 @@ static void test_game_picker(void) {
     n = options_for("BPRE", 0x2000000, k, &game);
     assert(n > 20 && !strcmp(k[0]->id, "FIRERED_REV1"));
     n = options_for("AXVE", 0x2000000, k, &game);
-    assert(n == 2 && !strcmp(k[0]->id, "RUBY") && !strcmp(k[1]->id, "SAPPHIRE"));
+    assert(n == 4 && !strcmp(k[0]->id, "RUBY") && !strcmp(k[1]->id, "SAPPHIRE") && !strcmp(k[2]->id, "LIGHT_PLATINUM") &&
+           !strcmp(k[3]->id, "LIGHT_PLATINUM_B")); // Ruby's two, then the hack's two releases, as the app offers them
     n = options_for("PUVV", 0x1000000, k, &game);
     assert(n == 1 && !strcmp(k[0]->id, "ULTRA_VIOLET"));
     assert(options_for("BPEE", 0x1000000, k, &game) == 0); // retail's own size: identify decides (a known hash or a hack)
