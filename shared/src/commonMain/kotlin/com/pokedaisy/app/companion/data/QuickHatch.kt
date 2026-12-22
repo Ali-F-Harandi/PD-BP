@@ -178,6 +178,11 @@ val GEN4_QUICK_HATCH_CARTS: Map<Pair<String, Int>, Gen4Hatch> = mapOf(
     ("CPUE" to 1) to PLATINUM_HATCH,
     ("IPKE" to 0) to HEARTGOLD_HATCH,
     ("IPGE" to 0) to HEARTGOLD_HATCH,
+    // The same code ([DsBag.SAME_CODE_BUILDS]).
+    ("CPUE" to 0) to PLATINUM_HATCH,
+    ("CPUE" to 10) to PLATINUM_HATCH,
+    ("IPKE" to 10) to HEARTGOLD_HATCH,
+    ("IPGE" to 10) to HEARTGOLD_HATCH,
     ("ADAE" to 5) to DIAMOND_PEARL_HATCH,
     ("APAE" to 5) to DIAMOND_PEARL_HATCH,
 )

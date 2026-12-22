@@ -138,7 +138,7 @@ app:
   script:
     - *mac_submodules
     - python3 scripts/check_translations.py
-    - python3 scripts/gen_gamedata.py --check && python3 scripts/gen_nds_ports.py --check && python3 scripts/kits_catalog.py --check && python3 scripts/gen_area_maps.py --check
+    - python3 scripts/gen_gamedata.py --check && python3 scripts/gen_nds_ports.py --check && python3 scripts/gen_boundless.py --check && python3 scripts/kits_catalog.py --check && python3 scripts/gen_area_maps.py --check
     # ROM-backed tests skip here (POKEDAISY_NO_ROMS): they're the release's rom-tests job.
     # Two workers: the Mac runs Docker jobs and other builds beside it (a test JVM was killed at 4, exit 137).
     - POKEDAISY_NO_ROMS=1 ./gradlew :app:testDebugUnitTest :shared:testDebugUnitTest :shared-ui:testDebugUnitTest --max-workers=2 --stacktrace
@@ -179,7 +179,7 @@ generated:
   script:
     - scripts/ci/submodules.sh third_party/melonds # gen-check: our patches still apply to it
     - python3 scripts/check_translations.py
-    - python3 scripts/gen_gamedata.py --check && python3 scripts/gen_nds_ports.py --check && python3 scripts/kits_catalog.py --check && python3 scripts/gen_area_maps.py --check
+    - python3 scripts/gen_gamedata.py --check && python3 scripts/gen_nds_ports.py --check && python3 scripts/gen_boundless.py --check && python3 scripts/kits_catalog.py --check && python3 scripts/gen_area_maps.py --check
     - make gen-check
 
 docs:
@@ -220,7 +220,7 @@ ios-app:
     expire_in: 1 day
     paths: [build/ios-ci/Build/Products/Debug-iphonesimulator/PokeDaisy.app]
 
-ios-launch: # the app ios-app built, opened on a fresh simulator: fails if it exits or leaves a crash report within 30 s
+ios-launch: # the app ios-app built, opened on a fresh simulator: fails if it crashes within 30 s, or a game opened in it shows no picture
   stage: build
   tags: [pokedaisy-sim]
   rules: *full
@@ -536,8 +536,9 @@ ios-release:
   after_script:
     - rm -f iosApp/GoogleService-Info.plist
   artifacts:
+    when: always # no IPA when the app fails its launch check: ios-launch/ has the screenshot or crash report
     expire_in: 30 days
-    paths: [ios-out/]
+    paths: [ios-out/, ios-launch/]
 
 source-archive:
   stage: release

@@ -35,7 +35,7 @@ A US cart holds the game in several languages, and the game plays in the one you
 
 The first time you start a 3DS game, PokeDaisy asks to download the part of the app that plays them (about 10 MB). It
 isn't in the app's own download, so the app stays small for everyone who doesn't play 3DS games. Tap `DOWNLOAD` and the
-game starts once it's in. It's kept, and downloaded again only after an app update. Start your first 3DS game from the
+game starts once it's in. It's kept, and downloaded again only after an app update or if the file turns out to be damaged. Start your first 3DS game from the
 library: started from another app (a frontend) before that, PokeDaisy goes back and says so.
 
 The first start of a game takes a little longer, and the first minutes can stutter now and then while the game's
@@ -120,6 +120,11 @@ while you hold it. `GAME SPEED` sets the game's pace while fast forward is off, 
 
 `3DS RESOLUTION` (in the settings on either screen) picks how sharp the game is drawn: `ORIGINAL` is the console's own
 picture, and `2x` to `5x` draw it that many times finer. It starts on `3x`, or on `ORIGINAL` on a device with less power. If a game runs slow on your device, lower it.
+
+On `AZAHAR RF` (below), a device whose graphics chip can't draw every picture in time skips some of them, so the game and
+its sound keep their speed. In fast forward that shows as fewer pictures a second at a high resolution: lower
+`3DS RESOLUTION` if you want it smoother. The first time you reach a new place or a battle, parts of the picture can
+appear a few seconds late while the app prepares them. After that they're there at once.
 
 ### Two 3DS cores
 
@@ -224,10 +229,11 @@ controller the D-pad moves between them as they're laid out, and A picks. With `
 well it works on the foe. The bag and the party float in as the game's own screens. In a double battle the buttons are for
 the Pokémon the game is asking about, the screen where you pick who to hit floats in too, and while the second one is being
 asked the arrow in RUN's place (or B) goes back to the first. When a move works differently on the two foes, its card has a
-mark for each, in the order they stand. In X and Y, so do the game's
+mark for each, in the order they stand. In X, Y, Omega Ruby and Alpha Sapphire, so do the game's
 questions on the touch screen: what to do after one of yours faints and the party you pick the next one from, whether to switch
-after a trainer's Pokémon faints, and picking a move to forget for a new one. With two screens, the battle's
-touch screen is right there on your bottom screen.
+after a trainer's Pokémon faints, and picking a move to forget for a new one, and Omega Ruby and Alpha Sapphire's contests. With two screens, the battle's
+touch screen is right there on your bottom screen. With the companion there instead, the D-pad works its battle buttons:
+see [On two screens](battle.md#on-two-screens-hide-battle-menu).
 
 With `SPOILERS` on `HIDE`, their `DEX`, `GUIDE`, `LEARN` and the `HUD`'s `WILD` list keep what you haven't met as "???", like the other games.
 

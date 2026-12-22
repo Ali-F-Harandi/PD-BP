@@ -160,13 +160,13 @@ fun BoxesScreen(
             // The window about as wide as the tab's height allows a tall picture in, never most of the tab.
             val panelW = minOf(maxWidth * 0.36f, maxHeight * 0.5f)
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                MonPanel(looked, dex, m, Modifier.width(panelW).fillMaxHeight(), wide = false, button = button)
+                MonPanel(looked, dex, m, Modifier.width(panelW).fillMaxHeight().cutFrame(u), wide = false, button = button)
                 content(Modifier.weight(1f).fillMaxHeight())
             }
         } else {
             val panelH = minOf(maxHeight * 0.3f, maxWidth * 0.45f)
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                MonPanel(looked, dex, m, Modifier.fillMaxWidth().height(panelH), wide = true, button = button)
+                MonPanel(looked, dex, m, Modifier.fillMaxWidth().height(panelH).cutFrame(u), wide = true, button = button)
                 content(Modifier.weight(1f).fillMaxWidth())
             }
         }
@@ -367,6 +367,19 @@ private const val SWAP_LANDED = 1140L
 private const val SWAP_GROWN = 1380L
 private const val SWAP_END = 1750L
 private const val SWAP_DONE = 1950L
+
+/**
+ * [ui]'s PC move playing ([BoxSwapAnimation]) over the tab it was made on. Gone once the tab is: the move's message
+ * doesn't wait under another tab (or BATTLE, or a closed window) to come back with its OK when PARTY / BOXES opens again.
+ */
+@Composable
+internal fun BoxSwapOverlay(ui: BoxesUiState, dex: PokedexTables?) {
+    val anim = ui.swapAnim ?: return
+    androidx.compose.runtime.DisposableEffect(anim) {
+        onDispose { if (ui.swapAnim === anim) ui.swapAnim = null }
+    }
+    BoxSwapAnimation(anim, dex, onDone = { ui.swapAnim = null })
+}
 
 /**
  * A PC move's animation over the tab ([BoxSwapAnim]): the box's and the party's picture wells (PKMN DATA's), [anim]'s
@@ -816,7 +829,7 @@ private fun BoxWindow(
                 ScrollArrow(left = true, u, night)
             }
             HeaderButton(m, tr("Pick a box"), Modifier.weight(1f).fillMaxHeight(), onClick = { ui.picking = true }) {
-                Box(Modifier.fillMaxSize().drawBehind { header(paper, u.toPx(), night) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().cutFrame(u).drawBehind { header(paper, u.toPx(), night) }, contentAlignment = Alignment.Center) {
                     GbaText(box.name, PcColors.ink(PcColors.TITLE, night), PcColors.inkShadow(PcColors.TITLE_SHADOW, night), m)
                 }
             }
@@ -824,7 +837,7 @@ private fun BoxWindow(
                 ScrollArrow(left = false, u, night)
             }
         }
-        Wallpaper(box, boxIndex, lookedSlot, ui, m, step, Modifier.fillMaxWidth().weight(1f))
+        Wallpaper(box, boxIndex, lookedSlot, ui, m, step, Modifier.fillMaxWidth().weight(1f).cutFrame(u))
     }
 }
 

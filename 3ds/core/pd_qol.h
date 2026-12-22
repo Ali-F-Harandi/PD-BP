@@ -39,7 +39,7 @@ void pd_qol_level_cap_bytes(const struct pd_qol_level_cap* f, int i, int level, 
 // BeginNormalPaletteFade (PlayerHandleChooseItem's first call). false = not found.
 struct pd_qol_ball {
     uint32_t controllerFuncs, openBag, completeWhenChose, itemIdVar, paletteFade, beginNormalPaletteFade;
-    int paletteActiveOff;
+    int paletteActiveOff, paletteActiveMask; // gPaletteFade's `active`: its byte and bit (retail's 7 and 0x80)
 };
 bool pd_qol_ball_find(const uint8_t* rom, size_t size, uint32_t completeWhenChose, uint32_t controllerFuncs,
                       struct pd_qol_ball* out);

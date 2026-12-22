@@ -174,7 +174,7 @@ Target the **New 3DS / New 3DS XL / New 2DS XL** first; the original 3DS / 3DS X
   the looks the TOML doesn't hold from the app's export, `core/pd_games_gen.c`): every retail GBA game in every
   language, collection dumps of retail, retail FireRed / Emerald as Universal Pokemon Randomizer ZX leaves them (any
   seed: `core/pd_randomized.c`, what the randomizer changed read from the ROM), the GBA hacks, and the Game Boy games
-  (Red, Blue, Yellow in five languages, Yellow Legacy, Gold, Silver and Crystal in English and German, Crystal Clear, Crystal Legacy, Prism,
+  (Red, Blue, Yellow in five languages, Yellow Legacy, Gold, Silver and Crystal in English and German, Crystal Clear, Crystal Legacy, Ambrosia 3.2.0 / 3.2.1 / 3.2.2, Prism,
   Polished Crystal, PureRed / PureBlue / PureGreen, Brown, Shin Red / Blue, the Gen II Graphics builds of Red and Yellow). A game removed at its maker's request isn't read (`core/pd_blocked.h`, the app's
   list): it plays on its own and the companion says why. Per game: its names, moves, types and type chart, party and bag palettes,
   backdrop, and the companion's windows in the Game Boy games' black on white. No DS: the 3DS can't run melonDS.
@@ -485,7 +485,13 @@ python3 3ds/tools/gen_games.py <dir>
 
 `src/render/GameExport.kt` runs each ROM through the app's own detection (with `-PgameExport` the core is a stub
 answering from the file) and writes what it picked: the config, the tables, the palettes, every theme's windows,
-which art it wants. `gen_games.py` turns that into `core/pd_games_gen.c`. A new game or a changed table: run both.
+which art it wants. `gen_games.py` turns that into `core/pd_games_gen.c`. A new game or a changed table: run both. With only
+some of the ROMs at hand, export those and use `gen_games.py --add <dir>`: their rows join the table and
+every other game's stays (delete a row to have it written again).
+
+A game's own config comes from `gamedata/targets/3ds.toml` and its row from `KNOWN_ROMS` / `GB_ROMS` in `core/pd_game.c`.
+`make test-hack-reads` (the ROMs, and the RAM fixtures in `FIXTURES`, several folders with ':' between) then reads it: add a
+line there with what the app's decode test expects.
 
 ## Building and testing
 

@@ -220,7 +220,7 @@ private fun HomeTile(
                 if (modernButtons) { modernButton(null, corner = corner); return@drawBehind }
                 val px = u.toPx()
                 val fill = if (focused) OptionColors.tabSelectedFill else lerp(OptionColors.tabIdleFill, OptionColors.titleFill, 0.9f)
-                drawLayeredBox(OptionColors.chipLayers.inPx(px), fill, radius = 3 * px, twoTone = true, low = lerp(fill, twoToneLow(fill), 0.5f))
+                drawLayeredBox(OptionColors.chipLayers.inPx(px), fill, radius = 3 * px, twoTone = true, low = if (cutBoxes) null else lerp(fill, twoToneLow(fill), 0.5f))
             }
             .soundClickable(interactionSource = interaction, indication = null, onClick = onClick)
             .semantics { contentDescription = says },

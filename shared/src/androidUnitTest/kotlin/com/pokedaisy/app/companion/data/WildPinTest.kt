@@ -329,7 +329,8 @@ class WildPinTest {
             assertFalse(code, WildPin.dsOffered(code, rev, hack = true))
         }
         assertFalse(WildPin.dsOffered("IMWE", 0, hack = false))
-        assertFalse(WildPin.dsOffered("CPUE", 0, hack = false))   // Platinum rev 0: not tried
+        for ((code, rev) in DsBag.SAME_CODE_BUILDS) assertTrue("$code $rev", WildPin.dsOffered(code, rev, hack = false))
+        assertFalse(WildPin.dsOffered("IPGI", 0, hack = false))   // Italian: other addresses, not tried
         assertTrue(WildPin.dsGen4("IPKE"))
         assertFalse(WildPin.dsGen4("IRBO"))
     }

@@ -4194,3 +4194,259 @@ wildHeaders = 0x082CD614
 guide = 'GuideId.CLOVER'
 mapGroups = 0x083526A8
 probeName = 'Terry'
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_FRLG_PLUS]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_FIRERED_REV0'
+kotlin = false
+entries = 0x084E464C
+frontPics = 0x08258E70
+palettes = 0x0825B0D0
+speciesInfo = 0x0827FC20
+speciesToNational = 0x08279C9A
+abilityNames = 0x082778EC
+footprints = 0x084CBD88
+evolutions = 0x08284BF0
+tmhmLearnsets = 0
+tmhmMoves = 0x084F14F0
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_MODERN_EMERALD_FLAGS]
+schema = 'gen3_dexflags'
+kotlin = false
+block = 'DexFlagBlock.SAVE_BLOCK_2'
+seen = 0x66
+caught = 0x2C
+bytes = 58
+seenCopies = [0xA78, 0x3B28]
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_MODERN_EMERALD]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_EMERALD'
+kotlin = false
+entries = 0x088D6C04
+frontPics = 0x086D8528
+palettes = 0x086D0204
+speciesInfo = 0x088E5960
+speciesToNational = 0x088E1DD8
+abilityNames = 0x086874D8
+footprints = 0x088DA328
+regionalOrder = 0x088E2174
+baseStats = { kotlin = 'BaseStatsLayout(stride = 0x28, oldStatsOff = 0x1A)' }
+speciesCount = 462
+nationalCount = 432
+regionalCount = 215
+categorySuffix = 'Pokémon'
+probeCategory = 'Seed'
+flags = 'POKEDEX_MODERN_EMERALD_FLAGS'
+sb2DexOff = 0x1C
+evolutions = 0
+evoLayout = { kotlin = 'EvoLayout(EvoScheme.MODERN_EMERALD, table = 0x088F0100L, perMon = 8, record = 8)' }
+levelUpVanilla = 0x088F7BB8
+tmhmLearnsets = 0x088E3C24
+tmhmMoves = 0x088C4C58
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_EPSILON_EMERALD_FLAGS]
+schema = 'gen3_dexflags'
+kotlin = false
+block = 'DexFlagBlock.SAVE_BLOCK_2'
+seen = 0x60
+caught = 0x28
+bytes = 56
+seenOrCaught = true
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_EPSILON_EMERALD]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_EMERALD'
+kotlin = false
+entries = 0x08FCFCA4
+frontPics = 0x08BED754
+palettes = 0x08BE56C0
+speciesInfo = 0x08C18C58
+speciesToNational = 0x08C14A3C
+abilityNames = 0x08C0AA9C
+footprints = 0x08FD3164
+regionalOrder = 0x08C14EA4
+abilityNameLength = 17
+hiddenAbilityOff = 0x1C
+entryStride = 0x1C
+baseStats = { kotlin = 'BaseStatsLayout(stride = 0x24, genderOff = 0x12, eggGroupsOff = 0x16, abilitiesOff = 0x18, abilityU16 = true)' }
+speciesCount = 565
+nationalCount = 440
+regionalCount = 241
+evolutions = 0
+evoLayout = { kotlin = 'EvoLayout(EvoScheme.EPSILON_EMERALD, table = 0x08C28FCEL, perMon = 7, record = 6)' }
+levelUpLearnsets = 0x08C2EC80
+tmhmLearnsets = 0
+tmhmMoves = 0
+categorySuffix = 'Pokémon'
+probeCategory = 'Seed'
+flags = 'POKEDEX_EPSILON_EMERALD_FLAGS'
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_EPSILON_EMERALD_V1_0_3]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_EPSILON_EMERALD'
+kotlin = false
+entries = 0x08FD0510
+frontPics = 0x08BEDDD4
+palettes = 0x08BE5D40
+speciesInfo = 0x08C192DC
+speciesToNational = 0x08C150BC
+abilityNames = 0x08C0B11C
+footprints = 0x08FD39D0
+regionalOrder = 0x08C15524
+evoLayout = { kotlin = 'EvoLayout(EvoScheme.EPSILON_EMERALD, table = 0x08C2966EL, perMon = 7, record = 6)' }
+levelUpLearnsets = 0x08C2F320
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_EPSILON_EMERALD_V1_0_4]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_EPSILON_EMERALD'
+kotlin = false
+entries = 0x08FD5798
+frontPics = 0x08BEFB7C
+palettes = 0x08BE7AE8
+speciesInfo = 0x08C1B084
+speciesToNational = 0x08C16E64
+abilityNames = 0x08C0CEC4
+footprints = 0x08FD8C58
+regionalOrder = 0x08C172CC
+evoLayout = { kotlin = 'EvoLayout(EvoScheme.EPSILON_EMERALD, table = 0x08C2B426L, perMon = 7, record = 6)' }
+levelUpLearnsets = 0x08C310D8
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_EPSILON_EMERALD_V1_0_5]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_EPSILON_EMERALD'
+kotlin = false
+entries = 0x08FD6F30
+frontPics = 0x08BF00C8
+palettes = 0x08BE8034
+speciesInfo = 0x08C1B590
+speciesToNational = 0x08C17370
+abilityNames = 0x08C0D3D0
+footprints = 0x08FDA3F0
+regionalOrder = 0x08C177D8
+evoLayout = { kotlin = 'EvoLayout(EvoScheme.EPSILON_EMERALD, table = 0x08C2B932L, perMon = 7, record = 6)' }
+levelUpLearnsets = 0x08C315E4
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
+[record.POKEDEX_EPSILON_EMERALD_V1_0_6]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_EPSILON_EMERALD'
+kotlin = false
+entries = 0x08FD7024
+frontPics = 0x08BF0118
+palettes = 0x08BE8084
+speciesInfo = 0x08C1B680
+speciesToNational = 0x08C17460
+abilityNames = 0x08C0D4C0
+footprints = 0x08FDA4E4
+regionalOrder = 0x08C178C8
+evoLayout = { kotlin = 'EvoLayout(EvoScheme.EPSILON_EMERALD, table = 0x08C2BA22L, perMon = 7, record = 6)' }
+levelUpLearnsets = 0x08C316D4
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_LIGHT_PLATINUM]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_RUBY'
+kotlin = false
+trainers = 0x081F04FC
+learnsets = 0x08207BC8
+wildHeaders = 0x08ACED20
+mapGroups = 0x08308588
+probeTrainer = 1
+probeName = 'Diamond'
+guide = 'GuideId.LIGHT_PLATINUM'
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_LIGHT_PLATINUM_B]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_LIGHT_PLATINUM'
+kotlin = false
+guide = 'GuideId.LIGHT_PLATINUM_B'
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_FRLG_PLUS]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_FIRERED_REV0'
+kotlin = false
+trainers = 0x08264C1C
+trainerMonStrides = { kotlin = 'listOf(8, 16, 8, 20)' }
+trainerItemMovesOff = 10
+trainerUnreadFlags = 4
+learnsets = 0x08288C50
+wildHeaders = 0x08452548
+guide = 'GuideId.FRLG_PLUS'
+mapGroups = 0x083A716C
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_MODERN_EMERALD]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_EMERALD'
+kotlin = false
+trainers = 0x086DEE18
+learnsets = 0x088F7BB8
+wildHeaders = 0x08BDD84C
+mapGroups = 0x08CDEC28
+sb1FlagsOff = 0x1364
+sb1VarsOff = 0x1490
+probeName = 'Roxanne'
+guide = 'GuideId.MODERN_EMERALD'
+wildSetVar = { kotlin = 'WildSetVar(0x4083)' }
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_EPSILON_EMERALD]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_EMERALD'
+kotlin = false
+trainers = 0x08BFA624
+learnsets = 0
+wildHeaders = 0x08FB3A18
+probeTrainer = 265
+probeName = 'Roxanne'
+guide = 'GuideId.EPSILON_EMERALD'
+trainerStride = 0x24
+wildLayout = { kotlin = 'WildLayout(stride = 0x18, land = 0, water = 1, rockSmash = 2, fishing = 4)' }
+mapGroups = 0x08E299DC
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_EPSILON_EMERALD_V1_0_3]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_EPSILON_EMERALD'
+kotlin = false
+trainers = 0x08BFACA4
+wildHeaders = 0x08FB4284
+mapGroups = 0x08E2A1E4
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_EPSILON_EMERALD_V1_0_4]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_EPSILON_EMERALD'
+kotlin = false
+trainers = 0x08BFCA4C
+wildHeaders = 0x08FB950C
+mapGroups = 0x08E2BFC4
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_EPSILON_EMERALD_V1_0_5]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_EPSILON_EMERALD'
+kotlin = false
+trainers = 0x08BFCF58
+wildHeaders = 0x08FBAC84
+mapGroups = 0x08E2D528
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_EPSILON_EMERALD_V1_0_6]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_EPSILON_EMERALD'
+kotlin = false
+trainers = 0x08BFD048
+wildHeaders = 0x08FBAD78
+mapGroups = 0x08E2D618

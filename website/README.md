@@ -11,7 +11,8 @@ npm run cover    # re-renders public/og.png (the social cover) from src/pages/co
 ```
 
 The look: a light, modern page with every border, button and icon in whole pixels and every word in
-Pixel Operator. Sprites (the PokeDaisy daisy-ball mark included) are character grids in `src/lib/pixel.js`, drawn
+Pixel Operator, drawn for web text (`scripts/gen_text_fonts.py` in the repo's root: ordinary capitals' height, its own bold, the same at
+every size, so text sizes are plain CSS). Sprites (the PokeDaisy daisy-ball mark included) are character grids in `src/lib/pixel.js`, drawn
 as SVG by `Pixel.astro`; window frames are pixel 9-slice SVGs (`frameSvg`) used through `.f-<name>` classes.
 
 The PARTY / BATTLE demos (`PartyDemo.astro`, `BattleDemo.astro` on `AppScreen.astro`) redraw the app's own screens in
@@ -45,9 +46,37 @@ A visitor's language: the one they picked in the top bar's picker (kept in this 
 `<head>` redirects before anything draws; every page lists its languages as `hreflang` alternates, and so does
 the sitemap.
 
+## What works (`/compatibility/`)
+
+Pick a device, a game or both (`src/components/WhatWorks.astro`). The data is `src/data/support.json` (from `support/*.toml`,
+`python3 scripts/gen_support.py`, see `support/README.md`), README's games table (`compat.json`) and `docs/ROM_FEATURES.md`:
+`src/lib/supportModel.js` makes one small model of them at build time, which the page carries in its language, and
+`src/lib/support.js` answers from it in the browser (`test/support.test.js`). The picks are in the address
+(`?on=windows&game=unbound`, a game by its slug) and the device is remembered in the browser (`pd-device`).
+
+An answer fits about a screen (the owner's call, 2026-12-20): one window with the features' names by group, side by side, what each
+does behind its `i` (`data-tip`: a hover on the name, a tap, or the keyboard; one tip on the body for the whole page), and everything
+that isn't there (NOT ON THIS DEVICE YET, MAY WORK, NOT IN THIS GAME) closed until it's opened. A game alone is a line per group with
+how many each device has, opened by a tap; on a phone the groups fold too. The long tables under it are closed as well.
+
+What a version newer than the newest release has shows as BETA while a beta covers it, and not at all before that. A device that's
+only in the beta (its `since` in `support/platforms.toml`) answers as the beta does. Build it as the real site is, with
+`scripts/ci/build_site.sh`: a plain `npm run build` while a beta is out has this tree's games. The table's words are translated like
+the rest (`scripts/i18n-keys.mjs` reads them from support.json). The ROM check, the games table's window, the DOWNLOAD cards and the
+game pages all link to it.
+
+**Known issues** (`!`): an open bug from the public board (below) that says what it's `about`, the ids of devices, features, systems and
+games, gets a mark beside each answer it touches, linked to its card; one about no feature in particular is a line under the answer's
+title. `issuesFor` in `src/lib/board.js` has the rules. They come with the build and are read again in the browser, so one closed in the
+hub goes without a deploy. An id the page doesn't know marks nothing.
+
+**For programs**: `/api/support/v1/support.json` (`src/lib/supportApi.js`), the same answers worked out: per game and device whether the
+companion reads it, and a letter per feature in `features`' order (`answers` in the file says what each means). Fields are only
+added; anything else is a v2. The hub offers its ids when a bug is published.
+
 ## ROM check
 
-`src/pages/compatibility.astro` reads a dropped ROM (or the ROM inside a `.zip`) **in the browser** —
+The What works page's ROM check (`src/components/RomCheck.astro`, `/compatibility/#rom-check`) reads a dropped ROM (or the ROM inside a `.zip`) **in the browser** —
 nothing is uploaded — and judges it with `src/lib/compat.js`, the same rules as the app's
 `CompanionSupport.isSupported`, over `src/data/compat.json`.
 
@@ -157,7 +186,7 @@ them on its periodic full read. Test the rules locally with
 ## Known issues and roadmap
 
 `/known-issues/` and `/roadmap/` show the entries the maintainer publishes from the project hub, read from its public
-board (`https://lidor-project-hub.web.app/api/public/v1/pokedaisy/board.json`: public titles and notes only, never names,
+board (`https://lidor-project-hub.web.app/api/public/v1/pokedaisy/board.json`: public titles, notes and where a bug happens, never names,
 descriptions or contacts). `src/lib/board.js` places them (by each entry's `page` and `column`; bugs on the known issues
 and features, games and requests on the roadmap when a board has no such fields) and draws them; the build fetches the
 board for the static pages and each page fetches it again in the browser, redrawing when it changed, so a publish shows

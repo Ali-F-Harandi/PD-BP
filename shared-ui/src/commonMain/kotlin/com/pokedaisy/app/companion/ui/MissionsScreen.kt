@@ -129,10 +129,11 @@ fun MissionsScreen(
                             )
                         }
                     }
-                    items(list, key = { it.index }) { mission ->
+                    items(list.size, key = { list[it].index }) { i ->
+                        val mission = list[i]
                         MissionRow(
                             log, mission, m, small, opened = open == mission.index,
-                            divider = mission !== list.last(),
+                            divider = mission !== list.last(), stripe = i % 2 == 1,
                             onClick = { open = if (open == mission.index) null else mission.index },
                         )
                     }
@@ -181,7 +182,7 @@ private fun StoryRow(log: MissionLog, story: Mission, m: GbaTextMetrics, small: 
 /** One mission: its name and state; opened, where it is, what it says, what's left and its checklist. */
 @Composable
 private fun MissionRow(
-    log: MissionLog, mission: Mission, m: GbaTextMetrics, small: GbaTextMetrics, opened: Boolean, divider: Boolean,
+    log: MissionLog, mission: Mission, m: GbaTextMetrics, small: GbaTextMetrics, opened: Boolean, divider: Boolean, stripe: Boolean,
     onClick: () -> Unit,
 ) {
     val u = m.u
@@ -192,7 +193,7 @@ private fun MissionRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(if (focused || opened) OptionColors.rowSelected else Color.Transparent)
+            .background(if (focused || opened) OptionColors.rowSelected else if (stripe) OptionColors.rowStripe else Color.Transparent)
             .then(if (divider) Modifier.drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 4 * u.toPx()) } else Modifier)
             .soundClickable(interactionSource = press, indication = null, onClick = onClick)
             .padding(horizontal = u * 8, vertical = u * 4),

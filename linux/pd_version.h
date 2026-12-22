@@ -2,4 +2,4 @@
  * what each core reports to its frontend. The app's versionName, written by scripts/desktop_version.py (`make bump`
  * runs it): don't edit. */
 #pragma once
-#define PD_DESKTOP_VERSION "1.7.2-beta.3"
+#define PD_DESKTOP_VERSION "1.7.2-beta.6"

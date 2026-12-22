@@ -6,7 +6,7 @@
 #include "pd_boxes.h"
 #include "pd_save.h"
 
-const int pd_shiny_odds[PD_SHINY_ODDS_CHOICES] = {8192, 4096, 1024, 512, 128};
+const int pd_shiny_odds[PD_SHINY_ODDS_CHOICES] = {8192, 4096, 1024, 512, 128, 64, 32, 16, 8, 4, 1};
 
 #define NORMAL 8192
 #define UNOWN 201

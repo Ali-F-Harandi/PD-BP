@@ -1,0 +1,129 @@
+# Boundless Black 2's builds: where each one's added code keeps the tables retail Black 2 has no room for. The app
+# (BoundlessBlack2.kt, whose KDoc says how each value was found) and the desktop / handheld DS cores
+# (linux/dsperate/boundless.cpp) both read these. scripts/gen_boundless.py writes BoundlessBuildsGen.kt and
+# pk_nds_boundless_gen.h from this file; `make gamedata` runs it, `make gen-check` fails while they're stale.
+#
+# Each [[build]] is one stored ARM9:
+#   name       the Kotlin val's name (BoundlessBlack2.<name>), its cart's SHA-1 being BoundlessBlack2.<name>_SHA1;
+#   version    what the player is told;
+#   arm9Offset, arm9Size   the header's words 0x20 and 0x2C;  arm9Crc  the CRC32 of those bytes from crcFrom on;
+#   chart, newSpecies, itemIconGaps, newMachines, itcmInArm9   offsets into the unpacked ARM9: the 18 x 18 type chart, the
+#              added species' National numbers + icon palettes, the itemIconGapCount item ids with no icon, the
+#              machineCount machines past TM95 of machineStride bytes, the ITCM's image;
+#   ramShift   how far its static buffers sit past v1.0's;
+#   gen5Qol    the Gen 5 helpers were tried headless on it.
+# Left out: arm9Offset 0x1D0DA000, arm9Size 0x900A4, crcFrom 0, machineCount 25, machineStride 6, gen5Qol false.
+
+[[build]]
+name = "V1_0"
+version = "v1.0"
+arm9Crc = 0xA36811EF
+chart = 0xADCB2
+newSpecies = 0xA3DD2
+itemIconGaps = 0xB074A
+itemIconGapCount = 288
+newMachines = 0xB0ADA
+itcmInArm9 = 0xBB8DC
+ramShift = 0x0
+
+[[build]]
+name = "V1_0_8"
+version = "v1.0.8"
+arm9Crc = 0x5790C029
+chart = 0xADD26
+newSpecies = 0xA3E46
+itemIconGaps = 0xB07C4
+itemIconGapCount = 287
+newMachines = 0xB0B52
+itcmInArm9 = 0xBB9B4
+ramShift = 0x74
+
+[[build]]
+name = "DEFINITIVE"
+version = "Definitive Edition v1.0.9"
+arm9Crc = 0x4D66F901
+arm9Size = 0x93D90
+crcFrom = 0x4000
+chart = 0xADD26
+newSpecies = 0xA3E46
+itemIconGaps = 0xB07C4
+itemIconGapCount = 287
+newMachines = 0xB0BFC
+machineCount = 31
+itcmInArm9 = 0xBBBB4
+ramShift = 0x74
+gen5Qol = true
+
+[[build]]
+name = "OVERWORLD"
+version = "Overworld Encounters v1.0.9"
+arm9Crc = 0x15CCAF85
+arm9Size = 0x91564
+chart = 0xADD26
+newSpecies = 0xA3E46
+itemIconGaps = 0xB07C4
+itemIconGapCount = 287
+newMachines = 0xB0B52
+itcmInArm9 = 0xBBBB4
+ramShift = 0x74
+
+[[build]]
+name = "V1_0_9"
+version = "v1.0.9"
+arm9Crc = 0xE9603220
+arm9Size = 0x902A4
+chart = 0xADD26
+newSpecies = 0xA3E46
+itemIconGaps = 0xB07C4
+itemIconGapCount = 287
+newMachines = 0xB0B52
+itcmInArm9 = 0xBBBB4
+ramShift = 0x74
+gen5Qol = true
+
+[[build]]
+name = "V1_0_10"
+version = "v1.0.10"
+arm9Crc = 0x11BBA091
+arm9Size = 0x910A4
+chart = 0xAE396
+newSpecies = 0xA3ED2
+itemIconGaps = 0xB0E34
+itemIconGapCount = 287
+newMachines = 0xB11C2
+itcmInArm9 = 0xBCFDC
+ramShift = 0x620
+
+[[build]]
+name = "V1_1_0"
+version = "v1.1.0"
+arm9Crc = 0x33D61749
+arm9Offset = 0x1D176000
+arm9Size = 0x920A4
+chart = 0xAEAAA
+newSpecies = 0xA4462
+itemIconGaps = 0xB19AC
+itemIconGapCount = 211
+newMachines = 0xB1CBA
+machineCount = 100
+machineStride = 8
+itcmInArm9 = 0xBE294
+ramShift = 0xD34
+gen5Qol = true
+
+[[build]]
+name = "DEFINITIVE_V1_1_0"
+version = "Definitive Edition v1.1.0"
+arm9Crc = 0x7685FF09
+arm9Offset = 0x1D176000
+arm9Size = 0x96790
+chart = 0xAEAAA
+newSpecies = 0xA4462
+itemIconGaps = 0xB19AC
+itemIconGapCount = 211
+newMachines = 0xCACF0
+machineCount = 105
+machineStride = 8
+itcmInArm9 = 0xBE294
+ramShift = 0xD34
+gen5Qol = true

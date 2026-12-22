@@ -1001,8 +1001,8 @@ class Resolver:
             if last:
                 return v, f
             ftype = f["type"]
-            if ftype in ("long_list", "int_list"):
-                fields = v or []
+            if ftype in ("long_list", "int_list", "int_range"):
+                fields = [] if v == NONE else v or []
                 continue
             if isinstance(v, dict) and "record" in v:  # a sub-table
                 inner = self.record_fields(v["base"], where)[0] if v["base"] else {}
@@ -1084,6 +1084,11 @@ def c_value(v, f, names, lists, where, none):
             if len(banks) != 1:
                 fail(where, f"{expr}: the C reads one bank")
             return "{ " + ", ".join(banks[0]) + " }"
+        if expr.startswith("WildSetVar("):  # one var picks every map's header from its run
+            m = re.fullmatch(r"WildSetVar\((0x[0-9A-Fa-f]+|\d+)\)", expr)
+            if not m:
+                fail(where, f"{expr} has a part the C can't read (it keeps the app's defaults: up to 4 sets)")
+            return m.group(1)
         if expr.startswith("mapOf("):  # wildSetVars: (group shl 8 or num) to var
             pairs = re.findall(r"\((\d+) shl 8 or (\d+)\) to (0x[0-9A-Fa-f]+|\d+)", expr)
             if expr.count(" to ") != len(pairs):
@@ -1091,13 +1096,16 @@ def c_value(v, f, names, lists, where, none):
             return "(const uint32_t[]){ " + ", ".join(f"0x{int(g) << 8 | int(n):X}, {v}" for g, n, v in pairs) + ", 0xFFFFFFFF }"
         if expr.startswith("BaseStatsLayout("):  # a hack's gBaseStats shape, spelled out
             kv = dict(re.findall(r"(\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+|true|false)", expr))
-            known = {"stride", "genderOff", "eggGroupsOff", "abilitiesOff", "abilityU16", "statsU16", "typesOff", "catchRateOff"}
+            known = {"stride", "genderOff", "eggGroupsOff", "abilitiesOff", "abilityU16", "statsU16", "typesOff", "catchRateOff",
+                     "oldStatsOff"}
             if not set(kv) <= known or expr.count("=") != len(kv):
                 fail(where, f"{expr} has a part the C can't read")
             kv.setdefault("stride", "28"); kv.setdefault("abilitiesOff", "0x16"); kv.setdefault("typesOff", "6")
             kv.setdefault("abilityU16", "false"); kv.setdefault("statsU16", "false")
             return "&(const struct pd_base_stats){ " + ", ".join(
-                f".{k} = {kv[k]}" for k in ("stride", "abilitiesOff", "typesOff", "abilityU16", "statsU16")) + " }"
+                f".{k} = {kv[k]}" for k in ("stride", "abilitiesOff", "typesOff", "abilityU16", "statsU16")) + \
+                (f", .growthOff = {kv['eggGroupsOff']} - 1" if "eggGroupsOff" in kv else "") + \
+                (f", .oldStatsOff = {kv['oldStatsOff']}" if "oldStatsOff" in kv else "") + " }"
         n = kotlin_const_expr(v.get("ref") or expr)
         if n is None:
             fail(where, f"{v} is Kotlin; the C needs the value in gamedata/")
@@ -1213,6 +1221,30 @@ def kt_unescape(raw, where):
 KT_UNHEX = re.compile(r'unhexRatios\("([0-9a-fA-F]*)"\)')
 
 
+def kotlin_ratio_lines(lines, at, field, where):
+    """A HackText's `genderRatios = ...` from line [at]: unhexRatios(".."), an intArrayOf( ... ) or another hack's copied with
+    a few set (`hackX.genderRatios!!.copyOf().also { it[35] = 127 ... }`)."""
+    m = KT_UNHEX.search(lines[at])
+    if m:
+        return list(bytes.fromhex(m.group(1)))
+    head = lines[at].strip()[len(field) + 3:]
+    body = []
+    for entry in lines[at + 1:]:
+        if entry.strip() in (")", "),", "}", "},"):
+            break
+        body.append(entry.strip())
+    if head == "intArrayOf(":
+        return [int(v) for v in re.findall(r"\d+", " ".join(body))]
+    m = re.fullmatch(r"(\w+)\.genderRatios!!\.copyOf\(\)\.also \{", head)
+    sets = [re.fullmatch(r"it\[(\d+)\] = (\d+)", b) for b in body]
+    if not m or not all(sets):
+        fail(where, f"can't read `{lines[at].strip()[:80]}` as gender ratios")
+    out = kotlin_gender_ratios(f"{m.group(1)}.{field}", where)
+    for s in sets:
+        out[int(s.group(1))] = int(s.group(2))
+    return out
+
+
 def kotlin_gender_ratios(name, where):
     """The ratios (one byte a species id) of `val genderRatiosX: IntArray by lazy { unhexRatios("..") }`, or of the
     `genderRatios = unhexRatios("..")` inside `hackVal: HackText` (read up to that block's closing brace)."""
@@ -1228,11 +1260,9 @@ def kotlin_gender_ratios(name, where):
                     if entry == "}":
                         break
                     if entry.strip().startswith(field + " = "):
-                        m = KT_UNHEX.search(entry)
-                        if m:
-                            return list(bytes.fromhex(m.group(1)))
-                fail(where, f"{hack} has no `{field} = unhexRatios(\"..\")`")
-            elif re.match(r"^(?:internal )?val " + name + r": IntArray by lazy \{", line):
+                        return kotlin_ratio_lines(lines, lines.index(entry, n), field, where)
+                fail(where, f"{hack} has no `{field} = `")
+            elif re.match(r"^(?:internal )?val " + name + r": IntArray (?:by lazy \{|= unhex)", line):
                 m = KT_UNHEX.search(line)
                 if not m:
                     fail(where, f"{name} isn't one `unhexRatios(\"..\")` line")
@@ -1312,7 +1342,11 @@ def kotlin_hack_table(hack, field, kind, where):
             for m in range(n + 1, len(lines)):
                 if lines[m] == "}":  # the HackText's own closing brace: another hack's table isn't this one's
                     break
-                if lines[m].strip() != f"{field} = mapOf(":
+                one = re.fullmatch(field + r" = mapOf\((.*)\),?", lines[m].strip()) if kind in ("typeNames", "mapsecs") else None
+                if one:  # all on one line (Epsilon Emerald's `typeNames = mapOf(18 to "Fairy"),`)
+                    return {int(k): kt_unescape(v, where) for k, v in re.findall(r'(\d+) to "((?:[^"\\]|\\.)*)"', one.group(1))}
+                # `base.moves + mapOf(`: what this build lays over another's, whose own table the TOML names before it.
+                if not re.fullmatch(field + r" = (?:base\." + field + r" \+ )?mapOf\(", lines[m].strip()):
                     continue
                 table = {}
                 for entry in lines[m + 1:]:
@@ -1370,6 +1404,7 @@ def c_text(texts, rel):
         f"// Generated by scripts/gen_gamedata.py from the app's SpeciesNames*.kt / ItemNames*.kt / MoveData*.kt / TypeChart*.kt /",
         f"// SpeciesTypes*.kt / MapSecData*.kt ({rel}'s [text.*]) - don't edit by hand: change the Kotlin or the TOML and run `make gamedata`.",
         "// A hack's own names, dense by id (NULL = none); a config without one reads retail's (pd_tables.c).",
+        '#include "pd_game.h"',
         '#include "pd_tables.h"',
     ]
     for val, (kind, table) in arrays.items():
@@ -1400,11 +1435,50 @@ def c_text(texts, rel):
     return "\n".join(out) + "\n"
 
 
+def c_packed_bag(key, spec, where):
+    """A [packed_bag.*]: a bag with a bit per machine and a pocket per item (pd_game.h's struct pd_packed_bag), its tables the
+    app's Kotlin vals (an IntArray of items, a Map of item to POCKET_*, whose numbers PD_POCKET_* keeps)."""
+    def lines_of(name, head):
+        for path in sorted(glob.glob(os.path.join(DATA, "*.kt"))):
+            with open(path, encoding="utf-8") as fh:
+                m = re.search(r"^(?:internal )?val " + name + head + r"(.*?)^(?:    )?\)$", fh.read(), re.M | re.S)
+            if m:
+                return m.group(1)
+        fail(where, f"no `val {name}` in the app's data/")
+    flags = [int(v) for v in re.findall(r"\d+", lines_of(spec["flagItems"], r": IntArray = intArrayOf\("))]
+    pockets = {int(k): int(v) for k, v in re.findall(r"(\d+) to (\d+)", lines_of(spec["itemPockets"], r": Map<Int, Int> by lazy \{\s*mapOf\("))}
+    if not flags or not pockets:
+        fail(where, f"[packed_bag.{key}] read no items")
+    n = max(pockets) + 1
+    out = ["", f"// [packed_bag.{key}]: {spec['flagItems']}, {spec['itemPockets']} (0xFF = no such item).",
+           f"static const uint16_t pd_packed_{key}_flags[{len(flags)}] = {{"]
+    out += [f"    {', '.join(str(v) for v in flags[i:i + 24])}," for i in range(0, len(flags), 24)]
+    out += ["};", f"static const uint8_t pd_packed_{key}_pockets[{n}] = {{"]
+    out += [f"    {', '.join(str(pockets.get(j, 255)) for j in range(i, min(i + 24, n)))}," for i in range(0, n, 24)]
+    out += ["};", f"const struct pd_packed_bag pd_packed_bag_{key} = {{", f"    .stride = {int(spec['stride'])}, .flagPocket = {int(spec['flagPocket'])},",
+            f"    .flagItems = pd_packed_{key}_flags, .flagCount = {len(flags)},",
+            f"    .itemPockets = pd_packed_{key}_pockets, .itemPocketCount = {n},", "};"]
+    return "\n".join(out) + "\n"
+
+
+def c_loose_table(key, spec, where):
+    """A [table.*]: one of the app's tables on its own, sparse (pd_tables.h's pd_species_types_row / pd_type_pair rows)."""
+    kind = spec.get("kind")
+    if kind not in ("speciesTypes", "typeChart"):
+        fail(where, f"[table.{key}]: kind is speciesTypes or typeChart")
+    t = kotlin_text_table(spec["from"], kind, where)
+    struct, rows = (("pd_species_types_row", [f"{{ {k}, {a}, {b} }}" for k, (a, b) in sorted(t.items())]) if kind == "speciesTypes" else
+                    ("pd_type_pair", [f"{{ {k // 100}, {k % 100}, {v} }}" for k, v in sorted(t.items())]))
+    out = ["", f"// [table.{key}]: {spec['from']}.", f"const struct {struct} pd_table_{key}[] = {{"]
+    out += [f"    {', '.join(rows[i:i + 8])}," for i in range(0, len(rows), 8)]
+    return "\n".join(out + ["};", f"const int pd_table_{key}_count = {len(rows)};"]) + "\n"
+
+
 def c_target(path, configs, records, schema):
     rel = os.path.relpath(path, ROOT)
     tables = read_toml(path)
     top = {k: v for k, v, *_ in tables[0]["entries"]}
-    names, parts, wanted, texts = {}, {}, [], {}
+    names, parts, wanted, texts, packed, loose = {}, {}, [], {}, {}, {}
     for tab in tables[1:]:
         where = f"{rel}:{tab['line']}"
         entries = {k: (v, line) for k, v, _, _, line in tab["entries"]}
@@ -1421,6 +1495,10 @@ def c_target(path, configs, records, schema):
                 if k not in TEXT_KINDS:
                     fail(where, f"[text.{key}]: `{k}` isn't one of species / items / moves / typeNames / typeChart / speciesTypes / genderRatios / mapsecs / mapsecsRom")
             texts[key] = ({k: v for k, (v, _) in entries.items()}, where)
+        elif tab["name"].startswith("packed_bag."):
+            packed[tab["name"][11:]] = ({k: v for k, (v, _) in entries.items()}, where)
+        elif tab["name"].startswith("table."):
+            loose[tab["name"][6:]] = ({k: v for k, (v, _) in entries.items()}, where)
         elif tab["name"].startswith("part."):
             parts[tab["name"][5:]] = [(k, v, f"{rel}:{line}") for k, (v, line) in entries.items()]
         elif tab["name"].startswith("config."):
@@ -1458,6 +1536,7 @@ def c_target(path, configs, records, schema):
         f'#include "pd_game.h"',
     ]
     out += [f"extern const struct pd_text pd_text_{key};" for key in texts]
+    out += [f"extern const struct pd_packed_bag pd_packed_bag_{key};" for key in packed]
     for key, cname, want, lead, where, _, _, values in wanted:
         c = configs[key]
         out.append("")
@@ -1482,7 +1561,8 @@ def c_target(path, configs, records, schema):
     out += ["", "#endif"]
     outputs = [(os.path.join(ROOT, top["output"]), "\n".join(out) + "\n")]
     if texts:
-        outputs.append((os.path.join(ROOT, top["text_output"]), c_text(texts, rel)))
+        outputs.append((os.path.join(ROOT, top["text_output"]), c_text(texts, rel) + "".join(c_packed_bag(k, v, w) for k, (v, w) in packed.items())
+                        + "".join(c_loose_table(k, v, w) for k, (v, w) in loose.items())))
     if "kit_output" in top:
         outputs.append((os.path.join(ROOT, top["kit_output"]), c_kit(top, rel, names, parts, wanted, lists, res, configs, records, schema)))
     if "blocked_output" in top:
@@ -1717,6 +1797,8 @@ GB_TEXTS = {
                          "typeEffectivenessCrystal", "speciesTypeDataCrystal"),
     "gb_prism": ("speciesNamesPrism", "itemNamesPrism", "moveDataPrism", "typeNamesPrism",
                  "typeEffectivenessPrism", "speciesTypeDataPrism"),
+    "gb_ambrosia": ("speciesNamesAmbrosia", "itemNamesAmbrosia", "moveDataAmbrosia", "typeNamesAmbrosia",
+                    "typeEffectivenessAmbrosia", "speciesTypeDataAmbrosia"),
     "gb_polished": ("speciesNamesPolishedCrystal", "itemNamesPolishedCrystal", "moveDataPolishedCrystal",
                     "typeNamesPolishedCrystal", "typeEffectivenessPolishedCrystal", "speciesTypeDataPolishedCrystal"),
     "gb_polished_faithful": ("speciesNamesPolishedCrystal",
@@ -1733,6 +1815,7 @@ GB_MAPSECS = {"gb_yellow": "mapSecDataYellow", "gb_yellow_legacy": "mapSecDataYe
               "gb_gold_silver": "mapSecDataGoldSilver",
               "gb_crystal_de": "mapSecDataCrystal + landmarkNamesCrystalDe",
               "gb_gold_silver_de": "mapSecDataGoldSilver + landmarkNamesGoldSilverDe", "gb_crystal_clear": "mapSecDataCrystalClear", "gb_prism": "mapSecDataPrism",
+              "gb_ambrosia": "mapSecDataAmbrosia",
               "gb_polished": "mapSecDataPolishedCrystal", "gb_polished_faithful": "mapSecDataPolishedCrystal"}
 GB_INT_TABLES = {  # C name: (Kotlin intArrayOf val, C element type)
     "pd_gb_internal_to_dex_yellow": "gen1InternalToDexYellow",
@@ -1741,9 +1824,11 @@ GB_INT_TABLES = {  # C name: (Kotlin intArrayOf val, C element type)
     "pd_gb_internal_to_dex_brown": "gen1InternalToDexBrown",
     "pd_gb_gender_crystal": "gen2GenderRatiosCrystal",
     "pd_gb_gender_prism": "gen2GenderRatiosPrism",
+    "pd_gb_gender_ambrosia": "gen2GenderRatiosAmbrosia",
     "pd_gb_gender_polished": "gen2GenderRatiosPolishedCrystal",
     "pd_gb_tm_crystal": "gen2TmItemsCrystal",
     "pd_gb_tm_prism": "gen2TmItemsPrism",
+    "pd_gb_tm_ambrosia": "gen2TmItemsAmbrosia",
     "pd_gb_tm_polished": "gen2TmItemsPolishedCrystal",
     "pd_gb_polished_variants": "polishedVariantForms",
 }

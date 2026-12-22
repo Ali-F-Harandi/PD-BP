@@ -66,7 +66,7 @@ void ui_game_picker(struct pd_ui* ui, struct pd_canvas* c, const struct pd_host_
         PD_TRF1(line, "Read as {0}. If that's not the game you're playing, pick it below.", host->gameOptions[current]);
     else
         snprintf(line, sizeof line, "%s",
-                 pd_tr("PokéDaisy doesn't know this build. Pick the game it's a version of: LIKELY marks the ones your "
+                 pd_tr("PokeDaisy doesn't know this build. Pick the game it's a version of: LIKELY marks the ones your "
                        "party reads as."));
     // The line scrolls with the list: on a short screen the games get the room.
     const int lineH = pd_lh(14), textH = 3 * lineH + 6;

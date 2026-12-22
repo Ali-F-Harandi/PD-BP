@@ -216,6 +216,8 @@ fun AreaMapPane(
     area: AreaMap.Area, snapshot: SnapshotView, onRegion: () -> Unit, modifier: Modifier = Modifier,
     /** Another place's name (opened from the region map's pick card); null = the player's place. */
     title: String? = null,
+    /** The way out, when the HUD's MAP has no title of its own ([mapHasBar]). */
+    onClose: (() -> Unit)? = null,
 ) {
     val m = rememberGbaTextMetrics(1f)
     val u = m.u
@@ -253,7 +255,7 @@ fun AreaMapPane(
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(u * 4)) {
         // The place and floor, REGION MAP, ZOOM: a bar over the map (the map stays whole under it).
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 4)) {
-            OptionTitleWindow((title ?: gameCase(placeText(snapshot.location.mapSecName))).ifEmpty { " " }, m, Modifier.weight(1f), trailing = picked?.let { markerLabel(it, AreaMarkers.collected(it, snapshot.progress)) } ?: floor.label.ifEmpty { null })
+            OptionTitleWindow((title ?: gameCase(placeText(snapshot.location.mapSecName))).ifEmpty { " " }, m, Modifier.weight(1f), trailing = picked?.let { markerLabel(it, AreaMarkers.collected(it, snapshot.progress)) } ?: floor.label.ifEmpty { null }, onBack = onClose)
             if (!onFloor && area.indexOf(here) >= 0) OptionButton(tr("ME"), m, emphasis = true, onClick = { area.indexOf(here).takeIf { it >= 0 }?.let { shown = it } })
             OptionButton(tr("REGION MAP"), m, onClick = onRegion)
             OptionButton(

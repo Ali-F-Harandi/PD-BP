@@ -1,0 +1,589 @@
+# Nintendo DS games, official and hacks.
+# support/README.md has the format.
+
+[[game]]
+name = "Platinum"
+system = "DS"
+official = true
+manual = [
+  "Pokémon Platinum: the USA releases (revisions 0 and 1), the European English one (revision 10), and the French, Spanish and German ones (revision 0).",
+]
+
+  [[game.tabs]]
+  versions = "USA rev 0 / 1, Europe rev 10, FR/ES/DE rev 0"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "USA rev 1"
+  yes = ["EXPAND 14", "Battle buttons 26", "POKéMON switch 50", "Field items 61", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
+  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "France rev 0"
+  yes = ["EXPAND 14", "Battle buttons 26", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "Spain, Germany rev 0, USA rev 0, Europe rev 10"
+  notes = [31]
+  yes = ["EXPAND 14", "Battle buttons 26", "POKéMON switch 50", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
+  part = ["Bike / surf 31", "Wild pin 31"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36"]
+  na = ["Player look"]
+
+[[game]]
+name = "Diamond / Pearl"
+system = "DS"
+official = true
+manual = [
+  "Pokémon Diamond and Pearl: the USA releases (revision 5). The companion reads their party, bag, money, the place you're in and their battles, with icons from your cart. `EXPAND`, the battle buttons, `WILD ENCOUNTERS`, `PC`, `FLY`, `QUICK HATCH` and `DS LAYOUT`'s floating touch screen work in them; their Pokédex, guide and map picture come later.",
+]
+
+  [[game.tabs]]
+  versions = "USA rev 5"
+  yes = ["Party", "Bag"]
+  part = ["Map"]
+  no = ["Battle", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "USA rev 5"
+  notes = [67]
+  yes = ["EXPAND 67", "Battle buttons 67", "POKéMON switch 67", "FLY 67", "Field reads 67", "Wild encounters 67", "PC anywhere 67"]
+  no = ["One-press picks", "Field items", "Trainer card", "Bike / surf", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "HeartGold"
+system = "DS"
+official = true
+manual = [
+  "Pokémon HeartGold: the USA, German, French, Spanish, Italian, Japanese and Korean releases (revision 0), and the English one sold in Europe (revision 10).",
+]
+
+  [[game.tabs]]
+  versions = "USA, EU, every language"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  no = ["Battle"]
+
+  [[game.features]]
+  versions = "USA"
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "Field items 61", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
+  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "France rev 0"
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "Spain, Italy, Japan, Korea rev 0; Europe rev 10"
+  notes = [31]
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
+  part = ["Shiny odds 54", "Wild pin 31"]
+  no = ["One-press picks", "Field items", "Trainer card", "TMs from the bag", "FLASH", "Area map 36"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "Germany rev 0"
+  yes = ["EXPAND 14", "Battle buttons 25", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "SoulSilver"
+system = "DS"
+official = true
+manual = [
+  "Pokémon SoulSilver: the USA, German, French, Spanish, Italian, Japanese and Korean releases (revision 0), and the English one sold in Europe (revision 10).",
+]
+
+  [[game.tabs]]
+  versions = "USA, EU, every language"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  no = ["Battle"]
+
+  [[game.features]]
+  versions = "USA"
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "Field items 61", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
+  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "France rev 0"
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "Spain, Italy, Japan, Korea rev 0; Europe rev 10"
+  notes = [31]
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
+  part = ["Shiny odds 54", "Wild pin 31"]
+  no = ["One-press picks", "Field items", "Trainer card", "TMs from the bag", "FLASH", "Area map 36"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "Germany rev 0"
+  yes = ["EXPAND 14", "Battle buttons 25", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Black"
+system = "DS"
+official = true
+manual = [
+  "Pokémon Black: the USA / Europe, French, German, Spanish, Italian, Japanese and Korean releases.",
+  "Pokémon Black in its Russian fan translation: it plays as Black, and the companion shows the cart's Russian names and Pokédex text, and your Pokémon's nicknames, in Cyrillic. Those letters are drawn in pixel art like the rest of the text.",
+]
+
+  [[game.tabs]]
+  versions = "USA/Europe, every language"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "USA/Europe"
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "France"
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "Germany, Spain, Italy, Japan, Korea"
+  notes = [31]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "White"
+system = "DS"
+official = true
+manual = [
+  "Pokémon White: the USA / Europe, French, German, Spanish, Italian, Japanese and Korean releases.",
+]
+
+  [[game.tabs]]
+  versions = "USA/Europe, every language"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "USA/Europe"
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "France"
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "Germany, Spain, Italy, Japan, Korea"
+  notes = [31]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Black 2"
+system = "DS"
+official = true
+manual = [
+  "Pokémon Black 2: the USA / Europe, French, German, Spanish, Italian and Korean releases, and the Japanese one (revision 1).",
+]
+
+  [[game.tabs]]
+  versions = "USA/Europe, every language"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "USA/Europe"
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "France, Germany, Spain, Italy, Korea; Japan rev 1"
+  notes = [31]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "White 2"
+system = "DS"
+official = true
+manual = [
+  "Pokémon White 2: the USA / Europe, French, German, Spanish, Italian and Korean releases, and the Japanese one (revision 1).",
+]
+
+  [[game.tabs]]
+  versions = "USA/Europe, every language"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "USA/Europe"
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  na = ["Player look"]
+
+  [[game.features]]
+  versions = "France, Germany, Spain, Italy, Korea; Japan rev 1"
+  notes = [31]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Mystery Dungeon: Explorers of Sky"
+system = "DS"
+official = true
+manual = [
+  "Pokémon Mystery Dungeon: Explorers of Sky (the US cart) and Explorers of Time and Explorers of Darkness (the US and European carts), with the same companion of their own as Red Rescue Team (see [Mystery Dungeon games](mystery-dungeon.md)).",
+]
+
+  [[game.tabs]]
+  versions = "USA"
+  yes = ["Party", "Bag"]
+  part = ["Map"]
+  no = ["Battle", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "USA"
+  no = ["EXPAND", "Field reads"]
+  na = ["Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY", "Trainer card", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs", "Player look", "Shiny odds", "TMs from the bag", "FLASH", "Area map", "Wild pin"]
+
+[[game]]
+name = "Mystery Dungeon: Explorers of Time / Darkness"
+system = "DS"
+official = true
+manual_with = "Mystery Dungeon: Explorers of Sky"
+
+  [[game.tabs]]
+  versions = "USA, Europe"
+  yes = ["Party", "Bag"]
+  part = ["Map"]
+  no = ["Battle", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "USA, Europe"
+  no = ["EXPAND", "Field reads"]
+  na = ["Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY", "Trainer card", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs", "Player look", "Shiny odds", "TMs from the bag", "FLASH", "Area map", "Wild pin"]
+
+[[game]]
+name = "Origin HeartGold"
+system = "DS"
+manual = [
+  "Pokémon Origin HeartGold, the hack: version 4.0.3 with its English patch 1.0.0.",
+]
+
+  [[game.tabs]]
+  versions = "4.0.3 English 1.0.0"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "4.0.3 English 1.0.0"
+  yes = ["EXPAND 14", "Battle buttons 29", "FLY 29", "Field reads 29", "Bike / surf 14", "Wild encounters 29", "PC anywhere 29", "Reusable TMs 16"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Heartfelt Gold"
+system = "DS"
+manual = [
+  "Pokémon Heartfelt Gold, the hack: version 1.0.15, and its Zoomed In patch.",
+]
+
+  [[game.tabs]]
+  versions = "1.0.15 (+ Zoomed In)"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "1.0.15 (+ Zoomed In)"
+  yes = ["EXPAND 37", "Battle buttons 37", "FLY 37", "Field reads 37", "Wild encounters 37", "PC anywhere 37"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Bike / surf", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "HG Reloaded"
+system = "DS"
+manual = [
+  "Pokémon HG Reloaded, the hack: version 0.9.6.4.",
+]
+
+  [[game.tabs]]
+  versions = "0.9.6.4"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "0.9.6.4"
+  yes = ["EXPAND 120", "Battle buttons 120", "POKéMON switch 120", "FLY 120", "Field reads 120", "Bike / surf 120", "Wild encounters 120", "PC anywhere 120", "Reusable TMs 120"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Sacred Gold"
+system = "DS"
+manual = [
+  "Pokémon Sacred Gold and Storm Silver, the hacks: version 1.05 (Sacred Gold's Classic version too).",
+]
+
+  [[game.tabs]]
+  versions = "1.05 (+ Classic)"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  no = ["Battle", "Guide"]
+
+  [[game.features]]
+  versions = "1.05 (+ Classic)"
+  yes = ["EXPAND 43", "Field reads 43"]
+  part = ["Battle buttons 43", "FLY 43", "Bike / surf 43", "Wild encounters 43", "PC anywhere 43"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Storm Silver"
+system = "DS"
+manual_with = "Sacred Gold"
+
+  [[game.tabs]]
+  versions = "1.05"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  no = ["Battle", "Guide"]
+
+  [[game.features]]
+  versions = "1.05"
+  yes = ["EXPAND 43", "Field reads 43"]
+  part = ["Battle buttons 43", "FLY 43", "Bike / surf 43", "Wild encounters 43", "PC anywhere 43"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Renegade Platinum"
+system = "DS"
+manual = [
+  "Pokémon Renegade Platinum, the hack: versions 1.2.0 and 1.3.0, and 1.3.0 with its add-on patches (Classic, the two shiny rates, Speed Up).",
+]
+
+  [[game.tabs]]
+  versions = "1.2.0, 1.3.0 (+ patches)"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "1.3.0 (+ Classic, shiny rate, Speed Up), 1.2.0"
+  yes = ["EXPAND 32", "Battle buttons 32", "FLY 32", "Field reads 32", "PC anywhere 32"]
+  part = ["Bike / surf 32", "Wild encounters 32"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Following Renegade Platinum"
+system = "DS"
+manual = [
+  "Pokémon Following Renegade Platinum, the hack: version 1.2.0 (some call it 2.0).",
+]
+
+  [[game.tabs]]
+  versions = "1.2.0"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "1.2.0"
+  notes = [76]
+  yes = ["EXPAND 76", "FLY 76", "Field reads 76", "PC anywhere 76"]
+  part = ["Bike / surf 76", "Wild encounters 76"]
+  no = ["Battle buttons 76", "One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Following Platinum"
+system = "DS"
+manual = [
+  "Pokémon Following Platinum, the hack: version 1.1.3, and 1.1.2 with Fairy types.",
+]
+
+  [[game.tabs]]
+  versions = "1.1.3, 1.1.2 Fairy Type"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "1.1.3, 1.1.2 Fairy Type"
+  notes = [76]
+  yes = ["EXPAND 76", "FLY 76", "Field reads 76", "PC anywhere 76"]
+  part = ["Bike / surf 76", "Wild encounters 76"]
+  no = ["Battle buttons 76", "One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Platinum Redux"
+system = "DS"
+manual = [
+  "Pokémon Platinum Redux, the hack: version 4.0, also its HC and TC6 versions.",
+]
+
+  [[game.tabs]]
+  versions = "4.0 (+ HC, TC6)"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "4.0 (+ HC, TC6)"
+  notes = [107]
+  yes = ["FLY 107", "Field reads 107", "PC anywhere 107"]
+  part = ["EXPAND 107", "Bike / surf 107", "Wild encounters 107"]
+  no = ["Battle buttons 107", "One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Blaze Black"
+system = "DS"
+manual = [
+  "Pokémon Blaze Black and Volt White, the hacks: version 3.1, both the Clean and the Full patch.",
+]
+
+  [[game.tabs]]
+  versions = "3.1 (Clean, Full)"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "3.1 Clean / Full"
+  yes = ["EXPAND 103", "Battle buttons 27", "FLY 103", "Field reads 14", "Wild encounters 103", "PC anywhere 103", "Reusable TMs 16"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Volt White"
+system = "DS"
+manual_with = "Blaze Black"
+
+  [[game.tabs]]
+  versions = "3.1 (Clean, Full)"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "3.1 Clean / Full"
+  yes = ["EXPAND 103", "Battle buttons 27", "FLY 103", "Field reads 14", "Wild encounters 103", "PC anywhere 103", "Reusable TMs 16"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Blaze Black 2 Redux"
+system = "DS"
+manual = [
+  "Pokémon Blaze Black 2 Redux and Volt White 2 Redux, the hacks: version 1.4.1, also with their Classic, EVless and Classic EVless patches.",
+]
+
+  [[game.tabs]]
+  versions = "1.4.1 (+ Classic, EVless)"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "1.4.1, + Classic / EVless / Classic EVless"
+  yes = ["EXPAND 35", "Battle buttons 35", "POKéMON switch 75", "FLY 35", "Field reads 35", "Wild encounters 35", "PC anywhere 35", "Reusable TMs 16"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Volt White 2 Redux"
+system = "DS"
+manual_with = "Blaze Black 2 Redux"
+
+  [[game.tabs]]
+  versions = "1.4.1 (+ Classic, EVless)"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "1.4.1, + Classic / EVless / Classic EVless"
+  yes = ["EXPAND 35", "Battle buttons 35", "POKéMON switch 75", "FLY 35", "Field reads 35", "Wild encounters 35", "PC anywhere 35", "Reusable TMs 16"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Black 2 251 Edition"
+system = "DS"
+manual = [
+  "Pokémon Black 2 251 Edition, the hack: version 2.1.",
+]
+
+  [[game.tabs]]
+  versions = "2.1"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "2.1"
+  notes = [106]
+  yes = ["EXPAND 106", "Battle buttons 27", "POKéMON switch 75", "Field items 106", "FLY 106", "Field reads 14", "Wild encounters 106", "PC anywhere 106", "Reusable TMs 16", "Shiny odds 106"]
+  part = ["Bike / surf 14"]
+  no = ["One-press picks", "Trainer card", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Boundless Black 2"
+system = "DS"
+manual = [
+  "Pokémon Boundless Black 2, the hack: versions 1.0, 1.0.8, 1.0.9, 1.0.10 and 1.1.0, and two community patches: the English Definitive Edition for versions 1.0.9 and 1.1.0, and Overworld Encounters for version 1.0.9. A regional form shows its own picture, types and stats in your party, your boxes and a battle; in the `DEX` it shares its species' page. A version the app doesn't know (a newer one, or an old one like 1.0.4) is looked through when you start it: if everything the companion needs is found in your cart, it reads the game like the others, though the PC anywhere and `FLY` stay off when that version changed the code they use. If anything doesn't match, the game still plays, and the companion says it isn't supported and names the versions that are: make 1.1.0 from a clean Black 2 with `PATCH A ROM`.",
+]
+
+  [[game.tabs]]
+  versions = "1.0, 1.0.8, 1.0.9, 1.0.10, 1.1.0, Definitive (1.0.9, 1.1.0), Overworld Encounters"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "1.0, 1.0.8, 1.0.9, 1.0.10, 1.1.0, Definitive (1.0.9, 1.1.0), Overworld Encounters"
+  yes = ["EXPAND 71", "Battle buttons 71", "POKéMON switch 75", "FLY 71", "Field reads 71", "Wild encounters 71", "PC anywhere 71"]
+  part = ["Field items 71", "Shiny odds 71", "TMs from the bag 71 109"]
+  no = ["One-press picks", "Trainer card", "Bike / surf", "Reusable TMs", "FLASH", "Area map", "Wild pin"]
+  na = ["Player look"]

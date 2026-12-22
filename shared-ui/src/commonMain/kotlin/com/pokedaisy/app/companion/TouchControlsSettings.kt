@@ -380,6 +380,8 @@ data class TouchStage(
     val ds: Boolean = false,
     /** A 3DS game: the circle pad too ([TouchControlsStyle.n3dsPad]). */
     val n3ds: Boolean = false,
+    /** TABLETOP CONTROLS > BOTTOM SIDES: the room (px) the buttons keep to on each side of the companion; 0 = not there. */
+    val sideMargin: Float = 0f,
 )
 
 /** One of the player's touch layouts (TOUCH CONTROLS > LAYOUT): its name and its places upright and sideways. [preset]:

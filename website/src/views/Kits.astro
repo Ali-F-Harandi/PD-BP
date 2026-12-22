@@ -54,7 +54,7 @@ const steps = [
     <div class="section-head">
       <span class="eyebrow">{tr('OFFICIAL KITS')}</span>
       <h2 class="heading">{tr('Kits you can get now')}</h2>
-      <p class="lead small">{tr('Not sure which version you have? The ROM check tells you, and offers the kit when your ROM fits one.')} <a href={tr.path('/compatibility/')}>{tr('ROM CHECK')}</a></p>
+      <p class="lead small">{tr('Not sure which version you have? The ROM check tells you, and offers the kit when your ROM fits one.')} <a href={tr.path('/compatibility/#rom-check')}>{tr('ROM CHECK')}</a></p>
     </div>
     <div class="kits" data-kits data-words={JSON.stringify(words)} data-parts={JSON.stringify(parts)}>
       {catalog.kits.map((kit) => <Fragment set:html={kitCardHtml(kit, words, parts)} />)}
@@ -78,15 +78,15 @@ const steps = [
   .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
   .step, .others { display: grid; align-content: start; gap: 8px; padding: calc(var(--px) * 6); }
   .step-icon { display: inline-flex; }
-  .step-title { font-size: var(--t-m); color: var(--red); letter-spacing: 0.0625em; font-weight: 700; }
+  .step-title { font-size: var(--t-m); color: var(--red); font-weight: 700; }
   .step-text { color: var(--ink-2); font-size: var(--r-m); line-height: 1.5; }
   .kits { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; align-items: start; }
   .kit { display: grid; gap: 6px; padding: calc(var(--px) * 7); }
   .kit-head { display: flex; align-items: center; gap: 12px; }
   .kit-sys { padding: 0 10px; }
-  .kit-title { font-size: var(--t-l); letter-spacing: 0.0625em; }
+  .kit-title { font-size: var(--t-l); }
   .kit-by { color: var(--muted); font-size: var(--r-s); }
-  .kit-label { font-family: var(--font-pixel); font-size: var(--t-s); color: var(--red); letter-spacing: 0.0625em; margin-top: 8px; font-weight: 700; }
+  .kit-label { font-family: var(--font-pixel); font-size: var(--t-s); color: var(--red); margin-top: 8px; font-weight: 700; }
   .kit-builds { margin: 0; padding-left: 18px; font-size: var(--r-s); color: var(--ink-2); }
   .kit-parts { font-family: var(--font-pixel); font-size: var(--t-s); color: var(--ink-2); }
   .kit-note { color: var(--muted); font-size: var(--r-xs); }

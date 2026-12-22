@@ -51,7 +51,7 @@ Anything the tracker got wrong, you can put right:
 - `NEW RUN`: forgets every encounter and fallen Pokémon. Your party right then starts the new run. Your rules stay as they were.
 
 > [!NOTE]
-> `NUZLOCKE` works in the Game Boy Advance games (the retail games and the hacks the companion reads battles for), in the Game Boy and DS games, and in the 3DS games (X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun and Ultra Moon). An area there is a place on the game's own map, with the buildings in a town counted as part of it. On Linux and Windows it covers the Game Boy Advance games; Game Boy and DS games aren't tracked there yet.
+> `NUZLOCKE` works in the Game Boy Advance games (the retail games and the hacks the companion reads battles for), in the Game Boy and DS games, and in the 3DS games (X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun and Ultra Moon). An area there is a place on the game's own map, with the buildings in a town counted as part of it. On a computer, a Linux handheld or the Switch it covers the Game Boy Advance and DS games the companion reads, and the 3DS games on a computer; Game Boy games aren't tracked there yet. On a 3DS and a PS Vita it covers the Game Boy Advance games.
 >
 > Emerald Rogue shows `N/A` too, on purpose. It's a roguelike: every run takes you through the same areas again, so "one catch per area" can't work there.
 

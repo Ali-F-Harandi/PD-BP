@@ -2036,15 +2036,22 @@ private fun HudMapPanel(snapshot: SnapshotView, m: GbaTextMetrics, fly: FlyActio
     HudPanelScrim(onClose, Alignment.Center) { window ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(u * 10), contentAlignment = Alignment.Center) {
             val gap = u * 3
+            // VIEW MODERN's map has a bar of its own with the place, PLACES and FLY: that one gets the way out, and no title
+            // goes over it (two bars alike, the place's name in both: the user's report).
+            val bar = mapHasBar(snapshot, bitmap != null)
             // The title's height: a line and its 6u padding each way. Title and map no taller than the companion window.
-            val mapH = minOf(maxHeight, OVERLAY_MAX_HEIGHT_DP.dp) - titleM.lineHeight - titleM.u * 12 - gap
+            val titleH = titleM.lineHeight + titleM.u * 12 + if (bar) titleM.u * 8 else 0.dp   // (its buttons are taller than a line)
+            val mapH = minOf(maxHeight, OVERLAY_MAX_HEIGHT_DP.dp) - titleH - gap
             // The map at its own shape, never stretched: as tall as there's room for, or as wide.
             val mapW = minOf(maxWidth, mapH * aspect)
             Column(Modifier.width(mapW).then(window), verticalArrangement = Arrangement.spacedBy(gap)) {
-                if (glass) GlassTitle(tk("MAP"), gameCase(placeText(snapshot.location.mapSecName)), titleM, onClose)
+                if (bar) Unit
+                else if (glass) GlassTitle(tk("MAP"), gameCase(placeText(snapshot.location.mapSecName)), titleM, onClose)
                 else OptionTitleWindow(tk("MAP"), titleM, trailing = gameCase(placeText(snapshot.location.mapSecName)), onBack = onClose)
                 // MapScreen draws its own frame: no window around it.
-                Box(Modifier.width(mapW).height(mapW / aspect)) { MapScreen(snapshot, fly = fly) }
+                Box(Modifier.width(mapW).height(mapW / aspect + if (bar) titleH else 0.dp)) {
+                    MapScreen(snapshot, fly = fly, onClose = onClose.takeIf { bar })
+                }
             }
         }
     }

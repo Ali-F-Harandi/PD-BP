@@ -79,4 +79,21 @@ class SetupFlowTest {
         assertFailsWith<IllegalArgumentException> { flow.select(2) }
         assertEquals(0, flow.step)
     }
+
+    @Test
+    fun shoulderButtonsStepAndStopAtBothEnds() {
+        val exits = mutableListOf<SetupFlow.Exit>()
+        val flow = SetupFlow(listOf("welcome", "roms", "saves"), exited = { exits += it })
+        flow.shoulder(-1)
+        assertEquals("welcome", flow.step)
+        flow.shoulder(1); flow.shoulder(1); flow.shoulder(1)
+        assertEquals("saves", flow.step)
+        flow.busy = true
+        flow.shoulder(-1)
+        assertEquals("saves", flow.step)
+        flow.busy = false
+        flow.shoulder(-1)
+        assertEquals("roms", flow.step)
+        assertTrue(flow.active && exits.isEmpty())
+    }
 }

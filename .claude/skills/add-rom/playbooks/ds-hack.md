@@ -5,7 +5,7 @@ Templates:
 - **Renegade Platinum** (retail Platinum USA rev 1 edited in place: its own types, moves, chart, TMs, icons and wild rates
   read from the cart, on Platinum's companion).
 
-Read both CLAUDE.md / DEVELOPMENT.md sections and `RenegadePlatinum.kt` / `OriginHeartGold`'s code first.
+Read both docs/notes/games-ds.md / DEVELOPMENT.md sections and `RenegadePlatinum.kt` / `OriginHeartGold`'s code first.
 
 ## Steps
 

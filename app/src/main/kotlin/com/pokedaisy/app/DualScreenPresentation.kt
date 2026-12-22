@@ -170,6 +170,8 @@ class DualScreenPresentation(
             keys: com.pokedaisy.app.companion.ui.CompanionKeys? = null,
             /** True while the game's buttons are this companion's ([CompanionFocusHost]). */
             focus: (() -> Boolean)? = null,
+            /** Which battle menu its buttons stand for ([com.pokedaisy.app.companion.BattleButtons]). */
+            onBattleMenu: ((Int) -> Unit)? = null,
         ): View = CompanionColors.track(ComposeView(context)).apply {
             setContent {
                 val snap by store.snapshot.collectAsState()
@@ -192,7 +194,7 @@ class DualScreenPresentation(
                         )
                     }
                 }
-                if (keys != null && focus != null) CompanionFocusHost(focus(), keys, screen)
+                if (keys != null && focus != null) CompanionFocusHost(focus(), keys, onBattleMenu, screen)
                 else screen()
                 }
             }

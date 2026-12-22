@@ -1,14 +1,14 @@
 # Making a game kit
 
-A game kit teaches PokéDaisy a game it doesn't support yet, usually a ROM hack of FireRed, LeafGreen, Emerald, Ruby or
+A game kit teaches PokeDaisy a game it doesn't support yet, usually a ROM hack of FireRed, LeafGreen, Emerald, Ruby or
 Sapphire. It's a small file (`.pdkit`) with one text file in it, `kit.toml`, that says where the game keeps its party,
 bag, map, Pokédex and the rest. Players add it in the app (Settings > LIBRARY > GAME KITS, or by opening the file with
-PokéDaisy) and the companion then reads that game.
+PokeDaisy) and the companion then reads that game.
 
 This guide is for people who make kits. You need a computer with Python 3.11 or newer, a copy of this repository, the
 ROM the kit is for, and the ROM the hack was made from.
 
-> Game kits are new in PokéDaisy 1.7.0 and are switched off in release builds until then. To try one now, turn them on
+> Game kits are new in PokeDaisy 1.7.0 and are switched off in release builds until then. To try one now, turn them on
 > with a marker file: `adb shell mkdir -p /sdcard/Android/data/com.pokedaisy.app/files/features` and
 > `adb shell touch /sdcard/Android/data/com.pokedaisy.app/files/features/game-kits`.
 
@@ -652,7 +652,7 @@ It checks the kit the way the app does and says what the app would refuse, line 
 cd my-hack && zip -X ../my-hack.pdkit kit.toml *.png   # and guide.txt, if it has one
 ```
 
-Open the `.pdkit` with PokéDaisy on your device (or Settings > LIBRARY > GAME KITS > ADD A GAME KIT) and start the game.
+Open the `.pdkit` with PokeDaisy on your device (or Settings > LIBRARY > GAME KITS > ADD A GAME KIT) and start the game.
 The library tags it `KIT`, and its INFO and the companion's SETTINGS say the kit's name and yours.
 
 **On a computer, Steam Deck or Switch** (from 1.7.2): put the `.pdkit` in the `kits` folder beside `saves` and start the
@@ -664,11 +664,11 @@ no use for. A kit that builds on a game they don't have (`base`) is refused, so 
 
 ## Sharing it
 
-Share the `.pdkit` however you like; PokéDaisy doesn't host or list kits other people make. Players add it at their own
-risk, and the app tells them a kit is its author's, not PokéDaisy's: questions and problems with the game it reads come
+Share the `.pdkit` however you like; PokeDaisy doesn't host or list kits other people make. Players add it at their own
+risk, and the app tells them a kit is its author's, not PokeDaisy's: questions and problems with the game it reads come
 to you. Raise `version` with every new version you share, so players can tell them apart.
 
-Some developers asked PokéDaisy not to support their games. A kit can still read such a game's companion, and the app
+Some developers asked PokeDaisy not to support their games. A kit can still read such a game's companion, and the app
 shows the developer's message the first time; please think of their wishes before you make one.
 
 ## With an AI assistant

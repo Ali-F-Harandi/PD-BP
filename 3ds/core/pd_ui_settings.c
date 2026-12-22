@@ -205,7 +205,7 @@ static void settings_outline(struct pd_canvas* c, int x, int y, int w, int h) {
     pd_fill(c, x + w - 2, y, 2, h, PD_VALUE);
 }
 
-// SHINY ODDS' value: NORMAL (the game's own), else "1 IN 4096" .. "1 IN 128" (the app's shinyOddsLabel).
+// SHINY ODDS' value: NORMAL (the game's own), else "1 IN 4096" .. "1 IN 1" (the app's shinyOddsLabel).
 static const char* shiny_odds_label(int i) {
     static char labels[PD_SHINY_ODDS_CHOICES][32];
     if (i <= 0 || i >= PD_SHINY_ODDS_CHOICES) return pd_tr("NORMAL");
@@ -672,8 +672,8 @@ void ui_settings_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game
                         pd_fill(c, ix + 2, cy - 2, 1, 5, PD_VALUE);
                         pd_fill(c, ix, cy, 5, 1, PD_VALUE);
                     }
-                    // A host-owned list's rows: a tap is the row (its info rows take none).
-                    if (i >= infoCount) ui_add_hit(ui, ix - 4, ry, iw + 8, ROW_H, HIT_OPTION + (i - infoCount));
+                    // A host-owned list's rows: a tap is the row (its info rows take none), a drag from one scrolls the list.
+                    if (i >= infoCount) ui_add_scroll_hit(ui, ix - 4, ry, iw + 8, ROW_H, HIT_OPTION + (i - infoCount));
                 }
             }
             if (!row->heading) parity++;

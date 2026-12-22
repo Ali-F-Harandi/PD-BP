@@ -44,7 +44,7 @@ for (const code of PREFIXED) {
 }
 
 test('Japanese has the pixel font for every character it uses', () => {
-  const font = readFileSync(new URL('../public/fonts/PixelMplusJP-site.ttf', import.meta.url));
+  const font = readFileSync(new URL('../public/fonts/PixelMplusJP-Text.ttf', import.meta.url));
   const have = cmap(font);
   const text = Object.values(TABLES.ja).join('') + manualIn('ja') + LANGUAGES.map((l) => l.name).join('');
   // Base.astro's @font-face unicode-range: what the browser draws with it rather than Pixel Operator.
@@ -54,7 +54,7 @@ test('Japanese has the pixel font for every character it uses', () => {
 });
 
 test('Korean has the pixel font for every syllable it uses', () => {
-  const font = readFileSync(new URL('../public/fonts/GalmuriKO-site.ttf', import.meta.url));
+  const font = readFileSync(new URL('../public/fonts/GalmuriKO-Text.ttf', import.meta.url));
   const have = cmap(font);
   const text = Object.values(TABLES.ko).join('') + manualIn('ko') + LANGUAGES.map((l) => l.name).join('');
   // Base.astro's @font-face unicode-range.
@@ -128,11 +128,18 @@ function cmap(buf) {
 }
 
 test('each pixel bold face has every character its regular one has', () => {
-  // scripts/gen_site_bold_fonts.py builds them from the regular files: rerun it after gen_site_jp_font.py / gen_site_ko_font.py.
-  for (const [regular, bold] of [['PixelOperator.ttf', 'PixelOperator-Bold-site.ttf'], ['PixelMplusJP-site.ttf', 'PixelMplusJP-site-Bold.ttf'], ['GalmuriKO-site.ttf', 'GalmuriKO-site-Bold.ttf']]) {
+  // One script writes both weights.
+  for (const [regular, bold] of [['PixelOperatorText.ttf', 'PixelOperatorText-Bold.ttf'], ['PixelMplusJP-Text.ttf', 'PixelMplusJP-Text-Bold.ttf'], ['GalmuriKO-Text.ttf', 'GalmuriKO-Text-Bold.ttf']]) {
     const have = cmap(readFileSync(new URL(`../public/fonts/${bold}`, import.meta.url)));
     const lacking = [...cmap(readFileSync(new URL(`../public/fonts/${regular}`, import.meta.url)))].filter((c) => !have.has(c));
-    assert.deepEqual(lacking.map((c) => String.fromCodePoint(c)), [], `${bold}: run python3 website/scripts/gen_site_bold_fonts.py`);
+    assert.deepEqual(lacking.map((c) => String.fromCodePoint(c)), [], `${bold}: run scripts/gen_text_fonts.py, website/scripts/gen_site_jp_font.py or gen_site_ko_font.py`);
+  }
+});
+
+test('the site\'s pixel font is the repo\'s', () => {
+  for (const file of ['PixelOperatorText.ttf', 'PixelOperatorText-Bold.ttf']) {
+    const [site, repo] = ['../public/fonts/', '../../fonts/'].map((dir) => readFileSync(new URL(dir + file, import.meta.url)));
+    assert.ok(site.equals(repo), `${file}: run python3 scripts/gen_text_fonts.py`);
   }
 });
 

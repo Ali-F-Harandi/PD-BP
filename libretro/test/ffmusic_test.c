@@ -1,5 +1,6 @@
 /* FF MUSIC STEADY's recorder on a real ROM, headless: ffmusic_test ROM DIR SONG_ID... records each song (its id in the
- * ROM's song table) into DIR and prints how it went. */
+ * ROM's song table) into DIR and prints how it went. A Game Boy game: FFM_GB=<the file's SHA-1>, each SONG_ID being
+ * bank << 8 | id (Crystal's engine: the id alone). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -28,7 +29,9 @@ int main(int argc, char** argv) {
     unsigned char* rom = malloc((size_t) size);
     if (!rom || fread(rom, 1, (size_t) size, f) != (size_t) size) return 1;
     fclose(f);
-    struct pd_ffm* m = pd_ffm_open(rom, (size_t) size, 32768, argv[2]);
+    const char* sha = getenv("FFM_GB");
+    const struct pd_ffm_gb* gb = sha ? pd_ffm_gb_tables(sha) : NULL;
+    struct pd_ffm* m = gb ? pd_ffm_open_gb(rom, (size_t) size, 32768, argv[2], gb) : pd_ffm_open(rom, (size_t) size, 32768, argv[2]);
     if (!m) {
         printf("no song table found\n");
         return 1;
@@ -36,7 +39,7 @@ int main(int argc, char** argv) {
     int bad = 0;
     for (int i = 3; i < argc; i++) {
         int id = atoi(argv[i]);
-        uint32_t h = pd_ffm_header_of(m, id);
+        uint32_t h = gb ? 0x0F000000u | (uint32_t) strtoul(argv[i], NULL, 0) : pd_ffm_header_of(m, id);
         if (!h) {
             printf("song %d: not in the table\n", id);
             bad++;

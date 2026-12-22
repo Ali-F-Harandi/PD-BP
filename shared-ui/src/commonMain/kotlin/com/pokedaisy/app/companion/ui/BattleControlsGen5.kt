@@ -118,6 +118,8 @@ internal fun Gen5BattleControls(
     numbersFoe: MonView? = null,
     /** Hold to preview's card as if move / party slot [previewHeld] were held (screenshot tests). */
     previewHeld: Int? = null,
+    /** A double battle's second Pokémon is choosing: RUN is the game's way back to the first one's command. */
+    runIsBack: Boolean = false,
 ) {
     val busy = rememberBattleInputBusy(battleInput)
     var choosingMon by remember { mutableStateOf(false) }
@@ -212,7 +214,7 @@ internal fun Gen5BattleControls(
                             onPokemon = { if (canSwitch && !menuOnCompanion) choosingMon = true else battleInput?.selectAction(2) },
                             pokemonPressesGame = !canSwitch || menuOnCompanion,
                             onBag = { battleInput?.selectAction(1) },
-                            onRun = { battleInput?.selectAction(3) },
+                            onRun = { battleInput?.selectAction(3) }, runIsBack = runIsBack,
                         )
                         if (battleInfo) InfoPlates(g, onShowInfo, onShowSuggestions, oneTap = p == Gen5Page.ONE_TAP)
                         // UNDO TURN: a small plate, how many turns it can go back on it: between INFO and SUGGESTIONS, or with
@@ -635,9 +637,10 @@ private fun ActionDiscs(
     pokemonPressesGame: Boolean,
     onBag: () -> Unit,
     onRun: () -> Unit,
+    runIsBack: Boolean = false,
 ) {
     Disc(g, cxDs = 39.5f, cyDs = 154f, bar = -1, label = tr("BAG"), colors = BagColors, available = live, enabled = enabled, pressesGame = true, highlighted = cursor == 1, onClick = onBag)
-    Disc(g, cxDs = 127.5f, cyDs = 170f, bar = 0, label = tr("RUN"), colors = RunColors, available = live, enabled = enabled, pressesGame = true, highlighted = cursor == 3, cursorTop = 138f, onClick = onRun)
+    Disc(g, cxDs = 127.5f, cyDs = 170f, bar = 0, label = if (runIsBack) tr("BACK") else tr("RUN"), colors = RunColors, available = live, enabled = enabled, pressesGame = true, highlighted = cursor == 3, cursorTop = 138f, onClick = onRun)
     Disc(
         g, cxDs = 215.5f, cyDs = 154f, bar = 1, label = tr("POKéMON"), colors = MonColors,
         available = live, enabled = enabled, pressesGame = pokemonPressesGame, highlighted = cursor == 2, onClick = onPokemon,

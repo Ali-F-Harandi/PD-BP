@@ -696,7 +696,8 @@ static bool mon_icon_holds(const struct pd_game* g, const struct pd_config* c, i
     if (!e) return false;
     uint32_t tiles = rd32(e), pal;
     if (c->monIconPalettes) {
-        const uint8_t* q = rom_at(g, c->monIconPalettes + (uint32_t) species * (uint32_t) stride, 4);
+        int palStride = c->monIconPalStride ? c->monIconPalStride : stride;
+        const uint8_t* q = rom_at(g, c->monIconPalettes + (uint32_t) species * (uint32_t) palStride, 4);
         if (!q) return false;
         pal = rd32(q);
     } else {
@@ -770,11 +771,21 @@ static void parts_off(struct pd_be_fit* r, const struct pd_game* tg, const int* 
 
 // ---- The running game through each config ----
 
+// The app's Candidate.strict, for the configs listed with it (the rows before them are still matched without): one whose
+// engine or sibling build reads just as well is used quietly only with (nearly) all its own names in the ROM.
+static bool strict(const struct pd_candidate* k) {
+    static const char* const IDS[] = {"CRYSTAL_ADVANCE_REDUX", "EPSILON_EMERALD_V1_0_3", "EPSILON_EMERALD_V1_0_5", "LIGHT_PLATINUM",
+                                      "LIGHT_PLATINUM_B"};
+    for (size_t i = 0; i < sizeof IDS / sizeof *IDS; i++)
+        if (!strcmp(IDS[i], k->id)) return true;
+    return false;
+}
+
 // Fit.ownGame: moved onto the ROM, a config is still its game only when the ROM holds (nearly) all of its own names and
 // it knows (nearly) all of the ROM's, table by table: any config of the engine reads a party once moved, and another
 // game's would bring its own map, look and guide along.
-static bool own_game(const struct cfit* f, bool moved) {
-    if (!moved) return true;
+static bool own_game(const struct pd_candidate* k, const struct cfit* f, bool moved) {
+    if (!moved) return !strict(k) || f->inRom >= MOVED_IN_ROM_MIN;
     double covers = -1;
     for (int tb = 0; tb < TABLES; tb++)
         if (f->covers[tb] >= 0 && (covers < 0 || f->covers[tb] < covers)) covers = f->covers[tb];
@@ -842,6 +853,11 @@ static double shown_share(const struct pd_be_fit* f) {
     return f->shownOf > 0 ? (double) f->shown / f->shownOf : -1;
 }
 
+// Fit.reads: names that hold, or (no species table found at one place: Crystal Advance Redux's) its own names all in the ROM.
+static bool reads(const struct pd_be_fit* r, const struct cfit* f) {
+    return r->party && (r->namesHold || (!f->loc[0].ok && !r->moved && r->shownHolds && f->inRom >= MOVED_IN_ROM_MIN));
+}
+
 // BestEffort.evaluate's order.
 static int cmp_fit(const void* a, const void* b) {
     const struct pd_be_fit *x = a, *y = b;
@@ -849,11 +865,11 @@ static int cmp_fit(const void* a, const void* b) {
 #define DESC(e1, e2) do { if ((e1) != (e2)) return (e1) ? -1 : 1; } while (0)
 #define DESCD(v1, v2) do { if ((v1) != (v2)) return (v1) > (v2) ? -1 : 1; } while (0)
     DESC(x->sure, y->sure);
-    DESC(x->party && x->namesHold, y->party && y->namesHold);
+    DESC(reads(x, fx), reads(y, fy));
     // Read as it is before read as a rebuild (any config of the engine reads a party once moved).
     DESC(!(x->party && x->moved), !(y->party && y->moved));
     // Among those, the address-checked parts holding say "this very build".
-    DESCD(x->party && x->namesHold ? -x->off : 0, y->party && y->namesHold ? -y->off : 0);
+    DESCD(reads(x, fx) ? -x->off : 0, reads(y, fy) ? -y->off : 0);
     DESC(x->party && x->shownHolds, y->party && y->shownHolds);
     DESCD(fx->covers[0] < 0 ? 0 : fx->covers[0], fy->covers[0] < 0 ? 0 : fy->covers[0]);
     // Before what it shows (the C side's own step): the retail configs' names are the games' spellings ("PARLYZ HEAL"), so a
@@ -867,7 +883,8 @@ static int cmp_fit(const void* a, const void* b) {
     // and its translations, whose own names the C tables don't carry) the first is the one those names are; moved onto a
     // rebuild, the later build still (the nearer one).
     const struct pd_text *tx = x->k->cfg->text, *ty = y->k->cfg->text;
-    bool sameNames = !x->moved && !y->moved && tx && ty && tx->species == ty->species && tx->moves == ty->moves && tx->items == ty->items;
+    bool sameNames = !x->moved && !y->moved && tx && ty && tx->species == ty->species && tx->moves == ty->moves && tx->items == ty->items &&
+                     tx->mapsecs == ty->mapsecs;
     int ix = index_of(sortText, x->k), iy = index_of(sortText, y->k);
     return sameNames ? ix - iy : iy - ix;
 #undef DESC
@@ -886,7 +903,7 @@ void pd_be_evaluate(const struct pd_be_text* t, const struct pd_game* g, pd_read
         r->k = k;
         r->cfg = t->moved[i] ? t->moved[i] : k->cfg;
         r->moved = t->moved[i] != NULL;
-        r->ownGame = own_game(f, r->moved);
+        r->ownGame = own_game(k, f, r->moved);
         r->namesHold = names_hold(f);
         r->mapKnown = f->mapFromRom || f->loc[3].ok;
         r->covers = f->covers[0] < 0 ? 0 : f->covers[0];

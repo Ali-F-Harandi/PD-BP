@@ -107,7 +107,8 @@ static int mapsec_of(const struct pd_game* g, int group, int num) {
     const uint8_t* entry = pd_rom_at(g, u32le(table) + (uint32_t) num * 4, 4);
     if (!entry) return -1;
     const uint8_t* map = pd_rom_at(g, u32le(entry), MAP_MAPSEC + 1);
-    return map ? map[MAP_MAPSEC] : -1;
+    if (!map) return -1;
+    return map[MAP_MAPSEC] + (c->altMapSecFirst && group >= c->altMapSecFirst && group <= c->altMapSecLast ? 0x100 : 0);
 }
 
 static int add_spot(struct pd_spot* out, int n, int max, int mapsec, int method, int minLv, int maxLv, int pct) {

@@ -25,6 +25,7 @@ extern "C" {
 #include "pd_style.h"
 #include "pd_tables.h"
 #include "pd_icon.h"
+#include "pd_shiny_odds.h"
 #include "pd_tr.h"
 #include "pd_ui_internal.h" // the shared hit ids (HIT_OPTION)
 }
@@ -34,6 +35,10 @@ static_assert(HIT_OPTION>HIT_ACH_FILTER && HIT_OPTION+DsCompanionUi::Rows+DsComp
 namespace {
 constexpr int dsTabs=(1<<PD_TAB_PARTY)|(1<<PD_TAB_BAG)|(1<<PD_TAB_MAP)|(1<<PD_TAB_GUIDE)|(1<<PD_TAB_DEX)|
                       (1<<PD_TAB_BOXES)|(1<<PD_TAB_NUZLOCKE)|(1<<PD_TAB_ACHIEVEMENTS)|(1<<PD_TAB_HUNT);
+// Boundless Black 2 has a dex and a map of its own that nothing here reads yet, no GUIDE anywhere, and its boxes aren't read.
+int tabs_of(DsGame game){
+  return game==DsGame::Boundless?dsTabs&~((1<<PD_TAB_MAP)|(1<<PD_TAB_GUIDE)|(1<<PD_TAB_DEX)|(1<<PD_TAB_BOXES)):dsTabs;
+}
 using Companion=DsCompanionUi;
 // The app's nine SETTINGS groups, in its order. The first two rows hide the list's descriptions and group tabs on Android;
 // the desktop draws its group tabs down the side of the whole page, so those two stay out here.
@@ -133,7 +138,7 @@ int front_group(const std::string& name){
   if(name=="LOOK")return LOOK;
   if(name=="COMPANION")return COMPANION;
   if(name=="CONTROLS")return CONTROLS;
-  if(name=="APP")return APP;
+  if(name=="APP" || name=="END")return APP;
   return -1;
 }
 
@@ -160,8 +165,9 @@ const char* const hudSizeNames[]={ "SMALL", "NORMAL", "LARGE" };
 const char* const resetNames[]={"CANCEL","RESET"};
 const char* const flightAreaNames[]={"VISITED","ANYWHERE"};
 const char* const expShareNames[]={"OFF","SPLIT","FULL EXP"};
-// SHINY ODDS (ShinyOdds.CHOICES in the app): 1 in 8192 (the game's own), 4096, 1024, 512, 128.
-const char* const shinyOddsNames[]={"NORMAL","1 IN 4096","1 IN 1024","1 IN 512","1 IN 128"};
+// SHINY ODDS (ShinyOdds.CHOICES in the app): 1 in 8192 (the game's own), then pd_shiny_odds[]'s.
+const char* const shinyOddsNames[]={"NORMAL","1 IN 4096","1 IN 1024","1 IN 512","1 IN 128","1 IN 64","1 IN 32","1 IN 16","1 IN 8","1 IN 4","1 IN 1"};
+static_assert(std::size(shinyOddsNames)==PD_SHINY_ODDS_CHOICES);
 const char* const clockNames[]={"REAL","MORNING","DAY","NIGHT"};
 const char* const seasonNames[]={"REAL","SPRING","SUMMER","AUTUMN","WINTER"};
 const char* const battleViewNames[]={"BUTTONS","INFO"};
@@ -271,7 +277,7 @@ int count(int row){return row==DsCompanionUi::FfSpeed?7:row==DsCompanionUi::Volu
  row==DsCompanionUi::Overlay||row==DsCompanionUi::BattleZoom?3:row==DsCompanionUi::FontType?2:
  row==DsCompanionUi::Shaders?5:row==DsCompanionUi::ShaderGrid?3:row==DsCompanionUi::DsResolution?8:row==DsCompanionUi::CompanionView?2:
  row==DsCompanionUi::FfAudio?3:
- row==DsCompanionUi::ExpShare?3:row==DsCompanionUi::ShinyOdds?5:row==DsCompanionUi::GameClock?4:row==DsCompanionUi::Season?5:row==DsCompanionUi::Zoom?(for3ds?3:4):row==DsCompanionUi::HudSize?PD_HUD_SIZES:row==DsCompanionUi::Layout?DS_LAYOUTS:row==DsCompanionUi::CompanionButton?4:row==DsCompanionUi::Language?1+PD_LANGS:
+ row==DsCompanionUi::ExpShare?3:row==DsCompanionUi::ShinyOdds?PD_SHINY_ODDS_CHOICES:row==DsCompanionUi::GameClock?4:row==DsCompanionUi::Season?5:row==DsCompanionUi::Zoom?(for3ds?3:4):row==DsCompanionUi::HudSize?PD_HUD_SIZES:row==DsCompanionUi::Layout?DS_LAYOUTS:row==DsCompanionUi::CompanionButton?4:row==DsCompanionUi::Language?1+PD_LANGS:
  row==DsCompanionUi::ScreenButton||row==DsCompanionUi::HudButton?5:row==DsCompanionUi::PenSpeed?3:2;}
 }
 // The rows of the DS engine, its picture and the games' code patches: left out for a 3DS game, as in the app
@@ -449,7 +455,7 @@ bool DsCompanionUi::load_settings(bool& sawZoom){
       if(key=="ds_autorun" && v<2)autoRun=v;
       if(key=="ds_penspeed" && v<3)penSpeed=v;
       if(key=="ds_expshare" && v<3)expShare=v;
-      if(key=="ds_shinyodds" && v<5)shinyOdds=v;
+      if(key=="ds_shinyodds" && v<PD_SHINY_ODDS_CHOICES)shinyOdds=v;
       if(key=="ds_cpuboost" && v<2)cpuBoost=v;
       if(key=="ds_smooth" && v<2)dsSmooth=v;
       if(key=="ds_battlezoom" && v<3)battleZoom=v;
@@ -464,8 +470,8 @@ bool DsCompanionUi::load_settings(bool& sawZoom){
       if(key=="ds_flightanywhere" && v<2)flightAnywhere=v;
       if(key=="ds_shinycount" && v>=0)shinyCount=v;
       if(key=="ds_shinygame" && v>=0)shinyGame=v;
-      if(key.size()==10 && key.compare(0,9,"ds_clock_")==0 && key[9]>='0' && key[9]<'8' && v<4)clockFor[key[9]-'0']=v;
-      if(key.size()==11 && key.compare(0,10,"ds_season_")==0 && key[10]>='0' && key[10]<'8' && v<5)seasonFor[key[10]-'0']=v;
+      if(key.size()==10 && key.compare(0,9,"ds_clock_")==0 && key[9]>='0' && key[9]<='8' && v<4)clockFor[key[9]-'0']=v;
+      if(key.size()==11 && key.compare(0,10,"ds_season_")==0 && key[10]>='0' && key[10]<='8' && v<5)seasonFor[key[10]-'0']=v;
       if(key=="zoom")sawZoom=true;
     }
     if(!merged.empty())std::remove(merged.c_str());
@@ -479,7 +485,7 @@ void DsCompanionUi::finish_init(){
   if (!settings.tabBar) settings.tabBar=dsTabs;
   build_order();
   pd_ui_init(&frame,&settings);pd_ui_init(&options,&settings);
-  frame.availableTabs=dsTabs;
+  frame.availableTabs=tabs_of(game);
   options.keepBackdrop=true;
   frame.shoulderTabs=true;
   frame.hudLayoutFixed=true; // hud_ds_draw has one layout
@@ -497,8 +503,8 @@ bool DsCompanionUi::save(){
       layout,autoBattles,companionButton,screenButton,penSpeed,battleStrip,hudMinimal,darkMode,autoRun,expShare,cpuBoost?1:0,
       shaderFilter,shaderGrid,gbaColors?1:0,unlitScreen?1:0,companionShaders?1:0,lookAround?1:0,companionView,dsResolution,
       flightAnywhere?1:0,shinyCount,shinyGame,shinyOdds,dsSmooth?1:0,battleZoom)>0;
-    for(int g=0;g<8 && ok;g++)
-      if(clockFor[g] || seasonFor[g])ok=std::fprintf(f,"ds_clock_%d=%d\nds_season_%d=%d\n",g,clockFor[g],g,seasonFor[g])>0;
+    for(size_t g=0;g<std::size(clockFor) && ok;g++)
+      if(clockFor[g] || seasonFor[g])ok=std::fprintf(f,"ds_clock_%d=%d\nds_season_%d=%d\n",int(g),clockFor[g],int(g),seasonFor[g])>0;
     if(std::fflush(f) || fsync(fileno(f)))ok=false;
     if(std::fclose(f))ok=false;
   }
@@ -539,6 +545,7 @@ static const char* nuz_game_key(DsGame game){
     case DsGame::White:return "white";
     case DsGame::Black2:return "black2";
     case DsGame::White2:return "white2";
+    case DsGame::Boundless:return "boundless-black2";
     case DsGame::N3ds:return ds_external?ds_external->key():nullptr;
     default:return "ds";
   }
@@ -591,6 +598,9 @@ pd_hunt_found DsCompanionUi::hunt_tick(const DsCompanion& s,const pd_snapshot& b
       p.species=m.species;p.personality=m.personality;p.egg=m.egg;p.shiny=m.shiny;p.level=m.level;
     }
   }
+  // A hunt is for a species, in any of its forms.
+  for(auto& m:sample.battlers)m.species=ds_base_species(m.species,game);
+  for(auto& m:sample.party)if(!m.egg)m.species=ds_base_species(m.species,game);
   const pd_hunt_found found=pd_hunt_sample(&presentation,&sample,true,nowMs);
   hunt_save();
   return found;
@@ -651,8 +661,8 @@ void ds_hunt_hooks(DsGame game,const std::vector<std::vector<uint32_t>>* icons){
 }
 static int nuz_caught(void* ctx,int dex){
   const auto* s=static_cast<const DsCompanion*>(ctx);
-  if(!s || !s->dexValid || dex<=0 || size_t(dex)>s->dexCaught.size())return -1;
-  return s->dexCaught[size_t(dex)-1]?1:0;
+  if(!s || !s->dexValid || dex<=0 || size_t(dex)>=s->dexCaught.size())return -1;
+  return s->dexCaught[size_t(dex)]?1:0; // by number: 0 is no species
 }
 void DsCompanionUi::nuz_load(){
   nuzLoaded=true;nuzOn=false;
@@ -700,7 +710,7 @@ void DsCompanionUi::nuz_tick(const DsCompanion& s,const pd_snapshot& b){
   const auto& foe=b.battlers[PD_POS_OPPONENT_LEFT];
   if(foe.species>0){
     sample.foeSpecies=foe.species;
-    sample.foeDex=foe.species;
+    sample.foeDex=ds_base_species(foe.species,game);
     snprintf(sample.foeName,sizeof sample.foeName,"%s",ds_species(foe.species,game));
   }
   sample.menuUp=sample.inBattle;
@@ -770,10 +780,11 @@ void DsCompanionUi::set_game(DsGame value,bool soulSilverVersion){
     case DsGame::White:presentation.title="Pokémon White";break;
     case DsGame::Black2:presentation.title="Pokémon Black 2";break;
     case DsGame::White2:presentation.title="Pokémon White 2";break;
+    case DsGame::Boundless:presentation.title="Pokémon Boundless Black 2";break;
     case DsGame::N3ds:presentation.title=ds_external?ds_external->title():nullptr;break;
     default:presentation.title=nullptr;break;
   }
-  frame.availableTabs=dsTabs;
+  frame.availableTabs=tabs_of(game);
   if(game==DsGame::Unsupported){
     frame.availableTabs=1<<PD_TAB_PARTY;
     frame.tab=PD_TAB_SETTINGS;
@@ -837,7 +848,7 @@ int DsCompanionUi::value(int row)const{
   if(row==Wild)return settings.wildOff?0:1;
   if(row==AutoRefill)return settings.autoRefill?1:0;
   if(row==ExpShare)return std::clamp(expShare,0,2);
-  if(row==ShinyOdds)return std::clamp(shinyOdds,0,4);
+  if(row==ShinyOdds)return std::clamp(shinyOdds,0,PD_SHINY_ODDS_CHOICES-1);
   if(row==GameClock)return std::clamp(game_clock(),0,3);
   if(row==Season)return std::clamp(game_season(),0,4);
   if(row==CpuBoost)return cpuBoost?1:0;
@@ -913,7 +924,7 @@ std::string DsCompanionUi::value_text(int row)const{
     case NoHms:return hasHmFree?(settings.noHms?"ON":"OFF"):"N/A";
     case TradeEvos:return hasTradeEvo?(settings.tradeEvos?"ON":"OFF"):"N/A";
     case Cheats:return hasCheats?(settings.cheats?"ON":"OFF"):"N/A";
-    case ShinyOdds:return hasShinyOdds?shinyOddsNames[std::clamp(shinyOdds,0,4)]:"N/A";
+    case ShinyOdds:return hasShinyOdds?shinyOddsNames[std::clamp(shinyOdds,0,PD_SHINY_ODDS_CHOICES-1)]:"N/A";
     case GameClock:return hasGameClock?clockNames[std::clamp(game_clock(),0,3)]:"N/A";
     case Season:return hasGameClock?seasonNames[std::clamp(game_season(),0,4)]:"N/A";
     case LevelCap:
@@ -1048,9 +1059,9 @@ void DsCompanionUi::apply(int row,int v){
   else if(row==Wild)settings.wildOff=v==0;
   else if(row==AutoRefill)settings.autoRefill=v!=0;
   else if(row==ExpShare)expShare=std::clamp(v,0,2);
-  else if(row==ShinyOdds){if(!hasShinyOdds)return;shinyOdds=std::clamp(v,0,4);}
-  else if(row==GameClock){if(!hasGameClock)return;clockFor[int(game)&7]=std::clamp(v,0,3);}
-  else if(row==Season){if(!hasGameClock || !ds_unova(game))return;seasonFor[int(game)&7]=std::clamp(v,0,4);}
+  else if(row==ShinyOdds){if(!hasShinyOdds)return;shinyOdds=std::clamp(v,0,PD_SHINY_ODDS_CHOICES-1);}
+  else if(row==GameClock){if(!hasGameClock)return;clockFor[int(game)]=std::clamp(v,0,3);}
+  else if(row==Season){if(!hasGameClock || !ds_unova(game))return;seasonFor[int(game)]=std::clamp(v,0,4);}
   else if(row==CpuBoost)cpuBoost=v!=0;
   else if(row==DsSmooth){if(!hasSmooth)return;dsSmooth=v!=0;}
   else if(row==BattleZoom){if(!battle_zoom_works())return;battleZoom=std::clamp(v,0,2);}
@@ -1165,9 +1176,16 @@ void DsCompanionUi::build_order(){
     if(!gameKeys.empty())order.push_back(ResetGame);
     lastGroup=GAME;
   }
+  bool listed[GROUPS]={};
   auto fronts=[&](int group){
     if(group<0 || filtering)return;
-    for(int i=0;i<frontCount;++i)if(front_group(frontGroup[i])==group)order.push_back(Row(Rows+i));
+    listed[group]=true;
+    for(int i=0;i<frontCount;++i){
+      if(frontGroup[i]=="END" || front_group(frontGroup[i])!=group)continue;
+      // FF SPEED and REWIND are rows of this list already, over the same host settings.
+      if(playbackFn && (frontLabel[i]=="FF SPEED" || frontLabel[i]=="REWIND"))continue;
+      order.push_back(Row(Rows+i));
+    }
   };
   for(const Row row:defaultOrder){
     if(row==Aspect && !hasExpand)continue;
@@ -1188,7 +1206,9 @@ void DsCompanionUi::build_order(){
     if(group!=lastGroup){fronts(group);lastGroup=group;}
     order.push_back(row);
   }
-  for(int group=0;group<GROUPS;++group)if(group!=lastGroup)fronts(group);
+  for(int group=0;group<GROUPS;++group)if(!listed[group])fronts(group); // a group with none of our own rows
+  // CLOSE GAME: the very end of the list, as in the app.
+  if(!filtering)for(int i=0;i<frontCount;++i)if(frontGroup[i]=="END")order.push_back(Row(Rows+i));
   if(std::find(order.begin(),order.end(),setting)==order.end())setting=order.empty()?int(GameTitle):int(order.front());
 }
 void DsCompanionUi::set_front_rows(int count,const char (*labels)[24],const char (*values)[24],const char (*groups)[16]){
@@ -1308,18 +1328,18 @@ void DsCompanionUi::draw_home(pd_ui* u,pd_canvas* c){
         pd_clip(c,x+1,y+1,cw-2,ch-2);
         char buf[40];
         std::snprintf(buf,sizeof buf,"Lv%d",m.level);
-        pd_text_right(c,x+cw-3,y+2,buf,PD_VALUE,PD_VALUE_SHADOW);
+        pd_text_right(c,x+cw-3,y,buf,PD_VALUE,PD_VALUE_SHADOW);
         if(m.status)ui_status_badge(c,x+3,y+2,m.status);
         const char* name=m.nickname.empty()?ds_species(m.species,game):m.nickname.c_str();
         int nw=pd_text_width(name);if(nw>cw-4)nw=cw-4;
-        pd_text_fit(c,x+(cw-nw)/2,y+12,nw,name,PD_LABEL,PD_LABEL_SHADOW);
+        pd_text_fit(c,x+(cw-nw)/2,y+11,nw,name,PD_LABEL,PD_LABEL_SHADOW);
         if(!m.egg){
           const int barW=cw-26; // ui_hp_bar adds the 16 px HP tag and its frame
           if(barW>4)ui_hp_bar(c,x+5,y+27,barW,m.hp,m.maxHp);
           if(ch>=48){
             char hp[24];std::snprintf(hp,sizeof hp,"%d/%d",m.hp,m.maxHp);
             int hw=pd_text_width(hp);if(hw>cw-4)hw=cw-4;
-            pd_text_fit(c,x+(cw-hw)/2,y+35,hw,hp,PD_LABEL,PD_LABEL_SHADOW);
+            pd_text_fit(c,x+(cw-hw)/2,y+31,hw,hp,PD_LABEL,PD_LABEL_SHADOW);
           }
         }
         pd_unclip(c);
@@ -1331,17 +1351,19 @@ void DsCompanionUi::draw_home(pd_ui* u,pd_canvas* c){
     const int mx=rightX+HF,my=roomY+HF,mw=rightW-2*HF,mh=mapH-2*HF-11;
     if(mh>8){
       pd_fill(c,mx,my,mw,mh,PD_LIST_FILL);
-      if(art)ds_draw_minimap(c,s,*art,mx,my,mw,mh);
+      if(art && frame.availableTabs>>PD_TAB_MAP&1)ds_draw_minimap(c,s,*art,mx,my,mw,mh);
     }
     const char* place=ds_place(s.map,game);
     int pw=pd_text_width(place?place:"");if(pw>mw)pw=mw;
-    pd_text_fit(c,mx+(mw-pw)/2,roomY+mapH-HF-11,pw,place?place:"",PD_LABEL,PD_LABEL_SHADOW);
+    // Under the map; in the middle of the card for a game with no map to draw.
+    const bool mapped=frame.availableTabs>>PD_TAB_MAP&1;
+    pd_text_fit(c,mx+(mw-pw)/2,mapped?roomY+mapH-HF-14:pd_text_y(roomY,mapH),pw,place?place:"",PD_LABEL,PD_LABEL_SHADOW);
     ds_touch_add(&hits,rightX,roomY,rightW,mapH,DS_HIT_HOME_MAP);
     const int clockY=roomY+mapH+HG;
     window(rightX,clockY,rightW,18);
     char clock[16];std::time_t now=std::time(nullptr);std::tm* tm=std::localtime(&now);
     std::snprintf(clock,sizeof clock,"%02d:%02d",tm?tm->tm_hour:0,tm?tm->tm_min:0);
-    pd_text(c,rightX+(rightW-pd_text_width(clock))/2,clockY+2,clock,PD_VALUE,PD_VALUE_SHADOW);
+    pd_text(c,rightX+(rightW-pd_text_width(clock))/2,pd_text_y(clockY,18),clock,PD_VALUE,PD_VALUE_SHADOW);
   }
   static const pd_tab WANTED[]={PD_TAB_NUZLOCKE,PD_TAB_ACHIEVEMENTS,PD_TAB_STATES,PD_TAB_GUIDE};
   pd_tab tabs[6];int n=0;
@@ -1358,7 +1380,7 @@ void DsCompanionUi::draw_home(pd_ui* u,pd_canvas* c){
       if(art)ui_art(c,art,x+(tw-art->w)/2,stripY+2,1);
       const char* label=ui_tab_label(tabs[i]);
       int lw=pd_text_width(label);if(lw>tw-6)lw=tw-6;
-      pd_text_fit(c,x+(tw-lw)/2,stripY+STRIP_H-15,lw,label,PD_LABEL,PD_LABEL_SHADOW);
+      pd_text_fit(c,x+(tw-lw)/2,stripY+STRIP_H-19,lw,label,PD_LABEL,PD_LABEL_SHADOW);
       ui_add_hit(u,x,stripY,tw,STRIP_H,HIT_HOME_SHORTCUT+(int)tabs[i]);
     }
   }
@@ -1379,7 +1401,8 @@ void DsCompanionUi::draw_body(pd_ui* u,pd_canvas* c){
     ds_party_view(c,*snapshot,*icons,selected,summary,page,&dexArt,learnRow,&learnLast,&hits,u);
   }
   if(u->tab==PD_TAB_BAG){
-    const auto visible=ds_bag_view(c,*snapshot,pocket,scroll,details,frame.bagSort,bagTabKey,&hits);
+    if(const int key=pocket*16+frame.bagSort;key!=bagAtKey){bagAtKey=key;bagAt={};}
+    const auto visible=ds_bag_view(c,*snapshot,pocket,scroll,details,frame.bagSort,bagTabKey,&hits,&bagAt);
     bagPockets=visible.occupied;
     if(pocket!=visible.active){pocket=visible.active;scroll=0;details=false;}
   }
@@ -1401,11 +1424,11 @@ void DsCompanionUi::draw_body(pd_ui* u,pd_canvas* c){
       const auto* details=size_t(dexEntry)<dexArt.details.size()?&dexArt.details[dexEntry]:nullptr;
       const int number=dexRow<int(entries.size())?entries[dexRow].number:dexEntry;
       ds_dex_entry(c,*snapshot,dexEntry,number,*icons,details,dexPage,dexEvolutions,dexSpots,
-                   dexRow,int(entries.size()),dexSection,dexDetailRow,&hits);
+                   dexRow,int(entries.size()),dexSection,dexDetailRow,&hits,&listArea);
     }else{
       const char* label=dexArt.regional.empty()?nullptr:!regional?"NATIONAL DEX":
         game==DsGame::Platinum?"SINNOH DEX":game==DsGame::Johto?"JOHTO DEX":"UNOVA DEX";
-      ds_dex_view(c,*snapshot,filter,dexRow,dexFilterFocus,icons,regional,label,&hits);
+      ds_dex_view(c,*snapshot,filter,dexRow,dexFilterFocus,icons,regional,label,&hits,&listArea);
     }
   }
   if(u->tab==PD_TAB_GUIDE){
@@ -1533,7 +1556,7 @@ bool DsCompanionUi::box_move(int action,int partySlot,int box,int slot){
   return true;
 }
 void DsCompanionUi::draw(pd_canvas* c,const DsCompanion& s,bool match,const DsMapArt& map,const std::vector<std::vector<uint32_t>>& monIcons){
-  snapshot=&s;art=&map;supported=match;hits.clear();
+  snapshot=&s;art=&map;supported=match;hits.clear();listArea={};
   build_boxes();
   frame.boxMoveTo=ds_ui_box_move_to;
   frame.boxMoveToCtx=this;
@@ -1570,8 +1593,9 @@ void DsCompanionUi::draw(pd_canvas* c,const DsCompanion& s,bool match,const DsMa
   frame.keyFocus=frame.tab==PD_TAB_BATTLE;
   // The shared frame's tabs, never the ones this backend doesn't draw: MORE used to offer STATES / BOXES / NUZLOCKE on a
   // DS game because ui->content made every tab look available. ACHIEVEMENTS is the shared page (pd_ui.c), the rest here.
-  frame.availableTabs=dsTabs;
+  frame.availableTabs=tabs_of(game);
   if(!achievements||!achievements->available)frame.availableTabs&=~(1<<PD_TAB_ACHIEVEMENTS);
+  if((dsTabs&~tabs_of(game))>>frame.tab&1)frame.tab=PD_TAB_HOME; // a page the last game had
   if(game==DsGame::Unsupported)frame.availableTabs&=~(1<<PD_TAB_NUZLOCKE);
   if(!hunt_available())frame.availableTabs&=~(1<<PD_TAB_HUNT);
   else if(!huntLoaded || huntGame!=int(game)+(soulSilver?8:0))hunt_load();
@@ -1598,6 +1622,7 @@ void DsCompanionUi::draw(pd_canvas* c,const DsCompanion& s,bool match,const DsMa
   if(!frame.touching)pd_ui_tab_menu_focus(&frame,-1);
   pd_ui choicesUi{};
   overlayHits=hits.size();
+  if(picker>=0 || placeRow>=0 || frame.overlay!=PD_OVERLAY_NONE)listArea={}; // a window over the tab: not the list behind it
   if(frame.tab==PD_TAB_MAP && placeRow>=0){
     const int count=std::min(8,int(mapPlaces.size()));
     placeFirst=std::clamp(placeRow-count/2,0,int(mapPlaces.size())-count);
@@ -1605,6 +1630,10 @@ void DsCompanionUi::draw(pd_canvas* c,const DsCompanion& s,bool match,const DsMa
     for(int i=0;i<count;++i)names[i]=mapPlaces[placeFirst+i].name;
     pd_ui_choices_view_ui(&choicesUi,c,"PLACES",names,count,placeRow-placeFirst);
     ds_touch_view(&hits,&choicesUi);
+    // Its rows as just laid out: the window shows 8, a finger pulls the rest through it.
+    const ds_touch_hit* top=nullptr;
+    for(size_t i=overlayHits;i<hits.size();++i)if(hits[i].id==HIT_OPTION)top=&hits[i];
+    if(top)listArea={top->x,top->y,top->w,top->h*count,top->h,count,int(mapPlaces.size())};
   }
   if(picker>=0){
     pd_ui_choices_view_ui(&choicesUi,c,label_of(picker),choices(picker),count(picker),choice);
@@ -1667,6 +1696,7 @@ void DsCompanionUi::battle_action(pd_action action){
   if(action==PD_ACTION_LAST_BALL && battleControl && frame.lastBallItem>0)battleControl->throw_ball(balls(),frame.lastBallItem);
 }
 bool DsCompanionUi::control(unsigned pressed){
+  if(pressed)bagAt.free=false; // a button brings the picked item back into view
   auto hit=[&](unsigned id){return bool(pressed&(1u<<id));};
   if((hit(RETRO_DEVICE_ID_JOYPAD_A) || hit(RETRO_DEVICE_ID_JOYPAD_B)) && settings.audioEffects &&
      settings.clickSound && soundFn)soundFn(0);
@@ -1981,6 +2011,7 @@ void DsCompanionUi::tap_act(int id){
       if(frame.tab==PD_TAB_HOME){frame.tab=PD_TAB_PARTY;frame.homeReturn=true;}
     }
   }else if(id==DS_HIT_HOME_MAP){
+    if(!(frame.availableTabs>>PD_TAB_MAP&1))return;
     if(snapshot){mapX=snapshot->mapX;mapY=snapshot->mapY;}mapAction=-1;
     frame.tab=PD_TAB_MAP;frame.homeReturn=true;
   }else if(id>=DS_HIT_BAG_TAB && id<DS_HIT_BAG_TAB+16){
@@ -1989,10 +2020,13 @@ void DsCompanionUi::tap_act(int id){
     pd_ui_bag_cycle_sort(&frame);scroll=0;
   }else if(id>=DS_HIT_BAG_ROW && id<DS_HIT_BAG_ROW_END){
     const int row=id-DS_HIT_BAG_ROW;
+    bagAt.free=false;
     if(row==scroll)details=!details;
     else{scroll=row;details=true;}
   }else if(id>=DS_HIT_DEX_FILTER && id<DS_HIT_DEX_FILTER+4){
     filter=id-DS_HIT_DEX_FILTER;dexRow=0;dexEntry=0;dexFilterFocus=-1;
+  }else if(id==DS_HIT_DEX_MODE){
+    dexMode=dex_order()?1:0;dexRow=0;dexFilterFocus=-1;
   }else if(id>=DS_HIT_DEX_ROW && id<DS_HIT_DEX_ROW_END){
     if(snapshot){
       const auto entries=ds_dex_rows(*snapshot,filter,dex_order());
@@ -2044,22 +2078,65 @@ void DsCompanionUi::tap_act(int id){
   }
 }
 
+int DsCompanionUi::frame_at(int x,int y) const{
+  for(int i=frame.hitCount-1;i>=0;--i){
+    const pd_hit& h=frame.hits[i];
+    if(x>=h.x && x<h.x+h.w && y>=h.y && y<h.y+h.h)return h.id;
+  }
+  return -1;
+}
+
+// The lists this companion lays out itself follow a finger as the shared ones do (pd_ui_touch): the press finds the list
+// under it, and moving past the same few pixels pulls it instead of pressing a row.
+constexpr int PULL_SLOP=6;
+void DsCompanionUi::pull_start(int x,int y){
+  tapX0=x;tapY0=y;pull=PullNone;pulled=false;
+  if(listArea.holds(x,y)){
+    pull=PullRows;
+    pullFrom=listArea.first(placeRow>=0?placeRow:dexEntry?dexDetailRow:dexRow);
+  }else if(frame.tab==PD_TAB_BAG && picker<0 && frame.overlay==PD_OVERLAY_NONE && bagAt.w>0 && bagAt.barMax>0){
+    if(x>=bagAt.barX && x<bagAt.barX+bagAt.barW && y>=bagAt.barY && y<bagAt.barY+bagAt.barH){pull=PullBagBar;pulled=true;}
+    else if(x>=bagAt.x && x<bagAt.x+bagAt.w && y>=bagAt.y && y<bagAt.y+bagAt.h)pull=PullBag;
+    pullFrom=bagAt.scroll;
+  }
+}
+void DsCompanionUi::pull_move(int y){
+  if(pull==PullNone)return;
+  if(!pulled && std::abs(y-tapY0)>PULL_SLOP)pulled=true;
+  if(!pulled)return;
+  if(pull==PullRows){
+    if(!listArea.row)return; // the list has gone
+    const int first=std::clamp(pullFrom+(tapY0-y)/listArea.row,0,listArea.last());
+    int& picked=placeRow>=0?placeRow:dexEntry?dexDetailRow:dexRow;
+    if(first!=listArea.first(picked))picked=std::min(first+listArea.visible/2,listArea.count-1);
+  }else{
+    const int span=std::max(1,bagAt.barH-bagAt.barThumb);
+    const int at=pull==PullBag?pullFrom+tapY0-y:(y-bagAt.barY-bagAt.barThumb/2)*bagAt.barMax/span;
+    bagAt.scroll=std::clamp(at,0,bagAt.barMax);
+    bagAt.free=true;
+  }
+}
+
 bool DsCompanionUi::touch(int x,int y,bool down){
   if(down){
-    tapHeld=true;tapX=x;tapY=y;tapId=-1;tapFrameId=-1;tapFrame=false;tapClose=false;tapTab=frame.tab;
-    tapWindow=picker>=0 || placeRow>=0;
+    // What a press is on is settled where it goes down: a finger that slides off presses nothing, never the row or
+    // button it happens to lift over.
+    const bool first=!tapHeld;
+    tapHeld=true;tapX=x;tapY=y;
+    if(first){
+      tapId=tap_at(x,y);tapFrameId=-1;tapFrame=false;tapClose=false;tapTab=frame.tab;
+      tapWindow=picker>=0 || placeRow>=0;
+      pull_start(x,y);
+    }else pull_move(y);
     if(tapWindow){
       // PLACES or a settings pick-list is over the tab: its rows or nothing (a tap beside it closes it).
-      tapId=tap_at(x,y);
-      tapClose=tapId<0;
+      if(first)tapClose=tapId<0;
       return true;
     }
-    tapId=tap_at(x,y);
-    for(int i=frame.hitCount-1;i>=0;--i){
-      const pd_hit& h=frame.hits[i];
-      if(x>=h.x && x<h.x+h.w && y>=h.y && y<h.y+h.h){tapFrame=true;tapFrameId=h.id;break;}
+    if(first){
+      tapFrameId=frame_at(x,y);tapFrame=tapFrameId>=0;
+      if(tapFrame)tapId=-1;
     }
-    if(tapFrame)tapId=-1;
     // The shared frame's own parts drag as they do under the stylus (a list, a scroll bar).
     pd_ui_touch(&frame,x,y,true);
     // SETTINGS' rows and its scroll bar are the companion's second pd_ui (the one pd_ui_options_view
@@ -2069,21 +2146,22 @@ bool DsCompanionUi::touch(int x,int y,bool down){
     return true;
   }
   if(!tapHeld)return true;
-  tapHeld=false;
+  tapHeld=false;pull=PullNone;
   if(tapWindow){
     tapWindow=false;
     const int id=tapId;tapId=-1;
-    if(tapClose){tapClose=false;picker=-1;placeRow=mapAction=-1;}
+    if(pulled)tapClose=false;
+    else if(tapClose){tapClose=false;picker=-1;placeRow=mapAction=-1;}
     else if(id>=0 && tap_at(x,y)==id)tap_act(id);
     return true;
   }
   // A drag of a list or its bar is not a tap, even when the pointer strayed off the bar before letting go.
-  const bool dragged=frame.dragging||frame.barDragging||options.dragging||options.barDragging;
+  const bool dragged=pulled||frame.dragging||frame.barDragging||options.dragging||options.barDragging;
   pd_ui_touch(&frame,tapX,tapY,false);
   if(tapTab==PD_TAB_SETTINGS)pd_ui_touch(&options,tapX,tapY,false);
   const int id=tapId;tapId=-1;
   const bool frameTap=tapFrame;tapFrame=false;
-  const int frameId=tapFrameId;tapFrameId=-1;
+  const int frameId=frame_at(x,y)==tapFrameId?tapFrameId:-1;tapFrameId=-1;
   if(!frameTap && !dragged && id>=0 && tap_at(x,y)==id)tap_act(id);
   // The summary's shared footer is a pd_ui, but its pages are this companion's own (INFO / STATS / LEARN). Take the hit
   // here too, or A STATS, SEL LEARN and B BACK draw without doing anything.

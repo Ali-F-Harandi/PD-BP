@@ -78,7 +78,7 @@ You don't have to leave the game. On the companion, open `SETTINGS` > `CHEATS`: 
 
 If the list says `NO CHEATS FOR THIS GAME`, add some on the top screen first.
 
-On the top screen's `CHEATS` page you can flip them the same way, and `REMOVE` lets you delete cheats you don't need any more (tap `DONE` when you're finished).
+On the top screen's `CHEATS` page you can flip them the same way, and `REMOVE` lets you delete cheats you don't need any more (tap `DONE` when you're finished). To clear a whole imported list in one go, tap `REMOVE`, then `REMOVE ALL`: it asks once and removes every code of that game.
 
 ![The top screen's CHEATS page: the master switch, the GAME row, a CODES list with each cheat ON or OFF, and ADD CODE and IMPORT FILE buttons](shots/settings-cheats.png)
 

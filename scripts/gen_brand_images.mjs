@@ -74,7 +74,7 @@ const DEVICE_PAL = { K: '#14141c', D: '#24242f', L: '#3c3c4c', B: '#0b0b12', S: 
   SPRITES.bsingle = { pal: DEVICE_PAL, rows: g.rows() };
 }
 
-const FONT = pathToFileURL(join(root, 'website/public/fonts/PixelOperator.ttf')).href;
+const FONT = pathToFileURL(join(root, 'app/src/main/assets/fonts/PixelOperator.ttf')).href;
 
 /** A sprite placed at (x, bottom) at a whole scale. */
 function sprite(name, x, bottom, scale, flip = false) {

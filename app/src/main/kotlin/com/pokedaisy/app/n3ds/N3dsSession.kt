@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.pokedaisy.app.GbaInput
+import com.pokedaisy.app.PressKeeper
 import com.pokedaisy.app.MgbaCore
 import com.pokedaisy.app.companion.data.SnapshotView
 import com.pokedaisy.app.companion.ui.OwnItemNames
@@ -262,11 +263,7 @@ class N3dsSession(
 
     // ---- input ---------------------------------------------------------------------------------------------------
 
-    /** The hat / D-pad from joystick motion (the app's own input turns the stick into the D-pad; here it's the circle
-     * pad's, [setStick]). */
-    @Volatile private var hatBits = 0
-
-    /** The left stick as the circle pad, and the hat as the D-pad. */
+    /** The left stick as the circle pad, and the hat as the D-pad (the app's own input turns the stick into it too). */
     fun onMotion(event: MotionEvent) {
         fun dead(v: Float) = if (kotlin.math.abs(v) < STICK_DEAD) 0f else v
         val sx = dead(event.getAxisValue(MotionEvent.AXIS_X))
@@ -282,10 +279,7 @@ class N3dsSession(
         }
         lookX = axis(MotionEvent.AXIS_Z, MotionEvent.AXIS_RX)
         lookY = -axis(MotionEvent.AXIS_RZ, MotionEvent.AXIS_RY)
-        val hx = event.getAxisValue(MotionEvent.AXIS_HAT_X)
-        val hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
-        hatBits = (if (hx < -0.5f) com.pokedaisy.app.companion.data.CoreKey.LEFT else 0) or (if (hx > 0.5f) com.pokedaisy.app.companion.data.CoreKey.RIGHT else 0) or
-            (if (hy < -0.5f) com.pokedaisy.app.companion.data.CoreKey.UP else 0) or (if (hy > 0.5f) com.pokedaisy.app.companion.data.CoreKey.DOWN else 0)
+        input.setAxes(GbaInput.axisBits(0f, 0f, event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y)))
     }
 
     /** The app's key mask ([GbaInput.mask]: GBA bits, the DS's X / Y) as the 3DS's buttons. */
@@ -322,10 +316,12 @@ class N3dsSession(
     private val pump = Thread({
         var last = -1
         var pass = 0
+        // Three 60 Hz frames a press at least and two between two, in this loop's 4 ms.
+        input.setPressTicks(PressKeeper.MIN_TICKS * 4, PressKeeper.GAP_TICKS * 4)
         var tap = 0
         while (running) {
             if (pass++ % 4 == 0) tap = input.tapMask()
-            val now = buttons(input.mask or hatBits or tap)
+            val now = buttons(input.frameMask() or tap)
             if (now != last) {
                 if (now and N3dsNative.Button.X != 0 && (last == -1 || last and N3dsNative.Button.X == 0)) xPressedAt = android.os.SystemClock.uptimeMillis()
                 N3dsNative.setButtons(now)
@@ -897,6 +893,15 @@ class N3dsSession(
         return fieldJob(what, { out(notNow()) }, out(com.pokedaisy.app.companion.data.ItemUseResult.FAILED)) { s -> plan(s, items).let { it.outcome to it.writes } }
     }
 
+    /** [N3dsBag.tidy], once the player stands on the free field: after a start, and after a state (it may be from before).
+     * ([zoomable]: the field's module is in, the save with it; the title reads FIELD too.) */
+    private fun tidyBag() {
+        val items = itemsRead ?: return
+        if (bagTidied || !zoomable || !freeField || config?.let { it.bagGen7 || it.shift != 0 } != false) return
+        fieldJob("bag pockets", { }, Unit) { s -> bagTidied = true; Unit to N3dsBag.tidy(s, items) }
+    }
+    @Volatile private var bagTidied = false
+
     private fun <R> fieldJob(what: String, notNow: () -> R, failed: R, plan: (N3dsBag.State) -> Pair<R, List<N3dsBag.Write>>): R = synchronized(bagLock) {
         if (!freeField) return notNow()
         val s = bagState() ?: return failed
@@ -1188,7 +1193,7 @@ class N3dsSession(
     @Volatile private var stateLoadedAt = 0L
     /** How many were loaded. */
     @Volatile private var stateLoads = 0
-    private fun stateLoaded() { stateLoads++; stateLoadedAt = android.os.SystemClock.uptimeMillis() }
+    private fun stateLoaded() { bagTidied = false; stateLoads++; stateLoadedAt = android.os.SystemClock.uptimeMillis() }
 
     /**
      * The controller looked for around [Gen6Reader.Config.battleUi] by its shape at a menu
@@ -1455,6 +1460,7 @@ class N3dsSession(
                 // No battle as the party is read: what's read is the game's own again ([ownNow]).
                 val outside = battle == null
                 val sample = N3dsNative.readMemory(Gen6Reader.ranges(config))?.let { Gen6Reader.read(config, it) }
+                if (sample != null && sample.party.isNotEmpty()) tidyBag()
                 if (sample != null) {
                     // Reloaded when the language changes: a read before the save is loaded (the title) has none yet.
                     if (text == null || sample.language != textLanguage) text = Gen6Text.load(rom, sample.language, layout)?.also { t ->

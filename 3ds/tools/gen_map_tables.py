@@ -218,16 +218,17 @@ def main():
         out.append("};")
         out.append(f"const int pd_mapsec_rects_{game}_count = {top};")
         out.append("")
-    # Gold / Silver's landmark per map (wMapGroup * 256 + wMapNumber), like gen_guide.py's Crystal one.
-    text = read("MapSecDataGoldSilver.kt")
-    body = text[text.index("val mapLandmarksGoldSilver"):]
-    body = body[body.index("\n") + 1:body.index("\n)\n")]
-    marks = sorted((int(k, 0), int(v)) for k, v in re.findall(r"(0x[0-9A-Fa-f]+|\d+) to (\d+)", body))
-    out.append("const uint16_t pd_gb_landmarks_gold_silver[][2] = {")
-    out += [f"    {{ 0x{k:04X}, {v} }}," for k, v in marks]
-    out.append("};")
-    out.append(f"const int pd_gb_landmarks_gold_silver_count = {len(marks)};")
-    out.append("")
+    # Gold / Silver's and Ambrosia's landmark per map (wMapGroup * 256 + wMapNumber), like gen_guide.py's Crystal one.
+    for game, kt in (("gold_silver", "GoldSilver"), ("ambrosia", "Ambrosia")):
+        text = read(f"MapSecData{kt}.kt")
+        body = text[text.index(f"val mapLandmarks{kt}"):]
+        body = body[body.index("\n") + 1:body.index("\n)\n")]
+        marks = sorted((int(k, 0), int(v)) for k, v in re.findall(r"(0x[0-9A-Fa-f]+|\d+) to (\d+)", body))
+        out.append(f"const uint16_t pd_gb_landmarks_{game}[][2] = {{")
+        out += [f"    {{ 0x{k:04X}, {v} }}," for k, v in marks]
+        out.append("};")
+        out.append(f"const int pd_gb_landmarks_{game}_count = {len(marks)};")
+        out.append("")
     # Polished Crystal's (MapSecDataPolishedCrystal.kt, a lazy map): its GUIDE world's HERE names the place by it.
     text = read("MapSecDataPolishedCrystal.kt")
     body = text[text.index("val mapLandmarksPolishedCrystal"):]

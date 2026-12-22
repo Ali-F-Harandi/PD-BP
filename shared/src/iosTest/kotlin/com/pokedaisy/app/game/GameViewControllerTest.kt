@@ -9,7 +9,9 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
+import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSCondition
 import platform.Foundation.NSDate
@@ -19,6 +21,7 @@ import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
 import platform.MetalKit.MTKView
 import platform.QuartzCore.CACurrentMediaTime
+import platform.QuartzCore.CAMetalLayer
 import platform.posix.getenv
 import platform.posix.unlink
 import kotlin.test.*
@@ -243,6 +246,35 @@ class GameViewControllerTest {
         } finally {
             controller.close()
             assertTrue(controller.audioRingFreed)
+            unlink(save)
+        }
+    }
+
+    /** 1.7.2's betas: the view knew its size, the layer drawn into stayed 0 x 0, and every game was a white screen. */
+    @Test fun theLayerTakesTheViewsSizeAndFollowsItTurned() {
+        val dir = assertNotNull(getenv("PK_DIAGNOSTIC_DIR")?.toKString()).trimEnd('/')
+        val save = "$dir/view-controller-layer.sav"
+        unlink(save)
+        val controller = GameViewController("$dir/diagnostic.gb", save) { error("Diagnostic ROM failed to open") }
+        try {
+            controller.loadViewIfNeeded()
+            assertTrue(controller.awaitStarted())
+            val view = controller.view as MTKView
+            val layer = view.layer as CAMetalLayer
+            fun layerSize() = layer.drawableSize.useContents { width to height }
+
+            // Only laid out, as on a device: nothing here asks the view for its drawable.
+            view.setFrame(CGRectMake(0.0, 0.0, 300.0, 200.0))
+            view.layoutIfNeeded()
+            val scale = view.contentScaleFactor
+            assertEquals(300.0 * scale to 200.0 * scale, layerSize())
+
+            // Turned: the layer follows. (The test process has no Metal device, so no picture is drawn here.)
+            view.setFrame(CGRectMake(0.0, 0.0, 200.0, 300.0))
+            view.layoutIfNeeded()
+            assertEquals(200.0 * scale to 300.0 * scale, layerSize())
+        } finally {
+            controller.close()
             unlink(save)
         }
     }

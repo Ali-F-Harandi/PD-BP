@@ -261,6 +261,9 @@ object Gen2Art {
      * FollowerSpritePointers (the tag's, 79:43E7), the same paths ([extractTo] rebuilds them when the other build starts). */
     val AMBROSIA_V3_2_0 = ambrosiaArt(TelemetrySampler.AMBROSIA_V3_2_0_SHA1, followers = 0x79 to 0x43E7)
 
+    /** Ambrosia v3.2.2 (no source of its own to hand): every table here is 3.2.1's, the places the cart's own code names. */
+    val AMBROSIA_V3_2_2 = ambrosiaArt(TelemetrySampler.AMBROSIA_V3_2_2_SHA1, followers = 0x79 to 0x43E5)
+
     private fun ambrosiaArt(sha1: String, followers: Pair<Int, Int>) = Gen2ArtTables(
         name = "ambrosia",
         sha1s = setOf(sha1),
@@ -507,7 +510,8 @@ object Gen2Art {
     }
 
     private val GAMES = listOf(CRYSTAL, CRYSTAL_DE, CRYSTAL_FR, CRYSTAL_IT, CRYSTAL_ES, GOLD, SILVER, GOLD_DE, SILVER_DE,
-        GOLD_FR, SILVER_FR, GOLD_IT, SILVER_IT, GOLD_ES, SILVER_ES, CRYSTAL_CLEAR_V2_6_0, CRYSTAL_CLEAR_V2_5_11, PRISM, CRYSTAL_LEGACY, AMBROSIA, AMBROSIA_V3_2_0) + POLISHED_CRYSTAL
+        GOLD_FR, SILVER_FR, GOLD_IT, SILVER_IT, GOLD_ES, SILVER_ES, CRYSTAL_CLEAR_V2_6_0, CRYSTAL_CLEAR_V2_5_11, PRISM, CRYSTAL_LEGACY, AMBROSIA, AMBROSIA_V3_2_0,
+        AMBROSIA_V3_2_2) + POLISHED_CRYSTAL
 
     /** [CHARS] or [POLISHED_CHARS] (a French / Italian / Spanish cart's by [romLanguage]): the game's text characters for its font tiles 0x80-0xFF. */
     internal fun chars(polished: Boolean): Map<Int, Char> = when {

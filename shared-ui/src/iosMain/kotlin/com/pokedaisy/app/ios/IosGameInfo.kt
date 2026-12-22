@@ -7,6 +7,8 @@ import com.pokedaisy.app.companion.data.BlockedGames
 import com.pokedaisy.app.companion.data.RomIdentityReader
 import com.pokedaisy.app.companion.data.RomSupportClassifier
 import com.pokedaisy.app.companion.data.StateFiles
+import com.pokedaisy.app.companion.data.Support
+import com.pokedaisy.app.companion.data.SupportDevice
 import com.pokedaisy.app.companion.data.romCrc32
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.game.RomPicker
@@ -50,6 +52,10 @@ internal fun readIosGameInfo(path: String, title: String, recent: Int): GameInfo
     val backups = iosSaveBackups(save)
     val date = FoundationDates::shortDateTime
 
+    // Only a game the app reads by itself: a kit or an unknown ROM has no answers of its own.
+    val works = if (kit == null && blocked == null && (status == RomSupportClassifier.Status.FULL || gameBoy))
+        Support.whatWorks(sha1?.let { GameTitleCatalog.BY_SHA1[it] }, code, SupportDevice.IOS) else null
+
     val gameRows = buildList {
         add(tr("NAME") to title)
         add(tr("GAME") to (game ?: tr("Unknown")))
@@ -60,6 +66,7 @@ internal fun readIosGameInfo(path: String, title: String, recent: Int): GameInfo
             official != null -> tr("With its official game kit (GET THE KIT): {0} {1}", official.first.title, official.second.version)
             else -> null
         }?.let { add(tr("SECOND SCREEN") to it) }
+        works?.let { add(tr("FEATURES") to GameInfoDetails.worksLine(it)) }
         if (recent > 0) add(tr("LAST PLAYED") to tr("#{0} in recent games", recent))
     }
     return GameInfo(
@@ -76,5 +83,6 @@ internal fun readIosGameInfo(path: String, title: String, recent: Int): GameInfo
         ),
         blocked = blocked.takeIf { kit == null },
         officialKit = official?.first?.id,
+        works = works,
     )
 }

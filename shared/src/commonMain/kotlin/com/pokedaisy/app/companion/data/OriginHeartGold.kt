@@ -75,6 +75,8 @@ object OriginHeartGold {
         val machines: IntArray,
         /** WILD ENCOUNTERS' cart rates: map header, walking rate, surfing rate, ... (MgbaCore.pkNdsWildRates). */
         val wildRates: IntArray,
+        /** By move id: who it hits (its record's byte 20), in the newer games' numbering ([originTargetBoxes]). */
+        val moveTargets: Map<Int, Int> = emptyMap(),
     ) {
         fun formSpecies(species: Int, form: Int): Int =
             if (form == 0) species else forms[(species.toLong() shl 8) or form.toLong()] ?: species

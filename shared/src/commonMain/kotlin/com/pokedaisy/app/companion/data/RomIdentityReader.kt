@@ -8,6 +8,8 @@ class RomIdentityReader(
     private val readAtSource: (Long, Int) -> ByteArray?,
     private val openSource: () -> Source,
 ) {
+    /** Where the host keeps a file's SHA-1 ([sha1]): handed the hashing, it answers without it when it has that file's. */
+    var keptSha1: (hash: () -> String?) -> String? = { it() }
     private fun readAt(at: Long, count: Int) = runCatching { readAtSource(at, count) }.getOrNull()
     private fun code(at: Long) = readAt(at, 4)?.takeIf { it.size == 4 }?.let(::asciiString)
     fun gameCode(): String? = code(0xAC)
@@ -76,7 +78,7 @@ class RomIdentityReader(
             title.isNotEmpty() && title.all { it in ' '..'~' }
         }
     }
-    fun sha1(): String? = digest { HashingSource.sha1(it) }
+    fun sha1(): String? = keptSha1 { digest { HashingSource.sha1(it) } }
     /** The whole file (a hack's save rules are read from it once: [com.pokedaisy.app.companion.data.save.Gen3SaveReader]). */
     fun readAll(): ByteArray? = runCatching { openSource().buffer().use { it.readByteArray() } }.getOrNull()
     fun md5(): String? = digest { HashingSource.md5(it) }

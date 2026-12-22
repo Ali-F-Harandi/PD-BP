@@ -28,6 +28,8 @@ class GameCheatsTest {
         enabled = true; session.apply(); assertTrue(texts.last().contains("02000010:7F"))
         session.setEnabled(0, false); assertEquals("", texts.last()); assertFalse(store.load().single().enabled)
         session.remove(0); assertTrue(session.list.isEmpty()); assertFalse(FileSystem.SYSTEM.exists(store.file))
+        repeat(3) { session.add(cheat.copy(name = "Code $it")) }
+        session.removeAll(); assertTrue(session.list.isEmpty()); assertFalse(FileSystem.SYSTEM.exists(store.file))
         session.add(cheat)
         val reopened = GameCheats(true, { store }, { true }, {})
         reopened.refresh(); assertEquals(listOf(cheat), reopened.list)

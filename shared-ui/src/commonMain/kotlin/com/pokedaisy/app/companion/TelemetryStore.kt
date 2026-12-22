@@ -240,6 +240,9 @@ class TelemetryStore {
         return sampler.sampleBattleInputFast(InProcessReader)
     }
 
+    /** A DS double battle's target screen while it's up ([com.pokedaisy.app.companion.data.TargetScreen]), else null. */
+    fun targetScreen(): com.pokedaisy.app.companion.data.TargetScreen? = sampler.sampleTargetScreen(InProcessReader)
+
     /** The battle menu's cursor from that poll, for a Gen 1 game (else -1). */
     fun battleMenuCursor(): Int = sampler.battleMenuCursor
 

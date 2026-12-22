@@ -1,8 +1,9 @@
-// GPL-3.0. DS adapters hosted inside the portable PokéDaisy companion shell.
+// GPL-3.0. DS adapters hosted inside the portable PokeDaisy companion shell.
 #pragma once
 #include "companion.h"
 #include "map_view.h"
 #include "dex_view.h"
+#include "bag_view.h"
 #include "battle_taps.h"
 #include <string>
 extern "C" {
@@ -180,11 +181,11 @@ struct DsCompanionUi {
   bool lastBallLoaded=false;
   unsigned displayRevision=0;
   int layout=0, autoBattles=1, companionButton=0, screenButton=1, penSpeed=1, expShare=0;
-  int shinyOdds=0; // SHINY ODDS: an index into NORMAL, 1 IN 4096, 1024, 512, 128
+  int shinyOdds=0; // SHINY ODDS: an index into pd_shiny_odds[]
   // GAME CLOCK / SEASON per DsGame (GameClock.Time / Season ids: 0 = REAL), and the running game's.
-  int clockFor[8]={},seasonFor[8]={};
-  int game_clock()const{return clockFor[int(game)&7];}
-  int game_season()const{return ds_unova(game)?seasonFor[int(game)&7]:0;}
+  int clockFor[9]={},seasonFor[9]={}; // by DsGame
+  int game_clock()const{return clockFor[int(game)];}
+  int game_season()const{return ds_unova(game)?seasonFor[int(game)]:0;}
   bool cpuBoost=false;
   bool dsSmooth=false; // DS 60 FPS
   int battleZoom=0;    // BATTLE ZOOM: OFF, 1.25x, 1.5x
@@ -274,11 +275,24 @@ struct DsCompanionUi {
   int hud_id() const;
   int screen_id() const;
   int pen_step() const;
+  // The lists a finger can pull, as last drawn: the DEX's, an entry's page or PLACES, and the bag's own.
+  ds_list_area listArea;
+  DsBagScroll bagAt;
+  const std::vector<ds_touch_hit>& targets() const { return hits; }
 private:
   std::vector<ds_touch_hit> hits; // what the last draw laid out, for the pointer
   size_t overlayHits=0;           // where the choice windows' own targets start in it
   int tapX=0, tapY=0, tapId=-1, tapFrameId=-1, placeFirst=0;
   pd_map_viewport mapView{};   // where the MAP tab drew the map last, for a click on it
+  // A pull of one of those lists.
+  int bagAtKey=-1; // the pocket and order that scroll belongs to
+  enum Pull { PullNone, PullRows, PullBag, PullBagBar };
+  Pull pull=PullNone;
+  int tapX0=0, tapY0=0, pullFrom=0;
+  bool pulled=false;
+  void pull_start(int x,int y);
+  void pull_move(int y);
+  int frame_at(int x,int y) const;
   bool tapHeld=false, tapFrame=false, tapWindow=false, tapClose=false;
   pd_tab tapTab=PD_TAB_PARTY;
   int tap_at(int x, int y) const;

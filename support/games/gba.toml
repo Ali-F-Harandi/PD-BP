@@ -1,0 +1,225 @@
+# The official Game Boy Advance games, and the files read as one of them.
+# support/README.md has the format.
+
+[[game]]
+name = "FireRed"
+official = true
+manual_by_hand = true
+
+  [[game.tabs]]
+  versions = "USA/Europe, rev 0 and 1"
+  yes = ["Party", "Bag", "Battle", "Map", "Dex", "Guide"]
+
+  [[game.tabs]]
+  versions = "ES / DE / FR / IT / JP"
+  yes = ["Party", "Bag", "Battle", "Map", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "USA/Europe rev 1"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Trainer card", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map", "Wild pin 63"]
+
+  [[game.features]]
+  versions = "USA/Europe rev 0"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map"]
+  no = ["Trainer card", "Wild pin"]
+
+  [[game.features]]
+  versions = "ES"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Trainer card 49", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map"]
+  no = ["Wild pin"]
+
+  [[game.features]]
+  versions = "DE / FR / IT"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Trainer card 49", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map"]
+  no = ["Wild pin"]
+
+  [[game.features]]
+  versions = "JP"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map"]
+  no = ["Trainer card", "Wild pin"]
+
+[[game]]
+name = "LeafGreen"
+official = true
+manual_by_hand = true
+
+  [[game.tabs]]
+  versions = "USA/Europe, rev 0 and 1"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.tabs]]
+  versions = "ES / DE / FR / IT / JP"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "USA/Europe rev 0 and 1"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Trainer card", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map", "Wild pin 63"]
+
+  [[game.features]]
+  versions = "ES / DE / FR / IT"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Trainer card 49", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map"]
+  no = ["Wild pin"]
+
+  [[game.features]]
+  versions = "JP"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map"]
+  no = ["Trainer card", "Wild pin"]
+
+[[game]]
+name = "Emerald"
+official = true
+manual_by_hand = true
+
+  [[game.tabs]]
+  versions = "USA/Europe"
+  yes = ["Party", "Bag", "Battle", "Map", "Dex", "Guide"]
+
+  [[game.tabs]]
+  versions = "ES / DE / FR / IT / JP"
+  yes = ["Party", "Bag", "Battle", "Map", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "USA/Europe"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Trainer card", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map", "Wild pin 63"]
+
+  [[game.features]]
+  versions = "ES / DE / FR / IT"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Trainer card 49", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map"]
+  no = ["Wild pin"]
+
+  [[game.features]]
+  versions = "JP"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map"]
+  no = ["Trainer card", "Wild pin"]
+
+[[game]]
+name = "Emerald, MWisBest's RTC + RNG fix"
+official = true
+manual = [
+  ["Pokémon Emerald, MWisBest's RTC + RNG fix (its 32-bit RTC and Timer RNG Fix)", "1.0 (plays like the original Emerald)"],
+]
+
+  [[game.tabs]]
+  versions = "1.0"
+  yes = ["Party", "Bag", "Battle", "Map", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "1.0"
+  yes = ["EXPAND 60", "Battle buttons", "One-press picks 60", "POKéMON switch", "Field items 60", "FLY 34 60", "Trainer card", "Field reads 60", "Bike / surf", "Wild encounters", "PC anywhere 60", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map", "Wild pin 63"]
+
+[[game]]
+name = "FireRed / Emerald, randomized"
+official = true
+manual_by_hand = true
+
+  [[game.tabs]]
+  versions = "UPR ZX 4.6.1, USA/Europe"
+  yes = ["Party", "Bag", "Battle", "Map", "Dex"]
+  part = ["Guide"]
+
+  [[game.features]]
+  versions = "FireRed USA/Europe rev 1"
+  yes = ["EXPAND 23", "Battle buttons", "One-press picks 23", "POKéMON switch", "Field items 23", "FLY 23 34", "Trainer card", "Field reads 23", "Bike / surf", "Wild encounters 23", "PC anywhere 23", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map", "Wild pin 63"]
+
+  [[game.features]]
+  versions = "FireRed USA/Europe rev 0"
+  yes = ["EXPAND 23", "Battle buttons", "One-press picks 23", "POKéMON switch", "Field items 23", "FLY 23 34", "Field reads 23", "Bike / surf", "Wild encounters 23", "PC anywhere 23", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map"]
+  no = ["Trainer card", "Wild pin"]
+
+  [[game.features]]
+  versions = "Emerald USA/Europe"
+  yes = ["EXPAND 23", "Battle buttons", "One-press picks 23", "POKéMON switch", "Field items 23", "FLY 23 34", "Trainer card", "Field reads 23", "Bike / surf", "Wild encounters 23", "PC anywhere 23", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag", "FLASH", "Area map", "Wild pin 63"]
+
+[[game]]
+name = "Ruby"
+official = true
+manual_by_hand = true
+
+  [[game.tabs]]
+  versions = "USA, rev 0, 1 and 2"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.tabs]]
+  versions = "ES/DE/FR/IT/JP, rev 0-1"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "USA rev 1 and 2"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Trainer card 118", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag 53", "FLASH", "Area map", "Wild pin 63"]
+  part = ["Field reads 5"]
+
+  [[game.features]]
+  versions = "USA rev 0"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Trainer card 118", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag 53", "FLASH", "Area map"]
+  part = ["Field reads 5"]
+  no = ["Wild pin"]
+
+  [[game.features]]
+  versions = "ES / DE / FR / IT"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "FLASH", "Area map"]
+  part = ["Field reads 5"]
+  no = ["Trainer card 118", "TMs from the bag", "Wild pin"]
+
+  [[game.features]]
+  versions = "JP"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "Field items", "FLY 34", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "FLASH", "Area map"]
+  part = ["Field reads 5"]
+  no = ["POKéMON switch", "Trainer card 118", "TMs from the bag", "Wild pin"]
+
+[[game]]
+name = "Sapphire"
+official = true
+manual_by_hand = true
+
+  [[game.tabs]]
+  versions = "USA, rev 0, 1 and 2"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.tabs]]
+  versions = "ES/DE/FR/IT/JP, rev 0-1"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "USA rev 1 and 2"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Trainer card 118", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag 53", "FLASH", "Area map", "Wild pin 63"]
+  part = ["Field reads 5"]
+
+  [[game.features]]
+  versions = "USA rev 0"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Trainer card 118", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "TMs from the bag 53", "FLASH", "Area map"]
+  part = ["Field reads 5"]
+  no = ["Wild pin"]
+
+  [[game.features]]
+  versions = "ES / DE / FR / IT"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY 34", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "FLASH", "Area map"]
+  part = ["Field reads 5"]
+  no = ["Trainer card 118", "TMs from the bag", "Wild pin"]
+
+  [[game.features]]
+  versions = "JP"
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "Field items", "FLY 34", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 15", "Player look 18", "Shiny odds 19", "FLASH", "Area map"]
+  part = ["Field reads 5"]
+  no = ["POKéMON switch", "Trainer card 118", "TMs from the bag", "Wild pin"]
+
+[[game]]
+name = "Mystery Dungeon: Red Rescue Team"
+official = true
+manual_by_hand = true
+
+  [[game.tabs]]
+  versions = "USA, Europe"
+  yes = ["Party", "Bag"]
+  part = ["Map"]
+  no = ["Battle", "Dex", "Guide"]
+
+  [[game.features]]
+  versions = "USA, Europe"
+  no = ["EXPAND", "Field reads"]
+  na = ["Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY", "Trainer card", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs", "Player look", "Shiny odds", "TMs from the bag", "FLASH", "Area map", "Wild pin"]

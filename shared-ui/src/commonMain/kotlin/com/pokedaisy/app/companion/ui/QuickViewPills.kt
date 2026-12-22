@@ -78,18 +78,22 @@ fun QuickViewPills(
     // The open pill scrolled into view (a phone's row is wider than the screen) when it's picked or the library
     // opens on it: just far enough, a pill's gap to spare.
     val density = LocalDensity.current
-    val gap = with(density) { (m.u * 4).roundToPx() }
+    // Clear of the fade at the row's ends too, where the buttons' keys stand ([fadedEnds]).
+    val gap = with(density) { (if (PadHints.shown && views.size > 1) 28.dp else m.u * 4).roundToPx() }
     // The edges are the Row's; the scroll's content starts at its padding.
     val start = with(density) { contentPadding.calculateLeftPadding(LayoutDirection.Ltr).roundToPx() }
-    val open = edges[selected]?.let { (it.first + start)..(it.last + start) }
-    LaunchedEffect(selected, open, viewport) {
-        if (open == null || viewport == 0) return@LaunchedEffect
+    val lead = if (PadHints.shown && views.size > 1) with(density) { (m.u * 3).roundToPx() } else start
+    val open = edges[selected]?.let { (it.first + lead)..(it.last + lead) }
+    // Again when the row has grown (the counts came in after it was up): scrolled by the old length, it stopped short of the pill.
+    val length = scroll.maxValue
+    LaunchedEffect(selected, open, viewport, length) {
+        if (open == null || viewport == 0 || length == Int.MAX_VALUE) return@LaunchedEffect
         val target = when {
             open.first - gap < scroll.value -> open.first - gap
             open.last + gap > scroll.value + viewport -> open.last + gap - viewport
             else -> return@LaunchedEffect
         }
-        scroll.scrollTo(target.coerceIn(0, scroll.maxValue))
+        scroll.scrollTo(target.coerceIn(0, length))
     }
     // The order while a pill is dragged (the views' own otherwise), the dragged one and how far it's moved from its place.
     var order by remember(views) { androidx.compose.runtime.mutableStateOf(views) }
@@ -101,8 +105,15 @@ fun QuickViewPills(
     // The drag's callbacks outlive recompositions: they read the newest views and callback, never a stale copy.
     val currentViews by androidx.compose.runtime.rememberUpdatedState(views)
     val currentReorder by androidx.compose.runtime.rememberUpdatedState(onReorder)
+    // L / R at the row's ends, where there are buttons: the pills scroll between them, fading out where there's more.
+    val keys = PadHints.shown && views.size > 1
+    val side = if (keys) with(density) { start.toDp() } else 0.dp
+    fun step(by: Int) { views.getOrNull(views.indexOf(selected) + by)?.let(onPick) }
+    Row(modifier.padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
+    if (keys) PadKey("L", Modifier.padding(end = m.u * 2)) { step(-1) }
     Row(
-        modifier.onSizeChanged { viewport = it.width }.horizontalScroll(scroll, enabled = dragging == null).padding(contentPadding),
+        (if (keys) Modifier.weight(1f, fill = false).fadedEnds(scroll) else Modifier).onSizeChanged { viewport = it.width }
+            .horizontalScroll(scroll, enabled = dragging == null).padding(if (keys) PaddingValues(horizontal = m.u * 3) else contentPadding),
         horizontalArrangement = Arrangement.spacedBy(m.u * 4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -164,6 +175,8 @@ fun QuickViewPills(
                     .then(drag),
             ) { onPick(view) }
         }
+    }
+    if (keys) PadKey("R", Modifier.padding(start = m.u * 2)) { step(1) }
     }
 }}
 

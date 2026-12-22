@@ -2,6 +2,7 @@
 #include "pd_randomized.h"
 
 #include "pd_game.h"
+#include "pd_modern_emerald.h"
 #include "pd_save.h"
 
 #include <stdio.h>
@@ -181,7 +182,7 @@ int pd_move_category(const struct pd_game* g, int move) {
 
 static int single_pct(const struct pd_game* g, int atk, int def) {
     int pct;
-    if (pd_randomized_pct(g, atk, def, &pct)) return pct;
+    if (pd_randomized_pct(g, atk, def, &pct) || pd_modern_emerald_pct(g, atk, def, &pct)) return pct;
     const struct pd_text* t = hack_text(g);
     if (!t && pd_own_types && pd_own_types->pct) return pd_own_types->pct(atk, def);
     const struct pd_type_pair* chart = t && t->typeChart ? t->typeChart : pd_type_chart;
@@ -204,7 +205,7 @@ void pd_species_type_pair(const struct pd_game* g, int species, int* t1, int* t2
         pd_own_types->speciesTypes(species, t1, t2);
         return;
     }
-    if (pd_randomized_types(g, species, t1, t2)) return;
+    if (pd_randomized_types(g, species, t1, t2) || pd_modern_emerald_types(g, species, t1, t2)) return;
     const struct pd_text* t = hack_text(g);
     if (t && t->speciesTypes) {
         if (species > 0 && species < t->speciesTypesCount) {

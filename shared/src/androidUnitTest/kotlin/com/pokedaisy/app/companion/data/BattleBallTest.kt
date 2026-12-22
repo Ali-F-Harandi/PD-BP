@@ -32,6 +32,20 @@ class BattleBallTest {
         }
     }
 
+    /** Where every game here keeps the fade's `active` bit ([BattleBall.Fns.paletteActiveOff] / `paletteActiveMask`), read from
+     * its own test of it. Epsilon Emerald's isn't retail's: the throw cleared another field there and the battle went black. */
+    @Test
+    fun fadeActiveBit() {
+        fun at(name: String, cfg: NativeConfig): String? = File(RETAIL_ROM_DIR + name).takeIf { it.isFile }?.let { rom ->
+            val f = BattleBall.find(rom.toOkioPath(), cfg.completeWhenChoseItem, cfg.battlerControllerFuncs)!!
+            "${hex(f.paletteFade)} ${f.paletteActiveOff} ${f.paletteActiveMask}"
+        }
+        at("Pokemon - FireRed Version (USA, Europe) (Rev 1).gba", NATIVE_FIRERED_REV1)?.let { assertEquals("02037AB8 7 128", it) }
+        at("Pokemon - Emerald Version (USA, Europe).gba", NATIVE_EMERALD_RETAIL)?.let { assertEquals("02037FD4 7 128", it) }
+        at("Pokemon Heart and Soul (v2.0.6).gba", NATIVE_HEART_AND_SOUL)?.let { assertEquals("020339DC 15 128", it) }
+        at("Pokemon Epsilon Emerald (v1.0.6).gba", NATIVE_EPSILON_EMERALD_V1_0_6)?.let { assertEquals("02038CB0 17 1", it) }
+    }
+
     /** Every retail FireRed / LeafGreen / Emerald cart here, in every language: its config's functions read from the cart
      * (2026-11-18), Ruby / Sapphire's too. FireRed rev 1, Emerald, Japanese Emerald, German FireRed and Ruby rev 1 were played
      * headless; the others share agbcc's code, the shape checked. */
@@ -108,6 +122,8 @@ class BattleBallTest {
         put16(cwci + 0x06, 0xB510)
         ldrPc(cwci + 0x10, 3, cwci + 0x38) // gPaletteFade
         put16(cwci + 0x12, 0x7BDB)         // ldrb r3, [r3, #15]
+        put16(cwci + 0x14, 0x2B7F)         // cmp r3, #0x7F; bhi
+        put16(cwci + 0x16, 0xD8F8)
         ldrPc(cwci + 0x18, 3, cwci + 0x3C) // gSpecialVar_ItemId
         put16(cwci + 0x1A, 0x0020)
         put16(cwci + 0x1C, 0x2101)

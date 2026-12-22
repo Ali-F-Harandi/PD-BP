@@ -29,6 +29,16 @@ class GameSession(
         private set
     @Volatile var onField = false
         private set
+    /**
+     * What SMART fast-forward slows for outside battles: a menu screen ([menuOpen]) the player is using - a key held, or
+     * one pressed or let go in the last [MENU_IN_USE_MS]. A screen the game plays by itself (a stone's evolution, the
+     * credits, the Hall of Fame: each its own screen routine, so a "menu" to [FfMenuWatch]) runs fast; it slows the
+     * moment the player presses a key in it. [menuOpen] itself stays what the scene speeds and the field jobs go by.
+     */
+    @Volatile var menuInUse = false
+        private set
+    private var lastPlayerKeys = 0
+    private var playerInputAt = Long.MIN_VALUE / 2
     private var fieldFrames = 0
     private var screenPollTick = 0
     private var menuPollFrames = 0
@@ -95,13 +105,29 @@ class GameSession(
 
     /** GBA watcher policy, including shops staying fast; the DS host supplies its existing menu read.
      * [pollInterval] throttles GBA callback polling (e.g., during fast-forward) once gMain is settled;
-     * [RegionMapWatch] is always throttled to [MAP_POLL_INTERVAL] frames to reduce per-frame FFI traffic. */
+     * [RegionMapWatch] is always throttled to [MAP_POLL_INTERVAL] frames to reduce per-frame FFI traffic.
+     * [playerKeys]: the player's own keys this frame (never the app's scripted presses), [nowMs] a monotonic clock, for
+     * [menuInUse]; -1 = a host that doesn't say, where every menu counts as in use (SMART as before). */
     fun observeScreens(
         gba: Boolean,
         dsMenu: Boolean = false,
         reader: MemoryReader = InProcessReader,
         pollInterval: Int = 1,
+        playerKeys: Int = -1,
+        nowMs: Long = 0L,
     ) {
+        observeScreensOnly(gba, dsMenu, reader, pollInterval)
+        menuInUse = menuOpen && menuUsed(playerKeys, nowMs)
+    }
+
+    private fun menuUsed(keys: Int, nowMs: Long): Boolean {
+        if (keys < 0) return true
+        if (keys != 0 || keys != lastPlayerKeys) playerInputAt = nowMs
+        lastPlayerKeys = keys
+        return nowMs - playerInputAt < MENU_IN_USE_MS
+    }
+
+    private fun observeScreensOnly(gba: Boolean, dsMenu: Boolean, reader: MemoryReader, pollInterval: Int) {
         if (!gba) {
             mapOpen = false
             menuOpen = dsMenu
@@ -141,13 +167,16 @@ class GameSession(
 
     fun close() {
         synchronized(lock) { open = false; posted.clear(); fields.clear() }
-        mapOpen = false; menuOpen = false; onField = false; fieldFrames = 0; screenPollTick = 0; menuPollFrames = 0
+        mapOpen = false; menuOpen = false; menuInUse = false; lastPlayerKeys = 0; playerInputAt = Long.MIN_VALUE / 2
+        onField = false; fieldFrames = 0; screenPollTick = 0; menuPollFrames = 0
     }
 
     companion object {
         private const val CALL_WAIT_FRAMES = 120
         private const val FIELD_SETTLE_FRAMES = 20
         private const val MAP_POLL_INTERVAL = 3
+        /** How long after the player's last key a menu screen still counts as in use ([menuInUse]). */
+        const val MENU_IN_USE_MS = 1500L
         private const val SCENE_FIELD = 0
         private const val SCENE_TEXT = 1
         private const val SCENE_OVERLAY = 2

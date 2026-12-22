@@ -6,6 +6,25 @@ package com.pokedaisy.app.companion.data
 // save file's normal block as the game keeps it in RAM, each section at a fixed offset (SaveData's pageInfo table,
 // read from a live game: the sections' sizes never change).
 
+/** Where a Gen 4 trainer block (PlayerProfile) keeps the badges: the game's own region's byte, and Kanto's in HeartGold / SoulSilver (-1: none). */
+data class Gen4BadgeBytes(val region: Int, val kanto: Int = -1) {
+    val total: Int get() = if (kanto >= 0) 16 else 8
+
+    /** The region's badges in the low byte, Kanto's in the high one; [base] is where the trainer block starts in [bytes]. */
+    fun mask(bytes: ByteArray, base: Int = 0): Int {
+        fun byte(o: Int) = bytes.getOrElse(base + o) { 0 }.toInt() and 0xFF
+        return byte(region) or if (kanto >= 0) byte(kanto) shl 8 else 0
+    }
+}
+
+val GEN4_SINNOH_BADGES = Gen4BadgeBytes(region = 0x1A)
+
+// PlayerProfile: johtoBadges at 0x1A, kantoBadges at 0x1F (pokeheartgold's include/player_data.h)
+val GEN4_JOHTO_BADGES = Gen4BadgeBytes(region = 0x1A, kanto = 0x1F)
+
+// Origin HeartGold's PlayerProfile_SetBadgeFlag / TestBadgeFlag (ARM9 0x29428..0x2947C) keep Johto's badges at +0x1C, Kanto's at +0x1F.
+val GEN4_ORIGIN_BADGES = Gen4BadgeBytes(region = 0x1C, kanto = 0x1F)
+
 /** Where one Gen 4 game keeps what the companion reads. */
 data class Gen4Config(
     /** sSaveDataPtr: the SaveData the game is playing. */
@@ -65,9 +84,7 @@ data class Gen4Config(
      * ([readGen4Progress]); -1 = none. */
     val varsFlagsOff: Int = -1,
     val numVars: Int = 0,
-    /** HeartGold / SoulSilver: the Kanto badges' byte in TrainerInfo ([trainerOff] + this; the Johto / Sinnoh badges'
-     * is +0x1A in both games), or -1. */
-    val kantoBadgesOff: Int = -1,
+    val badges: Gen4BadgeBytes = GEN4_SINNOH_BADGES,
     /** The last species id a party record may hold (a bigger one is a bad read). */
     val maxSpecies: Int = 493,
     /** A record's species and form (block B's byte 0x18, bits 3-7) as the species id the tables use: a hack whose forms
@@ -94,7 +111,8 @@ fun readGen4Progress(r: MemoryReader, cfg: Gen4Config, body: Long, hour: Int = g
     val flags = r.readCoreMemory(body + cfg.varsFlagsOff + cfg.numVars * 2, GEN4_FLAG_BYTES)
     if (vars.size < cfg.numVars * 2 || flags.size < GEN4_FLAG_BYTES) return null
     val trainer = r.readCoreMemory(body + cfg.trainerOff, 0x20)
-    val badges = byteArrayOf(trainer.getOrElse(0x1A) { 0 }, if (cfg.kantoBadgesOff >= 0) trainer.getOrElse(cfg.kantoBadgesOff) { 0 } else 0)
+    val mask = cfg.badges.mask(trainer)
+    val badges = byteArrayOf(mask.toByte(), (mask shr 8).toByte())
     return SaveProgress(
         flags, vars,
         flagBanks = listOf(SaveBank(GEN4_BADGE_FLAG, 0, 16) to badges),
@@ -183,6 +201,9 @@ data class Gen4Battle(
      * swaps two). pokeplatinum's `partyOrder`, pokeheartgold's `unk_312C`: the same place in both, found headless on HeartGold
      * (a SHIFT to slot 2 turned battler 0's 0 1 2 3 4 5 into 1 0 2 3 4 5). */
     val offPartyOrder: Int = 0x312C,
+    /** BattleContext's move each battler picked (u16s, pokeheartgold's `unk_30B4`): set before a double battle's target screen
+     * asks who it hits ([readGen4TargetScreen]; headless on HeartGold, both Pokémon's turns). */
+    val offChosenMove: Int = 0x30B4,
     /** Whose ball throw the battle runs, null = the CATCH line isn't offered (a hack whose throw isn't checked). */
     val catchFamily: CatchFamily? = null,
     /** BattleContext.totalTurns and .safariCatchStage (the Timer / Quick Balls', the Safari Ball's). */
@@ -240,8 +261,12 @@ data class Gen4ManagedBattle(
     /** Another of its UI objects (manager +0x234): the waiting panel's handler at +0x57C ([readManagedBattleInput]). */
     val offPanels: Int = 0x234,
     val offPanelFn: Int = 0x57C,
+    /** The waiting panel's id (the bag and the party share one; [readManagedBattleInput] reads it for the target screen). */
+    val offPanelId: Int = 0x580,
     /** The panel's Pokemon: the battle object of the one whose command the game is asking for (a double's second on its turn). */
     val offPanelMon: Int = 0x584,
+    /** The panel's entry a Pokémon (12 bytes, the left one's first): the move it picked from bit 8 ([readManagedTargetScreen]). */
+    val offPanelMoves: Int = 0x534,
     /** Whose ball throw this battle runs ([OriginCatchRules]); null = no CATCH line. */
     val catchFamily: CatchFamily? = null,
     /** The turns gone by in the battle (a u32: the Timer and Quick Balls read it through the routine at 0x02230A18). */
@@ -250,9 +275,8 @@ data class Gen4ManagedBattle(
      * copy of [offPlayerObjs] / [offFoeObjs]'s, which a poke to the first set doesn't reach (headless, a thrown ball). */
     val offCatchPlayerObjs: Int = 0x150,
     val offCatchFoeObjs: Int = 0x16C,
-    /** The BattleSetup's trainer profile pointer, whose badge bytes ([profileBadges]) the throw counts. */
+    /** The BattleSetup's trainer profile pointer, whose badges ([Gen4Config.badges]) the throw counts. */
     val offSetupProfile: Int = 0xF8,
-    val profileBadges: IntArray = intArrayOf(0x1C, 0x1F),
     /** A battle object's condition slots: five u32s 8 bytes apart, the first with any of its low 3 bits set is the one. */
     val objConditions: Int = 0x44,
     val objBaseSpeed: Int = 0x26,
@@ -446,8 +470,7 @@ internal fun gen4HeartGoldFamily(
     flagsOff = 0xDE4 + 0x170 * 2,
     varsFlagsOff = 0xDE4,
     numVars = 0x170,
-    // PlayerProfile: johtoBadges at 0x1A, kantoBadges at 0x1F (include/player_data.h)
-    kantoBadgesOff = 0x1F,
+    badges = GEN4_JOHTO_BADGES,
     // SAVE_POKEGEAR's chunk (0xBAE0) + 4
     pokegearWordOff = 0xBAE4,
     // gOverlayTemplate_Battle; BattleSystem / BattleContext laid out as Platinum's (battleMons at 0x2D40, 0xC0 each:
@@ -497,6 +520,7 @@ val GEN4_ORIGIN_HEARTGOLD = gen4HeartGoldFamily(saveDataPtr = 0x021D11B4, fieldS
     pokedexTables = POKEDEX_ORIGIN,
     flagsOff = 0xEAC + 0x170 * 2,
     varsFlagsOff = 0xEAC,
+    badges = GEN4_ORIGIN_BADGES,
     pokegearWordOff = 0xBC84 + 4,
     battle = null,
     managedBattle = Gen4ManagedBattle(
@@ -872,9 +896,11 @@ internal class Gen4ThrowMon(val species: Int, val level: Int, val hp: Int, val m
 /**
  * The battle's input state for BATTLE BUTTONS ([BATTLE_INPUT_*]), where [Gen4Battle.offBattleInput] is known: while the
  * controller waits for the player (command 5, SELECTION_SCREEN_INPUT), battler 0's selection step says which panel -
- * battle_controller_player.c's SSI states: 1 / 2 the commands, 3 / 4 the moves, 7 / 8 the bag, 9 / 10 the party
- * (headless on HeartGold: 1, 4, 8, 10) - and the touch screen's panel has to be drawn for a pick to land. Anything
- * else in a battle is BUSY; no battle is NONE.
+ * battle_controller_player.c's SSI states: 1 / 2 the commands, 3 / 4 the moves, 5 / 6 a double battle's target screen,
+ * 7 / 8 the bag, 9 / 10 the party (headless on HeartGold: 1, 4, 6, 8, 10) - and the touch screen's panel has to be drawn
+ * for a pick to land. The target screen draws no panel text, so it's taken as it is (its boxes took a tap 6 frames after
+ * the move's, headless; [com.pokedaisy.app.NdsBattleTaps.selectTarget] waits that long). Anything else in a battle is
+ * BUSY; no battle is NONE.
  */
 fun readGen4BattleInput(r: MemoryReader, b: Gen4Battle): Int = readGen4BattleInputAt(r, b).second
 
@@ -898,6 +924,7 @@ fun readGen4BattleInputAt(r: MemoryReader, b: Gen4Battle): Pair<Int, Int> {
     return battler to when (u8(head, battler)) {
         1, 2 -> if (shown) BATTLE_INPUT_ACTION_SELECT else BATTLE_INPUT_BUSY
         3, 4 -> if (shown) BATTLE_INPUT_MOVE_SELECT else BATTLE_INPUT_BUSY
+        5, 6 -> BATTLE_INPUT_TARGET_SELECT
         7, 8 -> BATTLE_INPUT_BAG_OPEN
         9, 10 -> BATTLE_INPUT_PARTY_OPEN
         else -> BATTLE_INPUT_BUSY
@@ -908,7 +935,9 @@ fun readGen4BattleInputAt(r: MemoryReader, b: Gen4Battle): Pair<Int, Int> {
  * Origin HeartGold's battle panels as [readGen4BattleInput]'s states, by the handler the panel object runs while the
  * touch controller waits (headless, a wild and a trainer battle). Not by the panel's id at +0x580: the bag and the party
  * share one, and on the way back to the commands after a turn it still reads the moves' (then the party's) for a few
- * frames while the commands' handler runs, so a move tapped then would land on the command panel.
+ * frames while the commands' handler runs, so a move tapped then would land on the command panel. A double battle's target
+ * screen keeps the moves' handler with the panel id 5 (the moves' is 2), from the move's tap until a box or CANCEL is
+ * tapped (headless, frame by frame).
  */
 fun readManagedBattleInput(r: MemoryReader, b: Gen4ManagedBattle): Int {
     val mgr = u32(r.readCoreMemory(b.managerPtr, 4), 0)
@@ -920,7 +949,9 @@ fun readManagedBattleInput(r: MemoryReader, b: Gen4ManagedBattle): Int {
     if (u32(r.readCoreMemory(ui + b.offUiHandler, 4), 0) == 0L) return BATTLE_INPUT_BUSY
     return when (u32(r.readCoreMemory(panels + b.offPanelFn, 4), 0)) {
         ORIGIN_COMMANDS_FN -> BATTLE_INPUT_ACTION_SELECT
-        ORIGIN_MOVES_FN -> BATTLE_INPUT_MOVE_SELECT
+        ORIGIN_MOVES_FN ->
+            if (u32(r.readCoreMemory(panels + b.offPanelId, 4), 0) == ORIGIN_TARGET_PANEL) BATTLE_INPUT_TARGET_SELECT
+            else BATTLE_INPUT_MOVE_SELECT
         ORIGIN_BAG_FN -> BATTLE_INPUT_BAG_OPEN
         ORIGIN_PARTY_FN -> BATTLE_INPUT_PARTY_OPEN
         else -> BATTLE_INPUT_BUSY
@@ -933,6 +964,8 @@ const val ORIGIN_COMMANDS_FN = 0x02202445L
 const val ORIGIN_MOVES_FN = 0x02202F4DL
 const val ORIGIN_BAG_FN = 0x02202955L
 const val ORIGIN_PARTY_FN = 0x0220270DL
+/** The panel id ([Gen4ManagedBattle.offPanelId]) while the moves' handler runs a double battle's target screen. */
+private const val ORIGIN_TARGET_PANEL = 5L
 
 /**
  * POKéMON on a DS battle's touch screen: where its party screen shows the Pokémon with [personality] (0 top left, 1 top
@@ -1115,7 +1148,7 @@ internal fun readManagedBattle(r: MemoryReader, b: Gen4ManagedBattle, cfg: Gen4C
     val panelMon = if (doubles && inMain(panels)) u32(r.readCoreMemory(panels + b.offPanelMon, 4), 0) else 0L
     val asking = if (inMain(panelMon) && panelMon == u32(head, b.offPlayerObjs + 4)) BATTLE_POS_PLAYER_RIGHT
         else BATTLE_POS_PLAYER_LEFT
-    val throwState = b.catchFamily?.let { family -> managedThrowState(r, b, family, setup, type) }
+    val throwState = b.catchFamily?.let { family -> managedThrowState(r, b, cfg.badges, family, setup, type) }
     return Gen4BattleRead(
         battlers.map { it?.first ?: EMPTY_BATTLE_MON }, battlers.map { it?.second ?: 0L }, foeMons,
         type and GEN4_BATTLE_TRAINER != 0L, doubles, asking, throwState,
@@ -1124,7 +1157,7 @@ internal fun readManagedBattle(r: MemoryReader, b: Gen4ManagedBattle, cfg: Gen4C
 
 /** What Origin HeartGold's throw reads beside the battlers: the foe's and the thrower's objects, the turns and the badges. */
 private fun managedThrowState(
-    r: MemoryReader, b: Gen4ManagedBattle, family: CatchFamily, setup: Long, type: Long,
+    r: MemoryReader, b: Gen4ManagedBattle, badgeBytes: Gen4BadgeBytes, family: CatchFamily, setup: Long, type: Long,
 ): Gen4ThrowState? {
     val mgr = u32(r.readCoreMemory(b.managerPtr, 4), 0)
     val sets = r.readCoreMemory(mgr + b.offCatchPlayerObjs, b.offCatchFoeObjs + 4 - b.offCatchPlayerObjs)
@@ -1137,7 +1170,7 @@ private fun managedThrowState(
     val profile = u32(r.readCoreMemory(setup + b.offSetupProfile, 4), 0)
     val badges = if (inMain(profile)) {
         val p = r.readCoreMemory(profile, 0x20)
-        b.profileBadges.sumOf { u8(p, it).countOneBits() }
+        badgeBytes.mask(p).countOneBits()
     } else -1
     return Gen4ThrowState(
         family, type.toInt(),
@@ -1314,7 +1347,7 @@ fun readGen4Telemetry(r: MemoryReader, cfg: Gen4Config): Telemetry {
         pokedex = readGen4PokedexState(r, cfg, body),
         progress = readGen4Progress(r, cfg, body),
         pcBoxes = DsBoxes.gen4Boxes(r, body),
-        trainerGlance = gen4TrainerGlance(trainer, cfg.pokegear != null),
+        trainerGlance = gen4TrainerGlance(trainer, cfg.badges),
         catchRead = battle?.let { gen4CatchRead(cfg, it) },
     )
 }
@@ -1374,17 +1407,16 @@ internal fun gen4CatchRead(cfg: Gen4Config, battle: Gen4BattleRead): CatchRead? 
 
 /**
  * HOME's TRAINER card from a Gen 4 PlayerProfile and the play time after it ([trainer]: 0x28 bytes from
- * [Gen4Config.trainerOff]): the name (eight characters of the game's own), the OT ID at +0x10, the badges' byte at +0x1A ([twoRegions]: HeartGold / SoulSilver's
- * Kanto badges at +0x1F, as the second eight), the hours (u16) and minutes at +0x22 / +0x24. Read back from a player's
+ * [Gen4Config.trainerOff]): the name (eight characters of the game's own), the OT ID at +0x10, the [badges] (HeartGold / SoulSilver's
+ * Kanto badges as the second eight), the hours (u16) and minutes at +0x22 / +0x24. Read back from a player's
  * HeartGold in memory (2026-12-04: 16 badges, 20:36). Null for a block that isn't a save's (hours past the games' 999).
  */
-internal fun gen4TrainerGlance(trainer: ByteArray, twoRegions: Boolean): TrainerGlance? {
+internal fun gen4TrainerGlance(trainer: ByteArray, badges: Gen4BadgeBytes): TrainerGlance? {
     if (trainer.size < 0x26) return null
     val hours = u16(trainer, 0x22)
     val minutes = u8(trainer, 0x24)
     if (hours > 999 || minutes > 59) return null
-    val badges = u8(trainer, 0x1A) or if (twoRegions) u8(trainer, 0x1F) shl 8 else 0
-    return TrainerGlance(Gen4Text.name(trainer, 0, 8), u16(trainer, 0x10), hours, minutes, badges)
+    return TrainerGlance(Gen4Text.name(trainer, 0, 8), u16(trainer, 0x10), hours, minutes, badges.mask(trainer))
 }
 
 /** REPEL's kinds on a Gen 4 game, weakest first: item id and steps (Platinum's REPEL / SUPER REPEL / MAX REPEL). */

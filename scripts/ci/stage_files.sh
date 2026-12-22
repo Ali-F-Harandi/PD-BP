@@ -26,7 +26,8 @@ else
   echo "!! no build/vita/pokedaisy.vpk: this release has no PS Vita build"
 fi
 cp source-out/*-source.tar.gz "$dir/"
-if [ -d ios-out ]; then cp ios-out/PokeDaisy.ipa ios-out/*source.json "$dir/"; fi # source.json for a release only
+# source.json for a release only. No IPA: the app failed its launch check (ios_release.sh), the release goes without iOS.
+if [ -f ios-out/PokeDaisy.ipa ]; then cp ios-out/PokeDaisy.ipa ios-out/*source.json "$dir/"; else echo "WARNING: no iOS app in this release"; fi
 ls -l "$dir"
 n=$(ls "$dir"/*.zip | wc -l)
 [ "$n" -eq 8 ] || { echo "expected 8 zips (six Linux, one Windows, one Mac), found $n"; exit 1; }

@@ -207,7 +207,7 @@ private fun DocsContents(ui: DocsUiState, manual: DocsApi.Manual, m: GbaTextMetr
                             over = (if (hit.heading != null) hit.pageTitle else manual.section(manual.page(hit.page)?.section ?: "")?.title ?: "").uppercase(),
                             title = hit.heading ?: hit.pageTitle,
                             text = marked(hit.snippet, hit.marks),
-                            m = m, small = small, divider = i < hits.lastIndex,
+                            m = m, small = small, divider = i < hits.lastIndex, stripe = i % 2 == 1,
                         ) { ui.open(hit.page, hit.anchor) }
                     }
                 }
@@ -223,7 +223,7 @@ private fun DocsContents(ui: DocsUiState, manual: DocsApi.Manual, m: GbaTextMetr
                     }
                     section.pages.mapNotNull(manual::page).forEachIndexed { i, page ->
                         item(key = page.slug) {
-                            DocsRow(null, page.title, AnnotatedString(page.summary), m, small, divider = i < section.pages.lastIndex) { ui.open(page.slug) }
+                            DocsRow(null, page.title, AnnotatedString(page.summary), m, small, divider = i < section.pages.lastIndex, stripe = i % 2 == 1) { ui.open(page.slug) }
                         }
                     }
                 }
@@ -243,10 +243,10 @@ private fun marked(text: String, marks: List<IntRange>): AnnotatedString = build
 @Composable
 private fun DocsRow(
     over: String?, title: String, text: AnnotatedString, m: GbaTextMetrics, small: GbaTextMetrics,
-    divider: Boolean, onClick: () -> Unit,
+    divider: Boolean, stripe: Boolean, onClick: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().rowBand(stripe)
             .soundClickable(onClick = onClick)
             .then(if (divider) Modifier.drawRowDividerBehind(m) else Modifier)
             .padding(horizontal = m.u * 8, vertical = m.u * 5),

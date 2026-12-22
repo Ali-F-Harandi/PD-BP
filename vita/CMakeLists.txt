@@ -122,7 +122,7 @@ target_link_libraries(pokedaisy.elf mgba pd_vita2d
     SceAppMgr_stub ScePgf_stub ScePvf_stub ScePower_stub SceRtc_stub SceSysmodule_stub SceTouch_stub
     SceKernelDmacMgr_stub m)
 set_source_files_properties("${CPP}/pk_call.c" PROPERTIES COMPILE_DEFINITIONS "__thread=")
-target_link_options(pokedaisy.elf PRIVATE -Wl,-q -Wl,--wrap=sceKernelCreateThread -Wl,--wrap=pd_mixer_attach -Wl,--wrap=pd_mixer_frame -Wl,--wrap=pd_mixer_release)
+target_link_options(pokedaisy.elf PRIVATE -Wl,-q "-Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/sce_room.ld" -Wl,--wrap=sceKernelCreateThread -Wl,--wrap=pd_mixer_attach -Wl,--wrap=pd_mixer_frame -Wl,--wrap=pd_mixer_release)
 
 # The licences, shipped in the .vpk as licenses.txt (app0:licenses.txt, beside eboot.bin): a short head, the repo's NOTICE,
 # then the full text of each licence the build carries, as the Switch's (linux/licenses.cmake) puts in its .nro. A

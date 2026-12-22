@@ -214,6 +214,7 @@ static void shot(const char* name) {
     int outH = wings ? sh : 240, outW = sw * outH / sh, x0 = (400 - outW) / 2, y0 = (240 - outH) / 2;
     for (int y = 0; y < outH; y++) {
         for (int x = 0; x < outW; x++) {
+            if (x0 + x < 0 || x0 + x >= 400) continue; // EXPAND at 1.5x is a pixel wider at each side
             uint32_t p = src[(y * sh / outH) * stride + x * sw / outW];
             out[(y0 + y) * 400 + x0 + x] = 0xFF000000 | (p & 0xFF) << 16 | (p & 0xFF00) | (p >> 16 & 0xFF);
         }

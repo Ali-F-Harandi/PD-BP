@@ -394,7 +394,7 @@ const websiteLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: 
   .t2 { left: -24px; top: 30px; animation-delay: 1.5s; }
   @keyframes twinkle { 0%, 86% { opacity: 0; transform: scale(0.5); } 88% { opacity: 1; transform: scale(1); } 94% { opacity: 1; transform: scale(1.4); } 98% { opacity: 0; } }
 
-  .hero-title { font-size: var(--t-xxl); line-height: 1; letter-spacing: 0.0625em; font-weight: 700; text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 rgba(29, 27, 38, 0.15); }
+  .hero-title { font-size: var(--t-xxl); line-height: 1; font-weight: 700; text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 rgba(29, 27, 38, 0.15); }
   .drop-letter { display: inline-block; }
   :global(.js) .drop-letter { animation: drop 0.6s var(--step) both; animation-delay: calc(0.15s + var(--d) * 60ms); }
   @keyframes drop {
@@ -411,14 +411,14 @@ const websiteLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: 
   .community { margin-top: 18px; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: stretch; }
   .community .btn { justify-content: center; }
   .platforms, .downloads, .tick, .tab-name { font-family: var(--font-pixel); }
-  .platforms { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); text-decoration: none; font-size: var(--t-s); letter-spacing: 0.0625em; }
+  .platforms { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); text-decoration: none; font-size: var(--t-s); }
   .platforms span { margin-left: 4px; }
   .platforms:hover span { color: var(--red); text-decoration: underline; }
   /* Every file downloaded: GitHub's count plus the site's own, counted at build, refreshed in the browser. Big: it's the proof. */
   .downloads { display: inline-flex; align-items: center; gap: 14px; margin-top: 36px; text-decoration: none; color: var(--ink); }
   .downloads[hidden] { display: none; }
-  .dl-count { font-size: calc(var(--t-xl) * 0.85); line-height: 1; font-weight: 700; letter-spacing: 0.0625em; }
-  .dl-label { font-size: var(--t-m); color: var(--muted); letter-spacing: 0.0625em; }
+  .dl-count { font-size: calc(var(--t-xl) * 0.85); line-height: 1; font-weight: 700; }
+  .dl-label { font-size: var(--t-m); color: var(--muted); }
   .downloads:hover .dl-count { color: var(--red); }
   /* The facts under it, each behind a small red square (so a wrapped line still reads as a list). */
   .hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; margin-top: 14px; }
@@ -454,7 +454,7 @@ const websiteLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: 
   .tabs-screen img.on { opacity: 1; }
   .tabs-list { display: grid; gap: 4px; }
   .tab-item { display: grid; gap: 2px; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 10px 14px; cursor: pointer; }
-  .tab-name { display: flex; align-items: center; gap: 8px; font-size: var(--t-m); letter-spacing: 0.0625em; color: var(--muted); }
+  .tab-name { display: flex; align-items: center; gap: 8px; font-size: var(--t-m); color: var(--muted); }
   .tab-text { display: none; color: var(--ink-2); font-family: var(--font-read); line-height: 1.5; }
   .tab-item:hover .tab-name { color: var(--ink); }
   .tab-item.on { background: var(--card); filter: var(--hard-shadow); }
@@ -499,7 +499,7 @@ const websiteLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: 
     filter: var(--hard-shadow); transition: transform 0.2s steps(2);
   }
   .player-item:hover .player-icon { transform: rotate(-8deg) translateY(calc(var(--px) * -2)); }
-  .player-name { font-size: var(--t-m); margin-bottom: 6px; font-weight: 700; letter-spacing: 0.0625em; }
+  .player-name { font-size: var(--t-m); margin-bottom: 6px; font-weight: 700; }
 
   /* Release */
   .release { filter: var(--hard-shadow); display: grid; gap: 24px; padding: calc(var(--px) * 9); }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
@@ -29,6 +30,8 @@ import com.pokedaisy.app.companion.ui.OptionListWindow
 import com.pokedaisy.app.companion.ui.OptionOverlay
 import com.pokedaisy.app.companion.ui.OptionTitleWindow
 import com.pokedaisy.app.companion.ui.InfoRows
+import com.pokedaisy.app.companion.ui.dpadScroll
+import com.pokedaisy.app.companion.data.WhatWorks
 
 /** The library menu's INFO: everything known about a game, its ROM and its saves, by section. */
 class GameInfo(
@@ -40,10 +43,12 @@ class GameInfo(
     val bestEffortSha1: String? = null,
     /** A ROM of a Gen 3 base game the app doesn't know: PICK A GAME (WHICH GAME IS THIS?). */
     val gamePick: GamePick? = null,
-    /** A game its makers asked PokéDaisy not to read ([com.pokedaisy.app.companion.data.BlockedGames]): its button. */
+    /** A game its makers asked PokeDaisy not to read ([com.pokedaisy.app.companion.data.BlockedGames]): its button. */
     val blocked: com.pokedaisy.app.companion.data.BlockedGame? = null,
     /** A ROM the app doesn't read that an official kit fits (matched on the device): GET THE KIT, by the kit's id. */
     val officialKit: String? = null,
+    /** WHAT WORKS HERE's page, for a game the app reads by itself ([GameInfoDetails.whatWorks]). */
+    val works: WhatWorks? = null,
 ) {
     class Section(val title: String, val rows: List<Pair<String, String>>)
 
@@ -66,6 +71,11 @@ fun GameInfoDialog(
     onGetKit: (String) -> Unit = {},
 ) {
     var picking by remember { mutableStateOf(false) }
+    var works by remember { mutableStateOf(false) }
+    if (works && info.works != null) {
+        WhatWorksPage(info.title, info.works, m, small) { works = false }
+        return
+    }
     OptionOverlay(onDismiss, Modifier.widthIn(max = 1100.dp).fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             OptionTitleWindow(tr("INFO"), m, trailing = info.title, onBack = onDismiss)
@@ -102,6 +112,9 @@ fun GameInfoDialog(
                         // A blocked game's own link (its makers' Discord): where to ask about it, not us.
                         OptionButton(tr(a.label), m, onClick = { onOpenUrl(a.url) })
                     }
+                    info.works?.let {
+                        OptionButton(tr("WHAT WORKS HERE"), m, onClick = { works = true })
+                    }
                     info.gamePick?.let {
                         // The game it's a version of, picked here rather than on the companion.
                         OptionButton(tk("PICK A GAME"), m, onClick = { picking = true })
@@ -127,6 +140,23 @@ fun GameInfoDialog(
             onPick = { picking = false; onPickGame(gp, it) },
             onDismiss = { picking = false },
         )
+    }
+}
+
+/** INFO's WHAT WORKS HERE: what's missing or partly there by name, then everything that works. */
+@Composable
+private fun WhatWorksPage(title: String, works: WhatWorks, m: GbaTextMetrics, small: GbaTextMetrics, onBack: () -> Unit) {
+    OptionOverlay(onBack, Modifier.widthIn(max = 1100.dp).fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            OptionTitleWindow(tr("WHAT WORKS HERE"), m, trailing = title, onBack = onBack)
+            Spacer(Modifier.height(m.u * 4))
+            OptionListWindow(m, Modifier.fillMaxWidth().weight(1f)) {
+                val scroll = rememberScrollState()
+                Column(Modifier.fillMaxSize().padding(horizontal = m.u * 4).dpadScroll(scroll, RectangleShape, small.lineHeight * 3).verticalScroll(scroll)) {
+                    InfoRows(GameInfoDetails.worksLine(works), GameInfoDetails.worksRows(works), first = true, m, small, Int.MAX_VALUE, 0.24f, labelLines = 4)
+                }
+            }
+        }
     }
 }
 

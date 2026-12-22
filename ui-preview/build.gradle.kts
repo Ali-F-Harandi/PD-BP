@@ -125,6 +125,8 @@ tasks.register<JavaExec>("render") {
     // -Plang=JA / FR / DE / IT / ES / BR / PT / KO / ZH: the app's text in that language.
     systemProperty("lang", (project.findProperty("lang") as String?) ?: "")
     // -Pdark=true: every screen in DARK MODE (pair with -Pout=build/shots-dark).
+    // -Ppad=true: a device with buttons, the L / R marks on (PadHints).
+    systemProperty("pad", (project.findProperty("pad") as String?) ?: "")
     systemProperty("dark", (project.findProperty("dark") as String?) ?: "")
     // -PflagsOff=true: the next release's two batches off, as players have the app now (FlaggedFeatures).
     systemProperty("flagsOff", (project.findProperty("flagsOff") as String?) ?: "")
@@ -196,6 +198,8 @@ tasks.register<JavaExec>("docsShots") {
     systemProperty("docs", "true")
     systemProperty("game", "FIRERED")
     systemProperty("lang", "")
+    // -Ppad=true: a device with buttons, the L / R marks on (PadHints).
+    systemProperty("pad", (project.findProperty("pad") as String?) ?: "")
     systemProperty("dark", (project.findProperty("dark") as String?) ?: "")
     systemProperty("companionW", "")
     systemProperty("companionH", "")

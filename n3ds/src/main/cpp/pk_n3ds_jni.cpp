@@ -16,6 +16,13 @@
 #include <media/NdkImageReader.h>
 #include <dlfcn.h>
 #include <jni.h>
+#ifdef PK_N3DS_PROFILE
+#include <sys/system_properties.h>
+
+#include <cstdlib>
+
+#include <fmt/format.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -54,6 +61,7 @@
 #include "core/perf_stats.h"
 #include "video_core/gpu.h"
 #ifdef PK_N3DS_RF
+#include "common/diagnostics.h"
 #include "video_core/pk_zoom.h" // BATTLE ZOOM: our Azahar RF patch (EXPAND is Azahar RF's own wide_top_screen)
 #else
 #include "video_core/pk_wide.h" // EXPAND / BATTLE ZOOM: our Azahar patch
@@ -306,6 +314,8 @@ bool requestPending = false;
 
 bool initialized = false;
 
+#include "pk_n3ds_profile.h" // nothing but in a profiling build
+
 // Reads of the game's memory, also between two RunLoop calls (the companion's sample: a consistent copy).
 struct ReadJob {
     std::vector<std::pair<u32, u32>> ranges; // address, length
@@ -465,15 +475,26 @@ JNIEXPORT jboolean JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_init(JNIEnv* e
     FileUtil::SetUserPath(); // first: Azahar sets its paths once; on Android they're "/..." under the user folder
 #ifdef PK_N3DS_RF
     // Azahar RF builds its pipelines its own way: its shader caches stay apart from Azahar's (the saves are shared).
-    const std::string rfShaders = FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "shaders-rf/";
+    std::string rfShaders = FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "shaders-rf";
+#ifdef PK_N3DS_PROFILE
+    if (const std::string own = pkProfileProperty("shaders"); !own.empty()) rfShaders += "-" + own;
+#endif
+    rfShaders += "/";
     FileUtil::CreateFullPath(rfShaders);
     FileUtil::UpdateUserPath(FileUtil::UserPath::ShaderDir, rfShaders);
 #endif
     Common::Log::Initialize();
     Common::Log::Start();
     Common::Log::Filter filter;
+#ifdef PK_N3DS_PROFILE
+    filter.ParseFilterString("*:Info"); // the hitch tracker's summaries (<user folder>/log/azahar_log.txt)
+#else
     filter.ParseFilterString("*:Warning");
+#endif
     Common::Log::SetGlobalFilter(filter);
+#if defined(PK_N3DS_PROFILE) && defined(PK_N3DS_RF)
+    Common::Diagnostics::LoadControlFile(); // <user folder>/diag.txt: "comparison=off" for steady numbers
+#endif
 
     Settings::values.graphics_api = Settings::GraphicsAPI::Vulkan;
     Settings::values.use_cpu_jit = true;
@@ -548,6 +569,9 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
     windows[1] = two ? std::make_unique<PkWindow>(surfaces[1], true) : nullptr;
     windows[0] = std::make_unique<PkWindow>(surfaces[0], false);
     applyWide();
+#ifdef PK_N3DS_PROFILE
+    pkProfileSettings();
+#endif
     FileUtil::SetCurrentRomPath(path);
     Frontend::RegisterDefaultApplets(system);
     system.ApplySettings();
@@ -578,6 +602,9 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
         }
         runRequests(system);
         runReads(system);
+#ifdef PK_N3DS_PROFILE
+        pkProfileTick(system);
+#endif
         if (paused) {
             std::unique_lock lock(pauseMutex);
             // Polled as well: a request's notify can come between this check and the wait.
@@ -602,6 +629,7 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
             break;
         }
         // The speed line every 5 s (logcat pokedaisy/n3ds): what to read first when a game runs slow.
+#ifndef PK_N3DS_PROFILE // (pkProfileTick takes the counters itself)
         if (const auto now = std::chrono::steady_clock::now(); now - lastPerf > std::chrono::seconds(5)) {
             lastPerf = now;
             const auto stats = system.GetAndResetPerfStats();
@@ -611,6 +639,7 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
                   stats.time_swap * 1000, stats.time_hle_svc * 1000, stats.time_hle_ipc * 1000,
                   stats.time_remaining * 1000);
         }
+#endif
         if (r == Core::System::ResultStatus::Success) continue;
         if (r == Core::System::ResultStatus::ShutdownRequested) break;
         PKLOG("run loop: %d %s", static_cast<int>(r), system.GetStatusDetails().c_str());

@@ -218,7 +218,7 @@ private fun CoverGameList(games: List<GameHit>, m: GbaTextMetrics, onOpen: (Game
         GbaText(tr("WHICH GAME?"), OptionColors.muted, OptionColors.mutedShadow, m, Modifier.padding(horizontal = m.u * 8))
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             itemsIndexed(games) { i, g ->
-                OptionLine(g.name, null, selected = false, m, divider = i < games.lastIndex) { onOpen(g) }
+                OptionLine(g.name, null, selected = false, m, divider = i < games.lastIndex, stripe = i % 2 == 1) { onOpen(g) }
             }
         }
     }

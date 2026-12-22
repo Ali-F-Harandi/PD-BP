@@ -159,7 +159,7 @@ void lib_draw_logo_24(struct pd_canvas* c, int x, int y) {
     draw_small(c, &smallLogo, x, y);
 }
 
-// --- the PokéDaisy page (the app's DaisyBackdrop, still): its light page, three soft blobs, a faint dot grid and the mark
+// --- the PokeDaisy page (the app's DaisyBackdrop, still): its light page, three soft blobs, a faint dot grid and the mark
 // floating faintly where the site's petals are; at night the blobs glow plum, amber and indigo on ink. Worked out once a
 // size and kept: per pixel it's too slow to redraw. ---
 
@@ -578,7 +578,7 @@ static void view_chip(struct pd_canvas* c, int x, int y, int w, int h, int view,
 }
 
 static void games_page(struct pd_library* l, struct pd_canvas* c) {
-    lib_title(c, "POKéDAISY", NULL, true);
+    lib_title(c, "POKEDAISY", NULL, true);
     // The views as chips under the title, sharing its width (L / R step them).
     int y = TITLE_Y + TITLE_H + LIB_M, h = 20, gap = 3, x = PAGE_X;
     int room = PAGE_W - gap * (PD_VIEW_COUNT - 1);

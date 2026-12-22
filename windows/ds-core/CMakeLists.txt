@@ -127,6 +127,7 @@ add_library(pd_ds_presentation STATIC
     ${ROOT}/linux/dsperate/map_view.cpp
     ${ROOT}/linux/dsperate/map_art.cpp
     ${ROOT}/linux/dsperate/battle_moves.cpp
+    ${ROOT}/linux/dsperate/boundless.cpp
     ${APP}/pk_nds_field.cpp)
 add_dependencies(pd_ds_presentation ds-app-data)
 # SIDE BARS' pictures (side_bars.c): zlib's puff, as the host's covers, without its warnings.

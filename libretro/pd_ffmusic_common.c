@@ -45,7 +45,8 @@ uint32_t pd_ffm_live_key(pd_ffm_read_fn read, void* ctx) {
 }
 
 void pd_ffm_clip_path(const char* dir, uint32_t header, char* out, size_t n) {
-    snprintf(out, n, "%s/song_%07x.pdfm", dir, (unsigned) header);
+    // A Game Boy song's (GBM_KEY's 0x0F......) has a name of its own since 1.7.2: those recorded before crackle.
+    snprintf(out, n, "%s/%s_%07x.pdfm", dir, header >> 24 == 0x0F ? "gbsong2" : "song", (unsigned) header);
 }
 
 int pd_ffm_clip_load(const char* dir, uint32_t header, struct pd_ffm_clip* out) {

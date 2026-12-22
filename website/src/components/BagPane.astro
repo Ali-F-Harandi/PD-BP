@@ -16,15 +16,15 @@ const items = [
 ---
 <div class="pane bag-pane" data-pane="bag">
   <div class="bag-tabs">
-    {pockets.map((p, i) => <span class:list={['bag-tab t24', i === 0 ? 'f-bagTabOn on' : 'f-bagTab']}>{p}</span>)}
+    {pockets.map((p, i) => <span class:list={['bag-tab t19', i === 0 ? 'f-bagTabOn on' : 'f-bagTab']}>{p}</span>)}
   </div>
   <div class="bag-list f-bagPanel">
     {items.map((it, i) => (
       <div class:list={['bag-row', i === 0 && 'sel']} data-item={i}>
         <span class="bag-cur"><Pixel name="cursor" scale={1.334} /></span>
-        <span class="bag-name t32">{it.name}</span>
+        <span class="bag-name t26">{it.name}</span>
         {!it.field && <span class="bag-act"><Pixel name="orb" scale={1} /></span>}
-        <span class="bag-n t32">×{it.n}</span>
+        <span class="bag-n t26">×{it.n}</span>
       </div>
     ))}
   </div>
@@ -32,10 +32,10 @@ const items = [
     <span class="bag-icon f-bagIcon">
       {items.map((it, i) => <span class:list={['bag-pic', i === 0 && 'on']} data-pic={i}><Pixel name={it.icon} scale={2} /></span>)}
     </span>
-    {items.map((it, i) => <p class:list={['bag-text t24', i === 0 && 'on']} data-text={i}>{it.text}</p>)}
+    {items.map((it, i) => <p class:list={['bag-text t19', i === 0 && 'on']} data-text={i}>{it.text}</p>)}
   </div>
-  <span class="bag-btn f-appBtn t32" data-b="use" style="top:316px">USE</span>
-  <span class="bag-btn f-appBtn t32" data-b="give" style="top:380px">GIVE</span>
+  <span class="bag-btn f-appBtn t26" data-b="use" style="top:316px">USE</span>
+  <span class="bag-btn f-appBtn t26" data-b="give" style="top:380px">GIVE</span>
 </div>
 
 <style is:global>

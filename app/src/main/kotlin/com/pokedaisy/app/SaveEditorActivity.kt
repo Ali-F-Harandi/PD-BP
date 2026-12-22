@@ -161,8 +161,9 @@ class SaveEditorActivity : ComponentActivity() {
         if (path == null && !tradeOnly && !pick && !palParkOnly && !collectionOnly && !transferOnly) { finish(); return }
         // The editor's text a step smaller everywhere (the user's call: more of the save on screen), like Settings':
         // a font pixel down, so it stays crisp.
+        edgeToEdge()
         setContent {
-            AppTheme { com.pokedaisy.app.companion.ui.SnowOver { com.pokedaisy.app.companion.ui.BackgroundTasksOver {
+            AppTheme { EdgePage(inside = true) { com.pokedaisy.app.companion.ui.SnowOver { com.pokedaisy.app.companion.ui.BackgroundTasksOver {
                 com.pokedaisy.app.companion.ui.SaveEditorText {
                     // The D-pad's pop-ups (focus in, out and back, B closes the newest) and where it starts ([FocusStarts]).
                     androidx.compose.runtime.CompositionLocalProvider(
@@ -172,7 +173,7 @@ class SaveEditorActivity : ComponentActivity() {
                         Box(Modifier.fillMaxSize().onFocusChanged { composeHasFocus = it.hasFocus }) { Root() }
                     }
                 }
-            } } }
+            } } } }
         }
         when {
             path != null && tradeOnly -> openTradeFrom(File(path))

@@ -89,6 +89,12 @@ internal object ModernButtons {
         else Triple(lerp(paper, of, 0.4f), lerp(paper, of, 0.12f), lerp(paper, of, 0.21f))
     }
 
+    /** A button that can't be pressed now, whatever its colour when it can: its line, its face and its words (the user's call, 2026-12-20: the
+     * main button's blue at half strength was as dark as its grey words). Flat and neutral, the words clear of the face. */
+    val off: Triple<Color, Color, Color>
+        get() = if (OptionColors.dark) Triple(lerp(OptionColors.listFill, Color.White, 0.13f), lerp(OptionColors.listFill, Color.White, 0.06f), lerp(OptionColors.listFill, Color.White, 0.52f))
+        else Triple(Color(0xFFD3D8E2), Color(0xFFEBEEF3), Color(0xFF747C8E))
+
     /** The pattern's colour on a light face. */
     val grain: Color get() = wash
 
@@ -131,14 +137,23 @@ internal val BUTTON_CORNER = 28.dp
 internal fun DrawScope.modernButton(
     base: Color?, enabled: Boolean = true, battle: Boolean = false, chip: Boolean = false, corner: Dp = BUTTON_CORNER, wash: Color? = null,
 ) {
-    val a = if (enabled) 1f else 0.5f
+    val a = 1f
     val d = 1.dp.toPx()
     val full = Size(size.width, size.height - if (chip) 0f else ModernButtons.lift.toPx())
     if (full.width <= 0f || full.height <= 0f) return
+    if (!enabled) {
+        // No rim, no shadow: it lies flat.
+        val (edge, face, _) = ModernButtons.off
+        val round = minOf(full.minDimension / 2f, corner.toPx())
+        drawRoundRect(edge, size = full, cornerRadius = CornerRadius(round))
+        drawRoundRect(face, Offset(d, d), Size(full.width - 2 * d, full.height - 2 * d), CornerRadius((round - d).coerceAtLeast(1f)))
+        return
+    }
     val big = full.height > 70 * d && corner == BUTTON_CORNER
     val r = minOf(full.minDimension / 2f, corner.toPx())
-    val outer = if (chip) 0f else (if (big) 1.5f else 1f) * d
-    val line = (if (base == null) 1.2f else if (big) 2.25f else 1.6f) * d
+    // A hair of a rim, and the button's own line clearly wider than it, the light ones' most of all (the user's call, 2026-12-20).
+    val outer = if (chip) 0f else (if (big) 1f else 0.65f) * d
+    val line = (if (base == null) 1.7f else if (big) 2.6f else 1.9f) * d
     fun rect(b: Brush, i: Float) = drawRoundRect(b, Offset(i, i), Size(full.width - 2 * i, full.height - 2 * i), CornerRadius((r - i).coerceAtLeast(1f)), alpha = a)
     fun flat(c: Color, i: Float) = rect(SolidColor(c), i)
     fun down(vararg s: Pair<Float, Color>) = Brush.verticalGradient(*s, startY = 0f, endY = full.height)
@@ -164,6 +179,22 @@ internal fun DrawScope.modernButton(
         rect(down(0f to top, 0.4f to top, 1f to low), inner)
         if (look != ModernButtons.Look.PLAIN || battle) clipPath(clip) { pattern(look, full, ModernButtons.grain, GRAIN * a, battle) }
     }
+}
+
+/**
+ * A card that stands alone on its page (setup's welcome), framed as the buttons are, only fainter: a thin light rim, a pale line of
+ * the accent inside it, the window's own face (the user's call, 2026-12-20). [corner] is the rim's.
+ */
+internal fun DrawScope.modernCard(corner: Dp) {
+    val d = 1.dp.toPx()
+    val r = minOf(size.minDimension / 2f, corner.toPx())
+    val face = OptionColors.listFill
+    // [drawSoftShadow] widens its corners by the skin's scale: the card's own here.
+    CompanionSkins.MODERN.dropShadow?.let { drawSoftShadow(it, r / CompanionSkins.current.radiusScale) }
+    fun flat(c: Color, i: Float) = drawRoundRect(c, Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i), CornerRadius(r - i))
+    flat(if (OptionColors.dark) lerp(face, Color.White, 0.14f) else Color.White, 0f)
+    flat(lerp(face, ModernButtons.accent, if (OptionColors.dark) 0.34f else 0.2f), d)
+    flat(face, 2.5f * d)
 }
 
 /** The slight shadow under a button and the tab bar. */

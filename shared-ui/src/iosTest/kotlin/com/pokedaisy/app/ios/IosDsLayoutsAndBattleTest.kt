@@ -135,6 +135,12 @@ class IosDsLayoutsAndBattleTest {
                 assertEquals(layout, plan.effectiveLayout, "$label $layout effectiveLayout")
                 val arr = assertNotNull(plan.arrangement, "$label $layout arrangement")
                 assertTrue(arr.top.width > 0 && arr.top.height > 0, "$label $layout top positive")
+                // SIDE BARS keep clear of both screens, under the status bar's strip.
+                val content = assertNotNull(plan.contentRect, "$label $layout content")
+                for (box in listOfNotNull(arr.top, arr.touch)) {
+                    assertTrue(content.left <= box.left && content.right >= box.right &&
+                        content.top <= box.top + 40 && content.bottom >= box.bottom + 40, "$label $layout bars clear of $box")
+                }
                 assertTrue(arr.top.left >= 0 && arr.top.right <= w, "$label $layout top in bounds")
                 assertTrue(arr.top.top >= 0 && arr.top.bottom <= h - 40, "$label $layout top Y in bounds")
                 if (layout == DsLayout.ONE_SCREEN) {

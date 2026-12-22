@@ -56,7 +56,7 @@ bool pd_theme_available(const struct pd_theme* t, time_t now);
 // A limited theme's season as one number (its window's year and kind; New Year in December belongs to the next year), so
 // a host shows its "a seasonal theme is here" notice once a season, not once a run. 0 for a year-round theme.
 int pd_theme_season_key(const struct pd_theme* t, time_t now);
-// The theme a settings file wears: an out-of-season theme falls back to POKéDAISY until its window comes round again.
+// The theme a settings file wears: an out-of-season theme falls back to POKEDAISY until its window comes round again.
 const struct pd_theme* pd_theme_current(const struct pd_settings* s);
 // SIDE BARS' colour on the 3DS: DEFAULT is a Game Boy game's white, black beside a GBA one; THEME a deeper shade of the
 // theme's wash. FLOWERS (pd_page_backdrop) and GAME, BLURRED are the host's to draw over it.

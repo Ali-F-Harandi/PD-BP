@@ -41,6 +41,8 @@ static int cmp_u64(const void* a, const void* b) {
     return x < y ? -1 : x > y;
 }
 
+uint32_t pd_engine_sites_version(void) { return PD_ES_SITES; }
+
 bool pd_engine_sites_find(const uint8_t* rom, size_t size, uint32_t out[PD_ES_COUNT]) {
     memset(out, 0, PD_ES_COUNT * sizeof *out);
     if (PD_ES_GLOBALS != PD_ES_COUNT) return false;

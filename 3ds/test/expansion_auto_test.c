@@ -11,6 +11,7 @@
 #include "../core/pd_expansion_auto.h"
 #include "../core/pd_game.h"
 #include "../core/pd_snapshot.h"
+#include "../core/pd_map.h"
 #include "../core/pd_tables.h"
 
 static uint8_t ram[0x40000], iram[0x8000];
@@ -129,7 +130,72 @@ static void same_as_own(const char* roms, const char* fixtures, const char* file
     free(rom);
 }
 
+// Super Emerald v1.8, which has no config here: expansion 1.18's 12-byte pocket records, the TMs' slots outside SaveBlock1.
+static void super_emerald(const char* roms, const char* fixtures) {
+    size_t size = 0;
+    uint8_t* rom = load(roms, "Pokemon Super Emerald (v1.8).gba", &size);
+    if (!rom) return;
+    if (!fixture(fixtures, "super_emerald")) { free(rom); return; }
+    struct pd_game g;
+    memset(&g, 0, sizeof g);
+    pd_game_detect(&g, rom, size);
+    g.rom = rom;
+    g.romSize = size;
+    pd_game_identify(&g);
+    struct pd_xauto x;
+    struct pd_config* c = pd_xauto_setup(&g, &x);
+    CHECK(c && g.cfg == c, "Super Emerald: not read by itself (check %d)", pd_xauto_why());
+    if (!c) { free(rom); return; }
+    CHECK(pd_xauto_settle(c, &x, rd, NULL) && c->bagStride == 12 && c->bagCount == 5, "Super Emerald: bag (%d, %d)", c->bagStride, c->bagCount);
+    static struct pd_snapshot s;
+    pd_snapshot_read(&s, &g, rd, NULL);
+    CHECK(s.partyCount == 6 && s.money == 185092, "Super Emerald: party %d, money %ld", s.partyCount, s.money);
+    CHECK(s.bag[PD_POCKET_ITEMS].count == 29 && s.bag[PD_POCKET_BALLS].count == 5 && s.bag[PD_POCKET_TMHM].count == 24 &&
+          s.bag[PD_POCKET_BERRIES].count == 15, "Super Emerald: pockets %d %d %d %d", s.bag[PD_POCKET_ITEMS].count,
+          s.bag[PD_POCKET_BALLS].count, s.bag[PD_POCKET_TMHM].count, s.bag[PD_POCKET_BERRIES].count);
+    checked++;
+    pd_xauto_free(c);
+    free(rom);
+}
+
 // Two games read with no config: their tables found, and every global a config needs.
+// Quetzal Alpha 9's Johto: its map groups number their places from 0x100 on, on the game's own sixth map (the app's
+// QuetzalJohtoTest fixture: Violet City, which used to read as Hoenn's third town).
+static void quetzal_johto(const char* roms, const char* fixtures) {
+    size_t size = 0;
+    uint8_t* rom = load(roms, "Pokemon Quetzal (Alpha 9.0) (English).gba", &size);
+    if (!rom) return;
+    if (!fixture(fixtures, "quetzal_johto")) { free(rom); return; }
+    struct pd_game g;
+    memset(&g, 0, sizeof g);
+    pd_game_detect(&g, rom, size);
+    g.rom = rom;
+    g.romSize = size;
+    pd_game_identify(&g);
+    static struct pd_snapshot s;
+    pd_snapshot_read(&s, &g, rd, NULL);
+    CHECK(s.mapGroup == 35 && s.mapsec == 0x102 && !strcmp(pd_mapsec_name(&g, s.mapsec), "Violet City"), "Quetzal's Johto: map %d, place %d (%s)",
+          s.mapGroup, s.mapsec, pd_mapsec_name(&g, s.mapsec));
+    const struct pd_map_art* art = pd_map_art(&g);
+    CHECK(art && art->ok && art->pages == 6, "Quetzal: %d map pages", art ? art->pages : 0);
+    int page = -1, tx = 0, ty = 0;
+    CHECK(pd_map_player_tile(&g, &s, &page, &tx, &ty) && page == 5, "Quetzal's Johto: the player on page %d", page);
+    const char* out = getenv("PD_MAP_OUT"); // the six pages as a PPM to look at, the player's tile in red
+    FILE* f = out && art ? fopen(out, "wb") : NULL;
+    if (f) {
+        fprintf(f, "P6 %d %d 255\n", PD_MAP_W, PD_MAP_H * art->pages);
+        for (int p = 0; p < art->pages; p++)
+            for (int i = 0; i < PD_MAP_W * PD_MAP_H; i++) {
+                uint32_t c = art->page[p][i];
+                if (p == page && i % PD_MAP_W / 8 == tx && i / PD_MAP_W / 8 == ty) c = 0xFF0000;
+                fputc(c >> 16 & 0xFF, f); fputc(c >> 8 & 0xFF, f); fputc(c & 0xFF, f);
+            }
+        fclose(f);
+    }
+    checked++;
+    free(rom);
+}
+
 static void unmapped(const char* roms, const char* file) {
     size_t size = 0;
     uint8_t* rom = load(roms, file, &size);
@@ -170,6 +236,8 @@ int main(int argc, char** argv) {
     const char* fixtures = argc > 2 ? argv[2] : ".";
     same_as_own(roms, fixtures, "Pokemon Wishes of Tomorrow (v1.2.6).gba", "wishes", "wishes_battle");
     same_as_own(roms, fixtures, "Pokemon Generation 3 Evolved (v1.0.26).gba", "gen3_evolved_v1_0_26", "gen3_evolved_v1_0_26_battle");
+    super_emerald(roms, fixtures);
+    quetzal_johto(roms, fixtures);
     unmapped(roms, "Pokemon Homestead (v1.0.1).gba");
     unmapped(roms, "Pokemon Crestfall (v2.1.0).gba");
     unmapped(roms, "Pokemon Journey (v1.0.3).gba");

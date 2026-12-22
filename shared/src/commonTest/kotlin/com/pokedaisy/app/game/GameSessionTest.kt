@@ -87,6 +87,24 @@ class GameSessionTest {
         assertEquals(listOf(true, false, true), busy)
     }
 
+    @Test fun aMenuCountsForSmartOnlyWhileThePlayerUsesIt() {
+        val s = session()
+        val window = GameSession.MENU_IN_USE_MS
+        // A host that gives no keys: every menu is in use (SMART as before).
+        s.observeScreens(false, dsMenu = true); assertTrue(s.menuInUse)
+        // Opened by a press: in use while the key is held and for the window after it's let go.
+        s.observeScreens(false, dsMenu = true, playerKeys = 1, nowMs = 10_000); assertTrue(s.menuInUse)
+        s.observeScreens(false, dsMenu = true, playerKeys = 0, nowMs = 11_000); assertTrue(s.menuInUse)
+        s.observeScreens(false, dsMenu = true, playerKeys = 0, nowMs = 11_000 + window - 1); assertTrue(s.menuInUse)
+        // Left alone (an evolution the game plays, the credits): fast again, the screen still a menu.
+        s.observeScreens(false, dsMenu = true, playerKeys = 0, nowMs = 11_000 + window); assertFalse(s.menuInUse)
+        assertTrue(s.menuOpen)
+        // A press in it: slow at once.
+        s.observeScreens(false, dsMenu = true, playerKeys = 2, nowMs = 20_000); assertTrue(s.menuInUse)
+        // Keys on the field never make a menu: no menu, nothing to slow.
+        s.observeScreens(false, dsMenu = false, playerKeys = 2, nowMs = 20_100); assertFalse(s.menuInUse)
+    }
+
     @Test fun dsMenusBlockGbaActionsAndPlainFieldSettlesWithoutFlickeringThroughFades() {
         val s = session()
         s.observeScreens(false, dsMenu = true)

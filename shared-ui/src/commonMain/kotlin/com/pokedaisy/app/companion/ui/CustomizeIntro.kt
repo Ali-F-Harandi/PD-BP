@@ -52,7 +52,7 @@ fun CustomizeIntro(
                 // Scrolls on a short screen, so the buttons are always there to reach.
                 Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(m.u * 4)) {
                     GbaText(
-                        tr("This update brings new ways to change how PokéDaisy looks: a smooth MODERN view, more themes, fonts and text sizes, and a tab bar you can move.") +
+                        tr("This update brings new ways to change how PokeDaisy looks: a smooth MODERN view, more themes, fonts and text sizes, and a tab bar you can move.") +
                             " " + tr("CUSTOMIZE walks you through them, with a preview of each. It's in SETTINGS > LOOK too."),
                         OptionColors.label, OptionColors.labelShadow, small, maxLines = Int.MAX_VALUE,
                         modifier = Modifier.padding(horizontal = m.u * 4),
@@ -108,7 +108,7 @@ fun AppViewIntro(
                 // Scrolls on a short screen (the RG DS), so KEEP MY CURRENT LOOK is always there to reach.
                 Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(m.u * 4)) {
                     GbaText(
-                        tr("PokéDaisy now comes in two looks: RETRO, the pixel look you know, and MODERN, smooth and round like the newer games.") +
+                        tr("PokeDaisy now comes in two looks: RETRO, the pixel look you know, and MODERN, smooth and round like the newer games.") +
                             " " + tr("Change it any time in SETTINGS > VIEW."),
                         OptionColors.label, OptionColors.labelShadow, small, maxLines = Int.MAX_VALUE,
                         modifier = Modifier.padding(horizontal = m.u * 4),

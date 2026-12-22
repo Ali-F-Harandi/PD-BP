@@ -12,7 +12,7 @@ add_subdirectory("${DSPERATE_DIR}" dsperate EXCLUDE_FROM_ALL)
 set_property(TARGET dsperate_core PROPERTY INTERPROCEDURAL_OPTIMIZATION FALSE)
 # The Android app's DS field read (pk_nds_field.cpp) reads RAM through callbacks only, so it builds here unchanged; its
 # one read of melonDS's GPU lives in pk_nds_field_gpu.cpp, which isn't built here.
-add_library(pd_ds_backend STATIC dsperate/frontend.cpp dsperate/companion.cpp dsperate/map_art.cpp dsperate/battle_moves.cpp ../shared/src/commonMain/cpp/nds/pk_nds_field.cpp)
+add_library(pd_ds_backend STATIC dsperate/frontend.cpp dsperate/companion.cpp dsperate/map_art.cpp dsperate/battle_moves.cpp dsperate/boundless.cpp ../shared/src/commonMain/cpp/nds/pk_nds_field.cpp)
 target_include_directories(pd_ds_backend PRIVATE dsperate ../shared/src/commonMain/cpp/nds ../3ds/desktop)
 target_link_libraries(pd_ds_backend PUBLIC dsperate_core pd_linux_common)
 # The field tables leave each game's unused trailing fields zero on purpose.

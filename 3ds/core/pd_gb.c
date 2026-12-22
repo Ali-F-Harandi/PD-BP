@@ -23,9 +23,10 @@
 
 extern const struct pd_gb_team pd_gb_teams_crystal[], pd_gb_teams_crystal_legacy[], pd_gb_teams_gold[];
 extern const uint16_t pd_gb_internal_to_dex_yellow[], pd_gb_internal_to_dex_pure_rgb[], pd_gb_internal_to_dex_yellow_legacy[], pd_gb_internal_to_dex_brown[], pd_gb_gender_crystal[],
-    pd_gb_gender_prism[], pd_gb_gender_polished[], pd_gb_tm_crystal[], pd_gb_tm_prism[], pd_gb_tm_polished[];
+    pd_gb_gender_prism[], pd_gb_gender_ambrosia[], pd_gb_gender_polished[], pd_gb_tm_crystal[], pd_gb_tm_prism[], pd_gb_tm_ambrosia[], pd_gb_tm_polished[];
 extern const int pd_gb_internal_to_dex_yellow_count, pd_gb_internal_to_dex_pure_rgb_count, pd_gb_internal_to_dex_yellow_legacy_count, pd_gb_internal_to_dex_brown_count, pd_gb_gender_crystal_count,
-    pd_gb_gender_prism_count, pd_gb_gender_polished_count, pd_gb_tm_crystal_count, pd_gb_tm_prism_count,
+    pd_gb_gender_prism_count, pd_gb_gender_ambrosia_count, pd_gb_gender_polished_count, pd_gb_tm_crystal_count, pd_gb_tm_prism_count,
+    pd_gb_tm_ambrosia_count,
     pd_gb_tm_polished_count;
 
 #define POLISHED_NUM_SPECIES 0x123
@@ -150,8 +151,23 @@ const struct pd_gb_config pd_gb_crystal_legacy = {
     .mapGroup = PD_WRAMX(1, 0xDCC0), .backupMapGroup = PD_WRAMX(1, 0xDCB8), .playerGender = PD_WRAMX(1, 0xD47D),
     .landmarks = pd_gb_landmarks_crystal, .landmarkCount = &pd_gb_landmarks_crystal_count,
 };
-// Ambrosia 1.9.0: party / battle +0xB; bag pockets of 40 items and 30 key items (D884, D8D6, D8F6), TMs D84B, money D840.
+// Ambrosia v3.2.0, v3.2.1 and v3.2.2 (GEN2_AMBROSIA): Crystal's engine with its own 253 species, bag sizes, landmarks and party grid.
 const struct pd_gb_config pd_gb_ambrosia = {
+    .gen = 2, .partyCount = PD_WRAMX(1, 0xDCE2), .partyMons = PD_WRAMX(1, 0xDCEA), .numItems = PD_WRAMX(1, 0xD884),
+    .numKeyItems = PD_WRAMX(1, 0xD8D6), .numBalls = PD_WRAMX(1, 0xD8F6), .tmsHms = PD_WRAMX(1, 0xD84B),
+    .money = PD_WRAMX(1, 0xD840), .battleMode = PD_WRAMX(1, 0xD238), .battleMon = 0xC62C,
+    .enemyMon = PD_WRAMX(1, 0xD211), .otPartyCount = PD_WRAMX(1, 0xD28B), .otPartyMons = PD_WRAMX(1, 0xD293),
+    .curOTMon = 0xC663, .genderRatios = pd_gb_gender_ambrosia, .tmItems = pd_gb_tm_ambrosia, .speciesCount = 253,
+    .itemsMax = 40, .ballsMax = 12, .keyItemsMax = 30, .egg = 0xFE, .ambrosiaGender = true,
+    .dexCaught = PD_WRAMX(1, 0xDEA4), .dexSeen = PD_WRAMX(1, 0xDEC4), .dexCount = 253,
+    .mapGroup = PD_WRAMX(1, 0xDCC0), .backupMapGroup = PD_WRAMX(1, 0xDCB8), .playerGender = PD_WRAMX(1, 0xD47D),
+    .landmarks = pd_gb_landmarks_ambrosia, .landmarkCount = &pd_gb_landmarks_ambrosia_count,
+    .tileMap = 0xC4A0, .moveMenuType = PD_WRAMX(1, 0xD240), .outSlot = PD_WRAMX(1, 0xD0DF), .menu2D = 0xCFA1, .menuCursor = 0xCFA9,
+    .cursorTile = 0xED, .partyMenuAction = PD_WRAMX(1, 0xD14C),
+    .gen2SwitchMenuTop = 0x0A, .gen2SwitchMenuRows = 4, .partyGrid = true,
+};
+// Ambrosia 1.9.0: party / battle +0xB; bag pockets of 40 items and 30 key items (D884, D8D6, D8F6), TMs D84B, money D840.
+const struct pd_gb_config pd_gb_ambrosia_1_9 = {
     .gen = 2, .partyCount = PD_WRAMX(1, 0xDCE2), .partyMons = PD_WRAMX(1, 0xDCEA), .numItems = PD_WRAMX(1, 0xD884),
     .numKeyItems = PD_WRAMX(1, 0xD8D6), .numBalls = PD_WRAMX(1, 0xD8F6), .tmsHms = PD_WRAMX(1, 0xD84B),
     .money = PD_WRAMX(1, 0xD840), .battleMode = PD_WRAMX(1, 0xD238), .battleMon = 0xC62C,
@@ -354,6 +370,8 @@ static int gen2_gender(const struct pd_gb_config* g, int species, const uint8_t*
     if (r == 0) return PD_GENDER_MALE;
     if (r == 254) return PD_GENDER_FEMALE;
     if (polished) return formBit ? PD_GENDER_FEMALE : PD_GENDER_MALE;
+    // Ambrosia looks at the lowest bits: Special's (turned over), Defense's, Attack's (turned over).
+    if (g->ambrosiaGender) return r < ((~dv[1] & 1) << 7 | (dv[0] & 1) << 6 | (~dv[0] & 0x10) << 1) ? PD_GENDER_MALE : PD_GENDER_FEMALE;
     return r < ((dv[0] & 0xF0) | (dv[1] >> 4)) ? PD_GENDER_MALE : PD_GENDER_FEMALE;
 }
 
@@ -546,9 +564,11 @@ static void fill_counts(struct pd_gb_config* c) {
     if (c->internalToDex == pd_gb_internal_to_dex_brown) c->internalCount = pd_gb_internal_to_dex_brown_count;
     if (c->genderRatios == pd_gb_gender_crystal) c->genderCount = pd_gb_gender_crystal_count;
     if (c->genderRatios == pd_gb_gender_prism) c->genderCount = pd_gb_gender_prism_count;
+    if (c->genderRatios == pd_gb_gender_ambrosia) c->genderCount = pd_gb_gender_ambrosia_count;
     if (c->genderRatios == pd_gb_gender_polished) c->genderCount = pd_gb_gender_polished_count;
     if (c->tmItems == pd_gb_tm_crystal) c->tmCount = pd_gb_tm_crystal_count;
     if (c->tmItems == pd_gb_tm_prism) c->tmCount = pd_gb_tm_prism_count;
+    if (c->tmItems == pd_gb_tm_ambrosia) c->tmCount = pd_gb_tm_ambrosia_count;
     if (c->tmItems == pd_gb_tm_polished) c->tmCount = pd_gb_tm_polished_count;
 }
 
@@ -582,7 +602,7 @@ void pd_gb_snapshot_read(struct pd_snapshot* s, const struct pd_config* cfg, pd_
         const uint8_t* nick = raw + PD_PARTY_SIZE * monSize + PD_PARTY_SIZE * NAME_LEN;
         for (int i = 0; i < count; i++) {
             struct pd_mon* m = &s->party[s->partyCount];
-            if (!decode_mon(g, raw + i * monSize, g->gen == 2 && !g->polished && head[1 + i] == G2_EGG, m)) continue;
+            if (!decode_mon(g, raw + i * monSize, g->gen == 2 && !g->polished && head[1 + i] == (g->egg ? g->egg : G2_EGG), m)) continue;
             gb_name(nick + i * NAME_LEN, g->gen, g->polished, m->nickname, sizeof m->nickname);
             s->partyCount++;
         }
@@ -938,6 +958,26 @@ static bool icon_gen2(const struct pd_game* g, const struct pd_gb_art* a, int sp
         pal[1] = gbc_rgb(rom, p);
         pal[2] = gbc_rgb(rom, p + 2);
         draw_gen2(tiles, pal, out);
+        return true;
+    }
+    if (a->iconPalNibbles) {
+        const bool egg = species == PD_SPECIES_EGG;
+        const int sp = egg ? a->eggId : species;
+        uint32_t at;
+        if (a->followers) {
+            // Ambrosia: the follower's first 8 tiles, the egg's kept apart.
+            const uint8_t* e = rom + a->followers + 4u * (uint32_t) (sp - 1);
+            at = egg ? a->eggIconAt : art_off(e[0], e[1] | e[2] << 8);
+        } else {
+            // Crystal Legacy: by Dex number, its icons in two banks.
+            const int id = egg ? a->eggIcon : rom[a->monMenuIcons + (uint32_t) sp - 1];
+            const uint32_t t = a->icons + 2u * (uint32_t) id;
+            at = art_off(id < a->splitAt ? a->splitLow : a->splitHigh, rom[t] | rom[t + 1] << 8);
+        }
+        if (at + sizeof tiles > g->romSize) return false;
+        const uint32_t p = a->partyMenuObPals + 8u * (rom[a->iconPalNibbles + (uint32_t) sp - 1] >> 4 & 7);
+        for (int i = 0; i < 4; i++) pal[i] = gbc_rgb(rom, p + 2u * (uint32_t) i);
+        draw_gen2(rom + at, pal, out);
         return true;
     }
     int id = species == PD_SPECIES_EGG ? a->eggIcon : rom[a->monMenuIcons + (uint32_t) species - 1];
@@ -1328,6 +1368,7 @@ bool pd_gb_dex_sprite(const struct pd_game* g, int dex, uint32_t* out) {
 #define GEN2_CHOOSE_POKEMON 0
 #define GEN2_SWITCH 2
 #define GEN2_SUBMENU_TOP 0x0C
+#define GEN2_SUBMENU_LEFT 0x0C
 #define POLISHED_SUBMENU_LEFT 0x0B
 
 static int read8(pd_read_fn read, void* ctx, uint32_t addr) {
@@ -1430,9 +1471,21 @@ static struct pd_gb_party_menu gen2_party_menu(const struct pd_gb_config* c, pd_
     int top = m[0], left = m[1], rows = m[2], cols = m[3], spacing = m[6];
     int y = read8(read, ctx, c->menuCursor);
     if (cols != 1 || spacing != 0x20 || y < 1 || y > rows) return r;
+    if (c->partyGrid && top == 1 && left == 0) {
+        // The grid: no cursor tile, so its own tiles say it's up.
+        uint8_t t[4 * 20 + 1];
+        if (!rd(read, ctx, c->tileMap, t, sizeof t) || t[0] != 0x00 || t[1] != 0x01 || t[4 * 20] != 0x6F) return r;
+        const int n = read8(read, ctx, c->partyCount), act = read8(read, ctx, c->partyMenuAction);
+        if (n < 1 || n > PD_PARTY_SIZE || rows != n || (act != GEN2_CHOOSE_POKEMON && act != GEN2_SWITCH)) return r;
+        r.open = true;
+        r.cursor = y - 1;
+        r.forced = act == GEN2_SWITCH;
+        return r;
+    }
     int ty = top + 2 * (y - 1);
     if (ty >= 18 || left >= 20 || !cursor_shown(c, read, ctx, ty, left, c->cursorTile)) return r;
-    if (top == GEN2_SUBMENU_TOP && left == (c->polished ? POLISHED_SUBMENU_LEFT : c->gen2SwitchMenuLeft ? c->gen2SwitchMenuLeft : GEN2_SUBMENU_TOP) && rows == 3) {
+    if (top == (c->gen2SwitchMenuTop ? c->gen2SwitchMenuTop : GEN2_SUBMENU_TOP) && left == (c->polished ? POLISHED_SUBMENU_LEFT : c->gen2SwitchMenuLeft ? c->gen2SwitchMenuLeft : GEN2_SUBMENU_LEFT) &&
+        rows == (c->gen2SwitchMenuRows ? c->gen2SwitchMenuRows : 3)) {
         r.open = r.submenu = true;
         r.cursor = y - 1;
         return r;

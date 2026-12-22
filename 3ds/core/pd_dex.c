@@ -9,6 +9,7 @@
 
 #include "pd_gb.h"
 #include "pd_map.h"
+#include "pd_modern_emerald.h"
 #include "pd_romart.h"
 #include "pd_smol.h"
 #include "pd_snapshot.h"
@@ -381,7 +382,8 @@ bool pd_dex_entry(const struct pd_game* g, int national, struct pd_dex_entry* ou
     if (b) {
         // gBaseStats: HP ATK DEF SPEED SP.ATK SP.DEF; shown with SPEED last.
         static const int ORDER[6] = { 0, 1, 2, 4, 5, 3 };
-        for (int i = 0; i < 6; i++) out->stats[i] = bs->statsU16 ? u16(b + ORDER[i] * 2) : b[ORDER[i]];
+        for (int i = 0; i < 6; i++) out->stats[i] = bs->statsU16 ? u16(b + ORDER[i] * 2) :
+            bs->oldStatsOff && !pd_modern_emerald_new_stats(g) && b[bs->oldStatsOff + ORDER[i]] ? b[bs->oldStatsOff + ORDER[i]] : b[ORDER[i]];
         out->type1 = b[bs->typesOff];
         out->type2 = b[bs->typesOff + 1];
         int a1, a2;
@@ -494,5 +496,5 @@ int pd_growth_rate(const struct pd_game* g, int species) {
     const struct pd_base_stats* bs = g->cfg->baseStats;
     uint8_t rate = 0;
     uint32_t stride = bs && bs->stride ? (uint32_t) bs->stride : 28;
-    return !g->cfg->expansion && pd_rom_read(g, g->cfg->speciesInfo + (uint32_t) species * stride + 19, &rate, 1) && rate <= 5 ? rate : -1;
+    return !g->cfg->expansion && pd_rom_read(g, g->cfg->speciesInfo + (uint32_t) species * stride + (bs && bs->growthOff ? (uint32_t) bs->growthOff : 19), &rate, 1) && rate <= 5 ? rate : -1;
 }

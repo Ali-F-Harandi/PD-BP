@@ -1,0 +1,2473 @@
+# Every feature players can ask about, and where it works. Read by scripts/gen_support.py with platforms.toml;
+# support/README.md says how to read and change it.
+#
+# [on]: one answer for each build that plays one of the feature's [systems]:
+#   "1.7.1"   it's there, since that version ("yes": there, since a version nobody wrote down)
+#   "no"      not there
+#   { since, state = "part", systems = [...], note = "..." }   partly, or on some of its systems only (the rest: no);
+#             a list of these where the systems came at different times
+# [device]: an answer of its own for one device, over its build's.
+# One of these says how it depends on the game (a "no" for the device stands either way):
+#   needs = "nothing"     works in any game, known or not
+#   needs = "companion"   works in every game the companion reads
+#   tab = "Party"         as that tab does: README's "Supported games"
+#   column = "EXPAND"     docs/ROM_FEATURES.md's column
+#   others = "varies"     neither table has it: [games] have it, [some] in some of their versions or languages only,
+#                         [without] don't; the rest: "varies" (the manual page says), "no" or "yes"
+# Their names are README's without the system's bracket, or a family from platforms.toml.
+# [labels] / [new]: the settings rows and NewFeatures ids it stands for. [flag]: where the code says it, checked:
+#   app = IosCompanionSettings.kt's override, core = the C cores' host.*, ds = the DS / 3DS cores' shell.has*,
+#   shared = SharedSetting.ANDROID_ONLY's name.
+
+# ==== The companion =================================================================================================
+
+[[group]]
+id = "companion"
+name = "The companion"
+
+[[feature]]
+id = "party"
+group = "companion"
+label = "PARTY"
+says = "Your party, live: each Pokémon's summary, stats, moves and what it's weak to."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "party.md"
+tab = "Party"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "dex"
+group = "companion"
+label = "DEX"
+says = "The game's own Pokédex, filled in by your save, with where each Pokémon lives and how it evolves."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "dex.md"
+new = ["SUMMARY_DEX"]
+tab = "Dex"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "map"
+group = "companion"
+label = "MAP"
+says = "The game's own map with you on it. Tap a place for its name."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "map.md"
+tab = "Map"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "area-map"
+group = "companion"
+label = "AREA MAP"
+says = "A cave's, a building's or a town's own map, with its items marked."
+systems = ["gb", "gba"]
+manual = "map.md#caves-and-buildings-the-area-map"
+column = "Area map"
+labels = ["MAP OPENS ON", "MAP ITEMS"]
+new = ["MAP_OPENS_ON", "MAP_ITEMS"]
+flag = { core = "areaMapSupported" }
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "guide"
+group = "companion"
+label = "GUIDE"
+says = "Who you can catch here, the next boss's team, and hints when you're stuck."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "guide.md"
+labels = ["GUIDE HINTS"]
+new = ["GUIDE_HINTS"]
+tab = "Guide"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "bag"
+group = "companion"
+label = "BAG"
+says = "Every pocket, with what each item does."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "bag.md"
+tab = "Bag"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "boxes"
+group = "companion"
+label = "BOXES"
+says = "Your PC boxes, while you play."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "boxes.md"
+new = ["BOXES_TAB", "BOX_TO_BOX", "PC_ITEMS"]
+games = ["gba", "Red / Blue", "Green (Translated)", "gen4", "gen5", "3ds", "Unbound", "Radical Red", "Amethyst", "Sword and Shield Ultimate Plus", "GS Chronicles", "Odyssey", "Gaia", "Orange Islands", "Ultra Violet", "FireRed Rocket Edition", "Ash Gray", "Emerald Kaizo", "Glazed", "SoulGold"]
+some = ["Yellow", "gen2"]
+others = "no"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "1.7.0"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "card"
+group = "companion"
+label = "TRAINER CARD"
+says = "Your trainer card: drawn like the game's where it's been mapped, plain in DS and 3DS games."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "trainer-card.md"
+column = "Trainer card"
+new = ["CRYSTAL_CARD", "GOLD_SILVER_CARD", "GEN1_CARD"]
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = { since = "yes", systems = ["gba"] }
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = { since = "yes", systems = ["gba"] }
+vita = { since = "1.7.2", systems = ["gba"] }
+
+[[feature]]
+id = "states"
+group = "companion"
+label = "STATES"
+says = "Save states with pictures, on their own tab."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "saves.md#save-states"
+needs = "nothing"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = { since = "no", note = "States are in the program's own menu." }
+ds-dsperate = { since = "no", note = "States are in the program's own menu." }
+desktop-3ds = { since = "no", note = "States are in the program's own menu." }
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "achievements"
+group = "companion"
+label = "RETROACHIEVEMENTS"
+says = "Earn and follow achievements as you play (softcore)."
+systems = ["gb", "gba", "ds"]
+manual = "achievements.md"
+needs = "nothing"
+labels = ["RetroAchievements", "ACHIEVEMENT POPUPS", "PROGRESS POPUPS"]
+new = ["RA_POPUPS"]
+device = { switch = "no" }
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "1.7.1"
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "ra-offline"
+group = "companion"
+label = "RAOfflineProxy"
+says = "Achievements earned offline, through the RAOfflineProxy app."
+systems = ["gb", "gba", "ds"]
+manual = "achievements.md#playing-offline-with-raofflineproxy"
+needs = "nothing"
+labels = ["RAOfflineProxy"]
+new = ["RA_PROXY"]
+[feature.on]
+android = "1.7.0"
+ios = "no"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "hunt"
+group = "companion"
+label = "SHINY HUNT"
+says = "Counts a hunt for you: tries, time and odds."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "shiny-hunt.md"
+new = ["SHINY_HUNT", "HUNT_STEP"]
+flag = { core = "huntSupported" }
+games = ["gba", "gen2", "gen4", "gen5", "3ds"]
+without = ["gen1"]
+others = "varies"
+[feature.on]
+android = "1.7.0"
+ios = "yes"
+desktop = { since = "1.7.2", state = "part", note = "Not in Red, Blue and Yellow." }
+ds-melonds = "1.7.2"
+ds-dsperate = "1.7.2"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "missions"
+group = "companion"
+label = "MISSIONS"
+says = "A hack's own mission or quest log, in the few hacks that have one."
+systems = ["gba"]
+manual = "missions.md"
+new = ["MISSIONS_TAB"]
+games = ["Unbound", "Lazarus", "Super Mariomon", "Odyssey", "Rhythm"]
+others = "no"
+[feature.on]
+android = "1.7.0"
+ios = "yes"
+desktop = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "nuzlocke"
+group = "companion"
+label = "NUZLOCKE"
+says = "Keeps score of a run: one catch per area, a faint is final."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "nuzlocke.md"
+labels = ["NUZLOCKE"]
+new = ["NUZLOCKE", "IOS_NUZLOCKE"]
+flag = { app = "nuzlockeSupported", core = "nuzlockeSupported" }
+without = ["Emerald Rogue"]
+others = "yes"
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = { since = "1.7.1", systems = ["gba"] }
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+desktop-3ds = "1.7.2"
+homebrew = { since = "1.6.0", systems = ["gba"] }
+vita = { since = "1.7.2", systems = ["gba"] }
+
+[[feature]]
+id = "spoilers"
+group = "companion"
+label = "SPOILERS"
+says = "HIDE keeps the companion to what the game has shown you."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "spoilers.md"
+labels = ["SPOILERS"]
+new = ["SPOILER_FREE"]
+flag = { core = "spoilersSupported" }
+needs = "companion"
+[feature.on]
+android = "1.7.0"
+ios = "yes"
+desktop = "1.7.2"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "per-game-settings"
+group = "companion"
+label = "SETTINGS FOR THIS GAME"
+says = "One game keeps its own value of a setting."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "companion.md#settings-for-one-game"
+needs = "nothing"
+new = ["GAME_SETTINGS"]
+[feature.on]
+android = "1.7.0"
+ios = "yes"
+desktop = "1.7.2"
+ds-melonds = "1.7.2"
+ds-dsperate = "1.7.2"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+# ==== Battles =======================================================================================================
+
+[[group]]
+id = "battle"
+name = "Battles"
+
+[[feature]]
+id = "battle-info"
+group = "battle"
+label = "INFO AND SUGGESTIONS"
+says = "How hard each move hits, what the foe is weak to, and who to send out."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "battle.md#info-the-whole-matchup-on-one-page"
+labels = ["BATTLE INFO", "BATTLE HINTS", "BATTLE VIEW", "FOE IVS"]
+new = ["BATTLE_INFO", "BATTLE_VIEW", "BATTLE_NUMBERS"]
+tab = "Battle"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "battle-controls"
+group = "battle"
+label = "BATTLE CONTROLS"
+says = "FIGHT, BAG, POKéMON and RUN on the companion press the game's own menus."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "battle.md#touch-buttons-on-your-turn"
+column = "Battle buttons"
+labels = ["BATTLE STYLE", "ONE-TAP MOVES"]
+new = ["BATTLE_STYLE"]
+flag = { ds = "hasOneTap" }
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "1.7.2"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "one-press-picks"
+group = "battle"
+label = "ONE-PRESS PICKS"
+says = "A tapped move is picked at once, without walking the cursor."
+systems = ["gb", "gba"]
+manual = "battle.md#touch-buttons-on-your-turn"
+column = "One-press picks"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "battle-switch"
+group = "battle"
+label = "SWITCH FROM THE COMPANION"
+says = "Tap a Pokémon in battle to send it out."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "battle.md#switching-during-a-battle"
+column = "POKéMON switch"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "1.7.2"
+desktop-3ds = "1.7.2"
+homebrew = "1.6.0"
+vita = "1.7.2"
+
+[[feature]]
+id = "battle-buttons"
+group = "battle"
+label = "BATTLE BUTTONS"
+says = "The battle's buttons over the game, on one screen."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "battle.md#on-one-screen-battle-buttons"
+labels = ["BATTLE BUTTONS"]
+new = ["BATTLE_BUTTONS", "IOS_BATTLE_BUTTONS"]
+flag = { ds = "hasBattleStrip" }
+column = "Battle buttons"
+[feature.on]
+android = "yes"
+ios = "1.6.2"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "1.7.2"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "hide-battle-menu"
+group = "battle"
+label = "HIDE BATTLE MENU"
+says = "With two screens, the game's own battle menu leaves its screen, since you pick on the companion."
+systems = ["gb", "gba"]
+manual = "battle.md#on-two-screens-hide-battle-menu"
+labels = ["HIDE BATTLE MENU"]
+new = ["HIDE_BATTLE_MENU"]
+flag = { core = "hideBattleMenuSupported", shared = "HIDE_BATTLE_MENU" }
+games = ["gba", "gen2"]
+others = "varies"
+[feature.on]
+android = [
+    { since = "1.6.0", systems = ["gba"] },
+    { since = "1.7.0", systems = ["gb"] },
+]
+ios = "no"
+desktop = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "battle-coach"
+group = "battle"
+label = "BATTLE COACH"
+says = "A line of advice on your turn, and how the turn ends with each move."
+systems = ["gb", "gba", "ds"]
+manual = "battle.md#battle-coach"
+labels = ["BATTLE COACH"]
+new = ["BATTLE_COACH"]
+flag = { core = "battleCoachSupported" }
+tab = "Battle"
+[feature.on]
+android = "1.7.1"
+ios = "yes"
+desktop = { since = "1.7.2", systems = ["gba"] }
+ds-melonds = "no"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "hints-on-game"
+group = "battle"
+label = "HINTS ON GAME"
+says = "How hard each move hits, in the game's own move list."
+systems = ["gb"]
+manual = "battle.md#hints-on-game"
+labels = ["HINTS ON GAME"]
+new = ["HINTS_ON_GAME"]
+games = ["gen1", "gen2"]
+others = "no"
+[feature.on]
+android = "1.7.2"
+ios = "1.7.2"
+desktop = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "last-ball"
+group = "battle"
+label = "LAST BALL"
+says = "One button throws the ball you threw last."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "battle.md#last-ball"
+labels = ["LAST BALL"]
+new = ["LAST_BALL", "IOS_LAST_BALL"]
+flag = { core = "lastBallSupported" }
+games = ["gba"]
+others = "varies"
+[feature.on]
+android = "1.6.0"
+ios = "1.7.0"
+desktop = { since = "1.7.2", systems = ["gba"] }
+ds-melonds = "1.7.2"
+ds-dsperate = "1.7.2"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "battle-focus"
+group = "battle"
+label = "BATTLE FOCUS"
+says = "A foe's card to the front when you need it."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "battle.md#battle-focus"
+labels = ["BATTLE FOCUS"]
+new = ["BATTLE_FOCUS"]
+tab = "Battle"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+# ==== Getting around ================================================================================================
+
+[[group]]
+id = "field"
+name = "Getting around"
+
+[[feature]]
+id = "field-items"
+group = "field"
+label = "ITEMS IN ONE PRESS"
+says = "USE, GIVE and TAKE from the companion's bag."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "bag.md#using-an-item-from-the-companion"
+column = "Field items"
+new = ["N3DS_ITEMS", "GIVE_GEN2", "GB_QUICK_ITEMS", "IOS_FIELD_ITEMS", "REGISTERED_ITEMS"]
+[feature.on]
+android = [
+    { since = "yes", systems = ["gb", "gba", "ds"] },
+    { since = "1.7.2", systems = ["3ds"] },
+]
+ios = "yes"
+desktop = { since = "yes", systems = ["gba"] }
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = { since = "yes", systems = ["gba"] }
+vita = { since = "1.7.2", systems = ["gba"] }
+
+[[feature]]
+id = "teach-tm"
+group = "field"
+label = "TEACH A TM"
+says = "USE on a TM or HM in the companion's bag teaches it."
+systems = ["gba", "ds", "3ds"]
+manual = "bag.md#teaching-a-tm-or-hm"
+column = "TMs from the bag"
+new = ["DS_TMS"]
+[feature.on]
+android = [
+    { since = "yes", systems = ["gba"] },
+    { since = "1.7.2", systems = ["ds", "3ds"] },
+]
+ios = "yes"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "1.6.0"
+vita = "1.7.2"
+
+[[feature]]
+id = "pc"
+group = "field"
+label = "PC ANYWHERE"
+says = "Open your PC wherever you stand."
+systems = ["gb", "gba", "ds"]
+manual = "bag.md#the-pc-from-anywhere"
+column = "PC anywhere"
+new = ["HUD_PC"]
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "box-moves"
+group = "field"
+label = "MOVE POKéMON TO THE PC"
+says = "WITHDRAW, DEPOSIT and SWAP from the companion."
+systems = ["gb", "gba", "ds"]
+manual = "boxes.md#taking-a-pokémon-out"
+new = ["IOS_PARTY_STORAGE"]
+games = ["gba", "Red / Blue", "Green (Translated)", "Ultra Violet", "FireRed Rocket Edition", "Ash Gray", "gen4", "gen5"]
+some = ["Yellow", "gen2"]
+others = "no"
+[feature.on]
+android = { since = "yes", systems = ["gb", "gba"] }
+ios = { since = "yes", systems = ["gb", "gba"] }
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+desktop = { since = "yes", systems = ["gba"] }
+homebrew = { since = "yes", systems = ["gba"] }
+vita = { since = "1.7.2", systems = ["gba"] }
+
+[[feature]]
+id = "fly"
+group = "field"
+label = "QUICK FLY"
+says = "Fly to a town from the companion's map."
+systems = ["gb", "gba", "ds"]
+manual = "map.md#flying-to-a-town"
+column = "FLY"
+new = ["IOS_CLASSIC_FLY", "IOS_GB_FIELD_ACTIONS"]
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "free-flight"
+group = "field"
+label = "FREE FLIGHT"
+says = "Take off and fly over the map yourself, or fly to a town over it."
+systems = ["gba"]
+manual = "map.md#flying-over-the-map"
+labels = ["FLY STYLE"]
+new = ["FREE_FLIGHT", "SCENIC_FLY", "FLY_ON", "IOS_FLIGHT"]
+flag = { app = "flyStyleSupported", core = "flightSupported" }
+games = ["gba", "Unbound", "Radical Red", "Glazed", "Ultra Violet", "Orange Islands", "Let's Go Pikachu / Eevee", "Odyssey", "Gaia", "Amethyst", "Sword and Shield Ultimate Plus", "GS Chronicles", "FireRed Rocket Edition", "Ash Gray", "Emerald Kaizo", "Emerald Legacy", "Royal Sapphire", "Emerald Imperium", "Emerald Seaglass", "Too Many Types 2", "R.O.W.E.", "Super Mariomon", "Quetzal", "Lazarus", "Heart and Soul", "Hasep (Heart and Soul fork)", "SoulGold"]
+some = ["Light Platinum"]
+others = "no"
+[feature.on]
+android = "1.6.0"
+ios = "1.7.0"
+desktop = "yes"
+homebrew = "1.6.0"
+vita = "1.7.2"
+
+[[feature]]
+id = "flight-area"
+group = "field"
+label = "FLIGHT AREA"
+says = "Fly only where you've been, or anywhere."
+systems = ["gba", "ds"]
+manual = "map.md#where-you-can-fly"
+labels = ["FLIGHT AREA"]
+new = ["FLIGHT_AREA"]
+flag = { ds = "hasFlightArea" }
+games = ["gba", "Unbound", "Radical Red", "Glazed", "Ultra Violet", "Orange Islands", "Let's Go Pikachu / Eevee", "Odyssey", "Gaia", "Amethyst", "Sword and Shield Ultimate Plus", "GS Chronicles", "FireRed Rocket Edition", "Ash Gray", "Emerald Kaizo", "Emerald Legacy", "Royal Sapphire", "Emerald Imperium", "Emerald Seaglass", "Too Many Types 2", "R.O.W.E.", "Super Mariomon", "Quetzal", "Lazarus", "Heart and Soul", "Hasep (Heart and Soul fork)", "SoulGold"]
+some = ["Light Platinum"]
+others = "varies"
+[feature.on]
+android = "1.6.0"
+ios = { since = "1.7.0", systems = ["gba"] }
+desktop = "yes"
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+homebrew = "1.6.0"
+vita = "1.7.2"
+
+[[feature]]
+id = "flash"
+group = "field"
+label = "QUICK FLASH"
+says = "Light up a dark cave from the quick menu."
+systems = ["gba"]
+manual = "controls.md#the-quick-menu"
+column = "FLASH"
+new = ["QUICK_FLASH", "IOS_FLASH"]
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "1.6.0"
+homebrew = "1.6.0"
+vita = "1.7.2"
+
+[[feature]]
+id = "center"
+group = "field"
+label = "POKéMON CENTER"
+says = "Heal, relearn a move, forget one or rename, wherever you are."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "party.md#center-heal-relearn-forget-rename"
+new = ["POKEMON_CENTER", "DS_CENTER", "N3DS_CENTER", "GB_CENTER", "DS_RELEARN", "DS_NICKNAME", "HUD_HEAL", "IOS_HEAL", "IOS_PARTY_SERVICES", "IOS_MOVE_SCREENS"]
+flag = { core = "healPartySupported" }
+games = ["gba"]
+others = "varies"
+[feature.on]
+android = [
+    { since = "1.6.0", systems = ["gba"] },
+    { since = "1.7.2", systems = ["gb", "ds", "3ds"] },
+]
+ios = { since = "1.7.0", systems = ["gba"] }
+desktop = { since = "1.7.2", state = "part", systems = ["gba"], note = "Healing only." }
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "auto-run"
+group = "field"
+label = "AUTO-RUN"
+says = "Run without holding B."
+systems = ["gba", "ds"]
+manual = "controls.md#running-auto-run-and-run-indoors"
+column = "Field reads"
+labels = ["AUTO-RUN"]
+new = ["IOS_FIELD_OPTIONS"]
+flag = { core = "fieldSupported" }
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "run-indoors"
+group = "field"
+label = "RUN INDOORS"
+says = "Run inside buildings too."
+systems = ["gba"]
+manual = "controls.md#running-auto-run-and-run-indoors"
+column = "Field reads"
+labels = ["RUN INDOORS"]
+flag = { app = "runIndoorsSupported", core = "fieldSupported" }
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "running-shoes"
+group = "field"
+label = "RUNNING SHOES"
+says = "Hold B to walk at the bike's speed in a Game Boy game."
+systems = ["gb"]
+manual = "controls.md#running-auto-run-and-run-indoors"
+new = ["RUNNING_SHOES"]
+flag = { app = "runningShoesSupported", core = "runningShoesSupported" }
+some = ["gen1", "gen2"]
+others = "varies"
+[feature.on]
+android = "1.6.2"
+ios = "1.7.0"
+desktop = "no"
+homebrew = "no"
+vita = "no"
+
+# ==== Quality of life ===============================================================================================
+
+[[group]]
+id = "helpers"
+name = "Quality of life"
+
+[[feature]]
+id = "wild-encounters"
+group = "helpers"
+label = "WILD ENCOUNTERS"
+says = "One switch stops random encounters."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "controls.md#wild-encounters"
+column = "Wild encounters"
+labels = ["WILD ENCOUNTERS"]
+new = ["N3DS_WILD", "IOS_GB_ENCOUNTERS"]
+flag = { app = "wildEncountersSupported", core = "wildSupported" }
+[feature.on]
+android = [
+    { since = "yes", systems = ["gb", "gba", "ds"] },
+    { since = "1.7.2", systems = ["3ds"] },
+]
+ios = "1.6.2"
+desktop = "1.7.0"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "no"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "instant-text"
+group = "helpers"
+label = "INSTANT TEXT"
+says = "Text boxes fill at once."
+systems = ["gb", "gba", "ds"]
+manual = "fast-forward.md#instant-text"
+labels = ["INSTANT TEXT"]
+new = ["INSTANT_TEXT"]
+flag = { app = "instantTextSupported", core = "textSupported" }
+games = ["gba", "gen1", "gen2", "gen4", "Wishes of Tomorrow", "Heart and Soul", "Generation 3 Evolved", "Brown", "Yellow Legacy", "Crystal Clear", "Crystal Legacy", "Ambrosia", "Green (Translated)"]
+some = ["gen5"]
+without = ["Lazarus", "Emerald Seaglass"]
+others = "varies"
+[feature.on]
+android = "yes"
+ios = "1.6.2"
+desktop = { since = "1.7.0", systems = ["gba"] }
+ds-melonds = { since = "yes", state = "part", note = "Not in Black, White and their sequels." }
+ds-dsperate = { since = "yes", state = "part", note = "Not in Black, White and their sequels." }
+homebrew = { since = "1.6.0", systems = ["gba"] }
+vita = { since = "1.7.2", systems = ["gba"] }
+
+[[feature]]
+id = "reusable-tms"
+group = "helpers"
+label = "REUSABLE TMS"
+says = "A TM stays in your bag after it teaches a move."
+systems = ["gb", "gba", "ds"]
+manual = "bag.md#reusable-tms"
+column = "Reusable TMs"
+labels = ["REUSABLE TMS"]
+new = ["REUSABLE_TMS"]
+flag = { app = "reusableTmsSupported", core = "tmsSupported" }
+[feature.on]
+android = "yes"
+ios = "1.6.2"
+desktop = { since = "1.7.0", systems = ["gba"] }
+ds-melonds = { since = "yes", note = "Black, White and their sequels keep their TMs by themselves." }
+ds-dsperate = { since = "yes", note = "Black, White and their sequels keep their TMs by themselves." }
+homebrew = { since = "1.6.0", systems = ["gba"] }
+vita = { since = "1.7.2", systems = ["gba"] }
+
+[[feature]]
+id = "auto-refill"
+group = "helpers"
+label = "AUTO REFILL"
+says = "The spray that keeps wild Pokémon away tops itself up from your bag."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "bag.md#auto-refill"
+labels = ["AUTO REFILL"]
+new = ["REPEL_REFILL", "IOS_AUTO_REFILL"]
+flag = { app = "repelRefillSupported", core = "repelRefillSupported", ds = "hasAutoRefill" }
+games = ["gba", "gen4", "gen5", "3ds", "X Legacy / Y Legacy", "SoulGold"]
+some = ["gen1", "gen2"]
+others = "varies"
+[feature.on]
+android = "1.6.0"
+ios = "1.7.0"
+desktop = { since = "1.7.1", systems = ["gba"] }
+ds-melonds = "1.7.1"
+ds-dsperate = "no"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "no-hms"
+group = "helpers"
+label = "NO HMS NEEDED"
+says = "With the badge, any Pokémon does the field moves, knowing them or not."
+systems = ["gb", "gba", "ds"]
+manual = "controls.md#no-hms-needed"
+labels = ["NO HMS NEEDED"]
+new = ["HM_FREE"]
+flag = { app = "hmFreeSupported", core = "noHmsSupported", ds = "hasHmFree" }
+games = ["gba", "gen1", "gen2", "HeartGold", "SoulSilver", "Heart and Soul", "Lazarus", "SoulGold", "Emerald Imperium", "Emerald Seaglass", "Wishes of Tomorrow", "Too Many Types 2", "Dreamstone Mysteries", "Ceruleum", "Quetzal", "Monomyth", "Super Mariomon", "Renegade Platinum", "Sacred Gold", "Storm Silver", "Blaze Black 2 Redux", "Volt White 2 Redux", "Heartfelt Gold", "HG Reloaded"]
+some = ["Platinum", "gen5"]
+without = ["Generation 3 Evolved"]
+others = "varies"
+[feature.on]
+android = "1.6.0"
+ios = "1.6.2"
+desktop = { since = "1.7.1", systems = ["gba"] }
+ds-melonds = "1.7.2"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "exp-share"
+group = "helpers"
+label = "EXP SHARE"
+says = "The whole party gains EXP from a win."
+systems = ["gb", "gba", "ds"]
+manual = "controls.md#exp-share"
+labels = ["EXP SHARE"]
+new = ["EXP_SHARE"]
+flag = { app = "expShareSupported", core = "expShareSupported", ds = "hasExpShare" }
+games = ["gba", "gen1", "gen2", "HeartGold", "SoulSilver", "Green (Translated)", "SoulGold", "Lazarus", "Emerald Seaglass", "Wishes of Tomorrow", "Unbound", "Radical Red", "Amethyst", "Renegade Platinum", "Sacred Gold", "Storm Silver", "Blaze Black 2 Redux", "Volt White 2 Redux"]
+some = ["Platinum", "gen5", "Boundless Black 2"]
+others = "varies"
+[feature.on]
+android = "1.6.0"
+ios = "1.6.2"
+desktop = { since = "1.7.1", systems = ["gba"] }
+ds-melonds = "1.7.1"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "level-cap"
+group = "helpers"
+label = "LEVEL CAP"
+says = "No Pokémon goes past the next boss's top level."
+systems = ["gb", "gba", "ds"]
+manual = "controls.md#level-cap"
+labels = ["LEVEL CAP"]
+new = ["LEVEL_CAP"]
+flag = { app = "levelCapSupported", core = "levelCapSupported", ds = "hasLevelCap" }
+games = ["gba", "gen1", "Crystal", "Heart and Soul"]
+some = ["Gold / Silver", "gen4", "gen5"]
+others = "varies"
+[feature.on]
+android = "1.6.0"
+ios = "1.6.2"
+desktop = { since = "1.7.2", systems = ["gba"] }
+ds-melonds = "1.7.2"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "level-up-all"
+group = "helpers"
+label = "LEVEL UP ALL"
+says = "Brings your party and PC to one level, in Monomyth."
+systems = ["gba"]
+manual = "controls.md#level-up-all"
+labels = ["LEVEL UP ALL"]
+new = ["LEVEL_UP_ALL"]
+flag = { app = "levelUpAllSupported" }
+games = ["Monomyth"]
+others = "no"
+[feature.on]
+android = "1.7.0"
+ios = "1.7.0"
+desktop = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "trade-evos"
+group = "helpers"
+label = "TRADE EVOS"
+says = "Evolve a trade Pokémon without trading."
+systems = ["gb", "gba", "ds"]
+manual = "party.md#trade-evolutions"
+labels = ["TRADE EVOS"]
+new = ["TRADE_EVOLUTIONS", "IOS_TRADE_EVOLUTION"]
+flag = { app = "tradeEvolutionsSupported", core = "tradeEvoSupported", ds = "hasTradeEvo" }
+games = ["FireRed", "LeafGreen", "Emerald"]
+some = ["gen1", "gen2", "gen4", "gen5", "Renegade Platinum", "Sacred Gold", "Storm Silver", "Blaze Black 2 Redux", "Volt White 2 Redux", "Boundless Black 2"]
+others = "varies"
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = { since = "1.7.1", systems = ["gba"] }
+ds-melonds = "1.7.2"
+ds-dsperate = "no"
+homebrew = { since = "1.6.0", systems = ["gba"] }
+vita = { since = "1.7.2", systems = ["gba"] }
+
+[[feature]]
+id = "quick-hatch"
+group = "helpers"
+label = "QUICK HATCH"
+says = "An Egg hatches on your next step."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "party.md#quick-hatch"
+labels = ["QUICK HATCH"]
+new = ["QUICK_HATCH", "QUICK_HATCH_GEN2", "N3DS_HATCH"]
+flag = { app = "quickHatchSupported", core = "quickHatchSupported" }
+games = ["Emerald", "Ambrosia", "Royal Sapphire", "Heart and Soul", "3ds"]
+some = ["FireRed", "LeafGreen", "Ruby", "Sapphire", "gen2", "Diamond / Pearl", "gen4", "gen5", "Boundless Black 2", "Light Platinum"]
+without = ["gen1"]
+others = "varies"
+[feature.on]
+android = [
+    { since = "1.7.0", systems = ["gb", "gba"] },
+    { since = "1.7.2", systems = ["ds", "3ds"] },
+]
+ios = { since = "1.7.0", systems = ["gba"] }
+desktop = { since = "1.7.2", systems = ["gba"] }
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "wild-pin"
+group = "helpers"
+label = "WILD PIN"
+says = "Pin a wild Pokémon and it's the next one you meet."
+systems = ["gb", "gba", "ds"]
+manual = "guide.md#pin-your-next-wild-encounter"
+column = "Wild pin"
+labels = ["WILD PIN"]
+new = ["WILD_PIN"]
+flag = { app = "wildPinSupported", core = "wildPinSupported" }
+[feature.on]
+android = "1.7.0"
+ios = { since = "1.7.0", systems = ["gba"] }
+desktop = { since = "1.7.2", systems = ["gba"] }
+ds-melonds = "no"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "other-version"
+group = "helpers"
+label = "OTHER VERSION"
+says = "HeartGold and SoulSilver: the other version's wild Pokémon too."
+systems = ["ds"]
+manual = "controls.md#other-version"
+labels = ["OTHER VERSION"]
+new = ["OTHER_VERSION"]
+flag = { app = "otherVersionSupported" }
+some = ["HeartGold", "SoulSilver"]
+others = "no"
+[feature.on]
+android = "1.7.0"
+ios = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+
+[[feature]]
+id = "shiny-odds"
+group = "helpers"
+label = "SHINY ODDS"
+says = "Wild Pokémon turn up shiny at the odds you pick."
+systems = ["gb", "gba", "ds"]
+manual = "controls.md#shiny-odds"
+column = "Shiny odds"
+labels = ["SHINY ODDS"]
+new = ["SHINY_ODDS", "SHINY_ODDS_GIFTS", "MORE_SHINY_ODDS", "IOS_SHINY_ODDS"]
+flag = { app = "shinyOddsSupported", core = "shinyOddsSupported", ds = "hasShinyOdds" }
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = { since = "1.7.2", systems = ["gba"] }
+ds-melonds = "1.7.2"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "shiny-alert"
+group = "helpers"
+label = "SHINY ALERT"
+says = "Stops fast-forward and tells you when a shiny shows up."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "controls.md#shiny-alert"
+labels = ["SHINY ALERT"]
+new = ["SHINY_ALERT", "IOS_SHINY_ALERT"]
+flag = { app = "shinyAlertSupported", core = "shinyAlertSupported", ds = "hasShinyAlert" }
+games = ["gba", "gen2", "gen4", "gen5", "3ds"]
+without = ["gen1"]
+others = "varies"
+[feature.on]
+android = "1.6.0"
+ios = "1.7.0"
+desktop = { since = "1.7.1", systems = ["gba"] }
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "uncaught-alert"
+group = "helpers"
+label = "UNCAUGHT ALERT"
+says = "Names a wild Pokémon you haven't caught yet."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "controls.md#uncaught-alert"
+labels = ["UNCAUGHT ALERT"]
+new = ["UNCAUGHT_ALERT"]
+flag = { app = "uncaughtAlertSupported", core = "uncaughtAlertSupported" }
+tab = "Dex"
+[feature.on]
+android = "1.7.2"
+ios = "1.7.2"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "always-catch"
+group = "helpers"
+label = "ALWAYS CATCH"
+says = "Every ball you throw catches."
+systems = ["gb", "gba", "ds"]
+manual = "controls.md#always-catch"
+labels = ["ALWAYS CATCH"]
+new = ["ALWAYS_CATCH"]
+flag = { app = "alwaysCatchSupported", core = "alwaysCatchSupported" }
+games = ["gba", "gen1", "gen2", "Royal Sapphire", "Crystal Advance Redux", "Modern Emerald"]
+some = ["gen4", "gen5", "Boundless Black 2"]
+without = ["Unbound", "Amethyst"]
+others = "varies"
+[feature.on]
+android = "1.7.2"
+ios = "1.7.2"
+desktop = { since = "1.7.2", systems = ["gba"] }
+ds-melonds = "no"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "easy-fishing"
+group = "helpers"
+label = "EASY FISHING"
+says = "The rod always gets a bite."
+systems = ["gb", "gba", "ds"]
+manual = "controls.md#easy-fishing"
+labels = ["EASY FISHING"]
+new = ["EASY_FISHING"]
+flag = { app = "easyFishingSupported", core = "easyFishingSupported" }
+games = ["gba", "gen1", "gen2", "Ambrosia"]
+some = ["gen4", "gen5"]
+others = "varies"
+[feature.on]
+android = "1.7.2"
+ios = "1.7.2"
+desktop = { since = "1.7.2", systems = ["gba"] }
+ds-melonds = "no"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "boss-retry"
+group = "helpers"
+label = "BOSS RETRY"
+says = "Lost to a trainer? Go back to the start of the battle."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "controls.md#boss-retry"
+labels = ["BOSS RETRY"]
+new = ["BOSS_RETRY", "IOS_BOSS_RETRY"]
+flag = { app = "battleRetry", core = "bossRetrySupported" }
+games = ["gba", "gen1", "gen2", "gen5", "3ds"]
+others = "varies"
+[feature.on]
+android = "1.6.0"
+ios = { since = "1.7.0", systems = ["gba"] }
+desktop = { since = "1.7.2", systems = ["gba"] }
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "undo-turn"
+group = "helpers"
+label = "UNDO TURN"
+says = "Take back a turn of a single battle."
+systems = ["gba"]
+manual = "controls.md#undo-turn"
+labels = ["UNDO TURN"]
+new = ["UNDO_TURN", "IOS_UNDO_TURN"]
+flag = { app = "battleUndoSupported", core = "undoTurnSupported" }
+needs = "companion"
+[feature.on]
+android = "1.7.1"
+ios = "1.7.1"
+desktop = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "low-hp-beep"
+group = "helpers"
+label = "LOW HP BEEP"
+says = "Turn the low-health beep off."
+systems = ["gb", "gba", "ds"]
+manual = "controls.md#low-hp-beep-and-field-poison"
+labels = ["LOW HP BEEP"]
+new = ["LOW_HP_BEEP", "IOS_LOW_HP_BEEP"]
+flag = { app = "lowHpBeepSupported", core = "lowHpBeepSupported" }
+games = ["gba", "gen1", "gen2", "Green (Translated)", "Heart and Soul"]
+some = ["gen4", "gen5", "Boundless Black 2"]
+others = "varies"
+[feature.on]
+android = [
+    { since = "1.6.0", systems = ["gb", "gba"] },
+    { since = "1.7.2", systems = ["ds"] },
+]
+ios = [
+    { since = "1.7.0", systems = ["gb", "gba"] },
+    { since = "1.7.2", systems = ["ds"] },
+]
+desktop = { since = "1.7.1", systems = ["gba"] }
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "field-poison"
+group = "helpers"
+label = "FIELD POISON"
+says = "Poison stops hurting while you walk."
+systems = ["gb", "gba", "ds"]
+manual = "controls.md#low-hp-beep-and-field-poison"
+labels = ["FIELD POISON"]
+new = ["FIELD_POISON", "IOS_FIELD_POISON"]
+flag = { app = "fieldPoisonSupported", core = "fieldPoisonSupported" }
+games = ["gba", "gen1", "gen2", "Green (Translated)", "Heart and Soul", "Dreamstone Mysteries", "Platinum Emerald"]
+some = ["gen4"]
+without = ["gen5"]
+others = "varies"
+[feature.on]
+android = [
+    { since = "1.6.0", systems = ["gb", "gba"] },
+    { since = "1.7.2", systems = ["ds"] },
+]
+ios = [
+    { since = "1.7.0", systems = ["gb", "gba"] },
+    { since = "1.7.2", systems = ["ds"] },
+]
+desktop = { since = "1.7.1", systems = ["gba"] }
+ds-melonds = "no"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "game-clock"
+group = "helpers"
+label = "GAME CLOCK"
+says = "Pick the time of day, and the season in Black and White."
+systems = ["gb", "gba", "ds"]
+manual = "controls.md#game-clock"
+labels = ["GAME CLOCK", "SEASON"]
+new = ["GAME_CLOCK"]
+flag = { app = "gameClock", core = "gameClockSupported", ds = "hasGameClock" }
+games = ["Ruby", "Sapphire", "Emerald", "gen2", "gen4", "gen5"]
+without = ["FireRed", "LeafGreen", "gen1"]
+others = "varies"
+[feature.on]
+android = "1.7.1"
+ios = "no"
+desktop = [
+    { since = "1.7.2", systems = ["gba"] },
+    { since = "1.7.2", state = "part", systems = ["gb"], note = "Gold, Silver and Crystal only." },
+]
+ds-melonds = "1.7.2"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+# ==== Makeover ======================================================================================================
+
+[[group]]
+id = "makeover"
+name = "Makeover"
+
+[[feature]]
+id = "player-look"
+group = "makeover"
+label = "PLAYER LOOK"
+says = "Play as another game's hero."
+systems = ["gba"]
+manual = "companion.md#player-look"
+column = "Player look"
+new = ["PLAYER_LOOK", "IOS_PLAYER_LOOK", "IOS_POKEMON_COSTUMES"]
+flag = { app = "playerLookSupported" }
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "rival-look"
+group = "makeover"
+label = "RIVAL LOOK"
+says = "Your rival dressed to match."
+systems = ["gba"]
+manual = "companion.md#rival-look"
+new = ["RIVAL_LOOK", "IOS_RIVAL_LOOK"]
+flag = { app = "rivalLookSupported", core = "rivalLookSupported" }
+games = ["Ruby", "Sapphire", "Emerald"]
+without = ["FireRed", "LeafGreen"]
+others = "varies"
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "text-look"
+group = "makeover"
+label = "TEXT LOOK"
+says = "One game's text box and font in another."
+systems = ["gba"]
+manual = "companion.md#text-look"
+new = ["TEXT_LOOK", "IOS_TEXT_LOOK"]
+games = ["FireRed", "LeafGreen", "Emerald"]
+some = ["Emerald Imperium"]
+without = ["Ruby", "Sapphire"]
+others = "varies"
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "follower"
+group = "makeover"
+label = "FOLLOWER"
+says = "Your first Pokémon walks behind you."
+systems = ["gb", "gba"]
+manual = "companion.md#follower"
+new = ["FOLLOWER", "FOLLOWER_CRYSTAL", "FOLLOWER_GOLD_SILVER", "FOLLOWER_RED_BLUE", "IOS_FOLLOWER"]
+flag = { app = "followerSupported", core = "followerSupported" }
+games = ["gba", "Red / Blue", "gen2", "Green (Translated)"]
+without = ["Yellow"]
+others = "varies"
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "ride-on"
+group = "makeover"
+label = "RIDE ON"
+says = "A motorcycle or a scooter in place of the bike."
+systems = ["gba"]
+manual = "companion.md#ride-on"
+new = ["RIDE_ON", "IOS_RIDE_ON"]
+flag = { app = "rideVehicleSupported" }
+device = { switch = "1.7.2" }
+games = ["gba", "Emerald Kaizo", "Emerald Legacy", "Emerald Imperium", "Ultra Violet"]
+others = "no"
+[feature.on]
+android = "1.6.0"
+ios = "1.7.0"
+desktop = { since = "no", note = "The core computers play GBA games on can't draw it yet." }
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "day-night"
+group = "makeover"
+label = "DAY AND NIGHT"
+says = "The sky's light by the clock, in any GBA game."
+systems = ["gba"]
+manual = "companion.md#day-and-night"
+new = ["DAY_NIGHT", "IOS_DAY_NIGHT"]
+flag = { app = "dayNightSupported", core = "dayNightSupported" }
+without = ["Unbound", "Heart and Soul", "Elite Redux"]
+others = "yes"
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+# ==== The game's screen =============================================================================================
+
+[[group]]
+id = "screen"
+name = "The game's screen"
+
+[[feature]]
+id = "expand"
+group = "screen"
+label = "EXPAND"
+says = "The world drawn past the game's edges to fill a wide screen."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "screen.md#expand-more-of-the-map"
+column = "EXPAND"
+labels = ["ASPECT"]
+new = ["N3DS_EXPAND", "IOS_EXPAND"]
+flag = { app = "wideSupported", ds = "hasExpand" }
+[feature.on]
+android = [
+    { since = "yes", systems = ["gb", "gba", "ds"] },
+    { since = "1.7.2", systems = ["3ds"] },
+]
+ios = "1.7.0"
+desktop = "yes"
+ds-melonds = "1.6.2"
+ds-dsperate = { since = "1.7.1", state = "part", note = "The game's own glow past the edges, no more of the map." }
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "zoom"
+group = "screen"
+label = "ZOOM"
+says = "Step back to see more of the map."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "screen.md#zoom-and-looking-around"
+labels = ["ZOOM", "AUTO ZOOM IN", "AUTO ZOOM"]
+new = ["AUTO_ZOOM_SCREENS", "ZOOM_SETTING"]
+column = "EXPAND"
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "no"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "look-around"
+group = "screen"
+label = "LOOK AROUND"
+says = "Move the view with the right stick."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "screen.md#zoom-and-looking-around"
+labels = ["LOOK AROUND"]
+new = ["LOOK_AROUND"]
+flag = { ds = "hasLookAround" }
+column = "EXPAND"
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "no"
+ds-melonds = "1.7.1"
+ds-dsperate = "no"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "expand-menus"
+group = "screen"
+label = "EXPAND MENUS"
+says = "Full menus as wide as the map."
+systems = ["gba"]
+manual = "screen.md#expand-more-of-the-map"
+labels = ["EXPAND MENUS"]
+new = ["EXPAND_MENUS"]
+flag = { app = "expandMenusOffered", core = "expandMenusSupported" }
+column = "EXPAND"
+[feature.on]
+android = "1.7.0"
+ios = "no"
+desktop = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "hud"
+group = "screen"
+label = "HUD"
+says = "Your party, a small map, your balls and the area's wild Pokémon over the game."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "hud.md"
+labels = ["HUD"]
+new = ["HUD", "HUD_REPEL", "HUD_MOVE_ADVICE", "IOS_FIELD_HUD"]
+needs = "companion"
+[feature.on]
+android = "yes"
+ios = "1.6.2"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "hud-wings"
+group = "screen"
+label = "WINGS"
+says = "The HUD in the room beside the game."
+systems = ["gb", "gba"]
+manual = "hud.md#wings"
+new = ["HUD_WINGS"]
+needs = "companion"
+[feature.on]
+android = "1.7.1"
+ios = "1.7.1"
+desktop = "1.7.1"
+homebrew = "1.7.2"
+vita = "no"
+
+[[feature]]
+id = "hud-editor"
+group = "screen"
+label = "HUD LAYOUTS OF YOUR OWN"
+says = "Put each part of the HUD where you like."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "hud.md#your-own-layout"
+new = ["HUD_EDITOR"]
+flag = { app = "editHudLayout" }
+needs = "companion"
+[feature.on]
+android = "1.7.0"
+ios = "yes"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "shaders"
+group = "screen"
+label = "SHADERS"
+says = "LCD, scanlines, CRT and the GBA's own colors."
+systems = ["gb", "gba", "ds"]
+manual = "screen.md#shaders"
+needs = "nothing"
+new = ["UNLIT_SCREEN", "IOS_SCREEN_EFFECTS", "IOS_COMPANION_EFFECTS"]
+flag = { ds = "hasShaders" }
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = { since = "yes", state = "part", note = "LCD only." }
+ds-melonds = "1.7.1"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "smoothing"
+group = "screen"
+label = "SMOOTHING"
+says = "xBRZ, xBR and ScaleFX."
+systems = ["gb", "gba", "ds"]
+manual = "screen.md#smoothing"
+needs = "nothing"
+new = ["IOS_GAME_SMOOTHING", "IOS_XBR_SMOOTHING", "IOS_SCALEFX_SMOOTHING"]
+[feature.on]
+android = "yes"
+ios = "1.6.2"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "overlay"
+group = "screen"
+label = "OVERLAY"
+says = "A frame around the game, yours included."
+systems = ["gb", "gba", "ds"]
+manual = "screen.md#overlay-a-frame-around-the-game"
+needs = "nothing"
+new = ["IOS_SCREEN_BORDERS", "IOS_OVERLAY_IMPORTS"]
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "no"
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "side-bars"
+group = "screen"
+label = "SIDE BARS"
+says = "What fills the room beside the game."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "screen.md#side-bars"
+needs = "nothing"
+labels = ["SIDE BARS"]
+new = ["SIDE_BARS", "IOS_SIDE_BARS"]
+flag = { core = "sideBarsSupported|sideBarStyles" }
+[feature.on]
+android = "1.7.0"
+ios = "1.7.2"
+desktop = "1.7.2"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "1.7.2"
+vita = "1.7.2"
+
+[[feature]]
+id = "status-bar"
+group = "screen"
+label = "STATUS BAR"
+says = "Where you are, your money, the clock and the battery over the game."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "screen.md#status-bar"
+labels = ["DISPLAY OPTIONS"]
+new = ["IOS_STATUS_BAR"]
+flag = { ds = "hasStatusBar" }
+needs = "companion"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "1.7.1"
+ds-dsperate = "no"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "performance"
+group = "screen"
+label = "FPS / CPU"
+says = "Frames and load in the corner."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "screen.md#fps--cpu"
+needs = "nothing"
+labels = ["FPS / CPU"]
+new = ["IOS_PERFORMANCE"]
+flag = { ds = "hasPerf" }
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "1.7.1"
+ds-dsperate = "no"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "speed-on-screen"
+group = "screen"
+label = "SPEED ON SCREEN"
+says = "The game's speed in its corner when it isn't 1x."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "screen.md#speed-on-screen"
+needs = "nothing"
+labels = ["SPEED ON SCREEN"]
+new = ["SPEED_ON_SCREEN"]
+flag = { app = "hasSpeedChip" }
+[feature.on]
+android = "1.7.2"
+ios = "no"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+# ==== DS and 3DS games ==============================================================================================
+
+[[group]]
+id = "ds"
+name = "DS and 3DS games"
+
+[[feature]]
+id = "ds-layout"
+group = "ds"
+label = "DS LAYOUT"
+says = "Both screens on one: side by side, one floating, stacked."
+systems = ["ds", "3ds"]
+manual = "devices.md#ds-layout-two-screens-on-one"
+needs = "nothing"
+labels = ["DS LAYOUT", "DS TOUCH SCREEN"]
+new = ["DS_LAYOUT", "DS_TOUCH_FILL", "DS_TOUCH_PLACE", "QUICK_TOUCH", "IOS_DS_LAYOUT"]
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+
+[[feature]]
+id = "ds-resolution"
+group = "ds"
+label = "DS RESOLUTION"
+says = "A DS game's 3D drawn sharper."
+systems = ["ds"]
+manual = "screen.md#ds-resolution-sharper-3d"
+needs = "nothing"
+labels = ["DS RESOLUTION"]
+new = ["DS_RESOLUTION"]
+flag = { ds = "hasDsResolution" }
+device = { linux-pc = "no", switch = "1.7.2" }
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+ds-melonds = "1.7.1"
+ds-dsperate = "no"
+
+[[feature]]
+id = "3ds-resolution"
+group = "ds"
+label = "3DS RESOLUTION"
+says = "How sharp a 3DS game is drawn."
+systems = ["3ds"]
+manual = "3ds-games.md"
+needs = "nothing"
+labels = ["3DS RESOLUTION"]
+new = ["N3DS_RESOLUTION"]
+flag = { ds = "hasDsResolution" }
+[feature.on]
+android = "1.7.1"
+desktop-3ds = "1.7.2"
+
+[[feature]]
+id = "ds-cpu-boost"
+group = "ds"
+label = "DS CPU BOOST"
+says = "Fewer slowdowns in DS games."
+systems = ["ds"]
+manual = "screen.md#ds-cpu-boost-fewer-slowdowns"
+needs = "nothing"
+labels = ["DS CPU BOOST"]
+new = ["DS_CPU_BOOST", "IOS_DS_CPU_BOOST"]
+flag = { ds = "hasCpuBoost" }
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+ds-melonds = "1.7.1"
+ds-dsperate = "no"
+
+[[feature]]
+id = "ds-60fps"
+group = "ds"
+label = "DS 60 FPS"
+says = "A DS game's 3D at 60 frames a second."
+systems = ["ds"]
+manual = "screen.md#ds-60-fps-smoother-3d"
+labels = ["DS 60 FPS"]
+new = ["DS_SMOOTH"]
+flag = { ds = "hasSmooth" }
+games = ["gen4", "gen5"]
+others = "varies"
+[feature.on]
+android = "1.7.2"
+ios = "no"
+ds-melonds = "1.7.2"
+ds-dsperate = "no"
+
+[[feature]]
+id = "battle-zoom"
+group = "ds"
+label = "BATTLE ZOOM"
+says = "See more of the battle."
+systems = ["ds", "3ds"]
+manual = "screen.md#battle-zoom-see-more-of-the-battle"
+labels = ["BATTLE ZOOM"]
+new = ["BATTLE_ZOOM", "IOS_BATTLE_ZOOM"]
+flag = { app = "battleZoom", ds = "hasBattleZoom" }
+games = ["gen5", "Blaze Black", "Volt White", "Blaze Black 2 Redux", "Volt White 2 Redux", "Black 2 251 Edition", "Boundless Black 2", "3ds", "X Legacy / Y Legacy"]
+others = "no"
+[feature.on]
+android = "1.7.2"
+ios = "1.7.2"
+ds-melonds = "1.7.2"
+ds-dsperate = "no"
+desktop-3ds = "1.7.2"
+
+[[feature]]
+id = "ds-core"
+group = "ds"
+label = "DS CORE"
+says = "A lighter DS core for weaker devices."
+systems = ["ds"]
+manual = "screen.md#ds-core-ds-games-on-weaker-devices"
+needs = "nothing"
+labels = ["DS CORE"]
+new = ["DS_CORE", "DS_CORE_BANANADS"]
+flag = { shared = "DS_CORE" }
+[feature.on]
+android = "1.6.0"
+ios = "no"
+ds-melonds = "no"
+ds-dsperate = "yes"
+
+[[feature]]
+id = "3ds-core"
+group = "ds"
+label = "3DS CORE"
+says = "A second 3DS core made for phones' and handhelds' graphics chips."
+systems = ["3ds"]
+manual = "3ds-games.md#two-3ds-cores"
+needs = "nothing"
+labels = ["3DS CORE"]
+new = ["N3DS_CORE_RF"]
+flag = { shared = "N3DS_CORE" }
+[feature.on]
+android = "1.7.2"
+desktop-3ds = "no"
+
+[[feature]]
+id = "texture-packs"
+group = "ds"
+label = "TEXTURE PACKS"
+says = "Replacement pictures for a 3DS game."
+systems = ["3ds"]
+manual = "3ds-games.md#texture-packs"
+needs = "nothing"
+new = ["N3DS_FOLDER"]
+[feature.on]
+android = "1.7.0"
+desktop-3ds = "1.7.2"
+
+# ==== Speed and sound ===============================================================================================
+
+[[group]]
+id = "speed"
+name = "Speed and sound"
+
+[[feature]]
+id = "fast-forward"
+group = "speed"
+label = "FAST-FORWARD"
+says = "Any speed up to as fast as your device goes, slowing down where the game waits for you."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "fast-forward.md#turning-fast-forward-on"
+needs = "nothing"
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "ff-steady"
+group = "speed"
+label = "STEADY MUSIC"
+says = "The song keeps its own tempo while you fast-forward."
+systems = ["gb", "gba", "ds"]
+manual = "fast-forward.md#music-while-fast-forwarding-ff-music"
+needs = "nothing"
+new = ["IOS_STEADY_MUSIC", "IOS_FF_AUDIO"]
+flag = { core = "ffSteadySupported", ds = "hasFfSteady" }
+device = { switch = "no" }
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "1.7.2"
+ds-melonds = "1.7.2"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "rewind"
+group = "speed"
+label = "REWIND"
+says = "Hold a button to play the last 20 seconds backwards."
+systems = ["gb", "gba"]
+manual = "fast-forward.md#rewind"
+needs = "nothing"
+new = ["IOS_REWIND"]
+flag = { app = "rewindSupported" }
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "yes"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "scene-speeds"
+group = "speed"
+label = "SCENE SPEEDS"
+says = "Battles, text boxes and menus each at their own speed."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "fast-forward.md#battles-text-and-menus-at-their-own-speed-scene-speeds"
+needs = "companion"
+new = ["IOS_SCENE_SPEEDS"]
+flag = { ds = "hasSceneSpeeds" }
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "1.7.2"
+ds-melonds = "1.7.2"
+ds-dsperate = "no"
+desktop-3ds = "1.7.2"
+homebrew = "1.6.0"
+vita = "1.7.2"
+
+[[feature]]
+id = "bike-surf"
+group = "speed"
+label = "BIKE AND SURF SPEED"
+says = "A speed of their own for riding and surfing."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "fast-forward.md#battles-text-and-menus-at-their-own-speed-scene-speeds"
+column = "Bike / surf"
+flag = { ds = "hasSceneSpeeds" }
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "1.7.2"
+ds-melonds = "1.7.2"
+ds-dsperate = "no"
+desktop-3ds = "1.7.2"
+homebrew = "1.6.0"
+vita = "1.7.2"
+
+# ==== Saves and tools ===============================================================================================
+
+[[group]]
+id = "saves"
+name = "Saves and tools"
+
+[[feature]]
+id = "save-states"
+group = "saves"
+label = "SAVE STATES"
+says = "Several slots a game, and back where you left off."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "saves.md#save-states"
+needs = "nothing"
+new = ["STATES_FOLDER", "AUTO_STATE"]
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "save-editor"
+group = "saves"
+label = "SAVE EDITOR"
+says = "Edit a save within the game's own rules, backed up first."
+systems = ["gba", "ds"]
+manual = "save-trade.md#save-editor"
+games = ["gba", "Diamond / Pearl", "gen4", "gen5", "editor-hacks"]
+some = ["SoulGold", "Wishes of Tomorrow"]
+others = "no"
+new = ["SAVE_EDITOR_PLUS", "SAVE_EDITOR_GEN5", "SAVE_EDITOR_DP", "IOS_SAVE_EDITOR", "IOS_DS_SAVE_TOOLS"]
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "1.6.2"
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "trade-saves"
+group = "saves"
+label = "TRADE SAVES"
+says = "Trade between two of your own saves."
+systems = ["gba", "ds"]
+manual = "save-trade.md#trade-between-saves"
+games = ["gba", "Diamond / Pearl", "gen4", "gen5", "editor-hacks"]
+some = ["SoulGold", "Wishes of Tomorrow"]
+others = "no"
+new = ["SAVE_TRADE", "TRADE_BACK", "IOS_SAVE_TRADE"]
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "1.6.2"
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "missing"
+group = "saves"
+label = "MISSING"
+says = "What your Pokédex still lacks, and which of your saves has it."
+systems = ["gba", "ds"]
+manual = "save-trade.md#trainer-pokédex-and-event-tickets"
+games = ["gba", "Diamond / Pearl", "gen4", "gen5", "editor-hacks"]
+some = ["SoulGold", "Wishes of Tomorrow"]
+others = "no"
+new = ["SAVE_MISSING"]
+[feature.on]
+android = "1.6.0"
+ios = "1.7.0"
+desktop = "1.6.2"
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "collection"
+group = "saves"
+label = "COLLECTION"
+says = "Every Pokémon in every save, in one list."
+systems = ["gba", "ds"]
+manual = "save-trade.md#collection"
+games = ["gba", "Diamond / Pearl", "gen4", "gen5", "editor-hacks"]
+some = ["SoulGold", "Wishes of Tomorrow"]
+others = "no"
+new = ["SAVE_COLLECTION", "IOS_SAVE_COLLECTION"]
+[feature.on]
+android = "1.6.0"
+ios = "1.7.0"
+desktop = "1.7.1"
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "pal-park"
+group = "saves"
+label = "PAL PARK"
+says = "GBA Pokémon into a Gen 4 save."
+systems = ["ds"]
+manual = "save-trade.md#pal-park"
+games = ["Diamond / Pearl", "gen4"]
+others = "no"
+new = ["PAL_PARK", "IOS_PAL_PARK"]
+[feature.on]
+android = "1.6.0"
+ios = "1.7.0"
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+
+[[feature]]
+id = "poke-transfer"
+group = "saves"
+label = "POKé TRANSFER"
+says = "Gen 4 Pokémon into Black and White."
+systems = ["ds"]
+manual = "save-trade.md#transfer-to-black-and-white"
+games = ["Diamond / Pearl", "gen4", "gen5"]
+others = "no"
+new = ["POKE_TRANSFER", "IOS_POKE_TRANSFER"]
+[feature.on]
+android = "1.6.0"
+ios = "1.7.0"
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+
+[[feature]]
+id = "link-play"
+group = "saves"
+label = "LINK PLAY"
+says = "Two to four GBA games linked on one device."
+systems = ["gba"]
+manual = "link-play.md"
+needs = "nothing"
+new = ["LINK_PLAY"]
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "1.7.1"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "rom-patch"
+group = "saves"
+label = "PATCH A ROM"
+says = "Make a hack from its patch and your own game."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "library.md#patch-a-rom-hack"
+needs = "nothing"
+new = ["ROM_PATCH"]
+[feature.on]
+android = "yes"
+ios = "1.7.0"
+desktop = "1.7.1"
+ds-melonds = "1.7.1"
+ds-dsperate = "1.7.1"
+desktop-3ds = { since = "1.7.2", state = "part", note = "X Legacy and Y Legacy are built in the Android app." }
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "randomizer"
+group = "saves"
+label = "RANDOMIZE"
+says = "Shuffle a game: wild Pokémon, trainers, items."
+systems = ["gb", "gba", "ds"]
+manual = "library.md#randomize-a-game"
+games = ["gen1", "gen2", "FireRed", "LeafGreen", "Emerald", "Ruby", "Sapphire", "gen4", "gen5"]
+others = "no"
+new = ["RANDOMIZER"]
+[feature.on]
+android = "1.7.1"
+ios = "no"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "game-kits"
+group = "saves"
+label = "GAME KITS"
+says = "Companion support someone made for another game."
+systems = ["gb", "gba", "ds"]
+manual = "game-kits.md"
+needs = "nothing"
+new = ["GAME_KITS", "KIT_DOWNLOADS"]
+[feature.on]
+android = "1.7.0"
+ios = "1.7.1"
+desktop = { since = "1.7.2", systems = ["gba"] }
+ds-melonds = "no"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "cheats"
+group = "saves"
+label = "CHEATS"
+says = "GameShark, Action Replay and CodeBreaker codes."
+systems = ["gba", "ds"]
+manual = "cheats.md"
+needs = "nothing"
+labels = ["CHEATS"]
+new = ["IOS_CHEATS"]
+flag = { app = "cheats", ds = "hasCheats" }
+[feature.on]
+android = "yes"
+ios = [
+    { since = "1.6.2", systems = ["gba"] },
+    { since = "1.7.0", systems = ["ds"] },
+]
+desktop = "1.7.1"
+ds-melonds = "1.7.2"
+ds-dsperate = "no"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "built-in-cheats"
+group = "saves"
+label = "BUILT-IN CHEATS"
+says = "Infinite HP, infinite PP and money, with no code to find."
+systems = ["gba", "ds"]
+manual = "cheats.md#built-in-cheats"
+new = ["BUILT_IN_CHEATS"]
+games = ["gba"]
+some = ["gen4", "gen5", "Boundless Black 2"]
+others = "varies"
+[feature.on]
+android = "1.7.0"
+ios = "no"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "settings-file"
+group = "saves"
+label = "SETTINGS FILE"
+says = "All your settings in one file, to move or keep."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "settings-reference.md"
+needs = "nothing"
+new = ["SETTINGS_FILE"]
+[feature.on]
+android = "1.7.0"
+ios = "1.7.0"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "covers"
+group = "saves"
+label = "COVERS AND GAME MEDIA"
+says = "Box art and facts fetched for your library."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "library.md#cover-art"
+needs = "nothing"
+device = { switch = "no" }
+[feature.on]
+android = "yes"
+ios = { since = "no", note = "You can set a picture of your own." }
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "no"
+vita = "no"
+
+# ==== Look and screens ==============================================================================================
+
+[[group]]
+id = "look"
+name = "Look and screens"
+
+[[feature]]
+id = "themes"
+group = "look"
+label = "THEMES"
+says = "The app and companion in other colors, with dark mode."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "screen.md#theme"
+needs = "nothing"
+labels = ["THEME", "DARK MODE"]
+new = ["THEMES"]
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "app-view"
+group = "look"
+label = "RETRO OR MODERN"
+says = "Two whole looks for the app."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "screen.md#view-retro-or-modern"
+needs = "nothing"
+labels = ["VIEW"]
+new = ["APP_VIEW"]
+[feature.on]
+android = "1.7.0"
+ios = "yes"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "customize"
+group = "look"
+label = "CUSTOMIZE"
+says = "Set the look up step by step beside a preview."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "screen.md#customize-the-look-step-by-step"
+needs = "nothing"
+labels = ["CUSTOMIZE"]
+new = ["CUSTOMIZE"]
+flag = { app = "customize" }
+[feature.on]
+android = "1.7.0"
+ios = "1.7.1"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "my-look"
+group = "look"
+label = "MY LOOK"
+says = "Your own backgrounds, themes and fonts."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "screen.md#my-look-your-own-backgrounds-themes-and-fonts"
+needs = "nothing"
+labels = ["MY LOOK", "COMPANION BACKGROUND"]
+new = ["MY_LOOK", "THEME_EDITOR", "MOVING_BACKGROUNDS", "THEME_COLORS"]
+[feature.on]
+android = "1.7.0"
+ios = "1.7.1"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "two-screens"
+group = "look"
+label = "TWO SCREENS"
+says = "The game on one screen, the companion on the other."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "devices.md#dual-screen-handhelds"
+needs = "nothing"
+labels = ["SWAP SCREENS", "SINGLE SCREEN"]
+new = ["SINGLE_SCREEN"]
+device = { switch = "no", vita = "no" }
+[feature.on]
+android = "yes"
+ios = "no"
+desktop = "1.7.2"
+ds-melonds = "1.7.2"
+ds-dsperate = "1.7.2"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "companion-view"
+group = "look"
+label = "COMPANION VIEW"
+says = "On one screen: a window over the game, or a panel beside it."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "devices.md#single-screen-handhelds"
+needs = "nothing"
+labels = ["COMPANION VIEW", "COMPANION BUTTON"]
+new = ["COMPANION_WINDOW", "COMPANION_TAB"]
+flag = { ds = "hasCompanionView" }
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "no"
+desktop-3ds = { since = "no", note = "The companion opens as a window." }
+homebrew = "no"
+vita = "1.7.2"
+
+[[feature]]
+id = "fold-layout"
+group = "look"
+label = "FOLD LAYOUT"
+says = "A folding phone half open: the game above the hinge, the companion below."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "devices.md#folding-phones"
+needs = "nothing"
+labels = ["FOLD LAYOUT", "TABLETOP CONTROLS"]
+new = ["FOLD_LAYOUT", "TABLETOP_CONTROLS"]
+[feature.on]
+android = "yes"
+ios = "1.7.2"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "touch-controls"
+group = "look"
+label = "TOUCH CONTROLS"
+says = "Buttons on the screen, moved and sized as you like."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "controls.md#touch-controls"
+needs = "nothing"
+new = ["TOUCH_CONTROLS", "TOUCH_STYLES", "TOUCH_LAYOUTS", "TOUCH_VIBRATION", "TOUCH_STICK", "TOUCH_MORE_BUTTONS", "IOS_TOUCH_XY", "IPAD_TOUCH", "RESET_CONTROLS"]
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "no"
+ds-melonds = "no"
+ds-dsperate = "no"
+desktop-3ds = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "touch-skins"
+group = "look"
+label = "TOUCH SKINS"
+says = "Delta skins for the touch controls."
+systems = ["gb", "gba"]
+manual = "controls.md#skins"
+needs = "nothing"
+new = ["TOUCH_SKINS", "IOS_TOUCH_SKINS"]
+[feature.on]
+android = "yes"
+ios = "1.6.2"
+desktop = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
+id = "quick-menu"
+group = "look"
+label = "QUICK MENU"
+says = "A ring of actions over the game: PC, FLY, your bike, states."
+systems = ["gb", "gba", "ds", "3ds"]
+manual = "controls.md#the-quick-menu"
+needs = "nothing"
+new = ["QUICK_MENU", "QUICK_TURBO", "QUICK_SOFT_RESET", "IOS_QUICK_MENU", "IOS_QUICK_SOFT_RESET"]
+flag = { app = "quickMenuSupportedActions" }
+[feature.on]
+android = "yes"
+ios = "1.6.2"
+desktop = "yes"
+ds-melonds = "yes"
+ds-dsperate = "yes"
+desktop-3ds = "1.7.2"
+homebrew = "yes"
+vita = "1.7.2"
+
+[[feature]]
+id = "turbo"
+group = "look"
+label = "TURBO A AND B"
+says = "A button that mashes for you."
+systems = ["gb", "gba", "ds"]
+manual = "controls.md#turbo-a-and-b"
+needs = "nothing"
+flag = { core = "turboASupported" }
+[feature.on]
+android = "yes"
+ios = "yes"
+desktop = "1.7.1"
+ds-melonds = "no"
+ds-dsperate = "no"
+homebrew = "no"
+vita = "no"
+
+# ==== Not features =====================================================================================================
+# Settings rows and NewFeatures ids with nothing to say here, by why. A new one that no feature names goes here or the
+# check fails.
+
+[[not-feature]]
+why = "How something looks or where it sits: a choice, not something to have or lack"
+labels = ["IN GAME", "FONT TYPE", "FONT SIZE", "MENU BAR", "MENU BAR SIZE", "TAB BAR", "HOME TAB", "CLICK SOUND", "POKéMON PICTURES", "ITEM POPUPS", "TWEAKS", "CHALLENGE ICONS", "ROTATION", "QUALITY OF LIFE", "BATTLE"]
+new = ["APP_FONT", "PIXEL_SMALL", "FONT_SIZE", "MORE_FONT_SIZES", "HOME_TAB", "HOME_ACTIONS", "MORE_TAB", "TAB_BAR_PLACE", "TAB_ICONS", "GAME_LOOK", "LIBRARY_VIEWS", "GAME_NAMES", "GAME_PATHS", "SUPPORTED_ONLY", "ITEM_POPUPS", "POKEMON_PICTURES", "RA_ICONS", "SETTINGS_LOOK", "CAMERA_NOTCH", "GAME_ROTATION", "IOS_CLICK_SOUND", "IOS_SHOWN_SETTINGS", "IOS_GAME_SCREEN", "IPAD_APP_UI"]
+
+[[not-feature]]
+why = "Buttons and shortcuts for things that have a row of their own"
+labels = []
+new = ["GAME_HOTKEYS", "COMPANION_HOTKEY", "EXPAND_HOTKEY", "DPAD_KEYS", "GBA_BUTTONS", "X_COMPANION", "IOS_GAME_BINDINGS", "IOS_GAME_HOTKEYS", "IOS_SETUP_BUTTONS"]
+
+[[not-feature]]
+why = "Behind a flag that is off: not launched"
+labels = []
+new = ["COOP", "IOS_COOP", "CLOUD_SYNC", "CLOUD_COVERS", "CLOUD_LIVE_VIEW", "PC_GAMES"]
+
+[[not-feature]]
+why = "The app's own housekeeping: setup, folders, sound, reports, updates"
+labels = []
+new = ["BETA_UPDATES", "BUG_REPORTS", "DETAILED_LOG", "DISCORD", "ROMS_FOLDERS", "SAVE_BACKUPS", "BACKUPS_WHILE_PLAYING", "EXPORT_SAVE", "TIPS", "GAME_VOLUME", "AUDIO_EFFECTS", "LIGHT_COMPANION", "IOS_TIPS", "IOS_CRASH_REPORTS", "IOS_GAME_PICKER", "IOS_GAME_OPTIONS", "IOS_GAMEPLAY_MODIFIERS", "IPAD_PLAYBACK", "IPAD_RESUME", "IPAD_STATES"]

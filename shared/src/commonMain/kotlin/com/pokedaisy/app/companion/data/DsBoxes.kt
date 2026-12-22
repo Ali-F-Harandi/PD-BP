@@ -4,6 +4,7 @@ import com.pokedaisy.app.companion.data.save.Gen3Gender
 import com.pokedaisy.app.companion.data.save.Gen4BoxMon
 import com.pokedaisy.app.companion.data.save.Gen4GameData
 import com.pokedaisy.app.companion.data.save.Gen4SaveData
+import com.pokedaisy.app.companion.data.save.Gen5BoxMon
 import com.pokedaisy.app.companion.data.save.Gen5GameData
 import com.pokedaisy.app.companion.data.save.Gen5SaveData
 import com.pokedaisy.app.companion.data.save.MonSave
@@ -90,8 +91,12 @@ object DsBoxes {
         val level = m.level.coerceIn(1, 100)
         val ivs = m.ivs.toList()
         val evs = m.evs.toList()
-        // A form with an id of its own (HG Reloaded): its picture, types and base stats are that id's.
-        val species = (m as? Gen4BoxMon)?.let { it.game.formSpecies?.invoke(it.species, it.form) } ?: m.species
+        // A form with an id of its own (HG Reloaded, Boundless Black 2): its picture, types and base stats are that id's.
+        val species = when (m) {
+            is Gen4BoxMon -> m.game.formSpecies?.invoke(m.species, m.form)
+            is Gen5BoxMon -> (m.game as? Gen5GameData)?.formSpecies?.invoke(m.species, m.form)
+            else -> null
+        } ?: m.species
         val base = m.game.baseStats(species)
         val stats = if (base.size >= 6 && base.any { it > 0 }) gen3Stats(species, base, ivs, evs, m.nature, level) else null
         return Mon(

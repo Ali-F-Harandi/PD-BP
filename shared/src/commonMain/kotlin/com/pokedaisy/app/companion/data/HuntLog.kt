@@ -50,8 +50,9 @@ data class Hunt(
     /** Encounters an hour of play, null before a minute of it. */
     val perHour: Int? get() = if (playMillis < 60_000) null else (count * 3_600_000.0 / playMillis).toInt()
 
-    /** Whether a shiny of [species] ends this hunt (else it's a phase). */
-    fun wants(species: Int) = target == 0 || species == target
+    /** Whether a shiny of [species] ends this hunt (else it's a phase): the target in any of its forms ([baseSpeciesOf]),
+     * or that form alone when a form is the target. */
+    fun wants(species: Int) = target == 0 || species == target || baseSpeciesOf(species) == target
 }
 
 /** A game's hunts, newest first; at most one [HuntStatus.ACTIVE]. */

@@ -847,7 +847,7 @@ static void gb_loop(struct mCore* core, int frames, int gen2) {
 static int pk_call_safe(struct mCore* core) {
     struct ARMCore* cpu = (struct ARMCore*) core->cpu;
     uint32_t pc = (uint32_t) cpu->gprs[ARM_PC];
-    if (cpu->executionMode == MODE_THUMB && core->rawRead16(core, pc - WORD_SIZE_THUMB * 2, -1) == 0xE7FE) {
+    if (cpu->executionMode == MODE_THUMB && core->rawRead16(core, pc - WORD_SIZE_THUMB, -1) == 0xE7FE) {
         return 1;   // b . - parked
     }
     if (cpu->privilegeMode == MODE_IRQ) {
@@ -921,6 +921,10 @@ static bool pk_call(struct mCore* core, uint32_t fn, const uint32_t args[4]) {
     gba->idleDetectionFailures = idleFailures;
     memcpy(gba->cachedRegisters, cached, sizeof(cached));
     cpu->halted = halted;
+    // An interrupt that came while the call held them off is taken now: mGBA drops one it can't deliver and looks again
+    // only at the next. The VBlank one is due right where a frame ends, so Ruby's / Sapphire's sound missed its turn: a
+    // burst of noise after every call, recorded into their menu click (which a DS game's companion borrows).
+    if (!cpu->cpsr.i) GBATestIRQ(gba, 0);
     return ok;
 }
 

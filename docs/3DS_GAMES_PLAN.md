@@ -229,7 +229,13 @@ were checked through this path (2026-11-15).
   picked from (the command menu's own party leaves it zero), +0x1F0 the move to forget's list and its page. Pokemon Y
   headless, 2026-12-06: the Citra test save `1c male post mom` walked to Route 2, the party's encrypted records edited
   in memory (the lead at 1 HP, Froakie one EXP short of Lv 8 with four moves) so a Pidgey's Tackle and a level up showed
-  them. The trainer's switch question wasn't reached (no trainer near that save).
+  them. The trainer's switch question wasn't reached (no trainer near that save). Omega Ruby / Alpha Sapphire keep the
+  same screens 4 bytes on (+0x1C4, +0x118, +0x1F4, the bag's +0x174: `ORAS_SCREENS`, Omega Ruby headless, 2026-12-20:
+  a move couldn't be forgotten there on one screen). A contest runs on `DllBattle` with `DllContestCommon` beside it, so it
+  read as a battle with no menu: a screen of its own too.
+- Two screens with the companion over the touch screen: the battle's menu is under it, so the D-pad goes to the companion's
+  battle buttons (`BattleButtons`, the DS games too): taken on the first D-pad press on a menu, given back as the turn
+  starts (Discord, 1.7.2-beta.3: X Legacy on a Retroid Pocket Duo, "touch only and there's no cursor").
 - Two displays: the touch surface moves into the bottom display's `NdsBottomHost` (`screen`), the companion behind its
   COMPANION switch, as for a DS game; hidden by translationX there too. Checked on the Thor (2026-11-15, the player's
   own Italian save): the top screen fills the top display (5:3), the touch screen the bottom one at 4:3 over the
@@ -571,4 +577,27 @@ The gaps against the GBA games and the order of work are in `docs/plans/3ds-ds-p
 ## Open
 
 - Shader cache and pipeline compiles on first play (stutter): Azahar's disk cache under our files dir.
+- **Pipelines built ahead at a game's start** (1.7.2 beta 4, `pk_ahead.h` in both cores' patches). The disk cache used to
+  queue every pipeline it knew at once. On the Thor and the RP Duo the driver then ran out of memory maps (a process has
+  65,530) within about a second, and the next allocation anywhere ended the app: `abort` in libc++ or Adreno's compiler,
+  `__dynamic_cast` under the driver's own `bad_alloc`, null addresses in `vulkan.adreno.so`. Now the rest are left for the
+  draws that need them once 49,000 maps are in use or the driver answers out of memory, pipelines are made by the call
+  that returns its result (building the exception was itself what aborted), and a start that died building leaves a mark:
+  the next eight build nothing ahead. Azahar RF's own flag for that ended the game at every later start, for a question
+  its frontend asks and ours doesn't.
+- **Memory on a 4 GB phone** (1.7.2 beta 5, both cores' patches; a Galaxy A15 on beta 4 closed for low memory ~10 s into Y
+  Legacy's first battle, twice). Two things took memory no game needs: the texture upload buffer, 512 MB that uploads go
+  round, so a game ends up using all of it (a Mali driver may take it at once), is 64 MB unless a texture pack is on; and
+  the 3DS's own memory was filled with zeros at the start, 256 MB, where now a page is taken when the game first touches it
+  (Pokemon X: 66 MB). Pokemon X in a battle on the Retroid Pocket Duo Lite (3.7 GB): 1,130 MB before with the buffer still
+  filling, 900 MB after (Azahar RF: 770 MB); free memory 650 MB -> 1,280 MB.
+- **A start that stops for good, rare** (seen twice on the Duo Lite, the first start of a newly built core; 16 starts
+  after it, 10 of them with the shader cache cleared, were fine). The game's thread sleeps in a wait without a time limit
+  while every other thread is idle, and a debugger attaching (a spurious wake) sets it going again, so a wake-up was missed.
+  Which wait isn't known: attach `lldb-server` to the stuck app and take the stacks on the *first* attach.
+- **A draw whose pipeline the driver refuses after it was recorded** is skipped as its commands run
+  (`PipelineCache::BoundToDraw`): nothing was bound for it, and `drawIndexed` then read a null pipeline (address 0x160 in
+  `vulkan.adreno.so`, a Galaxy S24+ and an AYANEO Pocket S).
+- **A downloaded core is synced to storage, and checked again** by its hash after a start that died loading it
+  (`NativePacks.loading`): a file with its size right and blank pages was an illegal instruction at every start.
 - Which devices: Azahar wants 64-bit Android 10+; the Thor / RP6 (Snapdragon 8 Gen 2) are the targets.

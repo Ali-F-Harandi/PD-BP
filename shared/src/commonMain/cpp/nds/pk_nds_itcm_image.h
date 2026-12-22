@@ -51,8 +51,9 @@ inline bool pk_nds_image_unpack(std::vector<uint8_t>& raw, size_t packedEnd)
     return true;
 }
 
-// [len] bytes from ITCM address [addr] as [rom] loads them; empty when the cart doesn't read as expected.
-inline std::vector<uint8_t> pk_nds_itcm_image(const uint8_t* rom, size_t romLen, uint32_t addr, uint32_t len)
+// [rom]'s ARM9 as it is once loaded, unpacked, with where its module parameters sit in it ([params]); empty when the cart
+// doesn't read as expected.
+inline std::vector<uint8_t> pk_nds_arm9_image(const uint8_t* rom, size_t romLen, size_t* paramsAt = nullptr)
 {
     if (!rom || romLen < 0x200) return {};
     const std::vector<uint8_t> header(rom, rom + 0x200);
@@ -71,6 +72,17 @@ inline std::vector<uint8_t> pk_nds_itcm_image(const uint8_t* rom, size_t romLen,
     const uint32_t packedEnd = pk_nds_image_u32(d, params + 0x14);
     if (packedEnd && (packedEnd < ram || !pk_nds_image_unpack(d, packedEnd - ram))) return {};
     if (params + 12 > d.size()) return {};
+    if (paramsAt) *paramsAt = params;
+    return d;
+}
+
+// [len] bytes from ITCM address [addr] as [rom] loads them; empty when the cart doesn't read as expected.
+inline std::vector<uint8_t> pk_nds_itcm_image(const uint8_t* rom, size_t romLen, uint32_t addr, uint32_t len)
+{
+    size_t params = 0;
+    const std::vector<uint8_t> d = pk_nds_arm9_image(rom, romLen, &params);
+    if (d.empty()) return {};
+    const uint32_t ram = (uint32_t) rom[0x28] | (uint32_t) rom[0x29] << 8 | (uint32_t) rom[0x2A] << 16 | (uint32_t) rom[0x2B] << 24;
     // The autoload list: its start, its end, where its blocks begin; 16-byte entries (address, size, two more).
     const uint64_t ramEnd = (uint64_t) ram + d.size();
     const uint32_t list = pk_nds_image_u32(d, params), listEnd = pk_nds_image_u32(d, params + 4), first = pk_nds_image_u32(d, params + 8);

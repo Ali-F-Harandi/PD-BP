@@ -27,7 +27,7 @@ RETRY_MAX_TOKENS = 128_000  # once, for a tool call cut off by MAX_TOKENS
 COMMAND_TIMEOUT = 1800  # seconds; a cold Gradle or Docker build takes minutes
 OUTPUT_LIMIT = 30_000  # characters of a tool result, the start and the end
 IMAGE_LIMIT = 5_000_000
-COMPACT_AT = 300_000  # input tokens; CLAUDE.md alone is about 126K, and every token is read again each turn
+COMPACT_AT = 300_000  # input tokens; every token is read again each turn
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                ".webp": "image/webp"}
 

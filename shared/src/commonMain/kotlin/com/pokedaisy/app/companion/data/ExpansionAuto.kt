@@ -302,15 +302,19 @@ object ExpansionAuto {
      * one with an empty upper half isn't taken for one. Nothing is settled from an empty bag and no money.
      */
     private fun keyBag(reader: MemoryReader, rom: Rom, c: NativeConfig, sb1: Long, sb2: Long): NativeConfig? {
-        val table = c.bagPockets.takeIf { it != 0L } ?: findBagPockets(reader, sb1) ?: return null
-        val pockets = reader.readCoreMemory(table, MAX_POCKETS * 8)
-        val count = (0 until MAX_POCKETS).takeWhile { p -> isPocket(pockets, p * 8, sb1) }.size
+        val table = c.bagPockets.takeIf { it != 0L } ?: findBagPockets(reader, sb1, 8) ?: findBagPockets(reader, sb1, 12) ?: return null
+        val pockets = reader.readCoreMemory(table, MAX_POCKETS * 12)
+        // The newer records, read 8 bytes apart, stop after the first.
+        val stride = if (countPockets(pockets, 0, 8, sb1) < 5 && countPockets(pockets, 0, 12, sb1) >= 5) 12 else 8
+        val count = countPockets(pockets, 0, stride, sb1)
         if (count == 0) return null
         val slots = ArrayList<Int>()
         for (p in 0 until count) {
-            val cap = minOf(pockets[p * 8 + 4].toInt() and 0xFF, 64)
-            val b = reader.readCoreMemory(u32le(pockets, p * 8), cap * 4)
-            for (i in 0 until cap) if (u16le(b, i * 4) != 0) slots += u16le(b, i * 4 + 2)
+            val cap = minOf(capacity(pockets, p * stride, stride), 64)
+            val b = reader.readCoreMemory(u32le(pockets, p * stride), cap * 4)
+            // Up to the first empty slot: the games keep a pocket packed, and a retail save loaded in a hack whose pocket
+            // is longer leaves junk past its last item.
+            for (i in 0 until cap) { if (u16le(b, i * 4) == 0) break; slots += u16le(b, i * 4 + 2) }
         }
         val money = u32le(reader.readCoreMemory(sb1 + rom.moneyOff, 4), 0)
         val block2 = reader.readCoreMemory(sb2, KEY_SEARCH)
@@ -321,27 +325,42 @@ object ExpansionAuto {
             ?: (0 until KEY_SEARCH - 3 step 4).filter { isKey(it) }.takeIf { all -> all.isNotEmpty() && all.all { u32le(block2, it) == u32le(block2, all[0]) } }?.first()?.toLong()
             ?: return null
         return c.copy(
-            bagPockets = table, bagPocketCount = count,
+            bagPockets = table, bagPocketCount = count, bagPocketStride = stride,
             // Past Emerald's five, a build's own pockets: under ITEMS until their kinds are known.
             bagPocketOrder = if (count == 5) EMERALD_BAG_POCKET_ORDER else List(count) { EMERALD_BAG_POCKET_ORDER.getOrElse(it) { POCKET_ITEMS } },
             encryptionKeyOff = keyOff, moneyOff = rom.moneyOff,
         )
     }
 
-    private fun isPocket(b: ByteArray, at: Int, sb1: Long): Boolean =
-        u32le(b, at) in sb1 until sb1 + SAVE_BLOCK1_SPAN && (b[at + 4].toInt() and 0xFF) in 1..255
+    /**
+     * A pocket's record in gBagPockets: `{ ItemSlot *, u8 capacity }` 8 bytes apart, its slots in SaveBlock1; or from
+     * expansion 1.18 12 bytes apart, with a second pointer in between, the first one's capacity as a u16 at +8 and at +10
+     * both's together in the low 10 bits, the pocket's own number above. A pocket can sit outside SaveBlock1 there (the
+     * TMs), so the numbers in order are what tells the table.
+     */
+    private fun isPocket(b: ByteArray, at: Int, index: Int, stride: Int, sb1: Long): Boolean {
+        val slots = u32le(b, at)
+        if (stride == 12 && (u16le(b, at + 10) ushr 10 != index || slots % 4 != 0L || !isEwram(slots))) return false
+        return (slots in sb1 until sb1 + SAVE_BLOCK1_SPAN || (stride == 12 && index > 0)) && capacity(b, at, stride) >= 1
+    }
+
+    private fun capacity(b: ByteArray, at: Int, stride: Int): Int = if (stride == 8) b[at + 4].toInt() and 0xFF else u16le(b, at + 8) and 0x3FF
+
+    private fun countPockets(b: ByteArray, at: Int, stride: Int, sb1: Long): Int =
+        (0 until MAX_POCKETS).takeWhile { at + (it + 1) * stride <= b.size && isPocket(b, at + it * stride, it, stride, sb1) }.size
 
     /**
-     * gBagPockets in EWRAM, by its shape: five or more `{ ItemSlot *, u8 capacity }` in a row whose slots lie side by
-     * side in SaveBlock1 without overlapping (the bag is one struct; the pockets' order in it isn't the table's).
+     * gBagPockets in EWRAM, by its shape: five or more records in a row ([stride] bytes apart), the older ones' slots side
+     * by side in SaveBlock1 without overlapping (the bag is one struct; the pockets' order in it isn't the table's).
      */
-    private fun findBagPockets(reader: MemoryReader, sb1: Long): Long? {
+    private fun findBagPockets(reader: MemoryReader, sb1: Long, stride: Int): Long? {
         val ram = reader.readCoreMemory(0x02000000L, 0x40000)
         var at = 0
-        while (at + 5 * 8 <= ram.size) {
-            if ((0 until 5).all { isPocket(ram, at + it * 8, sb1) }) {
-                val n = (0 until MAX_POCKETS).takeWhile { at + it * 8 + 8 <= ram.size && isPocket(ram, at + it * 8, sb1) }.size
-                val spans = (0 until n).map { u32le(ram, at + it * 8) to (ram[at + it * 8 + 4].toInt() and 0xFF) * 4L }.sortedBy { it.first }
+        while (at + 5 * stride <= ram.size) {
+            val n = if (isPocket(ram, at, 0, stride, sb1)) countPockets(ram, at, stride, sb1) else 0
+            if (n >= 5) {
+                if (stride == 12) return 0x02000000L + at
+                val spans = (0 until n).map { u32le(ram, at + it * 8) to capacity(ram, at + it * 8, 8) * 4L }.sortedBy { it.first }
                 val apart = spans.zipWithNext().all { (a, b) -> b.first >= a.first + a.second }
                 if (apart && spans.last().first + spans.last().second - spans.first().first <= 0x1000) return 0x02000000L + at
             }

@@ -448,6 +448,10 @@ static int header_stride(const struct pd_config* c) {
 static int wild_set_of(const struct pd_config* c, const struct pd_snapshot* s, int group, int num) {
     for (const uint32_t* p = c->wildSetVars; p && p[0] != 0xFFFFFFFFu; p += 2)
         if (p[0] == (uint32_t) (group << 8 | num)) return pd_var(s, (int) p[1]);
+    if (c->wildSetVar) { // one var for every map: 1..4 = the first header on (a map without that many falls back below)
+        int v = pd_var(s, c->wildSetVar);
+        return v >= 1 && v <= 4 ? v - 1 : 0;
+    }
     const struct pd_night_wild* n = c->nightWild;
     if (!n || group == n->skipGroup || num == n->skipNum) return 0;
     return s->hour >= 0 && s->hour <= 23 && (s->hour < n->dayFrom || s->hour > n->dayTo) ? 1 : 0;
@@ -578,6 +582,11 @@ bool pd_wild_here(const struct pd_game* g, const struct pd_snapshot* s, struct p
         if (hd[0] != s->mapGroup || hd[1] != s->mapNum) continue;
         // the set'th header after this one, while it's still this map's (else the first)
         int set = wild_set_of(c, s, s->mapGroup, s->mapNum);
+        while (c->wildSetVar && set > 1) { // a map without a night set keeps the day's, as the game does
+            const uint8_t* last = pd_rom_at(g, at + (uint32_t) (set * stride), (size_t) stride);
+            if (last && last[0] == hd[0] && last[1] == hd[1]) break;
+            set--;
+        }
         if (set > 0) {
             const uint8_t* alt = pd_rom_at(g, at + (uint32_t) (set * stride), (size_t) stride);
             if (alt && alt[0] == hd[0] && alt[1] == hd[1]) hd = alt;
@@ -628,7 +637,7 @@ int pd_wild_pin_slots(int pinMethod) {
 
 uint32_t pd_wild_pin_addr(const struct pd_game* g, int group, int num, int pinMethod) {
     const struct pd_config* c = g->cfg;
-    if (!c || c->gb || !c->wildHeaders || c->wildLayout || c->wildSets > 1 || c->wildSetVars || pinMethod < 0 || pinMethod > 3) return 0;
+    if (!c || c->gb || !c->wildHeaders || c->wildLayout || c->wildSets > 1 || c->wildSetVars || c->wildSetVar || pinMethod < 0 || pinMethod > 3) return 0;
     for (int h = 0; h < MAX_HEADERS; h++) {
         const uint8_t* hd = pd_rom_at(g, c->wildHeaders + (uint32_t) (h * header_stride(c)), 20);
         if (!hd || hd[0] == 0xFF) return 0;

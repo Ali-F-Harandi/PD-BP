@@ -34,7 +34,7 @@ So nobody ports what exists: the GB / GBA companion has PARTY, BAG, MAP, GUIDE, 
 DETAILS, ONE-TAP MOVES), CARD, STATES, BOXES, NUZLOCKE, ACHIEVEMENTS and HOME; HUD, QUICK MENU, EXPAND with ZOOM and the
 four AUTO ZOOM rows, FREE FLIGHT and FLY ON, PC anywhere, the GBA QoL rows (WILD ENCOUNTERS, INSTANT TEXT, AUTO-RUN, RUN
 INDOORS, AUTO REFILL, REUSABLE TMS, NO HMS NEEDED, EXP SHARE, LEVEL CAP, TRADE EVOS, SHINY ALERT, BOSS RETRY, HEAL THE PARTY,
-LOW HP BEEP, FIELD POISON, LAST BALL, SHINY ODDS, ALWAYS CATCH, EASY FISHING: qol-parity.md), REWIND, cheats, RetroAchievements (`linux/ra.c`), bug reports, cloud sync (`POCKET_CLOUD`,
+LOW HP BEEP, FIELD POISON, LAST BALL, SHINY ODDS, ALWAYS CATCH, EASY FISHING: `support/features.toml` now), REWIND, cheats, RetroAchievements (`linux/ra.c`), bug reports, cloud sync (`POCKET_CLOUD`,
 off as on Android), TOOLS (SAVE EDITOR and TRADE SAVES for GBA saves, PATCH A ROM, COLLECTION, PAL PARK, POKé TRANSFER,
 LINK PLAY), SDL controllers with gamecontrollerdb. The DS core has its own companion with SWAP SCREENS, SINGLE SCREEN,
 DS RESOLUTION, COMPANION VIEW, the battle strip (both cores), and the QoL rows that are its own (WILD ENCOUNTERS,
@@ -219,7 +219,8 @@ asked for:
         bag screen. Not BattleBall's gcc shape (the expansion hacks).
   - [x] SHINY ODDS (2026-12-13), GBA core: `3ds/core/pd_shiny_odds.c` = ShinyOdds.Target / Roller / shinyPersonality
         (foes only), on the games whose hash gives a shiny check (`pd_shiny_gen.c` now carries PLAINTEXT_SHA1S /
-        NATIONAL_SHA1S too); the shared row is the app's pick-list (`shinyodds` 0-4, as the DS cores' `ds_shinyodds`);
+        NATIONAL_SHA1S too); the shared row is the app's pick-list (`shinyodds`, an index into `pd_shiny_odds` in `pd_shiny_odds.c`, as the DS cores' `ds_shinyodds`: new choices go at the
+        end, `1 IN 1` since 2026-12-21);
         achievements idle through PD_ENV_SET_SHINY_ODDS_ACTIVE, shared with WILD PIN (`ra_idle_say`). Checked headless on
         Emerald (a scratch build at 1 in 1: the wild foe in its shiny colours, its record valid) and 3000 made personalities
         (shiny, nature / gender / ability / UNOWN's letter / WURMPLE's branch kept). Its starters and gifts (GiftWatch, the
@@ -381,15 +382,27 @@ asked for:
       Pokédex's list), Team Rocket Edition 2026 v3.0.9 / v3.1 (its region maps not drawn yet), Pisces, Platinum Emerald,
       Heart and Soul Legends M9.17f, Super Dark Worship, Azoth, Clover and Elysium Parts A / B. Each seen in `pd_preview` on
       its fixtures (party, bag or battle) and booted in the mGBA core. Journey, Homestead and Crestfall need no config: the
-      expansion reader (`pd_expansion_auto.c`) reads them. Still unknown to `pd_rom_ids_test`: FireRed & LeafGreen+, Crystal
-      Advance Redux (no item descriptions found in it, as in the app), Modern Emerald (its types follow each save's
-      settings), Epsilon Emerald (its packed bag and icon palettes need reading code), the QoL rebuilds of FireRed and
+      expansion reader (`pd_expansion_auto.c`) reads them. Still unknown to `pd_rom_ids_test`: the QoL rebuilds of FireRed and
       Emerald (no fixed addresses) and Crystal Legacy 1.2 / 1.2.2 (not in the app either).
+- [x] **The hacks that needed reading code** (2026-12-20): Crystal Advance Redux, FireRed & LeafGreen+, Rhythm 1.7.1, Light
+      Platinum+ (both releases: they read as plain Ruby before, with Ruby's names and places), Modern Emerald
+      (`pd_modern_emerald.c`: its types, chart, base stats and shiny odds follow the running save's settings, the app's
+      ModernEmerald.kt), Epsilon Emerald 1.0.0 and 1.0.3 to 1.0.6 (`packedBag`: 6-byte entries, a bit a TM; a palette pointer a
+      species for its icons). `make -C 3ds test-hack-reads` reads each, and Ambrosia 3.2.0 / 3.2.1, over its own ROM and the app's
+      fixtures: party, bag, money, place, types, icons, item texts and a battle as the app's decode tests have them. No
+      region map drawn for Crystal Advance Redux, Modern Emerald and Epsilon Emerald (the place's name only, as in the app);
+      no GUIDE for any of them here. Their rows in `pd_games_gen.c` came with `gen_games.py --add`, which lays a few ROMs'
+      export into the table there is.
 - [x] **The Game Boy hacks the app reads** (2026-12-16): Brown 6.1.2 / 6.0.1 (`pd_gb_brown`, its dex of 252 with rules of
       its own: `pd_gb_own_dex`), Shin Red / Blue, the Gen II Graphics builds of Red and Yellow and PureGreen, on Red's, Yellow's
       and PureRed's RAM with their own names, pages and art. `make -C 3ds gb-check` holds every page and picture of each
       against the app's. Their rows in `pd_games_gen.c` were added alone from a fresh export: the German Gold, Silver and
       Crystal carts its other rows came from weren't there to export again.
+- [x] **Ambrosia 3.2.0 / 3.2.1 / 3.2.2** (2026-12-20, a player's report on an Old 3DS: NOT SUPPORTED): `pd_gb_ambrosia`, its own names, moves,
+      types, chart and places, its followers as party icons, the 2 x 3 party grid in battle (`partyGrid`, `gb_grid_key`), PC, FLY
+      and WILD (`gb_field.c`'s `cr_addrs`, a Crystal engine's addresses per game now). Played in `pd_sim` on every version's
+      saves: a move, two switches, RUN, the PC, FLY. Crystal Legacy's party icons came with it (two banks, a palette each:
+      they were drawn from the wrong bank). One new ROM's row: `gen_games.py --add <export of that ROM>`.
 - [x] **English Gold and Silver's GUIDE** (2026-12-16): HERE, NEXT BOSS and the gifts and items from GuideGoldSilverGen.kt
       (`tools/gen_guide.py`), every wild list as the app's (`gb-check`), the save's side on both fixtures (`test-gbguide`).
 - [x] **WHICH GAME IS THIS? / PLAYS AS, the picker** (2026-12-13), GBA core: an unknown build of a Gen 3 game (a big

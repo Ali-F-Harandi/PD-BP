@@ -186,6 +186,9 @@ data class Telemetry(
     val catchRead: CatchRead? = null,
     /** A Mystery Dungeon game's own state (team name, dungeon floor, bellies: [readPmdRedTelemetry]); null elsewhere. */
     val pmd: PmdState? = null,
+    /** [isDoubleBattle] of a kind BATTLE BUTTONS don't cover: a Gen 5 triple or rotation battle (panels of their own), or a
+     * tag battle (each trainer's Pokémon in a party of its own, which [battleMons] doesn't follow). */
+    val unmappedDouble: Boolean = false,
 )
 
 /** The PC's Pokémon storage: the box the PC opens on and every box, in order. */

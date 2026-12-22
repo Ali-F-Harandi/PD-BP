@@ -674,7 +674,13 @@ static std::vector<N3dsWildTable> zone_tables(const N3dsBytes& zo, bool oras)
         if (method && !t.slots.empty()) out.push_back(std::move(t));
     }
     N3dsWildTable hordes {"HORDES", {}};
-    for (int h = 0; h < 3; ++h) for (int i = 0; i < 5; ++i) slot(ROD[size_t(h)], hordes.slots);
+    for (int h = 0; h < 3; ++h) {
+        const size_t first = hordes.slots.size();
+        for (int i = 0; i < 5; ++i) slot(ROD[size_t(h)], hordes.slots);
+        // The rate is the horde's: a species in it carries it once (a species' slots are added up).
+        for (size_t i = first + 1; i < hordes.slots.size(); ++i)
+            for (size_t j = first; j < i; ++j) if (hordes.slots[j].species == hordes.slots[i].species) { hordes.slots[i].percent = 0; break; }
+    }
     if (!hordes.slots.empty()) out.push_back(std::move(hordes));
     return out;
 }

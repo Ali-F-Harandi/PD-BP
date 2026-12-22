@@ -21,28 +21,28 @@ const resists = [['WATER', '1/2x'], ['ELECTRIC', '1/2x'], ['FIGHTING', '1/2x'], 
     <!-- The action menu -->
     <div class="pane on" data-pane="menu">
       <div class="balls"><Pixel name="orb" scale={1.5} /><Pixel name="orb" scale={1.5} />{[0, 1, 2, 3].map(() => <Pixel name="disc" scale={1.5} />)}</div>
-      <div class="pb pb-info f-pbInfo t32" style="left:128px;top:62px;width:112px;height:46px" data-b="info"><span>INFO</span></div>
-      <div class="pb pb-sugg f-pbSugg t32" style="left:252px;top:62px;width:184px;height:46px" data-b="sugg"><span>SUGGESTIONS</span></div>
-      <div class="pb pb-fight f-pbFight t64" style="left:78px;top:126px;width:404px;height:174px" data-b="fight"><Pixel name="flame" scale={1.5} /><span>FIGHT</span></div>
-      <div class="pb pb-bag f-pbBag t48" style="left:14px;top:320px;width:160px;height:96px"><span>BAG</span></div>
-      <div class="pb pb-run f-pbRun t48" style="left:188px;top:338px;width:160px;height:96px"><span>RUN</span></div>
-      <div class="pb pb-mon f-pbMon t48" style="left:362px;top:320px;width:184px;height:96px"><span>PARTY</span></div>
+      <div class="pb pb-info f-pbInfo t26" style="left:128px;top:62px;width:112px;height:46px" data-b="info"><span>INFO</span></div>
+      <div class="pb pb-sugg f-pbSugg t26" style="left:252px;top:62px;width:184px;height:46px" data-b="sugg"><span>SUGGESTIONS</span></div>
+      <div class="pb pb-fight f-pbFight t51" style="left:78px;top:126px;width:404px;height:174px" data-b="fight"><Pixel name="flame" scale={1.5} /><span>FIGHT</span></div>
+      <div class="pb pb-bag f-pbBag t38" style="left:14px;top:320px;width:160px;height:96px"><span>BAG</span></div>
+      <div class="pb pb-run f-pbRun t38" style="left:188px;top:338px;width:160px;height:96px"><span>RUN</span></div>
+      <div class="pb pb-mon f-pbMon t38" style="left:362px;top:320px;width:184px;height:96px"><span>PARTY</span></div>
     </div>
 
     <!-- FIGHT: the four moves -->
     <div class="pane" data-pane="moves">
       <div class="balls"><Pixel name="orb" scale={1.5} /><Pixel name="orb" scale={1.5} />{[0, 1, 2, 3].map(() => <Pixel name="disc" scale={1.5} />)}</div>
-      <div class="pb pb-info f-pbInfo t32" style="left:128px;top:62px;width:112px;height:46px"><span>INFO</span></div>
-      <div class="pb pb-sugg f-pbSugg t32" style="left:252px;top:62px;width:184px;height:46px"><span>SUGGESTIONS</span></div>
+      <div class="pb pb-info f-pbInfo t26" style="left:128px;top:62px;width:112px;height:46px"><span>INFO</span></div>
+      <div class="pb pb-sugg f-pbSugg t26" style="left:252px;top:62px;width:184px;height:46px"><span>SUGGESTIONS</span></div>
       {moves.map((m, i) => (
         <div class="pb pb-move f-pbMove" data-b={m.name === 'CINDER SPIT' ? 'ember' : undefined}
           style={`left:${i % 2 ? 286 : 14}px;top:${i < 2 ? 122 : 248}px;width:260px;height:112px;--t:${TYPE[m.type]}`}>
-          <span class="t32">{m.name}</span>
+          <span class="t26">{m.name}</span>
           <span class="pill" style={`--c:${TYPE[m.type]}`}>{m.type}</span>
-          <span class="mrow t24"><span class="pwr">PWR {m.pwr}</span><span class="pill" style={`--c:${m.verdict[2]}`}>{m.verdict[1]}</span><span class="pp">PP {m.pp}</span></span>
+          <span class="mrow t19"><span class="pwr">PWR {m.pwr}</span><span class="pill" style={`--c:${m.verdict[2]}`}>{m.verdict[1]}</span><span class="pp">PP {m.pp}</span></span>
         </div>
       ))}
-      <div class="pb pb-run f-pbRun t32" style="left:14px;top:376px;width:532px;height:56px"><span>CANCEL</span></div>
+      <div class="pb pb-run f-pbRun t26" style="left:14px;top:376px;width:532px;height:56px"><span>CANCEL</span></div>
     </div>
 
     <!-- INFO -->
@@ -50,19 +50,19 @@ const resists = [['WATER', '1/2x'], ['ELECTRIC', '1/2x'], ['FIGHTING', '1/2x'], 
       <div class="win f-appWin">
         <div class="sides">
           <div class="side">
-            <div class="side-l"><span class="red t24">YOU</span><span class="icon-box f-iconBox"><Pixel name="emberpup" scale={1} /></span></div>
+            <div class="side-l"><span class="red t19">YOU</span><span class="icon-box f-iconBox"><Pixel name="emberpup" scale={1} /></span></div>
             <div class="side-r">
-              <span class="t32 nm">EMBERPUP<Pixel name="male" scale={1} /></span>
-              <span class="row"><span class="pill" style={`--c:${TYPE.FIRE}`}>FIRE</span><span class="t24">Lv <b class="red">12</b></span></span>
+              <span class="t26 nm">EMBERPUP<Pixel name="male" scale={1} /></span>
+              <span class="row"><span class="pill" style={`--c:${TYPE.FIRE}`}>FIRE</span><span class="t19">Lv <b class="red">12</b></span></span>
               <span class="hp"><span class="red">HP</span><span class="hpbar" style="--v:86%"><i></i></span><span>30/35</span></span>
             </div>
           </div>
           <span class="sep-v"></span>
           <div class="side">
-            <div class="side-l"><span class="red t24">FOE</span><span class="icon-box f-iconBox"><Pixel name="thornlet" scale={1} /></span></div>
+            <div class="side-l"><span class="red t19">FOE</span><span class="icon-box f-iconBox"><Pixel name="thornlet" scale={1} /></span></div>
             <div class="side-r">
-              <span class="t32 nm">THORNLET<Pixel name="female" scale={1} /></span>
-              <span class="row"><span class="pill" style={`--c:${TYPE.GRASS}`}>GRASS</span><span class="pill" style={`--c:${TYPE.POISON}`}>POISON</span><span class="t24">Lv <b class="red">10</b></span></span>
+              <span class="t26 nm">THORNLET<Pixel name="female" scale={1} /></span>
+              <span class="row"><span class="pill" style={`--c:${TYPE.GRASS}`}>GRASS</span><span class="pill" style={`--c:${TYPE.POISON}`}>POISON</span><span class="t19">Lv <b class="red">10</b></span></span>
               <span class="hp"><span class="red">HP</span><span class="hpbar" data-foe-bar style="--v:71%"><i></i></span><span data-foe-hp>22/31</span></span>
             </div>
           </div>
@@ -72,22 +72,22 @@ const resists = [['WATER', '1/2x'], ['ELECTRIC', '1/2x'], ['FIGHTING', '1/2x'], 
           <div class="mvlist">
             {moves.map((m) => (
               <div class="mv" style={`--t:${TYPE[m.type]}`}>
-                <span class="mv-a"><span class="t24">{m.name}</span><span class="pill" style={`--c:${m.verdict[2]}`}>{m.verdict[0]}</span></span>
-                <span class="mv-b"><span class="pill" style={`--c:${TYPE[m.type]}`}>{m.type}</span><span class="t16">PWR <b class="red">{m.pwr}</b> PP <b class="red">{m.pp}</b></span></span>
+                <span class="mv-a"><span class="t19">{m.name}</span><span class="pill" style={`--c:${m.verdict[2]}`}>{m.verdict[0]}</span></span>
+                <span class="mv-b"><span class="pill" style={`--c:${TYPE[m.type]}`}>{m.type}</span><span class="t13">PWR <b class="red">{m.pwr}</b> PP <b class="red">{m.pp}</b></span></span>
               </div>
             ))}
           </div>
           <span class="sep-v"></span>
           <div class="weak">
-            <span class="red t24">THORNLET IS</span>
-            <span class="t24">WEAK TO</span>
+            <span class="red t19">THORNLET IS</span>
+            <span class="t19">WEAK TO</span>
             <span class="pills">{weak.map(([t, x]) => <span class="pill big" style={`--c:${TYPE[t]}`}>{t} {x}</span>)}</span>
-            <span class="t24">RESISTS</span>
+            <span class="t19">RESISTS</span>
             <span class="pills">{resists.map(([t, x]) => <span class="pill big" style={`--c:${TYPE[t]}`}>{t} {x}</span>)}</span>
           </div>
         </div>
       </div>
-      <div class="pb pb-sugg f-pbSugg t32" style="left:14px;top:378px;width:224px;height:56px" data-b="sugg2"><span>SUGGESTIONS</span></div>
+      <div class="pb pb-sugg f-pbSugg t26" style="left:14px;top:378px;width:224px;height:56px" data-b="sugg2"><span>SUGGESTIONS</span></div>
       <div class="pb pb-run f-pbRun" style="left:474px;top:378px;width:72px;height:56px"><Pixel name="back" scale={1.334} /></div>
     </div>
 
@@ -95,10 +95,10 @@ const resists = [['WATER', '1/2x'], ['ELECTRIC', '1/2x'], ['FIGHTING', '1/2x'], 
     <div class="pane" data-pane="sugg">
       <div class="win f-appWin">
         <div class="vs">
-          <span class="red t32">VS</span>
+          <span class="red t26">VS</span>
           <span class="icon-box small f-iconBox"><Pixel name="thornlet" scale={0.75} /></span>
-          <span class="t32">THORNLET</span><Pixel name="female" scale={1} />
-          <span class="t24">Lv <b class="red">10</b></span>
+          <span class="t26">THORNLET</span><Pixel name="female" scale={1} />
+          <span class="t19">Lv <b class="red">10</b></span>
           <span class="pill" style={`--c:${TYPE.GRASS}`}>GRASS</span><span class="pill" style={`--c:${TYPE.POISON}`}>POISON</span>
           <span class="hp mini"><span class="red">HP</span><span class="hpbar low" style="--v:19%"><i></i></span></span>
         </div>
@@ -111,23 +111,23 @@ const resists = [['WATER', '1/2x'], ['ELECTRIC', '1/2x'], ['FIGHTING', '1/2x'], 
             {i > 0 && <div class="sep-h"></div>}
             <div class="pick">
               <div class="side">
-                <div class="side-l"><span class="red t24">{s.rank}</span><span class="icon-box f-iconBox"><Pixel name={s.icon} scale={1} /></span></div>
+                <div class="side-l"><span class="red t19">{s.rank}</span><span class="icon-box f-iconBox"><Pixel name={s.icon} scale={1} /></span></div>
                 <div class="side-r">
-                  <span class="t32 nm">{s.name}<Pixel name={s.g} scale={1} />{s.out && <span class="pill" style="--c:#8c8c94">OUT</span>}{s.psn && <span class="pill" style="--c:#a259d9">PSN</span>}</span>
-                  <span class="row">{s.types.map((t) => <span class="pill" style={`--c:${TYPE[t]}`}>{t}</span>)}<span class="t24">Lv <b class="red">{s.lv}</b></span></span>
+                  <span class="t26 nm">{s.name}<Pixel name={s.g} scale={1} />{s.out && <span class="pill" style="--c:#8c8c94">OUT</span>}{s.psn && <span class="pill" style="--c:#a259d9">PSN</span>}</span>
+                  <span class="row">{s.types.map((t) => <span class="pill" style={`--c:${TYPE[t]}`}>{t}</span>)}<span class="t19">Lv <b class="red">{s.lv}</b></span></span>
                   <span class="hp"><span class="red">HP</span><span class:list={['hpbar', s.hp[2]]} style={`--v:${s.hp[0]}`}><i></i></span><span>{s.hp[1]}</span></span>
                 </div>
               </div>
               <span class="sep-v"></span>
               <div class="pick-move">
-                <span class="mv-a"><span class="t32">{s.move}</span><span class="pill big" style={`--c:${v.super}`}>SUPER 2x</span></span>
-                <span class="mv-b"><span class="pill" style={`--c:${TYPE[s.mtype]}`}>{s.mtype}</span><span class="t24">PWR <b class="red">{s.pwr}</b> PP <b class="red">{s.pp}</b></span></span>
+                <span class="mv-a"><span class="t26">{s.move}</span><span class="pill big" style={`--c:${v.super}`}>SUPER 2x</span></span>
+                <span class="mv-b"><span class="pill" style={`--c:${TYPE[s.mtype]}`}>{s.mtype}</span><span class="t19">PWR <b class="red">{s.pwr}</b> PP <b class="red">{s.pp}</b></span></span>
               </div>
             </div>
           </>
         ))}
       </div>
-      <div class="pb pb-info f-pbInfo t32" style="left:14px;top:378px;width:120px;height:56px"><span>INFO</span></div>
+      <div class="pb pb-info f-pbInfo t26" style="left:14px;top:378px;width:120px;height:56px"><span>INFO</span></div>
       <div class="pb pb-run f-pbRun" style="left:474px;top:378px;width:72px;height:56px" data-b="back"><Pixel name="back" scale={1.334} /></div>
     </div>
   </AppScreen>

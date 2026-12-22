@@ -24,7 +24,7 @@ The ROM and the save are the player's own files: read them, never move, rename, 
 ## The goal
 
 The most of PokeDaisy's companion this ROM can honestly have, **every address and table proven, none guessed**,
-added the way the repo adds games, so it reads as one more of the many entries CLAUDE.md describes. In order:
+added the way the repo adds games, so it reads as one more of the many entries docs/notes/games-*.md describe. In order:
 
 1. **Recognised**: the app knows the file (by hash, like every hack: `SUPPORTED_HACK_SHA1S` /
    `fireRedHackConfig` / the small-BPRE / BPEE checks, `HACK_GAME_CODES`, `*_SHA1S` sets for Game Boy and DS,
@@ -39,8 +39,9 @@ battle tab showing the wrong foe isn't. Everything you couldn't do goes in the r
 
 ## Read first
 
-CLAUDE.md is already in your context. Then read, before changing anything:
+CLAUDE.md is already in your context: the rules, and which note covers what. Then read, before changing anything:
 
+- docs/notes/setup-testing.md (local setup, headless captures) and the docs/notes/games-*.md of your game's family.
 - docs/DEVELOPMENT.md: "Supported ROMs" (how each game was mapped), "How a new ROM gets supported", and the
   section of whichever game yours turns out closest to.
 - gamedata/README.md (configs and addresses live in the TOML, never in Kotlin; `make gamedata` after an edit).
@@ -62,7 +63,7 @@ CLAUDE.md is already in your context. Then read, before changing anything:
    Violet, Rocket Edition), CFRU (Unbound, Radical Red), pokeemerald-expansion (which version: its RHHEXP block,
    the debug menu), a gcc rebuild of pokefirered / pokeemerald (Recharged Yellow / Emerald), a pret Game Boy fork,
    a DS game or hack? Compare the ROM against the retail ROM of its base game word for word (`RETAIL_ROM_DIR`,
-   CLAUDE.md's "Local setup"), look for the hack's source online (a public repo at the release's tag can be built
+   docs/notes/setup-testing.md's "Local setup"), look for the hack's source online (a public repo at the release's tag can be built
    with Docker and read with `nm`, which beats any guess), and find the supported game it's closest to:
    `git grep` the header code, the sizes, the generator scripts' `GAMES` / `HACKS` tables. The closest game's
    config, generator and DEVELOPMENT.md section are your template; follow its path, don't invent a new one.
@@ -71,11 +72,11 @@ CLAUDE.md is already in your context. Then read, before changing anything:
 2. **Capture RAM headless.** Add a `scripts/host_roms.conf` line for it (`~` paths, a key in the repo's style),
    then capture fixtures with `scripts/capture_fixture_headless.sh` (or mgba_dump / nds_dump directly), a boot
    script under `native-capture/boot/` if the default one doesn't reach the field. The Docker image builds on
-   first use. Without a save, play a new game headless far enough for a party (CLAUDE.md: Wishes of Tomorrow,
+   first use. Without a save, play a new game headless far enough for a party (docs/notes/games-*.md: Wishes of Tomorrow,
    Dreamstone, GS Chronicles did it with the game's own script commands). Write that save into your work folder
-   under the name CLAUDE.md's convention gives it, never into the repo or the player's folders; name it in
+   under the name docs/notes/setup-testing.md's convention gives it, never into the repo or the player's folders; name it in
    host_roms.conf and the fixture README as `~/Documents/RetroArch/saves/mGBA/<that name>` and say in
-   `notes_for_reviewer` that it has to be moved there. Remember CLAUDE.md's "Headless captures" gotchas (`docker run
+   `notes_for_reviewer` that it has to be moved there. Remember docs/notes/setup-testing.md's "Headless captures" gotchas (`docker run
    <image> -c "..."`, never a `.ss` across a rebuilt ROM, scripted wild battles through ScriptContext_SetupScript).
 3. **Find each address the way DEVELOPMENT.md says**: a checksum scan for gPlayerParty, pointers that resolve to
    confirmed addresses, then **as many independent captures as it takes** (a later boot, more play time, a
@@ -89,13 +90,14 @@ CLAUDE.md is already in your context. Then read, before changing anything:
 5. **Then the extras**, each proven headless the way its own section says (one-press picks: write the cursor,
    press A, check the PP spent; FLY: land; EXPAND: `widecheck` exact on walking captures; field items: the call,
    an in-game save and a reboot). Battle work needs a `*_battle` fixture.
-6. **Keep the repo's books** in the same change, as CLAUDE.md requires: README.md's Supported games row,
-   docs/ROM_FEATURES.md's row, docs/manual/supported-games.md (the manual's rules: plain, second person, no em /
+6. **Keep the repo's books** in the same change, as CLAUDE.md requires: its `[[game]]` in support/games/*.toml
+   (support/README.md; then `python3 scripts/gen_support.py`, which writes README.md's, docs/ROM_FEATURES.md's and
+   docs/manual/supported-games.md's lists: never edit those by hand; its manual line keeps the manual's rules: plain, second person, no em /
    en dashes or spaced hyphens, no real Pokémon / move / item names: name the game itself only), a
    docs/DEVELOPMENT.md section in the style of the others (how it was mapped, its gotchas), the website's
    `compat.json` (`UPDATE_SITE_DATA=1 ./gradlew :app:testDebugUnitTest -Pquick --tests '*SiteDataExportTest'`),
-   NOTICE if you bundle anything new (you shouldn't need to: no game art, ever), and a short CLAUDE.md paragraph
-   for the game in the style of the others **only** if it has a gotcha a future change would trip on.
+   NOTICE if you bundle anything new (you shouldn't need to: no game art, ever), and a short paragraph
+   for the game in its family's docs/notes/games-*.md, in the style of the others, **only** if it has a gotcha a future change would trip on.
 
 ## Rules
 
@@ -143,7 +145,7 @@ write the prose for a reviewer who knows the repo: plain, short, no em / en dash
   "commit_body": "a few lines on what was added and how it was mapped; no attribution lines",
   "pr_title": "Support Pokemon Foo v1.2",
   "notes_for_reviewer": "anything to look at closely, things you weren't sure of, what to try on a device",
-  "suggested_rom_filename": "the name CLAUDE.md's convention gives this file, if it differs from its name now"
+  "suggested_rom_filename": "the name docs/notes/setup-testing.md's convention gives this file, if it differs from its name now"
 }
 ```
 

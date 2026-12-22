@@ -287,7 +287,7 @@ class LinkActivity : ComponentActivity() {
                     if (fast) { track.pause(); track.flush() } else track.play()
                     next = System.nanoTime()
                 }
-                pump.prepare(focused, input.mask)
+                pump.prepare(focused, input.frameMask())
                 val t0 = System.nanoTime()
                 if (!LinkCore.pkLinkRunFrame()) {
                     Log.w(TAG, "link fault: ${LinkCore.pkLinkStatus()}")
@@ -357,7 +357,11 @@ class LinkActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean = motionSteps.each(event, ::dispatchMotionStep)
+
+    private val motionSteps = MotionSteps()
+
+    private fun dispatchMotionStep(event: MotionEvent): Boolean {
         if (play.phase != Phase.PLAYING || play.confirmingLeave || !event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return super.dispatchGenericMotionEvent(event)
         // Analog L2 / R2 (Retroid's triggers send no keys): past half way, as their keys.
         val lt = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))

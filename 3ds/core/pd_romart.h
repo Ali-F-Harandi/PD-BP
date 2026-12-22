@@ -95,6 +95,9 @@ void pd_romart_cache_dir(const char* dir);
 // when it isn't kept yet.
 bool pd_romart_fact_get(const struct pd_game* g, const char* name, uint32_t* value);
 void pd_romart_fact_set(const struct pd_game* g, const char* name, uint32_t value);
+// Several numbers of one pass, all or none, in one file.
+bool pd_romart_facts_get(const struct pd_game* g, const char* name, uint32_t* values, int n);
+void pd_romart_facts_set(const struct pd_game* g, const char* name, const uint32_t* values, int n);
 // The blob's decoded bytes (pd_blob_sigs[b].size of them), or NULL when the
 // ROM doesn't have it.
 const uint8_t* pd_romart_blob(const struct pd_game* g, enum pd_blob b);

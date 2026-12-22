@@ -204,6 +204,13 @@ bool pk_nds_easy_fishing_tick(const PkNdsFieldGame* game, bool on, uint32_t (*re
 bool pk_nds_field_poison_quiet_tick(const PkNdsFieldGame* game, bool quiet, uint32_t (*read32)(uint32_t),
                                     void (*write16)(uint32_t, uint16_t));
 
+/**
+ * Gen 4's task queues never skip a frame's jobs (a flaw of the games: a VBlank as a job is being added, and the field comes
+ * back from a battle with one missing - the next battle's start then hung on a black screen). Always on, after every frame:
+ * found by the code itself, so every cart and hack that has it. Returns whether the fix is in.
+ */
+bool pk_nds_task_queue_tick(uint32_t (*read32)(uint32_t), void (*write16)(uint32_t, uint16_t));
+
 /** What the code-patch helpers above are set to, and what they hold now, for one running game: every DS core keeps one. */
 typedef struct PkNdsHelpers {
     int expShare;            /* EXP SHARE: 0 off, 1 SPLIT, 2 FULL EXP */
@@ -219,7 +226,7 @@ typedef struct PkNdsHelpers {
 
 /**
  * Every helper above after a frame, in this order: EXP SHARE, LEVEL CAP, ALWAYS CATCH, LOW HP BEEP, EASY FISHING, FIELD
- * POISON. The same on every DS core: only [write16] is the core's, and it must drop the core's compiled copy of the code it
+ * POISON, Gen 4's task queue fix. The same on every DS core: only [write16] is the core's, and it must drop the core's compiled copy of the code it
  * changes (melonDS's and BananaDS's JIT.CheckAndInvalidate, DSperate's mem::store_code). [write32] writes data (the battle's
  * EXP masks). Nothing without a [game].
  */

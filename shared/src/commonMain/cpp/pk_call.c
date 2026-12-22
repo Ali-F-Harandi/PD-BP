@@ -14,6 +14,9 @@
 #define PK_REST_SLOTS 8
 static uint32_t pkRestSp[PK_REST_SLOTS];
 static uint32_t pkRestCount[PK_REST_SLOTS];
+// The core those are of: the player's. FF MUSIC's recorder runs a second copy of the game, whose stack says nothing about
+// this one's (and the other way round): judged by the player's, Seaglass's was refused every song while the player's game waited deeper (a battle).
+static const struct mCore* pkRestCore;
 // Counts fade: all are halved whenever one passes PK_REST_CAP (~4 s of frames), so the depth the game has waited at
 // most lately wins. Odyssey (CFRU) waits at one depth on the field and another in battles; with lifetime counts a long
 // battling session left the battle's in charge on the field, every call refused (PC / HEAL "not now" until a restart).
@@ -34,6 +37,7 @@ void pk_rest_note(struct mCore* core) {
     if (cpu->privilegeMode == MODE_IRQ) {
         return;
     }
+    pkRestCore = core;
     uint32_t sp = pk_sys_sp(cpu);
     int low = 0;
     for (int i = 0; i < PK_REST_SLOTS; i++) {
@@ -76,8 +80,9 @@ int pk_crash_state(void) {
     return pkCrashFirst <= PK_CRASH_AT_ONCE ? 2 : 1;
 }
 
-/** The main loop's waiting depth, or 0 until enough frames have ended (about a second's worth). */
-static uint32_t pk_rest_sp(void) {
+/** [core]'s main loop's waiting depth, or 0 until enough of its frames have ended (about a second's worth). */
+static uint32_t pk_rest_sp(const struct mCore* core) {
+    if (core != pkRestCore) return 0;
     int best = 0;
     for (int i = 1; i < PK_REST_SLOTS; i++) if (pkRestCount[i] > pkRestCount[best]) best = i;
     return pkRestCount[best] >= 30 ? pkRestSp[best] : 0;
@@ -91,6 +96,27 @@ static uint32_t pk_rest_sp(void) {
 // PK_CALL_SENTINEL (an address in the ROM header, never executed), then put
 // everything back. Tested headless with native-capture/mgba_dump's `call`.
 #define PK_CALL_SENTINEL 0x080000C0u
+// The next instruction's address: between instructions mGBA's PC is one Thumb instruction past it (ThumbWritePC), not two.
+// Read two back, a parked recorder never looked parked, and its songs started only while the stack depths below agreed.
+static uint32_t pk_thumb_next(const struct ARMCore* cpu) {
+    return (uint32_t) cpu->gprs[ARM_PC] - WORD_SIZE_THUMB;
+}
+
+static int pk_parked(struct mCore* core) {
+    struct ARMCore* cpu = (struct ARMCore*) core->cpu;
+    return cpu->executionMode == MODE_THUMB && core->rawRead16(core, pk_thumb_next(cpu), -1) == 0xE7FE;
+}
+
+int pk_call_to_park(struct mCore* core, uint32_t spin) {
+    struct ARMCore* cpu = (struct ARMCore*) core->cpu;
+    // A frame's worth of instructions and some: the handler is back well before.
+    for (int i = 0; i < 600000; i++) {
+        if (cpu->executionMode == MODE_THUMB && pk_thumb_next(cpu) == (spin & ~1u)) return 1;
+        core->step(core);
+    }
+    return 0;
+}
+
 // Whether the game's own code can be called right now (pk_call): parked on a `b .` (the render core), or the game
 // waiting for VBlank with nothing of its own in progress - not in an interrupt, its System stack back at the main
 // loop's depth (pk_rest_sp). A frame often ends part-way through the game's code instead (its VBlank handler running,
@@ -101,14 +127,13 @@ static uint32_t pk_rest_sp(void) {
 // known (the game's first second) a call goes ahead, as it always did.
 int pk_call_safe(struct mCore* core) {
     struct ARMCore* cpu = (struct ARMCore*) core->cpu;
-    uint32_t pc = (uint32_t) cpu->gprs[ARM_PC];
-    if (cpu->executionMode == MODE_THUMB && core->rawRead16(core, pc - WORD_SIZE_THUMB * 2, -1) == 0xE7FE) {
-        return 1;   // b . - parked
+    if (pk_parked(core)) {
+        return 1;
     }
     if (cpu->privilegeMode == MODE_IRQ) {
         return 0;
     }
-    uint32_t rest = pk_rest_sp();
+    uint32_t rest = pk_rest_sp(core);
     return !rest || pk_sys_sp(cpu) == rest;
 }
 
@@ -201,5 +226,9 @@ int pk_call_args(struct mCore* core, uint32_t fn, const uint32_t* args, int narg
     gba->idleDetectionFailures = idleFailures;
     memcpy(gba->cachedRegisters, cached, sizeof(cached));
     cpu->halted = halted;
+    // An interrupt that came while the call held them off is taken now: mGBA drops one it can't deliver and looks again
+    // only at the next. The VBlank one is due right where a frame ends, so Ruby's / Sapphire's sound missed its turn: a
+    // burst of noise after every call, recorded into their menu click (which a DS game's companion borrows).
+    if (!cpu->cpsr.i) GBATestIRQ(gba, 0);
     return ok;
 }

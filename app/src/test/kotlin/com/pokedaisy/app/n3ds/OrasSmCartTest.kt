@@ -58,6 +58,9 @@ class OrasSmCartTest {
         val wild = Gen6Wild.load(or, l)!!
         assertEquals(setOf(265, 263, 261), wild[23].first { it.method == "GRASS / CAVE" }.slots.map { it.species }.toSet())
         assertTrue(wild[23].any { it.method == "HORDES" })
+        // A horde's rate counts once for a species however many of the five it is (it read 475%): no way of meeting
+        // anything is past 100%, and a table's hordes come to 100% where each is one species.
+        for ((z, tables) in wild.withIndex()) for (r in N3dsCompanionData.wild(tables, null, l)) assertTrue("zone $z ${r.method} ${r.species}: ${r.percent}%", r.percent in 1..100)
         assertEquals(1, l.iconIndex(1, 0, false))
         assertEquals(4, l.iconIndex(3, 0, false))
         assertEquals(3, l.iconIndex(3, 1, false))

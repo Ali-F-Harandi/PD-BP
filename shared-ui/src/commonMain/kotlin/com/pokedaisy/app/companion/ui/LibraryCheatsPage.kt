@@ -55,6 +55,7 @@ fun LibraryCheatsPage(
     var addingCode by remember { mutableStateOf(false) }
     var removeMode by remember { mutableStateOf(false) }
     var removingIndex by remember { mutableStateOf<Int?>(null) }
+    var removingAll by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<Pair<String, String>?>(null) }
     var revision by remember { mutableIntStateOf(0) }
 
@@ -129,10 +130,10 @@ fun LibraryCheatsPage(
             cheatList.isEmpty() -> add(SettingRow(tk("NO CHEATS FOR THIS GAME"), null, enabled = false) {})
             else -> cheatList.forEachIndexed { i, c ->
                 if (removeMode) {
-                    add(SettingRow(c.name, tk("REMOVE")) { removingIndex = i })
+                    add(cheatRow(c.name, tk("REMOVE")) { removingIndex = i })
                 } else {
                     add(
-                        SettingRow(c.name, onOff(c.enabled), enabled = master) {
+                        cheatRow(c.name, onOff(c.enabled), enabled = master) {
                             session?.setEnabled(i, !c.enabled)
                             revision++
                         },
@@ -173,6 +174,7 @@ fun LibraryCheatsPage(
             }
             Spacer(Modifier.weight(1f))
             if (cheatList.isNotEmpty()) {
+                if (removeMode) OptionButton(tk("REMOVE ALL"), m, onClick = { removingAll = true })
                 OptionButton(if (removeMode) tk("DONE") else tk("REMOVE"), m, onClick = { removeMode = !removeMode })
             }
         }
@@ -211,7 +213,27 @@ fun LibraryCheatsPage(
         }
     }
 
+    if (removingAll) RemoveAllCheatsConfirm(cheatList.size, m, onDismiss = { removingAll = false }) {
+        session?.removeAll()
+        removingAll = false
+        removeMode = false
+        revision++
+    }
+
     notice?.let { (title, message) ->
         OptionConfirm(title, message, tr("OK"), m, onConfirm = { notice = null }, onDismiss = { notice = null }, cancelLabel = null)
     }
 }
+
+/** REMOVE ALL's question, on every cheat list. */
+@Composable
+fun RemoveAllCheatsConfirm(count: Int, m: GbaTextMetrics, onDismiss: () -> Unit, onConfirm: () -> Unit) = OptionConfirm(
+    title = tk("REMOVE ALL CHEATS?"),
+    message = removeAllCheatsText(count),
+    confirmLabel = tk("REMOVE ALL"),
+    m = m,
+    onConfirm = onConfirm,
+    onDismiss = onDismiss,
+)
+
+internal fun removeAllCheatsText(count: Int) = tr("Every code of this game ({0}) is removed.", count)

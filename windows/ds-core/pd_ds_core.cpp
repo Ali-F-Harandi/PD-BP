@@ -1133,7 +1133,7 @@ void update_touch(bool overlayOnly)
     // The game's touch screen is drawn above the HUD (the panel is the last thing on the picture, and the HUD's buttons may
     // sit in its corner), so a click inside it is the game's, not the HUD's: picture in picture and large + small keep both.
     bool on_panel = false;
-    if (!overlay_menu_open()) {
+    if (!overlay_menu_open() && !overlay_tap_held()) {
         if (layout.mode == Layout::Wide && float_touch())
             on_panel = touch_panel_rect(overlay_battle()).contains(px, py);
         else if (layout.mode == Layout::Arrange && arrangement.touch.w > 0)
@@ -1214,6 +1214,7 @@ uint32_t read_input_mask()
     return keys;
 }
 uint32_t lastInputMask = 0;
+DsMenuKeys menuKeys; // the buttons a menu took, until they're let go
 
 // The overlay's keys, from its libretro ids to the engine's DS bits (bit 0 A, 1 B, 2 SELECT, ...).
 uint32_t overlay_to_ds(uint32_t libretro)
@@ -1443,7 +1444,8 @@ RETRO_API void retro_run(void)
     uint32_t heldInput = read_input_mask();
     // The stylus cursor first: while it is up the companion button is the stylus, so the overlay never sees it.
     if (update_stylus(overlay_open(), heldInput)) heldInput &= ~(1u << overlay_companion_button());
-    uint32_t eaten = overlay_keys(heldInput & ~lastInputMask, heldInput);
+    const uint32_t pressedInput = heldInput & ~lastInputMask;
+    uint32_t eaten = menuKeys.frame(pressedInput, heldInput, overlay_keys(pressedInput, heldInput));
     // BATTLE BUTTONS: the strip takes the D-pad, A and B while a battle's commands or moves wait (Platinum's art read off
     // the touch screen, as XRGB words).
     {
@@ -1454,7 +1456,7 @@ RETRO_API void retro_run(void)
             bottomXrgb.resize(PK_NDS_W * PK_NDS_H);
             for (size_t i = 0; i < bottomXrgb.size(); ++i) bottomXrgb[i] = xrgb(bottom[i]) & 0xFFFFFFu;
         }
-        eaten |= overlay_strip_frame(bits, heldInput & ~lastInputMask & ~eaten, heldInput, touchView || touchFloat || stylus.shown,
+        eaten |= overlay_strip_frame(bits, pressedInput & ~eaten, heldInput, touchView || touchFloat || stylus.shown,
                                      bottom ? bottomXrgb.data() : nullptr);
     }
     lastInputMask = heldInput;
@@ -1489,7 +1491,7 @@ RETRO_API void retro_run(void)
                 overlay_web_touch(dx, dy, false);
                 dualTouchWas = false;
             }
-            if (dualState.ptr_wheel && dualState.ptr_inside) overlay_wheel(dualState.ptr_wheel);
+            if (dualState.ptr_wheel && dualState.ptr_inside) overlay_wheel(dualState.ptr_wheel, true);
         } else if (dualTouchWas) {
             overlay_web_touch(0, 0, false);
             dualTouchWas = false;

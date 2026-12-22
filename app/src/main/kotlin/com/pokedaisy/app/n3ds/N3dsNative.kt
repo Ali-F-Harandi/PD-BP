@@ -63,7 +63,7 @@ object N3dsNative {
             else -> return false // not downloaded yet
         }
         if (core in failed && failed[core] == path) return false
-        val ok = runCatching { if (path == null) System.loadLibrary(libName(core)) else System.load(path) }
+        val ok = runCatching { if (path == null) System.loadLibrary(libName(core)) else NativePacks.loading(java.io.File(path)) { System.load(path) } }
             .onFailure { failed[core] = path; Log.w("pokedaisy/n3ds", "lib${libName(core)} didn't load", it) }.isSuccess
         if (ok) loaded += core
         return ok

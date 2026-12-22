@@ -229,8 +229,9 @@ object Gen6Reader {
 
     /** Modules a battle loads that are the touch screen's own: the nickname keyboard after a catch (DllStrInput, Pokemon Y
      * headless: loaded beside DllBattle, so the scene read as the battle and the keyboard never showed on one screen, a
-     * player's report on 1.7.0 beta 2). */
-    val BATTLE_SCREENS = setOf("DllStrInput")
+     * player's report on 1.7.0 beta 2), and Omega Ruby / Alpha Sapphire's contests (DllContestCommon beside DllBattle, their
+     * stages drawn by it: the camera button and the appeal's moves; Omega Ruby headless, 2026-12-20). */
+    val BATTLE_SCREENS = setOf("DllStrInput", "DllContestCommon")
 
     /**
      * X / Y's battle screens of the touch screen besides the bag and the party, each a heap pointer in the controller
@@ -242,6 +243,15 @@ object Gen6Reader {
      * All zero at the command menu, the move list, the bag, the party and through a turn.
      */
     val XY_SCREENS = intArrayOf(0x114, 0x1C0, 0x1F0)
+
+    /**
+     * Omega Ruby / Alpha Sapphire's, each 4 bytes past X / Y's, as the bag's own (+0x174). Without them the touch screen
+     * never came in to forget a move or after a faint (Discord, 1.7.2 beta 4). Omega Ruby headless, 2026-12-20 (n3ds_dump,
+     * wild battles on Route 110, the lead's record edited in memory): the two buttons of both questions at +0x1C4, the
+     * fainted one's party at +0x118, the move list and a move's page at +0x1F4, each zero once it closed and at the command
+     * menu, the moves and its party.
+     */
+    val ORAS_SCREENS = intArrayOf(0x118, 0x1C4, 0x1F4)
 
     /** The modules that are the title and the start menu, and the field's: a screen is any other. */
     val NOT_SCREENS = setOf("DllTitle", "DllBackGround", "DllSequence", "DllStartMenu")
@@ -341,10 +351,23 @@ object Gen6Reader {
     )
 
     /**
+     * Omega Ruby / Alpha Sapphire's bag: two machines more than X / Y, so medicine and Berries start 8 bytes later (read off
+     * four save files, 2026-12-19). At X's places TAKE put a Potion in the last machine's slot, and the game listed it under
+     * TMs & HMs ([N3dsBag.tidy] puts those back); the companion's bag was empty of both.
+     */
+    private val ORAS_POCKETS = listOf(
+        Pocket(0x400, 400, com.pokedaisy.app.companion.data.POCKET_ITEMS),
+        Pocket(0xA40, 96, com.pokedaisy.app.companion.data.POCKET_KEY_ITEMS),
+        Pocket(0xBC0, 108, com.pokedaisy.app.companion.data.POCKET_TM_HM),
+        Pocket(0xD70, 64, com.pokedaisy.app.companion.data.POCKET_MEDICINE),
+        Pocket(0xE70, 64, com.pokedaisy.app.companion.data.POCKET_BERRIES),
+    )
+
+    /**
      * Omega Ruby / Alpha Sapphire (USA, Rev 2 carts): X's structures at their own addresses, the same in both (headless,
      * 2026-11-17, n3ds_dump on the players' saves: an Omega Ruby one in Slateport's Pokemon Center, an Alpha Sapphire one
      * in Littleroot). The live party (Azelf Lv100 219 / 300 HP decoded with its stats at +0x158, as X's), the bag's five
-     * pockets at X's offsets from the bag, MyStatus (the name at +0x48), the save's situation (the zone at +2, then the
+     * pockets ([ORAS_POCKETS]), MyStatus (the name at +0x48), the save's situation (the zone at +2, then the
      * coordinates). The X menu: the field object's root at 0x08C57660, its menu pointer at +0x4C (X's +0x40) with the
      * byte at +0x24 that's 1 while it's open (menu open / closed dumps). The hold word reads 0x3D1 on the field and 0x3D3
      * with the menu up, as X's.
@@ -362,7 +385,7 @@ object Gen6Reader {
         myStatus = 0x08C7D350,
         bag = 0x08C6A880,
         zone = 0x08C6A7B2,
-        pockets = POKEMON_X_USA.pockets,
+        pockets = ORAS_POCKETS,
         // Headless, 2026-12-04: an Omega Ruby save's blocks looked up in a dump of the game on the field with it (PlayTime
         // 0x08C6B9F8, Misc 0x08C6DDC8, EventWork 0x08C7DAEC, Zukan 0x08C7DFF4, the boxes 0x08C9A144; 9,999,999 money,
         // eight badges and 140:49 read back from memory).
@@ -374,6 +397,8 @@ object Gen6Reader {
         battleUi = 0x0852FCF0,
         battleUiRoot = BATTLE_ROOT,
         battleUiPath = BATTLE_PATH,
+        bagUiAt = 0x174,
+        screensAt = ORAS_SCREENS,
         // A battler's stats and stages (headless, 2026-12-15: an Omega Ruby wild battle on Route 110 dumped before and
         // after the player's Nasty Plot and the foe's Howl: the Sp. Atk byte at +0x106 6 -> 8, the Attack one at +0x104
         // 6 -> 7; Azelf Lv100's 245 / 159 / 382 / 212 / 248 and Electrike Lv10's 17 / 13 / 17 / 13 / 21 at +0xF6, after

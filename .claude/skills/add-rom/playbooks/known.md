@@ -4,7 +4,7 @@ Identify found the SHA-1 (or, for a DS cart, its header) in the repo. Nothing to
 actually wants:
 
 - **A feature it lacks**: read its row in docs/ROM_FEATURES.md (a `—` or `N/A` column, and the notes under the table) and
-  follow that feature's own section in CLAUDE.md / docs/DEVELOPMENT.md. Use its existing fixtures (host_roms.conf keys,
+  follow that feature's own section in docs/notes/ / docs/DEVELOPMENT.md. Use its existing fixtures (host_roms.conf keys,
   shown by identify) and add the ones the feature needs (`_battle`, `_trainer`, a walking capture for EXPAND). The row
   changes in the same commit.
 - **A bug on it**: reproduce headless from its fixture or the user's state (`loadstate`, same ROM build only) before

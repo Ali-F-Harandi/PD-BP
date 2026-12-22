@@ -88,4 +88,36 @@ class Gen3EvolvedDecodeTest {
         gen3EvolvedV1_1_6 = true
         try { checkBattle("gen3_evolved_v1_1_7_battle", NATIVE_GEN3_EVOLVED_V1_1_7) } finally { gen3EvolvedV1_1_6 = false }
     }
+
+    /** v1.1.6 and later pack the party icons ([FramePackedIcons]): every one comes out as v1.0.22's plain one. */
+    @Test fun `v1_1_7 - packed icons are v1_0_22's`() {
+        val plain = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Generation 3 Evolved (v1.0.22).gba") ?: return
+        val packed = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Generation 3 Evolved (v1.1.7).gba") ?: return
+        val a = NATIVE_GEN3_EVOLVED.iconTables
+        val b = NATIVE_GEN3_EVOLVED_V1_1_7.iconTables
+        for (species in 1..NATIVE_GEN3_EVOLVED.eggSpecies) {
+            val want = decodeMonIcon(a, species, rd = plain::readCoreMemory)
+            val got = decodeMonIcon(b, species, rd = packed::readCoreMemory)
+            // 1172 is an empty slot: no icon in either.
+            assertEquals("species $species", want == null, got == null)
+            if (want != null) assertTrue("species $species", want.argb.contentEquals(got!!.argb)) else assertEquals(1172, species)
+        }
+    }
+
+    /** Super Emerald v1.8 packs them the same way: its first Pokemon's are the same pictures too. */
+    @Test fun `Super Emerald's packed icons`() {
+        val plain = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Generation 3 Evolved (v1.0.22).gba") ?: return
+        val packed = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Super Emerald (v1.8).gba") ?: return
+        val same = (1..386).count { s ->
+            val got = decodeMonIcon(NATIVE_SUPER_EMERALD.iconTables, s, rd = packed::readCoreMemory)
+            assertTrue("species $s", got != null)
+            decodeMonIcon(NATIVE_GEN3_EVOLVED.iconTables, s, rd = plain::readCoreMemory)!!.argb.contentEquals(got!!.argb)
+        }
+        assertTrue("$same of 386 the same", same > 370)
+    }
+
+    @Test fun `a packed icon that doesn't add up is no icon`() {
+        assertFalse(FramePackedIcons.isPacked(ByteArray(1024)))
+        assertEquals(null, FramePackedIcons.unpack(byteArrayOf(0x0F, 2, 4, 0, 0xCC.toByte(), 0, 0, 2, 0, 2, 0, 0)))
+    }
 }

@@ -4,6 +4,7 @@
 import Pixel from './Pixel.astro';
 import { getReleases } from '../lib/releases.js';
 import { downloadsFrom, formatSize } from '../lib/downloads.js';
+import { getSupport } from '../lib/supportData.js';
 import { ALTSTORE_URL } from '../lib/links.js';
 import { trFor, langOfPath, DEFAULT_LANG } from '../i18n/index.js';
 
@@ -15,6 +16,9 @@ const hasAltstore = releases.some((r) => (r.assets ?? []).some((a) => a.name ===
 // The 3DS and Linux guides come in every site language (docs/manual/translations/); the rest of the manual is English.
 const guide = (p: { guide: string; localGuide?: boolean }) =>
   p.localGuide && lang !== DEFAULT_LANG ? `/${lang}${p.guide}` : p.guide;
+// What works on each (the /compatibility/ page): the first of its devices there (Linux has two).
+const works: Record<string, string> = {};
+for (const d of (await getSupport()).devices) works[d.download] ??= d.id;
 const main = platforms.filter((p) => !p.soon);
 const soon = platforms.filter((p) => p.soon);
 ---
@@ -50,6 +54,7 @@ const soon = platforms.filter((p) => p.soon);
         </ul>
         <div class="dl-links">
           <a class="dl-guide small" href={guide(p)}><Pixel name="guide" scale={0.5} /> {tr('HOW TO INSTALL')}</a>
+          {works[p.id] && <a class="dl-guide small" href={tr.path(`/compatibility/?on=${works[p.id]}`)}><Pixel name="search" scale={0.5} /> {tr('WHAT WORKS')}</a>}
           {p.id === 'android' && (
             <a class="dl-guide small" href="/obtainium" title={tr('Installs PokeDaisy through Obtainium, which keeps it up to date.')}>
               <Pixel name="download" scale={0.5} /> {tr('ADD TO OBTAINIUM')}
@@ -94,7 +99,7 @@ const soon = platforms.filter((p) => p.soon);
   .dl-card { display: grid; gap: 12px; grid-template-rows: auto 1fr auto; align-content: start; padding: calc(var(--px) * 5); filter: var(--hard-shadow); }
   .dl-head { display: flex; gap: 12px; align-items: flex-start; }
   .dl-icon { display: inline-flex; min-width: calc(var(--px) * 16); justify-content: center; }
-  .dl-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--t-l); letter-spacing: 0.0625em; font-weight: 700; margin-bottom: 2px; }
+  .dl-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--t-l); font-weight: 700; margin-bottom: 2px; }
   /* Every file box in a card the same size: rows as tall as the tallest, each box filling its cell. */
   .dl-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-auto-rows: 1fr; align-self: start; }
   .dl-files li { display: grid; }
@@ -104,9 +109,9 @@ const soon = platforms.filter((p) => p.soon);
   .dl-what { display: grid; gap: 2px; min-width: 0; }
   .dl-what .tiny { overflow-wrap: anywhere; }
   .dl-label, .dl-guide { font-family: var(--font-pixel); }
-  .dl-label { font-size: var(--t-s); letter-spacing: 0.03em; line-height: 1.25; }
+  .dl-label { font-size: var(--t-s); line-height: 1.25; }
   a.dl-file:hover .dl-label { color: var(--red); }
-  .dl-guide { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-s); color: var(--blue, #3d6fe0); text-decoration: none; letter-spacing: 0.0625em; justify-self: start; }
+  .dl-guide { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-s); color: var(--blue, #3d6fe0); text-decoration: none; justify-self: start; }
   .dl-guide:hover { text-decoration: underline; }
   .dl-links { display: flex; flex-wrap: wrap; gap: 6px 18px; }
   .dl-soon { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 40px; }

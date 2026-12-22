@@ -121,7 +121,7 @@ class TelemetrySampler {
     // Set instead of nativeCfg for a large BPRE ROM that isn't recognized as
     // Unbound (see detect()) - a different hack we have no addresses for.
     private var unsupportedHackLabel: String? = null
-    // A game its makers asked PokéDaisy not to read ([BlockedGames]): unsupported, with its notice, and nothing guessed.
+    // A game its makers asked PokeDaisy not to read ([BlockedGames]): unsupported, with its notice, and nothing guessed.
     private var blocked: BlockedGame? = null
     // The ROM hashed as retail FireRed / Emerald.
     private var retailHash = false
@@ -1313,6 +1313,7 @@ class TelemetrySampler {
             GAME_BOY_SUPPORT && hash == CRYSTAL_LEGACY_V1_3_1_SHA1 -> { kind = GameKind.CRYSTAL_LEGACY; gen2Cfg = GEN2_CRYSTAL_LEGACY }
             GAME_BOY_SUPPORT && hash == AMBROSIA_V3_2_1_SHA1 -> { kind = GameKind.AMBROSIA; gen2Cfg = GEN2_AMBROSIA }
             GAME_BOY_SUPPORT && hash == AMBROSIA_V3_2_0_SHA1 -> { kind = GameKind.AMBROSIA; gen2Cfg = GEN2_AMBROSIA_V3_2_0 }
+            GAME_BOY_SUPPORT && hash == AMBROSIA_V3_2_2_SHA1 -> { kind = GameKind.AMBROSIA; gen2Cfg = GEN2_AMBROSIA_V3_2_2 }
             GAME_BOY_SUPPORT && gen1ConfigFor(hash) != null -> { kind = GameKind.YELLOW; gen1Cfg = gen1ConfigFor(hash) }
             hash in CRYSTAL_SHA1S && GAME_BOY_SUPPORT -> { kind = GameKind.CRYSTAL; gen2Cfg = GEN2_CRYSTAL }
             GAME_BOY_SUPPORT && hash == CRYSTAL_DE_SHA1 -> { kind = GameKind.CRYSTAL; gen2Cfg = GEN2_CRYSTAL_DE }
@@ -1440,6 +1441,24 @@ class TelemetrySampler {
     /** The open battle menu's cursor from the last fast sample, for a Gen 1 game ([readGen1BattleInput]); -1 otherwise. */
     @Volatile var battleMenuCursor = -1
         private set
+
+    /** A DS double battle's target screen while it's up ([TargetScreen]): HeartGold / SoulSilver's, Platinum's, Origin
+     * HeartGold's, and Black / White's and their sequels'; null otherwise. */
+    fun sampleTargetScreen(reader: MemoryReader): TargetScreen? {
+        if (kind.isGen5) return gen5Cfg?.battle?.let { b ->
+            runCatching { readGen5TargetScreen(reader, b, NdsArt.names?.moveTargets ?: IntArray(0)) }.getOrNull()
+        }
+        if (kind != GameKind.HEARTGOLD && kind != GameKind.SOULSILVER && kind != GameKind.PLATINUM) return null
+        val cfg = gen4Cfg ?: return null
+        return runCatching {
+            if (originHeartGold && kind == GameKind.HEARTGOLD) cfg.managedBattle?.let { b ->
+                readManagedTargetScreen(reader, b, OriginHeartGold.data?.moveTargets.orEmpty())
+            }
+            else cfg.battle?.takeIf { it.offBattleInput != 0 }?.let { b ->
+                readGen4TargetScreen(reader, b, NdsArt.names?.moveRanges ?: IntArray(0))
+            }
+        }.getOrNull()
+    }
 
     fun sampleBattleInputFast(reader: MemoryReader): Pair<Int, Int>? {
         // A DS game: HeartGold / SoulSilver's and Platinum's battle panels, Black / White's and their sequels' (their
@@ -1945,6 +1964,8 @@ class TelemetrySampler {
         const val AMBROSIA_V3_2_1_SHA1 = "44a9b6063f2a18197d4aea662da3eab0612f3981"
         // Ambrosia v3.2.0: the same, the release before (its tag v3.2.0 builds it byte for byte).
         const val AMBROSIA_V3_2_0_SHA1 = "d4bec2e218b5f215e8be0cc026a730bc6dca56ba"
+        // Ambrosia v3.2.2 (its IPS over either Crystal, as the others).
+        const val AMBROSIA_V3_2_2_SHA1 = "2b66e7fab2d180f823ffc378bc854b1c51830fee"
         const val PURE_BLUE_V2_7_6_SHA1 = "d419fe244fa17196f7df46ddab47c840e7573652"
         const val PURE_GREEN_V2_7_6_SHA1 = "fe4c63a67c8b28770916cc7b1788f9eeb04ccf02"
 
@@ -2052,7 +2073,7 @@ class TelemetrySampler {
         val SUPPORTED_GB_SHA1S = setOf(YELLOW_SHA1, YELLOW_GEN2_GRAPHICS_V1_1_SHA1, YELLOW_DE_SHA1, YELLOW_FR_SHA1, YELLOW_IT_SHA1, YELLOW_ES_SHA1, RED_SHA1, RED_GEN2_GRAPHICS_V2_0_SHA1, SHIN_RED_V1_25_0_SHA1, SHIN_BLUE_V1_25_0_SHA1, BLUE_SHA1,
             RED_DE_SHA1, BLUE_DE_SHA1, RED_FR_SHA1, BLUE_FR_SHA1, RED_IT_SHA1, BLUE_IT_SHA1, RED_ES_SHA1, BLUE_ES_SHA1) +
             CRYSTAL_SHA1S + CRYSTAL_DE_SHA1 + CRYSTAL_CLEAR_SHA1S + PRISM_V0_95_254_SHA1 + GOLD_SHA1 + SILVER_SHA1 + GOLD_DE_SHA1 + SILVER_DE_SHA1 + GEN2_EUROPE_SHA1S + POLISHED_CRYSTAL_SHA1S +
-            PURE_RED_V2_7_6_SHA1 + PURE_BLUE_V2_7_6_SHA1 + PURE_GREEN_V2_7_6_SHA1 + YELLOW_LEGACY_V1_0_10_SHA1 + CRYSTAL_LEGACY_V1_3_1_SHA1 + AMBROSIA_V3_2_1_SHA1 + AMBROSIA_V3_2_0_SHA1 +
+            PURE_RED_V2_7_6_SHA1 + PURE_BLUE_V2_7_6_SHA1 + PURE_GREEN_V2_7_6_SHA1 + YELLOW_LEGACY_V1_0_10_SHA1 + CRYSTAL_LEGACY_V1_3_1_SHA1 + AMBROSIA_V3_2_1_SHA1 + AMBROSIA_V3_2_0_SHA1 + AMBROSIA_V3_2_2_SHA1 +
             BROWN_V6_1_2_SHA1 + BROWN_V6_0_1_SHA1 + GREEN_LANDAR_V1_0_SHA1
 
         /**

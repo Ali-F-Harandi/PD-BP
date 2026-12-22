@@ -59,6 +59,8 @@ AMETHYST_V143_PC_STORAGE = '&pd_pc_amethyst_v143'
 SWORD_SHIELD_PC_STORAGE = '&pd_pc_sword_shield'
 GS_CHRONICLES_PC_STORAGE = '&pd_pc_gs_chronicles'
 
+PACKED_BAG_EPSILON_EMERALD = '&pd_packed_bag_epsilon_emerald'
+
 [names.DexFlagBlock]
 SAVE_BLOCK_1 = 'PD_DEX_SB1'
 SAVE_BLOCK_2 = 'PD_DEX_SB2'
@@ -74,6 +76,39 @@ RECHARGED_YELLOW = 'PD_CARD_RECHARGED_YELLOW'
 SOULGOLD = 'PD_CARD_SOULGOLD'
 GLAZED = 'PD_CARD_GLAZED'
 RECHARGED_YELLOW_V1_9 = 'PD_CARD_RECHARGED_YELLOW_V1_9'
+
+# Epsilon Emerald's bag (the app's PACKED_BAG_EPSILON_EMERALD): 6-byte pocket entries, the machines' pocket a bit each.
+[packed_bag.epsilon_emerald]
+stride = 6
+flagPocket = 2
+flagItems = 'TM_ITEMS_EPSILON_EMERALD'
+itemPockets = 'ITEM_POCKETS_EPSILON_EMERALD'
+
+# Tables of the app's the port reads by themselves (const arrays in pd_text_gen.c, `pd_table_<name>` + `_count`), beside the
+# names: Modern Emerald's, whose types and chart follow its save's settings (pd_modern_emerald.c).
+[table.modern_types]
+kind = 'speciesTypes'
+from = 'speciesTypesModernEmerald'
+
+[table.modern_classic_types]
+kind = 'speciesTypes'
+from = 'classicTypesModernEmerald'
+
+[table.modern_no_fairy_types]
+kind = 'speciesTypes'
+from = 'noFairyTypesModernEmerald'
+
+[table.modern_new_types]
+kind = 'speciesTypes'
+from = 'modernNewTypesModernEmerald'
+
+[table.modern_gen6_chart]
+kind = 'typeChart'
+from = 'typeChartGen6ModernEmerald'
+
+[table.modern_chart]
+kind = 'typeChart'
+from = 'typeChartModernModernEmerald'
 
 # Each part is a set of pd_config fields = a path into the config: a field, then (through a record
 # the field names) that record's field, a list's index. A record a config doesn't have counts as its
@@ -105,6 +140,7 @@ staticSaveBlocks = 'staticSaveBlocks'
 bagPockets = 'bagPockets'
 bagOrder = 'bagPocketOrder'
 bagCount = 'bagPocketCount'
+packedBag = 'packedBag'
 dexSeenCopy1 = 'pokedex.flags.seenCopies.0'
 dexSeenCopy2 = 'pokedex.flags.seenCopies.1'
 dexBlock = 'pokedex.flags.block'
@@ -148,6 +184,8 @@ monPalIdxStride = 'monPalIdxStride'
 monPalIdxMask = 'monPalIdxMask'
 itemPalCompressed = 'itemPalCompressed'
 monIconPalettes = 'monIconPalettes'
+monIconPalStride = 'monIconPalStride'
+monIconShinyOff = { path = 'monIconShinyOff', none = 4 }
 dexPalettes = 'pokedex.palettes'
 monPalettes = 'monPalettes'
 
@@ -208,6 +246,7 @@ wildSets = 'guideTables.wildSets'
 wildSet = 'guideTables.wildSet'
 wildLayout = 'guideTables.wildLayout'
 wildSetVars = 'guideTables.wildSetVars'
+wildSetVar = 'guideTables.wildSetVar'
 nightWild = 'guideTables.nightWild'
 flagBank = 'guideTables.flagBanks'
 varBank = 'guideTables.varBanks'
@@ -421,6 +460,8 @@ saveBlock1PosOff = 'saveBlock1PosOff'
 playerGenderOff = 'playerGenderOff'
 frameCounterOff = 'frameCounterOff'
 mapSecWide = 'mapSecWide'
+altMapSecFirst = 'altMapSecGroups.0'
+altMapSecLast = 'altMapSecGroups.1'
 monIconPacked = 'monIconPacked'
 extraItemIconTable = 'extraItemIconTable'
 extraItemFirst = 'extraItemFirst'
@@ -537,6 +578,43 @@ name = 'SAPPHIRE_REV0'
 parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'fly', 'flight', 'flash', 'field', 'battle', 'engine', 'boxes', 'dexsec']
 records = { items = 'FIELD_ITEMS_PORTS_AXPE0', flash = 'FLASH_SAPPHIRE_REV0' }
 
+# Ruby rev 0 edited in place: its own names, places, wild table and region map. Both builds read alike but for their places.
+[config.light_platinum]
+name = 'LIGHT_PLATINUM'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes', 'dexsec']
+
+[config.light_platinum_b]
+name = 'LIGHT_PLATINUM_B'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes', 'dexsec']
+
+# resetes12's pokeemerald fork: Emerald's shapes at its own places; its types and chart follow the save (pd_modern_emerald.c).
+[config.modern_emerald]
+name = 'MODERN_EMERALD'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine']
+# (the port counts nationalMagicOff from SaveBlock2 + 0x18; its struct Pokedex starts at + 0x1C, sb2DexOff)
+values = { nationalMagicOff = 6, modernTypeList = 0x0201E0F4 }
+
+# Epsilon Emerald: an older expansion battle engine on Emerald's save, a packed bag, HERE but no NEXT BOSS.
+[config.epsilon_emerald]
+name = 'EPSILON_EMERALD'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine']
+
+[config.epsilon_emerald_v1_0_3]
+name = 'EPSILON_EMERALD_V1_0_3'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine']
+
+[config.epsilon_emerald_v1_0_4]
+name = 'EPSILON_EMERALD_V1_0_4'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine']
+
+[config.epsilon_emerald_v1_0_5]
+name = 'EPSILON_EMERALD_V1_0_5'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine']
+
+[config.epsilon_emerald_v1_0_6]
+name = 'EPSILON_EMERALD_V1_0_6'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine']
+
 # The retail-struct hacks whose ROMs aren't to hand: RAM-only (PARTY / BATTLE / foes, checked on the app's captured RAM);
 # the tabs that read the ROM (icons, POKéDEX, GUIDE, CARD, FLY) join once a ROM is there to check them against.
 [config.emerald_kaizo]
@@ -580,6 +658,19 @@ values = { partyMenu = 0x0203B0A0 }
 name = 'ULTRA_VIOLET'
 parts = ['ram', 'foes', 'dex', 'guide', 'battle', 'icons', 'engine', 'boxes', 'dexsec']
 values = { partyMenu = 0x0203B0A0 }
+
+# FireRed 1.0 edited in place, its item table moved: the words rev 0's item code loads it from read 0x09E22290 (22 of them;
+# the app finds it by its shape, RomItemText.findVanillaItems). No DEX or GUIDE in the app either.
+[config.crystal_advance_redux]
+name = 'CRYSTAL_ADVANCE_REDUX'
+parts = ['ram', 'foes', 'battle', 'icons', 'engine']
+values = { partyMenu = 0x0203B0A0 }
+set = { itemDescs = { preset = 'vanilla', base = 0x09E22290 } }
+
+# FireRed 1.0 rebuilt: its code at its own addresses, FireRed's names.
+[config.frlg_plus]
+name = 'FRLG_PLUS'
+parts = ['ram', 'foes', 'dex', 'guide', 'battle', 'icons', 'engine']
 
 [config.rocket_edition]
 name = 'ROCKET_EDITION'
@@ -625,6 +716,12 @@ values = { partyMenu = 0x0203B0A0, partyMenuGrid = true }
 
 [config.rhythm_v1_6_0]
 name = 'RHYTHM_V1_6_0'
+parts = ['ram', 'foes', 'icons', 'battle', 'missions']
+values = { partyMenu = 0x0203B0A0, partyMenuGrid = true }
+
+# v1.7.1: v1.6.0's RAM and tables, its own items, map section names and daily quests.
+[config.rhythm_v1_7_1]
+name = 'RHYTHM_V1_7_1'
 parts = ['ram', 'foes', 'icons', 'battle', 'missions']
 values = { partyMenu = 0x0203B0A0, partyMenuGrid = true }
 
@@ -2215,3 +2312,107 @@ typeChart = 'typeEffectivenessSoulGold'
 speciesTypes = 'speciesTypeDataSoulGold'
 genderRatios = 'genderRatiosSoulGold'
 mapsecs = 'mapSecDataSoulGold'
+
+# v1.7.1: v1.6.0's but its item and map section names (ActiveTables' rhythmV171).
+[text.rhythm_v1_7_1]
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataRhythmV160'
+species = 'speciesNamesRhythmV160'
+items = 'itemNamesRhythmV171'
+moves = 'moveDataRhythm'
+genderRatios = 'genderRatiosRhythmV160'
+mapsecs = 'mapSecDataRhythmV171'
+mapsecsRom = true
+
+[text.crystal_advance_redux]
+species = 'speciesNames + fireRedHackCrystalAdvanceRedux.species'
+items = 'itemNames + fireRedHackCrystalAdvanceRedux.items'
+moves = 'moveData + fireRedHackCrystalAdvanceRedux.moves'
+typeNames = 'typeNames + fireRedHackCrystalAdvanceRedux.typeNames'
+typeChart = 'typeEffectiveness + fireRedHackCrystalAdvanceRedux.typeChart'
+speciesTypes = 'speciesTypeData + fireRedHackCrystalAdvanceRedux.types'
+genderRatios = 'fireRedHackCrystalAdvanceRedux.genderRatios'
+mapsecs = 'mapSecData + fireRedHackCrystalAdvanceRedux.mapSecs'
+mapsecsRom = true
+
+# Light Platinum+: its own names over Ruby's slots, its own places (retail's type chart).
+[text.light_platinum]
+species = 'speciesNames + hackTextLightPlatinum.species'
+items = 'itemNames + hackTextLightPlatinum.items'
+moves = 'moveData + hackTextLightPlatinum.moves'
+speciesTypes = 'speciesTypeData + hackTextLightPlatinum.types'
+genderRatios = 'hackTextLightPlatinum.genderRatios'
+mapsecs = 'mapSecDataLightPlatinum'
+
+[text.light_platinum_b]
+species = 'speciesNames + hackTextLightPlatinum.species'
+items = 'itemNames + hackTextLightPlatinum.items'
+moves = 'moveData + hackTextLightPlatinum.moves'
+speciesTypes = 'speciesTypeData + hackTextLightPlatinum.types'
+genderRatios = 'hackTextLightPlatinumB.genderRatios'
+mapsecs = 'mapSecDataLightPlatinumB'
+
+# Modern Emerald as its Classic preset plays it (the app's ModernEmerald.Settings defaults); pd_modern_emerald.c lays the
+# running save's types and chart over it.
+[text.modern_emerald]
+species = 'speciesNames + speciesNamesModernEmerald'
+items = 'itemNames + itemNamesModernEmerald'
+moves = 'moveData + movesModernEmerald'
+typeNames = 'typeNames + hackTextEpsilonEmerald.typeNames'  # 18 = Fairy, as there
+typeChart = 'typeChartGen6ModernEmerald'
+speciesTypes = 'speciesTypesModernEmerald + noFairyTypesModernEmerald + classicTypesModernEmerald'
+genderRatios = 'genderRatiosModernEmerald'
+mapsecs = 'mapSecNamesModernEmerald'
+
+[text.epsilon_emerald]
+species = 'speciesNames + speciesNamesEpsilonEmerald'
+items = 'itemNames + itemNamesEpsilonEmerald'
+moves = 'moveData + movesEpsilonEmerald'
+typeNames = 'typeNames + hackTextEpsilonEmerald.typeNames'
+typeChart = 'typeChartEpsilonEmerald'
+speciesTypes = 'speciesTypeData + speciesTypesEpsilonEmerald'
+genderRatios = 'hackTextEpsilonEmerald.genderRatios'
+mapsecs = 'mapSecDataEmerald + hackTextEpsilonEmerald.mapSecs'
+
+[text.epsilon_emerald_v1_0_3]
+species = 'speciesNames + speciesNamesEpsilonEmerald'
+items = 'itemNames + itemNamesEpsilonEmerald'
+moves = 'moveData + movesEpsilonEmerald'
+typeNames = 'typeNames + hackTextEpsilonEmerald.typeNames'
+typeChart = 'typeChartEpsilonEmerald'
+speciesTypes = 'speciesTypeData + speciesTypesEpsilonEmerald'
+genderRatios = 'hackTextEpsilonEmerald.genderRatios'
+mapsecs = 'mapSecDataEmerald + hackTextEpsilonEmerald.mapSecs'
+
+# v1.0.4 / v1.0.5: four moves changed.
+[text.epsilon_emerald_v1_0_4]
+species = 'speciesNames + speciesNamesEpsilonEmerald'
+items = 'itemNames + itemNamesEpsilonEmerald'
+moves = 'moveData + movesEpsilonEmerald + hackTextEpsilonEmeraldV1_0_4.moves'
+typeNames = 'typeNames + hackTextEpsilonEmerald.typeNames'
+typeChart = 'typeChartEpsilonEmerald'
+speciesTypes = 'speciesTypeData + speciesTypesEpsilonEmerald'
+genderRatios = 'hackTextEpsilonEmerald.genderRatios'
+mapsecs = 'mapSecDataEmerald + hackTextEpsilonEmerald.mapSecs'
+
+[text.epsilon_emerald_v1_0_5]
+species = 'speciesNames + speciesNamesEpsilonEmerald'
+items = 'itemNames + itemNamesEpsilonEmerald'
+moves = 'moveData + movesEpsilonEmerald + hackTextEpsilonEmeraldV1_0_4.moves'
+typeNames = 'typeNames + hackTextEpsilonEmerald.typeNames'
+typeChart = 'typeChartEpsilonEmerald'
+speciesTypes = 'speciesTypeData + speciesTypesEpsilonEmerald'
+genderRatios = 'hackTextEpsilonEmerald.genderRatios'
+mapsecs = 'mapSecDataEmerald + hackTextEpsilonEmerald.mapSecs'
+
+# v1.0.6: and Hidden Power a flat 60.
+[text.epsilon_emerald_v1_0_6]
+species = 'speciesNames + speciesNamesEpsilonEmerald'
+items = 'itemNames + itemNamesEpsilonEmerald'
+moves = 'moveData + movesEpsilonEmerald + hackTextEpsilonEmeraldV1_0_4.moves + hackTextEpsilonEmeraldV1_0_6.moves'
+typeNames = 'typeNames + hackTextEpsilonEmerald.typeNames'
+typeChart = 'typeChartEpsilonEmerald'
+speciesTypes = 'speciesTypeData + speciesTypesEpsilonEmerald'
+genderRatios = 'hackTextEpsilonEmerald.genderRatios'
+mapsecs = 'mapSecDataEmerald + hackTextEpsilonEmerald.mapSecs'

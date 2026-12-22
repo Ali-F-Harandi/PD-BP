@@ -726,6 +726,46 @@ class Gen6Test {
     }
 
     /**
+     * Omega Ruby headless (2026-12-20, n3ds_dump, wild battles on Route 110): its touch screen's own screens, X / Y's 4 bytes
+     * on. Not mapped, a move couldn't be forgotten on one screen (Discord, 1.7.2 beta 4). The controller's words as dumped.
+     */
+    @Test fun orasTouchScreenPromptsFloatIn() {
+        val c = Gen6Reader.configFor(N3dsCart.POKEMON_OR_USA)!!
+        assertArrayEquals(intArrayOf(0x118, 0x1C4, 0x1F4), c.screensAt)
+        assertEquals(0x1F8, Gen6Reader.battleUiBytes(c))
+        fun input(vararg words: Pair<Int, Int>): Int {
+            val a = ByteArray(Gen6Reader.battleUiBytes(c))
+            val b = ByteBuffer.wrap(a).order(ByteOrder.LITTLE_ENDIAN)
+            for ((at, v) in words) b.putInt(at, v)
+            return Gen6Reader.battleInput(a, c.bagUiAt, c.screensAt)
+        }
+        val tail = arrayOf(0x138 to 0x00070304, 0x15C to 0x007D9090, 0x160 to 0x083F83C0, 0x164 to 0x0852FC74,
+            0x1B8 to 0x007D81C8, 0x1BC to 0x083F83C0, 0x1C0 to 0x0852FC74, 0x1EC to 0x00000800)
+        val party = com.pokedaisy.app.companion.data.BATTLE_INPUT_PARTY_OPEN
+        val none = com.pokedaisy.app.companion.data.BATTLE_INPUT_NONE
+        // The command menu, the moves, its bag and party, and a turn playing.
+        val panels = arrayOf(0x0 to 0x0857907C, 0x4 to 0x085791D8)
+        assertEquals(com.pokedaisy.app.companion.data.BATTLE_INPUT_ACTION_SELECT, input(*panels, 0xC to 0x0857907C, 0x14 to 0x01000000, *tail))
+        assertEquals(com.pokedaisy.app.companion.data.BATTLE_INPUT_MOVE_SELECT, input(*panels, 0xC to 0x085791D8, 0x14 to 0x02000000, *tail))
+        assertEquals(com.pokedaisy.app.companion.data.BATTLE_INPUT_BAG_OPEN,
+            input(0x10 to 1, *tail, 0x174 to 0x0857907C, 0x178 to 0x0857907C, 0x17C to 0x08579198, 0x180 to 0x085794D8))
+        assertEquals(none, input(0x10 to 1, *tail))   // the bag's 1 stays once a ball is thrown
+        assertEquals(party, input(0x10 to 2, *tail))
+        assertEquals(none, input(*tail))
+        // A level up with four moves: FORGET / KEEP OLD MOVES, the moves, a move's page, then "wants to learn" again.
+        assertEquals(party, input(*tail, 0x1C4 to 0x08553650, 0x1C8 to 0x08553650, 0x1CC to 0x00020001, 0x1D0 to 3))
+        val list = arrayOf(0x1CC to 0x100, 0x1D0 to 3, 0x1D4 to 0x083F82EC, 0x1D8 to 0x145E5CD4, 0x1DC to 0x084FEB58, 0x1E4 to 0x082041F4, 0x1E8 to 0x48)
+        assertEquals(party, input(*tail, *list, 0x1F0 to 0x08553650, 0x1F4 to 0x08553650))
+        assertEquals(party, input(*tail, *list, 0x1EC to 0x01000800, 0x1F0 to 0x08553780, 0x1F4 to 0x08553650))
+        assertEquals(none, input(*tail, *list, 0x1EC to 0x00000501, 0x1F0 to 0x08553650))
+        // A faint: USE NEXT POKéMON / RUN, the party it's picked from, then the battle again.
+        assertEquals(party, input(*tail, 0x1C4 to 0x08553650, 0x1C8 to 0x08553650, 0x1CC to 0x00020001, 0x1D0 to 1))
+        val chosen = arrayOf(0x108 to 0x0820B344, 0x110 to 1, 0x13C to 0x00010000, 0x14C to 0x0820B344, 0x154 to 1, 0x1CC to 0x100, 0x1D0 to 1)
+        assertEquals(party, input(*tail, *chosen, 0x118 to 0x085629D4, 0x11C to 0x085629D4, 0x120 to 0x08553650))
+        assertEquals(none, input(*tail, *chosen))
+    }
+
+    /**
      * Pokemon Y headless (2026-12-06, n3ds_dump, a wild battle on Route 2): the touch screen's screens that aren't the
      * bag or the command menu's party read as the party ([Gen6Reader.XY_SCREENS]), so on one screen the touch screen
      * floats in for them: the faint's USE NEXT POKéMON / RUN, the party picked from after it (and its SWITCH page), a
@@ -814,6 +854,9 @@ class Gen6Test {
             Gen6Reader.sceneOf("DllCaptureRegister\nDllBattle\nDllTownmap\nDllZukan\nDllBackGround\nDllStrInput", null, c))
         assertEquals(Gen6Reader.Scene.BATTLE,
             Gen6Reader.sceneOf("DllCaptureRegister\nDllBattle\nDllTownmap\nDllZukan\nDllBackGround", null, c))
+        // A contest (Omega Ruby headless, 2026-12-20): drawn by the battle's module, with no menu of the battle's.
+        assertEquals(Gen6Reader.Scene.SCREEN,
+            Gen6Reader.sceneOf("DllContestCommon\nDllContestOhirome\nDllBattle\nDllBackGround", null, Gen6Reader.POKEMON_ORAS_USA))
     }
 
     /**

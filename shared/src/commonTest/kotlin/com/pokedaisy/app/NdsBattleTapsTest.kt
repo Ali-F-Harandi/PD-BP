@@ -5,6 +5,7 @@ import com.pokedaisy.app.companion.data.BATTLE_INPUT_BAG_OPEN
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_BUSY
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_MOVE_SELECT
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_PARTY_OPEN
+import com.pokedaisy.app.companion.data.BATTLE_INPUT_TARGET_SELECT
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -235,6 +236,46 @@ class NdsBattleTapsTest {
         taps.onState(BATTLE_INPUT_BUSY)
         run(100)
         assertFalse(taps.busy)
+    }
+
+    // HeartGold dropped a box tapped in the screen's first frames (it slides in), and headless every tap 6+ frames after
+    // the move's landed: a pick that comes at once waits for the screen to settle.
+    @Test
+    fun aDoubleBattlesTargetWaitsForItsScreenThenTapsItsBox() {
+        taps.layout = NdsBattleTaps.layoutFor("IPKE")
+        taps.onState(BATTLE_INPUT_TARGET_SELECT)
+        taps.selectTarget(1)
+        run(6)
+        assertEquals(emptyList(), presses())
+        run(10)
+        assertEquals(listOf(192 to 39), presses())
+        assertFalse(taps.busy)
+        // CANCEL goes back to the moves.
+        taps.back()
+        run(10)
+        assertEquals(listOf(192 to 39, 128 to 175), presses())
+    }
+
+    @Test
+    fun blacksTargetsAreItsOwnPlaces() {
+        for (code in listOf("IRBO", "IRDO", "IMWE")) {
+            frames.clear()
+            taps.layout = NdsBattleTaps.layoutFor(code)
+            taps.onState(BATTLE_INPUT_TARGET_SELECT)
+            for (box in 0..3) { taps.selectTarget(box); run(20) }
+            taps.back()
+            run(20)
+            assertEquals(listOf(63 to 45, 191 to 45, 63 to 92, 191 to 92, 230 to 175), presses(), code)
+        }
+    }
+
+    @Test
+    fun noTargetsWhereTheyArentMapped() {
+        taps.layout = NdsBattleTaps.GEN4
+        taps.onState(BATTLE_INPUT_TARGET_SELECT)
+        taps.selectTarget(0)
+        run(20)
+        assertEquals(emptyList(), presses())
     }
 
     @Test

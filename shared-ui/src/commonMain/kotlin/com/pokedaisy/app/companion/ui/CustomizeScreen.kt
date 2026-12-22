@@ -1,5 +1,9 @@
 package com.pokedaisy.app.companion.ui
 
+import com.pokedaisy.app.companion.ui.theme.gbaFocusRing
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.launch
@@ -221,11 +225,11 @@ private fun WizardButtons(wizard: CustomizeWizard, layout: CustomizeLayout, m: G
         }
         return
     }
-    val back = @Composable { mod: Modifier -> OptionButton(tk("BACK"), m, onClick = { if (wizard.first) leave() else wizard.back() }, modifier = mod) }
-    val next = @Composable { mod: Modifier -> OptionButton(tk("NEXT"), m, onClick = { wizard.next() }, emphasis = true, modifier = mod) }
+    val back = @Composable { mod: Modifier -> OptionButton(tk("BACK"), m, onClick = { if (wizard.first) leave() else wizard.back() }, modifier = mod, padKey = "L".takeIf { !tiny }) }
+    val next = @Composable { mod: Modifier -> OptionButton(tk("NEXT"), m, onClick = { wizard.next() }, emphasis = true, modifier = mod, padKey = "R".takeIf { !tiny }) }
     val before = @Composable { mod: Modifier ->
         OptionButton(if (wizard.before) tk("SEE AFTER") else tk("SEE BEFORE"), m, onClick = { wizard.toggleBefore() },
-            emphasis = wizard.before, enabled = wizard.step.fields.isNotEmpty(), modifier = mod)
+            emphasis = wizard.before, enabled = wizard.step.fields.isNotEmpty(), modifier = mod, padKey = "Y".takeIf { !tiny })
     }
     val full = layout != CustomizeLayout.WIZARD_ONLY && !tiny
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -234,13 +238,13 @@ private fun WizardButtons(wizard: CustomizeWizard, layout: CustomizeLayout, m: G
         } else if (maxWidth < (if (full) 640.dp else 420.dp)) Column(verticalArrangement = gap) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
                 before(h.weight(1f))
-                if (full) OptionButton(tk("FULL VIEW"), m, onClick = { wizard.fullPreview = true }, modifier = h.weight(1f))
+                if (full) OptionButton(tk("FULL VIEW"), m, onClick = { wizard.fullPreview = true }, modifier = h.weight(1f), padKey = "X")
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) { back(h.weight(1f)); next(h.weight(1f)) }
         } else Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
             back(h.weight(1f))
             before(h.weight(1.3f))
-            if (full) OptionButton(tk("FULL VIEW"), m, onClick = { wizard.fullPreview = true }, modifier = h.weight(1.2f))
+            if (full) OptionButton(tk("FULL VIEW"), m, onClick = { wizard.fullPreview = true }, modifier = h.weight(1.2f), padKey = "X")
             next(h.weight(1f))
         }
     }
@@ -271,7 +275,7 @@ private fun TileGrid(q: WizardQuestion, wizard: CustomizeWizard, m: GbaTextMetri
         Column(verticalArrangement = Arrangement.spacedBy(m.u * 4)) {
             for (row in q.choices.chunked(columns)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(m.u * 4)) {
-                    for (c in row) WizardTile(c, wizard, m, small, Modifier.weight(1f), onRefused)
+                    for (c in row) WizardTile(c, wizard::pick, m, small, Modifier.weight(1f), onRefused)
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -281,8 +285,11 @@ private fun TileGrid(q: WizardQuestion, wizard: CustomizeWizard, m: GbaTextMetri
 
 /** A choice: its picture (a tap picks it too; no focus stop of its own) over its button, which the D-pad moves between. */
 @Composable
-private fun WizardTile(c: WizardChoice, wizard: CustomizeWizard, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier,
-    onRefused: () -> Unit = {}) {
+private fun WizardTile(c: WizardChoice, onPick: (WizardChoice) -> Unit, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier,
+    onRefused: () -> Unit = {},
+    /** The picture at most this high (setup's, on a page with more on it), else its kind's own. */
+    artMax: Dp = Dp.Unspecified,
+    focus: androidx.compose.ui.focus.FocusRequester? = null) {
     // A blocked tile shakes on a tap (and its question's note flashes, [onRefused]) rather than picking.
     val shake = remember { Animatable(0f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -292,7 +299,7 @@ private fun WizardTile(c: WizardChoice, wizard: CustomizeWizard, m: GbaTextMetri
             scope.launch {
                 for (x in listOf(1f, -1f, 0.7f, -0.7f, 0.35f, 0f)) shake.animateTo(x, tween(45))
             }
-        } else wizard.pick(c)
+        } else onPick(c)
     }
     BoxWithConstraints(modifier.graphicsLayer {
         translationX = shake.value * 6.dp.toPx()
@@ -311,7 +318,7 @@ private fun WizardTile(c: WizardChoice, wizard: CustomizeWizard, m: GbaTextMetri
                 else -> 1.6f
             }
             // Never so tall that the buttons go below the fold: a picture at most this high.
-            val most = if (art is WizardArt.View || art is WizardArt.Battle) 150.dp else if (art is WizardArt.Tab) 44.dp else 72.dp
+            val most = if (artMax != Dp.Unspecified) artMax else if (art is WizardArt.View || art is WizardArt.Battle) 150.dp else if (art is WizardArt.Tab) 44.dp else 72.dp
             val ring = OptionColors.value
             val u = m.u
             Box(
@@ -330,9 +337,85 @@ private fun WizardTile(c: WizardChoice, wizard: CustomizeWizard, m: GbaTextMetri
         }
         OptionButton(
             tr(c.label), words, onClick = tap, emphasis = c.isOn,
-            modifier = Modifier.fillMaxWidth().height(m.rowHeight * 1.2f),
+            modifier = Modifier.fillMaxWidth().height(m.rowHeight * 1.2f).then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
         )
       }
+    }
+}
+
+/** The view picked last in [QuickLook]: another view draws setup's window anew, and the D-pad's focus goes back to its tile. */
+private var viewPicked: String? = null
+
+/**
+ * Setup's last step (the user's call, 2026-12-20): CUSTOMIZE's simplest questions on one page - VIEW and FONT SIZE side by side where
+ * they fit, then a row of colours. Each is put on and kept at a tap, by the wizard's own choices.
+ */
+@Composable
+internal fun QuickLook(m: GbaTextMetrics, small: GbaTextMetrics) {
+    // The same colours while the page is up: today's limited ones, and the one worn, among the first.
+    val themes = remember {
+        val all = com.pokedaisy.app.companion.ui.theme.availableThemes()
+        (all.take(1) + AppColors.chosen + all.filter { it.season != null } + all).distinctBy { it.id }.take(QUICK_THEMES).map { it.label }
+    }
+    val inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
+    @Composable fun Tiles(q: WizardQuestion, modifier: Modifier) = Column(modifier) {
+        WizardHeading(q.title, m)
+        Row(Modifier.padding(top = m.u * 2), horizontalArrangement = Arrangement.spacedBy(m.u * 4)) {
+            for (c in q.choices) {
+                val view = c.art is WizardArt.View
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                if (view) LaunchedEffect(Unit) {
+                    if (viewPicked != c.label) return@LaunchedEffect
+                    viewPicked = null
+                    androidx.compose.runtime.withFrameNanos { }
+                    if (inputModes.inputMode == androidx.compose.ui.input.InputMode.Keyboard) runCatching { focus.requestFocus() }
+                }
+                WizardTile(c, { if (view && !it.isOn) viewPicked = it.label; it.pick() }, m, small, Modifier.weight(1f), artMax = QUICK_ART, focus = focus)
+            }
+        }
+    }
+    val view = WizardChoices.of(WizardStep.VIEW).first()
+    val size = WizardChoices.of(WizardStep.TEXT).first { q -> q.choices.any { it.art is WizardArt.Size } }
+    val theme = WizardChoices.of(WizardStep.COLORS).first { q -> q.choices.any { it.art is WizardArt.Theme } }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 600.dp
+        Column(verticalArrangement = Arrangement.spacedBy(m.u * 6)) {
+            if (wide) Row(horizontalArrangement = Arrangement.spacedBy(m.u * 8)) { Tiles(view, Modifier.weight(1f)); Tiles(size, Modifier.weight(1f)) }
+            else { Tiles(view, Modifier); Tiles(size, Modifier) }
+            Column {
+                WizardHeading(theme.title, m)
+                val shown = themes.mapNotNull { l -> theme.choices.firstOrNull { it.label == l } }
+                Column(Modifier.padding(top = m.u * 2), verticalArrangement = Arrangement.spacedBy(m.u * 4)) {
+                    val across = if (wide) QUICK_THEMES else QUICK_THEMES / 2
+                    for (row in shown.chunked(across)) Row(horizontalArrangement = Arrangement.spacedBy(m.u * 4)) {
+                        for (c in row) SwatchTile(c, m, small, Modifier.weight(1f))
+                        repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val QUICK_THEMES = 8
+private val QUICK_ART = 60.dp
+
+/** A theme's colours over its name, one stop for the D-pad and one place to tap; the one worn framed. */
+@Composable
+private fun SwatchTile(c: WizardChoice, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val ring = OptionColors.value
+    val u = m.u
+    Column(
+        modifier.gbaFocusRing(focused, PixelRoundedShape(u * 3)).soundClickable(interactionSource = interaction, indication = null, onClick = c.pick).padding(u * 2),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(52.dp).drawWithContent {
+            drawContent()
+            if (c.isOn) drawPixelRoundFrame(ring, Offset.Zero, size, radius = u.toPx() * 3, width = u.toPx() * 2, step = u.toPx())
+        }.padding(u * 3)) { themeSwatch(c.label)?.invoke() }
+        GbaText(tr(c.label), if (c.isOn) OptionColors.value else OptionColors.label, if (c.isOn) OptionColors.valueShadow else OptionColors.labelShadow, small)
     }
 }
 

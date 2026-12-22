@@ -98,6 +98,10 @@ CFRU_UNBOUND = dict(OBJ_GFX_INFO=0x088110E0, OBJ_GFX_TABLES=0x08A69530, OBJ_GFX_
 # where the map header's first one is copied (flags 0x600 on), vars from the app's GuideTables.
 SG_OBJECTS = dict(SPRITE_PAL_TAGS=0x030020DC, CONTROLS_LOCKED=0x03001F74, OBJ_GFX_VAR_FROM=0x14A,
                   SB1_OFFSETS=0x1298 | 0x1B42 << 16)
+# Monomyth (every build): find_wide_objects.py on its fixtures, all live objects agreeing. Its GetObjectEventGraphicsInfo (v1.1
+# 0x080824E4) takes ids to 0x24F from the table and 0x251 to 0x260 from the vars; the template's kind at +1, its id a u16 at +2;
+# flags +0x18C4 and vars +0x19FC as the app's GuideTables have them. Its sheets are packed (pk_wide_packed.inc).
+MM_OBJECTS = dict(OBJ_GFX_VAR_FROM=0x251, OBJ_GFX_COUNT=0x250, TEMPLATE_KIND_AT=1, SB1_OFFSETS=0x1144 | 0x19FC << 16, SB1_FLAGS_AT=0x18C4)
 # CFRU-style graphics lookups that only fill table 0 (the template's byte 3 still says 0xFF for a var's id).
 def cfru(info, tables, ff_var=0):
     return dict(OBJ_GFX_INFO=info, OBJ_GFX_TABLES=tables, OBJ_GFX_TABLE_MAX=0xFE, OBJ_GFX_FF_VAR=ff_var)
@@ -492,6 +496,7 @@ HACKS = [
              VMAP=0x030027A0, MAP_HEADER=0x02001BA8, MAP_GROUPS=0x08F094E0, SAVE_BLOCK1_PTR=0x03005464,
              CAMERA_OFFSET=0x030012DC, OBJECT_EVENTS=0x02001694, SPRITES=0x0203A5EC, COORD_OFFSET=0x0203A166,
              COORD_OFFSET_Y=0x0203A168, SPRITE_ORDER=0x0203A124, GMAIN=0x03006960, CONTROLS_LOCKED=0x03001964,
+             PAN_OFF=12)),
     # Wishes of Tomorrow 1.3.2 / 1.3.0: 1.2.6 rebuilt, the two sharing their RAM (find_wide_addrs.py on 1.2.6's save in each,
     # a step up first: MUNEN VILLAGE's fence is under the player). The camera offset didn't move, most IWRAM +0x10 and the
     # sprites +0x290; the controls lock is again the byte its ScriptContext_SetupScript sets (its literal 0x03001718 + 4),
@@ -626,14 +631,16 @@ HACKS = [
          a=dict(VMAP=0x0203823C, MAP_HEADER=0x02038210, MAP_GROUPS=0x0886EED8, SAVE_BLOCK1_PTR=0x03001240, SB1_POS=4,
                 CAMERA_OFFSET=0x0203824C, PAN_OFF=0xC, OBJECT_EVENTS=0x02038280, SPRITES=0x020214D0, COORD_OFFSET=0x02022DA8,
                 COORD_OFFSET_Y=0x02022DAA, SPRITE_ORDER=0x02022A54, GMAIN=0x02020618, CONTROLS_LOCKED=0x0203BF67,
-                METATILE_SIZE=24)),
+                METATILE_SIZE=24, SPRITE_PAL_TAGS=0x020214AC, OBJ_GFX_INFO=0x0893BF90, OBJ_PALETTES=0x0893C8D0,
+                ELEVATION_PRIO=0x089418E8, OBJ_FACING=0x08929DCB, **MM_OBJECTS)),
     # v1.1: v1.0's RAM, its map groups moved (and its ScriptContext_SetupScript).
     dict(name="Monomyth v1.1", sha1="eb660caffbc26e1f09f86714d03af4c3eccd9e4d", family="MM", save="monomyth_v1_1",
          boot_file="monomyth.txt", script=0x08090A61,
          a=dict(VMAP=0x0203823C, MAP_HEADER=0x02038210, MAP_GROUPS=0x0886F3A8, SAVE_BLOCK1_PTR=0x03001240, SB1_POS=4,
                 CAMERA_OFFSET=0x0203824C, PAN_OFF=0xC, OBJECT_EVENTS=0x02038280, SPRITES=0x020214D0, COORD_OFFSET=0x02022DA8,
                 COORD_OFFSET_Y=0x02022DAA, SPRITE_ORDER=0x02022A54, GMAIN=0x02020618, CONTROLS_LOCKED=0x0203BF67,
-                METATILE_SIZE=24)),
+                METATILE_SIZE=24, SPRITE_PAL_TAGS=0x020214AC, OBJ_GFX_INFO=0x0893C460, OBJ_PALETTES=0x0893CDA0,
+                ELEVATION_PRIO=0x08941DB8, OBJ_FACING=0x0892A29B, **MM_OBJECTS)),
     # v1.2: gMapHeader and everything after it 4 bytes later (VMAP, the camera, gObjectEvents, the field lock), its map
     # groups and ScriptContext_SetupScript moved.
     dict(name="Monomyth v1.2", sha1="742e62ffa5a8d607171fdb8477eb1f417dc36086", family="MM", save="monomyth_v1_2",
@@ -641,7 +648,8 @@ HACKS = [
          a=dict(VMAP=0x02038240, MAP_HEADER=0x02038214, MAP_GROUPS=0x0886EF64, SAVE_BLOCK1_PTR=0x03001240, SB1_POS=4,
                 CAMERA_OFFSET=0x02038250, PAN_OFF=0xC, OBJECT_EVENTS=0x02038284, SPRITES=0x020214D0, COORD_OFFSET=0x02022DA8,
                 COORD_OFFSET_Y=0x02022DAA, SPRITE_ORDER=0x02022A54, GMAIN=0x02020618, CONTROLS_LOCKED=0x0203BF6B,
-                METATILE_SIZE=24)),
+                METATILE_SIZE=24, SPRITE_PAL_TAGS=0x020214AC, OBJ_GFX_INFO=0x0893C01C, OBJ_PALETTES=0x0893C95C,
+                ELEVATION_PRIO=0x08941974, OBJ_FACING=0x08929E57, **MM_OBJECTS)),
     # Epsilon Emerald: a gcc pokeemerald (Emerald's maps and 16-byte metatiles, but FireRed's u32 metatile attributes: EX32)
     # with expansion's objects (u16 graphicsId +4, spriteId +0x23). find_wide_addrs.py's dumps on retail Emerald's save (ROUTE 114, a step left first: right is a ledge);
     # the controls lock is the byte its Lock / ArePlayerFieldControlsLocked share (0x088C657C / 0x088C6594). No far-off

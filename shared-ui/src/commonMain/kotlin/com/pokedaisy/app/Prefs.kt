@@ -928,7 +928,7 @@ class Prefs(
 
     /** Two screens: play on one anyway - the second is left free for other apps and the companion opens over the
      * game, as on a one-screen device (see PokeDaisyActivity.syncPresentation). A player's request: multitask
-     * without closing PokéDaisy. */
+     * without closing PokeDaisy. */
     var singleScreen: Boolean
         get() = p.getBoolean("single_screen", false)
         set(v) = p.edit().putBoolean("single_screen", v).apply()
@@ -1291,7 +1291,7 @@ class Prefs(
         get() = p.getBoolean("setup_requested", false)
         set(v) = p.edit().putBoolean("setup_requested", v).apply()
 
-    /** A ThemeSpec.id (Theme.kt's APP_THEMES / SEASONAL_THEMES): 8 = PokéDaisy, the default (DAISY_THEME_ID - spelled
+    /** A ThemeSpec.id (Theme.kt's APP_THEMES / SEASONAL_THEMES): 8 = PokeDaisy, the default (DAISY_THEME_ID - spelled
      * out: ui-preview's data module has no UI). 0-7 were the old game-named themes (FireRed, LeafGreen, ...), which only
      * changed the top screen's backdrop: whoever picked one is on the default now (the user's call, 2026-11-01). */
     var appTheme: Int
@@ -1308,10 +1308,10 @@ class Prefs(
         get() = p.getString("seasonal_themes_shown", null)?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
         set(v) = p.edit().putString("seasonal_themes_shown", v.joinToString("\n")).apply()
 
-    /** SETTINGS > DARK MODE: 0 off (the default: the OPTION screen's white windows), 1 on, 2 AUTO (the device's
-     * own light / dark setting). See DarkMode (companion/ui/theme/DarkMode.kt). */
+    /** SETTINGS > DARK MODE: 0 off (the OPTION screen's white windows), 1 on, 2 AUTO (the device's own light / dark
+     * setting; the default since 2026-12-20, the user's call: whoever never picked one follows the device). See DarkMode (companion/ui/theme/DarkMode.kt). */
     var darkMode: Int
-        get() = p.getInt("dark_mode", 0)
+        get() = p.getInt("dark_mode", 2)
         set(v) = p.edit().putInt("dark_mode", v).apply()
 
     /** SETTINGS > FONT: the app's text font by AppFont ordinal (companion/ui/theme/AppFont.kt). Unset = AppFont.DEFAULT

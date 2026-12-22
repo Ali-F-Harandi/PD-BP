@@ -137,6 +137,47 @@ class N3dsBagTest {
         assertEquals(ItemUseResult.NO_EFFECT, N3dsBag.use(s, items, ether, target(s, 0, ether), 1, ::basePp).outcome.result)
     }
 
+    private val oras = Gen6Reader.POKEMON_ORAS_USA
+
+    /** Omega Ruby / Alpha Sapphire's medicine and Berries start 8 bytes past X's (two machines more), as the players' save
+     * files have them: TAKE puts a medicine with the medicine. */
+    @Test fun omegaRubysOwnPockets() {
+        assertEquals(listOf(0x400, 0xA40, 0xBC0, 0xD70, 0xE70), oras.pockets.map { it.offset })
+        for (c in listOf(x, oras, sun)) for ((p, q) in c.pockets.zipWithNext()) assertTrue("pockets overlap", p.offset + p.capacity * 4 <= q.offset)
+        val s = state(oras, listOf(mon(77, held = potion)), mapOf(2 to listOf(entry(oras, 420, 1)), 3 to listOf(entry(oras, antidote, 3))))
+        val n = after(s, N3dsBag.take(s, items, N3dsBag.held(s, items).targets.first()))
+        assertEquals(listOf(entry(oras, antidote, 3), entry(oras, potion, 1), 0), n.pocket(3, 3))
+        assertEquals(entry(oras, 420, 1), n.pocket(2, 108).single { it != 0 })
+    }
+
+    /** What the betas filed at X's places: in the last machine slots, or behind the machines once the game has moved them
+     * up, and Berries in the last medicine ones. Each goes home, added to what's there; a second look finds nothing. */
+    @Test fun misfiledItemsGoHome() {
+        items[420] = Gen6Items.Item(2)
+        val cut = entry(oras, 420, 1)
+        fun check(machines: List<Int>, medicine: List<Int>, wantMedicine: List<Int>) {
+            val s = state(oras, listOf(mon(77)), mapOf(2 to machines, 3 to medicine, 4 to listOf(entry(oras, berry, 2))))
+            val writes = N3dsBag.tidy(s, items)
+            val n = after(s, N3dsBag.Plan(com.pokedaisy.app.companion.data.ItemUseOutcome(ItemUseResult.USED), writes))
+            assertEquals(listOf(cut, 0, 0), n.pocket(2, 3))
+            assertEquals(1, n.pocket(2, 108).count { it != 0 })
+            assertEquals(wantMedicine, n.pocket(3, 64).filter { it != 0 })
+            assertTrue(writes.none { it.address == oras.party })
+            assertTrue(N3dsBag.tidy(n, items).isEmpty())
+        }
+        val potions = entry(oras, potion, 1)
+        // As the game shows them after its bag was opened (Discord, pr1m3.gaming_bs), then as they were written.
+        check(listOf(potions, cut, entry(oras, antidote, 1)), listOf(entry(oras, potion, 4)), listOf(entry(oras, potion, 5), entry(oras, antidote, 1)))
+        check(List(108) { if (it == 0) cut else if (it >= 106) entry(oras, if (it == 106) potion else antidote, 1) else 0 }, emptyList(), listOf(potions, entry(oras, antidote, 1)))
+        // A Berry in the medicine pocket's end.
+        val s = state(oras, listOf(mon(77)), mapOf(2 to listOf(cut), 3 to List(64) { if (it == 0) potions else if (it == 62) entry(oras, berry, 1) else 0 }))
+        val n = after(s, N3dsBag.Plan(com.pokedaisy.app.companion.data.ItemUseOutcome(ItemUseResult.USED), N3dsBag.tidy(s, items)))
+        assertEquals(listOf(potions), n.pocket(3, 64).filter { it != 0 })
+        assertEquals(listOf(entry(oras, berry, 1), 0), n.pocket(4, 2))
+        // A bag in order is left alone.
+        assertTrue(N3dsBag.tidy(state(x, listOf(mon(77)), mapOf(2 to listOf(cut), 3 to listOf(potions))), items).isEmpty())
+    }
+
     @Test fun giveSwapsWhatWasHeld() {
         for (c in listOf(x, sun)) {
             val s = state(c, listOf(mon(9, held = berry)), mapOf(0 to listOf(entry(c, ball, 5)), 4 to listOf(entry(c, berry, 2))))

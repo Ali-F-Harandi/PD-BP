@@ -114,6 +114,9 @@ object HomeLayouts {
     /** Icons alone are small: six at most, however wide. */
     const val MAX_ICON_TILES = 6
 
+    /** What [Row.TWO] needs over its two lines before it's picked over [Row.LINE]. */
+    private const val TWO_AIR = 3f
+
     /** The lowest a row of [form] may be. */
     fun rowHeight(form: Row, t: Text): Float = when (form) {
         Row.THREE -> 3 * t.small + 8f
@@ -125,7 +128,8 @@ object HomeLayouts {
     /** What a party row [w] x [h] has room for. */
     fun rowForm(w: Float, h: Float, t: Text): Row = when {
         h >= rowHeight(Row.THREE, t) -> Row.THREE
-        h >= rowHeight(Row.TWO, t) -> Row.TWO
+        // (Two lines with no air between them read worse than one, where one fits.)
+        h >= rowHeight(Row.TWO, t) + (if (w >= LINE_MIN_W) TWO_AIR else 0f) -> Row.TWO
         w >= LINE_MIN_W -> Row.LINE
         else -> Row.SLIM
     }

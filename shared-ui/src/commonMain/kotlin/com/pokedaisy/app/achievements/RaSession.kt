@@ -418,10 +418,12 @@ class RaSession(
         alwaysCatchActive = active
         _state.update { it.copy(alwaysCatchPaused = active) }
         if (!ready || !coreAttached) return
-        if ((_state.value.game?.total ?: 0) > 0) emitPopup(
-            if (active) AchievementPopup(AchievementPopup.Kind.NOTICE, tr("ALWAYS CATCH") + ": " + tr("ON"), tr("Achievements are paused while ALWAYS CATCH is on."))
-            else AchievementPopup(AchievementPopup.Kind.NOTICE, tr("ALWAYS CATCH") + ": " + tr("OFF"), tr("Achievements are back on.")))
+        if ((_state.value.game?.total ?: 0) > 0) emitPopup(alwaysCatchPopup(active))
     }
+
+    private fun alwaysCatchPopup(active: Boolean) =
+        if (active) AchievementPopup(AchievementPopup.Kind.NOTICE, tr("ALWAYS CATCH") + ": " + tr("ON"), tr("Achievements are paused while ALWAYS CATCH is on."))
+        else AchievementPopup(AchievementPopup.Kind.NOTICE, tr("ALWAYS CATCH") + ": " + tr("OFF"), tr("Achievements are back on."))
 
     private fun expSharePopup(active: Boolean) =
         if (active) AchievementPopup(AchievementPopup.Kind.NOTICE, tr("EXP SHARE") + ": " + tr("ON"), tr("Achievements are paused while EXP SHARE is on."))
@@ -637,9 +639,11 @@ class RaSession(
                             tr("{0} OF {1} UNLOCKED · SOFTCORE", unlocked, achievements), badgeUrl,
                         ),
                     )
-                    // The game started with cheats on: say why nothing will unlock.
+                    // The game started with something on that pauses them: say why nothing will unlock.
                     if (cheatsActive) emitPopup(cheatsPopup(true))
                     if (shinyOddsActive) emitPopup(shinyOddsPopup(true))
+                    if (expShareActive) emitPopup(expSharePopup(true))
+                    if (alwaysCatchActive) emitPopup(alwaysCatchPopup(true))
                     if (flightActive) emitPopup(flightPopup(true))
                     if (wildPinActive) emitPopup(wildPinPopup(true))
                     if (otherVersionActive) emitPopup(otherVersionPopup(true))

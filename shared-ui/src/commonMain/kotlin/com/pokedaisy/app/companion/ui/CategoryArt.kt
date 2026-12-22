@@ -56,7 +56,7 @@ fun CategoryArt(category: RomCategory, modifier: Modifier = Modifier) {
 private fun ModernCategoryArt(category: RomCategory, look: CategoryLook, modifier: Modifier) {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
         val side = minOf(maxWidth, maxHeight)
-        Canvas(androidx.compose.ui.Modifier.matchParentSize()) {
+        Canvas(androidx.compose.ui.Modifier.matchParentSize()) { clipRect {
             drawRect(androidx.compose.ui.graphics.Brush.linearGradient(
                 listOf(androidx.compose.ui.graphics.lerp(look.back, Color.White, 0.22f), look.back, androidx.compose.ui.graphics.lerp(look.back, Color.Black, 0.12f)),
                 start = Offset.Zero, end = Offset(size.width, size.height),
@@ -64,7 +64,7 @@ private fun ModernCategoryArt(category: RomCategory, look: CategoryLook, modifie
             val r = size.minDimension
             drawCircle(Color.White.copy(alpha = 0.10f), r * 0.62f, Offset(size.width * 0.95f, size.height * 0.05f))
             drawCircle(Color.White.copy(alpha = 0.08f), r * 0.42f, Offset(size.width * 0.05f, size.height * 1.0f))
-        }
+        } }
         val sp = with(androidx.compose.ui.platform.LocalDensity.current) { (side * if (category.label.length > 3) 0.27f else 0.33f).toSp() }
         androidx.compose.material3.Text(
             category.label, color = Color.White, fontSize = sp, maxLines = 1,

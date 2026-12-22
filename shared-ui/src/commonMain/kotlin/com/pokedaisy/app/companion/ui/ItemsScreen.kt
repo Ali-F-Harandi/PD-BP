@@ -144,7 +144,8 @@ private fun gameItemNames(game: GameKind): Map<Int, String>? = when (game) {
 
 /** Games whose bag prints pocket titles in caps; their item tables already are. */
 /** [id]'s name as this game's bag writes it (its own casing and spelling: "EXP. SHARE"). */
-internal fun bagItemName(id: Int): String = zhItemName(id) ?: gameItemNames(activeGame)?.get(id) ?: itemName(id)
+internal fun bagItemName(id: Int): String =
+    if (OwnItemNames.lookup?.invoke(id).isNullOrEmpty()) zhItemName(id) ?: gameItemNames(activeGame)?.get(id) ?: itemName(id) else itemName(id)
 
 /** A Chinese screen's name for item [id] ([GameNamesZh], by the game's English name), over the bag's own capitals; else null. */
 private fun zhItemName(id: Int): String? = com.pokedaisy.app.companion.i18n.GameNamesZh.item(com.pokedaisy.app.companion.data.activeItemNames[id])
@@ -159,7 +160,9 @@ val LocalItemNames = androidx.compose.runtime.staticCompositionLocalOf<((Int) ->
 /** [LocalItemNames] for screens hosted where nothing provides it (the game screen's companion, its HUD): the running 3DS
  * game's, set by [com.pokedaisy.app.n3ds.N3dsSession] while it runs; null = none. */
 object OwnItemNames {
-    @Volatile var lookup: ((Int) -> String?)? = null
+    var lookup: ((Int) -> String?)?
+        get() = com.pokedaisy.app.companion.data.ownItemName
+        set(v) { com.pokedaisy.app.companion.data.ownItemName = v }
 }
 
 /** [LocalItemNames], else [OwnItemNames]. */
@@ -1182,7 +1185,12 @@ fun ItemsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .drawBehind { drawLayeredBox(pal.panelLayers.inPx(u.toPx()), pal.fill, radius = pal.corner * u.toPx()) }
+                    .drawBehind {
+                        val framed = pal.panelLayers.inPx(u.toPx())
+                        // (ALL is level with its top: no cut corner there.)
+                        if (cutBoxes) drawCutPanel(pal.fill, gbaPixelPx(), cutFrameColor(framed), cutFrameWidth(framed, gbaPixelPx()), squareTopLeft = true)
+                        else drawLayeredBox(framed, pal.fill, radius = pal.corner * u.toPx())
+                    }
                     .padding(panelFrame + u * 3),
             ) {
                 if (listed.isEmpty() || sorted.isEmpty()) {
@@ -1637,6 +1645,12 @@ private fun FolderTab(
                     return@drawBehind
                 }
                 val windowEdge = tabWidth.toPx()
+                // RETRO's one line: the tab runs on over the window's, the two lines one.
+                if (cutBoxes) {
+                    val line = cutFrameWidth(layers, px)
+                    inset(left = 0f, top = 0f, right = size.width - windowEdge - line, bottom = 0f) { drawLayeredBox(layers, pal.tabFill, radius, openRight = true) }
+                    return@drawBehind
+                }
                 val (border, borderWidth) = layers.first()
                 val borderEnd = windowEdge + pal.selectedBorderReach * px
                 clipRect(right = borderEnd) { drawLayeredBox(emptyList(), border, radius, openRight = true) }

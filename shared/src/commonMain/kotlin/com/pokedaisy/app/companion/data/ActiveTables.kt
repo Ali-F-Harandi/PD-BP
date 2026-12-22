@@ -284,6 +284,9 @@ var black2Redux = false
 @Volatile
 var boundlessBlack2 = false
 private inline val boundless get() = boundlessBlack2 && activeGame == GameKind.BLACK2
+
+/** The species a form's id stands for in the running game (Boundless Black 2's: [BoundlessBlack2.baseSpecies]); any other id itself. */
+fun baseSpeciesOf(id: Int): Int = if (boundless) BoundlessBlack2.baseSpecies(id) else id
 /** A Black 2 / White 2 hack whose tables come from its cart: the Redux builds, Boundless Black 2. */
 private inline val redux get() = (black2Redux || boundlessBlack2) && activeGame.isBw2
 private inline val b2Hack: Black2Redux.Data? get() = if (boundlessBlack2) BoundlessBlack2.data?.tables else Black2Redux.data

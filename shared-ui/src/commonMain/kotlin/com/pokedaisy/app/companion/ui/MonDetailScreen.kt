@@ -654,6 +654,7 @@ internal fun NavButton(
     onClick: () -> Unit,
 ) {
     PlatinumButton(
+        bordered = true,
         fill = fill, frame = frame,
         modifier = Modifier.size(size).semantics { contentDescription = description },
         enabled = enabled,
@@ -1397,6 +1398,7 @@ internal fun TextNavButton(
 ) {
     val scale = size / NavButtonSize
     PlatinumButton(
+        bordered = true,
         fill = fill, frame = frame,
         modifier = Modifier.height(size),
         contentPadding = PaddingValues(horizontal = (if (squeeze == 0) 20.dp else 10.dp) * scale),

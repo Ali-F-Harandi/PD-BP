@@ -68,6 +68,9 @@ constexpr int64_t X_MENU_MS = 2000;
 
 const std::vector<N3dsConfig::Pocket> GEN6_POCKETS {
     {0x400, 400, ITEMS}, {0xA40, 96, KEYS}, {0xBC0, 106, MACHINES}, {0xD68, 64, MEDICINE}, {0xE68, 64, BERRIES}};
+// Omega Ruby / Alpha Sapphire hold two machines more (Gen6Reader.kt's ORAS_POCKETS).
+const std::vector<N3dsConfig::Pocket> ORAS_POCKETS {
+    {0x400, 400, ITEMS}, {0xA40, 96, KEYS}, {0xBC0, 108, MACHINES}, {0xD70, 64, MEDICINE}, {0xE70, 64, BERRIES}};
 const std::vector<const char*> GEN6_NOT_SCREENS {"DllTitle", "DllBackGround", "DllSequence", "DllStartMenu"};
 const std::vector<const char*> GEN6_TOUCH {"DllReport", "DllPssMainMenu", "DllPssCharaMenu", "DllPssConfig", "DllPssFavorite",
     "DllPssIconSelect", "DllPssPlaySelect", "DllPssRuleSelect", "DllPssAssistPower"};
@@ -102,8 +105,11 @@ N3dsConfig xy(bool legacy) {
 }
 N3dsConfig oras() {
     auto c = gen6(0x08CF727C, 0x08C7D350, 0x08C6A880, 0x08C6A7B2, 0x01307000, 0x08C57660, 0x4C, 0x08D1E3FC, 0x0852FCF0);
+    c.pockets = ORAS_POCKETS;
     c.save.playTime = 0x1178; c.save.misc = 0x3548; c.save.zukan = 0x13774; c.save.eventWork = 0x1326C; c.save.box = 0x2F8C4;
     c.save.boxLayout = 0x367C; c.save.hallOfFame = 0x17BC8; c.save.repel = 0x16BFE;
+    c.bagUiAt = 0x174;
+    c.screensAt = {0x118, 0x1C4, 0x1F4}; // X's, 4 bytes on (the app's Gen6Reader.ORAS_SCREENS)
     c.recordStatsAt = 0xF6; c.recordStagesAt = 0x104;
     c.camera.path = {0xE8, 0x5C, 0xAF8};
     return c;
@@ -316,7 +322,9 @@ std::optional<N3dsScene> N3dsReader::scene_of(const std::vector<std::string>& na
         return open ? N3dsScene::Menu : N3dsScene::Field;
     }
     // The nickname keyboard after a catch is loaded beside the battle.
-    if (has(names, config->battleModule)) return has(names, "DllStrInput") ? N3dsScene::Screen : N3dsScene::Battle;
+    // The nickname keyboard, a contest: the touch screen's own, under the battle's module (the app's BATTLE_SCREENS).
+    if (has(names, config->battleModule))
+        return has(names, "DllStrInput") || has(names, "DllContestCommon") ? N3dsScene::Screen : N3dsScene::Battle;
     for (const auto& n : names)
         if (std::none_of(config->notScreens.begin(), config->notScreens.end(), [&](const char* s) { return n == s; })) return N3dsScene::Screen;
     return {};
@@ -426,7 +434,7 @@ void N3dsReader::read_battle(bool battleModule) {
     battleInput = PD_BATTLE_BUSY;
     if (config->battleUi) {
         if (!battleUiAt) battleUiAt = config->battleUi;
-        uint8_t ui[0x1F4];
+        uint8_t ui[0x1F8]; // to the last of screensAt
         bool ok = memory.read(battleUiAt, ui, sizeof ui);
         if (!battleUiSure) {
             if (ok && ui_at_menu(ui)) battleUiSure = true;

@@ -14,6 +14,8 @@ import kotlin.math.abs
  */
 class GbaInput : Hotkeys.GameKeys, ScriptInput {
     private val lock = SynchronizedObject()
+    /** The player's presses as the game reads them ([frameMask]): none too short to be seen. */
+    private val presses = PressKeeper()
     @Volatile
     var mask: Int = 0
         private set
@@ -21,6 +23,9 @@ class GbaInput : Hotkeys.GameKeys, ScriptInput {
     @Volatile private var buttonBits = 0   // from key events: the bits of every key in heldKeys
     /** Unclaimed hardware/keyboard button bits currently held, including Turbo A/B mapped to A/B (excludes hotkey-consumed keys, axes, and touch). */
     val hardwareMask: Int get() = buttonBits or turboBits
+    /** Everything the player holds right now - keys, TURBO, the D-pad / stick, the touch pad, a finger on the DS touch
+     * screen ([screenTouched]) - but never the app's scripted presses: SMART fast-forward's "the player is in this menu". */
+    val playerMask: Int get() = buttonBits or turboBits or hatBits or touchBits or (if (screenTouched) SCREEN_TOUCH_BIT else 0)
     @Volatile private var turboBits = 0    // TURBO A / B held: pulsed by the engine ([turboMask])
     private val turboKeys = HashMap<Int, Int>()
     // Per key, not per bit: START and X are two keys for one bit, and
@@ -110,6 +115,17 @@ class GbaInput : Hotkeys.GameKeys, ScriptInput {
         return if (scriptExclusive) 0 else bits
     }
 
+    /**
+     * [mask] for this frame, the engine's once a game frame: the player's presses last long enough to be read
+     * ([PressKeeper]); a script's and [setPress]'s are exact already.
+     */
+    fun frameMask(): Int = synchronized(lock) {
+        if (scriptExclusive) scriptBits or pressBits else presses.tick() or scriptBits or pressBits
+    }
+
+    /** How many [frameMask] reads a press lasts at least, and the gap between two (a 3DS game's are read every 4 ms). */
+    fun setPressTicks(min: Int, gap: Int) = synchronized(lock) { presses.minTicks = min; presses.gapTicks = gap }
+
     /** Lets go of every key the player holds (not a script's): the companion's window took the buttons, or a rebind
      *  the keys' releases. */
     fun releaseAll() {
@@ -127,6 +143,7 @@ class GbaInput : Hotkeys.GameKeys, ScriptInput {
         touchStickX = 0f
         touchStickY = 0f
         recompute()
+        synchronized(lock) { presses.clear() }
     }
 
     /** The TURBO A / B buttons held (keys or the touch controls'), which the engine presses every other 2 frames;
@@ -186,6 +203,7 @@ class GbaInput : Hotkeys.GameKeys, ScriptInput {
     private fun recompute() = synchronized(lock) {
         val held = buttonBits or hatBits or touchBits
         latchedHeld = held and turboLatch
+        if (scriptExclusive) presses.clear() else presses.held(held and turboLatch.inv())
         mask = (if (scriptExclusive) scriptBits else (held and turboLatch.inv()) or scriptBits) or pressBits
     }
 
@@ -203,6 +221,10 @@ class GbaInput : Hotkeys.GameKeys, ScriptInput {
     }
 
     companion object {
+        /** A finger on the DS touch screen (NdsBottomScreen), for [playerMask]. */
+        @Volatile var screenTouched = false
+        /** [playerMask]'s bit for [screenTouched]: past every GBA / DS key. */
+        const val SCREEN_TOUCH_BIT = 1 shl 20
         private const val DEAD = 0.5f
         /** A held-back tap's length: the Game Boy games miss shorter presses outside their menus (3 frames), and
          * Crystal Clear's menus want 6. */

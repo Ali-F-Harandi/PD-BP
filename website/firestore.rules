@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// PokéDaisy's Firestore: the app's opt-in BEST EFFORT reports (BestEffortShare.kt) and the website's feedback
+// PokeDaisy's Firestore: the app's opt-in BEST EFFORT reports (BestEffortShare.kt) and the website's feedback
 // form (functions/feedback-form.js), both write-only, and the in-app bug reports, closed to clients. CLOUD SYNC's rules live in the private cloud repo, which puts them
 // in at the `// @cloud-rules` line below and deploys the whole file: Firestore takes one rules file, so only that repo
 // deploys it (after bumping its copy of this one). Never deploy Firestore's rules from here.

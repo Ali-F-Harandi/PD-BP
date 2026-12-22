@@ -166,7 +166,7 @@ void pd_splash_draw(struct pd_canvas* c, const char* line1, const char* line2, c
     if (h > c->h - 8) h = c->h - 8;
     int x = (c->w - w) / 2, y = (c->h - h) / 2;
     int f = pd_title_box(c, x, y, w, h, PD_TITLE_FILL);
-    const char* name = "POKéDAISY";
+    const char* name = "POKEDAISY";
     pd_text(c, x + (w - pd_text_width(name)) / 2, y + f + 6, name, PD_VALUE, PD_VALUE_SHADOW);
     int ty = y + f + 30;
     for (int i = 0; i < 3 && maxRows > 0; i++) {

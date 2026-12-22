@@ -51,6 +51,7 @@ internal fun Modifier.cell(
     top: Boolean, bottom: Boolean, left: Boolean = true, right: Boolean = true, radius: Int = 3,
 ): Modifier = drawBehind {
     val px = u.toPx()
+    if (cutBoxes) { drawCutCell(fill, line, px, top, bottom, left, right); return@drawBehind }
     val lw = kotlin.math.floor(CELL_LINE * px).coerceAtLeast(1f)
     val r = radius * px
     val x0 = if (left) 0f else -r - lw
@@ -63,6 +64,17 @@ internal fun Modifier.cell(
         if (!top) drawRect(line, Offset.Zero, Size(size.width, lw))
         if (!left) drawRect(line, Offset.Zero, Size(lw, size.height))
     }
+}
+
+/** [cutBoxes]: the block in the buttons' dark line, the cells ruled apart in [line]; a heading (a colour,
+ * not paper) in two tones. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCutCell(fill: Color, line: Color, px: Float, top: Boolean, bottom: Boolean, left: Boolean, right: Boolean) {
+    val w = cutLineWidth(px)
+    val rule = kotlin.math.floor(px).coerceAtLeast(1f)
+    val heading = fill == OptionColors.cells?.head || fill == OptionColors.foeCells?.head
+    drawCutPanel(fill, px, openTop = !top, openBottom = !bottom, openLeft = !left, openRight = !right, shadow = false, flat = !heading)
+    if (!top) drawRect(line, Offset(if (left) w else 0f, 0f), Size(size.width - (if (left) w else 0f) - if (right) w else 0f, rule))
+    if (!left) drawRect(line, Offset(0f, if (top) w else 0f), Size(rule, size.height - (if (top) w else 0f) - if (bottom) w else 0f))
 }
 
 /** A heading cell, a block's first: [text] in the block's heading colours, [trailing] at its right end. */
@@ -161,8 +173,19 @@ fun PanelHeader(text: String, m: GbaTextMetrics, modifier: Modifier = Modifier) 
             .drawBehind {
                 // The window's fill corners at the top, so it rounds with the window; square below.
                 val r = edge?.radius ?: u.toPx()
-                drawPixelCornersRect(fill, r, r, 0f, 0f)
+                if (cutBoxes) {
+                    val px = u.toPx()
+                    // (As much as the window's own corners lose, less its line.)
+                    val c = CUT_CORNER * px - cutLineWidth(px) * 0.586f
+                    drawPath(cutCornersPath(size, c, c, 0f, 0f), cutTones(fill, size.height, px))
+                    drawRect(cutLine, Offset(0f, size.height - px), Size(size.width, px))
+                } else drawPixelCornersRect(fill, r, r, 0f, 0f)
             }
             .padding(horizontal = u * 6, vertical = u * 2),
     ) { GbaText(text, ink, shadow, m, maxLines = 1) }
 }}
+
+/** A section's band behind [this]: [fill] with its corners rounded; under [cutBoxes] their box ([drawCutPanel]). */
+internal fun Modifier.sectionBand(fill: Color, u: androidx.compose.ui.unit.Dp): Modifier =
+    if (cutBoxes) drawBehind { drawCutPanel(fill, u.toPx(), shadow = false) }
+    else background(fill, PixelRoundedShape(u * 3))

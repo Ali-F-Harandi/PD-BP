@@ -1,5 +1,8 @@
 #pragma once
 
+// mGBA's volume for a Game Boy game (its full one is 0x100): there the GB mixer overflows its int16 in loud passages.
+#define PK_GB_VOLUME 0x80
+
 #include <stdbool.h>
 #include <stdint.h>
 

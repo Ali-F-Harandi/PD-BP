@@ -106,7 +106,8 @@ maps['unovaItems'] = string_map('itemNamesBlack', source=unova_items)
 maps['sequelItems'] = string_map('itemNamesBlack2Added', source=sequels)
 
 johto_config = reader.split(') = Gen4Config(', 1)[1].split('\n)', 1)[0]
-fields['johto_kantoBadgesOff'] = number(johto_config, 'kantoBadgesOff')
+johto_badges = re.search(r'GEN4_JOHTO_BADGES = Gen4BadgeBytes\((.*?)\)', reader)[1]
+fields['johto_kantoBadgesOff'] = number(johto_badges, 'kanto')
 gen5 = (data / 'Gen5Reader.kt').read_text()
 flag_bits, divisor = map(int, re.search(r'GEN4_FLAG_BYTES = (\d+) / (\d+)', reader).groups())
 fields['gen4FlagBytes'] = flag_bits // divisor

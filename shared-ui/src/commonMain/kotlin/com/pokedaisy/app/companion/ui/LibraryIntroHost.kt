@@ -139,7 +139,7 @@ fun LibraryIntroModals(
         OptionConfirm(
             title = com.pokedaisy.app.companion.i18n.tr("CRASH REPORTS?"),
             message = com.pokedaisy.app.companion.i18n.tr(
-                "When PokéDaisy crashes, it can send a report so the bug gets fixed sooner: the device model, iOS version and where the app crashed. Never your ROMs, saves or anything personal. You can change this any time in Settings.",
+                "When PokeDaisy crashes, it can send a report so the bug gets fixed sooner: the device model, iOS version and where the app crashed. Never your ROMs, saves or anything personal. You can change this any time in Settings.",
             ),
             confirmLabel = com.pokedaisy.app.companion.i18n.tr("SEND REPORTS"),
             cancelLabel = com.pokedaisy.app.companion.i18n.tk("NO THANKS"),

@@ -25,7 +25,7 @@ index a9489cac..a8195b5d 100644
      if (numLiterals)
      {
 diff --git a/src/ARMJIT_A64/ARMJIT_LoadStore.cpp b/src/ARMJIT_A64/ARMJIT_LoadStore.cpp
-index 68afab3..4bdcd05 100644
+index 68afab32..d18ac909 100644
 --- a/src/ARMJIT_A64/ARMJIT_LoadStore.cpp
 +++ b/src/ARMJIT_A64/ARMJIT_LoadStore.cpp
 @@ -114,7 +114,8 @@ void Compiler::Comp_MemAccess(int rd, int rn, Op2 offset, int size, int flags)
@@ -38,8 +38,27 @@ index 68afab3..4bdcd05 100644
          
          if (Comp_MemLoadLiteral(size, flags & memop_SignExtend, rd, addr))
              return;
+@@ -126,13 +127,13 @@ void Compiler::Comp_MemAccess(int rd, int rn, Op2 offset, int size, int flags)
+         Comp_AddCycles_CDI();
+ 
+     ARM64Reg rdMapped = MapReg(rd);
+-    ARM64Reg rnMapped = MapReg(rn);
++    // PokeDaisy: a Thumb load from PC has no register for PC while literals are baked in (ARM_InstrInfo.cpp leaves it out of
++    // SrcRegs), and it comes here once its literal was written to (InvalidLiterals): the base is known now. Without this it
++    // read from whatever register number "none" is (Platinum froze at its title screen after a few soft resets).
++    ARM64Reg rnMapped = Thumb && rn == 15 ? W3 : MapReg(rn);
+ 
+     if (Thumb && rn == 15)
+-    {
+-        ANDI2R(W3, rnMapped, ~2);
+-        rnMapped = W3;
+-    }
++        MOVI2R(W3, R15 & ~0x2);
+ 
+     if (flags & memop_Store && flags & (memop_Post|memop_Writeback) && rd == rn)
+     {
 diff --git a/src/ARMJIT_x64/ARMJIT_LoadStore.cpp b/src/ARMJIT_x64/ARMJIT_LoadStore.cpp
-index 7ba6d1b..15a79ab 100644
+index 7ba6d1b0..15a79ab6 100644
 --- a/src/ARMJIT_x64/ARMJIT_LoadStore.cpp
 +++ b/src/ARMJIT_x64/ARMJIT_LoadStore.cpp
 @@ -121,7 +121,8 @@ void Compiler::Comp_MemAccess(int rd, int rn, const Op2& op2, int size, int flag

@@ -205,6 +205,27 @@ object N3dsBag {
 
         fun has(item: Int): Boolean = find(item)?.let { (p, i) -> count(b.getInt(at(p, i))) > 0 } == true
 
+        /** [tidy]: every entry of [from] for which [misfiled] is true into the pocket [to]; true = something moved. */
+        fun move(from: Int, to: Int, misfiled: (Int) -> Boolean): Boolean {
+            val p = c.pockets.firstOrNull { it.companionPocket == from } ?: return false
+            val q = c.pockets.firstOrNull { it.companionPocket == to } ?: return false
+            // (Past a gap too: ours went into the last slots, the game closes the gap when its bag is opened.)
+            val all = (0 until p.capacity).map { b.getInt(at(p, it)) }.filter { id(it) != 0 }
+            val keep = ArrayList<Int>()
+            var moved = false
+            for (v in all) {
+                if (!misfiled(id(v))) { keep += v; continue }
+                val there = (0 until used(q)).firstOrNull { id(b.getInt(at(q, it))) == id(v) }
+                val n = there ?: used(q)
+                if (n >= q.capacity) { keep += v; continue }
+                val old = if (there == null) 0 else count(b.getInt(at(q, n)))
+                b.putInt(at(q, n), with(id(v), (old + count(v)).coerceAtMost(MAX_COUNT)))
+                moved = true
+            }
+            if (moved) for (i in 0 until p.capacity) b.putInt(at(p, i), keep.getOrElse(i) { 0 })
+            return moved
+        }
+
         fun writes(): List<Write> = c.pockets.mapNotNull { p ->
             val words = (0 until p.capacity).filter { i -> (0..3).any { bytes[at(p, i) + it] != s.bytes[s.bagAt + at(p, i) + it] } }
             if (words.isEmpty()) return@mapNotNull null
@@ -278,6 +299,20 @@ object N3dsBag {
         val size = if (blocks.repelMax > 0xFF) 2 else 1
         val count = ByteArray(size) { (n ushr (8 * it)).toByte() }
         return Plan(ItemUseOutcome(ItemUseResult.USED, steps = steps), bag.writes() + Write(s.c.bag + blocks.repel, count, counter.copyOf(size), counts = true))
+    }
+
+    /**
+     * What 1.7.1 and 1.7.2's first betas put in the wrong pocket of Omega Ruby / Alpha Sapphire's bag (TAKE and GIVE's swap,
+     * at X's places: a medicine in the last machine slots, a Berry in the last medicine ones), back in its own. Empty = all
+     * in place, which is every other save. Only where the cart says whose it is, and only Gen 6's bags.
+     */
+    fun tidy(s: State, items: List<Gen6Items.Item>): List<Write> {
+        if (s.c.bagGen7) return emptyList()
+        val bag = Bag(s)
+        // Berries first: the slots they leave are the medicine's own.
+        val berries = bag.move(POCKET_MEDICINE, POCKET_BERRIES) { items.getOrNull(it)?.pocket == Gen6Items.BERRIES }
+        val medicine = bag.move(com.pokedaisy.app.companion.data.POCKET_TM_HM, POCKET_MEDICINE) { items.getOrNull(it)?.pocket == Gen6Items.MEDICINE }
+        return if (berries || medicine) bag.writes() else emptyList()
     }
 
     /** Who USE or GIVE of [id] could go to. */

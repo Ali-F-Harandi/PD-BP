@@ -43,6 +43,49 @@ game they're small (the UI thread about 4%, the session's threads under 1% each)
 3. **A weak device starts 3DS games at 1x** (`n3dsResolutionDefault`): 3x draws nine times the pixels. Only until the
    player picks a scale; the S9 and stronger devices keep 3x.
 
+## 3DS games at 4x with fast-forward: the Retroid Pocket Duo Lite (2026-12-20)
+
+Snapdragon 665, Adreno 610 (Qualcomm driver 512.615), 4 GB, Android 15. Pokemon X on AZAHAR RF at 4x; the user's goal was FF
+at that resolution. What changed is in docs/plans/azahar-rf-core.md's "Small GPUs".
+
+| 4x, speed asked | before | after |
+|---|---|---|
+| Lumiose, 1x / 2x / 3x | under 1x in FF | 100 / 200 / 300% |
+| Lumiose, uncapped | | 431%, 21 pictures a second |
+| Route 2's tall grass, 3x | 65%, 1 to 3 pictures a second | 300%, 22 pictures a second |
+| A battle seen before, 3x | | 280 to 300% |
+| First battle (empty shader cache), 3x | | 75 to 170% for 13 s, then 300% |
+| First visit to Aquacorde, last missing piece, 1x | 53 s | 15 s |
+
+The GPU runs at 745 of its 950 MHz unless Retroid's performance mode is raised (quick settings), and the firmware drops an
+app's log lines below an error, so `adb logcat` and an in-app bug report say little there.
+
+The same core on a strong device, a Retroid Pocket 6 (Adreno 740, Android 13), Pokemon X at 4x, beta 4's core against this one:
+
+| RP6, 4x | before | after |
+|---|---|---|
+| FF at 3x / uncapped, started at 1x | 200% / 200% (held to the display: FIFO, 60 pictures of a 30 fps game) | 300% / 1590%, 60 pictures a second |
+| Route 2's tall grass, GPU time a VBlank at 1x | 7.2 ms | 4.4 ms |
+| First visit to Aquacorde, last missing piece | 21 s | 9 s |
+| First battle at 3x, Pokemon fully drawn | 19 s in | 8 s in |
+
+At 1x and 2x nothing is left out there. The pictures looked the same on both cores.
+Ultra Sun (Poni Wilds' tall grass, 4x) the same way: FF at 3x 199% before, 300% after; the last missing piece of a first visit
+9.9 s before, 4 s after; the GPU's time a VBlank unchanged (2.1 ms). Its battles crashed a measuring build on either core
+(11 of 13): the shader recompiler's stack, docs/plans/azahar-rf-core.md.
+
+**How to measure a 3DS game on a device**: build with `-Ppokedaisy.n3dsProfile=true` (`:app:assembleBenchmark`, AZAHAR RF only;
+never a release). Its hooks (`pk_n3ds_profile.h`) are system properties set with adb:
+
+1. `setprop debug.pokedaisy.n3ds.state save:NAME:1` in the scene, then `load:NAME:2` (a new number each time) to come back to it.
+   States go to `<app files>/n3ds/log/`.
+2. `setprop debug.pokedaisy.n3ds.set speed=300,res=4`: the speed in percent (0 = uncapped) and the scale, live.
+   `keys` (hex button bits) and `stick` play the game.
+3. `log/perf.txt` gets the speed every second; `log/azahar_log.txt` has RF's own report (GPU time a VBlank, render passes, pictures
+   shown, what each rule left out, hitches and their causes).
+4. `shaders` set to a new name before the start gives empty shader caches: how a first visit looks. A changed setting the
+   pipeline cache reads once (its constructor) has to be compared between two builds, not two runs.
+
 ## Next
 
 - **A 3DS gameplay benchmark.** Emulation settings (`cpu_clock_percentage`, `is_new_3ds`, Azahar's other speed options)

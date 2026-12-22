@@ -213,6 +213,7 @@ struct Conn {
 struct Ghost {
     int x, y, w, h;      // its box, in VMap pixels
     uint32_t pixels;     // its frame's 4bpp tiles (ROM)
+    const uint8_t* unpacked;   // those tiles where the ROM packs them (pk_wide_packed.inc), else NULL
     bool hflip;
     int prio;            // OAM priority, from its elevation
     uint32_t palTag;
@@ -357,6 +358,8 @@ static void rememberObjects(const struct Snap* s) {
     }
 }
 
+#include "pk_wide_packed.inc"
+
 /** One object template (at `t`, its x / y relative to a map whose (0, 0) is VMap cell (ox, oy)) as a ghost, unless
  * it's hidden by its flag: its sprite where SpawnObjectEvent would put it - the frame of the movement type's first
  * facing, the bottom of the box on the tile's bottom, centred on it. */
@@ -379,7 +382,16 @@ static void addGhost(struct Snap* s, uint32_t sb1, uint32_t t, int ox, int oy, i
     uint32_t bytes = (uint32_t) (w * h / 2);
     uint32_t img = r32(images + 8 * (uint32_t) frame);
     bool hflip = frame == 2 && dir == 4;
-    if (r16(images + 8 * (uint32_t) frame + 4) != bytes || !mem(img, bytes)) {
+    const uint8_t* unpacked = NULL;
+    uint32_t which = r16(images + 8 * (uint32_t) frame + 4);
+    if (which >> 8 == 0xFF) {   // Monomyth's: one packed sheet, the frame beside the pointer (no raw frame is that large)
+        unpacked = packedPixels(img, (int) (which & 0xFF), (int) bytes);
+        if (!unpacked && frame) {
+            unpacked = packedPixels(r32(images), (int) (r16(images + 4) & 0xFF), (int) bytes);
+            hflip = false;
+        }
+        if (!unpacked) return;
+    } else if (which != bytes || !mem(img, bytes)) {
         img = r32(images);   // a sheet without that frame: its first
         hflip = false;
         if (r16(images + 4) != bytes || !mem(img, bytes)) return;
@@ -394,6 +406,7 @@ static void addGhost(struct Snap* s, uint32_t sb1, uint32_t t, int ox, int oy, i
     g->w = w;
     g->h = h;
     g->pixels = img;
+    g->unpacked = unpacked;
     g->hflip = hflip;
     g->prio = C[PK_WIDE_ELEVATION_PRIO] ? (int) (r8((uint32_t) C[PK_WIDE_ELEVATION_PRIO] + (r8(t + 8) & 15)) & 3) : 2;
     g->palTag = r16(info + 2);
@@ -411,6 +424,7 @@ static void takeGhosts(struct Snap* s, uint32_t sb1, uint32_t hdr) {
     int mapGroup = s->group, mapNum = s->num;
     uint32_t base = sb1 + (uint32_t) C[PK_WIDE_SB1_TEMPLATES];
     rememberObjects(s);
+    packedClock++;
     for (int i = 0; i < count; i++) {
         uint32_t t = base + 0x18 * (uint32_t) i;
         int localId = (int) r8(t);
@@ -1963,7 +1977,7 @@ static void drawGhosts(const struct Snap* s, int cx, int cy, int x0, int y0, int
         const struct Ghost* g = &s->ghosts[i];
         int gx = g->x - cx, gy = g->y - cy;   // on screen
         if (gx + g->w <= x0 || gx >= x1 || gy + g->h <= y0 || gy >= y1) continue;
-        const uint8_t* px4 = mem(g->pixels, (uint32_t) (g->w * g->h / 2));
+        const uint8_t* px4 = g->unpacked ? g->unpacked : mem(g->pixels, (uint32_t) (g->w * g->h / 2));
         uint32_t pal[16];
         // Only an NPC's own palette: the lights and the like are the game's to show, as it does. Expansion's lamp lights
         // (0x8001 / 0x8002) can be in the ROM's table all the same: Lazarus's glowed past the screen's edges by day, cut off
@@ -4584,6 +4598,7 @@ void pk_wide_reset(void) {
 #endif
     prev = -1;
     memset(seenObjects, 0, sizeof(seenObjects));
+    packedReset();
     npieces[0] = npieces[1] = 0;
     shown = 0;
     mix = 0;

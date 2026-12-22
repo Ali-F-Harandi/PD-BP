@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -626,50 +627,94 @@ fun AppLogo(modifier: Modifier = Modifier) {
 }
 
 /**
- * The flower drawn smooth (our own, after the pixel logo): eight round petals, the top ones red and the bottom ones white,
- * split by a dark band across the middle, a yellow ring with a white button in the centre, a dark outline round it all.
+ * The pixel flower ([LOGO_ROWS]) drawn smooth, on its own 32 x 32 grid (the user's picks, 2026-12-20: RETRO's flower in cleaner,
+ * thin lines, its petals a little elliptical): eight petals, the 12, 3, 6 and 9 o'clock ones over the diagonal ones, each lit
+ * from the top left and shaded at the bottom right; red above, white below, the side ones split by the dark band; a yellow ring
+ * round a white button.
  */
 fun DrawScope.drawModernLogo() {
     val s = size.minDimension
-    val c = Offset(size.width / 2f, size.height / 2f)
-    val ink = Color(0xFF26222A)
-    val red = Color(0xFFE8382C)
-    val redLow = Color(0xFFB8221A)
-    val white = Color(0xFFFFFFFF)
-    val whiteLow = Color(0xFFC9CDD8)
-    // Each petal runs from the centre out and keeps its own outline all the way in (the pixel logo's dark lines between
-    // the petals, meeting under the centre).
-    val inner = s * 0.03f
-    val petalLen = s * 0.40f
-    val petalW = s * 0.22f
-    val out = s * 0.04f
-    fun petal(angle: Float, fillTop: Color, fillLow: Color, half: Boolean? = null) {
-        rotate(angle, c) {
-            val rect = Rect(c.x + inner, c.y - petalW / 2f, c.x + inner + petalLen, c.y + petalW / 2f)
-            fun fill() = drawOval(Brush.linearGradient(listOf(fillTop, fillLow), start = rect.topLeft, end = rect.bottomRight), rect.topLeft, rect.size)
-            fill()
-            drawOval(ink, rect.topLeft, rect.size, style = androidx.compose.ui.graphics.drawscope.Stroke(out))
+    withTransform({
+        translate((size.width - s) / 2f, (size.height - s) / 2f)
+        scale(s / LOGO_GRID, s / LOGO_GRID, Offset.Zero)
+    }) {
+        for (part in modernLogo) {
+            if (part.outline) drawPath(part.path, part.color, style = Stroke(LOGO_LINE, join = StrokeJoin.Round)) else drawPath(part.path, part.color)
         }
+        val c = Offset(LOGO_GRID / 2f, LOGO_GRID / 2f)
+        drawRect(LOGO_INK, Offset(0.6f, c.y - 0.65f), Size(LOGO_GRID - 1.2f, 1.3f))
+        drawCircle(LOGO_INK, 6.2f, c)
+        drawCircle(Color(0xFFF8D030), 5.1f, c)
+        drawPath(modernLogoShine, Color(0xFFFFF0A0))
+        drawCircle(LOGO_INK, 3f, c)
+        drawCircle(Color(0xFFFFF8D8), 2.05f, c)
     }
-    val angles = listOf(0f, 45f, 90f, 135f, 180f, 225f, 270f, 315f)
-    // A dark silhouette under them all, so the flower has an outer outline too.
-    for (a in angles) rotate(a, c) {
-        drawOval(ink, Offset(c.x + inner - out, c.y - petalW / 2f - out), Size(petalLen + 2 * out, petalW + 2 * out))
+}
+
+private const val LOGO_GRID = 32f
+private const val LOGO_LINE = 1.15f
+private val LOGO_INK = Color(0xFF26222A)
+
+private class LogoPart(val path: Path, val color: Color, val outline: Boolean = false)
+
+/**
+ * A petal out from the flower's middle at [angle] (canvas degrees: 0 right, 90 down), the line's middle its edge: an ellipse a
+ * touch squarer than a true one ([PETAL_POWER]), so it stays wide where it goes under the yellow ring.
+ */
+private fun logoPetal(angle: Float): Path {
+    val r = angle * kotlin.math.PI.toFloat() / 180f
+    val mid = LOGO_GRID / 2f
+    val half = mid - LOGO_LINE / 2f - PETAL_CENTRE
+    return Path().apply {
+        val steps = 96
+        for (i in 0 until steps) {
+            val t = 2f * kotlin.math.PI.toFloat() * i / steps
+            fun bend(v: Float) = kotlin.math.abs(v).toDouble().pow(2.0 / PETAL_POWER).toFloat() * if (v < 0f) -1f else 1f
+            val a = PETAL_CENTRE + half * bend(cos(t))
+            val b = PETAL_HALF_WIDTH * bend(sin(t))
+            val x = mid + a * cos(r) - b * sin(r)
+            val y = mid + a * sin(r) + b * cos(r)
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
     }
-    // Canvas angles: 0 right, 90 down. The upper half red, the lower white; the two side petals split by the band.
-    // Diagonals first, then the straight ones over them, as the pixel logo layers them.
-    for (a in listOf(45f, 135f, 225f, 315f, 90f, 270f)) {
-        if (a > 180f) petal(a, red, redLow) else petal(a, white, whiteLow)
+}
+
+/** A petal's middle, out from the flower's; its half width; 2 = a true ellipse, more = squarer. */
+private const val PETAL_CENTRE = 9.9f
+private const val PETAL_HALF_WIDTH = 3.95f
+private const val PETAL_POWER = 2.2
+
+private fun Path.and(other: Path): Path = Path.combine(androidx.compose.ui.graphics.PathOperation.Intersect, this, other)
+private fun Path.moved(by: Float): Path = Path().also { it.addPath(this, Offset(by, by)) }
+
+/** [drawModernLogo]'s petals, worked out once: each one's shade, lit edge and face, then its outline, in the order they're drawn. */
+private val modernLogo: List<LogoPart> by lazy {
+    val out = mutableListOf<LogoPart>()
+    fun faces(petal: Path, white: Boolean, within: Path? = null) {
+        fun add(p: Path, c: Color) { out += LogoPart(if (within == null) p else p.and(within), c) }
+        val lit = petal.and(petal.moved(-0.85f))
+        add(petal, Color(if (white) 0xFFC4C8D4 else 0xFFB01C14))
+        add(lit, Color(if (white) 0xFFFFFFFF else 0xFFFF9080))
+        if (!white) add(lit.and(petal.moved(0.85f)), Color(0xFFE83028))
     }
-    for (a in listOf(0f, 180f)) {
-        clipRect(bottom = c.y) { petal(a, red, redLow) }
-        clipRect(top = c.y) { petal(a, white, whiteLow) }
+    for (a in listOf(45f, 135f, 225f, 315f, 90f, 270f, 0f, 180f)) {
+        val petal = logoPetal(a)
+        if (a == 0f || a == 180f) {
+            faces(petal, false, Path().apply { addRect(Rect(0f, 0f, LOGO_GRID, LOGO_GRID / 2f)) })
+            faces(petal, true, Path().apply { addRect(Rect(0f, LOGO_GRID / 2f, LOGO_GRID, LOGO_GRID)) })
+        } else faces(petal, white = a < 180f)
+        out += LogoPart(petal, LOGO_INK, outline = true)
     }
-    // The band across the middle.
-    drawRect(ink, Offset(c.x - s * 0.47f, c.y - s * 0.022f), Size(s * 0.94f, s * 0.044f))
-    // The centre: a yellow ring, a white button.
-    drawCircle(ink, s * 0.2f, c)
-    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFF0A0), Color(0xFFF2C21C)), c, s * 0.18f), s * 0.17f, c)
-    drawCircle(ink, s * 0.095f, c)
-    drawCircle(white, s * 0.065f, c)
+    out
+}
+
+/** The light on the yellow ring's top left. */
+private val modernLogoShine: Path by lazy {
+    Path().apply {
+        moveTo(11.5f, 18.3f)
+        cubicTo(9.6f, 14.3f, 14.3f, 9.6f, 18.3f, 11.5f)
+        cubicTo(14.6f, 11.4f, 11.4f, 14.6f, 11.5f, 18.3f)
+        close()
+    }
 }

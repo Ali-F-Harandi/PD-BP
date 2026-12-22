@@ -145,7 +145,9 @@ class Gen4QuickHatchTest {
         assertEquals(HatchResult.NOT_NOW, hatchGen4Soon(cfg, platinum, r, 1, 0x0BADF00D, fieldFree = false))
         assertEquals(0, r.writes)
         assertNotNull(GEN4_QUICK_HATCH_CARTS["IPGE" to 0])
-        assertNull(GEN4_QUICK_HATCH_CARTS["CPUE" to 0])
+        // The US carts' code: the same day care.
+        for (cart in DsBag.SAME_CODE_BUILDS) assertEquals(GEN4_QUICK_HATCH_CARTS.getValue(cart.first to if (cart.first == "CPUE") 1 else 0), GEN4_QUICK_HATCH_CARTS[cart])
+        assertNull(GEN4_QUICK_HATCH_CARTS["IPGI" to 0])
         assertEquals(0x141C, GEN4_QUICK_HATCH_CARTS.getValue("ADAE" to 5).daycareOff)
         assertEquals(0x141C, GEN4_QUICK_HATCH_CARTS.getValue("APAE" to 5).daycareOff)
         assertNull(GEN4_QUICK_HATCH_CARTS["ADAE" to 0])

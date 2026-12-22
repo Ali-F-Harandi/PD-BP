@@ -47,7 +47,8 @@ test('every setting the app has is mentioned in the manual', () => {
   const map = kt.slice(kt.indexOf('val SETTING_KEYWORDS'));
   const labels = [...map.slice(0, map.indexOf('\n)')).matchAll(/^\s*"([^"]+)" to "/gm)].map((m) => m[1]);
   assert.ok(labels.length > 20, 'found the settings');
-  const manual = english.filter((f) => f !== 'README.md').map(text).join('\n');
+  // what-works.md is written by scripts/gen_support.py: a list of names documents nothing.
+  const manual = english.filter((f) => f !== 'README.md' && f !== 'what-works.md').map(text).join('\n');
   const missing = labels.filter((l) => !manual.includes(`\`${l}\``));
   assert.deepEqual(missing, [], 'document these settings (write each label in backticks, as the app shows it)');
 });

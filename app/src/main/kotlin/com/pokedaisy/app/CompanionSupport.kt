@@ -33,7 +33,7 @@ object CompanionSupport {
         // blocked list: the kit's data wins (Poller's useKit), so the library tags it KIT / OFFICIAL KIT.
         kitFor(rom)?.let { return if (it.official) Verdict.OFFICIAL_KIT else Verdict.KIT }
         if (isSupported(rom)) return Verdict.SUPPORTED
-        // A game its makers asked PokéDaisy not to read: never TRYABLE (no picker, no best effort).
+        // A game its makers asked PokeDaisy not to read: never TRYABLE (no picker, no best effort).
         if (blocked(rom) != null) return Verdict.UNSUPPORTED
         // Best effort only ever matches a Gen 3 base game's code: anything else (another console's ROM in a frontend's
         // folder) is turned away without hashing the whole file.
@@ -100,7 +100,7 @@ object CompanionSupport {
         return com.pokedaisy.app.companion.kits.KitMatch.forRom(RomIdentity.reader(rom), RomArchive.romSize(rom)) { crc32 ?: SaveStates.crc32(rom) }
     }
 
-    /** [rom] is a game its makers asked PokéDaisy not to read ([com.pokedaisy.app.companion.data.BlockedGames]), by its
+    /** [rom] is a game its makers asked PokeDaisy not to read ([com.pokedaisy.app.companion.data.BlockedGames]), by its
      * SHA-1. Only a GBA cart's file is hashed here (a cheap header look first); blocking. */
     fun blocked(rom: File): com.pokedaisy.app.companion.data.BlockedGame? =
         RomSupportClassifier.blocked(RomIdentity.reader(rom))

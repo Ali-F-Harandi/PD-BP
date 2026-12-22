@@ -28,7 +28,7 @@ Today the host writes what it does to stderr only (the UWP build to `host.log`) 
 
 ## What the player sees
 
-- **After a crash**, the next start opens the game list with a window: `POKéDAISY CLOSED UNEXPECTEDLY` / `SEND A BUG
+- **After a crash**, the next start opens the game list with a window: `POKEDAISY CLOSED UNEXPECTEDLY` / `SEND A BUG
   REPORT?` with YES / NO. Asked once per crash (`crash.asked` beside it), whatever the answer.
 - **Settings > `SEND A BUG REPORT`** (APP group, above `VERSION`), any time: the same YES / NO window, worded for a
   report that isn't a crash.

@@ -2,6 +2,8 @@ package com.pokedaisy.app
 
 import com.pokedaisy.app.GameInfo.Section
 import com.pokedaisy.app.companion.data.StateFiles
+import com.pokedaisy.app.companion.data.Support
+import com.pokedaisy.app.companion.data.WhatWorks
 import com.pokedaisy.app.companion.data.isDirectory
 import com.pokedaisy.app.companion.data.isFile
 import com.pokedaisy.app.companion.data.lastModified
@@ -28,6 +30,15 @@ object GameInfoDetails {
         add("CRC32" to (crc32 ?: PENDING))
         add("SHA1" to (sha1 ?: PENDING))
     })
+
+    /** INFO's line on it, and its page's title: how many of the features that could be there are. */
+    fun worksLine(w: WhatWorks): String = tr("{0} of {1} features work here", w.works.size, w.total)
+
+    /** WHAT WORKS HERE's page: the game's features on this device by name, what isn't quite there first ([Support.whatWorks]). */
+    fun worksRows(w: WhatWorks): List<Pair<String, String>> = listOf(
+        tr("PARTLY") to w.partly, tr("IT DEPENDS") to w.depends, tr("NOT ON THIS DEVICE YET") to w.notHere,
+        tr("NOT IN THIS GAME YET") to w.notInGame, tr("WORKS") to w.works,
+    ).filter { it.second.isNotEmpty() }.map { (label, names) -> label to names.joinToString(", ") { tr(it).replace(' ', '\u00A0') } }   // a name stays on one line
 
     fun save(
         path: Path, backups: List<Path>, formatDate: (Long) -> String,

@@ -852,15 +852,14 @@ internal class IosLibraryHost(
         val step = page.step
         var bindingsRevision by remember(flow) { mutableIntStateOf(0) }
         DisposableEffect(flow) { onDispose { appSettings.keyCapture.cancel() } }
-        val m = rememberGbaTextMetrics()
-        val small = rememberGbaTextMetrics(1f)
+        val (m, small) = rememberSetupMetrics()
         SetupFrame(flow.index, flow.steps.size, flow.canGoBack, busy = flow.busy, last = flow.last,
             skipping = step == 0 && paths.isEmpty(), m,
-            onBack = { flow.back(page) }, onNext = { flow.next(page) }) {
-            if (step == 0) SetupRomsPage(SetupRomsModel(if (paths.isEmpty()) emptyList() else listOf("PokeDaisy/roms"),
+            onBack = { flow.back(page) }, onNext = { flow.next(page) }) { shown ->
+            if (shown == 0) SetupRomsPage(SetupRomsModel(if (paths.isEmpty()) emptyList() else listOf("PokeDaisy/roms"),
                 paths.map(::label), linked = false), m, small, onChoose = ::addGames)
-            else if (step == 1) SetupSavesPage(SetupSavesModel(null), m, small, onChoose = null, onUse = {})
-            else if (step == 2) {
+            else if (shown == 1) SetupSavesPage(SetupSavesModel(null), m, small, onChoose = null, onUse = {})
+            else if (shown == 2) {
                 val bindings = remember(bindingsRevision) { appSettings.gbaControlBindings() }
                 SetupButtonsPage(bindings, appSettings.keyCapture, m, small,
                     request = { appSettings.gameButtonRequest(it) { bindingsRevision++ } },

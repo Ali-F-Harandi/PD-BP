@@ -7,7 +7,6 @@ import android.os.SystemClock
 import android.util.Log
 import java.io.File
 import java.io.RandomAccessFile
-import okio.Path
 
 /**
  * Plays a cached FF background-music clip (see FfMusicCache — nothing
@@ -26,7 +25,7 @@ import okio.Path
 class FfMusicPlayer {
 
     private var streamer: Streamer? = null
-    private var current: Path? = null
+    private var current: SteadyMusicClip? = null
 
     /** SOUND > GAME VOLUME / MUTE GAME (GameVolume), on the track already going too. The activity keeps one player
      *  for its life ([release] only stops it), so the listener stays. */
@@ -35,9 +34,9 @@ class FfMusicPlayer {
 
     /** clip == null stops playback (leaving FF, or nothing cached yet for this song). */
     fun setClip(clip: SteadyMusicClip?) {
-        if (clip?.loop == current && (clip == null || streamer != null)) return
+        if (clip == current && (clip == null || streamer != null)) return
         stop()
-        current = clip?.loop
+        current = clip
         if (clip == null) return
         streamer = runCatching { Streamer(clip).also { it.start() } }.onFailure {
             Log.w("pokedaisy", "ffmusic: couldn't play ${clip.loop.name}", it)

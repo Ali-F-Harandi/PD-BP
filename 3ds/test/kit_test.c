@@ -61,7 +61,7 @@ static bool fixture(const char* dir, const char* name) {
     return i != NULL;
 }
 
-struct sample { const char *kit, *rom, *fixture, *battle; bool missing; }; // missing: its base game isn't one this core reads
+struct sample { const char *kit, *rom, *fixture, *battle; bool missing; }; // missing: it builds on a game or a record (a Kotlin table) this core hasn't
 static const struct sample SAMPLES[] = {
     { "kits/official/hyper-emerald", "Pokemon Hyper Emerald Lost Artifacts (v5.7).gba", "hyper_emerald", NULL, false },
     { "kits/official/hyper-emerald", "Pokemon Hyper Emerald Lost Artifacts (v5.7) (Bugfix 2).gba", "hyper_emerald", NULL, false },
@@ -117,7 +117,7 @@ static void one(const char* repo, const char* roms, const char* fixtures, const 
     struct pd_kit_rom r = { rom, n, g.sha1, pd_crc32(rom, n), g.code };
     struct pd_kit* k = pd_kit_read(toml, len, &r, why, named);
     if (m->missing) {
-        CHECK(!k && strstr(why, "builds on a game"), "%s: %s", m->kit, k ? "read" : why);
+        CHECK(!k && (strstr(why, "builds on a game") || strstr(why, "builds on a record")), "%s: %s", m->kit, k ? "read" : why);
         pd_kit_free(k);
         free(rom);
         return;

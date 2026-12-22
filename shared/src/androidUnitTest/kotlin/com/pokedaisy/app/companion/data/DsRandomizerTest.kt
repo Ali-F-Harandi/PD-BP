@@ -25,11 +25,11 @@ class DsRandomizerTest {
     private val carts = mapOf(
         "CPUE" to "Pokemon - Platinum Version (USA) (Rev 1).nds",
         "IPKE" to "Pokemon - HeartGold Version (USA).nds",
-        "IPGE" to "Pokemon - SoulSilver Version (USA, Australia).nds",
+        "IPGE" to "Pokemon - SoulSilver Version (USA).nds",
         "IRBO" to "Pokemon - Black Version (USA, Europe) (NDSi Enhanced).nds",
-        "IRAO" to "Pokemon - White Version (USA, Europe) (NDSi Enhanced).nds",
+        "IRAO" to "Pokemon - White Version (USA, Europe) (NDSi Enhanced) [b].nds",
         "IREO" to "Pokemon - Black Version 2 (USA, Europe) (NDSi Enhanced).nds",
-        "IRDO" to "Pokemon - White Version 2 (USA, Europe) (NDSi Enhanced).nds",
+        "IRDO" to "Pokemon - White Version 2 (USA, Europe) (NDSi Enhanced) [b].nds",
     )
 
     private fun cart(g: DsRandomizer.Game): File? =
@@ -41,6 +41,7 @@ class DsRandomizerTest {
             val f = cart(g) ?: continue
             ran++
             body(g, f)
+            tmp.root.listFiles()?.forEach { it.delete() }   // a cart's copies are up to 512 MB each
         }
         assumeTrue("no DS carts here", ran > 0)
     }
@@ -362,25 +363,45 @@ class DsRandomizerTest {
         assertEquals(before, PLATINUM_WORLD.encounters(0, 342, null).grass.map { it.species }.toSet())
     }
 
+    private fun worldOf(g: DsRandomizer.Game) = if (g.code == "IPKE") HEARTGOLD_WORLD else SOULSILVER_WORLD
+
     @Test
-    fun `the GUIDE reads a shuffled HeartGold`() = each { g, f ->
-        if (g.code != "IPKE") return@each
-        val a = tmp.root.resolve("hg-a.nds").toOkioPath()
+    fun `HeartGold and SoulSilver each have their own wild Pokemon shuffled`() = each { g, f ->
+        // Both carts carry both games' archives: SoulSilver's copies once had HeartGold's shuffled, which it never reads.
+        if (!g.hgss) return@each
+        val enc = FileSystem.SYSTEM.openReadOnly(f.toOkioPath()).use { h ->
+            val cart = DsRandomizer.Cart(h)
+            DsRandomizer.Narc(cart.file(cart.fileId(g.encounters)))
+        }
+        val sets = worldOf(g).wild.sets.filterValues { it.grass.isNotEmpty() }
+        assertTrue("sets: ${sets.size}", sets.size > 20)
+        for ((id, set) in sets) for (time in 0 until 3) assertEquals(
+            "${g.title} set $id time $time", set.grass.map { it.species[time] },
+            set.grass.indices.map { u16(enc.member(id), DsRandomizer.hgGrassOffset(time, it)) },
+        )
+    }
+
+    @Test
+    fun `the GUIDE reads a shuffled HeartGold and SoulSilver`() = each { g, f ->
+        if (!g.hgss) return@each
+        val world = worldOf(g)
+        val other = if (world === HEARTGOLD_WORLD) SOULSILVER_WORLD else HEARTGOLD_WORLD
+        val a = tmp.root.resolve("${g.code}-guide.nds").toOkioPath()
         assertTrue(DsRandomizer.randomize(f.toOkioPath(), a, RomRandomizer.Options(), 7L))
         val shuffle = DsRandomizer.readShuffle(a)!!
         fun all(m: MapEncounters) = (m.grass + m.water + m.rockSmash + m.oldRod + m.goodRod + m.superRod).map { it.species }.toSet()
-        // Every map the GUIDE knows: some of them change, none read the cart for SoulSilver.
+        // Every map the GUIDE knows: some of them change, none of the other version's do.
         val maps = (0 until 600)
-        val before = maps.associateWith { all(HEARTGOLD_WORLD.encounters(0, it, null)) }
-        val ssBefore = maps.associateWith { all(SOULSILVER_WORLD.encounters(0, it, null)) }
-        val falkner = HEARTGOLD_WORLD.party(20, null)
+        val before = maps.associateWith { all(world.encounters(0, it, null)) }
+        val otherBefore = maps.associateWith { all(other.encounters(0, it, null)) }
+        val falkner = world.party(20, null)
         try {
             DsRandomizer.shuffle = shuffle
-            val changed = maps.count { all(HEARTGOLD_WORLD.encounters(0, it, null)) != before[it] }
+            val changed = maps.count { all(world.encounters(0, it, null)) != before[it] }
             assertTrue("maps changed: $changed", changed > 20)
-            assertEquals(ssBefore, maps.associateWith { all(SOULSILVER_WORLD.encounters(0, it, null)) })
-            assertEquals(shuffle.team(20), HEARTGOLD_WORLD.party(20, null))
-            assertFalse(HEARTGOLD_WORLD.party(20, null).map { it.species } == falkner.map { it.species })
+            assertEquals(otherBefore, maps.associateWith { all(other.encounters(0, it, null)) })
+            assertEquals(shuffle.team(20), world.party(20, null))
+            assertFalse(world.party(20, null).map { it.species } == falkner.map { it.species })
         } finally {
             DsRandomizer.shuffle = null
         }

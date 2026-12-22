@@ -98,7 +98,9 @@ fun CompanionKeyHandler(enabled: Boolean = true, onKey: (key: MenuKey, repeat: B
  * ([OptionOverlay]). Nothing registered: Compose's own entry from the edge the key points away from.
  */
 class FocusStarts {
-    internal val entries = mutableListOf<() -> androidx.compose.ui.focus.FocusRequester?>()
+    internal val entries = androidx.compose.runtime.mutableStateListOf<() -> androidx.compose.ui.focus.FocusRequester?>()
+    /** Which start is the newest, for a host that follows it (Compose state; null: none). */
+    val newest: Any? get() = entries.lastOrNull()
     internal class Action(var focused: Boolean = false, var enabled: Boolean = true, var click: () -> Unit)
     internal val actions = mutableListOf<Action>()
 

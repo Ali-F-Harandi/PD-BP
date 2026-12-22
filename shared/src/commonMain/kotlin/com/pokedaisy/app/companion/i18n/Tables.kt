@@ -20,6 +20,7 @@ internal fun allTranslationTables(): List<Map<String, Tr>> = listOf(
     trSettings,
     trLibrary,
     trCompanion,
+    trSupport,
     trCompanionInfo,
     trCoop,
     trCoopBattle,

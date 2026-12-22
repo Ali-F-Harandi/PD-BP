@@ -36,6 +36,13 @@ class RomRegionMapTest {
             assumeTrue("no ROM at $f", f.isFile)
             val m = RomRegionMap.read(RomRegionMap.BytesRom(f.readBytes()))!!
             assertEquals(part, "Astrantia City", m.sections[0x58 + 6]!!.name)
+            // Part A's third screen is FireRed's islands in Elysium's tiles, a striped sea: dropped, its places on the main
+            // map unmarked. The others lose the help bar's rows, where the hack painted "+MOVE".
+            if (part == "A") {
+                assertEquals(listOf(144, 144, 144), m.images.map { it.height })
+                assertEquals(MapSecInfo("Dimini", 0, 0, 0, 0, 0), m.sections[0xA0])
+                assertEquals(MapSecInfo("Six Island", 2, 21, 7, 1, 1), m.sections[0x95])
+            }
         }
     }
 

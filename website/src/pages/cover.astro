@@ -49,11 +49,12 @@ const games = new Set(data.matrix.rows.map((r) => r.game)).size;
 </html>
 
 <style is:global>
-  @font-face { font-family: 'Pixel Operator'; src: url('/fonts/PixelOperator.ttf') format('truetype'); }
-  :root { --px: 4px; --ink: #1d1b26; }
+  @font-face { font-family: 'Pixel Operator Text'; src: url('/fonts/PixelOperatorText.ttf') format('truetype'); }
+  @font-face { font-family: 'Pixel Operator Text'; src: url('/fonts/PixelOperatorText-Bold.ttf') format('truetype'); font-weight: 700; }
+  :root { --px: 4px; --t-xs: 13px; --ink: #1d1b26; }
   * { box-sizing: border-box; animation: none !important; }
   html, body { margin: 0; width: 1280px; height: 640px; overflow: hidden; }
-  body { font-family: 'Pixel Operator', monospace; color: var(--ink); -webkit-font-smoothing: none; }
+  body { font-family: 'Pixel Operator Text', monospace; color: var(--ink); -webkit-font-smoothing: antialiased; }
   .cover { position: relative; width: 1280px; height: 640px; overflow: hidden; background: #f7f6fb; }
   .blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0.7; }
   .b1 { width: 620px; height: 620px; left: -200px; top: -260px; background: #ffd2cc; }
@@ -71,12 +72,12 @@ const games = new Set(data.matrix.rows.map((r) => r.game)).size;
 
   .copy { position: absolute; left: 64px; top: 72px; width: 560px; display: grid; gap: 28px; }
   .head { display: flex; align-items: center; gap: 20px; }
-  h1 { margin: 0; font-weight: normal; font-size: 80px; line-height: 1; letter-spacing: 5px; text-shadow: 5px 0 0 currentColor, 8px 8px 0 rgba(29, 27, 38, 0.13), 13px 8px 0 rgba(29, 27, 38, 0.13); }
-  .dialog { position: relative; font-size: 32px; line-height: 1.4; color: #404048; text-shadow: 4px 4px 0 #d8d8d0; padding: 12px 20px 22px; filter: drop-shadow(8px 8px 0 rgba(29, 27, 38, 0.14)); }
+  h1 { margin: 0; font-weight: 700; font-size: 64px; line-height: 1; text-shadow: 8px 8px 0 rgba(29, 27, 38, 0.13); }
+  .dialog { position: relative; font-size: 26px; line-height: 1.7; color: #404048; text-shadow: 4px 4px 0 #d8d8d0; padding: 12px 20px 22px; filter: drop-shadow(8px 8px 0 rgba(29, 27, 38, 0.14)); }
   .dialog p { margin: 0; }
   .more { position: absolute; right: 16px; bottom: 8px; }
   .chips { display: flex; flex-wrap: wrap; gap: 12px; }
-  .chip { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; line-height: 1; padding: 8px 12px; white-space: nowrap; }
+  .chip { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; line-height: 1; padding: 8px 12px; white-space: nowrap; }
 
   .dev .textbox, .dev1 .textbox { display: none; }
   /* The Thor at the back on the right, the Retroid Pocket 5 in front under it, over only its bottom edge. */

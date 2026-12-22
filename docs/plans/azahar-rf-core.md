@@ -99,3 +99,45 @@ with empty shader caches on both cores (RF with BATTLE ZOOM too).
   a stand-in `video_core/pk_wide.h` on the include path (its `Set` passes the zoom to `PkZoom`) and three stubs in RF's
   `libretro_vk.h` (`RefreshPeriod`, `SetImagePeriod`, `TakeLateImages`). It runs on MoltenVK; its widening has to be forced
   (`SetWideFactor(0.9375)`). None of that is in the patch.
+
+## Small GPUs: 4x with fast-forward (2026-12-20)
+
+Measured on a Retroid Pocket Duo Lite (Adreno 610), numbers and recipe in docs/plans/weak-devices.md. All in our patch:
+
+- **Pictures left out while the GPU is behind** (`video_core/pk_frame_skip.h`, one of RF's work rules): in fast-forward, and at 1x when
+  it is two pictures behind, the next picture isn't drawn, cleared or copied and the one before stays up. Only targets that go
+  straight to a screen and were drawn anew in each of the last pictures. Seven in a row at most in FF, two at 1x.
+- **Triangles given vertex by vertex** (Pokemon X's effects over the tall grass) were always drawn, also in such a picture. A rule
+  can leave them out now (`WorkRule::LeavesOutImmediate`, ours alone), and those drawn in one state go as one draw, as RF does
+  for its other CPU-shaded draws: each sampled the depth buffer it writes, so 24 a frame meant 24 conversions of a 4x depth buffer.
+- **The depth copy's staging ring** (`BlitHelper::CopyStencil`) made the CPU wait for the GPU each time round. It has an offset of its own and
+  a GPU barrier at the wrap.
+- **Accurate multiplication only where it matters**: the zero times infinity check goes only where an operand can be infinite
+  (`InfinityAnalyzer`, which follows the results of RCP / RSQ / EX2 / LG2 through the program). Shorter vertex shaders, and half the
+  driver's compile time.
+- **Missing pipelines on the fast cores** where shading holds the device back (`Instance::IsShadingBound`), below the emulation's
+  priority.
+- **Every finished picture is shown** there: FIFO in FF too, since mailbox gave up pictures the GPU had nearly finished (13 of 22
+  a second were seen).
+- **Cheaper fragments** on a small GPU: combiner stages aren't rounded to 256 steps between each other (`vk_stages_unrounded`: under one
+  step of difference), an alpha test that comes down to the vertex colour is a clip plane (`Clip1`), and the touch screen is
+  drawn at 2x while the top one is at more.
+- **Wrong colours on Qualcomm's own driver, fixed** (`vk_whole_handed_on`): it loses half precision values where they are only handed
+  on, so those aren't marked.
+
+Tried without gain: RF's stand-in shaders (the driver has no graphics pipeline library). On the RP6 (Adreno 740, `IsShadingBound` false, so without the fast
+cores, FIFO throughout and the cheaper fragments' first and last) the rest helps too: FF is no longer held to 2x by the display, and
+shaders take half as long. Missing pipelines on the fast cores there: not tried. Other Adreno generations: not tried.
+
+## The shader recompiler's stack (2026-12-20, Azahar's own bug)
+
+`JitShader` (shader_jit_a64_compiler.cpp) checks at every place a CALL returns to whether it is in that call, by a return offset
+16 bytes up on the stack. The main routine's stand-in for it was written at 8, so the check read the caller's saved X19: where
+that held the same number, the shader returned halfway with the stack 256 bytes off. Ultra Sun's battles crashed on it in
+`PicaCore::LoadVertices` (a vertex counter in X19, 55 each time) in a measuring build, with and without the changes above; in a
+normal build only a few helpers keep a small number there (`SmallDrawBox`, `MeshCoversViewport`), so it's rare, not impossible.
+Fixed in our patch (`MAIN_FRAME`), and in the first core's (`third_party/azahar`), which had the same lines. That core runs a shader
+on the CPU only for games with geometry shaders and a few odd draws: Ultra Sun's battles never got there (no shader compiled), and
+its callers keep a pointer in X19, so no crash was seen on it. Tested by force on the Retroid Pocket 6 (every vertex shader on the
+CPU, X19 set to one of the shader's return offsets before each run): the old lines crashed as the game started, after some 33,000
+runs; the fixed ones drew Ultra Sun right past 37 million.

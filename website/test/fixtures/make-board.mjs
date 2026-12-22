@@ -16,12 +16,13 @@ const e = (o) => ({
   people: 1, seenIn: null, fixedIn: null, discussUrl: null, createdAt: NOW - 30 * D, updatedAt: NOW - D, closedAt: null, publishedAt: NOW - 3 * D, ...o,
 });
 const entries = [
-  e({ title: 'Black screen after loading a save state in a DS game', note: 'Load the state a second time, or turn DS RESOLUTION back to ORIGINAL.', people: 14, seenIn: v.beta, discussUrl: 'https://discord.gg/example' }),
+  e({ title: 'Black screen after loading a save state in a DS game', note: 'Load the state a second time, or turn DS RESOLUTION back to ORIGINAL.', people: 14, seenIn: v.beta, discussUrl: 'https://discord.gg/example', about: { features: ['save-states'], systems: ['ds'], devices: ['windows', 'linux-pc'] } }),
   e({ title: 'Sound crackles at 4x fast forward on the Retroid Pocket 5', note: 'Use STEADY under FF MUSIC.', status: 'planned', statusLabel: 'Planned', column: 'planned', people: 6, seenIn: v.old }),
-  e({ title: 'The HUD minimap shows the wrong floor in some caves', status: 'in_progress', statusLabel: 'In progress', column: 'in_progress', people: 3, seenIn: v.beta }),
+  e({ title: 'The HUD minimap shows the wrong floor in some caves', status: 'in_progress', statusLabel: 'In progress', column: 'in_progress', people: 3, seenIn: v.beta, about: { features: ['hud'], games: ['unbound'] } }),
   e({ title: 'Touch controls stay hidden after a controller disconnects', note: 'Set TOUCH CONTROLS to ON instead of AUTO.', status: 'fixed', statusLabel: 'Coming in 1.7', column: 'coming', people: 9, seenIn: v.old, fixedIn: v.next, discussUrl: 'https://www.reddit.com/r/PokeDaisy/' }),
-  e({ title: 'Library covers flicker when scrolling fast', people: 1 }),
-  e({ title: 'The app closes when rotating the phone in a game', status: 'released', statusLabel: 'Fixed', column: 'released', people: 7, seenIn: v.old, fixedIn: v.hot, closedAt: NOW - 4 * D }),
+  e({ title: 'Library covers flicker when scrolling fast', people: 1, about: { devices: ['android', 'Not An Id', 7] } }),
+  e({ title: 'The app closes when rotating the phone in a game', status: 'released', statusLabel: 'Fixed', column: 'released', people: 7, seenIn: v.old, about: { devices: ['android'] }, fixedIn: v.hot, closedAt: NOW - 4 * D }),
+  e({ title: 'Freezes on the title screen', people: 2, about: { devices: ['windows', 'mac'], games: ['unbound'] } }),
   e({ title: 'Wrong money shown in the status bar', status: 'released', statusLabel: 'Fixed', column: 'released', people: 2, fixedIn: { name: '1.5.0', released: true, releasedAt: NOW - 90 * D, url: null }, closedAt: NOW - 90 * D }),
   e({ title: 'Emulator speed differs from real hardware by a frame', status: 'wont_do', statusLabel: "Won't do", column: 'wont_do', people: 1 }),
   e({ type: 'feature', page: 'roadmap', title: 'A save state preview on the library cards', people: 22, discussUrl: 'https://discord.gg/example' }),

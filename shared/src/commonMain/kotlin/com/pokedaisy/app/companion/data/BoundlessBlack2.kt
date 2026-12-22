@@ -168,10 +168,8 @@ object BoundlessBlack2 {
         )
     }
 
-    val V1_0 = Build("v1.0", V1_0_SHA1, 0xA36811EFL, chart = 0xADCB2, newSpecies = 0xA3DD2, itemIconGaps = 0xB074A,
-        itemIconGapCount = 288, newMachines = 0xB0ADA, itcmInArm9 = 0xBB8DC, ramShift = 0)
-    val V1_0_8 = Build("v1.0.8", V1_0_8_SHA1, 0x5790C029L, chart = 0xADD26, newSpecies = 0xA3E46, itemIconGaps = 0xB07C4,
-        itemIconGapCount = 287, newMachines = 0xB0B52, itcmInArm9 = 0xBB9B4, ramShift = 0x74)
+    val V1_0 = BoundlessBuildsGen.V1_0
+    val V1_0_8 = BoundlessBuildsGen.V1_0_8
     /**
      * Background_Border_33's English Definitive Edition, a community BPS over v1.0.9 (the clean cart CRC32 362B6CC1 in,
      * the patched cart CRC32 AC6506FC out; its patcher checks both): v1.0.9's header and the same game code, its ARM9 at
@@ -196,9 +194,7 @@ object BoundlessBlack2 {
      * boundless_black2_definitive* fixtures (v1.0's save on the lookout, the rival's battle, PC and FLY, then an overworld
      * Pokemon's battle on Route 1).
      */
-    val DEFINITIVE = Build("Definitive Edition v1.0.9", DEFINITIVE_SHA1, 0x4D66F901L, chart = 0xADD26, newSpecies = 0xA3E46,
-        itemIconGaps = 0xB07C4, itemIconGapCount = 287, newMachines = 0xB0BFC, itcmInArm9 = 0xBBBB4, ramShift = 0x74,
-        arm9Size = 0x93D90L, crcFrom = 0x4000, machineCount = 31, gen5Qol = true)
+    val DEFINITIVE = BoundlessBuildsGen.DEFINITIVE
     /**
      * The Overworld Encounters add-on (by Background_Border_33, who made [DEFINITIVE]; a BPS over the clean English v1.0.9,
      * CRC32 362B6CC1 in, DE403FEA out): wild Pokemon walking the grass, on v1.0.9's code. Its stored ARM9 is 0x91564
@@ -208,11 +204,8 @@ object BoundlessBlack2 {
      * and the ITCM image ([itcmInArm9]) at v1.0.9's offsets. The only overlay it changed is the field's, 36: three
      * 4-byte calls (0x0218022C, 0x021815E6, 0x021A18CA), none at a function PC or FLY call or check.
      */
-    val OVERWORLD = Build("Overworld Encounters v1.0.9", OVERWORLD_SHA1, 0x15CCAF85L, chart = 0xADD26, newSpecies = 0xA3E46,
-        itemIconGaps = 0xB07C4, itemIconGapCount = 287, newMachines = 0xB0B52, itcmInArm9 = 0xBBBB4, ramShift = 0x74,
-        arm9Size = 0x91564L)
-    val V1_0_9 = Build("v1.0.9", V1_0_9_SHA1, 0xE9603220L, chart = 0xADD26, newSpecies = 0xA3E46, itemIconGaps = 0xB07C4,
-        itemIconGapCount = 287, newMachines = 0xB0B52, itcmInArm9 = 0xBBBB4, ramShift = 0x74, arm9Size = 0x902A4L, gen5Qol = true)
+    val OVERWORLD = BoundlessBuildsGen.OVERWORLD
+    val V1_0_9 = BoundlessBuildsGen.V1_0_9
     /**
      * v1.0.10 (the hack's own xdelta over the clean cart; its site lists the patched SHA-256 0461a6c1...): the added code
      * rebuilt again under the same header, its stored ARM9 0x910A4 bytes ([arm9Size], CRC32 11BBA091), 0xC4DDC unpacked
@@ -229,8 +222,7 @@ object BoundlessBlack2 {
      * walk; a walking OMASTAR's battle on Route 1 (v1.0.10 has the walking wild Pokemon of its own) where FIGHT and a move
      * tap at Black 2's places used the move; WILD ENCOUNTERS OFF kept Route 1's grass empty for 40 steps, on a BOLTUND came.
      */
-    val V1_0_10 = Build("v1.0.10", V1_0_10_SHA1, 0x11BBA091L, chart = 0xAE396, newSpecies = 0xA3ED2, itemIconGaps = 0xB0E34,
-        itemIconGapCount = 287, newMachines = 0xB11C2, itcmInArm9 = 0xBCFDC, ramShift = 0x620, arm9Size = 0x910A4L)
+    val V1_0_10 = BoundlessBuildsGen.V1_0_10
     /**
      * v1.1.0 (the hack's own xdelta over the clean cart; its site lists the patched SHA-256 de9de7d5..., which ours
      * matched): its ARM9 stored again, now at 0x1D176000 ([arm9Offset]: the header's ARM9 offset moved for the first time),
@@ -245,9 +237,7 @@ object BoundlessBlack2 {
      * 31 of them). The ITCM image is at 0xBE294 ([itcmInArm9]; no longer the ARM9's last 0x7E00 bytes): 230 of the 265
      * ARM9 words pointing into the ITCM land on a `push` there.
      */
-    val V1_1_0 = Build("v1.1.0", V1_1_0_SHA1, 0x33D61749L, chart = 0xAEAAA, newSpecies = 0xA4462, itemIconGaps = 0xB19AC,
-        itemIconGapCount = 211, newMachines = 0xB1CBA, itcmInArm9 = 0xBE294, ramShift = 0xD34, arm9Size = 0x920A4L,
-        arm9Offset = 0x1D176000L, machineCount = 100, machineStride = 8, gen5Qol = true)
+    val V1_1_0 = BoundlessBuildsGen.V1_1_0
     /**
      * Background_Border_33's Definitive Edition again, now over v1.1.0: v1.1.0's header place for its ARM9 (0x1D176000), 0x96790
      * bytes (CRC32 7685FF09 over all of them); unpacked 0xCB118 bytes, v1.1.0's 0xC62BC with eight more autoload blocks after
@@ -261,9 +251,7 @@ object BoundlessBlack2 {
      * moved: v1.1.0's 100 are still there, but the code's nine references to that table point at a copy the add-on loads at
      * 0x02236B80 ([newMachines] 0xCACF0) with five more (items 1123 .. 1127: 105 records of 8 bytes), the loops' counts 100 -> 105.
      */
-    val DEFINITIVE_V1_1_0 = Build("Definitive Edition v1.1.0", DEFINITIVE_V1_1_0_SHA1, 0x7685FF09L, chart = 0xAEAAA,
-        newSpecies = 0xA4462, itemIconGaps = 0xB19AC, itemIconGapCount = 211, newMachines = 0xCACF0, itcmInArm9 = 0xBE294,
-        ramShift = 0xD34, arm9Size = 0x96790L, arm9Offset = 0x1D176000L, machineCount = 105, machineStride = 8, gen5Qol = true)
+    val DEFINITIVE_V1_1_0 = BoundlessBuildsGen.DEFINITIVE_V1_1_0
     val BUILDS = listOf(V1_0, V1_0_8, DEFINITIVE, OVERWORLD, V1_0_9, V1_0_10, V1_1_0, DEFINITIVE_V1_1_0)
 
     /** What [matches] goes by, for a cache of its answers (the library's): the last number goes up with a change to what
@@ -277,6 +265,19 @@ object BoundlessBlack2 {
 
     /** Whether the running game is a build PC anywhere and FLY stay off in ([Build.calls]). */
     val callsOff: Boolean get() = boundlessBlack2 && build?.calls == false
+
+    /** The builds whose own soft reset (L + R + START + SELECT) goes back to the title: the hack's own, each tried headless
+     * on the field. */
+    private val SOFT_RESETS = listOf(V1_0, V1_0_8, V1_0_9, V1_0_10, V1_1_0)
+
+    /**
+     * Whether the running game crashes on its own soft reset: both Definitive Editions and Overworld Encounters do, from
+     * the field, with nothing of the app's in the game (the ARM9 runs off into the heap and the picture stays white: a
+     * player's report, 1.7.2-beta.3). The app restarts the game from its save there instead, which is all a soft reset
+     * does. A build nobody tried (a kit's, one found by [BoundlessFinder]) counts as one of them: a restart is safe on any.
+     */
+    val softResetCrashes: Boolean get() = boundlessBlack2 && softResetCrashes(build ?: data?.build)
+    fun softResetCrashes(build: Build?): Boolean = SOFT_RESETS.none { it === build }
 
     /** The build [read] (cart offset, length) is, or null for anything else: one the app or a kit knows,
      * else one whose tables are all found in the cart itself ([BoundlessFinder]: a build newer than the app). */
@@ -399,6 +400,59 @@ object BoundlessBlack2 {
         return ((NEW_ITEM_ICONS + index * 2) shl 16) or (NEW_ITEM_ICONS + 1 + index * 2)
     }
 
+    /**
+     * A species' form (its regional ones, Mega Evolutions, costumes, and retail's own: Rotom's, Deoxys's) with a personal
+     * record of its own, by Gen 5's rule: record (species' +0x1C) + form - 1, the form number the top five bits of the
+     * Pokemon's own byte (block B +0x18). [id], that record's number, is the app's species id for it (retail's 685 .. 708,
+     * the added ones [FIRST_NEW_FORM] on: no species has those), so its types, stats and moves are read as any species'.
+     * [icon] its party icon as [iconNumber] counts, in palette [palette]; [front] the first member of its front pictures.
+     */
+    class Form(val id: Int, val species: Int, val form: Int, val icon: Int, val palette: Int, val front: Int)
+
+    /**
+     * The added forms' pictures: [FORM_ROWS] rows of [FORM_ROW] bytes in the added code (species, form, front picture member
+     * in `/a/0/0/4`, icon member in `/a/0/0/7`, the icon's palette, then two it draws with), [FORM_ROWS_BEFORE] bytes before
+     * [Build.newSpecies] in all eight [BUILDS], byte for byte the same in each. Retail's forms aren't in it (their pictures go by the
+     * personal record's +0x1E, [NdsArt.boundlessForms]).
+     */
+    const val FORM_ROWS = 307
+    const val FORM_ROW = 14
+    const val FORM_ROWS_BEFORE = 0x148A
+    /** The first added form's personal record; the last one's is the archive's last. */
+    const val FIRST_NEW_FORM = 1222
+    /** The first member of `/a/0/0/4` and `/a/0/0/7` the added forms' pictures take. */
+    private const val FORM_FRONTS = 22585
+    private const val FORM_ICONS = 2262
+
+    /** [Form]'s picture columns by species shl 8 or form: icon member, palette, front member. Empty where the table isn't as
+     * expected (a build that moved it: its forms then show as their species, never as another's picture). */
+    fun formPictures(arm9: ByteArray, build: Build): Map<Int, IntArray> {
+        val at = build.newSpecies - FORM_ROWS_BEFORE
+        if (at < 0 || at + FORM_ROWS * FORM_ROW > arm9.size) return emptyMap()
+        val out = HashMap<Int, IntArray>()
+        for (i in 0 until FORM_ROWS) {
+            val o = at + i * FORM_ROW
+            val species = u16le(arm9, o)
+            val form = u16le(arm9, o + 2)
+            val front = u16le(arm9, o + 4)
+            val icon = u16le(arm9, o + 6)
+            val palette = u16le(arm9, o + 8)
+            if (species !in 1..LAST_SPECIES || form !in 1..31 || palette > 2 || front != FORM_FRONTS + i * 20 || icon != FORM_ICONS + i * 2) return emptyMap()
+            out[(species shl 8) or form] = intArrayOf(icon, palette, front)
+        }
+        return out
+    }
+
+    /** Whether [id] is a form's ([Form.id]), or one no species or form has. */
+    fun isForm(id: Int): Boolean = id in RETAIL_SPECIES_END + 1 until FIRST_NEW_SPECIES || id > LAST_SPECIES
+
+    /** [species]' form [form] as the app's species id ([Form.id]); [species] itself for its first form, one that only looks
+     * different (Unown's letters: no record of its own) or before the cart is read. */
+    fun formSpecies(species: Int, form: Int): Int = if (form == 0) species else data?.formSpecies(species, form) ?: species
+
+    /** A form id's species ([Form.species]); any other id itself. */
+    fun baseSpecies(id: Int): Int = if (isForm(id)) data?.formById?.get(id)?.species ?: id else id
+
     /** Its tables from the player's cart ([NdsArt.readBoundless]); null until read, or for another game. */
     class Data(
         /** The build they came from (its RAM: [Build.dexData], [Build.flagBanks]). */
@@ -423,7 +477,13 @@ object BoundlessBlack2 {
         val machines: List<Machine> = emptyList(),
         /** The cart's [MACHINE_FITS] file; empty = none read (then no added machine fits anyone). */
         val machineFits: ByteArray = ByteArray(0),
+        /** Its species' forms with a record of their own ([Form]). */
+        val forms: List<Form> = emptyList(),
     ) {
+        val formById: Map<Int, Form> = forms.associateBy { it.id }
+        private val formIds = forms.associate { ((it.species shl 8) or it.form) to it.id }
+        fun formSpecies(species: Int, form: Int): Int = if (form == 0) species else formIds[(species shl 8) or form] ?: species
+
         private val byItem = machines.associateBy { it.item }
 
         /** The added machine that is item [item]; null for any other item. */
@@ -436,7 +496,7 @@ object BoundlessBlack2 {
         /** [machine] on the builds [shownMachines] has them. */
         fun shownMachine(item: Int): Machine? = if (gen5QolProven(build)) byItem[item] else null
 
-        /** Whether [m] fits species id [species] ([MACHINE_FITS]; a form's own record isn't looked up: its base species'). */
+        /** Whether [m] fits species id [species] ([MACHINE_FITS]: a bit per personal record, so a form's id is its own). */
         fun fits(m: Machine, species: Int): Boolean {
             val f = machineFits
             if (f.size < 8 || species <= 0 || m.bit < FIRST_FITS_BIT || f.decodeToString(0, 4) != MACHINE_FITS) return false
@@ -462,9 +522,10 @@ object BoundlessBlack2 {
     fun speciesOf(national: Int): Int =
         if (national < RETAIL_SPECIES_END) national else data?.speciesByNational?.get(national) ?: 0
 
-    /** A species id's National Dex number; 0 for the egg and retail's forms (650 .. 709). */
+    /** A species id's National Dex number, a form's its species'; 0 for the egg and an id nothing has. */
     fun nationalOf(species: Int): Int = when {
         species < RETAIL_SPECIES_END -> species
+        isForm(species) -> data?.formById?.get(species)?.let { nationalOf(it.species) } ?: 0
         species >= FIRST_NEW_SPECIES -> data?.national?.get(species) ?: 0
         else -> 0
     }

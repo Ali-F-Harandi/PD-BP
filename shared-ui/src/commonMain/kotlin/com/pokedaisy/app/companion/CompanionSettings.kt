@@ -400,7 +400,7 @@ interface CompanionSettings : StoredCompanionSettings {
     /** SETTINGS > DISCORD: opens PokeDaisy's Discord server ([Discord.URL]) in the browser or the Discord app. */
     fun openDiscord() {}
 
-    /** The running game is one its makers asked PokéDaisy not to read ([com.pokedaisy.app.companion.data.BlockedGames]):
+    /** The running game is one its makers asked PokeDaisy not to read ([com.pokedaisy.app.companion.data.BlockedGames]):
      * SETTINGS shows the emulator's rows only. */
     val gameBlocked: Boolean get() = false
 
@@ -409,6 +409,8 @@ interface CompanionSettings : StoredCompanionSettings {
     /** Rows left out for the running game because they can do nothing there (a 3DS game runs on its own core: no
      * rewind, shaders, overlay, cheats or FF music). Unlike a greyed-out N/A row, there's no way to make these work. */
     val notInThisGame: Set<SharedSetting> get() = emptySet()
+    /** Which device's answers an N/A row gives its reason from ([com.pokedaisy.app.companion.data.Support]). */
+    val supportDevice: com.pokedaisy.app.companion.data.SupportDevice get() = com.pokedaisy.app.companion.data.SupportDevice.ANDROID
 
     /** Per-game settings (SETTINGS FOR: ALL GAMES / THIS GAME, GameSettings.kt); null = no game, or a host without them. */
     val gameSettings: GameSettingsControl? get() = null
@@ -635,6 +637,7 @@ interface CompanionSettings : StoredCompanionSettings {
     val cheatsDs: Boolean get() = false
     fun addCheat(cheat: com.pokedaisy.app.cheats.Cheat) {}
     fun removeCheat(index: Int) {}
+    fun removeAllCheats() {}
     fun importCheats(onResult: (com.pokedaisy.app.cheats.CheatStore.Import?) -> Unit) {}
 
     /** Display name of the currently-detected game (e.g. "Pokémon Heart and

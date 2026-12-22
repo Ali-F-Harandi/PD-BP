@@ -1,8 +1,8 @@
 # Playbook: new-version (another build of a supported hack)
 
 Templates: Monomyth v1.1 over v1.0, SoulGold v1.2 / v1.2B / v1.2C / v1.2.1, Quetzal Alpha 9 v1 over v0, Recharged Emerald
-2.2.8 over 2.2.5, Ghost Grey 1.0.1 / 1.0.2 / 1.0.4, Crystal Clear 2.6.0 over 2.5.11. Read the sibling's CLAUDE.md
-paragraph: most say how its versions differ.
+2.2.8 over 2.2.5, Ghost Grey 1.0.1 / 1.0.2 / 1.0.4, Crystal Clear 2.6.0 over 2.5.11. Read the sibling's paragraph
+in docs/notes/games-*.md: most say how its versions differ.
 
 ## 1. Boot the old version's save first
 
@@ -13,7 +13,7 @@ loaded v1.2's.
 ## 2. Map the ROM before anything else
 
 Pair the old build's words with the new one's: the literal pools (`port_retail.py`'s `map_literal`, the "word pairs" of
-CLAUDE.md's Monomyth v1.1 note) give each old ROM address its new place. The RAM words decide the shape of the work:
+docs/notes/games-gba-emerald.md's Monomyth v1.1 note) give each old ROM address its new place. The RAM words decide the shape of the work:
 - **RAM words all agree** (Monomyth v1.1, Quetzal v1): the new config is the old one with its ROM addresses moved. Put it in
   the same TOML file, beside the old one.
 - **Part of the RAM moved** (SoulGold v1.2.1: EWRAM shifted, IWRAM and battle globals kept): move each group and prove each
@@ -61,5 +61,5 @@ Whatever isn't checked stays off for the new build, and its ROM_FEATURES row say
 ## 6. Books
 
 The README / ROM_FEATURES / manual rows list the versions ("1.0, 1.1"). DEVELOPMENT.md's row gets the new version and what
-moved. CLAUDE.md: one sentence in the sibling's paragraph, and only if a later build will need it ("The next build: map the
+moved. docs/notes/games-*.md: one sentence in the sibling's paragraph, and only if a later build will need it ("The next build: map the
 ROM by word pairs ...").

@@ -1,9 +1,12 @@
 package com.pokedaisy.app.achievements
 
+import com.pokedaisy.app.companion.AchievementPopup
 import com.pokedaisy.app.game.GameSession.FrameWork
 import com.pokedaisy.app.game.RaClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -39,6 +42,26 @@ class RaFrameTest {
             session.onFrame(FrameWork.ADVANCING)
         }
         assertEquals(List(suppressions.size) { listOf("pump", "idle", "pump", "evaluate") }.flatten(), native.events)
+    }
+
+    /** A game that starts with something on that pauses achievements says so, whichever it is (EXP SHARE and ALWAYS CATCH
+     * said nothing: a player's achievements "stopped working"). */
+    @Test fun aGameStartedWhilePausedSaysWhy() = runBlocking {
+        val pauses = mapOf<String, (RaSession) -> Unit>(
+            "cheats" to { it.setCheatsActive(true) }, "shiny odds" to { it.setShinyOddsActive(true) },
+            "exp share" to { it.setExpShareActive(true) }, "always catch" to { it.setAlwaysCatchActive(true) },
+            "flight" to { it.setFlightAnywhere(true) }, "wild pin" to { it.setWildPinActive(true) },
+            "other version" to { it.setOtherVersionActive(true) }, "level up all" to { it.setLevelUpUsed(true) },
+        )
+        for ((name, pause) in pauses) {
+            val session = session(RecordingClient())
+            val seen = mutableListOf<AchievementPopup>()
+            val job = launch(Dispatchers.Unconfined) { session.popups.collect { seen += it } }
+            pause(session)
+            session.onGameLoaded(0, null, 1, "A GAME", null, "hash", 10, 2, 100, 20)
+            assertEquals(listOf(AchievementPopup.Kind.GAME_LOADED, AchievementPopup.Kind.NOTICE), seen.map { it.kind }, name)
+            job.cancel()
+        }
     }
 
     @Test fun aNativeFrameFailureStillReachesTheHostErrorHandler() {

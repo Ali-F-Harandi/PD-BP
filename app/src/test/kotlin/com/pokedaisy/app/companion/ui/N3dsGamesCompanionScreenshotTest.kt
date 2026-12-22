@@ -133,7 +133,7 @@ class N3dsGamesCompanionScreenshotTest {
         com.pokedaisy.app.n3ds.Gen6Icons.extractTo(cart, art, layout)
         val text = com.pokedaisy.app.n3ds.Gen6Text.load(cart, 2, layout)
         val zones = com.pokedaisy.app.n3ds.Gen6Zones.load(cart, layout)
-        val seen = BooleanArray(722) { it in 1..9 || it == 25 || it == 133 || it in 650..658 }
+        val seen = BooleanArray(722) { it in 1..9 && it != 3 && it != 6 || it == 25 || it == 133 || it in 650..658 }
         val caught = BooleanArray(722) { it in setOf(1, 4, 5, 7, 25, 133, 650, 651, 656) }
         val trainer = com.pokedaisy.app.n3ds.Gen6Reader.Trainer("A", 1, false, 0, 0, 0, 0, caught.count { it }, seen.count { it }, caught, seen)
         XyDexNow.rows = com.pokedaisy.app.n3ds.N3dsCompanionData.dexRows(trainer, text, com.pokedaisy.app.n3ds.Gen6Personal.load(cart, layout), layout, com.pokedaisy.app.n3ds.Gen6Personal.info(cart, layout))
@@ -163,6 +163,10 @@ class N3dsGamesCompanionScreenshotTest {
             com.pokedaisy.app.companion.FlaggedFeatures.spoilerFree = false
         }
     }
+
+    /** SPOILERS on HIDE: the entries not seen are their numbers, and one's page is shut until SHOW IT. */
+    @Test fun xDexHiding() = dex(null, hide = true)
+    @Test fun xDexShutPage() = dex(11, hide = true)
 
     private fun dexShot(open: Int?, guideZone: Int?, zones: IntArray?, text: com.pokedaisy.app.n3ds.Gen6Text?, section: DexSection) {
         paparazzi.snapshot {

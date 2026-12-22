@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.ui
 
+import androidx.compose.foundation.focusable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -431,13 +432,15 @@ fun LibraryFrame(
                 edge = PaddingValues(start = es, top = et, bottom = eb))
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val sides = PaddingValues(start = if (left) 0.dp else es, end = if (right) 0.dp else ee)
-                if (showHeader) LibraryHeaderBar(if (compactTitle) "" else "POKéDAISY", m, compactActions = compactHeader, actions = header,
+                if (showHeader) LibraryHeaderBar(if (compactTitle) "" else "POKEDAISY", m, compactActions = compactHeader, actions = header,
                     edge = PaddingValues(start = sides.calculateStartPadding(dir), end = sides.calculateEndPadding(dir), top = et))
                 if (topBar) LibraryNav(section, vertical = false, m, small, toolsBadge = toolsBadge, far = true, onPick = onSection,
                     edge = PaddingValues(start = sides.calculateStartPadding(dir), end = sides.calculateEndPadding(dir), top = if (showHeader) 0.dp else et))
                 if (showHeader) Spacer(Modifier.height(headerGap))
                 Column(Modifier.weight(1f).fillMaxWidth().padding(sides)
-                    .padding(top = if (showHeader || topBar) 0.dp else et, bottom = if (bottomBar) 0.dp else eb)) { content() }
+                    .padding(top = if (showHeader || topBar) 0.dp else et, bottom = if (bottomBar) 0.dp else eb)) {
+                    CompositionLocalProvider(LocalEdgeBelow provides if (bottomBar) 0.dp else eb) { content() }
+                }
                 if (bottomBar) LibraryNav(section, vertical = false, m, small, toolsBadge = toolsBadge, onPick = onSection,
                     edge = PaddingValues(start = sides.calculateStartPadding(dir), end = sides.calculateEndPadding(dir), bottom = eb))
             }
@@ -450,11 +453,14 @@ fun LibraryFrame(
 
 /**
  * How far the screen's own edges reach into the page: a phone's notch / Dynamic Island, status bar and home indicator
- * (iOS, which draws the library edge to edge). The library's backdrop, header band and menu bar run under them and keep
- * their contents clear. Never the keyboard's: the menu bar stays put while one is up. Zero where the window already
- * stops short of them (Android).
+ * (iOS, which draws the library edge to edge) or Android's own bar (the app's EdgeToEdge.kt). The library's backdrop, header band and menu bar run under them and keep
+ * their contents clear. Never the keyboard's: the menu bar stays put while one is up. Zero where the page is already
+ * laid out inside them.
  */
 val LocalEdgeInsets = staticCompositionLocalOf { PaddingValues(0.dp) }
+
+/** Of those, what's right under the library's games: an immersive view's art goes on down to the screen's edge. */
+internal val LocalEdgeBelow = staticCompositionLocalOf { 0.dp }
 
 /**
  * The library's / TOOLS' / Settings' / the tools' header: a band along the top of the screen, its full width (the user's
@@ -513,7 +519,7 @@ fun LibraryHeaderBar(
                 )
             }
             .padding(edge)
-            .padding(start = sidePad, end = endPad, top = u * (if (short) 3 else 7), bottom = u * (if (short) 3 else 7)),
+            .padding(start = sidePad, end = endPad, top = u * (if (short) 3 else if (modernView) 5 else 7), bottom = u * (if (short) 3 else if (modernView) 5 else 7)),
     ) {
         if (onBack != null) {
             CompanionBackHandler(onBack = onBack)
@@ -553,7 +559,8 @@ fun LibraryHeaderIcon(icon: ImageVector, label: String, m: GbaTextMetrics, modif
         // A round see-through button on the blue band, the icon white.
         val interaction = remember { MutableInteractionSource() }
         val focused by interaction.collectIsFocusedAsState()
-        val circle = m.rowHeight * if (short) 0.9f else 1.05f
+        // Near a finger's size on a handheld (the user's call on the Retroid Pocket 6, 2026-12-20); narrower where the title needs the room.
+        val circle = m.rowHeight * if (short) 1.05f else if (compact) 1.15f else 1.4f
         Box(
             modifier.size(circle)
                 .gbaFocusRing(cursor || focused, androidx.compose.foundation.shape.CircleShape)
@@ -580,7 +587,7 @@ private val LibraryMenuBorder get() = if (OptionColors.dark) Color(0xFF4A5262) e
 @Composable
 fun LibraryGameMenu(expanded: Boolean, onDismiss: () -> Unit, items: List<LibraryMenuItem>, m: GbaTextMetrics, screenSize: DpSize) {
     @Composable
-    fun MenuItem(item: LibraryMenuItem, odd: Boolean = items.indexOf(item) % 2 == 1) {
+    fun MenuItem(item: LibraryMenuItem, odd: Boolean = items.indexOf(item) % 2 == 1, at: Int = items.indexOf(item)) {
         val fg = if (item.danger) OptionColors.value else OptionColors.label
         DropdownMenuItem(
             // A step smaller than the list's text, in roomier rows (the user's call).
@@ -593,7 +600,7 @@ fun LibraryGameMenu(expanded: Boolean, onDismiss: () -> Unit, items: List<Librar
                 }
             },
             // Every other row banded, so a long menu is easy to follow across.
-            modifier = Modifier.heightIn(min = 52.dp).widthIn(min = 240.dp)
+            modifier = Modifier.menuIn(delayMs = minOf(at, 8) * 14).heightIn(min = 52.dp).widthIn(min = 240.dp)
                 .then(if (odd) Modifier.background(OptionColors.rowStripe) else Modifier),
             leadingIcon = {
                 val px = item.pixel
@@ -614,13 +621,17 @@ fun LibraryGameMenu(expanded: Boolean, onDismiss: () -> Unit, items: List<Librar
     // CornerBasedShape - no pixel steps possible), and a subtle 1u frame
     // just inside it rather than Material's smooth-rounded edge.
     val u = m.u
-    MaterialTheme(shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(0.dp))) {
+    // RETRO's windows: their small cut corners and dark line (CutBoxes.kt).
+    val cut = cutBoxes
+    val corner = if (cut) androidx.compose.foundation.shape.CutCornerShape(u * CUT_CORNER) else RoundedCornerShape(0.dp)
+    MaterialTheme(shapes = MaterialTheme.shapes.copy(extraSmall = corner)) {
         DropdownMenu(
             expanded = expanded, onDismissRequest = onDismiss,
             modifier = Modifier
-                .background(OptionColors.titleFill)
+                .background(if (cut) OptionColors.listFill else OptionColors.titleFill)
                 .drawWithContent {
                     drawContent()
+                    if (cut) { val px = u.toPx(); drawCutLine(CUT_CORNER * px, cutLineWidth(px), cutLine); return@drawWithContent }
                     drawLayeredFrame(listOf(LibraryMenuBorder to u.toPx()), radius = 0f)
                 },
         ) {
@@ -633,9 +644,9 @@ fun LibraryGameMenu(expanded: Boolean, onDismiss: () -> Unit, items: List<Librar
                 Row(rowWidth.height(IntrinsicSize.Min)) {
                     val column = if (upright) Modifier.weight(1f) else Modifier.width(IntrinsicSize.Max)
                     // Banded like a chess board: a row's band flips from one column to the next.
-                    Column(column) { items.take(half).forEachIndexed { i, it -> MenuItem(it, odd = i % 2 == 1) } }
+                    Column(column) { items.take(half).forEachIndexed { i, it -> MenuItem(it, odd = i % 2 == 1, at = i) } }
                     Box(Modifier.fillMaxHeight().padding(vertical = u * 4).width(u).background(LibraryMenuBorder))
-                    Column(column) { items.drop(half).forEachIndexed { i, it -> MenuItem(it, odd = i % 2 == 0) } }
+                    Column(column) { items.drop(half).forEachIndexed { i, it -> MenuItem(it, odd = i % 2 == 0, at = i) } }
                 }
             }
         }
@@ -780,6 +791,16 @@ class LibraryFocus(val header: FocusRequester = FocusRequester(), val views: Foc
      * calls this once: a phone with no buttons shows no focus ring. */
     fun toGames(top: Boolean = false) { if (top) this.top = true; asked++ }
 
+    /** An unseen place for the focus while a new view's games are put up: the focused game goes away with the old view, and
+     * Android would put the focus on the first thing on the screen (the GAMES tab) for a moment. Only a stop while [parked]. */
+    internal val parking = FocusRequester()
+    internal var parked by mutableStateOf(false)
+    fun park() {
+        if (!inside) return
+        parked = true
+        if (runCatching { parking.requestFocus() }.isFailure) parked = false
+    }
+
     /** The D-pad was pressed with nothing focused (touch mode drops the focus): onto the games. False = there are none. */
     fun land(): Boolean = gamesAttached && runCatching { games.requestFocus() }.isSuccess
 }
@@ -833,6 +854,10 @@ fun <T> LibraryScreen(
     item: @Composable (T, () -> FocusRequester?) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().onFocusChanged { focus.inside = it.hasFocus }) {
+        var onParking by remember { mutableStateOf(false) }
+        Box(Modifier.align(Alignment.Center).size(1.dp).focusRequester(focus.parking)
+            .onFocusChanged { if (onParking && !it.isFocused) focus.parked = false; onParking = it.isFocused }
+            .focusProperties { canFocus = focus.parked }.focusable())
         val compact = maxWidth < 600.dp
         val short = LocalShortScreen.current
         val margin = libraryMargin
@@ -842,7 +867,7 @@ fun <T> LibraryScreen(
             toolsBadge = state.tools.any { it.newBadge != null } && !toolsOpen, showHeader = state.section != LibrarySection.SETTINGS,
             compactTitle = compact && !toolsOpen && state.section == LibrarySection.GAMES,
             headerGap = headerGap,
-            // The buttons; [narrow]: narrower and without HELP, where the full ones would cut POKéDAISY short (the user's
+            // The buttons; [narrow]: narrower and without HELP, where the full ones would cut POKEDAISY short (the user's
             // call, 2026-11-22: HELP is also in Settings).
             header = { LibraryHeaderButtons(state, actions, m, focus, compact, help = true) },
             compactHeader = { LibraryHeaderButtons(state, actions, m, focus, compact = true, help = state.section != LibrarySection.GAMES) },
@@ -872,6 +897,7 @@ fun <T> LibraryScreen(
                     }
                     if (state.games.isEmpty()) {
                         OptionListWindow(m, Modifier.fillMaxWidth().padding(horizontal = margin)) {
+                            if (state.hasCatalog || state.query.isNotBlank() || !LooksForGames(m, small))
                             GbaText(if (state.hasCatalog) libraryEmptyViewText(state.view)
                                 else if (state.query.isNotBlank()) tr("No games match your search.") else state.emptyText,
                                 OptionColors.label, OptionColors.labelShadow, small, maxLines = Int.MAX_VALUE,

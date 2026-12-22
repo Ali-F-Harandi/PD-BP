@@ -68,7 +68,7 @@ class AppUpdateFlow(private val activity: ComponentActivity) {
                     error = null
                     release = found
                 } else if (manual) {
-                    AppToast.show(activity, tr("PokéDaisy {0} is the newest version", BuildConfig.VERSION_NAME))
+                    AppToast.show(activity, tr("PokeDaisy {0} is the newest version", BuildConfig.VERSION_NAME))
                 }
             }
         }, "pokedaisy-update-check").apply { isDaemon = true; start() }
@@ -101,7 +101,7 @@ class AppUpdateFlow(private val activity: ComponentActivity) {
                     !ok -> error = tr("THE DOWNLOAD FAILED - CHECK THE CONNECTION AND TRY AGAIN")
                     !isOurUpdate(apk) -> {
                         apk.delete()
-                        error = tr("THE DOWNLOAD ISN'T A POKéDAISY UPDATE - NOT INSTALLED")
+                        error = tr("THE DOWNLOAD ISN'T A POKEDAISY UPDATE - NOT INSTALLED")
                     }
                     else -> install(apk)
                 }
@@ -165,7 +165,7 @@ class AppUpdateFlow(private val activity: ComponentActivity) {
             }.isSuccess
             if (opened) {
                 pendingApk = apk
-                Toast.makeText(activity, tr("Allow PokéDaisy to install apps, then come back"), Toast.LENGTH_LONG).show()
+                Toast.makeText(activity, tr("Allow PokeDaisy to install apps, then come back"), Toast.LENGTH_LONG).show()
                 return
             }
             // A device without that page (it failed silently once, leaving UPDATE to download again and again):
@@ -218,7 +218,7 @@ fun UpdateDialog(flow: AppUpdateFlow, m: GbaTextMetrics, small: GbaTextMetrics) 
                     // On a small screen everything above the buttons scrolls, so the buttons stay on screen.
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                         GbaText(
-                            tr("PokéDaisy {0} is out - you have {1}.", r.version, BuildConfig.VERSION_NAME),
+                            tr("PokeDaisy {0} is out - you have {1}.", r.version, BuildConfig.VERSION_NAME),
                             OptionColors.label, OptionColors.labelShadow, m, maxLines = Int.MAX_VALUE,
                         )
                         if (r.notes.isNotEmpty()) {

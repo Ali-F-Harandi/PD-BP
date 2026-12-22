@@ -82,7 +82,7 @@ struct pd_front_rows {
   char label[PD_FRONT_ROWS_MAX][24];
   char value[PD_FRONT_ROWS_MAX][24];    /* "" = a row that opens a page */
   char group[PD_FRONT_ROWS_MAX][16];    /* the companion's SETTINGS group it goes in, as the app has it: "FF / SPEED",
-                                           "GAMEPLAY", "SCREEN", "COMPANION", "CONTROLS", "APP" */
+                                           "GAMEPLAY", "SCREEN", "COMPANION", "CONTROLS", "APP"; "END" = the list's very end */
   int open_settings;                    /* out: 1 once, when the host's menu asked for the companion's SETTINGS */
 };
 

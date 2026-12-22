@@ -80,7 +80,7 @@ def cover():
     im.alpha_composite(flower, ((w - flower.width) // 2, 20))
     d = ImageDraw.Draw(im)
     window(d, (60, 290, w - 60, 460))
-    title = 'POKéDAISY'
+    title = 'POKEDAISY'
     tw = d.textlength(title, font=font(5))
     text(d, ((w - tw) / 2, 298), title, 5, rgb(0x3A3A48), rgb(0xD0D0DC))
     sub = 'COMPANION'

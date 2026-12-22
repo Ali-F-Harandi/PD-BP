@@ -86,6 +86,30 @@ void check_palettes() {
   pd_look_apply(nullptr,nullptr);
 }
 }
+// NUZLOCKE's DUPES CLAUSE goes by the foe's own number in the Pokedex, not the species before it.
+void check_nuz_dupes() {
+  DsCompanion save;
+  save.valid=save.dexValid=true;save.map=1;
+  save.dexCaught.resize(650);save.dexSeen.resize(650);
+  save.dexCaught[498]=true;
+  save.party.resize(1);
+  save.party[0].personality=1;save.party[0].species=498;save.party[0].level=5;save.party[0].hp=save.party[0].maxHp=20;
+  const auto encounters=[&](int foe){
+    DsCompanionUi ui;
+    ui.set_game(DsGame::Black2);
+    ui.nuzLoaded=ui.nuzOn=true; // no file: the run stays in memory
+    pd_nuz_reset(&ui.nuz,nullptr);
+    ui.nuz.run.dupes=true;
+    pd_snapshot battle{};
+    ui.nuz_tick(save,battle);
+    battle.valid=battle.inBattle=true;
+    battle.battlers[PD_POS_OPPONENT_LEFT].species=foe;
+    ui.nuz_tick(save,battle);
+    return ui.nuz.run.encCount;
+  };
+  assert(encounters(498)==0); // caught already: the area stays open
+  assert(encounters(497)==1 && encounters(499)==1);
+}
 int main(int argc,char**argv) {
   assert(argc==4 || argc==7);
   // Gen 4 / 5's shiny rule, the one SHINY ALERT reads from a wild foe's record.
@@ -94,6 +118,7 @@ int main(int argc,char**argv) {
   assert(ds_shiny(0x12345678,shinyOt,false));
   assert(!ds_shiny(0x12345678,shinyOt,true));
   check_palettes();
+  check_nuz_dupes();
   using G=DsGame;
   const int field=PK_NDS_FIELD_KNOWN|PK_NDS_FIELD_SCREEN;
   assert(ds_companion_game(ds_canonical_sha1("1492557711d8cd46628fe3eeceae1dec52d33e70"))==G::Johto);

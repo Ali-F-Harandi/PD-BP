@@ -61,24 +61,31 @@ run-dev: install-dev ## Build + install + launch the dev app's library screen
 gamedata: ## Regenerate the per-game code from gamedata/ (NativeConfigsGen.kt, the DS ports' tables; see gamedata/README.md)
 	python3 scripts/gen_gamedata.py
 	python3 scripts/gen_nds_ports.py
+	python3 scripts/gen_boundless.py
 	python3 scripts/gen_area_maps.py
 
 # Unfiltered runs cover all three modules; focused filters discover their owning modules.
 MODULE ?= $(if $(strip $(T)),$(shell python3 scripts/test_module.py '$(T)'))
 UNIT_TESTS = $(if $(strip $(T)),$(foreach m,$(MODULE),:$(m):testDebugUnitTest --tests '$(T)'),:app:testDebugUnitTest :shared:testDebugUnitTest :shared-ui:testDebugUnitTest)
 
-test-quick: gen-check ## Everyday unit tests: no Paparazzi renders or BestEffortTest, forks in parallel (MODULE=shared T='*FooTest' to pick)
+# Named tests (T=) go straight to Gradle: gen-check's ~10 s belong to the whole suite, run once at a merge.
+test-quick: $(if $(strip $(T)),,gen-check) ## Quick unit tests, whole at a merge: no Paparazzi or BestEffortTest (T='*FooTest' to pick, MODULE=shared)
 	./gradlew $(UNIT_TESTS) -Pquick
 
 # Generated files that went stale where nothing local looked: 1.6.2-beta.2's 3DS translation table and experience
 # stamp showed only on main's Linux run, an extra commit and CI wait each on release day. A second or two; CI's
 # "Generated files" job runs it on every PR. gen_gamedata.py (~20 s) stays in `check` and CI's unit test job.
 gen-check: ## The generators' --check, all but gen_gamedata.py (fast; test-quick and CI run it)
+	@test $$(wc -c < CLAUDE.md) -le 30000 || { echo "CLAUDE.md is over 30 KB: every session loads it, so move notes to docs/notes/"; exit 1; }
 	python3 scripts/desktop_version.py --check
 	python3 scripts/gen_nds_ports.py --check
+	python3 scripts/gen_boundless.py --check
 	python3 scripts/gen_dp_pc_script.py --check
 	python3 scripts/kits_catalog.py --check
 	python3 scripts/test_kit_update.py
+	python3 scripts/gen_support.py --check
+	python3 scripts/test_gen_support.py
+	python3 scripts/test_support_changes.py
 	python3 scripts/gen_area_maps.py --check
 	python3 scripts/gen_invented_art.py --check
 	python3 scripts/gen_nunito_medium.py --check

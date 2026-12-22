@@ -221,6 +221,8 @@ fun GbaText(
     scaleX: Float? = null,
     /** This font instead of the app's (FONT TYPE's pick-list: each name in its own letters). */
     font: com.pokedaisy.app.companion.ui.theme.FontChoice? = null,
+    /** How its lines sit when it wraps (null: from the start). */
+    align: androidx.compose.ui.text.style.TextAlign? = null,
 ) {
     // VIEW MODERN: a label in capitals reads as a sentence below the top level ([KeepCaps]).
     @Suppress("NAME_SHADOWING")
@@ -239,10 +241,10 @@ fun GbaText(
         appFont == com.pokedaisy.app.companion.ui.theme.AppFont.MODERN -> androidx.compose.ui.text.font.FontWeight.SemiBold
         else -> androidx.compose.ui.text.font.FontWeight.Bold
     }
-    val style = remember(appFont, fontFamily, m, scaleX, weight, fontScale) {
+    val style = remember(appFont, fontFamily, m, scaleX, weight, fontScale, align) {
         gbaTextStyle(fontFamily, m, scaleX, appFont).let {
             if (weight != null) it.copy(fontWeight = weight) else it
-        }
+        }.let { if (align != null) it.copy(textAlign = align) else it }
     }
     // The GBA's shadow is a whole font pixel; under a smooth font (SETTINGS > FONT) half of one, so it stays a shadow.
     val k = if (pixel) m.fontPixel.roundToInt() else (m.fontPixel * 0.5f).roundToInt().coerceAtLeast(1)
@@ -388,6 +390,16 @@ fun DrawScope.drawLayeredBox(
     /** The two-tone face's lower colour, if not [twoToneLow]'s. */
     low: Color? = null,
 ) {
+    // RETRO's bordered boxes (CutBoxes.kt): a button...
+    if (twoTone && cutBoxes && !openRight && !openBottom && !openTop && !openLeft) {
+        drawCutButton(fill, low ?: androidx.compose.ui.graphics.lerp(fill, cutLine, if (OptionColors.dark) 0.3f else 0.12f), gbaPixelPx())
+        return
+    }
+    // ... and a window or a card. A frame in a colour of its own (the one on show, the foe's) keeps it.
+    if (!twoTone && cutBoxes && layers.isNotEmpty() && fill.alpha == 1f) {
+        drawCutPanel(fill, gbaPixelPx(), cutFrameColor(layers), cutFrameWidth(layers, gbaPixelPx()), openRight, openBottom, openTop, openLeft)
+        return
+    }
     val run = radius + layers.sumOf { it.second.toDouble() }.toFloat() + 1f
     // VIEW MODERN: a soft shadow under the box (a few widening, fading copies a little below it), on a closed box only.
     CompanionSkins.current.dropShadow?.let { shade ->
@@ -421,6 +433,7 @@ fun DrawScope.drawLayeredBox(
  * ([unit] px a GBA pixel; a pressed key's is one unit, else [depthUnits]) and the two-tone face over it. [radius] in px.
  */
 fun DrawScope.drawKey(k: com.pokedaisy.app.companion.ui.theme.KeyColors, unit: Float, radius: Float, depthUnits: Int = 2, face: Color = k.face) {
+    if (cutBoxes) { drawCutButton(face, k.low, unit); return }
     val d = (if (k.pressed) 1 else depthUnits) * unit
     drawPixelRoundRect(k.outline, radius = radius, step = unit)
     val inner = Size(size.width - 2 * unit, size.height - 2 * unit)

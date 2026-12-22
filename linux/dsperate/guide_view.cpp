@@ -1,6 +1,7 @@
 // GPL-3.0. Guide HERE uses the same encounter sets as Android.
 #include "guide_view.h"
 #include "external.h"
+#include "boundless.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -66,6 +67,7 @@ std::vector<DsGuideSpot> spots(const Location (&locations)[N],const Encounter* e
 DsWildRates ds_wild_rates(DsGame game,int month,bool soulSilver){
   using namespace ds_guide_data;
   const int season=(std::clamp(month,1,12)-1)%4;
+  if(const auto* b=ds_boundless(game))return {b->wildRates[season].data(),int(b->wildRates[season].size()/3)};
   switch(game){
     case DsGame::Platinum:return rates(ptRates0);
     case DsGame::Johto:return soulSilver?rates(ssRates0):rates(hgRates0);

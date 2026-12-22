@@ -1,6 +1,6 @@
 # Playbook: gba-retail-port (FireRed / LeafGreen / Emerald / Ruby / Sapphire in another language or revision)
 
-These are generated, not hand-ported (CLAUDE.md "Other-language FireRed / LeafGreen / Ruby / Sapphire", docs/DEVELOPMENT.md
+These are generated, not hand-ported (docs/notes/languages.md "Other-language FireRed / LeafGreen / Ruby / Sapphire", docs/DEVELOPMENT.md
 from "The other-language FireRed / LeafGreen / Ruby / Sapphire").
 
 1. **Name and place**: the cart keeps its No-Intro name in `~/Downloads/Game ROMs & Emulation/gba/` beside the others
@@ -28,4 +28,4 @@ from "The other-language FireRed / LeafGreen / Ruby / Sapphire").
 6. **Books**: the README row says "every language" or lists them; ROM_FEATURES' language notes and the manual's language
    list for that game; compat.json's `retail` list (by code + revisions).
 
-Rerun port_retail.py and verify_ports.py after touching any FireRed / LeafGreen / Ruby / Sapphire config: CLAUDE.md's rule.
+Rerun port_retail.py and verify_ports.py after touching any FireRed / LeafGreen / Ruby / Sapphire config: docs/notes/languages.md's rule.

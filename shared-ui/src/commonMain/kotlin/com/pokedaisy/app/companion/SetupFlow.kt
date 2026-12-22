@@ -42,6 +42,12 @@ class SetupFlow<S>(
         if (index == 0) finish(Exit.BACK) else select(steps[index - 1])
     }
 
+    /** A controller's L / R: the step before / after. It stops at both ends: neither leaves nor finishes setup. */
+    fun shoulder(delta: Int) {
+        val to = steps.getOrNull(index + delta) ?: return
+        select(to)
+    }
+
     /** Select a supported step, also used by preview fixtures. */
     fun select(step: S) {
         require(step in steps) { "Unsupported setup step" }

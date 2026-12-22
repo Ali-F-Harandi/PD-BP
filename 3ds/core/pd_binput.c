@@ -187,6 +187,14 @@ static int slot_of(struct pd_binput* b, uint32_t personality, int* count) {
     return found;
 }
 
+// In a two-column grid (0 1 / 2 3 / 4 5): across to [want]'s column, then along it - or along it first when there's no
+// Pokémon beside [slot] (an odd party's last row).
+static int grid_key(int slot, int want, int count) {
+    if (slot < 0 || slot >= PD_PARTY_SIZE) return PD_KEY_UP; // CANCEL: back into the grid
+    if (slot % 2 != want % 2 && (slot ^ 1) < count) return want % 2 ? PD_KEY_RIGHT : PD_KEY_LEFT;
+    return want / 2 > slot / 2 ? PD_KEY_DOWN : PD_KEY_UP;
+}
+
 // DOWN or UP, the shorter way from slot to want round a wrapping list of count Pokémon, then CANCEL.
 static int list_key(int slot, int want, int count) {
     int ring[PD_PARTY_SIZE + 1], size = 0;
@@ -247,9 +255,7 @@ static void drive_switch(struct pd_binput* b) {
         } else {
             int key;
             if (!b->cfg->partyMenuGrid) key = list_key(slot, want, count);
-            else if (slot >= PD_PARTY_SIZE) key = PD_KEY_UP; // CANCEL: back into the grid
-            else if (slot % 2 != want % 2) key = want % 2 ? PD_KEY_RIGHT : PD_KEY_LEFT;
-            else key = want > slot ? PD_KEY_DOWN : PD_KEY_UP;
+            else key = grid_key(slot, want, count);
             press(b, key);
             enqueue(b, 0, CURSOR_FRAMES);
         }
@@ -409,7 +415,7 @@ static void drive_gb_switch(struct pd_binput* b) {
         } else if (b->switchPresses > MAX_CURSOR_PRESSES) {
             end_switch(b);
         } else {
-            press_gb(b, gb_list_key(menu.cursor, want, n, b->gb->gen == 2));
+            press_gb(b, b->gb->partyGrid ? grid_key(menu.cursor, want, n) : gb_list_key(menu.cursor, want, n, b->gb->gen == 2));
             enqueue(b, 0, CURSOR_FRAMES);
         }
         break;

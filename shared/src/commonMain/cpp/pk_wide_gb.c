@@ -63,6 +63,7 @@
 // Ambrosia: its LoadMetatiles has pokecrystal's 128-block wrap fixed, so a block id uses all 8 bits.
 #define GB_AMBROSIA_CRC 0x04E29C74u
 #define GB_AMBROSIA_V3_2_0_CRC 0x2F6B6F15u   // v3.2.0: 3.2.1's WRAM and these ROM tables (its tag's .sym, the release byte for byte)
+#define GB_AMBROSIA_V3_2_2_CRC 0xC2E055DCu   // v3.2.2: 3.2.1's WRAM and the same ROM tables at the same places
 static const struct GbGame { uint32_t crc; int gen; uint32_t a[GB_CONFIG]; } GB_ROMS[] = {
     // Pokémon Yellow (USA, Europe): pret/pokeyellow's symbols (its build is the cart byte for byte).
     { 0x7D527D62u, 1, { 0xC100, 0xC200, 0xC6E8, 0xD35E, 0xD360, 0xD362, 0xD366, 0xD367, 0xD36F, 0xD52A, 0xD3AC, 0xD056,
@@ -178,6 +179,7 @@ static const struct GbGame { uint32_t crc; int gen; uint32_t a[GB_CONFIG]; } GB_
                       GB_LINEAR(0x05, 0x478C), GB_LINEAR(0x01, 0x4273), 0xFF9E, 0xFFCF, 0xD274, 0xFF94 }
     { GB_AMBROSIA_CRC, 2, GB_AMBROSIA },
     { GB_AMBROSIA_V3_2_0_CRC, 2, GB_AMBROSIA },
+    { GB_AMBROSIA_V3_2_2_CRC, 2, GB_AMBROSIA },
 #undef GB_AMBROSIA
     // Pokémon Crystal Clear v2.6.0 and v2.5.11, each Standard Colors and Color Filter: Crystal's RAM (scripts/port_gen1.py)
     // but the tileset header (the palette map's bank at D1E4, its pointer a byte before Crystal's); the ROM tables from its
@@ -1512,7 +1514,7 @@ int pk_wide_gb_configure(uint32_t crc) {
             gbGen = GB_ROMS[i].gen;
         }
     gbPolished = false;
-    gbBlocks256 = crc == GB_AMBROSIA_CRC || crc == GB_AMBROSIA_V3_2_0_CRC;
+    gbBlocks256 = crc == GB_AMBROSIA_CRC || crc == GB_AMBROSIA_V3_2_0_CRC || crc == GB_AMBROSIA_V3_2_2_CRC;
     gbDecode = NULL;
     pcWideSpriteCacheReset();
     gbAttrBlockset = 0;

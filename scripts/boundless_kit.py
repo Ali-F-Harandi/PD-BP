@@ -30,6 +30,7 @@ import tomllib
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gen_boundless  # noqa: E402
 import port_nds  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -281,14 +282,8 @@ def calls_proven(rom):
 
 
 def app_builds():
-    """The app's own rows (BoundlessBlack2.kt's Build(...)s), by version."""
-    src = open(os.path.join(DATA, "BoundlessBlack2.kt"), encoding="utf-8").read()
-    out = {}
-    for version, crc, rest in re.findall(r'= Build\("([^"]+)", \w+, (0x[0-9A-F]+)L,([^)]*)\)', src):
-        b = {"arm9Crc": int(crc, 16), "arm9Size": 0x900A4, "arm9Offset": 0x1D0DA000, "machineCount": 25, "machineStride": 6, "crcFrom": 0}
-        b.update({k: int(v.rstrip("L"), 0) for k, v in re.findall(r"(\w+) = (0x[0-9A-Fa-f]+L?|\d+L?)\b", rest)})
-        out[version] = b
-    return out
+    """The app's own rows (gamedata/nds/boundless.toml), by version."""
+    return {r["version"]: r for r in gen_boundless.load()}
 
 
 def known_as(rom, builds):

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -48,9 +49,14 @@ val modernView: Boolean get() = AppViews.modern
  * glows (the brand blue up left, a warm one down right) and a faint diagonal weave, after the X / Y menus' backgrounds.
  * A THEME lends the glows its blobs' colours; DARK MODE turns it to deep navy. The light page is a clear step darker than
  * the white cards on it (the user's call, 2026-12-17: near white, they ran together), in the game's or THEME's hue.
+ * [drift]: the weave slides slowly towards the bottom right (the user's call, 2026-12-20) - on the app's own pages only, never
+ * in a game, and not with LIGHT COMPANION (a slow device).
  */
 @Composable
-fun ModernBackdrop(modifier: Modifier = Modifier.fillMaxSize()) {
+fun ModernBackdrop(
+    modifier: Modifier = Modifier.fillMaxSize(),
+    drift: Boolean = !OptionColors.inGame && !com.pokedaisy.app.companion.LightCompanion.on,
+) {
     val dark = DarkMode.on
     val theme = AppColors.theme
     val themed = theme.hue != null && theme.blobs.size >= 2
@@ -61,7 +67,10 @@ fun ModernBackdrop(modifier: Modifier = Modifier.fillMaxSize()) {
     val calm = if (hue in 35f..175f) 0.7f else 1f
     val top = if (dark) Color(0xFF151B2B) else hslColor(hue, 0.55f * calm, 0.91f)
     val low = if (dark) Color(0xFF0E1320) else hslColor(hue, 0.5f * calm, 0.85f)
-    Canvas(modifier) {
+    // Drawn once and kept as a picture: the weave's steps never paint the page's glows again.
+    val still = Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    Box(modifier.clipToBounds()) {
+    Canvas(still) {
         drawRect(Brush.verticalGradient(listOf(top, low)))
         val big = maxOf(size.width, size.height)
         drawCircle(
@@ -72,16 +81,32 @@ fun ModernBackdrop(modifier: Modifier = Modifier.fillMaxSize()) {
             Brush.radialGradient(listOf(glowB.copy(alpha = if (dark) 0.14f else 0.16f), Color.Transparent), Offset(size.width * 0.92f, size.height * 0.95f), big * 0.5f),
             big * 0.5f, Offset(size.width * 0.92f, size.height * 0.95f),
         )
-        // The weave: thin diagonal lines, a few percent of the ink.
-        val line = lerp(top, if (dark) Color.White else hslColor(hue, 0.7f, 0.56f), if (dark) 0.035f else 0.08f)
-        val gap = (big / 38f).coerceAtLeast(12f)
+    }
+    // The weave: thin diagonal lines, a few percent of the ink. A layer of its own that only moves, one gap in [DRIFT_STEPS]
+    // steps and round again (so no seam): nothing is composed or drawn again for a step.
+    val steps = rememberSteps(1000 / DRIFT_TICKS, enabled = drift)
+    val line = if (dark) Color.White.copy(alpha = 0.06f) else lerp(top, hslColor(hue, 0.7f, 0.56f), 0.08f)
+    Canvas(Modifier.fillMaxSize().graphicsLayer {
+        translationX = ((steps.value % DRIFT_STEPS).toFloat() / DRIFT_STEPS - 1f) * weaveGap(size)
+    }) {
+        val gap = weaveGap(size)
+        // A gap more at the right: the layer starts a gap to the left.
         var x = -size.height
-        while (x < size.width) {
+        while (x < size.width + gap) {
             drawLine(line, Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 1.2f)
             x += gap
         }
     }
+    }
 }
+
+/** From one line of the weave to the next, along the page. */
+private fun weaveGap(size: androidx.compose.ui.geometry.Size) = (maxOf(size.width, size.height) / 38f).coerceAtLeast(12f)
+
+/** The weave's drift: steps a second, and how many move it one gap (2.5 s, about 9 dp a second: the user's call, 2026-12-20, at 3 it
+ * could barely be seen moving). */
+private const val DRIFT_TICKS = 20
+private const val DRIFT_STEPS = 50
 
 /** The page's own hue: the brand blue. */
 private const val PAGE_HUE = 219f

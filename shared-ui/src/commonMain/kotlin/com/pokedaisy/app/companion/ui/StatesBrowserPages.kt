@@ -164,9 +164,9 @@ fun SharedStatesFolderPage(
                             tr("{0} GAME(S) · {1}", games.size, GameInfoDetails.sizeLabel(games.sumOf { it.bytes })),
                             OptionColors.muted, OptionColors.mutedShadow, small,
                         )
-                        games.forEach { g ->
+                        games.forEachIndexed { i, g ->
                             Row(
-                                Modifier.fillMaxWidth().padding(top = m.u * 4).statePick { onOpenGame(g) },
+                                Modifier.fillMaxWidth().rowBand(i % 2 == 0).statePick { onOpenGame(g) }.padding(horizontal = m.u * 4, vertical = m.u * 3),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 SharedStateThumb(g.cover, tick, m.u * 48)

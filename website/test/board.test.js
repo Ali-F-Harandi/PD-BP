@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  normalizeBoard, knownIssues, roadmap, nextVersion, matchIssues, boardSignature, knownIssuesHtml, roadmapHtml, say, BOARD_TEXT,
+  normalizeBoard, knownIssues, roadmap, nextVersion, matchIssues, boardSignature, knownIssuesHtml, roadmapHtml, say, BOARD_TEXT, taggedIssues, issuesFor,
 } from '../src/lib/board.js';
 import { keysIn } from '../scripts/i18n-keys.mjs';
 import { NOW } from './fixtures/make-board.mjs';
@@ -15,7 +15,7 @@ const board = normalizeBoard(fixture);
 const titles = (list) => list.map((e) => e.title);
 
 test('the fixture is a board with every type and column', () => {
-  assert.equal(board.entries.length, 18);
+  assert.equal(board.entries.length, 19);
   assert.deepEqual(new Set(board.entries.map((e) => e.type)), new Set(['bug', 'feature', 'game', 'request', 'question', 'other']));
   assert.deepEqual(new Set(board.entries.map((e) => e.column)), new Set(['open', 'planned', 'in_progress', 'coming', 'released', 'wont_do']));
   assert.equal(board.versions[0].name, '1.7.0');
@@ -26,7 +26,7 @@ test('known issues: open bugs by the version they were seen in, newest first, ot
   assert.deepEqual(k.groups.map((g) => g.version), ['1.7.0-beta.1', '1.6.2', null]);
   assert.deepEqual(titles(k.groups[0].entries), ['Black screen after loading a save state in a DS game', 'The HUD minimap shows the wrong floor in some caves']);
   assert.deepEqual(titles(k.groups[1].entries), ['Touch controls stay hidden after a controller disconnects', 'Sound crackles at 4x fast forward on the Retroid Pocket 5']);
-  assert.equal(k.count, 5);
+  assert.equal(k.count, 6);
   // Fixed in the last 60 days only, won't-do never.
   assert.deepEqual(titles(k.fixed), ['The app closes when rotating the phone in a game']);
   const all = JSON.stringify(k);
@@ -142,4 +142,22 @@ test('every text the board draws is in BOARD_TEXT, so the pages translate it', (
   for (const k of ['BUG', 'FEATURE', 'GAME', 'REQUEST', 'QUESTION', 'OTHER']) assert.ok(BOARD_TEXT.includes(k), k);
   assert.ok(keysIn(src).length >= BOARD_TEXT.length);
   assert.equal(say({ '{n} players': '{n} joueurs' }, '{n} players', { n: 3 }), '3 joueurs');
+});
+
+test('the What works page marks the open issues that say what they are about', () => {
+  const issues = taggedIssues(board);
+  assert.equal(issues.length, 4); // the fixed one says what it was about too, and is gone
+  const ask = (at) => issuesFor(issues, at).map((i) => i.title.split(' ').slice(0, 2).join(' '));
+  const at = { feature: 'save-states', device: 'windows', game: 'platinum', system: 'ds' };
+  assert.deepEqual(ask(at), ['Black screen']);
+  assert.deepEqual(ask({ ...at, device: 'android' }), []);
+  assert.deepEqual(ask({ ...at, game: 'emerald', system: 'gba' }), []); // only in DS games
+  assert.deepEqual(ask({ feature: 'save-states', device: 'windows', game: null }), ['Black screen']);
+  // One game's: on that game, on every device; never on a device with no game picked.
+  assert.deepEqual(ask({ feature: 'hud', device: 'android', game: 'unbound' }), ['The HUD']);
+  assert.deepEqual(ask({ feature: 'hud', device: 'android', game: null }), []);
+  // About a device as a whole; an id that isn't one is dropped.
+  assert.deepEqual(ask({ feature: null, device: 'android', game: null }), ['Library covers']);
+  assert.deepEqual(issues.find((i) => i.title.startsWith('Library')).about.devices, ['android']);
+  assert.equal(normalizeBoard({ entries: [{ id: 1, title: 'x', about: 'windows' }] }).entries[0].about, null);
 });

@@ -110,4 +110,30 @@ class DuoFoldLayoutTest {
             assertTrue(inLeft || inRight, "Button ${item.button} (${item.left}..${item.right}) overlaps center companion ($margin..${w - margin})")
         }
     }
+
+    /** Android, 1.7.2 betas 1 to 3: a Pixel Fold turned so its fold lies across, TABLETOP CONTROLS on BOTTOM SIDES. The
+     * controls lie over the companion's half there, so every touch on it is its own, but for a thumb's slack
+     * at its very edge (the D-pad keeps hold of a finger that drifts a little). */
+    @Test
+    fun noTouchOnTheCompanionIsAButtonsInTabletopBottomSides() {
+        val (w, h, dp) = Triple(1840, 2208, 2.625f)
+        val frames = gameScreenFrames(w, h, 1100, 0, SidePanelState(),
+            PortraitPanelState(enabled = true, hinge = 1104..1104, controlsBelowHinge = true))
+        val margin = tabletopSideMargin(w)
+        assertEquals(margin.toFloat(), frames.companion.left, 0f)
+        assertEquals((w - margin).toFloat(), frames.companion.right, 0f)
+        for (ds in listOf(false, true)) {
+            val placed = TouchGeometry.place(com.pokedaisy.app.companion.TouchControlsStyle(), frames.controls.width,
+                frames.controls.height, dp, portrait = false, gameAspect = 1.5f, ds = ds, sideMarginPx = margin.toFloat())
+            var x = frames.companion.left + 20 * dp
+            while (x < frames.companion.right - 20 * dp) {
+                var y = 1f
+                while (y < frames.controls.height) {
+                    assertTrue(TouchGeometry.hits(placed, x, y, 10 * dp).isEmpty(), "ds=$ds: a button at $x, $y")
+                    y += 20f
+                }
+                x += 20f
+            }
+        }
+    }
 }
