@@ -89,6 +89,56 @@ class BattleInputControllerTest {
         assertFalse(c.isBusy)
     }
 
+    /** A Ninjask and the Shedinja left behind as it evolved share a personality (Emerald, Discord 2026-12-22: a tap on one
+     * sent in the other). The one tapped is told by its record, also once the menu has put the party in battle order. */
+    @Test fun ofTwoWithOnePersonalityTheTappedOneIsSentIn() {
+        fun species(slot: Int, id: Int) { game.party[slot * 100 + 0x20] = id.toByte() }
+        fun swap(a: Int, b: Int) {
+            val was = game.party.copyOfRange(a * 100, a * 100 + 100)
+            game.party.copyInto(game.party, a * 100, b * 100, b * 100 + 100)
+            was.copyInto(game.party, b * 100)
+        }
+        for ((tapped, ends) in listOf(2 to 0, 4 to 4)) {
+            for (i in 0 until 6) { game.pid(i, 0x1000L + i); species(i, i + 1) }
+            game.pid(2, 0x2222L); game.pid(4, 0x2222L)
+            game.slot = 5
+            game.presses.clear()
+            c.onState(0, BATTLE_INPUT_ACTION_SELECT)
+            c.switchTo(0x2222L, tapped)
+            var a = 0
+            run(600) { key ->
+                when (key) {
+                    "DOWN" -> if (a >= 1) game.slot = if (game.slot == 7) 0 else if (game.slot == 5) 7 else game.slot + 1
+                    "UP" -> if (a >= 1) game.slot = if (game.slot == 0) 7 else if (game.slot == 7) 5 else game.slot - 1
+                    "A" -> {
+                        if (++a == 1) { swap(0, 2); c.onState(0, BATTLE_INPUT_PARTY_OPEN) }   // battle order
+                        if (a == 3) c.onState(0, BATTLE_INPUT_BUSY)
+                    }
+                }
+            }
+            assertEquals(ends, game.slot, "tapped slot $tapped")
+            assertEquals(3, a)
+            assertFalse(c.isBusy)
+        }
+    }
+
+    /** No place given, or one that holds another by now: the first with that personality, as before. */
+    @Test fun aTwinWithNoPlaceToTellItByIsStillSwitchedTo() {
+        for (slot in listOf(-1, 1)) {
+            for (i in 0 until 6) game.pid(i, 0x1000L + i)
+            game.pid(2, 0x2222L); game.pid(4, 0x2222L)
+            game.slot = 1
+            c.onState(0, BATTLE_INPUT_PARTY_OPEN)
+            c.switchTo(0x2222L, slot)
+            var a = 0
+            run(400) { key ->
+                if (key == "DOWN") game.slot++
+                if (key == "A" && ++a == 2) c.onState(0, BATTLE_INPUT_BUSY)
+            }
+            assertEquals(2, game.slot)
+        }
+    }
+
     /** Ruby / Sapphire's party cursor is a sprite (an invisible one with SpriteCallbackDummy, its slot in data[0]) that
      * only exists once the menu has faded in, while the battle already says PARTY_OPEN: the switch waits for it. */
     @Test fun aSpriteCursorThatShowsUpLateIsWaitedFor() {

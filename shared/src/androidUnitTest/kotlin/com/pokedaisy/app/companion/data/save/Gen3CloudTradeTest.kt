@@ -64,8 +64,8 @@ class Gen3CloudTradeTest {
         assertEquals(treecko, emerald.data.mon(atEmerald).species)
         assertEquals("LEAF", emerald.data.mon(atEmerald).nickname)
         assertTrue(emerald.caught(treecko))
-        assertFalse(Gen3CloudTrade.holds(emerald, 0xA11CE, 0x0BAD_F00DL))
-        assertTrue(Gen3CloudTrade.holds(red, 0xA11CE, 0x0BAD_F00DL))
+        assertFalse(Gen3CloudTrade.holds(emerald, Gen3BoxMon.read(offered, 0)))
+        assertTrue(Gen3CloudTrade.holds(red, Gen3BoxMon.read(offered, 0)))
         try { Gen3CloudTrade.receive(red, offered, null); fail("the same Pokémon twice") } catch (_: TradeRefused) {}
         for (ed in listOf(emerald, red)) assertNotNull(Gen3CloudTrade.open(ed.build()))
     }

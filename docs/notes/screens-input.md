@@ -55,7 +55,9 @@ it are withheld from the game until let go (`menuHeld`), held keys are released 
 only hear releases. **D-pad / A = Compose focus, as on the top screen**: what no handler takes, `SidePanelHost` passes to
 `SidePanel.focusKey`, which sends the D-pad's own key event (A = DPAD_CENTER) to the panel's view after
 `requestFocusFromTouch` (out of touch mode, also on open: else Android eats the first press to leave it). With nothing
-focused, `FocusStarts` puts it on the newest start first (`Modifier.focusStart`: GroupedRows' / OptionRows' cursor row;
+focused (never make that view focusable in touch mode when it's a `ComposeView`: it wraps the view Compose draws in, takes the
+focus for itself with Android's grey highlight over the whole companion, and every key is lost, 1.7.2-beta.5; the inner view's
+own flag is set by `CompanionFocusHost`), `FocusStarts` puts it on the newest start first (`Modifier.focusStart`: GroupedRows' / OptionRows' cursor row;
 `OptionOverlay` registers its current choice), so SETTINGS' cursor follows focus (`onFocused`) and only one row is white
 (`OptionSelector` too). Pop-ups trap focus and give it back via the `OverlayStack` the window provides. Anything clickable
 is a stop, so give a clickable a focused look (`gbaFocusRing`: tab chips, `PlatinumButton`, `OptionButton`; rows turn
@@ -119,6 +121,9 @@ across) = `PortraitPanel.hinge`: the game and touch controls above the hinge, th
 no grip, whichever way the phone is held - the user's call: companion on the bottom, like the Thor; BOOK (hinge down) =
 `SidePanel.book`: the right page locked from the hinge, no tabs, BACK only the companion's. `syncSingleScreen` picks them;
 `foldRelayout` re-places the hinge when the stage resizes. Not tried on a foldable or its emulator yet.
+TABLETOP CONTROLS > BOTTOM SIDES on Android keeps the companion placed above the touch controls (`GameScreen`'s
+`tabletopPanelUnderControls` is iOS's): the controls are an AndroidView, and Compose hands a touch only to the topmost view it
+lands in, so a miss the controls let go never reached the companion under them (GitLab #20, 1.7.2 beta 1 to 6).
 
 **TOUCH CONTROLS** (was TOUCH PAD; SETTINGS > CONTROLS on both screens, a page with a preview; `TouchControlsStyle` in
 `companion/TouchControlsSettings.kt`, `Prefs.touchControlsStyle`, NEW tag): one geometry for the game, the preview and the

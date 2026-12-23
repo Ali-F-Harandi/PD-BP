@@ -115,6 +115,16 @@ interface MonSaveEditor {
     fun setHeldItem(at: MonRef, item: Int)
 }
 
+/** Nincada's husk (National Dex number). */
+private const val SHEDINJA = 292
+
+/**
+ * The same Pokémon as [o], whatever it grew or evolved into since: its personality and trainer. A Ninjask and the Shedinja left
+ * behind as it evolved share both; nothing turns into a Shedinja or out of one, so that tells the two apart.
+ */
+fun SaveMon.sameAs(o: SaveMon): Boolean = personality == o.personality && otTid == o.otTid && otSid == o.otSid &&
+    (game.nationalDex(species) == SHEDINJA) == (o.game.nationalDex(o.species) == SHEDINJA)
+
 /** A game's data that a save doesn't carry: its names and the numbers its rules use. */
 interface SaveGameData {
     /** The species' name, or null for an id this game hasn't. */

@@ -254,7 +254,7 @@ internal fun BattlePartyList(
     val (held, shown) = rememberHeldRow(canPreview, previewHeld)
     val best = remember(party, foe, active, showHints) { if (showHints && !callback) recommendedSwitch(party, foe, active) else null }
     val cursor = if (callback) selected
-        else party.indexOfFirst { it == best }.takeIf { it >= 0 } ?: party.indexOfFirst { isOut(it, active) }
+        else party.indexOfFirst { it == best }.takeIf { it >= 0 } ?: party.indexOfFirst { isOut(it, active, party) }
     val enabled = (battleInput != null || callback) && !busy
     val palette = partyPaletteFor(activeGame ?: com.pokedaisy.app.companion.data.GameKind.FIRERED)
     Box(Modifier.width(width)) {
@@ -262,13 +262,13 @@ internal fun BattlePartyList(
         party.forEachIndexed { i, mon ->
             val tag = when {
                 mon == best -> tr("BEST") to SuggestGold
-                isOut(mon, active) -> tr("OUT") to VerdictGrey
+                isOut(mon, active, party) -> tr("OUT") to VerdictGrey
                 else -> null
             }
-            val pick = enabled && (if (callback) pickable(i) else canSendIn(mon, active))
+            val pick = enabled && (if (callback) pickable(i) else canSendIn(mon, active, party))
             Box(
                 Modifier.focusStart(i == cursor).fillMaxWidth().height(rowH)
-                    .holdRow(canPreview && canSendIn(mon, active), i, held)
+                    .holdRow(canPreview && canSendIn(mon, active, party), i, held)
                     .slotClickable(sound = callback, enabled = pick) { if (onPick != null) onPick(i) else battleInput?.switchTo(mon.personality, i) },
             ) {
                 if (gen5) Gen5PartyRow(mon, selected = i == cursor, u, edge, tag)

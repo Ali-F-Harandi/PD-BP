@@ -393,11 +393,11 @@ internal fun PbrBattleControls(
                                     tag = { mon ->
                                         when {
                                             mon === best -> tr("BEST") to Color(0xFFC9A030)
-                                            isOut(mon, active) -> tr("OUT") to Color(0xFF6E7C88)
+                                            isOut(mon, active, party) -> tr("OUT") to Color(0xFF6E7C88)
                                             else -> null
                                         }
                                     },
-                                    enabled = { enabled && canSendIn(it, active) }, pressesGame = true,
+                                    enabled = { enabled && canSendIn(it, active, party) }, pressesGame = true,
                                     onClick = { battleInput?.switchTo(it.personality) },
                                 )
                                 Spacer(Modifier.width(u(10f)))

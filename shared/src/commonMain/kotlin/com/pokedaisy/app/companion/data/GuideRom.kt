@@ -176,6 +176,12 @@ fun GuideTables.otherTimeSetOf(group: Int, num: Int, p: SaveProgress?): Int? =
 /** Whether [set] (from [wildSetOf] / [otherTimeSetOf]) is the night's. */
 fun GuideTables.isNightSet(set: Int): Boolean = wildSetVar?.let { set == it.nightSet } ?: timeOfDayWild?.let { set == it.night } ?: (set == 1)
 
+/** Whether map [group].[num]'s other time-of-day set ([otherTimeSetOf]) is the night's: its own Pokémon go under AT NIGHT,
+ * else BY DAY. By the game's own sets, never a set number (Heart and Soul's night is its fourth: the HUD's WILD of
+ * 1.7.2's betas called its day-only Pokémon AT NIGHT after dark, a Discord report). */
+fun GuideTables.otherTimeIsNight(group: Int, num: Int, p: SaveProgress?): Boolean =
+    otherTimeSetOf(group, num, p)?.let { isNightSet(it) } == true
+
 /** A WildPokemonHeader's size and the pointer slot (after the 4-byte map id) of each method. */
 /** A WildPokemonHeader's own shape: which pointer each method's table is (by its place after the map id), [sand] the
  * walking-on-sand table some games add (-1 = none), and the game's [odds]. */

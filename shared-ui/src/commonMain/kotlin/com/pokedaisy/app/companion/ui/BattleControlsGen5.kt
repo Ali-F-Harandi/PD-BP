@@ -1015,7 +1015,7 @@ private fun Gen5PartyPicker(
 ) {
     CompanionBackHandler(enabled = !busy, onBack = onBack)
     val best = remember(party, foe, active, showHints) { if (showHints) recommendedSwitch(party, foe, active) else null }
-    val cursor = party.indexOfFirst { it == best }.takeIf { it >= 0 } ?: party.indexOfFirst { isOut(it, active) }
+    val cursor = party.indexOfFirst { it == best }.takeIf { it >= 0 } ?: party.indexOfFirst { isOut(it, active, party) }
     val enabled = battleInput != null && !busy
     val canPreview = showHints && numbersFoe != null
     val (held, shown) = rememberHeldRow(canPreview, previewHeld)
@@ -1028,8 +1028,8 @@ private fun Gen5PartyPicker(
     for (i in 0 until 6) {
         val l = g.snap(gap + (i % 2) * (slotW + gap))
         val t = g.snap(gap + (i / 2) * (slotH + gap))
-        PartySlot(g, Rect(l, t, l + slotW, t + slotH), party.getOrNull(i), i == cursor, best, active, enabled,
-            hold = Modifier.holdRow(canPreview && party.getOrNull(i)?.let { canSendIn(it, active) } == true, i, held)) { mon ->
+        PartySlot(g, Rect(l, t, l + slotW, t + slotH), party.getOrNull(i), i == cursor, best, active, party, enabled,
+            hold = Modifier.holdRow(canPreview && party.getOrNull(i)?.let { canSendIn(it, active, party) } == true, i, held)) { mon ->
             battleInput?.switchTo(mon.personality, i)
         }
     }
@@ -1061,7 +1061,7 @@ private fun Gen5PartyPicker(
 
 @Composable
 private fun PartySlot(
-    g: G5, rect: Rect, mon: MonView?, selected: Boolean, best: MonView?, active: List<MonView>, enabled: Boolean,
+    g: G5, rect: Rect, mon: MonView?, selected: Boolean, best: MonView?, active: List<MonView>, party: List<MonView>, enabled: Boolean,
     hold: Modifier = Modifier, onPick: (MonView) -> Unit,
 ) {
     val d = g.d
@@ -1074,7 +1074,7 @@ private fun PartySlot(
         fainted -> FaintRim
         else -> GreenRim
     }
-    val canPick = mon != null && canSendIn(mon, active)
+    val canPick = mon != null && canSendIn(mon, active, party)
     Gen5Button(
         g, rect, enabled = enabled && canPick, pressesGame = true, focusFirst = selected, hold = hold,
         draw = { pressed ->
@@ -1107,13 +1107,13 @@ private fun PartySlot(
         },
         onClick = { mon?.let(onPick) },
     ) {
-        if (mon != null) SlotWords(g, rect, mon, best, active)
+        if (mon != null) SlotWords(g, rect, mon, best, active, party)
     }
 }
 
 /** A slot's icon and words, where the game puts them: the name beside the icon, HP in the strip, level and HP under. */
 @Composable
-private fun SlotWords(g: G5, rect: Rect, mon: MonView, best: MonView?, active: List<MonView>) {
+private fun SlotWords(g: G5, rect: Rect, mon: MonView, best: MonView?, active: List<MonView>, party: List<MonView>) {
     val d = g.d
     val m = g5Metrics(g, 1f)
     val density = LocalDensity.current
@@ -1135,7 +1135,7 @@ private fun SlotWords(g: G5, rect: Rect, mon: MonView, best: MonView?, active: L
         // Ours: BEST (BATTLE HINTS' pick) / OUT on the rim's top right.
         val tag = when {
             mon == best -> tr("BEST") to SuggestGold
-            isOut(mon, active) -> tr("OUT") to VerdictGrey
+            isOut(mon, active, party) -> tr("OUT") to VerdictGrey
             else -> null
         }
         tag?.let { (text, color) -> Box(Modifier.align(Alignment.TopEnd).offset(x = dp(-d * 10), y = dp(-d))) { VerdictPill(text, color) } }

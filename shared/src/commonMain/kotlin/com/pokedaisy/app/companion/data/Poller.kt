@@ -1761,6 +1761,8 @@ class TelemetrySampler {
         // Its second build (a later release of the "+" patch, no version in the game): the first's code, RAM and ROM
         // tables, its own places and map boxes (NATIVE_LIGHT_PLATINUM_B).
         const val LIGHT_PLATINUM_PLUS_B_UNVERSIONED_SHA1 = "a4dc4641d54b41bda3a89b6180a3d2cb86b3f24e"
+        // The game itself, without the "+" patch: known only so the save editor turns its saves away (Gen3SaveReader).
+        const val LIGHT_PLATINUM_UNVERSIONED_SHA1 = "ff84d28fd4facb4f137d5ab96864bbd6e238cbe2"
 
         /** The config of a Ruby / Sapphire hack edited in place that runs on retail's RAM (Royal Sapphire), or null.
          * Its ROM is bigger than retail's, so [detect] and [RomSupportClassifier] ask this before turning a

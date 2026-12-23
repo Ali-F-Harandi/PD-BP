@@ -88,7 +88,7 @@ class IosSaveToolsTest {
         assertEquals(IosSaveGen.GEN3, iosSaveGen(em))
         assertEquals(IosSaveGen.GEN4, iosSaveGen(hg))
         assertEquals(IosSaveGen.GEN4, iosSaveGen(pt))
-        assertNull(iosSaveGen(ptRev0))
+        assertEquals(IosSaveGen.GEN4, iosSaveGen(ptRev0))
         assertEquals(IosSaveGen.GEN4, iosSaveGen(dp))
         assertEquals(IosSaveGen.GEN5, iosSaveGen(bw))
         assertEquals(IosSaveGen.GEN5, iosSaveGen(b2))
@@ -96,28 +96,28 @@ class IosSaveToolsTest {
 
         assertTrue(isIosDsSaveMenuEligible(hg))
         assertTrue(isIosDsSaveMenuEligible(bw))
-        assertFalse(isIosDsSaveMenuEligible(ptRev0))
+        assertTrue(isIosDsSaveMenuEligible(ptRev0))
         assertFalse(isIosDsSaveMenuEligible(otherDs))
 
         val all = listOf(fr, em, hg, pt, ptRev0, dp, bw, b2, otherDs)
         val scanned = scanIosSaveCandidates(all)
-        assertEquals(listOf(fr, em, hg, pt, dp, bw, b2), scanned.map { it.path })
+        assertEquals(listOf(fr, em, hg, pt, ptRev0, dp, bw, b2), scanned.map { it.path })
         assertEquals(listOf(fr, em), editableIosGames(all, gen = IosSaveGen.GEN3))
-        assertEquals(listOf(hg, pt, dp), editableIosGames(all, gen = IosSaveGen.GEN4))
+        assertEquals(listOf(hg, pt, ptRev0, dp), editableIosGames(all, gen = IosSaveGen.GEN4))
         assertEquals(listOf(bw, b2), editableIosGames(all, gen = IosSaveGen.GEN5))
 
         // Same-gen trade partners only (both pre-scanned production overload and convenience overload)
         assertEquals(listOf(em), iosTradePartners(scanned, fr).map { it.path })
-        assertEquals(listOf(pt, dp), iosTradePartners(scanned, hg).map { it.path })
+        assertEquals(listOf(pt, ptRev0, dp), iosTradePartners(scanned, hg).map { it.path })
         assertEquals(listOf(b2), iosTradePartners(scanned, bw).map { it.path })
         assertEquals(listOf(em), iosTradePartners(all, fr, IosSaveGen.GEN3))
-        assertEquals(listOf(pt, dp), iosTradePartners(all, hg, IosSaveGen.GEN4))
+        assertEquals(listOf(pt, ptRev0, dp), iosTradePartners(all, hg, IosSaveGen.GEN4))
         assertEquals(listOf(b2), iosTradePartners(all, bw, IosSaveGen.GEN5))
 
         // MissingDex candidate generations match Android
         assertEquals(listOf(em), iosMissingCandidates(all, fr, IosSaveGen.GEN3))
-        assertEquals(listOf(fr, em, pt, dp), iosMissingCandidates(all, hg, IosSaveGen.GEN4))
-        assertEquals(listOf(hg, pt, dp, b2), iosMissingCandidates(all, bw, IosSaveGen.GEN5))
+        assertEquals(listOf(fr, em, pt, ptRev0, dp), iosMissingCandidates(all, hg, IosSaveGen.GEN4))
+        assertEquals(listOf(hg, pt, ptRev0, dp, b2), iosMissingCandidates(all, bw, IosSaveGen.GEN5))
     }
 
     @Test fun sameBasenameGbaAndNdsResolvesToMatchingSave() = withWorkspace { ws ->

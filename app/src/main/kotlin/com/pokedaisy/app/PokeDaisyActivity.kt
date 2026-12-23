@@ -680,7 +680,7 @@ class PokeDaisyActivity : Activity(), GameSettingsScope {
                         ?: dsSwitchBattle5()?.let { com.pokedaisy.app.companion.data.gen5SwitchSlot(r, it, personality, slot) }
                 }.getOrNull() ?: return
                 engine.battleDsSwitchTo(place)
-            } else engine.battleSwitchTo(personality)
+            } else engine.battleSwitchTo(personality, slot)
         }
         override val undoTurns get() = if (::engine.isInitialized && n3ds == null) engine.playback.battleUndo.turns else 0
         override fun undoTurn() { if (::engine.isInitialized) engine.requestUndoTurn() }
@@ -5311,17 +5311,30 @@ class PokeDaisyActivity : Activity(), GameSettingsScope {
             return
         }
         // The save's copy with the player's other saves (N3dsSaves.copyFor): one edited there comes in before the boot.
-        n3dsSaveCopy = com.pokedaisy.app.n3ds.N3dsSaves.copyFor(this, romFile)
-        n3dsSaveCopy?.let { copy ->
-            when (val r = com.pokedaisy.app.n3ds.N3dsSaves.importIfNewer(com.pokedaisy.app.n3ds.N3dsSaves.root(this), header.titleId, copy)) {
-                is GameSaves.Result.Loaded -> showHud(com.pokedaisy.app.companion.i18n.tr("Save loaded from {0}", copy.name))
-                is GameSaves.Result.Failed -> showHud(r.reason)
-                null -> Unit
+        // Both steps read and write the save's files, so they run on the game's thread (N3dsSession.beforeBoot).
+        val saveCopy = com.pokedaisy.app.n3ds.N3dsSaves.copyFor(this, romFile)
+        n3dsSaveCopy = saveCopy
+        val saveRoot = com.pokedaisy.app.n3ds.N3dsSaves.root(this)
+        val appContext = applicationContext
+        val beforeBoot: () -> Boolean = beforeBoot@{
+          try {
+            saveCopy?.let { copy ->
+                when (val r = com.pokedaisy.app.n3ds.N3dsSaves.importIfNewer(saveRoot, header.titleId, copy)) {
+                    is GameSaves.Result.Loaded -> runOnUiThread { showHud(com.pokedaisy.app.companion.i18n.tr("Save loaded from {0}", copy.name)) }
+                    // The edit stays where it is for the next try: a game played on without it would write over it at its close.
+                    is GameSaves.Result.Failed -> { runOnUiThread { startCover.hide(); showHud(r.reason) }; return@beforeBoot false }
+                    null -> Unit
+                }
             }
-        }
-        when (val ready = com.pokedaisy.app.n3ds.N3dsSaves.prepare(this, header.titleId)) {
-            is com.pokedaisy.app.n3ds.N3dsSaves.Ready.Refused -> { startCover.hide(); showHud(ready.reason); return }
-            com.pokedaisy.app.n3ds.N3dsSaves.Ready.Ok -> Unit
+            when (val ready = com.pokedaisy.app.n3ds.N3dsSaves.prepare(appContext, header.titleId)) {
+                is com.pokedaisy.app.n3ds.N3dsSaves.Ready.Refused -> { runOnUiThread { startCover.hide(); showHud(com.pokedaisy.app.companion.i18n.tr(ready.reason)) }; false }
+                com.pokedaisy.app.n3ds.N3dsSaves.Ready.Ok -> true
+            }
+          } catch (e: Exception) { // the save's files couldn't be read or written: no boot over a save left half done
+            Log.w("pokedaisy/n3ds", "the save's work before the boot failed", e)
+            runOnUiThread { startCover.hide(); showHud(com.pokedaisy.app.companion.i18n.tr(com.pokedaisy.app.n3ds.N3dsSaves.NOT_READY)) }
+            false
+          }
         }
         romData = romFile
         CrashReports.n3dsStarted(
@@ -5364,6 +5377,7 @@ class PokeDaisyActivity : Activity(), GameSettingsScope {
             onFieldHeld = { n3dsFieldHeld.value = it },
             onRepelLow = { steps -> n3ds?.let { n3dsAutoRefill(telemetry.snapshot.value, it, steps) } },
             core = com.pokedaisy.app.n3ds.N3dsNative.chosen(this),
+            beforeBoot = beforeBoot,
         )
         session.setResolution(Prefs(this).n3dsResolution)
         session.wantsWild = { Prefs(this).wildEncounters > 0 }
@@ -5488,20 +5502,25 @@ class PokeDaisyActivity : Activity(), GameSettingsScope {
      */
     private fun resumeN3ds(session: com.pokedaisy.app.n3ds.N3dsSession) {
         val (state, save) = n3dsResumeTarget(session) ?: return
-        val verdict = runCatching { com.pokedaisy.app.n3ds.N3dsResume.check(state, save, session.core.name) }
-            .getOrDefault(com.pokedaisy.app.n3ds.N3dsResume.Verdict.NONE)
-        Log.i("pokedaisy/n3ds", "resume: $verdict")
-        when (verdict) {
-            com.pokedaisy.app.n3ds.N3dsResume.Verdict.LOAD -> Unit
-            com.pokedaisy.app.n3ds.N3dsResume.Verdict.SAVE_CHANGED -> { com.pokedaisy.app.n3ds.N3dsResume.setAside(state); return }
-            else -> return
-        }
+        if (!state.isFile) return
         var restored = false
+        val skipped = java.util.concurrent.atomic.AtomicBoolean(false) // set on the waiting thread, read on the UI's
         // The cover stays over the boot until the state is in: the title screen never flashes up first.
         startCover.show(libraryTitle) { if (restored) gameFrames() else 0L }
-        session.loadStateWhenUp(state) { loaded ->
+        // The state is checked against the save once the save's work before the boot is done (on the game's thread): a
+        // copy the player edited comes in there, and a state older than it must be set aside, never loaded over it.
+        val check = check@{
+            val verdict = runCatching { com.pokedaisy.app.n3ds.N3dsResume.check(state, save, session.core.name) }
+                .getOrDefault(com.pokedaisy.app.n3ds.N3dsResume.Verdict.NONE)
+            Log.i("pokedaisy/n3ds", "resume: $verdict")
+            if (verdict == com.pokedaisy.app.n3ds.N3dsResume.Verdict.SAVE_CHANGED) com.pokedaisy.app.n3ds.N3dsResume.setAside(state)
+            skipped.set(verdict != com.pokedaisy.app.n3ds.N3dsResume.Verdict.LOAD)
+            !skipped.get()
+        }
+        session.loadStateWhenUp(state, check) { loaded ->
             restored = true
-            if (!loaded && n3ds === session) showHud(com.pokedaisy.app.companion.i18n.tr("Couldn't pick up where you were: the game started from its save."))
+            if (!loaded && !skipped.get() && !session.gaveUp && n3ds === session)
+                showHud(com.pokedaisy.app.companion.i18n.tr("Couldn't pick up where you were: the game started from its save."))
         }
     }
 

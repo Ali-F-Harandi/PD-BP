@@ -59,6 +59,9 @@ class HeartAndSoulGuideTest {
         assertEquals(3, t.otherTimeSetOf(0, 11, at(12)))
         assertEquals(1, t.otherTimeSetOf(0, 11, at(22)))
         assertTrue(t.isNightSet(3) && !t.isNightSet(1))
+        // The HUD's WILD heading for the other set: AT NIGHT by day, BY DAY after dark (it said AT NIGHT at 21:49).
+        for (h in listOf(7, 12, 18)) assertTrue("$h:00", t.otherTimeIsNight(0, 11, at(h)))
+        for (h in listOf(19, 22, 3)) assertFalse("$h:00", t.otherTimeIsNight(0, 11, at(h)))
         val day = GuideRomSource.encounters(t, 0, 11, 1)!!.grass.map { it.species }
         val night = GuideRomSource.encounters(t, 0, 11, 3)!!.grass.map { it.species }
         assertEquals(day, GuideRomSource.encounters(t, 0, 11, 0)!!.grass.map { it.species }) // morning reads the day's

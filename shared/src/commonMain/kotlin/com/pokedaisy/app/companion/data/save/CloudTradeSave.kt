@@ -61,7 +61,7 @@ sealed class CloudTradeSave {
         override val pc get() = editor.data.boxes.flatMapIndexed { box, b -> b.mons.mapIndexedNotNull { slot, m -> if (m.isEmpty) null else BoxSlot(box, slot) to m } }
         override fun record(at: BoxSlot) = Gen3CloudTrade.record(editor, at)
         override fun takeOut(at: BoxSlot) = Gen3CloudTrade.takeOut(editor, at)
-        override fun holds(record: ByteArray) = read(record).let { !it.isEmpty && Gen3CloudTrade.holds(editor, it.personality, it.otId) }
+        override fun holds(record: ByteArray) = read(record).let { !it.isEmpty && Gen3CloudTrade.holds(editor, it) }
         override fun receive(record: ByteArray, partner: ByteArray?) = Gen3CloudTrade.receive(editor, record, Gen3CloudTrade.evolution(read(record), side))
         override fun afterTrade(partner: Facts) = Gen3CloudTrade.afterTrade(editor, partner.family)
         /** The other game as a side; a hack of this one's family reads with this side's rules (the same hack's). */
@@ -92,8 +92,7 @@ sealed class CloudTradeSave {
         override fun takeOut(at: BoxSlot) = editor.takeOut(MonRef.Pc(at))
         override fun holds(record: ByteArray): Boolean {
             val m = read(record)
-            return !m.isEmpty && (pc.any { (_, p) -> p.personality == m.personality && p.otTid == m.otTid && p.otSid == m.otSid } ||
-                editor.data.partyMons.any { p -> p.mon.personality == m.personality && p.mon.otTid == m.otTid && p.mon.otSid == m.otSid })
+            return !m.isEmpty && (pc.any { (_, p) -> p.sameAs(m) } || editor.data.partyMons.any { p -> p.mon.sameAs(m) })
         }
         override fun receive(record: ByteArray, partner: ByteArray?): BoxSlot {
             val m = read(record)
@@ -148,8 +147,7 @@ sealed class CloudTradeSave {
         override fun takeOut(at: BoxSlot) = editor.takeOut(MonRef.Pc(at))
         override fun holds(record: ByteArray): Boolean {
             val m = read(record)
-            return !m.isEmpty && (pc.any { (_, p) -> p.personality == m.personality && p.otTid == m.otTid && p.otSid == m.otSid } ||
-                editor.data.partyMons.any { p -> p.mon.personality == m.personality && p.mon.otTid == m.otTid && p.mon.otSid == m.otSid })
+            return !m.isEmpty && (pc.any { (_, p) -> p.sameAs(m) } || editor.data.partyMons.any { p -> p.mon.sameAs(m) })
         }
         override fun receive(record: ByteArray, partner: ByteArray?): BoxSlot {
             val m = read(record)

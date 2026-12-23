@@ -90,5 +90,6 @@ class GameBattleInput(
     override fun selectMove(moveIndex: Int) = controller.selectMove(moveIndex)
     override fun back() = controller.back()
     override fun switchTo(personality: Long) = controller.switchTo(personality)
+    override fun switchTo(personality: Long, slot: Int) = controller.switchTo(personality, slot)
     fun cancel() = controller.cancel()
 }

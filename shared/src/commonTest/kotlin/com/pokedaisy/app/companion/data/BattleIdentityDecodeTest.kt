@@ -36,6 +36,20 @@ class BattleIdentityDecodeTest {
         assertEquals(secondStats, s.battlePlayer.single().stats)
     }
 
+    /** A Ninjask and the Shedinja left behind as it evolved share a personality: each battler gets its own record's stats. */
+    @Test fun ofTwoWithOnePersonalityTheBattlersOwnStatsAreFound() {
+        val ninjask = first.copy(species = 302, hp = 70, maxHp = 70)
+        val shedinja = first.copy(species = 303, hp = 1, maxHp = 1, stats = secondStats)
+        for ((mon, stats) in listOf(ninjask to firstStats, shedinja to secondStats)) {
+            val battler = empty.copy(species = mon.species, level = 36, hp = mon.hp, maxHp = mon.maxHp, personality = 11)
+            val s = buildSnapshotView(Telemetry(frameCounter = 1, inBattle = true, isDoubleBattle = false,
+                mapGroup = 0, mapNum = 0, regionMapSectionId = 0, x = 0, y = 0, facingDirection = 0,
+                partyCount = 2, party = listOf(ninjask, shedinja), battleMons = listOf(battler, empty, empty, empty),
+                itemCount = 0, items = emptyList()))
+            assertEquals(stats, s.battlePlayer.single().stats)
+        }
+    }
+
     @Test fun anUnknownOrUnmatchedIdentityKeepsTheSpeciesLevelAndHpMatching() {
         assertEquals(firstStats, snapshot(0).battlePlayer.single().stats)
         // A battler is always in its own party: a personality that matches no one was read at a wrong offset, so the

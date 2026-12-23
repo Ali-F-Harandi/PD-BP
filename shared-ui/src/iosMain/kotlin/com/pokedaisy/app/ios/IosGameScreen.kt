@@ -391,7 +391,16 @@ internal class IosGameScreen(
         val up = dsBattleMenu.mode != 0
         val modal = modalInputCaptured
         val upright = portrait
-        LaunchedEffect(up, modal, upright) { syncDsBattleCapture(up) }
+        LaunchedEffect(up, modal, upright) {
+            syncDsBattleCapture(up)
+            // The game paused, a key being bound or the stage not on yet aren't Compose state: a strip that came up while
+            // one of them held never got the buttons until a modal opened and closed (Discord, HeartGold on an iPhone,
+            // ONE SCREEN: the D-pad moved nothing until the companion was opened). Asked again until it has them.
+            while (up && !dsBattleCaptured) {
+                delay(250)
+                syncDsBattleCapture(true)
+            }
+        }
     }
 
     /** Clears hidden DS battle strip ownership, mode, tab elevation, and touch cover (e.g. on portrait rotation or dispose). */
@@ -878,6 +887,7 @@ internal class IosGameScreen(
                     }
                 },
                 dismissSideOnGameTap = { !visible }, chromeModifier = chromeTabs,
+                tabletopPanelUnderControls = true,
                 onFrames = { measured, _ -> frames = measured; touch.stage = stage(measured, visible, upright = foldLayout.touchUpright) })
         }
     }

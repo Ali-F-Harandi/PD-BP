@@ -249,8 +249,13 @@ class HuntCounter {
                 for (mon in partyNow) {
                     val wasEgg = before[mon.personality]
                     val hatched = wasEgg == true && !mon.isEgg
-                    // A gift or a starter: only a RESETS hunt looks (else a shiny taken out of the PC would count).
-                    val joined = method == HuntMethod.RESETS && wasEgg == null && !mon.isEgg && sinceBattle > JUST_CAUGHT_SAMPLES
+                    // A gift or a starter: only a RESETS hunt looks (else a shiny taken out of the PC would count). One
+                    // that joins a party read empty since the load is the try whatever battle was read just before: nothing
+                    // is caught with no party, and a DS game's memory still holds the last try's battle (the rival's, right
+                    // after Black's starter) while it boots again, which made every reset after the first one too soon after
+                    // a battle to count (Discord, 1.7.2-beta.6: a Black / White starter hunt counted one reset, then none).
+                    val joined = method == HuntMethod.RESETS && wasEgg == null && !mon.isEgg &&
+                        (sinceBattle > JUST_CAUGHT_SAMPLES || before.isEmpty())
                     if (hatched && method == HuntMethod.EGGS) add++
                     if (joined) rolled(mon)
                     if ((hatched || joined) && mon.shiny && shiny == null) shiny = mon

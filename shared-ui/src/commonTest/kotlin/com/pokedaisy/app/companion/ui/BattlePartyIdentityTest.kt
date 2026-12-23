@@ -62,6 +62,27 @@ class BattlePartyIdentityTest {
         } finally { com.pokedaisy.app.companion.data.activeGame = game }
     }
 
+    /** A Ninjask and the Shedinja left behind as it evolved: one personality, two Pokémon (Emerald, Discord 2026-12-22: both
+     * read OUT / BEST). */
+    @Test fun ofTwoWithOnePersonalityOnlyTheOneInBattleIsOut() {
+        val ninjask = first.copy(species = 302, maxHp = 70, hp = 70)
+        val shedinja = first.copy(species = 303, maxHp = 1, hp = 1)
+        val party = listOf(second, ninjask, shedinja)
+        for ((battler, bench) in listOf(ninjask to shedinja, shedinja to ninjask)) {
+            assertTrue(isOut(battler, listOf(battler.copy(hp = 1)), party))
+            assertFalse(isOut(bench, listOf(battler), party))
+            assertTrue(canSendIn(bench, listOf(battler), party))
+            assertFalse(canSendIn(battler, listOf(battler), party))
+        }
+        // Both out in a double battle.
+        assertFalse(canSendIn(ninjask, listOf(ninjask, shedinja), party))
+        assertFalse(canSendIn(shedinja, listOf(ninjask, shedinja), party))
+        // Transformed, it's still told by its level and HP; and one with no twin needs neither.
+        assertTrue(isOut(ninjask, listOf(ninjask.copy(species = 132)), party))
+        assertFalse(isOut(shedinja, listOf(ninjask.copy(species = 132)), party))
+        assertTrue(isOut(second, listOf(second.copy(species = 132, level = 1, maxHp = 9)), party))
+    }
+
     @Test fun doublesExcludeBothActiveIdentitiesButNotALookalikeBenchMember() {
         val third = first.copy(personality = 13)
         assertFalse(canSendIn(first, listOf(first, second)))

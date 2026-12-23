@@ -51,6 +51,12 @@ class N3dsSession(
     private val onRepelLow: (Int) -> Unit = {},
     /** The core it runs on (3DS CORE, [N3dsNative.chosen]): bound on the game thread before the boot. */
     val core: com.pokedaisy.app.companion.N3dsCore = com.pokedaisy.app.companion.N3dsCore.AZAHAR,
+    /**
+     * The save's work before the boot ([N3dsSaves.importIfNewer], [N3dsSaves.prepare]), on the game thread once the game
+     * before this one has stopped: never on the UI thread, where a slow SD card froze the app as the game opened (an ANR
+     * in 1.7.2 beta 5). False = don't boot (it says why itself).
+     */
+    private val beforeBoot: () -> Boolean = { true },
 ) {
     val topView = SurfaceView(context)
     /** Over the top screen when it floats in (ONE SCREEN): drawn above the other surfaces. */
@@ -106,6 +112,11 @@ class N3dsSession(
     /** Stopped for good: its surface callbacks no longer touch the native surfaces (the next game's by then). */
     @Volatile private var retired = false
 
+    /** The game thread ended before the core was up (the save's work refused the boot, no core, left meanwhile):
+     * nothing will come up, so [loadStateWhenUp] stops waiting. */
+    @Volatile var gaveUp = false
+        private set
+
     /** Asked for by the activity once the game should play; it starts when both surfaces are there. */
     @Volatile private var wanted = false
 
@@ -127,18 +138,31 @@ class N3dsSession(
             // The game before this one may still be shutting down ([stop]): Azahar is one per process.
             // (Its RESUME GAMES' state comes first: a few seconds more at most.)
             runCatching { stopping?.join(STOP_WAIT_MS * 3) }
+            // A failure there refuses the boot: a save left without its format file or its backup must not boot.
+            // Left meanwhile (stop gives up waiting for a core that never came): nothing boots either.
+            if (!runCatching(beforeBoot).getOrElse { Log.w(TAG, "the save's work before the boot failed", it); false } || retired) {
+                running = false
+                gaveUp = true
+                return@Thread
+            }
             // 3DS CORE: this game's core gets the natives (docs/plans/azahar-rf-core.md). The surfaces went to the core
             // bound before (surfaceChanged on the UI thread): that one lets them go, this one takes them.
             if (N3dsNative.bound != core) {
                 if (N3dsNative.bound != null) { N3dsNative.setSurface(0, null); N3dsNative.setSurface(1, null) }
                 if (!N3dsNative.use(core)) {
                     running = false
+                    gaveUp = true
                     Log.w(TAG, "${core.label} isn't here")
                     ui.post { onEnded(CORE_MISSING) }
                     return@Thread
                 }
                 if (topReady) N3dsNative.setSurface(0, topView.holder.surface)
                 if (touchReady) N3dsNative.setSurface(1, touchView.holder.surface)
+            }
+            if (retired) { // left while the core was loading: stop didn't wait for it
+                running = false
+                gaveUp = true
+                return@Thread
             }
             coreReady = true
             // A pause asked for while the core was loading.
@@ -421,14 +445,21 @@ class N3dsSession(
     }
 
     /** [loadState] once the game has booted (Azahar takes no state before that): tried every [RETRY_MS] for up to
-     * [BOOT_WAIT_MS]; [done] on the UI thread. For a game restarted where it was ([PokeDaisyActivity]'s turn). */
-    fun loadStateWhenUp(file: File, done: (Boolean) -> Unit) {
+     * [BOOT_WAIT_MS]; [done] on the UI thread. For a game restarted where it was ([PokeDaisyActivity]'s turn). [check]
+     * first, once, after the save's work before the boot: false loads nothing. A boot that gave up ([gaveUp]) ends the wait. */
+    fun loadStateWhenUp(file: File, check: (() -> Boolean)? = null, done: (Boolean) -> Unit) {
         if (!file.isFile) return done(false)
         Thread {
             val until = android.os.SystemClock.uptimeMillis() + BOOT_WAIT_MS
             var ok = false
-            while (!ok && !retired && android.os.SystemClock.uptimeMillis() < until) {
-                ok = coreReady && running && N3dsNative.loadState(file.absolutePath)
+            var checked = check == null
+            while (!ok && !retired && !gaveUp && android.os.SystemClock.uptimeMillis() < until) {
+                // [check] once the save's work before the boot is done (an edited copy brought in): coreReady comes after it.
+                if (!checked && coreReady) {
+                    checked = true
+                    if (!runCatching(check!!).getOrDefault(false)) break
+                }
+                ok = checked && coreReady && running && N3dsNative.loadState(file.absolutePath)
                 if (!ok) Thread.sleep(RETRY_MS)
             }
             if (ok) stateLoaded()

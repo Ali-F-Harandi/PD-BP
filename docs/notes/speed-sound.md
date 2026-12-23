@@ -41,6 +41,13 @@ none yet - R/S's PokéNav map has no clean "open" flag), and`EmulatorEngine` cap
 speed at 1x while one is non-null - FF stays on and resumes on close. Verified headless
 (`call ShowTownMap`: 0 on the field, set while open, 0 after B).
 
+**A streamed DS song has no STEADY** (`pk_nds_music_stream.h`, every DS core and host): a recording the ARM9 reads off the cart
+piece by piece into a buffer two channels loop, so the copy, its ARM9 stopped, repeated the same half second (Boundless Black 2's
+2447, 2453, 2481, and a part of Black 2's opening). `pk_nds*_bgm` says -1 for one, so it plays SPED-UP like a cart with no song
+mapped; copying again can't help. Told by a looped channel's bytes changing under it, a sound capture unit's buffer left out (the
+hardware's reverb on channels 1 and 3, Platinum's opening: without that, Platinum lost STEADY). Headless: `nds_dump`'s `livewav` prints
+the frames it takes for streamed, `dsp_dump`'s `steady` says when a song gets no copy.
+
 **FF MUSIC** (SETTINGS: STEADY / SPED-UP / OFF, `FfMusicMode`, in that order - OFF last).
 SPED-UP plays the core's own audio box-filtered down to real time, written non-blocking so FF is
 never paced by the audio device. STEADY loops a clean clip of the song playing (`FfMusicPlayer`,

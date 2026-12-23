@@ -85,7 +85,7 @@
       },
       {
         "source": "/downloads/latest/:file",
-        "destination": "/dl/v1.7.1/:file",
+        "destination": "/dl/v1.7.2/:file",
         "type": 302
       },
       {
@@ -100,7 +100,7 @@
       },
       {
         "source": "/releases/latest",
-        "destination": "/releases/v1.7.1/",
+        "destination": "/releases/v1.7.2/",
         "type": 302
       },
       {

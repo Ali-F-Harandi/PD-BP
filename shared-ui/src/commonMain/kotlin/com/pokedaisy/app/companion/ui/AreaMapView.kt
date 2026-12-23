@@ -280,8 +280,9 @@ fun AreaMapPane(
                         val fit = minOf(room.x / image.width, room.y / image.height)
                         val scale = scaleIn(fit)
                         val s0 = scale ?: fit
-                        val s1 = (s0 * zoom).coerceIn(fit, gbaPx * MAX_ZOOM)
-                        if (s1 <= fit * 1.001f && s0 * zoom <= fit) { AreaMapChoice.zoom = null; pan = Offset.Zero; return@detectTransformGestures }
+                        if (!areaCanZoom(fit, gbaPx)) return@detectTransformGestures
+                        val s1 = areaPinch(s0 * zoom, fit, gbaPx)
+                            ?: run { AreaMapChoice.zoom = null; pan = Offset.Zero; return@detectTransformGestures }
                         val f = focus() ?: Offset(image.width / 2f, image.height / 2f)
                         // Where the map's corner is now, then zoomed about the fingers and moved with them.
                         val left0 = areaPlace(image.width * s0, room.x, f.x * s0, if (scale == null) 0f else pan.x, fitted = scale == null)
@@ -353,6 +354,14 @@ fun AreaMapPane(
 
 /** How far two fingers zoom an AREA map: this many times the game's own size. */
 private const val MAX_ZOOM = 4f
+
+/** Whether a map [fit] screen pixels a map pixel when fitted leaves a pinch any room: a small map on a big screen is
+ * past [MAX_ZOOM] already ([gbaPx]: the game's own size). A pinch there does nothing, the other maps' zoom kept. */
+internal fun areaCanZoom(fit: Float, gbaPx: Float): Boolean = fit < gbaPx * MAX_ZOOM
+
+/** The scale a pinch to [wanted] ends at on a map that can zoom ([areaCanZoom]); null = back to fitted. */
+internal fun areaPinch(wanted: Float, fit: Float, gbaPx: Float): Float? =
+    if (wanted <= fit) null else minOf(wanted, gbaPx * MAX_ZOOM)
 
 /** Where a map [len] long starts in [room]: centred when it fits (or [fitted]), else [focus] in the middle moved by
  * [pan], kept covering the room. */

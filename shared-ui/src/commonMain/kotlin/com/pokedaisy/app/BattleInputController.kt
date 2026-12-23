@@ -271,6 +271,8 @@ class BattleInputController(
     // [switchTo] in flight: the chosen mon's personality, where the closed
     // loop is, and counters that keep a stuck menu from blocking input forever.
     private var switchTarget: Long? = null
+    /** [switchTarget]'s record as it was at the tap, telling it from another with its personality; null = not read. */
+    private var switchRecord: ByteArray? = null
     private var switchPhase = SwitchPhase.WAIT_MENU
     private var switchFrames = 0
     private var switchPresses = 0
@@ -414,12 +416,15 @@ class BattleInputController(
      * really reorders gPlayerParty while it's open), so the mon is looked up
      * there by personality, and DOWN is pressed until gPartyMenu.slotId is its
      * slot - no assumptions about where the cursor starts or how it wraps.
+     *
+     * [slot]: its place in gPlayerParty now, or -1. Two can share a personality (a Ninjask and the Shedinja left behind
+     * as it evolved, a cloned Pokémon), so the record there is kept and looked for in the menu's order ([slotOf]).
      */
-    fun switchTo(personality: Long) {
+    fun switchTo(personality: Long, slot: Int = -1) {
         synchronized(lock) {
             val addrs = switchAddrs
             if (addrs == null || personality == 0L) return
-            log("switchTo(pid=0x${personality.toString(16)}) lastKnownState=$lastKnownState")
+            log("switchTo(pid=0x${personality.toString(16)}, slot=$slot) lastKnownState=$lastKnownState")
             // A Game Boy game: refused before anything is pressed if the mon can't go in (not in the party, fainted,
             // already out) - the game would only say why and wait in its party menu.
             addrs.gb?.let { gb -> gbRefusal(gb, personality)?.let { why -> log("switch refused: $why"); return } }
@@ -431,6 +436,7 @@ class BattleInputController(
             gbSwitchPressed = false
             gbAPresses = 0
             switchTarget = personality
+            switchRecord = if (addrs.gb == null) recordAt(addrs, personality, slot) else null
             switchPhase = SwitchPhase.WAIT_MENU
             switchFrames = 0
             switchPresses = 0
@@ -641,10 +647,23 @@ class BattleInputController(
         return (0 until 6).count { Gfx.u32(raw, it * addrs.monStride) != 0L }.coerceAtLeast(1)
     }
 
-    /** gPlayerParty's slot holding [personality] (the menu's slot while it's open), or null. */
+    /** gPlayerParty's slot holding [personality] (the menu's slot while it's open), or null. Of several, the one whose
+     * record is [switchRecord]. */
     private fun slotOf(addrs: SwitchAddrs, personality: Long): Int? {
         val raw = runCatching { reader.readCoreMemory(addrs.party, 6 * addrs.monStride) }.getOrNull() ?: return null
-        return (0 until 6).firstOrNull { Gfx.u32(raw, it * addrs.monStride) == personality }
+        val slots = (0 until 6).filter { Gfx.u32(raw, it * addrs.monStride) == personality }
+        val record = switchRecord.takeIf { slots.size > 1 } ?: return slots.firstOrNull()
+        return slots.firstOrNull { raw.copyOfRange(it * addrs.monStride, it * addrs.monStride + record.size).contentEquals(record) }
+            ?: slots.first()
+    }
+
+    /** What [slotOf] tells twins apart by: the part of gPlayerParty's [slot] a PC box keeps too (its species, moves, EXP;
+     * not its HP or status), or null when [personality] isn't there. */
+    private fun recordAt(addrs: SwitchAddrs, personality: Long, slot: Int): ByteArray? {
+        if (slot !in 0 until 6) return null
+        val raw = runCatching { reader.readCoreMemory(addrs.party, 6 * addrs.monStride) }.getOrNull() ?: return null
+        val at = slot * addrs.monStride
+        return if (Gfx.u32(raw, at) == personality) raw.copyOfRange(at, at + minOf(BOX_MON_SIZE, addrs.monStride)) else null
     }
 
     private fun endSwitchLocked(why: String) {
@@ -1098,6 +1117,7 @@ class BattleInputController(
         private const val THROW_HOLD_FRAMES = 4
         private const val NUM_MOVE_ROWS = 3            // UPs that reach the top of a one-column move list from anywhere
         private const val PARTY_MENU_SLOT_ID = 9L      // struct PartyMenu.slotId, both games
+        private const val BOX_MON_SIZE = 80            // struct BoxPokemon, the start of a party record
         private const val PARTY_MENU_CANCEL = 7        // slotId on CANCEL (after the last mon), both games
         // struct Sprite (0x44 bytes, 64 of them): callback +0x1C, data[0] +0x2E, flags +0x3E (bit 0 in use, bit 2 invisible).
         private const val SPRITE_COUNT = 64
