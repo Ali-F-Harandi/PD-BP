@@ -54,6 +54,12 @@ pending-move watches: those once held the lock through the whole turn, so a leve
 waiting on A left the player stuck. Watches expire after 300 frames; a 1200-frame watchdog cancels any lockout.
 `BattleInputControllerTest`simulates the party menu.
 
+**A personality is not one Pokémon**: a Ninjask and the Shedinja left behind as it evolved share it, and so do clones (Emerald,
+2026-12-22: SWITCH sent in the other, both read OUT / BEST). `switchTo` takes the party place too and keeps that slot's 80-byte box
+record at the tap, to find it again in the menu's battle order; `isOut` / `canSendIn` take the party and go by species, level and HP
+among twins; `statsFor` the same. The C cores: `slot_of` and the DS driver's `switchTo`. Still keyed by personality alone: the
+NUZLOCKE run, where the two are one entry.
+
 **Faster picks (GitHub #33)**: FIGHT / BAG / RUN / a move used to walk blind - LEFT, UP, then RIGHT / DOWN, A, 20 frames
 after each direction (Unbound's move screen drops presses during its cursor fade): 46-90 frames a tap. Where the menus'
 cursors are known (`NativeConfig.actionCursor` / `moveCursor`: gActionSelectionCursor / gMoveSelectionCursor, a cell per
@@ -154,3 +160,8 @@ D-pad focus is the game's key cursor (magenta corner brackets). Look at it with 
 One screen's BATTLE BUTTONS follow it too (2026-11-16, players who picked GEN 4 on one screen saw no change): `BattleButtons(style)` ->
 `Gen5ActionButton` / `Gen5MoveRow` / `Gen5PartyRow` / `Gen5ListCancel` (end of BattleControlsGen5.kt: the same faces, rims and labels, a
 game pixel = the HUD's GBA pixel, laid out as the GEN 4 buttons and lists). `BattleButtonsScreenshotTest`'s `gen5*` renders them.
+
+**iOS DS battle strip and the buttons** (`IosGameScreen.DsBattleCaptureSync`): the strip takes the D-pad only while
+`syncDsBattleCapture` says so, and some of what it checks (`uiPaused`, `keyCapture`, `dsStageOn`) isn't Compose state. It is
+asked again every 250 ms while the strip is up without the buttons; before, a strip that came up during a pause kept its
+cursor still until a modal opened and closed (HeartGold, ONE SCREEN, 1.7.2 betas).

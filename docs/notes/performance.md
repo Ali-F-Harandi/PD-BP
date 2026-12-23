@@ -10,6 +10,10 @@ starts a frame) and `EmulatorView` waits on `publish`; at most one frame's worth
 hiccup the game raced through frames); the game surface asks for 60 Hz (`Surface.setFrameRate`, a hint), so a 120 Hz
 screen can drop to 60 while it's up. Not yet checked on a Thor - read `fps=` in logcat and `dumpsys SurfaceFlinger`.
 
+**Vsync pacing's band has hysteresis** (`EmulatorEngine.vsyncLock`, 1.7.2): it starts within 1.5% of the GBA's rate and keeps
+its refreshes a frame while the measure stays within 5%. A Pixel 8 Pro's ticks measured 57-62 Hz on its 60 Hz screen and the one
+band flipped vsync / timer every two seconds (`paced=` on the `fps=` line going 1, 0, 1), a skipped or doubled frame each time.
+
 **Fast-forward on the refresh (2026-10-13)**: a whole-number FF speed (2x / 3x / 4x on 60 Hz, `ffPerTick` =
 speed / refreshes per frame, `ffFramesPerRefresh`: 2x is 1 a refresh on 120 Hz - multiplying ran it at 8x, GitHub #64) runs its group of game frames back to back on each refresh tick and draws only the last
 (EXPAND's window too), so every displayed frame advances the same number of game frames. Timer-paced FF (frames every
@@ -78,7 +82,9 @@ makes that call: test a change here by turning a Samsung phone in a game, many t
 
 **Performance guards**: fonts come only from `PixelTypeface.kt`, built once per process (v1.1.0 built
 a 1 MB typeface per `GbaText` and crashed when tabs were switched quickly); `PerformanceGuardsTest`
-checks that, plus the GL unbind before `pkDeinit` and the native core lock. `cd ui-preview && gradle
+checks that, plus the GL unbind before `pkDeinit` and the native core lock. One emu thread at a time holds the core, in the whole process
+(`CoreLease`, from before `pkInit` to after `pkDeinit`): waiting for "the last thread started" let a third start in beside
+the first when the second was stopped while it waited (`CoreLeaseTest`). `cd ui-preview && gradle
 stress` switches the companion's tabs every 2 frames and fails over its memory / time budgets (it
 skips desktop Compose 1.5's own OnPositionedDispatcher NPE, which the app's 1.6.8 doesn't have) - CI runs
 it; after touching anything a tab composes, ask the user before running it yourself. Per-visit work belongs in process-wide caches (slot art,

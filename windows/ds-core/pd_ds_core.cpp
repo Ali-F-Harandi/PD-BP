@@ -943,6 +943,7 @@ void compose()
         }
     } else if (!overlay_menu_open() && bottom) {
         int px = 0, py = 0, pw = 0, ph = 0;
+        int framed = 1; // the host's white ring round a panel that floats over the game; 2: edge to edge, no ring
         if (layout.mode == Layout::Wide && touch) {
             const DsRect panel = touch_panel_rect(battle);
             px = panel.x;
@@ -963,6 +964,12 @@ void compose()
             py = arrangement.touch.y;
             pw = arrangement.touch.w;
             ph = arrangement.touch.h;
+            // Beside the top screen (SIDE BY SIDE, STACKED, LARGE + SMALL, the game's two-screen pages) the ring ate into
+            // it: the bag's and the trainer card's left page were cut off by the right one's frame (Discord, Windows,
+            // 1.7.2-beta.6). Only a panel over the top screen (PICTURE IN PICTURE, a floating one) stands off it with a ring.
+            const DsRect& t = arrangement.top;
+            const bool over = arrangement.floating || (t.w > 0 && px < t.x + t.w && t.x < px + pw && py < t.y + t.h && t.y < py + ph);
+            if (!over) framed = 2;
         }
         if (pw > 0 && ph > 0) {
             // The engine's bottom screen is RGBA words; the host's ARGB texture wants XRGB words, the same conversion the
@@ -970,7 +977,7 @@ void compose()
             panelPixels.resize(PK_NDS_W * PK_NDS_H);
             for (size_t i = 0; i < panelPixels.size(); ++i) panelPixels[i] = xrgb(bottom[i]);
             draw_stylus(panelPixels.data(), PK_NDS_W, PK_NDS_H, DsRect {0, 0, PK_NDS_W, PK_NDS_H});
-            pd_touch_panel msg { panelPixels.data(), PK_NDS_W, PK_NDS_H, px, py, pw, ph, 1 };
+            pd_touch_panel msg { panelPixels.data(), PK_NDS_W, PK_NDS_H, px, py, pw, ph, framed };
             native_panel = env_cb && env_cb(PD_ENV_SET_TOUCH_PANEL, &msg);
         }
     }

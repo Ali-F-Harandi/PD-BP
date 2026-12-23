@@ -94,6 +94,9 @@
     ["homebrew launcher", "3ds"],
     ["install linux", "linux-install"],
     ["steam deck", "linux-install"],
-    ["portmaster", "linux-install"]
+    ["portmaster", "linux-install"],
+    ["extend screen", "screen"],
+    ["view expansion", "screen"],
+    ["duel battling", "battle"]
   ]
 }

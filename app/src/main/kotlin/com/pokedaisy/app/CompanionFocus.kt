@@ -74,7 +74,8 @@ fun sendFocusKey(view: View, key: MenuKey, repeat: Boolean, start: () -> Unit): 
         else -> return false
     }
     if (key == MenuKey.A && repeat) return true
-    if (!view.isFocusableInTouchMode) view.isFocusableInTouchMode = true
+    // [view] may be a ComposeView's outer view: never made focusable here. It then took the focus itself, before the
+    // Compose view in it, with Android's highlight washing the whole screen grey and the D-pad going nowhere (1.7.2-beta.5).
     if (view.isInTouchMode) view.requestFocusFromTouch() else if (!view.hasFocus()) view.requestFocus()
     // A group tab just tapped: this press lands on its first row ([com.pokedaisy.app.companion.ui.FocusJump]).
     if (key != MenuKey.A) com.pokedaisy.app.companion.ui.FocusJump.take()?.let { row ->
@@ -106,6 +107,7 @@ fun CompanionFocusHost(focused: Boolean, keys: CompanionKeys, onBattleMenu: ((In
     var hasFocus by remember { mutableStateOf(false) }
     // Registered before the companion's own handlers, so it gets only what they leave.
     keys.Handler(enabled = focused) { key, repeat ->
+        view.isFocusableInTouchMode = true   // off while it isn't steered (below), and a press can come before that's run
         sendFocusKey(view, key, repeat) { if (!hasFocus) starts.focusNewest() }
     }
     // Not steered: nothing in it stays lit. Out of touch mode Android hands a cleared focus straight back to the window's

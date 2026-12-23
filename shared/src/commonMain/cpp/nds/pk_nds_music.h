@@ -24,6 +24,10 @@ bool pk_nds_music_begin(melonDS::NDS* live, int sampleRate);
  * returns the frames written (0 without a begin). Same thread as pk_nds_music_begin. */
 int pk_nds_music_frame(int16_t* out, int maxFrames);
 
+/** Whether [live] streams its music from the cart (pk_nds_music_stream.h), which an instance can't play on: asked each
+ * frame. */
+bool pk_nds_music_streamed(melonDS::NDS* live);
+
 /** Frames the instance's channels have all stood still while one of them sounds: its sound driver has stopped (0 while
  * it's sequencing, or silent). */
 int pk_nds_music_stalled(void);

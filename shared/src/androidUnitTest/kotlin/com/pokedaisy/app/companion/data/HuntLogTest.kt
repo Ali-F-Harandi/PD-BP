@@ -195,6 +195,25 @@ class HuntLogTest {
     }
 
     @Test
+    fun aStarterAfterTheLastTrysRivalBattleIsATryEveryReset() {
+        // Black / White: the starter, then the rival's battle, then a soft reset; the battle is still read while the game
+        // boots again, and the next pick comes a few seconds after the save loads (Discord, 1.7.2-beta.6).
+        val c = HuntCounter()
+        c.restart()
+        c.reset()
+        c.sample(HuntMethod.RESETS, false, false, emptyList(), emptyList())
+        assertEquals(1, c.sample(HuntMethod.RESETS, false, false, emptyList(), listOf(mon(495, 900))).add)
+        repeat(3) { i ->
+            val last = listOf(mon(495, 900L + i))
+            c.sample(HuntMethod.RESETS, true, false, listOf(mon(498, 50)), last)   // the rival's battle
+            c.reset()
+            c.sample(HuntMethod.RESETS, true, false, listOf(mon(498, 50)), last)   // still in memory as the game boots
+            c.sample(HuntMethod.RESETS, false, false, emptyList(), emptyList())   // the save: no party yet
+            assertEquals("try $i", 1, c.sample(HuntMethod.RESETS, false, false, emptyList(), listOf(mon(495, 901L + i))).add)
+        }
+    }
+
+    @Test
     fun theGamesOwnSoftResetIsSeenByItsFrameCounter() {
         assertTrue(HuntCounter.resetBetween(before = 90_000, now = 300))
         assertFalse(HuntCounter.resetBetween(before = 90_000, now = 90_060))   // samples a few frames apart

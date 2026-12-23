@@ -116,11 +116,10 @@ object Gen3CloudTrade {
         return tradeEvolutions.firstOrNull { it.species == mon.species && (it.item == 0 || it.item == mon.heldItem) }
     }
 
-    /** Whether [editor]'s party or PC holds the Pokémon with [personality] and [otId]. */
-    fun holds(editor: Gen3SaveEditor, personality: Long, otId: Long): Boolean {
+    /** Whether [editor]'s party or PC holds [mon] ([sameAs]: its Ninjask or Shedinja twin isn't it). */
+    fun holds(editor: Gen3SaveEditor, mon: SaveMon): Boolean {
         val d = editor.data
-        val party = d.party.any { it.mon.personality == personality && it.mon.otId == otId && !it.mon.isEmpty }
-        return party || d.boxes.any { b -> b.mons.any { !it.isEmpty && it.personality == personality && it.otId == otId } }
+        return d.party.any { !it.mon.isEmpty && it.mon.sameAs(mon) } || d.boxes.any { b -> b.mons.any { !it.isEmpty && it.sameAs(mon) } }
     }
 
     /** The PC Pokémon at [at] as its 80-byte record. */
@@ -144,7 +143,7 @@ object Gen3CloudTrade {
         if (record.size != Gen3BoxMon.SIZE) throw TradeRefused(tr("That Pokémon can't be read"))
         val mon = Gen3BoxMon.read(record, 0, editor.file.rules)
         if (mon.isEmpty || mon.isBadEgg) throw TradeRefused(tr("That Pokémon can't be read"))
-        if (holds(editor, mon.personality, mon.otId)) throw TradeRefused(tr("This save already has that Pokémon"))
+        if (holds(editor, mon)) throw TradeRefused(tr("This save already has that Pokémon"))
         val at = (0 until editor.file.format.boxes * Gen3SaveData.BOX_SLOTS).map { BoxSlot(it / Gen3SaveData.BOX_SLOTS, it % Gen3SaveData.BOX_SLOTS) }
             .firstOrNull { editor.data.mon(it).isEmpty } ?: throw TradeRefused(tr("The PC is full"))
         if (!mon.isEgg) editor.markCaught(mon.species, mon.personality)

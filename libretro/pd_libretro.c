@@ -5951,6 +5951,11 @@ RETRO_API void retro_run(void) {
     // Stay paused until the button is let go: a frontend that maps X to A can otherwise make the game read the A.
     if (wasCompanion && !companion)
       companionClosing = true, shortcutBlocked |= held;
+    // The frame it opens, no press reaches its page either: a frontend that reports the button as A too pressed the row
+    // the cursor was left on (Discord, 1.7.2-beta.6 on an RG34XXSP: SETTINGS opened in FF SPEED's pick-list). A key
+    // held through the open gives no new press until it's let go.
+    if (!wasCompanion && companion)
+      pressedKeys = 0;
   }
   // The HUD button: the cursor goes onto the HUD, the D-pad moves it, A presses what it is on, B / the button leave.
   if (hudFocus && (companion || !hudShown)) {

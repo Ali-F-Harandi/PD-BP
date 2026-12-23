@@ -17,7 +17,7 @@ struct pd_touch_panel {
   const uint32_t *pixels; /* src_w x src_h, XRGB8888 (0xFFRRGGBB), as the frame's pixels are */
   int src_w, src_h;
   int x, y, w, h;         /* the screen's place in the core's canvas */
-  int active;
+  int active;             /* 1: a panel over the game, which the host rings in white; 2: one beside the top screen, no ring */
 };
 
 /* How a core asks whether the frontend draws what PD_ENV_SET_HUD / PD_ENV_SET_COMPANION hand it: once at load, a struct

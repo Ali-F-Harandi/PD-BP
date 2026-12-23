@@ -735,20 +735,20 @@ internal fun PartyPicker(
     // Hold to preview: a single battle's foe, BATTLE HINTS on, never on the Game Boy (no numbers there); not on the one out.
     val canPreview = showHints && numbersFoe != null && !gen1Buttons
     val (held, shown) = rememberHeldRow(canPreview, previewHeld)
-    val cursor = party.indexOfFirst { it == best }.takeIf { it >= 0 } ?: party.indexOfFirst { isOut(it, active) }
+    val cursor = party.indexOfFirst { it == best }.takeIf { it >= 0 } ?: party.indexOfFirst { isOut(it, active, party) }
     val enabled = battleInput != null && !busy
     val m = rememberGbaTextMetrics()
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
         PartyGrid(
             party, selected = cursor, sound = false,
-            onSlotClick = { mon -> if (enabled && canSendIn(mon, active)) battleInput?.sendIn(mon, party) },
+            onSlotClick = { mon -> if (enabled && canSendIn(mon, active, party)) battleInput?.sendIn(mon, party) },
             modifier = Modifier.fillMaxSize(),
-            slotModifier = { i -> Modifier.holdRow(canPreview && party.getOrNull(i)?.let { canSendIn(it, active) } == true, i, held) },
+            slotModifier = { i -> Modifier.holdRow(canPreview && party.getOrNull(i)?.let { canSendIn(it, active, party) } == true, i, held) },
         ) { mon ->
             val tag = when {
                 mon == best -> tr("BEST") to SuggestGold
-                isOut(mon, active) -> tr("OUT") to VerdictGrey
+                isOut(mon, active, party) -> tr("OUT") to VerdictGrey
                 else -> null
             }
             tag?.let { (text, color) ->
@@ -768,8 +768,8 @@ internal fun PartyPicker(
 
 /** Whether [mon] can be sent in: not fainted, not an egg, not already out (and a real mon to find: a personality of 0 is an
  * unread one, but on a DS / 3DS game, whose party a Pokémon is found in by its place too, [sendIn]). */
-internal fun canSendIn(mon: MonView, active: List<MonView>): Boolean =
-    !mon.isEgg && mon.hp > 0 && !isOut(mon, active) && (mon.personality != 0L || activeGame.isDsGame || activeGame.isN3ds)
+internal fun canSendIn(mon: MonView, active: List<MonView>, party: List<MonView> = emptyList()): Boolean =
+    !mon.isEgg && mon.hp > 0 && !isOut(mon, active, party) && (mon.personality != 0L || activeGame.isDsGame || activeGame.isN3ds)
 
 /** Sends [mon], one of [party] (the same object: two can be equal), in through the game's party screen. */
 internal fun BattleInput.sendIn(mon: MonView, party: List<MonView>) = switchTo(mon.personality, party.indexOfFirst { it === mon })

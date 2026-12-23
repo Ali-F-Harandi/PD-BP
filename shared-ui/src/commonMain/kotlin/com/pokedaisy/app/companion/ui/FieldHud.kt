@@ -86,6 +86,7 @@ import com.pokedaisy.app.companion.NewFeatures
 import com.pokedaisy.app.companion.data.GuideRomSource
 import com.pokedaisy.app.companion.data.wildSetOf
 import com.pokedaisy.app.companion.data.otherTimeSetOf
+import com.pokedaisy.app.companion.data.otherTimeIsNight
 import com.pokedaisy.app.companion.data.ItemUseOutcome
 import com.pokedaisy.app.companion.data.ItemUseResult
 import com.pokedaisy.app.companion.data.ItemView
@@ -183,7 +184,8 @@ internal fun rememberWildHere(snapshot: SnapshotView): List<HudWild>? {
     val clock = remember(world, snapshot.progress) { world?.clockNote(snapshot.progress) }
     return when {
         live != null -> remember(read, other, snapshot.pokedex) {
-            hudWild(read, snapshot.pokedex, other = other.takeIf { otherSet != null }, otherIsNight = wildSet != 1)
+            hudWild(read, snapshot.pokedex, other = other.takeIf { otherSet != null },
+                otherIsNight = live.otherTimeIsNight(snapshot.mapGroup, snapshot.mapNum, snapshot.progress))
         }
         world != null -> remember(worldHere, clock, snapshot.pokedex) { hudWild(worldHere, snapshot.pokedex, clock = clock) }
         else -> null

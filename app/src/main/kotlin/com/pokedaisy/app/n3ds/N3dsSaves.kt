@@ -273,15 +273,23 @@ object N3dsSaves {
         val folder = saveFolder(context, titleId)
         val files = folder.listFiles()?.filter { it.isFile }.orEmpty()
         if (files.isEmpty()) return Ready.Ok // a new game: the game formats its own save
-        if (!metadata(folder).isFile) {
-            val format = FORMATS[titleId]
-                ?: return Ready.Refused("This game's save has no format file, and PokeDaisy doesn't know the game's own.")
-            writeFormat(metadata(folder), format)
-            Log.i(TAG, "wrote the save format for ${java.lang.Long.toHexString(titleId)}")
+        try {
+            if (!metadata(folder).isFile) {
+                val format = FORMATS[titleId]
+                    ?: return Ready.Refused("This game's save has no format file, and PokeDaisy doesn't know the game's own.")
+                writeFormat(metadata(folder), format)
+                Log.i(TAG, "wrote the save format for ${java.lang.Long.toHexString(titleId)}")
+            }
+            backup(root(context), titleId, files)
+        } catch (e: Exception) { // a full or failing card: no boot without the format file and the backup
+            Log.w(TAG, "the save couldn't be made ready", e)
+            return Ready.Refused(NOT_READY)
         }
-        backup(root(context), titleId, files)
         return Ready.Ok
     }
+
+    /** Why a boot was refused when the save's files couldn't be read or written ([prepare]). */
+    const val NOT_READY = "The game didn't start: its save couldn't be backed up. Check there's free space and try again."
 
     private fun writeFormat(file: File, f: Format) {
         val b = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)

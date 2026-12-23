@@ -174,14 +174,22 @@ static void end_switch(struct pd_binput* b) {
 }
 
 // gPlayerParty's slot holding the personality (the party menu's slot while it's open: OpenPartyMenuInBattle reorders
-// it to battle order), or -1; *count = the slots holding a Pokémon.
+// it to battle order), or -1; *count = the slots holding a Pokémon. Of several with one personality (a Ninjask and the
+// Shedinja left behind as it evolved, a cloned Pokémon), the one whose record is switchRecord.
 static int slot_of(struct pd_binput* b, uint32_t personality, int* count) {
     int found = -1, n = 0;
+    bool exact = false;
     for (int i = 0; i < PD_PARTY_SIZE; i++) {
         uint32_t p = 0;
         if (!b->read(b->ctx, b->cfg->playerParty + (uint32_t) (i * (uint32_t) b->cfg->monStride), &p, 4)) return -1;
         if (p) n++;
-        if (p == personality && found < 0) found = i;
+        if (p != personality) continue;
+        if (found < 0) found = i;
+        uint8_t record[sizeof b->switchRecord];
+        if (!b->switchRecorded || exact ||
+            !b->read(b->ctx, b->cfg->playerParty + (uint32_t) (i * (uint32_t) b->cfg->monStride), record, sizeof record))
+            continue;
+        if (!memcmp(record, b->switchRecord, sizeof record)) found = i, exact = true;
     }
     *count = n ? n : 1;
     return found;
@@ -618,9 +626,9 @@ void pd_binput_move(struct pd_binput* b, int index) {
     }
 }
 
-void pd_binput_switch(struct pd_binput* b, uint32_t personality) {
+void pd_binput_switch(struct pd_binput* b, uint32_t personality, int slot) {
     if (b->driver) {
-        b->driver->switchTo(b->driver->ctx, personality);
+        b->driver->switchTo(b->driver->ctx, personality, slot);
         return;
     }
     if (b->field.result == PD_FIELD_RUNNING) return;
@@ -631,6 +639,12 @@ void pd_binput_switch(struct pd_binput* b, uint32_t personality) {
     b->gbForced = b->gbSwitchPressed = false;
     b->gbAPresses = 0;
     b->switchTarget = personality;
+    uint32_t there = 0;
+    b->switchRecorded = !b->gb && slot >= 0 && slot < PD_PARTY_SIZE && b->cfg->monStride >= (int) sizeof b->switchRecord &&
+        b->read(b->ctx, b->cfg->playerParty + (uint32_t) (slot * (uint32_t) b->cfg->monStride), b->switchRecord,
+                sizeof b->switchRecord);
+    if (b->switchRecorded) memcpy(&there, b->switchRecord, 4);
+    if (there != personality) b->switchRecorded = false;
     b->switchPhase = SWITCH_WAIT_MENU;
     b->switchFrames = 0;
     b->switchPresses = 0;

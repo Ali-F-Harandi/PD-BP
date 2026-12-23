@@ -49,6 +49,10 @@ class GameInput internal constructor(
             if (buttons.input.ds == value) return
             buttons.quarantine(hardware().keys + touchButtonKeys)
             buttons.input.ds = value
+            // A DS game keeps the keys on its X / Y, as on Android: a hotkey bound to X alone (COMPANION, a state's)
+            // took the press and the game's X menu never opened (iPad, a controller's X).
+            val input = buttons.input
+            Hotkeys.dsOwnKeys = if (value) { { input.dsOwnKeys() } } else { { emptySet() } }
             publishSnapshot()
         }
     private val frame = atomic(0L)
@@ -63,6 +67,12 @@ class GameInput internal constructor(
     private val heldScratch = HashSet<Int>()
     private val hwScratch = Hardware(controllerScratch, combinedScratch)
     private val buttons = PolledGameKeys()
+
+    init {
+        // A game's input starts with ds off, and [ds]'s setter only acts on a change: the DS game before this one
+        // left its X / Y keys in Hotkeys, so a GBA game's hotkey on them did nothing until the app restarted.
+        Hotkeys.dsOwnKeys = { emptySet() }
+    }
     // A second view of the same bindings handles only QUICK MENU while it owns manual input.
     // Reusing PolledGameKeys preserves chord quarantine and reentrant ownership changes.
     private val menuShortcut = PolledGameKeys().also { keys ->

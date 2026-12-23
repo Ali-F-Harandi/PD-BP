@@ -439,8 +439,8 @@ class EmulatorEngine(
     val battleSwitchAddrs: BattleInputController.SwitchAddrs?
         get() = battleInput.switchAddrs
 
-    /** Switch to the party mon with this personality. Call from the UI thread. */
-    fun battleSwitchTo(personality: Long) = battleInput.switchTo(personality)
+    /** Switch to the party mon with this personality, at [slot] of the party now. Call from the UI thread. */
+    fun battleSwitchTo(personality: Long, slot: Int) = battleInput.switchTo(personality, slot)
 
     /** A DS game's POKéMON: the party screen's panel at [place] and its SHIFT ([NdsBattleTaps.switchTo]). */
     fun battleDsSwitchTo(place: Int) = ndsTaps.switchTo(place)
@@ -872,7 +872,8 @@ class EmulatorEngine(
         startNotice = null
         val r = resume
         thread = Thread({
-            if (old != null && !awaitLoop(old)) {
+            // Not only for [old]: a start stopped while it waited is a dead [coreLoop] with the loop it waited for still up.
+            if (!coreLease.acquire(OLD_LOOP_WAIT_NANOS) { running }) {
                 if (running) {
                     Log.e("pokedaisy", "emu thread still running, not starting another")
                     loadError = "The previous game is still closing, try again"
@@ -881,16 +882,8 @@ class EmulatorEngine(
                 if (r != null) onResumeResult?.invoke(false)
                 return@Thread
             }
-            loop(rom, save, r)
+            try { loop(rom, save, r) } finally { coreLease.release() }
         }, "pokedaisy-emu").also { coreLoop = it; coreOwner = java.lang.ref.WeakReference(this); it.start() }
-    }
-
-    /** New emu thread: waits for the last loop to let go of the core; false if it didn't in time or this start was
-     * stopped meanwhile. */
-    private fun awaitLoop(old: Thread): Boolean {
-        val end = System.nanoTime() + OLD_LOOP_WAIT_NANOS
-        while (old.isAlive && running && System.nanoTime() < end) runCatching { old.join(100) }
-        return !old.isAlive && running
     }
 
     /** Another engine's [start] found this loop still running its game: it ends after the frame it's on (a suspend
@@ -918,7 +911,7 @@ class EmulatorEngine(
         pendingSuspend = target
         nudgeSleep()
         // A [sleep] just before that the loop never answered has had its wait: a second whole one held the UI thread past
-        // Android's 5 s (Crashlytics: the ANRs here). The loop still writes the state when it gets there ([awaitLoop]).
+        // Android's 5 s (Crashlytics: the ANRs here). The loop still writes the state when it gets there (the next one waits for it: [CoreLease]).
         val stuck = System.nanoTime() - sleepGaveUpAt < SLEEP_WAIT_NANOS
         thread?.join(if (stuck) STUCK_STOP_WAIT_MS else STOP_WAIT_MS)
         if (thread?.isAlive != true) thread = null
@@ -1188,11 +1181,12 @@ class EmulatorEngine(
     private fun vsyncsPerFrame(): Int {
         val p = vsyncPeriodNanos
         if (p == 0.0 || System.nanoTime() - lastVsyncNanos > 100_000_000L || vsyncUnreliable != null) return 0
-        val hz = 1e9 / p
-        val n = (hz / GBA_FPS).roundToInt()
-        // Within 1.5% of the GBA's own rate (60 / 120 Hz: +0.46%); a 90 Hz screen would judder either way.
-        return if (n >= 1 && kotlin.math.abs(hz / n / GBA_FPS - 1.0) < 0.015) n else 0
+        val n = vsyncLock(1e9 / p, lastVsyncLock)
+        lastVsyncLock = n
+        return n
     }
+    /** [vsyncsPerFrame]'s last answer, for [vsyncLock]'s hysteresis. */
+    private var lastVsyncLock = 0
 
     private var videoBuf: ByteBuffer? = null
     private var raFrameFailed = false
@@ -2815,6 +2809,7 @@ class EmulatorEngine(
         @Volatile private var coreOwner: java.lang.ref.WeakReference<EmulatorEngine>? = null
         /** How long a new loop waits for the last one to end before giving up ([start]). */
         const val OLD_LOOP_WAIT_NANOS = 10_000_000_000L
+        private val coreLease = CoreLease()
         private val coreLock = Any()
 
         /** [dsTouchWanted]: frames the game wants its touch screen before it floats in, and frames without before it goes. */
@@ -2835,6 +2830,20 @@ class EmulatorEngine(
 
         /** The GBA's (and Game Boy's) frame rate: 16777216 Hz / 280896 cycles per frame. */
         const val GBA_FPS = FramePacer.FPS
+
+        /**
+         * Refreshes per game frame for a screen measured at [hz], or 0 for the timer. It starts pacing within 1.5% of the
+         * GBA's own rate (60 / 120 Hz: +0.46%; a 90 Hz screen would judder either way) and, once pacing with [current]
+         * refreshes a frame, keeps them while the measure stays within 5%. A Pixel 8 Pro's ticks measured 57.2 to 61.6 Hz
+         * on its 60 Hz screen, and the one band flipped it between vsync and the timer every two seconds: a skipped or
+         * doubled frame each time (an in-app report, 1.7.2-beta.5).
+         */
+        internal fun vsyncLock(hz: Double, current: Int): Int {
+            if (hz <= 0.0) return 0
+            if (current >= 1 && kotlin.math.abs(hz / current / GBA_FPS - 1.0) < 0.05) return current
+            val n = (hz / GBA_FPS).roundToInt()
+            return if (n >= 1 && kotlin.math.abs(hz / n / GBA_FPS - 1.0) < 0.015) n else 0
+        }
         /** A DS's: its 33.51 MHz bus over 263 lines of 355 dots, 6 cycles each. */
         const val NDS_FPS = 33513982.0 / 560190.0
         /** Late draws in a 120-frame window, in this many windows, that make a game's frames [slowFrames]. */

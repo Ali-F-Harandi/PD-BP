@@ -81,6 +81,11 @@ static void steadyFrame(int gameFrames)
             printf("steady %llu: copy %s, song %d (player %08X), %.1f ms\n", frameCount, steadyOn ? "playing" : "FAILED", bgm,
                 state, cpuMs() - c0);
         }
+    } else if (steadyOn) {   // a streamed song, or none mapped: the hosts play the game's own sound
+        pk_ndsd_music_stop();
+        steadyOn = false;
+        steadyWait = steadyBgm = -1;
+        printf("steady %llu: no copy for this song\n", frameCount);
     }
     if (--steadyGroup > 0) return;
     steadyGroup = steadyPer;

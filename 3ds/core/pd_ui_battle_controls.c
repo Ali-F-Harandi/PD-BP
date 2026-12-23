@@ -555,7 +555,7 @@ bool ui_battle_controls_act(struct pd_ui* ui, int id, const struct pd_snapshot* 
         const struct pd_mon* m = s && i < s->partyCount ? &s->party[i] : NULL;
         if (!pd_binput_busy(b) && m && m->hp > 0 && !m->egg && m->personality &&
             !(ui_out_slots(s) >> i & 1)) {
-            pd_binput_switch(b, m->personality);
+            pd_binput_switch(b, m->personality, i);
             ui->battleChoosingMon = false;
         }
         return true;

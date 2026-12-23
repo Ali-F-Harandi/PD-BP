@@ -121,17 +121,17 @@ fun SuggestionsScreen(
                 // The picks' table under SUGGESTIONS where the pane has room for it.
                 HeadedBlock(tr("SUGGESTIONS"), small, Modifier.fillMaxWidth().weight(1f), minBody = m.u * SUGGESTIONS_BODY_MIN) { headed ->
                     picks.forEachIndexed { i, s ->
-                        SuggestionRow(i, s, isOut(s.mon, active), foe, gap, m, small, cappedRow(m.u, SUGGESTION_ROW_MAX).fillMaxWidth(),
-                            styled = true, last = i == picks.lastIndex, headed = headed, numbered = suggestionDamage(s, foe, active, numbers))
+                        SuggestionRow(i, s, isOut(s.mon, active, party), foe, gap, m, small, cappedRow(m.u, SUGGESTION_ROW_MAX).fillMaxWidth(),
+                            styled = true, last = i == picks.lastIndex, headed = headed, numbered = suggestionDamage(s, foe, active, party, numbers))
                     }
                     repeat(3 - picks.size) { Spacer(Modifier.weight(1f)) }
                 }
                 return@Column
             }
             picks.forEachIndexed { i, s ->
-                val out = isOut(s.mon, active)
+                val out = isOut(s.mon, active, party)
                 if (i > 0) Separator(m, Modifier.fillMaxWidth().padding(vertical = m.u * 2))
-                SuggestionRow(i, s, out, foe, gap, m, small, cappedRow(m.u, SUGGESTION_ROW_MAX).fillMaxWidth(), numbered = suggestionDamage(s, foe, active, numbers))
+                SuggestionRow(i, s, out, foe, gap, m, small, cappedRow(m.u, SUGGESTION_ROW_MAX).fillMaxWidth(), numbered = suggestionDamage(s, foe, active, party, numbers))
             }
             repeat(3 - picks.size) { Spacer(Modifier.weight(1f)) }
         }
@@ -230,9 +230,9 @@ private fun SuggestionRow(
  * pick one, else the type chart's pick with its damage. The one out at its battle stats, the others at their party stats.
  */
 @Composable
-private fun suggestionDamage(s: Suggestion, foe: MonView, active: List<MonView>, numbers: Boolean): Pair<MoveView, DamageRange>? {
+private fun suggestionDamage(s: Suggestion, foe: MonView, active: List<MonView>, party: List<MonView>, numbers: Boolean): Pair<MoveView, DamageRange>? {
     if (!numbers) return null
-    val battler = active.firstOrNull { isOut(s.mon, listOf(it)) } ?: s.mon
+    val battler = active.firstOrNull { isOut(s.mon, listOf(it), party) } ?: s.mon
     return remember(battler, foe, s.bestMove) {
         bestPick(battler, foe)
             ?: pickDamage(battler, foe, s.bestMove)?.let { s.bestMove to it }
@@ -244,13 +244,21 @@ private val RankLabels = listOf(tk("1ST"), tk("2ND"), tk("3RD"))
 
 /** Prefer the game's stable identity; older readers without it retain the existing appearance fallback. A 3DS party edited
  * outside the game can share one identity between several Pokemon, and a 3DS battler only carries one when its species
- * is its party record's, so there the species has to agree too. */
-internal fun isOut(mon: MonView, active: List<MonView>) = active.any {
+ * is its party record's, so there the species has to agree too.
+ *
+ * [party]: the rest of [mon]'s party. A Ninjask and the Shedinja left behind as it evolved share one identity (so do clones),
+ * and the battler is whichever of them it's most like; its species alone can't say, as Transform changes it. */
+internal fun isOut(mon: MonView, active: List<MonView>, party: List<MonView> = emptyList()) = active.any {
     if (mon.personality != 0L && it.personality != 0L) {
-        it.personality == mon.personality && (!activeGame.isN3ds || it.species == mon.species)
+        it.personality == mon.personality && (!activeGame.isN3ds || it.species == mon.species) &&
+            party.none { twin -> twin.personality == mon.personality && likeness(twin, it) > likeness(mon, it) }
     }
     else it.species == mon.species && it.level == mon.level && it.maxHp == mon.maxHp
 }
+
+/** How well [battler] fits [mon]'s party record, among Pokémon with one identity: its species first, then its level and HP. */
+private fun likeness(mon: MonView, battler: MonView): Int =
+    (if (mon.species == battler.species) 4 else 0) + (if (mon.level == battler.level) 2 else 0) + (if (mon.maxHp == battler.maxHp) 1 else 0)
 
 /** The best Pokémon against [foe] - SUGGESTIONS' top pick - or null: the one already out when staying in beats every
  *  switch (the party screens tag it BEST then, not a Pokémon on the bench). */
@@ -286,7 +294,7 @@ private fun rankSuggestions(party: List<MonView>, foe: MonView, active: List<Mon
         val pct = matchupPct(best, mon, foeTypes)
         val risk = foeTypes.maxOfOrNull { ft -> defenseRiskFor(mon, ft) } ?: 100
         // The one out ranks as itself in battle (its stats, its stages), staying in: no free hit to take.
-        val battler = active.firstOrNull { isOut(mon, listOf(it)) }
+        val battler = active.firstOrNull { isOut(mon, listOf(it), party) }
         val rank = switchRank(battler ?: mon, foeForPreview(foe), staying = battler != null)
         Suggestion(mon, best, pct, best.power * pct / 100, risk, rank, out = battler != null)
     }.sortedWith(

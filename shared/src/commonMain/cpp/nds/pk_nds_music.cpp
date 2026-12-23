@@ -1,6 +1,7 @@
 // See pk_nds_music.h.
 
 #include "pk_nds_music.h"
+#include "pk_nds_music_stream.h"
 #include "pk_nds_wide.h"
 #include "pk_nds_platform.h"
 
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 
 using namespace melonDS;
@@ -47,6 +49,14 @@ void releaseArm7Flag(NDS& n)
     u16 f = n.ARM7Read16(0x027FFF96);
     if (f & 1) n.ARM7Write16(0x027FFF96, f & ~1);
 }
+
+// The sound unit's channels, private in melonDS (a sample's address can't be read back from the registers). An explicit
+// instantiation may name a private member, so its patch stays as it is.
+template <auto Member> struct SpuChannels {
+    friend auto& spuChannels(melonDS::SPU& spu) { return spu.*Member; }
+};
+template struct SpuChannels<&melonDS::SPU::Channels>;
+auto& spuChannels(melonDS::SPU& spu);
 
 } // namespace
 
@@ -95,6 +105,23 @@ bool pk_nds_music_begin(NDS* live, int sampleRate)
     for (auto& c : music.cnt) c = 0;
     music.playing = true;
     return true;
+}
+
+bool pk_nds_music_streamed(NDS* live)
+{
+    static PkNdsStreamWatch watch;   // emu thread
+    PkNdsLoopChannel now[16];
+    for (int i = 0; i < 16; i++) {
+        const SPUChannel& c = spuChannels(live->SPU)[i];
+        now[i] = {c.Cnt, c.SrcAddr, c.LoopPos + c.Length};
+    }
+    uint32_t capture[2];
+    for (int i = 0; i < 2; i++) capture[i] = live->SPU.Read8(0x04000508 + i) & 0x80 ? live->SPU.Read32(0x04000510 + i * 8) : 0;
+    return watch.streamed(now, capture, [live](uint32_t addr) {
+        uint32_t v;
+        memcpy(&v, live->MainRAM + (addr & live->MainRAMMask & ~3u), 4);
+        return v;
+    });
 }
 
 int pk_nds_music_frame(int16_t* out, int maxFrames)

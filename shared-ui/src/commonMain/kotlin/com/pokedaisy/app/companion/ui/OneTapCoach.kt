@@ -65,7 +65,7 @@ internal fun oneTapNumbers(you: MonView, foe: MonView, party: List<MonView>, act
     val plan = coachPlan(you, seen)
     // The party's best is a switch only when it beats staying in on the same race (staying takes no free hit).
     val stay = switchRank(you, seen, staying = true)
-    val switchTo = party.filter { canSendIn(it, active) }
+    val switchTo = party.filter { canSendIn(it, active, party) }
         .mapNotNull { m -> switchRank(m, seen)?.let { m to it } }
         .maxByOrNull { it.second }
         ?.takeIf { (_, r) -> r.tier >= 2 && (stay == null || r > stay) }?.first

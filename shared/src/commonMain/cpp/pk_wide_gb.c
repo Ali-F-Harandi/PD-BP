@@ -2530,6 +2530,9 @@ static void gbFieldMenuLayout(const uint32_t* frame, uint32_t* out, struct PkWid
 #define GB_DEV_EDGE 32           // ... and a row's own edge (border + corner piece) ends within this
 #define GB_DEV_LINE 48           // ... and a line across it is a run this long
 #define GB_DEV_BOX_ROWS 112      // Gen 1: a text box over the whole screen has its sides on this many rows
+#define GB_DEV_RULE_ROWS 96      // a panel's border: a column one colour on this many rows, another colour past it (the picture's side: 65)
+#define GB_DEV_PAST 4            // the cut is at most this far past it (the list cursor's bracket corner)
+#define GB_DEV_PICTURE 56        // a Pokémon's picture: 7 x 7 tiles
 #define GB_DEV_PERIOD 48        // a border's pattern: the row repeats every 8 or 16 px this far in from the cut
 
 struct GbDevSide { int cut; uint32_t fill[GBH]; uint8_t shift[GBH], end[GBH], period[GBH], edge[GBH], tile[GBH]; };
@@ -2619,22 +2622,90 @@ static void gbDevBoxSide(const uint32_t* frame, int side, struct GbDevSide* d) {
     }
 }
 
+/** The first column inside this side's panels: past the last of the outer columns that is a border (a line down
+ * GB_DEV_RULE_ROWS rows in one colour, `ink`, with another past it). 0: none. */
+static int gbDevInside(const uint32_t* frame, int side, uint32_t* ink) {
+    int inside = 0;
+    for (int x = 1; x < GB_DEV_CUT; x++) {
+        uint32_t a = 0;
+        int n = 0;   // the column's commonest colour (a majority vote), then its rows
+        for (int y = 0; y < GBH; y++) {
+            uint32_t v = gbDevPx(frame, side, x, y);
+            if (!n) a = v;
+            n += v == a ? 1 : -1;
+        }
+        int rows = 0;
+        for (int y = 0; y < GBH; y++) rows += gbDevPx(frame, side, x, y) == a && gbDevPx(frame, side, x + 1, y) != a;
+        if (rows >= GB_DEV_RULE_ROWS) { inside = x + 1; *ink = a; }
+    }
+    return inside;
+}
+
+/** The column from `from` to `to` that has the most rows a side can be cut at: one colour, or a pattern. */
+static int gbDevCut(const uint32_t* frame, int side, int from, int to) {
+    int best = -1, cut = from;
+    for (int c = from; c <= to; c++) {
+        int ok = 0;
+        for (int y = 0; y < GBH; y++) ok += gbDevRun(frame, side, c, y) >= GB_DEV_RUN || gbDevPeriod(frame, side, c, y);
+        if (ok > best) { best = ok; cut = c; }
+    }
+    return cut;
+}
+
+/** A Pokémon's picture on this side: a box of one colour inside the panel, the panel's own colour round it (`inside`
+ * and the rows above and below). `y0`, `y1` its rows, `x0`, `x1` its columns, `paper` its colour. Found by that frame, so a
+ * picture as wide as its box (Snorlax's, Lugia's) hides nothing. False: none. */
+static bool gbDevPicture(const uint32_t* frame, int side, int inside, int* y0, int* y1, int* x0, int* x1, uint32_t* paper) {
+    int x = inside, a = -1, b = -1;
+    // Its rows: the longest stretch whose pixels right past the panel's colour are something else, but for a few where
+    // the picture's own outline, in that colour, touches the side (Moltres', Lugia's).
+    for (int y = 0, from = -1, last = -1; y < GBH; y++) {
+        if (gbDevPx(frame, side, x, y) == gbDevPx(frame, side, x + 1, y)) continue;
+        if (from < 0 || y - last > GB_TILE) from = y;
+        last = y;
+        if (y + 1 - from > b - a) { a = from; b = y + 1; }
+    }
+    if (a < 1 || b >= GBH || b - a < GB_DEV_PICTURE - 8) return false;
+    uint32_t round = gbDevPx(frame, side, x, a);
+    for (int y = a - 1; y <= b; y++) if (gbDevPx(frame, side, x, y) != round) return false;
+    int e = x + 1;
+    for (; e <= GB_DEV_NARROW; e++) {   // the other side: the first column all in the panel's colour, right down the box
+        int same = 0;
+        for (int y = a; y < b; y++) same += gbDevPx(frame, side, e, y) == round;
+        if (same == b - a && e >= x + 1 + GB_DEV_PICTURE - 8) break;
+    }
+    if (e > GB_DEV_NARROW) return false;
+    // Its colour: the commonest round its edges.
+    int most = 0;
+    for (int y = a; y < b; y++) {
+        uint32_t v = gbDevPx(frame, side, x + 1, y);
+        int n = 0;
+        for (int k = a; k < b; k++) n += (gbDevPx(frame, side, x + 1, k) == v) + (gbDevPx(frame, side, e - 1, k) == v);
+        if (n > most) { most = n; *paper = v; }
+    }
+    *y0 = a; *y1 = b; *x0 = x + 1; *x1 = e;
+    return true;
+}
+
 /** One side's cut column, each row's background beside it, and the narrow panels whose content is centred (by `room`,
  * how far the side moves out). */
 static void gbDevSide(const uint32_t* frame, int side, int room, struct GbDevSide* d) {
     if (gbDevBox) { gbDevBoxSide(frame, side, d); return; }
     static uint8_t valid[GBH];
-    int best = -1;
-    d->cut = 2;
-    for (int c = 2; c <= GB_DEV_CUT; c++) {
-        int ok = 0;
-        for (int y = 0; y < GBH; y++) ok += gbDevRun(frame, side, c, y) >= GB_DEV_RUN || gbDevPeriod(frame, side, c, y);
-        if (ok > best) { best = ok; d->cut = c; }
-    }
+    d->cut = gbDevCut(frame, side, 2, GB_DEV_CUT);
+    // By the plain rows alone the cut went into what a panel holds as soon as that reached its border: a wide picture
+    // (Snorlax's, Golbat's) and SEEN / OWN under it, a ten-letter name's last letter, the entry's footprint came out in
+    // two (players' reports, 1.7.2-beta.5). So past the Pokédex's border it stays. Not on the trainer card, whose border is
+    // a pattern: told by its top rows, since a picture's shading can repeat like one (Moltres').
+    uint32_t ink = 0;
+    int inside = 0, bordered = 0;
+    for (int y = 0; y < GB_TILE; y++) bordered += gbDevRun(frame, side, d->cut, y) < GB_DEV_RUN && gbDevPeriod(frame, side, d->cut, y);
+    if (gbGen == 2 && bordered < 2 && (inside = gbDevInside(frame, side, &ink)) > 0)
+        d->cut = gbDevCut(frame, side, inside < 2 ? 2 : inside, inside + GB_DEV_PAST);
     int c = d->cut;
     for (int y = 0; y < GBH; y++) {
         valid[y] = gbDevRun(frame, side, c, y) >= GB_DEV_RUN;
-        d->period[y] = (uint8_t) (valid[y] ? 0 : gbDevPeriod(frame, side, c, y));
+        d->period[y] = (uint8_t) (valid[y] || inside ? 0 : gbDevPeriod(frame, side, c, y));
     }
     for (int y = 0; y < GBH; y++) {
         d->fill[y] = gbDevPx(frame, side, c, y);
@@ -2654,6 +2725,13 @@ static void gbDevSide(const uint32_t* frame, int side, int room, struct GbDevSid
         }
         if (up >= 0 && (dn >= GBH || nu >= nd)) d->fill[y] = cu;
         else if (dn < GBH) d->fill[y] = cd;
+    }
+    // Text (in the border's colour) between the border and the cut stays where it is: that row's edge is its border.
+    for (int y = 0; inside && y < GBH; y++) {
+        bool text = false;
+        for (int x = inside; x < c; x++) text = text || gbDevPx(frame, side, x, y) == ink;
+        if (!text || d->fill[y] == ink) continue;
+        for (int x = inside; x < c; x++) if (gbDevPx(frame, side, x, y) == d->fill[y]) { d->edge[y] = (uint8_t) x; break; }
     }
     // A patterned border (the trainer card's) has pieces past the cut (its corners) and things that stand closer to it
     // than the cut (the trainer, 2 px from it): moved out by the cut, a corner stayed behind beside the trainer's head
@@ -2686,10 +2764,20 @@ static void gbDevSide(const uint32_t* frame, int side, int room, struct GbDevSid
     }
     memset(d->shift, 0, sizeof d->shift);
     memset(d->end, 0, sizeof d->end);
+    int py0 = 0, py1 = 0, px0 = 0, px1 = 0;
+    uint32_t paper = 0;
+    if (inside && gbDevPicture(frame, side, inside, &py0, &py1, &px0, &px1, &paper))
+        for (int y = py0; y < py1; y++) {
+            d->fill[y] = paper;
+            d->edge[y] = (uint8_t) px0;
+            d->shift[y] = (uint8_t) (room / 2);
+            d->end[y] = (uint8_t) px1;
+        }
     uint32_t casing = gbDevPx(frame, side, 0, GBH / 2);
     for (int y = 0; y < GBH;) {
+        if (d->shift[y]) { y++; continue; }
         int j = y, end = c;
-        while (j < GBH && d->fill[j] == d->fill[y]) j++;
+        while (j < GBH && d->fill[j] == d->fill[y] && !d->shift[j]) j++;
         for (int k = y; k < j; k++)
             if (gbDevPx(frame, side, c, k) == d->fill[y]) {
                 int e = c + gbDevRun(frame, side, c, k);
@@ -2706,7 +2794,17 @@ static void gbDevSide(const uint32_t* frame, int side, int room, struct GbDevSid
         }
         if (j - y >= GB_DEV_BAND && end - c <= GB_DEV_NARROW && end < GB_DEV_REACH && d->fill[y] != casing &&
             plain >= 4 && plain * 8 >= j - y && past != d->fill[y] && edge * 20 >= (j - y) * 19)
-            for (int k = y; k < j; k++) { d->shift[k] = (uint8_t) (room / 2); d->end[k] = (uint8_t) end; }
+        {
+            // Its content is everything from where the panel's own colour starts, a picture that reaches past the cut too.
+            int from = c;
+            for (int k = y; inside && k < j; k++)
+                for (int x = inside; x < from; x++) if (gbDevPx(frame, side, x, k) == d->fill[y]) from = x;
+            for (int k = y; k < j; k++) {
+                d->shift[k] = (uint8_t) (room / 2);
+                d->end[k] = (uint8_t) end;
+                d->edge[k] = (uint8_t) from;
+            }
+        }
         y = j;
     }
 }
@@ -2848,9 +2946,11 @@ static void gbPackLayout(const uint32_t* frame, uint32_t* out, struct PkWideView
     int room = -v.x - v.w * 11 / 128;
     int y0 = 0;
     while (width[y0] != W) y0++;
-    uint32_t paper = frame[y0 * GBW + W];
-    #define GB_PACK_ROW(Y) (frame[(Y) * GBW + W] == paper && frame[(Y) * GBW + W + 1] == paper && \
-                            frame[(Y) * GBW + W - 1] != paper && frame[(Y) * GBW] != frame[(Y) * GBW + GBW - 1])
+    // The paper is at the frame's right side. Not told by what's beside the column: the TM / HM pocket's numbers stand
+    // right against it, and ended it at the first one (a player's report, 1.7.2-beta.5).
+    uint32_t paper = frame[y0 * GBW + GBW - 1];
+    #define GB_PACK_ROW(Y) (frame[(Y) * GBW + GBW - 1] == paper && frame[(Y) * GBW + W - 1] != paper && \
+                            frame[(Y) * GBW] != paper)
     int y1 = y0;
     while (y0 > 0 && GB_PACK_ROW(y0 - 1)) y0--;
     while (y1 + 1 < GBH && GB_PACK_ROW(y1 + 1)) y1++;

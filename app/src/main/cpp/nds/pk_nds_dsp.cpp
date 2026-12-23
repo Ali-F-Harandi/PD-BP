@@ -20,6 +20,7 @@
 
 #include "pk_nds_cores.h"
 #include "pk_nds_field.h"
+#include "pk_nds_music_stream.h"
 #include "pk_nds_call_memory.h"
 
 #include "core/nds.h"
@@ -379,6 +380,27 @@ void setCheats(ds::NDS& nds)
 {
     nds.cheats.codes = d->cheats;
     nds.cheats.forget_writes();
+}
+
+// The sound unit's channels, which DSperate keeps to itself (a sample's address can't be read back from the registers).
+// An explicit instantiation may name a private member, so the submodule stays as it is.
+template <auto Member> struct SpuChannels {
+    friend auto& spuChannels(ds::spu::Spu& spu) { return spu.*Member; }
+};
+template struct SpuChannels<&ds::spu::Spu::ch_>;
+auto& spuChannels(ds::spu::Spu& spu);
+
+bool songStreamed(ds::NDS& n)
+{
+    static PkNdsStreamWatch watch;   // emu thread
+    PkNdsLoopChannel now[16];
+    for (int i = 0; i < 16; i++) {
+        const auto& c = spuChannels(n.spu)[i];
+        now[i] = {c.cnt, c.src, c.loop + c.len};
+    }
+    uint32_t capture[2];
+    for (int i = 0; i < 2; i++) capture[i] = n.spu.read(0x04000508 + i, 1) & 0x80 ? n.spu.read(0x04000510 + i * 8, 4) : 0;
+    return watch.streamed(now, capture, mainRead32);
 }
 
 } // namespace
@@ -845,6 +867,7 @@ int pk_ndsd_bgm(void)
     // Gen 5: a stack of songs (a battle's over the field's), the playing one at its depth.
     u32 depth = d->field->bgmDepth ? mainRead32(d->field->bgmDepth) : 0;
     if (depth > 7) return -1;
+    if (songStreamed(*d->nds)) return -1;   // the copy can't play it: SPED-UP, as a cart with no song mapped
     return (int) (mainRead32(d->field->currentBgm + 0x1C * depth) & 0xFFFF);
 }
 

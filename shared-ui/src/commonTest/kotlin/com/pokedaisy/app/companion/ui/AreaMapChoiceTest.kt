@@ -31,6 +31,16 @@ class AreaMapChoiceTest {
         assertEquals(listOf(false, true), kept)
     }
 
+    /** A crash report from Unbound: fitted, a small map was already past a pinch's largest zoom (13.275 of 12). */
+    @Test fun aPinchOnASmallMapOnABigScreenDoesNothing() {
+        assertFalse(areaCanZoom(fit = 13.275f, gbaPx = 3f))
+        assertFalse(areaCanZoom(fit = 12f, gbaPx = 3f))
+        assertTrue(areaCanZoom(fit = 11.9f, gbaPx = 3f))
+        assertEquals(12f, areaPinch(wanted = 40f, fit = 11.9f, gbaPx = 3f))   // as far in as it goes
+        assertEquals(6f, areaPinch(wanted = 6f, fit = 2f, gbaPx = 3f))
+        assertNull(areaPinch(wanted = 1.5f, fit = 2f, gbaPx = 3f))             // pinched out: fitted again
+    }
+
     @Test fun autoFollowsEachPlace() {
         assertTrue(AreaMapChoice.showsArea(cave, id(1)))
         assertFalse(AreaMapChoice.showsArea(cave, id(2)))

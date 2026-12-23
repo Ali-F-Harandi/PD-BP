@@ -598,6 +598,7 @@ class HackGuidesTest {
         for (h in listOf(7, 12, 19)) assertEquals("$h:00", 0, t.wildSetOf(0, 57, at(h)))
         assertEquals(0, t.wildSetOf(24, 112, at(22)))
         assertEquals(null, t.otherTimeSetOf(24, 112, at(22)))
+        assertTrue(t.otherTimeIsNight(0, 57, at(12)) && !t.otherTimeIsNight(0, 57, at(22)) && !t.otherTimeIsNight(24, 112, at(12)))
         val day = GuideRomSource.encounters(t, 0, 57, 0)!!.grass.map { it.species }
         val night = GuideRomSource.encounters(t, 0, 57, 1)!!.grass.map { it.species }
         assertTrue(731 in day && 731 !in night) // PIKIPEK

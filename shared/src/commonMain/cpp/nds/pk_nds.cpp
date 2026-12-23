@@ -931,6 +931,7 @@ int pk_ndsm_bgm(void)
     // Gen 5: a stack of songs (a battle's over the field's), the playing one at its depth.
     u32 depth = ds->field->bgmDepth ? mainRead32(ds->field->bgmDepth) : 0;
     if (depth > 7) return -1;
+    if (pk_nds_music_streamed(ds->nds)) return -1;   // the copy can't play it: SPED-UP, as a cart with no song mapped
     return (int) (mainRead32(ds->field->currentBgm + 0x1C * depth) & 0xFFFF);
 }
 

@@ -75,7 +75,7 @@ class IosDsCoreFlowsTest {
         gvc.ndsGameCode = "IPKE"
         assertEquals(NdsBattleTaps.HEARTGOLD, gvc.ndsTaps.layout)
         gvc.ndsGameCode = "CPUE"
-        assertEquals(NdsBattleTaps.GEN4, gvc.ndsTaps.layout)
+        assertEquals(NdsBattleTaps.PLATINUM, gvc.ndsTaps.layout)
 
         // dsBattleMenuCaptured toggles cleanly without leaking keys.
         assertFalse(gvc.dsBattleMenuCaptured)

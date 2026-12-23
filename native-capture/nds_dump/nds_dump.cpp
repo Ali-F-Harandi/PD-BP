@@ -1095,12 +1095,15 @@ int main(int argc, char** argv)
             std::vector<s16> pcm;
             s16 buf[4096];
             while (nds->SPU.ReadOutput(buf, 2048) > 0) {}
+            int streamed = 0, streamedAt = -1;   // the frames STEADY takes the song for a streamed one, and the first
             for (int i = 0; i < frames; i++) {
                 runFrames(1, heldKeys);
+                if (pk_nds_music_streamed(nds) && streamed++ == 0) streamedAt = i;
                 int got = nds->SPU.ReadOutput(buf, 2048);
                 pcm.insert(pcm.end(), buf, buf + got * 2);
             }
             writeWav(b, pcm, 48000);   // NDSArgs' default output rate
+            printf("livewav: streamed in %d of %d frames (from %d)\n", streamed, frames, streamedAt);
         } else if (!strcmp(cmd, "trace")) {
             // trace N: N frames (keys held as set), each one's field bits and the top screen's master brightness
             auto* cart = nds->NDSCartSlot.GetCart();

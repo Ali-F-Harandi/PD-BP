@@ -1674,8 +1674,11 @@ void DsCompanionUi::inputDriver_setup(){
       // The shared controls' order is the GBA menu's: FIGHT, BAG, POKéMON, RUN, as the DS layouts'.
       static_cast<DsCompanionUi*>(ctx)->battleControl->action(int(a));},
     [](void* ctx,int i){static_cast<DsCompanionUi*>(ctx)->battleControl->move(i);},
-    [](void* ctx,uint32_t personality){
+    [](void* ctx,uint32_t personality,int slot){
       auto* ui=static_cast<DsCompanionUi*>(ctx);
+      // Two can share a personality (a Ninjask and its Shedinja): the place tapped first.
+      if(slot>=0 && slot<ui->battle.partyCount && ui->battle.party[slot].personality==personality){
+        ui->battleControl->switch_to(personality,slot);return;}
       for(int i=0;i<ui->battle.partyCount;++i)
         if(ui->battle.party[i].personality==personality){ui->battleControl->switch_to(personality,i);return;}},
     [](void* ctx){static_cast<DsCompanionUi*>(ctx)->battleControl->back();}};

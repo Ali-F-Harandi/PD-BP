@@ -3427,7 +3427,9 @@ Gen II Graphics patches on Red's / Yellow's.
   narrow device in a box. Told by the picture alone (Gen 2, off the field, no battle): both of the frame's outer columns
   one saturated colour on 130 of 144 rows. Per side a cut column (2..20 in, the one where most rows hold 10 px of one
   colour or repeat every 8 / 16 px: past the case's edge, a panel's border, the list's scroll bar and the cursor's
-  bracket end, the card's patterned border and its corners) moves out to a dialogue box's distance from the view's side
+  bracket end, the card's patterned border and its corners; never more than 4 px past a Pokédex panel's own border, or it
+  ran through names, footprints and pictures: 1.7.2-beta.5's reports; a row with text in the border's colour moves the
+  border alone, and a picture's 56-row box is moved whole) moves out to a dialogue box's distance from the view's side
   (11/128 of it), the case's colour beyond; the room between is each row's background at the cut, a patterned row's
   pattern carried on (`gbDevPeriod`), or where a glyph or a picture stands there, the nearest plain row's above or
   below (the one the row holds more of): never a stretched glyph. A narrow panel with a side of its own (16+ rows, its
@@ -3435,7 +3437,8 @@ Gen II Graphics patches on Red's / Yellow's.
   SEEN / OWN, the entry's white card; not the card's trainer picture) has its content moved to the middle of the widened
   panel. Rows above and below the frame take the case's colour.
 - **The PACK** (`gbPackColumn` / `gbPackLayout`, 2026-12-13): its pocket column (24+ rows that are a 2 px dither from the
-  frame's left edge to one column, paper after it) moves out to a dialogue box's distance from the view's side, drawn
+  frame's left edge to one column; the paper is the frame's right side's, as a TM's number stands right beside the column)
+  moves out to a dialogue box's distance from the view's side, drawn
   over the bars, and the header band above it goes on to both sides. A frame with that column is never the field: the
   Balls pocket leaves the START menu's cursor byte at OPTION's value, so OPTION's rule (the field's strips stay) took it
   and its bars showed the field, dimmed. The trainer card's rules (same day): a row's own edge is everything up to its

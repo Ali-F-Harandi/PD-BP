@@ -607,9 +607,10 @@ fun buildSnapshotView(t: Telemetry): SnapshotView {
             fun fits(i: Int, hp: Boolean) = i !in used && pool[i].species == b.species && pool[i].level == b.level &&
                 (!hp || pool[i].hp == b.hp)
             // A personality that matches no one (an offset read wrong for that game) falls back too, as before it was read.
-            val identified = if (b.personality != 0L) pool.indices.firstOrNull {
-                it !in used && pool[it].personality == b.personality
-            } else null
+            // Two can share one (a Ninjask and its Shedinja): the one that fits.
+            val same = if (b.personality != 0L) pool.indices.filter { it !in used && pool[it].personality == b.personality } else emptyList()
+            val identified = same.firstOrNull { fits(it, true) } ?: same.firstOrNull { fits(it, false) }
+                ?: same.firstOrNull { pool[it].species == b.species } ?: same.firstOrNull()
             val i = identified ?: prefer.takeIf { it in pool.indices && fits(it, false) }
                 ?: pool.indices.firstOrNull { fits(it, true) } ?: pool.indices.firstOrNull { fits(it, false) }
                 ?: return null

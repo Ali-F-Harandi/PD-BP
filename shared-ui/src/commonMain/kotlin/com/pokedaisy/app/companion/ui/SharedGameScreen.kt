@@ -42,6 +42,11 @@ fun GameScreen(
      * fills the sides where the buttons are, and its panels took their taps. The controls' view then passes a touch that
      * starts on no button down to the HUD (Android's TouchControlsView.passMisses). */
     controlsOnTop: () -> Boolean = { false },
+    /** TABLETOP CONTROLS > BOTTOM SIDES: the controls laid over the companion between them, so a button that strays into the
+     * middle stays pressable (the iPhone Duo's, whose controls pass a miss on). Android's are a view of their own, and Compose
+     * gives a touch to the topmost view it lands in only: there the companion goes above, or nothing reached it (GitLab #20,
+     * a Pixel Fold on 1.7.2 beta 1). */
+    tabletopPanelUnderControls: Boolean = false,
     onFrames: (GameScreenFrames, List<Rect>) -> Unit = { _, _ -> },
 ) {
     val side = state.side
@@ -151,10 +156,11 @@ fun GameScreen(
             underlay.place(frames.game.left.roundToInt(), frames.game.top.roundToInt())
             // Placed later = drawn and hit above: the controls over the HUD only, still under the companion and pop-ups.
             // In Tabletop BOTTOM SIDES, the companion / DS touch screen sits between the left/right thumb controls on
-            // the same half, so place panel under pad (with passMisses) so controls are never hidden by it.
+            // the same half: with [tabletopPanelUnderControls] the panel goes under the pad (with passMisses) so controls
+            // are never hidden by it.
             val padX = frames.controls.left.roundToInt()
             val padY = frames.controls.top.roundToInt()
-            val panelUnderControls = portrait.enabled && portrait.hinge != null && portrait.controlsBelowHinge
+            val panelUnderControls = tabletopPanelUnderControls && portrait.enabled && portrait.hinge != null && portrait.controlsBelowHinge
             if (panelUnderControls) panel?.place(panelLeft, frames.companion.top.roundToInt())
             if (controlsOnTop()) {
                 hud.place(picture.left.roundToInt(), picture.top.roundToInt())
