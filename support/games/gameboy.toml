@@ -49,17 +49,17 @@ manual = [
 name = "PureRed / PureBlue / PureGreen"
 system = "GB"
 manual = [
-  "PureRed, PureBlue and PureGreen, the PureRGB hack of Red and Blue: version 2.7.6, drawn in the game's own look (the colours of its default OG setting), with its own types, moves, items, places and Pokédex. A save from the original Red or Blue works too, once the game itself has updated it: pick CONTINUE and answer its questions.",
+  "PureRed, PureBlue and PureGreen, the PureRGB hack of Red and Blue: versions 2.7.6 and 2.7.8, drawn in the game's own look (the colours of its default OG setting), with its own types, moves, items, places and Pokédex. A save from the original Red or Blue works too, once the game itself has updated it: pick CONTINUE and answer its questions.",
 ]
 
   [[game.tabs]]
-  versions = "2.7.6"
+  versions = "2.7.6, 2.7.8"
   yes = ["Party", "Bag", "Map", "Dex"]
   part = ["Battle"]
   no = ["Guide"]
 
   [[game.features]]
-  versions = "2.7.6"
+  versions = "2.7.6, 2.7.8"
   yes = ["Battle buttons", "One-press picks 1", "POKéMON switch 8", "FLY 13", "Wild encounters 13", "PC anywhere 13"]
   no = ["Field items", "Trainer card", "Reusable TMs", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
   na = ["EXPAND", "Field reads", "Bike / surf", "Player look", "Shiny odds"]

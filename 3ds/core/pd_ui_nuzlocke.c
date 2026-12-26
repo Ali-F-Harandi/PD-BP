@@ -251,9 +251,10 @@ void ui_nuzlocke_overlay(struct pd_ui* ui, struct pd_canvas* c) {
     ui->startId = HIT_NO;
 }
 
-static void confirm(struct pd_ui* ui, enum pd_nuz_edit edit, const char* name, uint32_t personality) {
+static void confirm(struct pd_ui* ui, enum pd_nuz_edit edit, const char* name, uint32_t personality, int species) {
     ui->nuzEdit = edit;
     ui->nuzPersonality = personality;
+    ui->nuzSpecies = species;
     if (edit == PD_NUZ_EDIT_DEAD) {
         snprintf(ui->nuzTitle, sizeof ui->nuzTitle, pd_tr("%s FAINTED?"), name);
         snprintf(ui->nuzMessage, sizeof ui->nuzMessage, pd_tr("Marks %s as out of the run, as if it had fainted."), name);
@@ -311,9 +312,9 @@ bool ui_nuzlocke_act(struct pd_ui* ui, int id) {
         ui->overlay = PD_OVERLAY_NUZ_PICK;
         return true;
     }
-    case ROW_MON: confirm(ui, PD_NUZ_EDIT_DEAD, r->name, r->personality); return true;
-    case ROW_DEAD: confirm(ui, PD_NUZ_EDIT_ALIVE, r->name, r->personality); return true;
-    case ROW_NEW_RUN: confirm(ui, PD_NUZ_EDIT_NEW_RUN, "", 0); return true;
+    case ROW_MON: confirm(ui, PD_NUZ_EDIT_DEAD, r->name, r->personality, r->species); return true;
+    case ROW_DEAD: confirm(ui, PD_NUZ_EDIT_ALIVE, r->name, r->personality, r->species); return true;
+    case ROW_NEW_RUN: confirm(ui, PD_NUZ_EDIT_NEW_RUN, "", 0, 0); return true;
     case ROW_DUPES:
     case ROW_WARNINGS:
         ui->nuzEdit = r->kind == ROW_DUPES ? PD_NUZ_EDIT_DUPES : PD_NUZ_EDIT_WARNINGS;

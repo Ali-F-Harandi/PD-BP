@@ -9,6 +9,8 @@ import com.pokedaisy.app.companion.data.MonView
 import com.pokedaisy.app.companion.data.PokedexSource
 import com.pokedaisy.app.companion.data.PokedexState
 import com.pokedaisy.app.companion.data.SnapshotView
+import com.pokedaisy.app.companion.data.activeGame
+import com.pokedaisy.app.companion.data.isConquest
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
@@ -166,7 +168,7 @@ object Spoilers {
      * never answered is asked once it's been in the game a moment.
      */
     fun onSample(game: Int, snapshot: SnapshotView) {
-        if (!FlaggedFeatures.spoilerFree || snapshot.game == null || snapshot.unsupported) return
+        if (!FlaggedFeatures.spoilerFree || snapshot.game == null || snapshot.unsupported || snapshot.game.isConquest) return   // Conquest: nothing of it is hidden
         synchronized(lock) {
             if (game != generation) return
             val levels = HashMap<Int, Int>()
@@ -194,7 +196,7 @@ object Spoilers {
 
     /** A page of the companion opened ([SPOILING_PAGES]): a save that never answered is asked over it, once a run. */
     fun pageOpened(page: String) = synchronized(lock) {
-        if (!FlaggedFeatures.spoilerFree || romKey == null || page !in SPOILING_PAGES) return@synchronized
+        if (!FlaggedFeatures.spoilerFree || romKey == null || page !in SPOILING_PAGES || activeGame.isConquest) return@synchronized
         if (choiceState.intValue != UNANSWERED || askedThisRun) return@synchronized
         askedThisRun = true
         askingOnCompanion = true

@@ -54,7 +54,8 @@ past 3:2.
 In a Game Boy Advance game's `SETTINGS`, the `GAMEPLAY` group also has `AUTO REFILL`, `LOW HP BEEP`, `FIELD POISON`,
 `SHINY ALERT`, `NO HMS NEEDED` and `EXP SHARE`, and `TURBO A` / `TURBO B` work in every GBA and Game Boy game. They work as
 described for the companion (`EXP SHARE` shares the win across the party); the other rows show `N/A` where the game's code
-isn't one of the shapes the patch knows. The Game Boy and GameCube cores don't offer the GBA-only rows yet; the DS
+isn't one of the shapes the patch knows. Game Boy games have most of these rows too, with `RUNNING SHOES` and more: see
+[Linux, Steam Deck and handhelds](linux.md). GameCube games don't have them; the DS
 companion has its own `SHINY ALERT`, `AUTO REFILL` and `EXP SHARE`, and its `FLIGHT AREA` chooses which towns `FLY` lists.
 Its `ACHIEVEMENT POPUPS` and `PROGRESS POPUPS` rows are the same two the `RETRO` page turns on and off. The
 companion's `APP` group has `RESUME GAMES`, which saves a state when you leave a game and picks it up there next time,

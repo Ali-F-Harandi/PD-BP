@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -130,22 +131,23 @@ internal fun MonStatsSection(
         val info = buildList<List<@Composable RowScope.() -> Unit>> {
             if (stats.nature != NO_NATURE) add(listOf(
                 { GbaText(tr("NATURE"), optionLook.label, optionLook.labelShadow, small) },
-                { GbaText(natureName(stats.nature), optionLook.value, optionLook.valueShadow, small) },
+                { GbaText(natureName(stats.nature), optionLook.value, optionLook.valueShadow, small, Modifier.shrinkToFit()) },
             ))
             if (hiddenPower) add(listOf(
-                { GbaText(tr("HIDDEN POWER"), optionLook.label, optionLook.labelShadow, small) },
+                // The longest label here: never so wide that nothing is left for the values.
+                { GbaText(tr("HIDDEN POWER"), optionLook.label, optionLook.labelShadow, small, if (com.pokedaisy.app.companion.ui.theme.AppFonts.current.pixel) Modifier else Modifier.widthIn(max = small.lineHeight * 5f).shrinkToFit()) },
                 {
                     val gen2 = kind == StatKind.GEN2
                     TypeBadge(if (gen2) gen2HiddenPowerType(stats.ivs) else hiddenPowerType(stats.ivs))
                     (if (gen2) gen2HiddenPowerPower(stats.ivs) else hiddenPowerPower(stats.ivs))
-                        ?.let { Spacer(Modifier.width(u * 4)); Stat(tr("PWR"), "$it", small) }
+                        ?.let { Spacer(Modifier.width(u * 4)); Box(Modifier.shrinkToFit()) { Stat(tr("PWR"), "$it", small) } }
                 },
             ))
             // Last, so what it does follows it under the table.
             ability?.let { a ->
                 add(listOf(
                     { GbaText(tr("ABILITY"), optionLook.label, optionLook.labelShadow, small) },
-                    { GbaText(a.first, optionLook.value, optionLook.valueShadow, small) },
+                    { GbaText(a.first, optionLook.value, optionLook.valueShadow, small, Modifier.shrinkToFit()) },
                 ))
             }
         }

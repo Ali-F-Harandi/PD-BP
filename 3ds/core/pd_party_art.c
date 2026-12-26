@@ -208,7 +208,7 @@ bool pd_party_screen(struct pd_canvas* c, const struct pd_game* g) {
                 from = p;
                 to = pd_backdrop_tint(from & 0xFFFFFF);
             }
-            c->px[y * c->w + x] = to;
+            pd_put(c, x, y, to);
         }
     }
     return true;
@@ -255,7 +255,9 @@ bool pd_party_backdrop(struct pd_canvas* c, const struct pd_game* g) {
             }
         }
     }
-    if (c->cx0 == 0 && c->cy0 == 0 && c->cx1 == c->w && c->cy1 == c->h) {
+    if (c->s > 1) {
+        pd_blit_units(c, 0, 0, back.view, c->w, c->h, c->w);
+    } else if (c->cx0 == 0 && c->cy0 == 0 && c->cx1 == c->w && c->cy1 == c->h) {
         memcpy(c->px, back.view, (size_t) c->w * c->h * sizeof(*c->px));
     } else {
         // Only the clip's part (pd_canvas_limit: a list's redraw).

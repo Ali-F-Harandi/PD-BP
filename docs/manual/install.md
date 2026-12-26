@@ -11,7 +11,7 @@ PokeDaisy isn't on the Play Store. You install it from [its website](https://pok
 ## Download and install the APK
 
 1. On the device, open the [Android download on PokeDaisy's site](https://pokedaisy.com/#download-android) in a browser.
-2. Tap `PokeDaisy-<version>.apk` to download it. The same file works on every device, including older tablets running a 32-bit Android.
+2. Tap `PokeDaisy-<version>.apk` to download it. The same file works on every device, including older tablets running a 32-bit Android. The device needs an ARM processor, as nearly every Android phone, tablet and handheld has: on a PC running Android the app may open, but games can't start.
 3. Open the downloaded file (from the browser's download notice, or your file manager's Downloads folder).
 4. If Android says it isn't allowed to install apps from this source, tap through to its settings, allow it for your browser or file manager, and go back. Then tap **Install**.
 5. Open PokeDaisy.
@@ -33,7 +33,7 @@ The app is light or dark like your device. To pick one yourself, use the `DARK M
 
 ### Had PokeDaisy before?
 
-Coming from another device, or putting PokeDaisy back after removing it? If you exported your settings before (Settings > `SETTINGS FILE` > `EXPORT`), tap `IMPORT SETTINGS FILE` on the welcome page and pick that file. Every setting comes back at once, setup is done, and the app starts again on your library. See [Move your settings to another device](#move-your-settings-to-another-device).
+Coming from another device, or putting PokeDaisy back after removing it? If you exported your settings before (Settings > `APP OPTIONS` > `SETTINGS FILE` > `EXPORT`), tap `IMPORT SETTINGS FILE` on the welcome page and pick that file. Every setting comes back at once, setup is done, and the app starts again on your library. See [Move your settings to another device](#move-your-settings-to-another-device).
 
 ### Step 1: your ROMs folders
 
@@ -98,16 +98,18 @@ One key is enough. Tap `SAVE` and PokeDaisy fetches covers for your games (`FETC
 
 ### Move your settings to another device
 
-Your settings can go into one file to keep: handy before removing the app, or to set up a second device the same way. Open Settings > `SETTINGS FILE`:
+Your settings can go into one file to keep: handy before removing the app, or to set up a second device the same way. Open Settings > `APP OPTIONS` > `SETTINGS FILE`:
 
 - `EXPORT` saves a file (named like `pokedaisy-settings-2026-11-23.json`) wherever you pick: Downloads, an SD card, a cloud folder.
 - `IMPORT` reads one back. Your settings on this device are replaced by the file's, then the app starts again.
 
 The file holds your options, game buttons, hotkeys, cheats, the names you gave your games, your favorites and your folders. A folder the new device doesn't have is left at its default. Sign-ins and keys (RetroAchievements, cover art keys) are never put in it, so sign in again after an import. Your games, saves and save states aren't in it either: copy them over yourself, or keep your saves and save states in folders of your own (see [Saves, backups and save states](saves.md)).
 
+On the 3DS and the PS Vita it's in the library's `SETTINGS`, in the `APP` group: `EXPORT` writes the file into the PokeDaisy folder (`pokedaisy-settings-` and the day's date, `.txt`), and the files there are listed under it, newest first, with `BEFORE THE LAST IMPORT` last to go back. Copy one into another console's PokeDaisy folder and pick it there. It holds the settings, each game's own settings, the built-in cheats and your cheat files; never your games, saves or save states. The Android app reads only its own kind of file.
+
 ### Run setup again
 
-Open Settings (`SETTINGS` in the library, down the left or along the bottom) and tap `RUN SETUP` at the bottom, in the `APP` group. Setup opens over the library; `BACK` on the first step takes you back to Settings.
+Open Settings (`SETTINGS` in the library, down the left or along the bottom) and tap `APP OPTIONS` at the bottom, in the `APP` group, then `RUN SETUP`. Setup opens over the library; `BACK` on the first step takes you back to Settings.
 
 ## All files access
 
@@ -125,7 +127,7 @@ If you don't allow it, PokeDaisy still works: import games with `+` and keep sav
 A couple of one-time windows may show up in the library over the next few opens:
 
 - `NEW: EXPAND` offers to turn on EXPAND, which draws the map past the game's edges so the whole top screen is the game. `TURN ON` or `NOT NOW`; it's in Settings > `ASPECT` either way. See [Screen, aspect and shaders](screen.md).
-- `CRASH REPORTS?` asks, once, whether the app may send a report when it crashes. It's off unless you say yes, and you can change it any time in Settings > `CRASH REPORTS`.
+- `CRASH REPORTS?` asks, once, whether the app may send a report when it crashes. It's off unless you say yes, and you can change it any time in Settings > `APP OPTIONS` > `CRASH REPORTS`.
 
 Then pick a game and play. [Your game library](library.md) is the next page.
 

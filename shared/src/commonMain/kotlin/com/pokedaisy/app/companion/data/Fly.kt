@@ -212,6 +212,14 @@ val FLY_LIGHT_PLATINUM_B: FlyFns by lazy {
     )
 }
 
+/**
+ * Light Platinum without the "+" patch: the same rewritten GetMapsecType (its flags at 0x089BE290: Ruby's 16 towns, the
+ * Battle Tower's section 58 and section 73), the Fly map's exit and its towns' heal locations retail's, at retail's address.
+ */
+val FLY_LIGHT_PLATINUM_ORIGINAL: FlyFns by lazy {
+    FIELD_ITEMS_PORTS.getValue("AXVE0").fly!!.copy(getMapsecTypeAltCrc = 0x677261EDL)
+}
+
 /** Retail Sapphire rev 1 / rev 2: Ruby's code a few bytes on (mapped from Ruby's by scripts/port_field_items.py). */
 val FLY_SAPPHIRE = FLY_RUBY.copy(
     flagGet = 0x08069364L, setUpFieldMoveFly = 0x08054248L, lockControls = 0x08065554L, unlockControls = 0x08065560L,
@@ -322,6 +330,9 @@ data class FlyTargets(
     val destinations: List<Int> = emptyList(),
     val flyerSlot: Int = -1,
     val flyerPersonality: Long = 0,
+    /** The names of [destinations] that are a town's second landing spot ([flyPartId]: Ever Grande's POKéMON LEAGUE),
+     * in the game's own words; the rest are named by their map section. */
+    val partNames: Map<Int, String> = emptyMap(),
 )
 
 private const val GET_MON_PERSONALITY = 0
@@ -399,7 +410,11 @@ fun flyTargets(fns: FieldItemFns, busy: Boolean, g: GameCalls): FlyTargets {
     return runCatching {
         flyGate(fns, fly, busy, g)?.let { return FlyTargets(it) }
         val (slot, personality) = flyer(fns, fly, g) ?: return FlyTargets(FlyResult.NO_FLYER)
-        FlyTargets(FlyResult.OK, flyable(fly, flySections(fly, g), g), slot, personality)
+        val towns = flyable(fly, flySections(fly, g), g)
+        // A town's second landing spot, once the game's own flag for it is set: listed right after the town.
+        val parts = flyParts(fly, g::read).filter { it.mapsec in towns && flyFlag(fly, it.flag, g) == 1L }
+        val list = towns.flatMap { t -> listOf(t) + parts.filter { it.mapsec == t }.map { it.id } }
+        FlyTargets(FlyResult.OK, list, slot, personality, parts.associate { it.id to it.name })
     }.getOrElse { FlyTargets(FlyResult.FAILED) }
 }
 
@@ -412,9 +427,11 @@ fun flyStart(fns: FieldItemFns, mapsec: Int, target: FlyTargets, busy: Boolean, 
     val fly = fns.fly ?: return FlyResult.FAILED
     return runCatching {
         flyGate(fns, fly, busy, g)?.let { return it }
-        val known = if (fly.spots != null) mapsec in flySections(fly, g)
-        else mapsec - fly.firstMapsec in 0 until fly.count || mapsec in fly.extraMapsecs
-        if (!known || flyable(fly, listOf(mapsec), g).isEmpty()) return FlyResult.FAILED
+        val sec = flyMapsecOf(mapsec)
+        val known = if (fly.spots != null) sec in flySections(fly, g)
+        else sec - fly.firstMapsec in 0 until fly.count || sec in fly.extraMapsecs
+        if (!known || flyable(fly, listOf(sec), g).isEmpty()) return FlyResult.FAILED
+        if (sec != mapsec && flyParts(fly, g::read).none { it.id == mapsec && flyFlag(fly, it.flag, g) == 1L }) return FlyResult.FAILED
         val (slot, personality) = flyer(fns, fly, g) ?: return FlyResult.NO_FLYER
         if (slot != target.flyerSlot || personality != target.flyerPersonality) return FlyResult.NO_FLYER
         g.call(fly.lockControls)
@@ -442,6 +459,11 @@ fun flyFinish(fns: FieldItemFns, mapsec: Int, target: FlyTargets, g: GameCalls, 
 private fun warp(fly: FlyFns, mapsec: Int, g: GameCalls): Boolean {
     val h = fly.healWarp ?: return pinned(fly.regionMap, g) { g.call(fly.setFlyWarpDestination, mapsec) >= 0 }
     fun u32(a: Long) = g.read(a, 4).let { b -> (0..3).fold(0L) { v, i -> v or ((b[i].toLong() and 0xFF) shl (8 * i)) } }
+    // A town's second landing spot: its own heal location, then back to the field like any other.
+    if (flyMapsecOf(mapsec) != mapsec) {
+        val part = flyParts(fly, g::read).firstOrNull { it.id == mapsec } ?: return false
+        return g.call(h.toHealLocation, part.heal) >= 0 && g.call(h.returnToField) >= 0
+    }
     val i = mapsec - fly.firstMapsec
     val entry = if (i in 0 until fly.count) g.read(fly.destinations + i * 3, 3).map { it.toInt() and 0xFF } else listOf(0, 0, 0)
     val heal = h.special[mapsec] ?: if (mapsec == h.genderMapsec) {
@@ -472,3 +494,97 @@ const val FLY_MOVE = 19
 
 /** Frames [flyStart]'s fade takes to reach black before [flyFinish]: FadeScreen at delay 0, with room to spare. */
 const val FLY_FADE_FRAMES = 30
+
+/**
+ * A FLY destination for a town's second landing spot ([FlyPart]): its map section in the low 16 bits, so whatever names or
+ * places a destination by its section ([flyMapsecOf]) finds the town.
+ */
+fun flyPartId(mapsec: Int, part: Int): Int = mapsec or ((part + 1) shl 16)
+
+/** The map section of a FLY destination: itself, or a [flyPartId]'s town. */
+fun flyMapsecOf(id: Int): Int = id and 0xFFFF
+
+/**
+ * A town the Fly map names in two parts, landing apart (Ever Grande City's POKéMON LEAGUE, at the Victory Road's end, and its
+ * POKéMON CENTER): [id] ([flyPartId]) lands at [heal], once [flag] is set; the town's own row keeps the other part.
+ */
+data class FlyPart(val id: Int, val mapsec: Int, val name: String, val flag: Int, val heal: Int)
+
+/**
+ * The game's own two-part towns ([FlyPart]): Emerald's sMultiNameFlyDestinations / Ruby and Sapphire's sMultiPartMapSections,
+ * read from the ROM, never a list of ours. Both keep it right after [FlyFns.destinations]' table ({names, u16 map section,
+ * u16 flag} records), and both land part 0 ("POKéMON LEAGUE") at the heal location that shares the town's map with the town's
+ * own (CB_ExitFlyMap: the flag set and the cursor on the section's first tile). The heal locations come from GetHealLocation's
+ * code (the first call of [HealWarp.toHealLocation]). Anything that doesn't read that way - a game of fly spots, another
+ * shape, no second heal location on the town's map - gives none: FLY as before.
+ */
+fun flyParts(fly: FlyFns, read: (Long, Int) -> ByteArray): List<FlyPart> = runCatching {
+    if (fly.spots != null) return emptyList()
+    val h = fly.healWarp ?: return emptyList()
+    val heals = healLocations(h.toHealLocation, read) ?: return emptyList()
+    val table = read(fly.destinations, fly.count * 3)
+    val after = fly.destinations + ((fly.count * 3 + 3) and 3.inv())
+    val near = read(after, PART_WINDOW)
+    val parts = ArrayList<FlyPart>()
+    var o = 0
+    while (o + 8 <= near.size) {
+        val names = partU32(near, o)
+        val sec = (near[o + 4].toInt() and 0xFF) or ((near[o + 5].toInt() and 0xFF) shl 8)
+        val flag = (near[o + 6].toInt() and 0xFF) or ((near[o + 7].toInt() and 0xFF) shl 8)
+        val row = sec - fly.firstMapsec
+        val own = if (row in 0 until fly.count) h.special[sec] ?: (table[row * 3 + 2].toInt() and 0xFF) else 0
+        if (!partInRom(names) || flag !in PART_FLAGS || own !in 1..heals.size) { if (parts.isEmpty()) { o += 4; continue } else break }
+        val ptrs = read(names, 8)
+        val first = partU32(ptrs, 0)
+        if (!partInRom(first) || !partInRom(partU32(ptrs, 4))) break
+        val map = heals[own - 1]
+        val others = heals.indices.filter { it + 1 != own && heals[it] == map }
+        if (others.size == 1) {
+            val name = Gen3Text.decode(read(first, NAME_MAX)).trim()
+            if (name.isNotEmpty()) parts += FlyPart(flyPartId(sec, 0), sec, name, flag, others.single() + 1)
+        }
+        o += 8
+    }
+    parts
+}.getOrDefault(emptyList())
+
+/** Each heal location's map (group, num), id - 1 = index; read from GetHealLocation's code, or null if it isn't that shape. */
+private fun healLocations(toHealLocation: Long, read: (Long, Int) -> ByteArray): List<Pair<Int, Int>>? {
+    val code = read(toHealLocation, 32)
+    var fn = 0L
+    for (k in 0 until 30 step 2) {
+        val h1 = (code[k].toInt() and 0xFF) or ((code[k + 1].toInt() and 0xFF) shl 8)
+        val h2 = (code[k + 2].toInt() and 0xFF) or ((code[k + 3].toInt() and 0xFF) shl 8)
+        if (h1 shr 11 == 0x1E && h2 shr 11 == 0x1F) {
+            var off = ((h1 and 0x7FF) shl 12) or ((h2 and 0x7FF) shl 1)
+            if (off and 0x400000 != 0) off -= 0x800000
+            fn = toHealLocation + k + 4 + off
+            break
+        }
+    }
+    if (fn == 0L) return null
+    // push {lr}; cmp r0, #0; beq; cmp r0, #COUNT; bhi; lsls r0, #3; ldr r1, =table - 8; adds r0, r1
+    val c = read(fn, 16)
+    val shape = GET_HEAL_LOCATION.indices.all { it == 6 || c[it] == GET_HEAL_LOCATION[it] }
+    if (!shape) return null
+    val count = c[6].toInt() and 0xFF
+    val lit = ((fn + 0xC + 4) and 3L.inv()) + (c[0xC].toInt() and 0xFF) * 4
+    val base = partU32(read(lit, 4), 0) + 8
+    if (!partInRom(base) || count == 0) return null
+    val t = read(base, count * 8)
+    return (0 until count).map { (t[it * 8].toInt() and 0xFF) to (t[it * 8 + 1].toInt() and 0xFF) }
+}
+
+private fun partU32(b: ByteArray, o: Int): Long = (0..3).fold(0L) { v, i -> v or ((b[o + i].toLong() and 0xFF) shl (8 * i)) }
+private fun partInRom(a: Long) = a in 0x08000000L until 0x0A000000L
+
+/** GetHealLocation as agbcc builds it (Ruby, Sapphire, Emerald; byte 6 is the heal locations' count). */
+private val GET_HEAL_LOCATION = byteArrayOf(
+    0x00, 0xB5.toByte(), 0x00, 0x28, 0x08, 0xD0.toByte(), 0x16, 0x28, 0x06, 0xD8.toByte(), 0xC0.toByte(), 0x00, 0x01, 0x49,
+    0x40, 0x18,
+)
+/** How far past the destinations' table the two-part towns may start (both games: right after it). */
+private const val PART_WINDOW = 0x40
+/** The flags a two-part town's second part waits on: system flags (Ruby / Sapphire 0x854, Emerald 0x8B4). */
+private val PART_FLAGS = 0x800..0xFFF
+private const val NAME_MAX = 32

@@ -375,4 +375,58 @@ static inline int pd_companion_size(int ow, int oh, int maxW, int maxH, int *sw,
  * with it. No [data]. */
 #define PD_ENV_RESTARTED 0x20024
 
+/* VIEW MODERN and the smooth fonts in a core's companion window (3ds/core/pd_modern.h). The host draws them for its game
+ * list and lends the same functions: the core installs them and draws the window's picture at the scale the host will
+ * show it at, so each of the window's pixels is drawn once. The core fills [src_w] x [src_h], its picture's size in its
+ * own units (pd_companion_size), every frame it draws the window; the host answers [scale], the whole number it shows
+ * that size at (pd_companion_place), and the two tables. A picture sent with PD_ENV_SET_COMPANION that is [src_w] x
+ * [src_h] times a whole number u is then u pixels a unit: the host shows it at scale / u, and still answers the mouse in
+ * the units. [version] is PD_LOOK_VERSION both ways; a host that doesn't know it, or has no tables, returns false. */
+#define PD_ENV_GET_LOOK 0x20025
+#define PD_LOOK_VERSION 2
+struct pd_modern_ops;
+struct pd_smooth_ops;
+struct pd_look_lend {
+  int version;
+  int src_w, src_h; /* in: the picture in the core's units */
+  int scale;        /* out */
+  const struct pd_modern_ops *shapes;
+  const struct pd_smooth_ops *text;
+};
+
+/* MY LOOK's COMPANION BACKGROUND: the player's picture behind the companion's tabs, which the host keeps (its game list's
+ * SETTINGS picks it). The core asks with its canvas's size in pixels ([w] x [h], at most 4096 a side), [which] (0 = the
+ * host's own pick, 1 = the companion's own picture, 2 = the game list's) and [dark] (DARK MODE: the picture dimmed, as the app's backdropScrim);
+ * the host answers [px], w * h of 0xRRGGBB rows top first, the picture cut to that shape, good until the next call. False:
+ * no such picture (the core draws its own backdrop). [version] is PD_BACKDROP_VERSION both ways. */
+#define PD_ENV_GET_BACKDROP 0x20026
+#define PD_BACKDROP_VERSION 1
+struct pd_backdrop_lend {
+  int version;
+  int w, h, which;
+  bool dark;
+  const uint32_t *px; /* out */
+};
+
+/* The host's save states folder (a const char ** the host points at it): SETTINGS > FOLDERS > SAVE STATES. Unanswered: the
+ * states folder beside the save folder, as ever. */
+#define PD_ENV_GET_STATES_DIR 0x20027
+
+/* SPEED ON SCREEN: the game's speed in its picture's top-left corner whenever it isn't 1x, FF's in gold. The host paces the
+ * game, so it draws this. [data] is an int, 1 on / 0 off, sent when it changes; NULL is a capability probe (true). A new
+ * game's core says it again. */
+#define PD_ENV_SET_SPEED_CHIP 0x20028
+
+/* The second screen's picture as a part of the game's own frame, for a core that never holds that part as pixels (the 3DS
+ * core's touch screen, drawn by the GPU and read back by the host): [data] is a pd_second_frame, sent before the frame it
+ * goes with; sx, sy, sw, sh are fractions of the frame. While active the host crops that part of each frame it's handed into
+ * the second screen's picture, and PD_ENV_SET_SECOND_SCREEN (pixels NULL) still says its mode and buttons. active = 0 hands
+ * the picture back to PD_ENV_SET_SECOND_SCREEN. A NULL [data] is the probe: a host that does this answers true, and with
+ * any other the core keeps that part in the window as before. */
+#define PD_ENV_SET_SECOND_FROM_FRAME 0x20029
+struct pd_second_frame {
+  int active;
+  float sx, sy, sw, sh;
+};
+
 #endif

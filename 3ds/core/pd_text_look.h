@@ -35,7 +35,8 @@ extern const int pd_text_look_dialogue_size;
 
 // The running game's own style (FireRed / LeafGreen, Emerald), else 0 (Ruby / Sapphire build theirs another way).
 int pd_text_look_host(const struct pd_game* g);
-// Keeps whatever [rom] has of each style under [dir]/look/text that isn't kept yet; how many parts it kept.
+// Keeps whatever [rom] has of each style under [dir]/look/text that isn't kept yet; how many such parts it had (a full
+// card may have refused them), -1 = no memory to look.
 int pd_text_look_keep(const uint8_t* rom, size_t size, const char* dir);
 // Whether [style]'s box (and its palette) is kept under [dir].
 bool pd_text_look_kept(const char* dir, int style);

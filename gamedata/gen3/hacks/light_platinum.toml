@@ -33,3 +33,12 @@ shinyBelow = 8
 [config.light_platinum_b]
 base = 'light_platinum'
 guideTables = 'GUIDE_TABLES_LIGHT_PLATINUM_B'
+
+# Light Platinum itself, WesleyFG's game without the "+" patch (sha1 ff84d28f…, 16 MB, AXVE rev 0): the same retail Ruby
+# rev 0 edited in place, the same RAM. Its moves are still retail's (names and stats at 0x081F8320 / 0x081FB12C), its text is
+# in capitals, and gWildMonHeaders is at 0x089B8D2C (the same twelve literal-pool sites). Its places, map picture, tilemap,
+# palette, boxes and cursor grid are rewritten in place -> LightPlatinumOriginalGen.kt / MapSecDataLightPlatinumOriginal.kt,
+# from scripts/gen_light_platinum_tables.py. Both retail Ruby rev 1's save and the later "+" build's own save load in it.
+[config.light_platinum_original]
+base = 'light_platinum'
+guideTables = 'GUIDE_TABLES_LIGHT_PLATINUM_ORIGINAL'

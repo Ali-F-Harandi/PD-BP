@@ -25,15 +25,18 @@ long pd_switch_self(const char *argv0, char *out, size_t size);
 bool pd_switch_relaunch(const char *rom);
 /* How a DS game starts: melonDS's recompiler with fast memory, without it (the last start with it didn't get going,
  * from then on in this version), or the build without the recompiler (the last start with the recompiler didn't get
- * going, or L is held). A marker in dataDir until the game gets going. */
-enum pd_switch_ds_mode { PD_DS_INTERPRETER, PD_DS_RECOMPILER, PD_DS_FAST_MEMORY };
-enum pd_switch_ds_mode pd_switch_ds_mode(const char *dataDir);
+ * going, or L is held). With dsperate (DS CORE's pick), DSperate, unless its last start didn't get going or L is held.
+ * A marker in dataDir until the game gets going. */
+enum pd_switch_ds_mode { PD_DS_INTERPRETER, PD_DS_RECOMPILER, PD_DS_FAST_MEMORY, PD_DS_DSPERATE };
+enum pd_switch_ds_mode pd_switch_ds_mode(const char *dataDir, bool dsperate);
 /* The DS game got going, or ended normally: its marker goes. */
 void pd_switch_ds_running(void);
 /* The processor and memory at their boost speeds while a DS game runs (on), the speeds before put back (off). */
 void pd_switch_boost(bool on);
 /* While boosted: puts the boost back when the system has changed the clocks (docking does). Every 10 s at most. */
 void pd_switch_boost_check(void);
+/* The console is in handheld mode (its own screen), not in the dock. */
+bool pd_switch_handheld(void);
 /* The closing down after a save is on the card: armed (on), the program ends by itself if it isn't disarmed within
  * 5 s (it has stopped for good on this console). */
 void pd_switch_exit_watch(bool on);

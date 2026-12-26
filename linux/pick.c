@@ -15,15 +15,27 @@ static bool windowedHost;
 static char out[PATH_MAX];
 
 /* The files each kind takes: their endings, and what Windows' and Linux' filters call them. */
+#define KIND_EXTS 24
 struct kind {
   const char *name;
-  const char *exts[8];
+  const char *exts[KIND_EXTS];
 };
 static const struct kind KINDS[] = {
     [LIB_PICK_SAVE] = {"Save files", {"sav", "dsv", "srm"}},  [LIB_PICK_PICTURE] = {"PNG pictures", {"png"}},
     [LIB_PICK_ZIP] = {"Zip files", {"zip"}},                  [LIB_PICK_BPS] = {"BPS patches", {"bps"}},
     [LIB_PICK_ROM] = {"ROMs", {"gba", "gb", "gbc", "nds"}},   [LIB_PICK_FOLDER] = {"", {0}},
+    [LIB_PICK_CHEATS] = {"Cheat databases", {"dat"}},
+    [LIB_PICK_SETTINGS] = {"Settings files", {"txt"}},       [LIB_PICK_KIT] = {"Game kits", {"pdkit"}},
+    [LIB_PICK_GAME] = {"Games", {"gba", "gb", "gbc", "nds", "zip", "3ds", "cci", "cxi", "iso", "gcm", "ciso", "rvz", "gcz", "wbfs", "wia", "tgc"}},
 };
+
+bool pd_pick_takes(int kind, const char *name) {
+  const char *dot = strrchr(name, '.');
+  for (int i = 0; dot && i < KIND_EXTS && KINDS[kind].exts[i]; i++)
+    if (!strcasecmp(dot + 1, KINDS[kind].exts[i]))
+      return true;
+  return false;
+}
 
 /* POCKET_PICK=PATH (tests): that's what the player picked. */
 static const char *test_pick(void) {
@@ -73,7 +85,7 @@ const char *pd_pick(const char *title, int kind, const char *start, void (*idle)
   msg_id(panel, "setMessage:", str(title)); // the panel has no title bar of its own since macOS 11
   if (!folder) {
     id types = msg(CLS("NSMutableArray"), "array");
-    for (int i = 0; i < 8 && KINDS[kind].exts[i]; i++)
+    for (int i = 0; i < KIND_EXTS && KINDS[kind].exts[i]; i++)
       msg_id(types, "addObject:", str(KINDS[kind].exts[i]));
     msg_id(panel, "setAllowedFileTypes:", types); // endings no app has declared (.sav, .bps): the older call takes them as they are
   }
@@ -157,7 +169,7 @@ const char *pd_pick(const char *title, int kind, const char *start, void (*idle)
       return NULL;
   } else {
     char file[PATH_MAX] = "", list[64] = "", filter[192], from[PATH_MAX];
-    for (int i = 0; i < 8 && KINDS[kind].exts[i]; i++)
+    for (int i = 0; i < KIND_EXTS && KINDS[kind].exts[i]; i++)
       snprintf(list + strlen(list), sizeof list - strlen(list), "%s*.%s", i ? ";" : "", KINDS[kind].exts[i]);
     // "name (*.x)\0*.x\0All files (*.*)\0*.*\0\0"
     int n = snprintf(filter, sizeof filter, "%s (%s)%c%s%cAll files (*.*)%c*.*%c", KINDS[kind].name, list, 0, list, 0, 0, 0);
@@ -270,7 +282,7 @@ const char *pd_pick(const char *title, int kind, const char *start, void (*idle)
       args[n++] = "--directory";
     else {
       snprintf(filter, sizeof filter, "--file-filter=%s |", KINDS[kind].name);
-      for (int i = 0; i < 8 && KINDS[kind].exts[i]; i++)
+      for (int i = 0; i < KIND_EXTS && KINDS[kind].exts[i]; i++)
         snprintf(filter + strlen(filter), sizeof filter - strlen(filter), " *.%s", KINDS[kind].exts[i]);
       args[n++] = filter;
     }
@@ -288,7 +300,7 @@ const char *pd_pick(const char *title, int kind, const char *start, void (*idle)
     args[n++] = from;
     if (!folder) {
       snprintf(filter, sizeof filter, "%s (", KINDS[kind].name);
-      for (int i = 0; i < 8 && KINDS[kind].exts[i]; i++)
+      for (int i = 0; i < KIND_EXTS && KINDS[kind].exts[i]; i++)
         snprintf(filter + strlen(filter), sizeof filter - strlen(filter), "%s*.%s", i ? " " : "", KINDS[kind].exts[i]);
       snprintf(filter + strlen(filter), sizeof filter - strlen(filter), ")");
       args[n++] = filter;

@@ -110,7 +110,7 @@ object OptionColors {
     internal val gen1 get() = inGame && activeGame.isGameBoyGame
 
     /** A game's skin's own palette ([CompanionSkins.current]), or null: OptionColors' own. */
-    private val sk: SkinColors? get() = CompanionSkins.current.activeColors?.let { colors ->
+    private val sk: SkinColors? get() = if (contrast) com.pokedaisy.app.companion.ui.theme.HighContrast.colors(dark, modernView) else CompanionSkins.current.activeColors?.let { colors ->
         val modernSkin = CompanionSkins.current === CompanionSkins.MODERN
         val game = CompanionSkins.gameHue
         // IN GAME GAME COLORS in RETRO: the style palette in the game's hue (below), not the game skin's old windows.
@@ -129,13 +129,16 @@ object OptionColors {
         set(v) { inGameState.value = v }
     private val inGameState = androidx.compose.runtime.mutableStateOf(false)
 
+    /** HIGH CONTRAST: its own windows, text and build, over the THEME, a game's skin and the Game Boy look. */
+    val contrast get() = com.pokedaisy.app.companion.ui.theme.HighContrast.on
+
     /** DARK MODE ([DarkMode]): every colour below has its dark twin, Gen 1's included. */
     val dark get() = DarkMode.on
 
     // Gen 1: black on white; dark mode turns its windows round (white on black), same lines.
     // Red / Blue run as a Super Game Boy: their white and black are its palettes' (sampled headless).
-    private val G1_INK get() = if (dark) Color(0xFFE8E8E8) else gbInk(activeGame)
-    private val G1_PAPER get() = if (dark) Color(0xFF181818) else gbPaper(activeGame)
+    private val G1_INK get() = if (contrast) com.pokedaisy.app.companion.ui.theme.HighContrast.ink(dark) else if (dark) Color(0xFFE8E8E8) else gbInk(activeGame)
+    private val G1_PAPER get() = if (contrast) com.pokedaisy.app.companion.ui.theme.HighContrast.paper(dark) else if (dark) Color(0xFF181818) else gbPaper(activeGame)
 
     /** A Game Boy game's own black and white in light mode: Yellow's and Gen 2's GBC ones, Red / Blue's (and Japanese Green's) SGB ones,
      * PureRed / PureBlue's and Brown's pure black (their Color / SGB palettes, sampled headless). */
@@ -172,7 +175,7 @@ object OptionColors {
     val style: com.pokedaisy.app.companion.ui.theme.UiStylePalette?
         // A game's skin (GAME LOOK: the 3DS games' own look) and the Game Boy games' windows keep theirs.
         // VIEW MODERN's skin sets the windows and leaves the build (keys, sections, cells) to UiStyle.MODERN's palette.
-        get() = if (gen1 || (sk != null && CompanionSkins.current !== CompanionSkins.MODERN)) null else run {
+        get() = if (gen1) null else if (contrast) com.pokedaisy.app.companion.ui.theme.HighContrast.style(dark, modernView) else if (sk != null && CompanionSkins.current !== CompanionSkins.MODERN) null else run {
             val current = com.pokedaisy.app.companion.ui.theme.UiStyles.current
             val gameHue = CompanionSkins.gameHue
             when {
@@ -204,9 +207,9 @@ object OptionColors {
     val headerShadow get() = style?.titleShadow ?: titleShadow
     val headerLayers get() = style?.titleLayers?.tinted() ?: titleLayers
 
-    val hintBar get() = if (gen1) c(0xFF181818, 0xFF303030) else c(0xFF007BC6, 0xFF0B5C94)
+    val hintBar get() = if (contrast) Color.Black else if (gen1) c(0xFF181818, 0xFF303030) else c(0xFF007BC6, 0xFF0B5C94)
     val hintText get() = Color(0xFFFFFFFF)
-    val hintShadow get() = if (gen1) Color.Transparent else c(0xFF636363, 0xFF06263D)
+    val hintShadow get() = if (gen1 || contrast) Color.Transparent else c(0xFF636363, 0xFF06263D)
     // Dark windows keep the light ones' build - a dark outer line, a lighter inner one - in slate.
     val titleLayers get() = sk?.titleLayers ?: (if (gen1) G1_FRAME else if (dark) listOf(tint(Color(0xFF0B0D11)) to 2, tint(Color(0xFF465061)) to 1)
         else listOf(tint(Color(0xFF63737B)) to 2, tint(Color(0xFFCED6D6)) to 1))
@@ -249,12 +252,12 @@ object OptionColors {
         if (dark) com.pokedaisy.app.companion.ui.theme.hslColor(it, 0.9f, 0.68f) else com.pokedaisy.app.companion.ui.theme.hslColor(it, 0.85f, 0.38f)
     }
     /** Something done in the game went through: FireRed's stdpal_0 green (TEXT_COLOR_GREEN). */
-    val success get() = if (gen1) G1_INK else c(0xFF209C08, 0xFF6BD65A)
+    val success get() = if (contrast) c(0xFF005A00, 0xFF7CFF7C) else if (gen1) G1_INK else c(0xFF209C08, 0xFF6BD65A)
     /** The party menu's field moves (FLY, CUT...): TEXT_COLOR_BLUE on LIGHT_BLUE, FireRed's stdpal_0. */
-    val fieldMove get() = if (gen1) G1_INK else c(0xFF3152CD, 0xFF86A6FF)
-    val fieldMoveShadow get() = if (gen1) Color.Transparent else c(0xFFA4C5F6, 0xFF26315E)
+    val fieldMove get() = if (contrast) c(0xFF0000A8, 0xFFA8C8FF) else if (gen1) G1_INK else c(0xFF3152CD, 0xFF86A6FF)
+    val fieldMoveShadow get() = if (gen1 || contrast) Color.Transparent else c(0xFFA4C5F6, 0xFF26315E)
     /** A field-move button's frame: [titleLayers]' build in those blues. */
-    val fieldMoveLayers get() = if (gen1) G1_FRAME else if (dark) listOf(Color(0xFF0B0D11) to 2, Color(0xFF4A62C8) to 1)
+    val fieldMoveLayers get() = if (contrast) listOf(fieldMove to 2) else if (gen1) G1_FRAME else if (dark) listOf(Color(0xFF0B0D11) to 2, Color(0xFF4A62C8) to 1)
         else listOf(Color(0xFF3152CD) to 2, Color(0xFFA4C5F6) to 1)
     /** A featured settings group's band (MAKEOVER): the field-move blue's frame over a pale blue, so it stands out from
      * the red group titles. Gen 1: its black band, like the other titles there. */
@@ -329,12 +332,12 @@ object OptionColors {
      * white back, a card behind the sprite, or their outline vanishes into the dark. Null = no card. */
     val spritePaper: Color? get() = if (gen1 && dark) Color(0xFFFFFFFF) else null
     /** Text on an [OptionBadge] (the value colour's pill): white, or Gen 1's paper (its value is the ink). */
-    val badgeText get() = if (gen1) G1_PAPER else Color(0xFFFFFFFF)
+    val badgeText get() = if (contrast) com.pokedaisy.app.companion.ui.theme.HighContrast.paper(dark) else if (gen1) G1_PAPER else Color(0xFFFFFFFF)
     /** A NEW tag's fill (the library's just-added games): a party-menu HP green, softer at night. */
-    val newBadge get() = if (gen1) G1_INK else c(0xFF2F9E44, 0xFF3FAF57)
+    val newBadge get() = if (contrast) success else if (gen1) G1_INK else c(0xFF2F9E44, 0xFF3FAF57)
     /** A favorite game's star (the library): a Poké Ball gold. */
-    val favorite get() = c(0xFFE0A010, 0xFFF2C24A)
-    val newBadgeShadow get() = if (gen1) Color.Transparent else c(0x99135C24, 0x99103A1A)
+    val favorite get() = if (contrast) value else c(0xFFE0A010, 0xFFF2C24A)
+    val newBadgeShadow get() = if (gen1 || contrast) Color.Transparent else c(0x99135C24, 0x99103A1A)
     /** The dark box behind a picture that isn't there yet (covers, badges, state thumbnails); darker
      * still in dark mode, so it stays a hole in the window rather than matching it. */
     val imageWell get() = c(0xFF20242C, 0xFF0C0E12)
@@ -343,21 +346,21 @@ object OptionColors {
 
     // The docs reader (DocsScreen.kt): a page of reading text in Atkinson Hyperlegible, dark on white
     // (light on slate in dark mode; Gen 1's ink on its paper).
-    val readingPaper get() = if (gen1) G1_PAPER else w(0xFFFFFFFF, 0xFF262B34)
-    val readingText get() = if (gen1) G1_INK else w(0xFF26262E, 0xFFE3E6EC)
-    val readingMuted get() = if (gen1) c(0xFF505050, 0xFFB0B0B0) else w(0xFF5E5D6B, 0xFFA9AFBC)
-    val readingLink get() = if (gen1) G1_INK else c(0xFF2F5FD0, 0xFF8AB4FF)
+    val readingPaper get() = if (gen1 || contrast) G1_PAPER else w(0xFFFFFFFF, 0xFF262B34)
+    val readingText get() = if (gen1 || contrast) G1_INK else w(0xFF26262E, 0xFFE3E6EC)
+    val readingMuted get() = if (contrast) muted else if (gen1) c(0xFF505050, 0xFFB0B0B0) else w(0xFF5E5D6B, 0xFFA9AFBC)
+    val readingLink get() = if (contrast) fieldMove else if (gen1) G1_INK else c(0xFF2F5FD0, 0xFF8AB4FF)
     /** Behind a `code` span: a button or setting name, set in the pixel font. */
     val readingCode get() = if (gen1) c(0xFFE4E4E4, 0xFF303030) else w(0xFFF0EFF5, 0xFF353C49)
     /** A search hit's matched words. */
-    val readingMark get() = c(0xFFFFE58A, 0xFF6B5A1E)
+    val readingMark get() = if (contrast) c(0xFFFFE58A, 0xFF4A3E10) else c(0xFFFFE58A, 0xFF6B5A1E)
     /** A callout's bar and tint: [kind] is tip / note / warning. */
     fun noteBar(kind: String) = when (kind) {
         "tip" -> c(0xFF2C9A44, 0xFF4CC266)
         "warning" -> c(0xFFE83028, 0xFFFF6A5C)
         else -> c(0xFFF8D030, 0xFFE0B830)
     }
-    fun noteFill(kind: String) = if (gen1) G1_PAPER else when (kind) {
+    fun noteFill(kind: String) = if (gen1 || contrast) G1_PAPER else when (kind) {
         "tip" -> c(0xFFEFFAF1, 0xFF1F3326)
         "warning" -> c(0xFFFFF1EF, 0xFF3A2422)
         else -> c(0xFFFFFAF0, 0xFF37321F)
@@ -541,7 +544,9 @@ fun OptionListWindow(
     val u = m.u
     val look = optionLook
     val layers = look.listLayers
-    val frame = layers.sumOf { it.second }
+    // HIGH CONTRAST's thicker MODERN line is drawn at a share of its width: the room of the usual frame holds it, and what's
+    // inside keeps its size (HOME's cards are laid out to the pixel).
+    val frame = if (OptionColors.contrast && modernView) 2 else layers.sumOf { it.second }
     val tabsBeside = LocalTabsBeside.current
     Box(
         modifier = modifier
@@ -627,6 +632,9 @@ fun OptionLine(
     labelFont: com.pokedaisy.app.companion.ui.theme.FontChoice? = null,
     /** A label longer than its line wraps, the row growing past [height] to fit it. */
     labelWraps: Boolean = false,
+    /** Something at the row's right end, [trailingCells] font pixels wide (a [RowDrag]'s handle): the value moves left for it. */
+    trailing: (@Composable () -> Unit)? = null,
+    trailingCells: Int = 0,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -640,7 +648,8 @@ fun OptionLine(
     val self = remember { FocusRequester() }
     if (enabled) LocalOverlayStart.current?.register(self, current = selected)
     val chevronCell = with(androidx.compose.ui.platform.LocalDensity.current) { m.fontPixel.toDp() }
-    val chevronRoom = if (chevron || marker) chevronCell * (PixelIcons.chevronRight.maxOf { it.length } + 1) + m.u * 4 else 0.dp
+    val chevronRoom = if (trailing != null) chevronCell * (trailingCells + 1) + m.u * 4
+        else if (chevron || marker) chevronCell * (PixelIcons.chevronRight.maxOf { it.length } + 1) + m.u * 4 else 0.dp
     val style = OptionColors.style
     val lit = selected || focused
     val subtitleLine = if (subtitle != null) subtitleMetrics(m).lineHeight else 0.dp
@@ -752,6 +761,7 @@ fun OptionLine(
                 m, cell = chevronCell, modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
+        if (trailing != null) Box(Modifier.align(Alignment.CenterEnd)) { trailing() }
         if (chevron) {
             ShadowedPixelIcon(
                 PixelIcons.chevronRight,
@@ -1030,7 +1040,7 @@ fun Modifier.bleedingScrim(color: Color, strength: () -> Float = { 1f }): Modifi
  * with LIGHT COMPANION. */
 @Composable
 fun rememberMenuIn(delayMs: Int = 0): androidx.compose.runtime.State<Float> {
-    val still = com.pokedaisy.app.companion.LightCompanion.on || androidx.compose.ui.platform.LocalInspectionMode.current
+    val still = com.pokedaisy.app.companion.ReduceMotion.still || androidx.compose.ui.platform.LocalInspectionMode.current
     val p = remember { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         p.animateTo(1f, androidx.compose.animation.core.tween(200, delayMs, androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
@@ -1317,9 +1327,19 @@ fun OptionConfirm(
     }
 }
 
+/** HIGH CONTRAST's page: plain paper, in place of every backdrop. True = drawn. */
+@Composable
+internal fun PlainBackdrop(modifier: Modifier = Modifier.fillMaxSize()): Boolean {
+    if (!OptionColors.contrast) return false
+    val paper = OptionColors.titleFill
+    Canvas(modifier) { drawRect(paper) }
+    return true
+}
+
 /** A game's party-menu background, pixel-scaled to fill (see [rememberGameBackground]). */
 @Composable
 fun GameBackdrop(game: GameKind, modifier: Modifier = Modifier.fillMaxSize()) {
+    if (PlainBackdrop(modifier)) return
     // MY LOOK > COMPANION BACKGROUND: the player's picture, whatever the game.
     if (com.pokedaisy.app.companion.ui.theme.LookBackdrop(companion = true, modifier, OptionColors.backdropScrim)) return
     // VIEW MODERN: its own page, but a 3DS game keeps its own (its smooth skin is the game's).
@@ -1399,6 +1419,7 @@ fun AppBackdrop(
 
 @Composable
 private fun AppBackdropPage(logos: Boolean) {
+    if (PlainBackdrop()) return
     // MY LOOK's pictures: the app's behind the top screen's pages, the companion's while a game's backdrop isn't known yet.
     if (com.pokedaisy.app.companion.ui.theme.LookBackdrop(companion = OptionColors.inGame, scrim = OptionColors.backdropScrim)) return
     // VIEW MODERN: its own page everywhere.
@@ -1433,6 +1454,7 @@ private fun AppBackdropPage(logos: Boolean) {
  */
 @Composable
 fun ThemeBackdrop() {
+    if (PlainBackdrop()) return
     if (com.pokedaisy.app.companion.ui.theme.LookBackdrop(companion = true, scrim = OptionColors.backdropScrim)) return
     if (modernView) { ModernBackdrop(); return }
     DaisyBackdrop(false)

@@ -36,8 +36,8 @@ Everything below works as the rest of this manual describes, in the same games:
 - **Makeover**: `PLAYER LOOK`, `RIVAL LOOK`, `TEXT LOOK`, `FOLLOWER`, `RIDE ON` and `DAY AND NIGHT`. Their pictures come
   from the games in your library, as on Android, so add the game a look comes from first.
 - **The library's tools**: `PATCH A ROM`, `CHEATS` for GBA and DS games (typed in, or a RetroArch `.cht` or mGBA `.cheats` file
-  from Files), `SAVE EDITOR`, `TRADE SAVES`, `COLLECTION` and `MISSING` for your GBA and DS saves, `PAL PARK`,
-  `POKé TRANSFER`, `LINK PLAY`, a game's `INFO`, and RetroAchievements (in the library's `SETTINGS`).
+  from Files), `SAVE EDITOR`, `TRADE SAVES`, `COLLECTION` and `MISSING` for your Game Boy, GBA and DS saves, `PAL PARK`,
+  `POKé TRANSFER`, `LOOK AT A SAVE`, `LINK PLAY`, a game's `INFO`, and RetroAchievements (in the library's `SETTINGS`).
 - **DS games**: both screens in every `DS LAYOUT`, the touch screen floating in when the game wants it, the stylus by
   touch, and the DS's `BATTLE BUTTONS`.
 - **Tips**: the feature tips show over the game, once the field is calm.
@@ -98,7 +98,8 @@ Everything PokeDaisy keeps is in the Files app, under **On My iPhone** (or **On 
 - `roms`: your games. The library's **+** copies the games you pick into it.
 - `saves`: the battery saves, named after each game, and `saves/pokedaisy-backups`, a copy of a save made before a game
   starts and before a state is loaded (the newest ten different ones). `RESTORE BACKUP` in a game's menu lists them, with
-  the dated copies `LOAD SAVE` keeps.
+  the dated copies `LOAD SAVE` keeps. The ones you [name](saves.md#name-a-backup-to-keep-it) are in
+  `saves/pokedaisy-backups/named` and stay until you delete them.
 - `states`: your save states and the resume snapshots.
 - `bindings`: your buttons and hotkeys.
 
@@ -114,6 +115,7 @@ Some of Android's features haven't come over yet:
 - Linking ROMs folders (games are copied in from Files instead) and cover art downloads.
 - `GAME CLOCK`, `OTHER VERSION`, `HIDE BATTLE MENU`, `DS 60 FPS`, `DS CORE`, `EXPAND MENUS`, `SPEED ON SCREEN`, the
   built-in cheats and `RANDOMIZE`.
-- `FOLD LAYOUT`, `SWAP SCREENS` and the dual-screen launcher, which need hardware iPhones and iPads don't have.
+- `SWAP SCREENS` and the dual-screen launcher, which need a second screen. (iPhone Duo does have `FOLD LAYOUT`
+  and `TABLETOP CONTROLS`: see [Folding phones](devices.md#folding-phones).)
 - The library's `INFO` doesn't offer `PICK A GAME`. A game PokeDaisy doesn't know still asks `WHICH GAME IS THIS?` in the
   companion, and `PLAYS AS` in the companion's `SETTINGS` changes your answer (see [Supported games](supported-games.md)).

@@ -24,6 +24,8 @@
 #define CLOCK_WRAP (0x1ff * (int64_t)DAY) // Gambatte's doLatch
 
 static bool sharing;
+static char alsoDirs[SHARED_ALSO_MAX][PATH_MAX], alsoSaves[PATH_MAX];
+static int alsoCount;
 
 static bool is_dir(const char *path) {
   struct stat st;
@@ -196,7 +198,50 @@ static bool other_console(const char *roms, int self, const char *saveDir, const
   return false;
 }
 
+void shared_saves_also(const char *savesDir, const char *const *dirs, int count) {
+  snprintf(alsoSaves, sizeof alsoSaves, "%s", savesDir ? savesDir : "");
+  alsoCount = 0;
+  for (int i = 0; i < count && alsoCount < SHARED_ALSO_MAX; i++)
+    if (dirs[i] && dirs[i][0])
+      snprintf(alsoDirs[alsoCount++], sizeof alsoDirs[0], "%s", dirs[i]);
+}
+
+/* The save an ALSO LOOK IN folder has for the game, as shared_save_path answers. */
+static int also_path(const char *romPath, const char *romName, char *out, size_t size) {
+  const char *ext = strrchr(romName, '.');
+  char own[PATH_MAX];
+  if (!alsoCount || !ext || ext == romName || pd_game_save_folder(alsoSaves, romName, own, sizeof own))
+    return 0;
+  const bool ds = !strcasecmp(ext, ".nds"), gba = !strcasecmp(ext, ".gba");
+  if (!ds && !gba && strcasecmp(ext, ".gb") && strcasecmp(ext, ".gbc"))
+    return 0; // the other consoles keep their saves in folders of their own
+  const long max = ds ? LONG_MAX : gba ? MAX_GBA : MAX_GB;
+  int twin = -1; // FireRed.gb beside FireRed.gba: only the whole name is this one's (its folder read once a save turns up)
+  for (int i = 0; i < alsoCount; i++)
+    for (int k = 0; k < 3; k++) {
+      static const char *const ENDS[] = {"sav", "sav", "srm"};
+      const int stem = k == 1 ? (int)strlen(romName) : (int)(ext - romName);
+      if (snprintf(out, size, "%s/%.*s.%s", alsoDirs[i], stem, romName, ENDS[k]) >= (int)size)
+        continue;
+      const int found = look(out, max);
+      if (found && k != 1) {
+        if (twin < 0)
+          twin = pd_stem_shared_named(romPath, romName) != 0;
+        if (twin)
+          continue;
+      }
+      if (found < 0) // there, and it can't be read: never a second save beside it
+        return -1;
+      if (found == 1)
+        return access(out, W_OK) ? -1 : 1;
+    }
+  return 0;
+}
+
 int shared_save_path(const char *romPath, const char *romName, char *out, size_t size) {
+  const int also = also_path(romPath, romName, out, size);
+  if (also)
+    return also;
   const char *roms = getenv("POCKET_ROM_DIRS");
   const char *name = pd_base_name(romPath), *ext = strrchr(romName, '.');
   if (!sharing || !roms || name == romPath || !ext || ext == romName)

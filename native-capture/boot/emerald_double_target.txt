@@ -1,0 +1,81 @@
+# Retail Emerald's double battle against TATE&LIZA (emerald_double_battle.txt), on to the second Pokemon's target screen:
+# battler 0's FIGHT and its second move (gMoveSelectionCursor 0x020244B0 written 1, a one-target move), A on the target the
+# game offers, then battler 2's FIGHT and its second move the same way (0x020244B2). The game's target cursor
+# (gMultiUsePlayerCursor, 0x03005D74) sits on battler 1, the foe it offers first.
+wait 120
+press START
+wait 30
+press A
+wait 60
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 60
+wait 120
+press B
+wait 20
+press B
+wait 20
+press B
+wait 20
+poke32 0x0203ff00 0x010f035c
+poke32 0x0203ff04 0x299c0000
+poke32 0x0203ff08 0x00020831
+call 0x08098EF9 0x0203FF00
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+wait 200
+wait 200
+wait 200
+wait 200
+poke8 0x020244ac 0
+press A
+wait 40
+poke8 0x020244b0 1
+press A
+wait 30
+press A
+wait 60
+poke8 0x020244ae 0
+press A
+wait 40
+poke8 0x020244b2 1
+press A
+wait 30

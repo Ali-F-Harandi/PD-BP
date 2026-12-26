@@ -366,6 +366,8 @@ object Gen6Personal {
         val heightCm: Int = 0, val weightHg: Int = 0,
         /** The catch rate (+0x08), gender ratio (+0x12: 0-254 female, 255 none) and two egg groups (+0x16, Gen 3's numbers). */
         val catchRate: Int = 0, val genderRatio: Int = 255, val eggGroups: IntArray = IntArray(0),
+        /** The friendship it starts with (+0x14). */
+        val friendship: Int = 70,
     )
 
     fun load(cart: File, layout: N3dsLayout = N3dsLayout.XY): List<IntArray>? = synchronized(cache) {
@@ -389,6 +391,7 @@ object Gen6Personal {
             machines = ByteArray(16) { u8(0x28 + it).toByte() },
             heightCm = u8(0x24) or (u8(0x25) shl 8), weightHg = u8(0x26) or (u8(0x27) shl 8),
             catchRate = u8(0x08), genderRatio = u8(0x12), eggGroups = intArrayOf(u8(0x16), u8(0x17)),
+            friendship = u8(0x14),
         )
     }
 

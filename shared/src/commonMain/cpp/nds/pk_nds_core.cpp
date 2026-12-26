@@ -106,9 +106,14 @@ void pk_nds_deinit(void)
 
 bool pk_nds_active(void) { return pk_ndsd_active() || pk_ndsb_active() || pk_ndsm_active(); }
 
-void pk_nds_set_clock_offset(int64_t seconds) { pk_ndsm_set_clock_offset(seconds); }
+// Both keep it for their next start: only the core that's up sets a clock now.
+void pk_nds_set_clock_offset(int64_t seconds)
+{
+    pk_ndsm_set_clock_offset(seconds);
+    pk_ndsd_set_clock_offset(seconds);
+}
 
-int pk_nds_game_crashed(void) { return pk_ndsm_game_crashed(); }
+int pk_nds_game_crashed(void) { return pk_ndsd_active() ? pk_ndsd_game_crashed() : pk_ndsm_game_crashed(); }
 
 #define PK_NDS_DISPATCH(ret, name, params, args) \
     ret pk_nds_##name params \
@@ -159,3 +164,20 @@ PK_NDS_CORE_CALLS(PK_NDS_DISPATCH)
 } // extern "C"
 
 #endif
+
+#include <cstring>
+
+namespace {
+uint32_t bottomSeen[PK_NDS_W * PK_NDS_H];   // the bottom screen as pk_nds_bottom_changes last saw it
+uint32_t bottomChanges = 0;
+}
+
+extern "C" uint32_t pk_nds_bottom_changes(void)
+{
+    const uint32_t* now = pk_nds_active() ? pk_nds_bottom() : nullptr;
+    if (now && std::memcmp(now, bottomSeen, sizeof bottomSeen) != 0) {
+        std::memcpy(bottomSeen, now, sizeof bottomSeen);
+        bottomChanges++;
+    }
+    return bottomChanges;
+}

@@ -394,6 +394,9 @@ static const struct game GBA_GAMES[] = {
     {"Pokemon Light Platinum (Light Platinum+) (2026-07-25).gba", "light_platinum_b", "Pokémon Light Platinum",
      "Pidgeot 30, Pikachu 14, Charmander 12, Squirtle 12, Egg 5", "Potion x5, Poké Ball x10, Repel x3", -1, 3000, "Yellow Town", -1, -1,
      "Pidgeot 30", "Pikachu 5", NULL, NULL},
+    {"Pokemon Light Platinum (Original).gba", "light_platinum_original", "Pokémon Light Platinum",
+     "Staraptor 30, Pikachu 14, Charmander 12, Squirtle 12, Egg 5", "Potion x5, Poke Ball x10, Repel x3", -1, 3000, "Yellow City", -1, -1,
+     "Staraptor 30", "Pikachu 5", NULL, NULL},
 };
 
 static const struct game GB_GAMES[] = {

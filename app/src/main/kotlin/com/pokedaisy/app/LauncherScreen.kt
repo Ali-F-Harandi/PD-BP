@@ -767,7 +767,8 @@ private fun Story(info: GameMedia.Info?, facts: LauncherFacts, m: GbaTextMetrics
 @Composable
 private fun AutoScroll(modifier: Modifier, content: @Composable () -> Unit) {
     var overflow by remember { mutableIntStateOf(0) }
-    val fraction = if (overflow > 0) {
+    val moves = !com.pokedaisy.app.companion.ReduceMotion.on
+    val fraction = if (overflow > 0 && moves) {
         val t = rememberInfiniteTransition(label = "story-scroll")
         val cycle = (STORY_PAUSE_MS * 2 + overflow * STORY_MS_PER_PX).toInt()
         t.animateFloat(

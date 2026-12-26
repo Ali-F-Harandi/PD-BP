@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import kotlin.math.floor
@@ -124,7 +125,9 @@ internal fun AppTile(
             .drawBehind {
                 val px = u.toPx()
                 if (modernView) { drawLayeredBox(OptionColors.listLayers.inPx(px), if (focused) OptionColors.rowSelected else OptionColors.listFill, radius = 3 * px); return@drawBehind }
-                val fill = if (focused) OptionColors.tabSelectedFill else lerp(OptionColors.tabIdleFill, OptionColors.titleFill, TILE_LIGHTEN)
+                // A title the label can't be read on (Conquest's navy one): the list's paper instead.
+                val light = if (kotlin.math.abs(OptionColors.label.luminance() - OptionColors.titleFill.luminance()) < 0.25f) OptionColors.listFill else OptionColors.titleFill
+                val fill = if (focused) OptionColors.tabSelectedFill else lerp(OptionColors.tabIdleFill, light, TILE_LIGHTEN)
                 // The lower half half as far toward slate as a button's: a light tile, still two-tone.
                 val low = if (cutBoxes) null else lerp(fill, twoToneLow(fill), TILE_LOW)
                 drawLayeredBox(OptionColors.chipLayers.inPx(px), fill, radius = 3 * px, twoTone = true, low = low)

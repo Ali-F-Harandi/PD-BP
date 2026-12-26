@@ -15,7 +15,7 @@ import { loadRomFeatures, UNLISTED } from '../lib/romFeatures.js';
 const tr = trFor(Astro.url);
 
 const releases = await getReleases();
-const latest = releases[0];
+const latest = releases.find((r) => r.apk) ?? releases[0]; // not a hotfix for Windows alone
 const download = latest?.apk ?? '/releases/';
 const downloads = await getDownloads();
 

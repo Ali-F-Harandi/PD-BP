@@ -23,7 +23,7 @@ OUT = os.path.join(ROOT, "3ds/core/pd_tr_gen.c")
 FONT = os.path.join(ROOT, "3ds/tools/gen_font.py")
 # Where the menus' code is (a key counts when one of these files has it as a literal): the C, and the desktop DS
 # companion's C++ (its SETTINGS rows go through pd_tr too).
-CODE_DIRS = ["3ds/core", "3ds/ctr", "3ds/desktop", "linux", "libretro", "linux/dsperate", "linux/libretro-ds", "linux/n3ds",
+CODE_DIRS = ["3ds/core", "3ds/ctr", "3ds/desktop", "3ds/host", "vita/host", "linux", "libretro", "linux/dsperate", "linux/libretro-ds", "linux/n3ds",
              "libretro/n3ds"]
 # The menus proper, for --missing (the rest of the code has literals that aren't drawn).
 MENU_FILES = re.compile(r"3ds/core/pd_(ui|library|settings|menu|tr)[\w]*\.c$|3ds/ctr/main\.c$|3ds/desktop/pd_preview\.c$")

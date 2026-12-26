@@ -235,13 +235,13 @@ fun DsBattleMenu(
     val reportArea by androidx.compose.runtime.rememberUpdatedState(onTapArea)
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { reportArea(null) } }
     val input = snapshot.battleInputState
-    val busy = rememberBattleInputBusy(battleInput)
     val mode = when {
         !shown || !active || picture == null || battleInput == null -> 0
         input == BATTLE_INPUT_ACTION_SELECT -> 1
         input == BATTLE_INPUT_MOVE_SELECT -> 2
         else -> 0
     }
+    val busy = if (mode != 0) rememberBattleInputBusy(battleInput) else false
     // The battler the game is asking: in a double battle the second once the first has picked (battlePlayer is left, right).
     val asking = snapshot.battlePlayer.getOrNull(if (snapshot.battleActiveBattler == BATTLE_POS_PLAYER_RIGHT) 1 else 0)
         ?: snapshot.battlePlayer.getOrNull(0)
@@ -466,7 +466,7 @@ private const val LEAVE_MS = 1000L
 @Composable
 internal fun rememberDsCursorPulse(max: Int = PULSE_PX): Float {
     // Each way in max + 1 whole-pixel steps, the end ones held twice as long (out 0 1 2 2 1 0, as a reversed loop floors).
-    val steps by rememberSteps(PULSE_MS / (max + 1))
+    val steps by rememberSteps(PULSE_MS / (max + 1), enabled = !com.pokedaisy.app.companion.ReduceMotion.on)
     val i = (steps % (2 * (max + 1))).toInt()
     return (if (i <= max) i else 2 * max + 1 - i).toFloat()
 }

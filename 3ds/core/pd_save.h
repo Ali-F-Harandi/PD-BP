@@ -33,6 +33,7 @@
 #define PD_SAVE_MAX_MONEY 999999
 #define PD_SAVE_MAX_COINS 9999
 #define PD_SAVE_TMHM 58       // TM01..TM50, HM01..HM08
+#define PD_SAVE_ENIGMA_BERRY 175
 #define PD_SAVE_LAST_MOVE 354 // Psycho Boost
 
 enum pd_save_kind { PD_SAVE_RUBY_SAPPHIRE, PD_SAVE_EMERALD, PD_SAVE_FIRERED_LEAFGREEN };
@@ -83,6 +84,7 @@ void pd_save_revert(struct pd_save* s);
 void pd_save_trainer_name(const struct pd_save* s, char* out, size_t len);
 int pd_save_gender(const struct pd_save* s);
 int pd_save_trainer_id(const struct pd_save* s);
+int pd_save_secret_id(const struct pd_save* s);
 int pd_save_play_hours(const struct pd_save* s);
 int pd_save_play_minutes(const struct pd_save* s);
 long pd_save_money(const struct pd_save* s);
@@ -117,6 +119,7 @@ int pd_save_level_for(int species, uint32_t exp);
 
 // A box record's fields (logical data: Growth 0, Attacks 12, EVs 24, Misc 36).
 uint32_t pd_box_mon_ot_id(const struct pd_box_mon* m);
+void pd_box_mon_ot_name(const struct pd_box_mon* m, char* out, size_t len); // UTF-8
 uint32_t pd_box_mon_exp(const struct pd_box_mon* m);
 int pd_box_mon_friendship(const struct pd_box_mon* m);
 void pd_box_mon_ivs(const struct pd_box_mon* m, int out[6]); // HP, Attack, Defense, Speed, Sp. Atk, Sp. Def
@@ -240,6 +243,17 @@ int pd_trade_evolution(const struct pd_trade_side* from, int at, const struct pd
 // each side's checks first, then the trade evolutions (unless [evolve] is false: the game's B in its evolution scene), the
 // Pokédex and Ruby / Sapphire's National Dex. NULL = done, else why not (nothing changed then).
 const char* pd_trade(struct pd_trade_side* a, int atA, struct pd_trade_side* b, int atB, bool evolve, char* buf, size_t len);
+
+// The Vault's halves of a trade (pd_vault_moves.c), the other save not at hand. Why [side]'s last Pokémon that isn't an egg
+// stays, or NULL; why [m] can't come from a game of [fromCode] with these facts, or NULL.
+const char* pd_save_leaving_blocker(const struct pd_trade_side* side, int at, char* buf, size_t len);
+const char* pd_save_incoming_blocker(const struct pd_box_mon* m, const char* fromCode, bool national, bool linkRs, const char* fromLabel,
+                                     const struct pd_trade_side* to, char* buf, size_t len);
+// [record] into the empty PC place [at]. [tradedFrom]: the game code it's traded from, which marks the Pokédex (and gives
+// Ruby / Sapphire the National one); NULL = it's this save's own coming home. false = nothing changed.
+bool pd_save_receive(struct pd_save* s, int at, const uint8_t record[PD_SAVE_RECORD], const char* tradedFrom);
+// One [item] a Pokémon held back into the bag; false = no pocket takes it, or it has no room.
+bool pd_save_return_item(struct pd_save* s, int item);
 
 // TRADE AND BACK (the app's TradeBack): the Pokémon at [at] goes to [partner], evolves there as it arrives, and comes
 // straight back to the same place (waiting in [partner]'s first free PC place). Both saves are put back if either way is

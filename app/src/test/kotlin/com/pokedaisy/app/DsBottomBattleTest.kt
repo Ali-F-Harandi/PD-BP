@@ -113,6 +113,14 @@ class DsBottomBattleTest {
         assertEquals(emptyList<Pair<Long, Boolean>>(), replay(250 to 0x1, 117 to 0x18001, 172 to 0x10001, 45 to 0x18001, 600 to 0x181))
     }
 
+    // A double battle's switch only where its party screen is read (HeartGold's: gen4DoublePlayed); else the game's party shows.
+    @Test fun aDoubleBattlesPartyIsTheCompanionsWhereItsRead() {
+        assertTrue(DsBottomBattle.companionSwitches(mapped = true, doubleBattle = false, doublePlayed = false))
+        assertTrue(DsBottomBattle.companionSwitches(mapped = true, doubleBattle = true, doublePlayed = true))
+        assertFalse(DsBottomBattle.companionSwitches(mapped = true, doubleBattle = true, doublePlayed = false))
+        assertFalse(DsBottomBattle.companionSwitches(mapped = false, doubleBattle = true, doublePlayed = true))
+    }
+
     @Test fun noPromptNoHold() {
         assertFalse(DsBottomBattle().wantsTouchScreen(screenUp = false, prompt = false, nowMs = 0))
     }

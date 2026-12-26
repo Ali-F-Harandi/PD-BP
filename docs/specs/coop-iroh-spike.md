@@ -94,7 +94,7 @@ A listening endpoint, 30 s idle: 8 CPU ticks (0.08 CPU-seconds, ~0.3% of a core)
 
 `cargo install iroh-relay@1.4.1 --features server` gives an 11.3 MB server. `iroh-relay --dev` (plain HTTP on 3340) worked as a
 custom relay for both sides. In production it serves HTTPS on 443 with ACME built in, HTTP on 80, and QUIC address discovery
-on **UDP 7842**, which Cloudflare's proxy doesn't carry (`server/coop-relay`'s Cloudflare setup wouldn't apply as is). Like our
+on **UDP 7842**, which Cloudflare's proxy doesn't carry (our relay's Cloudflare setup wouldn't apply as is). Like our
 relay, it can't see inside the traffic.
 
 ## If we switch: the shape of it

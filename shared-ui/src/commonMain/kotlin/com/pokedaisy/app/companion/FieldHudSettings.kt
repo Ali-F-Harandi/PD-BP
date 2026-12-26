@@ -83,10 +83,52 @@ enum class HudBlock(val label: String) {
 }
 
 /**
- * Where a block sits in one of the player's HUD layouts: [fx] / [fy] its share of the room it can move in (0 = against
- * the left / top edge, 1 = against the right / bottom one), so it stays whole on any screen and at any SIZE.
+ * Where a block sits in one of the player's HUD layouts: [fx] / [fy] its share of the room it can move in on the game's
+ * picture (0 = against its left / top edge, 1 = against its right / bottom one), so it stays whole on any screen and at any
+ * SIZE. Past those it's in the black bar beside the picture: down to -1 = against the screen's left / top edge, up to 2 =
+ * against its right / bottom one ([HudSpan]) - so a part at the screen's edge stays there whatever the game's shape.
  */
-data class HudPlace(val fx: Float, val fy: Float)
+data class HudPlace(val fx: Float, val fy: Float) {
+    /** In a black bar, not on the picture. */
+    val inBar: Boolean get() = fx < 0f || fx > 1f || fy < 0f || fy > 1f
+
+    /** The nearest place on the picture. */
+    fun onPicture() = HudPlace(fx.coerceIn(0f, 1f), fy.coerceIn(0f, 1f))
+}
+
+/**
+ * One axis of a block's room (px, its left / top side): from [screen0] against the screen's edge over [picture0] ..
+ * [picture1] on the game's picture to [screen1] against the far edge. [at] / [share] turn a [HudPlace]'s share into a
+ * place and back.
+ */
+class HudSpan(screen0: Float, val picture0: Float, picture1: Float, screen1: Float) {
+    val screen0 = minOf(screen0, picture0)
+    val picture1 = maxOf(picture1, picture0)
+    val screen1 = maxOf(screen1, this.picture1)
+
+    fun at(share: Float): Float = when {
+        share < 0f -> picture0 + (picture0 - screen0) * share.coerceAtLeast(-1f)
+        share > 1f -> picture1 + (screen1 - picture1) * (share.coerceAtMost(2f) - 1f)
+        else -> picture0 + (picture1 - picture0) * share
+    }
+
+    fun share(px: Float): Float = when {
+        px < picture0 -> ((px - picture0) / (picture0 - screen0)).coerceAtLeast(-1f)
+        px > picture1 -> (1f + (px - picture1) / (screen1 - picture1)).coerceAtMost(2f)
+        picture1 > picture0 -> (px - picture0) / (picture1 - picture0)
+        else -> 0f
+    }
+
+    /** [px] kept on the screen, and against the picture's edge when within [snap] of it. */
+    fun drag(px: Float, snap: Float): Float {
+        val p = px.coerceIn(screen0, screen1)
+        return when {
+            kotlin.math.abs(p - picture0) <= snap -> picture0
+            kotlin.math.abs(p - picture1) <= snap -> picture1
+            else -> p
+        }
+    }
+}
 
 /** One of the player's HUD layouts (HUD > LAYOUT, made with EDIT LAYOUT): its name and its blocks' places. */
 data class HudCustom(val name: String, val places: Map<HudBlock, HudPlace>) {
@@ -101,7 +143,7 @@ data class HudCustom(val name: String, val places: Map<HudBlock, HudPlace>) {
                 val (n, v) = e.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
                 val b = HudBlock.entries.firstOrNull { it.name == n } ?: return@mapNotNull null
                 val xy = v.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
-                b to HudPlace(xy[0].coerceIn(0f, 1f), xy[1].coerceIn(0f, 1f))
+                b to HudPlace(xy[0].coerceIn(-1f, 2f), xy[1].coerceIn(-1f, 2f))
             }.toMap()
             return HudCustom(parts[0], places)
         }
@@ -125,6 +167,8 @@ data class FieldHudStyle(
      * [layout]. */
     val customs: List<HudCustom> = emptyList(),
     val custom: Int = -1,
+    /** FADE WHILE WALKING ([com.pokedaisy.app.companion.ui.HudFade]). */
+    val fade: Boolean = false,
 ) {
     fun shows(part: FieldHudPart) = part !in hidden
 

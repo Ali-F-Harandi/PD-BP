@@ -18,10 +18,10 @@ fun n3dsResolutionDefault(weak: Boolean = DsCore.deviceWeak): Int = if (weak) N3
 /**
  * SETTINGS > DS CORE ([com.pokedaisy.app.Prefs.dsCore]): which emulator runs a DS game. melonDS (nds/pk_nds.cpp) has
  * every DS feature; DSperate (nds/pk_nds_dsp.cpp) runs the same games on far less (its recompilers - one for 32-bit
- * ARM, where melonDS has none - fast memory, the 3D on worker threads), without EXPAND, DS RESOLUTION, PC / FLY from
- * the companion or DS CPU BOOST yet (STEADY music runs on both). AUTO picks DSperate on a weak device ([deviceWeak]) or a 32-bit
+ * ARM, where melonDS has none - fast memory, the 3D on worker threads), without DS RESOLUTION
+ * (EXPAND, DS 60 FPS, DS CPU BOOST, STEADY music and PC / FLY run on both). AUTO picks DSperate on a weak device ([deviceWeak]) or a 32-bit
  * Android ([is64Bit]), melonDS elsewhere. BANANADS (bananads/pk_nds_bnd.cpp) is BananaOS's DS emulator (melonDS's core
- * with BananaDS's patches, its 2D engine and Gengis Engine for the 3D), with DSperate's limits but DS CPU BOOST; never AUTO's pick. Taken when a DS game starts; states don't cross cores (a resume state of the
+ * with BananaDS's patches, its 2D engine and Gengis Engine for the 3D), without DS RESOLUTION, PC / FLY or STEADY; never AUTO's pick. Taken when a DS game starts; states don't cross cores (a resume state of the
  * other core is set aside for it, and the game starts from its save file).
  */
 enum class DsCore(val id: Int, val label: String) {
@@ -46,7 +46,7 @@ enum class DsCore(val id: Int, val label: String) {
     companion object {
         /** melonDS (nds/pk_nds.cpp): every DS feature. The number MgbaCore.pkNdsSetCore / pkNdsCore pass. */
         const val CORE_MELONDS = 0
-        /** DSperate (nds/pk_nds_dsp.cpp): for weak devices; no EXPAND, DS RESOLUTION, PC / FLY calls or DS CPU BOOST. */
+        /** DSperate (nds/pk_nds_dsp.cpp): for weak devices; no DS RESOLUTION. */
         const val CORE_DSPERATE = 1
         /** BananaDS (bananads/pk_nds_bnd.cpp, libpkbananads.so): BananaOS's DS emulator, melonDS's software 3D under its own
          *  2D engine; no DS RESOLUTION, PC / FLY calls or STEADY. AArch64 and Android 10+ only ([bananaRuns]). */
@@ -61,7 +61,7 @@ enum class DsCore(val id: Int, val label: String) {
             else -> MELONDS.label
         }
 
-        /** A melonDS-only row's subtitle on another core (DS RESOLUTION, DS CPU BOOST). */
+        /** A melonDS-only row's subtitle on another core (DS RESOLUTION; DS 60 FPS on BananaDS). */
         fun unavailableOn(core: Int): String =
             if (core == CORE_BANANADS) "Unavailable on BANANADS" else "Unavailable on DSPERATE"
 
@@ -69,17 +69,20 @@ enum class DsCore(val id: Int, val label: String) {
          *  isn't built here (it carries code ported from DraStic's), so BananaDS draws at 1x. */
         fun hasResolution(core: Int) = core == CORE_MELONDS
 
-        /** EXPAND runs on this core: melonDS, or BananaDS (pk_nds_wide.cpp built against its melonDS). */
-        fun hasExpand(core: Int) = core == CORE_MELONDS || core == CORE_BANANADS
+        /** The game's own functions run on this core (pk_nds_call's jobs: PC, FLY, the bag's items, TRADE EVOS). */
+        fun runsGameCalls(core: Int) = core != CORE_BANANADS
 
-        /** DS CPU BOOST runs on this core (melonDS's and BananaDS's melonDS, not DSperate). */
-        fun boosts(core: Int) = core != CORE_DSPERATE
+        /** GAME CLOCK / SEASON move this core's clock (pk_nds_set_clock_offset). */
+        fun movesClock(core: Int) = core != CORE_BANANADS
 
-        /** DS 60 FPS runs on this core: its hooks are in our melonDS's GPU3D only. */
-        fun smooths(core: Int) = core == CORE_MELONDS
+        /** OTHER VERSION runs on this core: the shared field read's (BananaDS has its own copy, which isn't handed the slots). */
+        fun mixesVersions(core: Int) = core != CORE_BANANADS
 
-        /** BATTLE ZOOM runs on this core: its view is in our melonDS's GPU3D only. */
-        fun battleZooms(core: Int) = core == CORE_MELONDS
+        /** DS 60 FPS runs on this core: its hooks are in our melonDS's GPU3D and DSperate's Gpu3D, not BananaDS's melonDS. */
+        fun smooths(core: Int) = core != CORE_BANANADS
+
+        /** BATTLE ZOOM runs on this core: its view is in our melonDS's GPU3D and DSperate's Gpu3D, not BananaDS's melonDS. */
+        fun battleZooms(core: Int) = core != CORE_BANANADS
 
         /** This device looks weak (DevicePerformance.looksWeak), set as the app starts (PokeDaisyApp). */
         @Volatile var deviceWeak = false

@@ -9,6 +9,8 @@ tables (ActiveTables' `fireRedHack`, a `HackText`).
     scripts/gen_firered_hack_tables.py ghost_grey <Pokemon Ghost Grey (v1.0.1).gba> <(v1.0.2).gba> <(v1.0.4).gba> <firered-rev0.gba>
     scripts/gen_firered_hack_tables.py odyssey <Pokemon Odyssey (v4.1.1).gba> <firered-rev0.gba>
     scripts/gen_firered_hack_tables.py crystal_advance_redux <Pokemon Crystal Advance Redux (22-11-25).gba> <firered-rev0.gba>
+    scripts/gen_firered_hack_tables.py phoenix_red <Pokemon Phoenix Red (v2.0).gba> <firered-rev0.gba>
+    scripts/gen_firered_hack_tables.py firered_reignited <Pokemon FireRed Reignited (v2.19.5).gba> <firered-rev0.gba>
     scripts/gen_firered_hack_tables.py lets_go <Pokemon Let's Go Pikachu.gba> <... (Translation Only).gba>
         <Pokemon Let's Go Eevee.gba> <... (Translation Only).gba> <firered-rev0.gba>
 
@@ -54,6 +56,18 @@ base stats / items / type names in place and repoints the moves (gMoveNames 0x08
 gTypeEffectiveness (0x08962010); FAIRY took type 9 (FireRed's "???"). Part B (the finale) is the same with its species tables
 repointed too (gSpeciesNames 0x089E8D50, gBaseStats 0x089EA560): each part its own table set (`groups`). FireRed's capitals,
 title-cased like the shared tables; its own region (Rhea) on rev 0's region map code (`ownRegionMap`).
+
+Pokémon Phoenix Red v2.0 (16 MB, BPRE rev 0) keeps every table at rev 0's address but gTypeNames (0x08739200: FAIRY at
+type 18) and edits them in place: 79 species slots (later games' species: VULPIX at 19, LEAFEON at 161 ...), every species'
+types, gender ratios and growth rates (`own_growth`), 185 moves' type / power (MOONBLAST at 353, AQUA JET 346, EARTH POWER
+347), FAIRY's matchups in gTypeEffectiveness, one key item and one section (the INFINITY KEY, INFINITY PILLAR). Its moves split
+physical / special by a byte at gBattleMoves +0x0A (0 physical, 1 special; a status move 0), CFRU's place for it. Capitals,
+title-cased like the shared tables.
+
+Pokémon FireRed Reignited v2.19.5 (Spikecation's pokefirered fork, 16 MB BPRE rev 0) is a rebuild, not an edit: no table
+sits at rev 0's address, so its tables are given by address (`tables`, from the ELF of its source at tag V2.19.5, which builds
+the release byte for byte). FireRed's ids; its own moves' types and powers, a few items (BRICK PIECE, PRISM SCALE), species
+types, two more map sections. Capitals, title-cased like the shared tables.
 
 Pokémon Let's Go Pikachu / Eevee (Kevin Pokefan, English translation; 32 MB, no version in the game) sits on Rocket Edition's
 moves (to 510, FAIRY 23, ability names 0x08950000) and grew the species to 987 ids: gSpeciesNames 0x08A000E8, gBaseStats
@@ -107,6 +121,14 @@ GAMES = {
         sha1s=["8745ddbdbfadf6abaf66de4e9055923b62eb4668"], own_case=True, own_region_map=True, moves_count=478,
         type_names_app={9: "Aether"},
     ),
+    "firered_reignited": dict(
+        label="Pokemon FireRed Reignited v2.19.5", out="FireRedReignitedGen.kt", name="FireRedReignited",
+        sha1s=["b7d14d9f01a3a6ba502a9927c61dd0ccca1e469b"], own_case=False, own_region_map=False, moves_count=355,
+        type_names_app={}, own_growth=True, sections=111,
+        tables={"species_names": 0x082792B8, "base_stats": 0x08289440, "move_names": 0x0827A46C,
+                "battle_moves": 0x08285774, "items": 0x0849AF8C, "map_names": 0x084B1C44,
+                "type_names": 0x08283C6C, "type_chart": 0x08283B1C},
+    ),
     "lets_go": dict(
         label="Pokemon Let's Go Pikachu / Eevee", out="LetsGoGen.kt", name="LetsGoPikachu",
         sha1s=["62bb900925118796fb963b7df92d02cb548c404e", "11f6ee3890a0aaeb95903471ec73413c846e86fc",
@@ -134,6 +156,11 @@ GAMES = {
         groups=[("ElysiumA", ["d2440fd6bae5a12dfc3cecc129b9bbff22d74b2e"], "Part A v2.5.0 (the main game).", True),
                 ("ElysiumB", ["71bf40178a1f5c69dc1c22099623434ba1e74318"], "Part B v2.5.0 (the finale: its species repointed).", True)],
         own_case=False, own_region_map=True, moves_count=455, type_names_app={9: "Fairy"}, own_growth=True,
+    ),
+    "phoenix_red": dict(
+        label="Pokemon Phoenix Red v2.0", out="PhoenixRedGen.kt", name="PhoenixRed",
+        sha1s=["32deb6855a9893d10a0bf8136c113de738b4c83a"], own_case=False, own_region_map=False, moves_count=355,
+        type_names_app={18: "Fairy"}, own_growth=True,
     ),
 }
 CH = dict(CHARS)
@@ -200,7 +227,7 @@ def tables(d, pools):
     return t
 
 
-def read_all(d, t, moves_count, species_count=SPECIES_COUNT):
+def read_all(d, t, moves_count, species_count=SPECIES_COUNT, sections=SECTIONS):
     sp, ty, gr, gw = {}, {}, {}, {}
     for i in range(1, species_count):
         sp[i] = text(d, t["species_names"] + 11 * i, 11)
@@ -219,7 +246,7 @@ def read_all(d, t, moves_count, species_count=SPECIES_COUNT):
         n = text(d, a, 14)
         it[slot] = n if n and u16(d, a + 14) == slot else None
     ms = {}
-    for i in range(SECTIONS):
+    for i in range(sections):
         p = u32(d, t["map_names"] + 4 * i)
         ms[FIRST_MAPSEC + i] = text(d, p, 32) if B <= p < B + len(d) else None
     tn = {i: text(d, t["type_names"] + 7 * i, 7) for i in range(TYPE_COUNT)}
@@ -258,7 +285,8 @@ def main():
             "// types differently, by FireRed's ids (ActiveTables lays these over the shared tables).\n\n")
     blocks, full = [], {}
     for suffix, shas, what, own in groups:
-        hacks = [read_all(by_sha[sh], tables(by_sha[sh], pools), g["moves_count"], species_count) for sh in shas]
+        hacks = [read_all(by_sha[sh], g.get("tables") or tables(by_sha[sh], pools), g["moves_count"], species_count,
+                          g.get("sections", SECTIONS)) for sh in shas]
         for h in hacks[1:]:
             assert h == hacks[0], f"the builds' tables differ ({suffix})"
         # A full table set for the first group and any marked as its own (Let's Go Eevee); else the first's with its moves.
@@ -333,11 +361,19 @@ def block(key, g, base, h, suffix, what):
     elif key == "elysium":
         assert sp[150] == "Mamoswine" and sp[411] == "Xerneas" and set(new_types) == {9}
         assert mv[451][0] == "Eerieimpulse" and 455 not in mv and ms[0x58 + 6] == "Astrantia City"
+    elif key == "phoenix_red":
+        assert sp[19] == "Vulpix" and sp[161] == "Leafeon" and set(new_types) == {18} and ty[35] == (18, 18)
+        assert mv[353] == ("Moonblast", 18, 95) and mv[1] == ("Pound", 0, 45) and it[285] == "Infinity Key"
+        assert chart[1816] == 200 and chart[1618] == 0
     elif key == "crystal_advance_redux":
         assert sp[152] == "Chikorita" and sp[155] == "Cyndaquil" and sp[251] == "Celebi" and sp[277] == "Treecko"
         assert sp[440] == "Turtwig" and sp[753] == "DEERLING" and new_types == {23: "Fairy"} and ty[35] == (23, 23)
         assert mv[1] == ("Pound", 0, 40) and mv[463][0] == "Play Rough" and mv[511][0] == "Foul Play"
         assert it[13] == "Potion" and ms[0x58] == "Pallet Town"
+    elif key == "firered_reignited":
+        assert not sp and not ty and chart is None and gr == {350: 127} and not new_types
+        assert mv[353] == ("Doom Desire", 8, 150) and mv[3] == ("Doubleslap", 0, 20) and len(mv) == 91
+        assert it == {226: "Brick Piece", 227: "Prism Scale"} and ms == {197: "Southside Rock", 198: "Southside Cave"}
     elif key == "clover":
         assert sp[1] == "Grasshole" and sp[25] == "Pikotton" and sp[151] == "Clovenix" and new_types == {23: "Fairy"}
         assert mv[1] == ("Pound", 0, 40) and mv[719][0] == "Elbow Drop" and 720 not in mv

@@ -133,6 +133,8 @@ Sans sauvegarde, la page le dit, et `PLAY` lance quand même le jeu. Pour lancer
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | Une copie de chaque sauvegarde avant chaque lancement, les 10 plus récentes par jeu |
 | `sdmc:/pokedaisy/states/` | Les états sauvegardés |
 | `sdmc:/pokedaisy/cheats/` | Les codes de triche, un fichier par jeu |
+| `sdmc:/pokedaisy/kits/` | Les kits de jeu : un fichier `.pdkit` pour un jeu que PokeDaisy ne connaît pas encore ([Game kits](https://pokedaisy.com/docs/game-kits/)) |
+| `sdmc:/pokedaisy/games/` | Ce que le compagnon garde pour chaque jeu : ses propres réglages, les chasses aux chromatiques et ce qu'il peut montrer |
 | `sdmc:/pokedaisy/settings.ini` | Vos réglages |
 | `sdmc:/pokedaisy/log.txt` | Ce qu'a fait le dernier lancement : joignez-le quand vous signalez un bug |
 

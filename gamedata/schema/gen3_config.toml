@@ -254,6 +254,13 @@ kotlin = 'Long'
 type = 'long'
 default = 0
 
+# A double battle's target cursor (gMultiUsePlayerCursor) where the target handler's code doesn't show it plainly (gcc's
+# builds); 0 = found from the handler's own loads (TargetCursor.find).
+[field.targetCursor]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
 # gActionSelectionCursor / gMoveSelectionCursor (a cell per battler): touch picks go straight to
 # their cell from these (BattleInputController.cursorAddrs). 0 = unknown, the picks walk there blind.
 # Only on configs checked headless (and zeroed on the ones copying them whose RAM differs).
@@ -280,6 +287,11 @@ default = 0
 kotlin = 'Long'
 type = 'long'
 default = 8
+
+[field.objectFacingOff]
+kotlin = 'Long'
+type = 'long'
+default = 0x18
 
 # SaveBlock1 offset of `money` (XOR SaveBlock2.encryptionKey, like bag
 # quantities); -1 = not known for this game, so no money is shown.
@@ -420,6 +432,13 @@ default = 0
 kotlin = 'Boolean'
 type = 'bool'
 default = false
+
+# With summaryFireRed: how far past the pointer sLastViewedMonIndex sits (0x2C in retail; FireRed Reignited added
+# statics between them: 0x34).
+[field.summaryMonIndexOff]
+kotlin = 'Long'
+type = 'long'
+default = 0x2C
 
 # Where SaveBlock1 keeps a PARTY MENU option that changes the battle party menu's shape (SoulGold's byte: 0 = its
 # own one-column list, 1 = BW, 2 = HGSS, both a two-column grid - BattleInputController.SwitchAddrs.gridOption);

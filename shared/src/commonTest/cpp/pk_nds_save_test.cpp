@@ -1,4 +1,5 @@
 #include <cerrno>
+#include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
@@ -11,6 +12,7 @@
 #include <vector>
 #include <fcntl.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 // The kernel's file-size limit produces real short writes. The other failure points use injected
@@ -45,12 +47,24 @@ static int renameFile(const char* from, const char* to)
     return fault == Fault::replace ? failIo() : rename(from, to);
 }
 
+// Every save written is given the current time by name (a file system can leave the old one: PD-JV44N9).
+static std::string stamped;
+static int stamps = 0;
+static int stampFile(int dir, const char* path, const timespec* times, int flags)
+{
+    stamped = path;
+    ++stamps;
+    return times ? failIo() : utimensat(dir, path, times, flags);
+}
+
 #define fdopen openStream
+#define utimensat stampFile
 #define fflush flushFile
 #define fsync syncFile
 #define fclose closeFile
 #define rename renameFile
 #include "pk_nds_save.h"
+#undef utimensat
 #undef rename
 #undef fclose
 #undef fsync
@@ -313,12 +327,40 @@ static bool testAsyncResultOnlySettlesItsOwnBytes(const fs::path& folder)
     return true;
 }
 
+static bool testSaveGetsTheCurrentTime(const fs::path& folder)
+{
+    const auto lastYear = fs::file_time_type::clock::now() - std::chrono::hours(24 * 365);
+    const auto isNew = [&](const fs::path& path) {
+        return fs::file_time_type::clock::now() - fs::last_write_time(path) < std::chrono::minutes(1);
+    };
+    const std::string path = (folder / "times.sav").string();
+    for (const bool inPlace : {false, true}) {
+        CHECK(writeBaseline(path));
+        fs::last_write_time(path, lastYear);
+        stamps = 0;
+        CHECK(inPlace ? pk::nds::writeBatteryInPlace(path, newBattery.data(), newBattery.size())
+                      : pk::nds::replaceBatteryFile(path, newBattery.data(), newBattery.size()));
+        CHECK(stamps == 1 && stamped == path && isNew(path));
+        CHECK(readBattery(path) == newBattery);
+    }
+    // A write that failed leaves the old save its old time.
+    CHECK(writeBaseline(path));
+    fs::last_write_time(path, lastYear);
+    stamps = 0;
+    fault = Fault::replace;
+    const bool written = pk::nds::replaceBatteryFile(path, newBattery.data(), newBattery.size());
+    fault = Fault::none;
+    CHECK(!written && stamps == 0 && !isNew(path) && readBattery(path) == oldBattery);
+    fs::remove(path);
+    return true;
+}
+
 int main()
 {
     std::string pattern = (fs::temp_directory_path() / "pk-nds-save-test-XXXXXX").string();
     if (!mkdtemp(pattern.data())) return 1;
     const fs::path folder = pattern;
-    const bool passed = testFaults(folder) && testDisabledAndEmptyWrites(folder) &&
+    const bool passed = testFaults(folder) && testSaveGetsTheCurrentTime(folder) && testDisabledAndEmptyWrites(folder) &&
         testNewSaveAndDistinctTemporaryFiles(folder) && testLinkedSavePreservesFileMode(folder) &&
         testFolderWithoutNewFiles(folder) && testAsyncResultOnlySettlesItsOwnBytes(folder);
     fs::remove_all(folder);

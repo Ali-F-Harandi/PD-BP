@@ -165,6 +165,20 @@ object RomFolder {
         return listed.filter { (path, ok) -> ok && here.any { under(path, it) } && path !in hidden }.keys.toList()
     }
 
+    /**
+     * With LOOK FOR NEW GAMES off, whether the library has to look anyway: the last scan never finished, an app update or a
+     * changed kit has answers read again, or a linked folder was never looked through. Reads the cache file: off the UI thread.
+     */
+    fun owesScan(context: Context, prefs: Prefs): Boolean =
+        prefs.romsFolders.isNotEmpty() && (prefs.romScanOwed || owes(runCatching { cacheFile(context).readLines() }.getOrDefault(emptyList()), prefs.romsFolders))
+
+    /** [owesScan]'s rule on a cache file's [lines] (tests). */
+    internal fun owes(lines: List<String>, roots: List<String>): Boolean =
+        SUPPORTED !in lines || BLOCKED !in lines || lines.any { it.endsWith("?") } || roots.any { r -> lines.none { it.startsWith("$r/") } }
+
+    /** [owes] over [lines] under this version's header lines (tests). */
+    internal fun owesNow(lines: List<String>, roots: List<String>): Boolean = owes(listOf(SUPPORTED, BLOCKED) + lines, roots)
+
     /** The size and date the last scan (or [checkImported]) saw [path] at, from the cache: no read of the file itself
      * (the library's names, [GameTitles.title], ask for every game on the UI thread). Null for a file it doesn't know. */
     fun scannedStat(context: Context, path: String): Pair<Long, Long>? = load(context)[path]?.let { it.size to it.modified }
@@ -237,6 +251,7 @@ object RomFolder {
         val (roots, unreadable) = folders.map(::File).partition { it.listFiles() != null }
         val unread = unreadable.map { it.path }
         if (roots.isEmpty()) return ScanResult(emptyList(), 0, 0, unread)
+        prefs.romScanOwed = true
         val candidates = roots.flatMap { root ->
             root.walkTopDown().maxDepth(MAX_DEPTH)
                 .onEnter { it == root || !it.name.startsWith(".") }
@@ -246,6 +261,7 @@ object RomFolder {
                 }
                 .toList()
         }.distinctBy { canonical(it.path) }   // one file reached through two linked names: listed once
+        applyKitChange(context)
         val old = load(context)
         val fresh = LinkedHashMap<String, Entry>()
         var savedAt = System.nanoTime()
@@ -281,6 +297,7 @@ object RomFolder {
         // Imported ROMs' verdicts ([checkImported]) live in the same cache, and so do an unreadable folder's.
         for ((path, e) in old) if (roots.none { under(path, it.path) }) fresh.putIfAbsent(path, e)
         save(context, fresh)
+        prefs.romScanOwed = false
         return ScanResult(
             added = fresh.filter { (path, e) -> e.listed && old[path]?.listed != true }.map { File(it.key) },
             files = fresh.size,
@@ -296,6 +313,7 @@ object RomFolder {
      */
     @Synchronized
     fun checkImported(context: Context) {
+        applyKitChange(context)
         val old = load(context)
         val fresh = LinkedHashMap(old)
         var changed = false
@@ -337,11 +355,23 @@ object RomFolder {
 
     /**
      * The game kits changed (one added, turned off or deleted, GameKitFiles): every answer but the app's own SUPPORTED
-     * is read again on the next scan (a kit's game may now be one, or not any more). Blocking.
+     * is read again on the next scan (a kit's game may now be one, or not any more). At once, on any thread: a running
+     * [scan] holds the lock while it hashes ROMs, and DELETE / TURN IT OFF waited for it on the UI thread until Android
+     * called the app not responding (Crashlytics, 1.6.2 to 1.7.2: up to 10 people). The change is noted, then made by whoever
+     * has the lock next: the thread started here, or the scan that reads the games again ([applyKitChange]).
      */
-    @Synchronized
     fun forgetVerdicts(context: Context) {
-        save(context, recheck(load(context)) { it.supported && !it.kit && !it.matched })
+        val app = context.applicationContext
+        kitsChanged.set(true)
+        Thread({ runCatching { applyKitChange(app) } }, "pokedaisy-rom-forget").start()
+    }
+
+    private val kitsChanged = java.util.concurrent.atomic.AtomicBoolean()
+
+    /** Under the lock, before the cache is read for a scan: a scan that got it first would take the old answers for good. */
+    @Synchronized
+    private fun applyKitChange(context: Context) {
+        if (kitsChanged.getAndSet(false)) save(context, recheck(load(context)) { it.supported && !it.kit && !it.matched })
     }
 
     /** Paths read through a PARTIAL best-effort match - the PARTIALLY SUPPORTED tag. */

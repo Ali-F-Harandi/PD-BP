@@ -40,7 +40,13 @@ object TradeBack {
         try {
             home.rules.send(home, at, partner, waiting, evolve = true)
             when (at) {
-                is MonRef.Pc -> home.rules.send(partner, waiting, home, at, evolve = false)
+                is MonRef.Pc -> if (!home.editor.data.game.traits.packedBoxes) home.rules.send(partner, waiting, home, at, evolve = false)
+                else {
+                    // A Game Boy box closed up behind it: back at the end, then to its old place.
+                    val end = home.editor.data.boxMons(at.at.box).indexOfFirst { it.isEmpty }
+                    home.rules.send(partner, waiting, home, MonRef.Pc(BoxSlot(at.at.box, end)), evolve = false)
+                    for (i in end downTo at.at.slot + 1) home.editor.move(MonRef.Pc(BoxSlot(at.at.box, i)), MonRef.Pc(BoxSlot(at.at.box, i - 1)))
+                }
                 is MonRef.Party -> {
                     // It left a gap the party closed up; it comes back at the end, then steps back to its old place.
                     val end = home.editor.data.partyCount

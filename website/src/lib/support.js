@@ -22,7 +22,7 @@ const TITLE_OF = {
 // The official games' titles in their own languages, by what tells them apart.
 export const CODES = {
   BPR: 'FireRed', BPG: 'LeafGreen', BPE: 'Emerald', AXV: 'Ruby', AXP: 'Sapphire', ADA: 'Diamond / Pearl', APA: 'Diamond / Pearl', CPU: 'Platinum',
-  IPK: 'HeartGold', IPG: 'SoulSilver', IRB: 'Black', IRA: 'White', IRE: 'Black 2', IRD: 'White 2',
+  IPK: 'HeartGold', IPG: 'SoulSilver', IRB: 'Black', IRA: 'White', IRE: 'Black 2', IRD: 'White 2', VPY: 'Conquest',
 };
 const GB_TITLES = [
   ['Yellow', ['Yellow', 'Gelbe Edition', 'Version Jaune', 'Versione Gialla', 'Edición Amarilla']],
@@ -82,10 +82,10 @@ export function answer(model, f, d, { game, system }) {
     return limit === 'none' && game.limit.hack && model.keeps.includes(f.id) ? { state: 'v', note } : { state: 'n', why: 'limit' };
   }
   if (limit === 'basic' && game.limit.has) {
-    const { has: read, without, beta } = game.limit;
+    const { has: read, soon, without, beta } = game.limit;
     if (!read.includes(f.id) || without[d.id]?.includes(f.id)) return { state: 'n', why: 'limit' };
     // Read only since the beta: what every hack keeps was there before.
-    if (beta && !d.beta && !model.keeps.includes(f.id) && has !== 'v') return { state: 'b', note };
+    if ((beta || soon.includes(f.id)) && !d.beta && !model.keeps.includes(f.id) && has !== 'v') return { state: 'b', note };
   } else if (limit === 'basic') return BASIC[f.id] ? { state: BASIC[f.id], why: 'limit', note } : { state: 'n', why: 'limit' };
   // A game that may not have it: that first, else a device with it in the beta would promise what the others don't.
   if (has === 'v') return { state: 'v', note, ...(on === 'b' && { beta: true }) };

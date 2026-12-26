@@ -25,6 +25,7 @@ enum {
     DS_HIT_MAP_PLACES,
     DS_HIT_MAP_ME,
     DS_HIT_HOME_MAP,
+    DS_HIT_MAP_REGION,           // the other half of a map drawn half at a time (Boundless Black 2's)
     DS_HIT_DEX_PREV = 66700,     // < PREV on an open dex entry
     DS_HIT_DEX_NEXT,             // > NEXT on an open dex entry
     DS_HIT_DEX_BACK,             // B BACK on an open dex entry

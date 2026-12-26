@@ -7,6 +7,7 @@ import com.pokedaisy.app.companion.data.SnapshotView
 import com.pokedaisy.app.companion.data.hasData
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlin.concurrent.Volatile
 
 /** Observes the game events that make contextual tips relevant for a running cart. */
 class GameTipMoments {
@@ -18,6 +19,9 @@ class GameTipMoments {
     private var tms: Map<Int, Int>? = null
     private var mapWasOpen = false
     private val wildEnds = ArrayDeque<Long>()
+
+    /** Somebody has just said a lot (READ ALOUD's host, from any thread). */
+    @Volatile var longTalk = false
 
     /** Called with the player's keys, before any automated input. */
     fun movement(keys: Int, fieldState: Int, onField: Boolean, autoRun: Boolean) {
@@ -38,6 +42,7 @@ class GameTipMoments {
             }
         }
         if (ran) tips.moment(TipId.AUTO_RUN)
+        if (longTalk) { longTalk = false; tips.moment(TipId.READ_ALOUD) }
         if (snapshot.inBattle) {
             if (!inBattle) trainer = false
             inBattle = true

@@ -297,7 +297,18 @@ size_t rom_head(const char *path, void *out, size_t n) {
   return h.done;
 }
 
-static bool file_take(void *user, const void *data, size_t n) { return fwrite(data, 1, n, user) == n; }
+struct file_out {
+  FILE *f;
+  size_t done, total;
+  void (*progress)(int done, int total);
+};
+static bool file_take(void *user, const void *data, size_t n) {
+  struct file_out *o = user;
+  o->done += n;
+  if (o->progress)
+    o->progress((int)(o->done >> 10), (int)(o->total >> 10));
+  return fwrite(data, 1, n, o->f) == n;
+}
 
 // Every copy in DATA/unzipped/<CRC32>/ but this one.
 static void prune(const char *dir, const char *id, const char *rom) {
@@ -322,7 +333,7 @@ static void prune(const char *dir, const char *id, const char *rom) {
     closedir(d);
 }
 
-bool rom_unzip(const char *path, const char *dataDir, const char *savesDir, void (*unpacking)(void), char *out,
+bool rom_unzip(const char *path, const char *dataDir, const char *savesDir, void (*progress)(int done, int total), char *out,
                size_t size) {
   struct entry e = {0};
   FILE *f = fopen(path, "rb");
@@ -345,13 +356,12 @@ bool rom_unzip(const char *path, const char *dataDir, const char *savesDir, void
   if (have)
     fclose(have);
   if (!whole) {
-    if (unpacking)
-      unpacking();
     pd_mkdir(dir);
     pd_mkdir(folder);
     snprintf(tmp, sizeof tmp, "%s/rom.part", folder);
     FILE *w = fopen(tmp, "wb");
-    ok = w && read_entry(f, &e, file_take, w) && !fflush(w) && !fsync(fileno(w));
+    struct file_out to = {w, 0, (size_t)e.size, progress};
+    ok = w && read_entry(f, &e, file_take, &to) && !fflush(w) && !fsync(fileno(w));
     ok = w && !fclose(w) && ok && !pd_rename(tmp, out);
     if (!ok)
       remove(tmp);

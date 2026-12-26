@@ -74,6 +74,6 @@ class WideTables(
             code == "CPUE" && revision == 1 ||
                 code in setOf("ADAE", "APAE") && revision == 5 ||
                 code in setOf("CPUF", "IPKE", "IPKD", "IPKF", "IPGE", "IPGD", "IPGF", "IRBO", "IRBF", "IRAO", "IRAF", "IREO", "IRDO", BoundlessBlack2.CODE) && revision == 0 ||
-                DsPorts.of(code, revision) != null
+                code in Conquest.CODES || DsPorts.of(code, revision) != null
     }
 }

@@ -195,9 +195,11 @@ fun activeRegionMap(): RegionMapModel? {
         GameKind.EMERALD -> when {
             runningLightPlatinumB -> regionLayoutsLightPlatinumB
             runningLightPlatinum -> regionLayoutsLightPlatinum
+            runningLightPlatinumOriginal -> regionLayoutsLightPlatinumOriginal
+            riverTeal -> regionLayoutsRiverTeal
             else -> regionLayoutsEmerald
         }
-        GameKind.EMERALD_SEAGLASS, GameKind.TMT2, GameKind.ELITE_REDUX -> regionLayoutsEmerald
+        GameKind.EMERALD_SEAGLASS, GameKind.TMT2, GameKind.ELITE_REDUX, GameKind.LIGHT_AND_SHADOW -> regionLayoutsEmerald
         GameKind.EMERALD_ROGUE -> if (rogueVanilla) regionLayoutsRogueVanilla else regionLayoutsRogue
         GameKind.LAZARUS -> regionLayoutsLazarus
         GameKind.SOULGOLD -> regionLayoutsSoulGold
@@ -217,6 +219,18 @@ fun activeRegionMap(): RegionMapModel? {
     }
     return RegionMapModel(images, activeMapSecData, layouts)
 }
+
+/**
+ * [activeRegionMap] for a player standing in section [mapsec]: none in Light and Shadow's own places, which stand on no
+ * map of the game's (its one region map is Hoenn's, of no use there).
+ */
+fun regionMapAt(mapsec: Int): RegionMapModel? = activeRegionMap()?.takeIf {
+    activeGame != GameKind.LIGHT_AND_SHADOW || it.sections[mapsec]?.region in it.images.indices
+}
+
+/** Its AREA maps come first everywhere under MAP OPENS ON's AUTO, towns and routes too: Light and Shadow's world is mostly
+ * its own, so its Hoenn map is the second choice even where it has the place. */
+val GameKind?.areaMapFirst: Boolean get() = this == GameKind.LIGHT_AND_SHADOW
 
 /**
  * Platinum's Town Map (NdsArt rebuilds its pictures from the cart): its 30 x 30 blocks, 7 pixels each, start at screen

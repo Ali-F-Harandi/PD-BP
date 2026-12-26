@@ -30,7 +30,7 @@ object RomArt {
     const val DIR = "rom-art"
 
     /** Bump when [OUTPUTS] grows, so ROMs scanned before get scanned again. */
-    private const val SCAN_VERSION = 33
+    private const val SCAN_VERSION = 36
 
     /** Bumped whenever new art lands on disk, so loaders can retry. */
     val updates: StateFlow<Int> get() = _updates
@@ -145,9 +145,9 @@ object RomArt {
             listOf("$UNBOUND_FR_PARTY_DIR/status_icons.png", "$UNBOUND_FR_PARTY_DIR/font_small.png") +
             listOf(SWSH_BACKDROP) + (slots + "empty").map { "$SWSH_PARTY_DIR/slot_$it.png" } +
             listOf(LETS_GO_BACKDROP, "$LETS_GO_PARTY_DIR/status_icons.png") + (slots + "empty").map { "$LETS_GO_PARTY_DIR/slot_$it.png" } +
-            listOf("kanto", "sevii123", "sevii45", "sevii67", "hoenn", "seaglass", "lazarus", "soulgold", "glazed", "imperium", "emerald_ex", "hns", "recharged_emerald", "rowe_hoenn", "rowe_kanto", "rowe_sevii",
+            listOf("kanto", "sevii123", "sevii45", "sevii67", "hoenn", "seaglass", "lazarus", "soulgold", "glazed", "riverteal", "imperium", "emerald_ex", "hns", "recharged_emerald", "rowe_hoenn", "rowe_kanto", "rowe_sevii",
                 "mariomon", "quetzal_kanto", "quetzal_sevii123", "quetzal_sevii45", "quetzal_sevii67", "quetzal_johto", "dreamstone", "wishes", "monomyth",
-                "tr3_kanto", "tr3_sevii123", "tr3_sevii45", "tr3_sevii67", "tr3_johto", "tr3_hoenn", "tr3_sinnoh", "light_platinum").map { "regionmap/$it.png" } +
+                "tr3_kanto", "tr3_sevii123", "tr3_sevii45", "tr3_sevii67", "tr3_johto", "tr3_hoenn", "tr3_sinnoh", "light_platinum", "light_platinum_original").map { "regionmap/$it.png" } +
             PLAYER_ICONS.map { "regionmap/${it.first}.png" } +
             listOf(BAG_STARS_SOULGOLD, HOLD_ICONS, TYPE_TAGS_FIRERED, TYPE_TAGS_EMERALD) +
             TrainerCardArt.BLOBS.map { rawPath(it) }
@@ -441,14 +441,20 @@ object RomArt {
         // Emerald's region map, and Seaglass's / Lazarus's / SoulGold's / Glazed's / Imperium's own (same region_map.c, their own art).
         listOf(
             "hoenn" to Triple(RomBlob.EM_REGION_GFX, RomBlob.EM_REGION_PAL, RomBlob.EM_REGION_MAP),
+            // The same map as the newer expansion packs it (smol: Light and Shadow).
+            "hoenn" to Triple(RomBlob.LAS_REGION_GFX, RomBlob.EM_REGION_PAL, RomBlob.LAS_REGION_MAP),
             // Seaglass redrew the tiles, keeping Emerald's tilemap and palette.
             "seaglass" to Triple(RomBlob.SGL_REGION_GFX, RomBlob.EM_REGION_PAL, RomBlob.EM_REGION_MAP),
             "lazarus" to Triple(RomBlob.LZ_REGION_GFX, RomBlob.LZ_REGION_PAL, RomBlob.LZ_REGION_MAP),
             "soulgold" to Triple(RomBlob.SG_REGION_GFX, RomBlob.SG_REGION_PAL, RomBlob.SG_REGION_MAP),
             // Glazed's Tunod and Johto (a 64x32 tilemap: only its first 20 rows show anyway).
             "glazed" to Triple(RomBlob.GZ_REGION_GFX, RomBlob.GZ_REGION_PAL, RomBlob.GZ_REGION_MAP),
+            // RiverTeal's own region: Emerald's screen, its tiles and palette edited in place, its tilemap moved.
+            "riverteal" to Triple(RomBlob.RT_REGION_GFX, RomBlob.RT_REGION_PAL, RomBlob.RT_REGION_MAP),
             // Light Platinum+'s Zhery and Lauren (Ruby's region_map.c, the same screen as Emerald's), its own art.
             "light_platinum" to Triple(RomBlob.LPT_REGION_GFX, RomBlob.LPT_REGION_PAL, RomBlob.LPT_REGION_MAP),
+            // The game without the "+" patch: its first drawing of them.
+            "light_platinum_original" to Triple(RomBlob.LPO_REGION_GFX, RomBlob.LPO_REGION_PAL, RomBlob.LPO_REGION_MAP),
             // R.O.W.E.'s three maps (Emerald's code, picked by the map's region), one palette.
             "rowe_hoenn" to Triple(RomBlob.RW_REGION_GFX, RomBlob.RW_REGION_PAL, RomBlob.RW_REGION_MAP),
             "rowe_kanto" to Triple(RomBlob.RW_KANTO_GFX, RomBlob.RW_REGION_PAL, RomBlob.RW_KANTO_MAP),

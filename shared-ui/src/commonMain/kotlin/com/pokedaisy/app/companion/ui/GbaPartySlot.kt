@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.IntSize
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_FEMALE
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_MALE
 import com.pokedaisy.app.companion.data.MonView
+import com.pokedaisy.app.companion.data.eggName
 import com.pokedaisy.app.companion.ui.PartySlotLayout as L
 import kotlin.math.floor
 import kotlin.math.max
@@ -91,7 +92,7 @@ fun GbaPartySlot(
         if (mon.isEgg) {
             // DisplayPartyPokemonData's egg branch: the no-HP box + nickname only.
             px.window(if (selected) assets.slotNoHpSelected else assets.slotNoHp) {
-                px.text(assets, st.eggName, px.left(st.nameX), px.textY(st.nameY), st.text, st.textShadow)
+                px.name(nameFont, eggName(st.eggName), px.left(st.nameX), px.textY(st.nameY), st.text, st.textShadow)
             }
             px.ball(assets, selected)
             sheetImg?.let { px.monIcon(it, mon, selected, phase) }
@@ -350,7 +351,7 @@ private class Px(
     }
 
     fun text(assets: PartySlotAssets, s: String, x0: Int, y: Int, fg: Long, shadow: Long) {
-        val atlas = assets.font(fg, shadow)
+        val atlas = assets.font(fg, if (com.pokedaisy.app.companion.TextShadows.off) 0L else shadow)
         var x = x0
         for (g in encodeSmallFont(st, s)) {
             image(atlas, (g % 32) * 8, (g / 32) * 16, x, y, 8, L.GLYPH_H)
@@ -373,7 +374,7 @@ private class Px(
         val left = (ox + x0 * scale).toFloat()
         val top = oy + y * scale + (L.GLYPH_H * scale - layout.size.height) / 2f
         val under = layout.ownColor(Color(shadow))
-        for ((dx, dy) in listOf(k to 0, 0 to k, k to k)) {
+        if (!com.pokedaisy.app.companion.TextShadows.off) for ((dx, dy) in listOf(k to 0, 0 to k, k to k)) {
             scope.drawText(under, Color(shadow), Offset(left + dx, top + dy))
         }
         scope.drawText(layout.ownColor(Color(fg)), Color(fg), Offset(left, top))

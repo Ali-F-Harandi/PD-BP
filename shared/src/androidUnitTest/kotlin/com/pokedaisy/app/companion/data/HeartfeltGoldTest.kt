@@ -102,6 +102,21 @@ class HeartfeltGoldTest {
             val dewott = evo.getValue(HeartfeltGold.speciesOf(502))              // SAMUROTT by day (its Hisui form left out)
             assertEquals(listOf(EvoReq.Level(36), EvoReq.Time(EvoTime.DAY)), dewott.single().reqs)
             assertEquals(LevelMove(1, 33), Gen4Dex.levelUp(GEN4_DEX_HEARTFELT, 1)!!.first())   // BULBASAUR: TACKLE
+            // Its forms, by the ids its own table gives them: RATTATA's Alolan one (DARK / NORMAL), ROTOM's heat one (FIRE).
+            activeGame = GameKind.HEARTGOLD; heartfeltGold = true; romGameCode = HeartfeltGold.CODE
+            val data = NdsArt.readHeartfelt(rom.toOkioPath())!!.also { HeartfeltGold.data = it }
+            for ((species, type) in listOf(19 to 17, 479 to 10)) {
+                val id = data.formSpecies(species, 1)
+                assertTrue("$species: $id", id > HeartfeltGold.LAST_NATIONAL_SPECIES)
+                assertEquals(species, baseSpeciesOf(id))
+                assertEquals(PokedexSource.nationalOf(t, species), PokedexSource.nationalOf(t, id))
+                assertEquals(speciesName(species).lowercase(), speciesName(id).lowercase())
+                val own = activeSpeciesTypeData[id]!!
+                assertTrue("$id: ${own.type1} / ${own.type2}", type == own.type1 || type == own.type2)
+                assertTrue(File(dir, "${NdsArt.HEARTFELT_ICONS}/$id.png").isFile && File(dir, "${NdsArt.HEARTFELT_FRONT}/$id.png").isFile)
+                assertFalse(File(dir, "${NdsArt.HEARTFELT_FRONT}/$id.png").readBytes().contentEquals(File(dir, "${NdsArt.HEARTFELT_FRONT}/$species.png").readBytes()))
+                assertTrue(Gen4Dex.ofSpecies(GEN4_DEX_HEARTFELT, id) != null)
+            }
         } finally {
             NdsArt.dir = before
             PokedexSource.romChanged()

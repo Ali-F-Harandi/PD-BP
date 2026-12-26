@@ -41,6 +41,10 @@ flag that marks it done (a ball in the UI; needs save flags). When adding a guid
 and tag its hand-written entries with areas. HERE shows whenever a game has area data, even
 without the ROM tables (then no wild list).
 
+**Heart and Soul's rock smash table is HEADBUTT's too** (most maps hold tree Pokémon, a few rocks'):
+`GuideTables.rockSmashHeadbutt` makes HERE and the HUD's WILD head it HEADBUTT / ROCK SMASH (`MapEncounters.rockSmashHeading`),
+still pinned as ROCK_SMASH. The DEX's AREA keeps ROCK SMASH.
+
 **ROM art - no game art is bundled** (`assets/` holds only fonts and SMOOTHING's shaders): FireRed's / Emerald's party-menu art
 (`partyfr/`, `partyem/`: slot frames, Poke Ball, status icons, small font), Heart and Soul's (`partyhns/`,
 smol: `HNS_PARTY_*` / `_BALL_*` / `_STATUS_*` / `_FONT_SMALL` + Emerald's slot tilemaps) and the CFRU hacks'

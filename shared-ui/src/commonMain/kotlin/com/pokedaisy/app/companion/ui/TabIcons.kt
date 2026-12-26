@@ -351,6 +351,29 @@ internal object TabIcons {
         mapOf('k' to OUTLINE, 's' to Color(0xFF8C6B4A), 'd' to Color(0xFF214A6B), 'w' to WHITE),
     )
 
+    /** Two rings through each other, gold and blue: a Warrior's link with a Pokemon. */
+    private val links = TabIcon(
+        listOf(
+            "................",
+            "...kkkkk........",
+            "..kgggggk.......",
+            ".kggkkkggk......",
+            "kggk...kggk.....",
+            "kgk...kkkgkkk...",
+            "kgk..kbbkgkbbk..",
+            "kgk.kbbkkgkkbbk.",
+            "kggkkbkkggk.kbbk",
+            ".kggkkkggk...kbk",
+            "..kgggbgk....kbk",
+            "...kkkbk.....kbk",
+            ".....kbbk...kbbk",
+            "......kbbkkkbbk.",
+            ".......kbbbbbk..",
+            "........kkkkk...",
+        ),
+        mapOf('k' to OUTLINE, 'g' to Color(0xFFF0B830), 'b' to Color(0xFF4878E8)),
+    )
+
     /** A letter with a red seal: a job's mail, as the rescue team gets them. */
     private val jobs = TabIcon(
         listOf(
@@ -398,11 +421,44 @@ internal object TabIcons {
             'l' to Color(0xFF8890A0), 'g' to Color(0xFF38B048)),
     )
 
+    /** Four types in a ring: fire, water, grass and electric's colours, quartered. */
+    private val types = TabIcon(
+        listOf(
+            ".....kkkkkk.....",
+            "...kkRrrbbBkk...",
+            "..kRrrrkkbbbBk..",
+            ".kRrrrrkkbbbbBk.",
+            ".krrrrrkkbbbbbk.",
+            "krrrrrrkkbbbbbbk",
+            "krrrrrkwwkbbbbbk",
+            "kkkkkkwwwwkkkkkk",
+            "kkkkkkwwwwkkkkkk",
+            "kgggggkwwkyyyyyk",
+            "kggggggkkyyyyyyk",
+            ".kgggggkkyyyyyk.",
+            ".kGggggkkyyyyYk.",
+            "..kGgggkkyyyYk..",
+            "...kkGggyyYkk...",
+            ".....kkkkkk.....",
+        ),
+        mapOf(
+            'k' to OUTLINE, 'w' to WHITE, 'r' to Color(0xFFF08030), 'R' to Color(0xFFFFB878), 'b' to Color(0xFF5888F0), 'B' to Color(0xFFA8C4FF),
+            'g' to Color(0xFF60B840), 'G' to Color(0xFF3E8A28), 'y' to Color(0xFFF8D030), 'Y' to Color(0xFFD0A010),
+        ),
+    )
+
+    /** Every id [forTab] knows. */
+    val IDS = listOf(
+        "HOME", "DUNGEON", "JOBS", "LINKS", "PARTY", "DEX", "MAP", "ITEMS", "BOXES", "GUIDE", "NUZLOCKE", "HUNT", "TYPES", "MISSIONS", "CARD",
+        "STATES", "ACHIEVEMENTS", "BATTLE",
+    )
+
     /** A tab id's icon; null for a tab without one (BATTLE and SETTINGS never sit on the MORE grid). */
     fun forTab(id: String): TabIcon? = when (id) {
         "HOME" -> home
         "DUNGEON" -> dungeon
         "JOBS" -> jobs
+        "LINKS" -> links
         "PARTY" -> party
         "DEX" -> dex
         "MAP" -> map
@@ -411,6 +467,7 @@ internal object TabIcons {
         "GUIDE" -> guide
         "NUZLOCKE" -> grave
         "HUNT" -> sparkles
+        "TYPES" -> types
         "MISSIONS" -> missions
         "CARD" -> card
         "STATES" -> states

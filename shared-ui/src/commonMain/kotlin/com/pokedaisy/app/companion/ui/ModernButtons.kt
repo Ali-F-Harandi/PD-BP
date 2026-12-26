@@ -110,13 +110,15 @@ internal object ModernButtons {
     /** [c] dark enough for white letters (3.1:1, large or bold text); a yellow turns to orange rather than mud. */
     fun readable(c: Color): Color {
         var x = Color(c.red, c.green, c.blue)
-        while (1.05f / (x.luminance() + 0.05f) < WHITE_ON)
+        while (1.05f / (x.luminance() + 0.05f) < (if (OptionColors.contrast) WHITE_ON_CONTRAST else WHITE_ON))
             x = if (x.red > x.green && x.green > x.blue) Color(x.red * 0.99f, x.green * 0.96f, x.blue * 0.95f) else lerp(shade(x, 0.97f), Color.Black, 0.005f)
         return x
     }
 
     /** White text's least contrast on a solid face. */
     const val WHITE_ON = 3.1f
+    /** ...and with HIGH CONTRAST. */
+    private const val WHITE_ON_CONTRAST = 7f
 }
 
 /** A button's label: Nunito's medium weight ([GbaText]). */

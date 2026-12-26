@@ -63,7 +63,7 @@ In the games where the boxes can move Pokémon (not Gold, Silver or Crystal), a 
 `BOXES` isn't in the tab bar by default. You can open it two ways:
 
 - **From MORE**: tap `MORE`, left of the gear, then `BOXES`.
-- **Put it in the tab bar**: open `SETTINGS` > `TAB BAR` and set `BOXES` to `SHOWN`. The bar holds up to five tabs next to the gear, so you may need to hide another one first.
+- **Put it in the tab bar**: open `SETTINGS` > `TAB BAR` and set `BOXES` to `SHOWN`. The bar holds up to six tabs next to the gear, so you may need to hide another one first.
 
 ## Games with BOXES
 

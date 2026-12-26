@@ -211,7 +211,7 @@ class CatchChanceTest {
             assertNull(name, CatchChance.find(LittleEndianBytes(rom.readBytes())))
         }
         // And the in-place hacks that kept it do find it.
-        for (name in listOf("Pokemon Emerald Kaizo (v2.0).gba", "Pokemon Ultra Violet (v1.22).gba", "Pokemon Glazed (v9.2.0).gba")) {
+        for (name in listOf("Pokemon Emerald Kaizo (v2.0).gba", "Pokemon RiverTeal (2026-12-07).gba", "Pokemon Ultra Violet (v1.22).gba", "Pokemon Glazed (v9.2.0).gba")) {
             val rom = File(RETAIL_ROM_DIR + name).takeIf { it.isFile } ?: continue
             assertNotNull(name, CatchChance.find(LittleEndianBytes(rom.readBytes())))
         }

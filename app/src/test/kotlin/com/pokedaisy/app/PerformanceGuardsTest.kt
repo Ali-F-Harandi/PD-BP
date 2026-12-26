@@ -57,6 +57,15 @@ class PerformanceGuardsTest {
     }
 
     @Test
+    fun `RESTART GAME sets GAME CLOCK for the core it starts on`() {
+        // The offset is from now and none on BananaDS, so one kept from the last start is a wrong time after a change of core.
+        val restart = lambda(read("PokeDaisyActivity.kt"), "private fun restartGame() {")
+        val clock = restart.lastIndexOf("applyGameClock()")
+        assertTrue("the clock goes after the core is picked", clock > restart.indexOf("pickDsCore()"))
+        assertTrue("and before the engine starts", clock < restart.indexOf("engine.start("))
+    }
+
+    @Test
     fun `the screen only shows finished frames`() {
         // The core draws into its buffer line by line during pkRunFrame: a GL upload from it
         // then was half one frame, half the next (a tear across the screen while scrolling).

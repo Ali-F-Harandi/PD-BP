@@ -218,6 +218,13 @@ static bool writePng(const std::string& path, const u32* argb, int w, int h)
     return writeFile(path, png.data(), png.size());
 }
 
+// The framebuffer EXPAND widens: the lower screen's for a game played there (pk_nds_plays_lower: Conquest), as pk_nds.cpp.
+static int mainScreen()
+{
+    auto* cart = nds->NDSCartSlot.GetCart();
+    return cart && pk_nds_plays_lower(pk_nds_field_game_rom(cart->GetROM(), cart->GetROMLength())) ? 1 : 0;
+}
+
 // Both screens, top over bottom, 256x384.
 static bool shot(const std::string& path)
 {
@@ -362,15 +369,17 @@ static void runFrames(int n, u32 keys)
         // As the app: a battle's margins are its background and its 3D, everything else the overworld's 3D.
         if (wideMargin) {
             pk_nds_wide_gpu_want(true);
+            pk_nds_wide_main_lower(mainScreen() == 1);
+            { auto* cart = nds->NDSCartSlot.GetCart(); auto* g = cart ? pk_nds_field_game_rom(cart->GetROM(), cart->GetROMLength()) : nullptr; pk_nds_wide_map_picture(g ? g->mapPicture : 0); }
             pk_nds_wide_in_battle(inBattle);
-            wideDrawn = pk_nds_wide_frame(nds, gpuOn ? gpuTopArgb.data() : nds->GPU.Framebuffer[nds->GPU.FrontBuffer][0].get(),
+            wideDrawn = pk_nds_wide_frame(nds, gpuOn ? gpuTopArgb.data() : nds->GPU.Framebuffer[nds->GPU.FrontBuffer][mainScreen()].get(),
                 draw, (!battle && !inBattle) || battle3d, appPerTick > 0 ? drawNext : true, battle) || wideDrawn;
         }
 #ifdef NDS_DUMP_GL
         if (gpuOn && draw) {
             // As pk_nds_run_frame: the window is EXPAND's whole view here
             pk_nds_gl_frame(nds, -wideMargin + lookX, -wideMarginY + lookY, 256 + 2 * wideMargin, 192 + 2 * wideMarginY,
-                gpuTop.data(), gpuBottom.data());
+                gpuTop.data(), gpuBottom.data(), mainScreen());
             for (int k = 0; k < 256 * 192; k++) gpuTopArgb[k] = rgbaToArgb(gpuTop[k]);
         }
 #endif
@@ -560,6 +569,7 @@ static void fieldInfo()
 
 int main(int argc, char** argv)
 {
+    pk_nds_field_main_first(1);   // as the app's
     if (argc < 3) {
         fprintf(stderr, "usage: nds_dump ROM.nds SAVE.sav [--jit] < script\n");
         return 2;
@@ -814,7 +824,7 @@ int main(int argc, char** argv)
             for (int i = 0; i < frames; i++) {
                 runFrames(1, heldKeys);
                 int c, d, f;
-                pk_nds_wide_check(nds, nds->GPU.Framebuffer[nds->GPU.FrontBuffer][0].get(), &c, &d, &f);
+                pk_nds_wide_check(nds, nds->GPU.Framebuffer[nds->GPU.FrontBuffer][mainScreen()].get(), &c, &d, &f);
                 cmpTotal += c; diffTotal += d; farTotal += f;
                 if (f) badFrames++;
             }

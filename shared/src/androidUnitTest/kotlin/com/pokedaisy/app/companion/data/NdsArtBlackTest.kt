@@ -70,13 +70,14 @@ class NdsArtBlackTest {
                 f.copyTo(File(out, "bw-" + path.substringAfter("nds/black/").replace('/', '-')), true)
                 assertEquals(path, want, pixels(f))
             }
-            assertEquals(649 + 1, File(dir, NdsArt.BLACK_ICONS).list()!!.size)
-            assertEquals(649, File(dir, NdsArt.BLACK_FRONT).list()!!.size)
+            // The species', the egg's and the 18 forms' (DsForms).
+            assertEquals(649 + 1 + 18, File(dir, NdsArt.BLACK_ICONS).list()!!.size)
+            assertEquals(649 + 18, File(dir, NdsArt.BLACK_FRONT).list()!!.size)
             assertTrue(File(dir, "${NdsArt.BLACK_ITEMS}/626.png").isFile)
             // the DEX: a page a species, from the cart's own text and data
             val dex = File(dir, NdsArt.BLACK_DEX).readLines()
             File(out, "bw-dex.tsv").writeText(dex.take(3).joinToString("\n"))
-            assertEquals(649, dex.size)
+            assertEquals(649 + 18, dex.size)
             val bulbasaur = dex.first().split('\t')
             assertEquals(listOf("1", "Seed Pokémon"), bulbasaur.take(2))
             assertTrue(bulbasaur[2].isNotBlank())

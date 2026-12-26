@@ -65,6 +65,8 @@ fun DsTouchWindow(
      * and taps go nowhere; as it ends, [frozen] (that picture) fades out over the new screen. */
     held: Boolean = false,
     frozen: androidx.compose.ui.graphics.ImageBitmap? = null,
+    /** TOUCH SCREEN BORDER (Prefs.dsBorder): off, the picture alone, with no frame and no shadow. */
+    border: Boolean = true,
     screen: @Composable (Modifier) -> Unit,
 ) {
     // (Animated before the window may go: a hold that ends with it closed starts the next one from nothing.)
@@ -76,7 +78,7 @@ fun DsTouchWindow(
     )
     if (!open) return
     val inspection = LocalInspectionMode.current
-    val anim = remember { Animatable(if (inspection) 1f else 0f) }
+    val anim = remember { Animatable(if (inspection || com.pokedaisy.app.companion.ReduceMotion.still) 1f else 0f) }
     LaunchedEffect(Unit) { anim.animateTo(1f, tween(OPEN_MS, easing = FastOutSlowInEasing)) }
     val shown = anim.value
     // The window's box (px), for telling a tap on the dim from one on the window.
@@ -98,7 +100,7 @@ fun DsTouchWindow(
         },
     ) {
         // The frame's band round the screen, then the largest 4:3 in what's left of the stage's share.
-        val frame = u * FRAME
+        val frame = if (border) u * FRAME else 0.dp
         val density = androidx.compose.ui.platform.LocalDensity.current
         // The window's width decides which buttons it sits under, and they its height: from the whole height, twice.
         var top = 0.dp
@@ -130,16 +132,19 @@ fun DsTouchWindow(
                     scaleY = k
                     alpha = shown
                 }
-                .drawBehind {
-                    val px = u.toPx()
-                    drawPixelRoundRect(Color.Black.copy(alpha = 0.35f), Offset(0f, 3 * px), size, radius = 4 * px, step = px)
-                }
-                .clip(PixelRoundedShape(u * 4))
-                .background(OptionColors.titleFill)
-                .drawWithContent {
-                    drawContent()
-                    drawLayeredFrame(OptionColors.titleLayers.inPx(u.toPx()), radius = 4 * u.toPx())
-                },
+                .then(
+                    if (!border) Modifier else Modifier
+                        .drawBehind {
+                            val px = u.toPx()
+                            drawPixelRoundRect(Color.Black.copy(alpha = 0.35f), Offset(0f, 3 * px), size, radius = 4 * px, step = px)
+                        }
+                        .clip(PixelRoundedShape(u * 4))
+                        .background(OptionColors.titleFill)
+                        .drawWithContent {
+                            drawContent()
+                            drawLayeredFrame(OptionColors.titleLayers.inPx(u.toPx()), radius = 4 * u.toPx())
+                        },
+                ),
         ) {
             screen(Modifier.padding(frame).size(w, h))
             // (Over the screen, which stays: taps still reach the game, and nothing is made again when it's back.)

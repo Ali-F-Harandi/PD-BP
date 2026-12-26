@@ -29,15 +29,29 @@ internal object FrameHints {
 @RequiresApi(Build.VERSION_CODES.S)
 private class Api31FrameHint(private val session: PerformanceHintManager.Session, private var target: Long) : FrameHint {
     private var closed = false
+    private var workSum = 0L
+    private var workCount = 0
 
     override fun report(workNanos: Long, targetNanos: Long) {
         if (closed || workNanos <= 0L) return
+        val targetChanged = targetNanos > 0L && targetNanos != target
+        workSum += workNanos
+        workCount++
+        // Batch ADPF reports (~8 frames = ~133 ms at 60 Hz) so we don't pay a Binder IPC to power-service every frame,
+        // while still reporting immediately when target changes (FF toggle) or a frame nears the deadline.
+        val nearDeadline = workNanos * 10 >= target * 8
+        if (!targetChanged && workCount < REPORT_BATCH && !nearDeadline) return
+        // A frame near its deadline goes in as itself: averaged with the quiet frames before it, the one ADPF should
+        // boost for came in under the target and the clocks stayed down.
+        val actual = if (nearDeadline) workNanos else workSum / workCount
+        workSum = 0L
+        workCount = 0
         runCatching {
-            if (targetNanos > 0L && targetNanos != target) {
+            if (targetChanged) {
                 session.updateTargetWorkDuration(targetNanos)
                 target = targetNanos
             }
-            session.reportActualWorkDuration(workNanos)
+            session.reportActualWorkDuration(actual)
         }
     }
 
@@ -48,6 +62,8 @@ private class Api31FrameHint(private val session: PerformanceHintManager.Session
     }
 
     companion object {
+        private const val REPORT_BATCH = 8
+
         fun create(context: Context, targetNanos: Long): FrameHint? {
             val manager = context.getSystemService(PerformanceHintManager::class.java) ?: return null
             val session = manager.createHintSession(intArrayOf(Process.myTid()), targetNanos) ?: return null

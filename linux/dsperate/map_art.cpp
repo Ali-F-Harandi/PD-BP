@@ -30,7 +30,7 @@ Bytes file(const Bytes& rom,std::string path){
   begin=end+1;
  }
  size_t fat=u32(rom,0x48)+id*8,start=u32(rom,fat),end=u32(rom,fat+4);
- if(end<start || end-start>32*1024*1024)throw std::runtime_error("bad FAT");
+ if(end<start || end-start>64*1024*1024)throw std::runtime_error("bad FAT");
  return slice(rom,start,end-start);
 }
 Bytes member(const Bytes& narc,unsigned id){
@@ -73,16 +73,35 @@ static void draw_screen8(DsMapArt& art,const Bytes& tiles,const Bytes& screen,co
     if((v||opaque)&&color<pal.size())art.background[y*art.width+x]=pal[color];
   }
 }
+// Boundless Black 2's (NdsArt.townMapWide): the picture (a palette, then a byte a pixel), and the routes and places drawn on
+// it as a bare 64 x 21 screen.
+static void draw_wide_map(DsMapArt& art,const Bytes& narc){
+  const auto picture=member(narc,23),screen=member(narc,24),lines=tiles(member(narc,22));
+  const auto pal=palette(member(narc,21));
+  art.width=512;art.height=168;art.background.resize(size_t(art.width)*art.height);
+  for(int y=0;y<art.height;++y)for(int x=0;x<art.width;++x){
+    const size_t at=size_t(y)*art.width+x;
+    const unsigned c=u16(picture,picture.at(512+at)*2u);
+    art.background[at]=0xff000000u|((c&31)*255/31)<<16|(((c>>5)&31)*255/31)<<8|(((c>>10)&31)*255/31);
+    const unsigned e=u16(screen,2*size_t((y/8)*64+x/8));
+    const size_t i=(e&1023)*64+((e&2048)?7-y%8:y%8)*8+((e&1024)?7-x%8:x%8);
+    const unsigned v=i<lines.size()?lines[i]:0,color=(e>>12)*256+v;
+    if(v && color<pal.size())art.background[at]=pal[color];
+  }
+}
 DsMapArt ds_map_art(const std::vector<uint8_t>& rom,DsGame game){
- if(game==DsGame::Boundless)return {}; // its map is one of its own, twice as wide
  using namespace pd_ds_data;
  try{
   if(ds_unova(game)){
     const auto narc=file(rom,ds_unova_sequel(game)?"/a/0/8/4":"/a/0/8/5");
-    const auto pal=palette(member(narc,0));
-    DsMapArt art;art.width=256;art.height=168;art.background.resize(256*168,pal.at(0));
-    draw_screen8(art,tiles(member(narc,7)),member(narc,16),pal,false);
-    draw_screen8(art,tiles(member(narc,5)),member(narc,17),pal,false);
+    DsMapArt art;
+    if(game==DsGame::Boundless)draw_wide_map(art,narc);
+    else{
+      const auto pal=palette(member(narc,0));
+      art.width=256;art.height=168;art.background.resize(256*168,pal.at(0));
+      draw_screen8(art,tiles(member(narc,7)),member(narc,16),pal,false);
+      draw_screen8(art,tiles(member(narc,5)),member(narc,17),pal,false);
+    }
     const auto headTiles=tiles(member(narc,8)),cells=member(narc,12);
     const auto headPal=palette(member(narc,2));
     auto head=cell(cells,headTiles,headPal,8,-1,48,true);
@@ -153,17 +172,11 @@ void ds_map_update(DsMapArt& art,const DsCompanion& s){
   if(ds_unova(s.game)&&s.valid&&!art.base.empty()&&art.arrivals!=s.arrivals){
     art.arrivals=s.arrivals;
     art.background=art.base;
-    const bool sequel=ds_unova_sequel(s.game);
-    const auto* points=sequel?pd_ds_data::sequelMapPoints:pd_ds_data::unovaMapPoints;
-    const size_t count=sequel?std::size(pd_ds_data::sequelMapPoints):std::size(pd_ds_data::unovaMapPoints);
-    for(size_t i=0;i<count;++i){
-      const auto& p=points[i];
-      const int kind=p[4],flag=p[5];
-      int bit=-1;
-      if(kind==4)bit=!sequel||p[6]==2463?62:p[6]==2464?63:-1;
-      else if((kind==0||kind==3||kind==5)&&flag>=0)bit=flag-(sequel?2469:2480);
-      if(bit<0||bit>=64||!(s.arrivals>>bit&1))continue;
-      sprite(art.blocks[kind],p[2],p[3]);
+    const auto points=ds_map_points(s.game);
+    for(size_t i=0;i<points.count;++i){
+      const int* p=points.row(i);
+      const int bit=ds_map_mark_bit(s.game,p);
+      if(bit>=0 && (s.arrivals>>bit&1))sprite(art.blocks[p[4]],p[2],p[3]);
     }
     return;
   }
@@ -338,28 +351,41 @@ DsDexArt ds_dex_art(const std::vector<uint8_t>& rom,DsGame game){
       }
     }
     art.details=std::move(details);
-    if(game!=DsGame::Boundless){
     const auto numbers=unova?member(personal,ds_unova_sequel(game)?709:668):
       member(file(rom,johto?"/a/1/3/8":"/poketool/pl_pokezukan.narc"),0);
-    read_regional(art,numbers,unova,count);
-    }
+    // Boundless Black 2's Unova Dex is Black 2's: none of its added species is in it (999).
+    read_regional(art,numbers,unova,std::min(count,unova?649:493));
   }catch(const std::exception&){}
-  if(!art.details.empty() && game!=DsGame::Boundless){ // its DEX tab is off, its lines are elsewhere
+  if(!art.details.empty()){
     try{
       const auto messages=file(rom,unova?"/a/0/0/2":johto?"/a/0/2/7":"/msgdata/pl_msg.narc");
       const bool soulSilver=johto && rom.size()>0x0e && rom[0x0d]=='P' && rom[0x0e]=='G';
       const bool sequel=ds_unova_sequel(game);
       const int description=sequel?442:unova?(game==DsGame::White?236:235):johto?(soulSilver?804:803):706;
       const int category=sequel?464:unova?260:johto?816:711;
-      auto descriptions=dex_text(member(messages,description),unova,count);
-      auto categories=dex_text(member(messages,category),unova,count);
+      // Boundless Black 2's added species have theirs past retail's and the forms' (BoundlessBlack2.descriptionLine, categoryLine).
+      const bool boundless=game==DsGame::Boundless;
+      auto descriptions=dex_text(member(messages,description),unova,boundless?2047:count);
+      auto categories=dex_text(member(messages,category),unova,boundless?2047:count);
       for(size_t i=1;i<art.details.size();++i){
-        if(i<descriptions.size())art.details[i].description=std::move(descriptions[i]);
-        if(i<categories.size())art.details[i].category=std::move(categories[i]);
+        if(!ds_known_species(int(i),game))continue; // retail's form ids: those lines are the added species'
+        const bool added=boundless && i>=size_t(DS_BOUNDLESS_FIRST);
+        const size_t d=added?733+i-DS_BOUNDLESS_FIRST:i,c=added?650+i-DS_BOUNDLESS_FIRST:i;
+        if(d<descriptions.size())art.details[i].description=std::move(descriptions[d]);
+        if(c<categories.size())art.details[i].category=std::move(categories[c]);
       }
     }catch(const std::exception&){}
   }
-  try{art.pictures=file(rom,unova||johto?"/a/0/0/4":"/poketool/pokegra/pl_pokegra.narc");}
+  try{
+    auto pictures=file(rom,unova||johto?"/a/0/0/4":"/poketool/pokegra/pl_pokegra.narc");
+    if(game==DsGame::Boundless){ // 46 MB of them: only the front pictures stay
+      art.fronts.resize(count+1);
+      for(int id=1;id<=count;++id)if(ds_known_species(id,game)){
+        const int base=id>=DS_BOUNDLESS_FIRST?15065+(id-DS_BOUNDLESS_FIRST)*20:id*20; // BoundlessBlack2.frontMember
+        art.fronts[id]={member(pictures,base),member(pictures,base+1),member(pictures,base+18)};
+      }
+    }else art.pictures=std::move(pictures);
+  }
   catch(const std::exception&){}
   try{art.learnsets=file(rom,unova?"/a/0/1/8":johto?"/a/0/3/3":"/poketool/personal/wotbl.narc");}
   catch(const std::exception&){}
@@ -367,10 +393,11 @@ DsDexArt ds_dex_art(const std::vector<uint8_t>& rom,DsGame game){
     const auto evo=file(rom,unova?"/a/0/1/9":johto?"/a/0/3/4":"/poketool/personal/evo.narc");
     std::vector<DsDexEvolution> entries;
     for(int species=1;species<=count;++species){
+      if(!ds_known_species(species,game))continue; // a form's own record: the DEX's pages go by species
       const auto record=member(evo,species);
       for(size_t i=0;i+6<=record.size() && i<42;i+=6){
         const int method=u16(record,i),param=u16(record,i+2),to=u16(record,i+4);
-        if(method && to>0 && to<=count && to!=species)entries.push_back({species,to,method,param});
+        if(method && to!=species && ds_known_species(to,game))entries.push_back({species,to,method,param});
       }
     }
     if(unova){
@@ -418,7 +445,8 @@ DsDexPage ds_dex_page(const DsDexArt& art,DsGame game,int species){
   if(species<=0 || species>ds_last_species(game))return page;
   if(size_t(species)<art.details.size() && art.details[species].hasMachines){
     const auto& bits=art.details[species].machineBits;
-    const int* moves=unova?pd_ds_data::tmMovesBlack:
+    const auto* own=ds_boundless(game);
+    const int* moves=own?own->tmMoves.data():unova?pd_ds_data::tmMovesBlack:
       game==DsGame::Johto?pd_ds_data::tmMovesHeartGold:pd_ds_data::tmMovesPlatinum;
     const int total=unova?101:100,tmCount=unova?95:92;
     for(int i=0;i<total;++i){
@@ -426,17 +454,26 @@ DsDexPage ds_dex_page(const DsDexArt& art,DsGame game,int species){
       const bool hm=i>=tmCount;
       page.machines.push_back({hm,hm?i-tmCount+1:i+1,moves[i]});
     }
+    if(own){
+      for(const auto& m:own->machines)if(own->fits(m,species))page.machines.push_back({m.hm,m.number,m.move});
+      std::stable_sort(page.machines.begin(),page.machines.end(),[](const DsDexMachine& a,const DsDexMachine& b){
+        return a.hm!=b.hm?b.hm:a.number<b.number;
+      });
+    }
   }
   page.moves=ds_level_moves(art,game,species);
   try{
     const int base=species*(unova?20:6);
-    const auto pal=palette(member(art.pictures,base+(unova?18:4)));
+    const auto picture=[&](int id){
+      return art.fronts.empty()?member(art.pictures,base+id):art.fronts.at(species)[id==18?2:id];
+    };
+    const auto pal=palette(picture(unova?18:4));
     if(pal.size()<16)return page;
     Bytes chars;
     // Try the primary picture, then the alternate gender slot if it is empty.
     for(int id : {unova?0:3,unova?1:2}){
       try{
-        auto image=member(art.pictures,base+id);
+        auto image=picture(id);
         if(unova)image=unpack_picture(image);
         chars=tiles(image);
         if(chars.size()>=(unova?4608:6400))break;

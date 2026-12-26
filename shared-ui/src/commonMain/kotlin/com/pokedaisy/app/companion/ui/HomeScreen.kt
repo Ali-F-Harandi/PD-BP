@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -501,8 +503,12 @@ internal fun BadgePips(bits: Int, small: GbaTextMetrics, modifier: Modifier) {
  */
 @Composable
 private fun HomeStatusBar(gameName: String, location: String?, money: Long?, modifier: Modifier = Modifier) {
-    val second by rememberSteps(1000)
-    val time = remember(second) { deviceTime() }
+    val time by produceState(deviceTime()) {
+        while (true) {
+            delay(1000)
+            value = deviceTime()
+        }
+    }
     GameStatusBar(gameName, location, money, time, modifier.testTag("home-status"), filled = true)
 }
 

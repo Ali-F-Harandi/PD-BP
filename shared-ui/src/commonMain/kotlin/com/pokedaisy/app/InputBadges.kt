@@ -1,5 +1,6 @@
 package com.pokedaisy.app
 
+import com.pokedaisy.app.companion.FlaggedFeatures
 import com.pokedaisy.app.companion.NewFeatures
 
 /** Presentation belongs to shared-ui; the binding models also run below the UI in shared. */
@@ -11,8 +12,14 @@ val Hotkeys.Action.badge: String? get() = when (this) {
     Hotkeys.Action.FREE_FLIGHT -> NewFeatures.badge(NewFeatures.FREE_FLIGHT)
     Hotkeys.Action.TOUCH_SCREEN, Hotkeys.Action.DS_LAYOUT -> NewFeatures.badge(NewFeatures.DS_LAYOUT)
     Hotkeys.Action.EXPAND -> NewFeatures.badge(NewFeatures.EXPAND_HOTKEY)
+    Hotkeys.Action.READ_ALOUD, Hotkeys.Action.SAY_AGAIN -> NewFeatures.badge(NewFeatures.READ_ALOUD)
+    Hotkeys.Action.THROW_BALL -> NewFeatures.badge(NewFeatures.THROW_BALL)
     else -> null
 }
+
+/** Not one of a feature players can't see yet ([FlaggedFeatures]). */
+val Hotkeys.Action.shown: Boolean
+    get() = (this != Hotkeys.Action.READ_ALOUD && this != Hotkeys.Action.SAY_AGAIN) || FlaggedFeatures.accessibility
 
 val GbaControls.Btn.badge: String? get() = when (this) {
     GbaControls.Btn.TO_COMPANION -> NewFeatures.badge(NewFeatures.X_COMPANION)

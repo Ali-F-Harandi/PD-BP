@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.data
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -16,6 +17,8 @@ import okio.Path.Companion.toOkioPath
  * there (`light_platinum_b_battle`, through rev 0's ScriptContext_SetupScript, 0x080655B8).
  */
 class LightPlatinumBDecodeTest {
+    @After fun leaveIt() { emeraldHack = null }
+
     private fun playing() {
         activeGame = GameKind.EMERALD
         emeraldHack = emeraldHackFor(NATIVE_LIGHT_PLATINUM_B)

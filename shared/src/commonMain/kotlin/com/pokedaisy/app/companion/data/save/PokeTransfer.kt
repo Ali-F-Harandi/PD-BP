@@ -30,12 +30,15 @@ object PokeTransfer {
     private val HMS_JOHTO = setOf(15, 19, 57, 70, 250, 249, 127, 431)
 
     /** Why [mon] can't be transferred from a [game] save, or null. */
-    fun blocker(mon: Gen4BoxMon, game: Gen4GameData): String? {
+    fun blocker(mon: Gen4BoxMon, game: Gen4GameData): String? = blocker(mon, johto = game.layout == Gen4Layout.HGSS)
+
+    /** [blocker] for a Pokémon whose own cart isn't at hand: [johto] = it comes from HeartGold / SoulSilver. */
+    fun blocker(mon: Gen4BoxMon, johto: Boolean): String? {
         if (mon.isEmpty) return null
         if (mon.isBadEgg) return tr("A Bad Egg can't be transferred")
         if (mon.isEgg) return tr("An egg can't be transferred")
         if (mon.species == PICHU && mon.form == 1) return tr("This Pichu can't be transferred")
-        val hms = if (game.layout == Gen4Layout.HGSS) HMS_JOHTO else HMS_SINNOH
+        val hms = if (johto) HMS_JOHTO else HMS_SINNOH
         if (mon.moves.any { it in hms }) return tr("A Pokémon that knows an HM can't be transferred")
         return null
     }

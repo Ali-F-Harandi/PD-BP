@@ -12,6 +12,8 @@ class TranslationsTest {
     // Possessive runs ([^"\\]++ ... *+): a plain (?:a|b)* recurses once per character in Java's
     // regex engine, and the generated tables' long literals overflowed the test worker's stack.
     private val call = Regex("""\bt[rk]\(\s*"((?:[^"\\]++|\\.)*+)"""")
+    // A row's grey line and a pick-list's note are written plain: SettingRows and OptionSelector draw them through tr().
+    private val drawn = Regex("""\b(?:subtitle|note)\s*=\s*(?:if \([^\n]*?\)\s*)?"((?:[^"\\\n]++|\\.)*+)"(?:\s*else\s*"((?:[^"\\\n]++|\\.)*+)")?""")
     // String literals first, so a "*/*" inside one isn't taken for a comment.
     private val token = Regex(""""(?:[^"\\\n]++|\\.)*+"|/\*.*?\*/|//[^\n]*""", RegexOption.DOT_MATCHES_ALL)
     private val placeholder = Regex("""\{\d+\}""")
@@ -29,6 +31,10 @@ class TranslationsTest {
                 // The literal as written in source -> the string at runtime (the map's key).
                 val key = m.groupValues[1].replace("\\\"", "\"").replace("\\$", "$").replace("\\\\", "\\")
                 if (key !in translations) problems += "${f.name}: no translation for \"$key\""
+            }
+            drawn.findAll(text).flatMap { it.groupValues.drop(1) }.filter { it.any(Char::isLetter) && '$' !in it }.forEach { literal ->
+                val key = literal.replace("\\\"", "\"")
+                if (key !in translations) problems += "${f.name}: no translation for the line \"$key\""
             }
         }
         // One copy per key: a second table's would silently win the merge.

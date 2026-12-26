@@ -150,22 +150,20 @@ object BoundlessBlack2 {
     ) {
         /** Which added machines the player has: a bit per item from 1024 ([FIRST_MACHINE_ITEM]), item - 1024 low bit first
          * (the game's TM pocket lists them from it, a static buffer of its added code: they never go in the save's pocket). */
-        val ownedMachines: Long get() = 0x02207B98L + ramShift
+        val ownedMachines: Long get() = BoundlessBuildsGen.OWNED_MACHINES + ramShift
         /** "B2DEXEXT" as the game loaded its block: [dexData] - 0x100 ([Gen5ExtraDex]). Another copy 0x80 before the
          * bits is written only by its save code, so it's missing until the player saves in a session (both builds,
          * headless after CONTINUE): the reader checks this one. */
-        val dexHeader: Long get() = 0x02208804L + ramShift
+        val dexHeader: Long get() = BoundlessBuildsGen.DEX_HEADER + ramShift
         /** Nine bit sets of [DEX_SET_BYTES], bit n = species id n (a static buffer of its added code; headless, a wild
          * battle with an added species). */
-        val dexData: Long get() = 0x02208904L + ramShift
+        val dexData: Long get() = BoundlessBuildsGen.DEX_DATA + ramShift
         /**
          * Its flags past the save's 3,064 (v1.0's flag lookup at 0x02203C1C): 0x3000 .. 0x33FF from 0x0220B680, 0x3400 ..
          * 0x3FFF from 0x0220B3E8 (v1.0's), a bit each, static buffers of its added code (saved in its own blocks).
          * Johto's arrival flags are 15801 on (headless: FLY's job to New Bark Town set 15803, byte 0x0220B51F bit 3).
          */
-        val flagBanks: List<Gen5FlagBank> = listOf(
-            Gen5FlagBank(0x3000, 0x33FF, 0x0220B680L + ramShift), Gen5FlagBank(0x3400, 0x3FFF, 0x0220B3E8L + ramShift),
-        )
+        val flagBanks: List<Gen5FlagBank> = BoundlessBuildsGen.FLAG_BANKS.map { Gen5FlagBank(it.first, it.last, it.addr + ramShift) }
     }
 
     val V1_0 = BoundlessBuildsGen.V1_0

@@ -38,6 +38,7 @@ class MoneyTest {
         // Its Vanilla build keeps it there too: 12345 after the game's own addmoney, run headless.
         assertEquals(12345L, money("emerald_rogue_vanilla_money", NATIVE_EMERALD_ROGUE_VANILLA))
         assertEquals(3000L, money("glazed", NATIVE_GLAZED))
+        assertEquals(213524L, money("riverteal", NATIVE_RIVERTEAL))
         // Emerald Legacy: its SaveBlock1 grew past the bag, money is still at +0x490.
         assertEquals(3000L, money("emerald_legacy", NATIVE_EMERALD_LEGACY))
         assertEquals(3000L, money("imperium", NATIVE_IMPERIUM))
@@ -57,6 +58,8 @@ class MoneyTest {
         assertEquals(1748L, money("unbound_fr", NATIVE_UNBOUND_FR))
         assertEquals(3848L, money("unbound_it", NATIVE_UNBOUND_IT)) // English's save, booted in the Italian build
         assertEquals(3848L, money("unbound_es", NATIVE_UNBOUND_ES)) // and in the Spanish one
+        assertEquals(3848L, money("unbound_de", NATIVE_UNBOUND_DE)) // and in the German one
+        assertEquals(3848L, money("unbound_de_v200", NATIVE_UNBOUND_DE))
         assertEquals(13000L, money("crystal_advance_redux", NATIVE_CRYSTAL_ADVANCE_REDUX)) // its new game's 3000 + 10000 given
         assertEquals(3000L, money("heart_and_soul_legends", NATIVE_HNS_LEGENDS)) // Heart and Soul's save, booted in it
         assertEquals(3000L, money("heart_and_soul_legends_m9_17f", NATIVE_HNS_LEGENDS_M9_17F)) // the same save in M9.17f
@@ -65,8 +68,10 @@ class MoneyTest {
         // Retail FireRed's save, booted in FireRed Rocket Edition and Ash Gray.
         assertEquals(246468L, money("rocket_edition", NATIVE_ROCKET_EDITION))
         assertEquals(246468L, money("clover", NATIVE_CLOVER)) // the same save, booted in Clover
+        assertEquals(334498L, money("firered_reignited", NATIVE_FIRERED_REIGNITED)) // a retail FireRed save, rewritten to its layout
         assertEquals(3000L, money("elysium_a", NATIVE_ELYSIUM_A))
         assertEquals(198199L, money("elysium_b", NATIVE_ELYSIUM_B))
+        assertEquals(334498L, money("phoenix_red", NATIVE_PHOENIX_RED)) // a retail FireRed save, booted in Phoenix Red
         assertEquals(5000L, money("rhythm", NATIVE_RHYTHM))
         assertEquals(5000L, money("rhythm_v1_7_1", NATIVE_RHYTHM_V1_7_1)) // v1.4.0's save, booted in v1.7.1
         assertEquals(3000L, money("oops_all_eevees", NATIVE_OOPS_ALL_EEVEES))
@@ -113,6 +118,9 @@ class MoneyTest {
         assertEquals(185092L, money("super_emerald", NATIVE_SUPER_EMERALD))   // retail Emerald's save, loaded in it
         // Petalburg Dynasty v1.9.1's new game (its LEADER CARD): SaveBlock1 +0x490 XOR SaveBlock2 +0xAC.
         assertEquals(3750L, money("petalburg_dynasty_v1_9_1", NATIVE_PETALBURG_DYNASTY_V1_9_1))
+        assertEquals(3000L, money("light_and_shadow", NATIVE_LIGHT_AND_SHADOW))
+        assertEquals(1000L, money("fire_of_sky", NATIVE_FIRE_OF_SKY))
+        assertEquals(3000L, money("wild_indigo", NATIVE_WILD_INDIGO))
         // RougeRogue's run: its battle screen and pause menu show 1000 (SaveBlock1 +0x490 XOR SaveBlock2 +0xAC).
         assertEquals(1000L, money("rougerogue_trainer", NATIVE_ROUGEROGUE))
         assertEquals(1000L, money("rougerogue", NATIVE_ROUGEROGUE))

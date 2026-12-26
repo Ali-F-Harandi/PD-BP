@@ -46,7 +46,7 @@ The 3DS homebrew port (3ds/).
 
 The Linux / Windows / Mac host and the libretro cores (linux/).
 
-Linux port (`linux/`); DS on Linux
+Linux port (`linux/`); DS on Linux; The game list's folders, waits and pickers; The 3DS app's helpers in the desktop's GB / GBA cores; ADD TO STEAM (`steam.c`), and what any shortcut must carry
 
 ## [pc-games.md](pc-games.md)
 
@@ -166,7 +166,7 @@ ACHIEVEMENTS from a popup; RetroAchievements; RAOfflineProxy
 
 One and two screens, SWAP SCREENS, side panel, upright, foldables, touch controls, controllers, BACK.
 
-SWAP SCREENS; Before the player is in the game; SINGLE SCREEN; Single-screen devices; Phones upright; FOLD LAYOUT; TOUCH CONTROLS; External controllers; No L3 / R3; Device BACK; Issue #31 (STATUS BAR over a portrait game crashed); Button marks; A game always starts on the main display; The app itself opens on both screens
+SWAP SCREENS; Before the player is in the game; SINGLE SCREEN; Single-screen devices; Phones upright; FOLD LAYOUT; TOUCH CONTROLS; External controllers; No L3 / R3; Device BACK; Issue #31 (STATUS BAR over a portrait game crashed); Button marks; A game always starts on the main display; The app itself opens on both screens; WEB COMPANION on Android
 
 ## [performance.md](performance.md)
 
@@ -184,7 +184,7 @@ Updater loop; Frontend launch (Cocoon / iiSU / ES-DE); First-time setup + linked
 
 Save files, resume, backups, REWIND, SAVE EDITOR, PAL PARK, POKe TRANSFER.
 
-Instant companion on a resume; Save files are sacred; Sleep (screen off) doesn't stop the game; Where a save is; SAVE EDITOR / save editing; ROM hacks in the editor; PAL PARK; MISSING; TRADE AND BACK; COLLECTION; POKé TRANSFER; REWIND
+Instant companion on a resume; Save files are sacred; Sleep (screen off) doesn't stop the game; Where a save is; SAVE EDITOR / save editing; ROM hacks in the editor; Wonder Cards in DS saves; JOURNEY in the save editor; Sets as text and CHECK; PAL PARK; MISSING; TRADE AND BACK; COLLECTION; POKé TRANSFER; REWIND; The Vault
 
 ## [detection.md](detection.md)
 
@@ -203,3 +203,9 @@ European Emeralds; Other-language FireRed / LeafGreen / Ruby / Sapphire; Languag
 CI, releases, website, feedback, answering players, crash and bug reports, WHAT'S NEW.
 
 Crash reports; Bug reports; DETAILED LOG; CI / releases; Releases live on the website since 2026-11-26; Website; Website languages; Website analytics; Feedback without GitHub; GitHub layout (2026-10-18); Answering GitHub issues; Support window + WHAT'S NEW (2026-10-27)
+
+## [accessibility.md](accessibility.md)
+
+The game's text in a smooth font, the voice that reads it, and what's next for accessibility.
+
+GAME FONT; READ ALOUD

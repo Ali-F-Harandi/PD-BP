@@ -66,7 +66,7 @@ class GameActionsTest {
         assertEquals(listOf("save 4", "load 4"), requests)
         key(Hotkeys.Action.FF_TOGGLE); assertTrue(settings.ffToggled)
         key(Hotkeys.Action.MUTE); assertTrue(settings.gameMuted)
-        key(Hotkeys.Action.SPEED_CYCLE); assertEquals(PlaybackPolicy.cycleSpeed(1f), speed)
+        key(Hotkeys.Action.SPEED_CYCLE); assertEquals(PlaybackPolicy.cycleSpeed(1f), speed); assertFalse(settings.ffToggled)
         key(Hotkeys.Action.COMPANION); key(Hotkeys.Action.EXIT_GAME); key(Hotkeys.Action.RESTART_GAME)
         assertEquals(1, companion); assertEquals(1, closed); assertEquals(1, restarted)
         assertFalse(actions.touch(TouchButton.X, true))

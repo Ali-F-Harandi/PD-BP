@@ -28,7 +28,22 @@ object GameVolume {
     fun set(percent: Int, muted: Boolean) {
         this.percent = percent.coerceIn(0, 100)
         this.muted = muted
-        gain = gameAudioGain(this.percent, muted)
+        apply()
+    }
+
+    private var ducked = false
+
+    /** Turned down while a voice speaks over the game (READ ALOUD). */
+    fun duck(on: Boolean) {
+        if (ducked == on) return
+        ducked = on
+        apply()
+    }
+
+    private fun apply() {
+        gain = gameAudioGain(percent, muted) * if (ducked) DUCKED else 1f
         for (l in listeners) runCatching { l() }
     }
+
+    private const val DUCKED = 0.3f
 }

@@ -1,7 +1,9 @@
 package com.pokedaisy.app.companion.ui
 
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -9,6 +11,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -97,9 +100,19 @@ fun pixelCornersPath(
     }
 }
 
+/** Corner radius for a smooth skin, scaled and clamped to fit [size]. */
+private fun smoothRadius(radius: Float, size: Size, skin: CompanionSkin): Float =
+    (radius * skin.radiusScale).coerceAtMost(minOf(size.width, size.height) / 2f).coerceAtLeast(0f)
+
 /** [RoundedCornerShape]'s pixel-art stand-in. [radius] Dp.Infinity = a pill / circle. */
 class PixelRoundedShape(private val radius: Dp) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val skin = CompanionSkins.current
+        if (skin.smooth) {
+            val r = if (radius == Dp.Infinity) minOf(size.width, size.height) / 2f
+            else smoothRadius(with(density) { radius.toPx() }, size, skin)
+            return Outline.Rounded(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r)))
+        }
         val step = density.gbaPixelPx()
         val r = if (radius == Dp.Infinity) Float.MAX_VALUE else with(density) { radius.toPx() }
         return Outline.Generic(pixelRoundRectPath(size, r, step))
@@ -116,6 +129,12 @@ class PixelRoundedShape(private val radius: Dp) : Shape {
         val skin = CompanionSkins.current
         return androidx.compose.foundation.shape.RoundedCornerShape(if (skin.smooth) radius * skin.radiusScale else radius)
     }
+
+    /** A smooth corner of twice the radius, for a clip under an opaque pixel frame 2+ GBA pixels wide drawn over it with this
+     * radius: it runs inside the frame's outer steps (nothing shows past them) and outside its inner ones (no gap within), so
+     * the frame hides it, and the GPU clips it with no mask ([pixelClip]'s `framed`). The frame itself is drawn outside the
+     * clip, which would cut its corners. */
+    val underFrame: Shape get() = androidx.compose.foundation.shape.RoundedCornerShape(radius * 2)
 }
 
 /**
@@ -123,10 +142,16 @@ class PixelRoundedShape(private val radius: Dp) : Shape {
  * renderer can't clip to a path on the GPU: each redraw drew the clip as a mask on the CPU and uploaded it - the whole
  * companion window's took a Galaxy Tab A 160 ms a frame (2026-11-08). A rounded rectangle it clips without one.
  * Backgrounds that only need the shape's corners draw it ([androidx.compose.foundation.background] with the shape) and
- * clip nothing.
+ * clip nothing. [framed]: an opaque pixel frame at least 2 GBA pixels wide is drawn over the clip's edge (the companion
+ * window's, drawLayeredFrame): then the clip is always the smooth [PixelRoundedShape.underFrame], which the frame hides.
  */
-fun androidx.compose.ui.Modifier.pixelClip(shape: Shape): androidx.compose.ui.Modifier =
-    clip(if (shape is PixelRoundedShape && com.pokedaisy.app.companion.LightCompanion.on) shape.smooth else shape)
+fun androidx.compose.ui.Modifier.pixelClip(shape: Shape, framed: Boolean = false): androidx.compose.ui.Modifier =
+    clip(when {
+        shape !is PixelRoundedShape -> shape
+        framed && !CompanionSkins.current.smooth -> shape.underFrame
+        com.pokedaisy.app.companion.LightCompanion.on -> shape.smooth
+        else -> shape
+    })
 
 /** A pixel pill (or circle, when square) - replaces `CircleShape` / `RoundedCornerShape(50)`. */
 val PixelPillShape = PixelRoundedShape(Dp.Infinity)
@@ -141,8 +166,9 @@ fun DrawScope.drawPixelRoundRect(
 ) {
     if (size.width <= 0f || size.height <= 0f) return
     // A smooth skin's corners are arcs: a rounded rectangle, which the GPU fills by itself.
-    if (CompanionSkins.current.smooth) {
-        drawPath(pixelRoundRectPath(size, radius, step, topLeft), color)
+    val skin = CompanionSkins.current
+    if (skin.smooth) {
+        drawRoundRect(color, topLeft, size, CornerRadius(smoothRadius(radius, size, skin)))
         return
     }
     drawStairs(color, Stairs(size, radius, radius, radius, radius, step), topLeft, null, 0f)
@@ -155,7 +181,12 @@ fun DrawScope.drawPixelCornersRect(
     at: Offset = Offset.Zero, size: Size = this.size, step: Float = gbaPixelPx(),
 ) {
     if (size.width <= 0f || size.height <= 0f) return
-    if (CompanionSkins.current.smooth) {
+    val skin = CompanionSkins.current
+    if (skin.smooth) {
+        if (topLeft == topRight && topLeft == bottomRight && topLeft == bottomLeft) {
+            drawRoundRect(color, at, size, CornerRadius(smoothRadius(topLeft, size, skin)))
+            return
+        }
         drawPath(pixelCornersPath(size, topLeft, topRight, bottomRight, bottomLeft, step, at), color)
         return
     }
@@ -177,10 +208,18 @@ fun DrawScope.drawPixelRoundFrame(
     }
     val innerSize = Size(size.width - 2 * width, size.height - 2 * width)
     val innerRadius = (radius - width).coerceAtLeast(0f)
-    if (CompanionSkins.current.smooth) {
-        val outer = pixelRoundRectPath(size, radius, step, topLeft)
-        val inner = pixelRoundRectPath(innerSize, innerRadius, step, Offset(topLeft.x + width, topLeft.y + width))
-        drawPath(Path().apply { op(outer, inner, PathOperation.Difference) }, color)
+    val skin = CompanionSkins.current
+    if (skin.smooth) {
+        val rOut = smoothRadius(radius, size, skin)
+        val half = width / 2f
+        val rMid = (rOut - half).coerceAtLeast(0f)
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(topLeft.x + half, topLeft.y + half),
+            size = Size(size.width - width, size.height - width),
+            cornerRadius = CornerRadius(rMid),
+            style = Stroke(width = width),
+        )
         return
     }
     drawStairs(
@@ -230,9 +269,19 @@ private class Stairs(size: Size, topLeft: Float, topRight: Float, bottomRight: F
  * each row's outer edge. One that takes the whole side ([limit]: a pill's, a round button's) is sampled at the rows'
  * middles, as a circle is drawn pixel by pixel: the other way left a point at its top, bottom and sides.
  */
+private val cornerStairCache = Array(33) { n ->
+    IntArray(n) { j -> n - floor(sqrt((n * n - (n - j) * (n - j)).toFloat())).toInt() }
+}
+private val pillStairCache = Array(33) { n ->
+    if (n <= 1) cornerStairCache[n]
+    else IntArray(n) { j -> (n - 0.5f - j).let { y -> n - sqrt(n * n - y * y).roundToInt() } }
+}
+
 private fun staircase(radius: Float, limit: Float, step: Float): IntArray {
     val n = floor(radius.coerceAtMost(limit).coerceAtLeast(0f) / step).toInt()
-    if (n > 1 && radius >= limit) return IntArray(n) { j -> (n - 0.5f - j).let { y -> n - sqrt(n * n - y * y).roundToInt() } }
+    val pill = n > 1 && radius >= limit
+    if (n < cornerStairCache.size) return if (pill) pillStairCache[n] else cornerStairCache[n]
+    if (pill) return IntArray(n) { j -> (n - 0.5f - j).let { y -> n - sqrt(n * n - y * y).roundToInt() } }
     return IntArray(n) { j -> n - floor(sqrt((n * n - (n - j) * (n - j)).toFloat())).toInt() }
 }
 
@@ -254,26 +303,35 @@ private fun cornerCover(r: Int, i: Int, j: Int): Int {
  */
 fun DrawScope.drawSoftPixelRect(color: Color, topLeft: Offset = Offset.Zero, size: Size = this.size, radius: Float, step: Float = gbaPixelPx()) {
     if (size.width <= 0f || size.height <= 0f) return
-    if (CompanionSkins.current.smooth) {
-        drawPath(pixelRoundRectPath(size, radius, step, topLeft), color)
+    val skin = CompanionSkins.current
+    if (skin.smooth) {
+        drawRoundRect(color, topLeft, size, CornerRadius(smoothRadius(radius, size, skin)))
         return
     }
     val n = floor(radius.coerceAtMost(minOf(size.width, size.height) / 2f).coerceAtLeast(0f) / step).toInt()
     val half = color.copy(alpha = color.alpha / 2)
     for (j in 0 until n) {
-        val ys = floatArrayOf(topLeft.y + j * step, topLeft.y + size.height - (j + 1) * step)
+        val yTop = topLeft.y + j * step
+        val yBot = topLeft.y + size.height - (j + 1) * step
         var i = 0
         while (i < n) {
             val cover = cornerCover(n, i, j)
             if (cover == 2) break
-            if (cover == 1) for (y in ys) {
-                drawRect(half, Offset(topLeft.x + i * step, y), Size(step, step))
-                drawRect(half, Offset(topLeft.x + size.width - (i + 1) * step, y), Size(step, step))
+            if (cover == 1) {
+                val xL = topLeft.x + i * step
+                val xR = topLeft.x + size.width - (i + 1) * step
+                drawRect(half, Offset(xL, yTop), Size(step, step))
+                drawRect(half, Offset(xR, yTop), Size(step, step))
+                drawRect(half, Offset(xL, yBot), Size(step, step))
+                drawRect(half, Offset(xR, yBot), Size(step, step))
             }
             i++
         }
         val w = size.width - 2 * i * step
-        if (w > 0f) for (y in ys) drawRect(color, Offset(topLeft.x + i * step, y), Size(w, step))
+        if (w > 0f) {
+            drawRect(color, Offset(topLeft.x + i * step, yTop), Size(w, step))
+            drawRect(color, Offset(topLeft.x + i * step, yBot), Size(w, step))
+        }
     }
     drawRect(color, Offset(topLeft.x, topLeft.y + n * step), Size(size.width, size.height - 2 * n * step))
 }
@@ -294,13 +352,14 @@ private class FloatList {
  * allocates none in the usual case. Common code: no ThreadLocal.
  */
 private val stairPaintSpare = kotlinx.atomicfu.atomic<androidx.compose.ui.graphics.Paint?>(null)
+private val floatListSpare = kotlinx.atomicfu.atomic<FloatList?>(null)
 
 /**
  * Fills [outer] at [at], less [inner] at [at] + ([inset], [inset]) when there is one (a frame): row by row, rows with
  * the same spans merged into one rectangle each.
  */
 private fun DrawScope.drawStairs(color: Color, outer: Stairs, at: Offset, inner: Stairs?, inset: Float) {
-    val ys = FloatList()
+    val ys = (floatListSpare.getAndSet(null) ?: FloatList()).apply { size = 0 }
     outer.breaks(ys, 0f)
     inner?.breaks(ys, inset)
     ys.data.sort(0, ys.size)
@@ -340,4 +399,5 @@ private fun DrawScope.drawStairs(color: Color, outer: Stairs, at: Offset, inner:
     }
     flush()
     stairPaintSpare.value = stairPaint
+    floatListSpare.value = ys
 }

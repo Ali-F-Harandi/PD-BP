@@ -89,6 +89,26 @@ class BattleInputControllerTest {
         assertFalse(c.isBusy)
     }
 
+    /** LAST BALL's throw starts only on the action menu (the THROW BALL hotkey can come at any time), and once. */
+    @Test fun aThrowStartsOnlyOnTheActionMenuAndOnce() {
+        val thrower = BattleInputController(input, game, log = {}, writer = { _, _ -> true }, caller = { _, _, _, _, _ -> 0L })
+        val fns = com.pokedaisy.app.companion.data.BattleBall.Fns(1, 2, 3, 4, 5, 6)
+        for (state in listOf(BATTLE_INPUT_BUSY, BATTLE_INPUT_PARTY_OPEN)) {
+            thrower.onState(0, state)
+            thrower.throwBall(fns, 4, 7)
+            assertFalse(thrower.isBusy, "state $state")
+        }
+        thrower.onState(0, BATTLE_INPUT_ACTION_SELECT)
+        thrower.throwBall(fns, 4, 7)
+        assertTrue(thrower.isBusy)
+        // BAG picked (walked to: no cursor addresses here); the throw still watches for the bag, 180 frames.
+        var frames = 0
+        while (thrower.isBusy && frames < 170) { thrower.tick(); frames++ }
+        assertFalse(thrower.isBusy)
+        thrower.throwBall(fns, 4, 7)
+        assertFalse(thrower.isBusy, "a second press must not pick BAG again")
+    }
+
     /** A Ninjask and the Shedinja left behind as it evolved share a personality (Emerald, Discord 2026-12-22: a tap on one
      * sent in the other). The one tapped is told by its record, also once the menu has put the party in battle order. */
     @Test fun ofTwoWithOnePersonalityTheTappedOneIsSentIn() {
@@ -712,6 +732,34 @@ class BattleInputControllerTest {
         fast.onState(0, BATTLE_INPUT_MOVE_SELECT)
         runFast(120, game.moveCursor) { if (it == "A") fast.onState(0, BATTLE_INPUT_BUSY) }
         assertEquals(listOf("RIGHT", "DOWN", "A"), game.presses)
+    }
+
+    @Test fun aMoveTappedOnTheSecondPokemonsActionMenuOpensFightThenPicksIt() {
+        // A double battle's right-hand Pokémon (battler 2): the busy poll between FIGHT and the move grid reads battler 0,
+        // which must not drop the move it's carrying (the move took a second tap).
+        game.actionCursor[2] = 0
+        game.moveCursor[2] = 0
+        fast.onState(2, BATTLE_INPUT_ACTION_SELECT)
+        fast.selectMove(3)
+        runFast(120, game.actionCursor, battler = 2) { if (it == "A") fast.onState(0, BATTLE_INPUT_BUSY) }
+        assertEquals(listOf("A"), game.presses)
+        game.presses.clear()
+        fast.onState(2, BATTLE_INPUT_MOVE_SELECT)
+        runFast(120, game.moveCursor, battler = 2) { if (it == "A") fast.onState(0, BATTLE_INPUT_BUSY) }
+        assertEquals(listOf("RIGHT", "DOWN", "A"), game.presses)
+    }
+
+    @Test fun aMoveCarriedForOnePokemonIsDroppedWhenTheOtherComesUp() {
+        game.actionCursor[0] = 0
+        fast.onState(0, BATTLE_INPUT_ACTION_SELECT)
+        fast.selectMove(1)
+        runFast(120, game.actionCursor) { if (it == "A") fast.onState(0, BATTLE_INPUT_BUSY) }
+        game.presses.clear()
+        // The partner's menu came up instead of the move grid: nothing is pressed into it.
+        fast.onState(2, BATTLE_INPUT_ACTION_SELECT)
+        fast.onState(2, BATTLE_INPUT_MOVE_SELECT)
+        runFast(120, game.moveCursor, battler = 2)
+        assertEquals(emptyList<String>(), game.presses)
     }
 
     @Test fun runClosesTheMessageOnlyAfterItsPick() {

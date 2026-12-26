@@ -24,6 +24,7 @@
 #include "pd_game.h"
 #include "pd_shiny_odds.h"
 #include "pd_ui.h"
+#include "pd_look_lend.h"
 #include "pk_nds.h"
 #include "pk_nds_call.h"
 #include "pk_nds_call_abi.h"
@@ -147,10 +148,14 @@ bool companionShown = false;               // the companion has the picture
 // The companion as a window over the game (overlay_companion_window): its picture's size (0: it fills the frame) and the
 // host's last answer, the mouse over it.
 int compW = 0, compH = 0;
+int compFine = 1;                          // pixels a unit of the window's picture (pd_look_lend_fine)
+bool (*lookEnv)(unsigned, void*) = nullptr;
+bool lookLent = false;
 std::vector<uint32_t> compPixels, compInner;
 pd_companion compReply {};
 bool compTouchWas = false, compDimHeld = false;
 bool webOn = false;                        // the host's web companion is on: its page needs a companion panel every frame
+int fillFine = 1;                          // the companion filling the picture: pixels a unit (its frame that much larger)
 bool quickShown = false;                   // the quick menu has it
 int quickSelected = 0, quickW = 0, quickH = 0;
 int holdFrames = 0;
@@ -572,8 +577,7 @@ bool has_flyer()
 bool fly_supported()
 {
     // Gen 4 flies to its spawn ids; Gen 5 to the towns the save has arrived in (the map points and their flags).
-    // Boundless Black 2's are on a map nothing here reads yet, so there would be no town to pick.
-    return pk_nds_call_supported(fieldGame) && companionGame != DsGame::Boundless &&
+    return pk_nds_call_supported(fieldGame) &&
            ((fieldGame && fieldGame->gen == 5) || !ds_fly_spots(companionGame).empty());
 }
 
@@ -781,6 +785,16 @@ void update_game_clock()
 
 // SCENE SPEEDS (PlaybackPolicy.scene in the app, keep in sync): the scene from the field read - a menu screen, a battle,
 // a text box, surfing, biking - and the speed its row picks, handed to the host, which paces it while FF is off.
+// SPEED ON SCREEN: the host draws it (PD_ENV_SET_SPEED_CHIP).
+int chipSent = -1;
+void update_speed_chip()
+{
+    const int on = shell.settings.speedChip ? 1 : 0;
+    if (!shell.hasSpeedChip || on == chipSent) return;
+    chipSent = on;
+    if (retro_environment_t env = pd_ds_environment()) env(PD_ENV_SET_SPEED_CHIP, &chipSent);
+}
+
 void update_scene_speed()
 {
     if (!shell.hasSceneSpeeds) return;
@@ -916,18 +930,13 @@ uint32_t hm_owned_mask(const DsCompanion& current)
 // Gen 5's destinations: every town whose arrival flag the save has set, as the app lists them (Gen5Field).
 void gen5_destinations(const DsCompanion& current)
 {
-    const bool sequel = ds_unova_sequel(companionGame);
-    const int first = sequel ? 2469 : 2480;
-    auto add = [&](const auto& point) {
-        const int kind = point[4], bit = point[5] - first;
-        if ((kind != 0 && kind != 3 && kind != 5) || bit < 0 || bit >= 62) return;
-        if (!shell.flightAnywhere && !(current.arrivals >> bit & 1)) return;
+    const DsMapPoints points = ds_map_points(companionGame);
+    for (size_t i = 0; i < points.count; ++i) {
+        const int* point = points.row(i);
+        const int bit = point[4] == 4 ? -1 : ds_map_mark_bit(companionGame, point);
+        if (bit < 0 || (!shell.flightAnywhere && !(current.arrivals >> bit & 1))) continue;
         flyDestinations.push_back(FlyDestination {point[2], point[3], point[0], ds_place(point[0], companionGame)});
-    };
-    if (sequel)
-        for (const auto& point : pd_ds_data::sequelMapPoints) add(point);
-    else
-        for (const auto& point : pd_ds_data::unovaMapPoints) add(point);
+    }
 }
 
 // PC: the storage menu, as a Pokémon Center's PC opens it.
@@ -1802,6 +1811,7 @@ void overlay_load(const char* romPath, const char* saveDir)
     shell.hasGameClock = companionGame != DsGame::Unsupported; // melonDS's clock (pk_ndsm_set_clock_offset)
     { // SCENE SPEEDS: a host that paces them (pokedaisy-linux answers the probe) and a game whose field the engine reads
         retro_environment_t env = pd_ds_environment();
+        shell.hasSpeedChip = env && env(PD_ENV_SET_SPEED_CHIP, nullptr);
         shell.hasSceneSpeeds = fieldGame && env && env(PD_ENV_SET_SCENE_SPEED, nullptr);
     }
     // ACHIEVEMENT POPUPS / PROGRESS POPUPS: the host's RetroAchievements switches, when its client answers.
@@ -1855,14 +1865,20 @@ void overlay_companion_window(bool host, int panelW, int panelH)
 void overlay_companion_native(pd_companion* msg)
 {
     *msg = pd_companion {};
-    if (!companionShown || compW <= 0 || compPixels.size() != (size_t) compW * compH) return;
+    if (!companionShown || compW <= 0 || compPixels.size() != (size_t) compW * compH * compFine * compFine) return;
     msg->pixels = compPixels.data();
-    msg->src_w = compW;
-    msg->src_h = compH;
+    msg->src_w = compW * compFine;
+    msg->src_h = compH * compFine;
     msg->active = 1;
 }
 
 void overlay_companion_reply(const pd_companion& reply) { compReply = reply; }
+
+void overlay_companion_look(bool (*env)(unsigned, void*))
+{
+    lookEnv = env;
+    if (!env) pd_look_lend_end(&lookLent);
+}
 
 int overlay_front_press() { return shell.take_front_press(); }
 
@@ -1893,6 +1909,7 @@ void overlay_reset()
     shinyOddsSaid = -1;
     clockApplied = -1;
     sceneSent = -2;
+    chipSent = -1;
     clear_evolve_targets();
     shell.evolveRequest = -1;
     flyChecking = false;
@@ -2024,7 +2041,7 @@ bool overlay_pointer(int x, int y, bool down, int hudX, int hudY)
         return true;
     }
     if (companionShown) {
-        shell.touch(x, y, down);
+        shell.touch(x / fillFine, y / fillFine, down); // a picture drawn finer: its pixels back to units
         pointerDown = down;
         return true;
     }
@@ -2142,6 +2159,7 @@ void overlay_tick(int fieldBits)
     update_shiny_odds();
     update_game_clock();
     update_scene_speed();
+    update_speed_chip();
     if (cheatsIn != (shell.hasCheats && shell.settings.cheats && !cheatLengths.empty())) cheats_apply();
     // The game's own command and move panels float in with the rest of its touch screens, as they do with the app's ONE
     // SCREEN layout, unless BATTLE BUTTONS' strip has them; while a move is being committed from the strip the stale move
@@ -2234,6 +2252,7 @@ void overlay_tick(int fieldBits)
 
 bool overlay_compose(std::vector<uint32_t>& frame, int& w, int& h)
 {
+    pd_look_backdrop_use(lookEnv, &shell.settings); // MY LOOK's COMPANION BACKGROUND, while one is picked
     if (shell.settings.showPerf) perf_tick();
     if ((!companionShown || shell.second.on) && !quickShown) {
         // No overlay on the game screen: the HUD alone goes over the field, on the top screen's own pixels.
@@ -2255,18 +2274,27 @@ bool overlay_compose(std::vector<uint32_t>& frame, int& w, int& h)
         for (uint32_t& p : frame)
             p = 0xFF000000u | (((p >> 16 & 0xFF) * 115 / 255) << 16) | (((p >> 8 & 0xFF) * 115 / 255) << 8) | ((p & 0xFF) * 115 / 255);
         // The companion PD_COMPANION_PAD inside the window's picture, its backdrop running on under the padding.
-        const int pad = PD_COMPANION_PAD, iw = compW - 2 * pad, ih = compH - 2 * pad;
-        compPixels.assign((size_t) compW * compH, 0xFF000000u);
-        compInner.assign((size_t) iw * ih, 0xFF000000u);
+        // VIEW MODERN / a smooth font: at the host's own pixels, its drawing on for this picture alone (PD_ENV_GET_LOOK).
+        const bool lentWas = lookLent;
+        compFine = pd_look_lend_fine(pd_look_lend_ask(lookEnv, compW, compH, &lookLent), &shell.settings);
+        if (lookLent != lentWas) shell.build_order(); // VIEW and the smooth FONT TYPEs come with the host's drawing
+        const int pad = PD_COMPANION_PAD, iw = compW - 2 * pad, ih = compH - 2 * pad, f2 = compFine * compFine;
+        compPixels.assign((size_t) compW * compH * f2, 0xFF000000u);
+        compInner.assign((size_t) iw * ih * f2, 0xFF000000u);
         pd_canvas cc, inner;
-        pd_canvas_init(&cc, compW, compH, compPixels.data());
-        pd_canvas_init(&inner, iw, ih, compInner.data());
+        pd_canvas_init_scaled(&cc, compW, compH, compPixels.data(), compFine);
+        pd_canvas_init_scaled(&inner, iw, ih, compInner.data(), compFine);
+        if (compFine > 1) pd_modern_suspend(false);
         shell.backdropFrame = &cc;
         shell.backdropX = shell.backdropY = pad;
         shell.draw(&inner, snapshot, companionGame != DsGame::Unsupported, map, icons);
         shell.backdropFrame = nullptr;
         pd_canvas_copy(&cc, pad, pad, &inner, 0, 0, iw, ih);
         pd_window_edge(&cc, pd_cur->title, pd_cur->titleCount, 4); // the app's WindowFrame
+        if (compFine > 1) {
+            pd_modern_suspend(true);
+            pd_look_apply(nullptr, nullptr);
+        }
         return true;
     }
     const bool windowShaped = (long long) gameW * 10 >= (long long) gameH * 15;
@@ -2285,11 +2313,24 @@ bool overlay_compose(std::vector<uint32_t>& frame, int& w, int& h)
         }
     }
     int outW, outH;
+    fillFine = 1;
     if (companionShown && shell.companionView == 0) {
+        // The host's MODERN / smooth fonts at the window's own pixels, as the companion's window is drawn
+        // (PD_ENV_GET_LOOK): the canvas fillFine pixels a unit and the picture that many times larger. Not while the
+        // web page shows its own (it doesn't read this one).
+        int winW = 0, winH = 0;
+        overlay_window_size(winW, winH);
+        if (lookEnv && winW > 0 && winH > 0) {
+            const bool lentWas = lookLent;
+            pd_look_lend_ask(lookEnv, canvasW, canvasH, &lookLent);
+            if (lookLent != lentWas) shell.build_order();
+            if (lookLent && pd_wants_fine_canvas(&shell.settings))
+                fillFine = std::clamp(std::min(winW / canvasW, winH / canvasH), 1, 4);
+        }
         // WINDOW: the companion is the whole picture, as the GB / GBA core's companion. The frontend scales it to the
         // window (an exact whole scale on a 1280x720 or 1920x1080 one), with no game around it to shrink it.
-        outW = canvasW;
-        outH = canvasH;
+        outW = canvasW * fillFine;
+        outH = canvasH * fillFine;
     } else {
         const int baseH = companionShown ? 256 : 384;
         const int baseW = windowShaped ? std::max(companionShown ? 341 : 512, (int) llround((double) baseH * gameW / gameH))
@@ -2324,13 +2365,19 @@ bool overlay_compose(std::vector<uint32_t>& frame, int& w, int& h)
         static std::vector<uint32_t> companionCanvas;
         // LIGHT COMPANION: draw every other frame; the panel keeps the last picture between them.
         static unsigned lightDrawn;
+        const size_t canvasPixels = (size_t) canvasW * canvasH * fillFine * fillFine;
         const bool lightSkip = shell.settings.lightCompanion && lightDrawn && tick - lightDrawn < 2 &&
-                               companionCanvas.size() == (size_t) canvasW * canvasH;
+                               companionCanvas.size() == canvasPixels;
         if (!lightSkip) {
-            companionCanvas.assign((size_t) canvasW * canvasH, 0xFF000000u);
+            companionCanvas.assign(canvasPixels, 0xFF000000u);
             pd_canvas c;
-            pd_canvas_init(&c, canvasW, canvasH, companionCanvas.data());
+            pd_canvas_init_scaled(&c, canvasW, canvasH, companionCanvas.data(), fillFine);
+            if (fillFine > 1) pd_modern_suspend(false);
             shell.draw(&c, snapshot, companionGame != DsGame::Unsupported, map, icons);
+            if (fillFine > 1) {
+                pd_modern_suspend(true);
+                pd_look_apply(nullptr, nullptr);
+            }
             lightDrawn = tick;
         }
         if (shell.companionView != 0) {

@@ -75,7 +75,7 @@ it HERE / the HUD's WILD / the DEX's AREA silently find nothing. A hack with its
 screen and FLASH were off until that branch learned those codes. EXPAND and the field reads take retail Sapphire rev 1's row
 through `retailTablesCrc` (no `gen_wide_tables.py` row). docs/DEVELOPMENT.md's "Royal Sapphire", ROM_FEATURES' note 99.
 
-**Light Platinum+ (2026-12-10)** is the same kind of hack at retail Ruby rev 0's own 16 MB (`NATIVE_LIGHT_PLATINUM` over `port_axve0`), so that branch hashes every AXVE / AXPE ROM now, whatever its size; its own map / boxes / grid go by `runningLightPlatinum`, and the save editor turns its saves away (`NOT_RETAIL_SAVES`: its species aren't Ruby's). ROM_FEATURES' note 104.
+**Light Platinum+ (2026-12-10)** is the same kind of hack at retail Ruby rev 0's own 16 MB (`NATIVE_LIGHT_PLATINUM` over `port_axve0`), so that branch hashes every AXVE / AXPE ROM now, whatever its size; its own map / boxes / grid go by `runningLightPlatinum`, and the save editor turns its saves away (`NOT_RETAIL_SAVES`: its species aren't Ruby's). ROM_FEATURES' note 104. The game without the "+" (`NATIVE_LIGHT_PLATINUM_ORIGINAL`, note 132) is its own text and map: `runningLightPlatinum` is false for it.
 
 **Emerald Kaizo v2.0 (2026-10-11)**: retail Emerald edited in place (16 MB, 95% byte for byte): retail's code, RAM and
 save, so `NATIVE_EMERALD_KAIZO` is `NATIVE_EMERALD_RETAIL` + its moves and its wild table. It replaced 29 moves and

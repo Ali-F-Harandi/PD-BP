@@ -357,6 +357,15 @@ riderAnim = 22              # ANIM_GET_ON_OFF_POKEMON_WEST
 # EWRAM's last symbol (sRayScene) ends at 0x0203CF64; PARTY_ITEMS_EMERALD's scratch word sits at 0x0203FFF0.
 scratch = 0x0203FFC0
 
+# FREE FLIGHT for Pokémon RiverTeal (2026-12-07): retail Emerald edited in place, every address the flight uses retail's
+# (its map groups, bird template and code; its heal locations in place, its maps its own: read from the ROM as it runs).
+# A record of its own so flightAllowed can let it in by identity. Flown headless on a retail Emerald save booted in it.
+# Water: not played in this game, so off.
+[record.FLIGHT_RIVERTEAL]
+schema = 'gen3_flight'
+base = 'FLIGHT_EMERALD'
+surfCrcs = []
+
 # FREE FLIGHT for Emerald Kaizo v2.0: retail Emerald edited in place, every address the flight uses retail's (its maps and
 # heal locations too). A record of its own so flightAllowed can let it in by identity. Flown headless on retail's save
 # booted in it (free flight, two scenic routes with EXPAND matched every frame). Its classic FLY stays off (classicFly).

@@ -37,8 +37,8 @@ A few things worth knowing:
 
 - **Battles are wide too.** The battle scenery carries on past the edges, and Pokémon, trainers and health boxes slide in from off screen. Some hacks only draw their battle scenes as wide as the screen; there the scene is mirrored out from its edges so it still flows on. The dark band behind the text and the battle menu runs right across.
 - **Weather and caves work.** Fog, ash and rain reach the screen's edges, and a dark cave stays dark around your light.
-- **Menus** like the bag, the Pokédex and the trainer card get plain black bars beside them, and the map comes back when you return to the field. Like them wide instead? Turn on `EXPAND MENUS`, under `AUTO ZOOM` in the `GAME SCREEN` group: the menu's own background carries on past the screen, which looks right in some menus and repeats oddly in others. On the Linux, Steam Deck, Windows and Switch versions the row is in the companion's `SETTINGS` under `ASPECT` while EXPAND is on, for the Game Boy and Game Boy Advance games. The title screen and the moments between screens glow softly with the colours at the game's edges.
-- **Supported games:** FireRed, LeafGreen, Emerald, Ruby and Sapphire (every language and revision), plus Unbound, Radical Red, Lazarus, SoulGold, Heart and Soul, Gaia, Odyssey, Amethyst 1.3.0, Glazed, Seaglass, Emerald Imperium, Emerald Legacy, Emerald Rogue, Too Many Types 2, Super Mariomon, Ultra Violet, FireRed Rocket Edition, Ash Gray, Let's Go, Elite Redux, Monomyth, Dreamstone Mysteries, Epsilon Emerald, Sword and Shield Ultimate Plus, GS Chronicles and Celia's hack.
+- **Menus** like the bag, the Pokédex and the trainer card get plain black bars beside them, and the map comes back when you return to the field. Like them wide instead? Turn on `EXPAND MENUS`, under `EXPAND OPTIONS` in the `GAME SCREEN` group: the menu's own background carries on past the screen, which looks right in some menus and repeats oddly in others. On the Linux, Steam Deck, Windows and Switch versions the row is in the companion's `SETTINGS` under `ASPECT` while EXPAND is on, for the Game Boy and Game Boy Advance games. The title screen and the moments between screens glow softly with the colours at the game's edges.
+- **Supported games:** FireRed, LeafGreen, Emerald, Ruby and Sapphire (every language and revision), plus Unbound, Radical Red, Lazarus, SoulGold, Heart and Soul, Gaia, Odyssey, Amethyst 1.3.0, Glazed, Seaglass, Emerald Imperium, Emerald Legacy, Emerald Rogue, Too Many Types 2, Super Mariomon, Ultra Violet, FireRed Rocket Edition, Ash Gray, Let's Go, Elite Redux, Monomyth, Dreamstone Mysteries, Epsilon Emerald, Sword and Shield Ultimate Plus, GS Chronicles, Light and Shadow, Fire of Sky, Wild Indigo and Celia's hack.
 - **DS games:** Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2, White 2, Origin HeartGold, Heartfelt Gold and HG Reloaded. Their 3D world goes on past the screen, and so do their battles: the whole battle scene of Black, White and their sequels, sky, ground and all, and the others' battle backgrounds with the health boxes carried to the edges. Rain and snow on the field carry on to the edges too.
 - **On the Game Boy:** Red and Blue (the English, German, French, Italian and Spanish carts), Yellow (in every language), Yellow Legacy, Green (Translated), Gold, Silver, Crystal, Crystal Legacy, Ambrosia, Crystal Clear and Polished Crystal (version 3.2.3, the normal build) have it too. The town or route goes on past the small screen, with the people standing in it, and zoom and looking around work the same way. People in the next town or route show up in the strips before you cross over. Text boxes, the start menu and the save prompt keep the map around them, and so does the options screen in Gold, Silver and Crystal. So does the train ride in Gold, Silver and Crystal: the bushes, the rails and the train go on past the screen. The opening films of Red, Blue, Yellow, Gold, Silver and Crystal fill the whole width as well, and so do Gold's and Silver's title screens. Crystal's logo and the version's name on Red's and Blue's title come in from the edges of your screen. The flashes and the sweep to black that start a battle run across the whole width too, in Red, Blue, Yellow, Green, Gold, Silver and Crystal. Once the battle opens, the wild Pokémon and your trainer slide in from the edges of your screen, not from the edges of the small one, and arrive at the same moment as in the game. When your trainer steps aside for your Pokémon, they leave past the edge of your screen too, and so does the other trainer in a trainer battle. In Gold, Silver and Crystal that trainer also comes back in from the edge of your screen once you have won. Battles and the other menu screens aren't widened: the strips there are plain, in the colours along the screen's sides (white in most of them, Yellow's trainer card too; black beside a screen whose top part is black). With `EXPAND MENUS` on, the Pokédex in Gold, Silver and Crystal is wider instead: its case runs to the edges of your screen in its own colour, and its panels reach further out, with the picture in the middle of its wider panel. Crystal's trainer card is wider the same way, with its border moved out, and so is the bag: its pocket strip sits further left, in line with the text box, and its top band runs to both edges. A line or band that crosses the whole small screen, like the one under a Pokémon's name on its stats page, goes on to the edges of yours. In Red, Blue and Yellow, `EXPAND MENUS` spreads the Pokédex list out: the list moves left, the menu beside it moves right, and the lines under the names reach across the gap. The Pokédex entry, the trainer card and the options screen get wider too, with their borders moved out toward the edges of your screen.
 
@@ -56,13 +56,13 @@ In a game that doesn't support it yet, `EXPAND` shows as `ORIGINAL` and the comp
 
 With `EXPAND` on, the `ZOOM` hotkey steps the view out so you see further around you. It's R3 (clicking the right stick) by default, or `C` on a keyboard; you can move it to any button under `HOTKEYS` (see [Controls](controls.md)). No right stick? Pick the zoom from a list in the companion's Settings: `ZOOM`, in the `GAME SCREEN` group, while a game is running. Each game keeps the zoom you picked: open it again and, once you're back on the field, the view eases out to it. To switch `EXPAND` on and off without opening Settings, give the `EXPAND` hotkey a button under `HOTKEYS`.
 
-Under `ZOOM`, `AUTO ZOOM` opens a page that decides what each kind of screen does with your zoom: `TEXT / SIGNS`, `FULL MENUS`, `BATTLES` and `TITLE / OTHER`. Each is `1x` (pull in to EXPAND's closest step, the default), `KEEP ZOOM` (stay at your chosen step) or `NO EXPAND` (the game's own picture with no map past its edges, like `ORIGINAL`, while the field goes back to EXPAND). At `ZOOM` `1x`, `KEEP ZOOM` does the same as `1x`, so in a game the companion offers it only once you pick a step above `1x`; the top screen's Settings always lists it. Some games draw their START menu over the field, so it follows `TEXT / SIGNS`; a full-screen party or bag screen, in a battle too, follows `FULL MENUS`. In a Game Boy game the title screen counts as a menu and follows `FULL MENUS`. A picture over the field never moves the camera. A DS game on Android has one row instead, `AUTO ZOOM IN`: turn it off to keep your zoom through conversations and signs, while battles and menus still ease in.
+`AUTO ZOOM`, under `EXPAND OPTIONS`, opens a page that decides what each kind of screen does with your zoom: `TEXT / SIGNS`, `FULL MENUS`, `BATTLES` and `TITLE / OTHER`. Each is `1x` (pull in to EXPAND's closest step, the default), `KEEP ZOOM` (stay at your chosen step) or `NO EXPAND` (the game's own picture with no map past its edges, like `ORIGINAL`, while the field goes back to EXPAND). At `ZOOM` `1x`, `KEEP ZOOM` does the same as `1x`, so in a game the companion offers it only once you pick a step above `1x`; the top screen's Settings always lists it. Some games draw their START menu over the field, so it follows `TEXT / SIGNS`; a full-screen party or bag screen, in a battle too, follows `FULL MENUS`. In a Game Boy game the title screen counts as a menu and follows `FULL MENUS`. A picture over the field never moves the camera. A DS game on Android has one row instead, `AUTO ZOOM IN`: turn it off to keep your zoom through conversations and signs, while battles and menus still ease in.
 
-The **right stick** looks around (turn off `LOOK AROUND` in the `GAME SCREEN` group if you'd rather it didn't). Push it and the view moves; let go and it stays put until you walk, then glides back to you. Hold it while you walk and the camera looks ahead in that direction, keeping your character on screen.
+The **right stick** looks around (turn off `LOOK AROUND`, under `EXPAND OPTIONS` in the `GAME SCREEN` group, if you'd rather it didn't). Push it and the view moves; let go and it stays put until you walk, then glides back to you. Hold it while you walk and the camera looks ahead in that direction, keeping your character on screen. On a computer you can also drag with the right mouse button. On a New 3DS the C-stick does the same (an older 3DS has none, so the row isn't there).
 
 ## DS core: DS games on weaker devices
 
-PokeDaisy has three DS emulators. melonDS has every DS feature. DSperate needs far less from your device, so it keeps DS games at full speed on budget handhelds, older phones and tablets, and devices running 32-bit Android, where melonDS can be slow. BananaDS is the DS emulator from BananaOS, the custom firmware for the Anbernic RG DS handhelds: melonDS's core with BananaOS's speed work and its own way of drawing the screens, with `EXPAND` too. `DS CORE` picks which one runs your DS games. `DS CORE` switching is Android only; iPhone and iPad run DS games on melonDS.
+PokeDaisy has three DS emulators. melonDS has every DS feature. DSperate needs far less from your device, so it keeps DS games at full speed on budget handhelds, older phones and tablets, and devices running 32-bit Android, where melonDS can be slow. BananaDS is the DS emulator from BananaOS, the custom firmware for the Anbernic RG DS handhelds: melonDS's core with BananaOS's speed work and its own way of drawing the screens, with `EXPAND` too. `DS CORE` picks which one runs your DS games. `DS CORE` switching here is Android's; the Linux handhelds and the [Switch](switch.md#ds-games) choose between melonDS and DSperate in their own menu, and iPhone and iPad run DS games on melonDS.
 
 | Choice | What you get |
 | --- | --- |
@@ -73,7 +73,7 @@ PokeDaisy has three DS emulators. melonDS has every DS feature. DSperate needs f
 
 A few things worth knowing:
 
-- **Some features are melonDS only for now.** On DSperate, `EXPAND`, `DS RESOLUTION`, `DS CPU BOOST`, `DS 60 FPS` and `BATTLE ZOOM` are greyed out, the companion's `PC` and `FLY` don't show for DS games. `FF MUSIC`'s `STEADY` works there as on melonDS. On BananaDS, `EXPAND` and `DS CPU BOOST` work, but `DS RESOLUTION` and `DS 60 FPS` are greyed out, the companion's `PC` and `FLY` don't show for DS games and fast-forward plays the music sped up (`STEADY` needs melonDS or DSperate, so in a DS game there it shows `SPED-UP` and offers only `SPED-UP` and `OFF`; your pick comes back on the other two). The companion's tabs, the touch screen, `DS LAYOUT`, `BATTLE BUTTONS`, cheats, achievements and your saves all work the same on all three, and so do the game helpers in `GAMEPLAY` (`EXP SHARE`, `LEVEL CAP`, `ALWAYS CATCH`, `LOW HP BEEP`, `FIELD POISON`, `EASY FISHING`, `NO HMS NEEDED`, `INSTANT TEXT` and `REUSABLE TMS`), but `TRADE EVOS`, which needs melonDS.
+- **Some features don't run on every core yet.** On DSperate, `DS RESOLUTION` is greyed out. The companion's `PC` and `FLY`, using and giving items from the bag, `TRADE EVOS`, `EXPAND`, `BATTLE ZOOM`, `DS 60 FPS`, `DS CPU BOOST` and `FF MUSIC`'s `STEADY` work there as on melonDS. `EXPAND` about doubles the work a DS game gives your device, so if a game slows down on a budget device, zoom in or set `ASPECT` back to `ORIGINAL`. On BananaDS, `EXPAND` and `DS CPU BOOST` work, but `DS RESOLUTION`, `DS 60 FPS`, `BATTLE ZOOM`, `GAME CLOCK` and `OTHER VERSION` don't, the companion's `PC` and `FLY` don't show for DS games and fast-forward plays the music sped up (`STEADY` needs melonDS or DSperate, so in a DS game there it shows `SPED-UP` and offers only `SPED-UP` and `OFF`; your pick comes back on the other two). The companion's tabs, the touch screen, `DS LAYOUT`, `BATTLE BUTTONS`, cheats, achievements and your saves all work the same on all three, and so do the game helpers in `GAMEPLAY` (`EXP SHARE`, `LEVEL CAP`, `ALWAYS CATCH`, `LOW HP BEEP`, `FIELD POISON`, `EASY FISHING`, `NO HMS NEEDED`, `INSTANT TEXT` and `REUSABLE TMS`), but `TRADE EVOS`, which needs melonDS or DSperate.
 
 > [!NOTE]
 > The Linux handhelds open DS games on DSperate to start with, the fast core. There `EXPAND` fills the screen with the
@@ -134,8 +134,8 @@ A few things worth knowing:
   moves every frame.
 - **Your saves and save states never hold the in-between pictures.** A state you make with it on loads the same with it
   off.
-- It's melonDS only: `N/A` on DSperate and BananaDS. It works with `DS RESOLUTION` on or off, and costs your device a
-  little extra work while you walk around.
+- It runs on melonDS and DSperate, and reads `N/A` on BananaDS. On melonDS it works with `DS RESOLUTION` on or off (DSperate has
+  no `DS RESOLUTION`). It costs your device a little extra work while you walk around.
 
 It starts off. On the companion, the row only shows while a DS game is running. The idea and much of how it works come
 from melonadeDS, a player's version of melonDS.
@@ -147,8 +147,8 @@ smaller and more of the battlefield shows around them, while the battle's boxes,
 and place. It eases in as a battle starts and back out when it ends.
 
 - **DS games:** Black, White, Black 2 and White 2 (and the ROM hacks built on them), whose battles are all 3D. The
-  older DS games draw their battle backgrounds flat, so the row reads `N/A` there. It's melonDS only: `N/A` on DSperate
-  and BananaDS. It works with `EXPAND`, `DS RESOLUTION` and `DS 60 FPS`.
+  older DS games draw their battle backgrounds flat, so the row reads `N/A` there. It runs on melonDS and DSperate, and
+  reads `N/A` on BananaDS. It works with `EXPAND` and `DS 60 FPS`, and on melonDS with `DS RESOLUTION` too.
 - **3DS games:** every 3DS game PokeDaisy plays, with or without [EXPAND](3ds-games.md#expand-the-whole-screen), on
   both 3DS cores (`AZAHAR RF` from version 1.7.2).
 - Some of a move's effects are drawn flat on top of the 3D (weather, a few flashes): those keep the game's own size.
@@ -167,6 +167,8 @@ It starts off. On the companion, the row only shows while a DS or 3DS game is ru
 | `OFF` | No bar (the default). |
 | `GAME` | Across the top of the game, exactly as wide as it. The game shrinks a little to make room. |
 | `COMPANION` | Over the companion's tabs on the bottom screen, so the game keeps its full size. |
+
+On the 3DS and the PS Vita it's `ON` or `OFF` (off to begin with): the strip runs along the top of the top screen, as wide as the game, and the game moves down under it. At 1x and 1.25x the game keeps its size; the bigger views shrink it a little. It stays off while the HUD's layout is `WINGS`, whose side panels already show the place and the time.
 
 The clock follows your device's 12 or 24 hour setting. Money shows for the games where PokeDaisy can read it.
 
@@ -262,7 +264,7 @@ The steps:
 | `IN A GAME` | `IN GAME`: the companion in each game's own colors while you play, or in your theme. |
 | `TEXT` | `FONT TYPE` and `FONT SIZE`. |
 | `PICTURES` | `COMPANION BACKGROUND` and, from the library, `APP BACKGROUND`: the look's own, or a picture you added. `ADD A PICTURE` opens your pictures: the one you pick becomes that background. |
-| `TAB BAR` | Where the companion's tabs sit, how big they are, names or icons, and which tabs are on the bar (tap each to put it on or take it off; five at most, the rest under `MORE`). |
+| `TAB BAR` | Where the companion's tabs sit, how big they are, names or icons, and which tabs are on the bar (tap each to put it on or take it off, drag one by its bars to move it along; six at most, the rest under `MORE`). |
 | `HOME` | Which cards the companion's `HOME` tab shows, and its `SHORTCUTS` under them (the quick menu's actions and the tabs, eight at most): tap each to show or hide it. |
 | `BATTLE` | `BATTLE STYLE`: the companion's battle screen like the fourth or the fifth generation's. |
 | `LIBRARY` | From the library only: `LIBRARY VIEW`, where its `MENU BAR` sits and its `MENU BAR SIZE`. You see them in the library once you close `CUSTOMIZE`. |
@@ -297,6 +299,8 @@ Every pick is saved as you make it, like changing the setting itself, so leaving
 
 The first time you open the library after the update, a window offers to walk you through the new look settings with `CUSTOMIZE` (see [Customize: the look, step by step](#customize-the-look-step-by-step)).
 
+On Linux, Windows, macOS and the Switch, `VIEW` is in the game list's `SETTINGS`, its setup and the companion's `SETTINGS`. The companion wears it in its window over the game; where it fills a small handheld's whole screen it keeps the `RETRO` look (see [Linux handhelds](linux.md#look-and-font-type)).
+
 In `MODERN`, the thin lines behind the library, Settings and setup drift slowly toward the bottom right corner. They stay still while you play, and everywhere with `LIGHT COMPANION` on.
 
 The game's own art stays as the game draws it in both views: the region map, the trainer card and the Pokémon icons. In `MODERN`, the party, the bag and the type tags are drawn in the modern style instead of the game's: the party as the newer games set it out, a column of rounded bars beside a large picture of the Pokémon under the cursor.
@@ -330,6 +334,8 @@ The game's own art keeps its pixel letters: type tags, party slots and the train
 `FONT SIZE`, right under it, makes the app's text a size smaller or bigger: `SMALL`, `MEDIUM` (the default) or `LARGE`. The spacing around the text stays the same, so `LARGE` fits less on a screen. The pixel letters stay sharp at every size.
 
 For a size in between, or bigger or smaller still, pick `MORE SIZES`: a slider opens, from 50% to 200% of `MEDIUM` in steps of 5%, and the text changes size as you move it. The row then shows the size you set, like `120%`. The pixel letters grow in whole pixels, so a few steps in a row can look the same with them; the smooth fonts change with every step.
+
+On a computer or a Linux handheld, `FONT SIZE` has no slider: its list has `SMALL`, `MEDIUM` and `LARGE` with five sizes from 60% to 150% around them (see [the desktop version](linux.md#look-and-font-type)).
 
 ## Theme
 
@@ -437,11 +443,13 @@ Every file is checked by what's in it, not its name, before anything is kept. A 
 
 `FPS / CPU` shows a small readout in the game's top-left corner: how many frames the game ran in the last second and how much of the CPU PokeDaisy is using. It should read about 60 at normal speed.
 
-Tap the readout to open a longer panel with frame times, late frames, the screen's refresh and pacing, audio underruns, battery temperature, thermal state and memory. It's useful when a game feels choppy; see [Troubleshooting](troubleshooting.md#the-game-feels-choppy-or-the-device-runs-hot).
+Tap the readout to open a longer panel with frame times, late frames, the screen's refresh and pacing, audio underruns, battery temperature, thermal state and memory. Its frame times and emulation load count only the work of running each frame, not the time PokeDaisy spends waiting for the sound to catch up, so they show how hard your device is working. It's useful when a game feels choppy; see [Troubleshooting](troubleshooting.md#the-game-feels-choppy-or-the-device-runs-hot).
 
 ## SPEED ON SCREEN
 
 `SPEED ON SCREEN` puts the game's speed in its top-left corner whenever it isn't running at `1x`: `FF` and its speed in gold while fast-forward is on, or the speed itself (`2x`, `0.5x`) when `GAME SPEED` or a scene's speed has changed it. At `1x` nothing shows, and with `FPS / CPU` on it sits under that readout. It's off until you turn it on, in the `GAME SCREEN` group.
+
+On the 3DS and the PS Vita it's in the companion's `SETTINGS` next to `FPS / CPU`, at the top left of the game's picture (the readout is at the top right there). On a computer or a Linux handheld it's there too, for DS and 3DS games as well.
 
 ## In game: the game's colors
 

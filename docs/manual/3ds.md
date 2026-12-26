@@ -133,6 +133,8 @@ With no save yet, the page says so, and `PLAY` still starts the game. To make th
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | A copy of each save before every start, the newest 10 per game |
 | `sdmc:/pokedaisy/states/` | Save states |
 | `sdmc:/pokedaisy/cheats/` | Cheats, one file per game |
+| `sdmc:/pokedaisy/kits/` | Game kits: a `.pdkit` file for a game PokeDaisy doesn't know yet ([Game kits](game-kits.md)) |
+| `sdmc:/pokedaisy/games/` | What the companion keeps for each game: its own settings, shiny hunts and what it may show |
 | `sdmc:/pokedaisy/settings.ini` | Your settings |
 | `sdmc:/pokedaisy/log.txt` | What the last run did: attach it when you report a bug |
 

@@ -65,12 +65,12 @@ internal fun TargetPicker(
             if (move != null) {
                 TypeBadge(move.type, fontSize = 16.sp)
                 Spacer(Modifier.width(8.dp))
-                FittedText(move.name, if (lightWords) Color.White else AppColors.text, tight, maxSize = 30, minSize = 18, modifier = Modifier.weight(1f, fill = false))
+                FittedText(move.name, if (lightWords) Color.White else cardText, tight, maxSize = 30, minSize = 18, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(12.dp))
             }
             FittedText(
                 if (target.together) tr("HITS ALL LIT") else tr("PICK A TARGET"),
-                if (lightWords) Color(0xFFC8C8D0) else AppColors.muted, tight, maxSize = 24, minSize = 14, modifier = Modifier.weight(1f),
+                if (lightWords) Color(0xFFC8C8D0) else cardMuted, tight, maxSize = 24, minSize = 14, modifier = Modifier.weight(1f),
             )
         }
         for (row in listOf(listOf(TARGET_FOE_LEFT, TARGET_FOE_RIGHT), listOf(TARGET_PLAYER_LEFT, TARGET_PLAYER_RIGHT))) {

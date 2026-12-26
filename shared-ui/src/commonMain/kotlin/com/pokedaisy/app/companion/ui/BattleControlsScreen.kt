@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -230,7 +231,7 @@ fun BattleControlsScreen(
                     fill = SuggestGold, frame = SuggestGoldDark,
                     modifier = Modifier.width(150.dp).fillMaxHeight(), contentPadding = PaddingValues(0.dp),
                     onClick = onShowSuggestions,
-                ) { ButtonLabel(tr("SUGGESTIONS"), 22.sp) }
+                ) { ButtonLabel(tr("SUGGESTIONS"), 22.sp, ink = com.pokedaisy.app.companion.TextShadows.ink(buttonContent, SuggestGold)) }
             }
             if (!picking && battleInfo) Spacer(Modifier.height(8.dp))
             AnimatedContent(
@@ -238,7 +239,7 @@ fun BattleControlsScreen(
                 targetState = if (battleInputState == BATTLE_INPUT_MOVE_SELECT) BATTLE_INPUT_ACTION_SELECT else battleInputState,
                 // LIGHT COMPANION: a cut, so a slow device draws one pane, not two crossfading for 180 ms.
                 transitionSpec = {
-                    if (com.pokedaisy.app.companion.LightCompanion.on) EnterTransition.None togetherWith ExitTransition.None
+                    if (com.pokedaisy.app.companion.ReduceMotion.still) EnterTransition.None togetherWith ExitTransition.None
                     else fadeIn(tween(180)) togetherWith fadeOut(tween(120))
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -253,7 +254,7 @@ fun BattleControlsScreen(
                         val open = choosingMove || battleInputState == BATTLE_INPUT_MOVE_SELECT
                         val opened by androidx.compose.animation.core.animateFloatAsState(
                             if (open) 1f else 0f,
-                            if (com.pokedaisy.app.companion.LightCompanion.on || androidx.compose.ui.platform.LocalInspectionMode.current) androidx.compose.animation.core.snap()
+                            if (com.pokedaisy.app.companion.ReduceMotion.still || androidx.compose.ui.platform.LocalInspectionMode.current) androidx.compose.animation.core.snap()
                             else tween(MENU_SLIDE_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                             label = "battle-menu",
                         )
@@ -301,10 +302,10 @@ fun BattleControlsScreen(
                     // nothing for the user to tap, just a status so the screen
                     // doesn't look stuck.
                     BATTLE_INPUT_TARGET_SELECT -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(tr("Confirming target…"), color = AppColors.muted, fontSize = 22.sp)
+                        Text(tr("Confirming target…"), color = cardMuted, fontSize = 22.sp)
                     }
                     else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (!ranAway) Text(tr("Waiting for your turn…"), color = AppColors.muted, fontSize = 22.sp)
+                        if (!ranAway) Text(tr("Waiting for your turn…"), color = cardMuted, fontSize = 22.sp)
                     }
                 }
             }
@@ -361,6 +362,8 @@ private fun rememberTargetScreen(battleInput: BattleInput?, state: Int): com.pok
  * through EmulatorEngine for what's ultimately a cosmetic affordance. */
 @Composable
 internal fun rememberBattleInputBusy(battleInput: BattleInput?): Boolean {
+    val flow = battleInput?.busyFlow
+    if (flow != null) return flow.collectAsState().value
     var busy by remember(battleInput) { mutableStateOf(battleInput?.busy ?: false) }
     androidx.compose.runtime.LaunchedEffect(battleInput) {
         // Once per frame (not a delay() timer): paused along with rendering,
@@ -600,15 +603,20 @@ private fun LastBallButton(ball: com.pokedaisy.app.companion.data.ItemView, enab
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val h = maxHeight
-            // The game's own icon from the ROM (Ruby / Sapphire: the battle's ball sprite); a drawn ball where there's none.
-            val icon = ball.iconAsset ?: com.pokedaisy.app.companion.data.Gen3BallArt.ballAsset(ball.itemId)
-            if (icon != null) ItemIcon(icon, size = h * 0.62f, modifier = Modifier.align(Alignment.Center), centerArt = true)
-            else Box(Modifier.align(Alignment.Center)) { PokeballDot(alive = true, dotSize = h * 0.5f) }
+            Box(Modifier.align(Alignment.Center)) { LastBallIcon(ball, h * 0.62f) }
             Box(Modifier.align(Alignment.BottomEnd).padding(end = 2.dp)) {
                 ButtonLabel("${ball.quantity}", (h.value * 0.32f).sp, outlined = true)
             }
         }
     }
+}
+
+/** [ball]'s own icon from the ROM (Ruby / Sapphire: the battle's ball sprite); a drawn ball where there's none. */
+@Composable
+internal fun LastBallIcon(ball: com.pokedaisy.app.companion.data.ItemView, size: Dp) {
+    val icon = ball.iconAsset ?: com.pokedaisy.app.companion.data.Gen3BallArt.ballAsset(ball.itemId)
+    if (icon != null) ItemIcon(icon, size = size, centerArt = true)
+    else PokeballDot(alive = true, dotSize = size * 0.8f)
 }
 
 /** UNDO TURN's button: a back arrow, how many turns it can go back in its corner. */
@@ -636,8 +644,8 @@ internal val UndoFrame = Color(0xFF584888)
 /** LAST BALL's size in the HeartGold layout, in DS pixels: a corner of the panel round FIGHT. */
 private const val LAST_BALL_SIZE = 38
 
-private val LastBallFace = Color(0xFFF2F0E8)
-private val LastBallFrame = Color(0xFF7A7870)
+internal val LastBallFace = Color(0xFFF2F0E8)
+internal val LastBallFrame = Color(0xFF7A7870)
 
 /** A DS pixel of the battle pane (HeartGold's layout), for its buttons' cursor; Unspecified outside it. */
 internal val LocalHgPixel = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.ui.unit.Dp.Unspecified }
@@ -825,8 +833,8 @@ internal fun MoveCard(
         pressesGame = true, onClick = { battleInput?.selectMove(moveIndex) },
     ) {
         // VIEW MODERN: a round panel in the button's own shape, in the menus' colours.
-        val text = if (modernButtons) OptionColors.label else AppColors.text
-        val muted = if (modernButtons) lerp(OptionColors.muted, OptionColors.label, 0.45f) else AppColors.muted
+        val text = if (modernButtons) OptionColors.label else cardText
+        val muted = if (modernButtons) lerp(OptionColors.muted, OptionColors.label, 0.45f) else cardMuted
         val name = if (modernButtons) com.pokedaisy.app.companion.i18n.ModernCase.of(mv.name) else mv.name
         Box(Modifier.fillMaxSize().then(if (modernButtons) Modifier.modernMovePanel(frame) else Modifier.hgMovePanel(lerp(frame, Color.White, 0.4f)).padding(horizontal = 6.dp))) {
             // Name on its own line (the game's own casing, full width), the
@@ -837,7 +845,7 @@ internal fun MoveCard(
             val shadowPx = with(LocalDensity.current) { 2.dp.toPx() }
             val tight = TextStyle(
                 fontFamily = pixelFontFamily(), lineHeight = 1.em, fontWeight = if (modernButtons) FontWeight.SemiBold else FontWeight.Bold,
-                shadow = if (modernButtons) null else Shadow(MoveTextShadow, Offset(shadowPx, shadowPx), 0f),
+                shadow = if (modernButtons || OptionColors.contrast || com.pokedaisy.app.companion.TextShadows.off) null else Shadow(MoveTextShadow, Offset(shadowPx, shadowPx), 0f),
                 // The letters in the middle of their line, the same on every platform (the default shares the room out unevenly).
                 lineHeightStyle = if (modernButtons) androidx.compose.ui.text.style.LineHeightStyle(
                     androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
@@ -863,7 +871,7 @@ internal fun MoveCard(
                     TypeBadge(mv.type, fontSize = if (modernButtons) 12.sp else 16.sp * k, grow = tagK)
                     if (damage != null) FittedText(damageWords(damage), text, tight, maxSize = (22 * k).toInt(), minSize = (12 * k).toInt(), modifier = Modifier.weight(1f, fill = false))
                     else Text(tr("PWR {0}", powerLabel(mv.power)), color = muted, fontSize = 22.sp * k, style = tight, maxLines = 1)
-                    if (showHints) mv.vs.forEach { v -> MultiplierChip(v.label, v.pct, fontSize = 16.sp * k) }
+                    if (showHints) mv.vs.forEach { v -> MultiplierChip(vsChipLabel(v, mv.vs.size), v.pct, fontSize = 16.sp * k) }
                 }
             } else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             // A card shorter than its text was sized for (BATTLE COACH's strip over the moves) steps the text down with it:
@@ -883,7 +891,7 @@ internal fun MoveCard(
                     // BATTLE COACH: how the turn ends with this move.
                     if (outcome != null) { OutcomeTag(outcome); Spacer(Modifier.width(4.dp)) }
                     if (showHints) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        mv.vs.forEach { v -> MultiplierChip(v.label, v.pct, fontSize = 16.sp * k) }
+                        mv.vs.forEach { v -> MultiplierChip(vsChipLabel(v, mv.vs.size), v.pct, fontSize = 16.sp * k) }
                     }
                 }
                 Row(Modifier.fillMaxWidth().weight(1f - upper).padding(top = band), verticalAlignment = Alignment.CenterVertically) {
@@ -910,7 +918,7 @@ private fun Modifier.modernMovePanel(type: Color): Modifier = drawBehind {
     val top = OptionColors.listFill
     // Strong enough to tell from the white half; a pale type (Steel, Ice) takes more.
     val wash = if (OptionColors.dark) 0.3f else (0.42f + (type.luminance() - 0.3f) * 0.8f).coerceIn(0.42f, 0.55f)
-    val low = lerp(top, type, wash)
+    val low = if (OptionColors.contrast) top else lerp(top, type, wash)
     val between = lerp(top, low, 0.68f)
     // The halves meet over a thin band of a colour between them, nearer the lower one, its edges just softened (the user's pick of six joins).
     val band = modernBand(size.height.toDp()).toPx()
@@ -930,6 +938,8 @@ private val MODERN_CARD_EDGE = 5.dp
 /** HeartGold's move card's inside (sampled, drawn here): a thin [rim], white over beige with a step between them. */
 private fun Modifier.hgMovePanel(rim: Color): Modifier =
     this.background(rim).padding(HG_PX).drawBehind {
+        // HIGH CONTRAST: the menus' paper, whole; the type stays in the frame and its tag.
+        if (OptionColors.contrast) { drawRect(OptionColors.listFill); return@drawBehind }
         val split = size.height * 0.47f
         val step = HG_PX.toPx() * 2
         drawRect(Color(0xFFFBFBFB), Offset.Zero, Size(size.width, split))
@@ -1074,7 +1084,9 @@ internal fun ButtonLabel(
     outlined: Boolean = false,
     /** Narrower letters (the summary's buttons when a row is a little short, [SummaryButtons]): their width times this. */
     narrow: Float = 1f,
+    ink: Color = buttonContent,
 ) {
+    @Suppress("NAME_SHADOWING") val fontSize = fontSize * com.pokedaisy.app.companion.ui.theme.AppFonts.plainScale
     val density = LocalDensity.current
     val shadow = with(density) { (fontSize.toPx() / 14f).coerceAtLeast(2f) }
     // Gen 1: the game's font, condensed like every GbaText, and bold (a copy half a font pixel right).
@@ -1083,7 +1095,7 @@ internal fun ButtonLabel(
     val style = TextStyle(
         // (An explicit style replaces the theme's, font included - so name the pixel font.)
         fontFamily = pixelFontFamily(),
-        shadow = if (gen1Buttons) null else Shadow(Color(0xFF383838), Offset(shadow, shadow), 0f),
+        shadow = if (gen1Buttons || com.pokedaisy.app.companion.TextShadows.off) null else Shadow(Color(0xFF383838), Offset(shadow, shadow), 0f),
         textGeometricTransform = if (scaleX == 1f) null else androidx.compose.ui.text.style.TextGeometricTransform(scaleX = scaleX),
     )
     val weight = if (bold && !gen1Buttons) FontWeight.Bold else FontWeight.Normal
@@ -1093,15 +1105,16 @@ internal fun ButtonLabel(
             com.pokedaisy.app.companion.i18n.ModernCase.of(text), color = Color.White,
             // Three sizes, whatever room the button has; a small button's own when that's less.
             fontSize = minOf(if (fontSize.value > 48f) 28f else if (fontSize.value >= 28f) 20f else 16f, fontSize.value * 0.8f).sp,
-            maxLines = 1, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, fontWeight = FontWeight.SemiBold, modifier = Modifier.shrinkToFit(),
             style = style.copy(textGeometricTransform = if (narrow == 1f) null else androidx.compose.ui.text.style.TextGeometricTransform(scaleX = narrow), shadow = null),
         )
         return
     }
-    if (outlined && !gen1Buttons) {
+    // (HIGH CONTRAST outlines every label: the gold and purple buttons' too.)
+    if ((outlined || OptionColors.contrast) && !gen1Buttons) {
         val edge = kotlin.math.round(fontPixel).toInt().coerceAtLeast(1)
         val plain = style.copy(shadow = null)
-        return Box {
+        return Box(Modifier.shrinkToFit()) {
             for ((x, y) in HG_TEXT_EDGES) Text(
                 text, color = HgOutline, fontSize = fontSize, maxLines = 1, style = plain,
                 modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(x * edge, y * edge) },
@@ -1109,12 +1122,12 @@ internal fun ButtonLabel(
             Text(text, color = Color(0xFFFBF3E3), fontSize = fontSize, maxLines = 1, style = plain)
         }
     }
-    Box {
+    Box(Modifier.shrinkToFit()) {
         if (gen1Buttons) {
             val b = boldOffsetPx(fontPixel * scaleX)
-            Text(text, color = buttonContent, fontSize = fontSize, maxLines = 1, fontWeight = weight, style = style, modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(b, 0) })
+            Text(text, color = ink, fontSize = fontSize, maxLines = 1, fontWeight = weight, style = style, modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(b, 0) })
         }
-        Text(text, color = buttonContent, fontSize = fontSize, maxLines = 1, fontWeight = weight, style = style)
+        Text(text, color = ink, fontSize = fontSize, maxLines = 1, fontWeight = weight, style = style)
     }
 }
 
@@ -1285,9 +1298,24 @@ internal val RunBlue = Color(0xFF4890D8)
 internal val RunBlueDark = Color(0xFF2860A0)
 internal val MonGreen = Color(0xFF58A840)
 internal val MonGreenDark = Color(0xFF307020)
-internal val MoveCardFill = Color(0xFFE8E8B0)
-internal val MoveTextShadow = Color(0xFFC0C088)
+internal val MoveCardFill get() = if (OptionColors.contrast) OptionColors.listFill else Color(0xFFE8E8B0)
+internal val MoveTextShadow get() = if (OptionColors.contrast) Color.Transparent else Color(0xFFC0C088)
+/** The words on a RETRO move card and on the battle's page. */
+internal val cardText get() = if (OptionColors.contrast) OptionColors.label else AppColors.text
+internal val cardMuted get() = if (OptionColors.contrast) OptionColors.muted else AppColors.muted
 internal val InfoPurple = Color(0xFF9068D0)
 internal val InfoPurpleDark = Color(0xFF5C3C98)
 internal val SuggestGold = Color(0xFFE8B830)
 internal val SuggestGoldDark = Color(0xFFA87C10)
+
+/** A move card's multiplier: in a double battle with the foe's name's first letters, so each chip says whose it is. */
+internal fun vsChipLabel(v: com.pokedaisy.app.companion.data.MoveVsFoe, foes: Int): String =
+    if (foes > 1) "${v.vsName.take(4)} ${v.label}" else v.label
+
+/** A verdict in plain words, as INFO's one-foe pill says it (SUPER 2x, RESISTED ½x, ...). */
+internal fun verdictWords(pct: Int, label: String): String = when {
+    pct == 0 -> tr("IMMUNE {0}", label)
+    pct > 100 -> tr("SUPER {0}", label)
+    pct < 100 -> tr("RESISTED {0}", label)
+    else -> tr("NEUTRAL {0}", label)
+}

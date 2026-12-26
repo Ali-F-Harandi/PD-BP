@@ -1,4 +1,5 @@
-// How many game frames fast-forward runs before it draws one (main.c's loop). Kept apart so test_ff.c can check it.
+// How many game frames fast-forward runs before it draws one, and when a screen's refresh paces a game badly (main.c's
+// loop). Kept apart so test_ff.c can check them.
 #ifndef PD_FF_H
 #define PD_FF_H
 
@@ -22,6 +23,13 @@ static inline int pd_ff_runs(double refreshMs, double costMs, int ffSpeed) {
       runs = (int)(1.8 * refreshMs / costMs);
   }
   return runs < 2 ? 2 : runs > 30 ? 30 : runs;
+}
+
+/* The screen's refresh holds the game back: a turn takes over a fifth more than one refresh (frameMs) while the core's part
+ * of it (coreMs) would fit in one. A core that fills the refresh by itself is slow, not held back. */
+static inline int pd_pacing_waits(double frameMs, double coreMs, int screenHz) {
+  const double refreshMs = screenHz > 0 ? 1000.0 / screenHz : 0;
+  return refreshMs > 0 && frameMs > 1.2 * refreshMs && coreMs < 0.9 * refreshMs;
 }
 
 #endif

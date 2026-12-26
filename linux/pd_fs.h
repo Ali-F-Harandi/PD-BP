@@ -51,6 +51,18 @@ static inline void pd_rename_recover(const char *path) {
   if (access(path, F_OK) && !access(old, F_OK))
     rename(old, path);
 }
+#elif defined(__3DS__) || defined(__vita__)
+static inline int pd_mkdir(const char *path) {
+  return mkdir(path, 0777);
+}
+/* The consoles' SD card may refuse to rename onto a file that is there (pd_settings_save removes it first): then the
+ * old one goes and the rename is tried again. */
+static inline int pd_rename(const char *from, const char *to) {
+  if (!rename(from, to))
+    return 0;
+  remove(to);
+  return rename(from, to);
+}
 #else
 static inline int pd_mkdir(const char *path) {
   return mkdir(path, 0755);

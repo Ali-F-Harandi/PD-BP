@@ -16,7 +16,9 @@ import com.pokedaisy.app.companion.i18n.tr
 /** The existing Android code-entry form, shared with hosts that can type codes beside the game. */
 @Composable
 fun CheatAddForm(m: GbaTextMetrics, small: GbaTextMetrics, ds: Boolean, nextNumber: Int,
-                 onCancel: () -> Unit, onAdd: (Cheat) -> Unit, modifier: Modifier = Modifier) {
+                 onCancel: () -> Unit, onAdd: (Cheat) -> Unit, modifier: Modifier = Modifier,
+                 /** A 3DS game ([ds] too: the same two words a line). */
+                 n3ds: Boolean = false) {
     var typesOpen by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
@@ -25,7 +27,8 @@ fun CheatAddForm(m: GbaTextMetrics, small: GbaTextMetrics, ds: Boolean, nextNumb
     Box(modifier) {
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             PageHint(
-                if (ds) tr("Type or paste an Action Replay DS code, one line or many.")
+                if (n3ds) tr("Type or paste a 3DS code (Action Replay or Gateway), one line or many.")
+                else if (ds) tr("Type or paste an Action Replay DS code, one line or many.")
                 else tr("Type or paste a GameShark, Action Replay or CodeBreaker code, one line or many. AUTO works out which it is; pick the type when a code doesn't take."),
                 m, small,
             )
@@ -54,6 +57,7 @@ fun CheatAddForm(m: GbaTextMetrics, small: GbaTextMetrics, ds: Boolean, nextNumb
                             if (ok == null) {
                                 error = when {
                                     r.bad.isEmpty() -> tr("That isn't a code.")
+                                    n3ds -> tr("{0} isn't a 3DS code line.", r.bad.joinToString(", "))
                                     ds -> tr("{0} isn't an Action Replay DS line.", r.bad.joinToString(", "))
                                     type == CheatType.AUTO -> tr("mGBA can't read {0}.", r.bad.joinToString(", "))
                                     else -> tr("mGBA can't read {0} as a {1} code.", r.bad.joinToString(", "), tr(type.label))

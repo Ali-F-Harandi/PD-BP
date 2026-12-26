@@ -81,7 +81,7 @@ void ui_card_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g,
         for (int dx = 0; dx < r->w; dx++) {
             uint32_t v = px[sy * r->w + dx];
             int cx = x + dx;
-            if (v && cx >= c->cx0 && cx < c->cx1) c->px[cy * c->w + cx] = v & 0xFFFFFF;
+            if (v && cx >= c->cx0 && cx < c->cx1) pd_put(c, cx, cy, v & 0xFFFFFF);
         }
     }
     ui_add_hit(ui, x, y, r->w, r->h, HIT_CARD);

@@ -88,16 +88,16 @@ class IosSaveToolsTest {
         assertEquals(IosSaveGen.GEN3, iosSaveGen(em))
         assertEquals(IosSaveGen.GEN4, iosSaveGen(hg))
         assertEquals(IosSaveGen.GEN4, iosSaveGen(pt))
-        assertEquals(IosSaveGen.GEN4, iosSaveGen(ptRev0))
+        assertEquals(IosSaveGen.GEN4, iosSaveGen(ptRev0)) // every Platinum print the app plays
         assertEquals(IosSaveGen.GEN4, iosSaveGen(dp))
         assertEquals(IosSaveGen.GEN5, iosSaveGen(bw))
         assertEquals(IosSaveGen.GEN5, iosSaveGen(b2))
         assertNull(iosSaveGen(otherDs))
 
-        assertTrue(isIosDsSaveMenuEligible(hg))
-        assertTrue(isIosDsSaveMenuEligible(bw))
-        assertTrue(isIosDsSaveMenuEligible(ptRev0))
-        assertFalse(isIosDsSaveMenuEligible(otherDs))
+        assertTrue(isIosSaveMenuEligible(hg))
+        assertTrue(isIosSaveMenuEligible(bw))
+        assertTrue(isIosSaveMenuEligible(ptRev0))
+        assertFalse(isIosSaveMenuEligible(otherDs))
 
         val all = listOf(fr, em, hg, pt, ptRev0, dp, bw, b2, otherDs)
         val scanned = scanIosSaveCandidates(all)

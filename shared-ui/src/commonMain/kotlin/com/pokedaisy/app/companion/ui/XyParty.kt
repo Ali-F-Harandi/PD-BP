@@ -188,6 +188,7 @@ class XyTint(
 /** The game's party backdrop: a soft green, lighter at the top, crossed by thin darker diagonal stripes. */
 @Composable
 fun XyBackdrop(modifier: Modifier = Modifier.fillMaxSize(), tint: XyTint = XyTint.GREEN) {
+    if (PlainBackdrop(modifier)) return
     Canvas(modifier) {
         drawRect(Brush.verticalGradient(listOf(tint.backTop, tint.backBottom)))
         // One stripe every five game pixels of a 320-wide touch screen, as the game's.
@@ -332,7 +333,7 @@ internal fun XyStatusTag(status: String, size: Float) {
         Modifier.drawBehind { drawRoundRect(color, cornerRadius = CornerRadius(this.size.height / 2)) },
         contentAlignment = Alignment.Center,
     ) {
-        XyText(" $status ", size, Color.White, Color.Black.copy(alpha = 0.5f), size * 0.08f)
+        XyText(" ${com.pokedaisy.app.companion.i18n.statusTag(status)} ", size, Color.White, Color.Black.copy(alpha = 0.5f), size * 0.08f)
     }
 }
 

@@ -20,7 +20,7 @@ if [ -f "$azahar/externals/dynarmic/CMakeLists.txt" ]; then
   cmake -G Ninja -S libretro/n3ds -B "$b/n3ds" $tc -DCMAKE_BUILD_TYPE=Release -DAZAHAR_DIR="$azahar"
   cmake --build "$b/n3ds" --target pokedaisy_3ds_libretro
 fi
-cmake -G Ninja -S windows -B "$b/host" $tc -DCMAKE_BUILD_TYPE=Release
+cmake -G Ninja -S windows -B "$b/host" $tc -DCMAKE_BUILD_TYPE=Release -DAZAHAR_DIR="$azahar"
 cmake --build "$b/host" --target PokeDaisy
 git -C third_party/zlib checkout -- . # its build deletes zconf.h
 windows/package.sh "$b" "$out"

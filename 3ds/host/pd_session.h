@@ -13,6 +13,7 @@
 #include "../../linux/flight.h"
 #include "pd_rom_options.h"
 #include "../core/pd_nuzlocke.h"
+#include "../core/pd_wide_look.h"
 #include "../../linux/hud.h"
 #include "pd_top_wings.h"
 #include "../../linux/quick_menu.h"
@@ -21,6 +22,7 @@
 #include "../core/pd_game.h"
 #include "../core/pd_snapshot.h"
 #include "../core/pd_ui.h"
+#include "pd_helpers.h"
 #include "pd_items.h"
 #include "pd_refresh.h"
 
@@ -33,6 +35,8 @@ struct mCore;
 // The top screen, where the overlay (QUICK MENU, HUD, notices) and EXPAND's window go.
 #define PD_TOP_W 400
 #define PD_TOP_H 240
+// STATUS BAR along the top screen's top edge: the game is drawn in the rows under it.
+#define PD_STATUS_H 20
 #define PD_GAME_STRIDE 240 // a GBA frame's own width, so EXPAND reads it without a copy
 
 // A player's buttons this loop: the GBA's (PD_KEY_*) and what the host maps to the app's own.
@@ -41,6 +45,9 @@ struct pd_input {
     bool quickMenu;  // QUICK MENU: pressed this loop
     bool ffHeld;     // FF HOLD
     int stickAngle;  // the left stick aims the ring: degrees clockwise from up, -1 = centred
+    // LOOK AROUND: a right stick to move EXPAND's view with (a New 3DS's C-stick), -1..1 a side (right / down positive).
+    bool lookStick;
+    float lookX, lookY;
     // Frames run undrawn before this loop's own, at 1x only: an Old 3DS that fell a refresh or two behind catches up, so
     // the game and its sound keep their speed while the picture skips (gpSP 3D's frame skip). 0 = none.
     int catchUp;
@@ -67,12 +74,20 @@ struct pd_session_host {
     void (*flightAreaPath)(void* ctx, uint32_t crc, uint32_t key, char* path, size_t len);
     // NUZLOCKE's file for a ROM (by its CRC32: whether it's on and its run); NULL = kept for this run only.
     void (*nuzlockePath)(void* ctx, uint32_t crc, char* path, size_t len);
+    // This game's own file called [name] ("spoilers", "hunts", "clock" ...), by its CRC32; NULL = those are kept for this run only.
+    void (*gamePath)(void* ctx, uint32_t crc, const char* name, char* path, size_t len);
+    // The settings' file: with gamePath, SETTINGS FOR's THIS GAME keeps a game's own values beside it ("settings").
+    const char* settingsPath;
+    // GAME KITS: the folder of the player's .pdkit files (pd_kit.h), NULL = none.
+    const char* kitsDir;
     // Nonzero: background companion reads use this wall-time interval.
     // Old 3DS uses 334 ms; zero preserves the original frame-based cadence.
     unsigned companionIntervalMs;
     // A ROM read on demand (the 3DS's 64 MB mode): the bytes a first start's pass reads next, so the SD card works while
     // it does; no length = it's over. NULL: the ROM is all in memory.
     void (*romAhead)(const void* at, size_t len);
+    // MAKEOVER's looks, kept under <lookDir>/look from the games played here (pd_makeover.h); NULL: none.
+    const char* lookDir;
 };
 
 // Clock ticks spent since the host last zeroed it: in the core, waiting for its renderer, in EXPAND, reading the snapshot,
@@ -85,7 +100,7 @@ struct pd_session_prof {
     int startSteps;
 };
 
-enum pd_job { PD_JOB_NONE, PD_JOB_GB_TAKEN, PD_JOB_PC, PD_JOB_REPEL, PD_JOB_BIKE, PD_JOB_BIKE_WAIT, PD_JOB_BIKE_RESTORE };
+enum pd_job { PD_JOB_NONE, PD_JOB_GB_TAKEN, PD_JOB_PC, PD_JOB_HEAL, PD_JOB_REPEL, PD_JOB_BIKE, PD_JOB_BIKE_WAIT, PD_JOB_BIKE_RESTORE };
 
 // The window's rectangle the frame fills (w 0: none): the game's pixels from (gameX, gameY) go in at (x, y).
 struct pd_wide_hole {
@@ -134,8 +149,15 @@ struct pd_session {
     bool menuLatched;     // the last scene looked at was a menu screen (pd_session.c's menu_screen)
     bool wideReady;       // this frame shows EXPAND's window
     struct pd_wide_hole wideHole;
+    struct pd_wide_look look; // LOOK AROUND's offset, and this loop's stick and walk
+    float lookX, lookY;
+    bool lookWalking;
     const uint32_t* nextVideo;
     int perfRight;        // FPS / CPU's right edge: the picture's, left of the HUD's minimap
+    int topInset;         // the rows STATUS BAR takes at the top screen's top (0 = none): the game, FPS / CPU under it
+    int speedQuarters;    // the speed this loop ran at, in quarters (4 = 1x), and whether it was FF: SPEED ON SCREEN
+    int hintsHold;        // HINTS ON GAME: frames the tags outlast the move list reading busy (a cursor move's gap)
+    bool speedFf;
     bool framePending;    // the core's run but the frame hasn't been waited for
     int wideW, wideH;     // ... this big, in game pixels
     int hudFieldFrames;
@@ -165,7 +187,15 @@ struct pd_session {
     const struct pd_config* tmCfg;    // USE on a TM / HM (linux/tm_teach.c), where the ROM has its code
     int tmStage, tmWait, tmItem;      // 1 = the fade's on its way to the game's TM screen
     uint32_t tmCallback;
-    bool itemsOk, pcOk, bikeOk;
+    bool itemsOk, pcOk, bikeOk, healOk;
+    // HIDE BATTLE MENU: this game's battle menu can be left off the top screen (battle_menu_setup); the keys held last
+    // frame, for the D-pad that steers the hidden menu's cursor.
+    bool menuHideOk;
+    uint32_t menuSteerWas;
+    char gameSettings[512], gameSettingsKeys[1100]; // SETTINGS FOR: this game's file ("" = none) and the keys it holds
+    unsigned turboFrames[2]; // TURBO A / B: frames A and B have been held
+    struct pd_kit* kit; // the player's game kit this game is read with (pd_kit.h), NULL = none
+    struct pd_helpers help; // GAMEPLAY's helpers, the shiny tools, UNDO TURN, SPOILERS, HUNT, MISSIONS (pd_helpers.h)
 
     // FREE FLIGHT, FLIGHT AREA and the scenic FLY (linux/flight.c over the app's pk_flight.c): NULL where the game can't.
     const struct pd_config* flightCfg;
@@ -182,6 +212,9 @@ struct pd_session {
     struct pd_rom_write tmWrites[PD_TM_SITES_MAX], textWrites[PD_TEXT_WRITES_MAX];
     int tmCount, textCount;
     bool tmApplied, textApplied;
+    struct pd_rom_write wildGate; // WILD ENCOUNTERS OFF in a game with no switch of its own for it
+    int wildGateCount;
+    bool wildGateIn;
 
     // TRADE EVOS: the config's functions checked in this ROM; EVOLVE asked (run between frames).
     bool tradeEvoOk, evolveAsk;
@@ -222,7 +255,7 @@ struct pd_session {
     bool swapAsk; // the summary's SWITCH asked: ui.switchFrom / switchTo
 
     // What the overlay shows.
-    char notice[64];
+    char notice[160];     // a sentence, in the longest language
     int noticeFrames;
     int lastAspect; // VIEW: a move to EXPAND 1x shows that it's experimental
     uint32_t overlayKey;
@@ -237,6 +270,10 @@ struct pd_session {
 // reads, scans the ROM's art.
 void pd_session_start(struct pd_session* s, struct mCore* core, const uint32_t* video, struct pd_settings* settings,
                       const struct pd_session_host* files);
+// The settings written back: a game's own file first while it has one (SETTINGS FOR), else files.settingsPath.
+void pd_session_settings_save(struct pd_session* s);
+// The player leaves the game: what's kept of it is written, the memory it took given back.
+void pd_session_end(struct pd_session* s);
 // One loop: the QUICK MENU, the frames (several in fast-forward), the jobs between them, the overlay.
 void pd_session_tick(struct pd_session* s, const struct pd_input* in, unsigned ms);
 // One emulated frame with the player's keys held: the battle's touch controls may take the keys over.

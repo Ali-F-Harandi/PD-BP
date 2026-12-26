@@ -140,6 +140,16 @@ class WildPinTest {
         assertTrue(WildPin.offered(GUIDE_TABLES_RUBY))
         assertTrue(WildPin.offered(GUIDE_TABLES_SAPPHIRE))
         assertTrue(WildPin.offered(GUIDE_TABLES_ROYAL_SAPPHIRE))
+        // English rev 0: FireRed's retail config and Ruby / Sapphire's port configs, each played headless.
+        assertTrue(WildPin.offered(NATIVE_FIRERED_REV0_RETAIL.guideTables))
+        assertTrue(WildPin.offered(RETAIL_PORTS.getValue("AXVE0")().guideTables))
+        assertTrue(WildPin.offered(RETAIL_PORTS.getValue("AXPE0")().guideTables))
+        // The other languages' ports are not proven.
+        assertFalse(WildPin.offered(RETAIL_PORTS.getValue("AXVF0")().guideTables))
+        assertFalse(WildPin.offered(RETAIL_PORTS.getValue("BPRF0")().guideTables))
+        // Phoenix Red v2.0: rev 0's code, its own moved gWildMonHeaders, played headless.
+        assertTrue(WildPin.offered(GUIDE_TABLES_PHOENIX_RED))
+        assertTrue(WildPin.offered(GUIDE_TABLES_RIVERTEAL))
         // A language port's tables are copies of these at other addresses: not proven, not offered.
         assertFalse(WildPin.offered(GUIDE_TABLES_RUBY.copy(wildHeaders = 0x083A8C5CL)))
         assertFalse(WildPin.offered(null))
@@ -362,6 +372,51 @@ class WildPinTest {
         assertNull(HEARTGOLD_WORLD.pinWrites(99, null, WildPin.Method.LAND, 1))
         assertNull(PLATINUM_WORLD.pinWrites(254, null, WildPin.Method.ROCK_SMASH, 74))
         assertNull(gen4World("IRBO"))
+    }
+
+    /**
+     * English rev 0's grass pins as the app makes them from each ROM (FireRed's Route 1, Ruby / Sapphire's Route 101), for the
+     * headless check: each `romblocks` file goes to build/wild-pin/, and those runs met the pinned species on that grass.
+     */
+    @Test
+    fun englishRev0GrassPinsFromTheirRoms() {
+        data class Case(val rom: String, val tables: GuideTables?, val group: Int, val num: Int, val species: Int, val levels: IntRange, val name: String)
+        val cases = listOf(
+            // Route 1: PIDGEY 16 / RATTATA 19 at Lv 2-5; RATTATA pinned.
+            Case("Pokemon - FireRed Version (USA).gba", NATIVE_FIRERED_REV0_RETAIL.guideTables, 3, 19, 19, 2..4, "firered_rev0_route1"),
+            // Route 101: ZIGZAGOON 288, WURMPLE 290, POOCHYENA 286 at Lv 2-3; POOCHYENA pinned.
+            Case("Pokemon - Ruby Version (USA, Europe).gba", RETAIL_PORTS.getValue("AXVE0")().guideTables, 0, 16, 286, 2..3, "ruby_rev0_route101"),
+            Case("Pokemon - Sapphire Version (USA, Europe).gba", RETAIL_PORTS.getValue("AXPE0")().guideTables, 0, 16, 286, 2..3, "sapphire_rev0_route101"),
+        )
+        var ran = 0
+        for (c in cases) {
+            val rom = RomFileReader.load(RETAIL_ROM_DIR + c.rom) ?: continue
+            PokedexSource.reader = rom
+            val slots = must(GuideRomSource.pinSlots(must(c.tables), WildPin.Method.LAND, c.group, c.num))
+            val pin = must(WildPin.pin(c.species, c.group, c.num, 0, slots))
+            assertEquals(c.name, c.levels, pin.minLevel..pin.maxLevel)
+            File("build/wild-pin").apply { mkdirs() }.resolve("${c.name}.txt").writeText(pin.toText())
+            ran++
+        }
+        assumeTrue("no English rev 0 ROM on this machine", ran > 0)
+    }
+
+    /**
+     * Phoenix Red v2.0's Route 1 pin as the app makes it from the ROM (its own moved gWildMonHeaders), for the headless
+     * check: the `romblocks` file goes to build/wild-pin/, and that run met the pinned species on that grass.
+     */
+    @Test
+    fun phoenixRedRoute1PinFromItsRom() {
+        val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Phoenix Red (v2.0).gba")
+        assumeTrue("Phoenix Red v2.0 ROM not on this machine", rom != null)
+        PokedexSource.reader = rom!!
+        val slots = must(GuideRomSource.pinSlots(GUIDE_TABLES_PHOENIX_RED, WildPin.Method.LAND, 3, 19))
+        assertEquals(0x0871AC00L, slots.addr)
+        // Route 1's 12 slots hold 8 species; 133 is one slot at Lv 3-4.
+        val pin = must(WildPin.pin(133, 3, 19, 0, slots))
+        assertEquals(3..4, pin.minLevel..pin.maxLevel)
+        File("build/wild-pin").apply { mkdirs() }.resolve("phoenix_red_route1.txt").writeText(pin.toText())
+        assertNull(WildPin.pin(16, 3, 19, 0, slots))
     }
 
     private fun <T> must(v: T?): T = requireNotNull(v)

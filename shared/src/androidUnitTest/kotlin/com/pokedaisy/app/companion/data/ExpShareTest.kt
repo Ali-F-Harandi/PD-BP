@@ -103,7 +103,72 @@ class ExpShareTest {
             assertNull(ExpShare.findNewer(FileBytes(it)))
             assertTrue(ExpShare.find(it.toOkioPath())!!.let { f -> !f.gameDivides && f.full.size == 2 })
         }
-        File(RETAIL_ROM_DIR + "Pokemon R.O.W.E. (v2.1.9.1 Experimental).gba").takeIf { it.isFile }?.let { assertNull(ExpShare.find(it.toOkioPath())) }
+    }
+
+    /**
+     * The builds whose getexp reads the bits another way (found by the code that writes them, [ExpShare.findByWriter]): the
+     * address holds the lead's bit in each one's own battle fixture. In each a wild battle was won twice headless with two
+     * copies of the lead on the bench: the bench's EXP went from none (Epsilon, Pisces, Celia, Dragonsden, Platinum Emerald) or
+     * half (Quetzal, Monomyth, R.O.W.E., Super Mariomon, Clover) to the lead's share. Elysium and Crystal Advance Redux keep
+     * retail's getexp with a switch of their own in it, off in their saves: none, then the lead's share.
+     */
+    @Test
+    fun changedGetexpHacks() {
+        var ran = 0
+        for ((name, want, battle) in listOf(
+            Triple("Pokemon Quetzal (Alpha 0.8.4) (English).gba", "0202347E", "quetzal_084_battle"),
+            Triple("Pokemon Quetzal (Alpha 9.0) (English).gba", "0202347E", "quetzal_battle"),
+            Triple("Pokemon Quetzal (Alpha 9v1) (Spanish).gba", "0202347E", "quetzal_es_v1_battle"),
+            Triple("Moemon Quetzal (Alpha 0.8.4 Hotfix) (English).gba", "0202347E", "quetzal_moemon_084_battle"),
+            Triple("Pokemon Monomyth (v1.0).gba", "020257D6", "monomyth_battle"),
+            Triple("Pokemon Monomyth (v1.2).gba", "020257D6", "monomyth_v1_2_battle"),
+            Triple("Pokemon R.O.W.E. (v2.1.9.1 Experimental).gba", "02024FF6", "rowe_battle"),
+            Triple("Super Mariomon (v1.3).gba", "02024EEE", "mariomon_v1_3_battle"),
+            Triple("Super Mariomon (v1.5.2 Anniversary).gba", "0202500E", "mariomon_v1_5_2_battle"),
+            Triple("Pokemon Epsilon Emerald (v1.0.6).gba", "0202504E", "epsilon_emerald_v1_0_6_battle"),
+            Triple("Pokemon Pisces (v1.5.4).gba", "02024FF6", "pisces_battle"),
+            Triple("Pokemon Celia's Stupid Romhack (v1.1.4).gba", "02023FF2", "celia_battle"),
+            Triple("Pokemon Team Rocket Dragonsden Version.gba", "0202503E", "team_rocket_battle"),
+            Triple("Pokemon Clover (v1.3.3).gba", "02023F4E", "clover_battle"),
+            Triple("Pokemon Elysium (v2.5.0) (Part A).gba", "02023F4E", "elysium_a_battle"),
+            Triple("Pokemon Crystal Advance Redux (22-11-25).gba", "02023F4E", "crystal_advance_redux_battle"),
+            Triple("Pokemon Platinum Emerald (v0.52.1).gba", "02000218", "platinum_emerald_battle"),
+            Triple("Pokemon Platinum Emerald (v0.54.8).gba", "02000228", "platinum_emerald_v0_54_8_battle"),
+        )) {
+            val rom = File(RETAIL_ROM_DIR + name).takeIf { it.isFile } ?: continue
+            val f = ExpShare.find(rom.toOkioPath())
+            assertNotNull(name, f)
+            assertEquals(name, want, hex(f!!.sentPokes))
+            assertTrue(name, f.gameDivides && f.full.isEmpty())
+            assertTrue(name, !ExpShare.sharedByGame(rom.toOkioPath()))
+            if (battle in FixtureMemoryReader.keys()) {
+                val bits = FixtureMemoryReader.load(battle).readCoreMemory(f.sentPokes, 2)
+                assertEquals("$name: the lead's bit in $battle", 1, bits[0].toInt() and 1)
+                assertEquals("$name: only party bits in $battle", 0, (bits[0].toInt() or bits[1].toInt()) and 0xC0)
+            }
+            ran++
+        }
+        // Runs an EXP routine of its own beside retail's untouched one, never played here: not offered.
+        File(RETAIL_ROM_DIR + "Pokemon Hyper Emerald Lost Artifacts (v5.7).gba").takeIf { it.isFile }?.let { assertNull(ExpShare.find(it.toOkioPath())) }
+        assumeTrue("none of them here", ran > 0)
+    }
+
+    /** The hacks that pay the whole party themselves: nothing to switch, the row says why. */
+    @Test
+    fun gamesThatShareAlready() {
+        var ran = 0
+        for ((name, want) in listOf(
+            "Pokemon Odyssey (v4.1.1).gba" to true,
+            "Pokemon Let's Go Pikachu.gba" to true,
+            "Pokemon Let's Go Eevee (Translation Only).gba" to true,
+            "Pokemon - FireRed Version (USA).gba" to false, "Pokemon Gaia (v3.2).gba" to false, "Pokemon Radical Red (v4.1).gba" to false,
+        )) {
+            val rom = File(RETAIL_ROM_DIR + name).takeIf { it.isFile } ?: continue
+            assertEquals(name, want, ExpShare.sharedByGame(rom.toOkioPath()))
+            if (want) assertNull(name, ExpShare.find(rom.toOkioPath()))
+            ran++
+        }
+        assumeTrue("none of them here", ran > 0)
     }
 
     private fun FileBytes(f: File) = LittleEndianBytes(f.readBytes())

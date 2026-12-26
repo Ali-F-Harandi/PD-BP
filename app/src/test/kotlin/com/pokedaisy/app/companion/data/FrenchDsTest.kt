@@ -176,7 +176,7 @@ class FrenchDsTest {
                 assertTrue(NdsArt.extractTo(rom.toOkioPath(), dir.toOkioPath()))
                 File(dir, NdsArt.HEARTGOLD_DEX).readLines()
             }
-            assertEquals(493, pages[0].size)
+            assertEquals(493 + 12, pages[0].size)
             assertTrue(pages[0] != pages[1])
         } finally { dir.deleteRecursively() }
     }

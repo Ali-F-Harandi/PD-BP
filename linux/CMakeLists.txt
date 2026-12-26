@@ -30,6 +30,9 @@ target_link_libraries(pd_linux_common PUBLIC mgba ${SDL2_LIBRARY} m Threads::Thr
 add_library(pd_host_ui STATIC ${PD_CORE} ../3ds/desktop/pd_png.c)
 target_include_directories(pd_host_ui PUBLIC ../3ds/core)
 target_compile_definitions(pd_host_ui PUBLIC _GNU_SOURCE)
+# VIEW MODERN and the smooth fonts.
+include(modern/modern.cmake)
+pd_add_modern(pd_host_ui)
 # The library's cover PNGs: zlib's puff (its small inflate), built on its own, without the host's -Werror.
 add_library(pd_puff STATIC ../third_party/zlib/contrib/puff/puff.c)
 target_include_directories(pd_puff PUBLIC ../third_party/zlib/contrib/puff)
@@ -74,8 +77,8 @@ string(REGEX MATCH "\"[^\"]+\"" POCKET_VERSION "${POCKET_VERSION_LINE}")
 # Bug reports' build number: the app's versionCode.
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../app/build.gradle.kts POCKET_BUILD_LINE REGEX "versionCode = [0-9]+")
 string(REGEX MATCH "[0-9]+" POCKET_BUILD "${POCKET_BUILD_LINE}")
-add_executable(pokedaisy-linux main.c battery.c library.c licenses.c test_runs.c bug_report.c cover_png.c side_bars.c rom_zip.c texture_pack.c shared_save.c status_bar.c web.c ra.c settings_file.c
-  discord.c pick.c screenscraper.c second_panel.c)
+add_executable(pokedaisy-linux main.c battery.c library.c system_theme.c licenses.c test_runs.c bug_report.c cover_png.c steam.c side_bars.c save_writer.c save_journal.c vault_files.c rom_zip.c texture_pack.c shared_save.c status_bar.c web.c ra.c settings_file.c
+  discord.c pick.c osk.c browse.c kit_files.c screenscraper.c second_panel.c)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(CheckIncludeFile)
   check_include_file(drm/drm_mode.h HAVE_DRM_HEADERS) # the kernel's
@@ -86,7 +89,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 include(screenscraper.cmake)
 pd_screenscraper(pokedaisy-linux)
-# DISCORD STATUS (discord.h): the application id in Discord's developer portal; without one the setting isn't shown.
+# DISCORD STATUS (discord.h): another application id than discord.h's own, for a fork's build.
 set(POCKET_DISCORD_APP_ID "" CACHE STRING "PokeDaisy's Discord application id (discord.h's default when empty)")
 target_compile_definitions(pokedaisy-linux PRIVATE POCKET_DISCORD)
 if(POCKET_DISCORD_APP_ID)
@@ -154,6 +157,9 @@ if(POCKET_STATIC_CORES)
     target_compile_definitions(pokedaisy-linux PRIVATE POCKET_STATIC_DS)
     if(POCKET_STATIC_DS_FALLBACK)
       target_compile_definitions(pokedaisy-linux PRIVATE POCKET_STATIC_DS_FALLBACK)
+    endif()
+    if(POCKET_STATIC_DS_DSPERATE)
+      target_compile_definitions(pokedaisy-linux PRIVATE POCKET_STATIC_DS_DSPERATE)
     endif()
     set_target_properties(pokedaisy-linux PROPERTIES LINKER_LANGUAGE CXX)
   endif()
@@ -249,10 +255,40 @@ if(BUILD_TESTING)
   target_compile_definitions(linux-settings-file-test PRIVATE _GNU_SOURCE)
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/settings-file-test)
   add_test(NAME settings-file COMMAND linux-settings-file-test ${CMAKE_CURRENT_BINARY_DIR}/settings-file-test)
+  # ADD TO STEAM (steam.c): Steam's shortcuts file, its backup and the artwork, in a made-up Steam folder of the build's.
+  add_executable(linux-steam-test test_steam.c steam.c cover_png.c ../3ds/desktop/pd_png.c)
+  target_compile_options(linux-steam-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+  target_compile_definitions(linux-steam-test PRIVATE _GNU_SOURCE)
+  target_link_libraries(linux-steam-test PRIVATE pd_puff m)
+  add_test(NAME steam COMMAND linux-steam-test ${CMAKE_CURRENT_BINARY_DIR}/steam-test)
+  # CHEATS' IMPORT FILE (usrcheat.h, header only): a database made by hand, read for one game, and cut off anywhere.
+  add_executable(linux-usrcheat-test test_usrcheat.c)
+  target_compile_options(linux-usrcheat-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+  add_test(NAME usrcheat COMMAND linux-usrcheat-test)
   add_executable(linux-shared-save-test test_shared_save.c shared_save.c)
   target_compile_options(linux-shared-save-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
   target_compile_definitions(linux-shared-save-test PRIVATE _GNU_SOURCE)
   add_test(NAME shared-save COMMAND linux-shared-save-test)
+  # Saves written together, the power going at every step of the write and of what puts it right.
+  add_executable(linux-save-journal-test test_save_journal.c save_journal.c)
+  target_compile_options(linux-save-journal-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+  target_compile_definitions(linux-save-journal-test PRIVATE _GNU_SOURCE)
+  target_link_libraries(linux-save-journal-test PRIVATE pd_host_ui m)
+  add_test(NAME save-journal COMMAND linux-save-journal-test ${CMAKE_CURRENT_BINARY_DIR}/save-journal-test)
+  # The Vault's folder: its copies, a file that's damaged or gone, never an empty one over one that was there.
+  add_executable(linux-vault-files-test test_vault_files.c vault_files.c save_journal.c)
+  target_compile_options(linux-vault-files-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+  target_compile_definitions(linux-vault-files-test PRIVATE _GNU_SOURCE)
+  target_link_libraries(linux-vault-files-test PRIVATE pd_host_ui m)
+  add_test(NAME vault-files COMMAND linux-vault-files-test ${CMAKE_CURRENT_BINARY_DIR}/vault-files-test
+           ${CMAKE_CURRENT_SOURCE_DIR}/../3ds/test/vault/sample.vault)
+  # The battery save on a thread of its own, over a slow card and one that refuses.
+  add_executable(linux-save-writer-test test_save_writer.c save_writer.c)
+  target_compile_options(linux-save-writer-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+  target_include_directories(linux-save-writer-test PRIVATE ${SDL2_INCLUDE_DIR})
+  target_compile_definitions(linux-save-writer-test PRIVATE SDL_MAIN_HANDLED)
+  target_link_libraries(linux-save-writer-test PRIVATE ${SDL2_LIBRARY} Threads::Threads)
+  add_test(NAME save-writer COMMAND linux-save-writer-test)
   # SEND A BUG REPORT's pure parts (its zip, redaction, meta, code): bug_report.c without SDL.
   add_executable(linux-screenscraper-test test_screenscraper.c screenscraper.c)
   target_compile_options(linux-screenscraper-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
@@ -304,6 +340,12 @@ if(BUILD_TESTING)
     endif()
     set_tests_properties(static-host PROPERTIES FIXTURES_REQUIRED diagnostics TIMEOUT 240
       ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
+    # ADD TO STEAM and ADD TO DESKTOP: the row picked, then what the shortcut starts, from another folder.
+    if(UNIX)
+      add_test(NAME steam-host COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_steam.py
+        $<TARGET_FILE:pokedaisy-linux> ${CMAKE_CURRENT_BINARY_DIR})
+      set_tests_properties(steam-host PROPERTIES FIXTURES_REQUIRED diagnostics TIMEOUT 120)
+    endif()
   endif()
   set_tests_properties(diagnostic-roms PROPERTIES FIXTURES_SETUP diagnostics)
   set(POCKET_TEST_CORES "" CACHE PATH "Folder with the GB, GBA and DS libretro cores for linux-host-test")
@@ -319,6 +361,11 @@ if(BUILD_TESTING)
       add_test(NAME discord-status COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_discord.py
         $<TARGET_FILE:pokedaisy-linux> ${POCKET_TEST_CORES} ${CMAKE_CURRENT_BINARY_DIR}/diagnostic.gb --unnamed)
       set_tests_properties(discord-status PROPERTIES FIXTURES_REQUIRED diagnostics TIMEOUT 180)
+    endif()
+    if(UNIX)
+      add_test(NAME steam-host-cores COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_steam.py
+        $<TARGET_FILE:pokedaisy-linux> ${CMAKE_CURRENT_BINARY_DIR} ${POCKET_TEST_CORES})
+      set_tests_properties(steam-host-cores PROPERTIES FIXTURES_REQUIRED diagnostics TIMEOUT 120)
     endif()
     add_test(NAME linux-dual-screen-test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_dual_screen.py
       $<TARGET_FILE:pokedaisy-linux> ${POCKET_TEST_CORES} ${CMAKE_CURRENT_BINARY_DIR})

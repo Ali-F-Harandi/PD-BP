@@ -97,7 +97,8 @@ static int cmp_long(const void* a, const void* b) {
     return x < y ? -1 : x > y;
 }
 
-struct pd_look_scan* pd_look_scan_rom(const uint8_t* rom, size_t size) {
+// The graphics alone, at most [cap] copies of each, and which heroes are whole: no refs, no tail.
+static struct pd_look_scan* scan_graphics(const uint8_t* rom, size_t size, int cap) {
     if (!rom || size < 16) return NULL;
     struct pd_look_scan* s = calloc(1, sizeof *s);
     if (!s) return NULL;
@@ -111,17 +112,27 @@ struct pd_look_scan* pd_look_scan_rom(const uint8_t* rom, size_t size) {
             sigs[c * PD_LOOK_PARTS + p] = &pd_look_sigs[c][p];
             at[c * PD_LOOK_PARTS + p] = s->hits[c][p];
         }
-    pd_romart_find_all(rom, size, sigs, PD_LOOK_CHARS * PD_LOOK_PARTS, at, count, HITS_CAP);
-    int ntargets = 0;
+    if (!pd_romart_find_all(rom, size, sigs, PD_LOOK_CHARS * PD_LOOK_PARTS, at, count, cap) && !pd_romart_stop) {
+        free(s);
+        return NULL;
+    }
     for (int c = 0; c < PD_LOOK_CHARS; c++) {
         bool whole = true;
         for (int p = 0; p < PD_LOOK_PARTS; p++) {
             s->nhits[c][p] = count[c * PD_LOOK_PARTS + p];
-            ntargets += s->nhits[c][p];
             if (has_sig(c, p) && !s->nhits[c][p]) whole = false;
         }
         if (whole) s->chars |= 1u << c;
     }
+    return s;
+}
+
+struct pd_look_scan* pd_look_scan_rom(const uint8_t* rom, size_t size) {
+    struct pd_look_scan* s = scan_graphics(rom, size, HITS_CAP);
+    if (!s) return NULL;
+    int ntargets = 0;
+    for (int c = 0; c < PD_LOOK_CHARS; c++)
+        for (int p = 0; p < PD_LOOK_PARTS; p++) ntargets += s->nhits[c][p];
     // The words pointing at a graphic: palette table entries ({ptr, tag}), picture tables ({ptr, size, tag}), pools.
     long* targets = malloc(sizeof *targets * (size_t) (ntargets + 1));
     int nt = 0;
@@ -160,6 +171,80 @@ void pd_look_scan_free(struct pd_look_scan* s) {
     if (!s) return;
     free(s->refs);
     free(s);
+}
+
+// A scan kept in a file, for the next start: 32-bit words, the hits and refs after the counts.
+#define SCAN_MAGIC 0x314B4C50u // "PLK1"
+#define SCAN_HEAD (6 + PD_LOOK_CHARS * PD_LOOK_PARTS)
+
+// The fingerprints it was made with: others (a new build's) make it again.
+uint32_t pd_look_sigs_key(void) {
+    uint32_t k = 2166136261u;
+    for (int c = 0; c < PD_LOOK_CHARS; c++)
+        for (int p = 0; p < PD_LOOK_PARTS; p++) {
+            const struct pd_blob_sig* g = &pd_look_sigs[c][p];
+            const uint32_t v[5] = { g->size, g->crc, g->headOff, (uint32_t) g->head, (uint32_t) (g->head >> 32) };
+            for (int i = 0; i < 5; i++) k = (k ^ v[i]) * 16777619u;
+        }
+    return k;
+}
+
+bool pd_look_scan_save(const struct pd_look_scan* s, const char* path) {
+    char tmp[1300];
+    if (!s || snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int) sizeof tmp) return false;
+    FILE* f = fopen(tmp, "wb");
+    if (!f) return false;
+    uint32_t h[SCAN_HEAD] = { SCAN_MAGIC, pd_look_sigs_key(), (uint32_t) s->size, (uint32_t) s->free, s->chars, (uint32_t) s->nrefs };
+    for (int i = 0; i < PD_LOOK_CHARS * PD_LOOK_PARTS; i++) h[6 + i] = (uint32_t) s->nhits[i / PD_LOOK_PARTS][i % PD_LOOK_PARTS];
+    bool ok = fwrite(h, sizeof h, 1, f) == 1;
+    for (int c = 0; c < PD_LOOK_CHARS; c++)
+        for (int p = 0; p < PD_LOOK_PARTS; p++)
+            for (int i = 0; i < s->nhits[c][p]; i++) {
+                const uint32_t at = (uint32_t) s->hits[c][p][i];
+                ok = ok && fwrite(&at, sizeof at, 1, f) == 1;
+            }
+    ok = ok && fwrite(s->refs, sizeof *s->refs, (size_t) s->nrefs, f) == (size_t) s->nrefs;
+    if (fclose(f) != 0) ok = false;
+#if defined(__3DS__) || defined(_WIN32)
+    if (ok) remove(path); // rename won't replace a file there
+#endif
+    if (ok) ok = rename(tmp, path) == 0;
+    if (!ok) remove(tmp);
+    return ok;
+}
+
+struct pd_look_scan* pd_look_scan_load(const uint8_t* rom, size_t size, const char* path) {
+    FILE* f = rom ? fopen(path, "rb") : NULL;
+    if (!f) return NULL;
+    struct pd_look_scan* s = calloc(1, sizeof *s);
+    uint32_t h[SCAN_HEAD];
+    bool ok = s && fread(h, sizeof h, 1, f) == 1 && h[0] == SCAN_MAGIC && h[1] == pd_look_sigs_key() && h[2] == size && h[3] <= size && h[5] <= size / 4;
+    if (ok) {
+        s->rom = rom;
+        s->size = size;
+        s->free = h[3];
+        s->chars = h[4];
+        s->nrefs = (int) h[5];
+        s->refs = malloc(sizeof *s->refs * ((size_t) s->nrefs + 1));
+        ok = s->refs != NULL;
+    }
+    for (int i = 0; ok && i < PD_LOOK_CHARS * PD_LOOK_PARTS; i++) {
+        const int c = i / PD_LOOK_PARTS, p = i % PD_LOOK_PARTS;
+        ok = h[6 + i] <= HITS_CAP;
+        for (uint32_t k = 0; ok && k < h[6 + i]; k++) {
+            uint32_t at;
+            ok = fread(&at, sizeof at, 1, f) == 1 && at < size;
+            if (ok) s->hits[c][p][s->nhits[c][p]++] = (long) at;
+        }
+    }
+    ok = ok && fread(s->refs, sizeof *s->refs, (size_t) s->nrefs, f) == (size_t) s->nrefs && fgetc(f) == EOF;
+    for (int i = 0; ok && i < s->nrefs; i++) ok = s->refs[i].at + 8 <= size && s->refs[i].target < size;
+    fclose(f);
+    if (!ok) {
+        pd_look_scan_free(s);
+        return NULL;
+    }
+    return s;
 }
 
 unsigned pd_look_scan_chars(const struct pd_look_scan* s) { return s ? s->chars : 0; }
@@ -225,9 +310,10 @@ int pd_look_keep(const struct pd_look_scan* s, const char* dir) {
     return kept;
 }
 
-int pd_look_keep_rom(const uint8_t* rom, size_t size, const char* dir) {
-    struct pd_look_scan* s = pd_look_scan_rom(rom, size);
-    const int n = pd_look_keep(s, dir);
+int pd_look_keep_rom(const uint8_t* rom, size_t size, const char* dir, unsigned* whole) {
+    struct pd_look_scan* s = scan_graphics(rom, size, 1);
+    *whole = pd_look_scan_chars(s);
+    const int n = s ? pd_look_keep(s, dir) : -1;
     pd_look_scan_free(s);
     return n;
 }

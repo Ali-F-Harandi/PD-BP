@@ -25,6 +25,7 @@ struct Fns {
     void (*deinit)(void) = nullptr;
     bool (*active)(void) = nullptr;
     void (*set_wild_rates)(const int32_t*, int) = nullptr;
+    void (*main_first)(bool) = nullptr;
     void (*set_kit_port)(int, const char*, int, const uint32_t*, int) = nullptr;
     void (*set_kit_arm9)(uint32_t, uint32_t) = nullptr;
     void (*set_window)(ANativeWindow*) = nullptr;
@@ -38,6 +39,7 @@ std::mutex lock;   // set_window comes from any thread; the rest from the emu th
 // What came before the library was loaded, handed over once it is.
 std::vector<int32_t> rates;
 bool ratesSet = false;
+bool mainFirst = false;   // pk_ndsb_main_first
 struct KitPort { int base = 0; char code[4] = {}; int revision = 0; std::vector<uint32_t> words; };
 KitPort kitPort;
 uint32_t kitArm9 = 0, kitArm9Offset = 0;   // a Boundless Black 2 build of a kit's or read off the cart (pk_ndsb_set_kit_arm9)
@@ -72,6 +74,7 @@ bool load()
     fns.deinit = (void (*)(void)) sym("pk_ndsb_deinit");
     fns.active = (bool (*)(void)) sym("pk_ndsb_active");
     fns.set_wild_rates = (void (*)(const int32_t*, int)) sym("pk_ndsb_set_wild_rates");
+    fns.main_first = (void (*)(bool)) sym("pk_ndsb_main_first");
     fns.set_kit_port = (void (*)(int, const char*, int, const uint32_t*, int)) sym("pk_ndsb_set_kit_port");
     fns.set_kit_arm9 = (void (*)(uint32_t, uint32_t)) sym("pk_ndsb_set_kit_arm9");
     fns.set_window = (void (*)(ANativeWindow*)) sym("pk_ndsb_set_window");
@@ -83,6 +86,7 @@ bool load()
         return false;
     }
     loaded = true;
+    fns.main_first(mainFirst);
     if (ratesSet) fns.set_wild_rates(rates.data(), (int) rates.size() / 3);
     if (kitPort.base) fns.set_kit_port(kitPort.base, kitPort.code, kitPort.revision, kitPort.words.data(), (int) kitPort.words.size());
     if (kitArm9) fns.set_kit_arm9(kitArm9, kitArm9Offset);
@@ -109,6 +113,12 @@ void pk_ndsb_deinit(void)
 }
 
 bool pk_ndsb_active(void) { return loaded && fns.active(); }
+
+void pk_ndsb_main_first(bool on)
+{
+    mainFirst = on;
+    if (loaded) fns.main_first(on);
+}
 
 void pk_ndsb_set_wild_rates(const int32_t* triples, int n)
 {

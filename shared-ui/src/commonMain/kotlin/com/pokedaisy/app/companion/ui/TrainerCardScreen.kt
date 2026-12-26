@@ -125,7 +125,7 @@ fun TrainerCardScreen(card: TrainerCardInfo, art: CardArt, modifier: Modifier = 
  */
 @Composable
 private fun CrystalCard(card: TrainerCardInfo, art: Gen2TrainerCard.Art, badges: Boolean, modifier: Modifier, flip: () -> Unit) {
-    val t = rememberSteps(CRYSTAL_CYCLE_MS / 8)
+    val t = rememberSteps(CRYSTAL_CYCLE_MS / 8, enabled = !com.pokedaisy.app.companion.ReduceMotion.on)
     // Page 1 changes only with the colon; page 2 only with the badges (none: one picture).
     val phase by remember(badges, card.badges) {
         derivedStateOf {
@@ -183,6 +183,7 @@ private fun FlippingCard(image: ImageBitmap, back: Boolean, modifier: Modifier, 
                         if (flipping) return@soundClickable
                         flipping = true
                         scope.launch {
+                            if (com.pokedaisy.app.companion.ReduceMotion.on) { flip.invoke(); flipping = false; return@launch }
                             squash.animateTo(0f, tween(FLIP_MS, easing = LinearEasing))
                             flip.invoke()
                             squash.animateTo(1f, tween(FLIP_MS, easing = LinearEasing))

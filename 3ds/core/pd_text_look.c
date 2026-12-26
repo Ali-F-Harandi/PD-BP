@@ -71,7 +71,10 @@ bool pd_text_look_kept(const char* dir, int style) {
 int pd_text_look_keep(const uint8_t* rom, size_t size, const char* dir) {
     if (!rom || !dir || !*dir) return 0;
     static const int PAIRS[2][2] = { { BOX, BOX_PAL }, { FONT, FONT_WIDTHS } };
-    int kept = 0;
+    // What isn't kept yet of either style, all in one pass: a blob's first copy.
+    const struct pd_blob_sig* sigs[PD_TEXT_STYLES * PD_TEXT_PARTS];
+    long place[PD_TEXT_STYLES * PD_TEXT_PARTS], *at[PD_TEXT_STYLES * PD_TEXT_PARTS];
+    int count[PD_TEXT_STYLES * PD_TEXT_PARTS], pair[PD_TEXT_STYLES * 2], n = 0;
     for (int style = 1; style <= PD_TEXT_STYLES; style++)
         for (int k = 0; k < 2; k++) {
             uint8_t* have[2] = { load_part(dir, style, PAIRS[k][0]), load_part(dir, style, PAIRS[k][1]) };
@@ -79,24 +82,30 @@ int pd_text_look_keep(const uint8_t* rom, size_t size, const char* dir) {
             free(have[0]);
             free(have[1]);
             if (both) continue;
-            long at[2];
-            bool found = true;
-            for (int j = 0; j < 2 && found; j++)
-                found = pd_romart_find_every(rom, size, &pd_text_look_sigs[style - 1][PAIRS[k][j]], &at[j], 1) == 1;
-            if (!found) continue;
-            make_dirs(dir, style);
-            for (int j = 0; j < 2; j++) {
-                char p[1200];
-                part_path(p, sizeof p, dir, style, PAIRS[k][j]);
-                FILE* f = fopen(p, "wb");
-                if (!f) continue;
-                pk_rom_touch(rom + at[j], pd_text_look_sigs[style - 1][PAIRS[k][j]].size);
-                fwrite(rom + at[j], 1, pd_text_look_sigs[style - 1][PAIRS[k][j]].size, f);
-                fclose(f);
-                kept++;
+            pair[n / 2] = (style - 1) * 2 + k;
+            for (int j = 0; j < 2; j++, n++) {
+                sigs[n] = &pd_text_look_sigs[style - 1][PAIRS[k][j]];
+                at[n] = &place[n];
             }
         }
-    return kept;
+    if (!pd_romart_find_all(rom, size, sigs, n, at, count, 1)) return -1;
+    int had = 0;
+    for (int i = 0; i < n; i += 2) {
+        if (!count[i] || !count[i + 1]) continue;
+        const int style = pair[i / 2] / 2 + 1, k = pair[i / 2] % 2;
+        make_dirs(dir, style);
+        for (int j = 0; j < 2; j++) {
+            char p[1200];
+            part_path(p, sizeof p, dir, style, PAIRS[k][j]);
+            had++;
+            FILE* f = fopen(p, "wb");
+            if (!f) continue;
+            pk_rom_touch(rom + place[i + j], sigs[i + j]->size);
+            fwrite(rom + place[i + j], 1, sigs[i + j]->size, f);
+            fclose(f);
+        }
+    }
+    return had;
 }
 
 // ---- code by fingerprint ----

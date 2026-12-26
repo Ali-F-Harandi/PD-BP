@@ -733,6 +733,8 @@ private class CachedPixelCross(
     val litDown: Path,
     val litLeft: Path,
     val litRight: Path,
+    /** The arrows under VIEW MODERN; RETRO draws its own from pixels. */
+    val arrows: List<Path>,
 )
 
 private class TouchDrawCache(
@@ -826,25 +828,28 @@ private fun buildSmoothCross(item: TouchGeometry.Item): CachedSmoothCross {
     fun litPath(l: Float, t: Float, w: Float, h: Float) = Path().apply {
         op(cross, Path().apply { addRect(Rect(l, t, l + w, t + h)) }, PathOperation.Intersect)
     }
-    val s = arm * 0.2f
-    val reach = d / 2 - arm * 0.42f
-    fun arrow(dx: Int, dy: Int): Path {
-        val tx = cx + dx * reach
-        val ty = cy + dy * reach
-        return Path().apply {
-            if (dx != 0) { moveTo(tx, ty); lineTo(tx - dx * s, ty - s); lineTo(tx - dx * s, ty + s) }
-            else { moveTo(tx, ty); lineTo(tx - s, ty - dy * s); lineTo(tx + s, ty - dy * s) }
-            close()
-        }
-    }
     return CachedSmoothCross(
         cross = cross,
         litUp = litPath(cx - arm / 2, item.top, arm, half + arm / 2),
         litDown = litPath(cx - arm / 2, cy, arm, half + arm / 2),
         litLeft = litPath(item.left, cy - arm / 2, half + arm / 2, arm),
         litRight = litPath(cx, cy - arm / 2, half + arm / 2, arm),
-        arrows = listOf(arrow(0, -1), arrow(0, 1), arrow(-1, 0), arrow(1, 0)),
+        arrows = smoothArrows(item, arm, arm * 0.2f),
     )
+}
+
+/** The D-pad's four arrows as plain triangles [s] long, pointing out: MODERN's look, and every look under VIEW MODERN. */
+private fun smoothArrows(item: TouchGeometry.Item, arm: Float, s: Float): List<Path> {
+    val reach = item.w / 2 - arm * 0.42f
+    return listOf(0 to -1, 0 to 1, -1 to 0, 1 to 0).map { (dx, dy) ->
+        val tx = item.cx + dx * reach
+        val ty = item.cy + dy * reach
+        Path().apply {
+            if (dx != 0) { moveTo(tx, ty); lineTo(tx - dx * s, ty - s); lineTo(tx - dx * s, ty + s) }
+            else { moveTo(tx, ty); lineTo(tx - s, ty - dy * s); lineTo(tx + s, ty - dy * s) }
+            close()
+        }
+    }
 }
 
 private fun buildPixelCross(item: TouchGeometry.Item, paint: PadPaint, step: Float): CachedPixelCross {
@@ -876,6 +881,7 @@ private fun buildPixelCross(item: TouchGeometry.Item, paint: PadPaint, step: Flo
         litDown = litPath(cx - arm / 2, cy, arm, half + arm / 2),
         litLeft = litPath(item.left, cy - arm / 2, half + arm / 2, arm),
         litRight = litPath(cx, cy - arm / 2, half + arm / 2, arm),
+        arrows = smoothArrows(item, arm, arm * 0.26f),
     )
 }
 
@@ -884,15 +890,18 @@ private fun DrawScope.drawCachedLabel(cached: CachedLabel, lit: Boolean, dyOffse
     val color = if (lit) PAD_ON else cached.ink
     val x = cached.x
     val y = if (cached.modern) cached.y + dyOffset else (cached.y + dyOffset).roundToInt().toFloat()
+    val shaded = !com.pokedaisy.app.companion.TextShadows.off
     if (cached.modern) {
-        drawText(cached.shade, color = cached.shadeColor, topLeft = Offset(x, y + cached.shadowOffset))
+        if (shaded) drawText(cached.shade, color = cached.shadeColor, topLeft = Offset(x, y + cached.shadowOffset))
         drawText(layout, color = color, topLeft = Offset(x, y))
         return
     }
     val k = cached.shadowOffset
-    drawText(cached.shade, color = cached.shadeColor, topLeft = Offset(x + k, y))
-    drawText(cached.shade, color = cached.shadeColor, topLeft = Offset(x, y + k))
-    drawText(cached.shade, color = cached.shadeColor, topLeft = Offset(x + k, y + k))
+    if (shaded) {
+        drawText(cached.shade, color = cached.shadeColor, topLeft = Offset(x + k, y))
+        drawText(cached.shade, color = cached.shadeColor, topLeft = Offset(x, y + k))
+        drawText(cached.shade, color = cached.shadeColor, topLeft = Offset(x + k, y + k))
+    }
     drawText(layout, color = color, topLeft = Offset(x, y))
 }
 
@@ -991,6 +1000,10 @@ private fun DrawScope.drawCross(item: TouchGeometry.Item, paint: PadPaint, step:
         drawPath(geom.outlineShadow, paint.shadow.copy(alpha = 0.7f))
         drawPath(geom.outlineEdge, paint.edge)
     } else drawPath(geom.ring, if (paint.raised) lerp(paint.cross(false), Color.Black, 0.4f) else paint.edge)
+    if (modernView) {
+        for (arrow in geom.arrows) drawPath(arrow, paint.arrow)
+        return
+    }
     // Arrows: rows of 5, 3, 1 cells, pointing out.
     val a = max(step, (arm * 0.1f / step).roundToInt() * step)
     val reach = d / 2 - arm * 0.42f
@@ -1025,7 +1038,7 @@ private fun DrawScope.drawLabel(
     if (modern) {
         val layout = measurer.measure(text, MODERN_TEXT.copy(color = ink, fontSize = n.toSp(), lineHeight = (n * 1.05f).toSp()))
         val tl = Offset(item.cx - layout.size.width / 2f, item.cy - layout.size.height / 2f)
-        drawText(layout.ownColor(shadow.copy(alpha = 0.5f)), color = shadow.copy(alpha = 0.5f), topLeft = tl + Offset(0f, max(1f, n / 14f)))
+        if (!com.pokedaisy.app.companion.TextShadows.off) drawText(layout.ownColor(shadow.copy(alpha = 0.5f)), color = shadow.copy(alpha = 0.5f), topLeft = tl + Offset(0f, max(1f, n / 14f)))
         drawText(layout.ownColor(ink), color = ink, topLeft = tl)
         return
     }
@@ -1038,7 +1051,7 @@ private fun DrawScope.drawLabel(
     val y = (item.cy - layout.size.height / 2f).roundToInt().toFloat()
     val k = fp.toFloat()
     val under = layout.ownColor(shadow)
-    for ((dx, dy) in listOf(k to 0f, 0f to k, k to k)) drawText(under, color = shadow, topLeft = Offset(x + dx, y + dy))
+    if (!com.pokedaisy.app.companion.TextShadows.off) for ((dx, dy) in listOf(k to 0f, 0f to k, k to k)) drawText(under, color = shadow, topLeft = Offset(x + dx, y + dy))
     drawText(layout.ownColor(ink), color = ink, topLeft = Offset(x, y))
 }
 

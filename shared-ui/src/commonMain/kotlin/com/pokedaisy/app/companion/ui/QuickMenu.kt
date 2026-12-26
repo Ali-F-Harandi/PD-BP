@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +59,7 @@ import com.pokedaisy.app.companion.REPEL_KINDS
 import com.pokedaisy.app.companion.data.FlyTargets
 import com.pokedaisy.app.companion.data.dsFlySpotName
 import com.pokedaisy.app.companion.data.KeyItems
+import com.pokedaisy.app.companion.data.isGameBoyGame
 import com.pokedaisy.app.companion.data.MonView
 import com.pokedaisy.app.companion.data.SnapshotView
 import com.pokedaisy.app.companion.data.activeGame
@@ -77,6 +79,8 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** What the QUICK MENU's actions do in the running game (PokeDaisyActivity). */
 interface QuickActions {
@@ -103,6 +107,12 @@ interface QuickActions {
 
     /** The quick menu's TURBO A is on (holding A mashes it). */
     fun turbo(): Boolean = false
+
+    /** READ ALOUD's voice is on. */
+    fun readingAloud(): Boolean = false
+
+    /** The HUD is shown. */
+    fun hudShown(): Boolean = true
 
     /** Steps left on the REPEL in effect (0 = none). */
     fun repelSteps(): Int = 0
@@ -160,6 +170,15 @@ class QuickMenuState(
 
     /** The screen has room for the [ring] as last laid out (else the grid stands in, GitHub #1225): the stick aims only then. */
     internal var ringRoom = true
+
+    /** GRID: tiles a row, as last laid out (0 before). */
+    internal var cols = 0
+
+    /** UP / DOWN's place across the grid, in tiles from the middle: kept over a shorter row, dropped by any other move. */
+    private var across: Float? = null
+
+    /** The menu's size on this screen, each time it changes ([com.pokedaisy.app.companion.QuickMenuRoom]). */
+    var onRoom: (labels: Boolean, com.pokedaisy.app.companion.QuickMenuRoom) -> Unit = { _, _ -> }
 
     /** The highlighted tile, in [items]. */
     var index by mutableIntStateOf(0)
@@ -220,6 +239,7 @@ class QuickMenuState(
             com.pokedaisy.app.diag.Trail.note { "quick menu: open" }
             open = true
             gone = false
+            across = null
             fly = null
             repels = null
             confirm = null
@@ -278,13 +298,35 @@ class QuickMenuState(
         }
         val n = items.size.coerceAtLeast(1)
         when (key) {
-            MenuKey.LEFT, MenuKey.UP -> index = (index - 1).mod(n)
-            MenuKey.RIGHT, MenuKey.DOWN -> index = (index + 1).mod(n)
+            MenuKey.LEFT -> step(-1, n)
+            MenuKey.RIGHT -> step(1, n)
+            // Round the ring there is no up or down: they step like LEFT and RIGHT.
+            MenuKey.UP -> if (ring && ringRoom) step(-1, n) else row(-1, n)
+            MenuKey.DOWN -> if (ring && ringRoom) step(1, n) else row(1, n)
             MenuKey.A -> activate()
             MenuKey.B, MenuKey.START -> close()
             else -> {}
         }
         return true
+    }
+
+    private fun step(by: Int, n: Int) {
+        across = null
+        index = (index + by).mod(n)
+    }
+
+    /** GRID: the tile above or below, the nearest across (each row is centred, so a shorter one sits between the columns);
+     * past the first or the last row, round to the other. */
+    private fun row(by: Int, n: Int) {
+        val c = cols.takeIf { it > 0 } ?: return
+        val rows = (n + c - 1) / c
+        if (rows < 2) return
+        fun size(r: Int) = minOf(c, n - r * c)
+        val r = index / c
+        val x = across ?: (index % c - (size(r) - 1) / 2f)
+        val to = (r + by).mod(rows)
+        index = to * c + (0 until size(to)).minByOrNull { abs(it - (size(to) - 1) / 2f - x) }!!
+        across = x
     }
 
     /**
@@ -322,6 +364,7 @@ class QuickMenuState(
     /** Back on the first tile when the list got shorter (a setting changed). */
     internal fun clamp() {
         if (index >= items.size) index = 0
+        across = null
     }
 
     internal fun startFly(targets: FlyTargets, ids: List<Int>) {
@@ -448,6 +491,8 @@ internal fun quickLabel(action: QuickAction, actions: QuickActions): String = wh
 private fun quickHint(action: QuickAction, actions: QuickActions): String = when (action) {
     QuickAction.WILD -> tr("WILD ENCOUNTERS") + ": " + tr(wildEncountersLabel(actions.wildEncounters()))
     QuickAction.TURBO -> tr("TURBO A") + ": " + tr(if (actions.turbo()) "ON" else "OFF")
+    QuickAction.READ_ALOUD -> tr("READ ALOUD") + ": " + tr(if (actions.readingAloud()) "ON" else "OFF")
+    QuickAction.HUD -> tr("HUD") + ": " + tr(if (actions.hudShown()) "ON" else "OFF")
     else -> quickLabel(action, actions)
 }
 
@@ -462,19 +507,23 @@ fun QuickMenu(state: QuickMenuState, snapshot: SnapshotView, actions: QuickActio
     // It stays drawn while they go, the keys already the game's.
     val fan by androidx.compose.animation.core.animateFloatAsState(
         if (state.open) 1f else 0f,
-        // Not LIGHT COMPANION's business: it moves a dozen tiles at placement, nothing composes.
-        androidx.compose.animation.core.tween(if (state.open) RING_OPEN_MS else RING_CLOSE_MS, easing = androidx.compose.animation.core.LinearEasing),
+        // Not LIGHT COMPANION's business: it moves a dozen tiles at placement, nothing composes. REDUCE MOTION's, yes.
+        if (com.pokedaisy.app.companion.ReduceMotion.on) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(if (state.open) RING_OPEN_MS else RING_CLOSE_MS, easing = androidx.compose.animation.core.LinearEasing),
         label = "quick-menu-fan",
     )
     if (!state.open && (fan == 0f || state.gone)) return
-    val items = QuickAction.entries.filter { it in shown && actions.offered(it) }
+    val offered = QuickAction.entries.filter { it.shown && actions.offered(it) }
+    val all = offered.filter { it in shown }
+    val ringItems = com.pokedaisy.app.companion.ringActions(all)
     val repelSteps = actions.repelSteps()
-    val dark = if (QuickAction.FLASH in shown) actions.flashDark() else null
-    state.items = items
+    // Off the UI thread: it reads the game's memory, which waits for the frame being made (an ANR on Crashlytics, 1.7.1, in fast
+    // forward). Until it's read FLASH isn't dimmed, as when it can't be told.
+    val dark by produceState<Boolean?>(null, QuickAction.FLASH in shown, actions, snapshot) {
+        value = if (QuickAction.FLASH in shown) withContext(Dispatchers.Default) { actions.flashDark() } else null
+    }
     val flying = actions.flying()
     state.blocked = { quickBlocked(it, snapshot, repelSteps, dark, flying) }
     state.repelKinds = repelKindsIn(snapshot)
-    LaunchedEffect(items.size) { state.clamp() }
     val m = rememberGbaTextMetrics(1f)
     val u = m.u
     CompanionBackHandler(enabled = state.open) { if (state.fly != null || state.repels != null || state.confirm != null) state.back() else state.close() }
@@ -484,21 +533,28 @@ fun QuickMenu(state: QuickMenuState, snapshot: SnapshotView, actions: QuickActio
                 .pointerInput(Unit) { detectTapGestures { state.close() } },
             contentAlignment = Alignment.Center,
         ) {
+            // RING where it has room: on a small screen (a phone's short side, a split screen) its tiles would run into
+            // each other, so the grid stands in (GitHub #1225), with every action: the ring takes RING_MAX.
+            val measured = with(LocalDensity.current) {
+                state.tileSize.takeIf { it != androidx.compose.ui.unit.IntSize.Zero }?.let { t ->
+                    com.pokedaisy.app.companion.QuickMenuRoom(
+                        t.width, t.height, (u * RING_GAP).roundToPx(), (maxWidth * RING_ROOM).roundToPx(), (maxHeight * RING_ROOM).roundToPx(), offered.toSet(),
+                    )
+                }
+            }
+            LaunchedEffect(measured) { if (measured != null) state.onRoom(state.labels, measured) }
+            val room = measured == null || ringHasRoom(ringItems.size, measured)
+            state.ringRoom = room
+            val ring = state.ring && room
+            val items = if (ring) ringItems else all
+            state.items = items
+            LaunchedEffect(items.size) { state.clamp() }
             val fly = state.fly
             val repels = state.repels
             val confirm = state.confirm
             val current = items.getOrNull(state.index)
             val why = current?.let { quickBlocked(it, snapshot, repelSteps, dark, flying) }
             val hint = current?.let { why ?: quickHint(it, actions) }
-            // RING where it has room: on a small screen (a phone's short side, a split screen) its tiles would run into
-            // each other, so the grid stands in (GitHub #1225).
-            val room = state.tileSize.let { t ->
-                t == androidx.compose.ui.unit.IntSize.Zero || with(LocalDensity.current) {
-                    ringFits(items.size, t.width.toFloat(), t.height.toFloat(), (u * RING_GAP).toPx(), (maxWidth * RING_ROOM).toPx(), (maxHeight * RING_ROOM).toPx())
-                }
-            }
-            state.ringRoom = room
-            val ring = state.ring && room
             val tile: @Composable (Int) -> Unit = { i ->
                 // UniformTiles' slots can recompose with the count they were last measured with while this lambda
                 // already sees the new, shorter list (an action no longer offered): skip the index that's gone.
@@ -526,7 +582,7 @@ fun QuickMenu(state: QuickMenuState, snapshot: SnapshotView, actions: QuickActio
                 TileRing(state, items.size, gap = u * RING_GAP, maxW = maxWidth * RING_ROOM, maxH = maxHeight * RING_ROOM, { fan }, tile) {
                     // With names on the tiles, the middle only says why the highlighted one is dimmed (or WILD's state).
                     val name = if (state.labels) null else quickLabel(current ?: QuickAction.PC, actions)
-                    val note = why ?: if (current == QuickAction.WILD || current == QuickAction.TURBO) quickHint(current, actions) else null
+                    val note = why ?: if (current == QuickAction.WILD || current == QuickAction.TURBO || current == QuickAction.READ_ALOUD || current == QuickAction.HUD) quickHint(current, actions) else null
                     if (current != null && (name != null || note != null)) {
                         Column(
                             Modifier.hudPanel(u).padding(horizontal = u * 5, vertical = u * 4),
@@ -581,6 +637,7 @@ private fun TileGrid(state: QuickMenuState, n: Int, gap: Dp, tile: @Composable (
             val fit = ((c.maxWidth + g) / (w + g)).coerceIn(1, n.coerceAtLeast(1))
             val rows = ceil(n / fit.toFloat()).toInt().coerceAtLeast(1)
             cols = ceil(n / rows.toFloat()).toInt().coerceAtLeast(1)
+            state.cols = cols
             (cols * w + (cols - 1) * g) to (rows * h + (rows - 1) * g)
         },
         place = { tiles, w, h, _ ->
@@ -647,6 +704,10 @@ fun ringFits(n: Int, w: Float, h: Float, gap: Float, limW: Float, limH: Float): 
         if (maxOf(abs(r.x[j] - r.x[i]) - w, abs(r.y[j] - r.y[i]) - h) < gap / 2 - .01f) return false
     return true
 }
+
+/** The ring of [n] tiles as the menu last measured them ([room]) has room on this screen. */
+fun ringHasRoom(n: Int, room: com.pokedaisy.app.companion.QuickMenuRoom): Boolean =
+    ringFits(n, room.w.toFloat(), room.h.toFloat(), room.gap.toFloat(), room.limW.toFloat(), room.limH.toFloat())
 
 /** How long the ring takes to open and to close, how small a tile starts, and how much of that time one tile's trip takes. */
 private const val RING_OPEN_MS = 300
@@ -759,7 +820,8 @@ private fun FlyDestinations(state: QuickMenuState, targets: FlyTargets, m: GbaTe
     val ids = targets.destinations
     LaunchedEffect(targets) { state.startFly(targets, ids) }
     // A DS game's destinations are its fly spots (Gen 4: spawn ids; Gen 5: the towns' places), not map sections.
-    val name: (Int) -> String? = if (activeGame.isDsGame) ({ dsFlySpotName(activeGame, it) }) else ({ activeMapSecData[it]?.name })
+    val name: (Int) -> String? = if (activeGame.isDsGame) ({ dsFlySpotName(activeGame, it) })
+        else ({ targets.partNames[it] ?: activeMapSecData[it]?.name })
     PickList(tr("FLY"), ids.map { id -> gameCase(name(id) ?: tr("AREA {0}", id)) }, state, m)
 }
 
@@ -868,7 +930,8 @@ private fun QuickTile(
     val u = m.u
     val small = rememberGbaTextMetrics(0.75f)
     val noRipple = remember { MutableInteractionSource() }
-    val off = (action == QuickAction.WILD && actions.wildEncounters() == 0) || (action == QuickAction.TURBO && !actions.turbo())
+    val off = (action == QuickAction.WILD && actions.wildEncounters() == 0) || (action == QuickAction.TURBO && !actions.turbo()) ||
+        (action == QuickAction.READ_ALOUD && !actions.readingAloud()) || (action == QuickAction.HUD && !actions.hudShown())
     Box(
         Modifier.fillMaxSize().hudButtonFace(u, selected, solid = false, shadow = true)
             .soundClickable(interactionSource = noRipple, indication = null, onClick = onClick),
@@ -898,7 +961,7 @@ private fun QuickTile(
 }
 
 /** A red slash with a dark edge, over an icon that's switched off. */
-private val SLASH_ICON = listOf(
+internal val SLASH_ICON = listOf(
     "..........KK",
     ".........KRK",
     "........KRK.",
@@ -918,8 +981,14 @@ private val SLASH_COLORS = mapOf('K' to Color(0xFF301010), 'R' to Color(0xFFE838
 /** The game's own art where there is some (the bag's item icons, the Pokémon that would FLY), pixel art otherwise. */
 @Composable
 internal fun QuickIcon(action: QuickAction, s: SnapshotView, actions: QuickActions, size: Dp, tint: Color = ink.text) {
+    // The game's item picture, else the menu's own drawing: the Game Boy games have none (their bag draws none), and a
+    // game whose pictures weren't read left an empty tile.
     @Composable
-    fun item(ids: List<Int>) = ItemIcon(spriteAsset("items", KeyItems.firstIn(s.items, ids) ?: ids.first()), size)
+    fun item(ids: List<Int>, art: List<String>, colors: Map<Char, Color>) {
+        val drawing = @Composable { Box(Modifier.size(size), contentAlignment = Alignment.Center) { PixelArt(art, colors, Modifier.size(size * 0.8f)) } }
+        if (s.game.isGameBoyGame) drawing()
+        else ItemIcon(spriteAsset("items", KeyItems.firstIn(s.items, ids) ?: ids.first()), size, fallback = drawing)
+    }
     when (action) {
         QuickAction.PC -> PixelArt(PC_ICON, PC_COLORS, Modifier.size(size * 0.8f))
         QuickAction.HEAL -> PixelArt(HEAL_ICON, HEAL_COLORS, Modifier.size(size * 0.8f))
@@ -930,9 +999,9 @@ internal fun QuickIcon(action: QuickAction, s: SnapshotView, actions: QuickActio
         // The wings: up (TAKE OFF) or down (LAND).
         QuickAction.FLIGHT -> PixelArt(if (actions.flying()) LAND_ICON else TAKE_OFF_ICON, WING_COLORS, Modifier.size(size * 0.8f))
         // The strongest one held.
-        QuickAction.REPEL -> item(REPEL_KINDS.map { it.first }.reversed())
-        QuickAction.BIKE -> item(KeyItems.BIKES)
-        QuickAction.ROD -> item(KeyItems.RODS)
+        QuickAction.REPEL -> item(REPEL_KINDS.map { it.first }.reversed(), REPEL_ROW_ICON, REPEL_ROW_COLORS)
+        QuickAction.BIKE -> item(KeyItems.BIKES, BIKE_ROW_ICON, BIKE_ROW_COLORS)
+        QuickAction.ROD -> item(KeyItems.RODS, ROD_ROW_ICON, ROD_ROW_COLORS)
         QuickAction.WILD -> PixelArt(GRASS_ICON, GRASS_COLORS, Modifier.size(size * 0.8f))
         QuickAction.FLASH -> PixelArt(FLASH_ICON, FLASH_COLORS, Modifier.size(size * 0.8f))
         QuickAction.SAVE_STATE -> PixelArt(SAVE_STATE_ICON, STATE_COLORS, Modifier.size(size * 0.8f))
@@ -941,7 +1010,10 @@ internal fun QuickIcon(action: QuickAction, s: SnapshotView, actions: QuickActio
         QuickAction.TURBO -> PixelIcon(TURBO_ICON, tint, Modifier.size(size * 0.8f))
         QuickAction.TOUCH_SCREEN -> PixelArt(TOUCH_ICON, TOUCH_COLORS, Modifier.size(size * 0.8f))
         QuickAction.COMPANION -> PixelIcon(COMPANION_ICON, tint, Modifier.size(size * 0.6f))
+        QuickAction.HUD -> PixelArt(HUD_ICON, HUD_COLORS, Modifier.size(size * 0.8f))
         QuickAction.SOFT_RESET -> PixelIcon(SOFT_RESET_ICON, tint, Modifier.size(size * 0.8f))
+        QuickAction.READ_ALOUD -> PixelIcon(READ_ALOUD_ICON, tint, Modifier.size(size * 0.8f))
+        QuickAction.SAY_AGAIN -> PixelIcon(SAY_AGAIN_ICON, tint, Modifier.size(size * 0.8f))
     }
 }
 
@@ -955,12 +1027,21 @@ fun quickMenuRows(
     available: Set<QuickAction> = QuickAction.entries.toSet(),
     /** A host's own NEW tag for an action's row, before the shared one (iOS: an action it has only just offered). */
     actionBadge: (QuickAction) -> String? = { null },
+    /** The menu as it last came up on this device with [labels]; null = not opened yet. */
+    room: com.pokedaisy.app.companion.QuickMenuRoom? = null,
 ): List<SettingRow> {
     fun onOff(b: Boolean) = if (b) tk("ON") else tk("OFF")
+    // What the menu would show now, as far as SETTINGS knows: the game's own last time, else what's listed here.
+    val offered = QuickAction.entries.filter { it in shown && it in (room?.offered ?: available) }
+    val ring = com.pokedaisy.app.companion.ringActions(offered)
+    // Too small a screen for this many tiles in a circle: the menu is a grid whatever STYLE says, so STYLE says so.
+    val noRoom = room != null && !ringHasRoom(ring.size, room)
+    val leftOut = if (style == QuickMenuStyle.RING && !noRoom && room != null) offered - ring.toSet() else emptyList()
     return listOf(
         SettingRow(tk("BUTTON"), binding.ifEmpty { tk("NONE") }, subtitle = "Press it for the menu; change it in HOTKEYS", opensPage = true) { onHotkey() },
         // Two values: a tap flips it.
-        SettingRow(tk("STYLE"), style.label) {
+        if (noRoom) SettingRow(tk("STYLE"), QuickMenuStyle.GRID.label, enabled = false, subtitle = "RING needs a bigger screen, or fewer actions", alwaysSubtitle = true) {}
+        else SettingRow(tk("STYLE"), style.label) {
             setStyle(if (style == QuickMenuStyle.RING) QuickMenuStyle.GRID else QuickMenuStyle.RING)
         },
         SettingRow(tk("LABELS"), onOff(labels), subtitle = "Each action's name under its icon") { setLabels(!labels) },
@@ -974,9 +1055,12 @@ fun quickMenuRows(
             QuickAction.TOUCH_SCREEN -> NewFeatures.badge(NewFeatures.QUICK_TOUCH)
             QuickAction.TURBO -> NewFeatures.badge(NewFeatures.QUICK_TURBO)
             QuickAction.SOFT_RESET -> NewFeatures.badge(NewFeatures.QUICK_SOFT_RESET)
+            QuickAction.READ_ALOUD, QuickAction.SAY_AGAIN -> NewFeatures.badge(NewFeatures.READ_ALOUD)
+            QuickAction.HUD -> NewFeatures.badge(NewFeatures.QUICK_HUD)
             else -> null
         }
-        SettingRow(a.label, onOff(a in shown), labelBadge = badge, labelIcon = quickRowIcon(a), iconPixels = ROW_ICON_PIXELS) {
+        SettingRow(a.label, onOff(a in shown), labelBadge = badge, labelIcon = quickRowIcon(a), iconPixels = ROW_ICON_PIXELS,
+            subtitle = if (a in leftOut) "Not on the ring: it holds 12. Turn another off to fit it" else null, alwaysSubtitle = true) {
             setShown(if (a in shown) shown - a else shown + a)
         }
     }
@@ -1003,14 +1087,17 @@ internal fun quickRowIcon(action: QuickAction): @Composable () -> Unit = {
         QuickAction.TURBO -> PixelIcon(TURBO_ICON, text, fill)
         QuickAction.TOUCH_SCREEN -> PixelArt(TOUCH_ICON, TOUCH_COLORS, fill)
         QuickAction.COMPANION -> PixelIcon(COMPANION_ICON, text, Modifier.fillMaxSize(0.75f))
+        QuickAction.HUD -> PixelArt(HUD_ICON, HUD_COLORS, fill)
         QuickAction.SOFT_RESET -> PixelIcon(SOFT_RESET_ICON, text, fill)
+        QuickAction.READ_ALOUD -> PixelIcon(READ_ALOUD_ICON, text, fill)
+        QuickAction.SAY_AGAIN -> PixelIcon(SAY_AGAIN_ICON, text, fill)
     }
 }
 
 /** SETTINGS' row for the page. */
 fun quickMenuBadge(): String? = NewFeatures.badge(NewFeatures.QUICK_MENU) ?: NewFeatures.badge(NewFeatures.QUICK_FLASH)
     ?: NewFeatures.badge(NewFeatures.FREE_FLIGHT) ?: NewFeatures.badge(NewFeatures.QUICK_TOUCH) ?: NewFeatures.badge(NewFeatures.QUICK_TURBO)
-    ?: NewFeatures.badge(NewFeatures.REGISTERED_ITEMS) ?: NewFeatures.badge(NewFeatures.QUICK_SOFT_RESET)
+    ?: NewFeatures.badge(NewFeatures.REGISTERED_ITEMS) ?: NewFeatures.badge(NewFeatures.QUICK_SOFT_RESET) ?: NewFeatures.badge(NewFeatures.QUICK_HUD)
 
 /** MOVE_FLASH (the quick menu's FLASH tile, the party check). */
 const val FLASH_MOVE = 148
@@ -1036,7 +1123,7 @@ internal val HEAL_COLORS = mapOf(
     'K' to Color(0xFF602030), 'P' to Color(0xFFE8687C), 'H' to Color(0xFFF8A8B8), 'W' to Color(0xFFFFFFFF),
 )
 
-private val FLASH_ICON = listOf(
+internal val FLASH_ICON = listOf(
     ".....KK.....",
     ".K...KK...K.",
     "..K.KYYK.K..",
@@ -1052,7 +1139,7 @@ private val FLASH_ICON = listOf(
 )
 
 /** FREE FLIGHT: a pair of wings, the arrow over them going up (TAKE OFF) or under them going down (LAND). */
-private val TAKE_OFF_ICON = listOf(
+internal val TAKE_OFF_ICON = listOf(
     ".....GG.....",
     "....GGGG....",
     "...G.GG.G...",
@@ -1067,7 +1154,7 @@ private val TAKE_OFF_ICON = listOf(
     "............",
 )
 
-private val LAND_ICON = listOf(
+internal val LAND_ICON = listOf(
     "K....KK....K",
     "KB..KBBK..BK",
     "KBBKBBBBKBBK",
@@ -1087,7 +1174,7 @@ private val WING_COLORS = mapOf('K' to Color(0xFF202850), 'B' to Color(0xFF5068C
 private val FLASH_COLORS = mapOf('K' to Color(0xFF584818), 'Y' to Color(0xFFF8D030), 'W' to Color(0xFFFFFFF0))
 
 /** A disk with an arrow into it: K outline, D the disk, L its label, A the arrow. */
-private val SAVE_STATE_ICON = listOf(
+internal val SAVE_STATE_ICON = listOf(
     "....AAAA....",
     "....AAAA....",
     "..AAAAAAAA..",
@@ -1103,7 +1190,7 @@ private val SAVE_STATE_ICON = listOf(
 )
 
 /** The disk with an arrow out of it. */
-private val LOAD_STATE_ICON = listOf(
+internal val LOAD_STATE_ICON = listOf(
     ".....AA.....",
     "....AAAA....",
     "...AAAAAA...",
@@ -1122,8 +1209,26 @@ private val STATE_COLORS = mapOf(
     'K' to Color(0xFF202838), 'D' to Color(0xFF4870C0), 'L' to Color(0xFFE8ECF4), 'A' to Color(0xFFF8C030),
 )
 
+/** HUD: the game's screen with an HP box and a bar over it. */
+internal val HUD_ICON = listOf(
+    "KKKKKKKKKKKK",
+    "KWWWWWBBBBBK",
+    "KWGGGWBBBBBK",
+    "KWWWWWBBBBBK",
+    "KBBBBBBBBBBK",
+    "KBBBBBBBBBBK",
+    "KBBBBBBBBBBK",
+    "KBBBBBBWWWWK",
+    "KBBBBBBWYYWK",
+    "KKKKKKKKKKKK",
+)
+
+private val HUD_COLORS = mapOf(
+    'K' to Color(0xFF202838), 'B' to Color(0xFF5890E0), 'W' to Color(0xFFF0F4F8), 'G' to Color(0xFF40B860), 'Y' to Color(0xFFF8B830),
+)
+
 /** An arrow round in a circle: SOFT RESET. */
-private val SOFT_RESET_ICON = listOf(
+internal val SOFT_RESET_ICON = listOf(
     "............",
     "....1111.1..",
     "..11....111.",
@@ -1138,8 +1243,40 @@ private val SOFT_RESET_ICON = listOf(
     "............",
 )
 
+/** A loudspeaker and its waves: READ ALOUD. */
+internal val READ_ALOUD_ICON = listOf(
+    "............",
+    "....1.....1.",
+    "...11..1...1",
+    ".1111...1..1",
+    ".1111...1..1",
+    ".1111...1..1",
+    ".1111...1..1",
+    ".1111...1..1",
+    "...11..1...1",
+    "....1.....1.",
+    "............",
+    "............",
+)
+
+/** A speech bubble with an arrow back in it: SAY AGAIN. */
+internal val SAY_AGAIN_ICON = listOf(
+    ".1111111111.",
+    "1..........1",
+    "1...1......1",
+    "1..11......1",
+    "1.1111111..1",
+    "1..11....1.1",
+    "1...1....1.1",
+    "1......11..1",
+    "1..........1",
+    ".111..11111.",
+    "...1.1......",
+    "...11.......",
+)
+
 /** An A with speed lines: TURBO A. */
-private val TURBO_ICON = listOf(
+internal val TURBO_ICON = listOf(
     "............",
     "......1111..",
     ".....11..11.",
@@ -1155,7 +1292,7 @@ private val TURBO_ICON = listOf(
 )
 
 /** Two arrows pointing right: fast forward. */
-private val FF_ICON = listOf(
+internal val FF_ICON = listOf(
     "1.....1.....",
     "11....11....",
     "111...111...",

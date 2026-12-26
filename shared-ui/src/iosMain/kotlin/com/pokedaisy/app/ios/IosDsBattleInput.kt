@@ -24,11 +24,12 @@ import com.pokedaisy.app.companion.data.renegadePlatinum
 internal fun iosDsSwitchBattle(game: GameKind?): Gen4Battle? {
     if (!game.isHgss && game != GameKind.PLATINUM) return null
     if (game == GameKind.PLATINUM && renegadePlatinum) return null
-    return gen4ConfigFor(game)?.battle?.takeIf { it.offBattleInput != 0 && !originHeartGold }
+    return gen4ConfigFor(game)?.takeIf { it.gen5Battle == null }?.battle?.takeIf { it.offBattleInput != 0 && !originHeartGold }
 }
 
 /** Black 2 / White 2's and their hacks', and Black / White's (matching Android's PokeDaisyActivity.dsSwitchBattle5). */
 internal fun iosDsSwitchBattle5(game: GameKind?): Gen5Battle? {
+    gen4ConfigFor(game)?.gen5Battle?.let { return it }
     if (!game.isGen5 || (!game.isBw2 && blazeBlack)) return null
     return gen5ConfigFor(game)?.battle?.takeIf { it.offView != 0 }
 }

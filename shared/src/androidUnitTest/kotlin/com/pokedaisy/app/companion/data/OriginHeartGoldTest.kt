@@ -35,6 +35,23 @@ class OriginHeartGoldTest {
         romGameCode = ""
     }
 
+    // Origin Heart Gold EX passes the build's check with its chart elsewhere: what lies at the known offset showed a move as
+    // "57x" (PD-WM3DKV).
+    @Test
+    fun `type chart - only a real one is read, wherever the overlay has it`() {
+        val normal = byteArrayOf(4, 4, 4, 4, 4, 2, 4, 0, 2)
+        val chart = ByteArray(18 * 18) { 4 }.also { normal.copyInto(it) }
+        chart[2 * 18 + 1] = 8   // Flying on Fighting
+        val want = mapOf(5 to 50, 7 to 0, 8 to 50, 201 to 200)
+        assertEquals(want, OriginHeartGold.typeChart(chart))
+        assertNull(OriginHeartGold.typeChart(chart.copyOf().also { it[2 * 18 + 1] = 0xE4.toByte() }))
+        assertNull(OriginHeartGold.typeChart(ByteArray(18 * 18) { it.toByte() }))
+        assertNull(OriginHeartGold.typeChart(chart.copyOf(100)))
+        val overlay = ByteArray(0x1000) { (it * 7).toByte() }.also { chart.copyInto(it, 0x346) }
+        assertEquals(want, OriginHeartGold.findTypeChart(overlay))
+        assertNull(OriginHeartGold.findTypeChart(ByteArray(0x1000) { 4 }))
+    }
+
     // BATTLE BUTTONS steer Origin's panels from this state; the words are a headless wild battle's (manager, its UI object,
     // the touch controller and its handler), with the handler each panel ran.
     @Test
@@ -69,6 +86,56 @@ class OriginHeartGoldTest {
         assertEquals(BATTLE_INPUT_NONE, state(ORIGIN_COMMANDS_FN, manager = 0))
     }
 
+    // Origin's party records keep their pre-battle HP, its battle objects sit in the battle's order, and its party screen
+    // takes HP from the second set of them.
+    @Test
+    fun `battle HP and status come from the battle objects`() {
+        val b = GEN4_ORIGIN_HEARTGOLD.managedBattle!!
+        val mem = HashMap<Long, Byte>()
+        fun put(addr: Long, value: Long, size: Int = 4) = repeat(size) { mem[addr + it] = (value shr (8 * it)).toByte() }
+        val fs = 0x02200000L
+        val pm = 0x02201000L
+        val child = 0x02202000L
+        val mgr = 0x02203000L
+        val party = 0x02204000L
+        put(b.fieldSystemPtr, fs)
+        put(fs, pm)
+        put(pm + 4, child)
+        put(child, 0x1234)
+        put(b.battleTemplate, 0x1234)
+        put(b.managerPtr, mgr)
+        put(mgr + b.offParties, party)
+        fun obj(at: Int, record: Int, hp: Int, paralysed: Boolean) {
+            val o = 0x02210000L + at * 0x400
+            val rec = party + 8 + record * GEN4_MON_SIZE
+            put(mgr + b.offPlayerObjs + at * 4, o)
+            put(rec, 100L + record)
+            put(o + b.objSpecies, 25, 2)
+            put(o + b.objRecord, rec)
+            put(o + b.objHp, 112, 2)
+            put(o + b.objMaxHp, 112, 2)
+            put(o + b.objLevel, 30, 1)
+            if (paralysed) put(o + b.objConditions, 1)
+            val second = 0x02220000L + at * 0x400
+            val copy = 0x02208000L + record * GEN4_MON_SIZE
+            put(mgr + b.offCatchPlayerObjs + at * 4, second)
+            put(copy, 100L + record)
+            put(second + b.objSpecies, 25, 2)
+            put(second + b.objRecord, copy)
+            put(second + b.objHp, hp.toLong(), 2)
+            put(second + b.objMaxHp, 112, 2)
+        }
+        obj(at = 0, record = 1, hp = 110, paralysed = true)
+        obj(at = 1, record = 0, hp = 1, paralysed = false)
+        val r = object : MemoryReader {
+            override fun readCoreMemory(addr: Long, size: Int) = ByteArray(size) { mem[addr + it] ?: 0 }
+        }
+        val saved = List(2) { Mon(species = 25, level = 30, hp = 112, maxHp = 112, status = 0, moves = IntArray(4), pp = IntArray(4), personality = 100L + it) }
+        val now = saved.withManagedBattle(readManagedBattle(r, b, GEN4_ORIGIN_HEARTGOLD)!!.own)
+        assertEquals(listOf(1, 110), now.map { it.hp })
+        assertEquals(listOf(0L, 0x40L), now.map { it.status })
+    }
+
     // Origin runs as HEARTGOLD, so a GameKind set alone would offer REUSABLE TMS there, which has nothing to patch.
     @Test
     fun `its TMs are built in, but not retail HeartGold's`() {
@@ -89,8 +156,71 @@ class OriginHeartGoldTest {
         assertEquals(listOf(33, 43, 108, 52), t.party[0].moves.toList())
     }
 
+    private fun names(places: List<String>) = NdsArt.Names(emptyList(), emptyList(), emptyList(), places, 'E')
+
+    private fun data(placeIds: IntArray, worldMap: Map<Int, Pair<Int, Int>> = emptyMap()) = OriginHeartGold.Data(
+        emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), IntArray(0), IntArray(0),
+        CartMapHeaders(placeIds, emptySet(), worldMap),
+    )
+
+    /** RAM holding only a save pointer and the save's map header, all an indoor Pokégear position needs. */
+    private fun indoors(cfg: Gen4Config, header: Int): (Long, Int) -> ByteArray = { addr, len ->
+        val v = when (addr) {
+            cfg.saveDataPtr -> 0x02200000
+            0x02200000L + cfg.bodyOff + cfg.locationOff -> header
+            else -> 0
+        }
+        ByteArray(len) { if (it < 4) (v ushr (it * 8)).toByte() else 0 }
+    }
+
+    // The same reused headers put the player at HeartGold's spot: Lavender Town's tower drew them in Violet City.
+    @Test
+    fun `pokegear - an indoor header is placed by the cart's own table`() {
+        OriginHeartGold.data = data(IntArray(540), mapOf(155 to (44 to 7)))
+        assertEquals(44 to 7, gen4PokegearBlock(indoors(GEN4_ORIGIN_HEARTGOLD, 155), GEN4_ORIGIN_HEARTGOLD))
+        for (retail in listOf(GEN4_HEARTGOLD_US, GEN4_SOULSILVER_US)) assertEquals(15 to 7, gen4PokegearBlock(indoors(retail, 155), retail))
+    }
+
+    @Test
+    fun `pokegear - no position until the cart is read`() {
+        assertNull(gen4PokegearBlock(indoors(GEN4_ORIGIN_HEARTGOLD, 155), GEN4_ORIGIN_HEARTGOLD))
+    }
+
+    @Test
+    fun `map headers - place, main matrix and Pokegear block`() {
+        val raw = ByteArray(540 * 24)
+        fun u16(at: Int, v: Int) { raw[at] = v.toByte(); raw[at + 1] = (v shr 8).toByte() }
+        u16(155 * 24 + 2, (7 shl 10) or (44 shl 4) or 0xF)
+        u16(155 * 24 + 4, 3)
+        raw[155 * 24 + 0x12] = 142.toByte()
+        u16(156 * 24 + 4, 3)
+        val h = OriginHeartGold.mapHeaders(raw)
+        assertEquals(142, h.placeIds[155])
+        assertEquals(mapOf(155 to (44 to 7)), h.worldMap)
+        assertEquals((0 until 540).toSet() - setOf(155, 156), h.mainMatrixHeaders)
+    }
+
+    // Origin gave 54 of HeartGold's map headers other places: Lavender Town's tower (155) read as SPROUT TOWER.
+    @Test
+    fun `place - a header is named by the cart's own table`() {
+        val places = MutableList(235) { "" }.also { it[142] = "Lavender Town"; it[204] = "Sprout Tower" }
+        NdsArt.names = names(places)
+        OriginHeartGold.data = data(IntArray(540).also { it[155] = 142 })
+        assertEquals("Lavender Town", GEN4_ORIGIN_HEARTGOLD.placeName(155))
+        for (retail in listOf(GEN4_HEARTGOLD_US, GEN4_SOULSILVER_US)) assertEquals("Sprout Tower", retail.placeName(155))
+    }
+
+    @Test
+    fun `place - none until the cart is read, rather than HeartGold's`() {
+        assertNull(GEN4_ORIGIN_HEARTGOLD.placeName(155))
+        OriginHeartGold.data = data(IntArray(540).also { it[155] = 142 })
+        assertNull(GEN4_ORIGIN_HEARTGOLD.placeName(155))
+    }
+
     @Test
     fun `save - money, the place and the bag's pockets (151 TM slots)`() {
+        NdsArt.names = names(List(139) { if (it == 138) "Pallet Town" else "" })
+        OriginHeartGold.data = data(IntArray(540).also { it[49] = 138 })
         val t = read()
         assertEquals(3000L, t.money)
         assertEquals(49, t.mapNum)
@@ -241,8 +371,11 @@ class OriginHeartGoldTest {
         assertEquals("Rash Mint", names.items[780])
         // Battle INFO / BATTLE FOCUS name a battler's ability from these (its ids run past Gen 4's).
         assertEquals(listOf("Stench", "Blaze", "Pixilate"), listOf(1, 66, 182).map { names.ability(it) })
-        assertEquals("Pallet Town", names.places[GEN4_ORIGIN_HEARTGOLD.mapPlaceIds.getValue(49)])
         val data = NdsArt.readOrigin(rom.toOkioPath())!!
+        assertEquals(listOf("Pallet Town", "Lavender Town", "Rock Tunnel", "Mt. Moon"),
+            listOf(49, 155, 342, 524).map { names.places[data.headers.placeIds[it]] })
+        assertEquals(44 to 7, data.headers.worldMap[155])
+        assertEquals(96, data.headers.mainMatrixHeaders.size)
         assertEquals(SpeciesTypes(9, 9), data.speciesTypes[700])           // Sylveon: Fairy
         assertEquals(SpeciesTypes(16, 7), data.speciesTypes[887])          // Dragapult: Dragon / Ghost
         assertEquals(SpeciesTypes(9, 9), data.speciesTypes[35])            // Clefairy, Fairy here

@@ -38,7 +38,9 @@ object Gen1Art {
         GameKind.PURE_BLUE -> "pure_blue"
         GameKind.PURE_GREEN -> "pure_green"
         else -> "pure_red"
-    }
+    } + if (pureRgbV278) PURE_V278 else ""
+    /** v2.7.8's own files, so neither version's scan writes over the other's (today the drawings are the same). */
+    private const val PURE_V278 = "_v278"
     fun pureIcons(game: GameKind?): String = "gen1/${pureTownMapName(game)}/pokemon"
     /** Yellow Legacy: its font (two tiles redrawn), icons and town map ("yellow_legacy"), Yellow's colours. */
     const val YELLOW_LEGACY_FONT = "gen1/yellow-legacy-font.ttf"
@@ -232,7 +234,7 @@ object Gen1Art {
      * its own ([Gen1ArtTables.iconSheet]: the ICONS option's OG set, MonPartyData); the font, town map and player are
      * pokered's art at its own addresses.
      */
-    private fun pure(sha1: String, name: String, sprite: Int, map: IntArray) = Gen1ArtTables(
+    private fun pure(sha1: String, name: String, sprite: Int, map: IntArray, townMap: Int = 0x4BBD) = Gen1ArtTables(
         sha1 = sha1,
         font = 0x04 to 0x5F00,
         fontPath = PURE_FONT,
@@ -242,7 +244,7 @@ object Gen1Art {
         dexCount = 151,
         iconsDir = "gen1/$name/pokemon",
         iconColors = intArrayOf(0xFFFFFFFF.toInt(), sprite, 0xFF000000.toInt()),
-        townMap = 0x1C to 0x4BBD,
+        townMap = 0x1C to townMap,
         townMapTiles = 0x04 to 0x6A28,
         townMapPath = "regionmap/$name.png",
         townMapColors = map,
@@ -260,6 +262,11 @@ object Gen1Art {
      * (its field, battle and party screens, headless). */
     val PURE_GREEN = pure(TelemetrySampler.PURE_GREEN_V2_7_6_SHA1, "pure_green", 0xFF63A5FF.toInt(),
         intArrayOf(0xFFFFFFFF.toInt(), 0xFF7BFF31.toInt(), 0xFF008400.toInt(), 0xFF000000.toInt()))
+    /** v2.7.8 of the three: the same places but the town map's, 7 bytes later. */
+    val PURE_RED_V278 = pureV278(PURE_RED, TelemetrySampler.PURE_RED_V2_7_8_SHA1, "pure_red")
+    val PURE_BLUE_V278 = pureV278(PURE_BLUE, TelemetrySampler.PURE_BLUE_V2_7_8_SHA1, "pure_blue")
+    val PURE_GREEN_V278 = pureV278(PURE_GREEN, TelemetrySampler.PURE_GREEN_V2_7_8_SHA1, "pure_green")
+    private fun pureV278(t: Gen1ArtTables, sha1: String, name: String) = pure(sha1, name + PURE_V278, t.iconColors[1], t.townMapColors, townMap = 0x4BC4)
 
     /**
      * Yellow Legacy v1.0.10 (its pokeyellow.sym; a Color cart, its screens Yellow's colours, sampled headless). Its party
@@ -333,7 +340,8 @@ object Gen1Art {
         charset = Gen1Charset.GREEN_EN,
     )
 
-    private val GAMES = listOf(YELLOW, YELLOW_GEN2_GRAPHICS, YELLOW_DE, YELLOW_FR, YELLOW_IT, YELLOW_ES, RED, RED_GEN2_GRAPHICS, SHIN_RED, SHIN_BLUE, BLUE, RED_DE, BLUE_DE, RED_FR, BLUE_FR, RED_IT, BLUE_IT, RED_ES, BLUE_ES, PURE_RED, PURE_BLUE, PURE_GREEN, YELLOW_LEGACY,
+    private val GAMES = listOf(YELLOW, YELLOW_GEN2_GRAPHICS, YELLOW_DE, YELLOW_FR, YELLOW_IT, YELLOW_ES, RED, RED_GEN2_GRAPHICS, SHIN_RED, SHIN_BLUE, BLUE, RED_DE, BLUE_DE, RED_FR, BLUE_FR, RED_IT, BLUE_IT, RED_ES, BLUE_ES, PURE_RED, PURE_BLUE, PURE_GREEN,
+        PURE_RED_V278, PURE_BLUE_V278, PURE_GREEN_V278, YELLOW_LEGACY,
         BROWN, BROWN_V601, GREEN)
 
     private fun off(bank: Int, addr: Int) = if (bank == 0) addr else bank * 0x4000 + (addr - 0x4000)
@@ -560,6 +568,9 @@ object Gen1Art {
     fun isBall(itemId: Int): Boolean = activeGame in BALL_GAMES && itemId in GEN1_BALL_COLOURS
 
     private val BALL_GAMES = setOf(GameKind.RED, GameKind.BLUE, GameKind.YELLOW, GameKind.GREEN_JP)
+
+    /** The tables of the cart with this whole-file SHA-1, or null. */
+    fun tablesFor(sha1: String): Gen1ArtTables? = GAMES.firstOrNull { it.sha1 == sha1 }
 
     /** Writes [rom]'s art into [dir] if it's a known Gen 1 cart (once per [VERSION]); returns the paths written. */
     fun extractTo(rom: ByteArray, dir: Path): List<String> {

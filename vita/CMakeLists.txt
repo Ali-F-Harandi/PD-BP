@@ -107,10 +107,11 @@ add_executable(pokedaisy.elf main.c video.c backdrop.c themes_gen.c sfx.c themes
     "${CPP}/pk_host.c" "${CPP}/pk_call.c" "${CPP}/pk_wide.c" "${CPP}/pk_gb_audio.c" "${CPP}/pk_cheats.c" "${CPP}/pk_gb_field.c"
     "${CPP}/pk_wide_gb.c" "${CPP}/pk_flight.c"
     "${REPO}/linux/fly.c" "${REPO}/linux/flash.c" "${REPO}/linux/flight.c" "${REPO}/linux/tm_teach.c" "${REPO}/linux/field_items.c"
-    "${REPO}/linux/gb_field.c" "${REPO}/linux/wild.c" "${REPO}/linux/hud.c" "${REPO}/linux/quick_menu.c")
+    "${REPO}/linux/gb_field.c" "${REPO}/linux/wild.c" "${REPO}/linux/hud.c" "${REPO}/linux/quick_menu.c" "${REPO}/linux/status_bar.c" "${REPO}/linux/settings_file.c"
+    "${REPO}/linux/kit_files.c" "${REPO}/third_party/mgba/src/third-party/zlib/contrib/puff/puff.c")
 target_include_directories(pokedaisy.elf PRIVATE
     "${MGBA_DIR}/include" "${MGBA_DIR}/src" "${CMAKE_CURRENT_BINARY_DIR}/mgba/include"
-    "${REPO}/3ds/core" "${REPO}/linux" "${CPP}")
+    "${REPO}/3ds/core" "${REPO}/linux" "${CPP}" "${REPO}/third_party/mgba/src/third-party/zlib/contrib/puff")
 # mGBA's headers size its structs by these, so ours must match the library's (see the colour note above).
 target_compile_definitions(pokedaisy.elf PRIVATE M_CORE_GBA M_CORE_GB BUILD_STATIC FIXED_ROM_BUFFER PK_WIDE_NO_GUARD PK_WIDE_CACHE
     "PD_VERSION=\"${PD_VERSION} ${PD_VITA_BUILD}\"")

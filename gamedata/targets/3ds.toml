@@ -587,6 +587,11 @@ parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes', 'd
 name = 'LIGHT_PLATINUM_B'
 parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes', 'dexsec']
 
+# The game without the "+" patch.
+[config.light_platinum_original]
+name = 'LIGHT_PLATINUM_ORIGINAL'
+parts = ['ram', 'foes', 'icons', 'dex', 'guide', 'battle', 'engine', 'boxes', 'dexsec']
+
 # resetes12's pokeemerald fork: Emerald's shapes at its own places; its types and chart follow the save (pd_modern_emerald.c).
 [config.modern_emerald]
 name = 'MODERN_EMERALD'
@@ -773,6 +778,11 @@ values = { partyMenu = 0x0203B0A0, partyMenuGrid = true, monIconTable = 0x09A217
 
 [config.unbound_es]
 name = 'UNBOUND_ES'
+parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes', 'missions']
+values = { partyMenu = 0x0203B0A0, partyMenuGrid = true, monIconTable = 0x09A217FC, monIconRecord = true, itemIconTable = 0x0825A554 }
+
+[config.unbound_de]
+name = 'UNBOUND_DE'
 parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes', 'missions']
 values = { partyMenu = 0x0203B0A0, partyMenuGrid = true, monIconTable = 0x09A217FC, monIconRecord = true, itemIconTable = 0x0825A554 }
 
@@ -1406,6 +1416,18 @@ mapsecs = 'mapSecDataUnbound'
 mapsecsRom = true
 
 [text.unbound_es]
+# CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
+typeNames = 'typeNamesUnbound'
+typeChart = 'typeEffectivenessUnbound'
+speciesTypes = 'speciesTypeDataUnbound'
+species = 'speciesNamesUnbound'
+items = 'itemNamesUnbound'
+moves = 'moveDataUnbound'
+genderRatios = 'genderRatiosUnbound'
+mapsecs = 'mapSecDataUnbound'
+mapsecsRom = true
+
+[text.unbound_de]
 # CFRU's type ids (Fairy = 23): the app's Unbound chart (ActiveTables' cfruTypes), without which a Fairy foe had no matchups.
 typeNames = 'typeNamesUnbound'
 typeChart = 'typeEffectivenessUnbound'
@@ -2352,6 +2374,13 @@ moves = 'moveData + hackTextLightPlatinum.moves'
 speciesTypes = 'speciesTypeData + hackTextLightPlatinum.types'
 genderRatios = 'hackTextLightPlatinumB.genderRatios'
 mapsecs = 'mapSecDataLightPlatinumB'
+
+[text.light_platinum_original]
+species = 'speciesNames + hackTextLightPlatinumOriginal.species'
+items = 'itemNames + hackTextLightPlatinumOriginal.items'
+speciesTypes = 'speciesTypeData + hackTextLightPlatinumOriginal.types'
+genderRatios = 'hackTextLightPlatinumOriginal.genderRatios'
+mapsecs = 'mapSecDataLightPlatinumOriginal'
 
 # Modern Emerald as its Classic preset plays it (the app's ModernEmerald.Settings defaults); pd_modern_emerald.c lays the
 # running save's types and chart over it.

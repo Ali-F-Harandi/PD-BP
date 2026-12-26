@@ -1,0 +1,15 @@
+# Pokemon Light and Shadow (v2.0.4): warped onto map 0.16 (ROUTE 101) at 10, 10 (warp, waitstate, end).
+wait 600
+press START
+wait 140
+press START
+wait 200
+press A
+wait 200
+press A
+wait 400
+poke32 0x0203FC00 0xFF100039
+poke32 0x0203FC04 0x000A000A
+poke32 0x0203FC08 0x00000227
+call 0x081f3e09 0x0203FC00
+wait 300

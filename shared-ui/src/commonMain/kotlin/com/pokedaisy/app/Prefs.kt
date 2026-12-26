@@ -323,6 +323,14 @@ class Prefs(
     var easyFishing: Boolean
         get() = p.getBoolean("easy_fishing", false)
         set(v) = p.edit().putBoolean("easy_fishing", v).apply()
+    /** MIRAGE ISLAND: the island off Route 130 always there (MirageIsland.kt). Off. */
+    var mirageIsland: Boolean
+        get() = p.getBoolean("mirage_island", false)
+        set(v) = p.edit().putBoolean("mirage_island", v).apply()
+    /** SKIP NICKNAMES: "Give a nickname?" is answered with NO, unseen (SkipNicknames.kt). Off. */
+    var skipNicknames: Boolean
+        get() = p.getBoolean("skip_nicknames", false)
+        set(v) = p.edit().putBoolean("skip_nicknames", v).apply()
 
     /** AUTO REFILL: another REPEL of the kind working goes on before it runs out (RepelRefill.kt). */
     var repelRefill: Boolean
@@ -348,6 +356,11 @@ class Prefs(
     var wildPin: Boolean
         get() = p.getBoolean("wild_pin", true)
         set(v) = p.edit().putBoolean("wild_pin", v).apply()
+
+    /** WILD PIN's UNTIL UNPINNED (off = ONE BATTLE, the default): a pin stays through its wild battles ([com.pokedaisy.app.companion.WildPins.keep]). */
+    var wildPinKeep: Boolean
+        get() = p.getBoolean("wild_pin_keep", false)
+        set(v) = p.edit().putBoolean("wild_pin_keep", v).apply()
 
     /** SHINY ODDS: a wild foe is shiny 1 in this many ([com.pokedaisy.app.companion.data.ShinyOdds]; NORMAL 8192 = the
      * game's own odds). Read through [com.pokedaisy.app.companion.data.ShinyOdds.valid]: a value not on the pick-list reads as
@@ -446,6 +459,8 @@ class Prefs(
     /** SPOILERS for a ROM (CRC32 key, [com.pokedaisy.app.companion.Spoilers]): -1 never answered, 0 SHOW, 1 HIDE. */
     fun spoilersFor(romKey: String): Int = p.getInt("spoilers_$romKey", -1)
     fun setSpoilersFor(romKey: String, value: Int) = p.edit().putInt("spoilers_$romKey", value).apply()
+    /** Any game's SPOILERS is on HIDE: what the library shows of every game (LIVING DEX) keeps quiet too. */
+    fun hidesSpoilersAnywhere(): Boolean = p.keys().any { it.startsWith("spoilers_") && p.getInt(it, -1) == 1 }
     /** What the player tapped open while hiding spoilers in that ROM: [com.pokedaisy.app.companion.Spoilers]' keys, one a line. */
     fun spoilerShownFor(romKey: String): String = p.getString("spoiler_shown_$romKey", null) ?: ""
     fun setSpoilerShownFor(romKey: String, keys: String) = p.edit().putString("spoiler_shown_$romKey", keys).apply()
@@ -703,6 +718,76 @@ class Prefs(
         get() = p.getBoolean("hide_battle_menu", true)
         set(v) = p.edit().putBoolean("hide_battle_menu", v).apply()
 
+    /** GAME FONT: people's words over the game's dialogue box in this font; the game's own while its flag is off. */
+    var dialogueFont: com.pokedaisy.app.companion.GameFont
+        get() = if (!com.pokedaisy.app.companion.FlaggedFeatures.accessibility) com.pokedaisy.app.companion.DialogueFont.GAME
+            else com.pokedaisy.app.companion.GameFonts.of(p.getString("dialogue_font", null))
+        // The game's own letters are part of its picture: they can't take TEXT COLORS.
+        set(v) = p.edit().putString("dialogue_font", v.id)
+            .apply { if (v == com.pokedaisy.app.companion.DialogueFont.GAME) remove("text_colors") }.apply()
+
+    /** TEXT COLORS: what GAME FONT's letters and the box behind them are drawn in. A pick needs our letters: SMOOTH BOLD's then. */
+    var textColors: com.pokedaisy.app.companion.TextColors
+        get() = if (!com.pokedaisy.app.companion.FlaggedFeatures.accessibility) com.pokedaisy.app.companion.TextColors.GAME
+            else com.pokedaisy.app.companion.TextColors.of(p.getString("text_colors", null))
+        set(v) {
+            if (v != com.pokedaisy.app.companion.TextColors.GAME && dialogueFont == com.pokedaisy.app.companion.DialogueFont.GAME)
+                dialogueFont = com.pokedaisy.app.companion.DialogueFont.SMOOTH_BOLD
+            p.edit().putString("text_colors", v.id).apply()
+        }
+
+    /** TEXT COLORS > MY COLORS: cream on dark blue until the player picks; a [com.pokedaisy.app.companion.TextPair.box] of NONE is kept as 0. */
+    var myTextColors: com.pokedaisy.app.companion.TextPair
+        get() = com.pokedaisy.app.companion.TextPair(
+            p.getInt("text_color_letters", com.pokedaisy.app.companion.TextColors.CREAM),
+            p.getInt("text_color_box", com.pokedaisy.app.companion.TextColors.DARK_BLUE).takeIf { it != 0 },
+        )
+        set(v) = p.edit().putInt("text_color_letters", v.letters).putInt("text_color_box", v.box ?: 0).apply()
+
+    /** What to draw the game's text in; null = its own colours. */
+    val textPair: com.pokedaisy.app.companion.TextPair?
+        get() = textColors.let { if (it == com.pokedaisy.app.companion.TextColors.MINE) myTextColors else it.pair }
+
+    /** READ ALOUD: a voice for what people say; off while its flag is. */
+    var readAloud: com.pokedaisy.app.companion.ReadAloudMode
+        get() = if (!com.pokedaisy.app.companion.FlaggedFeatures.accessibility) com.pokedaisy.app.companion.ReadAloudMode.OFF
+            else com.pokedaisy.app.companion.ReadAloudMode.of(p.getString("read_aloud", null))
+        set(v) = p.edit().putString("read_aloud", v.name).apply()
+
+    /** VOICE > VOICE SPEED, percent of the voice's own. */
+    var voiceSpeed: Int
+        get() = p.getInt("voice_speed", 100).coerceIn(com.pokedaisy.app.companion.VoiceSettings.SPEEDS)
+        set(v) = p.edit().putInt("voice_speed", v.coerceIn(com.pokedaisy.app.companion.VoiceSettings.SPEEDS)).apply()
+
+    /** VOICE > VOICE VOLUME, percent; [gameVolume] and [gameMuted] don't touch it. */
+    var voiceVolume: Int
+        get() = p.getInt("voice_volume", 100).coerceIn(0, 100)
+        set(v) = p.edit().putInt("voice_volume", v.coerceIn(0, 100)).apply()
+
+    /** VOICE > VOICES: BY CHARACTER, else ONE VOICE. */
+    var voiceByCharacter: Boolean
+        get() = p.getBoolean("voice_by_character", true)
+        set(v) = p.edit().putBoolean("voice_by_character", v).apply()
+
+    /** The device's voice the player picked for [role], by its name; null = ours ([com.pokedaisy.app.companion.VoicePicks]). */
+    fun voiceFor(role: com.pokedaisy.app.companion.VoiceRole, language: com.pokedaisy.app.companion.data.SpokenLanguage): String? =
+        p.getString(voiceKey(role, language), null)
+    fun setVoiceFor(role: com.pokedaisy.app.companion.VoiceRole, language: com.pokedaisy.app.companion.data.SpokenLanguage, voice: String?) =
+        p.edit().putString(voiceKey(role, language), voice).apply()
+    /** Each language has its own voices, so its own picks. */
+    private fun voiceKey(role: com.pokedaisy.app.companion.VoiceRole, language: com.pokedaisy.app.companion.data.SpokenLanguage) =
+        "voice_${role.key}" + if (language == com.pokedaisy.app.companion.data.SpokenLanguage.ENGLISH) "" else "_${language.tag}"
+
+    /** VOICE > VOICE LANGUAGE; null = AUTO, the game's own (a translated hack often still says it's English). */
+    var voiceLanguage: com.pokedaisy.app.companion.data.SpokenLanguage?
+        get() = com.pokedaisy.app.companion.data.SpokenLanguage.of(p.getString("voice_language", null))
+        set(v) = p.edit().putString("voice_language", v?.tag).apply()
+
+    /** VOICE > READ BATTLES. */
+    var readBattles: Boolean
+        get() = p.getBoolean("read_battles", true)
+        set(v) = p.edit().putBoolean("read_battles", v).apply()
+
     /** BATTLE BUTTONS (companion.ui.BattleButtons): one screen, FIGHT, POKéMON and RUN beside a battle. */
     var battleButtons: Boolean
         get() = p.getBoolean("battle_buttons", true)
@@ -733,6 +818,13 @@ class Prefs(
         get() = p.getBoolean("quick_menu_labels", true)
         set(v) = p.edit().putBoolean("quick_menu_labels", v).apply()
 
+    /** The QUICK MENU's size as it last came up, with names under its icons ([labels]) or without; null = not opened yet. */
+    fun quickMenuRoom(labels: Boolean): com.pokedaisy.app.companion.QuickMenuRoom? =
+        com.pokedaisy.app.companion.QuickMenuRoom.decode(p.getString(if (labels) "quick_menu_room" else "quick_menu_room_icons", null))
+
+    fun setQuickMenuRoom(labels: Boolean, room: com.pokedaisy.app.companion.QuickMenuRoom) =
+        p.edit().putString(if (labels) "quick_menu_room" else "quick_menu_room_icons", room.encode()).apply()
+
     /** WILD ENCOUNTERS as it was before the QUICK MENU turned it OFF, to put back. */
     var wildEncountersBeforeOff: Int
         get() = p.getInt("wild_encounters_before_off", 100)
@@ -752,6 +844,7 @@ class Prefs(
                     // HEAL shows only once the player has turned it on (field_hud_heal).
                     .let { if (p.getBoolean("field_hud_heal", false)) it - com.pokedaisy.app.companion.FieldHudPart.HEAL else it + com.pokedaisy.app.companion.FieldHudPart.HEAL },
                 customs = p.getString("field_hud_layouts", null).orEmpty().lines().mapNotNull(com.pokedaisy.app.companion.HudCustom::decode),
+                fade = p.getBoolean("field_hud_fade", false),
             ).let { it.copy(custom = p.getInt("field_hud_custom", -1).takeIf { i -> com.pokedaisy.app.companion.FlaggedFeatures.modernLook && i in it.customs.indices } ?: -1) }
         }
         set(v) = p.edit()
@@ -762,6 +855,7 @@ class Prefs(
             .putBoolean("field_hud_heal", com.pokedaisy.app.companion.FieldHudPart.HEAL !in v.hidden)
             .putString("field_hud_layouts", v.customs.joinToString("\n") { it.encode() })
             .putInt("field_hud_custom", v.custom)
+            .putBoolean("field_hud_fade", v.fade)
             .apply()
 
     /** Whether the game has a status bar on top (game, location, money, clock, battery). */
@@ -790,8 +884,14 @@ class Prefs(
         get() = if (p.contains("ds_cpu_boost")) p.getBoolean("ds_cpu_boost", true) else dsCpuBoostDefault()
         set(v) = p.edit().putBoolean("ds_cpu_boost", v).apply()
 
+    /** TOUCH SCREEN BORDER: the frame round a DS / 3DS game's touch screen where it floats or sits over the game (and round
+     * a menu page's two screens). Off: the picture alone. */
+    var dsBorder: Boolean
+        get() = p.getBoolean("ds_border", true)
+        set(v) = p.edit().putBoolean("ds_border", v).apply()
+
     /** DS 60 FPS: the DS games' 3D at 60, an in-between scene from a halfway camera every other frame (MgbaCore.pkNdsSmooth,
-     * nds/pk_nds_smooth.cpp; melonDS only). Off by default. */
+     * nds/pk_nds_smooth.cpp; melonDS and DSperate). Off by default. */
     var dsSmooth: Boolean
         get() = p.getBoolean("ds_smooth", false)
         set(v) = p.edit().putBoolean("ds_smooth", v).apply()
@@ -945,6 +1045,12 @@ class Prefs(
         get() = p.getBoolean("ds_bottom_companion_pmd", false)
         set(v) = p.edit().putBoolean("ds_bottom_companion_pmd", v).apply()
 
+    /** [dsBottomCompanion] for Pokemon Conquest, the other way round: it's played on the main picture (the DS's lower screen goes
+     * there), and what its upper screen tells the companion tells better, so the companion is what it starts on. */
+    var dsBottomCompanionConquest: Boolean
+        get() = p.getBoolean("ds_bottom_companion_conquest", true)
+        set(v) = p.edit().putBoolean("ds_bottom_companion_conquest", v).apply()
+
     /** DS TOUCH SCREEN: a DS game's touch screen on the second display at its own 4:3 with the COMPANION bar under it
      *  (ORIGINAL, false), or stretched over the whole display with a tab for the switch (STRETCH, true). */
     var dsTouchFill: Boolean
@@ -1062,10 +1168,16 @@ class Prefs(
             val stored = p.getString("companion_tabs", null)?.split(",")?.filter { it.isNotBlank() }
                 ?: return com.pokedaisy.app.companion.DEFAULT_COMPANION_TABS
             if (!com.pokedaisy.app.companion.FlaggedFeatures.homeTab) return stored.filter { it != com.pokedaisy.app.companion.HomeTab.ID }
-            if (p.getBoolean("companion_tabs_home", false)) return stored
+            if (p.getBoolean("companion_tabs_home", false)) return com.pokedaisy.app.companion.HomeTab.first(stored)
             return withHomeFirst(stored)
         }
         set(v) = p.edit().putString("companion_tabs", v.joinToString(",")).putBoolean("companion_tabs_home", true).apply()
+
+    /** TYPES' chart in a game whose own the companion doesn't have. */
+    var standardTypeChart: com.pokedaisy.app.companion.data.StandardChart
+        get() = p.getString("type_chart", null).let { n -> com.pokedaisy.app.companion.data.StandardChart.entries.firstOrNull { it.name == n } }
+            ?: com.pokedaisy.app.companion.data.StandardChart.GEN6
+        set(v) = p.edit().putString("type_chart", v.name).apply()
 
     /** SETTINGS > HOME TAB's cards, in order ([com.pokedaisy.app.companion.HomeCard] ids); empty = every card off. */
     var homeCards: List<String>
@@ -1114,6 +1226,17 @@ class Prefs(
     var savesDirOverride: String?
         get() = p.getString("saves_dir_override", null)
         set(v) = p.edit().putString("saves_dir_override", v).apply()
+
+    /** The folder the Vault was first made in ([VaultFiles]), kept whatever the saves folder becomes: looked for anywhere
+     * else it would seem empty. Null = never opened. */
+    var vaultDir: String?
+        get() = p.getString("vault_dir", null)
+        set(v) = p.edit().putString("vault_dir", v).apply()
+
+    /** The Vault's box shown when it was last closed ([com.pokedaisy.app.companion.data.save.VaultBook.openingBox]). */
+    var vaultBox: Int
+        get() = p.getInt("vault_box", 0)
+        set(v) = p.edit().putInt("vault_box", v).apply()
 
     /** Custom folder for save states (a folder per game inside it, Settings > FOLDERS > SAVE STATES); null = the app's
      * own files/states/. */
@@ -1168,6 +1291,17 @@ class Prefs(
         get() = p.getString("roms_folders", null)?.split('\n')?.filter { it.isNotBlank() }
             ?: listOfNotNull(p.getString("roms_folder", null))
         set(v) = p.edit().putString("roms_folders", v.distinct().joinToString("\n")).remove("roms_folder").apply()
+
+    /** FOLDERS > LOOK FOR NEW GAMES: the linked folders are looked through each time the library opens. Off: only when a
+     * folder is linked, on Refresh and RESCAN, and when the last list can't be trusted ([com.pokedaisy.app] RomFolder.owesScan). */
+    var findNewGames: Boolean
+        get() = p.getBoolean("find_new_games", true)
+        set(v) = p.edit().putBoolean("find_new_games", v).apply()
+
+    /** A scan of the linked folders began and hasn't finished (the app was closed halfway). */
+    var romScanOwed: Boolean
+        get() = p.getBoolean("rom_scan_owed", false)
+        set(v) = p.edit().putBoolean("rom_scan_owed", v).apply()
 
     /** ROMs the player hid from the library (by path; the library menu's HIDE,
      * undone in Settings > HIDDEN GAMES). The file stays where it is, its name,
@@ -1314,6 +1448,21 @@ class Prefs(
         get() = p.getInt("dark_mode", 2)
         set(v) = p.edit().putInt("dark_mode", v).apply()
 
+    /** SETTINGS > HIGH CONTRAST: black on white (white on black in DARK MODE) on both screens. See HighContrast. */
+    var highContrast: Boolean
+        get() = p.getBoolean("high_contrast", false)
+        set(v) = p.edit().putBoolean("high_contrast", v).apply()
+
+    /** SETTINGS > TEXT SHADOWS: the drop shadow under text. See TextShadows. */
+    var textShadows: Boolean
+        get() = p.getBoolean("text_shadows", true)
+        set(v) = p.edit().putBoolean("text_shadows", v).apply()
+
+    /** SETTINGS > REDUCE MOTION: a ReduceMotionMode id (0 AUTO, the default: the device's own switch). */
+    var reduceMotion: Int
+        get() = p.getInt("reduce_motion", 0)
+        set(v) = p.edit().putInt("reduce_motion", v).apply()
+
     /** SETTINGS > FONT: the app's text font by AppFont ordinal (companion/ui/theme/AppFont.kt). Unset = AppFont.DEFAULT
      * (PIXEL SMALL, 4): a player who picked PIXEL (0) keeps it. */
     var appFont: Int
@@ -1380,6 +1529,11 @@ class Prefs(
     var tabIconsPlain: Boolean
         get() = com.pokedaisy.app.companion.FlaggedFeatures.modernLook && p.getBoolean("tab_icons_plain", false)
         set(v) = p.edit().putBoolean("tab_icons_plain", v).apply()
+
+    /** SHOW AS ICONS + NAMES: with [tabIcons], each tab's icon with its name beside it. */
+    var tabIconsNamed: Boolean
+        get() = com.pokedaisy.app.companion.FlaggedFeatures.modernLook && p.getBoolean("tab_icons_named", false)
+        set(v) = p.edit().putBoolean("tab_icons_named", v).apply()
 
     /** The font RETRO wore before VIEW MODERN put on its own (AppViews.set gives it back). */
     var appFontRetro: Int

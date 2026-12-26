@@ -61,6 +61,8 @@ object PokemonCenter {
     private const val ANY = -1
 
     private val HEAL = sig("f0b557464e464546e0b481b0002080462a480078804549d229498a466e466420444644435444201c")
+    /** FireRed Reignited's HealPlayerParty: its Nuzlocke mode's dead Pokemon (MON_DATA_DEAD) are left fainted first. */
+    private val HEAL_NUZLOCKE = sig("f0b557464e464546e0b482b000273e48007887426fd2002082466e466421381c48433a494418201c5a21????????0028")
     private val NICKNAME = sig(
         "70b556464d46444670b482b02648814600886421884641464143081c234e8019234a0221????????4946088841464143081c80191f498a4602215246????????",
     )
@@ -109,9 +111,8 @@ object PokemonCenter {
         var o = 0
         while (o + 4 <= rom.limit()) {
             val w = word(rom, o)
-            if (isThumbRom(w) && matches(rom, fn(w), HEAL)) {
-                var n = 0
-                while (n < 0x300 && o + 4 * n + 4 <= rom.limit() && isThumbRom(word(rom, o + 4 * n))) n++
+            if (isThumbRom(w) && isHeal(rom, fn(w))) {
+                val n = specialsFrom(rom, o)
                 if (n >= 200) tables += o to n
             }
             o += 4
@@ -127,16 +128,25 @@ object PokemonCenter {
         if (rom.limit() < 0x1000 || t < 0 || t % 4 != 0 || t + 4 > rom.limit()) return null
         val code = asciiString(ByteArray(4) { rom.get(0xAC + it) })
         val w = word(rom, t)
-        if (!isThumbRom(w) || !matches(rom, fn(w), HEAL)) return null
-        var n = 0
-        while (n < 0x300 && t + 4 * n + 4 <= rom.limit() && isThumbRom(word(rom, t + 4 * n))) n++
+        if (!isThumbRom(w) || !isHeal(rom, fn(w))) return null
+        val n = specialsFrom(rom, t)
         return if (n >= 200) fromTable(rom, code, t, n) else null
     }
+
+    /** The entries of a gSpecials at [t]: ROM pointers in a row. Gaia fills six of FireRed's unused specials with even
+     * addresses (its 17th on), where a run of Thumb ones alone ended: no HEAL in it. Those are walked past, never taken. */
+    private fun specialsFrom(rom: LittleEndianReader, t: Int): Int {
+        var n = 0
+        while (n < 0x300 && t + 4 * n + 4 <= rom.limit() && word(rom, t + 4 * n) in 0x08000000L..0x09FFFFFFL) n++
+        return n
+    }
+
+    private fun isHeal(rom: LittleEndianReader, at: Int) = matches(rom, at, HEAL) || matches(rom, at, HEAL_NUZLOCKE)
 
     private fun fromTable(rom: LittleEndianReader, code: String, t: Int, n: Int): Found? {
         val fireRedSongs = code.startsWith("BPR") || code.startsWith("BPG") || code.startsWith("PUV")
         val entries = (0 until n).map { word(rom, t + 4 * it) }
-        fun only(s: IntArray) = entries.indices.filter { matches(rom, fn(entries[it]), s) }.singleOrNull()
+        fun only(s: IntArray) = entries.indices.filter { isThumbRom(entries[it]) && matches(rom, fn(entries[it]), s) }.singleOrNull()
         val forget = only(FORGET) ?: return null
         val f = fn(entries[forget])
         val var8004 = literal(rom, f + 0x06)

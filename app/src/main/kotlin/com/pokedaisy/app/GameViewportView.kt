@@ -54,6 +54,10 @@ class GameViewportView(context: Context, private val game: View, private val bar
         ?: if (wingsOn) (picture.left - backdrop.left) to (picture.top - backdrop.top) else (0 to 0)
     /** The empty corner over a DS touch screen beside the game ([DsArrangement.room]), in the HUD's box, or null. */
     val dsRoom: Rect? get() = ds?.room?.let { Rect(it.left, it.top, it.right, it.bottom + barHeight) }
+    /** A DS layout's touch screen with its frame, in the HUD's box, or null. */
+    val dsTouchBox: Rect? get() = ds?.touch?.let { t ->
+        Rect(t.left - dsTouchFrame, t.top + barHeight - dsTouchFrame, t.right + dsTouchFrame, t.bottom + barHeight + dsTouchFrame)
+    }
     val dsTouchOverGame: Float get() {
         val a = ds ?: return 0f
         val t = a.touch ?: return 0f

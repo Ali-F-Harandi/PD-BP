@@ -24,6 +24,7 @@
 #undef retro_unserialize
 #include "companion.h"
 #include "companion_ui.h"
+#include "../pd_fs.h" // pd_save_path: the host's own rule for which .sav is this game's
 #include "../pd_version.h"
 #include "battle_strip.h"
 #include "battle_moves.h"
@@ -71,6 +72,7 @@ extern "C" {
 #include "../hud.h"
 #include "../quick_menu.h"
 #include "../pd_env.h"
+#include "../pd_look_lend.h"
 #include "../side_bars.h"
 #include "pd_tables.h"
 #include "pd_icon.h"
@@ -110,6 +112,7 @@ void perf_report(){
   perfRun=perfPresent=perfCompose=perfConvert=perfHud=perfLayout=0;perfFrames=perfSkipped=0;
 }
 retro_environment_t environment;
+int chipSent=-1; // SPEED ON SCREEN as the host last heard it (PD_ENV_SET_SPEED_CHIP): it draws the speed
 // The host's FF / SPEED and SOUND values (PD_ENV_SET_PLAYBACK / GET_PLAYBACK): the SDL host owns the frame loop and the
 // audio device, so the companion's rows read and write its values instead of keeping a second copy.
 bool shell_playback(DsPlaybackState& state,bool write){
@@ -296,6 +299,7 @@ int uiW=341,uiH=256;
 // frontend's screen (pokedaisy_panel), and whether it does.
 bool companionHost=false;
 bool companionWindowed=false; // the last companion drawn was a window of the host's
+bool lookLent=false;           // the host lends its MODERN drawing (pd_look_lend.h)
 void choose_companion_canvas(){
   uiW=341;uiH=256;
   // The screen the picture is drawn on: the frontend's window (a resizable desktop window; the panel preset under it),
@@ -912,6 +916,8 @@ void companion_pointer() {
   if(down||wasDown)shell.touch(x,y,down);
   wasDown=down;
 }
+// The web page's state: its server running (the host's PD_ENV_WEB_COMPANION), and the press it had last frame.
+bool webOn=false, webWasDown=false;
 void draw_companion() {
   hudWindowOn=false;
   presentedField=false;
@@ -928,18 +934,26 @@ void draw_companion() {
       const uint32_t p=stage[i];
       dimmed[i]=0xFF000000u|(((p>>16&255)*115/255)<<16)|(((p>>8&255)*115/255)<<8)|((p&255)*115/255);
     }
-    // The companion PD_COMPANION_PAD inside the window's picture, its backdrop running on under the padding.
-    static uint32_t inner_pixels[uiMaxW*uiMaxH];
+    // The companion PD_COMPANION_PAD inside the window's picture, its backdrop running on under the padding. VIEW MODERN /
+    // a smooth font: at the host's own pixels, with its drawing on for this picture alone (PD_ENV_GET_LOOK).
+    const bool lentWas=lookLent;
+    const int fine=pd_look_lend_fine(pd_look_lend_ask(environment,cw,ch,&lookLent),&shell.settings);
+    if(lookLent!=lentWas)shell.build_order(); // VIEW and the smooth FONT TYPEs come with the host's drawing
+    static std::vector<uint32_t> picture,inner_pixels;
+    const size_t need=size_t(cw)*ch*fine*fine;
+    if(picture.size()<need){picture.resize(need);inner_pixels.resize(need);}
     const int pad=PD_COMPANION_PAD,iw=cw-2*pad,ih=ch-2*pad;
-    pd_canvas c;pd_canvas_init(&c,cw,ch,ui_pixels);
+    pd_canvas c;pd_canvas_init_scaled(&c,cw,ch,picture.data(),fine);
     pd_fill(&c,0,0,cw,ch,0);
-    pd_canvas inner;pd_canvas_init(&inner,iw,ih,inner_pixels);
+    pd_canvas inner;pd_canvas_init_scaled(&inner,iw,ih,inner_pixels.data(),fine);
+    if(fine>1)pd_modern_suspend(false);
     shell.backdropFrame=&c;shell.backdropX=shell.backdropY=pad;
     shell.draw(&inner,snapshot,companionGame!=DsGame::Unsupported,map,icons);
     shell.backdropFrame=nullptr;
     pd_canvas_copy(&c,pad,pad,&inner,0,0,iw,ih);
     pd_window_edge(&c,pd_cur->title,pd_cur->titleCount,4); // the app's WindowFrame
-    pd_companion msg{};msg.pixels=ui_pixels;msg.src_w=cw;msg.src_h=ch;msg.active=1;
+    if(fine>1){pd_modern_suspend(true);pd_look_apply(nullptr,nullptr);}
+    pd_companion msg{};msg.pixels=picture.data();msg.src_w=cw*fine;msg.src_h=ch*fine;msg.active=1;
     environment(PD_ENV_SET_COMPANION,&msg);
     // The host's mouse over the window (its answer, in the picture's pixels): a press in it is the companion's, as a tap
     // (the Windows core's); a press on the dimmed game beside it closes it, and stays out of the game until let go.
@@ -956,15 +970,33 @@ void draw_companion() {
   if(companionHost){pd_companion none{};environment(PD_ENV_SET_COMPANION,&none);}
   // LIGHT COMPANION: draw every other frame; the panel keeps the last picture between them.
   static unsigned lightDrawn;
-  if(shell.settings.lightCompanion && lightDrawn && tick-lightDrawn<2){geometry(uiW,uiH);submit(ui_pixels,uiW,uiH);return;}
+  static int drawnFine=1;
+  if(shell.settings.lightCompanion && lightDrawn && tick-lightDrawn<2){
+    geometry(uiW*drawnFine,uiH*drawnFine);submit(ui_pixels,uiW*drawnFine,uiH*drawnFine);return;
+  }
   lightDrawn=tick;
-  pd_canvas c;pd_canvas_init(&c,uiW,uiH,ui_pixels);
+  // Filling the picture (a screen too small for the window) at the panel's own pixels, as the window is drawn: the
+  // frame that many times larger, within the frontend's maximum (uiMax: 640x480's 320x240 canvas at 2). Not while the
+  // web page shows the frame live (it reads it a pixel a unit).
+  int fine=1;
+  if(panelW>0 && panelH>0 && !webOn){
+    const bool lentWas=lookLent;
+    pd_look_lend_ask(environment,uiW,uiH,&lookLent);
+    if(lookLent!=lentWas)shell.build_order();
+    if(lookLent && pd_wants_fine_canvas(&shell.settings)){
+      fine=std::min({panelW/uiW,panelH/uiH,4});
+      while(fine>1 && (uiW*fine>uiMaxW || uiH*fine>uiMaxH))fine--;
+      if(fine<1)fine=1;
+    }
+  }
+  drawnFine=fine;
+  pd_canvas c;pd_canvas_init_scaled(&c,uiW,uiH,ui_pixels,fine);
+  if(fine>1)pd_modern_suspend(false);
   shell.draw(&c,snapshot,companionGame!=DsGame::Unsupported,map,icons);
-  geometry(uiW,uiH);
-  submit(ui_pixels,uiW,uiH);
+  if(fine>1){pd_modern_suspend(true);pd_look_apply(nullptr,nullptr);}
+  geometry(uiW*fine,uiH*fine);
+  submit(ui_pixels,uiW*fine,uiH*fine);
 }
-// The web page's state: its server running (the host's PD_ENV_WEB_COMPANION), and the press it had last frame.
-bool webOn=false, webWasDown=false;
 // The host's web companion (PD_ENV_WEB_COMPANION; the GB / GBA core answers it the same way). Called once a frame: the
 // host says whether its page is up, and the page's press lands on the companion itself, never on the game.
 void web_poll() {
@@ -2097,6 +2129,19 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
     if(ms>0 && ms<=17)pd_ds::frameBudget=ms;
   }
   if(!ds_load_game(info))return false;
+  // A cart DSperate doesn't list (a hack or homebrew with a code of its own) has the save chip its save file is the size
+  // of, and DSperate looks for a .srm only. The host's is a .sav: without it the chip came up blank at the game's first
+  // look, and that was written over the player's save.
+  if(nds && nds->cart && !nds->cart->save_type_listed() && nds->cart->sram().empty() && info->path){
+    const std::string saves=dir(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY);
+    char sav[4096];pd_save_path(saves.empty()?".":saves.c_str(),info->path,sav,sizeof sav);
+    std::ifstream f(sav,std::ios::binary|std::ios::ate);
+    const std::streamoff size=f?std::streamoff(f.tellg()):0;
+    if(size>0 && size<=0x800000+122){
+      std::vector<ds::u8> data(static_cast<size_t>(size));f.seekg(0);
+      if(f.read(reinterpret_cast<char*>(data.data()),size))nds->cart->load_save(data.data(),data.size());
+    }
+  }
   // The console's language is the program's, as on melonDS: DSperate's libretro boots a generated firmware in English, so
   // it is written there and the console started over (nothing has run yet). A player's own firmware.bin keeps its own.
   if(nds && nds->firmware_synthetic){
@@ -2178,6 +2223,8 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
     old_layout=="top"?1:old_layout=="bottom"?2:old_layout=="stacked"?4:0,opt("pokedaisy_ds_hud")=="enabled");
   pd_ds::shell.raPopupsFn=pd_ds::shell_ra_popups;
   pd_ds::shell.playbackFn=pd_ds::shell_playback;
+  pd_ds::shell.hasSpeedChip=pd_ds::environment && pd_ds::environment(PD_ENV_SET_SPEED_CHIP,nullptr);
+  pd_ds::chipSent=-1;
   pd_ds::shell_playback(pd_ds::shell.playback,false);
   pd_ds::shell.settings.gameSpeed=pd_ds::shell.playback.gameSpeed; // GAME SPEED lives in host.ini too
   pd_ds::shell.ffFn=pd_ds::shell_ff;
@@ -2220,9 +2267,15 @@ RETRO_API void retro_unload_game(){
   if(pd_ds::dualOn && pd_ds::environment){pd_second_screen off{};pd_ds::environment(PD_ENV_SET_SECOND_SCREEN,&off);}
   pd_ds::shell.achievements=nullptr;pd_ds::achievements.available=0;
   pd_ds::hudWindowOn=false;pd_ds::hud_send();
+  pd_look_lend_end(&pd_ds::lookLent);
   pd_ds::reset_patches();ds_unload_game();pd_ds::clear();}
 RETRO_API void retro_run(){
+  if(const int chip=pd_ds::shell.settings.speedChip?1:0;pd_ds::shell.hasSpeedChip && chip!=pd_ds::chipSent){
+    pd_ds::chipSent=chip;
+    pd_ds::environment(PD_ENV_SET_SPEED_CHIP,&pd_ds::chipSent);
+  }
   if(!nds)return;
+  pd_look_backdrop_use(pd_ds::environment,&pd_ds::shell.settings); // MY LOOK's COMPANION BACKGROUND, while one is picked
   static unsigned achievementFrames=0,nuzFrames=0;
   // NUZLOCKE follows the run from the save and battle reads, whether or not the companion shows. Only while the run is
   // on, and every half second: the same sample rate the GB / GBA cores use.

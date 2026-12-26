@@ -2,6 +2,18 @@ package com.pokedaisy.app
 
 import java.nio.ByteBuffer
 
+/** Whether this device runs the app's ARM code: an x86 one with no translation (Waydroid on a PC) installs the app and shows
+ * the library, then every game closed it as [MgbaCore] loaded (Crashlytics, 1.7.1). Asked before a game's screen opens. */
+object NativeCode {
+    val runs: Boolean by lazy {
+        runCatching { System.loadLibrary("pokedaisy") }
+            .onFailure { android.util.Log.e("pokedaisy", "the core can't load on this device", it) }.isSuccess
+    }
+
+    /** What a tap on a game says where it doesn't. */
+    fun whyNot() = com.pokedaisy.app.companion.i18n.tr("This device can't run PokeDaisy's games: they need an ARM processor.")
+}
+
 /**
  * Thin Kotlin facade over the native mGBA bridge (`libpokedaisy.so`).
  *
@@ -104,7 +116,7 @@ object MgbaCore {
     /** DAY AND NIGHT: the map's BG palettes (0-12) and the sprites' drawn tinted by [r] / [g] / [b] (256 = as is),
      * in the renderer only. GBA; emu thread. */
     external fun pkSetTint(r: Int, g: Int, b: Int)
-    /** GAME CLOCK: the game's clock [seconds] off the device's (mGBA's and melonDS's), kept for every reset / state load. */
+    /** GAME CLOCK: the game's clock [seconds] off the device's (mGBA's, melonDS's and DSperate's), kept for every reset / state load. */
     external fun pkSetClockOffset(seconds: Long)
 
     /** PLAYER LOOK: the player's sprite set up again from its graphics record, as the game does getting on a bike (a
@@ -141,6 +153,17 @@ object MgbaCore {
     /** Which battle menu HIDE BATTLE MENU left off the last frame drawn: 160 = the action menu, 320 = the moves, 0 = none
      * (off, no battle menu up, a double battle / the Safari Zone, a shape it didn't know). Emu thread. */
     external fun pkBattleMenuHidden(): Int
+
+    /** GAME FONT: how many of the game's own fonts its ROM gave; 0 = its text can't be found on the picture. Emu thread. */
+    external fun pkTextOpen(): Int
+
+    /** The text on the last frame ([com.pokedaisy.app.companion.data.ScreenText] has the layout of [out]), but in the box at
+     * [x], [y] ([w] 0 = none); how many stretches. Emu thread, after [pkRunFrame]. */
+    external fun pkTextScan(letters: ByteArray, x: Int, y: Int, w: Int, h: Int, out: ByteArray): Int
+
+    /** Takes that text out of [frame], a copy of the frame or of EXPAND's window ([w] x [h]), where the frame's first pixel is
+     * at [dx], [dy]. Emu thread, before the next [pkRunFrame]. */
+    external fun pkTextErase(frame: java.nio.ByteBuffer, w: Int, h: Int, dx: Int, dy: Int)
 
     /** Why the menu hidden on the last frame had no two-screens sign (0 = it had one): 1 no room in the box, 2 too few free
      * tiles, 3 its tiles in use on screen, 4 the text's colours not found. For debug logs. Emu thread. */
@@ -204,6 +227,21 @@ object MgbaCore {
     external fun pkWideHeight(): Int
     /** WIDE: draw the next frame's window, or (false) only keep its RAM - a frame the screen won't show. Emu thread. */
     external fun pkWideSetDraw(draw: Boolean)
+    /** Direct ByteBuffer that native WIDE renders into directly (zero-copy publish), or null to use internal buffer. */
+    external fun pkWideSetOut(buf: ByteBuffer?)
+    /** True if the last WIDE frame was rendered directly into the buffer set via [pkWideSetOut]. */
+    external fun pkWideUsedOut(): Boolean
+    /** The DS bottom screen's change count, bumped when its picture differs from the last one seen (pk_nds.h's
+     * pk_nds_bottom_changes: one compare for every DS core). Emu thread, once per frame. */
+    external fun pkNdsBottomChanges(): Int
+    /** Optional caller-owned direct ByteBuffer for zero-copy DS top-screen RGBA conversion; returns true if accepted. */
+    external fun pkNdsSetTopOut(buf: ByteBuffer?, capBytes: Int): Boolean
+    /** True if the last DS frame wrote its top screen directly into the buffer set via [pkNdsSetTopOut]. */
+    external fun pkNdsUsedTopOut(): Boolean
+    /** Copies the last DS frame's top screen into [pkVideoBuffer] when zero-copy output skipped it (thumbnails/watch). */
+    external fun pkNdsSyncTop()
+    /** Tells the DS core whether any view is currently showing the bottom screen. Emu thread. */
+    external fun pkNdsSetBottomNeeded(needed: Boolean)
     /** EXPAND MENUS ([Prefs.expandMenus]): a menu screen's sides wide, or (false, the default) plain black. Any thread. */
     external fun pkWideMenuWide(wide: Boolean)
     /** WIDE: the last frame was only noted ([pkWideSetDraw] false): nothing new to put on screen. Emu thread. */
@@ -313,9 +351,9 @@ object MgbaCore {
     /** DS CPU BOOST: the emulated ARM9 at twice the DS's clock - a game's own slow frames (HeartGold walking) go. Emu thread. */
     external fun pkNdsCpuBoost(on: Boolean)
 
-    /** DS 60 FPS: the 30 fps 3D's in-between scenes (nds/pk_nds_smooth.cpp; melonDS only, EXPAND's margins too). Emu thread. */
+    /** DS 60 FPS: the 30 fps 3D's in-between scenes (nds/pk_nds_smooth.cpp; melonDS and DSperate, EXPAND's margins too). Emu thread. */
     external fun pkNdsSmooth(on: Boolean)
-    /** BATTLE ZOOM: a Gen 5 battle's 3D [percent] / 100 times further back (melonDS's GPU3D::PkZoom, eased). Emu thread. */
+    /** BATTLE ZOOM: a Gen 5 battle's 3D [percent] / 100 times further back (melonDS's GPU3D::PkZoom, DSperate's Gpu3D::pk_zoom, eased). Emu thread. */
     external fun pkNdsBattleZoom(percent: Int)
 
     /** DS CORE (companion.DsCore): the DS core the next [pkInit] of a DS cart starts, companion.DsCore.CORE_*. Emu thread. */
@@ -370,6 +408,10 @@ object MgbaCore {
      * and its texels wide / high into [out] (6). False when not known. Any thread. */
     external fun pkNdsGlFrameInfo(timestamp: Long, out: IntArray): Boolean
 
+    /** A DS game played on its lower screen (Pokemon Conquest) comes with that one as the main picture, EXPAND's: this app
+     *  takes the stylus there too ([EmulatorView.dsPoint]). Before a game starts. */
+    external fun pkNdsMainFirst(on: Boolean)
+
     /** The cart's wild encounter rates by map header id, [map, grass, surf] triples (Gen4World.wildRates): WILD ENCOUNTERS
      *  back on restores a map's from here. Emu thread, once the DS core is up. */
     external fun pkNdsWildRates(triples: IntArray)
@@ -379,8 +421,9 @@ object MgbaCore {
     external fun pkNdsKeepItcm(addr: Int, bytes: ByteArray)
 
     /** OTHER VERSION (HeartGold / SoulSilver): [map, offset, own species, other species] quads (Gen4World.otherVersionSlots),
-     *  empty = off. Emu thread, once the DS core is up. */
-    external fun pkNdsOtherVersion(quads: IntArray)
+     *  empty = a game without it; off puts this game's own species back. Kept for the process: every DS game's start calls
+     *  it. Emu thread, once the DS core is up. */
+    external fun pkNdsOtherVersion(quads: IntArray, on: Boolean)
 
     /** WILD PIN on a DS game (every core): Gen 5 [zone, first slot, species, min, max, the cart's slot words...] (each
      *  species | min << 16 | max << 24); Gen 4 [map, -1, species, min, max, (offset | width << 16 | check << 24, orig,

@@ -176,6 +176,60 @@ class NuzlockeTrackerTest {
         assertTrue(t.run.isDead(0x1111))
     }
 
+    private val nincada = NuzlockePartyMon(personality = 0x4444, species = 301, name = "NINCADA", level = 19, hp = 30, maxHp = 30)
+    private val ninjask = nincada.copy(species = 302, name = "NINJASK", level = 20, hp = 40, maxHp = 40)
+    private val shedinja = nincada.copy(species = 303, name = "SHEDINJA", level = 20, hp = 1, maxHp = 1)
+
+    /** A Ninjask and the Shedinja left behind as it evolved: one personality, two Pokémon of the run. */
+    @Test
+    fun aNinjaskAndItsShedinjaAreTwoOfTheRun() {
+        val t = NuzlockeTracker()
+        t.feed(field(starter, area = 1))
+        t.feed(field(starter, nincada, area = 1))
+        val caught = setOf(4, 301)
+        t.feed(field(starter, nincada, area = 7, caught = caught))
+        // It evolves in area 7: the new one isn't a gift, so the area isn't used up, and it comes from where its twin did.
+        assertTrue(t.feed(field(starter, ninjask, shedinja, area = 7, caught = caught + setOf(302, 303))).isEmpty())
+        assertEquals(null, t.run.encounterAt(7))
+        assertEquals(listOf("STARTER", "NINJASK", "SHEDINJA"), t.run.mons.map { it.name })
+        assertEquals("ROUTE 1", t.run.mons[2].areaName)
+        // Nothing changes from sample to sample.
+        val settled = t.run
+        t.feed(field(shedinja, ninjask, starter, area = 7))
+        assertEquals(settled, t.run)
+        // Shedinja faints with Ninjask beside it.
+        t.feed(field(starter, ninjask, shedinja.copy(hp = 0), area = 7))
+        assertEquals(NuzlockeEvent.Died("SHEDINJA"), t.feed(field(starter, ninjask, shedinja.copy(hp = 0), area = 7)).single())
+        assertTrue(t.run.isDead(0x4444, 303))
+        assertFalse(t.run.isDead(0x4444, 302))
+        assertEquals(listOf("STARTER", "NINJASK"), t.run.alive.map { it.name })
+        // The living one keeps its level up to date, and the pair survives the round trip.
+        t.feed(field(starter, ninjask.copy(level = 21), area = 7))
+        assertEquals(21, t.run.mons[1].level)
+        assertEquals(t.run, NuzlockeRun.decode(t.run.encode()))
+    }
+
+    /** The one with no other in the party: its faint is its own, not its boxed twin's. */
+    @Test
+    fun aFaintWithTheTwinInThePcIsItsOwn() {
+        val t = NuzlockeTracker()
+        t.feed(field(starter, ninjask, shedinja))
+        t.feed(field(starter, shedinja))
+        repeat(2) { t.feed(field(starter, shedinja.copy(hp = 0))) }
+        assertTrue(t.feed(field(starter, ninjask)).isEmpty())
+        assertTrue(t.run.isDead(0x4444, 303))
+        assertFalse(t.run.isDead(0x4444, 302))
+    }
+
+    /** A run from before the two were told apart: one entry between them. */
+    @Test
+    fun anOldRunsOneEntryBecomesTwo() {
+        val old = NuzlockeRun(mons = listOf(NuzlockeMon(0x4444, 303, "SHEDINJA", 20, "ROUTE 1", dead = true, diedIn = "ROUTE 2", diedLevel = 20)))
+        val t = NuzlockeTracker(old)
+        t.feed(field(ninjask, shedinja.copy(hp = 0)))
+        assertEquals(listOf(303 to true, 302 to false), t.run.mons.map { it.species to it.dead })
+    }
+
     @Test
     fun aTornReadDoesNotKill() {
         val t = NuzlockeTracker()

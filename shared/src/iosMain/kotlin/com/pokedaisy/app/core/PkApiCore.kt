@@ -93,6 +93,7 @@ import com.pokedaisy.app.core.pkapi.pk_nds_active
 import com.pokedaisy.app.core.pkapi.pk_nds_bgm
 import com.pokedaisy.app.core.pkapi.pk_nds_bgm_state
 import com.pokedaisy.app.core.pkapi.pk_nds_bottom
+import com.pokedaisy.app.core.pkapi.pk_nds_bottom_changes
 import com.pokedaisy.app.core.pkapi.pk_nds_core
 import com.pokedaisy.app.core.pkapi.pk_nds_fade
 import com.pokedaisy.app.core.pkapi.pk_nds_frame_drawn
@@ -435,6 +436,10 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
 
     /** Bottom screen RGBA8888 framebuffer (256x192 words), or null with no DS game up. Emu thread. */
     fun ndsBottom(): COpaquePointer? = if (pk_nds_active()) pk_nds_bottom() else null
+
+    /** The bottom screen's change count (pk_nds_bottom_changes, the same compare for every DS core): an unchanged number
+     * since the last frame taken = the same picture. Emu thread, once per frame. */
+    fun ndsBottomChanges(): UInt = pk_nds_bottom_changes()
 
     /** Stylus input on the bottom screen (0..255, 0..191), or lifted when [down] is false. Any thread. */
     fun ndsTouch(down: Boolean, x: Int, y: Int) = pk_nds_touch(down, x, y)

@@ -576,6 +576,12 @@ static void closed_ball_render(struct pd_canvas* c, const void* arg) {
 }
 
 void ui_gen5_closed_ball(struct pd_canvas* c) {
+    struct pd_canvas low;
+    if (pd_units_begin(c, &low)) { // the game's own drawing: a unit a pixel
+        ui_gen5_closed_ball(&low);
+        pd_units_end(c, &low);
+        return;
+    }
     static struct runs kept;
     runs_show(&kept, c, closed_ball_render, NULL, 0, 0, 0, 0);
 }
@@ -900,6 +906,12 @@ static void party_picker5(struct pd_ui* ui, struct pd_canvas* c, const struct g5
 // ---- The pane -----------------------------------------------------------------------------------------------------------
 
 void ui_battle_gen5(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* game, const struct pd_snapshot* s, bool busy) {
+    struct pd_canvas low;
+    if (pd_units_begin(c, &low)) { // the game's own drawing: a unit a pixel
+        ui_battle_gen5(ui, &low, game, s, busy);
+        pd_units_end(c, &low);
+        return;
+    }
     const struct g5 gg = g5_of(c->w, c->h);
     const struct g5* g = &gg;
     bool hints = ui_battle_hints_on(ui);

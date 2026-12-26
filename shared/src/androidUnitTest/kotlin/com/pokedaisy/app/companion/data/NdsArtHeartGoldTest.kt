@@ -49,7 +49,7 @@ class NdsArtHeartGoldTest {
             for (frame in 0..1) assertTrue(File(dir, "regionmap/${PokegearMap.cursor(frame)}.png").isFile)
             // the DEX: a page a species, from the cart's own text and data
             val dex = File(dir, NdsArt.HEARTGOLD_DEX).readLines()
-            assertEquals(493, dex.size)
+            assertEquals(493 + 12, dex.size)                    // and a row a form (DsForms)
             val bulbasaur = dex.first().split('\t')
             assertEquals(listOf("1", "Seed Pokémon"), bulbasaur.take(2))
             assertEquals(listOf("7", "69"), bulbasaur.subList(3, 5))   // 0.7 m, 6.9 kg

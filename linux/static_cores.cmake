@@ -28,7 +28,8 @@ set(PD_STATIC_CORE_LIBS)
 
 option(POCKET_STATIC_DS "With POCKET_STATIC_CORES: link a DS core in too" OFF)
 # Which: MELONDS (the app's own DS engine, windows/ds-core: EXPAND and the full companion, melonDS's recompiler where the
-# host has one) or DSPERATE (linux/libretro-ds, without its recompiler).
+# host has one) or DSPERATE (linux/libretro-ds, without its recompiler: DSperate beside melonDS is
+# POCKET_STATIC_DS_DSPERATE below).
 set(POCKET_STATIC_DS_CORE MELONDS CACHE STRING "The linked-in DS core: MELONDS or DSPERATE")
 if(POCKET_STATIC_DS)
   enable_language(CXX) # the DS core is C++: the host links the C++ runtime for it
@@ -70,6 +71,27 @@ if(POCKET_STATIC_DS)
       BUILD_BYPRODUCTS ${PD_DSI_BIN}/pokedaisy_dsi_core.o)
     list(APPEND PD_STATIC_CORE_OBJECTS ${PD_DSI_BIN}/pokedaisy_dsi_core.o)
     list(APPEND PD_STATIC_CORE_TARGETS pd_static_dsi)
+  endif()
+  # POCKET_STATIC_DS_DSPERATE (the Switch): DSperate beside the melonDS core, under its own name
+  # (pokedaisy_ds_dsperate_libretro, entry points pd_dsp_retro_*), for the host's DS CORE. On the Switch with its
+  # recompiler (switch/dsperate); a PC's build interprets.
+  option(POCKET_STATIC_DS_DSPERATE "With the melonDS DS core: link DSperate too, for DS CORE" OFF)
+  if(POCKET_STATIC_DS_DSPERATE AND NOT POCKET_STATIC_DS_CORE STREQUAL "DSPERATE")
+    set(PD_DSP_BIN ${CMAKE_BINARY_DIR}/static-dsp)
+    set(PD_DSP_JIT OFF)
+    if(NINTENDO_SWITCH)
+      set(PD_DSP_JIT ON)
+    endif()
+    ExternalProject_Add(pd_static_dsp
+      SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/libretro-ds
+      BINARY_DIR ${PD_DSP_BIN}
+      CMAKE_ARGS ${PD_CORE_ARGS} -DDSPERATE_JIT=${PD_DSP_JIT} -DPD_DS_OBJECT=pokedaisy_dsp_core -DPD_DS_PREFIX=pd_dsp_
+      BUILD_COMMAND ${PD_CORE_BUILD} ${PD_DSP_BIN} --target pokedaisy_dsp_core --parallel ${PD_CORE_JOBS}
+      INSTALL_COMMAND ""
+      BUILD_ALWAYS ON
+      BUILD_BYPRODUCTS ${PD_DSP_BIN}/pokedaisy_dsp_core.o)
+    list(APPEND PD_STATIC_CORE_OBJECTS ${PD_DSP_BIN}/pokedaisy_dsp_core.o)
+    list(APPEND PD_STATIC_CORE_TARGETS pd_static_dsp)
   endif()
   if(NOT POCKET_STATIC_DS_CORE STREQUAL "DSPERATE")
     list(APPEND PD_STATIC_CORE_LIBS ZLIB::ZLIB)

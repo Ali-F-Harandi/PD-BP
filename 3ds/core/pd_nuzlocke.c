@@ -29,10 +29,44 @@ const struct pd_nuz_encounter* pd_nuz_encounter_at(const struct pd_nuz_run* r, i
     return NULL;
 }
 
-static struct pd_nuz_mon* mon_of(struct pd_nuz_run* r, uint32_t personality) {
-    if (!personality) return NULL;
+static struct pd_nuz_mon* mon_exact(struct pd_nuz_run* r, uint32_t personality, int species) {
     for (int i = 0; i < r->monCount; i++)
-        if (r->mons[i].personality == personality) return &r->mons[i];
+        if (r->mons[i].personality == personality && r->mons[i].species == species) return &r->mons[i];
+    return NULL;
+}
+
+static struct pd_nuz_mon* mon_of(struct pd_nuz_run* r, uint32_t personality, int species) {
+    if (!personality) return NULL;
+    struct pd_nuz_mon* m = mon_exact(r, personality, species);
+    for (int i = 0; i < r->monCount && !m; i++)
+        if (r->mons[i].personality == personality) m = &r->mons[i];
+    return m;
+}
+
+// Whether one of the party's first [count] is [personality] as [species].
+static bool in_party(const struct pd_nuz_sample* s, int count, uint32_t personality, int species) {
+    for (int i = 0; i < count; i++)
+        if (s->party[i].personality == personality && s->party[i].species == species && !s->party[i].egg) return true;
+    return false;
+}
+
+// Party slot [slot]'s entry of the run, or NULL (Nuzlocke.kt's entryOf): its personality's, unless that one is another
+// Pokémon of this party - a Ninjask and the Shedinja left behind as it evolved share one.
+static struct pd_nuz_mon* mon_for(struct pd_nuz_run* r, const struct pd_nuz_sample* s, int slot) {
+    const struct pd_nuz_party* p = &s->party[slot];
+    if (!p->personality) return NULL;
+    struct pd_nuz_mon* m = mon_exact(r, p->personality, p->species);
+    if (m) return m;
+    int before = 0; // of the party's with this personality and no entry of their own, those ahead of it
+    for (int i = 0; i < s->partyCount; i++) {
+        const struct pd_nuz_party* q = &s->party[i];
+        if (q->personality != p->personality || q->egg || !q->species) continue;
+        if (q->species == p->species) break;
+        if (!in_party(s, i, q->personality, q->species) && !mon_exact(r, q->personality, q->species)) before++;
+    }
+    for (int i = 0; i < r->monCount; i++)
+        if (r->mons[i].personality == p->personality && !in_party(s, s->partyCount, p->personality, r->mons[i].species) && !before--)
+            return &r->mons[i];
     return NULL;
 }
 
@@ -54,11 +88,12 @@ void pd_nuz_reset(struct pd_nuz_tracker* t, const struct pd_nuz_run* run) {
     t->caughtBefore = -1;
 }
 
-static int* hp_slot(struct pd_nuz_tracker* t, uint32_t personality, bool last) {
+static int* hp_slot(struct pd_nuz_tracker* t, uint32_t personality, int species, bool last) {
     for (int i = 0; i < t->hpCount; i++)
-        if (t->hp[i].personality == personality) return last ? &t->hp[i].lastHp : &t->hp[i].zeroHp;
+        if (t->hp[i].personality == personality && t->hp[i].species == species) return last ? &t->hp[i].lastHp : &t->hp[i].zeroHp;
     if (t->hpCount == 12) memmove(&t->hp[0], &t->hp[1], sizeof(t->hp[0]) * 11), t->hpCount--;
     t->hp[t->hpCount].personality = personality;
+    t->hp[t->hpCount].species = species;
     t->hp[t->hpCount].zeroHp = 0;
     t->hp[t->hpCount].lastHp = -1;
     t->hpCount++;
@@ -91,7 +126,7 @@ static void settle(struct pd_nuz_tracker* t, int area, const struct pd_nuz_sampl
         snprintf(text, sizeof text, "%s joins the run", joined ? joined->name : t->pendingFoe);
         event(events, text);
         // The catch joined where it was met.
-        struct pd_nuz_mon* m = joined ? mon_of(&t->run, joined->personality) : NULL;
+        struct pd_nuz_mon* m = joined ? mon_of(&t->run, joined->personality, joined->species) : NULL;
         if (m) copy_name(m->areaName, e->areaName);
     }
 }
@@ -108,16 +143,18 @@ bool pd_nuz_feed(struct pd_nuz_tracker* t, const struct pd_nuz_sample* s, struct
     for (int i = 0; i < s->partyCount; i++) {
         const struct pd_nuz_party* p = &s->party[i];
         if (!p->personality || !p->species || p->egg) continue;
-        struct pd_nuz_mon* m = mon_of(r, p->personality);
+        struct pd_nuz_mon* m = mon_for(r, s, i);
         if (!m) {
             if (r->monCount == PD_NUZ_MONS) continue;
+            // Left behind by its twin's evolution: it came from where that one did.
+            const struct pd_nuz_mon* twin = mon_of(r, p->personality, p->species);
             m = &r->mons[r->monCount++];
             memset(m, 0, sizeof(*m));
             m->personality = p->personality;
             m->species = p->species;
             m->level = p->level;
             copy_name(m->name, p->name);
-            copy_name(m->areaName, first ? "" : s->areaName);
+            copy_name(m->areaName, twin ? twin->areaName : first ? "" : s->areaName);
             changed = true;
         } else if (!m->dead && (strcmp(m->name, p->name) || m->level != p->level || m->species != p->species)) {
             copy_name(m->name, p->name);
@@ -138,7 +175,7 @@ bool pd_nuz_feed(struct pd_nuz_tracker* t, const struct pd_nuz_sample* s, struct
     if (s->inBattle && !t->battleJudged && foeIsThisBattles && s->foeSpecies && s->trainer >= 0) {
         t->battleJudged = true;
         for (int i = 0; i < s->partyCount; i++) {
-            struct pd_nuz_mon* m = mon_of(r, s->party[i].personality);
+            struct pd_nuz_mon* m = mon_for(r, s, i);
             if (m && m->dead && s->party[i].hp > 0) {
                 snprintf(text, sizeof text, "%s is out of the run: leave it in the PC", m->name);
                 event(events, text);
@@ -179,10 +216,10 @@ bool pd_nuz_feed(struct pd_nuz_tracker* t, const struct pd_nuz_sample* s, struct
     for (int i = 0; i < s->partyCount; i++) {
         const struct pd_nuz_party* p = &s->party[i];
         if (!p->personality || p->egg) continue;
-        struct pd_nuz_mon* m = mon_of(r, p->personality);
+        struct pd_nuz_mon* m = mon_for(r, s, i);
         if (!m) continue;
-        int* zero = hp_slot(t, p->personality, false);
-        int* last = hp_slot(t, p->personality, true);
+        int* zero = hp_slot(t, p->personality, p->species, false);
+        int* last = hp_slot(t, p->personality, p->species, true);
         if (p->hp == 0 && p->maxHp > 0) {
             ++*zero;
             if (!m->dead && *zero >= FAINT_SAMPLES) {
@@ -219,8 +256,8 @@ void pd_nuz_set_outcome(struct pd_nuz_run* r, int area, int outcome) {
     }
 }
 
-void pd_nuz_set_dead(struct pd_nuz_run* r, uint32_t personality, bool dead, const char* where) {
-    struct pd_nuz_mon* m = mon_of(r, personality);
+void pd_nuz_set_dead(struct pd_nuz_run* r, uint32_t personality, int species, bool dead, const char* where) {
+    struct pd_nuz_mon* m = mon_of(r, personality, species);
     if (!m) return;
     m->dead = dead;
     copy_name(m->diedIn, dead ? where : "");

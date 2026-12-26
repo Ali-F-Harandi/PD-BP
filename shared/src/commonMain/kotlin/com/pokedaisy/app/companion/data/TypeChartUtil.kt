@@ -50,23 +50,28 @@ internal fun reversedPct(pct: Int): Int = when (pct) {
  * Combined effectiveness of an attacking type against a (possibly dual- or, in Too Many Types 2, triple-typed) defender:
  * each defending type's matchup multiplied, turned around first against a REVERSE-type defender ([reversedPct]).
  */
-fun typeMultiplierPct(atkType: Int, defType1: Int, defType2: Int, defType3: Int = TYPE_NONE): Int {
+fun typeMultiplierPct(atkType: Int, defType1: Int, defType2: Int, defType3: Int = TYPE_NONE): Int =
+    typeMultiplierPct(activeTypeEffectiveness, activeReverseType, atkType, defType1, defType2, defType3)
+
+/** [typeMultiplierPct] by a [chart] of the caller's ([TypeTable]), [rev] its REVERSE type or TYPE_NONE. */
+internal fun typeMultiplierPct(chart: Map<Int, Int>, rev: Int, atkType: Int, defType1: Int, defType2: Int, defType3: Int = TYPE_NONE): Int {
     val has2 = defType2 != TYPE_NONE && defType2 != defType1
     val has3 = defType3 != TYPE_NONE && defType3 != defType1 && defType3 != defType2
-    val rev = activeReverseType
     val reverse = rev != TYPE_NONE && (defType1 == rev || (has2 && defType2 == rev) || (has3 && defType3 == rev))
-    val s1 = singleTypeMultiplierPct(atkType, defType1)
+    val s1 = chart.against(atkType, defType1)
     var pct = if (reverse) reversedPct(s1) else s1
     if (has2) {
-        val s2 = singleTypeMultiplierPct(atkType, defType2)
+        val s2 = chart.against(atkType, defType2)
         pct = pct * (if (reverse) reversedPct(s2) else s2) / 100
     }
     if (has3) {
-        val s3 = singleTypeMultiplierPct(atkType, defType3)
+        val s3 = chart.against(atkType, defType3)
         pct = pct * (if (reverse) reversedPct(s3) else s3) / 100
     }
     return pct
 }
+
+private fun Map<Int, Int>.against(atkType: Int, defType: Int): Int = this[atkType * 100 + defType] ?: 100
 
 private val MOVE_KEY_LATIN = CharArray(0x250) { code ->
     val c = code.toChar()
@@ -402,6 +407,7 @@ fun itemDescription(id: Int): String = when (activeGame) {
     GameKind.CRYSTAL_LEGACY, GameKind.AMBROSIA -> activeGen2.pokedex?.gen2?.let { Gen2Dex.itemDescription(it, id) }.orEmpty()
     // Mystery Dungeon: the cart's own words, read once and cached (PmdArt.loadItemText).
     GameKind.PMD_RED, GameKind.PMD_SKY, GameKind.PMD_TIME, GameKind.PMD_DARKNESS -> PmdArt.itemDescription(id)
+    GameKind.CONQUEST -> ConquestArt.itemDescription(id - 1)
     // The DS games': the cart's own bag text, read with its names (NdsArt.Names.itemText; a TM's is its move's). Until
     // 1.7.0 beta 2 they had none: the bag showed "TM27" and nothing else (a player's report, Platinum).
     else -> if (activeGame.isDsGame) NdsArt.names?.itemText(id).orEmpty() else RomItemText.description(id)
@@ -427,6 +433,7 @@ val activePocketOrder: List<Int> get() = kitPocketOrder ?: when {
     // their Medicine, Mail and Battle Items get a tab rather than showing under ALL alone.
     activeGame == GameKind.PLATINUM -> PLATINUM_BAG_POCKET_ORDER
     activeGame.isGen5 -> GEN5_BAG_POCKET_ORDER
+    activeGame.isConquest -> CONQUEST_BAG_POCKET_ORDER
     else -> pocketOrder
 }
 
@@ -438,6 +445,9 @@ val PLATINUM_BAG_POCKET_ORDER: List<Int> = listOf(
 /** Black / White and their sequels' bag: five pockets (Gen5Reader's; Poké Balls sit in Items), in the game's order. */
 val GEN5_BAG_POCKET_ORDER: List<Int> = listOf(POCKET_ITEMS, POCKET_MEDICINE, POCKET_TM_HM, POCKET_BERRIES, POCKET_KEY_ITEMS)
 
+/** Pokemon Conquest's list, by the kind each item's record has: 0 used once in battle, 1 kept on a Warrior, 2 used on one, 3 the rest. */
+val CONQUEST_BAG_POCKET_ORDER: List<Int> = listOf(POCKET_BATTLE_ITEMS, POCKET_HELD, POCKET_BOOSTS, POCKET_TREASURES)
+
 fun pocketLabel(pocket: Int): String = when (pocket) {
     POCKET_ITEMS -> "Items"
     POCKET_POKE_BALLS -> "Poke Balls"
@@ -448,6 +458,9 @@ fun pocketLabel(pocket: Int): String = when (pocket) {
     POCKET_MAIL -> "Mail"
     POCKET_BATTLE_ITEMS -> "Battle Items"
     POCKET_MEGA_STONES -> "Mega Stones"
+    POCKET_HELD -> "Held Items"
+    POCKET_BOOSTS -> "Boosts"
+    POCKET_TREASURES -> "Treasures"
     else -> "Items"
 }
 

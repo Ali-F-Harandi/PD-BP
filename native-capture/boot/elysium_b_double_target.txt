@@ -1,0 +1,95 @@
+# Elysium v2.5.0 Part B on a retail FireRed save (a public one, Raheem 34h): a double battle against JIM & LARA (trainer 21),
+# trainerbattle 5C 03 run through FireRed rev 0's ScriptContext_SetupScript (0x08069AE5), after the retail boot past the quest
+# log recap. Then battler 0's FIGHT and its first move (gMoveSelectionCursor 0x02023FFC written 0): the target screen, its cursor
+# (0x03004FF4) on battler 1. Checked from here (2026-12-21): RIGHT walks 1 -> 2 -> 3 -> 1, A on battler 3 knocked it out; a move
+# that may also hit its user (target 2) walks all four; B on battler 2's action menu goes back to battler 0's.
+wait 120
+press START
+wait 30
+press A
+wait 60
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+wait 60
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+wait 320
+poke32 0x0203ff00 0x0015035c
+poke32 0x0203ff04 0xee140000
+poke32 0x0203ff08 0x00020823
+call 0x08069AE5 0x0203FF00
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 600
+poke8 0x02023FF8 0
+press A
+wait 40
+poke8 0x02023FFC 0
+press A
+wait 40

@@ -138,6 +138,7 @@ struct pd_gb_icons {
     int eggIcon;
 };
 void pd_gb_icons_use(const struct pd_gb_icons* icons);
+const struct pd_gb_icons* pd_gb_icons_now(void);
 bool pd_gb_icon(const struct pd_game* g, int species, uint32_t* out);
 // Its two poses, one over the other (16 x 32, 512 ARGB).
 bool pd_gb_icon_frames(const struct pd_game* g, int species, uint32_t* out);

@@ -97,6 +97,7 @@ class GameViewController(
     internal val frameBuffer = IosFrameBuffer()
     /** Double-buffered 256x192 RGBA bottom screen staged on the emulator thread for Compose [NdsBottomScreen]. */
     val ndsBottomBuffer = IosNdsBottomBuffer()
+    private var ndsBottomTaken = UInt.MAX_VALUE   // the core's bottom change count when the buffer last took a frame
     /** True while the active native core is running a Nintendo DS cart (melonDS). */
     @Volatile var ndsActive: Boolean = false
         private set
@@ -412,7 +413,16 @@ class GameViewController(
             }
             staged = if (stagedWide) true else publishFallback()
         }
-        PkApiCore.ndsBottom()?.let { ndsBottomBuffer.publish(it) }
+        // The core counts the touch screen's changes: an unchanged count is the picture the buffer already has (unless it
+        // was cleared since), so no copy and no hash.
+        val bottomChanges = PkApiCore.ndsBottomChanges()
+        if (bottomChanges != ndsBottomTaken || ndsBottomBuffer.publishedFrames == 0L) {
+            val px = PkApiCore.ndsBottom()
+            if (px != null && !ndsBottomBuffer.held) {
+                ndsBottomBuffer.publish(px)
+                ndsBottomTaken = bottomChanges
+            }
+        }
         return staged
     }
 

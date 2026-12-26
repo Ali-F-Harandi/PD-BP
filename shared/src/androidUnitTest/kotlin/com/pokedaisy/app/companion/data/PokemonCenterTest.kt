@@ -65,6 +65,14 @@ class PokemonCenterTest {
             assertNull(c!!.nickname)
             assertNotNull(c.forget)
         }
+        // Gaia has even addresses among its specials: walked past, retail's own found where FireRed has them.
+        File(RETAIL_ROM_DIR + "Pokemon Gaia (v3.2).gba").takeIf { it.isFile }?.let { rom ->
+            val c = PokemonCenter.find(rom.toOkioPath())
+            assertNotNull(c)
+            assertEquals("0815FD60", hex(c!!.specials))
+            assertEquals(158, c.nickname)
+            assertEquals(221, c.forget)
+        }
         // A gcc pokeemerald-expansion build nobody has checked stays unmapped (only GCC_PROVEN's builds get a gcc result).
         File(RETAIL_ROM_DIR + "Pokemon Lazarus (v2.0).gba").takeIf { it.isFile }?.let { rom ->
             assertNull(PokemonCenter.find(rom.toOkioPath()))

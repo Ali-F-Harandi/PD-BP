@@ -77,6 +77,9 @@ RECHARGED = {
 # Modern Emerald v3.6 (FieldItems.kt's FIELD_ITEMS_MODERN_EMERALD): GetMonData, SetMonData, AddBagItem,
 # ArePlayerFieldControlsLocked, gPlayerParty, ScriptContext_SetupScript; its MON_DATA ids 1 past vanilla's.
 MODERN = {"MODERN_EMERALD": (0x08192AFC, 0x081930F0, 0x0812FCA4, 0x081D9370, 0x0201D9CC, 0x081D940C)}
+# FireRed Reignited v2.19.5 (gamedata/gen3/records/firered_reignited.toml, its build's ELF): GetMonData, SetMonData,
+# AddBagItem, ArePlayerFieldControlsLocked, gPlayerParty, ScriptContext_SetupScript; vanilla's MON_DATA ids.
+REIGNITED = {"FIRERED_REIGNITED": (0x08041150, 0x08041924, 0x080A1F84, 0x0806EAE0, 0x02024284, 0x0806EC6C)}
 # The hacks edited into retail's code in place (TmTeach.kt's tmFnsFor, Flash.kt's flashFnsFor): their host_roms.conf save,
 # boot script and the retail code they run (FireRed rev 0 / 1's or Emerald's tables). Their saves' parties and maps are their
 # own, so the TM screen is backed out of with B, and FLASH goes to the first dark map in the hack's own map table
@@ -86,12 +89,13 @@ MODERN = {"MODERN_EMERALD": (0x08192AFC, 0x081930F0, 0x0812FCA4, 0x081D9370, 0x0
 NO_FLASH = {"Rocket Edition", "Ash Gray", "Ash Gray Fork"}
 NO_TM = {"Amethyst 1.3.0", "Amethyst 1.4.1"}
 # Hacks whose saves hold a Pokemon that can learn HM05 (party slot): taught through the game's screens like the ports.
-TEACH_HACKS = {"Emerald Legacy": 0, "Modern Emerald": 0, "Recharged Emerald 2.2.5": 0, "Recharged Emerald 2.2.8": 0, "Recharged Emerald Rebalanced": 0}
+TEACH_HACKS = {"FireRed Reignited": 1, "Emerald Legacy": 0, "Modern Emerald": 0, "Recharged Emerald 2.2.5": 0, "Recharged Emerald 2.2.8": 0, "Recharged Emerald Rebalanced": 0}
 HACKS = {
     "Ultra Violet": ("ultra_violet", "default.txt", "FR0"), "Rocket Edition": ("rocket_edition", "firered_hack.txt", "FR0"),
     "Ash Gray": ("ash_gray", "firered_hack.txt", "FR0"), "Ash Gray Fork": ("ash_gray_fork", "firered_hack.txt", "FR0"),
     "Ghost Grey 1.0.4": ("ghost_grey", "ghost_grey.txt", "FR0"), "Ghost Grey 1.0.2": ("ghost_grey_v102", "ghost_grey.txt", "FR0"),
     "Ghost Grey 1.0.1": ("ghost_grey_v101", "ghost_grey.txt", "FR0"),
+    "Phoenix Red": ("phoenix_red", "firered_hack.txt", "FR0"),
     "Let's Go Pikachu": ("lets_go_pikachu", "lets_go.txt", "FR0"), "Let's Go Eevee": ("lets_go_eevee", "lets_go.txt", "FR0"),
     "Let's Go Pikachu TO": ("lets_go_pikachu_translation", "lets_go.txt", "FR0"),
     "Let's Go Eevee TO": ("lets_go_eevee_translation", "lets_go.txt", "FR0"),
@@ -103,7 +107,7 @@ HACKS = {
     "GS Chronicles": ("gs_chronicles", "gs_chronicles.txt", "FR0"),
     "FireRed Randomized rev 0": ("firered_randomized_rev0", "default.txt", "FR0"),
     "FireRed Randomized rev 1": ("firered_randomized", "default.txt", "FR1"),
-    "Glazed": ("glazed", "default.txt", "EM"), "Emerald Kaizo": ("emerald_kaizo", "default.txt", "EM"),
+    "Glazed": ("glazed", "default.txt", "EM"), "Emerald Kaizo": ("emerald_kaizo", "default.txt", "EM"), "RiverTeal": ("riverteal", "riverteal.txt", "EM"),
     "Emerald Randomized": ("emerald_randomized", "default.txt", "EM"),
     "Emerald Legacy": ("emerald_legacy", "default.txt", "EMERALD_LEGACY"),
     "Recharged Emerald 2.2.5": ("recharged_emerald_v225", "recharged_emerald.txt", "RECHARGED_EMERALD_V2_2_5"),
@@ -116,6 +120,7 @@ HACKS = {
     "SoulGold 1.2 Alt 2": ("soulgold_v12c", "default.txt", "SOULGOLD_V1_2C"),
     "SoulGold 1.2.1": ("soulgold_v121", "default.txt", "SOULGOLD_V1_2_1"),
     "Modern Emerald": ("modern_emerald_modern", "modern_emerald.txt", "MODERN_EMERALD"),
+    "FireRed Reignited": ("firered_reignited", "firered_reignited.txt", "FIRERED_REIGNITED"),
 }
 PARTY_STRIDE = 100
 
@@ -280,7 +285,7 @@ MAP_GROUPS_POOL = dict(FR0=0x0805524C, FR1=None, EM=0x08084AA4)
 MAP_GROUPS = dict(EMERALD_LEGACY=0x084AF90C,   # a rebuild's own gMapGroups (its ELF); the expansion hacks' from their GUIDE records
                   LAZARUS=0x08FAF098, IMPERIUM=0x08FC2F74, HEART_AND_SOUL=0x092DF5A4, SOULGOLD=0x09587364,
                   SOULGOLD_V1_2=0x09592634, SOULGOLD_V1_2B=0x09592590, SOULGOLD_V1_2C=0x095C04C0, SOULGOLD_V1_2_1=0x095CC3A8,
-                  MODERN_EMERALD=0x08CDEC28)
+                  MODERN_EMERALD=0x08CDEC28, FIRERED_REIGNITED=0x0838B86C)
 CAVE_OFF = {b: 0x16 for b in ("SOULGOLD", "SOULGOLD_V1_2", "SOULGOLD_V1_2B", "SOULGOLD_V1_2C", "SOULGOLD_V1_2_1")}
 
 
@@ -337,6 +342,9 @@ def targets():
     for game, (getmon, setmon, addbag, fcl, party, setup) in MODERN.items():
         bases[game] = (dict(getMonData=getmon, setMonData=setmon, addBagItem=addbag, fieldControlsLocked=fcl, party=party,
                             setupScript=setup, monShift=1), game)
+    for game, (getmon, setmon, addbag, fcl, party, setup) in REIGNITED.items():
+        bases[game] = (dict(getMonData=getmon, setMonData=setmon, addBagItem=addbag, fieldControlsLocked=fcl, party=party,
+                            setupScript=setup), game)
     for game, (getmon, setmon, fcl, party, setup, shift) in EXPANSION.items():
         bases[game] = (dict(getMonData=getmon, setMonData=setmon, addBagItem=None, fieldControlsLocked=fcl, party=party,
                             setupScript=setup, monShift=shift), game)

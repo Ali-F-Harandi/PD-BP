@@ -84,6 +84,42 @@ object ScreenShaders {
         }
     """.trimIndent()
 
+    /**
+     * [PLAIN] for the last pass onto the view, with mediump colour maths (less register pressure on Adreno) and
+     * only the coordinate at highp, where the GPU has highp in fragment shaders at all (GLES 2 makes it optional).
+     */
+    val PLAIN_FAST = """
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+        varying highp vec2 vUv;
+        #else
+        varying mediump vec2 vUv;
+        #endif
+        precision mediump float;
+        uniform sampler2D uTex;
+        void main() {
+            gl_FragColor = vec4(texture2D(uTex, vUv).rgb, 1.0);
+        }
+    """.trimIndent()
+
+    /**
+     * [PIXELS] with the texel position worked out per vertex (`vTexPos` = uv x texture size) and a precomputed
+     * `uInvTexSize`, so no division per pixel. Its vertex shader is the host's own (Android's `VERT_TEXPOS`).
+     */
+    val PIXELS_FAST = """
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+        varying highp vec2 vTexPos;
+        uniform highp vec2 uInvTexSize;
+        #else
+        varying mediump vec2 vTexPos;
+        uniform mediump vec2 uInvTexSize;
+        #endif
+        precision mediump float;
+        uniform sampler2D uTex;
+        void main() {
+            gl_FragColor = vec4(texture2D(uTex, (floor(vTexPos + 0.005) + 0.5) * uInvTexSize).rgb, 1.0);
+        }
+    """.trimIndent()
+
     /** SCREEN > OVERLAY's image, alpha and all (blended over the game: its window is see-through). */
     val OVERLAY = """
         $HEADER

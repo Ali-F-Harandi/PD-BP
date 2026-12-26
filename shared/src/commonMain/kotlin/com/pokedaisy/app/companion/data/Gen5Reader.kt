@@ -188,7 +188,44 @@ data class Gen5Battle(
     val offSubscreen: Int = 0x98,
     /** The GameSystem's pointer to the bag's cursor ([gen5BallCursor]); 0 = not mapped. */
     val offBagCursor: Int = 0,
+    /** This engine inside a Gen 4 game (Platinum Reforged): the battle's proc is found through the field's child app
+     * instead of a GameSystem. Null in Black, White and their sequels. */
+    val onGen4: Gen5BattleOnGen4? = null,
 )
+
+/**
+ * Black 2's battle engine as Platinum's child app ([Gen5Battle.onGen4]): the FieldSystem's process manager's child starts from
+ * [battleTemplate] (its first word, init, is copied into it) while such a battle runs, and only then is [procSysPtr] - a static
+ * in the battle's overlay - the proc system the engine's own proc hangs off ([Gen5Battle.offCurrentProc]). The proc's overlay id
+ * is -1 there, so the template says it's a battle; the main module's first word is the proc's param, which is checked too. The
+ * setup's parties are the engine's own 0xDC-byte records, made from the save's 0xEC-byte ones as the battle starts.
+ */
+data class Gen5BattleOnGen4(
+    val fieldSystemPtr: Long,
+    val battleTemplate: Long,
+    val procSysPtr: Long,
+    val offChild: Int = 4,
+)
+
+/** The running battle's proc ([Gen5Battle]), or null outside a battle. [p] reads a word. */
+internal fun gen5BattleProc(b: Gen5Battle, p: (Long) -> Long): Long? {
+    val on = b.onGen4
+    val ps = if (on == null) {
+        val gs = p(b.gameSystemPtr).takeIf { inMain(it) } ?: return null
+        p(gs + b.offProcSys)
+    } else {
+        val fs = p(on.fieldSystemPtr).takeIf { inMain(it) } ?: return null
+        val manager = p(fs).takeIf { inMain(it) } ?: return null
+        val child = p(manager + on.offChild).takeIf { inMain(it) } ?: return null
+        if (p(child) != p(on.battleTemplate)) return null
+        p(on.procSysPtr)
+    }
+    if (!inMain(ps)) return null
+    val proc = p(ps + b.offCurrentProc).takeIf { inMain(it) } ?: return null
+    if (on == null) return proc.takeIf { p(it + b.offProcOverlay) == b.battleOverlay.toLong() }
+    val main = p(proc + b.offProcWork)
+    return proc.takeIf { inMain(main) && p(main) == p(it + b.offProcParam) }
+}
 
 /**
  * The battle bag's memory on Black / White ([Gen4BallCursor], as [gen4BallCursor] reads it on the Gen 4 games): the cursor the
@@ -236,10 +273,7 @@ fun readGen5BattleInputAt(r: MemoryReader, b: Gen5Battle): Pair<Int, Int> =
 
 private fun gen5AskingBattler(r: MemoryReader, b: Gen5Battle): Int {
     fun p(a: Long) = u32(r.readCoreMemory(a, 4), 0)
-    val gs = p(b.gameSystemPtr)
-    val ps = if (inMain(gs)) p(gs + b.offProcSys) else 0
-    val proc = if (inMain(ps)) p(ps + b.offCurrentProc) else 0
-    if (!inMain(proc) || p(proc + b.offProcOverlay) != b.battleOverlay.toLong()) return BATTLE_POS_PLAYER_LEFT
+    val proc = gen5BattleProc(b, ::p) ?: return BATTLE_POS_PLAYER_LEFT
     val main = p(proc + b.offProcWork)
     val client = if (inMain(main)) p(main + b.offClient) else 0
     if (!inMain(client)) return BATTLE_POS_PLAYER_LEFT
@@ -251,11 +285,7 @@ private fun gen5AskingBattler(r: MemoryReader, b: Gen5Battle): Int {
 private fun readGen5BattleInputState(r: MemoryReader, b: Gen5Battle): Int {
     if (b.offView == 0) return BATTLE_INPUT_NONE
     fun p(a: Long) = u32(r.readCoreMemory(a, 4), 0)
-    val gs = p(b.gameSystemPtr)
-    if (!inMain(gs)) return BATTLE_INPUT_NONE
-    val ps = p(gs + b.offProcSys)
-    val proc = if (inMain(ps)) p(ps + b.offCurrentProc) else 0
-    if (!inMain(proc) || p(proc + b.offProcOverlay) != b.battleOverlay.toLong()) return BATTLE_INPUT_NONE
+    val proc = gen5BattleProc(b, ::p) ?: return BATTLE_INPUT_NONE
     val main = p(proc + b.offProcWork)
     val client = if (inMain(main)) p(main + b.offClient) else 0
     val adapter = if (inMain(client)) p(client + b.offAdapter) else 0
@@ -445,15 +475,17 @@ private fun decodeGen5BattleMon(b: ByteArray, o: Int, maxSpecies: Int, formSpeci
 
 /** [own]: the player's battle Pokemon by their place in the save's party ([GEN5_POKE_ID]): the game writes the save's
  * party only when the battle ends, so a Pokemon fainted or levelled up in it read as before until then. */
-private class Gen5BattleRead(
+internal class Gen5BattleRead(
     val mons: List<BattleMon>, val foes: List<Mon>, val foeActive: Int, val trainer: Boolean, val doubles: Boolean,
     val own: Map<Int, BattleMon> = emptyMap(), val plainDouble: Boolean = false,
+    /** The place each of [mons] has in the party it came from (its [GEN5_POKE_ID] modulo 6), -1 where there's none. */
+    val places: List<Int> = emptyList(),
 )
 
 /** [party] with the battle's own HP, max HP and level where a slot's species is the battle's (Boundless Black 2's companion
  * showed Pokemon fainted in the battle at full HP: Discord, 2026-12-04). Not where the battle set the level lower: a
  * facility's level 50 (the Battle Subway's) keeps the save's Pokemon, its stats and level together. */
-private fun List<Mon>.withBattle(own: Map<Int, BattleMon>): List<Mon> = mapIndexed { i, m ->
+internal fun List<Mon>.withBattle(own: Map<Int, BattleMon>): List<Mon> = mapIndexed { i, m ->
     // (In the form it has in the battle: one that changed there is still the same Pokemon.)
     own[i]?.takeIf { sameSpecies(it.species, m.species) && it.maxHp > 0 && it.level >= m.level }
         ?.let { b -> m.copy(species = b.species, level = b.level, hp = b.hp, maxHp = b.maxHp) } ?: m
@@ -467,7 +499,7 @@ private fun sameSpecies(a: Int, b: Int) = a == b || baseSpeciesOf(a) == baseSpec
 internal const val GEN5_POKE_ID = 0x19
 
 /** BTL_POKEPARAM's form as it is now (a Zen Mode's too; the one it came with is +0x1B's low five bits). Headless on Boundless
- * Black 2's Definitive Edition, one battle with four forms in turn: the only byte that was each one's number. */
+ * Black 2's Definitive Edition, one battle with four forms in turn, then on Black and Black 2 with three: the only byte that was each one's number. */
 private const val GEN5_POKE_FORM = 0x141
 private const val GEN5_POKE_READ = 0x142
 
@@ -482,10 +514,7 @@ private const val GEN5_POKE_READ = 0x142
  */
 fun gen5SwitchSlot(r: MemoryReader, b: Gen5Battle, personality: Long, slot: Int = -1): Int? {
     fun p(a: Long) = u32(r.readCoreMemory(a, 4), 0)
-    val gs = p(b.gameSystemPtr)
-    val ps = if (inMain(gs)) p(gs + b.offProcSys) else 0
-    val proc = if (inMain(ps)) p(ps + b.offCurrentProc) else 0
-    if (!inMain(proc) || p(proc + b.offProcOverlay) != b.battleOverlay.toLong()) return null
+    val proc = gen5BattleProc(b, ::p) ?: return null
     val param = p(proc + b.offProcParam)
     val main = p(proc + b.offProcWork)
     if (!inMain(param) || !inMain(main)) return null
@@ -505,14 +534,9 @@ fun gen5SwitchSlot(r: MemoryReader, b: Gen5Battle, personality: Long, slot: Int 
 }
 
 /** Null outside a battle (the field, a menu, the moments before the battle's proc runs). */
-private fun readGen5Battle(r: MemoryReader, b: Gen5Battle, maxSpecies: Int, formSpecies: ((Int, Int) -> Int)?): Gen5BattleRead? {
+internal fun readGen5Battle(r: MemoryReader, b: Gen5Battle, maxSpecies: Int, formSpecies: ((Int, Int) -> Int)?): Gen5BattleRead? {
     fun p(a: Long) = u32(r.readCoreMemory(a, 4), 0)
-    val gs = p(b.gameSystemPtr)
-    if (!inMain(gs)) return null
-    val ps = p(gs + b.offProcSys)
-    if (!inMain(ps)) return null
-    val proc = p(ps + b.offCurrentProc)
-    if (!inMain(proc) || p(proc + b.offProcOverlay) != b.battleOverlay.toLong()) return null
+    val proc = gen5BattleProc(b, ::p) ?: return null
     val param = p(proc + b.offProcParam)
     val main = p(proc + b.offProcWork)
     if (!inMain(param) || !inMain(main)) return null
@@ -552,7 +576,9 @@ private fun readGen5Battle(r: MemoryReader, b: Gen5Battle, maxSpecies: Int, form
         if (id < PARTY_SIZE) decodeGen5BattleMon(raw, 0, maxSpecies, formSpecies).takeIf { it.species != 0 }?.let { own[id] = it }
     }
     return Gen5BattleRead(mons, foes, foeOut.takeIf { it in foes.indices } ?: -1, competitor != 0, doubles, own,
-        plainDouble = rule == 1 && gen5PlainDouble(r, b, param, main))
+        plainDouble = rule == 1 && gen5PlainDouble(r, b, param, main),
+        places = listOf(member(0, 0), member(1, 0), if (second) member(0, 1) else null, if (second) member(1, 1) else null)
+            .map { a -> a?.let { u8(r.readCoreMemory(it + GEN5_POKE_ID, 1), 0) % 6 } ?: -1 })
 }
 
 fun readGen5Telemetry(r: MemoryReader, cfg: Gen5Config): Telemetry {
@@ -678,6 +704,7 @@ private fun emptyGen5Telemetry() = Telemetry(
 /** Pokémon Black (USA / Europe, IRBO rev 0, sha1 26ad0b99…): every address from headless captures of the user's save
  * (the field, a text box, the X menu, the party screen, a Battle Subway battle). */
 val GEN5_BLACK = Gen5Config(
+    formSpecies = DsForms::formSpecies,
     saveControlPtr = 0x020A7298,
     pokedexTables = POKEDEX_BLACK,
     gameSystemPtr = 0x02146248,

@@ -30,8 +30,18 @@ As nds_dump's: `wait N`, `keys K`, `press K`, `hold K N`, `touch X Y [N]`, `shot
 | `poke8` / `poke16` / `poke32 ADDR V` | A plain write into the game's RAM (`pk_ndsd_write`). |
 | `codewrite ADDR HEX` | Bytes into the game's code as the app's INSTANT TEXT / REUSABLE TMS write them (`pk_ndsd_code_write`: main RAM, or the ITCM from 0x01FFD000; the JIT told); prints 1 / 0. |
 | `scriptgo FILE` | Runs FILE's field script bytecode through `pk_nds_call`'s script job (nds_dump's command; Gen 4), e.g. a wild battle. |
+| `action N [A0..A3]` | One of `pk_nds_call`'s jobs as the app posts it (`pk_ndsd_action`; nds_dump's command and numbers) and its results. |
+| `post N [A0..A3]` | The same, armed with no frame run after it: for a `savestate` / `loadstate` over a job in flight. |
+| `itemfx ...`, `itcmkeep FILE ADDR` | nds_dump's: Gen 5's USE effect, and a hack's own ITCM bytes put back after each job. |
+| `clock SECONDS` | GAME CLOCK: the DS clock that many seconds off the device's, from now (`pk_ndsd_set_clock_offset`). |
+| `itcmdump FILE ADDR LEN` | The ITCM as it is now (from 0x01FFC000). |
 | `alwayscatch 1/0`, `lowhpquiet 1/0`, `fieldpoisonquiet 1/0`, `easyfishing 1/0`, `levelcap N`, `expshare MODE MASK` | The code helpers as the app hands them over (`pk_ndsd_set_*`), run by the glue after every frame (`pk_nds_helpers_tick`). |
 | `hmfree 1/0`, `hmowned MASK` | NO HMS NEEDED's hooks (`pk_nds_call_hm_free`, after every frame) and the HMs the bag holds (Gen 5's gate). |
+| `wide MX [MY]`, `wideshot FILE` | EXPAND with MX pixels either side and MY above and below (`wide 0` = off), and its picture (nds_dump's commands; `pk_nds_dsp_wide.cpp`). |
+| `battlezoom PERCENT` | BATTLE ZOOM: a Gen 5 battle's 3D that much further back, eased in (100 = the game's own view). |
+| `smooth 1/0`, `smoothcounts` | DS 60 FPS's in-between scenes (`pk_nds_dsp_smooth.cpp`) and what became of each since last asked (nds_dump's commands). |
+| `crashed` | Whether the game's own code has crashed (0 no, 1 yes, 2 right after a start or a state). |
+| `cpuboost 1/0` | DS CPU BOOST: the ARM9 at twice the DS's clock. |
 | `flush` | Writes a pending save now (1 if one was pending). |
 | `finishsave N` | Runs up to N frames until the game's save writes are done. |
 | `skip 1` / `skip 0` | Frames not drawn (fast-forward's) from here on / drawn again. |

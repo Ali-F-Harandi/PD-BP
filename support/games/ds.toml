@@ -297,6 +297,25 @@ manual_with = "Mystery Dungeon: Explorers of Sky"
   na = ["Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY", "Trainer card", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs", "Player look", "Shiny odds", "TMs from the bag", "FLASH", "Area map", "Wild pin"]
 
 [[game]]
+name = "Conquest"
+system = "DS"
+official = true
+manual = [
+  "Pokémon Conquest: the US cart (both releases), the European one and the Japanese one, with a companion of its own for your army, your kingdoms and your battles (see [Pokémon Conquest](conquest.md)).",
+]
+
+  [[game.tabs]]
+  versions = "USA rev 0 and 1, Europe, Japan"
+  yes = ["Party", "Bag", "Battle", "Map"]
+  part = ["Guide"]
+  no = ["Dex"]
+
+  [[game.features]]
+  versions = "USA rev 0 and 1, Europe, Japan"
+  yes = ["EXPAND"]
+  na = ["Field reads", "Battle buttons", "One-press picks", "POKéMON switch", "Field items", "FLY", "Trainer card", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs", "Player look", "Shiny odds", "TMs from the bag", "FLASH", "Area map", "Wild pin"]
+
+[[game]]
 name = "Origin HeartGold"
 system = "DS"
 manual = [
@@ -469,6 +488,47 @@ manual = [
   yes = ["FLY 107", "Field reads 107", "PC anywhere 107"]
   part = ["EXPAND 107", "Bike / surf 107", "Wild encounters 107"]
   no = ["Battle buttons 107", "One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Platinum Kaizo"
+system = "DS"
+manual = [
+  "Pokémon Platinum Kaizo, the hack: its Nightmare version.",
+]
+
+  [[game.tabs]]
+  versions = "Nightmare"
+  yes = ["Party", "Bag", "Map", "Dex"]
+  part = ["Battle"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "Nightmare"
+  notes = [130]
+  yes = ["EXPAND 130", "Battle buttons 130", "FLY 130", "Field reads 130", "PC anywhere 130"]
+  part = ["Bike / surf 130", "Wild encounters 130"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  na = ["Player look"]
+
+[[game]]
+name = "Platinum Reforged"
+system = "DS"
+manual = [
+  "Pokémon Platinum Reforged, the hack: version 0.7.4 beta.",
+]
+
+  [[game.tabs]]
+  versions = "0.7.4 beta"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
+
+  [[game.features]]
+  versions = "0.7.4 beta"
+  notes = [131]
+  yes = ["EXPAND 131", "Battle buttons 131", "POKéMON switch 131", "FLY 131", "Field reads 131", "PC anywhere 131"]
+  part = ["Bike / surf 131", "Wild encounters 131"]
+  no = ["One-press picks", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
   na = ["Player look"]
 
 [[game]]

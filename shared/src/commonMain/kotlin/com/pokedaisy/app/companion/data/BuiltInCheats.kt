@@ -6,8 +6,9 @@ package com.pokedaisy.app.companion.data
  * for any cheat). The engine runs [step] between frames.
  *
  * - [Kind.INFINITE_HP]: in a battle, your Pokémon's HP back to full every frame (gBattleMons[0] / [2], [BattleMonLayout]
- *   hp / maxHp). A single hit bigger than its whole HP still knocks it out, as with the usual codes.
- * - [Kind.INFINITE_PP]: in a battle, a move's PP put back to what it had when the battle started.
+ *   hp / maxHp) and its party record's with it ([PartyRefill]). A single hit bigger than its whole HP still knocks it out,
+ *   as with the usual codes.
+ * - [Kind.INFINITE_PP]: in a battle, a move's PP put back to what it had when the battle started, in both places too.
  * - [Kind.MAX_MONEY]: money held at the most the game allows ([NativeConfig.maxMoney]), stored as the game stores it
  *   (XORed with the save's key, [readMoney]'s way); the save keeps it once the game saves.
  *
@@ -51,10 +52,16 @@ object BuiltInCheats {
         if (!hackHeader && ((code to rev) in GEN5_CARTS || (code to rev) in GEN4_CARTS) ||
             code == BoundlessBlack2.CODE && BoundlessBlack2.gen5QolProven(boundless)) Kind.entries.toList() else emptyList()
 
+    /** The party records are looked at every this many frames of a battle: decoding them each frame is work, and a battle
+     * goes on for longer than this after its last move or hit. */
+    private const val PARTY_EVERY = 8
+
     /** One game's running state: each of your battlers' PP as it came out (by who it is: species and moves). */
     class Session {
         private class Out(val who: ByteArray, val pp: ByteArray)
         private val out = HashMap<Int, Out>()
+        /** Frames of this battle, for the party records' slower look ([PARTY_EVERY]). */
+        private var battleFrames = 0
 
         /**
          * Applies [on] (with [cfg]) between frames: [read] / [write] the core's memory, [inBattle] the battle flag the
@@ -63,9 +70,11 @@ object BuiltInCheats {
         fun step(cfg: NativeConfig, on: Set<Kind>, inBattle: Boolean,
                  read: (Long, Int) -> ByteArray?, write: (Long, ByteArray) -> Boolean): Int {
             var writes = 0
-            if (!inBattle) out.clear()
+            if (!inBattle) { out.clear(); battleFrames = 0 }
             if (inBattle && cfg.battleMons != 0L && (Kind.INFINITE_HP in on || Kind.INFINITE_PP in on)) {
                 val l = cfg.battleMonLayout
+                val party = if (cfg.playerParty != 0L && battleFrames++ % PARTY_EVERY == 0) read(cfg.playerParty, PARTY_SIZE * cfg.monStride) else null
+                val slots = if (party != null && cfg.battlerPartyIndexes != 0L) read(cfg.battlerPartyIndexes, 8) else null
                 for (battler in intArrayOf(0, 2)) {
                     val base = cfg.battleMons + battler.toLong() * l.size
                     val mon = read(base, l.size) ?: continue
@@ -76,13 +85,26 @@ object BuiltInCheats {
                         if (hp in 1 until max && write(base + l.hp, byteArrayOf(max.toByte(), (max shr 8).toByte()))) writes++
                     }
                     // A Pokémon switched in is another one: its PP as it came out is what's kept.
-                    val who = mon.copyOfRange(l.species, l.species + 2) + mon.copyOfRange(l.moves, l.moves + 8)
+                    // Two alike (same species and moves) are told apart by level and personality: one with PP Ups would
+                    // lend the other more PP than it can have, and the party keeps it.
+                    val who = mon.copyOfRange(l.species, l.species + 2) + mon.copyOfRange(l.moves, l.moves + 8) + mon[l.level] +
+                        (if (l.personality >= 0) mon.copyOfRange(l.personality, l.personality + 4) else ByteArray(0))
                     val pp = mon.copyOfRange(l.pp, l.pp + 4)
                     val kept = out[battler]?.takeIf { it.who.contentEquals(who) }?.pp ?: pp.also { out[battler] = Out(who, it) }
+                    // PP that went up (an Ether), or that the last battle's copy had lower: this is what's kept now.
+                    for (i in 0 until 4) if ((pp[i].toInt() and 0xFF) > (kept[i].toInt() and 0xFF)) kept[i] = pp[i]
                     if (Kind.INFINITE_PP in on && (0 until 4).any { (pp[it].toInt() and 0xFF) < (kept[it].toInt() and 0xFF) }) {
                         val fixed = ByteArray(4) { maxOf(pp[it].toInt() and 0xFF, kept[it].toInt() and 0xFF).toByte() }
                         if (write(base + l.pp, fixed)) writes++
                     }
+                    // Its record in the party, which is what's left of it after the battle. Not a battler at 0 HP: the game
+                    // is about to put that in its record.
+                    if (party == null) continue
+                    val slot = PartyRefill.slot(party, cfg.monStride, cfg, mon, slots?.let { u16le(it, battler * 2) } ?: -1) ?: continue
+                    val keptPp = if (Kind.INFINITE_PP in on) IntArray(4) { kept[it].toInt() and 0xFF } else null
+                    val hp = Kind.INFINITE_HP in on && u16le(mon, l.hp) > 0
+                    for (p in PartyRefill.patches(party, slot * cfg.monStride, cfg, keptPp, hp))
+                        if (write(cfg.playerParty + slot * cfg.monStride + p.off, p.bytes)) writes++
                 }
             }
             if (Kind.MAX_MONEY in on && cfg.moneyOff >= 0) writes += maxMoney(cfg, read, write)
@@ -98,43 +120,46 @@ object BuiltInCheats {
          * battle ends. Money: the save image's u32 held at [GEN5_MAX_MONEY].
          */
         fun stepGen5(cfg: Gen5Config, on: Set<Kind>, read: (Long, Int) -> ByteArray?, write: (Long, ByteArray) -> Boolean): Int {
+            val battle = cfg.battle?.let { gen5Battle(it, cfg.maxSpecies, on, read, write) } ?: 0.also { out.clear() }
+            return battle + gen5Money(cfg, on, read, write)
+        }
+
+        /** [stepGen5]'s battle, by its engine's own layout ([b]); null outside such a battle. */
+        private fun gen5Battle(b: Gen5Battle, maxSpecies: Int, on: Set<Kind>, read: (Long, Int) -> ByteArray?, write: (Long, ByteArray) -> Boolean): Int? {
             var writes = 0
-            val b = cfg.battle
-            val main = if (b != null && (Kind.INFINITE_HP in on || Kind.INFINITE_PP in on)) gen5BattleMain(b, read) else null
-            if (main == null || b == null) out.clear() else {
-                val rule = read(main.second + b.offRule, 4)?.let { u32le(it, 0) } ?: 0L
-                val outCount = when (rule) { 0L -> 1; 1L -> 2; else -> 3 }
-                val lists = longArrayOf(main.first + b.offParties, main.first + b.offParties2)
-                    .map { a -> read(a, PARTY_SIZE * 4)?.let { w -> LongArray(PARTY_SIZE) { u32le(w, it * 4) } } }
-                val first = lists[0] ?: return writes + gen5Money(cfg, on, read, write)
-                for (i in 0 until outCount) {
-                    val a = first[i].takeIf { inRam(it) } ?: continue
-                    val mon = read(a, GEN5_BTL_SIZE) ?: continue
-                    val species = u16le(mon, GEN5_BTL_SPECIES)
-                    if (species !in 1..cfg.maxSpecies) continue
-                    val id = mon[GEN5_POKE_ID].toInt() and 0xFF
-                    // The same Pokémon in the second copy, by its id.
-                    val twin = lists[1]?.firstOrNull { inRam(it) && read(it + GEN5_POKE_ID, 1)?.get(0)?.toInt()?.and(0xFF) == id }
-                    val who = mon.copyOfRange(GEN5_BTL_SPECIES, GEN5_BTL_SPECIES + 2) +
-                        ByteArray(8) { mon[GEN5_BTL_MOVES + (it / 2) * GEN5_BTL_MOVE_SIZE + it % 2] }
-                    val pp = ByteArray(4) { mon[GEN5_BTL_MOVES + it * GEN5_BTL_MOVE_SIZE + 2] }
-                    val key = 0x100 + id
-                    val kept = out[key]?.takeIf { it.who.contentEquals(who) }?.pp ?: pp.also { out[key] = Out(who, it) }
-                    for (addr in listOfNotNull(a, twin)) {
-                        val m = if (addr == a) mon else read(addr, GEN5_BTL_SIZE) ?: continue
-                        if (Kind.INFINITE_HP in on) {
-                            val hp = u16le(m, GEN5_BTL_HP)
-                            val max = u16le(m, GEN5_BTL_MAX_HP)
-                            if (hp in 1 until max && write(addr + GEN5_BTL_HP, byteArrayOf(max.toByte(), (max shr 8).toByte()))) writes++
-                        }
-                        if (Kind.INFINITE_PP in on) for (k in 0 until 4) {
-                            val o = GEN5_BTL_MOVES + k * GEN5_BTL_MOVE_SIZE + 2
-                            if ((m[o].toInt() and 0xFF) < (kept[k].toInt() and 0xFF) && write(addr + o, byteArrayOf(kept[k]))) writes++
-                        }
+            val main = (if (Kind.INFINITE_HP in on || Kind.INFINITE_PP in on) gen5BattleMain(b, read) else null) ?: return null
+            val rule = read(main.second + b.offRule, 4)?.let { u32le(it, 0) } ?: 0L
+            val outCount = when (rule) { 0L -> 1; 1L -> 2; else -> 3 }
+            val lists = longArrayOf(main.first + b.offParties, main.first + b.offParties2)
+                .map { a -> read(a, PARTY_SIZE * 4)?.let { w -> LongArray(PARTY_SIZE) { u32le(w, it * 4) } } }
+            val first = lists[0] ?: return writes
+            for (i in 0 until outCount) {
+                val a = first[i].takeIf { inRam(it) } ?: continue
+                val mon = read(a, GEN5_BTL_SIZE) ?: continue
+                val species = u16le(mon, GEN5_BTL_SPECIES)
+                if (species !in 1..maxSpecies) continue
+                val id = mon[GEN5_POKE_ID].toInt() and 0xFF
+                // The same Pokémon in the second copy, by its id.
+                val twin = lists[1]?.firstOrNull { inRam(it) && read(it + GEN5_POKE_ID, 1)?.get(0)?.toInt()?.and(0xFF) == id }
+                val who = mon.copyOfRange(GEN5_BTL_SPECIES, GEN5_BTL_SPECIES + 2) +
+                    ByteArray(8) { mon[GEN5_BTL_MOVES + (it / 2) * GEN5_BTL_MOVE_SIZE + it % 2] }
+                val pp = ByteArray(4) { mon[GEN5_BTL_MOVES + it * GEN5_BTL_MOVE_SIZE + 2] }
+                val key = 0x100 + id
+                val kept = out[key]?.takeIf { it.who.contentEquals(who) }?.pp ?: pp.also { out[key] = Out(who, it) }
+                for (addr in listOfNotNull(a, twin)) {
+                    val m = if (addr == a) mon else read(addr, GEN5_BTL_SIZE) ?: continue
+                    if (Kind.INFINITE_HP in on) {
+                        val hp = u16le(m, GEN5_BTL_HP)
+                        val max = u16le(m, GEN5_BTL_MAX_HP)
+                        if (hp in 1 until max && write(addr + GEN5_BTL_HP, byteArrayOf(max.toByte(), (max shr 8).toByte()))) writes++
+                    }
+                    if (Kind.INFINITE_PP in on) for (k in 0 until 4) {
+                        val o = GEN5_BTL_MOVES + k * GEN5_BTL_MOVE_SIZE + 2
+                        if ((m[o].toInt() and 0xFF) < (kept[k].toInt() and 0xFF) && write(addr + o, byteArrayOf(kept[k]))) writes++
                     }
                 }
             }
-            return writes + gen5Money(cfg, on, read, write)
+            return writes
         }
 
         /**
@@ -148,6 +173,8 @@ object BuiltInCheats {
          * RAM held at [GEN4_MAX_MONEY].
          */
         fun stepGen4(cfg: Gen4Config, on: Set<Kind>, read: (Long, Int) -> ByteArray?, write: (Long, ByteArray) -> Boolean): Int {
+            // A battle on Black 2's engine (Platinum Reforged's) is that engine's to write.
+            cfg.gen5Battle?.let { gen5Battle(it, cfg.maxSpecies, on, read, write) }?.let { return it + gen4Money(cfg, on, read, write) }
             var writes = 0
             val b = cfg.battle
             val reader = object : MemoryReader {
@@ -264,10 +291,7 @@ private fun inRam(a: Long) = a in 0x02000000L until 0x02400000L
 /** The running battle's main module and its setup (BATTLE_SETUP_PARAM), or null outside a battle ([Gen5Battle]). */
 private fun gen5BattleMain(b: Gen5Battle, read: (Long, Int) -> ByteArray?): Pair<Long, Long>? {
     fun p(a: Long) = read(a, 4)?.let { u32le(it, 0) } ?: 0L
-    val gs = p(b.gameSystemPtr).takeIf { inRam(it) } ?: return null
-    val ps = p(gs + b.offProcSys).takeIf { inRam(it) } ?: return null
-    val proc = p(ps + b.offCurrentProc).takeIf { inRam(it) } ?: return null
-    if (p(proc + b.offProcOverlay) != b.battleOverlay.toLong()) return null
+    val proc = gen5BattleProc(b, ::p) ?: return null
     val main = p(proc + b.offProcWork).takeIf { inRam(it) } ?: return null
     val param = p(proc + b.offProcParam).takeIf { inRam(it) } ?: return null
     return main to param

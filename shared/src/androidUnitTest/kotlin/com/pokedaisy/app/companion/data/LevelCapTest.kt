@@ -38,13 +38,16 @@ class LevelCapTest {
         val cases = listOf(
             "Pokemon Emerald Legacy (v1.1.4).gba" to true,   // its case 2 is a `beq`
             "Pokemon Emerald Kaizo (v2.0).gba" to true,
+            "Pokemon RiverTeal (2026-12-07).gba" to true,
             "Pokemon Glazed (v9.2.0).gba" to true,
             "Pokemon Ultra Violet (v1.22).gba" to true,
+            "Pokemon FireRed Reignited (v2.19.5).gba" to true,
             "Pokemon Let's Go Pikachu.gba" to true,
             // CFRU: the old getexp is there, but the game runs its own.
             "Pokemon Radical Red (v4.1).gba" to false,
             "Pokemon Unbound (v2.1.1.1).gba" to false,
             "Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba" to false,
+            "Pokemon Unbound (v2.1.1.1) (German v2.1.3).gba" to false,
             "Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba" to false,
             "Pokemon Amethyst (v1.4.1).gba" to false,
             "Pokemon Amethyst (v1.4.3).gba" to false,

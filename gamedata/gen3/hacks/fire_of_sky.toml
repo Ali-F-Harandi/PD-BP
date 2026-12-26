@@ -1,0 +1,70 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon Fire of Sky v1.0.3 (32 MB, BPEE, sha1 b9a94b4d…; CRC32 989E7D4B): pokeemerald-expansion 1.13.4 (its RHHEXP block),
+# gcc with link-time optimization (its EWRAM and code in an order of their own), no source. Mapped headless from a new game
+# played in it (`fire_of_sky`: five Pokémon and an egg in TOWN SQUARE, saved in game) and a build of the expansion's 1.13.4
+# tag for the struct shapes; every address below was then read in the dumps:
+# - gPlayerParty 0x02000328 / gPlayerPartyCount 0x02021480 / gEnemyParty 0x02000590: vanilla's 100-byte encrypted mons with
+# expansion's packing (species / moves 11 bits, PP 7, held item 10); the party screen shows the same six.
+# - gSaveBlock1Ptr / 2Ptr 0x03002D18 / 0x03002D14; money SB1+0x490 XOR SB2+0xAC (1000). gMain 0x03002DA4.
+# - gMapHeader 0x02003F9C, gObjectEvents 0x020226EC, gBagPockets 0x02003FB8 in an order of its own (FIRE_OF_SKY_BAG_POCKET_ORDER;
+# the game's bag shows ITEMS, BERRIES and SCROLLS, its word for TMs).
+# - Battle (a scripted wild battle and trainer 265's three): gBattleTypeFlags 0x0200001C, gBattlersCount 0x02000024,
+# gBattlerPartyIndexes 0x02000070, gBattlerPositions 0x02000028, gBattleMons 0x020007E8 (TEAM_ROCKET_V3_BATTLE_MON: 0x68 bytes),
+# gBattleStruct 0x020000F4 with monToSwitchIntoId at +0x8B, the cursors 0x02021210 / 0x02003EF4 (walked by the D-pad, then
+# written: a written move cell + A used that move). gBattlerControllerFuncs 0x030035B4: the action / move / bag / party handlers
+# each read in their menu. No target handler: a double battle stops dead in the game itself, and its story has none.
+# gPartyMenu 0x02022D80, a two-column grid (RIGHT 0 -> 1, DOWN 0 -> 2 -> 4; A, SHIFT on slot 3 sent it in).
+# - Icons: gSpeciesInfo 0x08959574 (0x108-byte entries, iconSprite +0x68, iconPalIndex +0x8A; 1525 its egg entry),
+# gMonIconPaletteTable 0x083FB49C; gItemsInfo 0x08944980 (0x2C-byte entries).
+# Names, types and the type chart (a Shadow type of its own) are read from the ROM: FIRE_OF_SKY_ROM_TEXT.
+[config.fire_of_sky]
+movesInfoBase = 0x0894DC3C
+movesInfoStride = 0x30
+itemDescs = { base = 0x08944994, stride = 0x2C, descOff = -8, count = 829 }
+playerParty = 0x02000328
+playerPartyCount = 0x02021480
+enemyParty = 0x02000590
+gMain = 0x03002DA4
+saveBlock1Ptr = 0x03002D18
+saveBlock2Ptr = 0x03002D14
+encryptionKeyOff = 0xAC
+moneyOff = 0x490
+playerGenderOff = 0x08
+objectEvents = 0x020226EC
+mapHeader = 0x02003F9C
+bagPockets = 0x02003FB8
+bagPocketCount = 5
+bagPocketOrder = 'FIRE_OF_SKY_BAG_POCKET_ORDER'
+speciesMask = 0x7FF
+moveMask = 0x7FF
+ppMask = 0x7F
+heldItemMask = 0x3FF
+battleTypeFlags = 0x0200001C
+battlersCount = 0x02000024
+battlerPartyIndexes = 0x02000070
+battlerPositions = 0x02000028
+battleMons = 0x020007E8
+battleMonLayout = 'TEAM_ROCKET_V3_BATTLE_MON'
+battleStructPtr = 0x020000F4
+monToSwitchIntoOff = 0x8B
+actionCursor = 0x02021210
+moveCursor = 0x02003EF4
+battlerControllerFuncs = 0x030035B4
+handleInputChooseAction = 0x0805F4B5
+handleInputChooseMove = 0x080605FD
+completeWhenChoseItem = 0x0805A9B1
+waitForMonSelection = 0x0805C299
+partyMenu = 0x02022D80
+eggSpecies = 1525
+monIconTable = 0x089595DC # gSpeciesInfo[0].iconSprite
+monIconStride = 0x108
+monIconPaletteIndices = 0x089595FE # gSpeciesInfo[0].iconPalIndex
+monPalIdxStride = 0x108
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x083FB49C
+itemIconTable = 0x089449A4 # gItemsInfo[0].icon
+itemIconStride = 0x2C
+itemPalCompressed = false
+pokedex = 'POKEDEX_FIRE_OF_SKY'
+guideTables = 'GUIDE_TABLES_FIRE_OF_SKY'

@@ -23,7 +23,10 @@ class PortraitPanel(
     private val panel = CompanionColors.track(ComposeView(root.context)).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
-            CompositionLocalProvider(LocalCompanionTopInset provides root.portraitInset) {
+            CompositionLocalProvider(
+                LocalCompanionTopInset provides root.portraitInset,
+                com.pokedaisy.app.companion.ui.LocalCompanionVisible provides (portrait.enabled && !portrait.hidden),
+            ) {
                 SidePanelCompanion(content = companion)
             }
         }

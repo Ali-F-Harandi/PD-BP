@@ -1003,6 +1003,7 @@ void compose()
     if (layout.mode == Layout::Arrange) overlay_view(arrangement.top.x, arrangement.top.y, arrangement.top.w > 0);
     else overlay_view(layout.x, layout.y, true);
     overlay_companion_window(companionHost, panelW, panelH);
+    overlay_companion_look(companionHost ? (bool (*)(unsigned, void*)) env_cb : nullptr);
     overlay_compose(canvas, outW, outH);
     // The companion window's picture for the host, and its answer (the mouse over it) for the next frame's pointer.
     if (companionHost && env_cb) {
@@ -1712,6 +1713,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
 RETRO_API void retro_unload_game(void)
 {
     GlRelease glRelease;
+    overlay_companion_look(nullptr);
     if (dualOn && env_cb) {
         pd_second_screen off {};
         env_cb(PD_ENV_SET_SECOND_SCREEN, &off);

@@ -51,7 +51,8 @@ class GameFlight(
     val scenic get() = scenicRun.value
     val scenicAirborne get() = scenic && state != FlightCore.IDLE && state != FlightCore.DISMOUNT
     val vehicle get() = FlightVehicle.of(prefs.flightVehicleId)
-    val style get() = prefs.flyStyle
+    /** FLY STYLE; REDUCE MOTION goes straight there, like the game's own. */
+    val style get() = if (ReduceMotion.on) FlyStyle.CLASSIC else prefs.flyStyle
     val areaMode get() = prefs.flightArea
     fun setStyle(style: FlyStyle) { if (!closed.value) prefs.flyStyleId = style.id }
     fun setArea(mode: FlightAreaMode) { if (!closed.value) { prefs.flightAreaId = mode.id; sync() } }
@@ -80,7 +81,7 @@ class GameFlight(
         val time = now()
         if (scenicFlown && !scenic && state == FlightCore.IDLE) {
             scenicFlown = false
-            if (!prefs.flyStyleAsked) askAt = time + 1500
+            if (!prefs.flyStyleAsked && !ReduceMotion.on) askAt = time + 1500
         }
         if (askAt?.let { time >= it } == true && standing()) { askAt = null; askStyle() }
         val fields = support() ?: return

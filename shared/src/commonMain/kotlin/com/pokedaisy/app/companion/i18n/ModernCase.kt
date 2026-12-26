@@ -18,14 +18,14 @@ object ModernCase {
         "PKMN", "BGM", "SHA", "IPS", "UPS", "BPS", "TV", "LED", "OLED", "GPU", "SOC",
     )
 
-    /** German short forms with a vowel: experience points and a move's PP ("EP-Teiler", "AP-Plus"). */
-    private val GERMAN_KEEP = setOf("EP", "AP")
+    /** German short forms with a vowel: experience points, a move's PP ("EP-Teiler", "AP-Plus") and paralysis ([statusTag]). */
+    private val GERMAN_KEEP = setOf("EP", "AP", "PAR")
 
     /** Names spelled their own way, by their capitals. */
     private val NAMES = mapOf(
         "POKEDAISY" to "PokeDaisy", "POKéMON" to "Pokémon", "POKéDEX" to "Pokédex",
         "POKé" to "Poké", "IVS" to "IVs", "EVS" to "EVs", "TMS" to "TMs", "HMS" to "HMs", "ROMS" to "ROMs", "NPCS" to "NPCs", "POKéNAV" to "PokéNav", "POKéGEAR" to "PokéGear", "POKéMART" to "PokéMart",
-        "RETROACHIEVEMENTS" to "RetroAchievements", "SCREENSCRAPER" to "ScreenScraper", "STEAMGRIDDB" to "SteamGridDB",
+        "RETROACHIEVEMENTS" to "RetroAchievements", "OPENDYSLEXIC" to "OpenDyslexic", "SCREENSCRAPER" to "ScreenScraper", "STEAMGRIDDB" to "SteamGridDB", "STEAM" to "Steam",
         "DISCORD" to "Discord", "ANDROID" to "Android", "BOOTMII" to "BootMii", "KEYS.BIN" to "keys.bin", "WII" to "Wii",
         "NINTENDO" to "Nintendo", "MGBA" to "mGBA", "MELONDS" to "melonDS", "DSPERATE" to "DSperate", "BANANADS" to "BananaDS",
         "AZAHAR" to "Azahar", "DOLPHIN" to "Dolphin", "RETROARCH" to "RetroArch", "GAMESHARK" to "GameShark",
@@ -61,9 +61,16 @@ object ModernCase {
     }
 
     /** The labels with blanks ("{0} IS") in [language], as patterns: their filled-in words are a game's names. */
-    private val templates = HashMap<AppLanguage, List<Regex>>()
+    private val templates = HashMap<AppLanguage, List<Template>>()
 
-    private fun templatesOf(language: AppLanguage): List<Regex> = templates.getOrPut(language) {
+    /** One of them: the words before its first blank and after its last decide nearly every text without the pattern
+     * (hundreds of patterns on every new text held the first draw of a page: Crashlytics, slow phones, 1.7.0 and 1.7.1). */
+    private class Template(private val head: String, private val tail: String, private val pattern: Regex) {
+        fun match(text: String): MatchResult? =
+            if (text.length > head.length + tail.length && text.startsWith(head) && text.endsWith(tail)) pattern.matchEntire(text) else null
+    }
+
+    private fun templatesOf(language: AppLanguage): List<Template> = templates.getOrPut(language) {
         val texts = if (language == AppLanguage.EN) translations.keys.map { it.substringBefore('|') }
             else translations.values.mapNotNull { it.of(language) }
         // Android's regex wants both braces escaped (the JVM takes a bare closing one: a crash on every start, 2026-11-29).
@@ -71,7 +78,7 @@ object ModernCase {
         texts.filter { '{' in it && it.any(Char::isLetter) }.mapNotNull { t ->
             val parts = blank.split(t)
             if (parts.all { it.isEmpty() }) null
-            else runCatching { Regex(parts.joinToString("(.+?)") { Regex.escape(it) }) }.getOrNull()
+            else runCatching { Template(parts.first(), parts.last(), Regex(parts.joinToString("(.+?)") { Regex.escape(it) })) }.getOrNull()
         }
     }
 
@@ -90,7 +97,7 @@ object ModernCase {
 
     private fun work(text: String, language: AppLanguage): String {
         if (language != AppLanguage.JA && language != AppLanguage.KO && language != AppLanguage.ZH && text !in labelsOf(language)) {
-            templatesOf(language).firstNotNullOfOrNull { it.matchEntire(text) }?.let { match -> return filled(text, match, language) }
+            templatesOf(language).firstNotNullOfOrNull { it.match(text) }?.let { match -> return filled(text, match, language) }
         }
         return plain(text, language)
     }

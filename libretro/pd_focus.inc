@@ -335,6 +335,10 @@ static void focus_draw(struct pd_ui *u, int focus) {
     return; // these Dex indicators are drawn by the shared view
   if (h->id >= HIT_SLOT && h->id < HIT_SLOT + PD_PARTY_SIZE)
     return; // a party slot shows its own selected look (pd_ui.focusId)
+  if (pd_modern) { // MODERN: the ring follows the rounded piece under it (a pill up to a row's height)
+    pd_modern->frame(&canvas, h->x, h->y, h->w, h->h, h->h <= 32 ? h->h / 2.f : 6.f, 2, 0xff7331, 255);
+    return;
+  }
   pd_fill(&canvas, h->x, h->y, h->w, 2, 0xff7331);
   pd_fill(&canvas, h->x, h->y + h->h - 2, h->w, 2, 0xff7331);
   pd_fill(&canvas, h->x, h->y, 2, h->h, 0xff7331);

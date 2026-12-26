@@ -1,0 +1,28 @@
+# Pokemon Wild Indigo (v1.0.2): a scripted trainer battle, trainerbattle TRAINER_BATTLE_SINGLE_NO_INTRO_TEXT (5C 34) with trainer
+# 265 (ROXANNE, three Pokemon; no trainer of the story's own can be scripted this early); dumped at the first action menu.
+wait 600
+press START
+wait 140
+press START
+wait 200
+press A
+wait 200
+press A
+wait 400
+poke32 0x0203fc00 0x0900345c
+poke32 0x0203fc04 0x00000001
+poke32 0x0203fc08 0xcb743000
+poke32 0x0203fc0c 0x00000008
+poke32 0x0203fc10 0x00000000
+poke32 0x0203fc14 0x00000000
+poke32 0x0203fc18 0x00000000
+poke32 0x0203fc1c 0x00000000
+poke32 0x0203fc20 0x00000000
+poke32 0x0203fc24 0x00000000
+poke32 0x0203fc28 0x00000002
+call 0x081e78b1 0x0203fc00
+wait 320
+press A
+wait 300
+press A
+wait 500

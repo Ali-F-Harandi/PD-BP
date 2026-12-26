@@ -38,6 +38,13 @@ with tempfile.TemporaryDirectory(prefix='pd-portmaster-') as d:
         time.sleep(0.1)
     os.killpg(p.pid, signal.SIGTERM)
     p.wait(timeout=10)
+    # That was the launcher: the program itself may still be closing, and writing into the folder removed below.
+    for _ in range(100):
+        try:
+            os.killpg(p.pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
     text = log.read_text()
     assert 'Video backend' in text, text
     assert all((ports / 'pokedaisy' / n).is_dir() for n in ('roms', 'saves', 'states'))

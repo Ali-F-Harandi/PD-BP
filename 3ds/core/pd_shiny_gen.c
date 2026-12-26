@@ -76,6 +76,8 @@ const struct pd_shiny_rom pd_shiny_roms[] = {
     {"b4776b82a4c7915d0fadeaa27e013523f99dfd94", 16, true, false, false}, // Unbound v2.1.1.1 (CFRU, its own 1 in 4096)
     {"0ce2a880aa097f1dce4e1db8ee513d0e82d15859", 16, true, false, false}, // Unbound v2.1.1.1 FR (CFRU, its own 1 in 4096)
     {"8114e0f81eb3581f699c74a5891c7b75a130269d", 16, true, false, false}, // Unbound v2.1.1.1 IT (English's code: CFRU, its own 1 in 4096)
+    {"945c6532be1a1bc066b09f37055d8e112c2d685d", 16, true, false, false}, // Unbound v2.1.1.1 DE v2.1.3 (English's code: CFRU, its own 1 in 4096)
+    {"8f47e43555917e33823d3f69efb1b765f9db0896", 16, true, false, false}, // Unbound v2.1.1.1 DE v2.0.0 (the same)
     {"e7573638cd25aa455b933090775de42338a0dcd7", 16, true, false, false}, // Unbound v2.1.1.1 ES v1.25 No ZA (English's code: CFRU, its own 1 in 4096)
     {"7dcdc7e280bc4631487e13dd37e6e0cea04adea6", 16, false, true, false}, // Lazarus v2.0 (its colours shift with the personality: 15 drew nearest the shiny, 16 the normal) (expansion)
     {"b9f4d332d30fc88c379f9e037f9eae3b2755ead4", 16, false, true, false}, // Emerald Seaglass v3.0 (expansion)

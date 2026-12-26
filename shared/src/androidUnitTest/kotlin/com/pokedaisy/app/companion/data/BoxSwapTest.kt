@@ -46,12 +46,25 @@ class BoxSwapTest {
      * scripts/verify_box_swap.py), none on CFRU's compressed boxes or Odyssey / Gaia's plaintext ones. */
     @Test fun hacksOnRetailCode() {
         val rev0 = FIELD_ITEMS_PORTS["BPRE0"]
-        for (cfg in listOf(NATIVE_ULTRA_VIOLET, NATIVE_ROCKET_EDITION, NATIVE_ASH_GRAY, NATIVE_GHOST_GREY)) {
+        for (cfg in listOf(NATIVE_ULTRA_VIOLET, NATIVE_ROCKET_EDITION, NATIVE_ASH_GRAY, NATIVE_GHOST_GREY, NATIVE_PHOENIX_RED)) {
             assertSame(BOX_SWAP_PORTS["BPRE0"], boxSwapFor(rev0, cfg))
         }
+        // As the game runs them: rev 0's table copied with each one's own flight record (fieldItemsByKind).
+        for ((cfg, flight) in listOf(NATIVE_ULTRA_VIOLET to FLIGHT_ULTRA_VIOLET, NATIVE_ASH_GRAY to FLIGHT_ASH_GRAY, NATIVE_PHOENIX_RED to FLIGHT_PHOENIX_RED)) {
+            assertSame(BOX_SWAP_PORTS["BPRE0"], boxSwapFor(rev0!!.copy(flight = flight), cfg))
+        }
+        assertNull(boxSwapFor(rev0!!.copy(flight = FLIGHT_PHOENIX_RED), NATIVE_ODYSSEY))
         for (cfg in listOf(NATIVE_RADICAL_RED_V4_1, NATIVE_AMETHYST, NATIVE_GS_CHRONICLES, NATIVE_SWORD_SHIELD, NATIVE_ODYSSEY, NATIVE_GAIA_V3_2)) {
             assertNull(boxSwapFor(rev0, cfg))
         }
+    }
+
+    /** FireRed Reignited: a rebuild, its own table by its own field items. */
+    @Test fun reignitedGetsItsOwn() {
+        assertSame(BOX_SWAP_FIRERED_REIGNITED, boxSwapFor(FIELD_ITEMS_FIRERED_REIGNITED, NATIVE_FIRERED_REIGNITED))
+        val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon FireRed Reignited (v2.19.5).gba") ?: return
+        val f = BOX_SWAP_FIRERED_REIGNITED
+        assertEquals(f.codeCrcs, listOf(f.boxMonToMon, f.boxMonRestorePP, f.getBoxMonData).map { a -> CRC32().apply { update(rom.readCoreMemory(a, 32)) }.value })
     }
 
     /** No BOXES read (a hack or port copying the config) or other boxes (CFRU's compressed ones): no SWAP. */

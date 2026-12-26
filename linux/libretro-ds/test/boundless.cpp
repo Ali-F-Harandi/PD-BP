@@ -1,12 +1,14 @@
-// Boundless Black 2 in the C companion: its builds told apart, its cart's tables, then the party, the place and the battle in
-// captured RAM (BoundlessBlack2Test.kt's facts). The carts and the captures aren't in the repo: what's missing is left out,
+// Boundless Black 2 in the C companion: its builds told apart, its cart's tables, its DEX, machines and Town Map, then the
+// party, the place and the battle in captured RAM (BoundlessBlack2Test.kt's facts). The carts and the captures aren't in the repo: what's missing is left out,
 // and with none of them only the checks that need no cart run.
 //   ds-boundless-test <fixtures folder> <ROM folder> [folder for pictures]
 #include "boundless.h"
 #include "battle_strip.h"
+#include "browser.h"
 #include "companion_ui.h"
 #include "data_gen.h"
 #include "guide_view.h"
+#include "map_view.h"
 #include "pk_nds_field.h"
 extern "C" {
 #include "pd_battle_numbers.h"
@@ -95,7 +97,81 @@ void check_forms(const DsBoundless& b,const std::vector<std::vector<uint32_t>>& 
   assert(ds_base_species(38,G)==38 && ds_base_species(0,G)==0 && ds_base_species(709,G)==709);
 }
 
-struct Cart {std::vector<std::vector<uint32_t>> icons;DsDexArt dex;DsBattleStyle style{};const PkNdsFieldGame* field=nullptr;};
+constexpr auto BB2=DsGame::Boundless;
+// The National Dex by number, Black 2's Unova Dex, and an added species' own lines, picture and evolutions.
+void check_dex(const DsDexArt& dex){
+  const auto& order=*ds_national_order(BB2);
+  assert(order.size()==1026 && order[498]==498 && order[656]==710 && order[742]==721 && order[1025]==1085);
+  std::vector<bool> once(DS_BOUNDLESS_LAST+1);
+  for(int n=1;n<=1025;++n){assert(ds_boundless_species(order[n]) && !once[order[n]]);once[order[n]]=true;}
+  assert(!ds_national_order(DsGame::Black2));
+  assert(dex.regional.size()==301 && std::all_of(dex.regional.begin(),dex.regional.end(),[](int id){return id>=1 && id<=649;}));
+  for(int id=1;id<=DS_BOUNDLESS_LAST;++id)if(ds_boundless_species(id)){
+    const auto& d=dex.details[id];
+    if(d.category.empty() || d.description.empty() || !d.heightDm){printf("no lines: %d %s\n",id,ds_species(id,BB2));assert(false);}
+  }
+  for(int id:{498,649,710,721,1085}){
+    const auto page=ds_dex_page(dex,BB2,id);
+    const auto drawn=std::count_if(page.sprite.begin(),page.sprite.end(),[](uint32_t p){return p>>24;});
+    if(page.side!=96 || drawn<=300 || page.moves.empty()){
+      printf("a poor page: %d %s, side %d, %d pixels, %zu moves\n",id,ds_species(id,BB2),page.side,int(drawn),page.moves.size());
+      assert(false);
+    }
+  }
+  const auto evolves=[&](int from,int to){
+    const auto links=ds_dex_evolutions(dex,from);
+    return std::any_of(links.begin(),links.end(),[&](const auto& e){return e.from==from && e.to==to;});
+  };
+  assert(evolves(710,711) && evolves(133,923) && evolves(133,196) && evolves(498,499) && evolves(42,169));
+  for(const auto& e:dex.evolutions)assert(ds_boundless_species(e.from) && ds_boundless_species(e.to));
+}
+// Black 2's places, then the ones it added, east of them.
+void check_map(const DsMapArt& art){
+  assert(art.width==512 && art.height==168 && art.background.size()==512u*168);
+  assert(std::all_of(art.background.begin(),art.background.end(),[](uint32_t p){return p>>24==0xff;}));
+  const auto points=ds_map_points(BB2);
+  assert(points.count==137 && points.zoneCount>1200);
+  for(size_t i=0;i<84;++i){ // the same places at the same points
+    const auto* p=points.row(i);
+    const auto* retail=pd_ds_data::sequelMapPoints[i];
+    assert(p[0]==retail[0] && p[2]==retail[2] && p[3]==retail[3] && p[4]==retail[4] && p[5]==retail[5]);
+  }
+  const auto retail=ds_map_points(DsGame::Black2);
+  for(int zone=0;zone<615;++zone)
+    if(zone<355 || zone>364)assert(points.zones[zone]==retail.zones[zone]);
+    else assert(points.zones[zone]==84 || points.zones[zone]==85);
+  const auto place=[&](int zone){return ds_place(points.of_zone(zone)[0],BB2);};
+  assert(!std::strcmp(place(427),"Aspertia City") && !std::strcmp(place(1100),"Ecruteak City") && points.of_zone(1100)[2]>256);
+  assert(points.of_zone(1028)[5]==15803 && ds_boundless(BB2)->markFlags.size()==42 && !points.of_zone(-1) && !points.of_zone(9999));
+  int towns=0;
+  for(size_t i=0;i<points.count;++i)towns+=points.row(i)[4]!=4 && ds_map_mark_bit(BB2,points.row(i))>=0;
+  assert(towns==40); // FLY's
+}
+void check_machines(const std::string& build,const DsDexArt& dex){
+  struct Want {const char* build;size_t count;const char* last;int lastItem;};
+  static const Want wants[]={{"v1.0.9",25,"HM07",1178},{"Definitive Edition v1.0.9",31,"TM125",1053},
+    {"v1.1.0",100,"HM07",1178},{"Definitive Edition v1.1.0",105,"TM199",1127}};
+  const auto& b=*ds_boundless(BB2);
+  assert(b.tmMoves.size()==101 && std::equal(b.tmMoves.begin(),b.tmMoves.end(),pd_ds_data::tmMovesBlack));
+  const auto* want=std::find_if(std::begin(wants),std::end(wants),[&](const Want& w){return build==w.build;});
+  const auto teaches=[&](int species,bool hm,int number,int move){
+    const auto page=ds_dex_page(dex,BB2,species);
+    assert(std::is_sorted(page.machines.begin(),page.machines.end(),[](const auto& a,const auto& c){return a.hm!=c.hm?c.hm:a.number<c.number;}));
+    return std::any_of(page.machines.begin(),page.machines.end(),[&](const auto& m){return m.hm==hm && m.number==number && m.move==move;});
+  };
+  if(want==std::end(wants)){ // read, but the bag was never tried on it
+    assert(b.machines.empty() && !teaches(498,false,101,231));
+    return;
+  }
+  const auto label=[](const DsBoundlessMachine& m){return (m.hm?"HM":"TM")+std::string(m.number<10?"0":"")+std::to_string(m.number);};
+  assert(b.machines.size()==want->count && label(b.machines.back())==want->last && b.machines.back().item==want->lastItem);
+  assert(label(b.machines[0])=="TM96" && b.machines[0].item==1024 && b.machines[0].move==581 && b.machines[0].bit==101);
+  assert(b.machine(1029)->move==231 && label(*b.machine(1029))=="TM101" && !b.machine(1000));
+  assert(b.fits(*b.machine(1029),498) && b.fits(*b.machine(1026),710) && !b.fits(*b.machine(1026),498));
+  assert(teaches(498,false,101,231) && teaches(710,false,98,352) && !teaches(498,false,98,352));
+}
+
+struct Cart {std::vector<std::vector<uint32_t>> icons;DsDexArt dex;DsMapArt map;DsBattleStyle style{};const PkNdsFieldGame* field=nullptr;};
 bool open_cart(const std::string& roms,const char* version,const char* build,Cart& out){
   const auto rom=load(roms+"/Pokemon Boundless Black 2 "+version+".nds");
   if(rom.empty()){printf("left out: no %s cart\n",version);return false;}
@@ -121,7 +197,10 @@ bool open_cart(const std::string& roms,const char* version,const char* build,Car
   out.dex=ds_dex_art(rom,G);
   assert(out.dex.details.size()==DS_BOUNDLESS_LAST_FORM+1 && out.dex.details[710].growth>=0 && !ds_level_moves(out.dex,G,710).empty());
   check_forms(*b,out.icons,out.dex);
-  assert(ds_map_art(rom,G).background.empty());
+  check_dex(out.dex);
+  out.map=ds_map_art(rom,G);
+  check_map(out.map);
+  check_machines(build,out.dex);
   // Gen 6's chart with the cart's 18th type, through what the battle page and the advice ask.
   ds_use_moves(G,ds_companion_moves(rom,G),ds_companion_abilities(rom,G));
   const auto pct=[](int atk,int def){return pd_type_multiplier_pct(nullptr,atk,def,PD_TYPE_NONE);};
@@ -141,7 +220,10 @@ void draw(DsCompanionUi& ui,const DsCompanion& s,const Cart& cart,pd_tab tab,con
   std::vector<uint32_t> px(341*256);
   pd_canvas c;pd_canvas_init(&c,341,256,px.data());
   ui.frame.tab=tab;
-  ui.draw(&c,s,true,DsMapArt{},cart.icons);
+  static DsMapArt map; // the companion keeps a pointer to what it drew, for a tap
+  map=cart.map;
+  ds_map_update(map,s);
+  ui.draw(&c,s,true,map,cart.icons);
   picture(name,px,341,256);
 }
 // WILD ENCOUNTERS turns the rates the game loaded for its zone to nothing and puts the cart's back: they have to be the same.
@@ -158,6 +240,118 @@ void check_wild_rates(const char* name,const Cart& cart,int zone){
   printf("%s: zone %d, wild %d, rates %08x %06x\n",name,zone,wild,now[0],now[1]);
   assert(wild?same:!now[0]);
 }
+// The live Pokedex and Town Map: Tepig caught, the place on the map, Aspertia City arrived at.
+bool visited(const DsCompanion& s,int zone){return s.arrivals>>ds_map_mark_bit(BB2,ds_map_points(BB2).of_zone(zone))&1;}
+void check_live(const DsCompanion& s){
+  assert(s.dexValid && s.dexSeen.size()==DS_BOUNDLESS_LAST+1 && s.dexCaught[498] && s.caughtCount==1 && !s.dexCaught[497]);
+  assert(ds_dex_rows(s,0,nullptr).size()==1025 && ds_dex_rows(s,1,nullptr).size()==1 && ds_dex_rows(s,1,nullptr)[0].number==498);
+  const auto at=ds_map_position(s);
+  const int* p=ds_map_points(BB2).of_zone(s.map);
+  assert(p && at.x==p[2] && at.y==p[3] && s.mapX==at.x/8 && s.mapY==at.y/8 && visited(s,427) && !visited(s,1100));
+}
+// The added region: the place past Black 2's zones, its arrival flag in the hack's own bank, its half of the map.
+void check_johto(const std::string& fixtures,const Cart& cart){
+  ram=load(fixtures+"/boundless_black2_johto/mainram.bin");
+  if(ram.size()!=4*1024*1024){puts("left out: no boundless_black2_johto capture");return;}
+  auto s=ds_read_companion(ram.data(),ram.size(),BB2);
+  assert(s.valid && s.map==1028 && !std::strcmp(ds_place(s.map,BB2),"New Bark Town") && s.mapX>=32);
+  std::vector<int> open;
+  const auto points=ds_map_points(BB2);
+  for(size_t i=0;i<points.count;++i){
+    const int bit=ds_map_mark_bit(BB2,points.row(i));
+    if(bit>=0 && (s.arrivals>>bit&1))open.push_back(points.row(i)[0]);
+  }
+  std::sort(open.begin(),open.end());
+  assert((open==std::vector<int>{397,427,1028}));
+  // The MAP tab shows the half the player is in; REGION goes to the other one and back, ME back to the player.
+  DsCompanionUi ui;
+  ui.init("");
+  ui.set_game(BB2,false);
+  draw(ui,s,cart,PD_TAB_HOME,"johto-home");
+  ui.mapX=s.mapX;ui.mapY=s.mapY;
+  draw(ui,s,cart,PD_TAB_MAP,"johto-map");
+  const auto tap=[&](int id){
+    const auto hits=ui.targets();
+    const auto h=std::find_if(hits.begin(),hits.end(),[&](const auto& t){return t.id==id;});
+    assert(h!=hits.end());
+    // The map low on its left, clear of the buttons over it.
+    const int x=h->x+(id==DS_HIT_MAP?h->w/4:h->w/2),y=h->y+(id==DS_HIT_MAP?h->h*3/4:h->h/2);
+    ui.touch(x,y,true);ui.touch(x,y,false);
+  };
+  tap(DS_HIT_MAP_REGION);
+  draw(ui,s,cart,PD_TAB_MAP,"johto-map-unova");
+  assert(ui.mapX==s.mapX-32);
+  // A tap on the map is a place of the half that's shown.
+  tap(DS_HIT_MAP);
+  assert(ui.mapX>=0 && ui.mapX<32);
+  tap(DS_HIT_MAP_REGION);
+  draw(ui,s,cart,PD_TAB_MAP,"johto-map-back");
+  tap(DS_HIT_MAP);
+  assert(ui.mapX>=32 && ui.mapX<64);
+  tap(DS_HIT_MAP_ME);
+  assert(ui.mapX==s.mapX && ui.mapY==s.mapY);
+  // Wide enough for both: the whole map, no button.
+  std::vector<uint32_t> px(640*360);
+  pd_canvas c;pd_canvas_init(&c,640,360,px.data());
+  ui.draw(&c,s,true,cart.map,cart.icons);
+  picture("johto-map-wide",px,640,360);
+  for(const auto& h:ui.targets())assert(h.id!=DS_HIT_MAP_REGION);
+  const auto places=ds_map_places(s);
+  assert(places.size()>100 && std::any_of(places.begin(),places.end(),[](const auto& p){return !std::strcmp(p.name,"Ecruteak City") && p.position.x>=32;}));
+  puts("PASS the added region");
+}
+// A wild battle with an added species on v1.0: its sighting is in the hack's own block, under its National number.
+void check_added_sighting(const std::string& fixtures,const Cart& cart){
+  ram=load(fixtures+"/boundless_black2_wild/mainram.bin");
+  if(ram.size()!=4*1024*1024){puts("left out: no boundless_black2_wild capture");return;}
+  auto s=ds_read_companion(ram.data(),ram.size(),BB2);
+  assert(s.valid && s.dexSeen[870] && !s.dexCaught[870]);
+  const auto rows=ds_dex_rows(s,2,nullptr);
+  assert(std::any_of(rows.begin(),rows.end(),[](const auto& r){return r.species==870 && r.number==943;}));
+  DsCompanionUi ui;
+  ui.init("");
+  ui.set_game(BB2,false);
+  ui.dexArt=cart.dex;
+  draw(ui,s,cart,PD_TAB_DEX,"dex-national");
+  assert(ui.listArea.count==1025); // seen outside the Unova Dex
+  ui.filter=2;
+  draw(ui,s,cart,PD_TAB_DEX,"dex-seen");
+  ui.dexEntry=870;
+  ui.dexRow=int(std::find_if(rows.begin(),rows.end(),[](const auto& r){return r.species==870;})-rows.begin());
+  for(const auto section:{DsDexSection::Info,DsDexSection::Evolve,DsDexSection::Area,DsDexSection::Moves}){
+    ui.dexSection=section;
+    draw(ui,s,cart,PD_TAB_DEX,"dex-entry-"+std::to_string(int(section)));
+    assert(ui.dexSection==(section==DsDexSection::Area?DsDexSection::Info:section)); // no AREA here
+  }
+  // Nothing in the hack's block before its header is there.
+  const uint32_t head=PK_NDS_BOUNDLESS_DEX_HEADER-0x02000000+ds_boundless(BB2)->build->ramShift;
+  ram[head]^=1;
+  assert(!ds_read_companion(ram.data(),ram.size(),BB2).dexSeen[870]);
+  puts("PASS an added species in the DEX");
+}
+// The machines it added are a bit each, outside the save's bag.
+void check_owned_machines(const std::string& fixtures,const char* name,const Cart& cart){
+  ram=load(fixtures+"/"+name+"/mainram.bin");
+  if(ram.size()!=4*1024*1024)return;
+  const auto bag=ds_read_companion(ram.data(),ram.size(),BB2).bag;
+  assert(std::none_of(bag.begin(),bag.end(),[](const auto& i){return i.id>=1024 && i.id<1024+256;}));
+  const uint32_t at=PK_NDS_BOUNDLESS_OWNED_MACHINES-0x02000000+ds_boundless(BB2)->build->ramShift;
+  ram[at+5/8]|=1<<5; // TM101
+  ram[at+2/8]|=1<<2; // TM98
+  auto s=ds_read_companion(ram.data(),ram.size(),BB2);
+  assert(s.bag.size()==bag.size()+2);
+  const auto& last=s.bag.back();
+  assert(last.id==1029 && last.count==1 && last.pocket==2 && s.bag[s.bag.size()-2].id==1026);
+  printf("%s: items 1026 '%s', 1029 '%s'\n",name,ds_item(1026,BB2),ds_item(1029,BB2));
+  // LEARN offers the one that fits Tepig.
+  const auto learn=ds_bag_machines(s,cart.dex,s.party[0]);
+  assert(learn.size()==1 && learn[0].first=="TM101" && learn[0].second==231);
+  DsCompanionUi ui;
+  ui.init("");
+  ui.set_game(BB2,false);
+  draw(ui,s,cart,PD_TAB_BAG,std::string(name)+"-bag-machines");
+  printf("PASS %s: the machines past TM95\n",name);
+}
 // One capture: the save's party and place, then the fight's, and the pages they draw.
 void check_capture(const std::string& fixtures,const char* name,const Cart& cart,int level,int zone,int foe,int foeLevel,bool trainer){
   ram=load(fixtures+"/"+name+"/mainram.bin");
@@ -165,7 +359,8 @@ void check_capture(const std::string& fixtures,const char* name,const Cart& cart
   constexpr auto G=DsGame::Boundless;
   DsCompanion s=ds_read_companion(ram.data(),ram.size(),G);
   assert(s.valid && s.game==G && s.party.size()==1 && s.party[0].species==498 && s.party[0].level==level);
-  assert(s.party[0].hp>0 && s.party[0].maxHp>=22 && s.money>=3000 && s.map==zone && !s.bag.empty() && !s.dexValid);
+  assert(s.party[0].hp>0 && s.party[0].maxHp>=22 && s.money>=3000 && s.map==zone && !s.bag.empty());
+  check_live(s);
   check_wild_rates(name,cart,zone);
   // The live save is never written: no box is read and none is moved.
   const auto before=ram;
@@ -177,8 +372,8 @@ void check_capture(const std::string& fixtures,const char* name,const Cart& cart
   ui.init("");
   ui.set_game(G,false);
   ui.dexArt=cart.dex;
-  for(pd_tab off:{PD_TAB_MAP,PD_TAB_DEX,PD_TAB_GUIDE,PD_TAB_BOXES})assert(!(ui.frame.availableTabs>>off&1));
-  for(pd_tab on:{PD_TAB_PARTY,PD_TAB_BAG,PD_TAB_NUZLOCKE,PD_TAB_HUNT})assert(ui.frame.availableTabs>>on&1);
+  for(pd_tab off:{PD_TAB_GUIDE,PD_TAB_BOXES})assert(!(ui.frame.availableTabs>>off&1));
+  for(pd_tab on:{PD_TAB_PARTY,PD_TAB_BAG,PD_TAB_MAP,PD_TAB_DEX,PD_TAB_NUZLOCKE,PD_TAB_HUNT})assert(ui.frame.availableTabs>>on&1);
   ds_read_battle_companion(cart.field,read32,ram.data(),ram.size(),s,ui.battle);
   assert(ui.battle.valid==(foe>0));
   if(foe>0){
@@ -192,6 +387,10 @@ void check_capture(const std::string& fixtures,const char* name,const Cart& cart
   }else{
     draw(ui,s,cart,PD_TAB_HOME,std::string(name)+"-home");
     draw(ui,s,cart,PD_TAB_BAG,std::string(name)+"-bag");
+    ui.mapX=s.mapX;ui.mapY=s.mapY;
+    draw(ui,s,cart,PD_TAB_MAP,std::string(name)+"-map");
+    draw(ui,s,cart,PD_TAB_DEX,std::string(name)+"-dex");
+    assert(ui.listArea.count==301); // only Unova's own seen: the Unova Dex
     // The same save with added species in the party: a Bug / Fairy one and the last of them all.
     for(int id:{721,1085,35,1256,692}){
       s.party.push_back(s.party[0]);
@@ -205,7 +404,7 @@ void check_capture(const std::string& fixtures,const char* name,const Cart& cart
   }
   // A page this hack hasn't got, left from another game, goes HOME instead of drawing Black 2's.
   ui.summary=false;
-  draw(ui,s,cart,PD_TAB_DEX,std::string(name)+"-no-dex");
+  draw(ui,s,cart,PD_TAB_BOXES,std::string(name)+"-no-boxes");
   assert(ui.frame.tab==PD_TAB_HOME);
   printf("PASS %s\n",name);
 }
@@ -255,6 +454,7 @@ int main(int argc,char** argv){
   if(open_cart(roms,"(v1.0.9)","v1.0.9",cart)){
     check_capture(fixtures,"boundless_black2_v109",cart,5,427,0,0,false);
     check_capture(fixtures,"boundless_black2_v109_battle",cart,5,427,501,5,true);
+    check_owned_machines(fixtures,"boundless_black2_v109",cart);
   }
   if(open_cart(roms,"(v1.1.0)","v1.1.0",cart)){
     check_capture(fixtures,"boundless_black2_v110",cart,5,427,0,0,false);
@@ -262,9 +462,14 @@ int main(int argc,char** argv){
     int boltund=0;
     for(int id=DS_BOUNDLESS_FIRST;id<=DS_BOUNDLESS_LAST;++id)if(!std::strcmp(ds_species(id,DsGame::Boundless),"Boltund"))boltund=id;
     check_capture(fixtures,"boundless_black2_v110_wild",cart,5,317,boltund,77,false);
+    check_owned_machines(fixtures,"boundless_black2_v110",cart);
+  }
+  if(open_cart(roms,"(v1.0)","v1.0",cart)){
+    check_johto(fixtures,cart);
+    check_added_sighting(fixtures,cart);
   }
   // Every other build: told apart and read, no capture.
-  static const char* const others[][2]={{"(v1.0)","v1.0"},{"(v1.0.8)","v1.0.8"},{"(v1.0.10)","v1.0.10"},
+  static const char* const others[][2]={{"(v1.0.8)","v1.0.8"},{"(v1.0.10)","v1.0.10"},
     {"(v1.0.9) (Definitive Edition)","Definitive Edition v1.0.9"},{"(v1.0.9) (Overworld Encounters)","Overworld Encounters v1.0.9"},
     {"(v1.1.0) (Definitive Edition)","Definitive Edition v1.1.0"}};
   for(const auto& o:others)

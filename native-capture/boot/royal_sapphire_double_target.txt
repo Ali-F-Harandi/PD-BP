@@ -1,0 +1,41 @@
+# Its own save: a double battle against GABBY & TY (trainer 51), trainerbattle 5C 03 run through Sapphire rev 1's
+# ScriptContext_SetupScript (0x080655DD). Then battler 0's FIGHT and its first move: the target screen, its cursor
+# (0x03004344) on battler 1. Checked from here (2026-12-21): RIGHT walks 1 -> 2 -> 3 -> 1, A on battler 3 knocked out the
+# foe on the left, battler 1 untouched; B on battler 2's action menu goes back to battler 0's.
+wait 400
+press START
+wait 150
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+wait 320
+poke32 0x0203ff00 0x0033035c
+poke32 0x0203ff04 0x0ca00000
+poke32 0x0203ff08 0x0002081f
+call 0x080655DD 0x0203FF00
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 600
+poke8 0x02024E60 0
+press A
+wait 40
+poke8 0x02024E64 0
+press A
+wait 40

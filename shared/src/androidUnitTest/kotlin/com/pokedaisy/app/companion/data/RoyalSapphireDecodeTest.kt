@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.data
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -15,6 +16,8 @@ import org.junit.Test
  * standing in Slateport City) and a scripted wild battle in it (`royal_sapphire_battle`).
  */
 class RoyalSapphireDecodeTest {
+    @After fun leaveIt() { emeraldHack = null }
+
     private fun playing() {
         activeGame = GameKind.EMERALD
         emeraldHack = emeraldHackFor(NATIVE_ROYAL_SAPPHIRE)

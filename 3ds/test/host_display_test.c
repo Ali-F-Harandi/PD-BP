@@ -131,6 +131,26 @@ static bool test_bag_item(void* ctx, int row, int* pocket, struct pd_item* out, 
     return true;
 }
 
+// The D-pad's way to a row: from HOME's top, through the page it's on (0: HOME itself), opened with A.
+static bool walk_to(struct pd_ui* ui, struct pd_canvas* canvas, const struct pd_game* game, const struct pd_snapshot* snap,
+                    const struct pd_host_info* host, int page, int row) {
+    while (ui->settingsPage) assert(pd_ui_back(ui));
+    const int stops[2] = { page, row };
+    for (int i = page ? 0 : 1; i < 2; i++) {
+        ui->settingsNavId = -1;
+        ui->settingsScroll = 0;
+        pd_ui_draw(ui, canvas, game, snap, host);
+        for (int n = 0; ui->settingsNavId != HIT_SETTING + stops[i] && n < 120; n++) {
+            if (!pd_ui_settings_control(ui, 1, false)) return false;
+            pd_ui_draw(ui, canvas, game, snap, host);
+        }
+        if (ui->settingsNavId != HIT_SETTING + stops[i]) return false;
+        if (!i) assert(pd_ui_settings_control(ui, 0, true) && ui->settingsPage);
+    }
+    return true;
+}
+#define WALK_TO(page, row) assert(walk_to(&ui, &canvas, &game, &snap, &host, page, row))
+
 static void test_handheld_navigation(void) {
     struct pd_settings settings;
     pd_settings_defaults(&settings);
@@ -222,20 +242,17 @@ static void test_handheld_navigation(void) {
     assert(ui.settingsRail == rail);
     assert(pd_ui_settings_rail_control(&ui, 0, 1, false));
     assert(ui.settingsRail == rail + 1);
+    assert(pd_ui_settings_rail_control(&ui, 0, 1, false)); // GAME (GROUP TABS is the first row), FF / SPEED, SOUND
+    assert(ui.settingsRail == rail + 2);
     assert(pd_ui_settings_rail_control(&ui, 0, 0, true));
     assert(ui.settingsRail < 0);
     assert(ui.settingsNavId == HIT_SETTING + SETTING_VOLUME && ui.settingsScroll > 0);
     assert(pd_ui_settings_rail_control(&ui, -1, 0, false));
     assert(pd_ui_settings_rail_control(&ui, 1, 0, false) && ui.settingsRail < 0);
 
-    // The desktop cores' COMPANION group: FOE IVS flips in place, BATTLE VIEW opens the app's three-way pick-list, and
-    // the two popup rows ask the host to flip its own switches.
+    // The desktop cores' BATTLE page: FOE IVS flips in place, BATTLE VIEW opens the app's three-way pick-list.
     host.lastBallSupported = true; // LAST BALL sits between ONE-TAP MOVES and BATTLE STYLE on a host that has it
-    ui.settingsNavId = HIT_SETTING + SETTING_BATTLE_INFO;
-    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-    for (int n = 0; ui.settingsNavId != HIT_SETTING + SETTING_FOE_IVS && n < 40; n++)
-        assert(pd_ui_settings_control(&ui, 1, false));
-    assert(ui.settingsNavId == HIT_SETTING + SETTING_FOE_IVS);
+    WALK_TO(SETTING_PAGE_BATTLE, SETTING_FOE_IVS);
     pd_ui_draw(&ui, &canvas, &game, &snap, &host);
     assert(has(&ui, ui.settingsNavId) && !settings.showFoeIvs);
     tap(&ui, HIT_SETTING + SETTING_FOE_IVS);
@@ -254,9 +271,7 @@ static void test_handheld_navigation(void) {
     // GAME CLOCK: N/A until the host moves the game's clock, then the app's four-way pick-list.
     host.gameClockSupported = true;
     pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-    for (int n = 0; ui.settingsNavId != HIT_SETTING + SETTING_GAME_CLOCK && n < 120; n++)
-        if (!pd_ui_settings_control(&ui, -1, false)) break; // it sits in GAMEPLAY, above the COMPANION rows
-    assert(ui.settingsNavId == HIT_SETTING + SETTING_GAME_CLOCK);
+    WALK_TO(SETTING_PAGE_QOL, SETTING_GAME_CLOCK);
     pd_ui_draw(&ui, &canvas, &game, &snap, &host);
     if (getenv("PD_SHOT_DIR")) shot(&canvas, "game-clock-row.ppm");
     tap(&ui, HIT_SETTING + SETTING_GAME_CLOCK);
@@ -275,13 +290,7 @@ static void test_handheld_navigation(void) {
         settings.ffMusicOff = false;
         settings.ffMusicSteady = true;
         const int scrollWas = ui.settingsScroll;
-        tap(&ui, HIT_SETTINGS_GROUP + 1); // FF / SPEED
-        pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-        for (int n = 0; ui.settingsNavId != HIT_SETTING + SETTING_FF_MUSIC && n < 20; n++) {
-            if (!pd_ui_settings_control(&ui, 1, false)) break;
-            pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-        }
-        assert(ui.settingsNavId == HIT_SETTING + SETTING_FF_MUSIC);
+        WALK_TO(SETTING_PAGE_SPEED, SETTING_FF_MUSIC);
         tap(&ui, HIT_SETTING + SETTING_FF_MUSIC);
         assert(ui.overlay == PD_OVERLAY_NONE && settings.ffMusicOff);
         assert(pd_ui_take_action(&ui) == PD_ACTION_SETTINGS_CHANGED);
@@ -302,13 +311,7 @@ static void test_handheld_navigation(void) {
         assert(pd_ui_take_action(&ui) == PD_ACTION_SETTINGS_CHANGED);
         // MAP OPENS ON / MAP ITEMS: in COMPANION where the host draws AREA maps.
         host.areaMapSupported = true;
-        tap(&ui, HIT_SETTINGS_GROUP + 6); // COMPANION
-        pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-        for (int n = 0; ui.settingsNavId != HIT_SETTING + SETTING_MAP_OPENS_ON && n < 20; n++) {
-            if (!pd_ui_settings_control(&ui, 1, false)) break;
-            pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-        }
-        assert(ui.settingsNavId == HIT_SETTING + SETTING_MAP_OPENS_ON);
+        WALK_TO(0, SETTING_MAP_OPENS_ON);
         tap(&ui, HIT_SETTING + SETTING_MAP_OPENS_ON);
         assert(ui.overlay == PD_OVERLAY_PICK_MAP_OPENS);
         pd_ui_draw(&ui, &canvas, &game, &snap, &host);
@@ -385,12 +388,7 @@ static void test_handheld_navigation(void) {
         const int aspectWas = settings.aspect;
         host.hasExpand = host.expandGame = host.hasZoomScenes = host.expandMenusSupported = true;
         settings.aspect = PD_ASPECT_EXPAND;
-        ui.settingsNavId = HIT_SETTING + SETTING_BATTLE_VIEW; // COMPANION: SCREEN is above it
-        pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-        for (int n = 0; ui.settingsNavId != HIT_SETTING + SETTING_EXPAND_MENUS && n < 120; n++) {
-            if (!pd_ui_settings_control(&ui, -1, false)) break;
-            pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-        }
+        WALK_TO(0, SETTING_EXPAND_MENUS);
         assert(ui.settingsNavId == HIT_SETTING + SETTING_EXPAND_MENUS && !settings.expandMenus);
         pd_ui_draw(&ui, &canvas, &game, &snap, &host);
         if (getenv("PD_SHOT_DIR")) shot(&canvas, "expand-menus-row.ppm");
@@ -406,12 +404,7 @@ static void test_handheld_navigation(void) {
     // SIDE BARS: a pick-list of DEFAULT, BLACK and MY PICTURES, under the screen's rows, EXPAND or not.
     {
         host.sideBarsSupported = true;
-        ui.settingsNavId = HIT_SETTING + SETTING_BATTLE_VIEW; // COMPANION: SCREEN is above it
-        pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-        for (int n = 0; ui.settingsNavId != HIT_SETTING + SETTING_SIDE_BARS && n < 120; n++) {
-            if (!pd_ui_settings_control(&ui, -1, false)) break;
-            pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-        }
+        WALK_TO(0, SETTING_SIDE_BARS);
         assert(ui.settingsNavId == HIT_SETTING + SETTING_SIDE_BARS && settings.sideBars == 0);
         pd_ui_draw(&ui, &canvas, &game, &snap, &host);
         if (getenv("PD_SHOT_DIR")) shot(&canvas, "side-bars-row.ppm");
@@ -430,16 +423,11 @@ static void test_handheld_navigation(void) {
     // A host that paces GAME SPEED and SCENE SPEEDS (pokedaisy-linux) shows them beside REWIND.
     {
         pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-        assert(has(&ui, HIT_SETTING + SETTING_REWIND) || ui.settingsScroll > 0);
+        WALK_TO(0, SETTING_REWIND);
         const bool fieldWas = host.fieldSupported;
         host.hasSceneSpeeds = true;
         host.fieldSupported = true;
-        ui.settingsNavId = HIT_SETTING + SETTING_REWIND;
-        pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-        for (int n = 0; ui.settingsNavId != HIT_SETTING + SETTING_SCENE + PD_SCENE_BATTLE && n < 20; n++) {
-            if (!pd_ui_settings_control(&ui, 1, false)) break;
-            pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-        }
+        WALK_TO(SETTING_PAGE_SPEED, SETTING_SCENE + PD_SCENE_BATTLE);
         assert(ui.settingsNavId == HIT_SETTING + SETTING_SCENE + PD_SCENE_BATTLE);
         if (getenv("PD_SHOT_DIR")) shot(&canvas, "scene-speeds.ppm");
         tap(&ui, HIT_SETTING + SETTING_SCENE + PD_SCENE_BATTLE);
@@ -452,12 +440,8 @@ static void test_handheld_navigation(void) {
         host.hasSceneSpeeds = false;
         host.fieldSupported = fieldWas;
     }
-    ui.settingsNavId = HIT_SETTING + SETTING_BATTLE_VIEW; // back where the COMPANION checks go on
-    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
     host.hasRaPopups = true; host.raPopups = 1; host.raProgress = 0;
-    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-    for (int n = 0; n < 20 && ui.settingsNavId != HIT_SETTING + SETTING_RA_POPUPS; n++)
-        assert(pd_ui_settings_control(&ui, 1, false));
+    WALK_TO(0, SETTING_RA_POPUPS);
     assert(ui.settingsNavId == HIT_SETTING + SETTING_RA_POPUPS);
     pd_ui_draw(&ui, &canvas, &game, &snap, &host);
     tap(&ui, HIT_SETTING + SETTING_RA_POPUPS);
@@ -951,6 +935,7 @@ static void test_catch_fishing_rows(void) {
                                  .easyFishingSupported = true};
     struct pd_canvas canvas;
     pd_canvas_init(&canvas, 320, 240, pixels);
+    ui.settingsPage = 1; // QUALITY OF LIFE
     assert(row_shown(&ui, &canvas, &game, &snap, &host, HIT_SETTING + SETTING_EASY_FISHING, false));
     assert(row_shown(&ui, &canvas, &game, &snap, &host, HIT_SETTING + SETTING_ALWAYS_CATCH, true));
     tap(&ui, HIT_SETTING + SETTING_ALWAYS_CATCH);
@@ -979,8 +964,8 @@ static void test_game_picker(void) {
     n = options_for("BPRE", 0x2000000, k, &game);
     assert(n > 20 && !strcmp(k[0]->id, "FIRERED_REV1"));
     n = options_for("AXVE", 0x2000000, k, &game);
-    assert(n == 4 && !strcmp(k[0]->id, "RUBY") && !strcmp(k[1]->id, "SAPPHIRE") && !strcmp(k[2]->id, "LIGHT_PLATINUM") &&
-           !strcmp(k[3]->id, "LIGHT_PLATINUM_B")); // Ruby's two, then the hack's two releases, as the app offers them
+    assert(n == 5 && !strcmp(k[0]->id, "RUBY") && !strcmp(k[1]->id, "SAPPHIRE") && !strcmp(k[2]->id, "LIGHT_PLATINUM") &&
+           !strcmp(k[3]->id, "LIGHT_PLATINUM_B") && !strcmp(k[4]->id, "LIGHT_PLATINUM_ORIGINAL")); // Ruby's two, then the hack's three, as the app offers them
     n = options_for("PUVV", 0x1000000, k, &game);
     assert(n == 1 && !strcmp(k[0]->id, "ULTRA_VIOLET"));
     assert(options_for("BPEE", 0x1000000, k, &game) == 0); // retail's own size: identify decides (a known hash or a hack)

@@ -14,6 +14,7 @@
 
 #include "pd_battle_numbers.h"
 #include "pd_dex.h"
+#include "pd_gb.h"
 #include "pd_tr.h"
 #include "pd_icon.h"
 #include "pd_tables.h"
@@ -1099,7 +1100,7 @@ static void wing_move(struct pd_canvas* c, const struct battle_data* d, int x, i
 
 void pd_wings_battle(struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, struct pd_wings_hits* hits) {
     ui_game = g;
-    memset(c->px, 0, (size_t) c->w * c->h * sizeof *c->px);
+    memset(c->px, 0, pd_area_pixels(c, c->w, c->h) * sizeof *c->px);
     const int f = pd_title_box(c, 0, 0, c->w, c->h, PD_TITLE_FILL);
     const int x = f + 4, w = c->w - 2 * (f + 4), bottom = c->h - f - 4;
     int y = f + 5;
@@ -1156,4 +1157,59 @@ void pd_wings_battle(struct pd_canvas* c, const struct pd_game* g, const struct 
             pd_text_fit(c, x + PD_ICON + 2, pd_text_y(y, 22), w - PD_ICON - 2, name, PD_LABEL, PD_LABEL_SHADOW);
         }
     }
+}
+
+// --- HINTS ON GAME (GameMoveHints.kt) ---
+
+bool pd_game_move_hints_game(const struct pd_game* g) {
+    if (!g || g->kind != PD_GAME_GB || !g->cfg || !g->cfg->gb || g->cfg->gb->language == 'J' || g->blocked) return false;
+    switch (g->guide) {
+    case PD_GUIDE_GB_RED: case PD_GUIDE_GB_BLUE: case PD_GUIDE_GB_YELLOW:
+    case PD_GUIDE_GB_GOLD: case PD_GUIDE_GB_SILVER: case PD_GUIDE_GB_CRYSTAL:
+        return true;
+    default: return false;
+    }
+}
+
+// MoveSelectionScreen's box: the first move on tile row 13 from column 6, the right border at column 19.
+#define HINT_ROW 13
+#define HINT_NAME_COL 6
+#define HINT_BORDER_COL 19
+#define HINT_NAME_GAP 2   // game pixels clear after a move's name
+#define HINT_BORDER_GAP 1 // and before the box's border
+
+bool pd_game_move_hints(struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, int left, int top, int sx256, int sy256) {
+    if (!pd_game_move_hints_game(g) || !s->valid || !s->inBattle || sx256 <= 0 || sy256 <= 0) return false;
+    const struct pd_battle_mon* you = &s->battlers[PD_POS_PLAYER_LEFT];
+    const struct pd_battle_mon* foe = &s->battlers[PD_POS_OPPONENT_LEFT];
+    if (!you->species || !foe->species || s->battlers[PD_POS_OPPONENT_LEFT + 2].species) return false;
+    bool drew = false;
+    const int rowH = 8 * sy256 / 256, right = left + (HINT_BORDER_COL * 8 - HINT_BORDER_GAP) * sx256 / 256;
+    for (int i = 0; i < PD_NUM_MOVES; i++) {
+        int move = you->moves[i];
+        if (move <= 0 || you->pp[i] == 0 || pd_move_power(g, move) == 0) continue;
+        int pct = pd_type_multiplier_pct(g, pd_move_type(g, move), foe->type1, foe->type2);
+        uint32_t fill = verdict_color(pct);
+        // The name as the game prints it: a letter a tile (UTF-8: a character a lead byte). Its paper after it is the room.
+        char name[32];
+        int letters = 0;
+        for (const char* p = pd_move_name(g, move, name, sizeof name); p && *p; p++) letters += ((unsigned char) *p & 0xC0) != 0x80;
+        int x = left + ((HINT_NAME_COL + letters) * 8 + HINT_NAME_GAP) * sx256 / 256, room = right - x;
+        if (room <= 0) continue;
+        int rowTop = top + (HINT_ROW + i) * 8 * sy256 / 256;
+        const char* text = multiplier(pct);
+        int w = ui_game_tag(NULL, 0, 0, text, 0, 0, 0);
+        if (w <= room && UI_TAG_H <= rowH + 1) {
+            ui_game_tag(c, right - w, rowTop + (rowH - UI_TAG_H) / 2, text, fill, 0xFFFFFF, 0);
+        } else {
+            // A dot in the verdict's colour, half a row, its corners cut.
+            int d = rowH / 2 < 3 ? 3 : rowH / 2;
+            if (d > room) continue;
+            int dx = right - d, dy = rowTop + (rowH - d) / 2;
+            pd_fill(c, dx + 1, dy, d - 2, d, fill);
+            pd_fill(c, dx, dy + 1, d, d - 2, fill);
+        }
+        drew = true;
+    }
+    return drew;
 }

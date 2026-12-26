@@ -78,6 +78,21 @@ object RenegadePlatinum {
     /** TM01 and TM02's moves (34 and 416; retail's 264 and 337), the website's check too. */
     const val REDUX_SIG = 0x01A00022L
 
+    /**
+     * Platinum Kaizo (its Nightmare build): US Platinum rev 1 edited in place under a game code of its own, [KAIZO_CODE], which
+     * every reader of a DS cart's code turns into Platinum's ([dsCartCode]; pk_nds_field.cpp's `pk_nds_cart_code`). Its ARM9
+     * is retail's layout (468 words apart, none at a table's place), its field, party and battle structs where Platinum has
+     * them, 344 moves changed, its own machines, trainers and wild Pokémon, no species retyped and no Fairy type. Battle overlay
+     * 16 grew by 0x20 bytes, so retail's chart, byte for byte, sits 0x1C further on: [KAIZO_CHART_OFFSET]. melonDS lists no
+     * such code and gave it an 8 KB save chip, where Platinum's save can't fit (melonds-pokedaisy-mmap.patch).
+     */
+    const val KAIZO_CODE = "JAK7"
+    const val KAIZO_NIGHTMARE_SHA1 = "e8d13c6504406324a4a9ea9daf8d6bd409f8a644"
+    /** Overlay 16 (cart 0x1DC600) + 0x33BB0: { attacker, defender, x10 } triples. */
+    const val KAIZO_CHART_OFFSET = 0x2101B0L
+    /** The chart's first word (NORMAL on ROCK x0.5, NORMAL on STEEL ...), the website's check too. */
+    const val KAIZO_SIG = 0x00050500L
+
     /** Whether [read] is Platinum Redux's cart. */
     fun platinumRedux(read: (Long, Int) -> ByteArray?): Boolean = typeChartOffset(read) == REDUX_CHART_OFFSET
 
@@ -137,10 +152,12 @@ object RenegadePlatinum {
     fun matches(read: (Long, Int) -> ByteArray?): Boolean = typeChartOffset(read) != null
 
     /** Where this build's type chart sits on the cart ([TYPE_CHART_OFFSET], Following Renegade's [FOLLOWING_TYPE_CHART_OFFSET],
-     * the Fairy Type build's packed one at [FAIRY_CHART_OFFSET], Platinum Redux's at [REDUX_CHART_OFFSET]), or
-     * null for any other cart. */
+     * the Fairy Type build's packed one at [FAIRY_CHART_OFFSET], Platinum Redux's at [REDUX_CHART_OFFSET],
+     * Platinum Kaizo's at [KAIZO_CHART_OFFSET]), or null for any other cart. */
     fun typeChartOffset(read: (Long, Int) -> ByteArray?): Long? {
         val code = read(0x0C, 4)?.takeIf { it.size == 4 } ?: return null
+        if (asciiString(code) == KAIZO_CODE && read(0x1E, 1)?.firstOrNull()?.toInt() == REV)
+            return KAIZO_CHART_OFFSET.takeIf { read(KAIZO_CHART_OFFSET, 4)?.takeIf { it.size == 4 }?.let { u32le(it, 0) } == KAIZO_SIG }
         if (asciiString(code) != CODE) return null
         return when (read(0x1E, 1)?.firstOrNull()?.toInt()) {
             REV -> TYPE_CHART_OFFSET.takeIf { read(SIG_OFFSET, 4)?.takeIf { it.size == 4 }?.let { u32le(it, 0) } == SIG }
@@ -170,10 +187,17 @@ object RenegadePlatinum {
         val iconPalettes: ByteArray,
         /** WILD ENCOUNTERS' cart rates: map header, walking rate, surfing rate, ... (MgbaCore.pkNdsWildRates). */
         val wildRates: IntArray,
-    )
+    ) {
+        /** Whether a species has type 9 as Fairy; where none does (Platinum Redux, Platinum Kaizo) 9 is still retail's "???". */
+        val fairy = speciesTypes.values.any { it.type1 == FAIRY || it.type2 == FAIRY }
+    }
+
+    private const val FAIRY = 9
 
     @Volatile var data: Data? = null
 
-    /** English type names by the hack's ids: Gen 4's, Fairy in "???"'s place (its own text calls 9 Fairy). */
-    val typeNames: Map<Int, String> = typeNamesGlazed
+    /** English type names by the hack's ids: Gen 4's, Fairy in "???"'s place (its own text calls 9 Fairy) unless its cart has
+     * no Fairy species ([Data.fairy]). */
+    val typeNames: Map<Int, String>
+        get() = if (data?.fairy == false) com.pokedaisy.app.companion.data.typeNames else typeNamesGlazed
 }

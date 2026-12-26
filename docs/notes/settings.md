@@ -32,10 +32,15 @@ denser try was too small to tap - the user's call), **ordered by how often they'
 what you flip while playing first, set-once setup last, LANGUAGE just above HELP at the very end): companion = (GAME: PLAYS
 AS) / FF / SPEED / GAMEPLAY (WILD ENCOUNTERS, AUTO-RUN, RUN INDOORS, CHEATS) / SCREEN / COMPANION / CONTROLS / APP (LANGUAGE,
 HELP), ending in CLOSE GAME / RESTART GAME (under a `Separator`); the top-screen Settings uses the same `GroupedRows` /
-`SettingRow` (`companion/ui/SettingRows.kt`). **Groups since 2026-11-19 (the user's call)**: FF / SPEED, SOUND, GAMEPLAY, GAME RULES,
-GAME SCREEN, ON THE GAME, SCREENS, DS, LOOK, BATTLE, COMPANION, ACHIEVEMENTS, LIBRARY, CONTROLS, CO-OP, APP (MAKEOVER first): each
-screen builds its rows where it always did and `regroupSettings` places them by `SETTINGS_GROUPS` (labels in order; an unlisted
-row stays in its old group, SCREEN's going to GAME SCREEN, ONLINE's to ACHIEVEMENTS). A new row: its label in `SETTINGS_GROUPS`
+`SettingRow` (`companion/ui/SettingRows.kt`). **Groups since 2026-12-24 (the user's call)**: 3 to 7 rows
+each (`MIN_GROUP_ROWS`, `MAX_GROUP_ROWS`; `RegroupSettingsTest` holds the full lists to it): FF / SPEED, SOUND, GAMEPLAY, GAME SCREEN, ON THE GAME,
+SCREENS, DS, LOOK, COMPANION, ACHIEVEMENTS, LIBRARY, CONTROLS, CO-OP, APP (MAKEOVER first). The rarer rows of a full group are on a page
+(`SETTINGS_PAGES`: EXPAND OPTIONS, ROTATION AND FOLD, DS PERFORMANCE, TEXT OPTIONS, LOOK OPTIONS, MAP AND GUIDE, GAME LIST, APP OPTIONS, as BATTLE and
+QUALITY OF LIFE were already), on both screens. A page of one row is that row, and a page that would leave its group under 3 stays open in the list; a
+group under 3 joins another (`SETTINGS_SMALL_JOINS`) if it fits. Each screen builds its rows where it always did and `regroupSettings` places
+them by `SETTINGS_GROUPS` (labels in order; an unlisted row stays in its old group, SCREEN's going to GAME SCREEN, ONLINE's to ACHIEVEMENTS). iOS
+(`shownRows`) keeps its own ungrouped list. The top screen's search goes through the paged rows too (`searchRows`); BACK from a page opened from a page of rows
+returns there (`from`). A new row: its label in `SETTINGS_GROUPS` (a full group: on one of its pages)
 where its frequency puts it, the same on both screens. Groups can share a tab (`SETTINGS_TABS`: GAMEPLAY's covers GAME RULES and GAME
 SCREEN, the user's call), each keeping its title in the list; BATTLE and QUALITY OF LIFE are pages (`SETTINGS_PAGES`, the companion's
 `Page.BATTLE` / `Page.QOL`), their rows replaced on HOME by one row that opens them (QUALITY OF LIFE's says how many are on). Set-once rows of a busy group go on a sub-page whose row stays

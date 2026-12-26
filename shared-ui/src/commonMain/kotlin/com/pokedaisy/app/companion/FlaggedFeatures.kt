@@ -27,6 +27,9 @@ object FlaggedFeatures {
     /** Playing without spoilers: SETTINGS > SPOILERS, its question, and what each screen hides ([Spoilers]). */
     @Volatile var spoilerFree = false
 
+    /** GAME FONT ([DialogueFont]) and READ ALOUD ([ReadAloudMode]); off. */
+    @Volatile var accessibility = false
+
     /** The MISSIONS tab: a game's own mission / quest log (docs/plans/missions-tab.md), and its read in each sample
      * ([com.pokedaisy.app.companion.data.MissionLogs.enabled]). */
     var missions: Boolean

@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
@@ -106,7 +107,7 @@ fun PerformanceOverlay(
     val tap = Modifier.clickable(interactionSource = noRipple, indication = null) { open = !open }
     if (!open) {
         // The dark box hugs the text; the padding outside it is the touch area (clear, so the game shows).
-        Box(modifier.then(tap).padding(end = TOUCH_REACH, bottom = TOUCH_REACH)) {
+        Box(modifier.graphicsLayer {}.then(tap).padding(end = TOUCH_REACH, bottom = TOUCH_REACH)) {
             Column {
                 Line(
                     "${reading.fps.f1()} FPS  CPU ${pct(reading.cpu)}", m,
@@ -119,6 +120,7 @@ fun PerformanceOverlay(
     }
     Column(
         modifier
+            .graphicsLayer {}
             .then(tap)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = u * 3, vertical = u * 1),

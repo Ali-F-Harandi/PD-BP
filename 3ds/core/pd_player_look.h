@@ -38,13 +38,19 @@ int pd_look_self(int engine, bool female);
 struct pd_look_scan;
 struct pd_look_scan* pd_look_scan_rom(const uint8_t* rom, size_t size);
 void pd_look_scan_free(struct pd_look_scan* s);
+// A scan kept at [path] and read back for the same ROM (the caller names the file by the ROM), NULL when it can't be used.
+bool pd_look_scan_save(const struct pd_look_scan* s, const char* path);
+struct pd_look_scan* pd_look_scan_load(const uint8_t* rom, size_t size, const char* path);
 // The heroes all of whose graphics the scanned ROM has, a bit each.
 unsigned pd_look_scan_chars(const struct pd_look_scan* s);
 
 // Keeps every whole hero of [s] under [dir] not kept yet; returns how many it kept.
 int pd_look_keep(const struct pd_look_scan* s, const char* dir);
-// pd_look_keep from a ROM in memory (a scan of its own).
-int pd_look_keep_rom(const uint8_t* rom, size_t size, const char* dir);
+// pd_look_keep from a ROM in memory, looking for the graphics alone. [whole]: the heroes all of whose graphics it has, a
+// bit each. -1 = no memory to look.
+int pd_look_keep_rom(const uint8_t* rom, size_t size, const char* dir, unsigned* whole);
+// The fingerprints this build looks for: another value, and a ROM once looked through is worth another look.
+uint32_t pd_look_sigs_key(void);
 // The heroes kept under [dir], a bit each.
 unsigned pd_look_kept(const char* dir);
 

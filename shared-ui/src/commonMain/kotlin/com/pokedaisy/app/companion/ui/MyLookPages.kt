@@ -15,6 +15,7 @@ import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.theme.AppColors
 import com.pokedaisy.app.companion.ui.theme.AppFonts
+import com.pokedaisy.app.companion.ui.theme.CustomFont
 import com.pokedaisy.app.companion.ui.theme.CustomLook
 import com.pokedaisy.app.companion.ui.theme.FontChoice
 import com.pokedaisy.app.companion.ui.theme.LookBackground
@@ -97,9 +98,15 @@ class MyLookState(private val onChanged: () -> Unit = {}) {
         bump()
     }
 
-    fun onFontImported(fileName: String, bytes: ByteArray, themeId: Int?) {
+    /** [forGame] = picked under GAME FONT: it goes there and the app keeps its own. */
+    fun onFontImported(fileName: String, bytes: ByteArray, themeId: Int?, forGame: ((CustomFont) -> Unit)? = null) {
         runCatching {
             val font = CustomLook.addFont(fileName, bytes)
+            if (forGame != null) {
+                forGame(font)
+                notice = tk("FONT ADDED") to tr("{0} is on in your games. Pick it again any time under GAME FONT.", font.label)
+                return@runCatching
+            }
             if (themeId != null) ThemeFiles.setFont(themeId, font)
             AppFonts.wear(font)
             notice = tk("FONT ADDED") to tr("{0} is on. Pick it again any time under FONT TYPE.", font.label)

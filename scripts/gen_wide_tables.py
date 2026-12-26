@@ -116,7 +116,11 @@ HACKS = [
          save="unbound_it", a=dict(MAP_GROUPS=0x08B70498, MAP_GROUPS_XOR=0x00B749DE, NORMAL_BG3=0, **CFRU_UNBOUND)),
     dict(name="Unbound v2.1.1.1 ES", sha1="e7573638cd25aa455b933090775de42338a0dcd7", family="FR", mapped=True,
          save="unbound_es", a=dict(MAP_GROUPS=0x08B70498, MAP_GROUPS_XOR=0x00B749DE, NORMAL_BG3=0, **CFRU_UNBOUND)),
-    # Its other v1.25 build (Legends Z-A's Mega Evolutions): its species / items tables moved, its maps and overworld
+    dict(name="Unbound v2.1.1.1 DE v2.1.3", sha1="945c6532be1a1bc066b09f37055d8e112c2d685d", family="FR", mapped=True,
+         save="unbound_de", a=dict(MAP_GROUPS=0x08B70498, MAP_GROUPS_XOR=0x00B749DE, NORMAL_BG3=0, **CFRU_UNBOUND)),
+    dict(name="Unbound v2.1.1.1 DE v2.0.0", sha1="8f47e43555917e33823d3f69efb1b765f9db0896", family="FR", mapped=True,
+         save="unbound_de_v200", a=dict(MAP_GROUPS=0x08B70498, MAP_GROUPS_XOR=0x00B749DE, NORMAL_BG3=0, **CFRU_UNBOUND)),
+    # The Spanish one's other v1.25 build (Legends Z-A's Mega Evolutions): its species / items tables moved, its maps and overworld
     # graphics tables where the others keep them.
     dict(name="Unbound v2.1.1.1 ES ZA", sha1="4f9d1c691828f62c227f9678eed92fe9d2c82905", family="FR", mapped=True,
          save="unbound_es_za", a=dict(MAP_GROUPS=0x08B70498, MAP_GROUPS_XOR=0x00B749DE, NORMAL_BG3=0, **CFRU_UNBOUND)),
@@ -201,6 +205,17 @@ HACKS = [
     dict(name="FireRed & LeafGreen+ v1.5.1", sha1="c34a4401f2fe86c515fc6d9a6d231224a98f55d5", family="FR", mapped=True,
          save="frlg_plus", boot_file="frlg_plus.txt", script=0x0806D0C4, script_ram=0x0203F400,
          a=dict(SPRITE_ORDER=0x02021780)),
+    # FireRed Reignited v2.19.5: pokefireredlegacy (agbcc), its tag built byte for byte, so every address is the build's ELF
+    # symbol. FireRed's map with the expansion's objects (u16 graphicsId, spriteId +0x23, the template's kind at +1) and a
+    # longer SaveBlock1 (templates 0xA18, flags after them, vars 0x1138). Its overworld sprites are compressed in the ROM
+    # (OW_GFX_COMPRESS): far-off people not drawn.
+    dict(name="FireRed Reignited v2.19.5", sha1="b7d14d9f01a3a6ba502a9927c61dd0ccca1e469b", family="FR_EX",
+         save="firered_reignited", boot_file="firered_reignited.txt", script=0x0806EC6C, script_ram=0x0203FF80, a=dict(
+             VMAP=0x03005060, MAP_HEADER=0x02036F38, MAP_GROUPS=0x0838B86C, SAVE_BLOCK1_PTR=0x0300502C,
+             CAMERA_OFFSET=0x03000E90, OBJECT_EVENTS=0x02036F74, SPRITES=0x0202063C, COORD_OFFSET=0x02021BC8,
+             COORD_OFFSET_Y=0x02021BCA, SPRITE_ORDER=0x02021800, GMAIN=0x03003110, CONTROLS_LOCKED=0x03000F9C,
+             SPRITE_PAL_TAGS=0x03000DE8, TRANSITION_PTR=0x02039B68, QUEST_LOG=0x0203AF3E, TEMPLATE_KIND_AT=1,
+             SB1_OFFSETS=0xA18 | 0x1138 << 16)),
     dict(name="Ultra Violet v1.22", sha1="3b6c51d8fb6b513bdd01b7bda3ed8965bc985d58", family="FR", mapped=True,
          save="ultra_violet", a=dict(MAP_GROUPS=0x0872AF04, OBJ_GFX_INFO=0x08741100)),
     # FireRed Rocket Edition and Ash Gray: FireRed rev 0 edited in place, booted with retail FireRed's save (their own
@@ -218,6 +233,10 @@ HACKS = [
          save="elysium_a", boot_file="elysium_a.txt", a=dict(MAP_GROUPS=0x083526A8, OBJ_GFX_INFO=0x0826E6A4)),
     dict(name="Elysium v2.5.0 Part B", sha1="71bf40178a1f5c69dc1c22099623434ba1e74318", family="FR", mapped=True,
          save="elysium_b", boot_file="firered_hack.txt", a=dict(MAP_GROUPS=0x083526A8, OBJ_GFX_INFO=0)),
+    # Pokémon Phoenix Red v2.0: FireRed rev 0 edited in place, every table the rows read at rev 0's address (its pool
+    # words); booted with a retail FireRed save.
+    dict(name="Phoenix Red v2.0", sha1="32deb6855a9893d10a0bf8136c113de738b4c83a", family="FR", mapped=True,
+         save="phoenix_red", boot_file="firered_hack.txt", a=dict(MAP_GROUPS=0x083526A8, OBJ_GFX_INFO=0x0839FDB0)),
     # (Part B's graphics table sits at an odd address, 0x082723DE, which the far-off people's word reads can't take: none.)
     *[dict(name=f"Ash Gray {v}", sha1=sha, family="FR", mapped=True, save=save, boot_file="firered_hack.txt",
            a=dict(MAP_GROUPS=0x0873E2F4, OBJ_GFX_INFO=0x0839FDB0))
@@ -251,6 +270,10 @@ HACKS = [
     # Emerald Kaizo: retail Emerald edited in place (95% byte for byte); no save of its own - retail's boots in it.
     dict(name="Emerald Kaizo v2.0", sha1="a7c4e34fafb53f2d5283eb6d43dad285c0dd40a8", family="EM", mapped=True,
          save="emerald_kaizo", a=dict(MAP_GROUPS=0x08486578)),
+    # Pokémon RiverTeal (2026-12-07): retail Emerald edited in place, retail's map groups (its object palettes repointed:
+    # the pools map it); no save of its own - a retail Emerald save boots in it.
+    dict(name="RiverTeal (2026-12-07)", sha1="2a15013b8f8729a903f3b467d6fbee5657a53870", family="EM", mapped=True,
+         save="riverteal", boot_file="riverteal.txt", a=dict(MAP_GROUPS=0x08486578)),
     # Emerald Legacy v1.1.4: pokeemerald rebuilt from its own source (agbcc, = the release byte for byte): every address
     # is its ELF's symbol. Emerald's map and sprites with ghoulslash's overworld expansion - ObjectEvent.spriteId at
     # +0x23, a u16 graphicsId at +2 of a template (its kind at +1, as Rogue's), 300 graphics records then the
@@ -497,6 +520,38 @@ HACKS = [
              CAMERA_OFFSET=0x030012DC, OBJECT_EVENTS=0x02001694, SPRITES=0x0203A5EC, COORD_OFFSET=0x0203A166,
              COORD_OFFSET_Y=0x0203A168, SPRITE_ORDER=0x0203A124, GMAIN=0x03006960, CONTROLS_LOCKED=0x03001964,
              PAN_OFF=12)),
+    # Light and Shadow v2.0.4: expansion 1.15.2, Wishes of Tomorrow's recipe (find_wide_addrs.py on its own new game from the
+    # house and from Route 101, the same answer; PAN_OFF 12), gMapGroups through the current map's header, the controls lock
+    # the byte its ScriptContext_SetupScript (0x081F3E08) sets. The far-off people's tables from find_wide_objects.py (5 of 5
+    # live objects agree on the graphics table, its lock pair agrees).
+    dict(name="Light and Shadow v2.0.4", sha1="369aca7dca71596f8e6e9098c3c6e4faed86f329", family="EX",
+         save="light_and_shadow", boot_file="light_and_shadow_route.txt", script=0x081F3E09, script_ram=0x0203FC00, a=dict(
+             VMAP=0x0300250C, MAP_HEADER=0x02001AD4, MAP_GROUPS=0x08FED4DC, SAVE_BLOCK1_PTR=0x030051D0,
+             CAMERA_OFFSET=0x030012DC, OBJECT_EVENTS=0x020015C0, SPRITES=0x0203580C, COORD_OFFSET=0x02035386,
+             COORD_OFFSET_Y=0x02035388, SPRITE_ORDER=0x02035344, GMAIN=0x030066CC, CONTROLS_LOCKED=0x030016C8,
+             PAN_OFF=12, OBJ_GFX_INFO=0x08468894, OBJ_PALETTES=0x084623A4, OBJ_FACING=0x0845ED94,
+             ELEVATION_PRIO=0x0845F174, SPRITE_PAL_TAGS=0x03001830, OBJ_GFX_VAR_FROM=0xF0,
+             SB1_OFFSETS=0xC70 | 0x13DA << 16)),
+    # Fire of Sky v1.0.3: expansion 1.13.4 built with link-time optimization (its EWRAM in an order of its own), the same recipe
+    # (TOWN SQUARE and MOUNTAIN PATH, the same answer; PAN_OFF 8), gMapGroups by walking its maps, the controls lock the byte
+    # its ScriptContext_SetupScript (0x0820A27C) sets. Triple-layer metatiles. 8 of 9 live objects agree on the graphics table.
+    dict(name="Fire of Sky v1.0.3", sha1="b9a94b4d07b149ec3227ce763d15e83445241bd6", family="EX",
+         save="fire_of_sky", boot_file="fire_of_sky_route.txt", script=0x0820A27D, script_ram=0x0203FC00, a=dict(
+             VMAP=0x03003684, MAP_HEADER=0x02003F9C, MAP_GROUPS=0x08E4D280, SAVE_BLOCK1_PTR=0x03002D18,
+             CAMERA_OFFSET=0x030005D0, OBJECT_EVENTS=0x020226EC, SPRITES=0x02002C38, COORD_OFFSET=0x02003F38,
+             COORD_OFFSET_Y=0x02003F3A, SPRITE_ORDER=0x020392F4, GMAIN=0x03002DA4, CONTROLS_LOCKED=0x030001A3,
+             PAN_OFF=8, OBJ_GFX_INFO=0x08B3A458, OBJ_PALETTES=0x08B3AEC0, OBJ_FACING=0x08ABFC14,
+             ELEVATION_PRIO=0x08ABFFD8, SPRITE_PAL_TAGS=0x03000388, OBJ_GFX_VAR_FROM=0xF9,
+             SB1_OFFSETS=0xC70 | 0x139C << 16, METATILE_SIZE=24)),
+    # Wild Indigo v1.0.2: expansion 1.16.0, matched function by function with a build of that tag, then read on its TWILIGHT
+    # PLATEAU (PAN_OFF 12). Its object events are 0x28 bytes (pk_wide.c's WILD_INDIGO_CRC). No far-off people: most of its
+    # characters are overworld Pokemon, whose graphics ids (0x4000 on) aren't in the graphics table.
+    dict(name="Wild Indigo v1.0.2", sha1="f6229466c9a3276b0781351b2e456bd2f3fcc71c", family="EX",
+         save="wild_indigo", boot_file="wild_indigo_route.txt", script=0x081E78B1, script_ram=0x0203FC00, a=dict(
+             VMAP=0x03002508, MAP_HEADER=0x02001DAC, MAP_GROUPS=0x08EB4AC8, SAVE_BLOCK1_PTR=0x030051CC,
+             CAMERA_OFFSET=0x030012E4, OBJECT_EVENTS=0x02001858, SPRITES=0x0203558C, COORD_OFFSET=0x02035106,
+             COORD_OFFSET_Y=0x02035108, SPRITE_ORDER=0x020350C4, GMAIN=0x030066C8, CONTROLS_LOCKED=0x030016CC,
+             PAN_OFF=12, SB1_OFFSETS=0xCB0 | 0x13DC << 16)),
     # Wishes of Tomorrow 1.3.2 / 1.3.0: 1.2.6 rebuilt, the two sharing their RAM (find_wide_addrs.py on 1.2.6's save in each,
     # a step up first: MUNEN VILLAGE's fence is under the player). The camera offset didn't move, most IWRAM +0x10 and the
     # sprites +0x290; the controls lock is again the byte its ScriptContext_SetupScript sets (its literal 0x03001718 + 4),

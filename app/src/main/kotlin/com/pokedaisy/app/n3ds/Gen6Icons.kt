@@ -190,7 +190,7 @@ object Gen6Icons {
     private fun c5(v: Int) = (v and 31) * 255 / 31
 
     /** The party slots' sheet: two square frames, the icon at the bottom of each (as a GBA icon stands). */
-    private fun sheet(icon: RomArt.Image): RomArt.Image {
+    internal fun sheet(icon: RomArt.Image): RomArt.Image {
         val out = RomArt.Image(W, W * 2)
         for (frame in 0 until 2) for (y in 0 until H) {
             System.arraycopy(icon.argb, y * W, out.argb, (frame * W + (W - H) + y) * W, W)

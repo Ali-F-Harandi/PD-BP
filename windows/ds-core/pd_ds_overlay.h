@@ -92,6 +92,9 @@ double overlay_hud_clear(void);
 // The companion as a window over the running game (PD_ENV_SET_COMPANION): [host] the frontend shows one; [panelW] x
 // [panelH] its window. Set before overlay_compose each frame; the window is used where pd_companion_size gives one.
 void overlay_companion_window(bool host, int panelW, int panelH);
+// The frontend's environment, for PD_ENV_GET_LOOK: the window drawn with its MODERN look at its own pixels (pd_look_lend.h).
+// nullptr when the core goes.
+void overlay_companion_look(bool (*env)(unsigned, void*));
 // After overlay_compose: the window's picture for the host (active 0 = none), then the host's answer (the mouse over it).
 void overlay_companion_native(struct pd_companion* msg);
 void overlay_companion_reply(const struct pd_companion& reply);

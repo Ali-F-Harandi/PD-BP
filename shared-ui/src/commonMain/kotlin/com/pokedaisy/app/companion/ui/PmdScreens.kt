@@ -164,6 +164,7 @@ object PmdColors {
 /** A plain backdrop under the windows: the game's own night-blue, top to bottom. */
 @Composable
 fun PmdBackdrop(modifier: Modifier = Modifier.fillMaxSize()) {
+    if (PlainBackdrop(modifier)) return
     Canvas(modifier) { drawRect(Brush.verticalGradient(listOf(PmdColors.BACKDROP_TOP, PmdColors.BACKDROP_BOTTOM))) }
 }
 

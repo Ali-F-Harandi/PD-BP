@@ -107,6 +107,8 @@ void pd_armgba_flush_save(void);
 int pd_armgba_save_dirty(void);
 int pd_armgba_finish_save(struct mCore* core, int maxFrames, void (*afterFrame)(void));
 void pd_armgba_heal_rtc(void);
+// GAME CLOCK: the cartridge's clock [offset] seconds from the device's, to the hour.
+void pd_armgba_set_clock(int64_t offset);
 int pd_armgba_call(uint32_t fn, const uint32_t args[4], uint32_t* r0);
 int pd_armgba_call_safe(void);
 void pd_armgba_call_set_cap(long steps);

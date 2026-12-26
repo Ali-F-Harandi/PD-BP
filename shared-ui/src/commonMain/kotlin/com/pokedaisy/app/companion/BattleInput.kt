@@ -16,6 +16,9 @@ interface BattleInput {
      * should disable further taps while this is true. */
     val busy: Boolean
 
+    /** Optional observable [busy] stream so UI screens don't need a 60 Hz frame-polling loop. */
+    val busyFlow: kotlinx.coroutines.flow.StateFlow<Boolean>? get() = null
+
     /** The game's cursor in the open battle menu (the same numbers as [selectAction] / [selectMove]); -1 unknown. */
     val menuCursor: Int get() = -1
 

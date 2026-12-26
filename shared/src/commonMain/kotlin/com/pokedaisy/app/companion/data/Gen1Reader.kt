@@ -293,6 +293,10 @@ val GEN1_PURE_RED = GEN1_RED.copy(
 val GEN1_PURE_BLUE = GEN1_PURE_RED.copy(pokedex = POKEDEX_PURE_BLUE)
 /** PureGreen: PureRed's addresses too (pokegreen.sym's RAM and tables are pokered.sym's), its own dex tables object. */
 val GEN1_PURE_GREEN = GEN1_PURE_RED.copy(pokedex = POKEDEX_PURE_GREEN)
+/** v2.7.8 of the three: every RAM word its code loads is v2.7.6's, only its dex palettes moved. */
+val GEN1_PURE_RED_V278 = GEN1_PURE_RED.copy(pokedex = POKEDEX_PURE_RED_V278)
+val GEN1_PURE_BLUE_V278 = GEN1_PURE_RED.copy(pokedex = POKEDEX_PURE_BLUE_V278)
+val GEN1_PURE_GREEN_V278 = GEN1_PURE_RED.copy(pokedex = POKEDEX_PURE_GREEN_V278)
 
 /**
  * Yellow Legacy v1.0.10 (cRz-Shadows/Pokemon_Yellow_Legacy, a pret/pokeyellow fork: `make` with rgbds 0.6.1 at tag V1.0.10 is

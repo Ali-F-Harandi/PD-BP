@@ -232,13 +232,43 @@ const char* pd_ds_cart_move(struct pd_ds_cart* c, int move) { return c ? pd_ds_m
 const char* pd_ds_cart_item(struct pd_ds_cart* c, int item) { return c ? pd_ds_item_name(&c->art, item) : ""; }
 bool pd_ds_cart_icon(struct pd_ds_cart* c, int species, bool egg, uint32_t* out) { return c && pd_ds_icon(&c->art, species, egg, out); }
 
-bool pd_ds_cart_base(struct pd_ds_cart* c, int species, uint8_t base[6], int* growth) {
+// Form [form]'s personal record (DsForms / NdsArt.gen4Forms / gen5Forms): Gen 5's record names its forms' first record (0x1C)
+// and how many forms (0x20); Gen 4's sit at fixed numbers (pret's Pokemon_GetFormNarcIndex), only on a cart with retail's
+// records (508, Diamond / Pearl 501: an hg-engine hack has 1,300 and more, numbered its own way). [species] when there's none.
+static int form_record(struct pd_ds_art* a, int species, int form) {
+    if (form <= 0) return species;
+    uint32_t off, len;
+    if (a->gen5) {
+        uint8_t p[0x21];
+        if (species < 1 || species > 649 || !pd_narc_member(&a->personal, (uint32_t) species, &off, &len) || len < 0x38 ||
+            a->nds.read(a->nds.ctx, off, p, sizeof p) != sizeof p)
+            return species;
+        int first = p[0x1C] | p[0x1D] << 8, count = p[0x20];
+        uint32_t own, ownLen;
+        int rec = first + form - 1;
+        return first > 649 && form < count && pd_narc_member(&a->personal, (uint32_t) rec, &own, &ownLen) && ownLen == len ? rec : species;
+    }
+    if (a->personal.count != 508 && a->personal.count != 501) return species;
+    static const int T[][3] = { { 386, 3, 495 }, { 413, 2, 498 }, { 487, 1, 500 }, { 492, 1, 501 }, { 479, 5, 502 } };
+    for (size_t i = 0; i < sizeof T / sizeof T[0]; i++)
+        if (T[i][0] == species) return form <= T[i][1] ? T[i][2] + form : species;
+    return species;
+}
+
+static bool read_base(struct pd_ds_art* a, int record, uint8_t base[6]) {
+    uint32_t off, len;
+    return pd_narc_member(&a->personal, (uint32_t) record, &off, &len) && len >= 6 && a->nds.read(a->nds.ctx, off, base, 6) == 6;
+}
+
+bool pd_ds_cart_base(struct pd_ds_cart* c, int species, uint8_t base[6], int* growth) { return pd_ds_cart_base_form(c, species, 0, base, growth); }
+
+bool pd_ds_cart_base_form(struct pd_ds_cart* c, int species, int form, uint8_t base[6], int* growth) {
     if (!c) return false;
     struct pd_ds_art* a = &c->art;
     int g = pd_ds_growth(a, species);
-    uint32_t off, len;
-    if (g < 0 || !pd_narc_member(&a->personal, (uint32_t) species, &off, &len) || len < 6 || a->nds.read(a->nds.ctx, off, base, 6) != 6)
-        return false;
+    if (g < 0) return false;
+    int rec = form_record(a, species, form);
+    if (!(rec != species && read_base(a, rec, base)) && !read_base(a, species, base)) return false;
     *growth = g;
     return true;
 }

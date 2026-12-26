@@ -43,7 +43,7 @@ enum class Gen5Layout(
             (0 until BOXES).map { Triple(FIRST_BOX + it * BOX_STRIDE, BOX_LEN, it + 1) } +
             listOf(
                 Triple(ITEMS, itemsLen, 25), Triple(PARTY, PARTY_LEN, 26), Triple(TRAINER, trainerLen, 27),
-                Triple(money, moneyLen, 52), Triple(dex, dexLen, dexIndex),
+                Triple(GIFTS, GIFTS_LEN, 34), Triple(money, moneyLen, 52), Triple(dex, dexLen, dexIndex),
             )
 
     companion object {
@@ -61,6 +61,9 @@ enum class Gen5Layout(
         const val PARTY_LEN = 0x534
         const val TRAINER = 0x19400
         const val DEX_MAGIC = 0xBEEFCAFEL
+        /** The Wonder Cards ([Gen5GiftAlbum]). */
+        const val GIFTS = 0x1C800
+        const val GIFTS_LEN = 0xA94
     }
 }
 
@@ -68,10 +71,12 @@ class Gen5SaveFile private constructor(val bytes: ByteArray, val layout: Gen5Lay
     /** The main copy of the data. */
     val data: ByteArray get() = bytes.copyOfRange(0, layout.size)
 
-    /** The file with [edited] as both copies: the changed blocks' CRCs rewritten, then the table's. */
-    fun withData(edited: ByteArray): ByteArray {
+    /** The file with [edited] as both copies: the changed blocks' CRCs rewritten, then the table's. [link]: Memory Link's block ([SaveMemoryLink]). */
+    fun withData(edited: ByteArray, link: ByteArray? = null): ByteArray {
         require(edited.size == layout.size)
         val out = bytes.copyOf()
+        link?.copyInto(out, SaveMemoryLink.BLOCK)
+        if (link != null && edited.contentEquals(data)) return out
         edited.copyInto(out, 0)
         for ((off, len, index) in layout.editedBlocks) {
             if ((off until off + len).all { out[it] == bytes[it] }) continue
@@ -263,8 +268,13 @@ class Gen5GameData(
     val family: String = RETAIL,
     /** As [Gen4GameData.formSpecies]: a form's own species id for the BOXES tab (Boundless Black 2's); null = none. */
     val formSpecies: ((species: Int, form: Int) -> Int)? = null,
+    /** As [Gen4GameData.formPersonal]. */
+    private val formPersonal: ((id: Int) -> ByteArray?)? = null,
+    /** Black 2 / White 2's MEMORY LIST in the cart's own words, and where each memory is seen ([SaveMemoryLink]). */
+    val memoryTitles: List<String> = emptyList(),
+    val memoryHints: List<String> = emptyList(),
 ) : SaveGameData {
-    private fun p(s: Int): ByteArray? = personal.getOrNull(s)?.takeIf { it.size >= 0x1A }
+    private fun p(s: Int): ByteArray? = (personal.getOrNull(s) ?: formPersonal?.invoke(s))?.takeIf { it.size >= 0x1A }
     override fun speciesName(species: Int): String? = this.species.getOrNull(species)?.takeIf { species in 1..LAST_SPECIES && it.isNotBlank() }
     override fun moveName(move: Int): String? = moveNames.getOrNull(move)?.takeIf { it.isNotBlank() }
     override fun itemName(item: Int): String? = items.getOrNull(item)?.takeIf { it.isNotBlank() && it != "???" }
@@ -274,6 +284,12 @@ class Gen5GameData(
         p(species)?.let { r -> listOf(r[0x18].toInt() and 0xFF, r[0x19].toInt() and 0xFF).filter { it != 0 }.distinct() }.orEmpty().ifEmpty { listOf(0) }
     override fun genderRatio(species: Int): Int = p(species)?.let { it[0x12].toInt() and 0xFF } ?: 127
     override fun baseStats(species: Int): IntArray = p(species)?.let { r -> IntArray(6) { r[it].toInt() and 0xFF } } ?: IntArray(6)
+    /** As [Gen4GameData.stats]: a form's own base stats (a Therian form's, Kyurem's). */
+    override fun stats(mon: SaveMon, level: Int): IntArray {
+        val form = (mon as? Gen5BoxMon)?.form ?: 0
+        val id = formSpecies?.takeIf { form != 0 }?.invoke(mon.species, form)?.takeIf { it != mon.species && p(it) != null } ?: mon.species
+        return stats(id, level, mon.ivs, mon.evs, mon.nature)
+    }
     override fun expForLevel(species: Int, level: Int): Long {
         val rate = p(species)?.let { it[0x15].toInt() and 0xFF }?.takeIf { it in gen3ExperienceTables.indices } ?: 0
         return gen3ExperienceTables[rate][level.coerceIn(1, 100)].toLong()
@@ -415,18 +431,39 @@ class Gen5SaveData(override val game: Gen5GameData, private val data: ByteArray)
  * A Gen 5 save's working copy: the SAVE EDITOR's pages (the party and PC by the PC's rules, a Pokémon's traits, the bag,
  * the money, the Pokédex - each value one the game could hold) and POKé TRANSFER's Pokémon put into its PC.
  */
-class Gen5SaveEditor(val file: Gen5SaveFile, val game: Gen5GameData) : MonSaveEditor, TrainerBagEditor {
+class Gen5SaveEditor(val file: Gen5SaveFile, val game: Gen5GameData) : MonSaveEditor, TrainerBagEditor, GiftCardEditor {
     private val work = file.data
     private val l: Gen5Layout get() = file.layout
+    /** Black 2 / White 2's Memory Link block, outside the data ([SaveMemoryLink]). */
+    private val linkWork = file.bytes.copyOfRange(SaveMemoryLink.BLOCK, SaveMemoryLink.BLOCK + SaveMemoryLink.BLOCK_LEN)
+    private val linkChanged: Boolean get() = linkWork.indices.any { linkWork[it] != file.bytes[SaveMemoryLink.BLOCK + it] }
 
     private fun refuseIf(condition: Boolean, why: () -> String) { if (condition) throw SaveEditRefused(why()) }
 
     override val data: Gen5SaveData get() = Gen5SaveData(game, work)
-    override val changed: Boolean get() = !work.contentEquals(file.data)
+    override val changed: Boolean get() = linkChanged || !work.contentEquals(file.data)
     override fun fresh(): Gen5SaveEditor = Gen5SaveEditor(file, game)
-    override fun build(): ByteArray = file.withData(work)
-    override fun snapshot() = EditorSnapshot(listOf(work.copyOf()))
-    override fun restore(snapshot: EditorSnapshot) { snapshot.parts[0].copyInto(work) }
+    private val giftsSound = Gen4SaveFile.crc16(work, Gen5Layout.GIFTS, Gen5Layout.GIFTS_LEN) == u16(work, Gen5Layout.GIFTS + Gen5Layout.GIFTS_LEN + 2)
+    override val gifts: GiftAlbum? get() = Gen5GiftAlbum.of(work, giftsSound, game)
+    override fun build(): ByteArray = file.withData(work, linkWork.takeIf { linkChanged })
+    override fun snapshot() = EditorSnapshot(listOf(work.copyOf(), linkWork.copyOf()))
+    override fun restore(snapshot: EditorSnapshot) { snapshot.parts[0].copyInto(work); snapshot.parts[1].copyInto(linkWork) }
+
+    /** The save has a Memory Link: Black 2 and White 2 with the MEMORY LIST they came with. */
+    val linkable: Boolean get() = l == Gen5Layout.B2W2 && game.family == RETAIL && game.memoryTitles.any { it.isNotEmpty() }
+    /** What's linked now, or null when the save has none ([linkable]) or its block is damaged. */
+    val memoryLink: SaveMemoryLink? get() = if (!linkable) null else SaveMemoryLink.of(linkWork, work, game.memoryTitles, game.memoryHints)
+
+    /** What linking the Black / White save [from] would bring. Changes nothing. */
+    fun planLink(from: SaveMemoryLink.Source): SaveMemoryLink.Plan =
+        (memoryLink ?: throw SaveEditRefused(tr("This save's Memory Link data is damaged"))).plan(from, work)
+
+    /** Memory Link with the Black / White save [from]. */
+    fun link(from: SaveMemoryLink.Source) {
+        val bytes = planLink(from).bytes
+        refuseIf(bytes == null) { tr("Nothing new to link in that save") }
+        bytes!!.copyInto(linkWork)
+    }
 
     /** The first [n] empty PC places from the box the PC is on, among the boxes it has opened; fewer when it's full. */
     fun freePlaces(n: Int): List<BoxSlot> {
@@ -624,8 +661,8 @@ class Gen5SaveEditor(val file: Gen5SaveFile, val game: Gen5GameData) : MonSaveEd
     override fun levelAsRead(at: MonRef): Int {
         val mon = monAt(at) ?: return 1
         val read = Gen5SaveData(game, file.data)
-        val was = read.partyMons.map { it.mon }.firstOrNull { it.personality == mon.personality && it.otTid == mon.otTid }
-            ?: (0 until read.boxCount).asSequence().flatMap { read.boxMons(it) }.firstOrNull { !it.isEmpty && it.personality == mon.personality && it.otTid == mon.otTid }
+        val was = read.partyMons.map { it.mon }.firstOrNull { it.sameAs(mon) }
+            ?: (0 until read.boxCount).asSequence().flatMap { read.boxMons(it) }.firstOrNull { !it.isEmpty && it.sameAs(mon) }
         return was?.level ?: mon.level
     }
 

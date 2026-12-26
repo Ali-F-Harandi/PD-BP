@@ -140,6 +140,7 @@ open class CompanionScreenshotTest {
     fun game() {
         activeGame = GameKind.FIRERED
         com.pokedaisy.app.companion.data.MoveSplit.use(null)
+        com.pokedaisy.app.companion.data.ExpansionMoveFacts.use(null)
         // A retail() shot of another language leaves its ROM's globals behind (Japanese type names on SUGGESTIONS).
         romLanguage = 'E'
         romGameCode = ""
@@ -792,6 +793,68 @@ open class CompanionScreenshotTest {
         com.pokedaisy.app.companion.ui.theme.AppFonts.override = font
         try { gen5Shot(com.pokedaisy.app.companion.data.BATTLE_INPUT_MOVE_SELECT, com.pokedaisy.app.companion.BattleStyle.GEN4) } finally { com.pokedaisy.app.companion.ui.theme.AppFonts.override = null }
     }
+    // FONT TYPE's OPENDYSLEXIC (behind FlaggedFeatures.accessibility): letters wider than any other font's, where they fit least.
+    private fun dyslexic(bold: Boolean = false, shot: () -> Unit) {
+        val fonts = com.pokedaisy.app.companion.ui.theme.AppFonts
+        fonts.override = if (bold) com.pokedaisy.app.companion.ui.theme.AppFont.OPEN_DYSLEXIC_BOLD else com.pokedaisy.app.companion.ui.theme.AppFont.OPEN_DYSLEXIC
+        com.pokedaisy.app.companion.FlaggedFeatures.accessibility = true
+        try { shot() } finally { fonts.override = null; com.pokedaisy.app.companion.FlaggedFeatures.accessibility = false }
+    }
+    @Test fun dyslexicHome() = dyslexic { home() }
+    @Test fun dyslexicSettings() = dyslexic { tab("SETTINGS") }
+    @Test fun dyslexicSettingsModern() = modern { dyslexic { tab("SETTINGS") } }
+    @Test fun dyslexicStats() = dyslexic { partyDetailStats() }
+    @Test fun dyslexicStatsBold() = dyslexic(bold = true) { partyDetailStats() }
+    @Test fun dyslexicMoves() = dyslexic { battleControlsMoves() }
+    @Test fun dyslexicMovesBold() = dyslexic(bold = true) { battleControlsMoves() }
+    @Test fun dyslexicGen5() = dyslexic { battleControlsGen5() }
+    @Test fun dyslexicGen5Moves() = dyslexic { battleControlsGen5Moves() }
+    @Test fun dyslexicGuide() = dyslexic { tab("GUIDE") }
+    @Test fun dyslexicBag() = dyslexic { tab("ITEMS") }
+
+    // TEXT SHADOWS off: no drop shadow under any text; the outlines of the DS looks stay.
+    private fun shadowless(shot: () -> Unit) {
+        com.pokedaisy.app.companion.FlaggedFeatures.accessibility = true
+        com.pokedaisy.app.companion.TextShadows.on = false
+        try { shot() } finally {
+            com.pokedaisy.app.companion.TextShadows.on = true
+            com.pokedaisy.app.companion.FlaggedFeatures.accessibility = false
+        }
+    }
+    @Test fun shadowlessHome() = shadowless { home() }
+    @Test fun shadowlessParty() = shadowless { tab("PARTY") }
+    @Test fun shadowlessSettings() = shadowless { tab("SETTINGS") }
+    @Test fun shadowlessStats() = shadowless { partyDetailStats() }
+    @Test fun shadowlessMoves() = shadowless { battleControlsMoves() }
+    @Test fun shadowlessGen5Moves() = shadowless { battleControlsGen5Moves() }
+
+    // HIGH CONTRAST: every tab in plain ink on paper, both VIEWs, day and night.
+    private fun contrast(dark: Boolean = false, shot: () -> Unit) {
+        com.pokedaisy.app.companion.ui.theme.HighContrast.override = true
+        com.pokedaisy.app.companion.ui.theme.DarkMode.override = dark
+        try { shot() } finally {
+            com.pokedaisy.app.companion.ui.theme.HighContrast.override = null
+            com.pokedaisy.app.companion.ui.theme.DarkMode.override = null
+        }
+    }
+    @Test fun contrastHome() = contrast { home() }
+    @Test fun contrastHomeModern() = modern { contrast { home() } }
+    @Test fun contrastParty() = contrast { tab("PARTY") }
+    @Test fun contrastPartyModernDark() = modern { contrast(dark = true) { tab("PARTY") } }
+    @Test fun contrastBag() = contrast { tab("ITEMS") }
+    @Test fun contrastBagModernDark() = modern { contrast(dark = true) { tab("ITEMS") } }
+    @Test fun contrastCard() = contrast { cardShot(back = false) }
+    @Test fun contrastDex() = contrast(dark = true) { tab("DEX") }
+    @Test fun contrastBoxes() = contrast { fireRedBoxes() }
+    @Test fun contrastGuide() = contrast { tab("GUIDE") }
+    @Test fun contrastMap() = contrast { tab("MAP") }
+    @Test fun contrastSettings() = contrast { tab("SETTINGS") }
+    @Test fun contrastSettingsDark() = contrast(dark = true) { tab("SETTINGS") }
+    @Test fun contrastSettingsModern() = modern { contrast { tab("SETTINGS") } }
+    @Test fun contrastStats() = contrast { partyDetailStats() }
+    @Test fun contrastStatsModernDark() = modern { contrast(dark = true) { partyDetailStats() } }
+    @Test fun contrastMoves() = contrast { battleControlsMoves() }
+    @Test fun contrastGen5Moves() = contrast(dark = true) { battleControlsGen5Moves() }
     @Test fun battleControlsMoves() = gen5Shot(com.pokedaisy.app.companion.data.BATTLE_INPUT_MOVE_SELECT, com.pokedaisy.app.companion.BattleStyle.GEN4)
     // Hold to preview: the first move held (the card below), then a teammate in the party picker.
     @Test fun battleControlsMoveHold() = gen5Shot(com.pokedaisy.app.companion.data.BATTLE_INPUT_MOVE_SELECT, com.pokedaisy.app.companion.BattleStyle.GEN4, previewHeld = 0)
@@ -1511,6 +1574,11 @@ open class CompanionScreenshotTest {
     @Test fun tmt2Battle() = retail("tmt2_battle", NATIVE_TMT2, "Pokemon Too Many Types 2 (v1.5.2).gba", GameKind.TMT2, "BATTLE", art = true)
     @Test fun amethystBattle() = retail("amethyst_battle", NATIVE_AMETHYST, "Pokemon Amethyst (v1.3.0).gba", GameKind.AMETHYST, "BATTLE", art = true)
     @Test fun heartAndSoulMap() = retail("heart_and_soul", NATIVE_HEART_AND_SOUL, "Pokemon Heart and Soul (v2.0.6).gba", GameKind.HEART_AND_SOUL, "MAP", art = true)
+    /** FLY and TAKE OFF over PLACES, all of them clear of the place's name (bottom right). */
+    @Test fun heartAndSoulMapFly() = retail("heart_and_soul", NATIVE_HEART_AND_SOUL, "Pokemon Heart and Soul (v2.0.6).gba", GameKind.HEART_AND_SOUL, "MAP", art = true,
+        fly = object : com.pokedaisy.app.companion.FlyAction by flyAction {
+            override fun canFreeFlight() = true
+        })
     @Test fun emeraldRogueDex() = hackDex("emerald_rogue", NATIVE_EMERALD_ROGUE, "Pokemon Emerald Rogue (v2.2.1-EX).gba", GameKind.EMERALD_ROGUE)
     @Test fun emeraldRogueDexEntry() = hackDex("emerald_rogue", NATIVE_EMERALD_ROGUE, "Pokemon Emerald Rogue (v2.2.1-EX).gba", GameKind.EMERALD_ROGUE, 744)
     // Its Vanilla build: retail Emerald's ids, its own items (the emerald_rogue_vanilla fixtures, a new game played headless).
@@ -1593,6 +1661,45 @@ open class CompanionScreenshotTest {
     @Test fun teamRocketGuideHere() = retailGuide("team_rocket_route", NATIVE_TR, TR_ROM, "HERE", kind = GameKind.TEAM_ROCKET)
     @Test fun teamRocketTrainer() = retail("team_rocket_trainer_next", NATIVE_TR, TR_ROM, GameKind.TEAM_ROCKET, "BATTLE", art = true)
     // Wishes of Tomorrow: its headless new game (the fixtures' READMEs); Emerald's party slots and bag from its ROM.
+    // Light and Shadow v2.0.4 (expansion 1.15.2, its own types): the headless new game and its scripted battle.
+    private fun lightAndShadow(fixture: String, tab: String, controls: Boolean = false) = retail(fixture,
+        com.pokedaisy.app.companion.data.NATIVE_LIGHT_AND_SHADOW, "Pokemon Light and Shadow (v2.0.4).gba",
+        GameKind.LIGHT_AND_SHADOW, tab, art = true, controls = controls, romText = "LIGHT_AND_SHADOW_ROM_TEXT", areaMap = tab == "MAP" || tab == "HOME")
+    @Test fun lightAndShadowParty() = lightAndShadow("light_and_shadow", "PARTY")
+    @Test fun lightAndShadowItems() = lightAndShadow("light_and_shadow", "ITEMS")
+    @Test fun lightAndShadowHome() = withHomeTab { lightAndShadow("light_and_shadow", "HOME") }
+    @Test fun lightAndShadowMapVillage() = lightAndShadow("light_and_shadow", "MAP")
+    @Test fun lightAndShadowMap() = lightAndShadow("light_and_shadow_route", "MAP")
+    @Test fun lightAndShadowDex() = lightAndShadow("light_and_shadow", "DEX")
+    @Test fun lightAndShadowBattle() = lightAndShadow("light_and_shadow_battle", "BATTLE")
+    @Test fun lightAndShadowBattleMenu() = lightAndShadow("light_and_shadow_battle", "BATTLE", controls = true)
+
+    // Fire of Sky v1.0.3 (expansion 1.13.4): the headless new game and its scripted battle.
+    private fun fireOfSky(fixture: String, tab: String, controls: Boolean = false, movePage: Int? = null) = retail(fixture,
+        com.pokedaisy.app.companion.data.NATIVE_FIRE_OF_SKY, "Pokemon Fire of Sky (v1.0.3).gba",
+        GameKind.FIRE_OF_SKY, tab, art = true, controls = controls, romText = "FIRE_OF_SKY_ROM_TEXT", areaMap = tab == "MAP" || tab == "HOME", movePage = movePage)
+    @Test fun fireOfSkyParty() = fireOfSky("fire_of_sky", "PARTY")
+    @Test fun fireOfSkyItems() = fireOfSky("fire_of_sky", "ITEMS")
+    @Test fun fireOfSkyMap() = fireOfSky("fire_of_sky", "MAP")
+    @Test fun fireOfSkyMapRoute() = fireOfSky("fire_of_sky_route", "MAP")
+    @Test fun fireOfSkyMove() = fireOfSky("fire_of_sky", "PARTY", movePage = 1)
+    @Test fun fireOfSkyHome() = withHomeTab { fireOfSky("fire_of_sky_route", "HOME") }
+    @Test fun fireOfSkyDex() = fireOfSky("fire_of_sky", "DEX")
+    @Test fun fireOfSkyBattle() = fireOfSky("fire_of_sky_battle", "BATTLE")
+    @Test fun fireOfSkyBattleMenu() = fireOfSky("fire_of_sky_battle", "BATTLE", controls = true)
+
+    // Wild Indigo v1.0.2 (expansion 1.16.0): the headless new game and its scripted battle.
+    private fun wildIndigo(fixture: String, tab: String, controls: Boolean = false) = retail(fixture,
+        com.pokedaisy.app.companion.data.NATIVE_WILD_INDIGO, "Pokemon Wild Indigo (v1.0.2).gba",
+        GameKind.WILD_INDIGO, tab, art = true, controls = controls, romText = "WILD_INDIGO_ROM_TEXT", areaMap = tab == "MAP")
+    @Test fun wildIndigoParty() = wildIndigo("wild_indigo", "PARTY")
+    @Test fun wildIndigoItems() = wildIndigo("wild_indigo", "ITEMS")
+    @Test fun wildIndigoMap() = wildIndigo("wild_indigo", "MAP")
+    @Test fun wildIndigoMapRoute() = wildIndigo("wild_indigo_route", "MAP")
+    @Test fun wildIndigoDex() = wildIndigo("wild_indigo", "DEX")
+    @Test fun wildIndigoBattle() = wildIndigo("wild_indigo_battle", "BATTLE")
+    @Test fun wildIndigoBattleMenu() = wildIndigo("wild_indigo_battle", "BATTLE", controls = true)
+
     @Test fun wishesParty() = retail("wishes", NATIVE_WOT, WOT_ROM, GameKind.WISHES, "PARTY", art = true)
     @Test fun wishesItems() = retail("wishes", NATIVE_WOT, WOT_ROM, GameKind.WISHES, "ITEMS", art = true)
     @Test fun wishesMap() = retail("wishes", NATIVE_WOT, WOT_ROM, GameKind.WISHES, "MAP", art = true)
@@ -2187,6 +2294,13 @@ open class CompanionScreenshotTest {
         pcMove: String = "swap",
         /** A summary with the PC's button: "deposit" (the party's second), "pick" (its box pick), "withdraw" (the box's first). */
         summary: String? = null,
+        /** A game whose names are read from its ROM: its MappedExpansionText (internal to shared/, hence by name). */
+        romText: String? = null,
+        /** The place's AREA map, read from the ROM (a game with no region map opens MAP on it). */
+        areaMap: Boolean = false,
+        /** The first Pokémon's summary, this move's page open. */
+        movePage: Int? = null,
+        fly: com.pokedaisy.app.companion.FlyAction? = null,
     ) {
         val rom = RomFileReader.load(RETAIL_ROM_DIR + romFile) ?: return
         if (art) RomArt.extractTo(java.io.File(RETAIL_ROM_DIR + romFile).readBytes(), RomArt.dirOverride!!)
@@ -2197,6 +2311,12 @@ open class CompanionScreenshotTest {
         amethystV141 = cfg === NATIVE_AMETHYST_V1_4_1 // the Poller sets these with activeGame
         com.pokedaisy.app.companion.data.fireRedHack = com.pokedaisy.app.companion.data.fireRedHackFor(cfg)
         com.pokedaisy.app.companion.data.emeraldHack = com.pokedaisy.app.companion.data.emeraldHackFor(cfg)
+        romText?.let {
+            val text = Class.forName("com.pokedaisy.app.companion.data.MappedExpansionTextKt").getMethod("get$it").invoke(null)
+            val read = text.javaClass.methods.first { m -> m.name == "read" && m.parameterCount == 2 }
+            com.pokedaisy.app.companion.data.emeraldHack =
+                read.invoke(text, rom, java.io.File(RETAIL_ROM_DIR + romFile).length()) as com.pokedaisy.app.companion.data.HackText
+        }
         com.pokedaisy.app.companion.data.mariomonV13 = cfg === NATIVE_MARIOMON_V1_3
         com.pokedaisy.app.companion.data.quetzalV084 = cfg.quetzalV084
         com.pokedaisy.app.companion.data.rogueVanilla = cfg === com.pokedaisy.app.companion.data.NATIVE_EMERALD_ROGUE_VANILLA
@@ -2211,8 +2331,21 @@ open class CompanionScreenshotTest {
         // An expansion game's move categories (the Poller reads them once the game's known).
         com.pokedaisy.app.companion.data.MoveSplit.use(com.pokedaisy.app.companion.data.MoveSplit.read(
             rom, cfg.movesInfoBase, cfg.movesInfoStride, com.pokedaisy.app.companion.data.activeMoveData))
+        com.pokedaisy.app.companion.data.ExpansionMoveFacts.use(com.pokedaisy.app.companion.data.MoveSplit.categories?.let {
+            com.pokedaisy.app.companion.data.ExpansionMoveFacts.read(rom, cfg.movesInfoBase, cfg.movesInfoStride, it.size)
+        })
         val t = readNativeTelemetry(rom.withRam(FixtureMemoryReader.load(fixture)), cfg)
-        val v = buildSnapshotView(t).copy(game = kind)
+        val v = buildSnapshotView(t).copy(game = kind).let { s ->
+            if (fly == null) s else s.copy(party = s.party.mapIndexed { i, m -> if (i == 0) m.copy(moves = m.moves + MoveView("Fly", "Flying", 15, 70, id = 19)) else m })
+        }
+        com.pokedaisy.app.companion.data.activeAreaMapCrc =
+            if (areaMap) java.util.zip.CRC32().apply { update(java.io.File(RETAIL_ROM_DIR + romFile).readBytes()) }.value else 0
+        com.pokedaisy.app.companion.data.AreaMaps.romChanged()
+        if (areaMap) com.pokedaisy.app.companion.data.AreaMap.MapId(v.mapGroup, v.mapNum).let { id ->
+            com.pokedaisy.app.companion.data.AreaMaps.area(id)
+            com.pokedaisy.app.companion.data.AreaMaps.image(id)
+            com.pokedaisy.app.companion.data.AreaMaps.miniImage(id)
+        }
         DecompIconSource.reader = rom
         DecompIconSource.tables = cfg.iconTables
         val dex = v.pokedex
@@ -2252,7 +2385,8 @@ open class CompanionScreenshotTest {
                 ?.let { com.pokedaisy.app.companion.data.MoveLearning.best(it) } != null
         } ?: tms.firstOrNull()
         snapshot {
-            if (learn) AppTheme { MonDetailScreen(v.party, learnAt, {}, {}, learn = ctx, initialLearnPick = learnPick) }
+            if (movePage != null) AppTheme { MonDetailScreen(v.party, 0, {}, {}, initialMove = movePage) }
+            else if (learn) AppTheme { MonDetailScreen(v.party, learnAt, {}, {}, learn = ctx, initialLearnPick = learnPick) }
             else if (tmRow) AppTheme {
                 // The TMs & HMs alone, so their rows ("TM06 TOXIC") show above the bar.
                 ItemsScreen(
@@ -2283,7 +2417,7 @@ open class CompanionScreenshotTest {
                 if (summary == "pick") AppTheme { BoxDepositPicker(v.pcBoxes!!, v.party[1], onPick = {}, onDismiss = {}) }
             }
             else if (entry == null) CompanionScreen(
-                v, SampleCompanion.Slots, SampleCompanion.Settings(), initialTab = tab,
+                v, SampleCompanion.Slots, SampleCompanion.Settings(), initialTab = tab, fly = fly,
                 battleInput = if (!controls) null else object : com.pokedaisy.app.companion.BattleInput {
                     override val busy = false
                     override fun selectAction(actionIndex: Int) {}

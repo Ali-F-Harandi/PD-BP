@@ -38,6 +38,8 @@ object WhatsNew {
     /** Newest first. */
     val RELEASES: List<Notes> by lazy {
         listOf(
+            NOTES_1_7_3,
+            hotfix("1.7.2.4", NOTES_1_7_2, "1.7.2.4 HOTFIX: 3DS games on Windows are drawn by your graphics card and no longer close as they start, and a second DS game no longer closes the app."),
             NOTES_1_7_2,
             NOTES_1_7_1,
             NOTES_1_7_0,
@@ -51,6 +53,37 @@ object WhatsNew {
             hotfix("1.5.0.1", NOTES_1_5_0, "1.5.0.1 HOTFIX: turning a Samsung Galaxy sideways no longer closes the game."),
         ) + OLDER
     }
+
+    private val NOTES_1_7_3 = Notes(
+        "1.7.3",
+        listOf(
+            Section(
+                NEW,
+                listOf(
+                    "VAULT: Pokémon in boxes of your own, outside every game, to put in another one later. It's in TOOLS.",
+                    "SAVE EDITOR: Game Boy and 3DS saves too, Wonder Cards, sets as text, JOURNEY, MEMORY LINK and backups you can name.",
+                    "New games: Pokémon Conquest, Fire of Sky, FireRed Reignited, Light and Shadow, Phoenix Red 2.0, RiverTeal, Wild Indigo, the original Light Platinum and the German Unbound.",
+                    "TYPES: a tab with a type chart for one type or two, by your game's own matchups.",
+                    "Double battles: buttons for both of your Pokémon in GBA games, and BACK for the second one.",
+                    "3DS games: CHEATS with GameShark, Action Replay and CodeBreaker codes, and a border round the touch screen you can switch off.",
+                    "DSPERATE: EXPAND, ZOOM, BATTLE ZOOM, DS 60 FPS, OTHER VERSION and the field helpers work on this DS core too.",
+                    "QUALITY OF LIFE: MIRAGE ISLAND and SKIP NICKNAMES, a WILD PIN that stays until you take it off, and the other helpers in many more hacks.",
+                    "HUD: FADE WHILE WALKING, and EDIT LAYOUT puts any part in the black bars.",
+                    "WEB COMPANION: the companion in a browser on your phone or computer, on the same network.",
+                    "DEX and battles: ALL MY GAMES shows which of your games has a Pokémon, and THROW BALL is a hotkey.",
+                ),
+            ),
+            Section(
+                FIXES,
+                listOf(
+                    "DS games: a form has its own picture, types and stats, and BananaDS no longer closes the app as a game starts.",
+                    "3DS games: a state that loads as you turn the screen no longer closes the app, nor does a graphics driver out of memory.",
+                    "Freezes: opening the QUICK MENU in fast forward, leaving while a game opens and the first look at MODERN no longer lock up.",
+                    "Library: files Android won't let the app read, and archives too big to open, now say so.",
+                ),
+            ),
+        ),
+    )
 
     private val NOTES_1_7_2 = Notes(
         "1.7.2",

@@ -3,18 +3,6 @@ package com.pokedaisy.app.companion.ui
 import androidx.compose.runtime.Composable
 import com.pokedaisy.app.companion.i18n.tr
 
-/** The library's dated backup choices feed the same confirmation as an imported save. */
-@Composable
-fun <T> LibraryRestoreBackupDialog(
-    files: List<T>, label: (T) -> String, m: GbaTextMetrics,
-    onPick: (T) -> Unit, onDismiss: () -> Unit,
-) {
-    OptionSelector(
-        tr("RESTORE BACKUP"), files.indices.toList(), -1, { label(files[it]) }, m,
-        onPick = { onPick(files[it]) }, onDismiss = onDismiss,
-    )
-}
-
 /** Confirm replacing a battery save through LOAD SAVE, whether picked from Files or from the backup list. */
 @Composable
 fun LibraryLoadSaveDialog(

@@ -81,6 +81,7 @@ object DsPorts {
                 saveDataPtr = p.saveData,
                 battle = us.battle!!.copy(fieldSystemPtr = p.system, battleTemplate = p.battleTemplate),
                 townMap = us.townMap!!.copy(fieldSystemPtr = p.system),
+                gen5Battle = PlatinumReforged.BATTLE.takeIf { p.code == PlatinumReforged.CODE },
             )
         }
         val us = when (p.kind) {

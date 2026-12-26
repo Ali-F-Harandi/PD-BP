@@ -64,6 +64,7 @@ struct draw_job {
     const uint32_t* overlay;
     const uint16_t* nativePx;
     size_t nativeStride;
+    int topInset; // STATUS BAR's rows at the top: the game is drawn in the rest (set by name, after the rest)
 };
 #define DRAW_STACK GPU_DRAW_STACK
 static Thread drawThread;
@@ -370,6 +371,12 @@ static void write_overlay(const uint32_t* px) {
 static bool holdGame;
 static int gameW = GBA_W, gameH = GBA_H;
 
+static int topInset;
+
+void gpu_set_top_inset(int rows) {
+    topInset = rows;
+}
+
 void gpu_set_game_size(int w, int h) {
     gameW = w;
     gameH = h;
@@ -428,6 +435,7 @@ static void run_job(const struct draw_job* j, bool threaded) {
     u32 black = C2D_Color32(0, 0, 0, 0xFF);
     // The smooth modes: the frame at 2x nearest, sampled linearly down to size (mGBA's "sharp bilinear").
     bool sharp = game && (widePx ? wideW < TOP_W : screenMode != PD_SCREEN_PIXEL);
+    const int room = TOP_H - j->topInset;
     int srcW = widePx ? wideW : gameW, srcH = widePx ? wideH : gameH;
     C3D_Tex* src = widePx ? &wideTex[texSide] : &gameTex[texSide];
     if (sharp) {
@@ -477,18 +485,18 @@ static void run_job(const struct draw_job* j, bool threaded) {
     if (!game) {
         C2D_DrawImageAt(image(&topTex, &sub, TOP_W, TOP_H), 0, 0, 0.5f, NULL, 1.0f, 1.0f);
     } else if (!sharp) {
-        C2D_DrawImageAt(image(src, &sub, srcW, srcH), (TOP_W - srcW) / 2.0f, (TOP_H - srcH) / 2.0f, 0.5f, NULL, 1.0f, 1.0f);
+        C2D_DrawImageAt(image(src, &sub, srcW, srcH), (TOP_W - srcW) / 2.0f, j->topInset + (room - srcH) / 2.0f, 0.5f, NULL, 1.0f, 1.0f);
     } else {
         C2D_Image up = image(&upTex, &upSub, 2 * srcW, 2 * srcH);
         if (widePx) {
-            float k = (float) TOP_H / (2 * wideH);
-            C2D_DrawImageAt(up, (TOP_W - 2 * wideW * k) / 2, 0, 0.5f, NULL, k, k);
+            float k = (float) room / (2 * wideH);
+            C2D_DrawImageAt(up, (TOP_W - 2 * wideW * k) / 2, j->topInset, 0.5f, NULL, k, k);
         } else if (screenMode == PD_SCREEN_STRETCH) {
-            C2D_DrawImageAt(up, 0, 0, 0.5f, NULL, (float) TOP_W / (2 * gameW), (float) TOP_H / (2 * gameH));
+            C2D_DrawImageAt(up, 0, j->topInset, 0.5f, NULL, (float) TOP_W / (2 * gameW), (float) room / (2 * gameH));
         } else {
             // The screen's height (a GBA game at 1.5x), or 1.25x whatever the game.
-            float s = screenMode == PD_SCREEN_SHARP_125 ? 0.625f : (float) TOP_H / (2 * gameH);
-            C2D_DrawImageAt(up, (TOP_W - 2 * gameW * s) / 2, (TOP_H - 2 * gameH * s) / 2, 0.5f, NULL, s, s);
+            float s = screenMode == PD_SCREEN_SHARP_125 ? 0.625f : (float) room / (2 * gameH);
+            C2D_DrawImageAt(up, (TOP_W - 2 * gameW * s) / 2, j->topInset + (room - 2 * gameH * s) / 2, 0.5f, NULL, s, s);
         }
     }
     if (game && j->overlayDim) C2D_DrawRectSolid(0, 0, 0.6f, TOP_W, TOP_H, C2D_Color32(0, 0, 0, 0x55));
@@ -693,6 +701,7 @@ void gpu_draw(bool game, int screenMode) {
     struct draw_job next = { game, screenMode, holdGame, overlayShown, overlayDim, perfX, perfY, perfW, false, gameW, gameH, shownBuf,
                              widePx, wideW, wideH, wideHole, pendingBottom, pendingTop, pendingOverlay,
                              pendingNative, pendingNativeStride };
+    next.topInset = topInset;
     pendingBottom = pendingTop = pendingOverlay = NULL;
     pendingNative = NULL;
     if (!game || holdGame || widePx || gameW != GBA_W || gameH != GBA_H || next.nativeStride < GBA_W)

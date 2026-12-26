@@ -35,6 +35,7 @@ class BestEffortTest {
         Game("Pokemon Unbound (v2.1.1.1) (French).gba", "unbound_fr", "BPRE", "UNBOUND_FR"),
         Game("Pokemon Unbound (v2.1.1.1) (Italian v7).gba", "unbound_it", "BPRE", "UNBOUND_IT"),
         Game("Pokemon Unbound (v2.1.1.1) (Spanish v1.25) (No ZA).gba", "unbound_es", "BPRE", "UNBOUND_ES"),
+        Game("Pokemon Unbound (v2.1.1.1) (German v2.1.3).gba", "unbound_de", "BPRE", "UNBOUND_DE"),
         Game("Pokemon Orange Islands.gba", "orange_islands", "BPRE", "ORANGE_ISLANDS"),
         Game("Pokemon FireRed Rocket Edition.gba", "rocket_edition", "BPRE", "ROCKET_EDITION"),
         Game("Pokemon Ash Gray (v4.5.3).gba", "ash_gray", "BPRE", "ASH_GRAY"),
@@ -100,7 +101,12 @@ class BestEffortTest {
         Game("Pokemon Team Rocket Edition 2026 (v3.1) (Spanish).gba", "team_rocket_v3_1", "BPEE", "TEAM_ROCKET_V3_1"),
         Game("Pokemon Monomyth (v1.1).gba", "monomyth_v1_1", "BPEE", "MONOMYTH_V1_1"),
         Game("Pokemon Monomyth (v1.2).gba", "monomyth_v1_2", "BPEE", "MONOMYTH_V1_2"),
+        Game("Pokemon Rhythm (v1.7.1).gba", "rhythm_v1_7_1", "BPRE", "RHYTHM_V1_7_1"),
+        Game("Pokemon Modern Emerald (v3.6).gba", "modern_emerald", "BPEE", null, first = "MODERN_EMERALD"),
+        Game("Pokemon Epsilon Emerald (v1.0.0).gba", "epsilon_emerald", "BPEE", "EPSILON_EMERALD"),
+        Game("Pokemon Epsilon Emerald (v1.0.6).gba", "epsilon_emerald_v1_0_6", "BPEE", "EPSILON_EMERALD_V1_0_6"),
         Game("Pokemon Light Platinum (Light Platinum+) (2026-07-25).gba", "light_platinum_b", "AXVE", null, first = "LIGHT_PLATINUM_B"),
+        Game("Pokemon Light Platinum (Original).gba", "light_platinum_original", "AXVE", null, first = "LIGHT_PLATINUM_ORIGINAL"),
     )
 
     /**
@@ -155,6 +161,31 @@ class BestEffortTest {
             assertEquals("${g.fixture}: ${v.fits.take(3)}", g.id, v.sure?.candidate?.id)
             assertEquals(g.fixture, g.id, v.fits.first().candidate.id)
         }
+    }
+
+    /** Every mapped config is offered in WHICH GAME IS THIS?, or here with why it isn't: builds kept being added without their row. */
+    @Test fun everyMappedGameIsOffered() {
+        val left = setOf(
+            // Under a game code of its own, or another shape of a config that is offered.
+            "NATIVE_MONOMYTH", "NATIVE_EMERALD", "NATIVE_UNBOUND", "NATIVE_FIRERED_REV0_RETAIL", "NATIVE_LEAFGREEN_REV0_RETAIL",
+            "NATIVE_LEAFGREEN_REV1_RETAIL",
+            // Blocked games.
+            "NATIVE_RECHARGED_EMERALD_V2_2_5", "NATIVE_RECHARGED_EMERALD_V2_2_8", "NATIVE_RECHARGED_EMERALD_REBALANCED_V2_2_8",
+            "NATIVE_GHOST_GREY_V1_0_1",
+            // Names read at that very build's addresses; another build is read by itself (ExpansionAuto).
+            "NATIVE_CRESTFALL", "NATIVE_CRESTFALL_V2_1_0", "NATIVE_JOURNEY", "NATIVE_JOURNEY_V1_0_4", "NATIVE_HOMESTEAD",
+            "NATIVE_SUPER_EMERALD", "NATIVE_ROUGEROGUE", "NATIVE_LIGHT_AND_SHADOW", "NATIVE_FIRE_OF_SKY", "NATIVE_WILD_INDIGO",
+            "NATIVE_PETALBURG_DYNASTY", "NATIVE_PETALBURG_DYNASTY_V1_9_1", "NATIVE_MERCURY_DE_B28", "NATIVE_RIVERTEAL",
+            // Translations with names read the same way.
+            "NATIVE_HEART_AND_SOUL_DE", "NATIVE_QUETZAL_DE_V1", "NATIVE_SOULGOLD_V1_2_DE_ALPHA1",
+            "NATIVE_QUETZAL_MOEMON_V084", "NATIVE_QUETZAL_MOEMON_V084_ES",
+        )
+        val offered = BestEffort.candidates.map { it.cfg }
+        val missing = Class.forName("com.pokedaisy.app.companion.data.NativeConfigsGenKt").methods
+            .filter { it.name.startsWith("getNATIVE_") && it.returnType == NativeConfig::class.java && it.parameterCount == 0 }
+            .filter { m -> offered.none { it === m.invoke(null) } }
+            .map { it.name.removePrefix("get") }.filter { it !in left && !it.startsWith("NATIVE_PORT_") }
+        assertEquals(emptyList<String>(), missing.sorted())
     }
 
     /** Recharged Emerald is a blocked game: none of its builds' tables may be offered for a build the list doesn't know. */

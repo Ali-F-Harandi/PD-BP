@@ -12,6 +12,7 @@
 #include "pd_games.h"
 #include "pd_gb.h"
 #include "pd_icons_gen.h"
+#include "pd_modern.h"
 #include "pd_tr.h"
 #include "pd_ui.h"
 
@@ -50,6 +51,11 @@ uint32_t pd_backdrop_tint(uint32_t c) {
 
 void pd_separator(struct pd_canvas* c, int x, int y, int len, bool vertical) {
     // A Game Boy game's windows: its divider, the rows' own rule.
+    if (pd_modern) {
+        const float t = c->s > 1 ? 0.6f : 1;
+        pd_modern->box(c, x, y, vertical ? t : len, vertical ? len : t, 0, pd_cur->divider, pd_cur->divider, 255);
+        return;
+    }
     uint32_t dark = pd_gb_look ? pd_cur->divider : pd_dark ? 0x0E1116 : 0xB8B8C0;
     uint32_t light = pd_gb_look ? pd_cur->listFill : pd_dark ? 0x3A414D : 0xE8E8EC;
     pd_fill(c, x, y, vertical ? 1 : len, vertical ? len : 1, dark);
@@ -109,14 +115,35 @@ static const struct retro_palette RETRO[2] = {
       { 0x1A3A90, 0x4C7BE6, 0x3D6FE0, 0x1A3A90, 0xFFFFFF, 0x1A3A90, 0x8AA8F2, true },
       { 0x9DB4EC, 0xFFFFFF, 0xEAF0FD, 0x4C7BE6, 0xFFFFFF, 0x1A3A90 },
       { 0xC98494, 0xFFF7F8, 0xF9E3E8, 0xC05A70, 0xFFFFFF, 0x6A2234 } },
-    { 0x3560D0, 0xFFFFFF, 0x0E1A40, { { 0x050A18, 1 }, { 0x5A7FD8, 1 } },
-      0x1C2333, { { 0x05070D, 1 }, { 0x2E4A8A, 2 }, { 0x233A6A, 1 } },
-      0x20283A, 0x2B3A62, 0xE8ECF5, 0x2A3348, 0x2F55B8, 0xFFFFFF, 0x0E1A40, 0x05070D, 0x232B3E,
-      { 0x05070D, 0x2E3850, 0x262F44, 0x151B28, 0xE8ECF5, 0x141A26, 0x3E4A66, false },
-      { 0x05070D, 0x283147, 0x222A3D, 0x151B28, 0xB8C2D8, 0x10141E, 0x364260, false },
-      { 0x05070D, 0x4A70D8, 0x3560D0, 0x1A3A90, 0xFFFFFF, 0x0E1A40, 0x6A8CE8, true },
-      { 0x2E4A8A, 0x1C2333, 0x212A3C, 0x2F55B8, 0xFFFFFF, 0x0E1A40 },
-      { 0x7A3A4A, 0x2A1E22, 0x34252A, 0x7E3A4C, 0xFFFFFF, 0x2A0E16 } },
+    // Dark since 2026-11-29: navy windows, dimmer bands, softer text.
+    { 0x2A4A99, 0xEAF0FF, 0x0C1630, { { 0x060B18, 1 }, { 0x4A69B4, 1 } },
+      0x172238, { { 0x060B18, 1 }, { 0x2A4478, 2 }, { 0x203760, 1 } },
+      0x1A2740, 0x243561, 0xDCE4F5, 0x223050, 0x26438F, 0xEAF0FF, 0x0C1630, 0x060B18, 0x1B2742,
+      { 0x060B18, 0x22304F, 0x1E2B47, 0x111A2E, 0xDCE4F5, 0x101828, 0x34466E, false },
+      { 0x060B18, 0x1F2C48, 0x1B2740, 0x111A2E, 0xAFC0E0, 0x0E1424, 0x30415F, false },
+      { 0x060B18, 0x34539F, 0x2A4A99, 0x162B60, 0xEAF0FF, 0x0C1630, 0x5372BC, true },
+      { 0x2A4478, 0x172238, 0x1B2843, 0x26438F, 0xEAF0FF, 0x0C1630 },
+      { 0x6E3A4A, 0x261E26, 0x30242C, 0x6E3A4C, 0xFFFFFF, 0x2A0E16 } },
+};
+// VIEW MODERN's (UiStyle.kt's modernStylePalette), the windows' frames a unit and two: the line is drawn thin
+// (pd_canvas.c's modern_box), the rest is the room its round corners need.
+static const struct retro_palette MODERN[2] = {
+    { 0x3D6FE0, 0xFFFFFF, PD_NO_SHADOW, { { 0x3463D2, 1 }, { 0x3463D2, 1 } },
+      0xFFFFFF, { { 0xD5DCEA, 1 }, { 0xD5DCEA, 1 }, { 0xD5DCEA, 1 } },
+      0xEFF3FB, 0xE5EDFF, 0x232B40, PD_NO_SHADOW, 0x5A86EA, 0xFFFFFF, PD_NO_SHADOW, 0xE1E7F1, 0xF0F3F9,
+      { 0xCCD5E6, 0xFFFFFF, 0xEDF1F8, 0xD6DDEB, 0x1A2E5E, PD_NO_SHADOW, PD_NO_SHADOW, false },
+      { 0xD5DCEA, 0xFFFFFF, 0xF1F4FA, 0xDCE2EE, 0x4A5470, PD_NO_SHADOW, PD_NO_SHADOW, false },
+      { 0x2F5BC8, 0x5585EE, 0x3463D6, 0x2449B0, 0xFFFFFF, PD_NO_SHADOW, PD_NO_SHADOW, true },
+      { 0xE1E7F1, 0xFFFFFF, 0xF5F7FC, 0x3D6FE0, 0xFFFFFF, PD_NO_SHADOW },
+      { 0xF2DDDA, 0xFFFFFF, 0xFDF5F4, 0xE2574C, 0xFFFFFF, PD_NO_SHADOW } },
+    { 0x3560D0, 0xFFFFFF, PD_NO_SHADOW, { { 0x2A4FB0, 1 }, { 0x2A4FB0, 1 } },
+      0x1C2333, { { 0x333D55, 1 }, { 0x333D55, 1 }, { 0x333D55, 1 } },
+      0x232C41, 0x2B3A62, 0xE8ECF5, PD_NO_SHADOW, 0x2F55B8, 0xFFFFFF, PD_NO_SHADOW, 0x2E374C, 0x232B3E,
+      { 0x3A4560, 0x2E3850, 0x262F44, 0x151B28, 0xE8ECF5, PD_NO_SHADOW, PD_NO_SHADOW, false },
+      { 0x333D55, 0x283147, 0x222A3D, 0x151B28, 0xB8C2D8, PD_NO_SHADOW, PD_NO_SHADOW, false },
+      { 0x2A4FB0, 0x5585EE, 0x3463D6, 0x1A3A90, 0xFFFFFF, PD_NO_SHADOW, PD_NO_SHADOW, true },
+      { 0x2E374C, 0x1C2333, 0x212A3C, 0x3560D0, 0xFFFFFF, PD_NO_SHADOW },
+      { 0x4A2E30, 0x241D24, 0x2A2128, 0xC9483E, 0xFFFFFF, PD_NO_SHADOW } },
 };
 // Each THEME's hue (Theme.kt's ThemeSpec.hue): the style's blues move to it. POKEDAISY and RAINBOW keep the blues.
 static const struct { int id; float hue; } THEME_HUES[] = {
@@ -166,15 +193,38 @@ static void rehue_key(struct pd_key* k, float to) {
     k->depth = rehue(k->depth, to), k->text = rehue(k->text, to), k->shadow = rehue(k->shadow, to), k->shine = rehue(k->shine, to);
 }
 
+// The rest of VIEW MODERN's look (CompanionSkins.MODERN's colours): what the style's palette doesn't name.
+static void modern_look(struct pd_look* l, float hue, int dark) {
+    static const struct { uint32_t line, fill, text, value, muted, divider, frameDark, frameLight, chip, chipOpen; } M[2] = {
+        { 0xD5DCEA, 0xFFFFFF, 0x232B40, 0x2F62D8, 0x5F6980, 0xE3E8F1, 0xC6CFDF, 0xE8EDF6, 0xFFFFFF, 0x3D6FE0 },
+        { 0x333D55, 0x222A3D, 0xE8ECF5, 0x8AAEFF, 0x98A1B6, 0x2E374C, 0x3A4560, 0x2A3348, 0x222A3D, 0x4C7EEA },
+    };
+    const uint32_t themed = l->value; // a THEME's own value colour
+#define H(c) (hue >= 0 ? rehue(c, hue) : (c))
+    for (int i = 0; i < 2; i++) l->title[i] = (struct pd_layer) { H(M[dark].line), 1 };
+    l->titleCount = 2;
+    l->titleFill = H(M[dark].fill), l->titleText = H(M[dark].text);
+    l->value = hue >= 0 ? themed : M[dark].value;
+    l->muted = H(M[dark].muted), l->divider = H(M[dark].divider);
+    l->frameDark = H(M[dark].frameDark), l->frameLight = H(M[dark].frameLight);
+    l->onBackdrop = H(M[dark].text);
+    l->chip[0] = (struct pd_layer) { H(M[dark].line), 1 };
+    l->tabIdleFill = H(M[dark].chip), l->tabSelectedFill = H(M[dark].chipOpen);
+#undef H
+    l->titleShadow = l->labelShadow = l->valueShadow = l->mutedShadow = l->onBackdropShadow = l->hintShadow = PD_NO_SHADOW;
+    l->newBadge = 0x2FA04E;
+}
+
 // The theme's look with the style's windows over it (OptionColors under a UiStylePalette: the header band is the title
 // window, the list window, the rows' colours, the section bands).
 static struct pd_look styledLook;
 static struct pd_style_colors styleColors;
-static void style_build(const struct pd_look* base, int themeId, int dark) {
-    struct retro_palette p = RETRO[dark];
+static void style_build(const struct pd_look* base, int themeId, int dark, float gameHue) {
+    struct retro_palette p = pd_modern ? MODERN[dark] : RETRO[dark];
     float hue = -1;
     for (size_t i = 0; i < sizeof THEME_HUES / sizeof *THEME_HUES; i++)
         if (THEME_HUES[i].id == themeId) hue = THEME_HUES[i].hue;
+    if (gameHue >= 0) hue = gameHue; // GAME COLORS: the game's in the theme's place
     if (hue >= 0) {
         uint32_t* cols[] = { &p.titleFill, &p.titleText, &p.titleShadow, &p.title[0].color, &p.title[1].color, &p.listFill,
                              &p.list[0].color, &p.list[1].color, &p.list[2].color, &p.stripe, &p.selected, &p.label,
@@ -190,7 +240,7 @@ static void style_build(const struct pd_look* base, int themeId, int dark) {
     styledLook = *base;
     struct pd_look* l = &styledLook;
     for (int i = 0; i < 3; i++) l->list[i] = p.list[i];
-    l->listCount = 3;
+    l->listCount = pd_modern ? 2 : 3;
     l->listFill = p.listFill, l->rowSelected = p.selected, l->label = p.label, l->labelShadow = p.labelShadow;
     l->groupTitleFill = p.sectionFill, l->groupTitleText = p.sectionText, l->groupTitleShadow = p.sectionShadow;
     l->divider = p.separatorDark, l->imageWell = p.well;
@@ -200,14 +250,24 @@ static void style_build(const struct pd_look* base, int themeId, int dark) {
     styleColors = (struct pd_style_colors) { p.titleFill, p.titleText, p.titleShadow, { p.title[0], p.title[1] },
                                               p.sectionFill, p.sectionText, p.sectionShadow, p.stripe, p.well,
                                               p.button, p.tab, p.tabOpen, p.cells, p.foeCells };
+    if (pd_modern) modern_look(l, hue, dark);
 }
 
 void pd_cell(struct pd_canvas* c, int x, int y, int w, int h, uint32_t line, uint32_t fill) {
+    if (pd_modern && c->s > 1) { // the same cell, its line half a unit on each side of where cells meet
+        pd_modern->box(c, x + 0.25f, y + 0.25f, w - 0.5f, h - 0.5f, 0, line, line, 255);
+        pd_modern->box(c, x + 0.75f, y + 0.75f, w - 1.5f, h - 1.5f, 0, fill, fill, 255);
+        return;
+    }
     pd_fill(c, x, y, w, h, line);
     pd_fill(c, x + 1, y + 1, w - 2, h - 2, fill);
 }
 
 void pd_key(struct pd_canvas* c, int x, int y, int w, int h, const struct pd_key* k) {
+    if (pd_modern) {
+        pd_modern->button(c, x, y, w, h, k->pressed, pd_mix(k->face, k->low, 128));
+        return;
+    }
     const int r = 3, d = k->pressed ? 1 : 2;
     pd_round_rect(c, x, y, w, h, r, k->outline);
     pd_round_rect(c, x + 1, y + 1, w - 2, h - 2, r - 1, k->depth);
@@ -378,16 +438,48 @@ const struct pd_theme* pd_theme_current(const struct pd_settings* s) {
     return &pd_themes[0];
 }
 
+float pd_game_look_hue(const struct pd_game* g) {
+    const char* kind = g && g->entry ? g->entry->gameKind : NULL;
+    if (!kind) return -1;
+    // Each skin's HUD's most saturated colour, as CompanionSkins.hueOf works it out (CompanionSkin.kt's FIRERED / EMERALD /
+    // RUBY_SAPPHIRE); Ruby and Sapphire run as EMERALD, told apart by the cart's code.
+    if (!strcmp(kind, "FIRERED")) return 41.36f;
+    if (!strcmp(kind, "EMERALD")) return !strncmp(g->code, "AXV", 3) || !strncmp(g->code, "AXP", 3) ? 39.27f : 47.48f;
+    if (!strcmp(kind, "UNBOUND")) return 266; // its START menu's purple (GAME_HUES)
+    return -1;
+}
+
+float pd_ds_look_hue(int game) {
+    switch (game) {
+    case PD_LOOK_DS_PLATINUM: return 219.84f;
+    case PD_LOOK_DS_JOHTO: return 152.61f;
+    case PD_LOOK_DS_UNOVA: return 198.49f;
+    case PD_LOOK_DS_UNOVA2: return 245.33f;
+    default: return -1;
+    }
+}
+
+static bool hostPlaying, gameColorsNow, myThemeInGame;
+static float hostHue = -1;
+void pd_look_playing(bool playing, float hue) { hostPlaying = playing, hostHue = hue; }
+bool pd_look_game_colors(void) { return gameColorsNow; }
+
 void pd_look_apply(const struct pd_game* g, const struct pd_settings* s) {
     // LANGUAGE follows the same calls: the setting when given (a call without settings keeps the last), the game's letter.
     static int language = PD_LANG_AUTO;
     if (s) language = s->language;
     pd_tr_apply(language, g ? g->language : 0);
+    pd_modern_apply(s);
     int dark = s && s->darkMode ? 1 : 0;
     pd_dark = dark;
-    const struct pd_theme* theme = s ? pd_theme_current(s) : &pd_themes[0];
     const struct pd_game_entry* e = g ? g->entry : NULL;
     const struct pd_gb_config* gb = g && g->cfg ? g->cfg->gb : NULL;
+    // IN GAME: GAME COLORS sets the THEME aside while a game runs (the app's AppColors.theme is the default then), its hue
+    // the game's if it has one.
+    if (s) myThemeInGame = s->myThemeInGame;
+    gameColorsNow = (g != NULL || hostPlaying) && !myThemeInGame && (styleOn || pd_modern) && !gb;
+    const float gameHue = gameColorsNow ? g ? pd_game_look_hue(g) : hostHue : -1;
+    const struct pd_theme* theme = s && !gameColorsNow ? pd_theme_current(s) : &pd_themes[0];
     pd_gb_look = gb != NULL;
     if (gb) {
         // Gen 1's windows by cart (the app's isYellow / Red and Blue's Super Game Boy colours / PureRGB's), Gen 2's for the rest.
@@ -400,8 +492,8 @@ void pd_look_apply(const struct pd_game* g, const struct pd_settings* s) {
         pd_cur = &theme->look[dark];
     }
     pd_style = NULL;
-    if (styleOn && !gb) {
-        style_build(pd_cur, theme->id, dark);
+    if ((styleOn || pd_modern) && !gb) {
+        style_build(pd_cur, theme->id, dark, gameHue);
         pd_cur = &styledLook;
         pd_style = &styleColors;
     }
@@ -419,6 +511,8 @@ void pd_look_apply(const struct pd_game* g, const struct pd_settings* s) {
         if (!(gb)) c = channels(c, theme->wash, multiply, 0);
         pd_backdrop_colors[i] = channels(c, NIGHT, mix, scrim);
     }
+    // MODERN's shapes are the host's: they go by these colours, not the host's own look.
+    if (pd_modern && pd_modern->colors) pd_modern->colors(pd_style ? pd_style->headerFill : 0x3D6FE0, PD_LIST_FILL, dark);
 }
 
 int pd_header_box(struct pd_canvas* c, int x, int y, int w, int h) {

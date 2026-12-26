@@ -1,9 +1,12 @@
 #include "pd_canvas.h"
 
+#include <stdlib.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "pd_font.h"
+#include "pd_modern.h"
 #include "pd_style.h"
 #include "pd_tr.h"
 
@@ -13,8 +16,117 @@ void pd_canvas_init(struct pd_canvas* c, int w, int h, uint32_t* px) {
     c->w = w;
     c->h = h;
     c->px = px;
+    c->s = 1;
     c->lx0 = c->ly0 = c->lx1 = c->ly1 = 0;
     pd_unclip(c);
+}
+
+// FONT SIZE (pd_text_size_set) for the pixel fonts: they need whole screen pixels for a font pixel, so they size only on
+// the finer canvas drawn last (the companion's window, the game list); measuring has no canvas, so it goes by that one.
+static int textPercent = 100, textUnit = 1;
+void pd_text_size_set(int percent) { textPercent = percent > 0 ? percent : 100; }
+int pd_text_size(void) { return textPercent; }
+// Screen pixels a font pixel takes at FONT SIZE on a canvas of [s] pixels a unit; 0 = as ever (a unit).
+static int font_px(int s) {
+    if (textPercent == 100 || s <= 1 || s != textUnit) return 0;
+    // Rounded toward a unit, never past the size asked: at 2 pixels a unit LARGE (2.5) stays 2, where 3 spilled out of
+    // the rows; it shows from 4 a unit up (5).
+    const int p = textPercent > 100 ? s * textPercent / 100 : (s * textPercent + 99) / 100;
+    return p == s ? 0 : p < 1 ? 1 : p;
+}
+// A run [advance] font pixels long, in units at FONT SIZE (rounded up).
+static int sized_width(int advance) {
+    const int p = font_px(textUnit);
+    return p ? (advance * p + textUnit - 1) / textUnit : advance;
+}
+
+void pd_canvas_init_scaled(struct pd_canvas* c, int w, int h, uint32_t* px, int s) {
+    pd_canvas_init(c, w, h, px);
+    c->s = s > 1 ? s : 1;
+    if (c->s > 1) textUnit = c->s;
+}
+
+void pd_canvas_read(const struct pd_canvas* c, int x, int y, int w, int h, uint32_t* out) {
+    const int s = pd_scale_of(c), W = w * s, H = h * s, cw = c->w * s, ch = c->h * s;
+    for (int j = 0; j < H; j++)
+        for (int i = 0; i < W; i++) {
+            const int px = x * s + i, py = y * s + j;
+            out[(size_t) j * W + i] = px >= 0 && px < cw && py >= 0 && py < ch ? c->px[(size_t) py * cw + px] : 0;
+        }
+}
+
+uint32_t* pd_scratch(uint32_t** buf, size_t* cap, size_t n) {
+    if (n > *cap) {
+        uint32_t* b = realloc(*buf, n * sizeof(*b));
+        if (!b) return NULL;
+        *buf = b;
+        *cap = n;
+    }
+    return *buf;
+}
+
+static uint32_t *unitsNow, *unitsWas;
+static size_t unitsCap;
+static bool unitsOpen;
+// Inside, the pixel look: what draws a unit a pixel draws its letters and shapes as pixels too.
+static const struct pd_modern_ops* unitsModern;
+static const struct pd_smooth_ops* unitsSmooth;
+static int unitsTextUnit = 1;
+
+bool pd_units_begin(struct pd_canvas* c, struct pd_canvas* low) {
+    if (c->s <= 1 || unitsOpen) return false;
+    const size_t n = (size_t) c->w * c->h;
+    if (n > unitsCap) {
+        uint32_t* a = realloc(unitsNow, n * sizeof(*a));
+        if (a) unitsNow = a;
+        uint32_t* b = a ? realloc(unitsWas, n * sizeof(*b)) : NULL;
+        if (!b) return false;
+        unitsWas = b;
+        unitsCap = n;
+    }
+    for (int y = 0; y < c->h; y++) {
+        const uint32_t* row = pd_at(c, 0, y);
+        for (int x = 0; x < c->w; x++) unitsNow[(size_t) y * c->w + x] = row[(size_t) x * c->s];
+    }
+    memcpy(unitsWas, unitsNow, n * sizeof(*unitsNow));
+    *low = *c;
+    low->px = unitsNow;
+    low->s = 1;
+    unitsOpen = true;
+    unitsModern = pd_modern;
+    unitsSmooth = pd_smooth;
+    pd_modern = NULL;
+    pd_smooth = NULL;
+    unitsTextUnit = textUnit;
+    textUnit = 1; // the game's art: its letters a pixel a unit too
+    return true;
+}
+
+void pd_units_end(struct pd_canvas* c, const struct pd_canvas* low) {
+    (void) low;
+    if (!unitsOpen) return;
+    unitsOpen = false;
+    pd_modern = unitsModern;
+    pd_smooth = unitsSmooth;
+    textUnit = unitsTextUnit;
+    for (int y = 0; y < c->h; y++)
+        for (int x = 0; x < c->w; x++) {
+            const size_t i = (size_t) y * c->w + x;
+            if (unitsNow[i] != unitsWas[i]) pd_put(c, x, y, unitsNow[i]);
+        }
+}
+
+void pd_blit_units(struct pd_canvas* c, int x, int y, const uint32_t* src, int w, int h, int stride) {
+    const int x0 = x < c->cx0 ? c->cx0 : x, x1 = x + w > c->cx1 ? c->cx1 : x + w;
+    const int y0 = y < c->cy0 ? c->cy0 : y, y1 = y + h > c->cy1 ? c->cy1 : y + h;
+    for (int yy = y0; yy < y1; yy++) {
+        const uint32_t* row = src + (size_t) (yy - y) * stride - x;
+        if (c->s <= 1) {
+            memcpy(c->px + (size_t) yy * c->w + x0, row + x0, (size_t) (x1 - x0) * sizeof(*row));
+            continue;
+        }
+        for (int xx = x0; xx < x1; xx++) pd_put(c, xx, yy, row[xx]);
+    }
 }
 
 void pd_clip(struct pd_canvas* c, int x, int y, int w, int h) {
@@ -47,7 +159,8 @@ void pd_canvas_unlimit(struct pd_canvas* c) {
 }
 
 static inline void plot(struct pd_canvas* c, int x, int y, uint32_t color) {
-    if (x >= c->cx0 && x < c->cx1 && y >= c->cy0 && y < c->cy1) c->px[y * c->w + x] = color;
+    if (c->s > 1) pd_fill(c, x, y, 1, 1, color);
+    else if (x >= c->cx0 && x < c->cx1 && y >= c->cy0 && y < c->cy1) c->px[y * c->w + x] = color;
 }
 
 void pd_fill(struct pd_canvas* c, int x, int y, int w, int h, uint32_t color) {
@@ -55,11 +168,19 @@ void pd_fill(struct pd_canvas* c, int x, int y, int w, int h, uint32_t color) {
     int y0 = y < c->cy0 ? c->cy0 : y;
     int x1 = x + w > c->cx1 ? c->cx1 : x + w;
     int y1 = y + h > c->cy1 ? c->cy1 : y + h;
+    int rowW = c->w;
+    if (c->s > 1) {
+        const int s = c->s;
+        x0 *= s, x1 *= s, y0 *= s, y1 *= s, rowW *= s;
+    }
     for (int yy = y0; yy < y1; yy++) {
-        uint32_t* row = c->px + yy * c->w;
+        uint32_t* row = c->px + yy * rowW;
         for (int xx = x0; xx < x1; xx++) row[xx] = color;
     }
 }
+
+// How much rounder MODERN's corners are than the pixel steps' (CompanionSkins.MODERN's radiusScale).
+#define MODERN_ROUND 2.2f
 
 // Row j of a corner (from the outer edge) is inset this many pixels - the
 // same formula as the app's PixelShapes.kt.
@@ -70,6 +191,10 @@ static int corner_inset(int r, int j) {
 
 void pd_round_rect(struct pd_canvas* c, int x, int y, int w, int h, int r, uint32_t color) {
     if (w <= 0 || h <= 0) return;
+    if (pd_modern && r > 0) {
+        pd_modern->box(c, x, y, w, h, r * MODERN_ROUND, color, color, 255);
+        return;
+    }
     if (r * 2 > w) r = w / 2;
     if (r * 2 > h) r = h / 2;
     for (int j = 0; j < h; j++) {
@@ -90,8 +215,22 @@ static int corner_cover(int r, int i, int j) {
     return in >= 12 ? 2 : in >= 5 ? 1 : 0;
 }
 
+// One canvas pixel, whatever its scale, [k] / 256 of the way to [color].
+static void pd_mix_pixel(struct pd_canvas* c, int x, int y, uint32_t color, int k) {
+    if (x < c->cx0 || x >= c->cx1 || y < c->cy0 || y >= c->cy1) return;
+    const int s = pd_scale_of(c);
+    for (int j = 0; j < s; j++) {
+        uint32_t* row = c->px + (y * s + j) * c->w * s + x * s;
+        for (int i = 0; i < s; i++) row[i] = pd_mix(row[i], color, k);
+    }
+}
+
 void pd_soft_rect(struct pd_canvas* c, int x, int y, int w, int h, int r, uint32_t color) {
     if (w <= 0 || h <= 0) return;
+    if (pd_modern) {
+        pd_modern->box(c, x, y, w, h, r, color, color, 255);
+        return;
+    }
     if (r * 2 > w) r = w / 2;
     if (r * 2 > h) r = h / 2;
     for (int j = 0; j < h; j++) {
@@ -101,7 +240,8 @@ void pd_soft_rect(struct pd_canvas* c, int x, int y, int w, int h, int r, uint32
             if (cover) {
                 const int at[2] = { x + in, x + w - 1 - in };
                 for (int k = 0; k < 2; k++)
-                    if (at[k] >= c->cx0 && at[k] < c->cx1 && y + j >= c->cy0 && y + j < c->cy1)
+                    if (c->s > 1) pd_mix_pixel(c, at[k], y + j, color, 128);
+                    else if (at[k] >= c->cx0 && at[k] < c->cx1 && y + j >= c->cy0 && y + j < c->cy1)
                         plot(c, at[k], y + j, pd_mix(c->px[(y + j) * c->w + at[k]], color, 128));
             }
         pd_fill(c, x + in, y + j, w - 2 * in, 1, color);
@@ -153,12 +293,58 @@ static int layer_rings(struct pd_canvas* c, int x, int y, int w, int h, int r, c
 }
 
 void pd_canvas_copy(struct pd_canvas* dst, int dx, int dy, const struct pd_canvas* src, int sx, int sy, int w, int h) {
-    for (int j = 0; j < h; j++)
-        memcpy(&dst->px[(dy + j) * dst->w + dx], &src->px[(sy + j) * src->w + sx], (size_t) w * sizeof(uint32_t));
+    const int s = pd_scale_of(dst);
+    if (s != pd_scale_of(src)) {
+        // A picture made at another scale: the nearest of its pixels.
+        const int t = pd_scale_of(src);
+        for (int j = 0; j < h * s; j++)
+            for (int i = 0; i < w * s; i++)
+                dst->px[(dy * s + j) * dst->w * s + dx * s + i] = src->px[(sy * t + j * t / s) * src->w * t + sx * t + i * t / s];
+        return;
+    }
+    for (int j = 0; j < h * s; j++)
+        memcpy(&dst->px[(dy * s + j) * dst->w * s + dx * s], &src->px[(sy * s + j) * src->w * s + sx * s], (size_t) (w * s) * sizeof(uint32_t));
+}
+
+// pd_window_edge on a finer canvas: the same outline (round in MODERN, its edge's coverage as the alpha).
+static void fine_window_edge(struct pd_canvas* c, const struct pd_layer* layers, int n, int r) {
+    const int s = pd_scale_of(c), W = c->w * s, H = c->h * s;
+    if (pd_modern) {
+        float in = 0, left = r * MODERN_ROUND;
+        for (int i = 0; i < n; i++) {
+            const float d = layers[i].width * 0.5f;
+            pd_modern->frame(c, in, in, c->w - 2 * in, c->h - 2 * in, left - in, d, layers[i].color, 255);
+            in += d;
+        }
+    } else {
+        int rIn;
+        layer_rings(c, 0, 0, c->w, c->h, r, layers, n, &rIn);
+    }
+    const float R = pd_modern ? r * MODERN_ROUND * s : 0;
+    for (int j = 0; j < H; j++) {
+        uint32_t* row = &c->px[j * W];
+        const int fromEdge = j < H - 1 - j ? j : H - 1 - j;
+        const int step = pd_modern ? 0 : corner_inset(r * 2 > c->w ? c->w / 2 : r, fromEdge / s) * s;
+        for (int i = 0; i < W; i++) {
+            const int side = i < W - 1 - i ? i : W - 1 - i;
+            int a = 255;
+            if (pd_modern) {
+                if (side < R && fromEdge < R) {
+                    const float dx = R - side - 0.5f, dy = R - fromEdge - 0.5f, in = R - sqrtf(dx * dx + dy * dy) + 0.5f;
+                    a = in <= 0 ? 0 : in >= 1 ? 255 : (int) (in * 255);
+                }
+            } else if (side < step) a = 0;
+            row[i] = a ? (row[i] & 0xFFFFFFu) | (uint32_t) a << 24 : 0;
+        }
+    }
 }
 
 void pd_window_edge(struct pd_canvas* c, const struct pd_layer* layers, int n, int r) {
     int rIn;
+    if (pd_modern || c->s > 1) {
+        fine_window_edge(c, layers, n, r);
+        return;
+    }
     layer_rings(c, 0, 0, c->w, c->h, r, layers, n, &rIn);
     // Opaque inside the rounded outline, see-through past its corners (the host blends it over the dimmed game).
     for (int j = 0; j < c->h; j++) {
@@ -168,8 +354,22 @@ void pd_window_edge(struct pd_canvas* c, const struct pd_layer* layers, int n, i
     }
 }
 
+// MODERN's window, card or button frame: the innermost layer's colour as one thin line round the face. The frame's width stays
+// the layers', so what's laid out inside it stays where it was. Windows and cards (the look's own layers) stand on a soft shadow.
+static int modern_box(struct pd_canvas* c, int x, int y, int w, int h, int r, const struct pd_layer* layers, int n, uint32_t top, uint32_t low) {
+    int inset = 0;
+    for (int i = 0; i < n; i++) inset += layers[i].width;
+    if (w <= 0 || h <= 0) return inset;
+    const float round = r * MODERN_ROUND, line = n ? 0.6f : 0;
+    if (layers == pd_cur->list || layers == pd_cur->title || (pd_style && layers == pd_style->header)) pd_modern->shadow(c, x, y, w, h, round);
+    if (n) pd_modern->box(c, x, y, w, h, round, layers[n - 1].color, layers[n - 1].color, 255);
+    pd_modern->box(c, x + line, y + line, w - 2 * line, h - 2 * line, round - line, top, low, 255);
+    return inset;
+}
+
 int pd_layered_box(struct pd_canvas* c, int x, int y, int w, int h, int r,
                    const struct pd_layer* layers, int n, uint32_t fill) {
+    if (pd_modern) return modern_box(c, x, y, w, h, r, layers, n, fill, fill);
     int rIn, inset = layer_rings(c, x, y, w, h, r, layers, n, &rIn);
     pd_round_rect(c, x + inset, y + inset, w - 2 * inset, h - 2 * inset, rIn, fill);
     return inset;
@@ -203,6 +403,10 @@ uint32_t pd_two_tone_low(uint32_t fill) {
 }
 
 void pd_two_tone(struct pd_canvas* c, int x, int y, int w, int h, int r, uint32_t top, uint32_t low, int line) {
+    if (pd_modern) {
+        pd_modern->box(c, x, y, w, h, r * MODERN_ROUND, top, low, 255);
+        return;
+    }
     int split = h * 47 / 100;
     if (line < 1) line = 1;
     round_rect_rows(c, x, y, w, h, r, top, 0, split);
@@ -215,6 +419,7 @@ int pd_layered_two_tone(struct pd_canvas* c, int x, int y, int w, int h, int r,
                         const struct pd_layer* layers, int n, uint32_t fill, uint32_t low) {
     // A Game Boy game's buttons are its own: one flat face in the window's frame, no HeartGold two-tone.
     if (pd_gb_look) return pd_layered_box(c, x, y, w, h, r, layers, n, fill);
+    if (pd_modern) return modern_box(c, x, y, w, h, r, layers, n, fill, low ? low : pd_mix(fill, 0x40485A, 18));
     int rIn, inset = layer_rings(c, x, y, w, h, r, layers, n, &rIn);
     pd_two_tone(c, x + inset, y + inset, w - 2 * inset, h - 2 * inset, rIn, fill, low ? low : pd_two_tone_low(fill),
                 n > 0 ? layers[n - 1].width : 1);
@@ -259,8 +464,13 @@ void pd_font_get(const struct pd_glyph** glyphs, int* count) {
 }
 static int small_font;
 void pd_font_size_set(int small) { small_font = small ? 1 : 0; }
-int pd_font_size_small(void) { return small_font; }
-int pd_font_text_small(void) { return small_font && !custom_count; }
+// A smooth font is laid out as the normal size.
+int pd_font_size_small(void) { return small_font && !pd_smooth; }
+int pd_font_text_small(void) { return small_font && !custom_count && !pd_smooth; }
+// The text goes through the smooth font (a game's own font, a Game Boy game's, always wins).
+static bool smooth_on(void) { return pd_smooth && !custom_count; }
+// What's written for [s]: VIEW MODERN's labels read as sentences.
+static const char* shown(const char* s) { return pd_modern && !custom_count ? pd_modern->label(s) : s; }
 // A Japanese / Korean / Chinese letter (pd_font_cjk_gen.c): the language on screen's table first, then the others.
 static const struct pd_glyph* cjk_glyph(uint32_t cp) {
     int first = pd_tr_language() - PD_LANG_JA;
@@ -352,9 +562,45 @@ static void draw_glyph_alpha(struct pd_canvas* c, int x, int y, const struct pd_
     }
 }
 
+uint32_t pd_blend(uint32_t dst, uint32_t color, int k) {
+    return k >= 250 ? color : k <= 0 ? dst : text_blend(dst, color, k);
+}
+
+// draw_glyph on a finer canvas: the same pixels, each a square [p] screen pixels wide, from screen pixel ([fx], [fy]).
+static void draw_glyph_fine(struct pd_canvas* c, int fx, int fy, const struct pd_glyph* g, uint32_t color, bool shadow, int p) {
+    const int s = c->s, row0 = c->w * s, x0 = c->cx0 * s, x1 = c->cx1 * s, y0 = c->cy0 * s, y1 = c->cy1 * s;
+    if (fy >= y1 || fy + (PD_FONT_HEIGHT + 1) * p <= y0 || fx >= x1 || fx + 18 * p <= x0) return;
+    for (int row = 0; row < PD_FONT_HEIGHT + 1; row++) {
+        const int ry = fy + row * p;
+        if (ry + p <= y0 || ry >= y1) continue;
+        for (int col = 0; col < 18; col++) {
+            const int rx = fx + col * p;
+            if (rx + p <= x0 || rx >= x1) continue;
+            int k = 0;
+            for (int at = shadow ? 1 : 0; at < (shadow ? 4 : 1); at++) {
+                const int gx = col - (at & 1), gy = row - (at >> 1);
+                if (gx < 0 || gx > 15 || gy < 0 || gy >= PD_FONT_HEIGHT) continue;
+                const int v = g->alpha ? g->alpha[gy * 16 + gx] : (g->rows[gy] >> gx & 1) * 255;
+                if (v > k) k = v;
+            }
+            if (!k) continue;
+            for (int j = 0; j < p; j++) {
+                if (ry + j < y0 || ry + j >= y1) continue;
+                uint32_t* line = c->px + (size_t) (ry + j) * row0;
+                for (int i = 0; i < p; i++)
+                    if (rx + i >= x0 && rx + i < x1) line[rx + i] = pd_blend(line[rx + i], color, k);
+            }
+        }
+    }
+}
+
 static void draw_glyph(struct pd_canvas* c, int x, int y, const struct pd_glyph* g, uint32_t color, bool shadow) {
     int rows = PD_FONT_HEIGHT + (shadow ? 1 : 0);
     if (y >= c->cy1 || y + rows <= c->cy0 || x >= c->cx1 || x + 18 <= c->cx0) return;
+    if (c->s > 1) {
+        draw_glyph_fine(c, x * c->s, y * c->s, g, color, shadow, c->s);
+        return;
+    }
     int r0 = c->cy0 > y ? c->cy0 - y : 0, r1 = c->cy1 - y < rows ? c->cy1 - y : rows;
     if (g->alpha) {
         draw_glyph_alpha(c, x, y, g, color, shadow, r0, r1);
@@ -376,6 +622,18 @@ static void draw_glyph(struct pd_canvas* c, int x, int y, const struct pd_glyph*
 }
 
 static int draw_run(struct pd_canvas* c, int x, int y, const char* s, uint32_t color, bool shadow) {
+    const int p = font_px(c->s);
+    if (p) { // FONT SIZE: the run [p] screen pixels a font pixel, its middle where the unit-sized one's is
+        const int fx0 = x * c->s, fy = y * c->s + (PD_FONT_HEIGHT * (c->s - p)) / 2;
+        int fx = fx0, advance = 0;
+        while (*s) {
+            const struct pd_glyph* g = pd_font_glyph(next_codepoint(&s));
+            draw_glyph_fine(c, fx, fy, g, color, shadow, p);
+            fx += g->advance * p;
+            advance += g->advance;
+        }
+        return sized_width(advance);
+    }
     int x0 = x;
     while (*s) {
         const struct pd_glyph* g = pd_font_glyph(next_codepoint(&s));
@@ -385,17 +643,30 @@ static int draw_run(struct pd_canvas* c, int x, int y, const char* s, uint32_t c
     return x - x0;
 }
 
-int pd_text(struct pd_canvas* c, int x, int y, const char* s, uint32_t color, uint32_t shadow) {
+// pd_text with the words already as they're shown.
+static int text_as_is(struct pd_canvas* c, int x, int y, const char* s, uint32_t color, uint32_t shadow) {
+    if (smooth_on()) {
+        if (y >= c->cy1 || y + 20 <= c->cy0 || x >= c->cx1) return pd_smooth->text(NULL, 0, 0, s, 0, 1, 1, 1);
+        if (shadow != PD_NO_SHADOW && !pd_modern) pd_smooth->text(c, x + 1, y + 1, s, shadow, 1, 1, 1);
+        return pd_smooth->text(c, x, y, s, color, 1, 1, 1);
+    }
+    if (pd_modern) shadow = PD_NO_SHADOW;
     // Every glyph's shadow first, then the letters: one string's shadow never covers its own letters.
     if (shadow != PD_NO_SHADOW) draw_run(c, x, y, s, shadow, true);
     return draw_run(c, x, y, s, color, false);
+}
+
+int pd_text(struct pd_canvas* c, int x, int y, const char* s, uint32_t color, uint32_t shadow) {
+    return text_as_is(c, x, y, shown(s), color, shadow);
 }
 
 // The string at [num] / [den] of its size (smaller), smoothed: its coverage sampled 4 x 4 per pixel from the font's, a
 // shadow a pixel right / down of the result as pd_text's. For the QUICK MENU's tile labels.
 #define MINI_W 256
 int pd_text_mini_width(const char* s, int num, int den) {
-    return (pd_text_width(s) * num + den - 1) / den;
+    int w = 0; // always the pixel fonts' letters
+    while (*s) w += pd_font_glyph(next_codepoint(&s))->advance;
+    return (w * num + den - 1) / den;
 }
 int pd_text_mini(struct pd_canvas* c, int x, int y, const char* s, uint32_t color, uint32_t shadow, int num, int den) {
     static uint8_t src[PD_FONT_HEIGHT][MINI_W];
@@ -453,6 +724,9 @@ int pd_text_mini(struct pd_canvas* c, int x, int y, const char* s, uint32_t colo
 
 int pd_text_scaled(struct pd_canvas* c, int x, int y, const char* s, uint32_t color, uint32_t shadow, int scale) {
     if (scale <= 1) return pd_text(c, x, y, s, color, shadow);
+    s = shown(s);
+    if (smooth_on()) return pd_smooth->text(c, x, y, s, color, scale, 1, 1);
+    if (pd_modern) shadow = PD_NO_SHADOW;
     int x0 = x;
     for (const char* p = s; *p;) {
         const struct pd_glyph* g = pd_font_pixel_glyph(next_codepoint(&p));
@@ -477,6 +751,11 @@ int pd_text_narrow(struct pd_canvas* c, int x, int y, const char* s, uint32_t co
 
 int pd_text_narrow_shifted(struct pd_canvas* c, int x, int y, const char* s, uint32_t color, int scale, int num, int den,
                            int shift) {
+    s = shown(s);
+    if (smooth_on()) {
+        // Copies moved by a font column are an outline's: the smooth letters have none.
+        return shift ? pd_smooth->text(NULL, 0, 0, s, 0, scale, num, den * scale) : pd_smooth->text(c, x, y, s, color, scale, num, den * scale);
+    }
     // Font column k covers [x + k * num / den, x + (k + 1) * num / den): whole canvas pixels, some columns a pixel
     // narrower than others (FittedGbaText's 3 / 2 / 1.5 / 1 wide letters).
     int col = 0;
@@ -495,13 +774,18 @@ int pd_text_narrow_shifted(struct pd_canvas* c, int x, int y, const char* s, uin
     return col * num / den;
 }
 
-int pd_text_width(const char* s) {
+static int width_as_is(const char* s) {
+    if (smooth_on()) return pd_smooth->text(NULL, 0, 0, s, 0, 1, 1, 1);
     int w = 0;
     while (*s) w += pd_font_glyph(next_codepoint(&s))->advance;
-    return w;
+    return sized_width(w);
 }
 
+int pd_text_width(const char* s) { return width_as_is(shown(s)); }
+
 int pd_text_width_pixel(const char* s) {
+    s = shown(s);
+    if (smooth_on()) return pd_smooth->text(NULL, 0, 0, s, 0, 1, 1, 1);
     int w = 0;
     while (*s) w += pd_font_pixel_glyph(next_codepoint(&s))->advance;
     return w;
@@ -512,16 +796,30 @@ int pd_text_width_scaled(const char* s, int scale) {
 }
 
 int pd_text_fit(struct pd_canvas* c, int x, int y, int max_w, const char* s, uint32_t color, uint32_t shadow) {
-    if (pd_text_width(s) <= max_w) return pd_text(c, x, y, s, color, shadow);
+    s = shown(s);
+    if (width_as_is(s) <= max_w) return text_as_is(c, x, y, s, color, shadow);
     char buf[128];
-    int ell = pd_text_width("...");
+    if (smooth_on()) {
+        // Widths don't add up letter by letter (they're rounded): the longest start that fits with the dots on.
+        size_t n = strlen(s);
+        if (n > sizeof buf - 4) n = sizeof buf - 4;
+        for (;;) {
+            while (n && ((unsigned char) s[n] & 0xC0) == 0x80) n--;
+            memcpy(buf, s, n);
+            memcpy(buf + n, "...", 4);
+            if (!n || width_as_is(buf) <= max_w) break;
+            n--;
+        }
+        return text_as_is(c, x, y, buf, color, shadow);
+    }
+    int ell = width_as_is("...");
     int w = 0;
     size_t n = 0;
     const char* p = s;
     while (*p) {
         const char* before = p;
         int adv = pd_font_glyph(next_codepoint(&p))->advance;
-        if (w + adv + ell > max_w || (size_t) (p - s) + 4 >= sizeof(buf)) {
+        if (sized_width(w + adv) + ell > max_w || (size_t) (p - s) + 4 >= sizeof(buf)) {
             p = before;
             break;
         }
@@ -530,7 +828,7 @@ int pd_text_fit(struct pd_canvas* c, int x, int y, int max_w, const char* s, uin
     }
     memcpy(buf, s, n);
     memcpy(buf + n, "...", 4);
-    return pd_text(c, x, y, buf, color, shadow);
+    return text_as_is(c, x, y, buf, color, shadow);
 }
 
 void pd_text_right(struct pd_canvas* c, int right, int y, const char* s, uint32_t color, uint32_t shadow) {
@@ -539,7 +837,11 @@ void pd_text_right(struct pd_canvas* c, int right, int y, const char* s, uint32_
 
 static int text_wrap(struct pd_canvas* c, int x, int y, int max_w, int lineH, int maxLines, const char* s,
                      uint32_t color, uint32_t shadow, bool center) {
-    char line[160];
+    char line[160], whole[1024];
+    if (pd_modern) { // the words as shown, kept here: measuring the lines asks for more of them
+        snprintf(whole, sizeof whole, "%s", shown(s));
+        s = whole;
+    }
     int lines = 0;
     while (lines < maxLines) {
         while (*s == ' ') s++;
@@ -556,7 +858,7 @@ static int text_wrap(struct pd_canvas* c, int x, int y, int max_w, int lineH, in
             if (n >= sizeof(line)) break;
             memcpy(line, s, n);
             line[n] = 0;
-            if (pd_text_width(line) > max_w) break;
+            if (width_as_is(line) > max_w) break;
             end = wordEnd;
             p = wordEnd;
             while (*p == ' ') p++;
@@ -588,7 +890,7 @@ static int text_wrap(struct pd_canvas* c, int x, int y, int max_w, int lineH, in
         if (c && cut) {
             pd_text_fit(c, x, y + lines * lineH, max_w, line, color, shadow);
         } else if (c) {
-            pd_text(c, x + (center ? (max_w - pd_text_width(line)) / 2 : 0), y + lines * lineH, line, color, shadow);
+            text_as_is(c, x + (center ? (max_w - width_as_is(line)) / 2 : 0), y + lines * lineH, line, color, shadow);
         }
         lines++;
     }
@@ -611,8 +913,9 @@ void pd_dim(struct pd_canvas* c, int alpha) {
     // Red and blue go together in one multiply: each product fits its own 16 bits, so nothing carries between them.
     // Inside the clip only, like every other draw: under pd_canvas_limit (a list's redraw) a whole-canvas dim darkened
     // what lay outside the list again on every step, until the screen around MAP's PLACES / FLY lists was black.
-    for (int y = c->cy0; y < c->cy1; y++) {
-        for (int i = y * c->w + c->cx0, end = y * c->w + c->cx1; i < end; i++) {
+    const int s = pd_scale_of(c), row = c->w * s;
+    for (int y = c->cy0 * s; y < c->cy1 * s; y++) {
+        for (int i = y * row + c->cx0 * s, end = y * row + c->cx1 * s; i < end; i++) {
             uint32_t p = c->px[i];
             uint32_t rb = (p & 0x00FF00FFu) * keep;
             rb = ((rb + 0x00010001u + ((rb >> 8) & 0x00FF00FFu)) >> 8) & 0x00FF00FFu;
@@ -624,6 +927,10 @@ void pd_dim(struct pd_canvas* c, int alpha) {
 }
 
 void pd_triangle(struct pd_canvas* c, int x, int y, int size, enum pd_dir dir, uint32_t color) {
+    if (pd_modern) {
+        pd_modern->triangle(c, x, y, size, dir, color);
+        return;
+    }
     // Column / row i is 2 * (size - i) - 1 long, centred: a pixel-stepped point.
     for (int i = 0; i < size; i++) {
         int len = 2 * (size - i) - 1;
@@ -640,6 +947,7 @@ void pd_triangle(struct pd_canvas* c, int x, int y, int size, enum pd_dir dir, u
 void pd_cursor(struct pd_canvas* c, int x, int y, int h, uint32_t color, uint32_t shadow) {
     // The capitals are rows 4 - 12 of a line at pd_text_y: 9 tall, as a 5 px triangle is.
     const int top = y + (h - 18) / 2 + 4;
+    if (pd_modern) shadow = PD_NO_SHADOW;
     if (shadow != PD_NO_SHADOW) pd_triangle(c, x + 1, top + 1, 5, PD_RIGHT, shadow);
     pd_triangle(c, x, top, 5, PD_RIGHT, color);
 }

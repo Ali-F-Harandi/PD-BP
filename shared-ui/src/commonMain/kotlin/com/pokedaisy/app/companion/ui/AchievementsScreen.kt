@@ -266,7 +266,7 @@ fun AchievementsScreen(
             else -> AchievementList(
                 state.achievements, game, filter, { picking = true }, m, small, Modifier.weight(1f),
                 onLeaderboards = if (state.leaderboards.isNotEmpty()) ({ showBoards = true }) else null,
-                paused = when { state.cheatsPaused -> tk("PAUSED: CHEATS ON"); state.shinyOddsPaused -> tk("PAUSED: SHINY ODDS"); state.expSharePaused -> tk("PAUSED: EXP SHARE"); state.alwaysCatchPaused -> tk("PAUSED: ALWAYS CATCH"); state.flightPaused -> tk("PAUSED: FLIGHT AREA"); state.wildPinPaused -> tk("PAUSED: WILD PIN"); state.otherVersionPaused -> tk("PAUSED: OTHER VERSION"); state.levelUpPaused -> tk("PAUSED: LEVEL UP ALL"); else -> null },
+                paused = when { state.cheatsPaused -> tk("PAUSED: CHEATS ON"); state.shinyOddsPaused -> tk("PAUSED: SHINY ODDS"); state.expSharePaused -> tk("PAUSED: EXP SHARE"); state.alwaysCatchPaused -> tk("PAUSED: ALWAYS CATCH"); state.mirageIslandPaused -> tk("PAUSED: MIRAGE ISLAND"); state.flightPaused -> tk("PAUSED: FLIGHT AREA"); state.wildPinPaused -> tk("PAUSED: WILD PIN"); state.otherVersionPaused -> tk("PAUSED: OTHER VERSION"); state.levelUpPaused -> tk("PAUSED: LEVEL UP ALL"); else -> null },
                 listState = listState,
                 marked = marked,
             )
@@ -656,8 +656,8 @@ fun AchievementPopupHost(
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
             visible = visible && current != null,
-            enter = slideInVertically(tween(220)) { -it } + fadeIn(tween(220)),
-            exit = slideOutVertically(tween(200)) { -it } + fadeOut(tween(200)),
+            enter = (slideInVertically(tween(220)) { -it } + fadeIn(tween(220))).unlessStill(),
+            exit = (slideOutVertically(tween(200)) { -it } + fadeOut(tween(200))).unlessStill(),
         ) {
             current?.let { p ->
                 PopupCard(p, onTap = {

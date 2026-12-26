@@ -13,7 +13,8 @@ class RomIdentityReader(
     private fun readAt(at: Long, count: Int) = runCatching { readAtSource(at, count) }.getOrNull()
     private fun code(at: Long) = readAt(at, 4)?.takeIf { it.size == 4 }?.let(::asciiString)
     fun gameCode(): String? = code(0xAC)
-    fun ndsGameCode(): String? = code(0x0C)
+    /** The DS header's game code, as the app reads the cart by it ([dsCartCode]). */
+    fun ndsGameCode(): String? = code(0x0C)?.let { own -> readAt(0, 0x30)?.takeIf { it.size == 0x30 }?.let { dsCartCode(it, ::readAt) } ?: own }
     fun revision(): Int? = readAt(0xBC, 1)?.firstOrNull()?.toInt()?.and(0xFF)
     fun ndsRevision(): Int? = readAt(0x1E, 1)?.firstOrNull()?.toInt()?.and(0xFF)
     /** A Platinum cart whose save the SAVE EDITOR reads ([NdsArt.platinumSave]). */
@@ -23,7 +24,7 @@ class RomIdentityReader(
         val bytes = readAt(if (nds) 0x0C else 0xAC, if (nds) 0x13 else 0x11) ?: return null
         val rev = if (nds) 0x12 else 0x10
         if (bytes.size <= rev) return null
-        return asciiString(bytes, 0, 4) to (bytes[rev].toInt() and 0xFF)
+        return (if (nds) ndsGameCode() ?: return null else asciiString(bytes, 0, 4)) to (bytes[rev].toInt() and 0xFF)
     }
     fun isGameBoy(): Boolean = readAt(0x104, 4)?.contentEquals(GB_LOGO_START) == true
     fun isGameBoyColor(): Boolean = readAt(0x143, 1)?.firstOrNull()?.toInt()?.and(0xFF) == 0xC0

@@ -26,6 +26,31 @@ object OriginHeartGold {
     /** Cart offsets of what [NdsArt.readOrigin] reads past the file system (the build is pinned by [matches]). */
     /** Its overlay 14's type chart: 18 x 18 bytes, attacker by defender, 4 = 1x. */
     const val TYPE_CHART_OFFSET = 0x228860L
+    /** The overlay it's in, for a build that moved it ([findTypeChart]). */
+    const val TYPE_CHART_OVERLAY = 14
+    private const val TYPES = 18
+    /** NORMAL's row up to STEEL: 1x but for ROCK, GHOST and STEEL. */
+    private val NORMAL_ROW = byteArrayOf(4, 4, 4, 4, 4, 2, 4, 0, 2)
+
+    /** The type chart at [at] in [c] (atkType * 100 + defType -> percent, pairs at 100 left out), or null where that isn't
+     * one: another build of the hack (Origin Heart Gold EX) passes [matches] with its chart elsewhere, and what was read
+     * there showed moves as "57x" (PD-WM3DKV). */
+    fun typeChart(c: ByteArray, at: Int = 0): Map<Int, Int>? {
+        if (at < 0 || at + TYPES * TYPES > c.size) return null
+        if (NORMAL_ROW.indices.any { c[at + it] != NORMAL_ROW[it] }) return null
+        val chart = HashMap<Int, Int>()
+        for (atk in 0 until TYPES) for (def in 0 until TYPES) {
+            val quarters = c[at + atk * TYPES + def].toInt()
+            if (quarters != 0 && quarters != 2 && quarters != 4 && quarters != 8) return null
+            if (quarters != 4) chart[atk * 100 + def] = quarters * 25
+        }
+        return chart
+    }
+
+    /** [typeChart] wherever it is in [overlay] ([TYPE_CHART_OVERLAY]'s code). */
+    fun findTypeChart(overlay: ByteArray): Map<Int, Int>? =
+        (0..overlay.size - TYPES * TYPES).firstNotNullOfOrNull { typeChart(overlay, it) }
+
     /** The ARM9's icon palette index per species / form id (GetMonIconPaletteEx's table, 0x020FF7FC). */
     const val ICON_PALETTES_OFFSET = 0x4000L + 0xFF7FC
     /** The ARM9's form table (0x020FEDC0): [FORM_COUNT] entries of { u16 species, u16 form species id, u8 form, pad }. */
@@ -38,6 +63,21 @@ object OriginHeartGold {
     /** The ARM9's map headers (sMapHeaders, 0x020F37C4: HeartGold's 540, 24 bytes each, the encounter bank first). */
     const val MAP_HEADERS_OFFSET = 0x4000L + 0xF37C4
     const val MAP_HEADER_COUNT = 540
+
+    /** MapHeader_GetMapSec and MapHeader_GetWorldMapCoords' fields, read out of the [MAP_HEADER_COUNT] headers [raw]. */
+    fun mapHeaders(raw: ByteArray): CartMapHeaders {
+        fun u8(at: Int) = raw.getOrElse(at) { 0 }.toInt() and 0xFF
+        fun u16(at: Int) = u8(at) or (u8(at + 1) shl 8)
+        val main = mutableSetOf<Int>()
+        val world = mutableMapOf<Int, Pair<Int, Int>>()
+        for (h in 0 until MAP_HEADER_COUNT) {
+            val coords = u16(h * 24 + 2)
+            val x = (coords shr 4) and 0x3F
+            val y = coords shr 10
+            if (u16(h * 24 + 4) == 0) main += h else if (x != 0 || y != 0) world[h] = x to y
+        }
+        return CartMapHeaders(IntArray(MAP_HEADER_COUNT) { u8(it * 24 + 0x12) }, main, world)
+    }
 
     /** Species ids: the National Dex to 1025, its forms to 1440 (personal records 0-1440). */
     const val LAST_NATIONAL = 1025
@@ -75,6 +115,7 @@ object OriginHeartGold {
         val machines: IntArray,
         /** WILD ENCOUNTERS' cart rates: map header, walking rate, surfing rate, ... (MgbaCore.pkNdsWildRates). */
         val wildRates: IntArray,
+        val headers: CartMapHeaders,
         /** By move id: who it hits (its record's byte 20), in the newer games' numbering ([originTargetBoxes]). */
         val moveTargets: Map<Int, Int> = emptyMap(),
     ) {

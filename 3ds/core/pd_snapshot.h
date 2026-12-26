@@ -201,6 +201,19 @@ bool pd_decode_party_mon_l(const uint8_t* raw, const struct pd_party_layout* l, 
 bool pd_party_fits(const struct pd_config* cfg, pd_read_fn read, void* ctx);
 bool pd_decode_party_mon_c(const uint8_t* raw, const struct pd_party_layout* l, const struct pd_config* cfg,
                            struct pd_mon* out);
+// INFINITE HP / PP's party side (the app's PartyRefill): what to write, at [record], to put the party record of [battler] ([mon]: its
+// gBattleMons struct) back to at least [pp] (NULL = leave it) and, with [hp], to its full HP while it's above 0. Returns how many
+// patches; 0 = nothing to do, no such record (a transformed battler), or one the game has open right now.
+#define PD_PARTY_REFILL_EVERY 8 // frames between looks: a battle goes on for longer than this after its last move or hit
+struct pd_party_patch {
+    int off, size;
+    uint8_t bytes[4];
+};
+int pd_party_refill(const struct pd_config* cfg, const uint8_t* mon, int battler, const uint8_t* pp, bool hp, pd_read_fn read, void* ctx,
+                    uint32_t* record, struct pd_party_patch out[3]);
+// Who a battler is, for its kept PP: species, moves, level, and the personality where the layout has it.
+#define PD_BATTLER_WHO 15
+void pd_battler_who(const struct pd_battle_layout* l, const uint8_t* mon, uint8_t who[PD_BATTLER_WHO]);
 // ... by the config's own layout (NULL = retail's).
 bool pd_decode_party_mon_for(const struct pd_config* cfg, const uint8_t* raw, struct pd_mon* out);
 

@@ -26,7 +26,8 @@ sWildEncountersDisabled (StandardWildEncounter returns at once on 1; fishing, Sw
 found per ROM by `WildEncounters.find` from StandardWildEncounter's agbcc code (FireRed / Emerald shapes: retail in every
 language + hacks that kept it), CFRU's hooked copy reading FireRed's 0x020386DC, or a looser gcc shape (`gccRead`: the
 byte compared with 1, a call, 0xFFFF loaded - unique per ROM; SoulGold, Lazarus, Recharged Yellow, Seaglass, Imperium,
-TMT2, Heart and Soul, R.O.W.E., Mariomon); Rogue and Quetzal aren't found (row N/A). Headless walks on the gcc hacks: warp
+TMT2, Heart and Soul, R.O.W.E., Mariomon); with neither, `WildEncounters.Gate.find` patches StandardWildEncounter itself
+(Quetzal, Super Emerald, Platinum Emerald; in the C hosts `pd_wild_gate_find`, a ROM patch, with all three switch shapes in `linux/wild.c`); Rogue isn't found (row N/A). Headless walks on the gcc hacks: warp
 onto grass with `warp` (0x39 g n 0xFF x y; newer expansion asserts unless a `waitstate` follows, and Lazarus froze after
 a cross-map warp - its own map worked), the grass found from the layout's metatile attributes. `pk_field_state`'s `wildRoll` sets it each frame the field is free (not locked / battle / FireRed's quest log
 replay, which sets it itself) with probability 1 - keep; NORMAL puts it back once, only if we set it (or it was OFF when the game was configured:
@@ -38,7 +39,9 @@ survive a restart, and a resumed game stayed without wild Pokémon until a map c
 **REUSABLE TMS** (GitHub #135, GAMEPLAY on the companion, `Prefs.reusableTms` OFF, NEW tag; `ReusableTms.kt`): a ROM patch, the
 TM-number check before each `RemoveBagItem` (`cmp item, #ITEM_HM01-1; bhi`) turned into a `b`. The sites are found by their code
 when a game loads (`ReusableTms.find`, beside WildEncounters.find): the FireRed engine has three, Emerald / Ruby / Sapphire one,
-all calling one function or none (Ash Gray / Ghost Grey kept one of three: none). That gives every retail cart in every language
+all calling one function. A hack that edited those spots did it so its TMs stay: `keptInPlace` reads ON, greyed, or leaves the spots it
+missed as the patch (Elysium: a free move slot). The C hosts read the ON (`pd_tms_kept`), not Elysium's
+patch (N/A there). That gives every retail cart in every language
 and the hacks on that code (Kaizo, Emerald Legacy, Orange Islands, Rocket Edition, Ultra Violet, Celia). Radical Red / Unbound / SoulGold's
 TMs never run out by themselves (checked headless), so `ReusableTms.BUILT_IN` shows the row ON, greyed. Game-option patches are a
 list beside the cheats' in `pk_cheats.c` (`sOptions`: loading cheats never drops them), with the same overlay / RA swap, so the
@@ -96,7 +99,10 @@ each checked headless (one step, the scene, IS_EGG 0).
 
 **LEVEL UP ALL** (2026-11-08, Monomyth v1.0 / v1.1 / v1.2, companion QUALITY OF LIFE, NEW tag; `LevelUpAll.kt`, `ui/LevelUpAllFlow.kt`, the config's `levelUpAll` record): the party, the PC or both (`LevelUpScope`) raised to the highest level owned, the next unbeaten boss's strongest Pokémon or a level the player picks up to the higher of those two (`LevelUpOffer.pickable`: from one past the scope's lowest, stopping at LEVEL CAP's level while it's on), written to live RAM on a free field, all or nothing (every record re-read first, put back on a failed write); the game's own save keeps it. Level evolutions (and level + ATTACK vs DEFENSE) are silent: species, a still-default name, Pokédex bits. New moves are skipped unless the player picks ASK FOR EACH (`LevelUpSession`). A box record keeps only EXP, a party one also its level and stats. Monomyth's storage is vanilla's 14 x 30 x 80 under its own key, but its box names are 21 bytes apart, and `decodeBoxMon` still uses vanilla's key: the BOXES tab stays off there, and the DEX's PARTY + PC / box numbers read the PC through `boxSpecies` (`Telemetry.boxSpecies`).
 
-**INSTANT TEXT** (GitHub #111, GAMEPLAY on the companion, `Prefs.instantText` OFF, NEW tag; `InstantText.kt`): a game-option patch like REUSABLE TMS (`pkRomPatch` in 4-byte pieces, `EmulatorEngine.applyTmPatch` does both). RenderFont rewritten in its own 40 bytes (no free ROM): it goes on past RENDER_PRINT until a control code, textSpeed 0; Ruby / Sapphire: UpdateWindowText's delay turned into a `b` back to PrintNextChar. A delay of 0 (the game's own instant path) would lose everything after a page break. Found in the ROM's first 64 KB by code. The expansion from 1.14 has an instant speed of its own behind `FlagGet(FLAG_TEXT_SPEED_INSTANT)` (flag 0 in most hacks): `InstantText.findNewer` (2026-12-02) answers that call yes at its fourteen places near the text code (`movs r0, #1; nop` over the `bl`), told by the five small routines gcc builds GetPlayerTextSpeed into; never the other FlagGet(0) calls. Older gcc builds (RenderFont inside RunTextPrinters, no room in place): N/A. TEXT SPEED stays: it's the emulator's speed, stops at what the device runs.
+**INSTANT TEXT** (GitHub #111, GAMEPLAY on the companion, `Prefs.instantText` OFF, NEW tag; `InstantText.kt`): a game-option patch like REUSABLE TMS (`pkRomPatch` in 4-byte pieces, `EmulatorEngine.applyTmPatch` does both). RenderFont rewritten in its own 40 bytes (no free ROM): it goes on past RENDER_PRINT until a control code, textSpeed 0; Ruby / Sapphire: UpdateWindowText's delay turned into a `b` back to PrintNextChar. A delay of 0 (the game's own instant path) would lose everything after a page break. Found in the ROM's first 64 KB by code. The expansion from 1.14 has an instant speed of its own behind `FlagGet(FLAG_TEXT_SPEED_INSTANT)` (flag 0 in most hacks): `InstantText.findNewer` (2026-12-02) answers that call yes at its fourteen places near the text code (`movs r0, #1; nop` over the `bl`), told by the five small routines gcc builds GetPlayerTextSpeed into; never the other FlagGet(0) calls. TEXT SPEED stays: it's the emulator's speed, stops at what the device runs.
+Every other gcc build (2026-12-22): `findFonts` puts the loop over FONT_SHORT_COPY_1 to 3's functions and points gFontInfos at it. The
+printer's struct moved with the engine (delay byte 0x1E, later 0x25): read off RenderText, never assumed. The C hosts have all three (`pd_instant_text_find`: the same writes as the app's on all 188 GBA
+ROMs here), but for a ROM that isn't whole in memory (an Old 3DS's 64 MB mode): only RenderFont's own bytes there.
 
 **NO HMS NEEDED** (2026-11-14, GAMEPLAY on the companion, `Prefs.hmFree` OFF, NEW tag; `HmFree.kt`): the field moves with the badge
 alone, a game-option patch beside INSTANT TEXT's. Every field-move script runs `checkpartymove` after its badge check: ScrCmd_checkpartymove
@@ -111,6 +117,13 @@ the next command, MonKnowsMove as the one routine both it and a `movs r1, #57` c
 there (no knower-first) and Secret Power's check passes too; a hack with its own rule (Generation 3 Evolved: the HM in the bag) finds
 nothing. Heart and Soul v2.0.6 asks MonKnowsMove first and only then, with the HM in the bag, who could learn it: there the earliest
 test of the routine is the one made to pass, checkpartymove's too (`HmFree.Newer.more`), the badge check kept. Each found game was played headless (the command and PartyHasMonWithSurf called, both ways).
+Clover's command jumps to its own code for PARTY_SIZE (`hooked`), FireRed & LeafGreen+ asks about Surf in three places (`water` takes the one
+after TestPlayerAvatarFlags). Still nothing (2026-12-22): Epsilon Emerald, Crestfall, RougeRogue, Heart and Soul Legends, Super Emerald,
+Emerald Rogue (rules of their own in the command), Elite Redux and R.O.W.E. (no Surf question found).
+The C hosts have both shapes (`pd_qol_hm_newer`: the app's writes on all 188 GBA ROMs), the newer one only with the whole ROM in memory.
+Still N/A where the hack has a rule of its own (looked at 2026-12-22): Epsilon Emerald's command takes any Pokémon that can learn the move, its
+water check wasn't found; Super Emerald (expansion 1.18) asks one routine from the scripts and the water, but the party menu's list of field
+moves asks the same per-Pokémon check, so patch the loop (it must skip eggs by itself), never that check.
 
 **EXP SHARE** (2026-11-14, GAMEPLAY on the companion, `Prefs.expShare` OFF / SPLIT / FULL EXP, NEW tag; `ExpShare.kt`): Gen 3's getexp pays the
 Pokémon in gSentPokesToOpponent (nothing else reads it), the EXP divided by their count. SPLIT: the engine writes the party's non-egg slots there
@@ -118,6 +131,13 @@ every frame (`ExpShare.mark`, mask from each sample; per frame because the battl
 `bl __divsi3` after `adds r1, r5` `nop`ed, a game-option patch with the others. Pauses RetroAchievements (`setExpShareActive`, like SHINY ODDS).
 MODERN (2026-11-23, Gold / Silver / Crystal, `ExpShare.Found.modern`, `GbGamePatches.expModern`; Red / Blue / Yellow since 2026-11-24, `expModernGen1`: wBoostExpByExpAll = 2 as the pass, wPartyFoughtCurrentEnemyFlags as the fighters): fighters paid first (boxes, level ups), then one
 line, then the rest at half with their level ups only (a second pass of the loop, wGivingExperienceToExpShareHolders = 2); offered only where found (`expShareModernSupported`), a saved MODERN runs as FULL elsewhere (`Mode.effective`). A Game Boy battle holds an EXP SHARE change until it ends (`GameOptions.gbBattleSeen`): MODERN prints its line from a routine in the padding and returns into it.
+
+Builds that changed that read (2026-12-22, `ExpShare.findByWriter`, tried after `findNewer`): the array from the loop that sets it, taken only
+when the getexp in the battle's own command table reads it. Odyssey / Let's Go pay everyone always (`sharedByGame`): row ON, greyed. The C hosts
+have it all (`pd_qol_exp_array`: the app's answer on all 188 GBA ROMs), but a console that reads the ROM off its card a piece at a time (an
+Old 3DS) keeps to retail's. Battles started in `pd_sim`: the bits read 01 with it off, the whole party's with it on. To prove
+one: win the same wild battle twice headless with the lead copied into slots 2 and 3, the bits poked in one of them. Write the foe's HP once,
+before the hit: written again after it faints, the win pays nobody and the game looks like it ignores the bits.
 
 **LEVEL CAP** (2026-11-14, GAMEPLAY on the companion, `Prefs.levelCap` OFF, NEW tag; `LevelCap.kt`): no Pokémon past the top level of
 the first boss NEXT BOSS has ahead (`LevelCap.next`: the guide's bosses and the ROM's trainer table, worked out on the activity's
@@ -131,6 +151,7 @@ loaded by `(battler & 2) >> 1`; the bits alone, no patch, so the row is OFF / ON
 each helper finds its code in. Heart and Soul (gcc) has a cap of its own in getexp behind its challenge option (`tx_Challenges_LevelCap`):
 `LevelCap.findChallengeCap` makes that test a `nop` and its GetCurrentLevelCap call `movs r0, #cap` (getexp only; `Found.writer`).
 N/A without a NEXT BOSS list (`LevelCap.hasBosses`). Doesn't pause achievements.
+The C hosts have retail's checks and Heart and Soul's own cap (`pd_qol_challenge_cap`), not Modern Emerald's, and only where `pd_guide_gen.c` has bosses.
 
 **AUTO REFILL** (2026-11-15, GAMEPLAY on the companion, `Prefs.repelRefill` OFF, NEW tag; `RepelRefill.kt`): a REPEL with 1..20 steps left
 (samples come once a second out of battle, ~15 bike steps) gets one more on top, from the activity's `updateRepelRefill` (each sample, a
@@ -149,6 +170,11 @@ RemoveBagItem (the bag's ItemUseInBattle_PokeBall would; `caller` returns `CALL_
 `gSpecialVar_ItemId`, the func set to CWCI, gPaletteFade's active bit cleared + BeginNormalPaletteFade(all, 0, 0, 0). `BattleBall.find`
 reads the rest from CWCI's pool and PlayerHandleChooseItem's first call. Wild, one foe, room for a catch (`canThrow`); the last ball per ROM
 from a battle's ball count dropping (`thrown`, `Prefs.lastBallFor`). GEN 4 look only.
+**THROW BALL** (2026-12-22, a hotkey with no default keys, NEW tag `THROW_BALL`; players' request): `GameLastBall.press` is the button's throw
+with the checks its own screen makes for it (a key comes at any moment), and says why not (`Refusal`). `BattleInputController.throwBall` itself
+refuses off the action menu and while a throw is on its way: a second press would pick BAG again. The HUD is off in battles, so on one screen
+the ball is a key under RUN in BATTLE BUTTONS (`BallKey`), UNDO under it (or halves, no count, where one fits); not in a DS game's own strip, where the hotkey does it.
+Not on the desktop host: its hotkeys are the host's and the throw is the core's.
 
 **BOSS RETRY** (2026-11-15, GAMEPLAY on the companion, `Prefs.battleRetry` OFF, NEW tag): the activity's `updateBattleRetry` asks the engine
 for a state (`requestRetrySave` -> `SaveStates.retryFile`, never a slot) on a trainer battle's first sample; a battle that ends with the whole
@@ -160,10 +186,27 @@ refused in co-op like any load).
 DoPoisonFieldEffect call made `movs r0, #0`. Found by agbcc's code; FIELD POISON also by gcc's (`QuietPatches.poisonNewer`: the map type
 `cmp #9` test, then a call whose answer is checked `cmp r0, #2`: Heart and Soul, Dreamstone Mysteries, Platinum Emerald,
 each walked headless with a poisoned lead); N/A elsewhere.
+The C hosts read every shape of both too (`pd_beep_end`, `pd_poison_end`: the app's writes on all 188 GBA ROMs).
+What the C finders find is kept per ROM, so **a finder that changes its answers bumps a version** or players keep the old ones: `FACT` in
+`3ds/host/pd_helper_scan.c` (3DS, Switch, Vita; WILD's are `wild2` / `wildgate`), `FINDS_VERSION` in `libretro/pd_libretro.c` (computers and handhelds).
+
+**SKIP NICKNAMES** (2026-12-22, GAMEPLAY > QUALITY OF LIFE, `Prefs.skipNicknames` OFF, NEW tag; `SkipNicknames.kt`, a Game Boy cart's in
+`GbGamePatches.nickPatch`; players' request): a game-option patch in three places, each found by its shape (catch script, gift scripts, the
+hatching's switch). The catch goes on at the game's own step after a NO, never past the command: a jump over it loses "sent to the PC".
+Not every catch question is a yes / no: SoulGold's is a menu, and answering it for the player left the name blank, so a hack with its
+own catch screen is played before its patch is trusted. The Name Rater's question looks like a gift's; what tells them apart is a slot
+the script itself sets. It doesn't pause achievements and stays on in a Nuzlocke run. A catch started by script during FireRed's "Previously
+on your quest" recap comes back to a garbled map, with or without the patch: let the recap end first. Not on the C hosts.
 
 **ALWAYS CATCH** (2026-12-09, GAMEPLAY > QUALITY OF LIFE, `Prefs.alwaysCatch` OFF, NEW tag; `AlwaysCatch.kt`): a game-option patch, the
 Master Ball test's `bne` in Cmd_handleballthrow made a `nop` (agbcc's and Modern Emerald's gcc shape), only where that function is a loaded
-command table's entry 0xEF (CFRU's Unbound / Amethyst run their own: N/A). Pauses RetroAchievements (`setAlwaysCatchActive`); left out
+command table's entry 0xEF. The hacks with their own ball code (CFRU, every expansion age; 2026-12-22) go by `findOdds`: the
+`cmp odds, #254` every one of them still has, in the ball command a loaded table runs, always taken. `gBattleMons` strides differ (0x58 to
+0x8C): find the foe's species in a dump before poking it, or both runs catch. The C hosts have both (`pd_catch_end`, the same places as the
+app's on all 188 ROMs), the second only with the whole ROM in memory. EASY FISHING's newer engines are
+there the same way (`fish_newer`). **A hack can check its own code**
+(Generation 3 Evolved 1.1.6+: a list of function, checksum, length): `GuardedCode` reads the list and `Discovery.outside` drops every option
+that would land in it. Never work round the check, and try a new code patch headless on 1.1.7 before it ships. Pauses RetroAchievements (`setAlwaysCatchActive`); left out
 during a Nuzlocke run (`GameOptions.wanted`, the row says OFF IN A NUZLOCKE RUN).
 
 **POKéMON CENTER anywhere** (2026-11-14; the summary's pink CENTER button + the QUICK MENU's HEAL, NEW tag `POKEMON_CENTER`; `PokemonCenter.kt`):
@@ -198,6 +241,8 @@ FOLLOWER (same group): the party lead walks behind the player as one more hardwa
 out after line 159 (pk_wide.c `followBegin` / `followEnd`: OBJ tiles 1008-1023, a free OAM entry and palette slot).
 Those looks' graphics come only from the player's own ROMs scanned on the device: SPRITE PACK (a zip of them) was removed
 on 2026-11-24 (the user's call), so never add a way to load them from a file or a download.
+On the 3DS and Vita a cart's own heroes and box are kept at its first start (`pd_makeover.c`'s `keep_own`, in the start log's `helpers`):
+slow there means slow `pd_romart_find_all`, not the helper sites (`pd_helper_scan.c`), which the one pass has already kept.
 DAY AND NIGHT (`DayNight.kt`, same group, any GBA game): the renderer's BG palettes 0-12 + OBJ tinted at line 0 through
 `writePalette` (pk_wide.c `tintPalettes`, palette RAM untouched; text windows 13-15 kept), eased by the engine on the field.
 

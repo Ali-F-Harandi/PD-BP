@@ -79,7 +79,7 @@ const guide = (p: { guide: string; localGuide?: boolean }) =>
 
 <style>
   .dlm {
-    width: min(560px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto;
+    width: calc(100% - 24px); max-width: 560px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto;
     margin: auto; padding: calc(var(--px) * 7); color: var(--ink); background: none;
     filter: var(--hard-shadow);
   }

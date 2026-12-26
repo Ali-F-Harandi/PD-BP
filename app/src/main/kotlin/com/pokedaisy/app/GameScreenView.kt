@@ -83,8 +83,8 @@ class GameScreenView(
             // The panel tabs' and grips' layers are clipped: an unclipped shader effect samples past its layer with
             // clamp, which smeared the side panel's edge tab across the game screen as a row and a column (DS games
             // on two screens). The HUD's layer stays unclipped (RAILS draw beside the picture).
-            val chrome = Modifier.graphicsLayer { renderEffect = effect }
-            val chromeTabs = Modifier.graphicsLayer { renderEffect = effect; clip = effect != null }
+            val chrome = if (effect != null) Modifier.graphicsLayer { renderEffect = effect } else Modifier
+            val chromeTabs = if (effect != null) Modifier.graphicsLayer { renderEffect = effect; clip = true } else Modifier
             androidx.compose.runtime.CompositionLocalProvider(com.pokedaisy.app.companion.ui.LocalClickSound provides click) {
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                     GameScreen(panels, viewport::gameHeightFor,

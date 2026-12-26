@@ -21,6 +21,11 @@ most 40 MB (512 MB with DS games on: `RomIntake.maxCopyBytes`) and plays only wh
 this package, same signer, newer version (`AppUpdateFlow.isOurUpdate`); the website's release notes are
 escaped (`website/src/lib/releases.js`, `website/test/releases.test.js`); workflow actions are pinned to
 commit SHAs. `CoopLinkActivity` is exported for `pokedaisy://coop/<ticket>` only: it passes a `CoopInvite.parse`d ticket to the unexported Settings, nothing else.
+**WEB COMPANION opens a port** (Android `WebCompanionServer.kt`, computers `linux/web.c`, one page: `scripts/gen_web_page.py` copies it from
+`web.c`). Both keep these: off to start, a new 8-letter code in the path at each start and a bare 404 without it, a Host that's an IPv4 address
+(DNS rebinding), POST only for what drives the game, no body read, no CORS header. Android also listens on the Wi-Fi / cable address alone,
+answers local addresses only, and says 503 while the game isn't in front. A request can tap the page's own companion, hold the game's buttons, and
+do FF / MENU / ZOOM: never add one that takes a file, a path or a memory address. `WebCompanionServerTest` checks each rule.
 New bundled code / fonts / data go into NOTICE and the LICENSES page (`licensesAsset`).
 
 **Legal** (`docs/manual/legal.md`, the site's /docs/legal/, footer LEGAL): not affiliated, no games / BIOS / keys / art bundled

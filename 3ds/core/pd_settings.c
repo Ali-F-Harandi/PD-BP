@@ -1,5 +1,6 @@
 #include "pd_settings.h"
 #include "pd_shiny_odds.h"
+#include "pd_modern.h"
 #include "pd_style.h"
 #include "pd_tr.h"
 
@@ -49,6 +50,7 @@ void pd_settings_defaults(struct pd_settings* s) {
     s->battleView = 0;
     s->gameClock = 0;
     s->expandMenus = false;
+    s->lookAround = true;
     s->sideBars = 0;
     s->showFoeIvs = false; // the app's default: the foe's hidden stats stay off until asked for
     s->flyClassic = false;
@@ -62,18 +64,22 @@ void pd_settings_defaults(struct pd_settings* s) {
     s->reusableTms = s->instantText = s->tradeEvos = false;
     s->quickHatch = s->undoTurn = false;
     s->wildPin = true; // the app's WILD PIN: on
-    s->autoRefill = s->shinyAlert = false;
+    s->autoRefill = s->shinyAlert = s->uncaughtAlert = false;
     s->lowHpBeep = s->fieldPoison = true;
     s->noHms = s->expShare = s->levelCap = s->bossRetry = s->alwaysCatch = s->easyFishing = false;
     s->shinyOdds = 0;
     s->healParty = true; // HEAL THE PARTY: the quick menu's HEAL tile, there by default as in the app
-    s->runningShoes = s->hideBattleMenu = s->turboA = s->turboB = false;
+    s->runningShoes = s->turboA = s->turboB = false;
+    s->hideBattleMenu = true; // HIDE BATTLE MENU: on, as the app's with two screens (a game that can't has no row)
     s->lastBall = true; // LAST BALL on, as the app's default
     for (int i = 0; i < PD_SCENES; i++) s->sceneSpeed[i] = 0;
     s->gameVolume = 100;
     s->gameMuted = false;
     s->autoRun = false;
-    s->darkMode = false;
+    s->darkMode = s->darkAuto = false;
+    s->viewModern = false;
+    s->fontSmooth = s->fontRetro = 0;
+    s->fontSize = 100;
     s->ffNormal = false;
     s->cheats = false;
     s->theme = 8; // POKEDAISY
@@ -134,6 +140,14 @@ bool pd_settings_load(struct pd_settings* s, const char* path) {
         else if (!strcmp(key, "guide")) int_in(value, 0, 0x7FFFFFFF, &s->guideNotice);
         else if (!strcmp(key, "dark")) s->darkMode = atoi(value) != 0;
         else if (!strcmp(key, "fontpixel")) s->fontPixel = atoi(value) != 0;
+        else if (!strcmp(key, "darkauto")) s->darkAuto = atoi(value) != 0;
+        else if (!strcmp(key, "view")) s->viewModern = atoi(value) != 0;
+        else if (!strcmp(key, "fontsmooth")) int_in(value, 0, 3, &s->fontSmooth);
+        else if (!strcmp(key, "fontretro")) int_in(value, 0, 3, &s->fontRetro);
+        else if (!strcmp(key, "fontsize")) int_in(value, PD_FONT_SIZE_MIN, PD_FONT_SIZE_MAX, &s->fontSize);
+        else if (!strcmp(key, "grouptabs")) s->noGroupTabs = atoi(value) == 0;
+        else if (!strcmp(key, "companionbg")) int_in(value, 0, 2, &s->companionBg);
+        else if (!strcmp(key, "mythemeingame")) s->myThemeInGame = atoi(value) != 0;
         else if (!strcmp(key, "ffmusic")) s->ffMusicOff = atoi(value) == 0;
         else if (!strcmp(key, "ffsteady")) s->ffMusicSteady = atoi(value) != 0;
         else if (!strcmp(key, "mapopens")) s->mapOpensOn = atoi(value) >= 0 && atoi(value) <= 2 ? atoi(value) : 0;
@@ -175,6 +189,12 @@ bool pd_settings_load(struct pd_settings* s, const char* path) {
         } else if (!strcmp(key, "statusbar")) {
             int on;
             if (int_in(value, 0, 1, &on)) s->statusBar = on;
+        } else if (!strcmp(key, "speedchip")) {
+            int on;
+            if (int_in(value, 0, 1, &on)) s->speedChip = on;
+        } else if (!strcmp(key, "statusbarset")) {
+            int on;
+            if (int_in(value, 0, 1, &on)) s->statusBarSet = on;
         } else if (!strcmp(key, "lcd")) {
             int on;
             if (int_in(value, 0, 1, &on)) s->lcdFilter = on;
@@ -216,6 +236,7 @@ bool pd_settings_load(struct pd_settings* s, const char* path) {
         }
         else if (!strcmp(key, "foeivs")) s->showFoeIvs = atoi(value) != 0;
         else if (!strcmp(key, "expandmenus")) s->expandMenus = atoi(value) != 0;
+        else if (!strcmp(key, "lookaround")) s->lookAround = atoi(value) != 0;
         else if (!strcmp(key, "sidebars")) s->sideBars = atoi(value) >= 0 && atoi(value) < PD_BARS_STYLES ? atoi(value) : 0;
         else if (!strcmp(key, "pokemonpictures")) s->pokemonPictures = atoi(value) != 0;
         else if (!strcmp(key, "battlefocus")) s->battleFocus = atoi(value) != 0;
@@ -240,6 +261,7 @@ bool pd_settings_load(struct pd_settings* s, const char* path) {
                     : !strcmp(key, "instanttext") ? &s->instantText : !strcmp(key, "autorefill") ? &s->autoRefill
                     : !strcmp(key, "lowhpbeep") ? &s->lowHpBeep : !strcmp(key, "fieldpoison") ? &s->fieldPoison
                     : !strcmp(key, "shinyalert") ? &s->shinyAlert : !strcmp(key, "tradeevos") ? &s->tradeEvos
+                    : !strcmp(key, "uncaughtalert") ? &s->uncaughtAlert
                     : !strcmp(key, "quickhatch") ? &s->quickHatch : !strcmp(key, "undoturn") ? &s->undoTurn : !strcmp(key, "wildpin") ? &s->wildPin
                     : !strcmp(key, "daynight") ? &s->dayNight : !strcmp(key, "follower") ? &s->follower
                     : !strcmp(key, "textlook") ? &s->textLook : !strcmp(key, "rivallook") ? &s->rivalLook
@@ -251,6 +273,7 @@ bool pd_settings_load(struct pd_settings* s, const char* path) {
                     : !strcmp(key, "noguidehints") ? &s->noGuideHints : !strcmp(key, "wilduncaught") ? &s->wildUncaught
                     : !strcmp(key, "lastball") ? &s->lastBall : !strcmp(key, "turboa") ? &s->turboA
                     : !strcmp(key, "turbob") ? &s->turboB : !strcmp(key, "battlecoach") ? &s->battleCoach
+                    : !strcmp(key, "nogamehints") ? &s->noGameHints
                     // FLIGHT AREA: "flightanywhere" as the Linux / libretro hosts write it, "flyanywhere" as 3DS builds did
                     : !strcmp(key, "flightanywhere") || !strcmp(key, "flyanywhere") ? &s->flightAnywhere
                     : !strcmp(key, "resume") ? &s->autoResume : !strcmp(key, "tips") ? &s->tips
@@ -294,6 +317,7 @@ bool pd_settings_save(const struct pd_settings* s, const char* path) {
             s->screenMode, s->ffSpeed, s->guideNotice, s->aspect, s->zoom, s->autoZoom ? 1 : 0,
             s->autoZoomText, s->autoZoomMenu, s->autoZoomBattle, s->autoZoomOther, s->wildOff ? 1 : 0, s->tabBar,
             s->hud ? 1 : 0, s->statusBar ? 1 : 0, s->hudHidden & ~(1 << PD_HUD_HEAL), s->quickGrid ? 1 : 0, s->lcdFilter ? 1 : 0);
+    fprintf(f, "statusbarset=%d\nspeedchip=%d\n", s->statusBarSet ? 1 : 0, s->speedChip ? 1 : 0);
     fprintf(f, "hudheal=%d\nnoguidehints=%d\nwilduncaught=%d\n", s->hudHidden >> PD_HUD_HEAL & 1 ? 0 : 1, s->noGuideHints ? 1 : 0,
             s->wildUncaught ? 1 : 0);
     fprintf(f, "hudlayout=%d\nhudlook=%d\nhudsize=%d\n", s->hudLayout, s->hudLook, s->hudSize);
@@ -304,13 +328,15 @@ bool pd_settings_save(const struct pd_settings* s, const char* path) {
             s->ffNormal, s->cheats);
     fprintf(f, "fontpixel=%d\nffmusic=%d\nffsteady=%d\n", s->fontPixel ? 1 : 0, s->ffMusicOff ? 0 : 1,
             s->ffMusicSteady ? 1 : 0);
+    fprintf(f, "darkauto=%d\nview=%d\nfontsmooth=%d\nfontretro=%d\nfontsize=%d\ngrouptabs=%d\ncompanionbg=%d\nmythemeingame=%d\n", s->darkAuto ? 1 : 0, s->viewModern ? 1 : 0, s->fontSmooth, s->fontRetro, s->fontSize,
+            s->noGroupTabs ? 0 : 1, s->companionBg, s->myThemeInGame ? 1 : 0);
     fprintf(f, "mapopens=%d\nmapitems=%d\n", s->mapOpensOn, s->mapItems ? 1 : 0);
     fprintf(f, "librarygrid=%d\nlibraryrecent=%d\n", s->libraryGrid, s->libraryRecent);
     fprintf(f, "speed=%d\nvolume=%d\nnohints=%d\nonetap=%d\nmute=%d\nautorun=%d\nperf=%d\n", s->gameSpeed,
             s->gameVolume, s->hideHints, s->oneTapMoves, s->gameMuted, s->autoRun, s->showPerf ? 1 : 0);
     fprintf(f, "gen5=%d\nnoinfo=%d\nbattleview=%d\ninfofirst=%d\nfoeivs=%d\n", s->battleGen5 ? 1 : 0, s->noBattleInfo ? 1 : 0,
             s->battleView, s->battleView == 1 ? 1 : 0, s->showFoeIvs ? 1 : 0);
-    fprintf(f, "expandmenus=%d\nsidebars=%d\n", s->expandMenus ? 1 : 0, s->sideBars);
+    fprintf(f, "expandmenus=%d\nsidebars=%d\nlookaround=%d\n", s->expandMenus ? 1 : 0, s->sideBars, s->lookAround ? 1 : 0);
     fprintf(f, "flyclassic=%d\nflightanywhere=%d\nflyon=%d\n", s->flyClassic ? 1 : 0, s->flightAnywhere ? 1 : 0, s->flightVehicle);
     fprintf(f, "reusabletms=%d\ninstanttext=%d\ntradeevos=%d\nquickhatch=%d\nundoturn=%d\nwildpin=%d\n", s->reusableTms ? 1 : 0,
             s->instantText ? 1 : 0, s->tradeEvos ? 1 : 0, s->quickHatch ? 1 : 0, s->undoTurn ? 1 : 0, s->wildPin ? 1 : 0);
@@ -321,9 +347,11 @@ bool pd_settings_save(const struct pd_settings* s, const char* path) {
     fprintf(f, "nohms=%d\nexpshare=%d\nlevelcap=%d\nshinyodds=%d\nbossretry=%d\nhealparty=%d\nrunningshoes=%d\n",
             s->noHms ? 1 : 0, s->expShare ? 1 : 0, s->levelCap ? 1 : 0, s->shinyOdds, s->bossRetry ? 1 : 0,
             s->healParty ? 1 : 0, s->runningShoes ? 1 : 0);
-    fprintf(f, "alwayscatch=%d\neasyfishing=%d\n", s->alwaysCatch ? 1 : 0, s->easyFishing ? 1 : 0);
+    fprintf(f, "alwayscatch=%d\neasyfishing=%d\nuncaughtalert=%d\n", s->alwaysCatch ? 1 : 0, s->easyFishing ? 1 : 0,
+            s->uncaughtAlert ? 1 : 0);
     fprintf(f, "hidebattlemenu=%d\nlastball=%d\nturboa=%d\nturbob=%d\nbattlecoach=%d\n", s->hideBattleMenu ? 1 : 0,
             s->lastBall ? 1 : 0, s->turboA ? 1 : 0, s->turboB ? 1 : 0, s->battleCoach ? 1 : 0);
+    fprintf(f, "nogamehints=%d\n", s->noGameHints ? 1 : 0);
     fprintf(f, "pokemonpictures=%d\nbattlefocus=%d\nitempopups=%d\nclicksound=%d\naudioeffects=%d\nlightcompanion=%d\n"
             "swapscreens=%d\nsinglescreen=%d\ntouchstretch=%d\ntabanimations=%d\njumpbattle=%d\noverlay=%d\n",
             s->pokemonPictures ? 1 : 0, s->battleFocus ? 1 : 0, s->itemPopups ? 1 : 0, s->clickSound ? 1 : 0,
@@ -353,7 +381,7 @@ static const char* const PER_GAME_KEYS[] = {
     "azbattle", "azother", "expandmenus", "lcd", "overlay", "wildoff", "autorun", "runindoors", "reusabletms",
     "instanttext", "autorefill", "lowhpbeep", "fieldpoison", "shinyalert", "nohms", "expshare", "levelcap", "shinyodds",
     "bossretry", "healparty", "runningshoes", "hidebattlemenu", "tradeevos", "quickhatch", "undoturn", "wildpin", "daynight", "follower", "rideon", "textlook", "playerlook", "rivallook",
-    "alwayscatch", "easyfishing", "flyclassic", "flightanywhere", "flyon", "gen5", "onetap", "battlecoach", "nohints",
+    "alwayscatch", "easyfishing", "flyclassic", "flightanywhere", "flyon", "gen5", "onetap", "battlecoach", "nohints", "nogamehints",
 };
 
 static const char* const* extraGameKeys;
@@ -375,6 +403,10 @@ struct kv {
     char key[KV_MAX][24];
     char val[KV_MAX][48];
 };
+
+// The buffers of the functions below (18 KB each: three for all of them, a 3DS has little to spare). None of them calls
+// another one that uses the same; cur is the caller's of split_game.
+static struct kv all, own, cur;
 
 static int kv_find(const struct kv* m, const char* key) {
     for (int i = 0; i < m->n; i++)
@@ -445,7 +477,6 @@ static bool kv_of(struct kv* m, const struct pd_settings* s, const char* nearPat
 }
 
 bool pd_settings_load_game(struct pd_settings* s, const char* path, const char* gamePath) {
-    static struct kv all, own;
     bool had = kv_read(&all, path);
     if (!gamePath || !kv_read(&own, gamePath) || own.n == 0) return pd_settings_load(s, path);
     for (int i = 0; i < own.n; i++)
@@ -459,7 +490,6 @@ bool pd_settings_load_game(struct pd_settings* s, const char* path, const char* 
 }
 
 bool pd_settings_merge_game(const char* path, const char* gamePath, const char* merged) {
-    static struct kv all, own;
     if (!gamePath || !*gamePath || !kv_read(&own, gamePath) || own.n == 0) return false;
     if (!kv_read(&all, path)) all.n = 0;
     for (int i = 0; i < own.n; i++)
@@ -467,7 +497,6 @@ bool pd_settings_merge_game(const char* path, const char* gamePath, const char* 
     return kv_write(&all, merged);
 }
 
-static struct kv cur;
 static bool split_game(const char* path, const char* gamePath, bool thisGame);
 
 bool pd_settings_store_game(const char* full, const char* path, const char* gamePath, bool thisGame) {
@@ -483,7 +512,6 @@ bool pd_settings_save_game(const struct pd_settings* s, const char* path, const 
 }
 
 static bool split_game(const char* path, const char* gamePath, bool thisGame) {
-    static struct kv all, own;
     if (!kv_read(&all, path)) { // no settings.ini yet: every game's values are the defaults
         struct pd_settings d;
         pd_settings_defaults(&d);
@@ -506,7 +534,6 @@ static bool split_game(const char* path, const char* gamePath, bool thisGame) {
 }
 
 int pd_settings_game_keys(const char* gamePath, char* out, int outSize) {
-    static struct kv own;
     if (outSize > 0) *out = 0;
     if (!gamePath || !kv_read(&own, gamePath)) return 0;
     int n = 0, used = 0;
@@ -524,28 +551,26 @@ int pd_settings_game_keys(const char* gamePath, char* out, int outSize) {
 }
 
 bool pd_settings_game_this(const char* gamePath) {
-    static struct kv own;
     if (!gamePath || !kv_read(&own, gamePath)) return false;
     const char* v = kv_get(&own, "thisgame");
     return v && !strcmp(v, "1");
 }
 
 // [own] written back, or the file removed when nothing's left in it.
-static bool kv_put_game(const struct kv* own, const char* gamePath) {
-    if (own->n > 0) return kv_write(own, gamePath);
+static bool kv_put_game(const struct kv* m, const char* gamePath) {
+    if (m->n > 0) return kv_write(m, gamePath);
     remove(gamePath);
     return true;
 }
 
 bool pd_settings_set_game_this(const char* gamePath, bool thisGame) {
-    static struct kv own, kept;
     if (!gamePath || !*gamePath) return false;
     kv_read(&own, gamePath);
-    kept.n = 0;
+    all.n = 0;
     for (int i = 0; i < own.n; i++)
-        if (strcmp(own.key[i], "thisgame")) kv_set(&kept, own.key[i], own.val[i]);
-    if (thisGame) kv_set(&kept, "thisgame", "1");
-    return kv_put_game(&kept, gamePath);
+        if (strcmp(own.key[i], "thisgame")) kv_set(&all, own.key[i], own.val[i]);
+    if (thisGame) kv_set(&all, "thisgame", "1");
+    return kv_put_game(&all, gamePath);
 }
 
 bool pd_settings_reset_game(const char* gamePath) {

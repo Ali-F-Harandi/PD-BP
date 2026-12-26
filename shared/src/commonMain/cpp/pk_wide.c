@@ -180,6 +180,24 @@ static const uint8_t* mem(uint32_t a, uint32_t n) {
     return NULL;
 }
 
+/** The running game's object events are Wild Indigo's (by its CRC): 0x28 bytes, a u16 of its own at +4 that moves
+ * expansion's fields from graphicsId on by 2, and the ones from initialCoords on by 4. One beside C and one beside F: EXPAND
+ * turned off sets up C alone (pk_wide_configure(0)), and the field's reads go on. */
+static bool grownWide = false, grownField = false;
+#define WILD_INDIGO_CRC 0x21f7c396u
+
+/** gObjectEvents[k] (at `base`) in the 0x24-byte shape everything here reads; good until the next call. */
+static const uint8_t* objectMem(uint32_t base, int k, bool grown) {
+    if (!grown) return mem(base + 0x24u * (uint32_t) k, 0x24);
+    static uint8_t shaped[0x24];
+    const uint8_t* oe = mem(base + 0x28u * (uint32_t) k, 0x28);
+    if (!oe) return NULL;
+    memcpy(shaped, oe, 4);
+    memcpy(shaped + 4, oe + 6, 8);
+    memcpy(shaped + 0xC, oe + 0x10, 0x18);
+    return shaped;
+}
+
 static uint32_t r8(uint32_t a) { const uint8_t* p = mem(a, 1); return p ? p[0] : 0; }
 static uint32_t r16(uint32_t a) { const uint8_t* p = mem(a, 2); return p ? (uint32_t) (p[0] | p[1] << 8) : 0; }
 static int32_t s16(uint32_t a) { return (int16_t) r16(a); }
@@ -594,7 +612,8 @@ static void take(struct Snap* s) {
     memset(s->order, 0xFF, sizeof(s->order));
     if ((p = mem((uint32_t) C[PK_WIDE_SPRITES], nspr * 0x44))) memcpy(s->sprites, p, nspr * 0x44);
     if ((p = mem((uint32_t) C[PK_WIDE_SPRITE_ORDER], nspr))) memcpy(s->order, p, nspr);
-    if ((p = mem((uint32_t) C[PK_WIDE_OBJECT_EVENTS], sizeof(s->objects)))) memcpy(s->objects, p, sizeof(s->objects));
+    for (int k = 0; k < 16; k++)
+        if ((p = objectMem((uint32_t) C[PK_WIDE_OBJECT_EVENTS], k, grownWide))) memcpy(s->objects + 0x24 * k, p, 0x24);
     s->coordX = s16((uint32_t) C[PK_WIDE_COORD_OFFSET]);
     s->coordY = s16((uint32_t) C[PK_WIDE_COORD_OFFSET_Y]);
     bool ok = !badRead;
@@ -1145,10 +1164,13 @@ void pk_wide_flight(int on, const uint16_t* tiles, int n, double vx, double vy) 
 // registers the frame ended with, where flyBegin would have at its line 0 (pk_flight draws the bird at it; the game's own
 // sprite can't be moved inside the frame there).
 static bool flyGlide(const uint16_t* io);
+static void hooklessMenuEnd(struct mCore* core, struct GBA* gba);
+
 void pk_wide_after_frame(struct mCore* core) {
     if (!core || core->platform(core) != mPLATFORM_GBA) return;
     struct GBA* gba = (struct GBA*) core->board;
     if (gba->video.renderer) return;
+    hooklessMenuEnd(core, gba);
     flyOamN = 0;
     flyGlide(gba->memory.io);
 }
@@ -1758,6 +1780,7 @@ static uint8_t prioBuf[BUF_H][BUF_W];
 static uint8_t layerBuf[BUF_H][BUF_W];
 static uint32_t below[BUF_H][BUF_W];   // the BG pixel's colour, for blending
 static uint8_t takenBuf[BUF_H][BUF_W];
+static bool frameTaken;   // the frame's own pixels aren't drawn (takenBuf/ft* have them): sprites skip them unlooked at
 
 /** A semi-transparent sprite over a BG: BLDALPHA's EVA / EVB, if BLDCNT has that BG as a second target. */
 static uint32_t blend(uint32_t top, uint32_t bottom, int layer) {
@@ -1959,10 +1982,28 @@ void pk_wide_cache(int mode) {
     cacheMode = mode;
     ringStamp++;
 }
+// Generation-stamped sprite occlusion for cacheDraw (ringOn == true): avoids ~560 per-row memsets every frame.
+static uint16_t takenGen[BUF_H][BUF_W];
+static uint16_t takenStamp;
+static int ftX0, ftX1, ftY0, ftY1;
+
+static inline bool objTaken(int j, int x) {
+    if (!ringOn) return takenBuf[j][x] != 0;
+    if (frameTaken && x >= ftX0 && x < ftX1 && j >= ftY0 && j < ftY1) return true;
+    return takenGen[j][x] == takenStamp;
+}
+
+static inline void markObjTaken(int j, int x) {
+    if (!ringOn) takenBuf[j][x] = 1;
+    else takenGen[j][x] = takenStamp;
+}
+
 #define OBJ_PRIO(J, X) (ringOn ? ringMeta[(ringY + (J)) & (RING_PX - 1)][(ringX + (X)) & (RING_PX - 1)] >> 4 : prioBuf[J][X])
 #define OBJ_LAYER(J, X) (ringOn ? ringMeta[(ringY + (J)) & (RING_PX - 1)][(ringX + (X)) & (RING_PX - 1)] & 15 : layerBuf[J][X])
 #define OBJ_BELOW(J, X) (ringOn ? ringPx[(ringY + (J)) & (RING_PX - 1)][(ringX + (X)) & (RING_PX - 1)] : below[J][X])
 #else
+static inline bool objTaken(int j, int x) { return takenBuf[j][x] != 0; }
+static inline void markObjTaken(int j, int x) { takenBuf[j][x] = 1; }
 #define OBJ_PRIO(J, X) prioBuf[J][X]
 #define OBJ_LAYER(J, X) layerBuf[J][X]
 #define OBJ_BELOW(J, X) below[J][X]
@@ -1991,7 +2032,7 @@ static void drawGhosts(const struct Snap* s, int cx, int cy, int x0, int y0, int
             if (!(io(0) & 0x1000)) continue;
             for (int xx = 0; xx < g->w; xx++) {
                 int X = gx + xx - x0;
-                if (X < 0 || X >= w || takenBuf[J][X]) continue;
+                if (X < 0 || X >= w || objTaken(J, X)) continue;
                 if (onFrame(gx + xx, Y)) continue;   // the game's own view shows all that's there
                 int wl = windowLayers(gx + xx, Y);
                 if (!(wl & 0x10)) continue;
@@ -2000,7 +2041,7 @@ static void drawGhosts(const struct Snap* s, int cx, int cy, int x0, int y0, int
                 uint8_t v = px4[t * 32 + (yy & 7) * 4 + (px & 7) / 2];
                 int ci = px & 1 ? v >> 4 : v & 15;
                 if (!ci) continue;
-                takenBuf[J][X] = 1;
+                markObjTaken(J, X);
                 if (g->prio > OBJ_PRIO(J, X)) continue;
                 dst[J * stride + X] = wl & 0x20 ? brightness(pal[ci], 4) : pal[ci];
                 holeBuf[J][X] = 0;
@@ -2028,7 +2069,6 @@ static double pwSum[8]; static int pwN; static long pwFast, pwSlow, pwWhy[4];
 static void drawPartner(int x0, int y0, int x1, int y1, uint32_t* dst, int stride, uint32_t alpha);
 
 static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, int x1, int y1, uint32_t* dst, int stride, uint32_t alpha);
-static bool frameTaken;   // the frame's own pixels aren't drawn (takenBuf has them): sprites skip them unlooked at
 
 static void drawRegion(const struct Snap* s, int cx, int cy, int href, int vref, int x0, int y0, int x1, int y1,
                        bool skipFrame, uint32_t* dst, int stride, uint32_t alpha) {
@@ -2232,11 +2272,11 @@ static void drawObjects(const struct Snap* s, int cx, int cy, int x0, int y0, in
                 }
                 uint8_t v = line[(px & 7) / 2];
                 int ci = px & 1 ? v >> 4 : v & 15;
-                if (!ci || takenBuf[J][X]) continue;
+                if (!ci || objTaken(J, X)) continue;
                 if (p[i].copy && onFrame(p[i].x + xx, Y)) continue;   // the real frame has its own
                 int wl = windowLayers(p[i].x + xx, Y);
                 if (!(wl & 0x10)) continue;
-                takenBuf[J][X] = 1;
+                markObjTaken(J, X);
                 if (p[i].prio > OBJ_PRIO(J, X)) continue;
                 uint32_t c = color(P[256 + p[i].pal * 16 + ci], alpha);
                 dst[J * stride + X] = p[i].mode == 1 ? blend(c, OBJ_BELOW(J, X), OBJ_LAYER(J, X)) : wl & 0x20 ? brightness(c, 4) : c;
@@ -2865,6 +2905,7 @@ int pk_wide_configure(uint32_t crc) {
     }
     const struct PkWideRom* rom = lookup(crc);
     configured = rom != NULL;
+    grownWide = crc == WILD_INDIGO_CRC;
     if (configured) {
         memcpy(C, rom->a, sizeof(rom->a));
         memcpy(C + PK_WIDE_ADDRS, FAMILIES[rom->family], sizeof(FAMILIES[0]));
@@ -2897,6 +2938,7 @@ static struct {
     uint32_t saveBlock1, sb1Pos;   // co-op presence: the SaveBlock1 pointer (the block itself where saveStatic) and pos's offset
     uint32_t avatarAlt;   // a game's own gPlayerAvatar where playerAvatar's usual places don't hold it (Dreamstone Mysteries, Journey)
     bool bannerSign;      // the map-name sign is expansion's Black / White banner ([textUp]; Dreamstone Mysteries)
+    bool oxygenGauge;     // a gauge of the game's own stays on BG0 while the player walks ([bg0Tiles]; Wild Indigo)
     bool saveStatic;
     int family;
     // The map's tiles, for the follower's reflection (followReflection): VMap, a cell's metatile bits, the primary
@@ -2926,6 +2968,7 @@ int pk_field_configure(uint32_t crc) {
     memset(&selfTrack, 0, sizeof(selfTrack));
     wildOwned = false;
     partnerReset();
+    grownField = crc == WILD_INDIGO_CRC;
     if (!rom) return 0;
     F.locked = (uint32_t) rom->a[PK_WIDE_CONTROLS_LOCKED];
     F.main = (uint32_t) rom->a[PK_WIDE_GMAIN];
@@ -2953,14 +2996,16 @@ int pk_field_configure(uint32_t crc) {
     // fade once made pass for one (a bike read in the menu).
     if (crc == 0x7c93b454u) F.avatarAlt = 0x02024900;
     if (crc == 0x10dc853au) F.avatarAlt = 0x02004928;
+    if (crc == 0x989e7d4bu) F.avatarAlt = F.objects + 0x260;   // Fire of Sky (its build orders EWRAM its own way)
     F.bannerSign = crc == 0xdc343b57u;   // seen on a Thor; no other game is checked for it (textUp)
+    F.oxygenGauge = crc == WILD_INDIGO_CRC;
     return F.locked != 0;
 }
 
 /** The player's object event (localId 0xFF among the 16): its index, or -1. */
 static int playerObject(void) {
     for (int k = 0; F.objects && k < 16; k++) {
-        const uint8_t* oe = mem(F.objects + 0x24u * (uint32_t) k, 0x24);
+        const uint8_t* oe = objectMem(F.objects, k, grownField);
         if (oe && (oe[0] & 1) && oe[8] == 0xFF) return k;
     }
     return -1;
@@ -2970,7 +3015,7 @@ static int playerObject(void) {
  * everyone else's a u8 at +5. */
 static int playerGraphics(void) {
     int k = playerObject();
-    const uint8_t* oe = k < 0 ? NULL : mem(F.objects + 0x24u * (uint32_t) k, 0x24);
+    const uint8_t* oe = k < 0 ? NULL : objectMem(F.objects, k, grownField);
     if (!oe) return -1;
     bool wide = F.family == PK_WIDE_FAMILY_EX || F.family == PK_WIDE_FAMILY_FR_EX || F.family == PK_WIDE_FAMILY_EX32 || F.family == PK_WIDE_FAMILY_EX80;
     return wide ? (int) le16(oe + 4) : oe[5];
@@ -2989,7 +3034,7 @@ int pk_look_refresh(struct mCore* core, const uint8_t* pal) {
     if (F.family == PK_WIDE_FAMILY_EX || F.family == PK_WIDE_FAMILY_FR_EX || F.family == PK_WIDE_FAMILY_EX32 || F.family == PK_WIDE_FAMILY_EX80) return 0;
     G = (struct GBA*) core->board;
     int k = playerObject();
-    const uint8_t* oe = k < 0 ? NULL : mem(F.objects + 0x24u * (uint32_t) k, 0x24);
+    const uint8_t* oe = k < 0 ? NULL : objectMem(F.objects, k, grownField);
     if (!oe) return 0;
     uint32_t spriteId = oe[4], gfx = oe[5];
     if (spriteId >= 64) return 0;
@@ -3059,7 +3104,7 @@ int pk_look_refresh(struct mCore* core, const uint8_t* pal) {
 static bool followPlayer(int* cx, int* cy, int* px, int* py, uint32_t* spriteId) {
     if (!F.objects) return false;
     int k = playerObject();
-    const uint8_t* oe = k < 0 ? NULL : mem(F.objects + 0x24u * (uint32_t) k, 0x24);
+    const uint8_t* oe = k < 0 ? NULL : objectMem(F.objects, k, grownField);
     if (!oe) return false;
     *spriteId = oe[F.spriteIdOff];   // 4, expansion 0x23
     *cx = (int16_t) le16(oe + 0x10); *cy = (int16_t) le16(oe + 0x12);
@@ -3958,6 +4003,85 @@ static void menuHideEnd(struct GBAVideoRenderer* r) {
     menuHideRow = -1;
 }
 
+// A core whose renderer can't be hooked (lineHookless: the 3DS's armGBA and gpSP, which draw straight from VRAM): the same
+// edit made just before the frame runs and taken out just after it (pk_wide_before_frame / pk_wide_after_frame), so states,
+// which are written between frames, never see it either. Which cells the game wrote meanwhile isn't told: a cell or a sign
+// pixel no longer what was written is the game's and kept. Its palette mixes (renderer only) and Ruby / Sapphire's cursor
+// sprites (the OAM there is a copy) are left out.
+static uint16_t menuHideWant[6][30];
+static uint8_t menuArrowWant[MENU_SIGN_TILES][32];
+// Each halfword changed is stored again through the core's bus: armGBA redraws only the lines whose video memory pages
+// its stores marked changed, so a write past it would show on some lines and not others.
+static struct mCore* hooklessCore;
+static bool hooklessStores; // pk_wide_vram_stores: the core redraws only what its stores mark (armGBA)
+static void hooklessWriteVRAM(struct GBAVideoRenderer* r, uint32_t address) {
+    (void) r;
+    if (!hooklessStores || !hooklessCore || !hookGba) return;
+    address &= ~1u;
+    // armGBA's store marks nothing when the value is already there (videoStore16): another value first, then this one.
+    uint16_t v = hookGba->video.vram[address >> 1];
+    hooklessCore->busWrite16(hooklessCore, 0x06000000u + address, (uint16_t) (v ^ 1));
+    hooklessCore->busWrite16(hooklessCore, 0x06000000u + address, v);
+}
+static void hooklessWriteOAM(struct GBAVideoRenderer* r, uint32_t oam) { (void) r; (void) oam; }
+
+void pk_wide_vram_stores(int on) {
+    hooklessStores = on != 0;
+}
+
+void pk_wide_before_frame(struct mCore* core) {
+    if (!menuHideMode || !core || core->platform(core) != mPLATFORM_GBA) return;
+    struct GBA* gba = (struct GBA*) core->board;
+    if (gba->video.renderer || !gba->video.vram || menuHideRow >= 0) return;
+    const uint8_t* hdr = (const uint8_t*) gba->memory.rom;
+    if (!hdr) return;
+    pk_rom_touch(hdr, 0xB0);
+    if (hdr[0xAC] == 'A' && hdr[0xAD] == 'X' && (hdr[0xAE] == 'V' || hdr[0xAE] == 'P')) return;
+    struct GBAVideoRenderer r;
+    memset(&r, 0, sizeof(r));
+    r.writeVRAM = hooklessWriteVRAM;
+    r.writeOAM = hooklessWriteOAM;
+    void (*keep)(struct GBAVideoRenderer*, uint32_t) = origWriteVRAM;
+    origWriteVRAM = hooklessWriteVRAM;
+    hookGba = gba;
+    hooklessCore = core;
+    menuHideBegin(&r);
+    if (menuHideRow >= 0) {
+        const uint16_t* map = (const uint16_t*) ((const uint8_t*) gba->video.vram + menuHideMap);
+        for (int row = 0; row < 6; row++) memcpy(menuHideWant[row], map + (menuHideRow + row) * 32, sizeof(menuHideWant[0]));
+        for (int k = 0; k < MENU_SIGN_TILES; k++)
+            if (menuArrowAt[k]) memcpy(menuArrowWant[k], (const uint8_t*) gba->video.vram + menuArrowAt[k], 32);
+    }
+    hookGba = NULL;
+    hooklessCore = NULL;
+    origWriteVRAM = keep;
+}
+
+static void hooklessMenuEnd(struct mCore* core, struct GBA* gba) {
+    if (menuHideRow < 0) return;
+    const uint8_t* vram = (const uint8_t*) gba->video.vram;
+    const uint16_t* map = (const uint16_t*) (vram + menuHideMap);
+    for (int row = 0; row < 6; row++)
+        for (int c = 0; c < 30; c++)
+            if (map[(menuHideRow + row) * 32 + c] != menuHideWant[row][c]) menuHideDirty[row][c] = 1;
+    for (int k = 0; k < MENU_SIGN_TILES; k++)
+        if (menuArrowAt[k])
+            for (int i = 0; i < 16; i++)
+                if (memcmp(vram + menuArrowAt[k] + i * 2, menuArrowWant[k] + i * 2, 2)) menuArrowDirty[k][i] = 1;
+    struct GBAVideoRenderer r;
+    memset(&r, 0, sizeof(r));
+    r.writeVRAM = hooklessWriteVRAM;
+    r.writeOAM = hooklessWriteOAM;
+    void (*keep)(struct GBAVideoRenderer*, uint32_t) = origWriteVRAM;
+    origWriteVRAM = hooklessWriteVRAM;
+    hookGba = gba;
+    hooklessCore = core;
+    menuHideEnd(&r);
+    hookGba = NULL;
+    hooklessCore = NULL;
+    origWriteVRAM = keep;
+}
+
 static bool menuHideGb;   // the last pk_battle_menu_hide was for a Game Boy game (pk_wide_gb.c's)
 
 int pk_battle_menu_hidden(void) {
@@ -3987,7 +4111,7 @@ static void rideBegin(struct GBAVideoRenderer* r) {
     G = hookGba;
     if (!onBike()) { rideWhy = 2; return; }
     int k = playerObject();
-    const uint8_t* oe = k < 0 ? NULL : mem(F.objects + 0x24u * (uint32_t) k, 0x24);
+    const uint8_t* oe = k < 0 ? NULL : objectMem(F.objects, k, grownField);
     if (!oe) { rideWhy = 3; return; }
     uint32_t spriteId = oe[F.spriteIdOff];
     if (spriteId >= 64) { rideWhy = 3; return; }
@@ -4236,7 +4360,7 @@ static void drawPartnerFrame(int frame, int gx, int gy, int x0, int y0, int x1, 
         if (!(io(0) & 0x1000)) continue;
         for (int xx = 0; xx < 32; xx++) {
             int X = gx + xx - x0;
-            if (X < 0 || X >= w || takenBuf[J][X]) continue;
+            if (X < 0 || X >= w || objTaken(J, X)) continue;
             // The real frame has him already where the hardware drew him; where it couldn't, the game's view is without him.
             if (onFrame(gx + xx, Y) && !partnerDraw.hardware) continue;
             int wl = windowLayers(gx + xx, Y);
@@ -4245,7 +4369,7 @@ static void drawPartnerFrame(int frame, int gx, int gy, int x0, int y0, int x1, 
             uint8_t v = px4[((yy / 8) * 4 + px / 8) * 32 + (yy & 7) * 4 + (px & 7) / 2];
             int ci = px & 1 ? v >> 4 : v & 15;
             if (!ci) continue;
-            takenBuf[J][X] = 1;
+            markObjTaken(J, X);
             if (partnerDraw.prio > prioBuf[J][X]) continue;
             dst[J * stride + X] = wl & 0x20 ? brightness(pal[ci], 4) : pal[ci];
             holeBuf[J][X] = 0;
@@ -4460,7 +4584,7 @@ int pk_partner_self(struct mCore* core, int32_t out[PK_PARTNER_SELF_N]) {
     G = (struct GBA*) core->board;
     memset(out, 0, sizeof(int32_t) * PK_PARTNER_SELF_N);
     int k = playerObject();
-    const uint8_t* oe = k < 0 ? NULL : mem(F.objects + 0x24u * (uint32_t) k, 0x24);
+    const uint8_t* oe = k < 0 ? NULL : objectMem(F.objects, k, grownField);
     uint32_t sb1 = F.saveStatic ? F.saveBlock1 : r32(F.saveBlock1);
     const uint8_t* loc = sb1 ? mem(sb1 + F.sb1Pos + 4, 2) : NULL;
     if (!oe || !loc) {
@@ -4636,8 +4760,17 @@ static inline uint32_t lerp(uint32_t a, uint32_t b, int t) {
     return (a & 0xFF000000) | rb | g;
 }
 
+/** Wild Indigo's Oxygen gauge, up all the time away from its ship: a window of 8 x 2 tiles of its own at the top right,
+ * palette 13, its tiles numbered in a row. Told by its looks as well as its place: the START menu covers the same cells. */
+static bool oxygenTile(const uint8_t* map, int tx, int ty, int entry) {
+    const int x0 = 21, y0 = 2, w = 8, h = 2;
+    if (!F.oxygenGauge || tx < x0 || tx >= x0 + w || ty < y0 || ty >= y0 + h) return false;
+    return entry >> 12 == 13 && entry == le16(map + 2 * (y0 * 32 + x0)) + (ty - y0) * w + (tx - x0);
+}
+
 /** BG0's tiles outside the map-name popup's corner ([textUp]'s count), and [*middle] those between the top and bottom
- * [BANNER_ROWS]. */
+ * [BANNER_ROWS]. Wild Indigo's gauge ([oxygenTile]) isn't counted: read as a window, it stopped AUTO-RUN and kept the
+ * HUD off everywhere but on its ship (a player's report). */
 static int bg0Tiles(int* middle) {
     *middle = 0;
     if (!(io(0) & 0x100)) return 0;
@@ -4649,7 +4782,8 @@ static int bg0Tiles(int* middle) {
         for (int tx = 0; tx < 30; tx++) {
             if (ty < POPUP_ROWS && tx < POPUP_COLS) continue;
             int rx = ((hofs >> 3) + tx) & 31, ry = ((vofs >> 3) + ty) & 31;
-            if (le16(vram + scr + 2 * (uint32_t) (ry * 32 + rx)) & 0x3FF) row++;
+            int entry = le16(vram + scr + 2 * (uint32_t) (ry * 32 + rx));
+            if ((entry & 0x3FF) && !oxygenTile(vram + scr, rx, ry, entry)) row++;
         }
         n += row;
         if (ty >= BANNER_ROWS && ty < 20 - BANNER_ROWS) *middle += row;
@@ -5115,8 +5249,31 @@ static void cacheDraw(const struct Snap* s, const uint32_t* frame, uint32_t* out
     }
     int staleLeft = cacheMode == 2 ? 1 << 30 : CACHE_STALE_CELLS;
     ringFrame++;
+    const uint32_t* tw = tileWritten[tileSide ^ 1];
+    uint32_t twAny = 0;
+    for (int i = 0; i < (int) (sizeof(tileWritten[0]) / sizeof(tileWritten[0][0])); i++) twAny |= tw[i];
+    bool anyTileWritten = twAny != 0;
     int c0 = (cx + v.x) >> 3, c1 = (cx + v.x + v.w - 1) >> 3, r0 = (cy + v.y) >> 3, r1 = (cy + v.y + v.h - 1) >> 3;
+    // Four 8x8 cells share one 16x16 metatile (bx = c >> 1, by = r >> 1): keep the current metatile row's
+    // looked-up pointers so blockIn() and metatile() run once per 16x16 metatile instead of four times.
+    struct MtRowSlot {
+        int bx;
+        const struct Foreign* f;
+        const uint16_t* mt[3];
+    };
+    struct MtRowSlot mtRow[128];
+    int mtRowBy = 0x7fffffff;
+    int b0 = c0 >> 1;
     for (int r = r0; r <= r1; r++) {
+        int by = r >> 1;
+        bool newBy = by != mtRowBy;
+        if (newBy) {
+            mtRowBy = by;
+            int nb = (c1 >> 1) - b0 + 1;
+            if (nb > 128) nb = 128;
+            for (int k = 0; k < nb; k++) mtRow[k].bx = 0x7fffffff;
+        }
+        int qy = (r & 1) * 2;
         for (int c = c0; c <= c1; c++) {
             int sx = c * 8 - cx, sy = r * 8 - cy;
             struct RingCell* cell = &ringCells[r & (RING_CELLS - 1)][c & (RING_CELLS - 1)];
@@ -5127,14 +5284,35 @@ static void cacheDraw(const struct Snap* s, const uint32_t* frame, uint32_t* out
             }
             uint16_t e[3];
             const struct Foreign* f;
-            cellEntries(s, c * 8, r * 8, enabled, e, &f);
+            int bx = c >> 1;
+            int slotIdx = bx - b0;
+            if ((unsigned) slotIdx < 128u) {
+                struct MtRowSlot* sl = &mtRow[slotIdx];
+                if (sl->bx != bx) {
+                    int conn;
+                    int mid = blockIn(s, bx, by, &conn, false);
+                    struct Foreign* fk = conn >= 0 && conn < MAX_CONNS ? connForeign[conn] : NULL;
+                    if (fk) syncSplit(s);
+                    sl->bx = bx;
+                    sl->f = fk;
+                    for (int i = 0; i < 3; i++) {
+                        int b = order3[i];
+                        sl->mt[i] = (enabled & (1 << b)) ? (fk ? metatileIn(&fk->t, mid, b) : metatile(s, mid, b)) : NULL;
+                    }
+                }
+                int q = qy + (c & 1);
+                f = sl->f;
+                for (int i = 0; i < 3; i++) e[i] = sl->mt[i] ? sl->mt[i][q] : 0;
+            } else {
+                cellEntries(s, c * 8, r * 8, enabled, e, &f);
+            }
             // A cell the last cached frame didn't look at (out of the window) missed the tiles written meanwhile: walking
             // back, water came back in a frame of its animation from when it left (verified against the rebuild).
             bool fresh = cell->stamp != ringStamp || cell->looked != ringFrame - 1 || cell->x != c || cell->y != r ||
-                cell->f != f || memcmp(cell->e, e, sizeof(e));
+                cell->f != f || cell->e[0] != e[0] || cell->e[1] != e[1] || cell->e[2] != e[2];
             cell->looked = ringFrame;
             if (!fresh) {
-                if (cellWritten(e, f, enabled)) cell->stale = true;
+                if (anyTileWritten && cellWritten(e, f, enabled)) cell->stale = true;
                 if (!cell->stale || staleLeft <= 0) continue;
                 staleLeft--;
             }
@@ -5143,11 +5321,11 @@ static void cacheDraw(const struct Snap* s, const uint32_t* frame, uint32_t* out
             cell->x = c;
             cell->y = r;
             cell->f = f;
-            memcpy(cell->e, e, sizeof(e));
+            cell->e[0] = e[0]; cell->e[1] = e[1]; cell->e[2] = e[2];
             cell->stale = false;
         }
     }
-    memset(tileWritten[tileSide ^ 1], 0, sizeof(tileWritten[0]));
+    if (anyTileWritten) memset(tileWritten[tileSide ^ 1], 0, sizeof(tileWritten[0]));
     // The rows: the map either side of the frame.
     // A window looked far enough round (the right stick) can miss the frame altogether: then it's all ring, never a
     // negative length (a memcpy of one wrote over memory until it faulted, and the game froze: Discord, 2026-12-04).
@@ -5155,20 +5333,27 @@ static void cacheDraw(const struct Snap* s, const uint32_t* frame, uint32_t* out
     if (left > v.w) left = v.w;
     if (mid > v.w - left) mid = v.w - left;
     if (mid < 0) mid = 0;
+    if (++takenStamp == 0) {
+        memset(takenGen, 0, sizeof(takenGen));
+        takenStamp = 1;
+    }
+    ftX0 = left;
+    ftX1 = left + mid;
+    ftY0 = v.y < 0 ? -v.y : 0;
+    ftY1 = PK_WIDE_H - v.y;
+    if (ftY0 > v.h) ftY0 = v.h;
+    if (ftY1 > v.h) ftY1 = v.h;
+    if (ftY1 < ftY0) ftY1 = ftY0;
     for (int j = 0; j < v.h; j++) {
         int Y = v.y + j;
         uint32_t* row = out + j * v.w;
         if (Y < 0 || Y >= PK_WIDE_H) {
             ringRow(row, cx + v.x, cy + Y, v.w);
-            memset(takenBuf[j], 0, (size_t) v.w);
             continue;
         }
         ringRow(row, cx + v.x, cy + Y, left);
         if (!holeWanted || copyFrame) memcpy(row + left, frame + Y * PK_WIDE_W + (v.x > 0 ? v.x : 0), (size_t) mid * sizeof(uint32_t));
         ringRow(row + left + mid, cx + v.x + left + mid, cy + Y, v.w - left - mid);
-        memset(takenBuf[j], 0, (size_t) left);
-        memset(takenBuf[j] + left, 1, (size_t) mid);
-        memset(takenBuf[j] + left + mid, 0, (size_t) (v.w - left - mid));
     }
     // The sprites past the frame, then a full-width bar's rows go on with the row's own edge pixel (markBarRows).
     ringOn = true;
@@ -5443,6 +5628,12 @@ void pk_wide_finish(void) {
         flySignMove(laterSign, later.s, later.cx, later.cy, later.href, later.vref, later.frame, later.out, later.v, later.dx,
                     later.dy, later.alpha);
 }
+void pk_wide_drop_cached_out(void) {
+    cachedLast = false;
+    cachedOut = NULL;
+}
+#else
+void pk_wide_drop_cached_out(void) {}
 #endif
 
 static int viewInner(struct mCore* core, const uint32_t* frame, uint32_t* out, struct PkWideView v, uint32_t* centre) {

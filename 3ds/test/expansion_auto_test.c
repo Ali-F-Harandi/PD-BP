@@ -130,12 +130,13 @@ static void same_as_own(const char* roms, const char* fixtures, const char* file
     free(rom);
 }
 
-// Super Emerald v1.8, which has no config here: expansion 1.18's 12-byte pocket records, the TMs' slots outside SaveBlock1.
-static void super_emerald(const char* roms, const char* fixtures) {
+// Super Emerald v1.8, which has no config here: expansion 1.18's 12-byte pocket records, the TMs' slots outside SaveBlock1; and
+// an older build nobody mapped, whose 8-byte records number their pockets too. The same save in both.
+static void super_emerald(const char* roms, const char* fixtures, const char* file, const char* fix, int stride) {
     size_t size = 0;
-    uint8_t* rom = load(roms, "Pokemon Super Emerald (v1.8).gba", &size);
+    uint8_t* rom = load(roms, file, &size);
     if (!rom) return;
-    if (!fixture(fixtures, "super_emerald")) { free(rom); return; }
+    if (!fixture(fixtures, fix)) { free(rom); return; }
     struct pd_game g;
     memset(&g, 0, sizeof g);
     pd_game_detect(&g, rom, size);
@@ -146,7 +147,7 @@ static void super_emerald(const char* roms, const char* fixtures) {
     struct pd_config* c = pd_xauto_setup(&g, &x);
     CHECK(c && g.cfg == c, "Super Emerald: not read by itself (check %d)", pd_xauto_why());
     if (!c) { free(rom); return; }
-    CHECK(pd_xauto_settle(c, &x, rd, NULL) && c->bagStride == 12 && c->bagCount == 5, "Super Emerald: bag (%d, %d)", c->bagStride, c->bagCount);
+    CHECK(pd_xauto_settle(c, &x, rd, NULL) && c->bagStride == stride && c->bagCount == 5, "Super Emerald: bag (%d, %d)", c->bagStride, c->bagCount);
     static struct pd_snapshot s;
     pd_snapshot_read(&s, &g, rd, NULL);
     CHECK(s.partyCount == 6 && s.money == 185092, "Super Emerald: party %d, money %ld", s.partyCount, s.money);
@@ -236,7 +237,8 @@ int main(int argc, char** argv) {
     const char* fixtures = argc > 2 ? argv[2] : ".";
     same_as_own(roms, fixtures, "Pokemon Wishes of Tomorrow (v1.2.6).gba", "wishes", "wishes_battle");
     same_as_own(roms, fixtures, "Pokemon Generation 3 Evolved (v1.0.26).gba", "gen3_evolved_v1_0_26", "gen3_evolved_v1_0_26_battle");
-    super_emerald(roms, fixtures);
+    super_emerald(roms, fixtures, "Pokemon Super Emerald (v1.8).gba", "super_emerald", 12);
+    super_emerald(roms, fixtures, "Pokemon Super Emerald (2026-12-13 build).gba", "super_emerald_older", 8);
     quetzal_johto(roms, fixtures);
     unmapped(roms, "Pokemon Homestead (v1.0.1).gba");
     unmapped(roms, "Pokemon Crestfall (v2.1.0).gba");

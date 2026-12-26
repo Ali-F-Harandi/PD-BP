@@ -8,7 +8,7 @@ keywords: [flash, dark cave, light up cave, remap, rebind, keybind, reset contro
 
 PokeDaisy works out of the box on handhelds like the AYN Thor: the face buttons, shoulders, START and SELECT are the GBA's, and a few button combinations do emulator things like saving a state. Everything here is about changing that: which button presses what, which shortcuts exist, and what happens when you plug in a controller or play by touch.
 
-The button settings live in the `CONTROLS` group, on both screens: the top screen's Settings (from the library) and the companion's `SETTINGS`. `AUTO-RUN`, `RUN INDOORS`, `RUNNING SHOES`, `WILD ENCOUNTERS`, `SHINY ODDS`, `SHINY ALERT`, `UNCAUGHT ALERT`, `ALWAYS CATCH`, `LOW HP BEEP`, `FIELD POISON`, `BOSS RETRY`, `UNDO TURN`, `EXP SHARE`, `LEVEL CAP` and `NO HMS NEEDED` change the game itself, so they're in the companion's `GAMEPLAY` group, near the top.
+The button settings live in the `CONTROLS` group, on both screens: the top screen's Settings (from the library) and the companion's `SETTINGS`. `AUTO-RUN`, `RUN INDOORS`, `RUNNING SHOES`, `WILD ENCOUNTERS`, `SHINY ODDS`, `SHINY ALERT`, `UNCAUGHT ALERT`, `ALWAYS CATCH`, `MIRAGE ISLAND`, `LOW HP BEEP`, `FIELD POISON`, `BOSS RETRY`, `UNDO TURN`, `EXP SHARE`, `LEVEL CAP` and `NO HMS NEEDED` change the game itself, so they're in the companion's `GAMEPLAY` group, near the top.
 
 ## Game buttons
 
@@ -100,8 +100,9 @@ When SELECT or START is part of a chord, the game gets it when you let go rather
 | `TOUCH SCREEN` | In a DS game on one screen: brings its touch screen up over the game, or closes it (see [DS layout](devices.md#ds-layout-two-screens-on-one)) | L2 | T |
 | `DS LAYOUT` | In a DS game on one screen held sideways: steps to the next `DS LAYOUT` (`ONE SCREEN`, `SIDE BY SIDE`, `LARGE + SMALL`, `PICTURE IN PICTURE`, `STACKED`, then round again), its name showing on the game for a moment | R2 | |
 | `EXPAND` | Switches `ASPECT` between `EXPAND` and `ORIGINAL` in a game that has `EXPAND`, its name showing on the game for a moment | | |
+| `THROW BALL` | In a wild battle, throws the ball you threw last without opening the bag (see [LAST BALL](battle.md#last-ball)) | | |
 
-`RESTART GAME`, `CLOSE APP`, `COMPANION`, `FREE FLIGHT`, `MUTE` and `EXPAND` have no buttons until you give them some. `TOUCH SCREEN` and `DS LAYOUT` share L2 and R2 with `SPEED CYCLE` and `FF HOLD`: in a DS game on one screen the triggers are theirs, and everywhere else they're speed's, so changing one never asks you to move the other.
+`RESTART GAME`, `CLOSE APP`, `COMPANION`, `FREE FLIGHT`, `MUTE`, `EXPAND` and `THROW BALL` have no buttons until you give them some. `TOUCH SCREEN` and `DS LAYOUT` share L2 and R2 with `SPEED CYCLE` and `FF HOLD`: in a DS game on one screen the triggers are theirs, and everywhere else they're speed's, so changing one never asks you to move the other.
 
 On a handheld whose sticks can't be pushed in, or that has no sticks at all (like the Retroid Pocket Classic), L3 is a button you can't press, so `QUICK MENU` starts on Y and `COMPANION` on X instead, and `START 2` and `SELECT 2` start with no button. In a DS game, X and Y stay the game's own.
 
@@ -156,6 +157,7 @@ The quick menu puts the things you'd otherwise dig through menus for under one b
 | `TURBO A` | Makes your A button a turbo button: hold it and A is pressed over and over, like [`TURBO A`](#turbo-a-and-b) without binding a button. Tap it again to switch it off; it's off each time you open a game. |
 | `TOUCH SCREEN` | In a DS game on one screen: brings its touch screen up over the game, or closes it, like L2. Handy on a phone, which has no L2. |
 | `COMPANION` | Opens the companion (on a device with one screen). |
+| `HUD` | Hides the [HUD](hud.md), or shows it again. |
 | `SOFT RESET` | Restarts the game the way pressing A, B, START and SELECT together does (L, R, START and SELECT in a DS game), after asking first (`NO` is picked to begin with). Anything you haven't saved in the game is lost. It's there in GBA, Game Boy and DS games. |
 
 Press L3 and the menu stays open: move with the D-pad or the left stick (on the ring, point the stick at an action), press `A` to use it, and `B` (or L3 again) closes it. You can also tap an action on the screen. While the menu is open your buttons work it, not the game, and the game keeps running underneath.
@@ -166,8 +168,8 @@ Its actions can also be shortcuts on the companion's [`HOME` tab](companion.md#h
 
 Pick which actions show, and turn the rest off, in `QUICK MENU` (in the `CONTROLS` group of Settings on either screen): each action's row carries the icon of its tile. While a game is open, the companion's page lists only the actions that game has, so one your game can't do (`HEAL` in some ROM hacks, say) isn't there to turn on. Its `STYLE` picks how they're laid out (tap it to switch):
 
-- `RING` (to start with): the actions round a circle, like the weapon wheel in a modern game, each the same distance from the next. Point the left stick at one, and its name shows in the middle, with a light tick of vibration each time you move onto another one. The D-pad steps round it too. On a screen too small for the circle (a small window, a split screen), the menu shows the grid instead.
-- `GRID`: rows of tiles, all the same size. The D-pad steps through them.
+- `RING` (to start with): the actions round a circle, like the weapon wheel in a modern game, each the same distance from the next. Point the left stick at one, and its name shows in the middle, with a light tick of vibration each time you move onto another one. The D-pad steps round it too. The ring holds 12 actions at most: past that, the rest stay off it until you turn another one off, and the row says so. On a screen too small for the circle (a small window, a split screen), the menu shows the grid instead, and `STYLE` stays on `GRID` and says why.
+- `GRID`: rows of tiles, all the same size, with every action you have on. Left and right on the D-pad move along a row, up and down go to the row above or below.
 
 `LABELS` (on to start with) puts each action's name under its icon. Turn it off for icons alone, smaller and closer together: the highlighted one is then named under the row, or in the middle of the ring.
 
@@ -269,7 +271,7 @@ If you turn indoor running off while inside a building, leave and re-enter to re
 
 Only random encounters change. Fishing, moves that lure wild Pokémon out and battles the story sets up still happen, and items that keep wild Pokémon away work as usual on top. The change applies at once, no restart needed.
 
-It works on the Game Boy Advance originals in every language and on almost every supported hack, including the ones rebuilt from newer source code like SoulGold and Lazarus, and on Monomyth. On the DS it works in supported Gen 4 and Gen 5 games on Android, iPhone and iPad, alongside `AUTO-RUN`, `REUSABLE TMS`, `EXP SHARE`, `PC` and `FLY`. In Diamond and Pearl (the USA releases) it works with `PC` and `FLY`, not yet the others. On the Game Boy it works in Red, Blue, Yellow (in every language), Yellow Legacy, PureRed, PureBlue, Brown, Green (Translated), Gold, Silver, Crystal, Crystal Legacy and Ambrosia. The 3DS games on Android have it too. On Emerald Rogue, Quetzal, Generation 3 Evolved 1.1.6 and the other Game Boy games it shows `N/A`: Generation 3 Evolved 1.1.6 stops the game on a screen of its own when its wild Pokémon are switched off from outside.
+It works on the Game Boy Advance originals in every language and on almost every supported hack, including the ones rebuilt from newer source code like SoulGold and Lazarus. On Android, iPhone and iPad it also works on Monomyth, Quetzal, Super Emerald and Platinum Emerald. Quetzal's wild Pokémon that walk around in the grass still do: only the random battles stop. On the DS it works in supported Gen 4 and Gen 5 games on Android, iPhone and iPad, alongside `AUTO-RUN`, `REUSABLE TMS`, `EXP SHARE`, `PC` and `FLY`. In Diamond and Pearl (the USA releases) it works with `PC` and `FLY`, not yet the others. On the Game Boy it works in Red, Blue, Yellow (in every language), Yellow Legacy, PureRed, PureBlue, Brown, Green (Translated), Gold, Silver, Crystal, Crystal Legacy and Ambrosia. The 3DS games on Android have it too. On Emerald Rogue, Generation 3 Evolved 1.1.6 and 1.1.7 and the other Game Boy games it shows `N/A`: Generation 3 Evolved 1.1.6 and 1.1.7 stop on a screen of their own when their wild Pokémon are switched off from outside.
 
 ## LEVEL UP ALL
 
@@ -298,7 +300,7 @@ Once you've used it, achievements pause until you open another game.
 
 HeartGold and SoulSilver each have wild Pokémon the other doesn't, in the same places. `OTHER VERSION` (in the companion's `GAMEPLAY` > `QUALITY OF LIFE`, only in those two games) brings the other version's into yours: wherever the two differ, a wild Pokémon is the one from either version, about as often as each other, at that place's own levels and rates. It's off unless you turn it on.
 
-It covers grass and caves (morning, day and night), surfing, rock smash and the three rods. Legendary Pokémon, gifts and trades stay with their own version. Both versions' wild Pokémon are already in every HeartGold and SoulSilver cartridge, so nothing is added to your game. It works in the US releases on the `MELONDS` DS core. While it's on, [achievements](achievements.md) are paused.
+It covers grass and caves (morning, day and night), surfing, rock smash and the three rods. Legendary Pokémon, gifts and trades stay with their own version. Both versions' wild Pokémon are already in every HeartGold and SoulSilver cartridge, so nothing is added to your game. It works in the US releases on the `MELONDS` and `DSPERATE` DS cores. While it's on, [achievements](achievements.md) are paused.
 
 ## SHINY ODDS
 
@@ -323,7 +325,7 @@ On the Game Boy it works in Gold, Silver and Crystal (the English and German rel
 
 Some Pokémon only come out at night, some evolve only by day, and Black and White change with the seasons. If you can't play at the right time, set `GAME CLOCK` in the companion's `GAMEPLAY` > `QUALITY OF LIFE`: `MORNING`, `DAY` or `NIGHT` starts this game at that time of day, and its clock keeps running from there. `REAL` gives it your device's time again. In Black, White, Black 2 and White 2, `SEASON` picks the season the same way.
 
-Each game keeps its own pick, and it's set again each time the game starts. A save you make in the game keeps the time it was made at, the way changing the clock on a real console would. It works for the Game Boy, Game Boy Advance and DS games with a clock. On a DS game it needs the melonDS core (`DS CORE` in Settings); on the other DS cores the row says so. On the Linux, Steam Deck, Windows and Switch versions it works for the Game Boy Advance games, for Gold, Silver and Crystal and for the DS games on the melonDS core, and the change takes effect at once.
+Each game keeps its own pick, and it's set again each time the game starts. A save you make in the game keeps the time it was made at, the way changing the clock on a real console would. It works for the Game Boy, Game Boy Advance and DS games with a clock. On a DS game it needs the melonDS or DSperate core (`DS CORE` in Settings); on `BANANADS` the row says so. On the Linux, Steam Deck, Windows and Switch versions it works for the Game Boy Advance games, for Gold, Silver and Crystal and for the DS games on the melonDS core, and the change takes effect at once.
 
 ## LOW HP BEEP and FIELD POISON
 
@@ -332,18 +334,42 @@ Two of the games' old habits, each a switch in the companion's `GAMEPLAY` > `QUA
 - **`LOW HP BEEP`** `OFF`: no more beeping in battle while your Pokémon's health bar is in the red. Every other sound stays.
 - **`FIELD POISON`** `OFF`: a poisoned Pokémon no longer loses health while you walk around, and never faints from it on the way. In battle poison works as ever, and it stays poisoned until you heal it.
 
-They work in FireRed, LeafGreen, Emerald, Ruby and Sapphire (every language and release PokeDaisy supports) and in many hacks built on their code, Heart and Soul too; `FIELD POISON` also works in Dreamstone Mysteries and Platinum Emerald. On the Game Boy they work too, in Red, Blue, Yellow, Gold, Silver and Crystal, Green (Translated) and the hacks built on them. On the DS, `LOW HP BEEP` works in the English (American and European) Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2 and in Boundless Black 2 (versions 1.0.9 and 1.1.0 and the Definitive Edition), on any DS core: `OFF` keeps the battle's low-health sound from starting, and one already playing gives way to the battle's music. `FIELD POISON` works in the English Platinum, HeartGold and SoulSilver, also on any DS core. Black, White, Black 2 and White 2 never hurt a poisoned Pokémon while you walk, so `FIELD POISON` shows `N/A` there. Elsewhere they show `N/A`. The change applies at once, no restart needed.
+They work in FireRed, LeafGreen, Emerald, Ruby and Sapphire (every language and release PokeDaisy supports) and in many hacks built on their code, Heart and Soul too; `LOW HP BEEP` also works in Clover, Radical Red, SoulGold, Super Emerald, Wishes of Tomorrow, Monomyth and most hacks made from newer source code, and `FIELD POISON` in Dreamstone Mysteries, Platinum Emerald, Generation 3 Evolved and Heart and Soul Legends. Many newer hacks have no poison damage outside battle at all, so `FIELD POISON` shows `N/A` in them. On the Game Boy they work too, in Red, Blue, Yellow, Gold, Silver and Crystal, Green (Translated) and the hacks built on them. On the DS, `LOW HP BEEP` works in the English (American and European) Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2 and in Boundless Black 2 (versions 1.0.9 and 1.1.0 and the Definitive Edition), on any DS core: `OFF` keeps the battle's low-health sound from starting, and one already playing gives way to the battle's music. `FIELD POISON` works in the English Platinum, HeartGold and SoulSilver, also on any DS core. Black, White, Black 2 and White 2 never hurt a poisoned Pokémon while you walk, so `FIELD POISON` shows `N/A` there. Elsewhere they show `N/A`. The change applies at once, no restart needed.
 
-On a computer, a Linux handheld or the Switch, both rows are there for the Game Boy Advance games, and `LOW HP BEEP` for the
-DS games too. The Game Boy and GameCube cores don't offer them yet.
+On a computer, a Linux handheld or the Switch, both rows are there for the Game Boy and Game Boy Advance games, and
+`LOW HP BEEP` for the DS games too. GameCube games don't have them.
 
 ## EASY FISHING
 
 With `EASY FISHING` on, in the companion's `GAMEPLAY` > `QUALITY OF LIFE`, the rod always gets a bite where there's something to fish, and one press of A reels it in: no extra rounds of dots, and no coming up empty by bad luck. Pressing A before the bite still scares it away. It's `OFF` until you turn it on.
 
-It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire (every language and release PokeDaisy supports) and in many hacks built on their code, and on the Game Boy in Red, Blue, Yellow, Gold, Silver, Crystal and Ambrosia. On the DS it works in the English Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2, on any DS core: every cast gets its bite wherever there's something to fish, and you still press A in time to reel it in, as the game asks. Elsewhere it shows `N/A`. The change applies at once, no restart needed.
+It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire (every language and release PokeDaisy supports) and in many hacks built on their code. It also works in most hacks made from newer source code, such as SoulGold, Heart and Soul, Emerald Seaglass, Emerald Imperium, Pisces and R.O.W.E. On the Game Boy it works in Red, Blue, Yellow, Gold, Silver, Crystal and Ambrosia. On the DS it works in the English Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2, on any DS core: every cast gets its bite wherever there's something to fish, and you still press A in time to reel it in, as the game asks. A hack where every cast already bites (such as Lazarus) has nothing to change, so there and elsewhere it shows `N/A`. The change applies at once, no restart needed.
 
 On the Game Boy the rod has no rounds of dots to wait through: with `EASY FISHING` on, the cast simply never comes up empty where the water has fish. In Red, Blue and Yellow that's the two better rods (the first rod always bites anyway).
+
+## MIRAGE ISLAND
+
+In Ruby, Sapphire and Emerald a small island off Route 130 shows up only on days when one of your party's Pokémon happens to match that day's number, which can mean never. With `MIRAGE ISLAND` on, in the companion's `GAMEPLAY` > `QUALITY OF LIFE`, the island is there every day. It's `OFF` (the game's own rule) until you turn it on.
+
+The route decides what it looks like as you arrive, so if you're already on Route 130, leave it and come back. Nothing in your save changes: turn it off and the island goes back to the game's own days.
+
+While it's on, [achievements](achievements.md) are paused, since the island holds things you'd otherwise wait for.
+
+It works in Ruby, Sapphire and Emerald in every release PokeDaisy supports, and in the hacks that kept their code. Other games, and hacks rebuilt from newer source code, show `N/A`.
+
+## SKIP NICKNAMES
+
+The game asks whether you want to give a nickname each time you catch a Pokémon, get one as a gift or hatch an egg. With `SKIP NICKNAMES` on, in the companion's `GAMEPLAY` > `QUALITY OF LIFE`, it doesn't ask: the Pokémon keeps its own name, as if you had answered `NO`. It's `OFF` until you turn it on.
+
+Everything else stays the same, such as the message that a Pokémon went to the PC, or a hack asking whether to add it to your party. You can still rename a Pokémon at the Name Rater, or with [`CENTER`](party.md#center-heal-relearn-forget-rename) in the companion where the game has it.
+
+It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire and in nearly every GBA hack PokeDaisy supports. On the Game Boy it works in Red, Blue, Yellow, Gold, Silver and Crystal and in some of their hacks, such as Yellow Legacy, Brown, Crystal Legacy and Ambrosia. Where it can't work the row shows `N/A`. The change applies at once, no restart needed.
+
+A few games keep some of their questions:
+
+- SoulGold still shows its own menu after a catch, since you also choose there where the Pokémon goes. Gifts and eggs are skipped.
+- In Heart and Soul Legends an egg still asks.
+- In a few hacks a gift still asks, for example Amethyst and Recharged Emerald.
 
 ## BOSS RETRY
 
@@ -377,7 +403,7 @@ It goes well with `SHINY ODDS`. Elsewhere it shows `N/A`.
 
 `UNCAUGHT ALERT` is for filling your Pokédex. Turn it on in the companion's `GAMEPLAY` > `QUALITY OF LIFE` and the moment a wild Pokémon you haven't caught yet shows up, a green line on the game screen names it. Fast-forward and turbo keep going, so it never holds you up; only a shiny one, with `SHINY ALERT` on, stops them (its line is gold). It's `OFF` until you turn it on.
 
-It goes by your Pokédex's caught marks, so a Pokémon you've only seen still counts as not caught, and one you caught and traded away counts as caught. It says so once a battle, and never in a trainer's battle, where nothing can be caught. A shiny one that `SHINY ALERT` already named isn't named twice. It works in the games whose Pokédex the companion reads; elsewhere it shows `N/A`. The Linux, Windows, Switch and 3DS versions don't have it yet.
+It goes by your Pokédex's caught marks, so a Pokémon you've only seen still counts as not caught, and one you caught and traded away counts as caught. It says so once a battle, and never in a trainer's battle, where nothing can be caught. A shiny one that `SHINY ALERT` already named isn't named twice. It works in the games whose Pokédex the companion reads; elsewhere it shows `N/A`. On a 3DS, the PS Vita, a computer, a Linux handheld and the Switch it works in the Game Boy and GBA games.
 
 ## ALWAYS CATCH
 
@@ -389,7 +415,7 @@ While it's on, [achievements](achievements.md) are paused, since some sets rewar
 
 It's off during a [Nuzlocke](nuzlocke.md) run, since a sure catch would break the run's rules: the row says so, and your choice comes back once the run ends.
 
-It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire and in the hacks that kept their catching code, such as Royal Sapphire, Crystal Advance Redux and Modern Emerald. On the Game Boy it works in Red, Blue, Yellow, Gold, Silver and Crystal. There too the game still says no where it always did: a trainer's Pokémon, the ghost you can't see yet, and a full box. On the DS it works in the English Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2 and in Boundless Black 2 (versions 1.0.9 and 1.1.0 and the Definitive Edition), on any DS core. Hacks that catch their own way (Unbound, Amethyst and most hacks rebuilt from newer source code), the other DS games and the other DS hacks show `N/A` for now.
+It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire and in nearly every supported hack: the ones that kept the games' code, Unbound, Radical Red and the others on their engine, and the ones rebuilt from newer source code, such as Quetzal, Pisces, Lazarus and SoulGold. On the Game Boy it works in Red, Blue, Yellow, Gold, Silver and Crystal. There too the game still says no where it always did: a trainer's Pokémon, the ghost you can't see yet, and a full box. On the DS it works in the English Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2 and in Boundless Black 2 (versions 1.0.9 and 1.1.0 and the Definitive Edition), on any DS core. A few hacks that catch their own way (such as Amethyst and Elite Redux), Generation 3 Evolved 1.1.6 and 1.1.7 (which stop when that part of them is changed), the other DS games and the other DS hacks show `N/A` for now.
 
 ## EXP SHARE
 
@@ -404,9 +430,9 @@ Eggs and fainted Pokémon are left out. The game shows each Pokémon's EXP as it
 
 While it's on, [achievements](achievements.md) are paused, since some sets reward reaching a level.
 
-It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire, in every language and release PokeDaisy supports, and in many hacks built on their code. On the Game Boy it works in Red, Blue, Yellow, Gold, Silver and Crystal, Green (Translated) (without `MODERN`) and the hacks built on them; in Gold, Silver and Crystal it steps aside while one of your Pokémon holds the game's own item that shares EXP, which then shares it the game's way. On the DS it works in Platinum (the USA, French and Spanish releases), HeartGold and SoulSilver (every release PokeDaisy supports) and the English Black, White, Black 2 and White 2, on any DS core. It also works in the DS hacks that left the game's EXP code alone: Renegade Platinum, Sacred Gold and Storm Silver, Blaze Black 2 Redux and Volt White 2 Redux. There the game's own held item that shares EXP keeps working with it: with `SPLIT` its holder still gets its extra share on top of the party's, and with `FULL EXP` every Pokémon gets the whole amount and the holder its extra share on top, so holding it never costs the others anything. Where it can't work the row shows `N/A`.
+It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire, in every language and release PokeDaisy supports, and in many hacks built on their code. On the Game Boy it works in Red, Blue, Yellow, Gold, Silver and Crystal, Green (Translated) (without `MODERN`) and the hacks built on them; in Gold, Silver and Crystal it steps aside while one of your Pokémon holds the game's own item that shares EXP, which then shares it the game's way. On the DS it works in Platinum (the USA, French and Spanish releases), HeartGold and SoulSilver (every release PokeDaisy supports) and the English Black, White, Black 2 and White 2, on any DS core. It also works in the DS hacks that left the game's EXP code alone: Renegade Platinum, Platinum Kaizo, Sacred Gold and Storm Silver, Blaze Black 2 Redux and Volt White 2 Redux. There the game's own held item that shares EXP keeps working with it: with `SPLIT` its holder still gets its extra share on top of the party's, and with `FULL EXP` every Pokémon gets the whole amount and the holder its extra share on top, so holding it never costs the others anything. Where it can't work the row shows `N/A`.
 
-In hacks built on newer code (SoulGold, Lazarus, Emerald Seaglass, Wishes of Tomorrow, Recharged Yellow and many more) and in Unbound, Radical Red, Amethyst and the other hacks on their engine, the list is just `OFF` and `ON`. `ON` counts every Pokémon in your party as having fought, and the game then shares a win's EXP by its own rule: some of these hacks give everyone the full amount, some split it. If a hack already shares EXP with the team by itself, `ON` gives the ones on the bench what a Pokémon that fought gets. Boundless Black 2 is one of those on the DS: it gives the Pokémon that didn't fight half by itself, and with `ON` they get the whole amount (version 1.0.9, 1.1.0 and the Definitive Edition, on any DS core).
+In hacks built on newer code (SoulGold, Lazarus, Emerald Seaglass, Wishes of Tomorrow, Quetzal, Monomyth, R.O.W.E., Super Mariomon, Platinum Emerald and many more) and in Unbound, Radical Red, Amethyst and the other hacks on their engine, the list is just `OFF` and `ON`. `ON` counts every Pokémon in your party as having fought, and the game then shares a win's EXP by its own rule: some of these hacks give everyone the full amount, some split it. If a hack already shares EXP with the team by itself, `ON` gives the ones on the bench what a Pokémon that fought gets. Odyssey and the Let's Go hacks always give the whole party the same EXP, so there the row shows `ON`, greyed out, with nothing to switch. Boundless Black 2 is one of those on the DS: it gives the Pokémon that didn't fight half by itself, and with `ON` they get the whole amount (version 1.0.9, 1.1.0 and the Definitive Edition, on any DS core).
 
 ## LEVEL CAP
 
@@ -428,7 +454,7 @@ The companion's own `FLY`, `TAKE OFF` and `FLASH` (on the [map](map.md) and in t
 
 It works in the original FireRed, LeafGreen, Emerald, Ruby and Sapphire, in every language and revision, and in many hacks built on their code.
 
-It also works in most hacks rebuilt from newer source code, such as Heart and Soul, Lazarus, SoulGold, Emerald Imperium, Emerald Seaglass, Wishes of Tomorrow, Too Many Types 2, Dreamstone Mysteries, Ceruleum, Recharged Yellow, Quetzal, Monomyth and Super Mariomon, and in newer hacks PokeDaisy has never seen. Two things differ there: your first Pokémon always does the move, even when another one knows it, and anything else the game checks the same way passes too, like the move that opens a secret base. A hack with a rule of its own shows `N/A`: Generation 3 Evolved asks for the HM in your bag. In Heart and Soul you no longer need the HM in your bag either.
+It also works in most hacks rebuilt from newer source code, such as Heart and Soul, Lazarus, SoulGold, Emerald Imperium, Emerald Seaglass, Wishes of Tomorrow, Too Many Types 2, Dreamstone Mysteries, Ceruleum, Recharged Yellow, Quetzal, Monomyth and Super Mariomon, in Clover and FireRed & LeafGreen+, and in newer hacks PokeDaisy has never seen. Two things differ there: your first Pokémon always does the move, even when another one knows it, and anything else the game checks the same way passes too, like the move that opens a secret base. A hack with a rule of its own shows `N/A`: Generation 3 Evolved asks for the HM in your bag. In Heart and Soul you no longer need the HM in your bag either.
 
 On the Game Boy it works in Red, Blue, Yellow, Gold, Silver and Crystal, in English, French, German, Italian and Spanish:
 
@@ -437,7 +463,7 @@ On the Game Boy it works in Red, Blue, Yellow, Gold, Silver and Crystal, in Engl
 
 Where it can't work the row shows `N/A`. Turning it off puts the game back as it was: nothing in your save changes either way.
 
-On the DS it works in HeartGold and SoulSilver in English, French, German, Italian, Spanish, Japanese and Korean, in Platinum in English, French and Spanish, and in the English Black, White, Black 2 and White 2, on any DS core. It also works in Renegade Platinum, Sacred Gold and Storm Silver, Blaze Black 2 Redux, Volt White 2 Redux, Heartfelt Gold and HG Reloaded. Walk up to the tree, the rock, the boulder, the water or the waterfall and press A, as above. A move a game lists in its party menu only for a Pokémon that knows it stays that way there; the companion's `FLY` takes anyone. Black, White, Black 2 and White 2 ask for no badge before these moves, so there your bag has to hold the move's HM instead: once you've been given the HM, any Pokémon can do it, as with a badge in the other games. On the Linux, Steam Deck and Windows versions it works the same with the melonDS core, in the original carts (not yet in the hacks).
+On the DS it works in HeartGold and SoulSilver in English, French, German, Italian, Spanish, Japanese and Korean, in Platinum in English, French and Spanish, and in the English Black, White, Black 2 and White 2, on any DS core. It also works in Renegade Platinum, Platinum Kaizo, Sacred Gold and Storm Silver, Blaze Black 2 Redux, Volt White 2 Redux, Heartfelt Gold and HG Reloaded. Walk up to the tree, the rock, the boulder, the water or the waterfall and press A, as above. A move a game lists in its party menu only for a Pokémon that knows it stays that way there; the companion's `FLY` takes anyone. Black, White, Black 2 and White 2 ask for no badge before these moves, so there your bag has to hold the move's HM instead: once you've been given the HM, any Pokémon can do it, as with a badge in the other games. On the Linux, Steam Deck and Windows versions it works the same with the melonDS core, in the original carts (not yet in the hacks).
 
 ## External controllers
 

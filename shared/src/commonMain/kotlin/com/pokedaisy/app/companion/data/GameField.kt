@@ -31,6 +31,8 @@ object GameField {
     /** DS only: a menu screen whose page is all on the top screen (Platinum X menu / party / options). */
     const val TOP_ONLY = 131072
     const val WINDOW = 262144
+    /** A game that is no field (Pokemon Conquest): EXPAND has its map to widen; nothing that waits for a field runs. */
+    const val STAGE = 524288
 
     /** Ruby/Sapphire's map type controls weather and lighting too, so it must not be changed for indoor running. */
     fun supportsRunIndoors(code: String) = !code.startsWith("AXV") && !code.startsWith("AXP")

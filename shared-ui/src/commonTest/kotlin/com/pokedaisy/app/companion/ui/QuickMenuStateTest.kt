@@ -132,4 +132,83 @@ class QuickMenuStateTest {
         assertFalse(m.open)
         assertTrue(m.gone)
     }
+
+    private fun grid(n: Int, cols: Int) = QuickMenuState().apply {
+        items = QuickAction.entries.take(n)
+        this.cols = cols
+        trigger(true)
+    }
+
+    @Test fun grid_upAndDownMoveBetweenRows() {
+        // 5 + 4, the short row centred: its tiles sit between the columns above.
+        val m = grid(9, 5)
+        m.key(MenuKey.RIGHT)
+        assertEquals(1, m.index)
+        m.key(MenuKey.DOWN)
+        assertEquals(5, m.index)
+        // Back up to where it came from, not to the nearest of the short row's place.
+        m.key(MenuKey.UP)
+        assertEquals(1, m.index)
+        // Past the first row: round to the last.
+        m.key(MenuKey.UP)
+        assertEquals(5, m.index)
+        m.key(MenuKey.RIGHT)
+        assertEquals(6, m.index)
+    }
+
+    @Test fun grid_downKeepsItsColumn() {
+        val m = grid(12, 4)
+        m.key(MenuKey.LEFT)
+        assertEquals(11, m.index)
+        for (at in listOf(3, 7, 11)) {
+            m.key(MenuKey.DOWN)
+            assertEquals(at, m.index)
+        }
+    }
+
+    @Test fun grid_oneRow_upAndDownStay() {
+        val m = grid(4, 4)
+        m.key(MenuKey.RIGHT)
+        m.key(MenuKey.DOWN)
+        m.key(MenuKey.UP)
+        assertEquals(1, m.index)
+    }
+
+    @Test fun ring_upAndDownStepRound() {
+        val m = grid(9, 5)
+        m.ring = true
+        m.key(MenuKey.DOWN)
+        assertEquals(1, m.index)
+        // No room for the ring: the grid stands in.
+        m.ringRoom = false
+        m.key(MenuKey.DOWN)
+        assertEquals(5, m.index)
+    }
+
+    @Test fun ring_holdsTwelve() {
+        val all = QuickAction.entries.toList()
+        val ring = com.pokedaisy.app.companion.ringActions(all)
+        assertEquals(com.pokedaisy.app.companion.RING_MAX, ring.size)
+        assertEquals(ring.sortedBy { it.ordinal }, ring)
+        assertTrue(QuickAction.HUD in ring && QuickAction.PC in ring && QuickAction.SOFT_RESET !in ring)
+        assertEquals(all.take(12), com.pokedaisy.app.companion.ringActions(all.take(12)))
+    }
+
+    @Test fun settings_sayWhenTheRingDoesNotFit() {
+        val all = QuickAction.entries.toSet()
+        fun rows(limH: Int, shown: Set<QuickAction> = all) = quickMenuRows(
+            shown, "L3", com.pokedaisy.app.companion.QuickMenuStyle.RING, true, {}, {}, {}, {},
+            room = com.pokedaisy.app.companion.QuickMenuRoom.decode(
+                com.pokedaisy.app.companion.QuickMenuRoom(150, 130, 30, 1800, limH, all).encode()),
+        )
+        val small = rows(300).first { it.label == "STYLE" }
+        assertFalse(small.enabled)
+        assertEquals("GRID", small.value)
+        val big = rows(1700)
+        assertEquals("RING", big.first { it.label == "STYLE" }.value)
+        assertTrue(big.first { it.label == "SOFT RESET" }.subtitle!!.contains("12"))
+        assertNull(big.first { it.label == "PC" }.subtitle)
+        // Fewer actions: they all fit.
+        assertNull(rows(1700, all.take(12).toSet()).first { it.label == "SOFT RESET" }.subtitle)
+    }
 }

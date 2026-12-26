@@ -129,6 +129,8 @@ Si aún no hay partida, la página lo dice, y `PLAY` inicia el juego igualmente.
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | Una copia de cada partida antes de cada inicio, las 10 más recientes por juego |
 | `sdmc:/pokedaisy/states/` | Los estados guardados |
 | `sdmc:/pokedaisy/cheats/` | Los trucos, un archivo por juego |
+| `sdmc:/pokedaisy/kits/` | Los kits de juego: un archivo `.pdkit` para un juego que PokeDaisy aún no conoce ([Game kits](game-kits.md)) |
+| `sdmc:/pokedaisy/games/` | Lo que el compañero guarda de cada juego: sus propios ajustes, las cazas de shinies y lo que puede mostrar |
 | `sdmc:/pokedaisy/settings.ini` | Tus ajustes |
 | `sdmc:/pokedaisy/log.txt` | Lo que hizo el último inicio: adjúntalo cuando informes de un fallo |
 

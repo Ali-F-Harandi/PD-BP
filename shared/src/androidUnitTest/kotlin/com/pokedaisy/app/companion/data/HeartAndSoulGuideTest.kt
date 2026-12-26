@@ -72,6 +72,19 @@ class HeartAndSoulGuideTest {
         assertTrue("hour $hour", hour in 0..23)
     }
 
+    /** Its rock smash table is HEADBUTT's too (a Discord report: bugs listed under ROCK SMASH in New Bark Town): most
+     * maps' hold the trees' Pokemon (Route 29: PINECO, EXEGGCUTE, SPINARAK, LEDYBA), a few the rocks'. HERE and the HUD
+     * call it HEADBUTT / ROCK SMASH, and its rows still pin. */
+    @Test fun `rock smash table is headbutt's too`() {
+        assumeTrue(rom() != null)
+        val e = GuideRomSource.encounters(t, 0, 11, 1)!!
+        assertTrue(e.rockSmashHeadbutt)
+        assertTrue("${e.rockSmash}", e.rockSmash.any { it.species == 204 })
+        assertEquals("HEADBUTT / ROCK SMASH", e.rockSmashHeading)
+        assertEquals(WildPin.Method.ROCK_SMASH, WildPin.Method.forSection(e.rockSmashHeading))
+        assertEquals("ROCK SMASH", MapEncounters(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()).rockSmashHeading)
+    }
+
     /**
      * The clock the time of day is read from is gLocalTime itself. An hour in 0..23 is no proof on its own: the word
      * this once pointed at (0x030041D6, inside gSaveBlock2Ptr at 0x030041D4) held a byte that passed that and

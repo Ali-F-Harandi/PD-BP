@@ -946,6 +946,32 @@ u32 freeFieldParent(const PkNdsCallMemory& mem, const PkNdsFieldGame* g)
     return parent;
 }
 
+static u32 rd16(const PkNdsCallMemory& mem, u32 a)
+{
+    return (rd32(mem, a & ~3u) >> ((a & 2) * 8)) & 0xFFFF;
+}
+
+// Whether [check] is a field event check a job may stand in for: the field's own (Gen5Fns.eventCheck), or the one some
+// zones put in its place, which calls the field's own unless the field map is in a mode of its own (Black 2's
+// 0x02181CB1 on Village Bridge's outside, zone 255: `push {r3-r5, lr}; r4 = map; r5 = gs; if (!f(map)) return
+// eventCheck(gs, map); return other(gs, map)`). There the PC, FLY and every other job were refused (Discord, Boundless
+// Black 2's Definitive Edition, 1.7.2-beta.6; retail Black 2 the same, headless). Told by its code, so every build and
+// port has it: the BL at +0x14 lands on the field's own check.
+static bool gen5CheckOk(const PkNdsCallMemory& mem, const Gen5Fns& f, u32 check)
+{
+    if (check == f.eventCheck) return true;
+    u32 a = check & ~1u;
+    if (!(check & 1) || !inMain(a)) return false;
+    static const u16 head[] = {0xB538, 0x1C0C, 0x1C05, 0x1C20};
+    for (int i = 0; i < 4; i++)
+        if (rd16(mem, a + 2 * (u32) i) != head[i]) return false;
+    if (rd16(mem, a + 0x0C) != 0x2800 || rd16(mem, a + 0x10) != 0x1C28 || rd16(mem, a + 0x12) != 0x1C21) return false;
+    u32 h1 = rd16(mem, a + 0x14), h2 = rd16(mem, a + 0x16);
+    if ((h1 & 0xF800) != 0xF000 || (h2 & 0xF800) != 0xF800) return false;
+    int32_t off = (int32_t) ((((h1 & 0x7FF) << 12) | ((h2 & 0x7FF) << 1)) << 9) >> 9;
+    return a + 0x14 + 4 + (u32) off == (f.eventCheck & ~1u);
+}
+
 // Gen 5: the GameSystem when its field is up and free - the field map's proc running with a field map, no event, the
 // field's own event check in place and overlays 10 / 21 holding the code the jobs call - else 0.
 u32 gen5FreeField(const PkNdsCallMemory& mem, const PkNdsFieldGame* g, const Gen5Fns& f)
@@ -956,7 +982,7 @@ u32 gen5FreeField(const PkNdsCallMemory& mem, const PkNdsFieldGame* g, const Gen
     u32 proc = inMain(ps) ? rd32(mem, ps + g->offCurrentProc) : 0;
     if (!inMain(proc) || (int) rd32(mem, proc + g->offProcOverlay) != g->fieldOverlay) return 0;
     if (rd32(mem, gs + f.offEvent) || !inMain(rd32(mem, gs + f.offFieldMap)) || !inMain(rd32(mem, gs + g->offFieldMap))) return 0;
-    if (rd32(mem, gs + f.offEventCheck) != f.eventCheck) return 0;
+    if (!gen5CheckOk(mem, f, rd32(mem, gs + f.offEventCheck))) return 0;
     for (const auto& c : f.code)
         if (c.addr && rd32(mem, c.addr) != c.word) return 0;
     return gs;
@@ -1286,12 +1312,15 @@ static int post(const PkNdsCallMemory& mem, const PkNdsFieldGame* game, u32 pare
 }
 
 // Gen 5's jobs (see Gen5Fns): the hook in the event check's place. [startsEvent]: the ops set an event of their own, so
-// the check is stored back first and the hook goes on into returnZero instead of it.
+// the check is stored back first and the hook goes on into returnZero instead of it. The check put back is the one that
+// was there (gen5CheckOk: the field's own, or a zone's that calls it).
 static int postGen5(const PkNdsCallMemory& mem, const Gen5Fns& f, u32 gs, Ops& o, bool startsEvent)
 {
-    if (!startsEvent) return postAt(mem, gs, gs + f.offEventCheck, f.eventCheck, f.eventCheck, o, nullptr, 0);
+    u32 check = rd32(mem, gs + f.offEventCheck);
+    if (!gen5CheckOk(mem, f, check)) return 0;
+    if (!startsEvent) return postAt(mem, gs, gs + f.offEventCheck, check, check, o, nullptr, 0);
     Ops all;
-    all.add(PK_NDS_OP_STORE32, gs, (u32) f.offEventCheck, f.eventCheck);
+    all.add(PK_NDS_OP_STORE32, gs, (u32) f.offEventCheck, check);
     for (int i = 0; i < o.n && all.n < PK_NDS_MAX_OPS; i++) {
         PkNdsOp op = o.op[i];
         // results move one op down
@@ -1299,7 +1328,7 @@ static int postGen5(const PkNdsCallMemory& mem, const Gen5Fns& f, u32 gs, Ops& o
             if ((a & ~(u32) (PK_NDS_MAX_RESULTS - 1)) == PK_NDS_RESULT_REF) a += 1;
         all.op[all.n++] = op;
     }
-    return postAt(mem, gs, gs + f.offEventCheck, f.eventCheck, f.returnZero, all, nullptr, 0);
+    return postAt(mem, gs, gs + f.offEventCheck, check, f.returnZero, all, nullptr, 0);
 }
 
 // Black's actions (pk_nds_call_action's, Gen 5's way). Results are the ops' (postGen5 puts its own op first when the
@@ -1661,6 +1690,12 @@ bool pk_nds_call_disarm_loaded(const PkNdsCallMemory& mem, const PkNdsFieldGame*
     PkNdsJob job = {};
     itcmRead(mem, PK_NDS_JOB, &job, sizeof(job));
     if (job.seq == 0 || job.done == job.seq || job.slot != slot) return false;
+    // Gen 5: the check the job found there, a zone's own included (gen5CheckOk): the job's [orig], or what its first op
+    // stores back when it starts an event.
+    if (const Gen5Fns* g5 = gen5FnsFor(game)) {
+        u32 found = job.orig == g5->returnZero && job.ops[0].kind == PK_NDS_OP_STORE32 ? job.ops[0].a[2] : job.orig;
+        if (found != g5->eventCheck && gen5CheckOk(mem, *g5, found)) restoreOrig = found;
+    }
     if (job.orig != restoreOrig && job.orig != altJobOrig) return false;
     wr32(mem, slot, restoreOrig);
     PkNdsJob zero = {};

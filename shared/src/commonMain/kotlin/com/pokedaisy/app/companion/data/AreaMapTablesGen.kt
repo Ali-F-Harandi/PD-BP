@@ -158,6 +158,8 @@ val AREA_MAP_TABLES: Map<Long, AreaMapTables> by lazy {
         0xa0e71923L to AreaMapTables(0x08B59614L, 0x0L, listOf(9, 11, 14, 11, 5, 9, 39, 37, 28), 512, 512, 6, -1, 16, 0x3FF, hiddenFlagBase = 500, hiddenIdWide = true),
         // Pokemon Emerald Seaglass (v3.0).gba
         0x14465a33L to AreaMapTables(0x08B45148L, 0x0L, listOf(66, 5, 5, 6, 7, 8, 10, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 89, 2, 1, 13, 1, 1, 3, 1), 512, 512, 6, -1, 16, 0x3FF, hiddenFlagBase = 500, hiddenIdWide = true),
+        // Pokemon Fire of Sky (v1.0.3).gba
+        0x989e7d4bL to AreaMapTables(0x08E4D280L, 0x0L, listOf(58, 5, 5, 6, 7, 8, 9, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 89, 2, 1, 13, 1, 1, 3, 1, 1, 12), 512, 512, 6, -1, 24, 0x3FF, itemBallScript = 0x0836702FL, hiddenFlagBase = 500, hiddenIdWide = true),
         // Pokemon FireRed & LeafGreen+ (v1.5.1).gba
         0x964763c0L to AreaMapTables(0x083A716CL, 0x0L, listOf(5, 126, 72, 69, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 6, 5, 8, 10, 5, 5, 1, 1, 1, 2, 1, 22), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
         // Pokemon FireRed QoL (2026-09-03 build).gba
@@ -168,6 +170,8 @@ val AREA_MAP_TABLES: Map<Long, AreaMapTables> by lazy {
         0x8a91b14fL to AreaMapTables(0x083526A8L, 0x0L, listOf(5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1), 640, 640, 7, 26, 16, 0x3FF),
         // Pokemon FireRed Randomized (v4.6.1) (Rev 1, seed 18359028979400).gba
         0xc884fc15L to AreaMapTables(0x08352718L, 0x0L, listOf(5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1), 640, 640, 7, 26, 16, 0x3FF),
+        // Pokemon FireRed Reignited (v2.19.5).gba
+        0x84236598L to AreaMapTables(0x0838B86CL, 0x0L, listOf(5, 128, 61, 67, 4, 7, 8, 10, 6, 8, 21, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1), 640, 640, 7, 26, 16, 0x3FF),
         // Pokemon FireRed Rocket Edition.gba
         0xf2d16ebdL to AreaMapTables(0x083526A8L, 0x0L, listOf(5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
         // Pokemon Gaia (v3.2).gba
@@ -208,10 +212,14 @@ val AREA_MAP_TABLES: Map<Long, AreaMapTables> by lazy {
         0xf0632b49L to AreaMapTables(0x083526A8L, 0x0L, listOf(5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
         // Pokemon Let's Go Pikachu.gba
         0x25c3d89fL to AreaMapTables(0x083526A8L, 0x0L, listOf(5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
+        // Pokemon Light and Shadow (v2.0.4).gba
+        0x7648783eL to AreaMapTables(0x08FED4DCL, 0x0L, listOf(57, 5, 5, 6, 7, 8, 9, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 89, 2, 1, 13, 1, 1, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 3, 2, 3, 7, 7, 3, 2, 3, 2, 2, 2, 11), 512, 512, 6, -1, 16, 0x3FF, itemBallScript = 0x08346848L, hiddenFlagBase = 500, hiddenIdWide = true),
         // Pokemon Light Platinum (Light Platinum+) (2026-07-25).gba
         0x4499ae2fL to AreaMapTables(0x08308588L, 0x0L, listOf(54, 5, 5, 6, 7, 7, 8, 7, 7, 13, 8, 17, 10, 24, 13, 13, 14, 2, 2, 2, 3, 1, 1, 1, 86, 44, 12, 2, 1, 13, 1, 1, 3, 3), 512, 512, 6, -1, 16, 0x3FF),
         // Pokemon Light Platinum (Light Platinum+).gba
         0x6f3d0145L to AreaMapTables(0x08308588L, 0x0L, listOf(54, 5, 5, 6, 7, 7, 8, 7, 7, 13, 8, 17, 10, 24, 13, 13, 14, 2, 2, 2, 3, 1, 1, 1, 86, 44, 12, 2, 1, 13, 1, 1, 3, 3), 512, 512, 6, -1, 16, 0x3FF),
+        // Pokemon Light Platinum (Original).gba
+        0x3dc1f0a8L to AreaMapTables(0x08308588L, 0x0L, listOf(54, 10, 6, 20, 11, 7, 8, 7, 7, 13, 16, 17, 10, 24, 13, 13, 14, 2, 2, 2, 3, 1, 1, 1, 86, 44, 12, 2, 93, 13, 1, 1, 3, 1), 512, 512, 6, -1, 16, 0x3FF),
         // Pokemon Modern Emerald (v3.6).gba
         0x263a1187L to AreaMapTables(0x08CDEC28L, 0x0L, listOf(57, 5, 6, 7, 8, 9, 10, 8, 8, 15, 9, 18, 11, 24, 14, 16, 17, 2, 2, 2, 3, 1, 1, 1, 126, 61, 94, 2, 1, 13, 1, 1, 3, 1), 512, 512, 6, -1, 16, 0x3FF, hiddenFlagBase = 500, hiddenIdWide = true),
         // Pokemon Monomyth (v1.0).gba
@@ -228,6 +236,8 @@ val AREA_MAP_TABLES: Map<Long, AreaMapTables> by lazy {
         0xde228cd3L to AreaMapTables(0x083526A8L, 0x0L, listOf(5, 123, 60, 66, 6, 9, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1), 640, 640, 7, 26, 16, 0x3FF),
         // Pokemon Orange Islands.gba
         0x6ab00ec6L to AreaMapTables(0x083526A8L, 0x0L, listOf(5, 123, 60, 66, 6, 9, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
+        // Pokemon Phoenix Red (v2.0).gba
+        0x9bfde25dL to AreaMapTables(0x083526A8L, 0x0L, listOf(5, 123, 60, 66, 6, 6, 8, 10, 6, 8, 20, 10, 8, 2, 11, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 7, 5, 1, 1, 1, 2, 1), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
         // Pokemon Pisces (v1.5.4).gba
         0x715f686dL to AreaMapTables(0x0879B400L, 0x0L, listOf(10, 25, 5, 10, 5, 15, 7, 8, 8, 14, 11, 22, 16, 28, 10, 9, 10, 23, 16, 8, 14, 8, 43, 5, 3, 3, 3, 6, 6, 5, 5, 13, 5, 15, 6, 21, 10, 10, 13, 2, 2, 2, 3, 1, 1, 1, 95, 61, 88, 2, 1, 13, 1, 1, 3, 1), 512, 512, 6, -1, 24, 0x3FF, hiddenFlagBase = 500, hiddenIdWide = true),
         // Pokemon Platinum Emerald (v0.52.1).gba
@@ -250,6 +260,8 @@ val AREA_MAP_TABLES: Map<Long, AreaMapTables> by lazy {
         0x09dacb65L to AreaMapTables(0x083526A8L, 0x0L, listOf(123, 127, 60, 127, 13, 6, 8, 10, 6, 8, 20, 12, 8, 2, 15, 4, 2, 2, 2, 1, 2, 2, 2, 3, 2, 3, 2, 1, 6, 1, 1, 7, 5, 5, 8, 9, 5, 5, 1, 1, 1, 2, 1), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
         // Pokemon Rhythm (v1.7.1).gba
         0x10c520b8L to AreaMapTables(0x083526A8L, 0x0L, listOf(123, 127, 60, 127, 13, 6, 8, 10, 6, 8, 20, 12, 8, 2, 15, 4, 2, 2, 2, 1, 12, 2, 2, 3, 2, 3, 2, 1, 29, 1, 1, 7, 5, 5, 8, 9, 5, 5, 1, 1, 1, 2, 1), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
+        // Pokemon RiverTeal (2026-12-07).gba
+        0xe841fd49L to AreaMapTables(0x08486578L, 0x0L, listOf(70, 5, 5, 6, 7, 8, 9, 7, 9, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 127, 92, 89, 2, 1, 13, 1, 1, 3, 1), 512, 512, 6, -1, 16, 0x3FF, hiddenFlagBase = 500, hiddenIdWide = true),
         // Pokemon Royal Sapphire (v1.7).gba
         0xfde50ad2L to AreaMapTables(0x08308530L, 0x0L, listOf(54, 5, 5, 6, 7, 7, 8, 7, 7, 13, 8, 17, 10, 24, 13, 13, 14, 2, 2, 2, 3, 1, 1, 1, 86, 44, 12, 2, 1, 13, 1, 1, 3, 1), 512, 512, 6, -1, 16, 0x3FF),
         // Pokemon SoulGold (v1.1.4).gba
@@ -284,12 +296,18 @@ val AREA_MAP_TABLES: Map<Long, AreaMapTables> by lazy {
         0xee742896L to AreaMapTables(0x0872AF04L, 0x0L, listOf(5, 123, 61, 66, 7, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 2, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1, 21, 17), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
         // Pokemon Unbound (v2.1.1.1) (French).gba
         0xd1920e13L to AreaMapTables(0x08B70498L, 0xB749DEL, listOf(6, 123, 60, 109, 13, 7, 13, 12, 6, 8, 26, 12, 9, 2, 16, 4, 1, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 7, 20, 10, 7, 13, 5, 1, 1, 1, 2, 4, 8, 6, 7, 10, 4, 4, 16, 2, 2, 3, 12, 23, 9, 13), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
+        // Pokemon Unbound (v2.1.1.1) (German v2.1.3).gba
+        0xaa830d72L to AreaMapTables(0x08B70498L, 0xB749DEL, listOf(6, 123, 60, 109, 13, 7, 13, 12, 6, 8, 26, 12, 9, 2, 16, 4, 1, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 7, 20, 10, 7, 13, 5, 1, 1, 1, 2, 4, 8, 6, 7, 10, 4, 4, 16, 2, 2, 3, 12, 23, 9, 13), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
+        // Pokemon Unbound (v2.1.1.1) (German v2.0.0).gba
+        0x45cf296eL to AreaMapTables(0x08B70498L, 0xB749DEL, listOf(6, 123, 60, 109, 13, 7, 13, 12, 6, 8, 26, 12, 9, 2, 16, 4, 1, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 7, 20, 10, 7, 13, 5, 1, 1, 1, 2, 4, 8, 6, 7, 10, 4, 4, 16, 2, 2, 3, 12, 23, 9, 13), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
         // Pokemon Unbound (v2.1.1.1) (Italian v7).gba
         0x71677a18L to AreaMapTables(0x08B70498L, 0xB749DEL, listOf(6, 123, 60, 109, 13, 7, 13, 12, 6, 8, 26, 12, 9, 2, 16, 4, 1, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 7, 20, 10, 7, 13, 5, 1, 1, 1, 2, 4, 8, 6, 7, 10, 4, 4, 16, 2, 2, 3, 12, 23, 9, 13), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
         // Pokemon Unbound (v2.1.1.1) (Spanish v1.25) (No ZA).gba
         0xfc35fe2eL to AreaMapTables(0x08B70498L, 0xB749DEL, listOf(6, 123, 60, 109, 13, 7, 13, 12, 6, 8, 26, 12, 9, 2, 16, 4, 1, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 7, 20, 10, 7, 13, 5, 1, 1, 1, 2, 4, 8, 6, 7, 10, 4, 4, 16, 2, 2, 3, 12, 23, 9, 13), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
         // Pokemon Unbound (v2.1.1.1).gba
         0x4b3d4957L to AreaMapTables(0x08B70498L, 0xB749DEL, listOf(6, 123, 60, 109, 13, 7, 13, 12, 6, 8, 26, 12, 9, 2, 16, 4, 1, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 7, 20, 10, 7, 13, 5, 1, 1, 1, 2, 4, 8, 6, 7, 10, 4, 4, 16, 2, 2, 3, 12, 23, 9, 13), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
+        // Pokemon Wild Indigo (v1.0.2).gba
+        0x21f7c396L to AreaMapTables(0x08EB4AC8L, 0x0L, listOf(58, 5, 5, 6, 7, 8, 9, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 90, 2, 1, 13, 1, 1, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 8, 14), 512, 512, 6, -1, 16, 0x3FF, itemBallScript = 0x0833AF09L, hiddenFlagBase = 500, hiddenIdWide = true),
         // Pokemon Wishes of Tomorrow (v1.2.6).gba
         0xf1eeea17L to AreaMapTables(0x08F90738L, 0x0L, listOf(122, 5, 6, 6, 7, 8, 9, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 89, 2, 1, 13, 1, 1, 3, 1), 512, 512, 6, -1, 16, 0x3FF, hiddenFlagBase = 500, hiddenIdWide = true),
         // Pokemon Wishes of Tomorrow (v1.3.0).gba

@@ -92,6 +92,7 @@ object ShinyOdds {
      */
     val HACK_SHINY_BELOW: Map<String, Int> = mapOf(
         "a7c4e34fafb53f2d5283eb6d43dad285c0dd40a8" to 8, // Emerald Kaizo v2.0
+        "2a15013b8f8729a903f3b467d6fbee5657a53870" to 256, // RiverTeal (2026-12-07) (its own odds: a shiny value up to 255, 1 in 256)
         "cbd71af65ee3dcd53280a6a12014bfb11e8f626a" to 8, // Emerald Legacy v1.1.4
         "67f44fb4cdbb16c0d1a495ac219f2979b1e3005f" to 8, // Recharged Emerald v2.2.5, the original rule (*)
         "56c9777215f5be627f7c3099e68985aefc10f2b7" to 8, // Recharged Emerald v2.2.8, the original rule (*)
@@ -102,7 +103,9 @@ object ShinyOdds {
         "79ee6df0869c1773c8c6a5f764afc1f8d833d8bb" to 8, // Heart and Soul v2.0.6 (its box's shinyModifier: HNS_PARTY_MON)
         "033d05374ae34eb84fae62c693ca8f3da23dd1bd" to 8, // FireRed Rocket Edition
         "1ee1557db1e4c2e0e94c6306efcc40506bc40cc9" to 8, // Ash Gray v4.5.3
+        "b7d14d9f01a3a6ba502a9927c61dd0ccca1e469b" to 8, // FireRed Reignited v2.19.5
         "92ed82145c013069472153391c7aab1cfbf37b75" to 8, // Ash Gray Fork Bug Fix v1.0
+        "32deb6855a9893d10a0bf8136c113de738b4c83a" to 255, // Phoenix Red v2.0 (its own odds: a shiny value up to 254, 1 in about 257)
         "be5033598e91d0e80fa93e551406f02a7876d7c2" to 8, // Recharged Yellow v1.8.0, the original rule (*)
         "ac30d1ed80e75104a3fb92f71e2b9a51c26e80c8" to 8, // Recharged Yellow v1.9.0, the original rule (*)
         "7d9fae6cf31c07bc7fa5cf7afe137ad5385cefb1" to 8, // Recharged Yellow v1.9.4, the original rule (*)
@@ -120,6 +123,8 @@ object ShinyOdds {
         "b4776b82a4c7915d0fadeaa27e013523f99dfd94" to 16, // Unbound v2.1.1.1 (CFRU, its own 1 in 4096)
         "0ce2a880aa097f1dce4e1db8ee513d0e82d15859" to 16, // Unbound v2.1.1.1 FR (CFRU, its own 1 in 4096)
         "8114e0f81eb3581f699c74a5891c7b75a130269d" to 16, // Unbound v2.1.1.1 IT (English's code: CFRU, its own 1 in 4096)
+        "945c6532be1a1bc066b09f37055d8e112c2d685d" to 16, // Unbound v2.1.1.1 DE v2.1.3 (English's code: CFRU, its own 1 in 4096)
+        "8f47e43555917e33823d3f69efb1b765f9db0896" to 16, // Unbound v2.1.1.1 DE v2.0.0 (the same)
         "e7573638cd25aa455b933090775de42338a0dcd7" to 16, // Unbound v2.1.1.1 ES v1.25 No ZA (English's code: CFRU, its own 1 in 4096)
         "7dcdc7e280bc4631487e13dd37e6e0cea04adea6" to 16, // Lazarus v2.0 (its colours shift with the personality: 15 drew nearest the shiny, 16 the normal) (expansion)
         "b9f4d332d30fc88c379f9e037f9eae3b2755ead4" to 16, // Emerald Seaglass v3.0 (expansion)
@@ -353,6 +358,8 @@ object ShinyOdds {
         "b4776b82a4c7915d0fadeaa27e013523f99dfd94", // Unbound v2.1.1.1
         "0ce2a880aa097f1dce4e1db8ee513d0e82d15859", // Unbound v2.1.1.1 FR
         "8114e0f81eb3581f699c74a5891c7b75a130269d", // Unbound v2.1.1.1 IT
+        "945c6532be1a1bc066b09f37055d8e112c2d685d", // Unbound v2.1.1.1 DE (v2.1.3)
+        "8f47e43555917e33823d3f69efb1b765f9db0896", // Unbound v2.1.1.1 DE (v2.0.0)
         "e7573638cd25aa455b933090775de42338a0dcd7", // Unbound v2.1.1.1 ES (v1.25, No ZA)
         "25f8840ecb58e584edf18ffde35f845e94f3f17c", // GS Chronicles v2.7.6
     )

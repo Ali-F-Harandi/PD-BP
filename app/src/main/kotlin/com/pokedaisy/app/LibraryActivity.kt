@@ -76,7 +76,9 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import com.pokedaisy.app.companion.ui.LibraryRestoreBackupDialog
+import com.pokedaisy.app.companion.ui.LibraryBackup
+import com.pokedaisy.app.companion.ui.LibraryBackupActions
+import com.pokedaisy.app.companion.ui.LibraryBackupsDialog
 import com.pokedaisy.app.companion.ui.LibraryLoadSaveDialog
 import com.pokedaisy.app.companion.ui.LibraryIcons
 import androidx.compose.material.icons.filled.Add
@@ -383,8 +385,8 @@ class LibraryActivity : ComponentActivity() {
     /** Picker/read/confirmation ownership is shared; URI reads and the save transaction stay native effects. */
     internal val saveImports = SaveImportFlow<File>(GameSaves.MAX_BYTES)
     private var savePick: SaveImportFlow.Request<File>? = null
-    /** RESTORE BACKUP: [rom]'s save backups to pick one from, newest first. */
-    internal class BackupPick(val rom: File, val files: List<File>)
+    /** RESTORE BACKUP: [rom]'s save backups, the named ones first, then newest first ([GameBackups]). */
+    internal class BackupPick(val rom: File, val backups: List<LibraryBackup<File>>, val hasSave: Boolean)
     internal var backupPick by mutableStateOf<BackupPick?>(null)
 
     /** Taps whose read is still going ([whileWorking]): [com.pokedaisy.app.companion.ui.LoadingWindow] over the library. */
@@ -644,7 +646,7 @@ class LibraryActivity : ComponentActivity() {
                     androidx.compose.runtime.LaunchedEffect(place) { com.pokedaisy.app.diag.Trail.note { "library: $place" } }
                     // Setup fades into the library it leaves behind, and over it when Settings starts it again.
                     androidx.compose.animation.Crossfade(s, animationSpec = androidx.compose.animation.core.tween(
-                        if (com.pokedaisy.app.companion.LightCompanion.on) 0 else 260), label = "setup") { shown ->
+                        if (com.pokedaisy.app.companion.ReduceMotion.still) 0 else 260), label = "setup") { shown ->
                         when {
                             shown != null -> SetupHost(shown)
                             launcherOn -> LauncherMainWindow()
@@ -706,7 +708,7 @@ class LibraryActivity : ComponentActivity() {
         com.pokedaisy.app.companion.i18n.L10n.apply(prefs.appLanguage, null)
         if (FeatureFlags.gameKits(this)) GameKitFiles.takeSuspect(this)?.let { suspectKit = it }
         // OFFICIAL KITS AUTO: our signed kits, now and then; a kit that came or went changes what the library reads.
-        OfficialKitSync.syncIfDue(this) { runOnUiThread { rescanRomsFolder() } }
+        OfficialKitSync.syncIfDue(this) { runOnUiThread { rescanRomsFolder(quiet = true) } }
         unsupportedRoms = RomFolder.unsupported(this)
         blockedRoms = RomFolder.blocked(this)
         partialRoms = RomFolder.partial(this)
@@ -749,7 +751,7 @@ class LibraryActivity : ComponentActivity() {
             awaitingFolderAccess = false
             if (StorageAccess.hasAllFilesAccess(this)) pickRomsFolder.launch(null)
         }
-        rescanRomsFolder()
+        lookForNewGames()
         identifyGames()
         // CLOUD SYNC (hidden): every game's save brought in step, conflicts tagged (all on the cloud's own thread).
         syncCloud()
@@ -790,10 +792,10 @@ class LibraryActivity : ComponentActivity() {
             com.pokedaisy.app.companion.ui.LibraryTool("LINK", "LINK PLAY", "Trade and battle between your games", nf.badge(nf.LINK_PLAY)) {
                 startActivity(Intent(this, LinkActivity::class.java))
             },
-            com.pokedaisy.app.companion.ui.LibraryTool("EDIT", "SAVE EDITOR", "Change a game's Pokémon, bag and Pokédex", nf.badge(nf.SAVE_EDITOR_DP) ?: nf.badge(nf.SAVE_EDITOR_GEN5) ?: nf.badge(nf.SAVE_MISSING) ?: nf.badge(nf.SAVE_EDITOR_PLUS)) {
+            com.pokedaisy.app.companion.ui.LibraryTool("EDIT", "SAVE EDITOR", "Change a game's Pokémon, bag and Pokédex", nf.badge(nf.GIFT_CARDS) ?: nf.badge(nf.SAVE_EDITOR_3DS) ?: nf.badge(nf.SAVE_EDITOR_GB) ?: nf.badge(nf.SAVE_EDITOR_DP) ?: nf.badge(nf.SAVE_EDITOR_GEN5) ?: nf.badge(nf.SAVE_MISSING) ?: nf.badge(nf.SAVE_EDITOR_PLUS)) {
                 startActivity(Intent(this, SaveEditorActivity::class.java).putExtra(SaveEditorActivity.EXTRA_PICK, true))
             },
-            com.pokedaisy.app.companion.ui.LibraryTool("TRADE", "TRADE SAVES", "Move Pokémon between your games' saves", nf.badge(nf.SAVE_EDITOR_DP) ?: nf.badge(nf.SAVE_EDITOR_GEN5) ?: nf.badge(nf.TRADE_BACK) ?: nf.badge(nf.SAVE_EDITOR_PLUS)) {
+            com.pokedaisy.app.companion.ui.LibraryTool("TRADE", "TRADE SAVES", "Move Pokémon between your games' saves", nf.badge(nf.SAVE_EDITOR_3DS) ?: nf.badge(nf.SAVE_EDITOR_GB) ?: nf.badge(nf.SAVE_EDITOR_DP) ?: nf.badge(nf.SAVE_EDITOR_GEN5) ?: nf.badge(nf.TRADE_BACK) ?: nf.badge(nf.SAVE_EDITOR_PLUS)) {
                 startActivity(Intent(this, SaveEditorActivity::class.java).putExtra(SaveEditorActivity.EXTRA_TRADE, true))
             },
             com.pokedaisy.app.companion.ui.LibraryTool("PALPARK", "PAL PARK", "Bring GBA Pokémon to Sinnoh and Johto", nf.badge(nf.PAL_PARK)) {
@@ -802,10 +804,24 @@ class LibraryActivity : ComponentActivity() {
             com.pokedaisy.app.companion.ui.LibraryTool("TRANSFER", "POKé TRANSFER", "Send DS Pokémon on to Black and White", nf.badge(nf.POKE_TRANSFER)) {
                 startActivity(Intent(this, SaveEditorActivity::class.java).putExtra(SaveEditorActivity.EXTRA_POKE_TRANSFER, true))
             },
-            com.pokedaisy.app.companion.ui.LibraryTool("COLLECTION", "COLLECTION", "Every Pokémon in all your saves, in one list", nf.badge(nf.SAVE_COLLECTION)) {
+            com.pokedaisy.app.companion.ui.LibraryTool("COLLECTION", "COLLECTION", "Every Pokémon in all your saves, in one list", nf.badge(nf.SAVE_EDITOR_3DS) ?: nf.badge(nf.SAVE_EDITOR_GB) ?: nf.badge(nf.SAVE_COLLECTION)) {
                 startActivity(Intent(this, SaveEditorActivity::class.java).putExtra(SaveEditorActivity.EXTRA_COLLECTION, true))
             },
-        ) + kitTools() + pcGameTools()
+            com.pokedaisy.app.companion.ui.LibraryTool("VIEW", "LOOK AT A SAVE", "Brilliant Diamond or Shining Pearl, from a file", nf.badge(nf.SAVE_VIEW)) {
+                startActivity(Intent(this, SaveViewActivity::class.java))
+            },
+        ).let { it + vaultTool() + kitTools() }.sortedBy { com.pokedaisy.app.companion.ui.toolPlace(it.id) } + pcGameTools()
+    }
+
+    /** THE VAULT (FeatureFlags.vault). */
+    private fun vaultTool(): List<com.pokedaisy.app.companion.ui.LibraryTool> {
+        if (!FeatureFlags.vault(this)) return emptyList()
+        val nf = com.pokedaisy.app.companion.NewFeatures
+        return listOf(
+            com.pokedaisy.app.companion.ui.LibraryTool("VAULT", "VAULT", "Keep Pokémon outside your games", nf.badge(nf.VAULT)) {
+                startActivity(Intent(this, VaultActivity::class.java))
+            },
+        )
     }
 
     /** GAME KITS (FeatureFlags.gameKits): the official kits to GET and the player's own, on Settings' GAME KITS page alone. */
@@ -881,6 +897,8 @@ class LibraryActivity : ComponentActivity() {
 
     private var renaming by mutableStateOf<File?>(null)
     private var deleting by mutableStateOf<File?>(null)
+    /** RESET COVER asks first: the cover the player picked is gone after it. */
+    private var resettingCover by mutableStateOf<File?>(null)
 
     @Composable
     private fun LibraryScreen() {
@@ -1292,10 +1310,12 @@ class LibraryActivity : ComponentActivity() {
             if (working > 0) com.pokedaisy.app.companion.ui.LoadingWindow()
 
             backupPick?.let { b ->
-                LibraryRestoreBackupDialog(b.files, ::backupLabel, m,
-                    onPick = { backupPick = null; readBackup(b.rom, it) },
-                    onDismiss = { backupPick = null },
-                )
+                LibraryBackupsDialog(b.backups, b.hasSave, m, small, LibraryBackupActions(
+                    restore = { backupPick = null; readBackup(b.rom, it) },
+                    keep = { from, name -> changeBackups(b.rom, tr("Backup kept as {0}", name)) { keep(from?.source, name) } },
+                    rename = { from, name -> changeBackups(b.rom, null) { rename(from.source, name) } },
+                    delete = { from -> changeBackups(b.rom, tr("Backup deleted")) { delete(from.source) } },
+                ), onDismiss = { backupPick = null })
             }
 
             saveImports.pending?.let { p ->
@@ -1315,6 +1335,17 @@ class LibraryActivity : ComponentActivity() {
                     warnAboutGbaSize = n3dsId == null && GameSaves.kind(size) == null, keptInFolder = n3dsId != null,
                     onDismiss = { saveImports.dismiss(p) },
                     onConfirm = { saveImports.confirm(p)?.let(::loadSave) },
+                )
+            }
+
+            resettingCover?.let { rom ->
+                OptionConfirm(
+                    title = tr("RESET COVER?"),
+                    message = tr("{0}: the cover you picked goes, and the automatic one comes back.", romLabel(rom)),
+                    confirmLabel = tr("RESET"),
+                    m = m,
+                    onDismiss = { resettingCover = null },
+                    onConfirm = { resettingCover = null; resetCover(rom) },
                 )
             }
 
@@ -1582,7 +1613,7 @@ class LibraryActivity : ComponentActivity() {
      * open menu updated when it changes. */
     private fun checkSaveTools(rom: File) {
         val key = rom.absolutePath
-        UiWork.run({ if (SavesLocation.saveFor(this, prefs, rom).isFile) SaveGlances.tools(rom) else emptyList() }, heavy = true) { result ->
+        UiWork.run({ if (SaveFileEdits.saveOf(this, prefs, rom).isFile) SaveGlances.tools(rom) else emptyList() }, heavy = true) { result ->
             val tools = result.getOrDefault(emptyList())
             if (menuSaveTools[key] != tools) {
                 menuSaveTools[key] = tools
@@ -1633,7 +1664,7 @@ class LibraryActivity : ComponentActivity() {
             add(RomMenuItem(tr("REPLACE COVER"), Icons.Filled.Search, opens = true) { coverError = null; coverPickerFor = rom })
             add(RomMenuItem(tr("SET COVER"), LibraryIcons.Image, opens = true) { pendingCoverTarget = rom; pickCoverImage.launch("image/*") })
             if (prefs.romCoverManual(rom)) {
-                add(RomMenuItem(tr("RESET COVER"), Icons.Filled.Refresh) { resetCover(rom) })
+                add(RomMenuItem(tr("RESET COVER"), Icons.Filled.Refresh, opens = true) { resettingCover = rom })
             }
             // Two to four GBA games on one link cable (LinkActivity): trades, battles, record mixing between them.
             if (rom.extension.lowercase() !in setOf("gb", "gbc", "nds") && !is3dsRom(rom)) {
@@ -1648,12 +1679,17 @@ class LibraryActivity : ComponentActivity() {
                 tr("EXPORT SAVE"), LibraryIcons.Save, opens = true,
                 badge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.EXPORT_SAVE),
             ) { startExportSave(rom) })
-            add(RomMenuItem(tr("RESTORE BACKUP"), LibraryIcons.History, opens = true) { showBackups(rom) })
+            add(RomMenuItem(
+                tr("RESTORE BACKUP"), LibraryIcons.History, opens = true,
+                badge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.NAMED_BACKUPS),
+            ) { showBackups(rom) })
             // CLOUD SYNC (hidden): this game's cloud saves and whether it syncs.
             if (com.pokedaisy.app.cloud.Cloud.active(this@LibraryActivity)) addAll(cloudMenuItems(rom))
             // The save's party and PC boxes, read (and edited) from the file: Gen 3's, Diamond / Pearl / Platinum / HeartGold /
-            // SoulSilver's and Black / White's (with their sequels).
-            if (!is3dsRom(rom) && (rom.extension.lowercase() !in setOf("gb", "gbc", "nds") || SaveFileEdits.isDsEditable(rom) || SaveFileEdits.isGen5(rom))) {
+            // SoulSilver's, Black / White's (with their sequels), Red / Blue / Yellow's and Gold / Silver / Crystal's.
+            if ((!is3dsRom(rom) && rom.extension.lowercase() !in setOf("gb", "gbc", "nds") || SaveFileEdits.isDsEditable(rom) || SaveFileEdits.isGen5(rom) ||
+                    // A Game Boy or 3DS game once [checkSaveTools] knows its cart (read off this thread).
+                    menuSaveTools[rom.absolutePath]?.isNotEmpty() == true)) {
                 add(RomMenuItem(tr("SAVE EDITOR"), LibraryIcons.Inventory2, opens = true) {
                     startActivity(Intent(this@LibraryActivity, SaveEditorActivity::class.java).putExtra(SaveEditorActivity.EXTRA_ROM, rom.absolutePath))
                 })
@@ -1682,9 +1718,9 @@ class LibraryActivity : ComponentActivity() {
             if (FeatureFlags.n3ds() && rom.extension.lowercase() in com.pokedaisy.app.n3ds.N3dsCart.EXTENSIONS) {
                 add(RomMenuItem(tr("TEXTURE PACK"), LibraryIcons.Image, opens = true) { showTexturePack(rom) })
             }
-            // The game's cheats, on Settings' CHEATS page (none for a 3DS or Game Boy game yet: nothing would run them; a Yellow
+            // The game's cheats, on Settings' CHEATS page (none for a Game Boy game: nothing would run them; a Yellow
             // Legacy player's GameShark code was taken and did nothing, a 1.7.0 report).
-            if (!is3dsRom(rom) && rom.extension.lowercase() !in setOf("gb", "gbc")) add(RomMenuItem(tr("CHEATS"), LibraryIcons.Code, opens = true) {
+            if (rom.extension.lowercase() !in setOf("gb", "gbc")) add(RomMenuItem(tr("CHEATS"), LibraryIcons.Code, opens = true) {
                 startActivity(Intent(this@LibraryActivity, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_CHEATS_ROM, rom.absolutePath))
             })
             // A shortcut straight into the game, on Android's home screen (GitHub #182).
@@ -1929,6 +1965,7 @@ class LibraryActivity : ComponentActivity() {
     }
 
     private fun launch(rom: File) {
+        if (!NativeCode.runs) { AppToast.show(this, NativeCode.whyNot(), long = true); return }
         // Its art, ready for the game's own loading screen.
         kotlin.concurrent.thread(name = "pokedaisy-loading-art", isDaemon = true) { LoadingArt.read(this, rom) }
         // The game puts its own window on the second screen.
@@ -1972,14 +2009,14 @@ class LibraryActivity : ComponentActivity() {
      * imported before an API key was set, or before this feature existed,
      * catch up. Runs entirely off the UI thread: hashing + fetching several
      * ROMs in a row is real work (see generateAutoCoverBlocking's doc). */
-    private fun backfillCovers() {
+    private fun backfillCovers(quiet: Boolean = false) {
         Thread({
             val ss = CoverArtSync.ScreenScraperPass.of(prefs)
             val roms = listRoms()
             val missing = roms.filterNot { rom -> coverFile(rom).let { it.isFile && it.length() > 0 } }.mapTo(HashSet()) { it.absolutePath }
             // Counted over the games with no cover yet, the only ones that take time.
             val task = if (missing.isEmpty() || BackgroundTasks.running(BackgroundTasks.COVERS)) null
-                else BackgroundTasks.Task(BackgroundTasks.NEW_COVERS, tr("FETCHING COVERS")).also { t -> runOnUiThread { BackgroundTasks.show(t) } }
+                else BackgroundTasks.Task(BackgroundTasks.NEW_COVERS, tr("FETCHING COVERS"), quiet).also { t -> runOnUiThread { BackgroundTasks.show(t) } }
             var any = false
             var fetched = 0
             var done = 0
@@ -2070,7 +2107,7 @@ class LibraryActivity : ComponentActivity() {
         if (problem == null) return
         val message = when (problem.failure) {
             SaveImportFlow.Failure.UNREADABLE -> tr("Couldn't read {0}", problem.fileName)
-            SaveImportFlow.Failure.TOO_LARGE -> tr("{0} is too big to be a GBA save", problem.fileName)
+            SaveImportFlow.Failure.TOO_LARGE -> tr("{0} is too big for a save file. Another emulator's save state can't be loaded: save inside the game there, then pick that save.", problem.fileName)
         }
         AppToast.show(this, message, long = true)
     }
@@ -2078,54 +2115,36 @@ class LibraryActivity : ComponentActivity() {
     /** A 3DS game: its save is the app's own `main` (no save file beside the ROM, no GBA link cable, cheats or editor yet). */
     private fun is3dsRom(rom: File) = FeatureFlags.n3ds() && rom.extension.lowercase() in com.pokedaisy.app.n3ds.N3dsCart.EXTENSIONS
 
-    /** Every backup of [rom]'s save: the ones each start takes ([SaveBackups]) and LOAD SAVE's. */
+    /** Every backup of [rom]'s save: the named ones, the ones each start takes ([SaveBackups]) and LOAD SAVE's. */
     private fun showBackups(rom: File) {
-        // A 3DS game's are the copies of its `main` taken before each start and each LOAD SAVE (N3dsSaves).
-        if (is3dsRom(rom)) {
-            whileWorking({ n3dsTitleId(rom)?.let { com.pokedaisy.app.n3ds.N3dsSaves.backups(this, it) }.orEmpty() }) { result ->
-                val files = result.getOrDefault(emptyList())
-                if (files.isEmpty()) AppToast.show(this, tr("No backups of this game's save yet"), long = true)
-                else backupPick = BackupPick(rom, files)
-            }
-            return
-        }
         // Off the UI thread: it lists the whole saves folder (a RetroArch one can hold thousands of files).
-        whileWorking({
-            val save = SavesLocation.saveFor(this, prefs, rom)
-            val dir = save.parentFile ?: SavesLocation.dir(this, prefs)
-            GameSaves.restoreBackups(
-                dir.absoluteFile.toOkioPath(),
-                RomArchive.saveNames(rom),
-                SaveBackups.list(save).map { it.absoluteFile.toOkioPath() },
-                GameSaves.RestoreBackupOrder.DATED_NAME,
-            ).map { File(it.toString()) }
-        }) { result ->
-            val files = result.getOrDefault(emptyList())
-            if (files.isEmpty()) {
+        whileWorking({ GameBackups.of(this, prefs, rom).list() }) { result ->
+            val found = result.getOrNull()
+            // With a save there's always one to name, so the window opens before the first backup too.
+            if (found == null || (found.backups.isEmpty() && !found.hasSave)) {
+                backupPick = null
                 AppToast.show(this, tr("No backups of this game's save yet"), long = true)
             } else {
-                backupPick = BackupPick(rom, files)
+                backupPick = BackupPick(rom, found.backups, found.hasSave)
             }
         }
     }
 
-    /** `2026-10-07 23:35  FLASH 128K` from `<game>.backup-20261007-233512.srm`. */
-    private fun backupLabel(f: File): String {
-        // A 3DS game's backup is `<time>/main`: the folder carries the time.
-        val stamp = if (f.name == "main") f.parentFile?.name.orEmpty() else f.name.substringAfter(".backup-").substringBefore('.')
-        val date = runCatching {
-            val d = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).parse(stamp)!!
-            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(d)
-        }.getOrDefault(f.name)
-        return date + (GameSaves.kind(f.length())?.let { "  $it" } ?: "")
+    /** A backup named, renamed or deleted, then the list read again: [done] says so. */
+    private fun changeBackups(rom: File, done: String?, change: GameBackups.() -> Unit) {
+        whileWorking({ GameBackups.of(this, prefs, rom).change() }) { result ->
+            val message = if (result.isSuccess) done else tr("That didn't work: the backups are as they were. Is the storage full?")
+            message?.let { AppToast.show(this, it, long = result.isFailure) }
+            showBackups(rom)
+        }
     }
 
     /** A backup goes through LOAD SAVE's own confirm, so the current save is kept too. */
-    private fun readBackup(rom: File, f: File) {
+    private fun readBackup(rom: File, backup: LibraryBackup<File>) {
         val pick = saveImports.begin(rom) ?: return
         Thread({
-            val bytes = runCatching { GameSaves.readPicked(f.source()) }.getOrNull()
-            runOnUiThread { reportSaveRead(saveImports.ready(pick, bytes, f.name)) }
+            val bytes = runCatching { GameSaves.readPicked(backup.source.source()) }.getOrNull()
+            runOnUiThread { reportSaveRead(saveImports.ready(pick, bytes, backup.name ?: backup.source.name)) }
         }, "pokedaisy-read-backup").apply { isDaemon = true; start() }
     }
 
@@ -2410,7 +2429,7 @@ class LibraryActivity : ComponentActivity() {
 
     /** Every window over the main screen (pass keys to them, not the launcher). */
     private val libraryDialogOpen
-        get() = searching || library.dialog != null || suspectKit != null || kitBlockNotice != null || addMenu || renaming != null || deleting != null || gameInfo != null || coverPickerFor != null ||
+        get() = searching || library.dialog != null || suspectKit != null || kitBlockNotice != null || addMenu || renaming != null || deleting != null || resettingCover != null || gameInfo != null || coverPickerFor != null ||
             pendingImport != null || patcher.flow.step != null || randomizer.step != null || texturePack != null || wiiKeysFor != null || encryptedDs != null || cutShortDs != null || encrypted3ds != null || packView != null || saveImports.pending != null || saveImports.importing != null || backupPick != null || updates.release != null || crashAsk ||
             (expandIntro && !crashAsk) || customizeIntroShown || battleStyleIntroShown || ssIntroShown || whatsNewShown || supportShown || seasonalShown ||
             raProxyAskShown || saveToolsFor != null
@@ -3091,6 +3110,9 @@ class LibraryActivity : ComponentActivity() {
             raKey = prefs.raWebApiKey.orEmpty()
             keySaved = prefs.steamGridDbApiKey != null || prefs.raWebApiKey != null
             ssLogin = ScreenScraperLogin.of(prefs)
+            readToMe = prefs.readAloud != com.pokedaisy.app.companion.ReadAloudMode.OFF
+            // Android's own high contrast text; a version that won't say counts as off.
+            wantsContrast = runCatching { android.provider.Settings.Secure.getInt(contentResolver, "high_text_contrast_enabled", 0) == 1 }.getOrDefault(false)
         }
         secondScreen.dismiss()
         launcherOn = false
@@ -3118,6 +3140,10 @@ class LibraryActivity : ComponentActivity() {
             onBack = { s.flow.back(page) },
             onScreenScraperSignIn = { s.ssLogin.signIn(prefs, { r -> runOnUiThread { r() } }) { startMediaSync(s.covers) } },
             onScreenScraperSignOut = { s.ssLogin.signOut(prefs) },
+            onReadToMe = { on ->
+                prefs.readAloud = if (on) com.pokedaisy.app.companion.ReadAloudMode.ALWAYS else com.pokedaisy.app.companion.ReadAloudMode.OFF
+                s.readToMe = on
+            },
             onCustomize = { startActivity(Intent(this, CustomizeActivity::class.java)) },
             buttonRequest = { btn ->
                 val dir = controlsDir
@@ -3269,6 +3295,8 @@ class LibraryActivity : ComponentActivity() {
     private var scanningFolder = false
     /** A scan was asked for while one ran: run it once that one is done. */
     private var rescanAgain = false
+    /** That next scan is one nobody asked for. */
+    private var rescanAgainQuiet = false
     /** The Refresh button is waiting on a scan to say what it found. */
     private var reportScan = false
 
@@ -3317,11 +3345,29 @@ class LibraryActivity : ComponentActivity() {
         }, "pokedaisy-best-effort").apply { isDaemon = true; start() }
     }
 
-    private fun rescanRomsFolder(s: SetupState? = null) {
+    /** The library came up: the linked folders again for new games, with nothing on screen about it. LOOK FOR NEW GAMES off:
+     * only when the list it has can't stand ([RomFolder.owesScan]). */
+    private fun lookForNewGames() {
+        if (prefs.findNewGames || prefs.romsFolders.isEmpty()) return rescanRomsFolder(quiet = true)
+        Thread({
+            if (RomFolder.owesScan(this, prefs)) runOnUiThread { rescanRomsFolder(quiet = true) }
+            else {
+                RomFolder.checkImported(this)
+                runOnUiThread { bump() }
+            }
+        }, "pokedaisy-rom-check").apply { isDaemon = true; start() }
+    }
+
+    /** [quiet]: nobody asked, so no progress window for the scan, the names or the covers of what it finds. */
+    private fun rescanRomsFolder(s: SetupState? = null, quiet: Boolean = false) {
         // Setup's own scan always runs (RomFolder.scan queues it behind a running one).
         // Another during a scan (a folder just linked, a Refresh) runs once that one is done: the running one read the
         // folders as it started, so a folder linked meanwhile went unscanned (Discord, 1.7.0: 0 games found on linking).
-        if (scanningFolder && s == null) { rescanAgain = true; return }
+        if (scanningFolder && s == null) {
+            rescanAgainQuiet = quiet && (rescanAgainQuiet || !rescanAgain)
+            rescanAgain = true
+            return
+        }
         if (prefs.romsFolders.isEmpty()) {
             // Nothing linked: just the imported ROMs' NOT SUPPORTED verdicts.
             Thread({
@@ -3334,10 +3380,10 @@ class LibraryActivity : ComponentActivity() {
         s?.scanning = true
         s?.checked = 0
         s?.toCheck = 0
-        // Its progress, outside setup (which draws its own): at once over an empty library, else once there's a file to read.
+        // Its progress, outside setup (which draws its own; [quiet]: only on an empty library's page): at once over an empty library, else once there's a file to read.
         var task: BackgroundTasks.Task? = null   // main thread only
         fun showScan() {
-            if (s == null && task == null) task = BackgroundTasks.start(BackgroundTasks.GAMES, tr("LOOKING FOR GAMES…"))
+            if (s == null && task == null) task = BackgroundTasks.start(BackgroundTasks.GAMES, tr("LOOKING FOR GAMES…"), quiet)
         }
         if (s == null && listRoms().isEmpty()) showScan()
         Thread({
@@ -3369,20 +3415,27 @@ class LibraryActivity : ComponentActivity() {
                 s?.found = found
                 // Shown on while the games are named ([nameGames]), which takes the window over.
                 task?.let { BackgroundTasks.finish(it, gamesLabel(listRoms().size)) }
-                if (rescanAgain) { rescanAgain = false; rescanRomsFolder(); bump(); return@runOnUiThread }
+                if (rescanAgain) {
+                    val q = rescanAgainQuiet
+                    rescanAgain = false
+                    rescanAgainQuiet = false
+                    rescanRomsFolder(quiet = q)
+                    bump()
+                    return@runOnUiThread
+                }
                 if (reportScan) {
                     reportScan = false
                     showRefreshToast(refreshResult(result))
                 }
                 bump()
             }
-            val named = nameGames(roms)
+            val named = nameGames(roms, quiet)
             val foundNamed = if (named && s != null) RomFolder.found(this, prefs).map(::romLabel) else null
             runOnUiThread {
                 if (foundNamed != null && s?.found != null) s.found = foundNamed
                 if (named) bump()
                 // Covers look games up by their names.
-                if (result.added.isNotEmpty()) backfillCovers()
+                if (result.added.isNotEmpty()) backfillCovers(quiet)
             }
         }, "pokedaisy-rom-scan").apply { isDaemon = true; start() }
     }
@@ -3394,17 +3447,17 @@ class LibraryActivity : ComponentActivity() {
     private fun identifyGames() {
         Thread({
             val roms = listRoms() + RomFolder.hiddenRoms(this, prefs)
-            if (nameGames(roms)) runOnUiThread { bump() }
+            if (nameGames(roms, quiet = true)) runOnUiThread { bump() }
         }, "pokedaisy-game-titles").apply { isDaemon = true; start() }
     }
 
     /** [GameTitles.identify], its progress in the floating window (new DS carts are read whole: minutes on a slow card). Blocking. */
-    private fun nameGames(roms: List<File>): Boolean {
+    private fun nameGames(roms: List<File>, quiet: Boolean): Boolean {
         var task: BackgroundTasks.Task? = null
         val named = GameTitles.identify(this, roms) { done, total, rom ->
             // Setup is up: it never waits for this, nor shows it.
             if (setup != null) return@identify
-            val t = task ?: BackgroundTasks.Task(BackgroundTasks.GAMES, tr("NAMING YOUR GAMES…")).also { t -> task = t; runOnUiThread { BackgroundTasks.show(t) } }
+            val t = task ?: BackgroundTasks.Task(BackgroundTasks.GAMES, tr("NAMING YOUR GAMES…"), quiet).also { t -> task = t; runOnUiThread { BackgroundTasks.show(t) } }
             val label = romLabel(rom)
             runOnUiThread { t.progress(done, total, label) }
         }

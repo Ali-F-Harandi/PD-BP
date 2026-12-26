@@ -1,5 +1,5 @@
 diff --git a/CMakeModules/GenerateBuildInfo.cmake b/CMakeModules/GenerateBuildInfo.cmake
-index a0f5a9266..b5b2a90b4 100644
+index a0f5a92..b5b2a90 100644
 --- a/CMakeModules/GenerateBuildInfo.cmake
 +++ b/CMakeModules/GenerateBuildInfo.cmake
 @@ -8,16 +8,21 @@ macro(generate_build_info)
@@ -49,7 +49,7 @@ index a0f5a9266..b5b2a90b4 100644
          endif()
      endif()
 diff --git a/CMakeModules/GenerateSCMRev.cmake b/CMakeModules/GenerateSCMRev.cmake
-index b9a936495..0d9cbb6b6 100644
+index b9a9364..0d9cbb6 100644
 --- a/CMakeModules/GenerateSCMRev.cmake
 +++ b/CMakeModules/GenerateSCMRev.cmake
 @@ -1,10 +1,10 @@
@@ -92,7 +92,7 @@ index b9a936495..0d9cbb6b6 100644
 -configure_file("${CMAKE_SOURCE_DIR}/src/common/scm_rev.cpp.in" "scm_rev.cpp" @ONLY)
 +configure_file("${PROJECT_SOURCE_DIR}/src/common/scm_rev.cpp.in" "scm_rev.cpp" @ONLY)
 diff --git a/externals/CMakeLists.txt b/externals/CMakeLists.txt
-index cfb63c3d4..800931c33 100644
+index cfb63c3..800931c 100644
 --- a/externals/CMakeLists.txt
 +++ b/externals/CMakeLists.txt
 @@ -26,15 +26,15 @@ if (USE_SYSTEM_BOOST)
@@ -146,7 +146,7 @@ index cfb63c3d4..800931c33 100644
      endif()
  
 diff --git a/externals/cmake-modules/GetGitRevisionDescription.cmake b/externals/cmake-modules/GetGitRevisionDescription.cmake
-index 087f5deea..b129af09c 100644
+index 087f5de..b129af0 100644
 --- a/externals/cmake-modules/GetGitRevisionDescription.cmake
 +++ b/externals/cmake-modules/GetGitRevisionDescription.cmake
 @@ -94,7 +94,7 @@ function(git_branch_name _var)
@@ -168,7 +168,7 @@ index 087f5deea..b129af09c 100644
  		res
  		OUTPUT_VARIABLE
 diff --git a/src/common/CMakeLists.txt b/src/common/CMakeLists.txt
-index 13ca627b7..c68c3489c 100644
+index 13ca627..c68c348 100644
 --- a/src/common/CMakeLists.txt
 +++ b/src/common/CMakeLists.txt
 @@ -120,7 +120,7 @@ add_library(citra_common STATIC EXCLUDE_FROM_ALL
@@ -180,8 +180,37 @@ index 13ca627b7..c68c3489c 100644
  
  if (UNIX AND NOT APPLE)
    target_sources(citra_common PRIVATE
+diff --git a/src/core/arm/exception_handler.cpp b/src/core/arm/exception_handler.cpp
+index dd7b4b5..edcba04 100644
+--- a/src/core/arm/exception_handler.cpp
++++ b/src/core/arm/exception_handler.cpp
+@@ -4,6 +4,7 @@
+ 
+ #include "core/arm/exception_handler.h"
+ 
++#include <chrono>
+ #include <fmt/format.h>
+ #include "common/logging/log.h"
+ #include "core/arm/arm_interface.h"
+@@ -109,6 +110,16 @@ void LogException(System& system, ExceptionType type) {
+     if (g_ignore_exceptions_for_session) {
+         return;
+     }
++    // PokeDaisy: once per crash. The rest of the slice runs on at the bad address, hundreds of reports
++    // that pushed everything before the crash out of the log.
++    static std::chrono::steady_clock::time_point last{};
++    const auto now = std::chrono::steady_clock::now();
++    const bool again = last.time_since_epoch().count() != 0 && now - last < std::chrono::seconds(1);
++    last = now;
++    if (again) {
++        system.SetStatus(System::ResultStatus::ErrorCoreExceptionRaised);
++        return;
++    }
+ 
+     auto& core = system.GetRunningCore();
+     auto& memory = system.Memory();
 diff --git a/src/core/memory.cpp b/src/core/memory.cpp
-index fb437ffbb..c041f771c 100644
+index fb437ff..c041f77 100644
 --- a/src/core/memory.cpp
 +++ b/src/core/memory.cpp
 @@ -7,10 +7,12 @@
@@ -249,7 +278,7 @@ index fb437ffbb..c041f771c 100644
  #ifdef ENABLE_GDBSTUB
          if (GDBStub::CheckBreakpoint(vaddr, sizeof(T), GDBStub::BreakpointType::Write)) {
 diff --git a/src/video_core/gpu.cpp b/src/video_core/gpu.cpp
-index f0c71d88b..453c4c3df 100644
+index f0c71d8..453c4c3 100644
 --- a/src/video_core/gpu.cpp
 +++ b/src/video_core/gpu.cpp
 @@ -29,6 +29,7 @@
@@ -271,7 +300,7 @@ index f0c71d88b..453c4c3df 100644
          "GPU::VBlankCallback",
          [this](uintptr_t user_data, s64 cycles_late) { VBlankCallback(user_data, cycles_late); });
 diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
-index 212ba3f0e..4fa11fc85 100644
+index 212ba3f..4fa11fc 100644
 --- a/src/video_core/pica/pica_core.cpp
 +++ b/src/video_core/pica/pica_core.cpp
 @@ -32,6 +32,7 @@
@@ -486,7 +515,7 @@ index 212ba3f0e..4fa11fc85 100644
      DrawBox box;
      if (!SmallDrawBox(is_indexed, box)) {
 diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
-index eebc1bcd6..d0f39107a 100644
+index eebc1bc..d0f3910 100644
 --- a/src/video_core/pica/pica_core.h
 +++ b/src/video_core/pica/pica_core.h
 @@ -315,6 +315,10 @@ private:
@@ -514,7 +543,7 @@ index eebc1bcd6..d0f39107a 100644
      /// and its vertex shader; for a clear done by drawing only over what the fragments go by
 diff --git a/src/video_core/pk_frame_skip.h b/src/video_core/pk_frame_skip.h
 new file mode 100644
-index 000000000..d3eb42646
+index 0000000..d3eb426
 --- /dev/null
 +++ b/src/video_core/pk_frame_skip.h
 @@ -0,0 +1,254 @@
@@ -774,7 +803,7 @@ index 000000000..d3eb42646
 +} // namespace VideoCore
 diff --git a/src/video_core/pk_zoom.h b/src/video_core/pk_zoom.h
 new file mode 100644
-index 000000000..1ac18b1a7
+index 0000000..1ac18b1
 --- /dev/null
 +++ b/src/video_core/pk_zoom.h
 @@ -0,0 +1,38 @@
@@ -817,7 +846,7 @@ index 000000000..1ac18b1a7
 +
 +} // namespace VideoCore::PkZoom
 diff --git a/src/video_core/rasterizer_accelerated.cpp b/src/video_core/rasterizer_accelerated.cpp
-index 0e63e0f9a..3580873cc 100644
+index 0e63e0f..3580873 100644
 --- a/src/video_core/rasterizer_accelerated.cpp
 +++ b/src/video_core/rasterizer_accelerated.cpp
 @@ -273,7 +273,9 @@ void RasterizerAccelerated::SyncDrawUniforms() {
@@ -832,7 +861,7 @@ index 0e63e0f9a..3580873cc 100644
                               raw_clip_coef.z.ToFloat32(), raw_clip_coef.w.ToFloat32()};
          vs_data_dirty = true;
 diff --git a/src/video_core/rasterizer_accelerated.h b/src/video_core/rasterizer_accelerated.h
-index c0d694ba3..b1affa08f 100644
+index c0d694b..b1affa0 100644
 --- a/src/video_core/rasterizer_accelerated.h
 +++ b/src/video_core/rasterizer_accelerated.h
 @@ -26,6 +26,9 @@ public:
@@ -846,7 +875,7 @@ index c0d694ba3..b1affa08f 100644
      /// The console's shape of the top screen over the shape it is shown at, see
      /// Pica::PicaCore::WideScales
 diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
-index 260e58ad8..42c057b92 100644
+index 260e58a..42c057b 100644
 --- a/src/video_core/rasterizer_cache/rasterizer_cache.h
 +++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
 @@ -2303,6 +2303,7 @@ bool RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
@@ -913,7 +942,7 @@ index 260e58ad8..42c057b92 100644
          if (region_owner.IsRegionValid(invalid_interval)) {
              region_owner.modification_tick++;
 diff --git a/src/video_core/rasterizer_cache/rasterizer_cache_base.h b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
-index cb9607f71..b67d4bbd6 100644
+index cb9607f..b67d4bb 100644
 --- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
 +++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
 @@ -274,7 +274,8 @@ private:
@@ -927,7 +956,7 @@ index cb9607f71..b67d4bbd6 100644
      /// Uploads a custom texture identified with hash to the target surface
      bool UploadCustomSurface(SurfaceId surface_id, SurfaceInterval interval);
 diff --git a/src/video_core/rasterizer_cache/surface_base.h b/src/video_core/rasterizer_cache/surface_base.h
-index 3798adcac..7edd75b4b 100644
+index 3798adc..7edd75b 100644
 --- a/src/video_core/rasterizer_cache/surface_base.h
 +++ b/src/video_core/rasterizer_cache/surface_base.h
 @@ -69,10 +69,16 @@ public:
@@ -966,7 +995,7 @@ index 3798adcac..7edd75b4b 100644
      std::array<u8, 4> fill_data{};
      u64 modification_tick = 1;
 diff --git a/src/video_core/rasterizer_cache/utils.cpp b/src/video_core/rasterizer_cache/utils.cpp
-index bcdbddcd4..296378283 100644
+index bcdbddc..2963782 100644
 --- a/src/video_core/rasterizer_cache/utils.cpp
 +++ b/src/video_core/rasterizer_cache/utils.cpp
 @@ -72,6 +72,42 @@ void EncodeTexture(const SurfaceParams& surface_info, PAddr start_addr, PAddr en
@@ -1013,7 +1042,7 @@ index bcdbddcd4..296378283 100644
                     std::span<u8> source, std::span<u8> dest, bool convert) {
      const PixelFormat format = surface_info.pixel_format;
 diff --git a/src/video_core/rasterizer_cache/utils.h b/src/video_core/rasterizer_cache/utils.h
-index d36fe2def..ecc403be8 100644
+index d36fe2d..ecc403b 100644
 --- a/src/video_core/rasterizer_cache/utils.h
 +++ b/src/video_core/rasterizer_cache/utils.h
 @@ -118,6 +118,12 @@ void EncodeTexture(const SurfaceParams& surface_info, PAddr start_addr, PAddr en
@@ -1030,7 +1059,7 @@ index d36fe2def..ecc403be8 100644
   * Puts tiled ETC1 data into the blocks a GPU decodes (ETC2 RGB8, of which ETC1 is a part), in
   * rows from the top of the picture (see SurfaceBase::keeps_etc_blocks). Half a byte a pixel.
 diff --git a/src/video_core/rasterizer_interface.h b/src/video_core/rasterizer_interface.h
-index fa41f355d..d6670a209 100644
+index fa41f35..d6670a2 100644
 --- a/src/video_core/rasterizer_interface.h
 +++ b/src/video_core/rasterizer_interface.h
 @@ -56,6 +56,9 @@ public:
@@ -1044,7 +1073,7 @@ index fa41f355d..d6670a209 100644
      virtual void FlushAll() = 0;
  
 diff --git a/src/video_core/renderer_base.cpp b/src/video_core/renderer_base.cpp
-index 492f1f150..f3a874f54 100644
+index 492f1f1..f3a874f 100644
 --- a/src/video_core/renderer_base.cpp
 +++ b/src/video_core/renderer_base.cpp
 @@ -123,7 +123,13 @@ Common::ResolutionScale RendererBase::GetBottomResolutionScaleFactor() {
@@ -1063,7 +1092,7 @@ index 492f1f150..f3a874f54 100644
  
  void RendererBase::GovernResolution() {
 diff --git a/src/video_core/renderer_base.h b/src/video_core/renderer_base.h
-index abcc50785..7a1fd1d89 100644
+index abcc507..7a1fd1d 100644
 --- a/src/video_core/renderer_base.h
 +++ b/src/video_core/renderer_base.h
 @@ -146,6 +146,21 @@ public:
@@ -1089,7 +1118,7 @@ index abcc50785..7a1fd1d89 100644
      /// The part of EndFrame that is the GPU's, see ComposeFrame
      void EndGpuFrame();
 diff --git a/src/video_core/renderer_software/sw_rasterizer.cpp b/src/video_core/renderer_software/sw_rasterizer.cpp
-index 1e82f8766..5fb02fc49 100644
+index 1e82f87..5fb02fc 100644
 --- a/src/video_core/renderer_software/sw_rasterizer.cpp
 +++ b/src/video_core/renderer_software/sw_rasterizer.cpp
 @@ -561,6 +561,16 @@ std::array<Common::Vec4<u8>, 4> RasterizerSoftware::TextureColor(
@@ -1111,7 +1140,7 @@ index 1e82f8766..5fb02fc49 100644
          }
 diff --git a/src/video_core/renderer_vulkan/pk_ahead.h b/src/video_core/renderer_vulkan/pk_ahead.h
 new file mode 100644
-index 000000000..04d82c5e4
+index 0000000..04d82c5
 --- /dev/null
 +++ b/src/video_core/renderer_vulkan/pk_ahead.h
 @@ -0,0 +1,133 @@
@@ -1249,7 +1278,7 @@ index 000000000..04d82c5e4
 +
 +} // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.cpp b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
-index f22cfdda3..db7842c10 100644
+index f22cfdd..db7842c 100644
 --- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
 +++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
 @@ -19,6 +19,8 @@
@@ -1338,7 +1367,7 @@ index f22cfdda3..db7842c10 100644
          scheduler.Wait(previous_game_frame_tick);
      }
 diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.h b/src/video_core/renderer_vulkan/renderer_vulkan.h
-index 3ae0d3ea7..fb7575fe7 100644
+index 3ae0d3e..fb7575f 100644
 --- a/src/video_core/renderer_vulkan/renderer_vulkan.h
 +++ b/src/video_core/renderer_vulkan/renderer_vulkan.h
 @@ -131,6 +131,19 @@ public:
@@ -1389,7 +1418,7 @@ index 3ae0d3ea7..fb7575fe7 100644
      vk::ClearColorValue clear_color{};
  
 diff --git a/src/video_core/renderer_vulkan/vk_blit_helper.cpp b/src/video_core/renderer_vulkan/vk_blit_helper.cpp
-index 937daa8f4..6ffd0e070 100644
+index 937daa8..6ffd0e0 100644
 --- a/src/video_core/renderer_vulkan/vk_blit_helper.cpp
 +++ b/src/video_core/renderer_vulkan/vk_blit_helper.cpp
 @@ -521,10 +521,36 @@ std::optional<Common::Vec2i> BlitHelper::CopyStencil(Surface& source) {
@@ -1432,7 +1461,7 @@ index 937daa8f4..6ffd0e070 100644
                        aspect = source.Aspect(), access = source.AccessFlags(),
                        stages = source.PipelineStageFlags()](vk::CommandBuffer cmdbuf) {
 diff --git a/src/video_core/renderer_vulkan/vk_blit_helper.h b/src/video_core/renderer_vulkan/vk_blit_helper.h
-index 80f131d02..17b0c5036 100644
+index 80f131d..17b0c50 100644
 --- a/src/video_core/renderer_vulkan/vk_blit_helper.h
 +++ b/src/video_core/renderer_vulkan/vk_blit_helper.h
 @@ -129,6 +129,7 @@ private:
@@ -1444,7 +1473,7 @@ index 80f131d02..17b0c5036 100644
      u64 stencil_capacity{};
      /// The shaders that read the stencil from that copy, and their pipelines
 diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
-index 2c1209188..565769bc3 100644
+index 2c12091..1f41a1a 100644
 --- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
 +++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
 @@ -125,6 +125,7 @@ std::atomic_bool background_builds_throttled{false};
@@ -1720,17 +1749,17 @@ index 2c1209188..565769bc3 100644
 +                vk::UniquePipeline made;
 +                const vk::Result part_result = CreatePipeline(part_cache, part_info, made);
 +                if (part_result == vk::Result::eErrorPipelineCompileRequiredEXT) {
-+                    return nullptr;
-+                }
-+                if (part_result != vk::Result::eSuccess) {
-+                    part_refused = true;
-+                    out_of_memory = part_result == vk::Result::eErrorOutOfHostMemory ||
-+                                    part_result == vk::Result::eErrorOutOfDeviceMemory;
                      return nullptr;
                  }
 -                ASSERT_MSG(part_result.result == vk::Result::eSuccess,
 -                           "Pipeline part creation failed!");
 -                part.pipeline = std::move(part_result.value);
++                if (part_result != vk::Result::eSuccess) {
++                    part_refused = true;
++                    out_of_memory = part_result == vk::Result::eErrorOutOfHostMemory ||
++                                    part_result == vk::Result::eErrorOutOfDeviceMemory;
++                    return nullptr;
++                }
 +                part.pipeline = std::move(made);
                  part.is_built.store(true, std::memory_order_release);
              }
@@ -1808,7 +1837,7 @@ index 2c1209188..565769bc3 100644
          }
      }
      current.store(optimize ? *optimized : *pipeline, std::memory_order_release);
-@@ -1008,4 +1123,20 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
+@@ -1008,4 +1123,32 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_dra
      return true;
  }
  
@@ -1818,8 +1847,20 @@ index 2c1209188..565769bc3 100644
 +    // The call that returns its result: with the process out of memory, making the exception the other one throws
 +    // aborts the app before any catch sees it (vk::errorCategory, Crashlytics).
 +    const vk::Device device = instance.GetDevice();
-+    vk::Pipeline made;
-+    const vk::Result result = device.createGraphicsPipelines(cache, 1, &create_info, nullptr, &made);
++    VkPipeline created = VK_NULL_HANDLE;
++    vk::Result result;
++    // Straight to the driver, not through Vulkan-Hpp's noexcept wrapper: Adreno's compiler is C++ and throws
++    // std::bad_alloc through the call when the process is out of memory (Pokemon X after two hours on a Thor), which
++    // ended the app there.
++    try {
++        result = static_cast<vk::Result>(VULKAN_HPP_DEFAULT_DISPATCHER.vkCreateGraphicsPipelines(
++            static_cast<VkDevice>(device), static_cast<VkPipelineCache>(cache), 1,
++            reinterpret_cast<const VkGraphicsPipelineCreateInfo*>(&create_info), nullptr, &created));
++    } catch (...) {
++        created = VK_NULL_HANDLE; // whatever it had begun is the driver's own
++        result = vk::Result::eErrorOutOfHostMemory;
++    }
++    const vk::Pipeline made{created};
 +    if (result == vk::Result::eSuccess) {
 +        out = vk::UniquePipeline{made, {device}};
 +    } else if (made) {
@@ -1830,7 +1871,7 @@ index 2c1209188..565769bc3 100644
 +
  } // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
-index 2784407d9..94342f5a0 100644
+index 2784407..94342f5 100644
 --- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
 +++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
 @@ -15,6 +15,7 @@
@@ -1902,7 +1943,7 @@ index 2784407d9..94342f5a0 100644
  
  } // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/vk_instance.cpp b/src/video_core/renderer_vulkan/vk_instance.cpp
-index a51f72167..2582aff6d 100644
+index a51f721..2582aff 100644
 --- a/src/video_core/renderer_vulkan/vk_instance.cpp
 +++ b/src/video_core/renderer_vulkan/vk_instance.cpp
 @@ -889,4 +889,15 @@ void Instance::CollectToolingInfo() {
@@ -1922,7 +1963,7 @@ index a51f72167..2582aff6d 100644
 +
  } // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/vk_instance.h b/src/video_core/renderer_vulkan/vk_instance.h
-index 7b0704a7c..3760bf937 100644
+index 7b0704a..3760bf9 100644
 --- a/src/video_core/renderer_vulkan/vk_instance.h
 +++ b/src/video_core/renderer_vulkan/vk_instance.h
 @@ -311,6 +311,11 @@ public:
@@ -1938,7 +1979,7 @@ index 7b0704a7c..3760bf937 100644
      const auto GetPipelineCacheUUID() const {
          return properties.pipelineCacheUUID;
 diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
-index f58679754..6a96866ec 100644
+index f586797..6a96866 100644
 --- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
 +++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
 @@ -263,6 +263,7 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
@@ -2078,7 +2119,7 @@ index f58679754..6a96866ec 100644
      if (res.has_value()) {
          current_shaders[ProgramType::FS] = (*res).second;
 diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.h b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
-index fb589b233..e5d57df09 100644
+index fb589b2..e5d57df 100644
 --- a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
 +++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
 @@ -70,10 +70,13 @@ public:
@@ -2148,7 +2189,7 @@ index fb589b233..e5d57df09 100644
  
  } // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
-index 74e853dbd..8eb55b094 100644
+index 74e853d..8eb55b0 100644
 --- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
 +++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
 @@ -734,14 +734,8 @@ void RasterizerVulkan::LoadDefaultDiskResources(
@@ -2361,7 +2402,7 @@ index 74e853dbd..8eb55b094 100644
      std::atomic_bool stop_loading = false;
  
 diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.h b/src/video_core/renderer_vulkan/vk_rasterizer.h
-index c9936ff40..e824422d3 100644
+index c9936ff..e824422 100644
 --- a/src/video_core/renderer_vulkan/vk_rasterizer.h
 +++ b/src/video_core/renderer_vulkan/vk_rasterizer.h
 @@ -112,7 +112,6 @@ public:
@@ -2426,7 +2467,7 @@ index c9936ff40..e824422d3 100644
      /// can write to: the box around its triangles where they are few, with a console pixel to
      /// spare, and the rectangle the draw is confined to otherwise
 diff --git a/src/video_core/renderer_vulkan/vk_scheduler.h b/src/video_core/renderer_vulkan/vk_scheduler.h
-index 45ffead15..904bff9d4 100644
+index 45ffead..904bff9 100644
 --- a/src/video_core/renderer_vulkan/vk_scheduler.h
 +++ b/src/video_core/renderer_vulkan/vk_scheduler.h
 @@ -242,6 +242,14 @@ public:
@@ -2445,7 +2486,7 @@ index 45ffead15..904bff9d4 100644
      [[nodiscard]] bool IsGpuRunningOut() {
          master_semaphore->Refresh();
 diff --git a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
-index e30b2b55e..002d18001 100644
+index e30b2b5..002d180 100644
 --- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
 +++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
 @@ -397,7 +397,7 @@ std::vector<u32> RelaxPrecision(const std::vector<u32>& spirv) {
@@ -2502,7 +2543,7 @@ index e30b2b55e..002d18001 100644
              LOG_DEBUG(Render_Vulkan, "    built.");
  
 diff --git a/src/video_core/renderer_vulkan/vk_shader_disk_cache.h b/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
-index 0d1bce7b1..9c8ff9220 100644
+index 0d1bce7..9c8ff92 100644
 --- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
 +++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
 @@ -46,15 +46,12 @@ public:
@@ -2533,7 +2574,7 @@ index 0d1bce7b1..9c8ff9220 100644
  } // namespace Vulkan
 \ No newline at end of file
 diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
-index 024cd37f2..8bcd27ecf 100644
+index 024cd37..8bcd27e 100644
 --- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
 +++ b/src/video_core/renderer_vulkan/vk_swapchain.cpp
 @@ -325,6 +325,14 @@ void Swapchain::SetPresentMode() {
@@ -2552,7 +2593,7 @@ index 024cd37f2..8bcd27ecf 100644
      // the game. If mailbox is not available use immediate and warn about it.
      if (use_vsync &&
 diff --git a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
-index 64256c25c..58a1de751 100644
+index 64256c2..58a1de7 100644
 --- a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
 +++ b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
 @@ -27,6 +27,7 @@
@@ -2588,7 +2629,7 @@ index 64256c25c..58a1de751 100644
        download_buffer{instance, scheduler,
                        vk::BufferUsageFlagBits::eTransferDst |
 diff --git a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
-index 4579a7002..a38cf6f68 100644
+index 4579a70..a38cf6f 100644
 --- a/src/video_core/shader/generator/glsl_shader_decompiler.cpp
 +++ b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
 @@ -2,6 +2,7 @@
@@ -2874,7 +2915,7 @@ index 4579a7002..a38cf6f68 100644
      /// The subroutine being written has its labels laid out without a loop (JumpsGoForward):
      /// the label of the stretch being written, and how many "if the jump was not taken" blocks
 diff --git a/src/video_core/shader/generator/glsl_shader_gen.cpp b/src/video_core/shader/generator/glsl_shader_gen.cpp
-index 405bf2664..fb55e98f3 100644
+index 405bf26..fb55e98 100644
 --- a/src/video_core/shader/generator/glsl_shader_gen.cpp
 +++ b/src/video_core/shader/generator/glsl_shader_gen.cpp
 @@ -33,7 +33,7 @@ layout (set = 0, binding = 1, std140) uniform vs_data {
@@ -2941,7 +2982,7 @@ index 405bf2664..fb55e98f3 100644
  
      out += "    vec4 vtx_quat = GetVertexQuaternion(vtx);\n";
 diff --git a/src/video_core/shader/generator/pica_fs_config.cpp b/src/video_core/shader/generator/pica_fs_config.cpp
-index 2d3dd0614..9877ab526 100644
+index 2d3dd06..9877ab5 100644
 --- a/src/video_core/shader/generator/pica_fs_config.cpp
 +++ b/src/video_core/shader/generator/pica_fs_config.cpp
 @@ -26,6 +26,90 @@ std::optional<ViewportDepthRange> GetViewportDepthRange(const Pica::RasterizerRe
@@ -3036,7 +3077,7 @@ index 2d3dd0614..9877ab526 100644
      const auto& output_merger = regs.framebuffer.output_merger;
      scissor_test_mode.Assign(regs.rasterizer.scissor_test.mode);
 diff --git a/src/video_core/shader/generator/pica_fs_config.h b/src/video_core/shader/generator/pica_fs_config.h
-index cbd0735f3..a7131449a 100644
+index cbd0735..a713144 100644
 --- a/src/video_core/shader/generator/pica_fs_config.h
 +++ b/src/video_core/shader/generator/pica_fs_config.h
 @@ -75,6 +75,17 @@ struct ViewportDepthRange {
@@ -3058,7 +3099,7 @@ index cbd0735f3..a7131449a 100644
      explicit FramebufferConfig(const Pica::RegsInternal& regs);
  
 diff --git a/src/video_core/shader/generator/profile.h b/src/video_core/shader/generator/profile.h
-index 8f50e1b6a..f89412710 100644
+index 8f50e1b..f894127 100644
 --- a/src/video_core/shader/generator/profile.h
 +++ b/src/video_core/shader/generator/profile.h
 @@ -46,6 +46,15 @@ struct Profile {
@@ -3078,7 +3119,7 @@ index 8f50e1b6a..f89412710 100644
      auto operator<=>(const Profile&) const = default;
  };
 diff --git a/src/video_core/shader/generator/shader_uniforms.h b/src/video_core/shader/generator/shader_uniforms.h
-index 9c28e15af..766a481b4 100644
+index 9c28e15..766a481 100644
 --- a/src/video_core/shader/generator/shader_uniforms.h
 +++ b/src/video_core/shader/generator/shader_uniforms.h
 @@ -78,7 +78,10 @@ static_assert(sizeof(FSUniformData) < 16384,
@@ -3094,7 +3135,7 @@ index 9c28e15af..766a481b4 100644
      /// The PICA's depth mapping, for the geometry shader of a draw with W-buffering (see
      /// ExtraFixedGSConfig). In what was padding before clip_coef: a shader that does not
 diff --git a/src/video_core/shader/generator/spv_fs_shader_gen.cpp b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
-index eae7f60a6..0e35394ea 100644
+index eae7f60..0e35394 100644
 --- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
 +++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
 @@ -897,8 +897,9 @@ void FragmentModule::WriteAlphaTestCondition(FramebufferRegs::CompareFunc func)
@@ -3120,7 +3161,7 @@ index eae7f60a6..0e35394ea 100644
          return variable_id;
      }
 diff --git a/src/video_core/shader/generator/spv_fs_shader_gen.h b/src/video_core/shader/generator/spv_fs_shader_gen.h
-index 6cfb995a2..d9f055b21 100644
+index 6cfb995..d9f055b 100644
 --- a/src/video_core/shader/generator/spv_fs_shader_gen.h
 +++ b/src/video_core/shader/generator/spv_fs_shader_gen.h
 @@ -88,12 +88,16 @@ private:
@@ -3167,7 +3208,7 @@ index 6cfb995a2..d9f055b21 100644
      template <typename... Args>
      Id OpImageSampleImplicitLod(Id type, Args... args) {
 diff --git a/src/video_core/shader/shader_jit_a64_compiler.cpp b/src/video_core/shader/shader_jit_a64_compiler.cpp
-index bdc0f8541..60173b61a 100644
+index bdc0f85..60173b6 100644
 --- a/src/video_core/shader/shader_jit_a64_compiler.cpp
 +++ b/src/video_core/shader/shader_jit_a64_compiler.cpp
 @@ -682,6 +682,13 @@ void JitShader::Compile_RSQ(Instruction instr) {
@@ -3210,7 +3251,7 @@ index bdc0f8541..60173b61a 100644
      MOV(UNIFORMS, ABI_PARAM1);
      MOV(STATE, ABI_PARAM2);
 diff --git a/src/video_core/work_rules.cpp b/src/video_core/work_rules.cpp
-index 0c0a0cf33..a9bdab3b1 100644
+index 0c0a0cf..a9bdab3 100644
 --- a/src/video_core/work_rules.cpp
 +++ b/src/video_core/work_rules.cpp
 @@ -82,18 +82,22 @@ bool WorkRules::LeavesOutDraw(DrawFacts& facts) {
@@ -3240,7 +3281,7 @@ index 0c0a0cf33..a9bdab3b1 100644
  
  bool WorkRules::LeavesOutFill(const FillFacts& facts) {
 diff --git a/src/video_core/work_rules.h b/src/video_core/work_rules.h
-index eeda6088f..168062204 100644
+index eeda608..1680622 100644
 --- a/src/video_core/work_rules.h
 +++ b/src/video_core/work_rules.h
 @@ -117,7 +117,7 @@ public:

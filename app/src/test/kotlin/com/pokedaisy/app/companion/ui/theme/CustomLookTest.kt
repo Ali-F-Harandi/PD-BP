@@ -1,15 +1,26 @@
 package com.pokedaisy.app.companion.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.pokedaisy.app.companion.ui.theme.AddedGameFont
+import com.pokedaisy.app.companion.DialogueFont
+import com.pokedaisy.app.companion.FlaggedFeatures
+import com.pokedaisy.app.companion.GameFonts
 import java.io.File
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Before
 import org.junit.Test
 
 class CustomLookTest {
+    // The kept fonts and themes are only read with MY LOOK on (off by itself in a test).
+    private val modernLook = FlaggedFeatures.modernLook
+    @Before fun on() { FlaggedFeatures.modernLook = true }
+    @After fun off() { FlaggedFeatures.modernLook = modernLook }
+
     @Test fun oneColorMakesAWholeTheme() {
         val t = CustomThemes.parse("""{ "name": "Midnight", "color": "#3D6FE0" }""", 1000)
         assertEquals(1000, t.id)
@@ -53,6 +64,12 @@ class CustomLookTest {
         assertEquals(AppFont.MODERN.capHeight, FontFileInfo.capHeight(nunito), 0.01f)
         val atkinson = File(dir, "AtkinsonHyperlegible-Regular.ttf").readBytes()
         assertEquals(AppFont.SMOOTH.capHeight, FontFileInfo.capHeight(atkinson), 0.01f)
+        for ((file, font) in listOf("OpenDyslexic-Regular.otf" to AppFont.OPEN_DYSLEXIC, "OpenDyslexic-Bold.otf" to AppFont.OPEN_DYSLEXIC_BOLD)) {
+            val b = File(dir, file).readBytes()
+            assertNull(FontFileInfo.problem(b))
+            assertEquals(".otf", FontFileInfo.extension(b))
+            assertEquals(font.capHeight, FontFileInfo.capHeight(b), 0.01f)
+        }
         assertFalse(FontFileInfo.isFont("not a font at all".encodeToByteArray()))
     }
 
@@ -137,6 +154,38 @@ class CustomLookTest {
             // What's kept is read back the same at the next start.
             CustomLook.load()
             assertEquals(listOf("PEACH", "PEACH 2"), CustomLook.themes.map { it.label })
+        } finally {
+            CustomLook.dir = null
+            CustomLook.load()
+            dir.deleteRecursively()
+        }
+    }
+
+    /** GAME FONT with an added font: in its list by name, kept by its file, SMOOTH once it's gone, and never a name of ours. */
+    @Test fun addedFontsGoOnTheGame() {
+        val dir = java.nio.file.Files.createTempDirectory("look").toFile()
+        try {
+            CustomLook.dir = okio.Path.Companion.run { dir.toOkioPath() }
+            CustomLook.load()
+            val nunito = File("src/main/assets/fonts/Nunito-SemiBold.ttf").readBytes()
+            val font = CustomLook.addFont("My round_one.ttf", nunito)
+            val added = GameFonts.labelled("MY ROUND ONE")
+            assertEquals(AddedGameFont(font), added)
+            assertEquals("file:My round_one.ttf", added.id)
+            assertEquals(DialogueFont.entries + added, GameFonts.menu())
+            CustomLook.load()   // the next start
+            assertEquals(added, GameFonts.of(added.id))
+            // The player's own copy of a font that's in the app too, and one named like a choice that isn't a font.
+            assertEquals("OPENDYSLEXIC 2", CustomLook.addFont("OpenDyslexic.ttf", nunito).label)
+            assertEquals("NARROW 2", CustomLook.addFont("narrow.ttf", nunito).label)
+            assertEquals(GameFonts.menu().size, GameFonts.menu().map { it.label }.toSet().size)
+            assertEquals(DialogueFont.OPEN_DYSLEXIC, GameFonts.labelled("OPENDYSLEXIC"))
+            CustomLook.removeFont(font)
+            assertEquals(DialogueFont.SMOOTH, GameFonts.of(added.id))
+            // Ours by their ids, as they were kept before; anything else is the game's own.
+            for (f in DialogueFont.entries) assertEquals(f, GameFonts.of(f.id))
+            assertEquals(DialogueFont.GAME, GameFonts.of(null))
+            assertEquals(DialogueFont.GAME, GameFonts.of("gone"))
         } finally {
             CustomLook.dir = null
             CustomLook.load()

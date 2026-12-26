@@ -109,7 +109,7 @@ static int luma(uint32_t c) { return (int)((c >> 16 & 0xFF) * 3 + (c >> 8 & 0xFF
 
 // A wing's window: the title window's frame round the whole picture. Returns the frame's width.
 static int window(struct pd_canvas* c) {
-    memset(c->px, 0, (size_t)c->w * c->h * sizeof *c->px);
+    memset(c->px, 0, pd_area_pixels(c, c->w, c->h) * sizeof *c->px);
     return pd_title_box(c, 0, 0, c->w, c->h, PD_TITLE_FILL);
 }
 

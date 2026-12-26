@@ -38,6 +38,7 @@ import com.pokedaisy.app.companion.SetupFlow
 import com.pokedaisy.app.companion.LibraryPreferences
 import com.pokedaisy.app.companion.NewFeatures
 import com.pokedaisy.app.companion.data.*
+import com.pokedaisy.app.companion.data.save.BoxSlot
 import com.pokedaisy.app.companion.data.save.MonRef
 import com.pokedaisy.app.companion.i18n.L10n
 import com.pokedaisy.app.companion.i18n.tr
@@ -85,7 +86,7 @@ internal class IosLibraryHost(
 
     private var paths by mutableStateOf(PokeDaisyHost.games())
     private var savedGames by mutableStateOf<Set<String>>(emptySet())
-    private var dsSaveMenuGames by mutableStateOf<Set<String>>(emptySet())
+    private var saveMenuGames by mutableStateOf<Set<String>>(emptySet())
     private data class RomStamp(val path: String, val size: Long, val mtime: Long)
     /** A kit whose game didn't get going last time ([IosGameKits.takeSuspect]): asked whether to turn it off. */
     private var suspectKit by mutableStateOf<String?>(null)
@@ -118,6 +119,11 @@ internal class IosLibraryHost(
     private var tradeRequest by mutableStateOf<IosTradeRequest?>(null)
     private var palParkRequest by mutableStateOf<IosPalParkRequest?>(null)
     private var pokeTransferRequest by mutableStateOf<IosPokeTransferRequest?>(null)
+    /** THE VAULT, opened on the Pokémon at [at] when it's there. */
+    private class VaultRequest(val at: BoxSlot? = null)
+    private var vaultRequest by mutableStateOf<VaultRequest?>(null)
+    /** LOOK AT A SAVE. */
+    private var viewingSave by mutableStateOf(false)
     private var editingSave by mutableStateOf<String?>(null)
     private var infoPath by mutableStateOf<String?>(null)
     private var renaming by mutableStateOf<String?>(null)
@@ -258,8 +264,8 @@ internal class IosLibraryHost(
             }
             LaunchedEffect(paths) {
                 val listed = paths
-                dsSaveMenuGames = withContext(Dispatchers.Default) {
-                    listed.filter { iosRomCategory(it) == RomCategory.NDS && isIosDsSaveMenuEligible(it) }.toSet()
+                saveMenuGames = withContext(Dispatchers.Default) {
+                    listed.filter { iosRomCategory(it) != RomCategory.GBA && isIosSaveMenuEligible(it) }.toSet()
                 }
             }
             LaunchedEffect(paths, saveRefresh) {
@@ -292,7 +298,7 @@ internal class IosLibraryHost(
             }
             val coopInvite by IosCoopHost.invite.collectAsState()
             val availableForInvite = setup == null && customizeWizard == null && link == null && tradeRequest == null &&
-                palParkRequest == null && pokeTransferRequest == null &&
+                palParkRequest == null && pokeTransferRequest == null && vaultRequest == null && !viewingSave &&
                 editingSave == null && collection == null
             LaunchedEffect(coopInvite, availableForInvite) {
                 val ticket = coopInvite
@@ -338,7 +344,7 @@ internal class IosLibraryHost(
                     // The library itself runs its header band and menu bar out to the screen's edges too (LocalEdgeInsets);
                     // everything else keeps inside them.
                     val bleed = link == null && tradeRequest == null && palParkRequest == null &&
-                        pokeTransferRequest == null && editingSave == null && collection == null && setup == null
+                        pokeTransferRequest == null && vaultRequest == null && !viewingSave && editingSave == null && collection == null && setup == null
                     Box(if (bleed) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(safe)) {
                         val edit = editingSave
                         val flow = setup
@@ -346,6 +352,7 @@ internal class IosLibraryHost(
                         val trade = tradeRequest
                         val palPark = palParkRequest
                         val pokeTransfer = pokeTransferRequest
+                        val vault = vaultRequest
                         val linkRequest = link
                         val wizard = customizeWizard
                         if (wizard != null) {
@@ -368,6 +375,11 @@ internal class IosLibraryHost(
                             IosPalPark(paths, palPark, ::label, onClose = { palParkRequest = null }, onSaved = ::refreshGames)
                         } else if (pokeTransfer != null) {
                             IosPokeTransfer(paths, pokeTransfer, ::label, onClose = { pokeTransferRequest = null }, onSaved = ::refreshGames)
+                        } else if (vault != null) {
+                            // From COLLECTION it's over that page, which reads the saves again as it comes back.
+                            IosVaultScreen(host, paths, ::label, vault.at, onClose = { vaultRequest = null }, onSaved = ::refreshGames)
+                        } else if (viewingSave) {
+                            IosSaveView(host, paths, onClose = { viewingSave = false })
                         } else if (edit != null) {
                             IosSaveEditor(edit, label(edit), paths, ::label,
                                 onClose = { editingSave = null; collectionPick = null; collectionExpected = null },
@@ -379,7 +391,8 @@ internal class IosLibraryHost(
                                 onClose = { collection = null; collectionPick = null; collectionExpected = null },
                                 onOpen = { path, at, expected -> collectionPick = at; collectionExpected = expected; editingSave = path },
                                 onTrade = { path, at, expected -> tradeRequest = IosTradeRequest(first = path, firstPick = at, firstExpected = expected) },
-                                onPalPark = { path, slot, expected -> palParkRequest = IosPalParkRequest(gba = path, pick = slot, expected = expected) })
+                                onPalPark = { path, slot, expected -> palParkRequest = IosPalParkRequest(gba = path, pick = slot, expected = expected) },
+                                onVault = { vaultRequest = VaultRequest(it) })
                         } else {
                             if (flow == null) CompositionLocalProvider(LocalEdgeInsets provides edge) { Library() } else Setup(flow)
                             Box(if (bleed) Modifier.fillMaxSize().padding(edge) else Modifier.fillMaxSize()) {
@@ -470,8 +483,10 @@ internal class IosLibraryHost(
             tr("EXPORT SAVE"), LibraryIcons.Save, opens = true,
             badge = NewFeatures.badge(NewFeatures.EXPORT_SAVE),
         ) { exportSave(game.id, scope) },
-        LibraryMenuItem("RESTORE BACKUP", LibraryIcons.History, opens = true) { restorePath = game.id },
-        if (category(game.id) == RomCategory.GBA || game.id in dsSaveMenuGames) {
+        LibraryMenuItem(
+            "RESTORE BACKUP", LibraryIcons.History, opens = true, badge = NewFeatures.badge(NewFeatures.NAMED_BACKUPS),
+        ) { restorePath = game.id },
+        if (category(game.id) == RomCategory.GBA || game.id in saveMenuGames) {
             LibraryMenuItem("SAVE EDITOR", LibraryIcons.Inventory2, opens = true) { editingSave = game.id }
         } else null,
         LibraryMenuItem("CHEATS", LibraryIcons.Code, opens = true) {
@@ -495,7 +510,7 @@ internal class IosLibraryHost(
         val views = projection.shown
         val view = projection.open(library.view)
         val shown = projection.games(view)
-        val dsToolsBadge = NewFeatures.badge(NewFeatures.IOS_DS_SAVE_TOOLS)
+        val saveToolsBadge = NewFeatures.badge(NewFeatures.SAVE_EDITOR_GB) ?: NewFeatures.badge(NewFeatures.IOS_DS_SAVE_TOOLS)
         val tools = listOf(
             LibraryTool("PATCH", "PATCH A ROM", "Turn a .bps or .xdelta patch into a game", NewFeatures.badge(NewFeatures.ROM_PATCH), ::pickPatch),
             LibraryTool("load_save", "LOAD SAVE", "The game starts from this save next time, not from where you left off.", null,
@@ -508,9 +523,9 @@ internal class IosLibraryHost(
                     else exportChoices = withSaves
                 }),
             LibraryTool("EDIT", "SAVE EDITOR", "Change a game's Pokémon, bag and Pokédex",
-                dsToolsBadge ?: NewFeatures.badge(NewFeatures.IOS_SAVE_EDITOR), open = { choosingEditSave = true }),
+                saveToolsBadge ?: NewFeatures.badge(NewFeatures.IOS_SAVE_EDITOR), open = { choosingEditSave = true }),
             LibraryTool("TRADE", "TRADE SAVES", "Move Pokémon between your games' saves",
-                dsToolsBadge ?: NewFeatures.badge(NewFeatures.IOS_SAVE_TRADE), open = { tradeRequest = IosTradeRequest() }),
+                saveToolsBadge ?: NewFeatures.badge(NewFeatures.IOS_SAVE_TRADE), open = { tradeRequest = IosTradeRequest() }),
             LibraryTool("PALPARK", "PAL PARK", "Bring GBA Pokémon to Sinnoh and Johto",
                 NewFeatures.badge(NewFeatures.IOS_PAL_PARK), open = { palParkRequest = IosPalParkRequest() }),
             LibraryTool("TRANSFER", "POKé TRANSFER", "Send DS Pokémon on to Black and White",
@@ -518,12 +533,15 @@ internal class IosLibraryHost(
             LibraryTool("LINK", "LINK PLAY", "Play two to four GBA games with a link cable",
                 null, open = { link = LinkRequest() }),
             LibraryTool("COLLECTION", "COLLECTION", "Every Pokémon in all your saves, in one list",
-                dsToolsBadge ?: NewFeatures.badge(NewFeatures.IOS_SAVE_COLLECTION), open = { collection = CollectionState() }),
+                saveToolsBadge ?: NewFeatures.badge(NewFeatures.IOS_SAVE_COLLECTION), open = { collection = CollectionState() }),
+            LibraryTool("VIEW", "LOOK AT A SAVE", "Brilliant Diamond or Shining Pearl, from a file", NewFeatures.badge(NewFeatures.SAVE_VIEW), open = { viewingSave = true }),
+        ) + if (!IosVault.enabled) emptyList() else listOf(
+            LibraryTool("VAULT", "VAULT", "Keep Pokémon outside your games", NewFeatures.badge(NewFeatures.VAULT), open = { vaultRequest = VaultRequest() }),
         )
         val state = LibraryPresentation(shown, library.grid, library.section, views, view,
             projection.counts, games.isNotEmpty(), library.query,
             tr("Add your own GBA, DS or Game Boy ROMs from Files. Copies are kept in PokeDaisy's folder."),
-            tools, library.layout)
+            tools.sortedBy { com.pokedaisy.app.companion.ui.toolPlace(it.id) }, library.layout)
         val actions = library.actions(add = { choosingAdd = true }, refresh = ::refreshGames)
         val showcase = remember(m, scope) {
             LibraryShowcase<LibraryGame>(
@@ -1057,37 +1075,52 @@ internal class IosLibraryHost(
                         onDismiss = { exportChoices = null })
                 }
                 restorePath?.let { game ->
-                    var files by remember(game) { mutableStateOf<List<Pair<Path, String>>?>(null) }
-                    LaunchedEffect(game) {
-                        files = withContext(Dispatchers.Default) {
-                            val save = RomPicker.savePathFor(game).toPath()
-                            runCatching {
-                                iosSaveBackups(save).map { backup ->
-                                    val date = FoundationDates.shortDateTime(backup.lastModified)
-                                    backup to "$date  ${GameInfoDetails.sizeLabel(backup.length)}"
-                                }
-                            }.getOrDefault(emptyList())
+                    val save = remember(game) { RomPicker.savePathFor(game).toPath() }
+                    var files by remember(game) { mutableStateOf<List<LibraryBackup<Path>>?>(null) }
+                    var hasSave by remember(game) { mutableStateOf(false) }
+                    suspend fun read() {
+                        val found = withContext(Dispatchers.Default) {
+                            runCatching { iosNamedAndDatedBackups(save) }.getOrDefault(emptyList()) to (save.length > 0L)
+                        }
+                        hasSave = found.second
+                        files = found.first
+                    }
+                    var changing by remember(game) { mutableStateOf(false) }
+                    // A backup named, renamed or deleted, then the list read again; a second tap meanwhile does nothing.
+                    fun change(work: () -> Unit) {
+                        if (changing) return
+                        changing = true
+                        scope.launch {
+                            val ok = withContext(NonCancellable + Dispatchers.Default) { runCatching(work).isSuccess }
+                            // The list says how it went; only a failure needs words.
+                            if (!ok) notice = tr("ERROR") to tr("That didn't work: the backups are as they were. Is the storage full?")
+                            read()
+                            changing = false
                         }
                     }
+                    LaunchedEffect(game) { read() }
                     val backups = files
-                    if (backups.isNullOrEmpty()) {
+                    if (backups == null || (backups.isEmpty() && !hasSave)) {
                         OptionConfirm(tr("RESTORE BACKUP"),
                             if (backups == null) "…" else tr("No backups of this game's save yet"),
                             tr("CLOSE"), m, onConfirm = { restorePath = null }, onDismiss = { restorePath = null }, cancelLabel = null)
                     } else {
-                        LibraryRestoreBackupDialog(backups, { it.second }, m,
-                            onPick = { (path, _) ->
-                                val pick = saveImports.begin(game) ?: return@LibraryRestoreBackupDialog
-                                restorePath = null
-                                scope.launch {
-                                    val bytes = withContext(Dispatchers.Default) {
-                                        runCatching { GameSaves.readPicked(FileSystem.SYSTEM.source(path)) }.getOrNull()
+                        LibraryBackupsDialog(backups, hasSave, m, small, LibraryBackupActions(
+                            restore = { backup ->
+                                saveImports.begin(game)?.let { pick ->
+                                    restorePath = null
+                                    scope.launch {
+                                        val bytes = withContext(Dispatchers.Default) {
+                                            runCatching { GameSaves.readPicked(FileSystem.SYSTEM.source(backup.source)) }.getOrNull()
+                                        }
+                                        finishSaveRead(pick, bytes, backup.name ?: backup.source.name)
                                     }
-                                    finishSaveRead(pick, bytes, path.name)
                                 }
                             },
-                            onDismiss = { restorePath = null },
-                        )
+                            keep = { from, name -> change { iosKeepBackup(save, from?.source, name) } },
+                            rename = { from, name -> change { iosRenameBackup(save, from.source, name) } },
+                            delete = { from -> change { iosDeleteBackup(save, from.source) } },
+                        ), onDismiss = { restorePath = null })
                     }
                 }
                 if (choosingEditSave) {
@@ -1359,7 +1392,7 @@ internal class IosLibraryHost(
         val problem = saveImports.ready(pick, bytes, name) ?: return
         val message = when (problem.failure) {
             SaveImportFlow.Failure.UNREADABLE -> tr("Couldn't read {0}", name)
-            SaveImportFlow.Failure.TOO_LARGE -> tr("That isn't a game save")
+            SaveImportFlow.Failure.TOO_LARGE -> tr("{0} is too big for a save file. Another emulator's save state can't be loaded: save inside the game there, then pick that save.", problem.fileName)
         }
         notice = tr("LOAD SAVE") to message
     }

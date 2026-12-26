@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontFamily
+import com.pokedaisy.app.companion.FlaggedFeatures
 import okio.Path
 
 /**
@@ -28,7 +29,11 @@ enum class AppFont(override val label: String, val capHeight: Float) : FontChoic
      * letters, after the X / Y menus'. */
     MODERN("MODERN", 0.705f),
     /** A font the player added (SETTINGS > MY LOOK, [CustomLook.fonts]): the one worn is [AppFonts.custom]. */
-    CUSTOM("CUSTOM", 0.7f);
+    CUSTOM("CUSTOM", 0.7f),
+    /** OpenDyslexic (OFL), regular and bold: heavy-bottomed letters some readers prefer. Never say it helps dyslexia: studies
+     * found no reliable gain. Offered behind [FlaggedFeatures.accessibility]. */
+    OPEN_DYSLEXIC("OPENDYSLEXIC", 0.85f),
+    OPEN_DYSLEXIC_BOLD("OPENDYSLEXIC BOLD", 0.85f);
 
     /** Drawn at whole screen pixels per font pixel (GbaTextMetrics), a game's own font in its place. */
     override val pixel: Boolean get() = this == PIXEL || this == PIXEL_SMALL
@@ -38,7 +43,8 @@ enum class AppFont(override val label: String, val capHeight: Float) : FontChoic
         val DEFAULT = PIXEL_SMALL
 
         /** The pick-list's order (not the stored ordinals'): the pixel fonts first, the default on top. */
-        val menu: List<AppFont> = listOf(PIXEL_SMALL, PIXEL, MODERN, SMOOTH, SMOOTH_BOLD, SYSTEM)
+        val menu: List<AppFont> get() = listOf(PIXEL_SMALL, PIXEL, MODERN, SMOOTH, SMOOTH_BOLD) +
+            (if (FlaggedFeatures.accessibility) listOf(OPEN_DYSLEXIC, OPEN_DYSLEXIC_BOLD) else emptyList()) + SYSTEM
     }
 
     /** Font size against Pixel Operator's: its capital height, 0.9 of it for a smooth font, whose letters run wider than
@@ -54,6 +60,8 @@ enum class AppFont(override val label: String, val capHeight: Float) : FontChoic
         PIXEL_SMALL -> FontSource.get().pixelSmall()
         SMOOTH -> FontSource.get().smooth(false)
         SMOOTH_BOLD -> FontSource.get().smooth(true)
+        OPEN_DYSLEXIC -> FontSource.get().dyslexic(false)
+        OPEN_DYSLEXIC_BOLD -> FontSource.get().dyslexic(true)
         SYSTEM -> FontFamily.SansSerif
         MODERN -> FontSource.get().modern()
         CUSTOM -> AppFonts.custom?.family() ?: FontSource.get().smooth(false)
@@ -168,6 +176,14 @@ object AppFonts {
 
     /** ui-preview / screenshot tests: this font whatever the setting. */
     var override: AppFont? = null
+
+    /** What a text sized for ordinary fonts (a button's, in sp: not [FontChoice.sizeScale]d) is drawn at: smaller in a font
+     * whose capitals are taller than any device font's (OpenDyslexic's, some added ones'), as it is in the rest. */
+    val plainScale: Float get() {
+        val font = current
+        val cap = if (font == AppFont.CUSTOM) custom?.capHeight ?: return 1f else font.capHeight
+        return minOf(1f, AppFont.SYSTEM.capHeight / cap)
+    }
 
     /** The font everywhere, a game's companion included (a Game Boy game draws its own letters for the pixel fonts). */
     val current: AppFont get() = override ?: setting

@@ -152,6 +152,32 @@ fun androidx.compose.ui.Modifier.focusStart(on: Boolean): androidx.compose.ui.Mo
 }
 
 /**
+ * Where the D-pad lands on a page that just changed under it, each time [key] does: out of touch mode the focus goes here
+ * at once ([take]; else only if nothing has it when the next press comes), in touch mode, where a focus request does
+ * nothing, the next press lands here ([FocusJump]). Needs a host with [LocalFocusStarts], like [focusStart].
+ */
+fun androidx.compose.ui.Modifier.focusLanding(key: Any?, take: Boolean): androidx.compose.ui.Modifier = composed {
+    val starts = LocalFocusStarts.current ?: return@composed this
+    val requester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
+    DisposableEffect(requester) {
+        val entry: () -> androidx.compose.ui.focus.FocusRequester? = { requester }
+        starts.entries += entry
+        onDispose {
+            starts.entries -= entry
+            if (FocusJump.target === requester) FocusJump.target = null
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(key) {
+        // A pop-up closing on this same change puts the focus back where it was first.
+        androidx.compose.runtime.withFrameNanos { }
+        FocusJump.target = requester
+        if (take && inputModes.inputMode != androidx.compose.ui.input.InputMode.Touch) runCatching { requester.requestFocus() }
+    }
+    focusRequester(requester).onFocusChanged { if (it.hasFocus && FocusJump.target === requester) FocusJump.target = null }
+}
+
+/**
  * A list row the D-pad stops on although a tap does nothing there (an achievement, a leaderboard entry, a guide fact):
  * white while focused like [OptionLine], so the companion's window can walk - and scroll - a list of them. [selected]
  * keeps it white anyway (the list's own cursor row).

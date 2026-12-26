@@ -775,7 +775,7 @@ static void parts_off(struct pd_be_fit* r, const struct pd_game* tg, const int* 
 // engine or sibling build reads just as well is used quietly only with (nearly) all its own names in the ROM.
 static bool strict(const struct pd_candidate* k) {
     static const char* const IDS[] = {"CRYSTAL_ADVANCE_REDUX", "EPSILON_EMERALD_V1_0_3", "EPSILON_EMERALD_V1_0_5", "LIGHT_PLATINUM",
-                                      "LIGHT_PLATINUM_B"};
+                                      "LIGHT_PLATINUM_B", "LIGHT_PLATINUM_ORIGINAL"};
     for (size_t i = 0; i < sizeof IDS / sizeof *IDS; i++)
         if (!strcmp(IDS[i], k->id)) return true;
     return false;

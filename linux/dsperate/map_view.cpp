@@ -37,10 +37,9 @@ const char* map_label(const DsCompanion& s,int x,int y){
     return id<std::size(pgPlaces)?pgPlaces[id]:"";
   }
   if(ds_unova(s.game)){
-    const bool sequel=ds_unova_sequel(s.game);
-    const auto* points=sequel?sequelMapPoints:unovaMapPoints;
-    const size_t count=sequel?std::size(sequelMapPoints):std::size(unovaMapPoints);
-    for(size_t i=0;i<count;++i)if(points[i][2]/8==x&&points[i][3]/8==y)return ds_place(points[i][0],s.game);
+    const auto points=ds_map_points(s.game);
+    for(size_t i=0;i<points.count;++i)
+      if(const int* p=points.row(i);p[2]/8==x&&p[3]/8==y)return ds_place(p[0],s.game);
   }
   return "";
 }
@@ -57,7 +56,7 @@ void map_head(pd_canvas* c,const DsCompanion& s,const DsMapArt& art,int x,int y)
 DsMapPosition ds_map_cursor_max(DsGame game){
   if(const auto* x3=ds_external_for(game))return x3->map_max();
   if(game==DsGame::Johto)return {46,19};
-  if(ds_unova(game))return {31,20};
+  if(ds_unova(game))return {game==DsGame::Boundless?63:31,20};
   return {29,29};
 }
 
@@ -83,34 +82,33 @@ DsMapPosition ds_map_position(const DsCompanion& s){
   if(s.mapX<0||s.mapY<0)return {};
   if(s.game==DsGame::Platinum)return {int(mapOriginX)+s.mapX*int(mapTile)+3,int(mapOriginY)+s.mapY*int(mapTile)+3};
   if(ds_unova(s.game)){
-    const bool sequel=ds_unova_sequel(s.game);
-    const auto* zones=sequel?sequelMapZones:unovaMapZones;
-    const size_t count=sequel?std::size(sequelMapZones):std::size(unovaMapZones);
-    if(size_t(s.map)>=count||zones[s.map]<0)return {};
-    const auto& p=(sequel?sequelMapPoints:unovaMapPoints)[zones[s.map]];
-    return {p[2],p[3]};
+    const int* p=ds_map_points(s.game).of_zone(s.map);
+    return p?DsMapPosition{p[2],p[3]}:DsMapPosition{};
   }
   return {s.mapX*8+4,s.mapY*8+4};
 }
 
-static void map_actions(pd_canvas* c,pd_map_viewport view,int selected,std::vector<ds_touch_hit>* hits){
-  const int y=view.y+20, right=view.x+view.w-4;
-  const char* labels[]={"PLACES","ME"};
-  const int widths[]={pd_text_width(labels[0])+16,pd_text_width(labels[1])+16};
-  for(int i=0;i<2;++i){
-    const int x=right-widths[1]-(i?0:widths[0]+4), w=widths[i];
+// [region]: the other half of a map drawn half at a time, null for a map drawn whole.
+static void map_actions(pd_canvas* c,pd_map_viewport view,int selected,std::vector<ds_touch_hit>* hits,const char* region){
+  const int y=view.y+20;
+  const char* labels[]={"PLACES","ME",region};
+  const int ids[]={DS_HIT_MAP_PLACES,DS_HIT_MAP_ME,DS_HIT_MAP_REGION};
+  int right=view.x+view.w-4;
+  for(int i=region?2:1;i>=0;--i){
+    const int w=pd_text_width(labels[i])+16,x=right-w;
+    right=x-4;
     pd_title_box(c,x,y,w,22,selected==i?PD_ROW_SELECTED:PD_TITLE_FILL);
     if(selected==i)pd_fill(c,x+3,y+18,w-6,2,PD_VALUE);
     pd_text(c,x+8,pd_text_y(y,22),labels[i],selected==i?PD_VALUE:PD_TITLE_TEXT,PD_TITLE_SHADOW);
-    ds_touch_add(hits,x,y,w,22,i?DS_HIT_MAP_ME:DS_HIT_MAP_PLACES);
+    ds_touch_add(hits,x,y,w,22,ids[i]);
   }
 }
 
-DsMapPosition ds_map_cell_at(DsGame game,const DsMapArt& art,pd_map_viewport view,int x,int y){
+DsMapPosition ds_map_cell_at(DsGame game,const DsMapArt& art,DsMapViewport view,int x,int y){
   if(view.w<=0||view.h<=0||art.width<=0||art.height<=0)return {};
   int tile=8,originX=0,originY=0;
   if(game==DsGame::Platinum){tile=int(pd_ds_data::mapTile);originX=int(pd_ds_data::mapOriginX);originY=int(pd_ds_data::mapOriginY);}
-  const int px=(x-view.x)*art.width/view.w, py=(y-view.y)*art.height/view.h;
+  const int px=view.left+(x-view.x)*(view.width?view.width:art.width)/view.w, py=(y-view.y)*art.height/view.h;
   const auto bounds=ds_map_cursor_max(game);
   DsMapPosition cell;
   cell.x=std::clamp((px-originX)/tile,0,bounds.x);
@@ -118,10 +116,10 @@ DsMapPosition ds_map_cell_at(DsGame game,const DsMapArt& art,pd_map_viewport vie
   return cell;
 }
 
-pd_map_viewport ds_map_view(pd_canvas* c,const DsCompanion& s,const DsMapArt& art,int mapX,int mapY,int action,
+DsMapViewport ds_map_view(pd_canvas* c,const DsCompanion& s,const DsMapArt& art,int mapX,int mapY,int action,
                             std::vector<ds_touch_hit>* hits){
   ds_companion_backdrop(c,s.game,PD_TAB_MAP);
-  if(!has_art(art)){pd_ui_map_view(c,nullptr);return pd_map_viewport{0,0,0,0};}
+  if(!has_art(art)){pd_ui_map_view(c,nullptr);return {};}
   auto pixels=art.background;
   pd_canvas page;pd_canvas_init(&page,art.width,art.height,pixels.data());
   const auto player=ds_map_position(s);
@@ -150,11 +148,19 @@ pd_map_viewport ds_map_view(pd_canvas* c,const DsCompanion& s,const DsMapArt& ar
       if(p>>24)pd_fill(&page,cx-side/2+col,cy-side/2+row,1,1,p&0xffffff);
     }
   }
-  pd_map_source source{pixels.data(),art.width,art.height,*label?label:"No location",
-    art.cursor.empty()?x:-1,art.cursor.empty()?y:-1,tile,tile};
-  const pd_map_viewport view=pd_ui_map_view(c,&source);
+  // Boundless Black 2's Unova and Johto side by side don't fit small: the half the cursor is in, as its own Town Map scrolls.
+  const int half=art.width/2;
+  const bool halves=s.game==DsGame::Boundless&&c->w<art.width+16;
+  const int left=halves&&mapX*tile>=half?half:0,width=halves?half:art.width;
+  if(halves){
+    for(int row=0;row<art.height;++row)
+      std::copy_n(pixels.begin()+ptrdiff_t(row)*art.width+left,half,pixels.begin()+ptrdiff_t(row)*half);
+  }
+  pd_map_source source{pixels.data(),width,art.height,*label?label:"No location",
+    art.cursor.empty()?x-left:-1,art.cursor.empty()?y:-1,tile,tile};
+  const DsMapViewport view{pd_ui_map_view(c,&source),left,width};
   ds_touch_add(hits,view.x,view.y,view.w,view.h,DS_HIT_MAP);
-  map_actions(c,view,action,hits);
+  map_actions(c,view,action,hits,halves?left?"UNOVA":"JOHTO":nullptr);
   return view;
 }
 

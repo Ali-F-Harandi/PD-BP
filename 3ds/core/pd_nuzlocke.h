@@ -22,7 +22,7 @@ struct pd_nuz_encounter {
     enum pd_nuz_outcome outcome;
 };
 
-// A Pokémon of the run, by its personality: [areaName] where it joined ("" = in the party when the run started).
+// A Pokémon of the run, by its personality and, for two that share one (a Ninjask and its Shedinja), species: [areaName] where it joined ("" = in the party when the run started).
 struct pd_nuz_mon {
     uint32_t personality;
     int species, level, diedLevel;
@@ -79,7 +79,7 @@ struct pd_nuz_tracker {
     uint32_t partyBefore[6];
     int partyBeforeCount;
     int caughtBefore; // pendingDex's caught flag before the battle: -1 unknown
-    struct { uint32_t personality; int zeroHp, lastHp; } hp[12];
+    struct { uint32_t personality; int species, zeroHp, lastHp; } hp[12];
     int hpCount;
 };
 
@@ -94,7 +94,7 @@ int pd_nuz_dead(const struct pd_nuz_run* r);
 
 // The tab's changes: an encounter's outcome set by hand (-1 clears it), a Pokémon marked dead or alive, NEW RUN.
 void pd_nuz_set_outcome(struct pd_nuz_run* r, int area, int outcome);
-void pd_nuz_set_dead(struct pd_nuz_run* r, uint32_t personality, bool dead, const char* where);
+void pd_nuz_set_dead(struct pd_nuz_run* r, uint32_t personality, int species, bool dead, const char* where);
 void pd_nuz_new_run(struct pd_nuz_run* r);
 
 // The app's text: "v1", "rules", "enc" and "mon" lines, tab-separated. Returns the length written (0 = no room).

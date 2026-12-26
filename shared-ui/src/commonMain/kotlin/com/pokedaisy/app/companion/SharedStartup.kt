@@ -3,6 +3,7 @@ package com.pokedaisy.app.companion
 import com.pokedaisy.app.Prefs
 import com.pokedaisy.app.companion.data.PmdRed
 import com.pokedaisy.app.companion.data.RomArt
+import com.pokedaisy.app.companion.data.save.GbSaves
 import com.pokedaisy.app.companion.data.save.SaveEditorHacks
 import com.pokedaisy.app.companion.ui.CompanionSkins
 import com.pokedaisy.app.companion.ui.SettingsLook
@@ -32,6 +33,7 @@ object SharedStartup {
         FlaggedFeatures.missions = true
         PmdRed.enabled = true
         SaveEditorHacks.enabled = true
+        GbSaves.enabled = true
     }
 
     /** Counts this app start for the Library's asks (crash reports, support): capped, so the pref never grows. */
@@ -68,6 +70,10 @@ object SharedStartup {
         }
         CompanionSkins.enabled = prefs.gameLook
         CompanionSkins.onChange = { prefs.gameLook = it }
+        TextShadows.on = prefs.textShadows
+        TextShadows.onChange = { prefs.textShadows = it }
+        ReduceMotion.mode = ReduceMotionMode.of(prefs.reduceMotion)
+        ReduceMotion.onChange = { prefs.reduceMotion = it.id }
         LightCompanion.mode = LightCompanionMode.of(prefs.lightCompanion)
         LightCompanion.deviceWeak = prefs.lightCompanionMeasured || deviceWeak
         com.pokedaisy.app.companion.ui.CompanionTweaks.load { prefs.tweak(it) }

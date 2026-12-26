@@ -30,6 +30,15 @@ class FrlgPlusDecodeTest {
         assertPocketsInRange(t)
     }
 
+    /** Its save keeps no copies of the seen flags (retail FireRed's two): asked to agree, they left the DEX empty. */
+    @Test
+    fun `the DEX - what the player was given is caught`() {
+        activeGame = GameKind.FIRERED
+        val dex = readPokedexState(FixtureMemoryReader.load("frlg_plus"), NATIVE_FRLG_PLUS, NATIVE_FRLG_PLUS.pokedex!!)!!
+        assertEquals(setOf(4, 25, 143), dex.caught)
+        assertEquals(setOf(4, 25, 143), dex.seen)
+    }
+
     @Test
     fun `a wild battle`() {
         activeGame = GameKind.FIRERED

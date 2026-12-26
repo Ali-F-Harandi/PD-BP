@@ -129,6 +129,8 @@ Sem jogo guardado, a página di-lo, e o `PLAY` inicia o jogo na mesma. Para inic
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | Uma cópia de cada jogo guardado antes de cada arranque, os 10 mais recentes por jogo |
 | `sdmc:/pokedaisy/states/` | Os estados guardados |
 | `sdmc:/pokedaisy/cheats/` | Os cheats, um ficheiro por jogo |
+| `sdmc:/pokedaisy/kits/` | Os kits de jogo: um ficheiro `.pdkit` para um jogo que o PokeDaisy ainda não conhece ([Game kits](game-kits.md)) |
+| `sdmc:/pokedaisy/games/` | O que o companheiro guarda de cada jogo: as definições dele, as caças a shiny e o que pode mostrar |
 | `sdmc:/pokedaisy/settings.ini` | As suas definições |
 | `sdmc:/pokedaisy/log.txt` | O que o último arranque fez: anexe-o quando comunicar um erro |
 

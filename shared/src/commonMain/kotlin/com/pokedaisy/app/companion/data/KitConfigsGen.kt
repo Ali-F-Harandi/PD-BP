@@ -139,6 +139,7 @@ internal fun kitBaseTrainerCardSave(name: String): TrainerCardSave = when (name)
     "TRAINER_CARD_LEAFGREEN_ES" -> TRAINER_CARD_LEAFGREEN_ES
     "TRAINER_CARD_LEAFGREEN_IT" -> TRAINER_CARD_LEAFGREEN_IT
     "TRAINER_CARD_MODERN_EMERALD" -> TRAINER_CARD_MODERN_EMERALD
+    "TRAINER_CARD_RIVERTEAL" -> TRAINER_CARD_RIVERTEAL
     "TRAINER_CARD_ROYAL_SAPPHIRE" -> TRAINER_CARD_ROYAL_SAPPHIRE
     "TRAINER_CARD_RUBY" -> TRAINER_CARD_RUBY
     "TRAINER_CARD_RUBY_REV0" -> TRAINER_CARD_RUBY_REV0
@@ -212,10 +213,12 @@ internal fun kitBuildNativeConfig(t: KitNode, base: NativeConfig?): NativeConfig
         completeWhenChoseItem = t.long("completeWhenChoseItem", b.completeWhenChoseItem, null),
         waitForMonSelection = t.long("waitForMonSelection", b.waitForMonSelection, null),
         handleInputChooseTarget = t.long("handleInputChooseTarget", b.handleInputChooseTarget, null),
+        targetCursor = t.long("targetCursor", b.targetCursor, null),
         actionCursor = t.long("actionCursor", b.actionCursor, null),
         moveCursor = t.long("moveCursor", b.moveCursor, null),
         saveBlock1PosOff = t.long("saveBlock1PosOff", b.saveBlock1PosOff, null),
         playerGenderOff = t.long("playerGenderOff", b.playerGenderOff, null),
+        objectFacingOff = t.long("objectFacingOff", b.objectFacingOff, null),
         moneyOff = t.long("moneyOff", b.moneyOff, null),
         battleMonLayout = t.record("battleMonLayout", b.battleMonLayout, false, ::kitRefNativeConfigBattleMonLayout) { node, base, current -> kitBuildBattleMonLayout(node, base?.let { kitBaseBattleMonLayout(it) } ?: current) },
         partyMonLayout = t.record("partyMonLayout", b.partyMonLayout, false, ::kitRefNativeConfigPartyMonLayout) { node, base, current -> kitBuildPartyMonLayout(node, base?.let { kitBasePartyMonLayout(it) } ?: current) },
@@ -237,6 +240,7 @@ internal fun kitBuildNativeConfig(t: KitNode, base: NativeConfig?): NativeConfig
         summarySelectMode = t.int("summarySelectMode", b.summarySelectMode, null),
         summaryMainCb = t.long("summaryMainCb", b.summaryMainCb, null),
         summaryFireRed = t.bool("summaryFireRed", b.summaryFireRed, null),
+        summaryMonIndexOff = t.long("summaryMonIndexOff", b.summaryMonIndexOff, null),
         partyMenuStyleOff = t.int("partyMenuStyleOff", b.partyMenuStyleOff, null),
         fieldItems = t.record("fieldItems", b.fieldItems, true, ::kitRefNativeConfigFieldItems) { node, base, current -> kitBuildFieldItemFns(node, base?.let { kitBaseFieldItemFns(it) } ?: current) },
         levelUpAll = t.ref("levelUpAll", b.levelUpAll, true, ::kitRefNativeConfigLevelUpAll),
@@ -303,6 +307,10 @@ internal fun kitBuildDexFlags(t: KitNode, base: DexFlags?): DexFlags {
 internal fun kitBaseDexFlags(name: String): DexFlags = when (name) {
     "EMERALD_DEX_FLAGS" -> EMERALD_DEX_FLAGS
     "FIRERED_DEX_FLAGS" -> FIRERED_DEX_FLAGS
+    "FIRERED_REIGNITED_DEX_FLAGS" -> FIRERED_REIGNITED_DEX_FLAGS
+    "POKEDEX_FIRE_OF_SKY_FLAGS" -> POKEDEX_FIRE_OF_SKY_FLAGS
+    "POKEDEX_LIGHT_AND_SHADOW_FLAGS" -> POKEDEX_LIGHT_AND_SHADOW_FLAGS
+    "POKEDEX_WILD_INDIGO_FLAGS" -> POKEDEX_WILD_INDIGO_FLAGS
     "RUBY_DEX_FLAGS" -> RUBY_DEX_FLAGS
     else -> kitUnknown("base", name)
 }
@@ -358,6 +366,7 @@ internal fun kitBaseFieldItemFns(name: String): FieldItemFns = when (name) {
     "FIELD_ITEMS_EPSILON_EMERALD_V1_0_4" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_4
     "FIELD_ITEMS_EPSILON_EMERALD_V1_0_5" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_5
     "FIELD_ITEMS_EPSILON_EMERALD_V1_0_6" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_6
+    "FIELD_ITEMS_FIRERED_REIGNITED" -> FIELD_ITEMS_FIRERED_REIGNITED
     "FIELD_ITEMS_FIRERED_REV1" -> FIELD_ITEMS_FIRERED_REV1
     "FIELD_ITEMS_GEN3_EVOLVED" -> FIELD_ITEMS_GEN3_EVOLVED
     "FIELD_ITEMS_GEN3_EVOLVED_V1_0_17" -> FIELD_ITEMS_GEN3_EVOLVED_V1_0_17
@@ -415,6 +424,7 @@ internal fun kitBuildFlashFns(t: KitNode, base: FlashFns?): FlashFns {
 internal fun kitBaseFlashFns(name: String): FlashFns = when (name) {
     "FLASH_EMERALD" -> FLASH_EMERALD
     "FLASH_EMERALD_LEGACY" -> FLASH_EMERALD_LEGACY
+    "FLASH_FIRERED_REIGNITED" -> FLASH_FIRERED_REIGNITED
     "FLASH_FIRERED_REV0" -> FLASH_FIRERED_REV0
     "FLASH_FIRERED_REV1" -> FLASH_FIRERED_REV1
     "FLASH_HEART_AND_SOUL" -> FLASH_HEART_AND_SOUL
@@ -556,6 +566,7 @@ internal fun kitBaseFlightFns(name: String): FlightFns = when (name) {
     "FLIGHT_EMERALD" -> FLIGHT_EMERALD
     "FLIGHT_EMERALD_KAIZO" -> FLIGHT_EMERALD_KAIZO
     "FLIGHT_EMERALD_LEGACY" -> FLIGHT_EMERALD_LEGACY
+    "FLIGHT_FIRERED_REIGNITED" -> FLIGHT_FIRERED_REIGNITED
     "FLIGHT_FIRERED_REV0" -> FLIGHT_FIRERED_REV0
     "FLIGHT_FIRERED_REV1" -> FLIGHT_FIRERED_REV1
     "FLIGHT_GAIA" -> FLIGHT_GAIA
@@ -572,11 +583,13 @@ internal fun kitBaseFlightFns(name: String): FlightFns = when (name) {
     "FLIGHT_MODERN_EMERALD" -> FLIGHT_MODERN_EMERALD
     "FLIGHT_ODYSSEY" -> FLIGHT_ODYSSEY
     "FLIGHT_ORANGE_ISLANDS" -> FLIGHT_ORANGE_ISLANDS
+    "FLIGHT_PHOENIX_RED" -> FLIGHT_PHOENIX_RED
     "FLIGHT_QUETZAL" -> FLIGHT_QUETZAL
     "FLIGHT_QUETZAL_ES" -> FLIGHT_QUETZAL_ES
     "FLIGHT_QUETZAL_ES_V1" -> FLIGHT_QUETZAL_ES_V1
     "FLIGHT_QUETZAL_V1" -> FLIGHT_QUETZAL_V1
     "FLIGHT_RADICAL_RED" -> FLIGHT_RADICAL_RED
+    "FLIGHT_RIVERTEAL" -> FLIGHT_RIVERTEAL
     "FLIGHT_ROCKET_EDITION" -> FLIGHT_ROCKET_EDITION
     "FLIGHT_ROWE" -> FLIGHT_ROWE
     "FLIGHT_ROYAL_SAPPHIRE" -> FLIGHT_ROYAL_SAPPHIRE
@@ -650,6 +663,7 @@ internal fun kitBuildFlyFns(t: KitNode, base: FlyFns?): FlyFns {
 /** What a spelled-out [FlyFns]'s `base` may name. */
 internal fun kitBaseFlyFns(name: String): FlyFns = when (name) {
     "FLY_EMERALD" -> FLY_EMERALD
+    "FLY_FIRERED_REIGNITED" -> FLY_FIRERED_REIGNITED
     "FLY_FIRERED_REV1" -> FLY_FIRERED_REV1
     "FLY_GEN3_EVOLVED" -> FLY_GEN3_EVOLVED
     "FLY_GEN3_EVOLVED_V1_0_17" -> FLY_GEN3_EVOLVED_V1_0_17
@@ -722,8 +736,9 @@ internal fun kitBuildGuideTables(t: KitNode, base: GuideTables?): GuideTables {
         trainerNameLen = t.int("trainerNameLen", b.trainerNameLen, null),
         trainerNamePtr = t.bool("trainerNamePtr", b.trainerNamePtr, null),
         trainerSizeOff = t.int("trainerSizeOff", b.trainerSizeOff, null),
+        trainerSizeMask = t.int("trainerSizeMask", b.trainerSizeMask, null),
         trainerPartyOff = t.int("trainerPartyOff", b.trainerPartyOff, null),
-        trainerMon = t.record("trainerMon", b.trainerMon, true, null) { node, base, current -> kitBuildTrainerMonLayout(node, base?.let { kitBaseTrainerMonLayout(it) } ?: current) },
+        trainerMon = t.record("trainerMon", b.trainerMon, true, ::kitRefGuideTablesTrainerMon) { node, base, current -> kitBuildTrainerMonLayout(node, base?.let { kitBaseTrainerMonLayout(it) } ?: current) },
         trainerMonStrides = t.ref("trainerMonStrides", b.trainerMonStrides, true, ::kitRefGuideTablesTrainerMonStrides),
         trainerMonHeader = t.int("trainerMonHeader", b.trainerMonHeader, null),
         trainerItemMovesOff = t.int("trainerItemMovesOff", b.trainerItemMovesOff, null),
@@ -747,6 +762,7 @@ internal fun kitBuildGuideTables(t: KitNode, base: GuideTables?): GuideTables {
         nightWild = t.ref("nightWild", b.nightWild, true, null),
         timeOfDayWild = t.ref("timeOfDayWild", b.timeOfDayWild, true, null),
         trainerIdVar = t.bool("trainerIdVar", b.trainerIdVar, null),
+        rockSmashHeadbutt = t.bool("rockSmashHeadbutt", b.rockSmashHeadbutt, null),
         learnsetStride = t.int("learnsetStride", b.learnsetStride, null),
     )
 }
@@ -779,8 +795,10 @@ internal fun kitBaseGuideTables(name: String): GuideTables = when (name) {
     "GUIDE_TABLES_EPSILON_EMERALD_V1_0_4" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_4
     "GUIDE_TABLES_EPSILON_EMERALD_V1_0_5" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_5
     "GUIDE_TABLES_EPSILON_EMERALD_V1_0_6" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_6
+    "GUIDE_TABLES_FIRERED_REIGNITED" -> GUIDE_TABLES_FIRERED_REIGNITED
     "GUIDE_TABLES_FIRERED_REV0" -> GUIDE_TABLES_FIRERED_REV0
     "GUIDE_TABLES_FIRERED_REV1" -> GUIDE_TABLES_FIRERED_REV1
+    "GUIDE_TABLES_FIRE_OF_SKY" -> GUIDE_TABLES_FIRE_OF_SKY
     "GUIDE_TABLES_FRLG_PLUS" -> GUIDE_TABLES_FRLG_PLUS
     "GUIDE_TABLES_GAIA" -> GUIDE_TABLES_GAIA
     "GUIDE_TABLES_GLAZED" -> GUIDE_TABLES_GLAZED
@@ -792,8 +810,10 @@ internal fun kitBaseGuideTables(name: String): GuideTables = when (name) {
     "GUIDE_TABLES_LEAFGREEN_REV1" -> GUIDE_TABLES_LEAFGREEN_REV1
     "GUIDE_TABLES_LETS_GO_EEVEE" -> GUIDE_TABLES_LETS_GO_EEVEE
     "GUIDE_TABLES_LETS_GO_PIKACHU" -> GUIDE_TABLES_LETS_GO_PIKACHU
+    "GUIDE_TABLES_LIGHT_AND_SHADOW" -> GUIDE_TABLES_LIGHT_AND_SHADOW
     "GUIDE_TABLES_LIGHT_PLATINUM" -> GUIDE_TABLES_LIGHT_PLATINUM
     "GUIDE_TABLES_LIGHT_PLATINUM_B" -> GUIDE_TABLES_LIGHT_PLATINUM_B
+    "GUIDE_TABLES_LIGHT_PLATINUM_ORIGINAL" -> GUIDE_TABLES_LIGHT_PLATINUM_ORIGINAL
     "GUIDE_TABLES_MARIOMON_V1_2_1" -> GUIDE_TABLES_MARIOMON_V1_2_1
     "GUIDE_TABLES_MARIOMON_V1_2_2" -> GUIDE_TABLES_MARIOMON_V1_2_2
     "GUIDE_TABLES_MARIOMON_V1_3" -> GUIDE_TABLES_MARIOMON_V1_3
@@ -806,6 +826,7 @@ internal fun kitBaseGuideTables(name: String): GuideTables = when (name) {
     "GUIDE_TABLES_MONOMYTH_V1_2" -> GUIDE_TABLES_MONOMYTH_V1_2
     "GUIDE_TABLES_ODYSSEY" -> GUIDE_TABLES_ODYSSEY
     "GUIDE_TABLES_ORANGE_ISLANDS" -> GUIDE_TABLES_ORANGE_ISLANDS
+    "GUIDE_TABLES_PHOENIX_RED" -> GUIDE_TABLES_PHOENIX_RED
     "GUIDE_TABLES_QUETZAL" -> GUIDE_TABLES_QUETZAL
     "GUIDE_TABLES_QUETZAL_ES" -> GUIDE_TABLES_QUETZAL_ES
     "GUIDE_TABLES_QUETZAL_ES_V1" -> GUIDE_TABLES_QUETZAL_ES_V1
@@ -815,6 +836,7 @@ internal fun kitBaseGuideTables(name: String): GuideTables = when (name) {
     "GUIDE_TABLES_QUETZAL_V084_ES" -> GUIDE_TABLES_QUETZAL_V084_ES
     "GUIDE_TABLES_QUETZAL_V1" -> GUIDE_TABLES_QUETZAL_V1
     "GUIDE_TABLES_RADICAL_RED" -> GUIDE_TABLES_RADICAL_RED
+    "GUIDE_TABLES_RIVERTEAL" -> GUIDE_TABLES_RIVERTEAL
     "GUIDE_TABLES_ROCKET_EDITION" -> GUIDE_TABLES_ROCKET_EDITION
     "GUIDE_TABLES_ROYAL_SAPPHIRE" -> GUIDE_TABLES_ROYAL_SAPPHIRE
     "GUIDE_TABLES_RUBY" -> GUIDE_TABLES_RUBY
@@ -832,8 +854,10 @@ internal fun kitBaseGuideTables(name: String): GuideTables = when (name) {
     "GUIDE_TABLES_TMT2" -> GUIDE_TABLES_TMT2
     "GUIDE_TABLES_ULTRA_VIOLET" -> GUIDE_TABLES_ULTRA_VIOLET
     "GUIDE_TABLES_UNBOUND" -> GUIDE_TABLES_UNBOUND
+    "GUIDE_TABLES_UNBOUND_DE" -> GUIDE_TABLES_UNBOUND_DE
     "GUIDE_TABLES_UNBOUND_FR" -> GUIDE_TABLES_UNBOUND_FR
     "GUIDE_TABLES_UNBOUND_ZA" -> GUIDE_TABLES_UNBOUND_ZA
+    "GUIDE_TABLES_WILD_INDIGO" -> GUIDE_TABLES_WILD_INDIGO
     "GUIDE_TABLES_WISHES" -> GUIDE_TABLES_WISHES
     else -> kitUnknown("base", name)
 }
@@ -994,6 +1018,7 @@ internal fun kitBuildPartyItemFns(t: KitNode, base: PartyItemFns?): PartyItemFns
 /** What a spelled-out [PartyItemFns]'s `base` may name. */
 internal fun kitBasePartyItemFns(name: String): PartyItemFns = when (name) {
     "PARTY_ITEMS_EMERALD" -> PARTY_ITEMS_EMERALD
+    "PARTY_ITEMS_FIRERED_REIGNITED" -> PARTY_ITEMS_FIRERED_REIGNITED
     "PARTY_ITEMS_FIRERED_REV1" -> PARTY_ITEMS_FIRERED_REV1
     "PARTY_ITEMS_GEN3_EVOLVED" -> PARTY_ITEMS_GEN3_EVOLVED
     "PARTY_ITEMS_GEN3_EVOLVED_V1_0_17" -> PARTY_ITEMS_GEN3_EVOLVED_V1_0_17
@@ -1085,6 +1110,7 @@ internal fun kitBuildPcFns(t: KitNode, base: PcFns?): PcFns {
 /** What a spelled-out [PcFns]'s `base` may name. */
 internal fun kitBasePcFns(name: String): PcFns = when (name) {
     "PC_EMERALD" -> PC_EMERALD
+    "PC_FIRERED_REIGNITED" -> PC_FIRERED_REIGNITED
     "PC_FIRERED_REV1" -> PC_FIRERED_REV1
     "PC_GEN3_EVOLVED" -> PC_GEN3_EVOLVED
     "PC_GEN3_EVOLVED_V1_0_17" -> PC_GEN3_EVOLVED_V1_0_17
@@ -1231,11 +1257,12 @@ internal fun kitBuildPokedexTables(t: KitNode, base: PokedexTables?): PokedexTab
         categorySeparator = t.string("categorySeparator", b.categorySeparator, null),
         decimalPoint = t.char("decimalPoint", b.decimalPoint, null),
         unitSpace = t.bool("unitSpace", b.unitSpace, null),
-        evoLayout = t.evoLayout("evoLayout", b.evoLayout, null),
+        evoLayout = t.evoLayout("evoLayout", b.evoLayout, ::kitRefPokedexTablesEvoLayout),
         levelUpLearnsets = t.long("levelUpLearnsets", b.levelUpLearnsets, null),
         levelUpVanilla = t.long("levelUpVanilla", b.levelUpVanilla, null),
         tmhmLearnsets = t.long("tmhmLearnsets", b.tmhmLearnsets, null),
         tmhmMoves = t.long("tmhmMoves", b.tmhmMoves, null),
+        tmCount = t.int("tmCount", b.tmCount, null),
     )
 }
 
@@ -1268,8 +1295,10 @@ internal fun kitBasePokedexTables(name: String): PokedexTables = when (name) {
     "POKEDEX_EPSILON_EMERALD_V1_0_4" -> POKEDEX_EPSILON_EMERALD_V1_0_4
     "POKEDEX_EPSILON_EMERALD_V1_0_5" -> POKEDEX_EPSILON_EMERALD_V1_0_5
     "POKEDEX_EPSILON_EMERALD_V1_0_6" -> POKEDEX_EPSILON_EMERALD_V1_0_6
+    "POKEDEX_FIRERED_REIGNITED" -> POKEDEX_FIRERED_REIGNITED
     "POKEDEX_FIRERED_REV0" -> POKEDEX_FIRERED_REV0
     "POKEDEX_FIRERED_REV1" -> POKEDEX_FIRERED_REV1
+    "POKEDEX_FIRE_OF_SKY" -> POKEDEX_FIRE_OF_SKY
     "POKEDEX_FRLG_PLUS" -> POKEDEX_FRLG_PLUS
     "POKEDEX_GAIA" -> POKEDEX_GAIA
     "POKEDEX_GS_CHRONICLES" -> POKEDEX_GS_CHRONICLES
@@ -1279,6 +1308,7 @@ internal fun kitBasePokedexTables(name: String): PokedexTables = when (name) {
     "POKEDEX_LEAFGREEN_REV0" -> POKEDEX_LEAFGREEN_REV0
     "POKEDEX_LEAFGREEN_REV1" -> POKEDEX_LEAFGREEN_REV1
     "POKEDEX_LETS_GO" -> POKEDEX_LETS_GO
+    "POKEDEX_LIGHT_AND_SHADOW" -> POKEDEX_LIGHT_AND_SHADOW
     "POKEDEX_MARIOMON_V1_2_1" -> POKEDEX_MARIOMON_V1_2_1
     "POKEDEX_MARIOMON_V1_2_2" -> POKEDEX_MARIOMON_V1_2_2
     "POKEDEX_MARIOMON_V1_3" -> POKEDEX_MARIOMON_V1_3
@@ -1315,11 +1345,13 @@ internal fun kitBasePokedexTables(name: String): PokedexTables = when (name) {
     "POKEDEX_TMT2" -> POKEDEX_TMT2
     "POKEDEX_ULTRA_VIOLET" -> POKEDEX_ULTRA_VIOLET
     "POKEDEX_UNBOUND" -> POKEDEX_UNBOUND
+    "POKEDEX_UNBOUND_DE" -> POKEDEX_UNBOUND_DE
     "POKEDEX_UNBOUND_ES" -> POKEDEX_UNBOUND_ES
     "POKEDEX_UNBOUND_ES_ZA" -> POKEDEX_UNBOUND_ES_ZA
     "POKEDEX_UNBOUND_FR" -> POKEDEX_UNBOUND_FR
     "POKEDEX_UNBOUND_IT" -> POKEDEX_UNBOUND_IT
     "POKEDEX_UNBOUND_ZA" -> POKEDEX_UNBOUND_ZA
+    "POKEDEX_WILD_INDIGO" -> POKEDEX_WILD_INDIGO
     "POKEDEX_WISHES" -> POKEDEX_WISHES
     else -> kitUnknown("base", name)
 }
@@ -1400,6 +1432,7 @@ internal fun kitBuildTmFns(t: KitNode, base: TmFns?): TmFns {
 internal fun kitBaseTmFns(name: String): TmFns = when (name) {
     "TM_EMERALD" -> TM_EMERALD
     "TM_EMERALD_LEGACY" -> TM_EMERALD_LEGACY
+    "TM_FIRERED_REIGNITED" -> TM_FIRERED_REIGNITED
     "TM_FIRERED_REV0" -> TM_FIRERED_REV0
     "TM_FIRERED_REV1" -> TM_FIRERED_REV1
     "TM_LEAFGREEN_REV0" -> TM_LEAFGREEN_REV0
@@ -1436,6 +1469,7 @@ internal fun kitBuildTradeEvoFns(t: KitNode, base: TradeEvoFns?): TradeEvoFns {
 /** What a spelled-out [TradeEvoFns]'s `base` may name. */
 internal fun kitBaseTradeEvoFns(name: String): TradeEvoFns = when (name) {
     "TRADE_EVO_EMERALD" -> TRADE_EVO_EMERALD
+    "TRADE_EVO_FIRERED_REIGNITED" -> TRADE_EVO_FIRERED_REIGNITED
     "TRADE_EVO_FIRERED_REV1" -> TRADE_EVO_FIRERED_REV1
     "TRADE_EVO_LEAFGREEN_REV0" -> TRADE_EVO_LEAFGREEN_REV0
     "TRADE_EVO_LEAFGREEN_REV1" -> TRADE_EVO_LEAFGREEN_REV1
@@ -1462,6 +1496,10 @@ internal fun kitBuildTrainerMonLayout(t: KitNode, base: TrainerMonLayout?): Trai
 
 /** What a spelled-out [TrainerMonLayout]'s `base` may name. */
 internal fun kitBaseTrainerMonLayout(name: String): TrainerMonLayout = when (name) {
+    "FIRERED_REIGNITED_TRAINER_MON" -> FIRERED_REIGNITED_TRAINER_MON
+    "GUIDE_TABLES_FIRE_OF_SKY_TRAINER_MON" -> GUIDE_TABLES_FIRE_OF_SKY_TRAINER_MON
+    "GUIDE_TABLES_LIGHT_AND_SHADOW_TRAINER_MON" -> GUIDE_TABLES_LIGHT_AND_SHADOW_TRAINER_MON
+    "GUIDE_TABLES_WILD_INDIGO_TRAINER_MON" -> GUIDE_TABLES_WILD_INDIGO_TRAINER_MON
     else -> kitUnknown("base", name)
 }
 
@@ -1524,6 +1562,10 @@ private fun kitRefTrainerCardSaveStyle(name: String): CardStyle = when (name) {
 private fun kitRefTrainerCardSaveDexFlags(name: String): DexFlags = when (name) {
     "EMERALD_DEX_FLAGS" -> EMERALD_DEX_FLAGS
     "FIRERED_DEX_FLAGS" -> FIRERED_DEX_FLAGS
+    "FIRERED_REIGNITED_DEX_FLAGS" -> FIRERED_REIGNITED_DEX_FLAGS
+    "POKEDEX_FIRE_OF_SKY_FLAGS" -> POKEDEX_FIRE_OF_SKY_FLAGS
+    "POKEDEX_LIGHT_AND_SHADOW_FLAGS" -> POKEDEX_LIGHT_AND_SHADOW_FLAGS
+    "POKEDEX_WILD_INDIGO_FLAGS" -> POKEDEX_WILD_INDIGO_FLAGS
     "RUBY_DEX_FLAGS" -> RUBY_DEX_FLAGS
     else -> kitUnknown("dexFlags", name)
 }
@@ -1537,6 +1579,7 @@ private fun kitRefTrainerCardSaveRegionalDex(name: String): IntArray = when (nam
 private fun kitRefTrainerCardSaveDrawnStarFlags(name: String): List<Int>? = when (name) {
     "EMERALD_BAG_POCKET_ORDER" -> EMERALD_BAG_POCKET_ORDER
     "FIRERED_BAG_POCKET_ORDER" -> FIRERED_BAG_POCKET_ORDER
+    "FIRERED_REIGNITED_BAG_POCKET_ORDER" -> FIRERED_REIGNITED_BAG_POCKET_ORDER
     else -> kitUnknown("drawnStarFlags", name)
 }
 
@@ -1544,6 +1587,8 @@ private fun kitRefNativeConfigBagPocketOrder(name: String): List<Int> = when (na
     "DREAMSTONE_BAG_POCKET_ORDER" -> DREAMSTONE_BAG_POCKET_ORDER
     "EMERALD_BAG_POCKET_ORDER" -> EMERALD_BAG_POCKET_ORDER
     "FIRERED_BAG_POCKET_ORDER" -> FIRERED_BAG_POCKET_ORDER
+    "FIRERED_REIGNITED_BAG_POCKET_ORDER" -> FIRERED_REIGNITED_BAG_POCKET_ORDER
+    "FIRE_OF_SKY_BAG_POCKET_ORDER" -> FIRE_OF_SKY_BAG_POCKET_ORDER
     "FRLG_PLUS_BAG_POCKET_ORDER" -> FRLG_PLUS_BAG_POCKET_ORDER
     "GEN3_EVOLVED_BAG_POCKET_ORDER" -> GEN3_EVOLVED_BAG_POCKET_ORDER
     "HNS_BAG_POCKET_ORDER" -> HNS_BAG_POCKET_ORDER
@@ -1631,8 +1676,10 @@ private fun kitRefNativeConfigPokedex(name: String): PokedexTables? = when (name
     "POKEDEX_EPSILON_EMERALD_V1_0_4" -> POKEDEX_EPSILON_EMERALD_V1_0_4
     "POKEDEX_EPSILON_EMERALD_V1_0_5" -> POKEDEX_EPSILON_EMERALD_V1_0_5
     "POKEDEX_EPSILON_EMERALD_V1_0_6" -> POKEDEX_EPSILON_EMERALD_V1_0_6
+    "POKEDEX_FIRERED_REIGNITED" -> POKEDEX_FIRERED_REIGNITED
     "POKEDEX_FIRERED_REV0" -> POKEDEX_FIRERED_REV0
     "POKEDEX_FIRERED_REV1" -> POKEDEX_FIRERED_REV1
+    "POKEDEX_FIRE_OF_SKY" -> POKEDEX_FIRE_OF_SKY
     "POKEDEX_FRLG_PLUS" -> POKEDEX_FRLG_PLUS
     "POKEDEX_GAIA" -> POKEDEX_GAIA
     "POKEDEX_GS_CHRONICLES" -> POKEDEX_GS_CHRONICLES
@@ -1642,6 +1689,7 @@ private fun kitRefNativeConfigPokedex(name: String): PokedexTables? = when (name
     "POKEDEX_LEAFGREEN_REV0" -> POKEDEX_LEAFGREEN_REV0
     "POKEDEX_LEAFGREEN_REV1" -> POKEDEX_LEAFGREEN_REV1
     "POKEDEX_LETS_GO" -> POKEDEX_LETS_GO
+    "POKEDEX_LIGHT_AND_SHADOW" -> POKEDEX_LIGHT_AND_SHADOW
     "POKEDEX_MARIOMON_V1_2_1" -> POKEDEX_MARIOMON_V1_2_1
     "POKEDEX_MARIOMON_V1_2_2" -> POKEDEX_MARIOMON_V1_2_2
     "POKEDEX_MARIOMON_V1_3" -> POKEDEX_MARIOMON_V1_3
@@ -1678,11 +1726,13 @@ private fun kitRefNativeConfigPokedex(name: String): PokedexTables? = when (name
     "POKEDEX_TMT2" -> POKEDEX_TMT2
     "POKEDEX_ULTRA_VIOLET" -> POKEDEX_ULTRA_VIOLET
     "POKEDEX_UNBOUND" -> POKEDEX_UNBOUND
+    "POKEDEX_UNBOUND_DE" -> POKEDEX_UNBOUND_DE
     "POKEDEX_UNBOUND_ES" -> POKEDEX_UNBOUND_ES
     "POKEDEX_UNBOUND_ES_ZA" -> POKEDEX_UNBOUND_ES_ZA
     "POKEDEX_UNBOUND_FR" -> POKEDEX_UNBOUND_FR
     "POKEDEX_UNBOUND_IT" -> POKEDEX_UNBOUND_IT
     "POKEDEX_UNBOUND_ZA" -> POKEDEX_UNBOUND_ZA
+    "POKEDEX_WILD_INDIGO" -> POKEDEX_WILD_INDIGO
     "POKEDEX_WISHES" -> POKEDEX_WISHES
     else -> kitUnknown("pokedex", name)
 }
@@ -1714,8 +1764,10 @@ private fun kitRefNativeConfigGuideTables(name: String): GuideTables? = when (na
     "GUIDE_TABLES_EPSILON_EMERALD_V1_0_4" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_4
     "GUIDE_TABLES_EPSILON_EMERALD_V1_0_5" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_5
     "GUIDE_TABLES_EPSILON_EMERALD_V1_0_6" -> GUIDE_TABLES_EPSILON_EMERALD_V1_0_6
+    "GUIDE_TABLES_FIRERED_REIGNITED" -> GUIDE_TABLES_FIRERED_REIGNITED
     "GUIDE_TABLES_FIRERED_REV0" -> GUIDE_TABLES_FIRERED_REV0
     "GUIDE_TABLES_FIRERED_REV1" -> GUIDE_TABLES_FIRERED_REV1
+    "GUIDE_TABLES_FIRE_OF_SKY" -> GUIDE_TABLES_FIRE_OF_SKY
     "GUIDE_TABLES_FRLG_PLUS" -> GUIDE_TABLES_FRLG_PLUS
     "GUIDE_TABLES_GAIA" -> GUIDE_TABLES_GAIA
     "GUIDE_TABLES_GLAZED" -> GUIDE_TABLES_GLAZED
@@ -1727,8 +1779,10 @@ private fun kitRefNativeConfigGuideTables(name: String): GuideTables? = when (na
     "GUIDE_TABLES_LEAFGREEN_REV1" -> GUIDE_TABLES_LEAFGREEN_REV1
     "GUIDE_TABLES_LETS_GO_EEVEE" -> GUIDE_TABLES_LETS_GO_EEVEE
     "GUIDE_TABLES_LETS_GO_PIKACHU" -> GUIDE_TABLES_LETS_GO_PIKACHU
+    "GUIDE_TABLES_LIGHT_AND_SHADOW" -> GUIDE_TABLES_LIGHT_AND_SHADOW
     "GUIDE_TABLES_LIGHT_PLATINUM" -> GUIDE_TABLES_LIGHT_PLATINUM
     "GUIDE_TABLES_LIGHT_PLATINUM_B" -> GUIDE_TABLES_LIGHT_PLATINUM_B
+    "GUIDE_TABLES_LIGHT_PLATINUM_ORIGINAL" -> GUIDE_TABLES_LIGHT_PLATINUM_ORIGINAL
     "GUIDE_TABLES_MARIOMON_V1_2_1" -> GUIDE_TABLES_MARIOMON_V1_2_1
     "GUIDE_TABLES_MARIOMON_V1_2_2" -> GUIDE_TABLES_MARIOMON_V1_2_2
     "GUIDE_TABLES_MARIOMON_V1_3" -> GUIDE_TABLES_MARIOMON_V1_3
@@ -1741,6 +1795,7 @@ private fun kitRefNativeConfigGuideTables(name: String): GuideTables? = when (na
     "GUIDE_TABLES_MONOMYTH_V1_2" -> GUIDE_TABLES_MONOMYTH_V1_2
     "GUIDE_TABLES_ODYSSEY" -> GUIDE_TABLES_ODYSSEY
     "GUIDE_TABLES_ORANGE_ISLANDS" -> GUIDE_TABLES_ORANGE_ISLANDS
+    "GUIDE_TABLES_PHOENIX_RED" -> GUIDE_TABLES_PHOENIX_RED
     "GUIDE_TABLES_QUETZAL" -> GUIDE_TABLES_QUETZAL
     "GUIDE_TABLES_QUETZAL_ES" -> GUIDE_TABLES_QUETZAL_ES
     "GUIDE_TABLES_QUETZAL_ES_V1" -> GUIDE_TABLES_QUETZAL_ES_V1
@@ -1750,6 +1805,7 @@ private fun kitRefNativeConfigGuideTables(name: String): GuideTables? = when (na
     "GUIDE_TABLES_QUETZAL_V084_ES" -> GUIDE_TABLES_QUETZAL_V084_ES
     "GUIDE_TABLES_QUETZAL_V1" -> GUIDE_TABLES_QUETZAL_V1
     "GUIDE_TABLES_RADICAL_RED" -> GUIDE_TABLES_RADICAL_RED
+    "GUIDE_TABLES_RIVERTEAL" -> GUIDE_TABLES_RIVERTEAL
     "GUIDE_TABLES_ROCKET_EDITION" -> GUIDE_TABLES_ROCKET_EDITION
     "GUIDE_TABLES_ROYAL_SAPPHIRE" -> GUIDE_TABLES_ROYAL_SAPPHIRE
     "GUIDE_TABLES_RUBY" -> GUIDE_TABLES_RUBY
@@ -1767,8 +1823,10 @@ private fun kitRefNativeConfigGuideTables(name: String): GuideTables? = when (na
     "GUIDE_TABLES_TMT2" -> GUIDE_TABLES_TMT2
     "GUIDE_TABLES_ULTRA_VIOLET" -> GUIDE_TABLES_ULTRA_VIOLET
     "GUIDE_TABLES_UNBOUND" -> GUIDE_TABLES_UNBOUND
+    "GUIDE_TABLES_UNBOUND_DE" -> GUIDE_TABLES_UNBOUND_DE
     "GUIDE_TABLES_UNBOUND_FR" -> GUIDE_TABLES_UNBOUND_FR
     "GUIDE_TABLES_UNBOUND_ZA" -> GUIDE_TABLES_UNBOUND_ZA
+    "GUIDE_TABLES_WILD_INDIGO" -> GUIDE_TABLES_WILD_INDIGO
     "GUIDE_TABLES_WISHES" -> GUIDE_TABLES_WISHES
     else -> kitUnknown("guideTables", name)
 }
@@ -1786,6 +1844,7 @@ private fun kitRefNativeConfigFieldItems(name: String): FieldItemFns? = when (na
     "FIELD_ITEMS_EPSILON_EMERALD_V1_0_4" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_4
     "FIELD_ITEMS_EPSILON_EMERALD_V1_0_5" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_5
     "FIELD_ITEMS_EPSILON_EMERALD_V1_0_6" -> FIELD_ITEMS_EPSILON_EMERALD_V1_0_6
+    "FIELD_ITEMS_FIRERED_REIGNITED" -> FIELD_ITEMS_FIRERED_REIGNITED
     "FIELD_ITEMS_FIRERED_REV1" -> FIELD_ITEMS_FIRERED_REV1
     "FIELD_ITEMS_GEN3_EVOLVED" -> FIELD_ITEMS_GEN3_EVOLVED
     "FIELD_ITEMS_GEN3_EVOLVED_V1_0_17" -> FIELD_ITEMS_GEN3_EVOLVED_V1_0_17
@@ -1828,6 +1887,7 @@ private fun kitRefNativeConfigTrainerCard(name: String): TrainerCardSave? = when
     "TRAINER_CARD_LEAFGREEN_ES" -> TRAINER_CARD_LEAFGREEN_ES
     "TRAINER_CARD_LEAFGREEN_IT" -> TRAINER_CARD_LEAFGREEN_IT
     "TRAINER_CARD_MODERN_EMERALD" -> TRAINER_CARD_MODERN_EMERALD
+    "TRAINER_CARD_RIVERTEAL" -> TRAINER_CARD_RIVERTEAL
     "TRAINER_CARD_ROYAL_SAPPHIRE" -> TRAINER_CARD_ROYAL_SAPPHIRE
     "TRAINER_CARD_RUBY" -> TRAINER_CARD_RUBY
     "TRAINER_CARD_RUBY_REV0" -> TRAINER_CARD_RUBY_REV0
@@ -1840,6 +1900,8 @@ private fun kitRefNativeConfigTrainerCard(name: String): TrainerCardSave? = when
 private fun kitRefNativeConfigGameCode(name: String): String = when (name) {
     "KAIZO_TEXT" -> KAIZO_TEXT
     "LEGACY_TEXT" -> LEGACY_TEXT
+    "RIVERTEAL_TEXT" -> RIVERTEAL_TEXT
+    "UNBOUND_DE_TEXT" -> UNBOUND_DE_TEXT
     "UNBOUND_ES_TEXT" -> UNBOUND_ES_TEXT
     "UNBOUND_ES_ZA_TEXT" -> UNBOUND_ES_ZA_TEXT
     "UNBOUND_FR_TEXT" -> UNBOUND_FR_TEXT
@@ -1905,12 +1967,14 @@ private fun kitRefNativeConfigMissions(name: String): MissionTable? = when (name
 }
 
 private fun kitRefDexFlagsBlock(name: String): DexFlagBlock = when (name) {
+    "DexFlagBlock.SAVE_BLOCK_1" -> DexFlagBlock.SAVE_BLOCK_1
     "DexFlagBlock.SAVE_BLOCK_2" -> DexFlagBlock.SAVE_BLOCK_2
     else -> kitUnknown("block", name)
 }
 
 private fun kitRefFieldItemFnsParty(name: String): PartyItemFns? = when (name) {
     "PARTY_ITEMS_EMERALD" -> PARTY_ITEMS_EMERALD
+    "PARTY_ITEMS_FIRERED_REIGNITED" -> PARTY_ITEMS_FIRERED_REIGNITED
     "PARTY_ITEMS_FIRERED_REV1" -> PARTY_ITEMS_FIRERED_REV1
     "PARTY_ITEMS_GEN3_EVOLVED" -> PARTY_ITEMS_GEN3_EVOLVED
     "PARTY_ITEMS_GEN3_EVOLVED_V1_0_17" -> PARTY_ITEMS_GEN3_EVOLVED_V1_0_17
@@ -1926,6 +1990,7 @@ private fun kitRefFieldItemFnsParty(name: String): PartyItemFns? = when (name) {
 
 private fun kitRefFieldItemFnsFly(name: String): FlyFns? = when (name) {
     "FLY_EMERALD" -> FLY_EMERALD
+    "FLY_FIRERED_REIGNITED" -> FLY_FIRERED_REIGNITED
     "FLY_FIRERED_REV1" -> FLY_FIRERED_REV1
     "FLY_GEN3_EVOLVED" -> FLY_GEN3_EVOLVED
     "FLY_GEN3_EVOLVED_V1_0_17" -> FLY_GEN3_EVOLVED_V1_0_17
@@ -1947,6 +2012,7 @@ private fun kitRefFieldItemFnsFlight(name: String): FlightFns? = when (name) {
     "FLIGHT_EMERALD" -> FLIGHT_EMERALD
     "FLIGHT_EMERALD_KAIZO" -> FLIGHT_EMERALD_KAIZO
     "FLIGHT_EMERALD_LEGACY" -> FLIGHT_EMERALD_LEGACY
+    "FLIGHT_FIRERED_REIGNITED" -> FLIGHT_FIRERED_REIGNITED
     "FLIGHT_FIRERED_REV0" -> FLIGHT_FIRERED_REV0
     "FLIGHT_FIRERED_REV1" -> FLIGHT_FIRERED_REV1
     "FLIGHT_GAIA" -> FLIGHT_GAIA
@@ -1963,11 +2029,13 @@ private fun kitRefFieldItemFnsFlight(name: String): FlightFns? = when (name) {
     "FLIGHT_MODERN_EMERALD" -> FLIGHT_MODERN_EMERALD
     "FLIGHT_ODYSSEY" -> FLIGHT_ODYSSEY
     "FLIGHT_ORANGE_ISLANDS" -> FLIGHT_ORANGE_ISLANDS
+    "FLIGHT_PHOENIX_RED" -> FLIGHT_PHOENIX_RED
     "FLIGHT_QUETZAL" -> FLIGHT_QUETZAL
     "FLIGHT_QUETZAL_ES" -> FLIGHT_QUETZAL_ES
     "FLIGHT_QUETZAL_ES_V1" -> FLIGHT_QUETZAL_ES_V1
     "FLIGHT_QUETZAL_V1" -> FLIGHT_QUETZAL_V1
     "FLIGHT_RADICAL_RED" -> FLIGHT_RADICAL_RED
+    "FLIGHT_RIVERTEAL" -> FLIGHT_RIVERTEAL
     "FLIGHT_ROCKET_EDITION" -> FLIGHT_ROCKET_EDITION
     "FLIGHT_ROWE" -> FLIGHT_ROWE
     "FLIGHT_ROYAL_SAPPHIRE" -> FLIGHT_ROYAL_SAPPHIRE
@@ -1988,6 +2056,7 @@ private fun kitRefFieldItemFnsFlight(name: String): FlightFns? = when (name) {
 
 private fun kitRefFieldItemFnsPc(name: String): PcFns? = when (name) {
     "PC_EMERALD" -> PC_EMERALD
+    "PC_FIRERED_REIGNITED" -> PC_FIRERED_REIGNITED
     "PC_FIRERED_REV1" -> PC_FIRERED_REV1
     "PC_GEN3_EVOLVED" -> PC_GEN3_EVOLVED
     "PC_GEN3_EVOLVED_V1_0_17" -> PC_GEN3_EVOLVED_V1_0_17
@@ -2004,6 +2073,7 @@ private fun kitRefFieldItemFnsPc(name: String): PcFns? = when (name) {
 private fun kitRefFieldItemFnsTm(name: String): TmFns? = when (name) {
     "TM_EMERALD" -> TM_EMERALD
     "TM_EMERALD_LEGACY" -> TM_EMERALD_LEGACY
+    "TM_FIRERED_REIGNITED" -> TM_FIRERED_REIGNITED
     "TM_FIRERED_REV0" -> TM_FIRERED_REV0
     "TM_FIRERED_REV1" -> TM_FIRERED_REV1
     "TM_LEAFGREEN_REV0" -> TM_LEAFGREEN_REV0
@@ -2019,6 +2089,7 @@ private fun kitRefFieldItemFnsTm(name: String): TmFns? = when (name) {
 private fun kitRefFieldItemFnsFlash(name: String): FlashFns? = when (name) {
     "FLASH_EMERALD" -> FLASH_EMERALD
     "FLASH_EMERALD_LEGACY" -> FLASH_EMERALD_LEGACY
+    "FLASH_FIRERED_REIGNITED" -> FLASH_FIRERED_REIGNITED
     "FLASH_FIRERED_REV0" -> FLASH_FIRERED_REV0
     "FLASH_FIRERED_REV1" -> FLASH_FIRERED_REV1
     "FLASH_HEART_AND_SOUL" -> FLASH_HEART_AND_SOUL
@@ -2041,6 +2112,7 @@ private fun kitRefFieldItemFnsFlash(name: String): FlashFns? = when (name) {
 
 private fun kitRefFieldItemFnsTradeEvo(name: String): TradeEvoFns? = when (name) {
     "TRADE_EVO_EMERALD" -> TRADE_EVO_EMERALD
+    "TRADE_EVO_FIRERED_REIGNITED" -> TRADE_EVO_FIRERED_REIGNITED
     "TRADE_EVO_FIRERED_REV1" -> TRADE_EVO_FIRERED_REV1
     "TRADE_EVO_LEAFGREEN_REV0" -> TRADE_EVO_LEAFGREEN_REV0
     "TRADE_EVO_LEAFGREEN_REV1" -> TRADE_EVO_LEAFGREEN_REV1
@@ -2072,13 +2144,26 @@ private fun kitRefFlyFnsWithoutMove(name: String): FlyWithoutMove? = when (name)
 
 private fun kitRefGuideTablesGuide(name: String): GuideId = when (name) {
     "GuideId.EMERALD" -> GuideId.EMERALD
+    "GuideId.FIRERED_REIGNITED" -> GuideId.FIRERED_REIGNITED
+    "GuideId.FIRE_OF_SKY" -> GuideId.FIRE_OF_SKY
     "GuideId.LEAFGREEN" -> GuideId.LEAFGREEN
+    "GuideId.LIGHT_AND_SHADOW" -> GuideId.LIGHT_AND_SHADOW
+    "GuideId.WILD_INDIGO" -> GuideId.WILD_INDIGO
     else -> kitUnknown("guide", name)
+}
+
+private fun kitRefGuideTablesTrainerMon(name: String): TrainerMonLayout? = when (name) {
+    "FIRERED_REIGNITED_TRAINER_MON" -> FIRERED_REIGNITED_TRAINER_MON
+    "GUIDE_TABLES_FIRE_OF_SKY_TRAINER_MON" -> GUIDE_TABLES_FIRE_OF_SKY_TRAINER_MON
+    "GUIDE_TABLES_LIGHT_AND_SHADOW_TRAINER_MON" -> GUIDE_TABLES_LIGHT_AND_SHADOW_TRAINER_MON
+    "GUIDE_TABLES_WILD_INDIGO_TRAINER_MON" -> GUIDE_TABLES_WILD_INDIGO_TRAINER_MON
+    else -> kitUnknown("trainerMon", name)
 }
 
 private fun kitRefGuideTablesTrainerMonStrides(name: String): List<Int>? = when (name) {
     "EMERALD_BAG_POCKET_ORDER" -> EMERALD_BAG_POCKET_ORDER
     "FIRERED_BAG_POCKET_ORDER" -> FIRERED_BAG_POCKET_ORDER
+    "FIRERED_REIGNITED_BAG_POCKET_ORDER" -> FIRERED_REIGNITED_BAG_POCKET_ORDER
     else -> kitUnknown("trainerMonStrides", name)
 }
 
@@ -2092,8 +2177,18 @@ private fun kitRefPcStorageLayoutFormat(name: String): BoxRecordFormat = when (n
 private fun kitRefPokedexTablesFlags(name: String): DexFlags = when (name) {
     "EMERALD_DEX_FLAGS" -> EMERALD_DEX_FLAGS
     "FIRERED_DEX_FLAGS" -> FIRERED_DEX_FLAGS
+    "FIRERED_REIGNITED_DEX_FLAGS" -> FIRERED_REIGNITED_DEX_FLAGS
+    "POKEDEX_FIRE_OF_SKY_FLAGS" -> POKEDEX_FIRE_OF_SKY_FLAGS
+    "POKEDEX_LIGHT_AND_SHADOW_FLAGS" -> POKEDEX_LIGHT_AND_SHADOW_FLAGS
+    "POKEDEX_WILD_INDIGO_FLAGS" -> POKEDEX_WILD_INDIGO_FLAGS
     "RUBY_DEX_FLAGS" -> RUBY_DEX_FLAGS
     else -> kitUnknown("flags", name)
+}
+
+private fun kitRefPokedexTablesEvoLayout(name: String): EvoLayout? = when (name) {
+    "EvoLayout(EvoScheme.EXPANSION_PARAMS, record = 12, conditionsEnd = 37)" -> EvoLayout(EvoScheme.EXPANSION_PARAMS, record = 12, conditionsEnd = 37)
+    "EvoLayout(EvoScheme.EXPANSION_PARAMS, record = 12, conditionsEnd = 39)" -> EvoLayout(EvoScheme.EXPANSION_PARAMS, record = 12, conditionsEnd = 39)
+    else -> kitUnknown("evoLayout", name)
 }
 
 /** A number an item_descs table names (`count = { ref = ... }`). */
@@ -2149,10 +2244,12 @@ internal fun kitConfigField(c: NativeConfig, name: String): Any? = when (name) {
     "completeWhenChoseItem" -> c.completeWhenChoseItem
     "waitForMonSelection" -> c.waitForMonSelection
     "handleInputChooseTarget" -> c.handleInputChooseTarget
+    "targetCursor" -> c.targetCursor
     "actionCursor" -> c.actionCursor
     "moveCursor" -> c.moveCursor
     "saveBlock1PosOff" -> c.saveBlock1PosOff
     "playerGenderOff" -> c.playerGenderOff
+    "objectFacingOff" -> c.objectFacingOff
     "moneyOff" -> c.moneyOff
     "battleMonLayout" -> c.battleMonLayout
     "partyMonLayout" -> c.partyMonLayout
@@ -2174,6 +2271,7 @@ internal fun kitConfigField(c: NativeConfig, name: String): Any? = when (name) {
     "summarySelectMode" -> c.summarySelectMode
     "summaryMainCb" -> c.summaryMainCb
     "summaryFireRed" -> c.summaryFireRed
+    "summaryMonIndexOff" -> c.summaryMonIndexOff
     "partyMenuStyleOff" -> c.partyMenuStyleOff
     "fieldItems" -> c.fieldItems
     "levelUpAll" -> c.levelUpAll

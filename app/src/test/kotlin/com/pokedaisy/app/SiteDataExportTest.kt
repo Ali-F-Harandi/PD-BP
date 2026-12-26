@@ -50,7 +50,8 @@ class SiteDataExportTest {
         "IRAO" to "Pokémon White", "IREO" to "Pokémon Black 2", "IRDO" to "Pokémon White 2",
         "CPUF" to "Pokémon Version Platine", "IPKF" to "Pokémon Version Or HeartGold", "IPGF" to "Pokémon Version Argent SoulSilver",
         "IRBF" to "Pokémon Version Noire", "IRAF" to "Pokémon Version Blanche",
-        "ADAE" to "Pokémon Diamond", "APAE" to "Pokémon Pearl") +
+        "ADAE" to "Pokémon Diamond", "APAE" to "Pokémon Pearl",
+        "VPYT" to "Pokémon Conquest", "VPYP" to "Pokémon Conquest", "VPYJ" to "Pokémon + Nobunaga's Ambition") +
         com.pokedaisy.app.companion.data.NDS_PORTS.associate { it.code to it.title }
 
     /** The base game of each hack that has a game code of its own ([TelemetrySampler.HACK_GAME_CODES]). */
@@ -81,6 +82,7 @@ class SiteDataExportTest {
                 TelemetrySampler.AZOTH_BETA_32_EN_SHA1 to "Beta 32 (English)",
                 TelemetrySampler.QUETZAL_V9_1_ALPHA_DE_V017_SHA1 to "Alpha 9 v1 (DE v0.17)",
                 TelemetrySampler.SOULGOLD_V1_2_DE_ALPHA1_SHA1 to "v1.2 German Alpha 1",
+                TelemetrySampler.RIVERTEAL_2026_12_07_UNVERSIONED_SHA1 to "2026-12-07 build",
             )
     }
 
@@ -182,6 +184,10 @@ class SiteDataExportTest {
                     "    {\"code\": ${q(RenegadePlatinum.CODE)}, \"rev\": ${RenegadePlatinum.FOLLOWING_REV}, \"offset\": ${RenegadePlatinum.TM_MOVES_OFFSET}, " +
                     "\"word\": ${RenegadePlatinum.REDUX_SIG}, \"title\": ${q(GameTitles.BY_SHA1.getValue(RenegadePlatinum.PLATINUM_REDUX_V4_0_SHA1))}, " +
                     "\"version\": \"v4.0\"},\n" +
+                    // Platinum Kaizo (RenegadePlatinum's KAIZO_*): a game code of its own, retail's chart 0x1C further on.
+                    "    {\"code\": ${q(RenegadePlatinum.KAIZO_CODE)}, \"rev\": ${RenegadePlatinum.REV}, \"offset\": ${RenegadePlatinum.KAIZO_CHART_OFFSET}, " +
+                    "\"word\": ${RenegadePlatinum.KAIZO_SIG}, \"title\": ${q(GameTitles.BY_SHA1.getValue(RenegadePlatinum.KAIZO_NIGHTMARE_SHA1))}, " +
+                    "\"version\": \"Nightmare\"},\n" +
                     // HG Reloaded (HgReloaded): the US HeartGold's header, the word its ARM9 carries. Before Heartfelt Gold,
                     // whose ARM9 size is also this one's.
                     "    {\"code\": ${q(HgReloaded.CODE)}, \"rev\": ${HgReloaded.REV}, \"offset\": ${HgReloaded.SIG_OFFSET}, " +

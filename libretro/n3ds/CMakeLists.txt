@@ -57,6 +57,15 @@ endif()
 
 add_subdirectory("${AZAHAR_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/azahar" EXCLUDE_FROM_ALL)
 
+# Vulkan-Hpp hands its own structs over as the C ones by reinterpret_cast, which breaks C++'s aliasing rules: GCC 14 read an
+# image's queue list before the struct was cleared, and AMD's Windows driver, which hashes that list even when it doesn't
+# count, crashed on the garbage (PD-3YVWTU, PD-JXKSHH). The validation layer and llvmpipe don't look at it.
+foreach(pd_vk video_core citra_libretro_common citra_libretro)
+    if(TARGET ${pd_vk})
+        target_compile_options(${pd_vk} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-strict-aliasing>)
+    endif()
+endforeach()
+
 if(ENABLE_BUILTIN_KEYBLOB)
     message(FATAL_ERROR "ENABLE_BUILTIN_KEYBLOB is on: PokeDaisy never ships console keys")
 endif()

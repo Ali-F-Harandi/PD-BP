@@ -7,7 +7,7 @@ options=sys.argv[2:];extra=6 if '--dsperate' in options else 0
 cores=Path(tempfile.mkdtemp(prefix='pd-cores-'))
 for c in ('pokedaisy_gba_libretro.so','pokedaisy_gbc_libretro.so'):(cores/c).write_bytes(binary.read_bytes())
 options+=['--core',str(cores/'pokedaisy_gba_libretro.so'),'--core',str(cores/'pokedaisy_gbc_libretro.so')]
-extra+=4 # the two cores, armGBA's and zlib's licenses
+extra+=8 # the two cores, armGBA's and zlib's licenses, the three fonts' and stb_truetype's
 arch=int.from_bytes(binary.read_bytes()[18:20],'little')
 name='pokedaisy-linux-'+{62:'x86_64',183:'aarch64'}[arch]
 if '--dsperate' in options:name+='-ds-experiment'

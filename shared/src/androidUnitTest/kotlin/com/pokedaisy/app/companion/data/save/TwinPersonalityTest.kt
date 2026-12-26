@@ -7,8 +7,8 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 /**
- * A Ninjask and the Shedinja left behind as it evolved share a personality and a trainer: the cloud trades keep
- * them apart.
+ * A Ninjask and the Shedinja left behind as it evolved share a personality and a trainer: the save editor and the cloud
+ * trades keep them apart.
  */
 class TwinPersonalityTest {
     private val ninjaskAt = BoxSlot(5, 0)
@@ -57,6 +57,24 @@ class TwinPersonalityTest {
         e.putIncoming(MonRef.Pc(ninjaskAt), n)
         e.putIncoming(MonRef.Pc(shedinjaAt), s)
         return CloudTradeSave.Gen5(open(e.build()), "BLACK")
+    }
+
+    private fun refused(block: () -> Unit) {
+        try { block() } catch (_: IllegalArgumentException) { return } catch (_: SaveEditRefused) { return }
+        fail("allowed")
+    }
+
+    @Test
+    fun eachKeepsTheLevelItHadItself() {
+        for (save in listOf(gen3(), gen4(), gen5())) {
+            val e = save.editor
+            assertEquals(save.label, 40, e.levelAsRead(MonRef.Pc(ninjaskAt)))
+            assertEquals(save.label, 20, e.levelAsRead(MonRef.Pc(shedinjaAt)))
+            e.setLevel(MonRef.Pc(shedinjaAt), 25)
+            e.setLevel(MonRef.Pc(shedinjaAt), 20)
+            refused { e.setLevel(MonRef.Pc(shedinjaAt), 19) }
+            refused { e.setLevel(MonRef.Pc(ninjaskAt), 39) }
+        }
     }
 
     /** TAKE IT BACK with the other still in the PC: it was read as back already, and the trade closed without it. */

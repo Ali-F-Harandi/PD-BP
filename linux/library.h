@@ -23,7 +23,12 @@ enum {
   LIB_DOWN = 1 << 7, LIB_LEFT = 1 << 8, LIB_RIGHT = 1 << 9, LIB_START = 1 << 10, LIB_SELECT = 1 << 11, LIB_MENU = 1 << 12,
 };
 
-enum { LIB_PICK_SAVE, LIB_PICK_PICTURE, LIB_PICK_ZIP, LIB_PICK_BPS, LIB_PICK_ROM, LIB_PICK_FOLDER };
+enum { LIB_PICK_SAVE, LIB_PICK_PICTURE, LIB_PICK_ZIP, LIB_PICK_BPS, LIB_PICK_ROM, LIB_PICK_FOLDER, LIB_PICK_CHEATS, LIB_PICK_SETTINGS, LIB_PICK_KIT, LIB_PICK_GAME };
+
+/* SETTINGS > FOLDERS: the ROMS FOLDERS (and single ROM files), GAME SAVES, ALSO LOOK IN, SAVE STATES, and a game's own SAVE
+ * FOLDER; and what one of them is. */
+enum { LIB_DIR_ROMS, LIB_DIR_SAVES, LIB_DIR_ALSO, LIB_DIR_STATES, LIB_DIR_GAME };
+enum { LIB_DIR_FOLDER, LIB_DIR_FILE, LIB_DIR_DEFAULT };
 
 /* What the host adds to SETTINGS: its own rows (FF SPEED, REWIND, ...), each a label, its value now and a step. */
 struct lib_host {
@@ -31,7 +36,9 @@ struct lib_host {
   const char *(*label)(int row);
   const char *(*group)(int row); // the group it sits in (SCREEN, FF / SPEED, CONTROLS)
   void (*value)(int row, char *out, int len);
-  void (*step)(int row, int dir); // dir: +1 / -1
+  void (*step)(int row, int dir); // dir: +1 / -1, or a row with choices moved on by that many of them
+  /* A row of more than two choices: how many ([i] < 0) and which is on ([now]), or the [i]th's name. 0 / NULL = none. */
+  int (*choices)(int row, int i, char *out, int len, int *now);
   /* A save to import (.sav / .dsv / .srm), by native file dialog; NULL when cancelled or no dialog is available. */
   const char *(*pickSave)(const char *title);
   const char *version;
@@ -45,13 +52,19 @@ struct lib_host {
   /* A texture pack's .zip for a 3DS game, by native file dialog; NULL member = no dialog here (TEXTURE PACK isn't offered). */
   const char *(*pickPack)(const char *title);
   /* A file or a folder picked in the computer's own window (LIB_PICK_*; [start] = the folder to open at, or NULL), NULL =
-   * cancelled; hasPickers says whether this computer has such a window at all. Both may be NULL (a console). */
+   * cancelled. The host's own browser where there's no such window, or for a player on a controller. NULL: no pickers. */
   const char *(*pickAny)(const char *title, int kind, const char *start);
-  bool (*hasPickers)(void);
+  /* FOLDERS (LIB_DIR_*): the [i]th folder (false: no more), one picked ([path]) added or used, one taken off the list or back
+   * to the default. The last two answer with a line to show, NULL = nothing to say. */
+  bool (*dirAt)(int which, int i, char *out, int len, int *kind);
+  const char *(*dirAdd)(int which, const char *path);
+  const char *(*dirRemove)(int which, int i);
   /* A file was made in the games' folder: the list is read again. */
   void (*rescan)(void);
-  /* Something long is running: [text] (in the player's language) shown along the list's bottom, drawn at once. */
-  void (*busy)(const char *text);
+  /* Something long: [job] run on a thread of its own while the host shows [text] with a progress bar; it returns once the job
+   * is done. The job calls [progress] (done of total; total 0 = how many so far), draws nothing and asks the player nothing. */
+  void (*run)(const char *text, void (*job)(void *), void *arg);
+  void (*progress)(int done, int total);
 };
 
 /* A cover's place this frame: canvas pixels, the clip it's drawn within, its square of pixels (size x size). */
@@ -96,32 +109,48 @@ int library_cheat_typing(const char **text);
 void library_cheat_typed(const char *utf8);
 /* A right click at (x, y): the game under it is picked and its menu opens (the app's long press). */
 void library_menu_at(int x, int y);
-/* This program's own path, for ADD TO DESKTOP's shortcuts (a Linux desktop only). */
-void library_set_exe(const char *path);
+/* This program's own path and its data folder (--data's), for the shortcuts ADD TO DESKTOP (a Linux desktop only) and
+ * ADD TO STEAM make: started from one, it keeps the same saves. */
+void library_set_exe(const char *path, const char *data);
 /* A line in the list's own notice. */
 void library_say(const char *text);
+/* MY LOOK's COMPANION BACKGROUND (PD_ENV_GET_BACKDROP): the picture [which] (1 its own, 2 the game list's) cut to w x h
+ * pixels of 0xRRGGBB, dimmed in [dark], or NULL; good until the next call. */
+/* Where the data and saves folders are, before the game list opens (a game started from the command line has none): its
+ * settings are read from there, for COMPANION BACKGROUND's pick. */
+void library_data_dir(const char *data, const char *saves);
+/* The same with the settings read and the look on, before the list opens: what's drawn while the games are looked for. */
+void library_prepare(const char *data, const char *saves);
+/* A FOLDERS page (LIB_DIR_*) over whatever is shown. */
+void library_folders(int which);
+const uint32_t *library_companion_backdrop(int which, int w, int h, bool dark);
 /* SETTINGS is the page shown; show it (a list opened again after a folder was picked there). */
 bool library_settings_open(void);
 void library_show_settings(void);
 void library_tick(void);
+/* DARK MODE on AUTO: the computer's look may have changed (its window came back). */
+void library_system_dark(void);
+/* VIEW, THEME, DARK MODE and the font as the settings have them now, before the canvases are made. */
+void library_look(void);
 void library_draw(struct pd_canvas *c);
 int library_covers(struct lib_cover *out, int max);
 void library_draw_top(struct pd_canvas *c, uint32_t clear);
+/* A long job's window instead of it: its line and how far it is ([total] 0: no telling; [done] then counts). */
+void library_draw_busy(struct pd_canvas *c, uint32_t clear, const char *text, int done, int total);
 /* Second-screen showcase for dual-screen Linux hosts: draws the selected game's art/details or the PokeDaisy banner.
  * When the selected game has a decoded cover ready, fills [coverOut] and sets [*hasCover] = true. */
 void library_draw_second(struct pd_canvas *c, struct lib_cover *coverOut, bool *hasCover);
 /* A menu or a question is up: the host darkens the covers too before library_draw_top. */
 bool library_dimmed(void);
 
-/* The RETROACHIEVEMENTS page opened from SETTINGS, and its text prompt. NULL / false when it is closed. */
-struct pd_menu *library_ra_page(void);
-bool library_ra_prompt(void);
-/* A click at (x, y) of the prompt's page, drawn w x h. */
-void library_ra_pointer(int x, int y, int w, int h, bool click);
-void library_ra_key(int key);
-void library_ra_text(const char *utf8);
-void library_ra_paste(void);
-void library_ra_paste_text(const char *utf8);
+/* What the player just used (LIB_INPUT_*): a text box opened from a controller or a finger brings the on-screen keyboard up
+ * (osk.h), a key on a real one sends it away. [on]: Steam's own comes up by itself (Game Mode), so ours waits to be asked. */
+enum { LIB_INPUT_KEYS, LIB_INPUT_PAD, LIB_INPUT_TOUCH, LIB_INPUT_MOUSE };
+void library_input(int kind);
+void library_steam_keyboard(bool on);
+/* The clipboard into the open text box; library_paste_text: a clipboard that answers later (the Xbox's). */
+void library_paste(void);
+void library_paste_text(const char *utf8);
 #ifdef PD_UWP
 void pd_uwp_clipboard_request(void);
 int pd_uwp_clipboard_poll(char *out, int cap);
@@ -134,8 +163,8 @@ bool library_quit(void);
 void library_pause(bool paused);
 /* Back from a game: it's the last played, the cursor on it, its save looked for again. */
 void library_played(const char *path);
-/* The name DISCORD STATUS may show for a game: the list's own when it knows the game (or the player named it), NULL for a
- * file it only has a file name for. */
+/* The name DISCORD STATUS may show for a game, in the list or opened without it: the list's own when it knows the game, a
+ * retail game's, or the one the player gave it; NULL for a file there's only a file name for. */
 const char *library_status_name(const char *path);
 /* SHARED SAVES changed: every game's save is looked for again. */
 void library_saves(void);

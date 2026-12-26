@@ -82,7 +82,8 @@ with tempfile.TemporaryDirectory() as tmp:
     server = http.server.HTTPServer(("127.0.0.1", 0), Endpoint)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/api/bug-reports/v1"
-    r = run({"POCKET_TEST_BUG_SEND": "1", "POCKET_BUG_URL": url, "HOME": home}, data)
+    r = run({"POCKET_TEST_BUG_SEND": "1", "POCKET_BUG_URL": url, "HOME": home,
+             "POCKET_TEST_BUG_NOTE": "  The bag\nclosed the game  "}, data)
     server.shutdown()
     assert r.returncode == 0 and "PD-TEST23" in r.stdout, (r.returncode, r.stdout, r.stderr[-2000:])
     assert received.get("type") == "application/zip", received.get("type")
@@ -98,6 +99,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert sum(n.endswith("/app.log") for n in names) >= 2, names
     report = z.read("report.txt").decode()
     assert "what: crash" in report and "== Device" in report and "== Settings" in report, report
+    # The player's words come first, on one line (as the app's report.txt has them).
+    assert "what: crash\n\n== The player's words\nThe bag closed the game\n\n== Device" in report, report[:400]
     everything = b"".join(z.read(n) for n in names)
     assert home.encode() not in everything, "the home folder's path is in the report"
     assert os.path.isfile(os.path.join(logs, "reports.txt")) and "PD-TEST23" in open(os.path.join(logs, "reports.txt")).read()

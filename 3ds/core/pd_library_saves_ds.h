@@ -16,6 +16,15 @@ struct pd_canvas;
 
 // A game whose save this editor opens: a retail DS cart it reads, on a host that hands DS saves over (dsSaves).
 bool lib_dsed_editable(const struct pd_library* l, const struct pd_library_game* g);
+// A Game Boy save (pd_library_saves_gb.c) answers every call here too, on every host: which of a page's rows its Pokémon
+// have, how many places a box has, how far its numbers go.
+struct lib_ds_traits {
+    bool dvs;        // DVs and stat experience where the DS games have IVs and EVs; HP's DV follows from the others
+    int boxSlots, ivMax, evMax, evTotal; // evTotal 0 = each stat on its own
+    bool nature, ability, gender, shiny, friendship, item, boxNames;
+    bool oneSpecial; // Gen 1: Sp. Atk and Sp. Def are one
+};
+const struct lib_ds_traits* lib_dsed_traits(void);
 // Reads [game]'s save; NULL = open, else why not.
 const char* lib_dsed_load(struct pd_library* l, int game);
 // The game's cart for names and icons (after LOADING has shown: it reads a few KB of the cart).
@@ -96,6 +105,7 @@ int lib_dsed_pockets(void);
 const char* lib_dsed_pocket_name(int p);
 int lib_dsed_stacks(int p, int* items, int* counts, int max);
 int lib_dsed_stack_most(int p, int item);
+const char* lib_dsed_stays(int p, int item); // why a stack that stays does; NULL = it can change
 const char* lib_dsed_set_count(int p, int index, int count);
 // ADD AN ITEM: the items the cart files in pocket [p] that it doesn't hold yet (no key items or HMs), in id order; the
 // most a new stack holds; the add itself (NULL or why not).

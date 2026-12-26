@@ -204,14 +204,16 @@ Target the **New 3DS / New 3DS XL / New 2DS XL** first; the original 3DS / 3DS X
   The top screen shows the Pokémon (its stats with IVs / EVs on its page), the item or the trainer. Every value only one
   `Gen3Legal` allows (`core/pd_save_tables_gen.c`, `tools/gen_save_tables.py` from the app's generated tables). Written the
   game's way (the other slot, counter + 1, read back before it's handed out), backed up first and checked again on the SD
-  card before it replaces the file. Retail English / European FireRed, LeafGreen, Ruby, Sapphire and Emerald saves, as in the
-  app (no DS saves: the 3DS can't play them).
+  card before it replaces the file. Retail English / European FireRed, LeafGreen, Ruby, Sapphire and Emerald saves, and the Game
+  Boy's (`core/pd_save_gb.c`, `core/pd_library_saves_gb.c`: Red to Crystal, `make test-save-gb`), as in the app (no DS saves: the
+  3DS can't play them).
 - **TRADE SAVES**: two games' saves, party or PC, by the games' own rules (`Gen3Trade`: FireRed / LeafGreen only after the
   Sevii Islands, no National Dex = no eggs or Pokémon outside the regional dex, Mew / Deoxys from an event only, no mail, a
   party keeps one that isn't an egg; trade evolutions, the Pokédex, Ruby / Sapphire's National Dex). A tab per side over its
   party or a box, a Pokémon (or an empty place) picked on each, Y trades - a trade evolution asks EVOLVE / DON'T first, as
   the app does - and trades pile up in both saves until SAVE (SELECT) writes the two together, both or neither; UNDO ALL drops
-  them, and leaving or START with trades not saved asks first. `make test-save`
+  them, and leaving or START with trades not saved asks first. Game Boy saves trade with each other, between Gen 1 and Gen 2 through
+  the Time Capsule's rules. `make test-save`
   runs `core/pd_save.c` on real saves (every edit, then written and read back).
 - **Battle controls**: FIGHT / BAG / RUN / POKéMON, the moves, the party to send in (BEST / OUT), ONE-TAP MOVES,
   on the GBA games with their handlers known and on every Game Boy game (its 2x2 menu in the cart's own words).
@@ -252,11 +254,36 @@ Target the **New 3DS / New 3DS XL / New 2DS XL** first; the original 3DS / 3DS X
   vanilla's tables), region maps on the hacks (`RomRegionMap`, RomArt's fingerprints, smol) and the Game Boy games'
   town maps, **STATES** with ten slots, thumbnails and UNDO, **DARK MODE**, **THEME**, **FF MODE**, **CHEATS**
   (mGBA's format, `sdmc:/pokedaisy/cheats/<CRC32>.cheats`, one master switch).
+- **GAMEPLAY's helpers** on every GBA core (`host/pd_helpers.c`, the desktop core's own rules: `pd_qol.c` /
+  `pd_rom_options.c`, their code sites found in the one ROM pass, `host/pd_helper_scan.c`): NO HMS NEEDED, EXP SHARE,
+  LEVEL CAP, LOW HP BEEP, FIELD POISON, ALWAYS CATCH (off in a Nuzlocke run), EASY FISHING, AUTO REFILL, LAST BALL,
+  POKéMON CENTER (HEAL THE PARTY, and on the summary RELEARN / FORGET A MOVE and NICKNAME, the game's own specials:
+  `host/pd_center.c`), SHINY ODDS / SHINY ALERT, UNCAUGHT ALERT (`core/pd_uncaught.c`), QUICK HATCH, WILD PIN, BATTLE COACH, UNDO TURN, BOSS RETRY, GAME CLOCK
+  (armGBA / gpSP / mGBA each keep their own clock offset; Gold, Silver and Crystal too), SPOILERS and the HUNT tab, each
+  game's own file in `sdmc:/pokedaisy/games/`. SETTINGS FOR ALL GAMES / THIS GAME, EXPAND MENUS, TURBO A / B,
+  the AREA map (its pictures only while the heap has room: `pd_area_set_budget`) and GAME KITS from
+  `sdmc:/pokedaisy/kits/` (`linux/kit_files.c`). The PS Vita build gets the same (its session is a copy).
+- **The Game Boy games' helpers** (`core/pd_gb_patches.c`, the app's GbGamePatches.kt in C): INSTANT TEXT, REUSABLE TMS,
+  LOW HP BEEP, FIELD POISON, EXP SHARE (its FULL way, every party Pokémon marked in a battle), RUNNING SHOES, ALWAYS CATCH,
+  EASY FISHING and NO HMS NEEDED, each found in the cart's code and put in through mGBA's `GBPatch8` (`pk_cheats_patch`),
+  all taken out and the wanted ones put back when one changes. The English carts' NO HMS NEEDED is the app's generated
+  table (`core/pd_hm_free_gb_gen.c`, `tools/gen_hm_free_gb.py`); `make test-gb-patches` checks the places on the carts.
+  Not yet: EXP SHARE's MODERN and LEVEL CAP. SHINY ALERT (Gen 2: the battle read's DVs), UNCAUGHT ALERT and BOSS RETRY
+  run on the Game Boy games too.
+- **MAKEOVER's PLAYER LOOK, RIVAL LOOK and TEXT LOOK** (`host/pd_makeover.c`, the desktop core's rules): ROM blocks over the
+  bytes they were built from, the loaded palettes swapped (`help_repalette`: mGBA's own, armGBA's and gpSP's through the
+  session), the player's sprite set up again (`pk_look_refresh`). Each FireRed / LeafGreen / Ruby / Sapphire / Emerald played
+  keeps its heroes and box in `sdmc:/pokedaisy/look/` for the others. Not with the ROM read on demand (an Old 3DS): the
+  keeping and the build read the whole ROM. On mGBA a ROM write goes where mGBA runs the ROM now (`rom_write`): its
+  breakpoints make it copy the ROM, after which the session's pointer is the old copy.
+- **LOOK AROUND** on a New 3DS: the C-stick moves EXPAND's view (`core/pd_wide_look.c`, WideCamera.kt's rules), the sim's
+  `cstick X Y` stands in for it.
 
 Not here yet: GUIDE's live pages on hacks with their own tables, the hacks'
 evolutions and learnsets in DEX, Quetzal v1's BAG4, the game's own font on the Game Boy games, Japanese text
-(kana), REWIND, STEADY music, shaders, ACHIEVEMENTS, Nuzlocke, co-op, translated UI, seasonal themes, RAINBOW's
-coloured chips, per-cheat switches.
+(kana), REWIND, STEADY music, shaders, ACHIEVEMENTS, co-op, seasonal themes, RAINBOW's coloured chips,
+per-cheat switches, MAKEOVER's FOLLOWER, DAY AND NIGHT and RIDE ON (they draw into the picture: armGBA's and gpSP's
+renderers can't be hooked), PLAYER LOOK's Pokémon, the status bar, PATCH A ROM, COLLECTION, the SETTINGS FILE.
 
 ## Sound and speed
 
@@ -319,6 +346,10 @@ real memory (17 MB of them in the release build, 13.4 in the bigger dev one), re
   mixer, WILD ENCOUNTERS' switch, REUSABLE TMS, a hack's self-test), each search a step over 4 KB at a time, while a thread reads
   the next pieces from the card (`pager_ahead`). Unbound on an Old 3DS: 68 s before, 15 s now, under 2 s from the second start on (what
   was found is kept, `rom-art/<sha1>.*`). A new search of the whole ROM at a start goes in that pass, never one of its own.
+  The one exception is a cart's own heroes and box, kept the first time it's played (`host/pd_makeover.c`'s `keep_own`, inside
+  the start log's `helpers`): it needs to know the game first, and never runs on a ROM read on demand. Its searches were 24 s of a
+  New 3DS's first start of Emerald (2026-12-24) until `pd_romart_find_all` got the art search's filter; what a ROM turns out not
+  to have goes in its `looks` fact, or Japanese Emerald looked for its box at every start.
   `test/rom_scan_test.c` (in `make test-old3ds`) holds the searches' shortcuts to the plain way.
 - armGBA and mGBA read a GBA game whole, so there they only fit one up to the pool's size (16 MB games in the release build); the app says so and names the fix.
 

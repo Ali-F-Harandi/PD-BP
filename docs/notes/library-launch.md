@@ -186,3 +186,9 @@ Pixel Operator's 9 pixels, each glyph moved a pixel right to space like Pixel Op
 `PixelCJK.ttf` (Fusion Pixel 12px zh_hans, OFL, on the same 100-unit pixel, cut to GB2312; kc4401cn's, 2026-12-03 - no
 generator script in the repo yet): after Japanese and Korean, but first while the app is in Chinese (`chain()`: the same
 hanzi is drawn differently in Japanese and Chinese), so `PixelTypeface.kt` keeps both orders.
+
+**LOOK FOR NEW GAMES** (2026-12-24, the user's call; Settings > FOLDERS, on by default): off, coming back to the library doesn't scan (`Prefs.findNewGames`). A
+scan nobody asked for is `quiet`: `BackgroundTasks` never shows its floating window, only the empty library's page draws it. Refresh, RESCAN and a newly linked folder show
+progress as before, whatever the switch says. A list that can't stand (an app update reads ROMs anew, `RomFolder.owesScan`) is scanned even with it off, or games would be missing.
+
+**TOOLS' order** is `TOOL_ORDER` (LibraryTools.kt) on every host: by how much players use and ask for each, the VAULT second (the user's call, 2026-12-24).

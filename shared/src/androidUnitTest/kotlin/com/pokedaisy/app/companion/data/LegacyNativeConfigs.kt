@@ -255,6 +255,7 @@ val LEGACY_NATIVE_GAIA_V3_2 = LEGACY_NATIVE_FIRERED_REV0.copy(
 // vanilla's tables - the broken party / bag sprites.
 val LEGACY_NATIVE_RADICAL_RED_V4_1 = LEGACY_NATIVE_FIRERED_REV0.copy(
     enemyParty = 0x0202402CL,
+    battlerPartyIndexes = 0x02023BCEL, battleStructPtr = 0x02023FE8L, monToSwitchIntoOff = 0x5C,
     pokemonStoragePtr = 0x03005010L, pcStorage = RADICAL_RED_PC_STORAGE,
     // Repointed by CFRU; indexed by slot, as the game's ItemId_GetDescription does.
     itemDescs = vanillaItems(0x093C0000L),

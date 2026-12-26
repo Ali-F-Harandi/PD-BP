@@ -592,6 +592,10 @@ void pd_game_detect(struct pd_game* g, const uint8_t* header, size_t romSize);
 // the app's RetailDumps) keeps detect's, and anything else is an unknown hack: unsupported rather than read with
 // retail's addresses.
 void pd_game_identify(struct pd_game* g);
+// A Game Boy cart by its SHA-1 alone, for its names in the library (the running game's look and icons aren't touched);
+// false: not one of GB_ROMS. pd_game_gb_icon: its party icon (pd_gb_icon) while [g]'s ROM is in memory.
+bool pd_game_gb_named(struct pd_game* g, const char* sha1);
+bool pd_game_gb_icon(const struct pd_game* g, int species, uint32_t* out);
 
 // BEST EFFORT's configs (the app's BestEffort.candidates, by the same ids): what an unknown build of a Gen 3 game can be
 // read as. [families]: the header codes' first three letters it's offered for, space-separated.

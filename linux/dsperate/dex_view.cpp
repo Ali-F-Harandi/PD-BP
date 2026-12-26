@@ -33,6 +33,24 @@ void ds_move_row(const void* ctx, bool machine, int index, pd_dex_move_row* row)
 std::string evolution_requirement(const DsDexEvolution& evo,DsGame game){
   if(const auto* x3=ds_external_for(game))return x3->requirement(evo);
   int method=evo.method,param=evo.param;
+  if(game==DsGame::Boundless && method>27){ // Gen4Dex.boundlessEvoReqs: its own methods
+    const int low=param&0xff;
+    const std::string at=low>=1 && low<=100?"Lv"+std::to_string(low):"Level up",up=param>=1 && param<=100?at:"Level up";
+    switch(method){
+      case 32:return up+" / day";
+      case 33:return up+" / night";
+      case 34:return at+" / Dark type in party";
+      case 35:return up+" / in rain";
+      case 36:return "Friendship by day";
+      case 37:return "Friendship by night";
+      case 38:return "Level up after "+std::to_string(param)+" steps";
+      case 39:return "Level up with friendship";
+      case 41:case 44:return std::string("Use ")+ds_item(param,game);
+      case 42:return std::string("Friendship / knows a ")+pd_type_name(nullptr,low>=9?low+1:low)+" move";
+      case 45:return at+" / special";
+      default:return "Special condition";
+    }
+  }
   if(ds_unova(game)){
     if(method==7)return param?std::string("Trade for ")+ds_species(param,game):"Trade";
     if(method>7)--method;
@@ -62,6 +80,11 @@ std::string evolution_requirement(const DsDexEvolution& evo,DsGame game){
     default:return "Special condition";
   }
 }
+}
+
+unsigned ds_dex_sections(DsGame game){
+  const unsigned all=(1u<<PD_DEX_SECTIONS)-1;
+  return game==DsGame::Boundless?all&~(1u<<unsigned(DsDexSection::Area)):all; // where its wild Pokemon are isn't read
 }
 
 void ds_dex_view(pd_canvas* c,const DsCompanion& s,int filter,int selected,int filterFocus,
@@ -130,7 +153,7 @@ void ds_dex_entry(pd_canvas* c,const DsCompanion& s,int species,int number,const
   }
   const pd_dex_card card{ds_species(species, s.game), types, size, details ? details->category.c_str() : nullptr, nullptr,
     picture, front ? page.side : 32, front ? 1 : 2, 0, number, row, count, caught,
-    (1u << PD_DEX_SECTIONS) - 1, static_cast<pd_dex_section>(section)};
+    ds_dex_sections(s.game), static_cast<pd_dex_section>(section)};
   pd_ui cardUi{};cardUi.pressedId=-1;cardUi.dexSection=static_cast<int>(section);
   const auto pane = pd_ui_dex_card(&cardUi, c, &card);
   if(hits)for(int i=0;i<cardUi.hitCount;++i){

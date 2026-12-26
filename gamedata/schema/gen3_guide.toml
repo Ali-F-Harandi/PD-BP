@@ -88,6 +88,12 @@ kotlin = 'Int'
 type = 'int'
 default = 0x20
 
+# The size byte's bits that hold the party size (FireRed Reignited keeps doubleBattle in its top bit: 0x7F).
+[field.trainerSizeMask]
+kotlin = 'Int'
+type = 'int'
+default = 0xFF
+
 [field.trainerPartyOff]
 kotlin = 'Int'
 type = 'int'
@@ -244,6 +250,12 @@ default = 'none'
 # The save's progress also carries SaveBlock2's trainer ID (GBA_VAR_TRAINER_ID): Wishes of Tomorrow's randomizer swaps
 # the wild Pokémon by it (WishesRandomizer).
 [field.trainerIdVar]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+# The rock smash table is also the one HEADBUTT on trees reads (Heart and Soul): HERE calls it HEADBUTT / ROCK SMASH.
+[field.rockSmashHeadbutt]
 kotlin = 'Boolean'
 type = 'bool'
 default = false

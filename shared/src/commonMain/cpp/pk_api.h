@@ -9,6 +9,7 @@
 #define PK_API_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -44,6 +45,15 @@ int pk_api_platform(void);
 const void* pk_api_video(void);
 int pk_api_video_width(void);
 int pk_api_video_height(void);
+
+/** GAME FONT (pk_text.h), emu thread, a GBA game: how many fonts of the game's its ROM gave (looked for once; again after
+ * pk_api_text_changed, when blocks of the ROM were swapped); the text on the last frame, but in [skip] (x, y, w, h; or NULL), in
+ * the characters [letters] has a 1 for (256 of them); and that text taken out of [px], a copy of the frame or of the wide picture,
+ * w x h, whose pixel (dx, dy) is the frame's first. */
+int pk_api_text_open(void);
+void pk_api_text_changed(void);
+int pk_api_text_scan(const uint8_t* letters, const int* skip, struct pk_text_run* out, int max);
+void pk_api_text_erase(uint32_t* px, int w, int h, int dx, int dy);
 
 /** Reversible GBA game-option patches, game thread between frames. New edits require matching expected bytes (1..64);
  * replacement is 1..4 bytes at a ROM address. Never changes the file. False for invalid input or no GBA core.
@@ -150,6 +160,8 @@ int pk_api_wide_width(void);
 int pk_api_wide_height(void);
 /** Skip drawing for unshown fast-forward frames while retaining scene/RAM history. */
 void pk_api_wide_set_draw(bool draw);
+void pk_api_wide_set_out(void* ptr, size_t bytes);
+bool pk_api_wide_used_out(void);
 /** EXPAND MENUS: true keeps a menu screen's sides wide (its back layer carried on), false (the default) plain black. */
 void pk_api_wide_menu_wide(bool wide);
 bool pk_api_wide_skipped(void);

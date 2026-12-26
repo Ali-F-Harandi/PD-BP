@@ -33,7 +33,7 @@ object WildPin {
     enum class Method(val index: Int, val slots: Int, val sections: List<String>) {
         LAND(0, 12, listOf("GRASS / CAVE")),
         WATER(1, 5, listOf("SURFING")),
-        ROCK_SMASH(2, 5, listOf("ROCK SMASH")),
+        ROCK_SMASH(2, 5, listOf("ROCK SMASH", MapEncounters.HEADBUTT_ROCK_SMASH)),
         FISHING(3, 10, listOf("OLD ROD", "GOOD ROD", "SUPER ROD"));
 
         val blockBytes: Int get() = slots * SLOT_BYTES
@@ -227,11 +227,12 @@ object WildPin {
         return Pin(species, group, num, set, unique, ranges.minOf { it.first }, ranges.maxOf { it.last })
     }
 
-    /** The games so far: retail English FireRed rev 1, LeafGreen rev 0 / 1, Emerald and Ruby / Sapphire rev 1 / 2, Royal
+    /** The games so far: retail English FireRed rev 0 / 1, LeafGreen rev 0 / 1, Emerald and Ruby / Sapphire rev 0 / 1 / 2, Royal
      * Sapphire (retail Sapphire's code, its own moved table), Light Platinum+'s later release (retail Ruby rev 0's code,
-     * its own moved table of vanilla's shape: played headless), Modern Emerald v3.6 (vanilla's headers, the one its ENCOUNTERS
+     * its own moved table of vanilla's shape: played headless), Phoenix Red v2.0 (retail FireRed rev 0's code, its own
+     * moved table: played headless), Modern Emerald v3.6 (vanilla's headers, the one its ENCOUNTERS
      * var picks: [GuideTables.wildSetOf]), Monomyth v1.0 / v1.1 (vanilla's 20-byte wild headers and 12
-     * land slots), and `pokeemerald-expansion` ROMs with standard multi-time-of-day tables
+     * land slots), FireRed Reignited (vanilla's headers in its own build: played headless), and `pokeemerald-expansion` ROMs with standard multi-time-of-day tables
      * (`wildSets > 1`, `wildLayout == null`, `wildHeaders != 0`), by their GUIDE tables (the Poller drops them where
      * the ROM doesn't match). */
     fun offered(t: GuideTables?): Boolean = t != null && t.wildLayout == null && t.wildHeaders != 0L && (
@@ -239,8 +240,13 @@ object WildPin {
             t === GUIDE_TABLES_FIRERED_REV1 || t === GUIDE_TABLES_LEAFGREEN_REV0 || t === GUIDE_TABLES_LEAFGREEN_REV1 ||
             t === GUIDE_TABLES_EMERALD || t === GUIDE_TABLES_MONOMYTH || t === GUIDE_TABLES_MONOMYTH_V1_1 ||
             t === GUIDE_TABLES_RUBY || t === GUIDE_TABLES_SAPPHIRE || t === GUIDE_TABLES_ROYAL_SAPPHIRE ||
-            t === GUIDE_TABLES_MODERN_EMERALD || t === GUIDE_TABLES_LIGHT_PLATINUM_B
+            t === GUIDE_TABLES_MODERN_EMERALD || t === GUIDE_TABLES_LIGHT_PLATINUM_B || t === GUIDE_TABLES_LIGHT_PLATINUM_ORIGINAL ||
+            t === GUIDE_TABLES_FIRERED_REV0 || t === rev0Tables("AXVE0") || t === rev0Tables("AXPE0") || t === GUIDE_TABLES_PHOENIX_RED ||
+            t === GUIDE_TABLES_FIRERED_REIGNITED || t === GUIDE_TABLES_RIVERTEAL
         )
+
+    /** English Ruby / Sapphire rev 0's tables: their port configs' own (`port_axve0` / `port_axpe0`), by identity. */
+    private fun rev0Tables(port: String): GuideTables? = RETAIL_PORTS[port]?.invoke()?.guideTables
 
     /** Why PIN can't be tapped now, or null: the NUZLOCKE tracker on, co-op on, or a battle up. An English key (tr() draws it). */
     fun blocked(nuzlocke: Boolean, inBattle: Boolean, coop: Boolean = false): String? = when {

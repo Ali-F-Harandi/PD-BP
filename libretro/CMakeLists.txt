@@ -54,6 +54,11 @@ set_source_files_properties(${APP}/pk_wide_gb.c PROPERTIES COMPILE_DEFINITIONS P
 if(NINTENDO_SWITCH)
   set_property(SOURCE ${APP}/pk_wide.c APPEND PROPERTY COMPILE_DEFINITIONS PK_WIDE_NO_GUARD)
 endif()
+# Apple clang 21 at -O3 vectorizes gbReadScreen's loop wrongly where it is inlined: tiles past the map's edge, which wrap
+# round, are misread, so EXPAND takes the field for a fade and the HUD hides.
+if(APPLE)
+  set_property(SOURCE ${APP}/pk_wide_gb.c APPEND PROPERTY COMPILE_OPTIONS -fno-vectorize)
+endif()
 set_target_properties(pokedaisy_gbc_libretro PROPERTIES PREFIX "" COMPILE_DEFINITIONS "${MGBA_DEFS};${MGBA_DIR_DEFS};_GNU_SOURCE")
 target_include_directories(pokedaisy_gbc_libretro PRIVATE ${MGBA_INC} ${MGBA}/include ${CMAKE_CURRENT_BINARY_DIR}/mgba/include ${MGBA}/src/platform/libretro ${MGBA}/src ../3ds/core ../linux ../third_party/zlib/contrib/puff ${APP})
 find_package(Threads REQUIRED) # FF MUSIC STEADY's recorder thread (pd_ffmusic.c)

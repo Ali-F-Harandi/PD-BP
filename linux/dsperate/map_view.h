@@ -10,11 +10,17 @@ extern "C" {
 struct DsMapPosition { int x=-1,y=-1; };
 struct DsMapPlace { DsMapPosition position; const char* name; };
 
-pd_map_viewport ds_map_view(pd_canvas*,const DsCompanion&,const DsMapArt&,int,int,int action=-1,
+// Where the map was drawn, and the part of the art in it: [left] and [width] in its pixels (width 0 = all of it).
+struct DsMapViewport : pd_map_viewport {
+  int left=0,width=0;
+  DsMapViewport(pd_map_viewport v={},int l=0,int w=0):pd_map_viewport(v),left(l),width(w){}
+  bool half(const DsMapArt& art) const {return width && width<art.width;}
+};
+DsMapViewport ds_map_view(pd_canvas*,const DsCompanion&,const DsMapArt&,int,int,int action=-1,
                             std::vector<ds_touch_hit>* hits=nullptr);
 // The map cell under a canvas point of [view] (the viewport ds_map_view returned), clamped to the map's own bounds:
 // what a click on the map selects.
-DsMapPosition ds_map_cell_at(DsGame,const DsMapArt&,pd_map_viewport view,int x,int y);
+DsMapPosition ds_map_cell_at(DsGame,const DsMapArt&,DsMapViewport view,int x,int y);
 
 DsMapPosition ds_map_cursor_max(DsGame);
 std::vector<DsMapPlace> ds_map_places(const DsCompanion&);

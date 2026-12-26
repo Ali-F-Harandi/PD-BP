@@ -270,8 +270,8 @@ fun MonDetailScreen(
             transitionSpec = {
                 // Down the party slides the next one up from below, like a list.
                 val down = targetState > initialState
-                (fadeIn(tween(180)) + slideInVertically(tween(200)) { h -> if (down) h / 8 else -h / 8 }) togetherWith
-                    (fadeOut(tween(120)) + slideOutVertically(tween(160)) { h -> if (down) -h / 8 else h / 8 })
+                ((fadeIn(tween(180)) + slideInVertically(tween(200)) { h -> if (down) h / 8 else -h / 8 }) togetherWith
+                    (fadeOut(tween(120)) + slideOutVertically(tween(160)) { h -> if (down) -h / 8 else h / 8 })).unlessStill()
             },
             modifier = Modifier.weight(1f).fillMaxWidth(),
             label = "mon-detail",

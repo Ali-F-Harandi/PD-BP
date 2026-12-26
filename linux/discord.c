@@ -27,7 +27,7 @@ static struct {
   bool open, ready; // connected; Discord answered the handshake
   uint32_t nextTry, openedAt, nextSend;
   bool tried, sent; // nextTry / nextSend hold a time
-  char game[128], place[96];
+  char game[128];
   int64_t since;
   bool dirty;   // the status Discord shows isn't this one
   bool showing; // Discord shows one of ours
@@ -199,14 +199,13 @@ static void quoted(char *out, size_t size, const char *text, int max) {
     out[n++] = ' ';
   out[n] = 0;
 }
-int discord_activity_json(char *out, size_t size, const char *game, const char *place, int64_t since, int pid, unsigned nonce) {
+int discord_activity_json(char *out, size_t size, const char *game, int64_t since, int pid, unsigned nonce) {
   if (!since) // no activity: the status goes
     return snprintf(out, size, "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%d},\"nonce\":\"%u\"}", pid, nonce);
-  char name[300], at[300], lines[700] = "";
+  char name[300], lines[400] = "";
   quoted(name, sizeof name, game ? game : "", 100);
-  quoted(at, sizeof at, place ? place : "", 60);
   if (*name)
-    snprintf(lines, sizeof lines, "\"details\":\"%s\",%s%s%s", name, *at ? "\"state\":\"" : "", at, *at ? "\"," : "");
+    snprintf(lines, sizeof lines, "\"details\":\"%s\",", name);
   // The flower on our own site (Discord fetches it): never a game's picture.
   return snprintf(out, size,
                   "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%d,\"activity\":{%s\"timestamps\":{\"start\":%lld},"
@@ -277,15 +276,12 @@ void discord_enable(bool on) {
   if (!on)
     io_close();
 }
-void discord_playing(const char *game, const char *place, int64_t since) {
+void discord_playing(const char *game, int64_t since) {
   if (!game)
     game = "";
-  if (!place || !*game)
-    place = "";
-  if (since == dc.since && !strncmp(game, dc.game, sizeof dc.game - 1) && !strncmp(place, dc.place, sizeof dc.place - 1))
+  if (since == dc.since && !strncmp(game, dc.game, sizeof dc.game - 1))
     return;
   snprintf(dc.game, sizeof dc.game, "%s", game);
-  snprintf(dc.place, sizeof dc.place, "%s", place);
   dc.since = since;
   dc.dirty = true;
 }
@@ -315,7 +311,7 @@ void discord_tick(uint32_t now) {
   if (!dc.since && !dc.showing)
     return;
   char json[FRAME_MAX];
-  const int n = discord_activity_json(json, sizeof json, dc.game, dc.place, dc.since, own_pid(), ++dc.nonce);
+  const int n = discord_activity_json(json, sizeof json, dc.game, dc.since, own_pid(), ++dc.nonce);
   if (n <= 0 || n >= (int)sizeof json || !message(OP_FRAME, json, (size_t)n))
     return;
   dc.showing = dc.since != 0;

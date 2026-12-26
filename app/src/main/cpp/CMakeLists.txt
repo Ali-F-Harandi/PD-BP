@@ -65,7 +65,8 @@ endif()
 # Our JNI bridge (plus the Android-only DS files: DSperate, BananaDS loader, GLES).
 # ---------------------------------------------------------------------------
 add_library(pokedaisy SHARED pokedaisy_jni.c pokedaisy_ra.c pk_coop_lock_jni.c pk_link_jni.c pk_pc.c pk_zstd_jni.c pk_gpu_clocks.c
-    nds/pk_nds_dsp.cpp nds/pk_nds_bnd_load.cpp)
+    nds/pk_nds_dsp.cpp nds/pk_nds_dsp_wide.cpp nds/pk_nds_dsp_smooth.cpp
+    nds/pk_nds_bnd_load.cpp)
 # 7z patch sets (pk_7z.c): the LZMA SDK's decoder from mGBA's tree (public domain; mGBA's own copy stays off,
 # pk_api.cmake's USE_LZMA). Native, because their 384 MB dictionary doesn't fit in an app's Java heap.
 set(PK_LZMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/mgba/src/third-party/lzma")
@@ -116,3 +117,11 @@ target_link_libraries(pokedaisy
     z
     android
     log)
+
+# Release / benchmark builds: hide internal symbols & run ThinLTO across mGBA + DS cores (DSperate, melonDS, pk_nds)
+# + pk_api + JNI so hot memory/timing/audio/3D kernels inline across translation units instead of hopping through PLT
+# stubs (JNIEXPORT keeps Java_* visible; dsperate's pow_compat.c overrides with its per-source -fno-lto).
+foreach(_t mgba pk_api pokedaisy dsperate_core core pk_nds)
+    target_compile_options(${_t} PRIVATE "$<$<CONFIG:Release,RelWithDebInfo>:-flto=thin;-fvisibility=hidden>")
+endforeach()
+target_link_options(pokedaisy PRIVATE "$<$<CONFIG:Release,RelWithDebInfo>:-flto=thin;-Wl,--exclude-libs,ALL;-Wl,-Bsymbolic>")

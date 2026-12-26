@@ -126,11 +126,14 @@ object ScenicFly {
             }
             return null
         }
+        // A town's second landing spot (Ever Grande's POKéMON LEAGUE): its own heal location.
+        val part = if (flyMapsecOf(mapsec) != mapsec) flyParts(fly, read).firstOrNull { it.id == mapsec } ?: return null else null
         val i = mapsec - fly.firstMapsec
         val hw = fly.healWarp
         // Emerald's Fly map exit (HealWarp): Littleroot by the player's gender (outside their house), Ever Grande / the
         // Battle Frontier outside rather than the table's (the League's door, a gate) - where the classic FLY lands.
         val heal = when {
+            part != null -> part.heal
             hw != null && mapsec == hw.genderMapsec -> {
                 val sb2 = if (hw.saveBlock2Static) hw.saveBlock2Ptr
                     else read(hw.saveBlock2Ptr, 4).let { b -> (0..3).fold(0L) { v, k -> v or ((b[k].toLong() and 0xFF) shl (8 * k)) } }

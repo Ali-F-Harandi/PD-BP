@@ -37,7 +37,7 @@ class Gen4DexTables(
 ) {
     val moves: IntArray get() = machineMoves?.invoke() ?: tmMoves
     fun species(national: Int): Int = speciesOf?.invoke(national) ?: national
-    fun national(species: Int): Int = dexOf?.invoke(species) ?: species
+    fun national(species: Int): Int = dexOf?.invoke(species) ?: DsForms.speciesOf(species)
 }
 
 val GEN4_DEX_PLATINUM = Gen4DexTables(NdsArt.PLATINUM_DEX, NdsArt.PLATINUM_FRONT, tmMovesPlatinum)
@@ -85,7 +85,7 @@ val POKEDEX_ORIGIN = POKEDEX_HEARTGOLD.copy(
  * personal records (MOVES lists the level-up ones). */
 val GEN4_DEX_HEARTFELT = Gen4DexTables(
     NdsArt.HEARTFELT_DEX, NdsArt.HEARTFELT_FRONT, IntArray(0), tmCount = 0, lastSpecies = HeartfeltGold.LAST_NATIONAL,
-    heartfelt = true, speciesOf = HeartfeltGold::speciesOf, dexOf = HeartfeltGold::nationalOf,
+    heartfelt = true, speciesOf = HeartfeltGold::speciesOf, dexOf = HeartfeltGold::dexOf,
 )
 
 val POKEDEX_HEARTFELT = POKEDEX_HEARTGOLD.copy(
@@ -115,6 +115,8 @@ object Gen4Dex {
         val levelUp: Map<Int, List<LevelMove>>,
         /** TM01 .. TM92 then HM01 .. HM08 a bit each, low bit first. */
         val machines: Map<Int, ByteArray>,
+        /** The forms' own numbers by form id, under their species' text (no page of the DEX's). */
+        val forms: Map<Int, DexEntry> = emptyMap(),
     )
 
     @Volatile private var pagesFor: Pair<String, Long>? = null
@@ -122,6 +124,22 @@ object Gen4Dex {
 
     /** No.[national]'s page, or null before the cart's pages are in. */
     fun entry(t: Gen4DexTables, national: Int): DexEntry? = load(t)?.entries?.get(national)
+
+    /** What the cart says of species id [species], a form's own numbers where it's a form's id. */
+    fun ofSpecies(t: Gen4DexTables, species: Int): DexEntry? = load(t)?.let { it.forms[species] ?: it.entries[t.national(species)] }
+
+    /** No.[national]'s forms that get a page in the DEX: the cart's form rows of that number with a front picture, by id
+     * (NdsArt draws one for each form with a record of its own). Empty before the cart's pages are in. */
+    fun formsOf(t: Gen4DexTables, national: Int): List<Int> {
+        val dir = NdsArt.dir ?: return emptyList()
+        return load(t)?.forms?.keys.orEmpty().filter { t.national(it) == national && (dir / "${t.fronts}/$it.png").isFile }.sorted()
+    }
+
+    /** Form [species]' own row: its types, stats and abilities under its species' text. Null for an id that isn't a form's. */
+    fun formEntry(t: Gen4DexTables, species: Int): DexEntry? = load(t)?.forms?.get(species)
+
+    /** [formEntry] from the pages already read, no file read: null before. */
+    fun cachedFormEntry(t: Gen4DexTables, species: Int): DexEntry? = pages?.takeIf { pagesFor?.first == pathOf(t) }?.forms?.get(species)
 
     /** The regional Dex's order (national numbers), once loaded; [regionalOrder] loads it. */
     fun cachedRegionalOrder(t: Gen4DexTables): IntArray? = pages?.takeIf { pagesFor?.first == pathOf(t) }?.regional
@@ -178,6 +196,7 @@ object Gen4Dex {
      * the first column is the species id. */
     fun parse(lines: List<String>, lastSpecies: Int = 493, gen5: Boolean = false, origin: Boolean = false, t: Gen4DexTables? = null): Pages {
         val entries = HashMap<Int, DexEntry>()
+        val forms = HashMap<Int, DexEntry>()
         val regional = HashMap<Int, Int>()
         val evolutions = HashMap<Int, List<EvoLink>>()
         val levelUp = HashMap<Int, List<LevelMove>>()
@@ -187,11 +206,15 @@ object Gen4Dex {
             if (c.size < 19) continue
             val n = c[0].toIntOrNull() ?: continue
             val national = t?.national(n) ?: n
-            // One of Boundless Black 2's forms: its moves and machines by its own id, its species' page left alone.
-            val form = t?.boundless == true && BoundlessBlack2.isForm(n)
+            // A form: its moves and machines (and its own numbers, [Pages.forms]) by its own id, its species' page left alone.
+            val form = when {
+                t?.boundless == true -> BoundlessBlack2.isForm(n)
+                t?.heartfelt == true -> n > HeartfeltGold.LAST_NATIONAL_SPECIES
+                else -> DsForms.isForm(n)
+            }
             if (national <= 0 && !form) continue
             fun i(k: Int) = c.getOrNull(k)?.toIntOrNull() ?: 0
-            if (!form) entries[national] = DexEntry(
+            val entry = DexEntry(
                 national = national,
                 species = n,
                 category = c[1].removeSuffix(" Pokémon").removeSuffix(" POKéMON"),
@@ -210,6 +233,7 @@ object Gen4Dex {
                 heightIn = c.getOrNull(24)?.toIntOrNull(),
                 weightLbs10 = c.getOrNull(25)?.toIntOrNull(),
             )
+            if (form) forms[n] = entry else entries[national] = entry
             if (i(19) > 0) regional[i(19)] = national
             c.getOrNull(20)?.takeIf { it.isNotEmpty() }?.split(';')?.mapNotNull { e ->
                 val (m, p, to) = e.split(',').map { it.toIntOrNull() ?: return@mapNotNull null }.takeIf { it.size == 3 } ?: return@mapNotNull null
@@ -231,7 +255,7 @@ object Gen4Dex {
             }?.let { machines[n] = it }
         }
         val order = regional.keys.sorted().let { nums -> IntArray(nums.size) { regional.getValue(nums[it]) } }
-        return Pages(entries, order, evolutions, levelUp, machines)
+        return Pages(entries, order, evolutions, levelUp, machines, forms)
     }
 
     /** Origin HeartGold's methods (hg-engine's, read off its evolution data: the species and the items they take): HeartGold's

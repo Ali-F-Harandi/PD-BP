@@ -18,8 +18,11 @@ inline bool ds_dex_visible(const DsCompanion& s,size_t n,int filter){
   }
 }
 struct DsDexRow { int species,number; };
+// The National Dex's species by number where they aren't the same thing (Boundless Black 2's added ones); null elsewhere.
+const std::vector<int>* ds_national_order(DsGame);
 inline std::vector<DsDexRow> ds_dex_rows(const DsCompanion& s,int filter,const std::vector<int>* regional){
   std::vector<DsDexRow> rows;
+  if(!regional)regional=ds_national_order(s.game);
   const size_t size=regional?regional->size():s.dexSeen.size();
   rows.reserve(size);
   for(size_t number=0;number<size;++number){

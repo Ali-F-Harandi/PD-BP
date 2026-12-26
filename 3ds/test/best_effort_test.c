@@ -61,6 +61,7 @@ static const struct { const char *rom, *fixture, *id; } GAMES[] = {
     {"Pokemon Unbound (v2.1.1.1) (French).gba", "unbound_fr", NULL}, // the C tables carry Unbound's English names for its translations: never sure, the player picks
     {"Pokemon Unbound (v2.1.1.1) (Italian v7).gba", "unbound_it", NULL}, // the C tables carry Unbound's English names for its translations: never sure, the player picks
     {"Pokemon Unbound (v2.1.1.1) (Spanish v1.25) (No ZA).gba", "unbound_es", NULL}, // the C tables carry Unbound's English names for its translations: never sure, the player picks
+    {"Pokemon Unbound (v2.1.1.1) (German v2.1.3).gba", "unbound_de", NULL}, // the C tables carry Unbound's English names for its translations: never sure, the player picks
     {"Pokemon Orange Islands.gba", "orange_islands", "ORANGE_ISLANDS"},
     {"Pokemon FireRed Rocket Edition.gba", "rocket_edition", "ROCKET_EDITION"},
     {"Pokemon Ash Gray (v4.5.3).gba", "ash_gray", "ASH_GRAY"},
@@ -105,6 +106,7 @@ static const struct { const char *rom, *fixture, *id; } GAMES[] = {
     {"Pokemon Epsilon Emerald (v1.0.5).gba", "epsilon_emerald_v1_0_5", "EPSILON_EMERALD_V1_0_5"},
     {"Pokemon Light Platinum (Light Platinum+).gba", "light_platinum", NULL},
     {"Pokemon Light Platinum (Light Platinum+) (2026-07-25).gba", "light_platinum_b", NULL},
+    {"Pokemon Light Platinum (Original).gba", "light_platinum_original", NULL},
 };
 
 // Never SURE, so the player picks - with the game's own config the first of the list (BestEffortTest's `first`).

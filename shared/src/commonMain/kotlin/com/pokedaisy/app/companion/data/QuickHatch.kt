@@ -36,16 +36,21 @@ const val FIRERED_DAYCARE_STEP_COUNTER = 0x309A
  * offspringPersonality), the u32 stepCounter after them ([FieldItemFns.daycareCounterU32]); read off ShouldEggHatch's
  * literal pool at 0x08104E60 too. */
 const val HEART_AND_SOUL_DAYCARE_STEP_COUNTER = 0x386C
+/** FireRed Reignited v2.19.5: SaveBlock1's daycare at 0x30B4 (its longer item pocket moved it), its offspringPersonality a
+ * u32, so the u8 stepCounter is 4 bytes past its two DaycareMons (its build's struct DayCare). Hatched headless: an Egg given
+ * by giveegg, its cycles 0 and the counter at 254, one step on Route 1 gave "Huh?" and IS_EGG 0 after the scene. */
+const val FIRERED_REIGNITED_DAYCARE_STEP_COUNTER = 0x31D0
 
 /** Where the running ROM keeps the daycare's step counter in SaveBlock1, or null where HATCH isn't offered: retail
  * Emerald in every language (they share English's save layout; Kaizo and the randomized builds too), retail FireRed /
  * LeafGreen and Ruby / Sapphire but the Japanese carts (Ruby / Sapphire run as EMERALD under their own codes, LeafGreen as
  * FIRERED), not the hacks and rebuilds whose SaveBlock1 may have moved ([hack]: Legacy, Recharged, the FireRed hacks).
- * [inPlace]: a Ruby / Sapphire hack edited in place that keeps retail's save ([QUICK_HATCH_HACKS]). */
-fun quickHatchCounterOff(kind: GameKind?, gameCode: String, hack: Boolean, inPlace: Boolean = false, heartAndSoul: Boolean = false): Int? = when {
+ * [inPlace]: a FireRed / Ruby / Sapphire hack edited in place that keeps retail's save ([QUICK_HATCH_HACKS]). */
+fun quickHatchCounterOff(kind: GameKind?, gameCode: String, hack: Boolean, inPlace: Boolean = false, heartAndSoul: Boolean = false, reignited: Boolean = false): Int? = when {
+    reignited -> FIRERED_REIGNITED_DAYCARE_STEP_COUNTER.takeIf { kind == GameKind.FIRERED && gameCode == "BPRE" }
     kind == GameKind.HEART_AND_SOUL -> HEART_AND_SOUL_DAYCARE_STEP_COUNTER.takeIf { heartAndSoul && gameCode == "BPEE" }
     kind == GameKind.FIRERED ->
-        if (!hack && (gameCode.startsWith("BPR") || gameCode.startsWith("BPG")) && !gameCode.endsWith("J")) FIRERED_DAYCARE_STEP_COUNTER
+        if ((!hack || inPlace) && (gameCode.startsWith("BPR") || gameCode.startsWith("BPG")) && !gameCode.endsWith("J")) FIRERED_DAYCARE_STEP_COUNTER
         else null
     kind != GameKind.EMERALD -> null
     !hack && gameCode.startsWith("BPE") -> EMERALD_DAYCARE_STEP_COUNTER
@@ -56,8 +61,12 @@ fun quickHatchCounterOff(kind: GameKind?, gameCode: String, hack: Boolean, inPla
 
 /** Hacks edited in place whose daycare is retail's, each hatched headless: Royal Sapphire v1.7 (retail Sapphire rev 1's
  * code and save, 2026-12-06); the second Light Platinum+ build (retail Ruby rev 0's daycare code byte for byte, 2026-12-16:
- * its own save's Egg, one step in Yellow Town gave "Huh?" and the hatch scene, IS_EGG 0 after it). */
-private val QUICK_HATCH_HACKS: List<NativeConfig> by lazy { listOf(NATIVE_ROYAL_SAPPHIRE, NATIVE_LIGHT_PLATINUM_B) }
+ * its own save's Egg, one step in Yellow Town gave "Huh?" and the hatch scene, IS_EGG 0 after it); Light Platinum without
+ * the "+" patch (2026-12-22: the same); Phoenix Red v2.0 (FireRed rev 0's daycare code and SaveBlock1, 2026-12-20: an Egg given
+ * by giveegg, one step on Route 1 gave "Huh?", the scene and the nickname question, IS_EGG 0 after it). */
+private val QUICK_HATCH_HACKS: List<NativeConfig> by lazy {
+    listOf(NATIVE_ROYAL_SAPPHIRE, NATIVE_LIGHT_PLATINUM_B, NATIVE_LIGHT_PLATINUM_ORIGINAL, NATIVE_PHOENIX_RED)
+}
 
 /** [quickHatchCounterOff] for the running ROM ([gameCode] its header's code, null before one is loaded). */
 fun runningQuickHatchCounterOff(kind: GameKind?, gameCode: String?): Int? {
@@ -67,6 +76,7 @@ fun runningQuickHatchCounterOff(kind: GameKind?, gameCode: String?): Int? {
         inPlace = QUICK_HATCH_HACKS.any { it === activeUnmarkedNativeConfig },
         // English Heart and Soul v2.0.6's own config: not the German build or Hasep (their save blocks weren't checked).
         heartAndSoul = activeUnmarkedNativeConfig === NATIVE_HEART_AND_SOUL,
+        reignited = activeUnmarkedNativeConfig === NATIVE_FIRERED_REIGNITED,
     )
 }
 

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.pokedaisy.app.Prefs
 import com.pokedaisy.app.companion.data.GameKind
 import com.pokedaisy.app.companion.data.NuzlockeEvent
+import com.pokedaisy.app.companion.data.NuzlockeMon
 import com.pokedaisy.app.companion.data.NuzlockeOutcome
 import com.pokedaisy.app.companion.data.NuzlockeRules
 import com.pokedaisy.app.companion.data.NuzlockeRun
@@ -45,7 +46,8 @@ object Nuzlocke {
         game != null && game != GameKind.EMERALD_ROGUE
 
     /** A party Pokémon out of the run (fainted once), while NUZLOCKE is on. */
-    fun isDead(personality: Long): Boolean = on && runState.value.isDead(com.pokedaisy.app.companion.data.nuzlockeId(personality))
+    fun isDead(personality: Long, species: Int): Boolean =
+        on && runState.value.isDead(com.pokedaisy.app.companion.data.nuzlockeId(personality), species)
 
     /** Start this ROM's live run and return the identity used by its sampler and teardown. */
     fun start(prefs: Prefs, romKey: String): Int = synchronized(lock) {
@@ -96,8 +98,9 @@ object Nuzlocke {
         r.copy(encounters = if (outcome == null) r.encounters.filter { it.area != area } else r.encounters.map { if (it.area == area) it.copy(outcome = outcome) else it })
     } }
 
-    fun setDead(personality: Long, dead: Boolean, where: String = "") = synchronized(lock) { change { r ->
-        r.copy(mons = r.mons.map { if (it.personality == personality) it.copy(dead = dead, diedIn = if (dead) where else "", diedLevel = if (dead) it.level else 0) else it })
+    fun setDead(mon: NuzlockeMon, dead: Boolean, where: String = "") = synchronized(lock) { change { r ->
+        val entry = r.monOf(mon.personality, mon.species)
+        r.copy(mons = r.mons.map { if (it === entry) it.copy(dead = dead, diedIn = if (dead) where else "", diedLevel = if (dead) it.level else 0) else it })
     } }
 
     fun setRules(rules: NuzlockeRules) = synchronized(lock) { change { it.copy(rules = rules) } }

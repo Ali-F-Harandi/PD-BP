@@ -77,6 +77,9 @@ fun featureTipText(id: TipId): FeatureTip = when (id) {
     TipId.FLY -> FeatureTip(
         tr("FLY WITHOUT THE MENUS"), tr("Pick a town you've been to and fly there: FLY on the MAP, or in the QUICK MENU."), tk("FLY NOW"),
     )
+    TipId.READ_ALOUD -> FeatureTip(
+        tr("HEAR WHAT PEOPLE SAY"), tr("READ ALOUD says each text box in your device's own voice, with no internet needed."), tk("TURN ON"),
+    )
     // A 3DS game on one screen gets the same triggers (its touch screen floats in the same way).
     TipId.DS_TRIGGERS -> if (com.pokedaisy.app.companion.data.activeGame.isN3ds) FeatureTip(
         tr("TRIGGERS IN 3DS GAMES"),
@@ -119,8 +122,8 @@ fun FeatureTipHost(
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
             visible = active && tip != null,
-            enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(260)),
-            exit = slideOutVertically(tween(220)) { -it } + fadeOut(tween(220)),
+            enter = (slideInVertically(tween(260)) { -it } + fadeIn(tween(260))).unlessStill(),
+            exit = (slideOutVertically(tween(220)) { -it } + fadeOut(tween(220))).unlessStill(),
         ) {
             val id = shown ?: return@AnimatedVisibility
             FeatureTipCard(
@@ -170,8 +173,8 @@ fun FlyStyleAskHost(
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
             visible = active && asking,
-            enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(260)),
-            exit = slideOutVertically(tween(220)) { -it } + fadeOut(tween(220)),
+            enter = (slideInVertically(tween(260)) { -it } + fadeIn(tween(260))).unlessStill(),
+            exit = (slideOutVertically(tween(220)) { -it } + fadeOut(tween(220))).unlessStill(),
         ) {
             FeatureTipCard(
                 flyStyleAskText(), cardModifier, left = left.value, roomy = roomy, maxWidth = maxWidth,
@@ -212,14 +215,49 @@ fun BattleRetryAskHost(
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
             visible = active && asking,
-            enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(260)),
-            exit = slideOutVertically(tween(220)) { -it } + fadeOut(tween(220)),
+            enter = (slideInVertically(tween(260)) { -it } + fadeIn(tween(260))).unlessStill(),
+            exit = (slideOutVertically(tween(220)) { -it } + fadeOut(tween(220))).unlessStill(),
         ) {
             FeatureTipCard(
                 battleRetryAskText(), cardModifier, left = left.value, roomy = roomy, maxWidth = maxWidth,
                 badge = tk("NEW"),
                 onTry = { onAnswer(true) },
                 onNoThanks = { onAnswer(false) },
+            )
+        }
+    }
+}
+
+fun voiceAskText(language: com.pokedaisy.app.companion.data.SpokenLanguage = com.pokedaisy.app.companion.data.SpokenLanguage.ENGLISH): FeatureTip = FeatureTip(
+    tr("READ ALOUD"),
+    if (language == com.pokedaisy.app.companion.data.SpokenLanguage.ENGLISH) tr("This device has no voice yet. A free one from the store will do.")
+    else tr("This device has no voice for {0} yet", language.label) + ".",
+    tk("GET A VOICE"),
+)
+
+/** READ ALOUD on a device without a voice, sliding in from the top like [FeatureTipHost]; [onAnswer] gets true for GET A VOICE
+ * (false: NOT NOW, or the bar ran out). */
+@Composable
+fun VoiceAskHost(
+    asking: Boolean, modifier: Modifier = Modifier, cardModifier: Modifier = Modifier, maxWidth: Dp = 760.dp,
+    language: com.pokedaisy.app.companion.data.SpokenLanguage = com.pokedaisy.app.companion.data.SpokenLanguage.ENGLISH, onAnswer: (Boolean) -> Unit,
+) {
+    val left = remember { Animatable(1f) }
+    LaunchedEffect(asking) {
+        if (!asking) return@LaunchedEffect
+        left.snapTo(1f)
+        left.animateTo(0f, tween(TipScheduler.SHOW_MS.toInt(), easing = LinearEasing))
+        onAnswer(false)
+    }
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        AnimatedVisibility(
+            visible = asking,
+            enter = (slideInVertically(tween(260)) { -it } + fadeIn(tween(260))).unlessStill(),
+            exit = (slideOutVertically(tween(220)) { -it } + fadeOut(tween(220))).unlessStill(),
+        ) {
+            FeatureTipCard(
+                voiceAskText(language), cardModifier, left = left.value, maxWidth = maxWidth, badge = tk("NEW"), noLabel = tk("NOT NOW"),
+                onTry = { onAnswer(true) }, onNoThanks = { onAnswer(false) },
             )
         }
     }
@@ -357,8 +395,8 @@ fun SpoilerAskHost(
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
             visible = asking,
-            enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(260)),
-            exit = slideOutVertically(tween(220)) { -it } + fadeOut(tween(220)),
+            enter = (slideInVertically(tween(260)) { -it } + fadeIn(tween(260))).unlessStill(),
+            exit = (slideOutVertically(tween(220)) { -it } + fadeOut(tween(220))).unlessStill(),
         ) {
             FeatureTipCard(
                 spoilerAskText(), cardModifier, left = left.value, roomy = roomy, maxWidth = maxWidth,

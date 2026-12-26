@@ -30,5 +30,7 @@ void pd_armgba_jump(uint32_t to) { (void) to; }
 void pd_gpsp_jump(uint32_t to) { (void) to; }
 bool pd_armgba_fast_flash_saves(long* start, long* stop) { (void) start; (void) stop; return false; }
 bool pd_armgba_fast_adapter_check(long* at) { (void) at; return false; }
+void pd_armgba_set_clock(int64_t offset) { (void) offset; }
+void pd_gpsp_set_clock(int64_t offset) { (void) offset; }
 void pd_gpsp_draw_late(void) {}
 bool pd_gpsp_collect(void) { return false; }

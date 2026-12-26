@@ -616,7 +616,7 @@ void pd_snapshot_read(struct pd_snapshot* s, const struct pd_game* g, pd_read_fn
         s->bagOk = true;
         for (int p = 0; p < nPockets; p++) {
             uint32_t slots = u32(pockets + p * stride);
-            int capacity = packed ? u16(pockets + p * stride + 4) : stride == 8 ? pockets[p * 8 + 4] : u16(pockets + p * 12 + 8) & 0x3FF;
+            int capacity = packed ? u16(pockets + p * stride + 4) : stride == 8 ? (u16(pockets + p * 8 + 4) >> 10 == p ? u16(pockets + p * 8 + 4) & 0x3FF : pockets[p * 8 + 4]) : u16(pockets + p * 12 + 8) & 0x3FF;
             if (!in_ram(slots) || capacity == 0) continue;
             if (packed && p == packed->flagPocket) { // a bit per machine, no counts
                 uint8_t bits[PD_POCKET_SLOTS / 8];
@@ -659,6 +659,120 @@ void pd_snapshot_read(struct pd_snapshot* s, const struct pd_game* g, pd_read_fn
         s->mapH = (int) h;
         s->mapType = type;
     }
+}
+
+// INFINITE HP / PP's other half (the app's PartyRefill, keep in step): the battler's record in gPlayerParty. The battle hands each
+// change to the record as it's made and copies nothing back at the end, so refilling gBattleMons alone left the used PP and lost
+// HP in the party.
+static void put32(uint8_t* b, uint32_t v) {
+    for (int i = 0; i < 4; i++) b[i] = (uint8_t) (v >> (8 * i));
+}
+
+// The four PP bytes raised to pp, each under the game's mask (a bit above it is something else's). As they are when one is above
+// what the battle has: nothing keeps more there, so it isn't PP (the checksum is a plain sum: a half-open record can match it).
+static uint32_t raised_pp(uint32_t old, const uint8_t* pp, unsigned mask, int bits) {
+    uint32_t out = old;
+    for (int i = 0; i < PD_NUM_MOVES; i++) {
+        unsigned have = (old >> (bits * i)) & mask, want = pp[i] & mask;
+        if (have > want) return old;
+        out = (out & ~((uint32_t) mask << (bits * i))) | (uint32_t) want << (bits * i);
+    }
+    return out;
+}
+
+static int refill_record(const uint8_t* raw, const struct pd_party_layout* l, unsigned ppMask, const uint8_t* pp, bool hp,
+                         struct pd_party_patch* out) {
+    int n = 0;
+    if (hp) {
+        unsigned bits = (1u << l->hpBits) - 1, word = u16(raw + l->hp), max = u16(raw + l->maxHp);
+        if ((word & bits) > 0 && (word & bits) < max && max <= bits) {
+            word = (word & ~bits) | max;
+            out[n] = (struct pd_party_patch) { l->hp, 2, { (uint8_t) word, (uint8_t) (word >> 8) } };
+            n++;
+        }
+    }
+    if (!pp) return n;
+    if (l->rowe || l->eliteRedux) {
+        uint32_t old = u32(raw + 0x34), now = raised_pp(old, pp, ppMask, 8);
+        if (now != old) {
+            out[n].off = 0x34, out[n].size = 4;
+            put32(out[n++].bytes, now);
+        }
+        return n;
+    }
+    const uint32_t personality = u32(raw), key = l->monomythKey ? monomyth_key(personality, u32(raw + 4)) : personality ^ u32(raw + 4);
+    const uint16_t stored = u16(raw + 0x1C);
+    uint16_t sum = 0;
+    for (int i = 0; i < 12; i++) {
+        uint32_t w = u32(raw + 0x20 + i * 4) ^ key;
+        sum = (uint16_t) (sum + (w & 0xFFFF) + (w >> 16));
+    }
+    if (stored && sum == stored) {
+        int at = 0x20 + 8;
+        for (int slot = 0; slot < 4; slot++) if (SUBSTRUCT_ORDER[personality % 24][slot] == 1) at += slot * 12;
+        uint32_t old = u32(raw + at) ^ key, now = raised_pp(old, pp, ppMask, 8);
+        if (now == old) return n;
+        out[n].off = at, out[n].size = 4;
+        put32(out[n++].bytes, now ^ key);
+        sum = (uint16_t) (sum - (old & 0xFFFF) - (old >> 16) + (now & 0xFFFF) + (now >> 16));
+        out[n] = (struct pd_party_patch) { 0x1C, 2, { (uint8_t) sum, (uint8_t) (sum >> 8) } };
+        return n + 1;
+    }
+    // A plaintext box: CFRU's keeps 0 for a checksum, SoulGold's and Quetzal's are structs of their own. Anything else is an
+    // encrypted record the game has open right now (it decrypts them in place): looked at again next time.
+    if (stored && l->plainBox == pd_party_layout_vanilla.plainBox && l->size != pd_party_layout_soulgold.size) return n;
+    const int at = l->plainBox + 0x0C + 8;
+    const uint32_t old = u32(raw + at), now = raised_pp(old, pp, l->packedAttacks ? 0x7F : ppMask, l->packedAttacks ? 7 : 8);
+    if (now != old) {
+        out[n].off = at, out[n].size = 4;
+        put32(out[n++].bytes, now);
+    }
+    return n;
+}
+
+void pd_battler_who(const struct pd_battle_layout* l, const uint8_t* mon, uint8_t who[PD_BATTLER_WHO]) {
+    memset(who, 0, PD_BATTLER_WHO);
+    memcpy(who, mon + l->species, 2);
+    memcpy(who + 2, mon + l->moves, 8);
+    who[10] = mon[l->level];
+    if (l->personality) memcpy(who + 11, mon + l->personality, 4);
+}
+
+int pd_party_refill(const struct pd_config* cfg, const uint8_t* mon, int battler, const uint8_t* pp, bool hp, pd_read_fn read, void* ctx,
+                    uint32_t* record, struct pd_party_patch out[3]) {
+    const struct pd_party_layout* l = cfg->partyLayout ? cfg->partyLayout : &pd_party_layout_vanilla;
+    const struct pd_battle_layout* b = cfg->battleLayout ? cfg->battleLayout : &pd_battle_layout_vanilla;
+    const int stride = cfg->monStride ? cfg->monStride : l->size;
+    uint8_t raw[PD_PARTY_SIZE][128];
+    if (!cfg->playerParty || stride > (int) sizeof raw[0] || stride < l->size) return 0;
+    const unsigned moveMask = cfg->moveMask ? (unsigned) cfg->moveMask : 0xFFFFu;
+    const unsigned speciesMask = cfg->speciesMask ? (unsigned) cfg->speciesMask : 0xFFFFu;
+    const unsigned species = u16(mon + b->species) & b->speciesMask;
+    int index = -1, found = -1, alike = 0;
+    uint8_t slots[2];
+    if (cfg->battlerPartyIndexes && read(ctx, cfg->battlerPartyIndexes + 2u * (uint32_t) battler, slots, 2)) index = u16(slots);
+    // The battler's slot first, else the only one of its species with its moves and level: a transformed battler has none.
+    for (int k = -1; k < PD_PARTY_SIZE; k++) {
+        int i = k < 0 ? index : k;
+        if (i < 0 || i >= PD_PARTY_SIZE || !read(ctx, cfg->playerParty + (uint32_t) (i * stride), raw[i], (size_t) stride)) continue;
+        struct pd_mon m;
+        if (!pd_decode_party_mon_c(raw[i], l, cfg, &m) || m.level != mon[b->level]) continue;
+        bool same = true, any = false;
+        for (int q = 0; q < PD_NUM_MOVES; q++) {
+            unsigned move = u16(mon + b->moves + q * 2) & moveMask;
+            same = same && (m.moves[q] & moveMask) == move;
+            any = any || move;
+        }
+        if (!same || !any) continue;
+        if (k < 0) {
+            found = i, alike = 1;
+            break;
+        }
+        if ((m.species & speciesMask) == species) found = i, alike++;
+    }
+    if (alike != 1) return 0;
+    *record = cfg->playerParty + (uint32_t) (found * stride);
+    return refill_record(raw[found], l, cfg->ppMask ? (unsigned) cfg->ppMask : 0xFFu, pp, hp, out);
 }
 
 // The save's own fields: position, gender, the POKéDEX's flags, event flags

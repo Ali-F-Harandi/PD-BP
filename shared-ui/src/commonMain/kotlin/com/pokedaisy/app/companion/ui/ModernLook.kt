@@ -55,7 +55,7 @@ val modernView: Boolean get() = AppViews.modern
 @Composable
 fun ModernBackdrop(
     modifier: Modifier = Modifier.fillMaxSize(),
-    drift: Boolean = !OptionColors.inGame && !com.pokedaisy.app.companion.LightCompanion.on,
+    drift: Boolean = !OptionColors.inGame && !com.pokedaisy.app.companion.ReduceMotion.still,
 ) {
     val dark = DarkMode.on
     val theme = AppColors.theme
@@ -140,7 +140,7 @@ fun ModernStatusChip(status: String, m: GbaTextMetrics, modifier: Modifier = Mod
     Box(
         modifier.drawBehind { drawRoundRect(color, cornerRadius = CornerRadius(size.height / 2f)) }
             .padding(horizontal = m.u * 4, vertical = m.u * 0.5f),
-    ) { GbaText(status, Color.White, Color.Transparent, m, bold = true) }
+    ) { GbaText(com.pokedaisy.app.companion.i18n.statusTag(status), Color.White, Color.Transparent, m, bold = true) }
 }
 
 /** The PARTY in VIEW MODERN: the six slots in a column, the cursor's Pokémon on a stage beside them, when it's this wide. */

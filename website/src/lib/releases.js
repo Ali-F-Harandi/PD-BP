@@ -16,10 +16,30 @@ export const releasePath = (tag) => `/releases/${tag}/`;
  *  QR code) is shown from here. */
 export const FILES_ORIGIN = 'https://dl.pokedaisy.com';
 
-// A release's files, as uploaded (release-files.json).
-function filesOf(tag) {
-  return (files.releases[tag] ?? []).map(({ name, size, sha256 }) => ({ name, size, sha256, url: `${countedPath(tag)}${encodeURIComponent(name)}` }));
+// A release's own files, as uploaded (release-files.json).
+const uploaded = (tag) => (files.releases[tag] ?? []).map(({ name, size, sha256 }) => ({ name, size, sha256, url: `${countedPath(tag)}${encodeURIComponent(name)}` }));
+
+// A hotfix for some platforms only names the release it mends in releases.json ("hotfixOf": 1.7.2.4, Windows only, mends
+// 1.7.2). It's no release of its own to people (the owner's call, 2026-12-24: two were confusing): the lists, the cards and
+// LATEST leave it out, and the mended release gives its files in place of the broken ones. Its own page and links stay.
+const unversioned = (tag, name) => name.replace(tag.replace(/^v/, ''), '');
+
+/** [own] (a release's files) with each one a hotfix of [tag] replaces swapped for the hotfix's ([hotfixes]: newest first,
+ *  { tag, files }). The source stays the release's own: the other platforms' files are built from it. */
+export function withHotfixes(tag, own, hotfixes) {
+  return own.map((f) => {
+    if (f.name.endsWith('-source.tar.gz')) return f;
+    for (const h of hotfixes) {
+      const better = h.files.find((x) => unversioned(h.tag, x.name) === unversioned(tag, f.name));
+      if (better) return better;
+    }
+    return f;
+  });
 }
+
+// The files a release offers: its own, but for the ones a hotfix replaced.
+const filesOf = (tag) => withHotfixes(tag, uploaded(tag),
+  data.releases.filter((r) => r.hotfixOf === tag).map((r) => ({ tag: r.tag, files: uploaded(r.tag) })));
 
 let raw;
 
@@ -65,16 +85,18 @@ export function rawReleases(origin = SITE) {
   return list;
 }
 
-/** The newest release that isn't a pre-release, as GitHub's releases/latest gives it. */
-export const latestRelease = (origin = SITE) => rawReleases(origin).find((r) => !r.prerelease) ?? null;
+/** The newest release that isn't a pre-release and has the APK, as GitHub's releases/latest gives it: a hotfix for one
+ *  computer (1.7.2.4 is Windows only) would leave an Android updater that reads it with nothing to install. */
+export const latestRelease = (origin = SITE) =>
+  rawReleases(origin).find((r) => !r.prerelease && r.assets.some((a) => a.name.endsWith('.apk'))) ?? null;
 
 let cached;
 
-/** The published releases (no pre-releases), newest first, as the pages use them. */
+/** The published releases (no pre-releases, no hotfixes of one: see hotfixOf above), newest first, as the pages use them. */
 export async function getReleases() {
   if (cached) return cached;
   cached = data.releases
-    .filter((r) => !r.prerelease)
+    .filter((r) => !r.prerelease && !r.hotfixOf)
     .map((r) => {
       const assets = filesOf(r.tag);
       return {
@@ -96,7 +118,7 @@ let pages;
 
 /** Every published release, pre-releases (betas, release candidates) too, newest first: the releases list and each
  *  release's own page, marked PRE-RELEASE the way GitHub marks them. The download cards and the updater keep to
- *  [getReleases] (stable only). */
+ *  [getReleases] (stable only). A hotfix is here for its own page only: a list skips the ones with [hotfixOf]. */
 export async function getReleasePages() {
   if (pages) return pages;
   pages = data.releases.map((r) => {
@@ -109,11 +131,31 @@ export async function getReleasePages() {
       url: releasePath(r.tag),
       body: r.body ?? '',
       prerelease: !!r.prerelease,
+      hotfixOf: r.hotfixOf ?? null,
       apk: assets.find((a) => a.name.endsWith('.apk'))?.url,
       assets,
     };
   });
   return pages;
+}
+
+// Files no person picks: the CIA's QR code (shown as a picture), the data files (source.json, a beta's compat.json and
+// ROM_FEATURES.md) and the 3DS cores the Android app downloads by itself.
+export const unlisted = (name) => name === 'pokedaisy-cia-qr.png' || /\.(json|md)$/.test(name) || /^libpk_\w+-.*\.so\.gz$/.test(name);
+
+/** A release's [assets] as its pages list them: { groups: [platforms] (downloads.js's PLATFORMS) with the files each has,
+ *  source, count }. A file for people that no platform names would be missing: test/releases.test.js fails on one. */
+export function filesByPlatform(assets, platforms) {
+  const matches = (f, name) => (typeof f.match === 'string' ? f.match === name : f.match(name));
+  const groups = platforms.filter((p) => !p.soon).map((p) => ({
+    ...p,
+    files: p.files.flatMap((f) => {
+      const a = assets.find((x) => matches(f, x.name));
+      return a ? [{ ...a, icon: f.icon, label: f.label }] : [];
+    }),
+  })).filter((p) => p.files.length);
+  const source = assets.find((a) => a.name.endsWith('-source.tar.gz'));
+  return { groups, source, count: groups.reduce((n, p) => n + p.files.length, 0) + (source ? 1 : 0) };
 }
 
 /** Every file's downloads across [list] (GitHub's release JSON: pre-releases too, never drafts), summed. */

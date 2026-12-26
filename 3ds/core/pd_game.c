@@ -432,6 +432,10 @@ static const struct gb_rom GB_ROMS[] = {
     {"772858dd5a3e66dea4454d5f83b48c83d732ca69", &PD_GB_CONFIG_POLISHED_FAITHFUL, "Pokémon Polished Crystal (Faithful)"},
     {"c4bd263e58325c6c04c34462c1b4a37fba085e9c", &PD_GB_CONFIG_POLISHED_FAITHFUL, "Pokémon Polished Crystal (Faithful)"},
     {"c0a2c70d73ce68830a891ddd292300c90766acdd", &PD_GB_CONFIG_POLISHED_FAITHFUL, "Pokémon Polished Crystal (Faithful)"},
+    // v2.7.8: v2.7.6's RAM and tables; what moved in the ROM is in the game table's entries and linux/gb_field.c.
+    {"740114ff0a7c967816cee0b204cfca3e5365733c", &PD_GB_CONFIG_PURE_RED, "Pokémon PureRed"},
+    {"2bda54862e47baa913ec270e7e73ac6e4143c0e8", &PD_GB_CONFIG_PURE_BLUE, "Pokémon PureBlue"},
+    {"fbc9abe39106929eeb6986307ce7f4ebcf01053d", &PD_GB_CONFIG_PURE_GREEN, "Pokémon PureGreen"},
     // Guessed: builds the app does not list, on the neighbour whose RAM they most plausibly share.
     {"60d445d5a38364cc77e8fd1c043157e50e7df209", &PD_GB_CONFIG_PURE_RED, "Pokémon PureRed 2.7.7 (unverified)"},
     {"b96ee563112c2b17ce1828e48446e1d71d61e8b5", &PD_GB_CONFIG_PURE_BLUE, "Pokémon PureBlue 2.7.7 (unverified)"},
@@ -466,18 +470,44 @@ static const struct pd_gb_dex1 GB_DEX_RED = { .baseStats = GB_OFF(0x0E, 0x43DE),
     .picsBankBreaks = { 0x1F, 0x4A, 0x74, 0x99 }, .fossilKabutops = 0xB6, .fossilKabutopsBank = 0x0B,
     .mewBaseStats = GB_OFF(0x01, 0x425B), .mewPicsBank = 0x01 };
 
+static const struct pd_gb_icons* gb_icons_of(const struct pd_config* cfg) {
+    return cfg == &PD_GB_CONFIG_YELLOW ? &GB_ICONS_YELLOW : cfg == &PD_GB_CONFIG_RED || cfg == &PD_GB_CONFIG_BLUE ? &GB_ICONS_RED_BLUE :
+           cfg == &PD_GB_CONFIG_CRYSTAL || cfg == &PD_GB_CONFIG_CRYSTAL_DE ? &GB_ICONS_CRYSTAL :
+           cfg == &PD_GB_CONFIG_GOLD || cfg == &PD_GB_CONFIG_SILVER ? &GB_ICONS_GOLD_SILVER :
+           cfg == &PD_GB_CONFIG_GOLD_DE ? &GB_ICONS_GOLD_DE : cfg == &PD_GB_CONFIG_SILVER_DE ? &GB_ICONS_SILVER_DE : NULL;
+}
+
+bool pd_game_gb_named(struct pd_game* g, const char* sha1) {
+    memset(g, 0, sizeof *g);
+    for (const struct gb_rom* r = GB_ROMS; r->sha1; r++) {
+        if (strcmp(r->sha1, sha1)) continue;
+        g->kind = PD_GAME_GB;
+        g->cfg = r->cfg;
+        g->title = r->title;
+        g->language = r->cfg->gb->language ? r->cfg->gb->language : 'E';
+        g->entry = pd_game_entry_for(sha1);
+        snprintf(g->sha1, sizeof g->sha1, "%s", sha1);
+        return true;
+    }
+    return false;
+}
+
+bool pd_game_gb_icon(const struct pd_game* g, int species, uint32_t* out) {
+    const struct pd_gb_icons* was = pd_gb_icons_now();
+    pd_gb_icons_use(gb_icons_of(g->cfg));
+    bool ok = pd_gb_icon(g, species, out);
+    pd_gb_icons_use(was);
+    return ok;
+}
+
 static void gb_font(const struct pd_game* g, const struct pd_config* cfg) {
     pd_gb_dex_use(cfg == &PD_GB_CONFIG_YELLOW ? &GB_DEX_YELLOW : cfg == &PD_GB_CONFIG_RED || cfg == &PD_GB_CONFIG_BLUE ? &GB_DEX_RED : NULL);
-    pd_gb_icons_use(cfg == &PD_GB_CONFIG_YELLOW ? &GB_ICONS_YELLOW : cfg == &PD_GB_CONFIG_RED || cfg == &PD_GB_CONFIG_BLUE ? &GB_ICONS_RED_BLUE :
-                    cfg == &PD_GB_CONFIG_CRYSTAL || cfg == &PD_GB_CONFIG_CRYSTAL_DE ? &GB_ICONS_CRYSTAL :
-                    cfg == &PD_GB_CONFIG_GOLD || cfg == &PD_GB_CONFIG_SILVER ? &GB_ICONS_GOLD_SILVER :
-                    cfg == &PD_GB_CONFIG_GOLD_DE ? &GB_ICONS_GOLD_DE : cfg == &PD_GB_CONFIG_SILVER_DE ? &GB_ICONS_SILVER_DE :
-                    NULL);
+    pd_gb_icons_use(gb_icons_of(cfg));
     uint32_t off = 0;
     enum pd_gb_charset cs = PD_GB_CHARS_GEN1;
     if (cfg == &PD_GB_CONFIG_YELLOW) off = 0x04 * 0x4000 + (0x4600 - 0x4000);
     else if (cfg == &PD_GB_CONFIG_RED || cfg == &PD_GB_CONFIG_BLUE) off = 0x04 * 0x4000 + (0x5A80 - 0x4000);
-    else if (cfg == &PD_GB_CONFIG_PURE_RED || cfg == &PD_GB_CONFIG_PURE_BLUE) { off = 0x04 * 0x4000 + (0x5F00 - 0x4000); cs = PD_GB_CHARS_PURE; }
+    else if (cfg == &PD_GB_CONFIG_PURE_RED || cfg == &PD_GB_CONFIG_PURE_BLUE || cfg == &PD_GB_CONFIG_PURE_GREEN) { off = 0x04 * 0x4000 + (0x5F00 - 0x4000); cs = PD_GB_CHARS_PURE; }
     else if (cfg == &PD_GB_CONFIG_CRYSTAL || cfg == &PD_GB_CONFIG_CRYSTAL_DE || cfg == &PD_GB_CONFIG_CRYSTAL_CLEAR) { off = 0x3E * 0x4000 + (0x4200 - 0x4000); cs = PD_GB_CHARS_GEN2; }
     else if (cfg == &PD_GB_CONFIG_GOLD || cfg == &PD_GB_CONFIG_SILVER || cfg == &PD_GB_CONFIG_GOLD_DE ||
              cfg == &PD_GB_CONFIG_SILVER_DE) { off = 0x3E * 0x4000 + (0x42F2 - 0x4000); cs = PD_GB_CHARS_GEN2; }
@@ -605,6 +635,8 @@ static const struct known_rom KNOWN_ROMS[] = {
      PD_GUIDE_NONE},
     {"a4dc4641d54b41bda3a89b6180a3d2cb86b3f24e", &PD_CONFIG_LIGHT_PLATINUM_B, PD_GAME_EMERALD, "Pokémon Light Platinum",
      PD_GUIDE_NONE},
+    {"ff84d28fd4facb4f137d5ab96864bbd6e238cbe2", &PD_CONFIG_LIGHT_PLATINUM_ORIGINAL, PD_GAME_EMERALD, "Pokémon Light Platinum",
+     PD_GUIDE_NONE},
     {"20dfaea1d5317cf95fe0b493208edce7d50b865f", &PD_CONFIG_GHOST_GREY, PD_GAME_FIRERED, "Pokémon Ghost Grey",
      PD_GUIDE_GHOST_GREY},
     {"74337272566a74625d6dedefe47d2d153eb48ec1", &PD_CONFIG_GHOST_GREY, PD_GAME_FIRERED, "Pokémon Ghost Grey",
@@ -628,6 +660,10 @@ static const struct known_rom KNOWN_ROMS[] = {
     {"8114e0f81eb3581f699c74a5891c7b75a130269d", &PD_CONFIG_UNBOUND_IT, PD_GAME_FIRERED, "Pokémon Unbound",
      PD_GUIDE_UNBOUND},
     {"e7573638cd25aa455b933090775de42338a0dcd7", &PD_CONFIG_UNBOUND_ES, PD_GAME_FIRERED, "Pokémon Unbound",
+     PD_GUIDE_UNBOUND},
+    {"945c6532be1a1bc066b09f37055d8e112c2d685d", &PD_CONFIG_UNBOUND_DE, PD_GAME_FIRERED, "Pokémon Unbound",
+     PD_GUIDE_UNBOUND},
+    {"8f47e43555917e33823d3f69efb1b765f9db0896", &PD_CONFIG_UNBOUND_DE, PD_GAME_FIRERED, "Pokémon Unbound",
      PD_GUIDE_UNBOUND},
     {"4f9d1c691828f62c227f9678eed92fe9d2c82905", &PD_CONFIG_UNBOUND_ES_ZA, PD_GAME_FIRERED, "Pokémon Unbound",
      PD_GUIDE_UNBOUND},
@@ -968,6 +1004,7 @@ static const struct pd_candidate CANDIDATES[] = {
     {"UNBOUND_FR", "UNBOUND", "BPR BPG", "Pokémon Unbound (FR)", &PD_CONFIG_UNBOUND_FR, PD_GUIDE_NONE},
     {"UNBOUND_IT", "UNBOUND", "BPR BPG", "Pokémon Unbound (IT)", &PD_CONFIG_UNBOUND_IT, PD_GUIDE_NONE},
     {"UNBOUND_ES", "UNBOUND", "BPR BPG", "Pokémon Unbound (ES)", &PD_CONFIG_UNBOUND_ES, PD_GUIDE_NONE},
+    {"UNBOUND_DE", "UNBOUND", "BPR BPG", "Pokémon Unbound (DE)", &PD_CONFIG_UNBOUND_DE, PD_GUIDE_NONE},
     {"UNBOUND_ES_ZA", "UNBOUND", "BPR BPG", "Pokémon Unbound (ES, ZA Megas)", &PD_CONFIG_UNBOUND_ES_ZA, PD_GUIDE_NONE},
     {"UNBOUND_ZA", "UNBOUND", "BPR BPG", "Pokémon Unbound (ZA Megas)", &PD_CONFIG_UNBOUND_ZA, PD_GUIDE_NONE},
     {"GAIA_V3_2", "GAIA", "BPR BPG", "Pokémon Gaia", &PD_CONFIG_GAIA, PD_GUIDE_NONE},
@@ -1049,6 +1086,7 @@ static const struct pd_candidate CANDIDATES[] = {
     {"SAPPHIRE", "EMERALD", "AXV AXP", "Pokémon Sapphire", &PD_CONFIG_SAPPHIRE, PD_GUIDE_SAPPHIRE},
     {"LIGHT_PLATINUM", "EMERALD", "AXV AXP", "Pokémon Light Platinum", &PD_CONFIG_LIGHT_PLATINUM, PD_GUIDE_NONE},
     {"LIGHT_PLATINUM_B", "EMERALD", "AXV AXP", "Pokémon Light Platinum (2026-07-25)", &PD_CONFIG_LIGHT_PLATINUM_B, PD_GUIDE_NONE},
+    {"LIGHT_PLATINUM_ORIGINAL", "EMERALD", "AXV AXP", "Pokémon Light Platinum (Original)", &PD_CONFIG_LIGHT_PLATINUM_ORIGINAL, PD_GUIDE_NONE},
 };
 #define CANDIDATE_COUNT ((int) (sizeof CANDIDATES / sizeof CANDIDATES[0]))
 

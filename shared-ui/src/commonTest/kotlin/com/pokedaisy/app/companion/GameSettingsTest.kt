@@ -70,9 +70,9 @@ class GameSettingsTest {
             "expand_zoom_text", "expand_zoom_menu", "expand_zoom_battle", "expand_zoom_other",
             "look_around", "overlay", "screen_filter", "grid_strength", "smoothing", "gba_colors", "unlit_screen", "wild_encounters",
             "wild_encounters_before_off", "instant_text", "auto_run", "run_indoors", "repel_refill", "reusable_tms", "hm_free",
-            "exp_share", "level_cap", "trade_evolutions", "quick_hatch", "shiny_odds", "shiny_alert", "uncaught_alert", "battle_retry", "battle_undo", "low_hp_beep", "field_poison", "always_catch", "easy_fishing",
+            "exp_share", "level_cap", "trade_evolutions", "quick_hatch", "shiny_odds", "shiny_alert", "uncaught_alert", "battle_retry", "battle_undo", "low_hp_beep", "field_poison", "always_catch", "easy_fishing", "mirage_island", "skip_nicknames",
             "running_shoes", "follower", "day_night", "rival_look", "fly_style", "flight_area", "flight_vehicle", "ride_vehicle",
-            "ds_core", "ds_resolution", "n3ds_resolution", "ds_cpu_boost", "ds_smooth", "battle_zoom", "ds_layout", "battle_style", "one_tap_moves", "battle_coach", "hints_on_game", "hide_battle_menu", "battle_buttons")
+            "ds_core", "ds_resolution", "n3ds_resolution", "ds_cpu_boost", "ds_smooth", "ds_border", "battle_zoom", "ds_layout", "battle_style", "one_tap_moves", "battle_coach", "hints_on_game", "hide_battle_menu", "battle_buttons")
         assertEquals(known, PerGameSettings.PREF_KEYS)
         assertFalse("game_volume" in PerGameSettings.PREF_KEYS)
     }

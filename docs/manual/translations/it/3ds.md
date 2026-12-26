@@ -129,6 +129,8 @@ Senza salvataggio la pagina lo dice, e `PLAY` avvia comunque il gioco. Per avvia
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | Una copia di ogni salvataggio prima di ogni avvio, le 10 più recenti per gioco |
 | `sdmc:/pokedaisy/states/` | Gli stati salvati |
 | `sdmc:/pokedaisy/cheats/` | I trucchi, un file per gioco |
+| `sdmc:/pokedaisy/kits/` | I kit di gioco: un file `.pdkit` per un gioco che PokeDaisy non conosce ancora ([Game kits](game-kits.md)) |
+| `sdmc:/pokedaisy/games/` | Quello che il compagno tiene per ogni gioco: le sue impostazioni, le cacce ai cromatici e cosa può mostrare |
 | `sdmc:/pokedaisy/settings.ini` | Le tue impostazioni |
 | `sdmc:/pokedaisy/log.txt` | Cosa ha fatto l'ultimo avvio: allegalo quando segnali un bug |
 

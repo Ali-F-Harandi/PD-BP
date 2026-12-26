@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 @Composable
 fun DaisyBackdrop(logos: Boolean = false) {
     // Seconds into a 10-minute loop: every drift and turn below is a whole number of times round it.
-    val steps = rememberSteps((1000 / TICKS_PER_S).toInt())
+    val steps = rememberSteps((1000 / TICKS_PER_S).toInt(), enabled = !com.pokedaisy.app.companion.ReduceMotion.on)
     // The drawing reads it in TICKS_PER_S steps, not every frame: the blobs drift a few pixels a second and the logos
     // turn in steps half a second apart, yet at 60 frames a second the whole screen was drawn again for every frame -
     // the Retroid Pocket Classic's GPU spent 15 ms of each 16 on it, behind menus standing still (2026-11-22). Read in

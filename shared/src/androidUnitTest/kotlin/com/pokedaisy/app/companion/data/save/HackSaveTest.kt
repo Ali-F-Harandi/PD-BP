@@ -79,9 +79,11 @@ class HackSaveTest {
         val cases = listOf(
             Triple("Pokemon Emerald Legacy (v1.1.4).gba", "Pokemon Emerald Legacy (v1.1.4).sav", Gen3SaveFormat.EMERALD_LEGACY),
             Triple("Pokemon Glazed (v9.2.0).gba", "Pokemon Glazed (v9.2.0).sav", Gen3SaveFormat.GLAZED),
+            Triple("Pokemon RiverTeal (2026-12-07).gba", "Pokemon RiverTeal (2026-12-07).sav", Gen3SaveFormat.RIVERTEAL),
             Triple("Pokemon Orange Islands.gba", "Pokemon Orange Islands.srm", Gen3SaveFormat.ORANGE_ISLANDS),
             Triple("Pokemon Ultra Violet (v1.22).gba", "Pokemon Ultra Violet (v1.22).sav", Gen3SaveFormat.ULTRA_VIOLET),
             Triple("Pokemon FireRed Rocket Edition.gba", "Pokemon - FireRed Version (USA, Europe) (Rev 1).srm", Gen3SaveFormat.ROCKET_EDITION),
+            Triple("Pokemon Phoenix Red (v2.0).gba", "Pokemon Phoenix Red (v2.0).sav", Gen3SaveFormat.PHOENIX_RED),
             Triple("Pokemon Recharged Emerald (v2.2.5).gba", "Pokemon Recharged Emerald (v2.2.5).srm", Gen3SaveFormat.RECHARGED_EMERALD_V2_2_5),
             Triple("Pokemon Recharged Emerald (v2.2.8).gba", "Pokemon Recharged Emerald (v2.2.8).srm", Gen3SaveFormat.RECHARGED_EMERALD_V2_2_8),
             Triple("Pokemon Recharged Emerald Rebalanced (v2.2.8).gba", "Pokemon Recharged Emerald Rebalanced (v2.2.8).srm", Gen3SaveFormat.RECHARGED_EMERALD_REBALANCED),
@@ -386,6 +388,7 @@ class HackSaveTest {
                 listOf(File(saves, "Pokemon Unbound (v2.1.1.1) (French).sav")) + unbound, "Bulbizarre", "Charge"),
             CfruCase("Pokemon Unbound (v2.1.1.1) (Italian v7).gba", Gen3SaveFormat.UNBOUND, unbound, "Bulbasaur", "Azione"),
             CfruCase("Pokemon Unbound (v2.1.1.1) (Spanish v1.25) (No ZA).gba", Gen3SaveFormat.UNBOUND, unbound, "Bulbasaur", "Placaje"),
+            CfruCase("Pokemon Unbound (v2.1.1.1) (German v2.1.3).gba", Gen3SaveFormat.UNBOUND, unbound, "Bisasam", "Tackle"),
             // The other CFRU games (Amethyst's v1.3.0 save loads in its later versions; Sword and Shield's in each patch).
             *listOf("v1.3.0", "v1.4.1", "v1.4.3").map {
                 CfruCase("Pokemon Amethyst ($it).gba", Gen3SaveFormat.AMETHYST, listOf(File(saves, "Pokemon Amethyst (v1.3.0).sav")), "Bulbasaur", "Tackle")

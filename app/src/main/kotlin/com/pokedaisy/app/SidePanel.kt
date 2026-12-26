@@ -30,7 +30,10 @@ class SidePanel(
             val side = state.side
             val dm = resources.displayMetrics
             val inches = minOf(root.width / dm.xdpi, root.height / dm.ydpi)
-            androidx.compose.runtime.CompositionLocalProvider(com.pokedaisy.app.companion.ui.LocalClickSound provides clickSound) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.pokedaisy.app.companion.ui.LocalClickSound provides clickSound,
+                com.pokedaisy.app.companion.ui.LocalCompanionVisible provides side.shown,
+            ) {
                 SidePanelHost(side.isWindow, onClose = state::hide, keys = keys,
                     focusKeys = { key, repeat, start -> sendFocusKey(this, key, repeat, start) },
                     compactText = side.isWindow && inches >= COMPACT_TEXT_INCHES,

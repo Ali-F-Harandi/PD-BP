@@ -65,6 +65,8 @@ void video_hold_game(bool hold);
 // hides it.
 #define VIDEO_PERF_W 192
 void video_set_perf(const uint32_t* px, int x, int y, int w);
+// STATUS BAR's rows along the 400x240's top (0 = none): the game is drawn in the rows under them.
+void video_set_top_inset(int rows);
 
 // The companion's view; a change slides it in or out (180 ms, the app's).
 void video_set_companion_view(int view);
@@ -86,5 +88,11 @@ void video_before_frame(void (*fn)(void));
 // has it); then the swap, which waits for the screen's refresh.
 void video_draw_page(void);
 void video_draw_game(int screenMode);
+
+bool video_async_start(void);
+void video_async_stop(void);
+void video_frame_lock(void);
+unsigned video_frames_drawn(void);
+int video_thread_id(void);
 
 #endif

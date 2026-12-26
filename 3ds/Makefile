@@ -18,9 +18,10 @@ BUILD := build
 CC ?= cc
 CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Werror
 CORE_SRC := $(wildcard core/*.c)
+comma := ,
 DEVKITARM_IMAGE := devkitpro/devkitarm:latest
 
-.PHONY: test-old3ds test-blocked test-best-effort test-area-gb test-ride test-text-look test-player-look
+.PHONY: test-gb-patches test-old3ds test-blocked test-best-effort test-area-gb test-ride test-text-look test-player-look
 # Portable scheduling, pixel conversion, worker fallback and log-buffer tests.
 # The separate rom_memory_test executable optionally accepts a user's own ROM.
 test-old3ds:
@@ -28,11 +29,11 @@ test-old3ds:
 	cmake --build $(BUILD)/old3ds-tests -j4
 	ctest --test-dir $(BUILD)/old3ds-tests --output-on-failure
 
-.PHONY: ds-bench-host preview library-preview docs-shots test-scroll test-save test-missions test-lib-saves 3ds-dev cia test-shiny test-shiny-odds test-roms test-gbguide test-gbdex test-dex test-font test-card-scale test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
+.PHONY: ds-bench-host preview library-preview docs-shots test-scroll test-save test-save-gb test-missions test-lib-saves 3ds-dev cia test-shiny test-shiny-odds test-party-refill test-roms test-gbguide test-gbdex test-dex test-font test-card-scale test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
 
-$(BUILD)/pd_font_test: core/pd_canvas.c core/pd_canvas.h core/pd_font.h core/pd_font_gen.c core/pd_font_cjk_gen.c core/pd_tr.c core/pd_tr_gen.c test/font_test.c
+$(BUILD)/pd_font_test: $(CORE_SRC) $(wildcard core/*.h) test/font_test.c
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ core/pd_canvas.c core/pd_font_gen.c core/pd_font_cjk_gen.c core/pd_tr.c core/pd_tr_gen.c test/font_test.c -lm
+	$(CC) $(CFLAGS) -Icore -o $@ $(CORE_SRC) test/font_test.c -lm
 
 test-font: $(BUILD)/pd_font_test
 	$(BUILD)/pd_font_test
@@ -130,6 +131,24 @@ $(BUILD)/pd_blocked_test: $(CORE_SRC) $(wildcard core/*.h) test/blocked_test.c
 test-blocked: $(BUILD)/pd_blocked_test
 	$(BUILD)/pd_blocked_test
 
+$(BUILD)/pd_library_patch_test: $(CORE_SRC) $(wildcard core/*.h) test/library_patch_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/library_patch_test.c -lm
+
+$(BUILD)/pd_settings_file_test: ../linux/settings_file.c ../linux/settings_file.h host/pd_settings_layout.h test/settings_file_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ ../linux/settings_file.c test/settings_file_test.c
+
+# make test-settings-file: SETTINGS FILE's files on the 3DS / Vita: what goes in, what an import changes and keeps.
+.PHONY: test-settings-file
+test-settings-file: $(BUILD)/pd_settings_file_test
+	$(BUILD)/pd_settings_file_test
+
+# make test-library-patch: PATCH A ROM in the library, the game found and the patched one written and listed.
+.PHONY: test-library-patch
+test-library-patch: $(BUILD)/pd_library_patch_test
+	$(BUILD)/pd_library_patch_test
+
 $(BUILD)/pd_settings_game_test: $(CORE_SRC) $(wildcard core/*.h) test/settings_game_test.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/settings_game_test.c -lm
@@ -211,9 +230,28 @@ $(BUILD)/pd_shiny_odds_test: $(CORE_SRC) $(wildcard core/*.h) test/shiny_odds_te
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/shiny_odds_test.c -lm
 
+$(BUILD)/pd_party_refill_test: $(CORE_SRC) $(wildcard core/*.h) test/party_refill_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/party_refill_test.c -lm
+
+$(BUILD)/pd_gb_patches_test: core/pd_gb_patches.c core/pd_gb_patches.h core/pd_hm_free_gb_gen.c core/pd_sha1.c core/pd_sha1.h test/gb_patches_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ core/pd_gb_patches.c core/pd_hm_free_gb_gen.c core/pd_sha1.c test/gb_patches_test.c
+
+# make test-gb-patches: GAMEPLAY's Game Boy patches (pd_gb_patches.c) on the carts in $(ROMS)/gbc, where the app's tests
+# pin them; carts not on this machine are skipped. The generated NO HMS table is checked first.
+ROMS ?= $(HOME)/Downloads/Game ROMs & Emulation
+test-gb-patches: $(BUILD)/pd_gb_patches_test
+	python3 tools/gen_hm_free_gb.py --check
+	$(BUILD)/pd_gb_patches_test "$(ROMS)"
+
 # make test-shiny-odds: SHINY ODDS' roller (pd_shiny_odds.c) over a GBA memory of its own; no ROM or fixture needed.
 test-shiny-odds: $(BUILD)/pd_shiny_odds_test
 	$(BUILD)/pd_shiny_odds_test
+
+# make test-party-refill: INFINITE HP / PP's party side (pd_party_refill) on each form of record; no ROM or fixture needed.
+test-party-refill: $(BUILD)/pd_party_refill_test
+	$(BUILD)/pd_party_refill_test
 
 # make test-shiny ROMS=<dir with the ROMs>: retail Emerald's shiny marks and icons on the emerald_shiny_battle fixture.
 test-shiny: $(BUILD)/pd_shiny_test
@@ -281,6 +319,30 @@ test-save: $(BUILD)/pd_save_test
 	python3 tools/gen_save_tables.py --check
 	$(BUILD)/pd_save_test "BPRE=$(LIBRARY_SAVES)/Pokemon - FireRed Version (USA, Europe) (Rev 1).srm" \
 		"BPEE=$(LIBRARY_SAVES)/Pokemon - Emerald Version (USA, Europe).srm" "AXVE=$(LIBRARY_SAVES)/Pokemon - Ruby Version (USA, Europe) (Rev 1).sav"
+
+# The Game Boy saves' core (pd_save_gb.c) on the player's own carts and saves (skipped where there are none). SAVE_GB_EDITED /
+# SAVE_GB_TRADED: folders the app's GbSaveRealTest wrote (GB_EDIT_OUT, GB_TRADE_OUT), to compare with byte for byte.
+GB_ROMS ?= $(LIBRARY_ROMS)/../gbc
+SAVE_GB_EDITED ?=
+SAVE_GB_TRADED ?=
+$(BUILD)/pd_save_gb_test: $(CORE_SRC) $(wildcard core/*.h) test/save_gb_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(filter-out core/pd_save_gb.c,$(CORE_SRC)) test/save_gb_test.c -lm
+
+save_gb = "$(1)=$(GB_ROMS)/$(2)=$(LIBRARY_SAVES)/$(3)=$(if $(SAVE_GB_EDITED),$(SAVE_GB_EDITED)/$(1).sav)=$(if $(SAVE_GB_TRADED),$(SAVE_GB_TRADED)/$(1).sav)"
+GB_YELLOW_SAVE := Pokemon - Yellow Version - Special Pikachu Edition (USA, Europe) (CGB+SGB Enhanced).sav
+test-save-gb: $(BUILD)/pd_save_gb_test
+	$(BUILD)/pd_save_gb_test \
+		$(call save_gb,RED,Pokemon - Red Version (USA$(comma) Europe) (SGB Enhanced).gb,Pokemon - Red Version (USA$(comma) Europe) (SGB Enhanced).sav) \
+		$(call save_gb,BLUE,Pokemon - Blue Version (USA$(comma) Europe) (SGB Enhanced).gb,Pokemon - Red Version (USA$(comma) Europe) (SGB Enhanced).sav) \
+		$(call save_gb,YELLOW,Pokemon - Yellow Version - Special Pikachu Edition (USA$(comma) Europe) (CGB+SGB Enhanced).gb,$(GB_YELLOW_SAVE)) \
+		$(call save_gb,YELLOW_DE,Pokemon - Gelbe Edition - Special Pikachu Edition (Germany) (GBC$(comma)SGB Enhanced).gb,$(GB_YELLOW_SAVE)) \
+		$(call save_gb,YELLOW_FR,Pokemon - Version Jaune - Edition Speciale Pikachu (France) (GBC$(comma)SGB Enhanced).gb,$(GB_YELLOW_SAVE)) \
+		$(call save_gb,YELLOW_IT,Pokemon - Versione Gialla - Speciale Edizione Pikachu (Italy) (GBC$(comma)SGB Enhanced).gb,$(GB_YELLOW_SAVE)) \
+		$(call save_gb,YELLOW_ES,Pokemon - Edicion Amarilla - Edicion Especial Pikachu (Spain) (GBC$(comma)SGB Enhanced).gb,$(GB_YELLOW_SAVE)) \
+		$(call save_gb,GOLD,Pokemon - Gold Version (USA$(comma) Europe) (SGB Enhanced) (GB Compatible).gbc,Pokemon - Gold Version (USA$(comma) Europe) (SGB Enhanced) (GB Compatible).sav) \
+		$(call save_gb,SILVER,Pokemon - Silver Version (USA$(comma) Europe) (SGB Enhanced) (GB Compatible).gbc,Pokemon - Silver Version (USA$(comma) Europe) (SGB Enhanced) (GB Compatible).sav) \
+		$(call save_gb,CRYSTAL,Pokemon - Crystal Version (USA).gbc,Pokemon - Crystal Version (USA).sav)
 
 # The tabs that read the ROM (MAP, POKéDEX, GUIDE) need one: pret's decomps
 # build byte-identical to retail (make decomps, below); without them those
@@ -537,6 +599,22 @@ $(BUILD)/pd_ds_tools_test: $(CORE_SRC) $(wildcard core/*.h) test/ds_tools_test.c
 test-ds-tools: $(BUILD)/pd_ds_tools_test
 	python3 tools/gen_ds_items.py --check
 	$(BUILD)/pd_ds_tools_test
+
+# THE VAULT (pd_vault.c, pd_vault_moves.c): the app's file read and written back byte for byte; with real saves, every Pokémon
+# they hold put in and taken home, and the page driven by its keys (VAULT_SAVES="CODE=save=rom ...").
+$(BUILD)/pd_vault_test: $(CORE_SRC) $(wildcard core/*.h) test/vault_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/vault_test.c -lm
+
+$(BUILD)/pd_vault_page_test: $(CORE_SRC) $(wildcard core/*.h) test/vault_page_test.c desktop/pd_png.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/vault_page_test.c desktop/pd_png.c -lm
+
+.PHONY: test-vault test-vault-page
+test-vault: $(BUILD)/pd_vault_test
+	$(BUILD)/pd_vault_test test/vault/sample.vault $(VAULT_SAVES)
+test-vault-page: $(BUILD)/pd_vault_page_test
+	$(BUILD)/pd_vault_page_test - $(VAULT_SAVES)
 
 $(BUILD)/pd_host_display_test: $(CORE_SRC) $(wildcard core/*.h) test/host_display_test.c
 	@mkdir -p $(BUILD)

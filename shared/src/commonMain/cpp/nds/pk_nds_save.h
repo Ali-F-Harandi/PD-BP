@@ -25,10 +25,24 @@
 #endif
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
 namespace pk::nds {
+
+// The save just written gets the current time by name, as mGBA does for its own (vfs-fd.c's futimes): on a player's Thor the
+// bytes changed and the file kept its old time, so Syncthing never sent the save (PD-JV44N9). A file system that takes no
+// times is no failure: the save itself is written. The consoles' C libraries declare the call and don't have it (the Switch
+// app didn't link).
+inline void stampBattery(const std::string& destination)
+{
+#if !defined(_WIN32) && !defined(__SWITCH__) && !defined(__vita__) && !defined(__3DS__)
+    (void) !utimensat(AT_FDCWD, destination.c_str(), nullptr, 0);
+#else
+    (void) destination;   // the write sets it by itself
+#endif
+}
 
 // The folder takes no new file but the save itself can be written (some shared storage lets an app write a file it may
 // not create a neighbour of): the bytes go over the file where it is, never truncating it first, so a write that fails
@@ -43,7 +57,9 @@ inline bool writeBatteryInPlace(const std::string& destination, const uint8_t* b
 #else
     ok = ok && ftruncate(fileno(file), (off_t) count) == 0 && fsync(fileno(file)) == 0;
 #endif
-    return fclose(file) == 0 && ok;
+    ok = fclose(file) == 0 && ok;
+    if (ok) stampBattery(destination);
+    return ok;
 }
 
 inline bool replaceBatteryFile(const std::string& path, const uint8_t* bytes, size_t count)
@@ -118,7 +134,10 @@ inline bool replaceBatteryFile(const std::string& path, const uint8_t* bytes, si
 #ifdef _WIN32
             if (MoveFileExA(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
 #else
-            if (rename(temporary.c_str(), destination.c_str()) == 0) return true;
+            if (rename(temporary.c_str(), destination.c_str()) == 0) {
+                stampBattery(destination);
+                return true;
+            }
 #endif
         }
     } else {

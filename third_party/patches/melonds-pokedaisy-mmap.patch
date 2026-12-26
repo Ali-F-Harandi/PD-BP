@@ -134,7 +134,7 @@ index 9c4e9983..9ac333ae 100644
      }
  
 diff --git a/src/NDSCart.cpp b/src/NDSCart.cpp
-index bfc07f93..dff6080f 100644
+index bfc07f93..165f0f09 100644
 --- a/src/NDSCart.cpp
 +++ b/src/NDSCart.cpp
 @@ -190,11 +190,16 @@ void NDSCartSlot::Key2_Encrypt(const u8* data, u32 len) noexcept
@@ -500,7 +500,16 @@ index bfc07f93..dff6080f 100644
      const char *gametitle = header.GameTitle;
      u32 gamecode = header.GameCodeAsU32();
  
-@@ -1684,21 +1825,21 @@ std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&& romdata, u32 romlen
+@@ -1640,6 +1781,8 @@ std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&& romdata, u32 romlen
+         romparams.ROMSize = cartromsize;
+         if (homebrew)
+             romparams.SaveMemType = 0; // no saveRAM for homebrew
++        else if (!memcmp(header.GameTitle, "POKEMON ", 8))
++            romparams.SaveMemType = 6; // PokeDaisy: a Pokemon hack under a game code of its own; every main game saves to 512 KB of flash
+         else
+             romparams.SaveMemType = 2; // assume EEPROM 64k (TODO FIXME)
+     }
+@@ -1684,21 +1827,21 @@ std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&& romdata, u32 romlen
      if (homebrew)
      {
          std::optional<FATStorage> sdcard = args && args->SDCard ? std::make_optional<FATStorage>(std::move(*args->SDCard)) : std::nullopt;
@@ -528,7 +537,7 @@ index bfc07f93..dff6080f 100644
  
      args = std::nullopt;
      return cart;
-@@ -1722,7 +1863,8 @@ void NDSCartSlot::SetCart(std::unique_ptr<CartCommon>&& cart) noexcept
+@@ -1722,7 +1865,8 @@ void NDSCartSlot::SetCart(std::unique_ptr<CartCommon>&& cart) noexcept
      const NDSHeader& header = Cart->GetHeader();
      const ROMListEntry romparams = Cart->GetROMParams();
      const u8* cartrom = Cart->GetROM();

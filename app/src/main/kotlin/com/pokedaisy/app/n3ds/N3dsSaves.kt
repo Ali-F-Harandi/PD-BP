@@ -31,6 +31,8 @@ object N3dsSaves {
     private const val TAG = "pokedaisy/n3ds"
     private const val ZEROS = "00000000000000000000000000000000"
     private const val KEEP_BACKUPS = 10
+    /** What the closed-game tools write beside `main` before it's moved into place (SaveEditFiles, SaveTradeJournal). */
+    private val STAGED = Regex("main\\.(edit|trade)-[0-9a-f]+\\.tmp")
 
     /** A save archive's format as the game makes it (FS:FormatSaveData), Azahar's `ArchiveFormatInfo`. */
     class Format(val totalSize: Int, val directories: Int, val files: Int, val duplicate: Boolean)
@@ -259,6 +261,32 @@ object N3dsSaves {
         return load(root, titleId, bytes)
     }
 
+    /**
+     * The save the game would start from now, for the closed-game tools: the player's [copy] while an edit of it waits
+     * ([importIfNewer] brings it in at the next boot, Azahar's save backed up first), else Azahar's `main`.
+     */
+    fun current(root: File, titleId: Long, copy: File?): File {
+        val main = mainFile(root, titleId)
+        val size = MAIN_SIZES[titleId]?.toLong() ?: return main
+        if (copy == null || !copy.isFile || copy.length() != size) return main
+        if (main.isFile && copy.lastModified() <= main.lastModified()) return main
+        val same = runCatching { main.isFile && main.readBytes().contentEquals(copy.readBytes()) }.getOrDefault(true)
+        return if (same) main else copy
+    }
+
+    /** [main] copied to the game's `backups/` as it is now: its copy, or null when it couldn't be made. */
+    fun backupNow(main: File): File? {
+        val titleId = titleOfSave(main.invariantSeparatorsPath) ?: return null
+        val folder = main.parentFile ?: return null
+        // sdmc/Nintendo 3DS/<id0>/<id1>/title/<high>/<low>/data/00000001 under the root.
+        val root = generateSequence(folder) { it.parentFile }.elementAtOrNull(9) ?: return null
+        if (saveFolder(root, titleId).absolutePath != folder.absolutePath) return null
+        return runCatching {
+            backup(root, titleId, folder.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") }.orEmpty())
+            backups(root, titleId).firstOrNull()
+        }.getOrNull()
+    }
+
     /** What [prepare] found: OK to boot, or why not. */
     sealed class Ready {
         object Ok : Ready()
@@ -271,6 +299,8 @@ object N3dsSaves {
      */
     fun prepare(context: Context, titleId: Long): Ready {
         val folder = saveFolder(context, titleId)
+        // An edit of the closed save that a crash cut short leaves its staging file here, and every file in here is the game's.
+        folder.listFiles()?.filter { STAGED.matches(it.name) }?.forEach { it.delete() }
         val files = folder.listFiles()?.filter { it.isFile }.orEmpty()
         if (files.isEmpty()) return Ready.Ok // a new game: the game formats its own save
         try {
@@ -310,7 +340,9 @@ object N3dsSaves {
         val dir = File(root, "backups/" + java.lang.Long.toHexString(titleId))
         val previous = dir.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
         if (previous != null && files.all { f -> File(previous, f.name).let { it.isFile && it.readBytes().contentEquals(f.readBytes()) } }) return
-        val to = File(dir, SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()))
+        // A second one within the second gets its own folder: the first is another save.
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val to = generateSequence(1) { it + 1 }.map { File(dir, if (it == 1) stamp else "$stamp-$it") }.first { !it.exists() }
         to.mkdirs()
         files.forEach { it.copyTo(File(to, it.name), overwrite = true) }
         dir.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.name }?.drop(KEEP_BACKUPS)?.forEach { it.deleteRecursively() }

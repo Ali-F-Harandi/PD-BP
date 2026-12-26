@@ -1,0 +1,41 @@
+# Pokemon Fire of Sky (v1.0.3): the _trainer battle, her first one's HP poked to 1, the lead's Speed to 999 and its first move to
+# one that never misses; it faints, and the dump is as her next one is named or sent out (monToSwitchIntoId set).
+wait 600
+press START
+wait 140
+press START
+wait 200
+press A
+wait 200
+press A
+wait 400
+poke32 0x0203fc00 0x0900345c
+poke32 0x0203fc04 0x00000001
+poke32 0x0203fc08 0xbbed9c00
+poke32 0x0203fc0c 0x00000008
+poke32 0x0203fc10 0x00000000
+poke32 0x0203fc14 0x00000000
+poke32 0x0203fc18 0x00000000
+poke32 0x0203fc1c 0x00000000
+poke32 0x0203fc20 0x00000000
+poke32 0x0203fc24 0x00000000
+poke32 0x0203fc28 0x00000002
+call 0x0820a27d 0x0203fc00
+wait 320
+press A
+wait 300
+press A
+wait 500
+poke16 0x020007f4 129
+poke16 0x0200087a 1
+poke16 0x020007ee 999
+press A
+wait 60
+press A
+wait 380
+press B
+wait 90
+press B
+wait 90
+press B
+wait 90

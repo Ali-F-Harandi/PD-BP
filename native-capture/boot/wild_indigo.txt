@@ -1,0 +1,11 @@
+# Pokemon Wild Indigo (v1.0.2): pokeemerald-expansion 1.16.0. The splash (START), the title (START), CONTINUE (the first A only wakes
+# the menu): aboard the SHIP (a reloaded save always starts there).
+wait 600
+press START
+wait 140
+press START
+wait 200
+press A
+wait 200
+press A
+wait 400

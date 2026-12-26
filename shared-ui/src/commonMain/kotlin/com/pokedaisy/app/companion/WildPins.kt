@@ -12,6 +12,9 @@ import kotlin.concurrent.Volatile
  * PIN is on, the pin that's in (Compose state, so HERE, the HUD's WILD and its button follow it) and the activity's [Host]
  * that builds a pin from the ROM and hands it to the engine. The engine ends a pin by itself at its wild battle; the
  * activity ends it on another map. Previews set [preview] instead of a host.
+ *
+ * UNTIL UNPINNED ([keep]): a pin the player made is remembered ([kept]) and put back by [observe] once its battle is over,
+ * battle after battle, until UNPIN, WILD PIN off, the NUZLOCKE tracker or co-op, or another map.
  */
 object WildPins {
     /** The activity: [pin] reads the map's slots for the method off the UI thread and puts the pin in; [unpin] takes it out;
@@ -21,7 +24,15 @@ object WildPins {
     private val onState = mutableStateOf(true)
     private val pinState = mutableStateOf<WildPin.Pin?>(null)
     private val previewState = mutableStateOf<Preview?>(null)
+    private val keepState = mutableStateOf(false)
     private var saveOn: (Boolean) -> Unit = {}
+    private var saveKeep: (Boolean) -> Unit = {}
+
+    /** The pin UNTIL UNPINNED keeps putting back ([observe]): its species, way and map. */
+    private data class Kept(val species: Int, val method: WildPin.Method, val group: Int, val num: Int)
+    @Volatile private var kept: Kept? = null
+    /** A pin for [kept] is in or was asked for, and no battle has been seen since: [observe] doesn't ask again. */
+    @Volatile private var asked = false
 
     @Volatile var host: Host? = null
 
@@ -33,9 +44,21 @@ object WildPins {
     val on: Boolean get() = onState.value
     val pinned: WildPin.Pin? get() = pinState.value
 
-    fun load(on: Boolean, save: (Boolean) -> Unit) {
+    fun load(on: Boolean, save: (Boolean) -> Unit, keep: Boolean = false, saveKeep: (Boolean) -> Unit = {}) {
         onState.value = on
         saveOn = save
+        keepState.value = keep
+        this.saveKeep = saveKeep
+        kept = null
+    }
+
+    /** WILD PIN's UNTIL UNPINNED (off = ONE BATTLE): a pin stays through its wild battles ([observe]). */
+    val keep: Boolean get() = keepState.value
+
+    fun setKeep(keep: Boolean) {
+        keepState.value = keep
+        saveKeep(keep)
+        if (!keep) kept = null else pinned?.let { remember(it) }
     }
 
     fun setOn(on: Boolean) {
@@ -46,12 +69,38 @@ object WildPins {
 
     /** Takes the pin out, if one is in (WILD PIN turned off, the NUZLOCKE tracker turned on, a co-op link up). */
     fun unpin() {
+        kept = null
         if (pinned != null) host?.unpin?.invoke()
     }
 
-    /** The pin that's in now (the activity, any thread). */
+    /** The pin that's in now (the activity, any thread). With [keep] on, a new one is the pin to keep putting back. */
     fun setPinned(pin: WildPin.Pin?) {
         pinState.value = pin
+        if (pin != null && keep) remember(pin)
+    }
+
+    private fun remember(pin: WildPin.Pin) {
+        kept = Kept(pin.species, pin.method, pin.group, pin.num)
+        asked = true
+    }
+
+    /**
+     * UNTIL UNPINNED, after each companion sample (the UI thread): the kept pin is let go on another map or once it can't be
+     * pinned any more (WILD PIN off, the NUZLOCKE tracker, co-op), and asked for again once its battle is over (a battle seen
+     * since the last ask, now out of it, nothing pinned).
+     */
+    fun observe(snapshot: SnapshotView) {
+        val k = kept ?: return
+        if (!snapshot.connected) return
+        val h = host
+        if (!on || !keep || h == null || snapshot.mapGroup != k.group || snapshot.mapNum != k.num || Nuzlocke.on || h.coop()) {
+            kept = null
+            return
+        }
+        if (snapshot.inBattle) { asked = false; return }
+        if (pinned != null || asked) return
+        asked = true
+        h.pin(k.method, k.species)
     }
 
     /** The PIN on a [method] row (GRASS / CAVE, SURFING, ROCK SMASH, a rod) of [snapshot]'s map for [species], or null for
@@ -86,7 +135,7 @@ object WildPins {
     fun toggle(control: PinControl) {
         if (control.blocked != null) return
         val h = host ?: return
-        if (control.pinned) h.unpin() else h.pin(control.method, control.species)
+        if (control.pinned) { kept = null; h.unpin() } else h.pin(control.method, control.species)
     }
 
     /** Paparazzi / ui-preview: every row offers PIN, [pinned] (0 = none) by [method] shows as pinned, [nuzlocke] greys them. */

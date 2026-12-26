@@ -25,7 +25,7 @@ ones (`firered_ja` / `leafgreen_ja`) and checks them absolutely.
 data (species / moves / items / types / statuses, which come from each ROM in its own language).
 
 **GUIDE text** (issue #35: a French game's guide was half English) is translated for the games that come in
-other languages - FireRed / LeafGreen, Emerald, Ruby / Sapphire, Unbound (FR), Quetzal (ES): `trGuide()`
+other languages - FireRed / LeafGreen, Emerald, Ruby / Sapphire, HeartGold / SoulSilver, Unbound (FR), Quetzal (ES): `trGuide()`
 (`i18n/GuideText.kt`) looks a whole hand-written line (entry, hint, answer, note, boss, HERE's building names) up
 in `i18n/guide/GuideText<Game>.kt`, whose names are the localized games' own (from their ROM tables). Separate
 from the app's `Tr*.kt` (not checked by check_translations.py); `GuideTranslationsTest` fails while one of

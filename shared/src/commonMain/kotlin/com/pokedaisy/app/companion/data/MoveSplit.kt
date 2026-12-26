@@ -18,7 +18,7 @@ object MoveSplit {
     var categories: ByteArray? = null
         private set
 
-    /** The running game's (from the Poller, once per game); null for a game without an expansion move table. */
+    /** The running game's (from the Poller, once per game; a CFRU game's from [CfruMoves]); null for a game without a split. */
     fun use(c: ByteArray?) {
         categories = c
     }

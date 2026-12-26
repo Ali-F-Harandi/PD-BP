@@ -101,6 +101,12 @@ class EditorRomSweepTest {
                     assertEquals(264, g4?.tmMove(328), "$n: TM01")
                     assertTrue(com.pokedaisy.app.companion.data.RomIdentityReader.forPath(p).ndsPlatinumSave(), n)
                 }
+                n.startsWith("Pokemon Platinum Reforged") -> {
+                    assertEquals("platinum-reforged", g4?.family, n)
+                    assertEquals(Gen4Layout.PLATINUM, g4?.layout, n)
+                    assertEquals(264, g4?.tmMove(328), "$n: TM01")
+                }
+                n.startsWith("Pokemon Platinum Kaizo") -> assertEquals("platinum-kaizo", g4?.family, n)
                 n.startsWith("Pokemon Renegade Platinum") -> assertEquals("renegade-platinum", g4?.family, n)
                 n.startsWith("Pokemon Sacred Gold") || n.startsWith("Pokemon Storm Silver") -> assertEquals("sacred-gold", g4?.family, n)
                 n.contains("2 Redux") -> {

@@ -133,6 +133,8 @@ Gibt es noch keinen Spielstand, sagt die Seite das, und `PLAY` startet das Spiel
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | Eine Kopie jeder Speicherdatei vor jedem Start, die neuesten 10 pro Spiel |
 | `sdmc:/pokedaisy/states/` | Spielstände |
 | `sdmc:/pokedaisy/cheats/` | Cheats, eine Datei pro Spiel |
+| `sdmc:/pokedaisy/kits/` | Spiel-Kits: eine `.pdkit`-Datei für ein Spiel, das PokeDaisy noch nicht kennt ([Game kits](https://pokedaisy.com/docs/game-kits/)) |
+| `sdmc:/pokedaisy/games/` | Was der Begleiter für jedes Spiel behält: seine eigenen Einstellungen, Shiny-Jagden und was er zeigen darf |
 | `sdmc:/pokedaisy/settings.ini` | Deine Einstellungen |
 | `sdmc:/pokedaisy/log.txt` | Was der letzte Start getan hat: Hänge die Datei an, wenn du einen Fehler meldest |
 

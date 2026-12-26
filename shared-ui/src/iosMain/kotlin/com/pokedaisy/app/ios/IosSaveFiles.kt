@@ -16,6 +16,11 @@ import com.pokedaisy.app.companion.data.save.Gen4Layout
 import com.pokedaisy.app.companion.data.save.Gen4SaveData
 import com.pokedaisy.app.companion.data.save.Gen4SaveEditor
 import com.pokedaisy.app.companion.data.save.Gen4SaveFile
+import com.pokedaisy.app.companion.data.save.GbCart
+import com.pokedaisy.app.companion.data.save.GbMonArt
+import com.pokedaisy.app.companion.data.save.GbSaveEditor
+import com.pokedaisy.app.companion.data.save.GbSaveFile
+import com.pokedaisy.app.companion.data.save.GbSaves
 import com.pokedaisy.app.companion.data.save.Gen5GameData
 import com.pokedaisy.app.companion.data.save.Gen5Layout
 import com.pokedaisy.app.companion.data.save.Gen5SaveData
@@ -29,6 +34,7 @@ import com.pokedaisy.app.companion.data.save.SaveMon
 import com.pokedaisy.app.companion.data.save.TradeSide
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.MonIconLoader
+import com.pokedaisy.app.companion.ui.MonSpriteLoader
 import com.pokedaisy.app.companion.ui.PalParkState
 import com.pokedaisy.app.companion.ui.PcBoxesState
 import com.pokedaisy.app.companion.ui.PokeTransferState
@@ -38,7 +44,7 @@ import com.pokedaisy.app.game.RomPicker
 import okio.Path
 import okio.Path.Companion.toPath
 
-internal enum class IosSaveGen { GEN3, GEN4, GEN5 }
+internal enum class IosSaveGen { GAME_BOY, GEN3, GEN4, GEN5 }
 
 /** A scanned library ROM whose battery file has been validated to match its save format. */
 internal data class IosSaveCandidate(
@@ -136,6 +142,8 @@ internal sealed interface IosSaveFile {
         val gameCode: String,
         val bytes: ByteArray,
         val icons: MonIconLoader?,
+        /** The pictures on a Pokémon's own page, where the game's art is read from the ROM file. */
+        val sprites: MonSpriteLoader? = null,
     ) : IosSaveFile {
         abstract val gen: IosSaveGen
         abstract fun editor(): MonSaveEditor
@@ -151,6 +159,19 @@ internal sealed interface IosSaveFile {
             override fun reparse(editedBytes: ByteArray): MonSaveEditor? =
                 (Gen3SaveFile.parse(editedBytes, source.save.format) as? Gen3SaveFile.Parsed.Ok)
                     ?.let { Gen3SaveEditor(it.save) }
+        }
+
+        class GameBoy(
+            path: Path, stateKey: String, bytes: ByteArray,
+            private val opened: GbSaveEditor, art: GbMonArt,
+        ) : Ready(path, stateKey, opened.game.cart.code, bytes,
+            MonIconLoader { species, egg -> art.icon(species, egg)?.imageBitmap() },
+            MonSpriteLoader { art.front(it)?.imageBitmap() }) {
+            override val gen = IosSaveGen.GAME_BOY
+            override fun editor(): GbSaveEditor = GbSaveEditor(opened.file, opened.game)
+            override fun reparse(editedBytes: ByteArray): MonSaveEditor? =
+                (GbSaveFile.parse(editedBytes, opened.game.layout) as? GbSaveFile.Parsed.Ok)
+                    ?.let { GbSaveEditor(it.save, opened.game) }
         }
 
         class Gen4(
@@ -213,6 +234,13 @@ internal fun isIosGen4Editable(rom: Path, reader: RomIdentityReader = RomIdentit
 internal fun isIosGen5Editable(rom: Path, reader: RomIdentityReader = RomIdentityReader.forPath(rom)): Boolean =
     expectedGen5Layout(reader) != null
 
+/** Black / White (not their sequels): what Memory Link reads from. */
+internal fun isIosBlackWhite(path: String): Boolean = expectedGen5Layout(RomIdentityReader.forPath(path.toPath())) == Gen5Layout.BW
+
+/** The Game Boy cart whose save this ROM keeps (Red to Crystal, the Western carts by their SHA-1), or null. */
+internal fun iosGameBoyCart(reader: RomIdentityReader): GbCart? =
+    if (GbSaves.enabled && reader.isGameBoy()) GbSaves.cartFor(reader.sha1()) else null
+
 internal fun iosSaveGen(path: String): IosSaveGen? {
     val rom = path.toPath()
     return iosSaveGen(rom, RomIdentityReader.forPath(rom))
@@ -221,15 +249,16 @@ internal fun iosSaveGen(path: String): IosSaveGen? {
 private fun iosSaveGen(rom: Path, reader: RomIdentityReader): IosSaveGen? = when {
     expectedGen4Layout(reader) != null -> IosSaveGen.GEN4
     expectedGen5Layout(reader) != null -> IosSaveGen.GEN5
+    reader.isGameBoy() -> IosSaveGen.GAME_BOY.takeIf { iosGameBoyCart(reader) != null }
     Gen3SaveReader.formatFor(reader) { rom.length } != null -> IosSaveGen.GEN3
     else -> null
 }
 
-/** Whether a DS ROM in the library context menu should offer SAVE EDITOR (GBA games always do, matching Android). */
-internal fun isIosDsSaveMenuEligible(path: String): Boolean {
+/** Whether a DS or Game Boy ROM in the library context menu should offer SAVE EDITOR (GBA games always do, matching Android). */
+internal fun isIosSaveMenuEligible(path: String): Boolean {
     val rom = path.toPath()
     val reader = RomIdentityReader.forPath(rom)
-    return isIosGen4Editable(rom, reader) || isIosGen5Editable(rom, reader)
+    return isIosGen4Editable(rom, reader) || isIosGen5Editable(rom, reader) || iosGameBoyCart(reader) != null
 }
 
 /**
@@ -242,6 +271,11 @@ private fun batteryMatchesRom(rom: Path, reader: RomIdentityReader, gen: IosSave
     val size = battery.length
     if (size <= 0L || size > GameSaves.MAX_BYTES.toLong()) return false
     return when (gen) {
+        IosSaveGen.GAME_BOY -> {
+            val cart = iosGameBoyCart(reader) ?: return false
+            val bytes = runCatching { battery.readBytes() }.getOrNull() ?: return false
+            GbSaveFile.parse(bytes, cart.layout) is GbSaveFile.Parsed.Ok
+        }
         IosSaveGen.GEN3 -> {
             val format = Gen3SaveReader.formatFor(reader) { rom.length } ?: return false
             Gen3SaveReader.open(battery, format) is Gen3SaveReader.Result.Ready
@@ -319,7 +353,7 @@ internal fun iosTradePartners(
 
 /**
  * Other saves that MissingDex can source Pokémon from for [sourceGen], matching Android:
- * Gen 3 -> Gen 3; Gen 4 -> Gen 3 (Pal Park) + Gen 4; Gen 5 -> Gen 4 (Poké Transfer) + Gen 5.
+ * Game Boy -> Game Boy (the Time Capsule between the generations); Gen 3 -> Gen 3; Gen 4 -> Gen 3 (Pal Park) + Gen 4; Gen 5 -> Gen 4 (Poké Transfer) + Gen 5.
  */
 internal fun iosMissingCandidates(
     paths: List<String>,
@@ -328,6 +362,7 @@ internal fun iosMissingCandidates(
     savePathFor: (String) -> String = RomPicker::savePathFor,
 ): List<String> {
     val allowed = when (sourceGen) {
+        IosSaveGen.GAME_BOY -> setOf(IosSaveGen.GAME_BOY)
         IosSaveGen.GEN3 -> setOf(IosSaveGen.GEN3)
         IosSaveGen.GEN4 -> setOf(IosSaveGen.GEN3, IosSaveGen.GEN4)
         IosSaveGen.GEN5 -> setOf(IosSaveGen.GEN4, IosSaveGen.GEN5)
@@ -343,7 +378,7 @@ internal fun loadIosDsMonIcons(rom: Path): MonIconLoader? {
     return MonIconLoader { species, egg -> source.get(species, egg)?.imageBitmap() }
 }
 
-/** Unified Gen 3 / Gen 4 / Gen 5 save reader over the raw battery files iOS plays from. Blocking. */
+/** Unified Game Boy / Gen 3 / Gen 4 / Gen 5 save reader over the raw battery files iOS plays from. Blocking. */
 internal fun readIosSave(
     path: String,
     title: String,
@@ -360,6 +395,7 @@ internal fun readIosSave(
         when {
             isIosGen4Editable(rom, reader) -> readIosGen4Save(rom, reader, battery, title, gen4Tables)
             isIosGen5Editable(rom, reader) -> readIosGen5Save(rom, reader, battery, title, gen5Tables)
+            reader.isGameBoy() -> readIosGameBoySave(rom, reader, battery, title)
             else -> readIosGen3SaveInternal(rom, reader, battery)
         }
     }.getOrElse { IosSaveFile.Failed(tr("Can't read the save {0}", title)) }
@@ -377,6 +413,21 @@ private fun readIosGen3SaveInternal(rom: Path, reader: RomIdentityReader, batter
             }
             IosSaveFile.Ready.Gen3(battery, StateFiles.romKey(rom), code, result, icons)
         }
+    }
+}
+
+private fun readIosGameBoySave(rom: Path, reader: RomIdentityReader, battery: Path, title: String): IosSaveFile {
+    val cart = iosGameBoyCart(reader)
+        ?: return IosSaveFile.Failed(tr("The save editor can't read this game's save format."))
+    if (!battery.isFile) return IosSaveFile.Failed(tr("No save yet - save once in the game first."))
+    val bytes = runCatching { battery.readBytes() }.getOrNull()
+        ?: return IosSaveFile.Failed(tr("Can't read the save {0}", title))
+    val cartBytes = runCatching { rom.readBytes() }.getOrNull()
+        ?: return IosSaveFile.Failed(tr("Can't read the game {0}", title))
+    return when (val opened = GbSaves.open(cart, cartBytes, bytes)) {
+        is GbSaves.Result.Failed -> IosSaveFile.Failed(opened.reason)
+        is GbSaves.Result.Ready -> IosSaveFile.Ready.GameBoy(battery, StateFiles.romKey(rom), bytes, opened.editor,
+            GbMonArt(cart, reader.sha1().orEmpty(), cartBytes))
     }
 }
 

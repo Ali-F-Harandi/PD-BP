@@ -51,7 +51,7 @@ class UnboundDecodeTest {
     @Test
     fun `a trainer battle - the FOE TEAM and the next foe, in every build`() {
         activeGame = GameKind.UNBOUND
-        val builds = listOf(NATIVE_UNBOUND_WITH_DEX, NATIVE_UNBOUND_FR, NATIVE_UNBOUND_IT, NATIVE_UNBOUND_ES, NATIVE_UNBOUND_ES_ZA, NATIVE_UNBOUND_ZA)
+        val builds = listOf(NATIVE_UNBOUND_WITH_DEX, NATIVE_UNBOUND_FR, NATIVE_UNBOUND_IT, NATIVE_UNBOUND_DE, NATIVE_UNBOUND_ES, NATIVE_UNBOUND_ES_ZA, NATIVE_UNBOUND_ZA)
         for (cfg in builds) {
             val t = decodeNative("unbound_trainer", cfg)
             assertEquals(listOf(568, 509, 764), t.enemyParty.map { it.species })

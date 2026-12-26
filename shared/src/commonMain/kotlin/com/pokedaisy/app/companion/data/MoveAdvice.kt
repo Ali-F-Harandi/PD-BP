@@ -78,7 +78,7 @@ fun moveKind(mv: MoveView): MoveKind? = when {
         mv.id in dsSpecialMoves -> MoveKind.SPECIAL
         else -> MoveKind.PHYSICAL
     }
-    // A pokeemerald-expansion game: each move's own category, from the ROM's move table (MoveSplit).
+    // A pokeemerald-expansion or CFRU game: each move's own category, from the ROM's move table (MoveSplit, CfruMoves).
     MoveSplit.categories != null -> MoveSplit.kind(mv.id)
     !movesAreVanilla && hackMoveStats == null && activeGame !in BY_TYPE -> null
     mv.power == 0 -> MoveKind.STATUS
@@ -90,10 +90,14 @@ fun moveKind(mv: MoveView): MoveKind? = when {
  * ([runningRandomized]) are its own, read from it; a retail DS cart's come from its own move records ([DsMoveStats]). */
 fun moveStats(id: Int): MoveStats? = if (activeGame.isN3ds) ownMoveFacts?.stats?.invoke(id)
     else if (activeGame.isDsGame) DsMoveStats.stats(id)
+    // A CFRU game's own gBattleMoves, read from its ROM (Radical Red).
+    else if (CfruMoves.known) CfruMoves.stats(id)
     // A Gen 3 hack that read its own gBattleMoves out of its ROM ([HackText.moveStats], e.g. Royal Sapphire): its
     // table stands in for retail's, as a randomized cart's does. Its moves aren't vanilla, so the check below would
     // otherwise drop it and the advice, the categories and the damage ranges would all go quiet.
     else hackMoveStats?.let { it.getOrNull(id)?.takeIf { id > 0 } }
+    // A pokeemerald-expansion game's own, read from its move table.
+    ?: ExpansionMoveFacts.current?.stats(id)
     ?: if (!movesAreVanilla) null
     else runningRandomized?.moveStats?.let { it.getOrNull(id)?.takeIf { id > 0 } }
     // Emerald Legacy rebalanced ~130 moves (accuracy, PP, a few effects): its own table, read from its ROM.
@@ -252,13 +256,15 @@ object MoveAdvisor {
     private fun physical(id: Int, type: Int): Boolean = when {
         activeGame.isN3ds -> ownMoveFacts?.kind?.invoke(id) == MoveKind.PHYSICAL
         activeGame.isDsGame -> DsMoveStats.physical(id)
+        MoveSplit.categories != null -> MoveSplit.kind(id) == MoveKind.PHYSICAL
         else -> isPhysical(type)
     }
 
     /** A DS game's move the advice can't value: past the original games' (no effect it knows) and a status move, or one
      * whose power the battle works out (its record says 1: HEAT CRASH, GYRO BALL). */
     // A 3DS game's moves carry no effect the advice knows: its status moves are never rated.
-    fun unsure(id: Int): Boolean = (activeGame.isDsGame || activeGame.isN3ds) && moveStats(id)?.effect.isNullOrEmpty() &&
+    // Nor do some of a CFRU game's (effect numbers the original games never had).
+    fun unsure(id: Int): Boolean = (activeGame.isDsGame || activeGame.isN3ds || CfruMoves.known) && moveStats(id)?.effect.isNullOrEmpty() &&
         lookupMove(id).power.let { it == 0 || it == 1 }
 
     // ---- status moves -----------------------------------------------------------

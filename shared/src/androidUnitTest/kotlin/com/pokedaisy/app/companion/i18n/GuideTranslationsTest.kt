@@ -17,6 +17,7 @@ import java.io.File
 class GuideTranslationsTest {
     private val localized = listOf(
         GuideId.FIRERED, GuideId.LEAFGREEN, GuideId.EMERALD, GuideId.RUBY, GuideId.SAPPHIRE, GuideId.ROYAL_SAPPHIRE, GuideId.UNBOUND, GuideId.QUETZAL, GuideId.QUETZAL_V084,
+        GuideId.HEARTGOLD, GuideId.SOULSILVER,
     )
 
     private fun hasLetters(s: String) = s.any { it.isLetter() }
@@ -63,5 +64,19 @@ class GuideTranslationsTest {
             "untranslated guide lines: " + report.entries.joinToString { "${it.key} ${it.value.size}" } + " (see app/build/guide-missing/)",
             total == 0,
         )
+    }
+
+    /** What the GUIDE draws is [trGuide]'s: a line only the app's own tables have (OLD ROD) has to come out of it too. */
+    @Test fun everyLineIsDrawnTranslated() {
+        try {
+            L10n.apply("DE", null)
+            val english = localized.flatMap { id -> lines(id) }.distinct().filter { s ->
+                val german = (guideTranslations[s] ?: translations[s])?.de
+                german != null && trGuide(s) != german
+            }
+            assertTrue("drawn in English: $english", english.isEmpty())
+        } finally {
+            L10n.apply("EN", null)
+        }
     }
 }

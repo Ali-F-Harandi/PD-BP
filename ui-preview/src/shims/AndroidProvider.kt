@@ -16,4 +16,5 @@ object Settings {
     const val ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION = "a"
     const val ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION = "b"
     const val ACTION_MANAGE_UNKNOWN_APP_SOURCES = "c"
+    object Secure { fun getInt(r: android.content.ContentResolver, name: String, default: Int) = default }
 }

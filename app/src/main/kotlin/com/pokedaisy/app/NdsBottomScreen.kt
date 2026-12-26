@@ -37,7 +37,6 @@ import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.OptionButton
 import com.pokedaisy.app.companion.ui.rememberGbaTextMetrics
 import java.nio.ByteBuffer
-import java.nio.LongBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -47,6 +46,10 @@ import java.util.concurrent.CopyOnWriteArrayList
  * ([NdsBottomFrame.publish]), like the top screen's ([EmulatorView.publishFrame]).
  */
 object NdsBottomFrame {
+    /** This is the DS's touch screen. Not in a game played on its lower screen (Pokemon Conquest): the main picture is that one
+     * ([EmulatorView.dsPoint]), and this the upper screen, which only tells. */
+    @Volatile var takesTouch = true
+
     const val W = 256
     const val H = 192
 
@@ -61,60 +64,80 @@ object NdsBottomFrame {
     private var readyDirty = false
     /** The core's bottom-screen buffer while a DS core runs ([bind] / [unbind]). */
     private var source: ByteBuffer? = null
-    private var sourceWords: LongBuffer? = null
-    /** The frame last published is the one the views last drew (or were told to draw): set again only by a frame that
-     * differs, told by [lastHash1] / [lastHash2] (a 128-bit hash of it, emu thread only). A frame stays for the views
-     * across [unbind] / [bind], as before (the next game's first frame replaces it). */
+    /** A frame has been taken since [bind]; after that only a frame the core counts as changed is ([changes], the core's
+     * pk_nds_bottom_changes when it was taken). Emu thread only. A frame stays for the views across [unbind] / [bind], as
+     * before (the next game's first frame replaces it). */
     private var fresh = false
-    private var lastHash1 = 0L
-    private var lastHash2 = 0L
+    private var changes = 0
+    private var bottomNeededSent: Boolean? = null
+    private var bottomRenderedThisFrame = false
+    @Volatile private var hasFrame = false
+    @Volatile private var anyVisible = false
     private val views = CopyOnWriteArrayList<NdsTouchScreenView>()
 
     /** Emu thread, once the DS core is up. */
     fun bind(buffer: ByteBuffer?) = synchronized(lock) {
         source = buffer
-        sourceWords = buffer?.duplicate()?.asLongBuffer()
         fresh = false
         held = false
+        bottomNeededSent = null
+        bottomRenderedThisFrame = false
     }
 
     /** Emu thread, before the core frees its buffer. */
-    fun unbind() = synchronized(lock) { source = null; sourceWords = null; fresh = false; held = false }
+    fun unbind() = synchronized(lock) {
+        source = null
+        fresh = false
+        held = false
+        bottomNeededSent = null
+        bottomRenderedThisFrame = false
+    }
 
     /** DS LAYOUT's transition hold (EmulatorEngine.dsHold): the last frame stays, new ones aren't taken, and taps don't
      * reach the game (it's behind the held picture). Emu thread. */
     @Volatile var held = false
 
-    /** Emu thread, after each frame the screen shows. A frame like the last one changes nothing: no copy, no redraw (the
-     * touch screen is still most of the time, and redrawing it every frame kept the UI thread and the RenderThread busy, a
-     * quarter of a core on a Galaxy S9). */
+    /** Emu thread, right before [MgbaCore.pkRunFrame]: tells the DS core whether any bottom view is currently visible
+     * so hidden bottom rendering/conversion can be skipped and newly shown views get fresh pixels on the same frame. */
+    fun syncBeforeFrame() {
+        val visible = anyVisible
+        if (visible != bottomNeededSent) {
+            MgbaCore.pkNdsSetBottomNeeded(visible)
+            bottomNeededSent = visible
+        }
+        bottomRenderedThisFrame = visible
+        if (!visible) {
+            fresh = false
+        }
+    }
+
+    /** Emu thread, after each frame the screen shows. When no view is showing the bottom screen (or the frame was
+     * skipped), skips the change compare and pixel copy altogether. */
     fun publish() {
         if (held) return
         val src = source ?: return
-        val words = sourceWords ?: return
-        var h1 = -3750763034362895579L
-        var h2 = 0x9E3779B97F4A7C15UL.toLong()
-        val cap = words.capacity()
-        for (i in 0 until cap) {
-            val v = words.get(i)
-            h1 = (h1 xor v) * 1099511628211L
-            h2 = java.lang.Long.rotateLeft(h2 xor v, 13) * 0xBF58476D1CE4E5B9UL.toLong()
+        if (!bottomRenderedThisFrame || !anyVisible) {
+            fresh = false
+            return
         }
-        if (fresh && h1 == lastHash1 && h2 == lastHash2) return
+        if (MgbaCore.pkWideSkipped()) return
+        val now = MgbaCore.pkNdsBottomChanges()
+        if (fresh && now == changes) return
+        changes = now
         val dst = writePixels
         src.rewind()
         dst.clear()
         dst.put(src)
+        dst.rewind()
         val isBlank = isOneColour(dst)
         synchronized(lock) {
             if (source == null) return
             writePixels = readyPixels
             readyPixels = dst
             readyDirty = true
+            hasFrame = true
         }
         fresh = true
-        lastHash1 = h1
-        lastHash2 = h2
         blank = isBlank
         for (v in views) v.postInvalidateOnAnimation()
     }
@@ -137,8 +160,9 @@ object NdsBottomFrame {
     /** A copy of the frame shown now (the held one while [held]). */
     fun snapshot(): Bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888).also { copyInto(it) }
 
-    internal fun copyInto(bitmap: Bitmap) = synchronized(uiLock) {
+    internal fun copyInto(bitmap: Bitmap): Boolean = synchronized(uiLock) {
         val buf = synchronized(lock) {
+            if (!hasFrame) return false
             if (readyDirty) {
                 val tmp = uiPixels
                 uiPixels = readyPixels
@@ -149,10 +173,12 @@ object NdsBottomFrame {
         }
         buf.rewind()
         bitmap.copyPixelsFromBuffer(buf)
+        true
     }
 
-    internal fun attach(v: NdsTouchScreenView) = views.add(v)
-    internal fun detach(v: NdsTouchScreenView) = views.remove(v)
+    internal fun attach(v: NdsTouchScreenView) { views.add(v); refreshVisibility() }
+    internal fun detach(v: NdsTouchScreenView) { views.remove(v); refreshVisibility() }
+    internal fun refreshVisibility() { anyVisible = views.any { it.viewVisible } }
 
     /** The bottom display's content for a DS game: its touch screen, on black. */
     fun content(context: Context): View = FrameLayout(context).apply {
@@ -346,12 +372,22 @@ class NdsTouchScreenView(context: Context) : View(context) {
 
     init { CompanionColors.trackGame(this) }
 
+    @Volatile internal var viewVisible = false
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        viewVisible = isShown && windowVisibility == VISIBLE
         NdsBottomFrame.attach(this)
     }
 
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        viewVisible = isVisible
+        NdsBottomFrame.refreshVisibility()
+    }
+
     override fun onDetachedFromWindow() {
+        viewVisible = false
         NdsBottomFrame.detach(this)
         MgbaCore.pkNdsTouch(false, 0, 0)
         super.onDetachedFromWindow()
@@ -369,13 +405,14 @@ class NdsTouchScreenView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        NdsBottomFrame.copyInto(bitmap)
-        canvas.drawBitmap(bitmap, null, dst, paint)
+        if (NdsBottomFrame.copyInto(bitmap)) canvas.drawBitmap(bitmap, null, dst, paint)
+        else canvas.drawColor(Color.BLACK)
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (dst.isEmpty) return false
+        if (!NdsBottomFrame.takesTouch) return true
         // A held picture (DS LAYOUT's transition hold): the game behind it isn't what's shown.
         if (NdsBottomFrame.held) {
             MgbaCore.pkNdsTouch(false, 0, 0)
@@ -479,6 +516,11 @@ class DsBottomBattle {
 
         /** The bits the screens' own pictures add (pk_nds_field_screen_bits): without them, KNOWN alone = no overworld yet. */
         private const val SCREEN_BITS = GameField.TOUCH or GameField.DARK_TOP or GameField.DARK_BOTTOM
+
+        /** The companion's own POKéMON pick works on a DS game: its party screen is [mapped], in a double battle only where
+         * that one's is read too ([doublePlayed]: HeartGold's, gen4DoublePlayed). Else the game's party screen shows. */
+        fun companionSwitches(mapped: Boolean, doubleBattle: Boolean, doublePlayed: Boolean): Boolean =
+            mapped && (!doubleBattle || doublePlayed)
 
         /**
          * A battle prompt only the game's touch screen can answer (a YES / NO such as "Make it forget another move?",

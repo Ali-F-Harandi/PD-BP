@@ -5,12 +5,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.pokedaisy.app.companion.data.LockedLru
 import kotlin.math.roundToInt
 
 /**
@@ -375,6 +382,18 @@ object PixelIcons {
         ".111..",
         "111...",
         "11....",
+    )
+
+    /** Three bars: a row the player drags to another place ([RowDrag]: TAB BAR's tabs, HOME TAB's cards and shortcuts). */
+    val dragHandle = listOf(
+        "111111111",
+        "111111111",
+        ".........",
+        "111111111",
+        "111111111",
+        ".........",
+        "111111111",
+        "111111111",
     )
 
     /** An empty party slot, for [PixelArt]: K rim, G fill. */
@@ -787,20 +806,54 @@ fun PixelIcon(bitmap: List<String>, color: Color, modifier: Modifier = Modifier)
     PixelArt(bitmap, mapOf('1' to color), modifier)
 }
 
+private data class PixelArtKey(val bitmap: List<String>, val palette: Map<Char, Color>)
+
+private val pixelArtCache = LockedLru<PixelArtKey, ImageBitmap>(256)
+
+/** Bakes [bitmap] + [palette] into a tiny cached ARGB [ImageBitmap] so redraws issue one [drawImage] instead of hundreds of rects. */
+internal fun pixelArtBitmap(bitmap: List<String>, palette: Map<Char, Color>): ImageBitmap? {
+    if (PictureCodec.current == null || bitmap.isEmpty()) return null
+    val cols = bitmap.maxOf { it.length }
+    if (cols <= 0) return null
+    return pixelArtCache.getOrPut(PixelArtKey(bitmap, palette)) {
+        val argb = IntArray(cols * bitmap.size)
+        bitmap.forEachIndexed { row, bits ->
+            val base = row * cols
+            bits.forEachIndexed { col, bit ->
+                palette[bit]?.let { argb[base + col] = it.toArgb() }
+            }
+        }
+        imageBitmapOf(argb, cols, bitmap.size)
+    }
+}
+
 /** Draws [bitmap] with each character colored by [palette] (unmapped = transparent), centered. */
 @Composable
 fun PixelArt(bitmap: List<String>, palette: Map<Char, Color>, modifier: Modifier = Modifier) {
-    // VIEW MODERN: the capsule ball drawn smooth in the same colours.
-    if (modernView && bitmap === PixelIcons.pokeBall) {
-        androidx.compose.foundation.Canvas(modifier) { drawModernBall(palette['R'], palette['W'], palette['K']) }
-        return
+    // VIEW MODERN: the drawing's smooth twin, where it has one.
+    if (modernView) {
+        ModernArt.drawer(bitmap)?.let { draw -> Canvas(modifier) { draw(palette) }; return }
+        ModernArt.glyph(bitmap)?.let { ModernColorIcon(it, modifier); return }
+        val tint = palette['1']
+        if (tint != null) ModernGlyph.forPixel(bitmap)?.let { ModernIcon(it, tint, modifier); return }
     }
-    val cols = bitmap.maxOf { it.length }
+    val cols = bitmap.maxOfOrNull { it.length } ?: 0
+    if (cols == 0) return
+    val img = remember(bitmap, palette) { pixelArtBitmap(bitmap, palette) }
     Canvas(modifier = modifier) {
         // Whole screen pixels per cell, so every block is the same size.
         val cell = kotlin.math.floor(minOf(size.width / cols, size.height / bitmap.size)).coerceAtLeast(1f)
         val left = kotlin.math.floor((size.width - cell * cols) / 2f)
         val top = kotlin.math.floor((size.height - cell * bitmap.size) / 2f)
+        if (img != null) {
+            drawImage(
+                img,
+                dstOffset = IntOffset(left.toInt(), top.toInt()),
+                dstSize = IntSize((cols * cell).toInt(), (bitmap.size * cell).toInt()),
+                filterQuality = FilterQuality.None,
+            )
+            return@Canvas
+        }
         bitmap.forEachIndexed { row, bits ->
             bits.forEachIndexed { col, bit ->
                 val color = palette[bit]
@@ -829,17 +882,21 @@ fun ShadowedPixelIcon(
     }
     val h = bitmap.size + 1
     val w = bitmap.maxOf { it.length } + 1
-    fun on(x: Int, y: Int) = bitmap.getOrNull(y)?.getOrNull(x) == '1'
-    val shadowed = List(h) { y ->
-        CharArray(w) { x ->
-            when {
-                on(x, y) -> 'F'
-                on(x - 1, y) || on(x, y - 1) || on(x - 1, y - 1) -> 'S'
-                else -> '.'
-            }
-        }.concatToString()
+    val shadowed = remember(bitmap) {
+        fun on(x: Int, y: Int) = bitmap.getOrNull(y)?.getOrNull(x) == '1'
+        List(h) { y ->
+            CharArray(w) { x ->
+                when {
+                    on(x, y) -> 'F'
+                    on(x - 1, y) || on(x, y - 1) || on(x - 1, y - 1) -> 'S'
+                    else -> '.'
+                }
+            }.concatToString()
+        }
     }
-    PixelArt(shadowed, mapOf('F' to color, 'S' to shadow), modifier.size(cell * w, cell * h))
+    val shade = com.pokedaisy.app.companion.TextShadows.of(shadow)
+    val palette = remember(color, shade) { mapOf('F' to color, 'S' to shade) }
+    PixelArt(shadowed, palette, modifier.size(cell * w, cell * h))
 }
 
 /** [PixelIcons.trophy] in gold (the badge colours), e.g. beside RetroAchievements' name. */

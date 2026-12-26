@@ -16,18 +16,18 @@ There's one master switch, `CHEATS`, and it starts `OFF`. While it's off, no cod
 
 You'll find it in two places:
 
-- **Top screen:** Settings > `CHEATS`, in the `LIBRARY` group.
+- **Top screen:** Settings > `CHEATS`, in the `GAMEPLAY` group.
 - **Companion:** `SETTINGS` > `CHEATS`, in the `GAMEPLAY` group. The row shows `OFF`, or how many of this game's cheats are on (for example `2 ON`).
 
 ## Built-in cheats
 
 Some cheats need no code at all. In a GBA game whose battles and money the companion reads, and in the English Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2 on the DS (and Boundless Black 2's version 1.0.9, 1.1.0 and Definitive Edition), the companion's `SETTINGS` > `CHEATS` starts with a `BUILT IN` group, above your own codes:
 
-- `INFINITE HP`: your Pokémon's HP stays full in battle (in a double or triple battle, each of yours that's out). A single hit bigger than its whole HP can still knock it out, and so can the hit it takes back from its own move. In Platinum, HeartGold and SoulSilver the HP bar on screen can still show the last hit until your Pokémon's HP changes again; it's at full all the same.
-- `INFINITE PP`: your moves never run out of PP in battle.
+- `INFINITE HP`: your Pokémon's HP stays full in battle (in a double or triple battle, each of yours that's out), and it's still full when the battle ends. A single hit bigger than its whole HP can still knock it out, and so can the hit it takes back from its own move. In the GBA games, Platinum, HeartGold and SoulSilver the HP bar on screen can still show the last hit until your Pokémon's HP changes again; it's at full all the same.
+- `INFINITE PP`: your moves never run out of PP in battle, and they still have it when the battle ends.
 - `MAX MONEY`: your money stays at the most the game allows. Your save keeps it once you save in the game.
 
-Each one is off until you turn it on, works only while `CHEATS` is on, and belongs to the game you turned it on in. Like any cheat, it pauses [achievements](achievements.md) while it's on.
+Each one is off until you turn it on, works only while `CHEATS` is on, and belongs to the game you turned it on in. On the 3DS, the PS Vita, a computer and a Linux handheld the three rows sit under `CHEATS` in the companion's `SETTINGS`, for GBA games. Like any cheat, it pauses [achievements](achievements.md) while it's on.
 
 ## Add a code
 
@@ -50,6 +50,10 @@ A code you type in starts switched on, so it's ready the next time the game runs
 
 A DS game takes Action Replay DS codes: every line is two groups of eight digits and letters, like `94000130 FCFF0000`. There's no `TYPE` row for a DS game, since that's the only kind. Paste the whole code, every line of it, as one cheat. This works on Android, iPhone and iPad (on iPhone and iPad, open `SETTINGS` > `CHEATS` while the DS game is running to add, import or toggle codes), and on the Linux, Steam Deck and Windows versions with the melonDS DS core: add the codes from the game list's `CHEATS` page (see [Linux](linux.md)) and turn on the companion's `CHEATS` in the game.
 
+### 3DS games
+
+On Android, a 3DS game takes Action Replay codes in the format the Gateway made common, the same one other 3DS emulators read. They look like a DS game's: every line is two groups of eight digits and letters, and there's no `TYPE` row. Paste the whole code as one cheat, then flip it on the `CHEATS` page or from the companion while you play. A code is made for one game and often for one update of it, so if nothing happens, look for the code made for your version.
+
 ## Import a cheat file
 
 If you have cheat files from another emulator, there's no need to type anything. On the same page, tap `IMPORT FILE` and pick:
@@ -57,13 +61,13 @@ If you have cheat files from another emulator, there's no need to type anything.
 - a RetroArch `.cht` file, or
 - an mGBA `.cheats` file.
 
-For a DS game, a RetroArch `.cht` for its DS core works the same way, and so does a list with each cheat's name in square brackets over its codes, like `[cave lit]`. Empty files and files larger than 1 MiB are not imported.
+For a DS game, a RetroArch `.cht` for its DS core works the same way, and so does a list with each cheat's name in square brackets over its codes, like `[cave lit]`. For a 3DS game, pick a `.txt` list of that same kind; lines that start with `*` are notes and are left out. Empty files and files larger than 1 MiB are not imported.
 
 PokeDaisy tells you how many cheats came in. Imported cheats start switched off, since a file often holds dozens you won't want all at once. Tap the ones you want to turn them on.
 
 ### A cheat database for DS games
 
-Many DS players keep one big cheat database, a `usrcheat.dat` with codes for every game. For a DS game, pick that file with `IMPORT FILE` like any other: PokeDaisy takes only the codes for the game you're adding cheats to (it finds them by the cartridge's game code), keeps each folder's name in front of its cheats' names (`Money: Max money`), and adds them all switched off. Turn on just the ones you want. The database is your own file: PokeDaisy doesn't come with one or download it.
+Many DS players keep one big cheat database, a `usrcheat.dat` with codes for every game. For a DS game, pick that file with `IMPORT FILE` like any other: PokeDaisy takes only the codes for the game you're adding cheats to (it finds them by the cartridge's game code), keeps each folder's name in front of its cheats' names (`Money: Max money`), and adds them all switched off. Turn on just the ones you want. On Linux, the Steam Deck's desktop, Mac and Windows it's the last row of a DS game's `CHEATS` page in the game list. The database is your own file: PokeDaisy doesn't come with one or download it.
 
 ## Bad lines are reported
 

@@ -14,9 +14,8 @@ maker wrote. The app shows you who wrote them before you read. Kits
 are for Game Boy Advance games, and for DS carts in another language (or another build) of a DS game PokeDaisy
 supports, a new build of Boundless Black 2 among them (the app reads most of those by itself).
 
-Kits work in PokeDaisy for Android, iPhone and iPad. The Linux (Steam Deck included), Windows, Mac and Nintendo Switch
-versions read kits for Game Boy Advance games from a folder: see "Kits on a computer, Steam Deck or Switch" below. The 3DS
-version can't read kits.
+Kits work in PokeDaisy for Android, iPhone and iPad. The Linux (Steam Deck included), Windows, Mac, Nintendo Switch, 3DS
+and PS Vita versions read kits for Game Boy Advance games from a folder: see "Kits on a computer, Steam Deck or Switch" below.
 
 ## Adding a kit
 
@@ -31,12 +30,14 @@ with a kit isn't a supported game, so report its problems to the kit's author, n
 
 ## Kits on a computer, Steam Deck or Switch
 
-These versions have no `GAME KITS` page. They read the kits you put in a folder:
+These versions have no `GAME KITS` page. On a computer, a Steam Deck and a Switch, press the `+` at the top of the game
+list, then `ADD A GAME KIT`, pick the `.pdkit` file and press `ADD`. Or put it in place yourself:
 
 1. Download the kit. Ours are on [pokedaisy.com/kits/](https://pokedaisy.com/kits/).
 2. Put the `.pdkit` file, as it is, in the `kits` folder next to your `roms` and `saves` folders. PokeDaisy makes the
-   folder the first time it starts. On a Switch it's `switch/pokedaisy/DATA/kits/` on the SD card. If you use our cores in
-   RetroArch, make a `pokedaisy/kits` folder in its system folder or its saves folder.
+   folder the first time it starts. On a Switch it's `switch/pokedaisy/DATA/kits/` on the SD card, on a 3DS
+   `sdmc:/pokedaisy/kits/` and on a Vita `ux0:data/pokedaisy/kits/`. If you use our cores in RetroArch, make a
+   `pokedaisy/kits` folder in its system folder or its saves folder.
 3. Start the game. A line on the screen says `GAME KIT` and the kit's name. If a kit for this game can't be used, the line
    says why.
 

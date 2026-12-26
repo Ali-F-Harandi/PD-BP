@@ -1,0 +1,19 @@
+# Pokemon Wild Indigo (v1.0.2): warped onto map 76.0 (TWILIGHT PLATEAU) at 20, 27 (warp, waitstate, end).
+wait 600
+press START
+wait 140
+press START
+wait 200
+press A
+wait 200
+press A
+wait 400
+poke32 0x0203fc00 0xff004c39
+poke32 0x0203fc04 0x001b0014
+poke32 0x0203fc08 0x00000227
+call 0x081e78b1 0x0203fc00
+wait 300
+press A
+wait 120
+press B
+wait 400

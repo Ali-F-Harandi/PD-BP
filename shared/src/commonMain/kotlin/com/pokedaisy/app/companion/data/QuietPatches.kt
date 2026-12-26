@@ -17,7 +17,7 @@ import okio.Path
  *
  * Found by agbcc's code (FireRed / LeafGreen / Emerald / Ruby / Sapphire and the hacks on it); played headless on FireRed
  * rev 1 and Emerald. FIELD POISON also by gcc's ([poisonNewer]: the expansion on the Gen 3 rule, Heart and Soul,
- * Dreamstone Mysteries, Platinum Emerald).
+ * Dreamstone Mysteries, Platinum Emerald, Generation 3 Evolved, Heart and Soul Legends).
  */
 object QuietPatches {
     /** The DS carts LOW HP BEEP OFF was played on (code to revision): Platinum (USA, rev 1), HeartGold and SoulSilver
@@ -49,6 +49,10 @@ object QuietPatches {
     private const val ROM_BASE = 0x08000000L
     /** SE_LOW_HEALTH in each song table: FireRed / LeafGreen's, Emerald / Ruby / Sapphire's. */
     private val LOW_HEALTH_SE = intArrayOf(83, 90)
+    /** The fewest m4aSongNumStop(SE_LOW_HEALTH) calls a game has. */
+    private const val STOPS = 4
+    /** The furthest the start is from a stop in its function (0x3A in Monomyth). */
+    private const val NEAR_STOP = 0x60
     private val NOP2 = byteArrayOf(0xC0.toByte(), 0x46, 0xC0.toByte(), 0x46)
     /** `movs r0, #0; nop`: DoPoisonFieldEffect's FLDPSN_NONE. */
     private val NO_POISON = byteArrayOf(0x00, 0x20, 0xC0.toByte(), 0x46)
@@ -87,23 +91,37 @@ object QuietPatches {
         return if (beep == null && poison == null) null else Found(beep, poison)
     }
 
-    /** The one `movs r0, #SE_LOW_HEALTH; bl X` whose X no other such call shares (the rest: m4aSongNumStop, 4 or more). */
+    /**
+     * HandleLowHpMusicChange's `movs r0, #SE_LOW_HEALTH; bl PlaySE`. The sound's other calls go to m4aSongNumStop (one
+     * target, [STOPS] or more), one of them in this same function, so the start is the only call with the sound that goes
+     * elsewhere within [NEAR_STOP] of a stop. gcc may write the number as `adds r0, #(sound - 2)` (r0 still holds the flag
+     * it tested, 2) and put a `str rX, [sp, ..]` or an `ands` of other registers before the `bl`. Without a stop nearby it isn't this call: Elite Redux
+     * 2.65.3b's lone one is a row of `movs r0, #0x57..0x5E` calls, Too Many Types 2's is data.
+     */
     private fun beep(rom: LittleEndianReader): InstantText.Patch? {
         for (se in LOW_HEALTH_SE) {
-            val sites = ArrayList<Pair<Int, Int>>()
+            val stops = HashMap<Int, ArrayList<Int>>()
+            val calls = ArrayList<IntArray>() // the number's place, the `bl`'s, its target
             var i = 0
-            val end = rom.limit() - 6
+            val end = rom.limit() - 8
             while (i < end) {
-                if (half(rom, i) == (0x2000 or se)) blTarget(rom, i + 2)?.let { sites += i + 2 to it }
+                val h = half(rom, i)
+                val whole = h == (0x2000 or se)
+                if (whole || h == (0x3000 or (se - 2))) {
+                    var o = i + 2
+                    val between = half(rom, o)
+                    if (between and 0xF800 == 0x9000 || between and 0xFFC0 == 0x4000 && between and 7 != 0) o += 2
+                    blTarget(rom, o)?.let { target ->
+                        calls += intArrayOf(i, o, target)
+                        if (whole) stops.getOrPut(target) { ArrayList() } += i
+                    }
+                }
                 i += 2
             }
-            val byTarget = sites.groupBy { it.second }
-            val stops = byTarget.values.maxOfOrNull { it.size } ?: 0
-            val lone = byTarget.values.filter { it.size == 1 }
-            if (stops >= 4 && lone.size == 1) {
-                val at = lone[0][0].first
-                return InstantText.Patch(listOf(InstantText.Write(ROM_BASE + at, ByteArray(4) { rom.get(at + it) }, NOP2)))
-            }
+            val stop = stops.filterValues { it.size >= STOPS }
+            val starts = calls.filter { (at, _, target) -> stop.any { (to, sites) -> to != target && sites.any { it - at in -NEAR_STOP..NEAR_STOP } } }
+            val at = starts.singleOrNull()?.get(1) ?: continue
+            return InstantText.Patch(listOf(InstantText.Write(ROM_BASE + at, ByteArray(4) { rom.get(at + it) }, NOP2)))
         }
         return null
     }
@@ -147,9 +165,9 @@ object QuietPatches {
         val end = rom.limit() - 0x40
         while (i < end) {
             val h = half(rom, i)
-            // ldrb rA, [rA, #0x17]; cmp rA, #9; beq
+            // ldrb rA, [rN, #0x17]; cmp rA, #9; beq
             val ra = h and 7
-            if (h and 0xFFC0 == 0x7DC0 && (h shr 3) and 7 == ra && half(rom, i + 2) == (0x2809 or (ra shl 8)) &&
+            if (h and 0xFFC0 == 0x7DC0 && half(rom, i + 2) == (0x2809 or (ra shl 8)) &&
                 (half(rom, i + 4) and 0xFE00) == 0xD000
             ) {
                 var mod4 = false
@@ -178,9 +196,41 @@ object QuietPatches {
             }
             i += 2
         }
-        if (at < 0) return null
+        if (at < 0) return poisonInlined(rom)
         return InstantText.Patch(listOf(InstantText.Write(ROM_BASE + at, ByteArray(4) { rom.get(at + it) }, NO_POISON)))
     }
+
+    /**
+     * DoPoisonFieldEffect inlined too (Heart and Soul Legends): `cmp rA, #MAP_TYPE_SECRET_BASE; beq skip`, the counter's
+     * `% 4` stored, `bne skip; b <the party's loop>`. That `bne` becomes `b skip`: no step is the fourth. Its loop is told by the
+     * party's size (`movs rN, #0x96; lsls rN, rN, #2`: 600 bytes). Exactly one in the ROM.
+     */
+    private fun poisonInlined(rom: LittleEndianReader): InstantText.Patch? {
+        val found = ArrayList<Int>()
+        var i = 0
+        val end = rom.limit() - 0x40
+        while (i < end) {
+            val h = half(rom, i)
+            if (h and 0xFFC0 == 0x7DC0 && half(rom, i + 2) == (0x2809 or ((h and 7) shl 8)) && half(rom, i + 4) and 0xFF00 == 0xD000) {
+                val skip = shortTarget(rom, i + 4)
+                val strh = (i + 6 until i + 0x20 step 2).firstOrNull { half(rom, it) and 0xFE00 == 0x5200 || half(rom, it) and 0xF800 == 0x8000 }
+                if (strh != null && (i + 6 until strh step 2).any { half(rom, it) and 0xF8FF == 0x2003 } &&
+                    half(rom, strh + 2) and 0xFF00 == 0xD100 && shortTarget(rom, strh + 2) == skip && half(rom, strh + 4) and 0xF800 == 0xE000
+                ) {
+                    val loop = strh + 4 + 4 + (((half(rom, strh + 4) and 0x7FF) xor 0x400) - 0x400) * 2
+                    if (loop >= 0 && loop + 4 <= rom.limit() && half(rom, loop) and 0xF8FF == 0x2096 && half(rom, loop + 2) and 0xFFC0 == 0x0080) found += strh + 2
+                }
+            }
+            i += 2
+        }
+        val at = found.singleOrNull() ?: return null
+        val to = ((shortTarget(rom, at) - at - 4) shr 1) and 0x7FF
+        val always = 0xE000 or to
+        return InstantText.Patch(listOf(InstantText.Write(ROM_BASE + at, ByteArray(2) { rom.get(at + it) }, byteArrayOf(always.toByte(), (always shr 8).toByte()))))
+    }
+
+    /** Where the conditional branch at [at] goes. */
+    private fun shortTarget(rom: LittleEndianReader, at: Int) = at + 4 + half(rom, at).toByte() * 2
 
     /** The switch after the `bl` at [o]: `cmp r0, #1; beq; cmp r0, #1; ble; cmp r0, #2`. */
     private fun poisonSwitch(rom: LittleEndianReader, o: Int) =

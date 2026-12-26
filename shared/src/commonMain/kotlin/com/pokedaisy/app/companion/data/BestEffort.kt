@@ -164,6 +164,7 @@ object BestEffort {
             Candidate("UNBOUND_FR", GameKind.UNBOUND, NATIVE_UNBOUND_FR, FIRERED, "Pokémon Unbound (FR)"),
             Candidate("UNBOUND_IT", GameKind.UNBOUND, NATIVE_UNBOUND_IT, FIRERED, "Pokémon Unbound (IT)"),
             Candidate("UNBOUND_ES", GameKind.UNBOUND, NATIVE_UNBOUND_ES, FIRERED, "Pokémon Unbound (ES)"),
+            Candidate("UNBOUND_DE", GameKind.UNBOUND, NATIVE_UNBOUND_DE, FIRERED, "Pokémon Unbound (DE)"),
             Candidate("UNBOUND_ES_ZA", GameKind.UNBOUND, NATIVE_UNBOUND_ES_ZA, FIRERED, "Pokémon Unbound (ES, ZA Megas)", strict = true),
             Candidate("UNBOUND_ZA", GameKind.UNBOUND, NATIVE_UNBOUND_ZA, FIRERED, "Pokémon Unbound (ZA Megas)", strict = true),
             Candidate("GAIA_V3_2", GameKind.GAIA, NATIVE_GAIA_V3_2, FIRERED, "Pokémon Gaia"),
@@ -177,6 +178,9 @@ object BestEffort {
             Candidate("ULTRA_VIOLET", GameKind.FIRERED, NATIVE_ULTRA_VIOLET, ULTRA_VIOLET, "Pokémon Ultra Violet"),
             Candidate("ROCKET_EDITION", GameKind.FIRERED, NATIVE_ROCKET_EDITION, FIRERED, "Pokémon FireRed Rocket Edition"),
             Candidate("ASH_GRAY", GameKind.FIRERED, NATIVE_ASH_GRAY, FIRERED, "Pokémon Ash Gray"),
+            Candidate("PHOENIX_RED", GameKind.FIRERED, NATIVE_PHOENIX_RED, FIRERED, "Pokémon Phoenix Red", strict = true),
+            Candidate("FIRERED_REIGNITED", GameKind.FIRERED, NATIVE_FIRERED_REIGNITED, FIRERED, "Pokémon FireRed Reignited", strict = true),
+            Candidate("FRLG_PLUS", GameKind.FIRERED, NATIVE_FRLG_PLUS, FIRERED, "Pokémon FireRed & LeafGreen+", strict = true),
             Candidate("GHOST_GREY", GameKind.FIRERED, NATIVE_GHOST_GREY, FIRERED, "Pokémon Ghost Grey"),
             Candidate("SWORD_SHIELD", GameKind.SWORD_SHIELD, NATIVE_SWORD_SHIELD, FIRERED, "Sword and Shield Ultimate Plus"),
             Candidate("GS_CHRONICLES", GameKind.GS_CHRONICLES, NATIVE_GS_CHRONICLES, FIRERED, "Pokémon GS Chronicles"),
@@ -187,6 +191,7 @@ object BestEffort {
             Candidate("LETS_GO_EEVEE", GameKind.FIRERED, NATIVE_LETS_GO_EEVEE, FIRERED, "Pokémon Let's Go Eevee", strict = true),
             Candidate("RHYTHM", GameKind.RHYTHM, NATIVE_RHYTHM, FIRERED, "Pokémon Rhythm v1.4", strict = true),
             Candidate("RHYTHM_V1_6_0", GameKind.RHYTHM, NATIVE_RHYTHM_V1_6_0, FIRERED, "Pokémon Rhythm v1.6", strict = true),
+            Candidate("RHYTHM_V1_7_1", GameKind.RHYTHM, NATIVE_RHYTHM_V1_7_1, FIRERED, "Pokémon Rhythm v1.7", strict = true),
             Candidate("OOPS_ALL_EEVEES", GameKind.OOPS_ALL_EEVEES, NATIVE_OOPS_ALL_EEVEES, FIRERED, "Pokémon Oops All Eevees", strict = true),
             Candidate("SUPER_DARK_WORSHIP", GameKind.SUPER_DARK_WORSHIP, NATIVE_SUPER_DARK_WORSHIP, FIRERED, "Pokémon Super Dark Worship", strict = true),
             Candidate("AZOTH", GameKind.AZOTH, NATIVE_AZOTH, FIRERED, "Pokémon Azoth", strict = true),
@@ -210,8 +215,12 @@ object BestEffort {
             Candidate("CLOVER", GameKind.FIRERED, NATIVE_CLOVER, EMERALD, "Pokémon Clover", strict = true),
             Candidate("EMERALD_KAIZO", GameKind.EMERALD, NATIVE_EMERALD_KAIZO, EMERALD, "Pokémon Emerald Kaizo", strict = true),
             Candidate("EMERALD_LEGACY", GameKind.EMERALD, NATIVE_EMERALD_LEGACY, EMERALD, "Pokémon Emerald Legacy", strict = true),
+            Candidate("MODERN_EMERALD", GameKind.EMERALD, NATIVE_MODERN_EMERALD, EMERALD, "Pokémon Modern Emerald", strict = true),
+            Candidate("EPSILON_EMERALD", GameKind.EMERALD, NATIVE_EPSILON_EMERALD, EMERALD, "Pokémon Epsilon Emerald v1.0.0", strict = true),
             Candidate("EPSILON_EMERALD_V1_0_3", GameKind.EMERALD, NATIVE_EPSILON_EMERALD_V1_0_3, EMERALD, "Pokémon Epsilon Emerald v1.0.3", strict = true),
+            Candidate("EPSILON_EMERALD_V1_0_4", GameKind.EMERALD, NATIVE_EPSILON_EMERALD_V1_0_4, EMERALD, "Pokémon Epsilon Emerald v1.0.4", strict = true),
             Candidate("EPSILON_EMERALD_V1_0_5", GameKind.EMERALD, NATIVE_EPSILON_EMERALD_V1_0_5, EMERALD, "Pokémon Epsilon Emerald v1.0.5", strict = true),
+            Candidate("EPSILON_EMERALD_V1_0_6", GameKind.EMERALD, NATIVE_EPSILON_EMERALD_V1_0_6, EMERALD, "Pokémon Epsilon Emerald v1.0.6", strict = true),
             Candidate("HEART_AND_SOUL", GameKind.HEART_AND_SOUL, NATIVE_HEART_AND_SOUL, EMERALD, "Pokémon Heart and Soul"),
             Candidate("LAZARUS", GameKind.LAZARUS, NATIVE_LAZARUS, EMERALD, "Pokémon Lazarus"),
             Candidate("SOULGOLD", GameKind.SOULGOLD, NATIVE_SOULGOLD, EMERALD, "Pokémon SoulGold v1.1"),
@@ -239,6 +248,7 @@ object BestEffort {
             Candidate("TEAM_ROCKET_V3", GameKind.TEAM_ROCKET, NATIVE_TEAM_ROCKET_V3, EMERALD, "Pokémon Team Rocket Edition 2026"),
             Candidate("TEAM_ROCKET_V3_1", GameKind.TEAM_ROCKET, NATIVE_TEAM_ROCKET_V3_1, EMERALD, "Pokémon Team Rocket Edition 2026 v3.1", strict = true),
             Candidate("WISHES", GameKind.WISHES, NATIVE_WISHES, EMERALD, "Pokémon Wishes of Tomorrow"),
+            Candidate("WISHES_V1_3_0", GameKind.WISHES, NATIVE_WISHES_V1_3_0, EMERALD, "Pokémon Wishes of Tomorrow v1.3.0", strict = true),
             Candidate("WISHES_V1_3_2", GameKind.WISHES, NATIVE_WISHES_V1_3_2, EMERALD, "Pokémon Wishes of Tomorrow v1.3.2", strict = true),
             Candidate("DREAMSTONE", GameKind.DREAMSTONE, NATIVE_DREAMSTONE, EMERALD, "Pokémon Dreamstone Mysteries"),
             Candidate("EMERALD_EX", GameKind.EMERALD_EX, NATIVE_EMERALD_EX, EMERALD, "Pokémon Emerald Ex"),
@@ -264,6 +274,7 @@ object BestEffort {
             Candidate("ROYAL_SAPPHIRE", GameKind.EMERALD, NATIVE_ROYAL_SAPPHIRE, RUBY_SAPPHIRE, "Pokémon Royal Sapphire", strict = true),
             Candidate("LIGHT_PLATINUM", GameKind.EMERALD, NATIVE_LIGHT_PLATINUM, RUBY_SAPPHIRE, "Pokémon Light Platinum", strict = true),
             Candidate("LIGHT_PLATINUM_B", GameKind.EMERALD, NATIVE_LIGHT_PLATINUM_B, RUBY_SAPPHIRE, "Pokémon Light Platinum (2026-07-25)", strict = true),
+            Candidate("LIGHT_PLATINUM_ORIGINAL", GameKind.EMERALD, NATIVE_LIGHT_PLATINUM_ORIGINAL, RUBY_SAPPHIRE, "Pokémon Light Platinum (Original)", strict = true),
         )
     }
 
@@ -407,6 +418,8 @@ object BestEffort {
                 .thenBy { it.off.size }
                 .thenByDescending { it.party ?: -1 }
                 .thenByDescending { it.text.covers + (it.text.mapInRom ?: 0.0) }
+                // Alike by the table each knows least of: every table together (Rhythm v1.6's items over v1.7's on v1.6's own ROM).
+                .thenByDescending { it.text.coversBy.sumOf { share -> share ?: 0.0 } }
                 // A later config is a newer build of the same game (SoulGold v1.2 after v1.1).
                 .thenByDescending { tries.indexOf(it.candidate) },
         )
@@ -607,13 +620,14 @@ object BestEffort {
             soulGoldV12 = c.cfg === NATIVE_SOULGOLD_V1_2 || c.cfg === NATIVE_SOULGOLD_V1_2B || c.cfg === NATIVE_SOULGOLD_V1_2C ||
                 c.cfg === NATIVE_SOULGOLD_V1_2_1
             amethystV141 = c.cfg === NATIVE_AMETHYST_V1_4_1 || c.cfg === NATIVE_AMETHYST_V1_4_3
-            rhythmV160 = c.cfg === NATIVE_RHYTHM_V1_6_0
-            rhythmV171 = false
+            rhythmV160 = c.cfg === NATIVE_RHYTHM_V1_6_0 || c.cfg === NATIVE_RHYTHM_V1_7_1
+            rhythmV171 = c.cfg === NATIVE_RHYTHM_V1_7_1
             monomythV1_2 = c.cfg === NATIVE_MONOMYTH_V1_2
             gen3EvolvedV1_1_6 = c.cfg === NATIVE_GEN3_EVOLVED_V1_1_6 || c.cfg === NATIVE_GEN3_EVOLVED_V1_1_7
             quetzalV1 = c.cfg.quetzalV1
             fireRedHack = fireRedHackFor(c.cfg)
-            emeraldHack = emeraldHackFor(c.cfg)
+            // Modern Emerald's tables follow its save's settings (the Poller's): its defaults here.
+            emeraldHack = if (c.cfg === NATIVE_MODERN_EMERALD) ModernEmerald.text(ModernEmerald.Settings()) else emeraldHackFor(c.cfg)
             mariomonV13 = c.cfg === NATIVE_MARIOMON_V1_3 || c.cfg === NATIVE_MARIOMON_V1_2_2 || c.cfg === NATIVE_MARIOMON_V1_2_1
             mariomonV14 = c.cfg === NATIVE_MARIOMON_V1_4_2
             quetzalV084 = c.cfg.quetzalV084

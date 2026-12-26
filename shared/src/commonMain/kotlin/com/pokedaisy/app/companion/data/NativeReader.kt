@@ -99,6 +99,9 @@ data class NativeConfig(
     // a single battle for MOVE_TARGET_USER_OR_SELECTED moves) - without this,
     // such a move's touch-selected confirm silently stalls one screen short.
     val handleInputChooseTarget: Long = 0,
+    // A double battle's target cursor (gMultiUsePlayerCursor) where the target handler's code doesn't show it plainly (gcc's
+    // builds: CFRU's handler keeps it in a register); 0 = found from the handler's own loads ([TargetCursor.find]).
+    val targetCursor: Long = 0,
     // gActionSelectionCursor / gMoveSelectionCursor (a cell per battler): touch picks go straight to
     // their cell from these (BattleInputController.cursorAddrs). 0 = unknown, the picks walk there blind.
     // Only on configs checked headless (and zeroed on the ones copying them whose RAM differs).
@@ -110,6 +113,8 @@ data class NativeConfig(
     // SaveBlock2 offset of playerGender (after the 8-byte name). Recharged Emerald Rebalanced puts 4 bytes in front
     // of SaveBlock2's fields (and SaveBlock1's: [saveBlock1PosOff]), so it's 0xC there.
     val playerGenderOff: Long = 8,
+    /** The facing byte in an ObjectEvent (Wild Indigo's records are 4 bytes longer, so it sits later). */
+    val objectFacingOff: Long = 0x18,
     // SaveBlock1 offset of `money` (XOR SaveBlock2.encryptionKey, like bag
     // quantities); -1 = not known for this game, so no money is shown.
     val moneyOff: Long = -1,
@@ -161,6 +166,8 @@ data class NativeConfig(
     // learned in moveIds[4], sLastViewedMonIndex 0x2C past the pointer. summaryModeOff / CurMonOff / NewMoveOff /
     // SelectMode are unused then.
     val summaryFireRed: Boolean = false,
+    // With summaryFireRed: how far past the pointer sLastViewedMonIndex sits (0x2C in retail; FireRed Reignited: 0x34).
+    val summaryMonIndexOff: Long = 0x2C,
     // Where SaveBlock1 keeps a PARTY MENU option that changes the battle party menu's shape (SoulGold's byte: 0 = its
     // own one-column list, 1 = BW, 2 = HGSS, both a two-column grid - BattleInputController.SwitchAddrs.gridOption);
     // -1 = none, the shape is fixed.
@@ -371,6 +378,9 @@ val MONOMYTH_BAG_POCKET_ORDER = listOf(
     POCKET_ITEMS, POCKET_ITEMS, POCKET_POKE_BALLS, POCKET_ITEMS, POCKET_TM_HM, POCKET_BERRIES, POCKET_KEY_ITEMS, POCKET_ITEMS,
 )
 
+/** Pokémon Fire of Sky's gBagPockets, in an order of its own (its bag screen: ITEMS, BERRIES, SCROLLS = the TMs). */
+val FIRE_OF_SKY_BAG_POCKET_ORDER = listOf(POCKET_ITEMS, POCKET_POKE_BALLS, POCKET_KEY_ITEMS, POCKET_BERRIES, POCKET_TM_HM)
+
 /** Pokémon FireRed & LeafGreen+'s gBagPockets: seven, by its items' own pocket numbers (gItems +0x1A: 1 Items, 2 Medicine,
  * 3 Key Items, 4 Held Items, 5 Poké Balls, 6 TM Case, 7 Berry Pouch); Medicine and Held Items fold into the app's ITEMS. */
 val FRLG_PLUS_BAG_POCKET_ORDER = listOf(
@@ -419,7 +429,6 @@ val NATIVE_MARIOMON_ALL by lazy {
 }
 
 private const val MAP_HEADER_REGION_MAPSEC_OFF = 0x14L
-private const val OBJECT_EVENT_FACING_OFF = 0x18L
 private const val BATTLE_TYPE_DOUBLE = 0x0001
 private const val BATTLE_TYPE_TRAINER = 0x0008
 /** FireRed / LeafGreen's BATTLE_TYPE_OLD_MAN_TUTORIAL, Emerald and Ruby / Sapphire's BATTLE_TYPE_WALLY_TUTORIAL (pret's
@@ -529,6 +538,7 @@ fun resetNativeBagCache() {
         lastStorage = null
         pcReadScratch = null
     }
+    synchronized(cfruExpTableLock) { cfruExpTableCache.clear() }   // kept by address: another CFRU hack can have its own there
     resetPokedexStateCache()
 }
 
@@ -548,7 +558,6 @@ private const val FRLG_SUMMARY_MODE_OFF = 0x3208
 private const val FRLG_SUMMARY_PAGE_OFF = 0x3214
 private const val FRLG_SUMMARY_NEW_MOVE_OFF = 0x3260
 private const val FRLG_SUMMARY_INPUT_STATE_OFF = 0x3288
-private const val FRLG_SUMMARY_MON_INDEX_OFF = 0x2C
 private const val FRLG_SUMMARY_MODE_SELECT_MOVE = 2
 private const val FRLG_SUMMARY_PAGE_MOVES_INFO = 3
 // Select-move input states 0-5 are on the page (5 is the passing "HM moves can't be forgotten" note); 6 starts the
@@ -702,7 +711,7 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
         if (cfg.altMapSecGroups?.contains(mapGroup) == true) 0x100 + id else id
     }.getOrDefault(0)
     val facing = runCatching {
-        client.readCoreMemory(cfg.objectEvents + OBJECT_EVENT_FACING_OFF, 1)[0].toInt() and 0x0F
+        client.readCoreMemory(cfg.objectEvents + cfg.objectFacingOff, 1)[0].toInt() and 0x0F
     }.getOrDefault(0)
 
     // --- bag (throttled) ---
@@ -774,6 +783,15 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
         battlerAt.map { b -> if (b < 0) -1 else u16le(raw, b * 2) }
     }.getOrDefault(emptyList()) else emptyList()
 
+    // A double's second Pokémon choosing: the party mon the first one is already going to switch to (gBattleStruct ->
+    // monToSwitchIntoId[0], 6 for none), which the game refuses for this one too.
+    val battleSwitchPick = if (inBattle && isDouble && cfg.battleStructPtr != 0L && cfg.monToSwitchIntoOff != 0 &&
+        battleInput?.first == BATTLE_POS_PLAYER_RIGHT) runCatching {
+        val bs = if (cfg.battleStructStatic) cfg.battleStructPtr else u32le(client.readCoreMemory(cfg.battleStructPtr, 4), 0)
+        if (bs !in 0x02000000L until 0x04000000L) -1
+        else (client.readCoreMemory(bs + cfg.monToSwitchIntoOff, 1)[0].toInt() and 0xFF).takeIf { it in party.indices } ?: -1
+    }.getOrDefault(-1) else -1
+
     // The summary screen's SELECT_MOVE mode: the game is asking which move to forget. Its state outlives the screen,
     // so MoveLearningWatch pairs it with a fresh gMoveToLearn / gPartyMenu.data1 event and, where the game frees
     // sMonSummaryScreen without nulling it (Heart and Soul), requires gMain.callback2 == summaryMainCb.
@@ -795,7 +813,7 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
         else SummarySelect(
             // In the watch's terms (cfg.summarySelectMode), not the game's 2.
             mode = cfg.summarySelectMode,
-            mon = client.readCoreMemory(cfg.summaryScreen + FRLG_SUMMARY_MON_INDEX_OFF, 1)[0].toInt() and 0xFF,
+            mon = client.readCoreMemory(cfg.summaryScreen + cfg.summaryMonIndexOff, 1)[0].toInt() and 0xFF,
             newMove = u16le(raw, FRLG_SUMMARY_NEW_MOVE_OFF - FRLG_SUMMARY_MODE_OFF),
         )
     }.getOrNull() else runCatching {
@@ -843,6 +861,7 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
         icons = cfg.iconTables,   // 0s for games we don't have addresses for
         battleActiveBattler = battleInput?.first ?: 0,
         battleInputState = battleInput?.second ?: BATTLE_INPUT_NONE,
+        battleSwitchPick = battleSwitchPick,
         pokedex = pokedex,
         progress = progress,
         missions = missions,
@@ -1294,6 +1313,8 @@ private fun readNativeBag(c: MemoryReader, cfg: NativeConfig): List<Item> {
         val capacity = when {
             stride != BAG_POCKET_STRIDE -> u16le(pockets, entry + stride - 4) and 0x3FF   // capacity:10, id:6
             cfg.bagCapacity16 -> u16le(pockets, entry + 4)
+            // Expansion 1.18's first builds: capacity:10, id:6 in the 8-byte record too (0 above the older ones' u8).
+            u16le(pockets, entry + 4) ushr 10 == p -> u16le(pockets, entry + 4) and 0x3FF
             else -> pockets[entry + 4].toInt() and 0xFF
         }
         if (slotsPtr < 0x02000000L || slotsPtr >= 0x04000000L || capacity == 0) continue
@@ -1362,7 +1383,7 @@ private fun Mon.withNativeGender(raw: ByteArray, off: Int, layout: PartyMonLayou
         GameKind.MONOMYTH -> genderRatiosMonomyth
         GameKind.DREAMSTONE -> genderRatiosDreamstone
         GameKind.EMERALD_EX -> genderRatiosEmeraldEx
-        GameKind.CRESTFALL, GameKind.PETALBURG_DYNASTY, GameKind.EXPANSION, GameKind.JOURNEY, GameKind.HOMESTEAD, GameKind.SUPER_EMERALD, GameKind.ROUGEROGUE -> mappedExpansionText?.genderRatios ?: return this
+        GameKind.CRESTFALL, GameKind.PETALBURG_DYNASTY, GameKind.EXPANSION, GameKind.JOURNEY, GameKind.HOMESTEAD, GameKind.SUPER_EMERALD, GameKind.ROUGEROGUE, GameKind.LIGHT_AND_SHADOW, GameKind.FIRE_OF_SKY, GameKind.WILD_INDIGO -> mappedExpansionText?.genderRatios ?: return this
         else -> return this
     }
     // BoxPokemon +0x13 flags byte (isBadEgg:1, hasSpecies:1, isEgg:1): an egg

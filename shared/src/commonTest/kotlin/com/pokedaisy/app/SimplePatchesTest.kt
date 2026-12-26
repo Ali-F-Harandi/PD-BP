@@ -54,5 +54,7 @@ class SimplePatchesTest {
         val cut = IpsPatch.parse(patch + byteArrayOf(0, 0x08, 0))
         assertEquals(0x800, cut.apply(source).size)
         assertEquals(BpsPatch.Reason.DAMAGED, assertFailsWith<BpsPatch.Error> { IpsPatch.parse(patch.copyOf(12)) }.reason)
+        // A run's value byte missing at the file's end ("PATCH", the first record, the run's offset, size and length).
+        assertEquals(BpsPatch.Reason.DAMAGED, assertFailsWith<BpsPatch.Error> { IpsPatch.parse(patch.copyOf(20)) }.reason)
     }
 }

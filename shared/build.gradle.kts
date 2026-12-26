@@ -135,8 +135,15 @@ tasks.withType<Test> {
     }
     // `make test-quick` (-Pquick): BestEffortTest scans 26 whole ROMs; the forks run side by side.
     if (project.hasProperty("quick")) {
-        filter { excludeTestsMatching("*BestEffortTest") }
+        val named = gradle.startParameter.taskRequests.any { r -> r.args.any { it.startsWith("--tests") } }   // asked by name: it runs
+        if (!named) filter { excludeTestsMatching("*BestEffortTest") }
         maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+        // Whole quick runs share a JVM between classes ([scripts/quick_suite.py] tries a failed class again in its own);
+        // CI and full runs keep one each. -PskipTests: the slow classes whose code hasn't changed since they passed.
+        if (System.getenv("CI") == null && !project.hasProperty("oneJvmPerClass")) { forkEvery = 0; maxHeapSize = "1g" }
+        (project.findProperty("skipTests") as String?)?.split(",")?.filter { it.isNotBlank() }?.let { skip ->
+            filter { skip.forEach { excludeTestsMatching(it) } }
+        }
     }
 }
 

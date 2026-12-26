@@ -63,6 +63,18 @@ const struct pd_theme* pd_theme_current(const struct pd_settings* s);
 uint32_t pd_bars_color(const struct pd_settings* s, bool gameBoy);
 // What the screens are drawn in: [g] may be NULL (the library).
 void pd_look_apply(const struct pd_game* g, const struct pd_settings* s);
+// LOOK > IN GAME's GAME COLORS (the app's CompanionSkins.gameHue): the hue a running game's menus take, from its skin's HUD
+// (FireRed / LeafGreen's gold, Emerald's, Ruby / Sapphire's orange, Unbound's purple); -1 = none (the default look).
+float pd_game_look_hue(const struct pd_game* g);
+// The DS games' hues: HeartGold / SoulSilver's green, Platinum's blue, Black / White's teal, Black 2 / White 2's violet.
+enum { PD_LOOK_DS_PLATINUM, PD_LOOK_DS_JOHTO, PD_LOOK_DS_UNOVA, PD_LOOK_DS_UNOVA2 };
+float pd_ds_look_hue(int game);
+// A host whose companion isn't a pd_game (the DS cores) says a game is up, with its hue, before pd_look_apply(NULL, ...)
+// (playing false again after it). With a pd_game given, pd_look_apply knows by itself.
+void pd_look_playing(bool playing, float hue);
+// IN GAME is on GAME COLORS now: a game up, the desktop's style on (the 3DS keeps the OPTION look) and not a Game Boy
+// game's own windows. THEME's row says it's set aside meanwhile.
+bool pd_look_game_colors(void);
 
 #define PD_TITLE_FILL (pd_cur->titleFill)
 #define PD_TITLE_TEXT (pd_cur->titleText)

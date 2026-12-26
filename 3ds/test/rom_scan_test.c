@@ -92,6 +92,30 @@ int main(void) {
         art_end(s);
         for (int i = 0; i < BLOBS; i++) assert(got[i] == want[i]);
 
+        // Every copy of each (PLAYER LOOK's and TEXT LOOK's way), up to a cap; a signature without a size is none.
+        const int cap = 1 + (int) (rnd() % 4), none = (int) (rnd() % BLOBS);
+        const uint32_t noneSize = sig[none].size;
+        long every[BLOBS][4], *places[BLOBS];
+        int count[BLOBS];
+        for (int i = 0; i < BLOBS; i++) places[i] = every[i];
+        sig[none].size = 0;
+        assert(pd_romart_find_all(rom, SIZE, sigs, BLOBS, places, count, cap));
+        assert(count[none] == 0);
+        sig[none].size = noneSize;
+        for (int i = 0; i < BLOBS; i++) {
+            int n = 0;
+            for (size_t p = 0; p + sig[i].size <= SIZE && n < cap; p++) {
+                if (rom[p] != blob[i][0] || memcmp(rom + p, blob[i], sig[i].size)) continue;
+                assert(i == none || (n < count[i] && every[i][n] == (long) p));
+                n++;
+            }
+            assert(i == none || n == count[i]);
+        }
+        assert(pd_romart_find_every(rom, SIZE, &sig[none], every[none], cap) <= cap && (want[none] < 0 || every[none][0] == want[none]));
+        pd_romart_stop = true; // stopped: says that it didn't look through it all
+        assert(!pd_romart_find_all(rom, SIZE, sigs, BLOBS, places, count, cap));
+        pd_romart_stop = false;
+
         const size_t at = rnd() % 64, len = rnd() % (round % 2 ? 300 : SIZE - 64), cut = len ? rnd() % len : 0;
         assert(pd_crc32(rom + at, len) == slow_crc(rom + at, len));
         assert(pd_crc32_add(pd_crc32_add(0, rom + at, cut), rom + at + cut, len - cut) == slow_crc(rom + at, len));

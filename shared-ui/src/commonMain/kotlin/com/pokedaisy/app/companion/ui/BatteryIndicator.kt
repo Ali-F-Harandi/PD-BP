@@ -48,7 +48,8 @@ fun BatteryIndicator(
     // One font pixel, so the body is as tall as the capitals (~9 font pixels).
     val cell = m.lineHeight / 16
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        PixelArt(
+        if (modernView) androidx.compose.foundation.Canvas(Modifier.offset(y = cell).size(cell * 17, cell * 9)) { with(ModernArt) { battery(b.percent, ink, fill) } }
+        else PixelArt(
             art,
             mapOf('o' to ink, 'f' to fill, 's' to shadow),
             // The capitals sit a font pixel below their line's middle.

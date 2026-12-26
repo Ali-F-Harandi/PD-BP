@@ -233,6 +233,17 @@ static bool make_instance(void) {
   }
   if (has_ext(exts, n, VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME))
     want[wantN++] = VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME;
+  // Nothing is presented here, but Azahar turns VK_KHR_swapchain on for its device, and that extension needs the surface
+  // one on the instance (VUID-vkCreateDevice-ppEnabledExtensionNames-01387).
+  static const char *const surfaces[] = {
+      "VK_KHR_surface",
+#ifdef _WIN32
+      "VK_KHR_win32_surface",
+#endif
+  };
+  for (size_t i = 0; i < sizeof surfaces / sizeof *surfaces; i++)
+    if (has_ext(exts, n, surfaces[i]))
+      want[wantN++] = surfaces[i];
   free(exts);
   VkInstanceCreateInfo info = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, NULL, flags, &app, 0, NULL, wantN, want};
   VkResult r = p_vkCreateInstance(&info, NULL, &instance);
@@ -280,8 +291,8 @@ static bool pick_gpu(void) {
   VkPhysicalDeviceProperties props;
   p_vkGetPhysicalDeviceProperties(gpu, &props);
   // VK_VERSION_*, not VK_API_VERSION_*: the TrimUI SDK's Vulkan header is 1.1.86, before those.
-  fprintf(stderr, "Vulkan: %s (API %u.%u)\n", props.deviceName, VK_VERSION_MAJOR(props.apiVersion),
-          VK_VERSION_MINOR(props.apiVersion));
+  fprintf(stderr, "Vulkan: %s (API %u.%u), driver %x:%x\n", props.deviceName, VK_VERSION_MAJOR(props.apiVersion),
+          VK_VERSION_MINOR(props.apiVersion), props.vendorID, props.driverVersion);
   return true;
 }
 

@@ -57,8 +57,11 @@ waiting on A left the player stuck. Watches expire after 300 frames; a 1200-fram
 **A personality is not one Pokémon**: a Ninjask and the Shedinja left behind as it evolved share it, and so do clones (Emerald,
 2026-12-22: SWITCH sent in the other, both read OUT / BEST). `switchTo` takes the party place too and keeps that slot's 80-byte box
 record at the tap, to find it again in the menu's battle order; `isOut` / `canSendIn` take the party and go by species, level and HP
-among twins; `statsFor` the same. The C cores: `slot_of` and the DS driver's `switchTo`. Still keyed by personality alone: the
-NUZLOCKE run, where the two are one entry.
+among twins; `statsFor` the same. The C cores: `slot_of` and the DS driver's `switchTo`. NUZLOCKE keeps an entry each, by personality and
+species (`entryOf`, C `mon_for`): the twin gets its own when both stand in one party, so an evolution alone stays one entry. In save files
+(the editor's lowest level, cloud trades' `holds`) it's `SaveMon.sameAs`: personality, trainer and whether it's a Shedinja, never the species
+itself, which an evolution (a trade's too) changes. Cloud trades went by personality alone until 2026-12-22, and TAKE IT BACK lost a
+Shedinja whose Ninjask was still in the save.
 
 **Faster picks (GitHub #33)**: FIGHT / BAG / RUN / a move used to walk blind - LEFT, UP, then RIGHT / DOWN, A, 20 frames
 after each direction (Unbound's move screen drops presses during its cursor fade): 46-90 frames a tap. Where the menus'

@@ -61,7 +61,7 @@ a dual-screen handheld it gets the bottom screen; on one screen it opens over th
 
 It opens on **HOME**: your party, the map, money, play time, badges, the clock and the battery on one page, with shortcuts to
 the tabs you use most, laid out for your screen. Also **BAG** (use and give items), **NUZLOCKE** (keeps score of a run), **CARD**,
-**STATES** (10 save-state slots), **ACHIEVEMENTS** (RetroAchievements) and, in Unbound, Lazarus, Super Mariomon, Odyssey and
+**STATES** (10 save-state slots), **TYPES** (the game's type chart, for one type or two), **ACHIEVEMENTS** (RetroAchievements) and, in Unbound, Lazarus, Super Mariomon, Odyssey and
 Rhythm, **MISSIONS** (the game's own mission log: every mission you've taken on, and Unbound's next story step). You pick which tabs sit on the bar and what HOME shows.
 
 ## On the game screen
@@ -236,7 +236,7 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 | Red / Blue (GB) | USA/Europe | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Red / Blue (GB) | DE (Rote Edition / Blaue Edition) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Red / Blue (GB) | FR / IT / ES (Version Rouge / Version Bleue, Versione Rossa / Versione Blu, Edición Roja / Edición Azul) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
-| PureRed / PureBlue / PureGreen (GB) | 2.7.6 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| PureRed / PureBlue / PureGreen (GB) | 2.7.6, 2.7.8 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
 | Yellow (GB) | USA/Europe | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Yellow (GB) | DE / FR / IT / ES | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Yellow Legacy (GB) | 1.0.10 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
@@ -280,6 +280,7 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 | White 2 (DS) | USA/Europe, every language | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Mystery Dungeon: Explorers of Sky (DS) | USA | ✅ | ✅ | — | ◐ | — | — |
 | Mystery Dungeon: Explorers of Time / Darkness (DS) | USA, Europe | ✅ | ✅ | — | ◐ | — | — |
+| Conquest (DS) | USA rev 0 and 1, Europe, Japan | ✅ | ✅ | ✅ | ✅ | — | ◐ |
 | Origin HeartGold (DS) | 4.0.3 English 1.0.0 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
 | Heartfelt Gold (DS) | 1.0.15 (+ Zoomed In) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
 | HG Reloaded (DS) | 0.9.6.4 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
@@ -289,6 +290,8 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 | Following Renegade Platinum (DS) | 1.2.0 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
 | Following Platinum (DS) | 1.1.3, 1.1.2 Fairy Type | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Platinum Redux (DS) | 4.0 (+ HC, TC6) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Platinum Kaizo (DS) | Nightmare | ✅ | ✅ | ◐ | ✅ | ✅ | — |
+| Platinum Reforged (DS) | 0.7.4 beta | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Blaze Black (DS) | 3.1 (Clean, Full) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
 | Volt White (DS) | 3.1 (Clean, Full) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
 | Blaze Black 2 Redux (DS) | 1.4.1 (+ Classic, EVless) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
@@ -302,6 +305,7 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 | X Legacy / Y Legacy (3DS, Android + computers) | 1.0 | ✅ | ✅ | ◐ | ✅ | ◐ | ◐ |
 | Unbound | 2.1.1.1 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Unbound | 2.1.1.1 French | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Unbound | 2.1.1.1 German (v2.0.0 and v2.1.3) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Unbound | 2.1.1.1 Italian (patch v7) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Unbound | 2.1.1.1 Spanish (v1.25, both builds) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Unbound | 2.1.1.1 + ZA Megas patch v1.2 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
@@ -321,10 +325,11 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 | Ash Gray | 4.5.3, Fork Bug Fix 1.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Let's Go Pikachu / Eevee | English (4 builds) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Royal Sapphire | 1.7 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
-| Light Platinum | Light Platinum+ (2 releases) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Light Platinum | the original, Light Platinum+ (2 releases) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Clover | 1.3.3 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
 | Elysium (Part A) | 2.5.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
 | Elysium (Part B) | 2.5.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Phoenix Red | 2.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Crystal Advance Redux | 22-11-25 build | ✅ | ✅ | ◐ | ◐ | — | — |
 | Sword and Shield Ultimate Plus | 1.2.1.2 + its 3 patches | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | GS Chronicles | 2.7.6 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
@@ -333,6 +338,7 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 | Super Dark Worship | 2.0.3 (English) | ✅ | ✅ | ◐ | ✅ | — | — |
 | Azoth | Beta 32, Beta 33 (English) | ✅ | ✅ | ◐ | ✅ | — | — |
 | FireRed & LeafGreen+ | 1.5.1 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| FireRed Reignited | 2.19.5 | ✅ | ✅ | ✅ | ✅ | ✅ | ◐ |
 | Pisces | 1.5.4 | ✅ | ✅ | ◐ | ◐ | — | — |
 | Platinum Emerald | 0.52.1, 0.54.8 | ✅ | ✅ | ◐ | ◐ | — | — |
 | Ceruleum | 1.1.1 (2 builds) | ✅ | ✅ | ◐ | ◐ | — | — |
@@ -341,6 +347,7 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 | Generation 3 Evolved | 1.0.0 | ✅ | ✅ | ◐ | ◐ | — | — |
 | Journey | 1.0.3, 1.0.4 | ✅ | ✅ | ◐ | ◐ | — | — |
 | Emerald Kaizo | 2.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| RiverTeal | 2026-12-07 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Emerald Legacy | 1.1.4 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Lazarus | 2.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
 | Emerald Seaglass | 3.0 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
@@ -365,6 +372,9 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 | Mercury | DE Beta 28 | ✅ | ✅ | ◐ | ◐ | — | — |
 | Homestead | 1.0.1 | ✅ | ✅ | ◐ | ◐ | — | — |
 | Super Emerald | 1.8 | ✅ | ✅ | ◐ | ◐ | — | — |
+| Light and Shadow | 2.0.4 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Fire of Sky | 1.0.3 | ✅ | ✅ | ◐ | ◐ | ✅ | ◐ |
+| Wild Indigo | 1.0.2 | ✅ | ✅ | ◐ | ◐ | ✅ | ◐ |
 | RougeRogue | 1.0.2 | ✅ | ✅ | ◐ | — | — | — |
 | Dreamstone Mysteries | the one release | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
 | Emerald Ex | 1.0.5 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
@@ -387,7 +397,7 @@ without the map picture. Guide ◐ means the live pages only (the wild encounter
 means the battle panes work but haven't been checked in every kind of battle. On the DS, HeartGold's and SoulSilver's
 battles aren't read yet. Origin HeartGold's battle system is its own: the battle panes read it and the battle buttons
 press its commands and moves, but POKéMON opens the game's own party (no switch), and it has no guide yet. Heartfelt Gold reads as HeartGold with its own species, moves, items and type chart, and has no guide yet. HG Reloaded reads the same way, its alternate forms as Pokémon of their own, and has no guide yet. Sacred Gold and Storm Silver read as HeartGold and SoulSilver with their own species' types and moves, and no guide yet. Renegade Platinum reads as Platinum with its own types (Fairy among them),
-moves and type chart; its trainers and wild Pokémon are its own, so it has no guide yet. Platinum Redux reads the same way, with its own types, moves, machines and type chart, and no guide yet. Blaze Black and Volt White read as Black and White with their own types, moves and machines, and no guide yet. Blaze Black 2 Redux and Volt White 2 Redux read the same way, as Black 2 and White 2 with their own types, moves, type chart and machines, and no guide yet. Black 2 251 Edition reads as Black 2, with no guide: its wild Pokémon and trainers are its own. Boundless Black 2 reads as Black 2 with the species, moves, items, types and type chart of its cart (the ones it added too), its Pokédex to 1,025 (the species it added from the hack's own save block) and its Town Map of Unova and Johto side by side; it has no guide yet, and it is built in the app with PATCH A ROM from a clean Black 2. Team Rocket Dragonsden is DragonsdenTV's Team Rocket Edition, not FireRed Rocket Edition.
+moves and type chart; its trainers and wild Pokémon are its own, so it has no guide yet. Platinum Redux reads the same way, with its own types, moves, machines and type chart, and no guide yet. So does Platinum Kaizo, with its own moves and machines. Blaze Black and Volt White read as Black and White with their own types, moves and machines, and no guide yet. Blaze Black 2 Redux and Volt White 2 Redux read the same way, as Black 2 and White 2 with their own types, moves, type chart and machines, and no guide yet. Black 2 251 Edition reads as Black 2, with no guide: its wild Pokémon and trainers are its own. Boundless Black 2 reads as Black 2 with the species, moves, items, types and type chart of its cart (the ones it added too), its Pokédex to 1,025 (the species it added from the hack's own save block) and its Town Map of Unova and Johto side by side; it has no guide yet, and it is built in the app with PATCH A ROM from a clean Black 2. Team Rocket Dragonsden is DragonsdenTV's Team Rocket Edition, not FireRed Rocket Edition.
 FireRed (rev 0 and 1) and Emerald randomized with Universal Pokemon Randomizer ZX 4.6.1 work with any settings and
 seed: the companion reads the randomized types, moves, teams, wild Pokémon and items from the ROM, and the guide leaves
 out the gift and legendary Pokémon it can't know. Monomyth's natures are its own: the summary names them, and they change no stat.

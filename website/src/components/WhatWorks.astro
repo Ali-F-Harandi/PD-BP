@@ -192,7 +192,7 @@ const CELL: Record<string, [string, string]> = { y: ['yes', tr('works')], n: ['n
   .works .info::before { content: ''; position: absolute; inset: -8px -10px; }
   .works :is(.info:hover, .info:focus-visible, [data-tip-row]:hover .info) { color: #fff; background: var(--red); outline: none; }
   .works th .info { margin-left: 8px; }
-  .ww-tip { position: fixed; z-index: 60; width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: calc(var(--px) * 3.5) calc(var(--px) * 4); pointer-events: none; font-size: var(--r-xs); line-height: 1.45; color: var(--ink); }
+  .ww-tip { position: fixed; z-index: 60; width: max-content; max-width: 300px; max-width: min(300px, calc(100vw - 16px)); padding: calc(var(--px) * 3.5) calc(var(--px) * 4); pointer-events: none; font-size: var(--r-xs); line-height: 1.45; color: var(--ink); }
   .ww-tip p + p { margin-top: 5px; color: var(--ink-2); }
   .ww-tip[hidden] { display: none; }
 

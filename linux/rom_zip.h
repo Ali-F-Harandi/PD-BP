@@ -18,8 +18,8 @@ bool rom_read(const char *path, bool (*take)(void *user, const void *data, size_
 /* Its first [n] bytes; how many there were. */
 size_t rom_head(const char *path, void *out, size_t n);
 /* Unpacks to [dataDir]/unzipped, which keeps the last game only, under rom_save_name's name; its path in [out].
- * [unpacking] (or NULL) is called first when there's no copy yet, which takes a while for a big ROM. */
-bool rom_unzip(const char *path, const char *dataDir, const char *savesDir, void (*unpacking)(void), char *out,
+ * [progress] (or NULL) says how far it is, in KB, while a copy is made: that takes a while for a big ROM. */
+bool rom_unzip(const char *path, const char *dataDir, const char *savesDir, void (*progress)(int done, int total), char *out,
                size_t size);
 
 #endif

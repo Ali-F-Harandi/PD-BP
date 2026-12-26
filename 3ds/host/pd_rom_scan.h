@@ -12,7 +12,7 @@
 #include "pd_rom_options.h"
 
 // Finds what isn't kept yet for g's ROM: its SHA-1 (into g->sha1, when that's empty), its art's places, the sound mixer's,
-// WILD ENCOUNTERS' switch, REUSABLE TMS' places and, for gpSP, a hack's emulator self-test. The places go where each one's
+// WILD ENCOUNTERS' switch, REUSABLE TMS' places, the helpers' (pd_helper_scan.h) and, for gpSP, a hack's emulator self-test. The places go where each one's
 // own code looks first (pd_romart_fact_get, pd_romart_scan), so nothing after needs to know this ran; without a folder to
 // keep them in, they make their own passes as before. Before anything changes the ROM in memory.
 // Returns the ROM's CRC32, or 0 when it wasn't worked out (the SHA-1 was known). [ahead] (or NULL): told which bytes come next, for a ROM that

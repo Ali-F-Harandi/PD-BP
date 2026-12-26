@@ -30,6 +30,8 @@ class DsFrameSkip(
 
     private var nextDraw = true   // what the last frame promised this one
     private var streak = 0        // skipped frames in a row, up to this one
+    private var lowFor = 0        // frames the audio has been low since it last was fine for [LOW_AUDIO_REST]
+    private var fineFor = 0       // frames in a row it hasn't
     private var drawnAvg = 0.0    // nanos, a drawn frame
     private var skippedShare = 0.0   // a skipped frame's time over a drawn one's (0 until one was measured)
     private var lower = 0         // frames in a row that wanted fewer skips
@@ -39,11 +41,20 @@ class DsFrameSkip(
     // (the core's boot, a state load: up to 4 frames), it read as behind for seconds and skipped a heavy scene for nothing.
     private var periodAvg = frameNanos.toDouble()
 
-    /** Before a frame: whether it is drawn, and whether the next one will be. */
-    fun plan(): Pair<Boolean, Boolean> {
+    /**
+     * Before a frame: whether it is drawn, and whether the next one will be. [audioLow]: the sound is about to run out
+     * (a burst of other work, the companion opening), so at least [LOW_AUDIO_SKIP] of three skip until it's made up:
+     * a gap in the sound is heard, half a second at 20 pictures barely seen. It takes hold a frame later (this one was
+     * promised) and leaves [skip] alone. For [LOW_AUDIO_FRAMES] at most until the sound has been fine for [LOW_AUDIO_REST]:
+     * a device that can't get there (power saving, 34 frames a second with 11 of them drawn), or that hovers at the edge,
+     * low again a moment after each time it's made up, goes by [wanted] alone, as before.
+     */
+    fun plan(audioLow: Boolean = false): Pair<Boolean, Boolean> {
         val draw = nextDraw
         streak = if (draw) 0 else streak + 1
-        nextDraw = streak + 1 > skip
+        fineFor = if (audioLow) 0 else minOf(fineFor + 1, LOW_AUDIO_REST)
+        if (audioLow) lowFor = minOf(lowFor + 1, LOW_AUDIO_FRAMES + 1) else if (fineFor >= LOW_AUDIO_REST) lowFor = 0
+        nextDraw = streak + 1 > if (audioLow && lowFor <= LOW_AUDIO_FRAMES) maxOf(skip, LOW_AUDIO_SKIP) else skip
         return draw to nextDraw
     }
 
@@ -81,6 +92,8 @@ class DsFrameSkip(
     fun reset() {
         nextDraw = true
         streak = 0
+        lowFor = 0
+        fineFor = 0
         skip = 0
         lower = 0
         higher = 0
@@ -104,6 +117,12 @@ class DsFrameSkip(
         val DEFAULT_BUDGET_NANOS = (1_000_000_000.0 / FramePacer.NDS_FPS * 0.85).toLong()
         /** At most 3 skipped after each drawn one: the picture never drops under ~15 frames a second. */
         const val MAX_SKIP = 3
+        /** Skipped after each drawn one while the audio is low ([plan]). */
+        const val LOW_AUDIO_SKIP = 2
+        /** Two seconds of it: the companion opening's burst, not a device that never makes the sound up. */
+        const val LOW_AUDIO_FRAMES = 120
+        /** The sound fine this long (two seconds) before another burst may skip that much. */
+        const val LOW_AUDIO_REST = 120
         const val AVERAGE_OVER = 16.0
         /** Half a second of frames that would fit with fewer skips before taking one away (no flicking back and forth). */
         const val SETTLE_FRAMES = 30

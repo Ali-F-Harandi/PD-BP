@@ -18,8 +18,9 @@ import okio.Path
  *
  * Found by its code in the ROM's first 64 KB, where every build keeps it, all or nothing ([find]): retail in every
  * language and the hacks on agbcc's build of that code. The hacks on pokeemerald-expansion 1.14 and later get the engine's
- * own instant speed turned on ([findNewer]). Older gcc builds (the expansion before 1.14, Recharged) print through a
- * RenderFont built into RunTextPrinters, with no room to change it in place: N/A (TEXT SPEED covers them).
+ * own instant speed turned on ([findNewer]). The other gcc builds (the expansion before 1.14, the hacks whose speed code is
+ * their own) print through a RenderFont built into RunTextPrinters, with no room to change it in place: there the font
+ * table's functions change instead ([findFonts]).
  *
  * Patched through [com.pokedaisy.app.MgbaCore.pkRomPatch] in 1-4 byte pieces, the file's bytes kept for the Poller's hash
  * and RetroAchievements' (pk_cheats.c).
@@ -84,7 +85,7 @@ object InstantText {
 
     /** The patch for [rom] (reads its first 64 KB), null where the code isn't known. */
     fun find(rom: Path): Patch? = runCatching {
-        withRomFile(rom) { f -> find(LittleEndianBytes(f.readUpTo(0, SEARCH))) ?: findNewer(FileLittleEndian(f)) }
+        withRomFile(rom) { f -> find(LittleEndianBytes(f.readUpTo(0, SEARCH))) ?: FileLittleEndian(f).let { findNewer(it) ?: findFonts(it) } }
     }.getOrNull()
 
     /**
@@ -158,6 +159,133 @@ object InstantText {
     private const val MOVS_R0_0 = 0x2000
     /** `movs r0, #1; nop`. */
     private val YES = bytes(0x01, 0x20, 0xC0, 0x46)
+
+    /**
+     * The builds whose RenderFont is inlined: what it calls are the font functions, one a font, named by a table in the
+     * ROM (gFontInfos: a pointer, the glyph's size, the colours; 12 bytes a font). Each is the same few lines (note the
+     * font's number in the printer once, then `bl RenderText`), and three of them (FONT_SHORT_COPY_1 to 3) print exactly
+     * what FONT_SHORT does. So those three fonts' entries point at FONT_SHORT's, and the room their functions leave (108
+     * bytes at least, side by side) takes [fontLoop]: the font's own function called until it stops answering "a letter was
+     * printed", as [FONT_CODE] does, stopping at a control code. The other fonts' entries point into it.
+     *
+     * All or nothing: one table in the ROM with the engine's glyph sizes, its first six functions calling one RenderText,
+     * the three copies' entries the same as FONT_SHORT's but for the pointer, their functions side by side and named by
+     * nothing else, and the printer's delay byte read off RenderText's own countdown ([delayByte]: its place moved with the
+     * engine). Monomyth's compiler made one function of them all: null.
+     */
+    internal fun findFonts(rom: LittleEndianReader): Patch? {
+        val n = rom.limit() and 3.inv()
+        fun size(at: Int) = rom.getInt(at + 4) and 0xFFFF
+        fun code(at: Int): Int? = rom.getInt(at).let { p -> (p.toLong() - ROM_BASE - 1).takeIf { p and 1 == 1 && it in 0L until n - 0x100L }?.toInt() }
+        var table = -1
+        var o = 0
+        while (o + FONTS_READ * 12 <= n) {
+            if (size(o) == FONT_SIZES[0] && FONT_SIZES.indices.all { size(o + 12 * it) == FONT_SIZES[it] && code(o + 12 * it) != null }) {
+                if (table >= 0) return null
+                table = o
+            }
+            o += 4
+        }
+        if (table < 0) return null
+        val fns = List(FONTS_READ) { code(table + 12 * it) }
+        val first = fns.take(FONT_SIZES.size).filterNotNull()
+        if (first.distinct().size != FONT_SIZES.size || COPIES.any { c -> (4 until 12).any { rom.get(table + 12 * c + it) != rom.get(table + 12 * SHORT + it) } }) return null
+        fun renders(f: Int) = (f until f + 0x38 step 2).firstOrNull { half(rom, it) and 0xF800 == 0xF000 && half(rom, it + 2) and 0xF800 == 0xF800 }?.let { blTarget(rom, it) }
+        val render = renders(first[0]) ?: return null
+        if (first.any { renders(it) != render } || render !in 0 until n - DELAY_REACH) return null
+        val copies = COPIES.map { first[it] }.sorted()
+        val step = copies[1] - copies[0]
+        if (copies[2] - copies[1] != step || step !in 0x24..0x40 || copies[0] % 4 != 0) return null
+        // Side by side with FONT_SHORT's, before or after: nothing else lies between them.
+        if (first[SHORT] != copies[0] - step && first[SHORT] != copies[2] + step) return null
+        val named = copies.map { (ROM_BASE + it + 1).toInt() }
+        o = 0
+        var words = 0
+        while (o < n) { if (rom.getInt(o) in named) words++; o += 4 }
+        if (words != COPIES.size) return null
+        val delay = delayByte(rom, render) ?: return null
+        val room = 3 * step
+        // The fonts to run through the loop: whatever fits of those whose function is the same few lines.
+        val looped = (listOf(0, 1, SHORT) + (FONT_SIZES.size until FONTS_READ).filter { i -> fns[i]?.let { renders(it) == render && it !in copies } == true })
+            .take((room - LOOP_SIZE) / 8)
+        val code = fontLoop(looped.map { (ROM_BASE + fns[it]!! + 1).toInt() }, delay)
+        val at = copies[0]
+        val writes = (code.indices step 4).map { i -> Write(ROM_BASE + at + i, ByteArray(4) { rom.get(at + i + it) }, code.copyOfRange(i, i + 4)) }
+        val pointers = (looped + COPIES).sorted().map { font ->
+            val e = table + 12 * font
+            val to = (ROM_BASE + at + 4 * looped.indexOf(if (font in COPIES) SHORT else font) + 1).toInt()
+            Write(ROM_BASE + e, ByteArray(4) { rom.get(e + it) }, bytes(to and 0xFF, to shr 8 and 0xFF, to shr 16 and 0xFF, to ushr 24))
+        }
+        return Patch(writes.filter { !it.expect.contentEquals(it.value) } + pointers)
+    }
+
+    /**
+     * The new code for the fonts whose own functions are [fns], Thumb, on a 4-byte boundary:
+     *
+     *     per font: movs r1, #(4 * its place) ; b run
+     *     run: push {r4, r5, lr}  ; movs r4, r0       ; adr r5, functions ; ldr r5, [r5, r1]
+     *     loop: movs r0, r4       ; bl via
+     *           cmp r0, #2        ; beq loop          ; RENDER_REPEAT, as the original
+     *           cmp r0, #0        ; bne done          ; RENDER_FINISH 1, RENDER_UPDATE 3: the game's
+     *           movs r1, #delay   ; strb r0, [r4, r1] ; RENDER_PRINT 0: no wait after a letter
+     *           ldr r1, [r4]      ; ldrb r1, [r1]     ; the next character
+     *           cmp r1, #0xF7     ; bcc loop          ; a plain one: go on; a control code: the game copies the window
+     *     done: pop {r4, r5, pc}  ; via: bx r5
+     *     functions: .word ...
+     */
+    private fun fontLoop(fns: List<Int>, delay: Int): ByteArray {
+        val h = ArrayList<Int>()
+        val run = fns.size * 2
+        fns.indices.forEach { i -> h += 0x2100 or 4 * i; h += 0xE000 or (run - (h.size + 2) and 0x7FF) }
+        val table = run + LOOP_SIZE / 2                                     // in halfwords, on a word
+        h += 0xB530; h += 0x0004
+        h += 0xA500 or (table - (h.size + 2 and 1.inv())) / 2
+        h += 0x586D
+        val loop = h.size
+        h += 0x0020; h += 0xF000; h += 0xF800 or run + VIA - (h.size - 1 + 2)
+        h += 0x2802; h += 0xD000 or (loop - (h.size + 2) and 0xFF)
+        h += 0x2800; h += 0xD100 or (run + VIA - 1 - (h.size + 2))
+        h += 0x2100 or delay; h += 0x5460; h += 0x6821; h += 0x7809
+        h += 0x29F7; h += 0xD300 or (loop - (h.size + 2) and 0xFF)
+        h += 0xBD30; h += 0x4728
+        while (h.size < table) h += 0x46C0
+        fns.forEach { h += it and 0xFFFF; h += it ushr 16 }
+        return ByteArray(h.size * 2) { (h[it / 2] shr 8 * (it and 1)).toByte() }
+    }
+
+    /** The printer's delayCounter in RenderText at [f]: its pause counts it down (`ldrb rX, [r0, #k]; cmp rX, #0; ...;
+     * subs rX, #1; strb rX, [r0, #k]`, the offset in a register where it's past 0x1F). The first one there. */
+    private fun delayByte(rom: LittleEndianReader, f: Int): Int? {
+        for (a in f + 8 until f + DELAY_REACH step 2) {
+            val x = half(rom, a) and 7
+            val dec = half(rom, a)
+            val r = if (dec and 0xF8FF == 0x3801) dec shr 8 and 7 else if (dec and 0xFFC0 == 0x1E40 && dec shr 3 and 7 == x) x else continue
+            val st = half(rom, a + 2)
+            if (st and 7 != r) continue
+            val base = st shr 3 and 7
+            val loaded = (1..8).map { half(rom, a - 2 * it) }
+            if (st and 0xF800 == 0x7000 && loaded.any { it == (st or 0x0800) }) return st shr 6 and 0x1F
+            // strb rX, [rB, rO] with rO last set by a `movs`, and the matching ldrb before it.
+            if (st and 0xFE00 == 0x5400 && loaded.any { it == (st or 0x0800) }) {
+                val off = st shr 6 and 7
+                for (reg in listOf(off, base)) loaded.firstOrNull { it and 0xFF00 == (0x2000 or (reg shl 8)) }?.let { return it and 0xFF }
+            }
+        }
+        return null
+    }
+
+    private fun half(rom: LittleEndianReader, at: Int) = if (at in 0..rom.limit() - 2) rom.getShort(at).toInt() and 0xFFFF else 0
+
+    /** gFontInfos' first six fonts, `maxLetterWidth | maxLetterHeight << 8`: small, normal, short and its three copies. */
+    private val FONT_SIZES = listOf(0x0C05, 0x1006, 0x0E06, 0x0E06, 0x0E06, 0x0E06)
+    private const val SHORT = 2
+    private val COPIES = listOf(3, 4, 5)
+    /** The table is read this far: the narrow fonts follow the braille one (6) and an empty one (9). */
+    private const val FONTS_READ = 14
+    /** [fontLoop]'s bytes without its 8 a font, and its `bx r5`'s halfword after the entries. */
+    private const val LOOP_SIZE = 40
+    private const val VIA = 18
+    private const val DELAY_REACH = 0x700
 
     fun find(rom: LittleEndianReader): Patch? {
         val font = matches(rom, FONT)

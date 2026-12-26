@@ -39,6 +39,8 @@ fun BoxScope.LinkPlayChrome(
     hint: Boolean = linkPlayHint(),
     fast: Boolean,
     onFast: () -> Unit,
+    /** Off while the on-screen controls have an FF of their own. */
+    fastButton: Boolean = true,
     requestLeave: (() -> Unit)? = null,
 ) {
     if (hint) {
@@ -55,7 +57,7 @@ fun BoxScope.LinkPlayChrome(
     requestLeave?.let {
         OptionButton(tk("BACK"), m, onClick = it, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
     }
-    OptionButton(tk("FF"), m, onClick = onFast, emphasis = fast,
+    if (fastButton) OptionButton(tk("FF"), m, onClick = onFast, emphasis = fast,
         modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp))
 }
 

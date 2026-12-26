@@ -22,7 +22,7 @@ const tr = trFor(Astro.url);
 // gamePages.js keeps its text in English: a string, or [text, its {placeholders}].
 const say = (x: string | [string, Record<string, string>]) => (Array.isArray(x) ? tr(x[0], x[1]) : tr(x));
 const releases = await getReleases();
-const latest = releases[0];
+const latest = releases.find((r) => r.apk) ?? releases[0]; // not a hotfix for Windows alone
 const download = latest?.apk ?? '/releases/';
 
 const dir = `/g/${page.slug}`;

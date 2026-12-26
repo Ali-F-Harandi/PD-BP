@@ -1,0 +1,77 @@
+# Pokemon Phoenix Red v2.0, booted from a retail FireRed save (Raheem 34h, projectpokemon 5883): firered_hack.txt (past the
+# quest log recap), then a wild Lv5 of species 25 (setwildbattle; dowildbattle; end: B6 1900 05 0000 B7 02 at 0x0203FF00), run
+# through ScriptContext_SetupScript (0x08069AE5, rev 0's: Phoenix Red kept that code byte for byte); dumped at the action menu.
+wait 120
+press START
+wait 30
+press A
+wait 60
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 60
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+press B
+wait 30
+wait 120
+wait 200
+poke32 0x0203FF00 0x050019B6
+poke32 0x0203FF04 0x02B70000
+call 0x08069AE5 0x0203FF00
+wait 300
+press A
+wait 350
+wait 300

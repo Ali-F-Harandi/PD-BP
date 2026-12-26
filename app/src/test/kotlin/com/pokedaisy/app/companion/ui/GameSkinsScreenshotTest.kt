@@ -102,10 +102,10 @@ class GameSkinsHudScreenshotTest {
         paparazzi.snapshot("hud") { FieldHudScene(style, FieldHudScreenshotTest.wild, true, null, "fr", snap, 0 to 0, false, false, null) }
         paparazzi.snapshot("hud-bag") { FieldHudScene(style, FieldHudScreenshotTest.wild, true, FieldHudPanel.BAG, "fr", snap, 0 to 0, false, false, null) }
         paparazzi.snapshot("hud-quick") {
-            val state = QuickMenuState().apply { trigger(true); items = com.pokedaisy.app.companion.QuickAction.entries; key(MenuKey.RIGHT); key(MenuKey.RIGHT) }
+            val state = QuickMenuState().apply { trigger(true); items = com.pokedaisy.app.companion.QuickAction.entries.filter { it.shown }; key(MenuKey.RIGHT); key(MenuKey.RIGHT) }
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                 FieldHudScene(style, FieldHudScreenshotTest.wild, true, null, "fr", snap, 0 to 0, false, false, null)
-                QuickMenu(state, snap, QuickAll, com.pokedaisy.app.companion.QuickAction.entries.toSet(), FieldHudLook.GAME)
+                QuickMenu(state, snap, QuickAll, com.pokedaisy.app.companion.QuickAction.entries.filter { it.shown }.toSet(), FieldHudLook.GAME)
             }
         }
         paparazzi.snapshot("hud-summary") { FieldHudScene(style, FieldHudScreenshotTest.wild, true, FieldHudPanel.SUMMARY, "fr", snap, 0 to 0, false, false, null) }

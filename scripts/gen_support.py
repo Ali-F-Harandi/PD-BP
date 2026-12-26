@@ -365,11 +365,12 @@ def build_json(platforms, table):
     for name, r in ds.get("reads", {}).items():
         if name not in known:
             bad("platforms.toml: ds-companion", f"reads {name}, which support/games/ doesn't have")
-        for i in set(r["has"]) - set(ids):
+        has = set(r["has"]).union(*r.get("later", {}).values())
+        for i in has - set(ids):
             bad(f"platforms.toml: ds-companion's {name}", f"has {i}, which is no feature")
         for b, lacks in r.get("without", {}).items():
-            if b not in ds["builds"] or set(lacks) - set(r["has"]):
-                bad(f"platforms.toml: ds-companion's {name}", f"without {b}: a build of ds-companion's and features in has")
+            if b not in ds["builds"] or set(lacks) - has:
+                bad(f"platforms.toml: ds-companion's {name}", f"without {b}: a build of ds-companion's and features in has or later")
 
     def on_devices(names):
         return {d: [s for s, b in v["plays"].items() if b in names] for d, v in devices.items() if set(v["plays"].values()) & set(names)}
@@ -383,7 +384,7 @@ def build_json(platforms, table):
         "limits": [{"devices": on_devices(x["builds"]), "state": x["state"], "games": x["games"]} for x in platforms["limit"]],
         "dsCompanion": {"devices": list(on_devices(platforms["ds-companion"]["builds"])),
                         **{k: platforms["ds-companion"][k] for k in ("carts", "hacks", "keeps", "note")},
-                        "reads": {n: {"since": r["since"], "has": r["has"],
+                        "reads": {n: {"since": r["since"], "has": r["has"], "later": r.get("later", {}),
                                       "without": {d: lacks for b, lacks in r.get("without", {}).items() for d in on_devices([b])}}
                                   for n, r in ds.get("reads", {}).items()}},
     }

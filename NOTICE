@@ -92,7 +92,8 @@ The app shows every license below in full under Settings > LICENSES.
   font-exception notices under src/core/io/dsi_font. The app's LICENSES page
   and the experiment packages include these license texts.
 - The Linux DS libretro core (linux/libretro-ds: the NXRedux collection, the
-  libretro cores' zips and the Linux program's packages, never the APK):
+  libretro cores' zips, the Linux program's packages and the Nintendo Switch
+  program, never the APK):
   dsperate-lr (third_party/dsperate-lr), DSperate's libretro wrapper,
   Copyright (C) 2026 dsperate-lr contributors, GNU GPL 3.0 or later -
   https://github.com/thwonp/dsperate-lr. It carries DSperate v3.3.0 as its own
@@ -109,8 +110,8 @@ The app shows every license below in full under Settings > LICENSES.
   Apple silicon and Intel), Copyright (C) 1997-2025 Sam Lantinga, zlib license -
   https://libsdl.org. The app's Contents/Resources/licenses folder has every text.
 - The Nintendo Switch homebrew program (pokedaisy.nro, never the APK) links in,
-  beside the program, mGBA and the app's melonDS engine (above): devkitPro's
-  libnx, Copyright 2017-2018 libnx Authors, ISC license -
+  beside the program, mGBA, the app's melonDS engine, DSperate and its libretro
+  wrapper (above): devkitPro's libnx, Copyright 2017-2018 libnx Authors, ISC license -
   https://github.com/switchbrew/libnx; SDL2 for Switch, Copyright (C)
   1997-2025 Sam Lantinga, zlib license - https://github.com/devkitPro/SDL;
   Mesa's EGL and glapi (devkitPro's switch-mesa), Copyright (C) 1999-2007 Brian
@@ -137,9 +138,10 @@ The app shows every license below in full under Settings > LICENSES.
   same bundled libraries as below).
 - melonadeDS, NeytotheNey's fork of melonDS Android, GNU GPL 3.0 -
   https://github.com/NeytotheNey/melonadeDS (its core: melonDS-android-lib,
-  branch melonade). DS 60 FPS (shared/src/commonMain/cpp/nds/pk_nds_smooth.cpp)
-  is a port of its GPU3D_HalfCamera.cpp's halfway camera, onto PokeDaisy's own
-  hooks in melonDS.
+  branch melonade). DS 60 FPS (shared/src/commonMain/cpp/nds/pk_nds_smooth.cpp,
+  pk_nds_smooth_scene.h and app/src/main/cpp/nds/pk_nds_dsp_smooth.cpp) is a
+  port of its GPU3D_HalfCamera.cpp's halfway camera, onto PokeDaisy's own hooks
+  in melonDS and DSperate.
 - melonDS (third_party/melonds), Copyright (c) melonDS team, GNU GPL 3.0 -
   https://github.com/melonDS-emu/melonDS (source: the submodule's pinned commit,
   with PokeDaisy's changes in third_party/patches/melonds-pokedaisy.patch). Built
@@ -173,7 +175,17 @@ The app shows every license below in full under Settings > LICENSES.
 - Nunito (app/src/main/assets/fonts/Nunito-Medium.ttf, Nunito-SemiBold.ttf, Nunito-ExtraBold.ttf: the MODERN view's text),
   Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito), SIL Open Font License 1.1
   (app/src/main/assets/fonts/LICENSE-Nunito.txt); the variable font's 600 and 800 weights, cut to Latin;
-  the 500 one worked out from those two by scripts/gen_nunito_medium.py.
+  the 500 one worked out from those two by scripts/gen_nunito_medium.py. Nunito and Atkinson Hyperlegible are also built
+  into the Linux, Windows, macOS and Switch programs (linux/modern/modern.cmake) for their MODERN view and smooth fonts.
+- OpenDyslexic (app/src/main/assets/fonts/OpenDyslexic-Regular.otf, OpenDyslexic-Bold.otf: FONT TYPE and GAME FONT),
+  Copyright (c) 2019 Abbie Gonzalez (https://abbiecod.es), with Reserved Font Name OpenDyslexic, SIL Open Font License
+  1.1 (app/src/main/assets/fonts/LICENSE-OpenDyslexic.txt); unchanged.
+- Noto Sans CJK 2.004 (linux/modern/fonts/ModernCJK-JP.otf, ModernCJK-KR.otf, ModernCJK-SC.otf: the desktop and Switch
+  programs' Japanese, Korean and Chinese in the MODERN view), Copyright 2014-2021 Adobe (http://www.adobe.com/),
+  SIL Open Font License 1.1 (linux/modern/fonts/LICENSE-NotoSansCJK.txt); its Regular weight cut to the letters the
+  menus use and renamed by linux/modern/gen_cjk_fonts.py. Noto is a trademark of Google Inc.
+- stb_truetype (linux/modern/stb_truetype.h, v1.26: the desktop programs draw those fonts with it), by Sean Barrett,
+  MIT License or public domain (Unlicense), the reader's choice (linux/modern/stb_truetype-LICENSE.txt).
 - PixelMplus10 (app/src/main/assets/fonts/PixelMplusJP.ttf; website/public/fonts/PixelMplusJP-Text.ttf:
   the website's Japanese), by itouhiro, M+ FONT LICENSE (app/src/main/assets/fonts/LICENSE-PixelMplus.txt);
   cut to Japanese and rescaled by scripts/gen_jp_font.py, cut again to the site's characters by

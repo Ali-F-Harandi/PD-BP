@@ -1,39 +1,25 @@
 ---
 // One release's own page (/releases/<tag>/), laid out like GitHub's (the user's call, 2026-11-29): the card with its name,
-// LATEST / PRE-RELEASE, date and tag, the notes, then its files as rows grouped by platform with their install guides (each
-// a /dl/ link, the download counter), the CIA's QR code and the source, and the releases either side. Releases from GitHub's time have their notes only (their files weren't kept): they point at the newest.
+// LATEST / PRE-RELEASE, date and tag, the notes, then its files (ReleaseFiles.astro) and the releases either side. Releases from GitHub's time have their notes only (their files weren't kept): they point at the newest.
 import Base from '../layouts/Base.astro';
 import Pixel from '../components/Pixel.astro';
-import { formatDate, getReleasePages, markdown, releasePath, FILES_ORIGIN } from '../lib/releases.js';
-import { PLATFORMS, formatSize } from '../lib/downloads.js';
-import { ALTSTORE_BETA_SOURCE_URL, ALTSTORE_SOURCE_URL } from '../lib/links.js';
-import { trFor, langOfPath, DEFAULT_LANG } from '../i18n/index.js';
+import ReleaseFiles from '../components/ReleaseFiles.astro';
+import { filesByPlatform, formatDate, getReleasePages, markdown, releasePath } from '../lib/releases.js';
+import { PLATFORMS } from '../lib/downloads.js';
+import { trFor } from '../i18n/index.js';
 
 const { tag } = Astro.props as { tag: string };
 const tr = trFor(Astro.url);
-const lang = langOfPath(Astro.url.pathname);
-const releases = await getReleasePages();
-const i = releases.findIndex((r) => r.tag === tag);
-const r = releases[i];
-const newer = releases[i - 1];
-const older = releases[i + 1];
+const all = await getReleasePages();
+const r = all.find((x) => x.tag === tag);
+// A hotfix isn't in the list (releases.js): its page has no LATEST and no neighbours, only a way to the release it mends.
+const releases = all.filter((x) => !x.hotfixOf);
+const i = releases.findIndex((x) => x.tag === (r.hotfixOf ?? tag));
+const newer = r.hotfixOf ? releases[i] : releases[i - 1];
+const older = r.hotfixOf ? undefined : releases[i + 1];
 const latest = releases.find((x) => !x.prerelease) ?? releases[0];
 
-const matches = (f: { match: string | ((n: string) => boolean) }, name: string) => (typeof f.match === 'string' ? f.match === name : f.match(name));
-// The release's files under the platform they're for, in the DOWNLOAD cards' order and words.
-const groups = PLATFORMS.filter((p) => !p.soon).map((p) => ({
-  ...p,
-  files: p.files.flatMap((f) => {
-    const a = r.assets.find((x) => matches(f, x.name));
-    return a ? [{ ...a, icon: f.icon, label: f.label }] : [];
-  }),
-})).filter((p) => p.files.length);
-const source = r.assets.find((a) => a.name.endsWith('-source.tar.gz'));
-const qr = r.assets.find((a) => a.name === 'pokedaisy-cia-qr.png');
-const altstore = r.assets.find((a) => a.name === 'source.json') ?? r.assets.find((a) => a.name === 'beta-source.json');
-// A fixed address per channel, never the tag's file: AltStore takes another address for another source.
-const altstoreUrl = altstore ? (r.prerelease ? ALTSTORE_BETA_SOURCE_URL : ALTSTORE_SOURCE_URL) : null;
-const guide = (p: { guide: string; localGuide?: boolean }) => (p.localGuide && lang !== DEFAULT_LANG ? `/${lang}${p.guide}` : p.guide);
+const { count } = filesByPlatform(r.assets, PLATFORMS);
 ---
 <Base title={`PokeDaisy ${r.version} · ${tr('RELEASES')}`} description={tr('Every PokeDaisy release and what changed in it. The app checks for updates itself and installs them for you.')}>
   <section class="block container one">
@@ -50,55 +36,8 @@ const guide = (p: { guide: string; localGuide?: boolean }) => (p.localGuide && l
 
       {r.assets.length > 0 && (
         <section class="assets" data-track-where="releases">
-          <h2 class="pf small">{tr('DOWNLOADS')} <span class="count">{groups.reduce((n, p) => n + p.files.length, 0) + (source ? 1 : 0)}</span></h2>
-          <div class="table">
-            {groups.map((p) => (
-              <div class="group" id={p.id}>
-                <div class="g-head">
-                  <span class="g-name pf"><Pixel name={p.icon} scale={0.334} /> {p.name}</span>
-                  <a class="g-guide" href={guide(p)}><Pixel name="guide" scale={0.5} /> {tr('HOW TO INSTALL')}</a>
-                </div>
-                <ul>
-                  {p.files.map((f) => (
-                    <li>
-                      <a href={f.url} download><Pixel name="download" scale={0.5} /> <span class="name">{f.name}</span></a>
-                      <span class="what tiny muted">{tr(f.label)}</span>
-                      <span class="size tiny muted">{formatSize(f.size)}</span>
-                    </li>
-                  ))}
-                  {p.id === 'ios' && altstore && altstoreUrl && (
-                    <li>
-                      <a href={`altstore://source?url=${encodeURIComponent(altstoreUrl)}`} title={tr('Installs PokeDaisy through AltStore Classic, which keeps it up to date.')}>
-                        <Pixel name="download" scale={0.5} /> <span class="name">{tr('ADD TO ALTSTORE')}</span>
-                      </a>
-                      <span class="what tiny muted">{altstoreUrl}</span>
-                      <span class="size tiny muted">{formatSize(altstore.size)}</span>
-                    </li>
-                  )}
-                </ul>
-                {p.id === '3ds' && qr && (
-                  <figure class="qr">
-                    {/* qrencode draws a module 8 px: shown at half size ("2x"), a module is 4 CSS px, whole device
-                        pixels at 1x, 1.25x, 1.5x and 2x. At a fixed 120 px a module was 3.4 px and its rows came out
-                        uneven. */}
-                    <img srcset={`${FILES_ORIGIN}/${r.tag}/${qr.name}?v=${(qr.sha256 ?? '').slice(0, 8)} 2x`} alt="QR code of pokedaisy.cia" loading="lazy" />
-                    <figcaption class="tiny muted">{tr('Scan it in FBI (Remote Install > Scan QR Code) to install the .cia on the HOME Menu.')}</figcaption>
-                  </figure>
-                )}
-              </div>
-            ))}
-            {source && (
-              <div class="group">
-                <ul>
-                  <li>
-                    <a href={source.url} download><Pixel name="download" scale={0.5} /> <span class="name">{tr('SOURCE CODE')} (tar.gz)</span></a>
-                    <span class="what tiny muted">{source.name}</span>
-                    <span class="size tiny muted">{formatSize(source.size)}</span>
-                  </li>
-                </ul>
-              </div>
-            )}
-          </div>
+          <h2 class="pf small">{tr('DOWNLOADS')} <span class="count">{count}</span></h2>
+          <ReleaseFiles release={r} anchors />
         </section>
       )}
     </article>
@@ -131,26 +70,6 @@ const guide = (p: { guide: string; localGuide?: boolean }) => (p.localGuide && l
   .assets { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 8px; }
   .assets h2 { display: flex; align-items: center; gap: 8px; }
   .count { font-family: var(--font-read); font-size: var(--r-xs); background: var(--surface); border-radius: 999px; padding: 0 8px; }
-  .table { border: 1px solid var(--line); }
-  .group { scroll-margin-top: 80px; }
-  .group + .group { border-top: 1px solid var(--line); }
-  .g-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 6px 10px; background: var(--surface); }
-  .g-name { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-xs); }
-  .g-guide { font-family: var(--font-pixel); font-size: var(--t-xs); display: inline-flex; align-items: center; gap: 8px; }
-  .group ul { list-style: none; margin: 0; padding: 0; }
-  .group li { display: grid; grid-template-columns: minmax(0, auto) 1fr auto; align-items: center; gap: 4px 12px; padding: 6px 10px; }
-  .group li + li { border-top: 1px solid var(--line); }
-  .group li a { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--r-s); text-decoration: none; color: var(--blue); }
-  .group li a:hover .name { text-decoration: underline; }
-  .name { overflow-wrap: anywhere; }
-  .what { overflow-wrap: anywhere; }
-  .size { white-space: nowrap; }
-  .qr { display: flex; align-items: center; gap: 12px; margin: 0; padding: 6px 10px; border-top: 1px solid var(--line); }
-  .qr img { image-rendering: pixelated; background: #fff; min-width: 140px; min-height: 140px; }
   .after { margin-top: 16px; }
   .around { display: flex; justify-content: space-between; margin-top: 20px; font-family: var(--font-pixel); }
-  @media (max-width: 760px) {
-    .group li { grid-template-columns: 1fr auto; }
-    .group li .what { grid-column: 1 / -1; grid-row: 2; }
-  }
 </style>

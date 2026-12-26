@@ -107,6 +107,8 @@ uint32_t pd_gpsp_read8(uint32_t address);
 bool pd_gpsp_write(uint32_t addr, const void* data, size_t len);
 // The cartridge's bytes at [addr] (a game patch, between frames), the recompiled ROM code dropped.
 bool pd_gpsp_rom_write(uint32_t addr, const void* data, size_t len);
+// GAME CLOCK: the cartridge's clock [offset] seconds from the device's.
+void pd_gpsp_set_clock(int64_t offset);
 // The save file (mGBA's layout: the save memory, then a 16-byte clock armGBA and mGBA keep, kept as it was).
 int pd_gpsp_save_dirty(void);
 void pd_gpsp_flush_save(void);

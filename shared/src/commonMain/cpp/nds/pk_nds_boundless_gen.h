@@ -27,3 +27,9 @@ static const PkNdsBoundlessBuild PK_NDS_BOUNDLESS_BUILDS[] = {
     { "Definitive Edition v1.1.0",
       0x7685FF09, 0x1D176000, 0x96790, 0x0, 0xAEAAA, 0xA4462, 0xB19AC, 211, 0xCACF0, 105, 8, 0xBE294, 0xD34, true },
 };
+
+// v1.0's static buffers; a build's are ramShift further on.
+#define PK_NDS_BOUNDLESS_OWNED_MACHINES 0x02207B98u
+#define PK_NDS_BOUNDLESS_DEX_HEADER 0x02208804u
+#define PK_NDS_BOUNDLESS_DEX_DATA 0x02208904u
+static const struct { uint32_t first, last, addr; } PK_NDS_BOUNDLESS_FLAG_BANKS[] = { { 0x3000, 0x33FF, 0x0220B680 }, { 0x3400, 0x3FFF, 0x0220B3E8 } };

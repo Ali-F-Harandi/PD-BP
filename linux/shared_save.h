@@ -11,6 +11,12 @@
 bool shared_saves_find(void);
 void shared_saves_use(bool on);
 
+/* ALSO LOOK IN (SETTINGS > FOLDERS): folders a game's save is looked for in, by its name alone (.sav, then .srm). One found
+ * there is played and saved right there, SHARED SAVES on or off; never a new one. A game with a SAVE FOLDER of its own
+ * (in [savesDir]'s list) isn't looked for. [dirs] is copied. */
+#define SHARED_ALSO_MAX 16
+void shared_saves_also(const char *savesDir, const char *const *dirs, int count);
+
 /* The save of the ROM (or zip) at [romPath], named [romName], there or not yet. 1 = in [out], 0 = not shared, -1 = it
  * can't be used. */
 int shared_save_path(const char *romPath, const char *romName, char *out, size_t size);

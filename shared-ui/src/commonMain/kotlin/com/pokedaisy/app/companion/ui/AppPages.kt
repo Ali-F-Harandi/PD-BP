@@ -34,6 +34,7 @@ import com.pokedaisy.app.GbaControls
 import com.pokedaisy.app.companion.KeyCapture
 import com.pokedaisy.app.companion.i18n.L10n
 import com.pokedaisy.app.companion.i18n.LANGUAGE_AUTO
+import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.theme.DarkMode
 import com.pokedaisy.app.companion.ui.theme.DarkModeSetting
@@ -99,7 +100,7 @@ fun PageSlide(page: Int, modifier: Modifier = Modifier, content: @Composable (In
         targetState = page, modifier = modifier, label = "pages",
         transitionSpec = {
             val from = if (targetState > initialState) way else -way
-            val change = if (com.pokedaisy.app.companion.LightCompanion.on) EnterTransition.None togetherWith ExitTransition.None
+            val change = if (com.pokedaisy.app.companion.ReduceMotion.still) EnterTransition.None togetherWith ExitTransition.None
             // The old page is nearly gone before the new one is clear, so their words don't run together. It barely moves: further, the
             // window cut its first letters.
             else (fadeIn(tween(PAGE_IN_MS, PAGE_WAIT_MS)) + slideInHorizontally(tween(PAGE_WAIT_MS + PAGE_IN_MS)) { from }) togetherWith
@@ -330,6 +331,38 @@ fun SetupRomsPage(s: SetupRomsModel, m: GbaTextMetrics, small: GbaTextMetrics, o
     )
 }
 
+/**
+ * MAKE IT EASIER (Setup's first step): four switches, all off, each at work the moment it's tapped. [readToMe]: READ ALOUD, null on
+ * a host without a voice. [wantsContrast]: the device has high contrast text on, so a line points at ours.
+ */
+@Composable
+fun SetupAccessPage(m: GbaTextMetrics, small: GbaTextMetrics, readToMe: Boolean?, onReadToMe: (Boolean) -> Unit, wantsContrast: Boolean = false) {
+    Heading(tr("MAKE IT EASIER (OPTIONAL)"), m)
+    Para(tr("Turn on what helps you. You can change it any time in SETTINGS > ACCESSIBILITY."), small)
+    // A wide screen is a low one: a size down there, so all four are in sight without scrolling.
+    val low = LocalShortScreen.current
+    BoxWithConstraints {
+        val rows = if (low || maxWidth >= 560.dp) small else m
+        Column {
+            @Composable fun Switch(label: String, on: Boolean, says: String, set: (Boolean) -> Unit) =
+                OptionLine(tr(label), tr(if (on) "ON" else "OFF"), selected = false, rows, subtitle = tr(says), divider = true) { set(!on) }
+            if (readToMe != null) Switch(tk("READ TO ME"), readToMe, "A voice reads what people in the game say", onReadToMe)
+            val fonts = com.pokedaisy.app.companion.ui.theme.AppFonts
+            Switch(tk("BIGGER TEXT"), fonts.currentSize.factor > 1f, "The app's text, not the game's") {
+                fonts.changeSize(if (it) com.pokedaisy.app.companion.ui.theme.AppFontSize.LARGE else com.pokedaisy.app.companion.ui.theme.AppFontSize.DEFAULT)
+            }
+            val contrast = com.pokedaisy.app.companion.ui.theme.HighContrast
+            Switch(tk("HIGH CONTRAST"), contrast.setting, if (wantsContrast) "Your device has it on for its own text" else "Black on white, or white on black in DARK MODE") { contrast.set(it) }
+            val motion = com.pokedaisy.app.companion.ReduceMotion
+            Switch(tk("LESS MOTION"), motion.on, "Nothing slides, bounces or drifts") {
+                // Off again is the device's own say, unless that would keep it on.
+                motion.set(if (it) com.pokedaisy.app.companion.ReduceMotionMode.ON
+                    else if (motion.system) com.pokedaisy.app.companion.ReduceMotionMode.OFF else com.pokedaisy.app.companion.ReduceMotionMode.AUTO)
+            }
+        }
+    }
+}
+
 /** MAKE IT YOURS (Setup's last step): the simplest choices right here ([QuickLook]), and CUSTOMIZE's walk through the whole look. */
 @Composable
 fun SetupLookPage(m: GbaTextMetrics, small: GbaTextMetrics, onCustomize: () -> Unit) {
@@ -467,9 +500,11 @@ fun AppSettingsHome(
     firstRowFocus: FocusRequester = remember { FocusRequester() },
     /** The home list's position, kept by the caller so BACK from a sub-page returns to the same rows. */
     lazy: androidx.compose.foundation.lazy.LazyListState? = null,
+    /** What the search goes through: [rows], and the ones on pages of their own. */
+    searchRows: List<SettingRow> = rows,
     footer: @Composable () -> Unit = {},
 ) {
-    val shown = filterRows(rows, query)
+    val shown = if (query.isBlank()) rows else filterRows(searchRows, query)
     val keyboard = LocalSoftwareKeyboardController.current
     Column(modifier.fillMaxSize()) {
         OptionTextField(

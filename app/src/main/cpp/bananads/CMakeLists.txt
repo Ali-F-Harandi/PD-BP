@@ -37,7 +37,8 @@ execute_process(COMMAND git -C "${BANANADS_DIR}" rev-parse HEAD OUTPUT_VARIABLE 
 # GPU3D hooks, the line-192 hook, the software 3D renderer's column / row range), remade for this melonDS; fast-forward's
 # frame skip for the 3D only and no OpenGL renderer (BananaDS draws with its own engines), and the JIT's Thumb load from PC
 # aligned to a word, and with a base of its own where the literal can't be baked in (the app's melonDS has both too,
-# melonds-pokedaisy-jit.patch). After BananaDS's patches.
+# melonds-pokedaisy-jit.patch). A Pokemon hack under a game code of its own saves to 512 KB, as in melonds-pokedaisy-mmap.patch.
+# After BananaDS's patches.
 set(PK_EXPAND_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/melonds-expand.patch")
 file(SHA1 "${PK_EXPAND_PATCH}" PK_EXPAND_SHA)
 # (a changed patch makes the build configure again, so the copy is remade)

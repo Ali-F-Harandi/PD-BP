@@ -20,6 +20,7 @@ DEFAULTS = {"arm9Offset": 0x1D0DA000, "arm9Size": 0x900A4, "crcFrom": 0, "machin
 WORDS = ("arm9Crc", "arm9Offset", "arm9Size", "crcFrom", "chart", "newSpecies", "itemIconGaps", "itemIconGapCount",
          "newMachines", "machineCount", "machineStride", "itcmInArm9", "ramShift")
 DECIMAL = {"itemIconGapCount", "machineCount", "machineStride"}
+RAM = ("ownedMachines", "dexHeader", "dexData")
 LONG = {"arm9Crc", "arm9Offset", "arm9Size", "ramShift"}   # Build's Long fields
 
 
@@ -41,14 +42,30 @@ def load():
     return [{**DEFAULTS, "gen5Qol": False, **row} for row in rows]
 
 
+def load_ram():
+    with open(SRC, "rb") as f:
+        ram = tomllib.load(f).get("ram", {})
+    if set(ram) != {*RAM, "flagBanks"} or any(len(b) != 3 for b in ram["flagBanks"]):
+        sys.exit(f"[ram] is {', '.join(RAM)} and flagBanks (first, last, address)")
+    return ram
+
+
 def number(k, v):
     return str(v) if k in DECIMAL else f"0x{v:08X}" if k == "arm9Crc" else f"0x{v:X}"
 
 
-def kt_text(rows):
+def upper(k):
+    return "".join("_" + c if c.isupper() else c.upper() for c in k)
+
+
+def kt_text(rows, ram):
     out = [f"// {HEADER}", "package com.pokedaisy.app.companion.data", "",
            "/** Boundless Black 2's build rows (gamedata/nds/boundless.toml); [BoundlessBlack2] names and explains each. */",
-           "internal object BoundlessBuildsGen {"]
+           "internal object BoundlessBuildsGen {",
+           "    // v1.0's static buffers; a build's are Build.ramShift further on."]
+    out += [f"    const val {upper(k)} = 0x{ram[k]:08X}L" for k in RAM]
+    out.append("    val FLAG_BANKS = listOf(" + ", ".join(
+        f"Gen5FlagBank(0x{a:X}, 0x{b:X}, 0x{at:08X}L)" for a, b, at in ram["flagBanks"]) + ")")
     for r in rows:
         out.append(f"    val {r['name']} = BoundlessBlack2.Build(")
         out.append(f'        version = "{r["version"]}", sha1 = BoundlessBlack2.{r["name"]}_SHA1,')
@@ -58,19 +75,23 @@ def kt_text(rows):
     return "\n".join(out + ["}"]) + "\n"
 
 
-def c_text(rows):
+def c_text(rows, ram):
     out = [f"// {HEADER}", "#pragma once", "", "#include <stdint.h>", "", "struct PkNdsBoundlessBuild {",
            "    const char* version;", "    uint32_t " + ", ".join(WORDS) + ";", "    bool gen5Qol;", "};", "",
            "static const PkNdsBoundlessBuild PK_NDS_BOUNDLESS_BUILDS[] = {"]
     for r in rows:
         out.append(f'    {{ "{r["version"]}",')
         out.append("      " + ", ".join(number(k, r[k]) for k in WORDS) + f", {'true' if r['gen5Qol'] else 'false'} }},")
-    return "\n".join(out + ["};"]) + "\n"
+    out += ["};", "", "// v1.0's static buffers; a build's are ramShift further on."]
+    out += [f"#define PK_NDS_BOUNDLESS_{upper(k)} 0x{ram[k]:08X}u" for k in RAM]
+    out.append("static const struct { uint32_t first, last, addr; } PK_NDS_BOUNDLESS_FLAG_BANKS[] = { " + ", ".join(
+        f"{{ 0x{a:X}, 0x{b:X}, 0x{at:08X} }}" for a, b, at in ram["flagBanks"]) + " };")
+    return "\n".join(out) + "\n"
 
 
 def main():
-    rows = load()
-    files = {KT_OUT: kt_text(rows), C_OUT: c_text(rows)}
+    rows, ram = load(), load_ram()
+    files = {KT_OUT: kt_text(rows, ram), C_OUT: c_text(rows, ram)}
     if "--check" in sys.argv:
         stale = [p for p, t in files.items() if not os.path.exists(p) or open(p, encoding="utf-8").read() != t]
         if stale:

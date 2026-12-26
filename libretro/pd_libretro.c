@@ -31,6 +31,9 @@
 #include "pd_spoilers.h"
 #include "pd_tr.h"
 #include "pd_qol.h"
+#include "pd_gb_patches.h"
+#include "pd_uncaught.h"
+#include "pd_wide_look.h"
 #include "pd_shiny_odds.h"
 #include "pd_best_effort.h"
 #include "pd_engine_sites.h"
@@ -70,6 +73,8 @@
 #include "../3ds/host/pd_rom_options.h"
 #include "pd_settings.h"
 #include "pd_ui.h"
+#include "pd_modern.h"
+#include "pd_look_lend.h"
 #include "pd_ui_internal.h"
 #include "pd_wings.h"
 #include <math.h>
@@ -294,7 +299,7 @@ static unsigned gameW, gameH;
 
 static char message[400];
 static int messageFrames;
-static char pdStateRoot[1050] = "."; // the save folder's parent: the host's states/<ROM>.ss
+static char pdStates[1100] = "./states"; // the host's states folder (<ROM>.ss): PD_ENV_GET_STATES_DIR's, else states beside the save folder
 static char pdGamePath[1050];
 static bool quickFf;
 static bool playbackHost; // the host answered PD_ENV_SET_PLAYBACK: the SDL frontends own FF speed, volume, mute and rewind
@@ -306,7 +311,9 @@ RETRO_API size_t retro_serialize_size(void);
 RETRO_API bool retro_serialize(void *data, size_t size);
 RETRO_API bool retro_unserialize(const void *data, size_t size);
 RETRO_API void retro_get_system_av_info(struct retro_system_av_info *info);
+static bool noticeCorner; // the notice up is the small one at the top right (uncaught_tick)
 static void notice(const char *s) {
+  noticeCorner = false;
   snprintf(message, sizeof message, "%s", s);
   messageFrames = 90;
   fprintf(stderr, "pokedaisy: %s\n", s);
@@ -326,7 +333,7 @@ static bool quick_state_path(char *out, size_t n) {
 #else
   const char *suffix = "";
 #endif
-  snprintf(out, n, "%s/states/%s%s.ss", pdStateRoot[0] ? pdStateRoot : ".", base, suffix);
+  snprintf(out, n, "%s/%s%s.ss", pdStates, base, suffix);
   return true;
 }
 static bool quick_state_exists(void) {
@@ -592,6 +599,9 @@ static void draw_game_fast(void) {
     const int ws = canvasScale; // wide_window's pixels: 1:1 (ZOOM's canvas is shown smaller by the frontend)
     int wx = (CW - (int)wideW * ws) / 2, wy = (CH - (int)wideH * ws) / 2;
     side_bars_fill(wx, wy, (int)wideW, (int)wideH, out565);
+    // The canvas can have shrunk since this view was made (ASPECT to ORIGINAL): only the columns that are on it.
+    const unsigned x0 = wx < 0 ? (unsigned)((-wx + ws - 1) / ws) : 0;
+    const unsigned x1 = wx + (int)wideW * ws > CW ? (unsigned)((CW - wx) / ws) : wideW;
     for (unsigned y = 0; y < wideH; y++) {
       int cy = wy + (int)y * ws;
       if (cy < 0 || cy + ws > CH)
@@ -599,13 +609,13 @@ static void draw_game_fast(void) {
       uint16_t *row = out565 + (size_t)cy * CW + wx;
       const uint32_t *src = wideFrame + (size_t)y * wideW;
       if (ws == 1) {
-        row_to565(row, src, wideW);
+        row_to565(row + x0, src + x0, x1 - x0);
       } else {
-        for (unsigned x = 0; x < wideW; x++)
+        for (unsigned x = x0; x < x1; x++)
           for (int j = 0; j < ws; j++)
             row[x * ws + j] = xbgr_to565(src[x]);
         for (int k = 1; k < ws; k++)
-          memcpy(row + (size_t)k * CW, row, (size_t)wideW * ws * sizeof *row);
+          memcpy(row + (size_t)k * CW + x0 * ws, row + x0 * ws, (size_t)(x1 - x0) * ws * sizeof *row);
       }
     }
     return;
@@ -738,10 +748,18 @@ static void dim(int alpha) {
 /* Convert and hand the finished canvas to the frontend. */
 // Only a gameplay frame at the current geometry may be repeated.
 static bool canDupe, haveGameFrame, repeatedFrame;
+static int frameFine = 1; // the companion filling the picture at the panel's pixels (fill_fine): its frame that much larger
 static bool companion; // over the game, or alone: its notices go at the top, clear of the buttons below
 static bool companionClosing; // closed and its button still held: the game stays paused, so the press never reaches it
 static void present(void) {
-  if (messageFrames > 0) {
+  if (messageFrames > 0 && noticeCorner && !companion) {
+    // UNCAUGHT ALERT's, in a battle: a small box at the top right, clear of the battle's own text (as the 3DS's notices).
+    int w = pd_text_width(message) + 12;
+    w = w > CW - 8 ? CW - 8 : w;
+    pd_fill(&canvas, CW - w - 4, 4, w, 20, 0x181818);
+    pd_text_fit(&canvas, CW - w + 2, 6, w - 12, message, 0xffffff, PD_NO_SHADOW);
+    messageFrames--;
+  } else if (messageFrames > 0) {
     // One line; a longer one (why a game kit wasn't used) wraps, up to four.
     const int lines = pd_text_wrap(NULL, 10, 0, CW - 20, 16, 4, message, 0xffffff, PD_NO_SHADOW);
     const int tall = lines < 2 ? 24 : 8 + 16 * lines;
@@ -753,10 +771,14 @@ static void present(void) {
       pd_text_wrap(&canvas, 10, ny + 4, CW - 20, 16, 4, message, 0xffffff, PD_NO_SHADOW);
     messageFrames--;
   }
-  if (!direct565)
-    for (size_t i = 0; i < (size_t)CW * CH; i++)
+  const int f = frameFine > 1 ? frameFine : 1; // the companion filling the picture at the panel's pixels (fill_fine)
+  if (!direct565 || f > 1)
+    for (size_t i = 0; i < (size_t)CW * CH * f * f; i++)
       out565[i] = to565(cvs[i]);
-  realVideo(out565, (unsigned)CW, (unsigned)CH, (size_t)CW * 2);
+  realVideo(out565, (unsigned)(CW * f), (unsigned)(CH * f), (size_t)CW * f * 2);
+  if (f > 1)
+    pd_canvas_init(&canvas, CW, CH, cvs);
+  frameFine = 1;
   direct565 = false;
   repeatedFrame = false;
 }
@@ -830,12 +852,16 @@ static unsigned shortcut_mask(void) {
   return m;
 }
 
+/* HIDE BATTLE MENU (the 3DS's pd_session.c menu_steer): the D-pad taken from the game while its action menu is hidden. */
+static unsigned menuSteerTakes;
+
 /* What mGBA reads while its frame runs. */
 static int16_t masked_input(unsigned port, unsigned device, unsigned index, unsigned id) {
   if (port != 0 || device != RETRO_DEVICE_JOYPAD)
     return 0;
   unsigned keys = shortcutExclusive ? shortcutKeys :
       (((maskGame ? 0 : held & ~(shortcutBlocked | shortcut_mask())) | (gameKeyFrames > 0 ? gameKeys : 0)) ^ autoRunFlip);
+  keys &= ~menuSteerTakes;
   // TURBO A / TURBO B: held down, the button is pressed every other frame, as the app's turbo does, so a menu that wants
   // a release between presses still advances.
   if (!maskGame && settings.turboA && (keys & 1u << A) && (heldFrames[A] & 1)) keys &= ~(1u << A);
@@ -861,17 +887,22 @@ static struct pd_game game;
 static struct pd_rom_write tmsWrites[PD_TM_SITES_MAX], textWrites[PD_TEXT_WRITES_MAX];
 static struct pd_rom_write beepWrites[PD_QUIET_WRITES_MAX], poisonWrites[PD_QUIET_WRITES_MAX];
 static int tmsCount, textCount, beepCount, poisonCount;
+static bool tmsKept; // the hack keeps its TMs by itself (pd_tms_kept): the row reads ON, greyed
 // ALWAYS CATCH / EASY FISHING (pd_rom_options.c): ALWAYS CATCH is in while catchIn (catch_tick: never in a Nuzlocke run).
 static struct pd_rom_write catchWrites[1], fishWrites[PD_FISHING_WRITES];
 static int catchCount, fishCount;
 static bool catchIn;
 static struct pd_rom_write hmWrites[PD_HM_WRITES_MAX];
 static int hmCount;
+static struct pd_rom_write wildGate; // WILD ENCOUNTERS OFF in a game with no switch of its own for it
+static int wildGateCount;
 static struct pd_qol_exp expShare;
-static bool expShareOk;
+static bool expShareOk, expShareByGame; // by the game: it pays its whole party by itself, the row reads ON
+static unsigned snapSerial; // counts the snapshots read (UNCAUGHT ALERT takes each once)
 /* LEVEL CAP (the app's LevelCap): getexp's two level checks, rewritten for the next boss's top level while it's on. */
 static struct pd_qol_level_cap levelCapSites;
 static bool levelCapOk;
+static uint32_t levelCapOwn[2]; // the game's own level cap's places (pd_qol_challenge_cap)
 static int levelCapNow; // the cap written into the ROM, 0 = the game's own checks
 static struct pd_qol_ball ballFns; // LAST BALL's functions (ball_tick)
 static bool ballOk;
@@ -923,13 +954,100 @@ static void rom_options_apply(void) {
   rom_writes_apply(beepWrites, beepCount, !settings.lowHpBeep);
   rom_writes_apply(poisonWrites, poisonCount, !settings.fieldPoison);
   rom_writes_apply(hmWrites, hmCount, settings.noHms);
+  rom_writes_apply(&wildGate, wildGateCount, settings.wildOff);
   rom_writes_apply(expShare.writes, expShare.count, settings.expShare);
   rom_writes_apply(fishWrites, fishCount, settings.easyFishing);
 }
 static struct pd_ui ui;
 static struct pd_snapshot snap;
+static struct pd_binput gameInput;
 static struct pd_host_info host;
 static struct pd_achievements achievementData;
+#ifndef PD_ARMGBA
+/* A Game Boy game's QUALITY OF LIFE (pd_gb_patches.h: the app's GbGamePatches), the 3DS's pd_helpers.c gb_sync: small edits
+ * of the cart's own code through mGBA's GBPatch8 (pk_cheats_patch), found once at load, taken out all together and the
+ * wanted ones put back in. `data` keeps the file's own bytes (mGBA copies the ROM at the first patch), so the companion and
+ * the hashes never see them. Keep the rules in step. */
+enum { GB_TEXT, GB_TMS, GB_BEEP, GB_POISON, GB_EXP, GB_RUN, GB_CATCH, GB_FISH, GB_HM, GB_PATCHES };
+static struct pd_gb_patches gbPatches;
+static unsigned gbHave, gbIn; // a bit each: the game has it, it's in now
+static const struct pd_gb_patch *gb_patch_at(int i) {
+  const struct pd_gb_patch *all[GB_PATCHES] = {&gbPatches.text, &gbPatches.tms, &gbPatches.beep, &gbPatches.poison, &gbPatches.exp,
+                                               &gbPatches.run, &gbPatches.catchAll, &gbPatches.fish, &gbPatches.hm};
+  return all[i];
+}
+static void gb_options_find(const void *rom, size_t len, bool on) {
+  gbHave = gbIn = 0;
+  if (!on || !pd_gb_patches_find(rom, len, game.sha1, &gbPatches))
+    return;
+  for (int i = 0; i < GB_PATCHES; i++)
+    if (gb_patch_at(i)->count)
+      gbHave |= 1u << i;
+  if (!gbPatches.expFlags)
+    gbHave &= ~(1u << GB_EXP);
+}
+static void gb_options_host(void) {
+  if (!gbHave)
+    return;
+  host.textSupported = gbHave >> GB_TEXT & 1;
+  host.tmsSupported = gbHave >> GB_TMS & 1;
+  host.lowHpBeepSupported = gbHave >> GB_BEEP & 1;
+  host.fieldPoisonSupported = gbHave >> GB_POISON & 1;
+  host.expShareSupported = gbHave >> GB_EXP & 1;
+  host.runningShoesSupported = gbHave >> GB_RUN & 1;
+  host.alwaysCatchSupported = gbHave >> GB_CATCH & 1;
+  host.easyFishingSupported = gbHave >> GB_FISH & 1;
+  host.noHmsSupported = gbHave >> GB_HM & 1;
+}
+/* Each frame, between two of the game's: nothing to do until a setting (or a NUZLOCKE run) changed. */
+static void gb_options_sync(void) {
+  unsigned want = 0;
+  if (settings.instantText) want |= 1u << GB_TEXT;
+  if (settings.reusableTms) want |= 1u << GB_TMS;
+  if (!settings.lowHpBeep) want |= 1u << GB_BEEP;
+  if (!settings.fieldPoison) want |= 1u << GB_POISON;
+  if (settings.expShare) want |= 1u << GB_EXP;
+  if (settings.runningShoes) want |= 1u << GB_RUN;
+  if (settings.alwaysCatch && !host.nuzlockeOn) want |= 1u << GB_CATCH; // never in a NUZLOCKE run
+  if (settings.easyFishing) want |= 1u << GB_FISH;
+  if (settings.noHms) want |= 1u << GB_HM;
+  while ((want &= gbHave) != gbIn) {
+    if (gbIn)
+      pk_cheats_unpatch(core);
+    gbIn = 0;
+    for (int i = 0; i < GB_PATCHES; i++) {
+      if (!(want >> i & 1))
+        continue;
+      const struct pd_gb_patch *p = gb_patch_at(i);
+      bool all = true;
+      for (int k = 0; k < p->count && all; k++) {
+        const struct pd_gb_write *w = &p->w[k];
+        all = pk_cheats_patch(core, PK_GB_ROM_TAG + w->expectOff, w->expect, w->expectLen, PK_GB_ROM_TAG + w->off, w->value, w->len);
+      }
+      if (all) {
+        gbIn |= 1u << i;
+        continue;
+      }
+      gbHave &= ~(1u << i); // the cart's bytes weren't the ones expected: left out from now on, the rest put in again
+      pk_cheats_unpatch(core);
+      gbIn = 0;
+      break;
+    }
+  }
+}
+static bool gb_catch_in(void) { return gbIn >> GB_CATCH & 1; }
+static void gb_options_end(void) {
+  if (gbIn && core)
+    pk_cheats_unpatch(core); // the cart's own bytes back before its core goes
+  gbHave = gbIn = 0;
+}
+#else
+static void gb_options_find(const void *rom, size_t len, bool on) { (void)rom, (void)len, (void)on; }
+static void gb_options_host(void) {}
+static void gb_options_sync(void) {}
+static void gb_options_end(void) {}
+static bool gb_catch_in(void) { return false; }
+#endif
 static void level_cap_tick(void) {
   if (!host.levelCapSupported) {
     if (levelCapNow) level_cap_write(0);
@@ -992,6 +1110,103 @@ static char gameSettingsPath[1100];
 static char gameSettingsKeys[700];
 static void settings_store(void);
 static char pdDir[1050]; // <save dir>/pokedaisy: settings.ini and FLIGHT AREA's seen maps ("" = none)
+/* What the option patches' finders found in a ROM, kept per game (<pdDir>/finds-<sha1>) once they ran: together they read a 32 MB hack
+ * some twenty times over, a second or more of every start on a slow handheld. A finder that changes what it finds bumps
+ * FINDS_VERSION. Only ever used where the ROM still holds what each write expects, so an odd file is a new search. */
+#define FINDS_VERSION 1
+struct pd_finds {
+  uint32_t version, bytes, romLen;
+  int32_t gated; // the WILD ENCOUNTERS patch was looked for (no switch known)
+  int32_t tms, text, beep, poison, hm, ball, fish, wild, expOk, expByGame;
+  struct pd_rom_write tmsW[PD_TM_SITES_MAX], textW[PD_TEXT_WRITES_MAX], beepW[PD_QUIET_WRITES_MAX], poisonW[PD_QUIET_WRITES_MAX],
+      hmW[PD_HM_WRITES_MAX], ballW[1], fishW[PD_FISHING_WRITES], wildW[1];
+  struct pd_qol_exp exp;
+  uint32_t cap[2]; // LEVEL CAP by the game's own challenge option
+};
+static bool finds_hold(const struct pd_rom_write *w, int32_t n, int max, const uint8_t *rom, size_t len) {
+  if (n < 0 || n > max)
+    return false;
+  for (int32_t i = 0; i < n; i++) {
+    const uint32_t at = w[i].addr - 0x08000000u;
+    if (w[i].len <= 0 || (size_t)w[i].len > sizeof w[i].expect || w[i].addr < 0x08000000u || (size_t)at + (size_t)w[i].len > len ||
+        memcmp(rom + at, w[i].expect, (size_t)w[i].len))
+      return false;
+  }
+  return true;
+}
+static bool finds_path(char *path, size_t size) {
+  if (!*pdDir || strlen(game.sha1) != 40)
+    return false;
+  return snprintf(path, size, "%s/finds-%s", pdDir, game.sha1) < (int)size;
+}
+static bool finds_read(struct pd_finds *k, bool gated, const uint8_t *rom, size_t len) {
+  char path[1150];
+  FILE *f = finds_path(path, sizeof path) ? fopen(path, "rb") : NULL;
+  if (!f)
+    return false;
+  const bool whole = fread(k, 1, sizeof *k, f) == sizeof *k && fgetc(f) == EOF;
+  fclose(f);
+  return whole && k->version == FINDS_VERSION && k->bytes == sizeof *k && k->romLen == len && k->gated == gated &&
+         finds_hold(k->tmsW, k->tms, PD_TM_SITES_MAX, rom, len) && finds_hold(k->textW, k->text, PD_TEXT_WRITES_MAX, rom, len) &&
+         finds_hold(k->beepW, k->beep, PD_QUIET_WRITES_MAX, rom, len) && finds_hold(k->poisonW, k->poison, PD_QUIET_WRITES_MAX, rom, len) &&
+         finds_hold(k->hmW, k->hm, PD_HM_WRITES_MAX, rom, len) && finds_hold(k->ballW, k->ball, 1, rom, len) &&
+         finds_hold(k->fishW, k->fish, PD_FISHING_WRITES, rom, len) && finds_hold(k->wildW, k->wild, 1, rom, len) &&
+         finds_hold(k->exp.writes, k->exp.count, 2, rom, len) &&
+         (!k->expOk || (k->exp.sent >= 0x02000000u && k->exp.sent < 0x0203FFFFu && k->exp.getexp < len));
+}
+static void finds_write(const struct pd_finds *k) {
+  char path[1150], temp[1160];
+  if (!finds_path(path, sizeof path))
+    return;
+  snprintf(temp, sizeof temp, "%s.tmp", path);
+  FILE *f = fopen(temp, "wb");
+  if (!f)
+    return;
+  bool ok = fwrite(k, 1, sizeof *k, f) == sizeof *k;
+  ok = fclose(f) == 0 && ok;
+  if (ok) {
+    remove(path); // Windows' rename doesn't replace
+    ok = rename(temp, path) == 0;
+  }
+  if (!ok)
+    remove(temp);
+}
+static void finds_load(const uint8_t *rom, size_t len) {
+  static struct pd_finds k; // too big for a handheld's stack
+  const bool gated = game.cfg && !wildSwitch;
+  if (!finds_read(&k, gated, rom, len)) {
+    memset(&k, 0, sizeof k);
+    k.version = FINDS_VERSION;
+    k.bytes = sizeof k;
+    k.romLen = (uint32_t)len;
+    k.gated = gated;
+    k.tms = pd_reusable_tm_find(rom, len, k.tmsW);
+    k.text = pd_instant_text_find(rom, len, k.textW);
+    k.beep = pd_low_hp_beep_find(rom, len, k.beepW);
+    k.poison = pd_field_poison_find(rom, len, k.poisonW);
+    k.hm = pd_qol_no_hms_find(rom, len, k.hmW, PD_HM_WRITES_MAX);
+    bool byGame = false;
+    k.expOk = pd_qol_exp_find(rom, len, &k.exp, &byGame);
+    k.expByGame = byGame;
+    if (!k.exp.getexp)
+      pd_qol_challenge_cap(rom, len, k.cap);
+    k.ball = pd_always_catch_find(rom, len, k.ballW);
+    k.fish = pd_easy_fishing_find(rom, len, k.fishW);
+    if (gated)
+      k.wild = pd_wild_gate_at(rom, len, pd_wild_gate_find(rom, len), k.wildW);
+    finds_write(&k);
+  }
+  memcpy(tmsWrites, k.tmsW, sizeof k.tmsW), tmsCount = k.tms;
+  memcpy(textWrites, k.textW, sizeof k.textW), textCount = k.text;
+  memcpy(beepWrites, k.beepW, sizeof k.beepW), beepCount = k.beep;
+  memcpy(poisonWrites, k.poisonW, sizeof k.poisonW), poisonCount = k.poison;
+  memcpy(hmWrites, k.hmW, sizeof k.hmW), hmCount = k.hm;
+  memcpy(catchWrites, k.ballW, sizeof k.ballW), catchCount = k.ball;
+  memcpy(fishWrites, k.fishW, sizeof k.fishW), fishCount = k.fish;
+  wildGate = k.wildW[0], wildGateCount = k.wild;
+  expShare = k.exp, expShareOk = k.expOk != 0, expShareByGame = k.expByGame != 0;
+  memcpy(levelCapOwn, k.cap, sizeof k.cap);
+}
 /* The settings written back: through the game's own file while a game has one (SETTINGS FOR), else settings.ini. */
 static void settings_store(void) {
   if (*gameSettingsPath) {
@@ -1022,11 +1237,7 @@ static bool pickGuess; // BEST EFFORT's guess is the running game (the pick sect
 #define TRADE_MON_SIZE 100
 #define EVO_MODE_TRADE 1
 static bool tradeEvoOk;
-static int hatchCounterOff; // QUICK HATCH: the daycare's step counter in SaveBlock1, 0 = not offered
-// Heart and Soul v2.0.6 (the app's FIELD_ITEMS_HEART_AND_SOUL): the counter is a u32 that hatches past 255, and its
-// MON_DATA_IS_EGG is 54 (not the shifted 45).
-static bool hatchCounterU32;
-static int hatchEggField;
+static struct pd_hatch hatch; // QUICK HATCH: what this game needs for it, counter 0 = not offered
 static char nuzPath[1200];
 static char nuzText[48 * 1024];
 static char cheatText[64 * 1024];
@@ -1080,12 +1291,13 @@ static bool cheats_any_enabled(const char *text) {
   return false;
 }
 
+static uint8_t builtIn; // CHEATS' BUILT IN ones that are on (PD_CHEAT_*), this game's (builtin_tick)
 static void cheats_apply(void) {
   if (!core)
     return;
   const bool on = settings.cheats && hasCheatFile;
   // RetroAchievements idle while one runs: the host hears it from here, as the cheats go in or out.
-  bool active = on && cheats_any_enabled(cheatText);
+  bool active = (on && cheats_any_enabled(cheatText)) || (settings.cheats && builtIn);
   if (realEnv)
     realEnv(PD_ENV_SET_CHEATS_ACTIVE, &active);
 #ifdef PD_ARMGBA
@@ -1114,6 +1326,192 @@ static void cheats_load(void) {
   cheatText[n] = 0;
   hasCheatFile = n > 0;
   host.hasCheats = hasCheatFile;
+}
+
+/* CHEATS' BUILT IN (the app's BuiltInCheats; the 3DS's pd_helpers.c, keep in step), a GBA game's way: no code to find, the
+ * game's own memory as the companion maps it, each this game's own and only while CHEATS is ON. INFINITE HP: gBattleMons[0] /
+ * [2]'s HP back to full each frame while above 0 (a hit bigger than its whole HP still knocks it out); INFINITE PP: a move's
+ * PP back to what it had as the Pokemon came out; both in its party record too (pd_party_refill); MAX MONEY: SaveBlock1's money held at the most the game allows, stored as
+ * the game stores it, which its save keeps once the game saves. */
+static uint8_t builtInWho[2][PD_BATTLER_WHO], builtInPp[2][4];
+static bool builtInKept[2];
+static unsigned builtInFrames; // of this battle (PD_PARTY_REFILL_EVERY)
+static bool builtin_path(char *path, size_t len) {
+  return *pdDir && game.sha1[0] && snprintf(path, len, "%s/builtin-%s", pdDir, game.sha1) < (int)len;
+}
+static void builtin_load(void) {
+  const struct pd_config *cfg = game.cfg;
+  uint8_t can = 0;
+  if (PD_BE_IS_GBA() && cfg && !game.blocked) {
+    if (cfg->battleMons)
+      can |= PD_CHEAT_HP | PD_CHEAT_PP;
+    if (!cfg->moneyUnknown && cfg->saveBlock1Ptr && cfg->saveBlock2Ptr)
+      can |= PD_CHEAT_MONEY;
+  }
+  int on = 0;
+  char path[1200];
+  FILE *f = can && builtin_path(path, sizeof path) ? fopen(path, "r") : NULL;
+  if (f) {
+    if (fscanf(f, "%d", &on) != 1)
+      on = 0;
+    fclose(f);
+  }
+  host.builtInCheats = can;
+  host.builtInOn = builtIn = (uint8_t)on & can;
+  builtInKept[0] = builtInKept[1] = false;
+}
+static void builtin_flip(int bit) {
+  if (!(host.builtInCheats & bit))
+    return;
+  host.builtInOn = builtIn ^= (uint8_t)bit;
+  char path[1200];
+  FILE *f = builtin_path(path, sizeof path) ? fopen(path, "w") : NULL;
+  if (f) {
+    fprintf(f, "%d\n", builtIn);
+    fclose(f);
+  }
+  cheats_apply(); // RetroAchievements hear it
+}
+static bool builtin_block(uint32_t at, uint32_t *out) {
+  if (game.cfg->staticSaveBlocks)
+    *out = at;
+  else if (!pd_lr_read_memory(core, at, out, 4))
+    return false;
+  return *out >= 0x02000000u && *out < 0x04000000u;
+}
+static void builtin_tick(void) {
+  if (!builtIn || !settings.cheats)
+    return;
+  const struct pd_config *cfg = game.cfg;
+  if (!snap.valid || !snap.inBattle)
+    builtInKept[0] = builtInKept[1] = false, builtInFrames = 0;
+  if ((builtIn & (PD_CHEAT_HP | PD_CHEAT_PP)) && snap.valid && snap.inBattle) {
+    const struct pd_battle_layout *l = cfg->battleLayout ? cfg->battleLayout : &pd_battle_layout_vanilla;
+    uint8_t mon[256];
+    const bool party = builtInFrames++ % PD_PARTY_REFILL_EVERY == 0;
+    for (int k = 0; k < 2 && l->size <= (int)sizeof mon; k++) {
+      const uint32_t base = cfg->battleMons + (uint32_t)(k * 2) * (uint32_t)l->size;
+      if (!pd_lr_read_memory(core, base, mon, (size_t)l->size) || !((mon[l->species] | mon[l->species + 1] << 8) & l->speciesMask))
+        continue;
+      if (builtIn & PD_CHEAT_HP) {
+        const unsigned hp = mon[l->hp] | mon[l->hp + 1] << 8, max = mon[l->maxHp] | mon[l->maxHp + 1] << 8;
+        if (hp > 0 && hp < max)
+          pd_lr_write_memory(core, base + (uint32_t)l->hp, mon + l->maxHp, 2);
+      }
+      // A Pokemon switched in is another one: its PP as it came out is what's kept.
+      uint8_t who[PD_BATTLER_WHO];
+      pd_battler_who(l, mon, who);
+      if (!builtInKept[k] || memcmp(who, builtInWho[k], sizeof who)) {
+        memcpy(builtInWho[k], who, sizeof who);
+        memcpy(builtInPp[k], mon + l->pp, 4);
+        builtInKept[k] = true;
+      }
+      for (int m = 0; m < 4; m++) // PP that went up (an Ether)
+        if (mon[l->pp + m] > builtInPp[k][m])
+          builtInPp[k][m] = mon[l->pp + m];
+      if (party) {
+        // Its record in the party, which is what's left of it after the battle. Not a battler at 0 HP: the game is about to put
+        // that in its record.
+        uint32_t at;
+        struct pd_party_patch fix[3];
+        const bool hp = (builtIn & PD_CHEAT_HP) && (mon[l->hp] | mon[l->hp + 1] << 8) > 0;
+        const int n = pd_party_refill(cfg, mon, k * 2, builtIn & PD_CHEAT_PP ? builtInPp[k] : NULL, hp, pd_lr_read_memory, core, &at, fix);
+        for (int i = 0; i < n; i++)
+          pd_lr_write_memory(core, at + (uint32_t)fix[i].off, fix[i].bytes, (size_t)fix[i].size);
+      }
+      if (!(builtIn & PD_CHEAT_PP))
+        continue;
+      uint8_t fixed[4];
+      bool low = false;
+      for (int m = 0; m < 4; m++) {
+        fixed[m] = mon[l->pp + m] > builtInPp[k][m] ? mon[l->pp + m] : builtInPp[k][m];
+        low |= fixed[m] != mon[l->pp + m];
+      }
+      if (low)
+        pd_lr_write_memory(core, base + (uint32_t)l->pp, fixed, 4);
+    }
+  }
+  uint32_t sb1, sb2, key = 0, money;
+  if ((builtIn & PD_CHEAT_MONEY) && builtin_block(cfg->saveBlock1Ptr, &sb1) && builtin_block(cfg->saveBlock2Ptr, &sb2) &&
+      (cfg->encryptionKeyOff < 0 || pd_lr_read_memory(core, sb2 + (uint32_t)cfg->encryptionKeyOff, &key, 4)) &&
+      pd_lr_read_memory(core, sb1 + cfg->moneyOff, &money, 4)) {
+    const uint32_t want = (cfg->maxMoney ? cfg->maxMoney : 999999u) ^ key;
+    if (money != want)
+      pd_lr_write_memory(core, sb1 + cfg->moneyOff, &want, 4);
+  }
+}
+
+/* HIDE BATTLE MENU (the app's syncBattleMenuHide; the 3DS's pd_session.c, keep in step): with the companion on a second
+ * screen, the game's action and move menus are left off its picture (pk_wide.c finds them by their shape each frame), the
+ * companion's battle buttons show the game's own cursor, and the D-pad moves it round their layout. FireRed, LeafGreen
+ * and Emerald's engine. armGBA's renderer can't be hooked: its edit goes in before the frame and out after it. */
+static bool menuHideOk;
+static unsigned menuSteerWas;
+static void menu_hide_setup(bool plain) {
+  const struct pd_config *cfg = game.cfg;
+  menuHideOk = PD_BE_IS_GBA() && !plain && cfg && cfg->actionCursor && cfg->moveCursor && cfg->battleTypeFlags &&
+               (!strncmp(game.code, "BPR", 3) || !strncmp(game.code, "BPG", 3) || !strncmp(game.code, "BPE", 3) ||
+                !strncmp(game.code, "PUV", 3)) &&
+               (game.retail || game.guide == PD_GUIDE_FIRERED || game.guide == PD_GUIDE_LEAFGREEN ||
+                game.guide == PD_GUIDE_EMERALD || game.guide == PD_GUIDE_EMERALD_LEGACY);
+  menuSteerWas = menuSteerTakes = 0;
+  ui.hiddenMenuCursor = -1;
+  pk_battle_menu_hide(core, 0, 0);
+#ifdef PD_ARMGBA
+  pk_wide_vram_stores(1);
+#endif
+}
+static bool menu_hide_on(void) { return menuHideOk && settings.hideBattleMenu && dualOn; }
+/* One step on the companion's layout: FIGHT (0) over BAG (1), RUN (3) and POKEMON (2), side by side. */
+static int menu_steer_next(int cell, unsigned key) {
+  if (key & 1u << UP) return 0;
+  if (key & 1u << DOWN) return cell == 0 ? 3 : cell;
+  if (key & 1u << LEFT) return cell == 0 || cell == 3 ? 1 : cell == 2 ? 3 : cell;
+  if (key & 1u << RIGHT) return cell == 0 || cell == 3 ? 2 : cell == 1 ? 3 : cell;
+  return cell;
+}
+/* Before the game's frame: the menus' edit asked for, and the D-pad's step taken on the hidden action menu. */
+static void menu_hide_before(void) {
+  menuSteerTakes = 0;
+  if (!menuHideOk)
+    return;
+  const unsigned dirs = 1u << UP | 1u << DOWN | 1u << LEFT | 1u << RIGHT;
+  const unsigned keys = maskGame ? 0 : held & ~shortcutBlocked & dirs, fresh = keys & ~menuSteerWas;
+  menuSteerWas = keys;
+  const bool on = menu_hide_on();
+  if (on && !shortcutExclusive && pk_battle_menu_hidden() == 160 && pd_binput_state(&gameInput) == PD_BATTLE_ACTION) {
+    menuSteerTakes = dirs;
+    const uint32_t at = game.cfg->actionCursor + (uint32_t)gameInput.battler;
+    uint8_t cell = 0xFF;
+    if (fresh && pd_lr_read_memory(core, at, &cell, 1) && cell < 4) {
+      const uint8_t next = (uint8_t)menu_steer_next(cell, fresh);
+      if (next != cell)
+        pd_lr_write_memory(core, at, &next, 1);
+    }
+  }
+  pk_battle_menu_hide(core, on ? 1 : 0, game.cfg->battleTypeFlags);
+  if (on)
+    pk_wide_before_frame(core);
+}
+/* After it: the edit out again, and the game's cursor for the companion's buttons (the app's menuOnCompanion). */
+static void menu_hide_after(void) {
+  if (!menuHideOk)
+    return;
+  menuSteerTakes = 0;
+  const bool on = menu_hide_on();
+  if (on)
+    pk_wide_after_frame(core);
+  int cell = -1;
+  const int hidden = on ? pk_battle_menu_hidden() : 0;
+  const enum pd_battle_state st = hidden ? pd_binput_state(&gameInput) : PD_BATTLE_NONE;
+  const bool moves = hidden == 320 && st == PD_BATTLE_MOVE;
+  if ((hidden == 160 && st == PD_BATTLE_ACTION) || moves) {
+    uint8_t v = 0xFF;
+    const uint32_t at = (moves ? game.cfg->moveCursor : game.cfg->actionCursor) + (uint32_t)gameInput.battler;
+    if (pd_lr_read_memory(core, at, &v, 1) && v < 4)
+      cell = moves ? 4 + v : v;
+  }
+  ui.hiddenMenuCursor = cell;
 }
 
 static void nuz_area(void) {
@@ -1224,8 +1622,8 @@ static void nuz_edit(void) {
   struct pd_nuz_run *r = &nuzTracker.run;
   switch ((enum pd_nuz_edit) ui.nuzEdit) {
   case PD_NUZ_EDIT_OUTCOME: pd_nuz_set_outcome(r, ui.nuzArea, ui.nuzValue); break;
-  case PD_NUZ_EDIT_DEAD: pd_nuz_set_dead(r, ui.nuzPersonality, true, host.nuzAreaName); break;
-  case PD_NUZ_EDIT_ALIVE: pd_nuz_set_dead(r, ui.nuzPersonality, false, ""); break;
+  case PD_NUZ_EDIT_DEAD: pd_nuz_set_dead(r, ui.nuzPersonality, ui.nuzSpecies, true, host.nuzAreaName); break;
+  case PD_NUZ_EDIT_ALIVE: pd_nuz_set_dead(r, ui.nuzPersonality, ui.nuzSpecies, false, ""); break;
   case PD_NUZ_EDIT_NEW_RUN: pd_nuz_new_run(r); break;
   case PD_NUZ_EDIT_DUPES: r->dupes = !r->dupes; break;
   case PD_NUZ_EDIT_WARNINGS: r->warnings = !r->warnings; break;
@@ -1306,117 +1704,22 @@ static void trade_evolve(void) {
   memset(host.evolveTo, 0, sizeof(host.evolveTo));
 }
 
-/* QUICK HATCH (QuickHatch.kt's hatchSoon, keep in sync): the Egg's cycles (MON_DATA_FRIENDSHIP) to 0 through the game's
- * SetMonData and SaveBlock1's daycare step counter to 254, so the game's own TryProduceOrHatchEgg hatches it on the next
- * step ("Huh?", the scene, the nickname question). Offered on the English retail carts (FireRed / LeafGreen 0x309A,
- * Emerald 0x314C; their randomized builds and collection dumps too) and English Ruby / Sapphire (0x30B6 in the static
- * gSaveBlock1), where the app checked it headless. */
-#define MON_DATA_PERSONALITY 0
-#define MON_DATA_SANITY_IS_BAD_EGG 4
-#define MON_DATA_FRIENDSHIP 32
-#define MON_DATA_IS_EGG 45
-static int quick_hatch_counter(void) {
-  const struct pd_config *cfg = game.cfg;
-  if (!cfg || !cfg->partyFns || !cfg->playerParty || !cfg->saveBlock1Ptr) return 0;
-  const struct pd_party_fns *p = cfg->partyFns;
-  if (!p->getMonData || !p->setMonData || !p->scratch || !p->partyCount) return 0;
-  hatchCounterU32 = false;
-  hatchEggField = MON_DATA_IS_EGG + p->monFieldShift;
-  // English Heart and Soul v2.0.6 by its hash (the app's own config: not the German build or Hasep, whose save blocks
-  // weren't checked): its daycare's u32 stepCounter (SaveBlock1 0x3750 + two DaycareMons + offspringPersonality).
-  if (game.entry && game.entry->sha1 && !strcmp(game.entry->sha1, "79ee6df0869c1773c8c6a5f764afc1f8d833d8bb") &&
-      !strcmp(game.code, "BPEE")) {
-    hatchCounterU32 = true;
-    hatchEggField = 54;
-    return 0x386C;
-  }
-  // English Ruby / Sapphire (a 16 MB cart: a bigger one is a hack, which detect leaves without a config).
-  if (game.kind == PD_GAME_EMERALD && cfg->staticSaveBlocks && (!strcmp(game.code, "AXVE") || !strcmp(game.code, "AXPE")))
-    return 0x30B6;
-  // The other languages' carts: known by hash under their No-Intro names (a hack's entry is named after the hack:
-  // Legacy and Recharged share Emerald's code but not its save block). They share English's save layout.
-  const bool retailCart = game.retail || (game.entry && game.entry->file &&
-                                          (!strncmp(game.entry->file, "Pokemon - ", 10) ||
-                                           !strncmp(game.entry->file, "Pocket Monsters - ", 18) ||
-                                           // Emerald Kaizo: retail Emerald edited in place, its save retail's (the app's too)
-                                           !strncmp(game.entry->file, "Pokemon Emerald Kaizo ", 22)));
-  if (!retailCart) return 0;
-  const bool japanese = game.code[3] == 'J';
-  if (game.kind == PD_GAME_EMERALD && cfg->staticSaveBlocks && (!strncmp(game.code, "AXV", 3) || !strncmp(game.code, "AXP", 3)) &&
-      !japanese)
-    return 0x30B6;
-  if (cfg->staticSaveBlocks) return 0;
-  if (game.kind == PD_GAME_FIRERED && (!strncmp(game.code, "BPR", 3) || !strncmp(game.code, "BPG", 3)) && !japanese)
-    return 0x309A;
-  if (game.kind == PD_GAME_EMERALD && !strncmp(game.code, "BPE", 3)) return 0x314C;
-  return 0;
+/* QUICK HATCH (pd_qol.h): the summary's HATCH. */
+static uint32_t hatch_call(void *ctx, uint32_t fn, uint32_t a0, uint32_t a1, uint32_t a2, bool *ok) {
+  (void)ctx;
+  return game_call(fn, a0, a1, a2, 0, ok);
 }
 static void quick_hatch(void) {
-  const struct pd_config *cfg = game.cfg;
   const int slot = ui.summarySlot;
-  if (!hatchCounterOff || !settings.quickHatch || !cfg || slot < 0 || slot >= 6) return;
+  if (!hatch.counter || !settings.quickHatch || !game.cfg || slot < 0 || slot >= 6) return;
   if (!trade_evo_field() || !pk_call_safe(core)) {
     notice("Not now: close the game's menus first");
     return;
   }
-  const struct pd_party_fns *p = cfg->partyFns;
-  uint8_t count = 0;
-  if (!pd_lr_read_memory(core, p->partyCount, &count, 1) || slot >= count || slot >= snap.partyCount) {
-    notice("The party changed");
-    return;
-  }
-  bool ok = true;
-  const uint32_t mon = cfg->playerParty + (uint32_t) (slot * TRADE_MON_SIZE);
-  const int shift = p->monFieldShift;
-  if (game_call(p->getMonData, mon, MON_DATA_PERSONALITY, 0, 0, &ok) != snap.party[slot].personality) {
-    notice("The party changed");
-    return;
-  }
-  if (!game_call(p->getMonData, mon, hatchEggField, 0, 0, &ok) ||
-      game_call(p->getMonData, mon, MON_DATA_SANITY_IS_BAD_EGG, 0, 0, &ok)) {
-    notice(ok ? "That isn't an Egg that can hatch" : "Couldn't hatch it");
-    return;
-  }
-  // The game hatches the first Egg at 0 cycles in party order: one ahead of this one would hatch in its place.
-  for (int i = 0; i < slot && ok; i++) {
-    const uint32_t ahead = cfg->playerParty + (uint32_t) (i * TRADE_MON_SIZE);
-    if (!game_call(p->getMonData, ahead, hatchEggField, 0, 0, &ok)) continue;
-    if (game_call(p->getMonData, ahead, MON_DATA_SANITY_IS_BAD_EGG, 0, 0, &ok)) continue;
-    if (!game_call(p->getMonData, ahead, MON_DATA_FRIENDSHIP + shift, 0, 0, &ok)) {
-      notice("An Egg higher in the party hatches first");
-      return;
-    }
-  }
-  // SaveBlock1: behind gSaveBlock1Ptr, or (Ruby / Sapphire) the static block itself.
-  uint8_t sb[4];
-  if (!ok || (!cfg->staticSaveBlocks && !pd_lr_read_memory(core, cfg->saveBlock1Ptr, sb, 4))) {
-    notice("Couldn't hatch it");
-    return;
-  }
-  const uint32_t base = cfg->staticSaveBlocks ? cfg->saveBlock1Ptr : (sb[0] | sb[1] << 8 | sb[2] << 16 | (uint32_t) sb[3] << 24);
-  const uint32_t counter = base + (uint32_t) hatchCounterOff;
-  if (counter < 0x02000000u || counter > 0x0203FFFFu) {
-    notice("Couldn't hatch it");
-    return;
-  }
-  // The cycles to 0: SetMonData reads the value through a pointer (a byte for FRIENDSHIP), from the scratch word.
-  uint8_t before[2], zero[2] = {0, 0};
-  if (!pd_lr_read_memory(core, p->scratch, before, 2) || !pd_lr_write_memory(core, p->scratch, zero, 2)) {
-    notice("Couldn't hatch it");
-    return;
-  }
-  game_call(p->setMonData, mon, MON_DATA_FRIENDSHIP + shift, p->scratch, 0, &ok);
-  pd_lr_write_memory(core, p->scratch, before, 2);
-  // One below where TryProduceOrHatchEgg hatches: 254 for the u8 counter, 255 for a u32 one that hatches past 255.
-  uint8_t next[4] = {hatchCounterU32 ? 255 : 254, 0, 0, 0}, check[4] = {0};
-  const size_t size = hatchCounterU32 ? 4 : 1;
-  if (!ok || game_call(p->getMonData, mon, MON_DATA_FRIENDSHIP + shift, 0, 0, &ok) != 0 || (hatchCounterU32 && counter % 4) ||
-      counter + size - 1 > 0x0203FFFFu || !pd_lr_write_memory(core, counter, next, size) ||
-      !pd_lr_read_memory(core, counter, check, size) || memcmp(check, next, size)) {
-    notice("Couldn't hatch it");
-    return;
-  }
-  notice("It hatches on your next step");
+  bool done = false;
+  notice(pd_quick_hatch(&game, &hatch, slot, slot < snap.partyCount ? snap.party[slot].personality : 0, hatch_call,
+                        pd_lr_read_memory, pd_lr_write_memory, core, &done));
+  if (!done) return;
   ui.summarySlot = -1;
   companion = false; // the walk is the game's: back to it
 }
@@ -1536,9 +1839,7 @@ static void state_refresh(void) {
 }
 
 static bool state_save(int slot) {
-  char dir[2100];
-  snprintf(dir, sizeof dir, "%s/states", pdStateRoot[0] ? pdStateRoot : ".");
-  pd_mkdir(dir);
+  pd_mkdir(pdStates);
   char path[2200];
   if (!state_path(slot, path, sizeof path))
     return false;
@@ -1609,8 +1910,61 @@ static int hudBox[4];   // the box the host puts it in, on the canvas
 // Windows host): its own picture, sized for the window (pd_companion_size), the game's canvas under it, dimmed.
 static bool companionHost;
 static uint32_t *compPx, *compInner;
+static int compFine = 1;               // pixels a unit of this frame's window picture (look_fine)
 static int compW, compH;               // this window's picture (companion_window); the companion is drawn PD_COMPANION_PAD inside it
 static struct pd_companion compReply;  // the host's last answer: the mouse over the window
+/* VIEW MODERN and the smooth fonts in the window (PD_ENV_GET_LOOK): the host's drawing, installed once it lends it, and
+ * kept off (pd_modern_suspend) but while the window is drawn at the host's own pixels. compCap: what compPx / compInner
+ * hold, in pixels. */
+static bool lookLent;
+static size_t compCap;
+static int look_ask(int w, int h) {
+  const bool was = lookLent;
+  const int k = pd_look_lend_ask(realEnv, w, h, &lookLent);
+  if (lookLent && !was)
+    pd_look_apply(&game, &settings);
+  return k;
+}
+/* The pixels a unit this frame's window is drawn at: the host's scale (at most 4: past it the host smooths it up) while
+ * VIEW is MODERN or FONT TYPE smooth, else 1. Grows the buffers for it; 1 when they can't grow. */
+static int look_fine(void) {
+  const int s = pd_look_lend_fine(look_ask(compW, compH), &settings);
+  if (s < 2)
+    return 1;
+  const size_t need = (size_t)compW * compH * s * s;
+  if (need > compCap) {
+    uint32_t *a = realloc(compPx, need * sizeof *a), *b = a ? realloc(compInner, need * sizeof *b) : NULL;
+    if (a)
+      compPx = a;
+    if (!b)
+      return 1;
+    compInner = b;
+    compCap = need;
+  }
+  return s;
+}
+/* The companion filling the picture (a screen too small for its window) at the panel's own pixels, as the window is
+ * drawn: the canvas [frameFine] pixels a unit and the frame that much larger, while it fits the maximum the frontend was
+ * told (a 640x480 panel's 320x240 canvas: 2) and the host lends its drawing; 1 = as before. Not while the web page shows
+ * the frame live (it reads it a pixel a unit). */
+static bool webLive; // the web page's second screen this frame (retro_run's webOn)
+static int panel_room_h(void);
+static bool canvas_reserve(size_t n);
+static int fill_fine(void) {
+  if (!realEnv || panelW <= 0 || panelH <= 0 || webLive || CW <= 0 || CH <= 0)
+    return 1;
+  look_ask(CW, CH); // the host's drawing, installed (its scale is the window's, not this)
+  if (!lookLent || !pd_wants_fine_canvas(&settings))
+    return 1;
+  int f = panelW / CW < panel_room_h() / CH ? panelW / CW : panel_room_h() / CH;
+  if (f > 4)
+    f = 4;
+  while (f > 1 && (CW * f > CWMAX || CH * f > CHMAX))
+    f--;
+  if (f < 2 || !canvas_reserve((size_t)CW * CH * f * f))
+    return 1;
+  return f;
+}
 static bool compTouchWas, compDimHeld;
 // The frontend's own settings in the companion's SETTINGS (PD_ENV_FRONT_ROWS): its rows, and a row pressed for it.
 static struct pd_front_rows frontRows;
@@ -1670,7 +2024,6 @@ static size_t romLen;
 static bool polishedActions;
 /* The shared battle input (pd_binput.h, the app's BattleInputController): the BATTLE tab's FIGHT / BAG / POKEMON / RUN and
  * moves press the game's own menus. A GBA game's, and Polished Crystal's (which also runs its field actions through it). */
-static struct pd_binput gameInput;
 static bool battleInputOn;
 
 static int polished_byte(uint32_t addr) {
@@ -1775,6 +2128,7 @@ static void snapshot(void) {
   if (xautoCfg && game.cfg == xautoCfg)
     pd_xauto_settle(xautoCfg, &xauto, pd_lr_read_memory, core); // reads only; the key once, the battle's layout in a battle
   pd_snapshot_read(&snap, &game, pd_lr_read_memory, core);
+  snapSerial++;
   if (pickGuess && !snap.partyCount) // a guess no party confirms reads the battle byte at another game's address
     snap.inBattle = false;
   wingsDirty = true; // WINGS shows what was just read
@@ -1797,7 +2151,11 @@ static const char* box_move_to(void* ctx, int fromBox, int fromSlot, int toBox, 
 // EXP SHARE's SPLIT: every party Pokémon that isn't an egg or fainted counts as having fought, so getexp shares the win
 // across the party. The byte is gSentPokesToOpponent, found in the game's own code.
 static void exp_share_tick(void) {
-  if (!settings.expShare || !expShareOk || !snap.valid || !snap.inBattle)
+  bool can = expShareOk;
+#ifndef PD_ARMGBA
+  can = can || (gbIn >> GB_EXP & 1);
+#endif
+  if (!settings.expShare || !can || !snap.valid || !snap.inBattle)
     return;
   uint8_t mask = 0;
   for (int i = 0; i < snap.partyCount && i < PD_PARTY_SIZE; i++) {
@@ -1805,10 +2163,19 @@ static void exp_share_tick(void) {
     if (!m->egg && m->species > 0 && m->hp > 0)
       mask |= (uint8_t)(1u << i);
   }
-  uint8_t now;
-  if (!mask || !pd_lr_read_memory(core, expShare.sent, &now, 1) || now == mask)
+#ifndef PD_ARMGBA
+  if (gbIn >> GB_EXP & 1) { // a Game Boy game's participants byte
+    uint8_t was;
+    if (mask && pd_lr_read_memory(core, gbPatches.expFlags, &was, 1) && was != mask)
+      pd_lr_write_memory(core, gbPatches.expFlags, &mask, 1);
     return;
-  pd_lr_write_memory(core, expShare.sent, &mask, 1);
+  }
+#endif
+  uint8_t now[2]; // a foe flank each
+  if (!mask || !pd_lr_read_memory(core, expShare.sent, now, 2) || !pd_qol_exp_mark(&expShare, now, mask))
+    return;
+  now[0] = now[1] = mask;
+  pd_lr_write_memory(core, expShare.sent, now, 2);
 }
 
 /* AUTO REFILL: the kind working, and the count the last sample read, so a fresh Repel's kind is learned from its first
@@ -1920,7 +2287,6 @@ static void ball_setup(void); // LAST BALL (below)
 static void shiny_setup(void); // SHINY ODDS (below)
 static void shiny_tick(void);
 static void wild_pin_reset(void); // WILD PIN (below)
-static bool wild_pin_game(void);
 static void game_clock_setup(void) {
   settings.gameClock = 0;
   clockPath[0] = 0;
@@ -2121,6 +2487,50 @@ static void shiny_hunt_tick(void) {
   if (pdHost)
     quick_ff_set(false);
   quickFf = false;
+}
+
+/* UNCAUGHT ALERT (the app's GameUncaughtAlert; the 3DS's pd_helpers.c, keep in step): a wild foe the Pokedex hasn't caught,
+ * named once a battle. Fed once a snapshot, not once a frame: the first samples of a battle can hold the last one's foes. */
+static struct pd_uncaught uncaught;
+static unsigned uncaughtSerial;
+static int uncaught_dex(void *ctx, int species) {
+  (void)ctx;
+  const int dex = pd_dex_national(&game, species);
+  return dex > 0 ? dex : 0;
+}
+static int uncaught_caught(void *ctx, int dex) {
+  (void)ctx;
+  return snap.dexOk ? (pd_dex_caught(&snap, dex) ? 1 : 0) : -1;
+}
+static void uncaught_tick(void) {
+  if (!settings.uncaughtAlert || !host.uncaughtAlertSupported || !snap.valid) {
+    memset(&uncaught, 0, sizeof uncaught);
+    return;
+  }
+  if (uncaughtSerial == snapSerial)
+    return;
+  uncaughtSerial = snapSerial;
+  struct pd_uncaught_foe foes[2];
+  int n = 0;
+  const int at[2] = {PD_POS_OPPONENT_LEFT, 3};
+  char name[40];
+  for (int i = 0; snap.inBattle && i < 2; i++) { // one the game's tables can't name, or at no real level: a battle read wrong
+    const struct pd_battle_mon *b = &snap.battlers[at[i]];
+    const char *shown = b->species ? pd_species_name(&game, b->species, name, sizeof name) : NULL;
+    if (shown && shown[0] && b->level >= 1 && b->level <= 100)
+      foes[n++] = (struct pd_uncaught_foe){b->species, b->level, b->maxHp, 0};
+  }
+  const bool menuUp = snap.battleState == PD_BATTLE_ACTION || snap.battleState == PD_BATTLE_MOVE ||
+                      snap.battleState == PD_BATTLE_BAG_OPEN || snap.battleState == PD_BATTLE_PARTY_OPEN;
+  const int found = pd_uncaught_sample(&uncaught, snap.inBattle, snap.inBattle ? (snap.isTrainer ? 1 : 0) : -1, foes, n, menuUp,
+                                       uncaught_caught, uncaught_dex, NULL);
+  if (found < 0)
+    return;
+  char msg[96];
+  pd_trf(msg, sizeof msg, "Not caught yet: {0}!", pd_species_name(&game, foes[found].species, name, sizeof name), NULL, NULL, NULL);
+  notice(msg);
+  messageFrames = 360; // GameUncaughtAlert.NOTICE_MILLIS
+  noticeCorner = true;
 }
 
 /* Whether the host's status bar is over the game now. The GBA quick menu leaves it up, so the picture under it doesn't
@@ -2420,6 +2830,77 @@ static bool draw_hud_window(int x, int y, int w, int h) {
   return true;
 }
 
+/* HINTS ON GAME (pd_game_move_hints; the 3DS's pd_session.c): the multipliers in a Game Boy game's own move list, while it
+ * waits (and a few frames past a cursor move's busy gap: Yellow's is 2). Drawn for the window through the HUD's place,
+ * which is empty in a battle; a frontend that can't draw it gets it in the canvas. */
+static int hintsHold;
+static bool hints_wanted(void) {
+  if (!host.hintsOnGameSupported || settings.noGameHints || settings.hideHints || settings.noBattleInfo || !snap.valid || !snap.inBattle) {
+    hintsHold = 0;
+    return false;
+  }
+  int cur;
+  const enum pd_battle_state st = pd_gb_battle_menu(game.cfg->gb, pd_lr_read_memory, core, &cur);
+  if (st == PD_BATTLE_MOVE)
+    hintsHold = 12;
+  else if (st != PD_BATTLE_BUSY || hintsHold <= 0)
+    hintsHold = 0;
+  else
+    hintsHold--;
+  return hintsHold > 0;
+}
+static void draw_hints(void) {
+  // The game's own picture on the canvas: in EXPAND's it is the middle, 1:1.
+  const int gs = wideReady ? canvasScale : game_scale(gameW, gameH);
+  const int w = (int)gameW * gs, h = (int)gameH * gs, x = (CW - w) / 2, y = (CH - h) / 2;
+  struct pd_hud_room room = {x, y, w, h, 0, 0};
+  const bool native = hudHost && realEnv && realEnv(PD_ENV_GET_HUD_ROOM, &room) && room.out_w >= (int)gameW && room.out_h >= (int)gameH;
+  static uint32_t *px;
+  static size_t cap;
+  int cw = CW, ch = CH, unit = 1;
+  if (native) { // a tag as tall as a row of the game's text, in whole window pixels
+    unit = room.out_w * 8 / (int)gameW / UI_TAG_H;
+    unit = unit < 1 ? 1 : unit;
+    cw = room.out_w / unit;
+    ch = room.out_h / unit;
+  }
+  const size_t need = (size_t)cw * ch;
+  if (need > cap) {
+    uint32_t *more = realloc(px, need * sizeof *px);
+    if (!more)
+      return;
+    px = more;
+    cap = need;
+  }
+  for (size_t i = 0; i < need; i++)
+    px[i] = QUICK_CLEAR;
+  struct pd_canvas c;
+  pd_canvas_init(&c, cw, ch, px);
+  const struct pd_glyph *glyphs = NULL;
+  int glyphCount = 0;
+  pd_font_get(&glyphs, &glyphCount);
+  pd_font_set(NULL, 0);
+  pd_font_size_set(1);
+  const int scale = native ? cw * 256 / (int)gameW : gs * 256;
+  const bool drew = pd_game_move_hints(&c, &game, &snap, native ? 0 : x, native ? 0 : y, scale, scale);
+  pd_font_size_set(0);
+  pd_font_set(glyphs, glyphCount);
+  if (!drew)
+    return;
+  quick_finish(&c);
+  if (!native) {
+    blend_overlay(px, cw, ch, 1, 0, 0);
+    return;
+  }
+  hudSent = px;
+  hudW = cw;
+  hudH = ch;
+  hudBox[0] = x, hudBox[1] = y, hudBox[2] = w, hudBox[3] = h;
+  hudNativePct = 100;
+  hudNativePx = unit;
+  hudNativeOn = true;
+}
+
 /* The HUD over the game's own picture, a canvas pixel a game pixel: SIZE picks the mini HUD (SMALL, NORMAL) or the full
  * one (LARGE). */
 static void draw_hud(void) {
@@ -2616,6 +3097,56 @@ static void call_test_report(void) {
 #define CALL_TEST_REPORT() ((void)0)
 #endif
 
+/* LOOK AROUND (pd_wide_look.h, the app's look-around): the right stick moves EXPAND's view, and a drag with the right mouse
+ * button does where there's no stick (the DS core's update_look). Off the field, or while the companion has the keys, the
+ * view goes back to the middle. */
+static struct pd_wide_look look;
+static void look_step(struct PkWideView *v, unsigned fw, unsigned fh) {
+  static bool dragging;
+  static int dragX, dragY;
+  if (!settings.lookAround || !realInput) {
+    look = (struct pd_wide_look){0, 0};
+    dragging = false;
+    return;
+  }
+  const bool close = maskGame || pk_wide_scene() != PK_WIDE_SCENE_FIELD || (freeFlight && pk_flight_state() != PK_FLIGHT_IDLE);
+  float sx = 0, sy = 0;
+  bool drag = false;
+  if (!close) {
+    sx = (float)realInput(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X) / 32767.0f;
+    sy = (float)realInput(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y) / 32767.0f;
+    drag = realInput(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_RIGHT) != 0;
+  }
+  if (drag) {
+    const int px = (int)((long)(realInput(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X) + 0x7FFF) * CW / 0xFFFE);
+    const int py = (int)((long)(realInput(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y) + 0x7FFF) * CH / 0xFFFE);
+    if (dragging) {
+      look.x += (float)(px - dragX) / (float)canvasScale;
+      look.y += (float)(py - dragY) / (float)canvasScale;
+    }
+    dragX = px;
+    dragY = py;
+  }
+  dragging = drag;
+  const unsigned dirs = 1u << UP | 1u << DOWN | 1u << LEFT | 1u << RIGHT;
+  int dx, dy;
+  pd_wide_look_step(&look, sx, sy, !drag && !maskGame && (held & dirs), close, v->w, v->h, (int)fw, (int)fh, 1.0f / 60, &dx, &dy);
+  v->x += dx;
+  v->y += dy;
+}
+
+/* SPEED ON SCREEN: the host draws it, since it alone knows the speed the game runs at (PD_ENV_SET_SPEED_CHIP). */
+static int speedChipSent = -1;
+static void speed_chip_sync(void) {
+  if (speedChipSent < 0)
+    host.hasSpeedChip = realEnv && realEnv(PD_ENV_SET_SPEED_CHIP, NULL);
+  const int on = settings.speedChip ? 1 : 0;
+  if (!host.hasSpeedChip || on == speedChipSent)
+    return;
+  speedChipSent = on;
+  realEnv(PD_ENV_SET_SPEED_CHIP, &speedChipSent);
+}
+
 /* After every game frame: pk_wide's RAM history, and (wideReady) this frame's window. */
 static void wide_tick(void) {
   wideReady = false;
@@ -2646,6 +3177,7 @@ static void wide_tick(void) {
     return;
   }
   struct PkWideView v = wide_rect(fw, fh);
+  look_step(&v, fw, fh);
   PF_T(vw0);
   pk_wide_view(core, wideSource, wideFrame, v, NULL);
   if (freeFlight)
@@ -3657,7 +4189,10 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
     if (companionHost && !compPx) {
       compPx = calloc((size_t)CANVAS_MAX_W * CANVAS_MAX_H, sizeof *compPx);
       compInner = calloc((size_t)CANVAS_MAX_W * CANVAS_MAX_H, sizeof *compInner);
+      compCap = compPx && compInner ? (size_t)CANVAS_MAX_W * CANVAS_MAX_H : 0;
     }
+    if (companionHost)
+      look_ask(320, 240); // VIEW / FONT TYPE's rows show what the host can draw from the first frame
     compTouchWas = compDimHeld = false;
     struct pd_status_bar bar;
     memset(&bar, 0, sizeof bar);
@@ -3696,20 +4231,23 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
     snprintf(pdDir, sizeof pdDir, "%s/pokedaisy", dir);
     pd_mkdir(pdDir);
     snprintf(settingsPath, sizeof settingsPath, "%s/settings.ini", pdDir);
-    snprintf(pdStateRoot, sizeof pdStateRoot, "%s", dir);
-    char *slash = strrchr(pdStateRoot, '/');
-    char *backslash = strrchr(pdStateRoot, '\\');
+    char parent[1050];
+    snprintf(parent, sizeof parent, "%s", dir);
+    char *slash = strrchr(parent, '/');
+    char *backslash = strrchr(parent, '\\');
     if (backslash && (!slash || backslash > slash))
       slash = backslash;
     if (slash)
       *slash = 0;
-    else
-      snprintf(pdStateRoot, sizeof pdStateRoot, ".");
+    snprintf(pdStates, sizeof pdStates, "%s/states", slash && *parent ? parent : ".");
   } else {
     *pdDir = 0;
     snprintf(settingsPath, sizeof settingsPath, "pokedaisy-settings.ini");
-    snprintf(pdStateRoot, sizeof pdStateRoot, ".");
+    snprintf(pdStates, sizeof pdStates, "./states");
   }
+  const char *states = NULL;
+  if (realEnv(PD_ENV_GET_STATES_DIR, (void *)&states) && states && *states)
+    snprintf(pdStates, sizeof pdStates, "%s", states);
   // Per-game settings: this game's own values over every game's (its file only where the core keeps a folder).
   *gameSettingsPath = *gameSettingsKeys = 0;
   if (*pdDir && romCrc) {
@@ -3789,18 +4327,17 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   // game has none.
   tmsCount = textCount = beepCount = poisonCount = catchCount = fishCount = 0;
   catchIn = false; // a freshly loaded ROM
+  tmsKept = false;
+  levelCapOwn[0] = levelCapOwn[1] = 0;
   hmCount = 0;
-  expShareOk = false;
+  wildGateCount = 0;
+  expShareOk = expShareByGame = false;
   memset(&expShare, 0, sizeof expShare);
   if (gba && !plain) {
-    tmsCount = pd_reusable_tm_find(rom, len, tmsWrites);
-    textCount = pd_instant_text_find(rom, len, textWrites);
-    beepCount = pd_low_hp_beep_find(rom, len, beepWrites);
-    poisonCount = pd_field_poison_find(rom, len, poisonWrites);
-    hmCount = pd_qol_no_hms_find(rom, len, hmWrites, PD_HM_WRITES_MAX);
-    expShareOk = pd_qol_exp_find(rom, len, &expShare);
-    catchCount = pd_always_catch_find(rom, len, catchWrites);
-    fishCount = pd_easy_fishing_find(rom, len, fishWrites);
+    finds_load(rom, len);
+    tmsKept = !tmsCount && pd_tms_kept(rom, len) && !(kitOff & PD_KIT_OFF_REUSABLE_TMS);
+    if (kitOff & PD_KIT_OFF_WILD)
+      wildGateCount = 0;
   }
   if (kitOff & PD_KIT_OFF_REUSABLE_TMS)
     tmsCount = 0;
@@ -3813,14 +4350,17 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   if (kitOff & PD_KIT_OFF_HM_FREE)
     hmCount = 0;
   levelCapNow = 0;
-  levelCapOk = expShareOk && !(kitOff & PD_KIT_OFF_LEVEL_CAP) && pd_qol_level_cap_find(rom, len, expShare.getexp, &levelCapSites);
+  levelCapOk = !(kitOff & PD_KIT_OFF_LEVEL_CAP) && pd_qol_level_cap_find(rom, len, expShare.getexp, &levelCapSites);
+  if (!levelCapOk && !(kitOff & PD_KIT_OFF_LEVEL_CAP))
+    levelCapOk = pd_qol_challenge_cap_at(rom, len, levelCapOwn, &levelCapSites);
   if (kitOff & PD_KIT_OFF_EXP_SHARE)
-    expShareOk = false;
+    expShareOk = expShareByGame = false;
   // LAST BALL: the throw's functions, and RemoveBagItem from the field items' table
   // (a game kit's: only with its code checked, like everything else of the table's)
   ballOk = gba && game.cfg && game.cfg->fieldRemoveBag && (!kit || field_items_supported(game.cfg, rom, len)) &&
            pd_qol_ball_find(rom, len, game.cfg->completeWhenChoseItem, game.cfg->battlerControllerFuncs, &ballFns);
   rom_options_apply();
+  gb_options_find(rom, len, !gba && !plain);
   flyCfg = game.cfg && gba && fly_supported(game.cfg, rom, len) ? game.cfg : NULL;
   flashCfg = game.cfg && gba && flash_supported(game.cfg, rom, len) ? game.cfg : NULL;
   flashAsk = 0;
@@ -3885,11 +4425,13 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
     pd_binput_init(&gameInput, &game, pd_lr_read_memory, gba ? pd_lr_write_memory : NULL, core);
     ui.battleInput = &gameInput;
   }
+  menu_hide_setup(plain);
   memset(&host, 0, sizeof host);
   host.batteryPct = -1; // a desktop machine's battery isn't the game's: no 0% tag in HOME or SETTINGS
   achievements_sync();
   ra_popups_sync();
   cheats_load(); // after the memset: hasCheats is the host's, for the CHEATS row
+  builtin_load();
   cheatsWereOn = settings.cheats;
   cheats_apply();
   host.hideScreenMode = true;
@@ -3898,6 +4440,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   host.frontendOwnsPlayback = true;
   host.noHmsSupported = hmCount > 0;
   host.expShareSupported = expShareOk;
+  host.expShareByGame = expShareByGame;
   { // LEVEL CAP: getexp's checks found, and a NEXT BOSS list for the cap to follow (the app's LevelCap.hasBosses)
     const struct pd_guide *gd = PD_BE_IS_GBA() && levelCapOk ? pd_guide_for(&game) : NULL;
     host.levelCapSupported = gd && gd->bossCount > 0;
@@ -3909,7 +4452,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   host.hasExpand = true;
   host.hasZoomScenes = wideSupported; // AUTO ZOOM IN's per-screen rows (GBA and Game Boy)
   host.fieldSupported = fieldKnown; // AUTO-RUN and RUN INDOORS (the field read tells walking from scripts, battles and bikes)
-  host.wildSupported = wildSwitch || gbf || polishedActions; // WILD ENCOUNTERS, as the quick menu's WILD
+  host.wildSupported = wildSwitch || wildGateCount || gbf || polishedActions; // WILD ENCOUNTERS, as the quick menu's WILD
   host.hasCoreRows = true; // AUTO-RUN, RUN INDOORS, the game patches, the battle rows, DARK MODE, RESET SETTINGS
   host.hasFontType = true; // FONT TYPE, by DARK MODE
   host.hasStatusBar = statusHost;
@@ -3922,7 +4465,13 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   host.fieldPoisonSupported = poisonCount > 0;
   host.alwaysCatchSupported = catchCount > 0;
   host.easyFishingSupported = fishCount > 0;
-  host.shinyAlertSupported = PD_BE_IS_GBA() && !plain && pd_shiny_supported(&game);
+  // Gen 2's battle read knows shinies by their DVs.
+  const struct pd_gb_config *gbCfg = !plain && game.cfg ? game.cfg->gb : NULL;
+  host.shinyAlertSupported = PD_BE_IS_GBA() ? !plain && pd_shiny_supported(&game) : gbCfg && gbCfg->gen == 2 && !gbCfg->polished;
+  // UNCAUGHT ALERT: the Pokedex's caught flags and the battle's kind read.
+  host.uncaughtAlertSupported = PD_BE_IS_GBA() ? !plain && game.cfg && game.cfg->dexBlock && game.cfg->dexBytes && game.cfg->battleTypeFlags
+                                               : gbCfg && gbCfg->dexCaught;
+  memset(&uncaught, 0, sizeof uncaught);
   // BATTLE COACH: the original games' moves (their effects and Gen 3's rules); it stays quiet where a battler's stats aren't read.
   host.battleCoachSupported = PD_BE_IS_GBA() && game.cfg && pd_move_effect_name(&game, 1) != NULL;
   pick_host();
@@ -3937,10 +4486,10 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   undo_free();
   boss_free();
   host.undoTurnSupported = PD_BE_IS_GBA() && !plain;
-  host.bossRetrySupported = PD_BE_IS_GBA() && game.cfg; // the snapshot tells a trainer's battle from a wild one
+  host.bossRetrySupported = game.cfg && !plain; // the snapshot tells a trainer's battle from a wild one
   // WILD PIN: HERE's PINs where the app has them.
   wild_pin_reset();
-  host.wildPinSupported = wild_pin_game();
+  host.wildPinSupported = PD_BE_IS_GBA() && pd_wild_pin_game(&game);
   host.dayNightSupported = day_night_game();
   day_night_reset();
   follower_setup(crc);
@@ -3987,8 +4536,14 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   app_prefs_sync();
   appPrefsSupported = host.hasAppPrefs;
   host.hasLinks = realEnv && realEnv(PD_ENV_OPEN_URL, NULL); // a capability probe, no link
-  host.tmsSupported = tmsCount ? 1 : 0; // REUSABLE TMS: the finder knows this game's code
+  host.tmsSupported = tmsCount ? 1 : tmsKept ? 2 : 0; // REUSABLE TMS: the finder knows this game's code, or it keeps them
   host.textSupported = textCount > 0;   // INSTANT TEXT
+  gb_options_host();                    // a Game Boy game's own
+  host.lookAroundSupported = wideSupported;
+  look = (struct pd_wide_look){0, 0};
+  host.hintsOnGameSupported = pd_game_move_hints_game(&game);
+  speedChipSent = -1; // the host forgot the last game's
+  speed_chip_sync();
   host.hasFlightArea = freeFlight;
   host.flightSupported = freeFlight; // FLY STYLE / FLIGHT AREA / FLY ON (SCENIC needs scenic_ok, else classic)
   host.itemCanUse = polishedActions ? polished_potion : NULL;
@@ -4010,9 +4565,9 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   companion = hudFocus = false;
   nuz_load();
   tradeEvoOk = trade_evo_check();
-  hatchCounterOff = quick_hatch_counter();
+  pd_quick_hatch_find(&game, &hatch);
   host.tradeEvoSupported = tradeEvoOk;
-  host.quickHatchSupported = hatchCounterOff != 0;
+  host.quickHatchSupported = hatch.counter != 0;
   memset(host.evolveTo, 0, sizeof(host.evolveTo));
   companionClosing = false;
   haveGame = true;
@@ -4064,18 +4619,6 @@ static uint32_t pinAddr; // 0 = no pin in
 static int pinLen, pinGroup, pinNum;
 static uint8_t pinOrig[PIN_MAX_BYTES], pinData[PIN_MAX_BYTES];
 
-static bool wild_pin_game(void) {
-  const struct pd_config *cfg = game.cfg;
-  if (!PD_BE_IS_GBA() || !cfg || cfg->gb || game.code[3] != 'E') return false;
-  // The cart itself (a hack under the same header has its own name in KNOWN_ROMS), or a collection's / randomizer's copy.
-  if (!game.retail && !(game.entry && game.entry->file && !strncmp(game.entry->file, "Pokemon - ", 10))) return false;
-  const int r = game.revision;
-  const bool listed = (!strcmp(game.code, "BPRE") && r == 1) || (!strcmp(game.code, "BPGE") && r <= 1) ||
-                      !strcmp(game.code, "BPEE") || ((!strcmp(game.code, "AXVE") || !strcmp(game.code, "AXPE")) && (r == 1 || r == 2));
-  // The pin's own lookup must find a header there (vanilla's one-set shape).
-  return listed && cfg->wildHeaders && !cfg->wildLayout && cfg->wildSets <= 1;
-}
-
 /* ---- SHINY ODDS (the app's ShinyOdds.Roller): a new wild foe made shiny at the odds picked, before the battle draws it
  * (pd_shiny_odds.c). The games whose hash gave them a shiny check (pd_shiny_target); foes only, not the app's gifts. */
 static struct pd_shiny_target shinyTarget;
@@ -4084,7 +4627,7 @@ static bool shinyOk, shinyRaised, pinIdle;
 
 /* RetroAchievements idle (the host's PD_ENV_SET_SHINY_ODDS_ACTIVE) while a pin is in or SHINY ODDS is raised. */
 static void ra_idle_say(bool force) {
-  const bool idle = pinIdle || shinyRaised || catchIn;
+  const bool idle = pinIdle || shinyRaised || catchIn || gb_catch_in();
   if (idle == pinRaIdle && !force) return;
   pinRaIdle = idle;
   if (realEnv) realEnv(PD_ENV_SET_SHINY_ODDS_ACTIVE, &pinRaIdle);
@@ -4263,12 +4806,52 @@ static void day_night_tick(void) {
 #define FOLLOW_THREADS 1
 #ifdef _WIN32
 #include <windows.h>
-static HANDLE followThread;
 #else
 #include <pthread.h>
-static pthread_t followThread;
 #endif
-static bool followThreadOn;
+// A thread of the companion's own (the ROMs' scan, the looks' scan): started, then joined once.
+struct bg_thread {
+#ifdef _WIN32
+  HANDLE id;
+#else
+  pthread_t id;
+#endif
+  void (*run)(void);
+  bool on;
+};
+#ifdef _WIN32
+static DWORD WINAPI bg_main(LPVOID arg) {
+  ((struct bg_thread *)arg)->run();
+  return 0;
+}
+#else
+static void *bg_main(void *arg) {
+  ((struct bg_thread *)arg)->run();
+  return NULL;
+}
+#endif
+static bool bg_start(struct bg_thread *t, void (*run)(void)) {
+  t->run = run;
+#ifdef _WIN32
+  t->id = CreateThread(NULL, 0, bg_main, t, 0, NULL);
+  t->on = t->id != NULL;
+#else
+  t->on = pthread_create(&t->id, NULL, bg_main, t) == 0;
+#endif
+  return t->on;
+}
+static void bg_join(struct bg_thread *t) {
+  if (!t->on)
+    return;
+#ifdef _WIN32
+  WaitForSingleObject(t->id, INFINITE);
+  CloseHandle(t->id);
+#else
+  pthread_join(t->id, NULL);
+#endif
+  t->on = false;
+}
+static struct bg_thread followThread;
 static volatile int followScanDone; // the thread's done: the row and the sprite look again
 static bool followOwn;              // this game is a source (its own followers)
 static int followSent = -1;         // the national number whose sprite pk_wide.c has; 0 none, -1 nothing sent yet
@@ -4276,20 +4859,40 @@ static bool followShown;
 static int followFrames;
 
 #ifdef FOLLOW_THREADS
-static bool follow_scanned(const char* list, const char* id) {
-  FILE *f = fopen(list, "r");
-  char line[1200];
-  bool seen = false;
-  while (f && !seen && fgets(line, sizeof line, f)) {
-    line[strcspn(line, "\r\n")] = 0;
-    seen = !strcmp(line, id);
-  }
-  if (f)
-    fclose(f);
-  return seen;
-}
-
 static char followRomsDir[1050]; // the host's ROMs folder (PD_ENV_GET_ROMS_DIR), "" = beside the game only
+
+// The files already read (look/scanned.txt): "4|name|size|time" a line. NULL when there are none.
+static char *follow_list_read(const char *list) {
+  FILE *f = fopen(list, "rb");
+  if (!f)
+    return NULL;
+  fseek(f, 0, SEEK_END);
+  const long n = ftell(f);
+  rewind(f);
+  char *text = n > 0 ? malloc((size_t)n + 1) : NULL;
+  if (text)
+    text[fread(text, 1, (size_t)n, f)] = 0;
+  fclose(f);
+  return text;
+}
+static bool follow_listed(const char *text, const char *id) {
+  const size_t n = strlen(id);
+  for (const char *at = text; at && (at = strstr(at, id)); at += n)
+    if ((at == text || at[-1] == '\n') && (at[n] == '\n' || at[n] == '\r' || !at[n]))
+      return true;
+  return false;
+}
+static void follow_list_add(const char *list, const char *id) {
+  FILE *out = fopen(list, "a");
+  if (out) {
+    fprintf(out, "%s\n", id);
+    fclose(out);
+  }
+}
+static void follow_id(char *id, size_t len, const char *name, const struct stat *st) {
+  // 4: FOLLOWER's sprites as one file a source (files read for less are read once more).
+  snprintf(id, len, "4|%s|%lld|%lld", name, (long long)st->st_size, (long long)st->st_mtime);
+}
 
 // Every source is kept: nothing left to read.
 static bool follow_all_kept(void) {
@@ -4297,12 +4900,26 @@ static bool follow_all_kept(void) {
          pd_look_kept(pdDir) == 0xFFu;
 }
 
-// The GBA ROMs in [folder] (and its folders, [depth] more levels), each read once (by name, size and time).
-static void follow_scan_dir(const char *folder, char sep, const char *list, int depth) {
+// FOLLOWER's sprites, TEXT LOOK's boxes and PLAYER LOOK's heroes of one ROM, those not kept yet.
+static void follow_keep(const uint8_t *rom, size_t size) {
+  if (pd_mon_art_sources(pdDir) < 4)
+    pd_mon_art_keep(rom, size, pdDir);
+  pd_text_look_keep(rom, size, pdDir);
+  unsigned whole; // the heroes it has whole: the 3DS remembers them, here every start may look again
+  if (pd_look_kept(pdDir) != 0xFFu)
+    pd_look_keep_rom(rom, size, pdDir, &whole);
+}
+
+// The GBA ROMs in [folder] (and its folders, [depth] more levels), each read once (by name, size and time); true once every
+// source is kept. Everything looked for comes from a game with one of the main games' codes (the hacks keep theirs), so any
+// other game is passed over by its header.
+static bool follow_scan_dir(const char *folder, char sep, const char *list, int depth) {
   char path[2200], id[1300];
   DIR *d = opendir(folder);
+  char *seen = d ? follow_list_read(list) : NULL;
   struct dirent *e;
-  while (d && !pd_romart_stop && (e = readdir(d)) && !follow_all_kept()) {
+  bool all = false;
+  while (d && !all && !pd_romart_stop && (e = readdir(d))) {
     if (e->d_name[0] == '.')
       continue;
     snprintf(path, sizeof path, "%s%c%s", folder, sep, e->d_name);
@@ -4311,7 +4928,7 @@ static void follow_scan_dir(const char *folder, char sep, const char *list, int 
       continue;
     if (S_ISDIR(st.st_mode)) {
       if (depth > 0)
-        follow_scan_dir(path, sep, list, depth - 1);
+        all = follow_scan_dir(path, sep, list, depth - 1);
       continue;
     }
     const char *dot = strrchr(e->d_name, '.');
@@ -4323,45 +4940,38 @@ static void follow_scan_dir(const char *folder, char sep, const char *list, int 
       continue;
     if (!strcmp(path, pdGamePath) || st.st_size < 0x800000 || st.st_size > 0x2000000)
       continue;
-    // 3: FOLLOWER's sprites, TEXT LOOK's boxes and PLAYER LOOK's heroes (files read for less are read once more).
-    snprintf(id, sizeof id, "3|%s|%lld|%lld", e->d_name, (long long)st.st_size, (long long)st.st_mtime);
-    if (follow_scanned(list, id))
+    follow_id(id, sizeof id, e->d_name, &st);
+    if (follow_listed(seen, id))
       continue;
     FILE *f = fopen(path, "rb");
-    uint8_t *bytes = f ? malloc((size_t)st.st_size) : NULL;
-    size_t got = 0, n = 0;
-    while (bytes && !pd_romart_stop && got < (size_t)st.st_size &&
-           (n = fread(bytes + got, 1, (size_t)st.st_size - got < 1u << 20 ? (size_t)st.st_size - got : 1u << 20, f)) > 0)
-      got += n;
-    if (bytes && got == (size_t)st.st_size) {
-      pd_mon_art_keep(bytes, (size_t)st.st_size, pdDir);
-      pd_text_look_keep(bytes, (size_t)st.st_size, pdDir);
-      pd_look_keep_rom(bytes, (size_t)st.st_size, pdDir);
+    char head[0xB0];
+    if (f && fread(head, 1, sizeof head, f) == sizeof head && pd_look_engine(head + 0xAC) != PD_LOOK_NONE) {
+      uint8_t *bytes = malloc((size_t)st.st_size);
+      size_t got = 0, n = 0;
+      rewind(f);
+      while (bytes && !pd_romart_stop && got < (size_t)st.st_size &&
+             (n = fread(bytes + got, 1, (size_t)st.st_size - got < 1u << 20 ? (size_t)st.st_size - got : 1u << 20, f)) > 0)
+        got += n;
+      if (bytes && got == (size_t)st.st_size) {
+        follow_keep(bytes, got);
+        all = follow_all_kept();
+      }
+      free(bytes);
     }
-    free(bytes);
     if (f)
       fclose(f);
     if (pd_romart_stop)
       break; // the game is closing: this file is read again next time
-    FILE *out = fopen(list, "a");
-    if (out) {
-      fprintf(out, "%s\n", id);
-      fclose(out);
-    }
+    follow_list_add(list, id);
   }
+  free(seen);
   if (d)
     closedir(d);
+  return all;
 }
 
-// The GBA ROMs beside the game, then in the host's ROMs folder (four levels down), until all four sources are kept.
-static void *follow_scan(void *arg) {
-  (void)arg;
-  if (followOwn && game.rom)
-    pd_mon_art_keep(game.rom, game.romSize, pdDir);
-  if (game.rom && pd_text_look_host(&game)) // TEXT LOOK's own look of this game, for the other one
-    pd_text_look_keep(game.rom, game.romSize, pdDir);
-  if (game.rom && (pd_look_engine(game.code) != PD_LOOK_NONE || strstr(game.title ? game.title : "", "Heart and Soul")))
-    pd_look_keep_rom(game.rom, game.romSize, pdDir); // PLAYER LOOK: this game's heroes, for the others
+// The game itself, then the GBA ROMs beside it and in the host's ROMs folder (four levels down), until every source is kept.
+static void follow_scan(void) {
   char folder[1050], list[1100];
   snprintf(folder, sizeof folder, "%s", pdGamePath);
   char *slash = strrchr(folder, '/');
@@ -4373,39 +4983,29 @@ static void *follow_scan(void *arg) {
   const char sep = slash ? *slash : '/';
   if (slash)
     *slash = 0;
+  snprintf(list, sizeof list, "%s/look", pdDir);
+  pd_mkdir(list); // for the list, when nothing is found to keep
   snprintf(list, sizeof list, "%s/look/scanned.txt", pdDir);
-  if (slash)
-    follow_scan_dir(folder, sep, list, 0);
-  if (followRomsDir[0] && (!slash || strcmp(followRomsDir, folder)))
+  bool all = follow_all_kept();
+  struct stat st;
+  if (!all && stat(pdGamePath, &st) == 0) {
+    char id[1300];
+    follow_id(id, sizeof id, slash ? slash + 1 : folder, &st);
+    char *seen = follow_list_read(list);
+    if (!follow_listed(seen, id)) {
+      follow_keep(game.rom, game.romSize);
+      if (!pd_romart_stop) {
+        follow_list_add(list, id);
+        all = follow_all_kept();
+      }
+    }
+    free(seen);
+  }
+  if (!all && slash)
+    all = follow_scan_dir(folder, sep, list, 0);
+  if (!all && followRomsDir[0] && (!slash || strcmp(followRomsDir, folder)))
     follow_scan_dir(followRomsDir, sep, list, 4);
   followScanDone = 1;
-  return NULL;
-}
-
-#ifdef _WIN32
-static DWORD WINAPI follow_scan_win(LPVOID arg) {
-  follow_scan(arg);
-  return 0;
-}
-#endif
-
-static bool follow_thread_start(void) {
-#ifdef _WIN32
-  followThread = CreateThread(NULL, 0, follow_scan_win, NULL, 0, NULL);
-  return followThread != NULL;
-#else
-  return pthread_create(&followThread, NULL, follow_scan, NULL) == 0;
-#endif
-}
-
-static void follow_thread_join(void) {
-#ifdef _WIN32
-  WaitForSingleObject(followThread, INFINITE);
-  CloseHandle(followThread);
-  followThread = NULL;
-#else
-  pthread_join(followThread, NULL);
-#endif
 }
 #endif
 
@@ -4517,6 +5117,86 @@ static bool rideShown;
 static bool dressSupported; // PLAYER LOOK / RIDE ON's carts (pd_ride_supported)
 static int lookEngine = PD_LOOK_NONE, lookSent = -1, lookRivalSent = -1, lookRefreshFrames;
 static struct pd_look_scan *lookScan;
+/* A look is built from a pass over the whole ROM and the kept art. The pass takes a handheld a second or more, so it's made
+ * once a ROM, on a thread, the game playing on, and kept (look/scan-<sha1>.bin); the patch goes in when it's done. */
+struct look_want { int me, look, rival, vehicle, mons[6], monCount; };
+static struct look_want lookJob;       // what the thread builds
+static struct pd_look_patch lookPatch; // and what came of it
+static bool lookBuilt, lookScanned;
+static volatile bool lookJobEnded;
+static struct bg_thread lookThread;
+// The scan as kept from an earlier start, if it is.
+static bool look_scan_kept(char *path, size_t len) {
+  if (!lookScanned && *pdDir && game.sha1[0]) {
+    snprintf(path, len, "%s/look/scan-%s.bin", pdDir, game.sha1);
+    lookScan = pd_look_scan_load(game.rom, game.romSize, path);
+    lookScanned = lookScan != NULL;
+  }
+  return lookScanned;
+}
+static void look_job(void) {
+  const struct look_want w = lookJob;
+  char path[1200] = "";
+  if (!look_scan_kept(path, sizeof path)) {
+    lookScan = pd_look_scan_rom(game.rom, game.romSize);
+    lookScanned = true;
+    if (*path && !pd_romart_stop) // stopped, it isn't whole
+      pd_look_scan_save(lookScan, path);
+  }
+  if (w.look >= PD_LOOK_MON) {
+    // The Pokémon, the party's others for the palettes a state may hold; no vehicle under a Pokémon (the app's).
+    static uint8_t recs[6][PD_MON_ART_SIZE];
+    const uint8_t *party[6];
+    int np = 0, mine = -1;
+    for (int k = 0; k < w.monCount; k++)
+      if (pd_mon_art_record(pdDir, w.mons[k], recs[k])) {
+        if (PD_LOOK_MON + w.mons[k] == w.look)
+          mine = k;
+        else
+          party[np++] = recs[k];
+      }
+    lookBuilt = mine >= 0 && pd_look_build_mon(lookScan, w.me, recs[mine], party, np, pdDir, &lookPatch);
+  } else {
+    lookBuilt = pd_look_build(lookScan, w.me, w.look, w.rival, w.vehicle, pdDir, &lookPatch);
+  }
+  lookJobEnded = true;
+}
+static void look_patch_drop(void) {
+  if (lookBuilt)
+    pd_look_patch_free(&lookPatch);
+  lookBuilt = false;
+}
+// Whether [w]'s patch is there (lookBuilt, lookPatch: the caller's now); asked again each frame until it is.
+static bool look_ready(const struct look_want *w) {
+  if (lookThread.on) {
+    if (!lookJobEnded)
+      return false;
+    bg_join(&lookThread);
+    if (!memcmp(w, &lookJob, sizeof *w))
+      return true;
+    look_patch_drop(); // changed meanwhile
+  }
+  lookJob = *w;
+  lookJobEnded = false;
+  char path[1200];
+  if (w->look >= 0 && look_scan_kept(path, sizeof path)) { // quick then: worn from the first picture on
+    look_job();
+    return true;
+  }
+  if (bg_start(&lookThread, look_job))
+    return false;
+  look_job(); // no thread to be had: here
+  return true;
+}
+static void look_job_stop(void) {
+  pd_romart_stop = true;
+  bg_join(&lookThread);
+  pd_romart_stop = false;
+  look_patch_drop();
+  pd_look_scan_free(lookScan);
+  lookScan = NULL;
+  lookScanned = false;
+}
 static struct pd_look_pal lookPals[4];
 static int lookPalCount;
 static uint8_t lookPlayerPal[32];
@@ -4621,8 +5301,7 @@ static void ride_stop(void) {
   rideSentGender = -2;
   rideShown = false;
   host.rideSupported = dressSupported = false;
-  pd_look_scan_free(lookScan);
-  lookScan = NULL;
+  look_job_stop();
   pd_map_head_worn(NULL, NULL);
   lookEngine = PD_LOOK_NONE;
   host.playerLooks = 0;
@@ -4672,34 +5351,19 @@ static void ride_tick(void) {
     if (settings.playerLook == PD_LOOK_MON + host.lookMons[k])
       look = settings.playerLook;
   const int rival = look >= 0 && look < PD_LOOK_CHARS && host.rivalLookSupported && settings.rivalLook ? 1 : 0;
-  if (want != rideSentVehicle || gender != rideSentGender || look != lookSent || rival != lookRivalSent) {
+  // Their own look and the bike needs nothing, unless a look was worn: then its palettes go back.
+  const bool build = me >= 0 && (want || look >= 0 || lookWorn);
+  struct look_want job = {me, look, rival, want, {0}, look >= PD_LOOK_MON ? host.lookMonCount : 0};
+  for (int k = 0; k < job.monCount; k++)
+    job.mons[k] = host.lookMons[k];
+  if ((want != rideSentVehicle || gender != rideSentGender || look != lookSent || rival != lookRivalSent) && (!build || look_ready(&job))) {
     ride_unblock();
     static uint8_t frames[PD_RIDE_SPRITE_BYTES], pal[32];
     int width = 32;
     bool sprite = false;
-    struct pd_look_patch patch;
-    // Their own look and the bike needs nothing, unless a look was worn: then its palettes go back.
-    const bool build = me >= 0 && (want || look >= 0 || lookWorn);
-    if (build && !lookScan)
-      lookScan = pd_look_scan_rom(game.rom, game.romSize);
-    bool built = false;
-    if (build && look >= PD_LOOK_MON) {
-      // The Pokémon, the party's others for the palettes a state may hold; no vehicle under a Pokémon (the app's).
-      static uint8_t recs[6][PD_MON_ART_SIZE];
-      const uint8_t *party[6];
-      int np = 0, mine = -1;
-      for (int k = 0; k < host.lookMonCount; k++)
-        if (pd_mon_art_record(pdDir, host.lookMons[k], recs[k])) {
-          if (PD_LOOK_MON + host.lookMons[k] == look)
-            mine = k;
-          else
-            party[np++] = recs[k];
-        }
-      built = mine >= 0 && pd_look_build_mon(lookScan, me, recs[mine], party, np, pdDir, &patch);
-    } else if (build) {
-      built = pd_look_build(lookScan, me, look, rival, want, pdDir, &patch);
-    }
-    if (built) {
+    if (build && lookBuilt) {
+      struct pd_look_patch patch = lookPatch;
+      lookBuilt = false; // freed below
       bool all = true;
       for (int i = 0; i < patch.n && all; i++) {
         const uint32_t addr = 0x08000000u + patch.blocks[i].off;
@@ -4723,6 +5387,7 @@ static void ride_tick(void) {
       uint8_t head[128], headPal[32];
       const bool worn = look >= 0 && look < PD_LOOK_CHARS && all && pd_look_head(pdDir, look, head, headPal);
       pd_map_head_worn(worn ? head : NULL, worn ? headPal : NULL);
+      hudDrawnKey = 0; // the minimap's head
       sprite = want && look < PD_LOOK_MON && rideBlockCount > 0 && pd_ride_sprite(want, frames, pal, &width);
     }
     pk_ride_set(sprite ? frames : NULL, sprite ? pal : NULL, width);
@@ -4793,7 +5458,7 @@ static void follower_setup(uint32_t crc) {
   followRomsDir[0] = 0;
   if (realEnv && realEnv(PD_ENV_GET_ROMS_DIR, (void *)&roms) && roms && *roms)
     snprintf(followRomsDir, sizeof followRomsDir, "%s", roms);
-  followThreadOn = follow_thread_start();
+  bg_start(&followThread, follow_scan);
 #endif
 }
 
@@ -4808,11 +5473,12 @@ static void follower_stop(void) {
   gbFollowLead = 0;
 #ifdef FOLLOW_THREADS
   // A folder of hundreds of ROMs takes the scan half a minute or more: it stops here, the rest is read in the next game.
+  // The look's scan stops with it, before the flag goes down: one that broke off on it and then found it down would keep its
+  // half as the whole ROM's.
   pd_romart_stop = true;
-  if (followThreadOn)
-    follow_thread_join();
+  bg_join(&followThread);
+  bg_join(&lookThread);
   pd_romart_stop = false;
-  followThreadOn = false;
   if (followSent > 0 || followShown) {
     pk_follower_show(core, 0);
     pk_follower_set(NULL, NULL);
@@ -5228,6 +5894,8 @@ RETRO_API bool retro_unserialize(const void *d, size_t n) {
 #endif
   if (r && haveGame)
     layer_jump();
+  if (r)
+    memset(&uncaught, 0, sizeof uncaught); // what the memory holds from before the jump isn't known
   if (r && !undoOwnLoad) // UNDO TURN: any other load leaves the ring's turns in a timeline that's gone
     undo_clear();
   if (r && !undoOwnLoad) { // BOSS RETRY: its own load comes back to the battle's start, which it captures again
@@ -5286,8 +5954,11 @@ RETRO_API void retro_unload_game(void) {
   quickOpen = flyList = repelList = false;
   if (core)
     cheats_clear();
+  gb_options_end();
   hasCheatFile = cheatsWereOn = false;
   host.hasCheats = false;
+  host.builtInCheats = host.builtInOn = builtIn = 0;
+  host.uncaughtAlertSupported = false;
   companionClosing = false;
   PD_BE_BEFORE_UNLOAD();
   if (hudHost && realEnv) { // the picture goes with hudPixels
@@ -5332,6 +6003,8 @@ RETRO_API void retro_unload_game(void) {
   free(compPx);
   free(compInner);
   compPx = compInner = NULL;
+  compCap = 0;
+  pd_look_lend_end(&lookLent);
   cvs = NULL;
   out565 = NULL;
   canvasCap = (size_t)CANVAS_MAX_W * CANVAS_MAX_H;
@@ -5351,7 +6024,7 @@ RETRO_API void retro_unload_game(void) {
   host.achievements = NULL;
   achievementData.available = 0;
   tradeEvoOk = false;
-  hatchCounterOff = 0;
+  hatch.counter = 0;
   host.tradeEvoSupported = false;
   host.quickHatchSupported = false;
   host.undoTurnSupported = false;
@@ -5597,8 +6270,10 @@ static int hud_hit_at(int x, int y) {
 static void hud_field_tick(void) {
   const bool field = PD_BE_IS_GB()
                          ? wideSupported && pk_wide_scene() == PK_WIDE_SCENE_FIELD && !snap.inBattle && flyStage == 0
-                         : (fieldFlags & PK_FIELD_KNOWN) && !(fieldFlags & (PK_FIELD_LOCKED | PK_FIELD_BATTLE)) &&
+                         : (fieldFlags & PK_FIELD_KNOWN) && !(fieldFlags & (PK_FIELD_LOCKED | PK_FIELD_BATTLE | PK_FIELD_WINDOW)) &&
                                (!wideSupported || pk_wide_scene() == PK_WIDE_SCENE_FIELD) && flyStage == 0;
+  // WINDOW: a START menu that leaves the controls free (Recharged Yellow's) is a menu too: the HUD sat over its rows on a
+  // 4:3 screen (GitLab #11, a TrimUI Brick).
   hudFieldFrames = field ? hudFieldFrames + 1 : 0;
 }
 
@@ -5855,6 +6530,8 @@ RETRO_API void retro_run(void) {
   struct pd_web_companion web;
   memset(&web, 0, sizeof web);
   const bool webOn = realEnv && realEnv(PD_ENV_WEB_COMPANION, &web) && web.enabled;
+  webLive = webOn;
+  pd_look_backdrop_use(realEnv, &settings); // MY LOOK's COMPANION BACKGROUND, while one is picked
   quickBtn = key_of(settings.quickBtn);
   companionBtn = key_of(settings.companionBtn);
   hudBtn = key_of(settings.hudBtn);
@@ -6041,7 +6718,7 @@ RETRO_API void retro_run(void) {
         pcFieldWhy ? pcFieldWhy : bike ? NULL : "No bike in your bag", 0,
         bike ? bike : polishedActions ? PD_PC_BICYCLE : 360, riding ? "GET OFF" : NULL};
   }
-  if (wildSwitch || gbf || polishedActions)
+  if (host.wildSupported)
     quick[quickN++] = (struct quick_item){QUICK_WILD, settings.wildOff, false,
         settings.wildOff ? NULL : pcFieldWhy, 0, 0, NULL};
   if (pdHost) {
@@ -6176,6 +6853,7 @@ RETRO_API void retro_run(void) {
         break;
       case QUICK_WILD:
         settings.wildOff = !settings.wildOff;
+        rom_writes_apply(&wildGate, wildGateCount, settings.wildOff);
         settings_store();
         notice(settings.wildOff ? "Wild encounters off" : "Wild encounters on");
         break;
@@ -6461,6 +7139,9 @@ RETRO_API void retro_run(void) {
         nuz_save();
       }
       break;
+    case PD_ACTION_BUILTIN_CHEAT:
+      builtin_flip(ui.actionSlot);
+      break;
     case PD_ACTION_NUZLOCKE_EDIT:
       nuz_edit();
       break;
@@ -6621,8 +7302,10 @@ RETRO_API void retro_run(void) {
                   !(fieldFlags & (PK_FIELD_LOCKED | PK_FIELD_BATTLE | PK_FIELD_BIKE | PK_FIELD_SURF | PK_FIELD_WINDOW)) &&
                   (!wideSupported || pk_wide_scene() == PK_WIDE_SCENE_FIELD)
                       ? 1u << B : 0;
+    menu_hide_before();
     PF_T(pa);
     mgba_retro_run();
+    menu_hide_after();
     gb_sound_frame();
 #ifdef PD_ARMGBA
     if (settings.cheats)
@@ -6685,7 +7368,16 @@ RETRO_API void retro_run(void) {
   // SHINY ALERT reads every frame (the snapshot itself is refreshed above); AUTO REFILL calls the game's field code
   // only every half second, as the app's sample does, and only while the field is free.
   shiny_hunt_tick();
+  if (rewinding)
+    memset(&uncaught, 0, sizeof uncaught);
+  else
+    uncaught_tick();
+  builtin_tick();
+  gb_options_sync();
   scene_speed_tick();
+  speed_chip_sync();
+  host.hideBattleMenuSupported = menuHideOk && dualOn; // its buttons are on the second screen
+  host.hideBattleMenuWaits = menuHideOk && !dualOn;
   undo_tick();
   boss_tick();
   ball_tick();
@@ -6983,17 +7675,30 @@ RETRO_API void retro_run(void) {
     const struct pd_canvas gameCanvas = canvas;
     const bool window = companion_window();
     struct pd_canvas picture;
+    compFine = 1;
     if (window) {
       draw_game();
       wings_paint(false);
       dim(0x8C);
       // The companion inside the window's picture, PD_COMPANION_PAD from its edge; its backdrop runs on under the padding.
-      pd_canvas_init(&picture, compW, compH, compPx);
-      pd_canvas_init(&canvas, compW - 2 * PD_COMPANION_PAD, compH - 2 * PD_COMPANION_PAD, compInner);
+      // MODERN / a smooth font: at the host's own pixels, with its drawing on for this picture alone.
+      compFine = look_fine();
+      if (compFine > 1) {
+        pd_modern_suspend(false);
+        pd_look_apply(&game, &settings);
+      }
+      pd_canvas_init_scaled(&picture, compW, compH, compPx, compFine);
+      pd_canvas_init_scaled(&canvas, compW - 2 * PD_COMPANION_PAD, compH - 2 * PD_COMPANION_PAD, compInner, compFine);
       ui.backdropFrame = &picture;
       ui.backdropX = ui.backdropY = PD_COMPANION_PAD;
+    } else if ((frameFine = fill_fine()) > 1) {
+      // Filling the picture: the same at the panel's pixels, the frame frameFine times larger (present).
+      compFine = frameFine;
+      pd_modern_suspend(false);
+      pd_look_apply(&game, &settings);
+      pd_canvas_init_scaled(&canvas, CW, CH, cvs, compFine);
     }
-    memset(canvas.px, 0, (size_t)canvas.w * canvas.h * sizeof *canvas.px);
+    memset(canvas.px, 0, (size_t)canvas.w * canvas.h * compFine * compFine * sizeof *canvas.px);
     // Use the Dex's compact font throughout the GBC Companion. Restore the cart font for the in-game HUD.
     const bool gen2 = game.cfg && game.cfg->gb && game.cfg->gb->gen == 2;
     const struct pd_glyph *glyphs = NULL;
@@ -7023,6 +7728,13 @@ RETRO_API void retro_run(void) {
       pd_canvas_copy(&picture, PD_COMPANION_PAD, PD_COMPANION_PAD, &canvas, 0, 0, canvas.w, canvas.h);
       pd_window_edge(&picture, pd_cur->title, pd_cur->titleCount, 4);
       canvas = gameCanvas;
+      if (compFine > 1) {
+        pd_modern_suspend(true);
+        pd_look_apply(&game, &settings);
+      }
+    } else if (frameFine > 1) {
+      pd_modern_suspend(true);
+      pd_look_apply(&game, &settings);
     }
   } else if (quickOpen && ovPixels) {
     if (polishedActions && wideReady && ASPECT() != PD_ASPECT_ORIGINAL)
@@ -7047,7 +7759,8 @@ RETRO_API void retro_run(void) {
         blend_overlay_area(ovPixels, qc.w, qc.h, ovScratch);
     }
   } else {
-    direct565 = messageFrames == 0;
+    const bool hints = hints_wanted();
+    direct565 = messageFrames == 0 && (!hints || hudHost);
     if (direct565)
       draw_game_fast();
     else
@@ -7077,6 +7790,8 @@ RETRO_API void retro_run(void) {
       // the same after the START menu, so hudShown stayed false until something in it changed (a step).
       hudShown = false;
       hudDrawnKey = 0;
+      if (hints)
+        draw_hints();
     }
   }
   PF_T(td1);
@@ -7088,8 +7803,8 @@ RETRO_API void retro_run(void) {
     memset(&cm, 0, sizeof cm);
     if (companion && !dualOn && compW > 0 && compPx) {
       cm.pixels = compPx;
-      cm.src_w = compW;
-      cm.src_h = compH;
+      cm.src_w = compW * compFine;
+      cm.src_h = compH * compFine;
       cm.active = 1;
     }
     realEnv(PD_ENV_SET_COMPANION, &cm);

@@ -315,6 +315,10 @@ fun WithTopBarClose(bar: @Composable (Modifier) -> Unit) {
 @Composable
 private fun WindowFrame(window: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
     val u = rememberGbaTextMetrics().u
+    val layers = OptionColors.titleLayers
+    // The frame drawn over the edge below is 2+ GBA pixels of opaque steps: the clip can be a smooth corner it hides,
+    // which the GPU clips with no mask (a path clip of the whole window was a CPU mask every frame).
+    val clipMod = Modifier.pixelClip(PixelRoundedShape(u * 4), framed = layers.sumOf { it.second } >= 2)
     // One Box either way (only its modifier changes), so switching keeps the companion's state.
     Box(
         if (!window) modifier
@@ -323,15 +327,12 @@ private fun WindowFrame(window: Boolean, modifier: Modifier, content: @Composabl
                 val px = u.toPx()
                 drawPixelRoundRect(Color.Black.copy(alpha = 0.35f), Offset(0f, 3 * px), size, radius = 4 * px, step = px)
             }
-            .pixelClip(PixelRoundedShape(u * 4))
-            // LIGHT COMPANION: the window drawn into a layer of its own, which the renderer keeps until something in
-            // it changes - an unchanged window cost a weak tablet 40-55 ms of GPU commands on every frame anything
-            // else on screen drew (2026-11-08).
-            .then(if (com.pokedaisy.app.companion.LightCompanion.on) Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen } else Modifier)
             .drawWithContent {
                 drawContent()
-                drawLayeredFrame(OptionColors.titleLayers.inPx(u.toPx()), radius = 4 * u.toPx())
-            },
+                drawLayeredFrame(layers.inPx(u.toPx()), radius = 4 * u.toPx())
+            }
+            .then(clipMod)
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen },
     ) { content() }
 }
 

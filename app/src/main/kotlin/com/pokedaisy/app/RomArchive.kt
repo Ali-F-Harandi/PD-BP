@@ -1,5 +1,6 @@
 package com.pokedaisy.app
 
+import org.apache.commons.compress.MemoryLimitException
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import java.io.Closeable
 import java.io.File
@@ -377,7 +378,31 @@ object RomArchive {
         return out
     }
 
-    private fun sevenZ(archive: File): SevenZFile = SevenZFile.builder().setFile(archive).get()
+    /**
+     * A 7z's dictionary is unpacked into memory whole, and an archive made with a 1.5 GB one asked for that much at every
+     * read of every library scan (PD-P47BSL). Past half of what the app may use, the archive is refused before the
+     * memory is asked for: [tooBigToUnpack] says so.
+     */
+    private fun sevenZ(archive: File, limitKiB: Int = SEVEN_Z_MEMORY_KIB): SevenZFile =
+        SevenZFile.builder().setFile(archive).setMaxMemoryLimitKiB(limitKiB).get()
+
+    private val SEVEN_Z_MEMORY_KIB = (Runtime.getRuntime().maxMemory() / 2 / 1024).coerceIn(64L shl 10, 1L shl 20).toInt()
+
+    /** Whether [archive] is a 7z that takes more memory to unpack than the app may use: only a computer can. */
+    fun tooBigToUnpack(archive: File, limitKiB: Int = SEVEN_Z_MEMORY_KIB): Boolean {
+        if (formatOf(archive) != Format.SEVEN_Z) return false
+        return try {
+            sevenZ(archive, limitKiB).use { z ->
+                val e = z.entries.firstOrNull { !it.isDirectory && it.hasStream() } ?: return false
+                z.getInputStream(e).use { it.read() }
+            }
+            false
+        } catch (e: MemoryLimitException) {
+            true
+        } catch (e: IOException) {
+            false
+        }
+    }
 
     private fun readFully(s: InputStream, buf: ByteArray): Int {
         var off = 0

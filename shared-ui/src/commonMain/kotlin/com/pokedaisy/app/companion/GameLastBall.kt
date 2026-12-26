@@ -4,10 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pokedaisy.app.Prefs
+import com.pokedaisy.app.companion.data.BATTLE_INPUT_ACTION_SELECT
 import com.pokedaisy.app.companion.data.BattleBall
 import com.pokedaisy.app.companion.data.ItemView
 import com.pokedaisy.app.companion.data.NativeConfig
+import com.pokedaisy.app.companion.data.ShinyHunt
 import com.pokedaisy.app.companion.data.SnapshotView
+import com.pokedaisy.app.companion.i18n.tk
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
@@ -108,6 +111,39 @@ class GameLastBall(
         val remove = removeBagItem().takeIf { it != 0L } ?: return
         handOver()
         submit(fns, item.itemId, remove)
+    }
+
+    /** Why the THROW BALL hotkey threw nothing ([says], English), checked in this order. */
+    enum class Refusal(val says: String) {
+        OFF(tk("LAST BALL is off")),
+        NOT_WILD(tk("Balls are for wild battles")),
+        NOT_NOW(tk("Throw from the battle's first menu")),
+        NO_BALL(tk("No ball to throw")),
+        NO_ROOM(tk("No room for a catch")),
+        /** A game whose throw isn't known (Game Boy, 3DS, a hack with its own battle code). */
+        UNMAPPED(tk("No LAST BALL in this game")),
+        /** Two foes, boxes that can't be read, or a DS game's ball its bag's taps can't reach yet. */
+        NOT_HERE(tk("Use the bag for this throw")),
+    }
+
+    /**
+     * The THROW BALL hotkey: the button's throw, but a key can come at any moment, so what the button's own screen makes
+     * sure of is checked here - the battle waiting at its action menu ([SnapshotView.battleInputState]), and no pick
+     * still on its way ([busy]: a second press does nothing). Null = thrown, or nothing to say.
+     */
+    fun press(busy: Boolean): Refusal? {
+        val view = snapshot()
+        if (!enabled) return Refusal.OFF
+        if (!view.connected || view.blocked != null || !view.inBattle || !ShinyHunt.wild(view)) return Refusal.NOT_WILD
+        if (thrower == null && (functions == null || removeBagItem() == 0L)) return Refusal.UNMAPPED
+        if (busy) return null
+        if (view.battleInputState != BATTLE_INPUT_ACTION_SELECT) return Refusal.NOT_NOW
+        if (BattleBall.pick(view.items, last) == null) return Refusal.NO_BALL
+        if (!BattleBall.canThrow(view))
+            return if (view.battleOpponent.size == 1 && view.pcBoxes != null) Refusal.NO_ROOM else Refusal.NOT_HERE
+        if (current == null) return Refusal.NOT_HERE
+        throwBall()
+        return null
     }
 
     fun resetSample() = synchronized(lock) { previousItems = null }

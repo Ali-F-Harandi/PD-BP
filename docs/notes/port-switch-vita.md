@@ -25,6 +25,38 @@ is one file, so the game list's SETTINGS > LICENSES carries NOTICE and every lic
 (`linux/licenses.cmake`, devkitPro's libraries' texts in `switch/licenses/`): a library added to its link adds its text
 there and its line to NOTICE.
 
+**DS speed on the Switch** (a player's log, 2026-12-18, 1785 MHz): about 57 fps at `ORIGINAL` (core 16 ms) and 37 at `2x`
+(core 25 ms), 0.7 ms of it in present, so the time is the DS core's. `pk_nds_gl_frame` draws the 1x copy and the last
+frame's window (`Ahead`) before it reads either, one wait for the GPU a frame where there were two; a window at another
+place is drawn when it's asked for. The log's `perf: DS RESOLUTION` line says where a frame's time went. melonDS's core
+is built at `-O3` on the Switch. Neither has been timed on a console yet.
+
+**DSperate on the Switch** (`POCKET_STATIC_DS_DSPERATE`, `pd_dsp_retro_*`): the host menu's `DS CORE`, melonDS the
+default; its line in `host.ini` is `switch_ds_core` because every install already says `ds_core=dsperate`, and its states
+end in `.dsperate.ss`. A start that doesn't get going leaves the same marker (`dsperate` in it) and puts `DS CORE` back.
+Its ARM64 recompiler runs from the kind of code memory melonDS's does (`switch/dsperate/code_memory.cpp`): read and run at
+one address, written at another, so `dsperate_switch.py` makes checked copies of the files that write code, takes x18 (a
+register a system may keep for itself) out of its use, and leaves its fast memory out (that needs a mapping the console doesn't give).
+No code memory: it interprets. A cart DSperate doesn't list (a hack or homebrew with a code of its own) has the save chip its save file
+is the size of, and DSperate looks for a `.srm` only: `retro_load_game` hands it the host's `.sav`, or the chip came up blank and was
+written over the player's save. A save the core gives no memory for is never written (`saveUnread`, on every core). **Its test runs on a PC**: `switch/dsperate/test` builds the recompiler for the PC, runs the
+ARM64 code it makes one instruction at a time (`a64_run.cpp`, written from the instruction set, not from DSperate's
+emitter), with the running address read-only and x18 filled with rubbish at each call, and compares pictures, sound and
+memory with the interpreter's; give it a cart to test real games. `DS_JIT_STRICT=1` must match exactly; without it the
+sound may come a little earlier or later, by DSperate's design. On a player's console
+(2026-12-22, a heavy ROM hack, the CPU at 1785 MHz) it held 60 fps for almost 7 minutes, the core at 7.0 ms a frame on
+average (4.1 to 10.0 over 5 s); melonDS took about 15 there. Its first run stopped where DSperate read the counter
+`cntvct_el0`: the copies read `cntpct_el0`, as libnx does (a PC can't show this, so another use of the first stops the
+build). Not timed yet at the console's own clock. A `test-runs.txt` with one run `env POCKET_DS_CORE=melon` and one
+`env POCKET_DS_CORE=dsperate` times both.
+
+**UPRIGHT SCREEN** (`hostSet.upright`, host.ini `upright=0|1|2`: off, left side up, right side up) is for a grip that
+stands the console on its side: `upright_apply` (from `events()`, between two frames) turns `SPLIT_BELOW` on with
+`splitTurn`, so both halves (720x640) are drawn as on a device whose two panels are one tall window, and only `split_draw`,
+`split_fit` and `screen_at` know about the turn. Only in handheld mode (`pd_switch_handheld`): docked it's the usual
+picture. While split, the fingers go through `finger_event`, not the Switch's own block. `POCKET_UPRIGHT=1` offers it on
+the other hosts: `test_dual_screen.py` compares it with the untouched tall split picture, pixel for pixel.
+
 ## PS Vita port (`vita/`)
 
 A homebrew `.vpk` (`vita/README.md`) on the 3DS port's portable C (`3ds/core`, `3ds/host`, `linux/*.c`,

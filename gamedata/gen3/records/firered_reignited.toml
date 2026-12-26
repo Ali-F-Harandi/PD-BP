@@ -1,0 +1,221 @@
+# Gen 3 records (Pokemon FireRed Reignited v2.19.5: Bruhcation's pokefireredlegacy, a pret/pokefirered fork built with
+# agbcc): field items, PC anywhere, FLY, FREE FLIGHT, the TM screen, FLASH and TRADE EVOS, named by its config's
+# `fieldItems` (gamedata/gen3/hacks/firered_reignited.toml). The format and the commands: gamedata/README.md.
+#
+# Its tag V2.19.5 builds the release byte for byte (sha1 b7d14d9f...) once midi.cfg has the line for se_contest_heart.mid
+# (FireRed's own), so every address is that build's ELF symbol: retail FireRed rev 0's records paired with it by name,
+# each function's first 32 bytes then CRC-checked on the release. Vanilla's MON_DATA numbers, items and struct Item.
+# - FLY: sMapFlyDestinations holds 111 sections (its two new caves, 0xC5 / 0xC6, after retail's 108).
+# - FLIGHT: its ObjectEvent is the expansion's (u16 graphicsId at +4, spriteId at +0x23) and a Pokemon follows the
+#   player (follower_helper: RemoveFollowingPokemon / UpdateFollowingPokemon); four map groups grew.
+#
+# Checked headless (2026-12-21) on a retail FireRed save converted to its layout: see docs/ROM_FEATURES.md's note.
+
+[record.FIELD_ITEMS_FIRERED_REIGNITED]
+schema = 'gen3_field_items'
+varGet = 0x08073A84
+varSet = 0x08073AA0
+checkBagHasItem = 0x080A1E40
+removeBagItem = 0x080A20D8
+fieldControlsLocked = 0x0806EAE0
+repelVar = 0x4020
+items = 0x0849AF8C
+codeCrcs = [0x849B717B, 0x8DBE72F7, 0xF87A52F5, 0x3EA08195, 0x9C26CCA4]
+itemNameLen = 14
+party = 'PARTY_ITEMS_FIRERED_REIGNITED'
+pc = 'PC_FIRERED_REIGNITED'
+fly = 'FLY_FIRERED_REIGNITED'
+flight = 'FLIGHT_FIRERED_REIGNITED'
+tm = 'TM_FIRERED_REIGNITED'
+flash = 'FLASH_FIRERED_REIGNITED'
+tradeEvo = 'TRADE_EVO_FIRERED_REIGNITED'
+
+[record.PARTY_ITEMS_FIRERED_REIGNITED]
+schema = 'gen3_party_items'
+getMonData = 0x08041150
+setMonData = 0x08041924
+itemNoEffect = 0x08043E84
+itemEffect = 0x08042D9C
+addBagItem = 0x080A1F84
+party = 0x02024284
+partyCount = 0x02024029
+scratch = 0x0203FFF0
+itemCount = 375
+unholdablePockets = [2, 4]
+codeCrcs = [0x38B1AF42, 0x89849A09, 0x788AB547, 0xEADAC6C9, 0x3216C5C6]
+useFuncs = [0x080A9830, 0x080A984C, 0x080A9868, 0x080A9B14]
+
+[record.PC_FIRERED_REIGNITED]
+schema = 'gen3_pc'
+setupScript = 0x0806EC6C
+special = 61 # SPECIAL_ShowPokemonStorageSystemPC: one more special ahead of it than retail
+specials = 0x0816E178
+pcFn = 0x08094481
+codeCrcs = [0x20357617, 0x96D050D1]
+
+[record.FLY_FIRERED_REIGNITED]
+schema = 'gen3_fly'
+flagGet = 0x08073BEC
+badgeFlag = 0x822
+setUpFieldMoveFly = 0x08130EB8
+getMapsecType = 0x080CB7FC
+fadeScreen = 0x0807FD28
+lockControls = 0x0806EAC8
+unlockControls = 0x0806EAD4
+setFlyWarpDestination = 0x080CD4AC
+partyMenuSlotId = 0x0203B1ED
+destinations = 0x084B2E90
+firstMapsec = 0x58
+count = 111 # sMapFlyDestinations: its two added sections (0xC5, 0xC6) after retail's 108
+codeCrcs = [0x07BEBC3A, 0x0EB1F136, 0x72E60C1A, 0xF9959006, 0x0111A86E, 0xBAB654BA, 0x24483A01]
+
+[record.FLIGHT_FIRERED_REIGNITED]
+schema = 'gen3_flight'
+objectEvents = 0x02036F74
+playerAvatar = 0x020371B4
+sprites = 0x0202063C
+vmap = 0x03005060
+connectionFlags = 0x02036F60
+saveBlock1Ptr = 0x0300502C
+saveBlock2Ptr = 0x03005030
+main = 0x03003110
+cb2Overworld = 0x08058D8C
+lockByte = 0x03000F9C
+paletteFade = 0x02037BF4
+lockControls = 0x0806EAC8
+unlockControls = 0x0806EAD4
+createSprite = 0x08006FB4
+destroySprite = 0x080072A8
+startSpriteAnim = 0x08008414
+birdTemplate = 0x08460DFC
+behaviorAt = 0x0805B780
+collisionAt = 0x0805B5CC
+elevationAt = 0x0805B54C
+objectAt = 0x08060884
+playSe = 0x080777C0
+seFly = 0x97
+seFailure = 0x1A
+walkFast = 0x1D
+walkFaster = 0x35
+spriteOffset = 0x02021BC8
+walkCurrent = 0x31
+walkSlide = 0x39
+mapHeader = 0x02036F38
+drawMetatileAt = 0x0805D0F0
+mapGroups = 0x0838B86C
+healLocations = 0x084AEB64
+landOk = [0, 2, 8, 0xA, 0xC, 0x16, 0x17, 0x21, 0x28, 0x2A, 0x2B]
+mapGroupSizes = [5, 128, 61, 67, 4, 7, 8, 10, 6, 8, 21, 0xA, 8, 2, 0xA, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1]
+healLocationSize = 8
+healLocationCount = 0x14
+noFly = [0x30B]
+objSpriteId = 0x23
+followerRemove = 0x080620DC
+followerUpdate = 0x08061F34
+codeCrcs = [0x0111A86E, 0xBAB654BA, 0x4585C55F, 0xC22D4D5F, 0xC1C72DBE, 0x9EDE7CCC, 0x4963D7D2, 0x4963D7D2, 0x44A073D8, 0x5A580440, 0x11B905BA, 0x0F68A257, 0xDCD3360E, 0x86330D04]
+drawView = 0x0805CE8C
+setAvatarTransition = 0x0805E650
+flagGet = 0x08073BEC
+surfBadgeFlag = 0x824
+partyHasSurf = 0x0805F0A4
+musicChangeTo = 0x08058728
+musicDefault = 0x080586FC
+musicCanOverride = 0x080588FC
+musSurf = 0x131
+waterOk = [0x10, 0x12, 0x15, 0x1B]
+surfCrcs = [0xC7824444, 0x07BEBC3A, 0xD6EE8B15, 0xE549EB03, 0x1C439EBE, 0x3618D37F]
+
+[record.TM_FIRERED_REIGNITED]
+schema = 'gen3_tm'
+specialVarItemId = 0x0203AE74
+itemUseCb = 0x03005EB8
+itemUseCbTmhm = 0x08132000
+showPartyMenuForItemUse = 0x081310B8
+partyMenu = 0x0203B1E4
+partyMenuSlotOff = 9
+initPartyMenu = 0x0812AF24
+mainCallback2 = 0x03003114
+setMainCallback2 = 0x08000558
+returnToField = 0x08058FB4
+cleanupOverworld = 0x08058BC8
+fadeScreen = 0x0807FD28
+lockControls = 0x0806EAC8
+unlockControls = 0x0806EAD4
+codeCrcs = [0x8DA3C98B, 0xAA3B20FF, 0x783F539C, 0xA39387BB, 0x886BA56B, 0x51C80E8E, 0xF9959006, 0x0111A86E, 0xBAB654BA]
+
+[record.FLASH_FIRERED_REIGNITED]
+schema = 'gen3_flash'
+flagGet = 0x08073BEC
+badgeFlag = 0x820
+litFlag = 0x806
+setUpFieldMoveFlash = 0x080D1FB8
+menuFieldCallback = 0x03005048
+postMenuFieldCallback = 0x0203B208
+fieldCallbacks = [0x080D2000]
+partyMenuSlotId = 0x0203B1ED
+mapHeader = 0x02036F38
+codeCrcs = [0x07BEBC3A, 0xC0A494B6, 0x215748D0]
+badgeCheck = 0x08130A34
+badgeCheckCrc = 0x3CCFA5CB # its own BL to FlagGet, the rest retail's
+
+[record.TRADE_EVO_FIRERED_REIGNITED]
+schema = 'gen3_trade_evo'
+getEvolutionTarget = 0x08044954
+beginEvolutionScene = 0x080D6AD0
+afterEvolution = 0x0300539C
+returnToField = 0x08058FB4
+lockControls = 0x0806EAC8
+codeCrcs = [0xBE5892F7, 0x25B26F4B, 0x886BA56B, 0x0111A86E]
+
+[list.FIRERED_REIGNITED_BAG_POCKET_ORDER]
+of = 'Int'
+items = ['POCKET_ITEMS', 'POCKET_KEY_ITEMS', 'POCKET_POKE_BALLS', 'POCKET_TM_HM', 'POCKET_BERRIES']
+
+# SaveBlock2's Pokedex is retail's; SaveBlock1's two seen copies moved with its 120-slot item pocket.
+[record.FIRERED_REIGNITED_DEX_FLAGS]
+schema = 'gen3_dexflags'
+block = 'DexFlagBlock.SAVE_BLOCK_2'
+seen = 0x5C
+caught = 0x28
+bytes = 52
+seenCopies = [0x730, 0x39D8]
+
+[record.POKEDEX_FIRERED_REIGNITED]
+schema = 'gen3_pokedex'
+entries = 0x0850EC3C
+frontPics = 0x0825C840
+palettes = 0x0825EAA0
+speciesInfo = 0x08289440
+speciesToNational = 0x08286B5E
+abilityNames = 0x08284740
+footprints = 0x084FFEA0
+evolutions = 0x0828ED94
+tmhmLearnsets = 0x08287874
+tmhmMoves = 0x0851B308
+flags = 'FIRERED_REIGNITED_DEX_FLAGS'
+
+[record.FIRERED_REIGNITED_TRAINER_MON]
+schema = 'gen3_trainer_mon'
+stride = 0x20
+movesOff = 0x12
+speciesOff = 0x0E
+itemOff = 0x10
+levelOff = 4
+
+# struct Trainer is 0x18 bytes: partySize:7 + doubleBattle:1, class, music, pic, a pointer to the name, the party at +0x14.
+[record.GUIDE_TABLES_FIRERED_REIGNITED]
+schema = 'gen3_guide'
+trainers = 0x08274D10
+learnsets = 0x08292DF4
+wildHeaders = 0x08489710
+mapGroups = 0x0838B86C
+guide = 'GuideId.FIRERED_REIGNITED'
+sb1FlagsOff = 0x1018
+sb1VarsOff = 0x1138
+trainerStride = 0x18
+trainerNameOff = 4
+trainerNamePtr = true
+trainerSizeOff = 0
+trainerSizeMask = 0x7F
+trainerPartyOff = 0x14
+trainerMon = 'FIRERED_REIGNITED_TRAINER_MON'

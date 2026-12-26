@@ -97,6 +97,18 @@ language = 'S'
 gameCode = { ref = 'UNBOUND_ES_TEXT' }
 pokedex = 'POKEDEX_UNBOUND_ES'
 
+# Pokémon Unbound v2.1.1.1 DE - the German fan translation ("2.1.1.1 DE Port"), v2.1.3 (sha1 945c6532…) and v2.0.0 (sha1
+# 8f47e435…): Spanish "No ZA"'s case, every table's literal pools holding English's word but the two of the map names
+# (v2.1.3 only: its own code reads them; the table is still English's, in place) and English's save booting in both
+# (`unbound_de`, `unbound_de_v200`: the same EWRAM). Names in German (UNBOUND_DE_TEXT, gen_unbound_fr_tables.py: v2.0.0 words
+# three items and one place differently), its trainers renamed (the guide's probe); its POKéDEX page reads "Landhai-Pokémon", "Gr. 0,7 m", "Gew. 20,5 kg".
+[config.unbound_de]
+base = 'unbound_with_dex'
+language = 'D'
+gameCode = { ref = 'UNBOUND_DE_TEXT' }
+pokedex = 'POKEDEX_UNBOUND_DE'
+guideTables = 'GUIDE_TABLES_UNBOUND_DE'
+
 # Pokémon Unbound v2.1.1.1 ES - the Spanish v1.25 build with Legends Z-A's Mega Evolutions (sha1 4f9d1c69…). The No ZA
 # build's RAM (English's save boots in it with the same party: `unbound_es_za`), but 43 forms added (species 254-276, empty
 # slots in the others, and 1294-1313) and 38 Mega Stones (item slots 729-766), so its species names, base stats, pictures,

@@ -41,11 +41,16 @@ struct pk_session {
     // WIDE (pk_wide.c): the window around the frame with the rebuilt scene, wideW x wideH (0 = not
     // drawn: the screen shows `video`). The window comes from WideCamera (ZOOM, the look-around) per frame.
     uint32_t* wide;
+    uint32_t* wideOut;                  // optional caller-owned output buffer for zero-copy WIDE publish
+    size_t wideOutCap;                  // capacity of wideOut in uint32_t pixels (0 = draw into g.wide)
+    bool wideUsedOut;                   // true when the last WIDE frame was drawn directly into wideOut
     int wideW, wideH;
     uint32_t wideCrc;                   // the game WIDE draws (its ROM's CRC32; 0 = off)
     volatile int viewX, viewY, viewW, viewH;
     volatile bool wideSkipNext;         // the next frame won't be shown: only note it (pk_wide_skip); false = draw
     bool wideSkipped;                   // the last frame was only noted, not drawn: wide / wideW still hold the one before
+    struct pk_text* text;               // GAME FONT: the GBA game's own fonts (pk_text.h), once asked for
+    bool textTried;                     // [text] was looked for in the ROM as it stands
     bool wideProbed;                    // a Game Boy game with EXPAND off: its scene worked out last frame, nothing drawn
 };
 

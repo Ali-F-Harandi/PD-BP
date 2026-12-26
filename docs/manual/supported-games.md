@@ -23,7 +23,7 @@ Any GBA, Game Boy or DS game plays in PokeDaisy. "Supported" is about the compan
 <!-- games gameboy: scripts/gen_support.py writes this from support/games/, don't edit -->
 
 - Pokémon Red and Blue: the USA / Europe releases and the German, French, Italian and Spanish ones (Rote Edition and Blaue Edition, Version Rouge and Version Bleue, Versione Rossa and Versione Blu, Edición Roja and Edición Azul), drawn in the game's own look: the colours they show on a Super Game Boy. A German, French, Italian or Spanish copy shows its own names and Pokédex text.
-- PureRed, PureBlue and PureGreen, the PureRGB hack of Red and Blue: version 2.7.6, drawn in the game's own look (the colours of its default OG setting), with its own types, moves, items, places and Pokédex. A save from the original Red or Blue works too, once the game itself has updated it: pick CONTINUE and answer its questions.
+- PureRed, PureBlue and PureGreen, the PureRGB hack of Red and Blue: versions 2.7.6 and 2.7.8, drawn in the game's own look (the colours of its default OG setting), with its own types, moves, items, places and Pokédex. A save from the original Red or Blue works too, once the game itself has updated it: pick CONTINUE and answer its questions.
 - Pokémon Yellow: the USA / Europe release and the German, French, Italian and Spanish ones, drawn in the game's own look. A German, French, Italian or Spanish copy shows its own names and Pokédex text. Item descriptions are only shown in the English one, as these games have none of their own.
 - Pokémon Yellow Legacy: version 1.0.10, drawn in the game's own look, with its own moves, trainers, wild Pokémon, party icons and town map. Make it from your English Yellow with `PATCH A ROM` and the release's patch. Start a new game: a save from the original Yellow doesn't load correctly in it.
 - Pokémon Red and Yellow with the Gen II Graphics patch: Red's version 2.0 and Yellow's 1.1, the games as they are with the patch's new pictures, which the Pokédex shows too.
@@ -54,6 +54,7 @@ Any GBA, Game Boy or DS game plays in PokeDaisy. "Supported" is about the compan
 - Pokémon Black 2: the USA / Europe, French, German, Spanish, Italian and Korean releases, and the Japanese one (revision 1).
 - Pokémon White 2: the USA / Europe, French, German, Spanish, Italian and Korean releases, and the Japanese one (revision 1).
 - Pokémon Mystery Dungeon: Explorers of Sky (the US cart) and Explorers of Time and Explorers of Darkness (the US and European carts), with the same companion of their own as Red Rescue Team (see [Mystery Dungeon games](mystery-dungeon.md)).
+- Pokémon Conquest: the US cart (both releases), the European one and the Japanese one, with a companion of its own for your army, your kingdoms and your battles (see [Pokémon Conquest](conquest.md)).
 
 <!-- end of games ds -->
 
@@ -68,6 +69,8 @@ The companion shows each game's Pokémon, moves, items and places in your cart's
 - Pokémon Following Renegade Platinum, the hack: version 1.2.0 (some call it 2.0).
 - Pokémon Following Platinum, the hack: version 1.1.3, and 1.1.2 with Fairy types.
 - Pokémon Platinum Redux, the hack: version 4.0, also its HC and TC6 versions.
+- Pokémon Platinum Kaizo, the hack: its Nightmare version.
+- Pokémon Platinum Reforged, the hack: version 0.7.4 beta.
 - Pokémon Blaze Black and Volt White, the hacks: version 3.1, both the Clean and the Full patch.
 - Pokémon Blaze Black 2 Redux and Volt White 2 Redux, the hacks: version 1.4.1, also with their Classic, EVless and Classic EVless patches.
 - Pokémon Black 2 251 Edition, the hack: version 2.1.
@@ -75,7 +78,7 @@ The companion shows each game's Pokémon, moves, items and places in your cart's
 
 <!-- end of games ds-hacks -->
 
-The companion reads their party, bag, map, Pokédex and guide, with pictures, Pokédex pages and the map read from your cart. The battles of Platinum, Black, White, Black 2 and White 2 show in the `BATTLE` tab; HeartGold's and SoulSilver's don't yet. In Black, White, Black 2 and White 2 the `MAP` is the game's own Town Map: the towns you've arrived at marked as the game marks them, the others left plain. `PARTY`, `BAG` and `DEX` take each game's own colours: the cut-corner slots on a navy grid of Black, White and their sequels, Black's and White's green Pokédex grid, Black 2's and White 2's red one, Platinum's blue slots on slate stripes. Origin HeartGold has its own species (every region's, and their forms), moves, Fairy type and battle system: the companion reads its party, bag, map and Pokédex (all 1,025, with its own stats, evolutions and moves) with the names, types and pictures from your cart, and its battles show in the `BATTLE` tab (`INFO` and `SUGGESTIONS`), with battle buttons for its commands and moves. It has no guide yet. Heartfelt Gold plays as HeartGold does, with its own species (every region's), moves, items, Fairy type and type chart read from your cart: the companion reads its party, bag, map and Pokédex (all 1,025, with their pages, pictures, evolutions and level-up moves), and its battles, where the battle buttons press the game's own touch screen. Its Pokédex opens on the national list from the start, as the game's does. It has no guide yet. HG Reloaded reads the same way, and its alternate forms show with their own types, stats and pictures. Its TMs never run out, so `REUSABLE TMS` shows `ON`, greyed out, and `INSTANT TEXT` shows `N/A`: set the game's own text speed to fast and whole pages come up at once. It has no guide yet, and the [save editor](save-trade.md) doesn't open its saves. Sacred Gold and Storm Silver play as HeartGold and SoulSilver do, with their own species' types and moves read from your cart; a HeartGold or SoulSilver save keeps working in them. They have no guide yet. Renegade Platinum plays as Platinum does, with its own types (the Fairy type among them), moves and type chart read from your cart, so the `BATTLE` tab's advice and the `DEX` follow the hack's changes; it has no guide yet either. Platinum Redux reads that way too, with its own types, moves, machines and type chart; a Platinum save keeps working in it. Its patch only applies to some copies of the original Platinum, so `PATCH A ROM` can't build it yet. Following Renegade Platinum reads the same way, and Following Platinum as Platinum does; a Platinum save keeps working in both. Blaze Black 2 Redux and Volt White 2 Redux play as Black 2 and White 2 do, with their own types (the Fairy type among them), moves, type chart and machines read from your cart, and no guide yet. A save from the original Black 2 or White 2 keeps working in them. Black 2 251 Edition plays as Black 2 does and gets everything Black 2 gets, but no guide: its wild Pokémon and trainers are its own. A Black 2 save keeps working in it. Boundless Black 2 plays as Black 2 does, with everything it added read from your cart: its new species, moves and items, the Fairy type and its type chart. The companion reads its party, its bag, its Pokédex (all 1,025, the new ones' pages and pictures from your cart) and its Town Map, Unova and the region it added side by side as the game shows them, and its battles show in the `BATTLE` tab. `FLY` reaches its towns in both regions once you've arrived at them. It has no guide yet. A save from the original Black 2 doesn't work in it: start a new game, and give the first save about a minute. You make it with `PATCH A ROM` from a clean copy of Black 2 (see [Patch a ROM hack](library.md#patch-a-rom-hack)). These DS hacks are read by the Android app's companion. On a computer, a Linux handheld and the Switch, the companion reads one of them, Boundless Black 2, for its party, bag and battles, and the others play without one for now (see [Linux, Steam Deck and handhelds](linux.md) for the DS games the companion reads there). [Screens and devices](devices.md#ds-games) has how a DS game uses your screens.
+The companion reads their party, bag, map, Pokédex and guide, with pictures, Pokédex pages and the map read from your cart. The battles of Platinum, Black, White, Black 2 and White 2 show in the `BATTLE` tab; HeartGold's and SoulSilver's don't yet. In Black, White, Black 2 and White 2 the `MAP` is the game's own Town Map: the towns you've arrived at marked as the game marks them, the others left plain. `PARTY`, `BAG` and `DEX` take each game's own colours: the cut-corner slots on a navy grid of Black, White and their sequels, Black's and White's green Pokédex grid, Black 2's and White 2's red one, Platinum's blue slots on slate stripes. A Pokémon in another form with types or stats of its own shows that form's picture, types and stats in `PARTY`, `BOXES` and `BATTLE`; in the `DEX` it shares its species' page. A form that only looks different shows as the regular one. Origin HeartGold has its own species (every region's, and their forms), moves, Fairy type and battle system: the companion reads its party, bag, map and Pokédex (all 1,025, with its own stats, evolutions and moves) with the names, types and pictures from your cart, and its battles show in the `BATTLE` tab (`INFO` and `SUGGESTIONS`), with battle buttons for its commands and moves. It has no guide yet. Heartfelt Gold plays as HeartGold does, with its own species (every region's), moves, items, Fairy type and type chart read from your cart: the companion reads its party, bag, map and Pokédex (all 1,025, with their pages, pictures, evolutions and level-up moves), and its battles, where the battle buttons press the game's own touch screen. Its Pokédex opens on the national list from the start, as the game's does. It has no guide yet. HG Reloaded reads the same way, and its alternate forms show with their own types, stats and pictures. Its TMs never run out, so `REUSABLE TMS` shows `ON`, greyed out, and `INSTANT TEXT` shows `N/A`: set the game's own text speed to fast and whole pages come up at once. It has no guide yet, and the [save editor](save-trade.md) doesn't open its saves. Sacred Gold and Storm Silver play as HeartGold and SoulSilver do, with their own species' types and moves read from your cart; a HeartGold or SoulSilver save keeps working in them. They have no guide yet. Renegade Platinum plays as Platinum does, with its own types (the Fairy type among them), moves and type chart read from your cart, so the `BATTLE` tab's advice and the `DEX` follow the hack's changes; it has no guide yet either. Platinum Redux reads that way too, with its own types, moves, machines and type chart; a Platinum save keeps working in it. Its patch only applies to some copies of the original Platinum, so `PATCH A ROM` can't build it yet. Platinum Kaizo reads that way as well, with its own moves and machines, and no guide yet; a Platinum save keeps working in it. Platinum Reforged keeps Platinum's world, so it has the guide, and it fights with the battle system of Black 2 and White 2: the battle buttons, switching Pokémon from the companion and `EXPAND` work in its battles. The helpers that change Platinum's own code (`EXP SHARE`, `LEVEL CAP`, `NO HMS NEEDED`, `TRADE EVOS`, and the bag's `USE`, `GIVE` and `TAKE`) don't work in it. A Platinum save keeps working in it. Following Renegade Platinum reads the same way, and Following Platinum as Platinum does; a Platinum save keeps working in both. Blaze Black 2 Redux and Volt White 2 Redux play as Black 2 and White 2 do, with their own types (the Fairy type among them), moves, type chart and machines read from your cart, and no guide yet. A save from the original Black 2 or White 2 keeps working in them. Black 2 251 Edition plays as Black 2 does and gets everything Black 2 gets, but no guide: its wild Pokémon and trainers are its own. A Black 2 save keeps working in it. Boundless Black 2 plays as Black 2 does, with everything it added read from your cart: its new species, moves and items, the Fairy type and its type chart. The companion reads its party, its bag, its Pokédex (all 1,025, the new ones' pages and pictures from your cart) and its Town Map, Unova and the region it added side by side as the game shows them, and its battles show in the `BATTLE` tab. `FLY` reaches its towns in both regions once you've arrived at them. It has no guide yet. A save from the original Black 2 doesn't work in it: start a new game, and give the first save about a minute. You make it with `PATCH A ROM` from a clean copy of Black 2 (see [Patch a ROM hack](library.md#patch-a-rom-hack)). These DS hacks are read by the Android app's companion. On a computer, a Linux handheld and the Switch, the companion reads one of them, Boundless Black 2, for its party, bag and battles, and the others play without one for now (see [Linux, Steam Deck and handhelds](linux.md) for the DS games the companion reads there). [Screens and devices](devices.md#ds-games) has how a DS game uses your screens.
 
 **Nintendo 3DS** (the Android app, and on Windows, Mac and x86_64 Linux; see [3DS games](3ds-games.md)):
 
@@ -97,7 +100,7 @@ They play from a decrypted `.3ds`, `.cci` or `.cxi` dump of your own cart. The c
 
 | Hack | Version |
 | --- | --- |
-| Pokémon Unbound | 2.1.1.1, and its French, Italian and Spanish translations (the Italian one: patch v7; the Spanish one: v1.25, both its builds, with and without the new Mega Evolutions), and 2.1.1.1 with the unofficial ZA Megas patch v1.2 (the same new Mega Evolutions, in English) |
+| Pokémon Unbound | 2.1.1.1, and its French, German, Italian and Spanish translations (the German one: v2.0.0 and v2.1.3; the Italian one: patch v7; the Spanish one: v1.25, both its builds, with and without the new Mega Evolutions), and 2.1.1.1 with the unofficial ZA Megas patch v1.2 (the same new Mega Evolutions, in English) |
 | Pokémon Radical Red | 4.1 |
 | Pokémon Gaia | 3.2 |
 | Pokémon Odyssey | 4.1.1 |
@@ -114,10 +117,11 @@ They play from a decrypted `.3ds`, `.cci` or `.cxi` dump of your own cart. The c
 | Pokémon Ash Gray | 4.5.3, and its Fork Bug Fix 1.0 build |
 | Pokémon Let's Go (both versions) | its English translation, and each version's Translation Only build |
 | Pokémon Royal Sapphire | 1.7 |
-| Pokémon Light Platinum | Light Platinum+ (two releases of it) |
+| Pokémon Light Platinum | the original game, Light Platinum+ (two releases of it) |
 | Pokémon Clover | 1.3.3 |
 | Pokémon Elysium (Part A) | 2.5.0 |
 | Pokémon Elysium (Part B) | 2.5.0 |
+| Pokémon Phoenix Red | 2.0 |
 | Pokémon Crystal Advance Redux | the 22-11-25 build |
 | Sword and Shield Ultimate Plus | 1.2.1.2, plus its three patches |
 | Pokémon GS Chronicles | 2.7.6 |
@@ -126,6 +130,7 @@ They play from a decrypted `.3ds`, `.cci` or `.cxi` dump of your own cart. The c
 | Pokémon Super Dark Worship | 2.0.3 (the English translation) |
 | Pokémon Azoth | Beta 32 and Beta 33 (English) |
 | Pokémon FireRed & LeafGreen+ | 1.5.1 |
+| Pokémon FireRed Reignited | 2.19.5 |
 | Pokémon Pisces | 1.5.4 |
 | Pokémon Platinum Emerald | 0.52.1 and 0.54.8 |
 | Pokémon Ceruleum | 1.1.1 (both of its builds) |
@@ -134,6 +139,7 @@ They play from a decrypted `.3ds`, `.cci` or `.cxi` dump of your own cart. The c
 | Pokémon Generation 3 Evolved | 1.0.0 (party, bag, battle information, place names and in-game PC) |
 | Pokémon Journey | 1.0.3 and 1.0.4 (party, bag, battle information, battle buttons, place names, in-game PC, scene speeds and auto-run) |
 | Pokémon Emerald Kaizo | 2.0 |
+| Pokémon RiverTeal | 2026-12-07 |
 | Pokémon Emerald Legacy | 1.1.4 |
 | Pokémon Lazarus | 2.0 |
 | Emerald Seaglass | 3.0 |
@@ -154,6 +160,9 @@ They play from a decrypted `.3ds`, `.cci` or `.cxi` dump of your own cart. The c
 | Pokémon Mercury | DE Beta 28 (party, bag, battle information and place names) |
 | Pokémon Homestead | 1.0.1 (party, bag, battle information and place names) |
 | Pokémon Super Emerald | 1.8 (party, bag, battle information, battle buttons, place names, EXPAND, in-game PC and FLY; a save from Emerald loads in it) |
+| Pokémon Light and Shadow | 2.0.4 (its own types and type chart are in every matchup) |
+| Pokémon Fire of Sky | 1.0.3 (its own type and type chart are in every matchup; no `FLY` button, since the game has no flying) |
+| Pokémon Wild Indigo | 1.0.2 (no `FLY` button, since the game has no flying) |
 | Pokémon RougeRogue | 1.0.2 (party, bag, battle information, battle buttons and the switch in battle; the game has no overworld) |
 | Pokémon Dreamstone Mysteries | its one release (the game shows no version) |
 | Pokémon Emerald Ex | 1.0.5 |
@@ -232,6 +241,7 @@ Some DS hacks change a game's data (its Pokémon, trainers, items and maps) and 
 
 | Hack | What it gets |
 |---|---|
+| Platinum Kaizo | `EXP SHARE`, `NO HMS NEEDED` and `TRADE EVOS`, like the cart it's built on |
 | Renegade Platinum, Sacred Gold, Storm Silver | `EXP SHARE`, `NO HMS NEEDED`, `TRADE EVOS` and the bag's `USE`, `GIVE` and `TAKE`, like the cart they're built on |
 | Blaze Black, Volt White, Blaze Black 2 Redux, Volt White 2 Redux | `EXP SHARE`, `NO HMS NEEDED` and `TRADE EVOS`. The bag stays the game's own, because these hacks may have changed what items do |
 | Heartfelt Gold, HG Reloaded | `NO HMS NEEDED`. They rewrote the rest, so those rows stay `N/A` |
@@ -269,7 +279,7 @@ You can open the picker again any time:
 
 ## NOT SUPPORTED and ASK FOR SUPPORT
 
-When the companion can't read a game at all, every tab except `SETTINGS` shows a `NOT SUPPORTED` page. The game itself keeps running normally on the top screen; you lose the companion, not the game.
+When the companion can't read a game at all, the tabs show a `NOT SUPPORTED` page. `SETTINGS`, `CHEEVOS` and the [type chart](types.md) (`TYPES`, under `MORE`) still work. The game itself keeps running normally on the top screen; you lose the companion, not the game.
 
 Want it supported? Tap `ASK FOR SUPPORT`, on that page or in the game's library `INFO`. It opens the game request form on the [feedback page](https://pokedaisy.com/feedback/), filled in with the file's name, game code, size and SHA-1, so the right version can be found. You don't need a GitHub account. It never sends the ROM itself.
 

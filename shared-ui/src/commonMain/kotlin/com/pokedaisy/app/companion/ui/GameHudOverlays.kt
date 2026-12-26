@@ -63,6 +63,7 @@ fun GameOverlayAlerts(
     roomy: Boolean = false,
     topPadding: Dp? = null,
     modifier: Modifier = Modifier,
+    currentFrame: () -> Long = { snapshot.frameCounter },
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val narrow = maxWidth < 600.dp
@@ -100,6 +101,7 @@ fun GameOverlayAlerts(
                 snapshot.frameCounter,
                 Modifier.align(Alignment.TopCenter).padding(top = clearTop + 8.dp),
                 inBattle = snapshot.inBattle,
+                currentFrame = currentFrame,
             )
         }
         if (!companionSeen) {

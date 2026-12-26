@@ -4,6 +4,7 @@ import com.pokedaisy.app.AutoZoomMode
 import com.pokedaisy.app.companion.data.fixed
 import com.pokedaisy.app.GbaControls
 import com.pokedaisy.app.Hotkeys
+import com.pokedaisy.app.shown
 import com.pokedaisy.app.companion.i18n.tk
 
 /**
@@ -84,15 +85,18 @@ interface CompanionSettings : StoredCompanionSettings {
     /** EXP SHARE - see [com.pokedaisy.app.Prefs.expShare]; [expShareSupported]: the game's getexp is known
      * ([com.pokedaisy.app.companion.data.ExpShare]). */
     val expShareSupported: Boolean get() = false
-    /** The running DS game's QoL rows that work on the melonDS core but not on the DS CORE it runs on now (DSperate,
-     * BananaDS: no code patches or game calls there). Those rows say so in their grey line instead of a bare N/A. */
-    val dsMelonDsOnly: Set<SharedSetting> get() = emptySet()
+    /** The running DS game's QoL rows that work on the melonDS core but not on the DS CORE it runs on now (BananaDS:
+     * no game calls there). Those rows say so in their grey line instead of a bare N/A. */
+    val dsCoreLacks: Set<SharedSetting> get() = emptySet()
     /** EXP SHARE's MODERN works here ([com.pokedaisy.app.companion.data.ExpShare.Found.modern]); else the pick-list leaves it
      * out and a stored MODERN shows and runs as FULL EXP. */
     val expShareModernSupported: Boolean get() = false
     /** EXP SHARE is a plain ON / OFF here ([com.pokedaisy.app.companion.data.ExpShare.Found.gameDivides]: a game on the
      * newer engine divides a win's EXP its own way); any stored mode but OFF shows and runs as ON. */
     val expShareGameDivides: Boolean get() = false
+    /** The game pays the whole party by itself, always ([com.pokedaisy.app.companion.data.ExpShare.sharedByGame]): the row
+     * reads ON, greyed, and says so. */
+    val expShareBuiltIn: Boolean get() = false
     /** LEVEL CAP - see [com.pokedaisy.app.Prefs.levelCap]; [levelCapSupported]: the game's getexp is known
      * ([com.pokedaisy.app.companion.data.LevelCap]); [levelCapLevel]: the cap now (null = none worked out yet, or no
      * boss left). */
@@ -123,7 +127,7 @@ interface CompanionSettings : StoredCompanionSettings {
     /** LOW HP BEEP / FIELD POISON - see [com.pokedaisy.app.Prefs.lowHpBeep]; supported = the ROM's code is known
      * ([com.pokedaisy.app.companion.data.QuietPatches]). */
     val lowHpBeepSupported: Boolean get() = false
-    /** OTHER VERSION - see [com.pokedaisy.app.Prefs.otherVersion]; supported = HeartGold / SoulSilver on melonDS. */
+    /** OTHER VERSION - see [com.pokedaisy.app.Prefs.otherVersion]; supported = HeartGold / SoulSilver on melonDS or DSperate. */
     val otherVersionSupported: Boolean get() = false
     val lowHpBeepBadge: String? get() = null
     val fieldPoisonSupported: Boolean get() = false
@@ -144,6 +148,10 @@ interface CompanionSettings : StoredCompanionSettings {
     val fieldPoisonBadge: String? get() = null
     /** EASY FISHING - supported = the ROM's code is known ([com.pokedaisy.app.companion.data.EasyFishing]). */
     val easyFishingSupported: Boolean get() = false
+    /** MIRAGE ISLAND - supported = the ROM's code is known ([com.pokedaisy.app.companion.data.MirageIsland]). */
+    val mirageIslandSupported: Boolean get() = false
+    /** SKIP NICKNAMES - supported = the ROM's code is known ([com.pokedaisy.app.companion.data.SkipNicknames]). */
+    val skipNicknamesSupported: Boolean get() = false
     val runningShoesSupported: Boolean get() = false
     /** AUTO REFILL - see [com.pokedaisy.app.Prefs.repelRefill]; [repelRefillSupported]: the game can take a REPEL from the
      * companion (the quick menu's REPEL). */
@@ -180,7 +188,7 @@ interface CompanionSettings : StoredCompanionSettings {
     val n3dsCoreRunning: N3dsCore get() = N3dsCore.AZAHAR
 
     /** DS CORE ([com.pokedaisy.app.Prefs.dsCore]): null when the game isn't a DS one (no row); taken at the game's next
-     * start. [dsMelonDs]: the game runs on melonDS - on DSperate DS RESOLUTION and DS CPU BOOST are greyed out. */
+     * start. [dsMelonDs]: the game runs on melonDS - on DSperate DS RESOLUTION is greyed out. */
     val dsCore: DsCore? get() = null
     fun setDsCore(core: DsCore) {}
     val dsMelonDs: Boolean get() = true
@@ -191,6 +199,10 @@ interface CompanionSettings : StoredCompanionSettings {
     val dsCpuBoost: Boolean? get() = null
     val dsCpuBoostBadge: String? get() = null
     fun setDsCpuBoost(on: Boolean) {}
+
+    /** TOUCH SCREEN BORDER ([com.pokedaisy.app.Prefs.dsBorder]): null where there's no DS LAYOUT (no row). */
+    val dsBorder: Boolean? get() = null
+    fun setDsBorder(on: Boolean) {}
 
     /** DS 60 FPS ([com.pokedaisy.app.Prefs.dsSmooth]): null when the game isn't a DS one (no row). */
     val dsSmooth: Boolean? get() = null
@@ -221,6 +233,9 @@ interface CompanionSettings : StoredCompanionSettings {
     val wildPinSupported: Boolean get() = false
     val wildPin: Boolean get() = WildPins.on
     fun setWildPin(on: Boolean) = WildPins.setOn(on)
+    /** WILD PIN's UNTIL UNPINNED ([WildPins.keep]); off = ONE BATTLE. */
+    val wildPinKeep: Boolean get() = WildPins.keep
+    fun setWildPinKeep(keep: Boolean) = WildPins.setKeep(keep)
 
     val nuzlockeSupported: Boolean get() = false
     val nuzlockeBadge: String? get() = null
@@ -359,7 +374,7 @@ interface CompanionSettings : StoredCompanionSettings {
 
 
     /** Available actions and platform introduction badge. Hidden actions cannot take keys from gameplay. */
-    val hotkeyActions: List<Hotkeys.Action> get() = Hotkeys.Action.entries
+    val hotkeyActions: List<Hotkeys.Action> get() = Hotkeys.Action.entries.filter { it.shown }
     val hotkeysBadge: String? get() = null
 
     /** Current hotkey bindings, by display name. */
@@ -451,11 +466,22 @@ interface CompanionSettings : StoredCompanionSettings {
     val hideBattleMenu: Boolean? get() = null
     fun setHideBattleMenu(on: Boolean) {}
 
+    /** SETTINGS > GAME FONT - see [com.pokedaisy.app.Prefs.dialogueFont]. Null = no row (its flag is off). */
+    val dialogueFont: GameFont? get() = null
+    /** The running game's dialogue can be read ([com.pokedaisy.app.companion.data.DialogueAddresses]). */
+    val dialogueFontSupported: Boolean get() = false
+    fun setDialogueFont(font: GameFont) {}
+    /** SETTINGS > TEXT COLORS, kept in here; [textColorsChanged] after each change. Null = no row (its flag is off). */
+    val textColorPrefs: com.pokedaisy.app.Prefs? get() = null
+    fun textColorsChanged() {}
 
-
+    /** SETTINGS > READ ALOUD and its VOICE page. Null = no rows (their flag is off, or a host without a voice). */
+    val voice: VoiceSettings? get() = null
+    /** What people say in the running game can be read aloud. */
+    val readAloudSupported: Boolean get() = false
 
     /** SETTINGS > QUICK MENU: the actions it shows - see [Prefs.quickMenuActions]. */
-    val quickMenuSupportedActions: Set<QuickAction> get() = QuickAction.entries.toSet()
+    val quickMenuSupportedActions: Set<QuickAction> get() = QuickAction.entries.filterTo(LinkedHashSet()) { it.shown }
     val quickMenuBadge: String? get() = null
     /** A host's own NEW tag for one QUICK MENU action's row, ahead of the shared one (null = the shared one). */
     fun quickActionBadge(action: QuickAction): String? = null
@@ -686,18 +712,19 @@ interface CompanionSettings : StoredCompanionSettings {
  * HOME ([HomeTab]) comes first, so the companion opens on it.
  * CARD (the TRAINER CARD) and ACHIEVEMENTS (RetroAchievements) start off the
  * bar, under the MORE tab. HUNT (SHINY HUNT) only with its flag ([FlaggedFeatures.shinyHunt]),
- * MISSIONS with its own ([FlaggedFeatures.missions]). DUNGEON / JOBS:
- * Mystery Dungeon's alone (CompanionScreen keeps them off every other game). */
+ * MISSIONS with its own ([FlaggedFeatures.missions]). TYPES (the type chart) works in an unsupported
+ * ROM too. DUNGEON / JOBS:
+ * Mystery Dungeon's alone, LINKS: Pokemon Conquest's (CompanionScreen keeps them off every other game). */
 val COMPANION_TABS: List<String> get() = listOfNotNull(
-    HomeTab.ID.takeIf { FlaggedFeatures.homeTab }, "PARTY", "DUNGEON", "JOBS", "DEX", "MAP", "ITEMS", "BOXES", "GUIDE", "MISSIONS".takeIf { FlaggedFeatures.missions }, "NUZLOCKE", "HUNT".takeIf { FlaggedFeatures.shinyHunt }, "CARD", "STATES", "ACHIEVEMENTS",
+    HomeTab.ID.takeIf { FlaggedFeatures.homeTab }, "PARTY", "DUNGEON", "JOBS", "DEX", "MAP", "LINKS", "ITEMS", "BOXES", "GUIDE", "MISSIONS".takeIf { FlaggedFeatures.missions }, "NUZLOCKE", "HUNT".takeIf { FlaggedFeatures.shinyHunt }, "TYPES", "CARD", "STATES", "ACHIEVEMENTS",
 )
 /** HOME took GUIDE's place on the bar (GUIDE is under MORE and one of HOME's shortcuts). */
 val DEFAULT_COMPANION_TABS: List<String> get() =
     if (FlaggedFeatures.homeTab) listOf(HomeTab.ID, "PARTY", "DEX", "MAP", "ITEMS") else listOf("PARTY", "DEX", "MAP", "ITEMS", "GUIDE")
 
-/** Tabs next to SETTINGS: six chips in all is as many as fit. During a
- * battle BATTLE takes the last chosen tab's place. */
-const val MAX_BAR_TABS = 5
+/** Tabs next to SETTINGS (HOME counts; MORE and the gear don't): six fit on every companion size, the RG DS's 640x480
+ * and a docked side panel too, long names narrowing their letters. During a battle BATTLE takes the last chosen tab's place. */
+const val MAX_BAR_TABS = 6
 
 /** Where fast-forward applies, in the order SETTINGS lists them. [label] stays English (the
  * selectors match by it); the rows translate it where they draw it. */

@@ -45,11 +45,14 @@ species2/level2/item2 too, and zero padding is harmless since 0x00 is `nop`).
 When to run which is CLAUDE.md's "Testing: by stage" (the user's rule, 2026-12-21; before it, the whole quick suite ran at the end
 of every change). The user runs several agents at once, and the full suites about once a day.
 
-- **`make test-quick T='*MoneyTest'`** (~25 s): the named tests, in the module that has them (`scripts/test_module.py`), without
+- **`make test-quick T='*MoneyTest'`** (~5 s warm after a small change): the named tests, in the module that has them (`scripts/test_module.py`), without
   `gen-check`. Several at once with `./gradlew :shared:testDebugUnitTest -Pquick --tests '*Foo*' --tests '*Bar*'` (`:app:` for the
   app's). `BestEffortTest` runs by name too: do that when detection or `BestEffort` changed.
-- **`make gen-check`** (~10 s): every generator's `--check` but gen_gamedata's.
-- **`make test-quick`** (1 to 2 min warm): `gen-check`, then every module's unit tests with `-Pquick`. It drops the Paparazzi renders
+- **`make gen-check`** (~50 s, 40 of them the Vita flight ports'): every generator's `--check` but gen_gamedata's.
+- **`:app:` tests build the 3DS cores' natives** in a worktree that has none yet: about 6 GB in `n3ds/` and `n3dsrf/` (`.cxx`, `build`),
+  which filled the disk on 2026-12-22. `-Ppokedaisy.n3dsRf=false` skips the second core; a test that needs no native code doesn't need
+  them, and they can be deleted after.
+- **`make test-quick`** (~1.5 min when little changed, ~3 after a change in `shared/`): `gen-check`, and every module's unit tests with `-Pquick` (`scripts/quick_suite.py`, below). It drops the Paparazzi renders
   (`*ScreenshotTest`: they assert nothing and were 86% of the full run's ~10 min) and `BestEffortTest` (26 whole ROMs, ~45 s), and runs
   the forks side by side. Fixture decodes, ROM-backed tests and guards still run. companion/data and companion/i18n are compiled and
   tested by `shared/`, docs/DEVELOPMENT.md's "The shared module".
@@ -57,6 +60,28 @@ of every change). The user runs several agents at once, and the full suites abou
   once, the whole ui-preview suites): ask the user first. CI runs all of them on `ci/*` branches and tags.
 - **Looking at a changed screen is not a full run**: one Paparazzi class (`--tests '*PortraitScreenshotTest'`) or one ui-preview render
   (`gradle render -Ponly=settings-home`, ~25 s warm) is fine without asking.
+
+### Why the loop is fast (2026-12-24)
+
+By then a one-line change and one named test took ~2.5 minutes, and the whole suite 5 to 8. What was slow, and what must stay:
+
+- **Kotlin compiled all of `shared/` again (~100 s) for any change in a common file**: a guard for a Kotlin bug (KT-62686), in
+  every multiplatform module. `build.gradle.kts` turns it off (`enableUnsafeOptimizationsForMultiplatform`) for `-Pquick --tests` and
+  `-Pfast`, never on CI. Kotlin calls that unsafe, so the first build without them compiles those modules whole again
+  (`fastCompileRound`): what a merge or a release tests never comes from a fast compile. An odd compile error or a stale result in
+  a fast build: run it once without them.
+- **`--tests '*MoneyTest'` started a JVM for every class** (24 s) to find one. `build.gradle.kts` turns a pattern with a leading star
+  into the classes it names; one that only matches method names is left alone, and slow.
+- **A JVM per test class** (~700 starts) is now only for CI and full runs. In quick runs classes share JVMs, so a test must set every
+  global it leans on in its `@Before` (`activeGame`, `emeraldHack`, `randomizedRetail`, ...; `resetNativeBagCache()`).
+  `quick_suite.py` runs a failed class again in a JVM of its own and names the ones that only pass alone: fix those.
+- **15 slow classes were two thirds of the testing time**, nearly all reading whole ROMs. `quick_suite.py` leaves one out while the
+  code it uses (its classes and the ones those use; all of `data/save` for the save tests) and the ROM folders' list are as
+  when it last passed on this machine (`pokedaisy-slow-tests.json` in the git folder, shared by the worktrees). A change further
+  away can slip past it, so every beta and release runs them all: `make test-quick SLOW=1`, or a full run.
+- **File watching is off** (`org.gradle.vfs.watch`): macOS' file events came late under load, and a named test passed on the code
+  from before the edit. Keep it off; it made no build slower.
+- **Idle Gradle and Kotlin processes** held 15 GB for 3 hours each: 15 minutes now (`gradle.properties`).
 
 ## UI work
 

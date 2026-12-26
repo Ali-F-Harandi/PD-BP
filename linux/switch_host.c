@@ -212,7 +212,8 @@ bool pd_switch_keyboard(const char *guide, const char *initial, char *out, size_
  * a start leaves a marker (DATA/ds-recompiler-starting, naming how it started) that only a game that got going
  * (pd_switch_ds_running, about 10 s in) or ended normally takes away. Found at the next start: after fast memory, the
  * recompiler without it from now on (DATA/ds-fastmem-off, holding the version, so the next version tries again); after
- * the recompiler without it, the build without the recompiler, once. Holding L while a DS game starts does that too. */
+ * the recompiler without it, the build without the recompiler, once. Holding L while a DS game starts does that too. DSperate (DS CORE) leaves the same marker: after a start of its
+ * that didn't get going, melonDS takes over (the host puts DS CORE back). */
 static char dsMarker[1024];
 
 #ifdef POCKET_VERSION
@@ -243,7 +244,7 @@ static void write_line(const char *path, const char *text) {
   }
 }
 
-enum pd_switch_ds_mode pd_switch_ds_mode(const char *dataDir) {
+enum pd_switch_ds_mode pd_switch_ds_mode(const char *dataDir, bool dsperate) {
   snprintf(dsMarker, sizeof dsMarker, "%s/ds-recompiler-starting", dataDir);
   char offPath[1024], text[64];
   snprintf(offPath, sizeof offPath, "%s/ds-fastmem-off", dataDir);
@@ -262,12 +263,20 @@ enum pd_switch_ds_mode pd_switch_ds_mode(const char *dataDir) {
       write_line(offPath, dsVersion);
       fprintf(stderr, "DS: the last start with fast memory didn't get going: without it from now on\n");
       fastMem = false;
-    } else {
+    } else if (!strcmp(text, "dsperate")) {
+      fprintf(stderr, "DS: the last start with DSperate didn't get going%s\n", dsperate ? ": melonDS from now on" : "");
+      dsperate = false;
+    } else if (!dsperate) {
       remove(dsMarker);
       fprintf(stderr, "DS: the last start with the recompiler didn't get going: without it this time\n");
       dsMarker[0] = 0;
       return PD_DS_INTERPRETER;
     }
+  }
+  if (dsperate) {
+    write_line(dsMarker, "dsperate");
+    fprintf(stderr, "DS: DSperate\n");
+    return PD_DS_DSPERATE;
   }
   write_line(dsMarker, fastMem ? "fastmem" : "plain");
   fprintf(stderr, "DS: with the recompiler, %s fast memory\n", fastMem ? "with" : "without");
@@ -348,6 +357,8 @@ void pd_switch_boost(bool on) {
   clock_set(PcvModuleId_GPU, 460800000u, &gpuBefore, on);
   clkrstExit();
 }
+
+bool pd_switch_handheld(void) { return appletGetOperationMode() == AppletOperationMode_Handheld; }
 
 long pd_switch_self(const char *argv0, char *out, size_t size) {
   if (argv0 && !strncmp(argv0, "sdmc:/", 6))

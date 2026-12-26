@@ -13,9 +13,11 @@
 
 #include "pk_nds_cores.h"
 #include "pk_nds_field.h"
+#include "pk_nds_main_screen.h"
 #include "pk_nds_call_memory.h"
 #include "pk_nds_wide.h"
 #include "pk_nds_language.h"
+#include "pk_nds_save.h"
 
 #include <NDS.h>
 #include <NDSCart.h>
@@ -86,6 +88,7 @@ struct Ds {
     bool draw = true, drawNext = true;
     bool drawn = true;
     int fieldBits = 0;
+    PkNdsMainScreen mainPick;   // a game played on the lower screen: which one is the main picture
     bool wildOff = false;
     bool keepStartMenu = false;
     bool cpuBoost = false;
@@ -153,6 +156,7 @@ bool writeSaveFile()
     bool ok = fwrite(ds->saveCopy.data(), 1, ds->saveCopy.size(), f) == ds->saveCopy.size();
     ok = fflush(f) == 0 && ok;
     fclose(f);
+    if (ok) pk::nds::stampBattery(ds->savePath);   // the file's time, for the player's sync (PD-JV44N9)
     return ok;
 }
 
@@ -695,6 +699,8 @@ void pk_ndsb_run_frame(void)
     u32 t = touch.load();
     if (t & 0x80000000u) nds->TouchScreen((u16) ((t >> 8) & 0xFF), (u16) (t & 0xFF));
     else nds->ReleaseScreen();
+    pk_nds_wide_main_lower(ds->mainPick.screen(ds->field) != 0);
+    pk_nds_wide_map_picture(ds->mainPick.screen(ds->field) ? ds->field->mapPicture : 0);
     // EXPAND: another area's map chunk keeps its props to itself for the frame (pk_nds_field_foreign_props)
     // Only from the field (the last frame's read): a battle or a menu app may have freed the map chunks.
     if (ds->wide && (ds->fieldBits & PK_NDS_FIELD_SCREEN) && !(ds->fieldBits & (PK_NDS_FIELD_MENU | PK_NDS_FIELD_BATTLE)))
@@ -711,6 +717,7 @@ void pk_ndsb_run_frame(void)
     if (show) {
         void *top = nullptr, *bottom = nullptr;
         if (nds->GPU.GetFramebuffers(&top, &bottom)) {
+            if (ds->mainPick.screen(ds->field)) std::swap(top, bottom);   // as pk_nds.cpp's mainScreen
             hiTop = (const u32*) top;
             S = ds->banana->Scale();
             if (S > 1) {
@@ -724,6 +731,7 @@ void pk_ndsb_run_frame(void)
     }
     ds->audioFrames = nds->SPU.ReadOutput(ds->audio.data(), (int) ds->audio.size() / 2);
     ds->fieldBits = pk_ndsb_field_bits();
+    if (show && pk_nds_plays_lower(ds->field)) ds->mainPick.after(ds->field, ds->fieldBits, oneColour(ds->top), oneColour(ds->bottom));
     // The code-patch helpers after every frame, as melonDS's runFrame (pk_nds_helpers_tick), then NO HMS NEEDED's hooks.
     if (ds->field) {
         pk_nds_helpers_tick(ds->field, &ds->helpers, mainRead32, mainWrite32, codeWrite16);
@@ -734,7 +742,7 @@ void pk_ndsb_run_frame(void)
         // As pk_nds.cpp: the overworld only (the field map on screen with nothing over it, a text box keeps it), or a
         // battle that's all 3D like it (Black's).
         const bool inBattle = (ds->fieldBits & PK_NDS_FIELD_BATTLE) != 0;
-        const bool overworld = ((ds->fieldBits & PK_NDS_FIELD_SCREEN) &&
+        const bool overworld = ((pk_nds_plays_lower(ds->field) || (ds->fieldBits & PK_NDS_FIELD_SCREEN)) &&
                                    !(ds->fieldBits & (PK_NDS_FIELD_MENU | PK_NDS_FIELD_BATTLE))) ||
             (inBattle && pk_nds_battle_3d(ds->field));
         const bool battle = inBattle && pk_nds_battle_margins(ds->field);
@@ -751,6 +759,12 @@ void pk_ndsb_run_frame(void)
 
 uint32_t* pk_ndsb_top(void) { return ds ? ds->top : nullptr; }
 uint32_t* pk_ndsb_bottom(void) { return ds ? ds->bottom : nullptr; }
+
+// BananaDS always draws both screens into its own buffers.
+bool pk_ndsb_set_top_out(uint32_t*, size_t) { return false; }
+bool pk_ndsb_used_top_out(void) { return false; }
+void pk_ndsb_sync_top(void) {}
+void pk_ndsb_set_bottom_needed(bool) {}
 
 int pk_ndsb_read_audio(int16_t* out, int maxFrames)
 {
@@ -901,6 +915,8 @@ int pk_ndsb_field_bits(void)
     if (!ds || !ds->field) return 0;
     int bits = pk_nds_field_state(ds->field, mainRead32, mainWrite32, ds->wildOff);
     bits |= pk_nds_field_screen_touch(ds->field, bits, ds->nds->GPU.GPU2D_A.DispCnt);
+    // EXPAND widens the map and the battles: a page of the game's over the whole screen (the title, its lists) ends at its sides.
+    if ((bits & PK_NDS_FIELD_STAGE) && ds->wide && !pk_nds_wide_map_shown()) bits &= ~PK_NDS_FIELD_STAGE;
     const bool darkTop = oneColour(ds->top), darkBottom = oneColour(ds->bottom);
     bits = pk_nds_field_screen_bits(bits, darkTop, darkBottom);
     if (!(bits & PK_NDS_FIELD_MENU)) ds->menuLitFrames = 0;
@@ -952,6 +968,7 @@ void pk_ndsb_set_wild_off(bool off)
     if (ds) ds->wildOff = off;
 }
 
+void pk_ndsb_main_first(bool on) { pk_nds_field_main_first(on); }
 void pk_ndsb_set_wild_rates(const int32_t* triples, int n) { pk_nds_field_set_rates(triples, n); }
 void pk_ndsb_set_kit_port(int base, const char* code, int revision, const uint32_t* words, int count)
 {
@@ -1073,7 +1090,7 @@ int pk_ndsb_wide_scene(void)
     u32 mb = ds ? ds->nds->GPU.MasterBrightnessA : 0;
     if (((mb >> 14) == 1 || (mb >> 14) == 2) && (mb & 0x1F) >= 16) return 5;
     if (b & PK_NDS_FIELD_MENU) return 6;
-    if (!(b & PK_NDS_FIELD_SCREEN)) return 4;
+    if (!(b & (PK_NDS_FIELD_SCREEN | PK_NDS_FIELD_STAGE))) return 4;
     return (b & PK_NDS_FIELD_TEXT) ? 1 : 0;
 }
 
@@ -1117,8 +1134,7 @@ bool pk_ndsb_rom_code(char out[5])
     if (!ds) return false;
     auto* cart = ds->nds->NDSCartSlot.GetCart();
     if (!cart) return false;
-    memcpy(out, cart->GetHeader().GameCode, 4);
-    out[4] = 0;
+    pk_nds_cart_code(cart->GetROM(), cart->GetROMLength(), out);
     return true;
 }
 

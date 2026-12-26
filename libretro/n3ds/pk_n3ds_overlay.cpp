@@ -21,6 +21,7 @@ extern "C" {
 #include "pd_tr.h"
 #include "pd_ui.h"
 #include "pd_ui_internal.h"
+#include "pd_look_lend.h"
 #include "quick_menu.h"
 }
 #include "../../linux/n3ds/external.h"
@@ -78,8 +79,19 @@ bool sheetOn = false;
 // The companion's window (PD_ENV_SET_COMPANION), or the whole canvas where the host can't show one.
 std::vector<uint32_t> compPixels, compInner;
 int compW = 0, compH = 0;
+bool lookLent = false; // the host lends its MODERN drawing (pd_look_lend.h)
 pd_companion compReply {};
 bool compTouchWas = false, compDimHeld = false;
+
+// A host with a second screen (PD_ENV_DUAL_SCREEN) that can show a part of the frame there (PD_ENV_SET_SECOND_FROM_FRAME):
+// the top screen alone in the window, the touch screen or the companion on the other one, as the DS cores do. Without it
+// (another host, SINGLE SCREEN) the layouts below are as before. companionShown then only says the keys are the companion's.
+bool hostSecondFrame = false, dualOn = false, dualComp = false, dualTouchWas = false, dualFrameSent = false;
+bool dualBattleTemp = false, dualBattleAsked = false; // the battle's own menu brought back over a companion left open
+int dualW = 320, dualH = 240;
+pd_dual_screen dualState {};
+bool dual_companion_shown() { return dualOn && dualComp && !dualBattleTemp; }
+bool compWindow() { return companionShown && !dualOn; } // the companion's window over the game
 
 constexpr unsigned bit(unsigned id) { return 1u << id; }
 constexpr unsigned kDpad = bit(RETRO_DEVICE_ID_JOYPAD_UP) | bit(RETRO_DEVICE_ID_JOYPAD_DOWN) |
@@ -131,7 +143,7 @@ bool shell_sound(int kind) { return env(PD_ENV_PLAY_SOUND, kind < 0 ? nullptr : 
 // ---- where the screens go: the app's DsLayouts.arrange with a 3DS's two shapes ----
 constexpr double TOP = 5.0 / 3, TOUCH = 4.0 / 3;
 int canvas_w() { return windowW; }
-int canvas_h() { return shell.settings.statusBar && !companionShown ? windowH - pd_status_bar_height(windowH) : windowH; }
+int canvas_h() { return shell.settings.statusBar && !compWindow() ? windowH - pd_status_bar_height(windowH) : windowH; }
 
 DsRect box(double x, double y, double w, double h)
 {
@@ -167,6 +179,10 @@ Places places()
         }
         return fit(w, h, aspect);
     };
+    if (dualOn) { // the touch screen is on the second screen
+        p.top = alone(TOP);
+        return p;
+    }
     DsRect first, second;
     switch (mode) {
     case DS_SIDE: {
@@ -215,7 +231,7 @@ Places places()
     return p;
 }
 Places placed;
-bool one_screen() { return (shell.settings.singleScreen || shell.layout == DS_ONE) && known; }
+bool one_screen() { return (shell.settings.singleScreen || shell.layout == DS_ONE) && known && !dualOn; }
 
 // ---- the battle's buttons: the game's own touch-screen buttons pressed (N3dsBattleTaps, a step a frame) ----
 struct Spot { int x, y; };
@@ -501,9 +517,14 @@ void on_scene()
 }
 
 // The pace: SCENE SPEEDS with FF off, SMART's wait with it on (N3dsSpeed).
-int sceneSent = -2;
+int sceneSent = -2, chipSent = -1;
 void update_pace()
 {
+    const int chip = shell.settings.speedChip ? 1 : 0; // SPEED ON SCREEN: the host draws it
+    if (shell.hasSpeedChip && chip != chipSent) {
+        chipSent = chip;
+        env(PD_ENV_SET_SPEED_CHIP, &chipSent);
+    }
     const pd_battle_state state = battle_state();
     const bool inBattle = reader->scene == N3dsScene::Battle;
     const bool menu = reader->scene == N3dsScene::Menu || reader->scene == N3dsScene::Screen ||
@@ -527,6 +548,11 @@ void show_companion()
 {
     quickShown = false;
     companionShown = true;
+    if (dualOn) { // on the second screen, over the battle's own menu too
+        dualBattleAsked = dualBattleAsked || dualBattleTemp;
+        dualComp = true;
+        dualBattleTemp = false;
+    }
     hudFocus = -1;
     holdFrames = 0;
     refresh();
@@ -580,7 +606,7 @@ void blit_icon(pd_canvas* c, const std::vector<uint32_t>& art, int x, int y, int
 
 bool hud_wanted()
 {
-    return known && shell.settings.hud && snapshot.valid && !companionShown && !quickShown && reader->scene == N3dsScene::Field &&
+    return known && shell.settings.hud && snapshot.valid && !compWindow() && !quickShown && reader->scene == N3dsScene::Field &&
            reader->onField && !reader->fieldHeld && !placed.floats && placed.top.w > 0;
 }
 // Where the HUD goes: the whole canvas over the game alone (the touch screen an inset in its corner at most), else the
@@ -767,8 +793,30 @@ int quick_items(quick_item* items)
     items[n++] = {QUICK_COMPANION, false, false, nullptr, 0, 0, nullptr};
     return n;
 }
+void dual_release_touch()
+{
+    if (dualTouchWas && dual_companion_shown()) shell.touch(0, 0, false);
+    dualTouchWas = false;
+}
+// The second screen's COMPANION / GAME SCREEN: the companion there, or the touch screen back.
+void dual_toggle()
+{
+    dual_release_touch();
+    if (dual_companion_shown()) {
+        dualComp = dualBattleTemp = false;
+        companionShown = false;
+    } else {
+        dualBattleAsked = dualBattleTemp;
+        dualComp = true;
+        dualBattleTemp = false;
+        refresh();
+        shell.mapX = known ? snapshot.mapX : 0;
+        shell.mapY = known ? snapshot.mapY : 0;
+    }
+}
 void toggle_touch()
 {
+    if (dualOn) { dual_toggle(); return; }
     if (!one_screen()) return;
     const bool up = floatingByHand || floatingAuto;
     floatingByHand = !up;
@@ -857,8 +905,8 @@ void draw_sheet()
     sheetOn = false;
     battleButtons.clear();
     const bool hud = hud_wanted(), battle = battle_buttons_up(), told = now < noticeUntil;
-    if (!hud) { hudHits.n = 0; if (!companionShown) hudFocus = -1; }
-    if (companionShown || !(hud || battle || quickShown || told || shell.settings.showPerf)) return;
+    if (!hud) { hudHits.n = 0; if (!compWindow()) hudFocus = -1; }
+    if (compWindow() || !(hud || battle || quickShown || told || shell.settings.showPerf)) return;
     const int w = canvas_w(), h = canvas_h();
     if (w <= 0 || h <= 0) return;
     static quick_item items[8];
@@ -916,14 +964,16 @@ void draw_sheet()
     sheetOn = true;
 }
 
-void draw_companion(int w, int h, bool padded)
+// [fine]: pixels a unit (the host's MODERN drawing on for this picture: pd_look_lend.h).
+void draw_companion(int w, int h, bool padded, int fine = 1)
 {
-    const int pad = padded ? PD_COMPANION_PAD : 0, iw = w - 2 * pad, ih = h - 2 * pad;
-    compPixels.assign(size_t(w) * h, 0xFF000000u);
-    compInner.assign(size_t(iw) * ih, 0xFF000000u);
+    const int pad = padded ? PD_COMPANION_PAD : 0, iw = w - 2 * pad, ih = h - 2 * pad, f2 = fine * fine;
+    compPixels.assign(size_t(w) * h * f2, 0xFF000000u);
+    compInner.assign(size_t(iw) * ih * f2, 0xFF000000u);
     pd_canvas outer, inner;
-    pd_canvas_init(&outer, w, h, compPixels.data());
-    pd_canvas_init(&inner, iw, ih, compInner.data());
+    pd_canvas_init_scaled(&outer, w, h, compPixels.data(), fine);
+    pd_canvas_init_scaled(&inner, iw, ih, compInner.data(), fine);
+    if (fine > 1) pd_modern_suspend(false);
     if (padded) {
         shell.backdropFrame = &outer;
         shell.backdropX = shell.backdropY = pad;
@@ -932,6 +982,10 @@ void draw_companion(int w, int h, bool padded)
     shell.backdropFrame = nullptr;
     pd_canvas_copy(&outer, pad, pad, &inner, 0, 0, iw, ih);
     if (padded) pd_window_edge(&outer, pd_cur->title, pd_cur->titleCount, 4);
+    if (fine > 1) {
+        pd_modern_suspend(true);
+        pd_look_apply(nullptr, nullptr);
+    }
     for (uint32_t& p : compPixels) p |= 0xFF000000u;
 }
 
@@ -940,7 +994,7 @@ bool pointer(const N3dsInput& in)
 {
     const bool press = in.pointerDown && !pointerWas, down = in.pointerDown;
     pointerWas = down;
-    if (companionShown) {
+    if (compWindow()) {
         const bool on = compReply.ptr_valid && compReply.ptr_down;
         if (on && !compTouchWas && !compDimHeld && !compReply.ptr_inside) {
             compDimHeld = true;
@@ -1103,6 +1157,7 @@ void n3ds_overlay_load(const char* cartPath, const char* saveDir, N3dsOverlayHos
     none.count = PD_ENV_PROBE;
     hostScreens = env(PD_ENV_SET_SCREENS, &none) && none.count == 0;
     hostState = env(PD_ENV_HOST_STATE, nullptr);
+    hostSecondFrame = env(PD_ENV_SET_SECOND_FROM_FRAME, nullptr);
 
     cart = std::make_unique<N3dsCart>();
     known = cartPath && cart->open(cartPath);
@@ -1134,6 +1189,7 @@ void n3ds_overlay_load(const char* cartPath, const char* saveDir, N3dsOverlayHos
     shell.hasCompanionView = false;
     shell.hasDsResolution = host.vulkan;
     shell.hasShinyAlert = known && reader->reads_foe();
+    shell.hasSpeedChip = env(PD_ENV_SET_SPEED_CHIP, nullptr);
     shell.hasSceneSpeeds = known && env(PD_ENV_SET_SCENE_SPEED, nullptr);
     shell.folder = "pokedaisy-3ds";
     shell.dsResolution = 1; // 2x until the player picks: a small cost, and a window is never 400 pixels wide
@@ -1158,9 +1214,11 @@ void n3ds_overlay_load(const char* cartPath, const char* saveDir, N3dsOverlayHos
 
 void n3ds_overlay_close()
 {
+    pd_look_lend_end(&lookLent);
     if (shell.hunt_available()) shell.hunt_save();
     companionShown = quickShown = false;
     floatingByHand = floatingAuto = false;
+    dualOn = dualComp = dualTouchWas = dualFrameSent = dualBattleTemp = dualBattleAsked = false;
     tapper.stop();
     snapshot = DsCompanion {};
     mapStarted = false;
@@ -1177,6 +1235,7 @@ void n3ds_overlay_close()
     keysWas = keysTaken = 0;
     lastTick = lastSample = lastDraw = 0;
     sceneSent = -2;
+    chipSent = -1;
     ffOn = false;
     bossState.clear();
     bossArmed = bossLost = bossWasBattle = false;
@@ -1194,6 +1253,37 @@ void n3ds_overlay_window(int w, int h)
         const int s = std::max(1, std::min(w / (320 + 2 * PD_COMPANION_PAD), h / (240 + 2 * PD_COMPANION_PAD)));
         compW = std::min(w / s, 640);
         compH = std::min(h / s, 480);
+    }
+}
+
+void n3ds_overlay_dual()
+{
+    pd_dual_screen d {};
+    d.set_single = shell.second.wantSingle;
+    d.set_swap = shell.second.wantSwap;
+    const bool was = dualOn, ok = hostSecondFrame && env(PD_ENV_DUAL_SCREEN, &d);
+    dualOn = ok && d.enabled != 0;
+    dualState = d;
+    shell.second = {ok && d.has_dual != 0, dualOn, d.single_screen != 0, d.swap_screens != 0, -1, -1};
+    if (dualOn) {
+        pd_second_canvas(d.screen_w, d.screen_h, 640, 480, &dualW, &dualH);
+        if (!was) floatingByHand = floatingAuto = false;
+        if (companionShown) dualComp = true; // a companion open in the window moves over
+        if (d.toggle_companion) dual_toggle();
+        const bool battle = known && reader->scene == N3dsScene::Battle;
+        if (!battle) dualBattleAsked = false;
+        // The battle's own menu is on the touch screen: it comes back over a companion left open, until it's asked for.
+        const bool menu = battle_state() == PD_BATTLE_ACTION || battle_state() == PD_BATTLE_MOVE;
+        const bool temp = dualComp && !companionShown && !dualBattleAsked && battle && menu;
+        if (temp != dualBattleTemp) dual_release_touch();
+        dualBattleTemp = temp;
+    } else if (was) {
+        if (dualTouchWas && dualComp && !dualBattleTemp) shell.touch(0, 0, false);
+        dualTouchWas = dualComp = dualBattleTemp = dualFrameSent = false;
+        pd_second_frame off {};
+        env(PD_ENV_SET_SECOND_FROM_FRAME, &off);
+        pd_second_screen none {};
+        env(PD_ENV_SET_SECOND_SCREEN, &none);
     }
 }
 
@@ -1251,12 +1341,31 @@ N3dsGameInput n3ds_overlay_input(const N3dsInput& in)
         out.touchX = (in.pointerX - placed.touch.x) * 320 / placed.touch.w;
         out.touchY = (in.pointerY - placed.touch.y) * 240 / placed.touch.h;
     }
+    // The second screen: the game's touch screen there, or the companion's taps and wheel.
+    if (dualOn) {
+        const bool on = dualState.ptr_down && (dualState.ptr_inside || dualTouchWas);
+        if (dual_companion_shown()) {
+            const int x = std::clamp(dualState.ptr_x * dualW / 65536, 0, dualW - 1);
+            const int y = std::clamp(dualState.ptr_y * dualH / 65536, 0, dualH - 1);
+            if (on || dualTouchWas) shell.touch(x, y, on);
+            dualTouchWas = on;
+            if (dualState.ptr_wheel && dualState.ptr_inside) shell.wheel(dualState.ptr_wheel);
+        } else {
+            dualTouchWas = on;
+            if (on && !tapper.busy()) {
+                out.touch = true;
+                out.touchX = std::clamp(dualState.ptr_x * 320 / 65536, 0, 319);
+                out.touchY = std::clamp(dualState.ptr_y * 240 / 65536, 0, 239);
+            }
+        }
+    }
     return out;
 }
 
 void n3ds_overlay_frame()
 {
     now = now_ms();
+    pd_look_backdrop_use(env, &shell.settings); // MY LOOK's COMPANION BACKGROUND, while one is picked
     if (shell.settings.showPerf) perf_tick();
     if (known) {
         if (now - lastTick >= 100) {
@@ -1304,7 +1413,7 @@ void n3ds_overlay_frame()
         env(PD_ENV_SET_HUD, &msg);
     }
     pd_web_companion web {};
-    if (env(PD_ENV_WEB_COMPANION, &web) && web.enabled && !companionShown) {
+    if (env(PD_ENV_WEB_COMPANION, &web) && web.enabled && !companionShown && !dual_companion_shown()) {
         draw_companion(341, 256, false);
         static bool webDown;
         if (web.down || webDown) shell.touch(web.x * 341 / 65536, web.y * 256 / 65536, web.down != 0);
@@ -1314,15 +1423,43 @@ void n3ds_overlay_frame()
     }
     if (hostCompanion) {
         pd_companion msg {};
-        if (companionShown && compW > 0) {
-            draw_companion(compW, compH, true);
+        if (compWindow() && compW > 0) {
+            const bool lentWas = lookLent;
+            const int fine = pd_look_lend_fine(pd_look_lend_ask(env, compW, compH, &lookLent), &shell.settings);
+            if (lookLent != lentWas) shell.build_order(); // VIEW and the smooth FONT TYPEs come with the host's drawing
+            draw_companion(compW, compH, true, fine);
             msg.pixels = compPixels.data();
-            msg.src_w = compW;
-            msg.src_h = compH;
+            msg.src_w = compW * fine;
+            msg.src_h = compH * fine;
             msg.active = 1;
         }
         env(PD_ENV_SET_COMPANION, &msg);
         compReply = msg;
+    }
+    if (dualOn) {
+        pd_second_screen sec {};
+        sec.active = 1;
+        sec.show_comp_btn = 1;
+        if (dual_companion_shown()) {
+            if (dualFrameSent) {
+                pd_second_frame off {};
+                env(PD_ENV_SET_SECOND_FROM_FRAME, &off);
+                dualFrameSent = false;
+            }
+            draw_companion(dualW, dualH, false);
+            sec.pixels = compPixels.data();
+            sec.w = dualW;
+            sec.h = dualH;
+            sec.mode = PD_SECOND_COMPANION;
+            sec.companion_focused = companionShown;
+        } else {
+            // Azahar's side by side frame: the touch screen's 320 columns after the top screen's 400.
+            pd_second_frame part {1, 400.0f / 720, 0, 320.0f / 720, 1};
+            env(PD_ENV_SET_SECOND_FROM_FRAME, &part);
+            dualFrameSent = true;
+            sec.mode = PD_SECOND_DS_TOUCH;
+        }
+        env(PD_ENV_SET_SECOND_SCREEN, &sec);
     }
     pd_status_bar bar {};
     if (known) {
@@ -1332,7 +1469,7 @@ void n3ds_overlay_frame()
         bar.money = snapshot.valid && snapshot.money >= 0 ? snapshot.money : -1;
     } else bar.money = -1;
     bar.enabled = shell.settings.statusBar;
-    bar.active = !companionShown;
+    bar.active = !compWindow();
     env(PD_ENV_SET_STATUS_BAR, &bar);
     static std::string barsDir;
     barsDir = (shell.settingsDir.empty() ? std::string(".") : shell.settingsDir) + "/pokedaisy";
@@ -1374,7 +1511,7 @@ bool n3ds_overlay_screens(pd_screens& out)
     if (shell.settings.swapScreens && !inset) { add(placed.touch, true, 0, 0); add(placed.top, false, 0, 0); }
     else { add(placed.top, false, 0, 0); add(placed.touch, true, placed.floats ? 110 : 0, placed.floats); }
     out.backdrop = shell.settings.sideBars == 0;
-    out.dim = companionShown ? 140 : quickShown ? 70 : 0;
+    out.dim = compWindow() ? 140 : quickShown ? 70 : 0;
     return true;
 }
 

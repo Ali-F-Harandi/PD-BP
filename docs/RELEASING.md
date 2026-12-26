@@ -165,6 +165,9 @@ testers hear about a build and report back.
 **Branches.** `main` is where a version settles: merge dev into main, tag `beta.1` there, and from then on
 only fixes land on main (each merged back into dev). New work keeps landing on dev for the version after.
 A hotfix (`1.6.3`, `1.6.2.1`) goes on main too; one that can wait a day gets an `rc.1` first.
+One for some platforms only (1.7.2.4, Windows) has `"hotfixOf": "v<release>"` in `releases.json`: the site then lists the
+mended release alone, with the hotfix's files in place of the broken ones (`website/src/lib/releases.js`); say so in that
+release's notes. `firebase.json`'s latest links stay on the full release.
 
 **Versions.** Every beta, every rc and the release get their own `make bump` (versionCode + 1), so each
 build installs over the one before and the release always beats the last rc:

@@ -78,7 +78,8 @@ same game (`MOVED_IN_ROM_MIN` / `MOVED_COVERS_MIN`), and a config that reads the
 kept match is read with no config at all (`ExpansionAuto.kt`, `GameKind.EXPANSION`: tables from the RHHEXP block and the Game Freak
 header, names through `MappedExpansionText`, the save key / bag pockets / battle record settled from the running game; the bag and
 money stay hidden until the key is known), tagged PARTIALLY SUPPORTED in the library. A kit, a blocked game and the player's pick
-come first. `EngineSitesTest`, `MovedBuildTest`, `ExpansionAutoTest`, `ExpansionAutoSamplerTest` (Homestead with a byte changed so no hash knows it, checked
+come first. gBagPockets has three shapes: 8-byte records, 1.18's 12-byte ones, and 1.18's first
+builds' 8-byte ones whose u16 numbers the pocket over its capacity (Super Emerald before v1.8). `EngineSitesTest`, `MovedBuildTest`, `ExpansionAutoTest`, `ExpansionAutoSamplerTest` (Homestead with a byte changed so no hash knows it, checked
 against its own screens), and `BestEffortTest` after any change there. The website's ROM check doesn't know them yet.
 
 **Unsupported ROMs**: `CompanionSupport.isSupported(file)` (FireRed/Emerald game code, ≤16 MB,

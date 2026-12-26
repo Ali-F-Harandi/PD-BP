@@ -70,7 +70,7 @@ library closes the app.
 
 `roms/` (games and saves), `roms/pokedaisy-backups/` (each save copied before every start and state load, newest 10
 per game), `states/`, `settings.ini` (the companion's settings), `vita.ini` (the button order,
-`threaded_video`, `native_mixer`, `sound_capture`), `log.txt` (and `log-prev.txt`: the run before). When
+`threaded_video`, `threaded_screen`, `native_mixer`, `sound_capture`), `log.txt` (and `log-prev.txt`: the run before). When
 something goes wrong, `log.txt` is what to send.
 
 ## Building

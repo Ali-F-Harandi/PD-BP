@@ -1,0 +1,48 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon FireRed Reignited v2.19.5 (Bruhcation's pokefireredlegacy; BPRE rev 0, 16 MB, sha1 b7d14d9f…): a pret/pokefirered
+# fork built with agbcc, its source public. Its tag V2.19.5 builds the release byte for byte (with midi.cfg's line for
+# se_contest_heart.mid added), so every address is that build's ELF symbol and every struct offset agbcc's own:
+# - RAM: gMain (+0x20), the save-block pointers (+0x24), gMapHeader / gObjectEvents, gBagPockets and gPartyMenu moved;
+#   the party and the battle globals are retail rev 0's. Money (+0x290) and the key (SaveBlock2 +0xF20) are retail's, but
+#   its item pocket holds 120 slots (retail 42), so SaveBlock1 is 0x138 longer from the key items on: flags +0x1018,
+#   vars +0x1138, the game stats +0x1338, the daycare's step counter +0x31D0 (its offspring's personality a u32).
+# - Its ObjectEvent is the expansion's (u16 graphicsId at +4, spriteId at +0x23) and a Pokemon follows the player.
+# - Its struct Trainer is 0x18 bytes (a pointer to the name, the size's top bit doubleBattle), TrainerMon 0x20.
+# - Two map sections added (0xC5 SOUTHSIDE ROCK, 0xC6 SOUTHSIDE CAVE), MAPSEC_NONE 0xC7.
+# Retail FireRed's save doesn't fit it (the moved SaveBlock1): scripts/convert_save_firered_reignited.py rewrites one.
+[config.firered_reignited]
+base = 'firered_rev0'
+monPalettes = 0x0825EAA0
+itemDescs = { preset = 'vanilla', base = 0x0849AF8C }
+gMain = 0x03003110
+saveBlock1Ptr = 0x0300502C
+saveBlock2Ptr = 0x03005030
+objectEvents = 0x02036F74
+mapHeader = 0x02036F38
+bagPockets = 0x020399C8
+bagPocketOrder = 'FIRERED_REIGNITED_BAG_POCKET_ORDER'
+battlerControllerFuncs = 0x03005000
+handleInputChooseAction = 0x0802EBB0
+handleInputChooseMove = 0x0802F224
+completeWhenChoseItem = 0x08030FE0
+waitForMonSelection = 0x08030F28
+handleInputChooseTarget = 0x0802EE88
+monIconTable = 0x084936E8
+monIconPaletteIndices = 0x08493DC8
+monIconPaletteTable = 0x08493F80
+itemIconTable = 0x084941DC
+enemyParty = 0x0202402C
+battlerPartyIndexes = 0x02023BCE
+battleStructPtr = 0x02023FE8
+monToSwitchIntoOff = 0x5C
+actionCursor = 0x02023FF8
+moveCursor = 0x02023FFC
+partyMenu = 0x0203B1E4
+summaryScreen = 0x0203B284
+summaryFireRed = true
+summaryMonIndexOff = 0x34
+pokemonStoragePtr = 0x03005034
+fieldItems = 'FIELD_ITEMS_FIRERED_REIGNITED'
+pokedex = 'POKEDEX_FIRERED_REIGNITED'
+guideTables = 'GUIDE_TABLES_FIRERED_REIGNITED'

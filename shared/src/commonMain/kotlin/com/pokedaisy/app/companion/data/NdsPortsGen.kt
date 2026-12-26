@@ -52,4 +52,5 @@ val NDS_PORTS: List<NdsPort> = listOf(
     NdsPort("IPGK", 0, GameKind.SOULSILVER, "포켓몬스터 소울실버", "1aa8c3e63f9848d8677c02f96db78d0bfa6aaa7f", saveData = 0x021D2C28, system = 0x021D4B58, battleTemplate = 0x020FAB28, followed = true),
     NdsPort("IPKJ", 0, GameKind.HEARTGOLD, "ポケットモンスター ハートゴールド", "82451ee0ca9c3b768ba21367b92d8aa0e8defda7", saveData = 0x021D1768, system = 0x021D3698, battleTemplate = 0x020F9C34, followed = true),
     NdsPort("IPGJ", 0, GameKind.SOULSILVER, "ポケットモンスター ソウルシルバー", "facb67d1b6eece6e2b9d5c614427ac6f99b653d3", saveData = 0x021D1768, system = 0x021D3698, battleTemplate = 0x020F9C34, followed = true),
+    NdsPort("CPUZ", 1, GameKind.PLATINUM, "Pokémon Platinum Reforged", "8d58f7245a2664a129673cc5d4a0d86e19dd7c62", saveData = 0x021C4760, system = 0x021C47B4, battleTemplate = 0x020ED710, followed = true),
 )

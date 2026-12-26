@@ -63,7 +63,11 @@ object HomeTab {
     val shortcutTabs: List<String> get() = COMPANION_TABS.filter { it != ID }
 
     /** Everything a shortcut can be: the QUICK MENU's actions, then the tabs. */
-    val shortcutTargets: List<String> get() = QuickAction.entries.map(::idOf) + shortcutTabs
+    val shortcutTargets: List<String> get() = QuickAction.entries.filter { it.shown }.map(::idOf) + shortcutTabs
+
+    /** The tab bar's [tabs] with HOME first, the others as they are: it always leads the bar, a HOME taken off and put back
+     * (added at the end) too. */
+    fun first(tabs: List<String>): List<String> = tabs.sortedBy { it != ID }
 
     /** [stored] read back as cards, in order, each once; unknown ids (a card a newer build added, then went back) dropped. */
     fun cards(stored: List<String>): List<HomeCard> = stored.mapNotNull(HomeCard::of).distinct()
@@ -81,14 +85,6 @@ object HomeTab {
     fun shortcuts(stored: List<String>, available: List<String>, offered: (QuickAction) -> Boolean = { false }): List<String> =
         places(stored).filter { id -> actionOf(id)?.let(offered) ?: (id in available) }
 
-    /** [cards] with [card] moved one place up ([by] -1) or down (+1), the order of the others kept. */
-    fun move(cards: List<String>, card: String, by: Int): List<String> {
-        val i = cards.indexOf(card)
-        val j = i + by
-        if (i < 0 || j !in cards.indices) return cards
-        return cards.toMutableList().apply { add(j, removeAt(i)) }
-    }
-
-    /** [cards] with [card] turned off, or turned on at the end (MOVE UP takes it further). */
+    /** [cards] with [card] turned off, or turned on (HOME places the cards by kind, whatever their order here). */
     fun toggle(cards: List<String>, card: String): List<String> = if (card in cards) cards - card else cards + card
 }

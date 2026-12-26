@@ -51,6 +51,10 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="application/vnd.android.package-archive" />
         </intent>
+        <!-- READ ALOUD: the device's text-to-speech engine. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <!-- CLOUD SYNC's Google sign-in (Credential Manager through Google Play services): Play services checks that
              the Play Store is there, and without seeing it says SERVICE_INVALID ("requires the Google Play Store"). -->
         <package android:name="com.google.android.gms" />
@@ -246,6 +250,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Reads the library's ROMs for the DEX's ALL MY GAMES, away from the running game's process. -->
+        <service
+            android:name=".CatchIndexService"
+            android:exported="false"
+            android:process=":games" />
+
         <!-- Serves a downloaded update APK (cache/updates/) to the package installer. -->
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -274,6 +284,20 @@
         <activity
             android:name=".SaveEditorActivity"
             android:exported="false"
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- LOOK AT A SAVE: a save file the player picks, only read. configChanges keeps it open through a rotation. -->
+        <activity
+            android:name=".SaveViewActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@style/Theme.PokeDaisy" />
+
+        <!-- THE VAULT: Pokémon kept outside every game. configChanges keeps what isn't saved yet through a rotation. -->
+        <activity
+            android:name=".VaultActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:theme="@style/Theme.PokeDaisy" />
 
         <!-- LINK PLAY: two to four GBA games on one link cable (a game's library menu). configChanges keeps the games

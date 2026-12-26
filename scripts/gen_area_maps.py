@@ -169,8 +169,10 @@ def group_lists(r, groups, xor):
     while g < 256 and r.ok(groups + 4 * g):
         lst = r.u32(groups + 4 * g) ^ xor
         if lst == xor or lst == 0:
-            # An empty group only inside the table: a real list must follow within a few.
-            ahead = [r.u32(groups + 4 * (g + k)) ^ xor for k in range(1, 5) if r.ok(groups + 4 * (g + k))]
+            # An empty group only inside the table: a real list must follow within a few, or right after a longer run of
+            # nothing but empty ones (Light and Shadow numbers its own from 75, with 34 to 74 empty).
+            run = next((k for k in range(1, 64) if r.ok(groups + 4 * (g + k)) and r.u32(groups + 4 * (g + k)) ^ xor not in (0, xor)), 0)
+            ahead = [r.u32(groups + 4 * (g + k)) ^ xor for k in (*range(1, 5), run) if k and r.ok(groups + 4 * (g + k))]
             if not any(r.ok(a) and a % 2 == 0 and header_ok(r, r.u32(a)) for a in ahead): break
             lists.append(0)
         # A list may start 2 bytes past a word (Team Rocket Dragonsden's, repointed by a tool); its headers are words.
