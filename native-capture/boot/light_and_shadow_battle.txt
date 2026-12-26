@@ -1,0 +1,23 @@
+# Pokemon Light and Shadow (v2.0.4): the light_and_shadow boot, then setwildbattle (263, Lv5) / dowildbattle / end poked into
+# free EWRAM and run through ScriptContext_SetupScript (0x081F3E08); dumped at the action menu after a look at the moves.
+wait 600
+press START
+wait 140
+press START
+wait 200
+press A
+wait 200
+press A
+wait 400
+poke32 0x0203FC00 0x050107B6
+poke32 0x0203FC04 0x00000000
+poke32 0x0203FC08 0xB7000000
+poke32 0x0203FC0C 0x00000002
+call 0x081f3e09 0x0203FC00
+wait 300
+press A
+wait 200
+press A
+wait 250
+press B
+wait 120

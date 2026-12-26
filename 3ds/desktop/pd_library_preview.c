@@ -219,6 +219,20 @@ static uint32_t topPx[TOP_W * TOP_H], bottomPx[320 * 240], all[TOP_W * TOP_H * 2
 static struct pd_library lib;
 static struct pd_settings lib_settings;
 
+// SETTINGS FILE: two files to IMPORT, nothing written.
+static bool preview_sf_export(void* ctx) { (void) ctx; return true; }
+static int preview_sf_files(void* ctx, char names[][96], char labels[][32], int max) {
+    (void) ctx;
+    static const char* const LABELS[] = { "2026-12-20", "BEFORE THE LAST IMPORT" };
+    int n = max < 2 ? max : 2;
+    for (int i = 0; i < n; i++) {
+        snprintf(names[i], 96, "pokedaisy-settings-%d.txt", i);
+        snprintf(labels[i], 32, "%s", LABELS[i]);
+    }
+    return n;
+}
+static bool preview_sf_import(void* ctx, const char* name) { (void) ctx; (void) name; return false; }
+
 static void shot(const char* name) {
     struct pd_canvas b, t;
     pd_canvas_init(&b, 320, 240, bottomPx);
@@ -374,7 +388,7 @@ static void dsed_trade_shots(void) {
     dsMode = 0;
     dsedMode = true;
     static const struct pd_library_host host = {
-        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "desktop", NULL, edit_text, NULL, true, NULL,
+        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "desktop", NULL, edit_text, NULL, true, NULL, NULL, NULL, NULL, NULL,
     };
     pd_settings_defaults(&lib_settings);
     pd_library_init(&lib, &lib_settings, &host);
@@ -437,7 +451,7 @@ static void dsed_shots(void) {
     dsMode = 0;
     dsedMode = true;
     static const struct pd_library_host host = {
-        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "desktop", NULL, edit_text, NULL, true, NULL,
+        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "desktop", NULL, edit_text, NULL, true, NULL, NULL, NULL, NULL, NULL,
     };
     pd_settings_defaults(&lib_settings);
     pd_library_init(&lib, &lib_settings, &host);
@@ -566,6 +580,115 @@ static void dsed_shots(void) {
     dsedMode = false;
 }
 
+// PD_GB_DIR / PD_GB_OUT: Game Boy carts and their saves (GOLD, CRYSTAL, RED, YELLOW as .gb + .sav), and where the save tools'
+// PNGs over them go (outside the repo, as the DS ones).
+
+static void gb_shots(void) {
+    const char *dir = getenv("PD_GB_DIR"), *out = getenv("PD_GB_OUT");
+    if (!dir || !out) {
+        printf("Game Boy save tools: skipped (PD_GB_DIR / PD_GB_OUT not set)\n");
+        return;
+    }
+    static const char* const GAMES[] = { "GOLD.gb", "CRYSTAL.gb", "RED.gb", "YELLOW.gb" };
+    static const struct pd_library_host host = {
+        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "desktop", NULL, edit_text, NULL, false, NULL, NULL, NULL, NULL, NULL,
+    };
+    romDir = saveDir = dir;
+    outDir = out;
+    pd_settings_defaults(&lib_settings);
+    pd_library_init(&lib, &lib_settings, &host);
+    lib.batteryPct = 82;
+    for (int i = 0; i < 4; i++) lib.games[lib.count++].file = GAMES[i];
+    pd_library_refresh(&lib);
+    for (int i = 0; i < 4000; i++) pd_library_tick(&lib);
+    for (int gen = 2; gen >= 1; gen--) {
+        char name[40];
+#define SHOT(n) (snprintf(name, sizeof name, "gb%d-" n, gen), shot(name))
+        lib_saves_reset();
+        tap_at(20, 3 + 20);
+        tap_at(20, 3 + 45 + 20); // SAVE EDITOR
+        SHOT("pick");
+        if (gen == 1) { // the third game
+            keys(PD_LIB_DOWN);
+            keys(PD_LIB_DOWN);
+        }
+        keys(PD_LIB_A);
+        SHOT("box");
+        for (int i = 0, n = lib_dsed_current_box(); i <= n; i++) keys(PD_LIB_L);
+        SHOT("party");
+        keys(PD_LIB_Y);
+        SHOT("page");
+        for (int i = 0; i < (gen == 2 ? 6 : 3); i++) keys(PD_LIB_DOWN);
+        keys(PD_LIB_RIGHT);
+        SHOT("page-dv");
+        for (int i = 0; i < 6; i++) keys(PD_LIB_DOWN);
+        keys(PD_LIB_RIGHT);
+        SHOT("page-exp");
+        keys(PD_LIB_A);
+        SHOT("page-exp-number");
+        keys(PD_LIB_B);
+        for (int i = 0; i < 6; i++) keys(PD_LIB_DOWN);
+        keys(PD_LIB_A);
+        SHOT("page-move");
+        keys(PD_LIB_B);
+        keys(PD_LIB_B);
+        tap_at(190, 225);
+        SHOT("box-menu");
+        keys(PD_LIB_B);
+        keys(PD_LIB_SELECT);
+        SHOT("bag");
+        keys(PD_LIB_Y);
+        SHOT("bag-add");
+        keys(PD_LIB_B);
+        keys(PD_LIB_L); // the last pocket
+        SHOT("bag-last");
+        keys(PD_LIB_SELECT);
+        SHOT("trainer");
+        keys(PD_LIB_DOWN);
+        keys(PD_LIB_DOWN);
+        keys(PD_LIB_A);
+        SHOT("all-seen");
+        keys(PD_LIB_B);
+        keys(PD_LIB_DOWN);
+        keys(PD_LIB_DOWN);
+        keys(PD_LIB_A);
+        for (int i = 0; i < 12; i++) keys(0);
+        SHOT("missing");
+        keys(PD_LIB_B);
+        keys(PD_LIB_X); // SAVE
+        SHOT("save");
+        keys(PD_LIB_A);
+        SHOT("saved");
+    }
+    lib_saves_reset();
+    tap_at(20, 3 + 20);
+    // TRADE SAVES: Gold with Crystal, then Gold with Red over the Time Capsule.
+    tap_at(20, 3 + 2 * 45 + 20);
+    shot("gb-trade-pick");
+    keys(PD_LIB_A);
+    shot("gb-trade-pick-b");
+    keys(PD_LIB_DOWN);
+    keys(PD_LIB_A);
+    for (int side = 0; side < 2; side++) { // each party's first
+        for (int i = 0; i < 14; i++) keys(PD_LIB_L);
+        keys(PD_LIB_A);
+        keys(PD_LIB_X);
+    }
+    shot("gb-trade");
+    keys(PD_LIB_Y);
+    shot("gb-trade-done");
+    keys(PD_LIB_SELECT); // SAVE: both files
+    shot("gb-trade-save");
+    keys(PD_LIB_A);
+    shot("gb-trade-saved");
+    lib_saves_reset();
+    tap_at(20, 3 + 20);
+    tap_at(20, 3 + 45 + 20);
+    keys(PD_LIB_Y);
+    for (int i = 0; i < 6; i++) keys(0);
+    shot("gb-collection");
+}
+
 int main(int argc, char** argv) {
     if (getenv("PD_PREVIEW_LANG")) pd_tr_force(pd_lang_of_code(getenv("PD_PREVIEW_LANG"))); // DE, FR, IT, ES, BR, PT
     if (argc != 4 && argc != 6) {
@@ -578,9 +701,11 @@ int main(int argc, char** argv) {
     if (argc == 6) fixture_card(argv[4], argv[5]);
     static struct pd_settings settings;
     pd_settings_defaults(&settings);
-    static const struct pd_library_host host = {
-        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "1.6.0 (3DS)", NULL, edit_text, read_ds_save, false, NULL,
+    static struct pd_library_host host = {
+        NULL, read_rom, read_save, write_saves, load_rom, read_card, settings_changed, cache_changed, "1.6.0 (3DS)", NULL, edit_text, read_ds_save, false, NULL, NULL,
+        preview_sf_export, preview_sf_files, preview_sf_import,
     };
+    host.patchDir = getenv("PD_PATCH_DIR"); // PATCH A ROM's .bps files (none without it)
     pd_library_init(&lib, &settings, &host);
     lib.batteryPct = 82;   // the 3DS host reads the console's
     for (size_t i = 0; i < sizeof FILES / sizeof FILES[0]; i++) {
@@ -641,10 +766,28 @@ int main(int argc, char** argv) {
     keys(PD_LIB_SELECT); // SETTINGS
     shot("settings");
     keys(PD_LIB_DOWN);
+    keys(PD_LIB_DOWN); // PATCH A ROM: its pick-list of .bps files (PD_PATCH_DIR)
+    if (lib.patchCount) {
+        keys(PD_LIB_A);
+        shot("settings-patch");
+        keys(PD_LIB_B);
+    }
     keys(PD_LIB_DOWN); // THEME
     keys(PD_LIB_A);
     shot("settings-pick");
     keys(PD_LIB_B);
+    // SETTINGS FILE (APP): EXPORT and the files to IMPORT, then back up to THEME.
+    int steps = 0;
+    for (const char* v; steps < 60; steps++) {
+        bool g;
+        int c;
+        if (!strcmp(lib_settings_label(&lib, lib.settingsSelected, &v, &g, &c), "SETTINGS FILE")) break;
+        keys(PD_LIB_DOWN);
+    }
+    keys(PD_LIB_A);
+    shot("settings-file");
+    keys(PD_LIB_B);
+    for (; steps > 0; steps--) keys(PD_LIB_UP);
     settings.darkMode = true;
     keys(PD_LIB_SELECT); // GAMES, dark
     shot("games-dark");
@@ -672,6 +815,23 @@ int main(int argc, char** argv) {
     // pick-lists, BAG, TRAINER, the box menu, SAVE.
     tap_at(20, 3 + 45 + 20);
     shot("editor-pick");
+    // COLLECTION (Y): every save's Pokémon, by game then by level, then back to the game pick.
+    keys(PD_LIB_Y);
+    keys(0);
+    keys(0);
+    shot("collection");
+    keys(PD_LIB_X);
+    keys(PD_LIB_DOWN);
+    shot("collection-level");
+    keys(PD_LIB_A); // that save in the editor, on that Pokémon
+    shot("collection-open");
+    keys(PD_LIB_B); // back to the list
+    keys(0);
+    keys(0);
+    shot("collection-back");
+    keys(PD_LIB_X);
+    keys(PD_LIB_X);
+    keys(PD_LIB_B);
     int currentBox = current_box_of(0);
     keys(PD_LIB_A);
     shot("editor");
@@ -771,6 +931,7 @@ int main(int argc, char** argv) {
     keys(PD_LIB_A);
     printf("%d saves written to %s\n", writes, outDir);
     ds_shots(&host);
+    gb_shots();
     dsed_shots();
     dsed_trade_shots();
     return 0;

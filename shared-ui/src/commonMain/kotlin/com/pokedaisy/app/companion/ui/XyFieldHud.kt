@@ -248,11 +248,15 @@ fun XyFieldHud(
     /** The touch controls' buttons (px, in this view): the party, the buttons and the minimap step off them, as the GBA
      * HUD's corners do ([hudCornerPlaces]); they sat over A, B and Y on a phone. */
     avoid: List<Rect> = emptyList(),
+    /** FADE WHILE WALKING; the 3DS session tells [HudFade] of the steps (not every game's place is read). */
+    fade: Boolean = false,
 ) {
     var panel by remember { mutableStateOf(if (openWild) XyPanel.WILD else if (openMap) XyPanel.MAP else null) }
     var summary by remember { mutableIntStateOf(0) }
     val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(200), label = "xyHud")
     androidx.compose.runtime.LaunchedEffect(shown) { if (!shown && panel != null) { panel = null; onPanel(false) } }
+    val walkAlpha = hudFadeAlpha(fade, hold = panel != null)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { HudFade.reset() } }
     if (frame == null || alpha == 0f) return
     val density = LocalDensity.current
     fun dp(px: Float) = with(density) { px.toDp() }
@@ -263,7 +267,7 @@ fun XyFieldHud(
     // X's green, Y's red (XyTint).
     val tint = XyTint.forHud(snapshot.game)
     fun open(what: XyPanel?) { panel = what; onPanel(what != null); onTap() }
-    Box(modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }) {
+    Box(modifier.fillMaxSize().graphicsLayer { this.alpha = alpha * walkAlpha.value }) {
         // The party: a pill per Pokemon, bottom left.
         // The bottom row steps away while the game holds the player (its text box is there): faded, not tappable.
         val bottom by animateFloatAsState(if (bottomHidden) 0f else 1f, tween(if (bottomHidden) 120 else 220), label = "xyHudBottom")
@@ -364,7 +368,7 @@ fun XyFieldHud(
             XyPanel.MAP -> map?.let { XyMapPanel(it, snapshot.location?.mapSecName.orEmpty(), frame, p, margin + buttonSize + label + 4f * p, tint) { open(null) } }
             XyPanel.SUMMARY -> {
                 val m = rememberGbaTextMetrics(1f)
-                HudSummaryPanel(snapshot, summary, { summary = it }, m, itemUse) { open(null) }
+                HudSummaryPanel(snapshot, summary, { summary = it }, m, itemUse, onClose = { open(null) })
             }
             null -> Unit
         }

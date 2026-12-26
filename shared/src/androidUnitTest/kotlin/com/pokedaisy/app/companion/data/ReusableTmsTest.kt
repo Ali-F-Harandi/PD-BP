@@ -28,19 +28,25 @@ class ReusableTmsTest {
         "Pokemon Emerald Legacy (v1.1.4).gba" to 1,
         "Pokemon Orange Islands (Beta 5.7).gba" to 3,
         "Pokemon FireRed Rocket Edition.gba" to 3,
+        "Pokemon FireRed Reignited (v2.19.5).gba" to 3,
         "Pokemon Ultra Violet (v1.22).gba" to 3,
         "Pokemon Celia's Stupid Romhack (v1.1.4).gba" to 3,
         "Pokemon Royal Sapphire (v1.7).gba" to 1,
         "Pokemon Light Platinum (Light Platinum+).gba" to 1,
-        // One of FireRed's three left: none, it would still use TMs up elsewhere.
+        // Their TMs stay by themselves ([hacksThatKeepTheirTms]).
         "Pokemon Ash Gray (v4.5.3).gba" to 0,
-        "Pokemon Ghost Grey (v1.0.4).gba" to 0,
-        // Let's Go: none of FireRed's three sites kept (its TM code isn't checked: the row stays off).
+        // RiverTeal lowered the compare under the TMs itself: nothing to patch, the row ON, greyed ([riverTealsTmsAreItsOwn]).
+        "Pokemon RiverTeal (2026-12-07).gba" to 0,
         "Pokemon Let's Go Pikachu.gba" to 0,
+        // Two of FireRed's three edited so TMs stay, the one for a free move slot left: that one's the site.
+        "Pokemon Ghost Grey (v1.0.4).gba" to 1,
+        "Pokemon Elysium (v2.5.0) (Part A).gba" to 1,
+        "Pokemon Elysium (v2.5.0) (Part B).gba" to 1,
         // Their own TM code: Radical Red / Unbound / SoulGold's TMs never run out ([ReusableTms.BUILT_IN]).
         "Pokemon Radical Red (v4.1).gba" to 0,
         "Pokemon Unbound (v2.1.1.1).gba" to 0,
         "Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba" to 0,
+        "Pokemon Unbound (v2.1.1.1) (German v2.1.3).gba" to 0,
         "Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba" to 0,
         "Pokemon SoulGold (v1.1.4).gba" to 0,
         "Pokemon SoulGold (v1.2) (Alt 2).gba" to 0,
@@ -78,6 +84,7 @@ class ReusableTmsTest {
             val code = String(h, 0xAC, 4)
             val sites = ReusableTms.find(f.toOkioPath())
             assertEquals(f.name, ReusableTms.expectedSites(code), sites.size)
+            assertFalse(f.name, ReusableTms.alreadyReusable(f.toOkioPath()))
             val remove = fieldItemsFor(code, h[0xBC].toInt())?.removeBagItem ?: continue
             sites.forEach { assertEquals(f.name, "%08X".format(remove), "%08X".format(it.calls)) }
             checked++
@@ -92,6 +99,27 @@ class ReusableTmsTest {
         assertEquals(3, ReusableTms.expectedSites("BPRF"))
         assertEquals(1, ReusableTms.expectedSites("AXPJ"))
         assertEquals(0, ReusableTms.expectedSites("CGB0"))
+    }
+
+    /** The hacks that edited retail's own spots so no TM runs out ([ReusableTms.keptInPlace]): nothing to patch, the row
+     * says so. The retail carts and the hacks that kept the code don't. */
+    @Test
+    fun hacksThatKeepTheirTms() {
+        val keeps = listOf("Ash Gray (v4.5.3)", "Ash Gray Fork Bug Fix (v1.0)", "Let's Go Pikachu", "Let's Go Eevee (Translation Only)",
+            "Glazed (v9.2.0)", "Crystal Advance Redux (22-11-25)", "Clover (v1.3.3)", "Gaia (v3.2)", "Odyssey (v4.1.1)",
+            "Amethyst (v1.3.0)", "Amethyst (v1.4.3)", "Azoth (Beta 33) (English)", "GS Chronicles (v2.7.6)", "Oops All Eevees (v1.3.2)",
+            "Radical Red (v4.1)", "Unbound (v2.1.1.1)", "Rhythm (v1.4.0)", "Rhythm (v1.7.1)", "Super Dark Worship (v2.0.3) (English)",
+            "Sword and Shield Ultimate Plus (v1.2.1.2) (Casual and Performance Patch)", "Hyper Emerald Lost Artifacts (v5.7)")
+        val spends = listOf(" - FireRed Version (USA)", " - Emerald Version (USA, Europe)", " Emerald Kaizo (v2.0)", " Orange Islands (Beta 5.7)",
+            " Elysium (v2.5.0) (Part A)")
+        var seen = 0
+        for ((names, want) in listOf(keeps.map { " $it" } to true, spends to false)) for (name in names) {
+            val rom = File(RETAIL_ROM_DIR + "Pokemon$name.gba").takeIf { it.isFile } ?: continue
+            seen++
+            assertEquals(name, want, ReusableTms.alreadyReusable(rom.toOkioPath()))
+            assertEquals(name, want, ReusableTms.find(rom.toOkioPath()).isEmpty())
+        }
+        println("TMs kept: $seen ROMs")
     }
 
     /**
@@ -109,6 +137,7 @@ class ReusableTmsTest {
             "Pokemon Wishes of Tomorrow (v1.3.2).gba" to null,
             "Pokemon Wishes of Tomorrow (v1.3.0).gba" to null,
             "Pokemon Homestead (v1.0.1).gba" to (0x10 to 0x11),
+            "Pokemon Light and Shadow (v2.0.4).gba" to (0x10 to 0x11),   // its own 41 named after their moves
             "Pokemon Emerald Ex (v1.0.5).gba" to (0x00 to 0x01),
             "Pokemon Heart and Soul (v2.0.6).gba" to (0x18 to 0x19),
             "Pokemon Heart and Soul Legends (M9.16).gba" to (0x18 to 0x19),
@@ -123,6 +152,8 @@ class ReusableTmsTest {
             "Pokemon Crestfall (v2.1.0).gba" to null,
             "Pokemon SoulGold (v1.2.1).gba" to null,
             "Pokemon Team Rocket Edition 2026 (v3.1) (Spanish).gba" to null,
+            // agbcc's three FireRed sites, their RemoveBagItem calls made nops by the hack itself (keptInPlace).
+            "Pokemon Phoenix Red (v2.0).gba" to null,
         )
         for ((name, want) in cases) {
             val rom = File(RETAIL_ROM_DIR + name).takeIf { it.isFile } ?: continue
@@ -142,7 +173,7 @@ class ReusableTmsTest {
     }
 
     /** A newer-engine ROM made by hand: pointer names, [tm] / [hm] as the TMs' and HMs' importance byte. */
-    private fun newerRom(tm: Int, hm: Int, version: Int = 15, tmWord: String = "TM", someTm: Int = tm): ByteArray {
+    private fun newerRom(tm: Int, hm: Int, version: Int = 15, tmWord: String = "TM", someTm: Int = tm, named: IntRange = IntRange.EMPTY): ByteArray {
         val stride = 44
         val count = 320
         val items = 0x1000
@@ -167,7 +198,7 @@ class ReusableTmsTest {
         }
         for (k in 0 until count) item(k, "Thing", 0, 0)
         listOf("Poke Ball", "Great Ball", "Ultra Ball", "Master Ball").forEachIndexed { i, n -> item(1 + i, n, 0x08000401L, 0x08) }
-        for (n in 1..50) item(100 + n, "$tmWord${n.toString().padStart(2, '0')}", 0x08000501L, if (n % 7 == 0) someTm else tm)
+        for (n in 1..50) item(100 + n, if (n in named) "Swift" else "$tmWord${n.toString().padStart(2, '0')}", 0x08000501L, if (n % 7 == 0) someTm else tm)
         for (n in 1..8) item(200 + n, "HM0$n", if (n == 2) 0x08000601L else 0x08000501L, hm)
         return rom
     }
@@ -182,6 +213,8 @@ class ReusableTmsTest {
         assertEquals(used.sites.map { it.at }, ReusableTms.find(LittleEndianBytes(newerRom(tm = 0x10, hm = 0x11))).map { it.at })
         // Another language's word for them reads the same.
         assertEquals(50, ReusableTms.readNewer(LittleEndianBytes(newerRom(tm = 0x10, hm = 0x11, tmWord = "MT"))).sites.size)
+        // TMs named after their moves (Light and Shadow) are found by the routine they share with the others.
+        assertEquals(used.sites.map { it.at }, ReusableTms.readNewer(LittleEndianBytes(newerRom(tm = 0x10, hm = 0x11, named = 1..30))).sites.map { it.at })
         // Built with reusable TMs: nothing to change, and it says so.
         val built = ReusableTms.readNewer(LittleEndianBytes(newerRom(tm = 0x11, hm = 0x11)))
         assertTrue(built.builtIn && built.sites.isEmpty())
@@ -196,5 +229,14 @@ class ReusableTmsTest {
         // No engine block: not looked at.
         val plain = newerRom(tm = 0x10, hm = 0x11).also { "XXXXXX".encodeToByteArray().copyInto(it, 0x200) }
         assertTrue(ReusableTms.find(LittleEndianBytes(plain)).isEmpty())
+    }
+
+    @Test
+    fun riverTealsTmsAreItsOwn() {
+        // Emerald's one site with `movs r0, #0x90` for `#0xA9`: every TM (289 on) takes the `bhi` past RemoveBagItem.
+        val rom = File(RETAIL_ROM_DIR + "Pokemon RiverTeal (2026-12-07).gba")
+        assumeTrue(rom.isFile)
+        assertTrue(ReusableTms.alreadyReusable(rom.toOkioPath()))
+        assertFalse(ReusableTms.alreadyReusable(File(RETAIL_ROM_DIR + "Pokemon - Emerald Version (USA, Europe).gba").toOkioPath()))
     }
 }

@@ -36,6 +36,9 @@ object SteamGridDbGames {
         "8114e0f81eb3581f699c74a5891c7b75a130269d" to Game(5274554, "Pokémon Unbound"),
         // And its Spanish one (UNBOUND_V2_1_1_1_ES_SHA1, v1.25 No ZA).
         "e7573638cd25aa455b933090775de42338a0dcd7" to Game(5274554, "Pokémon Unbound"),
+        // And its German ones (UNBOUND_V2_1_1_1_DE_SHA1, UNBOUND_V2_1_1_1_DE_V2_0_0_SHA1).
+        "945c6532be1a1bc066b09f37055d8e112c2d685d" to Game(5274554, "Pokémon Unbound"),
+        "8f47e43555917e33823d3f69efb1b765f9db0896" to Game(5274554, "Pokémon Unbound"),
         // And its other v1.25 build, with the Mega Evolutions (UNBOUND_V2_1_1_1_ES_ZA_SHA1).
         "4f9d1c691828f62c227f9678eed92fe9d2c82905" to Game(5274554, "Pokémon Unbound"),
         // And English's ZA Megas patch v1.2 (UNBOUND_V2_1_1_1_ZA_SHA1).

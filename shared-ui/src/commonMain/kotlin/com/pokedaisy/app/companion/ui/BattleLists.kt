@@ -25,7 +25,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -119,8 +122,8 @@ private fun MoveListRow(
     val small = rememberGbaTextMetrics(0.75f)
     val u = m.u
     // VIEW MODERN's light button takes the menus' letters.
-    val text = if (modernButtons) OptionColors.label else AppColors.text
-    val muted = if (modernButtons) OptionColors.muted else AppColors.muted
+    val text = if (modernButtons) OptionColors.label else cardText
+    val muted = if (modernButtons) OptionColors.muted else cardMuted
     val shadow = if (modernButtons) Color.Transparent else MoveTextShadow
     val enabled = mv != null && mv.pp > 0 && (battleInput != null || onPick != null) && !busy
     PlatinumButton(
@@ -199,9 +202,9 @@ private fun TurnOrderRow(foe: MonView, order: TurnOrder?, threat: String?, h: Dp
         ).padding(start = u * 6, end = u * 4 + edge),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GbaText(foe.shownName, if (gen5) Color.White else if (modernButtons) OptionColors.label else AppColors.text, shadow, small, Modifier.weight(1f), maxLines = 1)
+        GbaText(foe.shownName, if (gen5) Color.White else if (modernButtons) OptionColors.label else cardText, shadow, small, Modifier.weight(1f), maxLines = 1)
         threat?.let {
-            GbaText(tr("HITS YOU {0}", it), if (gen5) Gen5Threat else MoveThreat, shadow, small,
+            GbaText(tr("HITS YOU {0}", it), if (gen5) Gen5Threat else if (OptionColors.contrast) OptionColors.value else MoveThreat, shadow, small,
                 Modifier.padding(end = u * 3), maxLines = 1)
         }
         order?.let { val (words, color) = turnOrderTag(it); ListPill(words, color, small) }
@@ -222,7 +225,8 @@ internal const val TURN_ORDER_ROW = 0.55f
 private fun ListPill(text: String, color: Color, m: GbaTextMetrics) {
     // The games' tag look (GameTag): notched corners, the #424242 shadow.
     Box(Modifier.background(color, if (modernView) androidx.compose.foundation.shape.RoundedCornerShape(m.u * 3) else NotchedShape(m.u)).padding(horizontal = m.u * if (modernView) 4 else 2)) {
-        GbaText(text, Color.White, TAG_SHADOW, m)
+        val plain = OptionColors.contrast
+        GbaText(text, if (plain) com.pokedaisy.app.companion.ui.theme.HighContrast.inkOn(color) else com.pokedaisy.app.companion.TextShadows.ink(Color.White, color), if (plain) Color.Transparent else TAG_SHADOW, m)
     }
 }
 
@@ -294,7 +298,8 @@ private fun ListCancel(enabled: Boolean, h: Dp, edge: Dp, gen5: Boolean, onClick
         return
     }
     PlatinumButton(
-        fill = RunBlue, frame = RunBlueDark, modifier = Modifier.fillMaxWidth().height(h),
+        fill = RunBlue, frame = RunBlueDark,
+        modifier = Modifier.fillMaxWidth().height(h).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
         enabled = enabled, pressesGame = false, contentPadding = PaddingValues(end = edge), onClick = onClick,
     ) { GbaText(tr("CANCEL"), buttonContent, if (buttonContent == Color.White) Color(0xFF383838) else Color.Transparent, m, bold = gameBoldLabels()) }
 }
@@ -326,7 +331,6 @@ private fun PartyListRow(palette: PartyPalette, mon: MonView, selected: Boolean,
     val icon = sheet
     val ticks = if (mon.isEgg || mon.hp <= 0) 0 else PartySlotLayout.ICON_FRAME_TICKS[listHpLevel(mon.hp, mon.maxHp)]
     val moving = CompanionTweaks[CompanionTweaks.Tweak.PARTY_ICONS_MOVE]
-    val pose by rememberBlink(partyIconPoseMs(ticks), enabled = ticks > 0 && moving)
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val rowHeightPx = constraints.maxHeight.toFloat()
         // The Poké Ball as tall as the row, poking out of the slot's left edge (the game's party list); the icon at the
@@ -335,62 +339,73 @@ private fun PartyListRow(palette: PartyPalette, mon: MonView, selected: Boolean,
         val ballW = 20 * cell
         val frameX = floor(ballW * 0.4f / px) * px
         val iconCell = cell
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             drawListSlot(colors, px, frameX)
             drawPixelBitmap(PartyBall, palette.ball, 0f, floor((size.height - ballW) / 2), cell)
             if (showHp) drawListHpBar(palette, mon.hp, mon.maxHp, px, edgePx, hpBarTop(size.height, px))
-            icon?.let { img ->
-                val frameH = img.width
-                val srcY = if (pose && img.height >= frameH * 2) frameH else 0
-                val bob = when {
-                    !selected || ticks == 0 || !moving -> 0
-                    pose -> PartySlotLayout.ICON_BOUNCE_UP
-                    else -> PartySlotLayout.ICON_BOUNCE_DOWN
-                }
-                val side = (32 * iconCell).toInt()
-                val x = (ballW / 2 - side / 2f).toInt()
-                // Its feet near the row's bottom, the head out over the top like the game's.
-                val y = (size.height - side + 2 * iconCell + bob * iconCell).toInt()
-                drawImage(
-                    img, srcOffset = IntOffset(0, srcY), srcSize = androidx.compose.ui.unit.IntSize(frameH, frameH),
-                    dstOffset = IntOffset(x, y), dstSize = androidx.compose.ui.unit.IntSize(side, side),
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
-                )
-            }
         }
+        PartyListRowIcon(icon, selected, ticks, moving, ballW, iconCell)
         val textStart = with(density) { (ballW + 3 * px).toDp() }
-        Column(Modifier.padding(start = textStart, top = u * 3).fillMaxWidth(0.5f), verticalArrangement = Arrangement.spacedBy(u)) {
-            GbaText(mon.shownName, text, shadow, m)
-            // Lv (or the status) and then BEST / OUT: the name's line can be full, the HP bar has the right side.
-            Row(Modifier.padding(start = u * 6), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3)) {
-                if (showHp) {
-                    val status = if (mon.hp == 0) "FNT" else mon.status
-                    if (status.isNotEmpty()) StatusChip(status, px.roundToInt(), slotTextMetrics(density, (px * 0.6f).roundToInt().coerceAtLeast(1)), Modifier)
-                    else GbaText(tr("Lv{0}", mon.level), text, shadow, m)
-                }
-                // The status chip's size, beside it.
-                tag?.let { (t, c) -> ListPill(t, c, slotTextMetrics(density, (px * 0.75f).roundToInt().coerceAtLeast(1))) }
-                // The gender, last on the line (the game puts it by the level).
-                val gender = if (!showHp) null else when (mon.genderSymbol) {
-                    GENDER_SYMBOL_MALE -> Triple(PixelIcons.male, palette.male, palette.maleShadow)
-                    GENDER_SYMBOL_FEMALE -> Triple(PixelIcons.female, palette.female, palette.femaleShadow)
-                    else -> null
-                }
-                gender?.let { (bitmap, color, sh) ->
-                    Canvas(Modifier.size(u * 8)) {
-                        drawPixelBitmap(bitmap, mapOf('1' to sh), px, px, px)
-                        drawPixelBitmap(bitmap, mapOf('1' to color), 0f, 0f, px)
+        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+            Column(Modifier.padding(start = textStart, top = u * 3).fillMaxWidth(0.5f), verticalArrangement = Arrangement.spacedBy(u)) {
+                GbaText(mon.shownName, text, shadow, m)
+                // Lv (or the status) and then BEST / OUT: the name's line can be full, the HP bar has the right side.
+                Row(Modifier.padding(start = u * 6), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 3)) {
+                    if (showHp) {
+                        val status = if (mon.hp == 0) "FNT" else mon.status
+                        if (status.isNotEmpty()) StatusChip(status, px.roundToInt(), slotTextMetrics(density, (px * 0.6f).roundToInt().coerceAtLeast(1)), Modifier)
+                        else GbaText(tr("Lv{0}", mon.level), text, shadow, m)
+                    }
+                    // The status chip's size, beside it.
+                    tag?.let { (t, c) -> ListPill(t, c, slotTextMetrics(density, (px * 0.75f).roundToInt().coerceAtLeast(1))) }
+                    // The gender, last on the line (the game puts it by the level).
+                    val gender = if (!showHp) null else when (mon.genderSymbol) {
+                        GENDER_SYMBOL_MALE -> Triple(PixelIcons.male, palette.male, palette.maleShadow)
+                        GENDER_SYMBOL_FEMALE -> Triple(PixelIcons.female, palette.female, palette.femaleShadow)
+                        else -> null
+                    }
+                    gender?.let { (bitmap, color, sh) ->
+                        Canvas(Modifier.size(u * 8)) {
+                            drawPixelBitmap(bitmap, mapOf('1' to sh), px, px, px)
+                            drawPixelBitmap(bitmap, mapOf('1' to color), 0f, 0f, px)
+                        }
                     }
                 }
             }
-        }
-        if (showHp) {
-            // Right under the bar, as the game stacks them.
-            val numbersTop = with(density) { (hpBarTop(rowHeightPx, px) + 8 * px).toDp() }
-            Box(Modifier.align(Alignment.TopEnd).padding(end = u * 5 + edge, top = numbersTop)) {
-                GbaText("${mon.hp}/${mon.maxHp}", text, shadow, m)
+            if (showHp) {
+                // Right under the bar, as the game stacks them.
+                val numbersTop = with(density) { (hpBarTop(rowHeightPx, px) + 8 * px).toDp() }
+                Box(Modifier.align(Alignment.TopEnd).padding(end = u * 5 + edge, top = numbersTop)) {
+                    GbaText("${mon.hp}/${mon.maxHp}", text, shadow, m)
+                }
             }
         }
+    }
+}
+
+/** Isolates icon pose/bobbing redraws to a single `drawImage` layer without offscreen clipping or row recomposition. */
+@Composable
+private fun PartyListRowIcon(icon: ImageBitmap?, selected: Boolean, ticks: Int, moving: Boolean, ballW: Float, iconCell: Float) {
+    if (icon == null) return
+    val poseState = rememberBlink(partyIconPoseMs(ticks), enabled = ticks > 0 && moving)
+    Canvas(Modifier.fillMaxSize()) {
+        val pose = poseState.value
+        val frameH = icon.width
+        val srcY = if (pose && icon.height >= frameH * 2) frameH else 0
+        val bob = when {
+            !selected || ticks == 0 || !moving -> 0
+            pose -> PartySlotLayout.ICON_BOUNCE_UP
+            else -> PartySlotLayout.ICON_BOUNCE_DOWN
+        }
+        val side = (32 * iconCell).toInt()
+        val x = (ballW / 2 - side / 2f).toInt()
+        // Its feet near the row's bottom, the head out over the top like the game's.
+        val y = (size.height - side + 2 * iconCell + bob * iconCell).toInt()
+        drawImage(
+            icon, srcOffset = IntOffset(0, srcY), srcSize = androidx.compose.ui.unit.IntSize(frameH, frameH),
+            dstOffset = IntOffset(x, y), dstSize = androidx.compose.ui.unit.IntSize(side, side),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+        )
     }
 }
 

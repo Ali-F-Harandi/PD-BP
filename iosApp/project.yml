@@ -45,6 +45,8 @@ targets:
         PokeDaisyCoopRelayURL: "$(POKEDAISY_COOP_RELAY_URL)"
         # CO-OP stays off until it ships (IosCoopHost.enabled): YES here, or a features/coop file, turns it on.
         PokeDaisyFeatureCoop: "$(POKEDAISY_FEATURE_COOP)"
+        # THE VAULT, the same way (IosVault.enabled): YES here, or a features/vault file.
+        PokeDaisyFeatureVault: "$(POKEDAISY_FEATURE_VAULT)"
         # The app's Documents (roms/, saves/) show in Files, so saves can be copied out and in.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true

@@ -87,6 +87,8 @@ object Gen3SaveReader {
             mapOf(
                 EMERALD_LEGACY_V1_1_4_SHA1 to Hack(Gen3SaveFormat.EMERALD_LEGACY, { com.pokedaisy.app.companion.data.NATIVE_EMERALD_LEGACY }, "emerald-legacy"),
                 EMERALD_KAIZO_V2_0_SHA1 to Hack(Gen3SaveFormat.EMERALD_KAIZO, { com.pokedaisy.app.companion.data.NATIVE_EMERALD_KAIZO }, "emerald-kaizo", InPlaceBase.EMERALD),
+                // RiverTeal: Emerald edited in place, retail Emerald's save as it is.
+                RIVERTEAL_2026_12_07_UNVERSIONED_SHA1 to Hack(Gen3SaveFormat.RIVERTEAL, { com.pokedaisy.app.companion.data.NATIVE_RIVERTEAL }, "riverteal", InPlaceBase.EMERALD),
                 GLAZED_V9_2_0_SHA1 to Hack(Gen3SaveFormat.GLAZED, { com.pokedaisy.app.companion.data.NATIVE_GLAZED }, "glazed", InPlaceBase.EMERALD),
                 ORANGE_ISLANDS_V5_7_BETA_SHA1 to Hack(Gen3SaveFormat.ORANGE_ISLANDS, { com.pokedaisy.app.companion.data.NATIVE_ORANGE_ISLANDS }, "orange-islands", InPlaceBase.FIRERED_REV0),
                 ORANGE_ISLANDS_UNVERSIONED_SHA1 to Hack(Gen3SaveFormat.ORANGE_ISLANDS, { com.pokedaisy.app.companion.data.NATIVE_ORANGE_ISLANDS }, "orange-islands", InPlaceBase.FIRERED_REV0),
@@ -98,6 +100,8 @@ object Gen3SaveReader {
                 // Elysium: FireRed rev 0 edited in place, saved in CFRU's chunks (read as "corrupted" with FireRed's).
                 ELYSIUM_V2_5_0_A_SHA1 to Hack(Gen3SaveFormat.ELYSIUM, { com.pokedaisy.app.companion.data.NATIVE_ELYSIUM_A }, "elysium", InPlaceBase.FIRERED_REV0),
                 ELYSIUM_V2_5_0_B_SHA1 to Hack(Gen3SaveFormat.ELYSIUM, { com.pokedaisy.app.companion.data.NATIVE_ELYSIUM_B }, "elysium", InPlaceBase.FIRERED_REV0),
+                // Phoenix Red: FireRed rev 0 edited in place, retail FireRed's save as it is.
+                PHOENIX_RED_V2_0_SHA1 to Hack(Gen3SaveFormat.PHOENIX_RED, { com.pokedaisy.app.companion.data.NATIVE_PHOENIX_RED }, "phoenix-red", InPlaceBase.FIRERED_REV0),
                 FIRERED_ROCKET_EDITION_UNVERSIONED_SHA1 to Hack(Gen3SaveFormat.ROCKET_EDITION, { com.pokedaisy.app.companion.data.NATIVE_ROCKET_EDITION }, "rocket-edition", InPlaceBase.FIRERED_REV0),
                 // gMovesInfo 0x086D29E0 (0x38 a move: "Pound" at 1's name pointer, gen_expansion_tables.py's seaglass).
                 EMERALD_SEAGLASS_V3_0_SHA1 to Hack(
@@ -166,6 +170,9 @@ object Gen3SaveReader {
                 UNBOUND_V2_1_1_1_FR_SHA1 to Hack(Gen3SaveFormat.UNBOUND, { com.pokedaisy.app.companion.data.NATIVE_UNBOUND_FR }, "unbound", cfru = CFRU_UNBOUND_FR),
                 UNBOUND_V2_1_1_1_IT_SHA1 to Hack(Gen3SaveFormat.UNBOUND, { com.pokedaisy.app.companion.data.NATIVE_UNBOUND_IT }, "unbound", cfru = CFRU_UNBOUND),
                 UNBOUND_V2_1_1_1_ES_SHA1 to Hack(Gen3SaveFormat.UNBOUND, { com.pokedaisy.app.companion.data.NATIVE_UNBOUND_ES }, "unbound", cfru = CFRU_UNBOUND_ES),
+                // The German one's move names run to 922 too (its table is English's, in place).
+                UNBOUND_V2_1_1_1_DE_SHA1 to Hack(Gen3SaveFormat.UNBOUND, { com.pokedaisy.app.companion.data.NATIVE_UNBOUND_DE }, "unbound", cfru = CFRU_UNBOUND_ES),
+                UNBOUND_V2_1_1_1_DE_V2_0_0_SHA1 to Hack(Gen3SaveFormat.UNBOUND, { com.pokedaisy.app.companion.data.NATIVE_UNBOUND_DE }, "unbound", cfru = CFRU_UNBOUND_ES),
                 // Gaia v3.2: FireRed's shapes (two-byte learnsets, 28-byte base stats, 50 TMs + 8 HMs where FireRed keeps them),
                 // tables moved by FireRed rev 0's pools; 16 evolutions a species, its own 721 numbers, records unencrypted.
                 GAIA_V3_2_SHA1 to Hack(

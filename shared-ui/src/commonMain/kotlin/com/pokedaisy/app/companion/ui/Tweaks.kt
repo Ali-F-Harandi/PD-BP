@@ -25,8 +25,8 @@ object CompanionTweaks {
 
     private val states = Tweak.entries.associateWith { mutableStateOf(true) }
 
-    /** Whether [t] is on now: the player's choice ([stored]), an animation off while LIGHT COMPANION is on. */
-    operator fun get(t: Tweak): Boolean = stored(t) && !(t.motion && com.pokedaisy.app.companion.LightCompanion.on)
+    /** Whether [t] is on now: the player's choice ([stored]), an animation off while LIGHT COMPANION or REDUCE MOTION is on. */
+    operator fun get(t: Tweak): Boolean = stored(t) && !(t.motion && com.pokedaisy.app.companion.ReduceMotion.still)
 
     /** The player's own choice for [t] (what SETTINGS > TWEAKS shows and flips). */
     fun stored(t: Tweak): Boolean = states.getValue(t).value

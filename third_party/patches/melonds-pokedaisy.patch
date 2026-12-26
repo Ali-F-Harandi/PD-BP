@@ -1,18 +1,21 @@
 diff --git a/src/GPU.cpp b/src/GPU.cpp
-index e1c7ddc4..95a6b4e2 100644
+index e1c7ddc4..6eb0c3fd 100644
 --- a/src/GPU.cpp
 +++ b/src/GPU.cpp
-@@ -884,14 +884,16 @@ void GPU::StartHBlank(u32 line) noexcept
+@@ -884,26 +884,31 @@ void GPU::StartHBlank(u32 line) noexcept
      {
          // draw
          // note: this should start 48 cycles after the scanline start
 -        if (line < 192)
 +        // PokeDaisy: a skipped frame draws only while a capture needs the picture.
 +        bool draw = !(SkipDraw && SkippingFrame) || (GPU2D_A.CaptureCnt & (1u << 31));
++        bool drawB = draw && !(SkipBottomDraw && (NDS.PowerControl9 & (1u << 15)));
 +        if (line < 192 && draw)
          {
              GPU2D_Renderer->DrawScanline(line, &GPU2D_A);
-             GPU2D_Renderer->DrawScanline(line, &GPU2D_B);
+-            GPU2D_Renderer->DrawScanline(line, &GPU2D_B);
++            if (drawB) GPU2D_Renderer->DrawScanline(line, &GPU2D_B);
++            Line3DXPos[line] = GPU3D.GetRenderXPos();
          }
  
          // sprites are pre-rendered one scanline in advance
@@ -20,8 +23,11 @@ index e1c7ddc4..95a6b4e2 100644
 +        if (line < 191 && draw)
          {
              GPU2D_Renderer->DrawSprites(line+1, &GPU2D_A);
-             GPU2D_Renderer->DrawSprites(line+1, &GPU2D_B);
-@@ -901,9 +903,10 @@ void GPU::StartHBlank(u32 line) noexcept
+-            GPU2D_Renderer->DrawSprites(line+1, &GPU2D_B);
++            if (drawB) GPU2D_Renderer->DrawSprites(line+1, &GPU2D_B);
+         }
+ 
+         NDS.CheckDMAs(0, 0x02);
      }
      else if (VCount == 215)
      {
@@ -33,7 +39,7 @@ index e1c7ddc4..95a6b4e2 100644
      {
          GPU2D_Renderer->DrawSprites(0, &GPU2D_A);
          GPU2D_Renderer->DrawSprites(0, &GPU2D_B);
-@@ -1014,6 +1017,10 @@ void GPU::StartScanline(u32 line) noexcept
+@@ -1014,6 +1019,10 @@ void GPU::StartScanline(u32 line) noexcept
      {
          if (VCount == 192)
          {
@@ -45,10 +51,10 @@ index e1c7ddc4..95a6b4e2 100644
              // and games might already start to modify texture memory.
              // That doesn't matter for us because we cache the entire
 diff --git a/src/GPU.h b/src/GPU.h
-index fd5ad820..0dd4f3ce 100644
+index fd5ad820..029c06be 100644
 --- a/src/GPU.h
 +++ b/src/GPU.h
-@@ -698,6 +698,23 @@ private:
+@@ -698,6 +698,29 @@ private:
  
      bool RunFIFO = false;
  
@@ -63,10 +69,16 @@ index fd5ad820..0dd4f3ce 100644
 +    bool SkipDraw = false;
 +    bool SkipDrawNext = false;
 +    bool SkippingFrame = false;
++    // PokeDaisy: host sets true when no bottom screen view is visible, skipping Engine B scanline/sprite rendering
++    // while Engine A drives the top screen (PowerControl9 bit 15). Not hardware state; never saved.
++    bool SkipBottomDraw = false;
 +    // PokeDaisy (pk_nds_wide.cpp): called as line 192 starts, before VBlank's IRQ and DMAs - the game's VBlank handler
 +    // then sets the next frame's registers, palettes and sprites - so the host reads what this frame was drawn with.
 +    void (*VisibleEndHook)(GPU& gpu, void* user) = nullptr;
 +    void* VisibleEndHookUser = nullptr;
++    // PokeDaisy (pk_nds_wide.cpp): BG0HOFS as each line was drawn, the 3D layer's scroll (a game can change it every
++    // HBlank). Not hardware state.
++    u16 Line3DXPos[192] {};
 +private:
 +
      u16 VMatch[2] {};
@@ -1928,3 +1940,393 @@ index add3130a..a6b68760 100644
  namespace melonDS::OpenGL
  {
  
+diff --git a/src/GPU2D_Soft.cpp b/src/GPU2D_Soft.cpp
+index 2f8afcba1..ec2556bd5 100644
+--- a/src/GPU2D_Soft.cpp
++++ b/src/GPU2D_Soft.cpp
+@@ -30,6 +30,8 @@ SoftRenderer::SoftRenderer(melonDS::GPU& gpu)
+     // mosaic table is initialized at compile-time
+ }
+ 
++#include <string.h>
++
+ u32 SoftRenderer::ColorComposite(int i, u32 val1, u32 val2) const
+ {
+     u32 coloreffect = 0;
+@@ -739,104 +741,149 @@ void SoftRenderer::DrawScanline_BGOBJ(u32 line)
+     // color special effects
+     // can likely be optimized
+ 
++    const u32 blendCnt = CurUnit->BlendCnt;
++    const u32 bldEffect = (blendCnt >> 6) & 0x3;
++    const bool noBlend = (bldEffect == 0) && ((blendCnt & 0x3F00) == 0);
++    auto colorCompositeFast = [this, blendCnt, bldEffect](int i, u32 val1, u32 val2) -> u32 {
++        u32 flag1 = val1 >> 24;
++        if (!(flag1 & 0xC0) && (bldEffect == 0 || !(blendCnt & flag1)))
++            return val1;
++        return ColorComposite(i, val1, val2);
++    };
++
+     if (!GPU.GPU3D.IsRendererAccelerated())
+     {
+-        for (int i = 0; i < 256; i++)
++        if (!noBlend)
+         {
+-            u32 val1 = BGOBJLine[i];
+-            u32 val2 = BGOBJLine[256+i];
++            for (int i = 0; i < 256; i++)
++            {
++                u32 val1 = BGOBJLine[i];
++                u32 val2 = BGOBJLine[256+i];
+ 
+-            BGOBJLine[i] = ColorComposite(i, val1, val2);
++                BGOBJLine[i] = colorCompositeFast(i, val1, val2);
++            }
+         }
+     }
+     else
+     {
+         if (CurUnit->Num == 0)
+         {
+-            for (int i = 0; i < 256; i++)
++            if (noBlend)
+             {
+-                u32 val1 = BGOBJLine[i];
+-                u32 val2 = BGOBJLine[256+i];
+-                u32 val3 = BGOBJLine[512+i];
+-
+-                u32 flag1 = val1 >> 24;
+-                u32 flag2 = val2 >> 24;
++                const u32 evyWord = CurUnit->EVY << 8;
++                for (int i = 0; i < 256; i++)
++                {
++                    u32 val1 = BGOBJLine[i];
++                    if ((val1 & 0xC0000000u) == 0x40000000u)
++                    {
++                        u32 val2 = BGOBJLine[256+i];
++                        BGOBJLine[i]     = val2;
++                        BGOBJLine[256+i] = val2;
++                        BGOBJLine[512+i] = evyWord;
++                    }
++                    else
++                    {
++                        BGOBJLine[256+i] = 0;
++                        BGOBJLine[512+i] = 0x07000000u;
++                    }
++                }
++            }
++            else
++            {
++                for (int i = 0; i < 256; i++)
++                {
++                    u32 val1 = BGOBJLine[i];
++                    u32 val2 = BGOBJLine[256+i];
++                    u32 val3 = BGOBJLine[512+i];
+ 
+-                u32 bldcnteffect = (CurUnit->BlendCnt >> 6) & 0x3;
++                    u32 flag1 = val1 >> 24;
++                    u32 flag2 = val2 >> 24;
+ 
+-                u32 target1;
+-                if      (flag1 & 0x80) target1 = 0x0010;
+-                else if (flag1 & 0x40) target1 = 0x0001;
+-                else                   target1 = flag1;
++                    u32 bldcnteffect = bldEffect;
+ 
+-                u32 target2;
+-                if      (flag2 & 0x80) target2 = 0x1000;
+-                else if (flag2 & 0x40) target2 = 0x0100;
+-                else                   target2 = flag2 << 8;
++                    u32 target1;
++                    if      (flag1 & 0x80) target1 = 0x0010;
++                    else if (flag1 & 0x40) target1 = 0x0001;
++                    else                   target1 = flag1;
+ 
+-                if (((flag1 & 0xC0) == 0x40) && (CurUnit->BlendCnt & target2))
+-                {
+-                    // 3D on top, blending
++                    u32 target2;
++                    if      (flag2 & 0x80) target2 = 0x1000;
++                    else if (flag2 & 0x40) target2 = 0x0100;
++                    else                   target2 = flag2 << 8;
+ 
+-                    BGOBJLine[i]     = val2;
+-                    BGOBJLine[256+i] = ColorComposite(i, val2, val3);
+-                    BGOBJLine[512+i] = 0x04000000;
+-                }
+-                else if ((flag1 & 0xC0) == 0x40)
+-                {
+-                    // 3D on top, normal/fade
++                    if (((flag1 & 0xC0) == 0x40) && (blendCnt & target2))
++                    {
++                        // 3D on top, blending
+ 
+-                    if (bldcnteffect == 1)             bldcnteffect = 0;
+-                    if (!(CurUnit->BlendCnt & 0x0001)) bldcnteffect = 0;
+-                    if (!(WindowMask[i] & 0x20))       bldcnteffect = 0;
++                        BGOBJLine[i]     = val2;
++                        BGOBJLine[256+i] = colorCompositeFast(i, val2, val3);
++                        BGOBJLine[512+i] = 0x04000000;
++                    }
++                    else if ((flag1 & 0xC0) == 0x40)
++                    {
++                        // 3D on top, normal/fade
+ 
+-                    BGOBJLine[i]     = val2;
+-                    BGOBJLine[256+i] = ColorComposite(i, val2, val3);
+-                    BGOBJLine[512+i] = (bldcnteffect << 24) | (CurUnit->EVY << 8);
+-                }
+-                else if (((flag2 & 0xC0) == 0x40) && ((CurUnit->BlendCnt & 0x01C0) == 0x0140))
+-                {
+-                    // 3D on bottom, blending
++                        if (bldcnteffect == 1)        bldcnteffect = 0;
++                        if (!(blendCnt & 0x0001))     bldcnteffect = 0;
++                        if (!(WindowMask[i] & 0x20))  bldcnteffect = 0;
+ 
+-                    u32 eva, evb;
+-                    if ((flag1 & 0xC0) == 0xC0)
+-                    {
+-                        eva = flag1 & 0x1F;
+-                        evb = 16 - eva;
++                        BGOBJLine[i]     = val2;
++                        BGOBJLine[256+i] = colorCompositeFast(i, val2, val3);
++                        BGOBJLine[512+i] = (bldcnteffect << 24) | (CurUnit->EVY << 8);
+                     }
+-                    else if (((CurUnit->BlendCnt & target1) && (WindowMask[i] & 0x20)) ||
+-                            ((flag1 & 0xC0) == 0x80))
++                    else if (((flag2 & 0xC0) == 0x40) && ((blendCnt & 0x01C0) == 0x0140))
+                     {
+-                        eva = CurUnit->EVA;
+-                        evb = CurUnit->EVB;
++                        // 3D on bottom, blending
++
++                        u32 eva, evb;
++                        if ((flag1 & 0xC0) == 0xC0)
++                        {
++                            eva = flag1 & 0x1F;
++                            evb = 16 - eva;
++                        }
++                        else if (((blendCnt & target1) && (WindowMask[i] & 0x20)) ||
++                                ((flag1 & 0xC0) == 0x80))
++                        {
++                            eva = CurUnit->EVA;
++                            evb = CurUnit->EVB;
++                        }
++                        else
++                            bldcnteffect = 7;
++
++                        BGOBJLine[i]     = val1;
++                        BGOBJLine[256+i] = colorCompositeFast(i, val1, val3);
++                        BGOBJLine[512+i] = (bldcnteffect << 24) | (CurUnit->EVB << 16) | (CurUnit->EVA << 8);
+                     }
+                     else
+-                        bldcnteffect = 7;
+-
+-                    BGOBJLine[i]     = val1;
+-                    BGOBJLine[256+i] = ColorComposite(i, val1, val3);
+-                    BGOBJLine[512+i] = (bldcnteffect << 24) | (CurUnit->EVB << 16) | (CurUnit->EVA << 8);
+-                }
+-                else
+-                {
+-                    // no potential 3D pixel involved
++                    {
++                        // no potential 3D pixel involved
+ 
+-                    BGOBJLine[i]     = ColorComposite(i, val1, val2);
+-                    BGOBJLine[256+i] = 0;
+-                    BGOBJLine[512+i] = 0x07000000;
++                        BGOBJLine[i]     = colorCompositeFast(i, val1, val2);
++                        BGOBJLine[256+i] = 0;
++                        BGOBJLine[512+i] = 0x07000000;
++                    }
+                 }
+             }
+         }
+         else
+         {
+-            for (int i = 0; i < 256; i++)
++            if (noBlend)
+             {
+-                u32 val1 = BGOBJLine[i];
+-                u32 val2 = BGOBJLine[256+i];
++                memset(&BGOBJLine[256], 0, 256 * sizeof(u32));
++                for (int i = 0; i < 256; i++)
++                    BGOBJLine[512+i] = 0x07000000u;
++            }
++            else
++            {
++                for (int i = 0; i < 256; i++)
++                {
++                    u32 val1 = BGOBJLine[i];
++                    u32 val2 = BGOBJLine[256+i];
+ 
+-                BGOBJLine[i]     = ColorComposite(i, val1, val2);
+-                BGOBJLine[256+i] = 0;
+-                BGOBJLine[512+i] = 0x07000000;
++                    BGOBJLine[i]     = colorCompositeFast(i, val1, val2);
++                    BGOBJLine[256+i] = 0;
++                    BGOBJLine[512+i] = 0x07000000;
++                }
+             }
+         }
+     }
+@@ -971,6 +1018,159 @@ void SoftRenderer::DrawBG_Text(u32 line, u32 bgnum)
+     u8 color;
+     u32 lastxpos;
+ 
++    if constexpr (!mosaic)
++    {
++        // Fast tile-batched path: load one tilemap entry + 4/8-byte tile row per 8-pixel tile,
++        // skip fully transparent tile rows in one branch, and hoist WindowMask check out of the inner loop.
++        const bool hasWin = (CurUnit->DispCnt & 0xE000) != 0;
++        const u32 bgFlag = 0x01000000u << bgnum;
++        const u8 winBit = (u8)(1u << bgnum);
++        const u32 yfine = yoff & 7u;
++        const u32 yfineFlip = 7u - yfine;
++
++        if (bgcnt & 0x0080)
++        {
++            int i = 0;
++            while (i < 256)
++            {
++                u32 fine = xoff & 7u;
++                int run = (8 - (int)fine < 256 - i) ? (8 - (int)fine) : (256 - i);
++                curtile = *(u16*)&bgvram[(tilemapaddr + ((xoff & 0xF8) >> 2) + ((xoff & widexmask) << 3)) & bgvrammask];
++                u32 paddr = tilesetaddr + ((curtile & 0x03FF) << 6)
++                                        + (((curtile & 0x0800) ? yfineFlip : yfine) << 3);
++                u64 row64;
++                memcpy(&row64, &bgvram[paddr & bgvrammask], sizeof(row64));
++                if (row64 == 0)
++                {
++                    i += run;
++                    xoff += run;
++                    continue;
++                }
++                curpal = extpal ? CurUnit->GetBGExtPal(extpalslot, curtile >> 12) : pal;
++                if (curtile & 0x0400)
++                {
++                    u64 bits = row64 << (fine * 8);
++                    if (hasWin)
++                    {
++                        for (int k = 0; k < run; k++, i++)
++                        {
++                            u8 c = (u8)(bits >> 56);
++                            bits <<= 8;
++                            if (c && (WindowMask[i] & winBit))
++                                drawPixel(&BGOBJLine[i], curpal[c], bgFlag);
++                        }
++                    }
++                    else
++                    {
++                        for (int k = 0; k < run; k++, i++)
++                        {
++                            u8 c = (u8)(bits >> 56);
++                            bits <<= 8;
++                            if (c)
++                                drawPixel(&BGOBJLine[i], curpal[c], bgFlag);
++                        }
++                    }
++                }
++                else
++                {
++                    u64 bits = row64 >> (fine * 8);
++                    if (hasWin)
++                    {
++                        for (int k = 0; k < run; k++, i++)
++                        {
++                            u8 c = (u8)(bits & 0xFF);
++                            bits >>= 8;
++                            if (c && (WindowMask[i] & winBit))
++                                drawPixel(&BGOBJLine[i], curpal[c], bgFlag);
++                        }
++                    }
++                    else
++                    {
++                        for (int k = 0; k < run; k++, i++)
++                        {
++                            u8 c = (u8)(bits & 0xFF);
++                            bits >>= 8;
++                            if (c)
++                                drawPixel(&BGOBJLine[i], curpal[c], bgFlag);
++                        }
++                    }
++                }
++                xoff += run;
++            }
++        }
++        else
++        {
++            int i = 0;
++            while (i < 256)
++            {
++                u32 fine = xoff & 7u;
++                int run = (8 - (int)fine < 256 - i) ? (8 - (int)fine) : (256 - i);
++                curtile = *(u16*)&bgvram[(tilemapaddr + ((xoff & 0xF8) >> 2) + ((xoff & widexmask) << 3)) & bgvrammask];
++                u32 paddr = tilesetaddr + ((curtile & 0x03FF) << 5)
++                                        + (((curtile & 0x0800) ? yfineFlip : yfine) << 2);
++                u32 row32;
++                memcpy(&row32, &bgvram[paddr & bgvrammask], sizeof(row32));
++                if (row32 == 0)
++                {
++                    i += run;
++                    xoff += run;
++                    continue;
++                }
++                curpal = pal + ((curtile & 0xF000) >> 8);
++                if (curtile & 0x0400)
++                {
++                    u32 bits = row32 << (fine * 4);
++                    if (hasWin)
++                    {
++                        for (int k = 0; k < run; k++, i++)
++                        {
++                            u8 c = (u8)(bits >> 28);
++                            bits <<= 4;
++                            if (c && (WindowMask[i] & winBit))
++                                drawPixel(&BGOBJLine[i], curpal[c], bgFlag);
++                        }
++                    }
++                    else
++                    {
++                        for (int k = 0; k < run; k++, i++)
++                        {
++                            u8 c = (u8)(bits >> 28);
++                            bits <<= 4;
++                            if (c)
++                                drawPixel(&BGOBJLine[i], curpal[c], bgFlag);
++                        }
++                    }
++                }
++                else
++                {
++                    u32 bits = row32 >> (fine * 4);
++                    if (hasWin)
++                    {
++                        for (int k = 0; k < run; k++, i++)
++                        {
++                            u8 c = (u8)(bits & 0xF);
++                            bits >>= 4;
++                            if (c && (WindowMask[i] & winBit))
++                                drawPixel(&BGOBJLine[i], curpal[c], bgFlag);
++                        }
++                    }
++                    else
++                    {
++                        for (int k = 0; k < run; k++, i++)
++                        {
++                            u8 c = (u8)(bits & 0xF);
++                            bits >>= 4;
++                            if (c)
++                                drawPixel(&BGOBJLine[i], curpal[c], bgFlag);
++                        }
++                    }
++                }
++                xoff += run;
++            }
++        }
++        return;
++    }
++
+     if (bgcnt & 0x0080)
+     {
+         // 256-color

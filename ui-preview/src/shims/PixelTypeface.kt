@@ -63,6 +63,9 @@ class PreviewFonts(private val context: android.content.Context) : com.pokedaisy
     override fun pixel(): FontFamily = pixelFontFamily(context)
     override fun pixelSmall(): FontFamily = pixelSmallFontFamily(context)
     override fun smooth(bold: Boolean): FontFamily = atkinsonFamily(context, bold)
+    private val dyslexic = HashMap<Boolean, FontFamily>()
+    override fun dyslexic(bold: Boolean): FontFamily =
+        dyslexic.getOrPut(bold) { FontFamily(Font("fonts/OpenDyslexic-${if (bold) "Bold" else "Regular"}.otf", context.assets)) }
     override fun modern(): FontFamily = nunito ?: FontFamily(
         Font("fonts/Nunito-Medium.ttf", context.assets, androidx.compose.ui.text.font.FontWeight.Medium),
         Font("fonts/Nunito-SemiBold.ttf", context.assets, androidx.compose.ui.text.font.FontWeight.Normal),

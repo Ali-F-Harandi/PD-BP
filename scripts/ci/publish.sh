@@ -19,7 +19,14 @@ if [ "$only" != --release-only ]; then
 npm ci --silent
 npm install --prefix functions --no-audit --no-fund --silent # its tests read functions/ (no lockfile there)
 grep -q "\"tag\": \"$tag\"" src/data/releases.json || { echo "src/data/releases.json has no notes for $tag: add them before tagging"; exit 1; }
-if [[ "$tag" != *-* ]]; then
+if [[ "$tag" != *-* ]] && ! ls "release-files/$tag"/*.apk >/dev/null 2>&1; then
+    # A hotfix for some platforms only: /downloads/latest/ (every platform's files) and /releases/latest (Obtainium reads
+    # it for the APK) stay on the last full release. The download cards find the new file by themselves.
+    echo "no APK in $tag: a hotfix for $(ls "release-files/$tag" | grep -v source.tar | tr '\n' ' ')"
+    if grep -q "\"destination\": \"/dl/$tag/:file\"\|\"destination\": \"/releases/$tag/\"" firebase.json; then
+        echo "firebase.json's /downloads/latest/ or /releases/latest points at $tag, which has no APK: put it back"; exit 1
+    fi
+elif [[ "$tag" != *-* ]]; then
     # A release (not a beta) is the newest: the site's /downloads/latest/ and /releases/latest must point at it.
     grep -q "\"destination\": \"/dl/$tag/:file\"" firebase.json && grep -q "\"destination\": \"/releases/$tag/\"" firebase.json \
         || { echo "firebase.json's /downloads/latest/ and /releases/latest don't point at $tag: move them before tagging"; exit 1; }

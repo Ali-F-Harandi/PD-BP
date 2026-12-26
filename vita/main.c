@@ -71,6 +71,7 @@
 #include "backdrop.h"
 #include "sfx.h"
 #include "../3ds/core/pd_font.h"
+#include "../3ds/host/pd_settings_layout.h"
 
 // The app's main thread (the 3DS runs the same code in libctru's 32 KB; plenty of room here).
 unsigned int sceUserMainThreadStackSize = 1024 * 1024;
@@ -127,6 +128,7 @@ static struct {
     bool threadedVideo; // mGBA's renderer on a core of its own
     bool nativeMixer;   // the shared pd_mixer: the game's m4a sound mixer run natively (else mGBA emulates it)
     bool soundCapture;  // the first 20 s of a game's sound into two WAVs (finding the crackle)
+    bool threadedScreen;
     int oldBackground;  // v0.7's background=0/1 (-1 = none): moved into the app's BACKGROUND once
     bool hasPrefs;      // vita.ini has pd_one_screen's keys (before v0.13 they were in settings.ini)
 } vitaSettings;
@@ -150,6 +152,7 @@ static void vita_settings_load(void) {
     vitaSettings.threadedVideo = true;
     vitaSettings.nativeMixer = true;
     vitaSettings.soundCapture = false;
+    vitaSettings.threadedScreen = true;
     vitaSettings.oldBackground = -1;
     vitaSettings.hasPrefs = false;
     FILE* f = fopen(VITA_FILE, "r");
@@ -167,6 +170,7 @@ static void vita_settings_load(void) {
         if (sscanf(line, "threaded_video=%d", &v) == 1) vitaSettings.threadedVideo = v != 0;
         if (sscanf(line, "native_mixer=%d", &v) == 1) vitaSettings.nativeMixer = v != 0;
         if (sscanf(line, "sound_capture=%d", &v) == 1) vitaSettings.soundCapture = v != 0;
+        if (sscanf(line, "threaded_screen=%d", &v) == 1) vitaSettings.threadedScreen = v != 0;
         if (sscanf(line, "background=%d", &v) == 1) vitaSettings.oldBackground = v != 0;
     }
     fclose(f);
@@ -192,6 +196,8 @@ static void vita_settings_save(void) {
     fprintf(f, "native_mixer=%d\n", vitaSettings.nativeMixer ? 1 : 0);
     fprintf(f, "# sound_capture: 1 = the first 20 seconds of a game's sound saved as sound-*.wav (for finding sound problems)\n");
     fprintf(f, "sound_capture=%d\n", vitaSettings.soundCapture ? 1 : 0);
+    fprintf(f, "# threaded_screen: 1 = the screen is drawn on a core of its own while a game runs (smoother), 0 = on the game's core\n");
+    fprintf(f, "threaded_screen=%d\n", vitaSettings.threadedScreen ? 1 : 0);
     fprintf(f, "# These three are the app's SETTINGS > SCREEN rows (changed there):\n");
     fprintf(f, "# companion_view: 0 = WINDOW (over the game), 1 = SIDE PANEL (beside it)\n");
     fprintf(f, "companion_view=%d\n", pd_one_screen.companionPanel ? 1 : 0);
@@ -266,11 +272,12 @@ static uint64_t thread_us(SceUID id) {
 
 // Each core's share of the last stretch, in percent: [0] the game, [1] the sound and EXPAND's worker, [2] mGBA's renderer.
 static void core_load(unsigned out[3], uint64_t elapsedUs) {
-    static uint64_t was[4];
-    uint64_t now[4] = { thread_us(gameThreadId), thread_us(audio_thread_id()), thread_us(wideThreadId), thread_us(rendererThreadId) };
-    uint64_t d[4];
-    for (int i = 0; i < 4; i++) d[i] = now[i] >= was[i] ? now[i] - was[i] : 0, was[i] = now[i];
-    uint64_t per[3] = { d[0], d[1] + d[2], d[3] };
+    static uint64_t was[5];
+    uint64_t now[5] = { thread_us(gameThreadId), thread_us(audio_thread_id()), thread_us(wideThreadId), thread_us(rendererThreadId),
+                        thread_us(video_thread_id()) };
+    uint64_t d[5];
+    for (int i = 0; i < 5; i++) d[i] = now[i] >= was[i] ? now[i] - was[i] : 0, was[i] = now[i];
+    uint64_t per[3] = { d[0], d[1] + d[2] + d[4], d[3] };
     for (int i = 0; i < 3; i++) out[i] = elapsedUs ? (unsigned) (per[i] * 100 / elapsedUs) : 0;
     for (int i = 0; i < 3; i++) if (out[i] > 100) out[i] = 100;
 }
@@ -901,6 +908,13 @@ static void nuzlocke_path(void* ctx, uint32_t crc, char* path, size_t len) {
     snprintf(path, len, BASE_DIR "/nuzlocke/%08lX.txt", (unsigned long) crc);
 }
 
+// What the companion keeps of a game (pd_helpers.h): <folder>/<CRC32>-spoilers.txt, -hunts.txt, -clock.txt ...
+static void game_path(void* ctx, uint32_t crc, const char* name, char* path, size_t len) {
+    (void) ctx;
+    mkdir(BASE_DIR "/games", 0777);
+    snprintf(path, len, BASE_DIR "/games/%08lX-%s.txt", (unsigned long) crc, name);
+}
+
 static void flight_area_path(void* ctx, uint32_t crc, uint32_t key, char* path, size_t len) {
     (void) ctx;
     mkdir(BASE_DIR "/flight-area", 0777);
@@ -1182,8 +1196,9 @@ static void run_game(const char* file) {
     bool wideThreaded = wide_thread_start();
     struct pd_session_host files = { state_path, backup_for_load, settings_changed, cheat_path, &gameFiles,
                                      wideThreaded ? wide_go : NULL, wideThreaded ? wide_join : NULL, session_clock,
-                                     flight_area_path, nuzlocke_path,
+                                     flight_area_path, nuzlocke_path, game_path, SETTINGS_FILE, BASE_DIR "/kits",
                                      0 /* companionIntervalMs: the frame cadence, as a New 3DS */ };
+    files.lookDir = BASE_DIR;
     session.host = (struct pd_host_info) { .count = 2 };
     front_rows(&session.host);
     session.oneScreen = true;
@@ -1217,7 +1232,7 @@ static void run_game(const char* file) {
     bool compShown = false;
     int compTab = -1, compSub = 0, compOver = 0, compShownW = 0, compShownH = 0;
     uint64_t compSwitchAt = 0;
-    unsigned fpsFrames = 0;
+    unsigned fpsFrames = 0, drawnAt = video_frames_drawn(), drawnSum = 0;
     uint64_t busyUs = 0, drawUs = 0, drawUsSum = 0;
     unsigned loadSum[3] = { 0, 0, 0 };
     gameThreadId = sceKernelGetThreadId();
@@ -1241,9 +1256,20 @@ static void run_game(const char* file) {
     uint64_t videoUs = 0, videoUsSum = 0, loopUs = 0, loopUsSum = 0;
     // No memory card writes for the log while the game runs (host_log_hold).
     host_log_hold(true);
+    bool asyncVideo = vitaSettings.threadedScreen && video_async_start();
+    host_log("game: screen drawn %s", asyncVideo ? "on its own core" : "on the game's core");
+    int lastVcount = -1;
 
     for (;;) {
         int catchUp = 0;
+        if (asyncVideo) {
+            int vc = sceDisplayGetVcount();
+            if (vc == lastVcount) {
+                sceDisplayWaitVblankStart();
+                vc = sceDisplayGetVcount();
+            }
+            lastVcount = vc;
+        }
         {
             uint64_t t = host_us();
             if (loopAt) {
@@ -1414,7 +1440,10 @@ static void run_game(const char* file) {
             unsigned cpu = (unsigned) (busyUs / 10 / (now - fpsStart));
             unsigned load[3];
             core_load(load, (now - fpsStart) * 1000);
-            perfPicture = settings.showPerf ? perf_picture((unsigned) ((uint64_t) fpsFrames * 10000 / (now - fpsStart)), load, &perfWidth)
+            unsigned drawnNow = video_frames_drawn(), drawn = drawnNow - drawnAt;
+            drawnAt = drawnNow;
+            drawnSum += drawn;
+            perfPicture = settings.showPerf ? perf_picture((unsigned) ((uint64_t) drawn * 10000 / (now - fpsStart)), load, &perfWidth)
                                             : NULL;
             for (int i = 0; i < 3; i++) loadSum[i] += load[i];
             gapsSum += audio_take_gaps();
@@ -1428,10 +1457,10 @@ static void run_game(const char* file) {
                 skippedSum = session.catchUpFrames;
                 // Where a second went, in ms (averaged over the 10): the core's frames, the session's reads, EXPAND, the
                 // companion's drawing, the screen (its textures, its quads and the wait for the refresh), the whole loop.
-                host_log("%us: speed %u%% (lowest %u%%), skipped %u frames, sound gaps %u, queued %u, heap %u KiB | ms a second: "
+                host_log("%us: speed %u%% (lowest %u%%), shown %u frames, skipped %u frames, sound gaps %u, queued %u, heap %u KiB | ms a second: "
                          "core %u, reads %u, expand %u, companion %u, screen+vsync %u, session total %u, loop %u | "
                          "cores %u%% (game) %u%% (sound+expand) %u%% (renderer)",
-                         secondsRun, pct, pctMin, skipped, gapsSum, (unsigned) audio_queued(), (unsigned) (host_heap_used() >> 10),
+                         secondsRun, pct, pctMin, drawnSum, skipped, gapsSum, (unsigned) audio_queued(), (unsigned) (host_heap_used() >> 10),
                          (unsigned) (session.prof.run / 10000), (unsigned) (session.prof.snap / 10000),
                          (unsigned) (session.prof.wide / 10000), (unsigned) (drawUsSum / 10000), (unsigned) (videoUsSum / 10000),
                          (unsigned) (cpuSum / 10), (unsigned) (loopUsSum / 10000), loadSum[0] / 10, loadSum[1] / 10, loadSum[2] / 10);
@@ -1442,6 +1471,7 @@ static void run_game(const char* file) {
                 cpuSum = 0;
                 host_log_flush();
                 gapsLogged = secondsRun;
+                drawnSum = 0;
                 gapsSum = 0, pctMin = 999, cpuMax = 0, drawUsSum = 0;
             }
             drawUsSum += drawUs;
@@ -1517,10 +1547,12 @@ static void run_game(const char* file) {
             video_set_companion(companionPx, compW, compH);
             drawUs += host_us() - drawStart;
         }
-        video_set_perf(perfPicture, session.perfRight - perfWidth, 3, settings.showPerf ? perfWidth : 0);
+        video_set_perf(perfPicture, session.perfRight - perfWidth, 3 + session.topInset, settings.showPerf ? perfWidth : 0);
         perfPicture = NULL;
         video_hold_game(pd_session_holds_frame(&session));
         if (session.wideReady) wide_join(); // its margins drawn
+        video_frame_lock();
+        video_set_top_inset(session.topInset);
         video_set_wide(session.wideReady ? pd_session_wide(&session) : NULL, session.wideW, session.wideH);
         const struct pd_wide_hole* hole = &session.wideHole;
         video_set_wide_hole(hole->x, hole->y, hole->w, hole->h, hole->gameX, hole->gameY);
@@ -1539,6 +1571,7 @@ static void run_game(const char* file) {
         videoUs += host_us() - videoStart;
     }
 
+    video_async_stop();
     host_log_hold(false);
     video_set_companion_view(VIDEO_COMPANION_CLOSED);
     if (capturing) audio_capture_free();
@@ -1553,6 +1586,7 @@ static void run_game(const char* file) {
     wide_join(); // EXPAND's last margins done before the core goes
     audioCore = NULL;
     write_card(file, &session.game, &session.snap);
+    pd_session_end(&session); // what it keeps of this game goes to the writer, drained below
     pd_top_wings_end(&session.wings);
     free(session.cheatText);
     session.cheatText = NULL;
@@ -1787,6 +1821,34 @@ static void lib_settings_changed(void* ctx) {
     pd_settings_save(&settings, SETTINGS_FILE);
     apply_volume();
 }
+#define SF_DIR BASE_DIR
+
+// SETTINGS FILE (the library's SETTINGS > APP): pd_settings_layout.h's files.
+static bool lib_settings_export(void* ctx) {
+    (void) ctx;
+    pd_settings_file_use(&PD_SF_VITA);
+    char name[96];
+    return pd_settings_file_export(SF_DIR, SF_DIR, time(NULL), NULL, name, sizeof name) > 0;
+}
+
+static int lib_settings_files(void* ctx, char names[][96], char labels[][32], int max) {
+    (void) ctx;
+    int n = pd_settings_file_list(SF_DIR, names, max);
+    for (int i = 0; i < n; i++) pd_settings_file_label(names[i], labels[i], 32);
+    return n;
+}
+
+static bool lib_settings_import(void* ctx, const char* name) {
+    (void) ctx;
+    pd_settings_file_use(&PD_SF_VITA);
+    if (pd_settings_file_import(SF_DIR, SF_DIR, name) <= 0) return false;
+    pd_settings_load(&settings, SETTINGS_FILE);
+    if (!settings.statusBarSet) settings.statusBar = false;
+    vita_settings_load();
+    video_set_backdrop(!pd_one_screen.backgroundOff);
+    apply_volume();
+    return true;
+}
 
 static struct pd_library library;
 static bool cacheDirty;
@@ -1842,6 +1904,8 @@ static bool pick_rom(char* out, size_t outLen) {
         .read_rom = lib_read_rom, .read_save = lib_read_save, .write_saves = lib_write_saves, .load_rom = lib_load_rom,
         .read_card = lib_read_card, .settings_changed = lib_settings_changed, .cache_changed = lib_cache_changed,
         .version = PD_VERSION " (PS Vita)", .edit_text = lib_edit_text,
+        .patchDir = ROM_DIR, // PATCH A ROM: its .bps files, and the patched game
+        .settings_export = lib_settings_export, .settings_files = lib_settings_files, .settings_import = lib_settings_import,
     };
     int n = list_roms(names);
     pd_library_screen(VIDEO_PAGE_W, LIB_AREA_H, page_key());
@@ -2039,6 +2103,8 @@ int main(void) {
     if (sceDisplayGetRefreshRate(&hz) >= 0 && hz > 50 && hz < 70) refreshHz = hz;
     mLogSetDefaultLogger(&silentLogger);
     pd_settings_load(&settings, SETTINGS_FILE);
+    // STATUS BAR takes rows from the game here: off until the player turns it on (the shared default is the desktop's).
+    if (!settings.statusBarSet) settings.statusBar = false;
     vita_settings_load();
     if (vitaSettings.oldBackground == 0 && !vitaSettings.hasPrefs) pd_one_screen.backgroundOff = true; // v0.7's switch
     video_set_backdrop(!pd_one_screen.backgroundOff);

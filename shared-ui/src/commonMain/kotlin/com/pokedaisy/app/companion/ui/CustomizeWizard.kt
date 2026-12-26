@@ -98,7 +98,7 @@ enum class WizardStep(
 enum class WizardFocus { WHOLE, TAB_BAR }
 
 /** Mystery Dungeon's own tabs: offered only where they're already on (no other game has them). */
-private val PMD_ONLY_TABS = setOf("DUNGEON", "JOBS")
+private val PMD_ONLY_TABS = setOf("DUNGEON", "JOBS", "LINKS")
 
 /** What a step changes, for [LookSnapshot.restore] (BEFORE, UNDO ALL) and the DONE page's list. */
 enum class LookField { VIEW, THEME, DARK, FONT, SIZE, TAB_BAR, GAME_COLORS, BACKGROUND, HOME, BATTLE, LIBRARY }
@@ -128,7 +128,7 @@ sealed interface WizardArt {
     data class Size(val size: AppFontSize) : WizardArt
     data class TabPlace(val place: TabBarPlace) : WizardArt
     data class TabSize(val compact: Boolean) : WizardArt
-    data class TabShow(val icons: Boolean, val plain: Boolean) : WizardArt
+    data class TabShow(val icons: Boolean, val plain: Boolean, val named: Boolean = false) : WizardArt
     data class InGame(val gameColors: Boolean) : WizardArt
     /** A tab's icon (TAB BAR's ON THE BAR), or a HOME shortcut's. */
     data class Tab(val id: String) : WizardArt
@@ -185,13 +185,12 @@ object WizardChoices {
                     CustomLook.changeTabBar(compact = compact)
                 }
             }),
-            WizardQuestion(tk("SHOW AS"), listOf(false to false, true to false, true to true).map { (icons, plain) ->
-                val label = if (!icons) tk("NAMES") else if (plain) tk("PLAIN ICONS") else tk("ICONS")
-                WizardChoice(label, CustomLook.tabIcons == icons && CustomLook.tabIconsPlain == plain, art = WizardArt.TabShow(icons, plain)) {
-                    CustomLook.changeTabIcons(on = icons, plain = plain)
+            WizardQuestion(tk("SHOW AS"), CustomLook.tabShowOptions.mapIndexed { i, label ->
+                WizardChoice(label, CustomLook.tabShowLabel() == label, art = WizardArt.TabShow(icons = i > 0, plain = i == 2 || i == 4, named = i >= 3)) {
+                    CustomLook.changeTabShow(label)
                 }
             }),
-            // Which tabs sit next to the gear (five at most; the rest are under MORE), shown in the order picked.
+            // Which tabs sit next to the gear (six at most; the rest are under MORE), shown in the order picked.
             wizard?.let { w ->
                 val on = w.companionTabs
                 val full = on.size >= MAX_BAR_TABS
@@ -199,7 +198,7 @@ object WizardChoices {
                     WizardChoice(companionTabLabel(id), id in on, art = WizardArt.Tab(id), blocked = full && id !in on) {
                         if (id in on) w.setCompanionTabs(on - id) else if (!full) w.setCompanionTabs(on + id)
                     }
-                }, multi = true, note = tk("Five at most: hide one to show another. The rest are under MORE.").takeIf { full })
+                }, multi = true, note = tk("Six at most: hide one to show another. The rest are under MORE.").takeIf { full })
             },
         ).filterNotNull()
         WizardStep.PICTURES -> buildList {
@@ -287,6 +286,7 @@ data class LookSnapshot(
     val tabCompact: Boolean,
     val tabIcons: Boolean,
     val tabPlain: Boolean,
+    val tabNamed: Boolean = false,
     val gameColors: Boolean,
     val appBackground: LookBackground = LookBackground.DEFAULT,
     val companionBackground: LookBackground = LookBackground.DEFAULT,
@@ -323,7 +323,7 @@ data class LookSnapshot(
         }
         if (LookField.TAB_BAR in fields) {
             CustomLook.changeTabBar(tabPlace, tabCompact)
-            CustomLook.changeTabIcons(tabIcons, tabPlain)
+            CustomLook.changeTabIcons(tabIcons, tabPlain, tabNamed)
             companionTabs?.let { prefs?.companionTabs = it }
         }
         if (LookField.GAME_COLORS in fields && CompanionSkins.enabled != gameColors) CompanionSkins.change(gameColors)
@@ -378,7 +378,7 @@ data class LookSnapshot(
     private fun gameColorsLabel(on: Boolean) = if (on) tk("GAME COLORS") else tk("MY THEME")
     private fun fontLabel() = if (font == AppFont.CUSTOM) customFont?.label ?: AppFont.DEFAULT.label else font.label
     private fun sizeLabel() = if (size == AppFontSize.CUSTOM) "$sizePercent%" else size.label
-    private fun showLabel() = if (!tabIcons) tk("NAMES") else if (tabPlain) tk("PLAIN ICONS") else tk("ICONS")
+    private fun showLabel() = CustomLook.tabShowLabel(tabIcons, tabPlain, tabNamed)
 
     companion object {
         fun take(prefs: Prefs? = null): LookSnapshot {
@@ -397,6 +397,7 @@ data class LookSnapshot(
                 tabCompact = CustomLook.tabBarCompact,
                 tabIcons = CustomLook.tabIcons,
                 tabPlain = CustomLook.tabIconsPlain,
+                tabNamed = CustomLook.tabIconsNamed,
                 gameColors = CompanionSkins.enabled,
                 appBackground = CustomLook.appBackground,
                 companionBackground = CustomLook.companionBackground,

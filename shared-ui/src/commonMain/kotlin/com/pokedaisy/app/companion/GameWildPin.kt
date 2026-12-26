@@ -106,6 +106,7 @@ class GameWildPin(
         WildPins.pinned?.let { p ->
             if (snap.connected && !p.onMap(snap.mapGroup, snap.mapNum)) deliver { unpin() }
         }
+        deliver { WildPins.observe(snap) }
     }
 
     /** Resets emulator-thread battle/install tracking across core restarts or state loads. */

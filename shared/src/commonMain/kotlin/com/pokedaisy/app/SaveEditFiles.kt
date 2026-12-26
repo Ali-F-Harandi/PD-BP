@@ -15,6 +15,7 @@ class SaveEditFiles(
     private val backup: (Path) -> Path?,
     private val writeSynced: (Path, ByteArray) -> Unit,
     private val publish: (Path, Path) -> Unit,
+    private val fs: FileSystem = FileSystem.SYSTEM,
 ) {
     sealed interface Result {
         class Written(val save: Path, val backup: Path) : Result
@@ -30,7 +31,7 @@ class SaveEditFiles(
             if (states != null) {
                 val files = states()
                 val marker = files.freshBootFile
-                previousMarker = if (FileSystem.SYSTEM.exists(marker)) marker.readBytes() else null
+                previousMarker = if (fs.exists(marker)) marker.readBytes() else null
                 replaceMarker(marker, FRESH)
                 state = files
             }
@@ -41,7 +42,7 @@ class SaveEditFiles(
             } else if (matches(edit.path, edit.expected)) {
                 runCatching {
                     val old = previousMarker
-                    if (old == null) FileSystem.SYSTEM.delete(files.freshBootFile)
+                    if (old == null) fs.delete(files.freshBootFile)
                     else replaceMarker(files.freshBootFile, old)
                 }
             }
@@ -64,29 +65,40 @@ class SaveEditFiles(
         try {
             writeSynced(tmp, bytes)
             check(matches(tmp, bytes))
-            FileSystem.SYSTEM.atomicMove(tmp, path)
+            fs.atomicMove(tmp, path)
         } finally {
             removeStaged(tmp)
         }
     }
 
-    fun writeBoth(a: Edit, b: Edit): Result = synchronized(lock) {
-        if (a.path == b.path) return@synchronized Result.Failed(tr("Both games use the same save file"))
-        val first = writeLocked(b)
-        if (first !is Result.Written) return@synchronized first
-        val second = writeLocked(a)
-        if (second is Result.Failed) {
-            // Restore B only while it still contains our edit. If recovery fails, its original backup remains.
-            val dir = b.path.parent!!
-            val tmp = stagedPath(dir, b.path.name)
+    /** [b] first, then [a], whose result it is. */
+    fun writeBoth(a: Edit, b: Edit): Result = writeAll(listOf(b, a))
+
+    /** Every edit in order; when one fails, those before it are put back, the last written first. The result is the last one's. */
+    fun writeAll(edits: List<Edit>): Result = synchronized(lock) {
+        require(edits.isNotEmpty())
+        if (edits.distinctBy { it.path }.size != edits.size) return@synchronized Result.Failed(tr("Both games use the same save file"))
+        val written = mutableListOf<Pair<Edit, Result.Written>>()
+        for (edit in edits) when (val result = writeLocked(edit)) {
+            is Result.Written -> written += edit to result
+            is Result.Failed -> return@synchronized putBack(written) ?: result
+        }
+        written.last().second
+    }
+
+    /** Restores each file only while it still contains our edit. Null when all are back; else the first whose original backup is all that's left. */
+    private fun putBack(written: List<Pair<Edit, Result.Written>>): Result? {
+        var failed: Result? = null
+        for ((edit, result) in written.asReversed()) {
+            val tmp = stagedPath(edit.path.parent!!, edit.path.name)
             val restored = try {
-                matches(first.backup, b.expected) && restore(tmp, b.path, b.expected, still = b.updated)
+                matches(result.backup, edit.expected) && restore(tmp, edit.path, edit.expected, still = edit.updated)
             } finally {
                 removeStaged(tmp)
             }
-            if (!restored) return@synchronized restorationFailed(first.backup)
+            if (!restored && failed == null) failed = restorationFailed(result.backup)
         }
-        second
+        return failed
     }
 
     private fun writeLocked(edit: Edit, beforePublish: () -> Unit = {}): Result {
@@ -133,7 +145,7 @@ class SaveEditFiles(
     private fun stagedPath(dir: Path, name: String) =
         dir / "$name.edit-${Random.nextLong().toULong().toString(16)}.tmp"
 
-    private fun removeStaged(tmp: Path) { runCatching { FileSystem.SYSTEM.delete(tmp) } }
+    private fun removeStaged(tmp: Path) { runCatching { fs.delete(tmp) } }
 
     private fun restorationFailed(backup: Path) =
         Result.Failed(tr("Couldn't restore the previous save. Its backup is {0}", backup.toString()))

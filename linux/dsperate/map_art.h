@@ -42,6 +42,7 @@ struct DsDexArt {
   std::vector<DsDexDetails> details;
   std::vector<int> regional; // species by displayed regional number (Gen 5 starts at zero)
   std::vector<uint8_t> pictures,learnsets;
+  std::vector<std::array<std::vector<uint8_t>,3>> fronts; // by species, in place of [pictures]: both genders' and the palette
   std::vector<DsDexEvolution> evolutions;
 };
 DsDexArt ds_dex_art(const std::vector<uint8_t>&,DsGame);

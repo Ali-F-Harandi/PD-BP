@@ -74,7 +74,7 @@ object Gen2Art {
     private const val VERSION = 9
 
     /** The game's text characters for its font tiles 0x80-0xFF (constants/charmap.asm) the companion prints. */
-    private val CHARS: Map<Int, Char> = buildMap {
+    internal val CHARS: Map<Int, Char> = buildMap {
         for (i in 0 until 26) { put(0x80 + i, 'A' + i); put(0xA0 + i, 'a' + i) }
         for (i in 0 until 10) put(0xF6 + i, '0' + i)
         putAll(mapOf(
@@ -775,6 +775,9 @@ object Gen2Art {
         }
         return img
     }
+
+    /** The tables of the cart with this whole-file SHA-1, or null. */
+    fun tablesFor(sha1: String): Gen2ArtTables? = GAMES.firstOrNull { sha1 in it.sha1s }
 
     /**
      * Writes [rom]'s art into [dir] if it's a known Gen 2 cart, unless its family's paths already hold this very

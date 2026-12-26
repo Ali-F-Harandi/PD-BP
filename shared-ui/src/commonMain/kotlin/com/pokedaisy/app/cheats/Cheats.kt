@@ -57,7 +57,7 @@ object CheatFiles {
      * mGBA's `.cheats`, as mCheatParseFile reads it: `# NAME` starts a cheat, the
      * code lines follow; `!disabled` before it turns it off, other `!` lines are
      * directives that hold until `!reset` (the last GameShark / Action Replay one wins).
-     * A `[NAME]` line starts a cheat too ([BRACKET_NAME]).
+     * A `[NAME]` line starts a cheat too ([BRACKET_NAME]); a `*` line is a comment (the 3DS lists).
      */
     fun parseMgba(lines: List<String>, fallbackName: String): List<Cheat> {
         val out = mutableListOf<Cheat>()
@@ -76,6 +76,8 @@ object CheatFiles {
             val line = raw.trim()
             when {
                 line.isEmpty() -> Unit
+                // A comment in the 3DS lists' format (Gateway's and Azahar's: `*citra_enabled`): never a code.
+                line.startsWith("*") -> Unit
                 line.startsWith("#") -> {
                     close()
                     name = line.drop(1).trim()
@@ -328,4 +330,16 @@ object DsCheats {
 
     /** [words] from the engine's text (CheatFiles.coreText: the enabled cheats as `.cheats`). */
     fun fromText(text: String): Words = words(CheatFiles.parseMgba(text.lines(), "CHEAT"))
+}
+
+/**
+ * A 3DS game's codes for Azahar's cheat engine (Action Replay / Gateway: two 8-digit words a line, as a DS game's): one
+ * text per enabled cheat, its lines joined by newlines. Kept in the same `.cheats` file, under the game's title id.
+ */
+object N3dsCheats {
+    fun codes(cheats: List<Cheat>): List<String> =
+        cheats.filter { it.enabled && it.lines.isNotEmpty() && CheatCheck.checkDs(it).cheat != null }.map { it.lines.joinToString("\n") }
+
+    /** [codes] from the engine's text (CheatFiles.coreText). */
+    fun fromText(text: String): List<String> = codes(CheatFiles.parseMgba(text.lines(), "CHEAT"))
 }

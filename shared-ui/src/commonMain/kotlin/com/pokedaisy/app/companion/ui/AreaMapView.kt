@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -44,6 +46,7 @@ import com.pokedaisy.app.companion.data.AreaMap
 import com.pokedaisy.app.companion.data.AreaMaps
 import com.pokedaisy.app.companion.data.AreaMarkers
 import com.pokedaisy.app.companion.data.SnapshotView
+import com.pokedaisy.app.companion.data.areaMapFirst
 import com.pokedaisy.app.companion.data.gameCase
 import com.pokedaisy.app.companion.data.itemName
 import com.pokedaisy.app.companion.i18n.tk
@@ -110,13 +113,14 @@ object AreaMapChoice {
     private fun key(area: AreaMap.Area) = area.floors.firstOrNull()?.id
 
     /** [itemsLeft]: an item ball or hidden item on [here]'s floor is still there, which opens an indoor room on its AREA map
-     * under [MapOpensOn.AUTO]. The caller passes it false while [items] (SETTINGS > MAP ITEMS) is OFF ([rememberShowsArea]). */
-    fun showsArea(area: AreaMap.Area?, here: AreaMap.MapId, itemsLeft: Boolean = false): Boolean {
+     * under [MapOpensOn.AUTO]. The caller passes it false while [items] (SETTINGS > MAP ITEMS) is OFF ([rememberShowsArea]).
+     * [areaFirst]: a game whose AREA maps come first under AUTO everywhere. */
+    fun showsArea(area: AreaMap.Area?, here: AreaMap.MapId, itemsLeft: Boolean = false, areaFirst: Boolean = false): Boolean {
         if (area == null) return false
         val p = picked
         if (p != null && p.first == key(area)) return p.second
         return when (mode) {
-            MapOpensOn.AUTO -> area.opensOn(here) || (itemsLeft && !area.outdoor && area.indexOf(here) >= 0)
+            MapOpensOn.AUTO -> areaFirst || area.opensOn(here) || (itemsLeft && !area.outdoor && area.indexOf(here) >= 0)
             MapOpensOn.AREA -> true
             MapOpensOn.REGION -> false
         }
@@ -146,12 +150,15 @@ fun rememberPlayerArea(snapshot: SnapshotView): AreaMap.Area? {
  * map away.
  */
 @Composable
-fun rememberShowsArea(area: AreaMap.Area?, snapshot: SnapshotView): Boolean {
+fun rememberShowsArea(area: AreaMap.Area?, snapshot: SnapshotView, hasRegionMap: Boolean = true): Boolean {
+    // No region map to open on (a hack that never drew its own world's, or a place off it): the place's own map, whatever
+    // MAP OPENS ON says.
+    if (!hasRegionMap) return area != null
     val here = AreaMap.MapId(snapshot.mapGroup, snapshot.mapNum)
     val left = if (area != null && !area.outdoor) AreaMarkers.anyLeft(rememberAreaMarkers(here), snapshot.progress) else false
     var held by remember(here) { mutableStateOf(false) }
     LaunchedEffect(here, left) { if (left) held = true }
-    return AreaMapChoice.showsArea(area, here, AreaMapChoice.items && (left || held))
+    return AreaMapChoice.showsArea(area, here, AreaMapChoice.items && (left || held), areaFirst = snapshot.game.areaMapFirst)
 }
 
 @Composable
@@ -213,7 +220,9 @@ internal fun areaPlacement(room: Offset, imgW: Int, imgH: Int, scale: Float?, pa
  */
 @Composable
 fun AreaMapPane(
-    area: AreaMap.Area, snapshot: SnapshotView, onRegion: () -> Unit, modifier: Modifier = Modifier,
+    area: AreaMap.Area, snapshot: SnapshotView,
+    /** REGION MAP; null = the game has none, so no button. */
+    onRegion: (() -> Unit)?, modifier: Modifier = Modifier,
     /** Another place's name (opened from the region map's pick card); null = the player's place. */
     title: String? = null,
     /** The way out, when the HUD's MAP has no title of its own ([mapHasBar]). */
@@ -257,7 +266,7 @@ fun AreaMapPane(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u * 4)) {
             OptionTitleWindow((title ?: gameCase(placeText(snapshot.location.mapSecName))).ifEmpty { " " }, m, Modifier.weight(1f), trailing = picked?.let { markerLabel(it, AreaMarkers.collected(it, snapshot.progress)) } ?: floor.label.ifEmpty { null }, onBack = onClose)
             if (!onFloor && area.indexOf(here) >= 0) OptionButton(tr("ME"), m, emphasis = true, onClick = { area.indexOf(here).takeIf { it >= 0 }?.let { shown = it } })
-            OptionButton(tr("REGION MAP"), m, onClick = onRegion)
+            if (onRegion != null) OptionButton(tr("REGION MAP"), m, onClick = onRegion)
             OptionButton(
                 null, rememberGbaTextMetrics(), onClick = { AreaMapChoice.zoom = if (zoomed) null else 1f; pan = Offset.Zero },
                 contentDescription = tr("ZOOM"),
@@ -318,7 +327,9 @@ fun AreaMapPane(
                 }
                 if (onFloor) {
                     val p = playerPx()
-                    drawHead(headImage, left + p.x * s, top + p.y * s, maxOf(s, gbaPx), style.cursorColor)
+                    // The arrow is smaller than a head: half as big again, still whole screen pixels.
+                    val least = if (headImage != null) gbaPx else round(gbaPx * 1.5f)
+                    drawHead(headImage, left + p.x * s, top + p.y * s, maxOf(s, least), snapshot.facingDirection)
                 }
             }
         }
@@ -377,14 +388,32 @@ private const val FLOOR_MIN_W = 40
 private const val FLOOR_MAX_W = 72
 private const val FLOOR_MIN_H = 26
 
+private val ballMarkerPalette by lazy { mapOf('K' to Color(0xFF181818), 'F' to markerColor(AreaMarkers.Kind.BALL), 'H' to Color.White) }
+private val hiddenMarkerPalette by lazy { mapOf('K' to Color(0xFF181818), 'F' to markerColor(AreaMarkers.Kind.HIDDEN), 'H' to Color.White) }
+
 /** A marker of [kind] centred on (cx, cy), [px] screen pixels a pixel of its art; dim once [taken]. */
 private fun DrawScope.drawMarker(kind: AreaMarkers.Kind, cx: Float, cy: Float, px: Float, taken: Boolean) {
     val art = if (kind == AreaMarkers.Kind.BALL) PixelIcons.itemBall else PixelIcons.hiddenItem
-    val palette = mapOf('K' to Color(0xFF181818), 'F' to markerColor(kind), 'H' to Color.White)
+    val palette = if (kind == AreaMarkers.Kind.BALL) ballMarkerPalette else hiddenMarkerPalette
+    if (modernView) {
+        with(ModernArt) { marker(kind != AreaMarkers.Kind.BALL, cx, cy, px * 3.2f, markerColor(kind), Color(0xFF181818), if (taken) MARKER_TAKEN_ALPHA else 1f) }
+        return
+    }
     val cell = kotlin.math.floor(px).coerceAtLeast(1f)
     val left = kotlin.math.floor(cx - art.maxOf { it.length } * cell / 2f)
     val top = kotlin.math.floor(cy - art.size * cell / 2f)
     val alpha = if (taken) MARKER_TAKEN_ALPHA else 1f
+    val img = pixelArtBitmap(art, palette)
+    if (img != null) {
+        drawImage(
+            img,
+            dstOffset = IntOffset(left.toInt(), top.toInt()),
+            dstSize = IntSize((img.width * cell).toInt(), (img.height * cell).toInt()),
+            alpha = alpha,
+            filterQuality = FilterQuality.None,
+        )
+        return
+    }
     art.forEachIndexed { row, bits ->
         bits.forEachIndexed { col, c ->
             palette[c]?.let { drawRect(it, Offset(left + col * cell, top + row * cell), Size(cell, cell), alpha = alpha) }
@@ -395,8 +424,9 @@ private fun DrawScope.drawMarker(kind: AreaMarkers.Kind, cx: Float, cy: Float, p
 /** How dim a marker is once the save has taken what it marks. */
 private const val MARKER_TAKEN_ALPHA = 0.35f
 
-/** The player's region-map head centred on (cx, cy), [px] screen pixels a head pixel; no head = a cursor box. */
-private fun DrawScope.drawHead(head: ImageBitmap?, cx: Float, cy: Float, px: Float, cursor: Color) {
+/** The player's region-map head centred on (cx, cy), [px] screen pixels a head pixel; no head = an arrow
+ * pointing the way they face ([PlayerArrow]). */
+private fun DrawScope.drawHead(head: ImageBitmap?, cx: Float, cy: Float, px: Float, facing: String) {
     if (head != null) {
         val w = head.width * px
         val h = head.height * px
@@ -405,8 +435,7 @@ private fun DrawScope.drawHead(head: ImageBitmap?, cx: Float, cy: Float, px: Flo
             filterQuality = FilterQuality.None,
         )
     } else {
-        val r = 8 * px
-        drawMapCursor((cx - r).toInt(), (cy - r).toInt(), (cx + r).toInt(), (cy + r).toInt(), 1f, 1f, big = false, color = cursor)
+        drawPlayerArrow(facing, cx, cy, px)
     }
 }
 
@@ -431,17 +460,28 @@ internal fun HudAreaMap(snapshot: SnapshotView, mapW: Int, mapH: Int, u: Dp, mod
     val head = regionMapBitmap(style.headAsset(snapshot.playerGender, snapshot.game))
     val headImage = remember(head) { head }
     val tile = rememberGlidingTile(snapshot.mapGroup, snapshot.mapNum, snapshot.x, snapshot.y)
+    // Quantize to whole map pixels here so sub-pixel glide frames that land on the same pixel skip redraws.
+    val mapPixel = remember(tile, ox, oy) {
+        derivedStateOf {
+            val at = tile.value
+            val cell = AreaMaps.MINI_SCALE
+            IntOffset(
+                round((at.x + ox) * cell + cell / 2f).toInt(),
+                round((at.y + oy) * cell + cell / 2f).toInt(),
+            )
+        }
+    }
     Box(modifier.size(u * mapW, u * mapH).clip(PixelRoundedShape(u * 2)).background(Color.Black)) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer {}) {
             // A map pixel a GBA pixel, at whole screen pixels like the region minimap.
             val s = u.toPx()
             val w = img.width * s
             val h = img.height * s
             val cell = AreaMaps.MINI_SCALE
             // The gliding tile, kept to whole map pixels like the map under it.
-            val at = tile.value
-            val px = round((at.x + ox) * cell + cell / 2f) * s
-            val py = round((at.y + oy) * cell + cell / 2f) * s
+            val mp = mapPixel.value
+            val px = mp.x * s
+            val py = mp.y * s
             fun place(len: Float, room: Float, focus: Float) =
                 if (len <= room) (room - len) / 2 else (room / 2 - focus).coerceIn(room - len, 0f)
             // Whole GBA pixels, so the map's pixels stay even.
@@ -456,7 +496,7 @@ internal fun HudAreaMap(snapshot: SnapshotView, mapW: Int, mapH: Int, u: Dp, mod
                 drawRect(Color(0xFF181818), Offset(dx - 2.5f * s, dy - 2.5f * s), Size(5 * s, 5 * s), alpha = a)
                 drawRect(markerColor(m.kind), Offset(dx - 1.5f * s, dy - 1.5f * s), Size(3 * s, 3 * s), alpha = a)
             }
-            drawHead(headImage, left + px, top + py, s, style.cursorColor)
+            drawHead(headImage, left + px, top + py, s, snapshot.facingDirection)
         }
     }
 }

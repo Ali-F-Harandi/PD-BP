@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.ui
 
+import com.pokedaisy.app.companion.data.CfruMoves
 import com.pokedaisy.app.companion.data.moveStats
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.pokedaisy.app.companion.data.PokedexSource
 import com.pokedaisy.app.companion.data.PokedexTables
 import androidx.compose.runtime.remember
@@ -122,6 +125,52 @@ fun BattleInfoScreen(
     dexTables: PokedexTables? = null,
     /** The CATCH line ([CatchChance.forSnapshot]): each ball's chance at a wild foe; empty = none shown. */
     catchChances: List<com.pokedaisy.app.companion.data.BallChance> = emptyList(),
+    /** A double battle: [player]'s place of the Pokémon the game is asking about, whose moves show first. */
+    asking: Int = 0,
+) {
+    // A double battle: one of yours (the one asked about) and one foe at a time, a tap on a card for the other.
+    var mine by remember(isDouble) { mutableStateOf(asking) }
+    androidx.compose.runtime.LaunchedEffect(asking) { mine = asking }
+    var theirs by remember(isDouble) { mutableStateOf(0) }
+    val pick = if (isDouble && (player.size > 1 || opponent.size > 1)) DoublePick(
+        mine.coerceIn(0, (player.size - 1).coerceAtLeast(0)),
+        // A fainted foe gives way to the one still up.
+        theirs.coerceIn(0, (opponent.size - 1).coerceAtLeast(0)).let { t -> if (opponent.getOrNull(t)?.hp == 0) opponent.indexOfFirst { it.hp > 0 }.takeIf { it >= 0 } ?: t else t },
+        { mine = it }, { theirs = it },
+    ) else null
+    androidx.compose.runtime.CompositionLocalProvider(LocalDoublePick provides pick) {
+        BattleInfoBody(player, opponent, showHints, onBack, onShowSuggestions, modifier, foeTeam, seenFoes, shownFoe, foeHeading, isCaught,
+            onSelectFoe, onShowStats, foeDetails, onToggleFoeDetails, dexTables, catchChances)
+    }
+}
+
+/** A double battle's picks in INFO ([BattleInfoScreen]): [mine] / [theirs] index the player's battlers and the foes. */
+internal class DoublePick(val mine: Int, val theirs: Int, val pickMine: (Int) -> Unit, val pickTheirs: (Int) -> Unit)
+
+internal val LocalDoublePick = androidx.compose.runtime.staticCompositionLocalOf<DoublePick?> { null }
+
+/** [mons] narrowed to the one picked ([DoublePick]), else all of them. */
+private fun List<MonView>.picked(at: Int?): List<MonView> = if (at == null || size < 2) this else listOfNotNull(getOrNull(at))
+
+@Composable
+private fun BattleInfoBody(
+    player: List<MonView>,
+    opponent: List<MonView>,
+    showHints: Boolean,
+    onBack: (() -> Unit)?,
+    onShowSuggestions: () -> Unit,
+    modifier: Modifier,
+    foeTeam: List<MonView>,
+    seenFoes: Set<Int>,
+    shownFoe: Int,
+    foeHeading: String,
+    isCaught: (Int) -> Boolean,
+    onSelectFoe: (Int) -> Unit,
+    onShowStats: (() -> Unit)?,
+    foeDetails: Boolean,
+    onToggleFoeDetails: (() -> Unit)?,
+    dexTables: PokedexTables?,
+    catchChances: List<com.pokedaisy.app.companion.data.BallChance>,
 ) {
     // Sized to fit a whole battle: a game font keeps Pixel Operator's metrics here.
     val m = rememberGbaTextMetrics(gameScaled = false)
@@ -152,7 +201,7 @@ fun BattleInfoScreen(
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                     PlayerStripSprites(player, m, small, strip.fillMaxHeight().padding(end = gap))
                     Separator(m, Modifier.fillMaxHeight(), vertical = true)
-                    BattlerCards(foeHeading, foes, m, small, Modifier.weight(1f).padding(start = gap), isCaught = isCaught, order = order)
+                    BattlerCards(foeHeading, foes, m, small, Modifier.weight(1f).padding(start = gap), isCaught = isCaught, order = order, foes = true)
                 }
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     PlayerStripHp(player, m, small, strip.fillMaxHeight().padding(end = gap, top = m.u * 4))
@@ -171,7 +220,7 @@ fun BattleInfoScreen(
                     BattlerCards(tk("YOU"), player, m, small, Modifier.weight(1f).padding(end = gap),
                         threats = if (showHints) opponent else emptyList())
                     Separator(m, Modifier.fillMaxHeight(), vertical = true)
-                    BattlerCards(foeHeading, foes, m, small, Modifier.weight(1f).padding(start = gap), isCaught = isCaught, order = order)
+                    BattlerCards(foeHeading, foes, m, small, Modifier.weight(1f).padding(start = gap), isCaught = isCaught, order = order, foes = true)
                 }
                 Separator(m, Modifier.fillMaxWidth().padding(vertical = m.u * 2))
                 // 2 + 3. What to do about it.
@@ -217,13 +266,14 @@ private fun StyledInfoBody(
             }
             Box(Modifier.weight(1f).fillMaxHeight().cell(theirs.a, theirs.line, u, top = true, bottom = true, left = false).padding(horizontal = u * 4, vertical = u * 3)) {
                 BattlerCards(if (foeState.isEmpty()) foeSide else "$foeSide · $foeState", foes, m, small, Modifier.fillMaxWidth(),
-                    isCaught = isCaught, sideColor = theirs.head, sideShadow = theirs.headShadow, order = infoTurnOrder(player, foes, showHints))
+                    isCaught = isCaught, sideColor = theirs.head, sideShadow = theirs.headShadow, order = infoTurnOrder(player, foes, showHints), foes = true)
             }
         }
         // Your moves under your card, what the foe is weak to under its own: each a block of connected cells.
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
             // Your moves under "<NAME>'S MOVES" where the pane has room (the foe's column has its own headings).
-            val title = if (player.size == 1) tr("{0}'S MOVES", player[0].name) else tr("MOVES")
+            val shown = player.picked(LocalDoublePick.current?.mine)
+            val title = if (shown.size == 1) tr("{0}'S MOVES", shown[0].name) else tr("MOVES")
             HeadedBlock(title, small, Modifier.weight(1f).fillMaxHeight(), minBody = u * INFO_MOVES_BODY_MIN, c = mine) { headed ->
                 MovesColumn(player, opponent, showHints, m, small, Modifier.fillMaxWidth().weight(1f), striped = true, headed = headed)
             }
@@ -257,7 +307,7 @@ private fun StyledFoeDetailsBody(
             }
             Box(Modifier.weight(1f).fillMaxHeight().cell(theirs.a, theirs.line, u, top = true, bottom = true, left = false).padding(horizontal = u * 4, vertical = u * 3)) {
                 BattlerCards(foeHeading, foes, m, small, Modifier.fillMaxWidth(), isCaught = isCaught, sideColor = theirs.head, sideShadow = theirs.headShadow,
-                    order = infoTurnOrder(player, foes, showHints))
+                    order = infoTurnOrder(player, foes, showHints), foes = true)
             }
         }
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -481,14 +531,23 @@ private fun BattlerCards(
     sideShadow: Color? = null,
     /** The foe's card: who moves first against your battler ([infoTurnOrder]). */
     order: TurnOrder? = null,
+    /** A double battle's cards pick which one the panes under them are about ([LocalDoublePick]): the foes' ([foes]) or yours. */
+    foes: Boolean = false,
 ) {
     val side = heading.substringBefore(" · ")
     val state = heading.substringAfter(" · ", "")
+    val pick = LocalDoublePick.current?.takeIf { mons.size > 1 }
+    val picked = pick?.let { if (foes) it.theirs else it.mine }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(m.u * 3)) {
         if (mons.isEmpty()) GbaText(tr(side), OptionColors.value, OptionColors.valueShadow, small)
         mons.forEachIndexed { i, mon ->
-            BattlerCard(mon, compact = mons.size > 1, if (i == 0 && showSide) side else null, state, m, small, threats, caught = isCaught(mon.species),
-                sideColor = sideColor, sideShadow = sideShadow, order = order.takeIf { i == 0 })
+            // The one not picked is faded: a tap picks it.
+            val card = if (pick == null) Modifier else Modifier.alpha(if (i == picked) 1f else 0.5f)
+                .soundClickable { if (foes) pick.pickTheirs(i) else pick.pickMine(i) }
+            Box(card) {
+                BattlerCard(mon, compact = mons.size > 1, if (i == 0 && showSide) side else null, state, m, small, threats, caught = isCaught(mon.species),
+                    sideColor = sideColor, sideShadow = sideShadow, order = order.takeIf { i == 0 })
+            }
         }
     }
 }
@@ -589,15 +648,22 @@ private fun MovesColumn(
     /** A heading cell sits over the first move ([HeadedBlock]). */
     headed: Boolean = false,
 ) {
+    // A double battle's moves: the picked Pokémon's alone, under its name ([LocalDoublePick]).
+    val pick = LocalDoublePick.current
+    val all = player
+    val player = player.picked(pick?.mine)
+    val named = pick != null && all.size > 1
     val single = player.size <= 1
+    // A double battle's moves keep the tall rows: a pill per foe needs the second line.
+    val fits = single && !named
     val foeCount = opponent.size
-    Column(if (single) modifier else modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (single) 0.dp else m.u * 2)) {
+    Column(if (fits) modifier else modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (single) 0.dp else m.u * 2)) {
         if (player.isEmpty()) GbaText("-", OptionColors.muted, OptionColors.mutedShadow, small)
         player.forEach { mon ->
             // (A single battle's moves need no heading - the verdicts say whose they are.)
-            if (!single) GbaText(tr("{0}'S MOVES", mon.name), OptionColors.value, OptionColors.valueShadow, small)
+            if (!single || (named && !headed)) GbaText(tr("{0}'S MOVES", mon.name), OptionColors.value, OptionColors.valueShadow, small)
             if (mon.moves.isEmpty()) GbaText(tr("NO MOVE DATA"), OptionColors.muted, OptionColors.mutedShadow, small)
-            val rowMod = if (single) cappedRow(m.u).fillMaxWidth() else Modifier.fillMaxWidth().height(m.u * 56)
+            val rowMod = if (fits) cappedRow(m.u).fillMaxWidth() else Modifier.fillMaxWidth().height(m.u * 56)
             val count = if (single) 4 else mon.moves.size
             val cells = OptionColors.cells
             // Against one foe, with BATTLE HINTS on: each move's damage as a share of its HP, and the BEST one.
@@ -833,24 +899,20 @@ internal fun MoveVerdict(mv: MoveView, foeCount: Int, short: Boolean = false, th
     when {
         mv.pp == 0 -> VerdictPill(tr("NO PP"), VerdictGrey)
         // A status move says what it does where its effect is known (the original games' moves), else STATUS.
-        mv.power == 0 -> if (!short) VerdictPill(moveStats(mv.id)?.let { statusMoveTag(it.effect) } ?: tr("STATUS"), VerdictGrey)   // short: its "PWR -" says it
+        mv.power == 0 -> if (!short) VerdictPill(statusMoveTag(mv.id) ?: tr("STATUS"), VerdictGrey)   // short: its "PWR -" says it
         mv.vs.isEmpty() -> {}
         foeCount > 1 || mv.vs.size > 1 -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             mv.vs.forEach { v -> VerdictPill("${v.vsName} ${v.label}", color(v.pct)) }
         }
         // Just the multiplier, where the line is short (its colour still says which).
         short -> mv.vs[0].let { v -> VerdictPill(v.label, color(v.pct)) }
-        else -> mv.vs[0].let { v ->
-            val words = when {
-                v.pct == 0 -> tr("IMMUNE {0}", v.label)
-                v.pct > 100 -> tr("SUPER {0}", v.label)
-                v.pct < 100 -> tr("RESISTED {0}", v.label)
-                else -> tr("NEUTRAL {0}", v.label)
-            }
-            VerdictPill(words, color(v.pct))
-        }
+        else -> mv.vs[0].let { v -> VerdictPill(verdictWords(v.pct, v.label), color(v.pct)) }
     }
 }
+
+/** What status move [id] does in a few words, or null where that isn't known or would only be a part of it. */
+internal fun statusMoveTag(id: Int): String? = moveStats(id)?.takeIf { CfruMoves.told(id) }
+    ?.let { statusMoveTag(it.effect) ?: cfruStatusMoveTag(it.effect) }
 
 /** A status move's effect in a few words for its verdict pill (the move page says it in full: [moveEffectWords]); null for
  * effects without a short word. The user's own stats with +, the foe's with -. */
@@ -878,6 +940,17 @@ internal fun statusMoveTag(effect: String): String? = when (effect) {
     "RESTORE_HP" -> tr("HEAL 1/2")
     "REST" -> tr("SLEEP, FULL HP")
     "PROTECT" -> tr("PROTECT")
+    else -> null
+}
+
+/** The harsher drops, in a CFRU game (Radical Red) only for now: the other games' status moves still say STATUS. */
+internal fun cfruStatusMoveTag(effect: String): String? = if (!CfruMoves.known) null else when (effect) {
+    "ATTACK_DOWN_2" -> tr("FOE ATK -2")
+    "DEFENSE_DOWN_2" -> tr("FOE DEF -2")
+    "SPEED_DOWN_2" -> tr("FOE SPD -2")
+    "SPECIAL_ATTACK_DOWN" -> tr("FOE SP. ATK -1")
+    "SPECIAL_ATTACK_DOWN_2" -> tr("FOE SP. ATK -2")
+    "SPECIAL_DEFENSE_DOWN_2" -> tr("FOE SP. DEF -2")
     else -> null
 }
 
@@ -943,6 +1016,8 @@ private fun FoeDetailsColumn(
     /** The CATCH line, first in the column (a wild battle with one foe). */
     catchChances: List<com.pokedaisy.app.companion.data.BallChance> = emptyList(),
 ) {
+    // A double battle: the picked foe's alone ([LocalDoublePick]).
+    val opponent = opponent.picked(LocalDoublePick.current?.theirs)
     // SPOILERS on HIDE: what the game never shows of a foe (ability, item, nature, stats, moves) stays out; matchups stay.
     val hide = com.pokedaisy.app.companion.Spoilers.hiding
     // A new foe starts at the top.

@@ -34,7 +34,8 @@ enum class DsLayout(val id: Int, val label: String, val subtitle: String) {
          * SoulSilver (USA, Germany, France), Platinum (USA rev 1, France), Diamond / Pearl (USA rev 5), Black, White (both also France), Black 2 and
          * White 2, and the language ports whose menu functions are known ([com.pokedaisy.app.companion.data.NdsPort.followed]). */
         fun followed(gameCode: String) =
-            gameCode in FOLLOWED || com.pokedaisy.app.companion.data.DsPorts.all.any { it.code == gameCode && it.followed }
+            // (Pokemon Conquest is played on the main picture: no touch screen to float in.)
+            gameCode in FOLLOWED || gameCode in com.pokedaisy.app.companion.data.Conquest.CODES || com.pokedaisy.app.companion.data.DsPorts.all.any { it.code == gameCode && it.followed }
 
         private val FOLLOWED =
             setOf("IPKE", "IPKD", "IPKF", "IPGE", "IPGD", "IPGF", "CPUE", "CPUF", "ADAE", "APAE", "IRBO", "IRBF", "IRAO", "IRAF", "IREO", "IRDO",

@@ -1,0 +1,26 @@
+# Pokemon Light Platinum without the "+" patch, on the later "+" build's save (Yellow City): the same boot and scripted wild
+# battle as light_platinum_b_battle.txt, with the lead's ability message to close before the action menu.
+wait 400
+press START
+wait 150
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+wait 320
+poke32 0x0203FF00 0x050019B6
+poke32 0x0203FF04 0x02B70000
+call 0x080655B9 0x0203FF00
+wait 500
+press A
+wait 400
+press A
+wait 200
+press B
+wait 200

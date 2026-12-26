@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,7 +40,9 @@ import com.pokedaisy.app.companion.QuickAction
 import com.pokedaisy.app.companion.data.SnapshotView
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.theme.gbaFocusRing
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** A HOME shortcut's name: a QUICK MENU action's, or the tab's as the running game calls it. */
 internal fun shortcutName(id: String): String = HomeTab.actionOf(id)?.let { tr(it.label) } ?: companionTabLabel(id)
@@ -57,7 +60,10 @@ private fun actionGlyph(action: QuickAction, flying: Boolean = false): ModernGly
     QuickAction.TURBO -> ModernGlyph.TURBO
     QuickAction.TOUCH_SCREEN -> ModernGlyph.TOUCH
     QuickAction.COMPANION -> ModernGlyph.COMPANION
+    QuickAction.HUD -> ModernGlyph.HUD
     QuickAction.SOFT_RESET -> ModernGlyph.RESET
+    QuickAction.READ_ALOUD -> ModernGlyph.VOICE
+    QuickAction.SAY_AGAIN -> ModernGlyph.SAY_AGAIN
     QuickAction.FLY, QuickAction.REPEL, QuickAction.BIKE, QuickAction.ROD -> null
 }
 
@@ -105,8 +111,14 @@ internal class HomeActions(quick: QuickActions) {
 
     fun say(text: String) { notice = ItemNotice(0, text, ok = false) }
 
+    /** Whether FLASH would light this place up, as [readDark] last found it (null: not read yet, or it can't be told). */
+    private var dark by mutableStateOf<Boolean?>(null)
+
+    /** Off the UI thread: it reads the game's memory, which waits for the frame being made (the QUICK MENU's was an ANR). */
+    suspend fun readDark() { dark = withContext(Dispatchers.Default) { quick.flashDark() } }
+
     fun blocked(action: QuickAction, s: SnapshotView): String? =
-        quickBlocked(action, s, quick.repelSteps(), if (action == QuickAction.FLASH) quick.flashDark() else null, quick.flying())
+        quickBlocked(action, s, quick.repelSteps(), if (action == QuickAction.FLASH) dark else null, quick.flying())
 
     /** A tap on [action]'s tile: it runs, or says why it can't now. */
     fun tap(action: QuickAction, s: SnapshotView) {
@@ -136,6 +148,17 @@ internal fun HomeActionAsk(a: HomeActions, snapshot: SnapshotView) {
     }
 }
 
+private data class ShortcutPoll(
+    /** The tiles [labels] was read for: a poll of another list is never indexed by this one's tiles. */
+    val ids: List<String>,
+    val wild: Boolean,
+    val ff: Boolean?,
+    val turbo: Boolean?,
+    val hud: Boolean,
+    val flying: Boolean,
+    val labels: List<String>,
+)
+
 /** The shortcuts' tiles, side by side: [ids] as many as [layout] has room for. [actions] null = CUSTOMIZE's preview: an
  * action's tile is drawn and does nothing. */
 @Composable
@@ -144,31 +167,52 @@ internal fun HomeShortcuts(
     onOpenTab: (String) -> Unit,
 ) {
     val u = small.u
-    // The switches (WILD, FF, TURBO A) can be flipped elsewhere too (a hotkey, SETTINGS), and an action may take a frame or
-    // two: read again a moment after a tap, and once a second.
-    val second by rememberSteps(1000)
-    var late by remember { mutableIntStateOf(0) }
-    LaunchedEffect(actions?.runs) { delay(150); late++ }
+    val shownIds = remember(ids, layout.shortcutCount) { ids.take(layout.shortcutCount) }
+    val quick = actions?.quick ?: NoActions
+    // The switches (WILD, FF, TURBO A) can be flipped elsewhere too (a hotkey, SETTINGS), and an action may take a frame
+    // or two: read again a moment after a tap, and once a second. The read is published only when it changed, so a
+    // quiet second recomposes nothing; a new list of tiles is read at once, never shown with the last list's reading.
+    fun readPoll(shown: List<String>) = ShortcutPoll(
+        ids = shown,
+        wild = quick.wildEncounters() != 0,
+        ff = quick.fastForward(),
+        turbo = quick.turbo(),
+        hud = quick.hudShown(),
+        flying = quick.flying(),
+        labels = shown.map { id -> HomeTab.actionOf(id)?.let { quickLabel(it, quick) } ?: "" },
+    )
+    val polled by produceState<ShortcutPoll?>(null, shownIds, quick, actions?.runs) {
+        value = readPoll(shownIds)
+        delay(150)
+        while (true) {
+            value = readPoll(shownIds)
+            delay(1000)
+        }
+    }
+    val poll = polled?.takeIf { it.ids == shownIds } ?: readPoll(shownIds)
+    if (actions != null && shownIds.any { HomeTab.actionOf(it) == QuickAction.FLASH }) LaunchedEffect(actions, actions.runs) {
+        while (true) { actions.readDark(); delay(1000) }
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(u * HomeLayouts.GAP)) {
-        for (id in ids.take(layout.shortcutCount)) {
+        for ((idx, id) in shownIds.withIndex()) {
             val tile = Modifier.width(u * layout.shortcutTileW).fillMaxSize().testTag("home-$id")
             val action = HomeTab.actionOf(id)
             if (action == null) {
                 HomeTile(companionTabLabel(id), layout.shortcutLabels, small, tile, icon = { ShortcutIcon(id, Modifier.size(it)) }) { onOpenTab(id) }
                 continue
             }
-            val quick = actions?.quick ?: NoActions
-            @Suppress("UNUSED_EXPRESSION") run { second; late; actions?.runs }
             val on = when (action) {
-                QuickAction.WILD -> quick.wildEncounters() != 0
-                QuickAction.FF -> quick.fastForward()
-                QuickAction.TURBO -> quick.turbo()
+                QuickAction.WILD -> poll.wild
+                QuickAction.FF -> poll.ff
+                QuickAction.TURBO -> poll.turbo
+                QuickAction.HUD -> poll.hud
+                QuickAction.READ_ALOUD -> quick.readingAloud()
                 else -> null
             }
             HomeTile(
-                quickLabel(action, quick), layout.shortcutLabels, small, tile, switch = on, switchWord = layout.shortcutTileW >= SWITCH_WORD_W, dimmed = actions?.blocked(action, snapshot) != null,
+                poll.labels[idx], layout.shortcutLabels, small, tile, switch = on, switchWord = layout.shortcutTileW >= SWITCH_WORD_W, dimmed = actions?.blocked(action, snapshot) != null,
                 icon = { size ->
-                    val glyph = if (modernView) actionGlyph(action, quick.flying()) else null
+                    val glyph = if (modernView) actionGlyph(action, poll.flying) else null
                     if (glyph != null) ModernColorIcon(glyph, Modifier.size(size))
                     // (The menu draws its 16 x 16 pictures at 0.8 of their place: here a GBA pixel each, like the tabs'.)
                     else Box(Modifier.size(size).wrapContentSize(unbounded = true), contentAlignment = Alignment.Center) {
@@ -261,7 +305,7 @@ private fun SwitchTag(on: Boolean, text: Boolean, u: Dp, modifier: Modifier) {
     ) { GbaText(tr(if (on) "ON" else "OFF"), Color.White, Color.Transparent, m, bold = modernView) }
 }
 
-private val PENCIL_ICON = listOf(
+internal val PENCIL_ICON = listOf(
     "...........KK...",
     "..........KRRK..",
     ".........KSRRRK.",

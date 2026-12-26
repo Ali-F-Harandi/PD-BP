@@ -189,6 +189,12 @@ enum class GuideId {
     ULTRA_VIOLET, SWORD_SHIELD, ROCKET_EDITION, ASH_GRAY, GHOST_GREY, ELITE_REDUX, TEAM_ROCKET, WISHES, DREAMSTONE, MONOMYTH,
     // Pokémon Emerald Ex: HERE only.
     EMERALD_EX,
+    // Pokémon Light and Shadow: HERE only.
+    LIGHT_AND_SHADOW,
+    // Pokémon Fire of Sky: HERE only.
+    FIRE_OF_SKY,
+    // Pokémon Wild Indigo: HERE only.
+    WILD_INDIGO,
     // Monomyth v1.2: v1.0's guide, its own area data.
     MONOMYTH_V1_2,
     // Pokémon Light Platinum+ (Ruby rev 0 edited in place): HERE only.
@@ -201,6 +207,8 @@ enum class GuideId {
     LETS_GO,
     // Pokémon FireRed & LeafGreen+: FireRed's bosses, its own maps.
     FRLG_PLUS,
+    // Pokémon FireRed Reignited: FireRed's bosses, its own maps.
+    FIRERED_REIGNITED,
     // Quetzal Alpha 0.8.4: Hoenn alone (Alpha 9 added Johto and Kanto).
     QUETZAL_V084,
     GS_CHRONICLES,
@@ -208,10 +216,14 @@ enum class GuideId {
     CLOVER,
     // Pokémon Elysium (both parts): HERE only.
     ELYSIUM,
+    // Pokémon Phoenix Red: FireRed's bosses, its own maps.
+    PHOENIX_RED,
     RECHARGED_EMERALD,
     EMERALD_LEGACY,
     MODERN_EMERALD,
     EPSILON_EMERALD,
+    // Pokémon RiverTeal: Emerald's trainer slots, its own League and towns; no area data.
+    RIVERTEAL,
     POLISHED_CRYSTAL,
     // The DS games: HeartGold and SoulSilver share their text, not their wild Pokémon.
     PLATINUM, HEARTGOLD, SOULSILVER,
@@ -312,6 +324,7 @@ private fun wholeGuide(id: GuideId?): GameGuide? = when (id) {
     GuideId.AMETHYST, GuideId.AMETHYST_V141, GuideId.AMETHYST_V143 -> GUIDE_AMETHYST
     GuideId.CELIA -> GUIDE_CELIA
     GuideId.GLAZED -> GUIDE_GLAZED
+    GuideId.RIVERTEAL -> GUIDE_RIVERTEAL
     GuideId.IMPERIUM -> GUIDE_IMPERIUM
     GuideId.QUETZAL -> GUIDE_QUETZAL
     GuideId.QUETZAL_V084 -> GUIDE_QUETZAL_V084
@@ -332,9 +345,14 @@ private fun wholeGuide(id: GuideId?): GameGuide? = when (id) {
     GuideId.LIGHT_PLATINUM_B -> GUIDE_LIGHT_PLATINUM_B
     GuideId.CLOVER -> GUIDE_CLOVER
     GuideId.FRLG_PLUS -> GUIDE_FRLG_PLUS
+    GuideId.FIRERED_REIGNITED -> GUIDE_FIRERED_REIGNITED
     GuideId.ELYSIUM -> GUIDE_ELYSIUM
+    GuideId.PHOENIX_RED -> GUIDE_PHOENIX_RED
     GuideId.DREAMSTONE -> GUIDE_DREAMSTONE
     GuideId.EMERALD_EX -> GUIDE_EMERALD_EX
+    GuideId.LIGHT_AND_SHADOW -> GUIDE_LIGHT_AND_SHADOW
+    GuideId.FIRE_OF_SKY -> GUIDE_FIRE_OF_SKY
+    GuideId.WILD_INDIGO -> GUIDE_WILD_INDIGO
     GuideId.MONOMYTH, GuideId.MONOMYTH_V1_2 -> GUIDE_MONOMYTH
     GuideId.EPSILON_EMERALD -> GUIDE_EPSILON_EMERALD
     GuideId.SWORD_SHIELD -> GUIDE_SWORD_SHIELD

@@ -54,7 +54,9 @@ object BackgroundTasks {
     /** How long a shown job's result stays before the window goes. */
     const val RESULT_MS = 3500L
 
-    class Task(val id: String, title: String) {
+    /** [quiet]: nobody asked for it (the library looking for new games as it opens), so no floating window; a page may still
+     * draw it ([LooksForGames] on an empty library). */
+    class Task(val id: String, title: String, val quiet: Boolean = false) {
         internal val started = TimeSource.Monotonic.markNow()
         var title by mutableStateOf(title)
         /** What it's on now (a game's name), or null. */
@@ -86,7 +88,7 @@ object BackgroundTasks {
     val tasks = mutableStateListOf<Task>()
 
     /** A new run of [id] (a finished one of the same id goes). */
-    fun start(id: String, title: String): Task = Task(id, title).also(::show)
+    fun start(id: String, title: String, quiet: Boolean = false): Task = Task(id, title, quiet).also(::show)
 
     /** [start] for a [Task] made off the main thread; this runs on it. */
     fun show(task: Task) {
@@ -102,7 +104,7 @@ object BackgroundTasks {
     fun finish(task: Task, result: String, failed: Boolean = false) {
         task.result = result
         task.failed = failed
-        if (!task.surfaced || task.hidden || task.inline > 0) tasks.remove(task)
+        if (!task.surfaced || task.hidden || task.quiet || task.inline > 0) tasks.remove(task)
     }
 
     fun dismiss(task: Task) {
@@ -167,7 +169,7 @@ fun BackgroundTaskWindow(modifier: Modifier = Modifier) {
             }
         }
     }
-    val shown = tasks.filter { it.surfaced && !it.hidden && it.inline == 0 }
+    val shown = tasks.filter { it.surfaced && !it.hidden && !it.quiet && it.inline == 0 }
     if (shown.isEmpty()) return
     // The denser secondary text: a status line, not a page.
     val m = rememberGbaTextMetrics(1f)

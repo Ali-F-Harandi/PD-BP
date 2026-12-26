@@ -37,7 +37,7 @@ import kotlin.math.sin
 @Composable
 fun SnowOver(content: @Composable () -> Unit) {
     val snow = com.pokedaisy.app.companion.ui.theme.AppColors.theme.snow && !OptionColors.inGame &&
-        !com.pokedaisy.app.companion.LightCompanion.on
+        !com.pokedaisy.app.companion.ReduceMotion.still
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         content()
         if (snow) SnowFall()

@@ -3,13 +3,15 @@ package com.pokedaisy.app.n3ds
 import java.io.File
 
 /**
- * Two tables a 3DS Pokémon game keeps in its code, not in an archive (found in the X, Omega Ruby and Sun carts
+ * Three tables a 3DS Pokémon game keeps in its code, not in an archive (found in the X, Omega Ruby and Sun carts
  * 2026-12-04, by their contents so another revision's addresses don't matter):
  * - the machines' moves: a u16 a machine in the items' order (X / Y five HMs, Omega Ruby / Alpha Sapphire seven, Sun /
  *   Moon none), handed out as TM01 to TM100 and then the HMs: the order of a species' personal record's bits (+0x28,
  *   16 bytes).
  * - which picture of the item icon archive an item draws: a u32 an item (item 0 the
  *   blank last-but-one picture, then 0, 1, 2 ... for the first items).
+ * - the species whose forms the Pokédex keeps (X / Y, Omega Ruby / Alpha Sapphire): species, how many forms, and whether
+ *   they're Mega Evolutions, a u16 each, up to a zero.
  */
 object Gen6Code {
     class Tables(
@@ -17,6 +19,8 @@ object Gen6Code {
         val machines: List<Int>,
         /** An item's picture in [N3dsLayout.itemIconPath]; null = not found (or this game has none mapped). */
         val itemIcons: IntArray?,
+        /** The species whose forms the Pokédex keeps, in its order, each with how many. Empty = not found. */
+        val dexForms: List<Pair<Int, Int>> = emptyList(),
     )
 
     private val cache = HashMap<String, Tables>()
@@ -90,6 +94,19 @@ object Gen6Code {
                 o += 4
             }
         }
-        return Tables(machines, icons)
+        return Tables(machines, icons, dexForms(code))
+    }
+
+    /** Unown's 28 forms come first and Deoxys' four after them. */
+    private fun dexForms(code: ByteArray): List<Pair<Int, Int>> {
+        fun u16(o: Int) = (code[o].toInt() and 0xFF) or ((code[o + 1].toInt() and 0xFF) shl 8)
+        var o = 0
+        while (o + 10 <= code.size) {
+            if (u16(o) == 201 && u16(o + 2) == 28 && u16(o + 4) == 0 && u16(o + 6) == 386 && u16(o + 8) == 4) {
+                return generateSequence(o) { it + 6 }.takeWhile { it + 6 <= code.size && u16(it) != 0 }.map { u16(it) to u16(it + 2) }.toList()
+            }
+            o += 2
+        }
+        return emptyList()
     }
 }

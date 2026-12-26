@@ -22,9 +22,10 @@ gen5 = ["Black", "White", "Black 2", "White 2"]
 # save-trade.md's "ROM hacks".
 editor-hacks = [
   "Unbound", "Radical Red", "Gaia", "Heart and Soul", "Amethyst", "Orange Islands", "Ultra Violet", "FireRed Rocket Edition", "Ash Gray",
-  "Let's Go Pikachu / Eevee", "Clover", "Elysium (Part A)", "Elysium (Part B)", "Sword and Shield Ultimate Plus", "GS Chronicles",
-  "Emerald Kaizo", "Emerald Legacy", "Lazarus", "Emerald Seaglass", "Too Many Types 2", "Glazed", "Dreamstone Mysteries",
-  "Origin HeartGold", "Heartfelt Gold", "Sacred Gold", "Storm Silver", "Renegade Platinum", "Blaze Black", "Volt White",
+  "Let's Go Pikachu / Eevee", "Clover", "Elysium (Part A)", "Elysium (Part B)", "Phoenix Red", "Sword and Shield Ultimate Plus", "GS Chronicles",
+  "Emerald Kaizo", "RiverTeal", "Emerald Legacy", "Lazarus", "Emerald Seaglass", "Too Many Types 2", "Glazed", "Dreamstone Mysteries",
+  "Origin HeartGold", "Heartfelt Gold", "Sacred Gold", "Storm Silver", "Renegade Platinum", "Platinum Kaizo", "Platinum Reforged",
+  "Blaze Black", "Volt White",
   "Blaze Black 2 Redux", "Volt White 2 Redux",
 ]
 
@@ -65,12 +66,12 @@ source = ["libretro/n3ds/pk_n3ds_overlay.cpp"]
 [build.homebrew]
 says = "The Nintendo 3DS app"
 systems = ["gb", "gba"]
-source = ["3ds/host/pd_session.c"]
+source = ["3ds/host/pd_session.c", "3ds/host/pd_helpers.c", "3ds/host/pd_makeover.c"]
 
 [build.vita]
 says = "The PS Vita app (3ds/'s code, copied)"
 systems = ["gb", "gba"]
-source = ["vita/host/pd_session.c"]
+source = ["vita/host/pd_session.c", "3ds/host/pd_helpers.c", "3ds/host/pd_makeover.c"]
 
 # ---- devices ---------------------------------------------------------------------------------------------------------
 # [download]: its card on the homepage (website/src/lib/downloads.js). [preview]: an early preview, said as the card says it.
@@ -161,7 +162,8 @@ builds = ["desktop", "homebrew", "vita"]
 state = "basic"
 games = [
     "Pokémon Crestfall|v2.1.0", "Pokémon Generation 3 Evolved|v1.1.7", "Pokémon Homestead", "Pokémon Journey",
-    "Pokémon Petalburg Dynasty|v1.9.1", "Pokémon RougeRogue", "Pokémon Super Emerald",
+    "Pokémon Petalburg Dynasty|v1.9.1", "Pokémon RougeRogue", "Pokémon Super Emerald", "Pokémon Light and Shadow",
+    "Pokémon Fire of Sky", "Pokémon Wild Indigo",
     "Pokémon Wishes of Tomorrow|v1.3.0", "Pokémon Wishes of Tomorrow|v1.3.2",
 ]
 
@@ -169,10 +171,10 @@ games = [
 builds = ["desktop", "homebrew", "vita"]
 state = "unchecked"
 games = [
-    "Pokémon Crestfall|v2.0.0", "Pokémon Emerald Ex", "Pokémon Emerald Rogue (Vanilla)",
+    "Pokémon Crestfall|v2.0.0", "Pokémon Emerald Ex", "Pokémon Emerald Rogue (Vanilla)", "Pokémon FireRed Reignited|v2.19.5",
     "Pokémon Emerald, MWisBest's RTC + RNG fix", "Pokémon Generation 3 Evolved|v1.1.6",
     "Pokémon Heart & Soul (Deutsch)", "Pokémon Mercury", "Pokémon Petalburg Dynasty|v1.11.1",
-    "Pokémon Quetzal (Deutsch v0.17)", "Pokémon Royal Sapphire|v1.7", "Pokémon SoulGold (Deutsch Alpha 1)",
+    "Pokémon Phoenix Red", "Pokémon Quetzal (Deutsch v0.17)", "Pokémon RiverTeal", "Pokémon Royal Sapphire|v1.7", "Pokémon SoulGold (Deutsch Alpha 1)",
     "Pokémon Green (Translated)", "Pokémon Rote Edition", "Pokémon Blaue Edition", "Pokémon Version Rouge",
     "Pokémon Version Bleue", "Pokémon Versione Rossa", "Pokémon Versione Blu", "Pokémon Edición Roja",
     "Pokémon Edición Azul", "Pokémon Version Or", "Pokémon Version Argent", "Pokémon Versione Oro",
@@ -193,7 +195,7 @@ hacks = "none"
 keeps = ["battle-buttons", "expand"]
 note = "Most DS hacks still get the battle buttons and the floating menus."
 # The hacks they do read (linux/dsperate/boundless.cpp): [has] is every feature that asks the companion and works in one there,
-# [without] what a build lacks of those. Anything else that needs the companion isn't there yet.
+# [later] what a newer release added, [without] what a build lacks of those. Anything else that needs the companion isn't there yet.
 [ds-companion.reads."Boundless Black 2"]
 since = "1.7.2"
 has = [
@@ -201,4 +203,5 @@ has = [
     "nuzlocke", "hunt", "hud", "status-bar", "auto-run", "wild-encounters", "field-items", "pc", "shiny-alert", "game-clock",
     "low-hp-beep", "boss-retry", "auto-refill", "scene-speeds", "expand", "zoom", "look-around",
 ]
-without = { ds-dsperate = ["pc"] }
+later = { "1.7.3" = ["dex", "map", "fly", "flight-area"] }
+without = { ds-dsperate = ["pc", "fly", "flight-area"] }

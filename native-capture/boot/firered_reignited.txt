@@ -1,0 +1,44 @@
+# Pokemon FireRed Reignited v2.19.5, from a retail FireRed save rewritten to its layout (scripts/convert_save_firered_reignited.py:
+# ~/Documents/RetroArch/saves/mGBA/Pokemon FireRed Reignited (v2.19.5).sav). START past the title, CONTINUE, A through the
+# quest log's recap pages, then a Pokemon Center on the field.
+wait 120
+press START
+wait 30
+press A
+wait 60
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 60

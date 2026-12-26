@@ -21,6 +21,7 @@ val previewScreenSources by extra(listOf(
     "com/pokedaisy/app/CoopSettingsPages.kt",
     "com/pokedaisy/app/Docs*.kt",
     "com/pokedaisy/app/GameInfo*.kt",
+    "com/pokedaisy/app/Markdown.kt",
     "com/pokedaisy/app/achievements/**",
     // Shared with iOS since the DS stack: drawn with the companion's pieces / fetched with Ktor, so compiled here, not in :data.
     "com/pokedaisy/app/DsTouchPane.kt",
@@ -30,8 +31,11 @@ val previewScreenSources by extra(listOf(
 ))
 val appIncludes = listOf(
     "SettingsActivity.kt", "KeyEvents.kt", "AndroidCoopSettings.kt", "LibraryActivity.kt", "SavesLocation.kt",
-    "CoverArtSync.kt", "CoverSync.kt", "DocsStore.kt", "RomFolder.kt", "StorageAccess.kt", "SetupScreen.kt", "AppUpdater.kt", "AppUpdate.kt", "GameSavesAndroid.kt", "RzipSave.kt", "SaveBackups.kt", "AndroidGameInfo.kt", "LibraryOrder.kt", "RomSupportRequest.kt", "RomIntake.kt", "BestEffortShare.kt", "SaveStates.kt", "RomIdentity.kt", "RomArchive.kt", "CompanionSupport.kt", "CoverPicker.kt", "SteamGridDbGames.kt", "SteamGridDbClient.kt", "GameTitles.kt", "SaveEditorActivity.kt", "SaveFileEdits.kt", "SaveGlances.kt", "UiWork.kt",
+    "CoverArtSync.kt", "CoverSync.kt", "DocsStore.kt", "RomFolder.kt", "StorageAccess.kt", "SetupScreen.kt", "AppUpdater.kt", "AppUpdate.kt", "GameSavesAndroid.kt", "GameBackups.kt", "RzipSave.kt", "SaveBackups.kt", "AndroidGameInfo.kt", "LibraryOrder.kt", "RomSupportRequest.kt", "RomIntake.kt", "BestEffortShare.kt", "SaveStates.kt", "RomIdentity.kt", "RomArchive.kt", "CompanionSupport.kt", "CoverPicker.kt", "SteamGridDbGames.kt", "SteamGridDbClient.kt", "GameTitles.kt", "SaveEditorActivity.kt", "ClosedSaves.kt", "VaultActivity.kt", "VaultStore.kt", "SaveFileEdits.kt", "SaveGlances.kt", "UiWork.kt",
     "RomPatcher.kt", "AndroidRomPatches.kt", "AndroidRomRandomize.kt", "XdeltaLzma.kt", "RomCrcs.kt", "n3ds/N3dsCart.kt", "n3ds/Z3dsFile.kt", "n3ds/N3dsSaves.kt", "n3ds/N3dsImage.kt", "n3ds/N3dsImageWriter.kt", "n3ds/XyLegacyPatch.kt", "n3ds/N3dsTexturePack.kt", "wii/WiiDisc.kt",
+    // The 3DS saves in the save tools, with what they read from the cart.
+    "n3ds/N3dsSaveTables.kt", "n3ds/N3dsLayout.kt", "n3ds/Gen6MonIcons.kt", "n3ds/Gen6Icons.kt", "n3ds/Gen6Text.kt", "n3ds/Gen6Code.kt",
+    "n3ds/Gen6Items.kt", "n3ds/Gen6Dex.kt", "n3ds/Gen6IconTable.kt", "n3ds/OrasIconTable.kt", "n3ds/SmIconTable.kt", "n3ds/UsumIconTable.kt",
     "ScreenScraperClient.kt", "ScreenScraperUi.kt", "GameMedia.kt", "LoadingArt.kt", "LauncherScreen.kt", "ThemePackFiles.kt",
     "GameKitFiles.kt", "GameKitsPage.kt",
     "achievements/**", "AndroidPictures.kt", "SettingsFile.kt", "StatesBrowser.kt", "StatesPages.kt", "JvmDeviceDates.kt", "overlay/OverlayFiles.kt",
@@ -58,7 +62,11 @@ val prepSrc = tasks.register<Sync>("prepSrc") {
         into("synthetic")
     }
     from(rootDir.resolve("../shared/src/androidUnitTest/kotlin/$saveFixtures")) {
-        include("SyntheticGen4.kt", "SyntheticGen5.kt")
+        include("SyntheticGen4.kt", "SyntheticGen5.kt", "SyntheticGifts.kt", "SyntheticMemoryLink.kt", "SyntheticGen8.kt")
+        into("synthetic")
+    }
+    from(rootDir.resolve("../shared/src/commonTest/kotlin/$saveFixtures")) {
+        include("GbTestSave.kt")
         into("synthetic")
     }
     into(layout.buildDirectory.dir("appsrc"))
@@ -130,6 +138,9 @@ tasks.register<JavaExec>("render") {
     systemProperty("dark", (project.findProperty("dark") as String?) ?: "")
     // -PflagsOff=true: the next release's two batches off, as players have the app now (FlaggedFeatures).
     systemProperty("flagsOff", (project.findProperty("flagsOff") as String?) ?: "")
+    // -Paccess=true: the accessibility batch on (its own shots are access-*); -Pcontrast=true: every shot in HIGH CONTRAST.
+    systemProperty("access", (project.findProperty("access") as String?) ?: "")
+    systemProperty("contrast", (project.findProperty("contrast") as String?) ?: "")
     // -Pstyle=CLASSIC: every screen in FireRed's OPTION look instead of SUMMARY MINT (UiStyle).
     systemProperty("style", (project.findProperty("style") as String?) ?: "")
     // -Pview=MODERN: every screen in VIEW MODERN (AppView), its font with it.

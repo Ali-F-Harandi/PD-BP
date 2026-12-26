@@ -139,6 +139,15 @@ static const struct gb_field GB_FIELDS[] = {
       {0x70AE8, "7eea22d7213ad7cbde23cbfe"},
       {0x70B2D, "213dcd3eff22fa13d75ffa14d757"},
       {0xB076A, "214a484f060009092a666f2aea8fd8"}}},
+    {"PureRGB 2.7.8", false, 0x03D7, 0x3417, 0x46B5, 0xCFC5, WRAMX(1, 0xD738), WRAMX(1, 0xD057), WRAMX(1, 0xD35E),
+     WRAMX(1, 0xD36F), WRAMX(1, 0xD713), WRAMX(1, 0xD722), WRAMX(1, 0xD73A), -1, -1, WRAMX(1, 0xD16B), WRAMX(1, 0xD17B),
+     WRAMX(1, 0xD366), WRAMX(1, 0xD88F), WRAMX(1, 0xD8AC), 0x484A, 0x33, 0x2C,
+     {{0x3D6, "d721bd680635c7cdcc1ffa3ed7cb7728"},
+      {0x3417, "f0b8f578cd2334cd2934c178"},
+      {0xCC6AF, "fa09c1fe04c0cd1d383e05c3c32ad5"},
+      {0x70AEF, "7eea22d7213ad7cbde23cbfe"},
+      {0x70B34, "213dcd3eff22fa13d75ffa14d757"},
+      {0xB076A, "214a484f060009092a666f2aea8fd8"}}},
     {"Crystal", true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0,
      {{0x25 * 0x4000 + (0x7C30 - 0x4000), "fa5cd4a7c8215ed42a666ffa5dd4cd1f"}, // RunMemScript
       {0x2F * 0x4000 + (0x41A9 - 0x4000), "470f1c00499185"},                   // PCScript

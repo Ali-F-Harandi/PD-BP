@@ -36,6 +36,8 @@ void gpu_set_bars_fill(enum gpu_bars fill);
 uint32_t* gpu_frame_done(void);
 // The core's picture size: 240 x 160, a Game Boy's 160 x 144.
 void gpu_set_game_size(int w, int h);
+// STATUS BAR's rows along the top screen's top (0 = none): the game is drawn in the rows under them.
+void gpu_set_top_inset(int rows);
 // Optional RGB565 frame; copied before returning when drawing asynchronously.
 void gpu_set_native_pixels(const uint16_t* px, size_t stride);
 unsigned gpu_native_frames(void);

@@ -340,7 +340,7 @@ class GameKitsPage(private val host: GameKitsHost) {
             val kit = k?.kit
             if (k == null) open = null else OptionConfirm(
                 title = kit?.info?.name ?: id,
-                message = if (kit == null) (k.error ?: "") else listOfNotNull(
+                message = if (kit == null) (k.error?.let { tr(it) } ?: "") else listOfNotNull(
                     tr("For {0}{1}", kit.game.title, kit.game.gameVersion?.let { " ($it)" } ?: ""),
                     tr("By {0}, version {1}", kit.info.author, kit.info.version.toString()),
                     if (kit.official) tr("An official kit, signed by PokeDaisy.") else tr("Made by its author, not by PokeDaisy."),

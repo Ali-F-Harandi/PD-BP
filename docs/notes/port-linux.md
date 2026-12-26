@@ -41,3 +41,60 @@ Don't cap FF SPEED at what fits: with vsync (every Linux build at 60 Hz) two 9 m
 **The DS touch panel's ring** (`PD_ENV_SET_TOUCH_PANEL`): the host rings a panel in white only when `active` is 1 (a panel over
 the game: ONE SCREEN's floating one, PICTURE IN PICTURE). The DS core sends 2 for one beside the top screen (SIDE BY SIDE, STACKED,
 LARGE + SMALL, the game's two-screen pages such as the bag): there the ring covered the top screen's edge.
+
+**Game list CHEATS** (`library.c`): `cheatCursor` runs from -1 (ALL CHEATS) to `cheats_rows() - 1`; a DS game with a cart
+code ends with IMPORT FILE, which reads a usrcheat.dat
+through `usrcheat.h` (header only, the app's `UsrCheat.kt` in C; `linux-usrcheat-test`) and adds the codes OFF. A save
+writes back only the entries it read, so `CHEAT_MAX` (256) must stay above what the app's own files hold.
+
+## The game list's folders, waits and pickers
+
+- `host.ini` repeats `rom_dir=`, `rom_file=` and `also_look_in=` lines. An empty `rom_dir=` is DATA/roms, which stays in
+  the list when the first folder is added. A file from 1.7.1 (one `rom_dir=`) reads as before.
+- ALSO LOOK IN is Android's rule: the save folder's own copy wins, then a game's SAVE FOLDER, then these folders in order
+  (`shared_save_path`, called only when there's no save of our own). Nothing new is ever put there. Cloud sync has to use
+  the same path (`game_of` in cloud_host.c), or it downloads a second save that then wins.
+- SAVE STATES reaches the cores through `PD_ENV_GET_STATES_DIR`; a core in another frontend keeps `states` beside the saves.
+- Anything slow goes through `busy_run` (main.c; `host->run` in library.c): a job on a thread, a bar over the list as it
+  last was. A job reads and writes files and memory only: no canvas, text, `say` or SDL window. A nested job just runs.
+- `pick_any` opens the computer's file window, or `browse_modal` (browse.c) after a controller was last used and where
+  there's none. New pickers go through it, never a browser of their own.
+- A SETTINGS row with more than two choices opens a pick-list (`setting_choices`, `lib_choices` for the host's rows).
+- MODERN's Japanese, Korean and Chinese are cut from Noto Sans CJK to the letters the menus have: after new CJK text run
+  `gen_font_cjk.py`, `gen_tr.py`, then `linux/modern/gen_cjk_fonts.py`, or the letter falls back to a pixel one.
+
+## The 3DS app's helpers in the desktop's GB / GBA cores
+
+- `libretro/pd_libretro.c` builds twice: mGBA (Game Boy) and, with `PD_ARMGBA`, armGBA (GBA). A Game Boy-only helper has an
+  empty stub on the armGBA side.
+- Game Boy helpers are `3ds/core/pd_gb_patches.c`'s, shared with the 3DS, put in between two frames when a setting changes
+  (`gb_options_sync`). EXP SHARE is the patch plus the participants byte written each frame. EXP SHARE's MODERN and LEVEL CAP
+  aren't in the C code for the Game Boy.
+- `pd_lr_write_memory` says no to an address it doesn't know, silently: a Game Boy write is C000-CFFF as it is or a tagged
+  D000 bank. EXP SHARE did nothing in Crystal until C000 was let through, so check a new write by reading it back.
+- SPEED ON SCREEN is drawn by the host (`PD_ENV_SET_SPEED_CHIP`), the only one who knows the speed. Every core sends its row.
+- HIDE BATTLE MENU needs `dualOn`. `hideBattleMenuWaits` is the same game with one screen: the row says NEEDS TWO SCREENS.
+  Settings files from before it worked hold `hidebattlemenu=0`, and are left alone.
+- INFINITE HP fills the battler's HP in memory; the game's own HP box keeps the old number until it next redraws.
+- Mac pacing: at 60 Hz the loop follows the screen's refresh, and `pd_pacing_waits` (`linux/pd_ff.h`) moves it to the timer when
+  turns take over a refresh while the core has time to spare (3DS games at 40% on an M1, 1.7.2). `POCKET_PERF=1` says which one paces.
+- Testing: `POCKET_NO_VSYNC=1` runs about ten times faster. Crystal's battles follow the clock, so the same keys don't play
+  out the same twice.
+
+**DISCORD STATUS** (`discord.c`, 2026-12-22): only the game's name goes out, never its place or a file's name; the manual
+promises it. `library_status_name` is the one gate (a known game, a retail title, the player's RENAME; a DS cart that is
+retail by its header alone doesn't count). The id in `discord.h` is an application of its own, apart from the
+Discord bot's: renaming or deleting it changes or ends the status in every build out there. A socket file can outlive
+Discord, so a refused connect is normal.
+
+## ADD TO STEAM (`steam.c`), and what any shortcut must carry
+
+- Steam reads `userdata/<account>/config/shortcuts.vdf` when it starts and writes it from memory when it closes: writing it while Steam runs
+  loses the entry (and Game Mode is Steam, so there it can only say why not). It's asked twice, the second time right before the rename.
+- The file is spliced, never rebuilt: every byte that isn't our entry stays. One that doesn't read to its end is refused, and Steam's file is
+  copied into `DATA/steam-backups` first (ten kept). `linux-steam-test` cuts a file at every length and changes it midway.
+- **A shortcut says `--data <the whole path>`**: without it the data folder is where the program was started, so ADD TO DESKTOP's entries (until
+  1.7.3) opened a game on new, empty saves in the home folder. `test_steam.py` starts what the shortcut says from another folder.
+- An entry is ours by PokeDaisy's own file name, the data folder and the game in its launch options, so a newer version's file updates it
+  in place. Two games with one title need two numbers (`appid`): the artwork in `config/grid` goes by it.
+- Not on a Mac (never tried with Steam there). `POKEDAISY_STEAM_DIR` names a Steam folder: tests always set it, this Mac has a real one.

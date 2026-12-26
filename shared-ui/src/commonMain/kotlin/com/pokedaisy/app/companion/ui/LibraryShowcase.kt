@@ -670,11 +670,12 @@ private class ArtLayer(val image: ImageBitmap?, val alpha: androidx.compose.anim
  */
 @Composable
 private fun <T> ShowcaseBackdrop(showcase: LibraryShowcase<T>, game: T, blurred: Boolean, drift: Boolean, modifier: Modifier) {
+    if (PlainBackdrop(modifier)) return
     val own = showcase.backdrop(game)
     val cover = showcase.cover(game)
     val art = own.image ?: cover.takeIf { !own.loading }
     // 15 steps a second each way.
-    val move = rememberLoopPhase(16000, 16 * 15, reverse = true, enabled = drift).value
+    val move = rememberLoopPhase(16000, 16 * 15, reverse = true, enabled = drift && !com.pokedaisy.app.companion.ReduceMotion.on).value
     val layers = remember { androidx.compose.runtime.mutableStateListOf<ArtLayer>() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(art, own.loading) {

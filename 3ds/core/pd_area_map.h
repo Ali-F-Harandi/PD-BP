@@ -41,6 +41,15 @@ const struct pd_area_tables* pd_area_gb_tables(const struct pd_game* g);
 // Gen 2's colours: wBGPals1 (WRAM bank 5, 64 bytes) as the game loaded them, for the next Game Boy render; NULL = grey.
 void pd_area_gb_palettes(const uint8_t* bg64);
 
+// The most memory one map's picture may take, 0 = any (1 KB a metatile: a long route's is 4 MB). A host with little to
+// spare sets it, and a bigger place keeps the region map.
+void pd_area_set_budget(size_t bytes);
+
+// The most memory one map's picture may take, 0 = any (1 KB a metatile: a long route's is 4 MB). A host with little to
+// spare sets it: a bigger place keeps the region map, and the picture is let go while MAP isn't open.
+void pd_area_set_budget(size_t bytes);
+size_t pd_area_budget(void);
+
 #define PD_AREA_MAX_FLOORS 64
 #define PD_AREA_SCREEN_W 15 // the GBA's screen, in metatiles
 #define PD_AREA_SCREEN_H 10

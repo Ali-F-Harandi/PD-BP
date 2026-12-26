@@ -11,7 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
-import com.pokedaisy.app.companion.LightCompanion
+import com.pokedaisy.app.companion.ReduceMotion
 import com.pokedaisy.app.companion.LivePosition
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
@@ -38,7 +38,7 @@ fun rememberGlidingTile(mapGroup: Int, mapNum: Int, sampleX: Int, sampleY: Int):
                 live.mapGroup == mapGroup && live.mapNum == mapNum -> Offset(live.x.toFloat(), live.y.toFloat())
                 else -> null
             }
-            target to LightCompanion.on
+            target to ReduceMotion.still
         }.collectLatest { (target, light) ->
             if (target == null) return@collectLatest
             val from = anim.value

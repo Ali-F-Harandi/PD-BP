@@ -24,6 +24,7 @@ need. For one feature, `grep -n "FEATURE NAME" docs/notes/*.md` and read around 
 | Colours, VIEW, themes, fonts, skins, DARK MODE, CUSTOMIZE | `look-themes` |
 | A SETTINGS row or page, key capture, per-game settings | `settings` |
 | HUD, STATUS BAR, QUICK MENU | `hud-quickmenu` |
+| GAME FONT, READ ALOUD, high contrast | `accessibility` |
 | A gameplay helper (QUALITY OF LIFE, cheats, PLAYER LOOK, LINK PLAY) | `helpers` |
 | USE / GIVE, PC, FLY, FREE FLIGHT | `field-items-fly` |
 | Speed, FF, music, clicks | `speed-sound` |
@@ -49,6 +50,8 @@ later change would trip on, not a log of what was done.
 The user's limit goes mostly on context re-read with every request, and time goes on waiting (measured 2026-12-21).
 
 - Keep output small: `grep`, `sed -n` ranges, `| tail -20`, `git diff --stat` first. Send a long log to a file and read its end.
+- A one-line change in `shared/` compiles in seconds only with `-Pquick --tests ...` or `-Pfast` (a debug build while working:
+  `./gradlew :app:assembleDebug -Pfast`); without them ~100 s. Never `-Pfast` for a merge, a beta or a release.
 - A build or suite over a minute runs in the background, and you're told when it ends. Don't poll it with `sleep` loops.
 - Put related commands in one call. Don't read a file again that you just edited.
 - A subagent loads all of this again: use one for wide searches or truly parallel work, not for a few commands.
@@ -65,7 +68,7 @@ The user's limit goes mostly on context re-read with every request, and time goe
 - **Commits carry no Claude / Anthropic attribution** (no `Co-Authored-By`, no "Generated with", never authored as Claude): the
   user's firm rule. A `commit-msg` hook rejects them, never bypass it.
 - New bundled code, fonts or data go into NOTICE and the LICENSES page.
-- Never push `refs/backup/pre-clean-tags/*` (old tags with RAM dumps). The cloud's server, rules and web pages are a private repo:
+- Never push `refs/backup/pre-clean-tags/*` (old tags with RAM dumps). The co-op relay, and the cloud's server, rules and web pages, are private repos:
   never add them here, never deploy Firestore's rules or `functions:cloud` from here.
 - Exported activities and the updater are an attack surface: read `project-rules` before touching them.
 
@@ -109,7 +112,8 @@ The user's rule (2026-12-21): test what you touched while working, and the whole
 2. **Before a commit**: the named tests for everything the change touched, new ones included, once. `make gen-check` if a
    generator's input or output changed (`gamedata/`, `support/`, `Tr*.kt`, `BlockedGames.kt`, patches, generated files), and
    `make docs-check` if the manual did. `BestEffortTest` by name if detection changed. Not the whole quick suite.
-3. **At the merge**: the whole `make test-quick`, once, on the merged or rebased result.
+3. **At the merge**: the whole `make test-quick`, once, on the merged or rebased result. It compiles everything again and leaves out
+   only the slow ROM tests whose own code is unchanged since they passed (it names them). **Any beta or release build: `make test-quick SLOW=1`**, which leaves none out, wherever a step says `make test-quick`.
 4. **Full runs only with the user's OK**, saying why: `make test`, `make check`, `make test-roms`, `testDebugUnitTest` without
    `-Pquick`, every Paparazzi class, the whole ui-preview suites (`render` with no `-Ponly`, `stress`, `docsSearchCheck`,
    `keyedStateCheck`, `docsShots`). Releases run them.

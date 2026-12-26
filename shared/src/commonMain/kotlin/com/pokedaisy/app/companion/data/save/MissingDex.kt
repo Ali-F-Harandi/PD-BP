@@ -68,6 +68,8 @@ object MissingDex {
             val regional = !editor.nationalDex && editor.game.regional.isNotEmpty()
             editor.dexSpecies().map { if (regional) editor.game.regional[it] to it else it to it }.sortedBy { it.first }
         }
+        is Gen6SaveEditor -> (1..editor.game.layout.lastSpecies).map { it to it }
+        is GbSaveEditor -> (1..editor.game.speciesCount).map { it to it }
         else -> emptyList()
     }
 
@@ -84,6 +86,8 @@ object MissingDex {
             ?.let { editor.caught(it) } == true
         is Gen4SaveEditor -> editor.caughtInDex(national)
         is Gen5SaveEditor -> editor.caughtInDex(national)
+        is Gen6SaveEditor -> editor.caughtInDex(national)
+        is GbSaveEditor -> editor.caughtInDex(national)
         else -> true
     }
 
@@ -126,7 +130,8 @@ object MissingDex {
     private val DIRECT = setOf(Way.TRADE, Way.PAL_PARK, Way.POKE_TRANSFER)
 
     /** Two saves of one generation: they trade with each other. */
-    private fun sameGeneration(a: TradeSide, b: TradeSide) = a.rules == b.rules
+    private fun sameGeneration(a: TradeSide, b: TradeSide) = a.rules == b.rules &&
+        (a.editor as? Gen6SaveEditor)?.game?.layout?.generation == (b.editor as? Gen6SaveEditor)?.game?.layout?.generation
 
     private fun owned(e: MonSaveEditor): List<Triple<MonRef, SaveMon, Int>> {
         val d = e.data
@@ -148,6 +153,11 @@ object MissingDex {
                 (Gen4Trade.blocker(mon, src, to) ?: Gen4Trade.partyBlocker(src, at)) to Way.TRADE
             a is Gen5SaveEditor && b is Gen5SaveEditor ->
                 (Gen5Trade.blocker(mon, src, to) ?: Gen5Trade.partyBlocker(src, at)) to Way.TRADE
+            // Gen 6 and Gen 7 don't trade with each other, and a signed save takes nothing.
+            a is Gen6SaveEditor && b is Gen6SaveEditor -> if (a.game.layout.generation != b.game.layout.generation) null
+                else (Gen6Trade.linkBlocker(src, to) ?: Gen6Trade.blocker(mon, src, to) ?: Gen6Trade.partyBlocker(src, at)) to Way.TRADE
+            a is GbSaveEditor && b is GbSaveEditor ->
+                (GbTrade.blocker(mon, src, to) ?: GbTrade.partyBlocker(src, at)) to Way.TRADE
             a is Gen4SaveEditor && b is Gen5SaveEditor -> {
                 val why = if (at is MonRef.Party) tr("Poké Transfer takes Pokémon from the PC: put it in a box first")
                     else PokeTransfer.blocker(mon as Gen4BoxMon, a.game) ?: PokeTransfer.linkBlocker(a, src.label, b, to.label)

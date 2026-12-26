@@ -1,0 +1,42 @@
+# Pokemon Light and Shadow (v2.0.4): trainer 938 (MACE: three Pokemon). His first one's HP is poked to 1, the lead's Speed to
+# 999 and its first move to one that never misses; it faints, and the dump is at MACE is about to send out his third
+# (gBattleStruct + 0xE5 + 1 = 2).
+wait 600
+press START
+wait 140
+press START
+wait 200
+press A
+wait 200
+press A
+wait 400
+poke32 0x0203FC00 0xAA00345C
+poke32 0x0203FC04 0x00000003
+poke32 0x0203FC08 0xD2906000
+poke32 0x0203FC0C 0x00000008
+poke32 0x0203FC10 0x00000000
+poke32 0x0203FC14 0x00000000
+poke32 0x0203FC18 0x00000000
+poke32 0x0203FC1C 0x00000000
+poke32 0x0203FC20 0x00000000
+poke32 0x0203FC24 0x00000000
+poke32 0x0203FC28 0x00000200
+call 0x081f3e09 0x0203FC00
+wait 300
+press A
+wait 300
+press A
+wait 300
+poke16 0x02000428 129
+poke16 0x020004CE 1
+poke16 0x02000422 999
+press A
+wait 60
+press A
+wait 300
+press B
+wait 150
+press B
+wait 150
+press B
+wait 150

@@ -1,7 +1,7 @@
 # Co-op link, joined battles, cloud sync, friends and trades
 
 **Co-op link** (`companion/coop/`; docs/DEVELOPMENT.md's "Co-op connection"): pure Kotlin, no native code - `RelayCoopTransport` over
-our own WebSocket relay (`server/coop-relay/`, a separate Kotlin / JVM program on Java-WebSocket, never in the APK; its README covers deploying it) plus direct
+our own WebSocket relay (a separate program, never in the APK, in a private repo since 2026-12-22: never add it here; `app/src/relayTest` runs only where its checkout is found) plus direct
 TCP and Android NSD on the same Wi-Fi, every path carrying a Noise IK channel (`CoopChannel`, `Noise_IK_25519_AESGCM_SHA256`, Bouncy
 Castle's X25519), poll-based (`poll()`); nothing from the network reaches game memory (`CoopSafetyTest`); pairs per save
 (`CoopSaveId`), English Emerald (German, BPED: seeing each other only), refused with cheats loaded; the relay URL (`COOP_RELAY_URL`) is a build secret, never committed,

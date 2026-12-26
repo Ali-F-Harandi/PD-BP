@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Generates the names of Pokémon Unbound v2.1.1.1's French, Italian and Spanish translations
+"""Generates the names of Pokémon Unbound v2.1.1.1's French, Italian, Spanish and German translations
 (fan translations of the same release: French sha1 0ce2a880..., Italian v7 sha1
-8114e0f8..., Spanish v1.25 "No ZA" sha1 e7573638..., all 32 MB BPRE) from the ROM the user owns (nothing is downloaded),
+8114e0f8..., Spanish v1.25 "No ZA" sha1 e7573638..., German port
+v2.1.3 sha1 945c6532... and v2.0.0 sha1 8f47e435..., all 32 MB BPRE) from the ROM the user owns (nothing is downloaded),
 so the companion shows its names in the translation's language, like the
 other-language Emeralds. The ROM's sha1 picks the language.
 
     scripts/gen_unbound_fr_tables.py <french, italian or spanish rom.gba> [<english rom.gba>]
 
-Writes shared/src/commonMain/kotlin/.../companion/data/UnboundText{Fr,It,Es}Gen.kt: species,
+Writes shared/src/commonMain/kotlin/.../companion/data/UnboundText{Fr,It,Es,De}Gen.kt: species,
 move, item, nature and map section names by Unbound's own ids (the translation keeps every
 id, table and RAM address of the English release - it rewrote text in place or
 repointed it). Item descriptions aren't written: the app reads them from the
@@ -38,6 +39,10 @@ table in place (moves English's own, to 922: past it the table runs into other t
 only the text's strings repointed. The other build adds Legends Z-A's Mega Evolutions
 and moves the species, base stats, icons and items with them: its names are written in full (EsZa).
 
+The German translation (its "2.1.1.1 DE Port") is "No ZA"'s case too: every table in place, moves to 922. v2.0.0 and
+v2.1.3 differ in three item names and one place name only, so one set of tables covers both: given v2.0.0's ROM this only checks that.
+(v2.1.3 loads the map names through code of its own; the pointer table is still English's, in place.)
+
 The English unofficial patch "Unbound ZA Megas" v1.2 (Alphapenguin42's, over English v2.1.1.1: sha1 5a435448...) adds the
 same forms and Mega Stones at the same addresses as the Spanish ZA build, in English. English Unbound's names are the
 app's own bundled tables, so for it this writes only what the patch added (UnboundTextZaGen.kt: the names that differ
@@ -56,6 +61,10 @@ OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shared
 SHA1 = "0ce2a880aa097f1dce4e1db8ee513d0e82d15859"
 IT_SHA1 = "8114e0f81eb3581f699c74a5891c7b75a130269d"
 ES_SHA1 = "e7573638cd25aa455b933090775de42338a0dcd7"
+DE_SHA1 = "945c6532be1a1bc066b09f37055d8e112c2d685d"
+DE_V200_SHA1 = "8f47e43555917e33823d3f69efb1b765f9db0896"  # the older port: DE_SHA1's names but for the ones below
+DE_V200_MAPSECS = {133: "Schattenbau"}
+DE_V200_ITEMS = {210: "Spitzschnab.", 219: "Muschelglock", 458: "Aerodactylon."}
 # The other Spanish v1.25 build, with Legends Z-A's Mega Evolutions: 43 forms in species 254-276 (empty slots in the
 # others) and 1294-1313, 38 Mega Stones in item slots 729-766, so its species names, base stats and gItems moved (every
 # other name table stayed at English's address). Its types for the added forms are written too (SPECIES_INFO_ZA).
@@ -83,6 +92,8 @@ LANGS = {
     SHA1: ("Fr", MOVES_FR, MOVES_FR_LAST, LANG_CHARS["fr"], "FR"),
     IT_SHA1: ("It", MOVES_EN, MOVES_IT_LAST, LANG_CHARS["it"], "IT (Italian v7)"),
     ES_SHA1: ("Es", MOVES_EN, MOVES_ES_LAST, LANG_CHARS["es"], "ES (Spanish v1.25, No ZA)"),
+    DE_SHA1: ("De", MOVES_EN, MOVES_ES_LAST, LANG_CHARS["de"], "DE (German v2.1.3)"),
+    DE_V200_SHA1: ("De", MOVES_EN, MOVES_ES_LAST, LANG_CHARS["de"], "DE (German v2.0.0)"),
     ES_ZA_SHA1: ("EsZa", MOVES_EN, MOVES_ES_LAST, LANG_CHARS["es"], "ES (Spanish v1.25)"),
 }
 
@@ -211,6 +222,13 @@ def main():
         assert species[254] == "Clefable" and species[1313] == "Magearna" and moves[33] == "Placaje"
         assert item_names[13] == "Poción" and item_names[729] == "Dragonitita" and item_names[766] == "Magearnita"
         assert natures[0] == "Fuerte" and mapsecs[0x59] == "Pueblo Bellin"
+    elif sfx == "De":
+        assert species[1] == "Bisasam" and species[252] == "Ei" and species[989] == "Typ:Null"
+        assert moves[1] == "Klaps" and moves[33] == "Tackle" and moves[45] == "Heuler" and moves[922] == "Rapid Flow"
+        assert item_names[13] == "Trank" and item_names[86] == "Schutz" and item_names[348] == "Kostümbox"
+        assert natures[0] == "Robust" and natures[24] == "Kauzig"
+        assert mapsecs[0x59] == "Bellinburg" and mapsecs[0x61] == "Indigo Plateau"
+        assert all((item_names[i] == n) == (sha == DE_V200_SHA1) for i, n in DE_V200_ITEMS.items())
     elif sfx == "Es":
         assert species[1] == "Bulbasaur" and species[252] == "Huevo" and species[989] == "CódigoCero"
         assert moves[1] == "Destructor" and moves[33] == "Placaje" and moves[45] == "Gruñido" and moves[922] == "Gig. Fluido"
@@ -254,6 +272,13 @@ def main():
                "".join(f"    {i} to SpeciesTypes({d[SPECIES_INFO_ZA - B + 28 * i + 6]}, {d[SPECIES_INFO_ZA - B + 28 * i + 7]}),\n"
                        for i in ZA_FORMS) + ")\n")
     path = os.path.join(OUT_DIR, f"UnboundText{sfx}Gen.kt")
+    if sha == DE_V200_SHA1:
+        want = open(path, encoding="utf-8").read()
+        lines = [(a, b) for a, b in zip(kt.splitlines(), want.splitlines(), strict=True) if a != b]
+        names = sorted(a for a, _ in lines if not a.startswith("//"))
+        assert names == sorted(f"        {i} to {kstr(n)}," for i, n in (*DE_V200_ITEMS.items(), *DE_V200_MAPSECS.items())), names
+        print(f"{label}: v2.1.3's names but for {len(names)}; nothing written")
+        return
     with open(path, "w", encoding="utf-8") as f:
         f.write(kt)
     print(f"wrote {os.path.relpath(path)}: {len(species)} species, {len(moves)} moves, {len(item_names)} items")

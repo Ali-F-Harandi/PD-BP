@@ -37,7 +37,7 @@ class NdsArtWhiteTest {
             // the pages: White's descriptions, everything else Black's
             val b = File(bDir, NdsArt.BLACK_DEX).readLines().map { it.split('\t') }
             val w = File(wDir, NdsArt.WHITE_DEX).readLines().map { it.split('\t') }
-            assertEquals(649, w.size)
+            assertEquals(649 + 18, w.size)                             // and a row a form (DsForms)
             fun noText(page: List<String>) = page.filterIndexed { i, _ -> i != 2 }
             assertEquals(b.map(::noText), w.map(::noText))
             assertNotEquals(b[494][2], w[494][2])   // SNIVY's entry

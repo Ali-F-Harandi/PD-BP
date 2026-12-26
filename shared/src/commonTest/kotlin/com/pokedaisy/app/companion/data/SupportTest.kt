@@ -46,7 +46,8 @@ class SupportTest {
         val android = assertNotNull(Support.whatWorks("Pokémon FireRed", null, SupportDevice.ANDROID))
         assertTrue("PARTY" in android.works)
         assertTrue("MISSIONS" in android.notInGame)
-        assertTrue(android.notHere.isEmpty(), "${android.notHere}")
+        // The computers' alone: Steam, and Discord's own program, are there.
+        assertEquals(listOf("ADD TO STEAM", "DISCORD STATUS"), android.notHere)
         val ios = assertNotNull(Support.whatWorks("Pokémon FireRed", null, SupportDevice.IOS))
         assertTrue("TWO SCREENS" in ios.notHere)
         assertEquals(android.total, ios.total)

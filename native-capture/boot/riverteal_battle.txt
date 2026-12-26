@@ -1,0 +1,23 @@
+# Pokémon RiverTeal (2026-12-07): riverteal.txt, then a scripted wild PIKACHU Lv5 (setwildbattle; dowildbattle; end)
+# run through retail's ScriptContext_SetupScript 0x08098EF9, which RiverTeal keeps; A through the intro text to the action menu.
+wait 300
+wait 200
+wait 300
+press START
+wait 60
+press A
+wait 120
+press A
+wait 300
+press B
+wait 20
+press B
+wait 20
+poke32 0x0203FF00 0x050019B6
+poke32 0x0203FF04 0x02B70000
+call 0x08098EF9 0x0203FF00
+wait 560
+press A
+wait 300
+press A
+wait 400

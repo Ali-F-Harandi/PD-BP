@@ -1,6 +1,7 @@
 // DS cart names and icons (core/pd_ds_art.c). PD_DS_ROM = a cart (read in place), PD_DS_GAME = its game code (IPKE),
 // PD_DS_ICONS = a folder for icon PNGs, PD_DS_SAVE = a save whose party is printed with names.
 #include "../core/pd_ds_art.h"
+#include "../core/pd_ds_cart.h"
 #include "../desktop/pd_png.h"
 
 #include <stdio.h>
@@ -345,6 +346,26 @@ int main(void) {
         CHECK(pd_ds_growth(a, 25) == 0 && pd_ds_growth(a, 143) == 5 && pd_ds_growth(a, 94) == 3 && pd_ds_growth(a, 1) == 3,
               "growth rates %d %d %d %d", pd_ds_growth(a, 25), pd_ds_growth(a, 143), pd_ds_growth(a, 94), pd_ds_growth(a, 1));
         CHECK(pd_ds_growth(a, 0) == -1 && pd_ds_growth(a, 494) == -1, "growth out of range");
+    }
+
+    // The save editor's stats for a form (Gen4GameData.stats on the app): Rotom's heat form and Deoxys's attack form take
+    // their own records, the plain species its own, a form the cart has no record of the species'.
+    struct pd_ds_cart* cart = pd_ds_cart_open(file_read, f, code && *code ? code : "IPKE");
+    CHECK(cart != NULL, "the cart opens");
+    if (cart) {
+        uint8_t b[6], own[6];
+        int g;
+        static const uint8_t HEAT[6] = { 50, 65, 107, 86, 105, 107 }, ATTACK[6] = { 50, 180, 20, 150, 180, 20 };
+        // Retail's numbering: Diamond / Pearl have Deoxys's and Wormadam's forms only; an hg-engine hack (Heartfelt Gold)
+        // numbers its records its own way, so every form there takes its species' stats.
+        bool retail = g5 || a->personal.count == 508 || a->personal.count == 501, dp = !g5 && a->personal.count == 501;
+        CHECK(pd_ds_cart_base_form(cart, 479, 0, b, &g) && pd_ds_cart_base(cart, 479, own, &g) && !memcmp(b, own, 6), "Rotom's own stats");
+        CHECK(pd_ds_cart_base_form(cart, 479, 1, b, &g) && !memcmp(b, retail && !dp ? HEAT : own, 6) && g == pd_ds_growth(a, 479),
+              "Rotom's heat form %d %d %d", b[0], b[1], b[2]);
+        CHECK(pd_ds_cart_base(cart, 386, own, &g) && pd_ds_cart_base_form(cart, 386, 1, b, &g) && !memcmp(b, retail ? ATTACK : own, 6),
+              "Deoxys's attack form %d %d", b[1], b[2]);
+        CHECK(pd_ds_cart_base_form(cart, 25, 3, b, &g) && pd_ds_cart_base(cart, 25, own, &g) && !memcmp(b, own, 6), "a form with no record");
+        pd_ds_cart_close(cart);
     }
 
     double t1 = now();

@@ -97,7 +97,12 @@ export function supportModel({ support, data, features, betaFeatures = null, rel
       if (!g.official) out.limit.hack = true;
       // A hack they read for a part of what it has: its party, bag and battles, and what goes with them.
       const reads = ds.reads?.[g.name], from = reads && stands(reads.since);
-      if (reads && from !== 'n') out.limit = { devices: ds.devices, state: 'basic', has: reads.has, without: reads.without, ...(from === 'b' && { beta: true }) };
+      if (reads && from !== 'n') {
+        // What a later release added: with the rest once it's out, `soon` while only a beta has it.
+        const added = (state) => Object.entries(reads.later ?? {}).filter(([v]) => stands(v) === state).flatMap(([, ids]) => ids);
+        const soon = added('b');
+        out.limit = { devices: ds.devices, state: 'basic', has: [...reads.has, ...added('y'), ...soon], soon, without: reads.without, ...(from === 'b' && { beta: true }) };
+      }
       if (out.limit.state === 'all') delete out.limit;
     }
     const mine = limits[g.name];

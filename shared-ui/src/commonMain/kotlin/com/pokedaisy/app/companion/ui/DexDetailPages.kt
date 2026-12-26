@@ -5,6 +5,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.pokedaisy.app.companion.data.MoveView
 import com.pokedaisy.app.companion.data.typeInText
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,13 +51,16 @@ import com.pokedaisy.app.companion.data.hasCatchSpots
 import com.pokedaisy.app.companion.data.hasEvolutions
 import com.pokedaisy.app.companion.data.hasLearnsets
 import com.pokedaisy.app.companion.data.itemName
-import com.pokedaisy.app.companion.data.lookupLocation
+import com.pokedaisy.app.companion.data.sectionName
 import com.pokedaisy.app.companion.data.lookupMove
 import com.pokedaisy.app.companion.data.speciesName
 import com.pokedaisy.app.companion.data.spriteAsset
 import com.pokedaisy.app.companion.data.typeName
 import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
+import com.pokedaisy.app.companion.CatchGames
+import com.pokedaisy.app.companion.NewFeatures
+import com.pokedaisy.app.companion.data.CatchIndex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.pokedaisy.app.companion.ui.theme.gbaFocusRing
@@ -73,23 +82,31 @@ fun dexSections(t: PokedexTables, g: GuideTables?): List<DexSection> = buildList
     add(DexSection.INFO)
     if (hasEvolutions(t)) add(DexSection.EVOLVE)
     // Without GuideTables (a DS game) the guide's own world lists its wild sets.
-    if (hasCatchSpots(g) || g == null && DexDetails.hasWorldSpots(dexWorld())) add(DexSection.AREA)
+    if (hasAreas(g) || CatchGames.source != null) add(DexSection.AREA)
     if (hasLearnsets(t, g)) add(DexSection.MOVES)
 }
 
+/** The running game's own places: its wild headers, or its guide world's. */
+private fun hasAreas(g: GuideTables?) = hasCatchSpots(g) || g == null && DexDetails.hasWorldSpots(CatchIndex.world())
+
 /** The section switcher: one chip per section in the tab bar's look, the open one white. */
 @Composable
-internal fun DexSectionChips(sections: List<DexSection>, selected: DexSection, small: GbaTextMetrics, onPick: (DexSection) -> Unit) {
+internal fun DexSectionChips(sections: List<DexSection>, selected: DexSection, small: GbaTextMetrics, onPick: (DexSection) -> Unit) =
+    DexChips(sections, selected, { it.label }, small, onPick = onPick)
+
+/** A row of chips, [label] in English. */
+@Composable
+internal fun <T> DexChips(choices: List<T>, selected: T, label: (T) -> String, small: GbaTextMetrics, badge: (T) -> String? = { null }, onPick: (T) -> Unit) {
     val u = small.u
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(u * 3)) {
-        sections.forEach { s ->
+        choices.forEach { s ->
             val on = s == selected
             val noRipple = remember { MutableInteractionSource() }
             val focused by noRipple.collectIsFocusedAsState()
             Box(
                 Modifier
                     // Shared out by the words' lengths: EVOLVE got INFO's room and was cut off on a narrow screen (the RG DS).
-                    .weight(tr(s.label).length + 2f)
+                    .weight(tr(label(s)).length + (if (badge(s) != null) 7f else 2f))
                     // The D-pad's focus (the companion's window), flush inside the chip's 3u corner, like the tab bar's.
                     .gbaFocusRing(focused, if (modernButtons) androidx.compose.foundation.shape.RoundedCornerShape(BUTTON_CORNER) else PixelRoundedShape(u * 3))
                     .drawBehind {
@@ -102,14 +119,17 @@ internal fun DexSectionChips(sections: List<DexSection>, selected: DexSection, s
                     .then(if (modernButtons) Modifier.padding(bottom = ModernButtons.lift) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                if (modernButtons) androidx.compose.runtime.CompositionLocalProvider(LocalButtonText provides true) {
-                    GbaText(tr(s.label), if (on) Color.White else ModernButtons.text, Color.Transparent, small)
-                } else GbaText(
-                    tr(s.label),
-                    if (on) OptionColors.value else OptionColors.label,
-                    if (on) OptionColors.valueShadow else OptionColors.labelShadow,
-                    small, bold = gameBoldLabels(),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (modernButtons) androidx.compose.runtime.CompositionLocalProvider(LocalButtonText provides true) {
+                        GbaText(tr(label(s)), if (on) Color.White else ModernButtons.text, Color.Transparent, small)
+                    } else GbaText(
+                        tr(label(s)),
+                        if (on) OptionColors.value else OptionColors.label,
+                        if (on) OptionColors.valueShadow else OptionColors.labelShadow,
+                        small, bold = gameBoldLabels(),
+                    )
+                    badge(s)?.let { OptionBadge(it, small, Modifier.padding(start = u * 4), fill = OptionColors.newBadge) }
+                }
             }
         }
     }
@@ -139,8 +159,8 @@ internal fun DexEvolveSection(
     }
     val list = rows
     when {
-        list == null -> Note(tr("LOADING..."), small)
-        list.isEmpty() -> Note(tr("Doesn't evolve."), small)
+        list == null -> DexNote(tr("LOADING..."), small)
+        list.isEmpty() -> DexNote(tr("Doesn't evolve."), small)
         else -> {
             val groups = remember(list) { list.groupBy { it.link.from }.toList() }
             LazyColumn(Modifier.fillMaxSize()) {
@@ -274,7 +294,7 @@ private fun regionName(id: Int): String =
 /** A region map section's name, as the MAP tab has it ("MAP 3.43" for a map with no section table). */
 private fun placeName(mapsec: Int): String =
     if (mapsec < 0) tr("MAP {0}", "${(-1 - mapsec) shr 8}.${(-1 - mapsec) and 0xFF}")
-    else placeText(lookupLocation(mapsec).mapSecName).ifBlank { tr("AREA {0}", mapsec) }
+    else placeText(sectionName(mapsec)).ifBlank { tr("AREA {0}", mapsec) }
 
 // ---- AREA --------------------------------------------------------------------
 
@@ -286,9 +306,24 @@ private class AreaPlace(val name: String, val lines: List<Pair<String, String>>)
  * eggs and trades from the GUIDE's area data.
  */
 @Composable
-internal fun DexAreaSection(g: GuideTables?, species: Int, m: GbaTextMetrics, small: GbaTextMetrics) {
+internal fun DexAreaSection(t: PokedexTables, g: GuideTables?, national: Int, species: Int, m: GbaTextMetrics, small: GbaTextMetrics, ui: DexUiState) {
+    if (CatchGames.source == null) return DexGameArea(g, species, m, small)
+    val here = remember(g) { hasAreas(g) }
+    val all = ui.allGames || !here
+    Column(Modifier.fillMaxSize()) {
+        // A game with no places of its own has only the other games' to show.
+        if (here) DexChips(listOf(false, true), all, { if (it) tk("ALL MY GAMES") else tk("THIS GAME") }, small,
+            badge = { if (it) NewFeatures.badge(NewFeatures.DEX_ALL_GAMES) else null }) { ui.allGames = it }
+        else GbaText(tr("ALL MY GAMES"), OptionColors.muted, OptionColors.mutedShadow, small)
+        Spacer(Modifier.height(small.u * 3))
+        Box(Modifier.fillMaxWidth().weight(1f)) { if (all) DexAllGames(t, national, m, small) else DexGameArea(g, species, m, small) }
+    }
+}
+
+@Composable
+private fun DexGameArea(g: GuideTables?, species: Int, m: GbaTextMetrics, small: GbaTextMetrics) {
     val game = com.pokedaisy.app.companion.data.activeGame
-    val world = if (g == null) dexWorld() else null
+    val world = if (g == null) CatchIndex.world() else null
     val spots by produceKeyedState(if (g != null) DexDetails.cachedCatchSpots(g, species) else world?.let { DexDetails.cachedWorldSpots(it, game, species) }, g, world, species) {
         if (value == null && species > 0) value = withContext(Dispatchers.IO) {
             if (g != null) DexDetails.catchSpots(g, species).orEmpty() else world?.let { DexDetails.worldCatchSpots(it, game, species) }.orEmpty()
@@ -296,12 +331,12 @@ internal fun DexAreaSection(g: GuideTables?, species: Int, m: GbaTextMetrics, sm
     }
     val list = spots
     if (list == null) {
-        Note(tr("Reading the map..."), small)
+        DexNote(tr("Reading the map..."), small)
         return
     }
     val places = remember(list, species, g) { areaPlaces(list, com.pokedaisy.app.companion.data.guideId(game, g), g == null, species) }
     if (places.isEmpty()) {
-        Note(tr("Not found in the wild."), small)
+        DexNote(tr("Not found in the wild."), small)
         return
     }
     // Nothing to tap: one D-pad stop that scrolls (the companion's window).
@@ -322,9 +357,11 @@ internal fun DexAreaSection(g: GuideTables?, species: Int, m: GbaTextMetrics, sm
     }
 }
 
-/** The running game's guide world, where its wild sets live outside the ROM tables (a DS game's). */
-private fun dexWorld(): com.pokedaisy.app.companion.data.GuideWorld? =
-    com.pokedaisy.app.companion.data.gameGuide(com.pokedaisy.app.companion.data.guideId(com.pokedaisy.app.companion.data.activeGame, null))?.world
+internal fun levelsLabel(min: Int, max: Int): String = if (min == max) tr("LV {0}", min) else tr("LV {0}", "$min-$max")
+
+/** " MORNING/DAY": the times a Pokémon is out, "" for all of them. */
+internal fun timesLabel(times: Int): String = if (times == 0) "" else " " + listOf(tr("MORNING"), tr("DAY"), tr("EVENING"), tr("NIGHT"))
+    .filterIndexed { i, _ -> times shr i and 1 != 0 }.joinToString("/")
 
 /** [byPlace]: the spots' sections are the area data's places (a guide world's: [areaSectionName]). */
 private fun areaPlaces(spots: List<CatchSpot>, guide: com.pokedaisy.app.companion.data.GuideId?, byPlace: Boolean, species: Int): List<AreaPlace> {
@@ -332,10 +369,8 @@ private fun areaPlaces(spots: List<CatchSpot>, guide: com.pokedaisy.app.companio
     val lines = LinkedHashMap<Int, MutableList<Pair<String, String>>>()
     spots.forEach { lines.getOrPut(it.mapsec) { ArrayList() } }
     for (s in spots.sortedBy { it.method.ordinal }) {
-        val lv = if (s.minLevel == s.maxLevel) tr("LV {0}", s.minLevel) else tr("LV {0}", "${s.minLevel}-${s.maxLevel}")
-        val times = if (s.times == 0) "" else " " + listOf(tr("MORNING"), tr("DAY"), tr("EVENING"), tr("NIGHT"))
-            .filterIndexed { i, _ -> s.times shr i and 1 != 0 }.joinToString("/")
-        lines.getOrPut(s.mapsec) { ArrayList() }.add(methodLabel(s.method) + times to "$lv  ${s.percent}%")
+        lines.getOrPut(s.mapsec) { ArrayList() }
+            .add(methodLabel(s.method) + timesLabel(s.times) to "${levelsLabel(s.minLevel, s.maxLevel)}  ${s.percent}%")
     }
     // Gifts, eggs and in-game trades for this species, from the GUIDE's per-area data.
     for ((sec, things) in guide?.let { allAreaThings(it) }.orEmpty()) {
@@ -355,7 +390,7 @@ private fun areaPlaces(spots: List<CatchSpot>, guide: com.pokedaisy.app.companio
     }
 }
 
-private fun methodLabel(m: WildMethod): String = when (m) {
+internal fun methodLabel(m: WildMethod): String = when (m) {
     WildMethod.GRASS -> tr("GRASS / CAVE")
     WildMethod.SURF -> tr("SURFING")
     WildMethod.ROCK_SMASH -> tr("ROCK SMASH")
@@ -371,12 +406,26 @@ private fun methodLabel(m: WildMethod): String = when (m) {
 
 private class DexMoves(val levelUp: List<LevelMove>, val teach: List<TeachMove>?)
 
-/** LEVEL UP (level, move, type), then TM / HM - or the expansion games' TM / TUTOR list, by name. */
+/** A move opened from the DEX's MOVES list: the entry's [species], the move and how it's learned there ([label]: LV 13,
+ * TM24), so BACK finds the row again. */
+data class DexMoveOpen(val species: Int, val move: Int, val label: String)
+
+/**
+ * LEVEL UP (level, move, type), then TM / HM - or the expansion games' TM / TUTOR list, by name. A tap on a move opens
+ * its page ([onOpen]: [DexMovePage]); every row is a D-pad stop (the companion's window), white while focused. [scroll]
+ * is kept by the entry, so the list comes back where it was; [returnTo] is the row a closed move page was opened from,
+ * which takes the focus back.
+ */
 @Composable
 internal fun DexMovesSection(
     t: PokedexTables, g: GuideTables?, species: Int, m: GbaTextMetrics, small: GbaTextMetrics,
     /** SPOILERS: the player's best level of it ([com.pokedaisy.app.companion.Spoilers.knownLevel]); moves past it are ???. */
     knownLevel: Int = 0,
+    scroll: LazyListState = rememberLazyListState(),
+    returnTo: DexMoveOpen? = null,
+    /** [returnTo]'s row has taken the focus back: done. */
+    onReturned: () -> Unit = {},
+    onOpen: ((DexMoveOpen) -> Unit)? = null,
 ) {
     val moves by produceKeyedState(
         DexDetails.cachedLevelUp(t, g, species)?.let { DexMoves(it, DexDetails.cachedTeachable(t, g, species)) }
@@ -389,32 +438,45 @@ internal fun DexMovesSection(
     }
     val mv = moves
     if (mv == null) {
-        Note(tr("LOADING..."), small)
+        DexNote(tr("LOADING..."), small)
         return
     }
     val expansionList = mv.teach?.all { it.label.isEmpty() } == true
     val teach = mv.teach?.let { list -> if (expansionList) list.sortedBy { lookupMove(it.move).name } else list }
-    // Nothing to tap: one D-pad stop that scrolls (the companion's window).
-    val scroll = rememberLazyListState()
-    LazyColumn(Modifier.fillMaxSize().dpadScroll(scroll, RectangleShape, small.lineHeight * 3), state = scroll) {
+    fun open(move: Int, label: String) = onOpen?.let { { it(DexMoveOpen(species, move, label)) } }
+    fun back(move: Int, label: String) = returnTo?.takeIf { it.species == species && it.move == move && it.label == label } != null
+    // Rows to tap: each a D-pad stop. Without them (nothing opens), one stop that scrolls, as before.
+    LazyColumn(Modifier.fillMaxSize().then(if (onOpen == null) Modifier.dpadScroll(scroll, RectangleShape, small.lineHeight * 3) else Modifier), state = scroll) {
         header(tr("LEVEL UP"), small)
-        if (mv.levelUp.isEmpty()) item { Note(tr("NONE"), small) }
+        if (mv.levelUp.isEmpty()) item { DexNote(tr("NONE"), small) }
         items(mv.levelUp) { lm ->
             val label = if (lm.level == 0) tr("EVO.") else tr("LV {0}", lm.level)
             // SPOILERS on HIDE: a move still to come is ???; a tap shows that one.
             if (com.pokedaisy.app.companion.Spoilers.moveAhead(species, lm.level, lm.move, knownLevel)) {
                 HiddenMoveLine(label, small) { com.pokedaisy.app.companion.Spoilers.reveal(com.pokedaisy.app.companion.Spoilers.moveKey(species, lm.level, lm.move)) }
-            } else MoveLine(label, lm.move, small)
+            } else MoveLine(label, lm.move, small, back(lm.move, label), onReturned, open(lm.move, label))
         }
         when {
-            teach == null -> item { Note(tr("This game's TMs aren't read yet: level-up moves only."), small, Modifier.padding(top = small.u * 6)) }
+            teach == null -> item { DexNote(tr("This game's TMs aren't read yet: level-up moves only."), small, Modifier.padding(top = small.u * 6)) }
             else -> {
                 header(if (expansionList) tr("TM / TUTOR") else tr("TM / HM"), small)
-                if (teach.isEmpty()) item { Note(tr("NONE"), small) }
-                items(teach) { tm -> MoveLine(tm.label, tm.move, small) }
+                if (teach.isEmpty()) item { DexNote(tr("NONE"), small) }
+                items(teach) { tm -> MoveLine(tm.label, tm.move, small, back(tm.move, tm.label), onReturned, open(tm.move, tm.label)) }
             }
         }
     }
+}
+
+/**
+ * The DEX's page for one move ([open], tapped in MOVES): the summary's move panel ([MoveFacts]) for the move itself, its
+ * PP the move's own, with how this Pokémon learns it. Its heading and BACK go back to the list.
+ */
+@Composable
+internal fun DexMovePage(open: DexMoveOpen, m: GbaTextMetrics, small: GbaTextMetrics, onBack: () -> Unit) {
+    CompanionBackHandler(onBack = onBack)
+    val info = lookupMove(open.move)
+    val mv = MoveView(info.name, typeName(info.type), 0, info.power, id = open.move)
+    MoveFacts(mv, m, small, Modifier.fillMaxSize(), ownPp = false, learned = open.label.takeIf { it.isNotEmpty() }, onBack = onBack)
 }
 
 private fun LazyListScope.header(text: String, small: GbaTextMetrics) = item {
@@ -422,12 +484,27 @@ private fun LazyListScope.header(text: String, small: GbaTextMetrics) = item {
     GbaText(text, OptionColors.muted, OptionColors.mutedShadow, small, Modifier.padding(top = small.u * 4, bottom = small.u * 2))
 }
 
+/** A move in the list: a tap opens its page ([onClick], null = plain). White while the D-pad is on it; [refocus] takes
+ * the focus back (the row a move page was opened from). */
 @Composable
-private fun MoveLine(label: String, move: Int, small: GbaTextMetrics) {
+private fun MoveLine(
+    label: String, move: Int, small: GbaTextMetrics, refocus: Boolean = false, onRefocused: () -> Unit = {}, onClick: (() -> Unit)? = null,
+) {
     val u = small.u
     val info = lookupMove(move)
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val focus = remember { FocusRequester() }
+    if (refocus && onClick != null) LaunchedEffect(Unit) {
+        runCatching { focus.requestFocus() }
+        onRefocused()
+    }
     Row(
-        Modifier.fillMaxWidth().drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 0f) }.padding(vertical = u * 2),
+        Modifier.fillMaxWidth()
+            .background(if (focused) OptionColors.rowSelected else Color.Transparent)
+            .drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 0f) }
+            .then(if (onClick != null) Modifier.focusRequester(focus).soundClickable(interactionSource = source, indication = null, onClick = onClick) else Modifier)
+            .padding(vertical = u * 2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 40 GBA pixels, as wide again as a game's font is drawn larger (Gen 1's 9/7): "LV 13" kept off the name.
@@ -438,12 +515,17 @@ private fun MoveLine(label: String, move: Int, small: GbaTextMetrics) {
     }
 }
 
-/** A move still to come (SPOILERS on HIDE): its level and ???, a tap shows it. */
+/** A move still to come (SPOILERS on HIDE): its level and ???, a tap shows it. White while the D-pad is on it. */
 @Composable
 private fun HiddenMoveLine(label: String, small: GbaTextMetrics, onShow: () -> Unit) {
     val u = small.u
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
     Row(
-        Modifier.fillMaxWidth().drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 0f) }.soundClickable(onClick = onShow)
+        Modifier.fillMaxWidth()
+            .background(if (focused) OptionColors.rowSelected else Color.Transparent)
+            .drawBehind { drawRowDivider(OptionColors.divider, u.toPx(), 0f) }
+            .soundClickable(interactionSource = source, indication = null, onClick = onShow)
             .padding(vertical = u * 2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -454,6 +536,6 @@ private fun HiddenMoveLine(label: String, small: GbaTextMetrics, onShow: () -> U
 }
 
 @Composable
-private fun Note(text: String, small: GbaTextMetrics, modifier: Modifier = Modifier) {
+internal fun DexNote(text: String, small: GbaTextMetrics, modifier: Modifier = Modifier) {
     GbaText(text, OptionColors.muted, OptionColors.mutedShadow, small, modifier.padding(top = small.u * 2), maxLines = 3)
 }

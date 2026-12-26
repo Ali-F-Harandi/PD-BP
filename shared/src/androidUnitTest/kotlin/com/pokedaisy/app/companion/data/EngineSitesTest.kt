@@ -42,6 +42,8 @@ class EngineSitesTest {
     @Test fun wishes() = agrees("Pokemon Wishes of Tomorrow (v1.2.6).gba", NATIVE_WISHES, 17)
     @Test fun wishesV132() = agrees("Pokemon Wishes of Tomorrow (v1.3.2).gba", NATIVE_WISHES_V1_3_2, 17)
     @Test fun wishesV130() = agrees("Pokemon Wishes of Tomorrow (v1.3.0).gba", NATIVE_WISHES_V1_3_0, 17)
+    @Test fun lightAndShadow() = agrees("Pokemon Light and Shadow (v2.0.4).gba", NATIVE_LIGHT_AND_SHADOW, 15)
+    @Test fun wildIndigo() = agrees("Pokemon Wild Indigo (v1.0.2).gba", NATIVE_WILD_INDIGO, 15)
     @Test fun lazarus() = agrees("Pokemon Lazarus (v2.0).gba", NATIVE_LAZARUS, 16)
     @Test fun imperium() = agrees("Pokemon Emerald Imperium (v1.3.1).gba", NATIVE_IMPERIUM, 16)
 

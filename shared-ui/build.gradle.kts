@@ -83,4 +83,6 @@ tasks.withType<KotlinNativeSimulatorTest>().configureEach {
     }
     environment("PK_SHADER_DIR", shaders)
     environment("SIMCTL_CHILD_PK_SHADER_DIR", shaders)
+    // The player's own Game Boy carts and saves (RED.gb + RED.sav, ...), for IosGameBoySaveTest; without it, that part doesn't run.
+    System.getenv("PK_GB_DIR")?.takeIf { it.isNotBlank() }?.let { environment("SIMCTL_CHILD_PK_GB_DIR", it) }
 }

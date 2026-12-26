@@ -138,12 +138,15 @@ class SaveTradeJournalTest {
         }
         assertIs<SaveEditFiles.Result.Failed>(crashed.trade(a, b))
         assertTrue(journalSeen)
-        assertTrue(fs.exists(file))
+        // Both sides written: the journal under its second name, the states still to do.
+        val done = file.parent!! / "${file.name}.done"
+        assertTrue(fs.exists(done))
+        assertFalse(fs.exists(file))
         assertTrue(fs.exists(first.freshBootFile))
         assertFalse(fs.exists(second.freshBootFile))
 
         assertTrue(host(Path::writeBytes).recover())
-        assertFalse(fs.exists(file))
+        assertFalse(fs.exists(file) || fs.exists(done))
         for (state in states.values) {
             assertNull(StateResume.stage(state))
             assertFalse(fs.exists(state.resumeFile))

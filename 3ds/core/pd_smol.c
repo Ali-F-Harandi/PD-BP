@@ -1,6 +1,7 @@
 #include "pd_smol.h"
 #include "../../shared/src/commonMain/cpp/pk_rom_touch.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #define TABLE 64
@@ -52,11 +53,17 @@ static int next(struct reader* r, const struct tans* table) {
     return t.sym;
 }
 
-// Runs the instruction bytes `lo` over the symbols into words[] (static, shared); the u16 count, or -1 if malformed.
-// imageSize is 14 bits, so a blob can decode to 16383 * 4 = 65532 bytes: 32766 u16s, plus the one the loop can add.
-static uint16_t words[32768];
+// One decode's buffers, its own: the ROMs' scan decodes on its thread while the companion does on the game's. 106 KB, too
+// much for a thread's stack. imageSize is 14 bits, so a blob can decode to 16383 * 4 = 65532 bytes: 32766 u16s, plus the
+// one the loop can add.
+struct work {
+    uint8_t lo[LO_MAX];
+    uint16_t sym[SYM_MAX];
+    uint16_t words[32768];
+};
 
-static size_t instructions(const uint8_t* lo, size_t loSize, const uint16_t* sym, size_t symSize, size_t outBytes) {
+// Runs the instruction bytes `lo` over the symbols into words[]; the u16 count, or -1 if malformed.
+static size_t instructions(const uint8_t* lo, size_t loSize, const uint16_t* sym, size_t symSize, uint16_t* words, size_t outBytes) {
     // lo holds (length, offset) pairs, 7 bits per byte + continue bit. A nonzero length emits one symbol, then copies
     // `length` values from `offset` back (1 = a run); length 0 emits `offset` literal symbols.
     size_t cap = outBytes / 2 + 1, n = 0, i = 0, si = 0;
@@ -92,9 +99,9 @@ bool pd_is_smol(const uint8_t* src, size_t avail) {
     return avail >= 8 && (src[0] & 0x0F) >= 1 && (src[0] & 0x0F) <= 6;
 }
 
-size_t pd_smol(const uint8_t* src, size_t avail, uint8_t* out, size_t outCap) {
-    static uint8_t lo[LO_MAX];
-    static uint16_t sym[SYM_MAX];
+static size_t smol(struct work* k, const uint8_t* src, size_t avail, uint8_t* out, size_t outCap) {
+    uint8_t* lo = k->lo;
+    uint16_t *sym = k->sym, *words = k->words;
     bool ok = true;
     pk_rom_touch(src, avail < 8 ? avail : 8);
     uint32_t h0 = rd32(src, avail, 0, &ok), h1 = rd32(src, avail, 4, &ok);
@@ -152,7 +159,7 @@ size_t pd_smol(const uint8_t* src, size_t avail, uint8_t* out, size_t outCap) {
         memcpy(lo, src + leftover, loSize);
     }
 
-    size_t n = instructions(lo, loSize, sym, symSize, outBytes);
+    size_t n = instructions(lo, loSize, sym, symSize, words, outBytes);
     if (n == (size_t) -1) return 0;
     memset(out, 0, outBytes);
     for (size_t w = 0; w < n && w < outBytes / 2; w++) {
@@ -162,12 +169,19 @@ size_t pd_smol(const uint8_t* src, size_t avail, uint8_t* out, size_t outCap) {
     return outBytes;
 }
 
+size_t pd_smol(const uint8_t* src, size_t avail, uint8_t* out, size_t outCap) {
+    struct work* k = malloc(sizeof *k);
+    const size_t n = k ? smol(k, src, avail, out, outCap) : 0;
+    free(k);
+    return n;
+}
+
 // Mode 8, SmolDecompressTilemap: u32 mode:4 | tilemapSize:14 | symSize:14 and a u32 instruction-byte count, then the raw
 // u16 symbols (padded to a word) and the instruction bytes. The decoded u16s are deltas: each tile entry is the
 // running sum of them.
-size_t pd_smol_tilemap(const uint8_t* src, size_t avail, uint8_t* out, size_t outCap) {
-    static uint8_t lo[LO_MAX];
-    static uint16_t sym[SYM_MAX];
+static size_t smol_tilemap(struct work* k, const uint8_t* src, size_t avail, uint8_t* out, size_t outCap) {
+    uint8_t* lo = k->lo;
+    uint16_t *sym = k->sym, *words = k->words;
     bool ok = true;
     pk_rom_touch(src, avail < 8 ? avail : 8);
     uint32_t h0 = rd32(src, avail, 0, &ok), h1 = rd32(src, avail, 4, &ok);
@@ -179,7 +193,7 @@ size_t pd_smol_tilemap(const uint8_t* src, size_t avail, uint8_t* out, size_t ou
     pk_rom_touch(src, loAt + loSize);
     for (size_t i = 0; i < symSize; i++) sym[i] = (uint16_t) (src[8 + 2 * i] | src[9 + 2 * i] << 8);
     memcpy(lo, src + loAt, loSize);
-    size_t n = instructions(lo, loSize, sym, symSize, size);
+    size_t n = instructions(lo, loSize, sym, symSize, words, size);
     if (n == (size_t) -1) return 0;
     memset(out, 0, size);
     unsigned acc = 0;
@@ -189,4 +203,11 @@ size_t pd_smol_tilemap(const uint8_t* src, size_t avail, uint8_t* out, size_t ou
         out[2 * w + 1] = (uint8_t) (acc >> 8);
     }
     return size;
+}
+
+size_t pd_smol_tilemap(const uint8_t* src, size_t avail, uint8_t* out, size_t outCap) {
+    struct work* k = malloc(sizeof *k);
+    const size_t n = k ? smol_tilemap(k, src, avail, out, outCap) : 0;
+    free(k);
+    return n;
 }

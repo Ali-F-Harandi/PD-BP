@@ -1,0 +1,16 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon RiverTeal, its 2026-12-07 build (32 MB, BPEE rev 0, sha1 2a15013b…; the game names no version, only that
+# date): retail Emerald edited in place, no source. Retail's code (the battle handlers byte for byte at retail's
+# addresses) and RAM: every literal pool loading gPlayerParty / gSaveBlock1Ptr / gMain / gMapHeader / gObjectEvents /
+# gBagPockets / the battle globals still names retail's address, and retail Emerald's save loads in it (the `riverteal`
+# capture). Its own region is written over retail's tables in place (map section names and boxes, the cursor grid, the
+# region map's art: RIVERTEAL_TEXT, MapSecDataRiverTealGen.kt, RomArt's RT_REGION_*); what its literal pools moved:
+# gTrainers (0x08FF2000) and gWildMonHeaders (0x08F91540), in GUIDE_TABLES_RIVERTEAL.
+[config.riverteal]
+base = 'emerald_retail'
+# BOXES: retail's (gPokemonStoragePtr = gSaveBlock2Ptr + 4; the `riverteal` capture's boxes read, checksums good).
+pokemonStoragePtr = 0x03005D94
+gameCode = { ref = 'RIVERTEAL_TEXT' }
+guideTables = 'GUIDE_TABLES_RIVERTEAL'
+trainerCard = 'TRAINER_CARD_RIVERTEAL'

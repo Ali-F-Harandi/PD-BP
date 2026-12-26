@@ -1,6 +1,7 @@
 // BATTLE's touch controls (BattleControlsScreen.kt): the party-health strips, INFO / SUGGESTIONS, and over them the
 // game's own menu as big buttons - FIGHT, then BAG / RUN / POKéMON, or the move grid, or the party to send in. A tap
 // presses the game's own buttons (pd_binput.c); only while it's the player's turn.
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -45,7 +46,8 @@
 #define GAP 4
 
 // The Game Boy games' windows have no shadows: their buttons are plain text boxes, ink on paper (Gen1ActionButtons).
-#define GB_LOOK (pd_cur->titleShadow == PD_NO_SHADOW)
+// A Game Boy game's windows (pd_gb_look): not "titles without a shadow", which MODERN's are too.
+#define GB_LOOK (pd_gb_look != 0)
 
 static uint32_t mix(uint32_t a, uint32_t b, int pct) {
     uint32_t out = 0;
@@ -56,15 +58,20 @@ static uint32_t mix(uint32_t a, uint32_t b, int pct) {
     return out;
 }
 
+static uint32_t savedNone;
+
 void ui_fade_rect(struct pd_canvas* c, const uint32_t* before, int x, int y, int w, int h, int alpha) {
-    for (int yy = 0; yy < h; yy++) {
-        int sy = y + yy;
-        if (sy < c->cy0 || sy >= c->cy1) continue;
-        for (int xx = 0; xx < w; xx++) {
-            int sx = x + xx;
-            if (sx < c->cx0 || sx >= c->cx1) continue;
-            uint32_t* d = &c->px[sy * c->w + sx];
-            uint32_t out = 0, was = before[yy * w + xx];
+    // [before]: the area's pixels (w * s by h * s, pd_canvas_read's).
+    const int s = pd_scale_of(c), W = w * s, row = c->w * s;
+    if (!before || before == &savedNone) return;
+    for (int yy = 0; yy < h * s; yy++) {
+        int sy = y * s + yy;
+        if (sy < c->cy0 * s || sy >= c->cy1 * s) continue;
+        for (int xx = 0; xx < W; xx++) {
+            int sx = x * s + xx;
+            if (sx < c->cx0 * s || sx >= c->cx1 * s) continue;
+            uint32_t* d = &c->px[sy * row + sx];
+            uint32_t out = 0, was = before[yy * W + xx];
             for (int sh = 0; sh <= 16; sh += 8) {
                 uint32_t a = (*d >> sh) & 0xFF, b = (was >> sh) & 0xFF;
                 out |= ((a * (uint32_t) alpha + b * (255 - (uint32_t) alpha)) / 255) << sh;
@@ -74,20 +81,22 @@ void ui_fade_rect(struct pd_canvas* c, const uint32_t* before, int x, int y, int
     }
 }
 
-static uint32_t saved[PD_UI_WIDTH * PD_UI_HEIGHT];
+static uint32_t* saved;
+static size_t savedCap;
 
 static void save_rect(const struct pd_canvas* c, int x, int y, int w, int h) {
-    for (int yy = 0; yy < h; yy++) {
-        for (int xx = 0; xx < w; xx++) {
-            int sx = x + xx, sy = y + yy;
-            saved[yy * w + xx] = sx >= 0 && sx < c->w && sy >= 0 && sy < c->h ? c->px[sy * c->w + sx] : 0;
-        }
+    if (!pd_scratch(&saved, &savedCap, pd_area_pixels(c, w, h))) { // no room: nothing faded
+        free(saved);
+        saved = NULL;
+        savedCap = 0;
+        return;
     }
+    pd_canvas_read(c, x, y, w, h, saved);
 }
 
 const uint32_t* ui_save_rect(const struct pd_canvas* c, int x, int y, int w, int h) {
     save_rect(c, x, y, w, h);
-    return saved;
+    return saved ? saved : &savedNone;
 }
 
 // HeartGold's button (PlatinumButton): a thick dark outline, a thin white ring, then [fill] over [frame] (drawTwoTone). A Game
@@ -145,12 +154,20 @@ static int fit_scale(const char* text, int w, int max) {
     return s;
 }
 
+// A battle word's scale for a button [h] tall: its capitals (9 px a scale) about a quarter of the button, as the app's
+// (FIGHT 52 sp over 88 DS pixels, BAG 36 over 46), rounded to the nearest whole scale, never past [max].
+static int word_scale(int h, int max) {
+    int s = (h * 24 + 450) / 900;
+    return s < 1 ? 1 : s > max ? max : s;
+}
+
 // A label HeartGold's way at [scale], its letters narrowed first (FittedGbaText: 2 tall, 1.5 wide) where it's too wide.
 static void outlined_label(struct pd_canvas* c, int x, int y, int w, int h, const char* text, int scale) {
     int room = w - 8 - 2 * scale, num = scale * 4, den = 4;
     while (num > 4 && pd_text_width_pixel(text) * num / den > room) num--;
     int tw = pd_text_width_pixel(text) * num / den, tx = x + (w - tw) / 2, ty = y + (h - 17 * scale) / 2;   // the capitals in the middle, their outline all round
-    if (num == scale * 4 || GB_LOOK) {
+    // At scale 1 pd_text_scaled would be TEXT SIZE's font: the narrow path keeps Pixel Operator, FIGHT's letters.
+    if (GB_LOOK || (num == scale * 4 && scale > 1)) {
         outlined(c, tx, ty, text, scale);
         return;
     }
@@ -318,6 +335,24 @@ static int coach_strip(struct pd_canvas* c, const struct pd_game* g, int y, cons
     return y + ui_coach_strip(c, g, MARGIN, y, c->w - 2 * MARGIN, coach, c->h < 360) + 4;
 }
 
+// HIDE BATTLE MENU's cursor: the hidden menu's choice as HeartGold marks it, red corners inside the button
+// (the app's drawHgCursor), so what A picks is seen on this screen while the game's own menu isn't there.
+static void hg_cursor(struct pd_canvas* c, int x, int y, int w, int h) {
+    const uint32_t RED = 0xF83838, DARK = 0x501010;
+    int arm = h * 2 / 5 < 14 ? h * 2 / 5 : 14, t = 3, in = 3;
+    x += in;
+    y += in;
+    w -= 2 * in;
+    h -= 2 * in;
+    // Each corner two bars: a dark line a pixel all round them first, then the red.
+    const int bx[8] = { x, x, x + w - arm, x + w - t, x, x, x + w - arm, x + w - t };
+    const int by[8] = { y, y, y, y, y + h - t, y + h - arm, y + h - t, y + h - arm };
+    const int bw[8] = { arm, t, arm, t, arm, t, arm, t };
+    const int bh[8] = { t, arm, t, arm, t, arm, t, arm };
+    for (int i = 0; i < 8; i++) pd_fill(c, bx[i] - 1, by[i] - 1, bw[i] + 2, bh[i] + 2, DARK);
+    for (int i = 0; i < 8; i++) pd_fill(c, bx[i], by[i], bw[i], bh[i], RED);
+}
+
 static void move_grid(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
                       int y, int bottom, bool busy, bool hints, const struct ui_coach* coach) {
     y = coach_strip(c, g, y, coach);
@@ -331,6 +366,9 @@ static void move_grid(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
                   you->pp[i], foe, i, busy, hints, coach ? coach->out[i] : PD_BN_OUT_NONE);
     }
     hg_button(ui, c, x, bottom - cancelH, w, cancelH, "CANCEL", 1, HG_BLUE, HG_BLUE_LOW, HIT_BATTLE_CANCEL, !busy);
+    // HIDE BATTLE MENU: the hidden move menu's cursor (4 + its cell), which the D-pad moves in the game as ever.
+    int m = ui->hiddenMenuCursor - 4;
+    if (m >= 0 && m < PD_NUM_MOVES) hg_cursor(c, x + (m % 2) * (cardW + gap), y + (m / 2) * (cardH + gap), cardW, cardH);
 }
 
 // The Game Boy games' menu as the game lays it out: FIGHT and PkMn over ITEM and RUN, in the cart's own words (Gen 2:
@@ -383,13 +421,16 @@ static void action_buttons(struct pd_ui* ui, struct pd_canvas* c, const struct p
             w -= rowH + 10;
         }
         int bw = (w - 2 * 10) / 3;
-        hg_button(ui, c, x, by, bw, rowH, "BAG", 2, HG_ORANGE, HG_ORANGE_LOW, HIT_BATTLE_BAG, !busy);
-        hg_button(ui, c, x + bw + 10, by, bw, rowH, "RUN", 2, HG_BLUE, HG_BLUE_LOW, HIT_BATTLE_RUN, !busy);
-        hg_button(ui, c, x + 2 * (bw + 10), by, w - 2 * (bw + 10), rowH, "POKéMON", 2, HG_GREEN, HG_GREEN_LOW,
+        hg_button(ui, c, x, by, bw, rowH, "BAG", word_scale(rowH, 2), HG_ORANGE, HG_ORANGE_LOW, HIT_BATTLE_BAG, !busy);
+        hg_button(ui, c, x + bw + 10, by, bw, rowH, "RUN", word_scale(rowH, 2), HG_BLUE, HG_BLUE_LOW, HIT_BATTLE_RUN, !busy);
+        hg_button(ui, c, x + 2 * (bw + 10), by, w - 2 * (bw + 10), rowH, "POKéMON", word_scale(rowH, 2), HG_GREEN, HG_GREEN_LOW,
                   HIT_BATTLE_POKEMON, !busy);
         // BATTLE COACH: the party Pokémon that would do better than the one out, on POKéMON's left end.
         if (coach && coach->switchSlot >= 0)
             pd_draw_mon_icon(c, g, s->party[coach->switchSlot].species, x + 2 * (bw + 10) + 2, by + (rowH - PD_ICON) / 2 - 2, false);
+        if (ui->hiddenMenuCursor == 1) hg_cursor(c, x, by, bw, rowH);
+        else if (ui->hiddenMenuCursor == 3) hg_cursor(c, x + bw + 10, by, bw, rowH);
+        else if (ui->hiddenMenuCursor == 2) hg_cursor(c, x + 2 * (bw + 10), by, w - 2 * (bw + 10), rowH);
         return;
     }
     // HeartGold's layout and proportions, a DS pixel being [ds] 256ths of a canvas pixel: FIGHT over the four move places,
@@ -413,7 +454,7 @@ static void action_buttons(struct pd_ui* ui, struct pd_canvas* c, const struct p
     // The active mon's icon left of the word, like the game.
     // The word in the menus' language, at the largest scale (up to 3) that fits beside the icon.
     const char* fight = pd_tr("FIGHT");
-    int scale = fit_scale(fight, fightW - PD_ICON, 3), tw = pd_text_width_scaled(fight, scale), iconW = PD_ICON + 6;
+    int scale = fit_scale(fight, fightW - PD_ICON, word_scale(fightH, 3)), tw = pd_text_width_scaled(fight, scale), iconW = PD_ICON + 6;
     int cx = fx + (fightW - tw - iconW) / 2;
     // (A party icon stands at the bottom of its 32 x 32: raised a little, it sits level with the word.)
     if (pd_draw_mon_icon(c, g, you->species, cx, fy + (fightH - PD_ICON) / 2 - 3, false)) cx += iconW;
@@ -426,9 +467,16 @@ static void action_buttons(struct pd_ui* ui, struct pd_canvas* c, const struct p
     // The row's ends flush with the move places' (HeartGold's 254 of 256 rounds to the pane's own edges).
     int rowW = w, bw = WIDE(82), bh = DS(46);
     int rx = x, ry = bottom - bottomRow;
-    hg_button(ui, c, rx, ry, bw, bh, "BAG", 2, HG_ORANGE, HG_ORANGE_LOW, HIT_BATTLE_BAG, !busy);
-    hg_button(ui, c, rx + (rowW - bw) / 2, bottom - bh, bw, bh, "RUN", 2, HG_BLUE, HG_BLUE_LOW, HIT_BATTLE_RUN, !busy);
-    hg_button(ui, c, rx + rowW - bw, ry, bw, bh, "POKéMON", 2, HG_GREEN, HG_GREEN_LOW, HIT_BATTLE_POKEMON, !busy);
+    hg_button(ui, c, rx, ry, bw, bh, "BAG", word_scale(bh, 2), HG_ORANGE, HG_ORANGE_LOW, HIT_BATTLE_BAG, !busy);
+    hg_button(ui, c, rx + (rowW - bw) / 2, bottom - bh, bw, bh, "RUN", word_scale(bh, 2), HG_BLUE, HG_BLUE_LOW, HIT_BATTLE_RUN, !busy);
+    hg_button(ui, c, rx + rowW - bw, ry, bw, bh, "POKéMON", word_scale(bh, 2), HG_GREEN, HG_GREEN_LOW, HIT_BATTLE_POKEMON, !busy);
+    switch (ui->hiddenMenuCursor) {
+    case 0: hg_cursor(c, fx, fy, fightW, fightH); break;
+    case 1: hg_cursor(c, rx, ry, bw, bh); break;
+    case 2: hg_cursor(c, rx + rowW - bw, ry, bw, bh); break;
+    case 3: hg_cursor(c, rx + (rowW - bw) / 2, bottom - bh, bw, bh); break;
+    default: break;
+    }
 #undef DS
 #undef WIDE
 }

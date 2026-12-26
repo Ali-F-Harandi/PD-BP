@@ -87,6 +87,17 @@ class M4aSongsTest {
         assertEquals(0x09642470L, soulGold121.songTable)
     }
 
+    /** Fire of Sky's link-time optimized build: its own shape of the call; song 350 played through it headless. */
+    @Test fun fireOfSky() {
+        val f = File(File(RomFileReader.FIRERED_REV1_PATH).parentFile, "Pokemon Fire of Sky (v1.0.3).gba")
+        assumeTrue("no $f", f.isFile)
+        val s = songs(f.path)
+        assertEquals(0x0817E7CDL, s.songNumStart)
+        assertEquals(0x08ED39ACL, s.songTable)
+        assertEquals(350, s.songId("song_1b0e228"))
+        assertNotNull(s.idleLoop)
+    }
+
     @Test fun epsilonEmerald() {
         val dir = File(RomFileReader.FIRERED_REV1_PATH).parentFile
         // STEADY's song call and table: the live m4aSongNumStart and 655-song table, never the leftover retail copy

@@ -308,7 +308,8 @@ object HmFree {
             val end = minOf(next ?: n, f + COMMAND_REACH, n - 12)
             // It answers PARTY_SIZE first (`movs rN, #6`), once: a second such answer is another rule beside the
             // party's (Generation 3 Evolved asks for the HM in the bag first), which this patch wouldn't open.
-            if ((f until end step 2).count { u16(rom, it) and 0xF8FF == 0x2006 } != 1) continue
+            val hook = hooked(rom, f)
+            if ((f until end step 2).count { u16(rom, it) and 0xF8FF == 0x2006 } + (if (hook) 1 else 0) != 1) continue
             while (o < end) {
                 val isCall = blTarget(rom, o) != null
                 // Not a call given a number (`movs r1, #n` just before, alone or before `movs r0, rN`).
@@ -319,8 +320,8 @@ object HmFree {
             }
             for ((callee, tests) in calls) {
                 val check = tests.singleOrNull() ?: continue
-                val water = surf[callee]?.singleOrNull() ?: continue
-                if ((f until check.branch step 2).none { u16(rom, it) and 0xF8FF == 0x2006 }) continue
+                val water = water(rom, surf[callee]) ?: continue
+                if (!hook && (f until check.branch step 2).none { u16(rom, it) and 0xF8FF == 0x2006 }) continue
                 found[f to callee] = Newer(
                     ROM_BASE + t, ROM_BASE + f, ROM_BASE + callee, ROM_BASE + check.branch, ROM_BASE + water.branch,
                     Patch(listOf(always(rom, check), always(rom, water))),
@@ -359,6 +360,22 @@ object HmFree {
             )
         }
         return relaxed.singleOrNull()
+    }
+
+    /** The one test about Surf that the A press on water makes: the only one, or of several (FireRed & LeafGreen+ also looks
+     * through the party and the boxes) the one in PartyHasMonWithSurf, which first asks whether the player is surfing
+     * already (TestPlayerAvatarFlags(8)). */
+    private fun water(rom: LittleEndianReader, tests: List<Test>?): Test? = tests?.singleOrNull() ?: tests?.singleOrNull { t ->
+        (t.branch - 0x24 until t.branch step 2).any { it >= 2 && u16(rom, it) == 0x2008 && u16(rom, it - 2) and 0xFF00 == 0xB500 && blTarget(rom, it + 2) != null }
+    }
+
+    /** The command at [f] starts by jumping to code of the hack's (`ldr r1, =x; bx r1`, Clover) that answers PARTY_SIZE
+     * there, once, before coming back. */
+    private fun hooked(rom: LittleEndianReader, f: Int): Boolean {
+        val o = (f until f + 0x10 step 2).firstOrNull { u16(rom, it) and 0xFF00 == 0x4900 && u16(rom, it + 2) == 0x4708 } ?: return false
+        val to = (word(rom, (o + 4 and 3.inv()) + (u16(rom, o) and 0xFF) * 4) - ROM_BASE).toInt()
+        if (to and 1 == 0 || to !in 0x200 until rom.limit() - 0x40) return false
+        return (to - 1 until to + 0x1F step 2).count { u16(rom, it) and 0xF8FF == 0x2006 } == 1
     }
 
     private const val MIRROR = 0x0A000000L

@@ -43,6 +43,17 @@ style = 'CardStyle.GLAZED'
 regionalDex = 'GLAZED_REGIONAL_TO_NATIONAL'
 
 #
+# Pokémon RiverTeal: retail Emerald's SetPlayerCardData and card art, so retail's offsets, with its own regional order
+# (sHoennToNationalOrder at retail's 0x0831DFB8, rewritten in place: hoennToNationalRiverTeal, gen_emerald_lang_tables.py).
+#
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/TrainerCard.kt.
+[record.TRAINER_CARD_RIVERTEAL]
+schema = 'gen3_card'
+base = 'TRAINER_CARD_EMERALD'
+kotlin = false
+regionalDex = 'hoennToNationalRiverTeal'
+
+#
 # The European FireRed / LeafGreen / Emerald carts (German, French, Italian, Spanish): English's save, so English's offsets, and
 # their own card (CardStyle.KANTO_DE ...: its tiles, font and words from the cart, checked against the games' own cards).
 #
@@ -318,6 +329,18 @@ caught = 0x38D
 bytes = 125
 
 #
+# Pokémon RiverTeal (2026-12-07): retail Emerald's tables in place but gTrainers (0x08FF2000) and gWildMonHeaders
+# (0x08F91540), both moved in every literal pool.
+#
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_RIVERTEAL]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_EMERALD'
+kotlin = false
+trainers = 0x08FF2000
+wildHeaders = 0x08F91540
+guide = 'GuideId.RIVERTEAL'
+
 # Pokémon Emerald Legacy v1.1.4: retail's dex, rebuilt - every table moved (its own ELF: the release is its source built
 # with agbcc, byte for byte). Three Deoxys forms sit at species 412-414 (SPECIES_EGG 415), its Hoenn dex is retail's 202
 # plus eight (PONYTA .. HOUNDOOM after DEOXYS), and SaveBlock1 grew before seen1 / seen2 (a 120-slot ITEMS pocket, more
@@ -1903,6 +1926,12 @@ schema = 'gen3_guide'
 base = 'GUIDE_TABLES_UNBOUND'
 kotlin = false
 probeName = 'Sylvain'
+
+[record.GUIDE_TABLES_UNBOUND_DE]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_UNBOUND'
+kotlin = false
+probeName = 'Wermut'
 
 #
 # Pokémon Wishes of Tomorrow v1.2.6 (expansion 1.15.3): HERE only. gTrainers[EASY][NORMAL][HARD][896] at 0x08428F54 (EASY
@@ -3627,6 +3656,16 @@ categorySuffix = ''
 metric = true
 probeCategory = 'Semilla'
 
+# Unbound v2.1.1.1 DE: the same, "Landhai-Pokémon", "Gr. 0,7 m", "Gew. 20,5 kg" (headless, the game's own POKéDEX).
+[record.POKEDEX_UNBOUND_DE]
+schema = 'gen3_pokedex'
+base = 'POKEDEX_UNBOUND'
+kotlin = false
+categorySuffix = '-Pokémon'
+categorySeparator = ''
+metric = true
+probeCategory = 'Samen'
+
 # Unbound's ZA Megas builds (Spanish v1.25's and English's patch): the base stats, pictures, palettes and
 # species-to-National list moved for the 43 added forms.
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
@@ -4170,6 +4209,16 @@ categorySuffix = 'Pokémon'
 probeCategory = 'Anal Plant'
 
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_PHOENIX_RED]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_ULTRA_VIOLET'
+kotlin = false
+wildHeaders = 0x087331C0
+guide = 'GuideId.PHOENIX_RED'
+mapGroups = 0x083526A8
+probeName = 'BROCK'
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
 [record.GUIDE_TABLES_ELYSIUM_A]
 schema = 'gen3_guide'
 base = 'GUIDE_TABLES_ULTRA_VIOLET'
@@ -4195,6 +4244,16 @@ guide = 'GuideId.CLOVER'
 mapGroups = 0x083526A8
 probeName = 'Terry'
 
+# FireRed's arrays without its two copies of seen in SaveBlock1: the game writes neither (rev 0's GetSetPokedexFlag names
+# 0x3A18 at 0x08104B64 / 0x08104B9C, this build nowhere), so with them asked for nothing was ever seen or caught.
+[record.POKEDEX_FRLG_PLUS_FLAGS]
+schema = 'gen3_dexflags'
+kotlin = false
+block = 'DexFlagBlock.SAVE_BLOCK_2'
+seen = 0x5C
+caught = 0x28
+bytes = 52
+
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
 [record.POKEDEX_FRLG_PLUS]
 schema = 'gen3_pokedex'
@@ -4210,6 +4269,7 @@ footprints = 0x084CBD88
 evolutions = 0x08284BF0
 tmhmLearnsets = 0
 tmhmMoves = 0x084F14F0
+flags = 'POKEDEX_FRLG_PLUS_FLAGS'
 
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
 [record.POKEDEX_MODERN_EMERALD_FLAGS]
@@ -4370,6 +4430,14 @@ schema = 'gen3_guide'
 base = 'GUIDE_TABLES_LIGHT_PLATINUM'
 kotlin = false
 guide = 'GuideId.LIGHT_PLATINUM_B'
+
+# From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
+[record.GUIDE_TABLES_LIGHT_PLATINUM_ORIGINAL]
+schema = 'gen3_guide'
+base = 'GUIDE_TABLES_LIGHT_PLATINUM'
+kotlin = false
+wildHeaders = 0x089B8D2C
+probeName = 'REINH'
 
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
 [record.GUIDE_TABLES_FRLG_PLUS]

@@ -24,6 +24,26 @@ class GameTitlesTest {
         assertEquals("Pokémon FireRed", GameTitleCatalog.shown("Pokémon FireRed", "874812"))
     }
 
+    /** A DS game whose header couldn't be read was kept as a GBA one for good (PD-S4KNJR). */
+    @Test
+    fun `a DS file that can't be read is a DS game still`() {
+        val cut = File.createTempFile("cut", ".nds").apply { writeBytes(ByteArray(64)); deleteOnExit() }
+        assertFalse(RomIdentity.headerReadable(cut))
+        assertTrue(RomIdentity.isNds(cut))
+        assertEquals(RomCategory.NDS, GameTitles.platformOf(cut) { null })
+        val gone = File(cut.parentFile, "not-here-${System.nanoTime()}.nds")
+        assertTrue(RomIdentity.isNds(gone))
+        // One read whole goes by its header, whatever its name.
+        val gba = File.createTempFile("gba", ".nds").apply { writeBytes(ByteArray(0x400)); deleteOnExit() }
+        assertTrue(RomIdentity.headerReadable(gba))
+        assertFalse(RomIdentity.isNds(gba))
+        assertFalse(RomIdentity.isNds(File.createTempFile("cut", ".gba").apply { writeBytes(ByteArray(64)); deleteOnExit() }))
+        // The answers kept before are asked again.
+        assertTrue(GameTitles.misread("/roms/White.nds", RomCategory.GBA))
+        assertFalse(GameTitles.misread("/roms/White.nds", RomCategory.NDS))
+        assertFalse(GameTitles.misread("/roms/Emerald.gba", RomCategory.GBA))
+    }
+
     /** What RANDOMIZE makes from a GBA cart is named and supported as that game (every setting on: CHAOS and the rest). */
     @Test
     fun `a randomized GBA cart is named and supported as its game`() {

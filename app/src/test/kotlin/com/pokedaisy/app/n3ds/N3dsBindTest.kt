@@ -14,6 +14,7 @@ class N3dsBindTest {
 
     private fun descriptor(type: String): String = when (type.trim().removeSuffix("?").substringBefore(" =").trim()) {
         "String" -> "Ljava/lang/String;"
+        "Array<String>" -> "[Ljava/lang/String;"
         "Class<*>" -> "Ljava/lang/Class;"
         "Surface" -> "Landroid/view/Surface;"
         "Int" -> "I"

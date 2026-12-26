@@ -23,6 +23,9 @@ bool pd_ds_cart_icon(struct pd_ds_cart* c, int species, bool egg, uint32_t* out)
 // The species' base stats (HP, Attack, Defense, Speed, Sp. Atk, Sp. Def: the personal record's first six bytes) and its
 // growth rate (0-5); false when the cart's personal data can't be read.
 bool pd_ds_cart_base(struct pd_ds_cart* c, int species, uint8_t base[6], int* growth);
+// The same for form [form] of [species] (Rotom's, Deoxys's, the Gen 5 forms'): the form's own base stats, as the game's
+// CalculateMonStats takes them; the species' where the cart has no record of the form's (or numbers its records its own way).
+bool pd_ds_cart_base_form(struct pd_ds_cart* c, int species, int form, uint8_t base[6], int* growth);
 // The item's field pocket as the cart files it: Gen 4 0 items, 1 medicine, 2 Poke Balls, 3 TMs / HMs, 4 berries, 5 mail,
 // 6 battle items, 7 key items; Gen 5 0 items, 1 medicine, 2 TMs / HMs, 3 berries, 4 key items. -1 for an unused id or
 // one that can't be read.

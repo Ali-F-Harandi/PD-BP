@@ -22,7 +22,7 @@ The left column lists the pages. The right column shows the one you picked, spli
 
 Only one entry is open at a time. Opening another one closes the last, so you can't spoil a whole page by accident. Some entries have no hint, and the first tap goes straight to the answer.
 
-Rather skip the hints? Turn `GUIDE HINTS` off in SETTINGS (`COMPANION` group, on either screen): the first tap then shows the answer, with the hint above it, and the next tap closes it.
+Rather skip the hints? Turn `GUIDE HINTS` off in SETTINGS (`COMPANION` group on either screen, on the companion's under `MAP AND GUIDE`): the first tap then shows the answer, with the hint above it, and the next tap closes it.
 
 The guide remembers which page you were on and where you'd scrolled, even when you switch to another tab and come back.
 
@@ -50,10 +50,11 @@ Anything your save already has (an item you picked up, a gift you got, a Pokémo
 
 Hunting for the rare one on a route? Pin it, and the next Pokémon you meet that way there is that one.
 
-- Every row under `GRASS / CAVE`, `SURFING`, `ROCK SMASH` and the three rods has a `PIN` button. Tap it on the Pokémon you want.
+- Every row under `GRASS / CAVE`, `SURFING`, `ROCK SMASH` and the three rods has a `PIN` button. Tap it on the Pokémon you want. In Heart and Soul the trees use the rock smash list too, so its heading is `HEADBUTT / ROCK SMASH`.
 - Meet it the way its list says: walk into the grass (or the cave), surf, smash a rock or fish. Your next encounter that way is the pinned Pokémon, at a level between the lowest and the highest it has that way on this map.
 - A fishing pin works with any rod. If the Pokémon only bites on one rod, a different rod still catches it. Its level is between the lowest and the highest it has on any rod here. Everything else about it is up to the game: its nature, its stats, whether it's shiny.
 - A pin is good for one battle, and you can have one pin at a time. It comes off as your next wild battle starts, whichever way you met it, and the next encounter is the area's usual mix again. Pin again for another one.
+- Looking for one with a certain gender, nature or stats? Set `WILD PIN` to `UNTIL UNPINNED` and the pin stays: it comes back by itself once each battle is over, so every wild battle here is the pinned Pokémon until you tap `UNPIN` or leave the map.
 - Leaving the map takes the pin off too. So does its button, which reads `UNPIN` in red on the pinned row.
 - A trainer battle doesn't use the pin up: it waits for your next wild one.
 
@@ -61,9 +62,9 @@ While a pin is on, the HUD's `WILD` button shows the pinned Pokémon with a smal
 
 A pin never changes your game file or your progress. While you play, it changes which Pokémon the game picks from this map's list, and it puts the list back when it's done.
 
-`PIN` is greyed out during a battle, and while the [Nuzlocke](nuzlocke.md) tracker is on (a picked first encounter isn't a fair one), and turning the tracker on takes a pin off; a line under the first list with `PIN` buttons says why. Achievements pause while a pin is on and until the battle with the pinned Pokémon is over, the same way they do for cheats. To hide every `PIN`, turn `WILD PIN` off in the companion's SETTINGS, under GAMEPLAY.
+`PIN` is greyed out during a battle, and while the [Nuzlocke](nuzlocke.md) tracker is on (a picked first encounter isn't a fair one), and turning the tracker on takes a pin off; a line under the first list with `PIN` buttons says why. Achievements pause while a pin is on and until the battle with the pinned Pokémon is over, the same way they do for cheats. `WILD PIN` is in the companion's SETTINGS, under GAMEPLAY > QUALITY OF LIFE: `ONE BATTLE` (the default) or `UNTIL UNPINNED` as above, and `OFF` hides every `PIN`.
 
-It works in the English FireRed (Rev 1), LeafGreen, Emerald, Ruby and Sapphire (Rev 1 and 2), randomized FireRed, LeafGreen and Emerald too, and in Royal Sapphire, Monomyth 1.0 and 1.1, and the later release of Light Platinum+.
+It works in the English FireRed, LeafGreen, Emerald, Ruby and Sapphire (every revision), randomized FireRed, LeafGreen and Emerald too, and in Royal Sapphire, Monomyth 1.0 and 1.1, the original Light Platinum, the later release of Light Platinum+, Phoenix Red 2.0, RiverTeal and FireRed Reignited 2.19.5.
 
 On the Game Boy it works in Red, Blue, Yellow and Crystal, and in the English Gold and Silver, on the `GRASS / CAVE` and `SURFING` rows (the rods, headbutt and rock smash have no `PIN` there). The pinned Pokémon comes at one of the levels it has that way on this map, as in the game's own list. In Gold, Silver and Crystal it holds whatever the time of day, but if a swarm is on that map, the swarm wins. This is in the Android app only for now.
 
@@ -119,6 +120,8 @@ The pages a game gets depend on how much of it has been mapped. The [supported g
 | Elite Redux | The wild Pokémon in HERE. Its gym leaders pick one of several teams when the battle starts, so there's no NEXT BOSS |
 | Epsilon Emerald | The wild Pokémon in HERE. Its gym leaders pick their team from a bigger group when the battle starts, so there's no NEXT BOSS |
 | Team Rocket Edition: Dragonsden Version | The wild Pokémon in HERE. Its story takes you around in its own order, so there's no NEXT BOSS yet |
+| Light and Shadow | The wild Pokémon in HERE. Its story goes its own way, so there's no NEXT BOSS yet |
+| Fire of Sky, Wild Indigo | The wild Pokémon in HERE. No NEXT BOSS yet |
 | Wishes of Tomorrow | The wild Pokémon in HERE, swapped the way your save swaps them when you play with its randomizer on. Its story takes you around its own region in its own order, so there's no NEXT BOSS yet |
 | Emerald Rogue, R.O.W.E., PureRed, PureBlue, PureGreen, Brown, Crystal Clear, Prism, Ambrosia, Gold and Silver in languages other than English | No guide yet |
 

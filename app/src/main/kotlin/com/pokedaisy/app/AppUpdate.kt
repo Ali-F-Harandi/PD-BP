@@ -223,7 +223,7 @@ fun UpdateDialog(flow: AppUpdateFlow, m: GbaTextMetrics, small: GbaTextMetrics) 
                         )
                         if (r.notes.isNotEmpty()) {
                             Spacer(Modifier.height(m.u * 4))
-                            GbaText(r.notes, OptionColors.muted, OptionColors.mutedShadow, small, maxLines = Int.MAX_VALUE)
+                            com.pokedaisy.app.companion.ui.MarkdownText(r.notes, m, small)
                         }
                         flow.error?.let {
                             Spacer(Modifier.height(m.u * 4))

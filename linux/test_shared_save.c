@@ -150,6 +150,41 @@ static void base(int64_t zero) {
   put("c.rtc", b, 8);
 }
 
+// ALSO LOOK IN: a save found by the game's name is that game's; nothing new is ever put there.
+static void also(void) {
+  char saves[4096], one[4096], two[4096];
+  snprintf(saves, sizeof saves, "%s", in("own"));
+  snprintf(one, sizeof one, "%s", in("also1"));
+  snprintf(two, sizeof two, "%s", in("also2"));
+  const char *const dirs[] = {one, two};
+  unsetenv("POCKET_ROM_DIRS");
+  shared_saves_use(false); // it doesn't hang on SHARED SAVES
+  assert(none("lib/A.gba", "A.gba"));
+  put("lib/A.gba", "x", 1);
+  put("also2/A.srm", "x", 1);
+  assert(none("lib/A.gba", "A.gba"));
+  shared_saves_also(saves, dirs, 2);
+  assert(is("lib/A.gba", "A.gba", "also2/A.srm") && none("lib/B.gba", "B.gba"));
+  put("also2/A.gba.sav", "x", 1);
+  assert(is("lib/A.gba", "A.gba", "also2/A.gba.sav"));
+  put("also2/A.sav", "x", 1);
+  assert(is("lib/A.gba", "A.gba", "also2/A.sav"));
+  put("also1/A.srm", "x", 1); // the folders in their order
+  assert(is("lib/A.gba", "A.gba", "also1/A.srm"));
+  put("also1/A.sav", "", 0); // there and empty: the game isn't opened with a blank one
+  assert(bad("lib/A.gba", "A.gba"));
+  assert(!remove(in("also1/A.sav")));
+  put("lib/A.gb", "x", 1); // A.sav could be either ROM's
+  assert(is("lib/A.gba", "A.gba", "also2/A.gba.sav") && none("lib/A.gb", "A.gb"));
+  assert(!remove(in("lib/A.gb")));
+  assert(none("lib/A.iso", "A.iso"));
+  FILE *f = fopen(in("own/pokedaisy/save-folders.txt"), "w"); // a SAVE FOLDER of the game's own
+  assert(f && fprintf(f, "A.gba\t%s\n", two) > 0 && !fclose(f));
+  assert(none("lib/A.gba", "A.gba"));
+  shared_saves_also(saves, NULL, 0);
+  assert(none("lib/A.gba", "A.gba"));
+}
+
 static void clocks(void) {
   char sav[4096], path[4096];
   unsigned char rtc[48], out[48];
@@ -197,11 +232,12 @@ static void clocks(void) {
 int main(void) {
   assert(mkdtemp(dir));
   const char *const made[] = {"roms", "roms/gb", "roms/gba", "roms/gba/sub", "roms/nds", "roms/off", "saves", "saves/gb", "saves/gba",
-                              "home", "home/.config", "home/.config/retroarch"};
+                              "home", "home/.config", "home/.config/retroarch", "lib", "also1", "also2", "own", "own/pokedaisy"};
   for (size_t i = 0; i < sizeof made / sizeof *made; i++)
     assert(!mkdir(in(made[i]), 0755));
   paths();
   retroarch();
+  also();
   clocks();
   char cmd[4200];
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir);

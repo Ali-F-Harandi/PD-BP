@@ -1,0 +1,49 @@
+# Retail Sapphire rev 1 (Ruby's code): a double battle against TATE&LIZA (trainer 271), booted from an English save with a full
+# party (a public save, Monkey 45h): ruby_sapphire.txt's boot, then trainerbattle TRAINER_BATTLE_SINGLE_NO_INTRO_TEXT (5C 03)
+# 271, local id 0, defeat text = the trainer's name in its record (0x081F2F00), end, run through ScriptContext_SetupScript
+# (0x080655DD). Then battler 0's FIGHT and its third move (gMoveSelectionCursor 0x02024E64 written 2, a one-target move; the
+# first hits both foes, so no target screen): the target screen, its cursor (gMultiUsePlayerCursor, 0x03004344) on battler 1.
+# Checked from here (2026-12-21): RIGHT walks it 1 -> 2 -> 3 -> 1; RIGHT, RIGHT + A on battler 3 and the game said the move
+# missed the foe on the left by its ability (the move aimed there).
+wait 400
+press START
+wait 150
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+press A
+wait 100
+wait 120
+wait 200
+poke32 0x0203ff00 0x010f035c
+poke32 0x0203ff04 0x2f000000
+poke32 0x0203ff08 0x00021f08
+call 0x080655DD 0x0203FF00
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 600
+poke8 0x02024E60 0
+press A
+wait 40
+poke8 0x02024E64 2
+press A
+wait 40

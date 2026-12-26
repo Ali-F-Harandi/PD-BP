@@ -26,7 +26,7 @@ object SettingsBackup {
     /** This device's or this install's own: the setup's progress, counters, what was measured here, consent. */
     val DEVICE_KEYS = setOf(
         "setup_done", "setup_requested", "app_open_count", "new_feature_since", "light_companion_measured_v2",
-        "fold_seen", "crash_reports_enabled", "crash_reports_asked",
+        "fold_seen", "crash_reports_enabled", "crash_reports_asked", "vault_dir", "vault_box",
     )
     /** debug_: a debug build's switches; cloud_: this device's CLOUD SYNC setup (its name, what it syncs, mobile data). */
     private val DEVICE_PREFIXES = listOf("debug_", "cloud_")

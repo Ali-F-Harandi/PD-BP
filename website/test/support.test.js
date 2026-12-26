@@ -26,6 +26,7 @@ test('every build the ROM check knows is a game of the table', () => {
   ].map((g) => g.title);
   assert.deepEqual([...new Set(lost)], [], "give these README's name in support.js' TITLE_OF");
   assert.equal(gameOfTitle(names, { title: 'Pokémon Feuerrote Edition', code: 'BPRD' }), 'FireRed');
+  assert.equal(gameOfTitle(names, { title: "Pokémon + Nobunaga's Ambition", code: 'VPYJ' }), 'Conquest');
   assert.equal(gameOfTitle(names, { title: 'Pokémon Emerald (Randomized)', code: 'BPEE' }), 'FireRed / Emerald, randomized');
   assert.equal(gameOfTitle(names, { title: 'Pokémon Somebody\'s New Hack', code: 'BPRE', hack: true }), null);
 });
@@ -39,7 +40,7 @@ test('every game has a page address of its own', () => {
 
 test('an answer is the weakest of the device, the feature there and the game', () => {
   assert.equal(ask(all, 'party', 'windows', 'unbound').state, 'y');
-  assert.deepEqual(ask(all, 'hide-battle-menu', 'windows', 'emerald'), { state: 'n', why: 'device' });
+  assert.deepEqual(ask(all, 'touch-controls', 'windows', 'emerald'), { state: 'n', why: 'device' });
   assert.deepEqual(ask(all, 'missions', 'android', 'emerald'), { state: 'n', why: 'game' });
   assert.equal(ask(all, 'missions', 'android', 'unbound').state, 'y');
   assert.equal(ask(all, 'ds-layout', 'android', 'emerald').state, 'a'); // a GBA game has no second screen
@@ -50,7 +51,8 @@ test('an answer is the weakest of the device, the feature there and the game', (
   // A console that doesn't play the system has nothing of it.
   assert.equal(plays(of(all).d('vita'), of(all).g('platinum')), 'no');
   assert.equal(ask(all, 'party', 'vita', 'platinum').state, 'n');
-  assert.deepEqual(worksOn(all, of(all).f('hide-battle-menu'), { game: of(all).g('emerald') }).map((d) => d.id), ['android']);
+  assert.deepEqual(worksOn(all, of(all).f('hide-battle-menu'), { game: of(all).g('emerald') }).map((d) => d.id),
+    ['android', 'linux-pc', 'linux-handheld', 'windows', 'mac', 'switch', '3ds']);
 });
 
 test("a game a device can't read keeps what needs no companion", () => {
@@ -62,10 +64,16 @@ test("a game a device can't read keeps what needs no companion", () => {
   assert.equal(ask(all, 'battle-buttons', 'windows', 'renegade-platinum').state, 'v'); // most DS hacks keep them
   // The original DS games in the languages the computers read.
   assert.deepEqual([plays(d('windows'), g('black')), g('black').limit.langs], ['langs', ['en', 'de']]);
-  // A hack they read for its party, bag and battles, and what goes with them; the handheld core has no PC for it.
+  // A hack they read for a part of what it has; the handheld core has no PC and no FLY for it.
   assert.equal(plays(d('windows'), g('boundless-black-2')), 'basic');
-  assert.deepEqual(['party', 'bag', 'hud', 'pc', 'dex', 'fly'].map((f) => ask(all, f, 'windows', 'boundless-black-2').state), ['y', 'y', 'y', 'y', 'n', 'n']);
-  assert.deepEqual(ask(all, 'pc', 'linux-handheld', 'boundless-black-2'), { state: 'n', why: 'limit' });
+  assert.deepEqual(['party', 'bag', 'hud', 'pc', 'dex', 'map', 'fly', 'boxes'].map((f) => ask(all, f, 'windows', 'boundless-black-2').state), ['y', 'y', 'y', 'y', 'y', 'y', 'y', 'n']);
+  for (const f of ['pc', 'fly']) assert.deepEqual(ask(all, f, 'linux-handheld', 'boundless-black-2'), { state: 'n', why: 'limit' });
+  assert.equal(ask(all, 'map', 'linux-handheld', 'boundless-black-2').state, 'y');
+  // Its map and Pokédex came a release after the rest: not there in 1.7.2, in the beta of the next one, then there.
+  const at = (o) => ['party', 'map', 'dex'].map((f) => ask(build(o), f, 'windows', 'boundless-black-2').state);
+  assert.deepEqual(at({ released: '1.7.2' }), ['y', 'n', 'n']);
+  assert.deepEqual(at({ released: '1.7.2', beta: '1.7.3-beta.1' }), ['y', 'b', 'b']);
+  assert.deepEqual(at({ released: '1.7.3' }), ['y', 'y', 'y']);
   assert.deepEqual([ask(during, 'party', 'windows', 'boundless-black-2').state, ask(during, 'save-states', 'windows', 'boundless-black-2').state], ['b', 'y']);
   assert.equal(plays(of(build({ released: '1.7.1' })).d('windows'), of(build({ released: '1.7.1' })).g('boundless-black-2')), 'none');
   // Read by shape alone there: the party, the bag and battles.

@@ -29,7 +29,7 @@ class QuietPatchesTest {
     }
 
     /** gcc's shape ([QuietPatches] FIELD POISON's newer finder): Heart and Soul v2.0.6's DoPoisonFieldEffect call, after its
-     * inlined step counter. Its low-HP beep isn't agbcc's: none. */
+     * inlined step counter. */
     @Test
     fun heartAndSoul() {
         val rom = File(RETAIL_ROM_DIR + "Pokemon Heart and Soul (v2.0.6).gba").takeIf { it.isFile } ?: return
@@ -55,6 +55,51 @@ class QuietPatchesTest {
             assertEquals(name, at, hex(w.addr))
             assertEquals(name, "0020c046", w.value.joinToString("") { "%02x".format(it) })
         }
+    }
+
+    /** The start of the low-HP sound in the hacks whose code writes it another way or has unrelated calls with the same
+     * number, played headless in the first six (a lead with 2 HP into a wild battle: the sound's song on a player without,
+     * never with), and none where no start is near a stop. */
+    @Test
+    fun beepInOtherBuilds() {
+        for ((name, at) in listOf(
+            "Pokemon Generation 3 Evolved (v1.0.26)" to "08081B8E",
+            "Pokemon Wishes of Tomorrow (v1.3.2)" to "0807B03A",
+            "Pokemon Super Emerald (v1.8)" to "08075C82",
+            "Pokemon Monomyth (v1.2)" to "0805005E",
+            "Pokemon RecordKeepers (v1.2.1)" to "0806FC74",
+            "Pokemon Clover (v1.3.3)" to "080352A6",
+            "Pokemon Radical Red (v4.1)" to "080352A6",
+            "Pokemon SoulGold (v1.2.1)" to "0808066A",
+            "Pokemon Heart and Soul Legends (M9.17f)" to "08081EEE",
+            // The lone call with the number there is a row of numbers, not the sound.
+            "Pokemon Elite Redux (2.65.3b)" to null,
+            "Pokemon R.O.W.E. (v2.1.9.1 Experimental)" to null,
+        )) {
+            val rom = File("$RETAIL_ROM_DIR$name.gba").takeIf { it.isFile } ?: continue
+            val w = QuietPatches.find(rom.toOkioPath())?.beep?.writes?.single()
+            assertEquals(name, at, w?.let { hex(it.addr) })
+            if (w != null) assertEquals(name, "c046c046", w.value.joinToString("") { "%02x".format(it) })
+        }
+    }
+
+    /** Field poison where the map header's register differs (Generation 3 Evolved) and where all of it is inlined (Heart and
+     * Soul Legends: the fourth step's `bne` always taken). Each walked headless, a poisoned lead losing 14 HP without, 0 with. */
+    @Test
+    fun poisonInOtherBuilds() {
+        for ((name, at, value) in listOf(
+            Triple("Pokemon Generation 3 Evolved (v1.0.26)", "0814004C", "0020c046"),
+            Triple("Pokemon Heart and Soul Legends (M9.17f)", "081749A8", "00e0"),
+            Triple("Pokemon Heart and Soul Legends (M9.16)", "08179FA0", "00e0"),
+        )) {
+            val rom = File("$RETAIL_ROM_DIR$name.gba").takeIf { it.isFile } ?: continue
+            val w = QuietPatches.find(rom.toOkioPath())!!.poison!!.writes.single()
+            assertEquals(name, at, hex(w.addr))
+            assertEquals(name, value, w.value.joinToString("") { "%02x".format(it) })
+        }
+        // No field poison in that game's own rules: nothing to turn off.
+        val none = File(RETAIL_ROM_DIR + "Pokemon Wishes of Tomorrow (v1.3.2).gba").takeIf { it.isFile } ?: return
+        assertNull(QuietPatches.find(none.toOkioPath())?.poison)
     }
 
     @Test

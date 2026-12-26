@@ -33,9 +33,11 @@ void pk_nds_gl_begin_frame();
 void pk_nds_gl_set_window(ANativeWindow* window);
 
 /** After a drawn frame: composes it - the top screen's window [x, x + w) x [y, y + h) in DS pixels, EXPAND's margins
- * by its plan - into the window at the 3D's scale, and both screens at 1x into [top] / [bottom] (RGBA, 256 x 192; the
- * copy lags a drawn frame: it's read back while the next one is made). Returns whether the window got the frame. */
-bool pk_nds_gl_frame(melonDS::NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32_t* bottom);
+ * by its plan - into the window at the 3D's scale, and the requested screens at 1x into [top] / [bottom] (RGBA, 256 x 192).
+ * A null [bottom] omits the touch screen. The copy lags one drawn frame except on startup or when the
+ * previous readback lacks a requested screen. [main] 1: the DS's lower screen is the one called top (pk_nds_plays_lower).
+ * Returns whether the window got the frame. */
+bool pk_nds_gl_frame(melonDS::NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32_t* bottom, int main = 0);
 
 /** A host whose canvas is the window itself (the Windows core's DS RESOLUTION): the frame's window [x, x + w) x [y, y + h)
  * in DS pixels, EXPAND's margins by its plan, composed into [outW] x [outH] words at 0xAARRGGBB, the top row first. Synchronous,

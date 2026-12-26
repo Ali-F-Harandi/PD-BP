@@ -93,13 +93,14 @@ add_executable(pokedaisy.elf main.c gpu.c devlink.c rom_pager.c host.c twl.c dsb
     ../../shared/src/commonMain/cpp/pk_host.c ../../shared/src/commonMain/cpp/pk_call.c ../../shared/src/commonMain/cpp/pk_wide.c
     ${PD_GB_GLUE} ../../shared/src/commonMain/cpp/pk_cheats.c ../../shared/src/commonMain/cpp/pk_gb_field.c
     ../../shared/src/commonMain/cpp/pk_wide_gb.c ../../linux/fly.c ../../linux/flash.c ../../linux/flight.c ../../shared/src/commonMain/cpp/pk_flight.c ../../linux/tm_teach.c ../../linux/field_items.c ../../linux/gb_field.c ../../linux/wild.c ../../linux/hud.c
-    ../../linux/quick_menu.c)
+    ../../linux/quick_menu.c ../../linux/status_bar.c ../../linux/settings_file.c ../../linux/kit_files.c ../../third_party/mgba/src/third-party/zlib/contrib/puff/puff.c)
 target_include_directories(pokedaisy.elf PRIVATE
     "${MGBA_DIR}/include"
     "${MGBA_DIR}/src"
     "${CMAKE_CURRENT_BINARY_DIR}/mgba/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../core"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../linux"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/mgba/src/third-party/zlib/contrib/puff"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/src/commonMain/cpp")
 # mGBA's headers size its structs by these, so ours must match the library's (see the colour note above).
 target_compile_definitions(pokedaisy.elf PRIVATE M_CORE_GBA M_CORE_GB BUILD_STATIC PK_WIDE_NO_GUARD PK_WIDE_CACHE FIXED_ROM_BUFFER PK_ROM_TOUCH)

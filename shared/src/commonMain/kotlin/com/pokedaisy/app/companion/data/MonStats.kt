@@ -110,7 +110,10 @@ private val natureNames = listOf(
 fun natureName(nature: Int): String =
     // Monomyth's own (flavour-only) natures, in its own case.
     if (nature >= MONOMYTH_NATURE_BASE) natureNamesMonomyth.getOrElse(nature - MONOMYTH_NATURE_BASE) { "?" }
-    else localText?.natures?.getOrNull(nature) ?: gameCase(natureNames.getOrElse(nature) { "?" })
+    else localText?.natures?.getOrNull(nature)
+        // A DS cart's own words (a German HeartGold's "Hastig").
+        ?: (if (activeGame.isDsGame) NdsArt.names?.nature(nature)?.let(::gameCase) else null)
+        ?: gameCase(natureNames.getOrElse(nature) { "?" })
 
 // gNatureStatTable: nature / 5 is the raised stat, nature % 5 the lowered one,
 // counting ATTACK, DEFENSE, SPEED, SP. ATK, SP. DEF; equal = neutral.

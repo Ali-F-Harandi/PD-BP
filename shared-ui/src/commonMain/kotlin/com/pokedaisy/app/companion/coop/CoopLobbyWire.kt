@@ -3,7 +3,7 @@ package com.pokedaisy.app.companion.coop
 import okio.Buffer
 
 /**
- * The relay's lobby messages (`/v1/lobby`), the app's side: the server's `LobbyWire` (server/coop-relay) with the
+ * The relay's lobby messages (`/v1/lobby`), the app's side: the server's `LobbyWire` (a private repo) with the
  * directions swapped - change the two together. Binary, byte 0 the kind; a string is a u8 byte count and that many UTF-8
  * bytes; numbers are big-endian. Also the room code's rules, which the server's `RelayLobby` checks the same way.
  */

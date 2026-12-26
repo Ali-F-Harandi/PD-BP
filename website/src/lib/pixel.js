@@ -972,6 +972,10 @@ export function spriteSvg(name, attrs = '') {
   return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" shape-rendering="crispEdges" ${attrs}>${pixelRects(runs)}</svg>` };
 }
 
+// A frame's cell is this many image pixels: an old Chrome on a 1.5x screen (the RG Rotate's) rounds the image's size, and
+// with one pixel a cell its fill took a third of the highlight beside it along (buttons three quarters filled).
+const FRAME_CELL = 16;
+
 /**
  * A pixel window frame as a 9-slice SVG: [layers] of [colour, width] from the outside in, the
  * corners rounded in whole pixels (radius [r]), then [fill]. Used with border-image, sliced at
@@ -1035,7 +1039,7 @@ export function frameSvg(layers, r, fill, shadow) {
   if (shadow && fill === 'none') throw new Error('a shadowed frame needs a solid fill');
   const body = (shadow ? pixelRects(runsOf((c) => c && c !== 'none', () => shadow.colour, off)) : '') +
     pixelRects(runsOf((c) => c && c !== 'none', (c) => c));
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" shape-rendering="crispEdges">${body}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size * FRAME_CELL}" height="${size * FRAME_CELL}" shape-rendering="crispEdges">${body}</svg>`;
   return { slice, shadow: off, url: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` };
 }
 
@@ -1047,10 +1051,11 @@ export function frameSvg(layers, r, fill, shadow) {
 export function frameRule(name, { slice, shadow, url }, scope = '') {
   const s = scope ? `${scope} ` : '';
   const u = (k) => `calc(var(--px)*${k})`;
+  const cut = (k) => k * FRAME_CELL;
   const draw = shadow
-    ? `border-image:${url} ${slice} ${slice + shadow} ${slice + shadow} ${slice} fill/` +
+    ? `border-image:${url} ${cut(slice)} ${cut(slice + shadow)} ${cut(slice + shadow)} ${cut(slice)} fill/` +
       `${u(slice)} ${u(slice + shadow)} ${u(slice + shadow)} ${u(slice)}/0 ${u(shadow)} ${u(shadow)} 0 stretch`
-    : `border-image:${url} ${slice} fill/${u(slice)} stretch`;
+    : `border-image:${url} ${cut(slice)} fill/${u(slice)} stretch`;
   // A theme's rules only redraw the frame: the site's own give it a solid, see-through border (a theme
   // setting those too would beat an element's own border colour on its pages).
   const base = scope ? '' : 'border-style:solid;border-color:transparent;';

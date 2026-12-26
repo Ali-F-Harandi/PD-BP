@@ -126,7 +126,7 @@ class IpsPatch private constructor(private val records: List<Record>, private va
                 val size = u(at, 2)
                 at += 2
                 if (size == 0) {
-                    records += Record(offset, null, u(at, 2), bytes[at + 2])
+                    records += Record(offset, null, u(at, 2), u(at + 2, 1).toByte())   // a run cut short is damaged, not out of bounds
                     at += 3
                 } else {
                     if (at + size > bytes.size) throw BpsPatch.Error(BpsPatch.Reason.DAMAGED)

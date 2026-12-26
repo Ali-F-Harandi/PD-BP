@@ -20,7 +20,9 @@ Every game starts from its own save, the one it plays normally, and PokeDaisy ba
 
 The games run at the same time. One has the buttons and the sound, framed in orange; the others keep running behind a dim. Tap a game to play it, or press `L2` / `R2` (or click a stick) on a controller to move to the previous or next one. On a two-screen device the games are split between the screens.
 
-The `FF` button in the bottom right corner fast-forwards every game at once, up to four times the normal speed, with the sound off while it's on. Tap it again to go back to normal.
+With no controller connected, your [on-screen controls](controls.md#touch-controls) are there too: under the games with the device upright, over them held sideways. They press the framed game's buttons.
+
+The `FF` button (in the bottom right corner, or among the on-screen controls) fast-forwards every game at once, up to four times the normal speed, with the sound off while it's on. Tap it again to go back to normal.
 
 Then play as you would with a cable: go up to the second floor of any Pokémon Center and talk to the cable club counter in each game. The first game is the one the others wait for, so when it asks you to confirm the link, do that in `GAME 1`.
 

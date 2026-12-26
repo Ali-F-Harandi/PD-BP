@@ -1,0 +1,14 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon Phoenix Red v2.0 (16 MB, BPRE rev 0, sha1 32deb685…): FireRed 1.0 edited in place, no source. Every literal
+# pool the config reads through still names rev 0's address but gTypeNames (0x08739200: FAIRY at type 18),
+# gWildMonHeaders (0x087331C0) and gMonIconPaletteTable (0x087480C0, more palettes; the Game Freak header's 0x140 says so); its species, moves, types and FAIRY's matchups are rewritten in place (PhoenixRedGen.kt,
+# gen_firered_hack_tables.py phoenix_red). Retail FireRed's save loads in it (it keeps the SaveBlocks): the headless
+# capture (`phoenix_red`) decodes with rev 0's addresses. GameKind.FIRERED with ActiveTables' fireRedHack; FireRed's
+# region map.
+[config.phoenix_red]
+base = 'ultra_violet'
+pokedex = 'POKEDEX_ULTRA_VIOLET'
+guideTables = 'GUIDE_TABLES_PHOENIX_RED'
+# gMonIconPaletteTable, moved (rev 0's place is 0xFF): the party's icons in their own colours.
+monIconPaletteTable = 0x087480C0

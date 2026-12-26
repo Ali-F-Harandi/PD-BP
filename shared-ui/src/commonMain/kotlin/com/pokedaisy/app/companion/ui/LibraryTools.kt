@@ -45,6 +45,15 @@ import com.pokedaisy.app.companion.ui.theme.gbaFocusRing
 class LibraryTool(val id: String, val label: String, val blurb: String, val newBadge: String?, val open: () -> Unit)
 
 /**
+ * TOOLS' order on every host: by how much players use and ask for them (the user's call, 2026-12-24), with the VAULT, new,
+ * among the first. A tool not here goes last.
+ */
+private val TOOL_ORDER = listOf("PATCH", "VAULT", "EDIT", "RANDOM", "TRADE", "LINK", "load_save", "export_save", "COLLECTION", "KITS", "PALPARK", "TRANSFER")
+
+/** [id]'s place among the TOOLS. */
+fun toolPlace(id: String): Int = TOOL_ORDER.indexOf(id).let { if (it < 0) TOOL_ORDER.size else it }
+
+/**
  * The TOOLS page where the games are: a card per tool, as many columns as fit ([TOOL_CARD_MIN] each), one on a phone, and
  * every card as tall as the tallest (a blurb that wraps made its card taller, and the row's others left a ragged gap: the
  * user's call). The gaps between cards, across and down, are the header's space above them (8 GBA pixels): one margin.
@@ -711,7 +720,87 @@ internal object ToolIcons {
         mapOf('k' to OUTLINE, 'w' to WHITE, 's' to Color(0xFFC0C0D0), 'd' to Color(0xFF9090A8), 'r' to Color(0xFFE04040)),
     )
 
+    /** LOOK AT A SAVE: a save's sheet under a magnifying glass (our own drawing). */
+    private val view = TabIcons.TabIcon(
+        listOf(
+            "................................",
+            "................................",
+            "................................",
+            "................................",
+            "....kkkkkkkkkkkkkkkkk...........",
+            "....kbbbbbbbbbbbbbbbk...........",
+            "....kbbbbbbbbbbbbbbbk...........",
+            "....kbbbbbbbbbbbbbbbk...........",
+            "....kkkkkkkkkkkkkkkkk...........",
+            "....kwwwwwwwwwwwwwwwk...........",
+            "....kwwwwwwwwwwwwwwwk...........",
+            "....kwwllllllllllwkkkkk.........",
+            "....kwwwwwwwwwwwkkssssskk.......",
+            "....kwwwwwwwwwwkkscccccskk......",
+            "....kwwlllllllkkscwcccccskk.....",
+            "....kwwwwwwwwwkscwcccccccsk.....",
+            "....kwwwwwwwwkscwcccccccccsk....",
+            "....kwwllllllkscccccccccccsk....",
+            "....kwwwwwwwwkscccccccccccsk....",
+            "....kwwwwwwwwkscccccccccccsk....",
+            "....kwwllllllkscccccccccccsk....",
+            "....kwwwwwwwwwkscccccccccsk.....",
+            "....kwwwwwwwwwkkscccccccskk.....",
+            "....kwwllllllllkkscccccskkkk....",
+            "....kwwwwwwwwwwwkkssssskkknkk...",
+            "....kwwwwwwwwwwwwwkkkkk..kknkk..",
+            "....kwwwwwwwwwwwwwwwk.....kknkk.",
+            "....kkkkkkkkkkkkkkkkk......kknk.",
+            "............................kk..",
+            ".............................k..",
+            "................................",
+            "................................",
+        ),
+        mapOf('k' to OUTLINE, 'b' to Color(0xFF3878E0), 'w' to WHITE, 'l' to Color(0xFFA8A8B8), 's' to Color(0xFFC8C8D4), 'c' to Color(0xFFB8E0F8), 'n' to Color(0xFFD08838)),
+    )
+
+    /** THE VAULT: a safe, its round door shut (our own drawing). */
+    private val vault = TabIcons.TabIcon(
+        listOf(
+            "................................",
+            "................................",
+            "................................",
+            "....kkkkkkkkkkkkkkkkkkkkkkkk....",
+            "...kBBBBBBBBBBBBBBBBBBBBBBBBk...",
+            "...kBBBBBBBBBBBBBBBBBBBBBBBBk...",
+            "...kBBbbbbbbbbkkkkbbbbbbbbDDk...",
+            "...kBBbbbbbkkkwwwwkkkbbbbbDDk...",
+            "...kBBbbbbkkwwwwwwwwkkbbbbDDk...",
+            ".kkkBBbbbkwwllllllllwwkbbbDDk...",
+            ".kkkBBbbkwwllllrRllllwwkbbDDk...",
+            "...kBBbbkwlllllrRlllllwkbbDDk...",
+            "...kBBbkwwlllllrRlllllwwkbDDk...",
+            "...kBBbkwllllllkkllllllwkbDDk...",
+            "...kBBbkwlllllkyykllllswkbDDk...",
+            "...kBBbkwlrrrkyyyykrrsswkbDDk...",
+            "...kBBbkwlRRRkyyyykRRsswkbDDk...",
+            "...kBBbkwlllllkyyklsssswkbDDk...",
+            "...kBBbkwwlllllkklsssswwkbDDk...",
+            "...kBBbbkwlllllrRssssswkbbDDk...",
+            ".kkkBBbbkwwllllrRsssswwkbbDDk...",
+            ".kkkBBbbbkwwlllssssswwkbbbDDk...",
+            "...kBBbbbbkkwwwwwwwwkkbbbbDDk...",
+            "...kBBbbbbbkkkwwwwkkkbbbbbDDk...",
+            "...kBBbbbbbbbbkkkkbbbbbbbbDDk...",
+            "...kBBDDDDDDDDDDDDDDDDDDDDDDk...",
+            "...kBBDDDDDDDDDDDDDDDDDDDDDDk...",
+            "....kkkkkkkkkkkkkkkkkkkkkkkk....",
+            "......kkkkk..........kkkkk......",
+            "......kkkkk..........kkkkk......",
+            "................................",
+            "................................",
+        ),
+        mapOf('k' to OUTLINE, 'b' to Color(0xFF4878D8), 'B' to Color(0xFF88B0F0), 'D' to Color(0xFF2F55A8), 'w' to WHITE, 'l' to Color(0xFFD8DCE8), 's' to Color(0xFFA8B0C4), 'r' to Color(0xFFE85050), 'R' to Color(0xFFB83030), 'y' to Color(0xFFF8D030)),
+    )
+
     fun of(id: String): TabIcons.TabIcon? = when (id) {
+        "VAULT" -> vault
+        "VIEW" -> view
         "RANDOM" -> random
         "PATCH" -> patch
         "LINK" -> link

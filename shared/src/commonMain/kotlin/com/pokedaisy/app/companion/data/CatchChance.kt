@@ -104,7 +104,7 @@ object CatchChance {
         if (rom == null) return
         background("pokedaisy-catch-chance") {
             val found = try {
-                find(LittleEndianBytes(readRomFile(rom)))
+                withRomFile(rom) { find(FileLittleEndian(it)) }
             } catch (t: Throwable) {
                 Logs.w("CatchChance: scan failed", t)
                 null
@@ -237,17 +237,29 @@ object CatchChance {
 
     /** A battle script command table the game's code loads (a pool word holds its address) has [start] at
      * handleballthrow's index: the game runs this function, not a copy a hack left behind. */
-    private fun live(rom: LittleEndianReader, start: Int): Boolean {
+    /** Whether Cmd_handleballthrow at [start] runs: [AlwaysCatch]'s check for a function behind a hack's wrapper too. */
+    internal fun live(rom: LittleEndianReader, start: Int, depth: Int = 0): Boolean {
         val fn = (ROM_BASE + start + 1).toInt()
         val n = rom.limit()
-        var j = SCRIPT_CMD_HANDLEBALLTHROW * 4
+        val literals = ArrayList<Int>()
+        var j = 0
         while (j + 4 <= n) {
             if (rom.getInt(j) == fn) {
-                val t = (ROM_BASE + j - SCRIPT_CMD_HANDLEBALLTHROW * 4).toInt()
-                var k = 0
-                while (k + 4 <= n) { if (rom.getInt(k) == t) return true; k += 4 }
+                literals += j
+                if (j >= SCRIPT_CMD_HANDLEBALLTHROW * 4) {
+                    val t = (ROM_BASE + j - SCRIPT_CMD_HANDLEBALLTHROW * 4).toInt()
+                    var k = 0
+                    while (k + 4 <= n) { if (rom.getInt(k) == t) return true; k += 4 }
+                }
             }
             j += 4
+        }
+        // A hack's wrapper in the table's place that hands the other balls on to this one (RiverTeal: its own ball first,
+        // then `ldr r3, =Cmd_handleballthrow; bx r3`): the word is a literal of the wrapper, which is then the live one.
+        if (depth >= 2) return false
+        for (lit in literals) {
+            val push = (lit - 2 downTo maxOf(0, lit - 0x200) step 2).firstOrNull { half(rom, it) and 0xFF00 == 0xB500 } ?: continue
+            for (w in push downTo maxOf(0, push - 0x10) step 2) if (live(rom, w, depth + 1)) return true
         }
         return false
     }

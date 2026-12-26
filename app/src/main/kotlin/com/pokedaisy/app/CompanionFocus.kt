@@ -2,15 +2,11 @@ package com.pokedaisy.app
 
 // Android views (LocalView, KeyEvent): app-side, outside the companion/** sources ui-preview compiles.
 
+import com.pokedaisy.app.companion.ui.unlessStill
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.StartOffset
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,8 +50,8 @@ import com.pokedaisy.app.companion.ui.LocalOverlayStack
 import com.pokedaisy.app.companion.ui.LocalShoulderHints
 import com.pokedaisy.app.companion.ui.MenuKey
 import com.pokedaisy.app.companion.ui.OverlayStack
+import com.pokedaisy.app.companion.ui.rememberSteps
 import com.pokedaisy.app.companion.ui.soundClickable
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -191,8 +187,8 @@ fun CompanionFocusStripe(shown: Boolean, frame: Rect?, gameRows: Int, onClose: (
         ) {
             AnimatedVisibility(
                 shown,
-                enter = slideInVertically(tween(STRIPE_MS)) { it } + fadeIn(tween(STRIPE_MS)),
-                exit = slideOutVertically(tween(STRIPE_MS)) { it } + fadeOut(tween(STRIPE_MS)),
+                enter = (slideInVertically(tween(STRIPE_MS)) { it } + fadeIn(tween(STRIPE_MS))).unlessStill(),
+                exit = (slideOutVertically(tween(STRIPE_MS)) { it } + fadeOut(tween(STRIPE_MS))).unlessStill(),
                 label = "companionFocusStripe",
             ) { Stripe(px, onClose) }
         }
@@ -201,29 +197,14 @@ fun CompanionFocusStripe(shown: Boolean, frame: Rect?, gameRows: Int, onClose: (
 
 private const val STRIPE_MS = 180
 
-/** One bob: down a pixel at a time to [ARROW_BOB], a pause, back up, then a rest. */
-private const val BOB_MS = 960
+/** One bob step (90 ms): down a pixel at a time to [ARROW_BOB], a pause, back up, then a rest (~990 ms cycle). */
+private const val BOB_STEP_MS = 90
+private val BOB_OFFSETS = intArrayOf(0, 1, 2, ARROW_BOB, ARROW_BOB, ARROW_BOB, 2, 1, 0, 0, 0)
 
 @Composable
 private fun Stripe(px: Float, onClose: () -> Unit) {
-    val bob by rememberInfiniteTransition(label = "stripeArrow").animateFloat(
-        0f, 0f,
-        infiniteRepeatable(
-            keyframes {
-                durationMillis = BOB_MS
-                0f at 0
-                1f at 90
-                2f at 180
-                ARROW_BOB.toFloat() at 270
-                ARROW_BOB.toFloat() at 450
-                2f at 540
-                1f at 630
-                0f at 720
-            },
-            initialStartOffset = StartOffset(0),
-        ),
-        label = "bob",
-    )
+    val steps by rememberSteps(BOB_STEP_MS)
+    val bob = BOB_OFFSETS[(steps % BOB_OFFSETS.size).toInt()]
     val noRipple = remember { MutableInteractionSource() }
     val description = tr("Back to the game")
     Canvas(
@@ -234,7 +215,7 @@ private fun Stripe(px: Float, onClose: () -> Unit) {
             .focusProperties { canFocus = false }
             .soundClickable(interactionSource = noRipple, indication = null, onClick = onClose),
     ) {
-        drawStripe(px, floor(bob).toInt())
+        drawStripe(px, if (com.pokedaisy.app.companion.ReduceMotion.on) 0 else bob)
     }
 }
 

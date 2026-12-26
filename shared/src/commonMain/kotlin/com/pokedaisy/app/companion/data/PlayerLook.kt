@@ -106,6 +106,7 @@ object PlayerLook {
      * but the only save to play it with is Mario's). */
     val HACKS: Set<String> = setOf(
         TelemetrySampler.EMERALD_KAIZO_V2_0_SHA1,
+        TelemetrySampler.RIVERTEAL_2026_12_07_UNVERSIONED_SHA1,
         TelemetrySampler.EMERALD_LEGACY_V1_1_4_SHA1,
         TelemetrySampler.IMPERIUM_V1_3_1_SHA1,
         TelemetrySampler.ULTRA_VIOLET_V1_22_SHA1,

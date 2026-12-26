@@ -1,0 +1,71 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon Wild Indigo v1.0.2 (32 MB, BPEE, sha1 f6229466…; CRC32 21F7C396): pokeemerald-expansion 1.16.0 (its RHHEXP block),
+# gcc, no source. Mapped headless from a new game played in it (`wild_indigo`: five Pokémon and an egg aboard the SHIP, saved in
+# game; a reloaded save always starts there) and a build of the expansion's 1.16.0 tag matched function by function; every
+# address below was then read in the dumps:
+# - gPlayerParty 0x02031E0C / gPlayerPartyCount 0x02031E04 / gEnemyParty 0x02032064: vanilla's 100-byte encrypted mons with
+# expansion's packing (species / moves 11 bits, PP 7, held item 10); the party screen shows the same six.
+# - gSaveBlock1Ptr / 2Ptr 0x030051CC / 0x030051C8; money SB1+0x490 XOR SB2+0xAC (3000). gMain 0x030066C8.
+# - gMapHeader 0x02001DAC, gObjectEvents 0x02001858 (0x28-byte records here: pk_wide.c), gBagPockets 0x02006E28: Emerald's five.
+# - Battle (a scripted wild battle and trainer 265's three): gBattleTypeFlags 0x020000CC, gBattlersCount 0x020000D0,
+# gBattlerPartyIndexes 0x02000164, gBattlerPositions 0x020001E8, gBattleMons 0x020004E8 (GEN3_EVOLVED_BATTLE_MON: 0x8C bytes),
+# gBattleStruct 0x020000D4 with monToSwitchIntoId at +0x145, the cursors 0x02000344 / 0x02000348 (walked by the D-pad, then
+# written: a written move cell + A used that move). gBattlerControllerFuncs 0x030023F4: the action / move / bag / party / target
+# handlers each read in their menu. Its fourth command reads Scan in a wild battle and gets away all the same. gPartyMenu
+# 0x02036DE8, Emerald's list (DOWN 0 -> 1 -> 2; A, SHIFT sent slot 1 in).
+# - Icons: gSpeciesInfo 0x086F8684 (0x108-byte entries, iconSprite +0x68, iconPalIndex +0x8A; 1574 its egg entry),
+# gMonIconPaletteTable 0x08C8C67C; gItemsInfo 0x086AF1A0 (0x30-byte entries).
+# Names are read from the ROM: WILD_INDIGO_ROM_TEXT.
+[config.wild_indigo]
+movesInfoBase = 0x086DDEDC
+movesInfoStride = 0x44
+itemDescs = { base = 0x086AF1B4, stride = 0x30, descOff = -8, count = 874 }
+playerParty = 0x02031E0C
+playerPartyCount = 0x02031E04
+enemyParty = 0x02032064
+gMain = 0x030066C8
+saveBlock1Ptr = 0x030051CC
+saveBlock2Ptr = 0x030051C8
+encryptionKeyOff = 0xAC
+moneyOff = 0x490
+playerGenderOff = 0x08
+objectEvents = 0x02001858
+objectFacingOff = 0x1C
+mapHeader = 0x02001DAC
+bagPockets = 0x02006E28
+bagPocketCount = 5
+bagPocketOrder = 'EMERALD_BAG_POCKET_ORDER'
+speciesMask = 0x7FF
+moveMask = 0x7FF
+ppMask = 0x7F
+heldItemMask = 0x3FF
+battleTypeFlags = 0x020000CC
+battlersCount = 0x020000D0
+battlerPartyIndexes = 0x02000164
+battlerPositions = 0x020001E8
+battleMons = 0x020004E8
+battleMonLayout = 'GEN3_EVOLVED_BATTLE_MON'
+battleStructPtr = 0x020000D4
+monToSwitchIntoOff = 0x145
+actionCursor = 0x02000344
+moveCursor = 0x02000348
+battlerControllerFuncs = 0x030023F4
+handleInputChooseAction = 0x0805E1DD
+handleInputChooseMove = 0x0805D269
+completeWhenChoseItem = 0x0805BA89
+waitForMonSelection = 0x0805BACD
+handleInputChooseTarget = 0x0805CD75
+partyMenu = 0x02036DE8
+eggSpecies = 1574
+monIconTable = 0x086F86EC # gSpeciesInfo[0].iconSprite
+monIconStride = 0x108
+monIconPaletteIndices = 0x086F870E # gSpeciesInfo[0].iconPalIndex
+monPalIdxStride = 0x108
+monPalIdxMask = 0x07
+monIconPaletteTable = 0x08C8C67C
+itemIconTable = 0x086AF1C4 # gItemsInfo[0].icon
+itemIconStride = 0x30
+itemPalCompressed = false
+pokedex = 'POKEDEX_WILD_INDIGO'
+guideTables = 'GUIDE_TABLES_WILD_INDIGO'

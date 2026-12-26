@@ -40,10 +40,14 @@ enum class ModernGlyph(val top: Color, val low: Color) {
     PATCH(Color(0xFF5ED49A), Color(0xFF1F9E62)),
     LINK(Color(0xFFB08AF5), Color(0xFF7246D6)),
     EDIT(Color(0xFF5CCBF8), Color(0xFF1E7FE0)),
+    /** LOOK AT A SAVE. */
+    VIEW(Color(0xFF52D6C8), Color(0xFF00897B)),
     TRADE(Color(0xFFFF9474), Color(0xFFE2471F)),
     PALPARK(Color(0xFF86D263), Color(0xFF3A9A2C)),
     TRANSFER(Color(0xFF52D6C8), Color(0xFF00897B)),
     COLLECTION(Color(0xFFF69BBE), Color(0xFFD5205F)),
+    /** TOOLS > VAULT. */
+    VAULT(Color(0xFF7F9CF5), Color(0xFF3550C0)),
     PCGAME(Color(0xFF8E9CFF), Color(0xFF4652D6)),
     KITS(Color(0xFFFFD45C), Color(0xFFE09A1E)),
     /** TOOLS > RANDOMIZE. */
@@ -62,9 +66,12 @@ enum class ModernGlyph(val top: Color, val low: Color) {
     STATES(Color(0xFFCB96F4), Color(0xFF8A48D6)),
     ACHIEVEMENTS(Color(0xFFFFD866), Color(0xFFE09C14)),
     BATTLE(Color(0xFFFF8A6B), Color(0xFFD23A2A)),
+    /** Pokemon Conquest's LINKS tab. */
+    LINKS(Color(0xFFF0B830), Color(0xFF3858C8)),
     /** Mystery Dungeon's DUNGEON and JOBS tabs. */
     DUNGEON(Color(0xFFE0A468), Color(0xFF9C5A24)),
     JOBS(Color(0xFF7FC8FF), Color(0xFF2E7FD8)),
+    TYPES(Color(0xFFFFAE5C), Color(0xFFD9467A)),
     MORE(Color(0xFF97A3BC), Color(0xFF5C6780)),
     /** The QUICK MENU's actions on HOME. */
     PC(Color(0xFF8E9CFF), Color(0xFF4652D6)),
@@ -79,7 +86,10 @@ enum class ModernGlyph(val top: Color, val low: Color) {
     TURBO(Color(0xFFFF8A6B), Color(0xFFD23A2A)),
     TOUCH(Color(0xFF52D6C8), Color(0xFF00897B)),
     COMPANION(Color(0xFF7FB2FF), Color(0xFF3D6FE0)),
+    HUD(Color(0xFF6FD08C), Color(0xFF2C9A55)),
     RESET(Color(0xFF97A3BC), Color(0xFF5C6780)),
+    VOICE(Color(0xFFB08AF5), Color(0xFF7246D6)),
+    SAY_AGAIN(Color(0xFFB08AF5), Color(0xFF7246D6)),
     /** HOME's EDIT. */
     PENCIL(Color.Unspecified, Color.Unspecified),
     SORT(Color.Unspecified, Color.Unspecified),
@@ -109,14 +119,34 @@ enum class ModernGlyph(val top: Color, val low: Color) {
     CURSOR_LEFT(Color.Unspecified, Color.Unspecified),
     CURSOR_RIGHT(Color.Unspecified, Color.Unspecified),
     ROTATE(Color.Unspecified, Color.Unspecified),
-    RESIZE(Color.Unspecified, Color.Unspecified);
+    RESIZE(Color.Unspecified, Color.Unspecified),
+    ARROW_DOWN(Color.Unspecified, Color.Unspecified),
+    MALE(Color.Unspecified, Color.Unspecified),
+    FEMALE(Color.Unspecified, Color.Unspecified),
+    PIN(Color.Unspecified, Color.Unspecified),
+    PUSH_PIN(Color.Unspecified, Color.Unspecified),
+    SPARKLE(Color.Unspecified, Color.Unspecified),
+    BALL(Color.Unspecified, Color.Unspecified),
+    OUT(Color.Unspecified, Color.Unspecified),
+    DRAG(Color.Unspecified, Color.Unspecified),
+    BULB(Color.Unspecified, Color.Unspecified),
+    EYE(Color.Unspecified, Color.Unspecified),
+    EYE_OFF(Color.Unspecified, Color.Unspecified),
+    LOCK_OPEN(Color.Unspecified, Color.Unspecified),
+    CHEVRON_LEFT(Color.Unspecified, Color.Unspecified),
+    /** The bag's items and the field's actions, in their pixel drawings' colours. */
+    BIRD(Color(0xFF7FB2FF), Color(0xFF3D6FE0)),
+    SPRAY(Color(0xFFF2B84B), Color(0xFFD07A16)),
+    BIKE(Color(0xFFFF8A6B), Color(0xFFD23A2A)),
+    ROD(Color(0xFFD9A066), Color(0xFF9A5F2B)),
+    RUN(Color(0xFF7FB2FF), Color(0xFF3D6FE0));
 
     companion object {
         /** A companion tab's glyph (its id, `"ITEMS"`...), null for one without. */
         fun forTab(id: String): ModernGlyph? = when (id) {
             "HOME" -> HOME; "PARTY" -> PARTY; "DEX" -> DEX; "MAP" -> MAP; "ITEMS" -> BAG; "BOXES" -> BOXES; "GUIDE" -> GUIDE
-            "NUZLOCKE" -> NUZLOCKE; "HUNT" -> HUNT; "MISSIONS" -> MISSIONS; "CARD" -> CARD; "STATES" -> STATES; "ACHIEVEMENTS" -> ACHIEVEMENTS
-            "BATTLE" -> BATTLE; "SETTINGS" -> SETTINGS; "MORE" -> MORE; "DUNGEON" -> DUNGEON; "JOBS" -> JOBS
+            "NUZLOCKE" -> NUZLOCKE; "HUNT" -> HUNT; "TYPES" -> TYPES; "MISSIONS" -> MISSIONS; "CARD" -> CARD; "STATES" -> STATES; "ACHIEVEMENTS" -> ACHIEVEMENTS
+            "BATTLE" -> BATTLE; "SETTINGS" -> SETTINGS; "MORE" -> MORE; "DUNGEON" -> DUNGEON; "JOBS" -> JOBS; "LINKS" -> LINKS
             else -> null
         }
 
@@ -136,14 +166,20 @@ enum class ModernGlyph(val top: Color, val low: Color) {
                 put(PixelIcons.info, INFO); put(PixelIcons.search, SEARCH); put(PixelIcons.zoomIn, ZOOM_IN)
                 put(PixelIcons.zoomOut, ZOOM_OUT); put(PixelIcons.heart, HEART); put(PixelIcons.lockClosed, LOCK)
                 put(PixelIcons.cursorLeft, CURSOR_LEFT); put(PixelIcons.cursorRight, CURSOR_RIGHT); put(PixelIcons.rotate, ROTATE)
-                put(PixelIcons.resizeVertical, RESIZE)
+                put(PixelIcons.resizeVertical, RESIZE); put(PixelIcons.arrowDown, ARROW_DOWN)
+                put(PixelIcons.male, MALE); put(PixelIcons.female, FEMALE); put(PixelIcons.pin, PIN); put(WILD_PIN_ICON, PUSH_PIN)
+                put(PixelIcons.sparkle, SPARKLE); put(PixelIcons.itemAction, BALL); put(PixelIcons.inGame, OUT)
+                put(PixelIcons.dragHandle, DRAG); put(PixelIcons.bulb, BULB); put(PixelIcons.eyeOpen, EYE); put(PixelIcons.eyeClosed, EYE_OFF)
+                put(PixelIcons.lockOpen, LOCK_OPEN); put(PixelIcons.panelOpen, CHEVRON_LEFT); put(PixelIcons.panelClose, CLOSE)
+                put(COMPANION_ICON, COMPANION); put(FF_ICON, FAST); put(TURBO_ICON, TURBO); put(SOFT_RESET_ICON, RESET)
+                put(READ_ALOUD_ICON, VOICE); put(SAY_AGAIN_ICON, ModernGlyph.SAY_AGAIN); put(LINK_PLUS, ADD)
             }
         }
 
         /** A library tool's glyph ([LibraryTool.id]). */
         fun forTool(id: String): ModernGlyph? = when (id) {
-            "PATCH" -> PATCH; "LINK" -> LINK; "EDIT" -> EDIT; "TRADE" -> TRADE; "PALPARK" -> PALPARK
-            "TRANSFER" -> TRANSFER; "COLLECTION" -> COLLECTION; "PC" -> PCGAME; "KITS" -> KITS; "RANDOM" -> RANDOM
+            "PATCH" -> PATCH; "LINK" -> LINK; "EDIT" -> EDIT; "VIEW" -> VIEW; "TRADE" -> TRADE; "PALPARK" -> PALPARK
+            "VAULT" -> VAULT; "TRANSFER" -> TRANSFER; "COLLECTION" -> COLLECTION; "PC" -> PCGAME; "KITS" -> KITS; "RANDOM" -> RANDOM
             else -> null
         }
     }
@@ -259,6 +295,13 @@ fun DrawScope.drawGlyph(glyph: ModernGlyph, c: Color) {
             rrect(7f, 4f, 7f, 4.5f, 0.8f)
             path { m(13f, 21f); l(13.6f, 18.2f); l(19.5f, 12.3f); l(21.7f, 14.5f); l(15.8f, 20.4f); l(13f, 21f) }
         }
+        ModernGlyph.VIEW -> {
+            // A save card and a magnifier over its corner.
+            path { m(4f, 4f); l(15f, 4f); l(19f, 8f); l(19f, 9f) }
+            path { m(9f, 20f); l(5f, 20f); q(4f, 20f, 4f, 19f); l(4f, 5f); q(4f, 4f, 5f, 4f) }
+            rrect(7f, 4f, 7f, 4.5f, 0.8f)
+            circle(14.5f, 15f, 3.8f, fill = false, sw = 2f); line(17.4f, 17.9f, 21f, 21.5f, 2.2f)
+        }
         ModernGlyph.PC -> {
             // A monitor on its stand, a line of text on it.
             rrect(3f, 4f, 18f, 12.5f, 2.5f, fill = false)
@@ -314,10 +357,25 @@ fun DrawScope.drawGlyph(glyph: ModernGlyph, c: Color) {
             rrect(3f, 5f, 18f, 14f, 2.5f, fill = false)
             rrect(13f, 8f, 5f, 8f, 1f)
         }
+        ModernGlyph.HUD -> {
+            // The game's screen, an HP box in one corner and buttons in the other.
+            rrect(2.5f, 5f, 19f, 14f, 2.5f, fill = false)
+            rrect(5.5f, 8f, 7.5f, 3f, 1f); rrect(13.5f, 14f, 5f, 2.2f, 1f)
+        }
         ModernGlyph.RESET -> {
             // An arrow round, a power line on top.
             path { m(8f, 6f); q(3.5f, 8.5f, 4.2f, 13.5f); q(5.5f, 20f, 12f, 20f); q(18.5f, 20f, 19.8f, 13.5f); q(20.5f, 8.5f, 16f, 6f) }
             line(12f, 3f, 12f, 11f)
+        }
+        ModernGlyph.VOICE -> {
+            // A loudspeaker, two waves.
+            path(fill = true) { m(3f, 9.5f); l(6.5f, 9.5f); l(11f, 5.5f); l(11f, 18.5f); l(6.5f, 14.5f); l(3f, 14.5f); close() }
+            path { m(14.5f, 9f); q(16.8f, 12f, 14.5f, 15f) }; path { m(17.5f, 6.5f); q(21.8f, 12f, 17.5f, 17.5f) }
+        }
+        ModernGlyph.SAY_AGAIN -> {
+            // A speech bubble, an arrow back in it.
+            path { m(8f, 17f); l(4f, 20.5f); l(4f, 6.5f); q(4f, 4f, 6.5f, 4f); l(17.5f, 4f); q(20f, 4f, 20f, 6.5f); l(20f, 14.5f); q(20f, 17f, 17.5f, 17f); close() }
+            path { m(10.5f, 7.5f); l(8f, 10f); l(10.5f, 12.5f) }; path { m(8f, 10f); l(13.5f, 10f); q(16f, 10f, 16f, 13f) }
         }
         ModernGlyph.PENCIL -> {
             path { m(4f, 20f); l(5f, 15.5f); l(16f, 4.5f); l(19.5f, 8f); l(8.5f, 19f); l(4f, 20f) }
@@ -345,6 +403,13 @@ fun DrawScope.drawGlyph(glyph: ModernGlyph, c: Color) {
             for ((x, y) in listOf(7f to 7f, 17f to 7f, 7f to 17f, 17f to 17f)) {
                 circle(x, y, 4.2f, fill = false, sw = 1.8f); line(x - 4f, y, x + 4f, y, 1.6f); circle(x, y, 1.2f)
             }
+        }
+        ModernGlyph.VAULT -> {
+            // A safe: its round door with a wheel, on two feet.
+            rrect(3.5f, 3.5f, 17f, 15.5f, 2.2f, fill = false)
+            circle(12f, 11.2f, 4.6f, fill = false, sw = 1.8f)
+            line(12f, 8.4f, 12f, 14f, 1.6f); line(9.2f, 11.2f, 14.8f, 11.2f, 1.6f)
+            line(6.5f, 20.5f, 8.5f, 20.5f, 2f); line(15.5f, 20.5f, 17.5f, 20.5f, 2f)
         }
         ModernGlyph.KITS -> {
             // A parcel, its lid's seam and a down arrow on it: a kit to get.
@@ -444,6 +509,11 @@ fun DrawScope.drawGlyph(glyph: ModernGlyph, c: Color) {
             line(8f, 11f, 13f, 11f, 1.6f); line(8f, 16f, 11.5f, 16f, 1.6f)
             path { m(13.5f, 16f); l(15.2f, 17.8f); l(18f, 13.5f) }
         }
+        ModernGlyph.TYPES -> {
+            // Three types in a round: each beats the next.
+            circle(12f, 6f, 3.6f, fill = true); circle(5.8f, 17f, 3.6f, fill = false); circle(18.2f, 17f, 3.6f, fill = false)
+            line(8.6f, 10.4f, 7.6f, 12.2f, 1.8f); line(15.4f, 10.4f, 16.4f, 12.2f, 1.8f); line(10.8f, 17f, 13.2f, 17f, 1.8f)
+        }
         ModernGlyph.DUNGEON -> {
             // A cave's mouth, stairs going down into it.
             path { m(3f, 21f); l(3f, 11f); q(3f, 3f, 12f, 3f); q(21f, 3f, 21f, 11f); l(21f, 21f) }
@@ -454,6 +524,7 @@ fun DrawScope.drawGlyph(glyph: ModernGlyph, c: Color) {
             rrect(3f, 5.5f, 18f, 13f, 2f, fill = false)
             path { m(4f, 7f); l(12f, 13f); l(20f, 7f) }
         }
+        ModernGlyph.LINKS -> { circle(8.5f, 9f, 5.5f, fill = false, sw = 2.2f); circle(15.5f, 15f, 5.5f, fill = false, sw = 2.2f) }
         ModernGlyph.BATTLE -> {
             // A spark: a clash.
             path(fill = true) { m(13.5f, 2f); l(5f, 13.5f); l(11f, 13.5f); l(9.5f, 22f); l(19f, 9.5f); l(13f, 9.5f); close() }
@@ -492,6 +563,62 @@ fun DrawScope.drawGlyph(glyph: ModernGlyph, c: Color) {
         ModernGlyph.CHECK -> path(sw = 2.8f) { m(4.5f, 12.5f); l(9.5f, 17.5f); l(19.5f, 6.5f) }
         ModernGlyph.FILTER -> path(fill = true) { m(3f, 5f); l(21f, 5f); l(14f, 13f); l(14f, 19.5f); l(10f, 21f); l(10f, 13f); close() }
         ModernGlyph.ARROW_UP -> { line(12f, 20f, 12f, 5f, 2.4f); path(sw = 2.4f) { m(6f, 11f); l(12f, 5f); l(18f, 11f) } }
+        ModernGlyph.ARROW_DOWN -> { line(12f, 4f, 12f, 19f, 2.4f); path(sw = 2.4f) { m(6f, 13f); l(12f, 19f); l(18f, 13f) } }
+        ModernGlyph.MALE -> { circle(9.5f, 14.5f, 6f, fill = false, sw = 2.8f); line(14f, 10f, 20f, 4f, 2.8f); path(sw = 2.8f) { m(14f, 3.8f); l(20.2f, 3.8f); l(20.2f, 10f) } }
+        ModernGlyph.FEMALE -> { circle(12f, 8.2f, 6f, fill = false, sw = 2.8f); line(12f, 14.4f, 12f, 22f, 2.8f); line(8f, 18.2f, 16f, 18.2f, 2.8f) }
+        ModernGlyph.PIN -> {
+            path { m(12f, 22f); q(5f, 14.5f, 5f, 9.5f); q(5f, 2.5f, 12f, 2.5f); q(19f, 2.5f, 19f, 9.5f); q(19f, 14.5f, 12f, 22f); close() }
+            circle(12f, 9.5f, 2.6f)
+        }
+        ModernGlyph.PUSH_PIN -> rotate(35f, p(12f, 12f)) {
+            rrect(7.5f, 1.8f, 9f, 3.2f, 1.4f)
+            path(fill = true) { m(9.2f, 4.5f); l(14.8f, 4.5f); l(15.4f, 10f); l(18.5f, 14.5f); l(5.5f, 14.5f); l(8.6f, 10f); close() }
+            line(12f, 14.5f, 12f, 22f)
+        }
+        ModernGlyph.SPARKLE -> path(fill = true) { m(12f, 1.5f); q(13.2f, 10.8f, 22.5f, 12f); q(13.2f, 13.2f, 12f, 22.5f); q(10.8f, 13.2f, 1.5f, 12f); q(10.8f, 10.8f, 12f, 1.5f); close() }
+        ModernGlyph.BALL -> {
+            circle(12f, 12f, 9.4f, fill = false)
+            path(fill = true) { m(2.6f, 12f); q(2.6f, 8.11f, 5.35f, 5.35f); q(8.11f, 2.6f, 12f, 2.6f); q(15.89f, 2.6f, 18.65f, 5.35f); q(21.4f, 8.11f, 21.4f, 12f); l(15.9f, 12f); q(15.9f, 10.39f, 14.76f, 9.24f); q(13.61f, 8.1f, 12f, 8.1f); q(10.39f, 8.1f, 9.24f, 9.24f); q(8.1f, 10.39f, 8.1f, 12f); close() }
+            circle(12f, 12f, 2.1f)
+        }
+        ModernGlyph.OUT -> { line(5f, 19f, 18f, 6f, 3f); path(sw = 3f) { m(8f, 5f); l(19f, 5f); l(19f, 16f) } }
+        ModernGlyph.DRAG -> { line(4f, 6f, 20f, 6f, 2.6f); line(4f, 12f, 20f, 12f, 2.6f); line(4f, 18f, 20f, 18f, 2.6f) }
+        ModernGlyph.BULB -> {
+            path { m(8.8f, 16f); q(5f, 13.4f, 5f, 9.2f); q(5f, 2.5f, 12f, 2.5f); q(19f, 2.5f, 19f, 9.2f); q(19f, 13.4f, 15.2f, 16f); close() }
+            line(9.5f, 19f, 14.5f, 19f); line(10.8f, 22f, 13.2f, 22f)
+        }
+        ModernGlyph.EYE, ModernGlyph.EYE_OFF -> {
+            path { m(2f, 12f); q(6.5f, 5f, 12f, 5f); q(17.5f, 5f, 22f, 12f); q(17.5f, 19f, 12f, 19f); q(6.5f, 19f, 2f, 12f); close() }
+            circle(12f, 12f, 3.1f)
+            if (glyph == ModernGlyph.EYE_OFF) line(4.5f, 20.5f, 19.5f, 3.5f, 2.4f)
+        }
+        ModernGlyph.LOCK_OPEN -> { rrect(5f, 11.5f, 14f, 10f, 2.5f); path { m(8f, 11.5f); l(8f, 6.5f); q(8f, 2.5f, 12f, 2.5f); q(15.4f, 2.5f, 16f, 5.8f) } }
+        ModernGlyph.CHEVRON_LEFT -> path(sw = 2.8f) { m(15.5f, 3.5f); l(7.5f, 12f); l(15.5f, 20.5f) }
+        // A bird from the front, wings up.
+        ModernGlyph.BIRD -> path(fill = true) {
+            m(1.5f, 6f); q(8.5f, 5.5f, 12f, 11f); q(15.5f, 5.5f, 22.5f, 6f); q(20.5f, 13.5f, 14.5f, 15f); l(16f, 20f); l(12f, 18f); l(8f, 20f); l(9.5f, 15f); q(3.5f, 13.5f, 1.5f, 6f); close()
+        }
+        ModernGlyph.SPRAY -> {
+            // A can and its mist.
+            rrect(4.5f, 9.5f, 10f, 12.5f, 2.2f, fill = false); rrect(7f, 4f, 5f, 3.6f, 1.2f); rrect(7f, 13f, 5f, 5f, 1.2f)
+            circle(16f, 5.6f, 1.2f); circle(19.5f, 3.2f, 1.2f); circle(20f, 7f, 1.2f)
+        }
+        ModernGlyph.BIKE -> {
+            circle(5.6f, 16f, 4f, fill = false); circle(18.4f, 16f, 4f, fill = false)
+            path(sw = 1.8f) { m(5.6f, 16f); l(9.2f, 8.8f); l(15.8f, 8.8f); l(11.8f, 16f); close() }
+            path(sw = 1.8f) { m(18.4f, 16f); l(15f, 5.5f); l(18f, 5.5f) }; line(7.4f, 7.2f, 10.8f, 7.2f)
+        }
+        ModernGlyph.ROD -> {
+            // Bent under the line, a hook at its end.
+            path(sw = 2.2f) { m(3f, 21f); q(9.5f, 14f, 17.5f, 3f) }; circle(8.6f, 17.6f, 2.3f)
+            path(sw = 1.4f) { m(17.5f, 3f); l(19.5f, 13.5f) }; path(sw = 1.8f) { m(19.5f, 14f); q(20.5f, 19f, 17.6f, 19f); q(15.6f, 19f, 15.8f, 16.6f) }
+        }
+        ModernGlyph.RUN -> {
+            circle(15.5f, 4f, 2.5f)
+            path(sw = 3f) { m(13f, 9f); l(10.4f, 14f); l(14f, 17f); l(12.8f, 22f) }
+            path(sw = 2.4f) { m(10f, 15f); l(8f, 18.5f); l(3.5f, 18.5f) }
+            path(sw = 2.2f) { m(5.5f, 11f); l(8f, 7.8f); l(13f, 8.4f); l(16f, 12f); l(19.8f, 12f) }
+        }
         ModernGlyph.INFO -> { circle(12f, 12f, 9f, fill = false); line(12f, 11f, 12f, 17f, 2.4f); circle(12f, 7.4f, 1.4f) }
         ModernGlyph.ZOOM_IN, ModernGlyph.ZOOM_OUT -> {
             circle(10.5f, 10.5f, 6.5f, fill = false, sw = 2.2f); line(15.5f, 15.5f, 20.5f, 20.5f, 2.6f)

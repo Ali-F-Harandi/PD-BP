@@ -15,25 +15,32 @@
 #define PATH_MAX 4096
 #endif
 
-// The folders whose files of one kind go in whole: where, the extension.
-static const struct {
-  const char *dir, *ext;
-} FOLDERS[] = {
-    {"saves/pokedaisy/games", ".ini"},
-    {"saves/pokedaisy-ds/games", ".ini"},
-    {"saves/pokedaisy/cheats", ".cheats"},
+// The desktop's: the folders whose files of one kind go in whole (the games' own settings, then the cheats), the files.
+static const struct pd_settings_file_folder DESKTOP_FOLDERS[] = {
+    {"saves/pokedaisy/games", ".ini", true},
+    {"saves/pokedaisy-ds/games", ".ini", true},
+    {"saves/pokedaisy/cheats", ".cheats", false},
+    {NULL, NULL, false},
 };
-static const char *const FILES[] = {
+static const char *const DESKTOP_FILES[] = {
     "data/host.ini",
     "data/library.txt",
     "data/library-titles.txt",
     "saves/pokedaisy/settings.ini",
     "saves/pokedaisy-ds/settings.ini",
+    NULL,
 };
 // host.ini's lines that stay this device's: the window's size and place.
-static const char *const LOCAL_KEYS[] = {"window=", "window_pos=", "maximized="};
+static const char *const DESKTOP_LOCAL_KEYS[] = {"window=", "window_pos=", "maximized=", NULL};
 // host.ini's folders, kept only where this device has them.
-static const char *const FOLDER_KEYS[] = {"rom_dir=", "save_dir="};
+static const char *const DESKTOP_FOLDER_KEYS[] = {"rom_dir=", "save_dir=", NULL};
+static const struct pd_settings_file_layout DESKTOP = {DESKTOP_FILES, DESKTOP_FOLDERS, "data/host.ini", DESKTOP_LOCAL_KEYS,
+                                                      DESKTOP_FOLDER_KEYS};
+static const struct pd_settings_file_layout *L = &DESKTOP;
+
+void pd_settings_file_use(const struct pd_settings_file_layout *layout) { L = layout ? layout : &DESKTOP; }
+
+#define MAX_OWNED 4
 
 static bool plain_name(const char *s, const char *ext) {
   size_t n = strlen(s), e = strlen(ext);
@@ -47,12 +54,12 @@ static bool plain_name(const char *s, const char *ext) {
 
 // Whether a bundle may write <where>: one of FILES, or a plainly named file in one of FOLDERS.
 static bool allowed(const char *where) {
-  for (size_t i = 0; i < sizeof FILES / sizeof FILES[0]; i++)
-    if (!strcmp(where, FILES[i]))
+  for (size_t i = 0; L->files[i]; i++)
+    if (!strcmp(where, L->files[i]))
       return true;
-  for (size_t i = 0; i < sizeof FOLDERS / sizeof FOLDERS[0]; i++) {
-    size_t n = strlen(FOLDERS[i].dir);
-    if (!strncmp(where, FOLDERS[i].dir, n) && where[n] == '/' && plain_name(where + n + 1, FOLDERS[i].ext))
+  for (size_t i = 0; L->folders[i].dir; i++) {
+    size_t n = strlen(L->folders[i].dir);
+    if (!strncmp(where, L->folders[i].dir, n) && where[n] == '/' && plain_name(where + n + 1, L->folders[i].ext))
       return true;
   }
   return false;
@@ -142,23 +149,23 @@ int pd_settings_file_export(const char *dataDir, const char *savesDir, time_t no
   fprintf(f, "%s\n", MAGIC);
   int count = 0;
   char real[PATH_MAX], where[PATH_MAX];
-  for (size_t i = 0; i < sizeof FILES / sizeof FILES[0]; i++) {
-    real_path(dataDir, savesDir, FILES[i], real, sizeof real);
-    count += put_file(f, FILES[i], real);
+  for (size_t i = 0; L->files[i]; i++) {
+    real_path(dataDir, savesDir, L->files[i], real, sizeof real);
+    count += put_file(f, L->files[i], real);
   }
-  for (size_t i = 0; i < sizeof FOLDERS / sizeof FOLDERS[0]; i++) {
-    real_path(dataDir, savesDir, FOLDERS[i].dir, real, sizeof real);
+  for (size_t i = 0; L->folders[i].dir; i++) {
+    real_path(dataDir, savesDir, L->folders[i].dir, real, sizeof real);
     DIR *d = opendir(real);
     static char names[MAX_ENTRIES][96];
     int n = 0;
     for (struct dirent *e; d && (e = readdir(d)) && n < MAX_ENTRIES;)
-      if (plain_name(e->d_name, FOLDERS[i].ext) && strlen(e->d_name) < sizeof names[0])
+      if (plain_name(e->d_name, L->folders[i].ext) && strlen(e->d_name) < sizeof names[0])
         strcpy(names[n++], e->d_name);
     if (d)
       closedir(d);
     qsort(names, (size_t)n, sizeof names[0], cmp_names);
     for (int k = 0; k < n; k++) {
-      snprintf(where, sizeof where, "%s/%.95s", FOLDERS[i].dir, names[k]);
+      snprintf(where, sizeof where, "%s/%.95s", L->folders[i].dir, names[k]);
       real_path(dataDir, savesDir, where, real, sizeof real);
       count += put_file(f, where, real);
     }
@@ -252,7 +259,7 @@ static bool make_parents(const char *path) {
 // One file of the bundle written in place: [from, to) is its "|" lines. host.ini keeps this device's window and
 // folders where the bundle's aren't here.
 static bool write_entry(const char *where, const char *path, const char *from, const char *to) {
-  bool host = !strcmp(where, "data/host.ini");
+  bool host = L->host && !strcmp(where, L->host);
   size_t oldSize;
   char *old = host ? read_all(path, &oldSize) : NULL;
   char tmp[PATH_MAX + 8];
@@ -271,12 +278,12 @@ static bool write_entry(const char *where, const char *path, const char *from, c
       char text[PATH_MAX + 64];
       snprintf(text, sizeof text, "%.*s", (int)(end - line - 1), line + 1);
       bool skip = false;
-      for (size_t i = 0; host && i < sizeof LOCAL_KEYS / sizeof LOCAL_KEYS[0]; i++)
-        skip |= !strncmp(text, LOCAL_KEYS[i], strlen(LOCAL_KEYS[i]));
-      for (size_t i = 0; host && !skip && i < sizeof FOLDER_KEYS / sizeof FOLDER_KEYS[0]; i++) {
-        size_t k = strlen(FOLDER_KEYS[i]);
-        if (!strncmp(text, FOLDER_KEYS[i], k) && text[k] && !folder_exists(text + k)) {
-          const char *mine = old ? local_line(old, FOLDER_KEYS[i]) : NULL;
+      for (size_t i = 0; host && L->localKeys && L->localKeys[i]; i++)
+        skip |= !strncmp(text, L->localKeys[i], strlen(L->localKeys[i]));
+      for (size_t i = 0; host && !skip && L->folderKeys && L->folderKeys[i]; i++) {
+        size_t k = strlen(L->folderKeys[i]);
+        if (!strncmp(text, L->folderKeys[i], k) && text[k] && !folder_exists(text + k)) {
+          const char *mine = old ? local_line(old, L->folderKeys[i]) : NULL;
           if (mine)
             put_line(f, mine);
           skip = true;
@@ -287,8 +294,8 @@ static bool write_entry(const char *where, const char *path, const char *from, c
     }
     line = end + 1;
   }
-  for (size_t i = 0; host && old && i < sizeof LOCAL_KEYS / sizeof LOCAL_KEYS[0]; i++) {
-    const char *mine = local_line(old, LOCAL_KEYS[i]);
+  for (size_t i = 0; host && old && L->localKeys && L->localKeys[i]; i++) {
+    const char *mine = local_line(old, L->localKeys[i]);
     if (mine)
       put_line(f, mine);
   }
@@ -319,15 +326,21 @@ int pd_settings_file_import(const char *dataDir, const char *savesDir, const cha
   // The settings it replaces first, to come back to.
   pd_settings_file_export(dataDir, savesDir, time(NULL), PD_SETTINGS_FILE_BACKUP, NULL, 0);
   // The games' own settings files go with the rest: one the bundle doesn't have is the bundle's every-game value.
-  bool inBundle[2][MAX_ENTRIES] = {{false}};
-  static char gameFiles[2][MAX_ENTRIES][96];
-  int gameCount[2] = {0, 0};
-  for (int k = 0; k < 2; k++) {
+  static bool inBundle[MAX_OWNED][MAX_ENTRIES];
+  static char gameFiles[MAX_OWNED][MAX_ENTRIES][96];
+  int gameCount[MAX_OWNED] = {0};
+  const struct pd_settings_file_folder *owned[MAX_OWNED];
+  int ownedCount = 0;
+  for (size_t i = 0; L->folders[i].dir; i++)
+    if (L->folders[i].owned && ownedCount < MAX_OWNED)
+      owned[ownedCount++] = &L->folders[i];
+  memset(inBundle, 0, sizeof inBundle);
+  for (int k = 0; k < ownedCount; k++) {
     char dir[PATH_MAX];
-    real_path(dataDir, savesDir, FOLDERS[k].dir, dir, sizeof dir);
+    real_path(dataDir, savesDir, owned[k]->dir, dir, sizeof dir);
     DIR *d = opendir(dir);
     for (struct dirent *e; d && (e = readdir(d)) && gameCount[k] < MAX_ENTRIES;)
-      if (plain_name(e->d_name, FOLDERS[k].ext) && strlen(e->d_name) < sizeof gameFiles[0][0])
+      if (plain_name(e->d_name, owned[k]->ext) && strlen(e->d_name) < sizeof gameFiles[0][0])
         strcpy(gameFiles[k][gameCount[k]++], e->d_name);
     if (d)
       closedir(d);
@@ -352,9 +365,9 @@ int pd_settings_file_import(const char *dataDir, const char *savesDir, const cha
       char real[PATH_MAX];
       real_path(dataDir, savesDir, where, real, sizeof real);
       written += write_entry(where, real, eol + 1, bodyEnd);
-      for (int k = 0; k < 2; k++) {
-        size_t n = strlen(FOLDERS[k].dir);
-        if (!strncmp(where, FOLDERS[k].dir, n) && where[n] == '/')
+      for (int k = 0; k < ownedCount; k++) {
+        size_t n = strlen(owned[k]->dir);
+        if (!strncmp(where, owned[k]->dir, n) && where[n] == '/')
           for (int i = 0; i < gameCount[k]; i++)
             if (!strcmp(gameFiles[k][i], where + n + 1))
               inBundle[k][i] = true;
@@ -362,11 +375,11 @@ int pd_settings_file_import(const char *dataDir, const char *savesDir, const cha
     }
     at = bodyEnd < end ? bodyEnd : NULL;
   }
-  for (int k = 0; k < 2; k++)
+  for (int k = 0; k < ownedCount; k++)
     for (int i = 0; i < gameCount[k]; i++)
       if (!inBundle[k][i]) {
         char where[PATH_MAX], real[PATH_MAX];
-        snprintf(where, sizeof where, "%s/%s", FOLDERS[k].dir, gameFiles[k][i]);
+        snprintf(where, sizeof where, "%s/%s", owned[k]->dir, gameFiles[k][i]);
         real_path(dataDir, savesDir, where, real, sizeof real);
         remove(real);
       }

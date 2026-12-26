@@ -20,7 +20,8 @@ data class NuzlockeEncounter(
 )
 
 /**
- * A Pokémon of the run, by [personality] (the party read's id): [name] its nickname or species name, [areaName] where it
+ * A Pokémon of the run, by [personality] (the party read's id) and, for two that share one (a Ninjask and the Shedinja left
+ * behind as it evolved), [species]: [name] its nickname or species name, [areaName] where it
  * joined (empty: in the party when the run started), [dead] once it fainted, with where and at which level.
  */
 data class NuzlockeMon(
@@ -43,8 +44,10 @@ data class NuzlockeRun(
     val rules: NuzlockeRules = NuzlockeRules(),
 ) {
     fun encounterAt(area: Int): NuzlockeEncounter? = encounters.firstOrNull { it.area == area }
-    fun monOf(personality: Long): NuzlockeMon? = if (personality == 0L) null else mons.firstOrNull { it.personality == personality }
-    fun isDead(personality: Long): Boolean = monOf(personality)?.dead == true
+    /** Its entry; [species] tells two with one personality apart (one that evolved since is found without it). */
+    fun monOf(personality: Long, species: Int = 0): NuzlockeMon? = if (personality == 0L) null else
+        mons.firstOrNull { it.personality == personality && it.species == species } ?: mons.firstOrNull { it.personality == personality }
+    fun isDead(personality: Long, species: Int = 0): Boolean = monOf(personality, species)?.dead == true
     val alive: List<NuzlockeMon> get() = mons.filter { !it.dead }
     val dead: List<NuzlockeMon> get() = mons.filter { it.dead }
 
@@ -157,6 +160,19 @@ fun battleMenuUp(s: SnapshotView): Boolean =
  * (gbMonKey) carries the species above them, which an evolution changes - its trainer ID and DVs are what stay. */
 fun nuzlockeId(personality: Long): Long = personality and 0xFFFFFFFFL
 
+/**
+ * [p]'s index among [mons], or -1: its personality's entry, unless that one is another Pokémon of [party]. A Ninjask and the
+ * Shedinja left behind as it evolved share a personality; both stand in the party as the second one appears, so the entry
+ * they had goes to the first of the two and the other gets its own. Two of one species share theirs, as a copy read twice would.
+ */
+private fun entryOf(mons: List<NuzlockeMon>, party: List<NuzlockePartyMon>, p: NuzlockePartyMon): Int {
+    fun own(species: Int) = mons.indexOfFirst { it.personality == p.personality && it.species == species }
+    own(p.species).let { if (it >= 0) return it }
+    val twins = party.filter { it.personality == p.personality }.map { it.species }.distinct()
+    val free = mons.indices.filter { mons[it].personality == p.personality && mons[it].species !in twins }
+    return free.getOrElse(twins.filter { own(it) < 0 }.indexOf(p.species)) { -1 }
+}
+
 /** What a sample changed that's worth a notice on the game screen (the companion words them). */
 sealed class NuzlockeEvent {
     data class FirstEncounter(val areaName: String, val foe: String) : NuzlockeEvent()
@@ -205,8 +221,9 @@ class NuzlockeTracker(run: NuzlockeRun = NuzlockeRun()) {
     private var settleLeft = 0
     // Samples of this battle so far, for a game whose battle menu isn't read.
     private var battleSamples = 0
-    private val zeroHp = mutableMapOf<Long, Int>()
-    private val lastHp = mutableMapOf<Long, Int>()
+    // By personality and species, as the run's entries are.
+    private val zeroHp = mutableMapOf<Pair<Long, Int>, Int>()
+    private val lastHp = mutableMapOf<Pair<Long, Int>, Int>()
     // The last sample's caught flags, and every egg seen (a hatch isn't a gift).
     private var lastCaught: Set<Int>? = null
     private val eggs = mutableSetOf<Long>()
@@ -224,12 +241,14 @@ class NuzlockeTracker(run: NuzlockeRun = NuzlockeRun()) {
         val first = mons.isEmpty()
         val gifts = mutableListOf<NuzlockePartyMon>()
         for (p in party) {
-            val known = mons.indexOfFirst { it.personality == p.personality }
+            val known = entryOf(mons, party, p)
             if (known < 0) {
-                mons = mons + NuzlockeMon(p.personality, p.species, p.name, p.level, areaName = if (first) "" else s.areaName)
+                // Left behind by its twin's evolution: not a gift, and from where that one came.
+                val twin = mons.firstOrNull { it.personality == p.personality }
+                mons = mons + NuzlockeMon(p.personality, p.species, p.name, p.level, areaName = twin?.areaName ?: if (first) "" else s.areaName)
                 // A gift (SoulGold's ZIGZAGOON in Cherrygrove: Discord, 2026-12-04): joined outside a battle, its species
                 // caught just now. A Pokemon from the PC was caught before; an egg that hatched isn't one.
-                if (!first && !s.inBattle && !wasInBattle && pendingArea == null && p.personality !in eggs &&
+                if (twin == null && !first && !s.inBattle && !wasInBattle && pendingArea == null && p.personality !in eggs &&
                     lastCaught?.contains(p.dex) == false && s.caught?.contains(p.dex) == true) gifts += p
             } else if (!mons[known].dead && (mons[known].name != p.name || mons[known].level != p.level || mons[known].species != p.species)) {
                 mons = mons.toMutableList().also { it[known] = it[known].copy(name = p.name, level = p.level, species = p.species) }
@@ -255,7 +274,7 @@ class NuzlockeTracker(run: NuzlockeRun = NuzlockeRun()) {
         val foeIsThisBattles = s.menuUp || battleSamples > FOE_SAMPLES
         if (s.inBattle && !battleJudged && foeIsThisBattles && s.foeSpecies != 0 && s.trainer != null) {
             battleJudged = true
-            party.filter { run.isDead(it.personality) && it.hp > 0 }.forEach { events += NuzlockeEvent.DeadInParty(it.name) }
+            party.filter { it.hp > 0 && entryOf(run.mons, party, it).let { i -> i >= 0 && run.mons[i].dead } }.forEach { events += NuzlockeEvent.DeadInParty(it.name) }
             if (s.trainer == false) {
                 when {
                     run.encounterAt(s.area) != null -> events += NuzlockeEvent.AreaUsed(s.areaName)
@@ -279,21 +298,23 @@ class NuzlockeTracker(run: NuzlockeRun = NuzlockeRun()) {
 
         // Fainting: out of the run for good. A dead Pokémon healed again gets a reminder, once each time.
         for (p in party) {
-            val mon = run.monOf(p.personality) ?: continue
+            val at = entryOf(run.mons, party, p)
+            val mon = run.mons.getOrNull(at) ?: continue
+            val id = p.personality to p.species
             if (p.hp == 0 && p.maxHp > 0) {
-                val n = (zeroHp[p.personality] ?: 0) + 1
-                zeroHp[p.personality] = n
+                val n = (zeroHp[id] ?: 0) + 1
+                zeroHp[id] = n
                 if (!mon.dead && n >= FAINT_SAMPLES) {
-                    run = run.copy(mons = run.mons.map {
-                        if (it.personality == p.personality) it.copy(dead = true, diedIn = s.areaName, diedLevel = p.level) else it
+                    run = run.copy(mons = run.mons.mapIndexed { i, it ->
+                        if (i == at) it.copy(dead = true, diedIn = s.areaName, diedLevel = p.level) else it
                     })
                     events += NuzlockeEvent.Died(mon.name)
                 }
             } else {
-                zeroHp.remove(p.personality)
-                if (mon.dead && p.hp > 0 && lastHp[p.personality] == 0 && !s.inBattle) events += NuzlockeEvent.DeadInParty(mon.name)
+                zeroHp.remove(id)
+                if (mon.dead && p.hp > 0 && lastHp[id] == 0 && !s.inBattle) events += NuzlockeEvent.DeadInParty(mon.name)
             }
-            lastHp[p.personality] = p.hp
+            lastHp[id] = p.hp
         }
         wasInBattle = s.inBattle
         if (s.caught != null) lastCaught = s.caught
@@ -316,7 +337,7 @@ class NuzlockeTracker(run: NuzlockeRun = NuzlockeRun()) {
         if (outcome == NuzlockeOutcome.CAUGHT) {
             events += NuzlockeEvent.Caught(joined?.name ?: pendingFoe, e.areaName)
             // The catch joined where it was met (the roster above saw it first in this sample).
-            if (joined != null) run = run.copy(mons = run.mons.map { if (it.personality == joined.personality) it.copy(areaName = e.areaName) else it })
+            if (joined != null) run = run.copy(mons = run.mons.map { if (it.personality == joined.personality && it.species == joined.species) it.copy(areaName = e.areaName) else it })
         }
     }
 

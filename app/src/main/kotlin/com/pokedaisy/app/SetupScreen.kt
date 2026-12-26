@@ -44,11 +44,11 @@ internal class SetupState(
     entered: (SetupState, Step) -> Unit = { _, _ -> },
     exited: (SetupState, com.pokedaisy.app.companion.SetupFlow.Exit) -> Unit = { _, _ -> },
 ) {
-    enum class Step { WELCOME, ROMS, SAVES, BUTTONS, MEDIA, COVERS, LOOK }
+    enum class Step { WELCOME, ACCESS, ROMS, SAVES, BUTTONS, MEDIA, COVERS, LOOK }
 
-    /** The steps shown: GAME MEDIA only while ScreenScraper is on, MAKE IT YOURS (CUSTOMIZE) only with its batch on. */
+    /** The steps shown: MAKE IT EASIER only with its flag, GAME MEDIA only while ScreenScraper is on, MAKE IT YOURS (CUSTOMIZE) only with its batch on. */
     val flow = com.pokedaisy.app.companion.SetupFlow(
-        Step.entries.filter { (it != Step.MEDIA || ScreenScraperClient.enabled) &&
+        Step.entries.filter { (it != Step.ACCESS || com.pokedaisy.app.companion.FlaggedFeatures.accessibility) && (it != Step.MEDIA || ScreenScraperClient.enabled) &&
             (it != Step.LOOK || com.pokedaisy.app.companion.FlaggedFeatures.modernLook) },
         entered = { entered(this, it) }, exited = { exited(this, it) })
     var step: Step
@@ -71,6 +71,10 @@ internal class SetupState(
     var toCheck by mutableIntStateOf(0)
     /** Names of the supported games in [romsFolders]; null until a scan finishes. */
     var found by mutableStateOf<List<String>?>(null)
+
+    /** MAKE IT EASIER: READ ALOUD as it's set now, and whether the device asks for high contrast text. */
+    var readToMe by mutableStateOf(false)
+    var wantsContrast by mutableStateOf(false)
 
     /** SETTINGS FILE: an import running, and what the last one said when it couldn't (a good one restarts the app). */
     var restoreBusy by mutableStateOf(false)
@@ -117,6 +121,8 @@ internal fun SetupScreen(
     onScreenScraperSignOut: () -> Unit = {},
     /** SETTINGS FILE: pick a settings file to import. */
     onImportSettings: () -> Unit = {},
+    /** MAKE IT EASIER: READ ALOUD on or off, for every game. */
+    onReadToMe: (Boolean) -> Unit = {},
     /** MAKE IT YOURS: CUSTOMIZE, setup coming back after it. */
     onCustomize: () -> Unit = {},
     /** The app's language setting (AUTO: the device's), and a pick on the welcome. */
@@ -128,7 +134,7 @@ internal fun SetupScreen(
     // The numbered step shown: the first one still while its frame gives way to the welcome.
     val index = flow.index.coerceAtLeast(1)
     val skipping = when (flow.steps[index]) {
-        SetupState.Step.WELCOME -> false
+        SetupState.Step.WELCOME, SetupState.Step.ACCESS -> false
         SetupState.Step.ROMS -> s.romsFolders.isEmpty()
         SetupState.Step.SAVES, SetupState.Step.BUTTONS -> false
         SetupState.Step.MEDIA -> s.ssLogin.signedInAs == null
@@ -147,6 +153,7 @@ internal fun SetupScreen(
         last = index == flow.steps.lastIndex, skipping = skipping, m, { if (!welcome) onBack() }, { if (!welcome) onNext() }) { page ->
         when (flow.steps[page + 1]) {
             SetupState.Step.WELCOME -> {}
+            SetupState.Step.ACCESS -> com.pokedaisy.app.companion.ui.SetupAccessPage(m, small, s.readToMe, onReadToMe, s.wantsContrast)
             SetupState.Step.ROMS -> com.pokedaisy.app.companion.ui.SetupRomsPage(
                 com.pokedaisy.app.companion.ui.SetupRomsModel(s.romsFolders, s.found, s.scanning, s.checked, s.toCheck, s.hasAccess),
                 m, small, onChooseRoms, onRemoveRoms)

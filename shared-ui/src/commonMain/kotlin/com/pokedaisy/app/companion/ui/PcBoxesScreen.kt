@@ -13,18 +13,21 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -39,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import com.pokedaisy.app.companion.data.Gen3Text
 import com.pokedaisy.app.companion.data.natureName
@@ -65,6 +69,7 @@ import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
 import kotlinx.coroutines.IO
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.focus.focusRequester
 import com.pokedaisy.app.companion.ui.theme.gbaFocusRing
 
 /**
@@ -120,8 +125,10 @@ class PcBoxesState(editor: MonSaveEditor) {
         }
     }
 
-    enum class Page { POKEMON, BAG, TRAINER }
-    enum class DetailTab { INFO, STATS, MOVES }
+    enum class Page { POKEMON, BAG, TRAINER, JOURNEY }
+    /** The editor's save has a JOURNEY page ([JourneyPage]); read once a save. */
+    val hasJourney: Boolean by lazy { com.pokedaisy.app.companion.data.save.SaveJourney.read(this.editor) != null }
+    enum class DetailTab { INFO, STATS, MOVES, MORE }
 
     sealed class Editing {
         object Money : Editing()
@@ -147,6 +154,15 @@ class PcBoxesState(editor: MonSaveEditor) {
         object Search : Editing()
         data class Dex(val kind: DexAction) : Editing()
         data class Event(val event: Gen3Event) : Editing()
+        /** ADD A CARD's question ([openCard]). */
+        data class Gift(val card: com.pokedaisy.app.companion.data.save.GiftCard) : Editing()
+        /** PASTE A SET's question ([openSet]). */
+        data class Set(val at: MonRef, val plan: com.pokedaisy.app.companion.data.save.SetPlan) : Editing()
+        /** JOURNEY's BRING BACK on a Pokémon that got away. */
+        data class BringBack(val met: com.pokedaisy.app.companion.data.save.SaveJourney.MetOnce) : Editing()
+        /** JOURNEY's LINK A SAVE: the pick-list, then the question. */
+        class LinkPick(val sources: List<LinkSource>) : Editing()
+        class Link(val name: String, val from: com.pokedaisy.app.companion.data.save.SaveMemoryLink.Source, val plan: com.pokedaisy.app.companion.data.save.SaveMemoryLink.Plan) : Editing()
     }
 
     enum class DexAction { REGISTER_OWNED, ALL_SEEN, ALL_CAUGHT }
@@ -188,12 +204,14 @@ class PcBoxesState(editor: MonSaveEditor) {
             moving = null
             if (at == from) return
             val before = revision
+            // A Game Boy box keeps no gaps: a tap on an empty place puts it after the last one.
+            val lands = editor.landing(from, at)
             edit { move(from, at) }
             if (revision != before) {
                 // Where it went: a deposit closes the party up, a withdraw lands at its end.
                 selected = when {
-                    at is MonRef.Party -> MonRef.Party(at.index.coerceAtMost(data.partyCount - 1))
-                    else -> at
+                    lands is MonRef.Party -> MonRef.Party(lands.index.coerceAtMost(data.partyCount - 1))
+                    else -> lands
                 }
             }
             return
@@ -240,6 +258,10 @@ fun PcBoxesScreen(
     onMissing: (() -> Unit)? = null,
     /** A MISSING row tapped: open the trade or Pal Park that brings that Pokémon. */
     onGet: ((com.pokedaisy.app.companion.data.save.MissingDex.Owned) -> Unit)? = null,
+    /** TRAINER's ADD A CARD on a DS save: pick a file and hand its bytes to [openCard]. Null: the host can't. */
+    onAddCard: (() -> Unit)? = null,
+    /** The library's Black / White games with a save, for JOURNEY's MEMORY LINK; called off the UI thread. Null: the host can't. */
+    linkSources: (() -> List<LinkSource>)? = null,
 ) {
     val small = rememberGbaTextMetrics(textScale = 1f)
     // The box's cards: a step denser, so ten-letter names fit six across.
@@ -251,40 +273,63 @@ fun PcBoxesScreen(
         state.detail?.let { at -> MonPage(state, at, m, small, icons, sprites, onClose = { state.detail = null }) }
         state.missing?.let { v -> if (state.detail == null) MissingPage(state, v, m, small, onGet = { onGet?.invoke(it) }, onClose = { state.missing = null }) }
         if (state.detail == null && state.missing == null) Column(Modifier.fillMaxSize().padding(16.dp)) {
-            ToolHeader(tk("SAVE EDITOR"), "EDIT", m, trailing = gameName, onBack = { if (!saving) state.back(onBack) })
+            ToolHeader(if (state.editor.readOnly) tk("LOOK AT A SAVE") else tk("SAVE EDITOR"), if (state.editor.readOnly) "VIEW" else "EDIT", m, trailing = gameName, onBack = { if (!saving) state.back(onBack) })
             Spacer(Modifier.height(m.u * 4))
             Row(horizontalArrangement = Arrangement.spacedBy(m.u * 4), verticalAlignment = Alignment.CenterVertically) {
                 // A DS save has its POKéMON page only (its bag and trainer come later).
-                for (p in PcBoxesState.Page.entries.filter { state.editor is TrainerBagEditor || it == PcBoxesState.Page.POKEMON }) {
-                    OptionButton(
-                        when (p) {
-                            PcBoxesState.Page.POKEMON -> tk("POKéMON")
-                            PcBoxesState.Page.BAG -> tk("BAG")
-                            PcBoxesState.Page.TRAINER -> tk("TRAINER")
-                        },
-                        m, onClick = { state.page = p; state.moving = null; state.notice = null }, emphasis = state.page == p,
-                        // The D-pad's first press lands here when no slot is selected.
-                        modifier = Modifier.focusStart(state.page == p),
-                    )
+                for (p in PcBoxesState.Page.entries.filter {
+                    when (it) { PcBoxesState.Page.POKEMON -> true; PcBoxesState.Page.JOURNEY -> state.hasJourney; else -> state.editor is TrainerBagEditor }
+                }) {
+                    // The NEW tag sits on the button's corner: beside it, it pushed the trainer's ID off a phone's row.
+                    Box {
+                        OptionButton(
+                            when (p) {
+                                PcBoxesState.Page.POKEMON -> tk("POKéMON")
+                                PcBoxesState.Page.BAG -> tk("BAG")
+                                PcBoxesState.Page.TRAINER -> tk("TRAINER")
+                                PcBoxesState.Page.JOURNEY -> tk("JOURNEY")
+                            },
+                            m, onClick = { state.page = p; state.moving = null; state.notice = null }, emphasis = state.page == p,
+                            // The D-pad's first press lands here when no slot is selected.
+                            modifier = Modifier.focusStart(state.page == p),
+                        )
+                        if (p == PcBoxesState.Page.JOURNEY) com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.SAVE_JOURNEY)?.let {
+                            OptionBadge(it, cell, Modifier.align(Alignment.TopEnd).offset(x = m.u * 4, y = -m.u * 5))
+                        }
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 // Whose save it is, always in sight.
-                BackdropText("${data.trainerName} · ${tr("ID No.")} ${id5(data.trainerId)}", small)
+                BackdropText("${data.trainerName} · ${tr("ID No.")} ${data.trainerIdText}", small)
             }
             Spacer(Modifier.height(m.u * 4))
             val content = Modifier.weight(1f).fillMaxWidth()
             when (state.page) {
                 PcBoxesState.Page.BAG -> BagPage(state, state.bag, m, content)
-                PcBoxesState.Page.TRAINER -> TrainerPage(state, state.bag, m, small, content, onMissing)
+                PcBoxesState.Page.TRAINER -> TrainerPage(state, state.bag, m, small, content, onMissing, onAddCard)
+                PcBoxesState.Page.JOURNEY -> JourneyPage(state, m, small, icons, content, linkSources)
                 PcBoxesState.Page.POKEMON -> BoxWithConstraints(content) {
                     val wide = maxWidth > maxHeight * 1.1f
                     if (wide) {
+                        // A short screen (640x480) has no room for the card under the party, and its buttons are the only way to
+                        // a Pokémon's page: the column scrolls there, to the card once one is picked.
+                        val short = maxHeight < m.u * SHORT_PAGE
+                        val room = maxHeight
+                        val scroll = rememberScrollState()
+                        if (short) LaunchedEffect(state.selected, state.moving) {
+                            val end = snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE }
+                            scroll.animateScrollTo(if (state.selected != null && state.moving == null) end else 0)
+                        }
                         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(m.u * 4)) {
-                            Column(Modifier.weight(0.34f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(m.u * 4)) {
+                            Column(
+                                Modifier.weight(0.34f).fillMaxHeight().then(if (short) Modifier.verticalScroll(scroll) else Modifier),
+                                verticalArrangement = Arrangement.spacedBy(m.u * 4),
+                            ) {
                                 PartyWindow(state, data, cell, icons, Modifier.fillMaxWidth(), columns = 2)
-                                PreviewCard(state, data, small, icons, Modifier.weight(1f).fillMaxWidth())
+                                if (short) BoxTools(state, data, small, Modifier.fillMaxWidth())
+                                PreviewCard(state, data, small, icons, (if (short) Modifier.height(room) else Modifier.weight(1f)).fillMaxWidth(), stacked = short)
                             }
-                            BoxWindow(state, data, m, cell, icons, Modifier.weight(0.66f).fillMaxHeight())
+                            BoxWindow(state, data, m, cell, icons, Modifier.weight(0.66f).fillMaxHeight(), short = short)
                         }
                     } else {
                         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(m.u * 4)) {
@@ -301,6 +346,7 @@ fun PcBoxesScreen(
                     state.notice != null -> state.notice!!
                     state.moving != null -> tr("Tap where it goes: a box slot or a party slot")
                     state.changed -> tr("Not saved yet")
+                    state.editor.readOnly -> tr("This game's save can only be looked at")
                     state.page == PcBoxesState.Page.POKEMON && state.selected == null -> tr("Tap a Pokémon to see it, change it or move it")
                     else -> ""
                 }
@@ -314,8 +360,8 @@ fun PcBoxesScreen(
                     if (onTrade != null && !state.changed) OptionButton(tk("TRADE"), m, onClick = onTrade, enabled = !saving)
                     // Names under the sprites, or the sprites alone and larger (hidden at first): one switch for every box grid.
                     if (icons != null) MonNamesButton(m)
-                    OptionButton(tk("UNDO ALL"), m, onClick = { state.undoAll() }, enabled = state.changed && !saving)
-                    OptionButton(tk("SAVE"), m, onClick = { state.confirmSave = true }, emphasis = true, enabled = state.changed && !saving)
+                    if (!state.editor.readOnly) OptionButton(tk("UNDO ALL"), m, onClick = { state.undoAll() }, enabled = state.changed && !saving)
+                    if (!state.editor.readOnly) OptionButton(tk("SAVE"), m, onClick = { state.confirmSave = true }, emphasis = true, enabled = state.changed && !saving)
                 }
             }
         }
@@ -323,7 +369,8 @@ fun PcBoxesScreen(
         if (state.confirmSave) {
             OptionConfirm(
                 title = tk("SAVE CHANGES?"),
-                message = tr("Written the way the game saves: the save as it is now stays in the file as the game's fallback, and a copy goes to pokedaisy-backups. The game starts from the save next time, not from a resume state."),
+                message = if (data.game.traits.fallbackSave) tr("Written the way the game saves: the save as it is now stays in the file as the game's fallback, and a copy goes to pokedaisy-backups. The game starts from the save next time, not from a resume state.")
+                    else tr("Written the way the game saves, with a copy of the save as it is now in pokedaisy-backups. The game starts from the save next time, not from a resume state."),
                 confirmLabel = tk("SAVE"),
                 m = m,
                 onDismiss = { state.confirmSave = false },
@@ -365,6 +412,8 @@ private fun PartyWindow(
 internal fun PartyStrip(
     data: MonSave, m: GbaTextMetrics, icons: MonIconLoader?, modifier: Modifier, columns: Int, title: String? = tr("PARTY"),
     selected: (MonRef) -> Boolean, target: (MonRef) -> Boolean, onTap: (MonRef) -> Unit,
+    /** On the first slot (where the D-pad lands). */
+    first: Modifier = Modifier,
 ) {
     val party = data.partyMons
     OptionListWindow(m, modifier) {
@@ -378,7 +427,7 @@ internal fun PartyStrip(
                     // An empty slot stands for the end of the party.
                     val ref = MonRef.Party(if (p == null) party.size else i)
                     MonCell(
-                        p?.mon, p?.level, m, Modifier.weight(1f).fillMaxHeight(), icons,
+                        p?.mon, p?.level, m, Modifier.weight(1f).fillMaxHeight().then(if (i == 0) first else Modifier), icons,
                         selected = if (p == null) i == party.size && selected(ref) else selected(ref),
                         target = if (p == null) i == party.size && target(ref) else target(ref),
                         onClick = { onTap(ref) },
@@ -390,7 +439,11 @@ internal fun PartyStrip(
 }
 
 @Composable
-private fun BoxWindow(state: PcBoxesState, data: MonSave, m: GbaTextMetrics, cell: GbaTextMetrics, icons: MonIconLoader?, modifier: Modifier) {
+private fun BoxWindow(
+    state: PcBoxesState, data: MonSave, m: GbaTextMetrics, cell: GbaTextMetrics, icons: MonIconLoader?, modifier: Modifier,
+    /** A short screen: SORT and RENAME are under the party there, or the box's name has no room beside them. */
+    short: Boolean = false,
+) {
     BoxGrid(
         data, state.box, { state.box = it; state.notice = null }, m, cell, icons, modifier,
         selected = { state.selected == MonRef.Pc(it) || state.moving == MonRef.Pc(it) },
@@ -400,12 +453,18 @@ private fun BoxWindow(state: PcBoxesState, data: MonSave, m: GbaTextMetrics, cel
             val t = rememberGbaTextMetrics(textScale = 1f)
             OptionButton(null, t, onClick = { state.editing = PcBoxesState.Editing.Search }, pixelIcon = PixelIcons.search,
                 sidePadding = 4, modifier = Modifier.semantics { contentDescription = tr("Search the boxes") })
-            OptionButton(tk("SORT"), t, onClick = { state.editing = PcBoxesState.Editing.SortBox(state.box) }, sidePadding = 4)
-            if (state.editor.canWriteNames) {
-                OptionButton(tk("RENAME"), t, onClick = { state.editing = PcBoxesState.Editing.RenameBox(state.box) }, sidePadding = 4)
-            }
+            if (!short) BoxTools(state, data, t, Modifier)
         },
     )
+}
+
+/** SORT and RENAME for the box shown. */
+@Composable
+private fun BoxTools(state: PcBoxesState, data: MonSave, m: GbaTextMetrics, each: Modifier) {
+    if (!state.editor.readOnly) OptionButton(tk("SORT"), m, onClick = { state.editing = PcBoxesState.Editing.SortBox(state.box) }, modifier = each, sidePadding = 4)
+    if (state.editor.canWriteNames && data.game.traits.boxNames) {
+        OptionButton(tk("RENAME"), m, onClick = { state.editing = PcBoxesState.Editing.RenameBox(state.box) }, modifier = each, sidePadding = 4)
+    }
 }
 
 /**
@@ -413,7 +472,11 @@ private fun BoxWindow(state: PcBoxesState, data: MonSave, m: GbaTextMetrics, cel
  * can be done with it: SEE / CHANGE (its page), MOVE and, for a box Pokémon, RELEASE.
  */
 @Composable
-private fun PreviewCard(state: PcBoxesState, data: MonSave, m: GbaTextMetrics, icons: MonIconLoader?, modifier: Modifier) {
+private fun PreviewCard(
+    state: PcBoxesState, data: MonSave, m: GbaTextMetrics, icons: MonIconLoader?, modifier: Modifier,
+    /** Its buttons one under the other: side by side in a narrow column, their labels were cut off. */
+    stacked: Boolean = false,
+) {
     val sel = state.selected
     val found = sel?.let { data.mon(it) }
     OptionListWindow(m, modifier) {
@@ -431,24 +494,29 @@ private fun PreviewCard(state: PcBoxesState, data: MonSave, m: GbaTextMetrics, i
                 if (!mon.isEgg && !mon.isBadEgg) {
                     val f = rememberGbaTextMetrics(textScale = 0.8f)
                     Spacer(Modifier.height(m.u * 2))
-                    InfoPair(tk("NATURE"), caps(natureName(mon.nature)), f)
-                    InfoPair(tk("ABILITY"), mon.game.abilityName(mon.ability), f)
-                    InfoPair(tk("ITEM"), if (mon.heldItem == 0) tk("NONE") else itemLabel(mon.game, mon.heldItem), f)
+                    val t = mon.game.traits
+                    if (t.nature) InfoPair(tk("NATURE"), caps(natureName(mon.nature)), f)
+                    if (t.ability) InfoPair(tk("ABILITY"), mon.game.abilityName(mon.ability), f)
+                    if (t.heldItem) InfoPair(tk("ITEM"), if (mon.heldItem == 0) tr("NONE") else itemLabel(mon.game, mon.heldItem), f)
+                    // A Game Boy Pokémon has neither nature nor ability: its moves instead.
+                    if (!t.nature) mon.moves.filter { it != 0 }.forEachIndexed { i, id -> InfoPair(if (i == 0) tk("MOVES") else "", moveLabel(id, mon.game), f) }
                 }
             }
             Spacer(Modifier.height(m.u * 2))
-            Row(horizontalArrangement = Arrangement.spacedBy(m.u * 3)) {
+            val buttons = @Composable { each: Modifier ->
                 val movable = !mon.isBadEgg
                 OptionButton(
-                    if (editableMon(mon)) tk("CHANGE") else tk("SEE"), m, onClick = { state.detail = sel; state.detailTab = PcBoxesState.DetailTab.INFO },
-                    emphasis = true, enabled = !mon.isBadEgg, modifier = Modifier.weight(1f), sidePadding = 2,
+                    if (editableMon(mon) && !state.editor.readOnly) tk("CHANGE") else tk("SEE"), m, onClick = { state.detail = sel; state.detailTab = PcBoxesState.DetailTab.INFO },
+                    emphasis = true, enabled = !mon.isBadEgg, modifier = each, sidePadding = 2,
                 )
-                OptionButton(tk("MOVE"), m, onClick = { state.moving = sel; state.notice = null }, enabled = movable, modifier = Modifier.weight(1f), sidePadding = 2)
-                if (sel is MonRef.Pc) {
+                if (!state.editor.readOnly) OptionButton(tk("MOVE"), m, onClick = { state.moving = sel; state.notice = null }, enabled = movable, modifier = each, sidePadding = 2)
+                if (sel is MonRef.Pc && !state.editor.readOnly) {
                     OptionButton(tk("RELEASE"), m, onClick = { state.editing = PcBoxesState.Editing.Release(sel.at) },
-                        enabled = !mon.isEgg && !mon.isBadEgg, modifier = Modifier.weight(1f), sidePadding = 2)
+                        enabled = !mon.isEgg && !mon.isBadEgg, modifier = each, sidePadding = 2)
                 }
             }
+            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(m.u * 2)) { buttons(Modifier.fillMaxWidth()) }
+            else Row(horizontalArrangement = Arrangement.spacedBy(m.u * 3)) { buttons(Modifier.weight(1f)) }
         }
     }
 }
@@ -485,14 +553,20 @@ internal fun GenderAndShiny(mon: SaveMon, m: GbaTextMetrics) {
     if (mon.isShiny) { Spacer(Modifier.width(m.u * 2)); PixelIcon(PixelIcons.sparkle, OptionColors.favorite, Modifier.size(icon)) }
 }
 
-private val GENDER_BLUE = androidx.compose.ui.graphics.Color(0xFF3060D8)
-private val GENDER_RED = androidx.compose.ui.graphics.Color(0xFFD83838)
+internal val GENDER_BLUE = androidx.compose.ui.graphics.Color(0xFF3060D8)
+internal val GENDER_RED = androidx.compose.ui.graphics.Color(0xFFD83838)
+
+/** A page under this many GBA pixels tall is a short screen's (640x480). */
+internal const val SHORT_PAGE = 190
+
+/** A page narrower than this, in GBA pixels, puts its windows one under the other: side by side they cut their words off. */
+internal const val NARROW_PAGE = 360
 
 /** A grey label over a value, one line each half: the preview card's facts. */
 @Composable
 private fun InfoPair(label: String, value: String, m: GbaTextMetrics) {
     Row(Modifier.fillMaxWidth().padding(vertical = m.u * 0.5f), verticalAlignment = Alignment.CenterVertically) {
-        GbaText(label, OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(0.42f))
+        GbaText(tr(label), OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(0.42f))
         GbaText(value, OptionColors.value, OptionColors.valueShadow, m, Modifier.weight(0.58f))
     }
 }
@@ -509,7 +583,7 @@ fun interface MonSpriteLoader {
 }
 
 /**
- * One PC box of [data] as the game lays it out (6 x 5), its name between box arrows ([onBox] gets the new box); a
+ * One PC box of [data], 6 x 5 as the game lays it out (a Game Boy one, a list of 20 there, 5 x 4), its name between box arrows ([onBox] gets the new box); a
  * [title] over it (whose save, on the trade screen). Shared by PC BOXES and TRADE.
  */
 @Composable
@@ -521,27 +595,36 @@ internal fun BoxGrid(
     tools: (@Composable () -> Unit)? = null,
 ) {
     val boxMons = data.boxMons(box)
-    val boxName = data.boxName(box)
+    BoxFrame(data.boxName(box).ifBlank { "BOX ${box + 1}" }, box, data.boxCount, onBox, m, cell, modifier, title, slots = data.game.traits.boxSlots, tools = tools) { at, mod ->
+        MonCell(
+            boxMons[at.slot].takeIf { !it.isEmpty }, null, cell, mod, icons,
+            selected = selected(at), target = target(at), onClick = { onTap(at) },
+        )
+    }
+}
+
+/** A box's window: its [name] between arrows (in [tint], or the app's colour) over its 6 x 5 [slot]s. A save's box ([BoxGrid])
+ * or one of the Vault's. */
+@Composable
+internal fun BoxFrame(
+    name: String, box: Int, boxCount: Int, onBox: (Int) -> Unit, m: GbaTextMetrics, cell: GbaTextMetrics, modifier: Modifier,
+    title: String? = null, tint: Color? = null, slots: Int = 30, tools: (@Composable () -> Unit)? = null, slot: @Composable (BoxSlot, Modifier) -> Unit,
+) {
     OptionListWindow(cell, modifier) {
         Column(Modifier.fillMaxSize()) {
             title?.let { PanelHeader(it, cell) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(m.u * 4)) {
                 BoxHeader(
-                    boxName.ifBlank { "BOX ${box + 1}" }, m, Modifier.weight(1f),
-                    onPrev = { onBox((box + data.boxCount - 1) % data.boxCount) }, onNext = { onBox((box + 1) % data.boxCount) },
+                    name, m, Modifier.weight(1f),
+                    onPrev = { onBox((box + boxCount - 1) % boxCount) }, onNext = { onBox((box + 1) % boxCount) }, tint = tint,
                 )
                 tools?.invoke()
             }
             Spacer(Modifier.height(cell.u * 4))
+            val columns = if (slots < 30) 5 else 6
             Column(Modifier.weight(1f).fillMaxWidth()) {
-                for (row in 0 until 5) Row(Modifier.weight(1f).fillMaxWidth()) {
-                    for (col in 0 until 6) {
-                        val at = BoxSlot(box, row * 6 + col)
-                        MonCell(
-                            boxMons[at.slot].takeIf { !it.isEmpty }, null, cell, Modifier.weight(1f).fillMaxHeight(), icons,
-                            selected = selected(at), target = target(at), onClick = { onTap(at) },
-                        )
-                    }
+                for (row in 0 until slots / columns) Row(Modifier.weight(1f).fillMaxWidth()) {
+                    for (col in 0 until columns) slot(BoxSlot(box, row * columns + col), Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }
@@ -554,11 +637,11 @@ private val boxAccent: Color get() = OptionColors.style?.let { OptionColors.tint
 
 /** [BoxGrid]'s header: an arrow button, the box's name in a pill on the band with a pointer under it, an arrow button. */
 @Composable
-private fun BoxHeader(name: String, m: GbaTextMetrics, modifier: Modifier, onPrev: () -> Unit, onNext: () -> Unit) { KeepCaps {
+private fun BoxHeader(name: String, m: GbaTextMetrics, modifier: Modifier, onPrev: () -> Unit, onNext: () -> Unit, tint: Color? = null) { KeepCaps {
     val u = m.u
     val modern = modernView
-    val band = boxBand
-    val accent = boxAccent
+    val band = tint?.let { androidx.compose.ui.graphics.lerp(OptionColors.listFill, it, 0.42f) } ?: boxBand
+    val accent = tint ?: boxAccent
     val paper = OptionColors.listFill
     Row(
         modifier.height(m.rowHeight * 1.1f)
@@ -627,9 +710,10 @@ private fun BoxArrow(left: Boolean, m: GbaTextMetrics, accent: Color, paper: Col
 
 /** A Pokémon's party icon from [loader], first frame, pixel-scaled to [size]. An egg is the egg's icon. */
 @Composable
-internal fun BoxMonIcon(loader: MonIconLoader, mon: SaveMon, size: Dp) {
-    val species = mon.species
-    val egg = mon.isEgg
+internal fun BoxMonIcon(loader: MonIconLoader, mon: SaveMon, size: Dp) = SpeciesIcon(loader, mon.species, size, mon.isEgg)
+
+@Composable
+internal fun SpeciesIcon(loader: MonIconLoader, species: Int, size: Dp, egg: Boolean = false) {
     val bmp by produceState<ImageBitmap?>(null, loader, species, egg) {
         value = withContext(Dispatchers.IO) { runCatching { loader.load(species, egg) }.getOrNull()?.let { cropToFirstFrame(it) } }
     }
@@ -650,22 +734,42 @@ internal fun MonNamesButton(m: GbaTextMetrics) {
     OptionButton(tk("NAMES"), m, onClick = { MonCellNames.shown = !MonCellNames.shown }, emphasis = MonCellNames.shown)
 }
 
+/** What a slot shows of its Pokémon: a save's own ([MonCell]) or one of the Vault's. [level] is "" when it has none to show;
+ * [icon] draws its sprite at a size, null with no ROM to take it from. */
+internal class SlotMon(val label: String, val level: String, val shiny: Boolean, val bad: Boolean = false, val icon: (@Composable (Dp) -> Unit)?)
+
+/** A save's Pokémon in a slot ([SlotCell]). */
+@Composable
+internal fun MonCell(
+    mon: SaveMon?, partyLevel: Int?, m: GbaTextMetrics, modifier: Modifier, icons: MonIconLoader?,
+    selected: Boolean, target: Boolean = false, onClick: () -> Unit,
+) = SlotCell(
+    mon?.let { x ->
+        SlotMon(
+            monLabel(x), if (x.isBadEgg || x.isEgg) "" else "Lv${partyLevel ?: x.level}", x.isShiny && !x.isEgg && !x.isBadEgg, x.isBadEgg,
+            icons?.takeIf { !x.isBadEgg }?.let { loader -> { size -> BoxMonIcon(loader, x, size) } },
+        )
+    },
+    m, modifier, selected, target, onClick,
+)
+
 /**
  * One slot: a Pokémon's card - its icon over its name when the ROM gave icons, else its name and level - with the
  * selected one framed in red; an empty slot is an outline (red while a MOVE / trade is looking for a place).
  */
 @Composable
-internal fun MonCell(
-    mon: SaveMon?, partyLevel: Int?, m: GbaTextMetrics, modifier: Modifier, icons: MonIconLoader?,
-    selected: Boolean, target: Boolean = false, onClick: () -> Unit,
-) {
+internal fun SlotCell(mon: SlotMon?, m: GbaTextMetrics, modifier: Modifier, selected: Boolean, target: Boolean = false, onClick: () -> Unit) {
     val u = m.u
     val noRipple = remember { MutableInteractionSource() }
     val focused by noRipple.collectIsFocusedAsState()
-    val withIcon = icons != null && mon != null && !mon.isBadEgg
+    val sprite = mon?.icon
+    // A window it opens (LIVING DEX's) gives the cursor back to it.
+    val overlays = LocalOverlayStack.current
+    val self = remember { androidx.compose.ui.focus.FocusRequester() }
     Box(
         modifier
             .padding(u * 0.5f)
+            .focusRequester(self)
             // The D-pad's cursor: the orange ring, and where it starts (the selected slot) when nothing has it yet.
             .focusStart(selected)
             .gbaFocusRing(focused, PixelRoundedShape(u * 2))
@@ -701,40 +805,42 @@ internal fun MonCell(
                     else drawPixelRoundFrame(OptionColors.value, Offset.Zero, size, r, 1.5f * px)
                 }
             }
-            .soundClickable(interactionSource = noRipple, indication = null, onClick = onClick)
+            .soundClickable(interactionSource = noRipple, indication = null, onClick = { overlays?.lastClicked = self; onClick() })
             .padding(horizontal = u * 2, vertical = u * 2),
-        contentAlignment = if (withIcon) Alignment.Center else Alignment.CenterStart,
+        contentAlignment = if (sprite != null) Alignment.Center else Alignment.CenterStart,
     ) {
         if (mon == null) return@Box
-        val level = if (mon.isBadEgg || mon.isEgg) "" else "Lv${partyLevel ?: mon.level}"
-        if (withIcon && !MonCellNames.shown) BoxWithConstraints(Modifier.fillMaxSize()) {
+        val level = mon.level
+        if (sprite != null && !MonCellNames.shown) BoxWithConstraints(Modifier.fillMaxSize()) {
             // Names hidden: the sprite as large as the slot lets it be, the level and shiny star in its top-right corner.
             val iconSize = minOf(maxHeight, maxWidth).coerceAtLeast(m.lineHeight)
-            Box(Modifier.align(Alignment.Center)) { BoxMonIcon(icons!!, mon, iconSize) }
+            // A slot as small as its sprite (a low screen) has no room for the level: it broke over two lines.
+            val levelFits = maxWidth >= m.lineHeight * 2.2f
+            Box(Modifier.align(Alignment.Center)) { sprite(iconSize) }
             Column(Modifier.align(Alignment.TopEnd), horizontalAlignment = Alignment.End) {
-                if (level.isNotEmpty()) GbaText(level, OptionColors.value, OptionColors.valueShadow, m)
-                if (mon.isShiny && !mon.isEgg) PixelIcon(PixelIcons.sparkle, OptionColors.favorite, Modifier.size(m.lineHeight * 0.7f))
+                if (level.isNotEmpty() && levelFits) GbaText(level, OptionColors.value, OptionColors.valueShadow, m)
+                if (mon.shiny) PixelIcon(PixelIcons.sparkle, OptionColors.favorite, Modifier.size(m.lineHeight * 0.7f))
             }
-        } else if (withIcon) BoxWithConstraints {
+        } else if (sprite != null) BoxWithConstraints {
             // The icon with its level beside it, the name under both; the icon takes what the name's line leaves
             // (up to 2 lines' height: 2x on the Thor).
             val iconSize = (maxHeight - m.lineHeight).coerceIn(m.lineHeight, m.lineHeight * 2)
             Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    BoxMonIcon(icons!!, mon, iconSize)
+                    sprite(iconSize)
                     Spacer(Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.End) {
                         if (level.isNotEmpty()) GbaText(level, OptionColors.value, OptionColors.valueShadow, m)
-                        if (mon.isShiny && !mon.isEgg) PixelIcon(PixelIcons.sparkle, OptionColors.favorite, Modifier.size(m.lineHeight * 0.7f))
+                        if (mon.shiny) PixelIcon(PixelIcons.sparkle, OptionColors.favorite, Modifier.size(m.lineHeight * 0.7f))
                     }
                 }
-                GbaText(monLabel(mon), OptionColors.label, OptionColors.labelShadow, m)
+                GbaText(mon.label, OptionColors.label, OptionColors.labelShadow, m)
             }
         } else Column {
-            GbaText(monLabel(mon), if (mon.isBadEgg) OptionColors.muted else OptionColors.label, OptionColors.labelShadow, m)
+            GbaText(mon.label, if (mon.bad) OptionColors.muted else OptionColors.label, OptionColors.labelShadow, m)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (level.isNotEmpty()) GbaText(level, OptionColors.value, OptionColors.valueShadow, m)
-                if (mon.isShiny && !mon.isEgg && !mon.isBadEgg) PixelIcon(PixelIcons.sparkle, OptionColors.favorite, Modifier.size(m.lineHeight * 0.7f))
+                if (mon.shiny) PixelIcon(PixelIcons.sparkle, OptionColors.favorite, Modifier.size(m.lineHeight * 0.7f))
             }
         }
     }

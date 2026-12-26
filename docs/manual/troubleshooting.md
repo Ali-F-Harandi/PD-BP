@@ -17,7 +17,7 @@ Work through these in order:
 - **Is it deep in subfolders?** The scan looks a few folders down, not forever. Move very deeply nested games up a level or two.
 - **Is it a file PokeDaisy reads?** `.gba`, `.gb`, `.gbc` and `.nds` files, or one of those inside a `.zip` or `.7z`. Other archives and disc images aren't games it can play.
 - **Is it a game the companion supports?** The linked folders only list Pokémon games: supported ones, plus unknown ones built on FireRed, LeafGreen, Emerald, Ruby or Sapphire (tagged `NOT SUPPORTED`, so you can still try them). Any other GBA or Game Boy game can be added with the **+** button in the library; PokeDaisy asks before adding a game the companion can't read.
-- **Did you hide it?** Games you hid with `HIDE` stay out of the library. Open Settings > `HIDDEN GAMES` and tap `SHOW` next to it.
+- **Did you hide it?** Games you hid with `HIDE` stay out of the library. Open Settings > `GAME LIST` > `HIDDEN GAMES` and tap `SHOW` next to it.
 
 See [Library](library.md) for more on folders and importing.
 
@@ -72,7 +72,7 @@ Once everything's there, you can uninstall the old app.
 
 ## It says the game itself has crashed
 
-The message means the game's own code stopped, the way a cartridge can freeze, while PokeDaisy kept running. It's most common in ROM hacks and with cheat codes on. The game can't go on from there, so load a save state, or pick `RESTART GAME` in the companion's `SETTINGS` to start from your last save in the game. PokeDaisy never keeps a crashed game as the place to resume from. It can tell in GBA and DS games; the `DSPERATE` and `BANANADS` cores don't report it.
+The message means the game's own code stopped, the way a cartridge can freeze, while PokeDaisy kept running. It's most common in ROM hacks and with cheat codes on. The game can't go on from there, so load a save state, or pick `RESTART GAME` in the companion's `SETTINGS` to start from your last save in the game. PokeDaisy never keeps a crashed game as the place to resume from. It can tell in GBA and DS games; the `BANANADS` core doesn't report it.
 
 If it happens at the same spot again, turn cheats off and try once more, then [send a bug report](#bug-reports) right after the message.
 
@@ -82,7 +82,7 @@ When a game opens, PokeDaisy normally puts you back exactly where you were. Befo
 
 Two more reasons a game might start from its save:
 
-- `RESUME GAMES` is off in Settings (in the `LIBRARY` group).
+- `RESUME GAMES` is off in Settings (in the `GAMEPLAY` group).
 - You used `LOAD SAVE` in the game's library menu, which always starts from the save you picked.
 
 > [!TIP]
@@ -157,6 +157,7 @@ PokeDaisy has no ads and no tracking. Your games and saves never leave your devi
 - **RetroAchievements**, only if you sign in. Opening a game's `INFO` in the library also asks RetroAchievements whether there's an achievement set for that ROM, by its fingerprint.
 - **Crash reports**, only if you turn `CRASH REPORTS` on (it's off until you do; the app asks once, after a few days). A report holds the device model, the Android or iOS version, the game that was open and where the app crashed.
 - **Bug reports**, only when you tap `SEND` in `SEND A BUG REPORT` (on Steam Deck, Linux, Windows and Mac, when you say yes to it, or after a crash with `CRASH REPORTS` on `ALWAYS`): the report described in [Bug reports](#bug-reports), kept 90 days.
+- **Discord status**, only on a computer and only if you turn `DISCORD STATUS` on: the game's name and the time you started go to the Discord program on that computer, which shows them on your profile. See [Discord status](discord-status.md).
 - **Sharing a best effort match**, only if you tap `SHARE` when asked. The window lists every value sent: the ROM's SHA-1, size, game code and revision, the game it was read as and how well, and the app version. No file name, account or device details.
 
 The play time the library uses to ask for support once ([Supporting PokeDaisy](library.md#supporting-pokedaisy)) never leaves your device either.
@@ -200,7 +201,7 @@ It follows the same rules as the rest of the log: it stays on your device until 
 
 ### On Steam Deck, Linux and Windows
 
-The desktop version keeps a log of your last few sessions too, in the `logs` folder inside its data folder. If PokeDaisy closes unexpectedly, it notes where it stopped, and the next time it starts the game list asks `POKEDAISY CLOSED UNEXPECTEDLY` with `SEND A BUG REPORT`, `ALWAYS SEND THEM` and `NOT NOW`. `SETTINGS` > `CRASH REPORTS` holds the answer for every crash: `ASK`, `ALWAYS` or `OFF`. You can also send one any time from the game list's `SETTINGS` > `SEND A BUG REPORT`.
+The desktop version keeps a log of your last few sessions too, in the `logs` folder inside its data folder. If PokeDaisy closes unexpectedly, it notes where it stopped, and the next time it starts the game list asks `POKEDAISY CLOSED UNEXPECTEDLY` with `SEND A BUG REPORT`, `ALWAYS SEND THEM` and `NOT NOW`. `SETTINGS` > `CRASH REPORTS` holds the answer for every crash: `ASK`, `ALWAYS` or `OFF`. You can also send one any time from the game list's `SETTINGS` > `SEND A BUG REPORT`. When you say yes, it asks `WHAT WENT WRONG?`: type a few words about it (the game, what you pressed, what you saw) and press Enter to send, or Esc to send nothing. Enter on an empty line sends the report without words.
 
 The report holds your device's name, the system and its version, the screens and controllers, the program's settings and the log of your last sessions, with your user folder's name hidden. It never holds your saves, your games, your SteamGridDB key or your ScreenScraper account, and it goes out only when you say yes or have `CRASH REPORTS` on `ALWAYS`. Its code is copied for you, ready to paste in Discord or the feedback form, and it stays on the `SEND A BUG REPORT` row until you close PokeDaisy. If it can't be sent (no network, or no `curl` on a Linux system), the report is left as `report.zip` in the `logs` folder and the game list says so: attach that file to your message instead.
 

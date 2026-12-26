@@ -33,7 +33,6 @@ import com.pokedaisy.app.companion.data.save.BoxSlot
 import com.pokedaisy.app.companion.data.save.Gen3Names
 import com.pokedaisy.app.companion.data.save.Gen3SaveEditor
 import com.pokedaisy.app.companion.data.save.Gen3Species
-import com.pokedaisy.app.companion.data.save.Gen3StatLimits
 import com.pokedaisy.app.companion.data.save.MonRef
 import com.pokedaisy.app.companion.data.save.BoxSort
 import com.pokedaisy.app.companion.data.save.Gen3GameData
@@ -51,6 +50,7 @@ internal fun pocketLabel(p: PocketKind): String = when (p) {
     PocketKind.BATTLE -> tk("BATTLE ITEMS")
     PocketKind.HELD -> tk("HELD ITEMS")
     PocketKind.MEGA -> tk("MEGA STONES")
+    PocketKind.TREASURE -> tk("TREASURES")
     PocketKind.KEY -> tk("KEY ITEMS")
 }
 
@@ -96,7 +96,7 @@ private fun PocketList(state: PcBoxesState, pockets: List<SavePocket>, open: Poc
     OptionListWindow(m, modifier) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             pockets.forEachIndexed { i, p ->
-                OptionLine(pocketLabel(p.kind), "${p.stacks.size}/${p.slots}", selected = open == p.kind, m, labelWeight = 0.68f, stripe = i % 2 == 1) {
+                OptionLine(pocketLabel(p.kind), if (state.editor.readOnly) "${p.stacks.size}" else "${p.stacks.size}/${p.slots}", selected = open == p.kind, m, labelWeight = 0.68f, stripe = i % 2 == 1) {
                     state.pocket = p.kind
                 }
             }
@@ -115,14 +115,15 @@ private fun StackList(state: PcBoxesState, bag: TrainerBagEditor, p: SavePocket,
             p.stacks.forEachIndexed { i, st ->
                 OptionLine(
                     state.itemText(st.item), "×${st.quantity}", selected = false, m, labelWeight = 0.8f, divider = true,
-                    enabled = !bag.fixedStack(p.kind, st.item), stripe = i % 2 == 1,
-                ) { state.editing = PcBoxesState.Editing.Stack(p.kind, i) }
+                    // A save that's only shown isn't greyed out: a tap does nothing.
+                    enabled = state.editor.readOnly || !bag.fixedStack(p.kind, st.item), stripe = i % 2 == 1,
+                ) { if (!state.editor.readOnly) state.editing = PcBoxesState.Editing.Stack(p.kind, i) }
             }
             val have = p.stacks.map { it.item }.toSet()
             if (p.stacks.size < p.slots && addable.any { it !in have }) {
                 OptionLine(tk("ADD ITEM"), null, selected = false, m, stripe = p.stacks.size % 2 == 1) { state.editing = PcBoxesState.Editing.AddItem(p.kind) }
             }
-            if (p.kind == PocketKind.KEY || p.kind == PocketKind.TMHM) {
+            if (!state.editor.readOnly && (p.kind == PocketKind.KEY || p.kind == PocketKind.TMHM)) {
                 GbaText(
                     tr("Key items and HMs stay as the game gave them"), OptionColors.muted, OptionColors.mutedShadow, m,
                     maxLines = Int.MAX_VALUE, modifier = Modifier.padding(m.u * 4),
@@ -217,7 +218,7 @@ private fun MoreEditOverlays(state: PcBoxesState, e: PcBoxesState.Editing, m: Gb
         }
         is PcBoxesState.Editing.Ability -> {
             val mon = data.mon(e.at)?.first ?: return
-            val abilities = mon.game.abilities(mon.species)
+            val abilities = mon.game.abilities(mon)
             // Each ability once (a CFRU species with one ability and a hidden one lists the first twice).
             val choices = abilities.indices.filter { abilities.indexOf(abilities[it]) == it }
             OptionSelector(
@@ -238,11 +239,18 @@ private fun MoreEditOverlays(state: PcBoxesState, e: PcBoxesState.Editing, m: Gb
         is PcBoxesState.Editing.Stat -> {
             val mon = data.mon(e.at)?.first ?: return
             val values = if (e.ev) mon.evs else mon.ivs
-            val max = if (e.ev) minOf(Gen3StatLimits.EV_MAX, Gen3StatLimits.EV_TOTAL - (values.sum() - values[e.stat])) else Gen3StatLimits.IV_MAX
+            val t = mon.game.traits
+            val max = when {
+                !e.ev -> t.ivMax
+                t.evTotal > 0 -> minOf(t.evMax, t.evTotal - (values.sum() - values[e.stat]))
+                else -> t.evMax
+            }
+            // The Game Boy games keep one Special DV and one Special stat experience for both.
+            val special = t.dvs && e.stat >= 4
             AmountPicker(
-                "${statLabel(e.stat)} ${if (e.ev) tk("EV") else tk("IV")}", values[e.stat].toLong(), 0, max.toLong(), m, close,
+                (if (special) tk("SPECIAL") else statLabel(e.stat)) + " " + if (t.dvs) (if (e.ev) tk("EXP") else tk("DV")) else if (e.ev) tk("EV") else tk("IV"), values[e.stat].toLong(), 0, max.toLong(), m, close,
             ) { v ->
-                val next = values.copyOf().also { it[e.stat] = v.toInt() }
+                val next = values.copyOf().also { it[e.stat] = v.toInt(); if (special) { it[4] = v.toInt(); it[5] = v.toInt() } }
                 state.edit { if (e.ev) setEvs(e.at, next) else setIvs(e.at, next) }
             }
         }
@@ -251,7 +259,7 @@ private fun MoreEditOverlays(state: PcBoxesState, e: PcBoxesState.Editing, m: Gb
             NamePicker(tk("NICKNAME"), monLabel(mon), state.editor.nicknameMax(e.at), m, close, state.editor::canWrite) { name -> state.edit { setNickname(e.at, name) } }
         }
         is PcBoxesState.Editing.RenameBox -> {
-            NamePicker(tk("BOX NAME"), data.boxName(e.box).trim(), state.editor.boxNameMax, m, close, state.editor::canWrite) { name -> state.edit { renameBox(e.box, name) } }
+            NamePicker(tk("BOX NAME"), data.boxName(e.box).trim(), state.editor.boxNameMax, m, close, state.editor::canWriteBoxName) { name -> state.edit { renameBox(e.box, name) } }
         }
         is PcBoxesState.Editing.SortBox -> {
             val sorts = BoxSort.entries
@@ -291,6 +299,11 @@ private fun MoreEditOverlays(state: PcBoxesState, e: PcBoxesState.Editing, m: Gb
                 },
             )
         }
+        is PcBoxesState.Editing.Gift -> GiftConfirm(state, e, m)
+        is PcBoxesState.Editing.Set -> SetConfirm(state, e, m)
+        is PcBoxesState.Editing.BringBack -> BringBackConfirm(state, e, m)
+        is PcBoxesState.Editing.LinkPick -> LinkPicker(state, e, m)
+        is PcBoxesState.Editing.Link -> LinkConfirm(state, e, m)
         is PcBoxesState.Editing.Event -> OptionConfirm(
             title = bagItemLabel(e.event.item),
             message = tr("It goes in your key items pocket, the way the event handed it out. {0}.", e.event.note(state.data3.format)),

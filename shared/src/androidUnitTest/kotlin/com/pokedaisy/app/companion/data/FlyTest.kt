@@ -450,7 +450,7 @@ class FlyTest {
         }
         // Unbound: its own GetMapsecType / SetFlyWarpDestination (flyUnbound), and its 27 Borrius spots from Frozen Heights.
         for (name in listOf("Pokemon Unbound (v2.1.1.1).gba", "Pokemon Unbound (v2.1.1.1) (French).gba",
-            "Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba", "Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba")) read(name)?.let { r ->
+            "Pokemon Unbound (v2.1.1.1) (German v2.1.3).gba", "Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba", "Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba")) read(name)?.let { r ->
             val ub = fieldItemsForGame(GameKind.UNBOUND, "BPRE", 0)!!.fly!!
             assertTrue(name, flyCodeMatches(ub, r))
             assertFalse(name, flyCodeMatches(fr0.fly!!, r))

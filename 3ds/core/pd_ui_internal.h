@@ -69,6 +69,12 @@ enum {
     HIT_SWITCH_CANCEL = 6185,
     HIT_SUMMARY_EVOLVE = 6186,
     HIT_SUMMARY_HATCH = 6187,
+    HIT_SUMMARY_CENTER = 6188, // POKéMON CENTER's button, then its pane's rows:
+    HIT_CENTER_HEAL = 6189,
+    HIT_CENTER_RELEARN = 6190,
+    HIT_CENTER_FORGET = 6191,
+    HIT_CENTER_NICKNAME = 6192,
+    HIT_CENTER_MOVE = 6193, // + 0..3: FORGET's pick
     HIT_YES = 800,
     HIT_NO = 801,
     HIT_SCRIM = 802,
@@ -182,6 +188,8 @@ enum setting_row {
     SETTING_COMPANION_BTN,
     SETTING_HUD_BTN,    // also NONE
     SETTING_PERF,      // hosts with hasPerf: flips in place
+    SETTING_SPEED_CHIP, // hosts with hasSpeedChip: SPEED ON SCREEN, flips in place
+    SETTING_CHEAT_HP, SETTING_CHEAT_PP, SETTING_CHEAT_MONEY, // CHEATS' BUILT IN rows (pd_host_info.builtInCheats)
     SETTING_FF_TOGGLE,
     SETTING_GAME_SPEED,
     SETTING_VOLUME,
@@ -215,6 +223,8 @@ enum setting_row {
     SETTING_LOW_HP_BEEP,
     SETTING_FIELD_POISON,
     SETTING_SHINY_ALERT,
+    SETTING_UNCAUGHT_ALERT,
+    SETTING_LOOK_AROUND,
     SETTING_NO_HMS,
     SETTING_EXP_SHARE,
     SETTING_LEVEL_CAP,
@@ -250,6 +260,7 @@ enum setting_row {
     SETTING_SIDE_BARS,    // hosts with sideBarsSupported: DEFAULT / BLACK / MY PICTURES (a pick-list)
     SETTING_SPOILERS,   // hosts with spoilersSupported: SHOW / HIDE (pd_spoil.choice)
     SETTING_BATTLE_COACH, // hosts with battleCoachSupported: ON / OFF, under ONE-TAP MOVES
+    SETTING_HINTS_ON_GAME, // hosts with hintsOnGameSupported, BATTLE HINTS on: ON / OFF, under BATTLE COACH
     SETTING_ALWAYS_CATCH, // hosts with alwaysCatchSupported: ON / OFF (OFF IN A NUZLOCKE RUN while one runs)
     SETTING_EASY_FISHING, // hosts with easyFishingSupported: ON / OFF
     SETTING_PLAYS_AS,     // hosts with gameOptions: the game an unknown build is read as (WHICH GAME IS THIS?)
@@ -258,6 +269,13 @@ enum setting_row {
     SETTING_SETTINGS_FOR, // hosts with perGameSettings: ALL GAMES / THIS GAME, flips in place
     SETTING_RESET_GAME,   // ... RESET THIS GAME, once the game has its own values
     SETTING_STATUS_BAR,   // hosts with hasStatusBar: flips in place
+    SETTING_APP_VIEW,     // VIEW: RETRO / MODERN, where the host draws MODERN (pd_modern_installed); flips in place
+    SETTING_FONT_SIZE,    // FONT SIZE, where the host draws MODERN (pd_modern_installed): a pick-list of PD_FONT_SIZES
+    // The rows on HOME that open the app's pages (the desktop cores': pd_ui_settings.c's PAGES), in its order, and
+    // the page's title window, which goes back.
+    SETTING_PAGE_QOL, SETTING_PAGE_BATTLE, SETTING_PAGE_SPEED, SETTING_PAGE_DISPLAY, SETTING_PAGE_BACK,
+    SETTING_GROUP_TABS,   // GROUP TABS (the desktop cores'): the groups' tabs beside the list, flips in place
+    SETTING_IN_GAME,      // LOOK > IN GAME (the desktop cores'): GAME COLORS / MY THEME, flips in place
     // ZOOM must stay out of SETTING_SCENE's block: its rows are SETTING_SCENE + i, so a setting sat inside it read
     // as a scene row (ZOOM's tap opened a scene's pick-list instead and the step never changed).
     SETTING_FRONT,      // + i: the frontend's own rows (pd_host_info.front*), 8 of them at most
@@ -299,6 +317,7 @@ void ui_list_row_back(struct pd_canvas* c, int x, int y, int w, int index, bool 
 void ui_icon_smooth(struct pd_canvas* c, const struct pd_art* art, const struct pd_mono* mono, uint32_t color, int x, int y, int size);
 
 void ui_add_hit(struct pd_ui* ui, int x, int y, int w, int h, int id);
+bool pd_ui_settings_page_back(struct pd_ui* ui); // SETTINGS' page back to HOME, its own row under the cursor
 void ui_add_scroll_hit(struct pd_ui* ui, int x, int y, int w, int h, int id);
 
 // A white framed button; pressed = grey, like the tab chips.
@@ -330,6 +349,7 @@ bool ui_bag_act(struct pd_ui* ui, int id, const struct pd_snapshot* s);
 void ui_item_grid(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s);
 void ui_settings_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
                      const struct pd_host_info* host);
+void ui_map_closed(void); // another tab is open: the area picture is let go where memory is short
 void ui_map_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
                 const struct pd_host_info* host);
 // HOME's map card: the game's region map around the player in x, y, w, h (no frame, label or hits).

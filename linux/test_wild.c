@@ -16,6 +16,10 @@ int main(void) {
         { "Pokemon - Ruby Version (USA, Europe) (Rev 1).gba", 0x0202FF7C },
         { "Pokemon - Sapphire Version (USA, Europe) (Rev 2).gba", 0x0202FF7C },
         { "Pokemon Unbound (v2.1.1.1).gba", 0x020386DC },
+        { "Pokemon Lazarus (v2.0).gba", 0x0201F5C0 },
+        { "Pokemon SoulGold (v1.2.1).gba", 0x0203E35C },
+        { "Pokemon Imperium (v1.3.1).gba", 0x0203F94C },
+        { "Pokemon Super Emerald (v1.8).gba", 0 }, /* none of its own: pd_wild_gate_find */
     };
     const char* dir = getenv("POKEDAISY_ROM_DIR");
     int checked = 0;

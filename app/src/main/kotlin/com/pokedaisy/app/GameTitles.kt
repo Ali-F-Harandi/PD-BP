@@ -197,6 +197,8 @@ object GameTitles {
         val unnamed = roms.filter { it.isFile && knownOf(it)?.platform == null }
         for ((i, rom) in unnamed.withIndex()) {
             onProgress(i, unnamed.size, rom)
+            // Its header can't be read right now: nothing kept, or a DS game would stay a GBA one for good. Asked again next time.
+            if (!RomIdentity.headerReadable(rom)) continue
             val known = knownOf(rom)
             // Named before platforms were kept: only the header to read, no hash.
             val entry = if (known != null) {
@@ -312,9 +314,15 @@ object GameTitles {
             else if (gbStale) map.replaceAll { _, e ->
                 if (e.platform == RomCategory.GB) Entry(e.size, e.modified, e.title, e.category.takeIf { it == RomCategory.HACK }, null) else e
             }
+            // A .nds kept as a GBA game was asked while its file couldn't be read: once more.
+            map.keys.filter { misread(it, map[it]?.platform) }.forEach { map.remove(it) }
         }
         return map
     }
+
+    /** A .nds file kept as another console's game: the answer of a header that couldn't be read ([RomIdentity.headerReadable]). */
+    internal fun misread(path: String, platform: RomCategory?) =
+        platform != null && platform != RomCategory.NDS && path.endsWith(".nds", ignoreCase = true)
 
     private fun save(context: Context, entries: Map<String, Entry>) {
         val f = cacheFile(context)

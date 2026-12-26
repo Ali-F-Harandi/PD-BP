@@ -35,7 +35,7 @@ const { big = false } = Astro.props;
   .dsearch.big .dsearch-box { padding: var(--px) calc(var(--px) * 2); }
   .dsearch-results {
     position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 10px); margin: 0; padding: 6px;
-    list-style: none; max-height: min(70vh, 560px); overflow: auto;
+    list-style: none; max-height: 70vh; max-height: min(70vh, 560px); overflow: auto;
   }
   .dsearch-results a { display: block; padding: 10px 12px; text-decoration: none; color: var(--ink); }
   .dsearch-results li[aria-selected='true'] a, .dsearch-results a:hover { background: var(--hover); }

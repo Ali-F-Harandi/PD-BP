@@ -129,6 +129,8 @@ Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2, White 2�
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | 실행할 때마다 만드는 세이브 사본, 게임마다 최신 10개 |
 | `sdmc:/pokedaisy/states/` | 세이브 스테이트 |
 | `sdmc:/pokedaisy/cheats/` | 치트, 게임마다 파일 하나 |
+| `sdmc:/pokedaisy/kits/` | 게임 키트: PokeDaisy가 아직 모르는 게임의 `.pdkit` 파일 ([Game kits](game-kits.md)) |
+| `sdmc:/pokedaisy/games/` | 컴패니언이 게임마다 남기는 것: 게임별 설정, 이로치 사냥, 보여 줘도 되는 내용 |
 | `sdmc:/pokedaisy/settings.ini` | 설정 |
 | `sdmc:/pokedaisy/log.txt` | 지난 실행에서 일어난 일: 버그를 알릴 때 첨부해 주세요 |
 

@@ -84,9 +84,18 @@ if exist "%ROOT%\third_party\zlib\zconf.h" (
 rem The host's own sources, then every part of the companion the library draws with.
 > "%OBJ%\sources.rsp" echo "%ROOT%\linux\main.c"
 >> "%OBJ%\sources.rsp" echo "%ROOT%\linux\library.c"
+>> "%OBJ%\sources.rsp" echo "%ROOT%\linux\system_theme.c"
+rem VIEW MODERN and its fonts (linux/modern/modern.cmake writes them as a C file), with Visual Studio's own CMake.
+set "CMAKE_EXE=%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
+if not exist "%CMAKE_EXE%" set "CMAKE_EXE=cmake"
+"%CMAKE_EXE%" "-DPD_FONTS_OUT=%OBJ%\pd_modern_fonts_gen.c" -P "%ROOT%\linux\modern\modern.cmake"
+if errorlevel 1 exit /b 2
+>> "%OBJ%\sources.rsp" echo "%OBJ%\pd_modern_fonts_gen.c"
+for %%f in ("%ROOT%\linux\modern\*.c") do >> "%OBJ%\sources.rsp" echo "%%~f"
 >> "%OBJ%\sources.rsp" echo "%ROOT%\linux\test_runs.c"
 >> "%OBJ%\sources.rsp" echo "%ROOT%\linux\cover_png.c"
 >> "%OBJ%\sources.rsp" echo "%ROOT%\linux\rom_zip.c"
+>> "%OBJ%\sources.rsp" echo "%ROOT%\linux\save_writer.c"
 >> "%OBJ%\sources.rsp" echo "%ROOT%\linux\shared_save.c"
 >> "%OBJ%\sources.rsp" echo "%ROOT%\3ds\desktop\pd_png.c"
 >> "%OBJ%\sources.rsp" echo "%ROOT%\third_party\zlib\adler32.c"
@@ -104,7 +113,7 @@ cl /nologo /c /MD /O2 /W3 /std:c11 /utf-8 ^
  /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_DEPRECATE /DNOMINMAX /DPD_UWP /DFAR= ^
  /DWINAPI_FAMILY=WINAPI_FAMILY_APP /D_WIN32_WINNT=0x0A00 /DUNICODE /D_UNICODE ^
  /FI"%HOST%include\pd_uwp_compat.h" ^
- /I"%HOST%include" /I"%ROOT%\linux" /I"%ROOT%\3ds\core" /I"%ROOT%\3ds\desktop" ^
+ /I"%HOST%include" /I"%ROOT%\linux" /I"%ROOT%\linux\modern" /I"%ROOT%\3ds\core" /I"%ROOT%\3ds\desktop" ^
  /I"%ROOT%\third_party\mgba\src\platform\libretro" /I"%ROOT%\third_party\zlib" /I"%ROOT%\build\uwp\zlibinc" /I"%ROOT%\third_party\zlib\contrib\puff" ^
  /I"%SDL2_UWP_DIR%\SDL2-2.30.5\include" ^
  /Fo"%OBJ%\\" /Fd"%OBJ%\host.pdb" @"%OBJ%\sources.rsp"

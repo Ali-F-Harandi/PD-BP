@@ -41,6 +41,8 @@ enum {
     // The save editor's tabs, pockets, its buttons, the rows of its lists (+ index) and their ◀ / ▶.
     HIT_TAB = 5100, HIT_POCKET = 5200, HIT_BUTTON = 5300, HIT_EDIT_ROW = 6000, HIT_EDIT_DEC = 6700, HIT_EDIT_INC = 7200,
     HIT_CHOICE = 7700,
+    // SAVE EDITOR's COLLECTION: its button on the game pick, its order and SHINY ONLY, its rows (+ row, up to 4800).
+    HIT_COLLECTION = 9000, HIT_COL_ORDER, HIT_COL_SHINY, HIT_COL_ROW = 10000,
 };
 
 // A list's scroll bar (the one on the page now): its track, drawn and dragged. [scroll] is the list's.
@@ -98,6 +100,17 @@ void lib_top_reset(void);
 void lib_draw_reset(void);
 // Once a frame: a ROM to load once LOADING has shown.
 void lib_saves_tick(struct pd_library* l);
+// PATCH A ROM (pd_library_patch.c): the .bps files listed again, one applied a slice a frame, the row's value.
+void lib_patch_scan(struct pd_library* l);
+void lib_patch_start(struct pd_library* l, int which);
+void lib_patch_tick(struct pd_library* l);
+bool lib_patch_busy(const struct pd_library* l);
+const char* lib_patch_value(const struct pd_library* l);
+// SETTINGS FILE (pd_library_patch.c): the list read again, the row's pick-list, a pick (true = the settings changed).
+void lib_sf_scan(struct pd_library* l);
+int lib_sf_choices(const struct pd_library* l);
+const char* lib_sf_choice(const struct pd_library* l, int choice);
+bool lib_sf_pick(struct pd_library* l, int choice);
 void lib_saves_keys(struct pd_library* l, unsigned down);
 void lib_saves_tap(struct pd_library* l, int hit);
 void lib_saves_draw(struct pd_library* l, struct pd_canvas* c);
@@ -116,6 +129,10 @@ bool lib_saves_dialog(const struct pd_library* l);
 // The wheel over the page (embedded): its list [pixels] down.
 void lib_saves_wheel(struct pd_library* l, int pixels);
 void lib_saves_ask_quit(struct pd_library* l);
+// A game whose save the tools open: a retail cart the library knows.
+bool lib_saves_editable(const struct pd_library* l, const struct pd_library_game* g);
+// A title between two arrow buttons (HIT_BOX_PREV / HIT_BOX_NEXT).
+void lib_arrow_head(struct pd_canvas* c, int x, int y, int w, const char* head);
 
 // A DS game's page (pd_library_ds.c): opened by A on a DS game that has a Pokémon save to read; false = none (play it).
 bool lib_ds_open(struct pd_library* l, int game);

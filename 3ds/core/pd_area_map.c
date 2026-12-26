@@ -275,7 +275,15 @@ int pd_area_index(const struct pd_area* a, int group, int num) {
     return -1;
 }
 
-bool pd_area_worth(const struct pd_area* a) { return a && (a->outdoor || a->count > 0); }
+static size_t budget;
+void pd_area_set_budget(size_t bytes) { budget = bytes; }
+size_t pd_area_budget(void) { return budget; }
+
+bool pd_area_worth(const struct pd_area* a) {
+    for (int i = 0; a && budget && i < a->count; i++)
+        if ((size_t) a->floors[i].width * (size_t) a->floors[i].height * 1024 > budget) return false;
+    return a && (a->outdoor || a->count > 0);
+}
 
 bool pd_area_opens_on(const struct pd_area* a, int group, int num) {
     int i = pd_area_index(a, group, num);

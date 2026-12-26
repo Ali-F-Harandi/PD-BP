@@ -165,9 +165,9 @@ class RaSession(
 
     /** [PD-BP] Achievements never pause. Upstream idled achievement checking (rc_client_idle
      * instead of rc_client_do_frame, so nothing was checked or unlocked) while cheats, SHINY
-     * ODDS, EXP SHARE, FLIGHT AREA ANYWHERE, a WILD PIN, OTHER VERSION, LEVEL UP ALL or a
-     * co-op battle were on; PD-BP keeps checking and unlocking through all of them. The
-     * features' reports stay as no-op hooks below, so their callers need no changes. */
+     * ODDS, EXP SHARE, FLIGHT AREA ANYWHERE, a WILD PIN, OTHER VERSION, LEVEL UP ALL, MIRAGE
+     * ISLAND or a co-op battle were on; PD-BP keeps checking and unlocking through all of
+     * them. The features' reports stay as no-op hooks below, so their callers need no changes. */
     @Volatile var coopBattle = false
 
     /** Plays the game's fanfare (set by the game's activity); from the emu thread, on an unlock. */
@@ -467,6 +467,9 @@ class RaSession(
 
     /** [PD-BP] no-op: upstream paused achievements for the rest of the game after LEVEL UP ALL. */
     fun setLevelUpUsed(active: Boolean) {}
+
+    /** [PD-BP] no-op: upstream paused achievements while MIRAGE ISLAND was on (1.7.3). */
+    fun setMirageIslandActive(active: Boolean) {}
 
     /** [PD-BP] no-op: upstream paused achievements while a WILD PIN was on. */
     fun setWildPinActive(active: Boolean) {}

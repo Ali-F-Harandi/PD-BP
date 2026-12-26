@@ -112,9 +112,22 @@ class FieldHudScreenshotTest {
         activeGame = GameKind.FIRERED
     }
 
+    /** FADE WHILE WALKING, walked long enough to be faded, and the same HUD with it off. */
+    @Test fun fadedWhileWalking() {
+        try {
+            HudFade.moved()
+            repeat(4) { Thread.sleep(500); HudFade.moved() }
+            org.junit.Assert.assertTrue(HudFade.faded)
+            paparazzi.snapshot { FieldHudScene(FieldHudStyle(fade = true), wild) }
+        } finally { HudFade.reset() }
+    }
+
     // ---- The three layouts in both looks, at EXPAND (CORNERS + GLASS is the default) ----
 
     @Test fun cornersGlass() = shot(FieldHudStyle())
+
+    /** Wild Indigo's own Oxygen gauge at the top right: the minimap steps under it (`build/field-hud/wi.png`, else drawn). */
+    @Test fun cornersOxygenGauge() = shot(FieldHudStyle(), snap = snapshot.copy(game = GameKind.WILD_INDIGO), frame = "wi")
 
     @Test fun cornersWindow() = shot(FieldHudStyle(look = FieldHudLook.WINDOW))
 
@@ -199,6 +212,54 @@ class FieldHudScreenshotTest {
     @Test fun editLayout() {
         HudEditor.begin(FieldHudStyle()) {}
         try { shot(FieldHudStyle()) } finally { HudEditor.close() }
+    }
+
+    // ---- A layout of the player's with its parts in the black bars (HudPlace past the picture's edges) ----
+
+    private val inBars = mapOf(
+        com.pokedaisy.app.companion.HudBlock.PARTY to com.pokedaisy.app.companion.HudPlace(-1f, 0.5f),
+        com.pokedaisy.app.companion.HudBlock.MAP to com.pokedaisy.app.companion.HudPlace(2f, 0f),
+        com.pokedaisy.app.companion.HudBlock.BALLS to com.pokedaisy.app.companion.HudPlace(2f, 0.38f),
+        com.pokedaisy.app.companion.HudBlock.BUTTONS to com.pokedaisy.app.companion.HudPlace(2f, 1f),
+    )
+
+    /** A Game Boy game's 10:9 on a 16:9 screen: wide bars, the parts upright at the screen's edges. */
+    @Test fun customBarsGameBoy() = barsShot(GB_GAME)
+
+    /** The same layout in a GBA game: narrower bars, the same edges. */
+    @Test fun customBarsGba() = barsShot(Rect(150f, 0f, 1770f, 1080f))
+
+    /** The same with EXPAND: no bars, the screen's edges. */
+    @Test fun customBarsExpand() = barsShot(null)
+
+    /** A layout made before the bars: on the picture, as it was. */
+    @Test fun customOnPictureGameBoy() = barsShot(GB_GAME, com.pokedaisy.app.companion.HudCustom.CORNERS_PLACES)
+
+    /** The touch controls in the bars: a part that would cover a button waits on the picture's edge. */
+    @Test fun customBarsTouch() = barsShot(GB_GAME, touch = true)
+
+    /** A DS game's touch screen in the right bar: the parts there wait on the picture. */
+    @Test fun customBarsDsTouch() = barsShot(Rect(0f, 90f, 1200f, 990f), ds = Rect(1200f, 450f, 1920f, 990f))
+
+    @Test fun customBarsEdit() {
+        HudEditor.begin(FieldHudStyle().withPlaces(inBars)) {}
+        try { barsShot(GB_GAME) } finally { HudEditor.close() }
+    }
+
+    private fun barsShot(game: Rect?, places: Map<com.pokedaisy.app.companion.HudBlock, com.pokedaisy.app.companion.HudPlace> = inBars, touch: Boolean = false, ds: Rect? = null) = paparazzi.snapshot {
+        val r = game ?: Rect(0f, 0f, 1920f, 1080f)
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            val px = LocalDensity.current
+            fun at(q: Rect) = with(px) { Modifier.offset(q.left.toDp(), q.top.toDp()).size(q.width.toDp(), q.height.toDp()) }
+            FakeGame(at(r))
+            ds?.let { Box(at(it).background(Color(0xFF305078))) }
+            val pad = if (touch) TouchGeometry.place(TouchControlsStyle(), 1920f, 1080f, px.density, false, ds = false) else null
+            val avoid = pad?.items.orEmpty().map { Rect(it.left, it.top, it.right, it.bottom) }
+            val (top, bottom) = pad?.let { TouchGeometry.hudClear(it, r.left, r.right) } ?: (0 to 0)
+            FieldHud(snapshot, shown = true, clearTop = top, clearBottom = bottom, style = FieldHudStyle().withPlaces(places), wild = wild, frame = game, avoid = avoid, dsTouch = ds,
+                itemUse = PcItemUse, onOpenCompanion = {})
+            if (touch) TouchControls(TouchControlsStyle(), false, TouchInput(), Modifier.fillMaxSize(), ds = false)
+        }
     }
 
     @Test fun dockGlass() = shot(FieldHudStyle(FieldHudLayout.DOCK))
@@ -309,8 +370,26 @@ class FieldHudScreenshotTest {
 
     @Test fun wildOpen() = shot(FieldHudStyle(), panel = FieldHudPanel.WILD)
 
+    /** WILD in a game whose rock smash table is HEADBUTT's too (Heart and Soul): the longest heading, its rows pinned as
+     * ROCK SMASH. FireRed's slots stand in for the hack's. */
+    @Test fun wildOpenHeadbutt() {
+        val enc = GuideRomSource.encounters(GUIDE_TABLES_FIRERED_REV1, 3, 43) ?: return
+        val saved = wild
+        wild = hudWild(enc.copy(rockSmash = enc.grass.take(3), rockSmashHeadbutt = true), snapshot.pokedex)
+        try { shot(FieldHudStyle(), panel = FieldHudPanel.WILD) } finally { wild = saved }
+    }
+
     /** A party icon tapped: the first Pokémon's summary over the game. */
     @Test fun summaryOpen() = shot(FieldHudStyle(), panel = FieldHudPanel.SUMMARY)
+
+    /** The party tab's DEPOSIT and DEX in the HUD's summary too: a game whose PC moves work, with its boxes and Pokédex read. */
+    @Test fun summaryDepositAndDex() = paparazzi.snapshot {
+        val boxes = com.pokedaisy.app.companion.data.BoxesView(0, List(3) { com.pokedaisy.app.companion.data.BoxView("BOX ${it + 1}", 0, emptyList()) })
+        FieldHud(
+            snapshot.copy(pcBoxes = boxes, pokedex = SampleCompanion.snapshot.pokedex), shown = true, FieldHudStyle(),
+            wild = wild, initialPanel = FieldHudPanel.SUMMARY, itemUse = SwapItemUse, onOpenDex = { _, _ -> false },
+        )
+    }
 
     // ---- Dark mode, fewer parts, the touch pad, another game ----
 
@@ -412,6 +491,22 @@ class FieldHudScreenshotTest {
         )
     }
 
+    /** Platinum: the reader's own block on its Town Map (7 px a block), Sunyshore on the east coast. x and y count from the
+     * world's corner there: taken as the town's own tiles they put the player in the town's far corner. */
+    @Test fun cornersPlatinum() {
+        activeGame = GameKind.PLATINUM
+        val rom = java.io.File(java.io.File(com.pokedaisy.app.companion.data.RETAIL_ROM_DIR).parentFile, "nds/Pokemon - Platinum Version (USA).nds")
+        if (rom.isFile) com.pokedaisy.app.companion.data.NdsArt.extractTo(rom.toOkioPath(), java.io.File("build/rom-art-paparazzi").toOkioPath())
+        val town = com.pokedaisy.app.companion.data.activeRegionMap()!!.tilesOf(13).first()
+        shot(
+            FieldHudStyle(),
+            snap = snapshot.copy(
+                game = GameKind.PLATINUM, regionMapSectionId = 13, location = LocationView("Sunyshore City", "sinnoh", 0, 0, 0, 0),
+                regionMapTile = town.x to town.y, x = town.x * 32 + 16, y = town.y * 32 + 16,
+            ),
+        )
+    }
+
     /** The companion's SETTINGS rows around HUD: its NEW tag (NewFeatures, before init = new). */
     @Test
     fun settingsNewTag() = paparazzi.snapshot {
@@ -470,6 +565,9 @@ class FieldHudScreenshotTest {
 
     companion object {
         var wild: List<HudWild>? = null
+
+        /** A Game Boy game's picture (10:9) on a 16:9 screen. */
+        val GB_GAME = Rect(360f, 0f, 1560f, 1080f)
 
         /** The game at 4x beside a half-screen side panel. */
         val DOCKED_GAME = Rect(0f, 220f, 960f, 860f)
@@ -556,6 +654,13 @@ internal fun FieldHudScene(
             frame = gameRect ?: if (expand) null else Rect(150f, 0f, 1770f, 1080f),
         )
     }
+}
+
+/** An [ItemUse] whose game moves Pokémon in and out of the PC. */
+private object SwapItemUse : com.pokedaisy.app.companion.ItemUse {
+    override fun canUse(itemId: Int) = false
+    override fun use(itemId: Int, done: (com.pokedaisy.app.companion.data.ItemUseOutcome) -> Unit) = Unit
+    override fun canSwapBox() = true
 }
 
 /** An [ItemUse] whose game has the PC (BAG > PC). */

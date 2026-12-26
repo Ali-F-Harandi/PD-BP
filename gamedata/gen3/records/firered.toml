@@ -703,6 +703,16 @@ mapGroupSizes = [43, 129, 60, 132, 4, 10, 10, 11, 6, 9, 22, 10, 8, 2, 11, 4, 2, 
 # Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
 surfCrcs = []
 
+[record.FLIGHT_PHOENIX_RED]
+schema = 'gen3_flight'
+base = 'FLIGHT_FIRERED_REV0'
+# gMapGroups where rev 0 has it, four groups grown (4, 14, 36: maps of its own, repointed); sHealLocations moved
+# (rev 0's literal pool word for it names 0x08757A80 here), 20 as in rev 0, two of them at other spots.
+mapGroupSizes = [5, 123, 60, 66, 6, 6, 8, 10, 6, 8, 20, 10, 8, 2, 11, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 7, 5, 1, 1, 1, 2, 1]
+healLocations = 0x08757A80
+# Water: never played in this game (its surf routines, badge flag, music and water tiles unchecked), so off.
+surfCrcs = []
+
 [record.FLIGHT_ORANGE_ISLANDS]
 schema = 'gen3_flight'
 base = 'FLIGHT_FIRERED_REV0'

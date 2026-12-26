@@ -430,7 +430,7 @@ internal class CloudSettingsPages(
                 confirm = Confirm.SendSettings
             },
             SettingRow(tk("USE CLOUD SETTINGS"), cloudSettings?.let { ago(it.updatedAt) } ?: if (settingsLoaded) tk("NONE YET") else null,
-                subtitle = cloudSettings?.let { "From ${it.deviceName}: every setting here becomes theirs" } ?: "Send them from another device first") {
+                subtitle = cloudSettings?.let { tr("From {0}: every setting here becomes theirs", it.deviceName) } ?: tr("Send them from another device first")) {
                 cloudSettings?.let { confirm = Confirm.UseSettings(it) }
             },
             groupTitle(tk("FRIENDS")),
@@ -445,9 +445,9 @@ internal class CloudSettingsPages(
             groupTitle(tk("ACCOUNT")),
             SettingRow(tk("PLAN"), when (account.plan) { "free" -> tk("FREE PLAN"); "basic" -> tk("BASIC PLAN"); else -> account.plan.uppercase() },
                 subtitle = account.until?.let { end ->
-                    if (account.expired) "Ended: your saves stay in the cloud to download"
-                    else "Ends in ${((end - System.currentTimeMillis()) / 86_400_000L + 1).coerceAtLeast(1)} days"
-                } ?: "Your cloud space, saves and devices") { loadAccount() },
+                    if (account.expired) tr("Ended: your saves stay in the cloud to download")
+                    else tr("Ends in {0} days", ((end - System.currentTimeMillis()) / 86_400_000L + 1).coerceAtLeast(1))
+                } ?: tr("Your cloud space, saves and devices")) { loadAccount() },
             SettingRow(tk("SIGN OUT"), null, subtitle = "Your saves on this device stay") { confirm = Confirm.SignOut },
             SettingRow(tk("DELETE CLOUD DATA"), null, subtitle = "Every save in the cloud, and the account") { deleteWord = ""; confirm = Confirm.Delete },
         )

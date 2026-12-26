@@ -54,6 +54,10 @@ interface ThemeStore {
     var themeBeforeSeasonal: Int
     /** A [DarkModeSetting.ordinal]. */
     var darkMode: Int
+    /** HIGH CONTRAST ([HighContrast]). */
+    var highContrast: Boolean
+        get() = false
+        set(value) {}
     /** An [AppFont.ordinal]; a store that keeps none has the default. */
     var appFont: Int
         get() = AppFont.DEFAULT.ordinal
@@ -87,6 +91,10 @@ interface ThemeStore {
         set(value) {}
     /** TAB BAR > SHOW AS PLAIN ICONS ([CustomLook.tabIconsPlain]). */
     var tabIconsPlain: Boolean
+        get() = false
+        set(value) {}
+    /** TAB BAR > SHOW AS ICONS + NAMES ([CustomLook.tabIconsNamed]). */
+    var tabIconsNamed: Boolean
         get() = false
         set(value) {}
     /** TAB BAR > POSITION / SIZE and MENU BAR / MENU BAR SIZE ([CustomLook.tabBarPlace] and the rest). */

@@ -1,11 +1,12 @@
-/* sys/mman.h for the Switch build of the DS core (DSperate, no recompiler; docs/plans/switch-port.md). libnx gives a
+/* sys/mman.h for the Switch build of the DS core (DSperate; docs/plans/switch-port.md). libnx gives a
  * homebrew program no memory mapping, so this answers DSperate's two uses without one, and none of DSperate's own
  * sources is edited:
  *  - an anonymous block (its page tables): zeroed memory from the heap. Linux only backs the pages it touches; here all
  *    of it is allocated (16 MB a table).
  *  - a file's bytes (a ROM): refused with ENODEV, and DSperate reads the ROM into memory instead (nds.cpp's fallback
  *    when the error starts "mmap: ").
- * Nothing is ever executable or protected: mprotect says no, and the recompiler that would want it isn't built. */
+ * Nothing is ever executable or protected: mprotect says no, and DSperate's recompiler has its
+ * memory from switch/dsperate/code_memory.cpp. */
 #ifndef PD_SWITCH_MMAN_H
 #define PD_SWITCH_MMAN_H
 

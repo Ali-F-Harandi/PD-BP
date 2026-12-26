@@ -129,6 +129,8 @@ Diamond、Pearl、Platinum、HeartGold、SoulSilver、Black、White、Black 2、
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | 起動のたびにとるセーブデータのコピー。ゲームごとに新しい10個 |
 | `sdmc:/pokedaisy/states/` | ステート |
 | `sdmc:/pokedaisy/cheats/` | チート。ゲームごとに1ファイル |
+| `sdmc:/pokedaisy/kits/` | ゲームキット。PokeDaisyがまだ知らないゲームの `.pdkit` ファイル（[Game kits](game-kits.md)） |
+| `sdmc:/pokedaisy/games/` | コンパニオンがゲームごとに残すもの。そのゲームだけの設定、色違い探し、表示してよい内容 |
 | `sdmc:/pokedaisy/settings.ini` | 設定 |
 | `sdmc:/pokedaisy/log.txt` | 前回の起動で何が起きたか。不具合を報告するときに添えてください |
 

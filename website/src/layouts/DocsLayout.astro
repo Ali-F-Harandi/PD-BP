@@ -68,7 +68,7 @@ const pageTitle = (slug: string) => docs.pages.find((p: any) => p.slug === slug)
 
   .docs { display: grid; grid-template-columns: 270px minmax(0, 1fr) 210px; gap: 36px; padding: 40px 0 24px; align-items: start; }
   /* Larger screens: the docs take the whole width, a margin each side. */
-  @media (min-width: 1264px) { .container.docs { width: calc(100% - 64px); } }
+  @media (min-width: 1264px) { .container.docs { width: calc(100% - 64px); max-width: none; } }
   .docs-nav, .docs-toc { position: sticky; top: 100px; max-height: calc(100vh - 120px); overflow: auto; scrollbar-width: thin; }
   .docs-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 4px 10px 12px 4px; min-width: 0; }
   .docs-menu-toggle { display: none; cursor: pointer; list-style: none; }
@@ -98,7 +98,7 @@ const pageTitle = (slug: string) => docs.pages.find((p: any) => p.slug === slug)
   .docs-toc a:hover, .docs-toc a.on { color: var(--ink); box-shadow: inset var(--px) 0 0 var(--red); }
 
   .docs-main { min-width: 0; }
-  .doc { padding: clamp(20px, 4vw, 48px); }
+  .doc { padding: 20px; padding: clamp(20px, 4vw, 48px); }
   .doc-crumb { font-size: var(--t-xs); color: var(--red); margin-bottom: 10px; }
   .doc-crumb a { text-decoration: none; }
   .doc-title { font-size: var(--t-xl); font-weight: 700; margin-bottom: 12px; }

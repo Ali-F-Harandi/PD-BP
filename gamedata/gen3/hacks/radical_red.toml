@@ -30,6 +30,13 @@
 base = 'firered_rev0'
 # FOE TEAM: gEnemyParty at FireRed rev 1's address, checked against `radical_red_battle` (its foe battler's species and level).
 enemyParty = 0x0202402C
+# The trainer's next Pokémon ("... is about to send in X. Will you switch?"): FireRed rev 1's gBattlerPartyIndexes and
+# gBattleStruct -> monToSwitchIntoId (rev 0's config has none, so the companion only caught up after the switch). CFRU
+# keeps them: Unbound's trainer battle saw monToSwitchIntoId[1] go 6 -> 1 before the send-out (`unbound_trainer_next`),
+# Amethyst's SHIFT moved both; `radical_red_battle` holds the same pointer (0x02000010) and 06 06 06 06 before a pick.
+battlerPartyIndexes = { from = 'firered_rev1' }
+battleStructPtr = { from = 'firered_rev1' }
+monToSwitchIntoOff = { from = 'firered_rev1' }
 # BOXES: Unbound's CFRU boxes (the game's SendMonToPC headless into boxes 1, 20, 23 and 25: `radical_red_boxes`).
 pokemonStoragePtr = 0x03005010
 pcStorage = 'RADICAL_RED_PC_STORAGE'

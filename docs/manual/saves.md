@@ -3,7 +3,7 @@ title: Saves, backups and save states
 summary: Where your saves live, how they're protected, how to share them with RetroArch, and how save states, resume and rewind work.
 section: start
 order: 5
-keywords: [save file, sav, srm, savestate, saveram compression, compressed save, quicksave, quick save, load state, slot, backup, restore, retroarch, sync, syncthing, resume, continue, rewind, undo, lost save, progress]
+keywords: [save file, sav, srm, savestate, saveram compression, compressed save, quicksave, quick save, load state, slot, backup, named backup, name a backup, keep a backup, restore, retroarch, sync, syncthing, resume, continue, rewind, undo, lost save, progress]
 ---
 
 Your progress lives in two kinds of files. The **save file** is what the game writes when you save in the game's own menu: a standard `.sav` or `.srm`, the same as mGBA and RetroArch use, so you can carry it between emulators. **Save states** are snapshots of the whole moment, taken by PokeDaisy at any time, even mid-battle.
@@ -74,7 +74,23 @@ A 3DS game is different: its save stays in PokeDaisy's own folder, and the folde
 
 Backups go into a `pokedaisy-backups` folder beside the save, named after the game with the date and time, like `Pokemon Emerald.backup-20261007-233512.sav`. Since they sit next to your saves (not hidden in the app), a file manager reaches them, and they stay even if you uninstall PokeDaisy.
 
-To bring one back, long-press the game in the library and tap `RESTORE BACKUP`. Pick a backup by its date and time, then confirm with `LOAD`. Your current save is kept as a dated copy first, so restoring is never a one-way trip.
+To bring one back, long-press the game in the library and tap `RESTORE BACKUP`. Pick a backup by its date and time, tap `RESTORE`, then confirm with `LOAD`. Your current save is kept as a dated copy first, so restoring is never a one-way trip.
+
+### Name a backup to keep it
+
+Dated backups make way for newer ones. One you give a name stays until you delete it, however many come after it.
+
+![RESTORE BACKUP for a game: NAME A NEW BACKUP at the top, two named backups with their dates, then the dated ones](shots/library-backups.png "RESTORE BACKUP")
+
+In the game's `RESTORE BACKUP`:
+
+- `NAME A NEW BACKUP` copies your save as it is now. Type a name, like "Before the last gym", and tap `SAVE`.
+- To keep one of the dated backups, tap it, then `KEEP WITH A NAME`.
+- Named backups are at the top of the list. Tap one to `RESTORE`, `RENAME` or `DELETE` it. Deleting a backup never touches the game's own save.
+
+A name can be up to 32 characters. It's part of the backup's file name, in a `named` folder inside the backups folder, so you can tell your backups apart in a file manager too. They don't count toward `KEEP PER GAME`, and you can name one even with `BACKUPS` off.
+
+This works for every game in the library, 3DS games included, on Android, iPhone and iPad.
 
 ### Change how backups are kept
 
@@ -105,6 +121,8 @@ To use a save from somewhere else (an old save from another emulator, a friend's
 
 A DS save from DeSmuME or DraStic (`.dsv`) or from an Action Replay (`.duc`) loads as it is: PokeDaisy takes off what those add around the save. There's no need to convert it first.
 
+Another emulator's save state (a DraStic `.dss`, for example) can't be loaded. Save inside the game in that emulator, then pick the save file it writes.
+
 If the file doesn't look like a GBA save, the confirmation says so.
 
 An unreadable or oversized file is rejected before confirmation. Wait for the import result before starting a game or loading another save.
@@ -119,13 +137,13 @@ Pick where to save the file, and PokeDaisy writes a copy of the game's `.sav` (o
 
 ## Resuming where you left off
 
-With `RESUME GAMES` on (the default, in Settings > `LIBRARY`), closing a game saves a snapshot of the exact moment, and starting it again drops you right back there, mid-route or mid-battle. You don't even need to have saved in the game.
+With `RESUME GAMES` on (the default, in the `GAMEPLAY` group of Settings), closing a game saves a snapshot of the exact moment, and starting it again drops you right back there, mid-route or mid-battle. You don't even need to have saved in the game.
 
 Turn it off if you'd rather every launch start at the title screen and load your in-game save, like a real cartridge. Coming back to a game you left open (after pressing HOME, say) still carries on where you were.
 
 Putting your device to sleep mid-game is safe too. The game holds still on the exact frame and carries on from it the moment you wake the device, with nothing to reload. If Android closes the app while the device sleeps, that counts as closing the game: with `RESUME GAMES` on, you pick up from the moment it went to sleep.
 
-`AUTO STATE` (Settings > `LIBRARY`, under `RESUME GAMES`) also takes that snapshot while you play, every 1, 5 or 10 minutes of play, so the app closing on its own or a flat battery loses at most those few minutes. It's off unless you pick a time, and it needs `RESUME GAMES` on. A DS or 3DS game can pause for a moment while its snapshot is written, since it's bigger than a GBA game's. It never replaces your last good snapshot until the new one is complete.
+`AUTO STATE` (under `RESUME GAMES` on the top screen's Settings) also takes that snapshot while you play, every 1, 5 or 10 minutes of play, so the app closing on its own or a flat battery loses at most those few minutes. It's off unless you pick a time, and it needs `RESUME GAMES` on. A DS or 3DS game can pause for a moment while its snapshot is written, since it's bigger than a GBA game's. It never replaces your last good snapshot until the new one is complete.
 
 > [!WARNING]
 > With `RESUME GAMES` off, closing a game loses anything since your last in-game save. `CLOSE GAME` and `RESTART GAME` in the companion's `SETTINGS` remind you.

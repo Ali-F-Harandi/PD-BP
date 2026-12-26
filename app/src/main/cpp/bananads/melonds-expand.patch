@@ -415,7 +415,16 @@ diff --git a/src/GPU3D_Soft.h b/src/GPU3D_Soft.h
 diff --git a/src/GPU.cpp b/src/GPU.cpp
 --- a/src/GPU.cpp
 +++ b/src/GPU.cpp
-@@ -1171,6 +1171,9 @@
+@@ -1164,6 +1164,8 @@
+         // note: this should start 48 cycles after the scanline start
+         if (line < 192)
+             Rend->DrawScanline(line);
++        if (line < 192)   // PokeDaisy
++            Line3DXPos[line] = GPU3D.GetRenderXPos();
+         if (line < 191)
+             Rend->DrawSprites(line+1);
+ 
+@@ -1171,6 +1173,9 @@
      }
      else if (VCount == 215)
      {
@@ -425,7 +434,7 @@ diff --git a/src/GPU.cpp b/src/GPU.cpp
          Rend->Start3DRendering();
      }
      else if (VCount == 262)
-@@ -1279,6 +1282,10 @@
+@@ -1279,6 +1284,10 @@
      }
      else if (VCount == 192)
      {
@@ -436,10 +445,21 @@ diff --git a/src/GPU.cpp b/src/GPU.cpp
          // VBlank
  
          SetDispStatIRQ(0, 0);
+@@ -1733,6 +1742,10 @@
+ 
+ void GPU::SyncAllVRAMCaptures()
+ {
++    // PokeDaisy: the constructor's SetRenderer comes here before there is a renderer, with VRAMCaptureBlockFlags not set yet
++    // (Reset clears them): memory left from an earlier game read as a capture and the app crashed (Crashlytics e27f8199).
++    if (!Rend) return;
++
+     for (u32 b = 0; b < 16; b++)
+     {
+         u16 flags = VRAMCaptureBlockFlags[b];
 diff --git a/src/GPU.h b/src/GPU.h
 --- a/src/GPU.h
 +++ b/src/GPU.h
-@@ -993,6 +993,21 @@
+@@ -993,6 +993,24 @@
  
      bool RunFIFO = false;
  
@@ -456,6 +476,9 @@ diff --git a/src/GPU.h b/src/GPU.h
 +    // then sets the next frame's registers, palettes and sprites - so the host reads what this frame was drawn with.
 +    void (*VisibleEndHook)(GPU& gpu, void* user) = nullptr;
 +    void* VisibleEndHookUser = nullptr;
++    // PokeDaisy (pk_nds_wide.cpp): BG0HOFS as each line was drawn, the 3D layer's scroll (a game can change it every
++    // HBlank). Not hardware state.
++    u16 Line3DXPos[192] {};
 +private:
 +
      u16 VMatch[2] {};
@@ -590,3 +613,15 @@ diff --git a/src/ARMJIT_A64/ARMJIT_LoadStore.cpp b/src/ARMJIT_A64/ARMJIT_LoadSto
  
      if (flags & memop_Store && flags & (memop_Post|memop_Writeback) && rd == rn)
      {
+diff --git a/src/NDSCart.cpp b/src/NDSCart.cpp
+--- a/src/NDSCart.cpp
++++ b/src/NDSCart.cpp
+@@ -443,6 +443,8 @@
+         romparams.ROMSize = cartromsize;
+         if (homebrew)
+             romparams.SaveMemType = 0; // no saveRAM for homebrew
++        else if (!memcmp(header.GameTitle, "POKEMON ", 8))
++            romparams.SaveMemType = 6; // PokeDaisy: a Pokemon hack under a game code of its own; every main game saves to 512 KB of flash
+         else
+             romparams.SaveMemType = 2; // assume EEPROM 64k (TODO FIXME)
+     }

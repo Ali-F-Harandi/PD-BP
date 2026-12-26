@@ -103,3 +103,15 @@ draw rows of rectangles (`Stairs`, PixelShapes.kt) - never `drawPath` a big stai
 offscreen layer (at 60 it repainted the screen behind still menus). SETTINGS' home lists are lazy (`GroupedRows(groupTabs, lazy)`;
 ui-preview turns that off, `SettingsLook.lazyHome`). Its firmware names a missing `telephony-common.jar` in BOOTCLASSPATH, so no app
 there gets AOT code (`pm art dump`: `verify`): everything runs interpreted / JIT, one thread maxed at ~12% total CPU.
+
+**Gal's stack (!179 to !198), what a later change would trip on**:
+- `battleInput.switchTo` goes through `EmulatorEngine.battleSwitchTo`, which also calls `syncBattleInputBusy()`: a switch started any
+  other way leaves the native busy flag stale.
+- The game surface is made again when its view grows only within a second of an EXPAND or of the picture's size changing
+  (`EmulatorView.pictureChanged`). On every growth it blinked black on rotation and when a panel closed.
+- The companion window's clip is a smooth corner of twice the radius under the pixel frame (`PixelRoundedShape.underFrame`), and
+  the frame is drawn outside the clip. A frame thinner than two GBA pixels can't hide it: use the plain shape there.
+- `DsFrameSkip.plan(audioLow)` skips more pictures for two seconds at most, then needs two seconds of sound that's fine before it may
+  again, so a device at the edge doesn't sit at 20 pictures a second.
+- melonDS's 2D renderer draws tiles in batches, and its picture must stay the same as before: compare `nds_dump` `shots` and
+  `wideshots` from both builds. That covers the software renderer; DS RESOLUTION's plan needs a device or an `NDS_DUMP_GL` build.

@@ -20,8 +20,11 @@ HG / SS clears the leaders' trainer flags for rematches; `readGen4Progress` adds
 where `DevicePerformance.looksWeak` or a 32-bit process: `companion/DsCoreSettings.kt`). `nds/pk_nds_core.cpp` hands pk_nds.h's
 calls to `pk_nds.cpp` (`pk_ndsm_*`) or `pk_nds_dsp.cpp` (`pk_ndsd_*`); a new pk_nds call goes in `pk_nds_cores.h`'s list and
 both cores. `nds/dsperate.cmake` makes the NDK fixes in the build directory, never in the submodule (the Linux port builds it
-unmodified; a moved line fails the configure). On DSperate EXPAND, DS RESOLUTION, PC / FLY / TRADE EVOS calls (pk_nds_call's job caller) and DS CPU
-BOOST are off and greyed out (`PokeDaisyActivity.dsperate`). The code helpers (EXP SHARE, LEVEL CAP, ALWAYS CATCH, LOW HP BEEP,
+unmodified; a moved line fails the configure). On DSperate DS RESOLUTION is off and greyed out; EXPAND is `pk_nds_dsp_wide.cpp`, `pk_nds_wide.cpp`'s
+twin over DSperate's 3D engine (hooks put into the build copies by `dsperate_fix` / `dsperate_fix_header`): change the two together; DS 60 FPS is
+`pk_nds_dsp_smooth.cpp`, over melonDS's own scene code (`pk_nds_smooth_scene.h`: a change there is both cores'); pk_nds_call's jobs (PC / FLY / the
+bag / TRADE EVOS) run there, not on BananaDS. What a core runs is `DsCore`'s (`runsGameCalls`, `movesClock`...): never gate on `PokeDaisyActivity.dsperate`, which
+is true on BananaDS too. The code helpers (EXP SHARE, LEVEL CAP, ALWAYS CATCH, LOW HP BEEP,
 FIELD POISON, EASY FISHING, NO HMS NEEDED, INSTANT TEXT, REUSABLE TMS) run on every core: `pk_nds_helpers_tick` +
 `pk_nds_call_hm_free` after each frame, writes through a write16 that tells that core's recompiler (DSperate's `ds::mem::store_code`,
 melonDS / BananaDS's `JIT.CheckAndInvalidate`); a new code helper goes there, never in one core's glue alone. Gen 4's task queue fix (`pk_nds_task_queue_tick`, always on) is one too. **It writes only once the game has unpacked that code** (`pk_nds_code_settle.h`: a hook
@@ -92,6 +95,9 @@ It runs as `GameKind.HEARTGOLD` with `originHeartGold` set (`GEN4_ORIGIN_HEARTGO
 Fairy = 9, its type chart, icons, its DEX's pages): never bundled. Its battle engine is its own: the BATTLE tab reads its
 battle objects (`Gen4ManagedBattle`); BATTLE BUTTONS press its commands and moves (HeartGold's places; the waiting panel's handler at
 manager +0x234 -> +0x57C, never its id), the touch screen floats in for the rest (`battleManagerPtr`).
+Its party records (the save's too) keep their pre-battle HP until the battle ends: HP, status and level during one come from
+those objects (`withManagedBattle`). HP comes from the second set (manager +0x150, the one the game's party screen shows),
+status and level from the first.
 No GUIDE. Fixtures `origin_heartgold(_battle, _trainer)`; docs/DEVELOPMENT.md's "Origin HeartGold".
 
 **Heartfelt Gold v1.0.15 (2026-11-16)**: hg-engine over the *US* HeartGold (`HeartfeltGold.matches`: ARM9 / overlay table sizes),
@@ -112,6 +118,13 @@ differs only in `pl_personal.narc` and matches the same check. Fixtures `renegad
 "Renegade Platinum". Following Platinum's Fairy Type build rides the same path (its chart packed in overlay 16,
 `RenegadePlatinum.packedChart`) but keeps Platinum's GUIDE: `renegadePlatinum` alone doesn't mean Renegade's world (`platinumWorld`).
 
+**Platinum Kaizo and Platinum Reforged (2026-12-22)**: a DS cart's code isn't always its header's. `dsCartCode` (Kotlin) and
+`pk_nds_cart_code` (C) turn JAK7 (Kaizo, retail's code edited in place) into CPUE and Reforged's rebuild under a CPUE header into
+CPUZ: a new place that reads 4 bytes at 0x0C gets both wrong. Kaizo's bag isn't proven (a patched map check), its EXP code is by
+`DsRetailCode.SAME_CODE`. Reforged is Platinum's field with **Black 2's battle engine** (`Gen4Config.gen5Battle`): anything that asks
+"Gen 4 battle?" by the cart's code must ask `gen5Battle` first. An unknown game code got an 8 KB save chip from melonDS and
+BananaDS: both patches give `POKEMON ...` carts 512 KB. docs/DEVELOPMENT.md.
+
 **Blaze Black 2 / Volt White 2 Redux v1.4.1 (2026-11-12)**: the same path on Black 2 / White 2 (`Black2Redux`, `black2Redux`,
 `GEN5_*2_REDUX`, `NdsArt.readRedux`, art under `nds/redux/`, eight builds: + Classic / EVless / Classic EVless). Told apart by
 battle overlay 167's load address in the overlay table (cart 0xA02E4); its chart opens that overlay (Fairy = Gen 5's 17, which
@@ -131,17 +144,30 @@ under `pk_nds_call`'s hook: the core puts the cart's bytes back after every job 
 from 0x01FFC000; left written over, its battle BAG / POKéMON hung; the Gen 5 bag job's arguments sit at 0x01FFEF00 there, `PK_NDS_ITEM5_ARGS_KEPT`), so a job writing past 0x01FFF000 needs that range widened first. docs/DEVELOPMENT.md's "Boundless Black 2".
 **Its forms have species ids of their own** (2026-12-21): an Alolan Pokémon's `species` is its form's personal record (650 .. 709, 1086 on),
 from the record's form bits (`Gen5Config.formSpecies`, in PARTY, BATTLE and BOXES), so its picture, types, stats and moves are the form's. Code that
-compares species or goes to a DEX page asks `baseSpeciesOf` / `nationalOf` first. Only Boundless Black 2: every other Gen 4 / 5 game still shows a
-form as its species (in Black / White a form's record can be 650, the egg icon's id, so the ids need another place there).
+compares species or goes to a DEX page asks `baseSpeciesOf` / `nationalOf` first.
+**So do the other Gen 4 / 5 games' forms** (`DsForms`, 2026-12-21: retail and every hack numbered as retail): the id is worked out,
+`form shl 11 or species` (over every species id of every game, `DsForms.speciesOf` is the way back with no cart read), **not the record's
+number**: in Black / White the first form's record is 650, the egg icon's id. `NdsArt.readForms` reads them from the running cart at start
+(`DsForms.data`), null for the hacks that number forms among their species (Boundless, HG Reloaded, Heartfelt Gold, Origin HeartGold: their own
+`formSpecies`). A form with no personal record of its own (letters, cloaks, seasons, Arceus's types) shows as its species. A form gets a row in
+the DEX file (its own moves, stats and types: `Gen4Dex.ofSpecies`) but no page, number or evolutions, so counts stay the species'. In Gen 5 a form's front picture
+has its icon's number (not two later, as only the icon palettes of Black 2 are). Art
+written before this lacks the forms' pictures: the stamp's " forms" rebuilds it once. The save editor still works out a form's stats
+by its species.
 
 **Boundless Black 2 on the computers and handhelds (2026-12-21, 1.7.2)**: `DsGame::Boundless` in the shared C DS code (`linux/dsperate/boundless.cpp`,
 read from the cart once per load by `ds_companion_cart`, null for every other game). The builds are one table for both: `gamedata/nds/boundless.toml`
 -> `BoundlessBuildsGen.kt` and `pk_nds_boundless_gen.h` (`scripts/gen_boundless.py`), so a new build is a row there, plus its SHA-1 in `BoundlessBlack2`.
-On: HUD, HOME, PARTY, BAG, BATTLE (the hack's names, types, Fairy at portable type 18, chart, icons), NUZLOCKE, HUNT, WILD. **Off on purpose**: MAP, DEX,
-BOXES (`ds_read_boxes` / `ds_box_move*` refuse it: they write the live save and were never tried on it), GUIDE, EXP SHARE (its own code does that), FLY
-(its towns come from the map), and PC on the DSperate core, which doesn't put the hack's ITCM code back after a job as the melonDS core does. Forms read as the app's
-do (`DsBoundless.forms`, ids and all: compare species with `ds_base_species`; the battle strip's own view keeps the plain species). Not there yet:
-a build with no row (the app's `BoundlessFinder`). Test: `ds-boundless-test`; the captures are in the main checkout's `test-fixtures`, not the private one.
+On: HUD, HOME, PARTY, BAG, BATTLE (the hack's names, types, Fairy at portable type 18, chart, icons), NUZLOCKE, HUNT, WILD; since 1.7.3 DEX, MAP, the
+machines past TM95 and, on the melonDS core, FLY. `dexSeen` / `dexCaught` go by species id (as every game's do), its lists by `ds_national_order`; the DEX
+has no AREA (its wild tables were never read). The Town Map is 512 wide, so a canvas under 528 draws the half its cursor is in (`DsMapViewport::half`,
+`left`) and a tap goes through `ds_map_cell_at`, never the bare viewport. Its places, zones and arrival bits come from the cart: ask `ds_map_points` /
+`ds_map_mark_bit`, not `sequelMapPoints`. FLY was flown to New Bark Town in v1.0.9 and v1.1.0 in the melonDS core (someone has to know Fly: NO HMS NEEDED
+isn't offered, the cart is IMWE). **Off on purpose**: BOXES (`ds_read_boxes` / `ds_box_move*` refuse it: they write the live save and were never tried on
+it), GUIDE, EXP SHARE (its own code does that), PC and FLY on the DSperate core, which doesn't put the hack's ITCM code back after a job as the melonDS core
+does. Forms read as the app's do (`DsBoundless.forms`, ids and all:
+compare species with `ds_base_species`; the battle strip's own view keeps the plain species). Not there yet: a build with no row (the app's `BoundlessFinder`).
+Test: `ds-boundless-test`; the captures are in the main checkout's `test-fixtures`, not the private one.
 
 **DS LAYOUT (one screen held sideways, 2026-11-01; SETTINGS > SCREEN on both screens, `Prefs.dsLayout`, NEW tag)**: ONE SCREEN
 (default) / SIDE BY SIDE / LARGE + SMALL / PICTURE IN PICTURE / STACKED, picked from drawn miniatures (`DsLayoutPicker`); the
@@ -229,3 +255,22 @@ types only; Gen 5: the running proc is the battle overlay's with its work NULL (
 (`gen4WithPersonality`). Only `ShinyOdds.DS_VERIFIED` carts (code + revision), each proven headless by a live harness driving nds_dump
 frame by frame (new games for Platinum / HG / SS: a field script gives a Pokémon and starts a wild battle). `DsShinyOddsTest` over the
 `*_shiny_window` fixtures.
+
+**Gen 5 jobs and a zone's own event check** (`pk_nds_call.cpp`'s `gen5CheckOk`): a job stands in for the GameSystem's event
+check (+0x10) for one frame. Some zones put a wrapper there that calls the field's own check (Black 2's `0x02181CB1` on Village
+Bridge's outside, zone 255), so a job that only took `Gen5Fns.eventCheck` refused PC, FLY and the rest there (Boundless Black 2
+Definitive, 1.7.2-beta.6; retail the same). The wrapper is told by its code (its BL at +0x14 lands on the field's check), and every
+job puts back the check it found, never `eventCheck` by default. Headless: `action 3 0 255` (FLY's job to a zone with no FLY spot
+lands in the trees, fine for this), then `action 1`.
+
+**DS WILD ENCOUNTERS' hold** (`pk_nds_field.cpp`, Gen 4 `holding`, Gen 5 `holding5`): rates the game writes into the held table
+are taken as the ones to put back (it loaded the zone's table again). A hold that began on a frame when the table still read 0
+(a zone's id comes in before its table) otherwise put zeros back at ON, and only the cart's rates (`pk_nds_field_set_rates`)
+could heal it: a hack whose tables aren't known stayed without wild Pokemon on that map. `pk_nds_field_test`'s
+`testWildRatesLoadedDuringTheHoldGoBack` (it builds without melonDS: the test, `pk_nds_field.cpp`, `pk_nds_call.cpp`).
+
+**Pokémon Conquest (VPYT rev 0 / 1, VPYP, VPYJ; 2026-12-19)**: `GameKind.CONQUEST` (`isConquest`), a strategy game with a state of its own
+(`Telemetry.conquest`, `ConquestReader.kt`) and its own screens; docs/DEVELOPMENT.md's "Pokémon Conquest". **It's played on the DS's lower screen**: on Android the
+cores swap the two (`pk_nds_main_first`, `pk_nds_main_screen.h`), so "top" / "bottom" in DS code mean main / other there (`romPlaysLower`);
+a new DS feature that assumes the top screen is the world checks it. Its ids start at 0: the shared tables take id + 1. A settings
+row that can't act in it goes in `SharedSetting.NOT_IN_CONQUEST`.

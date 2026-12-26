@@ -149,6 +149,11 @@ struct pd_ds_arrival {
 // place. The caller checks the games can link and the receiving game has the held item.
 const char* pd_ds_trade(struct pd_ds_save* a, int boxA, int slotA, struct pd_ds_save* b, int boxB, int slotB,
                         const struct pd_ds_arrival* toA, const struct pd_ds_arrival* toB);
+// Into the Vault (pd_vault_moves.c): why the Pokémon at [box] (< 0 = the party) stays, or NULL; and that Pokémon out of the
+// save as its box record, holding nothing: its item back in the bag's [itemKind] pocket, a form the item gave it gone too
+// ([ability]: its species' first, for that; 0 = keep it). Refused = nothing changed.
+const char* pd_ds_store_blocker(const struct pd_ds_save* s, int box, int slot);
+const char* pd_ds_store(struct pd_ds_save* s, int box, int slot, int itemKind, int ability, uint8_t out[136]);
 // Caught by this save's trainer: its OT's ID (both halves) and name are the save's.
 bool pd_ds_is_own(const struct pd_ds_save* s, const struct pd_ds_mon* m);
 // A new nickname (Gen4Save.setNickname): only for a Pokémon this trainer caught, 1 to 10 characters (5 for a Japanese or
@@ -164,6 +169,7 @@ const char* pd_ds_set_held_item(struct pd_ds_save* s, int box, int slot, int ite
 // fight) and returns NULL on success.
 #define PD_DS_MAX_MONEY 999999
 int pd_ds_trainer_id(const struct pd_ds_save* s);
+int pd_ds_secret_id(const struct pd_ds_save* s);
 // The box's name as the PC shows it (UTF-8); "BOX n" when it has none.
 void pd_ds_box_name(const struct pd_ds_save* s, int box, char* out, size_t len);
 long pd_ds_money(const struct pd_ds_save* s);
@@ -182,6 +188,8 @@ void pd_ds_sort_box(struct pd_ds_save* s, int box, int by);
 // 0 takes it out and the stacks after it move up. Key items and HMs stay as they are (pd_ds_bag_most 0).
 enum pd_ds_bag_kind { PD_DSB_ITEMS, PD_DSB_MEDICINE, PD_DSB_BALLS, PD_DSB_TMHM, PD_DSB_BERRIES, PD_DSB_MAIL, PD_DSB_BATTLE, PD_DSB_KEY };
 #define PD_DS_BAG_MAX_SLOTS 310
+// The bag's pocket for the cart's filing of an item (pd_ds_cart_item_pocket), -1 unknown.
+int pd_ds_bag_kind_of(const struct pd_ds_save* s, int cartPocket);
 int pd_ds_bag_pockets(const struct pd_ds_save* s, int kinds[8]);
 int pd_ds_bag_stacks(const struct pd_ds_save* s, int kind, int* items, int* counts, int max);
 int pd_ds_bag_most(const struct pd_ds_save* s, int kind, int item);

@@ -1,0 +1,11 @@
+# Pokémon RiverTeal (2026-12-07): no save of its own - a retail Emerald save boots in it (same SaveBlocks). The
+# title, CONTINUE, then the field.
+wait 300
+wait 200
+wait 300
+press START
+wait 60
+press A
+wait 120
+press A
+wait 300

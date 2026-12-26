@@ -1,0 +1,42 @@
+# pd_add_modern(TARGET): VIEW MODERN's drawing and the smooth fonts (modern.h) in a target that has 3ds/core. The fonts are the
+# app's own files, written as C arrays in the build folder (no assembler, so every compiler takes them).
+# As a script (the Xbox build, which has no CMake of its own): cmake -DPD_FONTS_OUT=<file.c> -P modern.cmake
+set(PD_MODERN_DIR ${CMAKE_CURRENT_LIST_DIR})
+function(pd_modern_fonts out)
+  set(fonts ${PD_MODERN_DIR}/../../app/src/main/assets/fonts)
+  set(cjk ${PD_MODERN_DIR}/fonts) # Noto Sans CJK, cut by gen_cjk_fonts.py
+  set(files medium ${fonts}/Nunito-Medium.ttf semibold ${fonts}/Nunito-SemiBold.ttf extrabold ${fonts}/Nunito-ExtraBold.ttf
+    atkinson ${fonts}/AtkinsonHyperlegible-Regular.ttf atkinson_bold ${fonts}/AtkinsonHyperlegible-Bold.ttf
+    cjk_jp ${cjk}/ModernCJK-JP.otf cjk_kr ${cjk}/ModernCJK-KR.otf cjk_sc ${cjk}/ModernCJK-SC.otf)
+  set(text "")
+  while(files)
+    list(GET files 0 name)
+    list(GET files 1 file)
+    list(REMOVE_AT files 0 1)
+    if(NOT CMAKE_SCRIPT_MODE_FILE)
+      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
+    endif()
+    file(READ ${file} hex HEX)
+    string(REGEX REPLACE "(..)" "0x\\1," hex "${hex}")
+    string(REGEX REPLACE "(0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,)" "\\1\n" hex "${hex}")
+    string(APPEND text "extern const unsigned char pd_face_${name}[];\nconst unsigned char pd_face_${name}[] = {\n${hex}\n};\n")
+  endwhile()
+  set(was "")
+  if(EXISTS ${out})
+    file(READ ${out} was)
+  endif()
+  if(NOT was STREQUAL text)
+    file(WRITE ${out} "${text}")
+  endif()
+endfunction()
+if(CMAKE_SCRIPT_MODE_FILE)
+  pd_modern_fonts(${PD_FONTS_OUT})
+  return()
+endif()
+function(pd_add_modern target)
+  set(out ${CMAKE_CURRENT_BINARY_DIR}/pd_modern_fonts_gen.c)
+  pd_modern_fonts(${out})
+  target_sources(${target} PRIVATE ${PD_MODERN_DIR}/pd_modern_draw.c ${PD_MODERN_DIR}/pd_modern_text.c ${PD_MODERN_DIR}/pd_modern_case.c
+    ${PD_MODERN_DIR}/pd_modern_icons_gen.c ${out})
+  target_include_directories(${target} PUBLIC ${PD_MODERN_DIR})
+endfunction()

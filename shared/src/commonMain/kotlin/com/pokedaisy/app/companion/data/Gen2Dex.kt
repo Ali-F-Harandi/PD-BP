@@ -824,9 +824,9 @@ object Gen2Dex {
      * columns, placed in the 7x7-tile box the way PadFrontpic does - centred across (a 5x5 one column in),
      * on the box's bottom.
      */
-    /** [shiny]: in the species' shiny pair (PokemonPalettes' second two colours). */
-    fun frontPixels(t: Gen2DexTables, species: Int, shiny: Boolean = false): IntArray? {
-        val rom = Gen1Dex.rom ?: return null
+    /** [shiny]: in the species' shiny pair (PokemonPalettes' second two colours). [from]: another cart than the one playing. */
+    fun frontPixels(t: Gen2DexTables, species: Int, shiny: Boolean = false, from: ByteArray? = Gen1Dex.rom): IntArray? {
+        val rom = from ?: return null
         if (t.dexOf(species) == 0) return null
         t.polished?.let { a ->
             // Polished Crystal: PokemonPicPointers' {bank, front, back, frames} by index, its size a nybble of PokemonPicSizes
@@ -886,6 +886,19 @@ object Gen2Dex {
             }
         }
         return out
+    }
+
+    /** Move [id]'s MoveDescriptions text (what the game's move screens print), or null without a cart or a text. */
+    fun moveDescription(t: Gen2DexTables, id: Int): String? {
+        if (id <= 0) return null
+        val rom = Gen1Dex.rom ?: return null
+        t.polished?.let { a -> return runCatching { polishedTableText(rom, a, 22, id - 1) }.getOrNull()?.takeIf { it.isNotBlank() } }
+        return runCatching {
+            val (mb, ma) = t.moveDescriptions
+            val ptr = u16(rom, off(mb, ma) + 2 * (id - 1))
+            val p = t.packed
+            if (p != null) flow(packedText(rom, p, mb, ptr).first) else text(rom, off(mb, ptr), words = dictionary(rom, t))
+        }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     /** Item [id]'s bag description, as the game prints it: its own text, or a TM / HM's move's. "" without a cart. */

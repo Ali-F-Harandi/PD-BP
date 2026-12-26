@@ -39,6 +39,7 @@ class AndroidFonts(context: Context) : FontSource {
     override fun pixel(): FontFamily = pixelFontFamily(app)
     override fun pixelSmall(): FontFamily = pixelSmallFontFamily(app)
     override fun smooth(bold: Boolean): FontFamily = atkinsonFamily(app, bold)
+    override fun dyslexic(bold: Boolean): FontFamily = dyslexicFamily(app, bold)
     override fun modern(): FontFamily = nunitoFamily(app)
     override fun reading(): FontFamily = readingFontFamily(app)
     override fun game(file: Path): FontFamily? = gameFontFamily(app, file.toFile())
@@ -170,6 +171,13 @@ fun atkinsonFamily(context: Context, bold: Boolean): FontFamily {
     }
 }
 
+/** OpenDyslexic alone, regular or bold (SETTINGS > FONT), one per process like the others. */
+private fun dyslexicFamily(context: Context, bold: Boolean): FontFamily = synchronized(fontLock) {
+    dyslexic.getOrPut(bold) { FontFamily(ComposeFont("fonts/OpenDyslexic-${if (bold) "Bold" else "Regular"}.otf", context.applicationContext.assets)) }
+}
+
+private val dyslexic = HashMap<Boolean, FontFamily>()
+
 /** VIEW MODERN's font: Nunito SemiBold as the normal weight, ExtraBold as bold, Medium for its buttons' labels (Latin only; the rest falls to the device's
  * sans-serif glyph by glyph). */
 fun nunitoFamily(context: Context): FontFamily {
@@ -184,6 +192,30 @@ fun nunitoFamily(context: Context): FontFamily {
         ).also { nunito = it }
     }
 }
+
+/** GAME FONT's letters for the game screen's own renderer ([DialogueText]), one typeface each per process; null = the game's. */
+fun dialogueTypeface(context: Context, font: com.pokedaisy.app.companion.GameFont): Typeface? = synchronized(fontLock) {
+    val file = when (font) {
+        // The same name can be another file by now (added again): by what it is too. One that can't be read is SMOOTH.
+        is com.pokedaisy.app.companion.ui.theme.AddedGameFont -> font.font.file.toFile().let { f ->
+            runCatching { dialogueFaces.getOrPut("$f:${f.length()}:${f.lastModified()}") { Typeface.Builder(f).build()!! } }.getOrNull()?.let { return it }
+            "AtkinsonHyperlegible-Regular.ttf"
+        }
+        com.pokedaisy.app.companion.DialogueFont.SYSTEM -> return Typeface.SANS_SERIF
+        com.pokedaisy.app.companion.DialogueFont.NARROW ->
+            return dialogueFaces.getOrPut("narrow") { Typeface.create("sans-serif-condensed", Typeface.NORMAL) }
+        com.pokedaisy.app.companion.DialogueFont.MODERN -> "Nunito-SemiBold.ttf"
+        com.pokedaisy.app.companion.DialogueFont.SMOOTH -> "AtkinsonHyperlegible-Regular.ttf"
+        com.pokedaisy.app.companion.DialogueFont.SMOOTH_BOLD -> "AtkinsonHyperlegible-Bold.ttf"
+        com.pokedaisy.app.companion.DialogueFont.OPEN_DYSLEXIC -> "OpenDyslexic-Regular.otf"
+        com.pokedaisy.app.companion.DialogueFont.OPEN_DYSLEXIC_BOLD -> "OpenDyslexic-Bold.otf"
+        // GAME, and nothing else there is.
+        else -> return null
+    }
+    dialogueFaces.getOrPut(file) { Typeface.createFromAsset(context.applicationContext.assets, "fonts/$file") }
+}
+
+private val dialogueFaces = HashMap<String, Typeface>()
 
 @Volatile private var nunito: FontFamily? = null
 @Volatile private var atkinsonRegular: FontFamily? = null

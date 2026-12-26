@@ -23,7 +23,7 @@
 #define SPECIES_UNOWN 201
 #define SPECIES_SPINDA 308
 #define SPECIES_DEOXYS 410
-#define ITEM_ENIGMA_BERRY 175
+#define ITEM_ENIGMA_BERRY PD_SAVE_ENIGMA_BERRY
 #define ITEM_EVERSTONE 195
 #define MAIL_FIRST 121
 #define MAIL_LAST 132
@@ -276,6 +276,7 @@ void pd_save_trainer_name(const struct pd_save* s, char* out, size_t len) {
 
 int pd_save_gender(const struct pd_save* s) { return s->block2[8] ? 1 : 0; }
 int pd_save_trainer_id(const struct pd_save* s) { return u16(s->block2 + 0x0A); }
+int pd_save_secret_id(const struct pd_save* s) { return u16(s->block2 + 0x0C); }
 int pd_save_play_hours(const struct pd_save* s) { return u16(s->block2 + 0x0E); }
 int pd_save_play_minutes(const struct pd_save* s) { return s->block2[0x10]; }
 
@@ -400,6 +401,7 @@ const char* pd_save_mismatch(const struct pd_save* s) {
 // --- box record fields ---
 
 uint32_t pd_box_mon_ot_id(const struct pd_box_mon* m) { return u32(m->header + 4); }
+void pd_box_mon_ot_name(const struct pd_box_mon* m, char* out, size_t len) { pd_gen3_text(m->header + 0x14, 7, out, len); }
 uint32_t pd_box_mon_exp(const struct pd_box_mon* m) { return u32(m->data + 4); }
 int pd_box_mon_friendship(const struct pd_box_mon* m) { return m->data[9]; }
 int pd_box_mon_move(const struct pd_box_mon* m, int i) { return u16(m->data + 12 + i * 2); }
@@ -718,22 +720,30 @@ const char* pd_save_editable(const struct pd_save* s, int at) {
     return NULL;
 }
 
+// A Ninjask and the Shedinja left behind as it evolved share a personality: a Shedinja only ever was one (SaveMon.sameAs).
+static bool shedinja(int species) {
+    return species > 0 && species < PD_SAVE_SPECIES && pd_species_national[species] == 292;
+}
+
 int pd_save_level_as_read(const struct pd_save* s, int at) {
     struct pd_box_mon m;
     if (!pd_save_record_at(s, at, &m)) return 1;
     uint32_t p = pd_box_mon_personality(&m), ot = pd_box_mon_ot_id(&m);
+    const bool shell = shedinja(pd_box_mon_species(&m));
     // The same Pokémon in the blocks as read: in the party or anywhere in the PC.
     for (int i = 0; i < PD_SAVE_PARTY && i < s->read1[s->f->partyCountOff]; i++) {
         struct pd_box_mon was;
         const uint8_t* r = s->read1 + s->f->partyOff + i * PD_SAVE_PARTY_MON;
         pd_box_mon_read(&was, r);
-        if (was.checksumOk && pd_box_mon_personality(&was) == p && pd_box_mon_ot_id(&was) == ot)
+        if (was.checksumOk && pd_box_mon_personality(&was) == p && pd_box_mon_ot_id(&was) == ot &&
+            shedinja(pd_box_mon_species(&was)) == shell)
             return pd_save_level_for(pd_box_mon_species(&was), pd_box_mon_exp(&was));
     }
     for (int k = 0; k < PD_SAVE_BOXES * PD_SAVE_BOX_SLOTS; k++) {
         struct pd_box_mon was;
         pd_box_mon_read(&was, s->readStorage + 4 + k * PD_SAVE_RECORD);
-        if (!pd_box_mon_empty(&was) && was.checksumOk && pd_box_mon_personality(&was) == p && pd_box_mon_ot_id(&was) == ot)
+        if (!pd_box_mon_empty(&was) && was.checksumOk && pd_box_mon_personality(&was) == p && pd_box_mon_ot_id(&was) == ot &&
+            shedinja(pd_box_mon_species(&was)) == shell)
             return pd_save_level_for(pd_box_mon_species(&was), pd_box_mon_exp(&was));
     }
     return pd_save_level_for(pd_box_mon_species(&m), pd_box_mon_exp(&m));
@@ -1369,31 +1379,43 @@ static const char* species_label(int species, char* buf, size_t len) {
     return buf;
 }
 
-static const char* link_blocker(const struct pd_trade_side* a, const struct pd_trade_side* b, char* buf, size_t len) {
-    bool af = a->save->f->kind == PD_SAVE_FIRERED_LEAFGREEN, bf = b->save->f->kind == PD_SAVE_FIRERED_LEAFGREEN;
+// What the rules need to know of a game in a link: an open save's own, or a stored Pokémon's (pd_save_incoming_blocker).
+struct link_game {
+    const struct pd_save_layout* f;
+    bool national, linkRs;
+    const char* label;
+};
+
+static struct link_game game_of(const struct pd_trade_side* side) {
+    const struct pd_save_layout* f = side->save->f;
+    return (struct link_game) { f, pd_save_national_dex(side->save), f->linkRsFlag < 0 || pd_save_flag(side->save, f->linkRsFlag), side->label };
+}
+
+static const char* link_blocker(const struct link_game* a, const struct link_game* b, char* buf, size_t len) {
+    bool af = a->f->kind == PD_SAVE_FIRERED_LEAFGREEN, bf = b->f->kind == PD_SAVE_FIRERED_LEAFGREEN;
     if (af == bf) return NULL;
-    const struct pd_trade_side* side = af ? a : b;
-    if (pd_save_flag(side->save, side->save->f->linkRsFlag)) return NULL;
+    const struct link_game* side = af ? a : b;
+    if (side->linkRs) return NULL;
     snprintf(buf, len, "%s links with Ruby, Sapphire and Emerald only after the Sevii Islands", side->label);
     return buf;
 }
 
-static const char* blocker(const struct pd_box_mon* m, const struct pd_trade_side* from, const struct pd_trade_side* to, char* buf, size_t len) {
+static const char* blocker(const struct pd_box_mon* m, const struct link_game* from, const struct link_game* to, char* buf, size_t len) {
     if (pd_box_mon_empty(m)) return NULL;
     if (pd_box_mon_bad_egg(m)) return "A Bad Egg can't be traded";
     const char* link = link_blocker(from, to, buf, len);
     if (link) return link;
     int species = pd_box_mon_species(m);
     char name[24];
-    const struct pd_trade_side* sides[2] = { from, to };
+    const struct link_game* sides[2] = { from, to };
     for (int i = 0; i < 2; i++) {
-        const struct pd_trade_side* side = sides[i];
-        if (side->save->f->kind == PD_SAVE_RUBY_SAPPHIRE || pd_save_national_dex(side->save)) continue;
+        const struct link_game* side = sides[i];
+        if (side->f->kind == PD_SAVE_RUBY_SAPPHIRE || side->national) continue;
         if (pd_box_mon_egg(m)) {
             snprintf(buf, len, "%s has no National Dex yet, so no eggs", side->label);
             return buf;
         }
-        if (!in_regional_dex(species, side->save->f)) {
+        if (!in_regional_dex(species, side->f)) {
             snprintf(buf, len, "%s has no National Dex yet, so no %s", side->label, species_label(species, name, sizeof name));
             return buf;
         }
@@ -1427,8 +1449,34 @@ const char* pd_trade_blocker(const struct pd_trade_side* from, int at, const str
     struct pd_box_mon m;
     if (!at_valid(from->save, at)) return "No such place";
     if (!pd_save_record_at(from->save, at, &m)) return NULL;
-    const char* why = blocker(&m, from, to, buf, len);
+    const struct link_game a = game_of(from), b = game_of(to);
+    const char* why = blocker(&m, &a, &b, buf, len);
     return why ? why : party_blocker(from, at, buf, len);
+}
+
+const char* pd_save_leaving_blocker(const struct pd_trade_side* side, int at, char* buf, size_t len) { return party_blocker(side, at, buf, len); }
+
+const char* pd_save_incoming_blocker(const struct pd_box_mon* m, const char* fromCode, bool national, bool linkRs, const char* fromLabel,
+                                     const struct pd_trade_side* to, char* buf, size_t len) {
+    const struct link_game a = { pd_save_layout_for(fromCode), national, linkRs, fromLabel }, b = game_of(to);
+    if (!a.f) return "These games can't link";
+    return blocker(m, &a, &b, buf, len);
+}
+
+bool pd_save_return_item(struct pd_save* s, int item) {
+    int p = pocket_of(s, item) - 1;
+    if (p < 0 || p == PD_BAG_KEY) return false;
+    struct pd_stack stacks[POCKET_MAX];
+    int n = pd_save_pocket(s, (enum pd_save_pocket) p, stacks, POCKET_MAX), max = pd_save_stack_max(s, (enum pd_save_pocket) p, item), i = 0;
+    while (i < n && !(stacks[i].item == item && stacks[i].quantity < max)) i++;
+    if (i == n) {
+        if (n >= pd_save_pocket_slots(s, (enum pd_save_pocket) p) || n >= POCKET_MAX) return false;
+        stacks[n].item = item;
+        stacks[n++].quantity = 0;
+    }
+    stacks[i].quantity++;
+    write_pocket(s, (enum pd_save_pocket) p, stacks, n);
+    return true;
 }
 
 static const struct pd_trade_evolution* evolution_of(const struct pd_box_mon* m, const struct pd_trade_side* to) {
@@ -1505,6 +1553,18 @@ static void put_incoming(struct pd_save* s, int at, const uint8_t* record, const
     }
 }
 
+bool pd_save_receive(struct pd_save* s, int at, const uint8_t record[PD_SAVE_RECORD], const char* tradedFrom) {
+    struct pd_box_mon there, m;
+    if (!at_valid(s, at) || PD_AT_IS_PARTY(at) || pd_save_record_at(s, at, &there)) return false;
+    pd_box_mon_read(&m, record);
+    put_incoming(s, at, record, NULL);
+    if (!tradedFrom) return true;
+    if (!pd_box_mon_egg(&m)) mark_caught(s, pd_box_mon_species(&m), pd_box_mon_personality(&m));
+    const struct pd_save_layout* from = pd_save_layout_for(tradedFrom);
+    if (from && from->kind != PD_SAVE_RUBY_SAPPHIRE && s->f->kind == PD_SAVE_RUBY_SAPPHIRE && !pd_save_national_dex(s)) enable_national_dex(s);
+    return true;
+}
+
 static void take_out(struct pd_save* s, int at) {
     if (PD_AT_IS_PARTY(at)) remove_party_mon(s, PD_AT_PARTY_INDEX(at));
     else memset(rec_ptr(s, at), 0, PD_SAVE_RECORD);
@@ -1529,8 +1589,9 @@ const char* pd_trade(struct pd_trade_side* a, int atA, struct pd_trade_side* b, 
         snprintf(buf, len, "%s's party is full", b->label);
         return buf;
     }
-    const char* why = blocker(&ma, a, b, buf, len);
-    if (!why && hasB) why = blocker(&mb, b, a, buf, len);
+    const struct link_game ga = game_of(a), gb = game_of(b);
+    const char* why = blocker(&ma, &ga, &gb, buf, len);
+    if (!why && hasB) why = blocker(&mb, &gb, &ga, buf, len);
     if (!why) why = party_blocker(a, atA, buf, len);
     if (!why && hasB) why = party_blocker(b, atB, buf, len);
     if (why) return why;
@@ -1587,7 +1648,8 @@ static int free_box_place(const struct pd_save* s) {
 const char* pd_trade_back_blocker(const struct pd_trade_side* home, int at, const struct pd_trade_side* partner, char* buf, size_t len) {
     struct pd_box_mon m;
     if (!at_valid(home->save, at) || !pd_save_record_at(home->save, at, &m)) return "There's no Pokémon there";
-    const char* why = blocker(&m, home, partner, buf, len);
+    const struct link_game a = game_of(home), b = game_of(partner);
+    const char* why = blocker(&m, &a, &b, buf, len);
     if (!why) why = party_blocker(home, at, buf, len);
     if (why) return why;
     if (!evolution_of(&m, partner)) {

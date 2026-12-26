@@ -29,7 +29,6 @@ import com.pokedaisy.app.companion.data.save.Gen3Gender
 import com.pokedaisy.app.companion.data.save.Gen3Legal
 import com.pokedaisy.app.companion.data.save.Gen3Species
 import com.pokedaisy.app.companion.data.save.Gen3StatCalc
-import com.pokedaisy.app.companion.data.save.Gen3StatLimits
 import com.pokedaisy.app.companion.data.save.MonRef
 import com.pokedaisy.app.companion.i18n.tk
 import com.pokedaisy.app.companion.i18n.tr
@@ -74,7 +73,7 @@ internal fun MonPage(state: PcBoxesState, at: MonRef, m: GbaTextMetrics, small: 
         return
     }
     val (mon, level) = found
-    val editable = editableMon(mon)
+    val editable = editableMon(mon) && !state.editor.readOnly
     val noRipple = remember { MutableInteractionSource() }
     // A page of its own: taps never reach the boxes under it.
     // Not a D-pad stop: the page's own controls are.
@@ -85,13 +84,14 @@ internal fun MonPage(state: PcBoxesState, at: MonRef, m: GbaTextMetrics, small: 
                 is MonRef.Party -> tr("PARTY {0}", at.index + 1)
                 is MonRef.Pc -> "${data.boxName(at.at.box).trim().ifEmpty { "BOX ${at.at.box + 1}" }} · ${at.at.slot + 1}"
             }
-            ToolHeader(monLabel(mon), "EDIT", m, trailing = where, onBack = onClose)
+            ToolHeader(monLabel(mon), if (state.editor.readOnly) "VIEW" else "EDIT", m, trailing = where, onBack = onClose)
             Spacer(Modifier.height(m.u * 4))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val wide = maxWidth > maxHeight * 1.1f
+                val narrow = maxWidth < m.u * NARROW_PAGE
                 if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(m.u * 4)) {
                     WhoCard(state, mon, level, at, small, icons, sprites, Modifier.weight(0.34f).fillMaxHeight())
-                    TabsPane(state, mon, level, at, editable, m, small, Modifier.weight(0.66f).fillMaxHeight())
+                    TabsPane(state, mon, level, at, editable, m, small, Modifier.weight(0.66f).fillMaxHeight(), narrow = narrow)
                 } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(m.u * 4)) {
                     WhoCard(state, mon, level, at, small, icons, sprites, Modifier.fillMaxWidth())
                     TabsPane(state, mon, level, at, editable, m, small, Modifier.weight(1f).fillMaxWidth())
@@ -117,8 +117,8 @@ private fun WhoCard(state: PcBoxesState, mon: SaveMon, level: Int, at: MonRef, m
             if (mon.isBadEgg) return@Column
             val dex = mon.game.nationalDex(mon.species)
             if (!mon.isEgg && dex != null) Fact(tr("No."), dex.toString().padStart(3, '0'), m)
-            Fact(tk("OT"), "${mon.otName} · ${id5(mon.otTid)}", m)
-            Fact(tk("MET IN"), if (mon.metLevel == 0) "${mon.metGameLabel} · ${tr("HATCHED")}" else "${mon.metGameLabel} · Lv${mon.metLevel}", m)
+            Fact(tk("OT"), "${mon.otName} · ${mon.otIdText}", m)
+            if (mon.game.traits.met) Fact(tk("MET IN"), if (mon.metLevel == 0) "${mon.metGameLabel} · ${tr("HATCHED")}" else "${mon.metGameLabel} · Lv${mon.metLevel}", m)
             if (!mon.isEgg && sprites != null) {
                 Spacer(Modifier.height(m.u * 2))
                 MonFrontPicture(sprites, mon.species, Modifier.fillMaxWidth().height(m.lineHeight * 8f))
@@ -133,33 +133,37 @@ private fun WhoCard(state: PcBoxesState, mon: SaveMon, level: Int, at: MonRef, m
     }
 }
 
-/** The ROM's 64x64 front picture, whole-pixel scaled and centred by [PixelImage]. Absent = nothing drawn. */
+/** The ROM's front picture, whole-pixel scaled and centred by [PixelImage]. Absent = nothing drawn. */
 @Composable
 private fun MonFrontPicture(sprites: MonSpriteLoader, species: Int, modifier: Modifier) {
     val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, sprites, species) {
         value = withContext(Dispatchers.IO) { runCatching { sprites.load(species) }.getOrNull() }
     }
-    PixelImage(bmp, 64, modifier)
+    // 64x64, or the Game Boy's 56x56.
+    PixelImage(bmp, bmp?.width ?: 64, modifier)
 }
 
 @Composable
 private fun Fact(label: String, value: String, m: GbaTextMetrics) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        GbaText(label, OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(0.38f))
-        GbaText(value, OptionColors.value, OptionColors.valueShadow, m, Modifier.weight(0.62f))
+        GbaText(tr(label), OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(0.38f))
+        GbaText(value, OptionColors.value, OptionColors.valueShadow, m, Modifier.weight(0.62f), maxLines = 2)
     }
 }
 
 @Composable
 private fun TabsPane(
     state: PcBoxesState, mon: SaveMon, level: Int, at: MonRef, editable: Boolean, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier,
+    /** A small screen (640x480): the tabs closer, or the last one's name is cut off. */
+    narrow: Boolean = false,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(m.u * 4)) {
-        if (!mon.isEgg && !mon.isBadEgg) Row(horizontalArrangement = Arrangement.spacedBy(m.u * 4)) {
+        if (!mon.isEgg && !mon.isBadEgg) Row(horizontalArrangement = Arrangement.spacedBy(m.u * (if (narrow) 2 else 4))) {
             for (t in PcBoxesState.DetailTab.entries) {
                 OptionButton(
-                    when (t) { PcBoxesState.DetailTab.INFO -> tk("INFO"); PcBoxesState.DetailTab.STATS -> tk("STATS"); PcBoxesState.DetailTab.MOVES -> tk("MOVES") },
+                    when (t) { PcBoxesState.DetailTab.INFO -> tk("INFO"); PcBoxesState.DetailTab.STATS -> tk("STATS"); PcBoxesState.DetailTab.MOVES -> tk("MOVES"); PcBoxesState.DetailTab.MORE -> tk("MORE") },
                     m, onClick = { state.detailTab = t; state.notice = null }, emphasis = state.detailTab == t,
+                    sidePadding = if (narrow) 4 else 8,
                 )
             }
         }
@@ -168,6 +172,7 @@ private fun TabsPane(
             mon.isEgg || mon.isBadEgg -> OptionListWindow(small, pane) {}
             state.detailTab == PcBoxesState.DetailTab.INFO -> InfoTab(state, mon, level, at, editable, small, pane)
             state.detailTab == PcBoxesState.DetailTab.STATS -> StatsTab(state, mon, level, at, editable, small, pane)
+            state.detailTab == PcBoxesState.DetailTab.MORE -> MoreTab(state, mon, level, at, editable, small, pane)
             else -> MovesTab(state, mon, at, editable, small, pane)
         }
     }
@@ -188,20 +193,23 @@ private fun InfoTab(state: PcBoxesState, mon: SaveMon, level: Int, at: MonRef, e
             val rename = e.canWriteNames && e.isOwn(mon) && (mon as? com.pokedaisy.app.companion.data.save.Gen3BoxMon)?.language != 1
             row(tk("NICKNAME"), monLabel(mon), if (rename) ({ state.editing = PcBoxesState.Editing.Nickname(at) }) else null)
             row(tk("LEVEL"), "$level", if (level < 100 || e.levelAsRead(at) < level) ({ state.editing = PcBoxesState.Editing.Level(at) }) else null)
-            row(tk("NATURE"), natureLabel(mon.nature), { state.editing = PcBoxesState.Editing.Nature(at) })
+            val t = mon.game.traits
+            if (t.nature) row(tk("NATURE"), natureLabel(mon.nature), { state.editing = PcBoxesState.Editing.Nature(at) })
+            // A mint's: the stats go by this one.
+            if (t.nature && mon.statNature != mon.nature) row(tk("STATS' NATURE"), natureLabel(mon.statNature), null)
             // Two to pick from; a pokeemerald-expansion game (its ability kept apart from the personality) also its hidden third.
-            val two = mon.game.abilities(mon.species).distinct().size >= 2
-            row(tk("ABILITY"), mon.game.abilityName(mon.ability), if (two) ({ state.editing = PcBoxesState.Editing.Ability(at) }) else null)
+            val two = mon.game.abilities(mon).distinct().size >= 2
+            if (t.ability) row(tk("ABILITY"), mon.game.abilityName(mon.ability), if (two) ({ state.editing = PcBoxesState.Editing.Ability(at) }) else null)
             val gender = when (mon.gender) { Gen3Gender.MALE -> tk("MALE"); Gen3Gender.FEMALE -> tk("FEMALE"); Gen3Gender.GENDERLESS -> tk("NONE") }
-            row(tk("GENDER"), gender, if (mon.game.hasBothGenders(mon.species)) ({
+            if (t.gender) row(tk("GENDER"), gender, if (mon.game.hasBothGenders(mon.species)) ({
                 val other = if (mon.gender == Gen3Gender.MALE) Gen3Gender.FEMALE else Gen3Gender.MALE
                 state.edit { reroll(at, gender = other) }
             }) else null)
-            row(tk("SHINY"), if (mon.isShiny) tk("YES") else tk("NO"), { state.edit { reroll(at, shiny = !mon.isShiny) } })
-            row(tk("ITEM"), if (mon.heldItem == 0) tk("NONE") else itemLabel(mon.game, mon.heldItem),
+            if (t.shiny) row(tk("SHINY"), if (mon.isShiny) tk("YES") else tk("NO"), { state.edit { reroll(at, shiny = !mon.isShiny) } })
+            if (t.heldItem) row(tk("ITEM"), if (mon.heldItem == 0) tk("NONE") else itemLabel(mon.game, mon.heldItem),
                 if (e.canEditItems && !mon.game.isMail(mon.heldItem)) ({ state.editing = PcBoxesState.Editing.HeldItem(at) }) else null)
-            row(tk("FRIENDSHIP"), "${mon.friendship}", { state.editing = PcBoxesState.Editing.Friendship(at) })
-            row(tk("POKéRUS"), when {
+            if (t.friendship) row(tk("FRIENDSHIP"), "${mon.friendship}", { state.editing = PcBoxesState.Editing.Friendship(at) })
+            if (t.pokerus) row(tk("POKéRUS"), when {
                 mon.pokerus == 0 -> tk("NONE")
                 mon.pokerus and 0xF == 0 -> tk("CURED")
                 else -> tk("INFECTED")
@@ -217,37 +225,45 @@ private fun StatsTab(state: PcBoxesState, mon: SaveMon, level: Int, at: MonRef, 
     val base = mon.game.baseStats(mon.species)
     val ivs = mon.ivs
     val evs = mon.evs
-    val up = 1 + mon.nature / 5
-    val down = 1 + mon.nature % 5
+    val t = mon.game.traits
+    val up = 1 + mon.statNature / 5
+    val down = 1 + mon.statNature % 5
+    // No Pokémon has a 0 here: the app doesn't know this game's ([Gen8GameData]).
+    fun known(v: Int) = if (v == 0) "-" else "$v"
     OptionListWindow(m, modifier) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = m.u * 4, vertical = m.u * 2)) {
             Row(Modifier.fillMaxWidth().height(m.rowHeight), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(0.34f))
-                for (h in listOf(tk("BASE"), tk("IV"), tk("EV"), tk("STAT"))) {
+                for (h in listOf(tk("BASE"), if (t.dvs) tk("DV") else tk("IV"), if (t.dvs) tk("EXP") else tk("EV"), tk("STAT"))) {
                     Box(Modifier.weight(0.165f), contentAlignment = Alignment.Center) {
                         GbaText(h, OptionColors.groupTitleText, OptionColors.groupTitleShadow, m)
                     }
                 }
             }
             for (i in SUMMARY_ORDER) {
+                if (t.oneSpecial && i == 5) continue
                 Row(Modifier.fillMaxWidth().height(m.rowHeight), verticalAlignment = Alignment.CenterVertically) {
                     val mark = if (up == down) "" else if (i == up) " +" else if (i == down) " -" else ""
-                    GbaText(statLabel(i) + mark, if (mark.isNotEmpty()) OptionColors.value else OptionColors.label,
+                    GbaText((if (t.oneSpecial && i == 4) tr("SPECIAL") else statLabel(i)) + mark, if (mark.isNotEmpty()) OptionColors.value else OptionColors.label,
                         if (mark.isNotEmpty()) OptionColors.valueShadow else OptionColors.labelShadow, m, Modifier.weight(0.34f))
-                    StatCell("${base[i]}", m, null)
-                    StatCell("${ivs[i]}", m, if (editable) ({ state.editing = PcBoxesState.Editing.Stat(at, i, ev = false) }) else null)
+                    StatCell(known(base[i]), m, null)
+                    // A Game Boy Pokémon's HP DV follows from the other four.
+                    StatCell("${ivs[i]}", m, if (editable && !(t.dvs && i == 0)) ({ state.editing = PcBoxesState.Editing.Stat(at, i, ev = false) }) else null)
                     StatCell("${evs[i]}", m, if (editable) ({ state.editing = PcBoxesState.Editing.Stat(at, i, ev = true) }) else null)
-                    StatCell("${stats[i]}", m, null, strong = true)
+                    StatCell(known(stats[i]), m, null, strong = true)
                 }
             }
             Spacer(Modifier.height(m.u * 2))
-            GbaText(tr("EVs {0} of {1}", evs.sum(), Gen3StatLimits.EV_TOTAL), OptionColors.label, OptionColors.labelShadow, m)
+            if (t.evTotal > 0) GbaText(tr("EVs {0} of {1}", evs.sum(), t.evTotal), OptionColors.label, OptionColors.labelShadow, m)
+            else GbaText(tr("EXP is stat experience, up to 65535 in each stat. The HP DV comes from the other DVs."), OptionColors.muted, OptionColors.mutedShadow, m, maxLines = Int.MAX_VALUE)
             if (editable) {
                 Spacer(Modifier.height(m.u * 2))
                 Row(horizontalArrangement = Arrangement.spacedBy(m.u * 3)) {
-                    OptionButton(tk("MAX IVs"), m, onClick = { state.edit { setIvs(at, IntArray(6) { Gen3StatLimits.IV_MAX }) } },
-                        enabled = ivs.any { it < Gen3StatLimits.IV_MAX }, modifier = Modifier.weight(1f))
-                    OptionButton(tk("CLEAR EVs"), m, onClick = { state.edit { setEvs(at, IntArray(6)) } },
+                    OptionButton(if (t.dvs) tk("MAX DVs") else tk("MAX IVs"), m, onClick = { state.edit { setIvs(at, IntArray(6) { t.ivMax }) } },
+                        enabled = ivs.any { it < t.ivMax }, modifier = Modifier.weight(1f))
+                    if (t.dvs) OptionButton(tk("MAX EXP"), m, onClick = { state.edit { setEvs(at, IntArray(6) { t.evMax }) } },
+                        enabled = evs.any { it < t.evMax }, modifier = Modifier.weight(1f))
+                    OptionButton(if (t.dvs) tk("CLEAR EXP") else tk("CLEAR EVs"), m, onClick = { state.edit { setEvs(at, IntArray(6)) } },
                         enabled = evs.any { it > 0 }, modifier = Modifier.weight(1f))
                 }
             }
@@ -289,7 +305,7 @@ private fun MovesTab(state: PcBoxesState, mon: SaveMon, at: MonRef, editable: Bo
             moves.forEachIndexed { i, id ->
                 val ups = (mon.ppBonuses shr (i * 2)) and 3
                 OptionLine(
-                    moveLabel(id, mon.game), "PP ${mon.pp[i]}/${mon.game.ppWithBonus(id, ups)}", selected = false, m, labelWeight = 0.62f, divider = true,
+                    moveLabel(id, mon.game), if (mon.game.basePp(id) == 0) "PP ${mon.pp[i]}" else "PP ${mon.pp[i]}/${mon.game.ppWithBonus(id, ups)}", selected = false, m, labelWeight = 0.62f, divider = true,
                     chevron = editable, stripe = i % 2 == 1, onClick = { if (editable) state.editing = PcBoxesState.Editing.Move(at, i) },
                 )
             }

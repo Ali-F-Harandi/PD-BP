@@ -17,8 +17,8 @@ BoxSwap.kt does, then dumps again:
   BoxMonRestorePP(slot)               returns; the record still decrypts with a good checksum, the same Pokemon
 
 FireRed / LeafGreen / Emerald's English tables (BOX_SWAP_*) are checked too, as the harness's own control, and the
-hacks edited into English FireRed rev 0 in place (Ultra Violet, Rocket Edition, Ash Gray, Ghost Grey), which run
-rev 0's tables. Writes build/boxcheck/box_swap.md; exits 1 if any game failed.
+hacks edited into English FireRed rev 0 in place (Ultra Violet, Rocket Edition, Ash Gray, Ghost Grey, Phoenix Red), which run
+rev 0's tables, and FireRed Reignited (a rebuild: its own). Writes build/boxcheck/box_swap.md; exits 1 if any game failed.
 """
 import json
 import os
@@ -56,7 +56,14 @@ ENGLISH = {
 }
 # Hacks on English FireRed rev 0's code: rev 0's tables (fieldItemsForGame), their own saves / boots.
 HACKS = {"ultra_violet": ("default.txt", B_PRESSES), "rocket_edition": ("firered_hack.txt", ""),
-         "ash_gray": ("firered_hack.txt", ""), "ghost_grey": ("ghost_grey.txt", "")}
+         "ash_gray": ("firered_hack.txt", ""), "ghost_grey": ("ghost_grey.txt", ""), "phoenix_red": ("firered_hack.txt", "")}
+# Rebuilds with tables of their own (BoxSwap.kt): their host_roms.conf save, boot script and functions. FireRed Reignited
+# v2.19.5: its build's ELF (BOX_SWAP_FIRERED_REIGNITED).
+OWN = {"firered_reignited": dict(boot="firered_reignited.txt", after="", fieldControlsLocked=0x0806EAE0, getMonData=0x08041150,
+                                 box=dict(boxMonToMon=0x0803FA04, boxMonRestorePP=0x08046100, getBoxMonData=0x080412AC,
+                                          storage=0x03005034))}
+# Hacks on English Emerald's code (its tables, its own saves / boots): RiverTeal, with a retail Emerald save.
+EM_HACKS = {"riverteal": ("riverteal.txt", "")}
 # A save with nothing boxed: the game's own SendMonToPC (rev 0's) puts the party's lead into box 1 first, in both runs.
 PREP = {"ultra_violet": "call 0x08040B91 0x02024284\nwait 2\n"}
 
@@ -113,6 +120,14 @@ def targets(only):
             rom, save = conf(key)
             out[key] = dict(rom=rom, save=save, boot=boot, after=after, fieldControlsLocked=rev0["fieldControlsLocked"],
                             getMonData=rev0["getMonData"], box=rev0["box"])
+    for key, e in OWN.items():
+        rom, save = conf(key)
+        out[key] = dict(rom=rom, save=save, **e)
+    em = ENGLISH["BPEE0"]
+    for key, (boot, after) in EM_HACKS.items():
+        rom, save = conf(key)
+        out[key] = dict(rom=rom, save=save, boot=boot, after=after, fieldControlsLocked=em["fieldControlsLocked"],
+                        getMonData=em["getMonData"], box=em["box"])
     return {k: v for k, v in out.items() if not only or k in only}
 
 

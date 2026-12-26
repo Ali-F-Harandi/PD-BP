@@ -297,7 +297,7 @@ private fun WizardTile(c: WizardChoice, onPick: (WizardChoice) -> Unit, m: GbaTe
         if (c.blocked) {
             onRefused()
             scope.launch {
-                for (x in listOf(1f, -1f, 0.7f, -0.7f, 0.35f, 0f)) shake.animateTo(x, tween(45))
+                if (!com.pokedaisy.app.companion.ReduceMotion.on) for (x in listOf(1f, -1f, 0.7f, -0.7f, 0.35f, 0f)) shake.animateTo(x, tween(45))
             }
         } else onPick(c)
     }
@@ -631,6 +631,11 @@ private fun DrawScope.drawTabShow(art: WizardArt.TabShow, paper: Color, ink: Col
         drawRect(paper, Offset(x, p * 4), Size(w, h))
         if (!art.icons) {
             drawRect(ink, Offset(x + w * 0.18f, p * 4 + h * 0.42f), Size(w * 0.64f, h * 0.16f))
+        } else if (art.named) {
+            // The icon, then a line for its name.
+            val s = minOf(w * 0.3f, h * 0.5f)
+            drawRect(if (art.plain) ink else colors[i], Offset(x + w * 0.1f, p * 4 + (h - s) / 2f), Size(s, s))
+            drawRect(ink, Offset(x + w * 0.1f + s + w * 0.08f, p * 4 + h * 0.42f), Size(w * 0.82f - s - w * 0.08f, h * 0.16f))
         } else {
             val s = minOf(w, h) * 0.6f
             drawRect(if (art.plain) ink else colors[i], Offset(x + (w - s) / 2f, p * 4 + (h - s) / 2f), Size(s, s))
@@ -756,7 +761,7 @@ fun CustomizePreview(
         if (step.focus == WizardFocus.WHOLE) { glow.snapTo(0f); lean.snapTo(1f); return@LaunchedEffect }
         // Laid out first (a new tab, a moved bar), then the blink.
         delay(120)
-        if (com.pokedaisy.app.companion.LightCompanion.on) { glow.snapTo(1f); return@LaunchedEffect }
+        if (com.pokedaisy.app.companion.ReduceMotion.still) { glow.snapTo(1f); return@LaunchedEffect }
         val lens = aim?.let { a ->
             kotlin.math.floor(minOf(2f, box.width * 0.9f / a.width, box.height * 0.9f / a.height)).coerceAtLeast(1f)
         } ?: 1f

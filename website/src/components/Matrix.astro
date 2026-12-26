@@ -219,7 +219,7 @@ const sheetText = {
 
   /* The details window: the page dimmed, a white pixel card, its tables scrolling sideways on a phone. */
   html:has(.game-sheet[open]) { overflow: hidden; }
-  .game-sheet { border: 0; padding: 0; background: none; width: min(780px, 100% - 24px); max-height: 88vh; overflow: visible; color: var(--ink); }
+  .game-sheet { border: 0; padding: 0; background: none; width: calc(100% - 24px); max-width: 780px; max-height: 88vh; overflow: visible; color: var(--ink); }
   .game-sheet::backdrop { background: rgba(29, 27, 38, 0.55); }
   .game-sheet[open] { animation: open 0.3s var(--step); }
   .sheet { filter: var(--hard-shadow); display: grid; gap: 12px; padding: calc(var(--px) * 7); max-height: 88vh; overflow: auto; overscroll-behavior: contain; }

@@ -38,3 +38,9 @@ base = 'rhythm'
 [config.rhythm_v1_7_1]
 base = 'rhythm_v1_6_0'
 missions = 'MISSIONS_RHYTHM_V1_7_1'
+# A double battle's target screen is CFRU's own handler (read live: a scripted double against NINA&JOSH, a one-target move,
+# gBattlerControllerFuncs[0] while the target arrow was up; FireRed's at 0x0802E674 is never run). Its cursor is FireRed's
+# gMultiUsePlayerCursor, which CFRU's code keeps in a register: RIGHT walked it 1 -> 2 -> 3 -> 1 there, A on 3 hit the foe on
+# the left (its HP 0x24 -> 0x1E).
+handleInputChooseTarget = 0x0947D6ED
+targetCursor = 0x03004FF4

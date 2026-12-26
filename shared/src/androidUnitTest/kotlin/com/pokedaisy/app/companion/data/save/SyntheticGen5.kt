@@ -5,8 +5,7 @@ package com.pokedaisy.app.companion.data.save
  * party, some money and a bag.
  */
 object SyntheticGen5 {
-    fun save(national: Boolean = true): ByteArray {
-        val l = Gen5Layout.BW
+    fun save(national: Boolean = true, l: Gen5Layout = Gen5Layout.BW): ByteArray {
         val out = ByteArray(Gen5Layout.FILE_SIZE)
         // Box names ("BOX 1" ...), the PC on box 1, every box open.
         for (b in 0 until Gen5Layout.BOXES) {
@@ -55,7 +54,7 @@ object SyntheticGen5 {
         SyntheticSave.le32(out, l.footerMagic, Gen5Layout.MAGIC)
         SyntheticSave.le16(out, l.checksumsCrc, Gen4SaveFile.crc16(out, l.checksums, l.checksumsLen))
         val file = (Gen5SaveFile.parse(out) as Gen5SaveFile.Parsed.Ok).save
-        val ed = Gen5SaveEditor(file, demoGame())
+        val ed = Gen5SaveEditor(file, demoGame(layout = l))
         ed.move(MonRef.Pc(BoxSlot(0, 3)), MonRef.Party(0))
         ed.move(MonRef.Pc(BoxSlot(0, 2)), MonRef.Party(1))
         ed.registerOwned()
@@ -68,13 +67,13 @@ object SyntheticGen5 {
     private fun gen3ExpFor(level: Int): Long = com.pokedaisy.app.companion.data.gen3ExperienceTables[0][level].toLong()
 
     /** Black's [Gen5GameData] for the screenshots: names from the app's tables, plain personal records. */
-    fun demoGame(language: Int = 2): Gen5GameData = Gen5GameData(
+    fun demoGame(language: Int = 2, layout: Gen5Layout = Gen5Layout.BW, memories: List<String> = emptyList()): Gen5GameData = Gen5GameData(
         species = List(650) { com.pokedaisy.app.companion.data.speciesNamesBlack[it]?.uppercase() ?: "" },
         moveNames = List(560) { com.pokedaisy.app.companion.data.moveDataBlack[it]?.name ?: "" },
         items = List(639) { com.pokedaisy.app.companion.data.itemNamesBlack[it] ?: "" },
         abilityNames = emptyList(),
         personal = List(650) { s -> if (s == 0) null else ByteArray(0x3C).also { r -> for (i in 0 until 6) r[i] = 60; r[0x12] = 127 } },
-        gameLanguage = language, layout = Gen5Layout.BW,
+        gameLanguage = language, layout = layout, memoryTitles = memories, memoryHints = memories.map { "Where $it is told" },
         levelUp = List(650) { listOf(1 to 33, 1 to 10, 7 to 45, 13 to 22) },
         movePp = IntArray(560) { if (it == 0) 0 else 20 },
         itemPockets = IntArray(639) { i ->

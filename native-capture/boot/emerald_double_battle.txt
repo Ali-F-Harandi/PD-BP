@@ -1,0 +1,68 @@
+# Retail Emerald: a double battle against TATE&LIZA (trainer 271, TRAINER_TATE_AND_LIZA_1), booted from an English save with a
+# full party (a public save, Charles 33h). Boots past the title and the save's recap, then pokes trainerbattle
+# TRAINER_BATTLE_SINGLE_NO_INTRO_TEXT (5C 03) 271, local id 0, defeat text 0x0831299C, end into free EWRAM (0x0203FF00) and
+# calls the game's own ScriptContext_SetupScript (0x08098EF9); the trainer's party is a double one, so the battle is too.
+# B presses wait past its intro to the first Pokemon's (battler 0's) action menu.
+wait 120
+press START
+wait 30
+press A
+wait 60
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 60
+wait 120
+press B
+wait 20
+press B
+wait 20
+press B
+wait 20
+poke32 0x0203ff00 0x010f035c
+poke32 0x0203ff04 0x299c0000
+poke32 0x0203ff08 0x00020831
+call 0x08098EF9 0x0203FF00
+wait 200
+press B
+wait 200
+press B
+wait 200
+press B
+wait 200
+wait 200
+wait 200
+wait 200
+wait 200

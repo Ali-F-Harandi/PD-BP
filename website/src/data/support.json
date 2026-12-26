@@ -453,6 +453,125 @@
    }
   },
   {
+   "id": "dex-all-games",
+   "group": "companion",
+   "label": "DEX: ALL MY GAMES",
+   "says": "Which of your other games have a Pokémon, and where to catch it there.",
+   "systems": [
+    "gb",
+    "gba",
+    "ds"
+   ],
+   "manual": "dex.md#all-your-games",
+   "tab": "Dex",
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "A game is added once you open its own DEX."
+     },
+     "gba": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "A game is added once you open its own DEX."
+     },
+     "ds": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "A game is added once you open its own DEX."
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "yes"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "yes"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "yes"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.2"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.1"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
    "id": "map",
    "group": "companion",
    "label": "MAP",
@@ -669,18 +788,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -1000,9 +1123,12 @@
     "Ultra Violet",
     "FireRed Rocket Edition",
     "Ash Gray",
+    "FireRed Reignited",
+    "RiverTeal",
     "Emerald Kaizo",
     "Glazed",
-    "SoulGold"
+    "SoulGold",
+    "Phoenix Red"
    ],
    "some": [
     "Yellow",
@@ -1260,6 +1386,139 @@
      "gba": {
       "state": "yes",
       "since": "1.7.2"
+     }
+    }
+   }
+  },
+  {
+   "id": "types",
+   "group": "companion",
+   "label": "TYPES",
+   "says": "A type chart to look things up in, for one type or two, by your game's own matchups.",
+   "systems": [
+    "gb",
+    "gba",
+    "ds",
+    "3ds"
+   ],
+   "manual": "types.md",
+   "others": "yes",
+   "without": [
+    "Mystery Dungeon: Red Rescue Team",
+    "Mystery Dungeon: Explorers of Sky",
+    "Mystery Dungeon: Explorers of Time / Darkness"
+   ],
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
      }
     }
    }
@@ -1802,18 +2061,26 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Not in Red, Blue and Yellow."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Not in Red, Blue and Yellow."
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Not in Red, Blue and Yellow."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Not in Red, Blue and Yellow."
      }
     }
    }
@@ -1880,12 +2147,14 @@
     },
     "3ds": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -2154,18 +2423,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -2300,18 +2573,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -2999,7 +3276,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "linux-handheld": {
@@ -3007,7 +3285,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "windows": {
@@ -3015,7 +3294,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "mac": {
@@ -3023,7 +3303,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "switch": {
@@ -3031,7 +3312,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "3ds": {
@@ -3039,7 +3321,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
@@ -3158,7 +3441,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
@@ -3166,7 +3450,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -3202,37 +3487,44 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -3374,7 +3666,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
@@ -3382,7 +3675,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -3896,13 +4190,16 @@
     "Ultra Violet",
     "FireRed Rocket Edition",
     "Ash Gray",
+    "FireRed Reignited",
+    "RiverTeal",
     "Platinum",
     "HeartGold",
     "SoulSilver",
     "Black",
     "White",
     "Black 2",
-    "White 2"
+    "White 2",
+    "Phoenix Red"
    ],
    "some": [
     "Yellow",
@@ -4165,6 +4462,8 @@
     "GS Chronicles",
     "FireRed Rocket Edition",
     "Ash Gray",
+    "FireRed Reignited",
+    "RiverTeal",
     "Emerald Kaizo",
     "Emerald Legacy",
     "Royal Sapphire",
@@ -4177,7 +4476,8 @@
     "Lazarus",
     "Heart and Soul",
     "Hasep (Heart and Soul fork)",
-    "SoulGold"
+    "SoulGold",
+    "Phoenix Red"
    ],
    "some": [
     "Light Platinum"
@@ -4268,6 +4568,8 @@
     "GS Chronicles",
     "FireRed Rocket Edition",
     "Ash Gray",
+    "FireRed Reignited",
+    "RiverTeal",
     "Emerald Kaizo",
     "Emerald Legacy",
     "Royal Sapphire",
@@ -4280,7 +4582,8 @@
     "Lazarus",
     "Heart and Soul",
     "Hasep (Heart and Soul fork)",
-    "SoulGold"
+    "SoulGold",
+    "Phoenix Red"
    ],
    "some": [
     "Light Platinum"
@@ -4564,7 +4867,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
@@ -4572,7 +4876,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -4757,37 +5062,44 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -4966,7 +5278,27 @@
     "Crystal Clear",
     "Crystal Legacy",
     "Ambrosia",
-    "Green (Translated)"
+    "Green (Translated)",
+    "Lazarus",
+    "Emerald Seaglass",
+    "SoulGold",
+    "Emerald Imperium",
+    "Epsilon Emerald",
+    "Modern Emerald",
+    "Platinum Emerald",
+    "Super Emerald",
+    "Crestfall",
+    "Dreamstone Mysteries",
+    "RecordKeepers",
+    "Too Many Types 2",
+    "Ceruleum",
+    "Heart and Soul Legends",
+    "RougeRogue",
+    "Elite Redux",
+    "Emerald Rogue",
+    "Journey",
+    "Light and Shadow",
+    "Wild Indigo"
    ],
    "some": [
     "Black",
@@ -4975,8 +5307,8 @@
     "White 2"
    ],
    "without": [
-    "Lazarus",
-    "Emerald Seaglass"
+    "Monomyth",
+    "Fire of Sky"
    ],
    "on": {
     "android": {
@@ -5006,7 +5338,8 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5019,7 +5352,8 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5032,7 +5366,8 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5045,7 +5380,8 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5059,7 +5395,8 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5073,7 +5410,8 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5082,7 +5420,8 @@
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5131,7 +5470,8 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5144,7 +5484,8 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5157,7 +5498,8 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5170,7 +5512,8 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5184,7 +5527,8 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5198,7 +5542,8 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5207,7 +5552,8 @@
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5371,7 +5717,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
@@ -5379,7 +5726,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -5422,13 +5770,17 @@
     "Quetzal",
     "Monomyth",
     "Super Mariomon",
+    "Clover",
+    "FireRed & LeafGreen+",
     "Renegade Platinum",
+    "Platinum Kaizo",
     "Sacred Gold",
     "Storm Silver",
     "Blaze Black 2 Redux",
     "Volt White 2 Redux",
     "Heartfelt Gold",
-    "HG Reloaded"
+    "HG Reloaded",
+    "Wild Indigo"
    ],
    "some": [
     "Platinum",
@@ -5438,7 +5790,9 @@
     "White 2"
    ],
    "without": [
-    "Generation 3 Evolved"
+    "Generation 3 Evolved",
+    "Light and Shadow",
+    "Fire of Sky"
    ],
    "on": {
     "android": {
@@ -5471,7 +5825,8 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5484,7 +5839,8 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5496,7 +5852,8 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5509,7 +5866,8 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5522,7 +5880,8 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5535,18 +5894,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -5586,10 +5949,29 @@
     "Radical Red",
     "Amethyst",
     "Renegade Platinum",
+    "Platinum Kaizo",
     "Sacred Gold",
     "Storm Silver",
     "Blaze Black 2 Redux",
-    "Volt White 2 Redux"
+    "Volt White 2 Redux",
+    "Quetzal",
+    "Moemon Quetzal",
+    "Monomyth",
+    "R.O.W.E.",
+    "Super Mariomon",
+    "Epsilon Emerald",
+    "Pisces",
+    "Platinum Emerald",
+    "Celia's Stupid Romhack",
+    "Team Rocket Dragonsden",
+    "Clover",
+    "Elysium (Part A)",
+    "Elysium (Part B)",
+    "Crystal Advance Redux",
+    "Odyssey",
+    "Let's Go Pikachu / Eevee",
+    "Light and Shadow",
+    "Wild Indigo"
    ],
    "some": [
     "Platinum",
@@ -5630,7 +6012,8 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5643,7 +6026,8 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5655,7 +6039,8 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5668,7 +6053,8 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5681,7 +6067,8 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -5694,18 +6081,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -5843,7 +6234,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
@@ -5851,7 +6243,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -5949,6 +6342,7 @@
     "Black 2",
     "White 2",
     "Renegade Platinum",
+    "Platinum Kaizo",
     "Sacred Gold",
     "Storm Silver",
     "Blaze Black 2 Redux",
@@ -6083,6 +6477,9 @@
     "Ambrosia",
     "Royal Sapphire",
     "Heart and Soul",
+    "Phoenix Red",
+    "FireRed Reignited",
+    "RiverTeal",
     "X / Y",
     "Omega Ruby / Alpha Sapphire",
     "Sun / Moon",
@@ -6215,7 +6612,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
@@ -6223,7 +6621,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -6332,7 +6731,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
@@ -6340,7 +6740,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -6505,7 +6906,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
@@ -6513,7 +6915,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -6592,7 +6995,8 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -6609,7 +7013,8 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -6622,7 +7027,8 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -6639,7 +7045,8 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -6656,7 +7063,8 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -6669,18 +7077,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -6733,10 +7145,12 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "no"
@@ -6747,10 +7161,12 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "no"
@@ -6758,10 +7174,12 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "no"
@@ -6772,10 +7190,12 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "no"
@@ -6786,10 +7206,12 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "no"
@@ -6797,18 +7219,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -6839,7 +7265,45 @@
     "Crystal",
     "Royal Sapphire",
     "Crystal Advance Redux",
-    "Modern Emerald"
+    "Modern Emerald",
+    "Unbound",
+    "Radical Red",
+    "Rhythm",
+    "Azoth",
+    "GS Chronicles",
+    "Sword and Shield Ultimate Plus",
+    "Oops All Eevees!",
+    "Super Dark Worship",
+    "Quetzal",
+    "Moemon Quetzal",
+    "Monomyth",
+    "R.O.W.E.",
+    "Super Mariomon",
+    "Epsilon Emerald",
+    "Pisces",
+    "Team Rocket Dragonsden",
+    "Celia's Stupid Romhack",
+    "Lazarus",
+    "Emerald Imperium",
+    "Emerald Seaglass",
+    "Heart and Soul",
+    "Heart and Soul Legends",
+    "SoulGold",
+    "Wishes of Tomorrow",
+    "Homestead",
+    "Petalburg Dynasty",
+    "Generation 3 Evolved",
+    "Platinum Emerald",
+    "Super Emerald",
+    "Crestfall",
+    "RougeRogue",
+    "Ceruleum",
+    "Dreamstone Mysteries",
+    "RecordKeepers",
+    "Too Many Types 2",
+    "Phoenix Red",
+    "FireRed Reignited",
+    "RiverTeal"
    ],
    "some": [
     "Platinum",
@@ -6852,8 +7316,9 @@
     "Boundless Black 2"
    ],
    "without": [
-    "Unbound",
-    "Amethyst"
+    "Amethyst",
+    "Elite Redux",
+    "Journey"
    ],
    "on": {
     "android": {
@@ -6886,7 +7351,8 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -6898,7 +7364,8 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -6910,7 +7377,8 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -6922,7 +7390,8 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -6934,7 +7403,8 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -6946,18 +7416,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -6986,7 +7460,26 @@
     "Yellow",
     "Gold / Silver",
     "Crystal",
-    "Ambrosia"
+    "Ambrosia",
+    "SoulGold",
+    "Emerald Seaglass",
+    "Emerald Imperium",
+    "Wishes of Tomorrow",
+    "Heart and Soul",
+    "Generation 3 Evolved",
+    "Homestead",
+    "Petalburg Dynasty",
+    "Platinum Emerald",
+    "Super Emerald",
+    "Modern Emerald",
+    "Emerald Legacy",
+    "Pisces",
+    "R.O.W.E.",
+    "Super Mariomon",
+    "RecordKeepers",
+    "Ceruleum",
+    "Too Many Types 2",
+    "Emerald Rogue"
    ],
    "some": [
     "Platinum",
@@ -7028,7 +7521,8 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7040,7 +7534,8 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7052,7 +7547,8 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7064,7 +7560,8 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7076,13 +7573,256 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
       "since": "1.7.2"
      },
      "ds": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    }
+   }
+  },
+  {
+   "id": "mirage-island",
+   "group": "helpers",
+   "label": "MIRAGE ISLAND",
+   "says": "The island off Route 130 is there every day.",
+   "systems": [
+    "gba"
+   ],
+   "manual": "controls.md#mirage-island",
+   "others": "varies",
+   "games": [
+    "Emerald",
+    "Ruby",
+    "Sapphire"
+   ],
+   "on": {
+    "android": {
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "gba": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gba": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "gba": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gba": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gba": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gba": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gba": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
+   "id": "skip-nicknames",
+   "group": "helpers",
+   "label": "SKIP NICKNAMES",
+   "says": "The game doesn't ask for a nickname.",
+   "systems": [
+    "gb",
+    "gba"
+   ],
+   "manual": "controls.md#skip-nicknames",
+   "others": "varies",
+   "games": [
+    "FireRed",
+    "LeafGreen",
+    "Emerald",
+    "Ruby",
+    "Sapphire",
+    "FireRed / Emerald, randomized",
+    "Emerald, MWisBest's RTC + RNG fix",
+    "Red / Blue",
+    "Yellow",
+    "Gold / Silver",
+    "Crystal",
+    "Unbound",
+    "Radical Red",
+    "Gaia",
+    "Odyssey",
+    "Heart and Soul",
+    "Heart and Soul Legends",
+    "Amethyst",
+    "Celia's Stupid Romhack",
+    "Orange Islands",
+    "Ultra Violet",
+    "FireRed Rocket Edition",
+    "Ash Gray",
+    "Let's Go Pikachu / Eevee",
+    "Light Platinum",
+    "Clover",
+    "Elysium (Part A)",
+    "Elysium (Part B)",
+    "Crystal Advance Redux",
+    "Sword and Shield Ultimate Plus",
+    "GS Chronicles",
+    "Rhythm",
+    "Oops All Eevees!",
+    "Super Dark Worship",
+    "Azoth",
+    "FireRed & LeafGreen+",
+    "Pisces",
+    "Platinum Emerald",
+    "Ceruleum",
+    "RecordKeepers",
+    "Generation 3 Evolved",
+    "Journey",
+    "Emerald Kaizo",
+    "Emerald Legacy",
+    "Lazarus",
+    "Emerald Seaglass",
+    "Too Many Types 2",
+    "Glazed",
+    "Emerald Imperium",
+    "Quetzal",
+    "Moemon Quetzal",
+    "Super Mariomon",
+    "Modern Emerald",
+    "Epsilon Emerald",
+    "Elite Redux",
+    "Team Rocket Dragonsden",
+    "Wishes of Tomorrow",
+    "Crestfall",
+    "Homestead",
+    "Dreamstone Mysteries",
+    "Monomyth",
+    "Emerald Rogue",
+    "SoulGold",
+    "R.O.W.E.",
+    "Yellow Legacy",
+    "Red Gen II Graphics",
+    "Yellow Gen II Graphics",
+    "Brown",
+    "Crystal Legacy",
+    "Ambrosia",
+    "Prism"
+   ],
+   "without": [
+    "Petalburg Dynasty",
+    "RougeRogue",
+    "Super Emerald",
+    "PureRed / PureBlue / PureGreen",
+    "Shin Pokémon Red",
+    "Shin Pokémon Blue",
+    "Crystal Clear",
+    "Polished Crystal"
+   ],
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
       "state": "no"
      }
     },
@@ -7171,7 +7911,8 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7188,7 +7929,8 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7201,7 +7943,8 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7218,7 +7961,8 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7235,7 +7979,8 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7248,18 +7993,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -7319,12 +8068,14 @@
     },
     "3ds": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -7354,7 +8105,23 @@
     "Gold / Silver",
     "Crystal",
     "Green (Translated)",
-    "Heart and Soul"
+    "Heart and Soul",
+    "Generation 3 Evolved",
+    "SoulGold",
+    "Super Emerald",
+    "Wishes of Tomorrow",
+    "Emerald Imperium",
+    "Homestead",
+    "Petalburg Dynasty",
+    "Monomyth",
+    "RecordKeepers",
+    "Clover",
+    "Radical Red",
+    "Amethyst",
+    "Emerald Rogue",
+    "Heart and Soul Legends",
+    "Light and Shadow",
+    "Wild Indigo"
    ],
    "some": [
     "Platinum",
@@ -7397,7 +8164,8 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7410,7 +8178,8 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7423,7 +8192,8 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7436,7 +8206,8 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7449,7 +8220,8 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7462,18 +8234,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -7505,7 +8281,9 @@
     "Green (Translated)",
     "Heart and Soul",
     "Dreamstone Mysteries",
-    "Platinum Emerald"
+    "Platinum Emerald",
+    "Generation 3 Evolved",
+    "Heart and Soul Legends"
    ],
    "some": [
     "Platinum",
@@ -7549,7 +8327,8 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7561,7 +8340,8 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7573,7 +8353,8 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7585,7 +8366,8 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7597,7 +8379,8 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
       "state": "yes",
@@ -7609,18 +8392,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -7759,18 +8546,24 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Gold, Silver and Crystal only."
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Gold, Silver and Crystal only."
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -7829,12 +8622,15 @@
     },
     "3ds": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3",
+      "note": "On a New 3DS."
      }
     },
     "vita": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -7902,12 +8698,15 @@
     },
     "3ds": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3",
+      "note": "On a New 3DS."
      }
     },
     "vita": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -7978,12 +8777,15 @@
     },
     "3ds": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3",
+      "note": "On a New 3DS."
      }
     },
     "vita": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -8121,6 +8923,7 @@
     "FireRed / Emerald, randomized",
     "Emerald, MWisBest's RTC + RNG fix",
     "Emerald Kaizo",
+    "RiverTeal",
     "Emerald Legacy",
     "Emerald Imperium",
     "Ultra Violet"
@@ -8568,10 +9371,12 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "yes",
@@ -8584,10 +9389,12 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "no"
@@ -8595,10 +9402,12 @@
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "yes",
@@ -8611,10 +9420,12 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "yes",
@@ -8627,10 +9438,12 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "yes",
@@ -8639,10 +9452,14 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3",
+      "note": "On a New 3DS, with its C-stick."
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3",
+      "note": "On a New 3DS, with its C-stick."
      }
     },
     "vita": {
@@ -8709,12 +9526,14 @@
     },
     "3ds": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -8944,6 +9763,134 @@
      "gba": {
       "state": "yes",
       "since": "1.7.2"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
+   "id": "hud-fade",
+   "group": "screen",
+   "label": "FADE WHILE WALKING",
+   "says": "The HUD turns see-through as you walk, and a tap brings it back.",
+   "systems": [
+    "gb",
+    "gba",
+    "ds",
+    "3ds"
+   ],
+   "manual": "hud.md#fade-while-walking",
+   "needs": "companion",
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
      }
     },
     "vita": {
@@ -9701,18 +10648,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -9836,18 +10787,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.0"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.0"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      }
     }
    }
@@ -9897,82 +10852,104 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -10380,7 +11357,8 @@
     },
     "switch": {
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -11236,12 +12214,18 @@
    "label": "SAVE EDITOR",
    "says": "Edit a save within the game's own rules, backed up first.",
    "systems": [
+    "gb",
     "gba",
-    "ds"
+    "ds",
+    "3ds"
    ],
    "manual": "save-trade.md#save-editor",
    "others": "no",
    "games": [
+    "Red / Blue",
+    "Yellow",
+    "Gold / Silver",
+    "Crystal",
     "FireRed",
     "LeafGreen",
     "Emerald",
@@ -11257,6 +12241,10 @@
     "White",
     "Black 2",
     "White 2",
+    "X / Y",
+    "Omega Ruby / Alpha Sapphire",
+    "Sun / Moon",
+    "Ultra Sun / Ultra Moon",
     "Unbound",
     "Radical Red",
     "Gaia",
@@ -11270,9 +12258,11 @@
     "Clover",
     "Elysium (Part A)",
     "Elysium (Part B)",
+    "Phoenix Red",
     "Sword and Shield Ultimate Plus",
     "GS Chronicles",
     "Emerald Kaizo",
+    "RiverTeal",
     "Emerald Legacy",
     "Lazarus",
     "Emerald Seaglass",
@@ -11284,6 +12274,8 @@
     "Sacred Gold",
     "Storm Silver",
     "Renegade Platinum",
+    "Platinum Kaizo",
+    "Platinum Reforged",
     "Blaze Black",
     "Volt White",
     "Blaze Black 2 Redux",
@@ -11295,14 +12287,27 @@
    ],
    "on": {
     "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes"
      },
      "ds": {
       "state": "yes"
+     },
+     "3ds": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Sun, Moon, Ultra Sun and Ultra Moon saves can only be looked at."
      }
     },
     "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.0"
@@ -11313,6 +12318,10 @@
      }
     },
     "linux-pc": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.6.2"
@@ -11320,9 +12329,16 @@
      "ds": {
       "state": "yes",
       "since": "1.7.1"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "linux-handheld": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.6.2"
@@ -11333,6 +12349,10 @@
      }
     },
     "windows": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.6.2"
@@ -11340,9 +12360,16 @@
      "ds": {
       "state": "yes",
       "since": "1.7.1"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "mac": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.2"
@@ -11350,9 +12377,16 @@
      "ds": {
       "state": "yes",
       "since": "1.7.2"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "switch": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.1"
@@ -11363,14 +12397,611 @@
      }
     },
     "3ds": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes"
      }
     },
     "vita": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.2"
+     }
+    }
+   }
+  },
+  {
+   "id": "wonder-cards",
+   "group": "saves",
+   "label": "WONDER CARDS",
+   "says": "Put a Wonder Card file of your own in a DS save.",
+   "systems": [
+    "ds"
+   ],
+   "manual": "save-trade.md#wonder-cards",
+   "others": "no",
+   "games": [
+    "Diamond / Pearl",
+    "Platinum",
+    "HeartGold",
+    "SoulSilver",
+    "Black",
+    "White",
+    "Black 2",
+    "White 2"
+   ],
+   "on": {
+    "android": {
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "ds": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "ds": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "ds": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "ds": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "ds": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
+   "id": "journey",
+   "group": "saves",
+   "label": "JOURNEY",
+   "says": "Bosses beaten, Day Care, roaming Pokémon and Hall of Fame in a save.",
+   "systems": [
+    "gb",
+    "gba",
+    "ds",
+    "3ds"
+   ],
+   "manual": "save-trade.md#journey",
+   "others": "no",
+   "games": [
+    "Red / Blue",
+    "Yellow",
+    "Gold / Silver",
+    "Crystal",
+    "FireRed",
+    "LeafGreen",
+    "Emerald",
+    "Ruby",
+    "Sapphire",
+    "FireRed / Emerald, randomized",
+    "Emerald, MWisBest's RTC + RNG fix",
+    "Diamond / Pearl",
+    "Platinum",
+    "HeartGold",
+    "SoulSilver",
+    "Black",
+    "White",
+    "Black 2",
+    "White 2",
+    "X / Y",
+    "Omega Ruby / Alpha Sapphire",
+    "Sun / Moon",
+    "Ultra Sun / Ultra Moon"
+   ],
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Day Care and Hall of Fame only, in X, Y, Omega Ruby and Alpha Sapphire."
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
+   "id": "memory-link",
+   "group": "saves",
+   "label": "MEMORY LINK",
+   "says": "Link a Black or White save to a Black 2 or White 2 one, for its flashbacks.",
+   "systems": [
+    "ds"
+   ],
+   "manual": "save-trade.md#memory-link",
+   "others": "no",
+   "games": [
+    "Black 2",
+    "White 2"
+   ],
+   "on": {
+    "android": {
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "ds": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "ds": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "ds": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "ds": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "ds": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
+   "id": "set-text",
+   "group": "saves",
+   "label": "SETS AS TEXT AND CHECK",
+   "says": "Copy a Pokémon as Showdown text, paste a set, and check what's in it.",
+   "systems": [
+    "gb",
+    "gba",
+    "ds",
+    "3ds"
+   ],
+   "manual": "save-trade.md#sets-as-text",
+   "others": "no",
+   "games": [
+    "Red / Blue",
+    "Yellow",
+    "Gold / Silver",
+    "Crystal",
+    "FireRed",
+    "LeafGreen",
+    "Emerald",
+    "Ruby",
+    "Sapphire",
+    "FireRed / Emerald, randomized",
+    "Emerald, MWisBest's RTC + RNG fix",
+    "Diamond / Pearl",
+    "Platinum",
+    "HeartGold",
+    "SoulSilver",
+    "Black",
+    "White",
+    "Black 2",
+    "White 2",
+    "X / Y",
+    "Omega Ruby / Alpha Sapphire",
+    "Sun / Moon",
+    "Ultra Sun / Ultra Moon",
+    "Unbound",
+    "Radical Red",
+    "Gaia",
+    "Heart and Soul",
+    "Amethyst",
+    "Orange Islands",
+    "Ultra Violet",
+    "FireRed Rocket Edition",
+    "Ash Gray",
+    "Let's Go Pikachu / Eevee",
+    "Clover",
+    "Elysium (Part A)",
+    "Elysium (Part B)",
+    "Phoenix Red",
+    "Sword and Shield Ultimate Plus",
+    "GS Chronicles",
+    "Emerald Kaizo",
+    "RiverTeal",
+    "Emerald Legacy",
+    "Lazarus",
+    "Emerald Seaglass",
+    "Too Many Types 2",
+    "Glazed",
+    "Dreamstone Mysteries",
+    "Origin HeartGold",
+    "Heartfelt Gold",
+    "Sacred Gold",
+    "Storm Silver",
+    "Renegade Platinum",
+    "Platinum Kaizo",
+    "Platinum Reforged",
+    "Blaze Black",
+    "Volt White",
+    "Blaze Black 2 Redux",
+    "Volt White 2 Redux"
+   ],
+   "some": [
+    "SoulGold",
+    "Wishes of Tomorrow"
+   ],
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Sun, Moon, Ultra Sun and Ultra Moon Pokémon can be copied and checked, not changed."
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
+   "id": "save-view",
+   "group": "saves",
+   "label": "LOOK AT A SAVE",
+   "says": "Look through a Brilliant Diamond or Shining Pearl save from a file. It's never changed.",
+   "systems": [
+    "gb",
+    "gba",
+    "ds",
+    "3ds"
+   ],
+   "manual": "save-trade.md#look-at-a-save",
+   "needs": "nothing",
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
      }
     }
    }
@@ -11381,12 +13012,18 @@
    "label": "TRADE SAVES",
    "says": "Trade between two of your own saves.",
    "systems": [
+    "gb",
     "gba",
-    "ds"
+    "ds",
+    "3ds"
    ],
    "manual": "save-trade.md#trade-between-saves",
    "others": "no",
    "games": [
+    "Red / Blue",
+    "Yellow",
+    "Gold / Silver",
+    "Crystal",
     "FireRed",
     "LeafGreen",
     "Emerald",
@@ -11402,6 +13039,10 @@
     "White",
     "Black 2",
     "White 2",
+    "X / Y",
+    "Omega Ruby / Alpha Sapphire",
+    "Sun / Moon",
+    "Ultra Sun / Ultra Moon",
     "Unbound",
     "Radical Red",
     "Gaia",
@@ -11415,9 +13056,11 @@
     "Clover",
     "Elysium (Part A)",
     "Elysium (Part B)",
+    "Phoenix Red",
     "Sword and Shield Ultimate Plus",
     "GS Chronicles",
     "Emerald Kaizo",
+    "RiverTeal",
     "Emerald Legacy",
     "Lazarus",
     "Emerald Seaglass",
@@ -11429,6 +13072,8 @@
     "Sacred Gold",
     "Storm Silver",
     "Renegade Platinum",
+    "Platinum Kaizo",
+    "Platinum Reforged",
     "Blaze Black",
     "Volt White",
     "Blaze Black 2 Redux",
@@ -11440,14 +13085,27 @@
    ],
    "on": {
     "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes"
      },
      "ds": {
       "state": "yes"
+     },
+     "3ds": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "X, Y, Omega Ruby and Alpha Sapphire."
      }
     },
     "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.0"
@@ -11458,6 +13116,10 @@
      }
     },
     "linux-pc": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.6.2"
@@ -11465,9 +13127,16 @@
      "ds": {
       "state": "yes",
       "since": "1.7.1"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "linux-handheld": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.6.2"
@@ -11478,6 +13147,10 @@
      }
     },
     "windows": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.6.2"
@@ -11485,9 +13158,16 @@
      "ds": {
       "state": "yes",
       "since": "1.7.1"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "mac": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.2"
@@ -11495,9 +13175,16 @@
      "ds": {
       "state": "yes",
       "since": "1.7.2"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "switch": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.1"
@@ -11508,11 +13195,19 @@
      }
     },
     "3ds": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes"
      }
     },
     "vita": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.2"
@@ -11526,10 +13221,221 @@
    "label": "MISSING",
    "says": "What your Pokédex still lacks, and which of your saves has it.",
    "systems": [
+    "gb",
+    "gba",
+    "ds",
+    "3ds"
+   ],
+   "manual": "save-trade.md#trainer-pokédex-and-event-tickets",
+   "others": "no",
+   "games": [
+    "Red / Blue",
+    "Yellow",
+    "Gold / Silver",
+    "Crystal",
+    "FireRed",
+    "LeafGreen",
+    "Emerald",
+    "Ruby",
+    "Sapphire",
+    "FireRed / Emerald, randomized",
+    "Emerald, MWisBest's RTC + RNG fix",
+    "Diamond / Pearl",
+    "Platinum",
+    "HeartGold",
+    "SoulSilver",
+    "Black",
+    "White",
+    "Black 2",
+    "White 2",
+    "X / Y",
+    "Omega Ruby / Alpha Sapphire",
+    "Sun / Moon",
+    "Ultra Sun / Ultra Moon",
+    "Unbound",
+    "Radical Red",
+    "Gaia",
+    "Heart and Soul",
+    "Amethyst",
+    "Orange Islands",
+    "Ultra Violet",
+    "FireRed Rocket Edition",
+    "Ash Gray",
+    "Let's Go Pikachu / Eevee",
+    "Clover",
+    "Elysium (Part A)",
+    "Elysium (Part B)",
+    "Phoenix Red",
+    "Sword and Shield Ultimate Plus",
+    "GS Chronicles",
+    "Emerald Kaizo",
+    "RiverTeal",
+    "Emerald Legacy",
+    "Lazarus",
+    "Emerald Seaglass",
+    "Too Many Types 2",
+    "Glazed",
+    "Dreamstone Mysteries",
+    "Origin HeartGold",
+    "Heartfelt Gold",
+    "Sacred Gold",
+    "Storm Silver",
+    "Renegade Platinum",
+    "Platinum Kaizo",
+    "Platinum Reforged",
+    "Blaze Black",
+    "Volt White",
+    "Blaze Black 2 Redux",
+    "Volt White 2 Redux"
+   ],
+   "some": [
+    "SoulGold",
+    "Wishes of Tomorrow"
+   ],
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.6.0"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.6.0"
+     },
+     "3ds": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "X, Y, Omega Ruby and Alpha Sapphire. Sun, Moon and the Ultra games only show what's missing."
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.0"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.0"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.6.2"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.1"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.6.2"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.1"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.6.2"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.1"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.2"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.2"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.1"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.1"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.2"
+     }
+    }
+   }
+  },
+  {
+   "id": "vault",
+   "group": "saves",
+   "label": "VAULT",
+   "says": "Pokémon in boxes of your own outside every game, to take to another one later.",
+   "systems": [
     "gba",
     "ds"
    ],
-   "manual": "save-trade.md#trainer-pokédex-and-event-tickets",
+   "manual": "vault.md",
    "others": "no",
    "games": [
     "FireRed",
@@ -11560,9 +13466,11 @@
     "Clover",
     "Elysium (Part A)",
     "Elysium (Part B)",
+    "Phoenix Red",
     "Sword and Shield Ultimate Plus",
     "GS Chronicles",
     "Emerald Kaizo",
+    "RiverTeal",
     "Emerald Legacy",
     "Lazarus",
     "Emerald Seaglass",
@@ -11574,6 +13482,8 @@
     "Sacred Gold",
     "Storm Silver",
     "Renegade Platinum",
+    "Platinum Kaizo",
+    "Platinum Reforged",
     "Blaze Black",
     "Volt White",
     "Blaze Black 2 Redux",
@@ -11587,82 +13497,69 @@
     "android": {
      "gba": {
       "state": "yes",
-      "since": "1.6.0"
+      "since": "1.7.3"
      },
      "ds": {
       "state": "yes",
-      "since": "1.6.0"
+      "since": "1.7.3"
      }
     },
     "ios": {
      "gba": {
-      "state": "yes",
-      "since": "1.7.0"
+      "state": "no"
      },
      "ds": {
-      "state": "yes",
-      "since": "1.7.0"
+      "state": "no"
      }
     },
     "linux-pc": {
      "gba": {
-      "state": "yes",
-      "since": "1.6.2"
+      "state": "no"
      },
      "ds": {
-      "state": "yes",
-      "since": "1.7.1"
+      "state": "no"
      }
     },
     "linux-handheld": {
      "gba": {
-      "state": "yes",
-      "since": "1.6.2"
+      "state": "no"
      },
      "ds": {
-      "state": "yes",
-      "since": "1.7.1"
+      "state": "no"
      }
     },
     "windows": {
      "gba": {
-      "state": "yes",
-      "since": "1.6.2"
+      "state": "no"
      },
      "ds": {
-      "state": "yes",
-      "since": "1.7.1"
+      "state": "no"
      }
     },
     "mac": {
      "gba": {
-      "state": "yes",
-      "since": "1.7.2"
+      "state": "no"
      },
      "ds": {
-      "state": "yes",
-      "since": "1.7.2"
+      "state": "no"
      }
     },
     "switch": {
      "gba": {
-      "state": "yes",
-      "since": "1.7.1"
+      "state": "no"
      },
      "ds": {
-      "state": "yes",
-      "since": "1.7.1"
+      "state": "no"
      }
     },
     "3ds": {
      "gba": {
-      "state": "yes"
+      "state": "no"
      }
     },
     "vita": {
      "gba": {
-      "state": "yes",
-      "since": "1.7.2"
+      "state": "no"
      }
     }
    }
@@ -11673,12 +13570,18 @@
    "label": "COLLECTION",
    "says": "Every Pokémon in every save, in one list.",
    "systems": [
+    "gb",
     "gba",
-    "ds"
+    "ds",
+    "3ds"
    ],
    "manual": "save-trade.md#collection",
    "others": "no",
    "games": [
+    "Red / Blue",
+    "Yellow",
+    "Gold / Silver",
+    "Crystal",
     "FireRed",
     "LeafGreen",
     "Emerald",
@@ -11694,6 +13597,10 @@
     "White",
     "Black 2",
     "White 2",
+    "X / Y",
+    "Omega Ruby / Alpha Sapphire",
+    "Sun / Moon",
+    "Ultra Sun / Ultra Moon",
     "Unbound",
     "Radical Red",
     "Gaia",
@@ -11707,9 +13614,11 @@
     "Clover",
     "Elysium (Part A)",
     "Elysium (Part B)",
+    "Phoenix Red",
     "Sword and Shield Ultimate Plus",
     "GS Chronicles",
     "Emerald Kaizo",
+    "RiverTeal",
     "Emerald Legacy",
     "Lazarus",
     "Emerald Seaglass",
@@ -11721,6 +13630,8 @@
     "Sacred Gold",
     "Storm Silver",
     "Renegade Platinum",
+    "Platinum Kaizo",
+    "Platinum Reforged",
     "Blaze Black",
     "Volt White",
     "Blaze Black 2 Redux",
@@ -11732,6 +13643,10 @@
    ],
    "on": {
     "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.6.0"
@@ -11739,9 +13654,17 @@
      "ds": {
       "state": "yes",
       "since": "1.6.0"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.0"
@@ -11752,6 +13675,10 @@
      }
     },
     "linux-pc": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.1"
@@ -11759,9 +13686,16 @@
      "ds": {
       "state": "yes",
       "since": "1.7.1"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "linux-handheld": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.1"
@@ -11772,6 +13706,10 @@
      }
     },
     "windows": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.1"
@@ -11779,9 +13717,16 @@
      "ds": {
       "state": "yes",
       "since": "1.7.1"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "mac": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.2"
@@ -11789,9 +13734,16 @@
      "ds": {
       "state": "yes",
       "since": "1.7.2"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "switch": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
       "state": "yes",
       "since": "1.7.1"
@@ -11802,13 +13754,23 @@
      }
     },
     "3ds": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -12132,18 +14094,26 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3",
+      "note": "BPS patches only."
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3",
+      "note": "BPS patches only."
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3",
+      "note": "BPS patches only."
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3",
+      "note": "BPS patches only."
      }
     }
    }
@@ -12383,7 +14353,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
@@ -12391,7 +14362,8 @@
       "state": "no"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -12403,7 +14375,8 @@
    "says": "GameShark, Action Replay and CodeBreaker codes.",
    "systems": [
     "gba",
-    "ds"
+    "ds",
+    "3ds"
    ],
    "manual": "cheats.md",
    "needs": "nothing",
@@ -12414,6 +14387,10 @@
      },
      "ds": {
       "state": "yes"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "ios": {
@@ -12434,6 +14411,9 @@
      "ds": {
       "state": "yes",
       "since": "1.7.2"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "linux-handheld": {
@@ -12453,6 +14433,9 @@
      "ds": {
       "state": "yes",
       "since": "1.7.2"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "mac": {
@@ -12463,6 +14446,9 @@
      "ds": {
       "state": "yes",
       "since": "1.7.2"
+     },
+     "3ds": {
+      "state": "no"
      }
     },
     "switch": {
@@ -12539,7 +14525,8 @@
     },
     "linux-pc": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "no"
@@ -12547,7 +14534,8 @@
     },
     "linux-handheld": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "no"
@@ -12555,7 +14543,8 @@
     },
     "windows": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "no"
@@ -12563,7 +14552,8 @@
     },
     "mac": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "no"
@@ -12571,7 +14561,8 @@
     },
     "switch": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
       "state": "no"
@@ -12579,12 +14570,14 @@
     },
     "3ds": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -12637,82 +14630,104 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      }
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      }
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      }
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      }
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.2"
      }
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -12816,6 +14831,274 @@
      "3ds": {
       "state": "yes",
       "since": "1.7.2"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
+   "id": "add-to-steam",
+   "group": "saves",
+   "label": "ADD TO STEAM",
+   "says": "Your games in your Steam library, with their covers.",
+   "systems": [
+    "gb",
+    "gba",
+    "ds",
+    "3ds"
+   ],
+   "manual": "linux.md#add-a-game-to-steam",
+   "needs": "nothing",
+   "on": {
+    "android": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
+   "id": "discord-status",
+   "group": "saves",
+   "label": "DISCORD STATUS",
+   "says": "Your Discord profile shows the game you're playing.",
+   "systems": [
+    "gb",
+    "gba",
+    "ds",
+    "3ds"
+   ],
+   "manual": "discord-status.md",
+   "needs": "nothing",
+   "on": {
+    "android": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "switch": {
@@ -13030,66 +15313,84 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "3ds": {
@@ -13158,66 +15459,102 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      }
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      }
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      }
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      }
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      },
      "ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "From the game list, without a preview or HOME."
      }
     },
     "3ds": {
@@ -13286,66 +15623,102 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      }
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      }
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      }
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      }
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      },
      "ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Pictures behind the game list and the companion; no themes or fonts of your own."
      }
     },
     "3ds": {
@@ -13475,6 +15848,146 @@
     },
     "switch": {
      "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "yes"
+     },
+     "gba": {
+      "state": "yes"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
+   "id": "web-companion",
+   "group": "look",
+   "label": "WEB COMPANION",
+   "says": "The companion in a browser on a phone, tablet or computer on the same network.",
+   "systems": [
+    "gb",
+    "gba",
+    "ds",
+    "3ds"
+   ],
+   "manual": "companion.md#the-companion-in-a-browser",
+   "needs": "companion",
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.0"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.0"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.0"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.0"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.0"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.0"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.0"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.0"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.0"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.2"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.2"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.2"
+     },
+     "3ds": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
       "state": "no"
      },
      "gba": {
@@ -13486,10 +15999,10 @@
     },
     "3ds": {
      "gb": {
-      "state": "yes"
+      "state": "no"
      },
      "gba": {
-      "state": "yes"
+      "state": "no"
      }
     },
     "vita": {
@@ -14213,18 +16726,22 @@
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -14271,6 +16788,9 @@
     "Pokémon Petalburg Dynasty|v1.9.1",
     "Pokémon RougeRogue",
     "Pokémon Super Emerald",
+    "Pokémon Light and Shadow",
+    "Pokémon Fire of Sky",
+    "Pokémon Wild Indigo",
     "Pokémon Wishes of Tomorrow|v1.3.0",
     "Pokémon Wishes of Tomorrow|v1.3.2"
    ]
@@ -14311,12 +16831,15 @@
     "Pokémon Crestfall|v2.0.0",
     "Pokémon Emerald Ex",
     "Pokémon Emerald Rogue (Vanilla)",
+    "Pokémon FireRed Reignited|v2.19.5",
     "Pokémon Emerald, MWisBest's RTC + RNG fix",
     "Pokémon Generation 3 Evolved|v1.1.6",
     "Pokémon Heart & Soul (Deutsch)",
     "Pokémon Mercury",
     "Pokémon Petalburg Dynasty|v1.11.1",
+    "Pokémon Phoenix Red",
     "Pokémon Quetzal (Deutsch v0.17)",
+    "Pokémon RiverTeal",
     "Pokémon Royal Sapphire|v1.7",
     "Pokémon SoulGold (Deutsch Alpha 1)",
     "Pokémon Green (Translated)",
@@ -14399,9 +16922,19 @@
      "zoom",
      "look-around"
     ],
+    "later": {
+     "1.7.3": [
+      "dex",
+      "map",
+      "fly",
+      "flight-area"
+     ]
+    },
     "without": {
      "linux-handheld": [
-      "pc"
+      "pc",
+      "fly",
+      "flight-area"
      ]
     }
    }

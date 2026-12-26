@@ -8,6 +8,8 @@ interface StoredCompanionSettings {
     val quickMenuStyle: QuickMenuStyle get() = QuickMenuStyle.RING
     fun setQuickMenuStyle(style: QuickMenuStyle) {}
     val quickMenuLabels: Boolean get() = true
+    /** The menu's size as it last came up with LABELS as they are now ([com.pokedaisy.app.Prefs.quickMenuRoom]). */
+    val quickMenuRoom: QuickMenuRoom? get() = null
     fun setQuickMenuLabels(on: Boolean) {}
     /** Fast-forward speed cap. 0 = unlimited. */
     val ffMaxSpeed: Float
@@ -55,6 +57,12 @@ interface StoredCompanionSettings {
     /** EASY FISHING - see [com.pokedaisy.app.Prefs.easyFishing]. Off by default. */
     val easyFishing: Boolean get() = false
     fun setEasyFishing(on: Boolean) {}
+    /** MIRAGE ISLAND - see [com.pokedaisy.app.Prefs.mirageIsland]. Off by default. */
+    val mirageIsland: Boolean get() = false
+    fun setMirageIsland(on: Boolean) {}
+    /** SKIP NICKNAMES - see [com.pokedaisy.app.Prefs.skipNicknames]. Off by default. */
+    val skipNicknames: Boolean get() = false
+    fun setSkipNicknames(on: Boolean) {}
     /** RUNNING SHOES (a Game Boy game): B held while walking moves at the bike's speed. Off by default. */
     val runningShoes: Boolean get() = false
     fun setRunningShoes(on: Boolean) {}
@@ -208,6 +216,9 @@ interface StoredCompanionSettings {
      * the rest open from the MORE tab. See [Prefs.companionTabs]. */
     val companionTabs: List<String>
     fun setCompanionTabs(tabs: List<String>)
+    /** TYPES' chart in a game whose own the companion doesn't have ([com.pokedaisy.app.companion.data.StandardChart]). */
+    val standardTypeChart: com.pokedaisy.app.companion.data.StandardChart get() = com.pokedaisy.app.companion.data.StandardChart.GEN6
+    fun setStandardTypeChart(chart: com.pokedaisy.app.companion.data.StandardChart) {}
     /** SETTINGS > HOME TAB: the HOME tab's cards, in order (ids, [HomeCard]) - see [com.pokedaisy.app.Prefs.homeCards]. */
     val homeCards: List<String> get() = HomeTab.DEFAULT_CARDS
     fun setHomeCards(cards: List<String>) {}

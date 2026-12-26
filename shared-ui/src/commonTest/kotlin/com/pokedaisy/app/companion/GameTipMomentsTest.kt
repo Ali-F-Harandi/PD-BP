@@ -46,6 +46,17 @@ class GameTipMomentsTest {
         assertEquals(TipId.FLY, tips.next())
     }
 
+    @Test fun aLongTalkOffersTheVoiceOnce() {
+        val tips = scheduler(TipId.READ_ALOUD)
+        val moments = GameTipMoments()
+        moments.observe(field, mapOpen = false, tips)
+        assertNull(tips.next())
+        moments.longTalk = true
+        moments.observe(field, mapOpen = false, tips)
+        assertEquals(TipId.READ_ALOUD, tips.next())
+        assertEquals(false, moments.longTalk)
+    }
+
     private fun scheduler(tip: TipId) = TipScheduler(object : TipStore {
         override var fieldMillis = TipScheduler.FIRST_TIP_AFTER
         override var lastClosedAt = -1L

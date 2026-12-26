@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_FEMALE
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_MALE
@@ -83,7 +84,7 @@ private const val DRAGGED_SLOT_SCALE = 1.06f
 fun PartyScreen(party: List<MonView>, onMonClick: (MonView) -> Unit, onSwap: ((Int, Int) -> Unit)? = null) {
     PartyGrid(party, selected = 0, onSlotClick = onMonClick, onDragSwap = onSwap) { mon ->
         // NUZLOCKE: a Pokémon that fainted once carries a gravestone beside what it holds.
-        val dead = com.pokedaisy.app.companion.Nuzlocke.isDead(mon.personality)
+        val dead = com.pokedaisy.app.companion.Nuzlocke.isDead(mon.personality, mon.species)
         if (mon.heldItemId != 0 || dead) Row(
             Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -137,7 +138,7 @@ fun PartyGrid(
     // FireRed/Emerald, Heart and Soul and the CFRU hacks get the game's own party-slot look
     // (drawn from the game's own data); every other game - or one whose art no
     // ROM has supplied yet (RomArt) - gets a FireRed-like slot drawn from a [PartyPalette].
-    val gameStyle = partySlotStyleFor(activeGame)?.takeIf { rememberPartySlotAssets(it) != null }
+    val gameStyle = (if (OptionColors.contrast) null else partySlotStyleFor(activeGame))?.takeIf { rememberPartySlotAssets(it) != null }
     val palette = partyPaletteFor(activeGame)
     // The D-pad's slot (the companion's window): it takes the game's selected look, like the game's own cursor.
     var focused by remember { mutableStateOf(-1) }
@@ -528,6 +529,26 @@ private fun flatSlot(outline: Color, fill: Color, text: Color? = null) =
     PartySlotColors(outline, fill, fill, fill, text = text, textShadow = if (text != null) Color.Transparent else null)
 
 /**
+ * Pokémon Fire of Sky (headless, its party screen: the cursor's Pokémon in a sandy card, the rest round it over brown checks):
+ * its card's and its egg card's colours on FireRed's slot, the cursor's orange line.
+ */
+val FireOfSkyPartyPalette = FireRedPartyPalette.copy(
+    normal = PartySlotColors(Color(0xFF312929), Color(0xFFBD9484), Color(0xFF8C635A), Color(0xFF73635A)),
+    selected = PartySlotColors(Color(0xFFF77B42), Color(0xFFE7C6BD), Color(0xFFB5948C), Color(0xFF8C635A)),
+    empty = flatSlot(Color(0xFF312929), Color(0xFF4A3942)),
+)
+
+/**
+ * Pokémon Wild Indigo (headless, its party screen): white pills with black text over a night sky, the cursor's black with
+ * white text.
+ */
+val WildIndigoPartyPalette = FireRedPartyPalette.copy(
+    normal = PartySlotColors(Color(0xFFD6D6CE), Color.White, Color.White, Color.White, text = Color(0xFF101010), textShadow = Color(0xFFD6D6CE)),
+    selected = PartySlotColors(Color(0xFF6B52CE), Color.Black, Color.Black, Color.Black, text = Color.White, textShadow = Color(0xFF5A5A5A)),
+    empty = flatSlot(Color(0xFF292963), Color(0xFF212142)),
+)
+
+/**
  * Pokémon Yellow (Game Boy): the GBC party menu's few colours - black text and frames
  * on white, no shadows, the HP bar's GBC green / orange / red on white (pokeyellow's
  * CGB PAL_GREENBAR / YELLOWBAR / REDBAR) - and no Poké Ball (Gen 1 draws none). The
@@ -554,6 +575,16 @@ private val YellowPartyPaletteLight = yellowPartyPalette(G1_BLACK, Color.White, 
 // Dark mode: the menu turned round like OptionColors' Gen 1 windows - light lines and text on black.
 private val YellowPartyPaletteNight = yellowPartyPalette(Color(0xFFE8E8E8), Color(0xFF181818), Color(0xFF3A3A3A))
 val YellowPartyPalette: PartyPalette get() = if (OptionColors.dark) YellowPartyPaletteNight else YellowPartyPaletteLight
+
+/** HIGH CONTRAST's slots for every game: the Game Boy menus' boxes in the menus' own ink and paper, with an HP bar that shows on it. */
+private fun contrastPartyPalette(dark: Boolean): PartyPalette = contrastPalettes.getOrPut(dark) {
+    val contrast = com.pokedaisy.app.companion.ui.theme.HighContrast
+    fun bar(day: Long, night: Long) = Color(if (dark) night else day).let { HpBarColors(it, it) }
+    yellowPartyPalette(contrast.ink(dark), contrast.paper(dark), contrast.colors(dark, false).rowSelected).copy(
+        hpGreen = bar(0xFF007A1E, 0xFF30E060), hpYellow = bar(0xFF9A5B00, 0xFFFFC800), hpRed = bar(0xFFC00000, 0xFFFF6A5C),
+    )
+}
+private val contrastPalettes = HashMap<Boolean, PartyPalette>()
 
 /**
  * Pokémon Crystal (Game Boy Color): Yellow's black-on-white slots with Crystal's own party-menu HP bar,
@@ -694,7 +725,7 @@ val PlatinumPartyPalette = FireRedPartyPalette.copy(
 )
 
 /** The generic slot's palette for [game] - add a palette here to restyle a game. */
-fun partyPaletteFor(game: GameKind): PartyPalette = when (game) {
+fun partyPaletteFor(game: GameKind): PartyPalette = if (OptionColors.contrast) contrastPartyPalette(OptionColors.dark) else when (game) {
     GameKind.FIRERED -> if (com.pokedaisy.app.companion.data.runningGhostGrey) GhostGreyPartyPalette else FireRedPartyPalette
     GameKind.EMERALD_ROGUE -> RoguePartyPalette
     GameKind.GAIA -> GaiaPartyPalette
@@ -716,6 +747,8 @@ fun partyPaletteFor(game: GameKind): PartyPalette = when (game) {
     // Dreamstone Mysteries' party grid is Imperium's, colour for colour (sampled headless: boxes, cursor, empty slots).
     GameKind.DREAMSTONE -> ImperiumPartyPalette
     GameKind.MONOMYTH -> MonomythPartyPalette
+    GameKind.FIRE_OF_SKY -> FireOfSkyPartyPalette
+    GameKind.WILD_INDIGO -> WildIndigoPartyPalette
     GameKind.SWORD_SHIELD -> SwordShieldPartyPalette
     GameKind.MARIOMON -> MariomonPartyPalette
     GameKind.HEARTGOLD, GameKind.SOULSILVER -> HeartGoldPartyPalette
@@ -807,6 +840,8 @@ fun partySlotStyleFor(game: GameKind): PartySlotStyle? = when (game) {
     GameKind.WISHES -> EliteReduxPartyStyle
     // Emerald Ex's party menu is Emerald's slots and list in mixed case (headless, its battle party screen).
     GameKind.EMERALD_EX -> EliteReduxPartyStyle
+    // So is Light and Shadow's, on its olive stripes (Theme's backdropColors).
+    GameKind.LIGHT_AND_SHADOW -> EliteReduxPartyStyle
     GameKind.HEART_AND_SOUL, GameKind.HNS_LEGENDS -> HeartAndSoulPartyStyle
     // Unbound FR redrew "HP" / "Lv" as "PV" / "N." and its status icons (GitHub #227): its own art, English's layout.
     GameKind.UNBOUND -> if (romGameCode == com.pokedaisy.app.companion.data.UNBOUND_FR_TEXT) UnboundFrPartyStyle else UnboundPartyStyle
@@ -1228,7 +1263,7 @@ internal fun StatusChip(status: String, u: Int, m: GbaTextMetrics, modifier: Mod
             .padding(horizontal = dp * 3),
         contentAlignment = Alignment.Center,
     ) {
-        GbaText(status, Color.White, lerp(color, Color.Black, 0.5f), m)
+        GbaText(com.pokedaisy.app.companion.i18n.statusTag(status), com.pokedaisy.app.companion.TextShadows.ink(Color.White, color), lerp(color, Color.Black, 0.5f), m)
     }
 }
 
@@ -1337,6 +1372,17 @@ private fun DrawScope.drawHpBar(g: SlotGeometry, p: PartyPalette, hp: Int, maxHp
 
 /** [bitmap] rows with each character colored by [palette] (others transparent), [cell] px per pixel. */
 internal fun DrawScope.drawPixelBitmap(bitmap: List<String>, palette: Map<Char, Color>, x: Float, y: Float, cell: Float) {
+    val img = pixelArtBitmap(bitmap, palette)
+    if (img != null && cell > 0f) {
+        val cols = bitmap.maxOf { it.length }
+        drawImage(
+            img,
+            dstOffset = IntOffset(x.roundToInt(), y.roundToInt()),
+            dstSize = IntSize((cols * cell).roundToInt(), (bitmap.size * cell).roundToInt()),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+        )
+        return
+    }
     bitmap.forEachIndexed { row, line ->
         line.forEachIndexed { col, ch ->
             palette[ch]?.let { drawRect(it, Offset(x + col * cell, y + row * cell), Size(cell, cell)) }

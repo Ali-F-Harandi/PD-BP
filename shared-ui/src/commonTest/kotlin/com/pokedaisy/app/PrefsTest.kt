@@ -52,13 +52,19 @@ class PrefsTest {
     }
 
     @Test fun homeComesFirstOnAPickSavedBeforeItAndStaysOffOnceTakenOff() {
+        // A full bar picked (six): HOME first, the last one goes under MORE.
+        val full = Prefs(Store(mutableMapOf("companion_tabs" to "PARTY,DEX,MAP,ITEMS,GUIDE,STATES")))
+        assertEquals(listOf("HOME", "PARTY", "DEX", "MAP", "ITEMS", "GUIDE"), full.companionTabs)
+        // Five picked: HOME first, all five kept beside it.
         val store = Store(mutableMapOf("companion_tabs" to "PARTY,DEX,MAP,ITEMS,GUIDE"))
         val p = Prefs(store)
-        // Five picked: HOME first, the last one goes under MORE.
-        assertEquals(listOf("HOME", "PARTY", "DEX", "MAP", "ITEMS"), p.companionTabs)
+        assertEquals(listOf("HOME", "PARTY", "DEX", "MAP", "ITEMS", "GUIDE"), p.companionTabs)
         // Saved since (HOME taken off): the pick as it is.
         p.companionTabs = listOf("PARTY", "DEX", "MAP", "ITEMS", "GUIDE")
         assertEquals(listOf("PARTY", "DEX", "MAP", "ITEMS", "GUIDE"), p.companionTabs)
+        // Put back (a tab shown goes at the end), it leads the bar again, the others in the player's order.
+        p.companionTabs = listOf("MAP", "PARTY", "DEX", "HOME")
+        assertEquals(listOf("HOME", "MAP", "PARTY", "DEX"), p.companionTabs)
         assertEquals(listOf("HOME", "PARTY", "DEX", "MAP", "ITEMS"), Prefs(Store()).companionTabs)
         // Off: no HOME, the bar as before it.
         com.pokedaisy.app.companion.FlaggedFeatures.homeTab = false

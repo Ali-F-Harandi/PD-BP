@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TileMode
+import kotlin.math.ceil
 
 /*
  * VIEW RETRO's bordered boxes (the user's pick, 2026-12-17, of the corners tried): one dark line with small corners cut at 45
@@ -197,13 +199,23 @@ private fun DrawScope.drawCutRows(fill: Color, px: Float, lineWidth: Float, open
     val tint = if (light) cutLine.copy(alpha = 0.03f) else Color.White.copy(alpha = if (OptionColors.dark) 0.018f else 0.06f)
     val left = if (openLeft) 0f else lineWidth
     val right = size.width - if (openRight) 0f else lineWidth
-    var y = cut
     // (Clear of the cut corners, where the line runs across.)
-    while (y < size.height - cut) {
-        drawRect(tint, Offset(left, y), Size(right - left, px))
-        y += 2 * px
-    }
+    val rows = cutRowCount(size.height, cut, px)
+    if (rows <= 0) return
+    // One fill that repeats, not a rectangle a row: a long list's window is thousands of rows tall, all recorded again each
+    // time it's drawn (an ANR on the Duo, Crashlytics fe7bc073).
+    drawRect(
+        Brush.verticalGradient(
+            0f to tint, 0.5f to tint, 0.5f to tint.copy(alpha = 0f), 1f to tint.copy(alpha = 0f),
+            startY = cut, endY = cut + 2 * px, tileMode = TileMode.Repeated,
+        ),
+        Offset(left, cut), Size(right - left, (2 * rows - 1) * px),
+    )
 }
+
+/** How many of [drawCutRows]' rows a box [height] px tall has: one every 2 GBA pixels between its cut corners. */
+internal fun cutRowCount(height: Float, cut: Float, px: Float): Int =
+    if (px <= 0f) 0 else ceil((height - 2 * cut) / (2 * px)).toInt().coerceAtLeast(0)
 
 /** The same corners, dark line and shadow round something with a picture of its own (the PC's box and panel); every other
  * look leaves it as it is. */

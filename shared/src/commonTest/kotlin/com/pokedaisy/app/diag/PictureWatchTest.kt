@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 class PictureWatchTest {
     @Test fun framesThatNeverReachTheScreen() {
-        val w = PictureWatch()
+        val w = PictureWatch(gapMillis = 60_000)   // these look seconds apart
         assertNull(w.sample(0, 0, 0, null))
         // Frames run, none shown: nothing until 5 s, then once.
         assertNull(w.sample(4_000, 240, 0, null))
@@ -20,7 +20,7 @@ class PictureWatchTest {
     }
 
     @Test fun pausedIsNotStuck() {
-        val w = PictureWatch()
+        val w = PictureWatch(gapMillis = 60_000)   // these look seconds apart
         w.sample(0, 100, 50, null)
         // Nothing runs (paused, asleep): no frames to show.
         assertNull(w.sample(60_000, 100, 50, null))
@@ -28,7 +28,7 @@ class PictureWatchTest {
 
     @Test fun onePictureColourForLong() {
         val white = 0xFFFFFFFF.toInt()
-        val w = PictureWatch()
+        val w = PictureWatch(gapMillis = 60_000)   // these look seconds apart
         w.sample(0, 0, 0, white)
         assertNull(w.sample(14_000, 840, 840, white))
         assertEquals(PictureWatch.Problem.FLAT, w.sample(15_000, 900, 900, white))
@@ -41,8 +41,19 @@ class PictureWatchTest {
         assertEquals(PictureWatch.Problem.FLAT, w.sample(33_000, 1980, 1980, white))
     }
 
-    @Test fun aFadeIsNotFlat() {
+    @Test fun asleepDuringAFade() {
+        val black = 0xFF000000.toInt()
         val w = PictureWatch()
+        for (t in 0L..1_000L step 250) assertNull(w.sample(t, t / 16, t / 16, black))
+        // The device sleeps for minutes, the game standing still, and goes on from the same black frame.
+        for (t in 150_000L..151_000L step 250) assertNull(w.sample(t, 63 + (t - 150_000L) / 16 + 1, 62, black))
+        // A picture that then stays black is still told, 15 s of play later.
+        val told = (151_250L..170_000L step 250).firstOrNull { w.sample(it, it / 16, it / 16, black) == PictureWatch.Problem.FLAT }
+        assertEquals(165_000L, told)
+    }
+
+    @Test fun aFadeIsNotFlat() {
+        val w = PictureWatch(gapMillis = 60_000)   // these look seconds apart
         w.sample(0, 0, 0, 0xFF000000.toInt())
         w.sample(1_000, 60, 60, 0xFF101010.toInt())
         w.sample(2_000, 120, 120, null)

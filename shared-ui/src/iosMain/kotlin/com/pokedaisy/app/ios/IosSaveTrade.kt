@@ -126,7 +126,7 @@ internal fun IosSaveTrade(
         if (games == null || partner != null || choices.isEmpty()) {
             val message = when {
                 games == null || partner != null -> tr("LOADING…")
-                source == null -> tr("TRADE SAVES needs two games with a save it can read, each saved once in the game: FireRed, LeafGreen, Emerald, Ruby and Sapphire trade with each other, Diamond, Pearl, Platinum, HeartGold and SoulSilver with each other, Black, White, Black 2 and White 2 with each other.")
+                source == null -> tr("TRADE SAVES needs two games with a save it can read, each saved once in the game: two Game Boy games (Red to Crystal), two GBA games, or two DS games of one generation.")
                 else -> tr("No other game here has a save the save editor can read")
             }
             val close: () -> Unit = when {

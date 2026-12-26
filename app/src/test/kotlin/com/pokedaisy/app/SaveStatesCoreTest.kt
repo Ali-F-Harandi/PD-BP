@@ -37,9 +37,7 @@ class SaveStatesCoreTest {
             assertEquals(listOf(DsCore.AUTO, DsCore.MELONDS, DsCore.DSPERATE), DsCore.offered())
             DsCore.bananaRuns = true
             assertEquals(DsCore.entries.toList(), DsCore.offered())
-            // Its features as the rows show them: EXPAND and DS CPU BOOST, no DS RESOLUTION (no Gengis here).
-            assertEquals(true, DsCore.hasExpand(DsCore.CORE_BANANADS))
-            assertEquals(true, DsCore.boosts(DsCore.CORE_BANANADS))
+            // Its features as the rows show them: no DS RESOLUTION (no Gengis here).
             assertEquals(false, DsCore.hasResolution(DsCore.CORE_BANANADS))
         } finally {
             DsCore.bananaRuns = before

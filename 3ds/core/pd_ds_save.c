@@ -41,10 +41,10 @@ static const struct pd_ds_layout GEN4[] = {
     {PD_DS_HGSS, "HEARTGOLD / SOULSILVER", 0x80000, 0, 0xF628, 0xF700, 0x12310, HALF,
      18, 0x1000, 0x12000, 0x12008, 0x12004, 0x64, 0x90, 0x98, 0x337, 0x1E,
      0x12B8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false},
-    {PD_DS_PLATINUM, "PLATINUM", 0x80000, 0xCF2C, 0xCF2C, 0xCF2C, 0x121E4, HALF,
+    {PD_DS_PLATINUM, "PLATINUM", 0x80000, 0, 0xCF2C, 0xCF2C, 0x121E4, HALF,
      18, 0xFF0, 0, 0x11EE4, -1, 0x68, 0x98, 0xA0, 0x319, 0x1E,
      0x1328, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false},
-    {PD_DS_DP, "DIAMOND / PEARL", 0x80000, 0xC100, 0xC100, 0xC100, 0x121E0, HALF,
+    {PD_DS_DP, "DIAMOND / PEARL", 0x80000, 0, 0xC100, 0xC100, 0x121E0, HALF,
      18, 0xFF0, 0, 0x11EE4, -1, 0x64, 0x90, 0x98, 0x139, 0x1E,
      0x12DC, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false},
 };
@@ -314,7 +314,7 @@ static const char* parse_hgss(struct pd_ds_save* s, int half) {
     return NULL;
 }
 
-static const char* parse_sinnoh_block(struct pd_ds_save* s, int off, int size, int id, uint32_t* count, uint32_t* global) {
+static const char* parse_sinnoh_block(const struct pd_ds_save* s, int off, int size, int id, uint32_t* count, uint32_t* global) {
     const uint8_t* f = s->raw + off + size - 20;
     if (u32(f + 8) != (uint32_t) size || u32(f + 12) != 0x20060623 || f[16] != id) return "no footer";
     if (crc16(s->raw + off, size - 20) != u16(f + 18)) return "bad checksum";
@@ -323,27 +323,37 @@ static const char* parse_sinnoh_block(struct pd_ds_save* s, int off, int size, i
     return NULL;
 }
 
+// SaveCounterCompare: whether [a] is newer than [b]; 0 is newer than 0xFFFFFFFF.
+static bool newer(uint32_t a, uint32_t b) {
+    if (a == 0xFFFFFFFF && b == 0) return false;
+    return (a == 0 && b == 0xFFFFFFFF) || a > b;
+}
+
+// The copy of a block the game loads (SaveCheckInfo_CompareSectors: the global count, then the block's own), -1 = neither.
+static int pick_sinnoh_block(const struct pd_ds_save* s, int off, int size, int id, uint32_t* count, uint32_t* global) {
+    uint32_t c[2], g[2];
+    bool ok[2];
+    for (int half = 0; half < 2; half++) ok[half] = !parse_sinnoh_block(s, half * HALF + off, size, id, &c[half], &g[half]);
+    if (!ok[0] && !ok[1]) return -1;
+    const int pick = !ok[1] ? 0 : !ok[0] ? 1 : g[0] != g[1] ? newer(g[1], g[0]) : newer(c[1], c[0]);
+    *count = c[pick];
+    *global = g[pick];
+    return pick;
+}
+
 static const char* parse_sinnoh(struct pd_ds_save* s) {
-    uint32_t bestG = 0, bestP = 0;
-    int gh = -1, ph = -1;
-    for (int half = 0; half < 2; half++) {
-        uint32_t c, g;
-        if (!parse_sinnoh_block(s, half * HALF + s->l.general, s->l.generalSize, 0, &c, &g) &&
-            (gh < 0 || c > bestG)) { bestG = c; gh = half; }
-        if (!parse_sinnoh_block(s, half * HALF + s->l.pc, s->l.pcSize, 1, &c, &g) &&
-            (ph < 0 || c > bestP)) { bestP = c; ph = half; }
-    }
-    if (gh < 0 || ph < 0) return "no save copy";
+    uint32_t generalGlobal, pcGlobal;
+    s->half = pick_sinnoh_block(s, s->l.general, s->l.generalSize, 0, &s->generalCount, &generalGlobal);
+    s->pcHalf = pick_sinnoh_block(s, s->l.pc, s->l.pcSize, 1, &s->pcCount, &pcGlobal);
+    if (s->half < 0 || s->pcHalf < 0) return "no save copy";
+    // The two copies the game loads share the global count (LOAD_RESULT_OK); anything else it calls damaged.
+    if (generalGlobal != pcGlobal) return "the two blocks aren't of one save";
+    s->counter = generalGlobal;
     s->general = malloc((size_t) s->l.generalSize);
     s->pc = malloc((size_t) s->l.pcSize);
     if (!s->general || !s->pc) return "out of memory";
-    memcpy(s->general, s->raw + gh * HALF + s->l.general, (size_t) s->l.generalSize);
-    memcpy(s->pc, s->raw + ph * HALF + s->l.pc, (size_t) s->l.pcSize);
-    s->half = gh;
-    s->pcHalf = ph;
-    s->generalCount = bestG;
-    s->pcCount = bestP;
-    s->counter = bestG;
+    memcpy(s->general, s->raw + s->half * HALF + s->l.general, (size_t) s->l.generalSize);
+    memcpy(s->pc, s->raw + s->pcHalf * HALF + s->l.pc, (size_t) s->l.pcSize);
     return NULL;
 }
 
@@ -475,7 +485,7 @@ const char* pd_ds_build(struct pd_ds_save* s, uint8_t** out, size_t* len) {
         put16(p, pf + 12, 1); put16(p, pf + 14, crc16(p, pf));
     } else {
         int gf = s->l.generalSize - 20, pf = s->l.pcSize - 20;
-        uint32_t global = s->generalCount + 1;
+        uint32_t global = s->counter + 1; // both blocks carry it; each block's own count goes up by one too
         put32(g, gf, global); put32(g, gf + 4, s->generalCount + 1); put32(g, gf + 8, (uint32_t) s->l.generalSize);
         put32(g, gf + 12, 0x20060623); g[gf + 16] = 0; g[gf + 17] = 0; put16(g, gf + 18, crc16(g, gf));
         put32(p, pf, global); put32(p, pf + 4, s->pcCount + 1); put32(p, pf + 8, (uint32_t) s->l.pcSize);
@@ -1233,6 +1243,10 @@ int pd_ds_trainer_id(const struct pd_ds_save* s) {
     return u16(s->general + s->l.trainer + (s->l.gen5 ? 0x14 : 0x10));
 }
 
+int pd_ds_secret_id(const struct pd_ds_save* s) {
+    return u16(s->general + s->l.trainer + (s->l.gen5 ? 0x16 : 0x12));
+}
+
 void pd_ds_box_name(const struct pd_ds_save* s, int box, char* out, size_t len) {
     if (len) out[0] = 0;
     if (box >= 0 && box < s->l.boxes) {
@@ -1532,6 +1546,13 @@ static bool bag_one(struct pd_ds_save* s, int kind, int item, bool take) {
     }
     if (take) return false;
     return pd_ds_bag_add(s, kind, item, 1) == NULL;
+}
+
+int pd_ds_bag_kind_of(const struct pd_ds_save* s, int cartPocket) {
+    static const int GEN5_KIND[5] = { PD_DSB_ITEMS, PD_DSB_MEDICINE, PD_DSB_TMHM, PD_DSB_BERRIES, PD_DSB_KEY };
+    if (cartPocket < 0) return -1;
+    if (s->l.gen5) return cartPocket <= 4 ? GEN5_KIND[cartPocket] : -1;
+    return cartPocket <= 7 ? cartPocket : -1;
 }
 
 int pd_ds_bag_slots(const struct pd_ds_save* s, int kind) {
@@ -1846,6 +1867,45 @@ const char* pd_ds_set_held_item(struct pd_ds_save* s, int box, int slot, int ite
     if (why) memcpy(s->general + lo, before, (size_t) (hi - lo));
     free(before);
     return why;
+}
+
+const char* pd_ds_store_blocker(const struct pd_ds_save* s, int box, int slot) {
+    struct pd_ds_mon m;
+    if (!(box < 0 ? pd_ds_party_mon(s, slot, &m) : pd_ds_box_mon(s, box, slot, &m)) || m.empty) return "There's no Pokémon there";
+    if (m.badEgg || !m.checksumOk) return "A Bad Egg can't be traded";
+    if (mail_item(m.heldItem)) return "Mail stays with its letter";
+    if (box < 0 && !others_fight(s, slot)) return "That's your last POKéMON that can fight.";
+    return NULL;
+}
+
+const char* pd_ds_store(struct pd_ds_save* s, int box, int slot, int itemKind, int ability, uint8_t out[136]) {
+    const char* why = pd_ds_store_blocker(s, box, slot);
+    if (why) return why;
+    struct pd_ds_mon m;
+    if (box < 0) pd_ds_party_mon(s, slot, &m);
+    else pd_ds_box_mon(s, box, slot, &m);
+    memcpy(out, record_at(s, box, slot), DS_RECORD);
+    if (m.heldItem) {
+        if (itemKind < 0 || itemKind == PD_DSB_KEY || !bag_one(s, itemKind, m.heldItem, false)) return "The bag has no room for it";
+        uint8_t d[128];
+        memcpy(d, m.logical, 128);
+        put16(d, 2, 0);
+        // The forms a held item gives go with it (Arceus' type, Giratina's Origin Forme and its ability, Genesect's drive).
+        if (m.form && (m.species == 493 || m.species == 487 || m.species == 649)) {
+            d[32 + 0x18] &= 7;
+            if (m.species == 487 && ability > 0) d[0x0D] = (uint8_t) ability;
+        }
+        encode_record(m.pid, u16(out + 4), d, out);
+    }
+    // Neither can refuse any more: what they check is checked above.
+    if (box >= 0) return pd_ds_take_out(s, box, slot);
+    const int count = pd_ds_party_count(s), size = party_size(s);
+    uint8_t* party = s->general + s->l.partyMons;
+    memmove(party + slot * size, party + (slot + 1) * size, (size_t) (count - 1 - slot) * size);
+    memset(party + (count - 1) * size, 0, size);
+    put32(s->general + s->l.party, 4, (uint32_t) (count - 1));
+    s->dirty = true;
+    return NULL;
 }
 
 bool pd_ds_is_own(const struct pd_ds_save* s, const struct pd_ds_mon* m) {

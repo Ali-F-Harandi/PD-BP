@@ -48,7 +48,11 @@ Its cost on their Fold: about 1 ms a scene on the emulator thread, 3.6 ms at wor
 - Both renderers: the software one (DS RESOLUTION ORIGINAL, the default) draws from the render list at line 215 like the
   GPU one, and its thread is done with it by line 144, before the next VBlank changes the list. The frame after an
   in-between one must not be skipped as identical (`RenderFrameIdentical`).
-- melonDS only (not DSperate / BananaDS).
+- DSperate too since 2026-12-23 (not BananaDS): `nds/pk_nds_dsp_smooth.cpp`, over the same scene code
+  (`pk_nds_smooth_scene.h`). It runs SWAP_BUFFERS as it comes, so a scene is closed there and replayed at the VBlank, and the
+  renderer is handed the shadow engine for the in-between frame instead of having its list swapped.
+  The renderer's finished picture is then the in-between one, so line 0 looks at the capture again (`onLatch`) and a
+  savestate is written with the real scene drawn in its place (`pk_nds_dsp_smooth_saving`).
 
 ## Steps
 
@@ -59,7 +63,7 @@ Its cost on their Fold: about 1 ms a scene on the emulator thread, 3.6 ms at wor
    (`pk_nds_wide_mid_show`, from the smooth's show / restore). The replay keeps the wide view's box tests: the stream
    already holds what the game drew for them.
 3. Done: DS 60 FPS (DS group, both screens, OFF by default, NEW tag `DS_SMOOTH`, per game, manual, translations,
-   keywords), `pk_nds_set_smooth`. `N/A` on DSperate / BananaDS. iOS: its host still to add (`PkApiCore`, `IosCompanionSettings`).
+   keywords), `pk_nds_set_smooth`. `N/A` on BananaDS. iOS: its host still to add (`PkApiCore`, `IosCompanionSettings`).
 4. Pacing: the GL thread's 60 Hz frames already show each emulated frame; check nothing repeats (`unshown=` /
    `repeats` on the `fps=` line) on the Thor and the RP6, and the cost on a weak device (the S9).
 5. The bike (faster than walking: the pair limits are tuned for walking), surfing, Gen 5's seasons, cut scenes, a battle's

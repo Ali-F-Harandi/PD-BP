@@ -40,6 +40,9 @@ package com.pokedaisy.app.companion.data
  *   `srl a; jr c`) and the Super Rod's (Red / Blue's ReadSuperRodData `ret c`, Yellow's `call Random; and 1`); the Old Rod
  *   always bit. Gen 2: Fish's `cp [hl]; jr nc, .no_bite` against the fish group's bite chance. The game still decides
  *   whether there's water and fish at all. Called headless: 16 of 16 bites with it, about half without.
+ * - SKIP NICKNAMES ([Found.nick], 2026-12-22): the question answered with NO and never shown. Gen 1's AskName, which every
+ *   catch and gift calls, goes from its text straight to .declinedNickname. Gen 2 asks in four places: a catch for the party,
+ *   one for the box, a hatched egg and a gift (GiveANickname_YesNo): `call PrintText` goes and `call YesNoBox` is `scf`, a NO.
  * - NO HMS NEEDED ([Found.hm], the other languages' carts: the English ones take [HmFreeGb]'s generated patch first): a
  *   field move with the badge alone. Gen 1's DisplayFieldMoveMonMenu calls GetMonFieldMoves through a trampoline that,
  *   after the Pokémon's own field moves, lists each HM whose badge is in (CUT Cascade, FLY Thunder, SURF Soul, STRENGTH
@@ -63,7 +66,9 @@ object GbGamePatches {
                 /** ALWAYS CATCH: the ball routine's Master Ball test made to pass for every ball ([catchPatch]). */
                 val catchAll: InstantText.Patch? = null,
                 /** EASY FISHING: the rods' bite rolls made bites ([fishPatch]). */
-                val fish: InstantText.Patch? = null)
+                val fish: InstantText.Patch? = null,
+                /** SKIP NICKNAMES: the nickname questions answered with NO, unseen ([nickPatch]). */
+                val nick: InstantText.Patch? = null)
 
     private const val ANY = -1
     private val TEXT = sig("fa????cb??c0fa????cb??c8")
@@ -188,7 +193,7 @@ object GbGamePatches {
         // NO HMS NEEDED only on the carts it was tried in: the hacks on this code (PureRed / PureBlue, Yellow Legacy, Crystal
         // Legacy, the Gen II Graphics builds) match its pieces too, but nobody has played them with it.
         val hm = if (sha1(rom).hex() in HM_CARTS) hmGen1(rom, ::one) ?: hmGen2(rom, ::one) else null
-        return Found(tms, text, beep, poisonPatch, exp, runPatch(rom, ::one), levelCap(rom), hm, catchPatch(rom, ::one), fishPatch(rom, ::one))
+        return Found(tms, text, beep, poisonPatch, exp, runPatch(rom, ::one), levelCap(rom), hm, catchPatch(rom, ::one), fishPatch(rom, ::one), nickPatch(rom, ::one))
     }
 
     /** The carts [Found.hm] is built for: the German, French, Italian and Spanish Red, Blue, Yellow, Gold, Silver and Crystal
@@ -467,6 +472,48 @@ object GbGamePatches {
             ?: one(ROD_SUPER_YELLOW)?.let { at -> InstantText.Write(TAG + at + 5, rom.copyOfRange(at + 5, at + 8), byteArrayOf(0x3E, 0x01, 0x00)) }
             ?: return null
         return InstantText.Patch(listOf(nop(good + 5, 2), sup))
+    }
+
+    // Gen 1's AskName: `call GetMonName; ld hl, DoYouWantToNicknameText; call PrintText; hlcoord 14, 7; lb bc, 8, 15 (14 in
+    // German); ld a, TWO_OPTION_MENU; ld [wTextBoxID], a; call DisplayTextBoxID; pop hl; ld a, [wCurrentMenuItem]; and a;
+    // jr nz, .declinedNickname`.
+    private val NICK1 = sig("cd????21????cd????21????01??083e14ea????cd????e1fa????a720??")
+    // Gen 2's PokeBallEffect: `ld hl, AskGiveNicknameText; call PrintText; ld a, [wCurPartySpecies]; ld [wNamedObjectIndex], a;
+    // call GetPokemonName; call YesNoBox`, then `jp c` (the party) or `jr c` (the box).
+    private val NICK2 = sig("21????cd????fa????ea????cd????cd????")
+    private const val NICK2_YESNO = 15
+
+    /** SKIP NICKNAMES. Gen 2's catch gives the words and the two calls the other two questions are told by; all three kinds, or
+     * just the catch's where a hack has no other. */
+    private fun nickPatch(rom: ByteArray, one: (IntArray) -> Int?): InstantText.Patch? {
+        fun u8(i: Int) = rom[i].toInt() and 0xFF
+        fun write(at: Int, vararg v: Int) = InstantText.Write(TAG + at, rom.copyOfRange(at, at + v.size), ByteArray(v.size) { v[it].toByte() })
+        one(NICK1)?.let { at ->
+            // `pop hl; jr .declinedNickname` over the `ld hl`.
+            val text = at + 3
+            val declined = at + NICK1.size + rom[at + NICK1.size - 1]
+            val by = declined - (text + 3)
+            return if (by in 0..127) InstantText.Patch(listOf(write(text, 0xE1, 0x18, by))) else null
+        }
+        // A question's words, through `text_far` where it is one.
+        fun words(at: Int): List<Byte>? {
+            fun off(bank: Int, p: Int) = if (p < 0x4000) p else bank * 0x4000 + p - 0x4000
+            var o = off(at / 0x4000, u8(at + 1) or (u8(at + 2) shl 8))
+            if (o + 4 > rom.size) return null
+            if (u8(o) == 0x16) o = off(u8(o + 3), u8(o + 1) or (u8(o + 2) shl 8))
+            return if (o + 12 <= rom.size) rom.slice(o until o + 12) else null
+        }
+        val asks = hits(rom, NICK2).filter { u8(it + NICK2.size) == 0xDA || u8(it + NICK2.size) == 0x38 }
+        val caught = asks.groupBy { Triple(words(it), rom.slice(it + 4..it + 5), rom.slice(it + NICK2_YESNO + 1..it + NICK2_YESNO + 2)) }
+            .filter { it.key.first != null && it.value.size == 2 }.entries.singleOrNull() ?: return null
+        val (words, print, yesNo) = caught.key
+        val writes = caught.value.flatMap { listOf(write(it + 3, 0, 0, 0), write(it + NICK2_YESNO, 0x37, 0, 0)) }.toMutableList()
+        fun same(call: Int) = intArrayOf(0x21, ANY, ANY, 0xCD, print[0].toInt() and 0xFF, print[1].toInt() and 0xFF,
+            call, yesNo[0].toInt() and 0xFF, yesNo[1].toInt() and 0xFF)
+        // The hatched egg's `call YesNoBox`, and the gift's `jp YesNoBox` (its caller takes the carry).
+        for (at in hits(rom, same(0xCD)).filter { words(it) == words }) writes += listOf(write(at + 3, 0, 0, 0), write(at + 6, 0x37, 0, 0))
+        for (at in hits(rom, same(0xC3)).filter { words(it) == words }) writes += listOf(write(at + 3, 0, 0, 0), write(at + 6, 0x37, 0xC9, 0))
+        return InstantText.Patch(writes)
     }
 
     /**

@@ -106,7 +106,7 @@ private fun bytesOf(url: NSURL): ByteArray? {
 /** The fonts the Android app keeps in its assets, copied into the app bundle's fonts folder. */
 private object BundleFonts : FontSource {
     private fun file(name: String): ByteArray? =
-        NSBundle.mainBundle.pathForResource(name, "ttf", "fonts")?.let { bytesOf(NSURL.fileURLWithPath(it)) }
+        (NSBundle.mainBundle.pathForResource(name, "ttf", "fonts") ?: NSBundle.mainBundle.pathForResource(name, "otf", "fonts"))?.let { bytesOf(NSURL.fileURLWithPath(it)) }
 
     private fun font(name: String, weight: FontWeight = FontWeight.Normal, style: FontStyle = FontStyle.Normal) =
         file(name)?.let { Font(name, it, weight, style) }
@@ -142,6 +142,9 @@ private object BundleFonts : FontSource {
     override fun pixelSmall(): FontFamily = pixelSmall
     private val smoothBold by lazy { font("AtkinsonHyperlegible-Bold")?.let { FontFamily(it) } ?: reading }
     override fun smooth(bold: Boolean): FontFamily = if (bold) smoothBold else reading
+    private val dyslexic by lazy { font("OpenDyslexic-Regular")?.let { FontFamily(it) } ?: reading }
+    private val dyslexicBold by lazy { font("OpenDyslexic-Bold")?.let { FontFamily(it) } ?: smoothBold }
+    override fun dyslexic(bold: Boolean): FontFamily = if (bold) dyslexicBold else dyslexic
     override fun modern(): FontFamily = modern
     override fun reading(): FontFamily = reading
     override fun game(file: Path): FontFamily? {
@@ -154,7 +157,7 @@ private object BundleFonts : FontSource {
 }
 
 /** Pictures through Skia, Compose's own renderer on iOS. */
-private object SkiaPictures : PictureCodec {
+internal object SkiaPictures : PictureCodec {
     override fun fromArgb(argb: IntArray, width: Int, height: Int): ImageBitmap {
         // ARGB ints as BGRA bytes: Skia's N32 on a little-endian device.
         val bytes = ByteArray(width * height * 4)

@@ -20,6 +20,9 @@ interface FontSource {
     /** Atkinson Hyperlegible (regular, bold, italic): the manual's paragraphs. */
     fun smooth(bold: Boolean): FontFamily = reading()
 
+    /** OpenDyslexic, regular or bold alone: SETTINGS > FONT's and GAME FONT's. */
+    fun dyslexic(bold: Boolean): FontFamily = smooth(bold)
+
     /** Nunito SemiBold (normal), ExtraBold (bold) and Medium (a button's label): SETTINGS > FONT's MODERN, VIEW MODERN's font. */
     fun modern(): FontFamily = smooth(true)
 

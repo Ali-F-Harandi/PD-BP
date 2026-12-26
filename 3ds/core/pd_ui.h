@@ -99,8 +99,10 @@ struct pd_settings {
     bool wildOff;    // WILD ENCOUNTERS off (hosts that can: the Linux host's quick menu)
     int tabBar;      // TAB BAR: a bit per enum pd_tab on the bar (PARTY .. DEX, CARD); the rest open from MORE
     bool showPerf;   // FPS / CPU in the corner of the game (hosts with hasPerf)
+    bool speedChip;  // SPEED ON SCREEN: the speed in the game's top-left corner while it isn't 1x (hosts with hasSpeedChip)
     bool hud;        // HUD over the overworld (hosts with hasHud) ...
     bool statusBar;  // STATUS BAR over the game: its name / place / money, the time and the battery (hosts that draw it)
+    bool statusBarSet; // STATUS BAR was picked by the player: the 3DS and the Vita keep it off until then (statusbarset)
     int hudHidden;   // ... less these parts: a bit per enum pd_hud_part
     int hudLayout;   // enum pd_hud_layout (the app's FieldHudLayout)
     int hudLook;     // enum pd_hud_look (FieldHudLook)
@@ -120,6 +122,7 @@ struct pd_settings {
     bool hideHints;  // BATTLE HINTS off
     bool oneTapMoves; // ONE-TAP MOVES: the moves on the action menu where FIGHT is
     bool battleCoach; // BATTLE COACH: the battle's numbers where you pick your move (pd_battle_numbers.h)
+    bool noGameHints; // HINTS ON GAME off (it's on by default: pd_game_move_hints)
     bool battleGen5;  // BATTLE STYLE: GEN 5 (Black / White's touch screen); off = GEN 4
     bool noBattleInfo;    // BATTLE INFO off: the battle buttons alone, no INFO / SUGGESTIONS or move ratings
     int battleView;      // BATTLE VIEW: BUTTONS, INFO or SUGGESTIONS (what the BATTLE tab opens on)
@@ -127,6 +130,7 @@ struct pd_settings {
     bool mapItems;       // MAP ITEMS: the AREA map's item balls and hidden items (OFF: it shows where things are)
     int gameClock;       // GAME CLOCK: the running game's (0 REAL, 1 MORNING, 2 DAY, 3 NIGHT); the host keeps it per game
     bool expandMenus;    // EXPAND MENUS: a menu screen's sides wide too (off: plain black beside it, the app's default)
+    bool lookAround;     // LOOK AROUND: the right stick moves EXPAND's view (WideCamera.kt), on by default
     int sideBars;        // SIDE BARS beside a game that doesn't fill the screen: enum pd_bars_style
     bool showFoeIvs;     // FOE IVS: the foe's IVs in FOE DETAILS
     bool expandOff;       // the one-time switch from 1.6.0's EXPAND to SHARP 1.5x done (1.6.1; ctr/main.c): a later pick stays
@@ -144,6 +148,19 @@ struct pd_settings {
     bool autoRun;    // AUTO-RUN: B held for the player while walking
     bool darkMode;   // DARK MODE
     bool fontPixel;  // FONT TYPE PIXEL (Pixel Operator); false = PIXEL SMALL, the app's default (hosts with hasFontType)
+    // VIEW and the smooth fonts (pd_modern.h), on hosts that installed them; the others keep what the file says.
+    bool viewModern; // VIEW: MODERN; off = RETRO
+    int fontSmooth;  // FONT TYPE past the pixel fonts: 0 = fontPixel's, 1 MODERN, 2 SMOOTH, 3 SMOOTH BOLD
+    int fontRetro;   // fontSmooth as it was in RETRO, back when VIEW goes back
+    int fontSize;    // FONT SIZE in percent (100 = MEDIUM): the text's size where a canvas is finer than a pixel a unit
+    bool noGroupTabs; // GROUP TABS off: SETTINGS' list without the groups' tabs beside it (the desktop's)
+    // MY LOOK's COMPANION BACKGROUND (the desktop's, chosen in its game list and kept in its settings): 0 the game's / the
+    // look's own backdrop, 1 the player's picture, 2 the same picture as the game list's (the cores ask the host for it).
+    int companionBg;
+    // LOOK > IN GAME: MY THEME (on) or GAME COLORS (off, the app's default): while a game runs, the desktop's menus in the
+    // game's own colour (pd_look_apply), the THEME set aside.
+    bool myThemeInGame;
+    bool darkAuto;   // DARK MODE AUTO: darkMode follows the system (the desktop host works it out)
     bool ffNormal;   // FF MODE: NORMAL; off = SMART, 1x while the game waits for the player
     bool cheats;     // CHEATS: the game's file's codes on
     int theme;       // THEME: a pd_themes[] id
@@ -156,6 +173,7 @@ struct pd_settings {
     bool lowHpBeep;      // LOW HP BEEP: the game's own beep in the red; off = QuietPatches.kt's patch
     bool fieldPoison;    // FIELD POISON: the game's own damage while walking; off = QuietPatches.kt's patch
     bool shinyAlert;     // SHINY ALERT: count wild battles and stop FF when a shiny foe shows (ShinyHunt.kt)
+    bool uncaughtAlert;  // UNCAUGHT ALERT: a line when a wild foe the Pokédex hasn't caught shows (UncaughtAlert.kt)
     // The app's GAMEPLAY quality-of-life toggles, shared by the desktop cores.
     bool noHms;          // NO HMS NEEDED: field moves work once the badge is in (HmFree.kt)
     bool expShare;       // EXP SHARE: the whole party gains EXP from a win (ExpShare.kt)
@@ -247,6 +265,9 @@ static inline int pd_hud_pct(int size) {
     return size == PD_HUD_SMALL ? 50 : size == PD_HUD_NORMAL ? 70 : 60;
 }
 
+// CHEATS' BUILT IN cheats (pd_host_info.builtInCheats / builtInOn).
+enum { PD_CHEAT_HP = 1, PD_CHEAT_PP = 2, PD_CHEAT_MONEY = 4 };
+
 enum pd_action {
     PD_ACTION_NONE,
     PD_ACTION_TOGGLE_FF,
@@ -274,6 +295,9 @@ enum pd_action {
     PD_ACTION_PARTY_SWAP, // the summary's SWITCH: party slots ui.switchFrom and ui.switchTo trade places
     PD_ACTION_TRADE_EVOLVE, // the summary's EVOLVE (TRADE EVOS): party slot ui.summarySlot evolves as a trade would
     PD_ACTION_QUICK_HATCH,  // the summary's HATCH (QUICK HATCH): party slot ui.summarySlot, an Egg, hatches on the next step
+    // POKéMON CENTER (the summary's CENTER pane) on party slot ui.summarySlot: the game's own Pokémon Center services.
+    PD_ACTION_CENTER_HEAL, PD_ACTION_CENTER_RELEARN, PD_ACTION_CENTER_NICKNAME,
+    PD_ACTION_CENTER_FORGET, // ... move ui.centerMove (0-3)
     PD_ACTION_WILD_PIN,     // a HERE row's PIN / UNPIN (WILD PIN): ui.pinAskSpecies on ui.pinAskMethod, species 0 = unpin
     PD_ACTION_UNDO_TURN,    // the BATTLE page's UNDO (UNDO TURN): the battle back at an earlier turn's menu
     PD_ACTION_NUZLOCKE_TOGGLE, // SETTINGS' NUZLOCKE / the tab's TURN ON: this game's tracking on or off
@@ -281,6 +305,7 @@ enum pd_action {
     PD_ACTION_RA_POPUPS,       // ACHIEVEMENT POPUPS / PROGRESS POPUPS: ui.actionSlot 0 / 1
     PD_ACTION_FRONT_ROW,       // one of the frontend's own rows (pd_host_info.front*) was pressed: ui.frontRow
     PD_ACTION_BOSS_RETRY,      // BOSS RETRY's RETRY: the lost trainer battle back at its start
+    PD_ACTION_BUILTIN_CHEAT,   // one of CHEATS' BUILT IN rows flipped: ui.actionSlot, its PD_CHEAT_* bit
     PD_ACTION_LAST_BALL,       // LAST BALL: ui.lastBallItem thrown, without the bag
     PD_ACTION_GAME_PICK,       // WHICH GAME IS THIS?: ui.gamePick, an index into pd_host_info.gameOptions (-1 = NONE OF THESE)
     PD_ACTION_GAME_KEEP,       // WRONG GAME?'s KEEP (or BACK): the pick stays, no longer doubted
@@ -328,6 +353,7 @@ struct pd_host_info {
     bool hasFfChip;      // Optional: a fast-forward chip on the tab bar (the Linux host's; the 3DS has its own hotkeys)
     bool frontendOwnsPlayback; // Optional: the frontend runs fast-forward, save states and leaving the game: no such rows
     bool hasPerf;        // Optional: the host can show FPS / CPU (its SETTINGS row)
+    bool hasSpeedChip;   // Optional: the host draws SPEED ON SCREEN (its SETTINGS row)
     bool hasStatusBar;   // Optional: the host draws the status bar over the game (its SETTINGS row)
     bool hasFlightArea;  // Optional: TAKE OFF works in this game (FLIGHT AREA's row; the libretro core's free flight)
     bool hasState;      // a save state exists for LOAD STATE
@@ -347,6 +373,8 @@ struct pd_host_info {
                          // AUTO-RUN / RUN INDOORS (N/A without fieldSupported), the game patches (N/A where tmsSupported /
                          // textSupported are 0), AUTO REFILL / LOW HP BEEP / FIELD POISON / SHINY ALERT (N/A unless their
                          // support flag is set), the battle rows, DARK MODE and RESET SETTINGS (the libretro cores)
+    bool hasHelperRows; // the 3DS's and the Vita's full list: the same helpers' rows (pd_helpers.h), an N/A one for what this
+                        // game's code doesn't have; what no build of theirs has stays out
     bool hasAppPrefs;   // Optional: RESUME GAMES and TIPS (the host keeps them: its own resume state and tips)
     bool hasLinks;      // Optional: DISCORD, SEND A BUG REPORT and HELP open in the host's browser
     int batteryPct;     // -1 = unknown
@@ -362,6 +390,8 @@ struct pd_host_info {
     struct pd_state_slot slots[PD_STATE_SLOTS];
     bool undoSave, undoLoad; // STATES' UNDO has something to put back
     bool hasCheats;          // the game has a .cheats file
+    // CHEATS' BUILT IN rows (the app's BuiltInCheats): which this game can run and which are on (PD_CHEAT_* bits), kept per game.
+    uint8_t builtInCheats, builtInOn;
     bool hasRaPopups;        // the host's RetroAchievements client answers the popup switches
     int raPopups, raProgress; // ACHIEVEMENT POPUPS / PROGRESS POPUPS as the host has them
     // GAMEPLAY's game patches and the trade evolutions, for this game: 0 = N/A, 1 = offered, 2 = the game's own already (ON, greyed).
@@ -369,8 +399,10 @@ struct pd_host_info {
     bool repelRefillSupported; // AUTO REFILL: the field's Repel calls and a bag to refill from
     bool lowHpBeepSupported, fieldPoisonSupported; // QuietPatches found this game's code
     bool shinyAlertSupported;  // this game's shiny check is readable
+    bool uncaughtAlertSupported; // the Pokédex's caught flags and the wild battle are read
     int shinyHuntCount;        // SHINY ALERT's wild battles since the last shiny (this game)
     bool noHmsSupported, expShareSupported, levelCapSupported, shinyOddsSupported, alwaysCatchSupported, easyFishingSupported;
+    bool expShareByGame; // the game pays its whole party by itself: EXP SHARE reads ON, greyed
     // WHICH GAME IS THIS? (an unknown build of a Gen 3 game): the games it can be read as, LIKELY where its party reads
     // through them, and the one in use (-1: none). No options: NOT SUPPORTED, and no PLAYS AS row.
     const char* const* gameOptions;
@@ -382,6 +414,7 @@ struct pd_host_info {
     int levelCapLevel; // LEVEL CAP: the cap in force now (0 = none: every boss beaten, or not worked out yet)
     bool gameClockSupported; // GAME CLOCK: the host can move the game's clock (settings.gameClock)
     bool expandMenusSupported; // EXPAND MENUS: the host's EXPAND can carry a menu screen's back layer out (pk_wide.c)
+    bool lookAroundSupported;  // LOOK AROUND: EXPAND, and a right stick to move it with (a New 3DS's C-stick)
     bool sideBarsSupported;    // SIDE BARS: the host fills the room beside the game (DEFAULT / BLACK / MY PICTURES)
     bool sideBarStyles;        // ... the 3DS's own list for it: colours, the theme's, the app's page, the game blurred
     bool ffSteadySupported;    // FF MUSIC STEADY: the host records the songs and plays them at their speed (a pick-list)
@@ -393,6 +426,9 @@ struct pd_host_info {
     const char* gameKeys;
     bool hasSceneSpeeds; // a frontendOwnsPlayback host that paces GAME SPEED and SCENE SPEEDS (PD_ENV_SET_SCENE_SPEED)
     bool bossRetrySupported, healPartySupported, runningShoesSupported;
+    // POKéMON CENTER's services past HEAL THE PARTY (healPartySupported): where this game's specials were found.
+    bool centerRelearnSupported, centerForgetSupported, centerNicknameSupported;
+    bool hideBattleMenuWaits; // the game has it, but the companion has no second screen now (the desktop core)
     bool hideBattleMenuSupported, lastBallSupported, turboASupported, turboBSupported;
     bool tradeEvoSupported;
     bool quickHatchSupported; // QUICK HATCH: the host can make a party Egg hatch on the next step
@@ -410,6 +446,7 @@ struct pd_host_info {
     bool undoTurnSupported;   // UNDO TURN: the host keeps battle turns' states and can load one back
     bool spoilersSupported;   // SPOILERS: the host keeps pd_spoil per game and feeds it each sample (pd_spoilers.h)
     bool battleCoachSupported; // BATTLE COACH: a GBA game on the original games' moves, its battlers' stats read
+    bool hintsOnGameSupported; // HINTS ON GAME: pd_game_move_hints_game
     bool huntSupported;       // SHINY HUNT: the host keeps pd_hunts per game and feeds it (a game with shinies: not Gen 1)
     bool huntCanRestart;      // a RESETS hunt's RESTART GAME button (PD_ACTION_RESTART_GAME)
     int evolveTo[6];   // TRADE EVOS: what each party slot would become by trading now (0 = nothing), while the summary's up
@@ -471,9 +508,14 @@ enum pd_overlay {
     PD_OVERLAY_PICK_MISSION_FILTER, // MISSIONS' filter: SHOW ALL, ACTIVE ONLY, REWARD WAITING, DONE ONLY (MissionFilter)
     PD_OVERLAY_PICK_GAME,        // WHICH GAME IS THIS? over the companion (SETTINGS > PLAYS AS)
     PD_OVERLAY_WRONG_GAME,       // WRONG GAME?: the player's pick doesn't hold with the party (KEEP / PICK AGAIN)
+    PD_OVERLAY_CONFIRM_FORGET,   // POKéMON CENTER's FORGET A MOVE: ui.centerMove, asked once more
+    PD_OVERLAY_PICK_FONT_TYPE,   // FONT TYPE where the host draws smooth fonts (pd_modern_installed): the five, the app's order
+    PD_OVERLAY_PICK_FONT_SIZE,   // FONT SIZE there: PD_FONT_SIZE_NAMES
 };
 
 // Optional presentation data for another emulator; IDs stay native to that backend.
+enum { PD_CENTER_HEAL = 1, PD_CENTER_RELEARN = 2, PD_CENTER_FORGET = 4, PD_CENTER_NICKNAME = 8 };
+
 struct pd_party_slot_colors {
     uint32_t outline, light, fill, shade, band, stripe;
 };
@@ -574,7 +616,8 @@ struct pd_map_source {
 // place in the list (a tap's HIT_OPTION + i counts it).
 // A host-owned row: [group], when set, is the heading band drawn above it (the app's GAMEPLAY / SCREEN / COMPANION).
 // [marked]: set for this game only (SETTINGS FOR), drawn as the settings page's diamond.
-struct pd_option_row { const char* label; const char* value; const char* group; bool heading; bool marked; };
+// [opens]: a row that opens a page of its own (the app's opensPage): a chevron at its end.
+struct pd_option_row { const char* label; const char* value; const char* group; bool heading; bool marked; bool opens; };
 struct pd_option_source { const char* title; const struct pd_option_row* rows; int count, infoCount; };
 struct pd_guide_row {
     const char *title, *detail, *hint, *answer;
@@ -705,6 +748,10 @@ struct pd_ui {
     int summaryLearnRow, summaryLearnLast;
     bool summaryStats; // STATS replaces MOVES, as in MonDetailScreen
     bool summaryInfo;  // INFO (EXP, held item, type matchups) replaces them
+    int summaryCenter; // POKéMON CENTER's pane in their place: 0 none, 1 its services, 2 FORGET A MOVE's pick
+    int centerMove;    // FORGET's pick, asked by PD_OVERLAY_CONFIRM_FORGET
+    char centerAsk[PD_NUM_MOVES][80]; // FORGET's question for each move, written as its pick is drawn
+    int centerOffer;   // what CENTER offers for the summary's Pokémon (ui_party_tab): PD_CENTER_* bits, 0 = no button
     bool summarySwitching; // SWITCH: the party in the summary's place, the Pokemon tapped trades places with it
     bool summaryCanSwitch; // ... offered (set by the party tab from the host)
     int switchFrom, switchTo; // PD_ACTION_PARTY_SWAP's slots
@@ -716,6 +763,7 @@ struct pd_ui {
     const char* wildPinBlocked;
     int pinnedSpecies, pinnedMethod;
     int pinAskSpecies, pinAskMethod; // a PIN / UNPIN's ask, with PD_ACTION_WILD_PIN
+    int hiddenMenuCursor;     // HIDE BATTLE MENU: the hidden menu's cursor (0 FIGHT, 1 BAG, 2 POKéMON, 3 RUN; 4 + a move), -1 = none
     int undoTurns;            // UNDO TURN: how many turns the host can take back now (0: no UNDO on the BATTLE page)
     int lastBallItem, lastBallCount; // LAST BALL: the ball its button throws and how many the bag has (0: no button)
     int gamePick;      // PD_ACTION_GAME_PICK's answer: an index into the host's gameOptions, -1 = NONE OF THESE
@@ -785,6 +833,7 @@ struct pd_ui {
     int64_t huntPicked;
     int nuzEdit, nuzArea, nuzValue;
     uint32_t nuzPersonality;
+    int nuzSpecies; // tells it from another with that personality
     char nuzTitle[48], nuzMessage[128], nuzWhere[32];
     int dexFilter, dexPage, dexDetailRow, dexLevelCount, dexMachineCount, dexLinkCount, dexSpotCount;
     // SPOILERS: the MOVES row under the cursor is a move still to come (??? until A shows it); dexRevealMove 0 = none.
@@ -818,6 +867,9 @@ struct pd_ui {
     int settingsRail; // SETTINGS' rail cursor: -1 the list's rows, else the group tab it is on
     struct { int id, top, group; } settingsNav[PD_UI_MAX_HITS];
     int settingsScroll; // SETTINGS' list, in canvas pixels
+    // The app's pages off SETTINGS' HOME (QUALITY OF LIFE, BATTLE, SPEED OPTIONS, DISPLAY OPTIONS: the desktop cores'):
+    // 0 = HOME, else the page open, and HOME's scroll to come back to.
+    int settingsPage, settingsHomeScroll;
     // A host-owned SETTINGS list follows the selected row only when the choice or the list changes: these remember
     // what it last followed, so a drag of the list or its bar stays where the player let it go.
     int optionSelectedSeen, optionFollowY, optionTotalSeen, optionViewSeen;
@@ -903,6 +955,9 @@ void pd_ui_update(struct pd_ui* ui, const struct pd_snapshot* s);
 void pd_ui_warm(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g);
 void pd_ui_draw(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g,
                 const struct pd_snapshot* s, const struct pd_host_info* host);
+// MY LOOK's COMPANION BACKGROUND: set by a core whose host keeps the player's picture (pd_look_lend.h); it fills [b] with
+// it in place of the backdrop behind every tab but BATTLE, or returns false (no picture: the backdrop as before).
+extern bool (*pd_ui_backdrop_hook)(struct pd_canvas* b);
 // Stylus: down / held / up at (x, y). Returns true if the screen needs a redraw: with touchScrollOnly set, only the
 // list being dragged moved (pd_ui_draw_scrolled).
 // A mouse wheel's [notches] (+ up) over (x, y): the list under it scrolls, two rows a notch. True when it moved (redraw).
@@ -926,6 +981,14 @@ void pd_ui_party_summary_control(struct pd_ui*, const struct pd_snapshot*, int d
 void pd_ui_focus_move(struct pd_ui* ui, int direction);
 void pd_ui_focus_press(struct pd_ui* ui);
 bool pd_ui_tap(struct pd_ui* ui, int x, int y);
+// HINTS ON GAME (the app's GameMoveHints): each damaging move's multiplier on the foe inside the game's own move list, at
+// the box's right edge on that move's line, in the verdict's colour; a dot where the name leaves no room for the tag.
+// English and European Red, Blue, Yellow, Gold, Silver and Crystal (MoveSelectionScreen's box, tiles (4, 12) to (19, 17)).
+// [left] / [top]: the game picture's corner on [c], [sx256] / [sy256] screen pixels a game pixel x 256 across and down
+// (STRETCH's differ). Draws nothing (false) where
+// the snapshot has no single battle or no move to mark; the host shows it while the move list waits.
+bool pd_game_move_hints_game(const struct pd_game* g);
+bool pd_game_move_hints(struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, int left, int top, int sx256, int sy256);
 bool pd_ui_back(struct pd_ui* ui);
 // The last thing the player asked the host for (once), or PD_ACTION_NONE.
 enum pd_action pd_ui_take_action(struct pd_ui* ui);

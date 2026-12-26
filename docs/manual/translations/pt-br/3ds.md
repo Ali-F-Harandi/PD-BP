@@ -129,6 +129,8 @@ Sem save, a página avisa, e `PLAY` ainda abre o jogo. Para abrir o jogo, o Poke
 | `sdmc:/pokedaisy/roms/pokedaisy-backups/` | Uma cópia de cada save antes de cada início, os 10 mais novos por jogo |
 | `sdmc:/pokedaisy/states/` | Os estados salvos |
 | `sdmc:/pokedaisy/cheats/` | Os cheats, um arquivo por jogo |
+| `sdmc:/pokedaisy/kits/` | Os kits de jogo: um arquivo `.pdkit` para um jogo que o PokeDaisy ainda não conhece ([Game kits](game-kits.md)) |
+| `sdmc:/pokedaisy/games/` | O que o companheiro guarda de cada jogo: as configurações dele, as caças a shiny e o que ele pode mostrar |
 | `sdmc:/pokedaisy/settings.ini` | Suas configurações |
 | `sdmc:/pokedaisy/log.txt` | O que o último início fez: anexe quando for relatar um bug |
 

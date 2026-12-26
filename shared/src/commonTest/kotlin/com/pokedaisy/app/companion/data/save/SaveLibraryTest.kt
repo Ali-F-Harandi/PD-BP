@@ -23,6 +23,14 @@ class SaveLibraryTest {
         assertTrue(missing.entries.single { it.species == 4 }.sources.any { it.source == 1 })
     }
 
+    /** COLLECTION asks this of every save it reads: a Game Boy one must not stop it (it crashed the page). */
+    @Test fun theVaultReadsAGameBoySave() {
+        val gb = GbTestSave.editor(GbTestSave.game(GbCart.RED))
+        assertTrue(VaultSide.takes(gb))
+        assertEquals("APAE", VaultSide.of(gb, "Red", "").gameCode)
+        assertTrue(VaultSide.takes(side("GBA").editor))
+    }
+
     private fun side(label: String, species: Int = 0): TradeSide {
         val format = Gen3SaveFormat.FIRERED_LEAFGREEN
         val bytes = ByteArray(Gen3SaveFile.MIN_SIZE)

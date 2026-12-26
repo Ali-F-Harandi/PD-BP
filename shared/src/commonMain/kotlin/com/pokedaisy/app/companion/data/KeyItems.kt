@@ -43,6 +43,10 @@ object KeyItems {
     const val WHEEL_DOWN_SLOT = 0x3488L
     const val WHEEL_DOWN_AFTER = 8
 
+    /** FireRed Reignited's SELECT opens a menu of up to 16 registered items (its tx_registered_items_menu, a list at the end
+     * of SaveBlock1) and the single register after the coins is gone: BIKE / ROD aren't offered there. */
+    val selectMenu: Boolean get() = runningFireRedHack === fireRedHackFireRedReignited
+
     /** The money offsets of the layouts the register is known to follow (FireRed's, Emerald's / Ruby's). */
     private val RETAIL_MONEY_OFFS = setOf(0x290L, 0x490L)
 
@@ -51,7 +55,7 @@ object KeyItems {
 
     /** SaveBlock1.registeredItem's address for [cfg]; null where its layout isn't a retail one. Emu thread. */
     fun registerAddr(cfg: NativeConfig, read: (addr: Long, len: Int) -> ByteArray): Long? {
-        if (cfg.moneyOff !in RETAIL_MONEY_OFFS && !selectWheel) return null
+        if (cfg.moneyOff !in RETAIL_MONEY_OFFS && !selectWheel || selectMenu) return null
         val sb1 = if (cfg.staticSaveBlocks) cfg.saveBlock1Ptr else u32le(read(cfg.saveBlock1Ptr, 4), 0)
         if (sb1 !in 0x02000000L until 0x02040000L) return null
         return sb1 + if (selectWheel) WHEEL_DOWN_SLOT else cfg.moneyOff + 6

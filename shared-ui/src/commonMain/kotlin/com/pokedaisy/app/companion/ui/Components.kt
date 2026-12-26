@@ -75,8 +75,8 @@ private fun rememberTypeTags(): androidx.compose.ui.graphics.ImageBitmap? {
 
 @Composable
 fun TypeBadge(type: String, modifier: Modifier = Modifier, fontSize: TextUnit = 12.sp, grow: Float = 1f) {
-    // VIEW MODERN: always the drawn tag (rounded there), never the ROM's pixel one.
-    val tags = if (modernView) null else rememberTypeTags()
+    // VIEW MODERN: always the drawn tag (rounded there), never the ROM's pixel one (its shadow is in the picture: TEXT SHADOWS).
+    val tags = if (modernView || OptionColors.contrast || com.pokedaisy.app.companion.TextShadows.off) null else rememberTypeTags()
     val tile = TYPE_TAG_TILES[type]
     if (tags != null && tile != null) {
         // Whole pixels of the tag per GBA pixel, as large as the words the badge would have had.
@@ -148,7 +148,9 @@ internal fun GameTagBox(
     ) {
         // The line is taller than a small tag (16 font pixels to the box's 12 GBA ones): laid out whole, centred over it, then
         // a font pixel up - the game's letters sit above the middle (two pixels over them, three under with the shadow).
-        GbaText(text, textColor, shadow, m,
+        // HIGH CONTRAST: black or white, whichever the tag's colour takes, with no shadow in the way.
+        val plain = OptionColors.contrast
+        GbaText(text, if (plain) com.pokedaisy.app.companion.ui.theme.HighContrast.inkOn(color) else com.pokedaisy.app.companion.TextShadows.ink(textColor, color), if (plain) Color.Transparent else shadow, m,
             Modifier.wrapContentHeight(unbounded = true).offset { androidx.compose.ui.unit.IntOffset(0, if (modernView) 0 else -f) }, maxLines = 1,
             bold = modernView)
     }
@@ -174,7 +176,7 @@ class NotchedShape(private val notch: Dp) : Shape {
 @Composable
 fun StatusBadge(status: String, modifier: Modifier = Modifier) {
     if (status.isEmpty()) return
-    GameTag(status, AppColors.statusColor(status), modifier)
+    GameTag(com.pokedaisy.app.companion.i18n.statusTag(status), AppColors.statusColor(status), modifier)
 }
 
 @Composable

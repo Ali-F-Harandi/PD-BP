@@ -204,3 +204,13 @@ one frame of the press, and the game read the rest as a press of its own (A on a
 both DS cores): only a button pressed while the menu was up is held back, so a direction held since before it walks on. Taps on the melonDS core go by
 `tapTaken` / `overlay_tap_held()`, which `update_touch` has to ask before it gives a point on the touch panel to the game (it skips `overlay_pointer`
 there). The 3DS overlay has its own (`keysTaken`). Test: `ds-layout-test`.
+
+## WEB COMPANION on Android (`WebCompanion.kt`, `WebCompanionServer.kt`)
+
+The page has a companion of its own: a Presentation on a private virtual display (1024x768), read back as JPEGs, up only while a page asks for
+pictures. `Screens.second` must keep skipping private displays, or the game's companion would move onto it. The rows (`WebCompanionRows.kt`, both
+screens' SETTINGS) read `WebCompanionControl`; the address arrives a moment after the tap, so it's a key of the companion SETTINGS' `pageRows`.
+- The page sends its presses one at a time (`post()` in `linux/web.c`): a press and its release sent together arrived the other way round and the tap was lost.
+- A button press lasts 70 ms at least (a click can fall between two of the game's frames), and a finger lifted away from its last place moves there first
+  (else a quick drag is a tap).
+- `AppToast` crashes over a game (its root has no lifecycle owner): `showHud` there. The port's rules: `project-rules`.

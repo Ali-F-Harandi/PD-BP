@@ -112,6 +112,22 @@ static void frame(struct pd_canvas* c, int x, int y, int w, int h) {
 
 // The page scaled to the view, each canvas pixel its nearest map pixel.
 static void draw_page(struct pd_canvas* c, const uint32_t* px) {
+    if (c->s > 1) { // each of the canvas's pixels its nearest map pixel: the map's pixels as even as the screen allows
+        const int s = c->s, vw = view.w * s, vh = view.h * s, row = c->w * s;
+        for (int y = 0; y < vh; y++) {
+            const int cy = view.y * s + y;
+            if (cy < c->cy0 * s || cy >= c->cy1 * s) continue;
+            const uint32_t* src = px + (crop.t + y * (crop.b - crop.t) / vh) * mapW;
+            uint32_t* dst = c->px + (size_t) cy * row;
+            for (int x = 0; x < vw; x++) {
+                const int cx = view.x * s + x;
+                if (cx < c->cx0 * s || cx >= c->cx1 * s) continue;
+                const uint32_t v = src[crop.l + x * (crop.r - crop.l) / vw];
+                if (v != PD_MAP_CLEAR) dst[cx] = v;
+            }
+        }
+        return;
+    }
     static int col[4096];
     for (int x = 0; x < view.w && x < 4096; x++) col[x] = crop.l + x * (crop.r - crop.l) / view.w;
     for (int y = 0; y < view.h; y++) {
@@ -157,11 +173,12 @@ static void cursor_pixels(struct pd_canvas* c, int x, int y, int w, int h, bool 
 
 // Darkens a strip of the map (FireRed's label: black at 6/16).
 static void darken(struct pd_canvas* c, int x, int y, int w, int h) {
-    for (int yy = y < c->cy0 ? c->cy0 : y; yy < y + h && yy < c->cy1; yy++) {
-        for (int xx = x < c->cx0 ? c->cx0 : x; xx < x + w && xx < c->cx1; xx++) {
-            uint32_t p = c->px[yy * c->w + xx];
+    const int s = pd_scale_of(c), row = c->w * s;
+    for (int yy = (y < c->cy0 ? c->cy0 : y) * s; yy < (y + h) * s && yy < c->cy1 * s; yy++) {
+        for (int xx = (x < c->cx0 ? c->cx0 : x) * s; xx < (x + w) * s && xx < c->cx1 * s; xx++) {
+            uint32_t p = c->px[yy * row + xx];
             uint32_t r = (p >> 16 & 0xFF) * 10 / 16, g = (p >> 8 & 0xFF) * 10 / 16, b = (p & 0xFF) * 10 / 16;
-            c->px[yy * c->w + xx] = r << 16 | g << 8 | b;
+            c->px[yy * row + xx] = r << 16 | g << 8 | b;
         }
     }
 }
@@ -184,7 +201,8 @@ static int label(struct pd_canvas* c, const struct pd_game* g, const char* name,
         int w = 130, h = 30;
         int x = view.x + view.w - 2 - w, y = view.y + view.h - 2 - h;
         int f = pd_list_box(c, x, y, w, h);
-        pd_fill(c, x + f, y + f, w - 2 * f, h - 2 * f, 0xFFFFFF);
+        // White as in the game; DARK MODE keeps the list window's own fill, which its light title text reads on.
+        if (!pd_dark) pd_fill(c, x + f, y + f, w - 2 * f, h - 2 * f, 0xFFFFFF);
         pd_text_fit(c, x + 7, pd_text_y(y, h), w - 10, name, PD_TITLE_TEXT, PD_TITLE_SHADOW);
         return 0;
     }
@@ -350,6 +368,13 @@ static const uint32_t* area_image(const struct pd_game* g, const struct pd_area_
     return areaImg.px;
 }
 
+void ui_map_closed(void) {
+    if (!pd_area_budget() || !areaImg.px) return;
+    free(areaImg.px);
+    areaImg.px = NULL;
+    areaImg.group = -1;
+}
+
 // AreaMapChoice.showsArea: REGION MAP / AREA MAP's pick for this area, else MAP OPENS ON's. Under AUTO a big indoor
 // floor opens on its AREA map, and with MAP ITEMS on a small indoor room with an item still there too, held until the
 // player leaves that floor.
@@ -389,11 +414,11 @@ static void draw_marker(struct pd_canvas* c, bool hidden, int cx, int cy, int ce
                     for (int xx = 0; xx < cell; xx++) {
                         int px = left + k * cell + xx, py = top + r * cell + yy;
                         if (px < c->cx0 || px >= c->cx1 || py < c->cy0 || py >= c->cy1) continue;
-                        uint32_t u = c->px[py * c->w + px];
+                        uint32_t u = *pd_at(c, px, py);
                         uint32_t o = 0;
                         for (int sh = 0; sh < 24; sh += 8)
                             o |= ((((u >> sh) & 0xFF) * 65 + ((col >> sh) & 0xFF) * 35) / 100) << sh;
-                        c->px[py * c->w + px] = o;
+                        pd_put(c, px, py, o);
                     }
             } else {
                 pd_fill(c, left + k * cell, top + r * cell, cell, cell, col);

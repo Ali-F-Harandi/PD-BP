@@ -1,0 +1,52 @@
+# Pokemon FireRed Reignited v2.19.5, a scripted wild battle: firered_reignited.txt, then setwildbattle species 16 Lv5; dowildbattle;
+# end at 0x0203FF80 (past its last EWRAM symbol) through its ScriptContext_SetupScript (0x0806EC6D, the build's symbol); an A
+# past the intro text, dumped at the action menu.
+wait 120
+press START
+wait 30
+press A
+wait 60
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 30
+press A
+wait 60
+wait 200
+poke32 0x0203FF80 0x050010B6
+poke32 0x0203FF84 0x02B70000
+call 0x0806EC6D 0x0203FF80
+wait 600
+wait 700
+hold A 6
+wait 300

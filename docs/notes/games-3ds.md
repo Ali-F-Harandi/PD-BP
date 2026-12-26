@@ -8,7 +8,7 @@ in memory are offsets from the bag's base (`Gen6Reader.SaveBlocks`, found by loo
 their DEX's AREA and GUIDE's EVOLUTIONS from the guide world and the DEX's links (`GuideWorld.wildMaps` / `encounterSets`, `DexDetails.worldCatchSpots`).
 No shared runtime starts for a 3DS game (`GameRuntime.start` never runs): what it would have started is started by the activity for the session
 (SPOILERS: `n3dsSpoilers`, fed each snapshot), GAME SPEED / SPEED CYCLE set Azahar's speed (`n3dsBasePercent`), and the SETTINGS rows of the
-GBA / DS engine and its picture are left out (`CompanionSettings.notInThisGame`: REWIND, CHEATS, SPEED OPTIONS, SHADERS, OVERLAY). GUIDE > NEXT BOSS
+GBA / DS engine and its picture are left out (`CompanionSettings.notInThisGame`: REWIND, SPEED OPTIONS, SHADERS, OVERLAY). GUIDE > NEXT BOSS
 on retail X / Y and Omega Ruby / Alpha Sapphire reads the cart's trainers (`Gen6Trainers.Game`: each boss's number found by its name in the cart).
 Two of a 3DS game's tables are in its code, not an archive, and are found there by their contents (`Gen6Code`, from the ExeFS `.code` unpacked by
 `N3dsImage.unpackCode`): the machines' moves (in the items' order: handed out as TM01-100 then the HMs, the personal records' bit order) and which
@@ -20,5 +20,8 @@ free field only; what an item does comes from the cart (`Gen6Items`), never a li
 party slot is a place in the game's own list (`Gen6Reader.partyOrder`, changed by its SWITCH), never the record's place in memory. WILD ENCOUNTERS
 (`N3dsWild`) is a table in the field module's data, kept by the scene loop since the module is loaded again with its own bytes: check the bytes before any such write. A new write there: plan it in `N3dsBag` with a test, then headless with
 a save in the game and a reboot before a device.
+CHEATS (2026-12-24): the same `.cheats` file as the other games' under the title id (`cheatCrcOf`), handed to Azahar's own engine by
+`N3dsNative.setCheats` (`applyCheats` in the JNI, on the game's thread; ours are marked by their comment, so a file of Azahar's own stays). `CheatFiles`
+skips `*` lines, the 3DS lists' comments. BUILT IN stays off there.
 A worktree needs `local.properties` (the SDK; `pokedaisy.n3ds=false` without the Azahar submodule), the submodules (`git -c protocol.file.allow=always
 submodule update --init` clones them from the main checkout) and `test-fixtures/resources` linked from the main checkout, or the fixture tests skip quietly.

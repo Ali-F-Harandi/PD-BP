@@ -36,12 +36,15 @@ object GameTitleCatalog {
         FOLLOWING_PLATINUM_V1_1_3_SHA1,
         com.pokedaisy.app.companion.data.RenegadePlatinum.FOLLOWING_FAIRY_V1_1_2_SHA1,
         *com.pokedaisy.app.companion.data.RenegadePlatinum.PLATINUM_REDUX_SHA1S.toTypedArray(),
+        com.pokedaisy.app.companion.data.RenegadePlatinum.KAIZO_NIGHTMARE_SHA1,
         com.pokedaisy.app.companion.data.Black2Edition251.V2_1_SHA1,
         com.pokedaisy.app.companion.data.PmdSky.SHA1,
         com.pokedaisy.app.companion.data.PmdTd.TIME_SHA1,
         com.pokedaisy.app.companion.data.PmdTd.DARKNESS_SHA1,
         com.pokedaisy.app.companion.data.PmdTd.TIME_EU_SHA1,
         com.pokedaisy.app.companion.data.PmdTd.DARKNESS_EU_SHA1,
+        com.pokedaisy.app.companion.data.Conquest.US_REV0_SHA1, com.pokedaisy.app.companion.data.Conquest.US_REV1_SHA1, com.pokedaisy.app.companion.data.Conquest.EU_SHA1,
+        com.pokedaisy.app.companion.data.Conquest.EU_PADDED_SHA1, com.pokedaisy.app.companion.data.Conquest.JP_SHA1,
     ) + com.pokedaisy.app.companion.data.RenegadePlatinum.V1_3_0_PATCH_SHA1S + com.pokedaisy.app.companion.data.HeartfeltGold.SHA1S + com.pokedaisy.app.companion.data.HgReloaded.SHA1S +
         com.pokedaisy.app.companion.data.SacredGold.SACRED_GOLD_SHA1S + com.pokedaisy.app.companion.data.SacredGold.STORM_SILVER_SHA1S +
         com.pokedaisy.app.companion.data.Black2Redux.BLAZE_BLACK2_SHA1S + com.pokedaisy.app.companion.data.Black2Redux.VOLT_WHITE2_SHA1S +
@@ -63,6 +66,12 @@ object GameTitleCatalog {
         com.pokedaisy.app.companion.data.PmdTd.DARKNESS_SHA1 to "Pokémon Mystery Dungeon: Explorers of Darkness",
         com.pokedaisy.app.companion.data.PmdTd.TIME_EU_SHA1 to "Pokémon Mystery Dungeon: Explorers of Time",
         com.pokedaisy.app.companion.data.PmdTd.DARKNESS_EU_SHA1 to "Pokémon Mystery Dungeon: Explorers of Darkness",
+        // Pokémon Conquest: USA rev 0 and 1, Europe (and a dump of it padded differently), Japan.
+        com.pokedaisy.app.companion.data.Conquest.US_REV0_SHA1 to "Pokémon Conquest",
+        com.pokedaisy.app.companion.data.Conquest.US_REV1_SHA1 to "Pokémon Conquest",
+        com.pokedaisy.app.companion.data.Conquest.EU_SHA1 to "Pokémon Conquest",
+        com.pokedaisy.app.companion.data.Conquest.EU_PADDED_SHA1 to "Pokémon Conquest",
+        com.pokedaisy.app.companion.data.Conquest.JP_SHA1 to "Pokémon + Nobunaga's Ambition",
         // Nintendo DS (USA): pret's pokeplatinum (rev 1) / pokeheartgold (both games).
         "0862ec35b24de5c7e2dcb88c9eea0873110d755c" to "Pokémon Platinum",
         "4fcded0e2713dc03929845de631d0932ea2b5a37" to "Pokémon HeartGold",
@@ -92,6 +101,8 @@ object GameTitleCatalog {
         com.pokedaisy.app.companion.data.RenegadePlatinum.PLATINUM_REDUX_V4_0_SHA1 to "Pokémon Platinum Redux",
         com.pokedaisy.app.companion.data.RenegadePlatinum.PLATINUM_REDUX_V4_0_HC_SHA1 to "Pokémon Platinum Redux",
         com.pokedaisy.app.companion.data.RenegadePlatinum.PLATINUM_REDUX_V4_0_TC6_SHA1 to "Pokémon Platinum Redux",
+        // Platinum Kaizo's Nightmare build: US Platinum rev 1 edited in place under a code of its own (RenegadePlatinum's KAIZO_*).
+        com.pokedaisy.app.companion.data.RenegadePlatinum.KAIZO_NIGHTMARE_SHA1 to "Pokémon Platinum Kaizo",
         // Black 2 251 Edition v2.1: Black 2 with the first two generations' species in its wild areas (Black2Edition251).
         com.pokedaisy.app.companion.data.Black2Edition251.V2_1_SHA1 to "Pokémon Black 2 251 Edition",
     ) + com.pokedaisy.app.companion.data.RETAIL_LOOK_TITLES + com.pokedaisy.app.companion.data.RenegadePlatinum.V1_3_0_PATCH_SHA1S.associateWith { "Pokémon Renegade Platinum" } +
@@ -197,6 +208,7 @@ object GameTitleCatalog {
         "dacb6e40e7f572ddefd2dfa10e99c0da6835b062" to "Pokémon SoulGold",
         "e10105d8544469c6a11ca2cf510289981df3c3b0" to "Pokémon Glazed",
         "a7c4e34fafb53f2d5283eb6d43dad285c0dd40a8" to "Pokémon Emerald Kaizo",
+        "2a15013b8f8729a903f3b467d6fbee5657a53870" to "Pokémon RiverTeal",
         "bfe52fb1b279792bc02aa5ebb7e162cb91435f4f" to "Pokémon Emerald, MWisBest's RTC + RNG fix",
         "cbd71af65ee3dcd53280a6a12014bfb11e8f626a" to "Pokémon Emerald Legacy",
         "1d20091c4d936f5eb122db8780554dd0829ffb63" to "Pokémon Emerald Imperium",
@@ -212,6 +224,9 @@ object GameTitleCatalog {
         "0ce2a880aa097f1dce4e1db8ee513d0e82d15859" to "Pokémon Unbound",
         "8114e0f81eb3581f699c74a5891c7b75a130269d" to "Pokémon Unbound",
         "e7573638cd25aa455b933090775de42338a0dcd7" to "Pokémon Unbound",
+        // Its German translation, v2.1.3 and v2.0.0 (UNBOUND_V2_1_1_1_DE_SHA1, UNBOUND_V2_1_1_1_DE_V2_0_0_SHA1).
+        "945c6532be1a1bc066b09f37055d8e112c2d685d" to "Pokémon Unbound",
+        "8f47e43555917e33823d3f69efb1b765f9db0896" to "Pokémon Unbound",
         // Its other v1.25 build, with Legends Z-A's Mega Evolutions (UNBOUND_V2_1_1_1_ES_ZA_SHA1).
         "4f9d1c691828f62c227f9678eed92fe9d2c82905" to "Pokémon Unbound",
         // English v2.1.1.1 with the unofficial ZA Megas patch v1.2 (UNBOUND_V2_1_1_1_ZA_SHA1).
@@ -219,6 +234,7 @@ object GameTitleCatalog {
         "7eca3ef1580e21b96027b721ecd3ba1aa36a6ea2" to "Pokémon Clover",
         "d2440fd6bae5a12dfc3cecc129b9bbff22d74b2e" to "Pokémon Elysium (Part A)",
         "71bf40178a1f5c69dc1c22099623434ba1e74318" to "Pokémon Elysium (Part B)",
+        "32deb6855a9893d10a0bf8136c113de738b4c83a" to "Pokémon Phoenix Red",
         "9e8256086f1e41ac137ccd895444e93ee3fc4132" to "Pokémon Crystal Advance Redux",
         "b0d6b91356ee4d4c8f8c70020fe0352c391a12e2" to "Pokémon Rhythm",
         "6df2b5dcf6bcea936c643929146b336246c4a210" to "Pokémon Rhythm",
@@ -228,6 +244,7 @@ object GameTitleCatalog {
         TelemetrySampler.AZOTH_BETA_33_EN_SHA1 to "Pokémon Azoth",
         TelemetrySampler.AZOTH_BETA_32_EN_SHA1 to "Pokémon Azoth",
         TelemetrySampler.FRLG_PLUS_V1_5_1_SHA1 to "Pokémon FireRed & LeafGreen+",
+        TelemetrySampler.FIRERED_REIGNITED_V2_19_5_SHA1 to "Pokémon FireRed Reignited",
         TelemetrySampler.PISCES_V1_5_4_SHA1 to "Pokémon Pisces",
         TelemetrySampler.PLATINUM_EMERALD_V0_52_1_SHA1 to "Pokémon Platinum Emerald",
         TelemetrySampler.PLATINUM_EMERALD_V0_54_8_SHA1 to "Pokémon Platinum Emerald",
@@ -261,6 +278,9 @@ object GameTitleCatalog {
         TelemetrySampler.HOMESTEAD_V1_0_1_SHA1 to "Pokémon Homestead",
         TelemetrySampler.SUPER_EMERALD_V1_8_SHA1 to "Pokémon Super Emerald",
         TelemetrySampler.ROUGEROGUE_V1_0_2_SHA1 to "Pokémon RougeRogue",
+        TelemetrySampler.LIGHT_AND_SHADOW_V2_0_4_SHA1 to "Pokémon Light and Shadow",
+        TelemetrySampler.FIRE_OF_SKY_V1_0_3_SHA1 to "Pokémon Fire of Sky",
+        TelemetrySampler.WILD_INDIGO_V1_0_2_SHA1 to "Pokémon Wild Indigo",
         TelemetrySampler.MERCURY_DE_B28_SHA1 to "Pokémon Mercury",
         "9c0100b78a76b1e71a14571239ff369cd8a6aeea" to "Pokémon Petalburg Dynasty",
         "0d2e71cb8302567d4bade87ffe4e75b67daedbbd" to "Pokémon Petalburg Dynasty",
@@ -312,6 +332,7 @@ object GameTitleCatalog {
         "06efa7979977e0020f38787b62077d1e4e2a7cfc" to "Pokémon Light Platinum",
         // Its second build (a later release of the "+" patch).
         "a4dc4641d54b41bda3a89b6180a3d2cb86b3f24e" to "Pokémon Light Platinum",
+        "ff84d28fd4facb4f137d5ab96864bbd6e238cbe2" to "Pokémon Light Platinum",
         // Crystal Clear: v2.5.11 and v2.6.0, each in Standard Colors and Color Filter.
         "a1c4da6b0057c98fe4ebea45d6812a484fc69abd" to "Pokémon Crystal Clear",
         "6fc677bf7a9db103cb9ee11ac08d26782e69ae41" to "Pokémon Crystal Clear",
@@ -349,6 +370,10 @@ object GameTitleCatalog {
         "2d6d1f1a6010f578d67045802611a288ebd8748b" to "Pokémon Brown",
         "d419fe244fa17196f7df46ddab47c840e7573652" to "Pokémon PureBlue",
         TelemetrySampler.PURE_GREEN_V2_7_6_SHA1 to "Pokémon PureGreen",
+        // v2.7.8 of the three.
+        TelemetrySampler.PURE_RED_V2_7_8_SHA1 to "Pokémon PureRed",
+        TelemetrySampler.PURE_BLUE_V2_7_8_SHA1 to "Pokémon PureBlue",
+        TelemetrySampler.PURE_GREEN_V2_7_8_SHA1 to "Pokémon PureGreen",
         // Pokémon Red (Gen II Graphics V2.0)
         "ad1adc824456f593f5bdb4cbfeb0ec12b24abb6d" to "Pokémon Red (Gen II Graphics)",
         // Pokémon Yellow (Gen II Graphics V1.1)

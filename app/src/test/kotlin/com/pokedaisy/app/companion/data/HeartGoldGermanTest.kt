@@ -222,7 +222,7 @@ class HeartGoldGermanTest {
                 assertTrue(File(dir, "${NdsArt.HEARTGOLD_FRONT}/1.png").isFile)
                 val lines = File(dir, NdsArt.HEARTGOLD_DEX).readLines()
                 pages += lines
-                assertEquals(493, lines.size)
+                assertEquals(493 + 12, lines.size)
                 val page = lines.first().split('\t')
                 assertTrue(page[1].startsWith("Samen"))
                 assertTrue(page[2].isNotBlank())

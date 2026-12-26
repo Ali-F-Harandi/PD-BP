@@ -22,7 +22,7 @@ class NdsArtPlatinumTest {
         try {
             assertTrue(NdsArt.extractTo(rom.toOkioPath(), dir.toOkioPath()))
             val dex = File(dir, NdsArt.PLATINUM_DEX).readLines()
-            assertEquals(493, dex.size)
+            assertEquals(493 + 12, dex.size)                    // and a row a form (DsForms)
             val bulbasaur = dex.first().split('\t')
             assertEquals("1", bulbasaur[0])
             assertEquals(listOf("7", "69"), bulbasaur.subList(3, 5))   // 0.7 m, 6.9 kg

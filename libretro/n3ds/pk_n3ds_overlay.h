@@ -37,6 +37,7 @@ struct N3dsGameInput {
 void n3ds_overlay_load(const char* cartPath, const char* saveDir, N3dsOverlayHost host);
 void n3ds_overlay_close();
 void n3ds_overlay_window(int w, int h);      // the window's size, when it changes
+void n3ds_overlay_dual();                    // each frame first: the host's second screen
 int n3ds_overlay_resolution();               // 3DS RESOLUTION: how many times the console's
 N3dsGameInput n3ds_overlay_input(const N3dsInput& in);
 void n3ds_overlay_frame();                   // after the game's frame: reads, then what to draw

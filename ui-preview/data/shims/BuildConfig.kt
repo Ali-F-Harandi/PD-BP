@@ -11,6 +11,7 @@ object BuildConfig {
     @JvmField var FEATURE_SCREENSCRAPER = true
     /** On in the preview: the CO-OP group and the invite pages are what the co-op shots show. */
     @JvmField var FEATURE_COOP = true
+    @JvmField var FEATURE_VAULT = System.getProperty("flagsOff") != "true"
     @JvmField var FEATURE_SETTINGS_PLUS = System.getProperty("flagsOff") != "true"
     @JvmField var FEATURE_MODERN_LOOK = System.getProperty("flagsOff") != "true"
     @JvmField var FEATURE_GAME_SETTINGS = System.getProperty("flagsOff") != "true"
@@ -22,6 +23,7 @@ object BuildConfig {
     @JvmField var FEATURE_GAME_KITS = System.getProperty("flagsOff") != "true"
     /** Off as in a default build (FeatureFlags.saveEditorHacks). */
     @JvmField var FEATURE_SAVE_EDITOR_HACKS = false
+    @JvmField var FEATURE_GB_SAVES = System.getProperty("flagsOff") != "true"
     @JvmField var FEATURE_RA_PROXY = System.getProperty("flagsOff") != "true"
     /** Off as in a release: the blocked-game shots show the notice. */
     @JvmField var FEATURE_ALLOW_BLOCKED = false
@@ -32,6 +34,7 @@ object BuildConfig {
     const val FEATURE_WII = false
     /** Off as in a default build: PC fan games are a prototype. */
     const val FEATURE_PC_GAMES = false
+    @JvmField var FEATURE_ACCESSIBILITY = System.getProperty("access") == "true"
     const val COOP_RELAY_URL = ""
     /** On in the preview: the CLOUD SYNC shots draw over a fake cloud (FakeCloudApi), never the real one. */
     @JvmField var FEATURE_CLOUDSYNC = true

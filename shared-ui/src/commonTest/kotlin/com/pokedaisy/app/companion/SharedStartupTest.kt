@@ -4,6 +4,7 @@ import com.pokedaisy.app.Prefs
 import com.pokedaisy.app.companion.data.MissionLogs
 import com.pokedaisy.app.companion.data.PmdRed
 import com.pokedaisy.app.companion.data.RomArt
+import com.pokedaisy.app.companion.data.save.GbSaves
 import com.pokedaisy.app.companion.data.save.SaveEditorHacks
 import com.pokedaisy.app.companion.ui.CompanionSkins
 import com.pokedaisy.app.companion.ui.SettingsLook
@@ -68,6 +69,7 @@ class SharedStartupTest {
         assertTrue(MissionLogs.enabled)
         assertTrue(PmdRed.enabled)
         assertTrue(SaveEditorHacks.enabled)
+        assertTrue(GbSaves.enabled)
     }
 
     @Test

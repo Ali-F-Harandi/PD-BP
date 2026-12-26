@@ -192,6 +192,27 @@ class BattleButtonsCloseUpScreenshotTest {
 
     @Test fun gen5Undo() = paparazzi.snapshot { Right { BattleScene(style = BattleStyle.GEN5, input = undoInput) } }
 
+    @Test fun lastBall() = paparazzi.snapshot { Right { BattleScene(input = ballInput) } }
+
+    @Test fun modernLastBall() = modern { BattleScene(input = ballInput) }
+
+    @Test fun lastBallAndUndo() = paparazzi.snapshot { Right { BattleScene(input = ballUndoInput) } }
+
+    /** Touch controls' row under them: room for one key only, the ball and UNDO side by side. */
+    @Test fun lastBallBesideUndo() = paparazzi.snapshot { Right { BattleScene(input = ballUndoInput, clearBottom = 400) } }
+
+    @Test fun gen5LastBall() = paparazzi.snapshot { Right { BattleScene(style = BattleStyle.GEN5, input = ballInput) } }
+
+    @Test fun gen5LastBallAndUndo() = paparazzi.snapshot { Right { BattleScene(style = BattleStyle.GEN5, input = ballUndoInput) } }
+
+    private val ballInput = object : BattleInput by BattleButtonsScreenshotTest.input {
+        override val lastBall = com.pokedaisy.app.companion.data.ItemView(4, "BALL", 12, null, com.pokedaisy.app.companion.data.POCKET_POKE_BALLS)
+    }
+
+    private val ballUndoInput = object : BattleInput by ballInput {
+        override val undoTurns = 2
+    }
+
     private val undoInput = object : BattleInput by BattleButtonsScreenshotTest.input {
         override val undoTurns = 2
     }

@@ -1,0 +1,149 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PokeDaisy companion</title>
+<script>try{if('scrollRestoration' in history)history.scrollRestoration='manual';}catch(_){ }</script>
+<style>
+:root{--side:clamp(92px,21vw,268px);--gap:clamp(4px,1.4vmin,16px);--pad:min(100%,clamp(96px,20vw,244px));--face:min(100%,clamp(104px,23vw,264px));--ink:#a9a9a9;--line:rgba(195,195,195,.72);--arw:clamp(5px,1.6vmin,12px)}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden;overscroll-behavior:none;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);touch-action:none}
+body{position:relative}
+#stage{position:absolute;left:0;top:0;width:100%;height:100%;display:grid;grid-template-columns:var(--side) minmax(0,1fr) var(--side);grid-template-rows:auto minmax(0,1fr) auto;align-items:center;justify-items:center;gap:var(--gap);padding:clamp(4px,1.2vmin,16px)}
+.side{grid-row:1 / span 3;display:grid;grid-template-rows:auto minmax(0,1fr);align-items:center;justify-items:center;gap:var(--gap);width:100%;height:100%;align-self:stretch;justify-self:stretch;min-width:0;min-height:0}
+.side.left{grid-column:1}
+.side.right{grid-column:3}
+.padwrap{display:flex;align-items:center;justify-content:center;width:100%;min-height:0}
+.center{display:contents}
+.topbar,.extras{grid-column:2;display:flex;justify-content:center;gap:var(--gap);width:100%;min-width:0}
+.topbar{grid-row:3;max-width:330px}
+.extras{grid-row:1;max-width:300px;gap:clamp(4px,1vmin,10px)}
+.screen{grid-column:2;grid-row:2;width:100%;height:100%;min-height:0;display:flex;align-items:center;justify-content:center;touch-action:none}
+#v{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;background:#000;touch-action:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+button.ctl{appearance:none;-webkit-appearance:none;margin:0;padding:0;color:var(--ink);background:rgba(0,0,0,.18);border:1.5px solid var(--line);box-shadow:none;outline:none;font:600 clamp(9px,1.5vmin,15px)/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.05em;text-align:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;cursor:pointer;transition:background .06s,color .06s,border-color .06s}
+button.ctl:focus-visible{outline:1px solid #fff;outline-offset:2px}
+button.ctl.on{background:rgba(190,190,190,.32);border-color:#f0f0f0;color:#fff}
+.shoulder{width:min(100%,170px);height:clamp(30px,5.2vmin,50px);border-radius:999px;font-size:clamp(12px,2.2vmin,22px)}
+.pill{height:clamp(26px,4.5vmin,38px);border-radius:999px;padding:0 clamp(4px,1vmin,10px);min-width:0}
+.topbar .pill{flex:1 1 0;max-width:112px}
+.extra{flex:1 1 0;max-width:92px;height:clamp(26px,4.5vmin,38px);border-radius:999px;font-size:clamp(8px,1.4vmin,13px)}
+.dpad,.face{position:relative;aspect-ratio:1;max-width:100%}
+.dpad{width:var(--pad)}
+.face{width:var(--face)}
+.dpad button{position:absolute;width:34%;height:34%;border-radius:7px;font-size:0;background:rgba(0,0,0,.22)}
+.dpad .up{left:33%;top:0;border-bottom:0;border-radius:7px 7px 0 0}
+.dpad .down{left:33%;bottom:0;border-top:0;border-radius:0 0 7px 7px}
+.dpad .left{left:0;top:33%;border-right:0;border-radius:7px 0 0 7px}
+.dpad .right{right:0;top:33%;border-left:0;border-radius:0 7px 7px 0}
+.dpad .hub{position:absolute;left:33%;top:33%;width:34%;height:34%;background:rgba(0,0,0,.3);pointer-events:none}
+.dpad button:before{content:"";position:absolute;left:50%;top:50%;width:0;height:0;border-left:var(--arw) solid transparent;border-right:var(--arw) solid transparent;border-bottom:calc(var(--arw)*1.4) solid var(--ink);transform:translate(-50%,-50%)}
+.dpad .down:before{border-bottom:0;border-top:calc(var(--arw)*1.4) solid var(--ink)}
+.dpad .left:before{border-top:var(--arw) solid transparent;border-bottom:var(--arw) solid transparent;border-left:0;border-right:calc(var(--arw)*1.4) solid var(--ink);width:0;height:0}
+.dpad .right:before{border-top:var(--arw) solid transparent;border-bottom:var(--arw) solid transparent;border-right:0;border-left:calc(var(--arw)*1.4) solid var(--ink);width:0;height:0}
+.face button{position:absolute;width:40%;height:40%;border-radius:50%;font-size:clamp(16px,2.8vmin,32px);display:flex;align-items:center;justify-content:center}
+.face .x{display:flex;left:29%;top:0}
+.face .y{display:flex;left:0;top:29%}
+.face .a{display:flex;right:0;top:29%}
+.face .b{display:flex;left:29%;bottom:0}
+@media (max-width:640px){:root{--gap:4px}.shoulder{height:28px}.pill,.extra{height:24px;font-size:8px}.face button{font-size:clamp(14px,3.4vw,20px)}.topbar .pill{max-width:100px}.extras{max-width:230px}}
+@media (max-height:430px){:root{--gap:3px}#stage{padding:3px}.shoulder{height:25px;font-size:11px}.pill,.extra{height:21px;font-size:8px}.face button{font-size:clamp(13px,2.2vmin,18px)}.topbar .pill{max-width:94px}.extras{max-width:220px}}
+</style></head>
+<body>
+<div id="stage">
+  <div class="side left" aria-label="Left controls">
+    <button class="ctl shoulder" data-bit="10" aria-label="L">L</button>
+    <div class="padwrap">
+      <div class="dpad" aria-label="D-pad">
+        <button class="ctl up" data-bit="4" aria-label="Up"></button>
+        <button class="ctl down" data-bit="5" aria-label="Down"></button>
+        <button class="ctl left" data-bit="6" aria-label="Left"></button>
+        <button class="ctl right" data-bit="7" aria-label="Right"></button>
+        <span class="hub"></span>
+      </div>
+    </div>
+  </div>
+  <div class="center">
+    <div class="topbar">
+      <button class="ctl pill" data-bit="2" aria-label="Select">SELECT</button>
+      <button class="ctl pill" data-bit="3" aria-label="Start">START</button>
+    </div>
+    <div class="screen"><img id="v" alt="PokeDaisy companion" draggable="false"></div>
+    <div class="extras">
+      <button class="ctl extra" data-action="ff" aria-label="Fast forward">FF</button>
+      <button class="ctl extra" data-action="menu" aria-label="Quick menu">MENU</button>
+      <button class="ctl extra" data-action="zoom" aria-label="Zoom">ZOOM</button>
+    </div>
+  </div>
+  <div class="side right" aria-label="Right controls">
+    <button class="ctl shoulder" data-bit="11" aria-label="R">R</button>
+    <div class="padwrap">
+      <div class="face" aria-label="Face buttons">
+        <button class="ctl x" data-bit="9" aria-label="X">X</button>
+        <button class="ctl y" data-bit="1" aria-label="Y">Y</button>
+        <button class="ctl a" data-bit="8" aria-label="A">A</button>
+        <button class="ctl b" data-bit="0" aria-label="B">B</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+// A home-screen app can restore the page a little scrolled, while fixed controls look unmoved;
+// iOS then hit-tests them lower than they are drawn. Keep the page at zero and anchor the stage
+// to the visual viewport, so drawing and touch always share one origin.
+var stage=document.getElementById('stage');
+function fixScroll(){try{window.scrollTo(0,0);}catch(_){ }document.documentElement.scrollTop=0;document.body.scrollTop=0;}
+function fitStage(){var v=window.visualViewport;if(!v)return;stage.style.left=(v.pageLeft!==undefined?v.pageLeft:window.scrollX+v.offsetLeft)+'px';stage.style.top=(v.pageTop!==undefined?v.pageTop:window.scrollY+v.offsetTop)+'px';stage.style.width=v.width+'px';stage.style.height=v.height+'px';}
+function fitView(){fixScroll();fitStage();}
+fitView();
+addEventListener('load',fitView);addEventListener('pageshow',function(){leaving=false;fitView();});addEventListener('resize',fitView);addEventListener('scroll',fitStage,{passive:true});
+addEventListener('orientationchange',function(){setTimeout(fitView,150);});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)fitView();});
+if(window.visualViewport){visualViewport.addEventListener('resize',fitView);visualViewport.addEventListener('scroll',fitStage);}
+setTimeout(fitView,250);
+var img=document.getElementById('v'),surface=document.querySelector('.screen'),busy=false;
+function grab(){if(busy)return;busy=true;img.src='frame.bmp?t='+Date.now();}
+img.onload=function(){busy=false;setTimeout(grab,60);};
+img.onerror=function(){busy=false;setTimeout(grab,1000);};
+grab();
+var tapHeld=false,tapLast=0;
+function at(e){var r=img.getBoundingClientRect(),nw=img.naturalWidth||341,nh=img.naturalHeight||256,s=Math.min(r.width/nw,r.height/nh),w=nw*s,h=nh*s,x=(e.clientX-(r.left+(r.width-w)/2))/w,y=(e.clientY-(r.top+(r.height-h)/2))/h;return [Math.max(0,Math.min(0.9999,x)),Math.max(0,Math.min(0.9999,y)),x>=0&&x<=1&&y>=0&&y<=1];}
+// One at a time, in order: a press and its release sent together can arrive the other way round, and the tap is lost.
+// One that hangs holds the rest up for a second at most, and a page on its way out doesn't wait.
+var queue=Promise.resolve(),waiting=0,leaving=false;
+function post(u){function go(){return fetch(u,{method:'POST',cache:'no-store',keepalive:true}).catch(function(){});}if(leaving){go();return;}waiting++;queue=queue.then(function(){return Promise.race([go(),new Promise(function(r){setTimeout(r,1000);})]);}).then(function(){waiting--;});}
+function tap(x,y,d){post('tap?x='+x.toFixed(4)+'&y='+y.toFixed(4)+'&d='+(d?1:0));}
+// The touch surface is the screen box, not the <img>: the image is swapped about 30 times a second, and a pointer
+// capture on a replaced image can be lost mid-drag (the tab bar then never sees the tap).
+surface.addEventListener('pointerdown',function(e){if(e.pointerType==='mouse'&&e.button!==0)return;var p=at(e);if(!p[2])return;e.preventDefault();tapHeld=true;tapLast=Date.now();if(surface.setPointerCapture)try{surface.setPointerCapture(e.pointerId);}catch(_){ }tap(p[0],p[1],1);});
+surface.addEventListener('pointermove',function(e){if(!tapHeld)return;e.preventDefault();var n=Date.now();if(n-tapLast<40||waiting>1)return;tapLast=n;var p=at(e);if(p[2])tap(p[0],p[1],1);});
+function tapUp(e){if(!tapHeld)return;tapHeld=false;var p=at(e);tap(p[0],p[1],0);}
+surface.addEventListener('pointerup',tapUp);surface.addEventListener('pointercancel',tapUp);
+// A pointer iOS cancels outside the screen must still let the press go.
+window.addEventListener('pointerup',tapUp,true);window.addEventListener('pointercancel',tapUp,true);
+var pads=[].slice.call(document.querySelectorAll('button[data-bit]')),acts=[].slice.call(document.querySelectorAll('button[data-action]')),held=Object.create(null),sent=-1,ffOn=false,ffAt=0;
+var ffBtn=document.querySelector('[data-action=ff]');
+function mask(){var m=0,k;for(k in held)m|=1<<held[k];return m;}
+function paint(){var m=mask();pads.forEach(function(b){b.classList.toggle('on',!!(m&(1<<(+b.dataset.bit))));});}
+function send(){var m=mask();if(m===sent)return;sent=m;post('input?b='+m);}
+function setFf(v,fromPoll){if(fromPoll&&Date.now()-ffAt<1500)return;ffOn=!!v;if(ffBtn)ffBtn.classList.toggle('on',ffOn);}
+function flash(b){b.classList.add('on');setTimeout(function(){if(b!==ffBtn||!ffOn)b.classList.remove('on');},140);}
+function action(name,b){if(name==='ff'){setFf(!ffOn);ffAt=Date.now();post('action?a=ff&on='+(ffOn?1:0));return;}flash(b);post('action?a='+name);}
+function down(e){if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();held[e.pointerId]=+this.dataset.bit;if(this.setPointerCapture)try{this.setPointerCapture(e.pointerId);}catch(_){ }paint();send();}
+function up(e){if(e.pointerId in held){delete held[e.pointerId];paint();send();}}
+pads.forEach(function(b){b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);b.addEventListener('contextmenu',function(e){e.preventDefault();});});
+acts.forEach(function(b){b.addEventListener('pointerdown',function(e){if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();if(b.setPointerCapture)try{b.setPointerCapture(e.pointerId);}catch(_){ }action(b.dataset.action,b);});b.addEventListener('contextmenu',function(e){e.preventDefault();});});
+// A pointer that iOS cancels outside the button must still let go, or the button stays held.
+window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
+document.addEventListener('selectstart',function(e){e.preventDefault();});
+document.addEventListener('dragstart',function(e){e.preventDefault();});
+document.addEventListener('contextmenu',function(e){e.preventDefault();});
+function release(){held=Object.create(null);paint();send();if(tapHeld){tapHeld=false;post('tap?d=0');}}
+window.addEventListener('blur',release);
+window.addEventListener('pagehide',function(){leaving=true;sent=-1;release();if(ffOn){ffOn=false;post('action?a=ff&on=0');}});
+document.addEventListener('visibilitychange',function(){if(document.hidden)release();});
+setInterval(function(){if(mask()){sent=-1;send();}},1200);
+var ds=false;
+function poll(){fetch('status',{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){var l=t.split(String.fromCharCode(10)),on=false,ff=false;for(var i=0;i<l.length;i++){if(l[i].indexOf('ds ')==0)on=l[i].substring(3).trim()==='1';else if(l[i].indexOf('ff ')==0)ff=l[i].substring(3).trim()==='1';}if(on!==ds){ds=on;document.body.classList.toggle('ds',ds);}setFf(ff,true);}).catch(function(){});}
+poll();setInterval(poll,2000);
+send();
+</script>
+</body></html>

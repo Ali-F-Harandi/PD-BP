@@ -129,7 +129,7 @@ fun LookBackdrop(companion: Boolean, modifier: Modifier = Modifier.fillMaxSize()
     }
     val picture = (if (companion) CustomLook.companionPicture else CustomLook.appPicture) ?: return false
     // LIGHT COMPANION keeps the companion's moving picture on its first frame.
-    LookPictureImage(picture, modifier, scrim, still = companion && com.pokedaisy.app.companion.LightCompanion.on)
+    LookPictureImage(picture, modifier, scrim, still = companion && com.pokedaisy.app.companion.LightCompanion.on || com.pokedaisy.app.companion.ReduceMotion.on)
     return true
 }
 

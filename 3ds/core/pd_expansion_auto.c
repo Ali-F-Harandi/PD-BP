@@ -411,14 +411,21 @@ static bool read_u32(pd_read_fn read, void* ctx, uint32_t addr, uint32_t* v) {
 
 // A pocket's record in gBagPockets: { ItemSlot*, u8 capacity } 8 bytes apart, its slots in SaveBlock1; or from expansion 1.18
 // 12 bytes apart, with a second pointer in between, the first one's capacity as a u16 at +8 and at +10 both's together in the
-// low 10 bits, the pocket's own number above. A pocket can sit outside SaveBlock1 there (the TMs), so the numbers in order are what tells the table.
-static int pocket_capacity(const uint8_t* b, int stride) { return stride == 8 ? b[4] : u16(b + 8) & 0x3FF; }
+// low 10 bits, the pocket's own number above; 1.18's first builds have that u16 at +4 of the 8-byte record. A pocket can sit
+// outside SaveBlock1 there (the TMs), so the numbers in order are what tells the table.
+static bool pocket_numbered(const uint8_t* b, int index) { return u16(b + 4) >> 10 == index; }
+
+static int pocket_capacity(const uint8_t* b, int index, int stride) {
+    if (stride != 8) return u16(b + 8) & 0x3FF;
+    return pocket_numbered(b, index) ? u16(b + 4) & 0x3FF : b[4];
+}
 
 static bool is_pocket(const uint8_t* b, int index, int stride, uint32_t sb1) {
     uint32_t p = u32(b);
     bool inSave = p >= sb1 && p < sb1 + SAVE_BLOCK1_SPAN;
     if (stride == 12 && (u16(b + 10) >> 10 != index || p % 4 || !ewram(p))) return false;
-    return (inSave || (stride == 12 && index > 0)) && pocket_capacity(b, stride) >= 1;
+    bool anywhere = index > 0 && (stride == 12 || (pocket_numbered(b, index) && p % 4 == 0 && ewram(p)));
+    return (inSave || anywhere) && pocket_capacity(b, index, stride) >= 1;
 }
 
 static int count_pockets(const uint8_t* b, int room, int stride, uint32_t sb1) {
@@ -435,16 +442,18 @@ static uint32_t find_bag_pockets(pd_read_fn read, void* ctx, uint32_t sb1, int s
     for (int o = 0; o + 5 * stride <= (int) sizeof ram; o += 4) {
         int n = count_pockets(ram + o, (int) sizeof ram - o, stride, sb1);
         if (n < 5) continue;
-        if (stride == 12) return 0x02000000u + (uint32_t) o;
+        bool numbered = true;
+        for (int i = 0; i < n && numbered; i++) numbered = pocket_numbered(ram + o + i * stride, i);
+        if (stride == 12 || numbered) return 0x02000000u + (uint32_t) o;
         uint32_t lo = 0xFFFFFFFFu, hi = 0;
         bool apart = true;
         for (int i = 0; i < n && apart; i++) {
             const uint8_t* a = ram + o + i * stride;
-            uint32_t s = u32(a), e = s + (uint32_t) pocket_capacity(a, stride) * 4u;
+            uint32_t s = u32(a), e = s + (uint32_t) pocket_capacity(a, i, stride) * 4u;
             for (int j = 0; j < n; j++) {
                 if (j == i) continue;
                 const uint8_t* b = ram + o + j * stride;
-                uint32_t s2 = u32(b), e2 = s2 + (uint32_t) pocket_capacity(b, stride) * 4u;
+                uint32_t s2 = u32(b), e2 = s2 + (uint32_t) pocket_capacity(b, j, stride) * 4u;
                 if (s < e2 && s2 < e) apart = false;
             }
             if (s < lo) lo = s;
@@ -480,7 +489,7 @@ static bool key_bag(struct pd_config* c, const struct pd_xauto* x, pd_read_fn re
     int nSlots = 0;
     for (int p = 0; p < count; p++) {
         const uint8_t* at = pockets + p * stride;
-        int cap = pocket_capacity(at, stride) < 64 ? pocket_capacity(at, stride) : 64;
+        int cap = pocket_capacity(at, p, stride) < 64 ? pocket_capacity(at, p, stride) : 64;
         uint8_t b[64 * 4];
         if (!read(ctx, u32(at), b, (size_t) cap * 4)) return false;
         // Up to the first empty slot: the games keep a pocket packed, and a retail save loaded in a hack whose pocket is

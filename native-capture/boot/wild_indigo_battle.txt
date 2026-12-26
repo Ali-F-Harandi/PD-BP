@@ -1,0 +1,23 @@
+# Pokemon Wild Indigo (v1.0.2): a scripted wild battle (setwildbattle 263 Lv5 / dowildbattle / waitstate / end) run from free
+# EWRAM through ScriptContext_SetupScript (0x081E78B0); dumped at the action menu after a look at the moves.
+wait 600
+press START
+wait 140
+press START
+wait 200
+press A
+wait 200
+press A
+wait 400
+poke32 0x0203fc00 0x050107b6
+poke32 0x0203fc04 0x00000000
+poke32 0x0203fc08 0xb7000000
+poke32 0x0203fc0c 0x00000227
+call 0x081e78b1 0x0203fc00
+wait 420
+press A
+wait 400
+press A
+wait 250
+press B
+wait 120

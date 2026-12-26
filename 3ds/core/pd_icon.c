@@ -392,14 +392,14 @@ bool pd_draw_mon_icon_shiny(struct pd_canvas* c, const struct pd_game* g, int sp
             int sx = x + qx;
             uint32_t v = px[py / scale * PD_ICON + qx / scale];
             if (v == CLEAR || sx < c->cx0 || sx >= c->cx1) continue;
-            uint32_t* d = &c->px[sy * c->w + sx];
+            uint32_t* d = pd_at(c, sx, sy);
             if (faded) {
                 uint32_t r = (((v >> 16) & 0xFF) * 35 + ((*d >> 16) & 0xFF) * 65) / 100;
                 uint32_t gg = (((v >> 8) & 0xFF) * 35 + ((*d >> 8) & 0xFF) * 65) / 100;
                 uint32_t b = ((v & 0xFF) * 35 + (*d & 0xFF) * 65) / 100;
                 v = r << 16 | gg << 8 | b;
             }
-            *d = v;
+            pd_put(c, sx, sy, v);
         }
     }
     return true;
@@ -489,14 +489,14 @@ bool pd_draw_item_icon(struct pd_canvas* c, const struct pd_game* g, int item, i
             int sx = x + px;
             uint32_t v = e->px[py * PD_ITEM_ICON + px];
             if (v == CLEAR || sx < c->cx0 || sx >= c->cx1) continue;
-            uint32_t* d = &c->px[sy * c->w + sx];
+            uint32_t* d = pd_at(c, sx, sy);
             if (faded) {
                 uint32_t r = (((v >> 16) & 0xFF) * 45 + ((*d >> 16) & 0xFF) * 55) / 100;
                 uint32_t gg = (((v >> 8) & 0xFF) * 45 + ((*d >> 8) & 0xFF) * 55) / 100;
                 uint32_t b = ((v & 0xFF) * 45 + (*d & 0xFF) * 55) / 100;
                 v = r << 16 | gg << 8 | b;
             }
-            *d = v;
+            pd_put(c, sx, sy, v);
         }
     }
     return true;

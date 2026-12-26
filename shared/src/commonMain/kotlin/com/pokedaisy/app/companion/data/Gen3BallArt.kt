@@ -25,7 +25,7 @@ object Gen3BallArt {
 
     /** The picture of ball [itemId] where the running game has no item icons of its own, else null. */
     fun ballAsset(itemId: Int): String? =
-        if (activeItemSpriteDir == null && !activeGame.isGameBoyGame && !activeGame.isDsGame && !activeGame.isPmd && itemId in 1..12) path(itemId)
+        if (activeItemSpriteDir == null && !activeGame.isGameBoyGame && !activeGame.isDsGame && !activeGame.isPmd && !activeGame.isConquest && itemId in 1..12) path(itemId)
         else null
 
     private fun u16(b: ByteArray, o: Int) = (b[o].toInt() and 0xFF) or ((b[o + 1].toInt() and 0xFF) shl 8)

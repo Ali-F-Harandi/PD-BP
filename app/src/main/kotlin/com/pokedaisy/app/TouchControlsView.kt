@@ -90,6 +90,13 @@ class TouchControlsView(context: Context) : FrameLayout(context) {
         return super.dispatchTouchEvent(ev)
     }
 
+    /** A button shown at this place of the window (px): a finger there plays the game. */
+    fun buttonInWindow(x: Float, y: Float): Boolean {
+        val p = placed?.takeIf { visibility == VISIBLE } ?: return false
+        val at = IntArray(2).also { getLocationInWindow(it) }
+        return TouchGeometry.hits(p, x - at[0], y - at[1], 10 * p.dp).isNotEmpty()
+    }
+
     private var placed: TouchGeometry.Placed? = null
 
     /** The FIELD HUD's room to keep clear while this shows (px): down to the top row's bottom (L / R, extras), and up

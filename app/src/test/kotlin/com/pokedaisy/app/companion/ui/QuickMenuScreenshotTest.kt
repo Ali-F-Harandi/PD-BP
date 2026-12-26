@@ -50,7 +50,7 @@ class QuickMenuScreenshotTest {
 
     private fun shot(
         look: FieldHudLook = FieldHudLook.GLASS, moves: Int = 0, fly: FlyTargets? = null, ring: Boolean = false, labels: Boolean = true,
-        actions: QuickActions = Actions(), repels: List<Int>? = null, confirm: QuickAction? = null, shown: Set<QuickAction> = QuickAction.entries.toSet(),
+        actions: QuickActions = Actions(), repels: List<Int>? = null, confirm: QuickAction? = null, shown: Set<QuickAction> = QuickAction.entries.filter { it.shown }.toSet(),
         snapshot: com.pokedaisy.app.companion.data.SnapshotView = FieldHudScreenshotTest.snapshot,
     ) = paparazzi.snapshot {
         val state = QuickMenuState().apply {
@@ -58,7 +58,7 @@ class QuickMenuScreenshotTest {
             this.ring = ring
             this.labels = labels
             // The tiles the menu draws (set as it composes; the keys come before that here).
-            items = QuickAction.entries
+            items = QuickAction.entries.filter { it.shown }
             repeat(moves) { key(MenuKey.RIGHT) }
             if (fly != null) this.fly = fly
             if (repels != null) this.repels = repels
@@ -70,9 +70,18 @@ class QuickMenuScreenshotTest {
         }
     }
 
+    /** VIEW MODERN: every tile's icon drawn smooth, on the grid (all of them) and the ring (twelve). */
+    @Test fun modern() = inModern { shot() }
+    @Test fun ringModern() = inModern { shot(ring = true) }
+
+    private fun inModern(block: () -> Unit) {
+        com.pokedaisy.app.companion.ui.theme.AppViews.override = com.pokedaisy.app.companion.ui.theme.AppView.MODERN
+        try { block() } finally { com.pokedaisy.app.companion.ui.theme.AppViews.override = null }
+    }
+
     /** Just opened: the first tile (PC) highlighted. */
     @Test fun open() = shot()
-    @Test fun heal() = shot(moves = QuickAction.entries.indexOf(QuickAction.HEAL))
+    @Test fun heal() = shot(moves = QuickAction.entries.filter { it.shown }.indexOf(QuickAction.HEAL))
     /** SOFT RESET's question, NO picked to begin with. */
     @Test fun softResetConfirm() = shot(confirm = QuickAction.SOFT_RESET)
 
@@ -80,10 +89,10 @@ class QuickMenuScreenshotTest {
     @Test fun dimmed() = shot(moves = 1)
 
     /** On FLASH, which nobody knows: dimmed, saying why. */
-    @Test fun flash() = shot(moves = QuickAction.entries.indexOf(QuickAction.FLASH))
+    @Test fun flash() = shot(moves = QuickAction.entries.filter { it.shown }.indexOf(QuickAction.FLASH))
 
     /** On FLASH in a dark cave, a party Pokémon knowing it (the tile only shows then). */
-    @Test fun flashDark() = shot(moves = QuickAction.entries.indexOf(QuickAction.FLASH), actions = object : QuickActions by Actions() {
+    @Test fun flashDark() = shot(moves = QuickAction.entries.filter { it.shown }.indexOf(QuickAction.FLASH), actions = object : QuickActions by Actions() {
         override fun flashDark() = true
     }, snapshot = FieldHudScreenshotTest.snapshot.let { s ->
         s.copy(party = s.party.mapIndexed { i, m -> if (i == 1) m.copy(moves = m.moves + com.pokedaisy.app.companion.data.MoveView("FLASH", "Normal", 20, 0, id = 148)) else m })
@@ -122,7 +131,7 @@ class QuickMenuScreenshotTest {
     @Test fun gridIcons() = shot(labels = false, moves = 3)
 
     /** The ring with only some actions picked in SETTINGS > QUICK MENU: the first [n], the first highlighted. */
-    private fun ringOf(n: Int, labels: Boolean) = shot(ring = true, labels = labels, shown = QuickAction.entries.take(n).toSet())
+    private fun ringOf(n: Int, labels: Boolean) = shot(ring = true, labels = labels, shown = QuickAction.entries.filter { it.shown }.take(n).toSet())
 
     @Test fun ring4() = ringOf(4, true)
     @Test fun ring5() = ringOf(5, true)
@@ -140,12 +149,12 @@ class QuickMenuScreenshotTest {
     /** Every action on the RING in a small screen (a split screen, a phone's half: GitHub #1225): the ring shrinks to fit
      *  rather than its tiles running into each other. */
     private fun smallRing(labels: Boolean, widthPx: Int, heightPx: Int) = paparazzi.snapshot {
-        val state = QuickMenuState().apply { trigger(true); ring = true; this.labels = labels; items = QuickAction.entries }
+        val state = QuickMenuState().apply { trigger(true); ring = true; this.labels = labels; items = QuickAction.entries.filter { it.shown } }
         Box(Modifier.fillMaxSize().background(Color.DarkGray)) {
             val d = androidx.compose.ui.platform.LocalDensity.current
             Box(Modifier.size(with(d) { widthPx.toDp() }, with(d) { heightPx.toDp() }).background(Color.Black)) {
                 FieldHudScene(FieldHudStyle(), FieldHudScreenshotTest.wild)
-                QuickMenu(state, FieldHudScreenshotTest.snapshot, Actions(), QuickAction.entries.toSet(), FieldHudLook.GLASS)
+                QuickMenu(state, FieldHudScreenshotTest.snapshot, Actions(), QuickAction.entries.filter { it.shown }.toSet(), FieldHudLook.GLASS)
             }
         }
     }

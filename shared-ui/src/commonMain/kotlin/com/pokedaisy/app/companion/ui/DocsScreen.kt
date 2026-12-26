@@ -391,6 +391,28 @@ private fun DocBlock(
     }
 }
 
+/** [text], written in Markdown ([com.pokedaisy.app.Markdown]), as the manual draws its pages: a release's notes in a window. Its links are plain words. */
+@Composable
+fun MarkdownText(text: String, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier = Modifier) {
+    val blocks = remember(text) { com.pokedaisy.app.Markdown.blocks(text) }
+    Column(modifier) {
+        blocks.forEachIndexed { i, b ->
+            // Its first title needs no line above it.
+            if (i == 0 && b is Block.Heading) GbaText(b.text, OptionColors.label, OptionColors.labelShadow, m, Modifier.padding(bottom = m.u * 4), maxLines = 3)
+            else DocBlock(b, NO_MANUAL, m, small, NoDocs, link = {}, outsideLinks = false)
+        }
+    }
+}
+
+private val NO_MANUAL = DocsApi.Manual("", "", emptyList(), emptyList(), emptyMap())
+
+/** [MarkdownText]'s: its notes have no pictures ([com.pokedaisy.app.Markdown] leaves them out). */
+private object NoDocs : DocsSource {
+    override fun cached(): DocsApi.Manual? = null
+    override fun refresh(): DocsApi.Refresh = DocsApi.Refresh.Unchanged
+    override fun image(manual: DocsApi.Manual, image: Block.Image): ImageBitmap? = null
+}
+
 private val NOTE_TAGS = mapOf("tip" to tk("TIP"), "note" to tk("NOTE"), "warning" to tk("HEADS UP"))
 
 @Composable

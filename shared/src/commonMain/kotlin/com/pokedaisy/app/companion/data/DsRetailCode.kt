@@ -45,12 +45,18 @@ class DsRetailCart(val code: String, val revision: Int, features: Map<String, St
  * five (they change data tables, never this code). Blaze Black 2 / Volt White 2 Redux's battle overlay grew at its front
  * (the type chart with a new type) and loads 0x180 lower, so its code sits where retail's does: 34 halfwords differ, the
  * type count and the chart's pointer; it proves all five too. Heartfelt Gold (hg-engine) proves the party move checks and the
- * PC / FLY calls, not the battle's EXP, the bag or the evolution.
+ * PC / FLY calls, not the battle's EXP, the bag or the evolution. Platinum Kaizo (2026-12-22) proves all but the bag, whose map
+ * check it patched; its EXP window by [SAME_CODE].
  * The native side still checks each routine's first word and each patch's bytes before it acts.
  */
 object DsRetailCode {
     /** What a file proved, and the same in words with what differed (for the log). */
     class Proof(val helpers: Set<DsHelper>, val report: String)
+
+    /** A hack's window whose code is the retail cart's but for the calls out of it, which reach the same routines moved: read
+     * through and played headless. By binary, address and the hack's CRC32. Platinum Kaizo's battle overlay grew by 0x1C past its
+     * EXP routine, so two calls in the window moved (SPLIT and FULL EXP each gave a benched pair their share). */
+    private val SAME_CODE = setOf(Triple(16, 0x02241CF4L, 0x74DD6F81L))
 
     private val cache = HashMap<String, Proof>()
     private val lock = kotlinx.atomicfu.locks.SynchronizedObject()
@@ -82,7 +88,9 @@ object DsRetailCode {
             val bad = windows.firstOrNull { w ->
                 val (ram, b) = binary(w.binary) ?: return@firstOrNull true
                 val at = w.address - ram
-                at < 0 || at + w.length > b.size || crc32(b, at.toInt(), w.length) != w.crc
+                if (at < 0 || at + w.length > b.size) return@firstOrNull true
+                val crc = crc32(b, at.toInt(), w.length)
+                crc != w.crc && Triple(w.binary, w.address, crc) !in SAME_CODE
             }
             if (bad == null && windows.isNotEmpty()) out += helper
             else off += "$helper (${if (bad == null) "no windows" else (if (bad.binary < 0) "arm9" else "overlay ${bad.binary}") + " at " + bad.address.toString(16)})"

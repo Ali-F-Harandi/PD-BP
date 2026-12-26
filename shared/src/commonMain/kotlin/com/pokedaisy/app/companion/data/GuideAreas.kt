@@ -54,6 +54,7 @@ private fun rawAreas(guide: GuideId): List<String> = when (guide) {
     GuideId.ULTRA_VIOLET -> GUIDE_AREAS_ULTRA_VIOLET_RAW
     GuideId.ROCKET_EDITION -> GUIDE_AREAS_ROCKET_EDITION_RAW
     GuideId.ASH_GRAY -> GUIDE_AREAS_ASH_GRAY_RAW
+    GuideId.PHOENIX_RED -> GUIDE_AREAS_PHOENIX_RED_RAW
     GuideId.GHOST_GREY -> GUIDE_AREAS_GHOST_GREY_RAW
     GuideId.LETS_GO -> GUIDE_AREAS_LETS_GO_RAW
     GuideId.SWORD_SHIELD -> GUIDE_AREAS_SWORD_SHIELD_RAW
@@ -64,15 +65,19 @@ private fun rawAreas(guide: GuideId): List<String> = when (guide) {
     GuideId.RECHARGED_YELLOW_V190 -> GUIDE_AREAS_RECHARGED_YELLOW_V190_RAW
     GuideId.RECHARGED_YELLOW_V194 -> GUIDE_AREAS_RECHARGED_YELLOW_V194_RAW
     // No area data yet: HERE lists the wild Pokémon alone.
-    GuideId.GLAZED, GuideId.IMPERIUM, GuideId.QUETZAL, GuideId.QUETZAL_V084, GuideId.LAZARUS, GuideId.SEAGLASS, GuideId.TMT2, GuideId.SOULGOLD,
+    GuideId.GLAZED, GuideId.RIVERTEAL, GuideId.IMPERIUM, GuideId.QUETZAL, GuideId.QUETZAL_V084, GuideId.LAZARUS, GuideId.SEAGLASS, GuideId.TMT2, GuideId.SOULGOLD,
     GuideId.MARIOMON, GuideId.RECHARGED_EMERALD, GuideId.ELITE_REDUX, GuideId.TEAM_ROCKET,
     GuideId.WISHES -> emptyList()
     GuideId.LIGHT_PLATINUM, GuideId.LIGHT_PLATINUM_B -> emptyList()
     GuideId.CLOVER -> emptyList()
     GuideId.FRLG_PLUS -> emptyList()
+    GuideId.FIRERED_REIGNITED -> emptyList()
     GuideId.ELYSIUM -> emptyList()
     GuideId.DREAMSTONE -> emptyList()
     GuideId.EMERALD_EX -> emptyList()
+    GuideId.LIGHT_AND_SHADOW -> emptyList()
+    GuideId.FIRE_OF_SKY -> emptyList()
+    GuideId.WILD_INDIGO -> emptyList()
     // Monomyth v1.2's from its ROM (scripts/gen_guide_areas_monomyth.py). v1.0 and v1.1: none (only v1.2's ROM was read).
     GuideId.MONOMYTH -> emptyList()
     GuideId.MONOMYTH_V1_2 -> GUIDE_AREAS_MONOMYTH_V1_2_RAW

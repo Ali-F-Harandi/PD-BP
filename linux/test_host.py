@@ -171,6 +171,21 @@ with tempfile.TemporaryDirectory(prefix='pd-host-') as d:
     assert (lib/'states/diagnostic.nds.ss').exists(),'DS did not launch from the game list'
     assert not (d/'saves/pokedaisy/settings.ini').exists() or 'aspect=1' not in (d/'saves/pokedaisy/settings.ini').read_text(),\
         "the game list's settings reached the other runs' DATA"
+    # CHEATS' IMPORT FILE (GitLab #18): a DS game's codes from a cheat database, through the file window (POCKET_PICK),
+    # switched off; then UP reaches ALL CHEATS and A flips it (UP stopped at the first code before). A made-up cart (code
+    # ABCE) and a database made by hand in R4's layout: no game's codes.
+    ch=d/'cheats-lib';(ch/'roms'/'nds').mkdir(parents=True);(ch/'library.txt').write_text('view=0\nsort=0\ngrid=0\n')
+    cart=bytearray(0x40000);cart[0x0C:0x10]=b'ABCE';(ch/'roms'/'nds'/'cheattest.nds').write_bytes(cart)
+    db=bytearray(0x300);db[:12]=b'R4 CheatCode';db[0x100:0x104]=b'ABCE';db[0x108:0x10C]=struct.pack('<I',0x200)
+    db[0x200:0x208]=b'TestGame';db[0x20C:0x210]=struct.pack('<I',1)
+    rec=b'Max money\0\0\0'+struct.pack('<5I',4,0x94000130,0xFFFB0000,1,0x0098967F)
+    db[0x230:0x230+4+len(rec)]=struct.pack('<I',len(rec)//4)+rec;(ch/'usrcheat.dat').write_bytes(db)
+    env['POCKET_PICK']=str(ch/'usrcheat.dat');env['POCKET_KEYS']='20:b,40:down,50:down,60:a,80:down,90:a,110:up,120:up,130:a'
+    run(ch,'--frames','200')
+    del env['POCKET_PICK'],env['POCKET_KEYS']
+    got=[f.read_text() for f in (ch/'saves/pokedaisy/cheats').glob('*.cheats')]
+    assert got==['!disabled\n# Max money\n94000130 FFFB0000\n00000001 0098967F\n'],got
+    assert 'cheats=1' in (ch/'saves/pokedaisy/settings.ini').read_text(),'A on ALL CHEATS did nothing'
     run(d,str(d/'roms/diagnostic.nds'),'--frames','90','--shot',str(d/'ds.png'))
     w,h,bpp,rows=png_pixels(d/'ds.png')
     mid=rows[h//2][(w//2)*bpp:(w//2)*bpp+3]

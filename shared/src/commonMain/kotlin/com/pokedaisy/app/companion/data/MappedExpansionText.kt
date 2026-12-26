@@ -14,6 +14,14 @@ internal class MappedExpansionText(
     private val speciesNameOffset: Int = 0x2C,
     private val itemStride: Int = 0x30,
     private val sectionCount: Int = 0xD1,
+    /** gTypesInfo (its name first) and gTypeEffectivenessTable ([typeCount] squared u32 uq4.12s, attacker by row), for a game
+     * with types of its own; 0 = expansion's types and chart. */
+    private val typesBase: Long = 0L,
+    private val typeStride: Int = 0x28,
+    private val typeCount: Int = 0,
+    private val chartBase: Long = 0L,
+    /** Its places sit on Emerald's Hoenn map: each section's box from its gRegionMapEntries record ([hoennBoxes]). */
+    private val onHoennMap: Boolean = false,
     /** The ROM's size when it isn't the running core's to ask (a ROM file read in a test). */
     private val romSize: Long? = null,
 ) {
@@ -50,7 +58,44 @@ internal class MappedExpansionText(
                 textAt(u32le(sectionRecords, id * 8 + 4))?.let { put(id, it) }
             }
         }
-        return HackText(species, types, moves, items, sections, genderRatios = gender, ownCase = true, growthRates = growth)
+        return HackText(
+            species, types, moves, items, sections, typeNames = typeNames(reader), typeChart = typeChart(reader),
+            genderRatios = gender, ownCase = true, growthRates = growth,
+            mapSecBoxes = if (onHoennMap) hoennBoxes(sectionRecords, sections) else emptyMap(),
+        )
+    }
+
+    private fun typeNames(reader: MemoryReader): Map<Int, String> {
+        if (typesBase == 0L) return emptyMap()
+        val raw = reader.readCoreMemory(typesBase, typeCount * typeStride)
+        // The numbers it left empty are called "Unused": no Pokémon or move of its own has them.
+        return (0 until typeCount).associateWith { Gen3Text.decode(raw, it * typeStride, 12).trim() }
+            .filterValues { it.isNotEmpty() && it != "Unused" }
+    }
+
+    /** The chart in the app's shape: only the pairs that aren't 1x, as percent. */
+    private fun typeChart(reader: MemoryReader): Map<Int, Int>? {
+        if (chartBase == 0L) return null
+        val raw = reader.readCoreMemory(chartBase, typeCount * typeCount * 4)
+        return buildMap {
+            for (atk in 0 until typeCount) for (def in 0 until typeCount) {
+                val pct = (u32le(raw, (atk * typeCount + def) * 4) * 100 / 4096).toInt()
+                if (pct != 100) put(atk * 100 + def, pct)
+            }
+        }
+    }
+
+    /** Hoenn's sections keep their boxes (x / y moved by the map screen's cursor offset, 1 and 2, like MapSecDataEmerald.kt); the rest -
+     * Kanto's leftover names, places the records leave at (0, 0) - aren't on the map. */
+    private fun hoennBoxes(records: ByteArray, names: Map<Int, String>): Map<Int, MapSecInfo> = names.mapValues { (id, name) ->
+        val o = id * 8
+        val (x, y, w, h) = List(4) { records[o + it].toInt() and 0xFF }
+        if (id in KANTO_SECTIONS || x == 0 && y == 0) MapSecInfo(name, -1, 0, 0, 0, 0) else MapSecInfo(name, 0, x + 1, y + 2, w, h)
+    }
+
+    private companion object {
+        /** FireRed's sections, which Emerald's table carries after its own (PALLET TOWN to SPECIAL AREA). */
+        val KANTO_SECTIONS = 0x58..0xC0
     }
 }
 
@@ -126,6 +171,32 @@ internal val ROUGEROGUE_ROM_TEXT = MappedExpansionText(
     speciesBase = 0x089FA524L, speciesCount = 1573,
     movesBase = 0x089EA65CL, moveStride = 0x44, moveCount = 848,
     itemsBase = 0x089DFC5CL, itemCount = 884, sectionsBase = 0x08D67710L, sectionCount = 209,
+)
+// Pokémon Light and Shadow v2.0.4 (expansion 1.15.2): its GF ROM header's tables and gRegionMapEntries' 222 places (Hoenn,
+// the leftover Kanto names and its own from KITSUNE VILLAGE, 0xD1). 1745 species: Pokémon with forms of its own past the
+// expansion's. It replaced the types (Beast, Air, Blight, Earth, Metal, Sylvan, Magic, Light...) and their chart, so both
+// are read from it (gTypesInfo, gTypeEffectivenessTable: found by the names, each read on its battle and move screens).
+internal val LIGHT_AND_SHADOW_ROM_TEXT = MappedExpansionText(
+    speciesBase = 0x086C8BD0L, speciesCount = 1746, speciesStride = 0x104,
+    movesBase = 0x0869E264L, moveStride = 0x44, moveCount = 848,
+    itemsBase = 0x0867E4ACL, itemCount = 876, itemStride = 0x2C, sectionsBase = 0x08D27D90L, sectionCount = 222,
+    typesBase = 0x083CA10CL, typeCount = 21, chartBase = 0x083CA454L, onHoennMap = true,
+)
+// Pokémon Fire of Sky v1.0.3 (expansion 1.13.4): its GF ROM header's tables and gRegionMapEntries' 213 places (its own took over
+// LITTLEROOT TOWN's number and others', so its PokéNav puts them on Hoenn's map: not shown). Its Shadow type (21, and a chart of 22) is its own:
+// the types and the chart are read from it (gTypesInfo, gTypeEffectivenessTable, found by the names).
+internal val FIRE_OF_SKY_ROM_TEXT = MappedExpansionText(
+    speciesBase = 0x08959574L, speciesCount = 1525,
+    movesBase = 0x0894DC3CL, moveStride = 0x30, moveCount = 866,
+    itemsBase = 0x08944980L, itemCount = 829, itemStride = 0x2C, sectionsBase = 0x08BC2A14L, sectionCount = 213,
+    typesBase = 0x08A3785CL, typeCount = 22, chartBase = 0x08A4C734L,
+)
+// Pokémon Wild Indigo v1.0.2 (expansion 1.16.0): its GF ROM header's tables and gRegionMapEntries' 219 places (its own from the
+// SHIP, 0xD2, on a leftover Hoenn map: not shown). The types and the chart are expansion's.
+internal val WILD_INDIGO_ROM_TEXT = MappedExpansionText(
+    speciesBase = 0x086F8684L, speciesCount = 1574,
+    movesBase = 0x086DDEDCL, moveStride = 0x44, moveCount = 848,
+    itemsBase = 0x086AF1A0L, itemCount = 874, sectionsBase = 0x08CA31B8L, sectionCount = 219,
 )
 internal val PETALBURG_DYNASTY_ROM_TEXT = MappedExpansionText(
     speciesBase = 0x0874BC34L, speciesCount = 1574,

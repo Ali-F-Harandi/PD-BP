@@ -68,9 +68,14 @@ def main():
     assert (4, {}) in got, 'the ping was not answered'
     acts = [m['args'].get('activity') for op, m in got if op == 1]
     assert acts and acts[0]['timestamps']['start'] > 0 and acts[0]['assets']['large_image'].startswith('https://pokedaisy.com/'), acts
+    # The game's name is all that goes out: never the place the companion reads, nor anything else of the save.
+    assert all(set(a) <= {'details', 'timestamps', 'assets'} for a in acts if a), acts
     assert got[-1][0] == 'closed', got[-1]
-    assert acts[0].get('details') or '--unnamed' in sys.argv, acts[0]
-    print('PASS Discord status:', [(a.get('details'), a.get('state')) for a in acts if a])
+    if '--unnamed' in sys.argv:  # a game nothing knows: PokeDaisy alone, never its file's name
+        assert not any(a.get('details') for a in acts if a), acts
+    else:
+        assert acts[0].get('details'), acts[0]
+    print('PASS Discord status:', [a.get('details') for a in acts if a])
 
 
 main()

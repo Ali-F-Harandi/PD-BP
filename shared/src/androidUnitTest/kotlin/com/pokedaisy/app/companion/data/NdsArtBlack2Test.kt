@@ -36,7 +36,7 @@ class NdsArtBlack2Test {
             // Black's paths stay Black's.
             assertTrue(!File(bDir, NdsArt.BLACK_DEX).exists() && !File(bDir, "regionmap/${NdsArt.BLACK_MAP}.png").exists())
             val pages = File(bDir, NdsArt.BLACK2_DEX).readLines().map { it.split('\t') }
-            assertEquals(649, pages.size)
+            assertEquals(649 + 24, pages.size)                         // and a row a form (DsForms)
             // SNIVY: a Grass Snake, its Unova Dex place (VICTINI 1), its hidden ability.
             val snivy = pages[494]
             assertEquals("495", snivy[0])

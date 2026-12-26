@@ -86,9 +86,12 @@ folder is never emptied for you.
 
 Before every start, the save is copied to `backups/` in the 3DS folder (`n3ds/backups/` in PokeDaisy's files), one folder per game, so you can always go back. The newest
 10 different copies are kept. To go back to one, open the game's menu in the library and choose `RESTORE BACKUP`: it
-lists them by date, and the save you have now is backed up first.
+lists them by date, and the save you have now is backed up first. A backup you [give a
+name](saves.md#name-a-backup-to-keep-it) there stays until you delete it.
 
-A 3DS game's library menu has no `SAVE FOLDER`, `CHEATS`, `LINK PLAY` or `SAVE EDITOR`: none of them work for 3DS games yet.
+A 3DS game's library menu has no `SAVE FOLDER` or `LINK PLAY`: neither works for 3DS games yet. `CHEATS` is there: see
+[Cheats](cheats.md#3ds-games). On Android, `SAVE EDITOR` opens the save of every game in the table above but X Legacy and
+Y Legacy (see [Save editor and save trades](save-trade.md#3ds-games)).
 
 ### A copy you can edit
 
@@ -105,7 +108,7 @@ Save states work as in every other game: the save and load hotkeys, the quick me
 state never carries your save with it, so loading one can't write over newer progress in the save file. `UNDO SAVE` puts
 back what was in the slot before your last save there, and `UNDO LOAD` takes you back to the moment before your last load.
 
-With `RESUME GAMES` on (Settings, `LIBRARY` group), a 3DS game opens right where you left it, as the other games do: the
+With `RESUME GAMES` on (Settings, `GAMEPLAY` group), a 3DS game opens right where you left it, as the other games do: the
 app makes a resume point when you leave the game or switch away from the app. It only goes back to that point when your
 save is still the one it was made with. If you saved inside the game since, loaded a save or restored a backup, the old
 resume point is set aside and the game starts from your save. A resume point made on the other `3DS CORE` waits until you
@@ -116,7 +119,7 @@ on `AUTO STATE` (under `RESUME GAMES`) to have a resume point made every 1, 5 or
 game again then takes you back to the last one.
 
 Fast forward works too, at the speed you picked in `FF SPEED`, and the slow motion hotkey halves the game's speed
-while you hold it. `GAME SPEED` sets the game's pace while fast forward is off, from 0.25x to 4x, and is kept for each game; the `SPEED CYCLE` hotkey steps through 1x to 4x. With `FF MODE` on `SMART` (in `SPEED OPTIONS`), fast forward goes back to the game's own pace while a battle waits for you to pick, and while the game's menus are open (the field menu, your party, the bag), as in the other games. In `SPEED OPTIONS`, `SCENE SPEEDS`' `BATTLE SPEED` and `MENU SPEED` work too (a battle's bag and party screens follow `MENU SPEED`); `TEXT SPEED`, `BIKE SPEED` and `SURF SPEED` show `N/A`. `REWIND`, `CHEATS`, `SHADERS`, `OVERLAY` and `FF MUSIC` don't work on 3DS games, so the companion's `SETTINGS` leaves those rows out while one runs.
+while you hold it. `GAME SPEED` sets the game's pace while fast forward is off, from 0.25x to 4x, and is kept for each game; the `SPEED CYCLE` hotkey steps through 1x to 4x. With `FF MODE` on `SMART` (in `SPEED OPTIONS`), fast forward goes back to the game's own pace while a battle waits for you to pick, and while the game's menus are open (the field menu, your party, the bag), as in the other games. In `SPEED OPTIONS`, `SCENE SPEEDS`' `BATTLE SPEED` and `MENU SPEED` work too (a battle's bag and party screens follow `MENU SPEED`); `TEXT SPEED`, `BIKE SPEED` and `SURF SPEED` show `N/A`. `REWIND`, `SHADERS`, `OVERLAY` and `FF MUSIC` don't work on 3DS games, so the companion's `SETTINGS` leaves those rows out while one runs.
 
 `3DS RESOLUTION` (in the settings on either screen) picks how sharp the game is drawn: `ORIGINAL` is the console's own
 picture, and `2x` to `5x` draw it that many times finer. It starts on `3x`, or on `ORIGINAL` on a device with less power. If a game runs slow on your device, lower it.
@@ -148,7 +151,7 @@ the game wants the stylus.
 fills the display and the touch screen floats in over it when the game wants it: the X menu, the screens where you
 pick from the touch screen, a "save the game?" question. When the game shows a screen of its own, such as the party or
 the bag, both screens show side by side. Bring the touch screen in by hand with `L2`, the HUD's `TOUCH` or the quick
-menu's `TOUCH SCREEN`, and tap beside it to send it away.
+menu's `TOUCH SCREEN`, and tap beside it to send it away. It has a frame around it: `TOUCH SCREEN BORDER` in the `DS` settings turns it off.
 
 **On a phone held upright**, both screens show one over the other, as wide as the phone, and you tap the lower one
 where the game wants the stylus. Turn the phone while you play and the game takes a few seconds to come back the
@@ -252,7 +255,9 @@ window, and `ONE SCREEN` is the default: the top screen fills the window, the to
 game opens the X menu, and a screen of the game's own (the party, the bag) shows both side by side. `SIDE BY SIDE`,
 `LARGE + SMALL`, `PICTURE IN PICTURE` and `STACKED` keep both on show. The mouse, or a finger on a touch screen, is the
 stylus. `EXPAND` fills a wide window with more of the game's world, and `3DS RESOLUTION` (under `DISPLAY OPTIONS`)
-draws it finer. It starts on `2x`.
+draws it finer. It starts on `2x`. With a second screen in use (a handheld with two screens, or `SINGLE SCREEN` off on a
+computer with two monitors), the top screen has the window to itself and the touch screen goes to the other screen,
+with the companion a tap away under it: see [Two screens](linux.md#two-screens).
 
 | Controller | Keyboard | What it does |
 | --- | --- | --- |

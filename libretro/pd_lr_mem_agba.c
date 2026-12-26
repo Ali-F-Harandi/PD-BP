@@ -88,9 +88,14 @@ int pd_agba_repalette(const uint8_t *from, int n, const uint8_t *to) {
     return 0;
   int swapped = 0;
   uint8_t *ewram = gba->ewram;
+  bool real[64]; // asked once each, not at every place in the RAM: that held a handheld up for 65 ms
+  if (n > (int)(sizeof real / sizeof *real))
+    n = (int)(sizeof real / sizeof *real);
+  for (int i = 0; i < n; i++)
+    real[i] = palette_real(from + i * 32);
   for (int o = 0; o + 32 <= SIZE_EWRAM; o += 2)
     for (int i = 0; i < n; i++) {
-      if (!palette_real(from + i * 32) || memcmp(ewram + o, from + i * 32, 32))
+      if (!real[i] || memcmp(ewram + o, from + i * 32, 32))
         continue;
       memcpy(ewram + o, to, 32);
       swapped++;
@@ -100,7 +105,7 @@ int pd_agba_repalette(const uint8_t *from, int n, const uint8_t *to) {
   for (int slot = 16; slot < 32; slot++) {
     const uint8_t *live = (const uint8_t *)gba->palette + slot * 32;
     for (int i = 0; i < n; i++) {
-      if (!palette_real(from + i * 32) || memcmp(live, from + i * 32, 32))
+      if (!real[i] || memcmp(live, from + i * 32, 32))
         continue;
       for (int c = 0; c < 16; c++)
         memoryStore16(gba, 0x05000000u + (uint32_t)(slot * 32 + c * 2), (uint16_t)(to[c * 2] | to[c * 2 + 1] << 8), NULL);

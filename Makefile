@@ -68,9 +68,9 @@ gamedata: ## Regenerate the per-game code from gamedata/ (NativeConfigsGen.kt, t
 MODULE ?= $(if $(strip $(T)),$(shell python3 scripts/test_module.py '$(T)'))
 UNIT_TESTS = $(if $(strip $(T)),$(foreach m,$(MODULE),:$(m):testDebugUnitTest --tests '$(T)'),:app:testDebugUnitTest :shared:testDebugUnitTest :shared-ui:testDebugUnitTest)
 
-# Named tests (T=) go straight to Gradle: gen-check's ~10 s belong to the whole suite, run once at a merge.
-test-quick: $(if $(strip $(T)),,gen-check) ## Quick unit tests, whole at a merge: no Paparazzi or BestEffortTest (T='*FooTest' to pick, MODULE=shared)
-	./gradlew $(UNIT_TESTS) -Pquick
+# Named tests (T=) go straight to Gradle: gen-check belongs to the whole suite (quick_suite.py runs it), once at a merge.
+test-quick: ## Quick unit tests, whole at a merge: no Paparazzi or BestEffortTest (T='*FooTest' to pick, MODULE=shared, SLOW=1 for every slow class)
+	$(if $(strip $(T)),./gradlew $(UNIT_TESTS) -Pquick,python3 scripts/quick_suite.py $(if $(strip $(SLOW)),--all))
 
 # Generated files that went stale where nothing local looked: 1.6.2-beta.2's 3DS translation table and experience
 # stamp showed only on main's Linux run, an extra commit and CI wait each on release day. A second or two; CI's
@@ -84,6 +84,7 @@ gen-check: ## The generators' --check, all but gen_gamedata.py (fast; test-quick
 	python3 scripts/kits_catalog.py --check
 	python3 scripts/test_kit_update.py
 	python3 scripts/gen_support.py --check
+	python3 scripts/gen_web_page.py --check
 	python3 scripts/test_gen_support.py
 	python3 scripts/test_support_changes.py
 	python3 scripts/gen_area_maps.py --check
@@ -95,9 +96,11 @@ gen-check: ## The generators' --check, all but gen_gamedata.py (fast; test-quick
 	python3 3ds/tools/gen_experience.py --check
 	python3 3ds/tools/gen_save_tables.py --check
 	python3 3ds/tools/gen_engine_sites.py --check
+	python3 3ds/tools/gen_hm_free_gb.py --check
 	python3 libretro/gen_flight.py --check
 	python3 linux/dsperate/gen_data.py --check
 	python3 linux/n3ds/gen_icon_tables.py --check
+	python3 linux/modern/gen_icons.py --check
 	python3 scripts/check_melonds_patch.py
 	python3 scripts/check_azahar_patch.py
 	python3 scripts/check_dolphin_patch.py

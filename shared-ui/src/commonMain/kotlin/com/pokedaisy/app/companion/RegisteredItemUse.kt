@@ -26,7 +26,7 @@ class RegisteredItemUse(
         val cfg = config() ?: return false
         return (game() == GameKind.SOULGOLD || (game() == GameKind.FIRERED || game() == GameKind.EMERALD) &&
             (cfg.moneyOff == 0x290L || cfg.moneyOff == 0x490L) ||
-            game() == GameKind.DREAMSTONE && cfg.moneyOff == 0x490L) && support() != null
+            game() == GameKind.DREAMSTONE && cfg.moneyOff == 0x490L) && !KeyItems.selectMenu && support() != null
     }
 
     fun use(itemId: Int) {

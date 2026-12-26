@@ -3,6 +3,11 @@ package com.pokedaisy.app.companion.data
 
 /** Boundless Black 2's build rows (gamedata/nds/boundless.toml); [BoundlessBlack2] names and explains each. */
 internal object BoundlessBuildsGen {
+    // v1.0's static buffers; a build's are Build.ramShift further on.
+    const val OWNED_MACHINES = 0x02207B98L
+    const val DEX_HEADER = 0x02208804L
+    const val DEX_DATA = 0x02208904L
+    val FLAG_BANKS = listOf(Gen5FlagBank(0x3000, 0x33FF, 0x0220B680L), Gen5FlagBank(0x3400, 0x3FFF, 0x0220B3E8L))
     val V1_0 = BoundlessBlack2.Build(
         version = "v1.0", sha1 = BoundlessBlack2.V1_0_SHA1,
         arm9Crc = 0xA36811EFL,

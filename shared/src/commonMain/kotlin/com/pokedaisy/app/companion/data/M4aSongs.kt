@@ -60,6 +60,8 @@ class M4aSongs private constructor(
                 0x38, altLdr = 0x0A,
             ),
             Signature("00b50004..4a..49400b401883885900c918890089180a680168802000064140101c", 6, headerXor = 0x80000000L),
+            // Newer expansion's (the ident check), linked with link-time optimization (Fire of Sky): n as it comes, no u16 cut.
+            Signature("00b5..4ac3009b1899884a005218..4992008858..4a416b914202d11968........01bc0047", 2),
         )
         /** [viaCall] >= 0: the table load is at [tableLdr] in the function the `bl` at that offset calls, whose code
          *  starts with [callee]. */

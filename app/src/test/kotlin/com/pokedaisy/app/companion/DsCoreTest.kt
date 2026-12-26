@@ -28,6 +28,41 @@ class DsCoreTest {
     }
 
     @Test
+    fun theGamesOwnFunctionsRunOnMelonDsAndDsperateOnly() {
+        assertEquals(true, DsCore.runsGameCalls(DsCore.CORE_MELONDS))
+        assertEquals(true, DsCore.runsGameCalls(DsCore.CORE_DSPERATE))
+        assertEquals(false, DsCore.runsGameCalls(DsCore.CORE_BANANADS))
+    }
+
+    @Test
+    fun gameClockMovesMelonDsAndDsperateOnly() {
+        assertEquals(true, DsCore.movesClock(DsCore.CORE_MELONDS))
+        assertEquals(true, DsCore.movesClock(DsCore.CORE_DSPERATE))
+        assertEquals(false, DsCore.movesClock(DsCore.CORE_BANANADS))
+    }
+
+    @Test
+    fun otherVersionRunsOnMelonDsAndDsperateOnly() {
+        assertEquals(true, DsCore.mixesVersions(DsCore.CORE_MELONDS))
+        assertEquals(true, DsCore.mixesVersions(DsCore.CORE_DSPERATE))
+        assertEquals(false, DsCore.mixesVersions(DsCore.CORE_BANANADS))
+    }
+
+    @Test
+    fun battleZoomRunsOnMelonDsAndDsperateOnly() {
+        assertEquals(true, DsCore.battleZooms(DsCore.CORE_MELONDS))
+        assertEquals(true, DsCore.battleZooms(DsCore.CORE_DSPERATE))
+        assertEquals(false, DsCore.battleZooms(DsCore.CORE_BANANADS))
+    }
+
+    @Test
+    fun sixtyFpsRunsOnMelonDsAndDsperateOnly() {
+        assertEquals(true, DsCore.smooths(DsCore.CORE_MELONDS))
+        assertEquals(true, DsCore.smooths(DsCore.CORE_DSPERATE))
+        assertEquals(false, DsCore.smooths(DsCore.CORE_BANANADS))
+    }
+
+    @Test
     fun idsRoundTripAndUnknownIsAuto() {
         for (c in DsCore.entries) assertEquals(c, DsCore.of(c.id))
         assertEquals(DsCore.AUTO, DsCore.of(99))

@@ -52,6 +52,11 @@ object FeatureFlags {
      * `missions`. On for 1.7.0 (2026-11-29, the user's call). */
     fun missions(context: Context): Boolean = BuildConfig.FEATURE_MISSIONS || marker(context, "missions")
 
+    /** GAME FONT and READ ALOUD (docs/plans/accessibility.md): off; `-Ppokedaisy.accessibility=true`, marker `accessibility`
+     * (`dialogue-font`, its first name, still counts: the test devices have it). */
+    fun accessibility(context: Context): Boolean =
+        BuildConfig.FEATURE_ACCESSIBILITY || marker(context, "accessibility") || marker(context, "dialogue-font")
+
     /** Both batches into [com.pokedaisy.app.companion.FlaggedFeatures]: at the process's start, before anything reads the
      * settings they change, and again as the library, Settings and a game start (a marker added meanwhile). */
     fun applyBatches(context: Context) {
@@ -62,6 +67,7 @@ object FeatureFlags {
         com.pokedaisy.app.companion.FlaggedFeatures.shinyHunt = shinyHunt(context)
         com.pokedaisy.app.companion.FlaggedFeatures.spoilerFree = spoilerFree(context)
         com.pokedaisy.app.companion.FlaggedFeatures.missions = missions(context)
+        com.pokedaisy.app.companion.FlaggedFeatures.accessibility = accessibility(context)
     }
 
     /**
@@ -70,6 +76,9 @@ object FeatureFlags {
      * tried on the Thor (2026-11-29); `-Ppokedaisy.raProxy=false` builds without it, marker `ra-proxy`.
      */
     fun raProxy(context: Context): Boolean = BuildConfig.FEATURE_RA_PROXY || marker(context, "ra-proxy")
+
+    /** THE VAULT: the library's TOOLS card and [VaultActivity]. On since 1.7.3 (the user, 2026-12-24), Android only: iPhone and the desktop keep their own off. */
+    fun vault(context: Context): Boolean = BuildConfig.FEATURE_VAULT || marker(context, "vault")
 
     /** CO-OP: the link to a paired partner, its Settings group and invite links. Off until it ships; marker `coop`. */
     fun coop(context: Context): Boolean = BuildConfig.FEATURE_COOP || marker(context, "coop")
@@ -104,9 +113,17 @@ object FeatureFlags {
      */
     fun saveEditorHacks(context: Context): Boolean = BuildConfig.FEATURE_SAVE_EDITOR_HACKS || marker(context, "save-editor-hacks")
 
-    /** [saveEditorHacks] into [com.pokedaisy.app.companion.data.save.SaveEditorHacks.enabled]. */
+    /**
+     * Game Boy and Game Boy Color saves (Red, Blue, Yellow, Gold, Silver, Crystal) in the SAVE EDITOR, TRADE SAVES, COLLECTION
+     * and MISSING: `-Ppokedaisy.gbSaves=true` / `false`, or the marker `gb-saves`. Read into
+     * [com.pokedaisy.app.companion.data.save.GbSaves.enabled] with [saveEditorHacks].
+     */
+    fun gbSaves(context: Context): Boolean = BuildConfig.FEATURE_GB_SAVES || marker(context, "gb-saves")
+
+    /** [saveEditorHacks] and [gbSaves] into [com.pokedaisy.app.companion.data.save.SaveEditorHacks.enabled]. */
     fun applySaveEditorHacks(context: Context) {
         com.pokedaisy.app.companion.data.save.SaveEditorHacks.enabled = saveEditorHacks(context)
+        com.pokedaisy.app.companion.data.save.GbSaves.enabled = gbSaves(context)
     }
 
     /** [mysteryDungeon] into [com.pokedaisy.app.companion.data.PmdRed.enabled]. */

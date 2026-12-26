@@ -71,6 +71,7 @@ class RomMonIcons private constructor(private val rom: Path, private val tables:
             FIRERED_REV1_SHA1 -> NATIVE_FIRERED_REV1.iconTables
             EMERALD_SHA1 -> NATIVE_EMERALD_RETAIL.iconTables
             TelemetrySampler.EMERALD_KAIZO_V2_0_SHA1 -> NATIVE_EMERALD_KAIZO.iconTables
+            TelemetrySampler.RIVERTEAL_2026_12_07_UNVERSIONED_SHA1 -> com.pokedaisy.app.companion.data.NATIVE_RIVERTEAL.iconTables
             TelemetrySampler.ORANGE_ISLANDS_UNVERSIONED_SHA1, TelemetrySampler.ORANGE_ISLANDS_V5_7_BETA_SHA1 ->
                 NATIVE_ORANGE_ISLANDS.iconTables
             else -> TelemetrySampler.fireRedHackConfig(sha1)?.iconTables

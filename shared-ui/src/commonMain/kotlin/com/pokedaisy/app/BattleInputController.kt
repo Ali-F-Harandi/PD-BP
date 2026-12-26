@@ -114,7 +114,9 @@ class BattleInputController(
      * A once it's there - so the move already highlighted is one press. Null = the blind walk
      * ([queueCellLocked]: LEFT, UP, then RIGHT / DOWN, A, a settling gap after each).
      */
-    data class CursorAddrs(val action: Long, val move: Long, val menus: MenuCells = MenuCells.GEN3)
+    /** [target]: a double battle's target cursor (gMultiUsePlayerCursor, [com.pokedaisy.app.companion.data.TargetCursor]),
+     * 0 = not found: then a double battle keeps the game's own menu. */
+    data class CursorAddrs(val action: Long, val move: Long, val menus: MenuCells = MenuCells.GEN3, val target: Long = 0)
 
     /**
      * How the battle menus lay out their cursor values. [GEN3]: both are 2x2 grids, the value = column + 2 x row, and an
@@ -215,6 +217,10 @@ class BattleInputController(
             return
         }
         val addrs = cursorAddrs?.takeIf { it.menus == MenuCells.GEN3 }
+        val onTarget = lastKnownState == BATTLE_INPUT_TARGET_SELECT && addrs != null && addrs.target != 0L
+        targetMove = if (onTarget) readByteLocked(addrs!!.move + lastBattler)?.takeIf { it in 0..3 } ?: -1 else -1
+        targetOn = if (onTarget) readByteLocked(addrs!!.target)?.takeIf { it in 0 until MAX_BATTLERS } ?: -1 else -1
+        targetBattler = if (onTarget) lastBattler else -1
         val at = when (lastKnownState) {
             BATTLE_INPUT_ACTION_SELECT -> addrs?.action
             BATTLE_INPUT_MOVE_SELECT -> addrs?.move
@@ -238,6 +244,8 @@ class BattleInputController(
     private var currentBits = 0
     private var framesLeft = 0
     private var pendingMoveIndex: Int? = null
+    /** The battler [pendingMoveIndex] was picked for: a double battle asks each of the player's two in turn. */
+    private var pendingBattler = 0
     private var lastKnownState: Int = BATTLE_INPUT_NONE
     /** The battler whose menu is up, as last polled: its byte in the cursor arrays. */
     private var lastBattler = 0
@@ -267,6 +275,31 @@ class BattleInputController(
     // the game's own default target. Without watching for this, such a move
     // would look exactly like "cursor lands on the right move, never fires".
     private var awaitingTargetConfirm = false
+
+    /** A double battle is on ([com.pokedaisy.app.companion.data.SnapshotView.isDoubleBattle]): its target screen waits for
+     * [selectTarget] rather than taking the game's default. */
+    @Volatile
+    var doubles = false
+
+    /** The double battles' buttons can work here: the target cursor was found ([CursorAddrs.target]). */
+    val playsDoubles: Boolean
+        get() = cursorAddrs?.let { it.target != 0L && it.menus == MenuCells.GEN3 } == true && !gen1
+
+    // [selectTarget] in flight: the battler wanted, presses so far.
+    private var targetWant = -1
+    private var targetPresses = 0
+
+    /** On the game's target screen: the move it's for (its cell) and the battler its cursor is on; -1 = not there. */
+    @Volatile
+    var targetMove = -1
+        private set
+    @Volatile
+    var targetOn = -1
+        private set
+    /** On the game's target screen: the battler choosing (0 / 2), whose move [targetMove] is; -1 = not there. */
+    @Volatile
+    var targetBattler = -1
+        private set
 
     // [switchTo] in flight: the chosen mon's personality, where the closed
     // loop is, and counters that keep a stuck menu from blocking input forever.
@@ -343,11 +376,23 @@ class BattleInputController(
      * left the game stuck with no way to press anything.
      */
     private fun exclusiveLocked() = queue.isNotEmpty() || framesLeft > 0 || switchTarget != null || runPresses > 0 || pickCell >= 0 ||
-        gbPickCell >= 0
+        gbPickCell >= 0 || targetWant >= 0
+
+    private var lastSentBits = 0
+    private var lastSentExclusive = false
 
     /** Call once per real emulated frame, before MgbaCore.pkSetKeys. */
     fun tick() {
-        val (bitsToSend, exclusive) = synchronized(lock) {
+        var bitsToSend = 0
+        var exclusive = false
+        synchronized(lock) {
+            if (steerKey == 0 && !busyLocked() && throwFns == null && holdTail <= 0 &&
+                !holdFrame && !muteGame && cursorAddrs == null && (!gen1 || switchAddrs?.gb == null) &&
+                currentBits == 0 && lastSentBits == 0 && !lastSentExclusive
+            ) {
+                if (menuCursor != -1) menuCursor = -1
+                return
+            }
             steerLocked()
             readMenuCursorLocked()
             if (gbPickCell >= 0) gbPickFrames++
@@ -356,6 +401,7 @@ class BattleInputController(
             // LAST BALL: watched every frame (the bag's fade starts the frame BAG is taken).
             driveThrowLocked()
             if (framesLeft <= 0 && queue.isEmpty()) {
+                driveTargetLocked()
                 drivePickLocked()
                 driveGbPickLocked()
                 if (queue.isEmpty() && gbPickCell < 0) {
@@ -398,13 +444,18 @@ class BattleInputController(
             holdFrame = switchTarget != null || holdTail > 0 || throwFns != null
             if (!exclusiveLocked()) finalPress = false
             muteGame = (exclusiveLocked() || pendingMoveIndex != null) && !finalPress
-            currentBits to exclusiveLocked()
+            bitsToSend = currentBits
+            exclusive = exclusiveLocked()
         }
         if (bitsToSend != lastLoggedBits) {
             log("tick sending bits=$bitsToSend")
             lastLoggedBits = bitsToSend
         }
-        input.setScript(bitsToSend, exclusive)
+        if (bitsToSend != lastSentBits || exclusive != lastSentExclusive) {
+            lastSentBits = bitsToSend
+            lastSentExclusive = exclusive
+            input.setScript(bitsToSend, exclusive)
+        }
     }
 
     /**
@@ -715,7 +766,8 @@ class BattleInputController(
                 log("state $lastKnownState -> $state (battler=$activeBattler, queue=${queue.size}, framesLeft=$framesLeft, pending=$pendingMoveIndex, awaitingTarget=$awaitingTargetConfirm)")
             }
             lastKnownState = state
-            lastBattler = activeBattler.coerceIn(0, 3)
+            // A busy poll names no battler (its 0 is a placeholder): keep the one that was choosing.
+            if (state != BATTLE_INPUT_BUSY) lastBattler = activeBattler.coerceIn(0, 3)
             gameState = state
             // A pick still steering is still on its menu: nothing below has happened yet.
             if (pickCell >= 0 || gbPickCell >= 0) return
@@ -739,12 +791,13 @@ class BattleInputController(
             }
 
             val pending = pendingMoveIndex ?: return
-            // Doubles' battler-id-to-position mapping isn't handled yet (see
-            // PLAN.md) - if the choosing battler changed out from under a
-            // pending move (e.g. the partner mon's turn came up), drop it
-            // rather than risk firing into the wrong mon's menu.
-            if (activeBattler != 0) {
-                log("dropping pendingMoveIndex=$pending, activeBattler=$activeBattler != 0")
+            // If the choosing battler changed out from under a pending move (a double battle's partner came up), drop it
+            // rather than fire into the other Pokémon's menu. Not on a busy poll: between FIGHT and the move grid the game
+            // is busy, and that poll's battler is 0 whoever is choosing (the second Pokémon's move was dropped there).
+            // Battlers 1 and 3 are the foe's.
+            val foes = activeBattler % 2 == 1
+            if (state != BATTLE_INPUT_BUSY && (activeBattler != pendingBattler || foes)) {
+                log("dropping pendingMoveIndex=$pending, activeBattler=$activeBattler != $pendingBattler")
                 pendingMoveIndex = null
                 return
             }
@@ -767,6 +820,7 @@ class BattleInputController(
         gbPickCell = -1
         pendingMoveIndex = null
         awaitingTargetConfirm = false
+        targetWant = -1
         switchTarget = null
         runPresses = 0
         currentBits = 0
@@ -793,6 +847,8 @@ class BattleInputController(
     fun throwBall(fns: com.pokedaisy.app.companion.data.BattleBall.Fns, itemId: Int, removeBagItem: Long) {
         if (caller == null || ballWriter == null) return
         synchronized(lock) {
+            // A key can press it at any time: not with a throw on its way, nor off the menu BAG is on.
+            if (throwFns != null || lastKnownState != BATTLE_INPUT_ACTION_SELECT) return
             pendingMoveIndex = null
             pickCellLocked(1, move = false)
             throwFns = fns
@@ -866,6 +922,7 @@ class BattleInputController(
             log("selectMove($moveIndex) lastKnownState=$lastKnownState col=${col(moveIndex)} row=${row(moveIndex)}")
             if (lastKnownState == BATTLE_INPUT_ACTION_SELECT) {
                 pendingMoveIndex = moveIndex
+                pendingBattler = lastBattler
                 if (gen1) queueGen1ActionLocked(0) else pickCellLocked(0, move = false) // open FIGHT (action index 0)
             } else {
                 pendingMoveIndex = null
@@ -880,6 +937,7 @@ class BattleInputController(
         synchronized(lock) {
             log("back()")
             pendingMoveIndex = null
+            targetWant = -1
             // A Game Boy party menu (the POKéMON pane's CANCEL) takes it held: Prism's party menu reads keys every other frame.
             if (gen1) pressGbLocked(CoreKey.B) else pressLocked(CoreKey.B)
         }
@@ -943,7 +1001,49 @@ class BattleInputController(
             return
         }
         pickCellLocked(moveIndex, move = true)
-        awaitingTargetConfirm = true
+        // A double battle's target screen is the player's to answer ([selectTarget]): the default would be the left foe.
+        awaitingTargetConfirm = !(doubles && playsDoubles)
+    }
+
+    /**
+     * A double battle's target screen: the move hits [battler] (0-3, the game's battler ids: 0 / 2 the player's, 1 / 3 the
+     * foes'). A closed loop on the game's own cursor (gMultiUsePlayerCursor): RIGHT until it's on [battler], then A - the
+     * game steps it through only the battlers the move can hit (1 -> 0 -> 3 -> 1 in Emerald, headless), so a battler it
+     * never reaches is given up on without the A, and the game's screen stays for the player.
+     */
+    fun selectTarget(battler: Int) {
+        synchronized(lock) {
+            if (lastKnownState != BATTLE_INPUT_TARGET_SELECT || cursorAddrs?.target == 0L || battler !in 0 until MAX_BATTLERS) return
+            log("selectTarget($battler)")
+            awaitingTargetConfirm = false
+            targetWant = battler
+            targetPresses = 0
+        }
+    }
+
+    private fun readByteLocked(addr: Long): Int? = runCatching { reader.readCoreMemory(addr, 1)[0].toInt() and 0xFF }.getOrNull()
+
+    private fun driveTargetLocked() {
+        if (targetWant < 0) return
+        val addr = cursorAddrs?.target?.takeIf { it != 0L }
+        if (addr == null || lastKnownState != BATTLE_INPUT_TARGET_SELECT) {
+            log("target pick of $targetWant dropped (state $lastKnownState)")
+            targetWant = -1
+            return
+        }
+        val cur = readByteLocked(addr)
+        if (cur == targetWant) {
+            targetWant = -1
+            pressLocked(CoreKey.A)
+            return
+        }
+        if (++targetPresses > MAX_TARGET_PRESSES) {
+            log("target $targetWant never came up (cursor on $cur): left to the game")
+            targetWant = -1
+            return
+        }
+        pressLocked(CoreKey.RIGHT)
+        waitFramesLocked(CURSOR_FRAMES)
     }
 
     /** Picks [index]'s cell on the action menu or ([move]) the move grid: straight there from the read
@@ -1128,6 +1228,7 @@ class BattleInputController(
         private const val MENU_TIMEOUT_FRAMES = 240    // the menu's fade-in drops presses for ~50 frames (headless, both games)
         private const val CURSOR_FRAMES = 3            // after each press, before reading the cursor again (it moves every 3)
         private const val MAX_PICK_PRESSES = 8         // a 2x2 grid needs two; the rest re-press dropped ones
+        private const val MAX_TARGET_PRESSES = 6       // three targets round, twice (a dropped press is pressed again)
         private const val MAX_CURSOR_PRESSES = 16      // steps the cursor took: two laps of six slots + CANCEL, then give up
         private const val SUBMENU_FRAMES = 8           // the SHIFT / SUMMARY / CANCEL menu opening (takes A after 6 on FireRed, 2 on Emerald)
         private const val CLOSE_TIMEOUT_FRAMES = 240
@@ -1240,6 +1341,11 @@ private fun builtInSwitchAddrs(
     game == com.pokedaisy.app.companion.data.GameKind.FIRERED &&
         com.pokedaisy.app.companion.data.activeNativeConfig === com.pokedaisy.app.companion.data.NATIVE_FRLG_PLUS ->
         BattleInputController.SwitchAddrs(partyMenu = 0x0203AE90L, party = 0x02024204L)
+    // FireRed Reignited: a rebuild, FireRed's list at its own gPartyMenu (NATIVE_FIRERED_REIGNITED; firered_reignited_battle's
+    // README: a written POKéMON cell + A opened it, DOWN, A, SHIFT sent slot 1 in).
+    game == com.pokedaisy.app.companion.data.GameKind.FIRERED &&
+        com.pokedaisy.app.companion.data.activeUnmarkedNativeConfig === com.pokedaisy.app.companion.data.NATIVE_FIRERED_REIGNITED ->
+        BattleInputController.SwitchAddrs(partyMenu = 0x0203B1E4L, party = 0x02024284L)
     // So are Ultra Violet, Rocket Edition, Ash Gray and Ghost Grey (FireRed 1.0 edited in place, ActiveTables' fireRedHack;
     // their fixtures' READMEs: a written POKéMON cell + DOWN, A, SHIFT sent party slot 1 in).
     game == com.pokedaisy.app.companion.data.GameKind.FIRERED && com.pokedaisy.app.companion.data.runningFireRedHack != null ->
@@ -1269,6 +1375,18 @@ private fun builtInSwitchAddrs(
     // opened it, DOWN, A, SHIFT sent slot 1 in (gBattlerPartyIndexes[0] = 1).
     game == com.pokedaisy.app.companion.data.GameKind.WISHES ->
         BattleInputController.SwitchAddrs(partyMenu = 0x02031BB0L, party = 0x02031EBCL)
+    // Light and Shadow: Emerald's list at its own gPartyMenu (NATIVE_LIGHT_AND_SHADOW). Headless: a written POKéMON cell + A
+    // opened it, DOWN walked slotId 0 -> 1 -> 2, A, SHIFT sent slot 1 in (gBattlerPartyIndexes[0] = 1).
+    game == com.pokedaisy.app.companion.data.GameKind.LIGHT_AND_SHADOW ->
+        telemetry.knownPartyMenu()?.let { (menu, party) -> BattleInputController.SwitchAddrs(partyMenu = menu, party = party) }
+    // Fire of Sky: a two-column grid at its own gPartyMenu (NATIVE_FIRE_OF_SKY). Headless: a written POKéMON cell + A opened it,
+    // RIGHT walked slotId 0 -> 1, DOWN 0 -> 2 -> 4, A, SHIFT sent slot 3 in (gBattlerPartyIndexes[0] = 3).
+    game == com.pokedaisy.app.companion.data.GameKind.FIRE_OF_SKY ->
+        telemetry.knownPartyMenu()?.let { (menu, party) -> BattleInputController.SwitchAddrs(partyMenu = menu, party = party, grid = true) }
+    // Wild Indigo: Emerald's list at its own gPartyMenu (NATIVE_WILD_INDIGO). Headless: a written POKéMON cell + A opened it,
+    // DOWN walked slotId 0 -> 1 -> 2, A, SHIFT sent slot 1 in (gBattlerPartyIndexes[0] = 1).
+    game == com.pokedaisy.app.companion.data.GameKind.WILD_INDIGO ->
+        telemetry.knownPartyMenu()?.let { (menu, party) -> BattleInputController.SwitchAddrs(partyMenu = menu, party = party) }
     // Ceruleum: a two-column grid at its own gPartyMenu (NATIVE_CERULEUM). Headless: a written POKéMON cell + A opened it,
     // DOWN walked slotId 0 -> 2 -> 3.
     game == com.pokedaisy.app.companion.data.GameKind.CERULEUM ->
@@ -1376,12 +1494,13 @@ private fun builtInSwitchAddrs(
     // retail's byte for byte and the same addresses hold (checked headless on its own save: POKéMON, DOWN, A, SHIFT
     // sent slot 1 in). It isn't `retailRom`, so it is named here. Light Platinum+ the same way over retail Ruby rev 0
     // (checked headless on retail Ruby rev 1's save booted in it: POKéMON, DOWN, A, SHIFT sent slot 1 in), and its second
-    // build (on a new game of its own: the same).
+    // build and the game without the "+" patch (each on a save of its own kind: the same).
     game == com.pokedaisy.app.companion.data.GameKind.EMERALD && romCode != null &&
         (telemetry.retailRom() ||
             com.pokedaisy.app.companion.data.activeNativeConfig === com.pokedaisy.app.companion.data.NATIVE_ROYAL_SAPPHIRE ||
             com.pokedaisy.app.companion.data.activeNativeConfig === com.pokedaisy.app.companion.data.NATIVE_LIGHT_PLATINUM ||
-            com.pokedaisy.app.companion.data.activeNativeConfig === com.pokedaisy.app.companion.data.NATIVE_LIGHT_PLATINUM_B) &&
+            com.pokedaisy.app.companion.data.activeNativeConfig === com.pokedaisy.app.companion.data.NATIVE_LIGHT_PLATINUM_B ||
+            com.pokedaisy.app.companion.data.activeNativeConfig === com.pokedaisy.app.companion.data.NATIVE_LIGHT_PLATINUM_ORIGINAL) &&
         (romCode.startsWith("AXV") || romCode.startsWith("AXP")) && romCode[3] != 'J' ->
         com.pokedaisy.app.companion.data.activeNativeConfig?.playerParty?.let { party ->
             BattleInputController.SwitchAddrs(party = party, cursorSpriteCallback = if (romCode[3] == 'E') 0x08001211L else 0x08001345L,

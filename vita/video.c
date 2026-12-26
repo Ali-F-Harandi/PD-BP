@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include <psp2/gxm.h>
+#include <psp2/kernel/threadmgr.h>
 #include <vita2d.h>
 
 #include "../3ds/core/pd_canvas.h"
@@ -26,6 +27,8 @@
 #define SLIDE_US 180000
 
 static uint32_t gameBuf[VIDEO_GAME_STRIDE * GBA_H];
+static uint32_t gameCopy[VIDEO_GAME_STRIDE * GBA_H];
+static const uint32_t* shownBuf = gameBuf;
 static vita2d_texture *gameTex, *game2xTex, *wideTex, *wide2xTex;
 static vita2d_texture *pageTex[2], *companionTex[2], *overlayTex[2], *perfTex, *chromeTex, *frameTex;
 
@@ -70,10 +73,31 @@ static uint64_t slideAt;
 
 // Where a picture sits on the Vita's screen and at what scale.
 struct rect {
-    float x, y, w, h, k;
+    float x, y, w, h, k, kx;
 };
 static struct rect topRect, compRect, closeRect;
 static float dimAlpha;
+
+static bool asyncOn, asyncQuit, frameReady, beginWaited;
+static volatile unsigned framesDrawn;
+static int frameLocks;
+static SceUID renderThread = -1, renderSema = -1;
+static SceKernelLwMutexWork renderLock;
+static uint32_t overlayPending[2][TOP_W * TOP_H];
+static bool overlayPendingOn[2];
+static uint32_t companionPending[2][VIDEO_COMPANION_MAX_W * VIDEO_COMPANION_MAX_H];
+static int companionPendingW[2], companionPendingH[2];
+static bool companionPendingOn[2];
+static uint32_t perfPending[VIDEO_PERF_W * 16];
+static bool perfPendingOn;
+
+static void lock(void) {
+    if (asyncOn) sceKernelLockLwMutex(&renderLock, 1, NULL);
+}
+
+static void unlock(void) {
+    if (asyncOn) sceKernelUnlockLwMutex(&renderLock, 1);
+}
 
 // OVERLAY's frame: made at its own pixel size (2x or 3x on screen), as big as that makes the screen.
 #define FRAME_MAX_W (VIDEO_W / 2 + 4)
@@ -109,18 +133,24 @@ static void put(vita2d_texture* t, const uint32_t* px, int w, int h, int srcStri
 // is larger: the linear read at the edges takes a share of them, and a larger picture's leftovers drew a line there (the
 // 3DS's, GitLab #4).
 static void put2x(vita2d_texture* t, const uint32_t* px, int w, int h, int srcStride) {
+    static uint32_t row[2 * TOP_W + 2] __attribute__((aligned(16)));
+    if (w > TOP_W) w = TOP_W;
     uint8_t* d = vita2d_texture_get_datap(t);
     unsigned stride = vita2d_texture_get_stride(t);
     bool more = 2 * w < (int) vita2d_texture_get_width(t);
     size_t bytes = (size_t) (2 * w + more) * 4;
     for (int y = 0; y < h; y++) {
-        uint32_t* row = (uint32_t*) (d + (unsigned) (2 * y) * stride);
         const uint32_t* s = px + y * srcStride;
-        for (int x = 0; x < w; x++) row[2 * x] = row[2 * x + 1] = s[x];
+        for (int x = 0; x < w; x++) {
+            uint32_t p = s[x];
+            row[2 * x] = p;
+            row[2 * x + 1] = p;
+        }
         if (more) row[2 * w] = s[w - 1];
+        memcpy(d + (unsigned) (2 * y) * stride, row, bytes);
         memcpy(d + (unsigned) (2 * y + 1) * stride, row, bytes);
     }
-    if (2 * h < (int) vita2d_texture_get_height(t)) memcpy(d + (unsigned) (2 * h) * stride, d + (unsigned) (2 * h - 1) * stride, bytes);
+    if (h > 0 && 2 * h < (int) vita2d_texture_get_height(t)) memcpy(d + (unsigned) (2 * h) * stride, row, bytes);
 }
 
 static void make_chrome(void) {
@@ -191,12 +221,16 @@ uint32_t* video_game_buffer(void) {
 }
 
 void video_set_bars(uint32_t rgb) {
+    lock();
     barColor = rgb;
+    unlock();
 }
 
 void video_set_game_size(int w, int h) {
+    lock();
     gameW = w;
     gameH = h;
+    unlock();
 }
 
 // Pictures change now and then: the GPU may still be drawing the frame that reads the texture, so it finishes first
@@ -208,6 +242,16 @@ void video_set_page(const uint32_t* px) {
 
 void video_set_companion(const uint32_t* px, int w, int h) {
     if (w > VIDEO_COMPANION_MAX_W || h > VIDEO_COMPANION_MAX_H) return;
+    if (asyncOn) {
+        lock();
+        int i = companionSwap.cur;
+        memcpy(companionPending[i], px, (size_t) w * h * 4);
+        companionPendingW[i] = w, companionPendingH[i] = h, companionPendingOn[i] = true;
+        companionW = w;
+        companionH = h;
+        unlock();
+        return;
+    }
     vita2d_wait_rendering_done();
     put(companionTex[companionSwap.cur], px, w, h, w);
     companionW = w;
@@ -215,22 +259,35 @@ void video_set_companion(const uint32_t* px, int w, int h) {
 }
 
 void video_set_wide(const uint32_t* px, int w, int h) {
+    lock();
     widePx = px;
     wideW = w;
     wideH = h;
+    unlock();
 }
 
 void video_set_wide_hole(int x, int y, int w, int h, int gameX, int gameY) {
+    lock();
     wideHole.x = x, wideHole.y = y, wideHole.w = w, wideHole.h = h, wideHole.gameX = gameX, wideHole.gameY = gameY;
+    unlock();
 }
 
 void video_set_overlay(const uint32_t* px) {
+    if (asyncOn) {
+        lock();
+        memcpy(overlayPending[overlayCur], px, sizeof overlayPending[0]);
+        overlayPendingOn[overlayCur] = true;
+        unlock();
+        return;
+    }
     vita2d_wait_rendering_done();
     put(overlayTex[overlayCur], px, TOP_W, TOP_H, TOP_W);
 }
 
 void video_set_backdrop(bool on) {
+    lock();
     backdropOn = on;
+    unlock();
 }
 
 bool video_backdrop_shown(void) {
@@ -242,39 +299,54 @@ void video_before_frame(void (*fn)(void)) {
 }
 
 void video_show_overlay(bool shown, bool dim) {
+    lock();
     overlayShown[overlayCur] = shown;
     overlayDim[overlayCur] = dim;
+    unlock();
 }
 
 void video_overlay_fade(void) {
+    lock();
     overlayCur ^= 1;
     overlayShown[overlayCur] = overlayDim[overlayCur] = false;
     fadeAt = host_us();
+    unlock();
 }
 
 void video_set_frame(int style) {
+    lock();
     frameStyle = style;
+    unlock();
 }
 
 void video_hold_game(bool hold) {
+    lock();
     holdGame = hold;
+    unlock();
 }
 
 void video_set_perf(const uint32_t* px, int x, int y, int w) {
-    if (px) {
+    lock();
+    if (px && asyncOn) {
+        memcpy(perfPending, px, sizeof perfPending);
+        perfPendingOn = true;
+    } else if (px) {
         vita2d_wait_rendering_done();
         put(perfTex, px, VIDEO_PERF_W, 16, VIDEO_PERF_W);
     }
     perfX = x, perfY = y, perfW = w;
+    unlock();
 }
 
 void video_set_companion_view(int v) {
     if (v == view) return;
+    lock();
     // Straight from one open view to the other: no slide (COMPANION VIEW changed with it open).
     if (v != VIDEO_COMPANION_CLOSED && view != VIDEO_COMPANION_CLOSED) slide = 1;
     view = v;
     if (v != VIDEO_COMPANION_CLOSED) shownView = v;
     slideAt = host_us();
+    unlock();
 }
 
 int video_companion_view(void) {
@@ -310,32 +382,38 @@ static bool framed(void) {
     return frameStyle != PD_FRAME_NONE && shownView != VIDEO_COMPANION_PANEL;
 }
 
+static bool fills_width(void) {
+    return (widePx && wideW >= TOP_W) || (!widePx && screenNow == PD_SCREEN_STRETCH);
+}
+
 static void place(void) {
     float e = ease(slide);
     // The game alone: the screen's height, centred; with a frame, its whole size (centred on whole pixels).
     float k0 = frameStyle != PD_FRAME_NONE ? frame_k() : (float) VIDEO_H / TOP_H;
-    struct rect alone = { roundf((VIDEO_W - TOP_W * k0) / 2), roundf((VIDEO_H - TOP_H * k0) / 2), TOP_W * k0, TOP_H * k0, k0 };
+    float kx0 = frameStyle == PD_FRAME_NONE && fills_width() ? (float) VIDEO_W / TOP_W : k0;
+    struct rect alone = { roundf((VIDEO_W - TOP_W * kx0) / 2), roundf((VIDEO_H - TOP_H * k0) / 2), TOP_W * kx0, TOP_H * k0, k0, kx0 };
     topRect = alone;
     compRect = closeRect = (struct rect) { 0 };
     dimAlpha = 0;
     if (shownView == VIDEO_COMPANION_PANEL) {
         // The left half at 4/3 (a GBA game at SHARP 1.5x: 480 px, exactly 2x), the panel sliding in from the right.
         float k1 = 4.0f / 3.0f;
-        struct rect beside = { (VIDEO_W / 2 - TOP_W * k1) / 2, (VIDEO_H - TOP_H * k1) / 2, TOP_W * k1, TOP_H * k1, k1 };
+        struct rect beside = { (VIDEO_W / 2 - TOP_W * k1) / 2, (VIDEO_H - TOP_H * k1) / 2, TOP_W * k1, TOP_H * k1, k1, k1 };
         topRect.k = k0 + (k1 - k0) * e;
+        topRect.kx = kx0 + (k1 - kx0) * e;
         topRect.x = alone.x + (beside.x - alone.x) * e;
         topRect.y = alone.y + (beside.y - alone.y) * e;
-        topRect.w = TOP_W * topRect.k;
+        topRect.w = TOP_W * topRect.kx;
         topRect.h = TOP_H * topRect.k;
         float k = (float) VIDEO_H / companionH;
-        compRect = (struct rect) { VIDEO_W - VIDEO_W / 2 * e, (VIDEO_H - companionH * k) / 2, companionW * k, companionH * k, k };
+        compRect = (struct rect) { VIDEO_W - VIDEO_W / 2 * e, (VIDEO_H - companionH * k) / 2, companionW * k, companionH * k, k, k };
         // The close tab: outside the panel's bottom-left corner (the app's SidePanelCloseTab).
-        closeRect = (struct rect) { compRect.x - 2 * X_SIZE - 6, VIDEO_H - 2 * X_SIZE - 10, 2 * X_SIZE, 2 * X_SIZE, 2 };
+        closeRect = (struct rect) { compRect.x - 2 * X_SIZE - 6, VIDEO_H - 2 * X_SIZE - 10, 2 * X_SIZE, 2 * X_SIZE, 2, 2 };
     } else if (shownView == VIDEO_COMPANION_WINDOW) {
         // At 2x in the middle, rising a little as it fades in over the dim.
         float k = 2, w = companionW * k, h = companionH * k;
-        compRect = (struct rect) { (VIDEO_W - w) / 2, (VIDEO_H - h) / 2 + 24 * (1 - e), w, h, k };
-        closeRect = (struct rect) { compRect.x + w - X_SIZE - 4, compRect.y - X_SIZE + 4, 2 * X_SIZE, 2 * X_SIZE, 2 };
+        compRect = (struct rect) { (VIDEO_W - w) / 2, (VIDEO_H - h) / 2 + 24 * (1 - e), w, h, k, k };
+        closeRect = (struct rect) { compRect.x + w - X_SIZE - 4, compRect.y - X_SIZE + 4, 2 * X_SIZE, 2 * X_SIZE, 2, 2 };
         dimAlpha = 0.6f * e;
     }
 }
@@ -344,7 +422,7 @@ static bool inside(const struct rect* r, int x, int y) {
     return r->w && x >= r->x && y >= r->y && x < r->x + r->w && y < r->y + r->h;
 }
 
-int video_hit(int sx, int sy) {
+static int hit(int sx, int sy) {
     place();
     if (slide < 1 && view != VIDEO_COMPANION_CLOSED) return VIDEO_HIT_NONE; // still sliding in
     if (inside(&closeRect, sx, sy)) return VIDEO_HIT_CLOSE;
@@ -353,7 +431,14 @@ int video_hit(int sx, int sy) {
     return inside(&topRect, sx, sy) ? VIDEO_HIT_GAME : VIDEO_HIT_NONE;
 }
 
-bool video_to_companion(int sx, int sy, int* cx, int* cy) {
+int video_hit(int sx, int sy) {
+    lock();
+    int r = hit(sx, sy);
+    unlock();
+    return r;
+}
+
+static bool to_companion(int sx, int sy, int* cx, int* cy) {
     place();
     if (!inside(&compRect, sx, sy)) return false;
     *cx = (int) ((sx - compRect.x) / compRect.k);
@@ -363,14 +448,28 @@ bool video_to_companion(int sx, int sy, int* cx, int* cy) {
     return true;
 }
 
-bool video_to_top(int sx, int sy, int* tx, int* ty) {
+bool video_to_companion(int sx, int sy, int* cx, int* cy) {
+    lock();
+    bool r = to_companion(sx, sy, cx, cy);
+    unlock();
+    return r;
+}
+
+static bool to_top(int sx, int sy, int* tx, int* ty) {
     place();
     if (!inside(&topRect, sx, sy)) return false;
-    *tx = (int) ((sx - topRect.x) / topRect.k);
+    *tx = (int) ((sx - topRect.x) / topRect.kx);
     *ty = (int) ((sy - topRect.y) / topRect.k);
     if (*tx >= TOP_W) *tx = TOP_W - 1;
     if (*ty >= TOP_H) *ty = TOP_H - 1;
     return true;
+}
+
+bool video_to_top(int sx, int sy, int* tx, int* ty) {
+    lock();
+    bool r = to_top(sx, sy, tx, ty);
+    unlock();
+    return r;
 }
 
 static bool whole(float scale) {
@@ -381,14 +480,14 @@ static bool whole(float scale) {
 // Vita pixels, else the 2x copy sampled linearly.
 static void draw_picture(vita2d_texture* t1, vita2d_texture* t2, const uint32_t* px, int stride, int w, int h, float u, float v,
                          float s, bool upload) {
-    float k = topRect.k, eff = s * k;
-    float x = topRect.x + u * k, y = topRect.y + v * k;
-    if (whole(eff)) {
+    float k = topRect.k, eff = s * k, effX = s * topRect.kx;
+    float x = topRect.x + u * topRect.kx, y = topRect.y + v * k;
+    if (whole(eff) && whole(effX)) {
         if (upload) put(t1, px, w, h, stride);
-        vita2d_draw_texture_part_scale(t1, x, y, 0, 0, (float) w, (float) h, eff, eff);
+        vita2d_draw_texture_part_scale(t1, x, y, 0, 0, (float) w, (float) h, effX, eff);
     } else {
         if (upload) put2x(t2, px, w, h, stride);
-        vita2d_draw_texture_part_scale(t2, x, y, 0, 0, (float) (2 * w), (float) (2 * h), eff / 2, eff / 2);
+        vita2d_draw_texture_part_scale(t2, x, y, 0, 0, (float) (2 * w), (float) (2 * h), effX / 2, eff / 2);
     }
 }
 
@@ -398,7 +497,7 @@ static unsigned abgr(uint32_t rgb, unsigned alpha) {
 
 static void begin(float hx, float hy, float hw, float hh) {
     // The textures this frame writes are read by the frame before: it's done first (its few quads take no time).
-    vita2d_wait_rendering_done();
+    if (!beginWaited) vita2d_wait_rendering_done();
     if (beforeFrame) beforeFrame();
     vita2d_start_drawing();
     vita2d_clear_screen();
@@ -409,6 +508,7 @@ static void end(void) {
     vita2d_end_drawing();
     vita2d_common_dialog_update();
     vita2d_swap_buffers();
+    framesDrawn++;
 }
 
 static void swap_start(struct swap* sw, int kind, int split) {
@@ -424,7 +524,9 @@ void video_page_swap(int kind) {
 
 void video_companion_swap(int kind, int split) {
     // The old picture must be the same size as the new (a view change resizes the canvas: no animation then).
+    lock();
     swap_start(&companionSwap, kind, split);
+    unlock();
 }
 
 // Part (sx, sy, sw, sh) of a texture at (x, y), k screen pixels a texel, alpha a.
@@ -481,19 +583,28 @@ void video_draw_page(void) {
     end();
 }
 
-// The game's picture this frame, in the 400x240 (EXPAND's window, or the game in its view).
+static int topInset; // STATUS BAR's rows along the 400x240's top: the game is drawn in the rest
+
+void video_set_top_inset(int rows) {
+    lock();
+    topInset = rows;
+    unlock();
+}
+
+// The game's picture this frame, in the 400x240 (EXPAND's window, or the game in its view), under STATUS BAR.
 static void picture_rect(int screenMode, float* u, float* v, float* w, float* h, float* s) {
+    const int room = TOP_H - topInset;
     if (widePx) {
         bool full = wideW >= TOP_W;
-        *s = full ? 1.0f : (float) TOP_H / wideH;
+        *s = full ? 1.0f : (float) room / wideH;
         *w = wideW * *s, *h = wideH * *s;
-        *u = (TOP_W - *w) / 2, *v = full ? (TOP_H - wideH) / 2.0f : 0;
+        *u = (TOP_W - *w) / 2, *v = topInset + (full ? (room - wideH) / 2.0f : 0);
     } else if (screenMode == PD_SCREEN_STRETCH) {
-        *s = 1, *u = *v = 0, *w = TOP_W, *h = TOP_H;
+        *s = 1, *u = 0, *v = (float) topInset, *w = TOP_W, *h = (float) room;
     } else {
-        *s = screenMode == PD_SCREEN_PIXEL ? 1.0f : screenMode == PD_SCREEN_SHARP_125 ? 1.25f : (float) TOP_H / gameH;
+        *s = screenMode == PD_SCREEN_PIXEL ? 1.0f : screenMode == PD_SCREEN_SHARP_125 ? 1.25f : (float) room / gameH;
         *w = gameW * *s, *h = gameH * *s;
-        *u = (TOP_W - *w) / 2, *v = (TOP_H - *h) / 2;
+        *u = (TOP_W - *w) / 2, *v = topInset + (room - *h) / 2;
     }
 }
 
@@ -506,7 +617,7 @@ static const uint32_t* wide_composed(void) {
     memcpy(px, widePx, (size_t) wideW * wideH * 4);
     for (int y = 0; y < wideHole.h && wideHole.y + y < wideH; y++) {
         int w = wideHole.x + wideHole.w > wideW ? wideW - wideHole.x : wideHole.w;
-        memcpy(px + (wideHole.y + y) * wideW + wideHole.x, gameBuf + (wideHole.gameY + y) * VIDEO_GAME_STRIDE + wideHole.gameX,
+        memcpy(px + (wideHole.y + y) * wideW + wideHole.x, shownBuf + (wideHole.gameY + y) * VIDEO_GAME_STRIDE + wideHole.gameX,
                (size_t) w * 4);
     }
     return px;
@@ -595,17 +706,17 @@ static void draw_game(int screenMode) {
     } else if (screenMode == PD_SCREEN_STRETCH) {
         // Fills the 400x240: two scales, drawn linearly from the 2x copy.
         float k = topRect.k;
-        if (upload) put2x(game2xTex, gameBuf, gameW, gameH, VIDEO_GAME_STRIDE);
-        vita2d_draw_texture_part_scale(game2xTex, topRect.x, topRect.y, 0, 0, (float) (2 * gameW), (float) (2 * gameH),
-                                       TOP_W * k / (2 * gameW), TOP_H * k / (2 * gameH));
+        if (upload) put2x(game2xTex, shownBuf, gameW, gameH, VIDEO_GAME_STRIDE);
+        vita2d_draw_texture_part_scale(game2xTex, topRect.x, topRect.y + topInset * k, 0, 0, (float) (2 * gameW), (float) (2 * gameH),
+                                       TOP_W * topRect.kx / (2 * gameW), (TOP_H - topInset) * k / (2 * gameH));
     } else {
-        draw_picture(gameTex, game2xTex, gameBuf, VIDEO_GAME_STRIDE, gameW, gameH, u, v, s, upload);
+        draw_picture(gameTex, game2xTex, shownBuf, VIDEO_GAME_STRIDE, gameW, gameH, u, v, s, upload);
     }
     if (frame) {
         float k = topRect.k, eff = s * k;
         int f = (int) floorf(eff + 0.01f);
         if (f < 2) f = 2;
-        make_frame(topRect.x + u * k, topRect.y + v * k, w * k, h * k, f);
+        make_frame(topRect.x + u * topRect.kx, topRect.y + v * k, w * topRect.kx, h * k, f);
         vita2d_draw_texture_part_scale(frameTex, frameMade.x, frameMade.y, 0, 0, (float) frameMade.w, (float) frameMade.h, (float) f,
                                        (float) f);
     }
@@ -614,7 +725,7 @@ static void draw_game(int screenMode) {
     float t = fadeAt ? (float) (host_us() - fadeAt) / FADE_US : 1;
     if (t >= 1) t = 1, fadeAt = 0;
     t = ease(t);
-    SceGxmTextureFilter of = whole(topRect.k) ? SCE_GXM_TEXTURE_FILTER_POINT : SCE_GXM_TEXTURE_FILTER_LINEAR;
+    SceGxmTextureFilter of = whole(topRect.k) && whole(topRect.kx) ? SCE_GXM_TEXTURE_FILTER_POINT : SCE_GXM_TEXTURE_FILTER_LINEAR;
     for (int layer = 0; layer < 2; layer++) {
         int i = layer ? overlayCur : overlayCur ^ 1;
         float a = layer ? t : 1 - t;
@@ -626,17 +737,17 @@ static void draw_game(int screenMode) {
             else vita2d_draw_rectangle(0, 0, VIDEO_W, VIDEO_H, RGBA8(0, 0, 0, dim));
         }
         vita2d_texture_set_filters(overlayTex[i], of, of);
-        vita2d_draw_texture_tint_part_scale(overlayTex[i], topRect.x, topRect.y, 0, 0, TOP_W, TOP_H, topRect.k, topRect.k,
+        vita2d_draw_texture_tint_part_scale(overlayTex[i], topRect.x, topRect.y, 0, 0, TOP_W, TOP_H, topRect.kx, topRect.k,
                                             RGBA8(0xFF, 0xFF, 0xFF, (unsigned) (255 * a)));
     }
     if (perfW) {
         vita2d_texture_set_filters(perfTex, of, of);
-        vita2d_draw_texture_part_scale(perfTex, topRect.x + perfX * topRect.k, topRect.y + perfY * topRect.k, 0, 0, (float) perfW, 16,
-                                       topRect.k, topRect.k);
+        vita2d_draw_texture_part_scale(perfTex, topRect.x + perfX * topRect.kx, topRect.y + perfY * topRect.k, 0, 0, (float) perfW, 16,
+                                       topRect.kx, topRect.k);
     }
 }
 
-void video_draw_game(int screenMode) {
+static void draw_frame(int screenMode) {
     screenNow = screenMode;
     step_slide();
     place();
@@ -647,15 +758,12 @@ void video_draw_game(int screenMode) {
     // The backdrop's floating pictures go beside the game's picture (a column down each side).
     float u, v, w, h, sc;
     picture_rect(screenMode, &u, &v, &w, &h, &sc);
-    float px = topRect.x + u * topRect.k, pw = w * topRect.k;
+    float px = topRect.x + u * topRect.kx, pw = w * topRect.kx;
     if (shownView == VIDEO_COMPANION_PANEL) begin(topRect.x, topRect.y, topRect.w, topRect.h);
     else begin(px - 16, 0, pw + 32, VIDEO_H);
     backdropOn = on;
     draw_game(screenMode);
-    if (shownView == VIDEO_COMPANION_CLOSED) {
-        end();
-        return;
-    }
+    if (shownView == VIDEO_COMPANION_CLOSED) return;
     float e = ease(slide);
     unsigned fade = (unsigned) (255 * e);
     if (dimAlpha > 0) vita2d_draw_rectangle(0, 0, VIDEO_W, VIDEO_H, RGBA8(0, 0, 0, (unsigned) (255 * dimAlpha)));
@@ -677,5 +785,111 @@ void video_draw_game(int screenMode) {
     // The X: the window's top-right corner, the panel's tab outside its bottom-left one. (The tab bar's own L / R
     // chips name the shoulder buttons.)
     vita2d_draw_texture_tint_part_scale(chromeTex, closeRect.x, closeRect.y, X_AT, 0, X_SIZE, X_SIZE, 2, 2, RGBA8(0xFF, 0xFF, 0xFF, fade));
-    end();
+}
+
+void video_draw_game(int screenMode) {
+    if (!asyncOn) {
+        draw_frame(screenMode);
+        end();
+        return;
+    }
+    lock();
+    screenNow = screenMode;
+    if (!holdGame) memcpy(gameCopy, gameBuf, sizeof gameCopy);
+    frameReady = true;
+    unlock();
+    for (; frameLocks > 0; frameLocks--) unlock();
+    sceKernelSignalSema(renderSema, 1);
+}
+
+void video_frame_lock(void) {
+    if (!asyncOn) return;
+    lock();
+    frameLocks++;
+}
+
+static void upload_pending(void) {
+    for (int i = 0; i < 2; i++) {
+        if (overlayPendingOn[i]) put(overlayTex[i], overlayPending[i], TOP_W, TOP_H, TOP_W);
+        if (companionPendingOn[i])
+            put(companionTex[i], companionPending[i], companionPendingW[i], companionPendingH[i], companionPendingW[i]);
+        overlayPendingOn[i] = companionPendingOn[i] = false;
+    }
+    if (perfPendingOn) put(perfTex, perfPending, VIDEO_PERF_W, 16, VIDEO_PERF_W);
+    perfPendingOn = false;
+}
+
+static int render_main(SceSize args, void* argp) {
+    (void) args, (void) argp;
+    for (;;) {
+        sceKernelWaitSema(renderSema, 1, NULL);
+        if (asyncQuit) break;
+        vita2d_wait_rendering_done();
+        sceKernelLockLwMutex(&renderLock, 1, NULL);
+        if (!frameReady) {
+            sceKernelUnlockLwMutex(&renderLock, 1);
+            continue;
+        }
+        frameReady = false;
+        upload_pending();
+        beginWaited = true;
+        draw_frame(screenNow);
+        beginWaited = false;
+        sceKernelUnlockLwMutex(&renderLock, 1);
+        end();
+    }
+    return 0;
+}
+
+bool video_async_start(void) {
+    if (asyncOn) return true;
+    if (sceKernelCreateLwMutex(&renderLock, "pd_video", SCE_KERNEL_MUTEX_ATTR_RECURSIVE, 0, NULL) < 0) return false;
+    renderSema = sceKernelCreateSema("pd_video", 0, 0, 1, NULL);
+    if (renderSema < 0) {
+        sceKernelDeleteLwMutex(&renderLock);
+        return false;
+    }
+    vita2d_wait_rendering_done();
+    asyncQuit = frameReady = false;
+    frameLocks = 0;
+    shownBuf = gameCopy;
+    memcpy(gameCopy, gameBuf, sizeof gameCopy);
+    asyncOn = true;
+    renderThread = sceKernelCreateThread("pd_video", render_main, 0x10000100, 0x40000, 0, SCE_KERNEL_CPU_MASK_USER_1, NULL);
+    if (renderThread < 0 || sceKernelStartThread(renderThread, 0, NULL) < 0) {
+        if (renderThread >= 0) sceKernelDeleteThread(renderThread);
+        renderThread = -1;
+        asyncOn = false;
+        shownBuf = gameBuf;
+        sceKernelDeleteSema(renderSema);
+        renderSema = -1;
+        sceKernelDeleteLwMutex(&renderLock);
+        return false;
+    }
+    return true;
+}
+
+void video_async_stop(void) {
+    if (!asyncOn) return;
+    for (; frameLocks > 0; frameLocks--) unlock();
+    asyncQuit = true;
+    sceKernelSignalSema(renderSema, 1);
+    sceKernelWaitThreadEnd(renderThread, NULL, NULL);
+    sceKernelDeleteThread(renderThread);
+    renderThread = -1;
+    asyncOn = false;
+    sceKernelDeleteSema(renderSema);
+    renderSema = -1;
+    sceKernelDeleteLwMutex(&renderLock);
+    vita2d_wait_rendering_done();
+    upload_pending();
+    shownBuf = gameBuf;
+}
+
+unsigned video_frames_drawn(void) {
+    return framesDrawn;
+}
+
+int video_thread_id(void) {
+    return asyncOn ? renderThread : -1;
 }

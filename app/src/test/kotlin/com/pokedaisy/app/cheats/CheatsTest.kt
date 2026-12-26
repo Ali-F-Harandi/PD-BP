@@ -70,6 +70,23 @@ class CheatsTest {
         assertEquals(emptyList<String>(), cheats.flatMap { CheatCheck.checkDs(it).bad })
     }
 
+    /** A 3DS list as shared for Gateway / Azahar: `[Name]`, lower case code lines, `*` comments. */
+    @Test
+    fun n3dsCodes() {
+        val text = "[Max Money]\n*citra_enabled\n08c6a6ac 0098967f\n\n[Walk]+\nDD000000 00000300\n* hold L + R\n005d0980 e3a00001\nD2000000 00000000\n"
+        val cheats = CheatFiles.parse(text, "X")
+        assertEquals(listOf("Max Money", "Walk"), cheats.map { it.name })
+        assertEquals(listOf("08C6A6AC 0098967F"), cheats[0].lines)
+        assertEquals(emptyList<String>(), cheats.flatMap { CheatCheck.check(it, ds = true).bad })
+        // Only what's on, each cheat its own text; back through the store's format too.
+        val on = cheats.map { it.copy(enabled = it.name == "Walk") }
+        val codes = listOf("DD000000 00000300\n005D0980 E3A00001\nD2000000 00000000")
+        assertEquals(codes, N3dsCheats.codes(on))
+        assertEquals(codes, N3dsCheats.fromText(CheatFiles.coreText(on)))
+        assertEquals(emptyList<String>(), N3dsCheats.fromText(""))
+        assertEquals(emptyList<String>(), N3dsCheats.codes(listOf(Cheat("BAD", listOf("82025838 FFFF"), enabled = true))))
+    }
+
     @Test
     fun `bare codes are one cheat named after the file`() {
         val cheats = CheatFiles.parse("82025838 FFFF\n82025840:01\n", "Money")

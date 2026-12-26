@@ -326,6 +326,19 @@ private val EmeraldBag = BagPalette(
     backdrop = Color(0xFFC871F7) to Color(0xFF5882F7),
 )
 
+/** Sampled 1:1 from Pokémon Wild Indigo's bag screen (headless): Emerald's layout in greens, white text. */
+private val WildIndigoBag = BagPalette(
+    panelLayers = listOf(Color(0xFF398C42) to 2, Color(0xFF294239) to 1, Color(0xFF085200) to 1, Color(0xFF186B00) to 2),
+    tabLayerCount = 3,
+    fill = Color(0xFF9CD6BD), divider = null,
+    text = Color(0xFFFFFFFF), textShadow = Color(0xFF949494),
+    tabText = Color(0xFFFFFFFF), tabTextShadow = Color(0xFF636363), tabUnderline = Color(0xFFFF5200),
+    descLayers = listOf(Color(0xFF215A42) to 1), descFill = Color(0xFF9CD6BD),
+    descText = Color(0xFFFFFFFF), descTextShadow = Color(0xFF949494),
+    iconBox = Color(0xFF9CD6BD), iconBoxEdge = Color(0xFF215A42),
+    backdrop = Color(0xFFC6FFCE) to Color(0xFF84D684),
+)
+
 /**
  * Sampled 1:1 from Pokémon Monomyth's bag screen (headless, the user's save): Emerald's layout in its own colours - a
  * cream list in a grey line, a pale gold edge and a gold band, black text, the pocket title's orange arrows, a white
@@ -696,6 +709,18 @@ private fun pmdBag(p: PmdPalette) = BagPalette(
     descText = p.text, descTextShadow = p.shadow,
     iconBox = p.fill, iconBoxEdge = p.frame[0].first,
 )
+
+/** Pokemon Conquest's items: its cream card, the open list under a navy tab in its gold line (ConquestColors, by day). */
+private val ConquestBag = BagPalette(
+    panelLayers = listOf(Color(0xFF595149) to 1, Color(0xFF927130) to 1, Color(0xFFFBE38A) to 1, Color(0xFF30419A) to 0),
+    tabLayerCount = 3,
+    fill = Color(0xFFFBFBE3), divider = Color(0xFFCBBA71), dividerDash = null, dividerWidth = 1,
+    text = Color(0xFF3C3C3C), textShadow = Color(0xFFDFD7C0),
+    tabText = Color(0xFFFFFFFF), tabTextShadow = Color(0xFF202871), tabUnderline = Color(0xFFFBE320),
+    descLayers = listOf(Color(0xFF595149) to 1, Color(0xFF928261) to 1), descFill = Color(0xFFEBE3DB),
+    descText = Color(0xFF3C3C3C), descTextShadow = Color(0xFFDFD7C0),
+    iconBox = Color(0xFFDBD392), iconBoxEdge = Color(0xFF928261),
+)
 private val PmdRedBag = pmdBag(PmdColors.RED)
 private val PmdSkyBag = pmdBag(PmdColors.SKY)
 private val PmdTdBag = pmdBag(PmdColors.TD)
@@ -712,6 +737,20 @@ private val YellowBag = BagPalette(
     backdrop = Color.White to Color.White,
     corner = 2,
 )
+
+/** HIGH CONTRAST's bag for every game: [YellowBag]'s boxes in the menus' ink and paper, a line under each row. */
+private fun contrastBag(dark: Boolean): BagPalette {
+    val contrast = com.pokedaisy.app.companion.ui.theme.HighContrast
+    val ink = contrast.ink(dark)
+    val paper = contrast.paper(dark)
+    fun List<Pair<Color, Int>>.plain() = map { (c, w) -> (if (c == Color.White) paper else ink) to w }
+    return YellowBag.copy(
+        panelLayers = YellowBag.panelLayers.plain(), fill = paper, divider = contrast.colors(dark, false).divider, dividerDash = null, dividerWidth = 1,
+        text = ink, tabText = ink, tabUnderline = ink, descLayers = YellowBag.descLayers.plain(), descFill = paper, descText = ink,
+        iconBox = paper, iconBoxEdge = ink, backdrop = paper to paper,
+    )
+}
+private val contrastBags = HashMap<Boolean, BagPalette>()
 
 /**
  * Pokémon Crystal (Game Boy Color): its PACK, sampled headless - Yellow's black-on-white text boxes,
@@ -825,6 +864,7 @@ fun hasItemsBackdrop(game: GameKind): Boolean = bagPaletteFor(game).backdrop != 
  */
 @Composable
 fun ItemsBackdrop(game: GameKind, modifier: Modifier = Modifier) {
+    if (PlainBackdrop(modifier)) return
     val hgss = LocalHgssBag.current
     val pal = bagPaletteFor(game, hgss?.pocket ?: 0)
     val (a, b) = pal.backdrop ?: return
@@ -889,6 +929,7 @@ private fun DrawScope.drawHgssBand(top: Float, k: Float, pal: BagPalette, shades
 
 /** Same grouping as the companion backdrop (rememberGameBackground). */
 private fun bagPaletteFor(game: GameKind, hgssPocket: Int = 0): BagPalette =
+    if (OptionColors.contrast) contrastBags.getOrPut(OptionColors.dark) { contrastBag(OptionColors.dark) } else
     // VIEW MODERN: its own white windows and blue tabs (a 3DS game keeps its own look).
     if (modernView && !game.isN3ds) modernBag() else
     // Gen 1's white goes nearly black, like its party backdrop (GameBackdrop).
@@ -901,6 +942,7 @@ private fun bagPaletteFor(game: GameKind, hgssPocket: Int = 0): BagPalette =
 private fun lightBagFor(game: GameKind, hgssPocket: Int = 0): BagPalette = when (game) {
     GameKind.EMERALD -> EmeraldBag
     GameKind.PMD_RED -> PmdRedBag
+    GameKind.CONQUEST -> ConquestBag
     GameKind.PMD_SKY -> PmdSkyBag
     GameKind.PMD_TIME, GameKind.PMD_DARKNESS -> PmdTdBag
     GameKind.HEART_AND_SOUL, GameKind.HNS_LEGENDS -> HeartAndSoulBag
@@ -941,6 +983,10 @@ private fun lightBagFor(game: GameKind, hgssPocket: Int = 0): BagPalette = when 
     GameKind.CERULEUM -> EmeraldBag
     GameKind.RECORDKEEPERS -> EmeraldBag
     GameKind.EMERALD_EX -> EmeraldBag
+    // Its bag screen is Emerald's (headless, in battle).
+    GameKind.LIGHT_AND_SHADOW -> EmeraldBag
+    GameKind.FIRE_OF_SKY -> EmeraldBag
+    GameKind.WILD_INDIGO -> WildIndigoBag
     GameKind.FIRERED -> if (com.pokedaisy.app.companion.data.runningGhostGrey) GhostGreyBag else FireRedBag
     else -> FireRedBag
 }

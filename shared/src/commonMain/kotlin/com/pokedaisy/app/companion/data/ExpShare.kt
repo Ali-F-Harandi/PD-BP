@@ -21,8 +21,8 @@ import okio.Path
  *
  * Found by agbcc's build of Cmd_getexp ([find]): FireRed / LeafGreen / Emerald in every language and the hacks on that code,
  * and (2026-11-18) Ruby / Sapphire's own build of it ([GETEXP_RS]) in every language. Games built from newer source with gcc
- * and CFRU's own routine (2026-12-02, [findNewer]): the bits alone, ON / OFF. Hacks that rewrote it another way (Odyssey,
- * Gaia) show N/A. Played headless on FireRed rev 1 (a wild battle won three ways, every Pokémon's EXP read before and
+ * and CFRU's own routine (2026-12-02, [findNewer]), and the builds that changed it another way (2026-12-22, [findByWriter]):
+ * the bits alone, ON / OFF. Hacks whose getexp already pays the whole party say so ([sharedByGame]). Played headless on FireRed rev 1 (a wild battle won three ways, every Pokémon's EXP read before and
  * after).
  */
 object ExpShare {
@@ -119,10 +119,13 @@ object ExpShare {
 
     /** [at] = Cmd_getexp's ROM offset from a game kit ([com.pokedaisy.app.companion.kits.KitFeatures]), else searched. */
     fun find(rom: LittleEndianReader, at: Int? = null): Found? {
-        val c = getexp(rom, at) ?: return if (at == null) findNewer(rom) else null
+        val c = getexp(rom, at) ?: return if (at == null) findNewer(rom) ?: findByWriter(rom) else null
         if (c + BODY > rom.limit()) return null
         val sent = literal(rom, c + if (matches(rom, c, GETEXP_RS)) SENT_POKES_LDR_RS else SENT_POKES_LDR)
         if (sent !in 0x02000000L..0x0203FFFFL) return null
+        // A hack's own switch answers "did this one fight?" ([ownTest]: Elysium, Crystal Advance Redux). With it off the bits
+        // still decide, so they're marked; the divisions stay the hack's.
+        if (ownTest(rom, c)) return Found(sent, emptyList(), gameDivides = true)
         // The division: the call after `movs r1, #7` (the yield * level / 7).
         val div = (0 until BODY - 6 step 2).firstNotNullOfOrNull { i ->
             if ((rom.getShort(c + i).toInt() and 0xFFFF) == 0x2107) blTarget(rom, c + i + 2) else null
@@ -228,6 +231,133 @@ object ExpShare {
             i += 4
         }
         return if (loads >= 2) Found(found, emptyList(), gameDivides = true) else null
+    }
+
+    /**
+     * The same array where [findNewer]'s read isn't written that way (2026-12-22), by the code that writes it:
+     *  - agbcc's builds whose getexp was changed (Quetzal, Monomyth, R.O.W.E., Super Mariomon, Epsilon Emerald, Pisces, Team
+     *    Rocket Dragonsden, Celia's, Clover): the loop that sets every foe flank's byte ([RESET_LOOP]) is the retail games' byte for
+     *    byte, and its literal is the array. Taken only when the getexp the battle runs reads it too ([readByGetexp]): the
+     *    hacks whose own routine reads it another way (Hyper Emerald's, not played) keep the loop too, and stay N/A.
+     *  - gcc's builds that shift before they mask (Platinum Emerald): `asrs rI, rX, #1`, `ands rI, rY`, then a byte read
+     *    or written at [array, rI]: one address in the whole ROM, both read and written.
+     * On 11 of these ROMs a wild battle was won twice headless with two copies of the lead on the bench: without the bits
+     * the bench got nothing (or the half the game's own share pays), with them the lead's share.
+     */
+    internal fun findByWriter(rom: LittleEndianReader): Found? {
+        val n = rom.limit() and 3.inv()
+        val loops = ArrayList<Int>()
+        var masked = 0L
+        var several = false
+        var read = false
+        var written = false
+        var i = 24
+        while (i + 24 <= n) {
+            val w = rom.getShort(i).toInt() and 0xFFFF
+            if (w == RESET_LOOP[0] && RESET_LOOP.indices.all { (rom.getShort(i + 2 * it).toInt() and 0xFFFF) == RESET_LOOP[it] } &&
+                (rom.getShort(i - 2).toInt() and 0xFF00) == 0x4D00) loops += i - 2
+            else if (w and 0xFFC0 == 0x1040 || w and 0xFFC0 == 0x0840) maskedIndex(rom, i, n)?.let { (addr, write) ->
+                if (masked != 0L && masked != addr) several = true
+                masked = addr
+                if (write) written = true else read = true
+            }
+            i += 2
+        }
+        val loop = loops.singleOrNull()?.let { literal(rom, it) }?.takeIf { it in EWRAM }
+        if (loop != null) return if (readByGetexp(rom, loop)) Found(loop, emptyList(), gameDivides = true) else null
+        return if (masked != 0L && !several && read && written) Found(masked, emptyList(), gameDivides = true) else null
+    }
+
+    /** `movs r4, #2; adds r0, r1, #0; ands r0, r4; asrs r0, r0, #1; adds r0, r0, r5; strb r3, [r0]; adds r1, #2`: agbcc's
+     * loop in SetAllPlayersInBattle's reset (after `ldr r5, =gSentPokesToOpponent`), the same in every game it built. */
+    private val RESET_LOOP = intArrayOf(0x2402, 0x1C08, 0x4020, 0x1040, 0x1940, 0x7003, 0x3102)
+
+    /** The EWRAM array the shift at [i] ends up indexing after its mask, and whether by a write; null when it doesn't. */
+    private fun maskedIndex(rom: LittleEndianReader, i: Int, n: Int): Pair<Long, Boolean>? {
+        val index = rom.getShort(i).toInt() and 7
+        val mask = (1..4).firstOrNull { (rom.getShort(i + 2 * it).toInt() and 0xFFC7) == (0x4000 or index) } ?: return null
+        for (k in mask + 1..mask + 3) {
+            val x = rom.getShort(i + 2 * k).toInt() and 0xFFFF
+            val write = when (x and 0xFE00) { 0x5C00 -> false; 0x5400 -> true; else -> continue }
+            val a = x shr 3 and 7
+            val b = x shr 6 and 7
+            val base = if (b == index) a else if (a == index) b else return null
+            for (j in i + 2 * k - 2 downTo i - 22 step 2) {
+                val y = rom.getShort(j).toInt() and 0xFFFF
+                if (y and 0xF800 != 0x4800 || (y shr 8 and 7) != base) continue
+                if (((j + 4) and 3.inv()) + (y and 0xFF) * 4 + 4 > n) return null
+                return literal(rom, j).takeIf { it in EWRAM }?.let { it to write }
+            }
+            return null
+        }
+        return null
+    }
+
+    /**
+     * Whether the battle's own getexp reads [array] by the fainted foe's flank: a load of it, `lsrs rI, #25` (the masked
+     * bit, as agbcc shifts a u8; Clover's `lsrs rI, #1` comes before the load), `adds`, `ldrb`, within [READ_IN] bytes of the start of the function that is command 0x23
+     * of a script command table the code loads.
+     */
+    private fun readByGetexp(rom: LittleEndianReader, array: Long): Boolean {
+        val n = rom.limit() and 3.inv()
+        val reads = ArrayList<Int>()
+        for (pool in 0 until n step 4) {
+            if ((rom.getInt(pool).toLong() and 0xFFFFFFFFL) != array) continue
+            for (j in maxOf(2, pool - 1024) until pool step 2) {
+                val y = rom.getShort(j).toInt() and 0xFFFF
+                if (y and 0xF800 != 0x4800 || ((j + 4) and 3.inv()) + (y and 0xFF) * 4 != pool || j + 26 > n) continue
+                val before = rom.getShort(j - 2).toInt() and 0xFFFF
+                var index = if (before and 0xFFC0 == 0x0840) before and 7 else -1
+                for (k in 1..11) {
+                    val x = rom.getShort(j + 2 * k).toInt() and 0xFFFF
+                    if (x and 0xFFC0 == 0x0E40) index = x and 7
+                    else if (index >= 0 && x and 0xFE00 == 0x1800 && ((x shr 3 and 7) == index || (x shr 6 and 7) == index)) {
+                        val load = rom.getShort(j + 2 * k + 2).toInt() and 0xFFFF
+                        if (load and 0xFFC0 == 0x7800 && (load shr 3 and 7) == (x and 7)) reads += j
+                        break
+                    }
+                }
+            }
+        }
+        if (reads.isEmpty()) return false
+        val tables = HashSet<Int>()
+        for (o in CMD_GETEXP * 4 until n step 4) {
+            val fn = (rom.getInt(o).toLong() and 0xFFFFFFFFL) - ROM_BASE - 1
+            if (fn and 3L == 0L && reads.any { it - fn in 0..READ_IN }) tables += (ROM_BASE + o - CMD_GETEXP * 4).toInt()
+        }
+        return tables.isNotEmpty() && (0 until n step 4).any { rom.getInt(it) in tables }
+    }
+
+    private const val READ_IN = 0x140L
+    private val EWRAM = 0x02000000L..0x0203FFFEL
+
+    /** The "did this one fight?" test of retail's getexp (`ands r2, r0; cmp r2, #0`), this far in. */
+    private const val OWN_TEST = 0x268
+    private val shareCache = HashMap<String, Boolean>()
+
+    private fun testOp(rom: LittleEndianReader, c: Int, o: Int) = rom.getShort(c + OWN_TEST + o).toInt() and 0xFFFF
+
+    /** The test sent to a routine of the hack's: `ldr r2, =hook; bx r2` ... `pop {r2}; cmp r2, #0`. */
+    private fun ownTest(rom: LittleEndianReader, c: Int): Boolean = matches(rom, c, GETEXP) &&
+        testOp(rom, c, -8) == 0x4A00 && testOp(rom, c, -6) == 0x4710 && testOp(rom, c, 0) == 0xBC04 && testOp(rom, c, 2) == 0x2A00
+
+    /**
+     * Whether the game pays the whole party itself, always (2026-12-22): a FireRed hack whose getexp is retail's with that
+     * test made to pass for everyone, `movs r2, #1; cmp r2, #0` (Odyssey, Let's Go Pikachu / Eevee; a wild battle won
+     * headless gave the bench the lead's EXP). Marking the bits changes nothing there, so [find] stays null and the row
+     * reads ON, greyed. Reads the file: off the UI thread; cached per file.
+     */
+    fun sharedByGame(rom: Path): Boolean {
+        val key = fileKey(rom)
+        synchronized(lock) { shareCache[key]?.let { return it } }
+        val found = runCatching { withRomFile(rom) { sharedByGame(FileLittleEndian(it)) } }.getOrDefault(false)
+        synchronized(lock) { shareCache[key] = found }
+        return found
+    }
+
+    internal fun sharedByGame(rom: LittleEndianReader): Boolean {
+        val c = getexp(rom)?.takeIf { matches(rom, it, GETEXP) && it + BODY <= rom.limit() } ?: return false
+        return testOp(rom, c, 0) == 0x2201 && testOp(rom, c, 2) == 0x2A00
     }
 
     /** getexp's command number (B_SCR_OP_GETEXP) in every Gen 3 game. */

@@ -609,7 +609,63 @@ static void trades(void) {
     CHECK(pd_ds_trade(&a, 0, 2, &b, -1, 1, NULL, NULL) != NULL && !memcmp(before, ib, sizeof before), "mail stays out of the PC");
 }
 
+// Platinum's and Diamond / Pearl's save file (pokeplatinum's savedata.c, pokediamond's save.c): two copies of two blocks, each
+// picked on its own by the global count and then its own, and written into the copies not loaded with every count one up.
+static uint16_t crc(const uint8_t* b, int len) {
+    uint16_t c = 0xFFFF;
+    for (int i = 0; i < len; i++) {
+        c ^= (uint16_t) (b[i] << 8);
+        for (int k = 0; k < 8; k++) c = (uint16_t) (c & 0x8000 ? c << 1 ^ 0x1021 : c << 1);
+    }
+    return c;
+}
+static void footer(uint8_t* block, int size, uint32_t global, uint32_t count, int id) {
+    uint8_t* f = block + size - 20;
+    put32(f, global), put32(f + 4, count), put32(f + 8, (uint32_t) size), put32(f + 12, 0x20060623);
+    f[16] = (uint8_t) id, f[17] = 0;
+    put16(f + 18, crc(block, size - 20));
+}
+static void sinnoh_file(int general, int pc, enum pd_ds_kind kind) {
+    static uint8_t image[0x80000], was[0x80000];
+    struct pd_ds_save s;
+    memset(image, 0xFF, sizeof image);
+    memset(image, 0, (size_t) (general + pc));
+    memset(image + 0x40000, 0, (size_t) (general + pc));
+    // The first copies are save 7 (block counts 3 and 2); the second general is save 8's, the PC's second an older one.
+    footer(image, general, 7, 3, 0);
+    footer(image + general, pc, 8, 2, 1);
+    image[0x40000 + 0x500] = 0x5A;
+    footer(image + 0x40000, general, 8, 4, 0);
+    footer(image + 0x40000 + general, pc, 6, 9, 1); // more saves of this block, but of an older save
+    memcpy(was, image, sizeof was);
+    const char* why = pd_ds_open(&s, image, sizeof image);
+    CHECK(!why, why ? why : "opens");
+    if (why) return;
+    CHECK(s.l.kind == kind && s.half == 1 && s.pcHalf == 0 && s.counter == 8 && s.general[0x500] == 0x5A, "the copies the game loads");
+    uint8_t* out = NULL;
+    size_t len = 0;
+    CHECK(!pd_ds_build(&s, &out, &len) && len == sizeof image, "builds");
+    CHECK(!memcmp(out + 0x40000, was + 0x40000, (size_t) general) && !memcmp(out + general, was + general, (size_t) pc), "what was loaded stays");
+    CHECK(u32(out + general - 20) == 9 && u32(out + general - 16) == 5, "the general block: save 9, its fifth");
+    CHECK(u32(out + 0x40000 + general + pc - 20) == 9 && u32(out + 0x40000 + general + pc - 16) == 3, "the PC block: save 9, its third");
+    struct pd_ds_save again;
+    CHECK(!pd_ds_open(&again, out, len) && again.half == 0 && again.pcHalf == 1 && again.counter == 9, "the game loads what was written");
+    pd_ds_close(&again);
+    free(out);
+    pd_ds_close(&s);
+    // Its two newest blocks of two different saves: the game calls that damaged.
+    footer(image, general, 9, 5, 0);
+    CHECK(pd_ds_open(&s, image, sizeof image) != NULL, "blocks of two saves are refused");
+    // 0 comes after 0xFFFFFFFF.
+    footer(image, general, 0, 5, 0), footer(image + general, pc, 0, 5, 1);
+    footer(image + 0x40000, general, 0xFFFFFFFF, 4, 0), footer(image + 0x40000 + general, pc, 0xFFFFFFFF, 4, 1);
+    CHECK(!pd_ds_open(&s, image, sizeof image) && s.half == 0 && s.pcHalf == 0, "the count wraps");
+    pd_ds_close(&s);
+}
+
 int main(void) {
+    sinnoh_file(0xCF2C, 0x121E4, PD_DS_PLATINUM);
+    sinnoh_file(0xC100, 0x121E0, PD_DS_DP);
     trades();
     pal_park();
     live_moves();

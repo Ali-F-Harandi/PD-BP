@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_NONE
+import com.pokedaisy.app.companion.data.BATTLE_POS_PLAYER_LEFT
+import com.pokedaisy.app.companion.data.BATTLE_POS_PLAYER_RIGHT
 import com.pokedaisy.app.companion.data.SnapshotView
 import com.pokedaisy.app.companion.data.hasData
 
@@ -21,6 +23,18 @@ class BattleOverlayState {
 fun battleButtonsWanted(enabled: Boolean, singleScreen: Boolean, portrait: Boolean, snapshot: SnapshotView) =
     enabled && singleScreen && !portrait && snapshot.hasData && !snapshot.unsupported && snapshot.blocked == null &&
         snapshot.inBattle && !snapshot.isDoubleBattle
+
+/** The player's Pokemon a switch can't bring in: those out, and the one the first of two makes way for this turn. */
+val SnapshotView.takenMons: List<com.pokedaisy.app.companion.data.MonView>
+    get() = battlePlayer + listOfNotNull(party.getOrNull(battleSwitchPick))
+
+/** A double's second Pokémon ([battler] is the one asked) can take back the first one's command: RUN is BACK there. With
+ * the first one down there's nothing to go back to, and the game leaves RUN as it is. */
+fun SnapshotView.secondGoesBack(battler: Int = battleActiveBattler): Boolean =
+    isDoubleBattle && battler == BATTLE_POS_PLAYER_RIGHT &&
+        // (3DS games give no battler ids: two out are the left one, then the right.)
+        ((if (battlePlayerIds.isEmpty()) battlePlayer.takeIf { it.size > 1 }?.first()
+        else battlePlayer.getOrNull(battlePlayerIds.indexOf(BATTLE_POS_PLAYER_LEFT)))?.hp ?: 0) > 0
 
 /** Rightmost lane in the supplied vertical band that leaves touch controls reachable. */
 fun battleButtonsLane(box: Rect, width: Float, avoid: List<Rect>): Rect? {

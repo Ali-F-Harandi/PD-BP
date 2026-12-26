@@ -118,6 +118,7 @@ internal object PbrColors {
 /** The game's menu backdrop: deep blue, cyan in the middle, two glowing rings round it (no logo: the game's art). */
 @Composable
 internal fun PbrBackdrop(modifier: Modifier = Modifier.fillMaxSize()) {
+    if (PlainBackdrop(modifier)) return
     Canvas(modifier) {
         val c = Offset(size.width / 2f, size.height / 2f)
         val far = maxOf(size.width, size.height) * 0.72f
@@ -328,7 +329,7 @@ internal fun PbrBattleControls(
             AnimatedContent(
                 targetState = page,
                 transitionSpec = {
-                    if (com.pokedaisy.app.companion.LightCompanion.on) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    if (com.pokedaisy.app.companion.ReduceMotion.still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
                     else fadeIn(tween(160)) togetherWith fadeOut(tween(100))
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),

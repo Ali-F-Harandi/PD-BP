@@ -73,13 +73,14 @@ void ui_icon_smooth(struct pd_canvas* c, const struct pd_art* art, const struct 
             big[(2 * r + 1) * bw + 2 * col + 1] = on && hh == f ? f : e;
         }
     // Down to size x size (the picture's longer side), 4 x 4 samples a pixel.
-    const int side = bw > bh ? bw : bh;
+    const int side = bw > bh ? bw : bh, s = pd_scale_of(c); // a finer canvas: at its own pixels
+    size *= s, x *= s, y *= s;
     for (int oy = 0; oy < size; oy++) {
         int py = y + oy;
-        if (py < c->cy0 || py >= c->cy1) continue;
+        if (py < c->cy0 * s || py >= c->cy1 * s) continue;
         for (int ox = 0; ox < size; ox++) {
             int px = x + ox;
-            if (px < c->cx0 || px >= c->cx1) continue;
+            if (px < c->cx0 * s || px >= c->cx1 * s) continue;
             unsigned ra = 0, ga = 0, ba = 0, aa = 0;
             for (int j = 0; j < 4; j++)
                 for (int i = 0; i < 4; i++) {
@@ -91,7 +92,7 @@ void ui_icon_smooth(struct pd_canvas* c, const struct pd_art* art, const struct 
                 }
             if (!aa) continue;
             uint32_t rgb = (ra / aa) << 16 | (ga / aa) << 8 | (ba / aa);
-            uint32_t* d = &c->px[py * c->w + px];
+            uint32_t* d = &c->px[py * c->w * s + px];
             *d = aa >= 16 ? rgb : pd_mix(*d & 0xFFFFFF, rgb, (int) (aa * 16));
         }
     }

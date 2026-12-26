@@ -215,6 +215,9 @@ constexpr u16 NO_FILL = 0xFFFF;
 Wide wide;
 // The polygon being submitted is unbound ground (onSubmit -> storePolygon)
 bool fillNow = false;
+u32 mapPicture = 0;        // pk_nds_wide_map_picture: where the game says what map picture BG3 shows
+bool pictureSeen = false;  // ... and that it really was there, the last frame composed
+bool mainIsLower = false;  // pk_nds_wide_main_lower: the game is played on the lower screen (Conquest)
 bool groundFill = false;   // Gen 4's field (pk_nds_wide_ground_fill): where the fill was tried
 
 // Engine A as it drew the frame on screen (GPU::VisibleEndHook, at line 192): the game's VBlank handler goes on to set
@@ -230,6 +233,7 @@ struct Shown2D {
     u16 MasterBrightness = 0;
     u8 Palette[0x400] = {};   // engine A's BG and OBJ palettes
     u8 OAM[0x400] = {};
+    s16 Scroll3D[H3D] = {};   // the 3D layer's scroll (BG0HOFS, signed) each line was drawn with
     bool valid = false;
 };
 Shown2D shown2D;
@@ -253,6 +257,10 @@ void takeShown2D(Shown2D& d, const GPU& gpu)
     d.MasterBrightness = masterBrightnessA(gpu);
     std::memcpy(d.Palette, gpu.Palette, sizeof(d.Palette));
     std::memcpy(d.OAM, gpu.OAM, sizeof(d.OAM));
+    for (int y = 0; y < H3D; y++) {
+        int s = gpu.Line3DXPos[y] & 0x1FF;
+        d.Scroll3D[y] = (s16) (s & 0x100 ? s - 0x200 : s);
+    }
     d.valid = true;
 }
 
@@ -593,7 +601,7 @@ inline bool unboundGround(const GPU3D& g, const Vertex* in)
     return sum(lit) * 8 >= sum(wide.groundLit) * 7;
 }
 
-void onSubmit(GPU3D& g, const Vertex* in, int nverts, bool facingview, int polytype, void*)
+void submitOne(GPU3D& g, const Vertex* in, int nverts, bool facingview, int polytype)
 {
     // Not in GPU mode (DS RESOLUTION): its list draws the middle too, which must stay the game's.
     fillNow = groundFill && !wide.gpu && unboundTexture(g) && unboundGround(g, in);
@@ -639,6 +647,55 @@ void onSubmit(GPU3D& g, const Vertex* in, int nverts, bool facingview, int polyt
         int n = g.ClipPolygonForHook(cv, nverts);
         if (n > 0) addPolygon(g, s, cv, n, facingview, polytype);
     }
+}
+
+// Conquest draws its battlefields' sky, and the dark behind a conversation, as plain quads as wide as the screen: in the
+// margins they'd simply end. Such a quad goes in wider, its colours as they are down the screen; one that reaches the
+// screen's top (bottom) is followed by another in its colour there, on past it. Anything with a picture on it stays as drawn.
+bool submitBand(GPU3D& g, const Vertex* in, int nverts, bool facingview, int polytype)
+{
+    // (The dark behind a conversation is an 8 x 8 texture of one colour stretched over the screen.)
+    if (nverts != 4 || (((g.TexParam >> 26) & 7) != 0 && ((g.TexParam >> 20) & 0x3F) != 0)) return false;
+    s64 w = in[0].Position[3];
+    if (w <= 0) return false;
+    auto near1 = [&](s64 v, s64 at) { return std::llabs(v - at) * 128 <= w; };
+    int left = 0, right = 0;
+    s64 top = -w, bottom = w;
+    for (int i = 0; i < 4; i++) {
+        if (in[i].Position[3] != w) return false;
+        left += near1(in[i].Position[0], -w);
+        right += near1(in[i].Position[0], w);
+        top = std::max<s64>(top, in[i].Position[1]);
+        bottom = std::min<s64>(bottom, in[i].Position[1]);
+    }
+    if (left != 2 || right != 2) return false;
+    // A band's own lines are another texture: it ends at the screen's sides with them.
+    if (((g.TexParam >> 26) & 7) && !(near1(top, w) && near1(bottom, -w))) return false;
+    for (int i = 0; i < 4; i++) if (!near1(in[i].Position[1], top) && !near1(in[i].Position[1], bottom)) return false;
+    Vertex q[4];
+    auto wider = [&]() { for (int i = 0; i < 4; i++) { q[i] = in[i]; q[i].Position[0] = (s32) (in[i].Position[0] < 0 ? -6 * w : 6 * w); } };
+    wider();
+    submitOne(g, q, 4, facingview, polytype);
+    for (int end = 0; end < 2; end++) {
+        s64 edge = end ? bottom : top;
+        if (!near1(edge, end ? -w : w)) continue;
+        wider();
+        const Vertex* from = nullptr;
+        for (int i = 0; i < 4 && !from; i++) if (near1(in[i].Position[1], edge)) from = &in[i];
+        for (int i = 0; i < 4; i++) {
+            // The same winding: the corner at this edge goes out past the screen, the other one to it.
+            q[i].Position[1] = (s32) (near1(in[i].Position[1], edge) ? edge * 5 : edge);
+            for (int k = 0; k < 3; k++) q[i].Color[k] = from->Color[k];
+        }
+        submitOne(g, q, 4, facingview, polytype);
+    }
+    return true;
+}
+
+void onSubmit(GPU3D& g, const Vertex* in, int nverts, bool facingview, int polytype, void*)
+{
+    if (mainIsLower && submitBand(g, in, nverts, facingview, polytype)) return;
+    submitOne(g, in, nverts, facingview, polytype);
 }
 
 // A box test that missed the screen (Platinum culls its buildings, trees and signs with them): its corners mapped from
@@ -877,6 +934,27 @@ struct Compose {
     // across the screen (setupWeather), never in a battle (pk_nds_wide_in_battle).
     bool weather = false;
     u16 weatherSheet[256 * 192] = {};
+    // The picture the game scrolls on BG3 behind its 3D (setupPicture), whole in its memory: 8bpp tiles in the order they're
+    // drawn. Null: none, the backdrop is behind the 3D.
+    const u8* picture = nullptr;
+    int picW = 0, picH = 0, picX = 0, picY = 0;
+    static constexpr int PAST_EDGE = 32;
+    u16 picColors[256] = {};
+    // What's behind the 3D at (x, y): the picture (past its edge, mirrored back in and darker), else the backdrop; widened.
+    u32 behind(int x, int y) const
+    {
+        if (!picture) return backdrop;
+        auto fold = [](int v, int n) { v = ((v % (2 * n)) + 2 * n) % (2 * n); return v < n ? v : 2 * n - 1 - v; };
+        x += picX; y += picY;
+        // How far past the edge: it darkens over PAST_EDGE pixels, so a coast folded back doesn't pass for more of the map.
+        const int out = std::min(std::max({0, -x, x - picW + 1}) + std::max({0, -y, y - picH + 1}), PAST_EDGE);
+        x = fold(x, picW); y = fold(y, picH);
+        u8 c = picture[((y >> 3) * (picW >> 3) + (x >> 3)) * 64 + (y & 7) * 8 + (x & 7)];
+        u32 rgb = c ? (u32) ((picColors[c] & 0x1F) << 1 | ((picColors[c] >> 5) & 0x1F) << 9 | ((picColors[c] >> 10) & 0x1F) << 17) : backdrop;
+        if (!out) return rgb;
+        const u32 keep = (u32) (256 - out * 160 / PAST_EDGE);
+        return (((rgb & 0xFF) * keep) >> 8) | (((((rgb >> 8) & 0xFF) * keep) >> 8) << 8) | (((((rgb >> 16) & 0xFF) * keep) >> 8) << 16);
+    }
     u8 bright[64] = {};   // a channel through the master brightness, widened to 8 bits (shade's, per channel)
     u32 finish(u32 c) const { return 0xFF000000u | bright[c & 0x3F] | bright[(c >> 8) & 0x3F] << 8 | bright[(c >> 16) & 0x3F] << 16; }
 };
@@ -973,6 +1051,40 @@ void setupWeather(Compose& k, NDS* nds, const Shown2D& u)
 }
 
 // [k] for the frame on screen now; [threeD]: the 3D is what the margins show (no layers over it otherwise).
+// The map picture ([mapPicture]'s struct: its pixels' address, ..., width | height << 16, ..., scroll x | y << 16), taken only
+// while BG3 is really showing it: the two are compared over the screen, so a screen that has put something else on BG3, or
+// a scroll a frame apart, leaves the margins as they'd be without it.
+void setupPicture(Compose& k, NDS* nds, const Shown2D& u)
+{
+    k.picture = nullptr;
+    pictureSeen = false;
+    auto r32 = [&](u32 a) { u32 v; std::memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask & ~3u], 4); return v; };
+    if (!mapPicture || (u.DispCnt & 7) > 2 || !(u.DispCnt & (1 << 11)) || !(u.BGCnt[3] & 0x80)) return;
+    u32 px = r32(mapPicture), size = r32(mapPicture + 8), scroll = r32(mapPicture + 16);
+    int w = (int) (size & 0xFFFF), h = (int) (size >> 16);
+    if ((px >> 24) != 2 || w < W3D || h < H3D || w > 1024 || h > 1024 || (w | h) & 7) return;
+    u32 off = px & nds->MainRAMMask;
+    if (off + (u32) (w * h) > nds->MainRAMMask + 1) return;
+    k.picW = w; k.picH = h;
+    k.picX = (s16) (scroll & 0xFFFF); k.picY = (s16) (scroll >> 16);
+    for (int i = 0; i < 256; i++) k.picColors[i] = (u16) (u.Palette[i * 2] | (u.Palette[i * 2 + 1] << 8));
+    k.picture = &nds->MainRAM[off];
+    int same = 0, n = 0;
+    for (int y = 5; y < H3D; y += 26)
+        for (int x = 7; x < W3D; x += 30, n++) {
+            u16 c = pk_nds_bg_pixel(nds, 3, x + u.BGXPos[3], y + u.BGYPos[3]);
+            same += k.behind(x, y) == (c ? widen(c) : k.backdrop);
+        }
+    if (same * 10 < n * 9) { k.picture = nullptr; return; }
+    // Its real colours: with the extended palettes on (a story scene's picture), BG3's own, by its map's palette number.
+    if (u.DispCnt & 0x40000000u) {
+        const u32 map = 0x06000000u + ((u.DispCnt >> 27) & 7) * 0x10000u + ((u.BGCnt[3] >> 8) & 0x1F) * 0x800u;
+        const u8* pal = &nds->GPU.VRAMFlat_ABGExtPal[3 * 0x2000 + (nds->GPU.ReadVRAM_BG<u16>(map) >> 12) * 512];
+        for (int i = 0; i < 256; i++) k.picColors[i] = (u16) (pal[i * 2] | (pal[i * 2 + 1] << 8));
+    }
+    pictureSeen = k.picture != nullptr;
+}
+
 void setupCompose(Compose& k, NDS* nds, bool threeD)
 {
     const Shown2D& u = shown(nds);
@@ -981,6 +1093,8 @@ void setupCompose(Compose& k, NDS* nds, bool threeD)
     if (!(u.DispCnt & 0x30000)) k.mb = 0;   // display off / VRAM modes: the 2D engine's call
     for (u32 v = 0; v < 64; v++) k.bright[v] = (u8) (shade(v, k.mb) & 0xFF);
     k.backdrop = widen((u16) (u.Palette[0] | (u.Palette[1] << 8)));
+    k.picture = nullptr;
+    if (threeD && mainIsLower) setupPicture(k, nds, u);
     k.blendCnt = u.BlendCnt;
     k.eva = u.EVA;
     k.evb = u.EVB;
@@ -991,7 +1105,7 @@ void setupCompose(Compose& k, NDS* nds, bool threeD)
         bool outsideFx = !windows || (u.WinCnt[2] & 0x20);   // WINOUT's colour-effect bit: the margins are outside
         k.fx = threeD && outsideFx && fmode >= 2 ? (u32) (fmode - 1) << 14 | std::min<u32>(16, u.EVY) : 0;
         k.fx3D = (k.blendCnt & 1) != 0;
-        k.fxBackdrop = (k.blendCnt & 0x20) != 0;
+        k.fxBackdrop = (k.blendCnt & (k.picture ? 8 : 0x20)) != 0;
     }
     // The windows aren't followed (the 3D past the screen never is): the margins go on through a window's wipe as
     // they do on any map.
@@ -1208,14 +1322,14 @@ bool bgThroughWindows(NDS* nds, const Shown2D& u, int bg, int x, int y)
 inline u32 composed(Compose& k, int x, int y, u32 c)
 {
     bool has3D = c != NONE && (c >> 24);
-    u32 under = has3D ? c & 0x3F3F3F : k.backdrop, out = under;
+    u32 behind = has3D && !k.picture ? k.backdrop : k.behind(x, y), under = has3D ? c & 0x3F3F3F : behind, out = under;
     bool blend = true;
     u16 o = k.count || k.weather ? overlayPixel(k, x, y, &blend) : 0;
     if (o) {
         bool target2 = blend && (k.blendCnt & (has3D ? 0x100 : 0x2000)) != 0;
         out = target2 ? blend4(widen(o), under, k.eva, k.evb) : widen(o);
-    } else if (has3D && (k.blendCnt & 0x2000)) {
-        out = blend5(c, k.backdrop);   // the 3D on top, see-through onto the backdrop
+    } else if (has3D && (k.blendCnt & (k.picture ? 0x800 : 0x2000))) {
+        out = blend5(c, behind);   // the 3D on top, see-through onto the backdrop
     }
     if (!o && k.fx && (has3D ? k.fx3D : k.fxBackdrop)) out = fx6(out, k.fx);
     return k.finish(out);
@@ -1232,11 +1346,13 @@ inline u32 at(int sx, int sy, int x, int y) { return at(sliceAt(sx, sy).image, s
 
 // A margin pixel's 3D colour (NONE: none drawn). The slices level with the screen are cut where the screen is (its
 // columns 0 / 255 above and below it, its rows 0 / 191 beside it) and outlined there like the screen's own edges: those
-// two pixels come from the corner slice beside them, which has them inside.
-inline u32 marginPixel(int x, int y)
+// two pixels come from the corner slice beside them, which has them inside. [side] (-1 / 1): a screen column is taken
+// from the slice on that side, which overlaps the screen (scrolledPixel).
+inline u32 marginPixel(int x, int y, int side = 0)
 {
     int sx = x < -(W3D - OVERLAP) ? -2 : x < 0 ? -1 : x >= W3D + (W3D - OVERLAP) ? 2 : x >= W3D ? 1 : 0,
         sy = y < 0 ? -1 : y >= H3D ? 1 : 0;
+    if (sx == 0 && sy == 0) sx = side;
     if (sx == 0) {
         int ax = x < SPARE ? -1 : x >= W3D - SPARE ? 1 : 0;
         if (ax) {
@@ -1251,6 +1367,29 @@ inline u32 marginPixel(int x, int y)
         }
     }
     return at(sx, sy, x, y);
+}
+
+// The 3D layer's scroll on row [y]; the rows above and below the screen mirror its own.
+inline int scroll3D(const Shown2D& u, int y)
+{
+    return u.Scroll3D[y < 0 ? std::min(-1 - y, H3D - 1) : y >= H3D ? std::max(2 * H3D - 1 - y, 0) : y];
+}
+
+// marginPixel for wide-frame pixel (x, y) with the 3D layer scrolled as the screen's was on that line: a game that shifts
+// it line by line (HeartGold / SoulSilver, a walk with a poisoned Pokemon) shifts the margin with the screen, else the
+// two tore apart with a black gap between them. The slices end OVERLAP pixels into the screen and SPARE past what's
+// shown, their last column outlined: a longer scroll repeats the last good one.
+inline u32 scrolledPixel(const Shown2D& u, int x, int y)
+{
+    const int s = scroll3D(u, y);
+    if (!s) return marginPixel(x, y);
+    int from = std::clamp(x + s, std::min(x, -wide.needL), std::max(x, W3D - 1 + wide.needR));
+    int side = 0;
+    if (y >= 0 && y < H3D) {
+        side = x < 0 ? -1 : x >= W3D ? 1 : s > 0 ? 1 : -1;
+        from = side < 0 ? std::min(from, OVERLAP - 2) : std::max(from, W3D - OVERLAP + 1);
+    }
+    return marginPixel(from, y, side);
 }
 
 // The rectangle slice (sx, sy) draws, in the screen's pixels: the margin the window needs on its side(s), SPARE more,
@@ -1457,6 +1596,11 @@ void pk_nds_wide_gpu_want(bool threeD) { wide.gpuWant = threeD; }
 
 void pk_nds_wide_ground_fill(bool on) { groundFill = on; }
 
+void pk_nds_wide_main_lower(bool on) { mainIsLower = on; }
+
+void pk_nds_wide_map_picture(uint32_t addr) { mapPicture = addr; }
+bool pk_nds_wide_map_shown() { return pictureSeen; }
+
 void pk_nds_wide_plan(PkNdsWidePlan* out)
 {
     *out = wide.on && (wide.gpu || wide.planOnly) ? wide.plan : PkNdsWidePlan();
@@ -1608,8 +1752,9 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
     waitSlices();
     int step = 1 + wide.undrawn;
     wide.undrawn = draw ? 0 : std::min(wide.undrawn + 1, 255);
-    // Only while the 3D engine (engine A) is the top screen, and the caller says it's the overworld.
-    bool aOnTop = (nds->PowerControl9 & (1 << 15)) != 0;
+    // Only while the 3D engine (engine A) is the picture being widened (the top screen, or the lower one of a game
+    // played there), and the caller says it's the overworld.
+    bool aOnTop = ((nds->PowerControl9 & (1 << 15)) != 0) != mainIsLower;
     bool threeDOnTop = margins && aOnTop;
     // The ground's edge colours for the next frame's unbound ground: from a field frame with no fade (the master
     // brightness's mode and factor), else kept; none off the field.
@@ -1788,6 +1933,7 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
     } else if (draw) {
         wide.edgeRowsHave = 0;
     }
+    bool planUniform3D = false;
     if (draw) {
         u32 mb = unitA.MasterBrightness;
         if (!(unitA.DispCnt & 0x30000)) mb = 0;   // display off / VRAM modes: the 2D engine's call
@@ -1889,9 +2035,21 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
         wide.cx1 = W3D + wide.needR;
         wide.cy0 = -wide.needT;
         wide.cy1 = H3D + wide.needB;
-        for (int y = wide.cy0; y < wide.cy1; y++) {
+        const bool anyOverlay = compose.count > 0 || compose.weather;
+        bool anyFullOverlay = false;
+        for (int i = 0; i < compose.count; i++) anyFullOverlay |= compose.layers[i].full;
+        constexpr u32 kPlan3D = PK_NDS_PLAN_3D << 24;
+        if (wide.gpu && threeDOnTop && planning && !battleBg && !anyOverlay && !compose.picture) {
+            bool anyBlack = false;
+            for (int y = 0; y < H3D; y++) {
+                if (blackL[y] || blackR[y]) { anyBlack = true; break; }
+            }
+            planUniform3D = !anyBlack;
+        }
+        for (int y = wide.cy0; y < wide.cy1 && !planUniform3D; y++) {
             u32* row = &wide.out[(size_t) (y + MY) * OW + MX];   // row[x], x from -MX
-            if (y >= 0 && y < H3D && !planning) {
+            const bool inY = y >= 0 && y < H3D;
+            if (inY && !planning) {
                 const u32* src = top + y * W3D;
                 for (int x = 0; x < W3D; x++) row[x] = toRgba(src[x]);
             }
@@ -1902,12 +2060,60 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
                 if (!planning) return toRgba(top[sy * W3D + sx]);
                 return PK_NDS_PLAN_SCREEN << 24 | (u32) (sx & 0xFF) | (u32) sy << 8 | (u32) (sx >> 8) << 16;
             };
+            auto edge = [&](int x) {
+                // Repeat the last two pixels so a dithered band (the field menu's bar) keeps its pattern.
+                int ex = x < 0 ? ((x % 2) + 2) % 2 : W3D - 2 + (x - (W3D - 2)) % 2;
+                return screen(ex, y);
+            };
+            auto plan3D = [&](int x) {
+                bool blend = true;
+                u16 o = anyOverlay ? overlayPixel(compose, x, y, &blend) : 0;
+                return !o ? (compose.picture ? PK_NDS_PLAN_3D_ON << 24 | compose.behind(x, y) : kPlan3D) : blend ? PK_NDS_PLAN_3D_OVER << 24 | widen(o)
+                    : color(compose.finish(widen(o)));
+            };
+            if (threeDOnTop && planning && !battleBg) {
+                // With only edge overlays, the plan is uniform on each side except for repeated screen pixels.
+                if (!compose.weather && !anyFullOverlay && !compose.picture) {
+                    if (!inY) {
+                        std::fill_n(row + wide.cx0, wide.cx1 - wide.cx0, kPlan3D);
+                    } else {
+                        auto fillSide = [&](int start, int end, bool repeat, int sample) {
+                            if (repeat) {
+                                for (int x = start; x < end; x++) row[x] = edge(x);
+                            } else {
+                                std::fill_n(row + start, end - start, plan3D(sample));
+                            }
+                        };
+                        fillSide(wide.cx0, 0, blackL[y], -1);
+                        fillSide(W3D, wide.cx1, blackR[y], W3D);
+                    }
+                    continue;
+                }
+                // Full-layer or weather overlay: pre-decode full rows once per scanline before the x loop.
+                if (anyFullOverlay) {
+                    for (int i = 0; i < compose.count; i++) {
+                        Compose::Layer& l = compose.layers[i];
+                        if (!l.full) continue;
+                        int by = (y + l.sy) & (l.h - 1);
+                        if (!l.rowDone[by]) {
+                            decodeRow(nds, l, by, &l.rows[(size_t) by * l.w]);
+                            l.rowDone[by] = 1;
+                        }
+                    }
+                }
+            }
+            // Fast path B: pre-filter crossing sprites overlapping this scanline once per row.
+            const Crossing* rowCross[128];
+            int numRowCross = 0;
+            if (battleBg && numCrossing > 0) {
+                for (int i = 0; i < numCrossing; i++) {
+                    const Crossing& o = crossing[i];
+                    if (y >= o.y && y < o.y + o.h) rowCross[numRowCross++] = &o;
+                }
+            }
             auto margin = [&](int x) {
-                if (y >= 0 && y < H3D && (x < 0 ? blackL[y] : x >= W3D && blackR[y])) {
-                    // The screen's own edge pixels as shown (brightness and fades included), the last two repeated so
-                    // a dithered band (the field menu's bar) keeps its pattern.
-                    int ex = x < 0 ? ((x % 2) + 2) % 2 : W3D - 2 + (x - (W3D - 2)) % 2;
-                    row[x] = screen(ex, y);
+                if (inY && (x < 0 ? blackL[y] : x >= W3D && blackR[y])) {
+                    row[x] = edge(x);
                     return;
                 }
                 if (battleBg) {
@@ -1916,15 +2122,15 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
                     u32 obj = 0;
                     int objPrio = 4;
                     bool objSemi = false;
-                    for (int i = 0; i < numCrossing && !obj; i++) {
-                        const Crossing& o = crossing[i];
-                        if (x < o.x || x >= o.x + o.w || y < o.y || y >= o.y + o.h) continue;
+                    for (int i = 0; i < numRowCross && !obj; i++) {
+                        const Crossing& o = *rowCross[i];
+                        if (x < o.x || x >= o.x + o.w) continue;
                         obj = objPixel(nds, o.a0, o.a1, o.a2, o.w, o.h, x - o.x, y - o.y) & 0xFFFF;
                         objPrio = o.prio;
                         objSemi = ((o.a0 >> 10) & 3) == 1;
                     }
                     int side = x < 0 ? 0 : 1;
-                    if (y >= 0 && y < H3D && carry[side][y]) {
+                    if (inY && carry[side][y]) {
                         int d = side ? x - (W3D - 1) : -x;   // 1 = the first column past the screen
                         int t = capW[side][y];
                         int k = std::min(y - runTop[side][y], runBottom[side][y] - y);   // rows from the box's top / bottom
@@ -1940,7 +2146,7 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
                         }
                         // Past the box's end: the scene, as anywhere else in the margin.
                     }
-                    u16 c = y >= 0 && y < H3D ? marginBgPixel(nds, unitA, x + bgx, y + bgy) : 0;
+                    u16 c = inY ? marginBgPixel(nds, unitA, x + bgx, y + bgy) : 0;
                     // The background, else the backdrop (its palette's colour 0), or a sprite over it - under the
                     // battle's 3D where it's drawn: its Pokemon slide in from past the screen's sides too.
                     u32 under = bg6(c ? c : bd);
@@ -1956,7 +2162,7 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
                             row[x] = PK_NDS_PLAN_3D_ON << 24 | (objUnder ? PK_NDS_PLAN_UNDER_OBJ : 0) | under;
                             return;
                         }
-                        u32 c3 = marginPixel(x, y);
+                        u32 c3 = scrolledPixel(unitA, x, y);
                         if (c3 != NONE && (c3 >> 24)) {
                             bool target2 = (unitA.BlendCnt & (objUnder ? 0x1000 : 0x800)) != 0;
                             row[x] = shade(target2 ? blend5(c3, under) : c3 & 0x3F3F3F, mb);
@@ -1967,18 +2173,13 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
                     return;
                 }
                 if (threeDOnTop && planning) {
-                    bool blend = true;
-                    u16 o = compose.count || compose.weather ? overlayPixel(compose, x, y, &blend) : 0;
-                    // (A sheet drawn over the 3D as it is: its colour through the master brightness, as composed() puts it.)
-                    row[x] = !o ? PK_NDS_PLAN_3D << 24
-                        : blend ? PK_NDS_PLAN_3D_OVER << 24 | widen(o)
-                        : color(compose.finish(widen(o)));
+                    row[x] = plan3D(x);
                     return;
                 }
-                row[x] = threeDOnTop ? composed(compose, x, y, marginPixel(x, y)) : color(off);
+                row[x] = threeDOnTop ? composed(compose, x, y, scrolledPixel(unitA, x, y)) : color(off);
             };
             for (int x = wide.cx0; x < 0; x++) margin(x);
-            if (y < 0 || y >= H3D)
+            if (!inY)
                 for (int x = 0; x < W3D; x++) margin(x);
             for (int x = W3D; x < wide.cx1; x++) margin(x);
         }
@@ -2000,6 +2201,10 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
             auto fix = [&](int sx, int sy, int ex, int ey, int nx, int ny) {
                 u32 cn = at(sx, sy, nx, ny), ce = at(sx, sy, ex, ey);
                 if (cn == NONE || ce == NONE || !(cn >> 24) || !(ce >> 24)) return;
+                // Where the line's scroll put them on the screen.
+                ex -= scroll3D(unitA, ey);
+                nx -= scroll3D(unitA, ny);
+                if (ex < 0 || ex >= W3D || nx < 0 || nx >= W3D) return;
                 u32 frame = toRgba(top[ey * W3D + ex]);
                 bool outline = false;
                 if (edgeMarking)
@@ -2020,11 +2225,20 @@ bool pk_nds_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margins, b
                     int ex = sx < 0 ? 0 : W3D - 1, ey = sy < 0 ? 0 : H3D - 1;
                     fix(sx, sy, ex, ey, ex - sx, ey - sy);
                 }
+            // The columns a line's scroll left without 3D at the screen's side: the 3D from the slice there, where the
+            // screen shows what it does with the 3D clear (no text box or sprite over it).
+            for (int y = 0; y < H3D; y++) {
+                const int s = unitA.Scroll3D[y];
+                for (int x = s > 0 ? W3D - s : 0; s && x < (s > 0 ? W3D : -s); x++)
+                    if (toRgba(top[y * W3D + x]) == composed(compose, x, y, NONE))
+                        wide.out[(size_t) (y + MY) * OW + MX + x] = composed(compose, x, y, scrolledPixel(unitA, x, y));
+            }
         }
     }
     if (draw && planning) {
         PkNdsWidePlan& p = wide.plan;
         p.valid = true;
+        p.uniform3D = planUniform3D;
         p.px = &wide.out[(size_t) MY * OW + MX];
         p.stride = OW;
         p.x0 = wide.cx0;
@@ -2065,6 +2279,8 @@ static void edgeReport(NDS* nds)
     auto test = [&](int sx, int sy, int x, int y, int& count) {
         u32 c = at(sliceAt(sx, sy).shown, sx, sy, x, y);
         if (c == NONE || !(c >> 24)) return;
+        x -= scroll3D(shown(nds), y);
+        if (x < 0 || x >= W3D) return;
         u32 got = wide.out[(size_t) (y + MY) * OW + MX + x], want = composed(compose, x, y, c);
         if (near(got, want)) return;
         count++;
@@ -2088,6 +2304,8 @@ void pk_nds_wide_check(NDS* nds, const uint32_t* top, int* compared, int* differ
     auto check = [&](int sx, int sy, int x, int y) {
         u32 c = at(sliceAt(sx, sy).shown, sx, sy, x, y);
         if (c == NONE || !(c >> 24)) return;
+        x -= scroll3D(shown(nds), y);   // where the line's scroll put it on the screen
+        if (x < 0 || x >= W3D) return;
         u32 want = composed(compose, x, y, c), got = toRgba(top[y * W3D + x]);
         (*compared)++;
         if (want != got) {

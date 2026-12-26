@@ -19,7 +19,8 @@ import okio.Path
  *  - gcc (Modern Emerald): then `b <movs r1, #4; movs r0, #0; bl BtlController_EmitBallThrowAnim>`, the fall-through
  *    calling the same function with the counted shakes.
  * Taken only when that function is entry 0xEF (handleballthrow) of a battle script command table the code loads: CFRU's
- * hacks (Unbound, Amethyst) keep the old function but run their own catching from a new table.
+ * hacks (Unbound, Amethyst) keep the old function but run their own catching from a new table. Theirs and the newer engines'
+ * is found by its odds instead ([findOdds]).
  *
  * Played headless (a Lv70 RAYQUAZA at full HP, one ball): Royal Sapphire (retail Sapphire's code) and Modern Emerald
  * caught it with the patch and not without.
@@ -61,8 +62,7 @@ object AlwaysCatch {
     }
 
     fun find(rom: LittleEndianReader): InstantText.Patch? {
-        val at = site(rom) ?: return null
-        if (!live(rom, at)) return null
+        val at = site(rom)?.takeIf { live(rom, it) } ?: return findOdds(rom)
         return InstantText.Patch(listOf(InstantText.Write(ROM_BASE + at - 2, ByteArray(4) { rom.get(at - 2 + it) }, byteArrayOf(0x01, rom.get(at - 1)) + NOP)))
     }
 
@@ -85,6 +85,116 @@ object AlwaysCatch {
         }
         return at.takeIf { it >= 0 }
     }
+
+    /**
+     * The hacks whose ball code is their own (CFRU's: Unbound, Radical Red, Azoth...; pokeemerald-expansion's and its older
+     * relatives'): no Master Ball test after the shakes, but all of them first ask `if (odds > 254)`, a sure catch, the way
+     * every Gen 3 game does. `cmp rN, #254` and its branch then always take that side: a `bls` past it becomes a `nop`, a
+     * `bhi` to it a `b`.
+     *
+     * The compare is the odds' where the side taken for a sure catch throws with four shakes (`movs rX, #4` beside a
+     * `movs rY, #0`), or the other works them out from 0xFF0000 / odds, itself or in a function it calls ([worksOutShakes]);
+     * never the "balls thrown" counter's, a byte just loaded. And only where the battle runs it: the function holding it is
+     * handleballthrow's (0xEF; 0xB0 to 0xD8 in the newest engines, which dropped commands) in a table the code loads. Where
+     * that function is called by the command instead (SoulGold, Super Emerald, Platinum Emerald), an expansion ROM (RHHEXP:
+     * no retail copy left lying in it) with one such compare in all is taken too. Anything else finds nothing.
+     *
+     * Played headless (2026-12-22; a foe at full HP made a rate-3 species, one Poke Ball, the same steps both times): it broke
+     * free unpatched and was caught patched in Pisces, Wishes of Tomorrow 1.3.2, Generation 3 Evolved 1.0.26, Quetzal
+     * Alpha 9.0 and Rhythm 1.7.1.
+     */
+    internal fun findOdds(rom: LittleEndianReader): InstantText.Patch? {
+        val end = rom.limit() - 0x400
+        val strong = ArrayList<Int>()
+        val weak = ArrayList<Int>()
+        var o = 16
+        while (o < end) {
+            if (half(rom, o) and 0xF8FF == 0x28FE) {
+                val b = half(rom, o + 2)
+                val far = o + 6 + ((((b and 0xFF) xor 0x80) - 0x80) shl 1)
+                val past = o + 4
+                val reg = half(rom, o) shr 8 and 7
+                val counter = (1..3).any { val l = half(rom, o - 2 * it); l and 0xF807 == 0x7800 or reg || l and 0xFE07 == 0x5C00 or reg }
+                val sides = when {
+                    counter -> null
+                    b and 0xFF00 == 0xD900 -> (if (b == 0xD900) jump(rom, past) ?: past else past) to far
+                    b and 0xFF00 == 0xD800 -> far to if (b == 0xD800) jump(rom, past) ?: past else past
+                    else -> null
+                }
+                if (sides != null && sides.first in 0 until end && sides.second in 0 until end) {
+                    if (worksOutShakes(rom, sides.second, 0x90, callees = true)) strong += o
+                    else if (throwsSure(rom, sides.first)) weak += o
+                }
+            }
+            o += 2
+        }
+        val sites = strong + weak
+        if (sites.isEmpty()) return null
+        val at = run(rom, sites).let { if (it.isEmpty() && isExpansion(rom)) strong else it }.singleOrNull() ?: return null
+        val b = half(rom, at + 2)
+        val value = if (b and 0xFF00 == 0xD900) NOP else (0xE000 or ((((b and 0xFF) xor 0x80) - 0x80) and 0x7FF)).let { byteArrayOf(it.toByte(), (it shr 8).toByte()) }
+        val word = ByteArray(4) { rom.get(at + it) }
+        return InstantText.Patch(listOf(InstantText.Write(ROM_BASE + at, word, word.copyOfRange(0, 2) + value)))
+    }
+
+    /** `movs rX, #4` with a `movs rY, #0` within four instructions, in the first 0x20 bytes: BtlController_EmitBallThrowAnim's
+     * sure catch. */
+    private fun throwsSure(rom: LittleEndianReader, at: Int) = (at until at + 0x20 step 2).any { a ->
+        half(rom, a) and 0xF8FF == 0x2004 && (-4..4).any { half(rom, a + 2 * it) and 0xF8FF == 0x2000 }
+    }
+
+    /** 0xFF0000 (what the odds divide) made or loaded within [len] bytes of [at], or in a function called from there. */
+    private fun worksOutShakes(rom: LittleEndianReader, at: Int, len: Int, callees: Boolean): Boolean {
+        for (a in at until minOf(at + len, rom.limit() - 12) step 2) {
+            val h = half(rom, a)
+            if (h and 0xF8FF == 0x20FF) {                                    // movs rX, #255; ... lsls rY, rX, #16
+                val x = h shr 8 and 7
+                if ((1..3).any { half(rom, a + 2 * it) and 0xFFF8 == 0x0400 or (x shl 3) }) return true
+            } else if (h and 0xF800 == 0x4800) {
+                val p = (a + 4 and 3.inv()) + (h and 0xFF) * 4
+                if (p + 4 <= rom.limit() && rom.getInt(p) == 0xFF0000) return true
+            }
+        }
+        return callees && (at until at + 0xA0 step 2).any { a ->
+            blTarget(rom, a)?.let { it > 0 && it < rom.limit() - 0x100 && worksOutShakes(rom, it, 0x60, callees = false) } == true
+        }
+    }
+
+    /** Which of [sites] sit in a function the battle runs as its ball command: the nearest `push` before it that a word names,
+     * at one of [BALL_COMMANDS] of a table of Thumb functions whose address the code loads. */
+    private fun run(rom: LittleEndianReader, sites: List<Int>): List<Int> {
+        val n = rom.limit() and 3.inv()
+        val starts = HashMap<Int, MutableList<Int>>()                       // a push's Thumb address -> the words naming it
+        for (s in sites) for (q in s downTo maxOf(s - 0xA00, 0) step 2) if (half(rom, q) and 0xFF00 == 0xB500) starts[(ROM_BASE + q + 1).toInt()] = ArrayList()
+        var o = 0
+        while (o < n) { starts[rom.getInt(o)]?.add(o); o += 4 }
+        val bases = HashMap<Int, MutableSet<Int>>()                         // a table's address -> the sites it would run
+        for (s in sites) {
+            val fn = (s downTo maxOf(s - 0xA00, 0) step 2).firstOrNull { starts[(ROM_BASE + it + 1).toInt()]?.isNotEmpty() == true } ?: continue
+            for (w in starts.getValue((ROM_BASE + fn + 1).toInt())) for (command in BALL_COMMANDS) {
+                val base = w - command * 4
+                if (base >= 0 && (base until w step 4).all { val f = rom.getInt(it); f and 1 == 1 && f.toLong() - ROM_BASE in 1L until n.toLong() })
+                    bases.getOrPut((ROM_BASE + base).toInt()) { HashSet() } += s
+            }
+        }
+        if (bases.isEmpty()) return emptyList()
+        val out = LinkedHashSet<Int>()
+        o = 0
+        while (o < n) { bases[rom.getInt(o)]?.let { out += it }; o += 4 }
+        return out.toList()
+    }
+
+    internal fun isExpansion(rom: LittleEndianReader) = (0..0x400 - 6).any { o -> RHHEXP.indices.all { rom.get(o + it) == RHHEXP[it] } }
+
+    /** Where the `b` or `bl` at [at] goes. */
+    private fun jump(rom: LittleEndianReader, at: Int): Int? {
+        val h = half(rom, at)
+        return if (h and 0xF800 == 0xE000) at + 4 + ((((h and 0x7FF) xor 0x400) - 0x400) shl 1) else blTarget(rom, at)
+    }
+
+    /** handleballthrow's number: 0xEF, or where the newest engines have it (0xB6 to 0xD1 in the ones here). */
+    private val BALL_COMMANDS = (0xB0..0xD8).toList() + CMD_HANDLEBALLTHROW
+    private val RHHEXP = "RHHEXP".encodeToByteArray()
 
     /** `movs rS, #4` after the `bne`, the shake loop's `bcc` back just before the `ldrh`. */
     private fun agbcc(rom: LittleEndianReader, o: Int) =
@@ -122,14 +232,22 @@ object AlwaysCatch {
             }
             o += 4
         }
-        val fn = tables.keys.maxOrNull() ?: return false
+        val fn = tables.keys.maxOrNull() ?: return wrapped(rom, at)
         val wanted = tables.getValue(fn).toHashSet()
         o = 0
         while (o + 4 <= n) {
             if (rom.getInt(o) in wanted) return true
             o += 4
         }
-        return false
+        return wrapped(rom, at)
+    }
+
+    /** No table holds it: the function round [at] behind a hack's wrapper in the table's place ([CatchChance.live]). */
+    private fun wrapped(rom: LittleEndianReader, at: Int): Boolean {
+        val start = (at downTo maxOf(0, at - FN_REACH) step 2).firstOrNull {
+            (half(rom, it) == 0xB570 || half(rom, it) == 0xB5F0) && half(rom, it + 2) == 0x2400
+        } ?: return false
+        return CatchChance.live(rom, start)
     }
 
     private fun half(rom: LittleEndianReader, at: Int) = rom.getShort(at).toInt() and 0xFFFF

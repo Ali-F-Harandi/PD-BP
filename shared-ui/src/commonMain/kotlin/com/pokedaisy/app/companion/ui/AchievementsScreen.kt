@@ -677,8 +677,8 @@ fun AchievementPopupHost(
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
             visible = visible && current != null,
-            enter = slideInVertically(tween(220)) { -it } + fadeIn(tween(220)),
-            exit = slideOutVertically(tween(200)) { -it } + fadeOut(tween(200)),
+            enter = (slideInVertically(tween(220)) { -it } + fadeIn(tween(220))).unlessStill(),
+            exit = (slideOutVertically(tween(200)) { -it } + fadeOut(tween(200))).unlessStill(),
         ) {
             current?.let { p ->
                 PopupCard(p, onTap = {

@@ -23,6 +23,8 @@ enum class TipId(val key: String, val generic: Boolean, val early: Boolean = fal
     WILD("wild", false),
     REUSABLE_TMS("reusable_tms", false),
     FLY("fly", false),
+    /** Behind its flag: after a long talk with the voice off. */
+    READ_ALOUD("read_aloud", false),
     /** A DS game on one screen: L2 floats its touch screen in, R2 steps DS LAYOUT. [early]: shown in the first DS game. */
     DS_TRIGGERS("ds_triggers", false, early = true),
     ;

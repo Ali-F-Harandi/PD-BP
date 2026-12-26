@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.data
 
+import com.pokedaisy.app.companion.i18n.tk
 import kotlin.concurrent.Volatile
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -39,6 +40,8 @@ data class GuideTables(
     /** The record holds a POINTER to the name at [trainerNameOff], not the name (Elite Redux). */
     val trainerNamePtr: Boolean = false,
     val trainerSizeOff: Int = 0x20,
+    /** The size byte's bits that hold the party size (FireRed Reignited keeps doubleBattle in its top bit: 0x7F). */
+    val trainerSizeMask: Int = 0xFF,
     val trainerPartyOff: Int = 0x24,
     /** pokeemerald-expansion's struct TrainerMon (always custom moves); null = vanilla's party structs. */
     val trainerMon: TrainerMonLayout? = null,
@@ -101,6 +104,9 @@ data class GuideTables(
     /** The save's progress also carries SaveBlock2's trainer ID ([GBA_VAR_TRAINER_ID]): Wishes of Tomorrow's randomizer
      * swaps the wild Pokémon by it ([WishesRandomizer]). */
     val trainerIdVar: Boolean = false,
+    /** The rock smash table is also the one HEADBUTT on trees reads (Heart and Soul: most maps' hold Pineco, Aipom,
+     * Heracross, a few Geodude): HERE and the HUD call it HEADBUTT / ROCK SMASH ([MapEncounters.rockSmashHeadbutt]). */
+    val rockSmashHeadbutt: Boolean = false,
 )
 
 /** GetCurrentMapWildMonHeaderId's `i++` at night: the next header when it's the same map, while gLocalTime's hour
@@ -304,6 +310,10 @@ val GUIDE_TABLES_LIGHT_PLATINUM = GUIDE_TABLES_RUBY.copy(
 // NEXT BOSS (GuideLightPlatinumB.kt).
 val GUIDE_TABLES_LIGHT_PLATINUM_B = GUIDE_TABLES_LIGHT_PLATINUM.copy(guide = GuideId.LIGHT_PLATINUM_B)
 
+// The game without the "+" patch: the same tables but gWildMonHeaders, at 0x089B8D2C (the same twelve sites). HERE only:
+// its gym leaders share their trainer classes with its rivals and grunts, so nothing in gTrainers lists them.
+val GUIDE_TABLES_LIGHT_PLATINUM_ORIGINAL = GUIDE_TABLES_LIGHT_PLATINUM.copy(wildHeaders = 0x089B8D2CL, probeName = "REINH")
+
 private const val TRAINER_PARTY_CUSTOM_MOVESET = 1
 private const val TRAINER_PARTY_HELD_ITEM = 2
 private const val WILD_SET_SIZE = 16 // four WildPokemonInfo pointers (+ expansion's hidden one, see below)
@@ -381,7 +391,16 @@ data class MapEncounters(
     val sand: List<EncounterSlot> = emptyList(),
     /** DIVE from here: the water table of the map the header's dive connection leads to ([MapSections.diveTarget]). */
     val dive: List<EncounterSlot> = emptyList(),
+    /** [rockSmash] is also HEADBUTT's ([GuideTables.rockSmashHeadbutt]). */
+    val rockSmashHeadbutt: Boolean = false,
 ) {
+    /** [rockSmash]'s heading (an English key): HEADBUTT / ROCK SMASH where trees read it too. */
+    val rockSmashHeading: String get() = if (rockSmashHeadbutt) HEADBUTT_ROCK_SMASH else "ROCK SMASH"
+
+    companion object {
+        val HEADBUTT_ROCK_SMASH = tk("HEADBUTT / ROCK SMASH")
+    }
+
     val isEmpty get() = listOf(grass, water, rockSmash, oldRod, goodRod, superRod, headbutt, headbuttRare, sand, dive).all { it.isEmpty() }
 }
 
@@ -417,6 +436,12 @@ object GuideRomSource {
             encounters.clear(); parties.clear(); headers = null; dayHeaders = null; nightHeaders = null
             cachedFor = t
         }
+    }
+
+    /** Keeps what a read of [t]'s tables found, unless another game's took over meanwhile: FireRed's list stored after LeafGreen
+     * cleared the maps stayed LeafGreen's for that map. */
+    private inline fun keep(t: GuideTables, store: () -> Unit) {
+        synchronized(lock) { if (cachedFor == t) store() }
     }
 
     fun cachedEncounters(t: GuideTables, group: Int, num: Int, set: Int = 0): MapEncounters? =
@@ -458,7 +483,7 @@ object GuideRomSource {
             read(t, h, ::ptr)
         }.onFailure { Logs.w("encounters $group.$num failed", it) }.getOrNull()
         if (!dive) return own
-        return own?.let { withDive(t, group, num, set, it) }?.also { encounters[key or (set shl 16)] = it }
+        return own?.let { withDive(t, group, num, set, it) }?.also { keep(t) { encounters[key or (set shl 16)] = it } }
     }
 
     /** WILD PIN ([WildPin]): map [group].[num]'s primary slot array for [method] as the file has it - where it is and
@@ -515,9 +540,9 @@ object GuideRomSource {
     private fun timedHeader(t: GuideTables, key: Int, set: Int): Long? {
         val n = t.nightWild?.takeIf { it.arrays } ?: return null
         return if (set >= 1) {
-            (nightHeaders ?: indexHeaders(n.nightHeaders).also { nightHeaders = it })[key]
+            (nightHeaders ?: indexHeaders(n.nightHeaders).also { keep(t) { nightHeaders = it } })[key]
         } else {
-            (dayHeaders ?: indexHeaders(n.dayHeaders).also { dayHeaders = it })[key]
+            (dayHeaders ?: indexHeaders(n.dayHeaders).also { keep(t) { dayHeaders = it } })[key]
         }
     }
 
@@ -580,7 +605,7 @@ object GuideRomSource {
                 ?.takeIf { it[0].toInt() != 0 || u32le(it, t.trainerPartyOff) != 0L }
                 ?: rd(t.trainers + local * t.trainerStride, t.trainerStride)
             val flags = rec[0].toInt() and 0xFF
-            val sizeByte = rec[t.trainerSizeOff].toInt() and 0xFF
+            val sizeByte = rec[t.trainerSizeOff].toInt() and t.trainerSizeMask
             val hard = t.trainerHardPartyOff >= 0 && id shr TRAINER_TABLE_SHIFT == 1
             val size = when {
                 t.trainerHardPartyOff < 0 -> sizeByte
@@ -622,7 +647,7 @@ object GuideRomSource {
                 )
             }
         }.onFailure { Logs.w("trainer $id failed", it) }
-            .getOrNull()?.also { parties[id] = it }
+            .getOrNull()?.also { keep(t) { parties[id] = it } }
     }
 
     /** GiveMonInitialMoveset: the level-up moves up to [level], newest four, no repeats. */
@@ -672,7 +697,7 @@ object GuideRomSource {
     /** Map (group << 8 | num) -> its header's address, read once. */
     private fun headerIndex(t: GuideTables): Map<Int, Long> {
         headers?.let { return it }
-        return indexHeaders(t.wildHeaders, wildHeaderStride(t)).also { headers = it }
+        return indexHeaders(t.wildHeaders, wildHeaderStride(t)).also { keep(t) { headers = it } }
     }
 
     /** Map -> header address over the array at [start] ([stride] bytes a header) up to its FF terminator. */
@@ -705,6 +730,7 @@ object GuideRomSource {
             goodRod = merge(fishing.drop(2).take(3), odds.goodRod),
             superRod = merge(fishing.drop(5), odds.superRod),
             sand = if (l != null && l.sand >= 0) merge(slots(u32le(h, 4 + 4 * l.sand), odds.sand.size), odds.sand) else emptyList(),
+            rockSmashHeadbutt = t.rockSmashHeadbutt,
         )
     }
 
@@ -778,6 +804,7 @@ val GUIDE_TABLES_HEART_AND_SOUL = GuideTables(
     wildSet = 1,
     mapGroups = 0x092DF5A4L,
     timeOfDayWild = TimeOfDayWild.HEART_AND_SOUL,
+    rockSmashHeadbutt = true,
 )
 
 /**
@@ -805,6 +832,8 @@ val GUIDE_TABLES_UNBOUND_ZA = GUIDE_TABLES_UNBOUND.copy(learnsets = 0x09FF10A4L)
 
 // Unbound v2.1.1.1 FR: English's tables, its trainers renamed in place (MIRSKLE is Sylvain).
 val GUIDE_TABLES_UNBOUND_FR = GUIDE_TABLES_UNBOUND.copy(probeName = "Sylvain")
+// The German one: likewise (MIRSKLE is Wermut).
+val GUIDE_TABLES_UNBOUND_DE = GUIDE_TABLES_UNBOUND.copy(probeName = "Wermut")
 
 /**
  * Radical Red v4.1 (CFRU): gTrainers rewritten in place at FireRed rev 0's
@@ -952,6 +981,14 @@ val GUIDE_TABLES_EMERALD_LEGACY = GUIDE_TABLES_EMERALD.copy(
 // Pokémon Glazed: retail Emerald's gTrainers / gLevelUpLearnsets at retail's addresses (its literal
 // pools still name them), its gWildMonHeaders repointed to 0x094CA3F4 (all 13 refs); retail's
 // SaveBlock1 flags / vars. Its first gym leader, SPARKY, holds ROXANNE's slot.
+/** Pokémon RiverTeal: retail Emerald's tables in place (learnsets, gMapGroups), its own gTrainers (0x08FF2000, 31 pool
+ * refs; 0x28-byte records, ROXANNE still 265) and gWildMonHeaders (0x08F91540, 13 refs). GuideRiverTeal.kt. */
+val GUIDE_TABLES_RIVERTEAL = GUIDE_TABLES_EMERALD.copy(
+    trainers = 0x08FF2000L,
+    wildHeaders = 0x08F91540L,
+    guide = GuideId.RIVERTEAL,
+)
+
 val GUIDE_TABLES_GLAZED = GUIDE_TABLES_EMERALD.copy(
     wildHeaders = 0x094CA3F4L,
     probeName = "SPARKY",
@@ -1176,6 +1213,15 @@ val GUIDE_TABLES_ELYSIUM_A = GUIDE_TABLES_ULTRA_VIOLET.copy(
     guide = GuideId.ELYSIUM,
     mapGroups = 0x083526A8L,
     probeName = "HUNTER",   // trainer 414 (BROCK in FireRed)
+)
+
+/** Pokémon Phoenix Red v2.0: rev 0's gTrainers, learnsets and gMapGroups, its own gWildMonHeaders (the one table its
+ * literal pools moved). FireRed's gyms and League (GuidePhoenixRed.kt). */
+val GUIDE_TABLES_PHOENIX_RED = GUIDE_TABLES_ULTRA_VIOLET.copy(
+    wildHeaders = 0x087331C0L,
+    guide = GuideId.PHOENIX_RED,
+    mapGroups = 0x083526A8L,
+    probeName = "BROCK",
 )
 
 /** Pokémon Elysium v2.5.0 Part B: rev 0's gTrainers, its own learnsets and gWildMonHeaders. */

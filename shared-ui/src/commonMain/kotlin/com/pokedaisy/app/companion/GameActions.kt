@@ -100,7 +100,11 @@ class GameActions(
             Hotkeys.Action.SLOT_NEXT -> selectSlot((slots.currentIndex + 1) % 10)
             Hotkeys.Action.SLOT_PREV -> selectSlot((slots.currentIndex + 9) % 10)
             Hotkeys.Action.FF_TOGGLE -> settings.setFfToggled(!settings.ffToggled)
-            Hotkeys.Action.SPEED_CYCLE -> settings.setGameSpeed(PlaybackPolicy.cycleSpeed(settings.gameSpeed))
+            Hotkeys.Action.SPEED_CYCLE -> {
+                // FF TOGGLE's own speed would hide the step (EmulatorEngine.cycleSpeed does the same).
+                if (settings.ffToggled) settings.setFfToggled(false)
+                settings.setGameSpeed(PlaybackPolicy.cycleSpeed(settings.gameSpeed))
+            }
             Hotkeys.Action.EXIT_GAME -> settings.closeGame()
             Hotkeys.Action.RESTART_GAME -> settings.restartGame()
             Hotkeys.Action.COMPANION -> companion()

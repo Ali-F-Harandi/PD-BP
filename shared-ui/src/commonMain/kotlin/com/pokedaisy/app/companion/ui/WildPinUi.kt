@@ -32,7 +32,7 @@ val WILD_PIN_ICON = listOf(
 )
 
 /** The pin mark on the HUD's WILD button: K outline, R head, W its glint, G the point. */
-private val PIN_MARK = listOf(
+internal val PIN_MARK = listOf(
     "..KKKKK..",
     ".KRRRRRK.",
     "KRWRRRRRK",

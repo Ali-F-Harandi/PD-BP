@@ -17,6 +17,7 @@ class PcBoxesTest {
         activeGame = GameKind.FIRERED
         romLanguage = 'E'
         resetNativeBagCache()
+        PokedexSource.romChanged()
     }
 
     @After fun tearDown() {
@@ -177,7 +178,7 @@ class PcBoxesTest {
             Triple("emerald_de", NATIVE_EMERALD_DE, 16), Triple("emerald_es", NATIVE_EMERALD_ES, 16),
             Triple("emerald_fr", NATIVE_EMERALD_FR, 16), Triple("emerald_it", NATIVE_EMERALD_IT, 16),
             Triple("emerald_ja", NATIVE_EMERALD_JA, 16), Triple("emerald_ja_own", NATIVE_EMERALD_JA, 76),
-            Triple("emerald_kaizo", NATIVE_EMERALD_KAIZO, 16), Triple("glazed", NATIVE_GLAZED, 0),
+            Triple("emerald_kaizo", NATIVE_EMERALD_KAIZO, 16), Triple("riverteal", NATIVE_RIVERTEAL, 0), Triple("glazed", NATIVE_GLAZED, 0),
             Triple("ruby_rev1", NATIVE_RUBY, 3), Triple("ruby_rev2", NATIVE_RUBY, 3),
             Triple("sapphire_rev1", NATIVE_SAPPHIRE, 84), Triple("sapphire_rev2", NATIVE_SAPPHIRE, 84),
             Triple("orange_islands", NATIVE_ORANGE_ISLANDS, 1), Triple("ultra_violet", NATIVE_ULTRA_VIOLET, 0),

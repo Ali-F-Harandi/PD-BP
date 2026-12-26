@@ -51,7 +51,11 @@ class Hotkeys private constructor(
         // A DS game on one screen held sideways steps to the next DS LAYOUT (ONE SCREEN, SIDE BY SIDE...). R2.
         DS_LAYOUT(tk("DS LAYOUT")),
         // No default keys: ASPECT flips between EXPAND and ORIGINAL (a game that has EXPAND).
-        EXPAND(tk("EXPAND"));
+        EXPAND(tk("EXPAND")),
+        // No default keys: READ ALOUD's voice on and off, and what was said last once more.
+        READ_ALOUD(tk("READ ALOUD")), SAY_AGAIN(tk("SAY AGAIN")),
+        // No default keys: LAST BALL's throw, from the battle's first menu (companion.GameLastBall.press).
+        THROW_BALL(tk("THROW BALL"));
 
         /** A DS game's own ([TOUCH_SCREEN], [DS_LAYOUT]): it fires only where it does something ([dsActive]), and there
          * it takes its keys from the other hotkeys on them - L2 / R2, SPEED CYCLE's and FF HOLD's in every other game. */

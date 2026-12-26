@@ -516,6 +516,28 @@ object CompanionSkins {
     /** Explorers of Time / Darkness: Sky's grey windows in their softer sky-blue frame (PmdColors.TD). */
     val PMD_TD = pmdSkin("pmd-td", PmdColors.TD)
 
+    /**
+     * Pokemon Conquest's menus (ConquestColors, sampled headless off the US cart): cream cards in a brown line, a title on
+     * navy between gold lines, indigo keys, its red-brown for the words it picks out.
+     */
+    val CONQUEST = CompanionSkin(
+        id = "conquest",
+        darkToo = false,
+        flatFaces = true,
+        colors = SkinColors(
+            titleLayers = listOf(Color(0xFF927130) to 1, Color(0xFFFBE38A) to 1, Color(0xFF202871) to 1),
+            titleFill = Color(0xFF30419A), titleText = Color(0xFFFFFFFF), titleShadow = Color(0xFF202871),
+            listLayers = listOf(Color(0xFF595149) to 1, Color(0xFF928261) to 1, Color(0xFFFBE38A) to 1),
+            listFill = Color(0xFFFBFBE3), rowSelected = Color(0xFFFFF0A8),
+            label = Color(0xFF3C3C3C), labelShadow = Color(0xFFDFD7C0), value = Color(0xFFB02818), valueShadow = Color(0xFFEBC8B8),
+            tabSelectedFill = Color(0xFFFBFBE3), tabIdleFill = Color(0xFFDBD392),
+            onBackdrop = Color(0xFF3C3C3C), onBackdropShadow = Color(0xFFEFE3CB), muted = Color(0xFF7A6C58), mutedShadow = Color(0xFFDFD7C0),
+            divider = Color(0xFFCBBA71), frameDark = Color(0xFF595149), frameLight = Color(0xFFFBE38A),
+            buttonLayers = listOf(Color(0xFF34249E) to 1, Color(0xFF8C86F8) to 1), buttonFill = Color(0xFF554DE7),
+            buttonText = Color(0xFFFFFFFF), buttonShadow = Color(0xFF34249E),
+        ),
+    )
+
     private fun pmdSkin(id: String, p: PmdPalette) = CompanionSkin(
         id = id,
         flatFaces = true,
@@ -592,6 +614,7 @@ object CompanionSkins {
         GameKind.BLACK2, GameKind.WHITE2 -> UNOVA2
         GameKind.FIRERED -> FIRERED
         GameKind.PMD_RED -> PMD_RED
+        GameKind.CONQUEST -> CONQUEST
         GameKind.PMD_SKY -> PMD_SKY
         GameKind.PMD_TIME, GameKind.PMD_DARKNESS -> PMD_TD
         GameKind.EMERALD -> if (headerCode.startsWith("AXV") || headerCode.startsWith("AXP")) RUBY_SAPPHIRE else EMERALD
@@ -615,7 +638,8 @@ object CompanionSkins {
     /** The running game's own skin while one is open and IN GAME is GAME COLORS ([enabled]), else [PIXEL]; [override]
      * (previews) stands in for it. Its HUD is the HUD's GAME look in either view. */
     val gameSkin: CompanionSkin
-        get() = override?.takeIf { it !== MODERN }
+        // HIGH CONTRAST has one look for every game.
+        get() = if (com.pokedaisy.app.companion.ui.theme.HighContrast.on) PIXEL else override?.takeIf { it !== MODERN }
             ?: if (override != null || !OptionColors.inGame || !enabled) PIXEL else forGame(activeGame)
 
     /**
@@ -625,6 +649,7 @@ object CompanionSkins {
      */
     val gameHue: Float?
         get() {
+            if (com.pokedaisy.app.companion.ui.theme.HighContrast.on) return null
             val skin = gameSkin
             // A 3DS game's smooth skin keeps its own look in MODERN; in RETRO the pixel menus wear the game's colour
             // (the user's call, 2026-11-29: RETRO did nothing on a 3DS game with GAME COLORS on).

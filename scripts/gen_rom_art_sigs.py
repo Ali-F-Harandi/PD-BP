@@ -218,12 +218,17 @@ def seaglass_symbols(rom):
 # (LZ77), the 64x32 one-byte tilemap (LZ77; retail's is 64x64) and the palette
 # (two palettes' worth: its tiles use colours 1-24 at BG palette 7).
 GLAZED_ROM = os.path.expanduser("~/Downloads/Game ROMs & Emulation/gba/Pokemon Glazed (v9.2.0).gba")
+# Pokémon RiverTeal (2026-12-07): retail Emerald's region map screen with its own region drawn in: the tiles and the
+# palette edited in place at retail's offsets, the tilemap repointed (0x08F5CE40, the one literal pool word).
+RIVERTEAL_ROM = os.path.expanduser("~/Downloads/Game ROMs & Emulation/gba/Pokemon RiverTeal (2026-12-07).gba")
 
 # Pokemon Light Platinum+ (sha1 06efa797...), retail Ruby rev 0 edited in place: its region map (Zhery and Lauren on one
 # screen) is Ruby's region_map.c with its own art - the tiles and tilemap repointed (LoadRegionMapGfx's literal pool, ROM
 # 0x0FA990 / 0x0FA9A4 in rev 0: 0x087F8E10 / 0x087F9BE0, LZ77, retail's sizes) and the palette rewritten in place (rev 0's
 # 0x083E5D60).
 LIGHT_PLATINUM_ROM = os.path.expanduser("~/Downloads/Game ROMs & Emulation/gba/Pokemon Light Platinum (Light Platinum+).gba")
+# The game without the "+" patch (sha1 ff84d28f...): all three rewritten in place, at rev 0's addresses.
+LIGHT_PLATINUM_ORIGINAL_ROM = os.path.expanduser("~/Downloads/Game ROMs & Emulation/gba/Pokemon Light Platinum (Original).gba")
 
 
 # Pokemon Emerald Imperium v1.3.1 (sha1 1d20091c...), pokeemerald-expansion 1.10: Emerald's
@@ -269,6 +274,16 @@ WISHES_ROM = os.path.expanduser("~/Downloads/Game ROMs & Emulation/gba/Pokemon W
 
 def wishes_symbols(rom):
     return {"RegionGfx": (0xCE59A8, 0), "RegionMap": (0xCE5880, 0), "RegionPal": (0xCE77C8, 0x60)}
+
+
+# Pokemon Light and Shadow v2.0.4 (sha1 369aca7d...), pokeemerald-expansion 1.15.2: Emerald's Hoenn map pixel for pixel, its
+# tiles and tilemap packed the newer engine's way (smol; the palette is Emerald's raw bytes) - the row of its map code's
+# region table its FLY map and PokeNav load. Headless, its FLY map's screen matched.
+LIGHT_AND_SHADOW_ROM = os.path.expanduser("~/Downloads/Game ROMs & Emulation/gba/Pokemon Light and Shadow (v2.0.4).gba")
+
+
+def light_and_shadow_symbols(rom):
+    return {"RegionGfx": (0xD29BB4, 0), "RegionMap": (0xD299A4, 0)}
 
 
 # Pokemon Team Rocket Edition 2026, Spanish (v3.0.9, sha1 0d8bdaee...): Wishes' kind of screen (8bpp smol tiles, a 64x64
@@ -389,6 +404,14 @@ def recharged_yellow_symbols(rom):
 
 def light_platinum_symbols(rom):
     return {"RegionGfx": (0x7F8E10, 0), "RegionMap": (0x7F9BE0, 0), "RegionPal": (0x3E5D60, 0x40)}
+
+
+def light_platinum_original_symbols(rom):
+    return {"RegionGfx": (0x3E5DA0, 0), "RegionMap": (0x3E6B04, 0), "RegionPal": (0x3E5D60, 0x40)}
+
+
+def riverteal_symbols(rom):
+    return {"RegionGfx": (0x59F77C, 0), "RegionMap": (0xF5CE40, 0), "RegionPal": (0x59F73C, 0x40)}
 
 
 def glazed_symbols(rom):
@@ -679,6 +702,10 @@ GAMES = {
         ("WSH_REGION_MAP", "RegionMap", "smol"),
         ("WSH_REGION_PAL", "RegionPal", False),
     ]),
+    "LAS": (LIGHT_AND_SHADOW_ROM, None, [
+        ("LAS_REGION_GFX", "RegionGfx", "smol"),
+        ("LAS_REGION_MAP", "RegionMap", "smol"),
+    ]),
     "TR3": (TEAM_ROCKET_V3_ROM, None, [
         row for region in ("KANTO", "SEVII123", "SEVII45", "SEVII67", "JOHTO", "HOENN", "SINNOH")
         for row in ((f"TR3_{region}_GFX", f"{region.title()}Gfx", "smol"), (f"TR3_{region}_MAP", f"{region.title()}Map", "smol"),
@@ -729,6 +756,16 @@ GAMES = {
         ("LPT_REGION_GFX", "RegionGfx", True),
         ("LPT_REGION_PAL", "RegionPal", False),
         ("LPT_REGION_MAP", "RegionMap", True),
+    ]),
+    "LPO": (LIGHT_PLATINUM_ORIGINAL_ROM, None, [
+        ("LPO_REGION_GFX", "RegionGfx", True),
+        ("LPO_REGION_PAL", "RegionPal", False),
+        ("LPO_REGION_MAP", "RegionMap", True),
+    ]),
+    "RT": (RIVERTEAL_ROM, None, [
+        ("RT_REGION_GFX", "RegionGfx", True),
+        ("RT_REGION_PAL", "RegionPal", False),
+        ("RT_REGION_MAP", "RegionMap", True),
     ]),
     "GZ": (GLAZED_ROM, None, [
         ("GZ_REGION_GFX", "RegionGfx", True),
@@ -854,7 +891,7 @@ def fireRed_symbols(p):
 
 # The binary hacks' made-up symbols (no ELF).
 ROM_SYMBOLS = {"RY": recharged_yellow_symbols, "RSR": royal_sapphire_symbols, "UB": unbound_symbols, "UBFR": unbound_fr_symbols, "RR": cfru_symbols, "OD": cfru_symbols, "AM": cfru_symbols, "SS": cfru_symbols, "LGO": cfru_symbols, "LZ": lazarus_symbols, "SGL": seaglass_symbols, "SG": soulgold_symbols,
-               "GZ": glazed_symbols, "LPT": light_platinum_symbols, "IMP": imperium_symbols, "DSM": dreamstone_symbols, "EMX": emerald_ex_symbols, "WSH": wishes_symbols, "MMY": monomyth_symbols, "TR3": team_rocket_v3_symbols, "QTZ": quetzal_symbols, "HNS": hns_symbols, "RW": rowe_symbols, "MM": mariomon_symbols, "RE": recharged_emerald_symbols,
+               "GZ": glazed_symbols, "RT": riverteal_symbols, "LPT": light_platinum_symbols, "LPO": light_platinum_original_symbols, "IMP": imperium_symbols, "DSM": dreamstone_symbols, "EMX": emerald_ex_symbols, "WSH": wishes_symbols, "LAS": light_and_shadow_symbols, "MMY": monomyth_symbols, "TR3": team_rocket_v3_symbols, "QTZ": quetzal_symbols, "HNS": hns_symbols, "RW": rowe_symbols, "MM": mariomon_symbols, "RE": recharged_emerald_symbols,
                **{"EM" + lang: emerald_eu_symbols(lang) for lang in EMERALD_EU_ROMS},
                **{"FR" + lang: fireRed_symbols(p) for lang, p in fireRed_ports().items()},
                **{"FRC" + lang: eu_card_symbols(FIRERED_EU_CARD, lang) for lang in FIRERED_EU_CARD},

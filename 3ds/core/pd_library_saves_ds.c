@@ -10,6 +10,7 @@
 #include "pd_ds_save.h"
 #include "pd_icon.h"
 #include "pd_library_internal.h"
+#include "pd_library_saves_gb.h"
 #include "pd_save.h"
 #include "pd_tables.h"
 #include "pd_tr.h"
@@ -34,6 +35,9 @@ struct ds_side {
 static struct ds_side eds[2];
 static int edSide;
 #define ed (eds[edSide])
+// A Game Boy save on this side: its own file answers.
+#define GB(call) do { if (lib_gbed_open()) return lib_gbed_##call; } while (0)
+#define GB_DO(call) do { if (lib_gbed_open()) { lib_gbed_##call; return; } } while (0)
 
 void lib_dsed_use(int side) { edSide = side == 1 ? 1 : 0; }
 int lib_dsed_using(void) { return edSide; }
@@ -46,10 +50,12 @@ static bool is_ds_code(const char* code) {
 }
 
 bool lib_dsed_editable(const struct pd_library* l, const struct pd_library_game* g) {
+    if (lib_gbed_game(g)) return lib_gbed_editable(g);
     return l->host && l->host->dsSaves && g->console == PD_CONSOLE_DS && !g->hack && is_ds_code(g->code);
 }
 
 void lib_dsed_close(void) {
+    GB_DO(close());
     pd_ds_close(&ed.save);
     pd_ds_cart_close(ed.cart);
     free(ed.orig);
@@ -70,6 +76,7 @@ static const char* reopen(void) {
 
 const char* lib_dsed_load(struct pd_library* l, int game) {
     lib_dsed_close();
+    if (lib_gbed_game(&l->games[game])) return lib_gbed_load(l, game);
     const struct pd_library_host* h = l->host;
     const struct pd_library_game* g = &l->games[game];
     uint8_t* buf = malloc(READ_MAX);
@@ -100,21 +107,33 @@ static size_t cart_read(void* ctx, uint32_t off, void* buf, size_t len) {
 }
 
 void lib_dsed_cart(struct pd_library* l, int game) {
+    if (lib_gbed_open()) return; // read with its save
     if (!ed.open || ed.cart || !ed.rom.host || !ed.rom.host->read_rom) return;
     ed.cart = pd_ds_cart_open(cart_read, &ed, l->games[game].code);
 }
 
 // --- what the views show ---
 
-int lib_dsed_boxes(void) { return ed.open ? ed.save.l.boxes : 0; }
+int lib_dsed_boxes(void) {
+    GB(boxes());
+    return ed.open ? ed.save.l.boxes : 0;
+}
 int lib_dsed_current_box(void) {
+    GB(current_box());
     int b = ed.open ? pd_ds_current_box(&ed.save) : 0;
     return b >= 0 && b < lib_dsed_boxes() ? b : 0;
 }
-int lib_dsed_party_count(void) { return ed.open ? pd_ds_party_count(&ed.save) : 0; }
-int lib_dsed_box_count(int box) { return ed.open ? pd_ds_box_count(&ed.save, box) : 0; }
+int lib_dsed_party_count(void) {
+    GB(party_count());
+    return ed.open ? pd_ds_party_count(&ed.save) : 0;
+}
+int lib_dsed_box_count(int box) {
+    GB(box_count(box));
+    return ed.open ? pd_ds_box_count(&ed.save, box) : 0;
+}
 
 void lib_dsed_box_name(int box, char* out, size_t len) {
+    GB_DO(box_name(box, out, len));
     if (ed.open) pd_ds_box_name(&ed.save, box, out, len);
     else snprintf(out, len, "BOX %d", box + 1);
 }
@@ -126,14 +145,15 @@ static bool mon_at(int at, struct pd_ds_mon* m) {
     return ok && !m->empty;
 }
 
-// The species' data from the cart (base stats, growth): what a box Pokémon needs to join the party, and its level.
-static bool species_data(int species, struct pd_ds_species_data* d) {
-    return ed.cart && pd_ds_cart_base(ed.cart, species, d->base, &d->growth);
+// The Pokémon's data from the cart (its form's base stats, its growth): what a box Pokémon needs to join the party, and its
+// level. A Rotom or Deoxys form took its plain species' stats into the party until the game worked them out again.
+static bool species_data(const struct pd_ds_mon* m, struct pd_ds_species_data* d) {
+    return ed.cart && pd_ds_cart_base_form(ed.cart, m->species, m->form, d->base, &d->growth);
 }
 
 static int level_of(const struct pd_ds_mon* m, bool party) {
     struct pd_ds_species_data d;
-    if (!party && !m->egg && species_data(m->species, &d)) {
+    if (!party && !m->egg && species_data(m, &d)) {
         int lv = pd_ds_level_for(d.growth, m->exp);
         if (lv > 0) return lv;
     }
@@ -148,6 +168,7 @@ static const char* species_name(int species, char* buf, size_t len) {
 }
 
 bool lib_dsed_mon(int at, struct lib_ds_view* out) {
+    GB(mon(at, out));
     struct pd_ds_mon m;
     if (!mon_at(at, &m)) return false;
     memset(out, 0, sizeof *out);
@@ -189,6 +210,7 @@ static void draw_icon(struct pd_canvas* c, const struct pd_ds_mon* m, int x, int
 }
 
 void lib_dsed_draw_mon(struct pd_canvas* c, int at, int x, int y, bool faded) {
+    GB_DO(draw_mon(c, at, x, y, faded));
     struct pd_ds_mon m;
     if (mon_at(at, &m)) draw_icon(c, &m, x, y, 1, faded);
 }
@@ -196,6 +218,7 @@ void lib_dsed_draw_mon(struct pd_canvas* c, int at, int x, int y, bool faded) {
 // --- edits ---
 
 const char* lib_dsed_move(int from, int to) {
+    GB(move(from, to));
     if (!ed.open || from == to) return NULL;
     struct pd_ds_save* s = &ed.save;
     int count = pd_ds_party_count(s);
@@ -209,13 +232,13 @@ const char* lib_dsed_move(int from, int to) {
         if (pd_ds_slot_empty(s, box, slot)) return pd_ds_deposit_at(s, PD_AT_PARTY_INDEX(from), box, slot);
         struct pd_ds_species_data d;
         if (!pd_ds_box_mon(s, box, slot, &m)) return "There's no POKéMON there";
-        return pd_ds_live_swap(s, PD_AT_PARTY_INDEX(from), box, slot, species_data(m.species, &d) ? &d : NULL);
+        return pd_ds_live_swap(s, PD_AT_PARTY_INDEX(from), box, slot, species_data(&m, &d) ? &d : NULL);
     }
     int box = from / PD_SAVE_BOX_SLOTS, slot = from % PD_SAVE_BOX_SLOTS;
     if (PD_AT_IS_PARTY(to)) {
         struct pd_ds_species_data d;
         if (!pd_ds_box_mon(s, box, slot, &m)) return "There's no POKéMON there";
-        const struct pd_ds_species_data* data = species_data(m.species, &d) ? &d : NULL;
+        const struct pd_ds_species_data* data = species_data(&m, &d) ? &d : NULL;
         int p = PD_AT_PARTY_INDEX(to);
         if (p >= count) return pd_ds_live_withdraw(s, box, slot, data);
         return pd_ds_live_swap(s, p, box, slot, data);
@@ -224,6 +247,7 @@ const char* lib_dsed_move(int from, int to) {
 }
 
 const char* lib_dsed_release(int at) {
+    GB(release(at));
     if (!ed.open) return "no save";
     if (PD_AT_IS_PARTY(at)) return pd_ds_party_release(&ed.save, PD_AT_PARTY_INDEX(at));
     return pd_ds_box_release(&ed.save, at / PD_SAVE_BOX_SLOTS, at % PD_SAVE_BOX_SLOTS);
@@ -232,6 +256,7 @@ const char* lib_dsed_release(int at) {
 // --- a Pokémon's page ---
 
 const char* lib_dsed_page_editable(int at) {
+    GB(page_editable(at));
     struct pd_ds_mon m;
     if (!mon_at(at, &m)) return "There's no POKéMON there";
     if (m.egg || m.badEgg || !m.checksumOk) return "Eggs and Bad Eggs aren't edited";
@@ -241,26 +266,31 @@ const char* lib_dsed_page_editable(int at) {
 // The level the file had (the save as read: ed.orig), found by its personality and trainer: the page never takes a
 // Pokémon below it (Gen4Save.levelAsRead). Kept for the last Pokémon asked.
 static int level_as_read(const struct pd_ds_mon* m, bool party) {
+    enum { SHEDINJA = 292 }; // shares its Ninjask's personality, and only ever was one (SaveMon.sameAs)
     static uint32_t forPid, forOt;
+    static bool forShell;
     static int level;
-    if (forPid == m->pid && forOt == m->otId && level) return level;
+    const bool shell = m->species == SHEDINJA;
+    if (forPid == m->pid && forOt == m->otId && forShell == shell && level) return level;
     forPid = m->pid;
     forOt = m->otId;
+    forShell = shell;
     level = level_of(m, party);
     static struct pd_ds_save was;
     if (!ed.orig || pd_ds_open(&was, ed.orig, ed.origLen)) return level;
     struct pd_ds_mon o;
     bool found = false;
     for (int i = 0; i < pd_ds_party_count(&was) && !found; i++)
-        if (pd_ds_party_mon(&was, i, &o) && o.pid == m->pid && o.otId == m->otId) found = true, level = o.level;
+        if (pd_ds_party_mon(&was, i, &o) && o.pid == m->pid && o.otId == m->otId && (o.species == SHEDINJA) == shell) found = true, level = o.level;
     for (int b = 0; b < was.l.boxes && !found; b++)
         for (int k = 0; k < 30 && !found; k++)
-            if (pd_ds_box_mon(&was, b, k, &o) && o.pid == m->pid && o.otId == m->otId) found = true, level = level_of(&o, false);
+            if (pd_ds_box_mon(&was, b, k, &o) && o.pid == m->pid && o.otId == m->otId && (o.species == SHEDINJA) == shell) found = true, level = level_of(&o, false);
     pd_ds_close(&was);
     return level;
 }
 
 bool lib_dsed_page(int at, struct lib_ds_page* out) {
+    GB(page(at, out));
     struct pd_ds_mon m;
     if (!mon_at(at, &m) || m.egg || m.badEgg) return false;
     const bool party = PD_AT_IS_PARTY(at);
@@ -294,10 +324,11 @@ static void page_place(int at, int* box, int* slot) {
 
 static const struct pd_ds_species_data* page_data(int at, struct pd_ds_species_data* d) {
     struct pd_ds_mon m;
-    return mon_at(at, &m) && species_data(m.species, d) ? d : NULL;
+    return mon_at(at, &m) && species_data(&m, d) ? d : NULL;
 }
 
 const char* lib_dsed_set_level(int at, int level) {
+    GB(set_level(at, level));
     struct pd_ds_species_data d;
     int box, slot;
     page_place(at, &box, &slot);
@@ -308,6 +339,7 @@ const char* lib_dsed_set_level(int at, int level) {
 }
 
 const char* lib_dsed_set_friendship(int at, int value) {
+    GB(set_friendship(at, value));
     struct pd_ds_species_data d;
     int box, slot;
     page_place(at, &box, &slot);
@@ -315,6 +347,7 @@ const char* lib_dsed_set_friendship(int at, int value) {
 }
 
 const char* lib_dsed_set_ivs(int at, const int ivs[6]) {
+    GB(set_ivs(at, ivs));
     struct pd_ds_species_data d;
     int box, slot;
     page_place(at, &box, &slot);
@@ -331,6 +364,7 @@ const char* lib_dsed_set_nature(int at, int nature) {
 }
 
 int lib_dsed_learnable(int at, uint16_t* out, int max) {
+    GB(learnable(at, out, max));
     struct pd_ds_mon m;
     if (!ed.cart || !mon_at(at, &m)) return 0;
     struct lib_ds_page p;
@@ -339,11 +373,13 @@ int lib_dsed_learnable(int at, uint16_t* out, int max) {
 }
 
 const char* lib_dsed_move_name(int move) {
+    GB(move_name(move));
     const char* n = ed.cart ? pd_ds_cart_move(ed.cart, move) : NULL;
     return n && n[0] ? n : "?";
 }
 
 const char* lib_dsed_set_moves(int at, const int* moves, int count) {
+    GB(set_moves(at, moves, count));
     static uint16_t learn[1024];
     struct pd_ds_species_data d;
     struct pd_ds_mon m;
@@ -361,6 +397,7 @@ const char* lib_dsed_ability_name(int ability) {
 }
 
 const char* lib_dsed_flip(int at, bool gender, bool shiny, bool ability) {
+    GB(flip(at, gender, shiny));
     struct pd_ds_species_data d;
     struct pd_ds_mon m;
     struct lib_ds_page p;
@@ -378,6 +415,7 @@ const char* lib_dsed_flip(int at, bool gender, bool shiny, bool ability) {
 }
 
 const char* lib_dsed_set_nickname(int at, const char* utf8) {
+    GB(set_nickname(at, utf8));
     struct pd_ds_species_data d;
     struct pd_ds_mon m;
     int box, slot;
@@ -387,9 +425,13 @@ const char* lib_dsed_set_nickname(int at, const char* utf8) {
     return pd_ds_set_nickname(&ed.save, box, slot, utf8, species_name(m.species, name, sizeof name), page_data(at, &d));
 }
 
-bool lib_dsed_is_mail(int item) { return item >= 137 && item <= 148; }
+bool lib_dsed_is_mail(int item) {
+    GB(is_mail(item));
+    return item >= 137 && item <= 148;
+}
 
 int lib_dsed_holdable(uint16_t* items, int max) {
+    GB(holdable(items, max));
     if (!ed.open) return 0;
     int kinds[8], pockets = pd_ds_bag_pockets(&ed.save, kinds), n = 0;
     static int have[PD_DS_BAG_MAX_SLOTS], counts[PD_DS_BAG_MAX_SLOTS];
@@ -408,15 +450,10 @@ int lib_dsed_holdable(uint16_t* items, int max) {
 }
 
 // The bag pocket an item goes into, by the cart's filing (Gen 5's five pockets mapped to the bag's), -1 unknown.
-static int bag_kind_of(int item) {
-    static const int GEN5_KIND[5] = { PD_DSB_ITEMS, PD_DSB_MEDICINE, PD_DSB_TMHM, PD_DSB_BERRIES, PD_DSB_KEY };
-    int cp = ed.cart ? pd_ds_cart_item_pocket(ed.cart, item) : -1;
-    if (cp < 0) return -1;
-    if (ed.save.l.gen5) return cp <= 4 ? GEN5_KIND[cp] : -1;
-    return cp <= 7 ? cp : -1;
-}
+static int bag_kind_of(int item) { return pd_ds_bag_kind_of(&ed.save, ed.cart ? pd_ds_cart_item_pocket(ed.cart, item) : -1); }
 
 const char* lib_dsed_set_item(int at, int item) {
+    GB(set_item(at, item));
     struct pd_ds_species_data d;
     struct pd_ds_mon m;
     int box, slot;
@@ -428,6 +465,7 @@ const char* lib_dsed_set_item(int at, int item) {
 }
 
 const char* lib_dsed_set_evs(int at, const int evs[6]) {
+    GB(set_evs(at, evs));
     struct pd_ds_species_data d;
     int box, slot;
     page_place(at, &box, &slot);
@@ -442,32 +480,51 @@ static int pocket_kind(int p) {
 }
 
 int lib_dsed_pockets(void) {
+    GB(pockets());
     int kinds[8];
     return ed.open ? pd_ds_bag_pockets(&ed.save, kinds) : 0;
 }
 
 const char* lib_dsed_pocket_name(int p) {
+    GB(pocket_name(p));
     static const char* const NAMES[8] = { "ITEMS", "MEDICINE", "POKé BALLS", "TMs & HMs", "BERRIES", "MAIL", "BATTLE ITEMS", "KEY ITEMS" };
     int k = pocket_kind(p);
     return k >= 0 ? NAMES[k] : "";
 }
 
 int lib_dsed_stacks(int p, int* items, int* counts, int max) {
+    GB(stacks(p, items, counts, max));
     int k = pocket_kind(p);
     return k >= 0 ? pd_ds_bag_stacks(&ed.save, k, items, counts, max) : 0;
 }
 
 int lib_dsed_stack_most(int p, int item) {
+    GB(stack_most(p, item));
     int k = pocket_kind(p);
     return k >= 0 ? pd_ds_bag_most(&ed.save, k, item) : 0;
 }
 
+const struct lib_ds_traits* lib_dsed_traits(void) {
+    static const struct lib_ds_traits DS = { false, 30, 31, 255, 510, true, true, true, true, true, true, true, false };
+    GB(traits());
+    return &DS;
+}
+
+const char* lib_dsed_stays(int p, int item) {
+    GB(stays(p, item));
+    if (lib_dsed_stack_most(p, item)) return NULL;
+    return pocket_kind(p) == PD_DSB_KEY ? "Key items come from the story and stay."
+         : item >= 420 && item <= 427 ? "HMs are handed out once and stay." : "A TM is one of each in this game.";
+}
+
 const char* lib_dsed_set_count(int p, int index, int count) {
+    GB(set_count(p, index, count));
     int k = pocket_kind(p);
     return k >= 0 ? pd_ds_bag_set(&ed.save, k, index, count) : "no such pocket";
 }
 
 int lib_dsed_addable(int p, uint16_t* items, int max) {
+    GB(addable(p, items, max));
     int k = pocket_kind(p), n = 0;
     if (k < 0 || k == PD_DSB_KEY || !ed.cart) return 0;
     // Gen 5 files its items in five pockets: items, medicine, TMs / HMs, berries, key items.
@@ -488,16 +545,19 @@ int lib_dsed_addable(int p, uint16_t* items, int max) {
 }
 
 int lib_dsed_add_most(int p, int item) {
+    GB(stack_most(p, item));
     int k = pocket_kind(p);
     return k >= 0 ? pd_ds_bag_add_most(&ed.save, k, item) : 0;
 }
 
 const char* lib_dsed_add(int p, int item, int count) {
+    GB(add(p, item, count));
     int k = pocket_kind(p);
     return k >= 0 ? pd_ds_bag_add(&ed.save, k, item, count) : "no such pocket";
 }
 
 bool lib_dsed_pocket_full(int p) {
+    GB(pocket_full(p));
     int k = pocket_kind(p);
     if (k < 0) return true;
     static int items[PD_DS_BAG_MAX_SLOTS], counts[PD_DS_BAG_MAX_SLOTS];
@@ -505,6 +565,7 @@ bool lib_dsed_pocket_full(int p) {
 }
 
 const char* lib_dsed_item_name(int item, char* buf, size_t len) {
+    GB(item_name(item, buf, len));
     const char* n = pd_ds_cart_item(ed.cart, item);
     if (n && *n) snprintf(buf, len, "%s", n);
     else snprintf(buf, len, pd_tr("ITEM %d"), item);
@@ -512,6 +573,7 @@ const char* lib_dsed_item_name(int item, char* buf, size_t len) {
 }
 
 void lib_dsed_draw_bag_top(struct pd_canvas* c, int p, int row, const char* hint) {
+    GB_DO(draw_bag_top(c, p, row, hint));
     if (!ed.open) return;
     static int items[PD_DS_BAG_MAX_SLOTS], counts[PD_DS_BAG_MAX_SLOTS];
     int n = lib_dsed_stacks(p, items, counts, PD_DS_BAG_MAX_SLOTS);
@@ -543,16 +605,27 @@ void lib_dsed_draw_bag_top(struct pd_canvas* c, int p, int row, const char* hint
     lib_hint_bar(c, hint);
 }
 
-long lib_dsed_money(void) { return ed.open ? pd_ds_money(&ed.save) : 0; }
-const char* lib_dsed_set_money(long money) { return ed.open ? pd_ds_set_money(&ed.save, money) : "no save"; }
+long lib_dsed_money(void) {
+    GB(money());
+    return ed.open ? pd_ds_money(&ed.save) : 0;
+}
+const char* lib_dsed_set_money(long money) {
+    GB(set_money(money));
+    return ed.open ? pd_ds_set_money(&ed.save, money) : "no save";
+}
 
-const char* lib_dsed_rename_box(int box, const char* utf8) { return ed.open ? pd_ds_rename_box(&ed.save, box, utf8) : "no save"; }
+const char* lib_dsed_rename_box(int box, const char* utf8) {
+    GB(rename_box(box, utf8));
+    return ed.open ? pd_ds_rename_box(&ed.save, box, utf8) : "no save";
+}
 
 void lib_dsed_sort_box(int box, int by) {
+    GB_DO(sort_box(box, by));
     if (ed.open) pd_ds_sort_box(&ed.save, box, by);
 }
 
 void lib_dsed_dex(int* seen, int* caught, int* total) {
+    GB_DO(dex(seen, caught, total));
     *seen = *caught = *total = 0;
     if (ed.open) pd_ds_dex_counts(&ed.save, seen, caught, total);
 }
@@ -572,6 +645,10 @@ static const uint8_t* regional_list(void) {
 }
 
 bool lib_dsed_dex_listed(int* seen, int* caught, int* total) {
+    if (lib_gbed_open()) {
+        lib_gbed_dex(seen, caught, total);
+        return true;
+    }
     *seen = *caught = *total = 0;
     if (!ed.open) return false;
     const bool national = pd_ds_national_dex(&ed.save);
@@ -589,6 +666,7 @@ bool lib_dsed_dex_listed(int* seen, int* caught, int* total) {
 }
 
 void lib_dsed_mark_all(bool caught) {
+    GB_DO(mark_all(caught));
     if (!ed.open) return;
     static uint8_t ratio[650];
     for (int sp = 1; sp < 650; sp++) {
@@ -598,20 +676,29 @@ void lib_dsed_mark_all(bool caught) {
     pd_ds_mark_all_dex(&ed.save, caught, ratio, regional_list());
 }
 
-int lib_dsed_register_owned(void) { return ed.open ? pd_ds_register_owned(&ed.save) : 0; }
+int lib_dsed_register_owned(void) {
+    GB(register_owned());
+    return ed.open ? pd_ds_register_owned(&ed.save) : 0;
+}
 
-bool lib_dsed_changed(void) { return ed.open && ed.save.dirty; }
+bool lib_dsed_changed(void) {
+    GB(changed());
+    return ed.open && ed.save.dirty;
+}
 
 void lib_dsed_revert(void) {
+    GB_DO(revert());
     if (ed.open) reopen();
 }
 
 const char* lib_dsed_build(uint8_t** out, size_t* len) {
+    GB(build(out, len));
     if (!ed.open) return "no save";
     return pd_ds_build(&ed.save, out, len);
 }
 
 void lib_dsed_written(const uint8_t* bytes, size_t len) {
+    GB_DO(written(bytes, len));
     uint8_t* copy = malloc(len);
     if (!copy) return;
     memcpy(copy, bytes, len);
@@ -736,6 +823,7 @@ static void trainer_window(struct pd_canvas* c) {
 }
 
 void lib_dsed_draw_top(struct pd_canvas* c, int at, bool trainer, const char* hint) {
+    GB_DO(draw_top(c, at, trainer, hint));
     if (!ed.open) return;
     if (trainer) {
         trainer_window(c);
@@ -753,6 +841,7 @@ void lib_dsed_draw_top(struct pd_canvas* c, int at, bool trainer, const char* hi
 // --- TRADE SAVES between two DS saves (Gen4Trade / Gen5Trade) ---
 
 bool lib_dsed_can_link(void) {
+    if (lib_gbed_both()) return true;
     return eds[0].open && eds[1].open && eds[0].save.l.gen5 == eds[1].save.l.gen5;
 }
 
@@ -800,6 +889,7 @@ static const char* game_blocker(struct ds_side* to, const struct pd_ds_mon* m) {
 }
 
 const char* lib_dsed_trade_check(int atA, int atB, int* intoA, int* intoB) {
+    if (lib_gbed_both()) return lib_gbed_trade_check(atA, atB, intoA, intoB);
     *intoA = *intoB = 0;
     if (!lib_dsed_can_link()) return "These games can't link";
     struct pd_ds_mon ma, mb;
@@ -815,6 +905,7 @@ const char* lib_dsed_trade_check(int atA, int atB, int* intoA, int* intoB) {
 }
 
 const char* lib_dsed_trade(int atA, int atB, bool evolve) {
+    if (lib_gbed_both()) return lib_gbed_trade(atA, atB, evolve);
     int intoA, intoB;
     const char* why = lib_dsed_trade_check(atA, atB, &intoA, &intoB);
     if (why) return why;
@@ -833,12 +924,14 @@ const char* lib_dsed_trade(int atA, int atB, bool evolve) {
 }
 
 const char* lib_dsed_species_text(int species) {
+    GB(species_text(species));
     static char buf[32];
     return species_name(species, buf, sizeof buf);
 }
 
 void lib_dsed_draw_trade_side(struct pd_canvas* c, int side, int at, int x, int y, int w, int h, const char* heading) {
     lib_dsed_use(side);
+    GB_DO(draw_trade_side(c, at, x, y, w, h, heading));
     struct pd_ds_mon m;
     bool has = ed.open && at != PD_AT_NONE && mon_at(at, &m);
     mon_window(c, has ? &m : NULL, PD_AT_IS_PARTY(at), x, y, w, h, heading);
@@ -848,6 +941,7 @@ void lib_dsed_draw_trade_side(struct pd_canvas* c, int side, int at, int x, int 
 // there, and comes straight back to its place (a party one steps back to where it was). Every check is made first, so
 // either both legs happen or neither. [into] what it became.
 const char* lib_dsed_trade_back_check(int home, int at, int* into) {
+    if (lib_gbed_both()) return lib_gbed_trade_back_check(home, at, into);
     *into = 0;
     if (!lib_dsed_can_link()) return "These games can't link";
     struct ds_side *h = &eds[home ? 1 : 0], *p = &eds[home ? 0 : 1];
@@ -867,6 +961,7 @@ const char* lib_dsed_trade_back_check(int home, int at, int* into) {
 }
 
 const char* lib_dsed_trade_back(int home, int at, int* into) {
+    if (lib_gbed_both()) return lib_gbed_trade_back(home, at, into);
     const char* why = lib_dsed_trade_back_check(home, at, into);
     if (why) return why;
     struct ds_side *h = &eds[home ? 1 : 0], *p = &eds[home ? 0 : 1];
@@ -897,6 +992,7 @@ const char* lib_dsed_trade_back(int home, int at, int* into) {
 // --- MISSING (the app's MissingDex on a DS save) ---
 
 int lib_dsed_missing_list(struct pd_missing* out, int max) {
+    GB(missing_list(out, max));
     if (!ed.open) return 0;
     const int last = ed.save.l.gen5 ? 649 : 493;
     static int byNumber[651];
@@ -944,6 +1040,7 @@ static bool mon_of(struct ds_side* d, int i, int* at, struct pd_ds_mon* m) {
 }
 
 bool lib_dsed_missing_add(struct pd_library* l, int game, struct pd_missing* list, int n, int source) {
+    if (lib_gbed_game(&l->games[game])) return lib_gbed_missing_add(l, game, list, n, source);
     const int was = edSide;
     lib_dsed_use(1);
     if (lib_dsed_load(l, game) || !lib_dsed_can_link()) {

@@ -19,6 +19,12 @@ class KitFeatureFinds(private val rom: Path, private val kit: KitFeatures?) {
         WildEncounters.findAt(r, p[0]).takeIf { it != 0L }
     } ?: 0L
 
+    /** WILD ENCOUNTERS OFF by StandardWildEncounter itself ([WildEncounters.Gate.find]), only where there's no switch or
+     * the host can't hold it ([held] false: a build with no field reads). */
+    fun wildGate(held: Boolean = true): InstantText.Patch? =
+        if (kit?.offers(KitFeature.WILD_ENCOUNTERS) == false || held && wild() != 0L) null
+        else runCatching { WildEncounters.Gate.find(rom) }.getOrNull()
+
     fun tms(): List<ReusableTms.Site> = pick(KitFeature.REUSABLE_TMS, { ReusableTms.find(rom).ifEmpty { null } }) { r, p ->
         ReusableTms.findAt(r, p).ifEmpty { null }
     } ?: emptyList()
@@ -37,6 +43,9 @@ class KitFeatureFinds(private val rom: Path, private val kit: KitFeatures?) {
 
     fun exp(): ExpShare.Found? = if (kit?.offers(KitFeature.EXP_SHARE) == false) null
         else pick(getexpFeature(), { ExpShare.find(rom) }) { r, p -> ExpShare.find(r, p[0]) }
+
+    /** The game pays the whole party itself ([ExpShare.sharedByGame]): nothing to switch, the row says so. */
+    fun expBuiltIn(): Boolean = kit?.offers(KitFeature.EXP_SHARE) != false && ExpShare.sharedByGame(rom)
 
     fun cap(): LevelCap.Found? = if (kit?.offers(KitFeature.LEVEL_CAP) == false) null
         else pick(getexpFeature(), { LevelCap.find(rom) }) { r, p -> LevelCap.find(r, p[0]) }

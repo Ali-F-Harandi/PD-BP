@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,12 +26,15 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.pokedaisy.app.companion.data.CfruMoves
 import com.pokedaisy.app.companion.data.MonView
+import com.pokedaisy.app.companion.data.MoveNumbers
 import com.pokedaisy.app.companion.data.MoveStats
-import com.pokedaisy.app.companion.data.isN3ds
+import com.pokedaisy.app.companion.data.MoveTexts
 import com.pokedaisy.app.companion.data.MoveView
 import com.pokedaisy.app.companion.data.TYPE_NONE
 import com.pokedaisy.app.companion.data.TypeMatchup
@@ -44,6 +48,9 @@ import com.pokedaisy.app.companion.data.typeName
 import com.pokedaisy.app.companion.i18n.tr
 import com.pokedaisy.app.companion.ui.theme.AppColors
 import com.pokedaisy.app.companion.ui.theme.gbaFocusRing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
 
 /**
  * A Pokémon's move on a page of its own (a move tapped in the summary): the four moves down the left, the one on show
@@ -108,19 +115,45 @@ private fun MovePick(mv: MoveView?, picked: Boolean, m: GbaTextMetrics, small: G
     ) { v -> MoveKindIcon(v, m) }
 }
 
-/** The right side of [MoveDetailPage]: a heading cell in the move's type colour over its facts, label cells beside value
- * cells (HG's stats page), then what it does and the types it hits, each a block of its own. */
+/** What the move page has of a move beyond the [MoveView]: the game's own text and its accuracy / PP / priority
+ * ([MoveTexts]), either null where the cart doesn't give it. */
+private class MoveExtras(val text: String?, val numbers: MoveNumbers?)
+
+/** [MoveExtras] for move [id]: what's already read at once, then the rest off the UI thread (the ROM read once per game). */
 @Composable
-private fun MoveFacts(mv: MoveView, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier) {
+private fun rememberMoveExtras(id: Int): MoveExtras = produceKeyedState(
+    MoveExtras(MoveTexts.cachedDescription(id), MoveTexts.cachedNumbers(id)), id,
+) {
+    val loaded = withContext(Dispatchers.IO) {
+        runCatching { MoveExtras(MoveTexts.description(id), MoveTexts.numbers(id)) }.getOrNull()
+    }
+    if (loaded != null && (loaded.text != value.text || loaded.numbers != value.numbers)) value = loaded
+}.value
+
+/**
+ * The right side of [MoveDetailPage] (and the DEX's move page, [DexMovePage]): a heading cell in the move's type colour
+ * over its facts, label cells beside value cells (HG's stats page), then what it does and the types it hits, each a
+ * block of its own. What it does is the game's own text where the cart has one ([MoveTexts.description]), with the
+ * companion's words under it where they add the chance of a side effect; else the companion's words alone.
+ * [ownPp]: the PP is a Pokémon's (now / most), else the move's own most. [learned]: how the DEX's Pokémon learns it
+ * (LV 13, TM24), a row of its own. [onBack]: the heading is a back button (the DEX's).
+ */
+@Composable
+internal fun MoveFacts(
+    mv: MoveView, m: GbaTextMetrics, small: GbaTextMetrics, modifier: Modifier,
+    ownPp: Boolean = true, learned: String? = null, onBack: (() -> Unit)? = null,
+) {
     val u = m.u
     val type = AppColors.typeColors[mv.type] ?: OptionColors.value
     val stats = remember(mv.id) { moveStats(mv.id) }
+    val extras = rememberMoveExtras(mv.id)
+    val numbers = extras.numbers
     val kind = moveKind(mv)
     val hits = remember(mv.type) { attackChart(mv.type) }
     val c = OptionColors.cells ?: com.pokedaisy.app.companion.ui.theme.CellColors(
         OptionColors.divider, OptionColors.listFill, OptionColors.well, OptionColors.value, Color.White, OptionColors.valueShadow,
     )
-    val maxPp = maxOf(stats?.pp ?: 0, mv.pp)
+    val maxPp = maxOf(numbers?.pp ?: 0, mv.maxPp, if (ownPp) mv.pp else 0)
     val rows = buildList<Pair<String, @Composable () -> Unit>> {
         add(tr("TYPE") to {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -136,13 +169,27 @@ private fun MoveFacts(mv: MoveView, m: GbaTextMetrics, small: GbaTextMetrics, mo
             }
         })
         add(tr("POWER") to { FactValue(powerLabel(mv.power), m) })
-        add(tr("ACCURACY") to { FactValue(stats?.accuracy?.takeIf { it > 0 }?.let { "$it" } ?: "—", m) })
-        add(tr("PP") to { FactValue(if (maxPp > 0) "${mv.pp}/$maxPp" else "${mv.pp}", m) })
-        stats?.priority?.takeIf { it != 0 }?.let { p -> add(tr("PRIORITY") to { FactValue(if (p > 0) "+$p" else "$p", m) }) }
+        add(tr("ACCURACY") to { FactValue(numbers?.accuracy?.takeIf { it > 0 }?.let { "$it" } ?: "—", m) })
+        val pp = when {
+            ownPp && maxPp > 0 -> "${mv.pp}/$maxPp"
+            ownPp -> "${mv.pp}"
+            maxPp > 0 -> "$maxPp"
+            else -> "—"
+        }
+        add(tr("PP") to { FactValue(pp, m) })
+        numbers?.priority?.takeIf { it != 0 }?.let { p -> add(tr("PRIORITY") to { FactValue(if (p > 0) "+$p" else "$p", m) }) }
+        learned?.let { add(tr("LEARNS|move page") to { FactValue(it, m) }) }
     }
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(u * 4)) {
+    val scroll = rememberScrollState()
+    Column(
+        modifier.dpadScroll(scroll, RectangleShape, m.lineHeight * 3).verticalScroll(scroll),
+        verticalArrangement = Arrangement.spacedBy(u * 4),
+    ) {
         Column {
-            HeadCell(mv.name, c, m, fill = type, shadow = lerp(type, Color.Black, 0.55f))
+            val head = if (onBack == null) Modifier else Modifier.soundClickable(onClick = onBack)
+            HeadCell(mv.name, c, m, head, fill = type, shadow = lerp(type, Color.Black, 0.55f), trailing = onBack?.let { {
+                PixelIcon(PixelIcons.arrowBack, c.headText, Modifier.size(u * 10))
+            } })
             rows.forEachIndexed { i, (label, value) ->
                 val last = i == rows.lastIndex
                 Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
@@ -155,13 +202,20 @@ private fun MoveFacts(mv: MoveView, m: GbaTextMetrics, small: GbaTextMetrics, mo
                 }
             }
         }
-        // A 3DS game: the cart's own description of the move (more lines: it's the game's full sentence).
-        val own = if (com.pokedaisy.app.companion.data.activeGame.isN3ds) com.pokedaisy.app.companion.data.ownMoveFacts?.description?.invoke(mv.id) else null
-        (own ?: stats?.let { s -> moveEffectWords(s, mv.power) })?.let { words ->
+        val own = extras.text
+        // Radical Red's moves the companion can't describe (CfruMoves.told) keep to the game's own text.
+        val words = stats?.takeIf { CfruMoves.told(mv.id) }?.let { s -> moveEffectWords(s, mv.power) }
+        // Under the game's text, the companion's words only where they add the chance it doesn't give.
+        val extra = words.takeIf { own != null && stats?.effectChance in 1..99 }
+        (own ?: words)?.let { main ->
             Column {
                 HeadCell(tr("EFFECT"), c, small)
-                Box(Modifier.fillMaxWidth().cell(c.a, c.line, u, top = false, bottom = true).padding(horizontal = u * 5, vertical = u * 3)) {
-                    GbaText(words, OptionColors.label, OptionColors.labelShadow, small, maxLines = if (own != null) 5 else 3)
+                Column(
+                    Modifier.fillMaxWidth().cell(c.a, c.line, u, top = false, bottom = true).padding(horizontal = u * 5, vertical = u * 3),
+                    verticalArrangement = Arrangement.spacedBy(u * 2),
+                ) {
+                    GbaText(main, OptionColors.label, OptionColors.labelShadow, small, maxLines = if (own != null) 6 else 3)
+                    extra?.let { GbaText(it, OptionColors.muted, OptionColors.mutedShadow, small, maxLines = 2) }
                 }
             }
         }
@@ -217,7 +271,9 @@ internal fun moveEffectWords(s: MoveStats, power: Int): String? {
         "HIT" -> if (power > 0) tr("Plain damage, nothing more.") else null
         "POISON_HIT" -> side(tr("{0}% chance to poison the target.", chance ?: 0), tr("Poisons the target."))
         "BURN_HIT" -> side(tr("{0}% chance to burn the target.", chance ?: 0), tr("Burns the target."))
-        "FREEZE_HIT" -> side(tr("{0}% chance to freeze the target.", chance ?: 0), tr("Freezes the target."))
+        // CFRU's frostbite stands in for freezing.
+        "FREEZE_HIT" -> if (CfruMoves.known) tr("{0}% chance to give the target frostbite.", s.effectChance)
+            else side(tr("{0}% chance to freeze the target.", chance ?: 0), tr("Freezes the target."))
         "PARALYZE_HIT" -> side(tr("{0}% chance to paralyze the target.", chance ?: 0), tr("Paralyzes the target."))
         "FLINCH_HIT" -> side(tr("{0}% chance to make the target flinch.", chance ?: 0), tr("Makes the target flinch."))
         "CONFUSE_HIT" -> side(tr("{0}% chance to confuse the target.", chance ?: 0), tr("Confuses the target."))

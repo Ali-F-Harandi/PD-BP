@@ -49,6 +49,8 @@
 #include "common/logging/filter.h"
 #include "common/logging/log.h"
 #include "common/settings.h"
+#include "core/cheats/cheats.h"
+#include "core/cheats/gateway_cheat.h"
 #include "core/core.h"
 #include "core/frontend/applets/default_applets.h"
 #include "core/frontend/emu_window.h"
@@ -356,6 +358,32 @@ ReadJob readJob;
 // One read job at a time: callers (the companion's sampler, the scene probe) queue here, not on readJob itself.
 std::mutex readCallers;
 
+// CHEATS: the codes wanted now (each cheat's lines joined by newlines), given to Azahar's own cheat engine on the game's
+// thread, between two frames. Kept across boots: every run() puts them on its game.
+std::mutex cheatMutex;
+std::vector<std::string> cheatCodes;
+std::atomic_bool cheatsChanged{false};
+constexpr const char* OUR_CHEAT = "pokedaisy"; // marks ours beside any the user folder's own file holds
+
+void applyCheats(Core::System& system) {
+    if (!cheatsChanged.exchange(false)) return;
+    std::vector<std::string> codes;
+    {
+        std::scoped_lock lock(cheatMutex);
+        codes = cheatCodes;
+    }
+    auto& engine = system.CheatEngine();
+    for (std::size_t i = engine.GetCheats().size(); i-- > 0;) {
+        if (engine.GetCheats()[i]->GetComments() == OUR_CHEAT) engine.RemoveCheat(i);
+    }
+    for (const auto& code : codes) {
+        auto cheat = std::make_shared<Cheats::GatewayCheat>(OUR_CHEAT, code, OUR_CHEAT);
+        cheat->SetEnabled(true);
+        engine.AddCheat(std::move(cheat));
+    }
+    PKLOG("cheats: %zu on", codes.size());
+}
+
 void runReads(Core::System& system) {
     std::unique_lock lock(requestMutex);
     if (!readJob.pending) return;
@@ -390,6 +418,26 @@ void runReads(Core::System& system) {
 constexpr int ASYNC_WAITS = 120;
 int asyncWaits = 0;
 
+// Loading a state shuts the system down and starts it again (Core::System::serialize), the renderer with it, and that one
+// makes its Vulkan surface from the window there is at that moment. Like the boot, it needs one that can't go away
+// meanwhile: the surface lock is held through it, and a window whose surface is gone (the screen turning, HOME, a lock
+// screen, as a resume state loads) gets a stand-in, until setSurface() brings the real one. Without it Vulkan was handed
+// no window at all and the app closed (Crashlytics 8aa8dc86, 1.7.1 beta 3 to 1.7.2: SIGSEGV in libvulkan.so).
+bool loadStateOnSurfaces(Core::System& system, std::vector<u8> buffer) {
+    struct Booting { // touch() skips meanwhile, as during run()'s boot
+        Booting() { booting = true; }
+        ~Booting() { booting = false; }
+    } skipTouches;
+    std::scoped_lock lock(surfaceMutex);
+    for (int i = 0; i < 2; i++) {
+        if (!windows[i] || surfaces[i]) continue;
+        PKLOG("state load: surface %d is gone, a stand-in until it's back", i);
+        giveStandIn(i);
+        if (!surfaces[i]) return false; // nothing to draw on: the state isn't loaded, the game goes on
+    }
+    return system.LoadStateBuffer(std::move(buffer));
+}
+
 void runRequests(Core::System& system) {
     std::unique_lock lock(requestMutex);
     if (!requestPending) return;
@@ -417,7 +465,7 @@ void runRequests(Core::System& system) {
                 ok = std::fread(buffer.data(), 1, buffer.size(), f) == buffer.size();
                 std::fclose(f);
             }
-            ok = ok && system.LoadStateBuffer(std::move(buffer));
+            ok = ok && loadStateOnSurfaces(system, std::move(buffer));
         }
     } catch (const std::exception& e) {
         // Anything else a state can't hold: the request fails, the game goes on.
@@ -592,6 +640,7 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
     system.RegisterCoreLoopThreadId();
     PKLOG("running %016llx", static_cast<unsigned long long>(programId));
 
+    cheatsChanged = true; // the engine's list may be another game's
     jint result = 0;
     auto lastPerf = std::chrono::steady_clock::now();
     while (!stopRun) {
@@ -602,6 +651,7 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
         }
         runRequests(system);
         runReads(system);
+        applyCheats(system);
 #ifdef PK_N3DS_PROFILE
         pkProfileTick(system);
 #endif
@@ -785,6 +835,23 @@ JNIEXPORT void JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_setVolume(JNIEnv*,
     Settings::values.volume = static_cast<float>(std::clamp(thousandths, 0, 1000)) / 1000.0f;
 }
 
+// CHEATS: every cheat that's on, its code lines joined by newlines ("XXXXXXXX YYYYYYYY"); empty = none. Any thread, also
+// before a boot: the running game takes them before its next frame.
+JNIEXPORT void JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_setCheats(JNIEnv* env, jclass, jobjectArray jcodes) {
+    std::vector<std::string> codes;
+    const jsize n = env->GetArrayLength(jcodes);
+    for (jsize i = 0; i < n; i++) {
+        auto s = static_cast<jstring>(env->GetObjectArrayElement(jcodes, i));
+        codes.push_back(fromJava(env, s));
+        env->DeleteLocalRef(s);
+    }
+    {
+        std::scoped_lock lock(cheatMutex);
+        cheatCodes = std::move(codes);
+    }
+    cheatsChanged = true;
+}
+
 // Frames presented on the main surface so far, and the game's frames a second (Azahar's own measure).
 // Never waits: run() holds surfaceMutex through a game's boot (seconds for a big cart's first one), and the start cover
 // polls this on the UI thread (Omega Ruby's first boot on the RP6 froze the app into an ANR). Mid-boot: the last count.
@@ -925,6 +992,7 @@ extern "C" JNIEXPORT jboolean JNICALL PK_N3DS_BIND(JNIEnv* env, jclass cls) {
         {"readMemory", "([I)[B", PK_N3DS_FN(readMemory)},
         {"setSpeed", "(I)V", PK_N3DS_FN(setSpeed)},
         {"setVolume", "(I)V", PK_N3DS_FN(setVolume)},
+        {"setCheats", "([Ljava/lang/String;)V", PK_N3DS_FN(setCheats)},
         {"frames", "()J", PK_N3DS_FN(frames)},
         {"gameFps", "()D", PK_N3DS_FN(gameFps)},
         {"screenshot", "(IIZ)[I", PK_N3DS_FN(screenshot)},

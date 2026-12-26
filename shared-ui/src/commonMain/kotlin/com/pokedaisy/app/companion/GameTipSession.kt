@@ -98,6 +98,7 @@ class GameTipSession(
         TipId.AUTO_RUN -> !settings.autoRun && settings.fieldReadable && !settings.autoRunBuiltIn
         TipId.WILD -> settings.wildEncountersSupported && settings.wildEncounters != 0
         TipId.REUSABLE_TMS -> settings.reusableTmsSupported && !settings.reusableTmsBuiltIn && !settings.reusableTms
+        TipId.READ_ALOUD -> FlaggedFeatures.accessibility && settings.readAloudSupported && settings.voice?.mode == ReadAloudMode.OFF
         TipId.FLY -> fly()?.canFly() == true && (FlyWithoutMoveGame.active ||
             snapshot().party.any { !it.isEgg && it.moves.any { move -> move.id == FLY_MOVE } })
     }
@@ -142,6 +143,10 @@ class GameTipSession(
             TipId.REUSABLE_TMS -> {
                 settings.setReusableTms(true)
                 notice(tr("REUSABLE TMS") + ": " + tr("ON"))
+            }
+            TipId.READ_ALOUD -> {
+                settings.voice?.mode = ReadAloudMode.ALWAYS
+                notice(tr("READ ALOUD") + ": " + tr("ON"))
             }
             TipId.FLY -> {
                 openQuickMenu()

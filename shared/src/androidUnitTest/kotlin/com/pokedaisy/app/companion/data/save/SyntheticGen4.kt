@@ -22,7 +22,7 @@ object SyntheticGen4 {
     )
 
     /** A 136-byte BoxPokemon (encrypted) and, with [level], its 100 party bytes after it. */
-    fun mon(pid: Long, species: Int, exp: Long, otId: Long = 0x0BAD_3039, level: Int? = null, hp: Int = 50, egg: Boolean = false, item: Int = 0): ByteArray {
+    fun mon(pid: Long, species: Int, exp: Long, otId: Long = 0x0BAD_3039, level: Int? = null, hp: Int = 50, egg: Boolean = false, item: Int = 0, origin: Int = 0, met: Int = 0): ByteArray {
         val blocks = Array(4) { ByteArray(32) }
         SyntheticSave.le16(blocks[0], 0, species)
         SyntheticSave.le16(blocks[0], 2, item)
@@ -35,6 +35,7 @@ object SyntheticGen4 {
         SyntheticSave.le16(blocks[2], 0, 0xFFFF)   // no nickname: the species' name stands in
         "RED".forEachIndexed { i, ch -> SyntheticSave.le16(blocks[3], i * 2, 0x12B + (ch - 'A')) }
         SyntheticSave.le16(blocks[3], 6, 0xFFFF)
+        blocks[2][0x17] = origin.toByte(); blocks[3][0x1C] = met.toByte()
         val logical = blocks.reduce { a, b -> a + b }
         var sum = 0
         for (i in 0 until 64) sum = (sum + ((logical[i * 2].toInt() and 0xFF) or ((logical[i * 2 + 1].toInt() and 0xFF) shl 8))) and 0xFFFF
@@ -116,6 +117,7 @@ object SyntheticGen4 {
         movePp = IntArray(468) { if (it == 0) 0 else 20 },
         itemPockets = demoItemPockets,
         layout = layout,
+        cartVersion = when (layout) { Gen4Layout.HGSS -> 7; Gen4Layout.PLATINUM -> 12; Gen4Layout.DP -> 10; else -> 0 },
     )
 
     /** POTION (17) in MEDICINE, LEFTOVERS (234), METAL COAT (233), EVERSTONE (229) in ITEMS, ORAN BERRY (155) in BERRIES, a

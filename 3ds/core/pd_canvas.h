@@ -7,6 +7,7 @@
 #define PD_CANVAS_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 struct pd_canvas {
@@ -17,7 +18,11 @@ struct pd_canvas {
     // pd_canvas_limit's rectangle: no clip reaches past it and pd_unclip goes back to it (0 wide = the whole canvas).
     // A redraw of one part of a picture already drawn (a list scrolled): everything outside it stays as it was.
     int lx0, ly0, lx1, ly1;
+    // Each canvas pixel is [s] x [s] of [px], whose rows are w * s long (pd_canvas_init_scaled; 0 and 1 = one to one).
+    int s;
 };
+
+enum pd_dir { PD_LEFT, PD_RIGHT, PD_UP, PD_DOWN };
 
 struct pd_layer {
     uint32_t color;
@@ -25,6 +30,40 @@ struct pd_layer {
 };
 
 void pd_canvas_init(struct pd_canvas* c, int w, int h, uint32_t* px);
+// A canvas with room for finer drawing: everything is still placed in [w] x [h], but [px] is w * s by h * s and the smooth
+// fonts and VIEW MODERN's shapes (pd_modern.h) use every pixel of it. Pixel art draws as s x s squares.
+void pd_canvas_init_scaled(struct pd_canvas* c, int w, int h, uint32_t* px, int s);
+static inline int pd_scale_of(const struct pd_canvas* c) { return c->s > 1 ? c->s : 1; }
+// For code that writes pixels itself: unit (x, y)'s first pixel, its rows c->w * s apart, and the unit set to [v] (no
+// clip: the caller keeps inside). One pixel each on a canvas of one pixel a unit, as before.
+static inline uint32_t* pd_at(const struct pd_canvas* c, int x, int y) {
+    const int s = pd_scale_of(c);
+    return c->px + ((size_t) y * s * c->w + (size_t) x) * s;
+}
+static inline void pd_put(struct pd_canvas* c, int x, int y, uint32_t v) {
+    if (c->s > 1) {
+        const int s = c->s;
+        uint32_t* p = pd_at(c, x, y);
+        for (int j = 0; j < s; j++, p += (size_t) c->w * s)
+            for (int i = 0; i < s; i++) p[i] = v;
+    } else
+        c->px[y * c->w + x] = v;
+}
+// A w x h area's pixels (w * s by h * s), and copying them out (outside the canvas: 0) or back (inside its clip).
+static inline size_t pd_area_pixels(const struct pd_canvas* c, int w, int h) {
+    const size_t s = (size_t) pd_scale_of(c);
+    return (size_t) w * h * s * s;
+}
+void pd_canvas_read(const struct pd_canvas* c, int x, int y, int w, int h, uint32_t* out);
+// A scratch buffer of at least [n] pixels in *buf, grown as needed (*cap: what it holds); NULL when it can't grow.
+uint32_t* pd_scratch(uint32_t** buf, size_t* cap, size_t n);
+// Code that draws its pixels itself, a unit one pixel (a game's own art: the GEN 5 battle screen, the map, the card), on a
+// finer canvas: pd_units_begin gives [low], the canvas at one pixel a unit (false on a canvas that is one already: draw on
+// [c]); pd_units_end puts back each unit drawing changed, as a unit. Units left alone keep their finer pixels.
+bool pd_units_begin(struct pd_canvas* c, struct pd_canvas* low);
+void pd_units_end(struct pd_canvas* c, const struct pd_canvas* low);
+// [src]: w x h units one pixel each, [stride] apart; each drawn as a unit (s x s) inside the clip, as it is.
+void pd_blit_units(struct pd_canvas* c, int x, int y, const uint32_t* src, int w, int h, int stride);
 // A host that shows the canvas at a whole scale (the desktop cores: Linux, Windows) sets this: the party backdrop's art
 // then goes at whole scales too, so its pixels stay even (a ratio fill,
 // 1.69 on a Steam Deck, made 2-pixel stripes 2 and 1 pixels by turn and the host's scale made it plain). Off (the 3DS):
@@ -67,9 +106,15 @@ uint32_t pd_mix(uint32_t a, uint32_t b, int k256);
 void pd_button_box(struct pd_canvas* c, int x, int y, int w, int h, int r,
                    const struct pd_layer* layers, int n, uint32_t fill);
 
+// [k] / 256 of [color] over [dst], as a smoothed letter's edge: see text_blend in pd_canvas.c for the overlays' see-through canvas.
+uint32_t pd_blend(uint32_t dst, uint32_t color, int k);
+
 // GBA text: the shadow one pixel right, down and diagonally, then the glyphs.
 // shadow 0xFF000000 (PD_NO_SHADOW) = none. Returns the advance in pixels.
 #define PD_NO_SHADOW 0xFF000000u
+// FONT SIZE in percent (pd_modern_apply sets it from the settings): pd_text and its measures on a finer canvas.
+void pd_text_size_set(int percent);
+int pd_text_size(void);
 int pd_text(struct pd_canvas* c, int x, int y, const char* utf8, uint32_t color, uint32_t shadow);
 // Each font pixel `scale` canvas pixels square, the shadow one font pixel down and right.
 // Smaller than the font ([num] / [den] < 1) and smoothed; its width.
@@ -104,7 +149,6 @@ void pd_dim(struct pd_canvas* c, int alpha);
 
 // A filled pixel triangle `size` px from base to tip, pointing dir
 // (PD_LEFT / PD_RIGHT / PD_UP / PD_DOWN) - drawn cursors, since the font has none.
-enum pd_dir { PD_LEFT, PD_RIGHT, PD_UP, PD_DOWN };
 void pd_triangle(struct pd_canvas* c, int x, int y, int size, enum pd_dir dir, uint32_t color);
 // The list cursor in front of a row's text (FireRed's: the text's own colour and shadow), centred on the capitals of a line
 // drawn at pd_text_y([y], [h]). PD_CURSOR_W wide with the gap after it.

@@ -31,6 +31,7 @@ class ModernCaseTest {
     @Test fun namesKeepTheirSpelling() {
         assertEquals("Pokédex", en("POKéDEX"))
         assertEquals("RetroAchievements", en("RETROACHIEVEMENTS"))
+        assertEquals("OpenDyslexic bold", en("OPENDYSLEXIC BOLD"))
         assertEquals("Pick keys.bin", en("PICK KEYS.BIN"))
         assertEquals("Plays as", en("PLAYS AS"))
         assertEquals("FireRed", en("FIRERED"))
@@ -60,6 +61,7 @@ class ModernCaseTest {
     @Test fun aSettingsPathInASentenceReadsAsItsLabels() {
         assertEquals("You can change this later in Settings > Folders.", en("You can change this later in SETTINGS > FOLDERS."))
         assertEquals("Export one any time in Settings > Settings file.", en("Export one any time in SETTINGS > SETTINGS FILE."))
+        assertEquals("Add to Steam", en("ADD TO STEAM"))
         assertEquals("Sign in any time in Settings > ScreenScraper.", en("Sign in any time in SETTINGS > SCREENSCRAPER."))
         assertEquals("Turn on the HUD in Settings > HUD", en("Turn on the HUD in SETTINGS > HUD"))
         assertEquals("Puoi cambiarlo più tardi in Opzioni > Cartelle.", ModernCase.of("Puoi cambiarlo più tardi in OPZIONI > CARTELLE.", AppLanguage.IT))

@@ -41,6 +41,8 @@ object SharedSteamGridDbGames {
         "0ce2a880aa097f1dce4e1db8ee513d0e82d15859" to Game(5274554, "Pokémon Unbound"),
         "8114e0f81eb3581f699c74a5891c7b75a130269d" to Game(5274554, "Pokémon Unbound"),
         "e7573638cd25aa455b933090775de42338a0dcd7" to Game(5274554, "Pokémon Unbound"),
+        "945c6532be1a1bc066b09f37055d8e112c2d685d" to Game(5274554, "Pokémon Unbound"),
+        "8f47e43555917e33823d3f69efb1b765f9db0896" to Game(5274554, "Pokémon Unbound"),
         "d5b1e77975fcda831e0e9a7b527906bf3f40ecd0" to Game(5345283, "Pokémon Gaia"),
         "964f951a0fdaf209e4ea1344883ef0d557bb3a80" to Game(5274514, "Pokémon Radical Red"),
         "8745ddbdbfadf6abaf66de4e9055923b62eb4668" to Game(5445119, "Pokémon Odyssey"),

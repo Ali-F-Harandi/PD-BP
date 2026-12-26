@@ -41,6 +41,7 @@ REGION = {
     "tr3_sevii67": ("TR3_SEVII67_GFX", "TR3_SEVII67_PAL", "TR3_SEVII67_MAP", 0, 0), "dreamstone": ("DSM_REGION_GFX", "DSM_REGION_PAL", "DSM_REGION_MAP", 0, 1),
     "monomyth": ("MMY_REGION_GFX", "MMY_REGION_PAL", "MMY_REGION_MAP", 112, 2),
     "light_platinum": ("LPT_REGION_GFX", "LPT_REGION_PAL", "LPT_REGION_MAP", 112, 0),
+    "light_platinum_original": ("LPO_REGION_GFX", "LPO_REGION_PAL", "LPO_REGION_MAP", 112, 0),
 }
 # RomArt's party menus by art dir: slot tiles, their palette, the slot tilemaps (main, no HP, empty), the slot in tiles.
 PARTY_FR = ("FR_PARTY_BG_GFX", "FR_PARTY_BG_PAL", "FR_SLOT_MAIN", "FR_SLOT_NO_HP", None, 10, 7)

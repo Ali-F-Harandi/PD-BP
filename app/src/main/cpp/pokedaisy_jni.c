@@ -35,6 +35,7 @@
 #include "pk_coop_lock.h"   // coop-lock (plan 5 Task 5)
 #include "pk_core_access.h"   // coop-lock (plan 5 Task 5)
 #include "pk_savevf.h"
+#include "pk_text.h"
 #include "pk_wide.h"
 #include "pk_flight.h"
 #include "pk_gb_field.h"
@@ -361,6 +362,36 @@ Java_com_pokedaisy_app_MgbaCore_pkBattleMenuHidden(JNIEnv* env, jobject thiz) {
     return g.core ? pk_battle_menu_hidden() : 0;
 }
 
+// GAME FONT over every text on the picture (pk_text.c; ScreenText.kt reads the runs, 72 bytes each). Emu thread.
+JNIEXPORT jint JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkTextOpen(JNIEnv* env, jobject thiz) {
+    (void) env; (void) thiz;
+    return pk_api_text_open();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkTextScan(JNIEnv* env, jobject thiz, jbyteArray jLetters, jint x, jint y, jint w, jint h,
+                                           jbyteArray jOut) {
+    (void) thiz;
+    _Static_assert(sizeof(pk_text_run) == 72, "ScreenText.kt reads it by offset");
+    static pk_text_run runs[PK_TEXT_RUNS];
+    uint8_t letters[256];
+    if ((*env)->GetArrayLength(env, jLetters) != 256) return 0;
+    (*env)->GetByteArrayRegion(env, jLetters, 0, 256, (jbyte*) letters);
+    const int skip[4] = { x, y, w, h };
+    int max = (int) ((*env)->GetArrayLength(env, jOut) / (jsize) sizeof(pk_text_run));
+    int n = pk_api_text_scan(letters, w > 0 ? skip : NULL, runs, max < PK_TEXT_RUNS ? max : PK_TEXT_RUNS);
+    if (n > 0) (*env)->SetByteArrayRegion(env, jOut, 0, (jsize) (n * (int) sizeof(pk_text_run)), (const jbyte*) runs);
+    return n;
+}
+
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkTextErase(JNIEnv* env, jobject thiz, jobject frame, jint w, jint h, jint dx, jint dy) {
+    (void) thiz;
+    uint32_t* px = (*env)->GetDirectBufferAddress(env, frame);
+    if (px && w > 0 && h > 0 && (*env)->GetDirectBufferCapacity(env, frame) >= (jlong) w * h * 4) pk_api_text_erase(px, w, h, dx, dy);
+}
+
 JNIEXPORT jint JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkBattleMenuSignWhy(JNIEnv* env, jobject thiz) {
     (void) env; (void) thiz;
@@ -434,6 +465,53 @@ Java_com_pokedaisy_app_MgbaCore_pkWideHeight(JNIEnv* env, jobject thiz) {
 JNIEXPORT void JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkWideSetDraw(JNIEnv* env, jobject thiz, jboolean draw) {
     pk_api_wide_set_draw(draw == JNI_TRUE);
+}
+
+// WIDE: set an optional caller-owned direct ByteBuffer for zero-copy WIDE rendering (null restores g.wide).
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkWideSetOut(JNIEnv* env, jobject thiz, jobject buf) {
+    if (!buf) {
+        pk_api_wide_set_out(NULL, 0);
+        return;
+    }
+    void* p = (*env)->GetDirectBufferAddress(env, buf);
+    jlong cap = (*env)->GetDirectBufferCapacity(env, buf);
+    pk_api_wide_set_out(p, (p && cap > 0) ? (size_t) cap : 0);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkWideUsedOut(JNIEnv* env, jobject thiz) {
+    return pk_api_wide_used_out() ? JNI_TRUE : JNI_FALSE;
+}
+
+// The DS bottom screen's change count (pk_nds_bottom_changes): NdsBottomFrame.publish copies the picture only when it moved.
+JNIEXPORT jint JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsBottomChanges(JNIEnv* env, jobject thiz) {
+    return (jint) pk_nds_bottom_changes();
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsSetTopOut(JNIEnv* env, jobject thiz, jobject buf, jint capBytes) {
+    if (!buf || capBytes <= 0) {
+        return pk_nds_set_top_out(NULL, 0) ? JNI_TRUE : JNI_FALSE;
+    }
+    void* p = (*env)->GetDirectBufferAddress(env, buf);
+    return pk_nds_set_top_out((uint32_t*) p, p ? (size_t) capBytes : 0) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsUsedTopOut(JNIEnv* env, jobject thiz) {
+    return pk_nds_used_top_out() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsSyncTop(JNIEnv* env, jobject thiz) {
+    pk_nds_sync_top();
+}
+
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsSetBottomNeeded(JNIEnv* env, jobject thiz, jboolean needed) {
+    pk_nds_set_bottom_needed(needed == JNI_TRUE);
 }
 
 // EXPAND MENUS: a menu screen's sides wide (true) or plain black (false, the default). Any thread.
@@ -951,6 +1029,7 @@ Java_com_pokedaisy_app_MgbaCore_pkRomBlocks(JNIEnv* env, jobject thiz, jintArray
     jbyte* data = (*env)->GetByteArrayElements(env, jData, NULL);
     int done = addrs && lens && crcs && data ?
         pk_api_look_blocks(addrs, lens, crcs, n, (const uint8_t*) data, size) : -1;
+    pk_api_text_changed();   // TEXT LOOK's blocks are another font
     if (data) (*env)->ReleaseByteArrayElements(env, jData, data, JNI_ABORT);
     if (crcs) (*env)->ReleaseIntArrayElements(env, jCrcs, crcs, JNI_ABORT);
     if (lens) (*env)->ReleaseIntArrayElements(env, jLens, lens, JNI_ABORT);
@@ -962,6 +1041,7 @@ Java_com_pokedaisy_app_MgbaCore_pkRomBlocks(JNIEnv* env, jobject thiz, jintArray
 JNIEXPORT void JNICALL
 Java_com_pokedaisy_app_MgbaCore_pkRomUnblock(JNIEnv* env, jobject thiz) {
     pk_api_look_blocks(NULL, NULL, NULL, 0, NULL, 0);
+    pk_api_text_changed();
 }
 
 // --- co-op (pk_coop.c's retail check, the link bridge, the after-battle steps; Emerald, GBA only) ---------
@@ -1253,6 +1333,13 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsKeepItcm(JNIEnv* env, jobject thiz, jint ad
     if (b) (*env)->ReleaseByteArrayElements(env, bytes, b, JNI_ABORT);
 }
 
+// A game played on the DS's lower screen comes with that one as the main picture (pk_nds_main_first): this app takes the
+// stylus there too (EmulatorView.dsPoint). Before a game starts.
+JNIEXPORT void JNICALL
+Java_com_pokedaisy_app_MgbaCore_pkNdsMainFirst(JNIEnv* env, jobject thiz, jboolean on) {
+    pk_nds_main_first(on);
+}
+
 // A DS game's frames no one will see (fast-forward's): this one / the next skip their drawing (pk_nds_set_draw).
 // The cart's wild encounter rates by map header id ([map, grass, surf] triples), for WILD ENCOUNTERS back on. Emu thread.
 JNIEXPORT void JNICALL
@@ -1283,13 +1370,13 @@ Java_com_pokedaisy_app_MgbaCore_pkNdsWildPinState(JNIEnv* env, jobject thiz) {
     return pk_nds_active() ? pk_nds_wild_pin_state() : 0;
 }
 
-// OTHER VERSION: [map, offset, own, other] quads (empty: off). Emu thread.
+// OTHER VERSION: [map, offset, own, other] quads (empty: a game without it), on or off. Emu thread.
 JNIEXPORT void JNICALL
-Java_com_pokedaisy_app_MgbaCore_pkNdsOtherVersion(JNIEnv* env, jobject thiz, jintArray quads) {
+Java_com_pokedaisy_app_MgbaCore_pkNdsOtherVersion(JNIEnv* env, jobject thiz, jintArray quads, jboolean on) {
     if (!pk_nds_active() || !quads) return;
     jsize len = (*env)->GetArrayLength(env, quads);
     jint* q = (*env)->GetIntArrayElements(env, quads, NULL);
-    pk_nds_set_other_version((const int32_t*) q, len / 4);
+    pk_nds_set_other_version((const int32_t*) q, len / 4, on);
     (*env)->ReleaseIntArrayElements(env, quads, q, JNI_ABORT);
 }
 

@@ -1,0 +1,11 @@
+# Pokemon Light and Shadow (v2.0.4): pokeemerald-expansion 1.15.2. The splash (START), the title (START), CONTINUE (the
+# first A only wakes the menu): in the house in KITSUNE VILLAGE.
+wait 600
+press START
+wait 140
+press START
+wait 200
+press A
+wait 200
+press A
+wait 400

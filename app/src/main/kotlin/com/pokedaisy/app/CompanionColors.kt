@@ -99,20 +99,31 @@ object CompanionColors {
         }
     }
 
+    private val effectCache = HashMap<Pair<CompanionShaders.Settings, Float>, RenderEffect?>()
+
     private fun effect(game: Boolean, density: Float): RenderEffect? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
         val settings = if (game) gameSettings else settings
         if (!settings.active) return null
         val unit = CompanionShaders.cellSize(cell, density)
+        val key = settings to unit
+        synchronized(effectCache) {
+            if (effectCache.containsKey(key)) return effectCache[key]
+        }
         // AGSL compiles here, on the device: a bad shader leaves the companion as it is, not a crash.
-        val shader = runCatching { RuntimeShader(CompanionShaders.SOURCE) }
+        val shader = runCatching { RuntimeShader(CompanionShaders.sourceFor(settings.colors, settings.filter)) }
             .onFailure { Log.w("pokedaisy", "companion shader failed to compile", it) }
             .getOrNull() ?: return null
-        shader.setFloatUniform("uColors", if (settings.colors) 1f else 0f)
-        shader.setFloatUniform("uFilter", settings.filter.ordinal.toFloat())
-        shader.setFloatUniform("uUnit", unit)
-        shader.setFloatUniform("uGrid", settings.gridX, settings.gridY)
-        return RenderEffect.createRuntimeShaderEffect(shader, "content")
+        if (settings.filter != ScreenFilter.NONE) shader.setFloatUniform("uUnit", unit)
+        if (settings.filter == ScreenFilter.LCD || settings.filter == ScreenFilter.LCD_PAPER) {
+            shader.setFloatUniform("uGrid", settings.gridX, settings.gridY)
+        }
+        return RenderEffect.createRuntimeShaderEffect(shader, "content").also { built ->
+            synchronized(effectCache) {
+                if (effectCache.size >= 8) effectCache.clear()
+                effectCache[key] = built
+            }
+        }
     }
 
 }

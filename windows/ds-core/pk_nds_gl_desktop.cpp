@@ -25,7 +25,9 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <vector>
@@ -228,6 +230,7 @@ struct Gl {
     int capW = 0, capH = 0;
     GLuint winFbo = 0, winTex = 0;
     int winW = 0, winH = 0;
+    GLuint packBuf[2] = {0, 0}; // the frame's two pictures on their way back: the 1x copy, the window
     NDS* ds = nullptr;
     GLint uWin = -1, uFlip = -1, u3DView = -1, u3DScale = -1, uPlanRect = -1, uBoth = -1, uBackdrop = -1, uBlend = -1,
           uFx = -1;
@@ -249,8 +252,6 @@ HGLRC rc = nullptr;
 HDC beforeDc = nullptr;
 HGLRC before = nullptr;
 bool ours = false;
-
-LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) { return DefWindowProcA(hwnd, msg, wp, lp); }
 
 bool is_open() { return rc != nullptr; }
 
@@ -306,7 +307,10 @@ bool open()
     static bool classReady = false;
     if (!classReady) {
         WNDCLASSA wc {};
-        wc.lpfnWndProc = wnd_proc;
+        // Windows' own function, never one of ours: the class outlives this core, which the host unloads after each game.
+        // The next game's core may load at another address, and the window then called into the one that was gone
+        // (PD-UFYZFN, PD-8HWAXU: the second DS game closed the app).
+        wc.lpfnWndProc = DefWindowProcA;
         wc.hInstance = inst;
         wc.lpszClassName = "PokeDaisyDSCoreGL";
         if (!RegisterClassA(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
@@ -703,6 +707,66 @@ bool ensure_compositor()
     return true;
 }
 
+// The window's picture, drawn ahead. pk_nds_gl_frame draws the 1x copy and, when the last frame's window was asked for,
+// the same window again, and only then waits for the GPU: one wait a frame, where a picture drawn and read at a time
+// made two. A window asked for at another place is drawn when it's asked for, as before.
+struct Ahead {
+    int x = 0, y = 0, w = 0, h = 0, outW = 0, outH = 0;
+    bool asked = false; // since the last frame
+    bool ready = false; // this frame's is in packBuf[1]
+};
+Ahead ahead;
+
+// Where a frame's time goes with the 3D on the GPU: a line every 5 s beside the host's own, on the Switch (its log is what
+// testers send) and with POCKET_PERF.
+struct Timing {
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point begin {}, window {};
+    double engine = 0, draw = 0, wait = 0, show = 0;
+    int frames = 0, late = 0;
+    static double ms(Clock::time_point a, Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }
+    void line(Clock::time_point now)
+    {
+#ifndef __SWITCH__
+        static const bool on = std::getenv("POCKET_PERF") != nullptr;
+        if (!on) return;
+#endif
+        if (window == Clock::time_point {}) window = now;
+        if (ms(window, now) < 5000 || !frames) return;
+        fprintf(stderr, "perf: DS RESOLUTION %dx: the DS %.2f ms, drawing %.2f, waiting for the GPU %.2f, the window %.2f (%d of %d drawn late)\n",
+                gl.scale, engine / frames, draw / frames, wait / frames, show / frames, late, frames);
+        engine = draw = wait = show = 0;
+        frames = late = 0;
+        window = now;
+    }
+};
+Timing timing;
+
+// The bound framebuffer's w x h pixels into packBuf[i], without waiting for them.
+void pack(int i, int w, int h, GLenum format)
+{
+    if (!gl.packBuf[0]) glGenBuffers(2, gl.packBuf);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, gl.packBuf[i]);
+    glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr) w * h * 4, nullptr, GL_STREAM_READ);
+    glReadPixels(0, 0, w, h, format, GL_UNSIGNED_BYTE, nullptr);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+}
+
+// packBuf[i]'s first [pixels] and the ones after them (waits until the GPU has written them).
+bool unpack(int i, size_t pixels, uint32_t* out, uint32_t* after)
+{
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, gl.packBuf[i]);
+    const size_t all = pixels * (after ? 2 : 1);
+    const auto* px = (const uint32_t*) glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr) (all * 4), GL_MAP_READ_BIT);
+    if (px) {
+        memcpy(out, px, pixels * 4);
+        if (after) memcpy(after, px + pixels, pixels * 4);
+        glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+    }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    return px != nullptr;
+}
+
 void drop_compositor()
 {
     if (gl.prog) glDeleteProgram(gl.prog);
@@ -713,6 +777,9 @@ void drop_compositor()
     if (gl.copyFbo) glDeleteFramebuffers(1, &gl.copyFbo);
     if (gl.capFbo) glDeleteFramebuffers(1, &gl.capFbo);
     if (gl.winFbo) glDeleteFramebuffers(1, &gl.winFbo);
+    if (gl.packBuf[0]) glDeleteBuffers(2, gl.packBuf);
+    gl.packBuf[0] = gl.packBuf[1] = 0;
+    ahead = Ahead {};
     gl.prog = gl.vao = gl.vbo = gl.screenTex = gl.planTex = gl.copyTex = gl.copyFbo = 0;
     gl.capFbo = gl.capTex = gl.winFbo = gl.winTex = 0;
     gl.capW = gl.capH = gl.winW = gl.winH = 0;
@@ -808,8 +875,6 @@ bool target(GLuint& fbo, GLuint& tex, int& haveW, int& haveH, int w, int h)
     return true;
 }
 
-inline uint32_t argb(uint32_t rgba) { return 0xFF000000u | ((rgba & 0xFFu) << 16) | (rgba & 0xFF00u) | ((rgba >> 16) & 0xFFu); }
-
 } // namespace
 
 int pk_nds_gl_set_scale(NDS* nds, int scale)
@@ -891,6 +956,8 @@ void pk_nds_gl_release() { ctx::release(); }
 
 void pk_nds_gl_begin_frame()
 {
+    ahead.ready = false;
+    timing.begin = Timing::Clock::now();
     if (gl.renderer) make_current();
 }
 
@@ -908,6 +975,7 @@ extern "C" {
 // BananaDS's own hooks (pk_nds_cores.h declares them with C linkage): that third DS core isn't built for the desktop.
 void pk_ndsb_set_window(struct ANativeWindow*) {}
 void pk_ndsb_set_wild_rates(const int32_t*, int) {}
+void pk_ndsb_main_first(bool) {}
 void pk_ndsb_set_hm_owned(uint32_t) {}
 }
 
@@ -927,13 +995,16 @@ void pk_nds_gl_disable(NDS* nds)
 }
 #endif
 
-bool pk_nds_gl_frame(NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32_t* bottom)
+// (The last word, a game played on the lower screen: Android's and iOS's alone, pk_nds_main_first.)
+bool pk_nds_gl_frame(NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32_t* bottom, int)
 {
     if (!gl.renderer || !gl.prog || !nds) return false;
 #ifdef __SWITCH__
     gpu_settled();
 #endif
     gl.ds = nds;
+    const auto t0 = Timing::Clock::now();
+    auto t1 = t0;
     if (!make_current()) return false;
     if (!bind_frame(nds, (float) x, (float) y, (float) w, (float) h)) return false;
     // Both screens at 1x: the core's own 256 x 192 copies (the HUD, the touch panel, EXPAND's checks).
@@ -946,16 +1017,41 @@ bool pk_nds_gl_frame(NDS* nds, int x, int y, int w, int h, uint32_t* top, uint32
         gl.capH = haveH;
         compose(0, 0, W, H * 2, false, true);
         if (top && bottom) {
-            static std::vector<uint32_t> both;
-            both.resize((size_t) W * H * 2);
-            glReadPixels(0, 0, W, H * 2, GL_RGBA, GL_UNSIGNED_BYTE, both.data());
-            memcpy(top, both.data(), (size_t) W * H * 4);
-            memcpy(bottom, both.data() + (size_t) W * H, (size_t) W * H * 4);
+            pack(0, W, H * 2, GL_RGBA);
+            const Ahead want = ahead;
+            ahead.asked = false;
+            haveW = gl.winW, haveH = gl.winH;
+            fbo = gl.winFbo, tex = gl.winTex;
+            if (want.asked && bind_frame(nds, (float) want.x, (float) want.y, (float) want.w, (float) want.h) &&
+                target(fbo, tex, haveW, haveH, want.outW, want.outH)) {
+                gl.winFbo = fbo;
+                gl.winTex = tex;
+                gl.winW = haveW;
+                gl.winH = haveH;
+                compose((float) want.x, (float) want.y, (float) want.w, (float) want.h, false, false);
+                pack(1, want.outW, want.outH, GL_BGRA);
+                ahead.ready = true;
+            }
+            t1 = Timing::Clock::now();
+            if (!unpack(0, (size_t) W * H, top, bottom)) { // no buffer to map: read it the plain way
+                static std::vector<uint32_t> both;
+                both.resize((size_t) W * H * 2);
+                glBindFramebuffer(GL_FRAMEBUFFER, gl.capFbo);
+                glReadPixels(0, 0, W, H * 2, GL_RGBA, GL_UNSIGNED_BYTE, both.data());
+                memcpy(top, both.data(), (size_t) W * H * 4);
+                memcpy(bottom, both.data() + (size_t) W * H, (size_t) W * H * 4);
+            }
         }
     }
     glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glActiveTexture(GL_TEXTURE0);
+    const auto t2 = Timing::Clock::now();
+    timing.engine += Timing::ms(timing.begin, t0);
+    timing.draw += Timing::ms(t0, t1);
+    timing.wait += Timing::ms(t1, t2);
+    timing.frames++;
+    timing.line(t2);
     return true;
 }
 
@@ -968,7 +1064,17 @@ void pk_nds_gl_describe(NDS*, char* out, int cap)
 bool pk_nds_gl_window(int x, int y, int w, int h, int outW, int outH, uint32_t* out)
 {
     if (!gl.ds || !gl.renderer || !gl.prog || !out || w <= 0 || h <= 0 || outW <= 0 || outH <= 0) return false;
+    const auto t0 = Timing::Clock::now();
+    const bool here = ahead.ready && ahead.x == x && ahead.y == y && ahead.w == w && ahead.h == h && ahead.outW == outW &&
+                      ahead.outH == outH;
+    ahead = Ahead {x, y, w, h, outW, outH, true, here};
     if (!make_current()) return false;
+    if (here && unpack(1, (size_t) outW * outH, out, nullptr)) {
+        timing.show += Timing::ms(t0, Timing::Clock::now());
+        return true;
+    }
+    ahead.ready = false;
+    timing.late++;
     if (!bind_frame(gl.ds, (float) x, (float) y, (float) w, (float) h)) return false;
     int haveW = gl.winW, haveH = gl.winH;
     GLuint fbo = gl.winFbo, tex = gl.winTex;
@@ -978,12 +1084,10 @@ bool pk_nds_gl_window(int x, int y, int w, int h, int outW, int outH, uint32_t* 
     gl.winW = haveW;
     gl.winH = haveH;
     compose((float) x, (float) y, (float) w, (float) h, false, false);
-    static std::vector<uint32_t> pixels;
-    pixels.resize((size_t) outW * outH);
-    glReadPixels(0, 0, outW, outH, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-    for (size_t i = 0; i < pixels.size(); ++i) out[i] = argb(pixels[i]);
+    glReadPixels(0, 0, outW, outH, GL_BGRA, GL_UNSIGNED_BYTE, out); // the shader's alpha is 1 everywhere
     glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glActiveTexture(GL_TEXTURE0);
+    timing.show += Timing::ms(t0, Timing::Clock::now());
     return true;
 }

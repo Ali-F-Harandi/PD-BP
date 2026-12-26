@@ -47,7 +47,8 @@ class HomeTabTest {
     }
 
     @Test fun everyQuickMenuActionCanBeAShortcut() {
-        assertEquals(QuickAction.entries.map(HomeTab::idOf), HomeTab.shortcutTargets.take(QuickAction.entries.size))
+        val shown = QuickAction.entries.filter { it.shown }
+        assertEquals(shown.map(HomeTab::idOf), HomeTab.shortcutTargets.take(shown.size))
         for (a in QuickAction.entries) assertEquals(a, HomeTab.actionOf(HomeTab.idOf(a)))
     }
 }

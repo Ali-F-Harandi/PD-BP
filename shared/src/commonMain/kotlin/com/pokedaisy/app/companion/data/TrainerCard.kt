@@ -169,6 +169,9 @@ val IMPERIUM_HOENN_TO_NATIONAL = intArrayOf(
  */
 val TRAINER_CARD_GLAZED = TRAINER_CARD_EMERALD.copy(style = CardStyle.GLAZED, regionalDex = GLAZED_REGIONAL_TO_NATIONAL)
 
+/** Pokémon RiverTeal: retail Emerald's card and offsets, its own regional dex order (rewritten in place). */
+val TRAINER_CARD_RIVERTEAL = TRAINER_CARD_EMERALD.copy(regionalDex = hoennToNationalRiverTeal)
+
 /**
  * The European FireRed / LeafGreen / Emerald carts (German, French, Italian, Spanish): English's save, so English's offsets, and
  * their own card (CardStyle.KANTO_DE ...: its tiles, font and words from the cart, checked against the games' own cards).

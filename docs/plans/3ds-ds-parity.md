@@ -180,7 +180,7 @@ the free camera, states, FF at 300%, texture packs. Everything else below is mis
 | 26b | ~~Stray companion SETTINGS rows~~ done 2026-12-04: REWIND, CHEATS, SPEED OPTIONS (FF MODE, FF MUSIC, SCENE SPEEDS), SHADERS and OVERLAY are left out on a 3DS game (`CompanionSettings.notInThisGame`). GAME VOLUME / MUTE GAME reach Azahar since 2026-12-04 (`N3dsNative.setVolume`, a new JNI call: **written without a native build**, this worktree has the 3DS core off, so build it and listen). Still to look at: ASPECT, and each QUALITY OF LIFE row's N/A | S | |
 | 27 | ~~RESOLUTION setting~~ done 2026-12-04: `3DS RESOLUTION` on both screens, ORIGINAL to 5x, 3x by default (not tried on a device) | S | `setResolution` exists |
 | 28 | Cloud sync of the save | M | `Cloud.kt` turns 3DS away |
-| 29 | Cheats | L | Azahar has a cheat engine; no JNI for it yet |
+| 29 | ~~Cheats~~ done 2026-12-24 (`N3dsNative.setCheats`, Azahar's engine); a device try is owed | L | |
 | 30 | Rewind | n/a for now | 13 MB states |
 | 31 | ~~Tips for 3DS features~~ done 2026-12-15: the tip scheduler runs in a 3DS game (its field = the session's FIELD scene, camera free, nothing held; a floating touch screen blocks), ZOOM's TRY IT pulls the camera, the DS triggers card says 3DS. The ZOOM card says what ZOOM and the right stick do to a 3DS game's camera (2026-12-15) | S | |
 

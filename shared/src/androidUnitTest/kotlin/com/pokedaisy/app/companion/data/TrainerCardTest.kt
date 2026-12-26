@@ -24,6 +24,20 @@ class TrainerCardTest {
         assertEquals(CardStyle.KANTO, c.style)
     }
 
+    @Test fun `RiverTeal - the game's own card, as the game showed it headless`() {
+        // RiverTeal's TRAINER CARD (opened from the Frontier Pass on the save): ID 07050, 213524, POKéDEX 17 by its own
+        // regional list, 33:09, eight badges, one star.
+        val c = card("riverteal", NATIVE_RIVERTEAL)
+        assertEquals("Charles", c.nameText)
+        assertEquals(7050, c.trainerId)
+        assertEquals(213524L, c.money)
+        assertEquals(17, c.dexCaught)
+        assertEquals(33, c.hours)
+        assertEquals(0xFF, c.badges)
+        assertEquals(1, c.stars)
+        assertEquals(CardStyle.HOENN, c.style)
+    }
+
     @Test fun `Emerald - the save's card`() {
         val c = card("emerald_vanilla", NATIVE_EMERALD_RETAIL)
         assertEquals("LIDOR", c.nameText)
@@ -108,6 +122,23 @@ class TrainerCardTest {
         val front = rendered(art, c, false, "firered_front")
         val back = rendered(art, c, true, "firered_back")
         assertEquals(FR_FRONT to FR_BACK, front to back)
+    }
+
+    @Test fun `FireRed rev 0 card - its own save read, drawn from its own blobs`() {
+        // A collected save booted in English rev 0 with the game's card open (firered_rev0_card): what the card showed.
+        val c = card("firered_rev0_card", NATIVE_FIRERED_REV0_RETAIL)
+        assertEquals("Raheem", c.nameText)
+        assertEquals(40096, c.trainerId)
+        assertEquals(334498L, c.money)
+        assertEquals(13, c.dexCaught)
+        assertEquals(34 to 23, c.hours to c.minutes)
+        assertEquals(1, c.stars)
+        assertEquals((33 shl 16) or (27 shl 8) or 30, c.hofDebut)
+        assertEquals(CardStyle.KANTO, c.style)
+        val art = art(RETAIL_ROM_DIR + "Pokemon - FireRed Version (USA).gba", CardStyle.KANTO)
+        // Each matched the game's own card (headless shots) pixel for pixel; that front shot caught the colon blinked off.
+        val got = rendered(art, c, false, "firered_rev0_front", colon = false) to rendered(art, c, true, "firered_rev0_back")
+        assertEquals(FR0_FRONT to FR0_BACK, got)
     }
 
     @Test fun `Emerald card - drawn like the game`() {
@@ -374,6 +405,8 @@ class TrainerCardTest {
         // screenshot of the game's own card for this save pixel for pixel.
         const val FR_FRONT = "d62339db"
         const val FR_BACK = "045996a2"
+        const val FR0_FRONT = "cbc04ab8"
+        const val FR0_BACK = "87e565c4"
         const val RS_FRONT = "57e3ba2c"
         const val RS_BACK = "d4fdd549"
         const val RS_MORE_FRONT = "0162d497"

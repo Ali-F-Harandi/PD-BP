@@ -550,6 +550,15 @@ class PcGameActivity : ComponentActivity() {
         else -> -1
     }
 
+    /** HUD > FADE WHILE WALKING: a finger brings the HUD back, but not one on a touch control. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            val at = androidx.compose.ui.geometry.Offset(ev.getX(ev.actionIndex), ev.getY(ev.actionIndex))
+            if (touchRects.none { it.contains(at) }) com.pokedaisy.app.companion.ui.HudFade.tapped()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (hudPanelOpen && !windowOpen && (event.keyCode == KeyEvent.KEYCODE_BACK || bitFor(event.keyCode) == PcCore.B)) {
             // A HUD panel over the game: BACK (or B) closes it, nothing else.

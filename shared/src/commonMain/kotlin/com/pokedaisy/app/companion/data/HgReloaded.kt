@@ -51,8 +51,11 @@ object HgReloaded {
 
     fun speciesOf(national: Int): Int = HeartfeltGold.speciesOf(national)
 
+    /** A form id's species; any other id itself. */
+    fun baseSpecies(species: Int): Int = if (species >= FIRST_FORM) data?.base(species)?.takeIf { it > 0 } ?: species else species
+
     /** [species]' National Dex number: a form's is its base species', 0 for an egg. */
-    fun nationalOf(species: Int): Int = HeartfeltGold.nationalOf(if (species >= FIRST_FORM) data?.base(species) ?: 0 else species)
+    fun nationalOf(species: Int): Int = HeartfeltGold.nationalOf(baseSpecies(species))
 
     /** Whether [read] (cart offset, length) is this hack's cart. */
     fun matches(read: (Long, Int) -> ByteArray?): Boolean {

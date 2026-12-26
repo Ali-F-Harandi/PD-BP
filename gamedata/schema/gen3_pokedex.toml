@@ -312,3 +312,9 @@ default = 0
 kotlin = 'Long'
 type = 'long'
 default = 0
+
+# The TMs before the HMs in tmhmMoves: vanilla's 50, or a CFRU hack's 120 (128 bits a species then).
+[field.tmCount]
+kotlin = 'Int'
+type = 'int'
+default = 50

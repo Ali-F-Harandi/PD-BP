@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "../core/pd_mon_art.h"
@@ -172,6 +173,25 @@ int main(int argc, char** argv) {
         if (pd_look_scan_chars(scans[r]) != ROMS[r].want) {
             printf("FAIL %s: heroes %X, want %X\n", ROMS[r].key, pd_look_scan_chars(scans[r]), ROMS[r].want);
             bad++;
+        }
+        // The scan kept in a file and read back is what the rest of the test builds from; one cut short, or another ROM's
+        // (its size), isn't read.
+        char kept[64];
+        snprintf(kept, sizeof kept, "/tmp/pd_player_look_scan_%d.bin", (int) getpid());
+        struct pd_look_scan* back = pd_look_scan_save(scans[r], kept) ? pd_look_scan_load(roms[r], sizes[r], kept) : NULL;
+        if (!back || pd_look_scan_chars(back) != pd_look_scan_chars(scans[r]) || pd_look_scan_load(roms[r], sizes[r] - 4, kept)) {
+            printf("FAIL %s: the kept scan\n", ROMS[r].key);
+            bad++;
+        }
+        struct stat st;
+        if (stat(kept, &st) != 0 || truncate(kept, st.st_size - 4) != 0 || pd_look_scan_load(roms[r], sizes[r], kept)) {
+            printf("FAIL %s: a scan cut short was read\n", ROMS[r].key);
+            bad++;
+        }
+        remove(kept);
+        if (back) {
+            pd_look_scan_free(scans[r]);
+            scans[r] = back;
         }
         // The app's art is the retail carts' and Heart and Soul's, never the hacks'.
         if (r < 8) pd_look_keep(scans[r], look);

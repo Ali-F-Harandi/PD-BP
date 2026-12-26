@@ -59,6 +59,14 @@ class RomArtTest {
         assertTrue("regionmap/hoenn.png" !in images)
     }
 
+    /** The game without the "+" patch: its own drawing of the map, its tiles, tilemap and palette all rewritten in place. */
+    @Test fun lightPlatinumOriginalSuppliesItsRegionMap() {
+        val images = composed(System.getProperty("user.home") + "/Downloads/Game ROMs & Emulation/gba/Pokemon Light Platinum (Original).gba")
+        val it = images.getValue("regionmap/light_platinum_original.png")
+        assertEquals("b7b21f8e", pixels(it))
+        assertTrue("regionmap/hoenn.png" !in images && "regionmap/light_platinum.png" !in images)
+    }
+
     /** Imperium's region map: Emerald's with markers for its new places, on Emerald's palette. */
     @Test fun imperiumSuppliesItsRegionMap() {
         val images = composed(System.getProperty("user.home") + "/Downloads/Game ROMs & Emulation/gba/Pokemon Emerald Imperium (v1.3.1).gba")

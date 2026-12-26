@@ -208,3 +208,8 @@ glyph is taller than a line). Names follow the game's own casing: `speciesName`/
 (the shared tables are title-cased; ROM-extracted hack tables already carry their casing)
 — don't `.uppercase()` names in the UI. The per-game look reads the `activeGame` global,
 which Compose can't observe, so `CompanionScreen` is keyed on `SnapshotView.game`.
+
+**Every pixel icon has a smooth twin** (2026-12-24, the user's ask; `PixelTwinsTest` fails on a new one without): one colour, a glyph in `ModernGlyph.PIXEL_TWINS`; several
+colours (`PixelArt`), `ModernArt`: a glyph in its own colours, or a drawing in the pixel one's palette where the colours say something (a move's kind, the speaker's waves). All
+by identity, so a bitmap built on the fly (`map { it.reversed() }`) needs a `val`. The glyphs in `ModernIcons.kt` are turned into C for the computers (`linux/modern/gen_icons.py`):
+only the statements it knows (`path`, `circle`, `line`, `rrect`, `rotate`), then run it. Left as pixels on purpose: copies of a game's own UI (Gen 5 battle controls, HP letters) and logos.

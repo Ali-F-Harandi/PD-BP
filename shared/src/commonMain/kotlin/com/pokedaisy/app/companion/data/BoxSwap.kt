@@ -64,6 +64,13 @@ val BOX_SWAP_LEAFGREEN_REV0 = BoxSwapFns(
     codeCrcs = listOf(0x9435DDECL, 0x05F9FBC2L, 0xF3E3F4DDL),
 )
 
+/** FireRed Reignited v2.19.5: its build's ELF (its tag builds the release byte for byte); gPokemonStoragePtr = gSaveBlock2Ptr
+ * + 4 (0x03005034). Checked headless with scripts/verify_box_swap.py. */
+val BOX_SWAP_FIRERED_REIGNITED = BoxSwapFns(
+    boxMonToMon = 0x0803FA04L, boxMonRestorePP = 0x08046100L, getBoxMonData = 0x080412ACL, storagePtr = 0x03005034L,
+    codeCrcs = listOf(0xC4503710L, 0xD50A8776L, 0xF3E3F4DDL),
+)
+
 /**
  * The swap's table for the game whose bag runs on [fields] (the same build) and whose boxes [cfg] reads, or null. Only
  * where the BOXES tab reads vanilla's boxes at the table's own storage pointer: hacks built on these games' code (their
@@ -79,16 +86,27 @@ fun boxSwapFor(fields: FieldItemFns?, cfg: NativeConfig?): BoxSwapFns? {
         // Royal Sapphire: retail Sapphire rev 1's table copied with its own flight record (fieldItemsByKind), its PC
         // code and static gPokemonStorage retail's.
         cfg === NATIVE_ROYAL_SAPPHIRE && fields.party === FIELD_ITEMS_SAPPHIRE.party -> BOX_SWAP_SAPPHIRE
-        // The second Light Platinum+ build: retail Ruby rev 0's table copied with its own FLY and flight record.
-        cfg === NATIVE_LIGHT_PLATINUM_B && fields.party === FIELD_ITEMS_PORTS["AXVE0"]?.party -> BOX_SWAP_PORTS["AXVE0"]
+        // The second Light Platinum+ build and the game without the "+": retail Ruby rev 0's table copied with its own FLY and
+        // flight record.
+        (cfg === NATIVE_LIGHT_PLATINUM_B || cfg === NATIVE_LIGHT_PLATINUM_ORIGINAL) && fields.party === FIELD_ITEMS_PORTS["AXVE0"]?.party -> BOX_SWAP_PORTS["AXVE0"]
+        fields === FIELD_ITEMS_FIRERED_REIGNITED -> BOX_SWAP_FIRERED_REIGNITED
         fields === FIELD_ITEMS_FIRERED_REV1 -> BOX_SWAP_FIRERED_REV1
         fields === FIELD_ITEMS_LEAFGREEN_REV1 -> BOX_SWAP_LEAFGREEN_REV1
         fields === FIELD_ITEMS_LEAFGREEN_REV0 -> BOX_SWAP_LEAFGREEN_REV0
         fields === FIELD_ITEMS_EMERALD -> BOX_SWAP_EMERALD
+        // The FireRed 1.0 hacks edited in place run rev 0's bag table copied with a flight record of their own
+        // (fieldItemsByKind), so it isn't the port's object any more: the same party functions, each hack checked with
+        // scripts/verify_box_swap.py.
+        cfg in BOX_SWAP_FIRERED_HACKS && fields.party != null && fields.party === FIELD_ITEMS_PORTS["BPRE0"]?.party -> BOX_SWAP_PORTS["BPRE0"]
         // The other languages and English FireRed rev 0: the table under the bag table's own key (port_field_items.py).
         else -> portKeyOf(fields)?.let { BOX_SWAP_PORTS[it] }
     }
     return fns?.takeIf { cfg.pokemonStoragePtr == it.storagePtr && it.staticStorage == (cfg.pcStorage == STATIC_PC_STORAGE) }
+}
+
+/** The FireRed 1.0 hacks edited in place whose PC moves were checked headless (scripts/verify_box_swap.py's HACKS). */
+private val BOX_SWAP_FIRERED_HACKS: List<NativeConfig> by lazy {
+    listOf(NATIVE_ULTRA_VIOLET, NATIVE_ROCKET_EDITION, NATIVE_ASH_GRAY, NATIVE_GHOST_GREY, NATIVE_PHOENIX_RED)
 }
 
 /** FIELD_ITEMS_PORTS' keys by table, by identity (the hacks on FireRed rev 0's code share BPRE0's bag table object, but

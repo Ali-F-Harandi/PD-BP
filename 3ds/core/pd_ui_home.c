@@ -130,12 +130,14 @@ static void home_shortcuts(struct pd_ui* ui, struct pd_canvas* c, const struct p
     for (int i = 0; i < capacity; i++) {
         const int x = x0 + i * (tw + HG);
         home_window(c, x, y, tw, STRIP_H);
+        // The icon in a 16 px box 3 px into the frame (at 2 it sat on the frame's inner line: an RG DS+ photo, 1.7.2 beta 5),
+        // the label's capitals a pixel under the box (pd_text_y: rows 4 to 12 of the line drawn here).
         const struct pd_art* art = ui_tab_art(tabs[i]);
-        if (art) ui_art(c, art, x + (tw - art->w) / 2, y + 2, 1);
+        if (art) ui_art(c, art, x + (tw - art->w) / 2, y + 3 + (16 - art->h) / 2, 1);
         const char* label = ui_tab_label(tabs[i]);
         int lw = pd_text_width(label);
         if (lw > tw - 6) lw = tw - 6;
-        pd_text_fit(c, x + (tw - lw) / 2, y + STRIP_H - 19, lw, label, PD_LABEL, PD_LABEL_SHADOW);
+        pd_text_fit(c, x + (tw - lw) / 2, y + STRIP_H - 18, lw, label, PD_LABEL, PD_LABEL_SHADOW);
         ui_add_hit(ui, x, y, tw, STRIP_H, HIT_HOME_SHORTCUT + tabs[i]);
     }
 }

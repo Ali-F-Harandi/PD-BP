@@ -100,7 +100,7 @@ base_env.setdefault('SDL_RENDER_DRIVER', 'software')
 def run(data, *args, extra_env=None):
     env = dict(base_env)
     if extra_env:
-        env.update(extra_env)
+        env.update({k: v for k, v in extra_env.items() if v is not None})
     r = subprocess.run([str(binary), '--data', str(data), *args], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, (args, r.returncode, r.stderr[-2000:])
     return r.stderr
@@ -313,6 +313,48 @@ with tempfile.TemporaryDirectory(prefix='pd-dual-') as td:
     run(d, str(d / 'roms/diagnostic.nds'), '--frames', '90', '--shot', str(g1), '--shot2', str(g2),
         extra_env={'POCKET_FINGER': '30:500:980'})
     assert len(unique_colors(png_pixels(g2), 0, 430)) > 8, 'a finger on the second panel did not reach it'
+
+    # 6b. UPRIGHT SCREEN (a Switch held upright in a grip; POCKET_UPRIGHT offers it here): the 1280x720 window on its side
+    # is the 720x1280 split picture turned, pixel for pixel, whichever side is up, and a finger lands where it's seen.
+    def upright(img, left):  # the window's picture as someone holding it sees it
+        w, h, bpp, rows = img
+        px = [[row[x * bpp:x * bpp + bpp] for x in range(w)] for row in rows]
+        cols = ([px[h - 1 - i][y] for i in range(h)] if left else [px[i][w - 1 - y] for i in range(h)] for y in range(w))
+        return h, w, bpp, [b''.join(c) for c in cols]
+
+    tall = {**split, 'POCKET_WINDOW': '720x1280'}
+    sideways = {'POCKET_DUAL_SCREEN': '', 'POCKET_UPRIGHT': '1', 'POCKET_WINDOW': '1280x720'}
+    held = {}
+    for name, ini in (('left', 'upright=1\n'), ('right', 'upright=2\n'), ('off', 'upright=0\n')):
+        held[name] = d / f'upright_{name}'
+        (held[name] / 'roms').mkdir(parents=True)
+        for rom in ('diagnostic.gba', 'diagnostic.nds'):
+            os.link(d / 'roms' / rom, held[name] / 'roms' / rom)
+        (held[name] / 'host.ini').write_text(ini)
+    # The gear at the right end of the companion's tab bar, and the DS's COMPANION bar left of its middle.
+    for rom, fingers in (('diagnostic.gba', ((956, 979),)), ('diagnostic.nds', ((250, 992),))):
+        def touch(turn):
+            return {'POCKET_FINGER': ','.join(f'{30 + 20 * i}:{t[0]}:{t[1]}' for i, t in enumerate(map(turn, fingers)))}
+        run(held['off'], str(held['off'] / 'roms' / rom), '--frames', '90', '--shot', str(whole), extra_env=tall)
+        untouched = png_pixels(whole)
+        run(held['off'], str(held['off'] / 'roms' / rom), '--frames', '90', '--shot', str(whole),
+            extra_env={**tall, **touch(lambda t: t)})
+        want = png_pixels(whole)
+        assert (want[0], want[1]) == (720, 1280) and want[3] != untouched[3], (rom, 'the finger did nothing to compare')
+        for side, turn in (('left', lambda t: (t[1], 1000 - t[0])), ('right', lambda t: (1000 - t[1], t[0]))):
+            log = run(held[side], str(held[side] / 'roms' / rom), '--frames', '90', '--shot', str(whole),
+                      extra_env={**sideways, **touch(turn)})
+            assert f'Upright screen: {side} side up' in log, log[-1000:]
+            img = png_pixels(whole)
+            assert (img[0], img[1]) == (1280, 720)
+            got = upright(img, side == 'left')
+            wrong = sum(a != b for a, b in zip(got[3], want[3]))
+            assert not wrong, (rom, side, 'not the upright picture turned: rows that differ', wrong)
+    # Off, or a setting left by a console where it isn't offered: the usual picture, one screen.
+    for name, env in (('off', sideways), ('left', {**sideways, 'POCKET_UPRIGHT': None})):
+        log = run(held[name], str(held[name] / 'roms/diagnostic.gba'), '--frames', '90', '--shot', str(whole), extra_env=env)
+        assert 'Upright screen' not in log and 'Dual screen' not in log, log[-1000:]
+        assert has_gba_stripes(png_pixels(whole)), 'UPRIGHT SCREEN off: the game is not on the whole window'
 
     # 7. One display and nothing asked for: one screen, and SINGLE SCREEN is not written as if the player had picked it.
     plain = d / 'plain'

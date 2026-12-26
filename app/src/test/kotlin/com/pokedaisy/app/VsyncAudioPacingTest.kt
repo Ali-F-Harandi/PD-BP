@@ -64,6 +64,35 @@ class VsyncAudioPacingTest {
         assertEquals(1.0, audio / half, 0.0005)
     }
 
+    @Test fun oneHiccupsUnderrunsCountOnceButStayingDryStillTrips() {
+        val ms = 1_000_000L
+        val burst = AudioTroubleWatch()
+        // The companion opening on an Air X: 20 underruns in under a second and a half.
+        for (i in 0 until 20) assertFalse(burst.record(i * 70 * ms))
+        // Dry all along: four episodes, within seven seconds.
+        val dry = AudioTroubleWatch()
+        val at = (0 until 1000).first { dry.record(it * 10 * ms) } * 10
+        assertTrue("tripped after $at ms", at in 4_000..7_000)
+    }
+
+    @Test fun aLowReserveIsMadeUpPastWhereItRanLow() {
+        val vsync = AudioReserve()
+        assertFalse(vsync.after(buffer / 2, buffer, vsync = true))
+        assertTrue(vsync.after(buffer * 3 / 8 - 1, buffer, vsync = true))
+        assertTrue(vsync.after(buffer * 3 / 8 + 1, buffer, vsync = true) && vsync.low)
+        assertFalse(vsync.after(buffer * 7 / 16, buffer, vsync = true) || vsync.low)
+        assertFalse(vsync.after(buffer * 3 / 8 + 1, buffer, vsync = true))   // not low again until it is
+        // The timer: on to three quarters, but pictures are only given up for the first part.
+        val timer = AudioReserve()
+        assertTrue(timer.after(0, buffer, vsync = false) && timer.low)
+        assertTrue(timer.after(buffer / 2, buffer, vsync = false))
+        assertFalse(timer.low)
+        assertFalse(timer.after(buffer * 3 / 4, buffer, vsync = false))
+        // Nothing written (FF, a clip): starts over.
+        timer.after(0, buffer, vsync = false)
+        assertFalse(timer.after(null, buffer, vsync = false) || timer.low)
+    }
+
     @Test fun troubleNeedsSeveralUnderrunsCloseTogether() {
         val w = AudioTroubleWatch(max = 4, windowNanos = 10_000_000_000L)
         val s = 1_000_000_000L

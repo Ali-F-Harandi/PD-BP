@@ -107,6 +107,10 @@ if any('_gba_' in c.name for c in a.core):
 if dolphin_license:shutil.copy2(dolphin_license,licenses/dolphin_license_name)
 # zlib: the armGBA core's, and the host's own (cover art, zipped ROMs).
 shutil.copy2(repo/'third_party/zlib/LICENSE',licenses/'zlib.txt')
+# The MODERN view's fonts, built into the program (linux/modern/modern.cmake), and stb_truetype, which draws them.
+for font in ('Nunito','AtkinsonHyperlegible'):shutil.copy2(repo/f'app/src/main/assets/fonts/LICENSE-{font}.txt',licenses/f'{font}-OFL.txt')
+shutil.copy2(repo/'linux/modern/fonts/LICENSE-NotoSansCJK.txt',licenses/'NotoSansCJK-OFL.txt')
+shutil.copy2(repo/'linux/modern/stb_truetype-LICENSE.txt',licenses/'stb_truetype.txt')
 if ds_dsperate:
     tree=repo/'third_party/dsperate-lr'
     for f in sorted(tree.rglob('*')):

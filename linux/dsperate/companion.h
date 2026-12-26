@@ -64,6 +64,16 @@ struct DsCompanion {
   std::vector<DsItem> bag;
   std::vector<DsBox> boxes; // read by ds_read_boxes, beside the party
 };
+// A Unova Town Map: rows of seven (zone, place, x, y, kind, arrival flag, what shows it) and each zone's row (-1 = none).
+struct DsMapPoints {
+  const int* rows=nullptr; size_t count=0;
+  const int* zones=nullptr; size_t zoneCount=0;
+  const int* row(size_t i) const {return rows+i*7;}
+  const int* of_zone(int zone) const {return zone>=0 && size_t(zone)<zoneCount && zones[zone]>=0?row(zones[zone]):nullptr;}
+};
+DsMapPoints ds_map_points(DsGame);
+// DsCompanion::arrivals' bit for a place of the map, -1 when nothing marks it.
+int ds_map_mark_bit(DsGame,const int* row);
 bool ds_event_flag(const DsCompanion&,unsigned flag);
 int ds_unova_month(const uint8_t* ram,size_t size,DsGame game);
 bool ds_decode_mon(const uint8_t* raw, size_t size, DsMon& mon, DsGame game=DsGame::Platinum);

@@ -161,6 +161,47 @@ object SyntheticSave {
         return (Gen3SaveFile.parse(bytes, f) as Gen3SaveFile.Parsed.Ok).save
     }
 
+    /**
+     * [demoFireRed] with a past, for the JOURNEY page: the League won twice, one legendary caught, one fought, one that got
+     * away; two Pokémon and an egg at the Day Care, one roaming (offsets: pokefirered's global.h, hall_of_fame.c).
+     */
+    fun demoJourney(): Gen3SaveFile {
+        val f = Gen3SaveFormat.FIRERED_LEAFGREEN
+        val fr = demoFireRed()
+        val sb1 = fr.saveBlock1.copyOf()
+        fun flag(id: Int) { sb1[f.flagsOff + id / 8] = (sb1[f.flagsOff + id / 8].toInt() or (1 shl (id % 8))).toByte() }
+        for (id in listOf(0x82C, 0x2BE, 0x2F3, 0x2F5) + (0x820..0x827)) flag(id)
+        for (i in 0..1) {
+            mon(5000L + i, (54321L shl 16) or 12345L, listOf(25, 133)[i], if (i == 0) 8000 else 1000, nickname = listOf("PIKACHU", "EEVEE")[i], ot = "RED").copyInto(sb1, 0x2F80 + i * 0x8C)
+            le32(sb1, 0x2F80 + i * 0x8C + 0x88, 4000)
+        }
+        le16(sb1, 0x2F80 + 0x118, 777)
+        sb1.fill(0, 0x3C98, 0x3C98 + 0x8C)
+        // struct Roamer: IVs, personality, species, HP, level, status, five contest bytes, active.
+        sb1.fill(0, 0x30D0, 0x30D0 + 0x1C)
+        le32(sb1, 0x30D0, 0x3FFFFFFF); le32(sb1, 0x30D4, 123456); le16(sb1, 0x30D8, 243); le16(sb1, 0x30DA, 120)
+        sb1[0x30DC] = 50; sb1[0x30E3] = 1
+        val bytes = file(f, Slot(57, 4, fr.saveBlock2, sb1, fr.storage), null)
+        bytes.fill(0, 28 * SECTOR, 30 * SECTOR)
+        val teams = listOf(listOf(6 to 52, 25 to 38, 131 to 45, 143 to 47, 94 to 44, 65 to 46), listOf(6 to 61, 412 to 5, 25 to 55, 143 to 57))
+        val names = mapOf(412 to "EGG", 6 to "CHARIZARD", 25 to "PIKACHU", 131 to "LAPRAS", 143 to "SNORLAX", 94 to "GENGAR", 65 to "ALAKAZAM")
+        teams.forEachIndexed { t, team -> team.forEachIndexed { i, (s, l) ->
+            val o = 28 * SECTOR + t * 120 + i * 20
+            // The second team's first is shiny: its trainer and personality cancel out.
+            le32(bytes, o, (54321L shl 16) or 12345L); le32(bytes, o + 4, if (t == 1 && i == 0) (54321L shl 16) or 12345L else 99L + i)
+            le16(bytes, o + 8, s or (l shl 9))
+            text(names.getValue(s), 10).copyInto(bytes, o + 10)
+        } }
+        for (s in 28..29) {
+            var sum = 0L
+            for (i in 0 until DATA / 4) sum += rd32(bytes, s * SECTOR + i * 4)
+            sum = sum and 0xFFFFFFFFL
+            le16(bytes, s * SECTOR + 0xFF4, (((sum shr 16) + sum) and 0xFFFF).toInt())
+            le32(bytes, s * SECTOR + 0xFF8, 0x08012025L)
+        }
+        return (Gen3SaveFile.parse(bytes, f) as Gen3SaveFile.Parsed.Ok).save
+    }
+
     /** TRADE's screenshots: [demoFireRed] with its National Dex and Sevii Islands, beside a made-up Emerald save. */
     fun demoTrade(): Pair<Gen3SaveFile, Gen3SaveFile> {
         val fr = demoFireRed()

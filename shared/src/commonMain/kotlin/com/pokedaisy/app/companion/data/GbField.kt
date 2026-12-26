@@ -195,7 +195,7 @@ sealed class GbField {
                 'S' -> GB_FIELD_RED_BLUE_ES
                 else -> null
             }
-            game.isPureRgb -> GB_FIELD_PURE_RGB
+            game.isPureRgb -> if (pureRgbV278) GB_FIELD_PURE_RGB_V278 else GB_FIELD_PURE_RGB
             game == GameKind.BROWN -> GB_FIELD_BROWN
             game == GameKind.GREEN_JP -> GB_FIELD_GREEN_LANDAR
             game == GameKind.YELLOW_LEGACY -> GB_FIELD_YELLOW_LEGACY
@@ -1193,13 +1193,8 @@ val GB_FIELD_RED_BLUE_ES = redBlueEurope(
  * Vermilion's Pokemon Center, FLY's flags taken by the loop (landed in Saffron, then walked), and the game's own FLY menu
  * landing at the same spots.
  */
-val GB_FIELD_PURE_RGB = GbField.Gen1(
-    loopAfterWait = 0x03D7, bankswitch = 0x3297, pcRoutine = 0x46B5,
-    walkCounter = 0xCFC5L, flags5 = wramx(1, 0xD738), inBattle = wramx(1, 0xD057), badges = wramx(1, 0xD35E),
-    tileset = wramx(1, 0xD36F), townsVisited = wramx(1, 0xD713), destination = wramx(1, 0xD722), flags6 = wramx(1, 0xD73A),
-    pikachuFlags = -1L, pikachuImage = -1L,
-    partyCount = wramx(1, 0xD16B), partyMoves = wramx(1, 0xD17B), curMap = wramx(1, 0xD366), grassRate = wramx(1, 0xD88F),
-    waterRate = wramx(1, 0xD8AC), wildDataPointers = 0x484A,
+val GB_FIELD_PURE_RGB = pureRgbField(
+    bankswitch = 0x3297,
     signatures = listOf(
         0x3D6L to "d721bd680635c7cdb01efa3ed7cb7728",      // OverworldLoop: rst DelayFrame, callfar GBCSetCPU2xSpeed, ...
         0x3297L to "f0b8f578cda332cda932c178",               // Bankswitch
@@ -1208,6 +1203,27 @@ val GB_FIELD_PURE_RGB = GbField.Gen1(
         0x70B2DL to "213dcd3eff22fa13d75ffa14d757",           // BuildFlyLocationsList
         0xB076AL to "214a484f060009092a666f2aea8fd8",         // LoadWildDataCommon
     ),
+)
+/** v2.7.8 of the three: the same code, Bankswitch and the town map's FLY code moved. Checked headless as v2.7.6. */
+val GB_FIELD_PURE_RGB_V278 = pureRgbField(
+    bankswitch = 0x3417,
+    signatures = listOf(
+        0x3D6L to "d721bd680635c7cdcc1ffa3ed7cb7728",      // OverworldLoop
+        0x3417L to "f0b8f578cd2334cd2934c178",               // Bankswitch
+        0xCC6AFL to "fa09c1fe04c0cd1d383e05c3c32ad5",         // OpenPokemonCenterPC
+        0x70AEFL to "7eea22d7213ad7cbde23cbfe",               // the town map's FLY pick
+        0x70B34L to "213dcd3eff22fa13d75ffa14d757",           // BuildFlyLocationsList
+        0xB076AL to "214a484f060009092a666f2aea8fd8",         // LoadWildDataCommon
+    ),
+)
+private fun pureRgbField(bankswitch: Int, signatures: List<Pair<Long, String>>) = GbField.Gen1(
+    loopAfterWait = 0x03D7, bankswitch = bankswitch, pcRoutine = 0x46B5,
+    walkCounter = 0xCFC5L, flags5 = wramx(1, 0xD738), inBattle = wramx(1, 0xD057), badges = wramx(1, 0xD35E),
+    tileset = wramx(1, 0xD36F), townsVisited = wramx(1, 0xD713), destination = wramx(1, 0xD722), flags6 = wramx(1, 0xD73A),
+    pikachuFlags = -1L, pikachuImage = -1L,
+    partyCount = wramx(1, 0xD16B), partyMoves = wramx(1, 0xD17B), curMap = wramx(1, 0xD366), grassRate = wramx(1, 0xD88F),
+    waterRate = wramx(1, 0xD8AC), wildDataPointers = 0x484A,
+    signatures = signatures,
     pcBank = 0x33,
     wildBank = 0x2C,
 )

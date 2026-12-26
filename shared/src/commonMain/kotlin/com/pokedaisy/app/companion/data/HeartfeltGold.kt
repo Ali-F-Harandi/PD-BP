@@ -56,6 +56,8 @@ object HeartfeltGold {
      * (to PECHARUNT, 1075); the newer games' forms follow. */
     const val LAST_NATIONAL = 1025
     const val NATIONAL_SHIFT = 50
+    /** Its form table, member 11 of `/a/0/2/8` (HG Reloaded's member too, laid out another way): 32 u16s a species. */
+    const val FORMS_A_SPECIES = 32
     const val LAST_NATIONAL_SPECIES = LAST_NATIONAL + NATIONAL_SHIFT
 
     /** No.[national]'s species id, or 0. */
@@ -71,6 +73,12 @@ object HeartfeltGold {
         in 494 + NATIONAL_SHIFT..LAST_NATIONAL_SPECIES -> species - NATIONAL_SHIFT
         else -> 0
     }
+
+    /** A form id's species; any other id itself. */
+    fun baseSpecies(species: Int): Int = if (species > LAST_NATIONAL_SPECIES) data?.base(species)?.takeIf { it > 0 } ?: species else species
+
+    /** [nationalOf] with a form's its species'. */
+    fun dexOf(species: Int): Int = nationalOf(baseSpecies(species))
 
     /** Whether [read] (cart offset, length) is this build's cart. */
     fun matches(read: (Long, Int) -> ByteArray?): Boolean {
@@ -95,7 +103,14 @@ object HeartfeltGold {
         val typeChart: Map<Int, Int>,
         /** (map header, walking rate, surfing rate) triples ([MAP_HEADERS_OFFSET]): WILD ENCOUNTERS puts these back. */
         val wildRates: IntArray = IntArray(0),
-    )
+        /** species shl 8 or form -> the form's own species id ([FORMS_A_SPECIES]). */
+        private val forms: Map<Int, Int> = emptyMap(),
+    ) {
+        private val bases = forms.entries.associate { (k, id) -> id to (k shr 8) }
+        fun formSpecies(species: Int, form: Int): Int = if (form == 0) species else forms[(species shl 8) or form] ?: species
+        /** A form id's base species (0: not a form). */
+        fun base(form: Int): Int = bases[form] ?: 0
+    }
 
     @Volatile var data: Data? = null
 

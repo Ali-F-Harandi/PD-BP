@@ -175,6 +175,10 @@ static const PkNdsFieldGame ORIGIN_HEARTGOLD = {
     // UI object at +0x234 runs the waiting panel's handler at +0x57C: 0x02202445 the commands, 0x02202F4D the moves
     // (0x02202955 the bag, 0x0220270D the party; a wild and a trainer battle headless).
     0x02255BAC, 0x238, 0x10, 0x234, 0x57C, 0x02202445, 0x02202F4D,
+    // The move-learning prompts (headless, a level-up with four moves known): the handler is 0 through them. The manager's
+    // u32 at +0x26C reads 9 while the forget list is up (it is also 9 in the bag and the party, whose handler is set), and the
+    // panel object's u32 at +0x508 is 0x62 while a YES / NO question waits (0 elsewhere).
+    0x26C, 9, 0x508,
 };
 
 // Black (USA / Europe, IRBO rev 0): no decomp, so from headless captures (nds_dump dumps of the field, a text box, the X
@@ -360,6 +364,20 @@ static const PkNdsFieldGame WHITE2_US = {
 };
 
 // WILD ENCOUNTERS OFF's hold: the MapHeaderData whose rates it zeroed, for which map, and their values before.
+// Pokemon Conquest (VPYT rev 0 / 1, VPYP, VPYJ): a game of its own, not Gen 4 / 5's engine (docs/DEVELOPMENT.md's "Pokemon
+// Conquest"): no overworld, no wild rates, none of the helpers above - only where it's played and what its 3D shows.
+static PkNdsFieldGame conquestGame(uint32_t moved)
+{
+    PkNdsFieldGame g {};
+    g.name = "Conquest";
+    g.gen = PK_NDS_GEN_CONQUEST;
+    g.playsLower = 1;
+    g.mapPicture = 0x020CC3C0 + moved;
+    g.session = 0x020C4D84 + moved;
+    return g;
+}
+static const PkNdsFieldGame CONQUEST = conquestGame(0), CONQUEST_JAPAN = conquestGame(0x40);
+
 static uint32_t heldData, heldMap, heldGrass, heldSurf;
 static int holding;
 
@@ -369,18 +387,22 @@ static uint32_t checkedData, checkedMap;
 static int checked;
 
 // OTHER VERSION (pk_nds_field_set_other_version): by map header id, the loaded EncounterData's slots that differ between
-// the two versions, (offset, this game's species, the other's); the frames until the next roll.
+// the two versions, (offset, this game's species, the other's); the frames until the next roll. Off, the slots are kept to
+// put this game's species back where a roll (or a state saved while it was on) left the other's: due after each change of
+// the setting and each new RAM image, done once on the field.
 struct OtherSlot { uint32_t offset; uint16_t own, other; };
 static std::unordered_map<uint32_t, std::vector<OtherSlot>> otherSlots;
-static int otherRollIn;
+static int otherRollIn, otherOn, otherBackDue;
 static uint32_t otherRng = 0x9E3779B9u;
 
-void pk_nds_field_set_other_version(const int32_t* quads, int n)
+void pk_nds_field_set_other_version(const int32_t* quads, int n, int on)
 {
     otherSlots.clear();
     for (int i = 0; i < n; i++)
         otherSlots[(uint32_t) quads[4 * i]].push_back({ (uint32_t) quads[4 * i + 1], (uint16_t) quads[4 * i + 2], (uint16_t) quads[4 * i + 3] });
     otherRollIn = 0;
+    otherOn = on;
+    otherBackDue = !on;
 }
 
 // A u16 in RAM, through the aligned word.
@@ -401,7 +423,7 @@ static void write16(uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint
 // touched (the table is that map's), and a new map loads its own table anyway.
 static void rollOtherVersion(uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t), uint32_t table, uint32_t map)
 {
-    if (otherSlots.empty() || --otherRollIn > 0) return;
+    if (!otherOn || otherSlots.empty() || --otherRollIn > 0) return;
     otherRollIn = 120;
     auto it = otherSlots.find(map);
     if (it == otherSlots.end()) return;
@@ -474,18 +496,47 @@ int pk_nds_boundless_black2(const uint8_t* rom, uint32_t romLen)
     return 0;
 }
 
+static int mainFirst = 0;
+void pk_nds_field_main_first(int on) { mainFirst = on; }
+int pk_nds_plays_lower(const PkNdsFieldGame* game) { return mainFirst && game && game->playsLower; }
+
 const PkNdsFieldGame* pk_nds_field_game_rom(const uint8_t* rom, uint32_t romLen)
 {
     if (pk_nds_origin_heartgold(rom, romLen)) return &ORIGIN_HEARTGOLD;
     if (pk_nds_boundless_black2(rom, romLen)) return &BLACK2_US;
     if (!rom || romLen < 0x20) return 0;
-    return pk_nds_field_game((const char*) rom + 0xC, rom[0x1E]);
+    char code[5];
+    pk_nds_cart_code(rom, romLen, code);
+    return pk_nds_field_game(code, rom[0x1E]);
 }
 
 static const PkNdsFieldGame* portGame(const char code[4], int revision);
 
+// US Platinum's ScriptManager_Set (RAM 0x0203E880) starts so in every cart that keeps retail's code: rev 0, 1 and 10, and
+// each hack edited in place (Renegade Platinum, Redux, the Following ones, Kaizo). One rebuilt from the source has it
+// elsewhere.
+static const uint32_t PLATINUM_PROBE = 0x3E880;
+static const uint8_t PLATINUM_PROBE_CODE[8] = { 0xF8, 0xB5, 0x05, 0x1C, 0x0E, 0x1C, 0x17, 0x1C };
+static const uint32_t REFORGED_ARM9_SIZE = 0x105E98;   // Platinum Reforged v0.7.4-beta
+
+void pk_nds_cart_code(const uint8_t* rom, uint32_t romLen, char out[5])
+{
+    memset(out, 0, 5);
+    if (!rom || romLen < 0x10) return;
+    memcpy(out, memcmp(rom + 0xC, "JAK7", 4) == 0 ? "CPUE" : (const char*) rom + 0xC, 4);
+    if (romLen < 0x30 || memcmp(out, "CPUE", 4) != 0) return;
+    const auto word = [rom](uint32_t o) {
+        return (uint32_t) (rom[o] | rom[o + 1] << 8 | rom[o + 2] << 16 | (uint32_t) rom[o + 3] << 24);
+    };
+    const uint32_t arm9 = word(0x20), probe = arm9 + PLATINUM_PROBE;
+    if (arm9 < 0x4000 || probe < arm9 || probe > romLen - 8) return;   // no ARM9, or not all of it here: as the header says
+    if (memcmp(rom + probe, PLATINUM_PROBE_CODE, 8) == 0) return;
+    out[3] = rom[0x1E] == 1 && word(0x2C) == REFORGED_ARM9_SIZE ? 'Z' : '?';
+}
+
 const PkNdsFieldGame* pk_nds_field_game(const char code[4], int revision)
 {
+    if (memcmp(code, "VPY", 3) == 0 && (code[3] == 'T' || code[3] == 'P' || code[3] == 'J')) return code[3] == 'J' ? &CONQUEST_JAPAN : &CONQUEST;
     if (memcmp(code, "CPUE", 4) == 0 && revision == 1) return &PLATINUM_US_REV1;
     if (memcmp(code, "CPUF", 4) == 0 && revision == 0) return &PLATINUM_FR;
     if ((memcmp(code, "ADAE", 4) == 0 || memcmp(code, "APAE", 4) == 0) && revision == 5) return &DIAMOND_PEARL_US;
@@ -718,6 +769,16 @@ static PkNdsFieldGame game4p(const PkNdsPort4P& r, int callSet)
     g.currentBgm = r.soundSystem + 0xBCD0C;
     g.seqPlayers = r.seqPlayer;
     g.callSet = callSet;
+    // Platinum Reforged (DsCartCode.kt's PlatinumReforged.BATTLE has the same): Black 2's engine and offsets.
+    if (memcmp(r.code, "CPUZ", 4) == 0) {
+        g.battle5Template = 0x020ED6E0;
+        g.battle5ProcSys = 0x02211D00;
+        g.offCurrentProc = BLACK2_US.offCurrentProc;
+        g.offProcWork = BLACK2_US.offProcWork;
+        g.offClient = BLACK2_US.offClient;
+        g.offAdapter = BLACK2_US.offAdapter;
+        g.offAdapterCommand = BLACK2_US.offAdapterCommand;
+    }
     return g;
 }
 
@@ -879,7 +940,12 @@ static const PkNdsFieldGame* portGame(const char code[4], int revision)
 
 static const int GEN5_OFF_VIEW = 0x54;
 static const int GEN5_OFF_SLIDE = 0x08, GEN5_OFF_PANEL = 0x58, GEN5_OFF_WAITING = 0x60;
+static const int GEN5_ACMD_SELECTING = 3;
 static const int GEN5_ACMD_PARTY = 5;
+// The party a move switches out from mid-turn (U-turn, Volt Switch, Baton Pass): the command after the faint's. On one
+// screen the touch screen never came in for it, and the player picked blind or brought it up by hand (Discord, Boundless
+// Black 2 1.1.0 on a Redmi, 1.7.2-beta.2). Read off the command order, not yet seen headless.
+static const int GEN5_ACMD_PARTY_CHANGE = 6;
 // "Will you switch your Pokémon?" after a foe faints (SHIFT style): the prompt (panel 4), then on SWITCH POKéMON the party,
 // both under this one command with the panel at 0 for the party and nothing in btlv_scd's opened screen; KEEP BATTLING
 // leaves the command ~12 frames on (headless, Black 2 on the player's state at that prompt, 2026-11-09).
@@ -903,8 +969,12 @@ static int gen5ForgetCommand;
 static int gen5ForgetGap;
 static const int GEN5_FORGET_GAP = 48;   // field reads (one a frame in the app; nds_dump makes two)
 
+// Black 2's battle screens, for its engine in a Gen 4 game (battle5Template): no menu of Gen 5's there.
+static const PkNdsGen5Touch BATTLE5_TOUCH = { nullptr, 0, {}, 0x1C4, 0xBC, 0xA4 };
+
 static const PkNdsGen5Touch* gen5Touch(const PkNdsFieldGame* g)
 {
+    if (g->battle5Template) return &BATTLE5_TOUCH;
     for (const PkNdsGen5Touch& t : GEN5_TOUCH)
         if (t.game == g) return &t;
     for (const PkNdsGen5Touch& t : ports().touch5)
@@ -966,7 +1036,13 @@ static int battleTouch(const PkNdsFieldGame* g, const PkNdsTouchRules* t, uint32
     // A battle of its own (Origin HeartGold): its commands and moves sit where HeartGold's do, so BATTLE BUTTONS press
     // them; anything else waiting for a tap (the party, a prompt) is the touch screen's.
     if (g->battleManagerPtr) {
-        if (!managedBattleInput(g, read32)) return 0;
+        if (!managedBattleInput(g, read32)) {
+            uint32_t mgr = read32(g->battleManagerPtr);
+            if (!inMainRam(mgr) || !g->offBattleStage) return 0;
+            if (read32(mgr + g->offBattleStage) == g->learnListStage) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
+            uint32_t ui = read32(mgr + g->offBattlePanels);
+            return inMainRam(ui) && read32(ui + g->offPanelPrompt) ? PK_NDS_FIELD_TOUCH : 0;
+        }
         uint32_t panels = read32(read32(g->battleManagerPtr) + g->offBattlePanels);
         uint32_t fn = inMainRam(panels) ? read32(panels + g->offPanelFn) : 0;
         return fn == g->commandsFn || fn == g->movesFn ? PK_NDS_FIELD_TOUCH_BATTLE_MENU : PK_NDS_FIELD_TOUCH;
@@ -1035,9 +1111,12 @@ static void releaseWild(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), v
     holding = 0;
 }
 
-int pk_nds_battle_margins(const PkNdsFieldGame* g) { return g && g->gen != 5; }
+// The battle running (the last pk_nds_field_state's) is on Black 2's engine in a Gen 4 game (battle5Template).
+static bool battle5Running;
 
-int pk_nds_battle_3d(const PkNdsFieldGame* g) { return g && g->gen == 5; }
+int pk_nds_battle_margins(const PkNdsFieldGame* g) { return g && !pk_nds_battle_3d(g); }
+
+int pk_nds_battle_3d(const PkNdsFieldGame* g) { return g && (g->gen == 5 || g->gen == PK_NDS_GEN_CONQUEST || (g->battle5Template && battle5Running)); }
 
 int pk_nds_battle_selecting(const PkNdsFieldGame* g) { return g && g->battleSelecting ? g->battleSelecting : PK_NDS_BATTLE_SELECTING; }
 
@@ -1047,13 +1126,13 @@ static const uint32_t NAMING_SCREEN_DISPCNT = 0x00013710;
 
 int pk_nds_field_screen_touch(const PkNdsFieldGame* g, int bits, uint32_t dispCntA)
 {
-    if (!g || g->gen == 5 || !touchRules(g)) return 0;
+    if (!g || g->gen != 0 || !touchRules(g)) return 0;
     return bits == PK_NDS_FIELD_KNOWN && dispCntA == NAMING_SCREEN_DISPCNT ? PK_NDS_FIELD_TOUCH : 0;
 }
 
 int pk_nds_field_screen_bits(int bits, bool darkTop, bool darkBottom)
 {
-    if (darkTop && !darkBottom && !(bits & (PK_NDS_FIELD_SCREEN | PK_NDS_FIELD_BATTLE))) bits |= PK_NDS_FIELD_TOUCH;
+    if (darkTop && !darkBottom && !(bits & (PK_NDS_FIELD_SCREEN | PK_NDS_FIELD_BATTLE | PK_NDS_FIELD_STAGE))) bits |= PK_NDS_FIELD_TOUCH;
     if (darkTop) bits |= PK_NDS_FIELD_DARK_TOP;
     if (darkBottom) bits |= PK_NDS_FIELD_DARK_BOTTOM;
     return bits;
@@ -1068,12 +1147,33 @@ static uint32_t gen5Proc(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), 
     return inMainRam(proc) ? proc : 0;
 }
 
-static int gen5BattleCommand(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
+// The battle proc of Black 2's engine in a Gen 4 game, from the field's child process, or 0: another child, the game's own
+// battle engine, or the moments before the engine's proc is up (its work's first word is the proc's param).
+static uint32_t battle5Proc(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), uint32_t child)
+{
+    if (!g->battle5Template || !inMainRam(child) || read32(child) != read32(g->battle5Template)) return 0;
+    uint32_t ps = read32(g->battle5ProcSys);
+    uint32_t proc = inMainRam(ps) ? read32(ps + g->offCurrentProc) : 0;
+    uint32_t main = inMainRam(proc) ? read32(proc + g->offProcWork) : 0;
+    return inMainRam(main) && read32(main) == read32(proc + 0x10) ? proc : 0;
+}
+
+static uint32_t gen5BattleProc(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
 {
     uint32_t gs = read32(g->fieldSystemPtr);
-    if (!inMainRam(gs)) return -1;
+    if (!inMainRam(gs)) return 0;
+    if (g->battle5Template) {
+        uint32_t pm = read32(gs + g->offProcessManager);
+        return inMainRam(pm) ? battle5Proc(g, read32, read32(pm + 4)) : 0;
+    }
     uint32_t proc = gen5Proc(g, read32, gs);
-    if (!proc || (int) read32(proc + g->offProcOverlay) != g->battleOverlay) return -1;
+    return proc && (int) read32(proc + g->offProcOverlay) == g->battleOverlay ? proc : 0;
+}
+
+static int gen5BattleCommand(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
+{
+    uint32_t proc = gen5BattleProc(g, read32);
+    if (!proc) return -1;
     uint32_t main = read32(proc + g->offProcWork);
     uint32_t client = inMainRam(main) ? read32(main + g->offClient) : 0;
     uint32_t adapter = inMainRam(client) ? read32(client + g->offAdapter) : 0;
@@ -1084,10 +1184,9 @@ static int gen5BattleCommand(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_
 
 int pk_nds_gen5_battle_panel(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), int out[3])
 {
-    const PkNdsGen5Touch* t = g && g->gen == 5 ? gen5Touch(g) : nullptr;
-    uint32_t gs = t ? read32(g->fieldSystemPtr) : 0;
-    uint32_t proc = inMainRam(gs) ? gen5Proc(g, read32, gs) : 0;
-    if (!proc || (int) read32(proc + g->offProcOverlay) != g->battleOverlay) return 0;
+    const PkNdsGen5Touch* t = g && (g->gen == 5 || g->battle5Template) ? gen5Touch(g) : nullptr;
+    uint32_t proc = t ? gen5BattleProc(g, read32) : 0;
+    if (!proc) return 0;
     return gen5BattlePanel(g, t, read32, proc, &out[0], &out[1], &out[2]);
 }
 
@@ -1105,14 +1204,14 @@ static int gen5BattleTouch(const PkNdsFieldGame* g, const PkNdsGen5Touch* t, uin
     gen5ForgetCommand = command;
     if (command == GEN5_ACMD_MESSAGES && panel == 4 && !inputDown) gen5ForgetAsked = 1, gen5ForgetGap = 0;
     else if (gen5ForgetAsked && panel == 0 && (inputDown || ++gen5ForgetGap <= GEN5_FORGET_GAP)) return PK_NDS_FIELD_TOUCH;
-    if (command == g->battleSelecting) {
+    if (command == GEN5_ACMD_SELECTING) {
         if (panel == 1 || panel == 2) return waiting ? PK_NDS_FIELD_TOUCH_BATTLE_MENU : 0;
         if (sub == 2 || sub == 3) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
         // Which foe to hit (panel 3, GitHub #833: Black headless in a double battle, both Pokémon's turns): no BATTLE
         // BUTTONS of ours for it, so the touch screen floats in; it read as nothing and only L2 brought it up.
         return panel >= 3 ? PK_NDS_FIELD_TOUCH : 0;
     }
-    if (command == GEN5_ACMD_PARTY) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
+    if (command == GEN5_ACMD_PARTY || command == GEN5_ACMD_PARTY_CHANGE) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
     // The switch prompt's party: after the prompt, no panel (the party's own screen, faded in - the engine waits the fade
     // out, so KEEP BATTLING's few frames never float anything in).
     if (command != GEN5_ACMD_SWITCH_ASK) gen5SwitchAsked = 0;
@@ -1433,6 +1532,7 @@ void pk_nds_field_reset_wild(void)
     pinApplied = 0;   // a new RAM image: the pin goes in again (or is found there) on the field
     pinOld.pending = 0;
     undoCount = 0;
+    otherBackDue = !otherOn;
     checkedData = checkedMap = 0;
     heldData = heldMap = heldTable = heldZone5 = 0;
     gen5SwitchAsked = gen5ForgetAsked = 0;
@@ -1517,11 +1617,12 @@ static void gen5Wild(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), void
     uint32_t w0 = read32(table), w1 = read32(table + 4);
     if (holding5 && (table != heldTable || zone != heldZone5)) holding5 = 0;   // a new zone loaded its own table
     if (wildOff) {
-        if (!holding5) {
-            heldTable = table;
-            heldZone5 = zone;
+        if (!holding5 || w0 || (w1 & 0x00FFFFFFu)) {
+            // Rates back while held are the game's: the zone's table loaded again (as in Gen 4's hold), what goes back.
             heldRates[0] = w0;
             heldRates[1] = w1 & 0x00FFFFFFu;
+            heldTable = table;
+            heldZone5 = zone;
             holding5 = 1;
         }
         checked = 0;
@@ -2060,7 +2161,7 @@ static bool battleEvolving(uint32_t (*read32)(uint32_t), uint32_t child)
 
 uint32_t pk_nds_battle_context(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
 {
-    if (!g || g->gen == 5 || g->battleManagerPtr || !g->offBattleContext) return 0;
+    if (!g || g->gen != 0 || g->battleManagerPtr || !g->offBattleContext) return 0;
     uint32_t fs = read32(g->fieldSystemPtr);
     uint32_t pm = inMainRam(fs) ? read32(fs + g->offProcessManager) : 0;
     uint32_t child = inMainRam(pm) ? read32(pm + 4) : 0;
@@ -2073,6 +2174,9 @@ uint32_t pk_nds_battle_context(const PkNdsFieldGame* g, uint32_t (*read32)(uint3
 int pk_nds_battle_command(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
 {
     if (g && g->gen == 5) return gen5BattleCommand(g, read32);
+    // Black 2's engine in a Gen 4 game: its choice as the Gen 4 command the callers know, anything else as none of theirs.
+    if (g && g->battle5Template && gen5BattleProc(g, read32))
+        return gen5BattleCommand(g, read32) == GEN5_ACMD_SELECTING ? PK_NDS_BATTLE_SELECTING : 0;
     if (g && g->battleManagerPtr) {
         uint32_t fs = read32(g->fieldSystemPtr);
         uint32_t pm = inMainRam(fs) ? read32(fs + g->offProcessManager) : 0;
@@ -2096,11 +2200,22 @@ int pk_nds_battle_command(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
     return c < 64 ? (int) c : -1;
 }
 
+// Pokemon Conquest's screens: 2 the title and its menus, 3 the map of Ransei and its kingdoms, 4 a battle, 5 / 6 a story's
+// scenes. Never the field (PK_NDS_FIELD_STAGE); but for the map, text over a picture, which EXPAND's ZOOM pulls in for.
+static int conquestState(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
+{
+    uint32_t s = read32(g->session);
+    int scene = inMainRam(s) ? (int) (read32(s) >> 8 & 15) : 0;
+    if (!pk_nds_plays_lower(g)) return PK_NDS_FIELD_KNOWN;
+    return PK_NDS_FIELD_KNOWN | (scene == 4 ? PK_NDS_FIELD_BATTLE : scene == 3 ? PK_NDS_FIELD_STAGE : PK_NDS_FIELD_STAGE | PK_NDS_FIELD_TEXT);
+}
+
 int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t),
                        int wildOff)
 {
     if (!g) return 0;
     if (g->gen == 5) return gen5FieldState(g, read32, write32, wildOff);
+    if (g->gen == PK_NDS_GEN_CONQUEST) return conquestState(g, read32);
     int bits = PK_NDS_FIELD_KNOWN;
     uint32_t fs = read32(g->fieldSystemPtr);
     if (!inMainRam(fs)) return bits;   // title screen, the intro: no overworld at all
@@ -2112,7 +2227,8 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
     const PkNdsTouchRules* touch = touchRules(g);
     if (inMainRam(child)) {
         // The battle's child process starts from gBattleApplicationTemplate (its template is copied in whole).
-        int battle = read32(child) == read32(g->battleTemplate) && !battleEvolving(read32, child);
+        battle5Running = g->battle5Template && read32(child) == read32(g->battle5Template);
+        int battle = battle5Running || (read32(child) == read32(g->battleTemplate) && !battleEvolving(read32, child));
         // WILD PIN: the battle's setup (the child's param, ShinyOdds.DsRoller's read) says wild or a trainer's
         // (BATTLE_TYPE_TRAINER, bit 0): a wild one ends the pin, its foe made by then.
         if (battle && pinApplied && write32 && pinReq.first < 0) {
@@ -2121,7 +2237,10 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
         }
         bits |= battle ? PK_NDS_FIELD_BATTLE : PK_NDS_FIELD_MENU;
         // (A top-screen page wants no touch screen: the game alone, not side by side.)
-        if (touch) bits |= battle ? battleTouch(g, touch, read32, child)
+        if (battle5Running) {
+            uint32_t proc = battle5Proc(g, read32, child);
+            if (proc) bits |= gen5BattleTouch(g, gen5Touch(g), read32, proc);
+        } else if (touch) bits |= battle ? battleTouch(g, touch, read32, child)
                          : topOnlyPage(touch, read32, child) ? PK_NDS_FIELD_TOP_ONLY
                          : PK_NDS_FIELD_TOUCH | (touchOnlyPage(touch, read32, child) ? PK_NDS_FIELD_TOUCH_ONLY : 0);
         return bits | PK_NDS_FIELD_LOCKED;
@@ -2153,6 +2272,12 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
                 heldGrass = grass;
                 heldSurf = surf;
                 holding = 1;
+            } else {
+                // Rates back while held are the game's: it loaded the map's table again (the map's id can change a frame
+                // before its table does, and the hold then began on the last map's zeros). They're what goes back, else
+                // WILD ENCOUNTERS ON put zeros back and the map stayed without wild Pokémon (players' reports, Origin
+                // HeartGold and Boundless Black 2).
+                if (grass || surf) heldGrass = grass, heldSurf = surf;
             }
             checked = 0;
             if (grass) rateWrite(g, read32, write32, data + g->offGrassRate, 0);
@@ -2177,6 +2302,11 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
         }
         // WILD PIN (Gen 4): the pinned species over the map's slots that way (pk_nds_field_set_wild_pin_writes).
         pinField4(read32, write32, data + g->offGrassRate, map);
+        // OTHER VERSION off: the other's species out of the loaded table (a pin's slots are its own until it goes).
+        if (otherBackDue && g->rateBytes && !pinApplied) {
+            ownVersionBack(read32, write32, data + g->offGrassRate, map);
+            otherBackDue = 0;
+        }
         if (holding) bits |= PK_NDS_FIELD_WILD_HELD;
         // OTHER VERSION: the loaded table (HeartGold / SoulSilver's EncounterData, its walking rate first).
         else if (g->rateBytes && !pinApplied) rollOtherVersion(read32, write32, data + g->offGrassRate, map);

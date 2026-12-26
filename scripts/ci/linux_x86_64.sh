@@ -6,7 +6,7 @@ set -euxo pipefail
 # pipes ("write jobserver: Bad file descriptor"), so its builds run without -j (GCC splits the link work itself).
 out="$1"
 tmp="$(mktemp -d)"
-make -C 3ds test-host-display test-shiny-odds test-configs-gen test-blocked test-tr test-lib-saves test-settings-game preview test-scroll
+make -C 3ds test-host-display test-shiny-odds test-party-refill test-configs-gen test-blocked test-tr test-lib-saves test-vault test-settings-game preview test-scroll
 
 cmake -S linux -B linux/build -DCMAKE_BUILD_TYPE=Release -DBUILD_LTO=OFF
 cmake --build linux/build -j4

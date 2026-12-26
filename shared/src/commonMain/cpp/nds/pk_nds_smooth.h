@@ -1,6 +1,6 @@
 #pragma once
 // DS 60 FPS: the DS games' 30 fps 3D shown at 60, an in-between scene from a halfway camera on every other frame
-// (docs/plans/ds-60fps.md). melonDS only: hooks in its GPU3D (third_party/patches/melonds-pokedaisy.patch).
+// (docs/plans/ds-60fps.md). melonDS's: hooks in its GPU3D (third_party/patches/melonds-pokedaisy.patch). DSperate's: pk_nds_dsp_smooth.h.
 
 namespace melonDS { class NDS; }
 

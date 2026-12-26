@@ -148,7 +148,8 @@ growth rates, one-byte text words `Gen1Charset.PURE`), its own icon sheet and de
 the Color's two-tone palettes (sampled headless), the DEX in its SGB palettes. No save of its own: the retail Red save converts
 through the game's updater on CONTINUE (`native-capture/boot/purergb.txt`: "Original Game", START, wCurMapTileset bit 7 cleared,
 NO to its Pallet warp, which froze headless). No EXPAND. PureGreen (`.PURE_GREEN`, 2026-12-13): `make green`, PureRed's RAM and
-tables, its own colours. docs/DEVELOPMENT.md.
+tables, its own colours. docs/DEVELOPMENT.md. v2.7.8 (2026-12-22, `pureRgbV278`, `GEN1_PURE_*_V278`): v2.7.6's RAM and tables,
+six ROM addresses moved; a next version can be mapped cart to cart the same way, no source needed.
 
 **Yellow Legacy v1.0.10 / Crystal Legacy v1.3.1 (2026-11-04)**: `GameKind.YELLOW_LEGACY` / `.CRYSTAL_LEGACY` (`isGen1` / `isCrystalFamily`), cRz-Shadows' pret forks; their
 builds (`$DECOMPS/pokeyellowlegacy` rgbds 0.6.1, `pokecrystallegacy` rgbds 0.5.2) are the patched carts byte for byte, so their .sym gives every address. Only what changed

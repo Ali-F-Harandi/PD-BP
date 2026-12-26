@@ -166,6 +166,8 @@ fun ItemIcon(
     centerArt: Boolean = false,
     /** Nearest-neighbour scaling: the item's pixels stay square when the card is not an exact multiple of them. */
     pixelated: Boolean = false,
+    /** Drawn instead once the picture turns out not to be there (no item pictures in the game, or none read from its ROM). */
+    fallback: (@Composable () -> Unit)? = null,
 ) {
     // Starts from an already-decoded icon, like SpeciesIcon.
     var bitmap by remember(asset) {
@@ -173,6 +175,7 @@ fun ItemIcon(
         mutableStateOf(id?.let { DecompIconSource.peekItem(it)?.imageBitmap() })
     }
     val gen = rememberIconGeneration()
+    var looked by remember(asset) { mutableStateOf(false) }
     LaunchedEffect(asset, gen) {
         // A Gen 3 ball (Gen3BallArt) is RomArt's file, never the bag's icon table.
         val id = asset?.takeUnless { it.startsWith(Gen3BallArt.DIR + "/") }?.substringAfterLast('/')?.substringBefore('.')?.toIntOrNull()
@@ -190,8 +193,10 @@ fun ItemIcon(
             }
         }
         loaded?.let { bitmap = it }
+        looked = true
     }
     Box(modifier = modifier.size(size)) {
+        if (bitmap == null && looked && fallback != null) fallback()
         bitmap?.let {
             val shift = if (centerArt) remember(it) { artCentreShift(it) } else null
             Image(

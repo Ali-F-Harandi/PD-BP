@@ -10,6 +10,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The longest note a player types for a report, with its NUL (the game list's typing field holds less). */
+#define PD_BUG_NOTE_MAX 400
+
 /* Where a report is going, for the game list's notices ([pd_bug_take]). */
 enum pd_bug_state { PD_BUG_IDLE, PD_BUG_SENDING, PD_BUG_SENT, PD_BUG_FAILED, PD_BUG_NO_CURL };
 
@@ -22,6 +25,7 @@ static inline bool pd_bug_crash_pending(void) { return false; }
 static inline void pd_bug_crash_asked(void) {}
 static inline void pd_bug_note_game(const char *file, const char *core) { (void)file, (void)core; }
 static inline void pd_bug_send(bool crash) { (void)crash; }
+static inline void pd_bug_send_note(bool crash, const char *note) { (void)crash, (void)note; }
 static inline enum pd_bug_state pd_bug_take(char *code, size_t len) {
   if (len)
     code[0] = 0;
@@ -46,6 +50,8 @@ void pd_bug_note_game(const char *file, const char *core);
 /* Makes the report and sends it on its own thread ([crash]: kind "crash", else "other"). The UI thread: SDL's displays and
  * controllers are read here. Does nothing while one is on its way. */
 void pd_bug_send(bool crash);
+/* [pd_bug_send] with the player's own words about it ([note], NULL or "" for none), at the top of report.txt. */
+void pd_bug_send_note(bool crash, const char *note);
 /* The finished send's state once (SENT with its code in [code], FAILED, NO_CURL), then IDLE; SENDING meanwhile. */
 enum pd_bug_state pd_bug_take(char *code, size_t len);
 /* The last code this session's reports got ("" before one). */
@@ -65,8 +71,14 @@ bool pd_bug_secret_line(const char *line);
 /* [text] with [home] (a folder's path) as "~" and [user] (a user name, 3+ letters) as "<user>": a malloc'd copy, its
  * length in *outLen. */
 char *pd_bug_redact(const char *text, size_t len, const char *home, const char *user, size_t *outLen);
+/* A typed note as the report keeps it: line breaks and tabs as spaces, other control characters dropped, the spaces
+ * at both ends trimmed, cut to [cap] - 1 bytes without splitting a UTF-8 letter. NULL is "". */
+void pd_bug_clean_note(const char *note, char *out, size_t cap);
 /* A JSON string's contents for [s] (quotes and control characters escaped), into out. */
 void pd_bug_json_escape(const char *s, char *out, size_t cap);
+/* The game a session's log says it started last ("[bug] game: <file>, core <core>", [pd_bug_note_game]'s line), for a crash
+ * report sent from the next session: the crashed one's game, not this one's. False when the log names none. */
+bool pd_bug_game_from_log(const char *log, char *file, size_t fileCap, char *core, size_t coreCap);
 
 /* A zip of stored (uncompressed) files, written as it goes: [pd_zip_open], [pd_zip_add] each file, [pd_zip_close]
  * writes the central directory. At most PD_ZIP_MAX files. */

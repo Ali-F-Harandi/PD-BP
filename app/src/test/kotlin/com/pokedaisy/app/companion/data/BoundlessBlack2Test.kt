@@ -357,6 +357,11 @@ class BoundlessBlack2Test {
         assertTrue(Gen4Dex.levelUp(GEN5_DEX_BOUNDLESS, 1255)!!.any { it.move == 181 })     // Powder Snow
         assertTrue(Gen4Dex.levelUp(GEN5_DEX_BOUNDLESS, 37)!!.none { it.move == 181 })
         assertTrue(Gen4Dex.machines(GEN5_DEX_BOUNDLESS, 1256)!!.map { it.move } != Gen4Dex.machines(GEN5_DEX_BOUNDLESS, 38)!!.map { it.move })
+        // ... and the DEX's form strip: No. 38 offers its regional form, whose page has its own types.
+        assertTrue(Gen4Dex.formsOf(GEN5_DEX_BOUNDLESS, 38).toString(), 1256 in Gen4Dex.formsOf(GEN5_DEX_BOUNDLESS, 38))
+        assertEquals(38, PokedexSource.formsOf(POKEDEX_BOUNDLESS, 38).species.first())
+        val regional = PokedexSource.entry(POKEDEX_BOUNDLESS, 38, 1256)!!
+        assertEquals(Triple(1256, 38, 15), Triple(regional.species, regional.national, regional.type1))   // Ice
         val evos = Gen4Dex.evolutions(GEN5_DEX_BOUNDLESS)!!
         assertTrue(evos.keys.none { BoundlessBlack2.isForm(it) })
         assertEquals(listOf(711), evos[710]!!.map { it.to })

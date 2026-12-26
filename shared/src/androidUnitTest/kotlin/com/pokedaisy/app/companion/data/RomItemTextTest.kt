@@ -27,6 +27,7 @@ class RomItemTextTest {
             mapOf(13 to "by 20 points", 289 to "executed last")),
         Case("Pokemon - LeafGreen Version (USA, Europe) (Rev 1).gba", GameKind.FIRERED, NATIVE_LEAFGREEN_REV1, mapOf(13 to "20 points")),
         Case("Pokemon - Emerald Version (USA, Europe).gba", GameKind.EMERALD, NATIVE_EMERALD_RETAIL, mapOf(13 to "by 20 points")),
+        Case("Pokemon RiverTeal (2026-12-07).gba", GameKind.EMERALD, NATIVE_RIVERTEAL, mapOf(13 to "by 20 points")),
         // Ruby's own wording, not Emerald's; nothing past its last item.
         Case("Pokemon - Ruby Version (USA, Europe) (Rev 1).gba", GameKind.EMERALD, NATIVE_RUBY,
             mapOf(10 to "more turns are taken", 349 to "")),
@@ -82,6 +83,7 @@ class RomItemTextTest {
         Case("Moemon Quetzal (Alpha 0.8.4 Hotfix) (English).gba", GameKind.QUETZAL, NATIVE_QUETZAL_MOEMON_V084, mapOf(28 to "by 20 points")),
         Case("Moemon Quetzal (Alpha 0.8.4 Hotfix) (Spanish).gba", GameKind.QUETZAL, NATIVE_QUETZAL_MOEMON_V084_ES, mapOf(28 to "Restaura 20 PS")),
         Case("Pokemon Unbound (v2.1.1.1) (French).gba", GameKind.UNBOUND, NATIVE_UNBOUND_FR, mapOf(13 to "Rend 20 PV")),
+        Case("Pokemon Unbound (v2.1.1.1) (German v2.1.3).gba", GameKind.UNBOUND, NATIVE_UNBOUND_DE, mapOf(13 to "20")),
         Case("Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba", GameKind.UNBOUND, NATIVE_UNBOUND_ES_ZA, mapOf(13 to "restaura 20 PS", 729 to "Dragonite")),
         Case("Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba", GameKind.UNBOUND, NATIVE_UNBOUND_ZA, mapOf(13 to "by 20 points", 729 to "Dragonite")),
         Case("Pokemon Orange Islands.gba", GameKind.ORANGE_ISLANDS, NATIVE_ORANGE_ISLANDS, mapOf(13 to "20 points")),
@@ -90,6 +92,7 @@ class RomItemTextTest {
         Case("Pokemon Clover (v1.3.3).gba", GameKind.FIRERED, NATIVE_CLOVER, mapOf(13 to "20 points")),
         Case("Pokemon Elysium (v2.5.0) (Part A).gba", GameKind.FIRERED, NATIVE_ELYSIUM_A, mapOf(13 to "20 points")),
         Case("Pokemon Elysium (v2.5.0) (Part B).gba", GameKind.FIRERED, NATIVE_ELYSIUM_B, mapOf(13 to "20 points")),
+        Case("Pokemon Phoenix Red (v2.0).gba", GameKind.FIRERED, NATIVE_PHOENIX_RED, mapOf(13 to "20 points")),
         Case("Pokemon Rhythm (v1.4.0).gba", GameKind.RHYTHM, NATIVE_RHYTHM, mapOf(13 to "20 points")),
         Case("Pokemon Rhythm (v1.6.0).gba", GameKind.RHYTHM, NATIVE_RHYTHM_V1_6_0, mapOf(13 to "20 points")),
         Case("Pokemon Rhythm (v1.7.1).gba", GameKind.RHYTHM, NATIVE_RHYTHM_V1_7_1, mapOf(13 to "20 points")),
@@ -100,6 +103,7 @@ class RomItemTextTest {
         Case("Pokemon Azoth (Beta 32) (English).gba", GameKind.AZOTH, NATIVE_AZOTH, mapOf(13 to "20")),
         Case("Pokemon Super Dark Worship (v2.0.3) (English).gba", GameKind.SUPER_DARK_WORSHIP, NATIVE_SUPER_DARK_WORSHIP, mapOf(13 to "wound medicine")),
         Case("Pokemon Ash Gray (v4.5.3).gba", GameKind.FIRERED, NATIVE_ASH_GRAY, mapOf(13 to "20 points")),
+        Case("Pokemon FireRed Reignited (v2.19.5).gba", GameKind.FIRERED, NATIVE_FIRERED_REIGNITED, mapOf(13 to "20 points")),
         // Ghost Grey's RAGECANDYBAR in FireRed's POTION slot.
         Case("Pokemon Ghost Grey (v1.0.4).gba", GameKind.FIRERED, NATIVE_GHOST_GREY, mapOf(13 to "Heals 20 HP")),
         Case("Pokemon Let's Go Pikachu.gba", GameKind.FIRERED, NATIVE_LETS_GO_PIKACHU, mapOf(13 to "Restores 20 HP")),
@@ -140,6 +144,12 @@ class RomItemTextTest {
         Case("Pokemon Journey (v1.0.4).gba", GameKind.JOURNEY, NATIVE_JOURNEY_V1_0_4, mapOf(1 to "catching wild")),
         // Petalburg Dynasty v1.9.1's POTION, as its bag shows it.
         Case("Pokemon Petalburg Dynasty (v1.9.1).gba", GameKind.PETALBURG_DYNASTY, NATIVE_PETALBURG_DYNASTY_V1_9_1, mapOf(1 to "catching wild", 28 to "20 points")),
+        // Light and Shadow's POTION, as its bag shows it.
+        Case("Pokemon Light and Shadow (v2.0.4).gba", GameKind.LIGHT_AND_SHADOW, NATIVE_LIGHT_AND_SHADOW, mapOf(28 to "20 points")),
+        // Fire of Sky's POTION, as its bag shows it.
+        Case("Pokemon Fire of Sky (v1.0.3).gba", GameKind.FIRE_OF_SKY, NATIVE_FIRE_OF_SKY, mapOf(28 to "20")),
+        // Wild Indigo's POTION, as its bag shows it.
+        Case("Pokemon Wild Indigo (v1.0.2).gba", GameKind.WILD_INDIGO, NATIVE_WILD_INDIGO, mapOf(28 to "20 points")),
         Case("Pokemon RougeRogue (v1.0.2).gba", GameKind.ROUGEROGUE, NATIVE_ROUGEROGUE, mapOf(1 to "catching wild", 28 to "Restores 20 HP")),
         // Monomyth's REPEL and ANTIDOTE, as its bag screen prints them (its own item ids, 32-byte gItems).
         Case("Pokemon Monomyth (v1.0).gba", GameKind.MONOMYTH, NATIVE_MONOMYTH, mapOf(93 to "for 100 steps", 33 to "poisoned")),

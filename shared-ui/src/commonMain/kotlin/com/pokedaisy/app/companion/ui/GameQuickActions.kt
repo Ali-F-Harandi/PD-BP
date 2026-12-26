@@ -42,6 +42,7 @@ class GameQuickActions(
         menu.onRun = ::run
         menu.onRepel = ::repel
         menu.onFly = ::flyTo
+        menu.onRoom = prefs::setQuickMenuRoom
     }
 
     override fun offered(action: QuickAction): Boolean = when (action) {
@@ -53,6 +54,7 @@ class GameQuickActions(
         QuickAction.REPEL -> REPEL_KINDS.any { items()?.canUse(it.first) == true } || extra.offered(action)
         QuickAction.WILD -> settings.wildEncountersSupported
         QuickAction.SAVE_STATE, QuickAction.LOAD_STATE, QuickAction.FF -> true
+        QuickAction.HUD -> !settings.fieldHudNotHere
         else -> extra.offered(action)
     }
 
@@ -96,6 +98,11 @@ class GameQuickActions(
                 settings.setWildEncounters(next)
                 notice(tr("WILD ENCOUNTERS") + ": " + tr(wildEncountersLabel(next)))
             }
+            QuickAction.HUD -> {
+                val on = !settings.fieldHud
+                settings.setFieldHud(on)
+                notice(tr("HUD") + ": " + tr(if (on) "ON" else "OFF"))
+            }
             QuickAction.SAVE_STATE -> hotkey(Hotkeys.Event(Hotkeys.Action.SAVE_STATE, true))
             QuickAction.LOAD_STATE -> hotkey(Hotkeys.Event(Hotkeys.Action.LOAD_STATE, true))
             QuickAction.FF -> hotkey(Hotkeys.Event(Hotkeys.Action.FF_TOGGLE, true))
@@ -126,6 +133,8 @@ class GameQuickActions(
     override fun flying() = extra.flying()
     override fun flashDark() = flash()?.dark()
     override fun turbo() = extra.turbo()
+    override fun readingAloud() = extra.readingAloud()
+    override fun hudShown() = settings.fieldHud
     override fun fastForward() = settings.ffToggled
     override fun toGame() = leave()
 

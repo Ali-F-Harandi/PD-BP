@@ -139,6 +139,19 @@ static void make_smalls(void) {
 }
 
 static void draw_small(struct pd_canvas* c, const struct small_art* art, int x0, int y0) {
+    if (c->s > 1) { // a finer canvas: each of its pixels a square
+        const int s = c->s;
+        for (int i = 0; i < SMALL * SMALL; i++) {
+            const int px = x0 + i % SMALL, py = y0 + i / SMALL;
+            const uint32_t v = art->argb[i];
+            if (!(v >> 24) || px < c->cx0 || px >= c->cx1 || py < c->cy0 || py >= c->cy1) continue;
+            for (int k = 0; k < s * s; k++) {
+                uint32_t* d = &c->px[(py * s + k / s) * c->w * s + px * s + k % s];
+                *d = pd_mix(*d, v & 0xFFFFFF, (int) (v >> 24));
+            }
+        }
+        return;
+    }
     for (int y = 0; y < SMALL; y++) {
         int py = y0 + y;
         if (py < c->cy0 || py >= c->cy1) continue;

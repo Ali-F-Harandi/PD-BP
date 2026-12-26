@@ -1,7 +1,7 @@
 // FOLLOWER's (and later PLAYER LOOK's) Pokémon, the app's MonArt.kt: each species' following sprite (32x32, two frames
 // facing south, north and west) and battle pictures, read from the player's own ROM of a hack with following Pokémon
-// (Heart and Soul, R.O.W.E., Recharged Yellow, Emerald Seaglass) and kept decoded under <dir>/look/mon/<TAG>/<national>.bin
-// in the app's layout. Nothing is bundled. Only the first 386; a 64x64 sprite whose drawing fits its bottom middle 32x32
+// (Heart and Soul, R.O.W.E., Recharged Yellow, Emerald Seaglass) and kept decoded in <dir>/look/mon/<TAG>.bin, one
+// record a species in the app's layout. Nothing is bundled. Only the first 386; a 64x64 sprite whose drawing fits its bottom middle 32x32
 // is kept cropped to that.
 #ifndef PD_MON_ART_H
 #define PD_MON_ART_H
@@ -17,7 +17,7 @@
 
 // The source [rom] is one of (its folder's name: "HNS", "ROWE", "RY", "SGL"), or NULL.
 const char* pd_mon_art_source(const uint8_t* rom, size_t size);
-// Every species of [rom] not kept yet under [dir]/look/mon; how many were kept (0 for any other ROM).
+// Every species of [rom] kept under [dir]/look/mon; how many (0 for any other ROM, or a source kept already).
 int pd_mon_art_keep(const uint8_t* rom, size_t size, const char* dir);
 // [national]'s following frames and their palette, from the first source (in the app's order) that has it.
 bool pd_mon_art_load(const char* dir, int national, uint8_t frames[PD_MON_ART_FRAMES], uint8_t pal[32]);

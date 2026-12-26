@@ -100,6 +100,20 @@ class HackPokedexTest {
         assertEquals(setOf(443), dex.caught)
     }
 
+    /** Unbound DE (v2.1.3): the same flags and save, its page's words as the game prints them. */
+    @Test
+    fun `Unbound DE - seen 4, caught 1`() {
+        val dex = state("unbound_de", NATIVE_UNBOUND_DE)
+        assertEquals(4 to 1, dex.seen.size to dex.caught.size)
+        assertEquals(setOf(443), dex.caught)
+        for (rom in listOf("German v2.1.3", "German v2.0.0")) roms("Pokemon Unbound (v2.1.1.1) ($rom).gba", GameKind.UNBOUND, POKEDEX_UNBOUND_DE) { t ->
+            assertTrue(pokedexMatchesRom(PokedexSource.reader!!, t))
+            val gible = PokedexSource.entry(t, 443)!!
+            assertEquals("Landhai", gible.category)
+            assertEquals(7 to 205, gible.heightDm to gible.weightHg)
+        }
+    }
+
     /** Orange Islands: FireRed's flags - its continue screen said POKéDEX 2 (PIKACHU and the MEWTWO it starts with). */
     @Test
     fun `Orange Islands - two caught`() {
@@ -572,8 +586,25 @@ class HackPokedexTest {
     }
 
     @Test
+    fun `Phoenix Red entries - rev 0's tables in place, its own names`() =
+        roms("Pokemon Phoenix Red (v2.0).gba", GameKind.FIRERED, POKEDEX_ULTRA_VIOLET) { t ->
+            val e = PokedexSource.entry(t, 4)!!
+            assertEquals(4, e.species)
+            assertTrue(e.abilities.isNotEmpty())
+        }
+
+    @Test
     fun `FireRed & LeafGreen+ entries - rev 0's tables moved`() =
         roms("Pokemon FireRed & LeafGreen+ (v1.5.1).gba", GameKind.FIRERED, POKEDEX_FRLG_PLUS) { t ->
+            val e = PokedexSource.entry(t, 4)!!
+            assertEquals(4, e.species)
+            assertEquals("LIZARD" to (6 to 85), e.category to (e.heightDm to e.weightHg))
+            assertTrue(e.abilities.isNotEmpty())
+        }
+
+    @Test
+    fun `FireRed Reignited entries - its own build's tables`() =
+        roms("Pokemon FireRed Reignited (v2.19.5).gba", GameKind.FIRERED, POKEDEX_FIRERED_REIGNITED) { t ->
             val e = PokedexSource.entry(t, 4)!!
             assertEquals(4, e.species)
             assertEquals("LIZARD" to (6 to 85), e.category to (e.heightDm to e.weightHg))

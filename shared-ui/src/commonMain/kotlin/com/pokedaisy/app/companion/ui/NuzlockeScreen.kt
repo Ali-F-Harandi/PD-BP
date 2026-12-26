@@ -68,7 +68,7 @@ internal fun NuzlockeScreen(area: Int, areaName: String, modifier: Modifier = Mo
                 confirm = Triple(
                     tr("{0} FAINTED?", mon.name),
                     tr("Marks {0} as out of the run, as if it had fainted.", mon.name),
-                ) { Nuzlocke.setDead(mon.personality, true, areaName) }
+                ) { Nuzlocke.setDead(mon, true, areaName) }
             })
         }
         add(groupTitle(tk("ENCOUNTERS")))
@@ -84,7 +84,7 @@ internal fun NuzlockeScreen(area: Int, areaName: String, modifier: Modifier = Mo
                     confirm = Triple(
                         tr("BRING BACK {0}?", mon.name),
                         tr("Puts {0} back in the run, for a faint that shouldn't count.", mon.name),
-                    ) { Nuzlocke.setDead(mon.personality, false) }
+                    ) { Nuzlocke.setDead(mon, false) }
                 })
             }
         }

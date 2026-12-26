@@ -235,13 +235,13 @@ static void faded_slot(struct pd_canvas* c, int x, int y, int w, int h, const st
             int sx = x + xx;
             uint32_t v = scratch[yy * w + xx];
             if (v == 0xFFFFFFFF || sx < c->cx0 || sx >= c->cx1) continue;
-            uint32_t* d = &c->px[sy * c->w + sx];
+            uint32_t* d = pd_at(c, sx, sy);
             uint32_t out = 0;
             for (int sh = 0; sh <= 16; sh += 8) {
                 uint32_t a = (v >> sh) & 0xFF, b = (*d >> sh) & 0xFF;
                 out |= ((a * alpha + b * (255 - alpha)) / 255) << sh;
             }
-            *d = out;
+            pd_put(c, sx, sy, out);
         }
     }
 }
@@ -505,17 +505,17 @@ static void art_window(struct pd_canvas* c, const struct art_geometry* a, int x,
             int sx = x + a->ox + xx;
             uint32_t v = row[xx / s];
             if (!v || sx < c->cx0 || sx >= c->cx1) continue;
-            uint32_t* d = &c->px[sy * c->w + sx];
+            const uint32_t* d = pd_at(c, sx, sy);
             if (alpha != 255) {
                 uint32_t out = 0;
                 for (int sh = 0; sh <= 16; sh += 8)
                     out |= (((v >> sh & 0xFF) * (uint32_t) alpha + (*d >> sh & 0xFF) * (255 - (uint32_t) alpha)) / 255) << sh;
-                *d = out;
+                pd_put(c, sx, sy, out);
             } else if (blend) {
                 uint32_t half = *d >> 1 & 0x7F7F7F, r = (v >> 16 & 0xFF) + (half >> 16), gr = (v >> 8 & 0xFF) + (half >> 8 & 0xFF), b = (v & 0xFF) + (half & 0xFF);
-                *d = (r > 255 ? 255 : r) << 16 | (gr > 255 ? 255 : gr) << 8 | (b > 255 ? 255 : b);
+                pd_put(c, sx, sy, (r > 255 ? 255 : r) << 16 | (gr > 255 ? 255 : gr) << 8 | (b > 255 ? 255 : b));
             } else {
-                *d = v & 0xFFFFFF;
+                pd_put(c, sx, sy, v & 0xFFFFFF);
             }
         }
     }
@@ -531,7 +531,7 @@ static void art_image(struct pd_canvas* c, const struct art_geometry* a, int x, 
         for (int xx = 0; xx < w * s; xx++) {
             int sx = x + a->ox + gx * s + xx;
             uint32_t v = img[(srcY + yy / s) * imgW + srcX + xx / s];
-            if (v && sx >= c->cx0 && sx < c->cx1) c->px[sy * c->w + sx] = v & 0xFFFFFF;
+            if (v && sx >= c->cx0 && sx < c->cx1) pd_put(c, sx, sy, v & 0xFFFFFF);
         }
     }
 }
@@ -720,7 +720,7 @@ static bool draw_cards(struct pd_canvas* c, const struct pd_game* g, const struc
     struct pd_canvas screen;
     bool up = k->num != k->den;
     // The scaled party screen as last drawn: copied when nothing it shows has changed.
-    bool cache = up && cards && c->w * c->h <= PD_UI_WIDTH * PD_UI_HEIGHT;
+    bool cache = up && cards && c->s <= 1 && c->w * c->h <= PD_UI_WIDTH * PD_UI_HEIGHT;
     uint32_t key = cache ? cards_key(c, g, art, at, k, s, selected) : 0;
     if (cache && keptOk && key == keptKey) {
         memcpy(c->px, kept, (size_t) c->w * c->h * sizeof(*kept));
@@ -739,7 +739,14 @@ static bool draw_cards(struct pd_canvas* c, const struct pd_game* g, const struc
         art_slot_at(up ? &screen : c, g, art, &a, at[i].x, at[i].y, m, m && i == selected);
     }
     cardTextsOn = false;
-    if (up) pd_card_screen_up(c->px, c->w, c->h, px, w, h, k);
+    if (up && c->s > 1) { // scaled at the units, then each drawn as a unit
+        static uint32_t* units;
+        static size_t unitsCap;
+        if (!pd_scratch(&units, &unitsCap, (size_t) c->w * c->h)) return false;
+        pd_card_screen_up(units, c->w, c->h, px, w, h, k);
+        pd_blit_units(c, 0, 0, units, c->w, c->h, c->w);
+    } else if (up)
+        pd_card_screen_up(c->px, c->w, c->h, px, w, h, k);
     // Its words in the companion's font (TEXT SIZE SMALL's capitals start a row lower in the cell than Pixel Operator's).
     const int capShift = pd_font_text_small() ? 1 : 0;
     for (int i = 0; i < cardTextCount; i++) {
@@ -1484,6 +1491,7 @@ void pd_ui_party_summary_control(struct pd_ui* ui, const struct pd_snapshot* s, 
     const struct pd_mon* mon = &s->party[ui->summarySlot];
     if (party_egg(ui, mon)) return;
     if (select) {
+        ui->summaryCenter = 0;
         if (ui->summaryInfo) ui->summaryInfo = false;
         else if (!ui_summary_learn(ui)) {
             ui->summaryInfo = true;
@@ -1492,6 +1500,7 @@ void pd_ui_party_summary_control(struct pd_ui* ui, const struct pd_snapshot* s, 
     } else if (confirm) {
         ui->summaryStats = !ui->summaryLearn && !ui->summaryInfo && !ui->summaryStats && mon->stats.valid;
         ui->summaryLearn = ui->summaryInfo = false;
+        ui->summaryCenter = 0;
     } else if (ui->summaryLearn) {
         ui->summaryLearnRow += dx;
         if (ui->summaryLearnRow < 0) ui->summaryLearnRow = 0;
@@ -1564,6 +1573,54 @@ static void native_summary_view(struct pd_ui* ui, struct pd_canvas* c, const str
     } else pd_ui_summary_page(c, &view, ui->summaryLearn ? PD_SUMMARY_LEARN : ui->summaryStats ? PD_SUMMARY_STATS : PD_SUMMARY_MOVES);
     if (view.egg) view.primary = view.secondary = NULL;
     pd_ui_summary_footer(ui, c, &view, view.primary != NULL);
+}
+
+// RELEARN A MOVE's offer (PokemonCenter.relearnableMoves): a level-up move at or below its level it doesn't know.
+static bool center_relearnable(const struct pd_game* g, const struct pd_mon* m) {
+    struct pd_level_move moves[100];
+    int n = pd_level_moves(g, m->species, moves, 100);
+    for (int i = 0; i < n; i++) {
+        if (moves[i].level > m->level || !moves[i].move) continue;
+        bool known = false;
+        for (int k = 0; k < PD_NUM_MOVES; k++) known |= m->moves[k] == moves[i].move;
+        if (!known) return true;
+    }
+    return false;
+}
+
+// POKéMON CENTER's pane (MonDetailScreen's center page): its services as buttons; FORGET A MOVE then lists the moves.
+static void center_pane(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_mon* m, int x, int y, int w,
+                        int h) {
+    char buf[40];
+    if (ui->summaryCenter == 2) {
+        pd_text_fit(c, x, y, w, pd_tr("Forget which move?"), PD_LABEL, PD_LABEL_SHADOW);
+        char whoBuf[24];
+        const char* who = mon_display_name(ui, g, m, whoBuf, sizeof whoBuf);
+        int rowH = (h - 18) / 4;
+        if (rowH > 26) rowH = 26;
+        for (int i = 0; i < PD_NUM_MOVES; i++) {
+            if (!m->moves[i]) continue;
+            int ry = y + 18 + i * rowH;
+            const char* name = pd_move_name(g, m->moves[i], buf, sizeof buf);
+            pd_trf(ui->centerAsk[i], sizeof ui->centerAsk[i], "{0} forgets {1}?", who, name, NULL, NULL);
+            ui_button(ui, c, x, ry, w, rowH - 3, name, HIT_CENTER_MOVE + i);
+        }
+        return;
+    }
+    static const struct { int bit; const char* label; int hit; } ROWS[] = {
+        { PD_CENTER_HEAL, "HEAL THE PARTY", HIT_CENTER_HEAL },
+        { PD_CENTER_RELEARN, "RELEARN A MOVE", HIT_CENTER_RELEARN },
+        { PD_CENTER_FORGET, "FORGET A MOVE", HIT_CENTER_FORGET },
+        { PD_CENTER_NICKNAME, "NICKNAME", HIT_CENTER_NICKNAME },
+    };
+    int rowH = h / 4;
+    if (rowH > 30) rowH = 30;
+    int ry = y;
+    for (size_t i = 0; i < sizeof ROWS / sizeof ROWS[0]; i++) {
+        if (!(ui->centerOffer & ROWS[i].bit)) continue;
+        ui_button(ui, c, x, ry, w, rowH - 4, ROWS[i].label, ROWS[i].hit);
+        ry += rowH;
+    }
 }
 
 static void summary_moves(const struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_mon* m, int x, int y,
@@ -1671,6 +1728,8 @@ void ui_mon_summary(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game*
                 const char* text = src->info(src->ctx, m, i);
                 pd_text_fit(c, rx, iy + i * 18, rw, text ? text : "", PD_LABEL, PD_LABEL_SHADOW);
             }
+        } else if (ui->summaryCenter) {
+            center_pane(ui, c, g, m, rx, iy, rw, ih);
         } else if (ui->summaryInfo) {
             summary_info(c, g, m, rx, iy, rw, iy + ih, true);
         } else if (ui->summaryStats && m->stats.valid) {
@@ -1717,6 +1776,17 @@ void ui_mon_summary(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game*
         ui_platinum_label(c, bx, by, bw, btnH, label);
         bx += bw + 3;
     }
+    // CENTER (POKéMON CENTER, MonDetailScreen's pink button): the Pokémon Center's services in the right half.
+    if (ui->centerOffer && !egg) {
+        const char* label = ui->summaryCenter ? "MOVES" : "CENTER";
+        int bw = pd_text_width(pd_tr("CENTER")) + 16;
+        if (pd_text_width(pd_tr("MOVES")) + 16 > bw) bw = pd_text_width(pd_tr("MOVES")) + 16;
+        if (bx + bw <= colX - 3) {
+            ui_platinum(ui, c, bx, by, bw, btnH, 0xF070A8, 0xB84078, HIT_SUMMARY_CENTER);
+            ui_platinum_label(c, bx, by, bw, btnH, label);
+            bx += bw + 3;
+        }
+    }
     // EVOLVE (TRADE EVOS, MonDetailScreen's): a Pokémon that evolves by trading evolves here, through the game's own scene.
     if (ui->summaryEvolve && ui->tab == PD_TAB_PARTY) {
         int bw = pd_text_width(pd_tr("EVOLVE")) + 16;
@@ -1759,6 +1829,18 @@ void ui_party_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g
                         ui->summarySlot >= 0 && ui->summarySlot < 6 && host->evolveTo[ui->summarySlot] > 0;
     ui->summaryHatch = host && host->quickHatchSupported && ui->settings && ui->settings->quickHatch && !s->inBattle &&
                        ui->summarySlot >= 0 && ui->summarySlot < s->partyCount && s->party[ui->summarySlot].egg;
+    ui->centerOffer = 0;
+    if (host && ui->tab == PD_TAB_PARTY && !s->inBattle && ui->summarySlot >= 0 && ui->summarySlot < s->partyCount &&
+        !s->party[ui->summarySlot].egg) {
+        const struct pd_mon* m = &s->party[ui->summarySlot];
+        if (host->healPartySupported) ui->centerOffer |= PD_CENTER_HEAL;
+        if (host->centerForgetSupported) ui->centerOffer |= PD_CENTER_FORGET;
+        if (host->centerNicknameSupported) ui->centerOffer |= PD_CENTER_NICKNAME;
+        if (host->centerRelearnSupported && center_relearnable(g, m)) ui->centerOffer |= PD_CENTER_RELEARN;
+    }
+    // HEAL alone is the quick menu's (the desktop core): the button comes with the game's other services.
+    if (!(ui->centerOffer & ~PD_CENTER_HEAL)) ui->centerOffer = 0;
+    if (!ui->centerOffer) ui->summaryCenter = 0;
     if (!ui->summaryCanSwitch || ui->summarySlot < 0) ui->summarySwitching = false;
     if (ui->summarySwitching) {
         // SWITCH (MonDetailScreen's): the party in the summary's place, a window under it saying what to do, CANCEL.
@@ -1791,16 +1873,20 @@ void ui_party_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g
 void ui_item_grid(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s) {
     int x0 = MARGIN, y0 = CONTENT_Y - 2, w = c->w - 2 * MARGIN, h = c->h - y0 - 1;
     int rows = 3;
-    static uint32_t before[PD_UI_WIDTH * PD_UI_HEIGHT];
+    static uint32_t* before;
+    static size_t beforeCap;
+    if (!pd_scratch(&before, &beforeCap, pd_area_pixels(c, c->w, c->h))) return;
     const struct pd_party_art* art = pd_party_art_for(g);
     struct window_at at[PD_PARTY_SIZE];
     struct card_scale k;
     if (art && card_grid(art->style, c, at, &k)) {
         // The cards; a Pokémon the item can't go on fades into the backdrop.
-        static uint32_t empty[PD_UI_WIDTH * PD_UI_HEIGHT];
-        memcpy(empty, c->px, (size_t) c->w * c->h * 4);
+        static uint32_t* empty;
+        static size_t emptyCap;
+        if (!pd_scratch(&empty, &emptyCap, pd_area_pixels(c, c->w, c->h))) return;
+        memcpy(empty, c->px, pd_area_pixels(c, c->w, c->h) * 4);
         struct pd_canvas back;
-        pd_canvas_init(&back, c->w, c->h, empty);
+        pd_canvas_init_scaled(&back, c->w, c->h, empty, c->s);
         if (draw_cards(&back, g, art, at, &k, s, -1, false) && draw_cards(c, g, art, at, &k, s, -1, true)) {
             for (int i = 0; i < s->partyCount && i < PD_PARTY_SIZE; i++) {
                 int x, y, cw, ch;
@@ -1809,7 +1895,7 @@ void ui_item_grid(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g
                     ui_add_hit(ui, x, y, cw, ch, HIT_ITEM_SLOT + i);
                     continue;
                 }
-                for (int yy = 0; yy < ch; yy++) memcpy(before + yy * cw, empty + (y + yy) * c->w + x, (size_t) cw * 4);
+                pd_canvas_read(&back, x, y, cw, ch, before);
                 ui_fade_rect(c, before, x, y, cw, ch, 110);
             }
             return;
@@ -1822,8 +1908,7 @@ void ui_item_grid(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g
         const struct pd_mon* m = i < s->partyCount ? &s->party[i] : NULL;
         bool ok = m && ui->itemSlots[i].ok;
         if (m && !ok)
-            for (int yy = 0; yy < ch; yy++)
-                memcpy(before + yy * cw, c->px + (y + yy) * c->w + x, (size_t) cw * 4);
+            pd_canvas_read(c, x, y, cw, ch, before);
         party_slot(ui, c, g, x, y, cw, ch, m, -1, false);
         if (m) {
             ui->hitCount--; // party_slot's own, for its summary

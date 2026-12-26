@@ -103,6 +103,32 @@ class ExpansionAutoTest {
         }
     }
 
+    /** A build nobody mapped (Super Emerald's of 2026-12-13, older than v1.8: every address moved) with v1.8's save: the same party,
+     * money and place as v1.8's own config reads in v1.8. Players send in a new build of this hack every few days. */
+    @Test fun anUnmappedBuildOfSuperEmerald() {
+        val l = load("Pokemon Super Emerald (2026-12-13 build).gba")
+        val rom = l.rom
+        assertNotNull("not read as an expansion game (${ExpansionAuto.why})", rom)
+        val reader = RomFileReader(l.bytes).withRam(FixtureMemoryReader.load("super_emerald_older"))
+        val settled = ExpansionAuto.settle(reader, rom!!, ExpansionAuto.config(rom, l.globals)!!)
+        assertTrue("the save key wasn't found", settled.keyed)
+        val saved = activeGame
+        try {
+            activeGame = GameKind.CRESTFALL
+            val mine = read(reader, settled.cfg)
+            val v18 = read(RomFileReader(load(superEmerald.rom).bytes).withRam(FixtureMemoryReader.load(superEmerald.fixture)), superEmerald.own)
+            assertEquals(6, mine.partyCount)
+            assertEquals(v18.party.take(6).map { listOf(it.species, it.level, it.maxHp) + it.moves.toList() },
+                mine.party.take(6).map { listOf(it.species, it.level, it.maxHp) + it.moves.toList() })
+            assertEquals(v18.money, mine.money)
+            assertEquals(v18.items.map { it.itemId to it.quantity }.sortedBy { it.first }, mine.items.map { it.itemId to it.quantity }.sortedBy { it.first })
+            assertEquals(v18.regionMapSectionId, mine.regionMapSectionId)
+            assertEquals("Bulbasaur", rom.text().read(reader).species[1])
+        } finally {
+            activeGame = saved
+        }
+    }
+
     @Test fun wishesOfTomorrow() = sameAsItsOwnConfig(wishes)
     @Test fun generation3Evolved() = sameAsItsOwnConfig(evolved)
     @Test fun crestfall() = sameAsItsOwnConfig(crestfall)

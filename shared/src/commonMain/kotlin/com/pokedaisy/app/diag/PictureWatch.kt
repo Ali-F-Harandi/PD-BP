@@ -16,9 +16,11 @@ import com.pokedaisy.app.companion.data.GameField
 class PictureWatch(
     private val stuckMillis: Long = STUCK_MILLIS,
     private val flatMillis: Long = FLAT_MILLIS,
+    private val gapMillis: Long = GAP_MILLIS,
 ) {
     enum class Problem { NOT_SHOWN, FLAT }
 
+    private var lastLook = 0L
     private var lastRan = -1L
     private var lastShown = -1L
     private var shownSince = 0L      // when frames last reached the screen (or the watch started)
@@ -46,6 +48,18 @@ class PictureWatch(
      * picture's colour when every sampled pixel is the same (ARGB), else null. Returns a problem the first time it's seen.
      */
     fun sample(nowMillis: Long, framesRun: Long, framesShown: Long, flat: Int?): Problem? {
+        // Nobody looked for a while: the device slept, or the app was left. The time away isn't the picture's (asleep halfway
+        // through a door's fade, it read as black for minutes the moment the game went on: PD-Y2KUPS).
+        val away = nowMillis - lastLook > gapMillis || nowMillis < lastLook
+        lastLook = nowMillis
+        if (lastRan >= 0 && away) {
+            lastRan = framesRun
+            lastShown = framesShown
+            shownSince = nowMillis
+            flatSince = if (flat != null) nowMillis else -1L
+            flatColor = flat ?: 0
+            return null
+        }
         if (lastRan < 0) {
             lastRan = framesRun
             lastShown = framesShown
@@ -83,6 +97,9 @@ class PictureWatch(
     companion object {
         const val STUCK_MILLIS = 5_000L
         const val FLAT_MILLIS = 15_000L
+
+        /** Longer than this between two looks (a few a second while the game runs), and the time isn't counted. */
+        const val GAP_MILLIS = 2_000L
 
         /** A DS game's menu page, or a screen before the overworld (HeartGold's main menu), with its touch screen lit
          * ([state] = the field read): a top screen all one colour there is the page's own. */

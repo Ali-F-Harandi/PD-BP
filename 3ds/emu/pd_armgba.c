@@ -107,7 +107,13 @@ static uint64_t load_ms(void) {
 // mixer stays on the game's thread: the New 3DS's fourth core is the companion's draw thread and EXPAND's (one render
 // worker, on the third: ctr/host.c declines the second). Fast Flash Saves stays off here: it changes four bytes of the
 // ROM as the game is loaded, before the companion has taken the ROM's SHA-1 (pd_armgba_fast_flash_saves does it after).
+// GAME CLOCK's whole hours from the device's time: armGBA sets the cartridge's clock itself every frame from its CLOCK
+// OFFSET options, read again when the frontend says an option changed.
+static char clockHours[8] = "0";
+static bool clockChanged;
+
 static const char* option_value(const char* key) {
+    if (!strcmp(key, "armgba_clock_hours")) return clockHours;
     static const struct { const char* key; const char* value; } FIXED[] = {
         { "armgba_skip_bios", "enabled" },
         { "armgba_frame_skip", "auto" },
@@ -164,7 +170,8 @@ static bool environment(unsigned cmd, void* data) {
         return v->value != NULL;
     }
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
-        *(bool*) data = false;
+        *(bool*) data = clockChanged;
+        clockChanged = false;
         return true;
     case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK:
         E.audioStatus = data ? ((const struct retro_audio_buffer_status_callback*) data)->callback : NULL;
@@ -834,6 +841,17 @@ enum pd_armgba_state pd_armgba_load_state(const char* path) {
 }
 
 // --- pk_host.h's RTC rule: a dead battery's or 12-hour clock goes back to a running 24-hour one (pkHealRtc) ---
+
+void pd_armgba_set_clock(int64_t offset) {
+    long hours = (long) ((offset >= 0 ? offset + 1800 : offset - 1800) / 3600);
+    if (hours < -23) hours = -23;
+    if (hours > 23) hours = 23;
+    char text[8];
+    snprintf(text, sizeof(text), "%ld", hours);
+    if (!strcmp(text, clockHours)) return;
+    memcpy(clockHours, text, sizeof(text));
+    clockChanged = true;
+}
 
 void pd_armgba_heal_rtc(void) {
     if (!E.loaded || !(gba->gpio.devices & HW_RTC)) return;

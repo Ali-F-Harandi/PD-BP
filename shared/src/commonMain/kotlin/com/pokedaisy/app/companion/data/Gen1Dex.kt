@@ -153,6 +153,9 @@ private val GEN1_DEX_PURE_RED = GEN1_DEX_YELLOW.copy(evosMoves = null, tmMoves =
     textFar = 0x15,   // dex_entry's text_far_end
 )
 
+/** v2.7.8: the same tables, the palettes 7 bytes later. */
+private val GEN1_DEX_PURE_RED_V278 = GEN1_DEX_PURE_RED.copy(monsterPalettes = 0x1C to 0x643C, cgbPalettes = 0x1C to 0x656C)
+
 /** Yellow Legacy v1.0.10 (its pokeyellow.sym): its own base data, pages and palettes. */
 private val GEN1_DEX_YELLOW_LEGACY = GEN1_DEX_YELLOW.copy(evosMoves = null, tmMoves = null,
     baseStats = 0x3B to 0x5272,
@@ -271,6 +274,9 @@ val POKEDEX_BROWN_V601 = POKEDEX_YELLOW.copy(speciesCount = 253, nationalCount =
 val POKEDEX_PURE_RED = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_PURE_RED)
 val POKEDEX_PURE_BLUE = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_PURE_RED.copy())
 val POKEDEX_PURE_GREEN = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_PURE_RED.copy())
+val POKEDEX_PURE_RED_V278 = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_PURE_RED_V278)
+val POKEDEX_PURE_BLUE_V278 = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_PURE_RED_V278.copy())
+val POKEDEX_PURE_GREEN_V278 = POKEDEX_YELLOW.copy(gen1 = GEN1_DEX_PURE_RED_V278.copy())
 
 fun readGen1PokedexState(r: MemoryReader, t: Gen1DexTables, tables: PokedexTables): PokedexState {
     val owned = r.readCoreMemory(t.owned, t.flagBytes)
@@ -381,10 +387,10 @@ object Gen1Dex {
 
     /**
      * The 56x56 front sprite as ARGB pixels (colour 0 clear), placed in its 7x7-tile box
-     * the way LoadUncompressedSpriteData centres it: horizontally (rounded up), bottom-aligned.
+     * the way LoadUncompressedSpriteData centres it: horizontally (rounded up), bottom-aligned. [from]: another cart than the one playing.
      */
-    fun frontPixels(t: Gen1DexTables, dex: Int): IntArray? {
-        val rom = rom ?: return null
+    fun frontPixels(t: Gen1DexTables, dex: Int, from: ByteArray? = rom): IntArray? {
+        val rom = from ?: return null
         if (!listed(t, dex)) return null
         val s = baseStatsOff(t, dex)
         val ptr = u16(rom, s + 11)

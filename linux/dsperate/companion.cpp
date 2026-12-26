@@ -181,6 +181,41 @@ void read_dex(const Ram& ram,uint32_t address,DsCompanion& out,unsigned national
   }
 }
 
+// Boundless Black 2's own block for the species it added (Gen5ExtraDex): caught, the four seen, bit n = species id n.
+void read_boundless_dex(const Ram& ram,const DsBoundless& b,DsCompanion& out){
+  constexpr unsigned SET=0x9a;
+  const auto* head=ram.at(PK_NDS_BOUNDLESS_DEX_HEADER+b.build->ramShift,8);
+  const auto* bits=ram.at(PK_NDS_BOUNDLESS_DEX_DATA+b.build->ramShift,SET*5);
+  if(!out.dexValid)return;
+  out.dexSeen.resize(DS_BOUNDLESS_LAST+1);out.dexCaught.resize(DS_BOUNDLESS_LAST+1);
+  if(!head || !bits || std::memcmp(head,"B2DEXEXT",8))return;
+  for(unsigned id=DS_BOUNDLESS_FIRST;id<=unsigned(DS_BOUNDLESS_LAST);++id){
+    const auto bit=[&](unsigned set){return (bits[set*SET+id/8]>>(id%8))&1;};
+    const bool caught=bit(0),seen=caught||bit(1)||bit(2)||bit(3)||bit(4);
+    out.dexSeen[id]=seen;out.dexCaught[id]=caught;
+    out.seenCount+=seen;out.caughtCount+=caught;
+  }
+}
+// The machines it added aren't in the save's pocket: a bit an item from 1024, one of each (Gen5Reader.boundlessMachines).
+void read_boundless_machines(const Ram& ram,const DsBoundless& b,DsCompanion& out){
+  std::vector<int> owned;
+  for(const auto& m:b.machines){
+    const auto* p=m.item<1024?nullptr:ram.at(PK_NDS_BOUNDLESS_OWNED_MACHINES+b.build->ramShift+unsigned(m.item-1024)/8,1);
+    if(p && ((*p>>((m.item-1024)%8))&1))owned.push_back(m.item);
+  }
+  std::sort(owned.begin(),owned.end());
+  for(const int item:owned)out.bag.push_back({item,1,2});
+}
+// A flag past the save's own, in the hack's banks (gen5BankFlag).
+bool boundless_flag(const Ram& ram,const DsBoundless& b,unsigned flag){
+  for(const auto& bank:PK_NDS_BOUNDLESS_FLAG_BANKS){
+    if(flag<bank.first || flag>bank.last)continue;
+    const auto* p=ram.at(bank.addr+b.build->ramShift+(flag-bank.first)/8,1);
+    return p && ((*p>>(flag%8))&1);
+  }
+  return false;
+}
+
 uint32_t unova_save(const Ram& ram,DsGame game){
   using namespace pd_ds_data;
   const uint32_t controlPtr=port?port->saveData:game==DsGame::Black?unova_saveControlPtr:
@@ -246,14 +281,7 @@ DsCompanion read_other_companion(const Ram& ram,DsGame game){
         if(ram.at(gd,field->offZone+2))out.map=u16(ram.at(gd+field->offZone,2));
       }
     }
-    const auto* zones=sequel?sequelMapZones:unovaMapZones;
-    // Boundless Black 2 has zones and a map of its own: no point of Black 2's is its place.
-    const size_t zoneCount=game==DsGame::Boundless?0:sequel?std::size(sequelMapZones):std::size(unovaMapZones);
-    if(size_t(out.map)<zoneCount&&zones[out.map]>=0){
-      const auto* points=sequel?sequelMapPoints:unovaMapPoints;
-      const auto& p=points[zones[out.map]];
-      out.mapX=p[2]/8;out.mapY=p[3]/8;
-    }
+    if(const int* p=ds_map_points(game).of_zone(out.map)){out.mapX=p[2]/8;out.mapY=p[3]/8;}
     // Gen5Reader's event-work layout (u16 vars followed by flags).
     const uint32_t flags=save+(sequel?sequel_flagsOff:unova_flagsOff);
     const size_t flagBytes=sequel?sequel_flagBytes:unova_flagBytes;
@@ -263,20 +291,48 @@ DsCompanion read_other_companion(const Ram& ram,DsGame game){
       const auto* p=ram.at(flags+n/8,1);
       return p&&((*p>>(n%8))&1);
     };
-    for(unsigned i=0;i<62;++i)if(flag(first+i))out.arrivals|=uint64_t(1)<<i;
-    if(sequel){
-      if(flag(2463))out.arrivals|=uint64_t(1)<<62;
-      if(flag(2464))out.arrivals|=uint64_t(1)<<63;
-    }else if(std::any_of(out.bag.begin(),out.bag.end(),[](const DsItem& i){return i.id==574;})){
-      out.arrivals|=uint64_t(1)<<62; // Liberty Pass
+    const auto* boundless=ds_boundless(game);
+    if(boundless){ // the flags its own map marks by, Johto's past the save's
+      for(size_t i=0;i<boundless->markFlags.size() && i<64;++i){
+        const unsigned n=unsigned(boundless->markFlags[i]);
+        if(n<flagBytes*8?flag(n):boundless_flag(ram,*boundless,n))out.arrivals|=uint64_t(1)<<i;
+      }
+    }else{
+      for(unsigned i=0;i<62;++i)if(flag(first+i))out.arrivals|=uint64_t(1)<<i;
+      if(sequel){
+        if(flag(2463))out.arrivals|=uint64_t(1)<<62;
+        if(flag(2464))out.arrivals|=uint64_t(1)<<63;
+      }else if(std::any_of(out.bag.begin(),out.bag.end(),[](const DsItem& i){return i.id==574;})){
+        out.arrivals|=uint64_t(1)<<62; // Liberty Pass
+      }
     }
     if(const auto* steps=ram.at(save+(sequel?0x2192d:unova_repelStepsOff),1))out.repelSteps=*steps;
-    // Boundless Black 2 keeps its added species' bits in a block of its own: Black 2's alone would count them unseen.
-    if(game!=DsGame::Boundless)read_dex(ram,save+(sequel?0x21400:unova_pokedexOff),out,0);
+    read_dex(ram,save+(sequel?0x21400:unova_pokedexOff),out,0);
+    if(boundless){read_boundless_dex(ram,*boundless,out);read_boundless_machines(ram,*boundless,out);}
   }else return out;
   out.valid=true;
   return out;
 }
+}
+
+DsMapPoints ds_map_points(DsGame game){
+  using namespace pd_ds_data;
+  if(const auto* b=ds_boundless(game))return {b->mapPoints.data(),b->mapPoints.size()/7,b->mapZones.data(),b->mapZones.size()};
+  if(!ds_unova(game) || game==DsGame::Boundless)return {};
+  if(ds_unova_sequel(game))return {sequelMapPoints[0],std::size(sequelMapPoints),sequelMapZones,std::size(sequelMapZones)};
+  return {unovaMapPoints[0],std::size(unovaMapPoints),unovaMapZones,std::size(unovaMapZones)};
+}
+int ds_map_mark_bit(DsGame game,const int* row){
+  const int kind=row[4],flag=row[5],shown=row[6];
+  const bool town=kind==0 || kind==3 || kind==5;
+  if(const auto* b=ds_boundless(game)){
+    const auto at=std::find(b->markFlags.begin(),b->markFlags.end(),kind==4?shown:town?flag:-1);
+    return at==b->markFlags.end() || at-b->markFlags.begin()>=64?-1:int(at-b->markFlags.begin());
+  }
+  const bool sequel=ds_unova_sequel(game);
+  if(kind==4)return !sequel || shown==2463?62:shown==2464?63:-1;
+  const int bit=town && flag>=0?flag-(sequel?2469:2480):-1;
+  return bit<64?bit:-1;
 }
 
 // Gen 4 / 5's shiny rule: the OT ID's and the personality's halves XORed under 8. An egg is never shown shiny.

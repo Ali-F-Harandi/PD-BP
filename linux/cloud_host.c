@@ -26,6 +26,7 @@
 #include "pd_games.h"
 #include "pd_sha1.h"
 #include "rom_zip.h"
+#include "shared_save.h"
 
 #define MAX_LIB 1024
 #define MAX_JOBS 64
@@ -242,6 +243,15 @@ static bool game_of(const char *rom, const char *save, struct cloud_game *g) {
     if (!rom_save_name(rom, savesDir, saveName, sizeof saveName))
       snprintf(saveName, sizeof saveName, "%s", name);
     pd_save_path_named(savesDir, rom, saveName, g->save, sizeof g->save);
+    // Played from an ALSO LOOK IN or a shared folder (run_game's rule): that file is the one to sync. A copy downloaded into
+    // the save folder would be the save from then on.
+    struct stat own;
+    char elsewhere[4200];
+    const int share = stat(g->save, &own) ? shared_save_path(rom, saveName, elsewhere, sizeof elsewhere) : 0;
+    if (share < 0)
+      return false; // there and it can't be used: the game doesn't open either
+    if (share && !stat(elsewhere, &own))
+      snprintf(g->save, sizeof g->save, "%s", elsewhere);
   }
   return true;
 }

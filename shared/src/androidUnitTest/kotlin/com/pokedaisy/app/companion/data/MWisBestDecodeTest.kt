@@ -23,6 +23,9 @@ class MWisBestDecodeTest {
     @Before fun emerald() {
         activeGame = GameKind.EMERALD
         romGameCode = ""
+        emeraldHack = null
+        randomizedRetail = null
+        resetNativeBagCache()
     }
 
     @Test

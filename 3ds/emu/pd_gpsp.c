@@ -702,6 +702,8 @@ bool pd_gpsp_write(uint32_t addr, const void* data, size_t len) {
     return true;
 }
 
+void pd_gpsp_set_clock(int64_t offset) { rtc_set_offset((s64) offset); }
+
 bool pd_gpsp_rom_write(uint32_t addr, const void* data, size_t len) {
     if (!G.loaded) return false;
     uint32_t off = addr - 0x08000000u;

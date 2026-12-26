@@ -49,10 +49,11 @@ add_executable(pd_vita_sim fake_vita.c ../main.c ../video.c ../backdrop.c ../the
     "${CPP}/pk_host.c" "${CPP}/pk_call.c" "${CPP}/pk_wide.c" "${CPP}/pk_gb_audio.c" "${CPP}/pk_cheats.c" "${CPP}/pk_gb_field.c"
     "${CPP}/pk_wide_gb.c" "${CPP}/pk_flight.c"
     "${REPO}/linux/fly.c" "${REPO}/linux/flash.c" "${REPO}/linux/flight.c" "${REPO}/linux/tm_teach.c" "${REPO}/linux/field_items.c"
-    "${REPO}/linux/gb_field.c" "${REPO}/linux/wild.c" "${REPO}/linux/hud.c" "${REPO}/linux/quick_menu.c")
+    "${REPO}/linux/gb_field.c" "${REPO}/linux/wild.c" "${REPO}/linux/hud.c" "${REPO}/linux/quick_menu.c" "${REPO}/linux/status_bar.c" "${REPO}/linux/settings_file.c"
+    "${REPO}/linux/kit_files.c" "${REPO}/third_party/mgba/src/third-party/zlib/contrib/puff/puff.c")
 target_include_directories(pd_vita_sim PRIVATE "${VITA_HEADERS}" "${REPO}/third_party/libvita2d/libvita2d/include"
     "${REPO}/third_party/mgba/include" "${REPO}/third_party/mgba/src" "${CMAKE_CURRENT_BINARY_DIR}/mgba/include"
-    "${REPO}/3ds/core" "${REPO}/linux" "${CPP}")
+    "${REPO}/3ds/core" "${REPO}/linux" "${CPP}" "${REPO}/third_party/mgba/src/third-party/zlib/contrib/puff")
 target_compile_definitions(pd_vita_sim PRIVATE M_CORE_GBA M_CORE_GB BUILD_STATIC FIXED_ROM_BUFFER PK_WIDE_NO_GUARD PK_WIDE_CACHE
     PK_WIDE_MAX_VIEW_W=400 PK_WIDE_MAX_VIEW_H=240 "PD_VERSION=\"sim\"")
 target_compile_options(pd_vita_sim PRIVATE -std=gnu11 -O2 -g -Wall -Wno-unused-parameter -Wno-deprecated-declarations)

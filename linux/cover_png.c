@@ -2,6 +2,7 @@
  * their high byte, not interlaced. */
 #include "cover_png.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -134,36 +135,94 @@ uint32_t *cover_png_read(const char *path, int *outW, int *outH) {
   return px;
 }
 
+/* Catmull-Rom, a soft enough curve to shrink a box without its lines breaking up and to enlarge a small one smoothly. */
+static float cubic(float x) {
+  x = fabsf(x);
+  return x < 1 ? (1.5f * x - 2.5f) * x * x + 1 : x < 2 ? ((-0.5f * x + 2.5f) * x - 4) * x + 2 : 0;
+}
+/* One axis of cover_scale: for each of [n] pixels over [from, from + side) of a line [len] long, where its weights start
+ * and the weights ([taps] of them). */
+static int axis(int n, float from, float side, int taps, int *first, float *weight) {
+  const float ratio = side / n, wide = ratio > 1 ? ratio : 1;
+  for (int i = 0; i < n; i++) {
+    const float at = from + (i + 0.5f) * ratio - 0.5f;
+    float sum = 0;
+    first[i] = (int)ceilf(at - 2 * wide);
+    for (int k = 0; k < taps; k++)
+      sum += weight[i * taps + k] = cubic((first[i] + k - at) / wide);
+    for (int k = 0; k < taps; k++)
+      weight[i * taps + k] /= sum;
+  }
+  return n;
+}
+bool cover_scale(const uint32_t *px, int w, int h, float x0, float y0, float side, uint32_t *out, int n) {
+  if (n <= 0 || side <= 0 || w <= 0 || h <= 0)
+    return false;
+  const float ratio = side / n;
+  const int taps = (int)ceilf(4 * (ratio > 1 ? ratio : 1)) + 1;
+  // Beside the picture is see-through where the square is wider than it, its own edge pixel where it is cut.
+  const bool padX = x0 < -0.5f || x0 + side > w + 0.5f, padY = y0 < -0.5f || y0 + side > h + 0.5f;
+  int *fx = malloc(sizeof *fx * (size_t)n * 2), *fy = fx ? fx + n : NULL;
+  float *wx = malloc(sizeof *wx * (size_t)n * (size_t)taps * 2), *wy = wx ? wx + (size_t)n * taps : NULL;
+  float *mid = malloc(sizeof *mid * (size_t)h * (size_t)n * 4); // the lines squeezed, their colours times their alpha
+  const bool ok = fx && wx && mid;
+  if (ok) {
+    axis(n, x0, side, taps, fx, wx);
+    axis(n, y0, side, taps, fy, wy);
+    for (int y = 0; y < h; y++)
+      for (int x = 0; x < n; x++) {
+        float a = 0, r = 0, g = 0, b = 0;
+        for (int k = 0; k < taps; k++) {
+          int sx = fx[x] + k;
+          if (sx < 0 || sx >= w) {
+            if (padX)
+              continue;
+            sx = sx < 0 ? 0 : w - 1;
+          }
+          const uint32_t p = px[(size_t)y * w + sx];
+          const float al = (p >> 24) * wx[x * taps + k];
+          a += al, r += al * (p >> 16 & 0xFF), g += al * (p >> 8 & 0xFF), b += al * (p & 0xFF);
+        }
+        float *m = mid + ((size_t)y * n + x) * 4;
+        m[0] = a, m[1] = r, m[2] = g, m[3] = b;
+      }
+    for (int y = 0; y < n; y++)
+      for (int x = 0; x < n; x++) {
+        float v[4] = {0};
+        for (int k = 0; k < taps; k++) {
+          int sy = fy[y] + k;
+          if (sy < 0 || sy >= h) {
+            if (padY)
+              continue;
+            sy = sy < 0 ? 0 : h - 1;
+          }
+          const float *m = mid + ((size_t)sy * n + x) * 4;
+          for (int c = 0; c < 4; c++)
+            v[c] += m[c] * wy[y * taps + k];
+        }
+        uint32_t p = 0;
+        if (v[0] > 0.5f) {
+          p = (uint32_t)(v[0] >= 255 ? 255 : v[0] + 0.5f) << 24;
+          for (int c = 1; c < 4; c++) {
+            const float q = v[c] / v[0];
+            p |= (uint32_t)(q <= 0 ? 0 : q >= 255 ? 255 : q + 0.5f) << (24 - 8 * c);
+          }
+        }
+        out[(size_t)y * n + x] = p;
+      }
+  }
+  free(fx), free(wx), free(mid);
+  return ok;
+}
+
 bool cover_png_square(const char *path, int size, uint32_t *out, bool fit) {
   int w, h;
   uint32_t *px = cover_png_read(path, &w, &h);
   if (!px)
     return false;
-  // The middle square (the box's sides cut evenly), area-averaged down (or sampled up) to size x size.
-  int side = fit ? (w > h ? w : h) : (w < h ? w : h), x0 = (w - side) / 2, y0 = (h - side) / 2;
-  for (int y = 0; y < size; y++) {
-    int sy0 = y * side / size, sy1 = (y + 1) * side / size;
-    if (sy1 <= sy0)
-      sy1 = sy0 + 1;
-    for (int x = 0; x < size; x++) {
-      int sx0 = x * side / size, sx1 = (x + 1) * side / size;
-      if (sx1 <= sx0)
-        sx1 = sx0 + 1;
-      unsigned long a = 0, r = 0, g = 0, b = 0, n = 0;
-      for (int sy = sy0; sy < sy1; sy++)
-        for (int sx = sx0; sx < sx1; sx++) {
-          int ix = x0 + sx, iy = y0 + sy;
-          uint32_t p = ix >= 0 && iy >= 0 && ix < w && iy < h ? px[(size_t)iy * w + ix] : 0;
-          unsigned long al = p >> 24;
-          a += al;
-          r += (p >> 16 & 0xFF) * al;
-          g += (p >> 8 & 0xFF) * al;
-          b += (p & 0xFF) * al;
-          n++;
-        }
-      out[y * size + x] = a ? (uint32_t)(a / n) << 24 | (uint32_t)(r / a) << 16 | (uint32_t)(g / a) << 8 | (uint32_t)(b / a) : 0;
-    }
-  }
+  // The middle square (the box's sides cut evenly), or with [fit] the whole picture inside one.
+  const int side = fit ? (w > h ? w : h) : (w < h ? w : h);
+  const bool ok = cover_scale(px, w, h, (w - side) / 2.f, (h - side) / 2.f, (float)side, out, size);
   free(px);
-  return true;
+  return ok;
 }

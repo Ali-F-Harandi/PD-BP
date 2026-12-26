@@ -65,6 +65,13 @@ DS games start the fast way. If one didn't get going the last time, the next sta
 itself, and if that one didn't either, the slowest way once. Hold `L` while a DS game starts to choose the slowest way
 yourself.
 
+If DS games run slowly for you, there's a second DS emulator to try. With a DS game open, press `+` and `-` together,
+open `DS CORE` and pick `DSPERATE`: the next DS game you open runs on it. It asks much less of the console than
+`MELONDS`, the one PokeDaisy starts with, and leaves some things out: `EXPAND` has no extra map to show, and
+`DS RESOLUTION` and `DS CPU BOOST` aren't there. It's new on the Switch and still being
+tried. Save in the game before you change it: your saves work on both, but each keeps its own save states. If a game
+doesn't get going on `DSPERATE`, the next start goes back to `MELONDS` by itself.
+
 While a DS game runs, the console runs at its boost speed, the one it uses itself while a game loads (and in handheld
 mode its graphics chip at its top handheld speed), and goes back when the game ends. It makes DS games smoother and
 uses more battery. To turn it off, put `switch_boost=0` on a line of its own in `switch/pokedaisy/DATA/host.ini`.
@@ -75,6 +82,18 @@ start draws the 3D the usual way again and the row reads N/A until the next vers
 usual way.
 
 Games' clocks (day and night, berries) follow the console's own date, time and time zone.
+
+## Playing with the console upright
+
+A grip that stands the console on its side makes its screen tall, as a phone's. Set `UPRIGHT SCREEN` to the side of the
+console that's up, `LEFT SIDE UP` or `RIGHT SIDE UP`: it's in the game list's `SETTINGS`, in the `SCREEN` group, and in
+the menu `+` and `-` open during a game. The picture turns right away, with the game in the upper half and the companion
+in the lower one, there all the time and worked by touch. A DS game has its two screens one over the other, and the
+`COMPANION` bar under the touch screen swaps it for the companion. The game list and the menus turn too.
+
+`SWAP SCREENS` trades the two halves, and `SINGLE SCREEN` leaves the lower one empty and opens the companion over the
+game. In the dock the TV gets the usual picture, and it turns again when you take the console out. The console's own
+keyboard (`SEARCH`) and its messages stay sideways.
 
 ## Controls
 

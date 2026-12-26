@@ -26,13 +26,17 @@ class HmFreeTest {
         "Pokemon - Sapphire Version (USA, Europe) (Rev 2).gba" to true,
         // Hacks that kept that code.
         "Pokemon Emerald Kaizo (v2.0).gba" to true,
+        "Pokemon RiverTeal (2026-12-07).gba" to true,
         "Pokemon Emerald Legacy (v1.1.4).gba" to true,
         "Pokemon Glazed (v9.2.0).gba" to true,
         "Pokemon Unbound (v2.1.1.1).gba" to true,
         "Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba" to true,
+        "Pokemon Unbound (v2.1.1.1) (German v2.1.3).gba" to true,
         "Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba" to true,
         "Pokemon Radical Red (v4.1).gba" to true,
         "Pokemon Ultra Violet (v1.22).gba" to true,
+        // Its checkpartymove skips a Nuzlocke run's dead Pokemon: another shape (newerBuilds below).
+        "Pokemon FireRed Reignited (v2.19.5).gba" to false,
         // gcc builds: another shape ([HmFree.locateNewer], newerBuilds below).
         "Pokemon Lazarus (v2.0).gba" to false,
         "Pokemon SoulGold (v1.1.4).gba" to false,
@@ -143,10 +147,14 @@ class HmFreeTest {
             // agbcc builds that changed the command or the Surf check.
             "Pokemon Monomyth (v1.0).gba" to "08092DF0 08d1>c046 0807E8B6 01d0>c046",
             "Pokemon Quetzal (Alpha 9.0) (English).gba" to "080DDE76 09d1>c046 080CB346 01d0>c046",
+            "Pokemon FireRed Reignited (v2.19.5).gba" to "08071456 15d1>c046 0805F0C2 01d0>c046",
             "Super Mariomon (v1.5.2 Anniversary).gba" to "080C150E 2fd0>2fe0 080B0C3E 1cd1>1ce0",
             "Pokemon Celia's Stupid Romhack (v1.1.4).gba" to "08078FD6 09d1>c046 0806886C 25d1>25e0",
             // Rules of their own: Generation 3 Evolved asks for the HM in the bag before the party (a second "nobody"
             // answer in the command). The others' two tests aren't found in these shapes. The row stays N/A in all of them.
+            // The command jumps to code of the hack's for its PARTY_SIZE; a second place asks about Surf (the party and boxes).
+            "Pokemon Clover (v1.3.3).gba" to "0806C0DA 09d1>c046 0805C85A 01d0>c046",
+            "Pokemon FireRed & LeafGreen+ (v1.5.1).gba" to "08070AE2 09d1>c046 0805FCDE 01d0>c046",
             "Pokemon Generation 3 Evolved (v1.0.26).gba" to null,
             "Pokemon Generation 3 Evolved (v1.1.6).gba" to null,
             "Pokemon Generation 3 Evolved (v1.1.7).gba" to null,

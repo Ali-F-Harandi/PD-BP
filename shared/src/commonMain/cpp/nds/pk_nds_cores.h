@@ -36,6 +36,10 @@ static inline bool pk_nds_abi_translated(void)
     X(void, run_frame, (void), ()) \
     X(uint32_t*, top, (void), ()) \
     X(uint32_t*, bottom, (void), ()) \
+    X(bool, set_top_out, (uint32_t* dst, size_t capBytes), (dst, capBytes)) \
+    X(bool, used_top_out, (void), ()) \
+    X(void, sync_top, (void), ()) \
+    X(void, set_bottom_needed, (bool needed), (needed)) \
     X(int, read_audio, (int16_t* out, int maxFrames), (out, maxFrames)) \
     X(void, set_audio_rate, (double rate), (rate)) \
     X(bool, flush_save, (void), ()) \
@@ -115,10 +119,13 @@ PK_NDS_CORE_CALLS(PK_NDS_DECLARE)
 bool pk_ndsm_init(const char* romPath, const char* savePath, int sampleRate);
 void pk_ndsm_deinit(void);
 bool pk_ndsm_active(void);
-// GAME CLOCK: melonDS's alone (pk_nds_set_clock_offset); DSperate and BananaDS keep the device's time.
+// GAME CLOCK: melonDS's and DSperate's (pk_nds_set_clock_offset hands it to both, before either starts); BananaDS keeps
+// the device's time.
 void pk_ndsm_set_clock_offset(int64_t seconds);
-// The game's own code has crashed (pk_nds_game_crashed).
+void pk_ndsd_set_clock_offset(int64_t seconds);
+// The game's own code has crashed (pk_nds_game_crashed): melonDS and DSperate say.
 int pk_ndsm_game_crashed(void);
+int pk_ndsd_game_crashed(void);
 // melonDS: the console language its firmware boots the next game with (pk_nds_set_language).
 void pk_ndsm_set_language(int language);
 // DSperate's and BananaDS's: the same, in their own generated firmware (a game that reads the chip, not the RAM copy:
@@ -143,6 +150,8 @@ void pk_ndsb_deinit(void);
 bool pk_ndsb_active(void);
 // BananaDS keeps its own copy of the field read (its library's): WILD ENCOUNTERS' rates go to it too.
 void pk_ndsb_set_wild_rates(const int32_t* triples, int n);
+// ... and which screen is the main one (pk_nds_main_first).
+void pk_ndsb_main_first(bool on);
 // ... and the HMs the bag holds, for its own NO HMS NEEDED (pk_nds_set_hm_owned).
 void pk_ndsb_set_hm_owned(uint32_t mask);
 // The HMs the bag holds as pk_nds_set_hm_owned last said (DSperate's NO HMS NEEDED, in libpokedaisy with melonDS's).

@@ -12,7 +12,7 @@ import java.io.File
 class QolCoverageReport {
     @Test fun report() {
         assumeTrue(System.getenv("QOL_REPORT") == "1")
-        val out = StringBuilder("rom\tcode\tsize\twild\ttms\ttext\thm\texpShare\tlevelCap\tbeep\tpoison\tcatch\n")
+        val out = StringBuilder("rom\tcode\tsize\twild\ttms\ttext\thm\texpShare\tlevelCap\tbeep\tpoison\tcatch\tfish\tnick\n")
         for (f in File(RETAIL_ROM_DIR).listFiles { x -> x.extension == "gba" }.orEmpty().sortedBy { it.name }) {
             if (f.length() < (1 shl 20)) continue
             val p = f.path.toPath()
@@ -22,8 +22,8 @@ class QolCoverageReport {
                 when (v) { null -> "-"; is Long -> if (v == 0L) "-" else "Y"; is List<*> -> if (v.isEmpty()) "-" else "Y${v.size}"; else -> "Y" }
             }
             val q = runCatching { QuietPatches.find(p) }.getOrNull()
-            out.append(listOf(f.name, code, f.length() shr 20, t { WildEncounters.find(p) }, t { ReusableTms.find(p) }, t { InstantText.find(p) },
-                t { HmFree.find(p) }, t { ExpShare.find(p) }, t { LevelCap.find(p) }, if (q?.beep != null) "Y" else "-", if (q?.poison != null) "Y" else "-", t { AlwaysCatch.find(p) }).joinToString("\t")).append('\n')
+            out.append(listOf(f.name, code, f.length() shr 20, t { WildEncounters.find(p) }, if (ReusableTms.alreadyReusable(p)) "own" else t { ReusableTms.find(p) }, t { InstantText.find(p) },
+                t { HmFree.find(p) }, t { ExpShare.find(p) }, t { LevelCap.find(p) }, if (q?.beep != null) "Y" else "-", if (q?.poison != null) "Y" else "-", t { AlwaysCatch.find(p) }, t { EasyFishing.find(p) }, t { SkipNicknames.find(p) }).joinToString("\t")).append('\n')
         }
         File("build").mkdirs()
         File("build/qol-coverage.tsv").writeText(out.toString())

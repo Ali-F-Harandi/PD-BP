@@ -46,6 +46,69 @@ object WildEncounters {
         /** The patch for a StandardWildEncounter at bus address [addr]; null for 0 (none known). */
         fun patch(addr: Long): InstantText.Patch? =
             if (addr == 0L) null else InstantText.Patch(listOf(InstantText.Write(addr, EXPECT, RETURN_FALSE)))
+
+        /**
+         * StandardWildEncounter found in [rom] by what it does, for a game whose switch [WildEncounters.find] doesn't know
+         * (Quetzal Alpha 9 asks a routine of its own instead, Platinum Emerald and Super Emerald inline or reorder the
+         * lines); null = none, or more than one. Its lines: the map's wild header looked up (a `bl`), compared with
+         * HEADER_NONE (0xFFFF), then gMapHeader.mapLayoutId (`ldrh rX, [rY, #0x12]`: the Battle Pike and Pyramid), in a
+         * function that uses its second argument; and a caller that passes the last step's tile (`ldrh r1, [..]` just before
+         * the `bl`) and tests the answer. SweetScentWildEncounter has the same lines but no arguments. On all 188 GBA ROMs
+         * here it's one function or none, Monomyth's three at their configs' addresses.
+         */
+        fun find(rom: Path): InstantText.Patch? {
+            val key = fileKey(rom)
+            synchronized(lock) { if (key in gates) return gates[key] }
+            val found = runCatching { withRomFile(rom) { find(FileLittleEndian(it)) } }.getOrNull()
+            synchronized(lock) { gates[key] = found }
+            return found
+        }
+
+        fun find(rom: LittleEndianReader): InstantText.Patch? {
+            val end = rom.limit() - 0x40
+            val starts = LinkedHashSet<Int>()
+            var o = 0x100
+            while (o < end) {
+                if (u16(rom, o) shr 11 == 0b01001 && pool(rom, o) == 0xFFFFL) standardWildEncounter(rom, o)?.let { starts += it }
+                o += 2
+            }
+            if (starts.isEmpty()) return null
+            val called = HashSet<Int>()
+            o = 0x10
+            while (o < end) {
+                if (u16(rom, o) shr 11 == 0b11110) {
+                    val to = call(rom, o)
+                    if (to != null && to in starts && (1..4).any { u16(rom, o - 2 * it) and 0xF807 == 0x8801 } &&
+                        (2..4).any { u16(rom, o + 2 * it) and 0xFFFE == 0x2800 }
+                    ) called += to
+                }
+                o += 2
+            }
+            val at = called.singleOrNull() ?: return null
+            return InstantText.Patch(listOf(InstantText.Write(0x08000000L + at, ByteArray(4) { rom.get(at + it) }, RETURN_FALSE)))
+        }
+
+        /** The start of the function whose HEADER_NONE is loaded at [o], if its lines are StandardWildEncounter's. */
+        private fun standardWildEncounter(rom: LittleEndianReader, o: Int): Int? {
+            if ((1..3).none { val h = u16(rom, o + 2 * it); h and 0xFFC0 == 0x4280 || h and 0xFF00 == 0x4500 }) return null
+            if ((1..13).none { u16(rom, o + 2 * it) and 0xFFC0 == 0x8A40 }) return null
+            if ((2..8).none { call(rom, o - 2 * it) != null }) return null
+            // push {r4-r7, lr} (or {r4-r6, lr}).
+            val start = (1..47).map { o - 2 * it }.firstOrNull { u16(rom, it).let { h -> h and 0xFFF0 == 0xB5F0 || h == 0xB570 } } ?: return null
+            // r1, the last step's tile, kept: `lsls rX, r1, #16`, or a plain move.
+            val keepsR1 = (1..21).any { val h = u16(rom, start + 2 * it) and 0xFFF8; h == 0x0408 || h == 0x1C08 || h == 0x0008 }
+            return start.takeIf { keepsR1 }
+        }
+
+        private fun call(rom: LittleEndianReader, at: Int): Int? {
+            val h1 = u16(rom, at)
+            val h2 = u16(rom, at + 2)
+            if (h1 shr 11 != 0b11110 || h2 shr 11 != 0b11111) return null
+            val hi = ((h1 and 0x7FF) xor 0x400) - 0x400
+            return at + 4 + (hi shl 12) + ((h2 and 0x7FF) shl 1)
+        }
+
+        private val gates = HashMap<String, InstantText.Patch?>()
     }
 
     /** Percent of wild encounters left: NORMAL (the game's), 75 / 50 / 25 %, OFF. */

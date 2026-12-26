@@ -88,6 +88,8 @@ fun ItemToastHost(
     modifier: Modifier = Modifier,
     /** A battle up ([com.pokedaisy.app.companion.data.SnapshotView.inBattle]): the bag goes on being read, no cards. */
     inBattle: Boolean = false,
+    /** Lazy reader for the current frame clock so callers can skip recomposing on every frameCounter tick. */
+    currentFrame: () -> Long = { frame },
 ) {
     val m = rememberGbaTextMetrics(1f)
     val small = rememberGbaTextMetrics(0.8f)
@@ -97,7 +99,7 @@ fun ItemToastHost(
     var previous by remember { mutableStateOf<Map<Int, Int>?>(null) }
     var ready by remember { mutableStateOf(false) }
     var previousFrame by remember { mutableStateOf(-1L) }
-    val latestFrame by rememberUpdatedState(frame)
+    val latestFrame by rememberUpdatedState(currentFrame)
     val latest by rememberUpdatedState(items)
     val battleNow by rememberUpdatedState(inBattle)
     var battleEnded by remember { mutableStateOf<kotlin.time.TimeSource.Monotonic.ValueTimeMark?>(null) }
@@ -112,7 +114,7 @@ fun ItemToastHost(
         // The game's own bag load, or a savestate's, is not an acquisition: let it settle, then take it as the baseline.
         delay(900)
         previous = itemTotals(latest).takeIf { it.isNotEmpty() }
-        previousFrame = latestFrame
+        previousFrame = latestFrame()
         ready = true
     }
     LaunchedEffect(items, connected, hasData) {
@@ -123,11 +125,12 @@ fun ItemToastHost(
         if (now.isEmpty()) return@LaunchedEffect
         val before = previous
         val beforeFrame = previousFrame
+        val nowFrame = latestFrame()
         previous = now
-        previousFrame = latestFrame
+        previousFrame = nowFrame
         if (before == null) return@LaunchedEffect
         // The game somewhere else since the last bag (any load, not only the hotkeys'): a new baseline, no cards.
-        if (!playedOn(beforeFrame, latestFrame)) return@LaunchedEffect
+        if (!playedOn(beforeFrame, nowFrame)) return@LaunchedEffect
         // No item comes into the bag in a battle, but its count read there can step back up for a sample (a player's
         // Boundless Black 2 report: a ball thrown, then "obtained"): a battle, and a moment after it, only moves the baseline.
         val sinceBattle = battleEnded?.elapsedNow()?.inWholeMilliseconds
@@ -148,8 +151,8 @@ fun ItemToastHost(
     Box(modifier) {
         AnimatedVisibility(
             visible = visible && current != null,
-            enter = fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 3 },
-            exit = fadeOut(tween(600)) + slideOutVertically(tween(600)) { it / 3 },
+            enter = (fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 3 }).unlessStill(),
+            exit = (fadeOut(tween(600)) + slideOutVertically(tween(600)) { it / 3 }).unlessStill(),
         ) {
             current?.let { ItemGainCard(it, m, small) }
         }

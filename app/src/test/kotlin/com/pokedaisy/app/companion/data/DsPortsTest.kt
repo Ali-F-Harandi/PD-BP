@@ -64,7 +64,8 @@ class DsPortsTest {
                 assertEquals(p.code, p.system, cfg.battle!!.fieldSystemPtr)
                 assertEquals(p.code, p.battleTemplate, cfg.battle!!.battleTemplate)
                 assertEquals(p.code, p.system, cfg.townMap!!.fieldSystemPtr)
-                assertEquals(p.code, us.copy(saveDataPtr = cfg.saveDataPtr, battle = cfg.battle, townMap = cfg.townMap).toString(), cfg.toString())
+                assertEquals(p.code, if (p.code == PlatinumReforged.CODE) PlatinumReforged.BATTLE else null, cfg.gen5Battle)
+                assertEquals(p.code, us.copy(saveDataPtr = cfg.saveDataPtr, battle = cfg.battle, gen5Battle = cfg.gen5Battle, townMap = cfg.townMap).toString(), cfg.toString())
             } else if (p.kind.isHgss) {
                 val cfg = gen4ConfigFor(p.kind, p.code)!!
                 val us = if (p.kind == GameKind.HEARTGOLD) GEN4_HEARTGOLD_US else GEN4_SOULSILVER_US
@@ -125,11 +126,13 @@ class DsPortsTest {
                 val n = NdsArt.readNames(rom.toOkioPath())
                 assertNotNull(p.code, n)
                 // Europe rev 10 HeartGold / SoulSilver are English (the header's E is the US build's code).
-                assertEquals(p.code, if (p.code[3] == 'E') 'E' else p.code[3], n!!.language)
+                // CPUZ (Platinum Reforged) is a code of ours for a cart under the US header.
+                val lang = if (p.code == PlatinumReforged.CODE) 'E' else p.code[3]
+                assertEquals(p.code, lang, n!!.language)
                 val bulbasaur = n.species(1)
-                val expected = mapOf('D' to "bisasam", 'F' to "bulbizarre", 'J' to "フシギダネ", 'K' to "이상해씨").getOrDefault(p.code[3], "bulbasaur")
+                val expected = mapOf('D' to "bisasam", 'F' to "bulbizarre", 'J' to "フシギダネ", 'K' to "이상해씨").getOrDefault(lang, "bulbasaur")
                 assertEquals(p.code, expected, bulbasaur?.lowercase())
-                assertEquals(p.code, mapOf('D' to "Meisterball", 'J' to "マスターボール", 'K' to "마스터볼").getOrDefault(p.code[3], "Master Ball"), n.item(1))
+                assertEquals(p.code, mapOf('D' to "Meisterball", 'J' to "マスターボール", 'K' to "마스터볼").getOrDefault(lang, "Master Ball"), n.item(1))
                 // Each cart's art goes to its own folder here, so one cart's pages never stand for another's.
                 val out = File(dir, "${p.code}-${p.revision}").apply { mkdirs() }
                 assertTrue(p.code, NdsArt.extractTo(rom.toOkioPath(), out.toOkioPath()))
@@ -143,7 +146,7 @@ class DsPortsTest {
                 // BULBASAUR's category, in the cart's language: the DEX's text banks are the cart's.
                 val seed = mapOf('E' to "Seed", 'S' to "Semilla", 'I' to "Seme", 'D' to "Samen", 'F' to "Graine", 'J' to "たね", 'K' to "씨앗")
                 val bulbasaurPage = File(out, dex).readLines().first { it.startsWith("1\t") }.split('\t')
-                assertTrue("${p.code}: ${bulbasaurPage[1]}", bulbasaurPage[1].contains(seed.getValue(p.code[3])))
+                assertTrue("${p.code}: ${bulbasaurPage[1]}", bulbasaurPage[1].contains(seed.getValue(lang)))
                 assertTrue("${p.code}: no description", bulbasaurPage[2].isNotBlank())
             }
         } finally { dir.deleteRecursively() }

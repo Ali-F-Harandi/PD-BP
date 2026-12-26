@@ -10,7 +10,7 @@ import kotlinx.datetime.toInstant
 /**
  * GAMEPLAY > GAME CLOCK (per game): the game's clock moved to a time of day ([Time]) and, in Black / White and their
  * sequels, a season ([Season]), as an offset from the device's clock ([offsetSeconds]) that the cores add to their own
- * (mGBA's wall-clock offset, melonDS's date set at boot / state load: pokedaisy_jni.c's pkSetClockOffset). The game's
+ * (mGBA's wall-clock offset, melonDS's and DSperate's date set at boot / state load: pokedaisy_jni.c's pkSetClockOffset). The game's
  * clock keeps running from there; the offset is worked out again each time the game starts, so it starts at the pick.
  */
 object GameClock {

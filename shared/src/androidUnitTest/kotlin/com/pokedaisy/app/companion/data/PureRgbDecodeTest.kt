@@ -41,6 +41,37 @@ class PureRgbDecodeTest {
         }
     }
 
+    /** v2.7.8 of the three on the same converted save (the pure*_v278* fixtures): v2.7.6's RAM, the same reads. */
+    @Test
+    fun `v2_7_8 - party, money, bag, location, dex and a wild battle, in all three`() {
+        for ((game, cfg, fixture) in listOf(
+            Triple(GameKind.PURE_RED, GEN1_PURE_RED_V278, "purered_v278"), Triple(GameKind.PURE_BLUE, GEN1_PURE_BLUE_V278, "pureblue_v278"),
+            Triple(GameKind.PURE_GREEN, GEN1_PURE_GREEN_V278, "puregreen_v278"),
+        )) {
+            activeGame = game
+            val t = readGen1Telemetry(pure(fixture), cfg)
+            assertFalse(t.inBattle)
+            assertEquals(listOf("PIKACHU", "SANDSLASH", "SNORLAX", "LAPRAS", "PIDGEOT", "RATICATE"), t.party.map { speciesName(it.species) })
+            assertEquals(listOf(182, 274, 450, 382, 300, 236), t.party.map { it.hp })
+            assertEquals(listOf("THUNDERBOLT", "THUNDER", "FILTHY SLAM", "LIGHT SCREEN"), t.party[0].moves.map { lookupMove(it).name })
+            assertEquals(999999L, t.money)
+            assertEquals(16, t.items.size)
+            assertEquals("HELIX FOSSIL", itemName(t.items[0].itemId))
+            assertEquals("VERMILION CITY", lookupLocation(t.regionMapSectionId).mapSecName)
+            assertEquals(10 to 106, t.pokedex!!.caught.size to t.pokedex!!.seen.size)
+            assertEquals(BATTLE_INPUT_NONE to -1, readGen1BattleInput(pure(fixture), cfg))
+
+            val b = readGen1Telemetry(pure("${fixture}_battle"), cfg)
+            assertTrue(b.inBattle)
+            val me = b.battleMons[BATTLE_POS_PLAYER_LEFT]
+            assertEquals(Triple("PIKACHU", 100, 182), Triple(speciesName(me.species), me.level, me.hp))
+            val foe = b.battleMons[BATTLE_POS_OPPONENT_LEFT]
+            assertEquals("CHARMANDER" to 12, speciesName(foe.species) to foe.level)
+            assertEquals(BATTLE_INPUT_MOVE_SELECT to 0, readGen1BattleInput(pure("${fixture}_battle"), cfg))
+            assertEquals(BATTLE_INPUT_ACTION_SELECT to 0, readGen1BattleInput(pure("${fixture}_battle_menu"), cfg))
+        }
+    }
+
     /** PureGreen on the same converted save (the puregreen* fixtures, captured fresh on this Mac): the same party, money, bag
      * and place, and a wild PIDGEY against the lead. */
     @Test

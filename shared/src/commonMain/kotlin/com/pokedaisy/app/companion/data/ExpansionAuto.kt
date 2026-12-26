@@ -310,7 +310,7 @@ object ExpansionAuto {
         if (count == 0) return null
         val slots = ArrayList<Int>()
         for (p in 0 until count) {
-            val cap = minOf(capacity(pockets, p * stride, stride), 64)
+            val cap = minOf(capacity(pockets, p * stride, p, stride), 64)
             val b = reader.readCoreMemory(u32le(pockets, p * stride), cap * 4)
             // Up to the first empty slot: the games keep a pocket packed, and a retail save loaded in a hack whose pocket
             // is longer leaves junk past its last item.
@@ -335,16 +335,24 @@ object ExpansionAuto {
     /**
      * A pocket's record in gBagPockets: `{ ItemSlot *, u8 capacity }` 8 bytes apart, its slots in SaveBlock1; or from
      * expansion 1.18 12 bytes apart, with a second pointer in between, the first one's capacity as a u16 at +8 and at +10
-     * both's together in the low 10 bits, the pocket's own number above. A pocket can sit outside SaveBlock1 there (the
-     * TMs), so the numbers in order are what tells the table.
+     * both's together in the low 10 bits, the pocket's own number above; 1.18's first builds have that u16 at +4 of the
+     * 8-byte record. A pocket can sit outside SaveBlock1 there (the TMs), so the numbers in order are what tells the table.
      */
     private fun isPocket(b: ByteArray, at: Int, index: Int, stride: Int, sb1: Long): Boolean {
         val slots = u32le(b, at)
         if (stride == 12 && (u16le(b, at + 10) ushr 10 != index || slots % 4 != 0L || !isEwram(slots))) return false
-        return (slots in sb1 until sb1 + SAVE_BLOCK1_SPAN || (stride == 12 && index > 0)) && capacity(b, at, stride) >= 1
+        val anywhere = index > 0 && (stride == 12 || numbered(b, at, index) && slots % 4 == 0L && isEwram(slots))
+        return (slots in sb1 until sb1 + SAVE_BLOCK1_SPAN || anywhere) && capacity(b, at, index, stride) >= 1
     }
 
-    private fun capacity(b: ByteArray, at: Int, stride: Int): Int = if (stride == 8) b[at + 4].toInt() and 0xFF else u16le(b, at + 8) and 0x3FF
+    /** An 8-byte record with its pocket's number over the capacity (the older ones' u8 has nothing there). */
+    private fun numbered(b: ByteArray, at: Int, index: Int): Boolean = u16le(b, at + 4) ushr 10 == index
+
+    private fun capacity(b: ByteArray, at: Int, index: Int, stride: Int): Int = when {
+        stride != 8 -> u16le(b, at + 8) and 0x3FF
+        numbered(b, at, index) -> u16le(b, at + 4) and 0x3FF
+        else -> b[at + 4].toInt() and 0xFF
+    }
 
     private fun countPockets(b: ByteArray, at: Int, stride: Int, sb1: Long): Int =
         (0 until MAX_POCKETS).takeWhile { at + (it + 1) * stride <= b.size && isPocket(b, at + it * stride, it, stride, sb1) }.size
@@ -359,8 +367,8 @@ object ExpansionAuto {
         while (at + 5 * stride <= ram.size) {
             val n = if (isPocket(ram, at, 0, stride, sb1)) countPockets(ram, at, stride, sb1) else 0
             if (n >= 5) {
-                if (stride == 12) return 0x02000000L + at
-                val spans = (0 until n).map { u32le(ram, at + it * 8) to capacity(ram, at + it * 8, 8) * 4L }.sortedBy { it.first }
+                if (stride == 12 || (0 until n).all { numbered(ram, at + it * 8, it) }) return 0x02000000L + at
+                val spans = (0 until n).map { u32le(ram, at + it * 8) to capacity(ram, at + it * 8, it, 8) * 4L }.sortedBy { it.first }
                 val apart = spans.zipWithNext().all { (a, b) -> b.first >= a.first + a.second }
                 if (apart && spans.last().first + spans.last().second - spans.first().first <= 0x1000) return 0x02000000L + at
             }

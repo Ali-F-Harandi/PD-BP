@@ -330,96 +330,103 @@ const char* pd_mon_art_source(const uint8_t* rom, size_t size) {
     return reader_of(&r, &rd) ? TAGS[rd.src] : NULL;
 }
 
-static void folder(const char* dir, char* out, size_t outSize, const char* tag) {
-    mkdir(dir, 0755);
-    snprintf(out, outSize, "%s/look", dir);
-    mkdir(out, 0755);
-    snprintf(out, outSize, "%s/look/mon", dir);
-    mkdir(out, 0755);
-    if (tag) {
-        snprintf(out, outSize, "%s/look/mon/%s", dir, tag);
-        mkdir(out, 0755);
-    }
+// ---- kept art ----
+
+// One file a source, every species' record at its place, all zeros where the source has none: hundreds of small files took
+// a card with large clusters many times their size.
+#define PACK_SIZE ((long) PD_MON_ART_LAST * PD_MON_ART_SIZE)
+
+static void pack_path(char* out, size_t outSize, const char* dir, enum source s) {
+    snprintf(out, outSize, "%s/look/mon/%s.bin", dir, TAGS[s]);
+}
+
+static bool pack_kept(const char* dir, enum source s) {
+    char file[1200];
+    struct stat st;
+    pack_path(file, sizeof file, dir, s);
+    return stat(file, &st) == 0 && st.st_size == PACK_SIZE;
 }
 
 int pd_mon_art_keep(const uint8_t* rom, size_t size, const char* dir) {
     static struct reader rd;
     struct rom r = { rom, size };
-    if (!dir || !*dir || !reader_of(&r, &rd)) return 0;
-    char base[1100], file[1200];
-    folder(dir, base, sizeof base, TAGS[rd.src]);
+    if (!dir || !*dir || !reader_of(&r, &rd) || pack_kept(dir, rd.src)) return 0;
     struct raw* m = malloc(sizeof *m);
-    uint8_t* out = malloc(PD_MON_ART_SIZE);
+    uint8_t* pack = calloc(1, PACK_SIZE);
     int kept = 0;
-    for (int n = 1; m && out && n <= PD_MON_ART_LAST && !pd_romart_stop; n++) {
-        snprintf(file, sizeof file, "%s/%d.bin", base, n);
-        struct stat st;
-        if (stat(file, &st) == 0) continue;
+    int n = 1;
+    for (; m && pack && n <= PD_MON_ART_LAST && !pd_romart_stop; n++) {
+        uint8_t* out = pack + (long) (n - 1) * PD_MON_ART_SIZE;
         memset(m, 0, sizeof *m);
         if (!read_mon(&r, &rd, n, m)) continue;
         if (m->width == 32) memcpy(out, m->frames, PD_MON_ART_FRAMES);
-        else if (!crop64(m->frames, out)) continue;
+        else if (!crop64(m->frames, out)) {
+            memset(out, 0, PD_MON_ART_FRAMES);
+            continue;
+        }
         memcpy(out + PD_MON_ART_FRAMES, m->owPal, 32);
         memcpy(out + PD_MON_ART_FRAMES + 32, m->front, PD_MON_ART_PIC);
         memcpy(out + PD_MON_ART_FRAMES + 32 + PD_MON_ART_PIC, m->back, PD_MON_ART_PIC);
         memcpy(out + PD_MON_ART_FRAMES + 32 + 2 * PD_MON_ART_PIC, m->pal, 32);
-        char tmp[1210];
-        snprintf(tmp, sizeof tmp, "%s.tmp", file);
-        FILE* f = fopen(tmp, "wb");
-        if (!f) continue;
-        bool wrote = fwrite(out, 1, PD_MON_ART_SIZE, f) == PD_MON_ART_SIZE;
-        if (fclose(f) != 0) wrote = false;
-        if (wrote && rename(tmp, file) == 0) kept++;
-        else remove(tmp);
+        kept++;
     }
     free(m);
-    free(out);
+    if (kept && n > PD_MON_ART_LAST) { // stopped half way: the source is read again next time
+        char file[1200], tmp[1210];
+        snprintf(file, sizeof file, "%s/look", dir);
+        mkdir(dir, 0755);
+        mkdir(file, 0755);
+        snprintf(file, sizeof file, "%s/look/mon", dir);
+        mkdir(file, 0755);
+        pack_path(file, sizeof file, dir, rd.src);
+        snprintf(tmp, sizeof tmp, "%s.tmp", file);
+        FILE* f = fopen(tmp, "wb");
+        bool wrote = f && fwrite(pack, 1, PACK_SIZE, f) == PACK_SIZE;
+        if (f && fclose(f) != 0) wrote = false;
+#if defined(__3DS__) || defined(_WIN32)
+        if (wrote) remove(file); // rename won't replace a file there
+#endif
+        if (!wrote || rename(tmp, file) != 0) {
+            remove(tmp);
+            kept = 0;
+        }
+    } else
+        kept = 0;
+    free(pack);
     return kept;
 }
 
-bool pd_mon_art_load(const char* dir, int national, uint8_t frames[PD_MON_ART_FRAMES], uint8_t palette[32]) {
+// [n] bytes of [national]'s record from the first source that has it.
+static bool record_read(const char* dir, int national, uint8_t* out, size_t n) {
     if (!dir || !*dir || national < 1 || national > PD_MON_ART_LAST) return false;
     char file[1200];
     for (int s = 0; s < SRC_COUNT; s++) {
-        snprintf(file, sizeof file, "%s/look/mon/%s/%d.bin", dir, TAGS[s], national);
+        if (!pack_kept(dir, s)) continue;
+        pack_path(file, sizeof file, dir, s);
         FILE* f = fopen(file, "rb");
         if (!f) continue;
-        uint8_t head[PD_MON_ART_FRAMES + 32];
-        bool good = fread(head, 1, sizeof head, f) == sizeof head && fseek(f, 0, SEEK_END) == 0 && ftell(f) == PD_MON_ART_SIZE;
+        const bool read = fseek(f, (long) (national - 1) * PD_MON_ART_SIZE, SEEK_SET) == 0 && fread(out, 1, n, f) == n;
         fclose(f);
-        if (!good) continue;
-        memcpy(frames, head, PD_MON_ART_FRAMES);
-        memcpy(palette, head + PD_MON_ART_FRAMES, 32);
-        return true;
+        for (size_t i = 0; read && i < n; i++)
+            if (out[i]) return true;
     }
     return false;
+}
+
+bool pd_mon_art_load(const char* dir, int national, uint8_t frames[PD_MON_ART_FRAMES], uint8_t palette[32]) {
+    uint8_t head[PD_MON_ART_FRAMES + 32];
+    if (!record_read(dir, national, head, sizeof head)) return false;
+    memcpy(frames, head, PD_MON_ART_FRAMES);
+    memcpy(palette, head + PD_MON_ART_FRAMES, 32);
+    return true;
 }
 
 int pd_mon_art_sources(const char* dir) {
     int n = 0;
-    char file[1200];
-    for (int s = 0; dir && *dir && s < SRC_COUNT; s++) {
-        // A source counts once one of its species is there; any of the first few will do.
-        for (int k = 1; k <= PD_MON_ART_LAST; k++) {
-            snprintf(file, sizeof file, "%s/look/mon/%s/%d.bin", dir, TAGS[s], k);
-            struct stat st;
-            if (stat(file, &st) == 0) { n++; break; }
-        }
-    }
+    for (int s = 0; dir && *dir && s < SRC_COUNT; s++) n += pack_kept(dir, s);
     return n;
 }
 
 bool pd_mon_art_record(const char* dir, int national, uint8_t record[PD_MON_ART_SIZE]) {
-    if (!dir || !*dir || national < 1 || national > PD_MON_ART_LAST) return false;
-    char file[1200];
-    for (int s = 0; s < SRC_COUNT; s++) {
-        snprintf(file, sizeof file, "%s/look/mon/%s/%d.bin", dir, TAGS[s], national);
-        FILE* f = fopen(file, "rb");
-        if (!f) continue;
-        const size_t n = fread(record, 1, PD_MON_ART_SIZE, f);
-        const bool whole = n == PD_MON_ART_SIZE && fgetc(f) == EOF;
-        fclose(f);
-        if (whole) return true;
-    }
-    return false;
+    return record_read(dir, national, record, PD_MON_ART_SIZE);
 }

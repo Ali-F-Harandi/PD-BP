@@ -19,7 +19,7 @@ class RegionMapWatchTest {
         for (name in listOf(
             "Pokemon - FireRed Version (USA, Europe) (Rev 1).gba",
             "Pokemon - LeafGreen Version (USA, Europe) (Rev 1).gba",
-            "Pokemon Unbound (v2.1.1.1).gba", "Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba", "Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba", "Pokemon Odyssey (v4.1.1).gba",
+            "Pokemon Unbound (v2.1.1.1).gba", "Pokemon Unbound (v2.1.1.1) (German v2.1.3).gba", "Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba", "Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba", "Pokemon Odyssey (v4.1.1).gba",
             "Pokemon Gaia (v3.2).gba", "Pokemon Radical Red (v4.1).gba", "Pokemon Amethyst (v1.3.0).gba",
             // FireRed 1.0 under Emerald's game code.
             "Pokemon Clover (v1.3.3).gba",

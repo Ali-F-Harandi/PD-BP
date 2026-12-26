@@ -49,6 +49,12 @@ bool pd_lr_write_memory(void *ctx, uint32_t a, const void *in, size_t n) {
     for (size_t i = 0; i < n; i++) c->busWrite8(c, a + (uint32_t) i, p[i]);
     return true;
   }
+  if (c->platform(c) == mPLATFORM_GB && a >= 0xc000 && a < 0xd000) { // the bank that never switches, untagged
+    struct GB *gb = c->board;
+    if (n > 0xd000 - a || !gb->memory.wram) return false;
+    memcpy(gb->memory.wram + a - 0xc000, p, n);
+    return true;
+  }
   if (c->platform(c) == mPLATFORM_GB && a >= 0x10000) {
     unsigned bank = a >> 16, addr = a & 65535;
     struct GB *gb = c->board;

@@ -123,12 +123,15 @@ class QuickHatchTest {
         assertNull(quickHatchCounterOff(GameKind.EMERALD, "AXPE", hack = true))
         assertNull(quickHatchCounterOff(GameKind.EMERALD, "BPEE", hack = true)) // Legacy, Recharged
         assertNull(quickHatchCounterOff(GameKind.EMERALD, "BPEE", hack = true, inPlace = true))
-        // FireRed / LeafGreen (LeafGreen runs as FIRERED): every language but Japanese, no hack.
+        // FireRed / LeafGreen (LeafGreen runs as FIRERED): every language but Japanese, no hack but the in-place ones.
         assertEquals(FIRERED_DAYCARE_STEP_COUNTER, quickHatchCounterOff(GameKind.FIRERED, "BPRE", hack = false))
         assertEquals(FIRERED_DAYCARE_STEP_COUNTER, quickHatchCounterOff(GameKind.FIRERED, "BPGF", hack = false))
         assertNull(quickHatchCounterOff(GameKind.FIRERED, "BPRJ", hack = false))
         assertNull(quickHatchCounterOff(GameKind.FIRERED, "BPRE", hack = true)) // Ultra Violet, Rocket Edition ...
-        assertNull(quickHatchCounterOff(GameKind.FIRERED, "BPRE", hack = true, inPlace = true))
+        // Phoenix Red: a FireRed 1.0 hack let in as an in-place one (its daycare and SaveBlock1 rev 0's).
+        assertEquals(FIRERED_DAYCARE_STEP_COUNTER, quickHatchCounterOff(GameKind.FIRERED, "BPRE", hack = true, inPlace = true))
+        // FireRed Reignited: its own SaveBlock1, by its config's identity.
+        assertEquals(FIRERED_REIGNITED_DAYCARE_STEP_COUNTER, quickHatchCounterOff(GameKind.FIRERED, "BPRE", hack = true, reignited = true))
         assertNull(quickHatchCounterOff(GameKind.UNBOUND, "BPRE", hack = false))
     }
 

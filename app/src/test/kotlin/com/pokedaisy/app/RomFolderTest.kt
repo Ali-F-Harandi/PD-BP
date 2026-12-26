@@ -88,6 +88,17 @@ class RomFolderTest {
      * unsupported file ("U") doesn't. */
     /** The library asks on the UI thread: a linked folder is checked once, never each game in it (a stat per game on a slow
      * SD card a scan was reading froze it, Crashlytics 1.7.1-beta.2); a folder that's gone takes its games with it. */
+    /** LOOK FOR NEW GAMES off: the library still looks when its list can't stand. */
+    @Test fun aListThatCannotStandIsLookedForAgain() {
+        val list = listOf("/r/Retail.gba\t10\t20\t1", "/r/Other.gba\t10\t20\tU")
+        assertFalse(RomFolder.owesNow(list, listOf("/r")))
+        assertTrue(RomFolder.owesNow(list, listOf("/r", "/new")))
+        assertTrue(RomFolder.owesNow(list + "/r/Hack.gba\t10\t20\tN?", listOf("/r")))
+        // Written by an older version, or no list at all.
+        assertTrue(RomFolder.owes(list, listOf("/r")))
+        assertTrue(RomFolder.owes(emptyList(), listOf("/r")))
+    }
+
     @Test fun foundAsksEachFolderOnceNotEachGame() {
         val listed = mapOf("/sd/gba/a.gba" to true, "/sd/gba/b.gba" to true, "/sd/gba/c.gba" to false, "/sd/nds/d.nds" to true, "/sd/gba/h.gba" to true)
         val asked = mutableListOf<String>()
@@ -149,5 +160,15 @@ class RomFolderTest {
         assertFalse(RomFolder.heldByApp("/sd/gba/Emerald.gba", own, listOf("/sd/gba")))
         assertFalse(RomFolder.heldByApp("/sd/gba/Emerald.gba", own, emptyList()))
         assertFalse(RomFolder.heldByApp("$own/Emerald.gba", own, listOf(own)))
+    }
+
+    /** GAME KITS' DELETE and TURN IT OFF call it on the UI thread: taking the lock a scan holds for minutes froze the app. */
+    @Test
+    fun aKitChangeDoesNotWaitForARunningScan() {
+        fun locks(name: String) = RomFolder::class.java.declaredMethods.single { it.name == name }
+            .let { java.lang.reflect.Modifier.isSynchronized(it.modifiers) }
+        assertFalse(locks("forgetVerdicts"))
+        assertTrue(locks("applyKitChange"))
+        assertTrue(locks("scan"))
     }
 }

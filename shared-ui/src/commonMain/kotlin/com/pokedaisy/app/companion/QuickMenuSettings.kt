@@ -37,8 +37,17 @@ enum class QuickAction(val label: String) {
     TOUCH_SCREEN(tk("TOUCH SCREEN")),
     /** One screen: opens the companion (its window or side panel). */
     COMPANION(tk("COMPANION")),
+    /** The HUD over the game, shown or hidden (SETTINGS > HUD's switch). */
+    HUD(tk("HUD")),
     /** The game's own soft reset (the SOFT RESET hotkey's A + B + START + SELECT), asked first: a GBA or Game Boy game. */
     SOFT_RESET(tk("SOFT RESET")),
+    /** READ ALOUD's voice, on and off. */
+    READ_ALOUD(tk("READ ALOUD")),
+    /** What it said last, once more. */
+    SAY_AGAIN(tk("SAY AGAIN"));
+
+    /** Not one of a feature players can't see yet ([FlaggedFeatures]). */
+    val shown: Boolean get() = (this != READ_ALOUD && this != SAY_AGAIN) || FlaggedFeatures.accessibility
 }
 
 /** How the QUICK MENU lays its tiles out (SETTINGS > QUICK MENU > STYLE, [com.pokedaisy.app.Prefs.quickMenuStyle]): a tap
@@ -49,6 +58,40 @@ enum class QuickMenuStyle(val label: String) {
 
     /** Rows of tiles: the D-pad steps through them. */
     GRID(tk("GRID")),
+}
+
+/** The most tiles the RING takes: more and they get hard to tell apart and to point at (the user's call). The GRID takes them all. */
+const val RING_MAX = 12
+
+/** What the RING leaves out first when a game offers more than [RING_MAX]: what a hotkey or the game's own menu does as well. */
+private val RING_LEAVES_OUT = listOf(
+    QuickAction.SOFT_RESET, QuickAction.TURBO, QuickAction.ROD, QuickAction.SAY_AGAIN, QuickAction.FLASH, QuickAction.FLIGHT, QuickAction.READ_ALOUD,
+    QuickAction.BIKE, QuickAction.LOAD_STATE,
+)
+
+/** The RING's tiles out of [offered], in the menu's order: all of them up to [RING_MAX]. */
+fun ringActions(offered: List<QuickAction>): List<QuickAction> {
+    val over = offered.size - RING_MAX
+    if (over <= 0) return offered
+    val out = RING_LEAVES_OUT.filter { it in offered }.take(over).toSet()
+    return offered.filter { it !in out }.take(RING_MAX)
+}
+
+/**
+ * The QUICK MENU as it last came up on this device ([com.pokedaisy.app.Prefs.quickMenuRoom]), in pixels: one tile's size, the
+ * gap between two and the room the RING may take, and what the game [offered]. SETTINGS knows from it when RING can't be had.
+ */
+data class QuickMenuRoom(val w: Int, val h: Int, val gap: Int, val limW: Int, val limH: Int, val offered: Set<QuickAction>) {
+    fun encode() = listOf(w, h, gap, limW, limH).joinToString(",") + ";" + offered.joinToString(",") { it.name }
+
+    companion object {
+        fun decode(text: String?): QuickMenuRoom? {
+            val (sizes, names) = text?.split(';')?.takeIf { it.size == 2 } ?: return null
+            val n = sizes.split(',').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 5 } ?: return null
+            val offered = names.split(',').mapNotNull { s -> QuickAction.entries.firstOrNull { it.name == s } }.toSet()
+            return QuickMenuRoom(n[0], n[1], n[2], n[3], n[4], offered)
+        }
+    }
 }
 
 /** REPEL's kinds, weakest first: item id and the steps one lasts (the games' holdEffectParam, the same in every Gen 3 game;

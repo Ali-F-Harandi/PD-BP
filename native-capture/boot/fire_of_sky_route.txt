@@ -1,0 +1,15 @@
+# Pokemon Fire of Sky (v1.0.3): warped onto map 35.6 (MOUNTAIN PATH) at 4, 12 (warp, waitstate, end).
+wait 600
+press START
+wait 140
+press START
+wait 200
+press A
+wait 200
+press A
+wait 400
+poke32 0x0203fc00 0xff062339
+poke32 0x0203fc04 0x000c0004
+poke32 0x0203fc08 0x00000227
+call 0x0820a27d 0x0203fc00
+wait 300

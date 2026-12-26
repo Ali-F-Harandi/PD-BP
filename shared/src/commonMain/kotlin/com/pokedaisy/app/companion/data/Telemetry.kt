@@ -35,6 +35,10 @@ const val POCKET_MAIL = 6
 const val POCKET_BATTLE_ITEMS = 7
 // Team Rocket Edition 2026's own pocket (its bag's MEGAPIEDRAS): Mega Stones. It folds into ITEMS too.
 const val POCKET_MEGA_STONES = 8
+// Pokemon Conquest's: what a Warrior carries into battle to keep, what makes one stronger, what's for the shops.
+const val POCKET_HELD = 9
+const val POCKET_BOOSTS = 10
+const val POCKET_TREASURES = 11
 
 /** [pocket] as one of the five pockets every game has: Gen 4's MEDICINE / MAIL / BATTLE ITEMS ride with ITEMS. */
 fun basePocket(pocket: Int): Int = if (pocket >= POCKET_MEDICINE) POCKET_ITEMS else pocket
@@ -129,6 +133,8 @@ data class Telemetry(
     // synthetic button presses (bottom-screen touch battle control).
     val battleActiveBattler: Int = 0,
     val battleInputState: Int = BATTLE_INPUT_NONE,
+    /** In doubles, the first battler's switch target in [party] after unreadable slots are removed, or -1. */
+    val battleSwitchPick: Int = -1,
     /** Native reads of games with a [NativeConfig.pokedex] only. */
     val pokedex: PokedexState? = null,
     /** Event flags / vars, for games with [NativeConfig.guideTables]. */
@@ -189,6 +195,8 @@ data class Telemetry(
     /** [isDoubleBattle] of a kind BATTLE BUTTONS don't cover: a Gen 5 triple or rotation battle (panels of their own), or a
      * tag battle (each trainer's Pokémon in a party of its own, which [battleMons] doesn't follow). */
     val unmappedDouble: Boolean = false,
+    /** Pokemon Conquest's own state (armies, kingdoms, the battle: [readConquestTelemetry]); null elsewhere. */
+    val conquest: ConquestState? = null,
 )
 
 /** The PC's Pokémon storage: the box the PC opens on and every box, in order. */

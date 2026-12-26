@@ -146,6 +146,7 @@ IMPERIUM_GRASS = ["hold DOWN 40"] + ["hold LEFT 17", "hold RIGHT 17"] * 30 + ["w
 
 HACKS = [
     ("KAIZO", "BPEE", 0, "emerald_kaizo_battle", ("emerald_kaizo_battle.txt", True), 0x08098EF9, 0x0203FF00),
+    ("RIVERTEAL", "BPEE", 0, "riverteal", ("riverteal.txt", False), 0x08098EF9, 0x0203FF00),
     ("LEGACY", "BPEE", 0, "emerald_legacy_battle", ("emerald_legacy_battle.txt", True), 0x0809A295, 0x0203FF00),
     ("RE_V225", "BPEE", 0, "recharged_emerald_v225_battle", ("recharged_emerald_battle_v225.txt", True), 0x081AF031, 0x0203F800),
     ("RE_V228", "BPEE", 0, "recharged_emerald_battle", ("recharged_emerald_battle_v228.txt", True), 0x081B09D5, 0x0203F800),
@@ -156,6 +157,8 @@ HACKS = [
     ("ROCKET_EDITION", "BPRE", 0, "rocket_edition", ("firered_hack.txt", False), 0x08069AE5, 0x0203FF00),
     ("ASH_GRAY", "BPRE", 0, "ash_gray", ("firered_hack.txt", False), 0x08069AE5, 0x0203FF00),
     ("ASH_GRAY_FORK", "BPRE", 0, "ash_gray_fork", ("firered_hack.txt", False), 0x08069AE5, 0x0203FF00),
+    ("PHOENIX_RED", "BPRE", 0, "phoenix_red", ("firered_hack.txt", False), 0x08069AE5, 0x0203FF00),
+    ("FIRERED_REIGNITED", "BPRE", 0, "firered_reignited", ("firered_reignited.txt", False), 0x0806EC6D, 0x0203FF80),
     ("GHOST_GREY_104", "BPRE", 0, "ghost_grey", ("ghost_grey.txt", False), 0x08069AE5, 0x0203FF00),
     ("GHOST_GREY_102", "BPRE", 0, (GBA + "/Pokemon Ghost Grey (v1.0.2).gba", None), ("ghost_grey.txt", False), 0x08069AE5, 0x0203FF00),
     ("GHOST_GREY_101", "BPRE", 0, "ghost_grey_v101", ("ghost_grey.txt", False), 0x08069AE5, 0x0203FF00),

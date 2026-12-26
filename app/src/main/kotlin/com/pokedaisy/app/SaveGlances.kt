@@ -8,6 +8,8 @@ import com.pokedaisy.app.companion.data.save.Gen4SaveEditor
 import com.pokedaisy.app.companion.data.save.Gen4SaveFile
 import com.pokedaisy.app.companion.data.save.Gen5SaveEditor
 import com.pokedaisy.app.companion.data.save.Gen5SaveFile
+import com.pokedaisy.app.companion.data.save.GbMonArt
+import com.pokedaisy.app.companion.data.save.GbSaves
 import com.pokedaisy.app.companion.data.save.MonSaveEditor
 import com.pokedaisy.app.companion.data.save.RomMonIcons
 import com.pokedaisy.app.companion.data.save.TrainerBagEditor
@@ -17,7 +19,7 @@ import okio.Path.Companion.toOkioPath
 
 /**
  * A game's save as the launcher's save card shows it ([SaveGlance]), read from the save file the way the SAVE EDITOR opens
- * it (Gen 3, Diamond / Pearl / Platinum / HeartGold / SoulSilver, Black / White and their sequels): nothing is written.
+ * it (Gen 3, Diamond / Pearl / Platinum / HeartGold / SoulSilver, Black / White and their sequels, the Game Boy games): nothing is written.
  * Kept per ROM until its save file changes (a game played writes it), so moving the launcher's cursor is a cache hit.
  */
 object SaveGlances {
@@ -29,13 +31,15 @@ object SaveGlances {
     fun tools(rom: File): List<SaveTool> = when {
         SaveFileEdits.isDsEditable(rom) -> listOf(SaveTool.EDITOR, SaveTool.TRADE, SaveTool.COLLECTION, SaveTool.POKE_TRANSFER)
         SaveFileEdits.isGen5(rom) -> listOf(SaveTool.EDITOR, SaveTool.TRADE, SaveTool.COLLECTION)
+        SaveFileEdits.gameBoyCart(rom) != null -> listOf(SaveTool.EDITOR, SaveTool.TRADE, SaveTool.COLLECTION)
+        SaveFileEdits.n3dsTitle(rom) != null -> listOf(SaveTool.EDITOR, SaveTool.TRADE, SaveTool.COLLECTION)
         SaveFileEdits.formatFor(rom) != null -> listOf(SaveTool.EDITOR, SaveTool.TRADE, SaveTool.COLLECTION, SaveTool.PAL_PARK)
         else -> emptyList()
     }
 
     /** [rom]'s save card, or null (no save, one it can't read, a game it doesn't read). Blocking: off the main thread. */
     fun read(context: Context, prefs: Prefs, rom: File): SaveGlance? {
-        val save = SavesLocation.saveFor(context, prefs, rom)
+        val save = SaveFileEdits.saveOf(context, prefs, rom)
         if (!save.isFile) return null
         val stamp = "${save.path}#${save.length()}#${save.lastModified()}"
         cache[rom.absolutePath]?.takeIf { it.stamp == stamp }?.let { return it.glance }
@@ -63,6 +67,20 @@ object SaveGlances {
                 if (parsed.save.layout != game.layout) return null
                 val icons = runCatching { NdsArt.monIcons(cart.toOkioPath()) }.getOrNull()
                 Gen5SaveEditor(parsed.save, game) to { species: Int, egg: Boolean -> icons?.get(species, egg)?.imageBitmap() }
+            }
+            SaveFileEdits.gameBoyCart(rom) != null -> {
+                val gb = SaveFileEdits.gameBoyCart(rom)!!
+                val bytes = cart.readBytes()
+                val ready = GbSaves.open(gb, bytes, save.readBytes()) as? GbSaves.Result.Ready ?: return null
+                val art = GbMonArt(gb, RomIdentity.sha1(rom).orEmpty(), bytes)
+                ready.editor to { species: Int, egg: Boolean -> art.icon(species, egg)?.imageBitmap() }
+            }
+            SaveFileEdits.n3dsTitle(rom) != null -> {
+                val title = SaveFileEdits.n3dsTitle(rom)!!
+                val editor = com.pokedaisy.app.n3ds.N3dsSaveTables.open(rom, title, save.readBytes()) as? com.pokedaisy.app.companion.data.save.Gen6SaveEditor
+                    ?: return null
+                val icons = com.pokedaisy.app.n3ds.Gen6MonIcons.open(rom, com.pokedaisy.app.n3ds.N3dsLayout.forTitle(title))
+                editor to { species: Int, egg: Boolean -> icons?.get(species, egg)?.imageBitmap() }
             }
             else -> {
                 val format = SaveFileEdits.formatFor(rom) ?: return null

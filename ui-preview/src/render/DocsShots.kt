@@ -261,7 +261,7 @@ fun docsShots(all: List<Shot>, bw: Int, bh: Int, bd: Float, tw: Int, th: Int, td
     // Main.kt's top-screen shots the docs reuse: its name -> the docs' name.
     val reuse = linkedMapOf(
         "library-views" to "library-list", "library-views-gbc" to "library-views", "library-grid" to "library-grid", "library-list-menu" to "library-menu",
-        "library-info" to "library-info", "library-sort" to "library-sort", "library-cover-picker" to "library-cover-picker",
+        "library-info" to "library-info", "library-backups" to "library-backups", "library-sort" to "library-sort", "library-cover-picker" to "library-cover-picker",
         "library-update" to "library-update", "library-list-phone" to "phone-library", "library-tools-open" to "library-tools",
         "setup-roms" to "setup-roms", "setup-saves" to "setup-saves", "setup-buttons" to "setup-buttons", "setup-covers" to "setup-covers",
         "setup-buttons-capture" to "setup-buttons-capture", "game-capture-hotkey" to "game-capture",
@@ -324,6 +324,8 @@ fun docsShots(all: List<Shot>, bw: Int, bh: Int, bd: Float, tw: Int, th: Int, td
         Shot("companion-missions", bw, bh, bd, docsCompanion("MISSIONS", snap = { com.pokedaisy.app.companion.data.InventedMissions.snapshot(snapshot().withBench(), mapsec = 0) })) {
             onNodeWithText("Seed Collector").performClick()
         },
+        // TYPES with two picked.
+        Shot("companion-types", bw, bh, bd, typesPreview(docsCompanion("TYPES"), "Fire", "Flying")),
         Shot("companion-achievements", bw, bh, bd, docsCompanion("ACHIEVEMENTS", achievements = DocsAchievements())),
         Shot("companion-achievement-popup", bw, bh, bd, docsCompanion(
             "PARTY", achievements = DocsAchievements(),

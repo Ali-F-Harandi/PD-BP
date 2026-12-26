@@ -89,12 +89,49 @@ class PureRgbArtTest {
         }
     }
 
+    /** v2.7.8: the same art from its own places, in files of its own (the three icons it redrew are no species'). */
+    @Test
+    fun `v2_7_8's art`() {
+        val out = File("build/gen1-art-pure-v278")
+        out.deleteRecursively()
+        for ((name, old, new) in listOf(Triple("Red", Gen1Art.PURE_RED, Gen1Art.PURE_RED_V278), Triple("Blue", Gen1Art.PURE_BLUE, Gen1Art.PURE_BLUE_V278),
+            Triple("Green", Gen1Art.PURE_GREEN, Gen1Art.PURE_GREEN_V278))) {
+            val was = rom(File(gbc, "Pokemon Pure$name (v2.7.6).gb"))
+            val now = rom(File(gbc, "Pokemon Pure$name (v2.7.8).gb"))
+            val files = Gen1Art.extractTo(now, out.toOkioPath())
+            val dir = "pure_${name.lowercase()}_v278"
+            assertTrue("regionmap/$dir.png" in files && "regionmap/player_$dir.png" in files && "gen1/$dir/pokemon/25.png" in files)
+            assertEquals(name, Gen1Art.townMap(was, old).argb.toList(), Gen1Art.townMap(now, new).argb.toList())
+            assertEquals(name, Gen1Art.player(was, old).argb.toList(), Gen1Art.player(now, new).argb.toList())
+            val a = Gen1Art.icons(was, old)
+            val b = Gen1Art.icons(now, new)
+            assertEquals(name, 0, (1..151).count { a.getValue(it).argb.toList() != b.getValue(it).argb.toList() })
+        }
+    }
+
+    /** Its pages: v2.7.6's words and numbers, the palettes from where they moved. */
+    @Test
+    fun `v2_7_8's dex pages are v2_7_6's`() {
+        activeGame = GameKind.PURE_RED
+        fun pages(f: File, t: Gen1DexTables): List<Pair<DexEntry?, List<Int>?>> {
+            Gen1Dex.rom = rom(f)
+            return (1..151).map { n -> Gen1Dex.entry(t, n) to Gen1Dex.frontPixels(t, n)?.toList() }
+        }
+        val was = pages(pureRed, POKEDEX_PURE_RED.gen1!!)
+        val now = pages(File(gbc, "Pokemon PureRed (v2.7.8).gb"), POKEDEX_PURE_RED_V278.gen1!!)
+        assertTrue(was.none { it.first == null || it.second == null })
+        for (n in was.indices) assertEquals("No.${n + 1}", was[n], now[n])
+    }
+
     /** STEADY FF music: each listed (bank, id) is a music header in the cart (its first channel one of CHAN1-4), and the park
      * is the `18 FE` the render core spins on. */
     @Test
     fun `the songs STEADY renders are the cart's music`() {
         for ((file, sha1) in listOf(pureRed to TelemetrySampler.PURE_RED_V2_7_6_SHA1, pureBlue to TelemetrySampler.PURE_BLUE_V2_7_6_SHA1,
-            pureGreen to TelemetrySampler.PURE_GREEN_V2_7_6_SHA1)) {
+            pureGreen to TelemetrySampler.PURE_GREEN_V2_7_6_SHA1,
+            File(gbc, "Pokemon PureRed (v2.7.8).gb") to TelemetrySampler.PURE_RED_V2_7_8_SHA1,
+            File(gbc, "Pokemon PureBlue (v2.7.8).gb") to TelemetrySampler.PURE_BLUE_V2_7_8_SHA1,
+            File(gbc, "Pokemon PureGreen (v2.7.8).gb") to TelemetrySampler.PURE_GREEN_V2_7_8_SHA1)) {
             val rom = rom(file)
             val t = Gen1Music.forSha1(sha1)!!
             assertEquals(0x18 to 0xFE, (rom[t.spin].toInt() and 0xFF) to (rom[t.spin + 1].toInt() and 0xFF))

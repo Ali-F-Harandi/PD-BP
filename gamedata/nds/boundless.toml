@@ -12,7 +12,17 @@
 #              machineCount machines past TM95 of machineStride bytes, the ITCM's image;
 #   ramShift   how far its static buffers sit past v1.0's;
 #   gen5Qol    the Gen 5 helpers were tried headless on it.
+# [ram] is where v1.0's added code keeps its static buffers; a build's are ramShift further on:
+#   ownedMachines   a bit for each item from 1024 (the added machines the player has);
+#   dexHeader, dexData   its Pokedex for the added species: "B2DEXEXT", then nine sets of 0x9A bytes, bit n = species n;
+#   flagBanks   its flags past the save's 3,064: first, last, address, a bit each.
 # Left out: arm9Offset 0x1D0DA000, arm9Size 0x900A4, crcFrom 0, machineCount 25, machineStride 6, gen5Qol false.
+
+[ram]
+ownedMachines = 0x02207B98
+dexHeader = 0x02208804
+dexData = 0x02208904
+flagBanks = [[0x3000, 0x33FF, 0x0220B680], [0x3400, 0x3FFF, 0x0220B3E8]]
 
 [[build]]
 name = "V1_0"

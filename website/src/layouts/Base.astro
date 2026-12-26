@@ -151,6 +151,64 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
         addEventListener('resize', function () { snap(); snapSprites(); });
         document.addEventListener('DOMContentLoaded', snapSprites);
       })();
+      // Browsers before Chrome 84 (a handheld's own, as on the RG Rotate) have no `gap` in a flex box: every icon touched
+      // its label. There, and only there, the gaps become margins. Plain old JavaScript: those are who runs it.
+      (function () {
+        function hasGap() {
+          var box = document.createElement('div');
+          box.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute';
+          box.appendChild(document.createElement('div')); box.appendChild(document.createElement('div'));
+          document.body.appendChild(box);
+          var ok = box.scrollHeight === 1;
+          document.body.removeChild(box);
+          return ok;
+        }
+        var touched = [];
+        function add(el, side, by) {
+          touched.push([el, side, el.style[side]]);
+          el.style[side] = (parseFloat(getComputedStyle(el)[side]) || 0) + by + 'px';
+        }
+        function space() {
+          touched.reverse().forEach(function (t) { t[0].style[t[1]] = t[2]; });
+          touched = [];
+          var all = document.body.getElementsByTagName('*');
+          for (var i = 0; i < all.length; i++) {
+            var cs = getComputedStyle(all[i]);
+            if (cs.display.indexOf('flex') < 0) continue;
+            var col = parseFloat(cs.columnGap) || 0, row = parseFloat(cs.rowGap) || 0;
+            if (!col && !row) continue;
+            // What the box lays out: its elements, and bare text (a button's label) between them.
+            var items = [].filter.call(all[i].childNodes, function (n) {
+              if (n.nodeType === 3) return n.data.trim() !== '';
+              if (n.nodeType !== 1) return false;
+              var c = getComputedStyle(n);
+              return c.display !== 'none' && c.position !== 'absolute' && c.position !== 'fixed';
+            });
+            var down = cs.flexDirection.indexOf('column') === 0, by = down ? row : col, k;
+            // A mark drawn before the label (::before) is an item too; a script can't style it, so the rule below does.
+            var mark = getComputedStyle(all[i], '::before');
+            if (!down && by && items.length && mark.content !== 'none' && mark.content !== 'normal' && mark.position !== 'absolute') {
+              all[i].style.setProperty('--mark-gap', by + 'px');
+              all[i].setAttribute('data-mark-gap', '');
+            }
+            for (k = 0; by && k < items.length - 1; k++) {
+              if (items[k].nodeType === 1) add(items[k], down ? 'marginBottom' : 'marginRight', by);
+              else if (items[k + 1].nodeType === 1) add(items[k + 1], down ? 'marginTop' : 'marginLeft', by);
+            }
+            if (down || !row || cs.flexWrap === 'nowrap') continue;
+            // Wrapped: each line but the last gets the row gap under it.
+            var els = items.filter(function (n) { return n.nodeType === 1; }), last = 0;
+            for (k = 1; k < els.length; k++) if (els[k].offsetLeft <= els[k - 1].offsetLeft) last = k;
+            for (k = 0; k < last; k++) add(els[k], 'marginBottom', row);
+          }
+        }
+        document.addEventListener('DOMContentLoaded', function () {
+          if (hasGap()) return;
+          space();
+          addEventListener('load', space);
+          addEventListener('resize', space);
+        });
+      })();
     </script>
     <style is:global set:html={frameCss()}></style>
     {themed ? <style is:global set:html={themeCss(theme)}></style> : <style is:global set:html={siteDarkCss()}></style>}
@@ -437,7 +495,9 @@ const petals = [[4, 22, 1, 0, 22], [91, 10, 2, 4, 26], [70, 62, 1, 9, 24], [10, 
   .bold { font-weight: 700; }
   .muted { color: var(--muted); }
   .red { color: var(--red); }
-  .container { width: min(1200px, 100% - 32px); margin: 0 auto; }
+  /* Only where the script in <head> found no flex gaps (an old browser). */
+  [data-mark-gap]::before { margin-right: var(--mark-gap); }
+  .container { width: calc(100% - 32px); max-width: 1200px; margin: 0 auto; }
 
   /* Backdrop: soft colour that drifts, a pixel dot grid, a few daisies floating by. */
   .backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }

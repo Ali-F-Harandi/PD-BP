@@ -1000,3 +1000,43 @@ ScriptEnvironment_New = 0x0203FD69
 CreateScriptContext = 0x0203FDF9
 Task_RunScripts = 0x0203FC91
 
+
+# Platinum Reforged v0.7.4-beta (a ROM hack, not a language): US Platinum rebuilt from pret/pokeplatinum, its header still
+# the retail cart's (CPUE rev 1). CPUZ is a code no cart has, which pk_nds_cart_code / DsCartCode.kt give it by its ARM9.
+# The ARM9 grew by 0x3AA0 and the overlays load 0x41E0 higher; the structs, the SaveData and the save file are retail's
+# (US Platinum's save loads in it). The words the tool left UNRESOLVED (their code changed: a follower Pokemon) were read off
+# the code beside the US cart's: PartyMenu_Init from its template at 0x020F5850, the options' as every overlay's first.
+[[port]]
+code = "CPUZ"
+rev = 1
+kind = "PLATINUM"
+base = "platinum"
+name = "Platinum Reforged (v0.7.4-beta)"
+title = "Pokémon Platinum Reforged"
+sha1 = "8d58f7245a2664a129673cc5d4a0d86e19dd7c62"
+cart = "Pokemon Platinum Reforged (v0.7.4-beta).nds"
+sFieldSystem = 0x021C47B4
+gBattleApplicationTemplate = 0x020ED710
+sSoundSystem = 0x0210589C
+sSeqPlayer = 0x021CF0E4
+sSaveDataPtr = 0x021C4760
+FieldMap_Main = 0x021D518D
+PartyMenu_Init = 0x0208042D
+OptionsMenu_Init = 0x021D4F61
+ScriptManager_Set = 0x0203FA65
+FieldTask_GetEnv = 0x02051EAD
+ScriptContext_CreateAndStart = 0x0203FC9D
+ScriptContext_Jump = 0x0203F9FD
+StringTemplate_New = 0x0200B961
+String_Init = 0x02024095
+ScriptManager_GetMemberPtr = 0x02040145
+FieldMoves_SetUsableMoves = 0x020728D9
+FieldMoves_CheckFly = 0x02072B11
+CheckFlyLocationUnlocked = 0x0203B8D9
+SaveData_GetParty = 0x0207C579
+Party_GetPokemonBySlotIndex = 0x0207C40D
+FlyContext_New = 0x020727DD
+FieldMoves_FlyTask = 0x02072811
+FieldSystem_CreateTask = 0x02051D4D
+Journal_CreateEventUsedMove = 0x0202CC51
+Journal_SaveData = 0x0202C5A9

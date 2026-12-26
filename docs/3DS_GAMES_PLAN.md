@@ -361,7 +361,7 @@ through ADD A ROM FILE) and builds the game from the player's own decrypted X / 
   Players on 1.7.0 beta 2 still saw no battle buttons in X / Y Legacy (one a German game; English New 3DS mode runs,
   headless 2026-12-02, found it at 0x08515B00 on two battles, so the language is the likely difference, not confirmed).
   So a battle trusts the mapped address only once it shows a controller at a menu there
-  (`Gen6Reader.battleUiAtMenu`); until then the session looks for that shape within 256 KB each way, once a second,
+  (`Gen6Reader.battleUiAtMenu`); until then the session looks for that shape within 256 KB each way, five times a second (once a second until 1.7.3: the menu came up late),
   each match checked by its panel pointing at two battlers' records (`N3dsSession.findBattleUi`), keeps the one place
   that passes for the session's later battles and logs it (`battle controller at ...`). In both dumps the shape
   occurs once in that window (`Gen6Test.battleControllerFoundByItsShape`).

@@ -198,6 +198,10 @@ class LaunchActivity : Activity() {
     private fun is3ds(f: File) = FeatureFlags.n3ds() && f.extension.lowercase() in com.pokedaisy.app.n3ds.N3dsCart.EXTENSIONS
 
     private fun play(rom: File) {
+        if (!NativeCode.runs) {
+            Toast.makeText(this, NativeCode.whyNot(), Toast.LENGTH_LONG).show()
+            return
+        }
         val prefs = Prefs(this)
         prefs.lastRomPath = rom.absolutePath
         prefs.pushRecentRom(rom.absolutePath)

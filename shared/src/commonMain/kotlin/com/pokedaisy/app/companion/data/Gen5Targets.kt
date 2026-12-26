@@ -13,23 +13,25 @@ internal fun gen5TargetBoxes(target: Int, asking: Int): Pair<List<Int>, Boolean>
  * The target screen of a Gen 5 double battle, while it's up ([readGen5BattleInputAt] says so): the move is in the asking
  * Pokémon's command ([Gen5Battle.offActions]); [targets] the cart's kinds by move ([NdsArt.Names.moveTargets]).
  */
-fun readGen5TargetScreen(r: MemoryReader, b: Gen5Battle, targets: IntArray): TargetScreen? {
+fun readGen5TargetScreen(r: MemoryReader, b: Gen5Battle, targets: IntArray): TargetScreen? =
+    readGen5TargetScreen(r, b) { move, asking -> gen5TargetBoxes(targets.getOrNull(move)?.takeIf { it >= 0 } ?: 0, asking) }
+
+/** [readGen5TargetScreen] with a move's boxes from [boxesOf] (the move, the asking Pokémon): a Gen 4 game on this engine
+ * keeps its moves' Gen 4 ranges ([gen4TargetBoxes]). */
+internal fun readGen5TargetScreen(r: MemoryReader, b: Gen5Battle, boxesOf: (Int, Int) -> Pair<List<Int>, Boolean>): TargetScreen? {
     val (battler, state) = readGen5BattleInputAt(r, b)
     if (state != BATTLE_INPUT_TARGET_SELECT) return null
     val asking = if (battler == BATTLE_POS_PLAYER_RIGHT) 1 else 0
     val client = gen5Client(r, b) ?: return null
     val move = ((u32le(r.readCoreMemory(client + b.offActions + asking * 4, 4), 0) ushr 7) and 0xFFFF).toInt()
-    val (boxes, together) = gen5TargetBoxes(targets.getOrNull(move)?.takeIf { it >= 0 } ?: 0, asking)
+    val (boxes, together) = boxesOf(move, asking)
     return TargetScreen(move, boxes, together)
 }
 
 /** The battle's client 0, the player's; null outside a battle. */
 private fun gen5Client(r: MemoryReader, b: Gen5Battle): Long? {
-    var at = b.gameSystemPtr
-    for (next in listOf(b.offProcSys, b.offCurrentProc, b.offProcWork, b.offClient)) {
-        val p = u32le(r.readCoreMemory(at, 4), 0)
-        if (p !in 0x02000000L until 0x02400000L) return null
-        at = p + next
-    }
-    return u32le(r.readCoreMemory(at, 4), 0).takeIf { it in 0x02000000L until 0x02400000L }
+    fun p(a: Long) = u32le(r.readCoreMemory(a, 4), 0)
+    fun main(a: Long) = a in 0x02000000L until 0x02400000L
+    val main = p((gen5BattleProc(b, ::p) ?: return null) + b.offProcWork).takeIf(::main) ?: return null
+    return p(main + b.offClient).takeIf(::main)
 }

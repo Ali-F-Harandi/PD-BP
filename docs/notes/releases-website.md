@@ -16,7 +16,9 @@ bytes), POSTs it to `https://pokedaisy.com/api/bug-reports/v1/` (`website/functi
 `PD-XXXXXX` code, or SHARE FILE's share sheet; `scripts/bug_report.py <code>` reads one. EmulatorEngine logs a `frames` line
 beside the `fps=` one (where each window's frames went between the core and the screen) and `PictureWatch` writes a `!!`
 dump when the picture stops following a running game (the DS white screen's shape). New diagnostics: log them with tag
-`pokedaisy/diag` and keep anything private out of the line.
+`pokedaisy/diag` and keep anything private out of the line. The desktop hosts' (`linux/bug_report.c`) go out from the session after a crash, so
+their game is the crashed session's, read from its `app.log`'s `[bug] game:` line (`pd_bug_game_from_log`): `crashed in` in
+report.txt and the meta's `game`; before that every desktop crash report said `(none this session)`.
 
 **DETAILED LOG** (under it on both screens, NEW tag; 2026-12-17, `companion/DetailedLog.kt`, `Prefs.detailedLog`: on by itself in a beta / rc /
 debug build, off in a full version, until the player picks) adds `pokedaisy/trail` lines (`diag/Trail.kt`): tabs, pages, lists, questions, hotkeys, quick

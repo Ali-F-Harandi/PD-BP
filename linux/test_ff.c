@@ -37,6 +37,11 @@ int main(void) {
   for (double c = 0.5; c < REFRESH; c += 0.25)
     for (int ff = 0; ff <= 10; ff++)
       CHECK(pd_ff_runs(REFRESH, c, ff) >= 2 && speed(c, ff) >= 0.99, "%.2f ms, FF %d: %.2fx", c, ff, speed(c, ff));
+  // Paced by the screen: 41 ms a turn with the core at 9.8 (Pokemon Y on an M1, 40% speed) goes to the timer.
+  CHECK(pd_pacing_waits(41, 9.8, 60), "a held back game is paced by the timer");
+  CHECK(!pd_pacing_waits(16.7, 9.8, 60) && !pd_pacing_waits(18, 12, 60), "a game at its speed stays with the screen");
+  CHECK(!pd_pacing_waits(33.3, 18, 60), "a core over the refresh is slow, not held back");
+  CHECK(!pd_pacing_waits(41, 9.8, 0), "a screen with no known refresh");
   // Not timed yet.
   CHECK(pd_ff_runs(REFRESH, 0, 0) == 3, "the first frame's guess");
   if (failures)

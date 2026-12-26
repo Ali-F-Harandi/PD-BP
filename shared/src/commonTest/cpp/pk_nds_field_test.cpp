@@ -1,4 +1,5 @@
 // Host C++ unit tests for DS EXP SHARE patch recovery, DS Wild Encounters state-load reset, and native DS action cancel.
+#include <initializer_list>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9,6 +10,7 @@
 #include "pk_nds_call_memory.h"
 #include "pk_nds_code_settle.h"
 #include "pk_nds_field.h"
+#include "pk_nds_main_screen.h"
 #include "pk_nds_ports_gen.h"
 
 namespace {
@@ -249,6 +251,89 @@ void testGen4WildPinHealedAfterStateLoadWithNoPin() {
     CHECK(read16(table + 8) == 41u, "second Gen 4 pin didn't come out");
 }
 
+// OTHER VERSION: a differing slot of the map's loaded table holds either version's species, about as often; other slots, and a
+// slot holding neither species, stay. Off, this game's species is back for good, also in a state saved while it was on.
+void testOtherVersionRollsBothSpecies() {
+    const PkNdsFieldGame* hg = pk_nds_field_game("IPKE", 0);
+    CHECK(hg != nullptr && hg->rateBytes, "expected HeartGold field game");
+    if (!hg) return;
+    clearMem();
+
+    const uint32_t fs = 0x02100000u, pm = 0x02101000u, parent = 0x02102000u, mapData = 0x02103000u, loc = 0x02104000u;
+    const uint32_t mapId = 42u;
+    write32(hg->fieldSystemPtr, fs);
+    write32(fs + hg->offProcessManager, pm);
+    write32(pm, parent);
+    write32(fs + hg->offRunningFieldMap, 1);
+    write32(fs + hg->offMapHeaderData, mapData);
+    write32(fs + hg->offLocation, loc);
+    write32(loc, mapId);
+    const uint32_t table = mapData + hg->offGrassRate;
+    pk_nds_field_reset_wild();
+    write16(table + 20, 41u);
+    write16(table + 22, 19u);    // not a differing slot
+    write16(table + 24, 77u);    // a differing slot holding neither version's species
+    const int32_t quads[8] = { (int32_t) mapId, 20, 41, 165, (int32_t) mapId, 24, 41, 165 };
+    pk_nds_field_set_other_version(quads, 2, 1);
+
+    int own = 0, other = 0;
+    const int rolls = 400;
+    for (int i = 0; i < rolls; i++) {
+        for (int f = 0; f < 120; f++) pk_nds_field_state(hg, read32, write32, 0);
+        const uint32_t now = read16(table + 20);
+        own += now == 41u;
+        other += now == 165u;
+    }
+    CHECK(own + other == rolls && own > rolls * 2 / 5 && other > rolls * 2 / 5, "own %d, other %d of %d rolls", own, other, rolls);
+    CHECK(read16(table + 22) == 19u && read16(table + 24) == 77u, "slots that aren't the two versions' were touched");
+
+    for (int f = 0; f < 4800 && read16(table + 20) != 165u; f++) pk_nds_field_state(hg, read32, write32, 0);
+    CHECK(read16(table + 20) == 165u, "never rolled the other's species");
+    pk_nds_field_set_other_version(quads, 2, 0);
+    for (int f = 0; f < 1200; f++) {
+        pk_nds_field_state(hg, read32, write32, 0);
+        CHECK(read16(table + 20) == 41u, "off, but the slot holds %u", (unsigned) read16(table + 20));
+    }
+    CHECK(read16(table + 22) == 19u && read16(table + 24) == 77u, "turning it off touched other slots");
+
+    // A state saved while it was on, loaded while it's off.
+    write16(table + 20, 165u);
+    pk_nds_field_reset_wild();
+    pk_nds_field_state(hg, read32, write32, 0);
+    CHECK(read16(table + 20) == 41u, "a loaded state kept the other's species: %u", (unsigned) read16(table + 20));
+    pk_nds_field_set_other_version(nullptr, 0, 0);
+}
+
+// The slots are the process's: the next game's start gives its own (none), so nothing of the last one's is rolled in it.
+void testOtherVersionEndsWithItsGame() {
+    const PkNdsFieldGame* de = pk_nds_field_game("IPKD", 0);
+    CHECK(de != nullptr && de->rateBytes, "expected German HeartGold field game");
+    if (!de) return;
+    clearMem();
+    const uint32_t fs = 0x02100000u, pm = 0x02101000u, parent = 0x02102000u, mapData = 0x02103000u, loc = 0x02104000u;
+    const uint32_t mapId = 42u;
+    const int32_t quads[4] = { (int32_t) mapId, 20, 41, 165 };
+    pk_nds_field_set_other_version(quads, 1, 1);
+
+    pk_nds_field_set_other_version(nullptr, 0, 0);   // what the app sends as a game without it starts
+    pk_nds_field_reset_wild();
+    write32(de->fieldSystemPtr, fs);
+    write32(fs + de->offProcessManager, pm);
+    write32(pm, parent);
+    write32(fs + de->offRunningFieldMap, 1);
+    write32(fs + de->offMapHeaderData, mapData);
+    write32(fs + de->offLocation, loc);
+    write32(loc, mapId);
+    const uint32_t slot = mapData + de->offGrassRate + 20;
+    write16(slot, 41u);
+    int replaced = 0;
+    for (int f = 0; f < 1200; f++) {
+        pk_nds_field_state(de, read32, write32, 0);
+        replaced += read16(slot) != 41u;
+    }
+    CHECK(replaced == 0, "the last game's species for %d of 1200 frames", replaced);
+}
+
 void testWildPinOverOtherVersionsSpecies() {
     const PkNdsFieldGame* hg = pk_nds_field_game("IPKE", 0);
     CHECK(hg != nullptr && hg->rateBytes, "expected HeartGold field game");
@@ -267,7 +352,7 @@ void testWildPinOverOtherVersionsSpecies() {
     const uint32_t table = mapData + hg->offGrassRate;
     pk_nds_field_reset_wild();
     const int32_t quads[4] = { (int32_t) mapId, 20, 41, 165 };
-    pk_nds_field_set_other_version(quads, 1);
+    pk_nds_field_set_other_version(quads, 1, 1);
 
     // The other version's species sits in the slot the pin checks: the pin still goes in, and the cart's own comes back.
     write16(table + 20, 165u);
@@ -275,10 +360,13 @@ void testWildPinOverOtherVersionsSpecies() {
     pk_nds_field_set_wild_pin_writes((int) mapId, triples, 1);
     pk_nds_field_state(hg, read32, write32, 0);
     CHECK(pk_nds_field_wild_pin_state() == 2 && read16(table + 20) == 63u, "pin refused over the other version's species: %u", read16(table + 20));
-    pk_nds_field_set_other_version(nullptr, 0);
+    pk_nds_field_set_other_version(quads, 1, 0);
+    pk_nds_field_state(hg, read32, write32, 0);
+    CHECK(read16(table + 20) == 63u, "turning OTHER VERSION off took the pin's species out: %u", read16(table + 20));
     pk_nds_field_set_wild_pin_writes(-1, nullptr, 0);
     pk_nds_field_state(hg, read32, write32, 0);
     CHECK(read16(table + 20) == 41u, "the cart's species not back after the pin: %u", read16(table + 20));
+    pk_nds_field_set_other_version(nullptr, 0, 0);
 }
 
 void testGen5WildRatesRestoredAfterStateLoadResetOnSameZone() {
@@ -328,6 +416,60 @@ void testGen5WildRatesRestoredAfterStateLoadResetOnSameZone() {
     CHECK((bits & PK_NDS_FIELD_WILD_HELD) == 0, "expected Gen 5 WILD_HELD clear");
     CHECK(read32(ev + black->offEncounterRates) == w0Orig, "Gen 5 w0 not restored: 0x%08X", read32(ev + black->offEncounterRates));
     CHECK(read32(ev + black->offEncounterRates + 4) == w1Orig, "Gen 5 w1 not restored: 0x%08X", read32(ev + black->offEncounterRates + 4));
+}
+
+// WILD ENCOUNTERS OFF from a frame where the table still read 0 (a zone loading: its id came in before its table), then the
+// game loads the table while it's held: ON puts that back, not the zeros the hold began on. No cart rates for the zone, as
+// in a hack whose table this app doesn't know (players' reports: no wild Pokemon after turning it back on).
+void testWildRatesLoadedDuringTheHoldGoBack() {
+    const PkNdsFieldGame* plat = pk_nds_field_game("CPUE", 1);
+    const PkNdsFieldGame* black = pk_nds_field_game("IRBO", 0);
+    CHECK(plat && black, "expected Platinum and Black field games");
+    if (!plat || !black) return;
+
+    clearMem();
+    const uint32_t fs = 0x02100000u, pm = 0x02101000u, parent = 0x02102000u, mapData = 0x02103000u, loc = 0x02104000u;
+    write32(plat->fieldSystemPtr, fs);
+    write32(fs + plat->offProcessManager, pm);
+    write32(pm, parent);
+    write32(fs + plat->offRunningFieldMap, 1);
+    write32(fs + plat->offMapHeaderData, mapData);
+    write32(fs + plat->offLocation, loc);
+    write32(loc, 42u);
+    pk_nds_field_reset_wild();
+    pk_nds_field_set_rates(nullptr, 0);
+    pk_nds_field_state(plat, read32, write32, /*wildOff=*/1);            // held at 0: the table isn't in yet
+    write32(mapData + plat->offGrassRate, 30u);                          // the game loads it
+    write32(mapData + plat->offSurfRate, 15u);
+    int bits = pk_nds_field_state(plat, read32, write32, /*wildOff=*/1);
+    CHECK((bits & PK_NDS_FIELD_WILD_HELD) && read32(mapData + plat->offGrassRate) == 0u, "Gen 4 rates not held at 0");
+    pk_nds_field_state(plat, read32, write32, /*wildOff=*/0);
+    CHECK(read32(mapData + plat->offGrassRate) == 30u && read32(mapData + plat->offSurfRate) == 15u,
+          "Gen 4 rates loaded during the hold not put back: %u %u", read32(mapData + plat->offGrassRate), read32(mapData + plat->offSurfRate));
+
+    clearMem();
+    const uint32_t gs = 0x02100000u, ps = 0x02101000u, proc = 0x02102000u, fieldMap = 0x02103000u, gd = 0x02104000u, ev = 0x02105000u;
+    write32(black->fieldSystemPtr, gs);
+    write32(gs + black->offProcSys, ps);
+    write32(ps + black->offCurrentProc, proc);
+    write32(proc + black->offProcOverlay, (uint32_t) black->fieldOverlay);
+    write32(gs + black->offFieldMap, fieldMap);
+    write32(gs + black->offGameData, gd);
+    write32(gd + black->offZone, 17u);
+    write32(gd + black->offEventData, ev);
+    write32(ev + black->offEncounterRates + 4, 0xAA000000u);
+    pk_nds_field_reset_wild();
+    pk_nds_field_set_rates(nullptr, 0);
+    pk_nds_field_state(black, read32, write32, /*wildOff=*/1);
+    write32(ev + black->offEncounterRates, 0x000A141Eu);
+    write32(ev + black->offEncounterRates + 4, 0xAA00050Au);
+    bits = pk_nds_field_state(black, read32, write32, /*wildOff=*/1);
+    CHECK((bits & PK_NDS_FIELD_WILD_HELD) && read32(ev + black->offEncounterRates) == 0u
+              && read32(ev + black->offEncounterRates + 4) == 0xAA000000u, "Gen 5 rates not held at 0");
+    pk_nds_field_state(black, read32, write32, /*wildOff=*/0);
+    CHECK(read32(ev + black->offEncounterRates) == 0x000A141Eu && read32(ev + black->offEncounterRates + 4) == 0xAA00050Au,
+          "Gen 5 rates loaded during the hold not put back: 0x%08X 0x%08X", read32(ev + black->offEncounterRates),
+          read32(ev + black->offEncounterRates + 4));
 }
 
 void testGen4ActionCancelUnhooksArmedJobBeforeStateCapture() {
@@ -747,7 +889,113 @@ void testDiamondPearlFieldReads() {
     CHECK(memcmp(before, ram, sizeof(before)) == 0, "foreign props wrote into D/P's memory");
 }
 
+// A cart's code, by what it holds: Platinum Kaizo's own (JAK7) and a cart that keeps retail's code are CPUE, Platinum Reforged's
+// rebuild under that header CPUZ (Black 2's battle engine on the row), any other rebuild a code no table knows.
+void testCartCodes() {
+    static uint8_t rom[0x43000];
+    auto put = [](int at, uint32_t v) { for (int i = 0; i < 4; i++) rom[at + i] = (uint8_t) (v >> (8 * i)); };
+    auto code = [](const char* header, uint32_t len) {
+        static char out[5];
+        memcpy(rom + 0xC, header, 4);
+        pk_nds_cart_code(rom, len, out);
+        return out;
+    };
+    rom[0x1E] = 1;
+    put(0x20, 0x4000);
+    put(0x2C, 0x105E98);
+    CHECK(!strcmp(code("CPUE", sizeof rom), "CPUZ"), "Platinum Reforged's rebuild");
+    CHECK(!strcmp(code("JAK7", sizeof rom), "CPUZ"), "Kaizo's code is read as CPUE before the probe");
+    CHECK(!strcmp(code("IPKE", sizeof rom), "IPKE"), "no other game is probed");
+    CHECK(!strcmp(code("CPUE", 0x200), "CPUE"), "a ROM that isn't all here is as its header says");
+    put(0x2C, 0x105F00);
+    CHECK(!strcmp(code("CPUE", sizeof rom), "CPU?"), "an unknown rebuild");
+    CHECK(!pk_nds_field_game("CPU?", 1), "no table for an unknown rebuild");
+    static const uint8_t retail[8] = { 0xF8, 0xB5, 0x05, 0x1C, 0x0E, 0x1C, 0x17, 0x1C };
+    memcpy(rom + 0x4000 + 0x3E880, retail, 8);
+    CHECK(!strcmp(code("CPUE", sizeof rom), "CPUE"), "retail's code");
+    CHECK(!strcmp(code("JAK7", sizeof rom), "CPUE"), "Kaizo keeps retail's code");
+    const PkNdsFieldGame* reforged = pk_nds_field_game("CPUZ", 1);
+    CHECK(reforged && reforged->battle5Template && reforged->battle5ProcSys, "Reforged's battles are Black 2's engine");
+    CHECK(!pk_nds_field_game("CPUE", 1)->battle5Template, "retail Platinum's aren't");
+}
+
+// Pokemon Conquest: which screen is the main one, and what its scenes say, only where the host asked for the swap.
+static void testConquestPlaysTheLowerScreen() {
+    for (const char* code : {"VPYT", "VPYP", "VPYJ"}) {
+        clearMem();
+        const PkNdsFieldGame* g = pk_nds_field_game(code, 0);
+        CHECK(g != nullptr, "%s has no field table", code);
+        if (!g) continue;
+        const uint32_t session = 0x0226FDD0u;
+        auto scene = [&](uint32_t n) {
+            write32(0x020C4D48u + 15 * 4 + (code[3] == 'J' ? 0x40 : 0), session);
+            write32(session, n << 8);
+            return pk_nds_field_state(g, read32, nullptr, 0);
+        };
+        pk_nds_field_main_first(0);
+        CHECK(!pk_nds_plays_lower(g), "%s swapped for a host that didn't ask", code);
+        CHECK(scene(4) == PK_NDS_FIELD_KNOWN, "%s reports scenes to a host that didn't ask", code);
+        pk_nds_field_main_first(1);
+        CHECK(pk_nds_plays_lower(g), "%s isn't played on the lower screen", code);
+        CHECK(scene(4) == (PK_NDS_FIELD_KNOWN | PK_NDS_FIELD_BATTLE), "%s: a battle", code);
+        CHECK(scene(3) == (PK_NDS_FIELD_KNOWN | PK_NDS_FIELD_STAGE), "%s: the map", code);
+        CHECK(scene(2) == (PK_NDS_FIELD_KNOWN | PK_NDS_FIELD_STAGE | PK_NDS_FIELD_TEXT), "%s: the title", code);
+
+        // The opening film: the lower screen black, the upper one takes the main place, and gives it back at once.
+        PkNdsMainScreen pick;
+        CHECK(pick.screen(g) == 1, "%s starts on the upper screen", code);
+        for (int i = 0; i < 19; i++) pick.after(g, PK_NDS_FIELD_KNOWN, true, false);
+        CHECK(pick.screen(g) == 1, "%s: a fade swapped the screens", code);
+        pick.after(g, PK_NDS_FIELD_KNOWN, true, false);
+        CHECK(pick.screen(g) == 0, "%s: the film stays on the other screen", code);
+        for (int i = 0; i < 4; i++) pick.after(g, PK_NDS_FIELD_KNOWN, false, true);
+        pick.after(g, PK_NDS_FIELD_KNOWN, false, false);
+        CHECK(pick.screen(g) == 1, "%s: the lower screen didn't come back", code);
+    }
+    pk_nds_field_main_first(0);
+}
+
+// Origin HeartGold's move-learning prompts run with the touch controller's input handler at 0: a YES / NO question
+// (panel object +0x508) and the forget-a-move list (manager +0x26C reading 9) are the touch screen's, and the plain turn
+// is nothing.
+void testOriginLearnPrompts() {
+    static uint8_t rom[0x4000 + 0x27740];
+    memset(rom, 0, sizeof(rom));
+    memcpy(rom + 0xC, "IPKJ", 4);
+    const uint32_t sig = 0x021D11B0u;
+    memcpy(rom + 0x4000 + 0x2773C, &sig, 4);
+    const PkNdsFieldGame* g = pk_nds_field_game_rom(rom, sizeof(rom));
+    CHECK(g != nullptr && g->battleManagerPtr != 0, "expected Origin HeartGold's table");
+    if (!g || !g->battleManagerPtr) return;
+    clearMem();
+    const uint32_t fs = 0x02100000u, pm = 0x02101000u, child = 0x02102000u, mgr = 0x02103000u;
+    const uint32_t ctl = 0x02104000u, ui = 0x02105000u, battleInit = 0x0203DA51u;
+    write32(g->fieldSystemPtr, fs);
+    write32(fs + g->offProcessManager, pm);
+    write32(pm, 0);
+    write32(pm + 4, child);
+    write32(g->battleTemplate, battleInit);
+    write32(child, battleInit);
+    write32(g->battleManagerPtr, mgr);
+    write32(mgr + g->offBattleUi, ctl);
+    write32(mgr + g->offBattlePanels, ui);
+    int bits = pk_nds_field_state(g, read32, write32, 0);
+    CHECK((bits & PK_NDS_FIELD_TOUCH) == 0, "the turn plays: no touch, got %x", bits);
+    write32(ui + g->offPanelPrompt, 0x62);
+    bits = pk_nds_field_state(g, read32, write32, 0);
+    CHECK((bits & PK_NDS_FIELD_TOUCH) != 0 && (bits & PK_NDS_FIELD_BATTLE) != 0, "YES / NO: touch, got %x", bits);
+    write32(ui + g->offPanelPrompt, 0);
+    write32(mgr + g->offBattleStage, g->learnListStage);
+    bits = pk_nds_field_state(g, read32, write32, 0);
+    CHECK((bits & PK_NDS_FIELD_TOUCH) != 0 && (bits & PK_NDS_FIELD_TOUCH_FADES) != 0, "forget list: touch, got %x", bits);
+    write32(ctl + g->offUiHandler, g->commandsFn);   // the bag's and the party's handlers stay as they were
+    write32(ui + g->offPanelFn, g->commandsFn);
+    bits = pk_nds_field_state(g, read32, write32, 0);
+    CHECK((bits & PK_NDS_FIELD_TOUCH_BATTLE_MENU) != 0, "commands: battle buttons, got %x", bits);
+}
+
 int main() {
+    testCartCodes();
     testPlacesSettleAfterOtherGamesFilledTheList();
     testKitPortIsItsBasesPort();
     testBoundlessKitBuildsArm9Size();
@@ -756,13 +1004,18 @@ int main() {
     testGen5FullExpRestoredOnFreshCoreWhenOff();
     testGen4WildRatesRestoredAfterStateLoadResetOnSameMap();
     testGen4WildPinHealedAfterStateLoadWithNoPin();
+    testOtherVersionRollsBothSpecies();
     testWildPinOverOtherVersionsSpecies();
+    testOtherVersionEndsWithItsGame();
     testGen5WildRatesRestoredAfterStateLoadResetOnSameZone();
+    testWildRatesLoadedDuringTheHoldGoBack();
     testGen4ActionCancelUnhooksArmedJobBeforeStateCapture();
     testDisarmLoadedRestoresArmedHookFromSavestateOnFreshCore();
     testKeptItcmPutBackAfterAJob();
     testHgssFieldTouchScreens();
     testDiamondPearlFieldReads();
+    testConquestPlaysTheLowerScreen();
+    testOriginLearnPrompts();
     if (failures) {
         fprintf(stderr, "pk_nds_field_test: %d failure(s)\n", failures);
         return 1;

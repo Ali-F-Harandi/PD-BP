@@ -323,7 +323,7 @@ fun LibraryRomTile(
                 }
                 Spacer(Modifier.height(m.u * 3))
                 // Scrolls only when it doesn't fit, a second after the cursor stops on it; never in LIGHT COMPANION.
-                val scrolling = (cursor || focused) && !com.pokedaisy.app.companion.LightCompanion.on
+                val scrolling = (cursor || focused) && !com.pokedaisy.app.companion.ReduceMotion.still
                 GbaText(display, OptionColors.label, OptionColors.labelShadow, small,
                     if (scrolling) Modifier.fillMaxWidth().titleMarquee() else Modifier.fillMaxWidth())
             }

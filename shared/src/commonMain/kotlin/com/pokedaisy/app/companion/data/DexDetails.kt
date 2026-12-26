@@ -615,28 +615,41 @@ object DexDetails {
         }
         if (t.tmhmLearnsets == 0L || t.tmhmMoves == 0L || species >= t.speciesCount) return null
         if (!tmhmChecks(t)) return null
-        val bits = rd(t.tmhmLearnsets + species * 8L, 8)
-        val moves = rd(t.tmhmMoves, 58 * 2)
-        return (0 until 58).filter { (bits[it / 8].toInt() shr (it % 8)) and 1 != 0 }.map { i ->
-            TeachMove(if (i < 50) "TM${(i + 1).pad(2)}" else "HM${(i - 49).pad(2)}", u16le(moves, i * 2))
+        val machines = t.tmCount + 8
+        val bits = rd(t.tmhmLearnsets + species.toLong() * t.tmhmStride, t.tmhmStride)
+        val moves = rd(t.tmhmMoves, machines * 2)
+        return (0 until machines).filter { (bits[it / 8].toInt() shr (it % 8)) and 1 != 0 }.map { i ->
+            TeachMove(machineLabel(i, t.tmCount), u16le(moves, i * 2))
         }
     }
 
-    /** gTMHMMoves: TM01..TM50 then HM01..HM08's moves; null = not read (or not checked) for [t]. */
+    /** "TM06" / "HM01" for place [i] of a gTMHMMoves of [tms] TMs, then the HMs. */
+    internal fun machineLabel(i: Int, tms: Int): String = if (i < tms) "TM${(i + 1).pad(2)}" else "HM${(i - tms + 1).pad(2)}"
+
+    /** gTMHMMoves: the TMs' moves (50, or [PokedexTables.tmCount]) then HM01..HM08's; null = not read (or not checked) for [t]. */
     fun tmhmMoves(t: PokedexTables): List<Int>? {
         if (t.cartDex || t.tmhmMoves == 0L || t.tmhmLearnsets == 0L) return null
         // The caches below are [t]'s (keeping the guide tables they were synced with, if [t]'s).
         syncMoves(t, movesFor?.takeIf { it.first == t }?.second)
         tmhm?.let { return it }
         if (!tmhmChecks(t)) return null
-        return runCatching { rd(t.tmhmMoves, 58 * 2).let { raw -> List(58) { u16le(raw, it * 2) } } }.getOrNull()?.also { tmhm = it }
+        return runCatching { rd(t.tmhmMoves, (t.tmCount + 8) * 2).let { raw -> List(t.tmCount + 8) { u16le(raw, it * 2) } } }.getOrNull()?.also { tmhm = it }
     }
 
     /** The TM tables hold what they should: TM01-04 FOCUS PUNCH, DRAGON CLAW, WATER PULSE, CALM MIND,
      * HM01 CUT, and BULBASAUR's 19 TMs / HMs (TOXIC ... ROCK SMASH). A randomized retail ROM's are at retail's place (its
      * hash says so) with random TMs and compatibility: there, every TM a move and the HMs retail's (no randomizer
-     * touches them). */
+     * touches them). A CFRU game's longer list ([PokedexTables.tmCount]) has TMs of its own: its HMs are CUT ...
+     * WATERFALL, every TM is a move, and BULBASAUR takes CUT but neither FLY nor SURF. */
     private fun tmhmChecks(t: PokedexTables): Boolean = tmhmOk ?: runCatching {
+        if (t.tmCount != 50) {
+            val all = rd(t.tmhmMoves, (t.tmCount + 8) * 2)
+            val bits = rd(t.tmhmLearnsets + t.tmhmStride, t.tmhmStride)
+            fun takes(i: Int) = (bits[i / 8].toInt() shr (i % 8)) and 1 != 0
+            return@runCatching (0 until t.tmCount).all { u16le(all, it * 2) in activeMoveData } &&
+                (0 until 7).map { u16le(all, (t.tmCount + it) * 2) } == RETAIL_HM_MOVES.take(7) &&
+                takes(t.tmCount) && !takes(t.tmCount + 1) && !takes(t.tmCount + 2)
+        }
         val m = rd(t.tmhmMoves, 58 * 2)
         if (gameRandomized) return@runCatching (0 until 50).all { u16le(m, it * 2) in 1 until MOVES_GEN3 } &&
             (50 until 58).map { u16le(m, it * 2) } == RETAIL_HM_MOVES
@@ -663,6 +676,15 @@ object DexDetails {
     fun catchSpots(g: GuideTables?, species: Int): List<CatchSpot>? {
         if (g == null || !hasCatchSpots(g)) return null
         return index(g)?.let { it[species].orEmpty() }
+    }
+
+    /** Every species met in the wild, by species id ([CatchIndex]); null = no tables. */
+    fun allCatchSpots(g: GuideTables): Map<Int, List<CatchSpot>>? = if (hasCatchSpots(g)) index(g) else null
+
+    /** [allCatchSpots] of a guide world. */
+    fun allWorldSpots(world: GuideWorld, game: GameKind?): Map<Int, List<CatchSpot>> = synchronized(lock) {
+        worldCatchSpots(world, game, 0)
+        worldSpots.orEmpty()
     }
 
     // A guide world's spots (a DS game: no GuideTables, its wild sets are the world's own), built once per world and game.

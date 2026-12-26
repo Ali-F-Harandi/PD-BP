@@ -41,6 +41,10 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import com.pokedaisy.app.companion.ui.theme.gbaFocusRing
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.key
@@ -79,15 +83,23 @@ class SettingRow(
     val requiresGameSupport: Boolean = false,
     /** The [subtitle] stays with DESCRIPTIONS hidden: a row that can't be understood without it (MY LOOK's SIDE BARS). */
     val alwaysSubtitle: Boolean = false,
+    /** The row can be dragged to another place among its own (a handle at its right end): TAB BAR's tabs, HOME TAB's cards. */
+    val drag: RowDrag? = null,
     val onClick: () -> Unit,
 ) {
     /** The same row with another [subtitle] (SETTINGS FOR's "Set for this game only"). */
     fun withSubtitle(subtitle: String?) = SettingRow(label, value, badge, header, enabled, labelBadge, labelIcon, iconPixels,
-        subtitle, keywords, opensPage, featured, slider, labelWeight, labelWraps, setting, requiresGameSupport, alwaysSubtitle, onClick)
+        subtitle, keywords, opensPage, featured, slider, labelWeight, labelWraps, setting, requiresGameSupport, alwaysSubtitle, drag, onClick)
     /** The same row with another [labelBadge] (a host's own NEW date: CompanionSettings.rowBadge). */
     fun withLabelBadge(labelBadge: String?) = SettingRow(label, value, badge, header, enabled, labelBadge, labelIcon, iconPixels,
-        subtitle, keywords, opensPage, featured, slider, labelWeight, labelWraps, setting, requiresGameSupport, alwaysSubtitle, onClick)
+        subtitle, keywords, opensPage, featured, slider, labelWeight, labelWraps, setting, requiresGameSupport, alwaysSubtitle, drag, onClick)
 }
+
+/**
+ * A [SettingRow] the player drags by its handle to another place among the rows of one list ([key] names the row, unique in
+ * the page; [index] of [count] is its place there): [onMove] moves it one place, from -> to, and the page is built again.
+ */
+class RowDrag(val key: String, val index: Int, val count: Int, val onMove: (from: Int, to: Int) -> Unit)
 
 /** A cheat's row: its name has the width [value] leaves, and more lines when it needs them. */
 fun cheatRow(name: String, value: String, enabled: Boolean = true, onClick: () -> Unit) =
@@ -135,6 +147,15 @@ val FLAGGED_SETTING_KEYWORDS: Map<String, String> = mapOf(
     "RELAY" to "co-op coop server relay address url self hosted",
     "RELAY ONLY" to "co-op coop privacy hide ip address relay only",
     "PLAY TOGETHER ONLY" to "co-op coop lock together story wait partner both players new game only",
+    // GAME FONT (FeatureFlags.accessibility): to SETTING_KEYWORDS with docs/manual-drafts/accessibility.md when the flag goes.
+    "GAME FONT" to "dialogue dialog text box font letters talk talking conversation speech menu menus battle names numbers readable smooth custom in game font",
+    "ACCESSIBILITY" to "accessible disability disabled low vision eyesight blind deaf hearing dyslexia kids easier bigger text voice contrast motion",
+    "HIGH CONTRAST" to "black white readable low vision eyesight accessibility bold lines see clear",
+    "TEXT SHADOWS" to "drop shadow letters font accessibility plain flat clean remove",
+    "REDUCE MOTION" to "animations accessibility dizzy sick still slide bounce remove less movement",
+    "TEXT COLORS" to "high contrast letters color colour black white yellow background box readable low vision eyesight accessibility my colors",
+    "READ ALOUD" to "voice speak speech tts text to speech narrator talk conversation dialogue dialog hear listen kids blind low vision dyslexia accessibility",
+    "VOICE" to "read aloud speak speech tts speed slow fast volume loud male female man woman character narrator accessibility",
     // CLOUD SYNC (FeatureFlags.cloudSync): to SETTING_KEYWORDS with docs/manual-drafts/cloud-sync.md when the flag goes.
     "CLOUD SYNC" to "cloud sync backup online saves another device phone google account login sign in drive friends trade settings retroachievements achievements trophies live view watch stream",
 )
@@ -174,7 +195,7 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "STATUS BAR" to "clock time battery money location top bar",
     "HIDE BATTLE MENU" to "hide battle menu buttons on screen fight bag pokemon run moves move list text box arrow dual screen two screens second screen bottom screen thor companion distracting clutter",
     "BATTLE BUTTONS" to "battle buttons moves fight switch run flee side touch single screen one screen expand widescreen",
-    "HUD" to "field hud heads up display overlay party minimap mini map balls bag wild encounters overworld legends single screen",
+    "HUD" to "field hud heads up display overlay party minimap mini map balls bag wild encounters overworld legends single screen fade while walking transparent see-through opacity auto hide",
     "ASPECT" to "stretch ratio fullscreen full screen size scale 3:2 wide widescreen 16:9 expand zoom",
     "ZOOM" to "expand wide zoom out see further map farther camera distance no right stick r3 touch",
     "AUTO ZOOM IN" to "expand wide zoom close-up closeup dialogue conversation sign menu text box pull in automatic",
@@ -189,6 +210,7 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "3DS CORE" to "emulator core engine azahar rf azahar-rf rfandango fork adreno snapdragon qualcomm turnip faster speed performance lag slow nintendo 3ds citra x y omega ruby alpha sapphire sun moon",
     "3DS RESOLUTION" to "internal resolution upscale upscaling scale scaling hd sharp sharper crisp blurry jaggies slow lag performance speed 2x 3x 4x 5x nintendo 3ds citra azahar x y omega ruby alpha sapphire sun moon",
     "DS RESOLUTION" to "internal resolution upscale upscaling scale scaling hd high definition sharp sharper crisp 3d render renderer gpu opengl 2x 4x 6x 8x jaggies jagged blurry nintendo ds platinum heartgold soulsilver",
+    "TOUCH SCREEN BORDER" to "border frame outline edge line white remove hide no floating window picture in picture pip bottom second screen nintendo ds 3ds",
     "DS LAYOUT" to "screen layout screens dual screen two screens bottom screen touch screen touchscreen side by side stacked vertical hybrid picture in picture pip large small single screen one screen floating window popup nintendo ds heartgold soulsilver",
     "SHADERS" to "filter lcd crt scanlines grid gba colors color correction effects screen look smoothing xbr xbrz scalefx upscale hd edges unlit pixel transparency backlight",
     "IN GAME" to "skin skins theme style look game colors colours companion while playing heartgold soulsilver platinum black white firered leafgreen emerald ruby sapphire menus classic my theme",
@@ -218,6 +240,7 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "VIEW" to "view look style modern retro smooth pixel design ui interface appearance new rounded",
     "RESUME GAMES" to "auto resume continue launch boot",
     "AUTO STATE" to "auto save state autosave periodic every minute crash battery snapshot resume",
+    "LOOK FOR NEW GAMES" to "scan search rescan startup start launch open library roms folder automatic auto disable stop slow sd card refresh",
     "FOLDERS" to "roms folder folders multiple add link saves directory path location storage retroarch syncthing save states backup backups restore",
     "COVER ART" to "box art boxart covers steamgriddb images thumbnails api key",
     "HIDDEN GAMES" to "hide unhide library show",
@@ -295,6 +318,8 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "GAME CLOCK" to "clock time day night morning rtc time of day evolution berries hour change time",
     "SEASON" to "season spring summer autumn fall winter month deerling sawsbuck",
     "EASY FISHING" to "fishing rod bite always bites nibble firered style fish easier hooked one round",
+    "MIRAGE ISLAND" to "mirage island route 130 appear appears always there hidden island secret berry daily",
+    "SKIP NICKNAMES" to "nickname nicknames name naming question ask skip auto no caught catch gift egg hatch",
     "DESCRIPTIONS" to "descriptions subtitles explanations help text grey line under setting compact clean shorter list",
     "GROUP TABS" to "group tabs side buttons rail categories left column sections hide tabs wider list",
     "LEVEL CAP" to "level cap max level limit hard mode harder overlevel over leveled gym leader boss ace stop exp",
@@ -304,10 +329,12 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "UNCAUGHT ALERT" to "uncaught alert new pokemon not caught missing dex pokedex notify notification warn complete fill living dex catch them all",
     "SHINY ALERT" to "shiny alert hunt hunting counter encounters count chain notify notification warn sparkle stop fast forward found",
     "OTHER VERSION" to "other version exclusive exclusives heartgold soulsilver both versions wild encounters trade only missing",
-    "WILD PIN" to "wild pin pinned unpin pick choose target hunt hunting rare slot next encounter guaranteed grass cave surf surfing water rock smash fishing fish rod here wild list chain",
+    "WILD PIN" to "wild pin pinned unpin keep stays until unpinned one battle repeat every battle again gender nature ivs pick choose target hunt hunting rare slot next encounter guaranteed grass cave surf surfing water rock smash fishing fish rod here wild list chain",
     "SHINY HUNT" to "shiny hunt hunting counter tracker hud count encounters resets soft reset eggs odds phase",
     "SHINY ODDS" to "shiny shinies shiny odds shiny rate shiny hunting hunt shiny charm sparkle rare color colour chance",
     "TIPS" to "tips hints help popup pop up feature discovery introduce new features suggestions what can it do",
+    "WEB COMPANION" to "web companion browser phone tablet laptop wifi wi-fi network address link url second screen remote",
+    "COPY ITS ADDRESS" to "web companion browser copy address link url",
     "WILD ENCOUNTERS" to "wild encounters encounter rate random battles grass caves repel no encounters fewer battles",
 )
 
@@ -322,23 +349,33 @@ private fun fold(s: String): String = stripAccents(s.lowercase())
  * in this order's [SETTINGS_GROUP_ORDER].
  */
 val SETTINGS_GROUPS: List<Pair<String, List<String>>> = listOf(
-    "FF / SPEED" to emptyList(),
-    "SOUND" to emptyList(),
-    "GAMEPLAY" to listOf(QOL_PAGE, "FLY STYLE", "FLIGHT AREA", "NUZLOCKE", "CHEATS"),
-    "GAME SCREEN" to listOf("ASPECT", "SIDE BARS", "ZOOM", "AUTO ZOOM IN", "AUTO ZOOM", "EXPAND MENUS", "LOOK AROUND", "DISPLAY OPTIONS", "FPS / CPU", "SPEED ON SCREEN"),
-    "ON THE GAME" to listOf("HUD", "BATTLE BUTTONS", "HIDE BATTLE MENU"),
-    "SCREENS" to listOf("COMPANION VIEW", "COMPANION BUTTON", "SWAP SCREENS", "SINGLE SCREEN", "ROTATION", "FOLD LAYOUT", "TABLETOP CONTROLS"),
-    "DS" to listOf("DS LAYOUT", "DS TOUCH SCREEN", "DS RESOLUTION", "3DS RESOLUTION", "DS CPU BOOST", "DS 60 FPS", "BATTLE ZOOM", "DS CORE", "3DS CORE"),
-    "LOOK" to listOf("CUSTOMIZE", "VIEW", "THEME", "IN GAME", "DARK MODE", "FONT TYPE", "FONT SIZE", "MY LOOK", "MENU BAR", "MENU BAR SIZE", "COMPANION BACKGROUND"),
-    "BATTLE" to listOf(
-        "BATTLE INFO", "BATTLE HINTS", "BATTLE VIEW", "BATTLE STYLE", "ONE-TAP MOVES", "BATTLE COACH", "HINTS ON GAME", "LAST BALL", "FOE IVS", "BATTLE FOCUS",
-    ),
-    "COMPANION" to listOf(BATTLE_PAGE, "SPOILERS", "GUIDE HINTS", "TAB BAR", "HOME TAB", "MAP OPENS ON", "MAP ITEMS", "CLICK SOUND", "POKéMON PICTURES", "ITEM POPUPS", "TWEAKS"),
+    "FF / SPEED" to listOf("FF", "FF SPEED", "GAME SPEED", "REWIND", "SPEED OPTIONS"),
+    "SOUND" to listOf("GAME VOLUME", "MUTE GAME", "CLICK SOUND", "AUDIO EFFECTS"),
+    "GAMEPLAY" to listOf(QOL_PAGE, "FLY STYLE", "FLIGHT AREA", "NUZLOCKE", "RESUME GAMES", "AUTO STATE", "CHEATS"),
+    "GAME SCREEN" to listOf("ASPECT", "ZOOM", "SIDE BARS", EXPAND_PAGE, "DISPLAY OPTIONS", "FPS / CPU", "SPEED ON SCREEN"),
+    "ON THE GAME" to listOf("HUD", "BATTLE BUTTONS", "HIDE BATTLE MENU", "GAME FONT", "TEXT COLORS", "READ ALOUD", "VOICE"),
+    "SCREENS" to listOf("COMPANION VIEW", "COMPANION BUTTON", "SWAP SCREENS", "SINGLE SCREEN", "WEB COMPANION", "COPY ITS ADDRESS", FOLD_PAGE),
+    "DS" to listOf("DS LAYOUT", "TOUCH SCREEN BORDER", "DS TOUCH SCREEN", "BATTLE ZOOM", DS_PAGE),
+    "LOOK" to listOf("ACCESSIBILITY", "CUSTOMIZE", "VIEW", "THEME", "DARK MODE", TEXT_PAGE, LOOK_PAGE),
+    "COMPANION" to listOf(BATTLE_PAGE, "SPOILERS", "TAB BAR", "HOME TAB", MAP_PAGE, "ITEM POPUPS", "TWEAKS"),
     "ACHIEVEMENTS" to listOf("RetroAchievements", "CHALLENGE ICONS", "ACHIEVEMENT POPUPS", "PROGRESS POPUPS", "RAOfflineProxy"),
-    "LIBRARY" to emptyList(),
+    "LIBRARY" to listOf("FOLDERS", GAME_LIST_PAGE, "COVER ART", "ScreenScraper", "DUAL-SCREEN LAUNCHER", "CLOUD SYNC", "GAME KITS"),
     "CONTROLS" to emptyList(),
     "CO-OP" to emptyList(),
-    "APP" to emptyList(),
+    "APP" to listOf("VERSION", "BETA UPDATES", APP_PAGE, "DISCORD", "SEND A BUG REPORT", "LANGUAGE", "HELP"),
+)
+
+/** The fewest and most rows a group shows (the user's call, 2026-12-24). More: the rarer ones go on a page
+ * ([SETTINGS_PAGES]). Fewer, in a game or on a device without its rows: it joins the group in [SETTINGS_SMALL_JOINS]. */
+const val MIN_GROUP_ROWS = 3
+const val MAX_GROUP_ROWS = 7
+
+/** Where a group with fewer than [MIN_GROUP_ROWS] rows goes: the first of these on the screen with room for it. */
+private val SETTINGS_SMALL_JOINS = mapOf(
+    "MAKEOVER" to listOf("GAMEPLAY", "LOOK"), "SOUND" to listOf("FF / SPEED"), "GAMEPLAY" to listOf("FF / SPEED"),
+    "GAME SCREEN" to listOf("SCREENS", "ON THE GAME"), "ON THE GAME" to listOf("GAME SCREEN", "SCREENS"),
+    "SCREENS" to listOf("GAME SCREEN", "ON THE GAME"), "DS" to listOf("SCREENS", "GAME SCREEN"),
+    "ACHIEVEMENTS" to listOf("COMPANION"), "COMPANION" to listOf("ACHIEVEMENTS"), "LIBRARY" to listOf("APP"),
 )
 
 /** AUTO ZOOM's grey line, on both screens: it opens a page with a row for each kind of screen. */
@@ -347,6 +384,14 @@ const val AUTO_ZOOM_SAYS = "What text, menus and battles do with your zoom"
 /** The pages a HOME row opens instead of rows of its own (the user's call, 2026-11-19), with their rows in order. */
 const val BATTLE_PAGE = "BATTLE"
 const val QOL_PAGE = "QUALITY OF LIFE"
+const val EXPAND_PAGE = "EXPAND OPTIONS"
+const val FOLD_PAGE = "ROTATION AND FOLD"
+const val DS_PAGE = "DS PERFORMANCE"
+const val TEXT_PAGE = "TEXT OPTIONS"
+const val LOOK_PAGE = "LOOK OPTIONS"
+const val MAP_PAGE = "MAP AND GUIDE"
+const val GAME_LIST_PAGE = "GAME LIST"
+const val APP_PAGE = "APP OPTIONS"
 val SETTINGS_PAGES: Map<String, List<String>> = mapOf(
     BATTLE_PAGE to listOf(
         "BATTLE INFO", "BATTLE HINTS", "BATTLE VIEW", "BATTLE STYLE", "ONE-TAP MOVES", "BATTLE COACH", "HINTS ON GAME", "LAST BALL", "FOE IVS", "BATTLE FOCUS",
@@ -354,10 +399,35 @@ val SETTINGS_PAGES: Map<String, List<String>> = mapOf(
     // GAMEPLAY's helpers (the user's call, 2026-11-22: a page of their own, not a long run of switches on HOME). A new
     // helper of that kind goes here.
     QOL_PAGE to listOf(
-        "WILD ENCOUNTERS", "INSTANT TEXT", "AUTO-RUN", "RUN INDOORS", "AUTO REFILL", "REUSABLE TMS", "NO HMS NEEDED",
-        "EXP SHARE", "LEVEL CAP", "LEVEL UP ALL", "TRADE EVOS", "QUICK HATCH", "WILD PIN", "OTHER VERSION", "SHINY ODDS", "SHINY ALERT", "UNCAUGHT ALERT", "ALWAYS CATCH", "EASY FISHING", "BOSS RETRY", "UNDO TURN", "LOW HP BEEP",
+        "WILD ENCOUNTERS", "INSTANT TEXT", "AUTO-RUN", "RUN INDOORS", "RUNNING SHOES", "AUTO REFILL", "REUSABLE TMS", "NO HMS NEEDED",
+        "EXP SHARE", "LEVEL CAP", "LEVEL UP ALL", "TRADE EVOS", "QUICK HATCH", "WILD PIN", "OTHER VERSION", "SHINY ODDS", "SHINY ALERT", "UNCAUGHT ALERT", "ALWAYS CATCH", "EASY FISHING", "MIRAGE ISLAND", "SKIP NICKNAMES", "BOSS RETRY", "UNDO TURN", "LOW HP BEEP",
         "FIELD POISON", "GAME CLOCK", "SEASON",
     ),
+    // The rarer rows of a group that would pass MAX_GROUP_ROWS (2026-12-24).
+    EXPAND_PAGE to listOf("AUTO ZOOM IN", "AUTO ZOOM", "EXPAND MENUS", "LOOK AROUND"),
+    FOLD_PAGE to listOf("ROTATION", "FOLD LAYOUT", "TABLETOP CONTROLS"),
+    DS_PAGE to listOf("DS RESOLUTION", "3DS RESOLUTION", "DS CPU BOOST", "DS 60 FPS", "DS CORE", "3DS CORE"),
+    TEXT_PAGE to listOf("FONT TYPE", "FONT SIZE", "TEXT SHADOWS"),
+    LOOK_PAGE to listOf(
+        "MY LOOK", "IN GAME", "COMPANION BACKGROUND", "POKéMON PICTURES", "MENU BAR", "MENU BAR SIZE", "HIGH CONTRAST", "REDUCE MOTION", "DESCRIPTIONS", "GROUP TABS",
+    ),
+    MAP_PAGE to listOf("MAP OPENS ON", "MAP ITEMS", "GUIDE HINTS"),
+    GAME_LIST_PAGE to listOf("GAME NAMES", "GAME PATHS", "SUPPORTED ONLY", "HIDDEN GAMES"),
+    APP_PAGE to listOf("SETTINGS FILE", "RUN SETUP", "TIPS", "CRASH REPORTS", "DETAILED LOG", "LICENSES"),
+)
+
+/** The grey line under the row that opens a page. */
+private val SETTINGS_PAGE_SAYS = mapOf(
+    BATTLE_PAGE to "How the BATTLE tab helps you",
+    QOL_PAGE to "Helpers that save you time",
+    EXPAND_PAGE to "Zooming by itself, menus, looking around",
+    FOLD_PAGE to "Turning the screen, and folding devices",
+    DS_PAGE to "Resolution, frame rate and core",
+    TEXT_PAGE to "The app's font, its size and its shadows",
+    LOOK_PAGE to "Your own look, backgrounds, the menu bar",
+    MAP_PAGE to "How the map opens, and the guide's hints",
+    GAME_LIST_PAGE to "Names, paths and which games show",
+    APP_PAGE to "Settings file, setup, reports, licenses",
 )
 
 /**
@@ -400,43 +470,65 @@ val SETTINGS_GROUP_MOVES = mapOf("SCREEN" to "GAME SCREEN", "ONLINE" to "ACHIEVE
 
 /**
  * [rows] (group titles and their rows, as a screen builds them) placed in [SETTINGS_GROUPS]: the rows before the first
- * title stay first, each group gets its listed rows in its order and then the others it took in, empty groups are left
- * out. A group's own title row is kept where it had one (MAKEOVER's featured band).
+ * title stay first unless they're listed, each group gets its listed rows in its order and then the others it took in,
+ * empty groups are left out and small ones join another ([SETTINGS_SMALL_JOINS]). A group's own title row is kept where it
+ * had one. With [openPage], a page's rows ([SETTINGS_PAGES]) leave the list for one row that opens them.
  */
 fun regroupSettings(rows: List<SettingRow>, openPage: ((String) -> Unit)? = null): List<SettingRow> {
-    // A page's rows leave the list for one row that opens them (with [openPage]; a screen with no pages keeps them).
-    val paged = if (openPage == null) emptyMap() else SETTINGS_PAGES.mapValues { (page, _) -> settingsPageRows(rows, page) }
+    val all = rows.filter { !it.header }.map { it.label }.toSet()
+    val home = HashMap<String, String>()
+    for ((group, labels) in SETTINGS_GROUPS) labels.forEach { home[it] = group }
+    val pageGroup = SETTINGS_PAGES.keys.associateWith { home[it] ?: "GAMEPLAY" }
+    val open = if (openPage == null) emptySet() else SETTINGS_PAGES.filter { (page, labels) ->
+        val members = labels.count { it in all }
+        // A page of one row is that row; and a page isn't worth it where it would leave its group too small.
+        val group = SETTINGS_GROUPS.first { it.first == pageGroup[page] }.second
+        val onHome = group.sumOf { l -> (SETTINGS_PAGES[l]?.count { it in all }?.coerceAtMost(1) ?: 0) + if (l in all) 1 else 0 }
+        members > 0 && (page == QOL_PAGE || page == BATTLE_PAGE || members > 1 && onHome >= MIN_GROUP_ROWS)
+    }.keys
+    for ((page, labels) in SETTINGS_PAGES) if (page !in open) labels.forEach { home[it] = pageGroup.getValue(page) }
+    val paged = open.associateWith { settingsPageRows(rows, it) }
     val inPages = paged.values.flatten().toSet()
-    val openers = paged.filterValues { it.isNotEmpty() }.map { (page, members) ->
-        val on = members.count(::qolInUse)
+    val openers = paged.map { (page, members) ->
         SettingRow(
-            tk(page), if (page == QOL_PAGE) tr("{0} ON", on) else null, opensPage = true,
+            tk(page), if (page == QOL_PAGE) tr("{0} ON", members.count(::qolInUse)) else null, opensPage = true,
             labelBadge = members.firstNotNullOfOrNull { it.labelBadge?.takeIf { b -> b == tk("NEW") } },
-            subtitle = if (page == QOL_PAGE) "Helpers that save you time" else "How the BATTLE tab helps you",
+            subtitle = SETTINGS_PAGE_SAYS[page],
         ) { openPage?.invoke(page) }
     }
     val lead = rows.takeWhile { !it.header }
     val titles = HashMap<String, SettingRow>()
     val placed = LinkedHashMap<String, MutableList<SettingRow>>()
-    val listed = HashMap<String, String>()
-    for ((group, labels) in SETTINGS_GROUPS) labels.forEach { listed[it] = group }
+    val out = mutableListOf<SettingRow>()
     var group: String? = null
-    for (row in rows.drop(lead.size) + openers) {
+    for (row in rows + openers) {
         if (row.header) { group = row.label; titles[row.label] = row; continue }
         if (row in inPages) continue
-        val to = listed[row.label] ?: group?.let { SETTINGS_GROUP_MOVES[it] ?: it } ?: continue
+        val to = home[row.label] ?: group?.let { SETTINGS_GROUP_MOVES[it] ?: it }
+        if (to == null) { if (row in lead) out += row; continue }
         placed.getOrPut(to) { mutableListOf() } += row
     }
+    for ((small, into) in SETTINGS_SMALL_JOINS) {
+        val members = placed[small] ?: continue
+        if (members.size >= MIN_GROUP_ROWS) continue
+        val there = into.firstNotNullOfOrNull { g -> placed[g]?.takeIf { it.size + members.size <= MAX_GROUP_ROWS } } ?: continue
+        there += members
+        placed.remove(small)
+    }
+    // A page's rows that stay in the list stand where its row would.
+    val place = HashMap<String, Int>()
+    for ((_, labels) in SETTINGS_GROUPS) {
+        var n = 0
+        for (l in labels) { place[l] = n++; SETTINGS_PAGES[l]?.forEach { place[it] = n++ } }
+    }
     val order = SETTINGS_GROUP_ORDER + placed.keys.filter { it !in SETTINGS_GROUP_ORDER }
-    val labelsOf = SETTINGS_GROUPS.toMap()
-    val out = lead.toMutableList()
     for (name in order) {
-        val members = placed[name] ?: continue
-        if (members.isEmpty()) continue
-        val wanted = labelsOf[name].orEmpty()
-        val sorted = members.sortedBy { r -> wanted.indexOf(r.label).let { if (it < 0) Int.MAX_VALUE else it } }
+        val members = placed[name]?.takeIf { it.isNotEmpty() } ?: continue
+        val own = SETTINGS_GROUPS.firstOrNull { it.first == name }?.second.orEmpty()
+        fun mine(r: SettingRow) = r.label in own || own.any { SETTINGS_PAGES[it]?.contains(r.label) == true }
         out += titles[name] ?: groupTitle(name)
-        out += sorted
+        // Its own rows, then the ones it took in.
+        out += members.sortedBy { r -> if (mine(r)) place[r.label] ?: 0 else Int.MAX_VALUE }
     }
     return out
 }
@@ -772,7 +864,7 @@ private fun FolderTab(
     val layers = OptionColors.listLayers
     val frame = layers.sumOf { it.second }
     // The open tab solid in the header's colour (the user's call, 2026-11-19), the others the section bands' lighter one.
-    val fill = if (selected) OptionColors.headerFill else androidx.compose.ui.graphics.lerp(OptionColors.listFill, OptionColors.tint(style.sectionFill), 0.35f)
+    val fill = if (selected) OptionColors.headerFill else if (OptionColors.contrast) OptionColors.listFill else androidx.compose.ui.graphics.lerp(OptionColors.listFill, OptionColors.tint(style.sectionFill), 0.35f)
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     LaunchedEffect(focused) { if (focused && !selected) onClick() }
@@ -906,10 +998,9 @@ private fun GroupedRowsList(
         } else if (row.header) {
             val track = if (tops == null) Modifier else Modifier.onGloballyPositioned { tops[i] = it.positionInParent().y.toInt() }
             GroupTitleLine(row.label, m, first = i == 0, modifier = track)
-        } else {
-            OptionLine(
+        } else DraggableRow(row.drag, m) { lift, handle -> OptionLine(
                 row.label, row.value, selected = i == cursor, m,
-                modifier = (if (i == reveal) Modifier.revealOnce(onRevealed) else Modifier)
+                modifier = lift.then(if (i == reveal) Modifier.revealOnce(onRevealed) else Modifier)
                     .then(if (i == firstRow && firstRowFocus != null) Modifier.focusRequester(firstRowFocus) else Modifier)
                     // The companion's window: the D-pad starts on the cursor row.
                     .focusStart(i == cursor)
@@ -925,8 +1016,8 @@ private fun GroupedRowsList(
                 // A menu style's bands: every other row of a group.
                 stripe = (i - (rows.subList(0, i).indexOfLast { it.header } + 1)) % 2 == 1,
                 onFocus = onFocused?.let { f -> { f(i) } },
-            ) { onClick(i) }
-        }
+                trailing = handle, trailingCells = if (handle != null) DRAG_HANDLE_CELLS else 0,
+            ) { onClick(i) } }
     }
     // A list of hundreds (an imported cheat file: RetroArch's Platinum one has 2321) is composed only where it's on
     // screen: all of them at once held the UI thread for seconds, and the app stopped answering (GitHub #786). Its
@@ -952,9 +1043,63 @@ private fun GroupedRowsList(
         return
     }
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-        rows.forEachIndexed { i, row -> RowAt(i, row) }
+        // A draggable row keeps its own slot as it moves (its drag goes on in it), by its key.
+        rows.forEachIndexed { i, row -> androidx.compose.runtime.key(row.drag?.key ?: i) { RowAt(i, row) } }
         footer()
     }
+}
+
+/** [PixelIcons.dragHandle]'s width in font pixels. */
+private val DRAG_HANDLE_CELLS = PixelIcons.dragHandle.maxOf { it.length }
+
+/**
+ * A row with a [RowDrag]: [content] gets the modifier that lifts it while it's dragged and the handle for its right end.
+ * Past half a row's height up or down it moves one place ([RowDrag.onMove]); the next move waits for the page built again.
+ */
+@Composable
+private fun DraggableRow(drag: RowDrag?, m: GbaTextMetrics, content: @Composable (Modifier, (@Composable () -> Unit)?) -> Unit) {
+    if (drag == null) return content(Modifier, null)
+    val current by androidx.compose.runtime.rememberUpdatedState(drag)
+    var offset by remember { mutableStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var height by remember { mutableStateOf(1) }
+    // The place asked for: no second move until the rows say it's there.
+    val waiting = remember { intArrayOf(-1) }
+    val cell = with(androidx.compose.ui.platform.LocalDensity.current) { m.fontPixel.toDp() }
+    val handle: @Composable () -> Unit = {
+        androidx.compose.foundation.layout.Box(
+            Modifier.testTag("drag-${drag.key}").pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { dragging = true; offset = 0f; waiting[0] = -1 },
+                    onDragEnd = { dragging = false; offset = 0f },
+                    onDragCancel = { dragging = false; offset = 0f },
+                ) { change, dy ->
+                    change.consume()
+                    offset += dy
+                    val d = current
+                    if (waiting[0] >= 0 && d.index != waiting[0]) return@detectVerticalDragGestures
+                    waiting[0] = -1
+                    val h = height.toFloat()
+                    val to = when {
+                        offset > h / 2 && d.index < d.count - 1 -> d.index + 1
+                        offset < -h / 2 && d.index > 0 -> d.index - 1
+                        else -> return@detectVerticalDragGestures
+                    }
+                    offset += if (to > d.index) -h else h
+                    waiting[0] = to
+                    d.onMove(d.index, to)
+                }
+            }.padding(start = m.u * 6, top = m.u * 3, bottom = m.u * 3),
+        ) {
+            ShadowedPixelIcon(PixelIcons.dragHandle, OptionColors.label, OptionColors.labelShadow, m, cell = cell)
+        }
+    }
+    content(
+        Modifier.onSizeChanged { height = it.height.coerceAtLeast(1) }
+            .zIndex(if (dragging) 1f else 0f)
+            .graphicsLayer { translationY = offset },
+        handle,
+    )
 }
 
 /** Past this many rows a [GroupedRows] list is lazy. */
@@ -1171,10 +1316,10 @@ fun inGameRow(changed: () -> Unit): SettingRow = SettingRow(
 
 /** THEME is off while a game runs on IN GAME's GAME COLORS ([com.pokedaisy.app.companion.ui.theme.AppColors.theme]): its row
  * greyed out there, saying why (the user's call: it changed little and confused). */
-fun themeInGameOff(): Boolean = OptionColors.inGame && CompanionSkins.enabled
+fun themeInGameOff(): Boolean = OptionColors.contrast || OptionColors.inGame && CompanionSkins.enabled
 
 /** THEME's grey line: why it's greyed out in a game ([themeInGameOff]). */
-fun themeSubtitle(): String? = if (themeInGameOff()) "Off while you play: IN GAME is on GAME COLORS" else null
+fun themeSubtitle(): String? = if (OptionColors.contrast) "Off while HIGH CONTRAST is on" else if (themeInGameOff()) "Off while you play: IN GAME is on GAME COLORS" else null
 
 /** FONT SIZE > MORE SIZES' value in its slider pop-up: "125%". */
 fun fontSizeLabel(): String = "${com.pokedaisy.app.companion.ui.theme.AppFonts.customPercent}%"

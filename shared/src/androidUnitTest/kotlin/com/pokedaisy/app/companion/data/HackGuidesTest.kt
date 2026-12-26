@@ -37,8 +37,10 @@ class HackGuidesTest {
     private val letsGoPikachu = Game("Pokemon Let's Go Pikachu.gba", GameKind.FIRERED, NATIVE_LETS_GO_PIKACHU, "lets_go_pikachu")
     private val letsGoEevee = Game("Pokemon Let's Go Eevee.gba", GameKind.FIRERED, NATIVE_LETS_GO_EEVEE, "lets_go_eevee")
     private val frlgPlus = Game("Pokemon FireRed & LeafGreen+ (v1.5.1).gba", GameKind.FIRERED, NATIVE_FRLG_PLUS, "frlg_plus")
+    private val phoenixRed = Game("Pokemon Phoenix Red (v2.0).gba", GameKind.FIRERED, NATIVE_PHOENIX_RED, "phoenix_red")
+    private val reignited = Game("Pokemon FireRed Reignited (v2.19.5).gba", GameKind.FIRERED, NATIVE_FIRERED_REIGNITED, "firered_reignited")
     private val all = listOf(odyssey, gaia, amethyst, amethyst141, amethyst143, celia, uvGame, swordShield, gsChronicles, rocket, ashGray, ashGrayFork, ghostGrey, ghostGreyV101,
-        letsGoPikachu, letsGoEevee)
+        letsGoPikachu, letsGoEevee, phoenixRed)
 
     private fun load(g: Game): RomFileReader? = RomFileReader.load(RETAIL_ROM_DIR + g.rom)?.also {
         select(g)
@@ -198,6 +200,8 @@ class HackGuidesTest {
     private val unboundFr = Game("Pokemon Unbound (v2.1.1.1) (French).gba", GameKind.UNBOUND, NATIVE_UNBOUND_FR, "unbound_fr")
     private val unboundIt = Game("Pokemon Unbound (v2.1.1.1) (Italian v7).gba", GameKind.UNBOUND, NATIVE_UNBOUND_IT, "unbound_it")
     private val unboundEs = Game("Pokemon Unbound (v2.1.1.1) (Spanish v1.25) (No ZA).gba", GameKind.UNBOUND, NATIVE_UNBOUND_ES, "unbound_es")
+    private val unboundDe = Game("Pokemon Unbound (v2.1.1.1) (German v2.1.3).gba", GameKind.UNBOUND, NATIVE_UNBOUND_DE, "unbound_de")
+    private val unboundDeV200 = Game("Pokemon Unbound (v2.1.1.1) (German v2.0.0).gba", GameKind.UNBOUND, NATIVE_UNBOUND_DE, "unbound_de_v200")
     private val unboundEsZa = Game("Pokemon Unbound (v2.1.1.1) (Spanish v1.25).gba", GameKind.UNBOUND, NATIVE_UNBOUND_ES_ZA, "unbound_es_za")
     private val unboundZa = Game("Pokemon Unbound (v2.1.1.1) (ZA Megas v1.2).gba", GameKind.UNBOUND, NATIVE_UNBOUND_ZA, "unbound_za")
 
@@ -257,6 +261,39 @@ class HackGuidesTest {
             assertTrue(g.rom, GuideRomSource.wildMapKeys(g.t).size > 10)
         }
         assertTrue(GUIDE_ELYSIUM.bosses.isEmpty())
+        fireRedHack = null
+    }
+
+    /** Phoenix Red: FireRed's bosses over rev 0's gTrainers (kept in place), its own wild headers over rev 0's maps, its own
+     * areas read from the ROM. Retail FireRed's save at Cinnabar: the first leader left is BLAINE's. */
+    @Test fun `phoenix red`() {
+        val rom = load(phoenixRed) ?: return
+        assertTrue(guideTablesMatchRom(rom, phoenixRed.t))
+        assertEquals(BOSSES_FIRERED, GUIDE_PHOENIX_RED.bosses)
+        assertTrue(GuideRomSource.wildMapKeys(phoenixRed.t).size > 50)
+        assertNotNull(generatedWhereIs(GuideId.PHOENIX_RED, { "AREA $it" }) { false })
+        val p = readSaveProgress(FixtureMemoryReader.load("phoenix_red"), NATIVE_PHOENIX_RED, phoenixRed.t)!!
+        println("phoenix red next boss: " + GUIDE_PHOENIX_RED.bosses.firstOrNull { !it.isDone(p) }?.title)
+        assertTrue(GUIDE_PHOENIX_RED.bosses.any { !it.isDone(p) } && GUIDE_PHOENIX_RED.bosses.any { it.isDone(p) })
+    }
+
+    /** FireRed Reignited: FireRed's bosses over its own gTrainers (0x18-byte records, the name behind a pointer, the party
+     * size in the low 7 bits), its own wild headers. The converted save at Cinnabar: some leaders beaten, some not. */
+    @Test fun `firered reignited`() {
+        val rom = load(reignited)
+        assumeTrue(rom != null)
+        assertTrue(guideTablesMatchRom(rom!!, reignited.t))
+        assertEquals(BOSSES_FIRERED, GUIDE_FIRERED_REIGNITED.bosses)
+        val brock = GuideRomSource.party(reignited.t, 414)!!
+        assertEquals(listOf(74 to 12, 95 to 14, 140 to 13), brock.take(3).map { it.species to it.level })
+        for (boss in GUIDE_FIRERED_REIGNITED.bosses) for ((label, id) in boss.teams(noProgress)) {
+            val team = GuideRomSource.party(reignited.t, id)
+            assertTrue("${boss.title} $label ($id)", team != null && team.size in 1..6 && team.all { it.species in 1..411 && it.level in 1..100 && it.moves.isNotEmpty() })
+        }
+        assertTrue(GuideRomSource.wildMapKeys(reignited.t).size > 50)
+        val p = readSaveProgress(FixtureMemoryReader.load("firered_reignited"), NATIVE_FIRERED_REIGNITED, reignited.t)!!
+        println("reignited next boss: " + GUIDE_FIRERED_REIGNITED.bosses.firstOrNull { !it.isDone(p) }?.title)
+        assertTrue(GUIDE_FIRERED_REIGNITED.bosses.any { !it.isDone(p) } && GUIDE_FIRERED_REIGNITED.bosses.any { it.isDone(p) })
         fireRedHack = null
     }
 
@@ -431,6 +468,10 @@ class HackGuidesTest {
             noZa = GuideRomSource.party(unboundEs.t, 719)
         }
         // The ZA build: its learnsets moved, the trainers and wild headers where the others keep them; the same teams.
+        for (de in listOf(unboundDe, unboundDeV200)) load(de)?.let { rom ->
+            assertTrue(guideTablesMatchRom(rom, de.t))
+            assertEquals(listOf(15, 16), GuideRomSource.party(de.t, 719)!!.map { it.level })
+        }
         load(unboundEsZa)?.let { rom ->
             assertTrue(guideTablesMatchRom(rom, unboundEsZa.t))
             assertEquals(listOf(15, 16), GuideRomSource.party(unboundEsZa.t, 719)!!.map { it.level })

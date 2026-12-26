@@ -28,7 +28,7 @@ fun LinkSlots(
         }
         if (canAdd) {
             OptionButton(
-                tk("ADD A GAME"), m, onClick = onAdd, pixelIcon = PLUS, focusStart = games.isEmpty(),
+                tk("ADD A GAME"), m, onClick = onAdd, pixelIcon = LINK_PLUS, focusStart = games.isEmpty(),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = m.u * 4, vertical = m.u * 3).height(m.rowHeight * 1.2f),
             )
         }
@@ -36,7 +36,7 @@ fun LinkSlots(
 }
 
 /** ADD A GAME's plus. */
-private val PLUS = listOf(
+internal val LINK_PLUS = listOf(
     "...1...",
     "...1...",
     "...1...",

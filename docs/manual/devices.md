@@ -89,6 +89,8 @@ Held sideways, `DS LAYOUT` (in the `DS` group of Settings and of the companion's
 - `PICTURE IN PICTURE`: the game fills the screen, the touch screen small in its bottom right corner, framed in white. The HUD moves its buttons to the bottom left and your party under the minimap, to keep the corner clear. When the game wants it, it floats in large instead.
 - `STACKED`: the game above its touch screen, as you hold a DS.
 
+The touch screen has a frame around it when it floats over the game or sits in the corner, and so do a menu page's two screens. To see the picture alone, turn `TOUCH SCREEN BORDER` off, under `DS LAYOUT`. It works the same in DS and 3DS games.
+
 To switch layouts while you play, press R2 (the `DS LAYOUT` hotkey, see [Hotkeys](controls.md#hotkeys)): each press steps to the next one. Wherever the screens leave room, the game itself fills it, blurred, never black bars, also where `EXPAND` has nothing to draw past the game (the title, a menu screen). Tap the touch screen with your finger in any layout.
 
 To bring up the touch screen yourself in `ONE SCREEN` or `PICTURE IN PICTURE`, tap `TOUCH` on the [HUD](hud.md), pick `TOUCH SCREEN` in the [quick menu](controls.md#the-quick-menu), or press L2 (the `TOUCH SCREEN` hotkey, T on a keyboard). Close it with its X, the same button again, or `BACK`. Taps beside the window still reach your touch controls.
@@ -170,7 +172,7 @@ On a folding phone, PokeDaisy uses the fold the way a two-screen handheld uses i
 - **Half open like a book** (the fold down the middle): the game is on the left page and the companion on the right. `BACK` goes back inside the companion, and the companion stays open. (On iPhone Duo, landscape stays in standard landscape mode whether half-open or flat, instead of Book side-by-side.)
 - **Fully open or closed:** the usual layouts for one screen, sideways or upright, as above. On iPhone Duo, portrait (half-open or flat) uses the top-and-bottom split, landscape (half-open or flat) uses standard landscape mode, and the closed 5.4-inch cover screen uses single-screen window mode so the game keeps the full width and the companion (and DS touch screen) open in a floating window.
 
-The `FOLD LAYOUT` setting (in the `SCREENS` group, on both screens) picks when this happens:
+The `FOLD LAYOUT` setting (in the `SCREENS` group, under `ROTATION AND FOLD`, on both screens) picks when this happens:
 
 - `HALF OPEN` (the default): only while the phone is half open.
 - `ALWAYS`: unfolded flat too, split at the fold the same way.
@@ -182,7 +184,7 @@ It only shows up once your phone has reported a fold. `TABLETOP CONTROLS`, right
 
 On a device with one screen, PokeDaisy follows the way you hold it. Turn it sideways and you get the window or the side panel; turn it upright and you get the docked companion. It switches as you rotate, mid-game.
 
-Rather keep the game one way? Set `ROTATION` in SETTINGS (`SCREENS` group, on both screens) to `SIDEWAYS` or `UPRIGHT`, and the game stays that way however you hold the device (it still flips when you turn it upside down). `AUTO` follows the device, its own rotation lock too.
+Rather keep the game one way? Set `ROTATION` in SETTINGS (`SCREENS` group, on a folding device under `ROTATION AND FOLD`, on both screens) to `SIDEWAYS` or `UPRIGHT`, and the game stays that way however you hold the device (it still flips when you turn it upside down). `AUTO` follows the device, its own rotation lock too.
 
 With a second screen, PokeDaisy stays in landscape.
 

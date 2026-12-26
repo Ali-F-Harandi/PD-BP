@@ -121,6 +121,15 @@ class RomArchiveTest {
 
     @Test fun sevenZReadsAsItsRom() = assertReadsAsTheRom(sevenZ("FireRed.7z", "FireRed.gba" to rom))
 
+    /** PD-P47BSL: a 7z whose dictionary is bigger than the app's memory is told apart, before the memory is asked for. */
+    @Test fun aSevenZTooBigToUnpackIsToldApart() {
+        val archive = sevenZ("FireRed.7z", "FireRed.gba" to rom)
+        assertFalse(RomArchive.tooBigToUnpack(archive))
+        assertTrue(RomArchive.tooBigToUnpack(archive, limitKiB = 1024))
+        assertFalse(RomArchive.tooBigToUnpack(zip("FireRed.zip", "FireRed.gba" to rom), limitKiB = 1024))
+        assertFalse(RomArchive.tooBigToUnpack(tmp.newFile("broken.7z").apply { writeText("not an archive") }))
+    }
+
     @Test fun plainRomStillReadsTheSame() {
         val gba = plain()
         assertFalse(RomArchive.isArchive(gba))

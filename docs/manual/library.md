@@ -43,7 +43,7 @@ While a game starts (or you switch to another one), its name and a spinner cover
 
 ## Games, tools and settings
 
-Down the left edge of the library are three buttons: `GAMES`, `TOOLS` and `SETTINGS`. On a phone held upright they sit in a bar along the bottom edge instead. `MENU BAR` in Settings (the `LOOK` group) puts them where you like: `AUTO` (that way), `LEFT`, `RIGHT`, `TOP` (under the header) or `BOTTOM`, and `MENU BAR SIZE` `COMPACT` shows their icons alone, smaller (`NORMAL` keeps their names, even on a small screen). The dual-screen launcher keeps them on the left or the bottom, where its buttons reach them. They stay on screen whichever one is open, and the page beside them changes. On a small screen, like the RG DS's or a phone held sideways, they show their icons alone under `MENU BAR SIZE` `AUTO` (the controller, the toolbox and the gear) and the rest of the library packs in tighter: a lower header, smaller covers, one line per game, so more of your games fit.
+Down the left edge of the library are three buttons: `GAMES`, `TOOLS` and `SETTINGS`. On a phone held upright they sit in a bar along the bottom edge instead. `MENU BAR` in Settings (the `LOOK` group, under `LOOK OPTIONS`) puts them where you like: `AUTO` (that way), `LEFT`, `RIGHT`, `TOP` (under the header) or `BOTTOM`, and `MENU BAR SIZE` `COMPACT` shows their icons alone, smaller (`NORMAL` keeps their names, even on a small screen). The dual-screen launcher keeps them on the left or the bottom, where its buttons reach them. They stay on screen whichever one is open, and the page beside them changes. On a small screen, like the RG DS's or a phone held sideways, they show their icons alone under `MENU BAR SIZE` `AUTO` (the controller, the toolbox and the gear) and the rest of the library packs in tighter: a lower header, smaller covers, one line per game, so more of your games fit.
 
 - `GAMES` is your library, the games and the quick views over them.
 - `TOOLS` shows, in the games' place, what PokeDaisy can do with your games besides playing them. Tap one to open it. Its header has only the help button, since sorting and adding are for your games.
@@ -52,13 +52,15 @@ Down the left edge of the library are three buttons: `GAMES`, `TOOLS` and `SETTI
 | Tool | What it does |
 | --- | --- |
 | `PATCH A ROM` | Turns a `.bps`, `.ips`, `.ups` or `.xdelta` patch into a game (see [Patch a ROM hack](#patch-a-rom-hack)). |
-| `RANDOMIZE` | Makes a new, shuffled game from your Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Ruby, Sapphire, Emerald, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2 (see [Randomize a game](#randomize-a-game)). |
-| `LINK PLAY` | Runs two to four GBA games joined as if by a link cable, to trade and battle between them (see [Link play](link-play.md)). |
 | `SAVE EDITOR` | Opens a game's save (a GBA game, Diamond / Pearl / Platinum / HeartGold / SoulSilver, or Black / White and their sequels): move Pokémon between the party and the PC, change a Pokémon's nature, IVs, EVs, level and moves, the bag, money and Pokédex, and see what the Pokédex is missing (see [Save editor and save trades](save-trade.md)). |
+| `RANDOMIZE` | Makes a new, shuffled game from your Red, Blue, Yellow, Gold, Silver, Crystal, FireRed, LeafGreen, Ruby, Sapphire, Emerald, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2 (see [Randomize a game](#randomize-a-game)). |
 | `TRADE SAVES` | Trades Pokémon between two of your games' save files, from the party or the PC, or sends one away and back to evolve it (see [Save editor and save trades](save-trade.md)). |
+| `LINK PLAY` | Runs two to four GBA games joined as if by a link cable, to trade and battle between them (see [Link play](link-play.md)). |
+| `VAULT` | Boxes of your own outside every game: put Pokémon in from one save and take them out to another whenever you like. Android only (see [The Vault](vault.md)). |
+| `COLLECTION` | Every Pokémon in all your saves in one list, to search, sort and open, trade or send to Pal Park (see [Collection](save-trade.md#collection)). |
 | `PAL PARK` | Brings six Pokémon from a GBA game's PC to Diamond, Pearl, Platinum, HeartGold or SoulSilver, the way the DS games' Pal Park does (see [Pal Park](save-trade.md#pal-park)). |
 | `POKé TRANSFER` | Sends six Pokémon from Diamond, Pearl, Platinum, HeartGold or SoulSilver to Black, White or their sequels, the way the Poké Transfer Lab does (see [Transfer to Black and White](save-trade.md#transfer-to-black-and-white)). |
-| `COLLECTION` | Every Pokémon in all your saves in one list, to search, sort and open, trade or send to Pal Park (see [Collection](save-trade.md#collection)). |
+| `LOOK AT A SAVE` | Shows the party, boxes, bag and Pokédex of a Brilliant Diamond or Shining Pearl save from a file, without changing it (see [Look at a save](save-trade.md#look-at-a-save)). |
 
 A green dot on `TOOLS` means one of them is new. `BACK` on the tools takes you back to your games.
 
@@ -101,8 +103,8 @@ The easiest way if you already keep your games in folders. Link them in first-ti
 - You can link as many folders as you like. Linking just the ones with your games (say `ROMs/gba`, `ROMs/gbc` and `ROMs/nds`) is quicker to look through than one big folder that holds every system's games.
 - Every supported game in them shows up in the library.
 - Games are played right where they are. Nothing is copied, so they take no extra space.
-- The folders are checked for new games every time you come back to the library. `RESCAN` (in `ROMS FOLDERS`) or the refresh button checks them now.
-- When there are new games to read, `LOOKING FOR GAMES…` shows how far it is. The games appear as they're found, each with a picture of its console until its name and cover are in, and you can play in the meantime. A big folder takes the longest the first time, for example after you import a settings file on a new device.
+- The folders are checked for new games every time you come back to the library, quietly: new ones just turn up in the list. Rather it didn't? Turn off `LOOK FOR NEW GAMES` in Settings > `FOLDERS`. `RESCAN` (in `ROMS FOLDERS`) or the refresh button still checks them whenever you ask.
+- When you ask, or link a new folder, `LOOKING FOR GAMES…` shows how far it is. The games appear as they're found, each with a picture of its console until its name and cover are in, and you can play in the meantime. A big folder takes the longest the first time, for example after you import a settings file on a new device.
 - `+` > `MANAGE ROMS FOLDERS` opens the list of linked folders, with how many games each one has. `REMOVE` takes a folder's games out of the library. Your files stay where they are.
 - A folder inside one you already linked is already covered, so it isn't added twice. Link a folder that holds ones you linked before, and it takes their place.
 
@@ -136,6 +138,8 @@ An `.ips` patch is the exception: it says nothing about the game it was made for
 X Legacy and Y Legacy, the 3DS hacks, come as a `.zip` of patches: pick that zip the same way and PokeDaisy builds the hack from your own decrypted Pokémon X or Y (see [3DS games](3ds-games.md#x-legacy-and-y-legacy)).
 
 If the companion doesn't support the patched game, you're told so and it stays out of the library, but the file is still saved. `ASK FOR SUPPORT` asks for the game to be added. If it was saved in PokeDaisy's own games folder, Settings > `HIDDEN GAMES` can still show it in the library.
+
+On the 3DS and the PS Vita, put the `.bps` file in the games folder (`sdmc:/pokedaisy/roms/` on a 3DS, `ux0:data/pokedaisy/roms/` on a Vita) and pick it under `PATCH A ROM` in the library's `SETTINGS`. The row shows `LOOKING…` while it finds the game, then how far along it is; the patched game is saved in the same folder and picked on the games page. `NO ROM FITS` means none of your games there is the one the patch wants, and `DAMAGED PATCH` that the file is cut short or damaged. Only `.bps` patches work there, and a big hack takes a while on an older 3DS.
 
 ### Randomize a game
 
@@ -231,7 +235,7 @@ If you see `NO GAME TO RANDOMIZE`, none of your games is one it works on. A game
 
 - `.gba` files, Nintendo DS `.nds` files, and Game Boy / Game Boy Color `.gb` and `.gbc`.
 - Nintendo 3DS `.3ds`, `.cci` and `.cxi` files, decrypted, in the Android app (see [3DS games](3ds-games.md)). They're played where they are and never unzipped for you: keep them unzipped in a linked folder.
-- Zipped games, `.zip` or `.7z`. In your ROMs folder they stay zipped: PokeDaisy reads the game out of the archive when you play it. A zipped game's save is named after the game inside the archive, the way RetroArch does it.
+- Zipped games, `.zip` or `.7z`. In your ROMs folder they stay zipped: PokeDaisy reads the game out of the archive when you play it. A `.7z` packed with a very big dictionary takes more memory than a phone has, and PokeDaisy says so: unpack that one on a computer. A zipped game's save is named after the game inside the archive, the way RetroArch does it.
 
 ## Game names
 
@@ -239,7 +243,7 @@ PokeDaisy recognizes the games it supports and shows their proper names ("Pokém
 
 To call a game something else, use `RENAME` in its menu. It only changes what the library shows; the file keeps its name, so its save is still found.
 
-Prefer your own file names? Set `GAME NAMES` to `FILE NAME` in Settings, in the `LIBRARY` group.
+Prefer your own file names? Set `GAME NAMES` to `FILE NAME` in Settings > `GAME LIST`.
 
 Two games with the same name, say two versions of one hack? The list shows each one's file name under its name, so you can tell them apart. `GAME PATHS`, in the same group, changes that: `FULL PATH` shows where every game's file is, `OFF` shows nothing under the names.
 
@@ -274,13 +278,13 @@ Long-press a game, in the list or the grid, to open its menu. In list view, the 
 | `RENAME` | Changes the name the library shows. |
 | `REPLACE COVER` | Opens the cover picker (see [Cover art](#cover-art)). |
 | `SET COVER` | Uses an image from your device as the cover. |
-| `RESET COVER` | Goes back to the automatic cover. Only shows after you picked one yourself. |
+| `RESET COVER` | Goes back to the automatic cover, after asking first. Only shows after you picked one yourself. |
 | `LINK PLAY` | Runs this GBA game with up to three others, joined as if by a link cable. See [Link play](link-play.md). |
 | `SAVE EDITOR` | Opens the game's save: move Pokémon, change them, the bag and the Pokédex, or trade with another game's save. See [Save editor and save trades](save-trade.md). |
 | `SAVE TOOLS` | Opens the game's save in one of the tools: `SAVE EDITOR`, `TRADE SAVES` (with this game as the first one), `COLLECTION`, and `PAL PARK` for a GBA game or `POKé TRANSFER` for Diamond, Pearl, Platinum, HeartGold or SoulSilver. Only shows when the game has a save the tools can read. |
 | `LOAD SAVE` | Puts another save file into the game. Your current save is kept as a dated copy. |
 | `EXPORT SAVE` | Copies the game's save file to a folder or storage location you pick. |
-| `RESTORE BACKUP` | Brings back one of the automatic save backups. |
+| `RESTORE BACKUP` | Brings back a save backup, and keeps the ones you [give a name](saves.md#name-a-backup-to-keep-it). |
 | `SAVE FOLDER` | Gives this game its own save folder, such as another emulator's. Not on 3DS games, whose save always stays in PokeDaisy's folders: use `LOAD SAVE` (see [3DS games](3ds-games.md#saves-and-backups)). |
 | `DEFAULT SAVE FOLDER` | Goes back to the usual save folders. Only shows after you set a `SAVE FOLDER`. |
 | `CHEATS` | Opens the game's cheat codes in Settings. See [Cheats](cheats.md). |
@@ -297,7 +301,7 @@ With the device held upright, or if the menu doesn't fit the screen's height, it
 
 `HIDE` is for games you want out of the way, like a hack you've finished or a duplicate. The game disappears from the library, but its name, cover and saves are all kept.
 
-To bring one back, open Settings > `HIDDEN GAMES` and tap the game (`SHOW`), or tap `SHOW ALL`.
+To bring one back, open Settings > `GAME LIST` > `HIDDEN GAMES` and tap the game (`SHOW`), or tap `SHOW ALL`.
 
 ## Cover art
 
@@ -376,12 +380,12 @@ For a game the companion doesn't support, `ASK FOR SUPPORT` opens a game request
 
 Every game plays, but the companion only reads the games it knows. The library tags the rest:
 
-- `NOT SUPPORTED`: the game plays, and the companion shows a notice instead of its tabs.
+- `NOT SUPPORTED`: the game plays, and the companion shows a notice instead of most of its tabs.
 - `PARTIALLY SUPPORTED`: a ROM PokeDaisy matched to a game it knows. The party, bag, map and battles work, and whatever didn't match is switched off.
 
 From a linked folder, the library lists the supported games and every other Pokémon game it finds, Game Boy and DS ones too, tagged `NOT SUPPORTED`: they play as any game, without the companion. Games that aren't Pokémon games stay out. For an unsupported hack of FireRed, LeafGreen, Emerald, Ruby or Sapphire, PokeDaisy can try to work out which game it's built on. When PokeDaisy can't tell which game a ROM is built on, `INFO` has `PICK A GAME` to tell it, and `FORGET MATCH` to undo a match. [Supported games](supported-games.md) has the full list and explains how matching works.
 
-Turn on `SUPPORTED ONLY` in Settings, in the `LIBRARY` group, to leave games the companion can't read out of the library.
+Turn on `SUPPORTED ONLY` in Settings > `GAME LIST` to leave games the companion can't read out of the library.
 
 ## Supporting PokeDaisy
 

@@ -1,540 +1,678 @@
 package com.pokedaisy.app.companion.data.save
 
-import com.pokedaisy.app.companion.data.Gen1Charset
-import kotlin.math.floor
-import kotlin.math.sqrt
-import kotlin.random.Random
+import com.pokedaisy.app.companion.data.gbDvs
+import com.pokedaisy.app.companion.data.gbMonKey
+import com.pokedaisy.app.companion.data.gen2Shiny
+import com.pokedaisy.app.companion.i18n.tr
 
-/**
- * [PD-BP] The GB games' saves in the SAVE EDITOR: Red / Blue / Yellow and Gold / Silver / Crystal, the
- * English carts (a GB game keeps one plain 32 KB save; mGBA dumps it whole). Everything a generation's
- * save holds is read and edited in place: its Pokémon ([GbMon]), the party and the boxes ([GbList]s in
- * a [GbSaveFile]), the editor over them ([GbSaveEditor]) and the games' own numbers ([GbGameData] -
- * pret's tables in [GbData]). Neither generation trades here (they don't appear among TRADE's games),
- * and the bag page stays away (TrainerBagEditor isn't implemented: the editor shows its POKéMON page
- * alone, the DS games' way). A save whose own checksum doesn't check out refuses to open, exactly as
- * the game would refuse to load it: no edit can make a save less readable than it was.
- *
- * The formats are pret's (pokered / pokecrystal sram.asm) as PKHeX reads and writes them (SAV1 / SAV2):
- *  - Gen 1: the party at 0x2F2C, the open box's own copy at 0x30C0 (the freshest one: a box's bank slot
- *    is written only once it was closed), the twelve boxes 0x462 apart over banks 2-3, and one 8-bit
- *    checksum at 0x3523 (the sum of 0x2598..0x3522 with its bits inverted).
- *  - Gen 2: the main block at 0x2009 (its TID first, its name right after) with its 16-bit sum at two
- *    places, a scattered mirror keeping the second copy, and the fourteen boxes 1104 apart over banks
- *    2-3. Crystal's and Gold / Silver's own party, box and checksum offsets (PKHeX's SAV2Offsets).
- */
+private fun u8(b: ByteArray, o: Int) = b[o].toInt() and 0xFF
+private fun be16(b: ByteArray, o: Int) = (u8(b, o) shl 8) or u8(b, o + 1)
+private fun putBe16(b: ByteArray, o: Int, v: Int) { b[o] = (v shr 8).toByte(); b[o + 1] = v.toByte() }
 
-/** Which of the six English retail games a ROM is, by its header title. */
-enum class GbGame(val gen: Int, val label: String) {
-    RED_BLUE(1, "RED/BLUE"), YELLOW(1, "YELLOW"),
-    GOLD_SILVER(2, "GOLD/SILVER"), CRYSTAL(2, "CRYSTAL");
-
-    val isGen1 get() = gen == 1
+/** GetUnownLetter: the letter (1 = A) a DV pair gives, two middle bits of each DV. */
+internal fun gbUnownLetter(dv0: Int, dv1: Int): Int {
+    val bits = ((dv0 and 0x60) shl 1) or ((dv0 and 0x06) shl 3) or ((dv1 and 0x60) shr 3) or ((dv1 and 0x06) shr 1)
+    return bits / 10 + 1
 }
 
-/** [title] (the ROM header's, [com.pokedaisy.app.companion.data.RomIdentityReader.gameBoyTitle]) to its game. */
-fun gbGameForTitle(title: String?): GbGame? = when {
-    title == "POKEMON RED" || title == "POKEMON BLUE" -> GbGame.RED_BLUE
-    title == "POKEMON YELLOW" -> GbGame.YELLOW
-    title == null -> null
-    title.startsWith("POKEMON GOLD") || title.startsWith("POKEMON SILVER") -> GbGame.GOLD_SILVER
-    title.startsWith("PM_CRYSTAL") -> GbGame.CRYSTAL
-    else -> null
-}
-
-/** One game's save offsets (PKHeX's SAV1Offsets.INT / SAV2Offsets.INT; Crystal's own next to GS's). */
-class GbFormat(val game: GbGame) {
-    val isGen1 = game.isGen1
-
-    // Gen 1
-    val trainerName = 0x2598
-    val trainerId = 0x2605
-    val currentBoxIndex = 0x284C
-    val party = 0x2F2C
-    val currentBox = 0x30C0
-    val checksum = 0x3523
-
-    // Gen 2: the trainer block opens with the TID, the name right after (PKHeX's SAV2 TID16 / OT).
-    val gTrainerName = 0x2009 + 2
-    val gTrainerId = 0x2009
-    val gCurrentBoxIndex = if (game == GbGame.CRYSTAL) 0x2700 else 0x2724
-    val gBoxNames = if (game == GbGame.CRYSTAL) 0x2703 else 0x2727
-    val gBoxNameLength = 9
-    val gParty = if (game == GbGame.CRYSTAL) 0x2865 else 0x288A
-    val gCurrentBox = if (game == GbGame.CRYSTAL) 0x2D10 else 0x2D6C
-    val gChecksumEnd = if (game == GbGame.CRYSTAL) 0x2B82 else 0x2D68
-    val gChecksum = if (game == GbGame.CRYSTAL) 0x2D0D else 0x2D69
-    val gChecksum2 = if (game == GbGame.CRYSTAL) 0x1F0D else 0x7E6D
-
-    val boxes = if (isGen1) 12 else 14
-    val slots = 20
-    val partySlots = 6
-    val nameLength = 11
-    /** A box mon's bytes; a party mon's carry the level and its stats after them. */
-    val bodySize = if (isGen1) 33 else 32
-    val partyBodySize = if (isGen1) 44 else 48
-
-    /** A list's bytes: the count, the species markers, the mons, then the OT names and the nicknames. */
-    fun listSize(party: Boolean) = 1 + (if (party) partySlots + 1 else slots + 1) +
-        (if (party) partySlots * partyBodySize else slots * bodySize) +
-        (if (party) partySlots else slots) * nameLength * 2
-
-    /** A box block's own length on the cart (Gen 2 pads each with 2 more bytes). */
-    val boxBlockSize get() = listSize(false)
-    val boxStride get() = if (isGen1) 0x462 else 1104
-
-    /** Box [i]'s place in the file: bank 2 (its first half) and bank 3. */
-    fun boxOffset(i: Int) = if (i < boxes / 2) 0x4000 + i * boxStride else 0x6000 + (i - boxes / 2) * boxStride
-
-    val speciesCount get() = if (isGen1) 151 else 251
-    val moveCount get() = if (isGen1) 165 else 251
+/** GetGender: female when the Attack and Speed DVs together aren't over the species' ratio. */
+internal fun gbGender(ratio: Int, dv0: Int, dv1: Int): Gen3Gender = when (ratio) {
+    0 -> Gen3Gender.MALE
+    254 -> Gen3Gender.FEMALE
+    255 -> Gen3Gender.GENDERLESS
+    else -> if (((dv0 and 0xF0) or (dv1 shr 4)) <= ratio) Gen3Gender.FEMALE else Gen3Gender.MALE
 }
 
 /**
- * The whole 32 KB save: [bytes] with its checksum verified, the party and every box read into one
- * [GbList] each (Gen 1's open box from its own copy at 0x30C0, where the freshest one sits).
+ * A Game Boy Pokémon on its own: its party record ([struct]: 44 bytes in Gen 1, 48 in Gen 2; a box one's level and stats worked
+ * out), the names the games keep in lists of their own, the list's own species byte (EGG for an egg) and, for a party Pokémon
+ * holding Mail, its letter.
  */
-class GbSaveFile(private val game: GbGame, val bytes: ByteArray) {
-    val f = GbFormat(game)
-    val party = GbList(bytes, if (f.isGen1) f.party else f.gParty, f.partySlots, true, f)
-    val boxes: List<GbList>
-    val trainerName: String
-    val trainerId: Int
-
-    init {
-        require(bytes.size == 0x8000) { "bad size" }
-        if (!checksumOk()) throw IllegalArgumentException("checksum")
-        trainerName = GbText.decode(bytes, if (f.isGen1) f.trainerName else f.gTrainerName, f.nameLength)
-        trainerId = u16be(bytes, if (f.isGen1) f.trainerId else f.gTrainerId)
-        val cur = bytes[if (f.isGen1) f.currentBoxIndex else f.gCurrentBoxIndex].toInt() and 0x7F
-        boxes = (0 until f.boxes).map { i ->
-            if (f.isGen1 && i == cur) GbList(bytes, f.currentBox, f.slots, false, f)
-            else GbList(bytes, f.boxOffset(i), f.slots, false, f)
-        }
-    }
-
-    fun checksumOk(): Boolean = if (f.isGen1) {
-        var sum = 0
-        for (i in f.trainerName until f.checksum) sum = (sum + (bytes[i].toInt() and 0xFF)) and 0xFF
-        (bytes[f.checksum].toInt() and 0xFF) == (sum.inv() and 0xFF)
-    } else {
-        var sum = 0
-        for (i in f.gTrainerId..f.gChecksumEnd) sum += bytes[i].toInt() and 0xFF
-        sum and 0xFFFF == ((bytes[f.gChecksum].toInt() and 0xFF) or ((bytes[f.gChecksum + 1].toInt() and 0xFF) shl 8))
-    }
-
-    /** The open box, as an index into [boxes]. */
-    fun currentBoxIndex() = (bytes[if (f.isGen1) f.currentBoxIndex else f.gCurrentBoxIndex].toInt() and 0x7F)
-        .coerceIn(0, f.boxes - 1)
-
-    /** The file as a whole again: every list written back, the open box's copy, the checksums, the mirror. */
-    fun build(): ByteArray {
-        party.write()
-        for (list in boxes) list.write()
-        val cur = currentBoxIndex()
-        for (i in boxes.indices) {
-            System.arraycopy(bytes, boxes[i].at, bytes, f.boxOffset(i), f.boxBlockSize)
-            if (i == cur) {
-                val copyAt = if (f.isGen1) f.currentBox else f.gCurrentBox
-                System.arraycopy(bytes, boxes[i].at, bytes, copyAt, f.boxBlockSize)
-            }
-        }
-        if (f.isGen1) {
-            // A save that never changed boxes shows banks 2-3 as empty: mark them live once one holds a mon.
-            if ((bytes[f.currentBoxIndex].toInt() and 0x80) == 0 && boxes.any { it.hasContent() }) {
-                bytes[f.currentBoxIndex] = ((bytes[f.currentBoxIndex].toInt() or 0x80) and 0xFF).toByte()
-            }
-            var sum = 0
-            for (i in f.trainerName until f.checksum) sum = (sum + (bytes[i].toInt() and 0xFF)) and 0xFF
-            bytes[f.checksum] = (sum.inv() and 0xFF).toByte()
-        } else {
-            var sum = 0
-            for (i in f.gTrainerId..f.gChecksumEnd) sum += bytes[i].toInt() and 0xFF
-            val lo = (sum and 0xFF).toByte()
-            val hi = ((sum shr 8) and 0xFF).toByte()
-            bytes[f.gChecksum] = lo; bytes[f.gChecksum + 1] = hi
-            bytes[f.gChecksum2] = lo; bytes[f.gChecksum2 + 1] = hi
-            mirror()
-        }
-        return bytes.copyOf()
-    }
-
-    /** The game's second copy of the main block (PKHeX's GetFinalData map). */
-    private fun mirror() {
-        if (game == GbGame.CRYSTAL) {
-            System.arraycopy(bytes, 0x2009, bytes, 0x1209, 0xB7A)
-        } else {
-            System.arraycopy(bytes, 0x2009, bytes, 0x15C7, 0x222F - 0x2009)
-            System.arraycopy(bytes, 0x222F, bytes, 0x3D69, 0x23D9 - 0x222F)
-            System.arraycopy(bytes, 0x23D9, bytes, 0x0C6B, 0x2856 - 0x23D9)
-            System.arraycopy(bytes, 0x2856, bytes, 0x7E39, 0x288A - 0x2856)
-            System.arraycopy(bytes, 0x288A, bytes, 0x10E8, 0x2D69 - 0x288A)
-        }
-    }
-
-    companion object {
-        internal fun u16be(b: ByteArray, at: Int) = ((b[at].toInt() and 0xFF) shl 8) or (b[at + 1].toInt() and 0xFF)
-    }
-}
-
-/**
- * One list of Pokémon (the party, or a box): the count, the species markers, the mons, the OT names and
- * the nicknames, edited in place over [raw] at [at]. [GbMon]s read their bytes through it, so a change
- * through a mon shows up here and vice versa; [write] puts the list back as the game keeps it, the
- * filled slots first (a game list never holds a gap).
- */
-class GbList(
-    val raw: ByteArray, val at: Int, val capacity: Int, val party: Boolean, private val f: GbFormat,
-) {
-    private val bodySize get() = if (party) f.partyBodySize else f.bodySize
-    private val bodiesAt get() = at + 1 + capacity + 1
-    fun bodyAt(i: Int) = bodiesAt + i * bodySize
-    private fun otsAt(i: Int) = bodiesAt + capacity * bodySize + i * f.nameLength
-    private fun nicksAt(i: Int) = bodiesAt + capacity * bodySize + capacity * f.nameLength + i * f.nameLength
-
-    /** The filled slots: the list's own count byte (a game list never holds a gap). */
-    val count: Int get() = raw[at].toInt().coerceIn(0, capacity)
-
-    /** A slot's species marker: 0xFF none; Gen 2 also 0xFD an egg (its struct holds the species). */
-    fun marker(i: Int) = raw[at + 1 + i].toInt() and 0xFF
-
-    fun hasContent() = (0 until capacity).any { marker(it) != 0 && marker(it) != 0xFF }
-
-    fun mon(i: Int): GbMon? {
-        if (i !in 0 until capacity) return null
-        val m = marker(i)
-        if (m == 0 || m == 0xFF) return null
-        val mon = monView(i)
-        if (mon.speciesRaw == 0) return null
-        return mon
-    }
-
-    /** The slot's Pokémon as the screens see it: an empty slot's reads as an empty one. */
-    fun monView(i: Int): GbMon =
-        GbMon(raw, bodyAt(i), otsAt(i), nicksAt(i), party, f, isEgg = !f.isGen1 && marker(i) == 0xFD)
-
-    /** An empty slot's record: what [GbSaveEditor.release] leaves behind. */
-    fun emptyRecord(): ByteArray {
-        val out = ByteArray(bodySize + 2 * f.nameLength + 1)
-        if (!f.isGen1) out[0] = 0xFF.toByte()
-        for (i in bodySize until bodySize + 2 * f.nameLength) out[i] = 0x50
-        out[out.size - 1] = 0xFF.toByte()
-        return out
-    }
-
-    /** One slot's whole record: its body, OT name, nickname and marker, to put back with [putRecord]. */
-    fun record(i: Int): ByteArray {
-        val out = ByteArray(bodySize + 2 * f.nameLength + 1)
-        System.arraycopy(raw, bodyAt(i), out, 0, bodySize)
-        System.arraycopy(raw, otsAt(i), out, bodySize, f.nameLength)
-        System.arraycopy(raw, nicksAt(i), out, bodySize + f.nameLength, f.nameLength)
-        out[out.size - 1] = raw[at + 1 + i]
-        return out
-    }
-
-    fun putRecord(i: Int, record: ByteArray) {
-        if (i !in 0 until capacity) return
-        val tail = 2 * f.nameLength + 1   // the OT name, the nickname and the marker
-        // A party record holds more than a box one; the shared bytes go over, the tail recalculates.
-        val copyLen = (record.size - tail).coerceAtMost(bodySize)
-        System.arraycopy(record, 0, raw, bodyAt(i), copyLen)
-        System.arraycopy(record, record.size - tail, raw, otsAt(i), f.nameLength)
-        System.arraycopy(record, record.size - tail + f.nameLength, raw, nicksAt(i), f.nameLength)
-        raw[at + 1 + i] = record[record.size - 1]
-        if (party) refreshStats(i)
-    }
-
-    /** Writes the list: the filled slots first, the count, the terminator. */
-    fun write() {
-        var write = 0
-        for (i in 0 until capacity) {
-            if (mon(i) == null) continue
-            if (write != i) {
-                System.arraycopy(raw, bodyAt(i), raw, bodyAt(write), bodySize)
-                System.arraycopy(raw, otsAt(i), raw, otsAt(write), f.nameLength)
-                System.arraycopy(raw, nicksAt(i), raw, nicksAt(write), f.nameLength)
-                raw[at + 1 + write] = raw[at + 1 + i]
-            }
-            write++
-        }
-        for (i in write until capacity) {
-            raw[at + 1 + i] = 0xFF.toByte()
-            for (b in 0 until bodySize) raw[bodyAt(i) + b] = if (!f.isGen1 && b == 0) 0xFF.toByte() else 0
-            for (b in 0 until f.nameLength) { raw[otsAt(i) + b] = 0x50; raw[nicksAt(i) + b] = 0x50 }
-        }
-        raw[at] = write.toByte()
-        raw[at + 1 + capacity] = 0xFF.toByte()
-    }
-
-    /** A party slot's stored level, HP and stats, recomputed for what its bytes now hold. */
-    fun refreshStats(i: Int) {
-        val mon = mon(i) ?: return
-        val g = GbGameData(f)
-        val stats = g.gbStats(mon.species, mon.level, mon.ivs, mon.evs)
-        mon.writePartyStats(stats)
-    }
-}
-
-/** A Pokémon as its 33 / 44 (or 32 / 48) bytes hold it, with its OT name and nickname beside them. */
-class GbMon(
-    private val raw: ByteArray, private val at: Int, private val otAt: Int, private val nickAt: Int,
-    val isParty: Boolean, private val f: GbFormat, override val isEgg: Boolean,
+class GbBoxMon(
+    override val game: GbGameData,
+    val struct: ByteArray,
+    val ot: ByteArray,
+    val nick: ByteArray,
+    /** The byte in the party's or box's list. */
+    val listed: Int,
+    val mail: ByteArray? = null,
 ) : SaveMon {
-    private val gen1 get() = f.isGen1
-    private fun u8(o: Int) = raw[at + o].toInt() and 0xFF
-    private fun set8(o: Int, v: Int) { raw[at + o] = v.toByte() }
-    private fun u16(o: Int) = ((raw[at + o].toInt() and 0xFF) shl 8) or (raw[at + o + 1].toInt() and 0xFF)
-    private fun set16(o: Int, v: Int) { raw[at + o] = ((v shr 8) and 0xFF).toByte(); raw[at + o + 1] = (v and 0xFF).toByte() }
+    /** The record's own generation: one from Red kept in the Vault is read with the cart it goes to. */
+    val gen: Int get() = if (struct.size == GbLayout.GEN1.partyMon) 1 else 2
+    private val gen1 get() = gen == 1
+    private val movesAt get() = if (gen1) 8 else 2
+    private val otAt get() = if (gen1) 12 else 6
+    private val expAt get() = if (gen1) 14 else 8
+    private val statExpAt get() = if (gen1) 17 else 11
+    internal val dvsAt get() = if (gen1) 27 else 21
+    private val ppAt get() = if (gen1) 29 else 23
+    private val hpAt get() = if (gen1) 1 else 34
+    private val levelAt get() = if (gen1) 33 else 31
+    private val statsAt get() = if (gen1) 34 else 36
 
-    private val idOff = if (gen1) 0x0C else 0x06
-    private val expOff = if (gen1) 0x0E else 0x08
-    private val dvOff = if (gen1) 0x1B else 0x15
-    private val ppOff = if (gen1) 0x1D else 0x17
+    override val isEmpty: Boolean get() = listed == 0
+    override val isEgg: Boolean get() = !gen1 && listed == GbGameData.EGG
+    /** A record that isn't a Pokémon (a glitch one, a list that disagrees with it): shown, never changed or moved. */
+    override val isBadEgg: Boolean get() = !isEmpty &&
+        (species !in 1..game.speciesCount || (!isEgg && listed != u8(struct, 0)) || u8(struct, levelAt) !in 1..100)
 
-    /** The struct's own species byte: Gen 1's internal id as National, Gen 2's as it is. */
-    val speciesRaw: Int get() {
-        val s = u8(0)
-        return when {
-            gen1 -> GbData.internalToDex1.getOrElse(s) { 0 }
-            s == 0xFD || s == 0xFF -> 0
-            else -> s
-        }
-    }
-
-    override val isEmpty get() = speciesRaw == 0
-    override val isBadEgg get() = false
-    override val species: Int get() = speciesRaw
-    override val personality: Long get() = dv16.toLong()
-    override val otTid: Int get() = u16(idOff)
+    /** Its National Dex number. */
+    override val species: Int get() = if (gen1) GbGameData.dexOf(u8(struct, 0)) else u8(struct, 0)
+    /** Its species byte, trainer ID and DVs: what tells it apart (these games have no personality value). */
+    override val personality: Long get() = gbMonKey(u8(struct, 0), otTid, be16(struct, dvsAt))
+    override val otTid: Int get() = be16(struct, otAt)
     override val otSid: Int get() = 0
-    override val heldItem: Int get() = if (gen1) 0 else u8(1)
-    override val friendship: Int get() = if (gen1) 0 else u8(0x1B)
-    override val exp: Long get() = ((u16(expOff) shl 8) or u8(expOff + 2)).toLong()
-
-    private val dv16: Int get() = u16(dvOff)
-    private val atkDv get() = (dv16 shr 12) and 15
-    private val defDv get() = (dv16 shr 8) and 15
-    private val speDv get() = (dv16 shr 4) and 15
-    private val spcDv get() = dv16 and 15
-    private val hpDv get() = ((atkDv and 1) shl 3) or ((defDv and 1) shl 2) or ((speDv and 1) shl 1) or (spcDv and 1)
-
+    override val heldItem: Int get() = if (gen1) 0 else u8(struct, 1)
+    /** Gen 1's catch rate byte, which Gen 2 takes for the held item. */
+    val catchRate: Int get() = u8(struct, 7)
+    override val friendship: Int get() = if (gen1) 0 else u8(struct, 27)
+    override val exp: Long get() = (u8(struct, expAt).toLong() shl 16) or be16(struct, expAt + 1).toLong()
     override val nature: Int get() = 0
     override val abilityNum: Int get() = 0
     override val ability: Int get() = 0
+    internal val dv0: Int get() = u8(struct, dvsAt)
+    internal val dv1: Int get() = u8(struct, dvsAt + 1)
+    override val gender: Gen3Gender get() = gbGender(game.genderRatio(species), dv0, dv1)
+    /** Gen 1 has no shiny Pokémon; one with the DVs is once it's traded to Gen 2. */
+    override val isShiny: Boolean get() = gen2Shiny(dv0, dv1)
+    val unownLetter: Int get() = gbUnownLetter(dv0, dv1)
+    override val moves: IntArray get() = IntArray(4) { u8(struct, movesAt + it) }
+    override val pp: IntArray get() = IntArray(4) { u8(struct, ppAt + it) and 0x3F }
+    override val ppBonuses: Int get() = (0 until 4).fold(0) { a, i -> a or ((u8(struct, ppAt + i) shr 6) shl (i * 2)) }
+    /** The PP bytes as kept: the PP, and the PP Ups in the top two bits. */
+    internal fun rawPp(): IntArray = IntArray(4) { u8(struct, ppAt + it) }
+    /** The DVs: HP's from the others' lowest bits, one Special for both. */
+    override val ivs: IntArray get() = gbDvs(dv0, dv1).toIntArray()
+    /** The stat experience, one Special for both. */
+    override val evs: IntArray get() = IntArray(6) { be16(struct, statExpAt + it.coerceAtMost(4) * 2) }
+    override val pokerus: Int get() = if (gen1) 0 else u8(struct, 28)
+    override val metLevel: Int get() = 0
+    override val level: Int get() = game.levelFor(species, exp).coerceIn(1, 100)
+    override val nickname: String? get() = game.names.decode(nick, 0).takeIf { it.isNotEmpty() }
+    override val otName: String get() = game.names.decode(ot, 0)
+    override val metGameLabel: String get() = ""
 
-    override val gender: Gen3Gender
-        get() {
-            if (gen1 || species == 0 || species == 201) return Gen3Gender.GENDERLESS
-            return when (val r = GbData.genderRatio2.getOrElse(species) { 255 }) {
-                0 -> Gen3Gender.MALE
-                254, 255 -> Gen3Gender.GENDERLESS
-                else -> if (atkDv < GbGameData.femaleCount(r)) Gen3Gender.FEMALE else Gen3Gender.MALE
-            }
-        }
+    val hp: Int get() = be16(struct, hpAt)
+    val status: Int get() = u8(struct, if (gen1) 4 else 32)
+    val partyStats: IntArray get() = if (gen1) IntArray(6) { be16(struct, statsAt + it.coerceAtMost(4) * 2) } else IntArray(6) { be16(struct, statsAt + it * 2) }
+    /** Whether it still has its species' name. */
+    val nicknamed: Boolean get() = nickname != game.speciesName(species)
 
-    override val isShiny: Boolean
-        get() = !gen1 && defDv == 10 && speDv == 10 && spcDv == 10 && (atkDv and 2) == 2
-
-    override val moves: IntArray get() = IntArray(4) { i -> u8(if (gen1) 0x08 + i else 0x02 + i) }
-    override val pp: IntArray get() = IntArray(4) { i -> u8(ppOff + i) and 0x3F }
-    override val ppBonuses: Int
-        get() {
-            var v = 0
-            for (i in 0 until 4) v = v or (((u8(ppOff + i) shr 6) and 3) shl (2 * i))
-            return v
-        }
-
-    override val ivs: IntArray get() = intArrayOf(hpDv, atkDv, defDv, speDv, spcDv, spcDv)
-    override val evs: IntArray
-        get() = if (gen1) {
-            intArrayOf(u16(0x11), u16(0x13), u16(0x15), u16(0x17), u16(0x19), u16(0x19))
-        } else {
-            intArrayOf(u16(0x0B), u16(0x0D), u16(0x0F), u16(0x11), u16(0x13), u16(0x13))
-        }
-    override val pokerus: Int get() = if (gen1) 0 else (u8(0x1C) shr 4)
-
-    override val metLevel: Int get() =
-        if (gen1 || f.game == GbGame.GOLD_SILVER) 0 else (u16(0x1D) shr 8) and 0x3F
-
-    /** The level as the bytes hold it (the party record repeats it past the body in Gen 1). */
-    val storedLevel: Int get() = if (gen1) u8(0x03) else u8(0x1F)
-    fun setStoredLevel(level: Int) {
-        if (gen1) { set8(0x03, level); if (isParty) set8(0x21, level) } else set8(0x1F, level)
+    /**
+     * A copy with some of it changed, its level and stats worked out again. HP follows the new maximum the way a level up or an
+     * evolution moves it (a fainted one stays so); [heal] fills it and clears the status, as Gen 2's PC does.
+     */
+    fun with(
+        species: Int? = null, exp: Long? = null, moves: IntArray? = null, pp: IntArray? = null, dvs: Pair<Int, Int>? = null,
+        statExp: IntArray? = null, heldItem: Int? = null, friendship: Int? = null, nick: ByteArray? = null, mail: ByteArray? = this.mail,
+        heal: Boolean = false,
+    ): GbBoxMon {
+        val s = struct.copyOf()
+        species?.let { s[0] = (if (gen1) GbGameData.internalOf(it) else it).toByte() }
+        exp?.let { s[expAt] = (it shr 16).toByte(); putBe16(s, expAt + 1, it.toInt() and 0xFFFF) }
+        moves?.forEachIndexed { i, m -> s[movesAt + i] = m.toByte() }
+        pp?.forEachIndexed { i, p -> s[ppAt + i] = p.toByte() }
+        dvs?.let { s[dvsAt] = it.first.toByte(); s[dvsAt + 1] = it.second.toByte() }
+        statExp?.forEachIndexed { i, v -> putBe16(s, statExpAt + i * 2, v) }
+        if (!gen1) { heldItem?.let { s[1] = it.toByte() }; friendship?.let { s[27] = it.toByte() } }
+        val list = if (isEgg || species == null) listed else s[0].toInt() and 0xFF
+        val out = GbBoxMon(game, s, ot, nick ?: this.nick, list, mail)
+        // The games work a party Pokémon's stats out again only at a level up, an evolution or the PC.
+        if (heal || species != null || exp != null || dvs != null || statExp != null) out.recompute(heal)
+        return out
     }
 
-    override val level: Int get() = storedLevel.coerceIn(1, 100)
-    override val nickname: String? get() = GbText.decode(raw, nickAt, f.nameLength).ifEmpty { null }
-    override val otName: String get() = GbText.decode(raw, otAt, f.nameLength)
-
-    override val metGameLabel: String get() = f.game.label
-    override val game: SaveGameData get() = GbGameData(f)
-
-    /** The party record's HP and stats, as the bytes hold them ([refreshStats] writes them anew). */
-    fun storedHp(): Int = if (gen1) u16(0x01) else u16(0x22)
-    fun storedStats(): IntArray = if (gen1) {
-        intArrayOf(u16(0x22), u16(0x24), u16(0x26), u16(0x28), u16(0x2A), u16(0x2A))
-    } else {
-        intArrayOf(u16(0x24), u16(0x26), u16(0x28), u16(0x2A), u16(0x2C), u16(0x2E))
-    }
-
-    // ---- the editor's writes ----
-
-    fun setExp(value: Long) {
-        val v = value.coerceIn(0, 0xFFFFFF).toInt()
-        set16(expOff, v shr 8)
-        set8(expOff + 2, v and 0xFF)
-    }
-
-    fun setMoves(moves: List<Int>, game: GbGameData) {
-        for (i in 0 until 4) {
-            val m = moves.getOrNull(i) ?: 0
-            set8(if (gen1) 0x08 + i else 0x02 + i, m)
-            set8(ppOff + i, game.basePp(m).coerceAtMost(63) and 0x3F)
-        }
-    }
-
-    fun setIvArray(ivs: IntArray) {
-        val atk = ivs.getOrElse(1) { 15 }.coerceIn(0, 15)
-        val def = ivs.getOrElse(2) { 15 }.coerceIn(0, 15)
-        val spe = ivs.getOrElse(3) { 15 }.coerceIn(0, 15)
-        val spc = ivs.getOrElse(4) { 15 }.coerceIn(0, 15)
-        set16(dvOff, (atk shl 12) or (def shl 8) or (spe shl 4) or spc)
-    }
-
-    fun setEvArray(evs: IntArray) {
-        val o = if (gen1) 0x11 else 0x0B
-        for (i in 0 until 5) set16(o + 2 * i, evs.getOrElse(i) { 0 }.coerceIn(0, 0xFFFF))
-    }
-
-    fun setHeldItem(item: Int) {
-        if (!gen1) set8(1, item.coerceIn(0, 255))
-    }
-
-    fun setFriendshipValue(value: Int) {
-        if (!gen1) set8(0x1B, value.coerceIn(0, 255))
-    }
-
-    fun setNicknameBytes(text: String) = GbText.encode(raw, nickAt, f.nameLength, text)
-    fun setOtBytes(text: String) = GbText.encode(raw, otAt, f.nameLength, text)
-
-    fun rerollDvs(shiny: Boolean?, female: Boolean?) {
+    /** The level its experience gives, the stats and the HP that go with it. */
+    internal fun recompute(heal: Boolean) {
+        val s = species
+        if (s !in 1..game.speciesCount) return
+        val lv = level
+        val wasMax = partyStats[0]
+        val now = game.stats(s, lv, ivs, evs, 0)
+        struct[levelAt] = lv.toByte()
         if (gen1) {
-            set16(dvOff, Random.nextInt(0x10000))
-            return
+            struct[3] = lv.toByte()
+            val t = game.types[s]
+            struct[5] = t[0].toByte(); struct[6] = t[1].toByte()
+            for (i in 0 until 5) putBe16(struct, statsAt + i * 2, now[i])
+        } else for (i in 0 until 6) putBe16(struct, statsAt + i * 2, now[i])
+        val was = hp
+        val newHp = when {
+            isEgg -> 0
+            heal -> now[0]
+            was == 0 -> 0
+            wasMax == 0 -> was.coerceAtMost(now[0])
+            else -> (was + now[0] - wasMax).coerceIn(1, now[0])
         }
-        if (shiny == true) {
-            set16(dvOff, (10 shl 12) or (10 shl 8) or (10 shl 4) or 10)
-            return
-        }
-        var atk = Random.nextInt(16); val def = Random.nextInt(16); val spe = Random.nextInt(16); val spc = Random.nextInt(16)
-        if (shiny == false && def == 10 && spe == 10 && spc == 10 && (atk and 2) == 2) atk = atk xor 1
-        if (female != null && species != 201 && species != 0) {
-            val r = GbData.genderRatio2.getOrElse(species) { 255 }
-            val threshold = GbGameData.femaleCount(r)
-            if (threshold in 1..15) {
-                if (female && atk >= threshold) atk = (threshold - 1).coerceAtLeast(0)
-                else if (!female && atk < threshold) atk = threshold
-            }
-        }
-        set16(dvOff, (atk shl 12) or (def shl 8) or (spe shl 4) or spc)
+        putBe16(struct, hpAt, newHp)
+        if (heal) struct[if (gen1) 4 else 32] = 0
     }
 
-    /** A party record's level, HP and stats, as the game would recalculate them. */
-    fun writePartyStats(stats: IntArray) {
-        if (!isParty) return
-        if (gen1) {
-            set16(0x01, stats[0])
-            set16(0x22, stats[0]); set16(0x24, stats[1]); set16(0x26, stats[2]); set16(0x28, stats[3]); set16(0x2A, stats[4])
-            set8(0x04, 0)
-        } else {
-            set16(0x22, stats[0]); set16(0x24, stats[0])
-            set16(0x26, stats[1]); set16(0x28, stats[2]); set16(0x2A, stats[3]); set16(0x2C, stats[4]); set16(0x2E, stats[4])
-            set8(0x20, 0)
-        }
-    }
-}
+    /** Everything of it in one row, as the Vault keeps it: the party record, the trainer's name, the nickname, the list's byte. No letter. */
+    fun encode(): ByteArray = struct + ot + nick + listed.toByte()
 
-/** The games' text: names and numbers as GB bytes, over [Gen1Charset]'s English set. */
-object GbText {
-    private val decodeMap: Map<Int, String> = Gen1Charset.EN.chars
-    private val encodeMap: Map<Char, Int> =
-        decodeMap.entries.filter { it.value.length == 1 }.associate { (k, v) -> v[0] to k }
-
-    fun decode(raw: ByteArray, at: Int, length: Int): String {
-        val out = StringBuilder()
-        for (i in 0 until length) {
-            val b = raw[at + i].toInt() and 0xFF
-            if (b == 0x50) break
-            decodeMap[b]?.let { out.append(it) }
-        }
-        return out.toString()
-    }
-
-    fun canWrite(text: String) = text.all { it in encodeMap }
-
-    fun encode(raw: ByteArray, at: Int, length: Int, text: String) {
-        for (i in 0 until length) {
-            val c = text.getOrNull(i)
-            raw[at + i] = if (c == null || c !in encodeMap) 0x50 else encodeMap.getValue(c).toByte()
-        }
-    }
-}
-
-/** The games' numbers as the editor needs them: pret's tables in [GbData], the two generations' rules. */
-class GbGameData(private val f: GbFormat) : SaveGameData {
-    private val gen1 get() = f.isGen1
-
-    override fun speciesName(species: Int): String? =
-        (if (gen1) GbData.speciesName1 else GbData.speciesName2).getOrNull(species)?.ifEmpty { null }
-
-    override fun moveName(move: Int): String? =
-        (if (gen1) GbData.moveName1 else GbData.moveName2).getOrNull(move)?.ifEmpty { null }
-
-    override fun itemName(item: Int): String = if (gen1) "" else GbData.itemName2.getOrElse(item) { "" }
-
-    override fun abilityName(ability: Int): String = "—"
-    override fun nationalDex(species: Int): Int? = species.takeIf { it in 1 until (if (gen1) 152 else 252) }
-    override fun abilities(species: Int): List<Int> = emptyList()
-    override fun genderRatio(species: Int): Int =
-        if (gen1) 255 else GbData.genderRatio2.getOrElse(species) { 255 }
-    override fun baseStats(species: Int): IntArray =
-        (if (gen1) GbData.baseStats1 else GbData.baseStats2).getOrElse(species) { IntArray(6) }
-    override fun expForLevel(species: Int, level: Int): Long {
-        val n = level.coerceIn(1, 100).toLong()
-        return when ((if (gen1) GbData.growth1 else GbData.growth2).getOrElse(species) { 2 }) {
-            1 -> 4 * n * n * n / 5
-            3 -> 6 * n * n * n / 5 - 15 * n * n + 100 * n - 140
-            5 -> 5 * n * n * n / 4
-            else -> n * n * n
-        }.coerceAtLeast(0)
-    }
-    override fun basePp(move: Int): Int =
-        (if (gen1) GbData.movePp1 else GbData.movePp2).getOrElse(move) { 0 }
-
-    override val unown: Int = 201
-    override val wurmpleLine: IntRange = 0..-1
-    override val shedinja: Int = 0
-
-    /** Mail can't be held (it never leaves the MAIL pocket), so it never reaches [holdable]. */
-    override fun isMail(item: Int): Boolean = false
-
-    /** Gen 1 and 2's own stat calc: the DV added straight, the square root of the EVs over four. */
-    fun gbStats(species: Int, level: Int, ivs: IntArray, evs: IntArray): IntArray {
-        val base = baseStats(species)
-        fun stat(i: Int): Int {
-            val evTerm = floor(sqrt(evs.getOrElse(i) { 0 }.toDouble())).toInt() / 4
-            return ((base.getOrElse(i) { 0 } + ivs.getOrElse(i) { 0 }) * 2 + evTerm) * level / 100 + 5
-        }
-        return intArrayOf(stat(0) + level + 5, stat(1), stat(2), stat(3), stat(4), stat(5))
-    }
-
-    override fun stats(species: Int, level: Int, ivs: IntArray, evs: IntArray, nature: Int): IntArray =
-        gbStats(species, level, ivs, evs)
+    /** The same Pokémon as [o], whatever it did since: its trainer's ID and DVs, and one evolution line. There's no better mark in these games. */
+    fun isSameAs(national: Int, tid: Int, dvs: Int): Boolean =
+        !isEmpty && otTid == tid && be16(struct, dvsAt) == dvs && game.sameLine(national, species)
 
     companion object {
-        /** Gen 2's gender: how many of the sixteen Attack DV values read as female. */
-        internal fun femaleCount(gen3Ratio: Int): Int = when (gen3Ratio) {
-            31 -> 2; 63 -> 4; 127 -> 8; 191 -> 12; 254 -> 16; else -> 0
+        /** An [encode]d one, of either generation. */
+        fun read(record: ByteArray, game: GbGameData): GbBoxMon {
+            val size = record.size - 2 * GbLayout.NAME - 1
+            require(size == GbLayout.GEN1.partyMon || size == GbLayout.CRYSTAL.partyMon) { "not a Game Boy record" }
+            fun part(from: Int, length: Int) = record.copyOfRange(from, from + length)
+            return GbBoxMon(game, part(0, size), part(size, GbLayout.NAME), part(size + GbLayout.NAME, GbLayout.NAME), u8(record, record.size - 1))
         }
+
+        fun empty(game: GbGameData) = GbBoxMon(game, ByteArray(game.layout.partyMon), ByteArray(GbLayout.NAME), ByteArray(GbLayout.NAME), 0)
+    }
+}
+
+/** A Game Boy save's trainer, party and boxes. [d] is the 32 KB ([GbSaveFile.data]) or an editor's working copy. */
+class GbSaveData(override val game: GbGameData, private val d: ByteArray) : MonSave {
+    private val l: GbLayout get() = game.layout
+
+    override val trainerName: String get() = game.names.decode(d, l.playerName)
+    override val trainerId: Int get() = be16(d, l.playerId)
+    override val secretId: Int get() = 0
+    override val partyCount: Int get() = u8(d, l.party)
+    override val partyMons: List<PartyEntry> get() = (0 until partyCount).map { partyMon(it).let { m -> PartyEntry(m, m.level, m.hp, m.partyStats) } }
+    override val boxCount: Int get() = l.boxCount
+    override val currentBox: Int get() = GbSaveFile.currentBox(d, l)
+    override fun boxName(box: Int): String =
+        if (l.boxNames == 0) tr("BOX {0}", box + 1) else game.names.decode(d, l.boxNames + box * BOX_NAME).ifEmpty { tr("BOX {0}", box + 1) }
+
+    /** How many Pokémon box [box] holds: none before Gen 1 has set its boxes up. */
+    fun boxCountOf(box: Int): Int = if (!ready(box) || GbSaveFile.unset(d, l, box)) 0 else u8(d, GbSaveFile.boxOffset(d, l, box))
+    internal fun ready(box: Int): Boolean = l.gen == 2 || box == currentBox || GbSaveFile.boxesReady(d)
+
+    override fun boxMons(box: Int): List<GbBoxMon> = (0 until GbLayout.BOX_SLOTS).map { mon(BoxSlot(box, it)) }
+
+    fun mon(at: BoxSlot): GbBoxMon {
+        val o = GbSaveFile.boxOffset(d, l, at.box)
+        if (at.slot >= boxCountOf(at.box)) return GbBoxMon.empty(game)
+        val size = l.boxMon
+        val names = o + 2 + GbLayout.BOX_SLOTS + GbLayout.BOX_SLOTS * size
+        val struct = ByteArray(l.partyMon)
+        d.copyInto(struct, 0, o + 2 + GbLayout.BOX_SLOTS + at.slot * size, o + 2 + GbLayout.BOX_SLOTS + (at.slot + 1) * size)
+        return GbBoxMon(game, struct, name(names + at.slot * GbLayout.NAME),
+            name(names + (GbLayout.BOX_SLOTS + at.slot) * GbLayout.NAME), u8(d, o + 1 + at.slot)).also { m ->
+            // A box keeps no stats: they come back with the level as the PC gives it out (Gen 1 keeps the HP, Gen 2 heals).
+            if (l.gen == 1) struct[33] = struct[3]
+            if (!m.isBadEgg) m.recompute(heal = l.gen == 2 && !m.isEgg)
+        }
+    }
+
+    internal fun partyMon(i: Int): GbBoxMon {
+        val o = l.party
+        val structs = o + 2 + GbLayout.PARTY_SLOTS
+        val names = structs + GbLayout.PARTY_SLOTS * l.partyMon
+        val struct = d.copyOfRange(structs + i * l.partyMon, structs + (i + 1) * l.partyMon)
+        val m = GbBoxMon(game, struct, name(names + i * GbLayout.NAME), name(names + (GbLayout.PARTY_SLOTS + i) * GbLayout.NAME), u8(d, o + 1 + i))
+        if (!game.isMail(m.heldItem)) return m
+        val letter = (GbLayout.MAIL_BACKUP + i * GbLayout.MAIL_SIZE).let { d.copyOfRange(it, it + GbLayout.MAIL_SIZE) }
+        return GbBoxMon(game, struct, m.ot, m.nick, m.listed, letter)
+    }
+
+    private fun name(o: Int) = d.copyOfRange(o, o + GbLayout.NAME)
+
+    override fun mon(at: MonRef): Pair<GbBoxMon, Int>? = when (at) {
+        is MonRef.Party -> if (at.index in 0 until partyCount) partyMon(at.index).let { it to it.level } else null
+        is MonRef.Pc -> mon(at.at).takeIf { !it.isEmpty }?.let { it to it.level }
+    }
+
+    companion object { internal const val BOX_NAME = 9 }
+}
+
+/**
+ * The SAVE EDITOR on a Game Boy save. The party and the boxes are lists without gaps, so a Pokémon that leaves closes one up and
+ * a new one goes last ([landing]). What a trade or the PC does to a record is the games' own: Gen 2's PC heals and fills the PP
+ * back up, Gen 1's keeps both; letters stay with the party slot, so a Pokémon holding Mail doesn't go in the PC.
+ */
+class GbSaveEditor(val file: GbSaveFile, val game: GbGameData) : MonSaveEditor, TrainerBagEditor {
+    private val original = file.data
+    private val work = original.copyOf()
+    private val l: GbLayout get() = file.layout
+    private val gen1 get() = l.gen == 1
+
+    init { require(game.layout == file.layout) }
+
+    private fun refuseIf(condition: Boolean, why: () -> String) { if (condition) throw SaveEditRefused(why()) }
+
+    override val data: GbSaveData get() = GbSaveData(game, work)
+    override val changed: Boolean get() = !work.contentEquals(original)
+    override fun fresh(): GbSaveEditor = GbSaveEditor(file, game)
+    override fun build(): ByteArray = file.withData(work)
+    override fun snapshot() = EditorSnapshot(listOf(work.copyOf()))
+    override fun restore(snapshot: EditorSnapshot) { snapshot.parts[0].copyInto(work) }
+
+    // ---- The lists ----
+
+    private fun partyList(): MutableList<GbBoxMon> = data.let { d -> MutableList(d.partyCount) { d.partyMon(it) } }
+    private fun boxList(box: Int): MutableList<GbBoxMon> = data.let { d -> MutableList(d.boxCountOf(box)) { d.mon(BoxSlot(box, it)) } }
+
+    /** [mons] at [o]: the count, the species and their end mark, the records, the trainers' names, the nicknames; the rest as it was. */
+    private fun writeList(o: Int, slots: Int, size: Int, mons: List<GbBoxMon>) {
+        require(mons.size <= slots)
+        work[o] = mons.size.toByte()
+        mons.forEachIndexed { i, m -> work[o + 1 + i] = m.listed.toByte() }
+        work[o + 1 + mons.size] = 0xFF.toByte()
+        val structs = o + 2 + slots
+        val names = structs + slots * size
+        mons.forEachIndexed { i, m ->
+            m.struct.copyInto(work, structs + i * size, 0, size)
+            m.ot.copyInto(work, names + i * GbLayout.NAME)
+            m.nick.copyInto(work, names + (slots + i) * GbLayout.NAME)
+        }
+    }
+
+    private fun writeParty(mons: List<GbBoxMon>) {
+        writeList(l.party, GbLayout.PARTY_SLOTS, l.partyMon, mons)
+        if (!gen1) mons.forEachIndexed { i, m ->
+            val letter = m.mail ?: return@forEachIndexed
+            letter.copyInto(work, GbLayout.MAIL + i * GbLayout.MAIL_SIZE)
+            letter.copyInto(work, GbLayout.MAIL_BACKUP + i * GbLayout.MAIL_SIZE)
+        }
+    }
+
+    private fun writeBox(box: Int, mons: List<GbBoxMon>) {
+        if (!data.ready(box)) setBoxesUp()
+        writeList(GbSaveFile.boxOffset(work, l, box), GbLayout.BOX_SLOTS, l.boxMon, mons)
+        // Gen 2 loads the box the PC is on from the banks, and keeps it open in a copy of its own.
+        if (!gen1 && box == data.currentBox) l.box(box).let { work.copyInto(work, l.curBox, it, it + l.boxSize - 2) }
+    }
+
+    /** EmptyAllSRAMBoxes: what Gen 1 does the first time the player changes box. */
+    private fun setBoxesUp() {
+        for (b in 0 until l.boxCount) l.box(b).let { work[it] = 0; work[it + 1] = 0xFF.toByte() }
+        work[l.curBoxNumber] = (u8(work, l.curBoxNumber) or 0x80).toByte()
+    }
+
+    /** The first [n] empty places from the box the PC is on; fewer when the PC is full. */
+    fun freePlaces(n: Int): List<BoxSlot> {
+        val d = data
+        val out = ArrayList<BoxSlot>()
+        for (k in 0 until l.boxCount) {
+            val box = (d.currentBox + k) % l.boxCount
+            for (slot in d.boxCountOf(box) until GbLayout.BOX_SLOTS) {
+                if (out.size == n) return out
+                out += BoxSlot(box, slot)
+            }
+        }
+        return out
+    }
+
+    override fun monAt(at: MonRef): GbBoxMon? = data.mon(at)?.first
+
+    /** Another Pokémon that can battle stays in the party. */
+    private fun aliveExcept(except: Int): Int = partyList().withIndex().count { (i, m) -> i != except && !m.isEgg && !m.isBadEgg && m.hp > 0 }
+
+    /** Yellow's own Pikachu: the player's first, which follows them (IsThisPartyMonStarterPikachu: its species, trainer ID and name). */
+    fun isWalkingPikachu(m: GbBoxMon): Boolean = game.cart.yellow && m.species == PIKACHU && isOwn(m)
+
+    private fun intoPc(m: GbBoxMon): GbBoxMon {
+        refuseIf(game.isMail(m.heldItem)) { tr("A Pokémon holding mail can't go in the PC") }
+        refuseIf(isWalkingPikachu(m)) { tr("Your own Pikachu stays with you") }
+        // A box keeps a Gen 1 Pokémon's level in a byte of its own, which a traded one's party record may not have.
+        if (gen1) return GbBoxMon(game, m.struct.copyOf().also { it[3] = m.level.toByte() }, m.ot, m.nick, m.listed)
+        if (m.isEgg) return m
+        // RestorePPOfDepositedPokemon.
+        val ups = m.ppBonuses
+        return m.with(pp = IntArray(4) { i -> m.moves[i].let { mv -> if (mv == 0) 0 else game.ppWithBonus(mv, (ups shr (i * 2)) and 3) or (((ups shr (i * 2)) and 3) shl 6) } }, heal = true)
+    }
+
+    override fun landing(from: MonRef, to: MonRef): MonRef = when (to) {
+        is MonRef.Party -> data.partyCount.let { n -> if (to.index < n) to else MonRef.Party(if (from is MonRef.Party) n - 1 else n) }
+        is MonRef.Pc -> data.boxCountOf(to.at.box).let { n ->
+            if (to.at.slot < n) to else MonRef.Pc(BoxSlot(to.at.box, if (from is MonRef.Pc && from.at.box == to.at.box) n - 1 else n))
+        }
+    }
+
+    override fun move(from: MonRef, to: MonRef) {
+        if (from == to) return
+        val mon = requireNotNull(monAt(from)) { "nothing there" }
+        refuseIf(mon.isBadEgg) { "nothing movable there" }
+        val other = monAt(to)
+        refuseIf(other?.isBadEgg == true) { "a Bad Egg sits there" }
+        when {
+            from is MonRef.Party && to is MonRef.Party -> writeParty(partyList().also { p ->
+                if (other != null) { p[from.index] = other; p[to.index] = mon } else { p.removeAt(from.index); p += mon }
+            })
+            from is MonRef.Pc && to is MonRef.Pc -> if (from.at.box == to.at.box) writeBox(from.at.box, boxList(from.at.box).also { b ->
+                if (other != null) { b[from.at.slot] = other; b[to.at.slot] = mon } else { b.removeAt(from.at.slot); b += mon }
+            }) else {
+                val a = boxList(from.at.box)
+                val b = boxList(to.at.box)
+                if (other != null) { a[from.at.slot] = other; b[to.at.slot] = mon } else { a.removeAt(from.at.slot); b += mon }
+                writeBox(from.at.box, a)
+                writeBox(to.at.box, b)
+            }
+            from is MonRef.Pc && to is MonRef.Party -> {
+                val p = partyList()
+                val b = boxList(from.at.box)
+                if (other == null) {
+                    refuseIf(p.size >= GbLayout.PARTY_SLOTS) { tr("Your party is full") }
+                    b.removeAt(from.at.slot); p += mon
+                } else {
+                    refuseIf((mon.isEgg || mon.hp == 0) && aliveExcept(to.index) == 0) { tr("That's your last Pokémon able to battle") }
+                    b[from.at.slot] = intoPc(other); p[to.index] = mon
+                }
+                writeParty(p)
+                writeBox(from.at.box, b)
+            }
+            from is MonRef.Party && to is MonRef.Pc -> {
+                val p = partyList()
+                val b = boxList(to.at.box)
+                refuseIf((other == null || other.isEgg || other.hp == 0) && aliveExcept(from.index) == 0) { tr("That's your last Pokémon able to battle") }
+                val stored = intoPc(mon)
+                if (other == null) { p.removeAt(from.index); b += stored } else { p[from.index] = other; b[to.at.slot] = stored }
+                writeParty(p)
+                writeBox(to.at.box, b)
+            }
+        }
+    }
+
+    override fun release(at: BoxSlot) {
+        val mon = data.mon(at)
+        require(!mon.isEmpty && !mon.isBadEgg) { "nothing to release at $at" }
+        refuseIf(mon.isEgg) { tr("An egg can't be released") }
+        refuseIf(isWalkingPikachu(mon)) { tr("Your own Pikachu stays with you") }
+        writeBox(at.box, boxList(at.box).also { it.removeAt(at.slot) })
+    }
+
+    override fun sortBox(box: Int, by: BoxSort, name: (SaveMon) -> String) {
+        val (bad, good) = boxList(box).partition { it.isBadEgg }
+        writeBox(box, when (by) {
+            BoxSort.DEX -> good.sortedWith(compareBy({ it.isEgg }, { it.species }, { -it.level }))
+            BoxSort.LEVEL -> good.sortedWith(compareBy({ it.isEgg }, { -it.level }, { it.species }))
+            BoxSort.NAME -> good.sortedWith(compareBy({ it.isEgg }, { name(it) }))
+        } + bad)
+    }
+
+    // ---- Names ----
+
+    override val canWriteNames: Boolean get() = true
+    override fun nicknameMax(at: MonRef): Int = GbLayout.NAME - 1
+    override val boxNameMax: Int get() = if (gen1) 0 else GbSaveData.BOX_NAME - 1
+    override fun canWrite(text: String): Boolean = game.names.canWrite(text)
+    override fun canWriteBoxName(text: String): Boolean = game.names.canWrite(text, box = true)
+
+    override fun renameBox(box: Int, name: String) {
+        require(!gen1 && box in 0 until l.boxCount)
+        require(name.isNotBlank() && name.length <= boxNameMax && canWriteBoxName(name)) { "box name $name" }
+        requireNotNull(game.names.encode(name, GbSaveData.BOX_NAME)).copyInto(work, l.boxNames + box * GbSaveData.BOX_NAME)
+    }
+
+    override fun isOwn(mon: SaveMon): Boolean = data.let { mon.otTid == it.trainerId && mon.otName == it.trainerName }
+
+    override fun setNickname(at: MonRef, name: String) {
+        val mon = editable(at)
+        require(isOwn(mon)) { "only its OT renames it" }
+        require(name.isNotBlank() && name.length <= nicknameMax(at) && canWrite(name)) { "name $name" }
+        put(at, mon.with(nick = requireNotNull(game.names.encode(name))))
+    }
+
+    // ---- A Pokémon's page ----
+
+    /** The level each Pokémon had in the file, by what tells it apart; carried along when an edit changes that. */
+    private val floors = HashMap<Long, Int>().also { m ->
+        val d = GbSaveData(game, original)
+        for (b in l.boxCount - 1 downTo 0) for (i in 0 until d.boxCountOf(b)) d.mon(BoxSlot(b, i)).let { m[it.personality] = it.level }
+        d.partyMons.forEach { m[it.mon.personality] = it.level }
+    }
+
+    private fun editable(at: MonRef): GbBoxMon {
+        val mon = requireNotNull(monAt(at)) { "nothing at $at" }
+        require(!mon.isBadEgg && !mon.isEgg) { "eggs and glitch Pokémon aren't edited" }
+        return mon
+    }
+
+    private fun put(at: MonRef, mon: GbBoxMon) {
+        val before = monAt(at)
+        if (before != null && before.personality != mon.personality) floors[before.personality]?.let { floors.getOrPut(mon.personality) { it } }
+        when (at) {
+            is MonRef.Party -> writeParty(partyList().also { it[at.index] = mon })
+            is MonRef.Pc -> writeBox(at.at.box, boxList(at.at.box).also { it[at.at.slot] = mon })
+        }
+    }
+
+    override fun levelAsRead(at: MonRef): Int = monAt(at)?.let { floors[it.personality]?.coerceAtMost(it.level) ?: it.level } ?: 1
+
+    override fun setLevel(at: MonRef, level: Int) {
+        val mon = editable(at)
+        require(level in levelAsRead(at)..100) { "level $level" }
+        put(at, mon.with(exp = game.expForLevel(mon.species, level)))
+    }
+
+    /** The DVs of Attack, Defense, Speed and Special ([ivs] in the stats' order); HP's follows from them. */
+    override fun setIvs(at: MonRef, ivs: IntArray) {
+        val mon = editable(at)
+        require(ivs.size == 6 && (1..4).all { ivs[it] in 0..15 }) { "DVs ${ivs.toList()}" }
+        val dvs = ((ivs[1] shl 4) or ivs[2]) to ((ivs[3] shl 4) or ivs[4])
+        refuseIf(mon.species == game.unown && gbUnownLetter(dvs.first, dvs.second) != mon.unownLetter) { tr("That would make it another letter") }
+        put(at, mon.with(dvs = dvs))
+    }
+
+    /** Stat experience: HP, Attack, Defense, Speed, Special. */
+    override fun setEvs(at: MonRef, evs: IntArray) {
+        val mon = editable(at)
+        require(evs.size == 6 && evs.all { it in 0..0xFFFF }) { "stat experience ${evs.toList()}" }
+        put(at, mon.with(statExp = evs.copyOf(5)))
+    }
+
+    override fun setFriendship(at: MonRef, value: Int) {
+        val mon = editable(at)
+        require(!gen1 && value in 0..255) { "friendship $value" }
+        put(at, mon.with(friendship = value))
+    }
+
+    /**
+     * Gen 2's DVs decide whether a Pokémon is shiny and its gender (and Unown's letter): the nearest DVs that give what's asked
+     * and keep the rest of it.
+     */
+    override fun reroll(at: MonRef, nature: Int?, shiny: Boolean?, gender: Gen3Gender?, abilityNum: Int?) {
+        val mon = editable(at)
+        require(!gen1 && nature == null && abilityNum == null) { "not in these games" }
+        val ratio = game.genderRatio(mon.species)
+        val wantShiny = shiny ?: mon.isShiny
+        val wantGender = gender ?: mon.gender
+        val now = mon.ivs
+        val best = (0..0xFFFF).filter { v ->
+            val a = v shr 8; val b = v and 0xFF
+            gen2Shiny(a, b) == wantShiny && gbGender(ratio, a, b) == wantGender && (mon.species != game.unown || gbUnownLetter(a, b) == mon.unownLetter)
+        }.minByOrNull { v -> gbDvs(v shr 8, v and 0xFF).let { d -> (1..4).sumOf { (d[it] - now[it]) * (d[it] - now[it]) } } }
+            ?: throw SaveEditRefused(tr("No Pokémon like that can exist"))
+        put(at, mon.with(dvs = (best shr 8) to (best and 0xFF)))
+    }
+
+    override fun learnable(at: MonRef): Set<Int> = monAt(at)?.let { game.learnable(it.species, it.level) } ?: emptySet()
+
+    override fun setMoves(at: MonRef, moves: List<Int>) {
+        val mon = editable(at)
+        require(moves.size in 1..4 && moves.all { it > 0 && game.basePp(it) > 0 } && moves.toSet().size == moves.size) { "moves $moves" }
+        val known = mon.moves
+        val learnable by lazy { game.learnable(mon.species, mon.level) }
+        require(moves.all { it in known || it in learnable }) { "a move ${mon.species} can't learn" }
+        val ids = IntArray(4)
+        val pp = IntArray(4)
+        moves.forEachIndexed { i, m ->
+            ids[i] = m
+            val was = known.indexOf(m)
+            pp[i] = if (was >= 0) mon.pp[was] or (((mon.ppBonuses shr (was * 2)) and 3) shl 6) else game.basePp(m)
+        }
+        put(at, mon.with(moves = ids, pp = pp))
+    }
+
+    override val canEditItems: Boolean get() = !gen1
+
+    /** What the bag has that the PACK's GIVE hands over. Mail needs a letter written, so it isn't among them. */
+    override fun holdable(): List<Int> = if (gen1) emptyList() else listOf(PocketKind.ITEMS, PocketKind.BALLS)
+        .flatMap { k -> readPocket(k).map { it.item } }.filter { !game.isMail(it) }.distinct()
+
+    override fun setHeldItem(at: MonRef, item: Int) {
+        val mon = editable(at)
+        if (item == mon.heldItem) return
+        refuseIf(game.isMail(mon.heldItem)) { tr("Mail stays with its letter") }
+        require(item == 0 || item in holdable()) { "item $item isn't in the bag" }
+        val before = work.copyOf()
+        if (item != 0) takeOne(item)
+        if (mon.heldItem != 0 && !addOne(mon.heldItem)) {
+            before.copyInto(work)
+            throw SaveEditRefused(tr("The bag has no room for it"))
+        }
+        put(at, mon.with(heldItem = item))
+    }
+
+    private fun takeOne(item: Int) {
+        val k = requireNotNull(game.pocketOf(item))
+        val s = readPocket(k)
+        val i = s.indexOfFirst { it.item == item }
+        writePocket(k, if (s[i].quantity > 1) s.toMutableList().also { it[i] = ItemStack(item, s[i].quantity - 1) } else s.filterIndexed { j, _ -> j != i })
+    }
+
+    private fun addOne(item: Int): Boolean {
+        val k = game.pocketOf(item) ?: return false
+        val s = readPocket(k)
+        val i = s.indexOfFirst { it.item == item && it.quantity < MAX_STACK }
+        if (i < 0 && s.size >= slotsOf(k)) return false
+        writePocket(k, if (i >= 0) s.toMutableList().also { it[i] = ItemStack(item, s[i].quantity + 1) } else s + ItemStack(item, 1))
+        return true
+    }
+
+    // ---- What a trade puts in or takes out ----
+
+    /** Puts a traded-in Pokémon at [at]: in place of one there, or last. */
+    fun putIncoming(at: MonRef, mon: GbBoxMon) {
+        when (at) {
+            is MonRef.Party -> writeParty(partyList().also { p -> if (at.index < p.size) p[at.index] = mon else p += mon })
+            is MonRef.Pc -> writeBox(at.at.box, boxList(at.at.box).also { b -> val m = intoPc(mon); if (at.at.slot < b.size) b[at.at.slot] = m else b += m })
+        }
+    }
+
+    internal fun returnToBag(item: Int): Boolean = addOne(item)
+
+    internal fun takeOut(at: MonRef) {
+        when (at) {
+            is MonRef.Party -> writeParty(partyList().also { it.removeAt(at.index) })
+            is MonRef.Pc -> writeBox(at.at.box, boxList(at.at.box).also { it.removeAt(at.at.slot) })
+        }
+    }
+
+    /** An event flag as the game's scripts check it. */
+    internal fun event(flag: Int): Boolean = u8(work, l.events + flag / 8) shr (flag % 8) and 1 != 0
+    /** Gen 2's Time Capsule is open: BILL has been met (his event is cleared then), and not today. */
+    internal val timeCapsuleOpen: Boolean get() = gen1 || (!event(EVENT_MET_BILL) && u8(work, l.dailyFlags) and DAILY_TIME_CAPSULE == 0)
+    /** The Cable Club trades: with the Pokédex in Gen 1, once ELM has the egg in Gen 2. */
+    internal val cableClubOpen: Boolean get() = event(if (gen1) EVENT_GOT_POKEDEX else EVENT_GAVE_EGG)
+
+    // ---- The bag ----
+
+    private fun slotsOf(k: PocketKind) = when (k) { PocketKind.ITEMS -> l.itemSlots; PocketKind.KEY -> 25; PocketKind.BALLS -> 12; else -> 57 }
+    private fun offsetOf(k: PocketKind) = when (k) { PocketKind.ITEMS -> l.items; PocketKind.KEY -> l.keyItems; else -> l.balls }
+
+    private fun readPocket(k: PocketKind): List<ItemStack> {
+        if (k == PocketKind.TMHM) return TM_ITEMS.withIndex().mapNotNull { (i, item) -> u8(work, l.tmsHms + i).takeIf { it > 0 }?.let { ItemStack(item, it) } }
+        val o = offsetOf(k)
+        val n = u8(work, o).coerceAtMost(slotsOf(k))
+        return (0 until n).map { if (k == PocketKind.KEY) ItemStack(u8(work, o + 1 + it), 1) else ItemStack(u8(work, o + 1 + it * 2), u8(work, o + 2 + it * 2)) }
+    }
+
+    private fun writePocket(k: PocketKind, s: List<ItemStack>) {
+        if (k == PocketKind.TMHM) {
+            TM_ITEMS.forEachIndexed { i, item -> work[l.tmsHms + i] = (s.firstOrNull { it.item == item }?.quantity ?: 0).toByte() }
+            return
+        }
+        require(k != PocketKind.KEY && s.size <= slotsOf(k))
+        val o = offsetOf(k)
+        work[o] = s.size.toByte()
+        s.forEachIndexed { i, it -> work[o + 1 + i * 2] = it.item.toByte(); work[o + 2 + i * 2] = it.quantity.toByte() }
+        work[o + 1 + s.size * 2] = 0xFF.toByte()
+    }
+
+    override val pockets: List<SavePocket> get() =
+        (if (gen1) listOf(PocketKind.ITEMS) else listOf(PocketKind.ITEMS, PocketKind.BALLS, PocketKind.KEY, PocketKind.TMHM)).map { SavePocket(it, slotsOf(it), readPocket(it)) }
+    override fun stackMax(kind: PocketKind, item: Int): Int = if (kind == PocketKind.KEY || game.fixedItem(item)) 1 else MAX_STACK
+    override fun fixedStack(kind: PocketKind, item: Int): Boolean = game.fixedItem(item)
+    override fun addable(kind: PocketKind): List<Int> = if (kind == PocketKind.KEY) emptyList() else game.addable(kind)
+    override fun tmMove(item: Int): Int? = game.machineMove(item)
+
+    override fun setQuantity(kind: PocketKind, index: Int, quantity: Int) {
+        val s = readPocket(kind)
+        require(index in s.indices) { "no stack $index in $kind" }
+        require(!fixedStack(kind, s[index].item)) { "item ${s[index].item} stays" }
+        require(quantity in 0..stackMax(kind, s[index].item)) { "$quantity of item ${s[index].item}" }
+        writePocket(kind, if (quantity == 0) s.filterIndexed { i, _ -> i != index } else s.toMutableList().also { it[index] = ItemStack(s[index].item, quantity) })
+    }
+
+    override fun addItem(kind: PocketKind, item: Int, quantity: Int) {
+        require(item in addable(kind) && quantity in 1..stackMax(kind, item)) { "$quantity of item $item in $kind" }
+        val s = readPocket(kind)
+        require(s.none { it.item == item }) { "$item is in the bag already" }
+        require(s.size < slotsOf(kind)) { "$kind is full" }
+        writePocket(kind, s + ItemStack(item, quantity))
+    }
+
+    // ---- The trainer ----
+
+    /** Gen 1 keeps it in decimal digits, two a byte. */
+    override val money: Long get() = if (gen1) (0 until 3).fold(0L) { a, i -> u8(work, l.money + i).let { a * 100 + (it shr 4) * 10 + (it and 0xF) } }
+        else (u8(work, l.money).toLong() shl 16) or be16(work, l.money + 1).toLong()
+    override val maxMoney: Long get() = MAX_MONEY
+    override fun setMoney(amount: Long) {
+        require(amount in 0..MAX_MONEY) { "money $amount" }
+        val n = amount.toInt()
+        for (i in 0 until 3) work[l.money + i] = if (gen1) (n / intArrayOf(10000, 100, 1)[i] % 100).let { (it / 10 shl 4) or it % 10 }.toByte() else (n shr (16 - 8 * i)).toByte()
+    }
+    override val badges: Pair<Int, Int> get() = (0 until l.badgeBytes).sumOf { u8(work, l.badges + it).countOneBits() } to l.badgeBytes * 8
+    override val playTime: String get() = "${if (gen1) u8(work, l.playHours) else be16(work, l.playHours)}:${u8(work, l.playMinutes).toString().padStart(2, '0')}"
+
+    // ---- The Pokédex ----
+
+    private fun bit(off: Int, n: Int) = u8(work, off + n / 8) shr (n % 8) and 1 != 0
+    private fun setBit(off: Int, n: Int) { work[off + n / 8] = (u8(work, off + n / 8) or (1 shl (n % 8))).toByte() }
+
+    override val dex: DexSummary get() {
+        val all = 1..game.speciesCount
+        return DexSummary(null, 0, 0, all.count { bit(l.seen, it - 1) }, all.count { bit(l.caught, it - 1) }, true)
+    }
+    fun caughtInDex(species: Int): Boolean = species in 1..game.speciesCount && bit(l.caught, species - 1)
+
+    /** SetSeenAndCaughtMon, and Unown's letter in its own list. */
+    internal fun registerCaught(mon: GbBoxMon) {
+        if (mon.isEgg || mon.isBadEgg || mon.isEmpty) return
+        mark(mon.species, caught = true, letter = mon.unownLetter)
+    }
+
+    private fun mark(species: Int, caught: Boolean, letter: Int) {
+        setBit(l.seen, species - 1)
+        if (caught) setBit(l.caught, species - 1)
+        if (gen1 || species != game.unown) return
+        // The Pokédex draws the letter seen first; the caught ones are listed in the order they came.
+        if (u8(work, l.firstUnown) == 0) work[l.firstUnown] = letter.toByte()
+        if (caught) for (i in 0 until UNOWN_LETTERS) when (u8(work, l.unownDex + i)) {
+            letter -> return
+            0 -> { work[l.unownDex + i] = letter.toByte(); return }
+        }
+    }
+
+    override fun registerOwned() {
+        partyList().forEach(::registerCaught)
+        for (b in 0 until l.boxCount) boxList(b).forEach(::registerCaught)
+    }
+
+    override fun markAllDex(caught: Boolean) {
+        for (s in 1..game.speciesCount) if (!(if (caught) bit(l.caught, s - 1) else bit(l.seen, s - 1))) mark(s, caught, letter = 1)
+    }
+
+    companion object {
+        const val MAX_MONEY = 999_999L
+        private const val MAX_STACK = 99
+        private const val PIKACHU = 25
+        private const val UNOWN_LETTERS = 26
+        private const val EVENT_GOT_POKEDEX = 0x25
+        private const val EVENT_GAVE_EGG = 0x1F
+        private const val EVENT_MET_BILL = 0x712
+        private const val DAILY_TIME_CAPSULE = 0x08
+        private val TM_ITEMS get() = com.pokedaisy.app.companion.data.gen2TmItemsCrystal
     }
 }

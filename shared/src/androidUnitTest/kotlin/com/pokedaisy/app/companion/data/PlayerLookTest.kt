@@ -33,6 +33,7 @@ class PlayerLookTest {
     /** The hacks in [PlayerLook.HACKS] and the heroes each has. */
     private val hacks = mapOf(
         "kaizo" to ("Pokemon Emerald Kaizo (v2.0).gba" to setOf(LookChar.BRENDAN, LookChar.MAY)),
+        "riverteal" to ("Pokemon RiverTeal (2026-12-07).gba" to setOf(LookChar.BRENDAN, LookChar.MAY)),
         "legacy" to ("Pokemon Emerald Legacy (v1.1.4).gba" to setOf(LookChar.BRENDAN, LookChar.MAY)),
         "imperium" to ("Pokemon Emerald Imperium (v1.3.1).gba" to setOf(LookChar.BRENDAN, LookChar.MAY)),
         "ultra_violet" to ("Pokemon Ultra Violet (v1.22).gba" to setOf(LookChar.RED, LookChar.LEAF)),
@@ -142,6 +143,7 @@ class PlayerLookTest {
         val keys = mapOf(
             "firered" to (roms["firered"]!! to LookEngine.FIRERED), "leafgreen" to (roms["leafgreen"]!! to LookEngine.FIRERED),
             "emerald" to (roms["emerald"]!! to LookEngine.EMERALD), "kaizo" to (hacks["kaizo"]!!.first to LookEngine.EMERALD),
+            "riverteal" to (hacks["riverteal"]!!.first to LookEngine.EMERALD),
             "legacy" to (hacks["legacy"]!!.first to LookEngine.EMERALD), "ultra_violet" to (hacks["ultra_violet"]!!.first to LookEngine.FIRERED),
         )
         val scans = keys.mapNotNull { (key, v) ->
@@ -164,10 +166,13 @@ class PlayerLookTest {
             // The box, its palette and the font all go in: FireRed's four fonts and widths, Emerald's one.
             val fonts = if (host == LookEngine.FIRERED) 4 else 1
             val written = blocks.sumOf { it.data.size }
-            assertTrue("$key: ${blocks.size} blocks, $written bytes", written >= fonts * (32768 + 512) + 32)
+            // RiverTeal's last 2 KB aren't free for the frame code: the letters only (like Imperium), played headless.
+            val lettersOnly = key == "riverteal"
+            if (lettersOnly) assertEquals(key, 32768 + 512, written)
+            else assertTrue("$key: ${blocks.size} blocks, $written bytes", written >= fonts * (32768 + 512) + 32)
             for (b in blocks) assertEquals(CRC32().apply { update(scan.rom, b.off, b.data.size) }.value.toInt(), b.crc)
             // Emerald (and Kaizo, Legacy) draw FireRed's box with the frame code put in the ROM's last 2 KB.
-            if (host == LookEngine.EMERALD) assertTrue("$key: frame code", blocks.any { it.off >= scan.rom.size - 0x800 })
+            if (host == LookEngine.EMERALD && !lettersOnly) assertTrue("$key: frame code", blocks.any { it.off >= scan.rom.size - 0x800 })
             File(out, "$key-text-${other.name.lowercase()}.txt").writeText(PlayerLook.Patch(blocks, emptyList()).toText())
         }
     }

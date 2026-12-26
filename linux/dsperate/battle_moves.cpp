@@ -177,13 +177,16 @@ struct Advisor {
   }
 };
 const int* machine_moves(){
+  if(const auto* b=ds_boundless(running))return b->tmMoves.data();
   return ds_unova(running)?pd_ds_data::tmMovesBlack:running==DsGame::Johto?pd_ds_data::tmMovesHeartGold:pd_ds_data::tmMovesPlatinum;
 }
 int machine_count(){return ds_unova(running)?101:100;}
 int tm_count(){return ds_unova(running)?95:92;}
 bool hm(int id){
   const int* m=machine_moves();
-  return std::find(m+tm_count(),m+machine_count(),id)!=m+machine_count();
+  if(std::find(m+tm_count(),m+machine_count(),id)!=m+machine_count())return true;
+  const auto* b=ds_boundless(running);
+  return b && std::any_of(b->machines.begin(),b->machines.end(),[&](const auto& k){return k.hm && k.move==id;});
 }
 }
 
@@ -248,6 +251,12 @@ std::vector<std::pair<std::string,int>> ds_bag_machines(const DsCompanion& s,con
     char label[8];
     std::snprintf(label,sizeof label,i<tms?"TM%02d":"HM%02d",i<tms?i+1:i-tms+1);
     out.push_back({label,machine_moves()[i]});
+  }
+  if(const auto* b=ds_boundless(running))for(const auto& m:b->machines){
+    if(!b->fits(m,mon.species) || std::none_of(s.bag.begin(),s.bag.end(),[&](const DsItem& it){return it.id==m.item;}))continue;
+    char label[16];
+    std::snprintf(label,sizeof label,m.hm?"HM%02d":"TM%02d",m.number);
+    out.push_back({label,m.move});
   }
   return out;
 }

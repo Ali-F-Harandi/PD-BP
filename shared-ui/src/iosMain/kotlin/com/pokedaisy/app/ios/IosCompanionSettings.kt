@@ -212,6 +212,8 @@ internal class IosCompanionSettings(
     override val fieldPoisonSupported get() = playback()?.options?.fieldPoisonSupported == true
     override val alwaysCatchSupported get() = playback()?.options?.alwaysCatchSupported == true
     override val easyFishingSupported get() = playback()?.options?.easyFishingSupported == true
+    override val mirageIslandSupported get() = playback()?.options?.mirageIslandSupported == true
+    override val skipNicknamesSupported get() = playback()?.options?.skipNicknamesSupported == true
     override val fieldPoisonBadge get() = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.IOS_FIELD_POISON)
     override val battleRetry get() = prefs.battleRetry
     override val battleRetryAsking get() = playback()?.battleRetry?.asking == true
@@ -345,6 +347,7 @@ internal class IosCompanionSettings(
     override val expShareSupported get() = options()?.expShareSupported == true
     override val expShareModernSupported get() = options()?.expShareSupported == true && options()?.discovery?.exp?.modern != null
     override val expShareGameDivides get() = options()?.expShareGameDivides == true
+    override val expShareBuiltIn get() = options()?.expShareBuiltIn == true
     override val levelCapSupported get() = options()?.levelCapSupported == true
     override val levelCapLevel get() = options()?.levelCapNow?.level
     private fun dsCodeModsSupported(): Boolean =
@@ -612,6 +615,12 @@ internal class IosCompanionSettings(
         prefs.dsLayout = layout
         gameScreen()?.refreshDsLayout()
     }
+    override val dsBorder: Boolean? get() = if (nds) prefs.dsBorder else null
+    override fun setDsBorder(on: Boolean) {
+        if (!nds) return
+        prefs.dsBorder = on
+        gameScreen()?.refreshDsLayout()
+    }
     override val hotkeyActions get() = com.pokedaisy.app.companion.GameActions.BASIC_ACTIONS + listOf(
         com.pokedaisy.app.Hotkeys.Action.QUICK_MENU,
         com.pokedaisy.app.Hotkeys.Action.ZOOM,
@@ -620,6 +629,7 @@ internal class IosCompanionSettings(
         com.pokedaisy.app.Hotkeys.Action.FREE_FLIGHT,
         com.pokedaisy.app.Hotkeys.Action.TOUCH_SCREEN,
         com.pokedaisy.app.Hotkeys.Action.DS_LAYOUT,
+        com.pokedaisy.app.Hotkeys.Action.THROW_BALL,
     )
     override val quickMenuSupportedActions get() = setOf(
         com.pokedaisy.app.companion.QuickAction.PC, com.pokedaisy.app.companion.QuickAction.FLY, com.pokedaisy.app.companion.QuickAction.FLIGHT,
@@ -628,7 +638,7 @@ internal class IosCompanionSettings(
         com.pokedaisy.app.companion.QuickAction.BIKE, com.pokedaisy.app.companion.QuickAction.ROD,
         com.pokedaisy.app.companion.QuickAction.SAVE_STATE, com.pokedaisy.app.companion.QuickAction.LOAD_STATE,
         com.pokedaisy.app.companion.QuickAction.FF, com.pokedaisy.app.companion.QuickAction.TURBO,
-        com.pokedaisy.app.companion.QuickAction.COMPANION,
+        com.pokedaisy.app.companion.QuickAction.COMPANION, com.pokedaisy.app.companion.QuickAction.HUD,
         com.pokedaisy.app.companion.QuickAction.TOUCH_SCREEN, com.pokedaisy.app.companion.QuickAction.SOFT_RESET)
     override fun quickActionBadge(action: com.pokedaisy.app.companion.QuickAction): String? =
         if (action == com.pokedaisy.app.companion.QuickAction.SOFT_RESET)
