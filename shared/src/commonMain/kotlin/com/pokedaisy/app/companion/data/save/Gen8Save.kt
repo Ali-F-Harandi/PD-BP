@@ -71,7 +71,7 @@ class Gen8BoxMon private constructor(private val plain: ByteArray, private val b
     override val gender: Gen3Gender get() = when ((u8(0x22) shr 2) and 3) {
         0 -> Gen3Gender.MALE; 1 -> Gen3Gender.FEMALE; else -> Gen3Gender.GENDERLESS
     }
-    val form: Int get() = u8(0x24)
+    override val form: Int get() = u8(0x24)
     override val evs: IntArray get() = IntArray(6) { u8(0x26 + it) }
     override val pokerus: Int get() = u8(0x32)
     override val nickname: String? get() = Gen6BoxMon.text(plain, 0x58, 13).ifEmpty { null }

@@ -21,8 +21,8 @@ Area lines (GuideAreas.kt's format, HERE's ITEMS): <place>|ITEM or HIDDEN|<item>
     VAR_0x8008 the item, VAR_0x8009 the count; done = the object's hidden flag); hidden items bg events running 8000 + n
     (include/data/field/hidden_items.h: done = HIDDEN_ITEM_FLAGS_START + n).
   - HG / SS: item balls run std_itemball_* = 7000 + n (scr_seq_0141.s' n-th: VAR_SPECIAL_x8008 / x8009; done = the
-    object's FLAG_HIDE_ITEMBALL_*), hidden items std_hiddenitem_* = 8000 + n (sHiddenItemParam[n]: done =
-    HIDDEN_ITEMS_FLAG_BASE + its flag index).
+    object's FLAG_HIDE_ITEMBALL_*), hidden items std_hiddenitem_* = 8000 + n (sHiddenItemParam's entry whose index is n: done =
+    HIDDEN_ITEMS_FLAG_BASE + n).
 
 Platinum: res/field/maps/<map>/encounters.json, its number in the cart's archive its line in res/field/encounters.order;
 trainers generated/trainers.txt (id = line), res/trainers/data/<name>.json. HeartGold / SoulSilver: map_headers.h's
@@ -358,8 +358,10 @@ def heartgold(dec):
         v = it.group(1)
         return (int(v) if v.isdigit() else items[v]), int(q.group(1)) if q else 1
     hid_src = open(os.path.join(dec, "src/data/fieldmap/hidden_items.h")).read()
-    hidden = [(items[i], int(q), int(f)) for i, q, f in
-              re.findall(r"\{\s*(ITEM_\w+),\s*(\d+),\s*\d+,\s*\d+,\s*(\d+)\s*\}", hid_src)]
+    # By the entry's own index (its last number), not its place in the table: script 8000 + n is the entry of index n, and
+    # its flag the base + n (script_manager.c's GetHiddenItemParams, HiddenItemScriptNoToFlagId).
+    hidden = {int(f): (items[i], int(q)) for i, q, f in
+              re.findall(r"\{\s*(ITEM_\w+),\s*(\d+),\s*\d+,\s*\d+,\s*(\d+)\s*\}", hid_src)}
     header_places = {}
     areas = []
     for m, msec in sec_of.items():
@@ -379,8 +381,9 @@ def heartgold(dec):
                 areas.append(f"{place}|ITEM|{b[0]}|{fl[o['eventFlag']]}|{b[1]}|0|{where}")
         for e in d.get("bgs", []):
             sid = std.get(str(e.get("scriptId")))
-            if sid is not None and 8000 <= sid < 8800 and sid - 8000 < len(hidden):
-                it, q, f = hidden[sid - 8000]
+            if sid is not None and 8000 <= sid < 8800 and sid - 8000 in hidden:
+                f = sid - 8000
+                it, q = hidden[f]
                 areas.append(f"{place}|HIDDEN|{it}|{fl['HIDDEN_ITEMS_FLAG_BASE'] + f}|{q}|0|{where}")
     # People (2026-12-04): gift Pokémon, eggs, in-game trades and items handed over, from each map's own script file
     # (scr_seq_NNNN_<map code>.s; maps.h's comments give a map's code). A done flag only where the script names one

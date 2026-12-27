@@ -13,7 +13,7 @@ class DsCenterTest {
 
     /**
      * A record as the game stores it: species [species], moves with their PP / PP Ups, HP [hp] of [maxHp], status [status];
-     * encrypted ([encrypted]) or with its blocks left in plaintext as HeartGold keeps one between frames.
+     * encrypted ([encrypted]) or with its blocks in plaintext, as a frame that ends while the game reads it leaves one.
      */
     private fun record(
         personality: Long, species: Int, moves: IntArray, pp: IntArray, ups: IntArray, hp: Int, maxHp: Int, status: Long,
@@ -46,10 +46,11 @@ class DsCenterTest {
 
     @Test
     fun `HEAL - HP to max, status cleared, PP to its max with PP Ups, the record still decodes`() {
-        for (encrypted in listOf(true, false)) for (size in listOf(GEN4_MON_SIZE, GEN5_MON_SIZE)) {
+        for (size in listOf(GEN4_MON_SIZE, GEN5_MON_SIZE)) {
             val raw = record(0x8BADF00DL, 25, intArrayOf(33, 45, 57, 0), intArrayOf(3, 0, 10, 0), intArrayOf(0, 3, 1, 0),
-                hp = 0, maxHp = 54, status = if (size == GEN4_MON_SIZE) 0x08L else 5L, size = size, encrypted = encrypted)
+                hp = 0, maxHp = 54, status = if (size == GEN4_MON_SIZE) 0x08L else 5L, size = size)
             val o = DsCenter.open(raw, size != GEN4_MON_SIZE)!!
+            assertTrue(o.atRest)
             assertEquals(true, DsCenter.heal(o, pp35))
             val healed = o.close()
             val mon = decodeGen4PartyMon(healed, 0, size = size)!!
@@ -58,11 +59,43 @@ class DsCenterTest {
             // 35, 35 + 3 * 7, 35 + 7; the empty slot stays 0.
             assertArrayEquals(intArrayOf(35, 56, 42, 0), mon.pp)
             assertArrayEquals(intArrayOf(33, 45, 57, 0), mon.moves)
-            // The blocks keep the form they were found in.
             val again = DsCenter.open(healed, size != GEN4_MON_SIZE)!!
             assertEquals(false, DsCenter.heal(again, pp35))
-            if (!encrypted) assertEquals(u16(healed, 8 + 0), u16(again.blocks, 0))
+            assertTrue(again.atRest)
         }
+    }
+
+    /** A frame that ends while the game reads a record leaves it in plaintext: a write then is a Bad Egg (seen on HeartGold). */
+    @Test
+    fun `nothing is written while the game reads a party record`() {
+        fun mon(p: Long, encrypted: Boolean) = record(p, 25, intArrayOf(33, 45, 0, 0), intArrayOf(3, 0, 0, 0), intArrayOf(0, 0, 0, 0), 0, 54, 0, encrypted = encrypted)
+        val ram = Ram(GEN4_HEARTGOLD_US, listOf(mon(0x11112222L, true), mon(0x33334444L, false)))
+        val before = ram.mem.copyOf()
+        val game = GameKind.HEARTGOLD
+        assertEquals(false, DsCenter.atRest(game, ram::read))
+        assertEquals(CenterResult.NOT_NOW, DsCenter.heal(game, ram, free, pp35))
+        assertEquals(CenterResult.NOT_NOW, DsCenter.forget(game, ram, free, 1, 0x33334444L, 0, 33))
+        assertEquals(CenterResult.NOT_NOW, DsCenter.relearn(game, ram, free, 1, 0x33334444L, 98, -1, 20, emptySet()))
+        assertEquals(MoveOrderResult.NOT_NOW, DsPartyOrder.reorderMoves(game, ram, free, 1, 0x33334444L, 0, 1))
+        assertEquals(PartySwapResult.NOT_NOW, DsPartyOrder.swap(game, ram, free, 0, 1, 0x11112222L, 0x33334444L))
+        assertArrayEquals(before, ram.mem)
+        // Its flags say so for a longer edit: the same.
+        val flagged = mon(0x33334444L, true).also { it[4] = 2 }
+        assertEquals(false, DsCenter.atRest(game, Ram(GEN4_HEARTGOLD_US, listOf(flagged))::read))
+        assertTrue(DsCenter.atRest(game, Ram(GEN4_HEARTGOLD_US, listOf(mon(0x11112222L, true)))::read))
+    }
+
+    @Test
+    fun `HEAL takes a wrong Bad Egg mark off a Pokemon whose data is whole`() {
+        val moves = intArrayOf(33, 45, 0, 0)
+        val whole = record(0x11112222L, 142, moves, intArrayOf(35, 35, 0, 0), intArrayOf(0, 0, 0, 0), 54, 54, 0).also { it[4] = 4 }
+        // Noise that adds up: no such species, or a move no cart has.
+        val noise = record(0x33334444L, 0x9123, moves, intArrayOf(1, 1, 0, 0), intArrayOf(0, 0, 0, 0), 54, 54, 0).also { it[4] = 4 }
+        val badMove = record(0x55556666L, 25, intArrayOf(33, 0x7777, 0, 0), intArrayOf(1, 1, 0, 0), intArrayOf(0, 0, 0, 0), 54, 54, 0).also { it[4] = 4 }
+        val ram = Ram(GEN4_HEARTGOLD_US, listOf(whole, noise, badMove))
+        assertEquals(CenterResult.OK, DsCenter.heal(GameKind.HEARTGOLD, ram, free) { if (it in 1..467) 35 else null })
+        assertEquals(listOf(0, 4, 4), (0..2).map { ram.record(it)[4].toInt() })
+        assertEquals(142, decodeGen4PartyMon(ram.record(0), 0)!!.species)
     }
 
     @Test
@@ -128,10 +161,10 @@ class DsCenterTest {
     }
 
     @Test
-    fun `a move moved with its PP and PP Ups, the record still decodes in its own form`() {
-        for (encrypted in listOf(true, false)) {
+    fun `a move moved with its PP and PP Ups, the record still decodes`() {
+        run {
             val raw = record(0x0BADCAFEL, 25, intArrayOf(33, 45, 57, 98), intArrayOf(1, 2, 3, 4), intArrayOf(0, 1, 2, 3),
-                hp = 10, maxHp = 54, status = 0, encrypted = encrypted)
+                hp = 10, maxHp = 54, status = 0)
             val ram = Ram(GEN4_HEARTGOLD_US, listOf(raw))
             assertEquals(MoveOrderResult.NOT_NOW, DsPartyOrder.reorderMoves(GameKind.HEARTGOLD, ram, free or GameField.MENU, 0, 0x0BADCAFEL, 0, 3))
             assertEquals(MoveOrderResult.CHANGED, DsPartyOrder.reorderMoves(GameKind.HEARTGOLD, ram, free, 0, 0x12345678L, 0, 3))
@@ -141,16 +174,14 @@ class DsCenterTest {
             assertEquals(listOf(2, 3, 4, 1), mon.pp.toList())
             val o = DsCenter.open(ram.record(0), false)!!
             assertEquals(listOf(1, 2, 3, 0), (0 until 4).map { o.blocks[o.block('B') + 0x0C + it].toInt() })
-            // Its blocks stay in the form they were in.
-            val plainSum = (0 until 0x80 step 2).sumOf { u16(ram.record(0), 8 + it) } and 0xFFFF
-            assertEquals(!encrypted, plainSum == u16(ram.record(0), 6))
+            assertTrue(o.atRest)
         }
     }
 
     @Test
-    fun `two Pokemon trade slots, each written in the form of the slot it lands in`() {
+    fun `two Pokemon trade slots`() {
         val a = record(0x11112222L, 25, intArrayOf(33, 0, 0, 0), intArrayOf(5, 0, 0, 0), intArrayOf(0, 0, 0, 0), 7, 30, 0)
-        val b = record(0x33334444L, 152, intArrayOf(45, 0, 0, 0), intArrayOf(9, 0, 0, 0), intArrayOf(0, 0, 0, 0), 20, 40, 0, encrypted = false)
+        val b = record(0x33334444L, 152, intArrayOf(45, 0, 0, 0), intArrayOf(9, 0, 0, 0), intArrayOf(0, 0, 0, 0), 20, 40, 0)
         val ram = Ram(GEN4_HEARTGOLD_US, listOf(a, b))
         assertEquals(PartySwapResult.FAILED, DsPartyOrder.swap(GameKind.HEARTGOLD, ram, free, 0, 1, 0x11112222L, 0x99999999L))
         assertEquals(PartySwapResult.SWAPPED, DsPartyOrder.swap(GameKind.HEARTGOLD, ram, free, 0, 1, 0x11112222L, 0x33334444L))
@@ -158,9 +189,7 @@ class DsCenterTest {
         val second = decodeGen4PartyMon(ram.record(1), 0)!!
         assertEquals(152 to 20, first.species to first.hp)
         assertEquals(25 to 7, second.species to second.hp)
-        fun plain(r: ByteArray) = ((0 until 0x80 step 2).sumOf { u16(r, 8 + it) } and 0xFFFF) == u16(r, 6)
-        assertEquals(false, plain(ram.record(0)))
-        assertEquals(true, plain(ram.record(1)))
+        assertTrue(DsCenter.atRest(GameKind.HEARTGOLD, ram::read))
     }
 
     /** The shared code's log lines while [body] runs. */
@@ -175,15 +204,15 @@ class DsCenterTest {
     @Test
     fun `a swap writes both records before and after into the diagnostic log`() {
         val a = record(0x11112222L, 25, intArrayOf(33, 0, 0, 0), intArrayOf(5, 0, 0, 0), intArrayOf(0, 0, 0, 0), 7, 30, 0)
-        val b = record(0x33334444L, 152, intArrayOf(45, 0, 0, 0), intArrayOf(9, 0, 0, 0), intArrayOf(0, 0, 0, 0), 20, 40, 0, encrypted = false)
+        val b = record(0x33334444L, 152, intArrayOf(45, 0, 0, 0), intArrayOf(9, 0, 0, 0), intArrayOf(0, 0, 0, 0), 20, 40, 0)
         val ram = Ram(GEN4_HEARTGOLD_US, listOf(a, b))
         val lines = logged { DsPartyOrder.swap(GameKind.HEARTGOLD, ram, free, 0, 1, 0x11112222L, 0x33334444L) }
         assertEquals(2, lines.size)
         assertTrue(lines.all { it.startsWith("pokedaisy/diag DS party swap (HEARTGOLD, slots 0 and 1 of 2)") })
         assertTrue(lines[0], "before: A pid 11112222" in lines[0] && "species 25, blocks encrypted" in lines[0] &&
-            "B pid 33334444" in lines[0] && "species 152, blocks plain" in lines[0])
+            "B pid 33334444" in lines[0] && "species 152, blocks encrypted" in lines[0])
         assertTrue(lines[1], "after: A pid 33334444" in lines[1] && "species 152, blocks encrypted" in lines[1] &&
-            "B pid 11112222" in lines[1] && "species 25, blocks plain" in lines[1])
+            "B pid 11112222" in lines[1] && "species 25, blocks encrypted" in lines[1])
     }
 
     @Test

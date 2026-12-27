@@ -78,7 +78,10 @@ data class SpeciesInfoDex(
     val levelUpOff: Int = -1,
     val teachableOff: Int = -1,
     val evolutionsOff: Int = -1,
-)
+) {
+    /** The egg move list's pointer, between the teachable list's and the evolutions' (struct SpeciesInfo); -1 = this build has none. */
+    val eggOff: Int get() = if (teachableOff >= 0 && evolutionsOff - teachableOff >= 8) teachableOff + 4 else -1
+}
 
 /**
  * Where the POKéDEX tab reads from: the ROM's own dex tables (entries,
@@ -206,6 +209,8 @@ data class PokedexTables(
     val tmhmMoves: Long = 0,
     /** The TMs before the HMs in [tmhmMoves]: vanilla's 50, or a CFRU hack's 120 (its [tmhmLearnsets] then 128 bits a species). */
     val tmCount: Int = 50,
+    /** The word that points at gEggMoves ([EggMoves.gba]); 0 = one of [EGG_MOVE_POINTERS], as nearly every game's is. */
+    val eggMovesAt: Long = 0,
 ) {
     /** Bytes per species in [tmhmLearnsets]: a bit a machine, in whole words. */
     val tmhmStride: Int get() = (tmCount + 8 + 31) / 32 * 4
@@ -1509,6 +1514,7 @@ val POKEDEX_MODERN_EMERALD = POKEDEX_EMERALD.copy(
     sb2DexOff = 0x1C,
     evolutions = 0, evoLayout = EvoLayout(EvoScheme.MODERN_EMERALD, table = 0x088F0100L, perMon = 8, record = 8),
     levelUpVanilla = 0x088F7BB8L, tmhmLearnsets = 0x088E3C24L, tmhmMoves = 0x088C4C58L,
+    eggMovesAt = 0x080D0690L,  // gEggMoves_Original's word; the modern list's is 4 further (ModernEmerald.dexFor)
 )
 
 /**

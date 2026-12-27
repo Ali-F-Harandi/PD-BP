@@ -17,11 +17,13 @@ object MonCheck {
     fun check(e: MonSaveEditor, at: MonRef): Result? {
         val (mon, level) = e.data.mon(at) ?: return null
         if (mon.isEmpty) return null
-        return check(mon, level, if (mon.isEgg || mon.isBadEgg) null else e.learnable(at))
+        val whole = !mon.isEgg && !mon.isBadEgg
+        return check(mon, level, if (whole) e.learnable(at) else null, if (whole) e.eggMoves(at) else null)
     }
 
-    /** [learnable]: the moves it could learn here by its level, null = not looked at. */
-    fun check(mon: SaveMon, level: Int, learnable: Set<Int>?): Result {
+    /** [learnable]: the moves it could learn here by its level, null = not looked at; [eggMoves]: what it can have hatched
+     * with, null = this game's aren't known. */
+    fun check(mon: SaveMon, level: Int, learnable: Set<Int>?, eggMoves: Set<Int>? = null): Result {
         val out = ArrayList<Finding>()
         fun ok(text: String) { out += Finding(State.OK, text) }
         fun odd(text: String) { out += Finding(State.ODD, text) }
@@ -63,7 +65,7 @@ object MonCheck {
         if (rolled == false) odd(tr("Its nature and IVs don't come from one roll, as a wild one's do here. Eggs, some events and a change in an editor give this too"))
         if (needsFateful(mon)) odd(tr("It lacks the mark its event gives, so it won't obey"))
 
-        moves(mon, learnable, ::ok, ::odd, ::wrong)
+        moves(mon, learnable, eggMoves, ::ok, ::odd, ::wrong)
 
         if (t.heldItem && mon.heldItem != 0 && g.itemName(mon.heldItem) == null) wrong(tr("It holds an item this game doesn't have"))
         return Result(out, notCovered(mon, rolled != null))
@@ -132,7 +134,7 @@ object MonCheck {
     private fun needsFateful(mon: SaveMon): Boolean =
         mon is Gen3BoxMon && SetNames.retail(mon.game) && mon.game.nationalDex(mon.species) in setOf(151, 386) && !mon.fatefulEncounter
 
-    private fun moves(mon: SaveMon, learnable: Set<Int>?, ok: (String) -> Unit, odd: (String) -> Unit, wrong: (String) -> Unit) {
+    private fun moves(mon: SaveMon, learnable: Set<Int>?, eggMoves: Set<Int>?, ok: (String) -> Unit, odd: (String) -> Unit, wrong: (String) -> Unit) {
         val g = mon.game
         val moves = mon.moves.filter { it != 0 }
         var fine = true
@@ -147,6 +149,11 @@ object MonCheck {
                     // A real X save has Pokémon caught in it with 25 PP for a move its cart gives 20.
                     if (cameFromElsewhere(mon) || mon is Gen6BoxMon) odd(tr("{0} has more PP than this cart gives it. One from an older game or another version of this one can", name))
                     else wrong(tr("{0} has more PP than it can have", name))
+                    fine = false
+                }
+                learnable != null && m !in learnable && eggMoves != null && m in eggMoves -> ok(tr("{0} is an egg move: it can have hatched with it", name))
+                learnable != null && m !in learnable && eggMoves != null -> {
+                    odd(tr("{0} isn't a move it learns here by its level, TM, HM or tutor, or from an egg. An event's or one from another game looks the same", name))
                     fine = false
                 }
                 learnable != null && m !in learnable -> {

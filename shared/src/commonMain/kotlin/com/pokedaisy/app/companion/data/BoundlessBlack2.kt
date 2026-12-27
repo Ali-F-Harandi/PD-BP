@@ -451,6 +451,25 @@ object BoundlessBlack2 {
     /** A form id's species ([Form.species]); any other id itself. */
     fun baseSpecies(id: Int): Int = if (isForm(id)) data?.formById?.get(id)?.species ?: id else id
 
+    /**
+     * A species' or form's evolutions from its own record of `/a/0/1/9`: {method, param, target}, the target as the app's id.
+     * A target keeps its species in its low 11 bits and a form above them: 0 the form it has already, else that form + 1
+     * (No. 37's regional form becomes No. 38's, 0 there; No. 157's ends in one, written 2). A form the target has no record
+     * of its own for is the target's plain page.
+     */
+    fun evolutions(record: ByteArray?, id: Int, forms: List<Form>): List<IntArray> {
+        val e = record ?: return emptyList()
+        val own = forms.firstOrNull { it.id == id }?.form ?: 0
+        fun u16(o: Int) = (e[o].toInt() and 0xFF) or ((e[o + 1].toInt() and 0xFF) shl 8)
+        return (0 until minOf(7, e.size / 6)).mapNotNull { i ->
+            val raw = u16(i * 6 + 4)
+            val species = raw and 0x7FF
+            val form = (raw ushr 11).let { if (it == 0) own else it - 1 }
+            val to = if (form == 0) species else forms.firstOrNull { it.species == species && it.form == form }?.id ?: species
+            if (u16(i * 6) == 0) null else intArrayOf(u16(i * 6), u16(i * 6 + 2), to)
+        }
+    }
+
     /** Its tables from the player's cart ([NdsArt.readBoundless]); null until read, or for another game. */
     class Data(
         /** The build they came from (its RAM: [Build.dexData], [Build.flagBanks]). */

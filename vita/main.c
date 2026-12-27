@@ -59,6 +59,8 @@
 #include "../3ds/core/pd_style.h"
 #include "../3ds/core/pd_tr.h"
 #include "../3ds/host/pd_ffaudio.h"
+#include "../3ds/host/pd_support_file.h"
+#include "../3ds/host/pd_writer.h"
 #include "host/pd_session.h" // the Vita's copy (vita/core/pd_one_screen.h)
 #include "core/pd_one_screen.h"
 #include "../3ds/core/pd_ui_internal.h" // UI_BAR_CHOICE, for the tabs' slide
@@ -1261,6 +1263,7 @@ static void run_game(const char* file) {
     int lastVcount = -1;
 
     for (;;) {
+        pd_support_file_play((int64_t) host_ms());
         int catchUp = 0;
         if (asyncVideo) {
             int vc = sceDisplayGetVcount();
@@ -1587,6 +1590,7 @@ static void run_game(const char* file) {
     audioCore = NULL;
     write_card(file, &session.game, &session.snap);
     pd_session_end(&session); // what it keeps of this game goes to the writer, drained below
+    pd_support_file_stop();
     pd_top_wings_end(&session.wings);
     free(session.cheatText);
     session.cheatText = NULL;
@@ -1928,7 +1932,7 @@ static bool pick_rom(char* out, size_t outLen) {
     // INFO: the 3DS top screen's picture of what the cursor is on (a game's save and party, a setting's words, the save
     // tools' Pokémon and trades) in a window over the page - triangle on GAMES and SETTINGS (whose X the Vita has no use
     // for: no GBA CORE to pick, mGBA plays them all), the right stick on the save tools (their X / Y are theirs).
-    bool info = false, touching = false, picked = false, running = true;
+    bool info = false, touching = false, askTouch = false, picked = false, running = true;
     bool drawnInfo = false, drawnDark = false, drawnClear = false;
     int shownPage = -1;
     uint32_t shownScreen = 0;
@@ -1948,7 +1952,16 @@ static bool pick_rom(char* out, size_t outLen) {
         } else if (!toolPage) {
             pass &= ~K_X;
         }
-        pd_library_keys(&library, library_keys(pass));
+        // The support window: over the plain list only.
+        if (library.page == PD_PAGE_GAMES && library.pickRow < 0 && !library.notice[0] && !info && pd_support_list_due()) library.dirty = true;
+        const bool asking = pd_support_list_open();
+        if (asking) {
+            info = false;
+            if (pd_support_list_keys(!!(down & K_RIGHT) - !!(down & K_LEFT), !!(down & K_DOWN) - !!(down & K_UP), down & K_A, down & (K_B | K_START)))
+                library.dirty = true;
+        } else {
+            pd_library_keys(&library, library_keys(pass));
+        }
         // CLICK SOUND: the game's click on a button (the D-pad's moves are quiet, as the app's focus is).
         if (down & (K_A | K_B | K_X | K_Y | K_L | K_R | K_SELECT | K_LAYOUT_UP | K_LAYOUT_DOWN)) sfx_click(settings.clickSound);
         if (library.quit) {
@@ -1959,14 +1972,20 @@ static bool pick_rom(char* out, size_t outLen) {
         if (read_touch(&sx, &sy)) {
             // The page at 2x; a touch on the INFO window, or anywhere, closes it.
             if (info) info = false, touching = false;
-            else if (sy / 2 < LIB_AREA_H) {
+            else if (asking || askTouch) {
+                if (!askTouch && !touching) library.dirty |= pd_support_list_touch(sx / 2, sy / 2);
+                askTouch = true; // the window's until it's lifted: the list never sees it
+            } else if (sy / 2 < LIB_AREA_H) {
                 pd_library_touch(&library, sx / 2, sy / 2, true);
                 touching = true;
             }
-        } else if (touching) {
-            touching = false;
-            pd_library_touch(&library, 0, 0, false);
-            sfx_click(settings.clickSound);
+        } else {
+            askTouch = false;
+            if (touching) {
+                touching = false;
+                pd_library_touch(&library, 0, 0, false);
+                sfx_click(settings.clickSound);
+            }
         }
         if (library.picked >= 0) {
             // LOADING before the game is read.
@@ -2035,6 +2054,11 @@ static bool pick_rom(char* out, size_t outLen) {
                 pd_fill(&lib, tx - 1, ty - 1, tw + 2, th + 2, 0x353845);
                 for (int y = 0; y < th; y++) memcpy(pagePx + (ty + y) * VIDEO_PAGE_W + tx, topPx + y * TOP_W, sizeof(uint32_t) * tw);
             }
+            if (pd_support_list_open()) {
+                snprintf(hint, sizeof hint, "A: %s   B: %s", pd_tr("OK"), pd_tr("BACK"));
+                words = hint;
+            }
+            pd_support_list_draw(&lib);
             hint_strip(&strip, LIB_AREA_H, words);
             // The page changing to another: the next page slides up from below (the previous one down), a pick-list, a
             // dialog, INFO or one of the save tools' screens fades in or out.
@@ -2116,8 +2140,10 @@ int main(void) {
              vitaSettings.soundCapture ? "on" : "off", pd_one_screen.backgroundOff ? "off" : "animated",
              pd_one_screen.companionPanel ? "side panel" : "window");
     vita_settings_save(); // the file with every key and its comments, for whoever wants to change one
+    pd_support_file_open(BASE_DIR "/support.txt");
     char file[256];
     while (pick_rom(file, sizeof(file))) run_game(file);
+    pd_writer_drain();
     host_log("closing");
     audio_exit();
     video_exit();

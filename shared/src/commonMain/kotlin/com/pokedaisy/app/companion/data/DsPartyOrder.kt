@@ -4,8 +4,8 @@ package com.pokedaisy.app.companion.data
  * The party's order and a Pokémon's moves' order on the DS games (the retail carts [DsCenter.supported] knows): the PARTY tab's
  * drag / the summary's SWITCH and the summary's move drag, done in the party's records in main RAM like [DsCenter]'s heal, so every
  * DS core runs them. A move moves with its PP and PP Ups (the game's own summary swaps them together); two Pokémon trade whole
- * records, each written in the form its new slot had (HeartGold / SoulSilver keep one slot's blocks decrypted between frames, and
- * the game encrypts that slot again in place later: an encrypted record moved there would come out scrambled). The Pokémon
+ * records, on a frame where the game isn't reading either ([DsCenter.Open.atRest]: a record swapped in under a read of the old
+ * one comes out scrambled). The Pokémon
  * walking behind the player there (the first that can fight) is picked as the field is built (FollowMon_ChangeMon), so a new
  * lead comes out after the next game menu or door.
  */
@@ -27,6 +27,7 @@ object DsPartyOrder {
             if (o.personality != personality) return MoveOrderResult.CHANGED
             if (o.isEgg) return MoveOrderResult.FAILED
             if (from == to) return MoveOrderResult.REORDERED
+            if (!o.atRest) return MoveOrderResult.NOT_NOW
             if (!moveMove(o, from, to)) return MoveOrderResult.FAILED
             if (!DsCenter.put(calls, at, o.close(), raw)) return MoveOrderResult.FAILED
             MoveOrderResult.REORDERED
@@ -70,6 +71,7 @@ object DsPartyOrder {
                 log("refused: the party moved (asked ${personalityA.hex(8)} / ${personalityB.hex(8)})")
                 return PartySwapResult.FAILED
             }
+            if (!oa.atRest || !ob.atRest) return PartySwapResult.NOT_NOW.also { log("not now: the game is reading one") }
             val intoA = ob.closeAs(oa)
             val intoB = oa.closeAs(ob)
             val done = calls.write(atA, intoA) && calls.write(atB, intoB) &&

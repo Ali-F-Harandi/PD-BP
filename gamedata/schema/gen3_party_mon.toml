@@ -184,3 +184,8 @@ default = false
 kotlin = 'Boolean'
 type = 'bool'
 default = false
+
+[field.pokerusByte]
+kotlin = 'Boolean'
+type = 'bool'
+default = true

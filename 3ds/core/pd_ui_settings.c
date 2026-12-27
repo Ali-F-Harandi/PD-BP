@@ -1042,9 +1042,12 @@ void ui_settings_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game
                 }
                 // AUTO ZOOM IN sits right under ZOOM whenever EXPAND is on (the app's SCREEN group): at 1x it has no step to
                 // take yet, and at the first one it is already there.
-                if (expanded && (st->aspect == PD_ASPECT_ZOOM_OUT || zoomRow))
+                if (expanded && !host->hasZoomScenes && (st->aspect == PD_ASPECT_ZOOM_OUT || zoomRow))
                     setting(ui, c, ix, &y, iw, SETTING_AUTO_ZOOM, "AUTO ZOOM IN", st->autoZoom ? "ON" : "OFF");
-                if (expanded) expand_menus_row(ui, c, ix, &y, iw, st, host);
+                if (expanded) {
+                    auto_zoom_scene_rows(ui, c, ix, &y, iw, st, host);
+                    expand_menus_row(ui, c, ix, &y, iw, st, host);
+                }
             } else {
                 // This game's overworld can't be rebuilt: shown, not tappable.
                 muted_row(c, ix, &y, iw, "ASPECT", "N/A");

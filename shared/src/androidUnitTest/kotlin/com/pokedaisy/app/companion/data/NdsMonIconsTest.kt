@@ -72,6 +72,35 @@ class NdsMonIconsTest {
         }
     }
 
+    /** A form with a picture of its own is drawn as itself, as the companion draws it; one without, and an egg, as before. */
+    @Test
+    fun formsHaveTheirOwn() {
+        for ((name, path) in listOf(
+            "Pokemon - HeartGold Version (USA)" to NdsArt.HEARTGOLD_ICONS,
+            "Pokemon - Black Version 2 (USA, Europe) (NDSi Enhanced) [b]" to "nds/black2/pokemon",
+        )) {
+            val rom = File(nds, "$name.nds")
+            if (!rom.isFile) continue
+            val dir = kotlin.io.path.createTempDirectory("nds-form-icons").toFile()
+            try {
+                NdsArt.extractTo(rom.toOkioPath(), dir.toOkioPath())
+                val icons = NdsArt.monIcons(rom.toOkioPath())!!
+                val forms = NdsArt.readForms(rom.toOkioPath())!!.forms
+                assertTrue(name, forms.isNotEmpty())
+                for (f in forms) {
+                    val png = File(dir, "$path/${f.id}.png")
+                    if (!png.isFile) continue
+                    assertTrue("$name ${f.species} form ${f.form}", png.readBytes().contentEquals(icons.get(f.species, form = f.form)!!.png()))
+                }
+                assertTrue("$name: 479's second form", !icons.get(479, form = 1)!!.argb.contentEquals(icons.get(479)!!.argb))
+                assertTrue(icons.get(25, form = 9)!!.argb.contentEquals(icons.get(25)!!.argb))
+                assertTrue(icons.get(479, isEgg = true, form = 1)!!.argb.contentEquals(icons.get(1, isEgg = true)!!.argb))
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
+    }
+
     /** Diamond / Pearl's icons in Platinum's palette table: the same pictures as Platinum's for the species both have. */
     @Test
     fun diamondMatchesPlatinum() {

@@ -175,6 +175,8 @@ resume point. An interrupted first launch cannot bring back an older slot automa
 > [!NOTE]
 > A save state holds the game's save file as it was at that moment, too. Loading an old state brings that older in-game save back with it. If that wasn't what you wanted, `UNDO LOAD` returns you to where you were, and your save was backed up when the game started.
 
+In DS games a state only loads on the `DS CORE` it was saved with. If you changed the core, `LOAD` tells you which one to pick to get that slot back.
+
 ### Hotkeys for states
 
 You can save and load without opening the tab:

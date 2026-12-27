@@ -154,8 +154,11 @@ object BuiltInCheats {
                         if (hp in 1 until max && write(addr + GEN5_BTL_HP, byteArrayOf(max.toByte(), (max shr 8).toByte()))) writes++
                     }
                     if (Kind.INFINITE_PP in on) for (k in 0 until 4) {
-                        val o = GEN5_BTL_MOVES + k * GEN5_BTL_MOVE_SIZE + 2
-                        if ((m[o].toInt() and 0xFF) < (kept[k].toInt() and 0xFF) && write(addr + o, byteArrayOf(kept[k]))) writes++
+                        val move = GEN5_BTL_MOVES + k * GEN5_BTL_MOVE_SIZE
+                        val shown = move + GEN5_BTL_MOVE_SHOWN
+                        // The shown half is another move's under Transform and Mimic: its PP is left alone then.
+                        for (o in if (u16le(m, shown) == u16le(m, move)) intArrayOf(move, shown) else intArrayOf(move))
+                            if ((m[o + 2].toInt() and 0xFF) < (kept[k].toInt() and 0xFF) && write(addr + o + 2, byteArrayOf(kept[k]))) writes++
                     }
                 }
             }
@@ -217,8 +220,8 @@ object BuiltInCheats {
                         val wantPp = if (Kind.INFINITE_PP in on && sameMoves && (0 until 4).any { now.pp[it] < (kept[it].toInt() and 0xFF) })
                             ByteArray(4) { maxOf(now.pp[it], kept[it].toInt() and 0xFF).toByte() } else null
                         if (wantHp == null && wantPp == null) continue
-                        // Written back in the form it was found in (DsCenter.open: HG / SS keep a slot in plaintext).
-                        val open = DsCenter.open(rec, gen5 = false) ?: continue
+                        // Not while the game is reading it (a Bad Egg, DsCenter): the next frame does.
+                        val open = DsCenter.open(rec, gen5 = false)?.takeIf { it.atRest } ?: continue
                         if (wantHp != null) { open.party[6] = wantHp.toByte(); open.party[7] = (wantHp shr 8).toByte() }
                         wantPp?.copyInto(open.blocks, open.block('B') + 8, 0, 4)
                         if (write(recAddr, open.close())) writes++
@@ -273,6 +276,9 @@ private const val GEN5_BTL_MAX_HP = 0x0E
 private const val GEN5_BTL_HP = 0x10
 private const val GEN5_BTL_MOVES = 0x104
 private const val GEN5_BTL_MOVE_SIZE = 14
+/** A move slot's second half, laid out as its first (move, PP, max PP): the one the move panel shows and a move is paid from
+ * (headless in a double battle on Black 2's engine, 2026-12-26: with only the first put back the panel still counted down). */
+private const val GEN5_BTL_MOVE_SHOWN = 6
 
 // A Gen 4 BattleMon's fields the built-ins touch (decodeGen4BattleMon reads the same): species, moves, PP, HP and max HP
 // (s32 / u32), the personality.

@@ -11,6 +11,8 @@ interface SaveMon {
     /** A record the game would show as a Bad Egg (its checksum wrong): never changed or moved. */
     val isBadEgg: Boolean
     val species: Int
+    /** Which of the species' forms it is, as its game numbers them; 0 the first, or a game that keeps none in the record. */
+    val form: Int get() = 0
     val personality: Long
     val otTid: Int
     val otSid: Int
@@ -120,6 +122,8 @@ interface MonSaveEditor {
     fun setFriendship(at: MonRef, value: Int)
     fun reroll(at: MonRef, nature: Int? = null, shiny: Boolean? = null, gender: Gen3Gender? = null, abilityNum: Int? = null)
     fun learnable(at: MonRef): Set<Int>
+    /** The moves it can have hatched with; null = this game's aren't read ([MonCheck] says so in its words). */
+    fun eggMoves(at: MonRef): Set<Int>? = null
     fun setMoves(at: MonRef, moves: List<Int>)
     /** Held items can be changed ([holdable], [setHeldItem]). */
     val canEditItems: Boolean

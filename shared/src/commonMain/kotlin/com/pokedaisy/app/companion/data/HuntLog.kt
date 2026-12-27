@@ -156,6 +156,8 @@ class HuntCounter {
     private var sinceBattle = Int.MAX_VALUE
     /** The party as last seen, by personality: an egg or not. Null until a party has been read. */
     private var party: Map<Long, Boolean>? = null
+    /** RESETS: who was in the party before the last load, but the try itself: read again after it, they're the save's own. */
+    private var known: Set<Long> = emptySet()
     /** RESETS: a load happened and its Pokémon hasn't been read yet. */
     private var armed = false
     /** RESETS: the last try's Pokémon (personality), 0 = none. */
@@ -174,6 +176,7 @@ class HuntCounter {
         battleShinyReported = false
         staleReads = 0
         sinceBattle = Int.MAX_VALUE
+        party?.takeIf { it.isNotEmpty() }?.let { known = it.keys - lastRoll }
         party = null
         armed = true
         return add
@@ -246,6 +249,11 @@ class HuntCounter {
         if (!inBattle && partyNow.isNotEmpty() && partyNow.all { it.personality != 0L }) {
             val before = party
             if (before != null) {
+                // The save's own party, read after none on the title screen: not one of them is the gift. Several at once are
+                // always that; one alone is it when it was there before the reset (else a starter just picked). Counted as
+                // joined, the first was the try, the gift after it none, and a shiny in the party was logged each reset
+                // (a player's report, 1.7.3-beta.1: Unbound).
+                val loaded = before.isEmpty() && (partyNow.size > 1 || partyNow.first().personality in known)
                 for (mon in partyNow) {
                     val wasEgg = before[mon.personality]
                     val hatched = wasEgg == true && !mon.isEgg
@@ -254,11 +262,12 @@ class HuntCounter {
                     // is caught with no party, and a DS game's memory still holds the last try's battle (the rival's, right
                     // after Black's starter) while it boots again, which made every reset after the first one too soon after
                     // a battle to count (Discord, 1.7.2-beta.6: a Black / White starter hunt counted one reset, then none).
-                    val joined = method == HuntMethod.RESETS && wasEgg == null && !mon.isEgg &&
+                    val joined = method == HuntMethod.RESETS && wasEgg == null && !mon.isEgg && !loaded &&
                         (sinceBattle > JUST_CAUGHT_SAMPLES || before.isEmpty())
                     if (hatched && method == HuntMethod.EGGS) add++
                     if (joined) rolled(mon)
-                    if ((hatched || joined) && mon.shiny && shiny == null) shiny = mon
+                    // The last try's again: its shiny was logged then.
+                    if ((hatched || joined && !repeat) && mon.shiny && shiny == null) shiny = mon
                 }
             }
             party = partyNow.associate { it.personality to it.isEgg }

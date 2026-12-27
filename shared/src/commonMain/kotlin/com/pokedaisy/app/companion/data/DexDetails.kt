@@ -151,6 +151,9 @@ data class LevelMove(val level: Int, val move: Int)
 /** A TM / HM / tutor move; [label] is "TM06" / "HM01", or "" when the game only lists the moves. */
 data class TeachMove(val label: String, val move: Int)
 
+/** The moves of [DexDetails.otherMoves]: null = this game's aren't read. */
+class OtherMoves(val tutors: List<Int>? = null, val eggs: List<Int>? = null)
+
 /** How a wild Pokémon is met. */
 enum class WildMethod { GRASS, SURF, ROCK_SMASH, OLD_ROD, GOOD_ROD, SUPER_ROD, SAND, HEADBUTT, HEADBUTT_RARE }
 
@@ -188,6 +191,10 @@ object DexDetails {
     @Volatile private var parents: Map<Int, List<EvoLink>>? = null
     private val levelUp = LockedMap<Int, List<LevelMove>>()
     private val teach = LockedMap<Int, List<TeachMove>>()
+    private val other = LockedMap<Int, OtherMoves>()
+    /** The game's whole egg move table ([EggMoves.gba] / [EggMoves.gameBoyColor]'s), read once; [eggsRead] = looked for. */
+    @Volatile private var eggTable: Map<Int, List<Int>>? = null
+    @Volatile private var eggsRead = false
     @Volatile private var tmhm: List<Int>? = null
     @Volatile private var movesFor: Pair<PokedexTables, GuideTables?>? = null
     @Volatile private var tmhmOk: Boolean? = null
@@ -226,7 +233,7 @@ object DexDetails {
             val table = runCatching { t.gen4?.let { Gen4Dex.evolutions(it) } ?: if (t.gameBoy) GbLearnsets.evolutions(t) else readEvolutions(t) }
                 .onFailure { Logs.w("evolutions failed", it) }
                 .getOrNull()
-                ?.takeIf { it.size >= 10 && it.values.flatten().all { l -> l.to in 1 until t.speciesCount } }
+                ?.takeIf { it.size >= 10 && it.values.flatten().all { l -> l.to in 1 until t.speciesCount || t.gen4?.boundless == true && BoundlessBlack2.isForm(l.to) } }
             parents = table?.values?.flatten()?.groupBy { it.to }
             evoTable = table
             // A DS cart's pages may still be on their way (the first run reads them in the background): asked again.
@@ -534,7 +541,8 @@ object DexDetails {
         if (movesFor == key) return
         synchronized(lock) {
             if (movesFor == key) return
-            levelUp.clear(); teach.clear(); tmhmOk = null; tmhm = null
+            levelUp.clear(); teach.clear(); other.clear(); tmhmOk = null; tmhm = null
+            eggTable = null; eggsRead = false
             movesFor = key
         }
     }
@@ -621,6 +629,49 @@ object DexDetails {
         return (0 until machines).filter { (bits[it / 8].toInt() shr (it % 8)) and 1 != 0 }.map { i ->
             TeachMove(machineLabel(i, t.tmCount), u16le(moves, i * 2))
         }
+    }
+
+    fun cachedOtherMoves(t: PokedexTables, g: GuideTables?, species: Int): OtherMoves? =
+        if (movesFor == (t to g)) other[species] else null
+
+    /** What [species] can know besides its level-up moves and [teachable]: the original games' tutor moves, and the egg moves
+     * of its family (an egg hatches as the first stage, which is where the games list them). */
+    fun otherMoves(t: PokedexTables, g: GuideTables?, species: Int): OtherMoves {
+        if (species <= 0) return OtherMoves()
+        syncMoves(t, g)
+        other[species]?.let { return it }
+        val x = t.expansion
+        val tutors = if (t.cartDex || (x?.teachableOff ?: -1) >= 0) null else EggMoves.tutors(species, ::rd)
+        val eggs = runCatching { eggMoves(t, species) }.onFailure { Logs.w("egg moves $species failed", it) }.getOrNull()
+        // A Game Boy cart's bytes may still be on their way: asked again.
+        return OtherMoves(tutors, eggs).also { if (t.gen2 == null || Gen1Dex.rom != null) other[species] = it }
+    }
+
+    private fun eggMoves(t: PokedexTables, species: Int): List<Int>? {
+        val x = t.expansion
+        if (t.gen4 != null || t.gen1 != null) return null
+        val perSpecies = x != null && x.eggOff >= 0
+        if (!perSpecies && !eggsRead) {
+            eggTable = when {
+                t.gen2 != null -> Gen1Dex.rom?.let { EggMoves.gameBoyColor(it, t.gen2.dexCount) }?.withIndex()?.associate { (i, l) -> i + 1 to l }
+                t.eggMovesAt != 0L -> EggMoves.gba(listOf(t.eggMovesAt), ::rd)
+                else -> EggMoves.gba(read = ::rd)
+            }
+            eggsRead = t.gen2 == null || Gen1Dex.rom != null
+        }
+        if (!perSpecies && eggTable == null) return null
+        // Down to the first stage: every one that has a list of its own (a baby and the stage it grew from both may).
+        evolutions(t)
+        val out = LinkedHashSet<Int>()
+        val seen = HashSet<Int>()
+        var stage = listOf(species)
+        while (stage.isNotEmpty() && seen.size < 12) {
+            stage.filter { seen.add(it) }.forEach { s ->
+                out += if (perSpecies) EggMoves.list(u32le(rd(t.speciesInfo + s.toLong() * x.stride + x.eggOff, 4), 0), ::rd) else eggTable?.get(s).orEmpty()
+            }
+            stage = stage.flatMap { s -> parents?.get(s).orEmpty().map { it.from } }.filter { it !in seen }
+        }
+        return out.toList()
     }
 
     /** "TM06" / "HM01" for place [i] of a gTMHMMoves of [tms] TMs, then the HMs. */

@@ -2188,6 +2188,64 @@ index fb589b2..e5d57df 100644
  };
  
  } // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_present_window.cpp b/src/video_core/renderer_vulkan/vk_present_window.cpp
+index d220a6b..cb1320c 100644
+--- a/src/video_core/renderer_vulkan/vk_present_window.cpp
++++ b/src/video_core/renderer_vulkan/vk_present_window.cpp
+@@ -747,11 +747,29 @@ void PresentWindow::DirectPresentThread(std::stop_token token) {
+     }
+ }
+ 
++bool PresentWindow::IsResized() {
++#ifdef ANDROID
++    // A window that changed size keeps its surface, and Android never says the swapchain no longer fits it: the picture
++    // stayed at the old size, stretched (a touch screen laid out tiny first was a blur until the game was started again).
++    // Not for a window whose surface is gone (1 x 1) or being replaced: that one is made again when it comes.
++    const auto& layout = emu_window.GetFramebufferLayout();
++    if (layout.width <= 1 || layout.height <= 1 ||
++        (swapchain.GetWidth() == layout.width && swapchain.GetHeight() == layout.height)) {
++        return false;
++    }
++    std::scoped_lock lock{recreate_surface_mutex};
++    return surface == next_surface &&
++           emu_window.GetWindowInfo().render_surface == last_render_surface;
++#else
++    return false;
++#endif
++}
++
+ bool PresentWindow::IsOutdated() {
+     const bool legacy_mode =
+         (Common::TraceMarkers::Experiments() & Common::TraceMarkers::LegacyPresentMode) != 0;
+     return std::exchange(legacy_present_mode, legacy_mode) != legacy_mode ||
+-           swapchain.IsOutputOutdated();
++           swapchain.IsOutputOutdated() || IsResized();
+ }
+ 
+ bool PresentWindow::AcquireAhead(std::chrono::nanoseconds patience, std::stop_token token) {
+@@ -927,7 +945,7 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
+         recreate_swapchain(false);
+     }
+ #ifdef ANDROID
+-    if (swapchain.IsOutputOutdated()) [[unlikely]] {
++    if (swapchain.IsOutputOutdated() || IsResized()) [[unlikely]] {
+         recreate_swapchain(false);
+     }
+ #endif
+diff --git a/src/video_core/renderer_vulkan/vk_present_window.h b/src/video_core/renderer_vulkan/vk_present_window.h
+index 7b3ed43..c6bc735 100644
+--- a/src/video_core/renderer_vulkan/vk_present_window.h
++++ b/src/video_core/renderer_vulkan/vk_present_window.h
+@@ -181,6 +181,9 @@ private:
+     /// With queue_mutex held: tells the pacer whether a frame waits for the display to have an
+     /// image free, after either side of that changed
+     void UpdateImageWait();
++    /// Whether the window changed size and kept its surface (Android)
++    bool IsResized();
++
+     /// Whether something changed that the swapchain was made for
+     bool IsOutdated();
+ 
 diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
 index 74e853d..8eb55b0 100644
 --- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
@@ -2574,7 +2632,7 @@ index 0d1bce7..9c8ff92 100644
  } // namespace Vulkan
 \ No newline at end of file
 diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
-index 024cd37..8bcd27e 100644
+index 024cd37..6b1b5f1 100644
 --- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
 +++ b/src/video_core/renderer_vulkan/vk_swapchain.cpp
 @@ -325,6 +325,14 @@ void Swapchain::SetPresentMode() {
@@ -2592,6 +2650,22 @@ index 024cd37..8bcd27e 100644
      // If vsync is enabled attempt to use mailbox mode in case the user wants to speedup/slowdown
      // the game. If mailbox is not available use immediate and warn about it.
      if (use_vsync &&
+@@ -350,7 +358,14 @@ void Swapchain::SetSurfaceProperties() {
+     }
+ 
+     extent = capabilities.currentExtent;
+-    if (capabilities.currentExtent.width == std::numeric_limits<u32>::max()) {
++#ifdef ANDROID
++    // The size asked for, the window's own as the app laid it out: the surface's is the last frame's until one more is
++    // shown, so a window that just grew got its old size again.
++    const bool own_size = width > 1 && height > 1;
++#else
++    const bool own_size = false;
++#endif
++    if (own_size || capabilities.currentExtent.width == std::numeric_limits<u32>::max()) {
+         extent.width = std::max(capabilities.minImageExtent.width,
+                                 std::min(capabilities.maxImageExtent.width, width));
+         extent.height = std::max(capabilities.minImageExtent.height,
 diff --git a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
 index 64256c2..58a1de7 100644
 --- a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp

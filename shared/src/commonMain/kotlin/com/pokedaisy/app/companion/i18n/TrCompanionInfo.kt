@@ -231,6 +231,9 @@ internal val trCompanionInfo: Map<String, Tr> = mapOf(
     "EVO." to Tr(ja = "しんか", fr = "ÉVO.", de = "ENTW.", it = "EVO.", es = "EVO.", br = "EVO.", pt = "EVO.", ko = "진화", zh = "进化"),
     "This game's TMs aren't read yet: level-up moves only." to Tr(ja = "この ゲームの わざマシンは まだ よめません。 レベルで おぼえる わざ だけです。", fr = "Les CT de ce jeu ne sont pas encore lues : capacités par niveau seulement.", de = "Die TMs dieses Spiels werden noch nicht gelesen: nur Level-Attacken.", it = "Le MT di questo gioco non sono ancora lette: solo mosse per livello.", es = "Las MT de este juego aún no se leen: solo movimientos por nivel.", br = "As MTs deste jogo ainda não são lidas: só golpes por nível.", pt = "As MTs deste jogo ainda não são lidas: só golpes por nível.", ko = "이 게임의 기술머신은 아직 읽을 수 없어요. 레벨업 기술만 보여요.", zh = "尚未读取本游戏的秘籍机：仅显示升级招式。"),
     "TM / TUTOR" to Tr(ja = "わざマシン / おしえ", fr = "CT / DONNEUR", de = "TM / LEHRER", it = "MT / INSEGNANTE", es = "MT / TUTOR", br = "MT / TUTOR", pt = "MT / TUTOR", ko = "기술머신 / 가르침", zh = "秘籍机 / 教学"),
+    "MOVE TUTORS" to Tr(ja = "おしえわざ", fr = "MAÎTRES DES CAPACITÉS", de = "ATTACKEN-LEHRER", it = "INSEGNAMOSSE", es = "TUTORES DE MOVIMIENTOS", br = "TUTORES DE GOLPES", pt = "TUTORES DE GOLPES", ko = "가르침 기술", zh = "招式教学"),
+    "TUTOR" to Tr(ja = "おしえ", fr = "MAÎTRE", de = "LEHRER", it = "TUTOR", es = "TUTOR", br = "TUTOR", pt = "TUTOR", ko = "가르침", zh = "教学"),
+    "EGG MOVES" to Tr(ja = "タマゴわざ", fr = "CAPACITÉS ŒUF", de = "EI-ATTACKEN", it = "MOSSE UOVO", es = "MOVIMIENTOS HUEVO", br = "GOLPES DE OVO", pt = "GOLPES DE OVO", ko = "알 기술", zh = "蛋招式"),
     "TM / HM" to Tr(ja = "わざマシン / ひでん", fr = "CT / CS", de = "TM / VM", it = "MT / MN", es = "MT / MO", br = "MT / MO", pt = "MT / MO", ko = "기술머신 / 비전머신", zh = "秘籍机 / 秘传"),
 
     // Location fallbacks (map sections with no name)

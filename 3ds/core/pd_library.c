@@ -377,7 +377,7 @@ enum row {
     R_SOUND, R_VOLUME, R_MUTE,
     R_BATTLE, R_STYLE, R_HINTS, R_INFO,
     R_FIELD, R_HUD, R_FLY,
-    R_APP, R_LANGUAGE, R_SETTINGS_FILE, R_VERSION, R_DEV,
+    R_APP, R_LANGUAGE, R_SETTINGS_FILE, R_BETAS, R_VERSION, R_DEV,
     R_ROWS,
     R_CORE, // not a SETTINGS row: the GAMES page's pick-list for the game under the cursor (X)
 };
@@ -476,6 +476,7 @@ const char* lib_settings_label(const struct pd_library* l, int row, const char**
         *choices = lib_sf_choices(l);
         return "SETTINGS FILE";
     case R_VERSION: *value = l->host && l->host->version ? l->host->version : ""; return "VERSION";
+    case R_BETAS: *value = l->host && l->host->beta_updates ? on_off(l->host->beta_updates(l->host->ctx)) : "N/A"; return "BETA UPDATES";
     case R_DEV:
         snprintf(text, sizeof text, "%s", l->host && l->host->devLine ? l->host->devLine : "");
         *value = text;
@@ -504,7 +505,12 @@ void lib_settings_act(struct pd_library* l, int row) {
     if (row == R_SETTINGS_FILE) lib_sf_scan(l); // IMPORT's list as it is now
     lib_settings_label(l, row, &value, &group, &choices);
     l->settingsSelected = row;
-    if (group || row == R_VERSION || row == R_DEV) return;
+    if (row == R_VERSION && l->host && l->host->check_updates) l->host->check_updates(l->host->ctx);
+    if (row == R_BETAS && l->host && l->host->set_beta_updates) {
+        l->host->set_beta_updates(l->host->ctx, !l->host->beta_updates(l->host->ctx));
+        l->dirty = true;
+    }
+    if (group || row == R_VERSION || row == R_DEV || row == R_BETAS) return;
     if (choices) {
         l->pickRow = row;
         l->pickSelected = 0;

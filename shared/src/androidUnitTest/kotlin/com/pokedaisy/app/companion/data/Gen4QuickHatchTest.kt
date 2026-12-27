@@ -41,8 +41,8 @@ class Gen4QuickHatchTest {
         }
     }
 
-    /** A 236-byte party record: encrypted, or with its blocks in plaintext and the flags clear ([plain]: the slot HeartGold /
-     * SoulSilver keep that way between frames). Its party fields (level, HP) are encrypted with the personality. */
+    /** A 236-byte party record: encrypted, or with its blocks in plaintext and the flags clear ([plain]: a frame that ended
+     * while the game reads it). Its party fields (level, HP) are encrypted with the personality. */
     private fun record(personality: Long, species: Int, egg: Boolean, friendship: Int, ability: Int = 0, plain: Boolean = false): ByteArray {
         val parts = mapOf('A' to ByteArray(32), 'B' to ByteArray(32), 'C' to ByteArray(32), 'D' to ByteArray(32))
         parts.getValue('A')[0] = species.toByte(); parts.getValue('A')[1] = (species shr 8).toByte()
@@ -95,18 +95,15 @@ class Gen4QuickHatchTest {
         assertTrue(r.slot(0).contentEquals(lead))
     }
 
+    /** A frame that ended while the game reads the Egg (a write then makes it a Bad Egg): the next one. */
     @Test
-    fun anEggTheGameKeepsInPlaintextHatchesAndStaysPlaintext() {
-        val lead = record(0x12345678, 392, egg = false, friendship = 255, plain = true)
+    fun anEggTheGameIsReadingWaits() {
+        val lead = record(0x12345678, 392, egg = false, friendship = 255)
         val egg = record(0x0BADF00D, 172, egg = true, friendship = 10, plain = true)
         val r = ram(lead, egg)
-        assertEquals(HatchResult.HATCHING, hatchGen4Soon(cfg, platinum, r, 1, 0x0BADF00D, fieldFree = true))
-        val o = DsCenter.open(r.slot(1), gen5 = false)!!
-        assertTrue(o.isEgg)
-        assertEquals(0, o.blocks[o.block('A') + 0x0C].toInt())
-        assertNull(gen4RecordFacts(r.slot(1)))   // still plaintext: the encrypted read finds nothing
-        assertEquals(254, r.counter(platinum))
-        // A plaintext Egg ahead counts too.
+        assertEquals(HatchResult.NOT_NOW, hatchGen4Soon(cfg, platinum, r, 1, 0x0BADF00D, fieldFree = true))
+        assertTrue(r.slot(1).contentEquals(egg))
+        // A plaintext Egg ahead counts.
         assertEquals(HatchResult.EGG_AHEAD, hatchGen4Soon(cfg, platinum, ram(record(8, 1, true, 0, plain = true), record(9, 172, true, 10)), 1, 9, true))
     }
 

@@ -99,6 +99,9 @@ internal class IosLibraryHost(
 
     private val library = com.pokedaisy.app.companion.LibraryCoordinator({ prefs })
     private val intros = LibraryIntroState(iosPreferences)
+    private val updates = IosUpdates(appVersion)
+    private val betaUpdates get() = iosPreferences.betaUpdates(runningBeta = '-' in appVersion)
+    private var updateRevision by mutableStateOf(0)
     private val libraryOverlays = OverlayStack()
     private var setup by mutableStateOf<SetupFlow<Int>?>(
         if (!iosPreferences.setupDone && paths.isEmpty()) newSetup() else null)
@@ -251,6 +254,7 @@ internal class IosLibraryHost(
         }
         intros.checkStartup(appVersion, updated)
         intros.crashAsk = setup == null && IosCrashReports.askDue(iosPreferences)
+        updates.check(betaUpdates)
 
         host = ComposeUIViewController(configure = {
             configureHost()
@@ -750,6 +754,21 @@ internal class IosLibraryHost(
                     onOpenUrl = ::openUrl,
                     applicationFooter = { AppAboutFooter(appVersion, m, ::openUrl) },
                     homeExtras = listOfNotNull(
+                        SettingRow(tk("VERSION"), if (updates.checking) tk("CHECKING…") else appVersion) {
+                            updates.check(betaUpdates) { answered ->
+                                notice = tr("VERSION") to
+                                    if (answered) tr("PokeDaisy {0} is the newest version", appVersion) else tr("pokedaisy.com doesn't answer.")
+                            }
+                        },
+                        run {
+                            val beta = remember(updateRevision) { betaUpdates }
+                            SettingRow(tk("BETA UPDATES"), if (beta) tk("ON") else tk("OFF"), subtitle = "Try new versions before everyone else",
+                                labelBadge = NewFeatures.badge(NewFeatures.IOS_UPDATES)) {
+                                iosPreferences.setBetaUpdates(!beta)
+                                if (!beta) updates.check(betas = true)
+                                updateRevision++
+                            }
+                        },
                         SettingRow(tk("MY LOOK"), null, opensPage = true,
                             subtitle = "Your own themes, fonts and backgrounds",
                             labelBadge = NewFeatures.badge(NewFeatures.MY_LOOK)) {
@@ -1149,7 +1168,7 @@ internal class IosLibraryHost(
                 LibraryIntroModals(
                     state = intros,
                     prefs = iosPreferences,
-                    blocked = setup != null || customizeWizard != null || notice != null || coverPickerFor != null || deleting != null ||
+                    blocked = setup != null || customizeWizard != null || notice != null || updates.offer != null || coverPickerFor != null || deleting != null ||
                         infoPath != null || renaming != null || choosingAdd || choosingSaveGame || exportChoices != null || restorePath != null,
                     m = m,
                     small = small,
@@ -1157,6 +1176,18 @@ internal class IosLibraryHost(
                     onCustomize = ::openCustomize,
                     onCrashReports = { IosCrashReports.setEnabled(iosPreferences, true) },
                 )
+                // Before the one-time windows: it blocks them, so two never open together.
+                updates.offer?.takeIf { setup == null && customizeWizard == null && notice == null }?.let { version ->
+                    OptionConfirm(
+                        tr("UPDATE AVAILABLE"),
+                        tr("PokeDaisy {0} is out - you have {1}.", version, appVersion) + "\n" +
+                            tr("Update it in AltStore or SideStore, or get the file from its release page."),
+                        tr("RELEASE PAGE"), m,
+                        onConfirm = { updates.offer = null; openUrl("https://pokedaisy.com/releases/v$version/") },
+                        onDismiss = { updates.offer = null },
+                        cancelLabel = tr("LATER"),
+                    )
+                }
                 notice?.let { (title, message) ->
                     OptionConfirm(title, message, tr("OK"), m, onConfirm = { notice = null }, onDismiss = { notice = null }, cancelLabel = null)
                 }

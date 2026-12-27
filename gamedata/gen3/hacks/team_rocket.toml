@@ -95,6 +95,7 @@ itemDescs = { base = 0x088CCC30, stride = 0x2C, descOff = -8 }
 playerParty = 0x020395C8
 playerPartyCount = 0x02039369
 enemyParty = 0x02039370
+partyMonLayout = 'TEAM_ROCKET_V3_PARTY_MON'
 gMain = 0x03005CCC
 saveBlock1Ptr = 0x030040F0
 saveBlock2Ptr = 0x030040EC

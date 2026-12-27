@@ -130,6 +130,7 @@ object DsTm {
         val o = DsCenter.open(raw, p.gen5) ?: return ItemUseOutcome(ItemUseResult.FAILED)
         if (o.personality != personality) return ItemUseOutcome(ItemUseResult.PARTY_CHANGED)
         if (o.isEgg) return ItemUseOutcome(ItemUseResult.NO_EFFECT)
+        if (!o.atRest) return ItemUseOutcome(ItemUseResult.NOT_NOW)
         if (!teach(o, move, moveIndex, basePp, hmMoves, forget, keepPp = p.gen5)) return ItemUseOutcome(ItemUseResult.NO_EFFECT)
         val record = o.close()
         if (!calls.write(at, record) || !calls.read(at, p.size).contentEquals(record)) {

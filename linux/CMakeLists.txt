@@ -77,7 +77,7 @@ string(REGEX MATCH "\"[^\"]+\"" POCKET_VERSION "${POCKET_VERSION_LINE}")
 # Bug reports' build number: the app's versionCode.
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../app/build.gradle.kts POCKET_BUILD_LINE REGEX "versionCode = [0-9]+")
 string(REGEX MATCH "[0-9]+" POCKET_BUILD "${POCKET_BUILD_LINE}")
-add_executable(pokedaisy-linux main.c battery.c library.c system_theme.c licenses.c test_runs.c bug_report.c cover_png.c steam.c side_bars.c save_writer.c save_journal.c vault_files.c rom_zip.c texture_pack.c shared_save.c status_bar.c web.c ra.c settings_file.c
+add_executable(pokedaisy-linux main.c battery.c library.c system_theme.c support_ask.c update.c update_files.c licenses.c test_runs.c bug_report.c cover_png.c steam.c side_bars.c save_writer.c save_journal.c vault_files.c rom_zip.c texture_pack.c shared_save.c status_bar.c web.c ra.c settings_file.c
   discord.c pick.c osk.c browse.c kit_files.c screenscraper.c second_panel.c)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(CheckIncludeFile)
@@ -261,6 +261,16 @@ if(BUILD_TESTING)
   target_compile_definitions(linux-steam-test PRIVATE _GNU_SOURCE)
   target_link_libraries(linux-steam-test PRIVATE pd_puff m)
   add_test(NAME steam COMMAND linux-steam-test ${CMAKE_CURRENT_BINARY_DIR}/steam-test)
+  find_package(Python3 COMPONENTS Interpreter REQUIRED) # before the first test that names it
+  # An update's zip unpacked and its files swapped in, the power going at every step (update_files.h).
+  if(NOT WIN32)
+    add_executable(linux-update-files-test test_update_files.c rom_zip.c shared_save.c)
+    target_compile_options(linux-update-files-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+    target_compile_definitions(linux-update-files-test PRIVATE _GNU_SOURCE)
+    target_link_libraries(linux-update-files-test PRIVATE pd_inflate)
+    add_test(NAME update-files COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_update_files.py $<TARGET_FILE:linux-update-files-test>
+      ${CMAKE_CROSSCOMPILING_EMULATOR})
+  endif()
   # CHEATS' IMPORT FILE (usrcheat.h, header only): a database made by hand, read for one game, and cut off anywhere.
   add_executable(linux-usrcheat-test test_usrcheat.c)
   target_compile_options(linux-usrcheat-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
@@ -303,7 +313,6 @@ if(BUILD_TESTING)
   target_compile_options(linux-bug-report-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
   target_compile_definitions(linux-bug-report-test PRIVATE PD_BUG_PURE)
   add_test(NAME bug-report COMMAND linux-bug-report-test ${CMAKE_CURRENT_BINARY_DIR}/bug-report-test.zip)
-  find_package(Python3 COMPONENTS Interpreter REQUIRED)
   if(NOT CMAKE_CROSSCOMPILING)
     # The host itself: a crash's note, then a report sent to a stand-in for the endpoint (skipped without curl).
     add_test(NAME bug-report-host COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_bug_report.py $<TARGET_FILE:pokedaisy-linux>)

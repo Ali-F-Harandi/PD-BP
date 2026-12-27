@@ -540,7 +540,7 @@ and menus `SMALL`, `NORMAL` or `LARGE`. They keep that size however big the wind
 In `CONTROLS`, `BUTTON COLORS` paints the button
 legend: `RED A` (red A, green B, blue X, yellow Y) or `GREEN A` (green A, red B, blue X, yellow Y). At the bottom,
 `DISCORD STATUS` in `ONLINE` shows the game you're playing on your Discord profile (see [Discord status](discord-status.md)),
-`VERSION` says which version you have and `LICENSES` shows the open source licences of PokeDaisy and everything it's
+`VERSION` says which version you have and looks for a newer one when you pick it, `BETA UPDATES` offers [beta versions](install.md#beta-versions) too, and `LICENSES` shows the open source licences of PokeDaisy and everything it's
 built from (L and R jump from one licence to the next; on Linux and Windows they're also in the `licenses`
 folder beside the program). `TOOLS` opens the
 save editor (GBA and Game Boy saves, and a DS game's party, boxes, bag and money) and the save trader; `PATCH A ROM` asks first for a `.bps` file, then for the ROM it goes on,

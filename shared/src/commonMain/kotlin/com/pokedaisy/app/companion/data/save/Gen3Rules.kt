@@ -2,6 +2,7 @@ package com.pokedaisy.app.companion.data.save
 
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import com.pokedaisy.app.companion.data.EggMoves
 import com.pokedaisy.app.companion.data.Gen3Text
 import com.pokedaisy.app.companion.data.gen3ExperienceTables
 
@@ -28,6 +29,8 @@ interface Gen3Rules : SaveGameData {
     fun pocketOf(item: Int): BagPocket?
     /** Every move [species] could know at [level]. */
     fun learnable(species: Int, level: Int): Set<Int>
+    /** The moves [species] can have hatched with (its first stage's egg moves); null = this game's aren't read. */
+    fun eggMoves(species: Int): Set<Int>? = null
     /** The move a TM / HM item teaches, or null. */
     fun tmHmMove(item: Int): Int?
     /** An HM item: handed out once, never given to hold or taken out. */
@@ -91,6 +94,15 @@ interface Gen3Rules : SaveGameData {
     }
 }
 
+/** What [list] gives for [species] and every stage before it: an egg hatches as the first. */
+internal fun familyEggMoves(species: Int, preEvolution: IntArray, list: (Int) -> List<Int>): Set<Int> {
+    val out = LinkedHashSet<Int>()
+    var s = species
+    var guard = 0
+    while (s > 0 && guard++ < 4) { out += list(s); s = preEvolution.getOrElse(s) { 0 } }
+    return out
+}
+
 /** Emerald's last two key items, past the shared names' FireRed / LeafGreen 374. */
 private val EMERALD_KEY_ITEMS = mapOf(375 to "Magma Emblem", 376 to "Old Sea Map")
 
@@ -119,6 +131,7 @@ private class RetailGen3Rules(private val format: Gen3SaveFormat) : Gen3Rules {
     override fun bagItems(pocket: BagPocket): List<Int> = Gen3Legal.bagItems(format, pocket)
     override fun pocketOf(item: Int): BagPocket? = Gen3Legal.pocketOf(format, item)
     override fun learnable(species: Int, level: Int): Set<Int> = Gen3Legal.learnable(format, species, level)
+    override fun eggMoves(species: Int): Set<Int> = Gen3Legal.eggMoves(species)
     override fun tmHmMove(item: Int): Int? = Gen3Legal.tmHmMove(item)
     override fun isHm(item: Int): Boolean = item >= Gen3SaveFormat.FIRST_HM && pocketOf(item) == BagPocket.TMHM
     override fun inRegionalDex(species: Int): Boolean = Gen3Trade.inRegionalDex(species, format)
@@ -329,6 +342,9 @@ class RomGen3Rules(private val rom: RomBytes, private val t: Gen3RomTables) : Ge
         return out
     }
 
+    private val eggs: Map<Int, List<Int>>? by lazy { EggMoves.gba(read = rom::at) }
+    override fun eggMoves(species: Int): Set<Int>? = eggs?.let { e -> familyEggMoves(species, preEvolution) { e[it].orEmpty() } }
+
     private val regional: Set<Int> by lazy {
         if (t.regionalOrder == 0L) (1..(t.regionalCount.takeIf { it > 0 } ?: 151)).toSet()
         else (0 until t.regionalCount).map { u16a(t.regionalOrder + it * 2L) }.toSet()
@@ -370,7 +386,7 @@ object Gen3RomScan {
     }
 
     /** Every place [pattern] starts. */
-    private fun all(rom: ByteArray, pattern: ByteArray): Sequence<Int> = generateSequence(find(rom, pattern)) { find(rom, pattern, it + 1).takeIf { n -> n >= 0 } }
+    internal fun all(rom: ByteArray, pattern: ByteArray): Sequence<Int> = generateSequence(find(rom, pattern)) { find(rom, pattern, it + 1).takeIf { n -> n >= 0 } }
         .takeWhile { it >= 0 }
 
     private fun named(rom: ByteArray, first: String, second: String, stride: Int): Long? {
@@ -441,7 +457,7 @@ fun gen3RomTables(
  * loads each of its tables from: the Game Freak header's word (0x08000100 on) first, then literal-pool words. A hack
  * edited in place keeps that code, so the words there point at its tables wherever it moved them (Rocket Edition's
  * moves, Elysium Part B's species): [follow]. (Found in the retail ROMs by their words equal to each table's address;
- * sTMHMMoves has no such word and stays where it is.)
+ * sTMHMMoves has no such word: retail's own list is looked for whole.)
  */
 enum class InPlaceBase(val speciesNames: Long, val moveNames: Long, val battleMoves: Long, val items: Long, val pools: Map<String, IntArray>) {
     EMERALD(0x083185C8, 0x0831977C, 0x0831C898, 0x085839A0, mapOf(
@@ -507,6 +523,14 @@ enum class InPlaceBase(val speciesNames: Long, val moveNames: Long, val battleMo
             speciesNames = at("speciesNames", t.speciesNames) ?: return null,
             moveNames = at("moveNames", t.moveNames) ?: return null,
             battleMoves = at("battleMoves", t.battleMoves) ?: return null,
+            tmhmMoves = tmhmMoves(rom) ?: t.tmhmMoves,
         )
+    }
+
+    /** Where a rebuild moved sTMHMMoves, which no word names: retail's own list, found whole. Null for a cart whose TMs are its own. */
+    private fun tmhmMoves(rom: ByteArray): Long? {
+        val list = tmHmMoves
+        val bytes = ByteArray(list.size * 2) { (list[it / 2] shr (it % 2 * 8)).toByte() }
+        return Gen3RomScan.all(rom, bytes).firstOrNull { it % 4 == 0 }?.let { 0x08000000L + it }
     }
 }

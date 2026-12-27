@@ -12481,7 +12481,7 @@
    "id": "journey",
    "group": "saves",
    "label": "JOURNEY",
-   "says": "Bosses beaten, Day Care, roaming Pokémon and Hall of Fame in a save.",
+   "says": "Bosses beaten, items picked up, Day Care, roaming Pokémon and Hall of Fame in a save.",
    "systems": [
     "gb",
     "gba",
@@ -12551,13 +12551,16 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
       "state": "no"
@@ -12565,24 +12568,30 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
       "state": "no"
@@ -12590,13 +12599,16 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
       "state": "no"
@@ -12604,29 +12616,36 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -12798,13 +12817,16 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
       "state": "no"
@@ -12812,24 +12834,30 @@
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
       "state": "no"
@@ -12837,13 +12865,16 @@
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
       "state": "no"
@@ -12851,29 +12882,40 @@
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "3ds": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "CHECK only: there's no clipboard here to copy to or paste from."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "CHECK only: there's no clipboard here to copy to or paste from."
      }
     },
     "vita": {
      "gb": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "CHECK only: there's no clipboard here to copy to or paste from."
      },
      "gba": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "CHECK only: there's no clipboard here to copy to or paste from."
      }
     }
    }

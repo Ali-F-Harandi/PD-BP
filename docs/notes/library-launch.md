@@ -59,6 +59,18 @@ no source checksum in the format, so the base is the library ROM every window's 
 same way and builds a new `.3ds` under the hack's own title id (docs/3DS_GAMES_PLAN.md, with a 3DS game's TEXTURE PACK). `BpsPatchTest` (a hand-built patch with every action, and the player's `FireRed QoL.bps`); ui-preview
 `library-patch-*`.
 
+**Updates outside Android** (2026-12-26): every C build reads the site's short list (`website/src/lib/updates.js`,
+`/api/releases/v1/updates.txt`; the 3DS a copy at `http://dl.pokedaisy.com/updates.txt`, plain http because its own TLS can't open
+the site, uploaded by `website/scripts/updates-list.mjs` at the end of `publish.sh`). The list only offers. What's installed is
+decided by the release's `pokedaisy-update.txt`, signed on the owner's machine (`scripts/sign_update.py`, Ed25519) and checked
+against `3ds/core/pd_update_keys.h`: with an empty table no build installs, it shows the release's page. Core `3ds/core/pd_update*.c`,
+computers `linux/update.c` (curl, a thread) + `linux/update_files.c` (the swap: every step can be cut by a power loss,
+`test_update_files`), 3DS `3ds/ctr/update3ds.c`, iPhone `IosUpdates` (offer only). Traps: a build looks by itself only in a folder
+with our `SOURCE.txt`; a port (`port.json`), an AppImage and the UWP app never install; on a Mac the whole `.app` is swapped under the
+name it has; Windows can't delete a running program, so the leftovers go at the next start. **Switch and Vita have no check: their
+legal pages promise they never go online.** A test's server: `POCKET_UPDATE_URL=http://127.0.0.1:<port>` with a build made with
+`-DPD_UPDATE_TEST_KEYS`.
+
 **Library menu: LOAD SAVE / INFO / HIDE**: LOAD SAVE (`GameSaves.load`) renames the current save to
 `<rom>.backup-<yyyyMMdd-HHmmss>.<ext>` beside it and writes the picked file under the name the game reads,
 then drops `SaveStates.freshBootFile` so the next start boots from the save instead of resuming (a resume

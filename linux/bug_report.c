@@ -304,6 +304,11 @@ bool pd_zip_close(struct pd_zip *z) {
 #define PD_PLATFORM "windows"
 #else
 #include <execinfo.h>
+#ifdef __APPLE__
+#include <sys/ucontext.h> // the type alone: <ucontext.h> there refuses to compile over its old makecontext calls
+#else
+#include <ucontext.h>
+#endif
 #include <poll.h>
 #include <spawn.h>
 #include <sys/utsname.h>
@@ -506,9 +511,30 @@ static const char *signal_name(int sig) {
   }
 }
 
+/* Where the program was, and for a call through a null pointer who called: backtrace can't step out of address 0, so
+ * its stack held this handler and nothing else (a LINK PLAY crash on 1.7.3-beta.1 couldn't be placed). The return
+ * address is still on top of the stack (x86_64) or in the link register (arm64). */
+static void crash_place(const void *ctx, uintptr_t *pc, uintptr_t *caller) {
+  *pc = *caller = 0;
+  if (!ctx)
+    return;
+  const ucontext_t *u = ctx;
+#if defined(__linux__) && defined(__x86_64__)
+  *pc = (uintptr_t)u->uc_mcontext.gregs[REG_RIP];
+  const uintptr_t sp = (uintptr_t)u->uc_mcontext.gregs[REG_RSP];
+  if (*pc < 4096 && sp >= 4096 && sp % sizeof sp == 0)
+    *caller = *(const uintptr_t *)sp;
+#elif defined(__linux__) && defined(__aarch64__)
+  *pc = (uintptr_t)u->uc_mcontext.pc;
+  if (*pc < 4096)
+    *caller = (uintptr_t)u->uc_mcontext.regs[30];
+#else
+  (void)u;
+#endif
+}
+
 /* Async-signal-safe only: open, write, read, close, backtrace (loaded at start). */
 static void crash_handler(int sig, siginfo_t *info, void *ctx) {
-  (void)ctx;
   int fd = open(crashPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
   if (fd >= 0) {
     w(fd, crashHead);
@@ -520,6 +546,16 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
     void *frames[64];
     int n = backtrace(frames, 64);
     backtrace_symbols_fd(frames, n, fd);
+    uintptr_t pc, caller;
+    crash_place(ctx, &pc, &caller);
+    w(fd, "pc: ");
+    w_hex(fd, pc);
+    w(fd, "\n");
+    if (caller) {
+      void *from[1] = {(void *)caller};
+      w(fd, "called from: ");
+      backtrace_symbols_fd(from, 1, fd);
+    }
     // The code's mappings, so an address in a core's .so is found from its module's base.
     w(fd, "\n== code mappings (/proc/self/maps, executable)\n");
     int maps = open("/proc/self/maps", O_RDONLY);
@@ -1108,6 +1144,13 @@ static void sdl_info(void) {
   struct text t = {0};
   const char *driver = SDL_GetCurrentVideoDriver();
   add(&t, "video driver  %s\n", driver ? driver : "(none)");
+  const char *sound = SDL_GetCurrentAudioDriver();
+  int outputs = sound ? SDL_GetNumAudioDevices(0) : 0;
+  add(&t, "audio driver  %s, %d outputs\n", sound ? sound : "(none)", outputs);
+  for (int i = 0; i < outputs && i < 6; i++) {
+    const char *name = SDL_GetAudioDeviceName(i, 0);
+    add(&t, "output %d      %s\n", i, name ? name : "?");
+  }
   int displays = SDL_GetNumVideoDisplays();
   for (int i = 0; i < displays && i < 4; i++) {
     SDL_DisplayMode m;

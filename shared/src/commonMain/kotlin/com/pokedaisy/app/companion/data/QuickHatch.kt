@@ -128,7 +128,7 @@ class Gen4Hatch(val daycareOff: Int, val shortCycleDates: Set<Int>)
  * a penalty, SystemData's GameTime.penaltyInMinutes) does it walk the party: each Egg with cycles left (its friendship)
  * loses one (two with a Flame Body / Magma Armor in the party; an Egg at fewer than that goes to 0), and the first Egg
  * already at 0 stops the walk and the hatch script starts, which hatches the party's first Egg at 0. So HATCH writes the
- * Egg's record in the save image in RAM with its friendship 0 (in the form the game has it, [DsCenter.open]) and the counter one below the length
+ * Egg's record in the save image in RAM with its friendship 0 (while the game isn't reading it, [DsCenter.Open.atRest]) and the counter one below the length
  * the game will use today. An Egg ahead that the walk would bring to 0 hatches in its place: [HatchResult.EGG_AHEAD].
  *
  * Played headless (2026-12-13, nds_dump) on US Platinum rev 1, HeartGold and SoulSilver (Diamond and Pearl rev 5 too): a party record made an
@@ -144,7 +144,7 @@ fun hatchGen4Soon(cfg: Gen4Config, hatch: Gen4Hatch, calls: GameCalls, slot: Int
     val party = body + cfg.partyOff
     val count = u32le(calls.read(party + 4, 4), 0).toInt()
     if (slot !in 0 until minOf(count, PARTY_SIZE)) return HatchResult.MOVED
-    // Each record opened the way the game has it now (DsCenter.open: HG / SS keep one slot's blocks in plaintext).
+    // Each record opened the way the game has it now (DsCenter.open: one can be in plaintext, the frame ended in a read of it).
     val records = (0 until count.coerceAtMost(PARTY_SIZE)).map {
         DsCenter.open(calls.read(party + 8 + it.toLong() * GEN4_MON_SIZE, GEN4_MON_SIZE), gen5 = false)
     }
@@ -160,6 +160,7 @@ fun hatchGen4Soon(cfg: Gen4Config, hatch: Gen4Hatch, calls: GameCalls, slot: Int
     val o = records[slot] ?: return HatchResult.NOT_NOW
     if (o.personality != personality) return HatchResult.MOVED
     if (!o.isEgg) return HatchResult.NOT_EGG
+    if (!o.atRest) return HatchResult.NOT_NOW
     o.blocks[o.block('A') + 0x0C] = 0
     val hatched = o.close()
     // SystemData's GameTime: its date's month / day words and the penalty after them.

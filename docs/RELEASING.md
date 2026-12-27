@@ -74,7 +74,9 @@ deploy would show this one without them.
 >    PortMaster, NXRedux and libretro zips, the Windows zip, `pokedaisy.nro` (the Switch: `make switch`, which runs
 >    `scripts/ci/switch.sh` in the job's devkitA64 image, the legal rules' link check included), `pokedaisy.vpk` (the PS Vita: `make vita`, `scripts/ci/vita.sh`), `pokedaisy.3dsx`, `pokedaisy.cia` and its QR code
 >    (`qrencode -s 8 -m 3 -o pokedaisy-cia-qr.png http://dl.pokedaisy.com/v<x.y.z>/pokedaisy.cia`: plain http, since the 3DS can't check Cloudflare's ECDSA certificate), and the source
->    archive `pokedaisy-<x.y.z>-source.tar.gz` (the tracked files, submodules listed in its `SUBMODULES.txt`). Then
+>    archive `pokedaisy-<x.y.z>-source.tar.gz` (the tracked files, submodules listed in its `SUBMODULES.txt`). **After the last file,
+>    sign the update list: `python3 scripts/sign_update.py v<x.y.z>`** (the owner's key, on this Mac only, never in CI; `publish.sh`
+>    stops without it once `3ds/core/pd_update_keys.h` has a key; a file changed afterwards means signing again). Then
 >    `cd website && node scripts/release-files.mjs v<x.y.z> --upload`: it puts them in the R2 bucket `pokedaisy-downloads`
 >    (served at dl.pokedaisy.com; `npx wrangler login` once) and records names and sizes in `src/data/release-files.json`,
 >    which the site lists (`website/src/lib/releases.js`).

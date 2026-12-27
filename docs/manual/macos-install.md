@@ -80,7 +80,11 @@ copies, so an older one is there if you need it. Save states from another emulat
 
 ## Updating
 
-Download the newer zip, unpack it and drag the new `PokeDaisy` into `Applications` over the old one. Your games, saves,
+When a newer version is out, PokeDaisy says so on the game list. Pick `UPDATE` and it downloads the new version, checks that it really comes from us, puts it in place and starts again. `LATER` asks again the next time you open PokeDaisy, and `RELEASE PAGE` opens the page with what's new.
+
+You can also look yourself: in the game list's `SETTINGS`, pick `VERSION`. Turn `BETA UPDATES` on there to be offered [beta versions](install.md#beta-versions) too.
+
+If the window has no `UPDATE` button, do it by hand: download the newer zip, unpack it and drag the new `PokeDaisy` into `Applications` over the old one. Your games, saves,
 states and settings are in your Library folder, not in the app, so they stay as they are. The first start of a new
 version may ask again, as above.
 

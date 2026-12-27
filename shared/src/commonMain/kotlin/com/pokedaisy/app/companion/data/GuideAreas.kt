@@ -106,7 +106,7 @@ private fun rawAreas(guide: GuideId): List<String> = when (guide) {
     GuideId.GOLD, GuideId.SILVER -> GUIDE_AREAS_GOLD_SILVER_RAW
 }
 
-private val hgHeaderPlaces: Map<Int, Int> by lazy {
+internal val hgHeaderPlaces: Map<Int, Int> by lazy {
     HG_HEADER_PLACES.split(',').associate { p -> p.split(':').let { it[0].toInt() to it[1].toInt() } }
 }
 
@@ -210,7 +210,8 @@ internal fun randomizedAreas(areas: Map<Int, List<AreaThing>>, r: RandomizedGuid
         }
     }.filterValues { it.isNotEmpty() }
 
-private fun retailAreaThings(guide: GuideId): Map<Int, List<AreaThing>> {
+/** [guide]'s game as it was sold, whatever is running: for a save opened from the library. */
+internal fun retailAreaThings(guide: GuideId): Map<Int, List<AreaThing>> {
     val raw = rawAreas(guide)
     return areaCache.getOrPut(guide) {
         raw.asSequence().flatMap { it.lineSequence() }.filter { it.isNotBlank() }.mapNotNull { line ->

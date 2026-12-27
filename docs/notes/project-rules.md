@@ -18,7 +18,7 @@ user's firm rule; a local `commit-msg` hook rejects them, never bypass it.
 
 **Exposed surfaces**: `LaunchActivity` is exported - it refuses the app's own files / provider, copies at
 most 40 MB (512 MB with DS games on: `RomIntake.maxCopyBytes`) and plays only what has a cart header (`RomIdentity.looksLikeRom`); the updater installs only
-this package, same signer, newer version (`AppUpdateFlow.isOurUpdate`); the website's release notes are
+this package, same signer, newer version (`AppUpdateFlow.isOurUpdate`), and the other platforms' only files a signed list names (`pd_update_signed_file`; never loosen it for a test: `library-launch`); the website's release notes are
 escaped (`website/src/lib/releases.js`, `website/test/releases.test.js`); workflow actions are pinned to
 commit SHAs. `CoopLinkActivity` is exported for `pokedaisy://coop/<ticket>` only: it passes a `CoopInvite.parse`d ticket to the unexported Settings, nothing else.
 **WEB COMPANION opens a port** (Android `WebCompanionServer.kt`, computers `linux/web.c`, one page: `scripts/gen_web_page.py` copies it from

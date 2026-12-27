@@ -57,7 +57,7 @@ and only after `SaveFileEdits` has a backup, a still-unchanged file and a read-b
 (`Gen3SaveFormat`, `Gen3SaveData.mismatch()` refuses other layouts). PC records move byte for byte; TRADE (`Gen3Trade`) keeps the
 games' own rules and after-effects (pret's `trade.c` / `link.c`: Sevii link flag, National Dex / regional dex, eggs, Mew / Deoxys'
 fateful bit, the Pokédex's three seen copies, trade evolutions + EvolutionRenameMon, R/S's National Dex) and writes both saves or
-neither (`SaveFileEdits.writeBoth`). Icons come from the ROM file: GBA by `RomMonIcons.forRom` (the game's config by hash, else the tables its Game Freak ROM header names at 0x08000138 - a rebuild that moved them still says where - else its base game's; each checked against the file), DS by `NdsArt.monIcons` (the cart's icon archive, decoded one at a time: no play needed); an egg goes to `MonIconLoader.load(species, egg = true)`, since Gen 3's egg id 412 is BURMY on the DS. Values
+neither (`SaveFileEdits.writeBoth`). Icons come from the ROM file: GBA by `RomMonIcons.forRom` (the game's config by hash, else the tables its Game Freak ROM header names at 0x08000138 - a rebuild that moved them still says where - else its base game's; each checked against the file), DS by `NdsArt.monIcons` (the cart's icon archive, decoded one at a time: no play needed); an egg goes to `MonIconLoader.load(species, egg = true)`, since Gen 3's egg id 412 is BURMY on the DS. A Pokémon in a list is drawn by `load(mon)`: DS and 3DS carts go by its form too (`FormIconLoader`, `SaveMon.form`), but the Vault's icons and the hacks that number forms among their species (Boundless Black 2, Heartfelt Gold, Origin HeartGold) still show the first form. Values
 (money, coins, the bag, a Pokémon's held item and moves) take only what `Gen3Legal` allows (`SaveTablesGen.kt` from
 `scripts/gen_save_tables.py`: each game's pocket items, learnsets, TM / tutor sets, pre-evolutions); the editor throws before a
 byte changes otherwise, and key items / HMs are never taken away. Round two (2026-11-15, NEW tag `SAVE_EDITOR_PLUS`; the user's call:
@@ -169,17 +169,27 @@ player picks goes into the save as the game would have received it. **No card is
 
 `SaveJourney` reads it all from `MonSaveEditor.snapshot()` and writes its one edit back with `restore()`, so the editors know nothing of it.
 
-- **View only but for BRING BACK**, which clears exactly the flag the game's own Hall of Fame script clears (`OneTime`: pokeemerald, pokefirered,
-  HeartGold's scr_seq_T10R0701), only after a win at the League and only for one never caught. No free flag editing, no adding to the Day Care,
-  no new roamer: none of those is something the game does on its own.
+- **BRING BACK** clears exactly the flag the game's own Hall of Fame script clears (`OneTime`: pokeemerald, pokefirered, HeartGold's
+  scr_seq_T10R0701), only after a win at the League and only for one never caught. No adding to the Day Care, no new roamer.
+- **A short safe list goes past "what the game does itself"** (the user's pick, 2026-12-26, over free flag editing and over nothing): one-time
+  Pokémon the game never brings back (`Flags.again`: only where the map's script shows it whenever that one flag is clear, and only while the
+  Pokédex hasn't it caught), and items lying around (`pickups`, PUT BACK). Never a list of every flag: most run the story.
+- An item is in the list only if no script reads its flag: checked against each game's decomp for Emerald, Ruby / Sapphire, FireRed / LeafGreen,
+  HeartGold / SoulSilver and Platinum. Key items and HMs are out by pocket, two more by `ASKED_ABOUT`. A new game needs the same check first
+  (Game Boy, Diamond / Pearl and Gen 5 aren't checked, so they have no list).
 - Emerald and FireRed have a flag for "it got away". **HeartGold hides them with the same flag before the story gets there**, so GONE needs
-  the League won and, for three of them, more (`needs`). Kyogre and Groudon are left out: both versions' script tests Kyogre's flag. Platinum brings none back.
+  the League won and, for three of them, more (`needs`). Kyogre and Groudon are left out (of the fought ones too: weather and story): both versions' script tests Kyogre's flag. Platinum brings none back.
 - The Hall of Fame is outside the slots in Gen 3 to 5 and has its own checksum: checked before it's read, since some hacks keep other
   data in Gen 3's two sectors.
 - A Day Care's level now = the record's experience + its steps. In Gen 1 and 2 the experience is added to the record itself, and the level byte stays the old one.
 - Places found on real saves here, not in any source: Gen 5's Day Care and Hall of Fame, Gen 6's. **Gen 2's come from the carts' code only**
   (no save here has any of them filled). Not read: Gen 5's and 6's eggs waiting and roaming, Diamond / Pearl's bosses and roaming, all of Gen 7.
 - Only retail layouts in Gen 3 (`format.retail`); a cart with other rules keeps the Day Care and Hall of Fame but no bosses or MET ONCE.
+- **The computers and consoles have a C copy**, `3ds/core/pd_journey.c` (its glue `pd_library_saves_journey.c`, its tab in `pd_library_saves.c` and the
+  Vita's copy). Its lists, `pd_journey_gen.c`, are written from `SaveJourney`'s by shared's `JourneyTablesTest` (`UPDATE_JOURNEY=1`), which fails when
+  they're stale: change a list in Kotlin only. A change to how something is read goes in both, then compare them: `SaveJourneyRealTest` with
+  `JOURNEY_DUMP=<folder>` writes what the app reads in the saves here and in copies with everything planted, `make -C 3ds test-journey JOURNEYS=<folder>`
+  reads the same files. The folder holds saves: never in the repo. Place names stay English there, as in the C GUIDE. `test-journey-page` drives the tab.
 
 ## Memory Link in the save editor
 
@@ -210,14 +220,22 @@ player picks goes into the save as the game would have received it. **No card is
 
 MORE on a Pokemon's page (`SaveMonMore`): COPY AS TEXT / COPY THE PARTY (`SetText.write`), PASTE A SET (`SetPaste`) and CHECK (`MonCheck`).
 
+**The computers and consoles have a C copy**, `3ds/core/pd_set_text.c` (its glue `pd_library_saves_text.c`, its rows in `pd_library_saves.c`, English
+names from `gen_set_names.py`). A rule or a sentence changed in one is changed in the other: the C uses the app's English sentences as its
+translation keys. `SET_TEXT_OUT=<dir>` on `SetTextRealTest`, then `make -C 3ds test-set-text SET_TEXTS=<dir>` compares the two on every Pokemon of
+the saves here. Copying and pasting need the host's `copy_text` / `paste_text`: a host without a clipboard (Switch, 3DS, Vita) shows CHECK alone, and
+Xbox can't paste (its clipboard answers later). The names shown differ in letter case: the C shows a GBA cart's own capitals.
+
 - **A set changes a Pokemon the save has, of the same species.** It never makes one: cloning and making Pokemon are left out on the user's
   decision. Everything goes through `MonSaveEditor`'s own setters, so a new rule there holds for a paste too. `plan` runs it all on the working copy and
   puts it back; the screen shows that and `apply` runs it again.
 - **What the text leaves out stays**, unlike the battle sites, where no level is 100 and no IVs are 31. So the copy writes every line, zeros
   included, and pasting it back changes nothing (`SetTextRealTest` does it for every Pokemon in the saves here).
 - **English names go by number only in the retail games** (`SetNames.retail`). A hack's numbers may be other moves, so its own names are used.
+- **Gen 5's hidden ability mark is block B + 0x1A bit 0**; + 0x18 bit 0 is the fateful encounter's (the C editor read that one until 2026-12-26).
+  A new personality keeps the ability in the record, which one brought from an older game can have against its number.
 - Game Boy: DVs are written twice their size, stat experience as the EVs that raise a stat as much.
-- **CHECK says `?` for whatever an honest Pokemon can have** (egg moves, events, moves from older games) and `!` only for what the game
+- **CHECK says `?` for whatever an honest Pokemon can have** (events, moves from older games, and egg moves where the game's aren't read: the DS and 3DS games) and `!` only for what the game
   never makes. The nature / IV roll (Gen 3, and Gen 4 up to SoulSilver) is a `?`: eggs and every change made in our own editor break it. Where it was met
   isn't checked, and the page must go on saying so.
 

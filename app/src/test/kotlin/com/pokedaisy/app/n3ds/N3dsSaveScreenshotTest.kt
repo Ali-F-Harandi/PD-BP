@@ -22,6 +22,7 @@ import com.pokedaisy.app.companion.data.save.TradeSide
 import com.pokedaisy.app.companion.data.save.VaultBook
 import com.pokedaisy.app.companion.data.save.VaultDesk
 import com.pokedaisy.app.companion.data.save.VaultSide
+import com.pokedaisy.app.companion.ui.FormIconLoader
 import com.pokedaisy.app.companion.ui.MonIconLoader
 import com.pokedaisy.app.companion.ui.PcBoxesScreen
 import com.pokedaisy.app.companion.ui.PcBoxesState
@@ -57,7 +58,7 @@ class N3dsSaveScreenshotTest {
         assumeTrue("no $save and its cart here", rom.isFile && file.isFile)
         val bytes = if (file.extension == "zip") ZipFile(file).use { z -> z.getInputStream(z.getEntry("main")).readBytes() } else file.readBytes()
         val icons = Gen6MonIcons.open(rom, N3dsLayout.forTitle(title))!!
-        return N3dsSaveTables.open(rom, title, bytes) as Gen6SaveEditor to MonIconLoader { species, egg -> icons.get(species, egg)?.imageBitmap() }
+        return N3dsSaveTables.open(rom, title, bytes) as Gen6SaveEditor to FormIconLoader { species, egg, form, female -> icons.get(species, egg, form, female)?.imageBitmap() }
     }
     private fun x() = open("Pokemon X (USA) (En,Ja,Fr,De,Es,It,Ko).3ds", N3dsCart.POKEMON_X_USA, "main")
     private fun or() = open("Pokemon Omega Ruby (USA) (En,Ja,Fr,De,Es,It,Ko) (Rev 2).3ds", N3dsCart.POKEMON_OR_USA, "3ds-saves/main (1)")
@@ -78,10 +79,14 @@ class N3dsSaveScreenshotTest {
     /** A still picture is taken before the screens' icons load, so here they are on their own: X's party, then Moon's. */
     @Test
     fun icons() {
-        val rows = listOf(x(), moon()).map { (save, icons) -> save.data.partyMons.map { icons.load(it.mon.species, false) } }
+        val forms = moon().second as FormIconLoader
+        // The parties, then three species as their first form and their second (regional forms, a letter).
+        val rows = listOf(x(), moon()).map { (save, icons) -> save.data.partyMons.map { icons.load(it.mon) } } +
+            listOf(listOf(26, 105, 201).flatMap { s -> listOf(0, 1).map { forms.icon(s, false, it, false) } },
+                (0..6).map { (or().second as FormIconLoader).icon(25, false, it, true) })   // the contest costumes
         paparazzi.snapshot {
             Column(Modifier.background(Color.White)) {
-                rows.forEach { row -> Row { row.forEach { icon -> icon?.let { Image(it, null, Modifier.size(300.dp, 300.dp), filterQuality = FilterQuality.None) } } } }
+                rows.forEach { row -> Row { row.forEach { icon -> icon?.let { Image(it, null, Modifier.size(100.dp, 100.dp), filterQuality = FilterQuality.None) } } } }
             }
         }
     }

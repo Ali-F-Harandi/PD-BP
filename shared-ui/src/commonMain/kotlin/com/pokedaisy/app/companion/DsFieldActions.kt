@@ -198,8 +198,7 @@ open class DsFieldActions(
         val forget = moveNow(target.slot, moveIndex)
         val reusable = reusableTms()
         val visit = generation.value
-        currentSession.requestField(false) { calls, busy ->
-            if (!isCurrent(visit)) return@requestField
+        onRestingParty(currentSession, visit) { calls, busy ->
             val out = if (busy) ItemUseOutcome(ItemUseResult.NOT_NOW) else runCatching {
                 DsTm.use(snapshot().game, calls, fieldState(), itemId, move!!, pp, hm, hms, target.slot, target.personality, moveIndex, forget, reusable)
             }.getOrElse { Logs.i("DS TM failed: $it"); ItemUseOutcome(ItemUseResult.FAILED) }
@@ -250,12 +249,24 @@ open class DsFieldActions(
             DsPartyOrder.reorderMoves(snapshot().game, calls, fieldState(), slot, personality, from, to)
         }
 
+    /**
+     * [run] between frames, on the first one where the game isn't in the middle of reading a party record ([DsCenter.atRest]:
+     * writing one then makes it a Bad Egg). After [tries] frames it runs anyway: the writers check each record themselves and
+     * answer NOT_NOW.
+     */
+    private fun onRestingParty(session: GameSession, visit: Int, tries: Int = MAX_POLL_FRAMES, run: (GameCalls, Boolean) -> Unit) {
+        session.requestField(false) { calls, busy ->
+            if (!isCurrent(visit)) return@requestField
+            if (!busy && tries > 0 && !DsCenter.atRest(snapshot().game, calls::read)) onRestingParty(session, visit, tries - 1, run)
+            else run(calls, busy)
+        }
+    }
+
     private fun <R> orderJob(failed: R, inBattle: R, notNow: R, done: (R) -> Unit, work: (GameCalls) -> R) {
         val currentSession = session().takeIf { canReorder() } ?: return deliver { done(failed) }
         if (snapshot().inBattle) return deliver { done(inBattle) }
         val visit = generation.value
-        currentSession.requestField(false) { calls, busy ->
-            if (!isCurrent(visit)) return@requestField
+        onRestingParty(currentSession, visit) { calls, busy ->
             val out = if (busy) notNow else runCatching { work(calls) }.getOrElse { Logs.i("DS order failed: $it"); failed }
             Logs.i("DS order: $out")
             send(visit) { done(out) }
@@ -267,8 +278,7 @@ open class DsFieldActions(
         val inBattle = snapshot().inBattle
         if (inBattle) return deliver { done(CenterResult.IN_BATTLE) }
         val visit = generation.value
-        currentSession.requestField(false) { calls, busy ->
-            if (!isCurrent(visit)) return@requestField
+        onRestingParty(currentSession, visit) { calls, busy ->
             val out = if (busy) CenterResult.NOT_NOW
                 else runCatching { work(calls) }.getOrElse { Logs.i("DS center failed: $it"); CenterResult.FAILED }
             Logs.i("DS center: $out")

@@ -377,3 +377,66 @@ bool rom_unzip(const char *path, const char *dataDir, const char *savesDir, void
   }
   return ok;
 }
+
+// A name that stays inside the folder it's unpacked to, on every system.
+static bool inside(const char *name) {
+  if (!*name || *name == '/' || strpbrk(name, "\\:"))
+    return false;
+  for (const char *p = name; *p;) {
+    const size_t n = strcspn(p, "/");
+    if (!n || (n == 1 && p[0] == '.') || (n == 2 && p[0] == '.' && p[1] == '.'))
+      return false;
+    p += n + (p[n] == '/');
+  }
+  return true;
+}
+
+bool zip_unpack(const char *zip, const char *dir) {
+  FILE *f = fopen(zip, "rb");
+  uint32_t size = 0, p = 0;
+  unsigned count = 0, i = 0;
+  unsigned char *list = f ? directory(f, &size, &count) : NULL;
+  bool ok = list && count;
+  for (; ok && i < count; i++) {
+    ok = size - p >= 46 && le32(list + p) == 0x02014b50u;
+    if (!ok)
+      break;
+    const unsigned char *h = list + p;
+    const uint32_t nameLen = le16(h + 28), next = 46 + nameLen + le16(h + 30) + le16(h + 32);
+    char name[512], path[PATH_MAX];
+    ok = next <= size - p && nameLen < sizeof name && !memchr(h + 46, 0, nameLen);
+    if (!ok)
+      break;
+    p += next;
+    memcpy(name, h + 46, nameLen);
+    name[nameLen] = 0;
+    if (!strncmp(name, "__MACOSX/", 9))
+      continue;
+    const unsigned mode = h[5] == 3 ? le16(h + 40) : 0; // Unix's, when that's what made it
+    const struct entry e = {.crc = le32(h + 16), .packed = le32(h + 20), .size = le32(h + 24), .offset = le32(h + 42), .method = le16(h + 10)};
+    ok = inside(name) && (mode & 0170000) != 0120000 && !(le16(h + 8) & 1) && (e.method == Z_DEFLATED || (e.method == 0 && e.packed == e.size)) &&
+         snprintf(path, sizeof path, "%s/%s", dir, name) < (int)sizeof path;
+    if (!ok)
+      break;
+    // The folders above it: a zip needn't list them.
+    for (char *s = path + strlen(dir) + 1; (s = strchr(s, '/')); s++) {
+      *s = 0;
+      pd_mkdir(path);
+      *s = '/';
+    }
+    if (name[nameLen - 1] == '/')
+      continue;
+    FILE *out = fopen(path, "wb");
+    struct file_out to = {.f = out};
+    ok = out && (e.size || e.packed ? read_entry(f, &e, file_take, &to) : true);
+    ok = out && fflush(out) == 0 && fsync(fileno(out)) == 0 && ok;
+    ok = out && fclose(out) == 0 && ok;
+#ifndef _WIN32
+    ok = ok && (!(mode & 0111) || !chmod(path, 0755));
+#endif
+  }
+  free(list);
+  if (f)
+    fclose(f);
+  return ok;
+}

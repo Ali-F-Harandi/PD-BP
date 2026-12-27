@@ -6,9 +6,11 @@
 #include <string.h>
 
 #include "pd_icon.h"
+#include "pd_journey.h"
 #include "pd_library_internal.h"
 #include "pd_save.h"
 #include "pd_save_gb.h"
+#include "pd_set_text.h"
 #include "pd_sha1.h"
 #include "pd_tables.h"
 #include "pd_tr.h"
@@ -213,6 +215,68 @@ int lib_gbed_holdable(uint16_t* items, int max) { return pd_gbs_holdable(&gs->sa
 const char* lib_gbed_set_item(int at, int item) { return pd_gbs_set_item(&gs->save, at, item); }
 bool lib_gbed_is_mail(int item) { return pd_gbs_is_mail(cart_, item); }
 const char* lib_gbed_set_nickname(int at, const char* utf8) { return pd_gbs_set_nickname(&gs->save, at, utf8); }
+
+const char* lib_gbed_reroll(int at, int nature, int shiny, int gender, int ability) {
+    (void) nature;
+    (void) ability;
+    return pd_gbs_reroll(&gs->save, at, shiny, gender);
+}
+const char* lib_gbed_item_own(int item) {
+    const char* n = pd_item_name(&cart_->names, item);
+    return n && *n ? n : NULL;
+}
+void* lib_gbed_keep(void) {
+    struct pd_gbs* k = malloc(sizeof *k);
+    if (k) *k = gs->save;
+    return k;
+}
+void lib_gbed_restore(void* kept, bool put) {
+    if (kept && put) gs->save = *(struct pd_gbs*) kept;
+    free(kept);
+}
+
+bool lib_gbed_set_mon(int at, struct pd_set_mon* out) {
+    struct pd_gbm m;
+    const struct pd_gbs_cart* c = cart_;
+    if (!pd_gbs_mon(&gs->save, at, &m)) return false;
+    memset(out, 0, sizeof *out);
+    out->gen = c->gen;
+    out->egg = pd_gbm_egg(c, &m);
+    const int sp = pd_gbm_species(c, &m);
+    if (out->egg || sp < 1 || sp > c->species) return true;
+    out->species = sp;
+    pd_gbs_species_name(c, sp, out->speciesOwn, sizeof out->speciesOwn);
+    pd_gbm_nickname(c, &m, out->nickname, sizeof out->nickname);
+    out->own = pd_gbs_is_own(&gs->save, &m);
+    out->genderRatio = c->genders[sp];
+    out->gender = pd_gbm_gender(c, &m);
+    out->item = pd_gbm_item(c, &m);
+    const char* item = out->item ? pd_item_name(&c->names, out->item) : NULL;
+    snprintf(out->itemOwn, sizeof out->itemOwn, "%s", item ? item : "");
+    out->mail = pd_gbs_is_mail(c, out->item);
+    out->level = pd_gbm_level(c, &m);
+    out->levelMin = pd_gbs_level_as_read(&gs->save, at);
+    out->exp = pd_gbm_exp(c, &m);
+    out->expMax = pd_gbs_exp_for(c, sp, 100);
+    out->shiny = pd_gbm_shiny(c, &m);
+    out->friendship = pd_gbm_friendship(c, &m);
+    pd_gbm_dvs(c, &m, out->ivs);
+    pd_gbm_stat_exp(c, &m, out->evs);
+    uint8_t learn[32], eggs[32];
+    pd_gbs_learnable(c, sp, out->level, learn);
+    out->eggMovesKnown = pd_gbs_egg_moves(c, sp, eggs);
+    for (int i = 0; i < 4; i++) {
+        const int mv = pd_gbm_move(c, &m, i);
+        if (!mv) continue;
+        out->moves[i] = mv;
+        out->pp[i] = pd_gbm_pp(c, &m, i, &out->ppMost[i]);
+        if (mv > c->moves) continue;
+        pd_move_name(&c->names, mv, out->moveOwn[i], sizeof out->moveOwn[i]);
+        out->learns[i] = learn[mv / 8] >> (mv % 8) & 1;
+        out->hatches[i] = eggs[mv / 8] >> (mv % 8) & 1;
+    }
+    return true;
+}
 
 const char* lib_gbed_flip(int at, bool gender, bool shiny) {
     struct lib_ds_page p;
@@ -532,4 +596,9 @@ bool lib_gbed_missing_add(struct pd_library* l, int game, struct pd_missing* lis
     lib_gbed_close();
     lib_dsed_use(was);
     return ok;
+}
+
+bool lib_gbed_journey(struct pd_journey* out) {
+    pd_journey_gb(out, &gs->save);
+    return true;
 }

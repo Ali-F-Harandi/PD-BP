@@ -152,7 +152,7 @@ To check right now, open Settings and tap `VERSION` (in the `APP` group). It sho
 
 ### Beta versions
 
-Before a version goes out to everyone, it comes out as a beta (and then a release candidate, a beta that's nearly done) for a few days, so problems on devices like yours show up early. Anyone can try them: turn on Settings > `BETA UPDATES` (in the `APP` group) and the update offer includes betas too.
+Before a version goes out to everyone, it comes out as a beta (and then a release candidate, a beta that's nearly done) for a few days, so problems on devices like yours show up early. Anyone can try them: turn on Settings > `BETA UPDATES` (in the `APP` group) and the update offer includes betas too. It's there on Android, iPhone, computers, Linux handhelds and the 3DS.
 
 - A beta can have bugs the full version won't. Your saves are kept the same way, but it's a good idea to keep a backup of the games you care about.
 - Tell us what you find in the PokeDaisy Discord: pick the beta tester role to see the beta channels. Turning on `CRASH REPORTS` helps a lot too.

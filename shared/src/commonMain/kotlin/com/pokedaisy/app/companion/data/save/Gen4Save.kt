@@ -372,7 +372,7 @@ class Gen4BoxMon private constructor(
     val nicknamed: Boolean get() = (ivWord shr 31) and 1L == 1L
     private val bFlags: Int get() = data[b + 0x18].toInt() and 0xFF
     /** Block B's form (bits 3-7 of +0x18): Unown's letter, Burmy's cloak, Spiky-eared Pichu ... */
-    val form: Int get() = bFlags shr 3
+    override val form: Int get() = bFlags shr 3
     override val gender: Gen3Gender get() = when ((bFlags shr 1) and 3) { 0 -> Gen3Gender.MALE; 1 -> Gen3Gender.FEMALE; else -> Gen3Gender.GENDERLESS }
     val originGame: Int get() = data[c + 0x17].toInt() and 0xFF
     override val pokerus: Int get() = data[d + 0x1A].toInt() and 0xFF
@@ -1433,9 +1433,9 @@ class Gen4SaveEditor(val file: Gen4SaveFile, val game: Gen4GameData) : MonSaveEd
         private const val FIELD_TMHMS = 3
         private const val FIELD_BERRIES = 4
         private const val FIELD_MAIL = 5
-        private const val FIELD_KEY_ITEMS = 7
+        internal const val FIELD_KEY_ITEMS = 7
         /** HM01 .. HM08: never held. */
-        private val HMS = 420..427
+        internal val HMS = 420..427
         /** PartyPokemon's Mail (0x9C - 0x88) and its size. */
         private const val MAIL = 0x14
         private const val MAIL_SIZE = 0x38

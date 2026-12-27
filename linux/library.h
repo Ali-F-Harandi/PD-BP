@@ -49,6 +49,8 @@ struct lib_host {
   /* SETTINGS FILE's IMPORT wrote the files back: the host reads its own again and starts over (true: the game list
    * closes for it); false where it can't start itself again, and the player is told to. NULL = the same. */
   bool (*settingsImported)(void);
+  /* An update is in place: this program again, from the same folder. True = on its way; one that can't returns false. */
+  bool (*restart)(void);
   /* A texture pack's .zip for a 3DS game, by native file dialog; NULL member = no dialog here (TEXTURE PACK isn't offered). */
   const char *(*pickPack)(const char *title);
   /* A file or a folder picked in the computer's own window (LIB_PICK_*; [start] = the folder to open at, or NULL), NULL =
@@ -65,6 +67,8 @@ struct lib_host {
    * is done. The job calls [progress] (done of total; total 0 = how many so far), draws nothing and asks the player nothing. */
   void (*run)(const char *text, void (*job)(void *), void *arg);
   void (*progress)(int done, int total);
+  /* A web page in the device's browser; false (or NULL): it has none that opened. */
+  bool (*openUrl)(const char *url);
 };
 
 /* A cover's place this frame: canvas pixels, the clip it's drawn within, its square of pixels (size x size). */

@@ -22,13 +22,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.pokedaisy.app.companion.NewFeatures
 import com.pokedaisy.app.companion.Nuzlocke
 import com.pokedaisy.app.companion.data.NuzlockeEncounter
 import com.pokedaisy.app.companion.data.NuzlockeMon
 import com.pokedaisy.app.companion.data.NuzlockeOutcome
+import com.pokedaisy.app.companion.data.NuzlockeReport
+import com.pokedaisy.app.companion.data.NuzlockeRun
 import com.pokedaisy.app.companion.data.speciesName
 import com.pokedaisy.app.companion.data.spriteAsset
 import com.pokedaisy.app.companion.i18n.tk
@@ -37,11 +42,11 @@ import com.pokedaisy.app.companion.i18n.tr
 /**
  * The NUZLOCKE tab ([Nuzlocke]): one list in SETTINGS' look. HERE (the area the player stands in: free, or what its
  * encounter was), TEAM (the run's living Pokémon), ENCOUNTERS (one row an area, newest first), GRAVEYARD and the
- * RULES with NEW RUN. Every row the tracker fills can be put right by hand: an encounter's outcome (or cleared), a
+ * RULES with COPY AS TEXT ([NuzlockeReport]) and NEW RUN. Every row the tracker fills can be put right by hand: an encounter's outcome (or cleared), a
  * Pokémon marked dead or brought back.
  */
 @Composable
-internal fun NuzlockeScreen(area: Int, areaName: String, modifier: Modifier = Modifier) {
+internal fun NuzlockeScreen(area: Int, areaName: String, gameName: String = "", modifier: Modifier = Modifier) {
     if (!Nuzlocke.on) {
         NuzlockeOff(modifier)
         return
@@ -51,6 +56,9 @@ internal fun NuzlockeScreen(area: Int, areaName: String, modifier: Modifier = Mo
     var cursor by rememberSaveable { mutableStateOf(1) }
     var pick by remember { mutableStateOf<NuzlockeEncounter?>(null) }
     var confirm by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
+    val clipboard = LocalClipboardManager.current
+    // The run that was copied: the row says so until the run changes.
+    var copied by remember { mutableStateOf<NuzlockeRun?>(null) }
     val icon: (Int) -> @Composable () -> Unit = { species ->
         { Box { SpeciesIcon(spriteAsset("pokemon", species), m.lineHeight * 1.6f, Modifier.requiredSize(m.lineHeight * 1.6f)) } }
     }
@@ -95,6 +103,11 @@ internal fun NuzlockeScreen(area: Int, areaName: String, modifier: Modifier = Mo
         })
         add(SettingRow(tk("WARNINGS"), if (rules.warnings) tk("ON") else tk("OFF"), subtitle = tk("Notices on the game screen as the run goes")) {
             Nuzlocke.setRules(rules.copy(warnings = !rules.warnings))
+        })
+        add(SettingRow(tk("COPY AS TEXT"), if (copied == run) tk("Copied") else null, labelBadge = NewFeatures.badge(NewFeatures.NUZLOCKE_REPORT),
+            subtitle = tk("The whole run, to paste in a post or a chat")) {
+            clipboard.setText(AnnotatedString(NuzlockeReport.write(run, gameName)))
+            copied = run
         })
         add(SettingRow(tk("NEW RUN"), null) {
             confirm = Triple(
@@ -186,8 +199,4 @@ internal fun NuzlockeDeadTag(modifier: Modifier = Modifier) {
 }
 
 /** An area's encounter as the tab shows its outcome. */
-private fun NuzlockeEncounter.outcomeLabel(): String = when (outcome) {
-    NuzlockeOutcome.NOW -> tr("NOW")
-    NuzlockeOutcome.CAUGHT -> tr("CAUGHT|run")
-    NuzlockeOutcome.MISSED -> tr("MISSED")
-}
+private fun NuzlockeEncounter.outcomeLabel(): String = NuzlockeReport.outcome(outcome)

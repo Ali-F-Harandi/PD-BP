@@ -34,7 +34,7 @@ The title shows how many Pokémon are still in the run and how many have fallen.
 - **TEAM**: every Pokémon in the run that's still standing, with where it joined.
 - **ENCOUNTERS**: one row for each area, newest first, with the Pokémon you met and what happened.
 - **GRAVEYARD**: the fallen, with where they fainted and their level.
-- **RULES**: the options below, and `NEW RUN`.
+- **RULES**: the options below, `COPY AS TEXT` and `NEW RUN`.
 
 ## Fixing things by hand
 
@@ -48,6 +48,7 @@ Anything the tracker got wrong, you can put right:
 
 - `DUPES CLAUSE`: when it's on, a wild Pokémon you've already caught one of (going by your Pokédex) doesn't use up the area, so the next new one does. It's `OFF` to start with.
 - `WARNINGS`: short notices on the game screen as the run goes: your first encounter in an area, an area you've already used ("no catching here"), a catch joining the run, a Pokémon fainting, and a fallen one back in your party. It's `ON` to start with.
+- `COPY AS TEXT` (Android, iPhone and iPad): copies the whole run as plain text: your team, the graveyard and every encounter in the order you met them. Paste it into a post, a chat or a note, for example before you start a new run.
 - `NEW RUN`: forgets every encounter and fallen Pokémon. Your party right then starts the new run. Your rules stay as they were.
 
 > [!NOTE]

@@ -4,6 +4,18 @@ package com.pokedaisy.app.companion.data
 // TOML there and run `make gamedata` (gamedata/README.md). Each one is built on first use, so
 // they can name each other and vals in any other file, whichever file is initialised first.
 
+// ---- gamedata/gen3/records/egg_moves.toml ----
+
+// gEggMoves' (daycare.c, GetEggMoves): u16 20000 + species, then its moves, ending 0xFFFF.
+val EGG_MOVE_POINTERS: List<Long> by lazy { listOf(0x0803EDE0L, 0x08041B44L, 0x08041B64L, 0x08041E68L, 0x08041E7CL, 0x08041F54L, 0x08041F64L, 0x080451F0L, 0x08045214L, 0x08045B40L, 0x08045B54L, 0x08045C14L, 0x08045C28L, 0x08045C50L, 0x08045C64L, 0x08045CACL, 0x08045D84L, 0x08048204L, 0x0806FE48L, 0x080703ECL, 0x080703F0L, 0x08071240L, 0x08090850L, 0x080909C0L, 0x08090A5CL, 0x08092510L, 0x080925D4L, 0x080A12DCL, 0x080A1300L, 0x080A13D4L, 0x080A13F8L, 0x080A5564L, 0x080A5C14L, 0x080A5C38L, 0x080A8010L, 0x080A8034L, 0x080B7528L, 0x08176774L, 0x0817889CL, 0x088957FCL, 0x08895820L, 0x08895C7CL, 0x08895CB4L, 0x08895CBCL) }
+
+// FireRed / LeafGreen's gTutorMoves' (party_menu.c, GetTutorMove): 15 u16 moves, sTutorLearnsets (a u16 of bits per
+// species) right behind them. The word that points at sTutorLearnsets is 0x4C further.
+val TUTOR_POINTERS_FIRERED: List<Long> by lazy { listOf(0x08120BE4L, 0x08120BBCL, 0x08120BF0L, 0x08120C18L, 0x08120C34L, 0x08120C5CL, 0x08120CB0L, 0x08120CD8L, 0x08120D1CL, 0x08120D44L, 0x08120F4CL, 0x081212FCL, 0x08121324L, 0x081213ACL, 0x081213D4L, 0x081214ECL) }
+
+// Emerald's (30 moves, a u32 of bits per species; sTutorLearnsets' own word 0x24 further).
+val TUTOR_POINTERS_EMERALD: List<Long> by lazy { listOf(0x081B236CL, 0x081B1E74L, 0x081B1E94L, 0x081B1F8CL, 0x081B1FA8L, 0x081B203CL, 0x081B6CB0L) }
+
 // ---- gamedata/gen3/records/emerald.toml ----
 
 // Emerald's own item.c: gBagPockets[ITEMS_POCKET=0/BALLS_POCKET=1/

@@ -74,6 +74,36 @@ class BuiltInCheatsGen5Test {
         for (c in longArrayOf(copyA, copyB)) {
             put16(c + 0x0C, 500); put16(c + 0x0E, 356); put16(c + 0x10, 356); mem[c + GEN5_POKE_ID] = 0
             put16(c + 0x104, 394); mem[c + 0x106] = 15
+            put16(c + 0x10A, 394); mem[c + 0x10C] = 15   // the half the move panel shows
+        }
+    }
+
+    @Test
+    fun `a double battle's second one too, its shown PP included, and not a move it mimics`() {
+        val s = BuiltInCheats.Session()
+        battle(true)
+        put32(param + b.offRule, 1)
+        val second = longArrayOf(copyA + 0x224, copyB + 0x224)
+        for ((i, list) in longArrayOf(main + b.offParties + 4, main + b.offParties2 + 8).withIndex()) {
+            val c = second[i]
+            put32(list, c)
+            put16(c + 0x0C, 35); put16(c + 0x0E, 39); put16(c + 0x10, 39); mem[c + GEN5_POKE_ID] = 1
+            put16(c + 0x104, 47); mem[c + 0x106] = 15; put16(c + 0x10A, 47); mem[c + 0x10C] = 15
+            put16(c + 0x112, 102); mem[c + 0x114] = 10; put16(c + 0x118, 102); mem[c + 0x11A] = 10
+        }
+        fun step() = s.stepGen5(cfg, setOf(Kind.INFINITE_PP), ::read, ::write)
+        step()
+        for (c in second) {
+            mem[c + 0x106] = 14; mem[c + 0x10C] = 14
+            put16(c + 0x118, 200); mem[c + 0x11A] = 4   // the shown half is the copied move, with a PP of its own
+            mem[c + 0x114] = 9
+        }
+        step()
+        for (c in second) {
+            assertEquals(15, read(c + 0x106, 1)[0].toInt())
+            assertEquals(15, read(c + 0x10C, 1)[0].toInt())
+            assertEquals(10, read(c + 0x114, 1)[0].toInt())
+            assertEquals(4, read(c + 0x11A, 1)[0].toInt())
         }
     }
 
@@ -84,11 +114,12 @@ class BuiltInCheatsGen5Test {
         fun step() = s.stepGen5(cfg, all, ::read, ::write)
         battle(true)
         step()
-        for (c in longArrayOf(copyA, copyB)) { put16(c + 0x10, 300); mem[c + 0x106] = 14 }
+        for (c in longArrayOf(copyA, copyB)) { put16(c + 0x10, 300); mem[c + 0x106] = 14; mem[c + 0x10C] = 14 }
         step()
         for (c in longArrayOf(copyA, copyB)) {
             assertEquals(356, u16(c + 0x10))
             assertEquals(15, read(c + 0x106, 1)[0].toInt())
+            assertEquals(15, read(c + 0x10C, 1)[0].toInt())
         }
         // Fainted stays fainted.
         put16(copyA + 0x10, 0); step()

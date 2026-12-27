@@ -13,7 +13,7 @@ class DsTmTest {
 
     /**
      * A record as the game stores it: species [species], moves with their PP / PP Ups, HP [hp] of [maxHp], status [status];
-     * encrypted ([encrypted]) or with its blocks left in plaintext as HeartGold keeps one between frames.
+     * encrypted ([encrypted]) or with its blocks left in plaintext as a frame that ends while the game reads it leaves one.
      */
     private fun record(
         personality: Long, species: Int, moves: IntArray, pp: IntArray, ups: IntArray, hp: Int, maxHp: Int, status: Long,
@@ -43,10 +43,10 @@ class DsTmTest {
     }
 
     @Test
-    fun `a free slot takes the move, with the cart's PP and no PP Ups, in either form`() {
-        for (encrypted in listOf(true, false)) for (size in listOf(GEN4_MON_SIZE, GEN5_MON_SIZE)) {
+    fun `a free slot takes the move, with the cart's PP and no PP Ups`() {
+        for (size in listOf(GEN4_MON_SIZE, GEN5_MON_SIZE)) {
             val raw = record(0x8BADF00DL, 25, intArrayOf(33, 45, 0, 0), intArrayOf(3, 0, 0, 0), intArrayOf(0, 3, 0, 0),
-                hp = 20, maxHp = 54, status = 0, size = size, encrypted = encrypted)
+                hp = 20, maxHp = 54, status = 0, size = size)
             val o = DsCenter.open(raw, size != GEN4_MON_SIZE)!!
             assertEquals(true, DsTm.teach(o, 85, 3, 15, setOf(57)))
             val mon = decodeGen4PartyMon(o.close(), 0, size = size)!!

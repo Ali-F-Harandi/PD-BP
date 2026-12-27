@@ -15,6 +15,7 @@ import http.server
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -74,6 +75,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "crashed" in note and "SIGSEGV" in note and "== stack" in note, note
     log = open(os.path.join(logs, sessions[-1], "app.log"), errors="replace").read()
     assert "POCKET_TEST_CRASH" in log and "started" in log, log
+    # A call through a null pointer leaves no stack to walk: the note names the caller itself (Linux only: crash_place).
+    if sys.platform.startswith("linux"):
+        other = os.path.join(tmp, "null-call")
+        r = run({"POCKET_TEST_CRASH": "2", "HOME": home}, other)
+        assert r.returncode != 0, f"didn't crash: {r.returncode}"
+        only = os.path.join(other, "logs", os.listdir(os.path.join(other, "logs"))[0], "crash.txt")
+        said = open(only, errors="replace").read()
+        assert "pc: 0x0" in said and re.search(r"called from: \S*pokedaisy-linux\S*\((\w+)?\+0x", said), said
     print("crash note: ok")
 
     # 2. The report, a second later (sessions are named by the second).

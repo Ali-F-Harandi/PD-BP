@@ -65,6 +65,8 @@ struct lib_ds_view {
     char name[24];
 };
 bool lib_dsed_mon(int at, struct lib_ds_view* out);
+// A species' own icon, [scale] times 32 x 32.
+void lib_dsed_draw_species(struct pd_canvas* c, int species, bool egg, int x, int y, int scale);
 void lib_dsed_draw_mon(struct pd_canvas* c, int at, int x, int y, bool faded);
 // The Pokémon at [from] put at [to], the PC's way: NULL = done, else why not.
 const char* lib_dsed_move(int from, int to);
@@ -93,6 +95,14 @@ const char* lib_dsed_set_nickname(int at, const char* utf8);
 // GENDER / SHINY / ABILITY flipped (a new personality keeping the rest), an ability's name.
 const char* lib_dsed_flip(int at, bool gender, bool shiny, bool ability);
 const char* lib_dsed_ability_name(int ability);
+// SETS AS TEXT AND CHECK (pd_set_text.h): the Pokémon at [at] as they see one, eggs too; a new personality (or DVs) with what's
+// asked, -1 = keep; the edits so far kept and put back.
+struct pd_set_mon;
+const char* lib_dsed_item_own(int item); // the game's name for it, NULL = none by that number
+bool lib_dsed_set_mon(int at, struct pd_set_mon* out);
+const char* lib_dsed_reroll(int at, int nature, int shiny, int gender, int ability);
+void* lib_dsed_keep(void);
+void lib_dsed_restore(void* kept, bool put);
 // MOVES: what it could learn by the cart (its level-up moves to now and its machines, what it evolved from too), a move's
 // name, and its moves set (the cart's PP for a new one).
 int lib_dsed_learnable(int at, uint16_t* out, int max);
@@ -132,6 +142,11 @@ void lib_dsed_mark_all(bool caught);
 int lib_dsed_register_owned(void);
 
 bool lib_dsed_changed(void);
+// JOURNEY (pd_library_saves_journey.h): what the save remembers of the way; false = none open. After a flag of it was cleared: the
+// save counts as changed.
+struct pd_journey;
+bool lib_dsed_journey(struct pd_journey* out);
+void lib_dsed_touched(void);
 // Back to the save as it was read (or last written).
 void lib_dsed_revert(void);
 // The whole file with the edits in it, the game's way (allocated: free it).

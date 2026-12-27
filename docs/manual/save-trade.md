@@ -14,7 +14,7 @@ Everything the editor offers is something the game itself could have: a nature, 
 
 On iPhone and iPad, `SAVE EDITOR` works with supported GBA saves (FireRed, LeafGreen, Emerald, Ruby and Sapphire), Gen 4 DS saves (Diamond, Pearl, Platinum, HeartGold and SoulSilver) Gen 5 DS saves (Black, White, Black 2 and White 2) and Game Boy saves (see [On the Game Boy](#on-the-game-boy)), including the DS and Game Boy carts' icons. Open it from `TOOLS` or the game's menu. Saving keeps a copy of the previous battery save under `PokeDaisy/saves/pokedaisy-backups` and makes the game start from the edited save on its next launch.
 
-Tap `TOOLS` in the library, then `SAVE EDITOR`, and pick a game. Or open a game's menu in the library (long-press it) and pick `SAVE EDITOR` there. The editor has three pages: `POKéMON`, `BAG` and `TRAINER`, and on Android, iPhone and iPad a fourth, [`JOURNEY`](#journey). Nothing is written until you tap `SAVE`, and `UNDO ALL` drops every change.
+Tap `TOOLS` in the library, then `SAVE EDITOR`, and pick a game. Or open a game's menu in the library (long-press it) and pick `SAVE EDITOR` there. The editor has four pages: `POKéMON`, `BAG`, `TRAINER` and [`JOURNEY`](#journey). Nothing is written until you tap `SAVE`, and `UNDO ALL` drops every change.
 
 With a controller or a keyboard, the D-pad moves an orange cursor (the first press puts it on the Pokémon you picked, or on the open page's button), A presses what it's on and B goes back.
 
@@ -34,7 +34,7 @@ At the top of a box, the magnifier searches every box and your party by name or 
 
 The left side shows its name, number, original trainer and where you met it, with a picture from your own game when PokeDaisy knows that game's art. Games whose art it doesn't know leave the space empty.
 
-The page has four tabs (three on computers, the Switch, the 3DS and the PS Vita, which don't have `MORE`). Rows you can change have a little arrow at their end.
+The page has four tabs. On computers, the Switch, the 3DS and the PS Vita it's one list instead, with `MORE` at the end. Rows you can change have a little arrow at their end.
 
 - `INFO`: its nickname, level, nature, ability, gender, whether it's shiny, its held item and its friendship. You can raise its level, but never below the level it had when you opened the save. Only Pokémon you caught yourself can be renamed, like in the game.
 - `STATS`: its base stats, IVs, EVs and the stats they make, with the stat its nature raises or lowers marked. Tap an IV or an EV to change it. IVs go up to 31, and EVs up to 255 for one stat and 510 in all. `MAX IVs` and `CLEAR EVs` do it all at once.
@@ -45,7 +45,7 @@ A Pokémon's nature, gender, ability and shininess all come from one hidden numb
 
 ### Sets as text
 
-*Android, iPhone and iPad.* The `MORE` tab copies a Pokémon as text, the way Showdown and other battle sites write one, so you can paste it in a chat, a team builder or a calculator. `COPY THE PARTY`, on a party Pokémon's page, copies all of them. The names are in English whatever language your game is in, except for a ROM hack's and a Game Boy item's.
+*Android, iPhone, iPad and computers.* `MORE` copies a Pokémon as text, the way Showdown and other battle sites write one, so you can paste it in a chat, a team builder or a calculator. `COPY THE PARTY`, on a party Pokémon's page, copies all of them. The names are in English whatever language your game is in, except for a ROM hack's and a Game Boy item's.
 
 `PASTE A SET` does the opposite. Copy a set somewhere, open the Pokémon it's for, and tap it. The set changes a Pokémon you already have, so it has to be the same species: it never makes a new one. If you copied a whole team, the set for that Pokémon is the one used.
 
@@ -60,7 +60,7 @@ Nothing is written until you tap `SAVE`.
 
 ### Check a Pokémon
 
-`CHECK`, on the same tab, looks at whether the game could have made this Pokémon: its level and experience, IVs and EVs, nature, gender, ability, held item, and its moves with their PP. In the GBA games and Diamond to SoulSilver it also checks that the nature and IVs come from the same roll, the way a wild Pokémon's do.
+`CHECK`, in the same place, works on every device. It looks at whether the game could have made this Pokémon: its level and experience, IVs and EVs, nature, gender, ability, held item, and its moves with their PP. In the GBA games and Gold, Silver and Crystal it knows the egg moves too. In the GBA games and Diamond to SoulSilver it also checks that the nature and IVs come from the same roll, the way a wild Pokémon's do.
 
 - A line marked `!` is something the game never makes.
 - A line marked `?` is something to look at. An egg move, an event Pokémon or a change you made here can give one, so it doesn't mean the Pokémon is fake.
@@ -93,15 +93,24 @@ The game's own rules hold. A card made for another game isn't taken, nor one thi
 
 ### Journey
 
-*Android, iPhone and iPad.* `JOURNEY` shows what the save remembers of your way so far. What's on it depends on the game, and it only shows what that game's save keeps.
+`JOURNEY` shows what the save remembers of your way so far. What's on it depends on the game, and it only shows what that game's save keeps.
 
 - `BOSSES`: the Gym Leaders, the League and the other big battles, and which ones you've beaten. Not in Diamond, Pearl and the 3DS games.
 - `MET ONCE`: the Pokémon you can only meet once, in Emerald, FireRed, LeafGreen, HeartGold and SoulSilver. `CAUGHT` is one you caught. `MET` is one you fought where the game doesn't note how it ended.
+- `ITEMS`: how many of the items lying around the region you've picked up, in Ruby, Sapphire, Emerald, FireRed, LeafGreen, Platinum, HeartGold and SoulSilver. Tap it for the list: `TAKEN` and `STILL THERE`, each item with its place, the hidden ones too. It's a quick way to see what you missed.
 - `DAY CARE`: the Pokémon you left there, the level each had when you left it and the level it would have now. In the Game Boy, GBA and Gen 4 games it also says when an egg is waiting.
 - `ROAMING`: the ones moving around the region now, with their level and the HP they have left. Not in Red, Blue, Yellow, Diamond, Pearl, Black, White, their sequels and the 3DS games.
 - `HALL OF FAME`: the teams you won the League with, the newest first. The DS and 3DS games keep the date too. Tap a Pokémon to see its name.
 
-You can change one thing here. In Emerald, FireRed, LeafGreen, HeartGold and SoulSilver, a Pokémon you knocked out or ran from is there again after your next win at the League. `BRING BACK` does that now, without the win. It's only offered where the game would do it: you've won the League at least once, and you never caught that Pokémon. As always, nothing is written until you tap `SAVE`.
+On Linux, Windows, Mac, Switch, 3DS and PS Vita it's one list. The row you're on is shown in full beside it (on the 3DS, on the top screen): a win shows its team, and a boss or an item its place.
+
+You can change two things here, and as always nothing is written until you tap `SAVE`.
+
+**`BRING BACK`.** In Emerald, FireRed, LeafGreen, HeartGold and SoulSilver, a Pokémon you knocked out or ran from is there again after your next win at the League. `BRING BACK` does that now, without the win. It's only offered where the game would do it: you've won the League at least once, and you never caught that Pokémon.
+
+Some Pokémon never come back in the game itself, even after a win at the League. In Emerald, FireRed and LeafGreen, `BRING BACK` works for most of those too, as long as your Pokédex says you never caught that kind. A few are left out because the story depends on them.
+
+**`PUT BACK`.** In the `ITEMS` list, tap an item you took and it lies in its place again, ready to pick up. The game itself only does this for a few hidden items. The one you already have stays in your bag. Key items and HMs aren't in the list, because the story asks about them. In a randomized game the list shows the original game's items, so what you find there can be something else.
 
 Sun, Moon, Ultra Sun, Ultra Moon and GBA ROM hacks that moved their save around don't have this page.
 

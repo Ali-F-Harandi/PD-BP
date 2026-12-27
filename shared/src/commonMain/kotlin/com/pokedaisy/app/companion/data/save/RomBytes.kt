@@ -24,6 +24,12 @@ class RomBytes(full: ByteArray) {
     fun u32(off: Int): Long = u16(off).toLong() or (u16(off + 2).toLong() shl 16)
     fun copy(off: Int, n: Int): ByteArray = ByteArray(n) { if (off + it < size) get(off + it) else 0 }
 
+    /** [n] bytes from the address [addr] (0x08000000 = the ROM's start), fewer at its end; [EggMoves]' reader. */
+    fun at(addr: Long, n: Int): ByteArray {
+        val off = addr - 0x08000000L
+        return if (off !in 0 until size) ByteArray(0) else copy(off.toInt(), minOf(n.toLong(), size - off).toInt())
+    }
+
     /** Lets the whole ROM go, keeping the pages read so far. */
     fun keepRead() {
         val f = full ?: return
@@ -52,6 +58,7 @@ class RomBytes(full: ByteArray) {
                 rules.abilities(s).let { abilities += it }
                 for (level in 0..100) rules.expForLevel(s, level)
                 rules.learnable(s, 100)
+                rules.eggMoves(s)
             }
             for (a in abilities) rules.abilityName(a)
             for (m in 0..last + 1) { rules.moveName(m); rules.basePp(m); rules.moveType(m) }

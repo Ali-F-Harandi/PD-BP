@@ -56,6 +56,9 @@ struct pd_ds_mon {
 // Reads [bytes] as the newest valid copy of a Gen 4 / Gen 5 save. NULL = success, else why not.
 const char* pd_ds_open(struct pd_ds_save* s, const uint8_t* bytes, size_t len);
 void pd_ds_close(struct pd_ds_save* s);
+// The edits so far, kept to go back to (allocated, NULL = no memory); [put] puts them back, and either way they're freed.
+void* pd_ds_keep(const struct pd_ds_save* s);
+void pd_ds_restore(struct pd_ds_save* s, void* kept, bool put);
 // The whole file with the edits saved the games' way into the copy they didn't load. Allocates [out].
 const char* pd_ds_build(struct pd_ds_save* s, uint8_t** out, size_t* len);
 
@@ -98,6 +101,7 @@ struct pd_ds_species_data {
 };
 // Its level from [exp] on growth rate [growth] (0 when the rate isn't one), and its six battle stats at [level].
 int pd_ds_level_for(int growth, uint32_t exp);
+uint32_t pd_ds_exp_for(int growth, int level); // the other way round, 0 = not a rate or a level
 void pd_ds_calc_stats(const struct pd_ds_mon* m, const uint8_t base[6], int level, int out[6]);
 // A party slot into [box]'s first free slot, and a box slot into the party's end, as the game's PC does: refused for
 // a Pokémon holding Mail and for the last one that can fight. [data] is the box Pokémon's species' (NULL refuses:
@@ -118,6 +122,7 @@ const char* pd_ds_set_ivs(struct pd_ds_save* s, int box, int slot, const int ivs
 const char* pd_ds_set_evs(struct pd_ds_save* s, int box, int slot, const int evs[6], const struct pd_ds_species_data* data);
 // GENDER / SHINY / ABILITY (and Gen 4's nature): a new personality with what's asked (-1 keeps it; [gender] 0 male, 1 female;
 // [abilityNum] the slot of [abilities], the species' two from the cart), keeping the rest (Gen4Save / Gen5Save.reroll).
+bool pd_ds_hidden_ability(const struct pd_ds_mon* m); // a Gen 5 Pokémon's
 const char* pd_ds_reroll(struct pd_ds_save* s, int box, int slot, int nature, int shiny, int gender, int abilityNum, int genderRatio,
                          const int abilities[2], const struct pd_ds_species_data* data);
 // Its nature: Gen 5's own byte; in Gen 4 a new personality with that nature, the same gender (by [genderRatio], the
@@ -218,6 +223,12 @@ const char* pd_ds_transfer_blocker(const struct pd_ds_mon* m, bool johto);
 // The Gen 4 record's fields as the tools show them.
 void pd_ds_read_record(const uint8_t raw[136], bool party, const uint8_t* partyBytes, struct pd_ds_mon* out);
 bool pd_ds_shiny(const struct pd_ds_mon* m);
+// For JOURNEY (pd_journey.c), which reads places of its own: a box record of either generation, a name of up to [chars]
+// characters as UTF-8, the save blocks' CRC, and whether [magic] is a Gen 4 footer's.
+void pd_ds_record(const uint8_t raw[136], bool gen5, struct pd_ds_mon* out);
+void pd_ds_text(const uint8_t* b, int chars, bool gen5, char* out, size_t len);
+uint16_t pd_ds_crc(const uint8_t* b, int len);
+bool pd_ds_magic(uint32_t magic);
 
 // Puts a held item back into a Gen 4 save's bag (POKé TRANSFER). False when no pocket has room.
 bool pd_ds_return_item(struct pd_ds_save* s, int item);

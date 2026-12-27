@@ -4307,6 +4307,8 @@ evoLayout = { kotlin = 'EvoLayout(EvoScheme.MODERN_EMERALD, table = 0x088F0100L,
 levelUpVanilla = 0x088F7BB8
 tmhmLearnsets = 0x088E3C24
 tmhmMoves = 0x088C4C58
+# gEggMoves_Original's word; the modern list's is 4 further (ModernEmerald.dexFor).
+eggMovesAt = 0x080D0690
 
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/Pokedex.kt.
 [record.POKEDEX_EPSILON_EMERALD_FLAGS]

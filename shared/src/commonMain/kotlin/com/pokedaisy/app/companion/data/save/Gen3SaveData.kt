@@ -246,6 +246,7 @@ class Gen3SaveEditor(val file: Gen3SaveFile) : MonSaveEditor, TrainerBagEditor {
     override val canEditItems: Boolean get() = true
     override fun holdable(): List<Int> = rules.holdable()
     override fun learnable(at: MonRef): Set<Int> = data.mon(at)?.let { (mon, level) -> rules.learnable(mon.species, level) } ?: emptySet()
+    override fun eggMoves(at: MonRef): Set<Int>? = data.mon(at)?.let { (mon, _) -> rules.eggMoves(mon.species) }
 
     override val changed: Boolean get() =
         !saveBlock2.contentEquals(file.saveBlock2) || !saveBlock1.contentEquals(file.saveBlock1) || !storage.contentEquals(file.storage)

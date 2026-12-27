@@ -1464,7 +1464,7 @@ index a943486..c2c5b27 100644
      std::array<vk::DescriptorSet, NumRasterizerSets> bound_descriptor_sets{};
      std::array<u32, NumDynamicOffsets> offsets{};
 diff --git a/src/video_core/renderer_vulkan/vk_present_window.cpp b/src/video_core/renderer_vulkan/vk_present_window.cpp
-index 91ceba7..59dc6b9 100644
+index 91ceba7..5981004 100644
 --- a/src/video_core/renderer_vulkan/vk_present_window.cpp
 +++ b/src/video_core/renderer_vulkan/vk_present_window.cpp
 @@ -6,6 +6,7 @@
@@ -1545,16 +1545,18 @@ index 91ceba7..59dc6b9 100644
  
          // Free the frame for reuse
          std::scoped_lock fl{free_mutex};
-@@ -371,17 +408,36 @@ void PresentWindow::NotifySurfaceChanged() {
+@@ -371,19 +408,56 @@ void PresentWindow::NotifySurfaceChanged() {
  }
  
  void PresentWindow::CopyToSwapchain(Frame* frame) {
+-    const auto recreate_swapchain = [&] {
 +    if (DeviceLost()) {
 +        return;
 +    }
-     const auto recreate_swapchain = [&] {
++    const auto recreate_swapchain = [&]([[maybe_unused]] bool resized = false) {
  #ifdef ANDROID
-         {
+-        {
++        if (!resized) {
              std::unique_lock lock{recreate_surface_mutex};
 -            recreate_surface_cv.wait(lock, [this]() { return surface != next_surface; });
 +            // A surface of the app's that went away is followed by a new one. One that stayed (a soft reset makes a new
@@ -1584,8 +1586,28 @@ index 91ceba7..59dc6b9 100644
 +        }
      };
  
++#ifdef ANDROID
++    // A window that changed size keeps its surface, and Android never says the swapchain no longer fits it: the picture
++    // stayed at the old size, stretched (a touch screen laid out tiny first was a blur until the game was started again).
++    // Not for a window whose surface is gone (1 x 1) or being replaced: that one is made again below.
++    if ((swapchain.GetWidth() != frame->width || swapchain.GetHeight() != frame->height) &&
++        frame->width > 1 && frame->height > 1) [[unlikely]] {
++        bool same_surface;
++        {
++            std::scoped_lock lock{recreate_surface_mutex};
++            same_surface = surface == next_surface &&
++                           emu_window.GetWindowInfo().render_surface == last_render_surface;
++        }
++        if (same_surface) {
++            recreate_swapchain(true);
++        }
++    }
++#endif
++
  #ifndef ANDROID
-@@ -396,8 +452,14 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
+     const bool use_vsync = Settings::values.use_vsync.GetValue();
+     const bool size_changed =
+@@ -396,8 +470,14 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
  #endif
  
      while (!swapchain.AcquireNextImage()) {
@@ -1600,7 +1622,7 @@ index 91ceba7..59dc6b9 100644
  
      const vk::Image swapchain_image = swapchain.Image();
  
-@@ -506,7 +568,8 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
+@@ -506,7 +586,8 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
          graphics_queue.submit(submit_info, frame->present_done);
      } catch (vk::DeviceLostError& err) {
          LOG_CRITICAL(Render_Vulkan, "Device lost during present submit: {}", err.what());
@@ -1848,7 +1870,7 @@ index 77f5600..da07558 100644
      void AppendVSConfigProgram(CacheFile& file, const Pica::Shader::Generator::PicaVSConfig& config,
                                 const Pica::ShaderSetup& setup, u64 config_id, u64 program_id);
 diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
-index 14b9a57..794324d 100644
+index 14b9a57..3dbc239 100644
 --- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
 +++ b/src/video_core/renderer_vulkan/vk_swapchain.cpp
 @@ -7,6 +7,7 @@
@@ -1915,7 +1937,23 @@ index 14b9a57..794324d 100644
      }
  
      frame_index = (frame_index + 1) % image_count;
-@@ -264,9 +284,12 @@ void Swapchain::Destroy() {
+@@ -232,7 +252,14 @@ void Swapchain::SetSurfaceProperties() {
+     }
+ 
+     extent = capabilities.currentExtent;
+-    if (capabilities.currentExtent.width == std::numeric_limits<u32>::max()) {
++#ifdef ANDROID
++    // The size asked for, the window's own as the app laid it out: the surface's is the last frame's until one more is
++    // shown, so a window that just grew got its old size again.
++    const bool own_size = width > 1 && height > 1;
++#else
++    const bool own_size = false;
++#endif
++    if (own_size || capabilities.currentExtent.width == std::numeric_limits<u32>::max()) {
+         extent.width = std::max(capabilities.minImageExtent.width,
+                                 std::min(capabilities.maxImageExtent.width, width));
+         extent.height = std::max(capabilities.minImageExtent.height,
+@@ -264,9 +291,12 @@ void Swapchain::Destroy() {
          device.destroySwapchainKHR(swapchain);
          swapchain = VK_NULL_HANDLE;
      }

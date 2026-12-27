@@ -14,6 +14,7 @@
 //   quit                    the app ends there
 #include <math.h>
 #include <pthread.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -418,6 +419,83 @@ int sceAudioOutOutput(int port, const void* buf) {
 int sceAudioOutSetVolume(int port, SceAudioOutChannelFlag ch, int* vol) { (void) port; (void) ch; (void) vol; return 0; }
 int sceAudioOutReleasePort(int port) { (void) port; return 0; }
 
+// The display's vblank count: the clock's, at 60 a second.
+int sceDisplayGetVcount(void) { return (int) (sceKernelGetProcessTimeWide() * 60u / 1000000u); }
+int sceDisplayWaitVblankStart(void) {
+    const int from = sceDisplayGetVcount();
+    while (sceDisplayGetVcount() == from) usleep(500);
+    return 0;
+}
+
+// Semaphores and lightweight mutexes on pthreads (video.c's drawing thread). Waits here have no time limit, as its calls.
+static struct { pthread_mutex_t m; pthread_cond_t c; int n, max; bool used; } semas[8];
+SceUID sceKernelCreateSema(const char* name, SceUInt attr, int initVal, int maxVal, SceKernelSemaOptParam* option) {
+    (void) name; (void) attr; (void) option;
+    for (int i = 0; i < 8; i++) {
+        if (semas[i].used) continue;
+        pthread_mutex_init(&semas[i].m, NULL);
+        pthread_cond_init(&semas[i].c, NULL);
+        semas[i].n = initVal; semas[i].max = maxVal; semas[i].used = true;
+        return i;
+    }
+    return -1;
+}
+int sceKernelDeleteSema(SceUID id) {
+    pthread_mutex_destroy(&semas[id].m);
+    pthread_cond_destroy(&semas[id].c);
+    semas[id].used = false;
+    return 0;
+}
+int sceKernelSignalSema(SceUID id, int n) {
+    pthread_mutex_lock(&semas[id].m);
+    const bool room = semas[id].n + n <= semas[id].max; // past its most the Vita refuses the signal
+    if (room) semas[id].n += n;
+    pthread_cond_broadcast(&semas[id].c);
+    pthread_mutex_unlock(&semas[id].m);
+    return room ? 0 : -1;
+}
+int sceKernelWaitSema(SceUID id, int n, SceUInt* timeout) {
+    (void) timeout;
+    pthread_mutex_lock(&semas[id].m);
+    while (semas[id].n < n) pthread_cond_wait(&semas[id].c, &semas[id].m);
+    semas[id].n -= n;
+    pthread_mutex_unlock(&semas[id].m);
+    return 0;
+}
+static struct { const void* work; pthread_mutex_t m; } locks[8];
+static pthread_mutex_t* lock_of(const void* work) {
+    for (int i = 0; i < 8; i++)
+        if (locks[i].work == work) return &locks[i].m;
+    return NULL;
+}
+int sceKernelCreateLwMutex(SceKernelLwMutexWork* work, const char* name, unsigned int attr, int count, const SceKernelLwMutexOptParam* option) {
+    (void) name; (void) count; (void) option;
+    for (int i = 0; i < 8; i++) {
+        if (locks[i].work) continue;
+        pthread_mutexattr_t a;
+        pthread_mutexattr_init(&a);
+        pthread_mutexattr_settype(&a, attr & SCE_KERNEL_MUTEX_ATTR_RECURSIVE ? PTHREAD_MUTEX_RECURSIVE : PTHREAD_MUTEX_NORMAL);
+        pthread_mutex_init(&locks[i].m, &a);
+        locks[i].work = work;
+        return 0;
+    }
+    return -1;
+}
+int sceKernelDeleteLwMutex(SceKernelLwMutexWork* work) {
+    pthread_mutex_destroy(lock_of(work));
+    for (int i = 0; i < 8; i++)
+        if (locks[i].work == work) locks[i].work = NULL;
+    return 0;
+}
+int sceKernelLockLwMutex(SceKernelLwMutexWork* work, int count, unsigned int* timeout) {
+    (void) count; (void) timeout;
+    return pthread_mutex_lock(lock_of(work)) ? -1 : 0;
+}
+int sceKernelUnlockLwMutex(SceKernelLwMutexWork* work, int count) {
+    (void) count;
+    return pthread_mutex_unlock(lock_of(work)) ? -1 : 0;
+}
+
 // Threads on pthreads.
 struct thread_start {
     SceKernelThreadEntry entry;
@@ -449,6 +527,8 @@ int sceKernelWaitThreadEnd(SceUID thid, int* stat, SceUInt* timeout) {
     (void) stat; (void) timeout;
     return pthread_join(threads[thid].t, NULL);
 }
+
+int sceKernelDeleteThread(SceUID thid) { (void) thid; return 0; }
 
 int sceKernelExitDeleteThread(int status) {
     (void) status;
