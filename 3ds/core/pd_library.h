@@ -93,6 +93,10 @@ struct pd_library_host {
     void (*cache_changed)(void* ctx);    // write pd_library_cache_write's text
     const char* version;                 // SETTINGS > APP
     const char* devLine;                 // the dev build's link address, else NULL
+    // Updates: VERSION pressed looks for a newer one, BETA UPDATES says whether betas count. NULL = a host that stays offline.
+    void (*check_updates)(void* ctx);
+    bool (*beta_updates)(void* ctx);
+    void (*set_beta_updates)(void* ctx, bool on);
     // A name typed on the console's keyboard (the 3DS's swkbd): [initial] shown first, at most [max] characters. false =
     // cancelled, or no keyboard (the editor's names then can't be changed).
     bool (*edit_text)(void* ctx, const char* hint, const char* initial, int max, char* out, size_t outLen);
@@ -116,6 +120,10 @@ struct pd_library_host {
     enum pd_library_vault (*vault_read)(void* ctx, bool startOver, uint8_t** bytes, size_t* len, char* where, size_t whereLen);
     // The Vault's file and [file]'s save (NULL = the Vault alone) written together or neither, the save backed up first.
     bool (*vault_write)(void* ctx, const uint8_t* vault, size_t vaultLen, const char* file, const uint8_t* bytes, size_t len, char* why, size_t whyLen);
+    // The clipboard, for SAVE EDITOR's sets as text: [text] put there, what's there read (cut to [len]). false = it didn't work;
+    // NULL = no clipboard here, and COPY AS TEXT or PASTE A SET isn't offered.
+    bool (*copy_text)(void* ctx, const char* text);
+    bool (*paste_text)(void* ctx, char* out, size_t len);
 };
 
 enum pd_library_page { PD_PAGE_GAMES, PD_PAGE_EDITOR, PD_PAGE_TRADE, PD_PAGE_SETTINGS, PD_PAGE_COUNT };

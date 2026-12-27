@@ -10,6 +10,7 @@ import com.pokedaisy.app.companion.data.save.Gen3SaveReader
 import com.pokedaisy.app.companion.data.save.RomMonIcons
 import com.pokedaisy.app.companion.data.save.TradeSide
 import com.pokedaisy.app.companion.i18n.tr
+import com.pokedaisy.app.companion.ui.FormIconLoader
 import com.pokedaisy.app.companion.ui.MonIconLoader
 import com.pokedaisy.app.companion.ui.imageBitmap
 import java.io.File
@@ -174,12 +175,12 @@ internal class ClosedSaves(private val context: Context, private val prefs: Pref
     fun icons(rom: File, sha1: () -> String? = { RomIdentity.sha1(rom) }): MonIconLoader? {
         SaveFileEdits.n3dsTitle(rom)?.let { title ->
             val source = com.pokedaisy.app.n3ds.Gen6MonIcons.open(rom, com.pokedaisy.app.n3ds.N3dsLayout.forTitle(title)) ?: return null
-            return MonIconLoader { species, egg -> source.get(species, egg)?.imageBitmap() }
+            return FormIconLoader { species, egg, form, female -> source.get(species, egg, form, female)?.imageBitmap() }
         }
         return if (RomIdentity.isNds(rom)) {
             val cart = RomArchive.playable(rom, context.cacheDir) ?: rom
             val source = runCatching { com.pokedaisy.app.companion.data.NdsArt.monIcons(cart.toOkioPath()) }.getOrNull() ?: return null
-            MonIconLoader { species, egg -> source.get(species, egg)?.imageBitmap() }
+            FormIconLoader { species, egg, form, _ -> source.get(species, egg, form)?.imageBitmap() }
         } else {
             val file = RomArchive.playable(rom, context.cacheDir) ?: rom
             val source = RomMonIcons.forRom(file.toOkioPath(), sha1(), RomIdentity.gameCode(rom), RomIdentity.revision(rom))

@@ -681,9 +681,10 @@ internal fun gen4Crypt(raw: ByteArray, off: Int, len: Int, seed: Long): ByteArra
 /** A party Pokémon's 236 bytes (encrypted, as in RAM and the save), or null for an empty / unreadable slot. The game
  * decrypts a Pokémon in place while it reads or changes it (Pokemon_EnterDecryptionContext), saying so in the flags
  * after the personality - bit 0 the party fields, bit 1 the four blocks - so those are taken as they are. (Reading them
- * as encrypted dropped the lead every few seconds: the game looks at it that often on the field.) HeartGold / SoulSilver
- * also hold one party Pokémon's blocks in plaintext between frames with the flags clear (slot 1 on both players' saves,
- * on the field), so whichever way the checksum adds up is taken, and likewise the party fields that make sense.
+ * as encrypted dropped the lead every few seconds: the game looks at it that often on the field.) A plain read decrypts
+ * it too, with the flags clear, and on HeartGold / SoulSilver's field a third of the frames end in the middle of one, so
+ * whichever way the checksum adds up is taken, and likewise the party fields that make sense. Reading only: a record is
+ * never written then ([DsCenter]).
  * Gen 5 keeps the same struct with shorter party fields (Black: [maxSpecies] 649, [size] 220: read as 236, a full
  * party's sixth slot ran past the read and threw, and the companion showed nothing). */
 /**

@@ -1,0 +1,21 @@
+# Where the games' own code keeps the address of their egg moves and move tutors ([EggMoves], the DEX's MOVES page and the
+# save editor's CHECK): not the tables but the words that point at them, tried in turn, each table checked by its shape
+# before it's used. A FireRed-engine hack that moved its table still points at it from FireRed's own place, so one
+# address covers them all. Found by searching every ROM for a well-formed table and what points at it. A game with a
+# list per species (gSpeciesInfo) needs none; one that isn't here just shows no egg moves.
+
+# gEggMoves' (daycare.c, GetEggMoves): u16 20000 + species, then its moves, ending 0xFFFF.
+[list.EGG_MOVE_POINTERS]
+of = 'Long'
+items = [0x0803EDE0, 0x08041B44, 0x08041B64, 0x08041E68, 0x08041E7C, 0x08041F54, 0x08041F64, 0x080451F0, 0x08045214, 0x08045B40, 0x08045B54, 0x08045C14, 0x08045C28, 0x08045C50, 0x08045C64, 0x08045CAC, 0x08045D84, 0x08048204, 0x0806FE48, 0x080703EC, 0x080703F0, 0x08071240, 0x08090850, 0x080909C0, 0x08090A5C, 0x08092510, 0x080925D4, 0x080A12DC, 0x080A1300, 0x080A13D4, 0x080A13F8, 0x080A5564, 0x080A5C14, 0x080A5C38, 0x080A8010, 0x080A8034, 0x080B7528, 0x08176774, 0x0817889C, 0x088957FC, 0x08895820, 0x08895C7C, 0x08895CB4, 0x08895CBC]
+
+# FireRed / LeafGreen's gTutorMoves' (party_menu.c, GetTutorMove): 15 u16 moves, sTutorLearnsets (a u16 of bits per
+# species) right behind them. The word that points at sTutorLearnsets is 0x4C further.
+[list.TUTOR_POINTERS_FIRERED]
+of = 'Long'
+items = [0x08120BE4, 0x08120BBC, 0x08120BF0, 0x08120C18, 0x08120C34, 0x08120C5C, 0x08120CB0, 0x08120CD8, 0x08120D1C, 0x08120D44, 0x08120F4C, 0x081212FC, 0x08121324, 0x081213AC, 0x081213D4, 0x081214EC]
+
+# Emerald's (30 moves, a u32 of bits per species; sTutorLearnsets' own word 0x24 further).
+[list.TUTOR_POINTERS_EMERALD]
+of = 'Long'
+items = [0x081B236C, 0x081B1E74, 0x081B1E94, 0x081B1F8C, 0x081B1FA8, 0x081B203C, 0x081B6CB0]

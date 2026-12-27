@@ -36,6 +36,10 @@ resampled by `NDS_FPS` (59.83), not the GBA's. (4) A GBA game whose frames keep 
 windows: Radical Red, 5-9 ms frames with 12-14 ms ones, GitHub #63) goes the DS way until it closes (`slowFrames`, latched -
 flipping back skips / repeats a frame; the `fps=` line says `paced=1 (slow: not waited for)`).
 
+**The GL thread's ticks are its draws, not the screen's refreshes**: drawing that misses every other refresh on a 120 Hz screen (EXPAND on
+the Retroid Pocket Duo) reads as 60 Hz, and `RefreshRateFilter` follows it there. It must come back as soon as quicker ticks mix in
+(`held`, the last rate that lasted): left at 60 Hz it ran a game frame per tick, up to 100 a second (1.7.3-beta.1).
+
 **1.6.0's 1x stutter on 120 Hz screens** (2026-11-17, "lag at 1x, fine at 1.5x" from many players): 681a68bb (GitHub #638's
 "up on the refresh that starts the next frame", never checked on a device) was taken out. With it, once a game went
 [slowFrames] (a GBA game within seconds on the Thor at 120 Hz, a DS game always) each frame was replaced before its refresh

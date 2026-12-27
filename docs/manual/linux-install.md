@@ -106,7 +106,11 @@ In RetroArch, NXRedux and the other frontends, the save is the frontend's own fi
 
 ## Updating
 
-Download the newer zip and extract it over the old folder (on NXRedux, at the top of the SD card again). Your games, saves, states and settings aren't in the zip, so they stay as they are. In a frontend, copy the new cores over the old ones.
+When a newer version is out, PokeDaisy says so on the game list. Pick `UPDATE` and it downloads the new version, checks that it really comes from us, puts it in place and starts again. `LATER` asks again the next time you open PokeDaisy, and `RELEASE PAGE` opens the page with what's new.
+
+You can also look yourself: in the game list's `SETTINGS`, pick `VERSION`. Turn `BETA UPDATES` on there to be offered [beta versions](install.md#beta-versions) too.
+
+If the window has no `UPDATE` button, do it by hand (a PortMaster port and an AppImage always work this way): download the newer zip and extract it over the old folder (on NXRedux, at the top of the SD card again). Your games, saves, states and settings aren't in the zip, so they stay as they are. In a frontend, copy the new cores over the old ones.
 
 ## If something's wrong
 

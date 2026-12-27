@@ -43,6 +43,7 @@ import com.pokedaisy.app.companion.data.GuideTables
 import com.pokedaisy.app.companion.data.LevelMove
 import com.pokedaisy.app.companion.data.PokedexSource
 import com.pokedaisy.app.companion.data.PokedexTables
+import com.pokedaisy.app.companion.data.OtherMoves
 import com.pokedaisy.app.companion.data.TeachMove
 import com.pokedaisy.app.companion.data.WildMethod
 import com.pokedaisy.app.companion.data.activeTypeNames
@@ -91,8 +92,9 @@ private fun hasAreas(g: GuideTables?) = hasCatchSpots(g) || g == null && DexDeta
 
 /** The section switcher: one chip per section in the tab bar's look, the open one white. */
 @Composable
-internal fun DexSectionChips(sections: List<DexSection>, selected: DexSection, small: GbaTextMetrics, onPick: (DexSection) -> Unit) =
-    DexChips(sections, selected, { it.label }, small, onPick = onPick)
+internal fun DexSectionChips(sections: List<DexSection>, selected: DexSection, small: GbaTextMetrics, eggMoves: Boolean = false, onPick: (DexSection) -> Unit) =
+    DexChips(sections, selected, { it.label }, small,
+        badge = { if (eggMoves && it == DexSection.MOVES) NewFeatures.badge(NewFeatures.DEX_EGG_MOVES) else null }, onPick = onPick)
 
 /** A row of chips, [label] in English. */
 @Composable
@@ -404,14 +406,15 @@ internal fun methodLabel(m: WildMethod): String = when (m) {
 
 // ---- MOVES -------------------------------------------------------------------
 
-private class DexMoves(val levelUp: List<LevelMove>, val teach: List<TeachMove>?)
+private class DexMoves(val levelUp: List<LevelMove>, val teach: List<TeachMove>?, val other: OtherMoves)
 
 /** A move opened from the DEX's MOVES list: the entry's [species], the move and how it's learned there ([label]: LV 13,
  * TM24), so BACK finds the row again. */
 data class DexMoveOpen(val species: Int, val move: Int, val label: String)
 
 /**
- * LEVEL UP (level, move, type), then TM / HM - or the expansion games' TM / TUTOR list, by name. A tap on a move opens
+ * LEVEL UP (level, move, type), then TM / HM - or the expansion games' TM / TUTOR list, by name - the original games' MOVE
+ * TUTORS and the EGG MOVES. A tap on a move opens
  * its page ([onOpen]: [DexMovePage]); every row is a D-pad stop (the companion's window), white while focused. [scroll]
  * is kept by the entry, so the list comes back where it was; [returnTo] is the row a closed move page was opened from,
  * which takes the focus back.
@@ -428,12 +431,13 @@ internal fun DexMovesSection(
     onOpen: ((DexMoveOpen) -> Unit)? = null,
 ) {
     val moves by produceKeyedState(
-        DexDetails.cachedLevelUp(t, g, species)?.let { DexMoves(it, DexDetails.cachedTeachable(t, g, species)) }
-            ?.takeIf { it.teach != null || !DexDetails.hasTeachable(t) },
+        DexDetails.cachedLevelUp(t, g, species)?.let { lu ->
+            DexDetails.cachedOtherMoves(t, g, species)?.let { DexMoves(lu, DexDetails.cachedTeachable(t, g, species), it) }
+        }?.takeIf { it.teach != null || !DexDetails.hasTeachable(t) },
         t, g, species,
     ) {
         if (value == null && species > 0) value = withContext(Dispatchers.IO) {
-            DexMoves(DexDetails.levelUp(t, g, species).orEmpty(), DexDetails.teachable(t, g, species))
+            DexMoves(DexDetails.levelUp(t, g, species).orEmpty(), DexDetails.teachable(t, g, species), DexDetails.otherMoves(t, g, species))
         }
     }
     val mv = moves
@@ -464,6 +468,15 @@ internal fun DexMovesSection(
                 items(teach) { tm -> MoveLine(tm.label, tm.move, small, back(tm.move, tm.label), onReturned, open(tm.move, tm.label)) }
             }
         }
+        // The original games' tutors, then what it can hatch with: each its own list, where the game's are read.
+        fun others(title: String, label: String, list: List<Int>?) {
+            if (list == null) return
+            header(title, small)
+            if (list.isEmpty()) item { DexNote(tr("NONE"), small) }
+            items(list) { move -> MoveLine(label, move, small, back(move, label), onReturned, open(move, label)) }
+        }
+        others(tr("MOVE TUTORS"), tr("TUTOR"), mv.other.tutors)
+        others(tr("EGG MOVES"), tr("EGG"), mv.other.eggs)
     }
 }
 

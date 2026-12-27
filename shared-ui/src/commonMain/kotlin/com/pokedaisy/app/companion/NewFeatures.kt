@@ -42,6 +42,8 @@ object NewFeatures {
     const val IOS_COOP = "ios_coop"
     /** CRASH REPORTS on iPhone and iPad (IosCrashReports). */
     const val IOS_CRASH_REPORTS = "ios_crash_reports"
+    /** VERSION and BETA UPDATES on iPhone and iPad (IosUpdates). */
+    const val IOS_UPDATES = "ios_updates"
     const val IOS_SCALEFX_SMOOTHING = "ios_scalefx_smoothing"
     const val IOS_DAY_NIGHT = "ios_day_night"
     const val IOS_SHINY_ODDS = "ios_shiny_odds"
@@ -392,8 +394,14 @@ object NewFeatures {
     const val SET_TEXT = "set_text"
     /** The SAVE EDITOR's JOURNEY page (save.SaveJourney). */
     const val SAVE_JOURNEY = "save_journey"
+    /** JOURNEY's ITEMS: what was picked up on the way, with PUT BACK (save.SaveJourney.pickups). */
+    const val SAVE_PICKUPS = "save_pickups"
     /** JOURNEY's MEMORY LINK in a Black 2 / White 2 save (save.SaveMemoryLink). */
     const val MEMORY_LINK = "memory_link"
+    /** The NUZLOCKE tab's COPY AS TEXT (data.NuzlockeReport). */
+    const val NUZLOCKE_REPORT = "nuzlocke_report"
+    /** The DEX's MOVES: the MOVE TUTORS and EGG MOVES lists (data.EggMoves). */
+    const val DEX_EGG_MOVES = "dex_egg_moves"
     /** TOOLS > LOOK AT A SAVE: a Brilliant Diamond / Shining Pearl save, only shown (save.Gen8SaveViewer). */
     const val SAVE_VIEW = "save_view"
     /** The QUICK MENU's TURBO A tile: holding A mashes it until it's tapped again (GbaInput.turboLatch). */
@@ -632,6 +640,7 @@ object NewFeatures {
         IOS_POKE_TRANSFER,
         IOS_COOP,
         IOS_CRASH_REPORTS,
+        IOS_UPDATES,
         IOS_SCREEN_EFFECTS, IOS_COMPANION_EFFECTS, IOS_GAME_SMOOTHING, IOS_XBR_SMOOTHING, IOS_SCALEFX_SMOOTHING, IOS_DAY_NIGHT, IOS_SHINY_ODDS, IOS_FLIGHT, IOS_FOLLOWER, IOS_PLAYER_LOOK, IOS_RIVAL_LOOK, IOS_TEXT_LOOK, IOS_RIDE_ON, IOS_POKEMON_COSTUMES, IOS_AUTO_REFILL, IOS_SHINY_ALERT, IOS_LAST_BALL, IOS_BOSS_RETRY, IOS_UNDO_TURN, IOS_LOW_HP_BEEP, IOS_FIELD_POISON, IOS_NUZLOCKE,
         IOS_CHEATS,
         IOS_FIELD_ITEMS,
@@ -675,7 +684,7 @@ object NewFeatures {
         CLOUD_SYNC, CLOUD_COVERS, CLOUD_LIVE_VIEW, BUG_REPORTS, DETAILED_LOG, RA_PROXY, PC_ITEMS, MAP_OPENS_ON, MAP_ITEMS, QUICK_SOFT_RESET, HUNT_STEP, PC_GAMES,
         SHINY_ODDS_GIFTS, MORE_SHINY_ODDS, EXPAND_MENUS, AUTO_ZOOM_SCREENS, EXPORT_SAVE, BATTLE_NUMBERS, BATTLE_COACH, HINTS_ON_GAME, HUD_WINGS, RANDOMIZER,
         N3DS_FOLDER, N3DS_ITEMS, N3DS_CENTER, N3DS_HATCH, N3DS_WILD, GAME_CLOCK, SUMMARY_DEX, EXPAND_HOTKEY, THROW_BALL, TYPES_TAB, SKIP_NICKNAMES, HUD_BARS, SPEED_ON_SCREEN, CAMERA_NOTCH, TOUCH_STICK, ACCESSIBILITY, HIGH_CONTRAST, REDUCE_MOTION, TEXT_COLORS, TEXT_SHADOWS, DIALOGUE_FONT, READ_ALOUD,
-        VAULT, DS_BORDER, N3DS_CHEATS, QUICK_HUD, FIND_NEW_GAMES, HUD_FADE,
+        VAULT, DS_BORDER, N3DS_CHEATS, QUICK_HUD, FIND_NEW_GAMES, HUD_FADE, NUZLOCKE_REPORT, SAVE_PICKUPS, DEX_EGG_MOVES,
     )
 
     private const val DAYS = 7

@@ -351,7 +351,7 @@ class BoundlessBlack2Test {
         val entry = Gen4Dex.entry(GEN5_DEX_BOUNDLESS, 656)!!                  // FROAKIE, No. 656
         assertEquals(710 to "Bubble Frog", entry.species to entry.category)
         assertEquals(11 to 11, entry.type1 to entry.type2)                  // Water
-        // A form's row: its own moves, its species' page left as it was and no evolutions of its own.
+        // A form's row: its own moves, its species' page left as it was.
         val page = Gen4Dex.entry(GEN5_DEX_BOUNDLESS, 38)!!
         assertEquals(Triple(38, 10, 10), Triple(page.species, page.type1, page.type2))     // Fire
         assertTrue(Gen4Dex.levelUp(GEN5_DEX_BOUNDLESS, 1255)!!.any { it.move == 181 })     // Powder Snow
@@ -363,12 +363,24 @@ class BoundlessBlack2Test {
         val regional = PokedexSource.entry(POKEDEX_BOUNDLESS, 38, 1256)!!
         assertEquals(Triple(1256, 38, 15), Triple(regional.species, regional.national, regional.type1))   // Ice
         val evos = Gen4Dex.evolutions(GEN5_DEX_BOUNDLESS)!!
-        assertTrue(evos.keys.none { BoundlessBlack2.isForm(it) })
+        // A regional form evolves by its own record, into its own next form; its species' page keeps the ordinary way.
+        assertEquals(listOf(1256), evos[1255]!!.map { it.to })
+        assertEquals(listOf(38), evos[37]!!.map { it.to })
+        assertEquals(listOf(1258), evos[1257]!!.map { it.to })
+        // ... and a target can name its form (v1.0.8 on: No. 156 becomes 157, or 157's form with another item): its bits over
+        // the species. One the target has no row for is its plain page.
+        val oneForm = listOf(BoundlessBlack2.Form(1400, 157, 1, 0, 0, 0))
+        val record = byteArrayOf(4, 0, 36, 0, 157.toByte(), 0, 44, 0, 108, 0, 157.toByte(), 0x10, 44, 0, 108, 0, 158.toByte(), 0x10) + ByteArray(24)
+        assertEquals(listOf(157, 1400, 158), BoundlessBlack2.evolutions(record, 156, oneForm).map { it[2] })
+        assertEquals(emptyList<IntArray>(), BoundlessBlack2.evolutions(null, 156, oneForm))
+        assertTrue(evos.values.flatten().all { it.to in 1 until POKEDEX_BOUNDLESS.speciesCount || BoundlessBlack2.isForm(it.to) })
         assertEquals(listOf(711), evos[710]!!.map { it.to })
         // The hack's own methods: SYLVEON (friendship and a Fairy move), ESPEON (friendship by day).
         assertEquals(listOf(EvoReq.LevelUp, EvoReq.Friendship, EvoReq.KnowsMoveType(9)), evos[133]!!.first { it.to == 923 }.reqs)
         assertEquals(listOf(EvoReq.LevelUp, EvoReq.Friendship, EvoReq.Time(EvoTime.DAY)), evos[133]!!.first { it.to == 196 }.reqs)
-        assertTrue(evos.values.flatten().none { EvoReq.Special in it.reqs && it.from != BoundlessBlack2.speciesOf(848) })   // TOXEL only
+        // TOXEL, and one form (a level at dusk).
+        assertEquals(setOf(BoundlessBlack2.speciesOf(848), 1415), evos.values.flatten().filter { EvoReq.Special in it.reqs }.map { it.from }.toSet())
+        assertEquals(listOf(EvoReq.Level(25), EvoReq.Special), evos[1415]!!.first { EvoReq.Special in it.reqs }.reqs)
     }
 
     @Test

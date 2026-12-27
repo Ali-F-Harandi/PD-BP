@@ -142,7 +142,11 @@ With no save yet, the page says so, and `PLAY` still starts the game. To make th
 
 ## Updating
 
-Download the newer `pokedaisy.3dsx` and copy it over the old one in `sdmc:/3ds/`. Your games, saves, states and settings all live in `sdmc:/pokedaisy/` and stay as they are.
+With Wi-Fi on, PokeDaisy looks for a newer version when you open it and says so on the game list. Pick `UPDATE` and it downloads the new version, checks that it really comes from us and puts it in place, both for the `.3dsx` and the installed app. Then close PokeDaisy and open it again. `LATER` asks again the next time you open it.
+
+You can also look yourself: in the library's `SETTINGS`, pick `VERSION`. Turn `BETA UPDATES` on there to be offered [beta versions](https://pokedaisy.com/docs/install/#beta-versions) too.
+
+If the window has no `UPDATE` button, do it by hand: download the newer `pokedaisy.3dsx` and copy it over the old one in `sdmc:/3ds/`. Your games, saves, states and settings all live in `sdmc:/pokedaisy/` and stay as they are.
 
 ## If something's wrong
 

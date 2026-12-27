@@ -19,7 +19,8 @@ class SaveJourneyTest {
         assertEquals(SaveJourney.Met.CAUGHT, states[OneTime.HO_OH])
         assertEquals(SaveJourney.Met.GONE, states[OneTime.LUGIA])
         assertEquals(SaveJourney.Met.NOT_YET, states[OneTime.MEWTWO])
-        assertEquals(listOf(OneTime.LUGIA), j.once!!.filter { it.canReturn }.map { it.id })
+        // Lugia got away; Articuno was fought and never caught.
+        assertEquals(setOf(OneTime.LUGIA, OneTime.ARTICUNO), j.once!!.filter { it.canReturn }.map { it.id }.toSet())
     }
 
     @Test
@@ -61,7 +62,7 @@ class SaveJourneyTest {
 
     @Test
     fun theOthersAreRefused() {
-        for (id in listOf(OneTime.HO_OH, OneTime.ARTICUNO, OneTime.MEWTWO, OneTime.MEW)) {
+        for (id in listOf(OneTime.HO_OH, OneTime.MEWTWO, OneTime.MEW)) {
             assertTrue(runCatching { SaveJourney.bringBack(editor, id) }.exceptionOrNull() is SaveEditRefused)
             assertFalse(editor.changed)
         }
@@ -72,5 +73,36 @@ class SaveJourneyTest {
         snap.parts[1][o] = (snap.parts[1][o].toInt() and (1 shl (0x82C % 8)).inv()).toByte()
         e.restore(snap)
         assertTrue(runCatching { SaveJourney.bringBack(e, OneTime.LUGIA) }.exceptionOrNull() is SaveEditRefused)
+    }
+
+    /** One the game never brings back itself: only while the Pokédex has never had it. */
+    @Test
+    fun aBeatenOneComesBackUnlessItWasCaught() {
+        val e = Gen3SaveEditor(SyntheticSave.demoJourney())
+        val snap = e.snapshot()
+        SaveJourney.bringBack(e, OneTime.ARTICUNO)
+        assertEquals(SaveJourney.Met.NOT_YET, journey(e).once!!.first { it.id == OneTime.ARTICUNO }.state)
+        e.restore(snap)
+        e.markAllDex(caught = true)
+        assertFalse(journey(e).once!!.first { it.id == OneTime.ARTICUNO }.canReturn)
+        assertTrue(runCatching { SaveJourney.bringBack(e, OneTime.ARTICUNO) }.exceptionOrNull() is SaveEditRefused)
+    }
+
+    @Test
+    fun anItemPutBackClearsItsOneFlag() {
+        val e = Gen3SaveEditor(SyntheticSave.demoJourney())
+        val items = SaveJourney.pickups(e)!!
+        // No key item and no HM (Gold Teeth, Card Key, Secret Key, HM07: scripts ask about them).
+        assertTrue(items.none { it.flag in setOf(393, 402, 424, 497) || e.file.rules.isHm(it.item) })
+        assertTrue(items.none { it.place == "?" || it.name.isBlank() })
+        val p = items.first { it.taken }
+        val before = e.snapshot().parts
+        SaveJourney.putBack(e, p.flag)
+        val after = e.snapshot().parts
+        assertEquals(listOf(e.data.format.flagsOff + p.flag / 8), before[1].indices.filter { before[1][it] != after[1][it] })
+        assertTrue(before[0].contentEquals(after[0]) && before[2].contentEquals(after[2]))
+        assertTrue(runCatching { SaveJourney.putBack(e, p.flag) }.exceptionOrNull() is SaveEditRefused)
+        // A boss's flag is none of the list's.
+        assertTrue(runCatching { SaveJourney.putBack(e, 0x820) }.exceptionOrNull() is SaveEditRefused)
     }
 }

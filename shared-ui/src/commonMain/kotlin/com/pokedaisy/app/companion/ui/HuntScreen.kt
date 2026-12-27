@@ -210,8 +210,13 @@ private fun HuntDashboard(
     val big = rememberGbaTextMetrics(3f)
     val small = rememberGbaTextMetrics(1f)
     val dex = LocalPartyDex.current
-    val picture = if (dex != null && hunt.target != 0) rememberRomBitmap(dex, hunt.target,
-        com.pokedaisy.app.companion.data.PokedexSource::cachedHuntSprite, com.pokedaisy.app.companion.data.PokedexSource::huntSprite) else null
+    val picture = when {
+        dex == null || hunt.target == 0 -> null
+        // A Game Boy picture's white is its background too: filled as the PARTY's are, or the window shows through it.
+        dex.gen1 != null || dex.gen2 != null -> rememberPokemonPicture(dex, hunt.target, shiny = dex.gen2 != null)
+        else -> rememberRomBitmap(dex, hunt.target,
+            com.pokedaisy.app.companion.data.PokedexSource::cachedHuntSprite, com.pokedaisy.app.companion.data.PokedexSource::huntSprite)
+    }
     val buttonH = m.rowHeight * 1.3f
     Column(Modifier.fillMaxSize()) {
         OptionTitleWindow(tk("SHINY HUNT"), m, trailing = tr(methodLabel(hunt.method)), joined = true)

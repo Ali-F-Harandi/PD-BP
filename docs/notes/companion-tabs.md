@@ -174,7 +174,13 @@ map section via `GuideTables.mapGroups` (gMapGroups; Unbound XORs it, SoulGold's
 is found by shape in the first 16 MB), plus gifts / trades from the area data. MOVES = level-up from
 `GuideTables.learnsets` / `SpeciesInfoDex.levelUpOff` / `PokedexTables.levelUpLearnsets`, then TM / HM
 (`tmhmLearnsets` + `tmhmMoves`, retail only, checked on BULBASAUR) or expansion's `teachableOff` list; CFRU / Gaia /
-Glazed / Odyssey say level-up only. Celia has no evolutions or learnsets located; Rogue no learnsets (its baked profiles).
+Glazed / Odyssey say level-up only. Then MOVE TUTORS (the original FireRed / LeafGreen / Emerald tables and hacks that kept them) and EGG MOVES
+(`DexDetails.otherMoves`, `EggMoves`, 1.7.3), which carry no address per game: `gamedata/gen3/records/egg_moves.toml` lists the places in
+the games' code that point at each table, tried in turn and taken only when the whole table is well formed. A CFRU hack's vanilla table is
+still in its ROM, dead: go by the pointer, never by searching for the table. pokeemerald-expansion has a list per species right after
+`teachableOff`; Gold / Silver / Crystal's is found by shape in bank 8. A new GBA game with a table of its own only needs its pointer added
+(`EggMovesTest` prints every ROM with `EGG_MOVES_OUT`). The DS games' aren't read: their pages come from `NdsArt`'s dex file, which has no
+column for them. Celia has no evolutions or learnsets located; Rogue no learnsets (its baked profiles).
 
 **AREA > ALL MY GAMES** (`ui/DexAllGames.kt`, `CatchGames`, 1.7.3): which library games have the Pokémon. Each game's wild places are one
 small text file (`data/CatchIndex.kt`, `CatchFiles`: named by path, size, time and versionCode, so an update reads them all again; "nothing"

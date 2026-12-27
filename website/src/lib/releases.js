@@ -139,9 +139,9 @@ export async function getReleasePages() {
   return pages;
 }
 
-// Files no person picks: the CIA's QR code (shown as a picture), the data files (source.json, a beta's compat.json and
+// Files no person picks: the CIA's QR code (shown as a picture), the updater's signed list, the data files (source.json, a beta's compat.json and
 // ROM_FEATURES.md) and the 3DS cores the Android app downloads by itself.
-export const unlisted = (name) => name === 'pokedaisy-cia-qr.png' || /\.(json|md)$/.test(name) || /^libpk_\w+-.*\.so\.gz$/.test(name);
+export const unlisted = (name) => name === 'pokedaisy-cia-qr.png' || /\.(json|md)$/.test(name) || /^pokedaisy-update\.(txt|sig)$/.test(name) || /^libpk_\w+-.*\.so\.gz$/.test(name);
 
 /** A release's [assets] as its pages list them: { groups: [platforms] (downloads.js's PLATFORMS) with the files each has,
  *  source, count }. A file for people that no platform names would be missing: test/releases.test.js fails on one. */

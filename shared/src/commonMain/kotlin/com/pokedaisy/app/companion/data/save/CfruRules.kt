@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.data.save
 
+import com.pokedaisy.app.companion.data.EggMoves
 import com.pokedaisy.app.companion.data.Gen3Text
 
 /**
@@ -174,6 +175,9 @@ class CfruGen3Rules(private val rom: RomBytes, private val t: CfruTables) : Gen3
         }
         return out
     }
+
+    private val eggs: Map<Int, List<Int>>? by lazy { EggMoves.gba(read = rom::at) }
+    override fun eggMoves(species: Int): Set<Int>? = eggs?.let { e -> familyEggMoves(species, preEvolution) { e[it].orEmpty() } }
 
     private val regional: Set<Int>? by lazy {
         if (t.regionalSpecies == 0L) null else (0 until t.regionalCount).map { u16a(t.regionalSpecies + it * 2L) }.toSet()

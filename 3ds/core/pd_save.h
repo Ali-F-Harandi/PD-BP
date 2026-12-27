@@ -91,6 +91,7 @@ long pd_save_money(const struct pd_save* s);
 int pd_save_coins(const struct pd_save* s);
 int pd_save_badges(const struct pd_save* s);
 int pd_save_dex_caught(const struct pd_save* s);
+bool pd_save_dex_has(const struct pd_save* s, int national); // caught, as the game asks
 bool pd_save_flag(const struct pd_save* s, int flag);
 bool pd_save_national_dex(const struct pd_save* s);
 int pd_save_party_count(const struct pd_save* s);

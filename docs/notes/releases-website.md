@@ -125,3 +125,10 @@ BACK) +5 h, NO THANKS or a site (BUY ME A COFFEE / PATREON / KO-FI, the website'
 over an update offer / setup. The user's calls: no play time shown (it read as tracking), no line under the site names, no
 scrolling on any screen (a short paragraph and COFFEE on the RG DS). WHAT'S NEW: the flower, the version as a red pill, NEW /
 FIXES bands, daisy bullets, and every line leads with its feature and a colon, drawn red (`WhatsNewTest` checks the lead-in).
+
+
+**The support window outside Android (2026-12-26)**: iOS runs the app's own (`LibraryIntroModals`, `PlayClock`). The C hosts (computers, Linux handhelds,
+Switch, 3DS, Vita) have a copy with the same rules: `3ds/core/pd_support.c` (hours, ten-hour gap, play clock), `pd_support_draw.c`, and the codes
+to scan in `pd_support_qr_gen.c`. `3ds/tools/gen_support_qr.py --check` (gen-check) fails when the hours or the sites differ from `SupportAsk.kt`:
+change them there, copy them to `pd_support.c`, run the script. The answers are in `support.txt` in the data folder (`linux/support_ask.c`, consoles
+`3ds/host/pd_support_file.c`). It opens over the plain list only, never over a page, a notice or a picker; with no `openUrl` a site shows its code.

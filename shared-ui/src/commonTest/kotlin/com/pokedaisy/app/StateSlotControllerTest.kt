@@ -34,6 +34,16 @@ class StateSlotControllerTest {
         assertEquals(9, game); assertEquals(2, backups); assertEquals(0, errors)
     }
 
+    @Test fun aSlotThatIsThereIsNeverCalledEmpty() {
+        val said = mutableListOf<String>()
+        val slots = StateSlotController(files, onCore = { it() }, write = { false }, read = { false }, beforeLoad = {}, failed = { said += it })
+        slots.requestLoad(4)
+        files.stateFile(4).writeText("x"); slots.requestLoad(4)
+        assertEquals(listOf("Slot 4: nothing to load", "Slot 4 couldn't be loaded"), said)
+        assertEquals("Slot 4 was saved with DSPERATE: pick it in DS CORE to load it",
+            com.pokedaisy.app.companion.stateLoadFailedText(4, hasState = true, madeOn = "DSPERATE"))
+    }
+
     @Test fun loadIsRefusedWhenTheBackupOrUndoSnapshotFails() {
         slots.requestSave(0)
         game = 5; rejectBackup = true; slots.requestLoad(0)

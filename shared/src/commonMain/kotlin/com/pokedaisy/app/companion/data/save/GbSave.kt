@@ -486,6 +486,7 @@ class GbSaveEditor(val file: GbSaveFile, val game: GbGameData) : MonSaveEditor, 
     }
 
     override fun learnable(at: MonRef): Set<Int> = monAt(at)?.let { game.learnable(it.species, it.level) } ?: emptySet()
+    override fun eggMoves(at: MonRef): Set<Int>? = monAt(at)?.let { game.eggMoves(it.species) }
 
     override fun setMoves(at: MonRef, moves: List<Int>) {
         val mon = editable(at)

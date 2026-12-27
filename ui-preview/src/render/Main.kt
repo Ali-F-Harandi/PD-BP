@@ -1388,7 +1388,22 @@ fun dexShots(game: GameKind, live: ((SnapshotView) -> SnapshotView)?, w: Int, h:
         onAllNodesWithText("LV 1")[0].performClick()
         waitForIdle()
     }
-    return listShots + entries.map { (section, entry) -> entryShot("$g-dex-${section.name.lowercase()}", section, entry) } + abilityShot + moveShot + allGames
+    // MOVES scrolled to its last lists: the tutors' and the egg moves (EEVEE's; an evolved one shows its family's).
+    val eggShot = entryShot("$g-dex-moves-eggs", moves, 134) {
+        waitUntil(5_000) { onAllNodesWithText("LOADING...").fetchSemanticsNodes().isEmpty() }
+        // By swipes, a few at most: performScrollToNode never ends on this list.
+        fun shown(text: String) = onAllNodesWithText(text, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
+        for (n in 1..12) {
+            if (shown("EGG MOVES")) break
+            onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onLast().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 400) }
+            mainClock.advanceTimeBy(1_000)
+        }
+        onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onLast().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 400) }
+        mainClock.advanceTimeBy(1_000)
+        check(shown("EGG MOVES")) { "no egg moves on the page" }
+        waitForIdle()
+    }
+    return listShots + entries.map { (section, entry) -> entryShot("$g-dex-${section.name.lowercase()}", section, entry) } + abilityShot + moveShot + eggShot + allGames
 }
 
 /**
@@ -3570,6 +3585,37 @@ fun main(args: Array<String>) {
             }
             seeded
         }),
+        Shot("$g-nuzlocke-copied", bw, bh, bd, {
+            val run = com.pokedaisy.app.companion.data.NuzlockeRun(
+                encounters = listOf(
+                    com.pokedaisy.app.companion.data.NuzlockeEncounter(88, "ROUTE 1", 16, com.pokedaisy.app.companion.data.NuzlockeOutcome.CAUGHT),
+                    com.pokedaisy.app.companion.data.NuzlockeEncounter(89, "ROUTE 2", 19, com.pokedaisy.app.companion.data.NuzlockeOutcome.MISSED),
+                    com.pokedaisy.app.companion.data.NuzlockeEncounter(90, "VIRIDIAN FOREST", 10, com.pokedaisy.app.companion.data.NuzlockeOutcome.CAUGHT),
+                ),
+                mons = listOf(
+                    com.pokedaisy.app.companion.data.NuzlockeMon(1L, 4, "EMBER", 14, "PALLET TOWN"),
+                    com.pokedaisy.app.companion.data.NuzlockeMon(2L, 16, "SKY", 11, "ROUTE 1"),
+                    com.pokedaisy.app.companion.data.NuzlockeMon(3L, 10, "BUGSY", 6, "VIRIDIAN FOREST", dead = true, diedIn = "ROUTE 2", diedLevel = 6),
+                ),
+            )
+            val content = companion("NUZLOCKE")()
+            val seeded: @Composable () -> Unit = {
+                DisposableEffect(Unit) {
+                    val game = com.pokedaisy.app.companion.Nuzlocke.preview(run)
+                    onDispose { com.pokedaisy.app.companion.Nuzlocke.close(game) }
+                }
+                content()
+            }
+            seeded
+        }) {
+            // COPY AS TEXT, at the page's end: the row says it was copied.
+            val row = onNodeWithText("COPY AS TEXT", ignoreCase = true)
+            row.performScrollTo()
+            mainClock.advanceTimeBy(300)
+            row.performSemanticsAction(SemanticsActions.OnClick)
+            mainClock.advanceTimeBy(300)
+            onNodeWithText("Copied").assertExists()
+        },
         // SHINY HUNT (behind its flag): no hunt yet, then one under way with a phase and earlier hunts.
         Shot("$g-hunt-none", bw, bh, bd, companion("HUNT")),
         Shot("$g-hunt", bw, bh, bd, { huntPreview(companion("HUNT")()) }),
@@ -4689,8 +4735,14 @@ fun main(args: Array<String>) {
             onNodeWithText("JOURNEY").performClick(); onNodeWithText("HALL OF FAME").performScrollTo()
             onNodeWithText("WIN 1").performScrollTo()
         },
+        Shot("pc-boxes-journey-items", tw, th, td, pcBoxes(journey = true, icons = true) { page = com.pokedaisy.app.companion.ui.PcBoxesState.Page.JOURNEY; pickups = true }),
+        Shot("pc-boxes-journey-items-rgds", 640, 480, 1.5f, pcBoxes(journey = true, icons = true) { page = com.pokedaisy.app.companion.ui.PcBoxesState.Page.JOURNEY; pickups = true; pickupsTaken = false }),
+        Shot("pc-boxes-journey-items-ask", tw, th, td, pcBoxes(journey = true, icons = true) {
+            page = com.pokedaisy.app.companion.ui.PcBoxesState.Page.JOURNEY; pickups = true
+            editing = com.pokedaisy.app.companion.ui.PcBoxesState.Editing.PutBack(com.pokedaisy.app.companion.data.save.SaveJourney.pickups(editor)!!.first { it.taken })
+        }),
         Shot("pc-boxes-journey-back", tw, th, td, pcBoxes(journey = true, icons = true)) {
-            onNodeWithText("JOURNEY").performClick(); onNodeWithText("BRING BACK").performClick()
+            onNodeWithText("JOURNEY").performClick(); onAllNodesWithText("BRING BACK")[1].performScrollTo().performClick()
         },
         // Black 2's MEMORY LINK: linked once, then its question for another trainer's save.
         // LOOK AT A SAVE: before a save, then a save's pages with nothing to change.
@@ -5225,6 +5277,13 @@ fun main(args: Array<String>) {
         }),
         Shot("library-update-downloading", tw, th, td, activity {
             LibraryActivity().apply { updates.release = fakeRelease(); updates.progress = 0.45f }
+        }),
+        // Notes longer than the screen, on the RG DS: the percent and the bar stay over the buttons.
+        Shot("library-update-downloading-rgds", 640, 480, 1.5f, activity {
+            LibraryActivity().apply {
+                updates.release = fakeRelease().let { com.pokedaisy.app.AppUpdater.Release(it.version, "${it.notes}\n\n${it.notes}\n\n${it.notes}", it.apkUrl, it.apkSize, it.pageUrl) }
+                updates.progress = 0.45f
+            }
         }),
         // Importing a ROM the second screen can't read asks first.
         Shot("library-unsupported", tw, th, td, activity {

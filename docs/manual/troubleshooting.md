@@ -150,7 +150,7 @@ If the companion has disappeared from its screen entirely, you may have tapped `
 
 PokeDaisy has no ads and no tracking. Your games and saves never leave your device. It only goes online for these:
 
-- **Update check.** It asks PokeDaisy's website for the newest release when you open the library (and when you tap `VERSION`), and downloads it only if you say so.
+- **Update check.** It asks PokeDaisy's website for the newest release when you open the library (and when you tap `VERSION`), and downloads it only if you say so. The Switch and PS Vita versions don't: they never go online.
 - **The manual.** `HELP` loads this manual from the PokeDaisy website and keeps a copy for reading offline.
 - **Cover art**, only if you add your own key under Settings > `COVER ART`: from SteamGridDB and RetroAchievements. To find a game's art, RetroAchievements is asked by the ROM's fingerprint (its MD5, or for a DS game the fingerprint RetroAchievements uses for DS carts), never the file.
 - **ScreenScraper**, only if you sign in: each game's name, size and fingerprints (CRC, MD5, SHA-1; on a computer the SHA-1 alone), to find its media, sent with your screenscraper.fr username and password.

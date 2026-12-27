@@ -173,6 +173,11 @@ bool wideTwoSurfaces = false;      // this game's main surface shows the top scr
 std::condition_variable surfaceCv;         // a surface came (setSurface)
 ANativeWindow* surfaces[2] = {};           // [0] main, [1] second
 std::unique_ptr<PkWindow> windows[2];     // live while a game runs
+// The game's renderer is there to be told of a new surface: from the end of the boot to the start of the shutdown, both
+// under surfaceMutex. IsPoweredOn() alone isn't enough: the shutdown frees the renderer on the game's thread without that
+// lock, so a stop() that had just asked it met a renderer half gone (Crashlytics 4af09d05, a 3DS game closed as it
+// started).
+bool rendererUp = false;
 // A stand-in surface for a window whose own went away while a game ran (stop()): Azahar's Vulkan presenter waits for a
 // new surface forever once a frame meets a dead one (vk_present_window.cpp's recreate_swapchain), and the game then
 // never shuts down (2026-11-29: the next 3DS game never started). Its frames are read and dropped so it never fills.
@@ -228,6 +233,12 @@ void dropStandInImage(void*, AImageReader* reader) {
     }
 }
 
+// With surfaceMutex held: the renderer makes its swapchain again from window [which]'s new surface.
+void tellRenderer(int which) {
+    auto& system = Core::System::GetInstance();
+    if (rendererUp && system.IsPoweredOn()) system.GPU().Renderer().NotifySurfaceChanged(which == 1);
+}
+
 // With surfaceMutex held.
 void giveStandIn(int which) {
     AImageReader* reader = nullptr;
@@ -242,9 +253,16 @@ void giveStandIn(int which) {
     ANativeWindow_acquire(window);
     surfaces[which] = window;
     standIns[which] = reader;
-    if (windows[which] && windows[which]->SetSurface(window)) {
-        auto& system = Core::System::GetInstance();
-        if (system.IsPoweredOn()) system.GPU().Renderer().NotifySurfaceChanged(which == 1);
+    if (windows[which] && windows[which]->SetSurface(window)) tellRenderer(which);
+}
+
+// With surfaceMutex held. A window left without its surface may hold the presenter (and so the shutdown): it gets one to
+// finish on.
+void standInsForShutdown() {
+    for (int i = 0; i < 2; i++) {
+        if (!windows[i] || surfaces[i]) continue;
+        PKLOG("stop: surface %d is gone, a stand-in for the shutdown", i);
+        giveStandIn(i);
     }
 }
 
@@ -574,10 +592,7 @@ JNIEXPORT void JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_setSurface(JNIEnv*
     if (standIns[which]) oldStandIns.push_back(std::exchange(standIns[which], nullptr));
     surfaces[which] = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
     surfaceCv.notify_all();
-    if (windows[which] && windows[which]->SetSurface(surfaces[which])) {
-        auto& system = Core::System::GetInstance();
-        if (system.IsPoweredOn() && surfaces[which]) system.GPU().Renderer().NotifySurfaceChanged(which == 1);
-    }
+    if (windows[which] && windows[which]->SetSurface(surfaces[which]) && surfaces[which]) tellRenderer(which);
 }
 
 // Boots path and runs it on this thread until stop(); returns Core::System::ResultStatus (0 = stopped normally), or
@@ -631,6 +646,7 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
         return static_cast<jint>(status);
     }
     booting = false;
+    rendererUp = true;
     surfaceLock.unlock();
     u64 programId = 0;
     system.GetAppLoader().ReadProgramId(programId);
@@ -705,6 +721,12 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
         readJob.pending = false;
         requestDone.notify_all();
     }
+    {
+        // stop() may not have got here yet: what it would do for the shutdown, and from now on nobody calls the renderer.
+        std::scoped_lock lock(surfaceMutex);
+        standInsForShutdown();
+        rendererUp = false;
+    }
     system.Shutdown();
     std::scoped_lock lock(surfaceMutex);
     windows[0].reset(), windows[1].reset();
@@ -716,14 +738,8 @@ JNIEXPORT jint JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_run(JNIEnv* env, j
 JNIEXPORT void JNICALL Java_com_pokedaisy_app_n3ds_N3dsNative_stop(JNIEnv*, jclass) {
     stopRun = true;
     {
-        // A window left without its surface may hold the presenter (and so the shutdown): give it one to finish on.
         std::scoped_lock lock(surfaceMutex);
-        for (int i = 0; i < 2; i++) {
-            if (windows[i] && !surfaces[i]) {
-                PKLOG("stop: surface %d is gone, a stand-in for the shutdown", i);
-                giveStandIn(i);
-            }
-        }
+        standInsForShutdown();
     }
     surfaceCv.notify_all();
     pauseCv.notify_all();

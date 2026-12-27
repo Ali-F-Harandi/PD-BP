@@ -318,3 +318,9 @@ default = 0
 kotlin = 'Int'
 type = 'int'
 default = 50
+
+# The word that points at gEggMoves, where a game has two (Modern Emerald's MODERN MOVES); 0 = one of EGG_MOVE_POINTERS.
+[field.eggMovesAt]
+kotlin = 'Long'
+type = 'long'
+default = 0

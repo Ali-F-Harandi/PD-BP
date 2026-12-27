@@ -110,6 +110,8 @@ static bool open_url(const char *url) {
 #include "pd_ff.h"
 #include "save_writer.h"
 #include "side_bars.h"
+#include "support_ask.h"
+#include "update.h"
 #include "pd_version.h"
 
 #include "battery.h"
@@ -1041,7 +1043,7 @@ static void panel_events(void) {
 }
 
 /* What the player just used: a text box opened from a controller or a finger brings its own keyboard up (library_input). */
-static bool padUsed; // the last press was a controller's, and Steam has no keyboard of its own to show
+static bool padUsed; // the last press was a controller's or a finger's, and Steam has no keyboard of its own to show
 static void input_kind(const SDL_Event *e) {
   if (e->type == SDL_KEYDOWN || e->type == SDL_MOUSEBUTTONDOWN)
     padLast = false;
@@ -1054,10 +1056,14 @@ static void input_kind(const SDL_Event *e) {
   else if (e->type == SDL_CONTROLLERBUTTONDOWN || e->type == SDL_JOYBUTTONDOWN || (e->type == SDL_JOYHATMOTION && e->jhat.value))
     library_input(LIB_INPUT_PAD);
   else if (e->type == SDL_FINGERDOWN && SDL_GetTouchDeviceType(e->tfinger.touchId) != SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE &&
-           SDL_GetTouchDeviceType(e->tfinger.touchId) != SDL_TOUCH_DEVICE_INDIRECT_RELATIVE) // a trackpad is one of those
+           SDL_GetTouchDeviceType(e->tfinger.touchId) != SDL_TOUCH_DEVICE_INDIRECT_RELATIVE) { // a trackpad is one of those
     library_input(LIB_INPUT_TOUCH);
-  else if (e->type == SDL_MOUSEBUTTONDOWN)
-    library_input(e->button.which == SDL_TOUCH_MOUSEID ? LIB_INPUT_TOUCH : LIB_INPUT_MOUSE);
+    padUsed = !SDL_HasScreenKeyboardSupport();
+  } else if (e->type == SDL_MOUSEBUTTONDOWN) {
+    const bool finger = e->button.which == SDL_TOUCH_MOUSEID;
+    library_input(finger ? LIB_INPUT_TOUCH : LIB_INPUT_MOUSE);
+    padUsed = finger && !SDL_HasScreenKeyboardSupport();
+  }
 }
 static void events(void) {
   pressed = 0;
@@ -5172,9 +5178,12 @@ static void audio_open(void) {
   want.channels = 2;
   want.samples = AUDIO_DEVICE_SAMPLES;
   audio = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
-  if (audio)
+  if (audio) {
+    // Which one it is: a report of no sound at all (Steam Deck, PD-DGU9BG) can't be placed without it.
+    const char *driver = SDL_GetCurrentAudioDriver();
+    fprintf(stderr, "Audio: %s, %d outputs\n", driver ? driver : "?", SDL_GetNumAudioDevices(0));
     SDL_PauseAudioDevice(audio, 0);
-  else
+  } else
     fprintf(stderr, "Audio unavailable: %s\n", SDL_GetError());
 }
 /* A handheld's ALSA device can go bad under the app (the screen turned off and on: "ALSA write failed
@@ -7083,6 +7092,7 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
         pd_menu_move(page, -menuWheel);
     }
     const bool menuFrame = menuOpen || quickFrame; // the frame that closes either menu is still the menu's
+    support_tick(!menuFrame);
     if (menuOpen && capturing >= 0) {
       // The next assignable button is the hotkey (taken from any other action that had it); B cancels, SELECT = OFF.
       if (down(B))
@@ -7855,6 +7865,7 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
     perf_frame(frameStart, hz);
   }
   pacing_end();
+  support_stop();
   sram_write(sav, &sramCopy, true);
   state_undo_clear(ss);
   const bool resumeSaved = hostSet.resume && !maxFrames && frames > 0 && state_file(resumeState, true);
@@ -8597,7 +8608,7 @@ static struct lib_host libraryHost = {.settings = HR_CONTROLLER + 1, .label = li
                                       .pickSave = pick_save_file, .version = PD_DESKTOP_VERSION, .pickCover = pick_cover_file,
                                       .pickSaveFolder = host_pick_game_save_folder, .settingsImported = lib_settings_imported,
                                       .pickPack = pick_pack_file, .pickAny = pick_any, .dirAt = lib_dir_at, .dirAdd = lib_dir_add, .dirRemove = lib_dir_remove,
-                                      .rescan = lib_rescan, .run = busy_run, .progress = busy_progress};
+                                      .rescan = lib_rescan, .run = busy_run, .progress = busy_progress, .openUrl = open_url, .restart = lib_settings_imported};
 
 /* The game list's source: the ROM folder (or LocalState's roms), then POCKET_ROM_DIRS. */
 static int cmp(const void *a, const void *b);
@@ -9532,7 +9543,11 @@ int main(int argc, char **argv) {
   hostSet.web = false; // never on the Switch: it stays offline (docs/plans/switch-port.md)
 #endif
   set_paths();
+#ifndef PD_SWITCH // it stays offline
+  update_init(selfExe, PD_DESKTOP_VERSION);
+#endif
   library_set_exe(selfExe, root); // ADD TO DESKTOP's and ADD TO STEAM's shortcuts
+  support_open(root);
   library_data_dir(root, savesDir); // MY LOOK's pictures, for a game started on its own too
   pd_mkdir(romsDir);
   pd_mkdir(savesDir);
@@ -9541,6 +9556,11 @@ int main(int argc, char **argv) {
   pd_mkdir(path);
   // The session's log (DATA/logs/), the crash note, SEND A BUG REPORT (bug_report.h); nothing is sent by itself.
   pd_bug_init(root, savesDir, POCKET_VERSION, POCKET_BUILD);
+  if (getenv("POCKET_TEST_CRASH") && !strcmp(getenv("POCKET_TEST_CRASH"), "2")) { // the same, through a null pointer's call
+    fprintf(stderr, "POCKET_TEST_CRASH: calling nothing on purpose\n");
+    void (*volatile nothing)(void) = NULL;
+    nothing();
+  }
   if (getenv("POCKET_TEST_CRASH") && !strcmp(getenv("POCKET_TEST_CRASH"), "1")) { // linux/test_bug_report.py
     fprintf(stderr, "POCKET_TEST_CRASH: crashing on purpose\n");
     volatile int *nowhere = NULL;
@@ -10025,6 +10045,9 @@ int main(int argc, char **argv) {
     }
     library_close();
     library_textures_free();
+#ifndef PD_SWITCH
+    update_close();
+#endif
   }
 #ifdef PD_SWITCH
   pd_switch_exit_watch(true); // every save is on the card: from here the closing down is watched

@@ -98,6 +98,8 @@ data class PartyMonLayout(
     /** A plaintext box's attacks are bit fields ([plainAttacks]): SoulGold v1.2.1's four 11-bit moves at bits 0, 16, 32
      * and 43 (move 4 across the third and fourth u16), and the PP four 7-bit fields of the u32 after them. */
     val packedAttacks: Boolean = false,
+    /** Misc's first byte is Pokérus'. False: the place it was met takes both bytes there, and Pokérus isn't read. */
+    val pokerusByte: Boolean = true,
 )
 
 val VANILLA_PARTY_MON = PartyMonLayout()
@@ -145,6 +147,9 @@ val ELITE_REDUX_PARTY_MON = PartyMonLayout(
  * (the save's Crobat is Adamant by its stats; the XOR would make it Lonely).
  */
 val TEAM_ROCKET_PARTY_MON = PartyMonLayout(flags = 0x12, eggMask = 0x20, natureModifier = false)
+/** v3's: the place a Pokémon was met is a u16 over the Pokérus byte (0x10A at the start: every one read as infected, a
+ * player's report on 1.7.2). */
+val TEAM_ROCKET_V3_PARTY_MON = VANILLA_PARTY_MON.copy(pokerusByte = false)
 
 /**
  * Pokémon Monomyth's struct Pokemon: vanilla's 100 bytes, substructs, order and checksum, but encrypted with a key of its
@@ -333,7 +338,7 @@ fun decodePartyMon(raw: ByteArray, off: Int, layout: PartyMonLayout = VANILLA_PA
         stats = if (layout.hasStats) monStats(raw, off, layout, evs, ivWord, sheen) else null,
         heldItem = heldItem,
         nickname = gen3Nickname(raw, off, layout, dec?.nicknameTail),
-        pokerus = dec?.pokerus ?: 0,
+        pokerus = if (layout.pokerusByte) dec?.pokerus ?: 0 else 0,
         shiny = layout.shinyBelow > 0 &&
             (shinyValue(u32(raw, off), u32(raw, off + 4)) < layout.shinyBelow) !=
             (layout.shinyModifier > 0 && raw[off + layout.shinyModifier].toInt() and 0x40 != 0),

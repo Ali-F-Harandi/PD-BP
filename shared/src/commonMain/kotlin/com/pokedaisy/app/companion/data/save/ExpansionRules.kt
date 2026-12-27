@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.data.save
 
+import com.pokedaisy.app.companion.data.EggMoves
 import com.pokedaisy.app.companion.data.Gen3Text
 import com.pokedaisy.app.companion.data.gen3ExperienceTables
 
@@ -248,6 +249,10 @@ class ExpansionGen3Rules(private val rom: RomBytes, private val t: ExpansionTabl
         }
         return out
     }
+
+    /** Its list's pointer is between the teachable list's and the evolutions' (older builds have none there). */
+    override fun eggMoves(species: Int): Set<Int>? = if (t.evolutionsOff - t.teachableOff < 8) null else
+        familyEggMoves(species, preEvolution) { s -> if (isSpecies(s)) EggMoves.list(u32a(info(s) + t.teachableOff + 4), rom::at) else emptyList() }
 
     private val regional: Set<Int> by lazy { (0 until t.regionalCount).map { u16a(t.regionalOrder + it.toLong() * t.regionalStride) }.toSet() }
     override fun inRegionalDex(species: Int): Boolean = nationalDex(species)?.let { it in regional } == true

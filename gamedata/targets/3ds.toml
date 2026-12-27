@@ -29,6 +29,7 @@ QUETZAL_PARTY_MON = '&pd_party_layout_quetzal'
 SOULGOLD_PARTY_MON = '&pd_party_layout_soulgold'
 SOULGOLD_V1_2_1_PARTY_MON = '&pd_party_layout_soulgold_v121'
 TEAM_ROCKET_PARTY_MON = '&pd_party_layout_team_rocket'
+TEAM_ROCKET_V3_PARTY_MON = '&pd_party_layout_vanilla'  # the consoles don't read Pokérus
 ROWE_PARTY_MON = '&pd_party_layout_rowe'
 ROGUE_PARTY_MON = '&pd_party_layout_rogue'
 ELITE_REDUX_PARTY_MON = '&pd_party_layout_elite_redux'

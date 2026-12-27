@@ -50,7 +50,7 @@ label = "DEX"
 says = "The game's own Pokédex, filled in by your save, with where each Pokémon lives and how it evolves."
 systems = ["gb", "gba", "ds", "3ds"]
 manual = "dex.md"
-new = ["SUMMARY_DEX"]
+new = ["SUMMARY_DEX", "DEX_EGG_MOVES"]
 tab = "Dex"
 [feature.on]
 android = "yes"
@@ -318,7 +318,7 @@ says = "Keeps score of a run: one catch per area, a faint is final."
 systems = ["gb", "gba", "ds", "3ds"]
 manual = "nuzlocke.md"
 labels = ["NUZLOCKE"]
-new = ["NUZLOCKE", "IOS_NUZLOCKE"]
+new = ["NUZLOCKE", "IOS_NUZLOCKE", "NUZLOCKE_REPORT"]
 flag = { app = "nuzlockeSupported", core = "nuzlockeSupported" }
 without = ["Emerald Rogue"]
 others = "yes"
@@ -2155,24 +2155,24 @@ ds-dsperate = "no"
 id = "journey"
 group = "saves"
 label = "JOURNEY"
-says = "Bosses beaten, Day Care, roaming Pokémon and Hall of Fame in a save."
+says = "Bosses beaten, items picked up, Day Care, roaming Pokémon and Hall of Fame in a save."
 systems = ["gb", "gba", "ds", "3ds"]
 manual = "save-trade.md#journey"
 games = ["gen1", "gen2", "gba", "Diamond / Pearl", "gen4", "gen5", "3ds"]
 others = "no"
-new = ["SAVE_JOURNEY"]
+new = ["SAVE_JOURNEY", "SAVE_PICKUPS"]
 [feature.on]
 android = [
     { since = "1.7.3", systems = ["gb", "gba", "ds"] },
     { since = "1.7.3", state = "part", systems = ["3ds"], note = "Day Care and Hall of Fame only, in X, Y, Omega Ruby and Alpha Sapphire." },
 ]
 ios = { since = "1.7.3", systems = ["gb", "gba", "ds"] }
-desktop = "no"
-homebrew = "no"
+desktop = { since = "1.7.3", systems = ["gb", "gba"] }
+ds-melonds = "1.7.3"
+ds-dsperate = "1.7.3"
+homebrew = { since = "1.7.3", systems = ["gb", "gba"] }
+vita = { since = "1.7.3", systems = ["gb", "gba"] }
 desktop-3ds = "no"
-ds-melonds = "no"
-ds-dsperate = "no"
-vita = "no"
 
 [[feature]]
 id = "memory-link"
@@ -2207,12 +2207,12 @@ android = [
     { since = "1.7.3", state = "part", systems = ["3ds"], note = "Sun, Moon, Ultra Sun and Ultra Moon Pokémon can be copied and checked, not changed." },
 ]
 ios = { since = "1.7.3", systems = ["gb", "gba", "ds"] }
-desktop = "no"
-homebrew = "no"
+desktop = { since = "1.7.3", systems = ["gb", "gba"] }
+ds-melonds = "1.7.3"
+ds-dsperate = "1.7.3"
+homebrew = { since = "1.7.3", state = "part", systems = ["gb", "gba"], note = "CHECK only: there's no clipboard here to copy to or paste from." }
+vita = { since = "1.7.3", state = "part", systems = ["gb", "gba"], note = "CHECK only: there's no clipboard here to copy to or paste from." }
 desktop-3ds = "no"
-ds-melonds = "no"
-ds-dsperate = "no"
-vita = "no"
 
 [[feature]]
 id = "save-view"
@@ -2858,4 +2858,4 @@ new = ["COOP", "IOS_COOP", "CLOUD_SYNC", "CLOUD_COVERS", "CLOUD_LIVE_VIEW", "PC_
 [[not-feature]]
 why = "The app's own housekeeping: setup, folders, sound, reports, updates"
 labels = ["FOLDERS", "SETTINGS FILE", "RUN SETUP", "TIPS", "CRASH REPORTS", "DETAILED LOG", "LICENSES", "VERSION", "BETA UPDATES", "DISCORD", "SEND A BUG REPORT", "LANGUAGE", "HELP", "GAME VOLUME", "MUTE GAME", "AUDIO EFFECTS"]
-new = ["FIND_NEW_GAMES", "BETA_UPDATES", "BUG_REPORTS", "DETAILED_LOG", "DISCORD", "ROMS_FOLDERS", "SAVE_BACKUPS", "BACKUPS_WHILE_PLAYING", "NAMED_BACKUPS", "EXPORT_SAVE", "TIPS", "GAME_VOLUME", "AUDIO_EFFECTS", "LIGHT_COMPANION", "IOS_TIPS", "IOS_CRASH_REPORTS", "IOS_GAME_PICKER", "IOS_GAME_OPTIONS", "IOS_GAMEPLAY_MODIFIERS", "IPAD_PLAYBACK", "IPAD_RESUME", "IPAD_STATES"]
+new = ["FIND_NEW_GAMES", "BETA_UPDATES", "BUG_REPORTS", "DETAILED_LOG", "DISCORD", "ROMS_FOLDERS", "SAVE_BACKUPS", "BACKUPS_WHILE_PLAYING", "NAMED_BACKUPS", "EXPORT_SAVE", "TIPS", "GAME_VOLUME", "AUDIO_EFFECTS", "LIGHT_COMPANION", "IOS_TIPS", "IOS_CRASH_REPORTS", "IOS_UPDATES", "IOS_GAME_PICKER", "IOS_GAME_OPTIONS", "IOS_GAMEPLAY_MODIFIERS", "IPAD_PLAYBACK", "IPAD_RESUME", "IPAD_STATES"]

@@ -3173,10 +3173,17 @@ internal class AudioReserve {
  * 1.5%), and the ticks' jitter averages out. A middle more than [NEAR] off the period whose ticks agree with each other
  * is a new rate (60 <-> 120, 90 <-> 120, down to 30 Hz), taken at once, ~7 ticks after the switch. (A 25 ms cap tried before hid a
  * real drop to 30 Hz, and left 90 <-> 120 Hz switches between the average's band and the snap's.)
+ *
+ * A screen whose drawing takes two refreshes for a while (EXPAND on a 120 Hz Retroid Pocket Duo) ticks as a 60 Hz one and
+ * is followed there. The mix of one and two refreshes after it agrees on nothing, and stayed at 60 Hz: a game frame per
+ * tick, up to 100 a second (1.7.3-beta.1). So ticks quicker than the period go back to the last rate that held ([held]).
  */
 internal class RefreshRateFilter {
     var period = 0.0
         private set
+    /** The last rate the ticks kept for [HELD_TICKS]; [steady] counts the ones that agree with the period now. */
+    private var held = 0.0
+    private var steady = 0
     private val recent = LongArray(WINDOW)
     private val sorted = LongArray(WINDOW)
     private var count = 0
@@ -3200,8 +3207,11 @@ internal class RefreshRateFilter {
             kotlin.math.abs(m / p - 1.0) <= NEAR -> p + (m - p) * EMA
             // Off the period: a new rate once the middle of the window agrees on one, else a change still under way.
             sorted[hi - 1] < sorted[lo] * (1 + NEAR) -> m
+            m < p * (1 - NEAR) && held > 0.0 && held < p * (1 - NEAR) -> held
             else -> p
         }
+        steady = if (kotlin.math.abs(d / period - 1.0) <= NEAR) steady + 1 else 0
+        if (steady >= HELD_TICKS) held = period
         return period
     }
 
@@ -3214,6 +3224,8 @@ internal class RefreshRateFilter {
         /** A median further than this from the period is another rate (90 vs 120 Hz is 1.33x). */
         const val NEAR = 0.12
         const val EMA = 0.05
+        /** Ticks in a row that make a rate the screen's own: half a second to a second. */
+        const val HELD_TICKS = 60
     }
 }
 

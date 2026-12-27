@@ -125,6 +125,10 @@ class Gen4GuideTest {
         val ball = route29.single { it.kind == AreaKind.ITEM && it.flag == 0x439 }
         assertEquals(17, ball.id)
         assertTrue(route29.any { it.kind == AreaKind.HIDDEN && it.id == 92 })   // NUGGET
+        // By the entry's index, not its place in the table: FLAG_HIDDENITEM_R30_POTION and FLAG_HIDDENITEM_T23_FULL_HEAL.
+        val hidden = allAreaThings(GuideId.HEARTGOLD).values.flatten().filter { it.kind == AreaKind.HIDDEN }
+        assertEquals(setOf(17), hidden.filter { it.flag == 802 }.map { it.id }.toSet())
+        assertEquals(setOf(27), hidden.filter { it.flag == 806 }.map { it.id }.toSet())
         val p = heartGold()
         assertFalse(route29.any { p.flag(it.flag) })
         assertTrue(p.flag(0x442))   // one of the balls it did pick up

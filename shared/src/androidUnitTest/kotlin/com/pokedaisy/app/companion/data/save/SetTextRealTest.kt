@@ -26,8 +26,31 @@ class SetTextRealTest {
 
     private class Seen(var mons: Int = 0, var odd: Int = 0, val wrong: MutableList<String> = ArrayList())
 
-    private fun sweep(name: String, e: MonSaveEditor): Seen {
+    /** SET_TEXT_OUT: a folder for what the text, CHECK and a set pasted on it say of every Pokémon, for 3ds/test/set_text_test.c to compare. */
+    private val out = System.getenv("SET_TEXT_OUT")?.let(::File)
+
+    private fun dump(e: MonSaveEditor, at: MonRef, mon: SaveMon, text: String): String {
+        val g = e.data.game
+        val place = when (at) { is MonRef.Party -> -1 - at.index; is MonRef.Pc -> at.at.box * 30 + at.at.slot }
+        val r = MonCheck.check(e, at)!!
+        val ability = if (g.traits.ability) g.abilities(mon).lastOrNull()?.let { SetNames.ability(g, it) } else null
+        val set = "Testy (${SetNames.species(g, mon.species)}) (F) @ Leftovers\n" + (ability?.let { "Ability: $it\n" } ?: "") +
+            "Level: 100\nShiny: Yes\nHappiness: 12\nEVs: 252 Atk / 4 SpD / 252 Spe\nJolly Nature\nIVs: 30 HP / 0 Atk\n- Protect\n- Toxic\n- Hidden Power [Ice]\n- Surf\n"
+        val plan = SetPaste.plan(e, at, set)
+        return buildString {
+            append("@@ $place\n$text%%\n")
+            for (f in r.findings.sortedByDescending { it.state }) append(when (f.state) { MonCheck.State.OK -> "-"; MonCheck.State.ODD -> "?"; else -> "!" }).append(" ${f.text}\n")
+            r.notCovered.forEach { append("- $it\n") }
+            append("&&\n$set&&\n")
+            plan.changes.forEach { append("+ ${it.label}: ${it.text}\n") }
+            plan.refused.forEach { append("x ${it.label}: ${it.text}\n") }
+            plan.notes.forEach { append("n $it\n") }
+        }
+    }
+
+    private fun sweep(name: String, e: MonSaveEditor, sav: File? = null, rom: File? = null): Seen {
         val seen = Seen()
+        val dumped = StringBuilder()
         val d = e.data
         val all = (0 until d.partyCount).map { MonRef.Party(it) } +
             (0 until d.boxCount).flatMap { b -> (0 until d.game.traits.boxSlots).map { MonRef.Pc(BoxSlot(b, it)) } }
@@ -39,10 +62,12 @@ class SetTextRealTest {
             assertEquals("$name\n$text", 1, SetText.parse(text).size)
             val plan = SetPaste.plan(e, at, text)
             assertTrue("$name\n$text\n${(plan.refused + plan.changes).map { it.label + ": " + it.text }}", plan.refused.isEmpty() && plan.changes.isEmpty())
+            if (out != null && sav != null) dumped.append(dump(e, at, mon, text))
             val r = MonCheck.check(e, at)!!
             if (r.worst == MonCheck.State.ODD) seen.odd++
             if (r.worst == MonCheck.State.WRONG) seen.wrong += "$name ${d.game.speciesName(mon.species)} Lv$level: ${r.findings.filter { it.state == MonCheck.State.WRONG }.map { it.text }}"
         }
+        if (out != null && sav != null && rom != null) File(out, "$name.txt").writeText("${sav.path}\n${rom.path}\n$dumped")
         println("$name: ${seen.mons} copied and pasted back, ${seen.odd} with a ? line, ${seen.wrong.size} with a ! line")
         seen.wrong.take(5).forEach { println("  $it") }
         return seen
@@ -57,7 +82,7 @@ class SetTextRealTest {
             val cart = GbCart.forSha1(MessageDigest.getInstance("SHA-1").digest(rom).joinToString("") { "%02x".format(it) }) ?: continue
             val sav = File(played, f.nameWithoutExtension + ".sav").takeIf { it.isFile } ?: continue
             val save = (GbSaveFile.parse(sav.readBytes(), cart.layout) as? GbSaveFile.Parsed.Ok)?.save ?: continue
-            wrong += sweep(cart.name, GbSaveEditor(save, GbGameData.read(cart, rom)!!)).wrong
+            wrong += sweep(cart.name, GbSaveEditor(save, GbGameData.read(cart, rom)!!), sav, f).wrong
             n++
         }
         assumeTrue("no Game Boy saves", n > 0)
@@ -75,7 +100,7 @@ class SetTextRealTest {
             val sav = dirs.flatMap { d -> listOf("sav", "srm").map { File(d, "${rom.nameWithoutExtension}.$it") } }.firstOrNull { it.isFile } ?: continue
             val rules = Gen3SaveReader.rulesFor(reader, format, rom.path)
             val ready = Gen3SaveReader.open(sav.absolutePath.toPath(), format, rules) as? Gen3SaveReader.Result.Ready ?: continue
-            val seen = sweep(rom.nameWithoutExtension, Gen3SaveEditor(ready.save))
+            val seen = sweep(rom.nameWithoutExtension, Gen3SaveEditor(ready.save), sav.takeIf { format.retail }, rom)
             if (format.retail) wrong += seen.wrong
             n++
         }
@@ -95,7 +120,7 @@ class SetTextRealTest {
                 val e: MonSaveEditor = (Gen4SaveFile.parse(bytes) as? Gen4SaveFile.Parsed.Ok)?.let { s -> NdsArt.readSaveTables(rom.path.toPath())?.let { Gen4SaveEditor(s.save, it) } }
                     ?: (Gen5SaveFile.parse(bytes) as? Gen5SaveFile.Parsed.Ok)?.let { s -> NdsArt.readGen5SaveTables(rom.path.toPath())?.let { Gen5SaveEditor(s.save, it) } }
                     ?: continue
-                val seen = sweep("${rom.nameWithoutExtension} (${sav.parentFile.name})", e)
+                val seen = sweep("${rom.nameWithoutExtension} (${sav.parentFile.name})", e, sav, rom)
                 // One of the Black 2 saves holds a Pokémon with an ability its species never has: the check has to say so.
                 if (sav.name == "Pokemon Black 2 Save 2.sav") assertEquals(seen.wrong.toString(), 1, seen.wrong.size) else wrong += seen.wrong
                 n++

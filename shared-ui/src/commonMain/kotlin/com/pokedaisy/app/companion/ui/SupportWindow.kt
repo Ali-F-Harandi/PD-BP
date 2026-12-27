@@ -153,7 +153,7 @@ private fun SiteTile(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.then(frame).padding(horizontal = u * 8, vertical = u * 5)) {
             mark(Modifier.size(cell * 16))
             Spacer(Modifier.width(u * 8))
-            GbaText(site.label, OptionColors.value, OptionColors.valueShadow, m)
+            GbaText(site.label, OptionColors.label, OptionColors.labelShadow, m)
         }
     } else {
         Column(
@@ -162,9 +162,10 @@ private fun SiteTile(
         ) {
             mark(Modifier.size(cell * if (compact) 18 else 26))
             Spacer(Modifier.height(u * 5))
+            // The label colour: the value one (gold in some looks) barely reads on a tile's grey.
             // A tight tile: the short name, its letters narrowed before they shrink.
-            if (compact) FittedGbaText(site.shortLabel, OptionColors.value, OptionColors.valueShadow, m)
-            else GbaText(site.label, OptionColors.value, OptionColors.valueShadow, m)
+            if (compact) FittedGbaText(site.shortLabel, OptionColors.label, OptionColors.labelShadow, m)
+            else GbaText(site.label, OptionColors.label, OptionColors.labelShadow, m)
         }
     }
 }

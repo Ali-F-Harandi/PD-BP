@@ -32,6 +32,15 @@ elif [[ "$tag" != *-* ]]; then
         || { echo "firebase.json's /downloads/latest/ and /releases/latest don't point at $tag: move them before tagging"; exit 1; }
 fi
 
+# The updater's list of the files, signed on the owner's machine (scripts/sign_update.py): without it a computer or a 3DS only
+# points at the release's page. A list that doesn't match the files stops here.
+if grep -q '0x' ../3ds/core/pd_update_keys.h; then
+    if [ -f "release-files/$tag/pokedaisy-update.sig" ]; then
+        python3 ../scripts/sign_update.py --check "$tag"
+    elif ls "release-files/$tag" | grep -Eq '(windows-x86_64|macos)\.zip|pokedaisy-linux-|\.3dsx$|\.cia$'; then
+        echo "no signed update list in release-files/$tag: run python3 scripts/sign_update.py $tag first"; exit 1
+    fi
+fi
 node scripts/release-files.mjs "$tag" --upload
 npm test
 ../scripts/ci/build_site.sh # a beta: the public release's games, with the beta's tagged BETA
@@ -47,6 +56,9 @@ if [ -f "$HOME/.config/pokedaisy/cloudflare.env" ]; then
         echo "Cloudflare's cache cleared"
     fi
 fi
+
+# Last, once the site has the release: the 3DS's copy of the updates list, over plain http (its own HTTPS can't reach the site).
+node scripts/updates-list.mjs --upload
 
 fi # --release-only
 

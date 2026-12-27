@@ -7410,6 +7410,7 @@ val NATIVE_TEAM_ROCKET_V3 = NATIVE_EMERALD.copy(
     playerParty = 0x020395C8L,
     playerPartyCount = 0x02039369L,
     enemyParty = 0x02039370L,
+    partyMonLayout = TEAM_ROCKET_V3_PARTY_MON,
     gMain = 0x03005CCCL,
     saveBlock1Ptr = 0x030040F0L,
     saveBlock2Ptr = 0x030040ECL,

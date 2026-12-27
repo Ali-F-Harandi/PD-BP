@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.data.save
 
+import com.pokedaisy.app.companion.data.AreaKind
 import com.pokedaisy.app.companion.data.Boss
 import com.pokedaisy.app.companion.data.CR_BADGE_FLAG
 import com.pokedaisy.app.companion.data.G1_BADGE_FLAG
@@ -10,12 +11,20 @@ import com.pokedaisy.app.companion.data.GuideId
 import com.pokedaisy.app.companion.data.SaveBank
 import com.pokedaisy.app.companion.data.SaveProgress
 import com.pokedaisy.app.companion.data.gameGuide
+import com.pokedaisy.app.companion.data.hgHeaderPlaces
+import com.pokedaisy.app.companion.data.mapPlaceIdsPlatinum
+import com.pokedaisy.app.companion.data.mapPlacesHeartGold
+import com.pokedaisy.app.companion.data.mapPlacesPlatinum
+import com.pokedaisy.app.companion.data.mapSecData
+import com.pokedaisy.app.companion.data.mapSecDataEmerald
+import com.pokedaisy.app.companion.data.retailAreaThings
 import com.pokedaisy.app.companion.i18n.tr
 
 /**
  * The SAVE EDITOR's JOURNEY page: what a save remembers of the way so far, read from an editor's working blocks. The bosses
  * beaten (the GUIDE's own list against the save's flags), the Pokémon met once, the Day Care, the ones roaming and the Hall
- * of Fame. Read only but for [bringBack], which does what the game's own Hall of Fame script does and nothing more.
+ * of Fame. Read only but for [bringBack] (what the game's own Hall of Fame script does, or a beaten one there again) and
+ * [putBack] (an item there to pick up again): the short list the user allowed (2026-12-26), whose flags no story script reads.
  *
  * A part is null where the game has none, or where its place in the save was never checked ([DayCares] of Gen 7, Gen 5's and
  * Gen 6's roaming Pokémon), so the page leaves it out instead of saying "none".
@@ -27,6 +36,7 @@ class SaveJourney(
     val roaming: List<Roaming>?,
     /** The newest first. */
     val fame: List<FameTeam>?,
+    val pickups: List<Pickup>? = null,
 ) {
     /** [title] and [where] in the GUIDE's English. */
     class BossDone(val title: String, val where: String, val done: Boolean)
@@ -35,13 +45,19 @@ class SaveJourney(
         /** Not caught, and still there to be met (or not yet). */
         NOT_YET,
         CAUGHT,
-        /** Fought: the game doesn't tell a caught one from a beaten one, and it never comes back. */
+        /** Fought: the game doesn't tell a caught one from a beaten one, and never brings it back itself. */
         FOUGHT,
         /** Beaten or run from, not caught: it's there again after the next win at the League. */
         GONE,
     }
 
     class MetOnce(val id: OneTime, val name: String, val state: Met, /** [bringBack] can have it back now. */ val canReturn: Boolean)
+
+    /**
+     * An item lying somewhere (or [hidden]) that the save remembers as [taken]. [place]: its area, [where]: the map in it
+     * ("" the area's own), both in the GUIDE's English. A key item, an HM or one whose flag a script asks about is no part of the list.
+     */
+    class Pickup(val flag: Int, val item: Int, val name: String, val quantity: Int, val place: String, val where: String, val hidden: Boolean, val taken: Boolean)
 
     /** [level] when it was left, [levelNow] with the experience of its steps. */
     class DayCareMon(val mon: SaveMon, val level: Int, val levelNow: Int)
@@ -57,21 +73,32 @@ class SaveJourney(
     /** The [number]th win (0: not known); [date] as year, month, day where the game keeps it. */
     class FameTeam(val number: Int, val date: Triple<Int, Int, Int>?, val mons: List<FameMon>)
 
-    val isEmpty: Boolean get() = bosses == null && once == null && dayCares == null && roaming == null && fame == null
+    val isEmpty: Boolean get() = bosses == null && once == null && dayCares == null && roaming == null && fame == null && pickups == null
 
     companion object {
         /** [editor]'s save as it stands, or null for one this page can't read (a ROM hack that moved its save). */
         fun read(editor: MonSaveEditor): SaveJourney? = JourneyReader.of(editor)?.read()?.takeIf { !it.isEmpty }
 
         /**
-         * Puts a [Met.GONE] Pokémon back where it's met, as entering the Hall of Fame does. Refused where that script wouldn't:
-         * before the first win at the League, or for one caught.
+         * Puts a [Met.GONE] Pokémon back where it's met, as entering the Hall of Fame does: refused where that script wouldn't
+         * (before the first win at the League, or for one caught). A [Met.FOUGHT] one the game never brings back comes back
+         * too when the Pokédex says it was never caught ([OneTime.Flags.again]).
          */
         fun bringBack(editor: MonSaveEditor, id: OneTime) {
             val r = JourneyReader.of(editor)
             val met = r?.once()?.firstOrNull { it.id == id }
             if (r == null || met?.canReturn != true) throw SaveEditRefused(tr("The game wouldn't bring it back now"))
             r.clearFlags(id.returnFlags(r.layoutKey))
+        }
+
+        /** The items lying around this save's game, or null for a game without the list. */
+        fun pickups(editor: MonSaveEditor): List<Pickup>? = JourneyReader.of(editor)?.pickups()
+
+        /** The item of [flag] lies where it was picked up again. Refused for a flag that's none of [pickups], or not taken. */
+        fun putBack(editor: MonSaveEditor, flag: Int) {
+            val r = JourneyReader.of(editor)
+            if (r?.pickups()?.firstOrNull { it.flag == flag }?.taken != true) throw SaveEditRefused(tr("It hasn't been picked up"))
+            r.clearFlags(listOf(flag))
         }
     }
 }
@@ -82,38 +109,43 @@ class SaveJourney(
  */
 enum class OneTime(
     /** The species as Gen 3 numbers it; [other]: the second one it may be. */
-    private val gen3: Int, private val national: Int, private val other: Int, private val flags: Map<String, Flags>,
+    internal val gen3: Int, private val national: Int, internal val other: Int, private val flags: Map<String, Flags>,
 ) {
-    MEWTWO(150, 150, 0, mapOf(FRLG to Flags(fought = 0x2BC), JOHTO to Flags(0x16B, 0x305))),
+    MEWTWO(150, 150, 0, mapOf(FRLG to Flags(fought = 0x2BC, again = true), JOHTO to Flags(0x16B, 0x305))),
     MEW(151, 151, 0, mapOf(EMERALD to Flags(0x1CA, 0x1C7))),
-    ARTICUNO(144, 144, 0, mapOf(FRLG to Flags(fought = 0x2BE), JOHTO to Flags(0x16C, 0x306))),
-    ZAPDOS(145, 145, 0, mapOf(FRLG to Flags(fought = 0x2BF),
+    ARTICUNO(144, 144, 0, mapOf(FRLG to Flags(fought = 0x2BE, again = true), JOHTO to Flags(0x16C, 0x306))),
+    ZAPDOS(145, 145, 0, mapOf(FRLG to Flags(fought = 0x2BF, again = true),
         // Behind the last Kanto badge: hidden until then, which isn't being gone.
         JOHTO to Flags(0x14A, 0x297, needs = { it.flag(GEN4_BADGE_FLAG + 15) }))),
-    MOLTRES(146, 146, 0, mapOf(FRLG to Flags(fought = 0x2BD), JOHTO to Flags(0x16D, 0x307))),
+    MOLTRES(146, 146, 0, mapOf(FRLG to Flags(fought = 0x2BD, again = true), JOHTO to Flags(0x16D, 0x307))),
     LUGIA(249, 249, 0, mapOf(EMERALD to Flags(0x91, 0x1DD), FRLG to Flags(0x2F2, 0x2F5), JOHTO to Flags(0x117, 0x243))),
     HO_OH(250, 250, 0, mapOf(EMERALD to Flags(0x92, 0x1DC), FRLG to Flags(0x2F3, 0x2F6), JOHTO to Flags(0x116, 0x242))),
     // Met on the road first (FLAG_SNORLAX_MEET, VAR_SCENE_ROUTE_25 at 3); the place it's hidden in is only the second meeting's.
     SNORLAX(143, 143, 0, mapOf(JOHTO to Flags(0x173, 0x31B, needs = { it.flag(0xF9) }))),
     SUICUNE(245, 245, 0, mapOf(JOHTO to Flags(0x175, 0x30E, needs = { it.variable(0x4089) == 3 }))),
-    SUDOWOODO(185, 185, 0, mapOf(EMERALD to Flags(fought = 0x1C6), JOHTO to Flags(0x169, 0x1C2))),
+    SUDOWOODO(185, 185, 0, mapOf(EMERALD to Flags(fought = 0x1C6, again = true), JOHTO to Flags(0x169, 0x1C2))),
     RED_GYARADOS(130, 130, 0, mapOf(JOHTO to Flags(0x16A, 0x1E3))),
-    REGIROCK(401, 377, 0, mapOf(EMERALD to Flags(fought = 0x1BB))),
-    REGICE(402, 378, 0, mapOf(EMERALD to Flags(fought = 0x1BC))),
-    REGISTEEL(403, 379, 0, mapOf(EMERALD to Flags(fought = 0x1BD))),
+    REGIROCK(401, 377, 0, mapOf(EMERALD to Flags(fought = 0x1BB, again = true))),
+    REGICE(402, 378, 0, mapOf(EMERALD to Flags(fought = 0x1BC, again = true))),
+    REGISTEEL(403, 379, 0, mapOf(EMERALD to Flags(fought = 0x1BD, again = true))),
     KYOGRE(404, 382, 0, mapOf(EMERALD to Flags(fought = 0x1BE))),
     GROUDON(405, 383, 0, mapOf(EMERALD to Flags(fought = 0x1BF))),
-    RAYQUAZA(406, 384, 0, mapOf(EMERALD to Flags(fought = 0x1C0))),
+    RAYQUAZA(406, 384, 0, mapOf(EMERALD to Flags(fought = 0x1C0, again = true))),
     // Southern Island has whichever of the two isn't roaming.
     LATI(407, 380, 408, mapOf(EMERALD to Flags(0x1C9, 0x1C8))),
     DEOXYS(410, 386, 0, mapOf(EMERALD to Flags(0x1AD, 0x1AC), FRLG to Flags(0x2E4, 0x2F7))),
     ;
 
-    /** [caught], and [gone]: the flag the Hall of Fame's script clears. Or [fought] alone. [needs]: when [gone] means that. */
-    internal class Flags(val caught: Int = -1, val gone: Int = -1, val fought: Int = -1, val needs: (SaveProgress) -> Boolean = { true })
+    /**
+     * [caught], and [gone]: the flag the Hall of Fame's script clears. Or [fought] alone, [again]: its map puts the Pokémon
+     * there on every visit while that flag is clear, and nothing else reads it (Kyogre's and Groudon's do more). [needs]: when
+     * [gone] means that.
+     */
+    internal class Flags(val caught: Int = -1, val gone: Int = -1, val fought: Int = -1, val again: Boolean = false, val needs: (SaveProgress) -> Boolean = { true })
 
     internal fun flags(layout: String): Flags? = flags[layout]
-    internal fun returnFlags(layout: String): List<Int> = listOfNotNull(flags[layout]?.gone?.takeIf { it >= 0 })
+    internal fun returnFlags(layout: String): List<Int> = listOfNotNull(flags[layout]?.let { if (it.again) it.fought else it.gone }?.takeIf { it >= 0 })
+    internal val nationalId: Int get() = national
 
     internal fun name(layout: String, game: SaveGameData): String {
         fun of(id: Int) = game.speciesName(id) ?: "?"
@@ -122,10 +154,16 @@ enum class OneTime(
 }
 
 /** Where the GUIDE's lists put the first League, Gen 1's second (its rematch has a name of its own). */
-private val LEAGUE = setOf("POKéMON LEAGUE", "INDIGO PLATEAU")
-private const val EMERALD = "emerald"
-private const val FRLG = "frlg"
-private const val JOHTO = "johto"
+internal val LEAGUE = setOf("POKéMON LEAGUE", "INDIGO PLATEAU")
+/** Items whose flag somebody asks about: the man on Route 116 his glasses, the Trick House its Nugget. */
+internal val ASKED_ABOUT = mapOf(GuideId.EMERALD to setOf(501, 596), GuideId.RUBY to setOf(601, 696))
+internal val HG_PLACES: Map<Int, String> by lazy { placesById(hgHeaderPlaces, mapPlacesHeartGold) }
+internal val PT_PLACES: Map<Int, String> by lazy { placesById(mapPlaceIdsPlatinum, mapPlacesPlatinum) }
+private fun placesById(ids: Map<Int, Int>, names: Map<Int, String>) =
+    ids.entries.mapNotNull { (header, place) -> names[header]?.let { place to it } }.toMap()
+internal const val EMERALD = "emerald"
+internal const val FRLG = "frlg"
+internal const val JOHTO = "johto"
 
 private fun u8(b: ByteArray, o: Int): Int = b[o].toInt() and 0xFF
 
@@ -146,7 +184,25 @@ private abstract class JourneyReader(protected val editor: MonSaveEditor) {
     /** Where flag 0 is: (the snapshot's part, the offset in it). */
     protected open val flagsAt: Pair<Int, Int>? get() = null
 
-    fun read() = SaveJourney(bosses(), once(), dayCares(), roaming(), fame())
+    /** The game whose items [pickups] lists: one whose every item flag was checked against its scripts. */
+    protected open val itemsOf: GuideId? get() = null
+    /** Whether [item] is one of those the list leaves out: a key item, an HM, or one this game's bag doesn't know. */
+    protected open fun keyItem(item: Int): Boolean = true
+    protected open fun placeName(guide: GuideId, section: Int): String? = null
+
+    fun read() = SaveJourney(bosses(), once(), dayCares(), roaming(), fame(), pickups())
+
+    fun pickups(): List<SaveJourney.Pickup>? {
+        val g = itemsOf ?: return null
+        val p = progress() ?: return null
+        return retailAreaThings(g).flatMap { (sec, things) -> things.map { sec to it } }
+            .filter { (_, t) -> (t.kind == AreaKind.ITEM || t.kind == AreaKind.HIDDEN) && t.flag > 0 && t.flag !in ASKED_ABOUT[g].orEmpty() && !keyItem(t.id) }
+            .distinctBy { it.second.flag }   // a map with two versions lists its ball twice
+            .mapNotNull { (sec, t) ->
+                val name = game.itemName(t.id) ?: return@mapNotNull null
+                SaveJourney.Pickup(t.flag, t.id, name, t.qty, placeName(g, sec) ?: "?", t.where, t.kind == AreaKind.HIDDEN, p.flag(t.flag))
+            }.takeIf { it.isNotEmpty() }
+    }
 
     private fun bosses(): List<SaveJourney.BossDone>? {
         val p = progress() ?: return null
@@ -168,7 +224,12 @@ private abstract class JourneyReader(protected val editor: MonSaveEditor) {
                 p.flag(f.gone) && f.needs(p) && (layoutKey != JOHTO || cleared(p)) -> SaveJourney.Met.GONE
                 else -> SaveJourney.Met.NOT_YET
             }
-            SaveJourney.MetOnce(id, id.name(layoutKey, game), state, state == SaveJourney.Met.GONE && cleared(p))
+            val back = when (state) {
+                SaveJourney.Met.GONE -> cleared(p)
+                SaveJourney.Met.FOUGHT -> f.again && !MissingDex.caught(editor, id.nationalId)
+                else -> false
+            }
+            SaveJourney.MetOnce(id, id.name(layoutKey, game), state, back)
         }.takeIf { it.isNotEmpty() }
     }
 
@@ -225,6 +286,9 @@ private class Gen3Journey(private val e: Gen3SaveEditor) : JourneyReader(e) {
     override val layoutKey get() = if (!ownScripts) "" else if (emerald) EMERALD else if (frlg) FRLG else ""
     override val guide get() = if (!ownScripts) null else if (emerald) GuideId.EMERALD else if (frlg) GuideId.FIRERED else GuideId.RUBY
     override val flagsAt get() = 1 to f.flagsOff
+    override val itemsOf get() = guide
+    override fun keyItem(item: Int) = e.file.rules.let { r -> r.isHm(item) || r.pocketOf(item).let { it == null || it == BagPocket.KEY } }
+    override fun placeName(guide: GuideId, section: Int) = (if (frlg) mapSecData else mapSecDataEmerald)[section]?.name
     override fun progress() = SaveProgress(sb1.copyOfRange(f.flagsOff, f.flagsOff + FLAG_BYTES), sb1.copyOfRange(f.varsOff, f.varsOff + 0x200))
     /** FLAG_SYS_GAME_CLEAR. */
     override fun cleared(p: SaveProgress) = p.flag(if (emerald) 0x864 else if (frlg) 0x82C else 0x804)
@@ -306,6 +370,9 @@ private class Gen4Journey(private val e: Gen4SaveEditor) : JourneyReader(e) {
     override val layoutKey get() = if (johto && e.game.family == RETAIL) JOHTO else ""
     override val guide get() = if (e.game.family != RETAIL) null else if (johto) GuideId.HEARTGOLD else if (platinum) GuideId.PLATINUM else null
     override val flagsAt get() = 0 to vars + varCount * 2
+    override val itemsOf get() = guide
+    override fun keyItem(item: Int) = item in Gen4SaveEditor.HMS || e.game.fieldPocket(item).let { it == null || it == Gen4SaveEditor.FIELD_KEY_ITEMS }
+    override fun placeName(guide: GuideId, section: Int) = (if (johto) HG_PLACES else PT_PLACES)[section]
     override fun progress(): SaveProgress? {
         if (!johto && !platinum) return null
         val flags = vars + varCount * 2

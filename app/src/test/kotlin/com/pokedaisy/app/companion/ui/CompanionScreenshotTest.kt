@@ -297,6 +297,19 @@ open class CompanionScreenshotTest {
         }
     }
 
+    /** A Game Boy target's picture over a dark window: its white is drawn, not the window behind it. */
+    @Test fun huntCrystalDark() {
+        com.pokedaisy.app.companion.FlaggedFeatures.shinyHunt = true
+        com.pokedaisy.app.companion.ui.theme.DarkMode.override = true
+        val game = com.pokedaisy.app.companion.ShinyHunts.preview(com.pokedaisy.app.companion.data.HuntLog(listOf(
+            com.pokedaisy.app.companion.data.Hunt(id = 1, method = com.pokedaisy.app.companion.data.HuntMethod.RESETS, target = 245, targetName = "TIDEHOUND", count = 212))))
+        try { crystal("crystal", "HUNT", huntTarget = 245) } finally {
+            com.pokedaisy.app.companion.ShinyHunts.close(game)
+            com.pokedaisy.app.companion.ui.theme.DarkMode.override = null
+            com.pokedaisy.app.companion.FlaggedFeatures.shinyHunt = false
+        }
+    }
+
     private fun huntShot(h: com.pokedaisy.app.companion.data.Hunt) {
         com.pokedaisy.app.companion.FlaggedFeatures.shinyHunt = true
         // Loaded before the shot (the tab loads it off the main thread).
@@ -2171,7 +2184,7 @@ open class CompanionScreenshotTest {
     private fun crystal(fixture: String, tab: String, controls: Boolean = false, dexEntry: Int? = null, statusBar: Boolean = false,
                         clear: Boolean = false, prism: Boolean = false, gold: Boolean = false, silver: Boolean = false,
                         polished: Boolean = false, describe: Boolean = false, guidePage: String? = null,
-                        guideOpen: Pair<String, Int>? = null, legacy: Boolean = false, pokemonPictures: Boolean = false, settingsRow: String? = null, shinySlot: Int? = null, shinyFoe: Boolean = false, summaryOf: Int? = null, ambrosia: Boolean = false) {
+                        guideOpen: Pair<String, Int>? = null, legacy: Boolean = false, pokemonPictures: Boolean = false, settingsRow: String? = null, shinySlot: Int? = null, shinyFoe: Boolean = false, summaryOf: Int? = null, ambrosia: Boolean = false, huntTarget: Int? = null) {
         val game = if (ambrosia) GameKind.AMBROSIA else if (legacy) GameKind.CRYSTAL_LEGACY else if (polished) GameKind.POLISHED_CRYSTAL else if (prism) GameKind.PRISM else if (clear) GameKind.CRYSTAL_CLEAR else if (gold) GameKind.GOLD
             else if (silver) GameKind.SILVER else GameKind.CRYSTAL
         var cfg = if (ambrosia) com.pokedaisy.app.companion.data.GEN2_AMBROSIA else if (legacy) com.pokedaisy.app.companion.data.GEN2_CRYSTAL_LEGACY else if (polished) com.pokedaisy.app.companion.data.GEN2_POLISHED_CRYSTAL
@@ -2217,6 +2230,7 @@ open class CompanionScreenshotTest {
         fun warm(n: Int) = dex?.let { PokedexSource.entry(it.tables, n); PokedexSource.frontSprite(it.tables, PokedexSource.speciesFor(it.tables, n)) }
         (1..12).forEach { warm(it) }
         listOf(16, 97, 152, 161).forEach { warm(it) }
+        if (huntTarget != null) dex?.let { PokedexSource.shinyFrontSprite(it.tables, huntTarget) }
         if (guidePage != null) {
             // The guide's own icons (HERE's wild Pokémon, the bosses' teams), loaded as the app's tab would have them.
             val world = gameGuide(guideId(game, null))!!.world!!

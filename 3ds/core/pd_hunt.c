@@ -159,6 +159,12 @@ int pd_hunt_counter_reset(struct pd_hunt_counter* c) {
     const int add = c->havePending ? judge(c, &pending) : 0;
     c->battleCounted = c->battleShinyReported = false;
     c->sinceBattle = INT_MAX;
+    // Who was in the party before this load, but the try itself: read again after it, they're the save's own.
+    if (c->partyKnown && c->partyCount > 0) {
+        c->beforeCount = 0;
+        for (int i = 0; i < c->partyCount; i++)
+            if (c->partyKeys[i] != c->lastRoll) c->beforeKeys[c->beforeCount++] = c->partyKeys[i];
+    }
     c->partyKnown = false;
     c->armed = true;
     return add;
@@ -225,6 +231,10 @@ struct pd_hunt_step pd_hunt_counter_sample(struct pd_hunt_counter* c, int method
     for (int i = 0; i < partyCount; i++) keyed = keyed && party[i].key != 0;
     if (!inBattle && keyed) {
         if (c->partyKnown) {
+            // The save's own party, read after none on the title screen: not one of them is the gift (HuntCounter).
+            const bool fromNone = c->partyCount == 0;
+            bool loaded = fromNone && partyCount > 1;
+            for (int k = 0; fromNone && k < c->beforeCount; k++) loaded = loaded || c->beforeKeys[k] == party[0].key;
             for (int i = 0; i < partyCount; i++) {
                 const struct pd_hunt_mon* mon = &party[i];
                 int was = -1;
@@ -232,10 +242,11 @@ struct pd_hunt_step pd_hunt_counter_sample(struct pd_hunt_counter* c, int method
                     if (c->partyKeys[k] == mon->key) was = k;
                 const bool hatched = was >= 0 && c->partyEggs[was] && !mon->egg;
                 // A gift or a starter: only a RESETS hunt looks (else a shiny taken out of the PC would count).
-                const bool joined = method == PD_HUNT_RESETS && was < 0 && !mon->egg && c->sinceBattle > JUST_CAUGHT_SAMPLES;
+                const bool joined = method == PD_HUNT_RESETS && was < 0 && !mon->egg && !loaded &&
+                                    (c->sinceBattle > JUST_CAUGHT_SAMPLES || fromNone);
                 if (hatched && method == PD_HUNT_EGGS) step.add++;
                 if (joined) ROLLED(mon);
-                if ((hatched || joined) && mon->shiny && !step.shiny.species) step.shiny = *mon;
+                if ((hatched || (joined && !step.repeat)) && mon->shiny && !step.shiny.species) step.shiny = *mon;
             }
         }
         c->partyKnown = true;

@@ -59,41 +59,8 @@ object AppUpdater {
 
     fun isNewer(candidate: String, current: String): Boolean = compareVersions(candidate, current) > 0
 
-    /**
-     * Semantic-version order: `1.0.0-beta.1` < `1.0.0-beta.2` < `1.0.0-rc.1` < `1.0.0`
-     * < `1.0.1`. Numeric pre-release parts compare as numbers, the rest as text; a
-     * missing part counts as 0 (`1.0` == `1.0.0`). Build metadata (`+…`) is ignored.
-     */
-    fun compareVersions(a: String, b: String): Int {
-        fun split(v: String): Pair<List<Int>, List<String>> {
-            val clean = v.trim().removePrefix("v").substringBefore('+')
-            val core = clean.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
-            val pre = if ('-' in clean) clean.substringAfter('-').split('.') else emptyList()
-            return core to pre
-        }
-        val (ca, pa) = split(a)
-        val (cb, pb) = split(b)
-        for (i in 0 until maxOf(ca.size, cb.size)) {
-            val d = ca.getOrElse(i) { 0 }.compareTo(cb.getOrElse(i) { 0 })
-            if (d != 0) return d
-        }
-        // A release outranks any pre-release of the same version.
-        if (pa.isEmpty() || pb.isEmpty()) return pb.size.coerceAtMost(1) - pa.size.coerceAtMost(1)
-        for (i in 0 until maxOf(pa.size, pb.size)) {
-            val x = pa.getOrNull(i) ?: return -1
-            val y = pb.getOrNull(i) ?: return 1
-            val xn = x.toIntOrNull()
-            val yn = y.toIntOrNull()
-            val d = when {
-                xn != null && yn != null -> xn.compareTo(yn)
-                xn != null -> -1
-                yn != null -> 1
-                else -> x.compareTo(y)
-            }
-            if (d != 0) return d
-        }
-        return 0
-    }
+    /** The order every build uses ([com.pokedaisy.app.companion.UpdateList]). */
+    fun compareVersions(a: String, b: String): Int = com.pokedaisy.app.companion.UpdateList.compareVersions(a, b)
 
     /** Downloads [release]'s APK to [dest] (swapped in only once complete and the
      * size the list gave). [onProgress] gets 0..1. Blocking. */
@@ -107,6 +74,7 @@ object AppUpdater {
         }
         val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.apkSize
         var read = 0L
+        var shown = -1
         conn.inputStream.use { input ->
             tmp.outputStream().use { out ->
                 val buf = ByteArray(1 shl 16)
@@ -115,7 +83,12 @@ object AppUpdater {
                     if (n < 0) break
                     out.write(buf, 0, n)
                     read += n
-                    if (total > 0) onProgress((read.toFloat() / total).coerceIn(0f, 1f))
+                    // Once a percent: the window draws no finer.
+                    val percent = if (total > 0) (read * 100 / total).toInt() else shown
+                    if (percent != shown) {
+                        shown = percent
+                        onProgress((percent / 100f).coerceIn(0f, 1f))
+                    }
                 }
             }
         }

@@ -1363,6 +1363,7 @@ const struct pd_kit_value pd_kit_values[] = {
     { "TEAM_ROCKET_BATTLE_MON", &pd_battle_layout_team_rocket, 0 },
     { "TEAM_ROCKET_PARTY_MON", &pd_party_layout_team_rocket, 0 },
     { "TEAM_ROCKET_V3_BATTLE_MON", &pd_battle_layout_team_rocket_v3, 0 },
+    { "TEAM_ROCKET_V3_PARTY_MON", &pd_party_layout_vanilla, 0 },
     { "TMT2_BATTLE_MON", &pd_battle_layout_tmt2, 0 },
     { "UNBOUND_PC_STORAGE", &pd_pc_unbound, 0 },
     { "VANILLA_BASE_STATS", &(const struct pd_base_stats){ .stride = 28, .abilitiesOff = 0x16, .typesOff = 6 }, 0 },

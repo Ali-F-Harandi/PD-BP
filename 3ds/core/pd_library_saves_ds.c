@@ -8,10 +8,12 @@
 
 #include "pd_ds_cart.h"
 #include "pd_ds_save.h"
+#include "pd_journey.h"
 #include "pd_icon.h"
 #include "pd_library_internal.h"
 #include "pd_library_saves_gb.h"
 #include "pd_save.h"
+#include "pd_set_text.h"
 #include "pd_tables.h"
 #include "pd_tr.h"
 #include "pd_ui.h"
@@ -215,6 +217,16 @@ void lib_dsed_draw_mon(struct pd_canvas* c, int at, int x, int y, bool faded) {
     if (mon_at(at, &m)) draw_icon(c, &m, x, y, 1, faded);
 }
 
+void lib_dsed_draw_species(struct pd_canvas* c, int species, bool egg, int x, int y, int scale) {
+    if (lib_gbed_open()) {
+        lib_gbed_draw_icon(c, lib_gbed_icon(species, egg), x, y, scale, false);
+        return;
+    }
+    const uint32_t* px = icon_of(species, egg);
+    if (px) blit(c, px, x, y, scale, false);
+    else pd_draw_party_ball(c, x + (32 * scale - 20) / 2, y + (32 * scale - 20) / 2);
+}
+
 // --- edits ---
 
 const char* lib_dsed_move(int from, int to) {
@@ -308,7 +320,7 @@ bool lib_dsed_page(int at, struct lib_ds_page* out) {
     out->shiny = pd_save_is_shiny(m.pid, m.otId);
     out->ability = m.ability;
     out->otherAbility = 0;
-    bool hidden = ed.save.l.gen5 && (m.logical[32 + 0x18] & 1);
+    bool hidden = ed.save.l.gen5 && pd_ds_hidden_ability(&m);
     if (ed.cart && pd_ds_cart_abilities(ed.cart, m.species, abilities) && abilities[1] && !hidden)
         out->otherAbility = m.ability == abilities[0] ? abilities[1] : m.ability == abilities[1] ? abilities[0] : 0;
     memcpy(out->ivs, m.ivs, sizeof out->ivs);
@@ -412,6 +424,86 @@ const char* lib_dsed_flip(int at, bool gender, bool shiny, bool ability) {
     }
     return pd_ds_reroll(&ed.save, box, slot, -1, shiny ? !p.shiny : -1, gender ? (p.gender == 1 ? 0 : 1) : -1, num,
                         pd_ds_cart_gender_ratio(ed.cart, m.species), abilities, page_data(at, &d));
+}
+
+const char* lib_dsed_reroll(int at, int nature, int shiny, int gender, int ability) {
+    GB(reroll(at, nature, shiny, gender, ability));
+    struct pd_ds_species_data d;
+    struct pd_ds_mon m;
+    int box, slot, abilities[2] = { 0, 0 };
+    page_place(at, &box, &slot);
+    if (!ed.cart || !mon_at(at, &m)) return "There's no POKéMON there";
+    pd_ds_cart_abilities(ed.cart, m.species, abilities);
+    return pd_ds_reroll(&ed.save, box, slot, nature, shiny, gender, ability, pd_ds_cart_gender_ratio(ed.cart, m.species), abilities,
+                        page_data(at, &d));
+}
+
+const char* lib_dsed_item_own(int item) {
+    GB(item_own(item));
+    const char* n = pd_ds_cart_item(ed.cart, item);
+    return n && *n ? n : NULL;
+}
+
+void* lib_dsed_keep(void) {
+    GB(keep());
+    return pd_ds_keep(&ed.save);
+}
+void lib_dsed_restore(void* kept, bool put) {
+    GB_DO(restore(kept, put));
+    pd_ds_restore(&ed.save, kept, put);
+}
+
+bool lib_dsed_set_mon(int at, struct pd_set_mon* out) {
+    GB(set_mon(at, out));
+    struct pd_ds_mon m;
+    if (!ed.cart || !mon_at(at, &m)) return false;
+    memset(out, 0, sizeof *out);
+    const bool gen5 = ed.save.l.gen5, party = PD_AT_IS_PARTY(at);
+    out->gen = gen5 ? 5 : 4;
+    out->badEgg = m.badEgg;
+    out->egg = m.egg && !m.badEgg;
+    if (out->egg || out->badEgg || m.species < 1 || m.species > (gen5 ? 649 : 493)) return true;
+    out->species = m.species;
+    out->form = m.form;
+    species_name(m.species, out->speciesOwn, sizeof out->speciesOwn);
+    snprintf(out->nickname, sizeof out->nickname, "%s", m.nickname);
+    out->own = pd_ds_is_own(&ed.save, &m);
+    out->genderRatio = pd_ds_cart_gender_ratio(ed.cart, m.species);
+    out->gender = m.gender & 2 ? 2 : m.gender & 1;
+    out->item = m.heldItem;
+    snprintf(out->itemOwn, sizeof out->itemOwn, "%s", m.heldItem ? pd_ds_cart_item(ed.cart, m.heldItem) : "");
+    out->mail = lib_dsed_is_mail(m.heldItem);
+    out->ability = m.ability;
+    snprintf(out->abilityOwn, sizeof out->abilityOwn, "%s", pd_ds_cart_ability(ed.cart, m.ability));
+    if (!pd_ds_cart_abilities(ed.cart, m.species, out->abilities)) out->abilities[0] = out->abilities[1] = 0;
+    for (int i = 0; i < 2; i++)
+        if (out->abilities[i]) snprintf(out->abilitiesOwn[i], sizeof out->abilitiesOwn[i], "%s", pd_ds_cart_ability(ed.cart, out->abilities[i]));
+    if (gen5 && pd_ds_hidden_ability(&m)) out->hiddenAbility = pd_ds_cart_hidden_ability(ed.cart, m.species);
+    struct pd_ds_species_data d;
+    out->level = level_of(&m, party);
+    out->levelMin = level_as_read(&m, party);
+    out->exp = m.exp;
+    out->expMax = species_data(&m, &d) ? pd_ds_exp_for(d.growth, 100) : UINT32_MAX;
+    out->shiny = pd_save_is_shiny(m.pid, m.otId);
+    out->friendship = m.friendship;
+    out->nature = m.nature;
+    memcpy(out->ivs, m.ivs, sizeof out->ivs);
+    memcpy(out->evs, m.evs, sizeof out->evs);
+    static uint16_t learn[1024];
+    const int learns = pd_ds_cart_learnable(ed.cart, m.species, out->level, learn, 1024);
+    for (int i = 0; i < 4; i++) {
+        const int mv = m.moves[i], pp = mv ? pd_ds_cart_move_pp(ed.cart, mv) : 0;
+        if (!mv) continue;
+        out->moves[i] = mv;
+        out->pp[i] = m.pp[i];
+        out->ppMost[i] = pp + pp * ((m.ppBonuses >> (i * 2)) & 3) / 5;
+        snprintf(out->moveOwn[i], sizeof out->moveOwn[i], "%s", pd_ds_cart_move(ed.cart, mv));
+        for (int k = 0; k < learns; k++) out->learns[i] |= learn[k] == mv;
+    }
+    out->metLevel = m.metLevel;
+    out->origin = m.logical[64 + 0x17];
+    out->personality = m.pid;
+    return true;
 }
 
 const char* lib_dsed_set_nickname(int at, const char* utf8) {
@@ -871,7 +963,7 @@ static int arrival(struct ds_side* to, const struct pd_ds_mon* m, int partner, b
         int now[2] = { 0, 0 }, was[2] = { 0, 0 };
         pd_ds_cart_abilities(to->cart, into, now);
         pd_ds_cart_abilities(to->cart, m->species, was);
-        bool hidden = to->save.l.gen5 && (m->logical[32 + 0x18] & 1);
+        bool hidden = to->save.l.gen5 && pd_ds_hidden_ability(m);
         if (hidden) out->ability = pd_ds_cart_hidden_ability(to->cart, into);
         else if (now[1]) out->ability = now[to->save.l.gen5 ? (m->pid >> 16) & 1 : m->pid & 1];
         else out->ability = now[0];
@@ -1071,4 +1163,17 @@ bool lib_dsed_missing_add(struct pd_library* l, int game, struct pd_missing* lis
     lib_dsed_close();
     lib_dsed_use(was);
     return true;
+}
+
+// --- JOURNEY (pd_library_saves_journey.c) ---
+
+bool lib_dsed_journey(struct pd_journey* out) {
+    GB(journey(out));
+    if (!ed.open || !ed.cart) return false;
+    pd_journey_ds(out, &ed.save, ed.cart);
+    return true;
+}
+
+void lib_dsed_touched(void) {
+    if (!lib_gbed_open()) ed.save.dirty = true; // a Game Boy save is compared with the one read
 }

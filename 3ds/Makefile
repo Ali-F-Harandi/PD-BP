@@ -29,7 +29,7 @@ test-old3ds:
 	cmake --build $(BUILD)/old3ds-tests -j4
 	ctest --test-dir $(BUILD)/old3ds-tests --output-on-failure
 
-.PHONY: ds-bench-host preview library-preview docs-shots test-scroll test-save test-save-gb test-missions test-lib-saves 3ds-dev cia test-shiny test-shiny-odds test-party-refill test-roms test-gbguide test-gbdex test-dex test-font test-card-scale test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
+.PHONY: ds-bench-host preview library-preview docs-shots test-scroll test-save test-save-gb test-missions test-lib-saves 3ds-dev cia test-shiny test-shiny-odds test-party-refill test-hunt test-roms test-gbguide test-gbdex test-dex test-font test-card-scale test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
 
 $(BUILD)/pd_font_test: $(CORE_SRC) $(wildcard core/*.h) test/font_test.c
 	@mkdir -p $(BUILD)
@@ -47,6 +47,23 @@ $(BUILD)/pd_card_scale_test: core/pd_card_scale.c core/pd_card_scale.h test/card
 	$(CC) $(CFLAGS) -Icore -o $@ core/pd_card_scale.c test/card_scale_test.c
 
 # make test-card-scale: the party cards' enlargement, pixel for pixel against the divide-per-pixel version it replaced.
+# The support window's schedule and play time (pd_support.c), against the app's.
+$(BUILD)/pd_support_test: core/pd_support.c core/pd_support.h test/support_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -Icore -o $@ core/pd_support.c test/support_test.c
+
+test-support: $(BUILD)/pd_support_test
+	$(BUILD)/pd_support_test
+
+# The updater's shared parts (pd_update.c): versions, the site's list, the signed list of a release's files.
+UPDATE_SRC = core/pd_update.c core/pd_update_sign.c core/pd_update.h
+$(BUILD)/pd_update_test: $(UPDATE_SRC) test/update_test.c test/update_test_keys.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -Icore -DPD_UPDATE_TEST_KEYS='"../test/update_test_keys.h"' -o $@ $(filter %.c,$^)
+
+test-update: $(BUILD)/pd_update_test
+	$(BUILD)/pd_update_test
+
 test-card-scale: $(BUILD)/pd_card_scale_test
 	$(BUILD)/pd_card_scale_test
 
@@ -234,6 +251,10 @@ $(BUILD)/pd_party_refill_test: $(CORE_SRC) $(wildcard core/*.h) test/party_refil
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/party_refill_test.c -lm
 
+$(BUILD)/pd_hunt_test: $(CORE_SRC) $(wildcard core/*.h) test/hunt_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/hunt_test.c -lm
+
 $(BUILD)/pd_gb_patches_test: core/pd_gb_patches.c core/pd_gb_patches.h core/pd_hm_free_gb_gen.c core/pd_sha1.c core/pd_sha1.h test/gb_patches_test.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ core/pd_gb_patches.c core/pd_hm_free_gb_gen.c core/pd_sha1.c test/gb_patches_test.c
@@ -248,6 +269,10 @@ test-gb-patches: $(BUILD)/pd_gb_patches_test
 # make test-shiny-odds: SHINY ODDS' roller (pd_shiny_odds.c) over a GBA memory of its own; no ROM or fixture needed.
 test-shiny-odds: $(BUILD)/pd_shiny_odds_test
 	$(BUILD)/pd_shiny_odds_test
+
+# make test-hunt: SHINY HUNT's counter (pd_hunt.c), its RESETS hunts; no ROM or fixture needed.
+test-hunt: $(BUILD)/pd_hunt_test
+	$(BUILD)/pd_hunt_test
 
 # make test-party-refill: INFINITE HP / PP's party side (pd_party_refill) on each form of record; no ROM or fixture needed.
 test-party-refill: $(BUILD)/pd_party_refill_test
@@ -405,10 +430,12 @@ tables:
 	python3 tools/gen_font.py
 	python3 tools/gen_font_cjk.py
 	python3 tools/gen_tr.py
+	python3 tools/gen_support_qr.py
 	python3 tools/gen_icon.py
 	python3 tools/gen_icons.py
 	python3 tools/gen_save_tables.py
 	python3 tools/gen_ds_items.py
+	python3 tools/gen_set_names.py
 	python3 tools/gen_area_maps.py
 
 # The repo is mounted whole: the build needs third_party/mgba next to 3ds/.
@@ -599,6 +626,47 @@ $(BUILD)/pd_ds_tools_test: $(CORE_SRC) $(wildcard core/*.h) test/ds_tools_test.c
 test-ds-tools: $(BUILD)/pd_ds_tools_test
 	python3 tools/gen_ds_items.py --check
 	$(BUILD)/pd_ds_tools_test
+
+# SETS AS TEXT AND CHECK (pd_set_text.c). SET_TEXTS: the folder the app's SetTextRealTest wrote (SET_TEXT_OUT), to compare with.
+SET_TEXTS ?=
+$(BUILD)/pd_set_text_test: $(CORE_SRC) $(wildcard core/*.h) test/set_text_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/set_text_test.c -lm
+
+.PHONY: test-set-text
+test-set-text: $(BUILD)/pd_set_text_test
+	python3 tools/gen_set_names.py --check
+	$(BUILD)/pd_set_text_test $(if $(SET_TEXTS),"$(SET_TEXTS)"/*.txt)
+
+# JOURNEY (pd_journey.c). JOURNEYS: the folder the app's SaveJourneyRealTest wrote (JOURNEY_DUMP), to compare with. Its lists,
+# pd_journey_gen.c, are shared's JourneyTablesTest's to write and check.
+JOURNEYS ?=
+$(BUILD)/pd_journey_test: $(CORE_SRC) $(wildcard core/*.h) test/journey_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/journey_test.c -lm
+
+.PHONY: test-journey
+test-journey: $(BUILD)/pd_journey_test
+	$(BUILD)/pd_journey_test $(if $(JOURNEYS),"$(JOURNEYS)"/*.txt)
+
+# Its page, by its keys: JOURNEY_PAGES="CODE=save=rom ..." (SET_SHOTS: a folder for its pictures).
+$(BUILD)/pd_journey_page_test: $(CORE_SRC) $(wildcard core/*.h) test/journey_page_test.c desktop/pd_png.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/journey_page_test.c desktop/pd_png.c -lm
+
+.PHONY: test-journey-page
+test-journey-page: $(BUILD)/pd_journey_page_test
+	$(BUILD)/pd_journey_page_test $(SET_SHOTS) $(JOURNEY_PAGES)
+
+# The page they're on, by its keys: SET_PAGES="CODE=save=rom ..." (SET_SHOTS: a folder for its pictures).
+SET_SHOTS ?= -
+$(BUILD)/pd_set_text_page_test: $(CORE_SRC) $(wildcard core/*.h) test/set_text_page_test.c desktop/pd_png.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/set_text_page_test.c desktop/pd_png.c -lm
+
+.PHONY: test-set-text-page
+test-set-text-page: $(BUILD)/pd_set_text_page_test
+	$(BUILD)/pd_set_text_page_test $(SET_SHOTS) $(SET_PAGES)
 
 # THE VAULT (pd_vault.c, pd_vault_moves.c): the app's file read and written back byte for byte; with real saves, every Pokémon
 # they hold put in and taken home, and the page driven by its keys (VAULT_SAVES="CODE=save=rom ...").

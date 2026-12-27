@@ -55,6 +55,8 @@ struct pd_hunt_counter {
     int sinceBattle, foeReads;
     bool partyKnown;
     int partyCount;
+    uint32_t beforeKeys[PD_PARTY_SIZE]; // the party before the last load, but the try itself
+    int beforeCount;
     uint32_t partyKeys[PD_PARTY_SIZE];
     bool partyEggs[PD_PARTY_SIZE];
     uint32_t lastRoll;

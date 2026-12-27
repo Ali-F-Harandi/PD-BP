@@ -388,6 +388,22 @@ static void test_handheld_navigation(void) {
         const int aspectWas = settings.aspect;
         host.hasExpand = host.expandGame = host.hasZoomScenes = host.expandMenusSupported = true;
         settings.aspect = PD_ASPECT_EXPAND;
+        // The screens' own rows, never the one AUTO ZOOM IN such a host doesn't read (a Steam Deck report: OFF did nothing).
+        const int zoomWas = settings.zoom, textWas = settings.autoZoomText;
+        static const char* const zooms[] = { "1x", "2x" };
+        host.zoomCount = 2;
+        host.zoomLabels = zooms;
+        settings.zoom = 1;
+        settings.autoZoomText = PD_AUTO_ZOOM_1X;
+        WALK_TO(0, SETTING_AUTO_ZOOM_TEXT);
+        assert(ui.settingsNavId == HIT_SETTING + SETTING_AUTO_ZOOM_TEXT && !has(&ui, HIT_SETTING + SETTING_AUTO_ZOOM));
+        pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+        tap(&ui, HIT_SETTING + SETTING_AUTO_ZOOM_TEXT);
+        assert(settings.autoZoomText == PD_AUTO_ZOOM_KEEP && pd_ui_take_action(&ui) == PD_ACTION_SETTINGS_CHANGED);
+        settings.zoom = zoomWas;
+        settings.autoZoomText = textWas;
+        host.zoomCount = 0;
+        host.zoomLabels = NULL;
         WALK_TO(0, SETTING_EXPAND_MENUS);
         assert(ui.settingsNavId == HIT_SETTING + SETTING_EXPAND_MENUS && !settings.expandMenus);
         pd_ui_draw(&ui, &canvas, &game, &snap, &host);

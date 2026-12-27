@@ -146,6 +146,21 @@ class HackSaveTest {
         if (qol.isFile) assertTrue(Gen3SaveReader.rulesFor(reader(qol), Gen3SaveFormat.FIRERED_LEAFGREEN, qol.path) !is RomGen3Rules, "a rebuild keeps retail's")
     }
 
+    /** A rebuild that moved the TM list (the Emerald QoL build does, by 20 bytes) has it found; a cart with TMs of its own keeps retail's address. */
+    @Test fun aMovedTmListIsFound() {
+        val base = InPlaceBase.EMERALD
+        val t = Gen3RomTables(
+            family = RETAIL, speciesInfo = 0, learnsets = 0, tmhmLearnsets = 0, tmhmMoves = 0x08615B94, evolutions = 0, abilityNames = 0,
+            speciesToNational = 0, regionalOrder = 0, regionalCount = 0, eggSpecies = 412,
+        )
+        fun rom(first: Int): ByteArray = ByteArray(0x700000).also { b ->
+            for (at in base.pools.values.flatMap { it.toList() }) byteArrayOf(0, 0, 0x30, 0x08).copyInto(b, at) // every table at 0x08300000
+            tmHmMoves.forEachIndexed { i, m -> val v = if (i == 0) first else m; b[0x615BA8 + i * 2] = v.toByte(); b[0x615BA9 + i * 2] = (v shr 8).toByte() }
+        }
+        assertEquals(0x08615BA8, base.follow(rom(tmHmMoves[0]), t)?.tmhmMoves)
+        assertEquals(0x08615B94, base.follow(rom(tmHmMoves[0] + 1), t)?.tmhmMoves)
+    }
+
     /**
      * Emerald Seaglass (pokeemerald-expansion's packed records): the player's save and a further one from its Discord read
      * with its own rules, and every kind of edit reads back as made, the rest of each record untouched. SEAGLASS_SAVE_OUT

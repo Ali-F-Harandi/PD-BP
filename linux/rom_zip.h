@@ -22,4 +22,9 @@ size_t rom_head(const char *path, void *out, size_t n);
 bool rom_unzip(const char *path, const char *dataDir, const char *savesDir, void (*progress)(int done, int total), char *out,
                size_t size);
 
+/* A whole zip of ours (an update, checked before this) into [dir], which is there and empty: folders and files as they're named,
+ * runnable where the zip says so, macOS's __MACOSX/ left out. False = unreadable, a name that would leave [dir], a link, or no room:
+ * what was written stays, for the caller to clear. */
+bool zip_unpack(const char *zip, const char *dir);
+
 #endif

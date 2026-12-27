@@ -35,6 +35,7 @@ class TeamRocketV3DecodeTest {
         assertEquals(Triple(5, 20, 20), Triple(zubat.level, zubat.hp, zubat.maxHp))
         assertEquals(listOf("Mordisco", "Absorber", "Supersónico"), zubat.moves.take(3).map { lookupMove(it).name })
         assertEquals(listOf(25, 25, 20, 0), zubat.pp.toList())
+        assertEquals(0, zubat.pokerus)                                          // 0x10A there is where it was met
         assertEquals(GENDER_SYMBOL_MALE, zubat.genderSymbol)
         assertEquals(SpeciesTypes(4, 3), activeSpeciesTypeData[1669])          // Poison / Flying, expansion's ids
         assertEquals(3000L, t.money)

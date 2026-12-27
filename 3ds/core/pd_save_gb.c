@@ -228,6 +228,32 @@ static long bank_target(const uint8_t* rom, long table, int bank, int i) {
     return p >= 0x4000 && p < 0x8000 ? (long) bank * 0x4000 + p - 0x4000 : -1;
 }
 
+// Gold, Silver and Crystal's EggMovePointers (EggMoves.gameBoyColor): in bank 8 a word per species, the lists right behind it,
+// each ending 0xFF; IVYSAUR and VENUSAUR share the empty one.
+static void read_egg_moves(struct pd_gbs_cart* c, const uint8_t* rom, size_t size) {
+    const size_t bank = 8 * 0x4000;
+    if (c->gen != 2 || size < bank + 0x4000) return;
+    const uint8_t* b = rom + bank;
+    for (int o = 0; o < 0x4000 - c->species * 2; o++) {
+        if (le16(b + o) != 0x4000 + o + c->species * 2 || le16(b + o + 2) != le16(b + o + 4) || le16(b + o + 2) == le16(b + o)) continue;
+        int n = 0;
+        bool ok = true;
+        for (int s = 1; s <= c->species && ok; s++) {
+            int p = le16(b + o + (s - 1) * 2), at = p - 0x4000, k = 0;
+            c->eggStart[s] = (uint16_t) n;
+            ok = p >= 0x4000 && p < 0x8000;
+            for (; ok && b[at] != 0xFF; at++, k++) {
+                if (!b[at] || k > 40 || at + 1 >= 0x4000 || n >= PD_GBS_EGG_MAX) ok = false;
+                else c->eggs[n++] = b[at];
+            }
+        }
+        c->eggStart[c->species + 1] = (uint16_t) n;
+        if (!ok || c->eggStart[2] == c->eggStart[1] || c->eggStart[3] != c->eggStart[2]) continue;
+        c->eggMoves = true;
+        return;
+    }
+}
+
 bool pd_gbs_cart_read(struct pd_gbs_cart* c, const char* sha1, const uint8_t* rom, size_t size) {
     const struct cart_id* id = cart_of(sha1);
     if (!id || !rom || size < 0x100000) return false;
@@ -327,6 +353,7 @@ bool pd_gbs_cart_read(struct pd_gbs_cart* c, const char* sha1, const uint8_t* ro
         if (itemsAt < 0 || (size_t) itemsAt + 255 * 7 > size) return false;
         for (int i = 1; i <= 255; i++) c->pockets[i] = rom[itemsAt + (i - 1) * 7 + 5];
     }
+    read_egg_moves(c, rom, size);
     return true;
 }
 
@@ -383,6 +410,18 @@ int pd_gbs_learnable(const struct pd_gbs_cart* c, int species, int level, uint8_
     return n;
 }
 
+bool pd_gbs_egg_moves(const struct pd_gbs_cart* c, int species, uint8_t out[32]) {
+    memset(out, 0, 32);
+    if (!c->eggMoves || species < 1 || species > c->species) return false;
+    for (int s = species, guard = 0; s && guard < 4; guard++) {
+        for (int i = c->eggStart[s]; i < c->eggStart[s + 1]; i++) out[c->eggs[i] / 8] |= (uint8_t) (1 << (c->eggs[i] % 8));
+        int from = 0;
+        for (int e = 0; e < c->evoCount && !from; e++) if (c->evos[e].into == s) from = c->evos[e].species;
+        s = from;
+    }
+    return true;
+}
+
 // What [species] becomes traded holding [item], or 0; [used] whether the item goes.
 static int evolution_of(const struct pd_gbs_cart* c, int species, int item, bool timeCapsule, bool* used) {
     *used = false;
@@ -432,6 +471,8 @@ static uint32_t exp_of(const struct pd_gbs_cart* c, const struct pd_gbm* m) {
     const uint8_t* p = m->rec + off(c)->exp;
     return (uint32_t) p[0] << 16 | (uint32_t) p[1] << 8 | p[2];
 }
+uint32_t pd_gbm_exp(const struct pd_gbs_cart* c, const struct pd_gbm* m) { return exp_of(c, m); }
+uint32_t pd_gbs_exp_for(const struct pd_gbs_cart* c, int species, int level) { return exp_for(c, species, level); }
 int pd_gbm_level(const struct pd_gbs_cart* c, const struct pd_gbm* m) {
     int sp = pd_gbm_species(c, m);
     return sp < 1 || sp > c->species ? m->rec[off(c)->level] : level_for(c, sp, exp_of(c, m));
@@ -1513,4 +1554,26 @@ int pd_gbs_receive(struct pd_gbs* s, int box, const struct pd_gbm* m, bool caugh
     if (slot >= PD_GBS_BOX_SLOTS || put_at(s, PD_AT_BOX(box, slot), m, true)) return PD_AT_NONE;
     if (caught) register_caught(s, m);
     return PD_AT_BOX(box, slot);
+}
+
+void pd_gbs_places(const struct pd_gbs* s, struct pd_gbs_places* out) {
+    const struct pd_gbs_layout* l = s->cart->l;
+    *out = (struct pd_gbs_places) { l->events, l->badges, l->firstUnown };
+}
+void pd_gbs_text(const struct pd_gbs_cart* c, const uint8_t* src, int max, char* out, size_t len) { decode(c, src, max, out, len); }
+int pd_gbs_dex_of(int internal) { return dex_of(internal); }
+bool pd_gbs_left(const struct pd_gbs_cart* c, const uint8_t* at, int* species, int* level, int* now, char* name, size_t len) {
+    struct pd_gbm m;
+    memset(&m, 0, sizeof m);
+    memcpy(m.nick, at, PD_GBS_NAME);
+    memcpy(m.ot, at + PD_GBS_NAME, PD_GBS_NAME);
+    memcpy(m.rec, at + 2 * PD_GBS_NAME, (size_t) box_size(c));
+    *level = m.rec[c->gen == 1 ? 3 : 31];
+    if (c->gen == 1) m.rec[33] = m.rec[3];
+    m.listed = m.rec[0];
+    if (!m.listed || pd_gbm_bad(c, &m)) return false;
+    *species = pd_gbm_species(c, &m);
+    *now = pd_gbm_level(c, &m);
+    decode(c, m.nick, PD_GBS_NAME, name, len);
+    return true;
 }

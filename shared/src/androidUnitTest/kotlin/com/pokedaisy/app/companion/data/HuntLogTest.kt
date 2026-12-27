@@ -179,6 +179,25 @@ class HuntLogTest {
     }
 
     @Test
+    fun aGiftIsTheTryAndNotThePartyTheSaveLoads() {
+        // A RESETS hunt for a gift with a shiny in the party (a 1.7.3-beta.1 report, Unbound): no party on the title screen.
+        for (saved in listOf(listOf(mon(25, 1, shiny = true), mon(16, 2)), listOf(mon(25, 1, shiny = true)))) {
+            val c = HuntCounter()
+            c.restart()
+            c.sample(HuntMethod.RESETS, false, false, emptyList(), saved)
+            repeat(3) { i ->
+                c.reset()
+                c.sample(HuntMethod.RESETS, false, false, emptyList(), emptyList())
+                val load = c.sample(HuntMethod.RESETS, false, false, emptyList(), saved)
+                assertEquals(0, load.add); assertNull(load.shiny); assertEquals(false, load.repeat)
+                val gift = c.sample(HuntMethod.RESETS, false, false, emptyList(), saved + mon(133, 900L + i, shiny = i == 2))
+                assertEquals("try $i", 1, gift.add)
+                assertEquals(if (i == 2) 133 else null, gift.shiny?.species)
+            }
+        }
+    }
+
+    @Test
     fun aStarterPickedFromNoPartyIsATryEveryReset() {
         // A RESETS hunt for a starter (a beta 1 report, Sapphire): reset to a save with no party, then the pick.
         val c = HuntCounter()

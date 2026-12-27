@@ -9,10 +9,12 @@ package com.pokedaisy.app.companion.data
  * runs them (no job of `pk_nds_call`'s, which is melonDS's alone), between frames with the field free.
  *
  * A record's four blocks are encrypted with the checksum as the seed and its party fields with the personality ([gen4Crypt]).
- * The game decrypts one in place while it works on it (the flags after the personality) and HeartGold / SoulSilver keep one
- * slot's blocks in plaintext with the flags clear ([decodeGen4PartyMon]); so a record is written back in the form it was
- * found in: plaintext blocks stay plaintext (with the new checksum), encrypted ones are encrypted again with it, and the
- * party fields change by XOR, which holds in either form.
+ * The game decrypts one in place for every value it reads, adds the blocks up and marks the Pokémon a Bad Egg when they don't
+ * match the checksum, then encrypts them again; the flags after the personality only say so for a longer edit. A frame ends in
+ * the middle of that a third of the time on HeartGold's field (one slot in plaintext with the flags clear), and a record
+ * written then fails the sum the game is halfway through: a Bad Egg, from a HEAL (Renegade Platinum, 2026-12-26). So only a
+ * record at rest is written ([Open.atRest]: all of it encrypted, the flags clear), and the app waits for a frame where the
+ * party is ([atRest]). Never write one in the form it was found in, as this did until 1.7.3 beta 1.
  */
 private fun u8(b: ByteArray, o: Int) = b[o].toInt() and 0xFF
 private fun u16(b: ByteArray, o: Int) = u16le(b, o)
@@ -53,7 +55,13 @@ object DsCenter {
         val isEgg get() = (u32(blocks, block('B') + 0x10) ushr 30) and 1L != 0L
         val personality get() = u32(record, 0)
 
-        /** The record with the edited [blocks] / [party] put back in the form it was found in. */
+        /** The game isn't in the middle of reading or changing it: the only time it may be written. */
+        val atRest get() = !blocksPlain && !partyPlain && u16(record, 4) and 3 == 0
+
+        /** The game marked it a Bad Egg (the flags' third bit), though its blocks add up ([open] read them). */
+        val marked get() = u16(record, 4) and 4 != 0
+
+        /** The record with the edited [blocks] / [party] put back, encrypted as it was. Only for a record [atRest]. */
         fun close(): ByteArray {
             var sum = 0
             for (i in 0 until 0x80 step 2) sum += u16(blocks, i)
@@ -96,6 +104,24 @@ object DsCenter {
         val species = u16(o.blocks, o.block('A'))
         return "$head: species $species${if (o.isEgg) " egg" else ""}, blocks ${if (o.blocksPlain) "plain" else "encrypted"}, " +
             "party ${if (o.partyPlain) "plain" else "encrypted"}"
+    }
+
+    /** Every record of the party is at rest ([Open.atRest]): the frame to write one in. True without a party to wait for. */
+    fun atRest(game: GameKind?, read: (Long, Int) -> ByteArray): Boolean = runCatching {
+        val p = party(game, read) ?: return true
+        val raw = read(p.records, p.count * p.size)
+        (0 until p.count).all { s -> open(raw.copyOfRange(s * p.size, (s + 1) * p.size), p.gen5)?.atRest == true }
+    }.getOrDefault(true)
+
+    /**
+     * [o] is a real Pokémon the game took for a Bad Egg (a write of ours under its sum, before 1.7.3 beta 2): marked, but its
+     * blocks add up and hold a species and only moves the cart has. HEAL takes the mark off. A Pokémon whose data really is
+     * damaged holds noise, and stays as it is.
+     */
+    internal fun wronglyMarked(o: Open, basePp: (Int) -> Int?): Boolean {
+        if (!o.marked || u16(o.blocks, o.block('A')) !in 1..0x7FF) return false
+        val moves = (0 until 4).map { u16(o.blocks, o.block('B') + it * 2) }
+        return moves[0] != 0 && moves.all { it == 0 || (basePp(it) ?: 0) > 0 }
     }
 
     /** [record] opened the way [decodeGen4PartyMon] reads it; null when neither way adds up. */
@@ -181,9 +207,13 @@ object DsCenter {
         if (raw.size < p.count * p.size) return CenterResult.FAILED
         // Every record opened first: one that doesn't add up stops the whole heal before anything is written.
         val opened = (0 until p.count).map { s -> open(raw.copyOfRange(s * p.size, (s + 1) * p.size), p.gen5) ?: return CenterResult.FAILED }
+        if (opened.any { !it.atRest }) return CenterResult.NOT_NOW
         for ((s, o) in opened.withIndex()) {
-            if (!heal(o, basePp)) continue
-            if (!put(calls, p.records + s * p.size, o.close(), raw.copyOfRange(s * p.size, (s + 1) * p.size))) return CenterResult.FAILED
+            val unmark = wronglyMarked(o, basePp)
+            if (!heal(o, basePp) && !unmark) continue
+            val record = o.close()
+            if (unmark) record[4] = (record[4].toInt() and 4.inv()).toByte()
+            if (!put(calls, p.records + s * p.size, record, raw.copyOfRange(s * p.size, (s + 1) * p.size))) return CenterResult.FAILED
         }
         CenterResult.OK
     }.getOrElse { CenterResult.FAILED }
@@ -205,6 +235,7 @@ object DsCenter {
         val o = open(raw, p.gen5) ?: return CenterResult.FAILED
         if (o.personality != personality) return CenterResult.PARTY_CHANGED
         if (o.isEgg) return CenterResult.EGG
+        if (!o.atRest) return CenterResult.NOT_NOW
         if (!DsTm.teach(o, move, forgetIndex, basePp, hmMoves, forget)) return CenterResult.PARTY_CHANGED
         val record = o.close()
         if (!put(calls, at, record, raw)) return CenterResult.FAILED
@@ -269,6 +300,7 @@ object DsCenter {
         val o = open(raw, p.gen5) ?: return CenterResult.FAILED
         if (o.personality != personality) return CenterResult.PARTY_CHANGED
         if (o.isEgg) return CenterResult.EGG
+        if (!o.atRest) return CenterResult.NOT_NOW
         val (id, trainerName) = trainer(game, calls::read) ?: return CenterResult.FAILED
         val d = o.block('D')
         if (u32(o.blocks, o.block('A') + 4) != id || !sameName(o.blocks.copyOfRange(d, d + 0x10), trainerName)) return CenterResult.TRADED
@@ -295,6 +327,7 @@ object DsCenter {
         val o = opened[slot] ?: return CenterResult.FAILED
         if (o.personality != personality) return CenterResult.PARTY_CHANGED
         if (o.isEgg) return CenterResult.EGG
+        if (!o.atRest) return CenterResult.NOT_NOW
         val b = o.block('B')
         val moves = IntArray(4) { u16(o.blocks, b + it * 2) }
         if (moves[moveIndex] != move) return CenterResult.PARTY_CHANGED

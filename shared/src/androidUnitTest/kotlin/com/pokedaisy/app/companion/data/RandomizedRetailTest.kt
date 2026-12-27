@@ -9,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Test
 import java.io.File
 
@@ -20,6 +21,13 @@ import java.io.File
  * part skips quietly where its ROM isn't on this machine.
  */
 class RandomizedRetailTest {
+    /** A hack another class left loaded wins over the randomized ROM's own tables. */
+    @Before fun alone() {
+        fireRedHack = null
+        emeraldHack = null
+        kitOverlay = null
+    }
+
     @After fun back() {
         randomizedRetail = null
         activeGame = GameKind.FIRERED

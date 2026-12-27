@@ -105,7 +105,7 @@ internal fun kitBuildTrainerCardSave(t: KitNode, base: TrainerCardSave?): Traine
         drawnStarFlags = t.ref("drawnStarFlags", b.drawnStarFlags, true, ::kitRefTrainerCardSaveDrawnStarFlags),
         flagBytes = t.int("flagBytes", b.flagBytes, null),
         allRegionalSkip = t.ref("allRegionalSkip", b.allRegionalSkip, false, null),
-        frontierRecordOffs = t.ref("frontierRecordOffs", b.frontierRecordOffs, false, null),
+        frontierRecordOffs = t.ref("frontierRecordOffs", b.frontierRecordOffs, false, ::kitRefTrainerCardSaveFrontierRecordOffs),
         achievementBitsOff = t.long("achievementBitsOff", b.achievementBitsOff, null),
         achievementMagicOff = t.long("achievementMagicOff", b.achievementMagicOff, null),
         achievementIds = t.ref("achievementIds", b.achievementIds, false, null),
@@ -1066,6 +1066,7 @@ internal fun kitBuildPartyMonLayout(t: KitNode, base: PartyMonLayout?): PartyMon
         shinyBitsMask = t.int("shinyBitsMask", b.shinyBitsMask, null),
         monomythKey = t.bool("monomythKey", b.monomythKey, null),
         packedAttacks = t.bool("packedAttacks", b.packedAttacks, null),
+        pokerusByte = t.bool("pokerusByte", b.pokerusByte, null),
     )
 }
 
@@ -1081,6 +1082,7 @@ internal fun kitBasePartyMonLayout(name: String): PartyMonLayout = when (name) {
     "SOULGOLD_PARTY_MON" -> SOULGOLD_PARTY_MON
     "SOULGOLD_V1_2_1_PARTY_MON" -> SOULGOLD_V1_2_1_PARTY_MON
     "TEAM_ROCKET_PARTY_MON" -> TEAM_ROCKET_PARTY_MON
+    "TEAM_ROCKET_V3_PARTY_MON" -> TEAM_ROCKET_V3_PARTY_MON
     "VANILLA_PARTY_MON" -> VANILLA_PARTY_MON
     else -> kitUnknown("base", name)
 }
@@ -1263,6 +1265,7 @@ internal fun kitBuildPokedexTables(t: KitNode, base: PokedexTables?): PokedexTab
         tmhmLearnsets = t.long("tmhmLearnsets", b.tmhmLearnsets, null),
         tmhmMoves = t.long("tmhmMoves", b.tmhmMoves, null),
         tmCount = t.int("tmCount", b.tmCount, null),
+        eggMovesAt = t.long("eggMovesAt", b.eggMovesAt, null),
     )
 }
 
@@ -1583,6 +1586,13 @@ private fun kitRefTrainerCardSaveDrawnStarFlags(name: String): List<Int>? = when
     else -> kitUnknown("drawnStarFlags", name)
 }
 
+private fun kitRefTrainerCardSaveFrontierRecordOffs(name: String): List<Long> = when (name) {
+    "EGG_MOVE_POINTERS" -> EGG_MOVE_POINTERS
+    "TUTOR_POINTERS_EMERALD" -> TUTOR_POINTERS_EMERALD
+    "TUTOR_POINTERS_FIRERED" -> TUTOR_POINTERS_FIRERED
+    else -> kitUnknown("frontierRecordOffs", name)
+}
+
 private fun kitRefNativeConfigBagPocketOrder(name: String): List<Int> = when (name) {
     "DREAMSTONE_BAG_POCKET_ORDER" -> DREAMSTONE_BAG_POCKET_ORDER
     "EMERALD_BAG_POCKET_ORDER" -> EMERALD_BAG_POCKET_ORDER
@@ -1643,6 +1653,7 @@ private fun kitRefNativeConfigPartyMonLayout(name: String): PartyMonLayout = whe
     "SOULGOLD_PARTY_MON" -> SOULGOLD_PARTY_MON
     "SOULGOLD_V1_2_1_PARTY_MON" -> SOULGOLD_V1_2_1_PARTY_MON
     "TEAM_ROCKET_PARTY_MON" -> TEAM_ROCKET_PARTY_MON
+    "TEAM_ROCKET_V3_PARTY_MON" -> TEAM_ROCKET_V3_PARTY_MON
     "VANILLA_PARTY_MON" -> VANILLA_PARTY_MON
     "VANILLA_PARTY_MON.copy(plainExp = true)" -> VANILLA_PARTY_MON.copy(plainExp = true)
     else -> kitUnknown("partyMonLayout", name)

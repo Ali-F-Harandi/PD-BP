@@ -9,6 +9,17 @@ import com.pokedaisy.app.companion.data.*
 import com.pokedaisy.app.companion.i18n.tr
 import okio.Path
 
+/**
+ * What LOAD STATE says when slot [index] didn't load: an empty slot, a state another DS core made ([madeOn] = its name:
+ * states don't cross cores), or one that's there and can't be read. "Nothing to load" beside the slot's own picture had
+ * a player think the state was lost (Discord, 1.7.3-beta.1).
+ */
+fun stateLoadFailedText(index: Int, hasState: Boolean, madeOn: String? = null): String = when {
+    !hasState -> tr("Slot {0}: nothing to load", index)
+    madeOn != null -> tr("Slot {0} was saved with {1}: pick it in DS CORE to load it", index, madeOn)
+    else -> tr("Slot {0} couldn't be loaded", index)
+}
+
 /** Shared slot actions. The host serializes [onCore] between frames, and backs up battery data in [beforeLoad]. */
 class StateSlotController(
     val files: StateFiles,
@@ -48,7 +59,7 @@ class StateSlotController(
 
     override fun requestLoad(index: Int) {
         if (!select(index)) return
-        perform(tr("Slot {0}: nothing to load", index), Hotkeys.Action.LOAD_STATE) {
+        perform(stateLoadFailedText(index, files.exists(index)), Hotkeys.Action.LOAD_STATE) {
             loadWithUndo(files.stateFile(index))
         }
     }

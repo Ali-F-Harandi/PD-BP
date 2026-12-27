@@ -170,7 +170,7 @@ object SyntheticSave {
         val fr = demoFireRed()
         val sb1 = fr.saveBlock1.copyOf()
         fun flag(id: Int) { sb1[f.flagsOff + id / 8] = (sb1[f.flagsOff + id / 8].toInt() or (1 shl (id % 8))).toByte() }
-        for (id in listOf(0x82C, 0x2BE, 0x2F3, 0x2F5) + (0x820..0x827)) flag(id)
+        for (id in listOf(0x82C, 0x2BE, 0x2F3, 0x2F5) + (0x820..0x827) + (340..375) + listOf(1003, 1007, 1010, 1020)) flag(id)
         for (i in 0..1) {
             mon(5000L + i, (54321L shl 16) or 12345L, listOf(25, 133)[i], if (i == 0) 8000 else 1000, nickname = listOf("PIKACHU", "EEVEE")[i], ot = "RED").copyInto(sb1, 0x2F80 + i * 0x8C)
             le32(sb1, 0x2F80 + i * 0x8C + 0x88, 4000)

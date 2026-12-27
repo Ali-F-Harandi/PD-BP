@@ -362,12 +362,16 @@ static void settings_top(struct pd_library* l, struct pd_canvas* c) {
         { "FLY STYLE", "SCENIC flies over the map, CLASSIC is the game's." },
         { "LANGUAGE", "The menus' language. AUTO follows the game, else the console's." },
         { "SETTINGS FILE", "EXPORT keeps every setting, each game's own and your cheats in one file in the PokeDaisy folder. Pick one to put it back." },
+        { "BETA UPDATES", "Offers new versions before everyone gets them." },
         { "VERSION", "This build of PokeDaisy." },
         { "DEV LINK", "Where the dev tools reach this 3DS." },
     };
     for (size_t i = 0; i < sizeof HELP / sizeof HELP[0]; i++)
-        if (!strcmp(HELP[i][0], label))
-            pd_text_wrap(c, x + df + 8, TOP_BODY_Y + df + 26, w - 2 * df - 16, 18, 7, pd_tr(HELP[i][1]), PD_LABEL, PD_LABEL_SHADOW);
+        if (!strcmp(HELP[i][0], label)) {
+            const bool looks = !strcmp(label, "VERSION") && l->host && l->host->check_updates;
+            pd_text_wrap(c, x + df + 8, TOP_BODY_Y + df + 26, w - 2 * df - 16, 18, 7,
+                         pd_tr(looks ? "This build of PokeDaisy. A looks for a newer one." : HELP[i][1]), PD_LABEL, PD_LABEL_SHADOW);
+        }
     lib_hint_bar(c, l->pickRow >= 0 ? pd_tr("A: PICK   B: BACK") : pd_tr("A: CHANGE   B: GAMES   SELECT: PAGES"));
 }
 

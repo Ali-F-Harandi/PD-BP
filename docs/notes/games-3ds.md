@@ -25,3 +25,9 @@ CHEATS (2026-12-24): the same `.cheats` file as the other games' under the title
 skips `*` lines, the 3DS lists' comments. BUILT IN stays off there.
 A worktree needs `local.properties` (the SDK; `pokedaisy.n3ds=false` without the Azahar submodule), the submodules (`git -c protocol.file.allow=always
 submodule update --init` clones them from the main checkout) and `test-fixtures/resources` linked from the main checkout, or the fixture tests skip quietly.
+
+WINDOW SIZE (2026-12-26): Android's Vulkan never says a swapchain no longer fits its window, and a `SurfaceView` that is
+laid out again keeps its surface, so both 3DS cores compare the window's size with the swapchain's themselves
+(`PresentWindow::CopyToSwapchain`; Azahar RF: `IsResized`) and ask for the window's own size, not `currentExtent` (the last
+shown frame's). Before that a touch screen first laid out tiny stayed a stretched blur until the game was started again
+(PD-CT8U54). A 1 x 1 layout is a window without its surface: never remade for that.

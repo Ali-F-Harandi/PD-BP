@@ -111,6 +111,7 @@ object ModernEmerald {
                 t.copy(
                     baseStats = if (s.newStats) t.baseStats.copy(oldStatsOff = -1) else t.baseStats,
                     levelUpVanilla = if (s.modernMoves) LEARNSETS_MODERN else t.levelUpVanilla,
+                    eggMovesAt = if (s.modernMoves) t.eggMovesAt + 4 else t.eggMovesAt,
                 )
             }
         }

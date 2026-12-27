@@ -391,6 +391,8 @@ Turn on `SUPPORTED ONLY` in Settings > `GAME LIST` to leave games the companion 
 
 PokeDaisy is free, has no ads and is made by one person. Now and then, after you've played for a good while, the library asks whether you'd like to support it, with `BUY ME A COFFEE`, `PATREON` and `KO-FI`. Pick one and your browser opens that page. The asks come further apart the longer you play: after 5, 20, 50 and 100 hours of play, then every few hundred hours up to 1,000. `REMIND ME LATER` (or BACK) and picking a site wait for the next one, and `NO THANKS` skips one. Already supporting? `I ALREADY SUPPORT` means it never asks again.
 
+PokeDaisy asks the same way on an iPhone, a computer, a Linux handheld, a 3DS, a Switch and a PS Vita. Where there's no browser to open, picking a site shows a code to scan with your phone.
+
 To know when to ask, PokeDaisy counts how long your games have been running. That count stays on your device and is never sent anywhere.
 
 ## Using a D-pad or controller

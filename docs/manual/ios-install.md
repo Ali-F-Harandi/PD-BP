@@ -76,6 +76,8 @@ in `PokeDaisy/states`.
 
 ## Updates
 
+PokeDaisy tells you on the game list when a newer version is out. `RELEASE PAGE` opens the page with what's new and the file; the update itself goes through AltStore or SideStore, because an iPhone app can't install itself. `VERSION` in `SETTINGS` looks for one now, and `BETA UPDATES` includes [beta versions](install.md#beta-versions).
+
 When installed from the AltStore or SideStore source, updates appear in **My Apps** automatically when a new release is
 published. Tap **Update**; your games, saves and settings stay. Back up your saves in Files before switching from an
 Xcode-installed copy.

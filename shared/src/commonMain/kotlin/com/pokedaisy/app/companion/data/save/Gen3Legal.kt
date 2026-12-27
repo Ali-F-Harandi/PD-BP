@@ -78,6 +78,11 @@ object Gen3Legal {
         return out
     }
 
+    /** The moves [species] can have hatched with. */
+    fun eggMoves(species: Int): Set<Int> = familyEggMoves(species, preEvolution) { s ->
+        retailEggMoves.getOrNull(s).orEmpty().chunked(3).map { it.toInt(16) }
+    }
+
     /** Mail: a Pokémon holding a letter keeps it (the letter lives in the save beside it). */
     fun isMail(item: Int): Boolean = item in MAIL_ITEMS
 

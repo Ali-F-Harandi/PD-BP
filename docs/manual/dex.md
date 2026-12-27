@@ -84,9 +84,11 @@ With [`SPOILERS`](spoilers.md) on `HIDE`, the list only says which games have it
 
 ## MOVES
 
-`MOVES` starts with `LEVEL UP`: each level and the move learned there (`EVO.` for a move learned on evolving). Below that is `TM / HM`, the machines it can use. In newer hack engines the list is `TM / TUTOR` instead.
+`MOVES` starts with `LEVEL UP`: each level and the move learned there (`EVO.` for a move learned on evolving). Below that is `TM / HM`, the machines it can use. In newer hack engines the list is `TM / TUTOR` instead. FireRed, LeafGreen and Emerald then list what their `MOVE TUTORS` can teach it.
 
-Tap a move to open its page, the same one the [party summary](party.md#a-moves-own-page) shows: its type and kind, `POWER`, `ACCURACY`, `PP` and `PRIORITY`, `LEARNS` (the level or machine this Pokémon gets it from), what the move does in your game's own words, and the types it hits hard or weakly. BACK, the arrow on the move's band or the `MOVES` button returns to the list where you left it.
+`EGG MOVES` are the moves it can hatch with. They show in the GBA games and in Gold, Silver and Crystal, and most of their hacks, but not in the DS games. An evolved Pokémon shows its family's, since the egg hatches as the first stage.
+
+Tap a move to open its page, the same one the [party summary](party.md#a-moves-own-page) shows: its type and kind, `POWER`, `ACCURACY`, `PP` and `PRIORITY`, `LEARNS` (the level or machine this Pokémon gets it from, `TUTOR` or `EGG`), what the move does in your game's own words, and the types it hits hard or weakly. BACK, the arrow on the move's band or the `MOVES` button returns to the list where you left it.
 
 Some hacks only have their level-up moves read so far, and say so under the list.
 

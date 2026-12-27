@@ -302,6 +302,7 @@ private fun MoreEditOverlays(state: PcBoxesState, e: PcBoxesState.Editing, m: Gb
         is PcBoxesState.Editing.Gift -> GiftConfirm(state, e, m)
         is PcBoxesState.Editing.Set -> SetConfirm(state, e, m)
         is PcBoxesState.Editing.BringBack -> BringBackConfirm(state, e, m)
+        is PcBoxesState.Editing.PutBack -> PutBackConfirm(state, e, m)
         is PcBoxesState.Editing.LinkPick -> LinkPicker(state, e, m)
         is PcBoxesState.Editing.Link -> LinkConfirm(state, e, m)
         is PcBoxesState.Editing.Event -> OptionConfirm(

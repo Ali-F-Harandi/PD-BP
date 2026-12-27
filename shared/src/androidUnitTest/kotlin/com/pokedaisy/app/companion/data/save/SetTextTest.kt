@@ -157,6 +157,13 @@ class SetTextTest {
         val egg = check(m.withChanges(moves = intArrayOf(53, 57, 0, 0), pp = intArrayOf(15, 15, 0, 0), ppBonuses = 0))
         assertTrue(egg.findings.any { it.state == MonCheck.State.ODD && "Surf" in it.text })
         assertTrue(egg.findings.none { it.state == MonCheck.State.WRONG })
+        // With its egg moves known, one of them is fine and says why; another stays odd.
+        val two = m.withChanges(moves = intArrayOf(53, 57, 14, 0), pp = intArrayOf(15, 15, 1, 0), ppBonuses = 0)
+        val known = MonCheck.check(Gen3BoxMon.read(two, 0, m.rules), 50, setOf(53), setOf(14)).findings
+        assertEquals(MonCheck.State.OK, known.first { "egg move" in it.text }.state)
+        assertEquals(1, known.count { it.state == MonCheck.State.ODD && "Surf" in it.text })
+        // CHARIZARD's are its family's: CHARMANDER's BELLY DRUM.
+        assertTrue(187 in e.eggMoves(charizard)!!)
     }
 
     @Test

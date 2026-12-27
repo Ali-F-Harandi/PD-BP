@@ -1084,7 +1084,7 @@ static bool pk_gba_read_ram(struct mCore* core, uint32_t addr, uint8_t* dst, int
 
 // BG0HOFS..BG3VOFS are write-only: a bus read gives whatever the CPU fetched last. mGBA keeps what was written.
 static bool pk_gba_read_scroll(struct mCore* core, uint32_t addr, uint8_t* dst, int len) {
-    if (!pk_is_gba(core) || addr < 0x04000010u || len <= 0 || addr + (uint32_t) len > 0x04000020u) {
+    if (!pk_is_gba(core) || addr < 0x04000010u || len <= 0 || (uint64_t) addr + (uint32_t) len > 0x04000020u) {   // (64 bits: a garbage pointer near the top wraps)
         return false;
     }
     const struct GBA* gba = core->board;

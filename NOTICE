@@ -186,6 +186,8 @@ The app shows every license below in full under Settings > LICENSES.
   menus use and renamed by linux/modern/gen_cjk_fonts.py. Noto is a trademark of Google Inc.
 - stb_truetype (linux/modern/stb_truetype.h, v1.26: the desktop programs draw those fonts with it), by Sean Barrett,
   MIT License or public domain (Unlicense), the reader's choice (linux/modern/stb_truetype-LICENSE.txt).
+- TweetNaCl 20140427 (3ds/core/pd_update_sign.c: its signature check, for updates on computers and the 3DS), by Daniel J.
+  Bernstein, Bernard van Gastel, Wesley Janssen, Tanja Lange, Peter Schwabe and Sjaak Smetsers, public domain.
 - PixelMplus10 (app/src/main/assets/fonts/PixelMplusJP.ttf; website/public/fonts/PixelMplusJP-Text.ttf:
   the website's Japanese), by itouhiro, M+ FONT LICENSE (app/src/main/assets/fonts/LICENSE-PixelMplus.txt);
   cut to Japanese and rescaled by scripts/gen_jp_font.py, cut again to the site's characters by

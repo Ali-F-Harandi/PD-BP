@@ -45,6 +45,8 @@ object DsForms {
         }
         /** [species]' form [form] as the app's id; [species] itself for the first form or one with no record. */
         fun formSpecies(species: Int, form: Int): Int = if (form == 0) species else idOf(species, form).takeIf { it in byId } ?: species
+        /** Form id [id], or null: a species' own id, or a form with no record. */
+        fun form(id: Int): Form? = byId[id]
         /** Form id [id]'s personal record, or null. */
         fun personal(id: Int): ByteArray? = byId[id]?.personal
         /** [names] with each form under its species' name. */

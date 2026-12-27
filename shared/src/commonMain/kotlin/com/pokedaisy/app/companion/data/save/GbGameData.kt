@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion.data.save
 
+import com.pokedaisy.app.companion.data.EggMoves
 import com.pokedaisy.app.companion.data.Gen1Charset
 import com.pokedaisy.app.companion.data.Gen2Art
 import com.pokedaisy.app.companion.data.TelemetrySampler
@@ -86,6 +87,8 @@ class GbGameData private constructor(
     private val pp: IntArray,
     /** Per item: its pocket (Gen 2: 1 items, 2 key items, 3 balls, 4 TMs and HMs) and whether it can be thrown away. */
     private val pockets: IntArray,
+    /** Gen 2's egg moves by species - 1; null = not found (Gen 1 has none). */
+    private val eggs: List<List<Int>>?,
 ) : SaveGameData {
     val layout: GbLayout get() = cart.layout
     val gen: Int get() = layout.gen
@@ -148,6 +151,18 @@ class GbGameData private constructor(
         }
         val bits = machineBits.getOrNull(species) ?: return out
         machineMoves.forEachIndexed { i, m -> if (bits[i / 8].toInt() shr (i % 8) and 1 != 0) out += m }
+        return out
+    }
+
+    /** The moves [species] can have hatched with: its own list's and its earlier stages'. */
+    fun eggMoves(species: Int): Set<Int>? {
+        val lists = eggs ?: return null
+        val out = LinkedHashSet<Int>()
+        var s = species
+        while (s != 0) {
+            out += lists.getOrNull(s - 1).orEmpty()
+            s = (1..speciesCount).firstOrNull { from -> evolutions[from].any { it.last() == s } } ?: 0
+        }
         return out
     }
 
@@ -332,6 +347,7 @@ class GbGameData private constructor(
                 machineMoves = IntArray(machines) { u8(rom, tmAt + it) },
                 pp = IntArray(moveCount + 1) { m -> if (m == 0) 0 else u8(rom, movesAt + (m - 1) * moveSize + 5) },
                 pockets = pockets,
+                eggs = if (gen1) null else EggMoves.gameBoyColor(rom),
             )
         }
     }

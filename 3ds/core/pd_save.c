@@ -1258,12 +1258,12 @@ void pd_save_dex_counts(const struct pd_save* s, struct pd_save_dex* out) {
 }
 
 // GetSetPokedexFlag(FLAG_GET_CAUGHT): owned, and seen in all three copies.
-static bool caught(const struct pd_save* s, int species) {
-    int n = national_of(species);
+bool pd_save_dex_has(const struct pd_save* s, int n) {
     if (n < 1 || n > NATIONAL_COUNT) return false;
     return dex_bit(s->block2, POKEDEX_OFF + 0x10, n) && dex_bit(s->block2, POKEDEX_OFF + 0x44, n) && dex_bit(s->block1, s->f->seen1Off, n) &&
            dex_bit(s->block1, s->f->seen2Off, n);
 }
+static bool caught(const struct pd_save* s, int species) { return pd_save_dex_has(s, national_of(species)); }
 
 // UpdatePokedexForReceivedMon: seen in all three copies, then caught, Unown's / Spinda's personality kept for the first one.
 static void mark_caught(struct pd_save* s, int species, uint32_t personality) {
