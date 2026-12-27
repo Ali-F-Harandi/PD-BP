@@ -1675,6 +1675,8 @@ class LibraryActivity : ComponentActivity() {
             add(RomMenuItem(tr("LOAD SAVE"), LibraryIcons.FileOpen, opens = true) {
                 saveImports.begin(rom)?.let { pick -> savePick = pick; pickSaveFile.launch(arrayOf("*/*")) }
             })
+            // PKVault (a separate app) edits a copy of the save; LOAD SAVE brings it back.
+            add(RomMenuItem(tr("OPEN IN PKVAULT"), LibraryIcons.FileOpen, opens = true) { startOpenInPkVault(rom) })
             add(RomMenuItem(
                 tr("EXPORT SAVE"), LibraryIcons.Save, opens = true,
                 badge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.EXPORT_SAVE),
@@ -2180,6 +2182,33 @@ class LibraryActivity : ComponentActivity() {
                 }
             }
         }, "pokedaisy-export-save").apply { isDaemon = true; start() }
+    }
+
+    /** OPEN IN PKVAULT: PKVault (io.github.alifharandi.pkvault) works inside its own folder, so it gets a copy of the
+     *  save in our cache, shared read-only; LOAD SAVE brings an edited copy back. The game's save is never handed out. */
+    private fun startOpenInPkVault(rom: File) {
+        if (preparing != null || saveImports.importing != null) return
+        Thread({
+            // A 3DS game's is Azahar's `main`, not a battery file beside the ROM. Worked out once, off the UI thread.
+            val save = GameSaves.exportFile(this, prefs, rom)
+            val hasSave = save.isFile && save.length() > 0L
+            val copy = if (hasSave) File(File(cacheDir, "saves").apply { mkdirs() }, save.name) else null
+            if (copy != null) runCatching { save.copyTo(copy, overwrite = true) }.onFailure { return@Thread }
+            runOnUiThread {
+                if (!hasSave) {
+                    AppToast.show(this, tr("This game has no save yet"), long = true)
+                    return@runOnUiThread
+                }
+                // The FileProvider authority is the one AppUpdate and BugReports share; `saves/` is one of its paths.
+                val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.updates", copy!!)
+                val intent = Intent("io.github.alifharandi.pkvault.OPEN_SAVE")
+                    .setDataAndType(uri, "application/octet-stream")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    .setPackage("io.github.alifharandi.pkvault")
+                runCatching { startActivity(intent) }
+                    .onFailure { AppToast.show(this, tr("PKVault is not installed"), long = true) }
+            }
+        }, "pokedaisy-open-pkvault").apply { isDaemon = true; start() }
     }
 
     private fun exportSave(save: File, uri: Uri) {

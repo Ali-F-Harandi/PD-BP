@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Downloaded update APKs (AppUpdateFlow), handed to Android's installer; bug reports' zips (BugReports.share),
-     handed to the share sheet. -->
+     handed to the share sheet; copies of saves (LibraryActivity.startOpenInPkVault), handed to PKVault read-only. -->
 <paths>
     <cache-path name="updates" path="updates/" />
     <cache-path name="bug-reports" path="bug-reports/" />
+    <cache-path name="saves" path="saves/" />
 </paths>
